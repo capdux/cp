@@ -73,6 +73,8 @@ export {
     LocatorOptions,
     SelectorCompiler,
     Locator,
+    LocatorAssertions,
+    expect,
 } from "./locator";
 
 export {

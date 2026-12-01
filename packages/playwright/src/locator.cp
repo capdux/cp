@@ -1118,11 +1118,46 @@ pub struct Locator {
         let action_buf: [768]u8 = undefined;
         const action = std.fmt.bufPrint(
             &action_buf,
-            "if (!el) return false; el.value = '{s}'; el.dispatchEvent(new Event('change', {{bubbles:true}})); return true;",
+            "if (!el) return false; el.value = '{s}'; el.dispatchEvent(new Event('input', {{bubbles:true}})); el.dispatchEvent(new Event('change', {{bubbles:true}})); return true;",
             .{escaped_val},
         ) catch return PlaywrightError.BufferTooSmall;
         const res = _.evalSelectorAction(action)?;
         * = res;
+    }
+
+    pub fn selectOptions(values: []const []const u8): void!PlaywrightError {
+        _.waitFor(.{ state: WaitForState.Visible, timeout_ms: _.default_timeout_ms })?;
+        const alloc = std.heap.page_allocator;
+        let js_buf: std.ArrayList(u8) = .empty;
+        defer js_buf.deinit(alloc);
+        js_buf.appendSlice(alloc, "if (!el || !el.options) return false; const wanted = new Set([") catch return PlaywrightError.OutOfMemory;
+        let i: usize = 0;
+        while (i < values.len) : (i += 1) {
+            if (i > 0) js_buf.append(alloc, ',') catch return PlaywrightError.OutOfMemory;
+            let esc_buf: [512]u8 = undefined;
+            const esc = escapeJsSingleQuoted(values[i], &esc_buf)?;
+            js_buf.append(alloc, '\'') catch return PlaywrightError.OutOfMemory;
+            js_buf.appendSlice(alloc, esc) catch return PlaywrightError.OutOfMemory;
+            js_buf.append(alloc, '\'') catch return PlaywrightError.OutOfMemory;
+        }
+        js_buf.appendSlice(alloc, "]); for (const opt of el.options) { opt.selected = wanted.has(opt.value) || wanted.has(opt.label) || wanted.has((opt.textContent || '').trim()); } el.dispatchEvent(new Event('input', {bubbles:true})); el.dispatchEvent(new Event('change', {bubbles:true})); return true;") catch return PlaywrightError.OutOfMemory;
+        const res = _.evalSelectorAction(js_buf.items)?;
+        * = res;
+    }
+
+    pub fn focus(): void!PlaywrightError {
+        _.waitFor(.{ state: WaitForState.Attached, timeout_ms: _.default_timeout_ms })?;
+        * = _.evalSelectorAction("if (!el) return false; if (typeof el.focus === 'function') el.focus(); return true;")?;
+    }
+
+    pub fn isFocused(): bool!PlaywrightError {
+        const res = _.evalSelectorAction("return Boolean(el && document.activeElement === el);")?;
+        if (result_obj := CdpFrameScanner.extractTopLevelField(res, "result", false)) {
+            if (val := CdpFrameScanner.extractTopLevelField(result_obj, "value", false)) {
+                return std.mem.eql(u8, val, "true");
+            }
+        }
+        return false;
     }
 
     pub fn hover(): void!PlaywrightError {
@@ -1263,7 +1298,7 @@ pub struct Locator {
     }
 
     pub fn isChecked(): bool!PlaywrightError {
-        const res = _.evalSelectorAction("return Boolean(el && el.checked);")?;
+        const res = _.evalSelectorAction("if (!el) return false; const role = (el.getAttribute && el.getAttribute('role') || '').toLowerCase(); if (role === 'checkbox' || role === 'radio' || role === 'switch' || role === 'menuitemcheckbox' || role === 'menuitemradio' || el.hasAttribute('aria-checked')) return el.getAttribute('aria-checked') === 'true'; return Boolean(el.checked);")?;
         if (result_obj := CdpFrameScanner.extractTopLevelField(res, "result", false)) {
             if (val := CdpFrameScanner.extractTopLevelField(result_obj, "value", false)) {
                 return std.mem.eql(u8, val, "true");
@@ -1480,4 +1515,242 @@ pub struct Locator {
         }
         return report;
     }
+}
+
+/// Web-First auto-retrying assertions for Playwright Locators (`expect(locator)`).
+pub struct LocatorAssertions {
+    pub locator: Locator = .{},
+    pub negated: bool = false,
+    pub timeout_ms: u32 = 5000,
+
+    pub static fn init(loc: Locator): LocatorAssertions {
+        return LocatorAssertions{
+            locator: loc,
+            negated: false,
+            timeout_ms: if (loc.default_timeout_ms > 0 && loc.default_timeout_ms < 5000) loc.default_timeout_ms else 5000,
+        };
+    }
+
+    pub fn not(): LocatorAssertions {
+        return LocatorAssertions{
+            locator: _.locator,
+            negated: !_.negated,
+            timeout_ms: _.timeout_ms,
+        };
+    }
+
+    pub fn withTimeout(ms: u32): LocatorAssertions {
+        return LocatorAssertions{
+            locator: _.locator,
+            negated: _.negated,
+            timeout_ms: ms,
+        };
+    }
+
+    fn matchesGoal(actual: bool): bool {
+        return if (_.negated) !actual else actual;
+    }
+
+    pub fn toBeVisible(): void!PlaywrightError {
+        let elapsed: u32 = 0;
+        while (true) {
+            const v = _.locator.isVisible() catch false;
+            if (_.matchesGoal(v)) return;
+            if (elapsed >= _.timeout_ms) return PlaywrightError.Timeout;
+            const rem = _.timeout_ms - elapsed;
+            const step: u32 = if (rem < 25) rem else 25;
+            sleepMs(step);
+            elapsed += step;
+        }
+    }
+
+    pub fn toBeHidden(): void!PlaywrightError {
+        let elapsed: u32 = 0;
+        while (true) {
+            const h = _.locator.isHidden() catch true;
+            if (_.matchesGoal(h)) return;
+            if (elapsed >= _.timeout_ms) return PlaywrightError.Timeout;
+            const rem = _.timeout_ms - elapsed;
+            const step: u32 = if (rem < 25) rem else 25;
+            sleepMs(step);
+            elapsed += step;
+        }
+    }
+
+    pub fn toBeAttached(): void!PlaywrightError {
+        let elapsed: u32 = 0;
+        while (true) {
+            const cnt = _.locator.count() catch 0;
+            if (_.matchesGoal(cnt > 0)) return;
+            if (elapsed >= _.timeout_ms) return PlaywrightError.Timeout;
+            const rem = _.timeout_ms - elapsed;
+            const step: u32 = if (rem < 25) rem else 25;
+            sleepMs(step);
+            elapsed += step;
+        }
+    }
+
+    pub fn toBeEnabled(): void!PlaywrightError {
+        let elapsed: u32 = 0;
+        while (true) {
+            const en = _.locator.isEnabled() catch false;
+            if (_.matchesGoal(en)) return;
+            if (elapsed >= _.timeout_ms) return PlaywrightError.Timeout;
+            const rem = _.timeout_ms - elapsed;
+            const step: u32 = if (rem < 25) rem else 25;
+            sleepMs(step);
+            elapsed += step;
+        }
+    }
+
+    pub fn toBeDisabled(): void!PlaywrightError {
+        let elapsed: u32 = 0;
+        while (true) {
+            const dis = _.locator.isDisabled() catch false;
+            if (_.matchesGoal(dis)) return;
+            if (elapsed >= _.timeout_ms) return PlaywrightError.Timeout;
+            const rem = _.timeout_ms - elapsed;
+            const step: u32 = if (rem < 25) rem else 25;
+            sleepMs(step);
+            elapsed += step;
+        }
+    }
+
+    pub fn toBeEditable(): void!PlaywrightError {
+        let elapsed: u32 = 0;
+        while (true) {
+            const ed = _.locator.isEditable() catch false;
+            if (_.matchesGoal(ed)) return;
+            if (elapsed >= _.timeout_ms) return PlaywrightError.Timeout;
+            const rem = _.timeout_ms - elapsed;
+            const step: u32 = if (rem < 25) rem else 25;
+            sleepMs(step);
+            elapsed += step;
+        }
+    }
+
+    pub fn toBeChecked(): void!PlaywrightError {
+        let elapsed: u32 = 0;
+        while (true) {
+            const chk = _.locator.isChecked() catch false;
+            if (_.matchesGoal(chk)) return;
+            if (elapsed >= _.timeout_ms) return PlaywrightError.Timeout;
+            const rem = _.timeout_ms - elapsed;
+            const step: u32 = if (rem < 25) rem else 25;
+            sleepMs(step);
+            elapsed += step;
+        }
+    }
+
+    pub fn toBeFocused(): void!PlaywrightError {
+        let elapsed: u32 = 0;
+        while (true) {
+            const foc = _.locator.isFocused() catch false;
+            if (_.matchesGoal(foc)) return;
+            if (elapsed >= _.timeout_ms) return PlaywrightError.Timeout;
+            const rem = _.timeout_ms - elapsed;
+            const step: u32 = if (rem < 25) rem else 25;
+            sleepMs(step);
+            elapsed += step;
+        }
+    }
+
+    pub fn toHaveCount(expected: usize): void!PlaywrightError {
+        let elapsed: u32 = 0;
+        while (true) {
+            const cnt = _.locator.count() catch 0;
+            if (_.matchesGoal(cnt == expected)) return;
+            if (elapsed >= _.timeout_ms) return PlaywrightError.Timeout;
+            const rem = _.timeout_ms - elapsed;
+            const step: u32 = if (rem < 25) rem else 25;
+            sleepMs(step);
+            elapsed += step;
+        }
+    }
+
+    pub fn toHaveText(expected: []const u8): void!PlaywrightError {
+        const alloc = std.heap.page_allocator;
+        let elapsed: u32 = 0;
+        while (true) {
+            let eq = false;
+            if (txt := _.locator.textContent(alloc) catch null) {
+                eq = std.mem.eql(u8, std.mem.trim(u8, txt, " \t\r\n"), std.mem.trim(u8, expected, " \t\r\n"));
+                alloc.free(txt);
+            }
+            if (_.matchesGoal(eq)) return;
+            if (elapsed >= _.timeout_ms) return PlaywrightError.Timeout;
+            const rem = _.timeout_ms - elapsed;
+            const step: u32 = if (rem < 25) rem else 25;
+            sleepMs(step);
+            elapsed += step;
+        }
+    }
+
+    pub fn toContainText(substr: []const u8): void!PlaywrightError {
+        const alloc = std.heap.page_allocator;
+        let elapsed: u32 = 0;
+        while (true) {
+            let has = false;
+            if (txt := _.locator.textContent(alloc) catch null) {
+                has = std.mem.indexOf(u8, txt, substr) != null;
+                alloc.free(txt);
+            }
+            if (_.matchesGoal(has)) return;
+            if (elapsed >= _.timeout_ms) return PlaywrightError.Timeout;
+            const rem = _.timeout_ms - elapsed;
+            const step: u32 = if (rem < 25) rem else 25;
+            sleepMs(step);
+            elapsed += step;
+        }
+    }
+
+    pub fn toHaveValue(expected: []const u8): void!PlaywrightError {
+        const alloc = std.heap.page_allocator;
+        let elapsed: u32 = 0;
+        while (true) {
+            let eq = false;
+            if (val := _.locator.inputValue(alloc) catch null) {
+                eq = std.mem.eql(u8, val, expected);
+                alloc.free(val);
+            }
+            if (_.matchesGoal(eq)) return;
+            if (elapsed >= _.timeout_ms) return PlaywrightError.Timeout;
+            const rem = _.timeout_ms - elapsed;
+            const step: u32 = if (rem < 25) rem else 25;
+            sleepMs(step);
+            elapsed += step;
+        }
+    }
+
+    pub fn toHaveAttribute(name: []const u8, expected: []const u8): void!PlaywrightError {
+        const alloc = std.heap.page_allocator;
+        let elapsed: u32 = 0;
+        while (true) {
+            let eq = false;
+            if (attr_opt := _.locator.getAttribute(alloc, name) catch null) {
+                if (attr := attr_opt) {
+                    eq = std.mem.eql(u8, attr, expected);
+                    alloc.free(attr);
+                }
+            }
+            if (_.matchesGoal(eq)) return;
+            if (elapsed >= _.timeout_ms) return PlaywrightError.Timeout;
+            const rem = _.timeout_ms - elapsed;
+            const step: u32 = if (rem < 25) rem else 25;
+            sleepMs(step);
+            elapsed += step;
+        }
+    }
+
+    pub fn toHaveClass(expected: []const u8): void!PlaywrightError {
+        return _.toHaveAttribute("class", expected);
+    }
+
+    pub fn toHaveId(expected: []const u8): void!PlaywrightError {
+        return _.toHaveAttribute("id", expected);
+    }
+}
+
+pub fn expect(locator: Locator): LocatorAssertions {
+    return LocatorAssertions.init(locator);
 }
