@@ -20,7 +20,7 @@ import { USKeyboardLayout } from "cap:web/keyboard";
 import { PlaywrightError } from "./network";
 import { Selectors } from "./selectors";
 import { JSHandle, ElementHandle } from "./js_handle";
-import { AriaSnapshot, parseCdpAxNodesIntoSnapshot } from "./aria";
+import { AriaSnapshot, AriaSnapshotOptions, AriaRefMapping, formatAriaSnapshotWithOptions, parseCdpAxNodesIntoSnapshot } from "./aria";
 import {
     ActionabilityState,
     ActionabilityCheckKind,
@@ -657,6 +657,20 @@ pub struct SelectorCompiler {
             return;
         }
 
+        // 4c. aria-ref=eN (AI snapshot element reference)
+        if (std.mem.startsWith(u8, seg, "aria-ref=")) {
+            const ref_id = seg[9..];
+            let ref_esc_buf: [256]u8 = undefined;
+            const esc = escapeJsSingleQuoted(ref_id, &ref_esc_buf)?;
+            const written = std.fmt.bufPrint(
+                out_buf[pos.*..],
+                "(() => {{ const r = window.__pwAriaRefs && window.__pwAriaRefs['{s}']; return (r && r.isConnected) ? [r] : []; }})()",
+                .{esc},
+            ) catch return PlaywrightError.BufferTooSmall;
+            pos.* += written.len;
+            return;
+        }
+
         // 5. internal:testid=[data-testid="..."] (quote-safe via getAttribute comparison)
         if (std.mem.startsWith(u8, seg, "internal:testid=[data-testid=\"") && seg.len >= 32) {
             const inner = seg[30 .. seg.len - 2];
@@ -968,8 +982,8 @@ pub struct SelectorCompiler {
             const seg = segs[0];
             let esc_buf: [1024]u8 = undefined;
 
-            // Unified native engine for all internal:* and role=* selectors
-            if (std.mem.startsWith(u8, seg, "internal:") || std.mem.startsWith(u8, seg, "role=")) {
+            // Unified native engine for all internal:*, role=* and aria-ref=* selectors
+            if (std.mem.startsWith(u8, seg, "internal:") || std.mem.startsWith(u8, seg, "role=") || std.mem.startsWith(u8, seg, "aria-ref=")) {
                 appendRaw(out_buf, &pos, "(() => { const el = (")?;
                 SelectorCompiler.emitSegmentMatchesJs(seg, "document", out_buf, &pos)?;
                 appendRaw(out_buf, &pos, ")[0] || null; ")?;
@@ -1020,6 +1034,8 @@ pub struct Locator {
     default_timeout_ms: u32 = 30000,
     selector_buf: [512]u8 = undefined,
     selector_len: usize = 0,
+    description_buf: [256]u8 = undefined,
+    description_len: usize = 0,
 
     pub static fn init(
         endpoint: *CdpEndpoint,
@@ -1041,6 +1057,29 @@ pub struct Locator {
 
     pub fn selector(): []const u8 {
         return _.selector_buf[0.._.selector_len];
+    }
+
+    pub fn description(): []const u8 {
+        return _.description_buf[0.._.description_len];
+    }
+
+    pub fn describe(desc: []const u8): Locator {
+        let next = _.*;
+        const n = if (desc.len <= next.description_buf.len) desc.len else next.description_buf.len;
+        if (n > 0) @memcpy(next.description_buf[0..n], desc[0..n]);
+        next.description_len = n;
+        return next;
+    }
+
+    pub fn normalize(): Locator {
+        const raw = std.mem.trim(u8, _.selector(), " \t\r\n");
+        const stripped = if (std.mem.startsWith(u8, raw, "css=")) std.mem.trim(u8, raw[4..], " \t\r\n") else raw;
+        let next = Locator.init(_.endpoint, _.session_id, stripped, _.default_timeout_ms);
+        if (_.description_len > 0) {
+            @memcpy(next.description_buf[0.._.description_len], _.description_buf[0.._.description_len]);
+            next.description_len = _.description_len;
+        }
+        return next;
     }
 
     pub fn locator(sub_selector: []const u8): Locator {
@@ -1983,6 +2022,12 @@ pub struct Locator {
         }
 
         return snap;
+    }
+
+    pub fn ariaSnapshotWithOptions(alloc: std.mem.Allocator, opts: AriaSnapshotOptions): ([]u8)!PlaywrightError {
+        let snap = _.ariaSnapshot(alloc)?;
+        defer snap.deinit();
+        return formatAriaSnapshotWithOptions(alloc, &snap, opts, null);
     }
 }
 

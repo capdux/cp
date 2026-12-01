@@ -8015,3 +8015,19 @@
 - **验证与结单结果**：
   - 实机 Chromium 5/5 全通；`cap test -m cap/test/testCapPlaywright.cp` 24/24 PASS；
   - 已对 `365`、`366` 全部执行 `task_queue.py resolve` 结单通知下游。
+
+---
+
+### [2026-12-01 19:02] 下游工单结单：`task-capsurf-20261201-pw-aria-ai-route-idle`（来源：`capsurf_agy`）
+
+- **用户/系统原始指令**：
+  > 收到新的编译器待处理工单(1条: task-capsurf-20261201-pw-aria-ai-route-idle)。请执行: python3 /root/.agy/comm/task_queue.py unacked --agent cp_agy --json 读取详情并修复，验证通过后执行 resolve 结单通知下游。
+- **改动文件**：
+  - `lib/cdp/session.cp` & `lib/cdp/transport.cp`：新增 `CdpEndpoint.hasResponse(id)`，在 `CdpNativeWsTransport.transportSendCb` 循环前后检查 `hasResponse(msg_id)`，根治嵌套 CDP 事件回调（如 `Fetch.requestPaused` -> `Fetch.continueRequest`）重入消费外层响应导致的死锁超时。
+  - `packages/playwright/src/aria.cp` & `index.cp`：新增并导出 `AriaSnapshotOptions`（`mode`/`depth`）、`AriaRefMapping`、`formatAriaSnapshotWithOptions`（支持 AI 模式 `[ref=eN]` 与深度裁剪）。
+  - `packages/playwright/src/locator.cp`：`SelectorCompiler` 原生支持 `aria-ref=eN` 选择器，`Locator` 新增 `normalize()`、`describe()`、`description()` 与 `ariaSnapshotWithOptions`。
+  - `packages/playwright/src/page.cp`：新增 `Page.ariaSnapshotWithOptions`（AI 模式下经 `DOM.resolveNode` 绑定 `window.__pwAriaRefs['eN']`）；新增 `inflight_requests` 计数与 `Network.loadingFailed` 订阅，`Page.goto(wait_until="networkidle")` 与 `waitForLoadStateWithTimeout("networkidle")` 真正轮询等待网络静默。
+- **验证与结单结果**：
+  - 实机 Chromium 验证通过：`ariaSnapshotWithOptions(mode="ai", depth=2)` 输出 `[ref=e1..e5]`、`locator("aria-ref=e4").textContent() == "ClickMe"`、`normalize()`/`describe()`、`page.route + fetch() + goto(wait_until="networkidle")` 均通过；
+  - `cap test -m cap/test/testCapPlaywright.cp`：24/24 PASS；
+  - 已执行 `task_queue.py resolve task-capsurf-20261201-pw-aria-ai-route-idle` 结单通知下游。

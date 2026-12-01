@@ -45,7 +45,7 @@ import {
     ExposedBindingEntry,
     findHeaderInJson,
 } from "./network";
-import { AriaSnapshot, parseCdpAxNodesIntoSnapshot } from "./aria";
+import { AriaSnapshot, AriaSnapshotOptions, AriaRefMapping, formatAriaSnapshotWithOptions, parseCdpAxNodesIntoSnapshot } from "./aria";
 import {
     Locator,
     ByRoleOptions,
@@ -581,6 +581,7 @@ pub struct Page {
     binding_listener_registered: bool = false,
     dialog_listener_registered: bool = false,
     page_events_subscribed: bool = false,
+    inflight_requests: i32 = 0,
     dialog_handler: DialogHandlerFn? = null,
     dialog_ctx: usize = 0,
     pub emulated_media: EmulateMediaOptions = .{},
@@ -1139,6 +1140,11 @@ pub struct Page {
         * = nav_res;
         _.setUrlInternal(nav_url);
         _.current_title_len = 0;
+        if (_.endpoint.transport_fn != null && std.mem.eql(u8, opts.wait_until, "networkidle")) {
+            _.waitForLoadStateWithTimeout("networkidle", opts.timeout_ms) catch |we| {
+                if (we == PlaywrightError.Timeout) return PlaywrightError.Timeout;
+            };
+        }
 
         const duped = _.allocator.dupe(u8, nav_url) catch return PlaywrightError.OutOfMemory;
         _.history.append(_.allocator, duped) catch {
@@ -2103,6 +2109,29 @@ pub struct Page {
             "document.readyState === 'complete'";
         const _res = _.waitForFunction(pred, timeout_ms)?;
         * = _res;
+        if (std.mem.eql(u8, target, "networkidle") && _.endpoint.state == CdpConnectionState.Connected && _.endpoint.transport_fn != null) {
+            _.enableNetworkRecording();
+            const quiet_target_ms: u32 = if (timeout_ms < 1000) 200 else 500;
+            let quiet_ms: u32 = 0;
+            let elapsed_ms: u32 = 0;
+            while (quiet_ms < quiet_target_ms) {
+                const _hb = _.sendCdp("Runtime.evaluate", "{\"expression\":\"0\"}") catch "";
+                * = _hb;
+                if (_.inflight_requests <= 0) {
+                    const step: u32 = 25;
+                    pageSleepMs(step);
+                    quiet_ms += step;
+                    elapsed_ms += step;
+                } else {
+                    quiet_ms = 0;
+                    if (elapsed_ms >= timeout_ms) return PlaywrightError.Timeout;
+                    const rem = timeout_ms - elapsed_ms;
+                    const step: u32 = if (rem < 25) rem else 25;
+                    pageSleepMs(step);
+                    elapsed_ms += step;
+                }
+            }
+        }
     }
 
     pub fn recordRequest(*_, req: Request): void!PlaywrightError {
@@ -2306,6 +2335,7 @@ pub struct Page {
         page_ptr.recorded_requests.append(page_ptr.allocator, rq) catch {
             page_ptr.allocator.destroy(rq);
         };
+        page_ptr.inflight_requests += 1;
     }
 
     static fn onNetworkResponseReceived(ctx: usize, ev: CdpEvent) {
@@ -2367,10 +2397,19 @@ pub struct Page {
         }
     }
 
+    static fn onNetworkLoadingFailed(ctx: usize, ev: CdpEvent) {
+        * = ev;
+        if (ctx == 0) return;
+        const page_ptr: *Page = unsafe { @ptrFromInt(ctx) };
+        if (page_ptr.closed) return;
+        if (page_ptr.inflight_requests > 0) page_ptr.inflight_requests -= 1;
+    }
+
     static fn onNetworkLoadingFinished(ctx: usize, ev: CdpEvent) {
         if (ctx == 0) return;
         const page_ptr: *Page = unsafe { @ptrFromInt(ctx) };
         if (page_ptr.closed) return;
+        if (page_ptr.inflight_requests > 0) page_ptr.inflight_requests -= 1;
         const req_id = CdpFrameScanner.extractTopLevelField(ev.params_json, "requestId", true) orelse "";
         if (req_id.len == 0) return;
         let enc_len: i64 = 0;
@@ -2489,6 +2528,7 @@ pub struct Page {
         _.endpoint.onEvent("Network.requestWillBeSent", _.session_id, Page.onNetworkRequestWillBeSent, unsafe { @intFromPtr(_) }) catch {};
         _.endpoint.onEvent("Network.responseReceived", _.session_id, Page.onNetworkResponseReceived, unsafe { @intFromPtr(_) }) catch {};
         _.endpoint.onEvent("Network.loadingFinished", _.session_id, Page.onNetworkLoadingFinished, unsafe { @intFromPtr(_) }) catch {};
+        _.endpoint.onEvent("Network.loadingFailed", _.session_id, Page.onNetworkLoadingFailed, unsafe { @intFromPtr(_) }) catch {};
         const _ne = _.sendCdp("Network.enable", "{}") catch "";
         * = _ne;
         _.enableRuntimeContextTracking();
@@ -2815,6 +2855,40 @@ pub struct Page {
             parseCdpAxNodesIntoSnapshot(alloc, &snap, nodes_arr, 0)?;
         }
         return snap;
+    }
+
+    pub fn ariaSnapshotWithOptions(*_, alloc: std.mem.Allocator, opts: AriaSnapshotOptions): ([]u8)!PlaywrightError {
+        let snap = _.ariaSnapshot(alloc)?;
+        defer snap.deinit();
+        let refs: std.ArrayList(AriaRefMapping) = .empty;
+        defer refs.deinit(alloc);
+        const is_ai = std.mem.eql(u8, opts.mode, "ai");
+        const yaml = formatAriaSnapshotWithOptions(alloc, &snap, opts, if (is_ai) &refs else null)?;
+        if (is_ai && refs.items.len > 0 && _.endpoint.state == CdpConnectionState.Connected && _.endpoint.transport_fn != null) {
+            * = _.evaluate("window.__pwAriaRefs = Object.create(null); true") catch "";
+            for (rm of refs.items) {
+                let rpbuf: [128]u8 = undefined;
+                const rparams = std.fmt.bufPrint(&rpbuf, "{{\"backendNodeId\":{d}}}", .{rm.backend_dom_node_id}) catch continue;
+                const rres = _.sendCdp("DOM.resolveNode", rparams) catch continue;
+                if (obj := CdpFrameScanner.extractTopLevelField(rres, "object", false)) {
+                    if (oid := CdpFrameScanner.extractTopLevelField(obj, "objectId", true)) {
+                        let cbuf: [512]u8 = undefined;
+                        const cparams = std.fmt.bufPrint(
+                            &cbuf,
+                            "{{\"objectId\":\"{s}\",\"functionDeclaration\":\"function() {{ window.__pwAriaRefs['e{d}'] = this; return true; }}\",\"returnByValue\":true}}",
+                            .{ oid, rm.ref_idx },
+                        ) catch continue;
+                        * = _.sendCdp("Runtime.callFunctionOn", cparams) catch "";
+                        let relbuf: [256]u8 = undefined;
+                        const relp = std.fmt.bufPrint(&relbuf, "{{\"objectId\":\"{s}\"}}", .{oid}) catch "";
+                        if (relp.len > 0) {
+                            * = _.sendCdp("Runtime.releaseObject", relp) catch "";
+                        }
+                    }
+                }
+            }
+        }
+        return yaml;
     }
 
     pub fn screenshot(*_, opts: ScreenshotOptions): ([]const u8)!PlaywrightError {

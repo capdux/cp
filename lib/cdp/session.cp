@@ -336,6 +336,13 @@ pub struct CdpEndpoint {
         return msg;
     }
 
+    pub fn hasResponse(id: i64): bool {
+        if (call := _.pending.get(id)) {
+            return call.completed;
+        }
+        return false;
+    }
+
     /// Retrieve and remove a completed response for `id`. Returns null if still pending or unknown.
     pub fn takeResponse(*_, id: i64): CdpResponse? {
         if (call := _.pending.get(id)) {

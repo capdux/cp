@@ -38,6 +38,9 @@ export {
 export {
     AriaRoleNode,
     AriaSnapshot,
+    AriaSnapshotOptions,
+    AriaRefMapping,
+    formatAriaSnapshotWithOptions,
     parseCdpAxNodesIntoSnapshot,
 } from "./aria";
 

@@ -15,6 +15,64 @@ import { PlaywrightError } from "./network";
 export { AriaRoleNode, AriaSnapshot } from "cap:cdp/aria";
 import { AriaRoleNode, AriaSnapshot } from "cap:cdp/aria";
 
+pub struct AriaSnapshotOptions {
+    pub mode: []const u8 = "default",
+    pub depth: i32 = -1,
+}
+
+pub struct AriaRefMapping {
+    pub ref_idx: usize = 0,
+    pub backend_dom_node_id: i64 = 0,
+}
+
+pub fn formatAriaSnapshotWithOptions(
+    alloc: std.mem.Allocator,
+    snap: *const AriaSnapshot,
+    opts: AriaSnapshotOptions,
+    refs_out: (*std.ArrayList(AriaRefMapping))?,
+): ([]u8)!PlaywrightError {
+    const is_ai = std.mem.eql(u8, opts.mode, "ai");
+    let out: std.ArrayList(u8) = .empty;
+    errdefer out.deinit(alloc);
+    let next_ref: usize = 1;
+
+    for (node of snap.nodes.items) {
+        if (opts.depth >= 0 && node.level > opts.depth) continue;
+        let indent_n: usize = if (node.level > 0) (node.level as usize) * 2 else 0;
+        let k: usize = 0;
+        while (k < indent_n) : (k += 1) {
+            out.append(alloc, ' ') catch return PlaywrightError.OutOfMemory;
+        }
+        out.appendSlice(alloc, "- ") catch return PlaywrightError.OutOfMemory;
+        out.appendSlice(alloc, node.role) catch return PlaywrightError.OutOfMemory;
+        if (node.name.len > 0) {
+            out.appendSlice(alloc, " \"") catch return PlaywrightError.OutOfMemory;
+            out.appendSlice(alloc, node.name) catch return PlaywrightError.OutOfMemory;
+            out.append(alloc, '"') catch return PlaywrightError.OutOfMemory;
+        }
+        if (node.checked) {
+            out.appendSlice(alloc, " [checked]") catch return PlaywrightError.OutOfMemory;
+        }
+        if (node.disabled) {
+            out.appendSlice(alloc, " [disabled]") catch return PlaywrightError.OutOfMemory;
+        }
+        if (is_ai && node.backend_dom_node_id > 0) {
+            let rbuf: [32]u8 = undefined;
+            const rstr = std.fmt.bufPrint(&rbuf, " [ref=e{d}]", .{next_ref}) catch "";
+            out.appendSlice(alloc, rstr) catch return PlaywrightError.OutOfMemory;
+            if (ro := refs_out) {
+                ro.append(alloc, AriaRefMapping{
+                    ref_idx: next_ref,
+                    backend_dom_node_id: node.backend_dom_node_id,
+                }) catch return PlaywrightError.OutOfMemory;
+            }
+            next_ref += 1;
+        }
+        out.append(alloc, '\n') catch return PlaywrightError.OutOfMemory;
+    }
+    return out.toOwnedSlice(alloc) catch return PlaywrightError.OutOfMemory;
+}
+
 struct ParsedAxNode {
     node_id: []const u8 = "",
     parent_id: []const u8 = "",

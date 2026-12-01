@@ -351,10 +351,12 @@ pub struct CdpNativeWsTransport {
         let id_str = CdpFrameScanner.extractTopLevelField(payload, "id", true) orelse return true;
         let msg_id = CdpFrameScanner.parseFastI64(id_str) orelse return true;
         let tries: usize = 0;
-        while (tries < 64) : (tries += 1) {
+        while (tries < 256) : (tries += 1) {
+            if (self_ptr.endpoint.hasResponse(msg_id)) return true;
             let frame = self_ptr.recvTextFrame() orelse return false;
             defer self_ptr.alloc.free(frame);
             self_ptr.endpoint.handleIncomingFrame(frame) catch {};
+            if (self_ptr.endpoint.hasResponse(msg_id)) return true;
             if (rid_str := CdpFrameScanner.extractTopLevelField(frame, "id", true)) {
                 if (rid := CdpFrameScanner.parseFastI64(rid_str)) {
                     if (rid == msg_id) return true;
