@@ -902,7 +902,7 @@ import { UrlMatcher, MultipartFormData } from "cap:http";
 // import { MultipartFormData } from "cap:http/multipart";
 const std = @import("std");
 
-pub fn demoUrlMatcherAndMultipart(alloc: std.mem.Allocator): !void {
+pub fn demoUrlMatcherAndMultipart(alloc: std.mem.Allocator): ! {
     // 1. 16-lane SIMD Glob URL 路由匹配
     const exact = UrlMatcher.matches("https://api.example.com/v1/users", "https://api.example.com/v1/users"); // true
     const glob = UrlMatcher.matches("https://*.example.com/api/**/v?", "https://cdn.example.com/api/a/b/v2"); // true

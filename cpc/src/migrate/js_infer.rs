@@ -30,7 +30,8 @@ pub struct JsInferStats {
 
 impl JsInferStats {
     pub fn summary_note(&self) -> Option<String> {
-        let total = self.l0_dts + self.l1_jsdoc + self.l2_inferred + self.l3_generic + self.l4_jsval;
+        let total =
+            self.l0_dts + self.l1_jsdoc + self.l2_inferred + self.l3_generic + self.l4_jsval;
         if total == 0 && self.cjs_rewrites == 0 && self.proto_classes == 0 {
             return None;
         }
@@ -81,7 +82,9 @@ impl ProjectCallSiteIndex {
                             local_types.insert(n.to_string(), ty_s.to_string());
                         }
                     } else if is_ident(lhs) {
-                        if let Some(inferred) = infer_expr_type(rhs.trim_end_matches(';').trim(), &local_types) {
+                        if let Some(inferred) =
+                            infer_expr_type(rhs.trim_end_matches(';').trim(), &local_types)
+                        {
                             local_types.insert(lhs.to_string(), inferred);
                         }
                     }
@@ -108,7 +111,11 @@ impl ProjectCallSiteIndex {
                 }
                 let ident = &src[start..i];
                 // Skip keywords and method calls (`obj.foo(...)`)
-                let prev_ch = if start > 0 { Some(bytes[start - 1]) } else { None };
+                let prev_ch = if start > 0 {
+                    Some(bytes[start - 1])
+                } else {
+                    None
+                };
                 if prev_ch == Some(b'.') || is_js_keyword(ident) {
                     continue;
                 }
@@ -157,9 +164,7 @@ fn merge_inferred_slot(slot: &mut Option<String>, candidate: &str) {
 
 /// Returns true if the path extension is a JS/MJS/CJS file.
 pub fn is_js_file_path(path_or_rel: &str) -> bool {
-    path_or_rel.ends_with(".js")
-        || path_or_rel.ends_with(".mjs")
-        || path_or_rel.ends_with(".cjs")
+    path_or_rel.ends_with(".js") || path_or_rel.ends_with(".mjs") || path_or_rel.ends_with(".cjs")
 }
 
 // ============================================================================
@@ -219,13 +224,24 @@ fn load_sidecar_dts_sigs(abs_js_path: &Path) -> HashMap<String, FnSigInfo> {
 fn parse_dts_signatures(dts: &str, out: &mut HashMap<String, FnSigInfo>) {
     for line in dts.lines() {
         let t = line.trim();
+        let is_default = t.contains("default ");
         let cleaned = t
             .trim_start_matches("export ")
             .trim_start_matches("default ")
-            .trim_start_matches("declare ");
-        if let Some(rest) = cleaned.strip_prefix("function ") {
-            if let Some((name, sig)) = parse_named_ts_fn_header(rest) {
-                out.insert(name, sig);
+            .trim_start_matches("declare ")
+            .trim_start_matches("async ");
+        if let Some(rest) = cleaned.strip_prefix("function") {
+            if rest.starts_with('(') || rest.starts_with(char::is_whitespace) {
+                let trimmed_rest = rest.trim_start();
+                if is_default && trimmed_rest.starts_with('(') {
+                    if let Some((_, sig)) =
+                        parse_named_ts_fn_header(&format!("default{}", trimmed_rest))
+                    {
+                        out.insert("default".to_string(), sig);
+                    }
+                } else if let Some((name, sig)) = parse_named_ts_fn_header(trimmed_rest) {
+                    out.insert(name, sig);
+                }
             }
         }
     }
@@ -260,9 +276,22 @@ fn parse_named_ts_fn_header(after_fn_kw: &str) -> Option<(String, FnSigInfo)> {
         if let Some((pn, pt)) = p.split_once(':') {
             let pn_clean = pn.trim().trim_end_matches('?').to_string();
             let pt_clean = pt.trim().split('=').next().unwrap_or("").trim().to_string();
-            params.push((pn_clean, if pt_clean.is_empty() { None } else { Some(pt_clean) }));
+            params.push((
+                pn_clean,
+                if pt_clean.is_empty() {
+                    None
+                } else {
+                    Some(pt_clean)
+                },
+            ));
         } else {
-            let pn_clean = p.split('=').next().unwrap_or(p).trim().trim_end_matches('?').to_string();
+            let pn_clean = p
+                .split('=')
+                .next()
+                .unwrap_or(p)
+                .trim()
+                .trim_end_matches('?')
+                .to_string();
             params.push((pn_clean, None));
         }
     }
@@ -274,7 +303,11 @@ fn parse_named_ts_fn_header(after_fn_kw: &str) -> Option<(String, FnSigInfo)> {
             .unwrap_or(after_colon)
             .trim_end_matches(';')
             .trim();
-        if r.is_empty() { None } else { Some(r.to_string()) }
+        if r.is_empty() {
+            None
+        } else {
+            Some(r.to_string())
+        }
     } else {
         None
     };
@@ -311,12 +344,19 @@ struct JsDocInfo {
 }
 
 fn normalize_jsdoc_type(raw: &str) -> String {
-    let t = raw.trim().trim_start_matches('{').trim_end_matches('}').trim();
+    let t = raw
+        .trim()
+        .trim_start_matches('{')
+        .trim_end_matches('}')
+        .trim();
     if t.is_empty() || t == "*" || t == "any" || t == "unknown" || t == "Object" || t == "object" {
         return "JsVal".to_string();
     }
     let optional = t.ends_with('=') || t.starts_with('?');
-    let core = t.trim_end_matches('=').trim_start_matches('?').trim_start_matches('!');
+    let core = t
+        .trim_end_matches('=')
+        .trim_start_matches('?')
+        .trim_start_matches('!');
     let mapped = match core {
         "String" | "string" => "string".to_string(),
         "Number" | "number" => "number".to_string(),
@@ -657,9 +697,7 @@ pub fn preprocess_js_to_typed_ts(
     call_sites: &ProjectCallSiteIndex,
 ) -> JsPreprocessResult {
     let mut stats = JsInferStats::default();
-    let dts_sigs = abs_js_path
-        .map(load_sidecar_dts_sigs)
-        .unwrap_or_default();
+    let dts_sigs = abs_js_path.map(load_sidecar_dts_sigs).unwrap_or_default();
 
     // Stage A: CJS -> ESM
     let cjs_lines: Vec<String> = source
@@ -670,10 +708,13 @@ pub fn preprocess_js_to_typed_ts(
     // Stage B: Prototype -> ES6 class
     let lines = rewrite_prototype_classes(cjs_lines, &mut stats);
 
-    // Stage C: Walk top-level / method function declarations with JSDoc capture
+    // Stage C: Walk top-level / arrow / class-method function declarations with JSDoc capture
     let mut out_lines: Vec<String> = Vec::with_capacity(lines.len() + 16);
     let mut used_jsval = false;
     let mut pending_jsdoc: Option<JsDocInfo> = None;
+    let mut brace_depth: i32 = 0;
+    let mut class_body_depths: Vec<i32> = Vec::new();
+    let mut pending_class_header = false;
 
     let mut i = 0;
     while i < lines.len() {
@@ -704,8 +745,12 @@ pub fn preprocess_js_to_typed_ts(
             continue;
         }
 
-        // Handle untyped `function name(params) {` or `export function name(params) {`
-        if is_untyped_js_function_header(trimmed) {
+        let in_class_member_scope = class_body_depths.last().copied() == Some(brace_depth);
+        let starts_class = is_class_decl_header(trimmed);
+        let (delta, saw_open_brace) = brace_delta(line);
+
+        // 1. Handle untyped `function name(params) {` and `export default function(params) {`
+        let emitted = if is_untyped_js_function_header(trimmed) {
             let block_end = find_block_end(&lines, i);
             let body_slice = &lines[i..=block_end];
             let rewritten = annotate_js_function_header(
@@ -718,27 +763,85 @@ pub fn preprocess_js_to_typed_ts(
                 &mut used_jsval,
             );
             pending_jsdoc = None;
-            out_lines.push(rewritten);
-            i += 1;
-            continue;
+            rewritten
         }
-
-        // Handle JSDoc `@type {T}` on `const/let/var x = ...`
-        if let Some(doc) = pending_jsdoc.take() {
+        // 2. Handle arrow functions: `export const fnName = (a, b) => { ... }` and `const fnName = (a, b) => expr`
+        else if let Some(arrow_info) = parse_arrow_fn_header(trimmed) {
+            let rewritten = annotate_arrow_fn_header(
+                line,
+                &arrow_info,
+                &lines,
+                i,
+                &dts_sigs,
+                pending_jsdoc.as_ref(),
+                call_sites,
+                &mut stats,
+                &mut used_jsval,
+            );
+            pending_jsdoc = None;
+            rewritten
+        }
+        // 3. Handle untyped class methods: `methodName(a, b) { ... }`
+        else if in_class_member_scope && is_class_method_header(trimmed) {
+            let block_end = find_block_end(&lines, i);
+            let body_slice = &lines[i..=block_end];
+            let rewritten = annotate_class_method_header(
+                line,
+                body_slice,
+                &dts_sigs,
+                pending_jsdoc.as_ref(),
+                call_sites,
+                &mut stats,
+                &mut used_jsval,
+            );
+            pending_jsdoc = None;
+            rewritten
+        }
+        // 4. Handle JSDoc `@type {T}` on `const/let/var x = ...`
+        else if let Some(doc) = pending_jsdoc.take() {
             if let Some(var_ty) = doc.var_ty {
                 if let Some(rewritten) = inject_var_type_annotation(line, &var_ty) {
                     stats.l1_jsdoc += 1;
                     if var_ty == "JsVal" {
                         used_jsval = true;
                     }
-                    out_lines.push(rewritten);
-                    i += 1;
-                    continue;
+                    rewritten
+                } else {
+                    line.clone()
                 }
+            } else {
+                line.clone()
+            }
+        } else {
+            line.clone()
+        };
+
+        // Update brace depth and class scope stack after processing the line
+        let prev_depth = brace_depth;
+        brace_depth = (brace_depth + delta).max(0);
+        if starts_class {
+            if saw_open_brace {
+                if brace_depth > prev_depth {
+                    class_body_depths.push(brace_depth);
+                }
+            } else {
+                pending_class_header = true;
+            }
+        } else if pending_class_header && saw_open_brace {
+            pending_class_header = false;
+            if brace_depth > prev_depth {
+                class_body_depths.push(brace_depth);
+            }
+        }
+        while let Some(&d) = class_body_depths.last() {
+            if brace_depth < d {
+                class_body_depths.pop();
+            } else {
+                break;
             }
         }
 
-        out_lines.push(line.clone());
+        out_lines.push(emitted);
         i += 1;
     }
 
@@ -758,65 +861,39 @@ pub fn preprocess_js_to_typed_ts(
     }
 }
 
-fn is_untyped_js_function_header(trimmed: &str) -> bool {
-    let rest = trimmed
-        .trim_start_matches("export ")
-        .trim_start_matches("default ")
-        .trim_start_matches("async ");
-    if let Some(after_fn) = rest.strip_prefix("function ") {
-        if let Some(paren) = after_fn.find('(') {
-            let name = after_fn[..paren].trim();
-            return is_ident(name) && after_fn.contains(')');
-        }
-    }
-    false
+struct ResolvedFnSig {
+    generic_params: Vec<String>,
+    new_params: Vec<String>,
+    ret_annot: String,
 }
 
-fn annotate_js_function_header(
-    line: &str,
+fn resolve_fn_signature(
+    fn_name: Option<&str>,
+    params_raw: &str,
     body_lines: &[String],
+    arrow_expr: Option<&str>,
+    has_explicit_ret: bool,
+    allow_return_annot: bool,
+    allow_l3_generic: bool,
     dts_sigs: &HashMap<String, FnSigInfo>,
     jsdoc: Option<&JsDocInfo>,
     call_sites: &ProjectCallSiteIndex,
     stats: &mut JsInferStats,
     used_jsval: &mut bool,
-) -> String {
-    let indent_len = line.len() - line.trim_start().len();
-    let indent = &line[..indent_len];
-    let trimmed = line.trim();
-
-    let fn_kw_pos = match trimmed.find("function ") {
-        Some(p) => p,
-        None => return line.to_string(),
+) -> ResolvedFnSig {
+    let body_text = match arrow_expr {
+        Some(expr) => expr.to_string(),
+        None => body_lines.join("\n"),
     };
-    let prefix = &trimmed[..fn_kw_pos + 9]; // includes `export async function `
-    let after_fn = &trimmed[fn_kw_pos + 9..];
-    let paren = match after_fn.find('(') {
-        Some(p) => p,
-        None => return line.to_string(),
-    };
-    let close = match find_matching_paren(after_fn, paren) {
-        Some(c) => c,
-        None => return line.to_string(),
-    };
+    let dts_sig = fn_name.and_then(|n| dts_sigs.get(n));
+    let call_args = fn_name.and_then(|n| call_sites.call_arg_types.get(n));
 
-    let fn_name = after_fn[..paren].trim();
-    let params_raw = &after_fn[paren + 1..close];
-    let tail = &after_fn[close + 1..];
-
-    let body_text = body_lines.join("\n");
-    let dts_sig = dts_sigs.get(fn_name);
-    let call_args = call_sites.call_arg_types.get(fn_name);
-
-    // Parse raw params
     let raw_params: Vec<String> = split_top_level(params_raw, ',')
         .into_iter()
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty())
         .collect();
 
-    // Check L3 pure polymorphic identity/passthrough candidate:
-    // Single untyped parameter `p` with no operator/method constraints and body is `return p;`
     let mut generic_params: Vec<String> = Vec::new();
     if let Some(doc) = jsdoc {
         generic_params.extend(doc.templates.clone());
@@ -854,6 +931,13 @@ fn annotate_js_function_header(
             continue;
         }
 
+        let is_passthrough = allow_l3_generic
+            && raw_params.len() == 1
+            && match arrow_expr {
+                Some(expr) => expr.trim() == pname,
+                None => is_pure_passthrough_body(pname, body_lines),
+            };
+
         // L0: Sidecar .d.ts
         let resolved_ty = if let Some(ty) = dts_sig
             .and_then(|s| s.params.get(idx))
@@ -886,8 +970,8 @@ fn annotate_js_function_header(
             stats.l2_inferred += 1;
             ty
         }
-        // L3: Pure polymorphic passthrough (e.g. `function identity(x) { return x; }`)
-        else if raw_params.len() == 1 && is_pure_passthrough_body(pname, body_lines) {
+        // L3: Pure polymorphic passthrough (e.g. `function identity(x) { return x; }` or `const id = (x) => x`)
+        else if is_passthrough {
             stats.l3_generic += 1;
             if generic_params.is_empty() {
                 generic_params.push("T".to_string());
@@ -913,15 +997,17 @@ fn annotate_js_function_header(
 
         let rest_prefix = if is_rest { "..." } else { "" };
         if let Some(def) = default_val {
-            new_params.push(format!("{}{}: {} = {}", rest_prefix, pname, resolved_ty, def));
+            new_params.push(format!(
+                "{}{}: {} = {}",
+                rest_prefix, pname, resolved_ty, def
+            ));
         } else {
             new_params.push(format!("{}{}: {}", rest_prefix, pname, resolved_ty));
         }
     }
 
-    // Determine return type if not already explicitly annotated
-    let has_explicit_ret = tail.trim_start().starts_with(':');
-    let ret_annot = if has_explicit_ret {
+    // Determine return type if allowed and not already explicitly annotated
+    let ret_annot = if !allow_return_annot || has_explicit_ret {
         String::new()
     } else if let Some(r) = dts_sig.and_then(|s| s.ret_ty.clone()) {
         stats.l0_dts += 1;
@@ -934,6 +1020,25 @@ fn annotate_js_function_header(
         format!(": {}", r)
     } else if let Some(r) = l3_generic_ret {
         format!(": {}", r)
+    } else if let Some(expr) = arrow_expr {
+        let expr_t = expr.trim();
+        if expr_t.is_empty() {
+            String::new()
+        } else if let Some(r) = infer_expr_type(expr_t, &param_types) {
+            stats.l2_inferred += 1;
+            if r == "JsVal" {
+                *used_jsval = true;
+            }
+            if r == "void" {
+                String::new()
+            } else {
+                format!(": {}", r)
+            }
+        } else {
+            stats.l4_jsval += 1;
+            *used_jsval = true;
+            ": JsVal".to_string()
+        }
     } else if let Some(r) = infer_return_type_from_body(body_lines, &param_types) {
         stats.l2_inferred += 1;
         if r == "JsVal" {
@@ -948,22 +1053,461 @@ fn annotate_js_function_header(
         String::new()
     };
 
-    let gp_str = if generic_params.is_empty() {
+    ResolvedFnSig {
+        generic_params,
+        new_params,
+        ret_annot,
+    }
+}
+
+fn find_function_keyword(trimmed: &str) -> Option<usize> {
+    let bytes = trimmed.as_bytes();
+    let needle = b"function";
+    let mut start = 0;
+    while let Some(rel) = trimmed[start..].find("function") {
+        let pos = start + rel;
+        let before_ok = pos == 0
+            || !(bytes[pos - 1].is_ascii_alphanumeric()
+                || bytes[pos - 1] == b'_'
+                || bytes[pos - 1] == b'$');
+        let end = pos + needle.len();
+        let after_ok =
+            end < bytes.len() && (bytes[end].is_ascii_whitespace() || bytes[end] == b'(');
+        if before_ok && after_ok {
+            return Some(pos);
+        }
+        start = pos + needle.len();
+    }
+    None
+}
+
+fn is_untyped_js_function_header(trimmed: &str) -> bool {
+    let rest = trimmed
+        .trim_start_matches("export ")
+        .trim_start_matches("default ")
+        .trim_start_matches("async ");
+    if let Some(after_fn) = rest.strip_prefix("function") {
+        if let Some(paren) = after_fn.find('(') {
+            let name = after_fn[..paren].trim();
+            if name.is_empty() {
+                // Anonymous default-exported function: `export default [async] function(a, b) {`
+                return trimmed.starts_with("export default ") && after_fn.contains(')');
+            }
+            return after_fn.starts_with(char::is_whitespace)
+                && is_ident(name)
+                && after_fn.contains(')');
+        }
+    }
+    false
+}
+
+fn annotate_js_function_header(
+    line: &str,
+    body_lines: &[String],
+    dts_sigs: &HashMap<String, FnSigInfo>,
+    jsdoc: Option<&JsDocInfo>,
+    call_sites: &ProjectCallSiteIndex,
+    stats: &mut JsInferStats,
+    used_jsval: &mut bool,
+) -> String {
+    let indent_len = line.len() - line.trim_start().len();
+    let indent = &line[..indent_len];
+    let trimmed = line.trim();
+
+    let fn_kw_pos = match find_function_keyword(trimmed) {
+        Some(p) => p,
+        None => return line.to_string(),
+    };
+    let prefix = &trimmed[..fn_kw_pos + 8]; // up to end of `function`
+    let after_fn = &trimmed[fn_kw_pos + 8..];
+    let paren = match after_fn.find('(') {
+        Some(p) => p,
+        None => return line.to_string(),
+    };
+    let close = match find_matching_paren(after_fn, paren) {
+        Some(c) => c,
+        None => return line.to_string(),
+    };
+
+    let before_paren = &after_fn[..paren];
+    let fn_name = before_paren.trim();
+    let params_raw = &after_fn[paren + 1..close];
+    let tail = &after_fn[close + 1..];
+    let has_explicit_ret = tail.trim_start().starts_with(':');
+
+    let lookup_name = if fn_name.is_empty() {
+        Some("default")
+    } else {
+        Some(fn_name)
+    };
+
+    let resolved = resolve_fn_signature(
+        lookup_name,
+        params_raw,
+        body_lines,
+        None,
+        has_explicit_ret,
+        true,
+        true,
+        dts_sigs,
+        jsdoc,
+        call_sites,
+        stats,
+        used_jsval,
+    );
+
+    let gp_str = if resolved.generic_params.is_empty() {
         String::new()
     } else {
-        format!("<{}>", generic_params.join(", "))
+        format!("<{}>", resolved.generic_params.join(", "))
     };
 
     format!(
         "{}{}{}{}({}){}{}",
         indent,
         prefix,
-        fn_name,
+        before_paren,
         gp_str,
-        new_params.join(", "),
-        ret_annot,
+        resolved.new_params.join(", "),
+        resolved.ret_annot,
         tail
     )
+}
+
+struct ArrowFnHeader<'a> {
+    decl_kw: &'a str,
+    fn_name: &'a str,
+    is_async: bool,
+    params_raw: &'a str,
+    has_explicit_ret: bool,
+    after_close: &'a str,
+    after_arrow: &'a str,
+    single_bare_param: bool,
+}
+
+fn parse_arrow_fn_header(trimmed: &str) -> Option<ArrowFnHeader<'_>> {
+    let decl_kw = [
+        "export const ",
+        "export let ",
+        "export var ",
+        "const ",
+        "let ",
+        "var ",
+    ]
+    .into_iter()
+    .find(|kw| trimmed.starts_with(kw))?;
+
+    let rest = &trimmed[decl_kw.len()..];
+    let eq_pos = rest.find('=')?;
+    let rhs_all = &rest[eq_pos + 1..];
+    // Reject `==` or `=>`
+    if rhs_all.starts_with('=') || rhs_all.starts_with('>') {
+        return None;
+    }
+    let fn_name = rest[..eq_pos].trim();
+    if !is_ident(fn_name) {
+        return None;
+    }
+
+    let rhs_trim = rhs_all.trim_start();
+    let (is_async, after_async) = if let Some(s) = rhs_trim.strip_prefix("async") {
+        if s.starts_with(char::is_whitespace) {
+            (true, s.trim_start())
+        } else {
+            (false, rhs_trim)
+        }
+    } else {
+        (false, rhs_trim)
+    };
+
+    if after_async.starts_with('(') {
+        let close = find_matching_paren(after_async, 0)?;
+        let params_raw = &after_async[1..close];
+        let after_close = &after_async[close + 1..];
+        let arrow_pos = after_close.find("=>")?;
+        let between = after_close[..arrow_pos].trim();
+        if !between.is_empty() && !between.starts_with(':') {
+            return None;
+        }
+        if between.contains('{') || between.contains(';') {
+            return None;
+        }
+        let has_explicit_ret = between.starts_with(':');
+        let after_arrow = &after_close[arrow_pos + 2..];
+        Some(ArrowFnHeader {
+            decl_kw,
+            fn_name,
+            is_async,
+            params_raw,
+            has_explicit_ret,
+            after_close,
+            after_arrow,
+            single_bare_param: false,
+        })
+    } else {
+        // Single bare parameter without parens: `const double = x => x * 2;`
+        let arrow_pos = after_async.find("=>")?;
+        let single_param = after_async[..arrow_pos].trim();
+        if !is_ident(single_param) || is_js_keyword(single_param) {
+            return None;
+        }
+        let after_arrow = &after_async[arrow_pos + 2..];
+        Some(ArrowFnHeader {
+            decl_kw,
+            fn_name,
+            is_async,
+            params_raw: single_param,
+            has_explicit_ret: false,
+            after_close: &after_async[arrow_pos..],
+            after_arrow,
+            single_bare_param: true,
+        })
+    }
+}
+
+fn annotate_arrow_fn_header(
+    line: &str,
+    info: &ArrowFnHeader<'_>,
+    lines: &[String],
+    line_idx: usize,
+    dts_sigs: &HashMap<String, FnSigInfo>,
+    jsdoc: Option<&JsDocInfo>,
+    call_sites: &ProjectCallSiteIndex,
+    stats: &mut JsInferStats,
+    used_jsval: &mut bool,
+) -> String {
+    let indent_len = line.len() - line.trim_start().len();
+    let indent = &line[..indent_len];
+
+    let after_arrow_trim = info.after_arrow.trim_start();
+    let is_block_body = after_arrow_trim.starts_with('{');
+
+    let (body_slice, arrow_expr_owned): (&[String], Option<String>) = if is_block_body {
+        let block_end = find_block_end(lines, line_idx);
+        (&lines[line_idx..=block_end], None)
+    } else {
+        let expr_raw = if after_arrow_trim.is_empty() {
+            lines.get(line_idx + 1).map(|s| s.trim()).unwrap_or("")
+        } else {
+            after_arrow_trim
+        };
+        let expr_clean = expr_raw.trim_end_matches(';').trim().to_string();
+        (&lines[line_idx..=line_idx], Some(expr_clean))
+    };
+
+    let resolved = resolve_fn_signature(
+        Some(info.fn_name),
+        info.params_raw,
+        body_slice,
+        arrow_expr_owned.as_deref(),
+        info.has_explicit_ret,
+        true,
+        true,
+        dts_sigs,
+        jsdoc,
+        call_sites,
+        stats,
+        used_jsval,
+    );
+
+    let async_prefix = if info.is_async { "async " } else { "" };
+    let gp_str = if resolved.generic_params.is_empty() {
+        String::new()
+    } else {
+        format!("<{}>", resolved.generic_params.join(", "))
+    };
+
+    if info.single_bare_param {
+        format!(
+            "{}{}{} = {}{}({}){} =>{}",
+            indent,
+            info.decl_kw,
+            info.fn_name,
+            async_prefix,
+            gp_str,
+            resolved.new_params.join(", "),
+            resolved.ret_annot,
+            info.after_arrow
+        )
+    } else {
+        format!(
+            "{}{}{} = {}{}({}){}{}",
+            indent,
+            info.decl_kw,
+            info.fn_name,
+            async_prefix,
+            gp_str,
+            resolved.new_params.join(", "),
+            resolved.ret_annot,
+            info.after_close
+        )
+    }
+}
+
+fn is_class_decl_header(trimmed: &str) -> bool {
+    let rest = trimmed
+        .trim_start_matches("export ")
+        .trim_start_matches("default ")
+        .trim_start_matches("abstract ");
+    rest.starts_with("class ") || rest == "class{"
+}
+
+fn split_class_method_header(trimmed: &str) -> Option<(&str, &str, &str, &str, bool, bool)> {
+    let mut rest = trimmed;
+    let mut has_get = false;
+    let mut has_set = false;
+
+    loop {
+        let prev = rest;
+        for kw in [
+            "public ",
+            "private ",
+            "protected ",
+            "static ",
+            "async ",
+            "get ",
+            "set ",
+        ] {
+            if let Some(after) = rest.strip_prefix(kw) {
+                if kw == "get " {
+                    has_get = true;
+                } else if kw == "set " {
+                    has_set = true;
+                }
+                rest = after.trim_start();
+                break;
+            }
+        }
+        if rest.len() == prev.len() {
+            break;
+        }
+    }
+
+    let mod_prefix_len = trimmed.len() - rest.len();
+    let modifier_prefix = &trimmed[..mod_prefix_len];
+
+    let paren = rest.find('(')?;
+    let method_name = rest[..paren].trim();
+    if !is_ident(method_name) || is_js_keyword(method_name) {
+        return None;
+    }
+
+    let close = find_matching_paren(rest, paren)?;
+    let params_raw = &rest[paren + 1..close];
+    let tail = &rest[close + 1..];
+    let tail_trim = tail.trim_start();
+    if !(tail_trim.starts_with('{') || (tail_trim.starts_with(':') && tail_trim.contains('{'))) {
+        return None;
+    }
+
+    Some((
+        modifier_prefix,
+        method_name,
+        params_raw,
+        tail,
+        has_get,
+        has_set,
+    ))
+}
+
+fn is_class_method_header(trimmed: &str) -> bool {
+    split_class_method_header(trimmed).is_some()
+}
+
+fn annotate_class_method_header(
+    line: &str,
+    body_lines: &[String],
+    dts_sigs: &HashMap<String, FnSigInfo>,
+    jsdoc: Option<&JsDocInfo>,
+    call_sites: &ProjectCallSiteIndex,
+    stats: &mut JsInferStats,
+    used_jsval: &mut bool,
+) -> String {
+    let indent_len = line.len() - line.trim_start().len();
+    let indent = &line[..indent_len];
+    let trimmed = line.trim();
+
+    let (modifier_prefix, method_name, params_raw, tail, has_get, has_set) =
+        match split_class_method_header(trimmed) {
+            Some(parts) => parts,
+            None => return line.to_string(),
+        };
+
+    let has_explicit_ret = tail.trim_start().starts_with(':');
+    let is_ctor_or_setter = method_name == "constructor" || has_set;
+    let allow_return_annot = !is_ctor_or_setter;
+    let allow_l3_generic = !is_ctor_or_setter && !has_get;
+
+    let resolved = resolve_fn_signature(
+        None,
+        params_raw,
+        body_lines,
+        None,
+        has_explicit_ret,
+        allow_return_annot,
+        allow_l3_generic,
+        dts_sigs,
+        jsdoc,
+        call_sites,
+        stats,
+        used_jsval,
+    );
+
+    let gp_str = if resolved.generic_params.is_empty() {
+        String::new()
+    } else {
+        format!("<{}>", resolved.generic_params.join(", "))
+    };
+
+    format!(
+        "{}{}{}{}({}){}{}",
+        indent,
+        modifier_prefix,
+        method_name,
+        gp_str,
+        resolved.new_params.join(", "),
+        resolved.ret_annot,
+        tail
+    )
+}
+
+fn brace_delta(line: &str) -> (i32, bool) {
+    let bytes = line.as_bytes();
+    let mut i = 0;
+    let mut delta: i32 = 0;
+    let mut saw_open = false;
+    let mut in_str: Option<u8> = None;
+
+    while i < bytes.len() {
+        let b = bytes[i];
+        if let Some(q) = in_str {
+            if b == b'\\' {
+                i += 2;
+                continue;
+            }
+            if b == q {
+                in_str = None;
+            }
+            i += 1;
+            continue;
+        }
+        if b == b'/' && i + 1 < bytes.len() && bytes[i + 1] == b'/' {
+            break;
+        }
+        match b {
+            b'"' | b'\'' | b'`' => in_str = Some(b),
+            b'{' => {
+                delta += 1;
+                saw_open = true;
+            }
+            b'}' => {
+                delta -= 1;
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    (delta, saw_open)
 }
 
 fn has_explicit_param_type(p: &str) -> bool {
@@ -997,6 +1541,9 @@ fn infer_expr_type(expr: &str, env: &HashMap<String, String>) -> Option<String> 
     if e.is_empty() {
         return None;
     }
+    if e.starts_with('(') && e.ends_with(')') && find_matching_paren(e, 0) == Some(e.len() - 1) {
+        return infer_expr_type(&e[1..e.len() - 1], env);
+    }
     if (e.starts_with('"') && e.ends_with('"'))
         || (e.starts_with('\'') && e.ends_with('\''))
         || (e.starts_with('`') && e.ends_with('`'))
@@ -1013,16 +1560,55 @@ fn infer_expr_type(expr: &str, env: &HashMap<String, String>) -> Option<String> 
         return Some(ty.clone());
     }
     // Simple arithmetic / comparison expressions
-    if e.contains(" === ") || e.contains(" !== ") || e.contains(" == ") || e.contains(" != ")
-        || e.contains(" >= ") || e.contains(" <= ") || e.contains(" && ") || e.contains(" || ")
+    if e.contains(" === ")
+        || e.contains(" !== ")
+        || e.contains(" == ")
+        || e.contains(" != ")
+        || e.contains(" >= ")
+        || e.contains(" <= ")
+        || e.contains(" > ")
+        || e.contains(" < ")
+        || e.contains(" && ")
+        || e.contains(" || ")
         || e.starts_with('!')
+        || e.starts_with("Array.isArray(")
+        || e.contains(".startsWith(")
+        || e.contains(".endsWith(")
+        || e.contains(".includes(")
     {
         return Some("boolean".to_string());
     }
-    if e.contains(" * ") || e.contains(" / ") || e.contains(" - ") || e.contains(" % ")
+    if e.contains(" * ")
+        || e.contains(" / ")
+        || e.contains(" - ")
+        || e.contains(" % ")
         || e.starts_with("Math.")
+        || e.starts_with("Number(")
+        || e.starts_with("parseInt(")
+        || e.starts_with("parseFloat(")
+        || e.ends_with(".length")
+        || e.contains(".indexOf(")
+        || e.contains(".lastIndexOf(")
+        || e.contains(".charCodeAt(")
     {
         return Some("number".to_string());
+    }
+    if e.contains(".trim(")
+        || e.contains(".trimStart(")
+        || e.contains(".trimEnd(")
+        || e.contains(".toLowerCase(")
+        || e.contains(".toUpperCase(")
+        || e.contains(".replace(")
+        || e.contains(".replaceAll(")
+        || e.contains(".substring(")
+        || e.contains(".padStart(")
+        || e.contains(".padEnd(")
+        || e.contains(".repeat(")
+        || e.contains(".charAt(")
+        || e.contains(".join(")
+        || e.starts_with("String(")
+    {
+        return Some("string".to_string());
     }
     if e.contains(" + ") {
         let parts: Vec<&str> = e.split(" + ").collect();
@@ -1090,7 +1676,9 @@ fn infer_param_from_body(pname: &str, body: &str) -> Option<String> {
     }
 
     // 3. Array method constraints
-    for m in ["push(", "pop(", "shift(", "unshift(", "forEach(", "map(", "filter(", "reduce("] {
+    for m in [
+        "push(", "pop(", "shift(", "unshift(", "forEach(", "map(", "filter(", "reduce(",
+    ] {
         if body.contains(&format!("{}.{}", pname, m)) {
             return Some("JsVal[]".to_string());
         }
@@ -1128,16 +1716,21 @@ fn is_pure_passthrough_body(pname: &str, body_lines: &[String]) -> bool {
     for (idx, l) in body_lines.iter().enumerate() {
         let t = l.trim();
         if idx == 0 {
-            // Check single-line `function id(x) { return x; }`
+            // Check single-line `function id(x) { return x; }` or `const id = (x) => { return x; };`
             if let Some(brace) = t.find('{') {
-                let inner = t[brace + 1..].trim().trim_end_matches('}').trim();
+                let inner = t[brace + 1..]
+                    .trim()
+                    .trim_end_matches(';')
+                    .trim()
+                    .trim_end_matches('}')
+                    .trim();
                 if !inner.is_empty() {
                     non_empty_body.push(inner);
                 }
             }
             continue;
         }
-        if t.is_empty() || t == "}" {
+        if t.is_empty() || t == "}" || t == "};" {
             continue;
         }
         non_empty_body.push(t);
@@ -1145,6 +1738,27 @@ fn is_pure_passthrough_body(pname: &str, body_lines: &[String]) -> bool {
     non_empty_body.len() == 1
         && (non_empty_body[0] == format!("return {};", pname)
             || non_empty_body[0] == format!("return {}", pname))
+}
+
+fn find_return_keyword(s: &str) -> Option<usize> {
+    let bytes = s.as_bytes();
+    let needle = b"return";
+    let mut start = 0;
+    while let Some(rel) = s[start..].find("return") {
+        let pos = start + rel;
+        let before_ok = pos == 0
+            || !(bytes[pos - 1].is_ascii_alphanumeric()
+                || bytes[pos - 1] == b'_'
+                || bytes[pos - 1] == b'$');
+        let end = pos + needle.len();
+        let after_ok = end == bytes.len()
+            || !(bytes[end].is_ascii_alphanumeric() || bytes[end] == b'_' || bytes[end] == b'$');
+        if before_ok && after_ok {
+            return Some(pos);
+        }
+        start = pos + needle.len();
+    }
+    None
 }
 
 fn infer_return_type_from_body(
@@ -1171,7 +1785,7 @@ fn infer_return_type_from_body(
                 }
             }
         }
-        if let Some(pos) = t.find("return") {
+        if let Some(pos) = find_return_keyword(t) {
             let after = t[pos + 6..].trim();
             if after.is_empty() || after.starts_with(';') || after.starts_with('}') {
                 saw_bare_return = true;
@@ -1394,11 +2008,21 @@ module.exports = { formatTag, doubleNum, identity, dynamicPick };
         let call_sites = ProjectCallSiteIndex::default();
         let res = preprocess_js_to_typed_ts(js, None, &call_sites);
         assert!(res.typed_ts.contains("import path from \"path\";"));
-        assert!(res.typed_ts.contains("export function formatTag(prefix: string, count: number): string"));
-        assert!(res.typed_ts.contains("export function doubleNum(x: number): number"));
-        assert!(res.typed_ts.contains("export function identity<T>(v: T): T"));
-        assert!(res.typed_ts.contains("export function dynamicPick(obj: JsVal, key: JsVal): JsVal"));
-        assert!(res.typed_ts.contains("import { JsVal } from \"cap:js/value\";"));
+        assert!(res
+            .typed_ts
+            .contains("export function formatTag(prefix: string, count: number): string"));
+        assert!(res
+            .typed_ts
+            .contains("export function doubleNum(x: number): number"));
+        assert!(res
+            .typed_ts
+            .contains("export function identity<T>(v: T): T"));
+        assert!(res
+            .typed_ts
+            .contains("export function dynamicPick(obj: JsVal, key: JsVal): JsVal"));
+        assert!(res
+            .typed_ts
+            .contains("import { JsVal } from \"cap:js/value\";"));
         assert!(res.used_jsval);
         assert!(res.stats.l1_jsdoc >= 3);
         assert!(res.stats.l2_inferred >= 2);
@@ -1422,7 +2046,305 @@ export function greet(name, times) {
         let mut idx = ProjectCallSiteIndex::default();
         idx.collect_from_source(ts_caller);
         let res = preprocess_js_to_typed_ts(mjs_callee, None, &idx);
-        assert!(res.typed_ts.contains("export function greet(name: string, times: number): string"));
+        assert!(res
+            .typed_ts
+            .contains("export function greet(name: string, times: number): string"));
         assert!(!res.used_jsval);
+    }
+
+    #[test]
+    fn test_arrow_functions_five_tier_recovery() {
+        let ts_caller = r#"
+import { joinPair } from "./arrows.mjs";
+const tag: string = "item";
+joinPair(tag, 5);
+"#;
+        let mjs = r#"
+/**
+ * @param {string} prefix
+ * @param {number} count
+ * @returns {string}
+ */
+export const formatArrow = (prefix, count) => {
+    return prefix + count;
+};
+
+const withDefaults = (name = "anon", retries = 3) => name;
+
+export const shout = (s) => s.toUpperCase();
+
+const halve = x => x / 2;
+
+export const joinPair = (label, count) => {
+    return label;
+};
+
+export const passBlock = (v) => {
+    return v;
+};
+
+const passExpr = (v) => v;
+
+const pickDyn = (obj, key) => obj[key];
+"#;
+        let mut idx = ProjectCallSiteIndex::default();
+        idx.collect_from_source(ts_caller);
+        let res = preprocess_js_to_typed_ts(mjs, None, &idx);
+
+        assert!(
+            res.typed_ts.contains(
+                "export const formatArrow = (prefix: string, count: number): string => {"
+            ),
+            "typed_ts:\n{}",
+            res.typed_ts
+        );
+        assert!(
+            res.typed_ts
+                .contains("const withDefaults = (name: string = \"anon\", retries: number = 3): string => name;"),
+            "typed_ts:\n{}",
+            res.typed_ts
+        );
+        assert!(
+            res.typed_ts
+                .contains("export const shout = (s: string): string => s.toUpperCase();"),
+            "typed_ts:\n{}",
+            res.typed_ts
+        );
+        assert!(
+            res.typed_ts
+                .contains("const halve = (x: number): number => x / 2;"),
+            "typed_ts:\n{}",
+            res.typed_ts
+        );
+        assert!(
+            res.typed_ts
+                .contains("export const joinPair = (label: string, count: number): string => {"),
+            "typed_ts:\n{}",
+            res.typed_ts
+        );
+        assert!(
+            res.typed_ts
+                .contains("export const passBlock = <T>(v: T): T => {"),
+            "typed_ts:\n{}",
+            res.typed_ts
+        );
+        assert!(
+            res.typed_ts.contains("const passExpr = <T>(v: T): T => v;"),
+            "typed_ts:\n{}",
+            res.typed_ts
+        );
+        assert!(
+            res.typed_ts
+                .contains("const pickDyn = (obj: JsVal, key: JsVal): JsVal => obj[key];"),
+            "typed_ts:\n{}",
+            res.typed_ts
+        );
+        assert!(res.used_jsval);
+        assert!(res.stats.l1_jsdoc >= 3);
+        assert!(res.stats.l2_inferred >= 6);
+        assert_eq!(res.stats.l3_generic, 2);
+        assert!(res.stats.l4_jsval >= 3);
+    }
+
+    #[test]
+    fn test_anonymous_export_default_function_recovery() {
+        let call_sites = ProjectCallSiteIndex::default();
+
+        // L2 operator constraint + return inference
+        let mjs_l2 = r#"
+export default function(a, b) {
+    return a * b;
+}
+"#;
+        let res_l2 = preprocess_js_to_typed_ts(mjs_l2, None, &call_sites);
+        assert!(
+            res_l2
+                .typed_ts
+                .contains("export default function(a: number, b: number): number {"),
+            "typed_ts:\n{}",
+            res_l2.typed_ts
+        );
+        assert!(!res_l2.used_jsval);
+
+        // L1 JSDoc + async anonymous default export
+        let mjs_jsdoc = r#"
+/**
+ * @param {string} url
+ * @returns {string}
+ */
+export default async function (url) {
+    return url.trim();
+}
+"#;
+        let res_jsdoc = preprocess_js_to_typed_ts(mjs_jsdoc, None, &call_sites);
+        assert!(
+            res_jsdoc
+                .typed_ts
+                .contains("export default async function (url: string): string {"),
+            "typed_ts:\n{}",
+            res_jsdoc.typed_ts
+        );
+
+        // CJS `module.exports = function(x) { return x; }` -> Stage A + Stage C L3 generic
+        let cjs_passthrough = r#"
+module.exports = function(x) {
+    return x;
+}
+"#;
+        let res_l3 = preprocess_js_to_typed_ts(cjs_passthrough, None, &call_sites);
+        assert!(
+            res_l3
+                .typed_ts
+                .contains("export default function<T>(x: T): T {"),
+            "typed_ts:\n{}",
+            res_l3.typed_ts
+        );
+        assert_eq!(res_l3.stats.l3_generic, 1);
+
+        // L4 JsVal fallback on anonymous default export
+        let mjs_l4 = r#"
+export default function(obj, key) {
+    return obj[key];
+}
+"#;
+        let res_l4 = preprocess_js_to_typed_ts(mjs_l4, None, &call_sites);
+        assert!(
+            res_l4
+                .typed_ts
+                .contains("export default function(obj: JsVal, key: JsVal): JsVal {"),
+            "typed_ts:\n{}",
+            res_l4.typed_ts
+        );
+        assert!(res_l4.used_jsval);
+    }
+
+    #[test]
+    fn test_class_methods_jsdoc_l2_l3_l4_recovery() {
+        let js = r#"
+export class Formatter {
+    constructor(base = 0, label = "default") {
+        this.base = base;
+        this.label = label;
+    }
+
+    /**
+     * @param {string} prefix
+     * @param {number} count
+     * @returns {string}
+     */
+    format(prefix, count) {
+        return prefix + count;
+    }
+
+    multiply(x, y) {
+        if (x > 0) {
+            return x * y;
+        }
+        return 0;
+    }
+
+    static normalize(s) {
+        return s.trim();
+    }
+
+    echo(v) {
+        return v;
+    }
+
+    getProp(obj, key) {
+        return obj[key];
+    }
+}
+"#;
+        let call_sites = ProjectCallSiteIndex::default();
+        let res = preprocess_js_to_typed_ts(js, None, &call_sites);
+
+        // constructor gets parameter types, never a return type annotation
+        assert!(
+            res.typed_ts
+                .contains("constructor(base: number = 0, label: string = \"default\") {"),
+            "typed_ts:\n{}",
+            res.typed_ts
+        );
+        assert!(
+            !res.typed_ts
+                .contains("constructor(base: number = 0, label: string = \"default\"):"),
+            "constructor must not have a return type annotation:\n{}",
+            res.typed_ts
+        );
+        // JSDoc method
+        assert!(
+            res.typed_ts
+                .contains("format(prefix: string, count: number): string {"),
+            "typed_ts:\n{}",
+            res.typed_ts
+        );
+        // L2 method with inner `if (x > 0) {` control flow left untouched
+        assert!(
+            res.typed_ts
+                .contains("multiply(x: number, y: number): number {"),
+            "typed_ts:\n{}",
+            res.typed_ts
+        );
+        assert!(
+            res.typed_ts.contains("if (x > 0) {"),
+            "control-flow inside method must not be rewritten:\n{}",
+            res.typed_ts
+        );
+        // static method L2 string inference
+        assert!(
+            res.typed_ts
+                .contains("static normalize(s: string): string {"),
+            "typed_ts:\n{}",
+            res.typed_ts
+        );
+        // L3 generic method
+        assert!(
+            res.typed_ts.contains("echo<T>(v: T): T {"),
+            "typed_ts:\n{}",
+            res.typed_ts
+        );
+        // L4 JsVal method
+        assert!(
+            res.typed_ts
+                .contains("getProp(obj: JsVal, key: JsVal): JsVal {"),
+            "typed_ts:\n{}",
+            res.typed_ts
+        );
+        assert!(res.used_jsval);
+        assert!(res.stats.l1_jsdoc >= 3);
+        assert!(res.stats.l2_inferred >= 6);
+        assert_eq!(res.stats.l3_generic, 1);
+        assert!(res.stats.l4_jsval >= 2);
+    }
+
+    #[test]
+    fn test_prototype_class_then_method_recovery() {
+        let js = r#"
+function Counter(start = 1) {
+    this.count = start;
+}
+Counter.prototype.scale = function(factor) {
+    return factor * 2;
+};
+"#;
+        let call_sites = ProjectCallSiteIndex::default();
+        let res = preprocess_js_to_typed_ts(js, None, &call_sites);
+        assert_eq!(res.stats.proto_classes, 1);
+        assert!(
+            res.typed_ts.contains("class Counter {"),
+            "typed_ts:\n{}",
+            res.typed_ts
+        );
+        assert!(
+            res.typed_ts.contains("constructor(start: number = 1) {"),
+            "typed_ts:\n{}",
+            res.typed_ts
+        );
+        assert!(
+            res.typed_ts.contains("scale(factor: number): number {"),
+            "typed_ts:\n{}",
+            res.typed_ts
+        );
     }
 }

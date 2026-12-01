@@ -21,8 +21,8 @@
 
 | 文件路径 | 谱系注释 | 核心职责 |
 | :--- | :--- | :--- |
-| `lib/selector/selector.cp` | `// Source: cp/lib/selector/selector.cp (...)` | `SelectorError`、`AttrOp`、`Combinator`、`CssSelector` AST 编译器、反向匹配引擎与 `cap:xml` 一步查询 |
-| `lib/selector/index.cp` | `// Source: cp/lib/selector/index.cp (...)` | `cap:selector` 统一公开导出入口 |
+| `lib/web/selector.cp` | `// Source: cp/lib/selector/selector.cp (...)` + Playwright/Puppeteer 扩展选择器溯源 | `SelectorError`、`AttrOp`、`Combinator`、`CssSelector` AST 编译器、反向匹配引擎、`cap:xml` 一步查询，以及 `ExtSelectorParser` / `ExtSelectorCompiler` 统一扩展选择器引擎 |
+| `lib/web/index.cp` | `// Source: ...` | `cap:web` 统一公开导出入口（亦支持 `import { ... } from "cap:web/selector"` 精准导入） |
 
 ---
 

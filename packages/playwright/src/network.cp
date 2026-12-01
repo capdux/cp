@@ -387,15 +387,37 @@ pub struct Route {
         _.abort_error_code = if (error_code.len > 0) error_code else "failed";
     }
 
+    static fn extractUrlScheme(u: []const u8): []const u8 {
+        if (pos := std.mem.indexOf(u8, u, "://")) {
+            return u[0..pos];
+        }
+        if (colon := std.mem.indexOfScalar(u8, u, ':')) {
+            return u[0..colon];
+        }
+        return "";
+    }
+
     pub fn continue_(*_, override_url: []const u8, override_method: []const u8): void!PlaywrightError {
-        if (_.action != RouteAction.Pending) return PlaywrightError.RouteAlreadyHandled;
-        _.action = RouteAction.Continued;
-        _.override_url = override_url;
-        _.override_method = override_method;
+        return _.continueWithOverrides(RouteContinueOverrides{
+            url: override_url,
+            method: override_method,
+        });
     }
 
     pub fn continueWithOverrides(*_, overrides: RouteContinueOverrides): void!PlaywrightError {
         if (_.action != RouteAction.Pending) return PlaywrightError.RouteAlreadyHandled;
+        if (overrides.url.len > 0) {
+            const new_scheme = Route.extractUrlScheme(overrides.url);
+            if (new_scheme.len == 0 || (!std.ascii.eqlIgnoreCase(new_scheme, "http") && !std.ascii.eqlIgnoreCase(new_scheme, "https"))) {
+                return PlaywrightError.InvalidUrl;
+            }
+            if (_.request.url.len > 0) {
+                const orig_scheme = Route.extractUrlScheme(_.request.url);
+                if (orig_scheme.len > 0 && !std.ascii.eqlIgnoreCase(orig_scheme, new_scheme)) {
+                    return PlaywrightError.InvalidUrl;
+                }
+            }
+        }
         _.action = RouteAction.Continued;
         _.override_url = overrides.url;
         _.override_method = overrides.method;

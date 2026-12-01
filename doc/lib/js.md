@@ -414,7 +414,7 @@ assert(marked == 1 && mods[0].tla_status == JsTlaStatus.transitive);
 import { JsVal } from "cap:js/value";
 const std = @import("std");
 
-pub fn demoJsVal(alloc: std.mem.Allocator): !void {
+pub fn demoJsVal(alloc: std.mem.Allocator): ! {
     // 方案 B 字面量隐式装箱（仅目标显式标注为 JsVal 时触发）
     const title: JsVal = "hello";
     const count: JsVal = 42;
@@ -427,7 +427,7 @@ pub fn demoJsVal(alloc: std.mem.Allocator): !void {
 
     // 方案 B 索引语法糖：obj["title"] -> obj.get("title")
     const got = obj["title"];
-    const sum = count.add(alloc, 8)?;
+    const sum = count.add(alloc, JsVal.int(8))?;
     * = flag;
     * = empty;
     * = got;

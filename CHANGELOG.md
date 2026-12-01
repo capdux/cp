@@ -1618,3 +1618,8 @@
   - 新增 `extract_bare_npm_imports_from_source`：自动从 `.ts`/`.tsx`/`.mts`/`.js`/`.mjs`/`.cjs` 源码的 `import`/`export ... from`/`require(...)`/`import(...)` 提取裸第三方包名并与 `package.json` 合并去重，使无 `package.json` 的孤立单文件也可完整解析全部外部依赖；
   - 完善四级自动依赖闭环：Tier 1（`cap:*` 标准库）→ Tier 2（只读查全局 `packages/registry.json` 零下载复用已有生态包）→ Tier 3a（本地 `node_modules` 递归转换）→ Tier 3b（本地无 `node_modules` 时自动触发 `registry::run_registry_import(Npm)` 从 npm 拉取并递归吸收子依赖至隔离 `cap_modules/`，离线/不存在包优雅降级 `PendingManual` 不崩溃）。
   - 实测孤立单文件 `cap from -js demo.mjs -o demo.cp` 自动直连 `cap:fs`、复用 `ms`、自动拉取并递归吸收 `is-even` + `is-odd` 且 `cpc check` 100% 通过；`cargo test migrate` 21/21 PASS。
+
+## [2026-12-01] - 结单 `capsurf_agy` 5 条 Playwright 真机工单 + 强化 `js_infer` 箭头/类方法推断与标准库文档审计
+- **`packages/playwright/src/{frames,actionability,locator,page,network,index}.cp`**：完整结单 `pw-frame-detach-sync`、`pw-strict-actionability`、`pw-waitforevent-pump`、`pw-locator-import-waitfor`、`pw-route-payload-fallback`，全部在真实 Chromium 上实测通过且 `testCapPlaywright` 24/24 PASS。
+- **`cpc/src/migrate/js_infer.rs`（同步 `cpc_dev` 并发布 release `cpc`）**：补强箭头函数（块体/表达式体/单参无括号）、匿名 `export default function`、`class` 成员方法与原型类方法的 L0~L4 五级类型恢复，单元测试 6/6 PASS。
+- **`doc/lib/{web/selector,http,js}.md`**：全量审计 11 项沉淀标准库（19/19 文件头 `// Source:` 完整、0 残留旧路径），修补 3 处文档路径与 CP 语法示例，`check_ecosystem_health.py` 16/16 PASS。

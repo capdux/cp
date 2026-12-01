@@ -1602,6 +1602,83 @@ pub struct Page {
         * = _ne;
     }
 
+    static fn appendJsonEscapedStr(alloc: std.mem.Allocator, out: *std.ArrayList(u8), s: []const u8) {
+        for (b of s) {
+            if (b == '"' || b == '\\') {
+                out.append(alloc, '\\') catch return;
+                out.append(alloc, b) catch return;
+            } else if (b == '\n') {
+                out.appendSlice(alloc, "\\n") catch return;
+            } else if (b == '\r') {
+                out.appendSlice(alloc, "\\r") catch return;
+            } else if (b == '\t') {
+                out.appendSlice(alloc, "\\t") catch return;
+            } else if (b < 0x20) {
+                const hex = "0123456789abcdef";
+                out.appendSlice(alloc, "\\u00") catch return;
+                out.append(alloc, hex[(b >> 4) & 0x0f]) catch return;
+                out.append(alloc, hex[b & 0x0f]) catch return;
+            } else {
+                out.append(alloc, b) catch return;
+            }
+        }
+    }
+
+    static fn appendHeadersJsonAsCdpEntries(
+        alloc: std.mem.Allocator,
+        out: *std.ArrayList(u8),
+        headers_json: []const u8,
+        default_content_type: []const u8,
+    ): bool {
+        let count: usize = 0;
+        let has_ct = false;
+        let i: usize = 0;
+        while (i < headers_json.len) {
+            while (i < headers_json.len && headers_json[i] != '"') : (i += 1) {}
+            if (i >= headers_json.len) break;
+            i += 1;
+            const k_start = i;
+            while (i < headers_json.len && headers_json[i] != '"') : (i += 1) {
+                if (headers_json[i] == '\\' && i + 1 < headers_json.len) i += 1;
+            }
+            if (i >= headers_json.len) break;
+            const key = headers_json[k_start..i];
+            i += 1;
+            while (i < headers_json.len && headers_json[i] != ':') : (i += 1) {}
+            if (i >= headers_json.len) break;
+            i += 1;
+            while (i < headers_json.len && (headers_json[i] == ' ' || headers_json[i] == '\t' || headers_json[i] == '\r' || headers_json[i] == '\n')) : (i += 1) {}
+            if (i >= headers_json.len || headers_json[i] != '"') continue;
+            i += 1;
+            const v_start = i;
+            while (i < headers_json.len && headers_json[i] != '"') : (i += 1) {
+                if (headers_json[i] == '\\' && i + 1 < headers_json.len) i += 1;
+            }
+            if (i >= headers_json.len) break;
+            const val = headers_json[v_start..i];
+            i += 1;
+
+            if (key.len > 0) {
+                if (std.ascii.eqlIgnoreCase(key, "content-type")) has_ct = true;
+                if (count > 0) out.append(alloc, ',') catch return false;
+                out.appendSlice(alloc, "{\"name\":\"") catch return false;
+                Page.appendJsonEscapedStr(alloc, out, key);
+                out.appendSlice(alloc, "\",\"value\":\"") catch return false;
+                Page.appendJsonEscapedStr(alloc, out, val);
+                out.appendSlice(alloc, "\"}") catch return false;
+                count += 1;
+            }
+        }
+        if (!has_ct && default_content_type.len > 0) {
+            if (count > 0) out.append(alloc, ',') catch return false;
+            out.appendSlice(alloc, "{\"name\":\"Content-Type\",\"value\":\"") catch return false;
+            Page.appendJsonEscapedStr(alloc, out, default_content_type);
+            out.appendSlice(alloc, "\"}") catch return false;
+            count += 1;
+        }
+        return count > 0;
+    }
+
     static fn onFetchRequestPaused(ctx: usize, ev: CdpEvent) {
         if (ctx == 0) return;
         const page_ptr: *Page = unsafe { @ptrFromInt(ctx) };
@@ -1628,19 +1705,88 @@ pub struct Page {
             },
         };
         const handled = page_ptr.dispatchRoute(&rt);
-        let pbuf: [1024]u8 = undefined;
-        let fbuf: [1536]u8 = undefined;
+        const alloc = page_ptr.allocator;
+        let pbuf: std.ArrayList(u8) = .empty;
+        defer pbuf.deinit(alloc);
+
         if (handled && rt.action == RouteAction.Aborted) {
-            const p = std.fmt.bufPrint(&pbuf, "{{\"requestId\":\"{s}\",\"errorReason\":\"Failed\"}}", .{req_id}) catch return;
-            const _c1 = page_ptr.endpoint.sendCommand(page_ptr.session_id, "Fetch.failRequest", p, &fbuf) catch 0;
+            pbuf.appendSlice(alloc, "{\"requestId\":\"") catch return;
+            Page.appendJsonEscapedStr(alloc, &pbuf, req_id);
+            pbuf.appendSlice(alloc, "\",\"errorReason\":\"Failed\"}") catch return;
+            const fbuf = alloc.alloc(u8, pbuf.items.len + 256) catch return;
+            defer alloc.free(fbuf);
+            const _c1 = page_ptr.endpoint.sendCommand(page_ptr.session_id, "Fetch.failRequest", pbuf.items, fbuf) catch 0;
             * = _c1;
         } else if (handled && rt.action == RouteAction.Fulfilled) {
-            const p = std.fmt.bufPrint(&pbuf, "{{\"requestId\":\"{s}\",\"responseCode\":{d}}}", .{ req_id, rt.fulfill_status }) catch return;
-            const _c2 = page_ptr.endpoint.sendCommand(page_ptr.session_id, "Fetch.fulfillRequest", p, &fbuf) catch 0;
+            let status_buf: [32]u8 = undefined;
+            const status_s = std.fmt.bufPrint(&status_buf, "{d}", .{rt.fulfill_status}) catch "200";
+            pbuf.appendSlice(alloc, "{\"requestId\":\"") catch return;
+            Page.appendJsonEscapedStr(alloc, &pbuf, req_id);
+            pbuf.appendSlice(alloc, "\",\"responseCode\":") catch return;
+            pbuf.appendSlice(alloc, status_s) catch return;
+
+            let hdrs_buf: std.ArrayList(u8) = .empty;
+            defer hdrs_buf.deinit(alloc);
+            if (Page.appendHeadersJsonAsCdpEntries(alloc, &hdrs_buf, rt.fulfill_headers_json, rt.fulfill_content_type)) {
+                pbuf.appendSlice(alloc, ",\"responseHeaders\":[") catch return;
+                pbuf.appendSlice(alloc, hdrs_buf.items) catch return;
+                pbuf.append(alloc, ']') catch return;
+            }
+
+            if (rt.fulfill_body.len > 0) {
+                const b64_len = std.base64.standard.Encoder.calcSize(rt.fulfill_body.len);
+                const b64_buf = alloc.alloc(u8, b64_len) catch return;
+                defer alloc.free(b64_buf);
+                const encoded = std.base64.standard.Encoder.encode(b64_buf, rt.fulfill_body);
+                pbuf.appendSlice(alloc, ",\"body\":\"") catch return;
+                pbuf.appendSlice(alloc, encoded) catch return;
+                pbuf.append(alloc, '"') catch return;
+            }
+            pbuf.append(alloc, '}') catch return;
+
+            const fbuf = alloc.alloc(u8, pbuf.items.len + 256) catch return;
+            defer alloc.free(fbuf);
+            const _c2 = page_ptr.endpoint.sendCommand(page_ptr.session_id, "Fetch.fulfillRequest", pbuf.items, fbuf) catch 0;
             * = _c2;
         } else {
-            const p = std.fmt.bufPrint(&pbuf, "{{\"requestId\":\"{s}\"}}", .{req_id}) catch return;
-            const _c3 = page_ptr.endpoint.sendCommand(page_ptr.session_id, "Fetch.continueRequest", p, &fbuf) catch 0;
+            pbuf.appendSlice(alloc, "{\"requestId\":\"") catch return;
+            Page.appendJsonEscapedStr(alloc, &pbuf, req_id);
+            pbuf.append(alloc, '"') catch return;
+            if (handled && rt.action == RouteAction.Continued) {
+                if (rt.override_url.len > 0) {
+                    pbuf.appendSlice(alloc, ",\"url\":\"") catch return;
+                    Page.appendJsonEscapedStr(alloc, &pbuf, rt.override_url);
+                    pbuf.append(alloc, '"') catch return;
+                }
+                if (rt.override_method.len > 0) {
+                    pbuf.appendSlice(alloc, ",\"method\":\"") catch return;
+                    Page.appendJsonEscapedStr(alloc, &pbuf, rt.override_method);
+                    pbuf.append(alloc, '"') catch return;
+                }
+                if (rt.override_headers_json.len > 2) {
+                    let chdrs_buf: std.ArrayList(u8) = .empty;
+                    defer chdrs_buf.deinit(alloc);
+                    if (Page.appendHeadersJsonAsCdpEntries(alloc, &chdrs_buf, rt.override_headers_json, "")) {
+                        pbuf.appendSlice(alloc, ",\"headers\":[") catch return;
+                        pbuf.appendSlice(alloc, chdrs_buf.items) catch return;
+                        pbuf.append(alloc, ']') catch return;
+                    }
+                }
+                if (rt.override_post_data.len > 0) {
+                    const b64_len = std.base64.standard.Encoder.calcSize(rt.override_post_data.len);
+                    const b64_buf = alloc.alloc(u8, b64_len) catch return;
+                    defer alloc.free(b64_buf);
+                    const encoded = std.base64.standard.Encoder.encode(b64_buf, rt.override_post_data);
+                    pbuf.appendSlice(alloc, ",\"postData\":\"") catch return;
+                    pbuf.appendSlice(alloc, encoded) catch return;
+                    pbuf.append(alloc, '"') catch return;
+                }
+            }
+            pbuf.append(alloc, '}') catch return;
+
+            const fbuf = alloc.alloc(u8, pbuf.items.len + 256) catch return;
+            defer alloc.free(fbuf);
+            const _c3 = page_ptr.endpoint.sendCommand(page_ptr.session_id, "Fetch.continueRequest", pbuf.items, fbuf) catch 0;
             * = _c3;
         }
     }
@@ -1717,6 +1863,10 @@ pub struct Page {
             const entry = _.routes.items[i];
             if (UrlMatcher.matches(entry.pattern, r.request.url)) {
                 entry.handler(entry.ctx, r);
+                if (r.action == RouteAction.Fallback) {
+                    r.action = RouteAction.Pending;
+                    continue;
+                }
                 if (r.isHandled()) return true;
             }
         }
