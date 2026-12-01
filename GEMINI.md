@@ -882,3 +882,10 @@ git status --porcelain cpc_dev/src
 1. **零顶层 `@c` 高频符号污染 + 精确子路径导入铁律**：标准库底层 POSIX 调用统一使用 Zig `std.c.*`（含 `std.c.SIG.KILL`、`std.c.nanosleep`），严禁将 `socket`/`connect`/`send`/`recv`/`close`/`kill` 等高频名暴露到顶层 `@c` 块导致 `--flatten` 撞名；引用大型聚合门面（`cap:http`、`cap:web`）时优先使用精确子路径（`cap:http/method`、`cap:http/client`、`cap:web/app`、`cap:web/server`、`cap:web/wsServer`）并保持 `cap run`/`cap build` 默认 `--modular`。
 2. **真实 Chromium CDP 协议稳定性三铁律**：① 所有拼入 CDP JSON 的 URL、JS 表达式、选择器与注入脚本必须经零堆分配 `cdpWriteJsonEscaped` 转义；② `Frame` 必须缓存 `DOM.getDocument` 嵌套 `root.nodeId`（仅在导航重置或查询报错时刷新），严禁每次 `querySelector` 重复 `DOM.getDocument` 使旧 `ElementHandle.nodeId` 失效；③ `Runtime.callFunctionOn` 同时传 `objectId` 与 `arguments:[{"objectId":...}]` 兼容 `el => ...` 与 `this` 写法，`Page.captureScreenshot` 遇首帧未合成 `ProtocolError` 自动等两帧 `requestAnimationFrame` 重试，`evaluateOnNewDocument` 先 `Page.enable` 再注入。
 3. **Cloudflare Worker D1 批处理与临时发布凭据零落盘闭环**：对超过 100 条的 D1 同步（如 1,265 条 `registry.json`）一律改用 `env.DB.batch()` 分块（100 条/批）规避 1,000 次 subrequest 上限；线上发布使用 `trap` 退出自动从 D1 撤销的一次性临时 token，严禁任何 API Token 写入文件或 Git 历史。
+
+
+### 6.18 第 17 轮 3 小时效率与 Token 审计固化铁律（2026-12-01 12:59）
+
+1. **共享资产下沉必须「入库 + 反向删重 + 文档 + 深测」同波原子闭环**：从 `packages/*` 向 `lib/*` 沉淀共用能力（如 `cap:bidi`、`cap:web/{devices,keyboard,selector}`、`cap:http/har`、`cap:cdp/aria`、`cap:test` 覆盖率、`cap:time/fakeClock`、`cap:obs/chromeTrace`）时，必须在同一波次完成原包重复代码删除与薄转发/引用替换、文件头 `// Source:` 溯源注释以及 `doc/lib/*.md` 中文示例，杜绝“已入 `lib/` 但原包仍留双份拷贝”的半闭环。
+2. **真机 Chromium 交互防挂死与大载荷三铁律**：① `Page.setContent` / `Page.evaluate` / `sendCdp` 严禁仅用 2KB/4KB 固定栈缓冲，必须小载荷走栈快路径、大载荷动态堆分配并全量 JSON 转义；② 检测 CSP 拦截（`addScriptTag`/`addStyleTag`）必须用 `Promise` + `setTimeout(..., 0)` 异步捕获 `securitypolicyviolation`（同步检查会漏报）；③ 真实页面会话默认注册 `Page.javascriptDialogOpening` 自动 `dismiss` 兜底，防止未监听的 `alert`/`confirm`/`prompt` 阻塞测试进程。
+3. **终端清理严禁 `pkill -f` 误杀自进程 & 批量工单分路先行结单**：清理残留浏览器锁文件时直接删除 `SingletonLock`/`SingletonCookie`/`SingletonSocket`（严禁 `pkill -f "<关键字>"` 误杀含同关键字的当前 bash 命令）；多条下游工单按物理目录（`cpc/src/` vs `packages/playwright/src/locator.cp` vs `page.cp`）三路并行，每路验证全绿后立刻先行 `resolve` 解除下游阻塞，无需等慢路全完再统一结单。
