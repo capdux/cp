@@ -152,6 +152,11 @@ pub fn handleBrief(
             \\  followed by src/index.d.cp exact type signatures.
             \\  Searches packages/, packages/@cap/, packages/@web/, cap_modules/ with _/- fallback.
             \\
+            \\AI Agent Anti-Reinvent Guide (查库防造轮子指引):
+            \\  - Built-in stdlib (cap:*): read `cp_agent_lib_ref.md` or run `cap brief cap:<mod>`
+            \\  - 838+ installable packages: read `cp_agent_pkg_ref.md` or run:
+            \\      cap search <keyword>  ->  cap info <pkg> --api  ->  cap add <pkg>
+            \\
         ) catch {};
         return;
     }
@@ -237,4 +242,13 @@ pub fn handleBrief(
     if (!printed_any) {
         out.writeStreamingAll(io, "(no README_AGENT.md, README.md, or src/index.d.cp found in package directory)\n") catch {};
     }
+
+    out.writeStreamingAll(io,
+        \\
+        \\--- AI Agent Package Discovery Guide (防造轮子指引) ---
+        \\  * Built-in stdlib (cap:*) : check `cp_agent_lib_ref.md` or `cap brief cap:<mod>`
+        \\  * 838+ installable pkgs   : check `cp_agent_pkg_ref.md` or run:
+        \\      cap search <keyword>  ->  cap info <pkg> --api  ->  cap add <pkg>
+        \\
+    ) catch {};
 }

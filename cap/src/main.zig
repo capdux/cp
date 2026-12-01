@@ -337,6 +337,10 @@ pub fn main(init: std.process.Init) !void {
         try handleDemangle(allocator, args[2..]);
     } else if (std.mem.eql(u8, cmd, "brief")) {
         try @import("brief.zig").handleBrief(allocator, global_io, cap_root, args[2..]);
+    } else if (std.mem.eql(u8, cmd, "search")) {
+        try @import("search.zig").handleSearch(allocator, global_io, cap_root, args[2..]);
+    } else if (std.mem.eql(u8, cmd, "info")) {
+        try @import("search.zig").handleInfo(allocator, global_io, cap_root, args[2..]);
     } else if (std.mem.eql(u8, cmd, "fix")) {
         try @import("fix.zig").handleFix(allocator, global_io, cap_root, args[2..]);
     } else if (std.mem.eql(u8, cmd, "check")) {
@@ -649,6 +653,8 @@ fn usage() void {
         \\  cap bench <file.cp>           Run microsecond benchmark (ReleaseFast)
         \\  cap demangle [trace_file]     Demangle Zig stack traces to original CP lines
         \\  cap brief <pkg>               AI-First package brief (README_AGENT.md / README.md + src/index.d.cp)
+        \\  cap search <kw> [--json]      Search 838+ packages & stdlib mappings (--online for remote sync)
+        \\  cap info <pkg> [--api]        Show package metadata, install/import info & exported API signatures
         \\  cap fix [--dry-run] <path>    AI-First auto-fixer (registry.json imports + cap.json deps + @cap/* -> bare)
         \\  cap check <file.cp|dir>       AI-First zero-build fast type/borrow/syntax check via cpc --check
         \\  cap init [app|agent|lib|web] [dir] Initialize a new CP project template (--template <name>)
