@@ -58,7 +58,7 @@ import { Clock } from "./clock";
 import { Frame } from "./frames";
 import { Coverage } from "./coverage";
 import { Video } from "./artifacts";
-import { JSHandle, ElementHandle } from "./js_handle";
+import { JSHandle, ElementHandle, ScreenshotClip, ScreenshotOptions, saveBase64ScreenshotFile } from "./js_handle";
 
 const PageTimespec = extern struct {
     tv_sec: isize = 0,
@@ -91,12 +91,6 @@ pub struct GotoOptions {
     referer: []const u8 = "",
     timeout_ms: u32 = 30000,
     wait_until: []const u8 = "load",
-}
-
-pub struct ScreenshotOptions {
-    format: []const u8 = "png",
-    quality: u8 = 80,
-    full_page: bool = false,
 }
 
 pub struct PdfOptions {
@@ -2735,26 +2729,45 @@ pub struct Page {
 
     pub fn screenshot(*_, opts: ScreenshotOptions): ([]const u8)!PlaywrightError {
         if (_.closed) return PlaywrightError.PageClosed;
-        let params_buf: [256]u8 = undefined;
-        const req = PageDomain.captureScreenshot(
-            _.endpoint.next_id,
-            _.session_id,
-            PageCaptureScreenshotParams{
-                format: opts.format,
-                quality: opts.quality,
-                from_surface: true,
-                capture_beyond_viewport: opts.full_page,
-            },
+        const fmt = if (opts.format.len > 0) opts.format else "png";
+        const beyond: []const u8 = if (opts.full_page) "true" else "false";
+        let params_buf: [512]u8 = undefined;
+        let pos: usize = 0;
+        const head = std.fmt.bufPrint(
             &params_buf,
+            "{{\"format\":\"{s}\",\"fromSurface\":true,\"captureBeyondViewport\":{s}",
+            .{ fmt, beyond },
         ) catch return PlaywrightError.BufferTooSmall;
-        let res = _.sendCdp(req.method, req.params_json) catch |e| blk: {
+        pos += head.len;
+        if (std.mem.eql(u8, fmt, "jpeg") || std.mem.eql(u8, fmt, "webp")) {
+            const q = std.fmt.bufPrint(params_buf[pos..], ",\"quality\":{d}", .{opts.quality}) catch return PlaywrightError.BufferTooSmall;
+            pos += q.len;
+        }
+        if (clip := opts.clip) {
+            const sc = if (clip.scale > 0.0) clip.scale else 1.0;
+            const cp = std.fmt.bufPrint(
+                params_buf[pos..],
+                ",\"clip\":{{\"x\":{d:.2},\"y\":{d:.2},\"width\":{d:.2},\"height\":{d:.2},\"scale\":{d:.2}}}",
+                .{ clip.x, clip.y, clip.width, clip.height, sc },
+            ) catch return PlaywrightError.BufferTooSmall;
+            pos += cp.len;
+        }
+        if (pos >= params_buf.len) return PlaywrightError.BufferTooSmall;
+        params_buf[pos] = '}';
+        pos += 1;
+        const pjson = params_buf[0..pos];
+
+        let res = _.sendCdp("Page.captureScreenshot", pjson) catch |e| blk: {
             if (e == PlaywrightError.ProtocolError) {
                 * = _.evaluate("new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))") catch "";
-                break :blk _.sendCdp(req.method, req.params_json)?;
+                break :blk _.sendCdp("Page.captureScreenshot", pjson)?;
             }
             return e;
         };
         if (b64 := CdpFrameScanner.extractTopLevelField(res, "data", true)) {
+            if (opts.path.len > 0) {
+                saveBase64ScreenshotFile(opts.path, b64)?;
+            }
             return b64;
         }
         return res;

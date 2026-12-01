@@ -7969,3 +7969,21 @@
   - 实机 Chromium 验证通过：`wait` / `asLocator` / `waitHandle`、`filter` 异步轮询、`map`、`fill`（select/contenteditable/readonly 拒绝）、`race` 全部通过；
   - `cap test -m cap/test/testCapPuppeteer.cp`：18/18 PASS；
   - 已执行 `task_queue.py resolve task-capsurf-20261201-pptr-locator-wait-node1` 结单通知下游。
+
+---
+
+### [2026-12-01 18:43] 下游工单结单：`task-capsurf-20261201-pw-el-eval-xpath-vis`（来源：`capsurf_agy`）
+
+- **用户/系统原始指令**：
+  > 收到新的编译器待处理工单(1条: task-capsurf-20261201-pw-el-eval-xpath-vis)。请执行: python3 /root/.agy/comm/task_queue.py unacked --agent cp_agy --json 读取详情并修复，验证通过后执行 resolve 结单通知下游。
+- **改动文件**：
+  - `packages/playwright/src/js_handle.cp`：
+    - 新增并导出 `ScreenshotClip`、`ScreenshotOptions`（含 `clip: ScreenshotClip?`、`path: []const u8`）与 `saveBase64ScreenshotFile`；
+    - 修复 `ElementHandle.isVisible()`：要求 `getBoundingClientRect()` 或 `getClientRects()` 存在 `width > 0 && height > 0`，不再将 `width:50px;height:0` 误判为 `true`；
+    - 新增 `appendScopedQueryBody`，使 `ElementHandle.querySelector` / `querySelectorAll` / `evalOnSelector` / `evalOnSelectorAll` 原生支持 `xpath=` / `//` / `..`（`document.evaluate`）与 `css=` 前缀；
+    - 新增 `ElementHandle.evalOnSelector`、`ElementHandle.evalOnSelectorAll` 与 `ElementHandle.screenshot(opts)`。
+  - `packages/playwright/src/page.cp` & `index.cp`：复用 `ScreenshotClip`/`ScreenshotOptions` 并导出，`Page.screenshot` 支持 `opts.clip` 透传与 `opts.path` Base64 解码写文件。
+- **验证与结单结果**：
+  - 实机 Chromium 验证通过：`zero height isVisible=false`、`normal box isVisible=true`、`evalOnSelector=A`、`evalOnSelectorAll=2`、`xpath=./body/div count=2`、元素与页面截图均成功落盘；
+  - `cap test -m cap/test/testCapPlaywright.cp`：24/24 PASS；
+  - 已执行 `task_queue.py resolve task-capsurf-20261201-pw-el-eval-xpath-vis` 结单通知下游。

@@ -89,13 +89,14 @@ export {
     JSPropertyEntry,
     JSHandle,
     ElementHandle,
+    ScreenshotClip,
+    ScreenshotOptions,
 } from "./js_handle";
 
 export {
     GotoOptions,
     ClickOptions,
     WaitForNavigationOptions,
-    ScreenshotOptions,
     PdfOptions,
     ViewportSize,
     EmulateMediaOptions,

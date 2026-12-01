@@ -7,6 +7,7 @@
 // ============================================================================
 
 const std = @import("std");
+import { writeFileSync } from "cap:fs";
 import {
     CdpEndpoint,
     CdpConnectionState,
@@ -14,6 +15,32 @@ import {
 } from "cap:cdp";
 import { PlaywrightError } from "./network";
 import { ElementBox, ActionabilityOptions } from "./actionability";
+
+pub struct ScreenshotClip {
+    pub x: f64 = 0.0,
+    pub y: f64 = 0.0,
+    pub width: f64 = 0.0,
+    pub height: f64 = 0.0,
+    pub scale: f64 = 1.0,
+}
+
+pub struct ScreenshotOptions {
+    pub format: []const u8 = "png",
+    pub quality: u8 = 80,
+    pub full_page: bool = false,
+    pub clip: ScreenshotClip? = null,
+    pub path: []const u8 = "",
+}
+
+pub fn saveBase64ScreenshotFile(path: []const u8, b64_data: []const u8): void!PlaywrightError {
+    if (path.len == 0 || b64_data.len == 0) return;
+    const alloc = std.heap.page_allocator;
+    const dec_len = std.base64.standard.Decoder.calcSizeForSlice(b64_data) catch return PlaywrightError.ProtocolError;
+    const raw = alloc.alloc(u8, dec_len) catch return PlaywrightError.OutOfMemory;
+    defer alloc.free(raw);
+    std.base64.standard.Decoder.decode(raw, b64_data) catch return PlaywrightError.ProtocolError;
+    * = writeFileSync(path, raw);
+}
 
 fn unescapeJsonString(alloc: std.mem.Allocator, raw: []const u8): ([]u8)!PlaywrightError {
     let out: std.ArrayList(u8) = .empty;
@@ -464,7 +491,7 @@ pub struct ElementHandle {
 
     pub fn isVisible(): bool!PlaywrightError {
         const alloc = std.heap.page_allocator;
-        const res = _.handle.evaluate(alloc, "el => Boolean(el && el.isConnected && getComputedStyle(el).visibility !== 'hidden' && getComputedStyle(el).display !== 'none' && (el.offsetWidth > 0 || el.offsetHeight > 0 || el.getClientRects().length > 0))")?;
+        const res = _.handle.evaluate(alloc, "el => { if (!el || !el.isConnected) return false; const st = getComputedStyle(el); if (st.visibility === 'hidden' || st.display === 'none') return false; const r = el.getBoundingClientRect(); if (r.width > 0 && r.height > 0) return true; const rects = el.getClientRects(); for (let i = 0; i < rects.length; i++) { if (rects[i].width > 0 && rects[i].height > 0) return true; } return false; }")?;
         defer alloc.free(res);
         return std.mem.eql(u8, res, "true");
     }
@@ -640,13 +667,41 @@ pub struct ElementHandle {
         };
     }
 
+    static fn appendScopedQueryBody(alloc: std.mem.Allocator, out: *std.ArrayList(u8), selector: []const u8, all: bool): void!PlaywrightError {
+        const is_xpath = std.mem.startsWith(u8, selector, "xpath=")
+            || std.mem.startsWith(u8, selector, "//")
+            || std.mem.startsWith(u8, selector, "..");
+        if (is_xpath) {
+            const xp = if (std.mem.startsWith(u8, selector, "xpath=")) selector[6..] else selector;
+            if (all) {
+                out.appendSlice(alloc, "{ const __snap = document.evaluate(\"") catch return PlaywrightError.OutOfMemory;
+                appendJsonEsc(alloc, out, xp)?;
+                out.appendSlice(alloc, "\", el, null, XPathResult.ORDERED_NODE_SNAPSHOT_TYPE, null); const __out = []; for (let __i = 0; __i < __snap.snapshotLength; __i++) { const __n = __snap.snapshotItem(__i); if (__n && __n.nodeType === 1) __out.push(__n); } return __out; }") catch return PlaywrightError.OutOfMemory;
+            } else {
+                out.appendSlice(alloc, "{ const __snap = document.evaluate(\"") catch return PlaywrightError.OutOfMemory;
+                appendJsonEsc(alloc, out, xp)?;
+                out.appendSlice(alloc, "\", el, null, XPathResult.ORDERED_NODE_SNAPSHOT_TYPE, null); for (let __i = 0; __i < __snap.snapshotLength; __i++) { const __n = __snap.snapshotItem(__i); if (__n && __n.nodeType === 1) return __n; } return null; }") catch return PlaywrightError.OutOfMemory;
+            }
+            return;
+        }
+        const css_sel = if (std.mem.startsWith(u8, selector, "css=")) selector[4..] else selector;
+        if (all) {
+            out.appendSlice(alloc, "Array.from(el.querySelectorAll(\"") catch return PlaywrightError.OutOfMemory;
+            appendJsonEsc(alloc, out, css_sel)?;
+            out.appendSlice(alloc, "\"))") catch return PlaywrightError.OutOfMemory;
+        } else {
+            out.appendSlice(alloc, "el.querySelector(\"") catch return PlaywrightError.OutOfMemory;
+            appendJsonEsc(alloc, out, css_sel)?;
+            out.appendSlice(alloc, "\")") catch return PlaywrightError.OutOfMemory;
+        }
+    }
+
     pub fn querySelector(selector: []const u8): (ElementHandle?)!PlaywrightError {
         const alloc = std.heap.page_allocator;
         let js_buf: std.ArrayList(u8) = .empty;
         defer js_buf.deinit(alloc);
-        js_buf.appendSlice(alloc, "el => el.querySelector(\"") catch return PlaywrightError.OutOfMemory;
-        appendJsonEsc(alloc, &js_buf, selector)?;
-        js_buf.appendSlice(alloc, "\")") catch return PlaywrightError.OutOfMemory;
+        js_buf.appendSlice(alloc, "el => ") catch return PlaywrightError.OutOfMemory;
+        ElementHandle.appendScopedQueryBody(alloc, &js_buf, selector, false)?;
         const h = _.handle.evaluateHandle(js_buf.items)?;
         return h.asElement();
     }
@@ -654,9 +709,8 @@ pub struct ElementHandle {
     pub fn querySelectorAll(alloc: std.mem.Allocator, selector: []const u8): ([]ElementHandle)!PlaywrightError {
         let js_buf: std.ArrayList(u8) = .empty;
         defer js_buf.deinit(alloc);
-        js_buf.appendSlice(alloc, "el => Array.from(el.querySelectorAll(\"") catch return PlaywrightError.OutOfMemory;
-        appendJsonEsc(alloc, &js_buf, selector)?;
-        js_buf.appendSlice(alloc, "\"))") catch return PlaywrightError.OutOfMemory;
+        js_buf.appendSlice(alloc, "el => ") catch return PlaywrightError.OutOfMemory;
+        ElementHandle.appendScopedQueryBody(alloc, &js_buf, selector, true)?;
         const arr_h = _.handle.evaluateHandle(js_buf.items)?;
         const props = arr_h.getProperties(alloc)?;
         defer {
@@ -673,5 +727,84 @@ pub struct ElementHandle {
             }
         }
         return out.toOwnedSlice(alloc) catch return PlaywrightError.OutOfMemory;
+    }
+
+    pub fn evalOnSelector(alloc: std.mem.Allocator, selector: []const u8, expression: []const u8): ([]u8)!PlaywrightError {
+        let js_buf: std.ArrayList(u8) = .empty;
+        defer js_buf.deinit(alloc);
+        js_buf.appendSlice(alloc, "el => { const __t = (el => ") catch return PlaywrightError.OutOfMemory;
+        ElementHandle.appendScopedQueryBody(alloc, &js_buf, selector, false)?;
+        js_buf.appendSlice(alloc, ")(el); if (!__t) throw new Error('Element not found'); const __fn = (") catch return PlaywrightError.OutOfMemory;
+        js_buf.appendSlice(alloc, expression) catch return PlaywrightError.OutOfMemory;
+        js_buf.appendSlice(alloc, "); return typeof __fn === 'function' ? __fn(__t) : __fn; }") catch return PlaywrightError.OutOfMemory;
+        return _.handle.evaluate(alloc, js_buf.items);
+    }
+
+    pub fn evalOnSelectorAll(alloc: std.mem.Allocator, selector: []const u8, expression: []const u8): ([]u8)!PlaywrightError {
+        let js_buf: std.ArrayList(u8) = .empty;
+        defer js_buf.deinit(alloc);
+        js_buf.appendSlice(alloc, "el => { const __ts = (el => ") catch return PlaywrightError.OutOfMemory;
+        ElementHandle.appendScopedQueryBody(alloc, &js_buf, selector, true)?;
+        js_buf.appendSlice(alloc, ")(el); const __fn = (") catch return PlaywrightError.OutOfMemory;
+        js_buf.appendSlice(alloc, expression) catch return PlaywrightError.OutOfMemory;
+        js_buf.appendSlice(alloc, "); return typeof __fn === 'function' ? __fn(__ts) : __fn; }") catch return PlaywrightError.OutOfMemory;
+        return _.handle.evaluate(alloc, js_buf.items);
+    }
+
+    pub fn screenshot(opts: ScreenshotOptions): ([]const u8)!PlaywrightError {
+        if (_.handle.endpoint.state != CdpConnectionState.Connected) return PlaywrightError.NotConnected;
+        const alloc = std.heap.page_allocator;
+        const _sc = _.handle.evaluate(alloc, "el => { if (typeof el.scrollIntoView === 'function') el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' }); return true; }") catch "";
+        if (_sc.len > 0) alloc.free(_sc);
+
+        let clip_val = ScreenshotClip{};
+        let has_clip = false;
+        if (c := opts.clip) {
+            clip_val = c;
+            has_clip = true;
+        } else if (bbox := _.boundingBox() catch null) {
+            if (bbox.width <= 0.0 || bbox.height <= 0.0) return PlaywrightError.ProtocolError;
+            clip_val = ScreenshotClip{
+                x: bbox.x,
+                y: bbox.y,
+                width: bbox.width,
+                height: bbox.height,
+                scale: 1.0,
+            };
+            has_clip = true;
+        } else {
+            return PlaywrightError.ProtocolError;
+        }
+
+        const fmt = if (opts.format.len > 0) opts.format else "png";
+        let pbuf: [512]u8 = undefined;
+        let pos: usize = 0;
+        const head = std.fmt.bufPrint(&pbuf, "{{\"format\":\"{s}\",\"fromSurface\":true", .{fmt}) catch return PlaywrightError.BufferTooSmall;
+        pos += head.len;
+        if (std.mem.eql(u8, fmt, "jpeg") || std.mem.eql(u8, fmt, "webp")) {
+            const q = std.fmt.bufPrint(pbuf[pos..], ",\"quality\":{d}", .{opts.quality}) catch return PlaywrightError.BufferTooSmall;
+            pos += q.len;
+        }
+        if (has_clip) {
+            const sc = if (clip_val.scale > 0.0) clip_val.scale else 1.0;
+            const cp = std.fmt.bufPrint(
+                pbuf[pos..],
+                ",\"clip\":{{\"x\":{d:.2},\"y\":{d:.2},\"width\":{d:.2},\"height\":{d:.2},\"scale\":{d:.2}}}",
+                .{ clip_val.x, clip_val.y, clip_val.width, clip_val.height, sc },
+            ) catch return PlaywrightError.BufferTooSmall;
+            pos += cp.len;
+        }
+        if (pos >= pbuf.len) return PlaywrightError.BufferTooSmall;
+        pbuf[pos] = '}';
+        pos += 1;
+
+        const res = sendCdpDyn(_.handle.endpoint, _.handle.session_id, "Page.captureScreenshot", pbuf[0..pos])?;
+        if (b64 := CdpFrameScanner.extractTopLevelField(res, "data", true)) {
+            if (opts.path.len > 0) {
+                saveBase64ScreenshotFile(opts.path, b64)?;
+            }
+            return b64;
+        }
+        return res;
     }
 }
