@@ -380,6 +380,20 @@ pub struct PageMouse {
         _.dispatchMouse("mousePressed", x, y, "left", 2)?;
         _.dispatchMouse("mouseReleased", x, y, "left", 2)?;
     }
+
+    pub fn wheel(*_, delta_x: f64, delta_y: f64): void!PlaywrightError {
+        if (_.endpoint.state != CdpConnectionState.Connected) return PlaywrightError.NotConnected;
+        let pbuf: [512]u8 = undefined;
+        let fbuf: [1024]u8 = undefined;
+        const params = std.fmt.bufPrint(
+            &pbuf,
+            "{{\"type\":\"mouseWheel\",\"x\":{d:.2},\"y\":{d:.2},\"deltaX\":{d:.2},\"deltaY\":{d:.2}}}",
+            .{ _.x, _.y, delta_x, delta_y },
+        ) catch return PlaywrightError.BufferTooSmall;
+        const cid = _.endpoint.sendCommand(_.session_id, "Input.dispatchMouseEvent", params, &fbuf) catch return PlaywrightError.ProtocolError;
+        const _r = _.endpoint.takeResponse(cid);
+        * = _r;
+    }
 }
 
 pub struct FrameLocator {
@@ -1121,25 +1135,24 @@ pub struct Page {
 
     pub fn querySelector(*_, selector: []const u8): (ElementHandle?)!PlaywrightError {
         if (_.closed) return PlaywrightError.PageClosed;
-        let expr_buf: std.ArrayList(u8) = .empty;
-        defer expr_buf.deinit(_.allocator);
-        expr_buf.appendSlice(_.allocator, "document.querySelector(\"") catch return PlaywrightError.OutOfMemory;
-        Page.appendJsonEscapedStr(_.allocator, &expr_buf, selector);
-        expr_buf.appendSlice(_.allocator, "\")") catch return PlaywrightError.OutOfMemory;
-        const h = _.evaluateHandle(expr_buf.items)?;
+        let js_buf: [6144]u8 = undefined;
+        const expr = SelectorCompiler.toJsQueryExpression(selector, "return el;", &js_buf)?;
+        const h = _.evaluateHandle(expr)?;
         return h.asElement();
     }
 
     pub fn querySelectorAll(*_, alloc: std.mem.Allocator, selector: []const u8): ([]ElementHandle)!PlaywrightError {
         if (_.closed) return PlaywrightError.PageClosed;
-        let expr_buf: std.ArrayList(u8) = .empty;
-        defer expr_buf.deinit(_.allocator);
-        expr_buf.appendSlice(_.allocator, "Array.from(document.querySelectorAll(\"") catch return PlaywrightError.OutOfMemory;
-        Page.appendJsonEscapedStr(_.allocator, &expr_buf, selector);
-        expr_buf.appendSlice(_.allocator, "\"))") catch return PlaywrightError.OutOfMemory;
-        const arr_handle = _.evaluateHandle(expr_buf.items)?;
+        let js_buf: [6144]u8 = undefined;
+        const expr = SelectorCompiler.toJsQueryAllExpression(selector, "return els;", &js_buf)?;
+        const arr_handle = _.evaluateHandle(expr)?;
         const props = arr_handle.getProperties(alloc)?;
-        defer alloc.free(props);
+        defer {
+            for (p of props) {
+                alloc.free(p.name);
+            }
+            alloc.free(props);
+        }
         let out: std.ArrayList(ElementHandle) = .empty;
         errdefer out.deinit(alloc);
         for (p of props) {

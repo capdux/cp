@@ -438,35 +438,24 @@ pub struct Frame {
 
     pub fn querySelector(*_, selector: []const u8): (ElementHandle?)!PlaywrightError {
         if (_.detached) return PlaywrightError.PageClosed;
-        let expr_buf: std.ArrayList(u8) = .empty;
-        defer expr_buf.deinit(_.allocator);
-        expr_buf.appendSlice(_.allocator, "document.querySelector(\"") catch return PlaywrightError.OutOfMemory;
-        for (b of selector) {
-            if (b == '"' || b == '\\') {
-                expr_buf.append(_.allocator, '\\') catch return PlaywrightError.OutOfMemory;
-            }
-            expr_buf.append(_.allocator, b) catch return PlaywrightError.OutOfMemory;
-        }
-        expr_buf.appendSlice(_.allocator, "\")") catch return PlaywrightError.OutOfMemory;
-        const h = _.evaluateHandle(expr_buf.items)?;
+        let js_buf: [6144]u8 = undefined;
+        const expr = SelectorCompiler.toJsQueryExpression(selector, "return el;", &js_buf)?;
+        const h = _.evaluateHandle(expr)?;
         return h.asElement();
     }
 
     pub fn querySelectorAll(*_, alloc: std.mem.Allocator, selector: []const u8): ([]ElementHandle)!PlaywrightError {
         if (_.detached) return PlaywrightError.PageClosed;
-        let expr_buf: std.ArrayList(u8) = .empty;
-        defer expr_buf.deinit(alloc);
-        expr_buf.appendSlice(alloc, "Array.from(document.querySelectorAll(\"") catch return PlaywrightError.OutOfMemory;
-        for (b of selector) {
-            if (b == '"' || b == '\\') {
-                expr_buf.append(alloc, '\\') catch return PlaywrightError.OutOfMemory;
-            }
-            expr_buf.append(alloc, b) catch return PlaywrightError.OutOfMemory;
-        }
-        expr_buf.appendSlice(alloc, "\"))") catch return PlaywrightError.OutOfMemory;
-        const arr_h = _.evaluateHandle(expr_buf.items)?;
+        let js_buf: [6144]u8 = undefined;
+        const expr = SelectorCompiler.toJsQueryAllExpression(selector, "return els;", &js_buf)?;
+        const arr_h = _.evaluateHandle(expr)?;
         const props = arr_h.getProperties(alloc)?;
-        defer alloc.free(props);
+        defer {
+            for (p of props) {
+                alloc.free(p.name);
+            }
+            alloc.free(props);
+        }
         let out: std.ArrayList(ElementHandle) = .empty;
         errdefer out.deinit(alloc);
         for (p of props) {

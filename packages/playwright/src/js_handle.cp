@@ -584,7 +584,12 @@ pub struct ElementHandle {
         js_buf.appendSlice(alloc, "\"))") catch return PlaywrightError.OutOfMemory;
         const arr_h = _.handle.evaluateHandle(js_buf.items)?;
         const props = arr_h.getProperties(alloc)?;
-        defer alloc.free(props);
+        defer {
+            for (p of props) {
+                alloc.free(p.name);
+            }
+            alloc.free(props);
+        }
         let out: std.ArrayList(ElementHandle) = .empty;
         errdefer out.deinit(alloc);
         for (p of props) {
