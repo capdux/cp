@@ -80,7 +80,10 @@ pub struct RegistryIndex {
     pub version: String,
     #[serde(default)]
     pub description: String,
-    #[serde(default = "default_capdux_url", skip_serializing_if = "String::is_empty")]
+    #[serde(
+        default = "default_capdux_url",
+        skip_serializing_if = "String::is_empty"
+    )]
     pub capdux_registry_url: String,
     #[serde(default = "default_github_url")]
     pub github_raw_url: String,

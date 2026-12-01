@@ -449,10 +449,7 @@ fn normalize_test_call_line(line: &str) -> String {
         if let Some(close_p) = find_matching_delim(cb, 0, b'(', b')') {
             let after_p = cb[close_p + 1..].trim_start();
             if let Some(after_arrow) = after_p.strip_prefix("=>") {
-                return format!(
-                    "{}test({}, () =>{}",
-                    indent, name_arg, after_arrow
-                );
+                return format!("{}test({}, () =>{}", indent, name_arg, after_arrow);
             }
         }
     }
@@ -556,7 +553,10 @@ pub fn rewrite_ts_expect_calls(line: &str) -> String {
                                 let lowered = match matcher {
                                     "toBe" | "toEqual" | "toStrictEqual" => {
                                         if negated {
-                                            Some(format!("expect_eq({} != {}, true)", actual, expected))
+                                            Some(format!(
+                                                "expect_eq({} != {}, true)",
+                                                actual, expected
+                                            ))
                                         } else {
                                             Some(format!("expect_eq({}, {})", actual, expected))
                                         }
@@ -586,19 +586,31 @@ pub fn rewrite_ts_expect_calls(line: &str) -> String {
                                     }
                                     "toBeGreaterThan" => {
                                         let op = if negated { "<=" } else { ">" };
-                                        Some(format!("expect_eq({} {} {}, true)", actual, op, expected))
+                                        Some(format!(
+                                            "expect_eq({} {} {}, true)",
+                                            actual, op, expected
+                                        ))
                                     }
                                     "toBeGreaterThanOrEqual" => {
                                         let op = if negated { "<" } else { ">=" };
-                                        Some(format!("expect_eq({} {} {}, true)", actual, op, expected))
+                                        Some(format!(
+                                            "expect_eq({} {} {}, true)",
+                                            actual, op, expected
+                                        ))
                                     }
                                     "toBeLessThan" => {
                                         let op = if negated { ">=" } else { "<" };
-                                        Some(format!("expect_eq({} {} {}, true)", actual, op, expected))
+                                        Some(format!(
+                                            "expect_eq({} {} {}, true)",
+                                            actual, op, expected
+                                        ))
                                     }
                                     "toBeLessThanOrEqual" => {
                                         let op = if negated { ">" } else { "<=" };
-                                        Some(format!("expect_eq({} {} {}, true)", actual, op, expected))
+                                        Some(format!(
+                                            "expect_eq({} {} {}, true)",
+                                            actual, op, expected
+                                        ))
                                     }
                                     _ => None,
                                 };
@@ -663,10 +675,7 @@ fn wrap_top_level_tests_in_main(code: &str) -> String {
         if !in_test_block && brace_depth == 0 && trimmed.starts_with("test(") {
             in_test_block = true;
             test_base_indent = raw.len() - raw.trim_start().len();
-            let mut stripped = raw
-                .get(test_base_indent..)
-                .unwrap_or(trimmed)
-                .to_string();
+            let mut stripped = raw.get(test_base_indent..).unwrap_or(trimmed).to_string();
             let (o, c) = count_braces(&stripped);
             brace_depth += o - c;
             if brace_depth <= 0 {
@@ -684,7 +693,9 @@ fn wrap_top_level_tests_in_main(code: &str) -> String {
             let (o, c) = count_braces(raw);
             brace_depth += o - c;
             let stripped = if raw.len() >= test_base_indent
-                && raw[..test_base_indent].chars().all(|ch| ch == ' ' || ch == '\t')
+                && raw[..test_base_indent]
+                    .chars()
+                    .all(|ch| ch == ' ' || ch == '\t')
             {
                 &raw[test_base_indent..]
             } else {
@@ -793,7 +804,10 @@ pub fn lower_ts_test_to_cap_test(cp_code: &str) -> String {
             }
         }
         if !inserted {
-            with_import = format!("import {{ test, expect_eq }} from \"cap:test\";\n{}", joined);
+            with_import = format!(
+                "import {{ test, expect_eq }} from \"cap:test\";\n{}",
+                joined
+            );
         }
         joined = with_import;
     }

@@ -3535,11 +3535,12 @@ fn collect_class_mutating_methods(lines: &[&str], class_body_start: usize) -> Ha
                                     }
                                 }
                                 if after.starts_with('(') {
-                                    let norm_callee = if let Some(stripped) = callee.strip_prefix('#') {
-                                        format!("_priv_{}", stripped)
-                                    } else {
-                                        callee.to_string()
-                                    };
+                                    let norm_callee =
+                                        if let Some(stripped) = callee.strip_prefix('#') {
+                                            format!("_priv_{}", stripped)
+                                        } else {
+                                            callee.to_string()
+                                        };
                                     m_calls.push(norm_callee);
                                 }
                             }
@@ -3862,7 +3863,8 @@ fn try_convert_class_member(
                 let (params, ctor_fields) = convert_ts_params(params_raw, true, todo_count);
                 let mut field_inits = String::new();
                 for (fname, _) in &ctor_fields {
-                    field_inits.push_str(&format!("{}    self_val.{} = {};\n", indent, fname, fname));
+                    field_inits
+                        .push_str(&format!("{}    self_val.{} = {};\n", indent, fname, fname));
                 }
                 if tail.starts_with('{') && tail.ends_with('}') && tail.len() >= 2 {
                     let inner = tail[1..tail.len() - 1].trim();
@@ -3877,13 +3879,17 @@ fn try_convert_class_member(
                         return Some((line, ctor_fields));
                     }
                     let mut body_parts = Vec::new();
-                    body_parts.push(format!("let self_val: {} = {}{{}};", class_name, class_name));
+                    body_parts.push(format!(
+                        "let self_val: {} = {}{{}};",
+                        class_name, class_name
+                    ));
                     for (fname, _) in &ctor_fields {
                         body_parts.push(format!("self_val.{} = {};", fname, fname));
                     }
                     if !inner.is_empty() {
                         let conv_inner = convert_ts_expr(inner, todo_count);
-                        let mut norm_inner = replace_outside_strings(&conv_inner, "_.", "self_val.");
+                        let mut norm_inner =
+                            replace_outside_strings(&conv_inner, "_.", "self_val.");
                         let trimmed_inner = norm_inner.trim();
                         if !trimmed_inner.is_empty()
                             && !trimmed_inner.ends_with(';')
@@ -5506,9 +5512,10 @@ pub fn transpile_ts_to_cp(
             }
 
             let direct_mutates = method_body_mutates_self(&lines, j);
-            let graph_mutates = extract_class_method_sig_info(&sig).map_or(false, |(mname, is_setter)| {
-                is_setter || current_class_mutating_methods.contains(&mname)
-            });
+            let graph_mutates = extract_class_method_sig_info(&sig)
+                .map_or(false, |(mname, is_setter)| {
+                    is_setter || current_class_mutating_methods.contains(&mname)
+                });
             let mutates = direct_mutates || graph_mutates;
             if let Some((converted_member, ctor_fields)) = try_convert_class_member(
                 &sig,
@@ -6867,7 +6874,9 @@ export class Tracker {
         let res = transpile_ts_to_cp(ts, "src/tracker.ts", &dep_map);
         assert!(res.cp_code.contains("fn bumpLeaf(*_)"));
         assert!(res.cp_code.contains("fn appendItem(*_, item: string)"));
-        assert!(res.cp_code.contains("pub fn stepAndRecord(*_, item: string)"));
+        assert!(res
+            .cp_code
+            .contains("pub fn stepAndRecord(*_, item: string)"));
         assert!(res.cp_code.contains("pub fn outerCall(*_, item: string)"));
         assert!(res.cp_code.contains("pub fn readOnly(): f64"));
         assert!(cp_snippet_parses_ok(&res.cp_code));
@@ -6930,13 +6939,21 @@ export class Browser {
 "#;
         let dep_map = HashMap::new();
         let res = transpile_ts_to_cp(ts, "src/browser.ts", &dep_map);
-        assert!(res.cp_code.contains("pub const MAIN_WORLD = \"__symbol_mainWorld\";"));
-        assert!(res.cp_code.contains("pub const MULTI_SYM = \"__symbol_FrameManager.FrameNavigated\";"));
-        assert!(res.cp_code.contains("pub const DISPOSE_SYM = \"__symbol_dispose\";"));
+        assert!(res
+            .cp_code
+            .contains("pub const MAIN_WORLD = \"__symbol_mainWorld\";"));
+        assert!(res
+            .cp_code
+            .contains("pub const MULTI_SYM = \"__symbol_FrameManager.FrameNavigated\";"));
+        assert!(res
+            .cp_code
+            .contains("pub const DISPOSE_SYM = \"__symbol_dispose\";"));
         assert!(!res.cp_code.contains("Symbol("));
         assert!(res.cp_code.contains("_priv_logger: string = \"\";"));
         assert!(res.cp_code.contains("_priv_count: string = 0;"));
-        assert!(res.cp_code.contains("pub static fn init(logger: string): Browser {"));
+        assert!(res
+            .cp_code
+            .contains("pub static fn init(logger: string): Browser {"));
         assert!(res.cp_code.contains("let self_val: Browser = Browser{};"));
         assert!(res.cp_code.contains("// [cap-migrate] super(logger);"));
         assert!(res.cp_code.contains("self_val._priv_logger = logger;"));

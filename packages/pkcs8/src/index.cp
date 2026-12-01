@@ -20,7 +20,31 @@ import {
 } from "../../spki/src/index.cp";
 import { encodePem, decodePem } from "../../pem-rfc7468/src/index.cp";
 import { zeroizeBytes } from "../../subtle/src/index.cp";
-import { bytesEq } from "cap:bin";
+
+type Pk8Vec16 = @Vector(16, u8);
+
+fn pk8BytesEq(a: []const u8, b: []const u8): bool {
+    if (a.len != b.len) {
+        return false;
+    }
+    let i: usize = 0;
+    const len = a.len;
+    while (i + 16 <= len) {
+        const va: Pk8Vec16 = a[i .. i + 16][0..16].*;
+        const vb: Pk8Vec16 = b[i .. i + 16][0..16].*;
+        if (!@reduce(.And, va == vb)) {
+            return false;
+        }
+        i = i + 16;
+    }
+    while (i < len) {
+        if (a[i] != b[i]) {
+            return false;
+        }
+        i = i + 1;
+    }
+    return true;
+}
 
 pub const PK8_VERSION_V1: u8 = 0;
 pub const PK8_VERSION_V2: u8 = 1;
@@ -169,11 +193,7 @@ pub struct PrivateKeyInfo {
         let pk = pk8ZeroPrivBuf();
         pk[0] = PK8_TAG_OCTET_STRING;
         pk[1] = 0x20 as u8;
-        let i: usize = 0;
-        while (i < 32) {
-            pk[2 + i] = seed32[i];
-            i = i + 1;
-        }
+        @memcpy(pk[2..34], seed32[0..32]);
         return Pkcs8DecodeResult {
             ok: true,
             info: PrivateKeyInfo {
@@ -205,11 +225,7 @@ pub struct PrivateKeyInfo {
         base.info.version = PK8_VERSION_V2;
         base.info.has_public_key = true;
         base.info.public_key_len = 32;
-        let i: usize = 0;
-        while (i < 32) {
-            base.info.public_key[i] = pub32[i];
-            i = i + 1;
-        }
+        @memcpy(base.info.public_key[0..32], pub32[0..32]);
         return base;
     }
 
@@ -232,11 +248,7 @@ pub struct PrivateKeyInfo {
             };
         }
         let pk = pk8ZeroPrivBuf();
-        let i: usize = 0;
-        while (i < ec_priv_der.len) {
-            pk[i] = ec_priv_der[i];
-            i = i + 1;
-        }
+        @memcpy(pk[0..ec_priv_der.len], ec_priv_der[0..ec_priv_der.len]);
         return Pkcs8DecodeResult {
             ok: true,
             info: PrivateKeyInfo {
@@ -321,10 +333,8 @@ pub fn encodePkcs8Der(info: PrivateKeyInfo, out: []u8): i64 {
     pos = pos + 3;
 
     // Write AlgorithmIdentifier
-    let i: usize = 0;
-    while (i < alg_len) {
-        out[pos + i] = alg_buf[i];
-        i = i + 1;
+    if (alg_len > 0) {
+        @memcpy(out[pos .. pos + alg_len], alg_buf[0..alg_len]);
     }
     pos = pos + alg_len;
 
@@ -332,10 +342,8 @@ pub fn encodePkcs8Der(info: PrivateKeyInfo, out: []u8): i64 {
     out[pos] = PK8_TAG_OCTET_STRING;
     pos = pos + 1;
     pos = pk8WriteDerLen(out, pos, info.private_key_len);
-    i = 0;
-    while (i < info.private_key_len) {
-        out[pos + i] = info.private_key[i];
-        i = i + 1;
+    if (info.private_key_len > 0) {
+        @memcpy(out[pos .. pos + info.private_key_len], info.private_key[0..info.private_key_len]);
     }
     pos = pos + info.private_key_len;
 
@@ -346,10 +354,8 @@ pub fn encodePkcs8Der(info: PrivateKeyInfo, out: []u8): i64 {
         pos = pk8WriteDerLen(out, pos, (1 as usize) + info.public_key_len);
         out[pos] = 0x00 as u8; // unused_bits = 0
         pos = pos + 1;
-        i = 0;
-        while (i < info.public_key_len) {
-            out[pos + i] = info.public_key[i];
-            i = i + 1;
+        if (info.public_key_len > 0) {
+            @memcpy(out[pos .. pos + info.public_key_len], info.public_key[0..info.public_key_len]);
         }
         pos = pos + info.public_key_len;
     }
@@ -429,10 +435,8 @@ pub fn decodePkcs8Der(der: []const u8): Pkcs8DecodeResult {
         return Pkcs8DecodeResult { ok: false, info: empty, err: PK8_ERR_KEY_TOO_LONG };
     }
     let pk_buf = pk8ZeroPrivBuf();
-    let i: usize = 0;
-    while (i < pk_len.val_len) {
-        pk_buf[i] = der[pk_len.next_pos + i];
-        i = i + 1;
+    if (pk_len.val_len > 0) {
+        @memcpy(pk_buf[0..pk_len.val_len], der[pk_len.next_pos .. pk_len.next_pos + pk_len.val_len]);
     }
     pos = pk_len.next_pos + pk_len.val_len;
 
@@ -465,10 +469,8 @@ pub fn decodePkcs8Der(der: []const u8): Pkcs8DecodeResult {
         if (raw_pub_len > PK8_MAX_PUBKEY_LEN) {
             return Pkcs8DecodeResult { ok: false, info: empty, err: PK8_ERR_KEY_TOO_LONG };
         }
-        i = 0;
-        while (i < raw_pub_len) {
-            pub_buf[i] = der[pb_len.next_pos + 1 + i];
-            i = i + 1;
+        if (raw_pub_len > 0) {
+            @memcpy(pub_buf[0..raw_pub_len], der[pb_len.next_pos + 1 .. pb_len.next_pos + 1 + raw_pub_len]);
         }
         has_pub = true;
         pub_len = raw_pub_len;
@@ -520,7 +522,7 @@ pub fn decodePkcs8Pem(pem: string): Pkcs8DecodeResult {
         zeroizeBytes(der_buf[0..512]);
         return Pkcs8DecodeResult { ok: false, info: empty, err: PK8_ERR_INVALID_PEM };
     }
-    if (!bytesEq(PK8_PEM_LABEL, label_buf[0..label_len])) {
+    if (!pk8BytesEq(PK8_PEM_LABEL, label_buf[0..label_len])) {
         zeroizeBytes(der_buf[0..512]);
         return Pkcs8DecodeResult { ok: false, info: empty, err: PK8_ERR_INVALID_PEM_LABEL };
     }

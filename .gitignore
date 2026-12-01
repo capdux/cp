@@ -69,3 +69,7 @@ bun.lockb          # 如果使用 bun
 # AGY Async Tasks Mailbox
 .tasks/
 TASK_QUEUE.jsonl
+
+# Python bytecode caches
+__pycache__/
+*.pyc
