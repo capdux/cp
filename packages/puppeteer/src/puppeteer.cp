@@ -119,6 +119,7 @@ pub struct Puppeteer {
             return e;
         };
         browser.attachNativeTransport(wt);
+        browser.syncExistingTargets() catch {};
         return browser;
     }
 }

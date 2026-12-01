@@ -44,7 +44,7 @@ import {
     ExposedBindingFn,
     ExposedBindingEntry,
 } from "./network";
-import { AriaSnapshot } from "./aria";
+import { AriaSnapshot, parseCdpAxNodesIntoSnapshot } from "./aria";
 import {
     Locator,
     ByRoleOptions,
@@ -179,6 +179,13 @@ pub struct Dialog {
 }
 
 pub const DialogHandlerFn = fn (ctx: usize, dialog: *Dialog);
+pub const LocatorHandlerFn = fn (ctx: usize, locator: *Locator);
+
+pub struct LocatorHandlerEntry {
+    pub selector: []const u8 = "",
+    pub handler: LocatorHandlerFn = undefined,
+    pub ctx: usize = 0,
+}
 
 pub struct InitScriptOptions {
     content: []const u8 = "",
@@ -565,6 +572,7 @@ pub struct Page {
     history_idx: usize = 0,
     routes: std.ArrayList(RouteEntry) = .empty,
     ws_routes: std.ArrayList(WebSocketRouteEntry) = .empty,
+    locator_handlers: std.ArrayList(LocatorHandlerEntry) = .empty,
     init_scripts: std.ArrayList([]const u8) = .empty,
     exposed_bindings: std.ArrayList(ExposedBindingEntry) = .empty,
     workers_list: std.ArrayList(WorkerInfo) = .empty,
@@ -602,6 +610,7 @@ pub struct Page {
             history_idx: 0,
             routes: .empty,
             ws_routes: .empty,
+            locator_handlers: .empty,
             init_scripts: .empty,
             exposed_bindings: .empty,
             workers_list: .empty,
@@ -639,6 +648,8 @@ pub struct Page {
         _.routes = .empty;
         _.ws_routes.deinit(_.allocator);
         _.ws_routes = .empty;
+        _.locator_handlers.deinit(_.allocator);
+        _.locator_handlers = .empty;
         _.init_scripts.deinit(_.allocator);
         _.init_scripts = .empty;
         _.exposed_bindings.deinit(_.allocator);
@@ -1279,6 +1290,47 @@ pub struct Page {
             return JSHandle.fromRemoteObjectJson(_.endpoint, _.session_id, result_obj);
         }
         return JSHandle.fromRemoteObjectJson(_.endpoint, _.session_id, "{\"type\":\"undefined\"}");
+    }
+
+    pub fn evaluateWithHandle(*_, expression: []const u8, handle: JSHandle): ([]const u8)!PlaywrightError {
+        if (_.closed) return PlaywrightError.PageClosed;
+        if (handle.disposed) return PlaywrightError.ProtocolError;
+
+        let pbuf: std.ArrayList(u8) = .empty;
+        defer pbuf.deinit(_.allocator);
+
+        const oid = handle.objectId();
+        let res: []const u8 = "";
+        if (oid.len == 0) {
+            const prim_raw = handle.primitiveJson();
+            const prim_expr = if (prim_raw.len > 0) prim_raw else "undefined";
+            let expr_buf: std.ArrayList(u8) = .empty;
+            defer expr_buf.deinit(_.allocator);
+            expr_buf.appendSlice(_.allocator, "(() => { const __arg = (") catch return PlaywrightError.OutOfMemory;
+            expr_buf.appendSlice(_.allocator, prim_expr) catch return PlaywrightError.OutOfMemory;
+            expr_buf.appendSlice(_.allocator, "); const __fn = (") catch return PlaywrightError.OutOfMemory;
+            expr_buf.appendSlice(_.allocator, expression) catch return PlaywrightError.OutOfMemory;
+            expr_buf.appendSlice(_.allocator, "); return typeof __fn === 'function' ? __fn(__arg) : __fn; })()") catch return PlaywrightError.OutOfMemory;
+
+            pbuf.appendSlice(_.allocator, "{\"expression\":\"") catch return PlaywrightError.OutOfMemory;
+            Page.appendJsonEscapedStr(_.allocator, &pbuf, expr_buf.items);
+            pbuf.appendSlice(_.allocator, "\",\"returnByValue\":true,\"awaitPromise\":true}") catch return PlaywrightError.OutOfMemory;
+            res = _.sendCdp("Runtime.evaluate", pbuf.items)?;
+        } else {
+            pbuf.appendSlice(_.allocator, "{\"objectId\":\"") catch return PlaywrightError.OutOfMemory;
+            Page.appendJsonEscapedStr(_.allocator, &pbuf, oid);
+            pbuf.appendSlice(_.allocator, "\",\"functionDeclaration\":\"function(arg) { const __fn = (") catch return PlaywrightError.OutOfMemory;
+            Page.appendJsonEscapedStr(_.allocator, &pbuf, expression);
+            pbuf.appendSlice(_.allocator, "); return typeof __fn === 'function' ? __fn.call(this, arg) : __fn; }\",\"arguments\":[{\"objectId\":\"") catch return PlaywrightError.OutOfMemory;
+            Page.appendJsonEscapedStr(_.allocator, &pbuf, oid);
+            pbuf.appendSlice(_.allocator, "\"}],\"returnByValue\":true,\"awaitPromise\":true}") catch return PlaywrightError.OutOfMemory;
+            res = _.sendCdp("Runtime.callFunctionOn", pbuf.items)?;
+        }
+
+        if (CdpFrameScanner.extractTopLevelField(res, "exceptionDetails", false) != null) {
+            return PlaywrightError.ProtocolError;
+        }
+        return res;
     }
 
     pub fn querySelector(*_, selector: []const u8): (ElementHandle?)!PlaywrightError {
@@ -2310,22 +2362,54 @@ pub struct Page {
         return false;
     }
 
+    pub fn addLocatorHandler(*_, loc: Locator, handler: LocatorHandlerFn, ctx: usize): void!PlaywrightError {
+        if (_.closed) return PlaywrightError.PageClosed;
+        const sel_copy = _.intern(loc.selector())?;
+        _.locator_handlers.append(_.allocator, LocatorHandlerEntry{
+            selector: sel_copy,
+            handler: handler,
+            ctx: ctx,
+        }) catch return PlaywrightError.OutOfMemory;
+    }
+
+    pub fn removeLocatorHandler(*_, loc: Locator) {
+        const target = loc.selector();
+        let i: usize = 0;
+        while (i < _.locator_handlers.items.len) {
+            if (std.mem.eql(u8, _.locator_handlers.items[i].selector, target)) {
+                * = _.locator_handlers.orderedRemove(i);
+            } else {
+                i += 1;
+            }
+        }
+    }
+
+    pub fn locatorHandlerCount(): usize {
+        return _.locator_handlers.items.len;
+    }
+
+    pub fn runLocatorHandlers(*_): usize {
+        if (_.closed) return 0;
+        let triggered: usize = 0;
+        for (entry of _.locator_handlers.items) {
+            let loc = _.locator(entry.selector);
+            const cnt = loc.count() catch 0;
+            if (cnt > 0) {
+                entry.handler(entry.ctx, &loc);
+                triggered += 1;
+            }
+        }
+        return triggered;
+    }
+
     pub fn ariaSnapshot(*_, alloc: std.mem.Allocator): AriaSnapshot!PlaywrightError {
         if (_.closed) return PlaywrightError.PageClosed;
-        let params_buf: [256]u8 = undefined;
-        const req = AccessibilityDomain.getFullAXTree(
-            _.endpoint.next_id,
-            _.session_id,
-            AccessibilityGetFullAXTreeParams{ depth: -1, frame_id: "" },
-            &params_buf,
-        ) catch return PlaywrightError.BufferTooSmall;
-        const res = _.sendCdp(req.method, req.params_json)?;
+        const res = _.sendCdp("Accessibility.getFullAXTree", "{}")?;
 
         let snap = AriaSnapshot.init(alloc);
+        errdefer snap.deinit();
         if (nodes_arr := CdpFrameScanner.extractTopLevelField(res, "nodes", false)) {
-            if (nodes_arr.len >= 2 && nodes_arr[0] == '{') {
-                snap.addFromCdpAxNodeJson(nodes_arr) catch return PlaywrightError.OutOfMemory;
-            }
+            parseCdpAxNodesIntoSnapshot(alloc, &snap, nodes_arr, 0)?;
         }
         return snap;
     }

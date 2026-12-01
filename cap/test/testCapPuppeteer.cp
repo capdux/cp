@@ -311,7 +311,7 @@ fn testPageNavigationTitleContentAndEvaluate(): !void {
     expect_eq(browser.pages().len, @as(usize, 1));
     expect_eq(std.mem.eql(u8, page.url(), "about:blank"), true);
 
-    page.goto("https://example.com/dashboard", GoToOptions{})?;
+    * = page.goto("https://example.com/dashboard", GoToOptions{})?;
     expect_eq(std.mem.eql(u8, page.url(), "https://example.com/dashboard"), true);
 
     let tbuf: [128]u8 = undefined;

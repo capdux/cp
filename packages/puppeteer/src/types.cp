@@ -136,12 +136,29 @@ pub struct GoToOptions {
     referer: []const u8 = "",
 }
 
+pub struct BrowserContextOptions {
+    proxy_server: []const u8 = "",
+    proxy_bypass_list: []const u8 = "",
+    download_behavior: []const u8 = "",
+    download_path: []const u8 = "",
+}
+
+pub struct ScreenshotClip {
+    x: f64 = 0.0,
+    y: f64 = 0.0,
+    width: f64 = 0.0,
+    height: f64 = 0.0,
+    scale: f64 = 1.0,
+}
+
 pub struct ScreenshotOptions {
     format: []const u8 = "png",
     quality: u8 = 80,
     full_page: bool = false,
     from_surface: bool = true,
     omit_background: bool = false,
+    clip: ScreenshotClip? = null,
+    capture_beyond_viewport: bool = false,
 }
 
 pub struct PdfOptions {

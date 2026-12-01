@@ -15,6 +15,7 @@ import {
 } from "cap:cdp";
 import {
     PuppeteerError,
+    BrowserContextOptions,
     TargetType,
     TargetInfo,
     Cookie,
@@ -30,12 +31,15 @@ pub struct BrowserContext {
     incognito: bool = false,
     closed_flag: bool = false,
     endpoint: *CdpEndpoint = undefined,
+    browser_ptr: (*Browser)? = null,
     context_pages: [32]*Page = undefined,
     context_pages_len: usize = 0,
     context_targets: [32]TargetInfo = undefined,
     context_targets_len: usize = 0,
     cookies_store: [32]Cookie = undefined,
     cookies_len: usize = 0,
+    cookie_text_buf: [4096]u8 = undefined,
+    cookie_text_len: usize = 0,
 
     pub static fn init(endpoint: *CdpEndpoint, ctx_id: []const u8, incognito: bool): BrowserContext {
         return BrowserContext{
@@ -43,10 +47,21 @@ pub struct BrowserContext {
             incognito: incognito,
             closed_flag: false,
             endpoint: endpoint,
+            browser_ptr: null,
             context_pages_len: 0,
             context_targets_len: 0,
             cookies_len: 0,
+            cookie_text_len: 0,
         };
+    }
+
+    fn copyCookieStr(*_, s: []const u8): []const u8 {
+        if (s.len == 0) return "";
+        if (_.cookie_text_len + s.len > _.cookie_text_buf.len) return "";
+        const start = _.cookie_text_len;
+        @memcpy(_.cookie_text_buf[start .. start + s.len], s);
+        _.cookie_text_len += s.len;
+        return _.cookie_text_buf[start .. start + s.len];
     }
 
     pub fn id(): []const u8 {
@@ -80,7 +95,90 @@ pub struct BrowserContext {
         }
     }
 
-    pub fn cookies(): []const Cookie {
+    pub fn newPage(*_): (*Page)!PuppeteerError {
+        if (_.closed_flag) return PuppeteerError.SessionClosed;
+        if (bp := _.browser_ptr) {
+            return bp.newPageInContext(_.id_str, _.incognito);
+        }
+        return PuppeteerError.NotConnected;
+    }
+
+    pub fn cookies(*_): []const Cookie {
+        if (!_.closed_flag && _.endpoint.state == CdpConnectionState.Connected && _.endpoint.transport_fn != null) {
+            let pbuf: [256]u8 = undefined;
+            let fbuf: [512]u8 = undefined;
+            const params: []const u8 = if (_.incognito && _.id_str.len > 0 && !std.mem.eql(u8, _.id_str, "default"))
+                std.fmt.bufPrint(&pbuf, "{{\"browserContextId\":\"{s}\"}}", .{_.id_str}) catch "{}"
+            else
+                "{}";
+            const cmd_id = _.endpoint.sendCommand("", "Storage.getCookies", params, &fbuf) catch 0;
+            if (cmd_id > 0) {
+                if (resp := _.endpoint.takeResponse(cmd_id)) {
+                    if (!resp.is_error && resp.result_json.len > 0) {
+                        if (arr := CdpFrameScanner.extractTopLevelField(resp.result_json, "cookies", false)) {
+                            if (arr.len >= 2 && arr[0] == '[') {
+                                _.cookies_len = 0;
+                                _.cookie_text_len = 0;
+                                let i: usize = 1;
+                                while (i < arr.len && _.cookies_len < 32) {
+                                    while (i < arr.len && arr[i] != '{' && arr[i] != ']') : (i += 1) {}
+                                    if (i >= arr.len || arr[i] == ']') break;
+                                    const obj_start = i;
+                                    let depth: usize = 0;
+                                    let in_str = false;
+                                    let esc = false;
+                                    while (i < arr.len) : (i += 1) {
+                                        const ch = arr[i];
+                                        if (in_str) {
+                                            if (esc) {
+                                                esc = false;
+                                            } else if (ch == '\\') {
+                                                esc = true;
+                                            } else if (ch == '"') {
+                                                in_str = false;
+                                            }
+                                        } else {
+                                            if (ch == '"') {
+                                                in_str = true;
+                                            } else if (ch == '{') {
+                                                depth += 1;
+                                            } else if (ch == '}') {
+                                                if (depth > 0) depth -= 1;
+                                                if (depth == 0) {
+                                                    i += 1;
+                                                    break;
+                                                }
+                                            }
+                                        }
+                                    }
+                                    const cobj = arr[obj_start..i];
+                                    const cname = CdpFrameScanner.extractTopLevelField(cobj, "name", true) orelse "";
+                                    const cval = CdpFrameScanner.extractTopLevelField(cobj, "value", true) orelse "";
+                                    const cdom = CdpFrameScanner.extractTopLevelField(cobj, "domain", true) orelse "";
+                                    const cpath = CdpFrameScanner.extractTopLevelField(cobj, "path", true) orelse "/";
+                                    const cho = CdpFrameScanner.extractTopLevelField(cobj, "httpOnly", false) orelse "false";
+                                    const csec = CdpFrameScanner.extractTopLevelField(cobj, "secure", false) orelse "false";
+                                    const css = CdpFrameScanner.extractTopLevelField(cobj, "sameSite", true) orelse "Lax";
+                                    if (cname.len > 0) {
+                                        _.cookies_store[_.cookies_len] = Cookie{
+                                            name: _.copyCookieStr(cname),
+                                            value: _.copyCookieStr(cval),
+                                            domain: _.copyCookieStr(cdom),
+                                            path: _.copyCookieStr(cpath),
+                                            http_only: std.mem.eql(u8, cho, "true"),
+                                            secure: std.mem.eql(u8, csec, "true"),
+                                            same_site: _.copyCookieStr(css),
+                                            expires: -1.0,
+                                        };
+                                        _.cookies_len += 1;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
         return _.cookies_store[0.._.cookies_len];
     }
 
@@ -88,21 +186,36 @@ pub struct BrowserContext {
         if (_.closed_flag) return PuppeteerError.SessionClosed;
         let pbuf: [2048]u8 = undefined;
         let fbuf: [2560]u8 = undefined;
+        const has_ctx = _.incognito && _.id_str.len > 0 && !std.mem.eql(u8, _.id_str, "default");
         for (c of cookie_list) {
-            const params = std.fmt.bufPrint(
-                &pbuf,
-                "{{\"browserContextId\":\"{s}\",\"cookies\":[{{\"name\":\"{s}\",\"value\":\"{s}\",\"domain\":\"{s}\",\"path\":\"{s}\",\"httpOnly\":{s},\"secure\":{s}}}]}}",
-                .{
-                    _.id_str,
-                    c.name,
-                    c.value,
-                    c.domain,
-                    c.path,
-                    if (c.http_only) "true" else "false",
-                    if (c.secure) "true" else "false",
-                },
+            let pos: usize = 0;
+            const head = if (has_ctx)
+                std.fmt.bufPrint(&pbuf, "{{\"browserContextId\":\"{s}\",\"cookies\":[{{", .{_.id_str}) catch return PuppeteerError.BufferTooSmall
+            else
+                std.fmt.bufPrint(&pbuf, "{{\"cookies\":[{{", .{}) catch return PuppeteerError.BufferTooSmall;
+            pos += head.len;
+            const nv = std.fmt.bufPrint(pbuf[pos..], "\"name\":\"{s}\",\"value\":\"{s}\"", .{ c.name, c.value }) catch return PuppeteerError.BufferTooSmall;
+            pos += nv.len;
+            if (c.url.len > 0) {
+                const u_part = std.fmt.bufPrint(pbuf[pos..], ",\"url\":\"{s}\"", .{c.url}) catch return PuppeteerError.BufferTooSmall;
+                pos += u_part.len;
+            }
+            if (c.domain.len > 0) {
+                const d_part = std.fmt.bufPrint(pbuf[pos..], ",\"domain\":\"{s}\"", .{c.domain}) catch return PuppeteerError.BufferTooSmall;
+                pos += d_part.len;
+            }
+            if (c.path.len > 0) {
+                const p_part = std.fmt.bufPrint(pbuf[pos..], ",\"path\":\"{s}\"", .{c.path}) catch return PuppeteerError.BufferTooSmall;
+                pos += p_part.len;
+            }
+            const tail = std.fmt.bufPrint(
+                pbuf[pos..],
+                ",\"httpOnly\":{s},\"secure\":{s}}}]}}",
+                .{ if (c.http_only) "true" else "false", if (c.secure) "true" else "false" },
             ) catch return PuppeteerError.BufferTooSmall;
-            const _ign_sc = _.endpoint.sendCommand("", "Storage.setCookies", params, &fbuf) catch |e| {
+            pos += tail.len;
+
+            const _ign_sc = _.endpoint.sendCommand("", "Storage.setCookies", pbuf[0..pos], &fbuf) catch |e| {
                 return mapCdpError(e);
             };
             * = _ign_sc;
@@ -178,6 +291,9 @@ pub struct BrowserContext {
     }
 
     pub fn close(*_): void!PuppeteerError {
+        if (!_.incognito || std.mem.eql(u8, _.id_str, "default") || _.id_str.len == 0) {
+            return PuppeteerError.InvalidArgument;
+        }
         if (_.closed_flag) return;
         _.closed_flag = true;
         if (_.incognito && _.endpoint.state == CdpConnectionState.Connected) {
@@ -361,6 +477,7 @@ pub struct Browser {
     }
 
     pub fn defaultBrowserContext(*_): *BrowserContext {
+        _.contexts_list.items[0].browser_ptr = _;
         return &_.contexts_list.items[0];
     }
 
@@ -369,10 +486,18 @@ pub struct Browser {
     }
 
     pub fn createBrowserContext(*_): BrowserContext!PuppeteerError {
+        return _.createBrowserContextWithOptions(BrowserContextOptions{});
+    }
+
+    pub fn createBrowserContextWithOptions(*_, opts: BrowserContextOptions): BrowserContext!PuppeteerError {
         if (!_.isConnected()) return PuppeteerError.NotConnected;
-        let pbuf: [128]u8 = undefined;
-        let fbuf: [512]u8 = undefined;
-        const req_id = _.endpoint.sendCommand("", "Target.createBrowserContext", "{}", &fbuf) catch |e| {
+        let pbuf: [512]u8 = undefined;
+        let fbuf: [1024]u8 = undefined;
+        const create_params: []const u8 = if (opts.proxy_server.len > 0)
+            std.fmt.bufPrint(&pbuf, "{{\"proxyServer\":\"{s}\",\"proxyBypassList\":\"{s}\"}}", .{ opts.proxy_server, opts.proxy_bypass_list }) catch "{}"
+        else
+            "{}";
+        const req_id = _.endpoint.sendCommand("", "Target.createBrowserContext", create_params, &fbuf) catch |e| {
             return mapCdpError(e);
         };
         let ctx_id_raw: []const u8 = "";
@@ -386,21 +511,138 @@ pub struct Browser {
             ctx_id_raw = std.fmt.bufPrint(&fallback_buf, "ctx-{d}", .{_.next_seq}) catch "ctx";
             _.next_seq += 1;
         }
-        * = pbuf;
         const ctx_id = _.intern(ctx_id_raw)?;
-        const bc = BrowserContext.init(_.endpoint, ctx_id, true);
+        if (opts.download_behavior.len > 0 && _.endpoint.transport_fn != null) {
+            let dbuf: [512]u8 = undefined;
+            const dparams = if (opts.download_path.len > 0)
+                std.fmt.bufPrint(&dbuf, "{{\"behavior\":\"{s}\",\"downloadPath\":\"{s}\",\"browserContextId\":\"{s}\"}}", .{ opts.download_behavior, opts.download_path, ctx_id }) catch "{}"
+            else
+                std.fmt.bufPrint(&dbuf, "{{\"behavior\":\"{s}\",\"browserContextId\":\"{s}\"}}", .{ opts.download_behavior, ctx_id }) catch "{}";
+            const _db = _.endpoint.sendCommand("", "Browser.setDownloadBehavior", dparams, &fbuf) catch 0;
+            * = _db;
+        }
+        let bc = BrowserContext.init(_.endpoint, ctx_id, true);
+        bc.browser_ptr = _;
         _.contexts_list.append(_.allocator, bc) catch return PuppeteerError.OutOfMemory;
         return bc;
     }
 
+    pub fn syncExistingTargets(*_): void!PuppeteerError {
+        if (!_.isConnected() || _.endpoint.transport_fn == null) return;
+        let fbuf: [512]u8 = undefined;
+        const req_id = _.endpoint.sendCommand("", "Target.getTargets", "{}", &fbuf) catch |e| {
+            return mapCdpError(e);
+        };
+        if (resp := _.endpoint.takeResponse(req_id)) {
+            if (resp.is_error || resp.result_json.len == 0) return;
+            if (arr := CdpFrameScanner.extractTopLevelField(resp.result_json, "targetInfos", false)) {
+                if (arr.len < 2 || arr[0] != '[') return;
+                let i: usize = 1;
+                while (i < arr.len) {
+                    while (i < arr.len && arr[i] != '{' && arr[i] != ']') : (i += 1) {}
+                    if (i >= arr.len || arr[i] == ']') break;
+                    const obj_start = i;
+                    let depth: usize = 0;
+                    let in_str = false;
+                    let esc = false;
+                    while (i < arr.len) : (i += 1) {
+                        const ch = arr[i];
+                        if (in_str) {
+                            if (esc) {
+                                esc = false;
+                            } else if (ch == '\\') {
+                                esc = true;
+                            } else if (ch == '"') {
+                                in_str = false;
+                            }
+                        } else {
+                            if (ch == '"') {
+                                in_str = true;
+                            } else if (ch == '{') {
+                                depth += 1;
+                            } else if (ch == '}') {
+                                if (depth > 0) depth -= 1;
+                                if (depth == 0) {
+                                    i += 1;
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                    const tobj = arr[obj_start..i];
+                    const ttype = CdpFrameScanner.extractTopLevelField(tobj, "type", true) orelse "";
+                    if (!std.mem.eql(u8, ttype, "page")) continue;
+                    const tid_raw = CdpFrameScanner.extractTopLevelField(tobj, "targetId", true) orelse "";
+                    if (tid_raw.len == 0) continue;
+                    let already = false;
+                    for (existing of _.targets_list.items) {
+                        if (std.mem.eql(u8, existing.target_id, tid_raw)) {
+                            already = true;
+                            break;
+                        }
+                    }
+                    if (already) continue;
+                    const turl_raw = CdpFrameScanner.extractTopLevelField(tobj, "url", true) orelse "about:blank";
+                    const ttitle_raw = CdpFrameScanner.extractTopLevelField(tobj, "title", true) orelse "";
+                    const tid = _.intern(tid_raw)?;
+                    const turl = _.intern(turl_raw)?;
+                    const ttitle = _.intern(ttitle_raw)?;
+
+                    let apbuf: [256]u8 = undefined;
+                    const attach_params = std.fmt.bufPrint(&apbuf, "{{\"targetId\":\"{s}\",\"flatten\":true}}", .{tid}) catch continue;
+                    const attach_id = _.endpoint.sendCommand("", "Target.attachToTarget", attach_params, &fbuf) catch continue;
+                    let sid_raw: []const u8 = "";
+                    if (ar := _.endpoint.takeResponse(attach_id)) {
+                        if (!ar.is_error) {
+                            sid_raw = CdpFrameScanner.extractTopLevelField(ar.result_json, "sessionId", true) orelse "";
+                        }
+                    }
+                    if (sid_raw.len == 0) continue;
+                    const sid = _.intern(sid_raw)?;
+                    _.endpoint.createSession(sid, "page", tid, "") catch continue;
+
+                    let page_ptr = _.allocator.create(Page) catch return PuppeteerError.OutOfMemory;
+                    page_ptr.* = Page.init(_.endpoint, sid, tid);
+                    page_ptr.bindSelf();
+                    _.pages_list.append(_.allocator, page_ptr) catch {
+                        page_ptr.deinit();
+                        _.allocator.destroy(page_ptr);
+                        return PuppeteerError.OutOfMemory;
+                    };
+                    const page_target = TargetInfo{
+                        target_id: tid,
+                        target_type: TargetType.Page,
+                        title: ttitle,
+                        url: turl,
+                        attached: true,
+                        browser_context_id: "default",
+                    };
+                    _.targets_list.append(_.allocator, page_target) catch {};
+                    if (_.contexts_list.items.len > 0) {
+                        _.contexts_list.items[0].registerPage(page_ptr, page_target);
+                    }
+                }
+            }
+        }
+    }
+
     pub fn newPage(*_): (*Page)!PuppeteerError {
+        return _.newPageInContext("default", false);
+    }
+
+    pub fn newPageInContext(*_, ctx_id: []const u8, incognito: bool): (*Page)!PuppeteerError {
         if (!_.isConnected()) return PuppeteerError.NotConnected;
 
+        let cpbuf: [256]u8 = undefined;
         let fbuf: [512]u8 = undefined;
+        const create_params: []const u8 = if (incognito && ctx_id.len > 0 && !std.mem.eql(u8, ctx_id, "default"))
+            std.fmt.bufPrint(&cpbuf, "{{\"url\":\"about:blank\",\"browserContextId\":\"{s}\"}}", .{ctx_id}) catch return PuppeteerError.BufferTooSmall
+        else
+            "{\"url\":\"about:blank\"}";
         const create_id = _.endpoint.sendCommand(
             "",
             "Target.createTarget",
-            "{\"url\":\"about:blank\"}",
+            create_params,
             &fbuf,
         ) catch |e| {
             return mapCdpError(e);

@@ -305,19 +305,36 @@ pub struct JSHandle {
 
     pub fn evaluate(alloc: std.mem.Allocator, fn_expr: []const u8): ([]u8)!PlaywrightError {
         if (_.disposed) return PlaywrightError.ProtocolError;
-        if (_.object_id_len == 0) return PlaywrightError.ProtocolError;
 
         let pbuf: std.ArrayList(u8) = .empty;
         defer pbuf.deinit(alloc);
-        pbuf.appendSlice(alloc, "{\"objectId\":\"") catch return PlaywrightError.OutOfMemory;
-        appendJsonEsc(alloc, &pbuf, _.objectId())?;
-        pbuf.appendSlice(alloc, "\",\"functionDeclaration\":\"function(arg) { const __fn = (") catch return PlaywrightError.OutOfMemory;
-        appendJsonEsc(alloc, &pbuf, fn_expr)?;
-        pbuf.appendSlice(alloc, "); return typeof __fn === 'function' ? __fn.call(this, arg) : __fn; }\",\"arguments\":[{\"objectId\":\"") catch return PlaywrightError.OutOfMemory;
-        appendJsonEsc(alloc, &pbuf, _.objectId())?;
-        pbuf.appendSlice(alloc, "\"}],\"returnByValue\":true,\"awaitPromise\":true}") catch return PlaywrightError.OutOfMemory;
 
-        const res = sendCdpDyn(_.endpoint, _.session_id, "Runtime.callFunctionOn", pbuf.items)?;
+        let res: []const u8 = "";
+        if (_.object_id_len == 0) {
+            const prim_expr = if (_.primitive_json_len > 0) _.primitiveJson() else "undefined";
+            let expr_buf: std.ArrayList(u8) = .empty;
+            defer expr_buf.deinit(alloc);
+            expr_buf.appendSlice(alloc, "(() => { const __arg = (") catch return PlaywrightError.OutOfMemory;
+            expr_buf.appendSlice(alloc, prim_expr) catch return PlaywrightError.OutOfMemory;
+            expr_buf.appendSlice(alloc, "); const __fn = (") catch return PlaywrightError.OutOfMemory;
+            expr_buf.appendSlice(alloc, fn_expr) catch return PlaywrightError.OutOfMemory;
+            expr_buf.appendSlice(alloc, "); return typeof __fn === 'function' ? __fn(__arg) : __fn; })()") catch return PlaywrightError.OutOfMemory;
+
+            pbuf.appendSlice(alloc, "{\"expression\":\"") catch return PlaywrightError.OutOfMemory;
+            appendJsonEsc(alloc, &pbuf, expr_buf.items)?;
+            pbuf.appendSlice(alloc, "\",\"returnByValue\":true,\"awaitPromise\":true}") catch return PlaywrightError.OutOfMemory;
+            res = sendCdpDyn(_.endpoint, _.session_id, "Runtime.evaluate", pbuf.items)?;
+        } else {
+            pbuf.appendSlice(alloc, "{\"objectId\":\"") catch return PlaywrightError.OutOfMemory;
+            appendJsonEsc(alloc, &pbuf, _.objectId())?;
+            pbuf.appendSlice(alloc, "\",\"functionDeclaration\":\"function(arg) { const __fn = (") catch return PlaywrightError.OutOfMemory;
+            appendJsonEsc(alloc, &pbuf, fn_expr)?;
+            pbuf.appendSlice(alloc, "); return typeof __fn === 'function' ? __fn.call(this, arg) : __fn; }\",\"arguments\":[{\"objectId\":\"") catch return PlaywrightError.OutOfMemory;
+            appendJsonEsc(alloc, &pbuf, _.objectId())?;
+            pbuf.appendSlice(alloc, "\"}],\"returnByValue\":true,\"awaitPromise\":true}") catch return PlaywrightError.OutOfMemory;
+            res = sendCdpDyn(_.endpoint, _.session_id, "Runtime.callFunctionOn", pbuf.items)?;
+        }
+
         if (CdpFrameScanner.extractTopLevelField(res, "exceptionDetails", false) != null) {
             return PlaywrightError.ProtocolError;
         }
@@ -328,25 +345,50 @@ pub struct JSHandle {
             if (raw_val := CdpFrameScanner.extractTopLevelField(result_obj, "value", false)) {
                 return alloc.dupe(u8, raw_val) catch return PlaywrightError.OutOfMemory;
             }
+            if (unser := CdpFrameScanner.extractTopLevelField(result_obj, "unserializableValue", true)) {
+                return alloc.dupe(u8, unser) catch return PlaywrightError.OutOfMemory;
+            }
+            if (st := CdpFrameScanner.extractTopLevelField(result_obj, "subtype", true)) {
+                if (std.mem.eql(u8, st, "null")) {
+                    return alloc.dupe(u8, "null") catch return PlaywrightError.OutOfMemory;
+                }
+            }
         }
         return alloc.dupe(u8, "") catch return PlaywrightError.OutOfMemory;
     }
 
     pub fn evaluateHandle(fn_expr: []const u8): JSHandle!PlaywrightError {
         if (_.disposed) return PlaywrightError.ProtocolError;
-        if (_.object_id_len == 0) return PlaywrightError.ProtocolError;
         const alloc = std.heap.page_allocator;
         let pbuf: std.ArrayList(u8) = .empty;
         defer pbuf.deinit(alloc);
-        pbuf.appendSlice(alloc, "{\"objectId\":\"") catch return PlaywrightError.OutOfMemory;
-        appendJsonEsc(alloc, &pbuf, _.objectId())?;
-        pbuf.appendSlice(alloc, "\",\"functionDeclaration\":\"function(arg) { const __fn = (") catch return PlaywrightError.OutOfMemory;
-        appendJsonEsc(alloc, &pbuf, fn_expr)?;
-        pbuf.appendSlice(alloc, "); return typeof __fn === 'function' ? __fn.call(this, arg) : __fn; }\",\"arguments\":[{\"objectId\":\"") catch return PlaywrightError.OutOfMemory;
-        appendJsonEsc(alloc, &pbuf, _.objectId())?;
-        pbuf.appendSlice(alloc, "\"}],\"returnByValue\":false,\"awaitPromise\":true}") catch return PlaywrightError.OutOfMemory;
 
-        const res = sendCdpDyn(_.endpoint, _.session_id, "Runtime.callFunctionOn", pbuf.items)?;
+        let res: []const u8 = "";
+        if (_.object_id_len == 0) {
+            const prim_expr = if (_.primitive_json_len > 0) _.primitiveJson() else "undefined";
+            let expr_buf: std.ArrayList(u8) = .empty;
+            defer expr_buf.deinit(alloc);
+            expr_buf.appendSlice(alloc, "(() => { const __arg = (") catch return PlaywrightError.OutOfMemory;
+            expr_buf.appendSlice(alloc, prim_expr) catch return PlaywrightError.OutOfMemory;
+            expr_buf.appendSlice(alloc, "); const __fn = (") catch return PlaywrightError.OutOfMemory;
+            expr_buf.appendSlice(alloc, fn_expr) catch return PlaywrightError.OutOfMemory;
+            expr_buf.appendSlice(alloc, "); return typeof __fn === 'function' ? __fn(__arg) : __fn; })()") catch return PlaywrightError.OutOfMemory;
+
+            pbuf.appendSlice(alloc, "{\"expression\":\"") catch return PlaywrightError.OutOfMemory;
+            appendJsonEsc(alloc, &pbuf, expr_buf.items)?;
+            pbuf.appendSlice(alloc, "\",\"returnByValue\":false,\"awaitPromise\":true}") catch return PlaywrightError.OutOfMemory;
+            res = sendCdpDyn(_.endpoint, _.session_id, "Runtime.evaluate", pbuf.items)?;
+        } else {
+            pbuf.appendSlice(alloc, "{\"objectId\":\"") catch return PlaywrightError.OutOfMemory;
+            appendJsonEsc(alloc, &pbuf, _.objectId())?;
+            pbuf.appendSlice(alloc, "\",\"functionDeclaration\":\"function(arg) { const __fn = (") catch return PlaywrightError.OutOfMemory;
+            appendJsonEsc(alloc, &pbuf, fn_expr)?;
+            pbuf.appendSlice(alloc, "); return typeof __fn === 'function' ? __fn.call(this, arg) : __fn; }\",\"arguments\":[{\"objectId\":\"") catch return PlaywrightError.OutOfMemory;
+            appendJsonEsc(alloc, &pbuf, _.objectId())?;
+            pbuf.appendSlice(alloc, "\"}],\"returnByValue\":false,\"awaitPromise\":true}") catch return PlaywrightError.OutOfMemory;
+            res = sendCdpDyn(_.endpoint, _.session_id, "Runtime.callFunctionOn", pbuf.items)?;
+        }
+
         if (CdpFrameScanner.extractTopLevelField(res, "exceptionDetails", false) != null) {
             return PlaywrightError.ProtocolError;
         }

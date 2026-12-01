@@ -7901,3 +7901,29 @@
   - 实机 Chromium 验证 `expect(loc).toHaveClass/toHaveId/toHaveAttribute/toHaveText/toContainText/toHaveValue/toBeVisible` 全部通过；
   - `cap test -m cap/test/testCapPlaywright.cp`：24/24 PASS；
   - 已执行 `task_queue.py resolve task-capsurf-20261201-pw-fs-cwd-and-locator-attr` 结单通知下游。
+
+---
+
+### [2026-12-01 17:59] 下游工单批量结单（4条：`pw-aria-snapshot-and-prim-handle`、`pptr-console-ctx-connect`、`pptr-drag-goto-cookie-space`、`pptr-authenticate-clip`）
+
+- **用户/系统原始指令**：
+  > 收到新的编译器待处理工单(4条: task-capsurf-20261201-pw-aria-snapshot-and-prim-handle,task-capsurf-20261201-pptr-console-ctx-connect,task-capsurf-20261201-pptr-drag-goto-cookie-space,task-capsurf-20261201-pptr-authenticate-clip)。请执行: python3 /root/.agy/comm/task_queue.py unacked --agent cp_agy --json 读取详情并修复，验证通过后执行 resolve 结单通知下游。
+- **改动文件与修复明细**：
+  1. **Playwright (`task-capsurf-20261201-pw-aria-snapshot-and-prim-handle`)**：
+     - `packages/playwright/src/aria.cp`：新增 `parseCdpAxNodesIntoSnapshot` 正确解析 `Accessibility.getFullAXTree`/`getPartialAXTree` 的 `nodes` JSON 数组；
+     - `packages/playwright/src/page.cp`：修复 `Page.ariaSnapshot`，新增 `LocatorHandlerFn` / `LocatorHandlerEntry` / `addLocatorHandler` / `removeLocatorHandler` / `locatorHandlerCount` / `runLocatorHandlers` 及 `Page.evaluateWithHandle`；
+     - `packages/playwright/src/js_handle.cp`：修复 `JSHandle.evaluate` / `evaluateHandle` 支持 primitive JSHandle（`5`、`Infinity`、`NaN`、`null`、`true`、字符串）；
+     - `packages/playwright/src/locator.cp`：新增 `Locator.ariaSnapshot`；
+     - `packages/playwright/src/index.cp`：导出新增符号。
+  2. **Puppeteer (`pptr-console-ctx-connect` / `pptr-drag-goto-cookie-space` / `pptr-authenticate-clip`)**：
+     - `packages/puppeteer/src/types.cp` & `index.cp`：新增 `ScreenshotClip`、`BrowserContextOptions`（含 `download_behavior`/`download_path`），`ScreenshotOptions` 新增 `clip` 与 `capture_beyond_viewport`；
+     - `packages/puppeteer/src/extras.cp`：`ConsoleMessage.fromCdpPayload` 解析 `args[]` 与拼接 `text()`，新增 `args()`/`argsJson()`；
+     - `packages/puppeteer/src/handles.cp`：`ElementHandle` 新增 `drag`/`dragEnter`/`dragOver`/`drop`/`dragAndDrop`；
+     - `packages/puppeteer/src/browser.cp`：`BrowserContext.close()` 禁止关闭默认上下文，`BrowserContext.cookies()` 在线调用 `Storage.getCookies` 并深拷贝缓存，`BrowserContext.setCookie` 透传 `url`，新增 `BrowserContext.newPage()`、`Browser.createBrowserContextWithOptions` 与 `Browser.syncExistingTargets`；
+     - `packages/puppeteer/src/puppeteer.cp`：`Puppeteer.connect` 自动调用 `syncExistingTargets()` 同步已有页面；
+     - `packages/puppeteer/src/page.cp`：`Page.on/once("console")` 桥接 `Runtime.consoleAPICalled`+`Runtime.enable`，`Page.goto` 返回 `(HTTPResponse?)!PuppeteerError`，`Page.setCookie`/`cookies()` 透传 `url` 并深拷贝修复含空格 Cookie 往返，新增 `Page.isDragInterceptionEnabled()`，`Page.authenticate` 注册 `Fetch.requestPaused`+`Fetch.authRequired` 处理器避免 `goto` 挂起，`Page.screenshot` 透传 `clip` 与 `captureBeyondViewport`；
+     - `cap/test/testCapPuppeteer.cp`：适配 `page.goto` 新返回类型。
+- **验证与结单结果**：
+  - Playwright 与 Puppeteer 均通过实机 Chromium 端到端验证；
+  - `cap test -m cap/test/testCapPlaywright.cp`：24/24 PASS；`cap test -m cap/test/testCapPuppeteer.cp`：18/18 PASS；
+  - 已对全部 4 条工单执行 `task_queue.py resolve` 结单通知下游。

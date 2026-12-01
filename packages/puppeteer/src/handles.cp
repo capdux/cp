@@ -521,6 +521,92 @@ pub struct ElementHandle {
         * = _ign;
     }
 
+    pub fn drag(*_, target_x: f64, target_y: f64): ([]const u8)!PuppeteerError {
+        if (_.handle.disposed) return PuppeteerError.SessionClosed;
+        const oid = _.ensureObjectId();
+        if (oid.len == 0) return PuppeteerError.ElementNotFound;
+        let pbuf: [2048]u8 = undefined;
+        let fbuf: [3072]u8 = undefined;
+        const params = std.fmt.bufPrint(
+            &pbuf,
+            "{{\"objectId\":\"{s}\",\"functionDeclaration\":\"function(tx, ty) {{ window.__pptrDT = new DataTransfer(); this.dispatchEvent(new DragEvent('dragstart', {{ bubbles: true, cancelable: true, dataTransfer: window.__pptrDT, clientX: tx, clientY: ty }})); const items = []; for (const t of (window.__pptrDT.types || [])) {{ items.push({{ mimeType: t, data: window.__pptrDT.getData(t) }}); }} return JSON.stringify({{ items }}); }}\",\"arguments\":[{{\"value\":{d:.2}}},{{\"value\":{d:.2}}}],\"returnByValue\":true}}",
+            .{ oid, target_x, target_y },
+        ) catch return PuppeteerError.BufferTooSmall;
+        const req_id = _.handle.session.send("Runtime.callFunctionOn", params, &fbuf)?;
+        if (resp := _.handle.session.endpoint.takeResponse(req_id)) {
+            if (resp.is_error) return PuppeteerError.ProtocolError;
+            if (res_obj := CdpFrameScanner.extractTopLevelField(resp.result_json, "result", false)) {
+                return CdpFrameScanner.extractTopLevelField(res_obj, "value", true) orelse "{\"items\":[]}";
+            }
+        }
+        return "{\"items\":[]}";
+    }
+
+    pub fn dragEnter(*_, data_json: []const u8): void!PuppeteerError {
+        * = data_json;
+        if (_.handle.disposed) return PuppeteerError.SessionClosed;
+        const oid = _.ensureObjectId();
+        if (oid.len == 0) return PuppeteerError.ElementNotFound;
+        let pbuf: [1024]u8 = undefined;
+        let fbuf: [1536]u8 = undefined;
+        const params = std.fmt.bufPrint(
+            &pbuf,
+            "{{\"objectId\":\"{s}\",\"functionDeclaration\":\"function() {{ const dt = window.__pptrDT || new DataTransfer(); this.dispatchEvent(new DragEvent('dragenter', {{ bubbles: true, cancelable: true, dataTransfer: dt }})); return true; }}\",\"returnByValue\":true}}",
+            .{oid},
+        ) catch return PuppeteerError.BufferTooSmall;
+        const _ign = _.handle.session.send("Runtime.callFunctionOn", params, &fbuf)?;
+        * = _ign;
+    }
+
+    pub fn dragOver(*_, data_json: []const u8): void!PuppeteerError {
+        * = data_json;
+        if (_.handle.disposed) return PuppeteerError.SessionClosed;
+        const oid = _.ensureObjectId();
+        if (oid.len == 0) return PuppeteerError.ElementNotFound;
+        let pbuf: [1024]u8 = undefined;
+        let fbuf: [1536]u8 = undefined;
+        const params = std.fmt.bufPrint(
+            &pbuf,
+            "{{\"objectId\":\"{s}\",\"functionDeclaration\":\"function() {{ const dt = window.__pptrDT || new DataTransfer(); this.dispatchEvent(new DragEvent('dragover', {{ bubbles: true, cancelable: true, dataTransfer: dt }})); return true; }}\",\"returnByValue\":true}}",
+            .{oid},
+        ) catch return PuppeteerError.BufferTooSmall;
+        const _ign = _.handle.session.send("Runtime.callFunctionOn", params, &fbuf)?;
+        * = _ign;
+    }
+
+    pub fn drop(*_, data_json: []const u8): void!PuppeteerError {
+        * = data_json;
+        if (_.handle.disposed) return PuppeteerError.SessionClosed;
+        const oid = _.ensureObjectId();
+        if (oid.len == 0) return PuppeteerError.ElementNotFound;
+        let pbuf: [1024]u8 = undefined;
+        let fbuf: [1536]u8 = undefined;
+        const params = std.fmt.bufPrint(
+            &pbuf,
+            "{{\"objectId\":\"{s}\",\"functionDeclaration\":\"function() {{ const dt = window.__pptrDT || new DataTransfer(); this.dispatchEvent(new DragEvent('drop', {{ bubbles: true, cancelable: true, dataTransfer: dt }})); return true; }}\",\"returnByValue\":true}}",
+            .{oid},
+        ) catch return PuppeteerError.BufferTooSmall;
+        const _ign = _.handle.session.send("Runtime.callFunctionOn", params, &fbuf)?;
+        * = _ign;
+    }
+
+    pub fn dragAndDrop(*_, target: *ElementHandle, delay_ms: u32): void!PuppeteerError {
+        * = delay_ms;
+        if (_.handle.disposed || target.handle.disposed) return PuppeteerError.SessionClosed;
+        const src_oid = _.ensureObjectId();
+        const dst_oid = target.ensureObjectId();
+        if (src_oid.len == 0 || dst_oid.len == 0) return PuppeteerError.ElementNotFound;
+        let pbuf: [2048]u8 = undefined;
+        let fbuf: [3072]u8 = undefined;
+        const params = std.fmt.bufPrint(
+            &pbuf,
+            "{{\"objectId\":\"{s}\",\"functionDeclaration\":\"function(dst) {{ const dt = new DataTransfer(); window.__pptrDT = dt; this.dispatchEvent(new DragEvent('dragstart', {{ bubbles: true, cancelable: true, dataTransfer: dt }})); dst.dispatchEvent(new DragEvent('dragenter', {{ bubbles: true, cancelable: true, dataTransfer: dt }})); dst.dispatchEvent(new DragEvent('dragover', {{ bubbles: true, cancelable: true, dataTransfer: dt }})); dst.dispatchEvent(new DragEvent('drop', {{ bubbles: true, cancelable: true, dataTransfer: dt }})); this.dispatchEvent(new DragEvent('dragend', {{ bubbles: true, cancelable: true, dataTransfer: dt }})); return true; }}\",\"arguments\":[{{\"objectId\":\"{s}\"}}],\"returnByValue\":true}}",
+            .{ src_oid, dst_oid },
+        ) catch return PuppeteerError.BufferTooSmall;
+        const _ign = _.handle.session.send("Runtime.callFunctionOn", params, &fbuf)?;
+        * = _ign;
+    }
+
     pub fn dispose(*_): void!PuppeteerError {
         return _.handle.dispose();
     }

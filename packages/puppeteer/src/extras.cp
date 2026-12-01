@@ -93,6 +93,10 @@ pub struct ConsoleMessage {
     text_val: []const u8 = "",
     location_val: ConsoleMessageLocation = .{},
     args_count: usize = 0,
+    args_json: []const u8 = "[]",
+    args_items: [8][]const u8 = undefined,
+    text_buf: [512]u8 = undefined,
+    text_buf_len: usize = 0,
 
     pub static fn init(
         msg_type: ConsoleMessageType,
@@ -105,6 +109,8 @@ pub struct ConsoleMessage {
             text_val: text_val,
             location_val: loc,
             args_count: args_count,
+            args_json: "[]",
+            text_buf_len: 0,
         };
     }
 
@@ -126,12 +132,75 @@ pub struct ConsoleMessage {
         }
         const txt = CdpFrameScanner.extractTopLevelField(params_json, "text", true) orelse "";
         const url = CdpFrameScanner.extractTopLevelField(params_json, "url", true) orelse "";
-        return ConsoleMessage{
+        const raw_args = CdpFrameScanner.extractTopLevelField(params_json, "args", false) orelse "[]";
+
+        let msg = ConsoleMessage{
             msg_type: mtype,
             text_val: txt,
             location_val: ConsoleMessageLocation{ url: url },
             args_count: 0,
+            args_json: raw_args,
+            text_buf_len: 0,
         };
+
+        if (raw_args.len >= 2 && raw_args[0] == '[') {
+            let i: usize = 1;
+            while (i < raw_args.len && msg.args_count < 8) {
+                while (i < raw_args.len && raw_args[i] != '{' && raw_args[i] != ']') : (i += 1) {}
+                if (i >= raw_args.len || raw_args[i] == ']') break;
+                const obj_start = i;
+                let depth: usize = 0;
+                let in_str = false;
+                let esc = false;
+                while (i < raw_args.len) : (i += 1) {
+                    const ch = raw_args[i];
+                    if (in_str) {
+                        if (esc) {
+                            esc = false;
+                        } else if (ch == '\\') {
+                            esc = true;
+                        } else if (ch == '"') {
+                            in_str = false;
+                        }
+                    } else {
+                        if (ch == '"') {
+                            in_str = true;
+                        } else if (ch == '{') {
+                            depth += 1;
+                        } else if (ch == '}') {
+                            if (depth > 0) depth -= 1;
+                            if (depth == 0) {
+                                i += 1;
+                                break;
+                            }
+                        }
+                    }
+                }
+                const obj = raw_args[obj_start..i];
+                let arg_str: []const u8 = CdpFrameScanner.extractTopLevelField(obj, "value", true)
+                    orelse CdpFrameScanner.extractTopLevelField(obj, "unserializableValue", true)
+                    orelse CdpFrameScanner.extractTopLevelField(obj, "description", true)
+                    orelse CdpFrameScanner.extractTopLevelField(obj, "value", false)
+                    orelse CdpFrameScanner.extractTopLevelField(obj, "type", true)
+                    orelse "";
+                msg.args_items[msg.args_count] = arg_str;
+                msg.args_count += 1;
+
+                if (txt.len == 0 && arg_str.len > 0) {
+                    if (msg.text_buf_len > 0 && msg.text_buf_len < msg.text_buf.len) {
+                        msg.text_buf[msg.text_buf_len] = ' ';
+                        msg.text_buf_len += 1;
+                    }
+                    const avail = msg.text_buf.len - msg.text_buf_len;
+                    const take = if (arg_str.len <= avail) arg_str.len else avail;
+                    if (take > 0) {
+                        @memcpy(msg.text_buf[msg.text_buf_len .. msg.text_buf_len + take], arg_str[0..take]);
+                        msg.text_buf_len += take;
+                    }
+                }
+            }
+        }
+        return msg;
     }
 
     pub fn kind(): ConsoleMessageType {
@@ -139,7 +208,8 @@ pub struct ConsoleMessage {
     }
 
     pub fn text(): []const u8 {
-        return _.text_val;
+        if (_.text_val.len > 0) return _.text_val;
+        return _.text_buf[0.._.text_buf_len];
     }
 
     pub fn location(): ConsoleMessageLocation {
@@ -148,6 +218,14 @@ pub struct ConsoleMessage {
 
     pub fn argsCount(): usize {
         return _.args_count;
+    }
+
+    pub fn args(): []const []const u8 {
+        return _.args_items[0.._.args_count];
+    }
+
+    pub fn argsJson(): []const u8 {
+        return _.args_json;
     }
 }
 

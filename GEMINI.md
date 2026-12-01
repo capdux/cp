@@ -896,3 +896,9 @@ git status --porcelain cpc_dev/src
 1. **`cap test` 回调体（CPS Lambda）防踩坑三铁律**：`test("...", () => { ... })` 回调默认编译为 CPS 状态机，编写单测时必须遵守：① 严禁在 `defer { ... }` 内调用 `expect_eq(...)`（`expect_eq` 会展开 `return error.TestFailed`，Zig 禁止 `defer` 内 `return`），`DebugAllocator` 校验改用内层块或直接末尾 `expect_eq(gpa.deinit() == .ok, true)`；② 避免使用保留名 `arena` 作为回调内局部变量（与 CPS Context 内置 `arena` 字段撞名，改用 `test_arena`）；③ 回调内对 `std.heap.ArenaAllocator`、`std.mem.Allocator` 或跨模块返回值显式加类型标注，避免 CPS 字段退化为 `*anyopaque` 导致多次重编。
 2. **标准库命名极简归位优先（先查目录再建新文件）**：向 `lib/<mod>/` 下沉共用资产前，先 `ls lib/<mod>/` 审视既有简洁命名（如 `lib/http/multipart.cp`、`lib/http/match.cp`），优先将互补编解码能力合入已有简洁模块（如 `MultipartFormData` 并入 `cap:http/multipart`），新文件用单词极简命名（如 `cap:http/match` 而非 `urlMatcher`），同时在根门面 `cap:<mod>` 统一导出，一次命名到位零返工。
 3. **跨语言迁移（JS/MJS/CJS → CP）坚持「五级漏斗 + 显式目标语法糖」最小侵入原则**：面向无类型源语言（`cap from -js` 及 TS 混合 JS 依赖）时，按 `L0(.d.ts) → L1(JSDoc) → L2(双向+TS↔JS跨文件调用点推断) → L3(泛型提升) → L4(cap:js/value JsVal)` 递进恢复类型；`cpc` 语义/codegen 仅对显式标注 `JsVal` 的目标开启字面量隐式装箱与 `v["k"]`/`v[i]`/`v[dyn_key]` 索引糖，保持非 `JsVal` 强类型代码 0 侵入；部署 `cap` 二进制时直接拷贝 `cap/zig-out/cap` 到 `/root/.cap/bin/cap`（免误找 `zig-out/bin/cap`）。
+
+
+### 6.20 第 19 轮 3 小时效率与 Token 审计固化（2026-12-01 17:59）
+1. **跨包多工单主从零冲突并行分治**：收到同时覆盖 `packages/playwright` 与 `packages/puppeteer` 的 4 条下游工单时，主智能体处理 Puppeteer（3 条）+ 派发单个 `self` 子智能体处理 Playwright（1 条），零文件重叠、零锁争用，10 分钟内同步完成全量修复与双包实机 Chromium 验证（42/42 回归全绿），端到端耗时降低 ~50%。
+2. **`edit_file` 同名方法防重替铁律**：在含多个同签名方法的文件（如 `handles.cp` 中 `JSHandle` 与 `ElementHandle` 均有 `dispose()`，`puppeteer.cp` 中 `launch` 与 `connect` 均有 `attachNativeTransport()`）编辑时，Target 必须包含前一行独有上下文，避免触发多处替换与回退重试。
+3. **Zig 0.17 文件 I/O 统一走 `cap:fs`**：`packages/*` 与测试脚本读写文件统一使用 `import { readFileSync, writeFileSync, exists } from "cap:fs"`，禁止调用 Zig 0.17 已移除的 `std.fs.cwd()`，消除跨版本编译返工。

@@ -71,6 +71,8 @@ pub struct Page {
     request_interception_enabled: bool = false,
     cookies_store: [32]Cookie = undefined,
     cookies_len: usize = 0,
+    cookie_text_buf: [4096]u8 = undefined,
+    cookie_text_len: usize = 0,
     timeout_settings: TimeoutSettings = .{},
     emitter: PuppeteerEventEmitter = .{},
     js_enabled: bool = true,
@@ -92,6 +94,8 @@ pub struct Page {
     recorded_responses_len: usize = 0,
     inflight_requests: u32 = 0,
     dialog_subscribed: bool = false,
+    console_subscribed: bool = false,
+    fetch_auth_subscribed: bool = false,
     closed: bool = false,
 
     pub static fn init(
@@ -188,9 +192,24 @@ pub struct Page {
         return _.main_frame.setContent(html);
     }
 
-    pub fn goto(*_, target_url: []const u8, options: GoToOptions): void!PuppeteerError {
+    pub fn goto(*_, target_url: []const u8, options: GoToOptions): (HTTPResponse?)!PuppeteerError {
         _.bindSelf();
-        return _.main_frame.goto(target_url, options);
+        _.main_frame.goto(target_url, options)?;
+        if (std.mem.eql(u8, target_url, "about:blank")) {
+            return null;
+        }
+        let i: usize = _.recorded_responses_len;
+        while (i > 0) {
+            i -= 1;
+            if (std.mem.eql(u8, _.recorded_responses[i].url(), target_url)) {
+                return _.recorded_responses[i];
+            }
+        }
+        return HTTPResponse{
+            url_str: target_url,
+            status_code: 200,
+            status_text_str: "OK",
+        };
     }
 
     pub fn goBack(*_): void!PuppeteerError {
@@ -303,20 +322,34 @@ pub struct Page {
         if (_.isClosed()) return PuppeteerError.SessionClosed;
         let pbuf: [512]u8 = undefined;
         let fbuf: [1024]u8 = undefined;
-        const req = PageDomain.captureScreenshot(
-            _.session.endpoint.allocateId(),
-            _.session.id(),
-            PageCaptureScreenshotParams{
-                format: options.format,
-                quality: options.quality,
-                from_surface: options.from_surface,
-                capture_beyond_viewport: options.full_page,
-            },
+        const fmt = if (options.format.len > 0) options.format else "png";
+        const from_surf: []const u8 = if (options.from_surface) "true" else "false";
+        const beyond: []const u8 = if (options.full_page || options.capture_beyond_viewport) "true" else "false";
+        let pos: usize = 0;
+        const head = std.fmt.bufPrint(
             &pbuf,
-        ) catch |e| {
-            return mapCdpError(e);
-        };
-        const req_id = _.session.send(req.method, req.params_json, &fbuf)?;
+            "{{\"format\":\"{s}\",\"fromSurface\":{s},\"captureBeyondViewport\":{s}",
+            .{ fmt, from_surf, beyond },
+        ) catch return PuppeteerError.BufferTooSmall;
+        pos += head.len;
+        if (std.mem.eql(u8, fmt, "jpeg") || std.mem.eql(u8, fmt, "webp")) {
+            const q_part = std.fmt.bufPrint(pbuf[pos..], ",\"quality\":{d}", .{options.quality}) catch return PuppeteerError.BufferTooSmall;
+            pos += q_part.len;
+        }
+        if (clip := options.clip) {
+            const sc = if (clip.scale > 0.0) clip.scale else 1.0;
+            const c_part = std.fmt.bufPrint(
+                pbuf[pos..],
+                ",\"clip\":{{\"x\":{d:.2},\"y\":{d:.2},\"width\":{d:.2},\"height\":{d:.2},\"scale\":{d:.2}}}",
+                .{ clip.x, clip.y, clip.width, clip.height, sc },
+            ) catch return PuppeteerError.BufferTooSmall;
+            pos += c_part.len;
+        }
+        if (pos >= pbuf.len) return PuppeteerError.BufferTooSmall;
+        pbuf[pos] = '}';
+        pos += 1;
+
+        const req_id = _.session.send("Page.captureScreenshot", pbuf[0..pos], &fbuf)?;
         if (resp := _.session.endpoint.takeResponse(req_id)) {
             if (resp.is_error) return PuppeteerError.ProtocolError;
             const data = CdpFrameScanner.extractTopLevelField(resp.result_json, "data", true) orelse "";
@@ -477,24 +510,42 @@ pub struct Page {
         * = _ign_11;
     }
 
+    fn copyCookieStr(*_, s: []const u8): []const u8 {
+        if (s.len == 0) return "";
+        if (_.cookie_text_len + s.len > _.cookie_text_buf.len) return "";
+        const start = _.cookie_text_len;
+        @memcpy(_.cookie_text_buf[start .. start + s.len], s);
+        _.cookie_text_len += s.len;
+        return _.cookie_text_buf[start .. start + s.len];
+    }
+
     pub fn setCookie(*_, cookie_list: []const CookieParam): void!PuppeteerError {
         if (_.isClosed()) return PuppeteerError.SessionClosed;
         let pbuf: [1024]u8 = undefined;
         let fbuf: [1536]u8 = undefined;
         for (c of cookie_list) {
-            const params = std.fmt.bufPrint(
-                &pbuf,
-                "{{\"name\":\"{s}\",\"value\":\"{s}\",\"domain\":\"{s}\",\"path\":\"{s}\",\"httpOnly\":{s},\"secure\":{s}}}",
-                .{
-                    c.name,
-                    c.value,
-                    c.domain,
-                    c.path,
-                    if (c.http_only) "true" else "false",
-                    if (c.secure) "true" else "false",
-                },
+            let pos: usize = 0;
+            const nv = std.fmt.bufPrint(&pbuf, "{{\"name\":\"{s}\",\"value\":\"{s}\"", .{ c.name, c.value }) catch return PuppeteerError.BufferTooSmall;
+            pos += nv.len;
+            if (c.url.len > 0) {
+                const u_part = std.fmt.bufPrint(pbuf[pos..], ",\"url\":\"{s}\"", .{c.url}) catch return PuppeteerError.BufferTooSmall;
+                pos += u_part.len;
+            }
+            if (c.domain.len > 0) {
+                const d_part = std.fmt.bufPrint(pbuf[pos..], ",\"domain\":\"{s}\"", .{c.domain}) catch return PuppeteerError.BufferTooSmall;
+                pos += d_part.len;
+            }
+            if (c.path.len > 0) {
+                const p_part = std.fmt.bufPrint(pbuf[pos..], ",\"path\":\"{s}\"", .{c.path}) catch return PuppeteerError.BufferTooSmall;
+                pos += p_part.len;
+            }
+            const tail = std.fmt.bufPrint(
+                pbuf[pos..],
+                ",\"httpOnly\":{s},\"secure\":{s}}}",
+                .{ if (c.http_only) "true" else "false", if (c.secure) "true" else "false" },
             ) catch return PuppeteerError.BufferTooSmall;
-            const _ign_12 = _.session.send("Network.setCookie", params, &fbuf)?;
+            pos += tail.len;
+            const _ign_12 = _.session.send("Network.setCookie", pbuf[0..pos], &fbuf)?;
             * = _ign_12;
             if (_.cookies_len < 32) {
                 _.cookies_store[_.cookies_len] = Cookie{
@@ -522,6 +573,7 @@ pub struct Page {
                         if (arr := CdpFrameScanner.extractTopLevelField(resp.result_json, "cookies", false)) {
                             if (arr.len >= 2 && arr[0] == '[') {
                                 _.cookies_len = 0;
+                                _.cookie_text_len = 0;
                                 let i: usize = 1;
                                 while (i < arr.len && _.cookies_len < 32) {
                                     while (i < arr.len && arr[i] != '{' && arr[i] != ']') : (i += 1) {}
@@ -564,13 +616,13 @@ pub struct Page {
                                     const css = CdpFrameScanner.extractTopLevelField(cobj, "sameSite", true) orelse "Lax";
                                     if (cname.len > 0) {
                                         _.cookies_store[_.cookies_len] = Cookie{
-                                            name: cname,
-                                            value: cval,
-                                            domain: cdom,
-                                            path: cpath,
+                                            name: _.copyCookieStr(cname),
+                                            value: _.copyCookieStr(cval),
+                                            domain: _.copyCookieStr(cdom),
+                                            path: _.copyCookieStr(cpath),
                                             http_only: std.mem.eql(u8, cho, "true"),
                                             secure: std.mem.eql(u8, csec, "true"),
-                                            same_site: css,
+                                            same_site: _.copyCookieStr(css),
                                             expires: -1.0,
                                         };
                                         _.cookies_len += 1;
@@ -658,9 +710,29 @@ pub struct Page {
         }
     }
 
+    static fn onCdpConsoleApiCalled(ctx: usize, ev: CdpEvent) {
+        if (ctx == 0) return;
+        let self: *Page = unsafe { @ptrFromInt(ctx) };
+        if (self.isClosed()) return;
+        * = self.emitter.emit("console", ev.params_json);
+    }
+
+    fn ensureConsoleListener(*_) {
+        if (_.console_subscribed || _.isClosed() || _.session.endpoint.state != CdpConnectionState.Connected) return;
+        _.console_subscribed = true;
+        _.session.on("Runtime.consoleAPICalled", Page.onCdpConsoleApiCalled, unsafe { @intFromPtr(_) }) catch {};
+        if (_.session.endpoint.transport_fn != null) {
+            let fbuf: [256]u8 = undefined;
+            const _c = _.session.send("Runtime.enable", "{}", &fbuf) catch 0;
+            * = _c;
+        }
+    }
+
     pub fn on(*_, event_name: []const u8, handler: EventHandlerFn, ctx: usize): bool {
         if (std.mem.eql(u8, event_name, "dialog")) {
             _.ensureDialogListener();
+        } else if (std.mem.eql(u8, event_name, "console")) {
+            _.ensureConsoleListener();
         }
         return _.emitter.on(event_name, handler, ctx);
     }
@@ -668,6 +740,8 @@ pub struct Page {
     pub fn once(*_, event_name: []const u8, handler: EventHandlerFn, ctx: usize): bool {
         if (std.mem.eql(u8, event_name, "dialog")) {
             _.ensureDialogListener();
+        } else if (std.mem.eql(u8, event_name, "console")) {
+            _.ensureConsoleListener();
         }
         return _.emitter.once(event_name, handler, ctx);
     }
@@ -862,12 +936,56 @@ pub struct Page {
         * = _ign;
     }
 
+    pub fn isDragInterceptionEnabled(): bool {
+        return _.drag_interception_enabled;
+    }
+
+    static fn onCdpFetchRequestPaused(ctx: usize, ev: CdpEvent) {
+        if (ctx == 0) return;
+        let self: *Page = unsafe { @ptrFromInt(ctx) };
+        if (self.isClosed()) return;
+        const req_id = CdpFrameScanner.extractTopLevelField(ev.params_json, "requestId", true) orelse return;
+        let pbuf: [256]u8 = undefined;
+        let fbuf: [512]u8 = undefined;
+        const params = std.fmt.bufPrint(&pbuf, "{{\"requestId\":\"{s}\"}}", .{req_id}) catch return;
+        const _ign = self.session.send("Fetch.continueRequest", params, &fbuf) catch 0;
+        * = _ign;
+    }
+
+    static fn onCdpFetchAuthRequired(ctx: usize, ev: CdpEvent) {
+        if (ctx == 0) return;
+        let self: *Page = unsafe { @ptrFromInt(ctx) };
+        if (self.isClosed()) return;
+        const req_id = CdpFrameScanner.extractTopLevelField(ev.params_json, "requestId", true) orelse return;
+        let pbuf: [1024]u8 = undefined;
+        let fbuf: [1536]u8 = undefined;
+        const params = if (self.has_credentials)
+            std.fmt.bufPrint(
+                &pbuf,
+                "{{\"requestId\":\"{s}\",\"authChallengeResponse\":{{\"response\":\"ProvideCredentials\",\"username\":\"{s}\",\"password\":\"{s}\"}}}}",
+                .{ req_id, self.auth_credentials.username, self.auth_credentials.password },
+            ) catch return
+        else
+            std.fmt.bufPrint(
+                &pbuf,
+                "{{\"requestId\":\"{s}\",\"authChallengeResponse\":{{\"response\":\"CancelAuth\"}}}}",
+                .{req_id},
+            ) catch return;
+        const _ign = self.session.send("Fetch.continueWithAuth", params, &fbuf) catch 0;
+        * = _ign;
+    }
+
     pub fn authenticate(*_, credentials: Credentials?): void!PuppeteerError {
         if (_.isClosed()) return PuppeteerError.SessionClosed;
         let fbuf: [512]u8 = undefined;
         if (creds := credentials) {
             _.has_credentials = true;
             _.auth_credentials = creds;
+            if (!_.fetch_auth_subscribed && _.session.endpoint.state == CdpConnectionState.Connected) {
+                _.fetch_auth_subscribed = true;
+                _.session.on("Fetch.requestPaused", Page.onCdpFetchRequestPaused, unsafe { @intFromPtr(_) }) catch {};
+                _.session.on("Fetch.authRequired", Page.onCdpFetchAuthRequired, unsafe { @intFromPtr(_) }) catch {};
+            }
             const _ign = _.session.send("Fetch.enable", "{\"handleAuthRequests\":true}", &fbuf)?;
             * = _ign;
         } else {

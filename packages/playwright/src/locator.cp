@@ -18,6 +18,7 @@ import {
 } from "cap:cdp";
 import { USKeyboardLayout } from "cap:web/keyboard";
 import { PlaywrightError } from "./network";
+import { AriaSnapshot, parseCdpAxNodesIntoSnapshot } from "./aria";
 import {
     ActionabilityState,
     ActionabilityCheckKind,
@@ -1765,6 +1766,112 @@ pub struct Locator {
             * = _.evalSelectorAction("if (!el) return false; el.click(); return true;")?;
         }
         return report;
+    }
+
+    pub fn ariaSnapshot(alloc: std.mem.Allocator): AriaSnapshot!PlaywrightError {
+        if (_.endpoint.state != CdpConnectionState.Connected) return PlaywrightError.NotConnected;
+        const sel = _.selector();
+        if (sel.len == 0) return PlaywrightError.InvalidSelector;
+
+        let js_buf: [6144]u8 = undefined;
+        const expr = SelectorCompiler.toJsQueryExpression(sel, "return el;", &js_buf)?;
+
+        const dyn_params = alloc.alloc(u8, expr.len * 6 + 256) catch return PlaywrightError.OutOfMemory;
+        defer alloc.free(dyn_params);
+        const req = RuntimeDomain.evaluate(
+            _.endpoint.next_id,
+            _.session_id,
+            RuntimeEvaluateParams{
+                expression: expr,
+                return_by_value: false,
+                await_promise: true,
+                user_gesture: false,
+            },
+            dyn_params,
+        ) catch return PlaywrightError.BufferTooSmall;
+        const fbuf = alloc.alloc(u8, req.params_json.len + 256) catch return PlaywrightError.OutOfMemory;
+        defer alloc.free(fbuf);
+
+        const eval_cid = _.endpoint.sendCommand(_.session_id, req.method, req.params_json, fbuf) catch return PlaywrightError.ProtocolError;
+        let oid_buf: [256]u8 = undefined;
+        let oid_len: usize = 0;
+        if (resp := _.endpoint.takeResponse(eval_cid)) {
+            if (resp.is_error || CdpFrameScanner.extractTopLevelField(resp.result_json, "exceptionDetails", false) != null) {
+                return PlaywrightError.ProtocolError;
+            }
+            if (result_obj := CdpFrameScanner.extractTopLevelField(resp.result_json, "result", false)) {
+                if (oid := CdpFrameScanner.extractTopLevelField(result_obj, "objectId", true)) {
+                    const n = if (oid.len <= oid_buf.len) oid.len else oid_buf.len;
+                    @memcpy(oid_buf[0..n], oid[0..n]);
+                    oid_len = n;
+                }
+            }
+        }
+        if (oid_len == 0) return PlaywrightError.TargetNotFound;
+        const oid = oid_buf[0..oid_len];
+
+        let snap = AriaSnapshot.init(alloc);
+        errdefer snap.deinit();
+
+        // Step 1: Resolve backendNodeId via DOM.describeNode and extract full subtree from Accessibility.getFullAXTree
+        let desc_params_buf: [512]u8 = undefined;
+        const desc_params = std.fmt.bufPrint(&desc_params_buf, "{{\"objectId\":\"{s}\",\"depth\":0}}", .{oid}) catch return PlaywrightError.BufferTooSmall;
+        let desc_fbuf: [768]u8 = undefined;
+        let backend_id: i64 = 0;
+        if (desc_cid := _.endpoint.sendCommand(_.session_id, "DOM.describeNode", desc_params, &desc_fbuf) catch null) {
+            if (desc_resp := _.endpoint.takeResponse(desc_cid)) {
+                if (!desc_resp.is_error) {
+                    if (node_obj := CdpFrameScanner.extractTopLevelField(desc_resp.result_json, "node", false)) {
+                        if (bid_raw := CdpFrameScanner.extractTopLevelField(node_obj, "backendNodeId", false)) {
+                            if (bid := CdpFrameScanner.parseFastI64(bid_raw)) {
+                                backend_id = bid;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (backend_id != 0) {
+            let ax_fbuf: [256]u8 = undefined;
+            if (ax_cid := _.endpoint.sendCommand(_.session_id, "Accessibility.getFullAXTree", "{}", &ax_fbuf) catch null) {
+                if (ax_resp := _.endpoint.takeResponse(ax_cid)) {
+                    if (!ax_resp.is_error) {
+                        if (nodes_arr := CdpFrameScanner.extractTopLevelField(ax_resp.result_json, "nodes", false)) {
+                            parseCdpAxNodesIntoSnapshot(alloc, &snap, nodes_arr, backend_id)?;
+                        }
+                    }
+                }
+            }
+        }
+
+        // Step 2: Fallback to Accessibility.getPartialAXTree if subtree lookup yielded no nodes
+        if (snap.count() == 0) {
+            let part_params_buf: [512]u8 = undefined;
+            const part_params = std.fmt.bufPrint(&part_params_buf, "{{\"objectId\":\"{s}\",\"fetchRelatives\":false}}", .{oid}) catch return PlaywrightError.BufferTooSmall;
+            let part_fbuf: [768]u8 = undefined;
+            if (part_cid := _.endpoint.sendCommand(_.session_id, "Accessibility.getPartialAXTree", part_params, &part_fbuf) catch null) {
+                if (part_resp := _.endpoint.takeResponse(part_cid)) {
+                    if (!part_resp.is_error) {
+                        if (nodes_arr := CdpFrameScanner.extractTopLevelField(part_resp.result_json, "nodes", false)) {
+                            parseCdpAxNodesIntoSnapshot(alloc, &snap, nodes_arr, 0)?;
+                        }
+                    }
+                }
+            }
+        }
+
+        // Release temporary RemoteObject
+        let rel_params_buf: [512]u8 = undefined;
+        if (rel_params := std.fmt.bufPrint(&rel_params_buf, "{{\"objectId\":\"{s}\"}}", .{oid}) catch null) {
+            let rel_fbuf: [768]u8 = undefined;
+            if (rel_cid := _.endpoint.sendCommand(_.session_id, "Runtime.releaseObject", rel_params, &rel_fbuf) catch null) {
+                const _rr = _.endpoint.takeResponse(rel_cid);
+                * = _rr;
+            }
+        }
+
+        return snap;
     }
 }
 

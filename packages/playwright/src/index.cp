@@ -38,6 +38,7 @@ export {
 export {
     AriaRoleNode,
     AriaSnapshot,
+    parseCdpAxNodesIntoSnapshot,
 } from "./aria";
 
 export {
@@ -93,6 +94,8 @@ export {
     EmulateMediaOptions,
     Dialog,
     DialogHandlerFn,
+    LocatorHandlerFn,
+    LocatorHandlerEntry,
     InitScriptOptions,
     InitScriptDisposable,
     ResponsePredicateFn,
