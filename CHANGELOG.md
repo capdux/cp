@@ -1583,3 +1583,6 @@
   - `task-capsurf-20261201-cpc-empty-slice-init`：`codegen/{mod,stmt,decl_class,expr/mod,expr/call,expr/error_flow}.rs` 新增 `expected_fixed_array` 上下文传播，定长数组 `[N]T`/`[0]T` 的空初始化 `[]` 精确生成 `.{}` 而非 `&.{}`。
 - **`packages/playwright/src/`（已先后提交于 `8ee4d7f96`、`e88a0359a`、`dcf738f67`）**：完整结单 `pw-keyboard-press`、`pw-waitfor-options`、`pw-fill-validation`、`pw-route-cdp`、`pw3-dialog-api`、`pw3-history-goback`、`pw3-eval-buf`、`pw3-locator-selectors`、`pw4-goto-network-csp`。
 - 4 个 `cpc` 复现文件全绿、`testCapPlaywright` 24/24 PASS、`testCapPuppeteer` 18/18 PASS、`test_cap_ai_toolchain.py` 61/61 PASS。
+
+## [2026-12-01] - Hotfix 结单 `capsurf_agy` 工单（`task-capsurf-20261201-pw-setcontent-json`）
+- `packages/playwright/src/page.cp` & `packages/playwright/src/frames.cp`：`Page.setContent()` 与 `Frame.setContent()` 改为动态 `ArrayList(u8)` 构造 `Page.setDocumentContent` JSON 并对 `frameId` 与 `html` 执行完整 JSON 转义（`"`、`\`、`\n`、`\r`、`\t`、`< 0x20`），彻底解除 2KB 上限与引号破坏 JSON 问题，同时清空 `current_title_len` 缓存。真机 Chromium 158 实测 6,989B 含引号/反斜杠/换行 HTML 全部精准落地，`testCapPlaywright` 24/24 PASS。

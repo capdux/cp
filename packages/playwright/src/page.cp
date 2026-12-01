@@ -890,14 +890,44 @@ pub struct Page {
         return _.navigateHistoryDelta(1);
     }
 
+    static fn appendJsonEscaped(alloc: std.mem.Allocator, out: *std.ArrayList(u8), s: []const u8): void!PlaywrightError {
+        const hex = "0123456789abcdef";
+        for (b of s) {
+            if (b == '"' || b == '\\') {
+                out.append(alloc, '\\') catch return PlaywrightError.OutOfMemory;
+                out.append(alloc, b) catch return PlaywrightError.OutOfMemory;
+            } else if (b == '\n') {
+                out.appendSlice(alloc, "\\n") catch return PlaywrightError.OutOfMemory;
+            } else if (b == '\r') {
+                out.appendSlice(alloc, "\\r") catch return PlaywrightError.OutOfMemory;
+            } else if (b == '\t') {
+                out.appendSlice(alloc, "\\t") catch return PlaywrightError.OutOfMemory;
+            } else if (b < 0x20) {
+                out.appendSlice(alloc, "\\u00") catch return PlaywrightError.OutOfMemory;
+                out.append(alloc, hex[(b >> 4) & 0x0f]) catch return PlaywrightError.OutOfMemory;
+                out.append(alloc, hex[b & 0x0f]) catch return PlaywrightError.OutOfMemory;
+            } else {
+                out.append(alloc, b) catch return PlaywrightError.OutOfMemory;
+            }
+        }
+    }
+
     pub fn setContent(*_, html: []const u8): void!PlaywrightError {
         if (_.closed) return PlaywrightError.PageClosed;
         _.html_content.clearRetainingCapacity();
         _.html_content.appendSlice(_.allocator, html) catch return PlaywrightError.OutOfMemory;
+        _.current_title_len = 0;
 
-        let params_buf: [2048]u8 = undefined;
-        const p = std.fmt.bufPrint(&params_buf, "{{\"frameId\":\"{s}\",\"html\":\"{s}\"}}", .{ _.target_id, html }) catch "{}";
-        * = _.sendCdp("Page.setDocumentContent", p)?;
+        let buf: std.ArrayList(u8) = .empty;
+        defer buf.deinit(_.allocator);
+        buf.appendSlice(_.allocator, "{\"frameId\":\"") catch return PlaywrightError.OutOfMemory;
+        Page.appendJsonEscaped(_.allocator, &buf, _.target_id)?;
+        buf.appendSlice(_.allocator, "\",\"html\":\"") catch return PlaywrightError.OutOfMemory;
+        Page.appendJsonEscaped(_.allocator, &buf, html)?;
+        buf.appendSlice(_.allocator, "\"}") catch return PlaywrightError.OutOfMemory;
+
+        const _res = _.sendCdp("Page.setDocumentContent", buf.items)?;
+        * = _res;
     }
 
     pub fn content(): []const u8 {
