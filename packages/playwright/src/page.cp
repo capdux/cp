@@ -86,6 +86,68 @@ pub struct EmulateMediaOptions {
     pub forced_colors: []const u8 = "",
 }
 
+pub struct Dialog {
+    endpoint: *CdpEndpoint = undefined,
+    session_id: []const u8 = "",
+    pub dialog_type: []const u8 = "alert",
+    pub message: []const u8 = "",
+    pub default_value: []const u8 = "",
+    pub handled: bool = false,
+
+    pub fn type_(): []const u8 {
+        return _.dialog_type;
+    }
+
+    pub fn accept(*_, prompt_text: []const u8): void!PlaywrightError {
+        if (_.handled) return;
+        _.handled = true;
+        if (_.endpoint.state != CdpConnectionState.Connected) return;
+        let pbuf: [1024]u8 = undefined;
+        let fbuf: [1536]u8 = undefined;
+        let p: []const u8 = "{\"accept\":true}";
+        if (prompt_text.len > 0) {
+            let pos: usize = 0;
+            const head = "{\"accept\":true,\"promptText\":\"";
+            @memcpy(pbuf[0..head.len], head);
+            pos = head.len;
+            for (b of prompt_text) {
+                if (b == '"' || b == '\\') {
+                    if (pos + 2 > pbuf.len - 2) return PlaywrightError.BufferTooSmall;
+                    pbuf[pos] = '\\';
+                    pbuf[pos + 1] = b;
+                    pos += 2;
+                } else if (b == '\n') {
+                    if (pos + 2 > pbuf.len - 2) return PlaywrightError.BufferTooSmall;
+                    pbuf[pos] = '\\';
+                    pbuf[pos + 1] = 'n';
+                    pos += 2;
+                } else {
+                    if (pos + 1 > pbuf.len - 2) return PlaywrightError.BufferTooSmall;
+                    pbuf[pos] = b;
+                    pos += 1;
+                }
+            }
+            pbuf[pos] = '"';
+            pbuf[pos + 1] = '}';
+            pos += 2;
+            p = pbuf[0..pos];
+        }
+        const cid = _.endpoint.sendCommand(_.session_id, "Page.handleJavaScriptDialog", p, &fbuf) catch return PlaywrightError.ProtocolError;
+        if (cid == 0) {}
+    }
+
+    pub fn dismiss(*_): void!PlaywrightError {
+        if (_.handled) return;
+        _.handled = true;
+        if (_.endpoint.state != CdpConnectionState.Connected) return;
+        let fbuf: [512]u8 = undefined;
+        const cid = _.endpoint.sendCommand(_.session_id, "Page.handleJavaScriptDialog", "{\"accept\":false}", &fbuf) catch return PlaywrightError.ProtocolError;
+        if (cid == 0) {}
+    }
+}
+
+pub const DialogHandlerFn = fn (ctx: usize, dialog: *Dialog);
+
 pub struct PageKeyboard {
     endpoint: *CdpEndpoint = undefined,
     session_id: []const u8 = "",
@@ -236,6 +298,9 @@ pub struct Page {
     pub viewport_height: u32 = 720,
     pub paused: bool = false,
     fetch_enabled: bool = false,
+    dialog_listener_registered: bool = false,
+    dialog_handler: DialogHandlerFn? = null,
+    dialog_ctx: usize = 0,
     pub emulated_media: EmulateMediaOptions = .{},
     pub extra_http_headers_json: []const u8 = "{}",
     pub opener_ptr: (*Page)? = null,
@@ -372,18 +437,35 @@ pub struct Page {
         if (_.closed) return PlaywrightError.PageClosed;
         if (_.endpoint.state != CdpConnectionState.Connected) return PlaywrightError.NotConnected;
 
-        let frame_buf: [4096]u8 = undefined;
-        const cmd_id = _.endpoint.sendCommand(_.session_id, method, params_json, &frame_buf) catch |e| {
-            return switch (e) {
-                error.NotConnected => PlaywrightError.NotConnected,
-                error.ConnectionClosed => PlaywrightError.ConnectionClosed,
-                error.SessionClosed => PlaywrightError.PageClosed,
-                error.SessionNotFound => PlaywrightError.TargetNotFound,
-                error.BufferTooSmall => PlaywrightError.BufferTooSmall,
-                error.OutOfMemory => PlaywrightError.OutOfMemory,
-                else => PlaywrightError.ProtocolError,
+        let cmd_id: i64 = 0;
+        if (params_json.len <= 2048) {
+            let frame_buf: [4096]u8 = undefined;
+            cmd_id = _.endpoint.sendCommand(_.session_id, method, params_json, &frame_buf) catch |e| {
+                return switch (e) {
+                    error.NotConnected => PlaywrightError.NotConnected,
+                    error.ConnectionClosed => PlaywrightError.ConnectionClosed,
+                    error.SessionClosed => PlaywrightError.PageClosed,
+                    error.SessionNotFound => PlaywrightError.TargetNotFound,
+                    error.BufferTooSmall => PlaywrightError.BufferTooSmall,
+                    error.OutOfMemory => PlaywrightError.OutOfMemory,
+                    else => PlaywrightError.ProtocolError,
+                };
             };
-        };
+        } else {
+            const dyn_buf = _.allocator.alloc(u8, params_json.len + 512) catch return PlaywrightError.OutOfMemory;
+            defer _.allocator.free(dyn_buf);
+            cmd_id = _.endpoint.sendCommand(_.session_id, method, params_json, dyn_buf) catch |e| {
+                return switch (e) {
+                    error.NotConnected => PlaywrightError.NotConnected,
+                    error.ConnectionClosed => PlaywrightError.ConnectionClosed,
+                    error.SessionClosed => PlaywrightError.PageClosed,
+                    error.SessionNotFound => PlaywrightError.TargetNotFound,
+                    error.BufferTooSmall => PlaywrightError.BufferTooSmall,
+                    error.OutOfMemory => PlaywrightError.OutOfMemory,
+                    else => PlaywrightError.ProtocolError,
+                };
+            };
+        }
 
         if (resp := _.endpoint.takeResponse(cmd_id)) {
             if (resp.is_error) return PlaywrightError.ProtocolError;
@@ -662,12 +744,89 @@ pub struct Page {
         };
     }
 
-    pub fn goBack(*_): Response?!PlaywrightError {
+    fn navigateHistoryDelta(*_, delta: i64): Response?!PlaywrightError {
         if (_.closed) return PlaywrightError.PageClosed;
-        if (_.history.items.len == 0 || _.history_idx == 0) return null;
-        _.history_idx -= 1;
+        const hist_res = _.sendCdp("Page.getNavigationHistory", "{}") catch "{}";
+        if (cur_str := CdpFrameScanner.extractTopLevelField(hist_res, "currentIndex", false)) {
+            if (cur_idx := CdpFrameScanner.parseFastI64(cur_str)) {
+                const target_idx = cur_idx + delta;
+                if (target_idx < 0) return null;
+                if (entries_arr := CdpFrameScanner.extractTopLevelField(hist_res, "entries", false)) {
+                    if (entries_arr.len >= 2 && entries_arr[0] == '[') {
+                        let idx: i64 = 0;
+                        let i: usize = 1;
+                        while (i < entries_arr.len) {
+                            while (i < entries_arr.len && entries_arr[i] != '{' && entries_arr[i] != ']') : (i += 1) {}
+                            if (i >= entries_arr.len || entries_arr[i] == ']') break;
+                            const obj_start = i;
+                            let depth: usize = 0;
+                            let in_str = false;
+                            let esc = false;
+                            while (i < entries_arr.len) : (i += 1) {
+                                const ch = entries_arr[i];
+                                if (in_str) {
+                                    if (esc) {
+                                        esc = false;
+                                    } else if (ch == '\\') {
+                                        esc = true;
+                                    } else if (ch == '"') {
+                                        in_str = false;
+                                    }
+                                } else {
+                                    if (ch == '"') {
+                                        in_str = true;
+                                    } else if (ch == '{') {
+                                        depth += 1;
+                                    } else if (ch == '}') {
+                                        if (depth > 0) depth -= 1;
+                                        if (depth == 0) {
+                                            i += 1;
+                                            break;
+                                        }
+                                    }
+                                }
+                            }
+                            if (idx == target_idx) {
+                                const entry_obj = entries_arr[obj_start..i];
+                                if (id_str := CdpFrameScanner.extractTopLevelField(entry_obj, "id", false)) {
+                                    if (entry_id := CdpFrameScanner.parseFastI64(id_str)) {
+                                        let pbuf: [64]u8 = undefined;
+                                        const params = std.fmt.bufPrint(&pbuf, "{{\"entryId\":{d}}}", .{entry_id}) catch return PlaywrightError.BufferTooSmall;
+                                        const _nav = _.sendCdp("Page.navigateToHistoryEntry", params)?;
+                                        * = _nav;
+                                        if (u := CdpFrameScanner.extractTopLevelField(entry_obj, "url", true)) {
+                                            _.setUrlInternal(u);
+                                        }
+                                        _.current_title_len = 0;
+                                        return Response{
+                                            url: _.cachedUrl(),
+                                            status: 200,
+                                            status_text: "OK",
+                                            ok: true,
+                                        };
+                                    }
+                                }
+                                return null;
+                            }
+                            idx += 1;
+                        }
+                        return null;
+                    }
+                }
+            }
+        }
+
+        // Offline mock fallback using local history list
+        if (delta < 0) {
+            if (_.history.items.len == 0 || _.history_idx == 0) return null;
+            _.history_idx -= 1;
+        } else {
+            if (_.history_idx + 1 >= _.history.items.len) return null;
+            _.history_idx += 1;
+        }
         _.setUrlInternal(_.history.items[_.history_idx]);
-        * = _.sendCdp("Page.navigateToHistoryEntry", "{}")?;
+        const _fb = _.sendCdp("Page.navigateToHistoryEntry", "{}")?;
+        * = _fb;
         return Response{
             url: _.cachedUrl(),
             status: 200,
@@ -676,18 +835,12 @@ pub struct Page {
         };
     }
 
+    pub fn goBack(*_): Response?!PlaywrightError {
+        return _.navigateHistoryDelta(-1);
+    }
+
     pub fn goForward(*_): Response?!PlaywrightError {
-        if (_.closed) return PlaywrightError.PageClosed;
-        if (_.history_idx + 1 >= _.history.items.len) return null;
-        _.history_idx += 1;
-        _.setUrlInternal(_.history.items[_.history_idx]);
-        * = _.sendCdp("Page.navigateToHistoryEntry", "{}")?;
-        return Response{
-            url: _.cachedUrl(),
-            status: 200,
-            status_text: "OK",
-            ok: true,
-        };
+        return _.navigateHistoryDelta(1);
     }
 
     pub fn setContent(*_, html: []const u8): void!PlaywrightError {
@@ -706,7 +859,22 @@ pub struct Page {
 
     pub fn evaluate(*_, expression: []const u8): ([]const u8)!PlaywrightError {
         if (_.closed) return PlaywrightError.PageClosed;
-        let params_buf: [2048]u8 = undefined;
+        if (expression.len <= 1024) {
+            let params_buf: [2048]u8 = undefined;
+            const req = RuntimeDomain.evaluate(
+                _.endpoint.next_id,
+                _.session_id,
+                RuntimeEvaluateParams{
+                    expression: expression,
+                    return_by_value: true,
+                    await_promise: true,
+                },
+                &params_buf,
+            ) catch return PlaywrightError.BufferTooSmall;
+            return _.sendCdp(req.method, req.params_json);
+        }
+        const dyn_params = _.allocator.alloc(u8, expression.len * 6 + 256) catch return PlaywrightError.OutOfMemory;
+        defer _.allocator.free(dyn_params);
         const req = RuntimeDomain.evaluate(
             _.endpoint.next_id,
             _.session_id,
@@ -715,7 +883,7 @@ pub struct Page {
                 return_by_value: true,
                 await_promise: true,
             },
-            &params_buf,
+            dyn_params,
         ) catch return PlaywrightError.BufferTooSmall;
         return _.sendCdp(req.method, req.params_json);
     }
@@ -1038,6 +1206,43 @@ pub struct Page {
             const _c3 = page_ptr.endpoint.sendCommand(page_ptr.session_id, "Fetch.continueRequest", p, &fbuf) catch 0;
             * = _c3;
         }
+    }
+
+    static fn onJavaScriptDialogOpening(ctx: usize, ev: CdpEvent) {
+        if (ctx == 0) return;
+        const page_ptr: *Page = unsafe { @ptrFromInt(ctx) };
+        if (page_ptr.closed) return;
+        const dtype = CdpFrameScanner.extractTopLevelField(ev.params_json, "type", true) orelse "alert";
+        const msg = CdpFrameScanner.extractTopLevelField(ev.params_json, "message", true) orelse "";
+        const def_prompt = CdpFrameScanner.extractTopLevelField(ev.params_json, "defaultPrompt", true) orelse "";
+        let dlg = Dialog{
+            endpoint: page_ptr.endpoint,
+            session_id: page_ptr.session_id,
+            dialog_type: dtype,
+            message: msg,
+            default_value: def_prompt,
+            handled: false,
+        };
+        if (handler := page_ptr.dialog_handler) {
+            handler(page_ptr.dialog_ctx, &dlg);
+        }
+        if (!dlg.handled) {
+            dlg.dismiss() catch {};
+        }
+    }
+
+    pub fn enableAutoDialogDismiss(*_) {
+        if (_.dialog_listener_registered || _.closed || _.endpoint.state != CdpConnectionState.Connected) return;
+        _.dialog_listener_registered = true;
+        _.endpoint.onEvent("Page.javascriptDialogOpening", _.session_id, Page.onJavaScriptDialogOpening, unsafe { @intFromPtr(_) }) catch {};
+        const _pe = _.sendCdp("Page.enable", "{}") catch "";
+        * = _pe;
+    }
+
+    pub fn onDialog(*_, handler: DialogHandlerFn, ctx: usize) {
+        _.dialog_handler = handler;
+        _.dialog_ctx = ctx;
+        _.enableAutoDialogDismiss();
     }
 
     pub fn route(*_, pattern: []const u8, handler: RouteHandlerFn, ctx: usize): void!PlaywrightError {

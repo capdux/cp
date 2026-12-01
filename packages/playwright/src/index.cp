@@ -80,6 +80,8 @@ export {
     PdfOptions,
     ViewportSize,
     EmulateMediaOptions,
+    Dialog,
+    DialogHandlerFn,
     PageKeyboard,
     Page,
 } from "./page";

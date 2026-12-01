@@ -317,6 +317,7 @@ pub struct BrowserContext {
         let actual_tid: []const u8 = tid_raw;
         let actual_sid: []const u8 = sid_raw;
 
+        let attached_real_session = false;
         if (_.endpoint.state == CdpConnectionState.Connected) {
             let params_buf: [256]u8 = undefined;
             let frame_buf: [512]u8 = undefined;
@@ -338,6 +339,7 @@ pub struct BrowserContext {
                             if (sid := CdpFrameScanner.extractTopLevelField(aresp.result_json, "sessionId", true)) {
                                 if (sid.len > 0) {
                                     actual_sid = _.intern(sid) catch sid_raw;
+                                    attached_real_session = true;
                                 }
                             }
                         }
@@ -361,6 +363,9 @@ pub struct BrowserContext {
             return PlaywrightError.OutOfMemory;
         };
 
+        if (attached_real_session) {
+            page_ptr.enableAutoDialogDismiss();
+        }
         if (_.extra_http_headers_json.len > 0 && !std.mem.eql(u8, _.extra_http_headers_json, "{}")) {
             page_ptr.setExtraHTTPHeaders(_.extra_http_headers_json) catch {};
         }
