@@ -7927,3 +7927,16 @@
   - Playwright 与 Puppeteer 均通过实机 Chromium 端到端验证；
   - `cap test -m cap/test/testCapPlaywright.cp`：24/24 PASS；`cap test -m cap/test/testCapPuppeteer.cp`：18/18 PASS；
   - 已对全部 4 条工单执行 `task_queue.py resolve` 结单通知下游。
+
+---
+
+### [2026-12-01 18:13] 下游工单批量结单：`task-capsurf-20261201-pw-frame-ctx-network-sizes` & `pw-frames-pipe-e0118` & `pw-page-const-rq-e0200`（来源：`capsurf_agy`）
+
+- **改动文件**：
+  - `packages/playwright/src/selectors.cp`（新增）：实现 `Selectors` / `selectors.register()` / `registerWithOptions` / `findScript` / `hasEngine` / `unregister` / `setTestIdAttribute`。
+  - `packages/playwright/src/frames.cp` & `page.cp`：`Frame.evaluate` / `evaluateHandle` 接入 `Runtime.executionContextCreated` 上下文追踪与 `Page.createIsolatedWorld` 兜底，透传 `contextId` 实现子 iframe 严格隔离；`Page.recorded_requests` / `recorded_responses` 改为堆指针并订阅 `Network.loadingFinished`，`Page.goto()` 返回的 `Response.request()` 非空且 `Request.sizes()` 填充真实 `response_body_size` 与 `response_headers_size`。
+  - `packages/playwright/src/network.cp`、`locator.cp`、`index.cp`：补齐 `Request.cdp_request_id`、`Request.sizes()` 回退逻辑、`SelectorCompiler` 自定义引擎执行支持与 `Selectors` 导出。
+- **验证与结单结果**：
+  - 实机 Chromium 验证通过：`f1 window.__x === 'undefined'`（`ctx_id=2`）、`goto resp.request().url` 非空且 `response_body_size=39, response_headers_size=28`、`selectors.register` + `locator('tag=button')` 命中；
+  - `cap test -m cap/test/testCapPlaywright.cp`：24/24 PASS；
+  - 已对 `346`、`354`、`355` 全部执行 `task_queue.py resolve` 结单通知下游。

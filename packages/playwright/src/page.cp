@@ -43,6 +43,7 @@ import {
     PageEventRecord,
     ExposedBindingFn,
     ExposedBindingEntry,
+    findHeaderInJson,
 } from "./network";
 import { AriaSnapshot, parseCdpAxNodesIntoSnapshot } from "./aria";
 import {
@@ -541,6 +542,11 @@ pub struct FrameLocator {
     }
 }
 
+struct FrameContextEntry {
+    frame_id: []const u8 = "",
+    context_id: i64 = 0,
+}
+
 pub struct Page {
     allocator: std.mem.Allocator = undefined,
     pub endpoint: *CdpEndpoint = undefined,
@@ -555,6 +561,7 @@ pub struct Page {
     pub paused: bool = false,
     fetch_enabled: bool = false,
     network_listener_registered: bool = false,
+    runtime_listener_registered: bool = false,
     dialog_listener_registered: bool = false,
     page_events_subscribed: bool = false,
     dialog_handler: DialogHandlerFn? = null,
@@ -577,8 +584,9 @@ pub struct Page {
     exposed_bindings: std.ArrayList(ExposedBindingEntry) = .empty,
     workers_list: std.ArrayList(WorkerInfo) = .empty,
     pending_events: std.ArrayList(PageEventRecord) = .empty,
-    recorded_requests: std.ArrayList(Request) = .empty,
-    recorded_responses: std.ArrayList(Response) = .empty,
+    recorded_requests: std.ArrayList(*Request) = .empty,
+    recorded_responses: std.ArrayList(*Response) = .empty,
+    frame_contexts: std.ArrayList(FrameContextEntry) = .empty,
     owned_strings: std.ArrayList([]u8) = .empty,
     main_frame_ptr: (*Frame)? = null,
     video_ptr: (*Video)? = null,
@@ -617,6 +625,7 @@ pub struct Page {
             pending_events: .empty,
             recorded_requests: .empty,
             recorded_responses: .empty,
+            frame_contexts: .empty,
             owned_strings: .empty,
             main_frame_ptr: null,
             video_ptr: null,
@@ -658,10 +667,18 @@ pub struct Page {
         _.workers_list = .empty;
         _.pending_events.deinit(_.allocator);
         _.pending_events = .empty;
+        for (rq of _.recorded_requests.items) {
+            _.allocator.destroy(rq);
+        }
         _.recorded_requests.deinit(_.allocator);
         _.recorded_requests = .empty;
+        for (rp of _.recorded_responses.items) {
+            _.allocator.destroy(rp);
+        }
         _.recorded_responses.deinit(_.allocator);
         _.recorded_responses = .empty;
+        _.frame_contexts.deinit(_.allocator);
+        _.frame_contexts = .empty;
         for (s of _.owned_strings.items) {
             _.allocator.free(s);
         }
@@ -1000,11 +1017,35 @@ pub struct Page {
                     if (rt.fulfill_body.len > 0) {
                         _.setContent(rt.fulfill_body) catch {};
                     }
+                    let fulfilled_req_ptr: (*Request)? = null;
+                    const freq_opt = _.allocator.create(Request) catch null;
+                    if (freq_opt != null) {
+                        let rq = freq_opt.?;
+                        rq.* = Request{
+                            url: _.cachedUrl(),
+                            method: "GET",
+                            resource_type: "document",
+                            is_navigation_request: true,
+                            request_sizes: .{
+                                response_body_size: rt.fulfill_body.len as i64,
+                                response_headers_size: rt.fulfill_headers_json.len as i64,
+                            },
+                        };
+                        _.recorded_requests.append(_.allocator, rq) catch {
+                            _.allocator.destroy(rq);
+                        };
+                        if (_.recorded_requests.items.len > 0) {
+                            fulfilled_req_ptr = _.recorded_requests.items[_.recorded_requests.items.len - 1];
+                        }
+                    }
                     return Response{
                         url: _.cachedUrl(),
                         status: rt.fulfill_status,
                         status_text: "OK",
+                        headers_json: rt.fulfill_headers_json,
+                        body_bytes: rt.fulfill_body,
                         ok: rt.fulfill_status >= 200 && rt.fulfill_status < 300,
+                        request_ptr: fulfilled_req_ptr,
                     };
                 }
                 if (rt.action == RouteAction.Continued && rt.override_url.len > 0) {
@@ -1037,49 +1078,120 @@ pub struct Page {
         };
         _.history_idx = _.history.items.len - 1;
 
-        // Ensure navigation request is recorded even for data:/about:blank URLs where Chromium skips Network.requestWillBeSent
-        let has_req_hit = false;
-        for (rq of _.recorded_requests.items) {
+        // Ensure navigation request is recorded and linked (even for data:/about:blank URLs)
+        let matched_req: (*Request)? = null;
+        let rqi: usize = _.recorded_requests.items.len;
+        while (rqi > 0) {
+            rqi -= 1;
+            const rq = _.recorded_requests.items[rqi];
             if (std.mem.eql(u8, rq.url, nav_url)) {
-                has_req_hit = true;
+                matched_req = rq;
                 break;
             }
         }
-        if (!has_req_hit) {
-            _.recorded_requests.append(_.allocator, Request{
-                url: _.cachedUrl(),
-                method: "GET",
-                resource_type: "document",
-                is_navigation_request: true,
-            }) catch {};
+        if (matched_req == null) {
+            const nrq_opt = _.allocator.create(Request) catch null;
+            if (nrq_opt != null) {
+                let rq = nrq_opt.?;
+                const u_s = _.intern(nav_url) catch _.cachedUrl();
+                rq.* = Request{
+                    url: u_s,
+                    method: "GET",
+                    resource_type: "document",
+                    is_navigation_request: true,
+                };
+                _.recorded_requests.append(_.allocator, rq) catch {
+                    _.allocator.destroy(rq);
+                };
+                if (_.recorded_requests.items.len > 0) {
+                    matched_req = _.recorded_requests.items[_.recorded_requests.items.len - 1];
+                }
+            }
         }
 
         // Look up real HTTP status / headers captured via Network.responseReceived if available
         let out_status: i32 = 200;
         let out_status_text: []const u8 = "OK";
         let out_headers: []const u8 = "{}";
+        let out_body: []const u8 = "";
+        let matched_resp: (*Response)? = null;
         let ri: usize = _.recorded_responses.items.len;
         while (ri > 0) {
             ri -= 1;
             const rec_r = _.recorded_responses.items[ri];
-            if (std.mem.eql(u8, rec_r.url, nav_url) || rec_r.url.len > 0) {
+            if (std.mem.eql(u8, rec_r.url, nav_url)) {
                 out_status = rec_r.status;
                 out_status_text = rec_r.status_text;
                 out_headers = rec_r.headers_json;
+                out_body = rec_r.body_bytes;
+                matched_resp = rec_r;
                 break;
             }
         }
+        if (matched_resp == null && _.recorded_responses.items.len > 0) {
+            const rec_r = _.recorded_responses.items[_.recorded_responses.items.len - 1];
+            if (rec_r.url.len > 0) {
+                out_status = rec_r.status;
+                out_status_text = rec_r.status_text;
+                out_headers = rec_r.headers_json;
+                out_body = rec_r.body_bytes;
+                matched_resp = rec_r;
+            }
+        }
 
-        const out_resp = Response{
+        let out_resp = Response{
             url: _.cachedUrl(),
             status: out_status,
             status_text: out_status_text,
             headers_json: out_headers,
+            body_bytes: out_body,
             ok: out_status >= 200 && out_status < 300,
+            request_ptr: matched_req,
         };
-        if (_.recorded_responses.items.len == 0) {
-            _.recorded_responses.append(_.allocator, out_resp) catch {};
+
+        if (matched_resp == null) {
+            const nrp_opt = _.allocator.create(Response) catch null;
+            if (nrp_opt != null) {
+                let rp = nrp_opt.?;
+                rp.* = out_resp;
+                _.recorded_responses.append(_.allocator, rp) catch {
+                    _.allocator.destroy(rp);
+                };
+                if (_.recorded_responses.items.len > 0) {
+                    matched_resp = _.recorded_responses.items[_.recorded_responses.items.len - 1];
+                }
+            }
+        } else {
+            let mr = matched_resp.?;
+            if (mr.request_ptr == null) {
+                mr.request_ptr = matched_req;
+            }
         }
+
+        if (rq := matched_req) {
+            if (rq.response_ptr == null) {
+                rq.response_ptr = matched_resp;
+            }
+            if (rq.request_sizes.response_headers_size == 0 && out_headers.len > 0) {
+                rq.request_sizes.response_headers_size = out_headers.len as i64;
+            }
+            if (rq.request_sizes.response_body_size == 0) {
+                if (out_body.len > 0) {
+                    rq.request_sizes.response_body_size = out_body.len as i64;
+                } else if (cl_str := findHeaderInJson(out_headers, "content-length")) {
+                    if (cl_val := CdpFrameScanner.parseFastI64(cl_str)) {
+                        if (cl_val > 0) rq.request_sizes.response_body_size = cl_val;
+                    }
+                } else if (std.mem.startsWith(u8, nav_url, "data:")) {
+                    if (comma := std.mem.indexOfScalar(u8, nav_url, ',')) {
+                        if (nav_url.len > comma + 1) {
+                            rq.request_sizes.response_body_size = (nav_url.len - comma - 1) as i64;
+                        }
+                    }
+                }
+            }
+        }
+
         return out_resp;
     }
 
@@ -1910,11 +2022,21 @@ pub struct Page {
     }
 
     pub fn recordRequest(*_, req: Request): void!PlaywrightError {
-        _.recorded_requests.append(_.allocator, req) catch return PlaywrightError.OutOfMemory;
+        let rq = _.allocator.create(Request) catch return PlaywrightError.OutOfMemory;
+        rq.* = req;
+        _.recorded_requests.append(_.allocator, rq) catch {
+            _.allocator.destroy(rq);
+            return PlaywrightError.OutOfMemory;
+        };
     }
 
     pub fn recordResponse(*_, resp: Response): void!PlaywrightError {
-        _.recorded_responses.append(_.allocator, resp) catch return PlaywrightError.OutOfMemory;
+        let rp = _.allocator.create(Response) catch return PlaywrightError.OutOfMemory;
+        rp.* = resp;
+        _.recorded_responses.append(_.allocator, rp) catch {
+            _.allocator.destroy(rp);
+            return PlaywrightError.OutOfMemory;
+        };
     }
 
     pub fn waitForRequest(*_, url_pattern: []const u8, timeout_ms: u32): Request!PlaywrightError {
@@ -1925,7 +2047,7 @@ pub struct Page {
             i -= 1;
             const req = _.recorded_requests.items[i];
             if (UrlMatcher.matches(url_pattern, req.url)) {
-                return req;
+                return req.*;
             }
         }
         return PlaywrightError.Timeout;
@@ -1938,7 +2060,7 @@ pub struct Page {
             i -= 1;
             const resp = _.recorded_responses.items[i];
             if (UrlMatcher.matches(url_pattern, resp.url)) {
-                return resp;
+                return resp.*;
             }
         }
         if (_.endpoint.state != CdpConnectionState.Connected || _.endpoint.transport_fn == null) {
@@ -1954,7 +2076,7 @@ pub struct Page {
                 k -= 1;
                 const resp = _.recorded_responses.items[k];
                 if (UrlMatcher.matches(url_pattern, resp.url)) {
-                    return resp;
+                    return resp.*;
                 }
             }
             if (elapsed_ms >= timeout_ms) {
@@ -1973,8 +2095,8 @@ pub struct Page {
         while (i > 0) {
             i -= 1;
             const resp = _.recorded_responses.items[i];
-            if (pred(ctx, resp)) {
-                return resp;
+            if (pred(ctx, resp.*)) {
+                return resp.*;
             }
         }
         if (_.endpoint.state != CdpConnectionState.Connected || _.endpoint.transport_fn == null) {
@@ -1989,8 +2111,8 @@ pub struct Page {
             while (k > 0) {
                 k -= 1;
                 const resp = _.recorded_responses.items[k];
-                if (pred(ctx, resp)) {
-                    return resp;
+                if (pred(ctx, resp.*)) {
+                    return resp.*;
                 }
             }
             if (elapsed_ms >= timeout_ms) {
@@ -2023,6 +2145,40 @@ pub struct Page {
         }
     }
 
+    static fn parseJsonNumericI64(raw: []const u8): i64 {
+        if (v := CdpFrameScanner.parseFastI64(raw)) {
+            return v;
+        }
+        if (fv := std.fmt.parseFloat(f64, raw) catch null) {
+            if (fv > 0.0) return @intFromFloat(fv);
+        }
+        return 0;
+    }
+
+    fn findRecordedRequest(*_, req_id: []const u8, req_url: []const u8): (*Request)? {
+        if (req_id.len > 0) {
+            let i: usize = _.recorded_requests.items.len;
+            while (i > 0) {
+                i -= 1;
+                const rq = _.recorded_requests.items[i];
+                if (rq.cdp_request_id.len > 0 && std.mem.eql(u8, rq.cdp_request_id, req_id)) {
+                    return rq;
+                }
+            }
+        }
+        if (req_url.len > 0) {
+            let i: usize = _.recorded_requests.items.len;
+            while (i > 0) {
+                i -= 1;
+                const rq = _.recorded_requests.items[i];
+                if (std.mem.eql(u8, rq.url, req_url)) {
+                    return rq;
+                }
+            }
+        }
+        return null;
+    }
+
     static fn onNetworkRequestWillBeSent(ctx: usize, ev: CdpEvent) {
         if (ctx == 0) return;
         const page_ptr: *Page = unsafe { @ptrFromInt(ctx) };
@@ -2038,26 +2194,41 @@ pub struct Page {
             req_post = CdpFrameScanner.extractTopLevelField(req_obj, "postData", true) orelse "";
         }
         const rtype = CdpFrameScanner.extractTopLevelField(ev.params_json, "type", true) orelse "other";
+        const req_id = CdpFrameScanner.extractTopLevelField(ev.params_json, "requestId", true) orelse "";
+        const frame_id = CdpFrameScanner.extractTopLevelField(ev.params_json, "frameId", true) orelse "";
         if (req_url.len == 0) return;
         const u_s = page_ptr.intern(req_url) catch return;
         const m_s = page_ptr.intern(req_method) catch return;
         const h_s = page_ptr.intern(req_headers) catch return;
         const p_s = page_ptr.intern(req_post) catch return;
         const t_s = page_ptr.intern(rtype) catch return;
-        page_ptr.recorded_requests.append(page_ptr.allocator, Request{
+        const id_s = page_ptr.intern(req_id) catch "";
+        const fid_s = page_ptr.intern(frame_id) catch "";
+        let rq = page_ptr.allocator.create(Request) catch return;
+        rq.* = Request{
             url: u_s,
             method: m_s,
             headers_json: h_s,
             post_data: p_s,
             resource_type: t_s,
+            frame_id: fid_s,
+            cdp_request_id: id_s,
             is_navigation_request: std.mem.eql(u8, t_s, "Document"),
-        }) catch {};
+            request_sizes: .{
+                request_body_size: p_s.len as i64,
+                request_headers_size: if (h_s.len > 2) h_s.len as i64 else 0,
+            },
+        };
+        page_ptr.recorded_requests.append(page_ptr.allocator, rq) catch {
+            page_ptr.allocator.destroy(rq);
+        };
     }
 
     static fn onNetworkResponseReceived(ctx: usize, ev: CdpEvent) {
         if (ctx == 0) return;
         const page_ptr: *Page = unsafe { @ptrFromInt(ctx) };
         if (page_ptr.closed) return;
+        const req_id = CdpFrameScanner.extractTopLevelField(ev.params_json, "requestId", true) orelse "";
         if (resp_obj := CdpFrameScanner.extractTopLevelField(ev.params_json, "response", false)) {
             const resp_url = CdpFrameScanner.extractTopLevelField(resp_obj, "url", true) orelse "";
             if (resp_url.len == 0) return;
@@ -2069,17 +2240,163 @@ pub struct Page {
             }
             const st_txt = CdpFrameScanner.extractTopLevelField(resp_obj, "statusText", true) orelse "OK";
             const hdrs = CdpFrameScanner.extractTopLevelField(resp_obj, "headers", false) orelse "{}";
+            const hdrs_text = CdpFrameScanner.extractTopLevelField(resp_obj, "headersText", true) orelse "";
+            let enc_len: i64 = 0;
+            if (el_str := CdpFrameScanner.extractTopLevelField(resp_obj, "encodedDataLength", false)) {
+                enc_len = Page.parseJsonNumericI64(el_str);
+            }
+            if (enc_len == 0) {
+                if (cl_str := findHeaderInJson(hdrs, "content-length")) {
+                    const cl_val = Page.parseJsonNumericI64(cl_str);
+                    if (cl_val > 0) enc_len = cl_val;
+                }
+            }
+            const resp_hdrs_size: i64 = if (hdrs_text.len > 0) hdrs_text.len as i64 else hdrs.len as i64;
+
             const u_s = page_ptr.intern(resp_url) catch return;
             const s_s = page_ptr.intern(st_txt) catch return;
             const h_s = page_ptr.intern(hdrs) catch return;
-            page_ptr.recorded_responses.append(page_ptr.allocator, Response{
+            const matched_req = page_ptr.findRecordedRequest(req_id, resp_url);
+
+            let rp = page_ptr.allocator.create(Response) catch return;
+            rp.* = Response{
                 url: u_s,
                 status: status_code,
                 status_text: s_s,
                 headers_json: h_s,
                 ok: status_code >= 200 && status_code < 300,
-            }) catch {};
+                request_ptr: matched_req,
+            };
+            page_ptr.recorded_responses.append(page_ptr.allocator, rp) catch {
+                page_ptr.allocator.destroy(rp);
+                return;
+            };
+            if (rq := matched_req) {
+                rq.response_ptr = rp;
+                if (resp_hdrs_size > 0) {
+                    rq.request_sizes.response_headers_size = resp_hdrs_size;
+                }
+                if (enc_len > 0 && rq.request_sizes.response_body_size < enc_len) {
+                    rq.request_sizes.response_body_size = enc_len;
+                }
+            }
         }
+    }
+
+    static fn onNetworkLoadingFinished(ctx: usize, ev: CdpEvent) {
+        if (ctx == 0) return;
+        const page_ptr: *Page = unsafe { @ptrFromInt(ctx) };
+        if (page_ptr.closed) return;
+        const req_id = CdpFrameScanner.extractTopLevelField(ev.params_json, "requestId", true) orelse "";
+        if (req_id.len == 0) return;
+        let enc_len: i64 = 0;
+        if (el_str := CdpFrameScanner.extractTopLevelField(ev.params_json, "encodedDataLength", false)) {
+            enc_len = Page.parseJsonNumericI64(el_str);
+        }
+        if (rq := page_ptr.findRecordedRequest(req_id, "")) {
+            if (enc_len > 0 && rq.request_sizes.response_body_size < enc_len) {
+                rq.request_sizes.response_body_size = enc_len;
+            }
+            if (rq.request_sizes.response_headers_size == 0) {
+                if (rp := rq.response_ptr) {
+                    if (rp.headers_json.len > 0) {
+                        rq.request_sizes.response_headers_size = rp.headers_json.len as i64;
+                    }
+                }
+            }
+        }
+    }
+
+    fn lookupFrameContextId(*_, frame_id: []const u8): i64 {
+        if (frame_id.len == 0) return 0;
+        let i: usize = _.frame_contexts.items.len;
+        while (i > 0) {
+            i -= 1;
+            const entry = _.frame_contexts.items[i];
+            if (std.mem.eql(u8, entry.frame_id, frame_id)) {
+                return entry.context_id;
+            }
+        }
+        return 0;
+    }
+
+    static fn onRuntimeExecutionContextCreated(ctx: usize, ev: CdpEvent) {
+        if (ctx == 0) return;
+        const page_ptr: *Page = unsafe { @ptrFromInt(ctx) };
+        if (page_ptr.closed) return;
+        if (ctx_obj := CdpFrameScanner.extractTopLevelField(ev.params_json, "context", false)) {
+            const id_str = CdpFrameScanner.extractTopLevelField(ctx_obj, "id", false) orelse return;
+            const cid = CdpFrameScanner.parseFastI64(id_str) orelse return;
+            if (cid <= 0) return;
+            if (aux := CdpFrameScanner.extractTopLevelField(ctx_obj, "auxData", false)) {
+                const is_def = CdpFrameScanner.extractTopLevelField(aux, "isDefault", false) orelse "";
+                if (!std.mem.eql(u8, is_def, "true")) return;
+                const fid = CdpFrameScanner.extractTopLevelField(aux, "frameId", true) orelse return;
+                if (fid.len == 0) return;
+
+                let updated = false;
+                for (*entry of page_ptr.frame_contexts.items) {
+                    if (std.mem.eql(u8, entry.frame_id, fid)) {
+                        entry.context_id = cid;
+                        updated = true;
+                        break;
+                    }
+                }
+                if (!updated) {
+                    const fid_s = page_ptr.intern(fid) catch return;
+                    page_ptr.frame_contexts.append(page_ptr.allocator, FrameContextEntry{
+                        frame_id: fid_s,
+                        context_id: cid,
+                    }) catch {};
+                }
+                if (mf := page_ptr.main_frame_ptr) {
+                    if (f := mf.findById(fid)) {
+                        f.setExecutionContextId(cid);
+                    }
+                }
+            }
+        }
+    }
+
+    static fn onRuntimeExecutionContextDestroyed(ctx: usize, ev: CdpEvent) {
+        if (ctx == 0) return;
+        const page_ptr: *Page = unsafe { @ptrFromInt(ctx) };
+        if (page_ptr.closed) return;
+        const id_str = CdpFrameScanner.extractTopLevelField(ev.params_json, "executionContextId", false) orelse return;
+        const cid = CdpFrameScanner.parseFastI64(id_str) orelse return;
+        let i: usize = page_ptr.frame_contexts.items.len;
+        while (i > 0) {
+            i -= 1;
+            if (page_ptr.frame_contexts.items[i].context_id == cid) {
+                const fid = page_ptr.frame_contexts.items[i].frame_id;
+                * = page_ptr.frame_contexts.orderedRemove(i);
+                if (mf := page_ptr.main_frame_ptr) {
+                    if (f := mf.findById(fid)) {
+                        if (f.execution_context_id == cid) {
+                            f.setExecutionContextId(0);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    static fn onRuntimeExecutionContextsCleared(ctx: usize, ev: CdpEvent) {
+        * = ev;
+        if (ctx == 0) return;
+        const page_ptr: *Page = unsafe { @ptrFromInt(ctx) };
+        if (page_ptr.closed) return;
+        page_ptr.frame_contexts.clearRetainingCapacity();
+    }
+
+    pub fn enableRuntimeContextTracking(*_) {
+        if (_.runtime_listener_registered || _.closed || _.endpoint.state != CdpConnectionState.Connected) return;
+        _.runtime_listener_registered = true;
+        _.endpoint.onEvent("Runtime.executionContextCreated", _.session_id, Page.onRuntimeExecutionContextCreated, unsafe { @intFromPtr(_) }) catch {};
+        _.endpoint.onEvent("Runtime.executionContextDestroyed", _.session_id, Page.onRuntimeExecutionContextDestroyed, unsafe { @intFromPtr(_) }) catch {};
+        _.endpoint.onEvent("Runtime.executionContextsCleared", _.session_id, Page.onRuntimeExecutionContextsCleared, unsafe { @intFromPtr(_) }) catch {};
+        const _re = _.sendCdp("Runtime.enable", "{}") catch "";
+        * = _re;
     }
 
     pub fn enableNetworkRecording(*_) {
@@ -2087,8 +2404,10 @@ pub struct Page {
         _.network_listener_registered = true;
         _.endpoint.onEvent("Network.requestWillBeSent", _.session_id, Page.onNetworkRequestWillBeSent, unsafe { @intFromPtr(_) }) catch {};
         _.endpoint.onEvent("Network.responseReceived", _.session_id, Page.onNetworkResponseReceived, unsafe { @intFromPtr(_) }) catch {};
+        _.endpoint.onEvent("Network.loadingFinished", _.session_id, Page.onNetworkLoadingFinished, unsafe { @intFromPtr(_) }) catch {};
         const _ne = _.sendCdp("Network.enable", "{}") catch "";
         * = _ne;
+        _.enableRuntimeContextTracking();
     }
 
     static fn appendJsonEscapedStr(alloc: std.mem.Allocator, out: *std.ArrayList(u8), s: []const u8) {
@@ -2467,7 +2786,7 @@ pub struct Page {
         return Coverage.init(_.allocator, _.endpoint, _.session_id);
     }
 
-    static fn syncFrameTreeNode(parent: *Frame, node_json: []const u8) {
+    static fn syncFrameTreeNode(page_ptr: *Page, parent: *Frame, node_json: []const u8) {
         let active_ids: std.ArrayList([]const u8) = .empty;
         defer active_ids.deinit(parent.allocator);
 
@@ -2512,6 +2831,7 @@ pub struct Page {
                         const furl = CdpFrameScanner.extractTopLevelField(frame_obj, "url", true) orelse "about:blank";
                         if (fid.len > 0) {
                             active_ids.append(parent.allocator, fid) catch {};
+                            const cached_cid = page_ptr.lookupFrameContextId(fid);
                             if (existing := parent.findById(fid)) {
                                 if (fname.len > 0) {
                                     existing.setName(fname) catch {};
@@ -2519,10 +2839,16 @@ pub struct Page {
                                 if (furl.len > 0) {
                                     existing.setUrl(furl) catch {};
                                 }
-                                Page.syncFrameTreeNode(existing, child_node);
+                                if (cached_cid > 0) {
+                                    existing.setExecutionContextId(cached_cid);
+                                }
+                                Page.syncFrameTreeNode(page_ptr, existing, child_node);
                             } else {
                                 const added = parent.addChildFrame(fid, fname, furl) catch continue;
-                                Page.syncFrameTreeNode(added, child_node);
+                                if (cached_cid > 0) {
+                                    added.setExecutionContextId(cached_cid);
+                                }
+                                Page.syncFrameTreeNode(page_ptr, added, child_node);
                             }
                         }
                     }
@@ -2551,6 +2877,7 @@ pub struct Page {
 
     fn syncFramesFromCdp(*_) {
         if (_.closed || _.endpoint.state != CdpConnectionState.Connected) return;
+        _.enableRuntimeContextTracking();
         const mf = _.mainFrame() catch return;
         const res = _.sendCdp("Page.getFrameTree", "{}") catch return;
         if (ft := CdpFrameScanner.extractTopLevelField(res, "frameTree", false)) {
@@ -2562,7 +2889,7 @@ pub struct Page {
                     if (furl.len > 0) mf.setUrl(furl) catch {};
                 }
             }
-            Page.syncFrameTreeNode(mf, ft);
+            Page.syncFrameTreeNode(_, mf, ft);
         }
     }
 

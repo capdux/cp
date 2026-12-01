@@ -67,6 +67,13 @@ export {
 } from "./artifacts";
 
 export {
+    SelectorRegisterOptions,
+    CustomSelectorEngine,
+    Selectors,
+    selectors,
+} from "./selectors";
+
+export {
     WaitForState,
     WaitForOptions,
     StrictOptions,

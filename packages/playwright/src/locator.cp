@@ -18,6 +18,7 @@ import {
 } from "cap:cdp";
 import { USKeyboardLayout } from "cap:web/keyboard";
 import { PlaywrightError } from "./network";
+import { Selectors } from "./selectors";
 import { AriaSnapshot, parseCdpAxNodesIntoSnapshot } from "./aria";
 import {
     ActionabilityState,
@@ -526,6 +527,18 @@ pub struct SelectorCompiler {
         return std.fmt.bufPrint(out_buf, "{s} >> {s}", .{ base, sub }) catch return PlaywrightError.BufferTooSmall;
     }
 
+    static fn splitCustomEnginePrefix(seg: []const u8): usize? {
+        const eq = std.mem.indexOfScalar(u8, seg, '=') orelse return null;
+        if (eq == 0) return null;
+        const prefix = seg[0..eq];
+        for (c of prefix) {
+            const ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-';
+            if (!ok) return null;
+        }
+        if (Selectors.hasEngine(prefix)) return eq;
+        return null;
+    }
+
     static fn isSimpleCssSegment(seg: []const u8): bool {
         if (seg.len == 0) return false;
         if (std.mem.startsWith(u8, seg, "internal:")) return false;
@@ -535,6 +548,7 @@ pub struct SelectorCompiler {
         if (std.mem.startsWith(u8, seg, "nth=")) return false;
         if (std.mem.startsWith(u8, seg, ":nth-match(")) return false;
         if (std.mem.startsWith(u8, seg, "css=")) return true;
+        if (SelectorCompiler.splitCustomEnginePrefix(seg) != null) return false;
         if (findTopLevelSubstr(seg, ":has-text(") != null) return false;
         return true;
     }
@@ -548,6 +562,23 @@ pub struct SelectorCompiler {
 
         let tmp_buf: [1024]u8 = undefined;
         let esc_buf: [1024]u8 = undefined;
+
+        // 0. Custom registered selector engine (<name>=<body>)
+        if (eq := SelectorCompiler.splitCustomEnginePrefix(seg)) {
+            const eng_name = seg[0..eq];
+            const eng_body = trimAscii(seg[eq + 1 ..]);
+            if (script := Selectors.findScript(eng_name)) {
+                const esc_body = escapeJsSingleQuoted(eng_body, &esc_buf)?;
+                appendRaw(out_buf, pos, "((r,q)=>{const f=(")?;
+                appendRaw(out_buf, pos, script)?;
+                appendRaw(out_buf, pos, ");const e=typeof f==='function'?f():f;if(e&&e.queryAll)return Array.from(e.queryAll(r,q)||[]);if(e&&e.query){const x=e.query(r,q);return x?[x]:[];}return [];})(")?;
+                appendRaw(out_buf, pos, root_expr)?;
+                appendRaw(out_buf, pos, ",'")?;
+                appendRaw(out_buf, pos, esc_body)?;
+                appendRaw(out_buf, pos, "')")?;
+                return;
+            }
+        }
 
         // 1. :nth-match(<inner>, <1-based-index>)
         if (std.mem.startsWith(u8, seg, ":nth-match(") && seg[seg.len - 1] == ')') {

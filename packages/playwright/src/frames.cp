@@ -40,6 +40,7 @@ pub struct Frame {
     pub default_timeout_ms: u32 = 30000,
     pub detached: bool = false,
     pub page_handle: usize = 0,
+    pub execution_context_id: i64 = 0,
 
     frame_title_buf: [256]u8 = undefined,
     frame_title_len: usize = 0,
@@ -68,6 +69,7 @@ pub struct Frame {
             default_timeout_ms: 30000,
             detached: false,
             page_handle: 0,
+            execution_context_id: 0,
             frame_title_len: 0,
             html_content: .empty,
             parent_frame: parent,
@@ -178,6 +180,7 @@ pub struct Frame {
 
         const _res = _.sendCdp("Page.setDocumentContent", buf.items)?;
         * = _res;
+        _.execution_context_id = 0;
     }
 
     pub fn isDetached(): bool {
@@ -386,6 +389,7 @@ pub struct Frame {
 
         const nav_res = _.sendCdp(req.method, req.params_json)?;
         * = nav_res;
+        _.execution_context_id = 0;
         _.setUrl(target_url)?;
 
         return Response{
@@ -396,9 +400,39 @@ pub struct Frame {
         };
     }
 
+    pub fn setExecutionContextId(*_, ctx_id: i64) {
+        _.execution_context_id = ctx_id;
+    }
+
+    fn resolveContextId(*_): i64 {
+        if (_.parent_frame == null || _.frame_id.len == 0) return 0;
+        if (_.execution_context_id > 0) return _.execution_context_id;
+        if (_.endpoint.state != CdpConnectionState.Connected) return 0;
+
+        let buf: std.ArrayList(u8) = .empty;
+        defer buf.deinit(_.allocator);
+        buf.appendSlice(_.allocator, "{\"frameId\":\"") catch return 0;
+        Frame.appendJsonEscaped(_.allocator, &buf, _.frame_id) catch return 0;
+        buf.appendSlice(_.allocator, "\",\"worldName\":\"__pw_frame_world\",\"grantUniveralAccess\":false}") catch return 0;
+
+        const res = _.sendCdp("Page.createIsolatedWorld", buf.items) catch return 0;
+        if (cid_str := CdpFrameScanner.extractTopLevelField(res, "executionContextId", false)) {
+            if (cid := CdpFrameScanner.parseFastI64(cid_str)) {
+                if (cid > 0) {
+                    _.execution_context_id = cid;
+                    return cid;
+                }
+            }
+        }
+        return 0;
+    }
+
     pub fn evaluate(*_, expression: []const u8): ([]const u8)!PlaywrightError {
         if (_.detached) return PlaywrightError.PageClosed;
-        let params_buf: [2048]u8 = undefined;
+        const dyn_params = _.allocator.alloc(u8, expression.len * 6 + 256) catch return PlaywrightError.OutOfMemory;
+        defer _.allocator.free(dyn_params);
+
+        let ctx_id = _.resolveContextId();
         const req = RuntimeDomain.evaluate(
             _.endpoint.next_id,
             _.session_id,
@@ -406,16 +440,36 @@ pub struct Frame {
                 expression: expression,
                 return_by_value: true,
                 await_promise: true,
+                context_id: ctx_id,
             },
-            &params_buf,
+            dyn_params,
         ) catch return PlaywrightError.BufferTooSmall;
-        return _.sendCdp(req.method, req.params_json);
+        return _.sendCdp(req.method, req.params_json) catch |e| {
+            if (ctx_id > 0 && e == PlaywrightError.ProtocolError) {
+                _.execution_context_id = 0;
+                ctx_id = _.resolveContextId();
+                const retry_req = RuntimeDomain.evaluate(
+                    _.endpoint.next_id,
+                    _.session_id,
+                    RuntimeEvaluateParams{
+                        expression: expression,
+                        return_by_value: true,
+                        await_promise: true,
+                        context_id: ctx_id,
+                    },
+                    dyn_params,
+                ) catch return PlaywrightError.BufferTooSmall;
+                return _.sendCdp(retry_req.method, retry_req.params_json);
+            }
+            return e;
+        };
     }
 
     pub fn evaluateHandle(*_, expression: []const u8): JSHandle!PlaywrightError {
         if (_.detached) return PlaywrightError.PageClosed;
         const dyn_params = _.allocator.alloc(u8, expression.len * 6 + 256) catch return PlaywrightError.OutOfMemory;
         defer _.allocator.free(dyn_params);
+        let ctx_id = _.resolveContextId();
         const req = RuntimeDomain.evaluate(
             _.endpoint.next_id,
             _.session_id,
@@ -423,10 +477,29 @@ pub struct Frame {
                 expression: expression,
                 return_by_value: false,
                 await_promise: true,
+                context_id: ctx_id,
             },
             dyn_params,
         ) catch return PlaywrightError.BufferTooSmall;
-        const res = _.sendCdp(req.method, req.params_json)?;
+        const res = _.sendCdp(req.method, req.params_json) catch |e| blk: {
+            if (ctx_id > 0 && e == PlaywrightError.ProtocolError) {
+                _.execution_context_id = 0;
+                ctx_id = _.resolveContextId();
+                const retry_req = RuntimeDomain.evaluate(
+                    _.endpoint.next_id,
+                    _.session_id,
+                    RuntimeEvaluateParams{
+                        expression: expression,
+                        return_by_value: false,
+                        await_promise: true,
+                        context_id: ctx_id,
+                    },
+                    dyn_params,
+                ) catch return PlaywrightError.BufferTooSmall;
+                break :blk _.sendCdp(retry_req.method, retry_req.params_json)?;
+            }
+            return e;
+        };
         if (CdpFrameScanner.extractTopLevelField(res, "exceptionDetails", false) != null) {
             return PlaywrightError.ProtocolError;
         }

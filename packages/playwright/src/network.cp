@@ -245,6 +245,7 @@ pub struct Request {
     pub headers_json: []const u8 = "{}",
     pub is_navigation_request: bool = false,
     pub frame_id: []const u8 = "",
+    pub cdp_request_id: []const u8 = "",
     pub failure_text: []const u8 = "",
     pub redirected_from: (*Request)? = null,
     pub redirected_to: (*Request)? = null,
@@ -304,6 +305,14 @@ pub struct Request {
         }
         if (s.request_headers_size == 0 && _.headers_json.len > 2) {
             s.request_headers_size = _.headers_json.len as i64;
+        }
+        if (resp := _.response_ptr) {
+            if (s.response_body_size == 0 && resp.body_bytes.len > 0) {
+                s.response_body_size = resp.body_bytes.len as i64;
+            }
+            if (s.response_headers_size == 0 && resp.headers_json.len > 2) {
+                s.response_headers_size = resp.headers_json.len as i64;
+            }
         }
         return s;
     }
