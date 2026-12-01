@@ -1018,14 +1018,74 @@ pub struct Page {
         return res;
     }
 
+    static fn unescapeBindingPayload(alloc: std.mem.Allocator, raw: []const u8): []u8 {
+        let out: std.ArrayList(u8) = .empty;
+        let i: usize = 0;
+        while (i < raw.len) : (i += 1) {
+            if (raw[i] == '\\' && i + 1 < raw.len) {
+                i += 1;
+                const c = raw[i];
+                if (c == 'n') {
+                    out.append(alloc, '\n') catch break;
+                } else if (c == 'r') {
+                    out.append(alloc, '\r') catch break;
+                } else if (c == 't') {
+                    out.append(alloc, '\t') catch break;
+                } else {
+                    out.append(alloc, c) catch break;
+                }
+            } else {
+                out.append(alloc, raw[i]) catch break;
+            }
+        }
+        return out.toOwnedSlice(alloc) catch "";
+    }
+
     static fn onCdpRuntimeBindingCalled(ctx: usize, ev: CdpEvent) {
         if (ctx == 0) return;
         let self: *Page = unsafe { @ptrFromInt(ctx) };
         if (self.closed) return;
         const bname = CdpFrameScanner.extractTopLevelField(ev.params_json, "name", true) orelse return;
-        const bpayload = CdpFrameScanner.extractTopLevelField(ev.params_json, "payload", true) orelse "";
-        const _ign = self.invokeExposedBinding(bname, bpayload);
-        * = _ign;
+        const raw_payload = CdpFrameScanner.extractTopLevelField(ev.params_json, "payload", true) orelse "";
+        const alloc = self.allocator;
+        const unesc = Page.unescapeBindingPayload(alloc, raw_payload);
+        defer if (unesc.len > 0) alloc.free(unesc);
+
+        // Check if payload is wrapped Promise envelope: {"seq":N,"args":[...]}
+        let seq_str: []const u8 = "";
+        let args_str: []const u8 = unesc;
+        if (unesc.len >= 2 && unesc[0] == '{') {
+            if (s := CdpFrameScanner.extractTopLevelField(unesc, "seq", false)) {
+                seq_str = s;
+                if (a := CdpFrameScanner.extractTopLevelField(unesc, "args", false)) {
+                    args_str = a;
+                }
+            }
+        }
+
+        const ret_opt = self.invokeExposedBinding(bname, args_str);
+        if (seq_str.len > 0 && self.endpoint.state == CdpConnectionState.Connected && self.endpoint.transport_fn != null) {
+            let js_buf: std.ArrayList(u8) = .empty;
+            defer js_buf.deinit(alloc);
+            const ret_val = ret_opt orelse "";
+            js_buf.appendSlice(alloc, "window.__pwBindResolve && window.__pwBindResolve(") catch return;
+            js_buf.appendSlice(alloc, seq_str) catch return;
+            js_buf.appendSlice(alloc, ", true, (()=>{ try { return JSON.parse(\"") catch return;
+            Page.appendJsonEscapedStr(alloc, &js_buf, ret_val);
+            js_buf.appendSlice(alloc, "\"); } catch(_) { return \"") catch return;
+            Page.appendJsonEscapedStr(alloc, &js_buf, ret_val);
+            js_buf.appendSlice(alloc, "\"; } })())") catch return;
+
+            let pbuf: std.ArrayList(u8) = .empty;
+            defer pbuf.deinit(alloc);
+            pbuf.appendSlice(alloc, "{\"expression\":\"") catch return;
+            Page.appendJsonEscapedStr(alloc, &pbuf, js_buf.items);
+            pbuf.appendSlice(alloc, "\",\"returnByValue\":true}") catch return;
+            const fbuf = alloc.alloc(u8, pbuf.items.len + 256) catch return;
+            defer alloc.free(fbuf);
+            const _c = self.endpoint.sendCommand(self.session_id, "Runtime.evaluate", pbuf.items, fbuf) catch 0;
+            * = _c;
+        }
     }
 
     pub fn exposeBinding(*_, name: []const u8, callback: ExposedBindingFn, ctx: usize): void!PlaywrightError {
@@ -1045,9 +1105,20 @@ pub struct Page {
             }
         }
         let params_buf: [256]u8 = undefined;
+        let frame_buf: [512]u8 = undefined;
         const p = std.fmt.bufPrint(&params_buf, "{{\"name\":\"{s}\"}}", .{stored_name}) catch return PlaywrightError.BufferTooSmall;
-        const res = _.sendCdp("Runtime.addBinding", p)?;
-        * = res;
+        const bind_cid = _.endpoint.sendCommand(_.session_id, "Runtime.addBinding", p, &frame_buf) catch return PlaywrightError.ProtocolError;
+        const got_live_resp = _.endpoint.takeResponse(bind_cid) != null;
+        if (got_live_resp && _.endpoint.state == CdpConnectionState.Connected && _.endpoint.transport_fn != null) {
+            let wbuf: [1536]u8 = undefined;
+            const wrapper = std.fmt.bufPrint(
+                &wbuf,
+                "(() => {{ const raw = window['{s}']; if (!raw || raw.__pwWrapped) return; window.__pwBindSeq = window.__pwBindSeq || 0; window.__pwBindPending = window.__pwBindPending || Object.create(null); window.__pwBindResolve = window.__pwBindResolve || ((seq, ok, val) => {{ const p = window.__pwBindPending[seq]; if (!p) return; delete window.__pwBindPending[seq]; if (ok) p.resolve(val); else p.reject(new Error(String(val))); }}); const fn = function(...args) {{ const seq = ++window.__pwBindSeq; return new Promise((resolve, reject) => {{ window.__pwBindPending[seq] = {{ resolve, reject }}; raw(JSON.stringify({{ seq, args }})); }}); }}; fn.__pwWrapped = true; window['{s}'] = fn; }})()",
+                .{ stored_name, stored_name },
+            ) catch return PlaywrightError.BufferTooSmall;
+            * = _.evaluate(wrapper) catch "";
+            * = _.addInitScript(wrapper) catch {};
+        }
     }
 
     pub fn exposeFunction(*_, name: []const u8, callback: ExposedBindingFn, ctx: usize): void!PlaywrightError {

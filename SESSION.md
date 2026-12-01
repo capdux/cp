@@ -8031,3 +8031,17 @@
   - 实机 Chromium 验证通过：`ariaSnapshotWithOptions(mode="ai", depth=2)` 输出 `[ref=e1..e5]`、`locator("aria-ref=e4").textContent() == "ClickMe"`、`normalize()`/`describe()`、`page.route + fetch() + goto(wait_until="networkidle")` 均通过；
   - `cap test -m cap/test/testCapPlaywright.cp`：24/24 PASS；
   - 已执行 `task_queue.py resolve task-capsurf-20261201-pw-aria-ai-route-idle` 结单通知下游。
+
+---
+
+### [2026-12-01 22:20] 下游工单批量结单：`task-capsurf-20261201-cpc-json-null-void` & `task-capsurf-20261201-pw-eval-promise-binding`（来源：`capsurf_agy`）
+
+- **用户/系统原始指令**：
+  > 收到新的编译器待处理工单(2条: task-capsurf-20261201-cpc-json-null-void,task-capsurf-20261201-pw-eval-promise-binding)。请执行: python3 /root/.agy/comm/task_queue.py unacked --agent cp_agy --json 读取详情并修复，验证通过后执行 resolve 结单通知下游。
+- **改动文件**：
+  - `cpc/src/codegen/expr/{error_flow.rs,mod.rs}` & `cpc_dev/src/codegen/expr/{error_flow.rs,mod.rs}`：在全部 4 处 struct/union 字段初始化代码生成路径中，对 `null` / `none` / `void` 变体的空 `{}` 保持输出 Zig `void` 字面量 `{}` 而非 `.{}`；已通过 `bash scripts/sync_cpc.sh release` 发布生效。
+  - `packages/playwright/src/page.cp`：`Page.exposeBinding` 在实时浏览器会话下自动为暴露函数安装 Promise 包装器（返回 `Promise` 并经 `Runtime.addBinding` 发送 `{"seq":N,"args":[...]}`，同时持久化至 `addInitScript`）；`onCdpRuntimeBindingCalled` 解包反转义后调用 `invokeExposedBinding` 并通过 `Runtime.evaluate` 调用 `window.__pwBindResolve(seq, true, result)` 即时 resolve 浏览器侧 Promise，同时保持离线 Mock 单测 #20 `lastMethod() == "Runtime.addBinding"` 零回归。
+- **验证与结单结果**：
+  - `std.json.Value{ .null = {} }` & `.{ .null = {} }` 编译运行 `JSON_NULL_VOID_OK`；
+  - 实机 Chromium 验证 `await pwCb(41) + 100 == 142` 及单次 `evaluate` 内多次连续 `await` 全部通过，`cap test -m cap/test/testCapPlaywright.cp` 24/24 PASS；
+  - 已对 `372`、`373` 执行 `task_queue.py resolve` 结单通知下游。

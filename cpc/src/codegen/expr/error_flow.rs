@@ -846,7 +846,14 @@ impl Codegen {
                         let val_code = self.generate_expr(&f.val);
                         self.expected_array_elem_type = old_array_elem;
                         self.expected_fixed_array = old_fixed_array;
-                        s.push_str(&format!(".{} = {}", f.key.sym, val_code));
+                        let val_out = if val_code == ".{}"
+                            && matches!(f.key.sym.as_str(), "null" | "none" | "void")
+                        {
+                            "{}"
+                        } else {
+                            val_code.as_str()
+                        };
+                        s.push_str(&format!(".{} = {}", f.key.sym, val_out));
                         if idx + 1 < fields_slice.len() {
                             s.push_str(", ");
                         }
@@ -949,7 +956,14 @@ impl Codegen {
                             let val_code = self.generate_expr(&f.val);
                             self.expected_array_elem_type = old_array_elem;
                             self.expected_fixed_array = old_fixed_array;
-                            f_str.push_str(&format!(".{} = {}", f.key.sym, val_code));
+                            let val_out = if val_code == ".{}"
+                                && matches!(f.key.sym.as_str(), "null" | "none" | "void")
+                            {
+                                "{}"
+                            } else {
+                                val_code.as_str()
+                            };
+                            f_str.push_str(&format!(".{} = {}", f.key.sym, val_out));
                             if idx + 1 < fields_slice.len() {
                                 f_str.push_str(", ");
                             }
@@ -1047,7 +1061,15 @@ impl Codegen {
                 } else {
                     let mut f_str = String::new();
                     for (idx, f) in fields_slice.iter().enumerate() {
-                        f_str.push_str(&format!(".{} = {}", f.key.sym, self.generate_expr(&f.val)));
+                        let raw_val = self.generate_expr(&f.val);
+                        let val_out = if raw_val == ".{}"
+                            && matches!(f.key.sym.as_str(), "null" | "none" | "void")
+                        {
+                            "{}"
+                        } else {
+                            raw_val.as_str()
+                        };
+                        f_str.push_str(&format!(".{} = {}", f.key.sym, val_out));
                         if idx + 1 < fields_slice.len() {
                             f_str.push_str(", ");
                         }

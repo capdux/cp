@@ -268,11 +268,12 @@ impl Codegen {
                 }
                 let mut s = String::from(".{ ");
                 for (idx, (k, v)) in prop_map.iter().enumerate() {
-                    let val_out = if v == ".{}" && k == "none" {
-                        "{}"
-                    } else {
-                        v.as_str()
-                    };
+                    let val_out =
+                        if v == ".{}" && matches!(k.as_str(), "null" | "none" | "void") {
+                            "{}"
+                        } else {
+                            v.as_str()
+                        };
                     s.push_str(&format!(".{} = {}", k, val_out));
                     if idx + 1 < prop_map.len() {
                         s.push_str(", ");
