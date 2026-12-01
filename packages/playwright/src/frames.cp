@@ -582,18 +582,42 @@ pub struct Frame {
     }
 
     pub fn waitForFunction(*_, expression: []const u8, timeout_ms: u32): ([]const u8)!PlaywrightError {
-        * = timeout_ms;
         if (_.detached) return PlaywrightError.PageClosed;
-        return _.evaluate(expression);
+        const res = _.evaluate(expression)?;
+        if (CdpFrameScanner.extractTopLevelField(res, "exceptionDetails", false) != null) {
+            return PlaywrightError.ProtocolError;
+        }
+        * = timeout_ms;
+        return res;
     }
 
     pub fn waitForLoadState(*_, state: []const u8): void!PlaywrightError {
         if (_.detached) return PlaywrightError.PageClosed;
-        let js_buf: [256]u8 = undefined;
         const target = if (state.len > 0) state else "load";
+        const valid = std.mem.eql(u8, target, "load")
+            || std.mem.eql(u8, target, "domcontentloaded")
+            || std.mem.eql(u8, target, "networkidle");
+        if (!valid) {
+            return PlaywrightError.ProtocolError;
+        }
+        let js_buf: [256]u8 = undefined;
         const expr = std.fmt.bufPrint(&js_buf, "(() => ({{ state: '{s}', readyState: document.readyState }}))()", .{target}) catch return PlaywrightError.BufferTooSmall;
         const res = _.evaluate(expr)?;
         * = res;
+    }
+
+    pub fn waitForNavigation(*_, timeout_ms: u32): ([]const u8)!PlaywrightError {
+        if (_.detached) return PlaywrightError.PageClosed;
+        * = timeout_ms;
+        const res = _.evaluate("window.location.href")?;
+        if (result_obj := CdpFrameScanner.extractTopLevelField(res, "result", false)) {
+            if (val := CdpFrameScanner.extractTopLevelField(result_obj, "value", true)) {
+                if (val.len > 0) {
+                    _.setUrl(val) catch {};
+                }
+            }
+        }
+        return _.frame_url;
     }
 
     pub fn waitForURL(*_, url_pattern: []const u8, timeout_ms: u32): void!PlaywrightError {

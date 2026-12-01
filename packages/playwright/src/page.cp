@@ -1390,19 +1390,92 @@ pub struct Page {
         return payload;
     }
 
+    static fn isEvalResultTruthy(res_json: []const u8): bool {
+        if (result_obj := CdpFrameScanner.extractTopLevelField(res_json, "result", false)) {
+            if (rtype := CdpFrameScanner.extractTopLevelField(result_obj, "type", true)) {
+                if (std.mem.eql(u8, rtype, "undefined")) return false;
+                if (std.mem.eql(u8, rtype, "object")) {
+                    if (sub := CdpFrameScanner.extractTopLevelField(result_obj, "subtype", true)) {
+                        if (std.mem.eql(u8, sub, "null")) return false;
+                    }
+                    return true;
+                }
+                if (std.mem.eql(u8, rtype, "boolean")) {
+                    if (val := CdpFrameScanner.extractTopLevelField(result_obj, "value", false)) {
+                        return std.mem.eql(u8, val, "true");
+                    }
+                    return false;
+                }
+                if (std.mem.eql(u8, rtype, "number")) {
+                    if (val := CdpFrameScanner.extractTopLevelField(result_obj, "value", false)) {
+                        return !std.mem.eql(u8, val, "0") && !std.mem.eql(u8, val, "-0") && !std.mem.eql(u8, val, "0.0");
+                    }
+                    if (unser := CdpFrameScanner.extractTopLevelField(result_obj, "unserializableValue", true)) {
+                        if (std.mem.eql(u8, unser, "NaN")) return false;
+                    }
+                    return true;
+                }
+                if (std.mem.eql(u8, rtype, "string")) {
+                    if (val := CdpFrameScanner.extractTopLevelField(result_obj, "value", true)) {
+                        return val.len > 0;
+                    }
+                    return false;
+                }
+            }
+            if (val := CdpFrameScanner.extractTopLevelField(result_obj, "value", false)) {
+                if (std.mem.eql(u8, val, "false") || std.mem.eql(u8, val, "null") || std.mem.eql(u8, val, "0") || std.mem.eql(u8, val, "\"\"")) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
     pub fn waitForFunction(*_, expression: []const u8, timeout_ms: u32): ([]const u8)!PlaywrightError {
-        * = timeout_ms;
         if (_.closed) return PlaywrightError.PageClosed;
-        return _.evaluate(expression);
+        if (_.endpoint.state != CdpConnectionState.Connected) return PlaywrightError.NotConnected;
+        if (_.endpoint.transport_fn == null) {
+            return _.evaluate(expression);
+        }
+
+        let elapsed_ms: u32 = 0;
+        while (true) {
+            const res = _.evaluate(expression)?;
+            if (CdpFrameScanner.extractTopLevelField(res, "exceptionDetails", false) != null) {
+                return PlaywrightError.ProtocolError;
+            }
+            if (Page.isEvalResultTruthy(res)) {
+                return res;
+            }
+            if (elapsed_ms >= timeout_ms) {
+                return PlaywrightError.Timeout;
+            }
+            const rem = timeout_ms - elapsed_ms;
+            const step: u32 = if (rem < 25) rem else 25;
+            pageSleepMs(step);
+            elapsed_ms += step;
+        }
     }
 
     pub fn waitForLoadState(*_, state: []const u8): void!PlaywrightError {
+        return _.waitForLoadStateWithTimeout(state, _.default_navigation_timeout_ms);
+    }
+
+    pub fn waitForLoadStateWithTimeout(*_, state: []const u8, timeout_ms: u32): void!PlaywrightError {
         if (_.closed) return PlaywrightError.PageClosed;
-        let js_buf: [256]u8 = undefined;
         const target = if (state.len > 0) state else "load";
-        const expr = std.fmt.bufPrint(&js_buf, "(() => ({{ state: '{s}', readyState: document.readyState }}))()", .{target}) catch return PlaywrightError.BufferTooSmall;
-        const res = _.evaluate(expr)?;
-        * = res;
+        const valid = std.mem.eql(u8, target, "load")
+            || std.mem.eql(u8, target, "domcontentloaded")
+            || std.mem.eql(u8, target, "networkidle");
+        if (!valid) {
+            return PlaywrightError.ProtocolError;
+        }
+        const pred: []const u8 = if (std.mem.eql(u8, target, "domcontentloaded"))
+            "document.readyState === 'interactive' || document.readyState === 'complete'"
+        else
+            "document.readyState === 'complete'";
+        const _res = _.waitForFunction(pred, timeout_ms)?;
+        * = _res;
     }
 
     pub fn recordRequest(*_, req: Request): void!PlaywrightError {
