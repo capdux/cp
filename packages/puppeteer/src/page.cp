@@ -8,6 +8,8 @@ const std = @import("std");
 import {
     CdpFrameScanner,
     CdpEndpoint,
+    CdpEvent,
+    CdpConnectionState,
     PageCaptureScreenshotParams,
     PagePrintToPdfParams,
     PageDomain,
@@ -84,6 +86,7 @@ pub struct Page {
     recorded_responses: [16]HTTPResponse = undefined,
     recorded_responses_len: usize = 0,
     inflight_requests: u32 = 0,
+    dialog_subscribed: bool = false,
     closed: bool = false,
 
     pub static fn init(
@@ -109,6 +112,7 @@ pub struct Page {
         _.main_frame.session = &_.session;
         _.kb.session = &_.session;
         _.mouse_ctrl.session = &_.session;
+        _.mouse_ctrl.keyboard = &_.kb;
         _.touch_ctrl.session = &_.session;
         _.tracing_ctrl.session = &_.session;
         _.coverage_ctrl.bindSession(&_.session);
@@ -504,6 +508,75 @@ pub struct Page {
     }
 
     pub fn cookies(*_): []const Cookie {
+        if (!_.isClosed() && _.session.endpoint.state == CdpConnectionState.Connected && _.session.endpoint.transport_fn != null) {
+            let fbuf: [512]u8 = undefined;
+            const cmd_id = _.session.send("Network.getCookies", "{}", &fbuf) catch 0;
+            if (cmd_id > 0) {
+                if (resp := _.session.endpoint.takeResponse(cmd_id)) {
+                    if (!resp.is_error && resp.result_json.len > 0) {
+                        if (arr := CdpFrameScanner.extractTopLevelField(resp.result_json, "cookies", false)) {
+                            if (arr.len >= 2 && arr[0] == '[') {
+                                _.cookies_len = 0;
+                                let i: usize = 1;
+                                while (i < arr.len && _.cookies_len < 32) {
+                                    while (i < arr.len && arr[i] != '{' && arr[i] != ']') : (i += 1) {}
+                                    if (i >= arr.len || arr[i] == ']') break;
+                                    const obj_start = i;
+                                    let depth: usize = 0;
+                                    let in_str = false;
+                                    let esc = false;
+                                    while (i < arr.len) : (i += 1) {
+                                        const ch = arr[i];
+                                        if (in_str) {
+                                            if (esc) {
+                                                esc = false;
+                                            } else if (ch == '\\') {
+                                                esc = true;
+                                            } else if (ch == '"') {
+                                                in_str = false;
+                                            }
+                                        } else {
+                                            if (ch == '"') {
+                                                in_str = true;
+                                            } else if (ch == '{') {
+                                                depth += 1;
+                                            } else if (ch == '}') {
+                                                if (depth > 0) depth -= 1;
+                                                if (depth == 0) {
+                                                    i += 1;
+                                                    break;
+                                                }
+                                            }
+                                        }
+                                    }
+                                    const cobj = arr[obj_start..i];
+                                    const cname = CdpFrameScanner.extractTopLevelField(cobj, "name", true) orelse "";
+                                    const cval = CdpFrameScanner.extractTopLevelField(cobj, "value", true) orelse "";
+                                    const cdom = CdpFrameScanner.extractTopLevelField(cobj, "domain", true) orelse "";
+                                    const cpath = CdpFrameScanner.extractTopLevelField(cobj, "path", true) orelse "/";
+                                    const cho = CdpFrameScanner.extractTopLevelField(cobj, "httpOnly", false) orelse "false";
+                                    const csec = CdpFrameScanner.extractTopLevelField(cobj, "secure", false) orelse "false";
+                                    const css = CdpFrameScanner.extractTopLevelField(cobj, "sameSite", true) orelse "Lax";
+                                    if (cname.len > 0) {
+                                        _.cookies_store[_.cookies_len] = Cookie{
+                                            name: cname,
+                                            value: cval,
+                                            domain: cdom,
+                                            path: cpath,
+                                            http_only: std.mem.eql(u8, cho, "true"),
+                                            secure: std.mem.eql(u8, csec, "true"),
+                                            same_site: css,
+                                            expires: -1.0,
+                                        };
+                                        _.cookies_len += 1;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
         return _.cookies_store[0.._.cookies_len];
     }
 
@@ -561,11 +634,36 @@ pub struct Page {
         return _.timeout_settings.navigationTimeout();
     }
 
+    static fn onCdpDialogOpening(ctx: usize, ev: CdpEvent) {
+        if (ctx == 0) return;
+        let self: *Page = unsafe { @ptrFromInt(ctx) };
+        if (self.isClosed()) return;
+        * = self.emitter.emit("dialog", ev.params_json);
+    }
+
+    fn ensureDialogListener(*_) {
+        if (_.dialog_subscribed || _.isClosed()) return;
+        if (_.session.endpoint.state != CdpConnectionState.Connected) return;
+        _.dialog_subscribed = true;
+        _.session.on("Page.javascriptDialogOpening", Page.onCdpDialogOpening, unsafe { @intFromPtr(_) }) catch {};
+        if (_.session.endpoint.transport_fn != null) {
+            let fbuf: [256]u8 = undefined;
+            const _c = _.session.send("Page.enable", "{}", &fbuf) catch 0;
+            * = _c;
+        }
+    }
+
     pub fn on(*_, event_name: []const u8, handler: EventHandlerFn, ctx: usize): bool {
+        if (std.mem.eql(u8, event_name, "dialog")) {
+            _.ensureDialogListener();
+        }
         return _.emitter.on(event_name, handler, ctx);
     }
 
     pub fn once(*_, event_name: []const u8, handler: EventHandlerFn, ctx: usize): bool {
+        if (std.mem.eql(u8, event_name, "dialog")) {
+            _.ensureDialogListener();
+        }
         return _.emitter.once(event_name, handler, ctx);
     }
 

@@ -95,6 +95,7 @@ pub struct Keyboard {
 
 pub struct Mouse {
     session: *CDPSession = undefined,
+    keyboard: (*Keyboard)? = null,
     x: f64 = 0.0,
     y: f64 = 0.0,
     button: []const u8 = "none",
@@ -102,30 +103,29 @@ pub struct Mouse {
     pub static fn init(session: *CDPSession): Mouse {
         return Mouse{
             session: session,
+            keyboard: null,
             x: 0.0,
             y: 0.0,
             button: "none",
         };
     }
 
+    fn currentModifiers(): i32 {
+        if (k := _.keyboard) {
+            return k.modifiers;
+        }
+        return 0;
+    }
+
     fn dispatchMouse(*_, event_type: []const u8, x: f64, y: f64, button: []const u8, click_count: i32): void!PuppeteerError {
         let pbuf: [512]u8 = undefined;
         let fbuf: [1024]u8 = undefined;
-        const req = InputDomain.dispatchMouseEvent(
-            _.session.endpoint.allocateId(),
-            _.session.id(),
-            InputMouseEventParams{
-                event_type: event_type,
-                x: x,
-                y: y,
-                button: button,
-                click_count: click_count,
-            },
+        const params = std.fmt.bufPrint(
             &pbuf,
-        ) catch |e| {
-            return mapCdpError(e);
-        };
-        const _ign_4 = _.session.send(req.method, req.params_json, &fbuf)?;
+            "{{\"type\":\"{s}\",\"x\":{d:.2},\"y\":{d:.2},\"button\":\"{s}\",\"clickCount\":{d},\"modifiers\":{d}}}",
+            .{ event_type, x, y, button, click_count, _.currentModifiers() },
+        ) catch return PuppeteerError.BufferTooSmall;
+        const _ign_4 = _.session.send("Input.dispatchMouseEvent", params, &fbuf)?;
         * = _ign_4;
     }
 
@@ -161,8 +161,8 @@ pub struct Mouse {
         let fbuf: [1024]u8 = undefined;
         const params = std.fmt.bufPrint(
             &pbuf,
-            "{{\"type\":\"mouseWheel\",\"x\":{d:.1},\"y\":{d:.1},\"deltaX\":{d:.1},\"deltaY\":{d:.1}}}",
-            .{ _.x, _.y, delta_x, delta_y },
+            "{{\"type\":\"mouseWheel\",\"x\":{d:.1},\"y\":{d:.1},\"deltaX\":{d:.1},\"deltaY\":{d:.1},\"modifiers\":{d}}}",
+            .{ _.x, _.y, delta_x, delta_y, _.currentModifiers() },
         ) catch return PuppeteerError.BufferTooSmall;
         const _ign_5 = _.session.send("Input.dispatchMouseEvent", params, &fbuf)?;
         * = _ign_5;
