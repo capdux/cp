@@ -18,6 +18,7 @@ import { AriaRoleNode, AriaSnapshot } from "cap:cdp/aria";
 pub struct AriaSnapshotOptions {
     pub mode: []const u8 = "default",
     pub depth: i32 = -1,
+    pub boxes: bool = false,
 }
 
 pub struct AriaRefMapping {

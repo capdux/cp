@@ -19,7 +19,7 @@ import {
 import { USKeyboardLayout } from "cap:web/keyboard";
 import { PlaywrightError } from "./network";
 import { Selectors } from "./selectors";
-import { JSHandle, ElementHandle } from "./js_handle";
+import { JSHandle, ElementHandle, ScreenshotOptions } from "./js_handle";
 import { AriaSnapshot, AriaSnapshotOptions, AriaRefMapping, formatAriaSnapshotWithOptions, parseCdpAxNodesIntoSnapshot } from "./aria";
 import {
     ActionabilityState,
@@ -27,9 +27,60 @@ import {
     ActionabilityOptions,
     ActionabilityReport,
     ActionabilityEngine,
+    ElementBox,
 } from "./actionability";
 
 type LocVec16 = @Vector(16, u8);
+
+let g_last_strict_error_buf: [1024]u8 = undefined;
+let g_last_strict_error_len: usize = 0;
+
+pub fn lastStrictViolation(): []const u8 {
+    return g_last_strict_error_buf[0..g_last_strict_error_len];
+}
+
+fn unescapeJsonString(alloc: std.mem.Allocator, raw: []const u8): ([]u8)!PlaywrightError {
+    let out: std.ArrayList(u8) = .empty;
+    errdefer out.deinit(alloc);
+    let i: usize = 0;
+    while (i < raw.len) : (i += 1) {
+        if (raw[i] == '\\' && i + 1 < raw.len) {
+            i += 1;
+            const c = raw[i];
+            if (c == 'n') {
+                out.append(alloc, '\n') catch return PlaywrightError.OutOfMemory;
+            } else if (c == 'r') {
+                out.append(alloc, '\r') catch return PlaywrightError.OutOfMemory;
+            } else if (c == 't') {
+                out.append(alloc, '\t') catch return PlaywrightError.OutOfMemory;
+            } else if (c == '"' || c == '\\' || c == '/') {
+                out.append(alloc, c) catch return PlaywrightError.OutOfMemory;
+            } else if (c == 'b') {
+                out.append(alloc, 0x08) catch return PlaywrightError.OutOfMemory;
+            } else if (c == 'f') {
+                out.append(alloc, 0x0c) catch return PlaywrightError.OutOfMemory;
+            } else if (c == 'u' && i + 4 < raw.len) {
+                const hex_slice = raw[i + 1 .. i + 5];
+                const cp = std.fmt.parseInt(u21, hex_slice, 16) catch 0;
+                if (cp < 0x80) {
+                    out.append(alloc, cp as u8) catch return PlaywrightError.OutOfMemory;
+                } else {
+                    let utf8_buf: [4]u8 = undefined;
+                    const ulen = std.unicode.utf8Encode(cp, &utf8_buf) catch 0;
+                    if (ulen > 0) {
+                        out.appendSlice(alloc, utf8_buf[0..ulen]) catch return PlaywrightError.OutOfMemory;
+                    }
+                }
+                i += 4;
+            } else {
+                out.append(alloc, c) catch return PlaywrightError.OutOfMemory;
+            }
+        } else {
+            out.append(alloc, raw[i]) catch return PlaywrightError.OutOfMemory;
+        }
+    }
+    return out.toOwnedSlice(alloc) catch return PlaywrightError.OutOfMemory;
+}
 
 const LocatorTimespec = extern struct {
     tv_sec: isize = 0,
@@ -181,18 +232,29 @@ pub struct StrictOptions {
 }
 
 pub struct ByRoleOptions {
-    name: []const u8 = "",
-    exact: bool = false,
-    checked: bool? = null,
-    disabled: bool? = null,
-    pressed: bool? = null,
-    selected: bool? = null,
-    level: i32 = 0,
+    pub name: []const u8 = "",
+    pub exact: bool = false,
+    pub checked: bool? = null,
+    pub disabled: bool? = null,
+    pub pressed: bool? = null,
+    pub selected: bool? = null,
+    pub level: i32 = 0,
+    pub include_hidden: bool = false,
+    pub description: []const u8 = "",
 }
 
 pub struct LocatorOptions {
-    has_text: []const u8 = "",
-    has_not_text: []const u8 = "",
+    pub has_text: []const u8 = "",
+    pub has_not_text: []const u8 = "",
+    pub has: Locator? = null,
+    pub has_not: Locator? = null,
+    pub visible: bool? = null,
+}
+
+pub struct DropOptions {
+    pub files: []const []const u8 = &.{},
+    pub data_type: []const u8 = "text/plain",
+    pub data: []const u8 = "",
 }
 
 fn appendRaw(out_buf: []u8, pos: *usize, s: []const u8): void!PlaywrightError {
@@ -485,8 +547,26 @@ pub struct SelectorCompiler {
             const part = std.fmt.bufPrint(out_buf[pos..], "[disabled={s}]", .{ds}) catch return PlaywrightError.BufferTooSmall;
             pos += part.len;
         }
+        if (p := opts.pressed) {
+            const ps: []const u8 = if (p) "true" else "false";
+            const part = std.fmt.bufPrint(out_buf[pos..], "[pressed={s}]", .{ps}) catch return PlaywrightError.BufferTooSmall;
+            pos += part.len;
+        }
+        if (s := opts.selected) {
+            const ss: []const u8 = if (s) "true" else "false";
+            const part = std.fmt.bufPrint(out_buf[pos..], "[selected={s}]", .{ss}) catch return PlaywrightError.BufferTooSmall;
+            pos += part.len;
+        }
         if (opts.level > 0) {
             const part = std.fmt.bufPrint(out_buf[pos..], "[level={d}]", .{opts.level}) catch return PlaywrightError.BufferTooSmall;
+            pos += part.len;
+        }
+        if (opts.include_hidden) {
+            const part = std.fmt.bufPrint(out_buf[pos..], "[include-hidden=true]", .{}) catch return PlaywrightError.BufferTooSmall;
+            pos += part.len;
+        }
+        if (opts.description.len > 0) {
+            const part = std.fmt.bufPrint(out_buf[pos..], "[description=\"{s}\"]", .{opts.description}) catch return PlaywrightError.BufferTooSmall;
             pos += part.len;
         }
         return out_buf[0..pos];
@@ -518,7 +598,8 @@ pub struct SelectorCompiler {
     }
 
     pub static fn compileTestId(test_id: []const u8, out_buf: []u8): ([]const u8)!PlaywrightError {
-        return std.fmt.bufPrint(out_buf, "internal:testid=[data-testid=\"{s}\"]", .{test_id}) catch return PlaywrightError.BufferTooSmall;
+        const attr = Selectors.testIdAttribute();
+        return std.fmt.bufPrint(out_buf, "internal:testid=[{s}=\"{s}\"]", .{ attr, test_id }) catch return PlaywrightError.BufferTooSmall;
     }
 
     pub static fn chainSelector(base: []const u8, sub: []const u8, out_buf: []u8): ([]const u8)!PlaywrightError {
@@ -528,56 +609,128 @@ pub struct SelectorCompiler {
         return std.fmt.bufPrint(out_buf, "{s} >> {s}", .{ base, sub }) catch return PlaywrightError.BufferTooSmall;
     }
 
-    static fn splitCustomEnginePrefix(seg: []const u8): usize? {
+    static fn parseEnginePrefix(seg: []const u8): usize? {
         const eq = std.mem.indexOfScalar(u8, seg, '=') orelse return null;
         if (eq == 0) return null;
         const prefix = seg[0..eq];
+        const first = prefix[0];
+        if (!((first >= 'a' && first <= 'z') || (first >= 'A' && first <= 'Z') || first == '_')) return null;
         for (c of prefix) {
             const ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-';
             if (!ok) return null;
         }
-        if (Selectors.hasEngine(prefix)) return eq;
+        return eq;
+    }
+
+    static fn isKnownBuiltinEngine(prefix: []const u8): bool {
+        return std.mem.eql(u8, prefix, "css")
+            || std.mem.eql(u8, prefix, "xpath")
+            || std.mem.eql(u8, prefix, "text")
+            || std.mem.eql(u8, prefix, "id")
+            || std.mem.eql(u8, prefix, "role")
+            || std.mem.eql(u8, prefix, "aria-ref")
+            || std.mem.eql(u8, prefix, "nth")
+            || std.mem.eql(u8, prefix, "data-testid")
+            || std.mem.eql(u8, prefix, "data-test-id")
+            || std.mem.eql(u8, prefix, "data-test");
+    }
+
+    static fn stripCapturePrefix(seg: []const u8): ([]const u8)? {
+        if (seg.len > 2 && seg[0] == '*') {
+            const rest = seg[1..];
+            if (SelectorCompiler.parseEnginePrefix(rest) != null) {
+                return rest;
+            }
+        }
         return null;
     }
 
-    static fn isSimpleCssSegment(seg: []const u8): bool {
-        if (seg.len == 0) return false;
-        if (std.mem.startsWith(u8, seg, "internal:")) return false;
-        if (std.mem.startsWith(u8, seg, "text=")) return false;
-        if (std.mem.startsWith(u8, seg, "xpath=")) return false;
-        if (std.mem.startsWith(u8, seg, "//")) return false;
-        if (std.mem.startsWith(u8, seg, "nth=")) return false;
-        if (std.mem.startsWith(u8, seg, ":nth-match(")) return false;
-        if (std.mem.startsWith(u8, seg, "css=")) return true;
-        if (SelectorCompiler.splitCustomEnginePrefix(seg) != null) return false;
-        if (findTopLevelSubstr(seg, ":has-text(") != null) return false;
-        return true;
+    static fn isAutoXPath(seg: []const u8): bool {
+        if (std.mem.startsWith(u8, seg, "xpath=")) return true;
+        if (std.mem.startsWith(u8, seg, "//")) return true;
+        if (std.mem.eql(u8, seg, "..") || std.mem.startsWith(u8, seg, "../") || std.mem.startsWith(u8, seg, "./")) return true;
+        if (seg.len >= 3 && seg[0] == '(') {
+            let idx: usize = 0;
+            while (idx < seg.len && (seg[idx] == '(' || seg[idx] == ' ' || seg[idx] == '\t')) : (idx += 1) {}
+            if (idx < seg.len && seg[idx] == '/') return true;
+        }
+        return false;
+    }
+
+    static fn isAutoQuotedText(seg: []const u8): bool {
+        return seg.len >= 2 && ((seg[0] == '"' && seg[seg.len - 1] == '"') || (seg[0] == '\'' && seg[seg.len - 1] == '\''));
+    }
+
+    static fn emitCssQueryJs(css_raw: []const u8, root_expr: []const u8, out_buf: []u8, pos: *usize): void!PlaywrightError {
+        const css_trimmed = trimAscii(css_raw);
+        if (css_trimmed.len == 0) return PlaywrightError.InvalidSelector;
+        const has_leading_comb = css_trimmed[0] == '>' || css_trimmed[0] == '+' || css_trimmed[0] == '~';
+        let prefixed_buf: [1024]u8 = undefined;
+        let esc_buf: [2048]u8 = undefined;
+        const effective_css: []const u8 = if (has_leading_comb)
+            (std.fmt.bufPrint(&prefixed_buf, ":scope {s}", .{css_trimmed}) catch return PlaywrightError.BufferTooSmall)
+        else
+            css_trimmed;
+        const esc = escapeJsSingleQuoted(effective_css, &esc_buf)?;
+        if (has_leading_comb) {
+            appendRaw(out_buf, pos, "((r,sel)=>{const out=[];const add=e=>{if(e&&!out.includes(e))out.push(e);};if(r&&r.querySelectorAll){for(const e of r.querySelectorAll(sel))add(e);}if(r&&r.shadowRoot){for(const e of r.shadowRoot.querySelectorAll(sel))add(e);}return out;})(")?;
+        } else {
+            appendRaw(out_buf, pos, "((r,sel)=>{const out=[];const add=e=>{if(e&&!out.includes(e))out.push(e);};const visit=root=>{if(!root||!root.querySelectorAll)return;for(const e of root.querySelectorAll(sel))add(e);for(const e of root.querySelectorAll('*')){if(e.shadowRoot)visit(e.shadowRoot);}if(root.shadowRoot)visit(root.shadowRoot);};visit(r);return out;})(")?;
+        }
+        appendRaw(out_buf, pos, root_expr)?;
+        appendRaw(out_buf, pos, ",'")?;
+        appendRaw(out_buf, pos, esc)?;
+        appendRaw(out_buf, pos, "')")?;
+    }
+
+    static fn emitTextQueryJs(needle: []const u8, exact: bool, root_expr: []const u8, out_buf: []u8, pos: *usize): void!PlaywrightError {
+        let esc_buf: [1024]u8 = undefined;
+        const esc = escapeJsSingleQuoted(needle, &esc_buf)?;
+        appendRaw(out_buf, pos, "((r)=>{const norm=s=>(s||'').replace(/\\s+/g,' ').trim();const q=norm('")?;
+        appendRaw(out_buf, pos, esc)?;
+        appendRaw(out_buf, pos, "');const m=e=>{if(!e||e.nodeType!==1)return false;const t=e.tagName;if(t==='SCRIPT'||t==='STYLE'||t==='TITLE'||t==='NOSCRIPT')return false;const v=norm(e.textContent);return ")?;
+        if (exact) {
+            appendRaw(out_buf, pos, "v===q;")?;
+        } else {
+            appendRaw(out_buf, pos, "v.toLowerCase().includes(q.toLowerCase());")?;
+        }
+        appendRaw(out_buf, pos, "};const all=[];const collect=root=>{if(!root)return;if(root.nodeType===1)all.push(root);if(root.querySelectorAll){for(const e of root.querySelectorAll('*')){all.push(e);if(e.shadowRoot)collect(e.shadowRoot);}}if(root.shadowRoot)collect(root.shadowRoot);};collect(r);return all.filter(e=>m(e)&&!Array.from(e.children).some(m));})(")?;
+        appendRaw(out_buf, pos, root_expr)?;
+        appendRaw(out_buf, pos, ")")?;
     }
 
     static fn emitSegmentMatchesJs(seg_raw: []const u8, root_expr: []const u8, out_buf: []u8, pos: *usize): void!PlaywrightError {
-        const seg = trimAscii(seg_raw);
+        let seg = trimAscii(seg_raw);
         if (seg.len == 0) {
-            appendRaw(out_buf, pos, "[]")?;
-            return;
+            return PlaywrightError.InvalidSelector;
+        }
+        if (stripped := SelectorCompiler.stripCapturePrefix(seg)) {
+            seg = stripped;
         }
 
         let tmp_buf: [1024]u8 = undefined;
         let esc_buf: [1024]u8 = undefined;
 
-        // 0. Custom registered selector engine (<name>=<body>)
-        if (eq := SelectorCompiler.splitCustomEnginePrefix(seg)) {
-            const eng_name = seg[0..eq];
-            const eng_body = trimAscii(seg[eq + 1 ..]);
-            if (script := Selectors.findScript(eng_name)) {
-                const esc_body = escapeJsSingleQuoted(eng_body, &esc_buf)?;
-                appendRaw(out_buf, pos, "((r,q)=>{const f=(")?;
-                appendRaw(out_buf, pos, script)?;
-                appendRaw(out_buf, pos, ");const e=typeof f==='function'?f():f;if(e&&e.queryAll)return Array.from(e.queryAll(r,q)||[]);if(e&&e.query){const x=e.query(r,q);return x?[x]:[];}return [];})(")?;
-                appendRaw(out_buf, pos, root_expr)?;
-                appendRaw(out_buf, pos, ",'")?;
-                appendRaw(out_buf, pos, esc_body)?;
-                appendRaw(out_buf, pos, "')")?;
-                return;
+        // 0. Custom registered selector engine or unknown engine rejection (<name>=<body>)
+        if (!std.mem.startsWith(u8, seg, "internal:")) {
+            if (eq := SelectorCompiler.parseEnginePrefix(seg)) {
+                const eng_name = seg[0..eq];
+                const eng_body = trimAscii(seg[eq + 1 ..]);
+                if (Selectors.hasEngine(eng_name)) {
+                    if (script := Selectors.findScript(eng_name)) {
+                        const esc_body = escapeJsSingleQuoted(eng_body, &esc_buf)?;
+                        appendRaw(out_buf, pos, "((r,q)=>{const f=(")?;
+                        appendRaw(out_buf, pos, script)?;
+                        appendRaw(out_buf, pos, ");const e=typeof f==='function'?f():f;if(e&&e.queryAll)return Array.from(e.queryAll(r,q)||[]);if(e&&e.query){const x=e.query(r,q);return x?[x]:[];}return [];})(")?;
+                        appendRaw(out_buf, pos, root_expr)?;
+                        appendRaw(out_buf, pos, ",'")?;
+                        appendRaw(out_buf, pos, esc_body)?;
+                        appendRaw(out_buf, pos, "')")?;
+                        return;
+                    }
+                } else if (!SelectorCompiler.isKnownBuiltinEngine(eng_name)) {
+                    return PlaywrightError.InvalidSelector;
+                }
             }
         }
 
@@ -610,48 +763,63 @@ pub struct SelectorCompiler {
         // 2. css=<selector>
         if (std.mem.startsWith(u8, seg, "css=")) {
             const css_sel = trimAscii(seg[4..]);
-            const esc = escapeJsSingleQuoted(css_sel, &esc_buf)?;
-            appendRaw(out_buf, pos, "Array.from(")?;
-            appendRaw(out_buf, pos, root_expr)?;
-            appendRaw(out_buf, pos, ".querySelectorAll('")?;
-            appendRaw(out_buf, pos, esc)?;
-            appendRaw(out_buf, pos, "'))")?;
+            SelectorCompiler.emitCssQueryJs(css_sel, root_expr, out_buf, pos)?;
             return;
         }
 
-        // 3. text=<txt> (quoted exact match vs unquoted case-insensitive substring match)
-        if (std.mem.startsWith(u8, seg, "text=")) {
-            const raw_txt = trimAscii(seg[5..]);
+        // 2b. id=<value>
+        if (std.mem.startsWith(u8, seg, "id=")) {
+            const id_val = trimAscii(seg[3..]);
+            const needle = extractQuotedText(id_val, &tmp_buf)?;
+            const esc = escapeJsSingleQuoted(needle, &esc_buf)?;
+            appendRaw(out_buf, pos, "((r,v)=>{const out=[];const add=e=>{if(e&&!out.includes(e))out.push(e);};const visit=root=>{if(!root||!root.querySelectorAll)return;for(const e of root.querySelectorAll('[id]')){if(e.id===v)add(e);if(e.shadowRoot)visit(e.shadowRoot);}if(root.shadowRoot)visit(root.shadowRoot);};visit(r);return out;})(")?;
+            appendRaw(out_buf, pos, root_expr)?;
+            appendRaw(out_buf, pos, ",'")?;
+            appendRaw(out_buf, pos, esc)?;
+            appendRaw(out_buf, pos, "')")?;
+            return;
+        }
+
+        // 2c. data-testid=<val> / data-test-id=<val> / data-test=<val>
+        if (std.mem.startsWith(u8, seg, "data-testid=") || std.mem.startsWith(u8, seg, "data-test-id=") || std.mem.startsWith(u8, seg, "data-test=")) {
+            const eq = std.mem.indexOfScalar(u8, seg, '=') orelse 0;
+            const attr_name = seg[0..eq];
+            const val_raw = trimAscii(seg[eq + 1 ..]);
+            const needle = extractQuotedText(val_raw, &tmp_buf)?;
+            let attr_esc_buf: [64]u8 = undefined;
+            const esc_attr = escapeJsSingleQuoted(attr_name, &attr_esc_buf)?;
+            const esc_val = escapeJsSingleQuoted(needle, &esc_buf)?;
+            appendRaw(out_buf, pos, "((r,a,v)=>{const out=[];const add=e=>{if(e&&!out.includes(e))out.push(e);};const visit=root=>{if(!root||!root.querySelectorAll)return;for(const e of root.querySelectorAll('['+a+']')){if(e.getAttribute(a)===v)add(e);}for(const e of root.querySelectorAll('*')){if(e.shadowRoot)visit(e.shadowRoot);}if(root.shadowRoot)visit(root.shadowRoot);};visit(r);return out;})(")?;
+            appendRaw(out_buf, pos, root_expr)?;
+            appendRaw(out_buf, pos, ",'")?;
+            appendRaw(out_buf, pos, esc_attr)?;
+            appendRaw(out_buf, pos, "','")?;
+            appendRaw(out_buf, pos, esc_val)?;
+            appendRaw(out_buf, pos, "')")?;
+            return;
+        }
+
+        // 3. text=<txt> or auto-detected quoted text ("..." / '...')
+        if (std.mem.startsWith(u8, seg, "text=") || SelectorCompiler.isAutoQuotedText(seg)) {
+            const raw_txt = if (std.mem.startsWith(u8, seg, "text=")) trimAscii(seg[5..]) else seg;
             if (raw_txt.len == 0) {
                 appendRaw(out_buf, pos, "[]")?;
                 return;
             }
-            const is_quoted = raw_txt.len >= 2 && ((raw_txt[0] == '"' && raw_txt[raw_txt.len - 1] == '"') || (raw_txt[0] == '\'' && raw_txt[raw_txt.len - 1] == '\''));
+            const is_quoted = SelectorCompiler.isAutoQuotedText(raw_txt);
             const needle = extractQuotedText(raw_txt, &tmp_buf)?;
-            const esc = escapeJsSingleQuoted(needle, &esc_buf)?;
-            appendRaw(out_buf, pos, "((r)=>{const m=e=>")?;
-            if (is_quoted) {
-                appendRaw(out_buf, pos, "(e.textContent||'').trim()==='")?;
-                appendRaw(out_buf, pos, esc)?;
-                appendRaw(out_buf, pos, "'")?;
-            } else {
-                appendRaw(out_buf, pos, "(e.textContent||'').toLowerCase().includes('")?;
-                appendRaw(out_buf, pos, esc)?;
-                appendRaw(out_buf, pos, "'.toLowerCase())")?;
-            }
-            appendRaw(out_buf, pos, ";return Array.from(r.querySelectorAll('*')).filter(e=>e.tagName!=='SCRIPT'&&e.tagName!=='STYLE'&&m(e)&&!Array.from(e.children).some(m));})(")?;
-            appendRaw(out_buf, pos, root_expr)?;
-            appendRaw(out_buf, pos, ")")?;
+            SelectorCompiler.emitTextQueryJs(needle, is_quoted, root_expr, out_buf, pos)?;
             return;
         }
 
-        // 4. xpath=<expr> or //...
-        if (std.mem.startsWith(u8, seg, "xpath=") || std.mem.startsWith(u8, seg, "//")) {
+        // 4. xpath=<expr>, //..., .., ../..., ./..., or (//...)
+        if (SelectorCompiler.isAutoXPath(seg)) {
             const xp = if (std.mem.startsWith(u8, seg, "xpath=")) trimAscii(seg[6..]) else seg;
+            if (xp.len == 0) return PlaywrightError.InvalidSelector;
             const esc = escapeJsSingleQuoted(xp, &esc_buf)?;
-            appendRaw(out_buf, pos, "((r)=>{const s=document.evaluate('")?;
+            appendRaw(out_buf, pos, "((r)=>{let xp='")?;
             appendRaw(out_buf, pos, esc)?;
-            appendRaw(out_buf, pos, "',r,null,XPathResult.ORDERED_NODE_SNAPSHOT_TYPE,null),a=[];for(let i=0;i<s.snapshotLength;i++)a.push(s.snapshotItem(i));return a;})(")?;
+            appendRaw(out_buf, pos, "';if(r&&r.nodeType===1&&xp.startsWith('/'))xp='.'+xp;const d=(r&&r.ownerDocument)||r||document;const s=d.evaluate(xp,r,null,XPathResult.ORDERED_NODE_SNAPSHOT_TYPE,null),a=[];for(let i=0;i<s.snapshotLength;i++){const it=s.snapshotItem(i);if(it&&it.nodeType===1)a.push(it);}return a;})(")?;
             appendRaw(out_buf, pos, root_expr)?;
             appendRaw(out_buf, pos, ")")?;
             return;
@@ -671,16 +839,25 @@ pub struct SelectorCompiler {
             return;
         }
 
-        // 5. internal:testid=[data-testid="..."] (quote-safe via getAttribute comparison)
-        if (std.mem.startsWith(u8, seg, "internal:testid=[data-testid=\"") && seg.len >= 32) {
-            const inner = seg[30 .. seg.len - 2];
-            const esc = escapeJsSingleQuoted(inner, &esc_buf)?;
-            appendRaw(out_buf, pos, "Array.from(")?;
-            appendRaw(out_buf, pos, root_expr)?;
-            appendRaw(out_buf, pos, ".querySelectorAll('[data-testid]')).filter(e=>e.getAttribute('data-testid')==='")?;
-            appendRaw(out_buf, pos, esc)?;
-            appendRaw(out_buf, pos, "')")?;
-            return;
+        // 5. internal:testid=[<attr>="..."] (supports custom Selectors.testIdAttribute() and open Shadow DOM)
+        if (std.mem.startsWith(u8, seg, "internal:testid=[") && seg[seg.len - 1] == ']') {
+            const inner = seg[17 .. seg.len - 1];
+            if (eq_pos := std.mem.indexOfScalar(u8, inner, '=')) {
+                const attr_name = trimAscii(inner[0..eq_pos]);
+                const val_raw = trimAscii(inner[eq_pos + 1 ..]);
+                const needle = extractQuotedText(val_raw, &tmp_buf)?;
+                let attr_esc_buf: [128]u8 = undefined;
+                const esc_attr = escapeJsSingleQuoted(attr_name, &attr_esc_buf)?;
+                const esc_val = escapeJsSingleQuoted(needle, &esc_buf)?;
+                appendRaw(out_buf, pos, "((r,a,v)=>{const out=[];const add=e=>{if(e&&!out.includes(e))out.push(e);};const visit=root=>{if(!root||!root.querySelectorAll)return;for(const e of root.querySelectorAll('['+a+']')){if(e.getAttribute(a)===v)add(e);}for(const e of root.querySelectorAll('*')){if(e.shadowRoot)visit(e.shadowRoot);}if(root.shadowRoot)visit(root.shadowRoot);};visit(r);return out;})(")?;
+                appendRaw(out_buf, pos, root_expr)?;
+                appendRaw(out_buf, pos, ",'")?;
+                appendRaw(out_buf, pos, esc_attr)?;
+                appendRaw(out_buf, pos, "','")?;
+                appendRaw(out_buf, pos, esc_val)?;
+                appendRaw(out_buf, pos, "')")?;
+                return;
+            }
         }
 
         // 5b. internal:text="..."[s]
@@ -692,24 +869,11 @@ pub struct SelectorCompiler {
                 rest = rest[0 .. rest.len - 1];
             }
             const needle = extractQuotedText(rest, &tmp_buf)?;
-            const esc = escapeJsSingleQuoted(needle, &esc_buf)?;
-            appendRaw(out_buf, pos, "((r)=>{const m=e=>")?;
-            if (exact) {
-                appendRaw(out_buf, pos, "(e.textContent||'').trim()==='")?;
-                appendRaw(out_buf, pos, esc)?;
-                appendRaw(out_buf, pos, "'")?;
-            } else {
-                appendRaw(out_buf, pos, "(e.textContent||'').toLowerCase().includes('")?;
-                appendRaw(out_buf, pos, esc)?;
-                appendRaw(out_buf, pos, "'.toLowerCase())")?;
-            }
-            appendRaw(out_buf, pos, ";return Array.from(r.querySelectorAll('*')).filter(e=>e.tagName!=='SCRIPT'&&e.tagName!=='STYLE'&&m(e)&&!Array.from(e.children).some(m));})(")?;
-            appendRaw(out_buf, pos, root_expr)?;
-            appendRaw(out_buf, pos, ")")?;
+            SelectorCompiler.emitTextQueryJs(needle, exact, root_expr, out_buf, pos)?;
             return;
         }
 
-        // 5c. internal:label="..."[s] (resolves <label for=...>, wrapped <label><input>, and [aria-label])
+        // 5c. internal:label="..."[s] (resolves <label for=...>, wrapped <label><input>, [aria-label], and [aria-labelledby])
         if (std.mem.startsWith(u8, seg, "internal:label=")) {
             let rest = trimAscii(seg[15..]);
             let exact = false;
@@ -719,15 +883,15 @@ pub struct SelectorCompiler {
             }
             const needle = extractQuotedText(rest, &tmp_buf)?;
             const esc = escapeJsSingleQuoted(needle, &esc_buf)?;
-            appendRaw(out_buf, pos, "((r)=>{const q='")?;
+            appendRaw(out_buf, pos, "((r)=>{const norm=s=>(s||'').replace(/\\s+/g,' ').trim();const q=norm('")?;
             appendRaw(out_buf, pos, esc)?;
-            appendRaw(out_buf, pos, "';const m=s=>")?;
+            appendRaw(out_buf, pos, "');const m=s=>")?;
             if (exact) {
-                appendRaw(out_buf, pos, "(s||'').trim()===q")?;
+                appendRaw(out_buf, pos, "norm(s)===q")?;
             } else {
-                appendRaw(out_buf, pos, "(s||'').toLowerCase().includes(q.toLowerCase())")?;
+                appendRaw(out_buf, pos, "norm(s).toLowerCase().includes(q.toLowerCase())")?;
             }
-            appendRaw(out_buf, pos, ";const out=[];const add=e=>{if(e&&!out.includes(e))out.push(e);};for(const lb of r.querySelectorAll('label')){if(m(lb.textContent)){const fid=lb.getAttribute('for');if(fid){const doc=r.ownerDocument||r;add(doc.getElementById(fid));}else{add(lb.querySelector('input,textarea,select,button'));}}}for(const el of r.querySelectorAll('[aria-label]')){if(m(el.getAttribute('aria-label')))add(el);}return out;})(")?;
+            appendRaw(out_buf, pos, ";const out=[];const add=e=>{if(e&&!out.includes(e))out.push(e);};const doc=r.ownerDocument||r;for(const lb of r.querySelectorAll('label')){if(m(lb.textContent)){const fid=lb.getAttribute('for');if(fid){add(doc.getElementById(fid));}else{add(lb.querySelector('input,textarea,select,button'));}}}for(const el of r.querySelectorAll('[aria-label]')){if(m(el.getAttribute('aria-label')))add(el);}for(const el of r.querySelectorAll('[aria-labelledby]')){const ids=(el.getAttribute('aria-labelledby')||'').trim().split(/\\s+/);const txt=ids.map(id=>{const ref=doc.getElementById(id);return ref?(ref.textContent||''):'';}).join(' ');if(m(txt))add(el);}return out;})(")?;
             appendRaw(out_buf, pos, root_expr)?;
             appendRaw(out_buf, pos, ")")?;
             return;
@@ -780,7 +944,6 @@ pub struct SelectorCompiler {
             const attrs = if (br_idx < spec.len) spec[br_idx..] else "";
             const esc_role = escapeJsSingleQuoted(role_name, &esc_buf)?;
 
-            // Parse optional [name="..."s|i], [checked=true|false], [disabled=true|false], [level=N]
             let want_name: []const u8 = "";
             let name_exact = false;
             if (npos := std.mem.indexOf(u8, attrs, "[name=\"")) {
@@ -795,23 +958,46 @@ pub struct SelectorCompiler {
             let esc_name_buf: [512]u8 = undefined;
             const esc_name = escapeJsSingleQuoted(want_name, &esc_name_buf)?;
 
+            let want_desc: []const u8 = "";
+            if (dpos := std.mem.indexOf(u8, attrs, "[description=\"")) {
+                const after_d = attrs[dpos + 14 ..];
+                if (end_dq := std.mem.indexOfScalar(u8, after_d, '"')) {
+                    want_desc = after_d[0..end_dq];
+                }
+            }
+            let esc_desc_buf: [512]u8 = undefined;
+            const esc_desc = escapeJsSingleQuoted(want_desc, &esc_desc_buf)?;
+
             const want_checked_true = std.mem.indexOf(u8, attrs, "[checked=true]") != null;
             const want_checked_false = std.mem.indexOf(u8, attrs, "[checked=false]") != null;
             const want_disabled_true = std.mem.indexOf(u8, attrs, "[disabled=true]") != null;
             const want_disabled_false = std.mem.indexOf(u8, attrs, "[disabled=false]") != null;
+            const want_pressed_true = std.mem.indexOf(u8, attrs, "[pressed=true]") != null;
+            const want_pressed_false = std.mem.indexOf(u8, attrs, "[pressed=false]") != null;
+            const want_selected_true = std.mem.indexOf(u8, attrs, "[selected=true]") != null;
+            const want_selected_false = std.mem.indexOf(u8, attrs, "[selected=false]") != null;
+            const include_hidden = std.mem.indexOf(u8, attrs, "[include-hidden=true]") != null;
 
             appendRaw(out_buf, pos, "((r)=>{const rn='")?;
             appendRaw(out_buf, pos, esc_role)?;
-            appendRaw(out_buf, pos, "'.toLowerCase();const map={button:'button,input[type=button],input[type=submit],input[type=reset],[role=button]',link:'a[href],[role=link]',textbox:'input:not([type]),input[type=text],input[type=email],input[type=search],input[type=tel],input[type=url],textarea,[role=textbox]',checkbox:'input[type=checkbox],[role=checkbox]',radio:'input[type=radio],[role=radio]',heading:'h1,h2,h3,h4,h5,h6,[role=heading]',combobox:'select,[role=combobox]',listitem:'li,[role=listitem]',list:'ul,ol,[role=list]',img:'img,[role=img]',navigation:'nav,[role=navigation]',main:'main,[role=main]',dialog:'dialog,[role=dialog]'};const sel=map[rn]||('[role=\"'+rn+'\"]');let a=Array.from(r.querySelectorAll(sel));")?;
+            appendRaw(out_buf, pos, "'.toLowerCase();const map={button:'button,input[type=button],input[type=submit],input[type=reset],[role=button]',link:'a[href],[role=link]',textbox:'input:not([type]),input[type=text],input[type=email],input[type=search],input[type=tel],input[type=url],textarea,[role=textbox]',checkbox:'input[type=checkbox],[role=checkbox]',radio:'input[type=radio],[role=radio]',heading:'h1,h2,h3,h4,h5,h6,[role=heading]',combobox:'select,[role=combobox]',listitem:'li,[role=listitem]',list:'ul,ol,[role=list]',img:'img,[role=img]',navigation:'nav,[role=navigation]',main:'main,[role=main]',dialog:'dialog,[role=dialog]'};const sel=map[rn]||('[role=\"'+rn+'\"]');let a=[];const add=e=>{if(e&&!a.includes(e))a.push(e);};const visit=root=>{if(!root||!root.querySelectorAll)return;for(const e of root.querySelectorAll(sel))add(e);for(const e of root.querySelectorAll('*')){if(e.shadowRoot)visit(e.shadowRoot);}if(root.shadowRoot)visit(root.shadowRoot);};visit(r);")?;
+            if (!include_hidden) {
+                appendRaw(out_buf, pos, "a=a.filter(e=>{if(e.getAttribute('aria-hidden')==='true')return false;const st=getComputedStyle(e);return st.display!=='none'&&st.visibility!=='hidden';});")?;
+            }
             if (want_name.len > 0) {
                 appendRaw(out_buf, pos, "const wn='")?;
                 appendRaw(out_buf, pos, esc_name)?;
-                appendRaw(out_buf, pos, "';a=a.filter(e=>{const acc=(e.getAttribute('aria-label')||e.textContent||e.value||e.getAttribute('alt')||e.getAttribute('title')||'').trim();return ")?;
+                appendRaw(out_buf, pos, "';const doc=r.ownerDocument||r;a=a.filter(e=>{let lbl=e.getAttribute('aria-label')||'';if(!lbl&&e.hasAttribute('aria-labelledby')){lbl=(e.getAttribute('aria-labelledby')||'').trim().split(/\\s+/).map(id=>{const ref=doc.getElementById(id);return ref?(ref.textContent||''):'';}).join(' ');}const acc=(lbl||e.textContent||e.value||e.getAttribute('alt')||e.getAttribute('title')||'').replace(/\\s+/g,' ').trim();return ")?;
                 if (name_exact) {
                     appendRaw(out_buf, pos, "acc===wn;});")?;
                 } else {
                     appendRaw(out_buf, pos, "acc.toLowerCase().includes(wn.toLowerCase());});")?;
                 }
+            }
+            if (want_desc.len > 0) {
+                appendRaw(out_buf, pos, "const wd='")?;
+                appendRaw(out_buf, pos, esc_desc)?;
+                appendRaw(out_buf, pos, "';const doc2=r.ownerDocument||r;a=a.filter(e=>{let d=e.getAttribute('aria-description')||'';if(!d&&e.hasAttribute('aria-describedby')){d=(e.getAttribute('aria-describedby')||'').trim().split(/\\s+/).map(id=>{const ref=doc2.getElementById(id);return ref?(ref.textContent||''):'';}).join(' ');}return d.replace(/\\s+/g,' ').trim().toLowerCase().includes(wd.toLowerCase());});")?;
             }
             if (want_checked_true) {
                 appendRaw(out_buf, pos, "a=a.filter(e=>Boolean(e.checked)||e.getAttribute('aria-checked')==='true');")?;
@@ -822,6 +1008,16 @@ pub struct SelectorCompiler {
                 appendRaw(out_buf, pos, "a=a.filter(e=>Boolean(e.disabled)||e.getAttribute('aria-disabled')==='true');")?;
             } else if (want_disabled_false) {
                 appendRaw(out_buf, pos, "a=a.filter(e=>!e.disabled&&e.getAttribute('aria-disabled')!=='true');")?;
+            }
+            if (want_pressed_true) {
+                appendRaw(out_buf, pos, "a=a.filter(e=>e.getAttribute('aria-pressed')==='true');")?;
+            } else if (want_pressed_false) {
+                appendRaw(out_buf, pos, "a=a.filter(e=>e.getAttribute('aria-pressed')!=='true');")?;
+            }
+            if (want_selected_true) {
+                appendRaw(out_buf, pos, "a=a.filter(e=>Boolean(e.selected)||e.getAttribute('aria-selected')==='true');")?;
+            } else if (want_selected_false) {
+                appendRaw(out_buf, pos, "a=a.filter(e=>!e.selected&&e.getAttribute('aria-selected')!=='true');")?;
             }
             appendRaw(out_buf, pos, "return a;})(")?;
             appendRaw(out_buf, pos, root_expr)?;
@@ -848,27 +1044,35 @@ pub struct SelectorCompiler {
                 const base_sel: []const u8 = if (base_raw.len > 0) base_raw else "*";
                 const arg_raw = seg[open_idx + 1 .. close_idx];
                 const needle = extractQuotedText(arg_raw, &tmp_buf)?;
-                let base_esc_buf: [512]u8 = undefined;
-                const esc_base = escapeJsSingleQuoted(base_sel, &base_esc_buf)?;
                 const esc_needle = escapeJsSingleQuoted(needle, &esc_buf)?;
-                appendRaw(out_buf, pos, "Array.from(")?;
-                appendRaw(out_buf, pos, root_expr)?;
-                appendRaw(out_buf, pos, ".querySelectorAll('")?;
-                appendRaw(out_buf, pos, esc_base)?;
-                appendRaw(out_buf, pos, "')).filter(e=>(e.textContent||'').toLowerCase().includes('")?;
+                appendRaw(out_buf, pos, "(")?;
+                SelectorCompiler.emitCssQueryJs(base_sel, root_expr, out_buf, pos)?;
+                appendRaw(out_buf, pos, ").filter(e=>(e.textContent||'').replace(/\\s+/g,' ').toLowerCase().includes('")?;
                 appendRaw(out_buf, pos, esc_needle)?;
                 appendRaw(out_buf, pos, "'.toLowerCase()))")?;
                 return;
             }
         }
 
-        // 8. Standard CSS selector
-        const esc = escapeJsSingleQuoted(seg, &esc_buf)?;
-        appendRaw(out_buf, pos, "Array.from(")?;
-        appendRaw(out_buf, pos, root_expr)?;
-        appendRaw(out_buf, pos, ".querySelectorAll('")?;
-        appendRaw(out_buf, pos, esc)?;
-        appendRaw(out_buf, pos, "'))")?;
+        // 8. Standard CSS selector (pierces open Shadow DOM & supports leading combinators)
+        SelectorCompiler.emitCssQueryJs(seg, root_expr, out_buf, pos)?;
+    }
+
+    static fn emitSubChainJs(sub_sel: []const u8, start_root_expr: []const u8, out_buf: []u8, pos: *usize): void!PlaywrightError {
+        let sub_segs: [16][]const u8 = undefined;
+        const sub_count = splitChainSegments(sub_sel, &sub_segs);
+        if (sub_count == 0) {
+            appendRaw(out_buf, pos, "[]")?;
+            return;
+        }
+        appendRaw(out_buf, pos, "((cur)=>{")?;
+        let si: usize = 0;
+        while (si < sub_count) : (si += 1) {
+            SelectorCompiler.emitChainStepJs(sub_segs[si], out_buf, pos)?;
+        }
+        appendRaw(out_buf, pos, "return cur;})([")?;
+        appendRaw(out_buf, pos, start_root_expr)?;
+        appendRaw(out_buf, pos, "])")?;
     }
 
     static fn emitChainStepJs(seg_raw: []const u8, out_buf: []u8, pos: *usize): void!PlaywrightError {
@@ -904,13 +1108,13 @@ pub struct SelectorCompiler {
             }
         }
 
-        // Filter steps produced by Locator.filter()
+        // Filter steps produced by Locator.filter() / and_() / or_()
         if (std.mem.startsWith(u8, seg, "internal:has-text=")) {
             let tmp_buf: [512]u8 = undefined;
             let esc_buf: [1024]u8 = undefined;
             const needle = extractQuotedText(seg[18..], &tmp_buf)?;
             const esc = escapeJsSingleQuoted(needle, &esc_buf)?;
-            appendRaw(out_buf, pos, "cur=cur.filter(e=>(e.textContent||'').toLowerCase().includes('")?;
+            appendRaw(out_buf, pos, "cur=cur.filter(e=>(e.textContent||'').replace(/\\s+/g,' ').toLowerCase().includes('")?;
             appendRaw(out_buf, pos, esc)?;
             appendRaw(out_buf, pos, "'.toLowerCase()));")?;
             return;
@@ -920,9 +1124,47 @@ pub struct SelectorCompiler {
             let esc_buf: [1024]u8 = undefined;
             const needle = extractQuotedText(seg[22..], &tmp_buf)?;
             const esc = escapeJsSingleQuoted(needle, &esc_buf)?;
-            appendRaw(out_buf, pos, "cur=cur.filter(e=>!(e.textContent||'').toLowerCase().includes('")?;
+            appendRaw(out_buf, pos, "cur=cur.filter(e=>!(e.textContent||'').replace(/\\s+/g,' ').toLowerCase().includes('")?;
             appendRaw(out_buf, pos, esc)?;
             appendRaw(out_buf, pos, "'.toLowerCase()));")?;
+            return;
+        }
+        if (std.mem.startsWith(u8, seg, "internal:has=")) {
+            let tmp_buf: [1024]u8 = undefined;
+            const sub_sel = extractQuotedText(seg[13..], &tmp_buf)?;
+            appendRaw(out_buf, pos, "cur=cur.filter(__e=>")?;
+            SelectorCompiler.emitSubChainJs(sub_sel, "__e", out_buf, pos)?;
+            appendRaw(out_buf, pos, ".length>0);")?;
+            return;
+        }
+        if (std.mem.startsWith(u8, seg, "internal:has-not=")) {
+            let tmp_buf: [1024]u8 = undefined;
+            const sub_sel = extractQuotedText(seg[17..], &tmp_buf)?;
+            appendRaw(out_buf, pos, "cur=cur.filter(__e=>")?;
+            SelectorCompiler.emitSubChainJs(sub_sel, "__e", out_buf, pos)?;
+            appendRaw(out_buf, pos, ".length===0);")?;
+            return;
+        }
+        if (std.mem.eql(u8, seg, "internal:visible=true") || std.mem.eql(u8, seg, "internal:visible=false")) {
+            const want_vis = std.mem.eql(u8, seg, "internal:visible=true");
+            appendRaw(out_buf, pos, "cur=cur.filter(__e=>{const __v=(()=>{if(!__e||!__e.isConnected)return false;const st=getComputedStyle(__e);if(!st||st.visibility==='hidden'||st.visibility==='collapse'||st.display==='none')return false;for(let p=__e.parentElement;p;p=p.parentElement){if(p.tagName==='DETAILS'&&!p.open){const fs=Array.from(p.children).find(c=>c.tagName==='SUMMARY');if(!fs||(__e!==fs&&!fs.contains(__e)))return false;}}const rs=__e.getClientRects();for(let i=0;i<rs.length;i++){if(rs[i].width>0&&rs[i].height>0)return true;}const br=__e.getBoundingClientRect();return br.width>0&&br.height>0;})();return ")?;
+            appendRaw(out_buf, pos, if (want_vis) "__v;});" else "!__v;});")?;
+            return;
+        }
+        if (std.mem.startsWith(u8, seg, "internal:and=")) {
+            let tmp_buf: [1024]u8 = undefined;
+            const other_sel = extractQuotedText(seg[13..], &tmp_buf)?;
+            appendRaw(out_buf, pos, "{const __other=")?;
+            SelectorCompiler.emitSubChainJs(other_sel, "document", out_buf, pos)?;
+            appendRaw(out_buf, pos, ";cur=cur.filter(__e=>__other.includes(__e));}")?;
+            return;
+        }
+        if (std.mem.startsWith(u8, seg, "internal:or=")) {
+            let tmp_buf: [1024]u8 = undefined;
+            const other_sel = extractQuotedText(seg[12..], &tmp_buf)?;
+            appendRaw(out_buf, pos, "{const __other=")?;
+            SelectorCompiler.emitSubChainJs(other_sel, "document", out_buf, pos)?;
+            appendRaw(out_buf, pos, ";for(const __x of __other){if(!cur.includes(__x))cur.push(__x);}}")?;
             return;
         }
 
@@ -932,6 +1174,36 @@ pub struct SelectorCompiler {
         appendRaw(out_buf, pos, "){if(!n.includes(x))n.push(x);}}cur=n;}")?;
     }
 
+    static fn emitFullChainSteps(segs: []const []const u8, out_buf: []u8, pos: *usize): void!PlaywrightError {
+        let cap_idx: usize? = null;
+        let idx: usize = 0;
+        while (idx < segs.len) : (idx += 1) {
+            if (SelectorCompiler.stripCapturePrefix(segs[idx]) != null) {
+                cap_idx = idx;
+                break;
+            }
+        }
+        if (ci := cap_idx) {
+            if (ci + 1 < segs.len) {
+                let i: usize = 0;
+                while (i <= ci) : (i += 1) {
+                    SelectorCompiler.emitChainStepJs(segs[i], out_buf, pos)?;
+                }
+                appendRaw(out_buf, pos, "cur=cur.filter(__cap=>((cur)=>{")?;
+                i = ci + 1;
+                while (i < segs.len) : (i += 1) {
+                    SelectorCompiler.emitChainStepJs(segs[i], out_buf, pos)?;
+                }
+                appendRaw(out_buf, pos, "return cur.length>0;})([__cap]));")?;
+                return;
+            }
+        }
+        let i: usize = 0;
+        while (i < segs.len) : (i += 1) {
+            SelectorCompiler.emitChainStepJs(segs[i], out_buf, pos)?;
+        }
+    }
+
     /// Compile a Playwright selector into a DOM query-all expression (`els` array) for Runtime.evaluate.
     pub static fn toJsQueryAllExpression(selector: []const u8, action_js: []const u8, out_buf: []u8): ([]const u8)!PlaywrightError {
         let segs: [16][]const u8 = undefined;
@@ -939,13 +1211,10 @@ pub struct SelectorCompiler {
         let pos: usize = 0;
 
         if (seg_count == 0) {
-            appendRaw(out_buf, &pos, "(() => { const els = []; ")?;
-            appendRaw(out_buf, &pos, action_js)?;
-            appendRaw(out_buf, &pos, " })()")?;
-            return out_buf[0..pos];
+            return PlaywrightError.InvalidSelector;
         }
 
-        if (seg_count == 1 && !std.mem.startsWith(u8, segs[0], "nth=")) {
+        if (seg_count == 1 && !std.mem.startsWith(u8, segs[0], "nth=") && !std.mem.startsWith(u8, segs[0], "internal:has") && !std.mem.startsWith(u8, segs[0], "internal:visible=") && !std.mem.startsWith(u8, segs[0], "internal:and=") && !std.mem.startsWith(u8, segs[0], "internal:or=")) {
             appendRaw(out_buf, &pos, "(() => { const els = ")?;
             SelectorCompiler.emitSegmentMatchesJs(segs[0], "document", out_buf, &pos)?;
             appendRaw(out_buf, &pos, "; ")?;
@@ -955,10 +1224,7 @@ pub struct SelectorCompiler {
         }
 
         appendRaw(out_buf, &pos, "(() => { let cur = [document]; ")?;
-        let i: usize = 0;
-        while (i < seg_count) : (i += 1) {
-            SelectorCompiler.emitChainStepJs(segs[i], out_buf, &pos)?;
-        }
+        SelectorCompiler.emitFullChainSteps(segs[0..seg_count], out_buf, &pos)?;
         appendRaw(out_buf, &pos, " const els = cur; ")?;
         appendRaw(out_buf, &pos, action_js)?;
         appendRaw(out_buf, &pos, " })()")?;
@@ -972,55 +1238,21 @@ pub struct SelectorCompiler {
         let pos: usize = 0;
 
         if (seg_count == 0) {
-            appendRaw(out_buf, &pos, "(() => { const el = null; ")?;
+            return PlaywrightError.InvalidSelector;
+        }
+
+        if (seg_count == 1 && !std.mem.startsWith(u8, segs[0], "nth=") && !std.mem.startsWith(u8, segs[0], "internal:has") && !std.mem.startsWith(u8, segs[0], "internal:visible=") && !std.mem.startsWith(u8, segs[0], "internal:and=") && !std.mem.startsWith(u8, segs[0], "internal:or=")) {
+            appendRaw(out_buf, &pos, "(() => { const el = (")?;
+            SelectorCompiler.emitSegmentMatchesJs(segs[0], "document", out_buf, &pos)?;
+            appendRaw(out_buf, &pos, ")[0] || null; ")?;
             appendRaw(out_buf, &pos, action_js)?;
             appendRaw(out_buf, &pos, " })()")?;
             return out_buf[0..pos];
         }
 
-        if (seg_count == 1) {
-            const seg = segs[0];
-            let esc_buf: [1024]u8 = undefined;
-
-            // Unified native engine for all internal:*, role=* and aria-ref=* selectors
-            if (std.mem.startsWith(u8, seg, "internal:") || std.mem.startsWith(u8, seg, "role=") || std.mem.startsWith(u8, seg, "aria-ref=")) {
-                appendRaw(out_buf, &pos, "(() => { const el = (")?;
-                SelectorCompiler.emitSegmentMatchesJs(seg, "document", out_buf, &pos)?;
-                appendRaw(out_buf, &pos, ")[0] || null; ")?;
-                appendRaw(out_buf, &pos, action_js)?;
-                appendRaw(out_buf, &pos, " })()")?;
-                return out_buf[0..pos];
-            }
-
-            // Fast path: pure CSS or css=<sel>
-            if (SelectorCompiler.isSimpleCssSegment(seg)) {
-                const css_sel = if (std.mem.startsWith(u8, seg, "css=")) trimAscii(seg[4..]) else seg;
-                const esc = escapeJsSingleQuoted(css_sel, &esc_buf)?;
-                appendRaw(out_buf, &pos, "(() => { const el = document.querySelector('")?;
-                appendRaw(out_buf, &pos, esc)?;
-                appendRaw(out_buf, &pos, "'); ")?;
-                appendRaw(out_buf, &pos, action_js)?;
-                appendRaw(out_buf, &pos, " })()")?;
-                return out_buf[0..pos];
-            }
-
-            // Single extended segment (text=, xpath=, //, :has-text, :nth-match)
-            if (!std.mem.startsWith(u8, seg, "nth=")) {
-                appendRaw(out_buf, &pos, "(() => { const el = (")?;
-                SelectorCompiler.emitSegmentMatchesJs(seg, "document", out_buf, &pos)?;
-                appendRaw(out_buf, &pos, ")[0] || null; ")?;
-                appendRaw(out_buf, &pos, action_js)?;
-                appendRaw(out_buf, &pos, " })()")?;
-                return out_buf[0..pos];
-            }
-        }
-
         // Chained selector (`>>`) or filter/nth selector
         appendRaw(out_buf, &pos, "(() => { let cur = [document]; ")?;
-        let i: usize = 0;
-        while (i < seg_count) : (i += 1) {
-            SelectorCompiler.emitChainStepJs(segs[i], out_buf, &pos)?;
-        }
+        SelectorCompiler.emitFullChainSteps(segs[0..seg_count], out_buf, &pos)?;
         appendRaw(out_buf, &pos, " const el = cur[0] || null; ")?;
         appendRaw(out_buf, &pos, action_js)?;
         appendRaw(out_buf, &pos, " })()")?;
@@ -1032,7 +1264,7 @@ pub struct Locator {
     endpoint: *CdpEndpoint = undefined,
     session_id: []const u8 = "",
     default_timeout_ms: u32 = 30000,
-    selector_buf: [512]u8 = undefined,
+    selector_buf: [2048]u8 = undefined,
     selector_len: usize = 0,
     description_buf: [256]u8 = undefined,
     description_len: usize = 0,
@@ -1049,7 +1281,7 @@ pub struct Locator {
             default_timeout_ms: default_timeout_ms,
             selector_len: 0,
         };
-        const copy_len = if (selector_str.len <= 512) selector_str.len else 512;
+        const copy_len = if (selector_str.len <= 2048) selector_str.len else 2048;
         @memcpy(loc.selector_buf[0..copy_len], selector_str[0..copy_len]);
         loc.selector_len = copy_len;
         return loc;
@@ -1057,6 +1289,10 @@ pub struct Locator {
 
     pub fn selector(): []const u8 {
         return _.selector_buf[0.._.selector_len];
+    }
+
+    pub fn toString(): []const u8 {
+        return _.selector();
     }
 
     pub fn description(): []const u8 {
@@ -1100,6 +1336,26 @@ pub struct Locator {
         return next;
     }
 
+    pub fn locatorFrom(sub: Locator): Locator {
+        return _.locator(sub.selector());
+    }
+
+    pub fn and_(other: Locator): Locator {
+        let esc_buf: [1024]u8 = undefined;
+        const esc = escapeJsonStr(other.selector(), &esc_buf);
+        let tmp: [1152]u8 = undefined;
+        const part = std.fmt.bufPrint(&tmp, "internal:and=\"{s}\"", .{esc}) catch return _.*;
+        return _.locator(part);
+    }
+
+    pub fn or_(other: Locator): Locator {
+        let esc_buf: [1024]u8 = undefined;
+        const esc = escapeJsonStr(other.selector(), &esc_buf);
+        let tmp: [1152]u8 = undefined;
+        const part = std.fmt.bufPrint(&tmp, "internal:or=\"{s}\"", .{esc}) catch return _.*;
+        return _.locator(part);
+    }
+
     pub fn first(): Locator {
         return _.locator("nth=0");
     }
@@ -1114,6 +1370,16 @@ pub struct Locator {
         return _.locator(part);
     }
 
+    pub fn all(alloc: std.mem.Allocator): ([]Locator)!PlaywrightError {
+        const n = _.count()?;
+        let out = alloc.alloc(Locator, n) catch return PlaywrightError.OutOfMemory;
+        let i: usize = 0;
+        while (i < n) : (i += 1) {
+            out[i] = _.nth(i as i32);
+        }
+        return out;
+    }
+
     pub fn filter(opts: LocatorOptions): Locator {
         let next = Locator{
             endpoint: _.endpoint,
@@ -1124,18 +1390,43 @@ pub struct Locator {
         @memcpy(next.selector_buf[0.._.selector_len], _.selector_buf[0.._.selector_len]);
 
         if (opts.has_text.len > 0) {
-            let tmp: [256]u8 = undefined;
-            const part = std.fmt.bufPrint(&tmp, "internal:has-text=\"{s}\"", .{opts.has_text}) catch "";
+            let esc_buf: [512]u8 = undefined;
+            const esc = escapeJsonStr(opts.has_text, &esc_buf);
+            let tmp: [640]u8 = undefined;
+            const part = std.fmt.bufPrint(&tmp, "internal:has-text=\"{s}\"", .{esc}) catch "";
             if (part.len > 0) {
                 next = next.locator(part);
             }
         }
         if (opts.has_not_text.len > 0) {
-            let tmp: [256]u8 = undefined;
-            const part = std.fmt.bufPrint(&tmp, "internal:has-not-text=\"{s}\"", .{opts.has_not_text}) catch "";
+            let esc_buf: [512]u8 = undefined;
+            const esc = escapeJsonStr(opts.has_not_text, &esc_buf);
+            let tmp: [640]u8 = undefined;
+            const part = std.fmt.bufPrint(&tmp, "internal:has-not-text=\"{s}\"", .{esc}) catch "";
             if (part.len > 0) {
                 next = next.locator(part);
             }
+        }
+        if (h := opts.has) {
+            let esc_buf: [1024]u8 = undefined;
+            const esc = escapeJsonStr(h.selector(), &esc_buf);
+            let tmp: [1152]u8 = undefined;
+            const part = std.fmt.bufPrint(&tmp, "internal:has=\"{s}\"", .{esc}) catch "";
+            if (part.len > 0) {
+                next = next.locator(part);
+            }
+        }
+        if (hn := opts.has_not) {
+            let esc_buf: [1024]u8 = undefined;
+            const esc = escapeJsonStr(hn.selector(), &esc_buf);
+            let tmp: [1152]u8 = undefined;
+            const part = std.fmt.bufPrint(&tmp, "internal:has-not=\"{s}\"", .{esc}) catch "";
+            if (part.len > 0) {
+                next = next.locator(part);
+            }
+        }
+        if (vis := opts.visible) {
+            next = next.locator(if (vis) "internal:visible=true" else "internal:visible=false");
         }
         return next;
     }
@@ -1144,11 +1435,11 @@ pub struct Locator {
         if (_.selector_len == 0) return PlaywrightError.InvalidSelector;
         if (_.endpoint.state != CdpConnectionState.Connected) return PlaywrightError.NotConnected;
 
-        let js_buf: [4096]u8 = undefined;
+        let js_buf: [8192]u8 = undefined;
         const expr = SelectorCompiler.toJsQueryExpression(_.selector(), action_js, &js_buf)?;
 
-        let params_buf: [6144]u8 = undefined;
-        let frame_buf: [8192]u8 = undefined;
+        let params_buf: [12288]u8 = undefined;
+        let frame_buf: [16384]u8 = undefined;
         const next_id = _.endpoint.next_id;
         const req = RuntimeDomain.evaluate(
             next_id,
@@ -1180,7 +1471,9 @@ pub struct Locator {
         };
 
         if (resp := _.endpoint.takeResponse(cmd_id)) {
-            if (resp.is_error) return PlaywrightError.ProtocolError;
+            if (resp.is_error || CdpFrameScanner.extractTopLevelField(resp.result_json, "exceptionDetails", false) != null) {
+                return PlaywrightError.ProtocolError;
+            }
             return resp.result_json;
         }
         return "{}";
@@ -1188,7 +1481,22 @@ pub struct Locator {
 
     fn enforceStrict(): void!PlaywrightError {
         const n = _.count()?;
-        if (n > 1) return PlaywrightError.ProtocolError;
+        if (n > 1) {
+            const alloc = std.heap.page_allocator;
+            const summary = _.evaluateAll(
+                alloc,
+                "els => els.slice(0, 5).map((e, i) => (i + 1) + ') <' + (e.tagName || '').toLowerCase() + (e.id ? ' id=\"' + e.id + '\"' : '') + (e.className && typeof e.className === 'string' ? ' class=\"' + e.className + '\"' : '') + '>' + (e.textContent || '').replace(/\\s+/g, ' ').trim().slice(0, 40)).join('\\n    ')",
+            ) catch null;
+            defer if (s := summary) alloc.free(s);
+            const sum_str: []const u8 = summary orelse "";
+            const msg = std.fmt.bufPrint(
+                &g_last_strict_error_buf,
+                "strict mode violation: locator('{s}') resolved to {d} elements:\n    {s}",
+                .{ _.selector(), n, sum_str },
+            ) catch g_last_strict_error_buf[0..0];
+            g_last_strict_error_len = msg.len;
+            return PlaywrightError.ProtocolError;
+        }
     }
 
     pub fn waitFor(opts: WaitForOptions): void!PlaywrightError {
@@ -1198,8 +1506,8 @@ pub struct Locator {
         const pred_js: []const u8 = switch (opts.state) {
             WaitForState.Attached => "return Boolean(el);",
             WaitForState.Detached => "return !el;",
-            WaitForState.Visible => "return Boolean(el && el.isConnected && getComputedStyle(el).visibility !== 'hidden' && getComputedStyle(el).display !== 'none' && (el.offsetWidth > 0 || el.offsetHeight > 0 || el.getClientRects().length > 0));",
-            WaitForState.Hidden => "return !el || !el.isConnected || getComputedStyle(el).visibility === 'hidden' || getComputedStyle(el).display === 'none' || (el.offsetWidth === 0 && el.offsetHeight === 0 && el.getClientRects().length === 0);",
+            WaitForState.Visible => "if (!el || !el.isConnected) return false; const st = getComputedStyle(el); if (!st || st.visibility === 'hidden' || st.visibility === 'collapse' || st.display === 'none') return false; for (let p = el.parentElement; p; p = p.parentElement) { if (p.tagName === 'DETAILS' && !p.open) { const fs = Array.from(p.children).find(c => c.tagName === 'SUMMARY'); if (!fs || (el !== fs && !fs.contains(el))) return false; } } const rs = el.getClientRects(); for (let i = 0; i < rs.length; i++) { if (rs[i].width > 0 && rs[i].height > 0) return true; } const br = el.getBoundingClientRect(); return br.width > 0 && br.height > 0;",
+            WaitForState.Hidden => "return !el || !el.isConnected || getComputedStyle(el).visibility === 'hidden' || getComputedStyle(el).display === 'none' || el.offsetWidth === 0 || el.offsetHeight === 0;",
         };
 
         let elapsed_ms: u32 = 0;
@@ -1220,9 +1528,129 @@ pub struct Locator {
         }
     }
 
+    fn dispatchMouse(event_type: []const u8, x: f64, y: f64, button: []const u8, click_count: i32): void!PlaywrightError {
+        let params_buf: [256]u8 = undefined;
+        let frame_buf: [512]u8 = undefined;
+        const req = InputDomain.dispatchMouseEvent(
+            _.endpoint.next_id,
+            _.session_id,
+            InputMouseEventParams{
+                event_type: event_type,
+                x: x,
+                y: y,
+                button: button,
+                click_count: click_count,
+            },
+            &params_buf,
+        ) catch return PlaywrightError.BufferTooSmall;
+        const cmd_id = _.endpoint.sendCommand(_.session_id, req.method, req.params_json, &frame_buf) catch return PlaywrightError.ProtocolError;
+        const resp = _.endpoint.takeResponse(cmd_id);
+        * = resp;
+    }
+
+    fn resolveActionPoint(opts: ActionabilityOptions, require_enabled: bool): ActionabilityReport!PlaywrightError {
+        if (opts.strict) {
+            _.enforceStrict()?;
+        }
+        let report = ActionabilityReport{
+            state: ActionabilityState.Pending,
+            attempts: 0,
+            box: ElementBox{},
+            scrolled: false,
+            hit_target_ok: false,
+            trial_only: opts.trial,
+            error_message: "",
+        };
+
+        let probe_buf: [2048]u8 = undefined;
+        const scroll_js: []const u8 = if (opts.scroll_into_view && !opts.force)
+            "if (typeof el.scrollIntoView === 'function') el.scrollIntoView({block:'center',inline:'center',behavior:'instant'});"
+        else
+            "";
+        const hit_js: []const u8 = if (opts.check_hit_target && !opts.force)
+            "let rt = el.getRootNode ? el.getRootNode() : document; let hit = (rt && rt.elementFromPoint) ? rt.elementFromPoint(cx, cy) : document.elementFromPoint(cx, cy); while (hit && hit.shadowRoot && hit !== el && !el.contains(hit)) { const inn = hit.shadowRoot.elementFromPoint(cx, cy); if (!inn || inn === hit) break; hit = inn; } if (!hit || (hit !== el && !el.contains(hit))) return 'OBSCURED';"
+        else
+            "";
+        const dis_js: []const u8 = if (require_enabled && !opts.force)
+            "if (el.disabled || el.getAttribute('aria-disabled') === 'true') return 'DISABLED'; for (let p = el.parentElement; p; p = p.parentElement) { if (p.tagName === 'BUTTON' && p.disabled) return 'DISABLED'; if (p.tagName === 'FIELDSET' && p.disabled) { const fl = Array.from(p.children).find(c => c.tagName === 'LEGEND'); if (!fl || (el !== fl && !fl.contains(el))) return 'DISABLED'; } }"
+        else
+            "";
+        const vis_js: []const u8 = if (!opts.force)
+            "const st = getComputedStyle(el); if (!st || st.visibility === 'hidden' || st.visibility === 'collapse' || st.display === 'none') return 'NOT_VISIBLE'; for (let p = el.parentElement; p; p = p.parentElement) { if (p.tagName === 'DETAILS' && !p.open) { const fs = Array.from(p.children).find(c => c.tagName === 'SUMMARY'); if (!fs || (el !== fs && !fs.contains(el))) return 'NOT_VISIBLE'; } } const r0 = el.getBoundingClientRect(); if (r0.width <= 0 || r0.height <= 0) return 'NOT_VISIBLE';"
+        else
+            "";
+
+        const probe_js = std.fmt.bufPrint(
+            &probe_buf,
+            "if (!el || !el.isConnected) return 'DETACHED'; {s} {s} {s} const r = el.getBoundingClientRect(); const px = {d:.2}; const py = {d:.2}; const cx = px >= 0 ? (r.left + px) : (r.left + r.width / 2); const cy = py >= 0 ? (r.top + py) : (r.top + r.height / 2); {s} return 'OK:' + r.x + ',' + r.y + ',' + r.width + ',' + r.height + ',' + cx + ',' + cy;",
+            .{ vis_js, dis_js, scroll_js, opts.position_x, opts.position_y, hit_js },
+        ) catch return PlaywrightError.BufferTooSmall;
+
+        let elapsed_ms: u32 = 0;
+        let attempts: u32 = 0;
+        while (true) {
+            attempts += 1;
+            const res = _.evalSelectorAction(probe_js)?;
+            report.attempts = attempts;
+            if (result_obj := CdpFrameScanner.extractTopLevelField(res, "result", false)) {
+                if (val := CdpFrameScanner.extractTopLevelField(result_obj, "value", true)) {
+                    if (std.mem.startsWith(u8, val, "OK:")) {
+                        const nums = val[3..];
+                        let parts: [6]f64 = .{ 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 };
+                        let idx: usize = 0;
+                        let start: usize = 0;
+                        let i: usize = 0;
+                        while (i <= nums.len && idx < 6) : (i += 1) {
+                            if (i == nums.len || nums[i] == ',') {
+                                parts[idx] = std.fmt.parseFloat(f64, nums[start..i]) catch 0.0;
+                                idx += 1;
+                                start = i + 1;
+                            }
+                        }
+                        report.box = ElementBox{
+                            x: parts[0],
+                            y: parts[1],
+                            width: parts[2],
+                            height: parts[3],
+                        };
+                        report.scrolled = opts.scroll_into_view && !opts.force;
+                        report.hit_target_ok = true;
+                        report.state = ActionabilityState.Done;
+                        return report;
+                    }
+                    if (elapsed_ms >= opts.timeout_ms || _.endpoint.transport_fn == null) {
+                        if (std.mem.eql(u8, val, "DETACHED")) {
+                            report.state = ActionabilityState.NotConnected;
+                            report.error_message = "Element is not attached to the DOM";
+                        } else if (std.mem.eql(u8, val, "DISABLED")) {
+                            report.state = ActionabilityState.Timeout;
+                            report.error_message = "Element is disabled";
+                        } else if (std.mem.eql(u8, val, "OBSCURED")) {
+                            report.state = ActionabilityState.Timeout;
+                            report.error_message = "Element is obscured by another element";
+                        } else {
+                            report.state = ActionabilityState.Timeout;
+                            report.error_message = "Element is not visible";
+                        }
+                        return report;
+                    }
+                    const rem = opts.timeout_ms - elapsed_ms;
+                    const step: u32 = if (rem < 25) rem else 25;
+                    sleepMs(step);
+                    elapsed_ms += step;
+                    continue;
+                }
+            }
+            report.scrolled = opts.scroll_into_view && !opts.force;
+            report.hit_target_ok = true;
+            report.state = ActionabilityState.Done;
+            return report;
+        }
+    }
+
     pub fn click(): void!PlaywrightError {
-        _.waitFor(.{ state: WaitForState.Visible, timeout_ms: _.default_timeout_ms })?;
-        * = _.evalSelectorAction("if (!el) return false; el.click(); return true;")?;
+        const _rep = _.clickWithOptions(ActionabilityOptions{ timeout_ms: _.default_timeout_ms })?;
+        * = _rep;
     }
 
     pub fn fill(value: []const u8): void!PlaywrightError {
@@ -1323,6 +1751,33 @@ pub struct Locator {
         }
     }
 
+    pub fn pressSequentially(text: []const u8): void!PlaywrightError {
+        if (_.endpoint.state != CdpConnectionState.Connected) return PlaywrightError.NotConnected;
+        _.waitFor(.{ state: WaitForState.Visible, timeout_ms: _.default_timeout_ms })?;
+        if (_.selector_len > 0) {
+            * = _.evalSelectorAction("if (el && el.focus) el.focus(); return true;")?;
+        }
+        let i: usize = 0;
+        while (i < text.len) : (i += 1) {
+            const ch_slice = text[i .. i + 1];
+            const b = text[i];
+            const is_upper = b >= 'A' && b <= 'Z';
+            const resolved = USKeyboardLayout.resolve(ch_slice, is_upper);
+            const send_text = if (resolved.text.len > 0) resolved.text else ch_slice;
+            const mods: i32 = if (is_upper) 8 else 0;
+            _.dispatchKey("keyDown", resolved.key, resolved.code, send_text, mods)?;
+            _.dispatchKey("keyUp", resolved.key, resolved.code, "", mods)?;
+        }
+    }
+
+    pub fn typeText(text: []const u8): void!PlaywrightError {
+        return _.pressSequentially(text);
+    }
+
+    pub fn type_(text: []const u8): void!PlaywrightError {
+        return _.pressSequentially(text);
+    }
+
     pub fn check(): void!PlaywrightError {
         _.waitFor(.{ state: WaitForState.Visible, timeout_ms: _.default_timeout_ms })?;
         * = _.evalSelectorAction("if (!el) return false; if (!el.checked) el.click(); return true;")?;
@@ -1346,40 +1801,200 @@ pub struct Locator {
     }
 
     pub fn dragTo(target: Locator): void!PlaywrightError {
+        return _.dropWithOptions(target, DropOptions{});
+    }
+
+    pub fn drop(target: Locator): void!PlaywrightError {
+        return _.dropWithOptions(target, DropOptions{});
+    }
+
+    pub fn dropWithOptions(target: Locator, opts: DropOptions): void!PlaywrightError {
         if (_.endpoint.state != CdpConnectionState.Connected) return PlaywrightError.NotConnected;
         const src_sel = _.selector();
         const tgt_sel = target.selector();
-        if (src_sel.len == 0 || tgt_sel.len == 0) return PlaywrightError.InvalidSelector;
-        let src_esc_buf: [512]u8 = undefined;
-        let tgt_esc_buf: [512]u8 = undefined;
-        const src_esc = escapeJsSingleQuoted(src_sel, &src_esc_buf)?;
-        const tgt_esc = escapeJsSingleQuoted(tgt_sel, &tgt_esc_buf)?;
-        let expr_buf: [2048]u8 = undefined;
-        const expr = std.fmt.bufPrint(
-            &expr_buf,
-            "(() => {{ const s = document.querySelector('{s}'); const t = document.querySelector('{s}'); if (!s || !t) return false; const dt = new DataTransfer(); s.dispatchEvent(new DragEvent('dragstart', {{bubbles:true,cancelable:true,dataTransfer:dt}})); t.dispatchEvent(new DragEvent('dragenter', {{bubbles:true,cancelable:true,dataTransfer:dt}})); t.dispatchEvent(new DragEvent('dragover', {{bubbles:true,cancelable:true,dataTransfer:dt}})); t.dispatchEvent(new DragEvent('drop', {{bubbles:true,cancelable:true,dataTransfer:dt}})); s.dispatchEvent(new DragEvent('dragend', {{bubbles:true,cancelable:true,dataTransfer:dt}})); return true; }})()",
-            .{ src_esc, tgt_esc },
+        if (tgt_sel.len == 0) return PlaywrightError.InvalidSelector;
+
+        const alloc = std.heap.page_allocator;
+        let js: std.ArrayList(u8) = .empty;
+        defer js.deinit(alloc);
+
+        let src_expr_buf: [4096]u8 = undefined;
+        let tgt_expr_buf: [4096]u8 = undefined;
+        const tgt_expr = SelectorCompiler.toJsQueryExpression(tgt_sel, "return el;", &tgt_expr_buf)?;
+
+        js.appendSlice(alloc, "(() => { const t = ") catch return PlaywrightError.OutOfMemory;
+        js.appendSlice(alloc, tgt_expr) catch return PlaywrightError.OutOfMemory;
+        js.appendSlice(alloc, "; if (!t) return false; ") catch return PlaywrightError.OutOfMemory;
+
+        if (src_sel.len > 0) {
+            const src_expr = SelectorCompiler.toJsQueryExpression(src_sel, "return el;", &src_expr_buf)?;
+            js.appendSlice(alloc, "const s = ") catch return PlaywrightError.OutOfMemory;
+            js.appendSlice(alloc, src_expr) catch return PlaywrightError.OutOfMemory;
+            js.appendSlice(alloc, "; ") catch return PlaywrightError.OutOfMemory;
+        } else {
+            js.appendSlice(alloc, "const s = null; ") catch return PlaywrightError.OutOfMemory;
+        }
+
+        js.appendSlice(alloc, "const dt = new DataTransfer(); ") catch return PlaywrightError.OutOfMemory;
+        if (opts.data.len > 0) {
+            let dt_esc_buf: [256]u8 = undefined;
+            let data_esc_buf: [2048]u8 = undefined;
+            const dt_type = if (opts.data_type.len > 0) opts.data_type else "text/plain";
+            const esc_type = escapeJsSingleQuoted(dt_type, &dt_esc_buf)?;
+            const esc_data = escapeJsSingleQuoted(opts.data, &data_esc_buf)?;
+            js.appendSlice(alloc, "dt.setData('") catch return PlaywrightError.OutOfMemory;
+            js.appendSlice(alloc, esc_type) catch return PlaywrightError.OutOfMemory;
+            js.appendSlice(alloc, "','") catch return PlaywrightError.OutOfMemory;
+            js.appendSlice(alloc, esc_data) catch return PlaywrightError.OutOfMemory;
+            js.appendSlice(alloc, "'); ") catch return PlaywrightError.OutOfMemory;
+        }
+        for (fpath of opts.files) {
+            const base_name = if (slash := std.mem.lastIndexOfScalar(u8, fpath, '/')) fpath[slash + 1 ..] else fpath;
+            let name_esc_buf: [256]u8 = undefined;
+            const esc_name = escapeJsSingleQuoted(base_name, &name_esc_buf)?;
+            const file_bytes = std.fs.cwd().readFileAlloc(alloc, fpath, 1024 * 1024) catch null;
+            if (fb := file_bytes) {
+                defer alloc.free(fb);
+                const enc_len = std.base64.standard.Encoder.calcSize(fb.len);
+                const b64_buf = alloc.alloc(u8, enc_len) catch return PlaywrightError.OutOfMemory;
+                defer alloc.free(b64_buf);
+                const b64 = std.base64.standard.Encoder.encode(b64_buf, fb);
+                js.appendSlice(alloc, "{ const bin = atob('") catch return PlaywrightError.OutOfMemory;
+                js.appendSlice(alloc, b64) catch return PlaywrightError.OutOfMemory;
+                js.appendSlice(alloc, "'); const arr = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i); dt.items.add(new File([arr], '") catch return PlaywrightError.OutOfMemory;
+                js.appendSlice(alloc, esc_name) catch return PlaywrightError.OutOfMemory;
+                js.appendSlice(alloc, "', { type: 'application/octet-stream' })); } ") catch return PlaywrightError.OutOfMemory;
+            } else {
+                js.appendSlice(alloc, "dt.items.add(new File([''], '") catch return PlaywrightError.OutOfMemory;
+                js.appendSlice(alloc, esc_name) catch return PlaywrightError.OutOfMemory;
+                js.appendSlice(alloc, "', { type: 'application/octet-stream' })); ") catch return PlaywrightError.OutOfMemory;
+            }
+        }
+        js.appendSlice(alloc, "if (s) s.dispatchEvent(new DragEvent('dragstart', {bubbles:true,cancelable:true,dataTransfer:dt})); t.dispatchEvent(new DragEvent('dragenter', {bubbles:true,cancelable:true,dataTransfer:dt})); t.dispatchEvent(new DragEvent('dragover', {bubbles:true,cancelable:true,dataTransfer:dt})); t.dispatchEvent(new DragEvent('drop', {bubbles:true,cancelable:true,dataTransfer:dt})); if (s) s.dispatchEvent(new DragEvent('dragend', {bubbles:true,cancelable:true,dataTransfer:dt})); return true; })()") catch return PlaywrightError.OutOfMemory;
+
+        const dyn_params = alloc.alloc(u8, js.items.len * 6 + 256) catch return PlaywrightError.OutOfMemory;
+        defer alloc.free(dyn_params);
+        const req = RuntimeDomain.evaluate(
+            _.endpoint.next_id,
+            _.session_id,
+            RuntimeEvaluateParams{
+                expression: js.items,
+                return_by_value: true,
+                await_promise: true,
+                user_gesture: true,
+            },
+            dyn_params,
         ) catch return PlaywrightError.BufferTooSmall;
-        let params_buf: [3072]u8 = undefined;
-        let frame_buf: [4096]u8 = undefined;
+        const fbuf = alloc.alloc(u8, req.params_json.len + 256) catch return PlaywrightError.OutOfMemory;
+        defer alloc.free(fbuf);
+        const cid = _.endpoint.sendCommand(_.session_id, req.method, req.params_json, fbuf) catch return PlaywrightError.ProtocolError;
+        if (resp := _.endpoint.takeResponse(cid)) {
+            if (resp.is_error || CdpFrameScanner.extractTopLevelField(resp.result_json, "exceptionDetails", false) != null) {
+                return PlaywrightError.ProtocolError;
+            }
+        }
+    }
+
+    pub fn setInputFiles(files: []const []const u8): void!PlaywrightError {
+        if (_.selector_len == 0) return PlaywrightError.InvalidSelector;
+        if (_.endpoint.state != CdpConnectionState.Connected) return PlaywrightError.NotConnected;
+
+        const alloc = std.heap.page_allocator;
+        let js_buf: [8192]u8 = undefined;
+        const expr = SelectorCompiler.toJsQueryExpression(
+            _.selector(),
+            "if (!el) return null; if (el.tagName === 'INPUT' && el.type === 'file') return el; if (el.tagName === 'LABEL') { if (el.control && el.control.tagName === 'INPUT' && el.control.type === 'file') return el.control; const inp = el.querySelector('input[type=file]'); if (inp) return inp; } return el;",
+            &js_buf,
+        )?;
+
+        const dyn_params = alloc.alloc(u8, expr.len * 6 + 256) catch return PlaywrightError.OutOfMemory;
+        defer alloc.free(dyn_params);
         const req = RuntimeDomain.evaluate(
             _.endpoint.next_id,
             _.session_id,
             RuntimeEvaluateParams{
                 expression: expr,
-                return_by_value: true,
+                return_by_value: false,
                 await_promise: true,
                 user_gesture: true,
             },
-            &params_buf,
+            dyn_params,
         ) catch return PlaywrightError.BufferTooSmall;
-        const cid = _.endpoint.sendCommand(_.session_id, req.method, req.params_json, &frame_buf) catch return PlaywrightError.ProtocolError;
-        const _r = _.endpoint.takeResponse(cid);
-        * = _r;
-    }
+        const fbuf = alloc.alloc(u8, req.params_json.len + 256) catch return PlaywrightError.OutOfMemory;
+        defer alloc.free(fbuf);
 
-    pub fn drop(target: Locator): void!PlaywrightError {
-        return _.dragTo(target);
+        const eval_cid = _.endpoint.sendCommand(_.session_id, req.method, req.params_json, fbuf) catch return PlaywrightError.ProtocolError;
+        let oid_buf: [256]u8 = undefined;
+        let oid_len: usize = 0;
+        if (resp := _.endpoint.takeResponse(eval_cid)) {
+            if (resp.is_error || CdpFrameScanner.extractTopLevelField(resp.result_json, "exceptionDetails", false) != null) {
+                return PlaywrightError.ProtocolError;
+            }
+            if (result_obj := CdpFrameScanner.extractTopLevelField(resp.result_json, "result", false)) {
+                if (oid := CdpFrameScanner.extractTopLevelField(result_obj, "objectId", true)) {
+                    const n = if (oid.len <= oid_buf.len) oid.len else oid_buf.len;
+                    @memcpy(oid_buf[0..n], oid[0..n]);
+                    oid_len = n;
+                }
+            }
+        }
+        if (oid_len == 0) return PlaywrightError.TargetNotFound;
+        const oid = oid_buf[0..oid_len];
+
+        let desc_params_buf: [512]u8 = undefined;
+        const desc_params = std.fmt.bufPrint(&desc_params_buf, "{{\"objectId\":\"{s}\",\"depth\":0}}", .{oid}) catch return PlaywrightError.BufferTooSmall;
+        let desc_fbuf: [768]u8 = undefined;
+        let backend_id: i64 = 0;
+        if (desc_cid := _.endpoint.sendCommand(_.session_id, "DOM.describeNode", desc_params, &desc_fbuf) catch null) {
+            if (desc_resp := _.endpoint.takeResponse(desc_cid)) {
+                if (!desc_resp.is_error) {
+                    if (node_obj := CdpFrameScanner.extractTopLevelField(desc_resp.result_json, "node", false)) {
+                        if (bid_raw := CdpFrameScanner.extractTopLevelField(node_obj, "backendNodeId", false)) {
+                            if (bid := CdpFrameScanner.parseFastI64(bid_raw)) {
+                                backend_id = bid;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        let set_params: std.ArrayList(u8) = .empty;
+        defer set_params.deinit(alloc);
+        let head_buf: [128]u8 = undefined;
+        const head = if (backend_id != 0)
+            (std.fmt.bufPrint(&head_buf, "{{\"backendNodeId\":{d},\"files\":[", .{backend_id}) catch return PlaywrightError.BufferTooSmall)
+        else
+            (std.fmt.bufPrint(&head_buf, "{{\"objectId\":\"{s}\",\"files\":[", .{oid}) catch return PlaywrightError.BufferTooSmall);
+        set_params.appendSlice(alloc, head) catch return PlaywrightError.OutOfMemory;
+        let fi: usize = 0;
+        while (fi < files.len) : (fi += 1) {
+            if (fi > 0) set_params.append(alloc, ',') catch return PlaywrightError.OutOfMemory;
+            let esc_buf: [1024]u8 = undefined;
+            const esc_f = escapeJsonStr(files[fi], &esc_buf);
+            set_params.append(alloc, '"') catch return PlaywrightError.OutOfMemory;
+            set_params.appendSlice(alloc, esc_f) catch return PlaywrightError.OutOfMemory;
+            set_params.append(alloc, '"') catch return PlaywrightError.OutOfMemory;
+        }
+        set_params.appendSlice(alloc, "]}") catch return PlaywrightError.OutOfMemory;
+
+        const set_fbuf = alloc.alloc(u8, set_params.items.len + 256) catch return PlaywrightError.OutOfMemory;
+        defer alloc.free(set_fbuf);
+        const set_cid = _.endpoint.sendCommand(_.session_id, "DOM.setFileInputFiles", set_params.items, set_fbuf) catch return PlaywrightError.ProtocolError;
+        let set_err = false;
+        if (set_resp := _.endpoint.takeResponse(set_cid)) {
+            if (set_resp.is_error) set_err = true;
+        }
+
+        let rel_params_buf: [512]u8 = undefined;
+        if (rel_params := std.fmt.bufPrint(&rel_params_buf, "{{\"objectId\":\"{s}\"}}", .{oid}) catch null) {
+            let rel_fbuf: [768]u8 = undefined;
+            if (rel_cid := _.endpoint.sendCommand(_.session_id, "Runtime.releaseObject", rel_params, &rel_fbuf) catch null) {
+                const _rr = _.endpoint.takeResponse(rel_cid);
+                * = _rr;
+            }
+        }
+        if (set_err) return PlaywrightError.ProtocolError;
     }
 
     pub fn getByRole(role: []const u8, opts: ByRoleOptions): Locator {
@@ -1477,20 +2092,28 @@ pub struct Locator {
             if (val := CdpFrameScanner.extractTopLevelField(result_obj, "value", false)) {
                 return std.mem.eql(u8, val, "true");
             }
+            return false;
         }
-        return false;
+        return true;
     }
 
     pub fn hover(): void!PlaywrightError {
-        return _.hoverWithOptions(StrictOptions{});
+        return _.hoverWithOptions(ActionabilityOptions{ timeout_ms: _.default_timeout_ms });
     }
 
-    pub fn hoverWithOptions(opts: StrictOptions): void!PlaywrightError {
-        if (opts.strict) {
-            _.enforceStrict()?;
+    pub fn hoverWithOptions(opts: ActionabilityOptions): void!PlaywrightError {
+        const report = _.resolveActionPoint(opts, false)?;
+        if (report.state != ActionabilityState.Done) {
+            if (report.state == ActionabilityState.NotConnected) {
+                return PlaywrightError.TargetNotFound;
+            }
+            return PlaywrightError.Timeout;
         }
-        _.waitFor(.{ state: WaitForState.Visible, timeout_ms: opts.timeout_ms, strict: opts.strict })?;
-        * = _.evalSelectorAction("if (!el) return false; el.dispatchEvent(new MouseEvent('mouseover', {bubbles:true})); el.dispatchEvent(new MouseEvent('mousemove', {bubbles:true})); return true;")?;
+        if (!opts.trial) {
+            const cx = if (opts.position_x >= 0.0) report.box.x + opts.position_x else report.box.centerX();
+            const cy = if (opts.position_y >= 0.0) report.box.y + opts.position_y else report.box.centerY();
+            _.dispatchMouse("mouseMoved", cx, cy, "none", 0)?;
+        }
     }
 
     pub fn dispatchEvent(event_type: []const u8, event_init_json: []const u8): void!PlaywrightError {
@@ -1527,17 +2150,24 @@ pub struct Locator {
         const res = _.evalSelectorAction("return el ? (el.textContent || '') : '';")?;
         if (result_obj := CdpFrameScanner.extractTopLevelField(res, "result", false)) {
             if (val := CdpFrameScanner.extractTopLevelField(result_obj, "value", true)) {
-                return alloc.dupe(u8, val) catch return PlaywrightError.OutOfMemory;
+                return unescapeJsonString(alloc, val);
             }
         }
         return alloc.dupe(u8, "") catch return PlaywrightError.OutOfMemory;
     }
 
     pub fn innerText(alloc: std.mem.Allocator): ([]u8)!PlaywrightError {
+        return _.innerTextWithOptions(alloc, StrictOptions{});
+    }
+
+    pub fn innerTextWithOptions(alloc: std.mem.Allocator, opts: StrictOptions): ([]u8)!PlaywrightError {
+        if (opts.strict) {
+            _.enforceStrict()?;
+        }
         const res = _.evalSelectorAction("return el ? (el.innerText || '') : '';")?;
         if (result_obj := CdpFrameScanner.extractTopLevelField(res, "result", false)) {
             if (val := CdpFrameScanner.extractTopLevelField(result_obj, "value", true)) {
-                return alloc.dupe(u8, val) catch return PlaywrightError.OutOfMemory;
+                return unescapeJsonString(alloc, val);
             }
         }
         return alloc.dupe(u8, "") catch return PlaywrightError.OutOfMemory;
@@ -1567,18 +2197,20 @@ pub struct Locator {
         if (result_obj := CdpFrameScanner.extractTopLevelField(res, "result", false)) {
             if (val := CdpFrameScanner.extractTopLevelField(result_obj, "value", true)) {
                 if (std.mem.eql(u8, val, "null")) return null;
-                return alloc.dupe(u8, val) catch return PlaywrightError.OutOfMemory;
+                const unesc = unescapeJsonString(alloc, val)?;
+                return unesc;
             }
         }
         return null;
     }
 
     pub fn isVisible(): bool!PlaywrightError {
-        const res = _.evalSelectorAction("return Boolean(el && el.offsetParent !== null);")?;
+        const res = _.evalSelectorAction("if (!el || !el.isConnected) return false; const st = getComputedStyle(el); if (!st || st.visibility === 'hidden' || st.visibility === 'collapse' || st.display === 'none') return false; for (let p = el.parentElement; p; p = p.parentElement) { if (p.tagName === 'DETAILS' && !p.open) { const fs = Array.from(p.children).find(c => c.tagName === 'SUMMARY'); if (!fs || (el !== fs && !fs.contains(el))) return false; } } const rs = el.getClientRects(); for (let i = 0; i < rs.length; i++) { if (rs[i].width > 0 && rs[i].height > 0) return true; } const br = el.getBoundingClientRect(); return br.width > 0 && br.height > 0;")?;
         if (result_obj := CdpFrameScanner.extractTopLevelField(res, "result", false)) {
             if (val := CdpFrameScanner.extractTopLevelField(result_obj, "value", false)) {
                 return std.mem.eql(u8, val, "true");
             }
+            return false;
         }
         return true;
     }
@@ -1604,8 +2236,9 @@ pub struct Locator {
             if (val := CdpFrameScanner.extractTopLevelField(result_obj, "value", false)) {
                 return std.mem.eql(u8, val, "true");
             }
+            return false;
         }
-        return false;
+        return true;
     }
 
     pub fn isEditable(): bool!PlaywrightError {
@@ -1614,8 +2247,9 @@ pub struct Locator {
             if (val := CdpFrameScanner.extractTopLevelField(result_obj, "value", false)) {
                 return std.mem.eql(u8, val, "true");
             }
+            return false;
         }
-        return false;
+        return true;
     }
 
     pub fn isChecked(): bool!PlaywrightError {
@@ -1624,20 +2258,68 @@ pub struct Locator {
             if (val := CdpFrameScanner.extractTopLevelField(result_obj, "value", false)) {
                 return std.mem.eql(u8, val, "true");
             }
+            return false;
         }
-        return false;
+        return true;
+    }
+
+    pub fn boundingBox(): (ElementBox?)!PlaywrightError {
+        const res = _.evalSelectorAction("if (!el || !el.isConnected) return ''; const st = getComputedStyle(el); if (st.display === 'none') return ''; const r = el.getBoundingClientRect(); if (r.width === 0 && r.height === 0 && el.getClientRects().length === 0) return ''; return r.x + ',' + r.y + ',' + r.width + ',' + r.height;")?;
+        if (result_obj := CdpFrameScanner.extractTopLevelField(res, "result", false)) {
+            if (val := CdpFrameScanner.extractTopLevelField(result_obj, "value", true)) {
+                if (val.len == 0) return null;
+                let parts: [4]f64 = .{ 0.0, 0.0, 0.0, 0.0 };
+                let idx: usize = 0;
+                let start: usize = 0;
+                let i: usize = 0;
+                while (i <= val.len && idx < 4) : (i += 1) {
+                    if (i == val.len || val[i] == ',') {
+                        parts[idx] = std.fmt.parseFloat(f64, val[start..i]) catch 0.0;
+                        idx += 1;
+                        start = i + 1;
+                    }
+                }
+                if (idx < 4) return null;
+                return ElementBox{
+                    x: parts[0],
+                    y: parts[1],
+                    width: parts[2],
+                    height: parts[3],
+                };
+            }
+        }
+        return null;
+    }
+
+    pub fn screenshot(opts: ScreenshotOptions): ([]const u8)!PlaywrightError {
+        const eh = _.elementHandle()?;
+        defer eh.dispose();
+        return eh.screenshot(opts);
     }
 
     pub fn dblclick(): void!PlaywrightError {
-        _.waitFor(.{ state: WaitForState.Visible, timeout_ms: _.default_timeout_ms })?;
-        * = _.evalSelectorAction("if (!el) return false; el.dispatchEvent(new MouseEvent('dblclick', {bubbles:true})); return true;")?;
+        const opts = ActionabilityOptions{ timeout_ms: _.default_timeout_ms };
+        const report = _.resolveActionPoint(opts, true)?;
+        if (report.state != ActionabilityState.Done) {
+            if (report.state == ActionabilityState.NotConnected) {
+                return PlaywrightError.TargetNotFound;
+            }
+            return PlaywrightError.Timeout;
+        }
+        const cx = report.box.centerX();
+        const cy = report.box.centerY();
+        _.dispatchMouse("mouseMoved", cx, cy, "none", 0)?;
+        _.dispatchMouse("mousePressed", cx, cy, "left", 1)?;
+        _.dispatchMouse("mouseReleased", cx, cy, "left", 1)?;
+        _.dispatchMouse("mousePressed", cx, cy, "left", 2)?;
+        _.dispatchMouse("mouseReleased", cx, cy, "left", 2)?;
     }
 
     pub fn innerHTML(alloc: std.mem.Allocator): ([]u8)!PlaywrightError {
         const res = _.evalSelectorAction("return el ? (el.innerHTML || '') : '';")?;
         if (result_obj := CdpFrameScanner.extractTopLevelField(res, "result", false)) {
             if (val := CdpFrameScanner.extractTopLevelField(result_obj, "value", true)) {
-                return alloc.dupe(u8, val) catch return PlaywrightError.OutOfMemory;
+                return unescapeJsonString(alloc, val);
             }
         }
         return alloc.dupe(u8, "") catch return PlaywrightError.OutOfMemory;
@@ -1647,7 +2329,7 @@ pub struct Locator {
         const res = _.evalSelectorAction("return el ? (el.value || '') : '';")?;
         if (result_obj := CdpFrameScanner.extractTopLevelField(res, "result", false)) {
             if (val := CdpFrameScanner.extractTopLevelField(result_obj, "value", true)) {
-                return alloc.dupe(u8, val) catch return PlaywrightError.OutOfMemory;
+                return unescapeJsonString(alloc, val);
             }
         }
         return alloc.dupe(u8, "") catch return PlaywrightError.OutOfMemory;
@@ -1656,16 +2338,16 @@ pub struct Locator {
     pub fn evaluate(alloc: std.mem.Allocator, fn_expr: []const u8): ([]u8)!PlaywrightError {
         let action_buf: std.ArrayList(u8) = .empty;
         defer action_buf.deinit(alloc);
-        action_buf.appendSlice(alloc, "if (!el) throw new Error('Element not found'); const __fn = (") catch return PlaywrightError.OutOfMemory;
+        action_buf.appendSlice(alloc, "return (async () => { if (!el) throw new Error('Element not found'); const __fn = (") catch return PlaywrightError.OutOfMemory;
         action_buf.appendSlice(alloc, fn_expr) catch return PlaywrightError.OutOfMemory;
-        action_buf.appendSlice(alloc, "); const __v = typeof __fn === 'function' ? __fn(el) : __fn; return typeof __v === 'string' ? __v : JSON.stringify(__v);") catch return PlaywrightError.OutOfMemory;
+        action_buf.appendSlice(alloc, "); const __v = await (typeof __fn === 'function' ? __fn(el) : __fn); return typeof __v === 'string' ? __v : JSON.stringify(__v); })();") catch return PlaywrightError.OutOfMemory;
         const res = _.evalSelectorAction(action_buf.items)?;
         if (CdpFrameScanner.extractTopLevelField(res, "exceptionDetails", false) != null) {
             return PlaywrightError.ProtocolError;
         }
         if (result_obj := CdpFrameScanner.extractTopLevelField(res, "result", false)) {
             if (val := CdpFrameScanner.extractTopLevelField(result_obj, "value", true)) {
-                return alloc.dupe(u8, val) catch return PlaywrightError.OutOfMemory;
+                return unescapeJsonString(alloc, val);
             }
             if (raw_val := CdpFrameScanner.extractTopLevelField(result_obj, "value", false)) {
                 return alloc.dupe(u8, raw_val) catch return PlaywrightError.OutOfMemory;
@@ -1674,17 +2356,88 @@ pub struct Locator {
         return alloc.dupe(u8, "") catch return PlaywrightError.OutOfMemory;
     }
 
+    pub fn evaluateHandle(expr: []const u8): JSHandle!PlaywrightError {
+        if (_.selector_len == 0) return PlaywrightError.InvalidSelector;
+        if (_.endpoint.state != CdpConnectionState.Connected) return PlaywrightError.NotConnected;
+        const alloc = std.heap.page_allocator;
+        let action_buf: std.ArrayList(u8) = .empty;
+        defer action_buf.deinit(alloc);
+        action_buf.appendSlice(alloc, "return (async () => { if (!el) throw new Error('Element not found'); const __fn = (") catch return PlaywrightError.OutOfMemory;
+        action_buf.appendSlice(alloc, expr) catch return PlaywrightError.OutOfMemory;
+        action_buf.appendSlice(alloc, "); return await (typeof __fn === 'function' ? __fn(el) : __fn); })();") catch return PlaywrightError.OutOfMemory;
+
+        let js_buf: [8192]u8 = undefined;
+        const full_expr = SelectorCompiler.toJsQueryExpression(_.selector(), action_buf.items, &js_buf)?;
+        const dyn_params = alloc.alloc(u8, full_expr.len * 6 + 256) catch return PlaywrightError.OutOfMemory;
+        defer alloc.free(dyn_params);
+        const req = RuntimeDomain.evaluate(
+            _.endpoint.next_id,
+            _.session_id,
+            RuntimeEvaluateParams{
+                expression: full_expr,
+                return_by_value: false,
+                await_promise: true,
+                user_gesture: true,
+            },
+            dyn_params,
+        ) catch return PlaywrightError.BufferTooSmall;
+        const fbuf = alloc.alloc(u8, req.params_json.len + 256) catch return PlaywrightError.OutOfMemory;
+        defer alloc.free(fbuf);
+        const cmd_id = _.endpoint.sendCommand(_.session_id, req.method, req.params_json, fbuf) catch return PlaywrightError.ProtocolError;
+        if (resp := _.endpoint.takeResponse(cmd_id)) {
+            if (resp.is_error || CdpFrameScanner.extractTopLevelField(resp.result_json, "exceptionDetails", false) != null) {
+                return PlaywrightError.ProtocolError;
+            }
+            if (result_obj := CdpFrameScanner.extractTopLevelField(resp.result_json, "result", false)) {
+                return JSHandle.fromRemoteObjectJson(_.endpoint, _.session_id, result_obj);
+            }
+        }
+        return PlaywrightError.TargetNotFound;
+    }
+
+    pub fn waitForFunction(expr: []const u8, timeout_ms: u32): ([]const u8)!PlaywrightError {
+        if (_.selector_len == 0) return PlaywrightError.InvalidSelector;
+        if (_.endpoint.state != CdpConnectionState.Connected) return PlaywrightError.NotConnected;
+        const alloc = std.heap.page_allocator;
+        let action_buf: std.ArrayList(u8) = .empty;
+        defer action_buf.deinit(alloc);
+        action_buf.appendSlice(alloc, "return (async () => { if (!el) return '__PW_WAIT_FALSE__'; const __fn = (") catch return PlaywrightError.OutOfMemory;
+        action_buf.appendSlice(alloc, expr) catch return PlaywrightError.OutOfMemory;
+        action_buf.appendSlice(alloc, "); const __v = await (typeof __fn === 'function' ? __fn(el) : __fn); if (!__v) return '__PW_WAIT_FALSE__'; return typeof __v === 'string' ? __v : JSON.stringify(__v); })();") catch return PlaywrightError.OutOfMemory;
+
+        let elapsed_ms: u32 = 0;
+        while (true) {
+            const res = _.evalSelectorAction(action_buf.items)?;
+            if (result_obj := CdpFrameScanner.extractTopLevelField(res, "result", false)) {
+                if (val := CdpFrameScanner.extractTopLevelField(result_obj, "value", true)) {
+                    if (!std.mem.eql(u8, val, "__PW_WAIT_FALSE__")) return val;
+                } else if (raw_val := CdpFrameScanner.extractTopLevelField(result_obj, "value", false)) {
+                    if (!std.mem.eql(u8, raw_val, "false") && !std.mem.eql(u8, raw_val, "null") && !std.mem.eql(u8, raw_val, "0")) {
+                        return raw_val;
+                    }
+                }
+            }
+            if (elapsed_ms >= timeout_ms || _.endpoint.transport_fn == null) {
+                return PlaywrightError.Timeout;
+            }
+            const rem = timeout_ms - elapsed_ms;
+            const step: u32 = if (rem < 25) rem else 25;
+            sleepMs(step);
+            elapsed_ms += step;
+        }
+    }
+
     pub fn evaluateAll(alloc: std.mem.Allocator, fn_expr: []const u8): ([]u8)!PlaywrightError {
         if (_.endpoint.state != CdpConnectionState.Connected) return PlaywrightError.NotConnected;
         const sel = _.selector();
         if (sel.len == 0) return PlaywrightError.InvalidSelector;
         let action_buf: std.ArrayList(u8) = .empty;
         defer action_buf.deinit(alloc);
-        action_buf.appendSlice(alloc, "const __fn = (") catch return PlaywrightError.OutOfMemory;
+        action_buf.appendSlice(alloc, "return (async () => { const __fn = (") catch return PlaywrightError.OutOfMemory;
         action_buf.appendSlice(alloc, fn_expr) catch return PlaywrightError.OutOfMemory;
-        action_buf.appendSlice(alloc, "); const __v = typeof __fn === 'function' ? __fn(els) : __fn; return typeof __v === 'string' ? __v : JSON.stringify(__v);") catch return PlaywrightError.OutOfMemory;
+        action_buf.appendSlice(alloc, "); const __v = await (typeof __fn === 'function' ? __fn(els) : __fn); return typeof __v === 'string' ? __v : JSON.stringify(__v); })();") catch return PlaywrightError.OutOfMemory;
 
-        let js_buf: [6144]u8 = undefined;
+        let js_buf: [8192]u8 = undefined;
         const expr = SelectorCompiler.toJsQueryAllExpression(sel, action_buf.items, &js_buf)?;
         const dyn_params = alloc.alloc(u8, expr.len * 6 + 256) catch return PlaywrightError.OutOfMemory;
         defer alloc.free(dyn_params);
@@ -1708,7 +2461,8 @@ pub struct Locator {
             }
             if (result_obj := CdpFrameScanner.extractTopLevelField(resp.result_json, "result", false)) {
                 if (val := CdpFrameScanner.extractTopLevelField(result_obj, "value", true)) {
-                    return alloc.dupe(u8, val) catch return PlaywrightError.OutOfMemory;
+                    const unesc = unescapeJsonString(alloc, val)?;
+                    return unesc;
                 }
                 if (raw_val := CdpFrameScanner.extractTopLevelField(result_obj, "value", false)) {
                     return alloc.dupe(u8, raw_val) catch return PlaywrightError.OutOfMemory;
@@ -1753,13 +2507,13 @@ pub struct Locator {
     pub fn count(): usize!PlaywrightError {
         if (_.endpoint.state != CdpConnectionState.Connected) return PlaywrightError.NotConnected;
         const sel = _.selector();
-        if (sel.len == 0) return 0;
+        if (sel.len == 0) return PlaywrightError.InvalidSelector;
 
-        let js_buf: [4096]u8 = undefined;
+        let js_buf: [8192]u8 = undefined;
         const expr = SelectorCompiler.toJsQueryAllExpression(sel, "return els.length;", &js_buf)?;
 
-        let params_buf: [6144]u8 = undefined;
-        let frame_buf: [8192]u8 = undefined;
+        let params_buf: [12288]u8 = undefined;
+        let frame_buf: [16384]u8 = undefined;
         const req = RuntimeDomain.evaluate(
             _.endpoint.next_id,
             _.session_id,
@@ -1773,7 +2527,9 @@ pub struct Locator {
         ) catch return PlaywrightError.BufferTooSmall;
         const cmd_id = _.endpoint.sendCommand(_.session_id, req.method, req.params_json, &frame_buf) catch return PlaywrightError.ProtocolError;
         if (resp := _.endpoint.takeResponse(cmd_id)) {
-            if (resp.is_error) return PlaywrightError.ProtocolError;
+            if (resp.is_error || CdpFrameScanner.extractTopLevelField(resp.result_json, "exceptionDetails", false) != null) {
+                return PlaywrightError.ProtocolError;
+            }
             if (result_obj := CdpFrameScanner.extractTopLevelField(resp.result_json, "result", false)) {
                 if (val := CdpFrameScanner.extractTopLevelField(result_obj, "value", false)) {
                     if (n := CdpFrameScanner.parseFastI64(val)) {
@@ -1815,13 +2571,24 @@ pub struct Locator {
     }
 
     pub fn scrollIntoViewIfNeededWithTimeout(timeout_ms: u32): void!PlaywrightError {
-        _.waitFor(.{ state: WaitForState.Visible, timeout_ms: timeout_ms })?;
-        const res = _.evalSelectorAction("if (!el || !el.isConnected) return 'DETACHED'; if (getComputedStyle(el).display === 'none') return 'HIDDEN'; el.scrollIntoView({block:'center',inline:'center',behavior:'instant'}); return 'OK';")?;
-        if (result_obj := CdpFrameScanner.extractTopLevelField(res, "result", false)) {
-            if (val := CdpFrameScanner.extractTopLevelField(result_obj, "value", true)) {
-                if (std.mem.eql(u8, val, "DETACHED")) return PlaywrightError.TargetNotFound;
-                if (std.mem.eql(u8, val, "HIDDEN")) return PlaywrightError.Timeout;
+        let elapsed_ms: u32 = 0;
+        while (true) {
+            const res = _.evalSelectorAction("if (!el || !el.isConnected) return 'DETACHED'; if (getComputedStyle(el).display === 'none') return 'HIDDEN'; el.scrollIntoView({block:'center',inline:'center',behavior:'instant'}); return 'OK';")?;
+            if (result_obj := CdpFrameScanner.extractTopLevelField(res, "result", false)) {
+                if (val := CdpFrameScanner.extractTopLevelField(result_obj, "value", true)) {
+                    if (std.mem.eql(u8, val, "OK")) return;
+                    if (elapsed_ms >= timeout_ms || _.endpoint.transport_fn == null) {
+                        if (std.mem.eql(u8, val, "DETACHED")) return PlaywrightError.TargetNotFound;
+                        return PlaywrightError.Timeout;
+                    }
+                    const rem = timeout_ms - elapsed_ms;
+                    const step: u32 = if (rem < 25) rem else 25;
+                    sleepMs(step);
+                    elapsed_ms += step;
+                    continue;
+                }
             }
+            return;
         }
     }
 
@@ -1829,10 +2596,10 @@ pub struct Locator {
         _.waitFor(.{ state: WaitForState.Attached, timeout_ms: _.default_timeout_ms })?;
         if (_.selector_len == 0) return PlaywrightError.InvalidSelector;
         if (_.endpoint.state != CdpConnectionState.Connected) return PlaywrightError.NotConnected;
-        let js_buf: [4096]u8 = undefined;
+        let js_buf: [8192]u8 = undefined;
         const expr = SelectorCompiler.toJsQueryExpression(_.selector(), "return el;", &js_buf)?;
-        let params_buf: [6144]u8 = undefined;
-        let frame_buf: [8192]u8 = undefined;
+        let params_buf: [12288]u8 = undefined;
+        let frame_buf: [16384]u8 = undefined;
         const req = RuntimeDomain.evaluate(
             _.endpoint.next_id,
             _.session_id,
@@ -1845,7 +2612,9 @@ pub struct Locator {
         ) catch return PlaywrightError.BufferTooSmall;
         const cmd_id = _.endpoint.sendCommand(_.session_id, req.method, req.params_json, &frame_buf) catch return PlaywrightError.ProtocolError;
         if (resp := _.endpoint.takeResponse(cmd_id)) {
-            if (resp.is_error) return PlaywrightError.ProtocolError;
+            if (resp.is_error || CdpFrameScanner.extractTopLevelField(resp.result_json, "exceptionDetails", false) != null) {
+                return PlaywrightError.ProtocolError;
+            }
             if (result_obj := CdpFrameScanner.extractTopLevelField(resp.result_json, "result", false)) {
                 const h = JSHandle.fromRemoteObjectJson(_.endpoint, _.session_id, result_obj);
                 if (eh := h.asElement()) return eh;
@@ -1857,10 +2626,10 @@ pub struct Locator {
     pub fn elementHandles(alloc: std.mem.Allocator): ([]ElementHandle)!PlaywrightError {
         if (_.selector_len == 0) return PlaywrightError.InvalidSelector;
         if (_.endpoint.state != CdpConnectionState.Connected) return PlaywrightError.NotConnected;
-        let js_buf: [4096]u8 = undefined;
+        let js_buf: [8192]u8 = undefined;
         const expr = SelectorCompiler.toJsQueryAllExpression(_.selector(), "return els;", &js_buf)?;
-        let params_buf: [6144]u8 = undefined;
-        let frame_buf: [8192]u8 = undefined;
+        let params_buf: [12288]u8 = undefined;
+        let frame_buf: [16384]u8 = undefined;
         const req = RuntimeDomain.evaluate(
             _.endpoint.next_id,
             _.session_id,
@@ -1873,7 +2642,9 @@ pub struct Locator {
         ) catch return PlaywrightError.BufferTooSmall;
         const cmd_id = _.endpoint.sendCommand(_.session_id, req.method, req.params_json, &frame_buf) catch return PlaywrightError.ProtocolError;
         if (resp := _.endpoint.takeResponse(cmd_id)) {
-            if (resp.is_error) return PlaywrightError.ProtocolError;
+            if (resp.is_error || CdpFrameScanner.extractTopLevelField(resp.result_json, "exceptionDetails", false) != null) {
+                return PlaywrightError.ProtocolError;
+            }
             if (result_obj := CdpFrameScanner.extractTopLevelField(resp.result_json, "result", false)) {
                 const arr_h = JSHandle.fromRemoteObjectJson(_.endpoint, _.session_id, result_obj);
                 const props = arr_h.getProperties(alloc)?;
@@ -1897,15 +2668,7 @@ pub struct Locator {
     }
 
     pub fn clickWithOptions(opts: ActionabilityOptions): ActionabilityReport!PlaywrightError {
-        if (opts.strict) {
-            _.enforceStrict()?;
-        }
-        const checks: [3]ActionabilityCheckKind = .{
-            ActionabilityCheckKind.Visible,
-            ActionabilityCheckKind.Stable,
-            ActionabilityCheckKind.Enabled,
-        };
-        const report = ActionabilityEngine.waitForActionable(_.endpoint, _.session_id, _.selector(), &checks, opts)?;
+        const report = _.resolveActionPoint(opts, true)?;
         if (report.state != ActionabilityState.Done) {
             if (report.state == ActionabilityState.NotConnected) {
                 return PlaywrightError.TargetNotFound;
@@ -1913,7 +2676,15 @@ pub struct Locator {
             return PlaywrightError.Timeout;
         }
         if (!opts.trial) {
-            * = _.evalSelectorAction("if (!el) return false; el.click(); return true;")?;
+            if (report.box.width > 0.0 || report.box.height > 0.0) {
+                const cx = if (opts.position_x >= 0.0) report.box.x + opts.position_x else report.box.centerX();
+                const cy = if (opts.position_y >= 0.0) report.box.y + opts.position_y else report.box.centerY();
+                _.dispatchMouse("mouseMoved", cx, cy, "none", 0)?;
+                _.dispatchMouse("mousePressed", cx, cy, "left", 1)?;
+                _.dispatchMouse("mouseReleased", cx, cy, "left", 1)?;
+            } else {
+                * = _.evalSelectorAction("if (!el) return false; el.click(); return true;")?;
+            }
         }
         return report;
     }
@@ -2260,6 +3031,148 @@ pub struct LocatorAssertions {
 
     pub fn toHaveId(expected: []const u8): void!PlaywrightError {
         return _.toHaveAttribute("id", expected);
+    }
+
+    pub fn toHaveRole(expected: []const u8): void!PlaywrightError {
+        const alloc = std.heap.page_allocator;
+        let elapsed: u32 = 0;
+        const role_js = "el => { if (!el) return ''; const exp = (el.getAttribute('role') || '').trim(); if (exp) return exp.split(/\\s+/)[0].toLowerCase(); const tag = (el.tagName || '').toLowerCase(); if (tag === 'button') return 'button'; if (tag === 'a' && el.hasAttribute('href')) return 'link'; if (tag === 'textarea') return 'textbox'; if (tag === 'select') return 'combobox'; if (tag === 'img') return 'img'; if (tag === 'li') return 'listitem'; if (tag === 'ul' || tag === 'ol') return 'list'; if (tag === 'nav') return 'navigation'; if (tag === 'main') return 'main'; if (tag === 'dialog') return 'dialog'; if (tag === 'table') return 'table'; if (tag === 'tr') return 'row'; if (tag === 'td') return 'cell'; if (tag === 'th') return 'columnheader'; if (tag === 'form') return 'form'; if (tag === 'article') return 'article'; if (tag === 'aside') return 'complementary'; if (tag === 'footer') return 'contentinfo'; if (tag === 'header') return 'banner'; if (tag === 'h1' || tag === 'h2' || tag === 'h3' || tag === 'h4' || tag === 'h5' || tag === 'h6') return 'heading'; if (tag === 'input') { const t = (el.type || 'text').toLowerCase(); if (t === 'checkbox') return 'checkbox'; if (t === 'radio') return 'radio'; if (t === 'button' || t === 'submit' || t === 'reset') return 'button'; if (t === 'range') return 'slider'; if (t === 'number') return 'spinbutton'; if (t === 'search') return 'searchbox'; return 'textbox'; } return ''; }";
+        while (true) {
+            let eq = false;
+            if (actual := _.locator.evaluate(alloc, role_js) catch null) {
+                eq = std.ascii.eqlIgnoreCase(std.mem.trim(u8, actual, " \t\r\n"), std.mem.trim(u8, expected, " \t\r\n"));
+                alloc.free(actual);
+            }
+            if (_.matchesGoal(eq)) return;
+            if (elapsed >= _.timeout_ms) return PlaywrightError.Timeout;
+            const rem = _.timeout_ms - elapsed;
+            const step: u32 = if (rem < 25) rem else 25;
+            sleepMs(step);
+            elapsed += step;
+        }
+    }
+
+    pub fn toHaveCSS(name: []const u8, expected: []const u8): void!PlaywrightError {
+        const alloc = std.heap.page_allocator;
+        let name_esc_buf: [256]u8 = undefined;
+        const esc_name = escapeJsSingleQuoted(name, &name_esc_buf)?;
+        let fn_buf: [512]u8 = undefined;
+        const fn_js = std.fmt.bufPrint(
+            &fn_buf,
+            "el => {{ const st = getComputedStyle(el); const v = st.getPropertyValue('{s}'); return (v || st['{s}'] || '').trim(); }}",
+            .{ esc_name, esc_name },
+        ) catch return PlaywrightError.BufferTooSmall;
+        let elapsed: u32 = 0;
+        while (true) {
+            let eq = false;
+            if (actual := _.locator.evaluate(alloc, fn_js) catch null) {
+                eq = std.mem.eql(u8, std.mem.trim(u8, actual, " \t\r\n"), std.mem.trim(u8, expected, " \t\r\n"));
+                alloc.free(actual);
+            }
+            if (_.matchesGoal(eq)) return;
+            if (elapsed >= _.timeout_ms) return PlaywrightError.Timeout;
+            const rem = _.timeout_ms - elapsed;
+            const step: u32 = if (rem < 25) rem else 25;
+            sleepMs(step);
+            elapsed += step;
+        }
+    }
+
+    pub fn toHaveTextList(expected: []const []const u8): void!PlaywrightError {
+        const alloc = std.heap.page_allocator;
+        let elapsed: u32 = 0;
+        while (true) {
+            let eq = false;
+            if (items := _.locator.allTextContents(alloc) catch null) {
+                defer {
+                    for (it of items) alloc.free(it);
+                    alloc.free(items);
+                }
+                if (items.len == expected.len) {
+                    eq = true;
+                    let i: usize = 0;
+                    while (i < items.len) : (i += 1) {
+                        const a = std.mem.trim(u8, items[i], " \t\r\n");
+                        const e = std.mem.trim(u8, expected[i], " \t\r\n");
+                        if (!std.mem.eql(u8, a, e)) {
+                            eq = false;
+                            break;
+                        }
+                    }
+                }
+            }
+            if (_.matchesGoal(eq)) return;
+            if (elapsed >= _.timeout_ms) return PlaywrightError.Timeout;
+            const rem = _.timeout_ms - elapsed;
+            const step: u32 = if (rem < 25) rem else 25;
+            sleepMs(step);
+            elapsed += step;
+        }
+    }
+
+    pub fn toMatchAriaSnapshot(expected: []const u8): void!PlaywrightError {
+        const alloc = std.heap.page_allocator;
+        const exp_trim = std.mem.trim(u8, expected, " \t\r\n");
+        let elapsed: u32 = 0;
+        while (true) {
+            let ok = false;
+            if (snap_str := _.locator.ariaSnapshotWithOptions(alloc, AriaSnapshotOptions{}) catch null) {
+                const act_trim = std.mem.trim(u8, snap_str, " \t\r\n");
+                ok = std.mem.eql(u8, act_trim, exp_trim) || (exp_trim.len > 0 && std.mem.indexOf(u8, act_trim, exp_trim) != null);
+                alloc.free(snap_str);
+            }
+            if (_.matchesGoal(ok)) return;
+            if (elapsed >= _.timeout_ms) return PlaywrightError.Timeout;
+            const rem = _.timeout_ms - elapsed;
+            const step: u32 = if (rem < 25) rem else 25;
+            sleepMs(step);
+            elapsed += step;
+        }
+    }
+
+    pub fn toBeEmpty(): void!PlaywrightError {
+        const alloc = std.heap.page_allocator;
+        let elapsed: u32 = 0;
+        const empty_js = "el => { if (!el) return 'false'; const tag = (el.tagName || '').toUpperCase(); if (tag === 'INPUT' || tag === 'TEXTAREA') return (el.value || '').length === 0 ? 'true' : 'false'; return (el.textContent || '').trim().length === 0 ? 'true' : 'false'; }";
+        while (true) {
+            let empty = false;
+            if (actual := _.locator.evaluate(alloc, empty_js) catch null) {
+                empty = std.mem.eql(u8, actual, "true");
+                alloc.free(actual);
+            }
+            if (_.matchesGoal(empty)) return;
+            if (elapsed >= _.timeout_ms) return PlaywrightError.Timeout;
+            const rem = _.timeout_ms - elapsed;
+            const step: u32 = if (rem < 25) rem else 25;
+            sleepMs(step);
+            elapsed += step;
+        }
+    }
+
+    pub fn toHaveJSProperty(name: []const u8, expected: []const u8): void!PlaywrightError {
+        const alloc = std.heap.page_allocator;
+        let name_esc_buf: [256]u8 = undefined;
+        const esc_name = escapeJsSingleQuoted(name, &name_esc_buf)?;
+        let fn_buf: [512]u8 = undefined;
+        const fn_js = std.fmt.bufPrint(
+            &fn_buf,
+            "el => {{ const v = el['{s}']; if (v === undefined) return 'undefined'; if (v === null) return 'null'; return typeof v === 'string' ? v : JSON.stringify(v); }}",
+            .{esc_name},
+        ) catch return PlaywrightError.BufferTooSmall;
+        let elapsed: u32 = 0;
+        while (true) {
+            let eq = false;
+            if (actual := _.locator.evaluate(alloc, fn_js) catch null) {
+                eq = std.mem.eql(u8, actual, expected);
+                alloc.free(actual);
+            }
+            if (_.matchesGoal(eq)) return;
+            if (elapsed >= _.timeout_ms) return PlaywrightError.Timeout;
+            const rem = _.timeout_ms - elapsed;
+            const step: u32 = if (rem < 25) rem else 25;
+            sleepMs(step);
+            elapsed += step;
+        }
     }
 }
 

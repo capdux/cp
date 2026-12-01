@@ -100,6 +100,122 @@ pub struct ActionabilityReport {
 }
 
 pub struct ActionabilityEngine {
+    static fn appendBuf(out_buf: []u8, pos: *usize, s: []const u8): void!PlaywrightError {
+        if (pos.* + s.len > out_buf.len) return PlaywrightError.BufferTooSmall;
+        @memcpy(out_buf[pos.* .. pos.* + s.len], s);
+        pos.* += s.len;
+    }
+
+    static fn appendJsSingleEsc(out_buf: []u8, pos: *usize, s: []const u8): void!PlaywrightError {
+        for (b of s) {
+            if (b == '\'' || b == '\\') {
+                ActionabilityEngine.appendBuf(out_buf, pos, "\\")?;
+                const one: [1]u8 = .{b};
+                ActionabilityEngine.appendBuf(out_buf, pos, &one)?;
+            } else if (b == '\n') {
+                ActionabilityEngine.appendBuf(out_buf, pos, "\\n")?;
+            } else if (b == '\r') {
+                ActionabilityEngine.appendBuf(out_buf, pos, "\\r")?;
+            } else {
+                const one: [1]u8 = .{b};
+                ActionabilityEngine.appendBuf(out_buf, pos, &one)?;
+            }
+        }
+    }
+
+    static fn trimAscii(s: []const u8): []const u8 {
+        let start: usize = 0;
+        let end: usize = s.len;
+        while (start < end && (s[start] == ' ' || s[start] == '\t' || s[start] == '\n' || s[start] == '\r')) : (start += 1) {}
+        while (end > start && (s[end - 1] == ' ' || s[end - 1] == '\t' || s[end - 1] == '\n' || s[end - 1] == '\r')) : (end -= 1) {}
+        return s[start..end];
+    }
+
+    /// Emit JS code that defines `const el = ...;` supporting `css=`, `text=`, `xpath=`/`//`/`..`,
+    /// `role=`, `internal:*`, `>>` chaining, and open Shadow DOM piercing without importing `locator.cp`.
+    static fn appendResolveElementJs(selector: []const u8, out_buf: []u8, pos: *usize): void!PlaywrightError {
+        const sel = ActionabilityEngine.trimAscii(selector);
+        if (sel.len == 0) return PlaywrightError.InvalidSelector;
+
+        ActionabilityEngine.appendBuf(
+            out_buf,
+            pos,
+            "const __pierce=(r,q)=>{const res=[],st=[r];while(st.length){const c=st.shift();if(!c)continue;try{if(c.querySelectorAll)for(const x of c.querySelectorAll(q))if(!res.includes(x))res.push(x);}catch(_){}const all=c.querySelectorAll?c.querySelectorAll('*'):[];for(const n of all)if(n.shadowRoot)st.push(n.shadowRoot);}return res;};"
+            ++ "const __allEls=(r)=>{const res=[],st=[r];while(st.length){const c=st.shift();if(!c)continue;const all=c.querySelectorAll?c.querySelectorAll('*'):[];for(const n of all){res.push(n);if(n.shadowRoot)st.push(n.shadowRoot);}}return res;};"
+            ++ "const __byText=(r,t,ex)=>{const lc=t.toLowerCase();const ms=[];for(const n of __allEls(r)){if(n.tagName==='SCRIPT'||n.tagName==='STYLE')continue;const tx=(n.innerText||n.textContent||'').trim();if(ex?(tx===t):(tx.toLowerCase().includes(lc)))ms.push(n);}return ms.filter(m=>!ms.some(o=>o!==m&&m.contains(o)));};"
+            ++ "const __resolveOne=(r,s)=>{s=s.trim();if(!s)return [];"
+            ++ "if(s==='internal:control=enter-frame')return r&&r.contentDocument?[r.contentDocument]:[];"
+            ++ "if(s.startsWith('css='))return __pierce(r,s.slice(4).trim());"
+            ++ "if(s.startsWith('xpath=')||s.startsWith('//')||s.startsWith('..')){const xp=s.startsWith('xpath=')?s.slice(6):s;const doc=r.ownerDocument||r;const sn=doc.evaluate(xp,r,null,XPathResult.ORDERED_NODE_SNAPSHOT_TYPE,null);const o=[];for(let i=0;i<sn.snapshotLength;i++){const n=sn.snapshotItem(i);if(n&&n.nodeType===1)o.push(n);}return o;}"
+            ++ "if(s.startsWith('text=')||s.startsWith('internal:text=')){let raw=s.startsWith('text=')?s.slice(5):s.slice(14);let ex=false;if(raw.endsWith('s')&&raw.length>=3&&raw[0]==='\"'&&raw[raw.length-2]==='\"'){ex=true;raw=raw.slice(1,-2);}else if((raw.startsWith('\"')&&raw.endsWith('\"'))||(raw.startsWith(\"'\")&&raw.endsWith(\"'\"))){ex=true;raw=raw.slice(1,-1);}else if(raw.endsWith('i')&&raw.length>=3&&raw[0]==='\"'&&raw[raw.length-2]==='\"'){raw=raw.slice(1,-2);}return __byText(r,raw,ex);}"
+            ++ "if(s.startsWith('internal:testid=[data-testid=\"')&&s.endsWith('\"]'))return __pierce(r,'[data-testid=\"'+s.slice(30,-2)+'\"]');"
+            ++ "if(s.startsWith('internal:attr=[')){const end=s.lastIndexOf(']');if(end>14)return __pierce(r,s.slice(14,end+1));}"
+            ++ "if(s.startsWith('internal:label=')){let raw=s.slice(15).replace(/^\"|\"[is]?$/g,'');const ls=__byText(r,raw,false).filter(x=>x.tagName==='LABEL');const o=[];for(const l of ls){if(l.control)o.push(l.control);else if(l.htmlFor){const t=(r.ownerDocument||r).getElementById(l.htmlFor);if(t)o.push(t);}}return o.length?o:__pierce(r,'[aria-label*=\"'+raw+'\"]');}"
+            ++ "if(s.startsWith('role=')||s.startsWith('internal:role=')){const body=s.startsWith('role=')?s.slice(5):s.slice(14);const bi=body.indexOf('[');const role=(bi>=0?body.slice(0,bi):body).trim().toLowerCase();const nm=body.match(/name=\"([^\"]*)\"/);const want=nm?nm[1]:'';const tm={button:'button,input[type=button],input[type=submit]',link:'a[href]',textbox:'input:not([type=hidden]):not([type=checkbox]):not([type=radio]),textarea',checkbox:'input[type=checkbox]',radio:'input[type=radio]',heading:'h1,h2,h3,h4,h5,h6',img:'img',list:'ul,ol',listitem:'li'};const q='[role=\"'+role+'\"]'+(tm[role]?','+tm[role]:'');const cs=__pierce(r,q);return want?cs.filter(n=>((n.getAttribute('aria-label')||n.innerText||n.textContent||n.value||'').trim().toLowerCase().includes(want.toLowerCase()))):cs;}"
+            ++ "if(s.startsWith('internal:')){return window.__pwResolve?([window.__pwResolve(s)].filter(Boolean)):[];}"
+            ++ "return __pierce(r,s);};"
+            ++ "const __parts='",
+        )?;
+        ActionabilityEngine.appendJsSingleEsc(out_buf, pos, sel)?;
+        ActionabilityEngine.appendBuf(
+            out_buf,
+            pos,
+            "'.split(' >> ');let __cur=[document];for(const __p of __parts){const __n=[];for(const __r of __cur){for(const __x of __resolveOne(__r,__p))if(!__n.includes(__x))__n.push(__x);}__cur=__n;}const el=__cur[0]||null;",
+        )?;
+    }
+
+    static fn buildCheckScriptWithForce(
+        selector: []const u8,
+        scroll_into_view: bool,
+        check_hit_target: bool,
+        force: bool,
+        out_buf: []u8,
+    ): ([]const u8)!PlaywrightError {
+        if (selector.len == 0) return PlaywrightError.InvalidSelector;
+        let pos: usize = 0;
+        ActionabilityEngine.appendBuf(out_buf, &pos, "(() => { ")?;
+        ActionabilityEngine.appendResolveElementJs(selector, out_buf, &pos)?;
+        ActionabilityEngine.appendBuf(out_buf, &pos, " if (!el) return 'notconnected'; ")?;
+        if (scroll_into_view) {
+            ActionabilityEngine.appendBuf(
+                out_buf,
+                &pos,
+                "if (typeof el.scrollIntoView === 'function') el.scrollIntoView({block:'center',inline:'center',behavior:'instant'}); ",
+            )?;
+        }
+        ActionabilityEngine.appendBuf(out_buf, &pos, "const r = el.getBoundingClientRect(); ")?;
+        if (force) {
+            ActionabilityEngine.appendBuf(
+                out_buf,
+                &pos,
+                "const hasBox = (r.width > 0 && r.height > 0) || (el.getClientRects && Array.from(el.getClientRects()).some(cr => cr.width > 0 && cr.height > 0)); return hasBox ? 'done' : 'notvisible'; })()",
+            )?;
+            return out_buf[0..pos];
+        }
+        ActionabilityEngine.appendBuf(
+            out_buf,
+            &pos,
+            "const st = getComputedStyle(el); const vis = st.visibility !== 'hidden' && st.display !== 'none' && ((r.width > 0 && r.height > 0) || (el.getClientRects && Array.from(el.getClientRects()).some(cr => cr.width > 0 && cr.height > 0))); "
+            ++ "const __isDis = (n) => { if (!n) return false; if (n.disabled || (n.getAttribute && n.getAttribute('aria-disabled') === 'true')) return true; let p = n.parentElement; while (p) { if ((p.tagName === 'BUTTON' || p.tagName === 'FIELDSET') && p.disabled) { if (p.tagName === 'FIELDSET') { const lg = p.querySelector(':scope > legend'); if (lg && (lg === n || lg.contains(n))) { p = p.parentElement; continue; } } return true; } if (p.getAttribute && p.getAttribute('aria-disabled') === 'true') return true; p = p.parentElement; } return false; }; "
+            ++ "const en = !__isDis(el); ",
+        )?;
+        if (check_hit_target) {
+            ActionabilityEngine.appendBuf(
+                out_buf,
+                &pos,
+                "const hit = document.elementFromPoint(r.left + r.width/2, r.top + r.height/2); const hitOk = !!hit && (hit === el || el.contains(hit)); ",
+            )?;
+        } else {
+            ActionabilityEngine.appendBuf(out_buf, &pos, "const hitOk = true; ")?;
+        }
+        ActionabilityEngine.appendBuf(
+            out_buf,
+            &pos,
+            "return vis && en && hitOk ? 'done' : (!vis ? 'notvisible' : (!en ? 'disabled' : 'obscured')); })()",
+        )?;
+        return out_buf[0..pos];
+    }
+
     /// Build a self-contained JS probe that checks element attachment, visibility,
     /// bounding box, disabled/readonly state, and optionally scrolls into view.
     pub static fn buildCheckScript(
@@ -108,58 +224,40 @@ pub struct ActionabilityEngine {
         check_hit_target: bool,
         out_buf: []u8,
     ): ([]const u8)!PlaywrightError {
-        if (selector.len == 0) return PlaywrightError.InvalidSelector;
-        const scroll_js: []const u8 = if (scroll_into_view)
-            "el.scrollIntoView({block:'center',inline:'center',behavior:'instant'});"
-        else
-            "";
-        const hit_js: []const u8 = if (check_hit_target)
-            "const hit = document.elementFromPoint(r.left + r.width/2, r.top + r.height/2); const hitOk = !hit || hit === el || el.contains(hit);"
-        else
-            "const hitOk = true;";
-
-        if (std.mem.startsWith(u8, selector, "internal:testid=[data-testid=\"") && selector.len > 32) {
-            const inner = selector[30 .. selector.len - 2];
-            return std.fmt.bufPrint(
-                out_buf,
-                "(() => {{ const el = document.querySelector('[data-testid=\"{s}\"]'); if (!el) return 'notconnected'; {s} const r = el.getBoundingClientRect(); const st = getComputedStyle(el); const vis = st.visibility !== 'hidden' && st.display !== 'none' && r.width > 0 && r.height > 0; const en = !el.disabled; {s} return vis && en && hitOk ? 'done' : (!vis ? 'notvisible' : (!en ? 'disabled' : 'obscured')); }})()",
-                .{ inner, scroll_js, hit_js },
-            ) catch return PlaywrightError.BufferTooSmall;
-        }
-        if (std.mem.startsWith(u8, selector, "internal:")) {
-            return std.fmt.bufPrint(
-                out_buf,
-                "(() => {{ const el = window.__pwResolve ? window.__pwResolve('{s}') : null; if (!el) return 'notconnected'; {s} const r = el.getBoundingClientRect(); const vis = r.width > 0 && r.height > 0; const en = !el.disabled; {s} return vis && en && hitOk ? 'done' : 'notvisible'; }})()",
-                .{ selector, scroll_js, hit_js },
-            ) catch return PlaywrightError.BufferTooSmall;
-        }
-        return std.fmt.bufPrint(
-            out_buf,
-            "(() => {{ const el = document.querySelector('{s}'); if (!el) return 'notconnected'; {s} const r = el.getBoundingClientRect(); const st = getComputedStyle(el); const vis = st.visibility !== 'hidden' && st.display !== 'none' && r.width > 0 && r.height > 0; const en = !el.disabled; {s} return vis && en && hitOk ? 'done' : (!vis ? 'notvisible' : (!en ? 'disabled' : 'obscured')); }})()",
-            .{ selector, scroll_js, hit_js },
-        ) catch return PlaywrightError.BufferTooSmall;
+        return ActionabilityEngine.buildCheckScriptWithForce(selector, scroll_into_view, check_hit_target, false, out_buf);
     }
 
     pub static fn buildScrollIntoViewScript(selector: []const u8, out_buf: []u8): ([]const u8)!PlaywrightError {
         if (selector.len == 0) return PlaywrightError.InvalidSelector;
-        return std.fmt.bufPrint(
+        let pos: usize = 0;
+        ActionabilityEngine.appendBuf(out_buf, &pos, "(() => { ")?;
+        ActionabilityEngine.appendResolveElementJs(selector, out_buf, &pos)?;
+        ActionabilityEngine.appendBuf(
             out_buf,
-            "(() => {{ const el = document.querySelector('{s}'); if (!el) return false; el.scrollIntoView({{block:'center',inline:'center',behavior:'instant'}}); return true; }})()",
-            .{selector},
-        ) catch return PlaywrightError.BufferTooSmall;
+            &pos,
+            " if (!el) return false; if (typeof el.scrollIntoView === 'function') el.scrollIntoView({block:'center',inline:'center',behavior:'instant'}); return true; })()",
+        )?;
+        return out_buf[0..pos];
     }
 
     pub static fn buildHitTargetScript(x: f64, y: f64, selector: []const u8, out_buf: []u8): ([]const u8)!PlaywrightError {
         if (selector.len == 0) return PlaywrightError.InvalidSelector;
-        return std.fmt.bufPrint(
-            out_buf,
-            "(() => {{ const el = document.querySelector('{s}'); const hit = document.elementFromPoint({d:.2}, {d:.2}); return !!(el && hit && (hit === el || el.contains(hit))); }})()",
-            .{ selector, x, y },
+        let pos: usize = 0;
+        ActionabilityEngine.appendBuf(out_buf, &pos, "(() => { ")?;
+        ActionabilityEngine.appendResolveElementJs(selector, out_buf, &pos)?;
+        let tail_buf: [192]u8 = undefined;
+        const tail = std.fmt.bufPrint(
+            &tail_buf,
+            " const hit = document.elementFromPoint({d:.2}, {d:.2}); return !!(el && hit && (hit === el || el.contains(hit))); }})()",
+            .{ x, y },
         ) catch return PlaywrightError.BufferTooSmall;
+        ActionabilityEngine.appendBuf(out_buf, &pos, tail)?;
+        return out_buf[0..pos];
     }
 
     /// Execute actionability verification state machine over cap:cdp Runtime.evaluate.
-    /// In `force: true` mode, bypasses visibility/stability/hit-target checks.
+    /// In `force: true` mode, bypasses visibility/disabled/hit-target checks while still
+    /// verifying DOM attachment and non-zero bounding box.
     /// In `trial: true` mode, verifies actionability without performing the mutating action.
     pub static fn waitForActionable(
         endpoint: *CdpEndpoint,
@@ -181,13 +279,6 @@ pub struct ActionabilityEngine {
             error_message: "",
         };
 
-        if (opts.force) {
-            report.state = ActionabilityState.Done;
-            report.attempts = 1;
-            report.hit_target_ok = true;
-            return report;
-        }
-
         let want_hidden = false;
         let want_detached = false;
         for (chk of checks) {
@@ -195,11 +286,12 @@ pub struct ActionabilityEngine {
             if (chk == ActionabilityCheckKind.Detached) want_detached = true;
         }
 
-        let js_buf: [1536]u8 = undefined;
-        const expr = ActionabilityEngine.buildCheckScript(
+        let js_buf: [4096]u8 = undefined;
+        const expr = ActionabilityEngine.buildCheckScriptWithForce(
             selector,
             opts.scroll_into_view && !want_hidden && !want_detached,
-            opts.check_hit_target && !want_hidden && !want_detached,
+            opts.check_hit_target && !want_hidden && !want_detached && !opts.force,
+            opts.force,
             &js_buf,
         )?;
 
@@ -207,8 +299,8 @@ pub struct ActionabilityEngine {
         let attempts: u32 = 0;
         while (true) {
             attempts += 1;
-            let params_buf: [2048]u8 = undefined;
-            let frame_buf: [2560]u8 = undefined;
+            let params_buf: [6144]u8 = undefined;
+            let frame_buf: [8192]u8 = undefined;
             const req = RuntimeDomain.evaluate(
                 endpoint.next_id,
                 session_id,

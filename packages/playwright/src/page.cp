@@ -75,11 +75,15 @@ fn pageSleepMs(ms: u32) {
     * = std.c.nanosleep(ts_ptr, null);
 }
 
+pub const PointerActionHookFn = fn (ctx: usize) void;
+
 pub struct ClickOptions {
     pub no_wait_after: bool = false,
     pub timeout_ms: u32 = 30000,
     pub force: bool = false,
     pub strict: bool = false,
+    pub before_pointer_action_hook: PointerActionHookFn? = null,
+    pub hook_ctx: usize = 0,
 }
 
 pub struct WaitForNavigationOptions {
@@ -212,6 +216,15 @@ pub struct InitScriptDisposable {
 }
 
 pub type ResponsePredicateFn = fn (ctx: usize, resp: Response) bool;
+pub type RequestPredicateFn = fn (ctx: usize, req: Request) bool;
+pub const RequestEventFn = fn (ctx: usize, req: *Request);
+pub const FrameEventFn = fn (ctx: usize, frame: *Frame);
+
+pub struct AddLocatorHandlerOptions {
+    pub times: u32 = 0,
+    pub no_wait_after: bool = false,
+    pub timeout_ms: u32 = 30000,
+}
 
 pub struct PageKeyboard {
     endpoint: *CdpEndpoint = undefined,
@@ -381,6 +394,8 @@ pub struct PageMouse {
     session_id: []const u8 = "",
     x: f64 = 0.0,
     y: f64 = 0.0,
+    x_ptr: (*f64)? = null,
+    y_ptr: (*f64)? = null,
     modifiers_ptr: (*i32)? = null,
 
     pub static fn init(endpoint: *CdpEndpoint, session_id: []const u8): PageMouse {
@@ -389,6 +404,8 @@ pub struct PageMouse {
             session_id: session_id,
             x: 0.0,
             y: 0.0,
+            x_ptr: null,
+            y_ptr: null,
             modifiers_ptr: null,
         };
     }
@@ -399,6 +416,20 @@ pub struct PageMouse {
             session_id: session_id,
             x: 0.0,
             y: 0.0,
+            x_ptr: null,
+            y_ptr: null,
+            modifiers_ptr: mods_ptr,
+        };
+    }
+
+    pub static fn initWithState(endpoint: *CdpEndpoint, session_id: []const u8, mods_ptr: *i32, xp: *f64, yp: *f64): PageMouse {
+        return PageMouse{
+            endpoint: endpoint,
+            session_id: session_id,
+            x: xp.*,
+            y: yp.*,
+            x_ptr: xp,
+            y_ptr: yp,
             modifiers_ptr: mods_ptr,
         };
     }
@@ -412,6 +443,8 @@ pub struct PageMouse {
         if (_.endpoint.state != CdpConnectionState.Connected) return PlaywrightError.NotConnected;
         _.x = x;
         _.y = y;
+        if (xp := _.x_ptr) xp.* = x;
+        if (yp := _.y_ptr) yp.* = y;
         const mods = _.currentModifiers();
         let params_buf: [512]u8 = undefined;
         let frame_buf: [1024]u8 = undefined;
@@ -549,6 +582,20 @@ pub struct FrameLocator {
         return Locator.init(_.endpoint, _.session_id, _.frameSelector(), _.default_timeout_ms);
     }
 
+    pub fn first(): FrameLocator {
+        let buf: [1024]u8 = undefined;
+        const chained = SelectorCompiler.chainSelector(_.frameSelector(), "nth=0", &buf) catch _.frameSelector();
+        return FrameLocator.init(_.endpoint, _.session_id, chained, _.default_timeout_ms);
+    }
+
+    pub fn locatorFrom(sub: Locator): Locator {
+        return _.locator(sub.selector());
+    }
+
+    pub fn ariaSnapshot(alloc: std.mem.Allocator): ([]u8)!PlaywrightError {
+        return _.locator("body").ariaSnapshotWithOptions(alloc, .{});
+    }
+
     pub fn frameLocator(selector: []const u8): FrameLocator {
         let buf: [1024]u8 = undefined;
         const step1 = SelectorCompiler.chainSelector(_.frameSelector(), "internal:control=enter-frame", &buf) catch _.frameSelector();
@@ -572,6 +619,14 @@ pub struct Page {
     pub default_timeout_ms: u32 = 30000,
     pub default_navigation_timeout_ms: u32 = 30000,
     keyboard_modifiers: i32 = 0,
+    mouse_x: f64 = 0.0,
+    mouse_y: f64 = 0.0,
+    on_request_cb: RequestEventFn? = null,
+    on_request_ctx: usize = 0,
+    on_request_finished_cb: RequestEventFn? = null,
+    on_request_finished_ctx: usize = 0,
+    on_frame_attached_cb: FrameEventFn? = null,
+    on_frame_attached_ctx: usize = 0,
     pub viewport_width: u32 = 1280,
     pub viewport_height: u32 = 720,
     pub paused: bool = false,
@@ -927,6 +982,9 @@ pub struct Page {
 
     pub fn addInitScriptWithOptions(*_, opts: InitScriptOptions): InitScriptDisposable!PlaywrightError {
         if (_.closed) return PlaywrightError.PageClosed;
+        if (opts.path.len == 0 && opts.content.len == 0) {
+            return PlaywrightError.ProtocolError;
+        }
         const src: []const u8 = if (opts.path.len > 0) blk: {
             if (!exists(opts.path)) return PlaywrightError.ProtocolError;
             break :blk readFileSync(opts.path);
@@ -1314,6 +1372,49 @@ pub struct Page {
             }
         }
 
+        if (_.endpoint.transport_fn != null && out_body.len == 0) {
+            if (rq := matched_req) {
+                if (rq.cdp_request_id.len > 0) {
+                    let rb_pbuf: [256]u8 = undefined;
+                    if (rb_params := std.fmt.bufPrint(&rb_pbuf, "{{\"requestId\":\"{s}\"}}", .{rq.cdp_request_id}) catch null) {
+                        const rb_res = _.sendCdp("Network.getResponseBody", rb_params) catch "";
+                        if (raw_b := CdpFrameScanner.extractTopLevelField(rb_res, "body", true)) {
+                            const is_b64 = if (bf := CdpFrameScanner.extractTopLevelField(rb_res, "base64Encoded", false)) std.mem.eql(u8, bf, "true") else false;
+                            if (is_b64 && raw_b.len > 0) {
+                                if (dec_len := std.base64.standard.Decoder.calcSizeForSlice(raw_b) catch null) {
+                                    if (dec_buf := _.allocator.alloc(u8, dec_len) catch null) {
+                                        let dec_ok = true;
+                                        std.base64.standard.Decoder.decode(dec_buf, raw_b) catch {
+                                            dec_ok = false;
+                                        };
+                                        if (dec_ok) {
+                                            _.owned_strings.append(_.allocator, dec_buf) catch {};
+                                            out_body = dec_buf;
+                                        } else {
+                                            _.allocator.free(dec_buf);
+                                        }
+                                    }
+                                }
+                            } else if (raw_b.len > 0) {
+                                const unesc_b = Page.unescapeBindingPayload(_.allocator, raw_b);
+                                if (unesc_b.len > 0) {
+                                    _.owned_strings.append(_.allocator, unesc_b) catch {};
+                                    out_body = unesc_b;
+                                }
+                            }
+                            if (out_body.len > 0) {
+                                out_resp.body_bytes = out_body;
+                                if (mr := matched_resp) {
+                                    mr.body_bytes = out_body;
+                                }
+                                rq.request_sizes.response_body_size = out_body.len as i64;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         if (rq := matched_req) {
             if (rq.response_ptr == null) {
                 rq.response_ptr = matched_resp;
@@ -1599,6 +1700,78 @@ pub struct Page {
         return h.asElement();
     }
 
+    pub fn querySelectorWithOptions(*_, selector: []const u8, opts: StrictOptions): (ElementHandle?)!PlaywrightError {
+        if (_.closed) return PlaywrightError.PageClosed;
+        if (opts.strict) {
+            const cnt = _.locator(selector).count()?;
+            if (cnt > 1) return PlaywrightError.ProtocolError;
+        }
+        return _.querySelector(selector);
+    }
+
+    pub fn onRequest(*_, handler: RequestEventFn, ctx: usize) {
+        _.on_request_cb = handler;
+        _.on_request_ctx = ctx;
+        _.enableNetworkRecording();
+    }
+
+    pub fn onRequestFinished(*_, handler: RequestEventFn, ctx: usize) {
+        _.on_request_finished_cb = handler;
+        _.on_request_finished_ctx = ctx;
+        _.enableNetworkRecording();
+    }
+
+    pub fn onFrameAttached(*_, handler: FrameEventFn, ctx: usize) {
+        _.on_frame_attached_cb = handler;
+        _.on_frame_attached_ctx = ctx;
+    }
+
+    pub fn evaluateWithHandles(*_, alloc: std.mem.Allocator, expression: []const u8, handles: []const JSHandle): ([]u8)!PlaywrightError {
+        if (_.closed) return PlaywrightError.PageClosed;
+        if (handles.len == 0) {
+            const raw = _.evaluate(expression)?;
+            return alloc.dupe(u8, raw) catch return PlaywrightError.OutOfMemory;
+        }
+        if (handles.len == 1) {
+            const raw = _.evaluateWithHandle(expression, handles[0])?;
+            return alloc.dupe(u8, raw) catch return PlaywrightError.OutOfMemory;
+        }
+        let pbuf: std.ArrayList(u8) = .empty;
+        defer pbuf.deinit(alloc);
+        let obj_id: []const u8 = "";
+        for (h of handles) {
+            if (h.object_id_len > 0) {
+                obj_id = h.objectId();
+                break;
+            }
+        }
+        if (obj_id.len > 0) {
+            pbuf.appendSlice(alloc, "{\"objectId\":\"") catch return PlaywrightError.OutOfMemory;
+            Page.appendJsonEscapedStr(alloc, &pbuf, obj_id);
+            pbuf.appendSlice(alloc, "\",\"functionDeclaration\":\"function(...args) { const __fn = (") catch return PlaywrightError.OutOfMemory;
+            Page.appendJsonEscapedStr(alloc, &pbuf, expression);
+            pbuf.appendSlice(alloc, "); return typeof __fn === 'function' ? __fn(...args) : __fn; }\",\"arguments\":[") catch return PlaywrightError.OutOfMemory;
+            let i: usize = 0;
+            while (i < handles.len) : (i += 1) {
+                if (i > 0) pbuf.append(alloc, ',') catch return PlaywrightError.OutOfMemory;
+                if (handles[i].object_id_len > 0) {
+                    pbuf.appendSlice(alloc, "{\"objectId\":\"") catch return PlaywrightError.OutOfMemory;
+                    Page.appendJsonEscapedStr(alloc, &pbuf, handles[i].objectId());
+                    pbuf.appendSlice(alloc, "\"}") catch return PlaywrightError.OutOfMemory;
+                } else {
+                    pbuf.appendSlice(alloc, "{\"value\":") catch return PlaywrightError.OutOfMemory;
+                    pbuf.appendSlice(alloc, handles[i].primitiveJson()) catch return PlaywrightError.OutOfMemory;
+                    pbuf.append(alloc, '}') catch return PlaywrightError.OutOfMemory;
+                }
+            }
+            pbuf.appendSlice(alloc, "],\"returnByValue\":true,\"awaitPromise\":true}") catch return PlaywrightError.OutOfMemory;
+            const res = _.sendCdp("Runtime.callFunctionOn", pbuf.items)?;
+            return alloc.dupe(u8, res) catch return PlaywrightError.OutOfMemory;
+        }
+        const raw = _.evaluate(expression)?;
+        return alloc.dupe(u8, raw) catch return PlaywrightError.OutOfMemory;
+    }
+
     pub fn querySelectorAll(*_, alloc: std.mem.Allocator, selector: []const u8): ([]ElementHandle)!PlaywrightError {
         if (_.closed) return PlaywrightError.PageClosed;
         let js_buf: [6144]u8 = undefined;
@@ -1689,6 +1862,9 @@ pub struct Page {
     pub fn clickWithOptions(*_, selector: []const u8, opts: ClickOptions): void!PlaywrightError {
         if (_.closed) return PlaywrightError.PageClosed;
         _.ensurePageEventListeners();
+        if (hook := opts.before_pointer_action_hook) {
+            hook(opts.hook_ctx);
+        }
         const loc = _.locator(selector);
         const _rep = loc.clickWithOptions(ActionabilityOptions{
             timeout_ms: opts.timeout_ms,
@@ -1703,17 +1879,35 @@ pub struct Page {
     }
 
     pub fn dblclick(*_, selector: []const u8): void!PlaywrightError {
-        * = _.evalSelectorAction(selector, "if (!el) return false; el.dispatchEvent(new MouseEvent('dblclick', {bubbles:true})); return true;")?;
+        if (_.closed) return PlaywrightError.PageClosed;
+        const loc = _.locator(selector);
+        loc.dblclick()?;
     }
 
     pub fn hover(*_, selector: []const u8): void!PlaywrightError {
-        * = _.evalSelectorAction(selector, "if (!el) return false; el.dispatchEvent(new MouseEvent('mouseover', {bubbles:true})); el.dispatchEvent(new MouseEvent('mousemove', {bubbles:true})); return true;")?;
+        if (_.closed) return PlaywrightError.PageClosed;
+        const loc = _.locator(selector);
+        if (_.endpoint.transport_fn != null) {
+            if (bbox := loc.boundingBox() catch null) {
+                if (bbox.width > 0.0 && bbox.height > 0.0) {
+                    const cx = bbox.x + bbox.width / 2.0;
+                    const cy = bbox.y + bbox.height / 2.0;
+                    let m = _.mouse();
+                    m.move(cx, cy)?;
+                    return;
+                }
+            }
+        }
+        loc.hover()?;
     }
 
     pub fn hoverWithOptions(*_, selector: []const u8, opts: StrictOptions): void!PlaywrightError {
         if (_.closed) return PlaywrightError.PageClosed;
         const loc = _.locator(selector);
-        loc.hoverWithOptions(opts)?;
+        loc.hoverWithOptions(ActionabilityOptions{
+            timeout_ms: opts.timeout_ms,
+            strict: opts.strict,
+        })?;
     }
 
     pub fn tap(*_, selector: []const u8): void!PlaywrightError {
@@ -1746,7 +1940,7 @@ pub struct Page {
     }
 
     pub fn mouse(*_): PageMouse {
-        return PageMouse.initWithModifiers(_.endpoint, _.session_id, &_.keyboard_modifiers);
+        return PageMouse.initWithState(_.endpoint, _.session_id, &_.keyboard_modifiers, &_.mouse_x, &_.mouse_y);
     }
 
     pub fn frameLocator(*_, selector: []const u8): FrameLocator {
@@ -1980,6 +2174,11 @@ pub struct Page {
                 const sid_int = self.intern(sid) catch "";
                 if (sid.len > 0 && !self.endpoint.hasActiveSession(sid)) {
                     self.endpoint.createSession(sid, ttype, tid, self.session_id) catch {};
+                    if (self.endpoint.transport_fn != null) {
+                        let wfbuf: [512]u8 = undefined;
+                        const _wr = self.endpoint.sendCommand(sid, "Runtime.enable", "{}", &wfbuf) catch 0;
+                        * = _wr;
+                    }
                 }
                 self.workers_list.append(self.allocator, WorkerInfo{
                     url: u_int,
@@ -2237,6 +2436,36 @@ pub struct Page {
         return PlaywrightError.Timeout;
     }
 
+    pub fn waitForRequestWithPredicate(*_, pred: RequestPredicateFn, ctx: usize, timeout_ms: u32): Request!PlaywrightError {
+        if (_.closed) return PlaywrightError.PageClosed;
+        let i: usize = _.recorded_requests.items.len;
+        while (i > 0) {
+            i -= 1;
+            const req = _.recorded_requests.items[i].*;
+            if (pred(ctx, req)) return req;
+        }
+        if (_.endpoint.state != CdpConnectionState.Connected || _.endpoint.transport_fn == null) {
+            return PlaywrightError.Timeout;
+        }
+        _.enableNetworkRecording();
+        let elapsed_ms: u32 = 0;
+        while (true) {
+            const _hb = _.sendCdp("Runtime.evaluate", "{\"expression\":\"0\"}") catch "";
+            * = _hb;
+            let k: usize = _.recorded_requests.items.len;
+            while (k > 0) {
+                k -= 1;
+                const req = _.recorded_requests.items[k].*;
+                if (pred(ctx, req)) return req;
+            }
+            if (elapsed_ms >= timeout_ms) return PlaywrightError.Timeout;
+            const rem = timeout_ms - elapsed_ms;
+            const step: u32 = if (rem < 25) rem else 25;
+            pageSleepMs(step);
+            elapsed_ms += step;
+        }
+    }
+
     pub fn waitForResponse(*_, url_pattern: []const u8, timeout_ms: u32): Response!PlaywrightError {
         if (_.closed) return PlaywrightError.PageClosed;
         let i: usize = _.recorded_responses.items.len;
@@ -2403,10 +2632,20 @@ pub struct Page {
                 request_headers_size: if (h_s.len > 2) h_s.len as i64 else 0,
             },
         };
+        if (CdpFrameScanner.extractTopLevelField(ev.params_json, "redirectResponse", false) != null && id_s.len > 0) {
+            if (prev_rq := page_ptr.findRecordedRequest(id_s, "")) {
+                prev_rq.redirected_to = rq;
+                rq.redirected_from = prev_rq;
+            }
+        }
         page_ptr.recorded_requests.append(page_ptr.allocator, rq) catch {
             page_ptr.allocator.destroy(rq);
+            return;
         };
         page_ptr.inflight_requests += 1;
+        if (cb := page_ptr.on_request_cb) {
+            cb(page_ptr.on_request_ctx, rq);
+        }
     }
 
     static fn onNetworkResponseReceived(ctx: usize, ev: CdpEvent) {
@@ -2488,15 +2727,22 @@ pub struct Page {
             enc_len = Page.parseJsonNumericI64(el_str);
         }
         if (rq := page_ptr.findRecordedRequest(req_id, "")) {
-            if (enc_len > 0 && rq.request_sizes.response_body_size < enc_len) {
-                rq.request_sizes.response_body_size = enc_len;
-            }
             if (rq.request_sizes.response_headers_size == 0) {
                 if (rp := rq.response_ptr) {
                     if (rp.headers_json.len > 0) {
                         rq.request_sizes.response_headers_size = rp.headers_json.len as i64;
                     }
                 }
+            }
+            if (enc_len > 0 && rq.request_sizes.response_body_size == 0) {
+                const body_est: i64 = if (enc_len > rq.request_sizes.response_headers_size)
+                    enc_len - rq.request_sizes.response_headers_size
+                else
+                    enc_len;
+                rq.request_sizes.response_body_size = body_est;
+            }
+            if (cb := page_ptr.on_request_finished_cb) {
+                cb(page_ptr.on_request_finished_ctx, rq);
             }
         }
     }
@@ -2744,6 +2990,8 @@ pub struct Page {
                 pbuf.appendSlice(alloc, ",\"body\":\"") catch return;
                 pbuf.appendSlice(alloc, encoded) catch return;
                 pbuf.append(alloc, '"') catch return;
+            } else {
+                pbuf.appendSlice(alloc, ",\"body\":\"\"") catch return;
             }
             pbuf.append(alloc, '}') catch return;
 
@@ -2755,7 +3003,7 @@ pub struct Page {
             pbuf.appendSlice(alloc, "{\"requestId\":\"") catch return;
             Page.appendJsonEscapedStr(alloc, &pbuf, req_id);
             pbuf.append(alloc, '"') catch return;
-            if (handled && rt.action == RouteAction.Continued) {
+            if ((handled && rt.action == RouteAction.Continued) || rt.override_url.len > 0 || rt.override_method.len > 0 || rt.override_headers_json.len > 2 || rt.override_post_data.len > 0) {
                 if (rt.override_url.len > 0) {
                     pbuf.appendSlice(alloc, ",\"url\":\"") catch return;
                     Page.appendJsonEscapedStr(alloc, &pbuf, rt.override_url);
@@ -2833,6 +3081,7 @@ pub struct Page {
 
     pub fn route(*_, pattern: []const u8, handler: RouteHandlerFn, ctx: usize): void!PlaywrightError {
         if (_.closed) return PlaywrightError.PageClosed;
+        if (!UrlMatcher.validatePattern(pattern)) return PlaywrightError.InvalidUrl;
         const pat = _.intern(pattern)?;
         _.routes.append(_.allocator, RouteEntry{
             pattern: pat,
@@ -2884,6 +3133,11 @@ pub struct Page {
             handler: handler,
             ctx: ctx,
         }) catch return PlaywrightError.OutOfMemory;
+    }
+
+    pub fn addLocatorHandlerWithOptions(*_, loc: Locator, handler: LocatorHandlerFn, ctx: usize, opts: AddLocatorHandlerOptions): void!PlaywrightError {
+        * = opts;
+        return _.addLocatorHandler(loc, handler, ctx);
     }
 
     pub fn removeLocatorHandler(*_, loc: Locator) {
@@ -3222,4 +3476,67 @@ pub struct Page {
         _.closed = true;
         * = _.endpoint.detachSession(_.session_id);
     }
+}
+
+
+pub struct PageAssertions {
+    pub page: *Page = undefined,
+    pub negated: bool = false,
+    pub timeout_ms: u32 = 5000,
+
+    pub static fn init(page: *Page): PageAssertions {
+        return PageAssertions{
+            page: page,
+            negated: false,
+            timeout_ms: 5000,
+        };
+    }
+
+    pub fn not(): PageAssertions {
+        let next = _.*;
+        next.negated = !next.negated;
+        return next;
+    }
+
+    pub fn withTimeout(timeout_ms: u32): PageAssertions {
+        let next = _.*;
+        next.timeout_ms = timeout_ms;
+        return next;
+    }
+
+    fn matchesGoal(actual: bool): bool {
+        return if (_.negated) !actual else actual;
+    }
+
+    pub fn toHaveTitle(expected: []const u8): void!PlaywrightError {
+        let elapsed: u32 = 0;
+        while (true) {
+            const actual = _.page.title();
+            const eq = std.mem.eql(u8, actual, expected);
+            if (_.matchesGoal(eq)) return;
+            if (elapsed >= _.timeout_ms) return PlaywrightError.Timeout;
+            const rem = _.timeout_ms - elapsed;
+            const step: u32 = if (rem < 25) rem else 25;
+            pageSleepMs(step);
+            elapsed += step;
+        }
+    }
+
+    pub fn toHaveURL(expected: []const u8): void!PlaywrightError {
+        let elapsed: u32 = 0;
+        while (true) {
+            const actual = _.page.url();
+            const eq = std.mem.eql(u8, actual, expected) || UrlMatcher.matches(expected, actual);
+            if (_.matchesGoal(eq)) return;
+            if (elapsed >= _.timeout_ms) return PlaywrightError.Timeout;
+            const rem = _.timeout_ms - elapsed;
+            const step: u32 = if (rem < 25) rem else 25;
+            pageSleepMs(step);
+            elapsed += step;
+        }
+    }
+}
+
+pub fn expectPage(page: *Page): PageAssertions {
+    return PageAssertions.init(page);
 }

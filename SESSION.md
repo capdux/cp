@@ -8058,3 +8058,14 @@
   - `packages/puppeteer/src/cdp_session.cp` & `input.cp`：`CDPSession` 新增共享 `mouse_x`/`mouse_y`，`Mouse` 与 `ElementHandle.hover` 双向同步。
   - `packages/puppeteer/src/browser.cp`：`BrowserContext.setCookie` 补齐 `sameSite`/`expires`；`Browser.syncExistingTargets` 同步调用 `Target.getBrowserContexts` 同步远端上下文。
 - **验证与结单结果**：实机 Chromium 23/23 全通，`cap test -m cap/test/testCapPuppeteer.cp` 18/18 PASS，5 条工单均已 `resolve` 结单。
+
+---
+
+### [2026-12-02 08:53] 21 条 Playwright 工单批量结单 + `cap search`/`cap info` 与双轨可安装包文档部署发布
+
+- **Playwright 21 条工单（全部 `RESOLVED`）**：
+  - `lib/http/match.cp`：`UrlMatcher` 升级支持 `{a,b}` 展开与 `\?` 转义，新增 `validatePattern`、`urlMatches`、`globToRegexPattern`（`test_http_urlmatcher_stdlib_deep` 3/3 PASS）。
+  - `packages/playwright/src/{aria,actionability,js_handle,frames,locator,page,index}.cp`：补齐全部 21 条工单需求（SelectorCompiler Shadow DOM / 相对 XPath / `*css=` / 未知引擎拦截 / `aria-labelledby` / `testIdAttribute` 联动、Actionability `!hit` / `force` 0x0 / 祖先 `disabled` / 坐标点击、`Locator` 组合过滤与缺失 API、`LocatorAssertions` + `PageAssertions`/`expectPage`、`JSHandle.toString` & 原型链 `getProperties`、`Frame.resolveContextId` detached 报错 & `waitForURL` 轮询、`Page.goto` 填充 `Response.body_bytes` & 重定向链 & `PageMouse` 坐标持久化 & `Route.fulfill` 空 body 等）。实机 Chromium 6/6 集成验证通过 + `testCapPlaywright` 24/24 PASS。
+- **可安装包双源检索 CLI + 双轨文档体系（已部署发布 Release `/root/.cap/bin/cap`）**：
+  - 新增 `cap/src/search.zig`（`cap search <keyword> [--json] [--online]` 同时检索本机+网络与内置 `cap:*` 标准库 + 906 个可安装包；`cap info <pkg> [--api]` 输出元数据与 `.d.cp` 导出签名），更新 `cap/src/main.zig`、`cap/src/brief.zig`；
+  - 新增 `scripts/gen_pkg_ref.py`，生成面向人类程序员的 `cp_pkg_ref.md`（199.9 KB，906 个包 + 1,265 条映射）与面向智能体的极简版 `cp_agent_pkg_ref.md`（42.6 KB，< 45KB 单次可读）。

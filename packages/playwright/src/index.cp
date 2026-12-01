@@ -82,10 +82,12 @@ export {
     StrictOptions,
     ByRoleOptions,
     LocatorOptions,
+    DropOptions,
     SelectorCompiler,
     Locator,
     LocatorAssertions,
     expect,
+    lastStrictViolation,
 } from "./locator";
 
 export {
@@ -98,6 +100,7 @@ export {
 
 export {
     GotoOptions,
+    PointerActionHookFn,
     ClickOptions,
     WaitForNavigationOptions,
     PdfOptions,
@@ -107,13 +110,19 @@ export {
     DialogHandlerFn,
     LocatorHandlerFn,
     LocatorHandlerEntry,
+    AddLocatorHandlerOptions,
     InitScriptOptions,
     InitScriptDisposable,
     ResponsePredicateFn,
+    RequestPredicateFn,
+    RequestEventFn,
+    FrameEventFn,
     PageKeyboard,
     PageMouse,
     FrameLocator,
     Page,
+    PageAssertions,
+    expectPage,
 } from "./page";
 
 export {

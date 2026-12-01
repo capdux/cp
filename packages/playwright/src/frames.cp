@@ -315,6 +315,18 @@ pub struct Frame {
         return Locator.init(_.endpoint, _.session_id, compiled, _.default_timeout_ms);
     }
 
+    pub fn getByAltText(text: []const u8, exact: bool): Locator {
+        let buf: [512]u8 = undefined;
+        const compiled = SelectorCompiler.compileAltText(text, exact, &buf) catch text;
+        return Locator.init(_.endpoint, _.session_id, compiled, _.default_timeout_ms);
+    }
+
+    pub fn getByTitle(text: []const u8, exact: bool): Locator {
+        let buf: [512]u8 = undefined;
+        const compiled = SelectorCompiler.compileTitle(text, exact, &buf) catch text;
+        return Locator.init(_.endpoint, _.session_id, compiled, _.default_timeout_ms);
+    }
+
     pub fn getByTestId(test_id: []const u8): Locator {
         let buf: [512]u8 = undefined;
         const compiled = SelectorCompiler.compileTestId(test_id, &buf) catch test_id;
@@ -404,18 +416,24 @@ pub struct Frame {
         _.execution_context_id = ctx_id;
     }
 
-    fn resolveContextId(*_): i64 {
+    fn resolveContextId(*_): i64!PlaywrightError {
+        if (_.detached) return PlaywrightError.TargetNotFound;
         if (_.parent_frame == null || _.frame_id.len == 0) return 0;
         if (_.execution_context_id > 0) return _.execution_context_id;
-        if (_.endpoint.state != CdpConnectionState.Connected) return 0;
+        if (_.endpoint.state != CdpConnectionState.Connected) return PlaywrightError.NotConnected;
 
         let buf: std.ArrayList(u8) = .empty;
         defer buf.deinit(_.allocator);
-        buf.appendSlice(_.allocator, "{\"frameId\":\"") catch return 0;
-        Frame.appendJsonEscaped(_.allocator, &buf, _.frame_id) catch return 0;
-        buf.appendSlice(_.allocator, "\",\"worldName\":\"__pw_frame_world\",\"grantUniveralAccess\":false}") catch return 0;
+        buf.appendSlice(_.allocator, "{\"frameId\":\"") catch return PlaywrightError.OutOfMemory;
+        Frame.appendJsonEscaped(_.allocator, &buf, _.frame_id)?;
+        buf.appendSlice(_.allocator, "\",\"worldName\":\"__pw_frame_world\",\"grantUniveralAccess\":false}") catch return PlaywrightError.OutOfMemory;
 
-        const res = _.sendCdp("Page.createIsolatedWorld", buf.items) catch return 0;
+        const res = _.sendCdp("Page.createIsolatedWorld", buf.items) catch |e| {
+            return switch (e) {
+                PlaywrightError.ProtocolError => PlaywrightError.TargetNotFound,
+                else => e,
+            };
+        };
         if (cid_str := CdpFrameScanner.extractTopLevelField(res, "executionContextId", false)) {
             if (cid := CdpFrameScanner.parseFastI64(cid_str)) {
                 if (cid > 0) {
@@ -424,7 +442,8 @@ pub struct Frame {
                 }
             }
         }
-        return 0;
+        if (std.mem.eql(u8, res, "{}")) return 0;
+        return PlaywrightError.TargetNotFound;
     }
 
     pub fn evaluate(*_, expression: []const u8): ([]const u8)!PlaywrightError {
@@ -432,7 +451,7 @@ pub struct Frame {
         const dyn_params = _.allocator.alloc(u8, expression.len * 6 + 256) catch return PlaywrightError.OutOfMemory;
         defer _.allocator.free(dyn_params);
 
-        let ctx_id = _.resolveContextId();
+        let ctx_id = _.resolveContextId()?;
         const req = RuntimeDomain.evaluate(
             _.endpoint.next_id,
             _.session_id,
@@ -447,7 +466,7 @@ pub struct Frame {
         return _.sendCdp(req.method, req.params_json) catch |e| {
             if (ctx_id > 0 && e == PlaywrightError.ProtocolError) {
                 _.execution_context_id = 0;
-                ctx_id = _.resolveContextId();
+                ctx_id = _.resolveContextId()?;
                 const retry_req = RuntimeDomain.evaluate(
                     _.endpoint.next_id,
                     _.session_id,
@@ -465,11 +484,55 @@ pub struct Frame {
         };
     }
 
+    pub fn nonStallingRawEvaluateInExistingMainContext(
+        *_,
+        alloc: std.mem.Allocator,
+        expression: []const u8,
+    ): ([]u8)!PlaywrightError {
+        if (_.detached) return PlaywrightError.PageClosed;
+        const dyn_params = _.allocator.alloc(u8, expression.len * 6 + 256) catch return PlaywrightError.OutOfMemory;
+        defer _.allocator.free(dyn_params);
+
+        const ctx_id = _.resolveContextId()?;
+        const req = RuntimeDomain.evaluate(
+            _.endpoint.next_id,
+            _.session_id,
+            RuntimeEvaluateParams{
+                expression: expression,
+                return_by_value: true,
+                await_promise: false,
+                context_id: ctx_id,
+            },
+            dyn_params,
+        ) catch return PlaywrightError.BufferTooSmall;
+        const res = _.sendCdp(req.method, req.params_json)?;
+        if (CdpFrameScanner.extractTopLevelField(res, "exceptionDetails", false) != null) {
+            return PlaywrightError.ProtocolError;
+        }
+        if (result_obj := CdpFrameScanner.extractTopLevelField(res, "result", false)) {
+            if (val := CdpFrameScanner.extractTopLevelField(result_obj, "value", true)) {
+                return alloc.dupe(u8, val) catch return PlaywrightError.OutOfMemory;
+            }
+            if (raw_val := CdpFrameScanner.extractTopLevelField(result_obj, "value", false)) {
+                return alloc.dupe(u8, raw_val) catch return PlaywrightError.OutOfMemory;
+            }
+            if (unser := CdpFrameScanner.extractTopLevelField(result_obj, "unserializableValue", true)) {
+                return alloc.dupe(u8, unser) catch return PlaywrightError.OutOfMemory;
+            }
+            if (st := CdpFrameScanner.extractTopLevelField(result_obj, "subtype", true)) {
+                if (std.mem.eql(u8, st, "null")) {
+                    return alloc.dupe(u8, "null") catch return PlaywrightError.OutOfMemory;
+                }
+            }
+        }
+        return alloc.dupe(u8, "") catch return PlaywrightError.OutOfMemory;
+    }
+
     pub fn evaluateHandle(*_, expression: []const u8): JSHandle!PlaywrightError {
         if (_.detached) return PlaywrightError.PageClosed;
         const dyn_params = _.allocator.alloc(u8, expression.len * 6 + 256) catch return PlaywrightError.OutOfMemory;
         defer _.allocator.free(dyn_params);
-        let ctx_id = _.resolveContextId();
+        let ctx_id = _.resolveContextId()?;
         const req = RuntimeDomain.evaluate(
             _.endpoint.next_id,
             _.session_id,
@@ -484,7 +547,7 @@ pub struct Frame {
         const res = _.sendCdp(req.method, req.params_json) catch |e| blk: {
             if (ctx_id > 0 && e == PlaywrightError.ProtocolError) {
                 _.execution_context_id = 0;
-                ctx_id = _.resolveContextId();
+                ctx_id = _.resolveContextId()?;
                 const retry_req = RuntimeDomain.evaluate(
                     _.endpoint.next_id,
                     _.session_id,
@@ -749,10 +812,37 @@ pub struct Frame {
     }
 
     pub fn waitForURL(*_, url_pattern: []const u8, timeout_ms: u32): void!PlaywrightError {
-        * = timeout_ms;
         if (_.detached) return PlaywrightError.PageClosed;
-        if (!UrlMatcher.matches(url_pattern, _.frame_url)) {
-            return PlaywrightError.Timeout;
+        if (UrlMatcher.matches(url_pattern, _.frame_url)) return;
+
+        let elapsed_ms: u32 = 0;
+        while (true) {
+            if (_.detached) return PlaywrightError.PageClosed;
+            if (_.endpoint.state == CdpConnectionState.Connected && _.endpoint.transport_fn != null) {
+                if (res := _.evaluate("window.location.href") catch null) {
+                    if (result_obj := CdpFrameScanner.extractTopLevelField(res, "result", false)) {
+                        if (val := CdpFrameScanner.extractTopLevelField(result_obj, "value", true)) {
+                            if (val.len > 0) {
+                                _.setUrl(val) catch {};
+                                if (UrlMatcher.matches(url_pattern, val)) return;
+                            }
+                        }
+                    }
+                }
+            }
+            if (UrlMatcher.matches(url_pattern, _.frame_url)) return;
+            if (elapsed_ms >= timeout_ms || _.endpoint.transport_fn == null) {
+                return PlaywrightError.Timeout;
+            }
+            const rem = timeout_ms - elapsed_ms;
+            const step: u32 = if (rem < 25) rem else 25;
+            const ts: std.os.linux.timespec = .{
+                sec: (step / 1000) as isize,
+                nsec: ((step % 1000) as isize) * 1_000_000,
+            };
+            const r = std.os.linux.nanosleep(&ts, null);
+            * = r;
+            elapsed_ms += step;
         }
     }
 

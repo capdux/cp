@@ -215,6 +215,33 @@ pub struct JSHandle {
         return null;
     }
 
+    pub fn toString(alloc: std.mem.Allocator): ([]u8)!PlaywrightError {
+        if (_.object_id_len > 0) {
+            const sub = _.remoteSubtype();
+            const label = if (sub.len > 0) sub else _.remoteType();
+            let out: std.ArrayList(u8) = .empty;
+            errdefer out.deinit(alloc);
+            out.appendSlice(alloc, "JSHandle@") catch return PlaywrightError.OutOfMemory;
+            out.appendSlice(alloc, if (label.len > 0) label else "object") catch return PlaywrightError.OutOfMemory;
+            return out.toOwnedSlice(alloc) catch return PlaywrightError.OutOfMemory;
+        }
+        let out: std.ArrayList(u8) = .empty;
+        errdefer out.deinit(alloc);
+        out.appendSlice(alloc, "JSHandle:") catch return PlaywrightError.OutOfMemory;
+        const prim = _.primitiveJson();
+        if (prim.len >= 2 && prim[0] == '"' && prim[prim.len - 1] == '"') {
+            const unesc = unescapeJsonString(alloc, prim[1 .. prim.len - 1])?;
+            defer alloc.free(unesc);
+            out.appendSlice(alloc, unesc) catch return PlaywrightError.OutOfMemory;
+        } else if (prim.len > 0) {
+            out.appendSlice(alloc, prim) catch return PlaywrightError.OutOfMemory;
+        } else {
+            const rt = _.remoteType();
+            out.appendSlice(alloc, if (rt.len > 0) rt else "undefined") catch return PlaywrightError.OutOfMemory;
+        }
+        return out.toOwnedSlice(alloc) catch return PlaywrightError.OutOfMemory;
+    }
+
     pub fn jsonValue(alloc: std.mem.Allocator): ([]u8)!PlaywrightError {
         if (_.disposed) return PlaywrightError.ProtocolError;
         if (_.object_id_len == 0) {
@@ -266,6 +293,10 @@ pub struct JSHandle {
     }
 
     pub fn getProperties(alloc: std.mem.Allocator): ([]JSPropertyEntry)!PlaywrightError {
+        return _.getPropertiesWithOptions(alloc, false);
+    }
+
+    pub fn getPropertiesWithOptions(alloc: std.mem.Allocator, own_properties: bool): ([]JSPropertyEntry)!PlaywrightError {
         if (_.disposed) return PlaywrightError.ProtocolError;
         let out: std.ArrayList(JSPropertyEntry) = .empty;
         errdefer out.deinit(alloc);
@@ -277,7 +308,11 @@ pub struct JSHandle {
         defer pbuf.deinit(alloc);
         pbuf.appendSlice(alloc, "{\"objectId\":\"") catch return PlaywrightError.OutOfMemory;
         appendJsonEsc(alloc, &pbuf, _.objectId())?;
-        pbuf.appendSlice(alloc, "\",\"ownProperties\":true}") catch return PlaywrightError.OutOfMemory;
+        if (own_properties) {
+            pbuf.appendSlice(alloc, "\",\"ownProperties\":true}") catch return PlaywrightError.OutOfMemory;
+        } else {
+            pbuf.appendSlice(alloc, "\",\"ownProperties\":false}") catch return PlaywrightError.OutOfMemory;
+        }
 
         const res = sendCdpDyn(_.endpoint, _.session_id, "Runtime.getProperties", pbuf.items)?;
         if (arr := CdpFrameScanner.extractTopLevelField(res, "result", false)) {
@@ -318,7 +353,16 @@ pub struct JSHandle {
                     const is_enum = CdpFrameScanner.extractTopLevelField(prop_obj, "enumerable", false) orelse "true";
                     if (std.mem.eql(u8, is_enum, "false")) continue;
                     const pname = CdpFrameScanner.extractTopLevelField(prop_obj, "name", true) orelse continue;
+                    if (std.mem.eql(u8, pname, "__proto__")) continue;
                     const pval_json = CdpFrameScanner.extractTopLevelField(prop_obj, "value", false) orelse continue;
+                    let dup = false;
+                    for (existing of out.items) {
+                        if (std.mem.eql(u8, existing.name, pname)) {
+                            dup = true;
+                            break;
+                        }
+                    }
+                    if (dup) continue;
                     const name_copy = alloc.dupe(u8, pname) catch return PlaywrightError.OutOfMemory;
                     out.append(alloc, JSPropertyEntry{
                         name: name_copy,
@@ -468,7 +512,7 @@ pub struct ElementHandle {
     }
 
     pub fn innerText(alloc: std.mem.Allocator): ([]u8)!PlaywrightError {
-        return _.handle.evaluate(alloc, "el => el.innerText || ''");
+        return _.handle.evaluate(alloc, "el => (el && typeof el.innerText === 'string') ? el.innerText : (el && el.textContent ? el.textContent : '')");
     }
 
     pub fn innerHTML(alloc: std.mem.Allocator): ([]u8)!PlaywrightError {
@@ -505,21 +549,81 @@ pub struct ElementHandle {
 
     pub fn isChecked(): bool!PlaywrightError {
         const alloc = std.heap.page_allocator;
-        const res = _.handle.evaluate(alloc, "el => Boolean(el && el.checked)")?;
+        const res = _.handle.evaluate(
+            alloc,
+            "el => { if (!el || el.nodeType !== 1) return '__ERR__'; const tag = (el.tagName || '').toUpperCase(); const tp = (el.type || '').toLowerCase(); if (tag === 'INPUT' && (tp === 'checkbox' || tp === 'radio')) return el.checked ? 'true' : 'false'; if (tag === 'OPTION') return el.selected ? 'true' : 'false'; const aria = el.getAttribute && el.getAttribute('aria-checked'); if (aria === 'true' || aria === 'false' || aria === 'mixed') return aria === 'true' ? 'true' : 'false'; const role = ((el.getAttribute && el.getAttribute('role')) || '').toLowerCase(); if (role === 'checkbox' || role === 'radio' || role === 'switch' || role === 'menuitemcheckbox' || role === 'menuitemradio' || role === 'option' || role === 'treeitem') return aria === 'true' ? 'true' : 'false'; return '__ERR__'; }",
+        )?;
         defer alloc.free(res);
+        if (std.mem.eql(u8, res, "__ERR__")) return PlaywrightError.ProtocolError;
         return std.mem.eql(u8, res, "true");
     }
 
     pub fn click(): void!PlaywrightError {
         const alloc = std.heap.page_allocator;
-        const res = _.handle.evaluate(alloc, "el => { el.click(); return true; }")?;
-        alloc.free(res);
+        const res = _.handle.evaluate(
+            alloc,
+            "el => { if (!el || el.nodeType !== 1) return '__NOT_EL__'; if (!el.isConnected) return '__DETACHED__'; el.click(); return 'OK'; }",
+        )?;
+        defer alloc.free(res);
+        if (std.mem.eql(u8, res, "__DETACHED__")) return PlaywrightError.TargetNotFound;
+        if (std.mem.eql(u8, res, "__NOT_EL__")) return PlaywrightError.ProtocolError;
     }
 
     pub fn hover(): void!PlaywrightError {
         const alloc = std.heap.page_allocator;
-        const res = _.handle.evaluate(alloc, "el => { el.dispatchEvent(new MouseEvent('mouseover', {bubbles:true})); el.dispatchEvent(new MouseEvent('mousemove', {bubbles:true})); return true; }")?;
-        alloc.free(res);
+        const res = _.handle.evaluate(
+            alloc,
+            "el => { if (!el || el.nodeType !== 1) return '__NOT_EL__'; if (!el.isConnected) return '__DETACHED__'; if (typeof el.scrollIntoView === 'function') el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' }); const r = el.getBoundingClientRect(); if (r.width <= 0 && r.height <= 0) return '__ZERO__'; return (r.left + r.width / 2) + ',' + (r.top + r.height / 2); }",
+        )?;
+        defer alloc.free(res);
+        if (std.mem.eql(u8, res, "__DETACHED__")) return PlaywrightError.TargetNotFound;
+        if (std.mem.eql(u8, res, "__NOT_EL__") || std.mem.eql(u8, res, "__ZERO__")) return PlaywrightError.ProtocolError;
+        if (comma := std.mem.indexOfScalar(u8, res, ',')) {
+            const cx = std.fmt.parseFloat(f64, res[0..comma]) catch return PlaywrightError.ProtocolError;
+            const cy = std.fmt.parseFloat(f64, res[comma + 1 ..]) catch return PlaywrightError.ProtocolError;
+            let pbuf: [192]u8 = undefined;
+            const params = std.fmt.bufPrint(
+                &pbuf,
+                "{{\"type\":\"mouseMoved\",\"x\":{d:.2},\"y\":{d:.2}}}",
+                .{ cx, cy },
+            ) catch return PlaywrightError.BufferTooSmall;
+            const _r = sendCdpDyn(_.handle.endpoint, _.handle.session_id, "Input.dispatchMouseEvent", params)?;
+            * = _r;
+            return;
+        }
+        return PlaywrightError.ProtocolError;
+    }
+
+    pub fn setInputFiles(files: []const []const u8): void!PlaywrightError {
+        if (_.handle.disposed || _.handle.object_id_len == 0) return PlaywrightError.ProtocolError;
+        const alloc = std.heap.page_allocator;
+        let dbuf: std.ArrayList(u8) = .empty;
+        defer dbuf.deinit(alloc);
+        dbuf.appendSlice(alloc, "{\"objectId\":\"") catch return PlaywrightError.OutOfMemory;
+        appendJsonEsc(alloc, &dbuf, _.handle.objectId())?;
+        dbuf.appendSlice(alloc, "\"}") catch return PlaywrightError.OutOfMemory;
+
+        const desc_res = sendCdpDyn(_.handle.endpoint, _.handle.session_id, "DOM.describeNode", dbuf.items)?;
+        const node_obj = CdpFrameScanner.extractTopLevelField(desc_res, "node", false) orelse return PlaywrightError.ProtocolError;
+        const bid_str = CdpFrameScanner.extractTopLevelField(node_obj, "backendNodeId", false) orelse return PlaywrightError.ProtocolError;
+        const backend_node_id = CdpFrameScanner.parseFastI64(bid_str) orelse return PlaywrightError.ProtocolError;
+
+        let pbuf: std.ArrayList(u8) = .empty;
+        defer pbuf.deinit(alloc);
+        let hdr_buf: [96]u8 = undefined;
+        const hdr = std.fmt.bufPrint(&hdr_buf, "{{\"backendNodeId\":{d},\"files\":[", .{backend_node_id}) catch return PlaywrightError.BufferTooSmall;
+        pbuf.appendSlice(alloc, hdr) catch return PlaywrightError.OutOfMemory;
+        let idx: usize = 0;
+        while (idx < files.len) : (idx += 1) {
+            if (idx > 0) pbuf.append(alloc, ',') catch return PlaywrightError.OutOfMemory;
+            pbuf.append(alloc, '"') catch return PlaywrightError.OutOfMemory;
+            appendJsonEsc(alloc, &pbuf, files[idx])?;
+            pbuf.append(alloc, '"') catch return PlaywrightError.OutOfMemory;
+        }
+        pbuf.appendSlice(alloc, "]}") catch return PlaywrightError.OutOfMemory;
+
+        const _r = sendCdpDyn(_.handle.endpoint, _.handle.session_id, "DOM.setFileInputFiles", pbuf.items)?;
+        * = _r;
     }
 
     pub fn fill(value: []const u8): void!PlaywrightError {
@@ -668,31 +772,29 @@ pub struct ElementHandle {
     }
 
     static fn appendScopedQueryBody(alloc: std.mem.Allocator, out: *std.ArrayList(u8), selector: []const u8, all: bool): void!PlaywrightError {
-        const is_xpath = std.mem.startsWith(u8, selector, "xpath=")
-            || std.mem.startsWith(u8, selector, "//")
-            || std.mem.startsWith(u8, selector, "..");
-        if (is_xpath) {
-            const xp = if (std.mem.startsWith(u8, selector, "xpath=")) selector[6..] else selector;
-            if (all) {
-                out.appendSlice(alloc, "{ const __snap = document.evaluate(\"") catch return PlaywrightError.OutOfMemory;
-                appendJsonEsc(alloc, out, xp)?;
-                out.appendSlice(alloc, "\", el, null, XPathResult.ORDERED_NODE_SNAPSHOT_TYPE, null); const __out = []; for (let __i = 0; __i < __snap.snapshotLength; __i++) { const __n = __snap.snapshotItem(__i); if (__n && __n.nodeType === 1) __out.push(__n); } return __out; }") catch return PlaywrightError.OutOfMemory;
-            } else {
-                out.appendSlice(alloc, "{ const __snap = document.evaluate(\"") catch return PlaywrightError.OutOfMemory;
-                appendJsonEsc(alloc, out, xp)?;
-                out.appendSlice(alloc, "\", el, null, XPathResult.ORDERED_NODE_SNAPSHOT_TYPE, null); for (let __i = 0; __i < __snap.snapshotLength; __i++) { const __n = __snap.snapshotItem(__i); if (__n && __n.nodeType === 1) return __n; } return null; }") catch return PlaywrightError.OutOfMemory;
-            }
-            return;
-        }
-        const css_sel = if (std.mem.startsWith(u8, selector, "css=")) selector[4..] else selector;
+        out.appendSlice(
+            alloc,
+            "{ const __pierce = (r, q) => { const res = [], st = [r]; while (st.length) { const c = st.shift(); if (!c) continue; if (c.shadowRoot) st.push(c.shadowRoot); try { if (c.querySelectorAll) for (const x of c.querySelectorAll(q)) if (!res.includes(x)) res.push(x); } catch (_) {} const ds = c.querySelectorAll ? c.querySelectorAll('*') : []; for (const n of ds) if (n.shadowRoot) st.push(n.shadowRoot); } return res; };"
+            ++ " const __allEls = (r) => { const res = [], st = [r]; while (st.length) { const c = st.shift(); if (!c) continue; if (c.shadowRoot) st.push(c.shadowRoot); const ds = c.querySelectorAll ? c.querySelectorAll('*') : []; for (const n of ds) { res.push(n); if (n.shadowRoot) st.push(n.shadowRoot); } } return res; };"
+            ++ " const __byText = (r, t, ex) => { const lc = t.toLowerCase(); const ms = []; for (const n of __allEls(r)) { if (n.tagName === 'SCRIPT' || n.tagName === 'STYLE') continue; const tx = (n.innerText || n.textContent || '').trim(); if (ex ? (tx === t) : (tx.toLowerCase().includes(lc))) ms.push(n); } return ms.filter(m => !ms.some(o => o !== m && m.contains(o))); };"
+            ++ " const __step = (r, s) => { s = s.trim(); if (!s) return [];"
+            ++ " if (s === 'internal:control=enter-frame') return (r && r.contentDocument) ? [r.contentDocument] : [];"
+            ++ " if (s.startsWith('xpath=') || s.startsWith('//') || s.startsWith('..')) { const xp = s.startsWith('xpath=') ? s.slice(6) : s; const doc = r.ownerDocument || r; const snap = doc.evaluate(xp, r, null, XPathResult.ORDERED_NODE_SNAPSHOT_TYPE, null); const o = []; for (let i = 0; i < snap.snapshotLength; i++) { const n = snap.snapshotItem(i); if (n && n.nodeType === 1) o.push(n); } return o; }"
+            ++ " if (s.startsWith('text=') || s.startsWith('internal:text=')) { let raw = s.startsWith('text=') ? s.slice(5) : s.slice(14); let ex = false; if (raw.endsWith('s') && raw.length >= 3 && raw[0] === '\"' && raw[raw.length - 2] === '\"') { ex = true; raw = raw.slice(1, -2); } else if ((raw.startsWith('\"') && raw.endsWith('\"')) || (raw.startsWith(\"'\") && raw.endsWith(\"'\"))) { ex = true; raw = raw.slice(1, -1); } else if (raw.endsWith('i') && raw.length >= 3 && raw[0] === '\"' && raw[raw.length - 2] === '\"') { raw = raw.slice(1, -2); } return __byText(r, raw, ex); }"
+            ++ " const css = s.startsWith('css=') ? s.slice(4).trim() : s; return __pierce(r, css); };"
+            ++ " const __parts = \"",
+        ) catch return PlaywrightError.OutOfMemory;
+        appendJsonEsc(alloc, out, selector)?;
         if (all) {
-            out.appendSlice(alloc, "Array.from(el.querySelectorAll(\"") catch return PlaywrightError.OutOfMemory;
-            appendJsonEsc(alloc, out, css_sel)?;
-            out.appendSlice(alloc, "\"))") catch return PlaywrightError.OutOfMemory;
+            out.appendSlice(
+                alloc,
+                "\".split(' >> '); let __cur = [el]; for (const __p of __parts) { const __tr = __p.trim(); if (__tr.startsWith('nth=')) { const __idx = parseInt(__tr.slice(4), 10); const __k = __idx < 0 ? __cur.length + __idx : __idx; __cur = (__k >= 0 && __k < __cur.length) ? [__cur[__k]] : []; continue; } const __nxt = []; for (const __r of __cur) { for (const __x of __step(__r, __tr)) if (!__nxt.includes(__x)) __nxt.push(__x); } __cur = __nxt; } return __cur; }",
+            ) catch return PlaywrightError.OutOfMemory;
         } else {
-            out.appendSlice(alloc, "el.querySelector(\"") catch return PlaywrightError.OutOfMemory;
-            appendJsonEsc(alloc, out, css_sel)?;
-            out.appendSlice(alloc, "\")") catch return PlaywrightError.OutOfMemory;
+            out.appendSlice(
+                alloc,
+                "\".split(' >> '); let __cur = [el]; for (const __p of __parts) { const __tr = __p.trim(); if (__tr.startsWith('nth=')) { const __idx = parseInt(__tr.slice(4), 10); const __k = __idx < 0 ? __cur.length + __idx : __idx; __cur = (__k >= 0 && __k < __cur.length) ? [__cur[__k]] : []; continue; } const __nxt = []; for (const __r of __cur) { for (const __x of __step(__r, __tr)) if (!__nxt.includes(__x)) __nxt.push(__x); } __cur = __nxt; } return __cur[0] || null; }",
+            ) catch return PlaywrightError.OutOfMemory;
         }
     }
 
