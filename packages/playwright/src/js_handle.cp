@@ -807,4 +807,87 @@ pub struct ElementHandle {
         }
         return res;
     }
+
+    pub fn scrollIntoViewIfNeeded(): void!PlaywrightError {
+        return _.scrollIntoViewIfNeededWithTimeout(30000);
+    }
+
+    pub fn scrollIntoViewIfNeededWithTimeout(timeout_ms: u32): void!PlaywrightError {
+        const alloc = std.heap.page_allocator;
+        let elapsed: u32 = 0;
+        while (true) {
+            const res = _.handle.evaluate(
+                alloc,
+                "el => { if (!el || !el.isConnected) return 'DETACHED'; const st = getComputedStyle(el); if (st.display === 'none') return 'HIDDEN'; el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' }); return 'OK'; }",
+            )?;
+            const is_ok = std.mem.eql(u8, res, "OK");
+            const is_det = std.mem.eql(u8, res, "DETACHED");
+            alloc.free(res);
+            if (is_ok) return;
+            if (is_det) return PlaywrightError.TargetNotFound;
+            if (elapsed >= timeout_ms) return PlaywrightError.Timeout;
+            const rem = timeout_ms - elapsed;
+            const step: u32 = if (rem < 25) rem else 25;
+            const ts: std.os.linux.timespec = .{
+                sec: (step / 1000) as isize,
+                nsec: ((step % 1000) as isize) * 1_000_000,
+            };
+            const r = std.os.linux.nanosleep(&ts, null);
+            * = r;
+            elapsed += step;
+        }
+    }
+
+    pub fn selectText(): void!PlaywrightError {
+        const alloc = std.heap.page_allocator;
+        const res = _.handle.evaluate(
+            alloc,
+            "el => { if (!el || !el.isConnected) return 'DETACHED'; if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') { el.focus(); el.select(); return 'OK'; } const range = document.createRange(); range.selectNodeContents(el); const sel = window.getSelection(); if (sel) { sel.removeAllRanges(); sel.addRange(range); } return 'OK'; }",
+        )?;
+        const is_det = std.mem.eql(u8, res, "DETACHED");
+        alloc.free(res);
+        if (is_det) return PlaywrightError.TargetNotFound;
+    }
+
+    pub fn waitForElementState(state: []const u8): void!PlaywrightError {
+        return _.waitForElementStateWithTimeout(state, 30000);
+    }
+
+    pub fn waitForElementStateWithTimeout(state: []const u8, timeout_ms: u32): void!PlaywrightError {
+        const alloc = std.heap.page_allocator;
+        const check_js: []const u8 = if (std.mem.eql(u8, state, "visible"))
+            "el => { if (!el || !el.isConnected) return 'DETACHED'; const st = getComputedStyle(el); if (st.visibility === 'hidden' || st.display === 'none') return 'NO'; const r = el.getBoundingClientRect(); if (r.width > 0 && r.height > 0) return 'OK'; const rects = el.getClientRects(); for (let i = 0; i < rects.length; i++) { if (rects[i].width > 0 && rects[i].height > 0) return 'OK'; } return 'NO'; }"
+        else if (std.mem.eql(u8, state, "hidden"))
+            "el => { if (!el || !el.isConnected) return 'OK'; const st = getComputedStyle(el); if (st.visibility === 'hidden' || st.display === 'none') return 'OK'; const r = el.getBoundingClientRect(); if (r.width <= 0 || r.height <= 0) return 'OK'; return 'NO'; }"
+        else if (std.mem.eql(u8, state, "enabled"))
+            "el => { if (!el || !el.isConnected) return 'DETACHED'; return (!el.disabled && el.getAttribute('aria-disabled') !== 'true') ? 'OK' : 'NO'; }"
+        else if (std.mem.eql(u8, state, "disabled"))
+            "el => { if (!el || !el.isConnected) return 'DETACHED'; return (el.disabled || el.getAttribute('aria-disabled') === 'true') ? 'OK' : 'NO'; }"
+        else if (std.mem.eql(u8, state, "editable"))
+            "el => { if (!el || !el.isConnected) return 'DETACHED'; return (!el.disabled && !el.readOnly && (el.isContentEditable || el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT')) ? 'OK' : 'NO'; }"
+        else if (std.mem.eql(u8, state, "stable"))
+            "async el => { if (!el || !el.isConnected) return 'DETACHED'; const r1 = el.getBoundingClientRect(); await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); if (!el.isConnected) return 'DETACHED'; const r2 = el.getBoundingClientRect(); return (Math.abs(r2.x - r1.x) <= 0.5 && Math.abs(r2.y - r1.y) <= 0.5 && Math.abs(r2.width - r1.width) <= 0.5 && Math.abs(r2.height - r1.height) <= 0.5) ? 'OK' : 'NO'; }"
+        else
+            return PlaywrightError.ProtocolError;
+
+        let elapsed: u32 = 0;
+        while (true) {
+            const res = _.handle.evaluate(alloc, check_js)?;
+            const is_ok = std.mem.eql(u8, res, "OK");
+            const is_det = std.mem.eql(u8, res, "DETACHED");
+            alloc.free(res);
+            if (is_ok) return;
+            if (is_det) return PlaywrightError.TargetNotFound;
+            if (elapsed >= timeout_ms) return PlaywrightError.Timeout;
+            const rem = timeout_ms - elapsed;
+            const step: u32 = if (rem < 25) rem else 25;
+            const ts: std.os.linux.timespec = .{
+                sec: (step / 1000) as isize,
+                nsec: ((step % 1000) as isize) * 1_000_000,
+            };
+            const r = std.os.linux.nanosleep(&ts, null);
+            * = r;
+            elapsed += step;
+        }
+    }
 }

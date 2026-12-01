@@ -1771,10 +1771,18 @@ pub struct Locator {
     }
 
     pub fn scrollIntoViewIfNeeded(): void!PlaywrightError {
-        let js_buf: [512]u8 = undefined;
-        const expr = ActionabilityEngine.buildScrollIntoViewScript(_.selector(), &js_buf)?;
-        * = expr;
-        * = _.evalSelectorAction("el.scrollIntoView({block:'center',inline:'center',behavior:'instant'}); return true;")?;
+        return _.scrollIntoViewIfNeededWithTimeout(_.default_timeout_ms);
+    }
+
+    pub fn scrollIntoViewIfNeededWithTimeout(timeout_ms: u32): void!PlaywrightError {
+        _.waitFor(.{ state: WaitForState.Visible, timeout_ms: timeout_ms })?;
+        const res = _.evalSelectorAction("if (!el || !el.isConnected) return 'DETACHED'; if (getComputedStyle(el).display === 'none') return 'HIDDEN'; el.scrollIntoView({block:'center',inline:'center',behavior:'instant'}); return 'OK';")?;
+        if (result_obj := CdpFrameScanner.extractTopLevelField(res, "result", false)) {
+            if (val := CdpFrameScanner.extractTopLevelField(result_obj, "value", true)) {
+                if (std.mem.eql(u8, val, "DETACHED")) return PlaywrightError.TargetNotFound;
+                if (std.mem.eql(u8, val, "HIDDEN")) return PlaywrightError.Timeout;
+            }
+        }
     }
 
     pub fn clickWithOptions(opts: ActionabilityOptions): ActionabilityReport!PlaywrightError {

@@ -7987,3 +7987,16 @@
   - 实机 Chromium 验证通过：`zero height isVisible=false`、`normal box isVisible=true`、`evalOnSelector=A`、`evalOnSelectorAll=2`、`xpath=./body/div count=2`、元素与页面截图均成功落盘；
   - `cap test -m cap/test/testCapPlaywright.cp`：24/24 PASS；
   - 已执行 `task_queue.py resolve task-capsurf-20261201-pw-el-eval-xpath-vis` 结单通知下游。
+
+---
+
+### [2026-12-01 18:45] 下游工单结单：`task-capsurf-20261201-pw-el-scroll-select-type`（来源：`capsurf_agy`）
+
+- **改动文件**：
+  - `packages/playwright/src/js_handle.cp`：`ElementHandle` 新增 `scrollIntoViewIfNeeded` / `scrollIntoViewIfNeededWithTimeout`、`selectText`、`waitForElementState` / `waitForElementStateWithTimeout`（支持 `visible`/`hidden`/`enabled`/`disabled`/`editable`/`stable`）。
+  - `packages/playwright/src/locator.cp`：`Locator.scrollIntoViewIfNeeded` 接入 `waitFor(Visible)` 严格检查 detached / `display:none` / timeout，新增 `scrollIntoViewIfNeededWithTimeout`。
+  - `packages/playwright/src/page.cp`：`Page.typeText` 改为 `waitFor` + `focus`（光标置末）+ `keyboard().typeText(text)` 逐字派发键盘事件。
+- **验证与结单结果**：
+  - 实机 Chromium 验证通过：`selectText="hello world"`、`hidden el scroll rejected=true`、`locator display:none scroll rejected=true`、`typeText val+keys="pre_abc:3"`；
+  - `cap test -m cap/test/testCapPlaywright.cp`：24/24 PASS；
+  - 已执行 `task_queue.py resolve task-capsurf-20261201-pw-el-scroll-select-type` 结单通知下游。

@@ -1571,7 +1571,10 @@ pub struct Page {
     pub fn typeText(*_, selector: []const u8, text: []const u8): void!PlaywrightError {
         if (_.closed) return PlaywrightError.PageClosed;
         const loc = _.locator(selector);
-        loc.fill(text)?;
+        loc.waitFor(.{ timeout_ms: _.default_timeout_ms })?;
+        const _fres = _.evalSelectorAction(selector, "if (!el) return false; if (typeof el.focus === 'function') el.focus(); if (typeof el.setSelectionRange === 'function' && typeof el.value === 'string') { const n = el.value.length; try { el.setSelectionRange(n, n); } catch(_) {} } return true;")?;
+        * = _fres;
+        _.keyboard().typeText(text)?;
     }
 
     pub fn keyboard(*_): PageKeyboard {
