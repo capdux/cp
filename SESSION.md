@@ -7885,3 +7885,19 @@
   - 实机 Chromium 端到端验证通过：`setDefaultTimeout`、`Shift+wheel`（`shiftKey===true`）、`addInitScriptFromPath` + `dispose()`、`ElementHandle.clickWithOptions` 遮挡超时与恢复点击、`waitForResponse` / `waitForResponseWithPredicate` 延迟 fetch 命中均全部通过；
   - `cap test -m cap/test/testCapPlaywright.cp`：24/24 PASS；
   - 已对两条工单执行 `task_queue.py resolve` 结单通知下游。
+
+---
+
+### [2026-12-01 17:19] 下游工单结单：`task-capsurf-20261201-pw-fs-cwd-and-locator-attr`（来源：`capsurf_agy`）
+
+- **用户/系统原始指令**：
+  > 收到新的编译器待处理工单(1条: task-capsurf-20261201-pw-fs-cwd-and-locator-attr)。请执行: python3 /root/.agy/comm/task_queue.py unacked --agent cp_agy --json 读取详情并修复，验证通过后执行 resolve 结单通知下游。
+- **工单摘要**：
+  1. `page.cp:884` 使用 Zig 0.17.0 已移除的 `std.fs.cwd().readFileAlloc`（已于上一提交 `c0d24141e` 替换为 `cap:fs` `readFileSync`/`exists`）；
+  2. `locator.cp:1981-1982` 在 `toHaveAttribute`/`toHaveClass`/`toHaveId` 中对 `attr_opt`（`[]u8`）二次解包导致 `expected optional type, found '[]u8'`。
+- **改动文件**：
+  - `packages/playwright/src/locator.cp`：移除 `LocatorAssertions.toHaveAttribute` 中多余的 `if (attr := attr_opt)` 二次解包，改为单层 `if (attr := _.locator.getAttribute(alloc, name) catch null)`。
+- **验证与结单结果**：
+  - 实机 Chromium 验证 `expect(loc).toHaveClass/toHaveId/toHaveAttribute/toHaveText/toContainText/toHaveValue/toBeVisible` 全部通过；
+  - `cap test -m cap/test/testCapPlaywright.cp`：24/24 PASS；
+  - 已执行 `task_queue.py resolve task-capsurf-20261201-pw-fs-cwd-and-locator-attr` 结单通知下游。

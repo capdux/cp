@@ -1978,11 +1978,9 @@ pub struct LocatorAssertions {
         let elapsed: u32 = 0;
         while (true) {
             let eq = false;
-            if (attr_opt := _.locator.getAttribute(alloc, name) catch null) {
-                if (attr := attr_opt) {
-                    eq = std.mem.eql(u8, attr, expected);
-                    alloc.free(attr);
-                }
+            if (attr := _.locator.getAttribute(alloc, name) catch null) {
+                eq = std.mem.eql(u8, attr, expected);
+                alloc.free(attr);
             }
             if (_.matchesGoal(eq)) return;
             if (elapsed >= _.timeout_ms) return PlaywrightError.Timeout;
