@@ -702,3 +702,7 @@
 ## 2026-12-01: 完成 Playwright/Puppeteer 共用资产收口（10/10 下沉 + 100% 反向去重清零）
 - **并行推进**：2 路目录隔离的子智能体分别完成 `cap:rpc/dispatcher` 与 `cap:http/urlMatcher` 标准库下沉及 Playwright 对应去重；主智能体同步完成 `puppeteer/coverage.cp`、`puppeteer/selectors.cp`、`playwright/clock.cp`、`playwright/tracing.cp` 共 4 处反向去重，并在 `lib/test_runner/coverage.cp` 补齐零堆 `convertToDisjointRangesInto()` 保证无 Allocator 场景零回归。
 - **回归拦截与自愈**：串行跑测即时捕获 2 处真实边界——① `request_context.cp` `MultipartFormError -> PlaywrightError` 显式错误映射；② `tracing.cp` 保持 PKZIP 3 文件标准布局并通过 `toChromeTraceJson()` 暴露 Perfetto JSON。全部 7 套深测与生态套件全绿。
+
+## 2026-12-01: 一步到位落地 `cap from -js` 与 `cpc` 方案 B `JsVal` 语法糖
+- **架构落地**：新增 `lib/js/value.cp`（`cap:js/value`）作为显式零 GC 动态值兜底，并在 `cpc` 语义/codegen 层实现极小侵入的方案 B（仅当目标显式为 `JsVal` 时触发字面量隐式装箱及 `v["k"]`/`v[i]`/`v[dyn_key]` 索引糖）。
+- **五级类型恢复引擎**：新增 `cpc/src/migrate/js_infer.rs`，统一服务于 `cap from -js` 与 `cap from -ts` 中的 JS/MJS/CJS 混合模块，实现 L0 `.d.ts` → L1 JSDoc → L2 双向静态+TS↔JS 跨文件调用点推断 → L3 泛型提升 → L4 `JsVal` 兜底。端到端 5 文件混合夹具（`.js`+`.d.ts`+`.mjs`+`.cjs`+`.ts`）迁移 5/5 100% 通过 `cpc check`，0 TODO。

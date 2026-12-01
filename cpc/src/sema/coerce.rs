@@ -430,6 +430,31 @@ impl Analyzer {
             }
         }
 
+        // Plan-B JsVal explicit-target boxing: only when target is explicitly annotated as `JsVal`.
+        let is_target_jsval = matches!(target, Type::Ref(id) if id.sym == "JsVal")
+            || matches!(&resolved_target, Type::Ref(id) if id.sym == "JsVal");
+        if is_target_jsval {
+            let is_boxable_src = matches!(
+                src,
+                Type::Bool | Type::F32 | Type::F64 | Type::String | Type::Void
+            ) || Self::is_int_type(src)
+                || matches!(src, Type::Array(elem) if matches!(&**elem, Type::U8))
+                || matches!(src, Type::BorrowType { inner, .. } if matches!(&**inner, Type::String) || matches!(&**inner, Type::Array(elem) if matches!(&**elem, Type::U8)));
+            if is_boxable_src {
+                return true;
+            }
+            if let Some(expr) = init_expr {
+                let is_boxable_lit = matches!(
+                    expr,
+                    Expr::Lit(Lit::Int(_) | Lit::Float(_) | Lit::Str(_) | Lit::Bool(_) | Lit::Null)
+                ) || matches!(expr, Expr::Ident(id) if id.sym == "null" || id.sym == "undefined")
+                    || matches!(expr, Expr::Neg(inner) if matches!(&**inner, Expr::Lit(Lit::Int(_) | Lit::Float(_))));
+                if is_boxable_lit {
+                    return true;
+                }
+            }
+        }
+
         // Layer 1.1: Literal and Const Expr fitting
         if let Some(expr) = init_expr {
             if let Some(val) = Self::eval_const_int_expr(expr) {

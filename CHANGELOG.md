@@ -1600,3 +1600,15 @@
   5. `packages/playwright/src/clock.cp` -> 删除重复 `parseTicks` 解析循环（-34 行），委托 `cap:time/fakeClock` `FakeClock.parseTicks`。
   6. `packages/playwright/src/tracing.cp` -> 集成 `cap:obs/chromeTrace` `ChromeTraceRecorder`，新增 `toChromeTraceJson()` 导出能力。
 - **手册与验证**：更新 `cp_lib_ref.md` 与 `cp_agent_lib_ref.md`；`test_coverage_stdlib_deep` 3/3、`test_http_urlmatcher_stdlib_deep` 3/3、`test_rpc_dispatcher_stdlib_deep` PASS、`testCapPuppeteer` 18/18、`testCapPlaywright` 24/24、`testCapPlaywrightDispatchers` PASS、`testCapPlaywrightEngines` 4/4 全部通过。
+
+## [2026-12-01] - 一步到位实现 `cap from -js`（JS / MJS / CJS 迁移 + 五级类型恢复 + `cpc` 方案 B `JsVal` 语法糖）
+- **标准库新增 `cap:js/value`**：
+  - [lib/js/value.cp](file:///data/dev/cp/lib/js/value.cp)（导出至 [lib/js/index.cp](file:///data/dev/cp/lib/js/index.cp)，文档 [doc/lib/js.md](file:///data/dev/cp/doc/lib/js.md)，深测 [cap/test/test_js_value_stdlib_deep.cp](file:///data/dev/cp/cap/test/test_js_value_stdlib_deep.cp) 2/2 PASS）：零 GC、Allocator 显式管理标记联合 `JsVal`，提供 `get`/`at`/`getVal`/`has`/`set`/`push`/`typeOf`/`isTruthy`/`eq`/`add`/`fromJson`/`toJson`。
+- **`cpc` 方案 B 语法糖（同步 `cpc_dev/src/`，已发布 release `cpc`）**：
+  - `cpc/src/sema/{coerce,type_infer}.rs`、`cpc/src/codegen/{types/infer_cp,expr/mod,expr/call,stmt}.rs`：仅当目标显式标注为 `JsVal` 时支持字面量/标量/字符串/`null` 自动装箱（变量声明、重赋值、函数实参、return），以及 `v["k"]` → `.get()`、`v[i]` → `.at()`、`v[dyn_key]` → `.getVal()` 链式索引糖；非 `JsVal` 代码 0 影响。
+  - 新增端到端测试 [cap/test/test_jsval_sugar.cp](file:///data/dev/cp/cap/test/test_jsval_sugar.cp)（2/2 PASS）。
+- **五级类型恢复引擎 & `cap from -js` / `cpc from --js` CLI**：
+  - 新增 [cpc/src/migrate/js_infer.rs](file:///data/dev/cp/cpc/src/migrate/js_infer.rs)，接入 [cpc/src/migrate/{mod,deps}.rs](file:///data/dev/cp/cpc/src/migrate/mod.rs)、[cpc/src/main.rs](file:///data/dev/cp/cpc/src/main.rs) 与 [cap/src/main.zig](file:///data/dev/cp/cap/src/main.zig)：
+    - 支持 `.js`/`.mjs`/`.cjs`（CJS `require`/`module.exports`/`exports.*` → ESM + `prototype` → `class`）；
+    - 五级漏斗：L0 同目录/`package.json` 旁路 `.d.ts` 融合 → L1 JSDoc（`@param`/`@returns`/`@type`/`@typedef`/`@template`）→ L2 模块内默认参数/运算符/内建方法 + **TS↔JS 跨文件调用点实参反推** → L3 纯多态函数泛型提升 → L4 `JsVal` 自动兜底。
+    - `--ts` 混合项目遇到 `.js`/`.mjs`/`.cjs` 同样自动走五级恢复引擎。

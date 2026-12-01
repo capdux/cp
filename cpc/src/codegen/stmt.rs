@@ -60,6 +60,7 @@ impl Codegen {
                             let allows_null = match t {
                                 Type::Optional(_) => true,
                                 Type::ResultType { ok, .. } => matches!(&**ok, Type::Optional(_)),
+                                Type::Ref(id) if id.sym == "JsVal" => true,
                                 _ => false,
                             };
                             if !allows_null {
@@ -157,7 +158,8 @@ impl Codegen {
                                 }
                             }
                         } else {
-                            self.generate_expr(init)
+                            let raw_code = self.generate_expr(init);
+                            self.maybe_box_jsval(init, raw_code, var.ty.as_ref())
                         };
                     self.expected_fixed_array = old_fixed_array;
 
@@ -1194,7 +1196,9 @@ impl Codegen {
                         if let Expr::Ident(lhs_id) = &*bin.left {
                             self.narrowed_null_vars.remove(&lhs_id.sym);
                             if let Some(t) = self.var_cp_types.get(&lhs_id.sym) {
-                                if !matches!(t, Type::Optional(_)) {
+                                let allows_null = matches!(t, Type::Optional(_))
+                                    || matches!(t, Type::Ref(id) if id.sym == "JsVal");
+                                if !allows_null {
                                     panic!(
                                         "CP Compile Error: Cannot assign 'null' to non-optional variable '{}'",
                                         lhs_id.sym
@@ -1240,7 +1244,13 @@ impl Codegen {
                     if expected_box.is_some() {
                         self.expected_box_trait = expected_box;
                     }
-                    let r = self.generate_expr(&bin.right);
+                    let lhs_target_ty = if let Expr::Ident(lhs_id) = &*bin.left {
+                        self.var_cp_types.get(&lhs_id.sym).cloned()
+                    } else {
+                        None
+                    };
+                    let r_raw = self.generate_expr(&bin.right);
+                    let r = self.maybe_box_jsval(&bin.right, r_raw, lhs_target_ty.as_ref());
                     self.expected_box_trait = old_box;
                     if let Expr::Ident(lhs_id) = &*bin.left {
                         if !borrow_sources.is_empty() {
@@ -2344,7 +2354,9 @@ impl Codegen {
                             Some(Type::ResultType { ok, .. }) => matches!(&**ok, Type::Optional(_)),
                             Some(Type::ErrorUnion(inner)) => matches!(&**inner, Type::Optional(_)),
                             Some(Type::Ref(id))
-                                if id.sym.contains('?') || id.sym.starts_with("switch") =>
+                                if id.sym == "JsVal"
+                                    || id.sym.contains('?')
+                                    || id.sym.starts_with("switch") =>
                             {
                                 true
                             }
@@ -2574,7 +2586,13 @@ impl Codegen {
                             self.expected_box_trait = Some(tr_id.sym.clone());
                         }
                     }
-                    let e = self.generate_expr(arg);
+                    let e_raw = self.generate_expr(arg);
+                    let ret_target = match &self.current_fn_ret_ty {
+                        Some(Type::ErrorUnion(inner)) => Some((**inner).clone()),
+                        Some(Type::ResultType { ok, .. }) => Some((**ok).clone()),
+                        other => other.clone(),
+                    };
+                    let e = self.maybe_box_jsval(arg, e_raw, ret_target.as_ref());
                     self.expected_box_trait = old_box;
 
                     if self.current_fn_is_async {

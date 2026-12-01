@@ -211,3 +211,10 @@ export {
     propagateBundledTla,
     summarizeBundledGraph,
 } from "./bundledAst.cp";
+
+export {
+    JsValError,
+    JsValTag,
+    JsProp,
+    JsVal,
+} from "./value.cp";

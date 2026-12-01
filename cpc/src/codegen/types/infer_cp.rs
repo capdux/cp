@@ -1328,6 +1328,7 @@ impl Codegen {
                     Some(Type::Ref(id)) if id.sym == "cstring" || id.sym == "cstr" => {
                         Some(Type::U8)
                     }
+                    Some(Type::Ref(id)) if id.sym == "JsVal" => Some(Type::Ref(id)),
                     Some(Type::Ref(id)) if id.sym == "Dict" || id.sym == "Map" => {
                         Some(Type::Optional(Box::new(Type::Ref(Ident {
                             span: Span { start: 0, end: 0 },

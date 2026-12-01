@@ -11,6 +11,75 @@ use std::collections::{HashMap, HashSet};
 use std::fmt::Write;
 
 impl Codegen {
+    /// Plan-B JsVal explicit-target boxing: when `target_ty` is `JsVal`, box
+    /// literals and primitive/string expressions into `JsVal.*(...)` automatically.
+    pub(crate) fn maybe_box_jsval(
+        &mut self,
+        expr: &Expr,
+        expr_code: String,
+        target_ty: Option<&Type>,
+    ) -> String {
+        let is_target_jsval = match target_ty {
+            Some(Type::Ref(id)) if id.sym == "JsVal" => true,
+            Some(Type::BorrowType { inner, .. }) => {
+                matches!(&**inner, Type::Ref(id) if id.sym == "JsVal")
+            }
+            _ => false,
+        };
+        if !is_target_jsval {
+            return expr_code;
+        }
+        // Already a JsVal expression? Leave untouched.
+        if let Some(mut src_ty) = self.infer_cp_type(expr) {
+            while let Type::BorrowType { inner, .. } = src_ty {
+                src_ty = *inner;
+            }
+            if matches!(&src_ty, Type::Ref(id) if id.sym == "JsVal") {
+                return expr_code;
+            }
+        }
+        match expr {
+            Expr::Lit(Lit::Null) => return "JsVal.nullVal()".to_string(),
+            Expr::Ident(id) if id.sym == "null" => return "JsVal.nullVal()".to_string(),
+            Expr::Ident(id) if id.sym == "undefined" => return "JsVal.undef()".to_string(),
+            Expr::Lit(Lit::Bool(_)) => return format!("JsVal.boolean({})", expr_code),
+            Expr::Lit(Lit::Int(_)) => return format!("JsVal.int({})", expr_code),
+            Expr::Lit(Lit::Float(_)) => return format!("JsVal.num({})", expr_code),
+            Expr::Lit(Lit::Str(_)) => return format!("JsVal.str({})", expr_code),
+            Expr::Neg(inner) => match &**inner {
+                Expr::Lit(Lit::Int(_)) => return format!("JsVal.int({})", expr_code),
+                Expr::Lit(Lit::Float(_)) => return format!("JsVal.num({})", expr_code),
+                _ => {}
+            },
+            _ => {}
+        }
+        if let Some(mut src_ty) = self.infer_cp_type(expr) {
+            while let Type::BorrowType { inner, .. } = src_ty {
+                src_ty = *inner;
+            }
+            match src_ty {
+                Type::Bool => return format!("JsVal.boolean({})", expr_code),
+                Type::F32 | Type::F64 => return format!("JsVal.num(@as(f64, {}))", expr_code),
+                Type::I8
+                | Type::U8
+                | Type::I16
+                | Type::U16
+                | Type::I32
+                | Type::U32
+                | Type::I64
+                | Type::U64
+                | Type::ISize
+                | Type::USize => return format!("JsVal.int(@as(i64, @intCast({})))", expr_code),
+                Type::String => return format!("JsVal.str({})", expr_code),
+                Type::Array(el) if matches!(&*el, Type::U8) => {
+                    return format!("JsVal.str({})", expr_code);
+                }
+                _ => {}
+            }
+        }
+        expr_code
+    }
+
     pub(crate) fn maybe_wrap_try_call(
         &mut self,
         call_code: String,
@@ -229,7 +298,29 @@ impl Codegen {
                 self.check_read_allowed(obj);
                 let obj_code = self.generate_expr(obj);
                 let idx_code = self.generate_expr(index);
-                let is_collection = match self.infer_cp_type(obj) {
+                let mut obj_ty = self.infer_cp_type(obj);
+                while let Some(Type::BorrowType { inner, .. }) = obj_ty {
+                    obj_ty = Some(*inner);
+                }
+                if matches!(&obj_ty, Some(Type::Ref(id)) if id.sym == "JsVal") {
+                    let mut idx_ty = self.infer_cp_type(index);
+                    while let Some(Type::BorrowType { inner, .. }) = idx_ty {
+                        idx_ty = Some(*inner);
+                    }
+                    if matches!(&idx_ty, Some(Type::Ref(id)) if id.sym == "JsVal") {
+                        return format!("({}).getVal({})", obj_code, idx_code);
+                    }
+                    let is_str_index = matches!(&**index, Expr::Lit(Lit::Str(_)))
+                        || matches!(idx_ty, Some(Type::String) | Some(Type::Array(_)));
+                    if is_str_index {
+                        return format!("({}).get({})", obj_code, idx_code);
+                    } else if matches!(&**index, Expr::Lit(Lit::Int(_))) {
+                        return format!("({}).at({})", obj_code, idx_code);
+                    } else {
+                        return format!("({}).at(@as(usize, @intCast({})))", obj_code, idx_code);
+                    }
+                }
+                let is_collection = match obj_ty {
                     Some(Type::Dict(_, _)) | Some(Type::Map(_, _)) => true,
                     Some(Type::Ref(id))
                         if id.sym == "Dict" || id.sym == "Map" || id.sym == "VecDeque" =>

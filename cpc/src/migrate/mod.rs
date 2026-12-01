@@ -4,6 +4,7 @@
 // `cap.json` emission, and `migrate.md` report generation.
 
 pub mod deps;
+pub mod js_infer;
 pub mod registry;
 pub mod rs;
 pub mod ts;
@@ -45,17 +46,27 @@ fn is_source_file(lang: SourceLang, path: &Path, include_tests: bool) -> bool {
     let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
     let fname = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
     match lang {
-        SourceLang::Ts => {
-            let valid_ext =
-                ext == "ts" || ext == "tsx" || ext == "mts" || ext == "js" || ext == "mjs";
-            if !valid_ext || fname.ends_with(".d.ts") {
+        SourceLang::Ts | SourceLang::Js => {
+            let valid_ext = ext == "ts"
+                || ext == "tsx"
+                || ext == "mts"
+                || ext == "js"
+                || ext == "mjs"
+                || ext == "cjs";
+            if !valid_ext || fname.ends_with(".d.ts") || fname.ends_with(".d.mts") || fname.ends_with(".d.cts") {
                 return false;
             }
             if !include_tests
                 && (fname.ends_with(".test.ts")
                     || fname.ends_with(".spec.ts")
                     || fname.ends_with(".test.tsx")
-                    || fname.ends_with(".spec.tsx"))
+                    || fname.ends_with(".spec.tsx")
+                    || fname.ends_with(".test.js")
+                    || fname.ends_with(".spec.js")
+                    || fname.ends_with(".test.mjs")
+                    || fname.ends_with(".spec.mjs")
+                    || fname.ends_with(".test.cjs")
+                    || fname.ends_with(".spec.cjs"))
             {
                 return false;
             }
@@ -256,10 +267,7 @@ fn migrate_project_recursive(
     visited: &mut HashSet<String>,
 ) -> Result<ProjectMigrateSummary, String> {
     if !src_dir.exists() {
-        return Err(format!(
-            "Source path does not exist: {}",
-            src_dir.display()
-        ));
+        return Err(format!("Source path does not exist: {}", src_dir.display()));
     }
 
     let is_single_file = src_dir.is_file();
@@ -301,7 +309,7 @@ fn migrate_project_recursive(
     let mut converted_dep_pkgs: Vec<String> = Vec::new();
 
     let (project_name, project_version) = match lang {
-        SourceLang::Ts => {
+        SourceLang::Ts | SourceLang::Js => {
             let (name, ver, raw_deps) = parse_package_json_deps(manifest_dir);
             for (dname, dver, is_dev) in raw_deps {
                 let tier = if let Some(t) = resolve_builtin_or_official(lang, &dname) {
@@ -378,9 +386,12 @@ fn migrate_project_recursive(
                 let tier = if let Some(t) = resolve_builtin_or_official(lang, &dname) {
                     t
                 } else if !is_dev && recursive_deps && depth < max_depth {
-                    if let Some(local_dep_src) =
-                        locate_local_dep_source(lang, manifest_dir, &dname, explicit_path.as_deref())
-                    {
+                    if let Some(local_dep_src) = locate_local_dep_source(
+                        lang,
+                        manifest_dir,
+                        &dname,
+                        explicit_path.as_deref(),
+                    ) {
                         let safe_name = sanitize_pkg_dir_name(&dname);
                         let dep_out = root_cap_modules_dir.join(&safe_name);
                         if !visited.contains(&dname) {
@@ -469,8 +480,26 @@ fn migrate_project_recursive(
         let cp_rel_str = cp_rel.to_string_lossy().replace('\\', "/");
 
         let (cp_code, todo_count, opt_notes) = match lang {
-            SourceLang::Ts => {
-                let res = transpile_ts_to_cp(&source, &rel_str, &dep_lookup);
+            SourceLang::Ts | SourceLang::Js => {
+                let mut call_sites = js_infer::ProjectCallSiteIndex::default();
+                let mut extra_notes = Vec::new();
+                let effective_src = if lang == SourceLang::Js || js_infer::is_js_file_path(&rel_str)
+                {
+                    call_sites.collect_from_source(&source);
+                    let prep = js_infer::preprocess_js_to_typed_ts(
+                        &source,
+                        Some(src_dir),
+                        &call_sites,
+                    );
+                    if let Some(note) = prep.stats.summary_note() {
+                        extra_notes.push(note);
+                    }
+                    prep.typed_ts
+                } else {
+                    source.clone()
+                };
+                let mut res = transpile_ts_to_cp(&effective_src, &rel_str, &dep_lookup);
+                res.opt_notes.extend(extra_notes);
                 (res.cp_code, res.todo_count, res.opt_notes)
             }
             SourceLang::Rs => {
@@ -508,6 +537,17 @@ fn migrate_project_recursive(
         };
         collect_source_files(lang, src_dir, &scan_root, include_tests, &mut rel_files);
 
+        // Pre-pass: collect cross-file TS & JS call-site argument types for TS <-> JS propagation
+        let mut call_sites = js_infer::ProjectCallSiteIndex::default();
+        if matches!(lang, SourceLang::Ts | SourceLang::Js) {
+            for rel in &rel_files {
+                let abs_src = src_dir.join(rel);
+                if let Ok(s) = fs::read_to_string(&abs_src) {
+                    call_sites.collect_from_source(&s);
+                }
+            }
+        }
+
         for rel in rel_files {
             let abs_src = src_dir.join(&rel);
             let source = match fs::read_to_string(&abs_src) {
@@ -522,8 +562,24 @@ fn migrate_project_recursive(
             let cp_rel_str = cp_rel.to_string_lossy().replace('\\', "/");
 
             let (cp_code, todo_count, opt_notes) = match lang {
-                SourceLang::Ts => {
-                    let res = transpile_ts_to_cp(&source, &rel_str, &dep_lookup);
+                SourceLang::Ts | SourceLang::Js => {
+                    let mut extra_notes = Vec::new();
+                    let effective_src =
+                        if lang == SourceLang::Js || js_infer::is_js_file_path(&rel_str) {
+                            let prep = js_infer::preprocess_js_to_typed_ts(
+                                &source,
+                                Some(&abs_src),
+                                &call_sites,
+                            );
+                            if let Some(note) = prep.stats.summary_note() {
+                                extra_notes.push(note);
+                            }
+                            prep.typed_ts
+                        } else {
+                            source.clone()
+                        };
+                    let mut res = transpile_ts_to_cp(&effective_src, &rel_str, &dep_lookup);
+                    res.opt_notes.extend(extra_notes);
                     (res.cp_code, res.todo_count, res.opt_notes)
                 }
                 SourceLang::Rs => {
@@ -556,7 +612,10 @@ fn migrate_project_recursive(
     }
 
     let verify_summary = if verify {
-        Some(verify_migrated_files(&effective_out_dir, &mut file_reports)?)
+        Some(verify_migrated_files(
+            &effective_out_dir,
+            &mut file_reports,
+        )?)
     } else {
         None
     };

@@ -778,6 +778,7 @@ impl Analyzer {
                     Type::CStr => Ok(Type::U8),
                     Type::String => Ok(Type::U8),
                     Type::Ref(id) if id.sym == "cstring" || id.sym == "cstr" => Ok(Type::U8),
+                    Type::Ref(id) if id.sym == "JsVal" => Ok(Type::Ref(id)),
                     Type::Tuple(tys) => Ok(tys.into_iter().next().unwrap_or(Type::Any)),
                     Type::Map(_, v) | Type::Dict(_, v) => Ok(Type::Optional(v)),
                     _ => Ok(Type::Any),

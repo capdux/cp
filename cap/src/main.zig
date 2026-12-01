@@ -548,7 +548,7 @@ fn handleLint(allocator: std.mem.Allocator, args: []const []const u8) !void {
 
 fn handleFrom(allocator: std.mem.Allocator, args: []const []const u8) !void {
     if (args.len == 0) {
-        std.debug.print("Usage:\n  cap from -ts <src_dir> [-o <out_dir>] [--test] [--no-deps] [--max-depth <N>] [--verify]\n  cap from -rs <src_dir> [-o <out_dir>] [--test] [--no-deps] [--max-depth <N>] [--verify]\n  cap from -npm <pkg[@ver]> [-o <packages_root>] [--registry <json>] [--verify]\n  cap from -crate <name[@ver]> [-o <packages_root>] [--registry <json>] [--verify]\n", .{});
+        std.debug.print("Usage:\n  cap from -ts <src_dir> [-o <out_dir>] [--test] [--no-deps] [--max-depth <N>] [--verify]\n  cap from -js <src_dir> [-o <out_dir>] [--test] [--no-deps] [--max-depth <N>] [--verify]\n  cap from -rs <src_dir> [-o <out_dir>] [--test] [--no-deps] [--max-depth <N>] [--verify]\n  cap from -npm <pkg[@ver]> [-o <packages_root>] [--registry <json>] [--verify]\n  cap from -crate <name[@ver]> [-o <packages_root>] [--registry <json>] [--verify]\n", .{});
         std.process.exit(1);
     }
     const cpc_bin = try getCpcBin(allocator);
@@ -567,6 +567,8 @@ fn handleFrom(allocator: std.mem.Allocator, args: []const []const u8) !void {
         const a = args[i];
         if (std.mem.eql(u8, a, "-ts")) {
             try cmd_list.append(allocator, "--ts");
+        } else if (std.mem.eql(u8, a, "-js")) {
+            try cmd_list.append(allocator, "--js");
         } else if (std.mem.eql(u8, a, "-rs")) {
             try cmd_list.append(allocator, "--rs");
         } else if (std.mem.eql(u8, a, "-npm")) {

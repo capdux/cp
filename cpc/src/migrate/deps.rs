@@ -11,6 +11,7 @@ use serde_json::{Map as JsonMap, Value as JsonValue};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum SourceLang {
     Ts,
+    Js,
     Rs,
 }
 
@@ -18,6 +19,7 @@ impl SourceLang {
     pub fn display_name(self) -> &'static str {
         match self {
             SourceLang::Ts => "TypeScript / JavaScript",
+            SourceLang::Js => "JavaScript / ESM / CJS",
             SourceLang::Rs => "Rust",
         }
     }
@@ -25,6 +27,7 @@ impl SourceLang {
     pub fn short_flag(self) -> &'static str {
         match self {
             SourceLang::Ts => "-ts",
+            SourceLang::Js => "-js",
             SourceLang::Rs => "-rs",
         }
     }
@@ -802,7 +805,7 @@ pub fn resolve_builtin_or_official(lang: SourceLang, orig_name: &str) -> Option<
 
     // ---------- Tier 1: 语言专属内置标准库 cap:* 映射 ----------
     let tier1: Option<(&'static str, &'static str)> = match lang {
-        SourceLang::Ts => match name {
+        SourceLang::Ts | SourceLang::Js => match name {
             "cookie" => Some(("cap:web", "CP 内置 Cookie 解析与序列化（cap:web）")),
             "memoirist" | "find-my-way" | "rou3" => {
                 Some(("cap:web", "CP 内置 Radix Tree 高性能路由器（cap:web）"))
@@ -849,9 +852,7 @@ pub fn resolve_builtin_or_official(lang: SourceLang, orig_name: &str) -> Option<
             }
             "node:test" | "bun:test" | "vitest" | "@playwright/test" | "jest" | "@jest/globals"
             | "mocha" | "node:assert" | "node:assert/strict" | "assert" | "expect" | "ava"
-            | "uvu" => {
-                Some(("cap:test", "CP 内置单元测试框架（cap:test）"))
-            }
+            | "uvu" => Some(("cap:test", "CP 内置单元测试框架（cap:test）")),
             _ => None,
         },
         SourceLang::Rs => {
@@ -987,7 +988,7 @@ pub fn locate_local_dep_source(
     }
 
     match lang {
-        SourceLang::Ts => locate_ts_dep_source(src_dir, dep_name),
+        SourceLang::Ts | SourceLang::Js => locate_ts_dep_source(src_dir, dep_name),
         SourceLang::Rs => locate_rs_dep_source(src_dir, dep_name),
     }
 }
@@ -1247,7 +1248,7 @@ fn rewrite_rust_module_path_to_cp(raw: &str) -> String {
 
 fn extract_base_package_name(lang: SourceLang, raw: &str) -> String {
     match lang {
-        SourceLang::Ts => {
+        SourceLang::Ts | SourceLang::Js => {
             if raw.starts_with("node:") || raw.starts_with("bun:") {
                 return raw.to_string();
             }
@@ -1605,7 +1606,7 @@ pub fn generate_migrate_md(summary: &ProjectMigrateSummary) -> String {
     // ========================================================================
     md.push_str("## 4. 功能完整性、安全性增强与 CP 性能增强\n\n");
     match summary.lang {
-        SourceLang::Ts => {
+        SourceLang::Ts | SourceLang::Js => {
             md.push_str("### 4.1 安全性增强（消除动态类型与 GC 隐患）\n\n");
             md.push_str("- **消除 `any` / `var` / 隐式原型链**：全部变量收敛为块级 `let`/`const` 与静态强类型签名，编译期拦截空值与类型错配。\n");
             md.push_str("- **统一错误联合 `?T` 与可选类型 `T?`**：替代脆弱的 `try/catch` 隐式异常栈，强制显式传播（`?`）或处理错误。\n");

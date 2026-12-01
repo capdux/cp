@@ -1253,3 +1253,4 @@ const h = cap.hash.wyhash("hello");
 - **`cap:rpc/dispatcher`**（`lib/rpc/dispatcher.cp`，`doc/lib/rpc.md`）：`DispatcherError`, `ObjectHandleMeta`, `ChannelMessageKind`, `ChannelFrame`, `GuidObjectRegistry`, `ChannelWireCodec`（有状态对象句柄 GUID 注册表、父子所有权 `adopt` / 级联 `dispose`、16-lane SIMD 双向 Channel 协议帧编解码）
 - **`cap:http/match`**（`lib/http/match.cp`，`doc/lib/http.md`）：`UrlMatcher`（16-lane SIMD 通配检测 + `*`/`**`/`**/*`/`?` 迭代回溯 Glob URL 匹配，亦在 `cap:http` 导出）
 - **`cap:http/multipart`**（`lib/http/multipart.cp`，`doc/lib/http.md`）：`MultipartParser`, `MultipartFormError`, `MultipartField`, `MultipartFormData`（RFC 7578 多部分表单解析与文本/二进制编码构造，亦在 `cap:http` 导出）
+- **`cap:js/value`**（`lib/js/value.cp`，`doc/lib/js.md`）：`JsValError`, `JsValTag`, `JsProp`, `JsVal`（零 GC 显式标记联合动态值，`cap from -js` L4 兜底与 `cpc` 方案 B 隐式装箱/`v["k"]`/`v[i]`/`v[dyn_key]` 索引糖运行时）

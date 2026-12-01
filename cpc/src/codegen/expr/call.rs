@@ -1193,6 +1193,13 @@ impl Codegen {
                                         }
                                     }
                                     let mut gen_arg = self.generate_expr(arg);
+                                    if idx < non_recv_params.len() {
+                                        gen_arg = self.maybe_box_jsval(
+                                            arg,
+                                            gen_arg,
+                                            Some(&non_recv_params[idx].ty),
+                                        );
+                                    }
                                     if gen_arg.starts_with("lambda_") {
                                         gen_arg = format!("@ptrCast(@constCast(&{}))", gen_arg);
                                     }
@@ -1435,6 +1442,13 @@ impl Codegen {
                                         }
                                     }
                                     let mut gen_arg = self.generate_expr(arg);
+                                    if idx < non_recv_params.len() {
+                                        gen_arg = self.maybe_box_jsval(
+                                            arg,
+                                            gen_arg,
+                                            Some(&non_recv_params[idx].ty),
+                                        );
+                                    }
                                     if gen_arg.starts_with("lambda_") {
                                         gen_arg = format!("@ptrCast(@constCast(&{}))", gen_arg);
                                     }
@@ -1872,6 +1886,7 @@ impl Codegen {
                         gen_arg = "{}".to_string();
                     }
                     if let Some(p) = param {
+                        gen_arg = self.maybe_box_jsval(arg, gen_arg, Some(&p.ty));
                         if let Type::Ref(id) = &p.ty {
                             if id.sym == "BigInt" {
                                 if !gen_arg.starts_with('&') {

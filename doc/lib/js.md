@@ -394,3 +394,43 @@ const edges: [1]JsBundledImportEdge = [
 const marked = propagateBundledTla(mods[0..], edges[0..])?;
 assert(marked == 1 && mods[0].tla_status == JsTlaStatus.transitive);
 ```
+
+
+---
+
+## 动态值兜底运行时：`JsVal`（`cap:js/value`）
+
+> 专为 `cap from -js`（JS / MJS / CJS 迁移）与 TS/JS 混合工程设计的显式标记联合动态值类型（无 GC、Allocator 显式管理）。当五级类型恢复引擎无法将某个动态 JS 变量静态收敛为原生类型时，自动降级为 `JsVal`，并配合 `cpc` 方案 B 语法糖实现字面量隐式装箱与 `v["key"]` / `v[idx]` 索引访问。
+
+### 核心 API
+
+- **构造**：`JsVal.undef()`、`JsVal.nullVal()`、`JsVal.boolean(b)`、`JsVal.num(n)`、`JsVal.int(n)`、`JsVal.str(s)`、`JsVal.emptyArray()`、`JsVal.emptyObject()`
+- **属性与索引**：`get(key)`、`at(idx)`、`has(key)`、`len()`、`set(alloc, key, val)`、`push(alloc, val)`
+- **JS 语义与转换**：`typeOf()`、`isTruthy()`、`isNullish()`、`asNum()`、`asInt()`、`asStr()`、`asBool()`、`eq(other)`、`add(alloc, other)`、`toString(alloc)`、`JsVal.fromJson(alloc, raw)`、`toJson(alloc)`
+
+### 使用示例（含 `cpc` 方案 B 语法糖）
+
+```typescript
+import { JsVal } from "cap:js/value";
+const std = @import("std");
+
+pub fn demoJsVal(alloc: std.mem.Allocator): !void {
+    // 方案 B 字面量隐式装箱（仅目标显式标注为 JsVal 时触发）
+    const title: JsVal = "hello";
+    const count: JsVal = 42;
+    const flag: JsVal = true;
+    const empty: JsVal = null;
+
+    let obj = JsVal.emptyObject();
+    obj.set(alloc, "title", title)?;
+    obj.set(alloc, "count", count)?;
+
+    // 方案 B 索引语法糖：obj["title"] -> obj.get("title")
+    const got = obj["title"];
+    const sum = count.add(alloc, 8)?;
+    * = flag;
+    * = empty;
+    * = got;
+    * = sum;
+}
+```

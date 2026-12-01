@@ -160,6 +160,9 @@ enum Commands {
         /// Migrate from local TypeScript/JavaScript project directory
         #[arg(long)]
         ts: bool,
+        /// Migrate from local JavaScript / MJS / CJS project directory (five-tier type recovery)
+        #[arg(long)]
+        js: bool,
         /// Migrate from local Rust crate/workspace directory
         #[arg(long)]
         rs: bool,
@@ -747,6 +750,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
             }
             Commands::From {
                 ts,
+                js,
                 rs,
                 npm,
                 crate_pkg,
@@ -808,13 +812,15 @@ fn run(cli: Cli) -> anyhow::Result<()> {
                 } else {
                     use cpc::migrate::deps::SourceLang;
                     use cpc::migrate::{run_migrate, MigrateOptions};
-                    let lang = if ts && !rs {
+                    let lang = if ts && !rs && !js {
                         SourceLang::Ts
-                    } else if rs && !ts {
+                    } else if js && !ts && !rs {
+                        SourceLang::Js
+                    } else if rs && !ts && !js {
                         SourceLang::Rs
                     } else {
                         return Err(anyhow::anyhow!(
-                            "Specify one mode: `--ts <dir>`, `--rs <dir>`, `--npm <pkg[@ver]>`, or `--crate <name[@ver]>`"
+                            "Specify one mode: `--ts <dir>`, `--js <dir>`, `--rs <dir>`, `--npm <pkg[@ver]>`, or `--crate <name[@ver]>`"
                         ));
                     };
                     let src_dir = src_dir.ok_or_else(|| {
