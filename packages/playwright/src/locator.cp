@@ -504,6 +504,16 @@ pub struct SelectorCompiler {
         return std.fmt.bufPrint(out_buf, "internal:attr=[placeholder{s}\"{s}\"]", .{ op, text }) catch return PlaywrightError.BufferTooSmall;
     }
 
+    pub static fn compileAltText(text: []const u8, exact: bool, out_buf: []u8): ([]const u8)!PlaywrightError {
+        const op: []const u8 = if (exact) "=" else "*=";
+        return std.fmt.bufPrint(out_buf, "internal:attr=[alt{s}\"{s}\"]", .{ op, text }) catch return PlaywrightError.BufferTooSmall;
+    }
+
+    pub static fn compileTitle(text: []const u8, exact: bool, out_buf: []u8): ([]const u8)!PlaywrightError {
+        const op: []const u8 = if (exact) "=" else "*=";
+        return std.fmt.bufPrint(out_buf, "internal:attr=[title{s}\"{s}\"]", .{ op, text }) catch return PlaywrightError.BufferTooSmall;
+    }
+
     pub static fn compileTestId(test_id: []const u8, out_buf: []u8): ([]const u8)!PlaywrightError {
         return std.fmt.bufPrint(out_buf, "internal:testid=[data-testid=\"{s}\"]", .{test_id}) catch return PlaywrightError.BufferTooSmall;
     }
@@ -614,19 +624,165 @@ pub struct SelectorCompiler {
             return;
         }
 
-        // 5. internal:testid=[data-testid="..."]
-        if (std.mem.startsWith(u8, seg, "internal:testid=[data-testid=\"") && seg.len > 32) {
+        // 5. internal:testid=[data-testid="..."] (quote-safe via getAttribute comparison)
+        if (std.mem.startsWith(u8, seg, "internal:testid=[data-testid=\"") && seg.len >= 32) {
             const inner = seg[30 .. seg.len - 2];
             const esc = escapeJsSingleQuoted(inner, &esc_buf)?;
             appendRaw(out_buf, pos, "Array.from(")?;
             appendRaw(out_buf, pos, root_expr)?;
-            appendRaw(out_buf, pos, ".querySelectorAll('[data-testid=\"")?;
+            appendRaw(out_buf, pos, ".querySelectorAll('[data-testid]')).filter(e=>e.getAttribute('data-testid')==='")?;
             appendRaw(out_buf, pos, esc)?;
-            appendRaw(out_buf, pos, "\"]'))")?;
+            appendRaw(out_buf, pos, "')")?;
             return;
         }
 
-        // 6. internal:* (role, text, label, attr, etc.)
+        // 5b. internal:text="..."[s]
+        if (std.mem.startsWith(u8, seg, "internal:text=")) {
+            let rest = trimAscii(seg[14..]);
+            let exact = false;
+            if (rest.len > 0 && rest[rest.len - 1] == 's') {
+                exact = true;
+                rest = rest[0 .. rest.len - 1];
+            }
+            const needle = extractQuotedText(rest, &tmp_buf)?;
+            const esc = escapeJsSingleQuoted(needle, &esc_buf)?;
+            appendRaw(out_buf, pos, "((r)=>{const m=e=>")?;
+            if (exact) {
+                appendRaw(out_buf, pos, "(e.textContent||'').trim()==='")?;
+                appendRaw(out_buf, pos, esc)?;
+                appendRaw(out_buf, pos, "'")?;
+            } else {
+                appendRaw(out_buf, pos, "(e.textContent||'').toLowerCase().includes('")?;
+                appendRaw(out_buf, pos, esc)?;
+                appendRaw(out_buf, pos, "'.toLowerCase())")?;
+            }
+            appendRaw(out_buf, pos, ";return Array.from(r.querySelectorAll('*')).filter(e=>e.tagName!=='SCRIPT'&&e.tagName!=='STYLE'&&m(e)&&!Array.from(e.children).some(m));})(")?;
+            appendRaw(out_buf, pos, root_expr)?;
+            appendRaw(out_buf, pos, ")")?;
+            return;
+        }
+
+        // 5c. internal:label="..."[s] (resolves <label for=...>, wrapped <label><input>, and [aria-label])
+        if (std.mem.startsWith(u8, seg, "internal:label=")) {
+            let rest = trimAscii(seg[15..]);
+            let exact = false;
+            if (rest.len > 0 && rest[rest.len - 1] == 's') {
+                exact = true;
+                rest = rest[0 .. rest.len - 1];
+            }
+            const needle = extractQuotedText(rest, &tmp_buf)?;
+            const esc = escapeJsSingleQuoted(needle, &esc_buf)?;
+            appendRaw(out_buf, pos, "((r)=>{const q='")?;
+            appendRaw(out_buf, pos, esc)?;
+            appendRaw(out_buf, pos, "';const m=s=>")?;
+            if (exact) {
+                appendRaw(out_buf, pos, "(s||'').trim()===q")?;
+            } else {
+                appendRaw(out_buf, pos, "(s||'').toLowerCase().includes(q.toLowerCase())")?;
+            }
+            appendRaw(out_buf, pos, ";const out=[];const add=e=>{if(e&&!out.includes(e))out.push(e);};for(const lb of r.querySelectorAll('label')){if(m(lb.textContent)){const fid=lb.getAttribute('for');if(fid){const doc=r.ownerDocument||r;add(doc.getElementById(fid));}else{add(lb.querySelector('input,textarea,select,button'));}}}for(const el of r.querySelectorAll('[aria-label]')){if(m(el.getAttribute('aria-label')))add(el);}return out;})(")?;
+            appendRaw(out_buf, pos, root_expr)?;
+            appendRaw(out_buf, pos, ")")?;
+            return;
+        }
+
+        // 5d. internal:attr=[<attr>=|*="..."] (placeholder, alt, title, etc.)
+        if (std.mem.startsWith(u8, seg, "internal:attr=[") && seg[seg.len - 1] == ']') {
+            const inner = seg[15 .. seg.len - 1];
+            let attr_name: []const u8 = "";
+            let attr_val_raw: []const u8 = "";
+            let exact = true;
+            if (sub_pos := std.mem.indexOf(u8, inner, "*=")) {
+                attr_name = trimAscii(inner[0..sub_pos]);
+                attr_val_raw = trimAscii(inner[sub_pos + 2 ..]);
+                exact = false;
+            } else if (eq_pos := std.mem.indexOfScalar(u8, inner, '=')) {
+                attr_name = trimAscii(inner[0..eq_pos]);
+                attr_val_raw = trimAscii(inner[eq_pos + 1 ..]);
+                exact = true;
+            }
+            if (attr_name.len > 0) {
+                const needle = extractQuotedText(attr_val_raw, &tmp_buf)?;
+                let attr_esc_buf: [128]u8 = undefined;
+                const esc_attr = escapeJsSingleQuoted(attr_name, &attr_esc_buf)?;
+                const esc_val = escapeJsSingleQuoted(needle, &esc_buf)?;
+                appendRaw(out_buf, pos, "Array.from(")?;
+                appendRaw(out_buf, pos, root_expr)?;
+                appendRaw(out_buf, pos, ".querySelectorAll('[")?;
+                appendRaw(out_buf, pos, esc_attr)?;
+                appendRaw(out_buf, pos, "]')).filter(e=>{const v=e.getAttribute('")?;
+                appendRaw(out_buf, pos, esc_attr)?;
+                if (exact) {
+                    appendRaw(out_buf, pos, "')||'';return v==='")?;
+                    appendRaw(out_buf, pos, esc_val)?;
+                    appendRaw(out_buf, pos, "';})")?;
+                } else {
+                    appendRaw(out_buf, pos, "')||'';return v.toLowerCase().includes('")?;
+                    appendRaw(out_buf, pos, esc_val)?;
+                    appendRaw(out_buf, pos, "'.toLowerCase());})")?;
+                }
+                return;
+            }
+        }
+
+        // 5e. internal:role=<role>... or role=<role>...
+        if (std.mem.startsWith(u8, seg, "internal:role=") || std.mem.startsWith(u8, seg, "role=")) {
+            const spec = if (std.mem.startsWith(u8, seg, "internal:role=")) seg[14..] else seg[5..];
+            const br_idx = std.mem.indexOfScalar(u8, spec, '[') orelse spec.len;
+            const role_name = trimAscii(spec[0..br_idx]);
+            const attrs = if (br_idx < spec.len) spec[br_idx..] else "";
+            const esc_role = escapeJsSingleQuoted(role_name, &esc_buf)?;
+
+            // Parse optional [name="..."s|i], [checked=true|false], [disabled=true|false], [level=N]
+            let want_name: []const u8 = "";
+            let name_exact = false;
+            if (npos := std.mem.indexOf(u8, attrs, "[name=\"")) {
+                const after_n = attrs[npos + 7 ..];
+                if (end_q := std.mem.indexOfScalar(u8, after_n, '"')) {
+                    want_name = after_n[0..end_q];
+                    if (end_q + 1 < after_n.len && after_n[end_q + 1] == 's') {
+                        name_exact = true;
+                    }
+                }
+            }
+            let esc_name_buf: [512]u8 = undefined;
+            const esc_name = escapeJsSingleQuoted(want_name, &esc_name_buf)?;
+
+            const want_checked_true = std.mem.indexOf(u8, attrs, "[checked=true]") != null;
+            const want_checked_false = std.mem.indexOf(u8, attrs, "[checked=false]") != null;
+            const want_disabled_true = std.mem.indexOf(u8, attrs, "[disabled=true]") != null;
+            const want_disabled_false = std.mem.indexOf(u8, attrs, "[disabled=false]") != null;
+
+            appendRaw(out_buf, pos, "((r)=>{const rn='")?;
+            appendRaw(out_buf, pos, esc_role)?;
+            appendRaw(out_buf, pos, "'.toLowerCase();const map={button:'button,input[type=button],input[type=submit],input[type=reset],[role=button]',link:'a[href],[role=link]',textbox:'input:not([type]),input[type=text],input[type=email],input[type=search],input[type=tel],input[type=url],textarea,[role=textbox]',checkbox:'input[type=checkbox],[role=checkbox]',radio:'input[type=radio],[role=radio]',heading:'h1,h2,h3,h4,h5,h6,[role=heading]',combobox:'select,[role=combobox]',listitem:'li,[role=listitem]',list:'ul,ol,[role=list]',img:'img,[role=img]',navigation:'nav,[role=navigation]',main:'main,[role=main]',dialog:'dialog,[role=dialog]'};const sel=map[rn]||('[role=\"'+rn+'\"]');let a=Array.from(r.querySelectorAll(sel));")?;
+            if (want_name.len > 0) {
+                appendRaw(out_buf, pos, "const wn='")?;
+                appendRaw(out_buf, pos, esc_name)?;
+                appendRaw(out_buf, pos, "';a=a.filter(e=>{const acc=(e.getAttribute('aria-label')||e.textContent||e.value||e.getAttribute('alt')||e.getAttribute('title')||'').trim();return ")?;
+                if (name_exact) {
+                    appendRaw(out_buf, pos, "acc===wn;});")?;
+                } else {
+                    appendRaw(out_buf, pos, "acc.toLowerCase().includes(wn.toLowerCase());});")?;
+                }
+            }
+            if (want_checked_true) {
+                appendRaw(out_buf, pos, "a=a.filter(e=>Boolean(e.checked)||e.getAttribute('aria-checked')==='true');")?;
+            } else if (want_checked_false) {
+                appendRaw(out_buf, pos, "a=a.filter(e=>!e.checked&&e.getAttribute('aria-checked')!=='true');")?;
+            }
+            if (want_disabled_true) {
+                appendRaw(out_buf, pos, "a=a.filter(e=>Boolean(e.disabled)||e.getAttribute('aria-disabled')==='true');")?;
+            } else if (want_disabled_false) {
+                appendRaw(out_buf, pos, "a=a.filter(e=>!e.disabled&&e.getAttribute('aria-disabled')!=='true');")?;
+            }
+            appendRaw(out_buf, pos, "return a;})(")?;
+            appendRaw(out_buf, pos, root_expr)?;
+            appendRaw(out_buf, pos, ")")?;
+            return;
+        }
+
+        // 6. Fallback for any other internal:* selector
         if (std.mem.startsWith(u8, seg, "internal:")) {
             const esc = escapeJsSingleQuoted(seg, &esc_buf)?;
             appendRaw(out_buf, pos, "((x)=>x?(Array.isArray(x)?x:[x]):[])(window.__pwResolve?window.__pwResolve('")?;
@@ -671,6 +827,12 @@ pub struct SelectorCompiler {
     static fn emitChainStepJs(seg_raw: []const u8, out_buf: []u8, pos: *usize): void!PlaywrightError {
         const seg = trimAscii(seg_raw);
         if (seg.len == 0) return;
+
+        // Enter iframe contentDocument step (`internal:control=enter-frame`)
+        if (std.mem.eql(u8, seg, "internal:control=enter-frame")) {
+            appendRaw(out_buf, pos, "cur=cur.map(f=>f&&f.contentDocument?f.contentDocument:null).filter(Boolean);")?;
+            return;
+        }
 
         // Index step: nth=<k> (supports 0-based and negative indices like nth=-1)
         if (std.mem.startsWith(u8, seg, "nth=")) {
@@ -773,24 +935,11 @@ pub struct SelectorCompiler {
             const seg = segs[0];
             let esc_buf: [1024]u8 = undefined;
 
-            // Fast path: internal:testid=[data-testid="..."]
-            if (std.mem.startsWith(u8, seg, "internal:testid=[data-testid=\"") && seg.len > 32) {
-                const inner = seg[30 .. seg.len - 2];
-                const esc = escapeJsSingleQuoted(inner, &esc_buf)?;
-                appendRaw(out_buf, &pos, "(() => { const el = document.querySelector('[data-testid=\"")?;
-                appendRaw(out_buf, &pos, esc)?;
-                appendRaw(out_buf, &pos, "\"]'); ")?;
-                appendRaw(out_buf, &pos, action_js)?;
-                appendRaw(out_buf, &pos, " })()")?;
-                return out_buf[0..pos];
-            }
-
-            // Fast path: internal:* (100% backwards compatible with window.__pwResolve)
-            if (std.mem.startsWith(u8, seg, "internal:")) {
-                const esc = escapeJsSingleQuoted(seg, &esc_buf)?;
-                appendRaw(out_buf, &pos, "(() => { const el = window.__pwResolve ? window.__pwResolve('")?;
-                appendRaw(out_buf, &pos, esc)?;
-                appendRaw(out_buf, &pos, "') : null; ")?;
+            // Unified native engine for all internal:* and role=* selectors
+            if (std.mem.startsWith(u8, seg, "internal:") || std.mem.startsWith(u8, seg, "role=")) {
+                appendRaw(out_buf, &pos, "(() => { const el = (")?;
+                SelectorCompiler.emitSegmentMatchesJs(seg, "document", out_buf, &pos)?;
+                appendRaw(out_buf, &pos, ")[0] || null; ")?;
                 appendRaw(out_buf, &pos, action_js)?;
                 appendRaw(out_buf, &pos, " })()")?;
                 return out_buf[0..pos];
@@ -1109,6 +1258,68 @@ pub struct Locator {
     pub fn uncheck(): void!PlaywrightError {
         _.waitFor(.{ state: WaitForState.Visible, timeout_ms: _.default_timeout_ms })?;
         * = _.evalSelectorAction("if (!el) return false; if (el.checked) el.click(); return true;")?;
+    }
+
+    pub fn setChecked(checked: bool): void!PlaywrightError {
+        if (checked) {
+            return _.check();
+        }
+        return _.uncheck();
+    }
+
+    pub fn selectText(): void!PlaywrightError {
+        _.waitFor(.{ state: WaitForState.Visible, timeout_ms: _.default_timeout_ms })?;
+        * = _.evalSelectorAction("if (!el) return false; if (typeof el.select === 'function') { el.select(); return true; } const r = document.createRange(); r.selectNodeContents(el); const s = window.getSelection(); s.removeAllRanges(); s.addRange(r); return true;")?;
+    }
+
+    pub fn getByRole(role: []const u8, opts: ByRoleOptions): Locator {
+        let buf: [512]u8 = undefined;
+        const compiled = SelectorCompiler.compileRole(role, opts, &buf) catch role;
+        return _.locator(compiled);
+    }
+
+    pub fn getByText(text: []const u8, exact: bool): Locator {
+        let buf: [512]u8 = undefined;
+        const compiled = SelectorCompiler.compileText(text, exact, &buf) catch text;
+        return _.locator(compiled);
+    }
+
+    pub fn getByLabel(text: []const u8, exact: bool): Locator {
+        let buf: [512]u8 = undefined;
+        const compiled = SelectorCompiler.compileLabel(text, exact, &buf) catch text;
+        return _.locator(compiled);
+    }
+
+    pub fn getByPlaceholder(text: []const u8, exact: bool): Locator {
+        let buf: [512]u8 = undefined;
+        const compiled = SelectorCompiler.compilePlaceholder(text, exact, &buf) catch text;
+        return _.locator(compiled);
+    }
+
+    pub fn getByAltText(text: []const u8, exact: bool): Locator {
+        let buf: [512]u8 = undefined;
+        const compiled = SelectorCompiler.compileAltText(text, exact, &buf) catch text;
+        return _.locator(compiled);
+    }
+
+    pub fn getByTitle(text: []const u8, exact: bool): Locator {
+        let buf: [512]u8 = undefined;
+        const compiled = SelectorCompiler.compileTitle(text, exact, &buf) catch text;
+        return _.locator(compiled);
+    }
+
+    pub fn getByTestId(test_id: []const u8): Locator {
+        let buf: [512]u8 = undefined;
+        const compiled = SelectorCompiler.compileTestId(test_id, &buf) catch test_id;
+        return _.locator(compiled);
+    }
+
+    pub fn contentFrame(): Locator {
+        return _.locator("internal:control=enter-frame");
+    }
+
+    pub fn frameLocator(frame_sel: []const u8): Locator {
+        return _.locator(frame_sel).locator("internal:control=enter-frame");
     }
 
     pub fn selectOption(value: []const u8): void!PlaywrightError {

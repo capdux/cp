@@ -425,7 +425,43 @@ pub struct FrameLocator {
     }
 
     pub fn locator(selector: []const u8): Locator {
-        return Locator.init(_.endpoint, _.session_id, selector, _.default_timeout_ms);
+        let buf: [1024]u8 = undefined;
+        const step1 = SelectorCompiler.chainSelector(_.frameSelector(), "internal:control=enter-frame", &buf) catch _.frameSelector();
+        let buf2: [1536]u8 = undefined;
+        const full = SelectorCompiler.chainSelector(step1, selector, &buf2) catch selector;
+        return Locator.init(_.endpoint, _.session_id, full, _.default_timeout_ms);
+    }
+
+    pub fn getByRole(role: []const u8, opts: ByRoleOptions): Locator {
+        let buf: [512]u8 = undefined;
+        const compiled = SelectorCompiler.compileRole(role, opts, &buf) catch role;
+        return _.locator(compiled);
+    }
+
+    pub fn getByText(text: []const u8, exact: bool): Locator {
+        let buf: [512]u8 = undefined;
+        const compiled = SelectorCompiler.compileText(text, exact, &buf) catch text;
+        return _.locator(compiled);
+    }
+
+    pub fn getByLabel(text: []const u8, exact: bool): Locator {
+        let buf: [512]u8 = undefined;
+        const compiled = SelectorCompiler.compileLabel(text, exact, &buf) catch text;
+        return _.locator(compiled);
+    }
+
+    pub fn getByTestId(test_id: []const u8): Locator {
+        let buf: [512]u8 = undefined;
+        const compiled = SelectorCompiler.compileTestId(test_id, &buf) catch test_id;
+        return _.locator(compiled);
+    }
+
+    pub fn frameLocator(selector: []const u8): FrameLocator {
+        let buf: [1024]u8 = undefined;
+        const step1 = SelectorCompiler.chainSelector(_.frameSelector(), "internal:control=enter-frame", &buf) catch _.frameSelector();
+        let buf2: [1536]u8 = undefined;
+        const full = SelectorCompiler.chainSelector(step1, selector, &buf2) catch selector;
+        return FrameLocator.init(_.endpoint, _.session_id, full, _.default_timeout_ms);
     }
 }
 
@@ -1188,6 +1224,18 @@ pub struct Page {
     pub fn getByPlaceholder(text: []const u8, exact: bool): Locator {
         let buf: [512]u8 = undefined;
         const compiled = SelectorCompiler.compilePlaceholder(text, exact, &buf) catch text;
+        return Locator.init(_.endpoint, _.session_id, compiled, _.default_timeout_ms);
+    }
+
+    pub fn getByAltText(text: []const u8, exact: bool): Locator {
+        let buf: [512]u8 = undefined;
+        const compiled = SelectorCompiler.compileAltText(text, exact, &buf) catch text;
+        return Locator.init(_.endpoint, _.session_id, compiled, _.default_timeout_ms);
+    }
+
+    pub fn getByTitle(text: []const u8, exact: bool): Locator {
+        let buf: [512]u8 = undefined;
+        const compiled = SelectorCompiler.compileTitle(text, exact, &buf) catch text;
         return Locator.init(_.endpoint, _.session_id, compiled, _.default_timeout_ms);
     }
 
