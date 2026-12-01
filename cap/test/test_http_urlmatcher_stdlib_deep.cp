@@ -1,7 +1,8 @@
 // Deep production test for cap:http/urlMatcher (UrlMatcher 16-lane SIMD Glob & MultipartFormData)
 const std = @import("std");
 import { test, expect_eq } from "cap:test";
-import { UrlMatcher, MultipartField, MultipartFormData, MultipartFormError } from "cap:http/urlMatcher";
+import { UrlMatcher } from "cap:http/match";
+import { MultipartField, MultipartFormData, MultipartFormError } from "cap:http/multipart";
 import {
     UrlMatcher as HttpUrlMatcher,
     MultipartFormData as HttpMultipartFormData,

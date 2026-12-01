@@ -1251,4 +1251,5 @@ const h = cap.hash.wyhash("hello");
 - **`cap:obs/chromeTrace`**（`lib/obs/chromeTrace.cp`，`doc/lib/obs.md`）：`ChromeTracePhase`, `ChromeTraceEvent`, `ChromeTraceRecorder`（Perfetto / `chrome://tracing` JSON 性能轨迹录制器）
 
 - **`cap:rpc/dispatcher`**（`lib/rpc/dispatcher.cp`，`doc/lib/rpc.md`）：`DispatcherError`, `ObjectHandleMeta`, `ChannelMessageKind`, `ChannelFrame`, `GuidObjectRegistry`, `ChannelWireCodec`（有状态对象句柄 GUID 注册表、父子所有权 `adopt` / 级联 `dispose`、16-lane SIMD 双向 Channel 协议帧编解码）
-- **`cap:http/urlMatcher`**（`lib/http/urlMatcher.cp`，`doc/lib/http.md`）：`UrlMatcher`（16-lane SIMD 通配检测 + `*`/`**`/`**/*`/`?` 迭代回溯 Glob 匹配）, `MultipartFormError`, `MultipartField`, `MultipartFormData`（RFC 7578 文本/二进制文件多部分表单构造与边界校验）
+- **`cap:http/match`**（`lib/http/match.cp`，`doc/lib/http.md`）：`UrlMatcher`（16-lane SIMD 通配检测 + `*`/`**`/`**/*`/`?` 迭代回溯 Glob URL 匹配，亦在 `cap:http` 导出）
+- **`cap:http/multipart`**（`lib/http/multipart.cp`，`doc/lib/http.md`）：`MultipartParser`, `MultipartFormError`, `MultipartField`, `MultipartFormData`（RFC 7578 多部分表单解析与文本/二进制编码构造，亦在 `cap:http` 导出）

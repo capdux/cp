@@ -9,12 +9,12 @@
 const std = @import("std");
 import { Method } from "cap:http/method";
 import { HTTPClient } from "cap:http/client";
-import { MultipartField, MultipartFormData } from "cap:http/urlMatcher";
+import { MultipartField, MultipartFormData } from "cap:http/multipart";
 import { JSON, JsonValue } from "cap:json";
 import { PlaywrightError, UrlMatcher, findHeaderInJson } from "./network";
 import { Cookie, BrowserContext } from "./context";
 
-export { MultipartField, MultipartFormData } from "cap:http/urlMatcher";
+export { MultipartField, MultipartFormData } from "cap:http/multipart";
 
 type FetchVec16 = @Vector(16, u8);
 

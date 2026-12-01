@@ -877,9 +877,9 @@ defer alloc.free(json);
 
 ---
 
-## SIMD Glob URL 路由匹配与 Multipart 表单构造（`cap:http/urlMatcher`）
+## SIMD Glob URL 路由匹配（`cap:http/match`）与 Multipart 表单构造（`cap:http/multipart`）
 
-> 溯源：吸收自 Playwright `urlMatch.ts` 与 `server/fetch.ts`，提供 16-lane `@Vector(16, u8)` SIMD 通配符探测的 Glob URL 路由匹配器以及 RFC 7578 标准 `multipart/form-data` 表单构造器。
+> 溯源：吸收自 Playwright `urlMatch.ts` 与 `server/fetch.ts`，提供 16-lane `@Vector(16, u8)` SIMD 通配符探测的 Glob URL 路由匹配器以及 RFC 7578 标准 `multipart/form-data` 表单构造器。两者亦同步在 `cap:http` 根模块导出。
 
 ### 核心 API
 
@@ -896,7 +896,10 @@ defer alloc.free(json);
 ### 使用示例
 
 ```typescript
-import { UrlMatcher, MultipartFormData } from "cap:http/urlMatcher";
+import { UrlMatcher, MultipartFormData } from "cap:http";
+// 或按需精准导入：
+// import { UrlMatcher } from "cap:http/match";
+// import { MultipartFormData } from "cap:http/multipart";
 const std = @import("std");
 
 pub fn demoUrlMatcherAndMultipart(alloc: std.mem.Allocator): !void {

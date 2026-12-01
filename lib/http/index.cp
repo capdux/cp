@@ -995,7 +995,10 @@ export {
 
 export {
     UrlMatcher,
+} from "./match.cp";
+
+export {
     MultipartFormError,
     MultipartField,
     MultipartFormData,
-} from "./urlMatcher.cp";
+} from "./multipart.cp";

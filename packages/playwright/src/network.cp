@@ -5,7 +5,7 @@
 // ============================================================================
 
 const std = @import("std");
-export { UrlMatcher } from "cap:http/urlMatcher";
+export { UrlMatcher } from "cap:http/match";
 
 pub err PlaywrightError {
     NotConnected,
