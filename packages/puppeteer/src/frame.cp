@@ -38,6 +38,120 @@ import {
     WaitTask,
 } from "./selectors";
 
+struct AriaQueryParts {
+    name: []const u8 = "",
+    role: []const u8 = "",
+}
+
+fn trimQuotes(s: []const u8): []const u8 {
+    const t = std.mem.trim(u8, s, " \t\r\n");
+    if (t.len >= 2) {
+        if ((t[0] == '"' && t[t.len - 1] == '"') || (t[0] == '\'' && t[t.len - 1] == '\'')) {
+            return t[1 .. t.len - 1];
+        }
+    }
+    return t;
+}
+
+fn parseAriaSelector(raw: []const u8): AriaQueryParts {
+    let out = AriaQueryParts{};
+    const trimmed = std.mem.trim(u8, raw, " \t\r\n");
+    if (trimmed.len == 0) return out;
+    const bracket_pos = std.mem.indexOfScalar(u8, trimmed, '[');
+    if (bracket_pos == null) {
+        out.name = trimQuotes(trimmed);
+        return out;
+    }
+    const bpos = bracket_pos orelse 0;
+    const prefix = std.mem.trim(u8, trimmed[0..bpos], " \t");
+    if (prefix.len > 0) {
+        out.name = trimQuotes(prefix);
+    }
+    let idx: usize = bpos;
+    while (idx < trimmed.len) {
+        const open = std.mem.indexOfPos(u8, trimmed, idx, "[") orelse break;
+        const close = std.mem.indexOfPos(u8, trimmed, open + 1, "]") orelse break;
+        const inner = std.mem.trim(u8, trimmed[open + 1 .. close], " \t");
+        if (eq_pos := std.mem.indexOfScalar(u8, inner, '=')) {
+            const attr_k = std.mem.trim(u8, inner[0..eq_pos], " \t");
+            const attr_v = trimQuotes(inner[eq_pos + 1 ..]);
+            if (std.mem.eql(u8, attr_k, "role")) {
+                out.role = attr_v;
+            } else if (std.mem.eql(u8, attr_k, "name")) {
+                out.name = attr_v;
+            }
+        }
+        idx = close + 1;
+    }
+    return out;
+}
+
+fn appendRawFrame(buf: []u8, pos: *usize, s: []const u8): void!PuppeteerError {
+    if (pos.* + s.len > buf.len) return PuppeteerError.BufferTooSmall;
+    if (s.len > 0) {
+        @memcpy(buf[pos.* .. pos.* + s.len], s);
+        pos.* += s.len;
+    }
+}
+
+fn appendJsonEscapedFrame(buf: []u8, pos: *usize, s: []const u8): void!PuppeteerError {
+    let i: usize = 0;
+    while (i < s.len) : (i += 1) {
+        const ch = s[i];
+        switch (ch) {
+            '"' => appendRawFrame(buf, pos, "\\\"")?,
+            '\\' => appendRawFrame(buf, pos, "\\\\")?,
+            '\n' => appendRawFrame(buf, pos, "\\n")?,
+            '\r' => appendRawFrame(buf, pos, "\\r")?,
+            '\t' => appendRawFrame(buf, pos, "\\t")?,
+            else => {
+                if (pos.* >= buf.len) return PuppeteerError.BufferTooSmall;
+                buf[pos.*] = ch;
+                pos.* += 1;
+            },
+        }
+    }
+}
+
+fn findMatchingCloseBrace(s: []const u8, open_pos: usize): usize? {
+    if (open_pos >= s.len || s[open_pos] != '{') return null;
+    let depth: usize = 0;
+    let in_str: bool = false;
+    let esc: bool = false;
+    let i: usize = open_pos;
+    while (i < s.len) : (i += 1) {
+        const c = s[i];
+        if (in_str) {
+            if (esc) {
+                esc = false;
+            } else if (c == '\\') {
+                esc = true;
+            } else if (c == '"') {
+                in_str = false;
+            }
+            continue;
+        }
+        if (c == '"') {
+            in_str = true;
+        } else if (c == '{') {
+            depth += 1;
+        } else if (c == '}') {
+            if (depth <= 1) return i;
+            depth -= 1;
+        }
+    }
+    return null;
+}
+
+fn parseFirstPositiveInt(s: []const u8): i64 {
+    let i: usize = 0;
+    while (i < s.len && (s[i] < '0' || s[i] > '9')) : (i += 1) {}
+    if (i >= s.len) return 0;
+    const start = i;
+    while (i < s.len && s[i] >= '0' && s[i] <= '9') : (i += 1) {}
+    return std.fmt.parseInt(i64, s[start..i], 10) catch 0;
+}
+
 pub struct Frame {
     session: *CDPSession = undefined,
     frame_id: []const u8 = "main",
@@ -271,11 +385,245 @@ pub struct Frame {
         return root_node_id;
     }
 
+    fn resolveElementFromBackendNodeId(*_, selector: []const u8, backend_node_id: i64): ElementHandle!PuppeteerError {
+        let node_id: i64 = 0;
+        let obj_id_buf: [256]u8 = undefined;
+        let obj_id_len: usize = 0;
+        let pbuf: [512]u8 = undefined;
+        let fbuf: [1024]u8 = undefined;
+
+        const push_params = std.fmt.bufPrint(
+            &pbuf,
+            "{{\"backendNodeIds\":[{d}]}}",
+            .{backend_node_id},
+        ) catch return PuppeteerError.BufferTooSmall;
+        const push_req = _.session.send("DOM.pushNodesByBackendIdsToFrontend", push_params, &fbuf) catch 0;
+        if (push_req > 0) {
+            if (push_resp := _.session.endpoint.takeResponse(push_req)) {
+                if (!push_resp.is_error) {
+                    if (nids_json := CdpFrameScanner.extractTopLevelField(push_resp.result_json, "nodeIds", false)) {
+                        node_id = parseFirstPositiveInt(nids_json);
+                    }
+                }
+            }
+        }
+
+        const res_params = std.fmt.bufPrint(
+            &pbuf,
+            "{{\"backendNodeId\":{d}}}",
+            .{backend_node_id},
+        ) catch return PuppeteerError.BufferTooSmall;
+        const res_req = _.session.send("DOM.resolveNode", res_params, &fbuf) catch 0;
+        if (res_req > 0) {
+            if (res_resp := _.session.endpoint.takeResponse(res_req)) {
+                if (!res_resp.is_error) {
+                    if (obj_json := CdpFrameScanner.extractTopLevelField(res_resp.result_json, "object", false)) {
+                        if (oid := CdpFrameScanner.extractTopLevelField(obj_json, "objectId", true)) {
+                            if (oid.len > 0) {
+                                const n = if (oid.len <= obj_id_buf.len) oid.len else obj_id_buf.len;
+                                @memcpy(obj_id_buf[0..n], oid[0..n]);
+                                obj_id_len = n;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (node_id <= 0 && obj_id_len > 0) {
+            const req_params = std.fmt.bufPrint(
+                &pbuf,
+                "{{\"objectId\":\"{s}\"}}",
+                .{obj_id_buf[0..obj_id_len]},
+            ) catch return PuppeteerError.BufferTooSmall;
+            const req_id = _.session.send("DOM.requestNode", req_params, &fbuf) catch 0;
+            if (req_id > 0) {
+                if (req_resp := _.session.endpoint.takeResponse(req_id)) {
+                    if (!req_resp.is_error) {
+                        if (nid_str := CdpFrameScanner.extractTopLevelField(req_resp.result_json, "nodeId", false)) {
+                            node_id = std.fmt.parseInt(i64, nid_str, 10) catch 0;
+                        }
+                    }
+                }
+            }
+        }
+
+        if (node_id <= 0) node_id = backend_node_id;
+        let el = ElementHandle.init(_.session, selector, node_id, "");
+        el.backend_node_id = backend_node_id;
+        if (obj_id_len > 0) {
+            @memcpy(el.resolved_obj_id_buf[0..obj_id_len], obj_id_buf[0..obj_id_len]);
+            el.resolved_obj_id_len = obj_id_len;
+        }
+        return el;
+    }
+
+    fn queryAriaNodes(
+        *_,
+        selector: []const u8,
+        raw_aria: []const u8,
+        out_handles: []ElementHandle,
+    ): usize!PuppeteerError {
+        if (out_handles.len == 0) return 0;
+        const parts = parseAriaSelector(raw_aria);
+
+        let backend_ids: [64]i64 = undefined;
+        let bid_count: usize = 0;
+        const max_bids = @min(out_handles.len, backend_ids.len);
+
+        let root_node_id = _.resolveDocumentRootNodeId(false)?;
+        let attempt: usize = 0;
+        while (attempt < 2) : (attempt += 1) {
+            let pbuf: [1024]u8 = undefined;
+            let fbuf: [1536]u8 = undefined;
+            let pos: usize = 0;
+            let nid_buf: [32]u8 = undefined;
+            const nid_str = std.fmt.bufPrint(&nid_buf, "{d}", .{root_node_id}) catch return PuppeteerError.BufferTooSmall;
+            appendRawFrame(&pbuf, &pos, "{\"nodeId\":")?;
+            appendRawFrame(&pbuf, &pos, nid_str)?;
+            if (parts.name.len > 0) {
+                appendRawFrame(&pbuf, &pos, ",\"accessibleName\":\"")?;
+                appendJsonEscapedFrame(&pbuf, &pos, parts.name)?;
+                appendRawFrame(&pbuf, &pos, "\"")?;
+            }
+            if (parts.role.len > 0) {
+                appendRawFrame(&pbuf, &pos, ",\"role\":\"")?;
+                appendJsonEscapedFrame(&pbuf, &pos, parts.role)?;
+                appendRawFrame(&pbuf, &pos, "\"")?;
+            }
+            appendRawFrame(&pbuf, &pos, "}")?;
+
+            const ax_req = _.session.send("Accessibility.queryAXTree", pbuf[0..pos], &fbuf) catch 0;
+            if (ax_req > 0) {
+                if (ax_resp := _.session.endpoint.takeResponse(ax_req)) {
+                    if (ax_resp.is_error) {
+                        if (attempt == 0) {
+                            root_node_id = _.resolveDocumentRootNodeId(true)?;
+                            continue;
+                        }
+                        break;
+                    }
+                    if (nodes_json := CdpFrameScanner.extractTopLevelField(ax_resp.result_json, "nodes", false)) {
+                        let scan: usize = 0;
+                        while (scan < nodes_json.len && bid_count < max_bids) {
+                            const obj_start = std.mem.indexOfPos(u8, nodes_json, scan, "{") orelse break;
+                            const obj_end = findMatchingCloseBrace(nodes_json, obj_start) orelse break;
+                            const node_obj = nodes_json[obj_start .. obj_end + 1];
+                            scan = obj_end + 1;
+
+                            if (ign := CdpFrameScanner.extractTopLevelField(node_obj, "ignored", false)) {
+                                if (std.mem.eql(u8, ign, "true")) continue;
+                            }
+                            if (parts.role.len == 0) {
+                                if (role_obj := CdpFrameScanner.extractTopLevelField(node_obj, "role", false)) {
+                                    if (rval := CdpFrameScanner.extractTopLevelField(role_obj, "value", true)) {
+                                        if (std.mem.eql(u8, rval, "StaticText") ||
+                                            std.mem.eql(u8, rval, "InlineTextBox") ||
+                                            std.mem.eql(u8, rval, "LineBreak") ||
+                                            std.mem.eql(u8, rval, "RootWebArea"))
+                                        {
+                                            continue;
+                                        }
+                                    }
+                                }
+                            }
+                            if (bid_str := CdpFrameScanner.extractTopLevelField(node_obj, "backendDOMNodeId", false)) {
+                                const bid = std.fmt.parseInt(i64, bid_str, 10) catch 0;
+                                if (bid > 0) {
+                                    let dup = false;
+                                    let k: usize = 0;
+                                    while (k < bid_count) : (k += 1) {
+                                        if (backend_ids[k] == bid) {
+                                            dup = true;
+                                            break;
+                                        }
+                                    }
+                                    if (!dup) {
+                                        backend_ids[bid_count] = bid;
+                                        bid_count += 1;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    break;
+                }
+            }
+            break;
+        }
+
+        if (bid_count > 0) {
+            let out_count: usize = 0;
+            let i: usize = 0;
+            while (i < bid_count) : (i += 1) {
+                out_handles[out_count] = _.resolveElementFromBackendNodeId(selector, backend_ids[i])?;
+                out_count += 1;
+            }
+            return out_count;
+        }
+
+        // JS fallback: traverse DOM elements matching aria-label / textContent / implicit role
+        let expr_buf: [2048]u8 = undefined;
+        let epos: usize = 0;
+        appendRawFrame(&expr_buf, &epos, "(() => { const wantName = \"")?;
+        appendJsonEscapedFrame(&expr_buf, &epos, parts.name)?;
+        appendRawFrame(&expr_buf, &epos, "\"; const wantRole = \"")?;
+        appendJsonEscapedFrame(&expr_buf, &epos, parts.role)?;
+        appendRawFrame(&expr_buf, &epos, "\"; const implRole = (el) => { const r = el.getAttribute('role'); if (r) return r; const t = el.tagName; if (t === 'BUTTON') return 'button'; if (t === 'A' && el.hasAttribute('href')) return 'link'; if (t === 'TEXTAREA') return 'textbox'; if (t === 'SELECT') return 'combobox'; if (t === 'IMG') return 'img'; if (/^H[1-6]$/.test(t)) return 'heading'; if (t === 'INPUT') { const ty = (el.getAttribute('type') || 'text').toLowerCase(); if (ty === 'checkbox') return 'checkbox'; if (ty === 'radio') return 'radio'; if (ty === 'button' || ty === 'submit' || ty === 'reset') return 'button'; return 'textbox'; } return ''; }; const accName = (el) => (el.getAttribute('aria-label') || el.getAttribute('alt') || el.getAttribute('title') || el.getAttribute('placeholder') || (el.textContent || '')).trim(); const all = Array.from(document.querySelectorAll('*')); for (const el of all) { const nm = accName(el); const rl = implRole(el); if (wantRole && rl !== wantRole) continue; if (wantName && nm !== wantName) continue; if (!wantName && !wantRole) continue; return el; } return null; })()")?;
+
+        let pbuf: [2560]u8 = undefined;
+        let fbuf: [3072]u8 = undefined;
+        let ppos: usize = 0;
+        appendRawFrame(&pbuf, &ppos, "{\"expression\":\"")?;
+        appendJsonEscapedFrame(&pbuf, &ppos, expr_buf[0..epos])?;
+        appendRawFrame(&pbuf, &ppos, "\",\"returnByValue\":false}")?;
+        const eval_req = _.session.send("Runtime.evaluate", pbuf[0..ppos], &fbuf) catch 0;
+        if (eval_req > 0) {
+            if (eval_resp := _.session.endpoint.takeResponse(eval_req)) {
+                if (!eval_resp.is_error) {
+                    if (res_obj := CdpFrameScanner.extractTopLevelField(eval_resp.result_json, "result", false)) {
+                        if (oid := CdpFrameScanner.extractTopLevelField(res_obj, "objectId", true)) {
+                            if (oid.len > 0) {
+                                let rpbuf: [512]u8 = undefined;
+                                let rfbuf: [1024]u8 = undefined;
+                                const req_params = std.fmt.bufPrint(&rpbuf, "{{\"objectId\":\"{s}\"}}", .{oid}) catch return PuppeteerError.BufferTooSmall;
+                                let node_id: i64 = 0;
+                                const rn_id = _.session.send("DOM.requestNode", req_params, &rfbuf) catch 0;
+                                if (rn_id > 0) {
+                                    if (rn_resp := _.session.endpoint.takeResponse(rn_id)) {
+                                        if (!rn_resp.is_error) {
+                                            if (nid_str := CdpFrameScanner.extractTopLevelField(rn_resp.result_json, "nodeId", false)) {
+                                                node_id = std.fmt.parseInt(i64, nid_str, 10) catch 0;
+                                            }
+                                        }
+                                    }
+                                }
+                                let el = ElementHandle.init(_.session, selector, node_id, "");
+                                const n = if (oid.len <= el.resolved_obj_id_buf.len) oid.len else el.resolved_obj_id_buf.len;
+                                @memcpy(el.resolved_obj_id_buf[0..n], oid[0..n]);
+                                el.resolved_obj_id_len = n;
+                                out_handles[0] = el;
+                                return 1;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return 0;
+    }
+
     pub fn querySelector(*_, selector: []const u8): ElementHandle!PuppeteerError {
         if (_.isDetached()) return PuppeteerError.SessionClosed;
         const parsed = PSelectorParser.parse(selector);
         if (!parsed.is_pure_css && parsed.count > 0) {
             const first = parsed.segments[0];
+            if (first.kind == PSelectorKind.Aria) {
+                let single: [1]ElementHandle = undefined;
+                const found = _.queryAriaNodes(selector, first.value, &single)?;
+                if (found == 0) return PuppeteerError.ElementNotFound;
+                return single[0];
+            }
             if (first.kind == PSelectorKind.Text || first.kind == PSelectorKind.XPath || first.kind == PSelectorKind.Pierce) {
                 let eval_buf: [2048]u8 = undefined;
                 let expr_buf: [1024]u8 = undefined;
@@ -330,6 +678,13 @@ pub struct Frame {
     ): usize!PuppeteerError {
         if (_.isDetached()) return PuppeteerError.SessionClosed;
         if (out_handles.len == 0) return 0;
+        const parsed = PSelectorParser.parse(selector);
+        if (!parsed.is_pure_css && parsed.count > 0) {
+            const first = parsed.segments[0];
+            if (first.kind == PSelectorKind.Aria) {
+                return _.queryAriaNodes(selector, first.value, out_handles);
+            }
+        }
         let pbuf: [512]u8 = undefined;
         let fbuf: [1024]u8 = undefined;
 

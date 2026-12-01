@@ -7940,3 +7940,16 @@
   - 实机 Chromium 验证通过：`f1 window.__x === 'undefined'`（`ctx_id=2`）、`goto resp.request().url` 非空且 `response_body_size=39, response_headers_size=28`、`selectors.register` + `locator('tag=button')` 命中；
   - `cap test -m cap/test/testCapPlaywright.cp`：24/24 PASS；
   - 已对 `346`、`354`、`355` 全部执行 `task_queue.py resolve` 结单通知下游。
+
+---
+
+### [2026-12-01 18:13] 下游工单结单：`task-capsurf-20261201-pptr-aria-coverage-idle`（来源：`capsurf_agy`）
+
+- **改动文件**：
+  - `packages/puppeteer/src/frame.cp` & `selectors.cp`：`Frame.querySelector` / `querySelectorAll` 接入 `PSelectorKind.Aria`（`Accessibility.queryAXTree` + `DOM.pushNodesByBackendIdsToFrontend` + JS 语义遍历兜底）；修复 `ParsedPSelector.allocUnquoted` 按值返回后的悬空栈指针问题。
+  - `packages/puppeteer/src/types.cp`、`index.cp`、`handles.cp`、`page.cp`：新增并导出 `AutofillAddress`，新增 `ElementHandle.backendNodeId` / `ensureBackendNodeId` / `autofill` / `autofillCard` 与 `Page.emulateIdleState` / `clearIdleStateOverride`。
+  - `packages/puppeteer/src/coverage.cp`：`CoverageEntry` 新增 `raw_script_coverage`，`JSCoverage.stop()` / `CSSCoverage.stop()` 订阅 `Debugger.scriptParsed` / `CSS.styleSheetAdded` 并调用 `Debugger.getScriptSource` / `CSS.getStyleSheetText` 返回多条目与完整源码 `text`。
+- **验证与结单结果**：
+  - 实机 Chromium 验证通过：`aria/Submit` / `aria/Submit[role=button]` / `querySelectorAll`、`autofill`、`emulateIdleState`、`JSCoverage`（2 entries 含源码与 `raw_script_coverage`）、`CSSCoverage`（2 entries 含源码）全部通过；
+  - `cap test -m cap/test/testCapPuppeteer.cp`：18/18 PASS；
+  - 已执行 `task_queue.py resolve task-capsurf-20261201-pptr-aria-coverage-idle` 结单通知下游。

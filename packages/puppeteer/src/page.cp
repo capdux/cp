@@ -783,6 +783,29 @@ pub struct Page {
         * = _ign;
     }
 
+    pub fn emulateIdleState(*_, is_user_active: bool, is_screen_unlocked: bool): void!PuppeteerError {
+        if (_.isClosed()) return PuppeteerError.SessionClosed;
+        let pbuf: [128]u8 = undefined;
+        let fbuf: [512]u8 = undefined;
+        const params = std.fmt.bufPrint(
+            &pbuf,
+            "{{\"isUserActive\":{s},\"isScreenUnlocked\":{s}}}",
+            .{
+                if (is_user_active) "true" else "false",
+                if (is_screen_unlocked) "true" else "false",
+            },
+        ) catch return PuppeteerError.BufferTooSmall;
+        const _ign = _.session.send("Emulation.setIdleOverride", params, &fbuf)?;
+        * = _ign;
+    }
+
+    pub fn clearIdleStateOverride(*_): void!PuppeteerError {
+        if (_.isClosed()) return PuppeteerError.SessionClosed;
+        let fbuf: [512]u8 = undefined;
+        const _ign = _.session.send("Emulation.clearIdleOverride", "{}", &fbuf)?;
+        * = _ign;
+    }
+
     pub fn emulateMediaFeatures(*_, features: []const MediaFeature): void!PuppeteerError {
         if (_.isClosed()) return PuppeteerError.SessionClosed;
         let pbuf: [1024]u8 = undefined;

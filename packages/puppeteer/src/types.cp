@@ -366,3 +366,11 @@ pub struct LocatorScrollOptions {
     scroll_top: f64 = 0.0,
     scroll_left: f64 = 0.0,
 }
+
+pub struct AutofillAddress {
+    credit_card_number: []const u8 = "",
+    credit_card_name: []const u8 = "",
+    credit_card_expiry_month: []const u8 = "",
+    credit_card_expiry_year: []const u8 = "",
+    credit_card_cvc: []const u8 = "",
+}

@@ -26,6 +26,7 @@ import {
     EvaluateResult,
     LocatorVisibility,
     LocatorScrollOptions,
+    AutofillAddress,
     mapCdpError,
 } from "./types";
 import { CDPSession } from "./cdp_session";
@@ -250,6 +251,36 @@ pub struct ElementHandle {
 
     pub fn nodeId(): i64 {
         return _.node_id;
+    }
+
+    pub fn backendNodeId(): i64 {
+        return _.backend_node_id;
+    }
+
+    pub fn ensureBackendNodeId(*_): i64 {
+        if (_.handle.isDisposed() || _.handle.session.detached()) return _.backend_node_id;
+        if (_.node_id > 0) {
+            let pbuf: [256]u8 = undefined;
+            let fbuf: [512]u8 = undefined;
+            const params = std.fmt.bufPrint(&pbuf, "{{\"nodeId\":{d}}}", .{_.node_id}) catch return _.backend_node_id;
+            const req_id = _.handle.session.send("DOM.describeNode", params, &fbuf) catch 0;
+            if (req_id > 0) {
+                if (resp := _.handle.session.endpoint.takeResponse(req_id)) {
+                    if (!resp.is_error) {
+                        if (node_json := CdpFrameScanner.extractTopLevelField(resp.result_json, "node", false)) {
+                            if (bid_str := CdpFrameScanner.extractTopLevelField(node_json, "backendNodeId", false)) {
+                                const bid = std.fmt.parseInt(i64, bid_str, 10) catch 0;
+                                if (bid > 0) {
+                                    _.backend_node_id = bid;
+                                    return bid;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return _.backend_node_id;
     }
 
     pub fn isDisposed(): bool {
@@ -604,6 +635,67 @@ pub struct ElementHandle {
             .{ src_oid, dst_oid },
         ) catch return PuppeteerError.BufferTooSmall;
         const _ign = _.handle.session.send("Runtime.callFunctionOn", params, &fbuf)?;
+        * = _ign;
+    }
+
+    pub fn autofill(*_, address_json: []const u8): void!PuppeteerError {
+        if (_.handle.disposed) return PuppeteerError.SessionClosed;
+        const field_id = _.ensureBackendNodeId();
+        let pbuf: [2048]u8 = undefined;
+        let fbuf: [2560]u8 = undefined;
+        const trimmed = std.mem.trim(u8, address_json, " \t\r\n");
+        let params: []const u8 = "";
+        if (trimmed.len == 0) {
+            params = std.fmt.bufPrint(
+                &pbuf,
+                "{{\"fieldId\":{d},\"card\":{{\"number\":\"\",\"name\":\"\",\"expiryMonth\":\"\",\"expiryYear\":\"\",\"cvc\":\"\"}}}}",
+                .{field_id},
+            ) catch return PuppeteerError.BufferTooSmall;
+        } else if (trimmed[0] == '{' && (std.mem.indexOf(u8, trimmed, "\"card\":") != null || std.mem.indexOf(u8, trimmed, "\"address\":") != null)) {
+            params = std.fmt.bufPrint(
+                &pbuf,
+                "{{\"fieldId\":{d},{s}",
+                .{ field_id, trimmed[1..] },
+            ) catch return PuppeteerError.BufferTooSmall;
+        } else if (trimmed[0] == '{' && std.mem.indexOf(u8, trimmed, "\"fields\":") != null) {
+            params = std.fmt.bufPrint(
+                &pbuf,
+                "{{\"fieldId\":{d},\"address\":{s}}}",
+                .{ field_id, trimmed },
+            ) catch return PuppeteerError.BufferTooSmall;
+        } else {
+            params = std.fmt.bufPrint(
+                &pbuf,
+                "{{\"fieldId\":{d},\"card\":{s}}}",
+                .{ field_id, trimmed },
+            ) catch return PuppeteerError.BufferTooSmall;
+        }
+        const _ign = _.handle.session.send("Autofill.trigger", params, &fbuf)?;
+        * = _ign;
+    }
+
+    pub fn autofillCard(*_, card: AutofillAddress): void!PuppeteerError {
+        if (_.handle.disposed) return PuppeteerError.SessionClosed;
+        const field_id = _.ensureBackendNodeId();
+        let pbuf: [2048]u8 = undefined;
+        let fbuf: [2560]u8 = undefined;
+        let pos: usize = 0;
+        let id_buf: [32]u8 = undefined;
+        const id_str = std.fmt.bufPrint(&id_buf, "{d}", .{field_id}) catch return PuppeteerError.BufferTooSmall;
+        appendRaw(&pbuf, &pos, "{\"fieldId\":")?;
+        appendRaw(&pbuf, &pos, id_str)?;
+        appendRaw(&pbuf, &pos, ",\"card\":{\"number\":\"")?;
+        appendJsonEscaped(&pbuf, &pos, card.credit_card_number)?;
+        appendRaw(&pbuf, &pos, "\",\"name\":\"")?;
+        appendJsonEscaped(&pbuf, &pos, card.credit_card_name)?;
+        appendRaw(&pbuf, &pos, "\",\"expiryMonth\":\"")?;
+        appendJsonEscaped(&pbuf, &pos, card.credit_card_expiry_month)?;
+        appendRaw(&pbuf, &pos, "\",\"expiryYear\":\"")?;
+        appendJsonEscaped(&pbuf, &pos, card.credit_card_expiry_year)?;
+        appendRaw(&pbuf, &pos, "\",\"cvc\":\"")?;
+        appendJsonEscaped(&pbuf, &pos, card.credit_card_cvc)?;
+        appendRaw(&pbuf, &pos, "\"}}")?;
+        const _ign = _.handle.session.send("Autofill.trigger", pbuf[0..pos], &fbuf)?;
         * = _ign;
     }
 

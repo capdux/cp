@@ -45,6 +45,7 @@ export {
     ContinueRequestOverrides,
     LocatorVisibility,
     LocatorScrollOptions,
+    AutofillAddress,
     mapCdpError,
 } from "./types";
 

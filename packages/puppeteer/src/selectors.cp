@@ -61,19 +61,21 @@ pub struct ParsedPSelector {
                 src = src[1 .. src.len - 1];
             }
         }
-        const avail = _.unquote_buf.len - _.unquote_used;
-        if (avail == 0) return src;
-        const start = _.unquote_used;
+        if (std.mem.indexOfScalar(u8, src, '\\') == null) {
+            return src;
+        }
+        let out = std.heap.page_allocator.alloc(u8, src.len) catch return src;
         let i: usize = 0;
-        while (i < src.len && (_.unquote_used - start) < avail) {
+        let o: usize = 0;
+        while (i < src.len) {
             if (src[i] == '\\' && i + 1 < src.len) {
                 i += 1;
             }
-            _.unquote_buf[_.unquote_used] = src[i];
-            _.unquote_used += 1;
+            out[o] = src[i];
+            o += 1;
             i += 1;
         }
-        return _.unquote_buf[start.._.unquote_used];
+        return out[0..o];
     }
 }
 
