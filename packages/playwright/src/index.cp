@@ -68,6 +68,7 @@ export {
 export {
     WaitForState,
     WaitForOptions,
+    StrictOptions,
     ByRoleOptions,
     LocatorOptions,
     SelectorCompiler,
@@ -76,6 +77,8 @@ export {
 
 export {
     GotoOptions,
+    ClickOptions,
+    WaitForNavigationOptions,
     ScreenshotOptions,
     PdfOptions,
     ViewportSize,

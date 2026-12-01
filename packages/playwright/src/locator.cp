@@ -19,6 +19,7 @@ import {
 import { USKeyboardLayout } from "cap:web/keyboard";
 import { PlaywrightError } from "./network";
 import {
+    ActionabilityState,
     ActionabilityCheckKind,
     ActionabilityOptions,
     ActionabilityReport,
@@ -166,8 +167,14 @@ pub enum WaitForState {
 }
 
 pub struct WaitForOptions {
-    state: WaitForState = WaitForState.Visible,
-    timeout_ms: u32 = 30000,
+    pub state: WaitForState = WaitForState.Visible,
+    pub timeout_ms: u32 = 30000,
+    pub strict: bool = false,
+}
+
+pub struct StrictOptions {
+    pub strict: bool = false,
+    pub timeout_ms: u32 = 30000,
 }
 
 pub struct ByRoleOptions {
@@ -957,7 +964,15 @@ pub struct Locator {
         return "{}";
     }
 
+    fn enforceStrict(): void!PlaywrightError {
+        const n = _.count()?;
+        if (n > 1) return PlaywrightError.ProtocolError;
+    }
+
     pub fn waitFor(opts: WaitForOptions): void!PlaywrightError {
+        if (opts.strict && (opts.state == WaitForState.Attached || opts.state == WaitForState.Visible)) {
+            _.enforceStrict()?;
+        }
         const pred_js: []const u8 = switch (opts.state) {
             WaitForState.Attached => "return Boolean(el);",
             WaitForState.Detached => "return !el;",
@@ -989,6 +1004,13 @@ pub struct Locator {
     }
 
     pub fn fill(value: []const u8): void!PlaywrightError {
+        return _.fillWithOptions(value, StrictOptions{});
+    }
+
+    pub fn fillWithOptions(value: []const u8, opts: StrictOptions): void!PlaywrightError {
+        if (opts.strict) {
+            _.enforceStrict()?;
+        }
         let escaped_buf: [2048]u8 = undefined;
         const escaped_val = escapeJsSingleQuoted(value, &escaped_buf)?;
         let action_buf: [3072]u8 = undefined;
@@ -1103,7 +1125,49 @@ pub struct Locator {
         * = res;
     }
 
+    pub fn hover(): void!PlaywrightError {
+        return _.hoverWithOptions(StrictOptions{});
+    }
+
+    pub fn hoverWithOptions(opts: StrictOptions): void!PlaywrightError {
+        if (opts.strict) {
+            _.enforceStrict()?;
+        }
+        _.waitFor(.{ state: WaitForState.Visible, timeout_ms: opts.timeout_ms, strict: opts.strict })?;
+        * = _.evalSelectorAction("if (!el) return false; el.dispatchEvent(new MouseEvent('mouseover', {bubbles:true})); el.dispatchEvent(new MouseEvent('mousemove', {bubbles:true})); return true;")?;
+    }
+
+    pub fn dispatchEvent(event_type: []const u8, event_init_json: []const u8): void!PlaywrightError {
+        return _.dispatchEventWithOptions(event_type, event_init_json, StrictOptions{});
+    }
+
+    pub fn dispatchEventWithOptions(
+        event_type: []const u8,
+        event_init_json: []const u8,
+        opts: StrictOptions,
+    ): void!PlaywrightError {
+        if (opts.strict) {
+            _.enforceStrict()?;
+        }
+        let action_buf: [512]u8 = undefined;
+        const init_arg = if (event_init_json.len > 0) event_init_json else "{}";
+        const action = std.fmt.bufPrint(
+            &action_buf,
+            "if (!el) return false; el.dispatchEvent(new CustomEvent('{s}', {s})); return true;",
+            .{ event_type, init_arg },
+        ) catch return PlaywrightError.BufferTooSmall;
+        const res = _.evalSelectorAction(action)?;
+        * = res;
+    }
+
     pub fn textContent(alloc: std.mem.Allocator): ([]u8)!PlaywrightError {
+        return _.textContentWithOptions(alloc, StrictOptions{});
+    }
+
+    pub fn textContentWithOptions(alloc: std.mem.Allocator, opts: StrictOptions): ([]u8)!PlaywrightError {
+        if (opts.strict) {
+            _.enforceStrict()?;
+        }
         const res = _.evalSelectorAction("return el ? (el.textContent || '') : '';")?;
         if (result_obj := CdpFrameScanner.extractTopLevelField(res, "result", false)) {
             if (val := CdpFrameScanner.extractTopLevelField(result_obj, "value", true)) {
@@ -1124,6 +1188,17 @@ pub struct Locator {
     }
 
     pub fn getAttribute(alloc: std.mem.Allocator, name: []const u8): (([]u8)?)!PlaywrightError {
+        return _.getAttributeWithOptions(alloc, name, StrictOptions{});
+    }
+
+    pub fn getAttributeWithOptions(
+        alloc: std.mem.Allocator,
+        name: []const u8,
+        opts: StrictOptions,
+    ): (([]u8)?)!PlaywrightError {
+        if (opts.strict) {
+            _.enforceStrict()?;
+        }
         let escaped_buf: [256]u8 = undefined;
         const escaped_name = escapeJsSingleQuoted(name, &escaped_buf)?;
         let action_buf: [384]u8 = undefined;
@@ -1229,12 +1304,21 @@ pub struct Locator {
     }
 
     pub fn clickWithOptions(opts: ActionabilityOptions): ActionabilityReport!PlaywrightError {
+        if (opts.strict) {
+            _.enforceStrict()?;
+        }
         const checks: [3]ActionabilityCheckKind = .{
             ActionabilityCheckKind.Visible,
             ActionabilityCheckKind.Stable,
             ActionabilityCheckKind.Enabled,
         };
         const report = ActionabilityEngine.waitForActionable(_.endpoint, _.session_id, _.selector(), &checks, opts)?;
+        if (report.state != ActionabilityState.Done) {
+            if (report.state == ActionabilityState.NotConnected) {
+                return PlaywrightError.TargetNotFound;
+            }
+            return PlaywrightError.Timeout;
+        }
         if (!opts.trial) {
             * = _.evalSelectorAction("if (!el) return false; el.click(); return true;")?;
         }

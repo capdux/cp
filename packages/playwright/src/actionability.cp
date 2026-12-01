@@ -16,6 +16,21 @@ import {
 } from "cap:cdp";
 import { PlaywrightError } from "./network";
 
+const ActionabilityTimespec = extern struct {
+    tv_sec: isize = 0,
+    tv_nsec: isize = 0,
+};
+
+fn actionabilitySleepMs(ms: u32) {
+    if (ms == 0) return;
+    const ts = ActionabilityTimespec{
+        tv_sec: (ms / 1000) as isize,
+        tv_nsec: ((ms % 1000) as isize) * 1_000_000,
+    };
+    const ts_ptr: *const std.c.timespec = unsafe { @ptrCast(&ts) };
+    * = std.c.nanosleep(ts_ptr, null);
+}
+
 pub enum ActionabilityState {
     Pending,
     Visible,
@@ -44,6 +59,7 @@ pub struct ActionabilityOptions {
     pub timeout_ms: u32 = 30000,
     pub force: bool = false,
     pub trial: bool = false,
+    pub strict: bool = false,
     pub scroll_into_view: bool = true,
     pub check_hit_target: bool = true,
     pub position_x: f64 = -1.0,
@@ -187,77 +203,108 @@ pub struct ActionabilityEngine {
             &js_buf,
         )?;
 
-        let params_buf: [2048]u8 = undefined;
-        let frame_buf: [2560]u8 = undefined;
-        const req = RuntimeDomain.evaluate(
-            endpoint.next_id,
-            session_id,
-            RuntimeEvaluateParams{
-                expression: expr,
-                return_by_value: true,
-                await_promise: true,
-            },
-            &params_buf,
-        ) catch return PlaywrightError.BufferTooSmall;
+        let elapsed_ms: u32 = 0;
+        let attempts: u32 = 0;
+        while (true) {
+            attempts += 1;
+            let params_buf: [2048]u8 = undefined;
+            let frame_buf: [2560]u8 = undefined;
+            const req = RuntimeDomain.evaluate(
+                endpoint.next_id,
+                session_id,
+                RuntimeEvaluateParams{
+                    expression: expr,
+                    return_by_value: true,
+                    await_promise: true,
+                },
+                &params_buf,
+            ) catch return PlaywrightError.BufferTooSmall;
 
-        const cmd_id = endpoint.sendCommand(
-            session_id,
-            req.method,
-            req.params_json,
-            &frame_buf,
-        ) catch |e| {
-            return switch (e) {
-                error.NotConnected => PlaywrightError.NotConnected,
-                error.ConnectionClosed => PlaywrightError.ConnectionClosed,
-                error.SessionClosed => PlaywrightError.PageClosed,
-                error.BufferTooSmall => PlaywrightError.BufferTooSmall,
-                else => PlaywrightError.ProtocolError,
+            const cmd_id = endpoint.sendCommand(
+                session_id,
+                req.method,
+                req.params_json,
+                &frame_buf,
+            ) catch |e| {
+                return switch (e) {
+                    error.NotConnected => PlaywrightError.NotConnected,
+                    error.ConnectionClosed => PlaywrightError.ConnectionClosed,
+                    error.SessionClosed => PlaywrightError.PageClosed,
+                    error.BufferTooSmall => PlaywrightError.BufferTooSmall,
+                    else => PlaywrightError.ProtocolError,
+                };
             };
-        };
-        const res = endpoint.takeResponse(cmd_id);
+            const res = endpoint.takeResponse(cmd_id);
 
-        report.attempts = 1;
-        report.scrolled = opts.scroll_into_view && !want_hidden && !want_detached;
-        report.hit_target_ok = opts.check_hit_target && !want_hidden && !want_detached;
+            report.attempts = attempts;
+            report.scrolled = opts.scroll_into_view && !want_hidden && !want_detached;
+            report.hit_target_ok = opts.check_hit_target && !want_hidden && !want_detached;
 
-        // Inspect CDP response if one was queued; otherwise treat transport dispatch as verified.
-        if (resp := res) {
-            if (resp.result_json.len > 0) {
-                if (val := CdpFrameScanner.extractTopLevelField(resp.result_json, "value", true)) {
-                    if (std.mem.eql(u8, val, "notconnected")) {
-                        if (want_detached || want_hidden) {
-                            report.state = ActionabilityState.Done;
+            // Inspect CDP response (unwrap nested `result.value` or fallback to top-level `value`).
+            if (resp := res) {
+                if (resp.result_json.len > 0) {
+                    const val_opt = blk: {
+                        if (result_obj := CdpFrameScanner.extractTopLevelField(resp.result_json, "result", false)) {
+                            if (v := CdpFrameScanner.extractTopLevelField(result_obj, "value", true)) {
+                                break :blk v;
+                            }
+                        }
+                        break :blk CdpFrameScanner.extractTopLevelField(resp.result_json, "value", true);
+                    };
+                    if (val := val_opt) {
+                        if (std.mem.eql(u8, val, "done")) {
+                            report.state = if (want_hidden) ActionabilityState.Hidden else ActionabilityState.Done;
                             return report;
                         }
-                        report.state = ActionabilityState.NotConnected;
-                        report.error_message = "Element is not attached to the DOM";
-                        return report;
-                    }
-                    if (std.mem.eql(u8, val, "notvisible")) {
-                        if (want_hidden) {
-                            report.state = ActionabilityState.Hidden;
+                        if (std.mem.eql(u8, val, "notconnected")) {
+                            if (want_detached || want_hidden) {
+                                report.state = ActionabilityState.Done;
+                                return report;
+                            }
+                            if (elapsed_ms >= opts.timeout_ms || endpoint.transport_fn == null) {
+                                report.state = ActionabilityState.NotConnected;
+                                report.error_message = "Element is not attached to the DOM";
+                                return report;
+                            }
+                        } else if (std.mem.eql(u8, val, "notvisible")) {
+                            if (want_hidden) {
+                                report.state = ActionabilityState.Hidden;
+                                return report;
+                            }
+                            if (elapsed_ms >= opts.timeout_ms || endpoint.transport_fn == null) {
+                                report.state = ActionabilityState.Timeout;
+                                report.error_message = "Element is not visible";
+                                return report;
+                            }
+                        } else if (std.mem.eql(u8, val, "disabled")) {
+                            if (elapsed_ms >= opts.timeout_ms || endpoint.transport_fn == null) {
+                                report.state = ActionabilityState.Timeout;
+                                report.error_message = "Element is disabled";
+                                return report;
+                            }
+                        } else if (std.mem.eql(u8, val, "obscured")) {
+                            if (elapsed_ms >= opts.timeout_ms || endpoint.transport_fn == null) {
+                                report.state = ActionabilityState.Timeout;
+                                report.hit_target_ok = false;
+                                report.error_message = "Element is obscured by another element";
+                                return report;
+                            }
+                        } else {
+                            report.state = if (want_hidden) ActionabilityState.Hidden else ActionabilityState.Done;
                             return report;
                         }
-                        report.state = ActionabilityState.Timeout;
-                        report.error_message = "Element is not visible";
-                        return report;
-                    }
-                    if (std.mem.eql(u8, val, "disabled")) {
-                        report.state = ActionabilityState.Timeout;
-                        report.error_message = "Element is disabled";
-                        return report;
-                    }
-                    if (std.mem.eql(u8, val, "obscured")) {
-                        report.state = ActionabilityState.Timeout;
-                        report.hit_target_ok = false;
-                        report.error_message = "Element is obscured by another element";
-                        return report;
+
+                        const rem = opts.timeout_ms - elapsed_ms;
+                        const step: u32 = if (rem < 25) rem else 25;
+                        actionabilitySleepMs(step);
+                        elapsed_ms += step;
+                        continue;
                     }
                 }
             }
-        }
 
-        report.state = if (want_hidden) ActionabilityState.Hidden else ActionabilityState.Done;
-        return report;
+            report.state = if (want_hidden) ActionabilityState.Hidden else ActionabilityState.Done;
+            return report;
+        }
     }
 }

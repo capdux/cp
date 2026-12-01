@@ -47,12 +47,41 @@ import {
     Locator,
     ByRoleOptions,
     WaitForOptions,
+    StrictOptions,
     SelectorCompiler,
 } from "./locator";
+import { ActionabilityOptions } from "./actionability";
 import { Clock } from "./clock";
 import { Frame } from "./frames";
 import { Coverage } from "./coverage";
 import { Video } from "./artifacts";
+
+const PageTimespec = extern struct {
+    tv_sec: isize = 0,
+    tv_nsec: isize = 0,
+};
+
+fn pageSleepMs(ms: u32) {
+    if (ms == 0) return;
+    const ts = PageTimespec{
+        tv_sec: (ms / 1000) as isize,
+        tv_nsec: ((ms % 1000) as isize) * 1_000_000,
+    };
+    const ts_ptr: *const std.c.timespec = unsafe { @ptrCast(&ts) };
+    * = std.c.nanosleep(ts_ptr, null);
+}
+
+pub struct ClickOptions {
+    pub no_wait_after: bool = false,
+    pub timeout_ms: u32 = 30000,
+    pub force: bool = false,
+    pub strict: bool = false,
+}
+
+pub struct WaitForNavigationOptions {
+    pub timeout_ms: u32 = 30000,
+    pub wait_until: []const u8 = "load",
+}
 
 pub struct GotoOptions {
     referer: []const u8 = "",
@@ -300,6 +329,7 @@ pub struct Page {
     fetch_enabled: bool = false,
     network_listener_registered: bool = false,
     dialog_listener_registered: bool = false,
+    page_events_subscribed: bool = false,
     dialog_handler: DialogHandlerFn? = null,
     dialog_ctx: usize = 0,
     pub emulated_media: EmulateMediaOptions = .{},
@@ -1005,12 +1035,34 @@ pub struct Page {
         loc.click()?;
     }
 
+    pub fn clickWithOptions(*_, selector: []const u8, opts: ClickOptions): void!PlaywrightError {
+        if (_.closed) return PlaywrightError.PageClosed;
+        _.ensurePageEventListeners();
+        const loc = _.locator(selector);
+        const _rep = loc.clickWithOptions(ActionabilityOptions{
+            timeout_ms: opts.timeout_ms,
+            force: opts.force,
+            strict: opts.strict,
+        })?;
+        * = _rep;
+        if (!opts.no_wait_after && _.endpoint.state == CdpConnectionState.Connected && _.endpoint.transport_fn != null) {
+            const _hb = _.sendCdp("Runtime.evaluate", "{\"expression\":\"0\"}") catch "";
+            * = _hb;
+        }
+    }
+
     pub fn dblclick(*_, selector: []const u8): void!PlaywrightError {
         * = _.evalSelectorAction(selector, "if (!el) return false; el.dispatchEvent(new MouseEvent('dblclick', {bubbles:true})); return true;")?;
     }
 
     pub fn hover(*_, selector: []const u8): void!PlaywrightError {
         * = _.evalSelectorAction(selector, "if (!el) return false; el.dispatchEvent(new MouseEvent('mouseover', {bubbles:true})); el.dispatchEvent(new MouseEvent('mousemove', {bubbles:true})); return true;")?;
+    }
+
+    pub fn hoverWithOptions(*_, selector: []const u8, opts: StrictOptions): void!PlaywrightError {
+        if (_.closed) return PlaywrightError.PageClosed;
+        const loc = _.locator(selector);
+        loc.hoverWithOptions(opts)?;
     }
 
     pub fn tap(*_, selector: []const u8): void!PlaywrightError {
@@ -1021,6 +1073,12 @@ pub struct Page {
         if (_.closed) return PlaywrightError.PageClosed;
         const loc = _.locator(selector);
         loc.fill(value)?;
+    }
+
+    pub fn fillWithOptions(*_, selector: []const u8, value: []const u8, opts: StrictOptions): void!PlaywrightError {
+        if (_.closed) return PlaywrightError.PageClosed;
+        const loc = _.locator(selector);
+        loc.fillWithOptions(value, opts)?;
     }
 
     pub fn typeText(*_, selector: []const u8, text: []const u8): void!PlaywrightError {
@@ -1075,6 +1133,18 @@ pub struct Page {
         * = res;
     }
 
+    pub fn dispatchEventWithOptions(
+        *_,
+        selector: []const u8,
+        event_type: []const u8,
+        event_init_json: []const u8,
+        opts: StrictOptions,
+    ): void!PlaywrightError {
+        if (_.closed) return PlaywrightError.PageClosed;
+        const loc = _.locator(selector);
+        loc.dispatchEventWithOptions(event_type, event_init_json, opts)?;
+    }
+
     pub fn dragAndDrop(*_, source_selector: []const u8, target_selector: []const u8): void!PlaywrightError {
         if (_.closed) return PlaywrightError.PageClosed;
         if (source_selector.len == 0 || target_selector.len == 0) return PlaywrightError.InvalidSelector;
@@ -1105,6 +1175,17 @@ pub struct Page {
         return loc.textContent(alloc);
     }
 
+    pub fn textContentWithOptions(
+        *_,
+        alloc: std.mem.Allocator,
+        selector: []const u8,
+        opts: StrictOptions,
+    ): ([]u8)!PlaywrightError {
+        if (_.closed) return PlaywrightError.PageClosed;
+        const loc = _.locator(selector);
+        return loc.textContentWithOptions(alloc, opts);
+    }
+
     pub fn inputValue(*_, alloc: std.mem.Allocator, selector: []const u8): ([]u8)!PlaywrightError {
         const res = _.evalSelectorAction(selector, "return el ? (el.value || '') : '';")?;
         return Page.extractEvalString(alloc, res);
@@ -1114,6 +1195,18 @@ pub struct Page {
         if (_.closed) return PlaywrightError.PageClosed;
         const loc = _.locator(selector);
         return loc.getAttribute(alloc, attr_name);
+    }
+
+    pub fn getAttributeWithOptions(
+        *_,
+        alloc: std.mem.Allocator,
+        selector: []const u8,
+        attr_name: []const u8,
+        opts: StrictOptions,
+    ): (([]u8)?)!PlaywrightError {
+        if (_.closed) return PlaywrightError.PageClosed;
+        const loc = _.locator(selector);
+        return loc.getAttributeWithOptions(alloc, attr_name, opts);
     }
 
     pub fn isChecked(*_, selector: []const u8): bool!PlaywrightError {
@@ -1164,9 +1257,62 @@ pub struct Page {
         }) catch return PlaywrightError.OutOfMemory;
     }
 
-    pub fn waitForEvent(*_, event_name: []const u8, timeout_ms: u32): ([]const u8)!PlaywrightError {
-        * = timeout_ms;
-        if (_.closed) return PlaywrightError.PageClosed;
+    static fn onCdpFrameNavigated(ctx: usize, ev: CdpEvent) {
+        if (ctx == 0) return;
+        let self: *Page = unsafe { @ptrFromInt(ctx) };
+        if (frame_obj := CdpFrameScanner.extractTopLevelField(ev.params_json, "frame", false)) {
+            if (new_url := CdpFrameScanner.extractTopLevelField(frame_obj, "url", true)) {
+                if (new_url.len > 0) {
+                    self.setUrlInternal(new_url);
+                }
+            }
+        }
+        self.emitEvent("framenavigated", ev.params_json) catch {};
+    }
+
+    static fn onCdpLoadEventFired(ctx: usize, ev: CdpEvent) {
+        if (ctx == 0) return;
+        let self: *Page = unsafe { @ptrFromInt(ctx) };
+        self.emitEvent("load", ev.params_json) catch {};
+    }
+
+    static fn onCdpDomContentLoaded(ctx: usize, ev: CdpEvent) {
+        if (ctx == 0) return;
+        let self: *Page = unsafe { @ptrFromInt(ctx) };
+        self.emitEvent("domcontentloaded", ev.params_json) catch {};
+    }
+
+    static fn onCdpConsoleApiCalled(ctx: usize, ev: CdpEvent) {
+        if (ctx == 0) return;
+        let self: *Page = unsafe { @ptrFromInt(ctx) };
+        self.emitEvent("console", ev.params_json) catch {};
+    }
+
+    static fn onCdpPopupEvent(ctx: usize, ev: CdpEvent) {
+        if (ctx == 0) return;
+        let self: *Page = unsafe { @ptrFromInt(ctx) };
+        self.emitEvent("popup", ev.params_json) catch {};
+    }
+
+    fn ensurePageEventListeners(*_) {
+        if (_.page_events_subscribed || _.endpoint.state != CdpConnectionState.Connected) return;
+        _.page_events_subscribed = true;
+        const self_ptr = unsafe { @intFromPtr(_) };
+        _.endpoint.onEvent("Page.frameNavigated", _.session_id, Page.onCdpFrameNavigated, self_ptr) catch {};
+        _.endpoint.onEvent("Page.loadEventFired", _.session_id, Page.onCdpLoadEventFired, self_ptr) catch {};
+        _.endpoint.onEvent("Page.domContentEventFired", _.session_id, Page.onCdpDomContentLoaded, self_ptr) catch {};
+        _.endpoint.onEvent("Runtime.consoleAPICalled", _.session_id, Page.onCdpConsoleApiCalled, self_ptr) catch {};
+        _.endpoint.onEvent("Page.windowOpen", _.session_id, Page.onCdpPopupEvent, self_ptr) catch {};
+        _.endpoint.onEvent("Target.targetCreated", "", Page.onCdpPopupEvent, self_ptr) catch {};
+        if (_.endpoint.transport_fn != null) {
+            const _p = _.sendCdp("Page.enable", "{}") catch "";
+            * = _p;
+            const _r = _.sendCdp("Runtime.enable", "{}") catch "";
+            * = _r;
+        }
+    }
+
+    fn takePendingEvent(*_, event_name: []const u8): ([]const u8)? {
         let i: usize = 0;
         while (i < _.pending_events.items.len) {
             if (std.mem.eql(u8, _.pending_events.items[i].name, event_name)) {
@@ -1176,7 +1322,72 @@ pub struct Page {
             }
             i += 1;
         }
-        return PlaywrightError.Timeout;
+        return null;
+    }
+
+    pub fn waitForEvent(*_, event_name: []const u8, timeout_ms: u32): ([]const u8)!PlaywrightError {
+        if (_.closed) return PlaywrightError.PageClosed;
+        if (payload := _.takePendingEvent(event_name)) {
+            return payload;
+        }
+        if (_.endpoint.state != CdpConnectionState.Connected || _.endpoint.transport_fn == null) {
+            return PlaywrightError.Timeout;
+        }
+
+        _.ensurePageEventListeners();
+        let initial_url_buf: [1024]u8 = undefined;
+        let initial_url_len: usize = 0;
+        const is_nav_event = std.mem.eql(u8, event_name, "framenavigated");
+        if (is_nav_event) {
+            const cur = _.url();
+            const n = if (cur.len <= initial_url_buf.len) cur.len else initial_url_buf.len;
+            if (n > 0) @memcpy(initial_url_buf[0..n], cur[0..n]);
+            initial_url_len = n;
+        }
+
+        let elapsed_ms: u32 = 0;
+        while (true) {
+            if (payload := _.takePendingEvent(event_name)) {
+                return payload;
+            }
+            // Pump CDP receive loop via lightweight heartbeat command so queued browser events
+            // (Page.frameNavigated / Page.loadEventFired / Runtime.consoleAPICalled / popup) dispatch.
+            const _hb = _.sendCdp("Runtime.evaluate", "{\"expression\":\"0\"}") catch "";
+            * = _hb;
+            if (payload := _.takePendingEvent(event_name)) {
+                return payload;
+            }
+            if (is_nav_event) {
+                const cur_now = _.url();
+                if (!std.mem.eql(u8, cur_now, initial_url_buf[0..initial_url_len])) {
+                    return _.intern(cur_now);
+                }
+            }
+            if (elapsed_ms >= timeout_ms) {
+                return PlaywrightError.Timeout;
+            }
+            const rem = timeout_ms - elapsed_ms;
+            const step: u32 = if (rem < 20) rem else 20;
+            pageSleepMs(step);
+            elapsed_ms += step;
+        }
+    }
+
+    pub fn waitForNavigation(*_, timeout_ms: u32): ([]const u8)!PlaywrightError {
+        return _.waitForNavigationWithOptions(WaitForNavigationOptions{ timeout_ms: timeout_ms });
+    }
+
+    pub fn waitForNavigationWithOptions(*_, opts: WaitForNavigationOptions): ([]const u8)!PlaywrightError {
+        if (_.closed) return PlaywrightError.PageClosed;
+        const ev_name: []const u8 = if (std.mem.eql(u8, opts.wait_until, "domcontentloaded"))
+            "domcontentloaded"
+        else if (std.mem.eql(u8, opts.wait_until, "load"))
+            "framenavigated"
+        else
+            "framenavigated";
+        const payload = _.waitForEvent(ev_name, opts.timeout_ms)?;
+        _.syncFramesFromCdp();
+        return payload;
     }
 
     pub fn waitForFunction(*_, expression: []const u8, timeout_ms: u32): ([]const u8)!PlaywrightError {
