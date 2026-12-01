@@ -104,8 +104,8 @@ pub struct Mouse {
         return Mouse{
             session: session,
             keyboard: null,
-            x: 0.0,
-            y: 0.0,
+            x: session.mouse_x,
+            y: session.mouse_y,
             button: "none",
         };
     }
@@ -132,15 +132,21 @@ pub struct Mouse {
     pub fn move(*_, x: f64, y: f64): void!PuppeteerError {
         _.x = x;
         _.y = y;
+        _.session.mouse_x = x;
+        _.session.mouse_y = y;
         _.dispatchMouse("mouseMoved", x, y, _.button, 0)?;
     }
 
     pub fn down(*_, options: ClickOptions): void!PuppeteerError {
+        _.x = _.session.mouse_x;
+        _.y = _.session.mouse_y;
         _.button = options.button;
         _.dispatchMouse("mousePressed", _.x, _.y, options.button, options.click_count)?;
     }
 
     pub fn up(*_, options: ClickOptions): void!PuppeteerError {
+        _.x = _.session.mouse_x;
+        _.y = _.session.mouse_y;
         _.dispatchMouse("mouseReleased", _.x, _.y, options.button, options.click_count)?;
         _.button = "none";
     }
@@ -157,6 +163,8 @@ pub struct Mouse {
     }
 
     pub fn wheel(*_, delta_x: f64, delta_y: f64): void!PuppeteerError {
+        _.x = _.session.mouse_x;
+        _.y = _.session.mouse_y;
         let pbuf: [512]u8 = undefined;
         let fbuf: [1024]u8 = undefined;
         const params = std.fmt.bufPrint(
@@ -171,6 +179,8 @@ pub struct Mouse {
     pub fn reset(*_): void!PuppeteerError {
         _.x = 0.0;
         _.y = 0.0;
+        _.session.mouse_x = 0.0;
+        _.session.mouse_y = 0.0;
         _.button = "none";
     }
 }

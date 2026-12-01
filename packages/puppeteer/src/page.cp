@@ -154,6 +154,8 @@ pub struct Page {
 
     pub fn mouse(*_): *Mouse {
         _.bindSelf();
+        _.mouse_ctrl.x = _.session.mouse_x;
+        _.mouse_ctrl.y = _.session.mouse_y;
         return &_.mouse_ctrl;
     }
 
@@ -195,33 +197,120 @@ pub struct Page {
     pub fn goto(*_, target_url: []const u8, options: GoToOptions): (HTTPResponse?)!PuppeteerError {
         _.bindSelf();
         _.main_frame.goto(target_url, options)?;
-        if (std.mem.eql(u8, target_url, "about:blank")) {
+        const final_url = _.main_frame.url();
+        if (std.mem.eql(u8, final_url, "about:blank") || std.mem.eql(u8, target_url, "about:blank")) {
             return null;
         }
         let i: usize = _.recorded_responses_len;
         while (i > 0) {
             i -= 1;
-            if (std.mem.eql(u8, _.recorded_responses[i].url(), target_url)) {
+            if (std.mem.eql(u8, _.recorded_responses[i].url(), final_url)
+                || std.mem.eql(u8, _.recorded_responses[i].url(), target_url))
+            {
                 return _.recorded_responses[i];
             }
         }
         return HTTPResponse{
-            url_str: target_url,
+            url_str: if (final_url.len > 0) final_url else target_url,
             status_code: 200,
             status_text_str: "OK",
         };
     }
 
-    pub fn goBack(*_): void!PuppeteerError {
+    fn navigateHistory(*_, delta: i32): void!PuppeteerError {
+        _.bindSelf();
+        if (_.isClosed()) return PuppeteerError.SessionClosed;
+        const is_live = _.session.endpoint.transport_fn != null;
+        if (is_live) {
+            let fbuf: [512]u8 = undefined;
+            const req_id = _.session.send("Page.getNavigationHistory", "{}", &fbuf) catch 0;
+            if (req_id > 0) {
+                if (resp := _.session.endpoint.takeResponse(req_id)) {
+                    if (!resp.is_error && resp.result_json.len > 0) {
+                        if (idx_str := CdpFrameScanner.extractTopLevelField(resp.result_json, "currentIndex", false)) {
+                            const cur_idx = std.fmt.parseInt(i32, idx_str, 10) catch -1;
+                            const target_idx = cur_idx + delta;
+                            if (cur_idx >= 0 && target_idx >= 0) {
+                                if (arr := CdpFrameScanner.extractTopLevelField(resp.result_json, "entries", false)) {
+                                    if (arr.len >= 2 && arr[0] == '[') {
+                                        let i: usize = 1;
+                                        let entry_pos: i32 = 0;
+                                        while (i < arr.len) {
+                                            while (i < arr.len && arr[i] != '{' && arr[i] != ']') : (i += 1) {}
+                                            if (i >= arr.len || arr[i] == ']') break;
+                                            const obj_start = i;
+                                            let depth: usize = 0;
+                                            let in_str = false;
+                                            let esc = false;
+                                            while (i < arr.len) : (i += 1) {
+                                                const ch = arr[i];
+                                                if (in_str) {
+                                                    if (esc) {
+                                                        esc = false;
+                                                    } else if (ch == '\\') {
+                                                        esc = true;
+                                                    } else if (ch == '"') {
+                                                        in_str = false;
+                                                    }
+                                                } else {
+                                                    if (ch == '"') {
+                                                        in_str = true;
+                                                    } else if (ch == '{') {
+                                                        depth += 1;
+                                                    } else if (ch == '}') {
+                                                        if (depth > 0) depth -= 1;
+                                                        if (depth == 0) {
+                                                            i += 1;
+                                                            break;
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                            if (entry_pos == target_idx) {
+                                                const entry_obj = arr[obj_start..i];
+                                                const eid_str = CdpFrameScanner.extractTopLevelField(entry_obj, "id", false) orelse "";
+                                                const eurl = CdpFrameScanner.extractTopLevelField(entry_obj, "url", true) orelse "";
+                                                if (eid_str.len > 0) {
+                                                    let pbuf: [128]u8 = undefined;
+                                                    const params = std.fmt.bufPrint(&pbuf, "{{\"entryId\":{s}}}", .{eid_str}) catch return PuppeteerError.BufferTooSmall;
+                                                    const nav_id = _.session.send("Page.navigateToHistoryEntry", params, &fbuf)?;
+                                                    const _nav_resp = _.session.endpoint.takeResponse(nav_id);
+                                                    * = _nav_resp;
+                                                    if (eurl.len > 0) {
+                                                        _.main_frame.setUrl(eurl);
+                                                    }
+                                                    const _synced = _.main_frame.syncUrlFromRuntime();
+                                                    * = _synced;
+                                                    return;
+                                                }
+                                            }
+                                            entry_pos += 1;
+                                        }
+                                        return;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
         let buf: [128]u8 = undefined;
-        const _ign_1 = _.evaluate("history.back()", &buf)?;
-        * = _ign_1;
+        const js = if (delta < 0) "history.back()" else "history.forward()";
+        const _ign = _.evaluate(js, &buf)?;
+        * = _ign;
+        if (is_live) {
+            const _synced2 = _.main_frame.syncUrlFromRuntime();
+            * = _synced2;
+        }
+    }
+
+    pub fn goBack(*_): void!PuppeteerError {
+        return _.navigateHistory(-1);
     }
 
     pub fn goForward(*_): void!PuppeteerError {
-        let buf: [128]u8 = undefined;
-        const _ign_2 = _.evaluate("history.forward()", &buf)?;
-        * = _ign_2;
+        return _.navigateHistory(1);
     }
 
     pub fn reload(*_, ignore_cache: bool): void!PuppeteerError {
@@ -300,10 +389,9 @@ pub struct Page {
         ) catch return PuppeteerError.BufferTooSmall;
         const _ign_5 = _.session.send("Emulation.setDeviceMetricsOverride", params, &fbuf)?;
         * = _ign_5;
-        if (vp.has_touch) {
-            const _ign_6 = _.session.send("Emulation.setTouchEmulationEnabled", "{\"enabled\":true}", &fbuf)?;
-            * = _ign_6;
-        }
+        const touch_params = if (vp.has_touch) "{\"enabled\":true}" else "{\"enabled\":false}";
+        const _ign_6 = _.session.send("Emulation.setTouchEmulationEnabled", touch_params, &fbuf)?;
+        * = _ign_6;
     }
 
     pub fn viewport(): Viewport {
@@ -538,6 +626,14 @@ pub struct Page {
             if (c.path.len > 0) {
                 const p_part = std.fmt.bufPrint(pbuf[pos..], ",\"path\":\"{s}\"", .{c.path}) catch return PuppeteerError.BufferTooSmall;
                 pos += p_part.len;
+            }
+            if (c.same_site.len > 0) {
+                const ss_part = std.fmt.bufPrint(pbuf[pos..], ",\"sameSite\":\"{s}\"", .{c.same_site}) catch return PuppeteerError.BufferTooSmall;
+                pos += ss_part.len;
+            }
+            if (c.expires > 0.0) {
+                const exp_part = std.fmt.bufPrint(pbuf[pos..], ",\"expires\":{d:.0}", .{c.expires}) catch return PuppeteerError.BufferTooSmall;
+                pos += exp_part.len;
             }
             const tail = std.fmt.bufPrint(
                 pbuf[pos..],

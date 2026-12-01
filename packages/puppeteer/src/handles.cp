@@ -65,6 +65,29 @@ fn appendJsonEscaped(buf: []u8, pos: *usize, s: []const u8): void!PuppeteerError
     }
 }
 
+fn appendJsonEscapedList(list: *std.ArrayList(u8), alloc: std.mem.Allocator, s: []const u8): void!PuppeteerError {
+    let i: usize = 0;
+    while (i < s.len) : (i += 1) {
+        const ch = s[i];
+        switch (ch) {
+            '"' => list.appendSlice(alloc, "\\\"") catch return PuppeteerError.OutOfMemory,
+            '\\' => list.appendSlice(alloc, "\\\\") catch return PuppeteerError.OutOfMemory,
+            '\n' => list.appendSlice(alloc, "\\n") catch return PuppeteerError.OutOfMemory,
+            '\r' => list.appendSlice(alloc, "\\r") catch return PuppeteerError.OutOfMemory,
+            '\t' => list.appendSlice(alloc, "\\t") catch return PuppeteerError.OutOfMemory,
+            else => {
+                if (ch < 0x20) {
+                    let esc_buf: [6]u8 = undefined;
+                    const esc = std.fmt.bufPrint(&esc_buf, "\\u00{x:0>2}", .{ch}) catch return PuppeteerError.BufferTooSmall;
+                    list.appendSlice(alloc, esc) catch return PuppeteerError.OutOfMemory;
+                } else {
+                    list.append(alloc, ch) catch return PuppeteerError.OutOfMemory;
+                }
+            },
+        }
+    }
+}
+
 fn parseEvaluateResponse(resp: CdpResponse, out_buf: []u8): EvaluateResult {
     if (resp.is_error) {
         const n = if (resp.error_message.len <= out_buf.len) resp.error_message.len else out_buf.len;
@@ -153,6 +176,36 @@ pub struct JSHandle {
 
     pub fn evaluate(*_, expression: []const u8, out_buf: []u8): EvaluateResult!PuppeteerError {
         if (_.disposed) return PuppeteerError.SessionClosed;
+        const est_params: usize = _.object_id.len * 4 + expression.len * 2 + 256;
+        if (est_params > 1920) {
+            const alloc = std.heap.page_allocator;
+            let plist: std.ArrayList(u8) = .empty;
+            defer plist.deinit(alloc);
+            let req_id: i64 = 0;
+            if (_.object_id.len > 0) {
+                plist.appendSlice(alloc, "{\"objectId\":\"") catch return PuppeteerError.OutOfMemory;
+                appendJsonEscapedList(&plist, alloc, _.object_id)?;
+                plist.appendSlice(alloc, "\",\"functionDeclaration\":\"") catch return PuppeteerError.OutOfMemory;
+                appendJsonEscapedList(&plist, alloc, expression)?;
+                plist.appendSlice(alloc, "\",\"arguments\":[{\"objectId\":\"") catch return PuppeteerError.OutOfMemory;
+                appendJsonEscapedList(&plist, alloc, _.object_id)?;
+                plist.appendSlice(alloc, "\"}],\"returnByValue\":true,\"awaitPromise\":true}") catch return PuppeteerError.OutOfMemory;
+                const fbuf = alloc.alloc(u8, plist.items.len + 512) catch return PuppeteerError.OutOfMemory;
+                defer alloc.free(fbuf);
+                req_id = _.session.send("Runtime.callFunctionOn", plist.items, fbuf)?;
+            } else {
+                plist.appendSlice(alloc, "{\"expression\":\"") catch return PuppeteerError.OutOfMemory;
+                appendJsonEscapedList(&plist, alloc, expression)?;
+                plist.appendSlice(alloc, "\",\"returnByValue\":true,\"awaitPromise\":true}") catch return PuppeteerError.OutOfMemory;
+                const fbuf = alloc.alloc(u8, plist.items.len + 512) catch return PuppeteerError.OutOfMemory;
+                defer alloc.free(fbuf);
+                req_id = _.session.send("Runtime.evaluate", plist.items, fbuf)?;
+            }
+            if (resp := _.session.endpoint.takeResponse(req_id)) {
+                return parseEvaluateResponse(resp, out_buf);
+            }
+            return EvaluateResult{ value_json: "null", value_type: "undefined", has_exception: false };
+        }
         let pbuf: [2048]u8 = undefined;
         let fbuf: [2560]u8 = undefined;
         if (_.object_id.len > 0) {
@@ -704,6 +757,9 @@ pub struct ElementHandle {
     }
 
     pub fn dispose(*_): void!PuppeteerError {
+        if (_.resolved_obj_id_len > 0) {
+            _.handle.object_id = _.resolved_obj_id_buf[0.._.resolved_obj_id_len];
+        }
         return _.handle.dispose();
     }
 
@@ -816,6 +872,10 @@ pub struct PuppeteerLocator {
     }
 
     fn tryWaitOnce(): ElementHandle? {
+        return _.tryWaitOnceWithWritable(false);
+    }
+
+    fn tryWaitOnceWithWritable(check_writable: bool): ElementHandle? {
         if (_.session.detached()) return null;
         let pbuf: [1024]u8 = undefined;
         let fbuf: [1536]u8 = undefined;
@@ -849,23 +909,26 @@ pub struct PuppeteerLocator {
                 LocatorVisibility.Hidden => "hidden",
             };
             const en_str: []const u8 = if (_.wait_for_enabled) "true" else "false";
+            const wr_str: []const u8 = if (check_writable) "true" else "false";
             const expr = if (_.filter_predicate_js.len > 0)
                 std.fmt.bufPrint(
                     &check_buf,
-                    "function(el) {{ if (!el) return 'NOT_FOUND'; const st = getComputedStyle(el); const r = el.getBoundingClientRect(); const vis = el.isConnected && st.visibility !== 'hidden' && st.display !== 'none' && (r.width > 0 || r.height > 0 || el.getClientRects().length > 0); if ('{s}' === 'visible' && !vis) return 'HIDDEN'; if ('{s}' === 'hidden' && vis) return 'VISIBLE'; if ({s} && (el.disabled || el.getAttribute('aria-disabled') === 'true')) return 'DISABLED'; if (!Boolean(({s})(el))) return 'FILTERED'; return 'OK'; }}",
-                    .{ vis_mode, vis_mode, en_str, _.filter_predicate_js },
+                    "function(el) {{ if (!el) return 'NOT_FOUND'; const st = getComputedStyle(el); const r = el.getBoundingClientRect(); const vis = el.isConnected && st.visibility !== 'hidden' && st.display !== 'none' && (r.width > 0 || r.height > 0 || el.getClientRects().length > 0); if ('{s}' === 'visible' && !vis) return 'HIDDEN'; if ('{s}' === 'hidden' && vis) return 'VISIBLE'; if ({s} && (el.disabled || el.getAttribute('aria-disabled') === 'true')) return 'DISABLED'; if ({s} && el.readOnly) return 'READONLY'; if (!Boolean(({s})(el))) return 'FILTERED'; return 'OK'; }}",
+                    .{ vis_mode, vis_mode, en_str, wr_str, _.filter_predicate_js },
                 ) catch return null
             else
                 std.fmt.bufPrint(
                     &check_buf,
-                    "function(el) {{ if (!el) return 'NOT_FOUND'; const st = getComputedStyle(el); const r = el.getBoundingClientRect(); const vis = el.isConnected && st.visibility !== 'hidden' && st.display !== 'none' && (r.width > 0 || r.height > 0 || el.getClientRects().length > 0); if ('{s}' === 'visible' && !vis) return 'HIDDEN'; if ('{s}' === 'hidden' && vis) return 'VISIBLE'; if ({s} && (el.disabled || el.getAttribute('aria-disabled') === 'true')) return 'DISABLED'; return 'OK'; }}",
-                    .{ vis_mode, vis_mode, en_str },
+                    "function(el) {{ if (!el) return 'NOT_FOUND'; const st = getComputedStyle(el); const r = el.getBoundingClientRect(); const vis = el.isConnected && st.visibility !== 'hidden' && st.display !== 'none' && (r.width > 0 || r.height > 0 || el.getClientRects().length > 0); if ('{s}' === 'visible' && !vis) return 'HIDDEN'; if ('{s}' === 'hidden' && vis) return 'VISIBLE'; if ({s} && (el.disabled || el.getAttribute('aria-disabled') === 'true')) return 'DISABLED'; if ({s} && el.readOnly) return 'READONLY'; return 'OK'; }}",
+                    .{ vis_mode, vis_mode, en_str, wr_str },
                 ) catch return null;
             const res = el.evaluate(expr, &eval_buf) catch return null;
-            if (std.mem.eql(u8, res.value_json, "NOT_FOUND")
+            if (res.has_exception
+                || std.mem.eql(u8, res.value_json, "NOT_FOUND")
                 || std.mem.eql(u8, res.value_json, "HIDDEN")
                 || std.mem.eql(u8, res.value_json, "VISIBLE")
                 || std.mem.eql(u8, res.value_json, "DISABLED")
+                || std.mem.eql(u8, res.value_json, "READONLY")
                 || std.mem.eql(u8, res.value_json, "FILTERED"))
             {
                 return null;
@@ -889,16 +952,16 @@ pub struct PuppeteerLocator {
         return el;
     }
 
-    pub fn wait(): ElementHandle!PuppeteerError {
+    fn waitInternal(check_writable: bool): ElementHandle!PuppeteerError {
         if (_.session.detached()) return PuppeteerError.SessionClosed;
         const is_live = _.session.endpoint.transport_fn != null;
         if (!is_live) {
-            if (el := _.tryWaitOnce()) return el;
+            if (el := _.tryWaitOnceWithWritable(check_writable)) return el;
             return PuppeteerError.ElementNotFound;
         }
         let elapsed_ms: u32 = 0;
         while (true) {
-            if (el := _.tryWaitOnce()) return el;
+            if (el := _.tryWaitOnceWithWritable(check_writable)) return el;
             if (elapsed_ms >= _.timeout_ms) {
                 return PuppeteerError.Timeout;
             }
@@ -912,6 +975,10 @@ pub struct PuppeteerLocator {
             * = r;
             elapsed_ms += step;
         }
+    }
+
+    pub fn wait(): ElementHandle!PuppeteerError {
+        return _.waitInternal(false);
     }
 
     pub fn waitHandle(): ElementHandle!PuppeteerError {
@@ -963,16 +1030,16 @@ pub struct PuppeteerLocator {
     }
 
     pub fn fill(value: []const u8): void!PuppeteerError {
-        let el = _.wait()?;
+        let el = _.waitInternal(true)?;
         el.focus()?;
-        let expr_buf: [2048]u8 = undefined;
+        const alloc = std.heap.page_allocator;
+        let expr_list: std.ArrayList(u8) = .empty;
+        defer expr_list.deinit(alloc);
+        expr_list.appendSlice(alloc, "function(el) { if (!el) return 'ERR:NOT_FOUND'; if (el.disabled || el.readOnly) return 'ERR:READONLY'; const v = \"") catch return PuppeteerError.OutOfMemory;
+        appendJsonEscapedList(&expr_list, alloc, value)?;
+        expr_list.appendSlice(alloc, "\"; const tag = el.tagName; if (tag === 'SELECT') { let matched = false; for (let i = 0; i < el.options.length; i++) { if (el.options[i].value === v) { el.selectedIndex = i; matched = true; break; } } if (!matched) return 'ERR:OPTION_NOT_FOUND'; el.dispatchEvent(new Event('input', {bubbles:true})); el.dispatchEvent(new Event('change', {bubbles:true})); return 'OK'; } if (tag === 'INPUT' && (el.type === 'checkbox' || el.type === 'radio')) { el.checked = (v === 'true' || v === '1' || v === 'on' || v === 'checked'); el.dispatchEvent(new Event('input', {bubbles:true})); el.dispatchEvent(new Event('change', {bubbles:true})); return 'OK'; } if (el.isContentEditable) { el.textContent = v; el.dispatchEvent(new Event('input', {bubbles:true})); return 'OK'; } if (tag === 'INPUT' || tag === 'TEXTAREA') { el.value = v; el.dispatchEvent(new Event('input', {bubbles:true})); el.dispatchEvent(new Event('change', {bubbles:true})); return 'OK'; } return 'ERR:NOT_FILLABLE'; }") catch return PuppeteerError.OutOfMemory;
         let eval_buf: [256]u8 = undefined;
-        const expr = std.fmt.bufPrint(
-            &expr_buf,
-            "function(el) {{ if (!el) return 'ERR:NOT_FOUND'; if (el.disabled || el.readOnly) return 'ERR:READONLY'; const tag = el.tagName; if (tag === 'SELECT') {{ el.value = '{s}'; el.dispatchEvent(new Event('input', {{bubbles:true}})); el.dispatchEvent(new Event('change', {{bubbles:true}})); return 'OK'; }} if (el.isContentEditable) {{ el.textContent = '{s}'; el.dispatchEvent(new Event('input', {{bubbles:true}})); return 'OK'; }} if (tag === 'INPUT' || tag === 'TEXTAREA') {{ el.value = '{s}'; el.dispatchEvent(new Event('input', {{bubbles:true}})); el.dispatchEvent(new Event('change', {{bubbles:true}})); return 'OK'; }} return 'ERR:NOT_FILLABLE'; }}",
-            .{ value, value, value },
-        ) catch return PuppeteerError.BufferTooSmall;
-        const res = el.evaluate(expr, &eval_buf)?;
+        const res = el.evaluate(expr_list.items, &eval_buf)?;
         if (std.mem.startsWith(u8, res.value_json, "ERR:")) {
             return PuppeteerError.InvalidArgument;
         }

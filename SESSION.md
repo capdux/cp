@@ -8045,3 +8045,16 @@
   - `std.json.Value{ .null = {} }` & `.{ .null = {} }` 编译运行 `JSON_NULL_VOID_OK`；
   - 实机 Chromium 验证 `await pwCb(41) + 100 == 142` 及单次 `evaluate` 内多次连续 `await` 全部通过，`cap test -m cap/test/testCapPlaywright.cp` 24/24 PASS；
   - 已对 `372`、`373` 执行 `task_queue.py resolve` 结单通知下游。
+
+---
+
+### [2026-12-02 08:44] 下游 Puppeteer 5 条工单批量结单：`376` / `386` / `387` / `389` / `393`（来源：`capsurf_agy`）
+
+- **工单列表**：`pptr-locator-fill-wait`、`pptr-frame-setcontent-goto`、`pptr-setcookie-samesite`、`pptr-viewport-touch-false`、`pptr-hover-mouse-ctx`
+- **改动文件**：
+  - `packages/puppeteer/src/handles.cp`：`PuppeteerLocator.fill` 改用堆分配 `ArrayList` + JSON 转义单次插值（支持任意长文本与特殊字符），补齐 checkbox/radio/select 选项存在性校验与 readonly 轮询；`JSHandle.evaluate` 支持长表达式堆分配。
+  - `packages/puppeteer/src/frame.cp`：`Frame.setContent` 堆分配 + 完整 JSON 转义；`Frame.goto` 校验 `errorText`/`chrome-error://` 返回 `NavigationFailed` 并实时同步重定向最终 URL。
+  - `packages/puppeteer/src/page.cp`：`Page.goBack`/`goForward` 同步 `main_frame` URL；`Page.setCookie` 补齐 `sameSite`/`expires`；`Page.setViewport` 始终发送 `Emulation.setTouchEmulationEnabled`（含 `has_touch: false`）；`Page.mouse()` 同步 `CDPSession` 共享坐标。
+  - `packages/puppeteer/src/cdp_session.cp` & `input.cp`：`CDPSession` 新增共享 `mouse_x`/`mouse_y`，`Mouse` 与 `ElementHandle.hover` 双向同步。
+  - `packages/puppeteer/src/browser.cp`：`BrowserContext.setCookie` 补齐 `sameSite`/`expires`；`Browser.syncExistingTargets` 同步调用 `Target.getBrowserContexts` 同步远端上下文。
+- **验证与结单结果**：实机 Chromium 23/23 全通，`cap test -m cap/test/testCapPuppeteer.cp` 18/18 PASS，5 条工单均已 `resolve` 结单。

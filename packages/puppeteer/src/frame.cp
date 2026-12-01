@@ -53,6 +53,29 @@ fn trimQuotes(s: []const u8): []const u8 {
     return t;
 }
 
+fn appendJsonEscapedList(list: *std.ArrayList(u8), alloc: std.mem.Allocator, s: []const u8): void!PuppeteerError {
+    let i: usize = 0;
+    while (i < s.len) : (i += 1) {
+        const ch = s[i];
+        switch (ch) {
+            '"' => list.appendSlice(alloc, "\\\"") catch return PuppeteerError.OutOfMemory,
+            '\\' => list.appendSlice(alloc, "\\\\") catch return PuppeteerError.OutOfMemory,
+            '\n' => list.appendSlice(alloc, "\\n") catch return PuppeteerError.OutOfMemory,
+            '\r' => list.appendSlice(alloc, "\\r") catch return PuppeteerError.OutOfMemory,
+            '\t' => list.appendSlice(alloc, "\\t") catch return PuppeteerError.OutOfMemory,
+            else => {
+                if (ch < 0x20) {
+                    let esc_buf: [6]u8 = undefined;
+                    const esc = std.fmt.bufPrint(&esc_buf, "\\u00{x:0>2}", .{ch}) catch return PuppeteerError.BufferTooSmall;
+                    list.appendSlice(alloc, esc) catch return PuppeteerError.OutOfMemory;
+                } else {
+                    list.append(alloc, ch) catch return PuppeteerError.OutOfMemory;
+                }
+            },
+        }
+    }
+}
+
 fn parseAriaSelector(raw: []const u8): AriaQueryParts {
     let out = AriaQueryParts{};
     const trimmed = std.mem.trim(u8, raw, " \t\r\n");
@@ -238,6 +261,35 @@ pub struct Frame {
         _.title_len = n;
     }
 
+    pub fn setUrl(*_, new_url: []const u8) {
+        _.setUrlInternal(new_url);
+    }
+
+    static fn isPlausibleUrl(s: []const u8): bool {
+        if (s.len == 0) return false;
+        if (std.mem.indexOf(u8, s, "://") != null) return true;
+        if (std.mem.startsWith(u8, s, "about:")
+            || std.mem.startsWith(u8, s, "data:")
+            || std.mem.startsWith(u8, s, "blob:")
+            || std.mem.startsWith(u8, s, "javascript:"))
+        {
+            return true;
+        }
+        return false;
+    }
+
+    pub fn syncUrlFromRuntime(*_): []const u8 {
+        if (_.isDetached() || _.session.endpoint.transport_fn == null) {
+            return _.url();
+        }
+        let href_buf: [1024]u8 = undefined;
+        const res = _.evaluate("window.location.href", &href_buf) catch return _.url();
+        if (!res.has_exception && Frame.isPlausibleUrl(res.value_json)) {
+            _.setUrlInternal(res.value_json);
+        }
+        return _.url();
+    }
+
     pub fn goto(*_, target_url: []const u8, options: GoToOptions): void!PuppeteerError {
         if (_.isDetached()) return PuppeteerError.SessionClosed;
         _.doc_root_node_id = 0;
@@ -257,8 +309,17 @@ pub struct Frame {
         const req_id = _.session.send(req.method, req.params_json, &fbuf)?;
         if (resp := _.session.endpoint.takeResponse(req_id)) {
             if (resp.is_error) return PuppeteerError.NavigationFailed;
+            if (err_txt := CdpFrameScanner.extractTopLevelField(resp.result_json, "errorText", true)) {
+                if (err_txt.len > 0) return PuppeteerError.NavigationFailed;
+            }
         }
         _.setUrlInternal(target_url);
+        if (_.session.endpoint.transport_fn != null) {
+            const final_url = _.syncUrlFromRuntime();
+            if (std.mem.startsWith(u8, final_url, "chrome-error://")) {
+                return PuppeteerError.NavigationFailed;
+            }
+        }
     }
 
     pub fn evaluate(*_, expression: []const u8, out_buf: []u8): EvaluateResult!PuppeteerError {
@@ -345,15 +406,20 @@ pub struct Frame {
     pub fn setContent(*_, html: []const u8): void!PuppeteerError {
         if (_.isDetached()) return PuppeteerError.SessionClosed;
         _.doc_root_node_id = 0;
-        let pbuf: [4096]u8 = undefined;
-        let fbuf: [4608]u8 = undefined;
-        const params = std.fmt.bufPrint(
-            &pbuf,
-            "{{\"frameId\":\"{s}\",\"html\":\"{s}\"}}",
-            .{ _.frame_id, html },
-        ) catch return PuppeteerError.BufferTooSmall;
-        const _ign_1 = _.session.send("Page.setDocumentContent", params, &fbuf)?;
-        * = _ign_1;
+        const alloc = std.heap.page_allocator;
+        let plist: std.ArrayList(u8) = .empty;
+        defer plist.deinit(alloc);
+        plist.appendSlice(alloc, "{\"frameId\":\"") catch return PuppeteerError.OutOfMemory;
+        appendJsonEscapedList(&plist, alloc, _.frame_id)?;
+        plist.appendSlice(alloc, "\",\"html\":\"") catch return PuppeteerError.OutOfMemory;
+        appendJsonEscapedList(&plist, alloc, html)?;
+        plist.appendSlice(alloc, "\"}") catch return PuppeteerError.OutOfMemory;
+        const fbuf = alloc.alloc(u8, plist.items.len + 512) catch return PuppeteerError.OutOfMemory;
+        defer alloc.free(fbuf);
+        const req_id = _.session.send("Page.setDocumentContent", plist.items, fbuf)?;
+        if (resp := _.session.endpoint.takeResponse(req_id)) {
+            if (resp.is_error) return PuppeteerError.ProtocolError;
+        }
     }
 
     fn resolveDocumentRootNodeId(*_, force_refresh: bool): i64!PuppeteerError {

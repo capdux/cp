@@ -208,6 +208,14 @@ pub struct BrowserContext {
                 const p_part = std.fmt.bufPrint(pbuf[pos..], ",\"path\":\"{s}\"", .{c.path}) catch return PuppeteerError.BufferTooSmall;
                 pos += p_part.len;
             }
+            if (c.same_site.len > 0) {
+                const ss_part = std.fmt.bufPrint(pbuf[pos..], ",\"sameSite\":\"{s}\"", .{c.same_site}) catch return PuppeteerError.BufferTooSmall;
+                pos += ss_part.len;
+            }
+            if (c.expires > 0.0) {
+                const exp_part = std.fmt.bufPrint(pbuf[pos..], ",\"expires\":{d:.0}", .{c.expires}) catch return PuppeteerError.BufferTooSmall;
+                pos += exp_part.len;
+            }
             const tail = std.fmt.bufPrint(
                 pbuf[pos..],
                 ",\"httpOnly\":{s},\"secure\":{s}}}]}}",
@@ -530,6 +538,47 @@ pub struct Browser {
     pub fn syncExistingTargets(*_): void!PuppeteerError {
         if (!_.isConnected() || _.endpoint.transport_fn == null) return;
         let fbuf: [512]u8 = undefined;
+
+        // 1. Sync existing remote BrowserContexts via Target.getBrowserContexts
+        const ctx_req_id = _.endpoint.sendCommand("", "Target.getBrowserContexts", "{}", &fbuf) catch 0;
+        if (ctx_req_id > 0) {
+            if (ctx_resp := _.endpoint.takeResponse(ctx_req_id)) {
+                if (!ctx_resp.is_error && ctx_resp.result_json.len > 0) {
+                    if (arr := CdpFrameScanner.extractTopLevelField(ctx_resp.result_json, "browserContextIds", false)) {
+                        if (arr.len >= 2 && arr[0] == '[') {
+                            let ci: usize = 1;
+                            while (ci < arr.len) {
+                                while (ci < arr.len && arr[ci] != '"' && arr[ci] != ']') : (ci += 1) {}
+                                if (ci >= arr.len || arr[ci] == ']') break;
+                                ci += 1;
+                                const s_start = ci;
+                                while (ci < arr.len && arr[ci] != '"') : (ci += 1) {
+                                    if (arr[ci] == '\\' && ci + 1 < arr.len) ci += 1;
+                                }
+                                const cid_raw = arr[s_start..ci];
+                                if (ci < arr.len && arr[ci] == '"') ci += 1;
+                                if (cid_raw.len == 0) continue;
+                                let exists = false;
+                                for (ec of _.contexts_list.items) {
+                                    if (std.mem.eql(u8, ec.id(), cid_raw)) {
+                                        exists = true;
+                                        break;
+                                    }
+                                }
+                                if (!exists) {
+                                    const cid = _.intern(cid_raw)?;
+                                    let bc = BrowserContext.init(_.endpoint, cid, true);
+                                    bc.browser_ptr = _;
+                                    _.contexts_list.append(_.allocator, bc) catch return PuppeteerError.OutOfMemory;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 2. Sync existing page targets via Target.getTargets
         const req_id = _.endpoint.sendCommand("", "Target.getTargets", "{}", &fbuf) catch |e| {
             return mapCdpError(e);
         };
@@ -584,6 +633,7 @@ pub struct Browser {
                     if (already) continue;
                     const turl_raw = CdpFrameScanner.extractTopLevelField(tobj, "url", true) orelse "about:blank";
                     const ttitle_raw = CdpFrameScanner.extractTopLevelField(tobj, "title", true) orelse "";
+                    const bcid_raw = CdpFrameScanner.extractTopLevelField(tobj, "browserContextId", true) orelse "default";
                     const tid = _.intern(tid_raw)?;
                     const turl = _.intern(turl_raw)?;
                     const ttitle = _.intern(ttitle_raw)?;
@@ -609,17 +659,27 @@ pub struct Browser {
                         _.allocator.destroy(page_ptr);
                         return PuppeteerError.OutOfMemory;
                     };
+                    let owner_ctx_idx: usize = 0;
+                    let owner_ctx_id: []const u8 = "default";
+                    let ci_find: usize = 0;
+                    while (ci_find < _.contexts_list.items.len) : (ci_find += 1) {
+                        if (std.mem.eql(u8, _.contexts_list.items[ci_find].id(), bcid_raw)) {
+                            owner_ctx_idx = ci_find;
+                            owner_ctx_id = _.contexts_list.items[ci_find].id();
+                            break;
+                        }
+                    }
                     const page_target = TargetInfo{
                         target_id: tid,
                         target_type: TargetType.Page,
                         title: ttitle,
                         url: turl,
                         attached: true,
-                        browser_context_id: "default",
+                        browser_context_id: owner_ctx_id,
                     };
                     _.targets_list.append(_.allocator, page_target) catch {};
-                    if (_.contexts_list.items.len > 0) {
-                        _.contexts_list.items[0].registerPage(page_ptr, page_target);
+                    if (_.contexts_list.items.len > owner_ctx_idx) {
+                        _.contexts_list.items[owner_ctx_idx].registerPage(page_ptr, page_target);
                     }
                 }
             }

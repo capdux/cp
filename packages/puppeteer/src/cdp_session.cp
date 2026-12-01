@@ -19,6 +19,8 @@ import { PuppeteerError, mapCdpError } from "./types";
 pub struct CDPSession {
     endpoint: *CdpEndpoint = undefined,
     inner: CdpSession = .{},
+    mouse_x: f64 = 0.0,
+    mouse_y: f64 = 0.0,
 
     pub static fn init(
         endpoint: *CdpEndpoint,
@@ -30,6 +32,8 @@ pub struct CDPSession {
         return CDPSession{
             endpoint: endpoint,
             inner: CdpSession.init(session_id, target_type, target_id, parent_session_id),
+            mouse_x: 0.0,
+            mouse_y: 0.0,
         };
     }
 
