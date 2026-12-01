@@ -8000,3 +8000,18 @@
   - 实机 Chromium 验证通过：`selectText="hello world"`、`hidden el scroll rejected=true`、`locator display:none scroll rejected=true`、`typeText val+keys="pre_abc:3"`；
   - `cap test -m cap/test/testCapPlaywright.cp`：24/24 PASS；
   - 已执行 `task_queue.py resolve task-capsurf-20261201-pw-el-scroll-select-type` 结单通知下游。
+
+---
+
+### [2026-12-01 18:48] 下游工单批量结单：`task-capsurf-20261201-pw-locator-eh-frameloc-eval` & `task-capsurf-20261201-pw-tag-path-binding`（来源：`capsurf_agy`）
+
+- **改动文件**：
+  - `packages/playwright/src/locator.cp`：`Locator` 新增 `elementHandle()` 与 `elementHandles(alloc)`。
+  - `packages/playwright/src/page.cp`：
+    - `FrameLocator` 新增 `owner()`、`getByPlaceholder`、`getByAltText`、`getByTitle`；
+    - `Page` 新增 `evalOnSelector(alloc, selector, expression)` 与 `evalOnSelectorAll(alloc, selector, expression)`；
+    - `Page.addScriptTag` / `addStyleTag` 校验 `url`/`path`/`content` 全空时报错，并支持通过 `cap:fs` 读取 `opts.path` 文件内容进行安全转义注入；
+    - `Page.exposeBinding` 自动订阅 CDP `Runtime.bindingCalled` + `Runtime.enable`，实时分发至 `invokeExposedBinding`。
+- **验证与结单结果**：
+  - 实机 Chromium 5/5 全通；`cap test -m cap/test/testCapPlaywright.cp` 24/24 PASS；
+  - 已对 `365`、`366` 全部执行 `task_queue.py resolve` 结单通知下游。

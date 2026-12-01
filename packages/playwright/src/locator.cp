@@ -19,6 +19,7 @@ import {
 import { USKeyboardLayout } from "cap:web/keyboard";
 import { PlaywrightError } from "./network";
 import { Selectors } from "./selectors";
+import { JSHandle, ElementHandle } from "./js_handle";
 import { AriaSnapshot, parseCdpAxNodesIntoSnapshot } from "./aria";
 import {
     ActionabilityState,
@@ -1783,6 +1784,77 @@ pub struct Locator {
                 if (std.mem.eql(u8, val, "HIDDEN")) return PlaywrightError.Timeout;
             }
         }
+    }
+
+    pub fn elementHandle(): ElementHandle!PlaywrightError {
+        _.waitFor(.{ state: WaitForState.Attached, timeout_ms: _.default_timeout_ms })?;
+        if (_.selector_len == 0) return PlaywrightError.InvalidSelector;
+        if (_.endpoint.state != CdpConnectionState.Connected) return PlaywrightError.NotConnected;
+        let js_buf: [4096]u8 = undefined;
+        const expr = SelectorCompiler.toJsQueryExpression(_.selector(), "return el;", &js_buf)?;
+        let params_buf: [6144]u8 = undefined;
+        let frame_buf: [8192]u8 = undefined;
+        const req = RuntimeDomain.evaluate(
+            _.endpoint.next_id,
+            _.session_id,
+            RuntimeEvaluateParams{
+                expression: expr,
+                return_by_value: false,
+                await_promise: true,
+            },
+            &params_buf,
+        ) catch return PlaywrightError.BufferTooSmall;
+        const cmd_id = _.endpoint.sendCommand(_.session_id, req.method, req.params_json, &frame_buf) catch return PlaywrightError.ProtocolError;
+        if (resp := _.endpoint.takeResponse(cmd_id)) {
+            if (resp.is_error) return PlaywrightError.ProtocolError;
+            if (result_obj := CdpFrameScanner.extractTopLevelField(resp.result_json, "result", false)) {
+                const h = JSHandle.fromRemoteObjectJson(_.endpoint, _.session_id, result_obj);
+                if (eh := h.asElement()) return eh;
+            }
+        }
+        return PlaywrightError.TargetNotFound;
+    }
+
+    pub fn elementHandles(alloc: std.mem.Allocator): ([]ElementHandle)!PlaywrightError {
+        if (_.selector_len == 0) return PlaywrightError.InvalidSelector;
+        if (_.endpoint.state != CdpConnectionState.Connected) return PlaywrightError.NotConnected;
+        let js_buf: [4096]u8 = undefined;
+        const expr = SelectorCompiler.toJsQueryAllExpression(_.selector(), "return els;", &js_buf)?;
+        let params_buf: [6144]u8 = undefined;
+        let frame_buf: [8192]u8 = undefined;
+        const req = RuntimeDomain.evaluate(
+            _.endpoint.next_id,
+            _.session_id,
+            RuntimeEvaluateParams{
+                expression: expr,
+                return_by_value: false,
+                await_promise: true,
+            },
+            &params_buf,
+        ) catch return PlaywrightError.BufferTooSmall;
+        const cmd_id = _.endpoint.sendCommand(_.session_id, req.method, req.params_json, &frame_buf) catch return PlaywrightError.ProtocolError;
+        if (resp := _.endpoint.takeResponse(cmd_id)) {
+            if (resp.is_error) return PlaywrightError.ProtocolError;
+            if (result_obj := CdpFrameScanner.extractTopLevelField(resp.result_json, "result", false)) {
+                const arr_h = JSHandle.fromRemoteObjectJson(_.endpoint, _.session_id, result_obj);
+                const props = arr_h.getProperties(alloc)?;
+                defer {
+                    for (p of props) {
+                        alloc.free(p.name);
+                    }
+                    alloc.free(props);
+                }
+                let out: std.ArrayList(ElementHandle) = .empty;
+                errdefer out.deinit(alloc);
+                for (p of props) {
+                    if (child := p.value.asElement()) {
+                        out.append(alloc, child) catch return PlaywrightError.OutOfMemory;
+                    }
+                }
+                return out.toOwnedSlice(alloc) catch return PlaywrightError.OutOfMemory;
+            }
+        }
+        return alloc.alloc(ElementHandle, 0) catch return PlaywrightError.OutOfMemory;
     }
 
     pub fn clickWithOptions(opts: ActionabilityOptions): ActionabilityReport!PlaywrightError {

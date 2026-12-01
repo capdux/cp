@@ -527,6 +527,28 @@ pub struct FrameLocator {
         return _.locator(compiled);
     }
 
+    pub fn getByPlaceholder(text: []const u8, exact: bool): Locator {
+        let buf: [512]u8 = undefined;
+        const compiled = SelectorCompiler.compilePlaceholder(text, exact, &buf) catch text;
+        return _.locator(compiled);
+    }
+
+    pub fn getByAltText(text: []const u8, exact: bool): Locator {
+        let buf: [512]u8 = undefined;
+        const compiled = SelectorCompiler.compileAltText(text, exact, &buf) catch text;
+        return _.locator(compiled);
+    }
+
+    pub fn getByTitle(text: []const u8, exact: bool): Locator {
+        let buf: [512]u8 = undefined;
+        const compiled = SelectorCompiler.compileTitle(text, exact, &buf) catch text;
+        return _.locator(compiled);
+    }
+
+    pub fn owner(): Locator {
+        return Locator.init(_.endpoint, _.session_id, _.frameSelector(), _.default_timeout_ms);
+    }
+
     pub fn frameLocator(selector: []const u8): FrameLocator {
         let buf: [1024]u8 = undefined;
         const step1 = SelectorCompiler.chainSelector(_.frameSelector(), "internal:control=enter-frame", &buf) catch _.frameSelector();
@@ -556,6 +578,7 @@ pub struct Page {
     fetch_enabled: bool = false,
     network_listener_registered: bool = false,
     runtime_listener_registered: bool = false,
+    binding_listener_registered: bool = false,
     dialog_listener_registered: bool = false,
     page_events_subscribed: bool = false,
     dialog_handler: DialogHandlerFn? = null,
@@ -934,12 +957,33 @@ pub struct Page {
 
     pub fn addScriptTag(*_, opts: ScriptTagOptions): ([]const u8)!PlaywrightError {
         if (_.closed) return PlaywrightError.PageClosed;
-        let js_buf: [2048]u8 = undefined;
-        const expr = if (opts.url.len > 0)
-            std.fmt.bufPrint(&js_buf, "new Promise((resolve, reject) => {{ let vio = false; const onV = () => {{ vio = true; }}; document.addEventListener('securitypolicyviolation', onV, {{ once: true }}); const s = document.createElement('script'); s.src = '{s}'; if ('{s}') s.type = '{s}'; s.onload = () => {{ document.removeEventListener('securitypolicyviolation', onV); if (vio) reject(new Error('CSP blocked script')); else resolve('script'); }}; s.onerror = () => {{ document.removeEventListener('securitypolicyviolation', onV); reject(new Error('Failed to load script or blocked by CSP')); }}; document.head.appendChild(s); }})", .{ opts.url, opts.tag_type, opts.tag_type }) catch return PlaywrightError.BufferTooSmall
-        else
-            std.fmt.bufPrint(&js_buf, "new Promise((resolve, reject) => {{ let vio = false; const onV = () => {{ vio = true; }}; document.addEventListener('securitypolicyviolation', onV, {{ once: true }}); const s = document.createElement('script'); s.textContent = '{s}'; if ('{s}') s.type = '{s}'; document.head.appendChild(s); setTimeout(() => {{ document.removeEventListener('securitypolicyviolation', onV); if (vio) reject(new Error('CSP blocked inline script')); else resolve('script'); }}, 0); }})", .{ opts.content, opts.tag_type, opts.tag_type }) catch return PlaywrightError.BufferTooSmall;
-        const res = _.evaluate(expr)?;
+        if (opts.url.len == 0 && opts.path.len == 0 && opts.content.len == 0) {
+            return PlaywrightError.ProtocolError;
+        }
+        let js_buf: std.ArrayList(u8) = .empty;
+        defer js_buf.deinit(_.allocator);
+        if (opts.url.len > 0) {
+            js_buf.appendSlice(_.allocator, "new Promise((resolve, reject) => { let vio = false; const onV = () => { vio = true; }; document.addEventListener('securitypolicyviolation', onV, { once: true }); const s = document.createElement('script'); s.src = \"") catch return PlaywrightError.OutOfMemory;
+            Page.appendJsonEscapedStr(_.allocator, &js_buf, opts.url);
+            js_buf.appendSlice(_.allocator, "\"; if (\"") catch return PlaywrightError.OutOfMemory;
+            Page.appendJsonEscapedStr(_.allocator, &js_buf, opts.tag_type);
+            js_buf.appendSlice(_.allocator, "\") s.type = \"") catch return PlaywrightError.OutOfMemory;
+            Page.appendJsonEscapedStr(_.allocator, &js_buf, opts.tag_type);
+            js_buf.appendSlice(_.allocator, "\"; s.onload = () => { document.removeEventListener('securitypolicyviolation', onV); if (vio) reject(new Error('CSP blocked script')); else resolve('script'); }; s.onerror = () => { document.removeEventListener('securitypolicyviolation', onV); reject(new Error('Failed to load script or blocked by CSP')); }; document.head.appendChild(s); })") catch return PlaywrightError.OutOfMemory;
+        } else {
+            const body: []const u8 = if (opts.path.len > 0) blk: {
+                if (!exists(opts.path)) return PlaywrightError.ProtocolError;
+                break :blk readFileSync(opts.path);
+            } else opts.content;
+            js_buf.appendSlice(_.allocator, "new Promise((resolve, reject) => { let vio = false; const onV = () => { vio = true; }; document.addEventListener('securitypolicyviolation', onV, { once: true }); const s = document.createElement('script'); s.textContent = \"") catch return PlaywrightError.OutOfMemory;
+            Page.appendJsonEscapedStr(_.allocator, &js_buf, body);
+            js_buf.appendSlice(_.allocator, "\"; if (\"") catch return PlaywrightError.OutOfMemory;
+            Page.appendJsonEscapedStr(_.allocator, &js_buf, opts.tag_type);
+            js_buf.appendSlice(_.allocator, "\") s.type = \"") catch return PlaywrightError.OutOfMemory;
+            Page.appendJsonEscapedStr(_.allocator, &js_buf, opts.tag_type);
+            js_buf.appendSlice(_.allocator, "\"; document.head.appendChild(s); setTimeout(() => { document.removeEventListener('securitypolicyviolation', onV); if (vio) reject(new Error('CSP blocked inline script')); else resolve('script'); }, 0); })") catch return PlaywrightError.OutOfMemory;
+        }
+        const res = _.evaluate(js_buf.items)?;
         if (CdpFrameScanner.extractTopLevelField(res, "exceptionDetails", false) != null) {
             return PlaywrightError.ProtocolError;
         }
@@ -948,16 +992,39 @@ pub struct Page {
 
     pub fn addStyleTag(*_, opts: StyleTagOptions): ([]const u8)!PlaywrightError {
         if (_.closed) return PlaywrightError.PageClosed;
-        let js_buf: [2048]u8 = undefined;
-        const expr = if (opts.url.len > 0)
-            std.fmt.bufPrint(&js_buf, "new Promise((resolve, reject) => {{ let vio = false; const onV = () => {{ vio = true; }}; document.addEventListener('securitypolicyviolation', onV, {{ once: true }}); const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = '{s}'; l.onload = () => {{ document.removeEventListener('securitypolicyviolation', onV); if (vio) reject(new Error('CSP blocked style')); else resolve('link'); }}; l.onerror = () => {{ document.removeEventListener('securitypolicyviolation', onV); reject(new Error('Failed to load stylesheet or blocked by CSP')); }}; document.head.appendChild(l); }})", .{opts.url}) catch return PlaywrightError.BufferTooSmall
-        else
-            std.fmt.bufPrint(&js_buf, "new Promise((resolve, reject) => {{ let vio = false; const onV = () => {{ vio = true; }}; document.addEventListener('securitypolicyviolation', onV, {{ once: true }}); const s = document.createElement('style'); s.textContent = '{s}'; document.head.appendChild(s); setTimeout(() => {{ document.removeEventListener('securitypolicyviolation', onV); if (vio) reject(new Error('CSP blocked inline style')); else resolve('style'); }}, 0); }})", .{opts.content}) catch return PlaywrightError.BufferTooSmall;
-        const res = _.evaluate(expr)?;
+        if (opts.url.len == 0 && opts.path.len == 0 && opts.content.len == 0) {
+            return PlaywrightError.ProtocolError;
+        }
+        let js_buf: std.ArrayList(u8) = .empty;
+        defer js_buf.deinit(_.allocator);
+        if (opts.url.len > 0) {
+            js_buf.appendSlice(_.allocator, "new Promise((resolve, reject) => { let vio = false; const onV = () => { vio = true; }; document.addEventListener('securitypolicyviolation', onV, { once: true }); const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = \"") catch return PlaywrightError.OutOfMemory;
+            Page.appendJsonEscapedStr(_.allocator, &js_buf, opts.url);
+            js_buf.appendSlice(_.allocator, "\"; l.onload = () => { document.removeEventListener('securitypolicyviolation', onV); if (vio) reject(new Error('CSP blocked style')); else resolve('link'); }; l.onerror = () => { document.removeEventListener('securitypolicyviolation', onV); reject(new Error('Failed to load stylesheet or blocked by CSP')); }; document.head.appendChild(l); })") catch return PlaywrightError.OutOfMemory;
+        } else {
+            const body: []const u8 = if (opts.path.len > 0) blk: {
+                if (!exists(opts.path)) return PlaywrightError.ProtocolError;
+                break :blk readFileSync(opts.path);
+            } else opts.content;
+            js_buf.appendSlice(_.allocator, "new Promise((resolve, reject) => { let vio = false; const onV = () => { vio = true; }; document.addEventListener('securitypolicyviolation', onV, { once: true }); const s = document.createElement('style'); s.textContent = \"") catch return PlaywrightError.OutOfMemory;
+            Page.appendJsonEscapedStr(_.allocator, &js_buf, body);
+            js_buf.appendSlice(_.allocator, "\"; document.head.appendChild(s); setTimeout(() => { document.removeEventListener('securitypolicyviolation', onV); if (vio) reject(new Error('CSP blocked inline style')); else resolve('style'); }, 0); })") catch return PlaywrightError.OutOfMemory;
+        }
+        const res = _.evaluate(js_buf.items)?;
         if (CdpFrameScanner.extractTopLevelField(res, "exceptionDetails", false) != null) {
             return PlaywrightError.ProtocolError;
         }
         return res;
+    }
+
+    static fn onCdpRuntimeBindingCalled(ctx: usize, ev: CdpEvent) {
+        if (ctx == 0) return;
+        let self: *Page = unsafe { @ptrFromInt(ctx) };
+        if (self.closed) return;
+        const bname = CdpFrameScanner.extractTopLevelField(ev.params_json, "name", true) orelse return;
+        const bpayload = CdpFrameScanner.extractTopLevelField(ev.params_json, "payload", true) orelse "";
+        const _ign = self.invokeExposedBinding(bname, bpayload);
+        * = _ign;
     }
 
     pub fn exposeBinding(*_, name: []const u8, callback: ExposedBindingFn, ctx: usize): void!PlaywrightError {
@@ -968,6 +1035,14 @@ pub struct Page {
             callback: callback,
             ctx: ctx,
         }) catch return PlaywrightError.OutOfMemory;
+        if (!_.binding_listener_registered && _.endpoint.state == CdpConnectionState.Connected) {
+            _.binding_listener_registered = true;
+            _.endpoint.onEvent("Runtime.bindingCalled", _.session_id, Page.onCdpRuntimeBindingCalled, unsafe { @intFromPtr(_) }) catch {};
+            if (_.endpoint.transport_fn != null) {
+                const _re = _.sendCdp("Runtime.enable", "{}") catch "";
+                * = _re;
+            }
+        }
         let params_buf: [256]u8 = undefined;
         const p = std.fmt.bufPrint(&params_buf, "{{\"name\":\"{s}\"}}", .{stored_name}) catch return PlaywrightError.BufferTooSmall;
         const res = _.sendCdp("Runtime.addBinding", p)?;
@@ -1467,6 +1542,18 @@ pub struct Page {
             }
         }
         return out.toOwnedSlice(alloc) catch return PlaywrightError.OutOfMemory;
+    }
+
+    pub fn evalOnSelector(*_, alloc: std.mem.Allocator, selector: []const u8, expression: []const u8): ([]u8)!PlaywrightError {
+        if (_.closed) return PlaywrightError.PageClosed;
+        const loc = _.locator(selector);
+        return loc.evaluate(alloc, expression);
+    }
+
+    pub fn evalOnSelectorAll(*_, alloc: std.mem.Allocator, selector: []const u8, expression: []const u8): ([]u8)!PlaywrightError {
+        if (_.closed) return PlaywrightError.PageClosed;
+        const loc = _.locator(selector);
+        return loc.evaluateAll(alloc, expression);
     }
 
     pub fn locator(selector: []const u8): Locator {
