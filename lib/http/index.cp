@@ -992,3 +992,10 @@ export {
     HarEntry,
     HarRecorder,
 } from "./har.cp";
+
+export {
+    UrlMatcher,
+    MultipartFormError,
+    MultipartField,
+    MultipartFormData,
+} from "./urlMatcher.cp";

@@ -698,3 +698,7 @@
 ## 2026-12-01: 集中结单 `capsurf_agy` 13 条深度工单（4 条 `cpc` 编译器 + 9 条 Playwright 真机）
 - **编译器 4 条根因修复（已同步 `cpc_dev` 并发布 release `cpc`）**：① 同步 `main()` 跳过 CPS Context 字段化（消除跨模块未导入类型退化 `*anyopaque`）；② `catch {}` 丢弃语句走 `if (...) |_| {} else |e| { ... }`、`catch null` 走 Zig 原生 peer 推导；③ 识别 `const Err = error { ... }` 原生错误集；④ `expected_fixed_array` 上下文让 `[0]T = []` 正确生成 `.{}`。
 - **Playwright 9 条真机修复**：`PageKeyboard` + 组合键、`Locator.waitFor` 四态轮询、`Locator.fill` 完整校验、`Page.route` CDP `Fetch` + `Network` 事件录制、`Dialog`/`onDialog` 自动 dismiss、`goBack`/`goForward` 真实 `getNavigationHistory`、`evaluate` 动态缓冲、`SelectorCompiler` 全扩展选择器、CSP 标签检测。全部真机 Chromium 158 实测与全套回归 100% PASS。
+
+## 2026-12-01: 完成 Playwright/Puppeteer 共用资产收口（10/10 下沉 + 100% 反向去重清零）
+- **并行推进**：2 路目录隔离的子智能体分别完成 `cap:rpc/dispatcher` 与 `cap:http/urlMatcher` 标准库下沉及 Playwright 对应去重；主智能体同步完成 `puppeteer/coverage.cp`、`puppeteer/selectors.cp`、`playwright/clock.cp`、`playwright/tracing.cp` 共 4 处反向去重，并在 `lib/test_runner/coverage.cp` 补齐零堆 `convertToDisjointRangesInto()` 保证无 Allocator 场景零回归。
+- **回归拦截与自愈**：串行跑测即时捕获 2 处真实边界——① `request_context.cp` `MultipartFormError -> PlaywrightError` 显式错误映射；② `tracing.cp` 保持 PKZIP 3 文件标准布局并通过 `toChromeTraceJson()` 暴露 Perfetto JSON。全部 7 套深测与生态套件全绿。

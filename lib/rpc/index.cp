@@ -38,3 +38,12 @@ export {
     McpServerInfo,
     McpServer,
 } from "./mcp.cp";
+
+export {
+    DispatcherError,
+    ObjectHandleMeta,
+    ChannelMessageKind,
+    ChannelFrame,
+    GuidObjectRegistry,
+    ChannelWireCodec,
+} from "./dispatcher.cp";

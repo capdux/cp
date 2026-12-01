@@ -1586,3 +1586,17 @@
 
 ## [2026-12-01] - Hotfix 结单 `capsurf_agy` 工单（`task-capsurf-20261201-pw-setcontent-json`）
 - `packages/playwright/src/page.cp` & `packages/playwright/src/frames.cp`：`Page.setContent()` 与 `Frame.setContent()` 改为动态 `ArrayList(u8)` 构造 `Page.setDocumentContent` JSON 并对 `frameId` 与 `html` 执行完整 JSON 转义（`"`、`\`、`\n`、`\r`、`\t`、`< 0x20`），彻底解除 2KB 上限与引号破坏 JSON 问题，同时清空 `current_title_len` 缓存。真机 Chromium 158 实测 6,989B 含引号/反斜杠/换行 HTML 全部精准落地，`testCapPlaywright` 24/24 PASS。
+
+## [2026-12-01] - 完成 Playwright/Puppeteer 最后 2 项标准库下沉 + 全部 6 处反向去重清零
+- **新增 2 项官方标准库子模块（带 `// Source:` 溯源头与完整中文文档）**：
+  - `lib/rpc/dispatcher.cp`（`cap:rpc/dispatcher`，导出至 `lib/rpc/index.cp`，文档 `doc/lib/rpc.md`，深测 `cap/test/test_rpc_dispatcher_stdlib_deep.cp`）：吸收自 Playwright `dispatchers/dispatcher.ts`，提供 `GuidObjectRegistry`（GUID 注册表、父子树 `adopt` / 级联 `dispose`）与 `ChannelWireCodec`（16-lane SIMD JSON 扫描 + 双向 Channel 帧编解码）。
+  - `lib/http/urlMatcher.cp`（`cap:http/urlMatcher`，导出至 `lib/http/index.cp`，文档 `doc/lib/http.md`，深测 `cap/test/test_http_urlmatcher_stdlib_deep.cp`）：吸收自 Playwright `urlMatch.ts` & `fetch.ts`，提供 16-lane SIMD Glob `UrlMatcher` 与 `MultipartField` / `MultipartFormData`。
+  - `lib/test_runner/coverage.cp`：新增零堆 `CoverageEngine.convertToDisjointRangesInto()` 扫描线辅助方法。
+- **全部 6 处反向去重清零（100% API 向后兼容）**：
+  1. `packages/playwright/src/dispatchers.cp` -> 复用 `cap:rpc/dispatcher`（`GuidObjectRegistry` + `ChannelWireCodec`）。
+  2. `packages/playwright/src/network.cp` & `request_context.cp` -> 删除重复 `UrlMatcher`（-63 行）与 `MultipartFormData`（-127 行），改为 `cap:http/urlMatcher` 导出复用。
+  3. `packages/puppeteer/src/coverage.cp` -> 删除重复扫描线实现（-75 行），委托 `cap:test` `CoverageEngine.convertToDisjointRangesInto` 与 `ByteRange`。
+  4. `packages/puppeteer/src/selectors.cp` -> 删除重复 16-lane SIMD 块（-68 行），委托 `cap:web/selector` 的 `hasCustomPrefixSimd` 与 `indexOfByteSimd`。
+  5. `packages/playwright/src/clock.cp` -> 删除重复 `parseTicks` 解析循环（-34 行），委托 `cap:time/fakeClock` `FakeClock.parseTicks`。
+  6. `packages/playwright/src/tracing.cp` -> 集成 `cap:obs/chromeTrace` `ChromeTraceRecorder`，新增 `toChromeTraceJson()` 导出能力。
+- **手册与验证**：更新 `cp_lib_ref.md` 与 `cp_agent_lib_ref.md`；`test_coverage_stdlib_deep` 3/3、`test_http_urlmatcher_stdlib_deep` 3/3、`test_rpc_dispatcher_stdlib_deep` PASS、`testCapPuppeteer` 18/18、`testCapPlaywright` 24/24、`testCapPlaywrightDispatchers` PASS、`testCapPlaywrightEngines` 4/4 全部通过。

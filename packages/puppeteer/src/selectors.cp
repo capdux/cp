@@ -6,6 +6,7 @@
 // ============================================================================
 
 const std = @import("std");
+import { hasCustomPrefixSimd, indexOfByteSimd as webIndexOfByteSimd } from "cap:web/selector";
 import { PuppeteerError } from "./types";
 
 pub enum PSelectorKind {
@@ -77,42 +78,10 @@ pub struct ParsedPSelector {
 }
 
 pub struct SimdSelectorScanner {
-    /// 16-lane @Vector(16, u8) SIMD scan to detect if a selector may contain
-    /// Puppeteer pseudo-elements (`:-p-`), shadow combinators (`>>>`), or prefix engines (`/`).
+    /// 16-lane SIMD pre-check delegated to cap:web/selector (`hasCustomPrefixSimd`),
+    /// narrowed to Puppeteer pseudo-elements (`::-p-`), shadow combinators (`>>>`), or prefix engines (`/`).
     pub static fn needsPSelectorParsing(selector: []const u8): bool {
-        if (selector.len == 0) return false;
-        let has_colon_or_gt_or_slash = false;
-        zig {
-            const Vec = @Vector(16, u8);
-            const v_colon: Vec = @splat(':');
-            const v_gt: Vec = @splat('>');
-            const v_slash: Vec = @splat('/');
-            var i: usize = 0;
-            while (i + 16 <= selector.len) {
-                var buf: [16]u8 align(16) = undefined;
-                @memcpy(&buf, selector[i .. i + 16]);
-                const chunk: Vec = buf;
-                const m1 = chunk == v_colon;
-                const m2 = chunk == v_gt;
-                const m3 = chunk == v_slash;
-                if (@reduce(.Or, m1) or @reduce(.Or, m2) or @reduce(.Or, m3)) {
-                    has_colon_or_gt_or_slash = true;
-                    break;
-                }
-                i += 16;
-            }
-            if (!has_colon_or_gt_or_slash) {
-                while (i < selector.len) {
-                    const ch = selector[i];
-                    if (ch == ':' or ch == '>' or ch == '/') {
-                        has_colon_or_gt_or_slash = true;
-                        break;
-                    }
-                    i += 1;
-                }
-            }
-        }
-        if (!has_colon_or_gt_or_slash) return false;
+        if (!hasCustomPrefixSimd(selector)) return false;
 
         if (std.mem.indexOf(u8, selector, "::-p-") != null) return true;
         if (std.mem.indexOf(u8, selector, ">>>") != null) return true;
@@ -123,40 +92,9 @@ pub struct SimdSelectorScanner {
         return false;
     }
 
-    /// 16-lane SIMD indexOfByte for fast delimiter lookup in selector & JSON hot paths.
+    /// 16-lane SIMD indexOfByte delegated to cap:web/selector.
     pub static fn indexOfByteSimd(haystack: []const u8, needle: u8): usize? {
-        let found: usize? = null;
-        zig {
-            const Vec = @Vector(16, u8);
-            const v_needle: Vec = @splat(needle);
-            var i: usize = 0;
-            while (i + 16 <= haystack.len) {
-                var buf: [16]u8 align(16) = undefined;
-                @memcpy(&buf, haystack[i .. i + 16]);
-                const chunk: Vec = buf;
-                const mask = chunk == v_needle;
-                if (@reduce(.Or, mask)) {
-                    var lane: usize = 0;
-                    while (lane < 16) : (lane += 1) {
-                        if (haystack[i + lane] == needle) {
-                            found = i + lane;
-                            break;
-                        }
-                    }
-                    break;
-                }
-                i += 16;
-            }
-            if (found == null) {
-                while (i < haystack.len) : (i += 1) {
-                    if (haystack[i] == needle) {
-                        found = i;
-                        break;
-                    }
-                }
-            }
-        }
-        return found;
+        return webIndexOfByteSimd(haystack, needle);
     }
 }
 

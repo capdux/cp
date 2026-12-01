@@ -874,3 +874,51 @@ defer har.deinit();
 const json = har.toJson(alloc)?;
 defer alloc.free(json);
 ```
+
+---
+
+## SIMD Glob URL 路由匹配与 Multipart 表单构造（`cap:http/urlMatcher`）
+
+> 溯源：吸收自 Playwright `urlMatch.ts` 与 `server/fetch.ts`，提供 16-lane `@Vector(16, u8)` SIMD 通配符探测的 Glob URL 路由匹配器以及 RFC 7578 标准 `multipart/form-data` 表单构造器。
+
+### 核心 API
+
+1. **`UrlMatcher`**：
+   - `UrlMatcher.hasWildcardsSimd(pattern: []const u8): bool`：16 字节向量并行扫描是否包含 `*` 或 `?` 通配符；
+   - `UrlMatcher.matches(pattern: []const u8, url: []const u8): bool`：支持 `""`、`*`、`**`、`**/*` 全匹配、无通配符时直走 `std.mem.eql` 零回溯快路径，以及任意 `*`/`?` Glob 匹配；
+   - `UrlMatcher.globMatch(pat: []const u8, text: []const u8): bool`：无递归 O(1) 栈空间的迭代回溯 Glob 匹配。
+2. **`MultipartField` / `MultipartFormData` / `MultipartFormError`**：
+   - `MultipartFormData.init(alloc)` / `MultipartFormData.initWithBoundary(alloc, seed)`：创建表单（自动管理深拷贝字段生命周期，`deinit()` / `~init()` 确定性释放）；
+   - `addField(name, value)` / `addFile(name, filename, content_type, data)`：追加文本字段与文件字段（`content_type` 为空时默认 `application/octet-stream`）；
+   - `contentTypeHeader(out_buf)`：格式化 `multipart/form-data; boundary=...` 请求头；
+   - `encode(alloc)`：生成标准 RFC 7578 `multipart/form-data` 二进制报文（调用方负责 `alloc.free`）。
+
+### 使用示例
+
+```typescript
+import { UrlMatcher, MultipartFormData } from "cap:http/urlMatcher";
+const std = @import("std");
+
+pub fn demoUrlMatcherAndMultipart(alloc: std.mem.Allocator): !void {
+    // 1. 16-lane SIMD Glob URL 路由匹配
+    const exact = UrlMatcher.matches("https://api.example.com/v1/users", "https://api.example.com/v1/users"); // true
+    const glob = UrlMatcher.matches("https://*.example.com/api/**/v?", "https://cdn.example.com/api/a/b/v2"); // true
+    const all = UrlMatcher.matches("**/*", "https://any.host/path"); // true
+    * = exact;
+    * = glob;
+    * = all;
+
+    // 2. RFC 7578 Multipart 表单构造与编码
+    let form = MultipartFormData.initWithBoundary(alloc, 0x20261201cafebabe)?;
+    defer form.deinit();
+
+    form.addField("title", "hello cp")?;
+    form.addFile("attachment", "report.txt", "text/plain", "binary-safe payload")?;
+
+    let ct_buf: [128]u8 = undefined;
+    const content_type = form.contentTypeHeader(&ct_buf)?;
+    const body = form.encode(alloc)?;
+    defer alloc.free(body);
+    * = content_type;
+}
+```

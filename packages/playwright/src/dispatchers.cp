@@ -16,6 +16,7 @@
 const std = @import("std");
 import { JSON, JsonValue, JsonField } from "cap:json";
 import { CdpSendTransportFn, CdpConnectionState } from "cap:cdp";
+import { GuidObjectRegistry, ObjectHandleMeta, ChannelWireCodec } from "cap:rpc/dispatcher";
 import { PlaywrightError, Route, Request, Response } from "./network";
 import { Browser } from "./browser";
 import { BrowserContext, BrowserContextOptions, Cookie } from "./context";
@@ -28,69 +29,16 @@ import { FileChooser } from "./artifacts";
 import { Tracing, TracingOptions } from "./tracing";
 import { APIRequestContext } from "./request_context";
 
-type DispatchVec16 = @Vector(16, u8);
-
 /// 16-lane SIMD scanner: finds the next '"' or '\\' byte starting from `start`.
+/// Delegates to `cap:rpc/dispatcher` `ChannelWireCodec.scanJsonStringEnd`.
 pub fn simdScanJsonStringEnd(data: []const u8, start: usize): usize? {
-    let i: usize = start;
-    const v_quote: DispatchVec16 = @splat('"');
-    const v_bslash: DispatchVec16 = @splat('\\');
-    while (i + 16 <= data.len) : (i += 16) {
-        const chunk: DispatchVec16 = data[i..][0..16].*;
-        const mask = (chunk == v_quote) | (chunk == v_bslash);
-        if (@reduce(.Or, mask)) {
-            let k: usize = 0;
-            while (k < 16) : (k += 1) {
-                const b = data[i + k];
-                if (b == '"' || b == '\\') return i + k;
-            }
-        }
-    }
-    while (i < data.len) : (i += 1) {
-        const b = data[i];
-        if (b == '"' || b == '\\') return i;
-    }
-    return null;
+    return ChannelWireCodec.scanJsonStringEnd(data, start);
 }
 
 /// 16-lane SIMD scanner: finds the next structural JSON delimiter (`"`, `{`, `}`, `[`, `]`, `,`, `:`).
+/// Delegates to `cap:rpc/dispatcher` `ChannelWireCodec.findJsonStructural`.
 pub fn simdFindJsonStructural(data: []const u8, start: usize): usize? {
-    let i: usize = start;
-    const v_quote: DispatchVec16 = @splat('"');
-    const v_lbrace: DispatchVec16 = @splat('{');
-    const v_rbrace: DispatchVec16 = @splat('}');
-    const v_lbrack: DispatchVec16 = @splat('[');
-    const v_rbrack: DispatchVec16 = @splat(']');
-    const v_comma: DispatchVec16 = @splat(',');
-    const v_colon: DispatchVec16 = @splat(':');
-
-    while (i + 16 <= data.len) : (i += 16) {
-        const chunk: DispatchVec16 = data[i..][0..16].*;
-        const mask =
-            (chunk == v_quote) |
-            (chunk == v_lbrace) |
-            (chunk == v_rbrace) |
-            (chunk == v_lbrack) |
-            (chunk == v_rbrack) |
-            (chunk == v_comma) |
-            (chunk == v_colon);
-        if (@reduce(.Or, mask)) {
-            let k: usize = 0;
-            while (k < 16) : (k += 1) {
-                const b = data[i + k];
-                if (b == '"' || b == '{' || b == '}' || b == '[' || b == ']' || b == ',' || b == ':') {
-                    return i + k;
-                }
-            }
-        }
-    }
-    while (i < data.len) : (i += 1) {
-        const b = data[i];
-        if (b == '"' || b == '{' || b == '}' || b == '[' || b == ']' || b == ',' || b == ':') {
-            return i;
-        }
-    }
-    return null;
+    return ChannelWireCodec.findJsonStructural(data, start);
 }
 
 fn skipJsonWs(data: []const u8, start: usize): usize {
@@ -109,7 +57,7 @@ fn skipJsonWs(data: []const u8, start: usize): usize {
 fn scanJsonStringClosingQuote(data: []const u8, open_quote: usize): usize? {
     let pos = open_quote + 1;
     while (pos < data.len) {
-        if (hit := simdScanJsonStringEnd(data, pos)) {
+        if (hit := ChannelWireCodec.scanJsonStringEnd(data, pos)) {
             if (data[hit] == '\\') {
                 pos = hit + 2;
                 continue;
@@ -133,7 +81,7 @@ fn skipJsonValue(data: []const u8, start: usize): usize? {
         let depth: usize = 0;
         let cur = pos;
         while (cur < data.len) {
-            const hit = simdFindJsonStructural(data, cur) orelse return null;
+            const hit = ChannelWireCodec.findJsonStructural(data, cur) orelse return null;
             const b = data[hit];
             if (b == '"') {
                 const close_q = scanJsonStringClosingQuote(data, hit) orelse return null;
@@ -151,7 +99,6 @@ fn skipJsonValue(data: []const u8, start: usize): usize? {
         }
         return null;
     }
-    // Primitive (number, true, false, null)
     let cur = pos;
     while (cur < data.len) {
         const b = data[cur];
@@ -164,54 +111,21 @@ fn skipJsonValue(data: []const u8, start: usize): usize? {
 }
 
 /// 16-lane SIMD top-level JSON object field extractor.
-/// When `unquote` is true and the value is a JSON string, surrounding quotes are stripped.
+/// Delegates to `cap:rpc/dispatcher` `ChannelWireCodec.extractField`.
 pub fn simdExtractJsonField(json: []const u8, key: []const u8, unquote: bool): ([]const u8)? {
-    let pos = skipJsonWs(json, 0);
-    if (pos >= json.len || json[pos] != '{') return null;
-    pos += 1;
-
-    while (pos < json.len) {
-        pos = skipJsonWs(json, pos);
-        if (pos >= json.len || json[pos] == '}') return null;
-        if (json[pos] == ',') {
-            pos += 1;
-            continue;
-        }
-        if (json[pos] != '"') return null;
-        const key_end = scanJsonStringClosingQuote(json, pos) orelse return null;
-        const found_key = json[(pos + 1)..key_end];
-
-        pos = skipJsonWs(json, key_end + 1);
-        if (pos >= json.len || json[pos] != ':') return null;
-        pos = skipJsonWs(json, pos + 1);
-        if (pos >= json.len) return null;
-
-        const val_start = pos;
-        const val_end = skipJsonValue(json, val_start) orelse return null;
-        if (std.mem.eql(u8, found_key, key)) {
-            if (unquote && val_end >= val_start + 2 && json[val_start] == '"' && json[val_end - 1] == '"') {
-                return json[(val_start + 1)..(val_end - 1)];
-            }
-            return json[val_start..val_end];
-        }
-        pos = val_end;
-    }
-    return null;
+    return ChannelWireCodec.extractField(json, key, unquote);
 }
 
 /// Extract an integer field from a top-level JSON object using 16-lane SIMD scanning.
+/// Delegates to `cap:rpc/dispatcher` `ChannelWireCodec.extractInt`.
 pub fn simdExtractJsonInt(json: []const u8, key: []const u8): i64? {
-    const raw = simdExtractJsonField(json, key, true) orelse return null;
-    if (raw.len == 0) return null;
-    return std.fmt.parseInt(i64, raw, 10) catch null;
+    return ChannelWireCodec.extractInt(json, key);
 }
 
 /// Extract a boolean field from a top-level JSON object using 16-lane SIMD scanning.
+/// Delegates to `cap:rpc/dispatcher` `ChannelWireCodec.extractBool`.
 pub fn simdExtractJsonBool(json: []const u8, key: []const u8): bool? {
-    const raw = simdExtractJsonField(json, key, false) orelse return null;
-    if (std.mem.eql(u8, raw, "true")) return true;
-    if (std.mem.eql(u8, raw, "false")) return false;
-    return null;
+    return ChannelWireCodec.extractBool(json, key);
 }
 
 /// Parse a flat JSON string array (e.g. `["/a.txt", "/b.png"]`) into `out_slices` (up to cap).
@@ -354,17 +268,15 @@ pub struct DispatcherNode {
 
 pub struct DispatcherScope {
     allocator: std.mem.Allocator = undefined,
+    registry: GuidObjectRegistry = undefined,
     nodes: std.ArrayList(*DispatcherNode) = .empty,
-    owned_strings: std.ArrayList([]u8) = .empty,
-    next_seq: u64 = 1,
     pub disposed_count: usize = 0,
 
     pub static fn init(alloc: std.mem.Allocator): DispatcherScope {
         return DispatcherScope{
             allocator: alloc,
+            registry: GuidObjectRegistry.init(alloc),
             nodes: .empty,
-            owned_strings: .empty,
-            next_seq: 1,
             disposed_count: 0,
         };
     }
@@ -387,12 +299,7 @@ pub struct DispatcherScope {
         }
         _.nodes.deinit(_.allocator);
         _.nodes = .empty;
-
-        for (s of _.owned_strings.items) {
-            _.allocator.free(s);
-        }
-        _.owned_strings.deinit(_.allocator);
-        _.owned_strings = .empty;
+        _.registry.deinit();
     }
 
     ~init() {
@@ -400,20 +307,17 @@ pub struct DispatcherScope {
     }
 
     fn intern(*_, s: []const u8): ([]const u8)!PlaywrightError {
-        if (s.len == 0) return "";
-        const duped = _.allocator.dupe(u8, s) catch return PlaywrightError.OutOfMemory;
-        _.owned_strings.append(_.allocator, duped) catch {
-            _.allocator.free(duped);
-            return PlaywrightError.OutOfMemory;
-        };
-        return duped;
+        return _.registry.intern(s) catch return PlaywrightError.OutOfMemory;
     }
 
     /// Format a fresh unique GUID into caller-provided `= undefined` stack buffer.
     pub fn nextGuid(*_, prefix: []const u8, out_buf: []u8): ([]const u8)!PlaywrightError {
-        const seq = _.next_seq;
-        _.next_seq += 1;
-        return std.fmt.bufPrint(out_buf, "{s}@{d}", .{ prefix, seq }) catch return PlaywrightError.BufferTooSmall;
+        return _.registry.nextGuid(prefix, out_buf) catch return PlaywrightError.BufferTooSmall;
+    }
+
+    /// Inspect shared `cap:rpc/dispatcher` handle metadata for `guid`.
+    pub fn handleMeta(guid: []const u8): ObjectHandleMeta? {
+        return _.registry.findObject(guid);
     }
 
     fn findNodeIndex(guid: []const u8): usize? {
@@ -434,18 +338,15 @@ pub struct DispatcherScope {
     }
 
     pub fn contains(guid: []const u8): bool {
-        return _.findNodeIndex(guid) != null;
+        return _.registry.contains(guid);
     }
 
     pub fn count(): usize {
-        return _.nodes.items.len;
+        return _.registry.activeCount();
     }
 
     pub fn childCount(guid: []const u8): usize {
-        if (node := _.get(guid)) {
-            return node.child_guids.items.len;
-        }
-        return 0;
+        return _.registry.childCount(guid);
     }
 
     /// Register a new object node under `parent_guid` (empty string for root).
@@ -457,24 +358,28 @@ pub struct DispatcherScope {
         object_ptr: usize,
         owns_object: bool,
     ): (*DispatcherNode)!PlaywrightError {
-        if (_.contains(guid)) return PlaywrightError.ProtocolError;
+        if (guid.len == 0 || _.registry.contains(guid)) return PlaywrightError.ProtocolError;
 
-        const interned_guid = _.intern(guid)?;
-        const interned_parent = _.intern(parent_guid)?;
+        const meta = _.registry.registerObject(guid, rpcObjectKindName(kind), parent_guid) catch return PlaywrightError.OutOfMemory;
 
-        let node = _.allocator.create(DispatcherNode) catch return PlaywrightError.OutOfMemory;
-        node.* = DispatcherNode.init(interned_guid, kind, interned_parent, object_ptr, owns_object);
+        let node = _.allocator.create(DispatcherNode) catch {
+            * = _.registry.disposeObject(meta.guid);
+            return PlaywrightError.OutOfMemory;
+        };
+        node.* = DispatcherNode.init(meta.guid, kind, meta.parent_guid, object_ptr, owns_object);
 
         _.nodes.append(_.allocator, node) catch {
+            * = _.registry.disposeObject(meta.guid);
             node.deinit(_.allocator);
             _.allocator.destroy(node);
             return PlaywrightError.OutOfMemory;
         };
 
-        if (interned_parent.len > 0) {
-            if (parent := _.get(interned_parent)) {
-                parent.child_guids.append(_.allocator, interned_guid) catch {
+        if (meta.parent_guid.len > 0) {
+            if (parent := _.get(meta.parent_guid)) {
+                parent.child_guids.append(_.allocator, meta.guid) catch {
                     * = _.nodes.pop();
+                    * = _.registry.disposeObject(meta.guid);
                     node.deinit(_.allocator);
                     _.allocator.destroy(node);
                     return PlaywrightError.OutOfMemory;
@@ -489,6 +394,8 @@ pub struct DispatcherScope {
         const child = _.get(child_guid) orelse return false;
         const new_parent = _.get(new_parent_guid) orelse return false;
         if (std.mem.eql(u8, child.parent_guid, new_parent_guid)) return true;
+
+        if (!_.registry.adopt(new_parent_guid, child_guid)) return false;
 
         if (child.parent_guid.len > 0) {
             if (old_parent := _.get(child.parent_guid)) {
@@ -586,7 +493,8 @@ pub struct DispatcherScope {
         // Release underlying native object (zero-leak, double-free safe).
         _.releaseNodeObject(node);
 
-        // Remove node from registry and destroy node shell.
+        // Remove node from shared GUID registry & local registry, then destroy node shell.
+        * = _.registry.disposeObject(node.guid);
         if (cur_idx := _.findNodeIndex(node.guid)) {
             * = _.nodes.orderedRemove(cur_idx);
         }
@@ -819,21 +727,19 @@ pub struct RpcDispatcher {
         alloc: std.mem.Allocator,
         frame_json: []const u8,
     ): ([]u8)!PlaywrightError {
-        const id_raw = simdExtractJsonField(frame_json, "id", false) orelse "1";
-        const guid = simdExtractJsonField(frame_json, "guid", true) orelse "";
-        const method = simdExtractJsonField(frame_json, "method", true) orelse {
+        const parsed = ChannelWireCodec.parseFrame(frame_json) catch {
             return formatErrorJson(alloc, RpcErrorCode.InvalidRequest, "Missing 'method' field in RPC frame");
         };
-        const params = simdExtractJsonField(frame_json, "params", false) orelse "{}";
+        if (parsed.method.len == 0) {
+            return formatErrorJson(alloc, RpcErrorCode.InvalidRequest, "Missing 'method' field in RPC frame");
+        }
+        const id_raw = if (parsed.id_raw.len > 0) parsed.id_raw else "1";
 
-        const body = _.dispatch(alloc, guid, method, params)?;
+        const body = _.dispatch(alloc, parsed.guid, parsed.method, parsed.params_json)?;
         defer alloc.free(body);
 
-        // Splice `"id":<id_raw>,` at the front of the JSON object envelope.
-        if (body.len >= 2 && body[0] == '{') {
-            return std.fmt.allocPrint(alloc, "{{\"id\":{s},{s}", .{ id_raw, body[1..] }) catch return PlaywrightError.OutOfMemory;
-        }
-        return alloc.dupe(u8, body) catch return PlaywrightError.OutOfMemory;
+        // Splice `"id":<id_raw>,` at the front of the JSON object envelope via shared codec.
+        return ChannelWireCodec.spliceResponseIdAlloc(alloc, id_raw, body) catch return PlaywrightError.OutOfMemory;
     }
 
     // ------------------------------------------------------------------------

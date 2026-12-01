@@ -1249,3 +1249,6 @@ const h = cap.hash.wyhash("hello");
 - **`cap:test` (`lib/test_runner/coverage.cp`，`doc/lib/test.md`)**：`CoverageRange`, `ByteRange`, `CoverageSummary`, `ScriptCoverageEntry`, `CoverageEngine`（Disjoint Range Scanline 扫描线区间合并 + 字节/行覆盖率统计 + LCOV 报告生成）
 - **`cap:time/fakeClock`**（`lib/time/fakeClock.cp`，`doc/lib/time.md`）：`FakeClockMode`, `FakeTimerEntry`, `FakeClock`（确定性虚拟时钟 `install` / `runFor` / `fastForward` / `pauseAt` / `resumeClock` / `setFixedTime` / `parseTicks`）
 - **`cap:obs/chromeTrace`**（`lib/obs/chromeTrace.cp`，`doc/lib/obs.md`）：`ChromeTracePhase`, `ChromeTraceEvent`, `ChromeTraceRecorder`（Perfetto / `chrome://tracing` JSON 性能轨迹录制器）
+
+- **`cap:rpc/dispatcher`**（`lib/rpc/dispatcher.cp`，`doc/lib/rpc.md`）：`DispatcherError`, `ObjectHandleMeta`, `ChannelMessageKind`, `ChannelFrame`, `GuidObjectRegistry`, `ChannelWireCodec`（有状态对象句柄 GUID 注册表、父子所有权 `adopt` / 级联 `dispose`、16-lane SIMD 双向 Channel 协议帧编解码）
+- **`cap:http/urlMatcher`**（`lib/http/urlMatcher.cp`，`doc/lib/http.md`）：`UrlMatcher`（16-lane SIMD 通配检测 + `*`/`**`/`**/*`/`?` 迭代回溯 Glob 匹配）, `MultipartFormError`, `MultipartField`, `MultipartFormData`（RFC 7578 文本/二进制文件多部分表单构造与边界校验）

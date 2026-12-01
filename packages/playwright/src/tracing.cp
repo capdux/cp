@@ -8,6 +8,7 @@
 const std = @import("std");
 import { CdpEndpoint, CdpConnectionState } from "cap:cdp";
 import { JSON, JsonValue, JsonField } from "cap:json";
+import { ChromeTraceRecorder, ChromeTraceEvent, ChromeTracePhase } from "cap:obs/chromeTrace";
 import { ZipWriter } from "cap:pack";
 import { writeFileSync } from "cap:fs";
 import { PlaywrightError } from "./network";
@@ -39,6 +40,7 @@ pub struct Tracing {
 
     events: std.ArrayList(TraceEvent) = .empty,
     owned_strings: std.ArrayList([]u8) = .empty,
+    chrome_trace: ChromeTraceRecorder = undefined,
 
     pub static fn init(
         alloc: std.mem.Allocator,
@@ -55,6 +57,7 @@ pub struct Tracing {
             chunk_title: "",
             events: .empty,
             owned_strings: .empty,
+            chrome_trace: ChromeTraceRecorder.init(alloc),
         };
     }
 
@@ -68,6 +71,7 @@ pub struct Tracing {
         }
         _.owned_strings.deinit(_.allocator);
         _.owned_strings = .empty;
+        _.chrome_trace.deinit();
     }
 
     ~init() {
@@ -101,6 +105,7 @@ pub struct Tracing {
         _.chunk_active = true;
         _.chunk_title = _.options.title;
         _.events.clearRetainingCapacity();
+        _.chrome_trace.events.clearRetainingCapacity();
 
         if (_.endpoint.state == CdpConnectionState.Connected) {
             let frame_buf: [512]u8 = undefined;
@@ -118,6 +123,7 @@ pub struct Tracing {
         _.chunk_active = true;
         _.chunk_title = _.intern(title)?;
         _.events.clearRetainingCapacity();
+        _.chrome_trace.events.clearRetainingCapacity();
         _.recordEvent("context-options", "BrowserContext.tracing.startChunk", _.context_id, "{}")?;
     }
 
@@ -141,6 +147,20 @@ pub struct Tracing {
             page_id: pid,
             detail_json: dj,
         }) catch return PlaywrightError.OutOfMemory;
+        _.chrome_trace.record(ChromeTraceEvent{
+            name: m,
+            cat: et,
+            ph: ChromeTracePhase.Instant,
+            ts_us: (ts as u64) * 1000,
+            pid: 1,
+            tid: 1,
+            args_json: dj,
+        }) catch return PlaywrightError.OutOfMemory;
+    }
+
+    /// Export recorded trace events as Perfetto / chrome://tracing JSON via cap:obs/chromeTrace.
+    pub fn toChromeTraceJson(alloc: std.mem.Allocator): ([]u8)!PlaywrightError {
+        return _.chrome_trace.toJson(alloc) catch return PlaywrightError.OutOfMemory;
     }
 
     pub fn stopChunk(*_, out_path: []const u8): ([]u8)!PlaywrightError {

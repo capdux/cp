@@ -138,6 +138,65 @@ pub struct CoverageEngine {
         return out.toOwnedSlice(alloc);
     }
 
+    /// Zero-heap-allocation scanline variant writing merged disjoint byte ranges into caller buffer.
+    pub static fn convertToDisjointRangesInto(
+        starts: []const usize,
+        ends: []const usize,
+        counts: []const usize,
+        out_ranges: []ByteRange,
+    ): usize {
+        const n = @min(starts.len, @min(ends.len, counts.len));
+        if (n == 0 || out_ranges.len == 0) return 0;
+
+        let points: [256]RangePoint = undefined;
+        let pcount: usize = 0;
+        let i: usize = 0;
+        while (i < n && pcount + 2 <= points.len) : (i += 1) {
+            const s = starts[i];
+            const e = ends[i];
+            if (e <= s) continue;
+            const len = e - s;
+            const cnt: u32 = if (counts[i] > 0xFFFFFFFF) 0xFFFFFFFF else (counts[i] as u32);
+            points[pcount] = RangePoint{ offset: s, kind: 0, length: len, count: cnt };
+            pcount += 1;
+            points[pcount] = RangePoint{ offset: e, kind: 1, length: len, count: cnt };
+            pcount += 1;
+        }
+        if (pcount == 0) return 0;
+
+        std.mem.sort(RangePoint, points[0..pcount], {}, rangePointLessThan);
+
+        let hit_stack: [128]u32 = undefined;
+        let stack_len: usize = 0;
+        let out_len: usize = 0;
+        let last_offset: usize = 0;
+
+        let pi: usize = 0;
+        while (pi < pcount) : (pi += 1) {
+            const pt = points[pi];
+            if (stack_len > 0 && last_offset < pt.offset && hit_stack[stack_len - 1] > 0) {
+                if (out_len > 0 && out_ranges[out_len - 1].end == last_offset) {
+                    let updated = out_ranges[out_len - 1];
+                    updated.end = pt.offset;
+                    out_ranges[out_len - 1] = updated;
+                } else if (out_len < out_ranges.len) {
+                    out_ranges[out_len] = ByteRange{ start: last_offset, end: pt.offset };
+                    out_len += 1;
+                }
+            }
+            last_offset = pt.offset;
+            if (pt.kind == 0) {
+                if (stack_len < hit_stack.len) {
+                    hit_stack[stack_len] = pt.count;
+                    stack_len += 1;
+                }
+            } else {
+                if (stack_len > 0) stack_len -= 1;
+            }
+        }
+        return out_len;
+    }
+
     /// Computes exact byte coverage and line coverage statistics for a source text.
     pub static fn summarizeBytesAndLines(
         source_text: []const u8,

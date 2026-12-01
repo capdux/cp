@@ -6,13 +6,11 @@
 
 const std = @import("std");
 import { CdpFrameScanner, ProfilerDomain, CSSDomain } from "cap:cdp";
+import { CoverageEngine, ByteRange } from "cap:test";
 import { PuppeteerError } from "./types";
 import { CDPSession } from "./cdp_session";
 
-pub struct CoverageRange {
-    start: usize = 0,
-    end: usize = 0,
-}
+pub type CoverageRange = ByteRange;
 
 pub struct CoverageEntry {
     url_buf: [512]u8 = undefined,
@@ -67,87 +65,14 @@ pub struct CSSCoverageOptions {
     reset_on_navigation: bool = true,
 }
 
-struct RangePoint {
-    offset: usize = 0,
-    kind: u8 = 0, // 0 = start, 1 = end
-    length: usize = 0,
-    count: usize = 0,
-}
-
-fn pointLessThan(a: RangePoint, b: RangePoint): bool {
-    if (a.offset != b.offset) return a.offset < b.offset;
-    if (a.kind != b.kind) return a.kind > b.kind; // end (1) before start (0)
-    if (a.kind == 0) return a.length > b.length; // longer start first
-    return a.length < b.length; // shorter end first
-}
-
-/// Scanline algorithm matching Puppeteer's convertToDisjointRanges.
+/// Scanline algorithm delegated to cap:test CoverageEngine.
 pub fn convertToDisjointRanges(
     starts: []const usize,
     ends: []const usize,
     counts: []const usize,
     out_ranges: []CoverageRange,
 ): usize {
-    const n = @min(starts.len, @min(ends.len, counts.len));
-    if (n == 0 || out_ranges.len == 0) return 0;
-
-    let points: [256]RangePoint = undefined;
-    let pcount: usize = 0;
-    let i: usize = 0;
-    while (i < n && pcount + 2 <= points.len) : (i += 1) {
-        const s = starts[i];
-        const e = ends[i];
-        if (e <= s) continue;
-        const len = e - s;
-        points[pcount] = RangePoint{ offset: s, kind: 0, length: len, count: counts[i] };
-        pcount += 1;
-        points[pcount] = RangePoint{ offset: e, kind: 1, length: len, count: counts[i] };
-        pcount += 1;
-    }
-    if (pcount == 0) return 0;
-
-    // Insertion sort (small fixed stack buffer, zero heap allocation)
-    let a_idx: usize = 1;
-    while (a_idx < pcount) : (a_idx += 1) {
-        const key = points[a_idx];
-        let j: usize = a_idx;
-        while (j > 0 && pointLessThan(key, points[j - 1])) {
-            points[j] = points[j - 1];
-            j -= 1;
-        }
-        points[j] = key;
-    }
-
-    let hit_stack: [128]usize = undefined;
-    let stack_len: usize = 0;
-    let out_len: usize = 0;
-    let last_offset: usize = 0;
-
-    let pi: usize = 0;
-    while (pi < pcount) : (pi += 1) {
-        const pt = points[pi];
-        if (stack_len > 0 && last_offset < pt.offset && hit_stack[stack_len - 1] > 0) {
-            if (out_len > 0 && out_ranges[out_len - 1].end == last_offset) {
-                let updated = out_ranges[out_len - 1];
-                updated.end = pt.offset;
-                out_ranges[out_len - 1] = updated;
-            } else if (out_len < out_ranges.len) {
-                out_ranges[out_len] = CoverageRange{ start: last_offset, end: pt.offset };
-                out_len += 1;
-            }
-        }
-        last_offset = pt.offset;
-        if (pt.kind == 0) {
-            if (stack_len < hit_stack.len) {
-                hit_stack[stack_len] = pt.count;
-                stack_len += 1;
-            }
-        } else {
-            if (stack_len > 0) stack_len -= 1;
-        }
-    }
-
-    return out_len;
+    return CoverageEngine.convertToDisjointRangesInto(starts, ends, counts, out_ranges);
 }
 
 fn parseLeadingUsize(s: []const u8): usize? {

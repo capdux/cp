@@ -13,6 +13,7 @@ import {
     RuntimeDomain,
     RuntimeEvaluateParams,
 } from "cap:cdp";
+import { FakeClock } from "cap:time/fakeClock";
 import { PlaywrightError } from "./network";
 
 pub enum ClockMode {
@@ -52,41 +53,9 @@ pub struct Clock {
     }
 
     /// Parse human-readable tick durations: "ss", "mm:ss", or "hh:mm:ss" into milliseconds.
+    /// Delegated to cap:time/fakeClock (`FakeClock.parseTicks`).
     pub static fn parseTicks(value: []const u8): i64!PlaywrightError {
-        if (value.len == 0) return 0;
-        let parts: [3]i64 = .{ 0, 0, 0 };
-        let count: usize = 0;
-        let cur: i64 = 0;
-        let has_digit = false;
-
-        for (c of value) {
-            if (c == ':') {
-                if (!has_digit || count >= 2 || cur >= 60) return PlaywrightError.InvalidUrl;
-                parts[count] = cur;
-                count += 1;
-                cur = 0;
-                has_digit = false;
-            } else if (c >= '0' && c <= '9') {
-                cur = cur * 10 + ((c - '0') as i64);
-                has_digit = true;
-            } else {
-                return PlaywrightError.InvalidUrl;
-            }
-        }
-        if (!has_digit) return PlaywrightError.InvalidUrl;
-        if (count > 0 && cur >= 60) return PlaywrightError.InvalidUrl;
-        parts[count] = cur;
-        count += 1;
-
-        let seconds: i64 = 0;
-        if (count == 1) {
-            seconds = parts[0];
-        } else if (count == 2) {
-            seconds = parts[0] * 60 + parts[1];
-        } else {
-            seconds = parts[0] * 3600 + parts[1] * 60 + parts[2];
-        }
-        return seconds * 1000;
+        return FakeClock.parseTicks(value) catch return PlaywrightError.InvalidUrl;
     }
 
     fn dispatchRuntimeEval(*_, expr: []const u8): void!PlaywrightError {

@@ -9,9 +9,12 @@
 const std = @import("std");
 import { Method } from "cap:http/method";
 import { HTTPClient } from "cap:http/client";
+import { MultipartField, MultipartFormData } from "cap:http/urlMatcher";
 import { JSON, JsonValue } from "cap:json";
 import { PlaywrightError, UrlMatcher, findHeaderInJson } from "./network";
 import { Cookie, BrowserContext } from "./context";
+
+export { MultipartField, MultipartFormData } from "cap:http/urlMatcher";
 
 type FetchVec16 = @Vector(16, u8);
 
@@ -71,133 +74,6 @@ pub struct ProxySettings {
         @memcpy(out_buf[0..6], "Basic ");
         const encoded = std.base64.standard.Encoder.encode(out_buf[6 .. 6 + b64_len], raw);
         return out_buf[0 .. 6 + encoded.len];
-    }
-}
-
-pub struct MultipartField {
-    pub name: []const u8 = "",
-    pub value: []const u8 = "",
-    pub filename: []const u8 = "",
-    pub content_type: []const u8 = "",
-}
-
-pub struct MultipartFormData {
-    allocator: std.mem.Allocator = undefined,
-    deinitialized: bool = false,
-    pub boundary: []const u8 = "----PlaywrightCPFormBoundary7MA4YWxkTrZu0gW",
-    pub fields: std.ArrayList(MultipartField) = .empty,
-    owned_strings: std.ArrayList([]u8) = .empty,
-
-    pub static fn init(alloc: std.mem.Allocator): MultipartFormData {
-        return MultipartFormData{
-            allocator: alloc,
-            deinitialized: false,
-            boundary: "----PlaywrightCPFormBoundary7MA4YWxkTrZu0gW",
-            fields: .empty,
-            owned_strings: .empty,
-        };
-    }
-
-    pub static fn initWithBoundary(alloc: std.mem.Allocator, seed: u64): MultipartFormData!PlaywrightError {
-        let form = MultipartFormData.init(alloc);
-        errdefer form.deinit();
-        let b_buf: [64]u8 = undefined;
-        const b = std.fmt.bufPrint(&b_buf, "----PlaywrightCPBoundary{x:0>16}", .{seed}) catch return PlaywrightError.BufferTooSmall;
-        form.boundary = form.intern(b)?;
-        return form;
-    }
-
-    pub fn deinit(*_) {
-        if (_.deinitialized) return;
-        _.deinitialized = true;
-        _.fields.deinit(_.allocator);
-        _.fields = .empty;
-        for (s of _.owned_strings.items) {
-            _.allocator.free(s);
-        }
-        _.owned_strings.deinit(_.allocator);
-        _.owned_strings = .empty;
-    }
-
-    ~init() {
-        _.deinit();
-    }
-
-    fn intern(*_, s: []const u8): ([]const u8)!PlaywrightError {
-        if (s.len == 0) return "";
-        const duped = _.allocator.dupe(u8, s) catch return PlaywrightError.OutOfMemory;
-        _.owned_strings.append(_.allocator, duped) catch {
-            _.allocator.free(duped);
-            return PlaywrightError.OutOfMemory;
-        };
-        return duped;
-    }
-
-    pub fn addField(*_, name: []const u8, value: []const u8): void!PlaywrightError {
-        const n = _.intern(name)?;
-        const v = _.intern(value)?;
-        _.fields.append(_.allocator, MultipartField{
-            name: n,
-            value: v,
-            filename: "",
-            content_type: "",
-        }) catch return PlaywrightError.OutOfMemory;
-    }
-
-    pub fn addFile(
-        *_,
-        name: []const u8,
-        filename: []const u8,
-        content_type: []const u8,
-        data: []const u8,
-    ): void!PlaywrightError {
-        const n = _.intern(name)?;
-        const fn_s = _.intern(filename)?;
-        const ct = _.intern(if (content_type.len > 0) content_type else "application/octet-stream")?;
-        const d = _.intern(data)?;
-        _.fields.append(_.allocator, MultipartField{
-            name: n,
-            value: d,
-            filename: fn_s,
-            content_type: ct,
-        }) catch return PlaywrightError.OutOfMemory;
-    }
-
-    pub fn contentTypeHeader(out_buf: []u8): ([]const u8)!PlaywrightError {
-        return std.fmt.bufPrint(out_buf, "multipart/form-data; boundary={s}", .{_.boundary}) catch return PlaywrightError.BufferTooSmall;
-    }
-
-    /// Encode all text and file fields into RFC 7578 multipart/form-data bytes.
-    pub fn encode(alloc: std.mem.Allocator): ([]u8)!PlaywrightError {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
-
-        for (f of _.fields.items) {
-            out.appendSlice(alloc, "--") catch return PlaywrightError.OutOfMemory;
-            out.appendSlice(alloc, _.boundary) catch return PlaywrightError.OutOfMemory;
-            out.appendSlice(alloc, "\r\nContent-Disposition: form-data; name=\"") catch return PlaywrightError.OutOfMemory;
-            out.appendSlice(alloc, f.name) catch return PlaywrightError.OutOfMemory;
-            out.append(alloc, '"') catch return PlaywrightError.OutOfMemory;
-            if (f.filename.len > 0) {
-                out.appendSlice(alloc, "; filename=\"") catch return PlaywrightError.OutOfMemory;
-                out.appendSlice(alloc, f.filename) catch return PlaywrightError.OutOfMemory;
-                out.append(alloc, '"') catch return PlaywrightError.OutOfMemory;
-            }
-            out.appendSlice(alloc, "\r\n") catch return PlaywrightError.OutOfMemory;
-            if (f.content_type.len > 0) {
-                out.appendSlice(alloc, "Content-Type: ") catch return PlaywrightError.OutOfMemory;
-                out.appendSlice(alloc, f.content_type) catch return PlaywrightError.OutOfMemory;
-                out.appendSlice(alloc, "\r\n") catch return PlaywrightError.OutOfMemory;
-            }
-            out.appendSlice(alloc, "\r\n") catch return PlaywrightError.OutOfMemory;
-            out.appendSlice(alloc, f.value) catch return PlaywrightError.OutOfMemory;
-            out.appendSlice(alloc, "\r\n") catch return PlaywrightError.OutOfMemory;
-        }
-
-        out.appendSlice(alloc, "--") catch return PlaywrightError.OutOfMemory;
-        out.appendSlice(alloc, _.boundary) catch return PlaywrightError.OutOfMemory;
-        out.appendSlice(alloc, "--\r\n") catch return PlaywrightError.OutOfMemory;
-        return out.toOwnedSlice(alloc) catch return PlaywrightError.OutOfMemory;
     }
 }
 
@@ -488,14 +364,14 @@ pub struct APIRequestContext {
 
         // Encode MultipartFormData when provided
         if (mp := opts.multipart) {
-            const encoded = mp.encode(_.allocator)?;
+            const encoded = mp.encode(_.allocator) catch return PlaywrightError.OutOfMemory;
             _.owned_strings.append(_.allocator, encoded) catch {
                 _.allocator.free(encoded);
                 return PlaywrightError.OutOfMemory;
             };
             current_body = encoded;
             let ct_buf: [160]u8 = undefined;
-            const ct = mp.contentTypeHeader(&ct_buf)?;
+            const ct = mp.contentTypeHeader(&ct_buf) catch return PlaywrightError.BufferTooSmall;
             const hdr = std.fmt.allocPrint(_.allocator, "{{\"Content-Type\":\"{s}\"}}", .{ct}) catch return PlaywrightError.OutOfMemory;
             _.owned_strings.append(_.allocator, hdr) catch {
                 _.allocator.free(hdr);
