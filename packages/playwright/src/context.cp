@@ -365,6 +365,7 @@ pub struct BrowserContext {
 
         if (attached_real_session) {
             page_ptr.enableAutoDialogDismiss();
+            page_ptr.enableNetworkRecording();
         }
         if (_.extra_http_headers_json.len > 0 && !std.mem.eql(u8, _.extra_http_headers_json, "{}")) {
             page_ptr.setExtraHTTPHeaders(_.extra_http_headers_json) catch {};

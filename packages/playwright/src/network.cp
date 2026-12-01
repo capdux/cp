@@ -455,7 +455,7 @@ pub struct UrlMatcher {
 
     /// Glob matcher supporting `*` and `**` wildcards against URLs (with SIMD literal fast-path).
     pub static fn matches(pattern: []const u8, url: []const u8): bool {
-        if (pattern.len == 0 || std.mem.eql(u8, pattern, "*") || std.mem.eql(u8, pattern, "**")) {
+        if (pattern.len == 0 || std.mem.eql(u8, pattern, "*") || std.mem.eql(u8, pattern, "**") || std.mem.eql(u8, pattern, "**/*")) {
             return true;
         }
         if (!UrlMatcher.hasWildcardsSimd(pattern)) {

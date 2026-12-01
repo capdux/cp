@@ -298,6 +298,7 @@ pub struct Page {
     pub viewport_height: u32 = 720,
     pub paused: bool = false,
     fetch_enabled: bool = false,
+    network_listener_registered: bool = false,
     dialog_listener_registered: bool = false,
     dialog_handler: DialogHandlerFn? = null,
     dialog_ctx: usize = 0,
@@ -619,22 +620,30 @@ pub struct Page {
 
     pub fn addScriptTag(*_, opts: ScriptTagOptions): ([]const u8)!PlaywrightError {
         if (_.closed) return PlaywrightError.PageClosed;
-        let js_buf: [1536]u8 = undefined;
+        let js_buf: [2048]u8 = undefined;
         const expr = if (opts.url.len > 0)
-            std.fmt.bufPrint(&js_buf, "(() => {{ const s = document.createElement('script'); s.src = '{s}'; if ('{s}') s.type = '{s}'; document.head.appendChild(s); return 'script'; }})()", .{ opts.url, opts.tag_type, opts.tag_type }) catch return PlaywrightError.BufferTooSmall
+            std.fmt.bufPrint(&js_buf, "new Promise((resolve, reject) => {{ let vio = false; const onV = () => {{ vio = true; }}; document.addEventListener('securitypolicyviolation', onV, {{ once: true }}); const s = document.createElement('script'); s.src = '{s}'; if ('{s}') s.type = '{s}'; s.onload = () => {{ document.removeEventListener('securitypolicyviolation', onV); if (vio) reject(new Error('CSP blocked script')); else resolve('script'); }}; s.onerror = () => {{ document.removeEventListener('securitypolicyviolation', onV); reject(new Error('Failed to load script or blocked by CSP')); }}; document.head.appendChild(s); }})", .{ opts.url, opts.tag_type, opts.tag_type }) catch return PlaywrightError.BufferTooSmall
         else
-            std.fmt.bufPrint(&js_buf, "(() => {{ const s = document.createElement('script'); s.textContent = '{s}'; if ('{s}') s.type = '{s}'; document.head.appendChild(s); return 'script'; }})()", .{ opts.content, opts.tag_type, opts.tag_type }) catch return PlaywrightError.BufferTooSmall;
-        return _.evaluate(expr);
+            std.fmt.bufPrint(&js_buf, "new Promise((resolve, reject) => {{ let vio = false; const onV = () => {{ vio = true; }}; document.addEventListener('securitypolicyviolation', onV, {{ once: true }}); const s = document.createElement('script'); s.textContent = '{s}'; if ('{s}') s.type = '{s}'; document.head.appendChild(s); setTimeout(() => {{ document.removeEventListener('securitypolicyviolation', onV); if (vio) reject(new Error('CSP blocked inline script')); else resolve('script'); }}, 0); }})", .{ opts.content, opts.tag_type, opts.tag_type }) catch return PlaywrightError.BufferTooSmall;
+        const res = _.evaluate(expr)?;
+        if (CdpFrameScanner.extractTopLevelField(res, "exceptionDetails", false) != null) {
+            return PlaywrightError.ProtocolError;
+        }
+        return res;
     }
 
     pub fn addStyleTag(*_, opts: StyleTagOptions): ([]const u8)!PlaywrightError {
         if (_.closed) return PlaywrightError.PageClosed;
-        let js_buf: [1536]u8 = undefined;
+        let js_buf: [2048]u8 = undefined;
         const expr = if (opts.url.len > 0)
-            std.fmt.bufPrint(&js_buf, "(() => {{ const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = '{s}'; document.head.appendChild(l); return 'link'; }})()", .{opts.url}) catch return PlaywrightError.BufferTooSmall
+            std.fmt.bufPrint(&js_buf, "new Promise((resolve, reject) => {{ let vio = false; const onV = () => {{ vio = true; }}; document.addEventListener('securitypolicyviolation', onV, {{ once: true }}); const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = '{s}'; l.onload = () => {{ document.removeEventListener('securitypolicyviolation', onV); if (vio) reject(new Error('CSP blocked style')); else resolve('link'); }}; l.onerror = () => {{ document.removeEventListener('securitypolicyviolation', onV); reject(new Error('Failed to load stylesheet or blocked by CSP')); }}; document.head.appendChild(l); }})", .{opts.url}) catch return PlaywrightError.BufferTooSmall
         else
-            std.fmt.bufPrint(&js_buf, "(() => {{ const s = document.createElement('style'); s.textContent = '{s}'; document.head.appendChild(s); return 'style'; }})()", .{opts.content}) catch return PlaywrightError.BufferTooSmall;
-        return _.evaluate(expr);
+            std.fmt.bufPrint(&js_buf, "new Promise((resolve, reject) => {{ let vio = false; const onV = () => {{ vio = true; }}; document.addEventListener('securitypolicyviolation', onV, {{ once: true }}); const s = document.createElement('style'); s.textContent = '{s}'; document.head.appendChild(s); setTimeout(() => {{ document.removeEventListener('securitypolicyviolation', onV); if (vio) reject(new Error('CSP blocked inline style')); else resolve('style'); }}, 0); }})", .{opts.content}) catch return PlaywrightError.BufferTooSmall;
+        const res = _.evaluate(expr)?;
+        if (CdpFrameScanner.extractTopLevelField(res, "exceptionDetails", false) != null) {
+            return PlaywrightError.ProtocolError;
+        }
+        return res;
     }
 
     pub fn exposeBinding(*_, name: []const u8, callback: ExposedBindingFn, ctx: usize): void!PlaywrightError {
@@ -718,19 +727,57 @@ pub struct Page {
         _.setUrlInternal(nav_url);
         _.current_title_len = 0;
 
-        const duped = _.allocator.dupe(u8, target_url) catch return PlaywrightError.OutOfMemory;
+        const duped = _.allocator.dupe(u8, nav_url) catch return PlaywrightError.OutOfMemory;
         _.history.append(_.allocator, duped) catch {
             _.allocator.free(duped);
             return PlaywrightError.OutOfMemory;
         };
         _.history_idx = _.history.items.len - 1;
 
-        return Response{
+        // Ensure navigation request is recorded even for data:/about:blank URLs where Chromium skips Network.requestWillBeSent
+        let has_req_hit = false;
+        for (rq of _.recorded_requests.items) {
+            if (std.mem.eql(u8, rq.url, nav_url)) {
+                has_req_hit = true;
+                break;
+            }
+        }
+        if (!has_req_hit) {
+            _.recorded_requests.append(_.allocator, Request{
+                url: _.cachedUrl(),
+                method: "GET",
+                resource_type: "document",
+                is_navigation_request: true,
+            }) catch {};
+        }
+
+        // Look up real HTTP status / headers captured via Network.responseReceived if available
+        let out_status: i32 = 200;
+        let out_status_text: []const u8 = "OK";
+        let out_headers: []const u8 = "{}";
+        let ri: usize = _.recorded_responses.items.len;
+        while (ri > 0) {
+            ri -= 1;
+            const rec_r = _.recorded_responses.items[ri];
+            if (std.mem.eql(u8, rec_r.url, nav_url) || rec_r.url.len > 0) {
+                out_status = rec_r.status;
+                out_status_text = rec_r.status_text;
+                out_headers = rec_r.headers_json;
+                break;
+            }
+        }
+
+        const out_resp = Response{
             url: _.cachedUrl(),
-            status: 200,
-            status_text: "OK",
-            ok: true,
+            status: out_status,
+            status_text: out_status_text,
+            headers_json: out_headers,
+            ok: out_status >= 200 && out_status < 300,
         };
+        if (_.recorded_responses.items.len == 0) {
+            _.recorded_responses.append(_.allocator, out_resp) catch {};
+        }
+        return out_resp;
     }
 
     pub fn reload(*_): Response!PlaywrightError {
@@ -1173,6 +1220,74 @@ pub struct Page {
         }
     }
 
+    static fn onNetworkRequestWillBeSent(ctx: usize, ev: CdpEvent) {
+        if (ctx == 0) return;
+        const page_ptr: *Page = unsafe { @ptrFromInt(ctx) };
+        if (page_ptr.closed) return;
+        let req_url: []const u8 = "";
+        let req_method: []const u8 = "GET";
+        let req_headers: []const u8 = "{}";
+        let req_post: []const u8 = "";
+        if (req_obj := CdpFrameScanner.extractTopLevelField(ev.params_json, "request", false)) {
+            req_url = CdpFrameScanner.extractTopLevelField(req_obj, "url", true) orelse "";
+            req_method = CdpFrameScanner.extractTopLevelField(req_obj, "method", true) orelse "GET";
+            req_headers = CdpFrameScanner.extractTopLevelField(req_obj, "headers", false) orelse "{}";
+            req_post = CdpFrameScanner.extractTopLevelField(req_obj, "postData", true) orelse "";
+        }
+        const rtype = CdpFrameScanner.extractTopLevelField(ev.params_json, "type", true) orelse "other";
+        if (req_url.len == 0) return;
+        const u_s = page_ptr.intern(req_url) catch return;
+        const m_s = page_ptr.intern(req_method) catch return;
+        const h_s = page_ptr.intern(req_headers) catch return;
+        const p_s = page_ptr.intern(req_post) catch return;
+        const t_s = page_ptr.intern(rtype) catch return;
+        page_ptr.recorded_requests.append(page_ptr.allocator, Request{
+            url: u_s,
+            method: m_s,
+            headers_json: h_s,
+            post_data: p_s,
+            resource_type: t_s,
+            is_navigation_request: std.mem.eql(u8, t_s, "Document"),
+        }) catch {};
+    }
+
+    static fn onNetworkResponseReceived(ctx: usize, ev: CdpEvent) {
+        if (ctx == 0) return;
+        const page_ptr: *Page = unsafe { @ptrFromInt(ctx) };
+        if (page_ptr.closed) return;
+        if (resp_obj := CdpFrameScanner.extractTopLevelField(ev.params_json, "response", false)) {
+            const resp_url = CdpFrameScanner.extractTopLevelField(resp_obj, "url", true) orelse "";
+            if (resp_url.len == 0) return;
+            let status_code: i32 = 200;
+            if (st_str := CdpFrameScanner.extractTopLevelField(resp_obj, "status", false)) {
+                if (st_val := CdpFrameScanner.parseFastI64(st_str)) {
+                    status_code = st_val as i32;
+                }
+            }
+            const st_txt = CdpFrameScanner.extractTopLevelField(resp_obj, "statusText", true) orelse "OK";
+            const hdrs = CdpFrameScanner.extractTopLevelField(resp_obj, "headers", false) orelse "{}";
+            const u_s = page_ptr.intern(resp_url) catch return;
+            const s_s = page_ptr.intern(st_txt) catch return;
+            const h_s = page_ptr.intern(hdrs) catch return;
+            page_ptr.recorded_responses.append(page_ptr.allocator, Response{
+                url: u_s,
+                status: status_code,
+                status_text: s_s,
+                headers_json: h_s,
+                ok: status_code >= 200 && status_code < 300,
+            }) catch {};
+        }
+    }
+
+    pub fn enableNetworkRecording(*_) {
+        if (_.network_listener_registered || _.closed || _.endpoint.state != CdpConnectionState.Connected) return;
+        _.network_listener_registered = true;
+        _.endpoint.onEvent("Network.requestWillBeSent", _.session_id, Page.onNetworkRequestWillBeSent, unsafe { @intFromPtr(_) }) catch {};
+        _.endpoint.onEvent("Network.responseReceived", _.session_id, Page.onNetworkResponseReceived, unsafe { @intFromPtr(_) }) catch {};
+        const _ne = _.sendCdp("Network.enable", "{}") catch "";
+        * = _ne;
+    }
+
     static fn onFetchRequestPaused(ctx: usize, ev: CdpEvent) {
         if (ctx == 0) return;
         const page_ptr: *Page = unsafe { @ptrFromInt(ctx) };
@@ -1180,14 +1295,22 @@ pub struct Page {
         const req_id = CdpFrameScanner.extractTopLevelField(ev.params_json, "requestId", true) orelse return;
         let req_url: []const u8 = "";
         let req_method: []const u8 = "GET";
+        let req_headers: []const u8 = "{}";
+        let req_post: []const u8 = "";
         if (req_obj := CdpFrameScanner.extractTopLevelField(ev.params_json, "request", false)) {
             req_url = CdpFrameScanner.extractTopLevelField(req_obj, "url", true) orelse "";
             req_method = CdpFrameScanner.extractTopLevelField(req_obj, "method", true) orelse "GET";
+            req_headers = CdpFrameScanner.extractTopLevelField(req_obj, "headers", false) orelse "{}";
+            req_post = CdpFrameScanner.extractTopLevelField(req_obj, "postData", true) orelse "";
         }
+        const rtype = CdpFrameScanner.extractTopLevelField(ev.params_json, "resourceType", true) orelse "other";
         let rt = Route{
             request: Request{
                 url: req_url,
                 method: req_method,
+                headers_json: req_headers,
+                post_data: req_post,
+                resource_type: rtype,
             },
         };
         const handled = page_ptr.dispatchRoute(&rt);

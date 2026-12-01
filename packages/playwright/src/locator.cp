@@ -185,6 +185,275 @@ pub struct LocatorOptions {
     has_not_text: []const u8 = "",
 }
 
+fn appendRaw(out_buf: []u8, pos: *usize, s: []const u8): void!PlaywrightError {
+    if (pos.* + s.len > out_buf.len) return PlaywrightError.BufferTooSmall;
+    @memcpy(out_buf[pos.* .. pos.* + s.len], s);
+    pos.* += s.len;
+}
+
+fn trimAscii(s: []const u8): []const u8 {
+    let start: usize = 0;
+    let end: usize = s.len;
+    while (start < end && (s[start] == ' ' || s[start] == '\t' || s[start] == '\n' || s[start] == '\r')) : (start += 1) {}
+    while (end > start && (s[end - 1] == ' ' || s[end - 1] == '\t' || s[end - 1] == '\n' || s[end - 1] == '\r')) : (end -= 1) {}
+    return s[start..end];
+}
+
+fn unescapeQuoted(src: []const u8, quote: u8, out_buf: []u8): ([]const u8)!PlaywrightError {
+    let pos: usize = 0;
+    let i: usize = 0;
+    while (i < src.len) : (i += 1) {
+        if (src[i] == '\\' && i + 1 < src.len) {
+            const nxt = src[i + 1];
+            if (nxt == quote || nxt == '\\') {
+                if (pos + 1 > out_buf.len) return PlaywrightError.BufferTooSmall;
+                out_buf[pos] = nxt;
+                pos += 1;
+                i += 1;
+                continue;
+            }
+        }
+        if (pos + 1 > out_buf.len) return PlaywrightError.BufferTooSmall;
+        out_buf[pos] = src[i];
+        pos += 1;
+    }
+    return out_buf[0..pos];
+}
+
+fn splitChainSegments(selector: []const u8, out_segs: *[16][]const u8): usize {
+    let count: usize = 0;
+    let seg_start: usize = 0;
+    let in_single: bool = false;
+    let in_double: bool = false;
+    let escaped: bool = false;
+    let paren_depth: usize = 0;
+    let bracket_depth: usize = 0;
+    let i: usize = 0;
+    while (i < selector.len) : (i += 1) {
+        const b = selector[i];
+        if (escaped) {
+            escaped = false;
+            continue;
+        }
+        if (b == '\\' && (in_single || in_double)) {
+            escaped = true;
+            continue;
+        }
+        if (in_single) {
+            if (b == '\'') in_single = false;
+            continue;
+        }
+        if (in_double) {
+            if (b == '"') in_double = false;
+            continue;
+        }
+        if (b == '\'') {
+            in_single = true;
+            continue;
+        }
+        if (b == '"') {
+            in_double = true;
+            continue;
+        }
+        if (b == '(') {
+            paren_depth += 1;
+            continue;
+        }
+        if (b == ')' && paren_depth > 0) {
+            paren_depth -= 1;
+            continue;
+        }
+        if (b == '[') {
+            bracket_depth += 1;
+            continue;
+        }
+        if (b == ']' && bracket_depth > 0) {
+            bracket_depth -= 1;
+            continue;
+        }
+        if (paren_depth == 0 && bracket_depth == 0 && b == '>' && i + 1 < selector.len && selector[i + 1] == '>') {
+            const part = trimAscii(selector[seg_start..i]);
+            if (part.len > 0 && count < 16) {
+                out_segs.*[count] = part;
+                count += 1;
+            }
+            i += 1;
+            seg_start = i + 1;
+        }
+    }
+    if (seg_start <= selector.len) {
+        const tail = trimAscii(selector[seg_start..]);
+        if (tail.len > 0 && count < 16) {
+            out_segs.*[count] = tail;
+            count += 1;
+        }
+    }
+    return count;
+}
+
+fn findTopLevelSubstr(haystack: []const u8, needle: []const u8): usize? {
+    if (needle.len == 0 || needle.len > haystack.len) return null;
+    let in_single: bool = false;
+    let in_double: bool = false;
+    let escaped: bool = false;
+    let i: usize = 0;
+    while (i + needle.len <= haystack.len) : (i += 1) {
+        const b = haystack[i];
+        if (escaped) {
+            escaped = false;
+            continue;
+        }
+        if (b == '\\' && (in_single || in_double)) {
+            escaped = true;
+            continue;
+        }
+        if (in_single) {
+            if (b == '\'') in_single = false;
+            continue;
+        }
+        if (in_double) {
+            if (b == '"') in_double = false;
+            continue;
+        }
+        if (b == '\'') {
+            in_single = true;
+            continue;
+        }
+        if (b == '"') {
+            in_double = true;
+            continue;
+        }
+        if (std.mem.eql(u8, haystack[i .. i + needle.len], needle)) {
+            return i;
+        }
+    }
+    return null;
+}
+
+fn findMatchingParen(s: []const u8, open_idx: usize): usize? {
+    if (open_idx >= s.len || s[open_idx] != '(') return null;
+    let depth: usize = 0;
+    let in_single: bool = false;
+    let in_double: bool = false;
+    let escaped: bool = false;
+    let i: usize = open_idx;
+    while (i < s.len) : (i += 1) {
+        const b = s[i];
+        if (escaped) {
+            escaped = false;
+            continue;
+        }
+        if (b == '\\' && (in_single || in_double)) {
+            escaped = true;
+            continue;
+        }
+        if (in_single) {
+            if (b == '\'') in_single = false;
+            continue;
+        }
+        if (in_double) {
+            if (b == '"') in_double = false;
+            continue;
+        }
+        if (b == '\'') {
+            in_single = true;
+            continue;
+        }
+        if (b == '"') {
+            in_double = true;
+            continue;
+        }
+        if (b == '(') {
+            depth += 1;
+        } else if (b == ')') {
+            if (depth == 0) return null;
+            depth -= 1;
+            if (depth == 0) return i;
+        }
+    }
+    return null;
+}
+
+fn findLastTopLevelComma(s: []const u8): usize? {
+    let found: usize? = null;
+    let paren_depth: usize = 0;
+    let bracket_depth: usize = 0;
+    let in_single: bool = false;
+    let in_double: bool = false;
+    let escaped: bool = false;
+    let i: usize = 0;
+    while (i < s.len) : (i += 1) {
+        const b = s[i];
+        if (escaped) {
+            escaped = false;
+            continue;
+        }
+        if (b == '\\' && (in_single || in_double)) {
+            escaped = true;
+            continue;
+        }
+        if (in_single) {
+            if (b == '\'') in_single = false;
+            continue;
+        }
+        if (in_double) {
+            if (b == '"') in_double = false;
+            continue;
+        }
+        if (b == '\'') {
+            in_single = true;
+            continue;
+        }
+        if (b == '"') {
+            in_double = true;
+            continue;
+        }
+        if (b == '(') {
+            paren_depth += 1;
+        } else if (b == ')' && paren_depth > 0) {
+            paren_depth -= 1;
+        } else if (b == '[') {
+            bracket_depth += 1;
+        } else if (b == ']' && bracket_depth > 0) {
+            bracket_depth -= 1;
+        } else if (b == ',' && paren_depth == 0 && bracket_depth == 0) {
+            found = i;
+        }
+    }
+    return found;
+}
+
+fn parseSignedInt(s: []const u8): i64? {
+    const trimmed = trimAscii(s);
+    if (trimmed.len == 0) return null;
+    let idx: usize = 0;
+    let neg: bool = false;
+    if (trimmed[0] == '-') {
+        neg = true;
+        idx = 1;
+    } else if (trimmed[0] == '+') {
+        idx = 1;
+    }
+    if (idx >= trimmed.len) return null;
+    let acc: i64 = 0;
+    while (idx < trimmed.len) : (idx += 1) {
+        const b = trimmed[idx];
+        if (b < '0' || b > '9') return null;
+        acc = acc * 10 + ((b - '0') as i64);
+    }
+    return if (neg) -acc else acc;
+}
+
+fn extractQuotedText(raw: []const u8, out_buf: []u8): ([]const u8)!PlaywrightError {
+    const trimmed = trimAscii(raw);
+    if (trimmed.len >= 2 && ((trimmed[0] == '"' && trimmed[trimmed.len - 1] == '"') || (trimmed[0] == '\'' && trimmed[trimmed.len - 1] == '\''))) {
+        return unescapeQuoted(trimmed[1 .. trimmed.len - 1], trimmed[0], out_buf);
+    }
+    if (trimmed.len > out_buf.len) return PlaywrightError.BufferTooSmall;
+    @memcpy(out_buf[0..trimmed.len], trimmed);
+    return out_buf[0..trimmed.len];
+}
+
 pub struct SelectorCompiler {
     pub static fn compileRole(role: []const u8, opts: ByRoleOptions, out_buf: []u8): ([]const u8)!PlaywrightError {
         let pos: usize = 0;
@@ -239,28 +508,320 @@ pub struct SelectorCompiler {
         return std.fmt.bufPrint(out_buf, "{s} >> {s}", .{ base, sub }) catch return PlaywrightError.BufferTooSmall;
     }
 
-    /// Compile a Playwright selector into a DOM query expression for Runtime.evaluate.
+    static fn isSimpleCssSegment(seg: []const u8): bool {
+        if (seg.len == 0) return false;
+        if (std.mem.startsWith(u8, seg, "internal:")) return false;
+        if (std.mem.startsWith(u8, seg, "text=")) return false;
+        if (std.mem.startsWith(u8, seg, "xpath=")) return false;
+        if (std.mem.startsWith(u8, seg, "//")) return false;
+        if (std.mem.startsWith(u8, seg, "nth=")) return false;
+        if (std.mem.startsWith(u8, seg, ":nth-match(")) return false;
+        if (std.mem.startsWith(u8, seg, "css=")) return true;
+        if (findTopLevelSubstr(seg, ":has-text(") != null) return false;
+        return true;
+    }
+
+    static fn emitSegmentMatchesJs(seg_raw: []const u8, root_expr: []const u8, out_buf: []u8, pos: *usize): void!PlaywrightError {
+        const seg = trimAscii(seg_raw);
+        if (seg.len == 0) {
+            appendRaw(out_buf, pos, "[]")?;
+            return;
+        }
+
+        let tmp_buf: [1024]u8 = undefined;
+        let esc_buf: [1024]u8 = undefined;
+
+        // 1. :nth-match(<inner>, <1-based-index>)
+        if (std.mem.startsWith(u8, seg, ":nth-match(") && seg[seg.len - 1] == ')') {
+            const inside = seg[11 .. seg.len - 1];
+            if (comma_idx := findLastTopLevelComma(inside)) {
+                const inner_sel = trimAscii(inside[0..comma_idx]);
+                const idx_str = trimAscii(inside[comma_idx + 1 ..]);
+                if (n_val := parseSignedInt(idx_str)) {
+                    if (n_val <= 0) {
+                        appendRaw(out_buf, pos, "[]")?;
+                        return;
+                    }
+                    const zero_idx = n_val - 1;
+                    let idx_buf: [32]u8 = undefined;
+                    const idx_s = std.fmt.bufPrint(&idx_buf, "{d}", .{zero_idx}) catch return PlaywrightError.BufferTooSmall;
+                    appendRaw(out_buf, pos, "((a)=>a[")?;
+                    appendRaw(out_buf, pos, idx_s)?;
+                    appendRaw(out_buf, pos, "]?[a[")?;
+                    appendRaw(out_buf, pos, idx_s)?;
+                    appendRaw(out_buf, pos, "]]:[])(")?;
+                    SelectorCompiler.emitSegmentMatchesJs(inner_sel, root_expr, out_buf, pos)?;
+                    appendRaw(out_buf, pos, ")")?;
+                    return;
+                }
+            }
+        }
+
+        // 2. css=<selector>
+        if (std.mem.startsWith(u8, seg, "css=")) {
+            const css_sel = trimAscii(seg[4..]);
+            const esc = escapeJsSingleQuoted(css_sel, &esc_buf)?;
+            appendRaw(out_buf, pos, "Array.from(")?;
+            appendRaw(out_buf, pos, root_expr)?;
+            appendRaw(out_buf, pos, ".querySelectorAll('")?;
+            appendRaw(out_buf, pos, esc)?;
+            appendRaw(out_buf, pos, "'))")?;
+            return;
+        }
+
+        // 3. text=<txt> (quoted exact match vs unquoted case-insensitive substring match)
+        if (std.mem.startsWith(u8, seg, "text=")) {
+            const raw_txt = trimAscii(seg[5..]);
+            if (raw_txt.len == 0) {
+                appendRaw(out_buf, pos, "[]")?;
+                return;
+            }
+            const is_quoted = raw_txt.len >= 2 && ((raw_txt[0] == '"' && raw_txt[raw_txt.len - 1] == '"') || (raw_txt[0] == '\'' && raw_txt[raw_txt.len - 1] == '\''));
+            const needle = extractQuotedText(raw_txt, &tmp_buf)?;
+            const esc = escapeJsSingleQuoted(needle, &esc_buf)?;
+            appendRaw(out_buf, pos, "((r)=>{const m=e=>")?;
+            if (is_quoted) {
+                appendRaw(out_buf, pos, "(e.textContent||'').trim()==='")?;
+                appendRaw(out_buf, pos, esc)?;
+                appendRaw(out_buf, pos, "'")?;
+            } else {
+                appendRaw(out_buf, pos, "(e.textContent||'').toLowerCase().includes('")?;
+                appendRaw(out_buf, pos, esc)?;
+                appendRaw(out_buf, pos, "'.toLowerCase())")?;
+            }
+            appendRaw(out_buf, pos, ";return Array.from(r.querySelectorAll('*')).filter(e=>e.tagName!=='SCRIPT'&&e.tagName!=='STYLE'&&m(e)&&!Array.from(e.children).some(m));})(")?;
+            appendRaw(out_buf, pos, root_expr)?;
+            appendRaw(out_buf, pos, ")")?;
+            return;
+        }
+
+        // 4. xpath=<expr> or //...
+        if (std.mem.startsWith(u8, seg, "xpath=") || std.mem.startsWith(u8, seg, "//")) {
+            const xp = if (std.mem.startsWith(u8, seg, "xpath=")) trimAscii(seg[6..]) else seg;
+            const esc = escapeJsSingleQuoted(xp, &esc_buf)?;
+            appendRaw(out_buf, pos, "((r)=>{const s=document.evaluate('")?;
+            appendRaw(out_buf, pos, esc)?;
+            appendRaw(out_buf, pos, "',r,null,XPathResult.ORDERED_NODE_SNAPSHOT_TYPE,null),a=[];for(let i=0;i<s.snapshotLength;i++)a.push(s.snapshotItem(i));return a;})(")?;
+            appendRaw(out_buf, pos, root_expr)?;
+            appendRaw(out_buf, pos, ")")?;
+            return;
+        }
+
+        // 5. internal:testid=[data-testid="..."]
+        if (std.mem.startsWith(u8, seg, "internal:testid=[data-testid=\"") && seg.len > 32) {
+            const inner = seg[30 .. seg.len - 2];
+            const esc = escapeJsSingleQuoted(inner, &esc_buf)?;
+            appendRaw(out_buf, pos, "Array.from(")?;
+            appendRaw(out_buf, pos, root_expr)?;
+            appendRaw(out_buf, pos, ".querySelectorAll('[data-testid=\"")?;
+            appendRaw(out_buf, pos, esc)?;
+            appendRaw(out_buf, pos, "\"]'))")?;
+            return;
+        }
+
+        // 6. internal:* (role, text, label, attr, etc.)
+        if (std.mem.startsWith(u8, seg, "internal:")) {
+            const esc = escapeJsSingleQuoted(seg, &esc_buf)?;
+            appendRaw(out_buf, pos, "((x)=>x?(Array.isArray(x)?x:[x]):[])(window.__pwResolve?window.__pwResolve('")?;
+            appendRaw(out_buf, pos, esc)?;
+            appendRaw(out_buf, pos, "',")?;
+            appendRaw(out_buf, pos, root_expr)?;
+            appendRaw(out_buf, pos, "):null)")?;
+            return;
+        }
+
+        // 7. <base>:has-text("...") / <base>:has-text('...')
+        if (ht_idx := findTopLevelSubstr(seg, ":has-text(")) {
+            const open_idx = ht_idx + 9;
+            if (close_idx := findMatchingParen(seg, open_idx)) {
+                const base_raw = trimAscii(seg[0..ht_idx]);
+                const base_sel: []const u8 = if (base_raw.len > 0) base_raw else "*";
+                const arg_raw = seg[open_idx + 1 .. close_idx];
+                const needle = extractQuotedText(arg_raw, &tmp_buf)?;
+                let base_esc_buf: [512]u8 = undefined;
+                const esc_base = escapeJsSingleQuoted(base_sel, &base_esc_buf)?;
+                const esc_needle = escapeJsSingleQuoted(needle, &esc_buf)?;
+                appendRaw(out_buf, pos, "Array.from(")?;
+                appendRaw(out_buf, pos, root_expr)?;
+                appendRaw(out_buf, pos, ".querySelectorAll('")?;
+                appendRaw(out_buf, pos, esc_base)?;
+                appendRaw(out_buf, pos, "')).filter(e=>(e.textContent||'').toLowerCase().includes('")?;
+                appendRaw(out_buf, pos, esc_needle)?;
+                appendRaw(out_buf, pos, "'.toLowerCase()))")?;
+                return;
+            }
+        }
+
+        // 8. Standard CSS selector
+        const esc = escapeJsSingleQuoted(seg, &esc_buf)?;
+        appendRaw(out_buf, pos, "Array.from(")?;
+        appendRaw(out_buf, pos, root_expr)?;
+        appendRaw(out_buf, pos, ".querySelectorAll('")?;
+        appendRaw(out_buf, pos, esc)?;
+        appendRaw(out_buf, pos, "'))")?;
+    }
+
+    static fn emitChainStepJs(seg_raw: []const u8, out_buf: []u8, pos: *usize): void!PlaywrightError {
+        const seg = trimAscii(seg_raw);
+        if (seg.len == 0) return;
+
+        // Index step: nth=<k> (supports 0-based and negative indices like nth=-1)
+        if (std.mem.startsWith(u8, seg, "nth=")) {
+            if (n_val := parseSignedInt(seg[4..])) {
+                let idx_buf: [32]u8 = undefined;
+                if (n_val >= 0) {
+                    const idx_s = std.fmt.bufPrint(&idx_buf, "{d}", .{n_val}) catch return PlaywrightError.BufferTooSmall;
+                    appendRaw(out_buf, pos, "cur=cur[")?;
+                    appendRaw(out_buf, pos, idx_s)?;
+                    appendRaw(out_buf, pos, "]?[cur[")?;
+                    appendRaw(out_buf, pos, idx_s)?;
+                    appendRaw(out_buf, pos, "]]:[];")?;
+                } else {
+                    const idx_s = std.fmt.bufPrint(&idx_buf, "{d}", .{n_val}) catch return PlaywrightError.BufferTooSmall;
+                    appendRaw(out_buf, pos, "cur=cur[cur.length+(")?;
+                    appendRaw(out_buf, pos, idx_s)?;
+                    appendRaw(out_buf, pos, ")]?[cur[cur.length+(")?;
+                    appendRaw(out_buf, pos, idx_s)?;
+                    appendRaw(out_buf, pos, ")]]:[];")?;
+                }
+                return;
+            }
+        }
+
+        // Filter steps produced by Locator.filter()
+        if (std.mem.startsWith(u8, seg, "internal:has-text=")) {
+            let tmp_buf: [512]u8 = undefined;
+            let esc_buf: [1024]u8 = undefined;
+            const needle = extractQuotedText(seg[18..], &tmp_buf)?;
+            const esc = escapeJsSingleQuoted(needle, &esc_buf)?;
+            appendRaw(out_buf, pos, "cur=cur.filter(e=>(e.textContent||'').toLowerCase().includes('")?;
+            appendRaw(out_buf, pos, esc)?;
+            appendRaw(out_buf, pos, "'.toLowerCase()));")?;
+            return;
+        }
+        if (std.mem.startsWith(u8, seg, "internal:has-not-text=")) {
+            let tmp_buf: [512]u8 = undefined;
+            let esc_buf: [1024]u8 = undefined;
+            const needle = extractQuotedText(seg[22..], &tmp_buf)?;
+            const esc = escapeJsSingleQuoted(needle, &esc_buf)?;
+            appendRaw(out_buf, pos, "cur=cur.filter(e=>!(e.textContent||'').toLowerCase().includes('")?;
+            appendRaw(out_buf, pos, esc)?;
+            appendRaw(out_buf, pos, "'.toLowerCase()));")?;
+            return;
+        }
+
+        // General descendant query step from each current root
+        appendRaw(out_buf, pos, "{const n=[];for(const r of cur){for(const x of ")?;
+        SelectorCompiler.emitSegmentMatchesJs(seg, "r", out_buf, pos)?;
+        appendRaw(out_buf, pos, "){if(!n.includes(x))n.push(x);}}cur=n;}")?;
+    }
+
+    /// Compile a Playwright selector into a DOM query-all expression (`els` array) for Runtime.evaluate.
+    pub static fn toJsQueryAllExpression(selector: []const u8, action_js: []const u8, out_buf: []u8): ([]const u8)!PlaywrightError {
+        let segs: [16][]const u8 = undefined;
+        const seg_count = splitChainSegments(selector, &segs);
+        let pos: usize = 0;
+
+        if (seg_count == 0) {
+            appendRaw(out_buf, &pos, "(() => { const els = []; ")?;
+            appendRaw(out_buf, &pos, action_js)?;
+            appendRaw(out_buf, &pos, " })()")?;
+            return out_buf[0..pos];
+        }
+
+        if (seg_count == 1 && !std.mem.startsWith(u8, segs[0], "nth=")) {
+            appendRaw(out_buf, &pos, "(() => { const els = ")?;
+            SelectorCompiler.emitSegmentMatchesJs(segs[0], "document", out_buf, &pos)?;
+            appendRaw(out_buf, &pos, "; ")?;
+            appendRaw(out_buf, &pos, action_js)?;
+            appendRaw(out_buf, &pos, " })()")?;
+            return out_buf[0..pos];
+        }
+
+        appendRaw(out_buf, &pos, "(() => { let cur = [document]; ")?;
+        let i: usize = 0;
+        while (i < seg_count) : (i += 1) {
+            SelectorCompiler.emitChainStepJs(segs[i], out_buf, &pos)?;
+        }
+        appendRaw(out_buf, &pos, " const els = cur; ")?;
+        appendRaw(out_buf, &pos, action_js)?;
+        appendRaw(out_buf, &pos, " })()")?;
+        return out_buf[0..pos];
+    }
+
+    /// Compile a Playwright selector into a DOM query expression (`el` first match) for Runtime.evaluate.
     pub static fn toJsQueryExpression(selector: []const u8, action_js: []const u8, out_buf: []u8): ([]const u8)!PlaywrightError {
-        if (std.mem.startsWith(u8, selector, "internal:testid=[data-testid=\"") && selector.len > 32) {
-            const inner = selector[30 .. selector.len - 2];
-            return std.fmt.bufPrint(
-                out_buf,
-                "(() => {{ const el = document.querySelector('[data-testid=\"{s}\"]'); {s} }})()",
-                .{ inner, action_js },
-            ) catch return PlaywrightError.BufferTooSmall;
+        let segs: [16][]const u8 = undefined;
+        const seg_count = splitChainSegments(selector, &segs);
+        let pos: usize = 0;
+
+        if (seg_count == 0) {
+            appendRaw(out_buf, &pos, "(() => { const el = null; ")?;
+            appendRaw(out_buf, &pos, action_js)?;
+            appendRaw(out_buf, &pos, " })()")?;
+            return out_buf[0..pos];
         }
-        if (std.mem.startsWith(u8, selector, "internal:")) {
-            return std.fmt.bufPrint(
-                out_buf,
-                "(() => {{ const el = window.__pwResolve ? window.__pwResolve('{s}') : null; {s} }})()",
-                .{ selector, action_js },
-            ) catch return PlaywrightError.BufferTooSmall;
+
+        if (seg_count == 1) {
+            const seg = segs[0];
+            let esc_buf: [1024]u8 = undefined;
+
+            // Fast path: internal:testid=[data-testid="..."]
+            if (std.mem.startsWith(u8, seg, "internal:testid=[data-testid=\"") && seg.len > 32) {
+                const inner = seg[30 .. seg.len - 2];
+                const esc = escapeJsSingleQuoted(inner, &esc_buf)?;
+                appendRaw(out_buf, &pos, "(() => { const el = document.querySelector('[data-testid=\"")?;
+                appendRaw(out_buf, &pos, esc)?;
+                appendRaw(out_buf, &pos, "\"]'); ")?;
+                appendRaw(out_buf, &pos, action_js)?;
+                appendRaw(out_buf, &pos, " })()")?;
+                return out_buf[0..pos];
+            }
+
+            // Fast path: internal:* (100% backwards compatible with window.__pwResolve)
+            if (std.mem.startsWith(u8, seg, "internal:")) {
+                const esc = escapeJsSingleQuoted(seg, &esc_buf)?;
+                appendRaw(out_buf, &pos, "(() => { const el = window.__pwResolve ? window.__pwResolve('")?;
+                appendRaw(out_buf, &pos, esc)?;
+                appendRaw(out_buf, &pos, "') : null; ")?;
+                appendRaw(out_buf, &pos, action_js)?;
+                appendRaw(out_buf, &pos, " })()")?;
+                return out_buf[0..pos];
+            }
+
+            // Fast path: pure CSS or css=<sel>
+            if (SelectorCompiler.isSimpleCssSegment(seg)) {
+                const css_sel = if (std.mem.startsWith(u8, seg, "css=")) trimAscii(seg[4..]) else seg;
+                const esc = escapeJsSingleQuoted(css_sel, &esc_buf)?;
+                appendRaw(out_buf, &pos, "(() => { const el = document.querySelector('")?;
+                appendRaw(out_buf, &pos, esc)?;
+                appendRaw(out_buf, &pos, "'); ")?;
+                appendRaw(out_buf, &pos, action_js)?;
+                appendRaw(out_buf, &pos, " })()")?;
+                return out_buf[0..pos];
+            }
+
+            // Single extended segment (text=, xpath=, //, :has-text, :nth-match)
+            if (!std.mem.startsWith(u8, seg, "nth=")) {
+                appendRaw(out_buf, &pos, "(() => { const el = (")?;
+                SelectorCompiler.emitSegmentMatchesJs(seg, "document", out_buf, &pos)?;
+                appendRaw(out_buf, &pos, ")[0] || null; ")?;
+                appendRaw(out_buf, &pos, action_js)?;
+                appendRaw(out_buf, &pos, " })()")?;
+                return out_buf[0..pos];
+            }
         }
-        return std.fmt.bufPrint(
-            out_buf,
-            "(() => {{ const el = document.querySelector('{s}'); {s} }})()",
-            .{ selector, action_js },
-        ) catch return PlaywrightError.BufferTooSmall;
+
+        // Chained selector (`>>`) or filter/nth selector
+        appendRaw(out_buf, &pos, "(() => { let cur = [document]; ")?;
+        let i: usize = 0;
+        while (i < seg_count) : (i += 1) {
+            SelectorCompiler.emitChainStepJs(segs[i], out_buf, &pos)?;
+        }
+        appendRaw(out_buf, &pos, " const el = cur[0] || null; ")?;
+        appendRaw(out_buf, &pos, action_js)?;
+        appendRaw(out_buf, &pos, " })()")?;
+        return out_buf[0..pos];
     }
 }
 
@@ -530,11 +1091,13 @@ pub struct Locator {
 
     pub fn selectOption(value: []const u8): void!PlaywrightError {
         _.waitFor(.{ state: WaitForState.Visible, timeout_ms: _.default_timeout_ms })?;
-        let action_buf: [512]u8 = undefined;
+        let escaped_buf: [512]u8 = undefined;
+        const escaped_val = escapeJsSingleQuoted(value, &escaped_buf)?;
+        let action_buf: [768]u8 = undefined;
         const action = std.fmt.bufPrint(
             &action_buf,
             "if (!el) return false; el.value = '{s}'; el.dispatchEvent(new Event('change', {{bubbles:true}})); return true;",
-            .{value},
+            .{escaped_val},
         ) catch return PlaywrightError.BufferTooSmall;
         const res = _.evalSelectorAction(action)?;
         * = res;
@@ -561,11 +1124,13 @@ pub struct Locator {
     }
 
     pub fn getAttribute(alloc: std.mem.Allocator, name: []const u8): (([]u8)?)!PlaywrightError {
-        let action_buf: [256]u8 = undefined;
+        let escaped_buf: [256]u8 = undefined;
+        const escaped_name = escapeJsSingleQuoted(name, &escaped_buf)?;
+        let action_buf: [384]u8 = undefined;
         const action = std.fmt.bufPrint(
             &action_buf,
             "return el ? el.getAttribute('{s}') : null;",
-            .{name},
+            .{escaped_name},
         ) catch return PlaywrightError.BufferTooSmall;
         const res = _.evalSelectorAction(action)?;
         if (result_obj := CdpFrameScanner.extractTopLevelField(res, "result", false)) {
@@ -602,25 +1167,11 @@ pub struct Locator {
         const sel = _.selector();
         if (sel.len == 0) return 0;
 
-        let js_buf: [1536]u8 = undefined;
-        let expr: []const u8 = "";
-        if (std.mem.startsWith(u8, sel, "text=")) {
-            const needle = sel[5..];
-            expr = std.fmt.bufPrint(
-                &js_buf,
-                "(() => {{ let c = 0; for (const el of document.querySelectorAll('*')) {{ if ((el.innerText || '').includes('{s}')) c++; }} return c; }})()",
-                .{needle},
-            ) catch return PlaywrightError.BufferTooSmall;
-        } else {
-            expr = std.fmt.bufPrint(
-                &js_buf,
-                "(() => {{ return document.querySelectorAll('{s}').length; }})()",
-                .{sel},
-            ) catch return PlaywrightError.BufferTooSmall;
-        }
+        let js_buf: [4096]u8 = undefined;
+        const expr = SelectorCompiler.toJsQueryAllExpression(sel, "return els.length;", &js_buf)?;
 
-        let params_buf: [2048]u8 = undefined;
-        let frame_buf: [2560]u8 = undefined;
+        let params_buf: [6144]u8 = undefined;
+        let frame_buf: [8192]u8 = undefined;
         const req = RuntimeDomain.evaluate(
             _.endpoint.next_id,
             _.session_id,
