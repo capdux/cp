@@ -501,10 +501,43 @@ pub struct ElementHandle {
 
     pub fn clickWithOptions(opts: ActionabilityOptions): void!PlaywrightError {
         if (!opts.force) {
-            const vis = _.isVisible()?;
-            if (!vis) return PlaywrightError.Timeout;
-            const en = _.isEnabled()?;
-            if (!en) return PlaywrightError.Timeout;
+            const alloc = std.heap.page_allocator;
+            const check_js = "async el => {"
+                ++ "if (!el || !el.isConnected) return 'DETACHED';"
+                ++ "const st = getComputedStyle(el);"
+                ++ "if (st.visibility === 'hidden' || st.display === 'none') return 'HIDDEN';"
+                ++ "const r1 = el.getBoundingClientRect();"
+                ++ "if (r1.width <= 0 || r1.height <= 0) return 'HIDDEN';"
+                ++ "if (el.disabled || el.getAttribute('aria-disabled') === 'true') return 'DISABLED';"
+                ++ "if (typeof el.scrollIntoView === 'function') el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });"
+                ++ "await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));"
+                ++ "if (!el.isConnected) return 'DETACHED';"
+                ++ "const r2 = el.getBoundingClientRect();"
+                ++ "if (Math.abs(r2.x - r1.x) > 0.5 || Math.abs(r2.y - r1.y) > 0.5 || Math.abs(r2.width - r1.width) > 0.5 || Math.abs(r2.height - r1.height) > 0.5) return 'UNSTABLE';"
+                ++ "const cx = r2.left + r2.width / 2; const cy = r2.top + r2.height / 2;"
+                ++ "const hit = document.elementFromPoint(cx, cy);"
+                ++ "if (!hit || (hit !== el && !el.contains(hit))) return 'OBSTRUCTED';"
+                ++ "return 'OK';"
+                ++ "}";
+            let elapsed_ms: u32 = 0;
+            while (true) {
+                const res = _.handle.evaluate(alloc, check_js)?;
+                const ok = std.mem.eql(u8, res, "OK");
+                alloc.free(res);
+                if (ok) break;
+                if (elapsed_ms >= opts.timeout_ms) {
+                    return PlaywrightError.Timeout;
+                }
+                const rem = opts.timeout_ms - elapsed_ms;
+                const step: u32 = if (rem < 25) rem else 25;
+                const ts: std.os.linux.timespec = .{
+                    sec: (step / 1000) as isize,
+                    nsec: ((step % 1000) as isize) * 1_000_000,
+                };
+                const r = std.os.linux.nanosleep(&ts, null);
+                * = r;
+                elapsed_ms += step;
+            }
         }
         if (!opts.trial) {
             _.click()?;

@@ -6,6 +6,7 @@
 // ============================================================================
 
 const std = @import("std");
+import { readFileSync, exists } from "cap:fs";
 import {
     CdpEndpoint,
     CdpConnectionState,
@@ -179,16 +180,58 @@ pub struct Dialog {
 
 pub const DialogHandlerFn = fn (ctx: usize, dialog: *Dialog);
 
+pub struct InitScriptOptions {
+    content: []const u8 = "",
+    path: []const u8 = "",
+}
+
+pub struct InitScriptDisposable {
+    endpoint: *CdpEndpoint = undefined,
+    session_id: []const u8 = "",
+    identifier_buf: [128]u8 = undefined,
+    identifier_len: usize = 0,
+    disposed: bool = false,
+
+    pub fn identifier(): []const u8 {
+        return _.identifier_buf[0.._.identifier_len];
+    }
+
+    pub fn dispose(*_): void!PlaywrightError {
+        if (_.disposed) return;
+        _.disposed = true;
+        if (_.identifier_len == 0 || _.endpoint.state != CdpConnectionState.Connected) return;
+        let pbuf: [256]u8 = undefined;
+        let fbuf: [512]u8 = undefined;
+        const params = std.fmt.bufPrint(&pbuf, "{{\"identifier\":\"{s}\"}}", .{_.identifier()}) catch return PlaywrightError.BufferTooSmall;
+        const cid = _.endpoint.sendCommand(_.session_id, "Page.removeScriptToEvaluateOnNewDocument", params, &fbuf) catch return PlaywrightError.ProtocolError;
+        const _r = _.endpoint.takeResponse(cid);
+        * = _r;
+    }
+}
+
+pub type ResponsePredicateFn = fn (ctx: usize, resp: Response) bool;
+
 pub struct PageKeyboard {
     endpoint: *CdpEndpoint = undefined,
     session_id: []const u8 = "",
     modifiers: i32 = 0,
+    modifiers_ptr: (*i32)? = null,
 
     pub static fn init(endpoint: *CdpEndpoint, session_id: []const u8): PageKeyboard {
         return PageKeyboard{
             endpoint: endpoint,
             session_id: session_id,
             modifiers: 0,
+            modifiers_ptr: null,
+        };
+    }
+
+    pub static fn initWithModifiers(endpoint: *CdpEndpoint, session_id: []const u8, mods_ptr: *i32): PageKeyboard {
+        return PageKeyboard{
+            endpoint: endpoint,
+            session_id: session_id,
+            modifiers: mods_ptr.*,
+            modifiers_ptr: mods_ptr,
         };
     }
 
@@ -200,7 +243,7 @@ pub struct PageKeyboard {
         return 0;
     }
 
-    fn dispatchKey(*_, ev_type: []const u8, key_str: []const u8, code_str: []const u8, text_str: []const u8, mods: i32): void!PlaywrightError {
+    fn dispatchKey(ev_type: []const u8, key_str: []const u8, code_str: []const u8, text_str: []const u8, mods: i32): void!PlaywrightError {
         if (_.endpoint.state != CdpConnectionState.Connected) return PlaywrightError.NotConnected;
         let params_buf: [512]u8 = undefined;
         let frame_buf: [1024]u8 = undefined;
@@ -221,29 +264,43 @@ pub struct PageKeyboard {
         * = _resp;
     }
 
-    pub fn down(*_, key_name: []const u8): void!PlaywrightError {
+    pub fn down(key_name: []const u8): void!PlaywrightError {
+        let cur_mods: i32 = _.modifiers;
+        if (mp := _.modifiers_ptr) {
+            cur_mods = mp.*;
+        }
         const bit = PageKeyboard.modifierBit(key_name);
         if (bit != 0) {
-            _.modifiers = _.modifiers | bit;
+            cur_mods = cur_mods | bit;
+            if (mp := _.modifiers_ptr) {
+                mp.* = cur_mods;
+            }
         }
-        const has_shift = (_.modifiers & 8) != 0;
+        const has_shift = (cur_mods & 8) != 0;
         const def = USKeyboardLayout.resolve(key_name, has_shift);
         const text_str = if (bit != 0) "" else if (def.text.len > 0) def.text else "";
         const ev_type = if (text_str.len > 0) "keyDown" else "rawKeyDown";
-        _.dispatchKey(ev_type, def.key, def.code, text_str, _.modifiers)?;
+        _.dispatchKey(ev_type, def.key, def.code, text_str, cur_mods)?;
     }
 
-    pub fn up(*_, key_name: []const u8): void!PlaywrightError {
+    pub fn up(key_name: []const u8): void!PlaywrightError {
+        let cur_mods: i32 = _.modifiers;
+        if (mp := _.modifiers_ptr) {
+            cur_mods = mp.*;
+        }
         const bit = PageKeyboard.modifierBit(key_name);
         if (bit != 0) {
-            _.modifiers = _.modifiers & (~bit);
+            cur_mods = cur_mods & (~bit);
+            if (mp := _.modifiers_ptr) {
+                mp.* = cur_mods;
+            }
         }
-        const has_shift = (_.modifiers & 8) != 0;
+        const has_shift = (cur_mods & 8) != 0;
         const def = USKeyboardLayout.resolve(key_name, has_shift);
-        _.dispatchKey("keyUp", def.key, def.code, "", _.modifiers)?;
+        _.dispatchKey("keyUp", def.key, def.code, "", cur_mods)?;
     }
 
-    pub fn press(*_, key_combo: []const u8): void!PlaywrightError {
+    pub fn press(key_combo: []const u8): void!PlaywrightError {
         let mod_names: [4][]const u8 = .{ "", "", "", "" };
         let mod_count: usize = 0;
         let main_key: []const u8 = key_combo;
@@ -275,7 +332,7 @@ pub struct PageKeyboard {
         }
     }
 
-    pub fn typeText(*_, text: []const u8): void!PlaywrightError {
+    pub fn typeText(text: []const u8): void!PlaywrightError {
         let i: usize = 0;
         while (i < text.len) : (i += 1) {
             const ch = text[i .. i + 1];
@@ -283,7 +340,7 @@ pub struct PageKeyboard {
         }
     }
 
-    pub fn insertText(*_, text: []const u8): void!PlaywrightError {
+    pub fn insertText(text: []const u8): void!PlaywrightError {
         if (_.endpoint.state != CdpConnectionState.Connected) return PlaywrightError.NotConnected;
         let params_buf: [2048]u8 = undefined;
         let frame_buf: [2560]u8 = undefined;
@@ -322,6 +379,7 @@ pub struct PageMouse {
     session_id: []const u8 = "",
     x: f64 = 0.0,
     y: f64 = 0.0,
+    modifiers_ptr: (*i32)? = null,
 
     pub static fn init(endpoint: *CdpEndpoint, session_id: []const u8): PageMouse {
         return PageMouse{
@@ -329,28 +387,38 @@ pub struct PageMouse {
             session_id: session_id,
             x: 0.0,
             y: 0.0,
+            modifiers_ptr: null,
         };
+    }
+
+    pub static fn initWithModifiers(endpoint: *CdpEndpoint, session_id: []const u8, mods_ptr: *i32): PageMouse {
+        return PageMouse{
+            endpoint: endpoint,
+            session_id: session_id,
+            x: 0.0,
+            y: 0.0,
+            modifiers_ptr: mods_ptr,
+        };
+    }
+
+    fn currentModifiers(): i32 {
+        if (mp := _.modifiers_ptr) return mp.*;
+        return 0;
     }
 
     fn dispatchMouse(*_, event_type: []const u8, x: f64, y: f64, button: []const u8, click_count: i32): void!PlaywrightError {
         if (_.endpoint.state != CdpConnectionState.Connected) return PlaywrightError.NotConnected;
         _.x = x;
         _.y = y;
+        const mods = _.currentModifiers();
         let params_buf: [512]u8 = undefined;
         let frame_buf: [1024]u8 = undefined;
-        const req = InputDomain.dispatchMouseEvent(
-            _.endpoint.next_id,
-            _.session_id,
-            InputMouseEventParams{
-                event_type: event_type,
-                x: x,
-                y: y,
-                button: button,
-                click_count: click_count,
-            },
+        const params = std.fmt.bufPrint(
             &params_buf,
+            "{{\"type\":\"{s}\",\"x\":{d:.2},\"y\":{d:.2},\"button\":\"{s}\",\"clickCount\":{d},\"modifiers\":{d}}}",
+            .{ event_type, x, y, button, click_count, mods },
         ) catch return PlaywrightError.BufferTooSmall;
-        const cid = _.endpoint.sendCommand(_.session_id, req.method, req.params_json, &frame_buf) catch return PlaywrightError.ProtocolError;
+        const cid = _.endpoint.sendCommand(_.session_id, "Input.dispatchMouseEvent", params, &frame_buf) catch return PlaywrightError.ProtocolError;
         const _r = _.endpoint.takeResponse(cid);
         * = _r;
     }
@@ -383,12 +451,13 @@ pub struct PageMouse {
 
     pub fn wheel(*_, delta_x: f64, delta_y: f64): void!PlaywrightError {
         if (_.endpoint.state != CdpConnectionState.Connected) return PlaywrightError.NotConnected;
+        const mods = _.currentModifiers();
         let pbuf: [512]u8 = undefined;
         let fbuf: [1024]u8 = undefined;
         const params = std.fmt.bufPrint(
             &pbuf,
-            "{{\"type\":\"mouseWheel\",\"x\":{d:.2},\"y\":{d:.2},\"deltaX\":{d:.2},\"deltaY\":{d:.2}}}",
-            .{ _.x, _.y, delta_x, delta_y },
+            "{{\"type\":\"mouseWheel\",\"x\":{d:.2},\"y\":{d:.2},\"deltaX\":{d:.2},\"deltaY\":{d:.2},\"modifiers\":{d}}}",
+            .{ _.x, _.y, delta_x, delta_y, mods },
         ) catch return PlaywrightError.BufferTooSmall;
         const cid = _.endpoint.sendCommand(_.session_id, "Input.dispatchMouseEvent", params, &fbuf) catch return PlaywrightError.ProtocolError;
         const _r = _.endpoint.takeResponse(cid);
@@ -473,6 +542,7 @@ pub struct Page {
     pub closed: bool = false,
     pub default_timeout_ms: u32 = 30000,
     pub default_navigation_timeout_ms: u32 = 30000,
+    keyboard_modifiers: i32 = 0,
     pub viewport_width: u32 = 1280,
     pub viewport_height: u32 = 720,
     pub paused: bool = false,
@@ -788,14 +858,56 @@ pub struct Page {
         * = _.sendCdp("Debugger.pause", "{}")?;
     }
 
+    pub fn setDefaultTimeout(*_, timeout_ms: u32) {
+        _.default_timeout_ms = timeout_ms;
+    }
+
+    pub fn setDefaultNavigationTimeout(*_, timeout_ms: u32) {
+        _.default_navigation_timeout_ms = timeout_ms;
+    }
+
     pub fn addInitScript(*_, script: []const u8): void!PlaywrightError {
+        const _d = _.addInitScriptWithOptions(InitScriptOptions{ content: script })?;
+        * = _d;
+    }
+
+    pub fn addInitScriptDisposable(*_, script: []const u8): InitScriptDisposable!PlaywrightError {
+        return _.addInitScriptWithOptions(InitScriptOptions{ content: script });
+    }
+
+    pub fn addInitScriptFromPath(*_, path: []const u8): InitScriptDisposable!PlaywrightError {
+        return _.addInitScriptWithOptions(InitScriptOptions{ path: path });
+    }
+
+    pub fn addInitScriptWithOptions(*_, opts: InitScriptOptions): InitScriptDisposable!PlaywrightError {
         if (_.closed) return PlaywrightError.PageClosed;
-        const stored = _.intern(script)?;
+        const src: []const u8 = if (opts.path.len > 0) blk: {
+            if (!exists(opts.path)) return PlaywrightError.ProtocolError;
+            break :blk readFileSync(opts.path);
+        } else opts.content;
+
+        const stored = _.intern(src)?;
         _.init_scripts.append(_.allocator, stored) catch return PlaywrightError.OutOfMemory;
-        let params_buf: [2048]u8 = undefined;
-        const p = std.fmt.bufPrint(&params_buf, "{{\"source\":\"{s}\"}}", .{script}) catch return PlaywrightError.BufferTooSmall;
-        const res = _.sendCdp("Page.addScriptToEvaluateOnNewDocument", p)?;
-        * = res;
+
+        let pbuf: std.ArrayList(u8) = .empty;
+        defer pbuf.deinit(_.allocator);
+        pbuf.appendSlice(_.allocator, "{\"source\":\"") catch return PlaywrightError.OutOfMemory;
+        Page.appendJsonEscapedStr(_.allocator, &pbuf, src);
+        pbuf.appendSlice(_.allocator, "\"}") catch return PlaywrightError.OutOfMemory;
+
+        const res = _.sendCdp("Page.addScriptToEvaluateOnNewDocument", pbuf.items)?;
+        let disp = InitScriptDisposable{
+            endpoint: _.endpoint,
+            session_id: _.session_id,
+            identifier_len: 0,
+            disposed: false,
+        };
+        if (id_val := CdpFrameScanner.extractTopLevelField(res, "identifier", true)) {
+            const n = if (id_val.len <= disp.identifier_buf.len) id_val.len else disp.identifier_buf.len;
+            if (n > 0) @memcpy(disp.identifier_buf[0..n], id_val[0..n]);
+            disp.identifier_len = n;
+        }
+        return disp;
     }
 
     pub fn addScriptTag(*_, opts: ScriptTagOptions): ([]const u8)!PlaywrightError {
@@ -1305,11 +1417,11 @@ pub struct Page {
     }
 
     pub fn keyboard(*_): PageKeyboard {
-        return PageKeyboard.init(_.endpoint, _.session_id);
+        return PageKeyboard.initWithModifiers(_.endpoint, _.session_id, &_.keyboard_modifiers);
     }
 
     pub fn mouse(*_): PageMouse {
-        return PageMouse.init(_.endpoint, _.session_id);
+        return PageMouse.initWithModifiers(_.endpoint, _.session_id, &_.keyboard_modifiers);
     }
 
     pub fn frameLocator(*_, selector: []const u8): FrameLocator {
@@ -1768,7 +1880,6 @@ pub struct Page {
     }
 
     pub fn waitForResponse(*_, url_pattern: []const u8, timeout_ms: u32): Response!PlaywrightError {
-        * = timeout_ms;
         if (_.closed) return PlaywrightError.PageClosed;
         let i: usize = _.recorded_responses.items.len;
         while (i > 0) {
@@ -1778,7 +1889,66 @@ pub struct Page {
                 return resp;
             }
         }
-        return PlaywrightError.Timeout;
+        if (_.endpoint.state != CdpConnectionState.Connected || _.endpoint.transport_fn == null) {
+            return PlaywrightError.Timeout;
+        }
+        _.enableNetworkRecording();
+        let elapsed_ms: u32 = 0;
+        while (true) {
+            const _hb = _.sendCdp("Runtime.evaluate", "{\"expression\":\"0\"}") catch "";
+            * = _hb;
+            let k: usize = _.recorded_responses.items.len;
+            while (k > 0) {
+                k -= 1;
+                const resp = _.recorded_responses.items[k];
+                if (UrlMatcher.matches(url_pattern, resp.url)) {
+                    return resp;
+                }
+            }
+            if (elapsed_ms >= timeout_ms) {
+                return PlaywrightError.Timeout;
+            }
+            const rem = timeout_ms - elapsed_ms;
+            const step: u32 = if (rem < 25) rem else 25;
+            pageSleepMs(step);
+            elapsed_ms += step;
+        }
+    }
+
+    pub fn waitForResponseWithPredicate(*_, pred: ResponsePredicateFn, ctx: usize, timeout_ms: u32): Response!PlaywrightError {
+        if (_.closed) return PlaywrightError.PageClosed;
+        let i: usize = _.recorded_responses.items.len;
+        while (i > 0) {
+            i -= 1;
+            const resp = _.recorded_responses.items[i];
+            if (pred(ctx, resp)) {
+                return resp;
+            }
+        }
+        if (_.endpoint.state != CdpConnectionState.Connected || _.endpoint.transport_fn == null) {
+            return PlaywrightError.Timeout;
+        }
+        _.enableNetworkRecording();
+        let elapsed_ms: u32 = 0;
+        while (true) {
+            const _hb = _.sendCdp("Runtime.evaluate", "{\"expression\":\"0\"}") catch "";
+            * = _hb;
+            let k: usize = _.recorded_responses.items.len;
+            while (k > 0) {
+                k -= 1;
+                const resp = _.recorded_responses.items[k];
+                if (pred(ctx, resp)) {
+                    return resp;
+                }
+            }
+            if (elapsed_ms >= timeout_ms) {
+                return PlaywrightError.Timeout;
+            }
+            const rem = timeout_ms - elapsed_ms;
+            const step: u32 = if (rem < 25) rem else 25;
+            pageSleepMs(step);
+            elapsed_ms += step;
+        }
     }
 
     pub fn waitForURL(*_, url_pattern: []const u8, timeout_ms: u32): void!PlaywrightError {

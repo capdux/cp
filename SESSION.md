@@ -7863,3 +7863,25 @@
   - 实机 Chromium 端到端验证通过：`Page.dragAndDrop` / `Page.drop` / `Locator.dragTo` / `Locator.drop` 均完整触发 `dragstart,dragenter,dragover,drop:payload_42,dragend`；`Page.waitForEvent("filechooser")` 收到 `Page.fileChooserOpened`；`Page.waitForEvent("worker")` 收到 `Target.attachedToTarget` 且 `workers[0].evaluate(alloc, "1 + 2") == "3"`；
   - `cap test -m cap/test/testCapPlaywright.cp`：24/24 PASS；
   - 已执行 `task_queue.py resolve task-capsurf-20261201-pw-drag-drop-filechooser-worker` 结单通知下游。
+
+---
+
+### [2026-12-01 17:16] 下游工单批量结单：`task-capsurf-20261201-pw-wheel-mod-initscript` & `task-capsurf-20261201-pw-el-actionability-waitforresp`（来源：`capsurf_agy`）
+
+- **用户/系统原始指令**：
+  > 收到新的编译器待处理工单(2条: task-capsurf-20261201-pw-wheel-mod-initscript,task-capsurf-20261201-pw-el-actionability-waitforresp)。请执行: python3 /root/.agy/comm/task_queue.py unacked --agent cp_agy --json 读取详情并修复，验证通过后执行 resolve 结单通知下游。
+- **工单摘要**：
+  1. `task-capsurf-20261201-pw-wheel-mod-initscript`：`PageMouse.wheel` 漏传键盘修饰键；`Page.addInitScript` 缺少 `{path}` 与 `Disposable.dispose()`；`Page.setDefaultTimeout` 缺失。
+  2. `task-capsurf-20261201-pw-el-actionability-waitforresp`：`ElementHandle.clickWithOptions` 绕过 Actionability（无 hit-target `elementFromPoint` 遮挡检查与稳定性轮询）；`Page.waitForResponse` 丢弃 `timeout_ms` 且缺少异步轮询与自定义 predicate 回调。
+- **改动文件**：
+  - `packages/playwright/src/page.cp`：
+    - `Page` 新增 `keyboard_modifiers` 共享字段；`PageKeyboard` 支持只读接收器链式调用（`page.keyboard().down("Shift")`）并同步写回 `modifiers_ptr`；`PageMouse.wheel` 与 `dispatchMouse` 均透传 `"modifiers"` 至 CDP `Input.dispatchMouseEvent`；
+    - 新增 `InitScriptOptions`、`InitScriptDisposable`（含 `dispose()` 调用 `Page.removeScriptToEvaluateOnNewDocument`）、`Page.addInitScriptWithOptions`、`Page.addInitScriptFromPath`、`Page.addInitScriptDisposable`，并修复脚本源 JSON 转义；
+    - 新增 `Page.setDefaultTimeout`、`Page.setDefaultNavigationTimeout`；
+    - `Page.waitForResponse` 接入 `enableNetworkRecording()` 与 `timeout_ms` 实时 CDP 事件泵轮询，新增 `ResponsePredicateFn` 与 `Page.waitForResponseWithPredicate`。
+  - `packages/playwright/src/js_handle.cp`：`ElementHandle.clickWithOptions` 接入完整 Actionability 检查（attached/visible/enabled + 两帧 `requestAnimationFrame` bbox 稳定性校验 + `document.elementFromPoint` 遮挡检测）与 `opts.timeout_ms` 轮询。
+  - `packages/playwright/src/index.cp`：导出 `InitScriptOptions`、`InitScriptDisposable`、`ResponsePredicateFn`。
+- **验证与结单结果**：
+  - 实机 Chromium 端到端验证通过：`setDefaultTimeout`、`Shift+wheel`（`shiftKey===true`）、`addInitScriptFromPath` + `dispose()`、`ElementHandle.clickWithOptions` 遮挡超时与恢复点击、`waitForResponse` / `waitForResponseWithPredicate` 延迟 fetch 命中均全部通过；
+  - `cap test -m cap/test/testCapPlaywright.cp`：24/24 PASS；
+  - 已对两条工单执行 `task_queue.py resolve` 结单通知下游。
