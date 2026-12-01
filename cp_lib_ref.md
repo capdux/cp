@@ -1233,3 +1233,19 @@ const h = cap.hash.wyhash("hello");
 - 零重复映射：`bare-fs`/`walker`/`totalist`→`cap:fs`、`bare-path`→`@cap/pathe`、`ts-dedent`→`@cap/redent`、`serialize-error`/`make-error`/`makeerror`→`@cap/error-ex`、`teeny-request`→`cap:http`、`node-forge`→`cap:crypto`、`rc`→`@cap/ini`、`lowercase-keys`→`@cap/ascii`、`d3-dispatch`→`cap:event`。
 - `@cap/plist` (`crates.io:plist` #957, MIT) — Apple XML Property List (`.plist`) 键值解析与生成库。
 - `@cap/scroll` (`crates.io:scroll` #948, MIT) — 字节序感知（Little/Big Endian）偏移量推进二进制读写器（覆盖 `endian-type` #928）。
+
+
+### `cap:bidi` — W3C WebDriver BiDi 跨浏览器协议栈（`lib/bidi/`）
+- **来源**：吸收自 `_ref/puppeteer/packages/puppeteer-core/src/bidi/`（W3C WebDriver BiDi）
+- **文档**：`doc/lib/bidi.md`
+- **核心导出**：`BidiError`, `BidiMessageType`, `BidiMessage`, `BidiCommand`, `BidiEvent`, `BidiFrameScanner` (16-lane SIMD), `BidiConnection`, `BidiSession`, `BidiBrowser`, `BidiUserContext`, `BidiBrowsingContext`, `BidiNavigation`, `BidiFrame`, `BidiRealm`, `BidiDialog`, `BidiNetworkIntercept`, `BidiRequest`, `BidiResponse`, `BidiInput`, `BidiKeyboard`, `BidiMouse`
+
+### 浏览器自动化共享沉淀子模块（2026-12-01 新增）
+- **`cap:cdp/aria`**（`lib/cdp/aria.cp`，`doc/lib/cdp.md`）：`AriaRoleNode`, `AriaSnapshot`（AXNode → 紧凑 YAML 无障碍语义树，供 AI Agent / LLM 消费）
+- **`cap:http/har`**（`lib/http/har.cp`，`doc/lib/http.md`）：`HarError`, `HarRecordOptions`, `HarEntry`, `HarRecorder`（W3C HAR 1.2 录制、Glob 过滤与 JSON 序列化）
+- **`cap:web/devices`**（`lib/web/devices.cp`，`doc/lib/web.md`）：`DeviceViewport`, `DeviceDescriptor`, `KNOWN_DEVICES`（155 款主流设备字典）, `findKnownDevice`, `KnownDevices`
+- **`cap:web/keyboard`**（`lib/web/keyboard.cp`，`doc/lib/web.md`）：`KeyDefinition`, `NAMED_KEYS`（110 键 W3C UI Events 布局）, `USKeyboardLayout`
+- **`cap:web/selector`**（`lib/web/selector.cp`，`doc/lib/web.md`）：`ExtSelectorKind`, `ExtSelectorParser`, `ExtSelectorCompiler`（CSS / XPath / `text=` / `role=` / `aria/` / `pierce/` / `>>>` + 16-lane SIMD 预检）
+- **`cap:test` (`lib/test_runner/coverage.cp`，`doc/lib/test.md`)**：`CoverageRange`, `ByteRange`, `CoverageSummary`, `ScriptCoverageEntry`, `CoverageEngine`（Disjoint Range Scanline 扫描线区间合并 + 字节/行覆盖率统计 + LCOV 报告生成）
+- **`cap:time/fakeClock`**（`lib/time/fakeClock.cp`，`doc/lib/time.md`）：`FakeClockMode`, `FakeTimerEntry`, `FakeClock`（确定性虚拟时钟 `install` / `runFor` / `fastForward` / `pauseAt` / `resumeClock` / `setFixedTime` / `parseTicks`）
+- **`cap:obs/chromeTrace`**（`lib/obs/chromeTrace.cp`，`doc/lib/obs.md`）：`ChromeTracePhase`, `ChromeTraceEvent`, `ChromeTraceRecorder`（Perfetto / `chrome://tracing` JSON 性能轨迹录制器）

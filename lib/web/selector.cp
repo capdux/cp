@@ -1,5 +1,6 @@
 // Source: cp/lib/selector/selector.cp (CSS3 Selector Compiler & XML/DOM Query Engine)
-// Pure CP, zero-C-dependency CSS3 selector compiler and DOM query engine for cap:xml.
+// Source: Absorbed from _ref/playwright/packages/playwright-core/src/utils/isomorphic/locatorGenerators.ts & _ref/puppeteer/packages/puppeteer-core/src/common/PSelectorParser.ts | Synced: 2026-12-01
+// Pure CP, zero-C-dependency CSS3 selector compiler, XML/DOM query engine & unified extended browser selector engine (cap:web/selector).
 // Supports: tag, #id, .class, *, [attr], [attr=v], [attr^=v], [attr$=v], [attr*=v], [attr~=v],
 // combinators (' ', '>', '+', '~'), :first-child, :last-child, :only-child, :empty,
 // :nth-child(odd/even/an+b), :not(...), and comma-separated selector lists in document order.
@@ -1115,5 +1116,723 @@ struct SelectorParser {
             return SelectorError.InvalidNthExpr;
         };
         return NthPair{ a: 0, b: b_only };
+    }
+}
+
+// ============================================================================
+// Unified Extended Selector Engine (Playwright + Puppeteer P-Selector)
+// Zero-heap-allocation parser & JS query compiler with @Vector(16, u8) SIMD
+// Supports: css=, xpath=, //, text=, role=, aria/, pierce/, >>>, >>>>, >>,
+//           testid=, ::-p-text(...), ::-p-xpath(...), ::-p-aria(...)
+// ============================================================================
+
+pub err ExtSelectorError {
+    BufferTooSmall,
+    EmptySelector,
+    InvalidSelector,
+}
+
+pub enum ExtSelectorKind {
+    Css,
+    XPath,
+    Text,
+    Role,
+    Aria,
+    Pierce,
+    TestId,
+    Custom,
+}
+
+pub enum ExtSelectorCombinator {
+    None,
+    Descendent, // >>> (Deep Shadow DOM descendent)
+    Child,      // >>>> (Deep Shadow DOM direct child)
+    Chain,      // >> (Playwright chained engine)
+}
+
+pub struct ExtSelectorSegment {
+    kind: ExtSelectorKind = ExtSelectorKind.Css,
+    combinator: ExtSelectorCombinator = ExtSelectorCombinator.None,
+    name: []const u8 = "",
+    value: []const u8 = "",
+    exact: bool = false,
+}
+
+pub struct ExtRoleOptions {
+    name: []const u8 = "",
+    exact: bool = false,
+    checked: bool? = null,
+    disabled: bool? = null,
+    pressed: bool? = null,
+    selected: bool? = null,
+    level: i32 = 0,
+}
+
+pub struct ParsedExtSelector {
+    segments: [16]ExtSelectorSegment = undefined,
+    count: usize = 0,
+    is_pure_css: bool = true,
+    has_xpath: bool = false,
+    has_aria: bool = false,
+    has_pierce: bool = false,
+    has_role: bool = false,
+    has_testid: bool = false,
+    unquote_buf: [512]u8 = undefined,
+    unquote_used: usize = 0,
+
+    pub fn slice(): []const ExtSelectorSegment {
+        return _.segments[0.._.count];
+    }
+
+    pub fn pushSegment(*_, seg: ExtSelectorSegment) {
+        if (_.count < 16) {
+            _.segments[_.count] = seg;
+            _.count += 1;
+        }
+    }
+
+    fn allocUnquoted(*_, raw: []const u8): []const u8 {
+        if (raw.len == 0) return "";
+        let src = raw;
+        if (src.len >= 2) {
+            const first = src[0];
+            const last = src[src.len - 1];
+            if ((first == '"' || first == '\'') && last == first) {
+                src = src[1 .. src.len - 1];
+            }
+        }
+        const avail = _.unquote_buf.len - _.unquote_used;
+        if (avail == 0) return src;
+        const start = _.unquote_used;
+        let i: usize = 0;
+        while (i < src.len && (_.unquote_used - start) < avail) {
+            if (src[i] == '\\' && i + 1 < src.len) {
+                i += 1;
+            }
+            _.unquote_buf[_.unquote_used] = src[i];
+            _.unquote_used += 1;
+            i += 1;
+        }
+        return _.unquote_buf[start.._.unquote_used];
+    }
+}
+
+/// 16-lane @Vector(16, u8) SIMD scan checking if selector contains combinator or pseudo markers (`>`, `:`, `[`).
+pub fn hasComplexSelectorSimd(sel: []const u8): bool {
+    if (sel.len == 0) return false;
+    let found = false;
+    zig {
+        const Vec = @Vector(16, u8);
+        const v_gt: Vec = @splat('>');
+        const v_colon: Vec = @splat(':');
+        const v_lbr: Vec = @splat('[');
+        var i: usize = 0;
+        while (i + 16 <= sel.len) : (i += 16) {
+            var buf: [16]u8 align(16) = undefined;
+            @memcpy(&buf, sel[i .. i + 16]);
+            const chunk: Vec = buf;
+            const m1 = chunk == v_gt;
+            const m2 = chunk == v_colon;
+            const m3 = chunk == v_lbr;
+            if (@reduce(.Or, m1) or @reduce(.Or, m2) or @reduce(.Or, m3)) {
+                found = true;
+                break;
+            }
+        }
+        if (!found) {
+            while (i < sel.len) : (i += 1) {
+                const b = sel[i];
+                if (b == '>' or b == ':' or b == '[') {
+                    found = true;
+                    break;
+                }
+            }
+        }
+    }
+    return found;
+}
+
+/// 16-lane @Vector(16, u8) SIMD pre-check detecting whether a selector contains any extended engine prefix
+/// (`css=`, `xpath=`, `//`, `text=`, `role=`, `aria/`, `pierce/`, `testid=`, `>>>`, `>>`, `::-p-`).
+pub fn hasCustomPrefixSimd(sel: []const u8): bool {
+    if (sel.len == 0) return false;
+    let has_trigger = false;
+    zig {
+        const Vec = @Vector(16, u8);
+        const v_eq: Vec = @splat('=');
+        const v_slash: Vec = @splat('/');
+        const v_gt: Vec = @splat('>');
+        const v_colon: Vec = @splat(':');
+        var i: usize = 0;
+        while (i + 16 <= sel.len) : (i += 16) {
+            var buf: [16]u8 align(16) = undefined;
+            @memcpy(&buf, sel[i .. i + 16]);
+            const chunk: Vec = buf;
+            const m1 = chunk == v_eq;
+            const m2 = chunk == v_slash;
+            const m3 = chunk == v_gt;
+            const m4 = chunk == v_colon;
+            if (@reduce(.Or, m1) or @reduce(.Or, m2) or @reduce(.Or, m3) or @reduce(.Or, m4)) {
+                has_trigger = true;
+                break;
+            }
+        }
+        if (!has_trigger) {
+            while (i < sel.len) : (i += 1) {
+                const ch = sel[i];
+                if (ch == '=' or ch == '/' or ch == '>' or ch == ':') {
+                    has_trigger = true;
+                    break;
+                }
+            }
+        }
+    }
+    if (!has_trigger) return false;
+
+    if (std.mem.startsWith(u8, sel, "css=")) return true;
+    if (std.mem.startsWith(u8, sel, "xpath=")) return true;
+    if (std.mem.startsWith(u8, sel, "xpath/")) return true;
+    if (std.mem.startsWith(u8, sel, "//") || std.mem.startsWith(u8, sel, "(//")) return true;
+    if (std.mem.startsWith(u8, sel, "text=")) return true;
+    if (std.mem.startsWith(u8, sel, "text/")) return true;
+    if (std.mem.startsWith(u8, sel, "role=")) return true;
+    if (std.mem.startsWith(u8, sel, "aria/")) return true;
+    if (std.mem.startsWith(u8, sel, "pierce/")) return true;
+    if (std.mem.startsWith(u8, sel, "testid=")) return true;
+    if (std.mem.startsWith(u8, sel, "data-testid=")) return true;
+    if (std.mem.startsWith(u8, sel, "internal:")) return true;
+    if (std.mem.indexOf(u8, sel, ">>>") != null) return true;
+    if (std.mem.indexOf(u8, sel, ">>") != null) return true;
+    if (std.mem.indexOf(u8, sel, "::-p-") != null) return true;
+    return false;
+}
+
+/// 16-lane @Vector(16, u8) SIMD byte search for fast delimiter scanning in selectors.
+pub fn indexOfByteSimd(haystack: []const u8, needle: u8): usize? {
+    let found: usize? = null;
+    zig {
+        const Vec = @Vector(16, u8);
+        const v_needle: Vec = @splat(needle);
+        var i: usize = 0;
+        while (i + 16 <= haystack.len) : (i += 16) {
+            var buf: [16]u8 align(16) = undefined;
+            @memcpy(&buf, haystack[i .. i + 16]);
+            const chunk: Vec = buf;
+            const mask = chunk == v_needle;
+            if (@reduce(.Or, mask)) {
+                var lane: usize = 0;
+                while (lane < 16) : (lane += 1) {
+                    if (haystack[i + lane] == needle) {
+                        found = i + lane;
+                        break;
+                    }
+                }
+                break;
+            }
+        }
+        if (found == null) {
+            while (i < haystack.len) : (i += 1) {
+                if (haystack[i] == needle) {
+                    found = i;
+                    break;
+                }
+            }
+        }
+    }
+    return found;
+}
+
+pub struct ExtSelectorParser {
+    static fn parseAtomicSegment(res: *ParsedExtSelector, raw_part: []const u8, comb: ExtSelectorCombinator) {
+        const part = std.mem.trim(u8, raw_part, " \t\r\n");
+        if (part.len == 0) return;
+
+        if (std.mem.startsWith(u8, part, "css=")) {
+            const val = std.mem.trim(u8, part[4..], " \t");
+            res.pushSegment(ExtSelectorSegment{
+                kind: ExtSelectorKind.Css,
+                combinator: comb,
+                name: "css",
+                value: val,
+            });
+            return;
+        }
+        if (std.mem.startsWith(u8, part, "xpath=")) {
+            res.is_pure_css = false;
+            res.has_xpath = true;
+            res.pushSegment(ExtSelectorSegment{
+                kind: ExtSelectorKind.XPath,
+                combinator: comb,
+                name: "xpath",
+                value: std.mem.trim(u8, part[6..], " \t"),
+            });
+            return;
+        }
+        if (std.mem.startsWith(u8, part, "xpath/")) {
+            res.is_pure_css = false;
+            res.has_xpath = true;
+            res.pushSegment(ExtSelectorSegment{
+                kind: ExtSelectorKind.XPath,
+                combinator: comb,
+                name: "xpath",
+                value: std.mem.trim(u8, part[6..], " \t"),
+            });
+            return;
+        }
+        if (std.mem.startsWith(u8, part, "//") || std.mem.startsWith(u8, part, "(//")) {
+            res.is_pure_css = false;
+            res.has_xpath = true;
+            res.pushSegment(ExtSelectorSegment{
+                kind: ExtSelectorKind.XPath,
+                combinator: comb,
+                name: "xpath",
+                value: part,
+            });
+            return;
+        }
+        if (std.mem.startsWith(u8, part, "text=")) {
+            res.is_pure_css = false;
+            const raw_val = std.mem.trim(u8, part[5..], " \t");
+            const is_quoted = raw_val.len >= 2 && ((raw_val[0] == '"' && raw_val[raw_val.len - 1] == '"') || (raw_val[0] == '\'' && raw_val[raw_val.len - 1] == '\''));
+            res.pushSegment(ExtSelectorSegment{
+                kind: ExtSelectorKind.Text,
+                combinator: comb,
+                name: "text",
+                value: res.allocUnquoted(raw_val),
+                exact: is_quoted,
+            });
+            return;
+        }
+        if (std.mem.startsWith(u8, part, "text/")) {
+            res.is_pure_css = false;
+            const raw_val = std.mem.trim(u8, part[5..], " \t");
+            res.pushSegment(ExtSelectorSegment{
+                kind: ExtSelectorKind.Text,
+                combinator: comb,
+                name: "text",
+                value: res.allocUnquoted(raw_val),
+                exact: false,
+            });
+            return;
+        }
+        if (std.mem.startsWith(u8, part, "role=")) {
+            res.is_pure_css = false;
+            res.has_role = true;
+            res.pushSegment(ExtSelectorSegment{
+                kind: ExtSelectorKind.Role,
+                combinator: comb,
+                name: "role",
+                value: std.mem.trim(u8, part[5..], " \t"),
+            });
+            return;
+        }
+        if (std.mem.startsWith(u8, part, "internal:role=")) {
+            res.is_pure_css = false;
+            res.has_role = true;
+            res.pushSegment(ExtSelectorSegment{
+                kind: ExtSelectorKind.Role,
+                combinator: comb,
+                name: "role",
+                value: std.mem.trim(u8, part[14..], " \t"),
+            });
+            return;
+        }
+        if (std.mem.startsWith(u8, part, "aria/")) {
+            res.is_pure_css = false;
+            res.has_aria = true;
+            res.pushSegment(ExtSelectorSegment{
+                kind: ExtSelectorKind.Aria,
+                combinator: comb,
+                name: "aria",
+                value: res.allocUnquoted(std.mem.trim(u8, part[5..], " \t")),
+            });
+            return;
+        }
+        if (std.mem.startsWith(u8, part, "pierce/")) {
+            res.is_pure_css = false;
+            res.has_pierce = true;
+            res.pushSegment(ExtSelectorSegment{
+                kind: ExtSelectorKind.Pierce,
+                combinator: comb,
+                name: "pierce",
+                value: std.mem.trim(u8, part[7..], " \t"),
+            });
+            return;
+        }
+        if (std.mem.startsWith(u8, part, "testid=")) {
+            res.is_pure_css = false;
+            res.has_testid = true;
+            res.pushSegment(ExtSelectorSegment{
+                kind: ExtSelectorKind.TestId,
+                combinator: comb,
+                name: "testid",
+                value: res.allocUnquoted(std.mem.trim(u8, part[7..], " \t")),
+                exact: true,
+            });
+            return;
+        }
+        if (std.mem.startsWith(u8, part, "data-testid=")) {
+            res.is_pure_css = false;
+            res.has_testid = true;
+            res.pushSegment(ExtSelectorSegment{
+                kind: ExtSelectorKind.TestId,
+                combinator: comb,
+                name: "testid",
+                value: res.allocUnquoted(std.mem.trim(u8, part[12..], " \t")),
+                exact: true,
+            });
+            return;
+        }
+
+        res.pushSegment(ExtSelectorSegment{
+            kind: ExtSelectorKind.Css,
+            combinator: comb,
+            name: "css",
+            value: part,
+        });
+    }
+
+    pub static fn parse(selector: []const u8): ParsedExtSelector {
+        let res = ParsedExtSelector{};
+        const trimmed = std.mem.trim(u8, selector, " \t\r\n");
+        if (trimmed.len == 0) return res;
+
+        // Fast-path: pure CSS (checked with @Vector(16, u8) SIMD)
+        if (!hasCustomPrefixSimd(trimmed)) {
+            res.pushSegment(ExtSelectorSegment{
+                kind: ExtSelectorKind.Css,
+                name: "css",
+                value: trimmed,
+            });
+            return res;
+        }
+
+        // Single-prefix XPath fast-path so `//div[@a='>>']` isn't split by combinators
+        if (std.mem.startsWith(u8, trimmed, "xpath=") || std.mem.startsWith(u8, trimmed, "xpath/") || std.mem.startsWith(u8, trimmed, "//") || std.mem.startsWith(u8, trimmed, "(//")) {
+            ExtSelectorParser.parseAtomicSegment(&res, trimmed, ExtSelectorCombinator.None);
+            return res;
+        }
+
+        // General tokenizer: supports >>>>, >>>, >>, ::-p-<name>(<arg>), and per-segment prefixes
+        let pos: usize = 0;
+        let seg_start: usize = 0;
+        let pending_comb = ExtSelectorCombinator.None;
+        let in_quote: u8 = 0;
+
+        while (pos < trimmed.len) {
+            const ch = trimmed[pos];
+            if (in_quote != 0) {
+                if (ch == '\\' && pos + 1 < trimmed.len) {
+                    pos += 2;
+                    continue;
+                }
+                if (ch == in_quote) in_quote = 0;
+                pos += 1;
+                continue;
+            }
+            if (ch == '"' || ch == '\'') {
+                in_quote = ch;
+                pos += 1;
+                continue;
+            }
+
+            // Check for >>>>, >>>, or >>
+            if (pos + 2 <= trimmed.len && trimmed[pos] == '>' && trimmed[pos + 1] == '>') {
+                const prefix = std.mem.trim(u8, trimmed[seg_start..pos], " \t");
+                if (prefix.len > 0) {
+                    ExtSelectorParser.parseAtomicSegment(&res, prefix, pending_comb);
+                }
+                res.is_pure_css = false;
+                if (pos + 4 <= trimmed.len && trimmed[pos + 2] == '>' && trimmed[pos + 3] == '>') {
+                    res.has_pierce = true;
+                    res.pushSegment(ExtSelectorSegment{
+                        kind: ExtSelectorKind.Pierce,
+                        combinator: ExtSelectorCombinator.Child,
+                        name: "pierce-child",
+                    });
+                    pending_comb = ExtSelectorCombinator.Child;
+                    pos += 4;
+                } else if (pos + 3 <= trimmed.len && trimmed[pos + 2] == '>') {
+                    res.has_pierce = true;
+                    res.pushSegment(ExtSelectorSegment{
+                        kind: ExtSelectorKind.Pierce,
+                        combinator: ExtSelectorCombinator.Descendent,
+                        name: "pierce-descendent",
+                    });
+                    pending_comb = ExtSelectorCombinator.Descendent;
+                    pos += 3;
+                } else {
+                    pending_comb = ExtSelectorCombinator.Chain;
+                    pos += 2;
+                }
+                while (pos < trimmed.len && (trimmed[pos] == ' ' || trimmed[pos] == '\t')) {
+                    pos += 1;
+                }
+                seg_start = pos;
+                continue;
+            }
+
+            // Check for ::-p-<name>(<arg>)
+            if (pos + 5 <= trimmed.len && std.mem.eql(u8, trimmed[pos .. pos + 5], "::-p-")) {
+                const css_prefix = std.mem.trim(u8, trimmed[seg_start..pos], " \t");
+                if (css_prefix.len > 0) {
+                    ExtSelectorParser.parseAtomicSegment(&res, css_prefix, pending_comb);
+                    pending_comb = ExtSelectorCombinator.None;
+                }
+                res.is_pure_css = false;
+                const name_start = pos + 5;
+                let name_end = name_start;
+                while (name_end < trimmed.len && trimmed[name_end] != '(' && trimmed[name_end] != ' ') {
+                    name_end += 1;
+                }
+                const pname = trimmed[name_start..name_end];
+                let arg_val: []const u8 = "";
+                if (name_end < trimmed.len && trimmed[name_end] == '(') {
+                    let depth: i32 = 1;
+                    let arg_pos = name_end + 1;
+                    let arg_quote: u8 = 0;
+                    while (arg_pos < trimmed.len && depth > 0) {
+                        const c = trimmed[arg_pos];
+                        if (arg_quote != 0) {
+                            if (c == '\\' && arg_pos + 1 < trimmed.len) {
+                                arg_pos += 2;
+                                continue;
+                            }
+                            if (c == arg_quote) arg_quote = 0;
+                        } else {
+                            if (c == '"' || c == '\'') {
+                                arg_quote = c;
+                            } else if (c == '(') {
+                                depth += 1;
+                            } else if (c == ')') {
+                                depth -= 1;
+                                if (depth == 0) break;
+                            }
+                        }
+                        arg_pos += 1;
+                    }
+                    arg_val = res.allocUnquoted(trimmed[name_end + 1 .. arg_pos]);
+                    pos = if (arg_pos < trimmed.len) arg_pos + 1 else arg_pos;
+                } else {
+                    pos = name_end;
+                }
+
+                let kind = ExtSelectorKind.Custom;
+                if (std.mem.eql(u8, pname, "text")) {
+                    kind = ExtSelectorKind.Text;
+                } else if (std.mem.eql(u8, pname, "xpath")) {
+                    kind = ExtSelectorKind.XPath;
+                    res.has_xpath = true;
+                } else if (std.mem.eql(u8, pname, "aria")) {
+                    kind = ExtSelectorKind.Aria;
+                    res.has_aria = true;
+                }
+                res.pushSegment(ExtSelectorSegment{
+                    kind: kind,
+                    combinator: pending_comb,
+                    name: pname,
+                    value: arg_val,
+                });
+                pending_comb = ExtSelectorCombinator.None;
+                while (pos < trimmed.len && (trimmed[pos] == ' ' || trimmed[pos] == '\t')) {
+                    pos += 1;
+                }
+                seg_start = pos;
+                continue;
+            }
+            pos += 1;
+        }
+
+        if (seg_start < trimmed.len) {
+            const tail = std.mem.trim(u8, trimmed[seg_start..], " \t");
+            if (tail.len > 0) {
+                ExtSelectorParser.parseAtomicSegment(&res, tail, pending_comb);
+            }
+        }
+        return res;
+    }
+}
+
+pub struct ExtSelectorCompiler {
+    /// Safely escape single quotes, double quotes, backslashes and control newlines for JS string literals.
+    pub static fn escapeJsString(input: []const u8, out_buf: []u8): ([]const u8)!ExtSelectorError {
+        let pos: usize = 0;
+        let i: usize = 0;
+        while (i < input.len) : (i += 1) {
+            const c = input[i];
+            if (c == '\\' || c == '\'' || c == '"') {
+                if (pos + 2 > out_buf.len) return ExtSelectorError.BufferTooSmall;
+                out_buf[pos] = '\\';
+                out_buf[pos + 1] = c;
+                pos += 2;
+            } else if (c == '\n') {
+                if (pos + 2 > out_buf.len) return ExtSelectorError.BufferTooSmall;
+                out_buf[pos] = '\\';
+                out_buf[pos + 1] = 'n';
+                pos += 2;
+            } else if (c == '\r') {
+                if (pos + 2 > out_buf.len) return ExtSelectorError.BufferTooSmall;
+                out_buf[pos] = '\\';
+                out_buf[pos + 1] = 'r';
+                pos += 2;
+            } else if (c == '\t') {
+                if (pos + 2 > out_buf.len) return ExtSelectorError.BufferTooSmall;
+                out_buf[pos] = '\\';
+                out_buf[pos + 1] = 't';
+                pos += 2;
+            } else {
+                if (pos + 1 > out_buf.len) return ExtSelectorError.BufferTooSmall;
+                out_buf[pos] = c;
+                pos += 1;
+            }
+        }
+        return out_buf[0..pos];
+    }
+
+    pub static fn buildRole(role: []const u8, opts: ExtRoleOptions, out_buf: []u8): ([]const u8)!ExtSelectorError {
+        let pos: usize = 0;
+        const head = std.fmt.bufPrint(out_buf[pos..], "role={s}", .{role}) catch return ExtSelectorError.BufferTooSmall;
+        pos += head.len;
+        if (opts.name.len > 0) {
+            const exact_str: []const u8 = if (opts.exact) "s" else "i";
+            const part = std.fmt.bufPrint(out_buf[pos..], "[name=\"{s}\"{s}]", .{ opts.name, exact_str }) catch return ExtSelectorError.BufferTooSmall;
+            pos += part.len;
+        }
+        if (c := opts.checked) {
+            const cs: []const u8 = if (c) "true" else "false";
+            const part = std.fmt.bufPrint(out_buf[pos..], "[checked={s}]", .{cs}) catch return ExtSelectorError.BufferTooSmall;
+            pos += part.len;
+        }
+        if (d := opts.disabled) {
+            const ds: []const u8 = if (d) "true" else "false";
+            const part = std.fmt.bufPrint(out_buf[pos..], "[disabled={s}]", .{ds}) catch return ExtSelectorError.BufferTooSmall;
+            pos += part.len;
+        }
+        if (opts.level > 0) {
+            const part = std.fmt.bufPrint(out_buf[pos..], "[level={d}]", .{opts.level}) catch return ExtSelectorError.BufferTooSmall;
+            pos += part.len;
+        }
+        return out_buf[0..pos];
+    }
+
+    pub static fn buildText(text: []const u8, exact: bool, out_buf: []u8): ([]const u8)!ExtSelectorError {
+        if (exact) {
+            return std.fmt.bufPrint(out_buf, "text=\"{s}\"", .{text}) catch return ExtSelectorError.BufferTooSmall;
+        }
+        return std.fmt.bufPrint(out_buf, "text={s}", .{text}) catch return ExtSelectorError.BufferTooSmall;
+    }
+
+    pub static fn buildTestId(test_id: []const u8, out_buf: []u8): ([]const u8)!ExtSelectorError {
+        return std.fmt.bufPrint(out_buf, "testid={s}", .{test_id}) catch return ExtSelectorError.BufferTooSmall;
+    }
+
+    pub static fn chain(base: []const u8, sub: []const u8, out_buf: []u8): ([]const u8)!ExtSelectorError {
+        if (base.len == 0) {
+            return std.fmt.bufPrint(out_buf, "{s}", .{sub}) catch return ExtSelectorError.BufferTooSmall;
+        }
+        return std.fmt.bufPrint(out_buf, "{s} >> {s}", .{ base, sub }) catch return ExtSelectorError.BufferTooSmall;
+    }
+
+    /// Compile any extended selector (`css=`, `xpath=`, `//`, `text=`, `role=`, `aria/`, `pierce/`, `>>>`, `testid=`)
+    /// into a self-contained executable DOM query JS IIFE expression with safe string escaping.
+    pub static fn toJsQuery(selector: []const u8, action_js: []const u8, out_buf: []u8): ([]const u8)!ExtSelectorError {
+        const parsed = ExtSelectorParser.parse(selector);
+        if (parsed.count == 0) return ExtSelectorError.EmptySelector;
+
+        let esc_buf: [1024]u8 = undefined;
+        let esc_buf2: [1024]u8 = undefined;
+
+        // Deep shadow DOM pierce via `>>>` or `>>>>` (e.g. `my-host >>> button.ok`)
+        if (parsed.has_pierce && parsed.count >= 2) {
+            const first = parsed.segments[0];
+            const last = parsed.segments[parsed.count - 1];
+            if (first.kind == ExtSelectorKind.Css && last.kind == ExtSelectorKind.Css && last.value.len > 0) {
+                const esc_host = ExtSelectorCompiler.escapeJsString(first.value, &esc_buf)?;
+                const esc_inner = ExtSelectorCompiler.escapeJsString(last.value, &esc_buf2)?;
+                return std.fmt.bufPrint(
+                    out_buf,
+                    "(() => {{ const walk = (r, s) => {{ if (!r) return null; const hit = r.querySelector ? r.querySelector(s) : null; if (hit) return hit; const w = document.createTreeWalker(r, NodeFilter.SHOW_ELEMENT); let n; while ((n = w.nextNode())) {{ if (n.shadowRoot) {{ const f = walk(n.shadowRoot, s); if (f) return f; }} }} return null; }}; const host = document.querySelector('{s}'); const el = host ? walk(host.shadowRoot || host, '{s}') : null; {s} }})()",
+                    .{ esc_host, esc_inner, action_js },
+                ) catch return ExtSelectorError.BufferTooSmall;
+            }
+        }
+
+        const seg = parsed.segments[0];
+        switch (seg.kind) {
+            ExtSelectorKind.Css => {
+                const esc = ExtSelectorCompiler.escapeJsString(seg.value, &esc_buf)?;
+                return std.fmt.bufPrint(
+                    out_buf,
+                    "(() => {{ const el = document.querySelector('{s}'); {s} }})()",
+                    .{ esc, action_js },
+                ) catch return ExtSelectorError.BufferTooSmall;
+            },
+            ExtSelectorKind.TestId => {
+                const esc = ExtSelectorCompiler.escapeJsString(seg.value, &esc_buf)?;
+                return std.fmt.bufPrint(
+                    out_buf,
+                    "(() => {{ const el = document.querySelector('[data-testid=\"{s}\"]'); {s} }})()",
+                    .{ esc, action_js },
+                ) catch return ExtSelectorError.BufferTooSmall;
+            },
+            ExtSelectorKind.XPath => {
+                const esc = ExtSelectorCompiler.escapeJsString(seg.value, &esc_buf)?;
+                return std.fmt.bufPrint(
+                    out_buf,
+                    "(() => {{ const el = document.evaluate('{s}', document, null, XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue; {s} }})()",
+                    .{ esc, action_js },
+                ) catch return ExtSelectorError.BufferTooSmall;
+            },
+            ExtSelectorKind.Text => {
+                const esc = ExtSelectorCompiler.escapeJsString(seg.value, &esc_buf)?;
+                if (seg.exact) {
+                    return std.fmt.bufPrint(
+                        out_buf,
+                        "(() => {{ const w = document.createTreeWalker(document.body || document, NodeFilter.SHOW_ELEMENT); let el = null, n; while ((n = w.nextNode())) {{ if ((n.textContent || '').trim() === '{s}') {{ el = n; break; }} }} {s} }})()",
+                        .{ esc, action_js },
+                    ) catch return ExtSelectorError.BufferTooSmall;
+                }
+                return std.fmt.bufPrint(
+                    out_buf,
+                    "(() => {{ const w = document.createTreeWalker(document.body || document, NodeFilter.SHOW_ELEMENT); let el = null, n; while ((n = w.nextNode())) {{ if ((n.textContent || '').includes('{s}')) {{ el = n; break; }} }} {s} }})()",
+                    .{ esc, action_js },
+                ) catch return ExtSelectorError.BufferTooSmall;
+            },
+            ExtSelectorKind.Role => {
+                // Split optional `[name="..."]` suffix from base role name
+                const bracket_idx = indexOfByteSimd(seg.value, '[');
+                const role_name = if (bi := bracket_idx) seg.value[0..bi] else seg.value;
+                const esc_role = ExtSelectorCompiler.escapeJsString(role_name, &esc_buf)?;
+                return std.fmt.bufPrint(
+                    out_buf,
+                    "(() => {{ const el = document.querySelector('[role=\"{s}\"]'); {s} }})()",
+                    .{ esc_role, action_js },
+                ) catch return ExtSelectorError.BufferTooSmall;
+            },
+            ExtSelectorKind.Aria => {
+                const esc = ExtSelectorCompiler.escapeJsString(seg.value, &esc_buf)?;
+                return std.fmt.bufPrint(
+                    out_buf,
+                    "(() => {{ const el = document.querySelector('[aria-label=\"{s}\"]'); {s} }})()",
+                    .{ esc, action_js },
+                ) catch return ExtSelectorError.BufferTooSmall;
+            },
+            ExtSelectorKind.Pierce => {
+                const esc = ExtSelectorCompiler.escapeJsString(seg.value, &esc_buf)?;
+                return std.fmt.bufPrint(
+                    out_buf,
+                    "(() => {{ const walk = (r, s) => {{ const hit = r.querySelector ? r.querySelector(s) : null; if (hit) return hit; const w = document.createTreeWalker(r, NodeFilter.SHOW_ELEMENT); let n; while ((n = w.nextNode())) {{ if (n.shadowRoot) {{ const f = walk(n.shadowRoot, s); if (f) return f; }} }} return null; }}; const el = walk(document, '{s}'); {s} }})()",
+                    .{ esc, action_js },
+                ) catch return ExtSelectorError.BufferTooSmall;
+            },
+            ExtSelectorKind.Custom => {
+                const esc = ExtSelectorCompiler.escapeJsString(seg.value, &esc_buf)?;
+                return std.fmt.bufPrint(
+                    out_buf,
+                    "(() => {{ const el = document.querySelector('{s}'); {s} }})()",
+                    .{ esc, action_js },
+                ) catch return ExtSelectorError.BufferTooSmall;
+            },
+        }
     }
 }

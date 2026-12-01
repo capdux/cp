@@ -855,7 +855,7 @@ pub struct Page {
         let snap = AriaSnapshot.init(alloc);
         if (nodes_arr := CdpFrameScanner.extractTopLevelField(res, "nodes", false)) {
             if (nodes_arr.len >= 2 && nodes_arr[0] == '{') {
-                snap.addFromCdpAxNodeJson(nodes_arr)?;
+                snap.addFromCdpAxNodeJson(nodes_arr) catch return PlaywrightError.OutOfMemory;
             }
         }
         return snap;

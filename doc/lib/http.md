@@ -841,3 +841,36 @@ let metrics = H2ClientMetrics.init();
 | `cap:h2_encode` | `lib/http/h2/encode.cp`（复用已有规范版） | `H2_CLIENT_PREFACE`, `encodeFrameHeader`, `encodeHeaderBlockFrames`, `encodeDataWindowed` 等 28 项 |
 | `cap:h2_frame` | `lib/http/h2/frameWire.cp` | `FRAME_HEADER_SIZE`, `SettingsUnit`, `hasClientPreface`, `H2WireFrameHeader`, `H2WireFrameType`, `H2WireErrorCode` 等 |
 | `cap:http2_frame` | `lib/http/h2/frame{Types,Codec,Decoder,Window}.cp` | `H2_PREFACE`, `H2Frame`, `decodeFrame`, `encodeFrame`, `H2StreamDecoder`, `H2ConnectionWindow`, `H2FrameStreamState`, `H2FrameErrorCode` 等 |
+
+
+---
+
+## W3C HAR 1.2 网络流量录制与序列化（`cap:http/har`）
+
+> 溯源：吸收自 Playwright `harTracer.ts`（W3C HAR 1.2 标准），供 HTTP 客户端、API 回归测试、爬虫审计与浏览器 DevTools 共用。
+
+### 核心 API
+- `HarRecorder.init(alloc, HarRecordOptions{ url_glob, minimal, creator_name, creator_version })`
+- `recordEntry(HarEntry{ method, url, status, status_text, mime_type, response_body, body_size, time_ms }): bool!HarError`（按 `url_glob` 过滤记录）
+- `entryCount(): usize` / `toJson(alloc): []u8!HarError`（输出标准 HAR 1.2 JSON 文档）
+
+### 使用示例
+```typescript
+import { HarRecorder, HarRecordOptions, HarEntry } from "cap:http/har";
+
+let har = HarRecorder.init(alloc, HarRecordOptions{
+    url_glob: "https://api.example.com/*",
+    creator_name: "MyApp",
+});
+defer har.deinit();
+* = har.recordEntry(HarEntry{
+    method: "GET",
+    url: "https://api.example.com/v1/health",
+    status: 200,
+    mime_type: "application/json",
+    response_body: "{\"ok\":true}",
+    body_size: 11,
+})?;
+const json = har.toJson(alloc)?;
+defer alloc.free(json);
+```

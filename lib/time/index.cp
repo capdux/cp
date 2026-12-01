@@ -352,3 +352,12 @@ export {
     formatLong,
     formatDurationNs,
 } from "./human.cp";
+
+// --- Deterministic Fake Clock & Virtual Timer Scheduler (absorbed from Playwright Clock) ---
+export {
+    FakeClockError,
+    FakeClockMode,
+    MAX_FAKE_TIMERS,
+    FakeTimerEntry,
+    FakeClock,
+} from "./fakeClock.cp";

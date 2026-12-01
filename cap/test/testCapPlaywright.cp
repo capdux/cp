@@ -651,6 +651,7 @@ fn testArtifactsDownloadFileChooserConsoleAndHar(): !void {
         har_path: "out.har",
         minimal: false,
         url_glob: "https://api.example.com/**",
+        creator_name: "Playwright-CP",
     });
     expect_eq(har.recordEntry(HarEntry{
         method: "GET",

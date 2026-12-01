@@ -1,7 +1,5 @@
-// Source: Absorbed from _ref/puppeteer/packages/puppeteer-core/src/bidi/bidi.ts | Synced: 2026-11-28
-// ============================================================================
-// packages/puppeteer/src/bidi/index.cp — WebDriver BiDi Engine Public Exports
-// ============================================================================
+// Source: Absorbed from _ref/puppeteer/packages/puppeteer-core/src/bidi/ (W3C WebDriver BiDi) | Synced: 2026-11-28
+// Thin re-export shim forwarding to CP official standard library `cap:bidi`.
 
 export {
     BidiError,
@@ -99,9 +97,6 @@ export {
     EmulationLocaleParams,
     bidiWriteJsonEscaped,
     bidiWriteStr,
-} from "./protocol";
-
-export {
     BidiSendTransportFn,
     BidiEventCallback,
     BidiPipeEmitterFn,
@@ -111,32 +106,20 @@ export {
     BidiPipeTarget,
     BidiFrameScanner,
     BidiConnection,
-} from "./connection";
-
-export {
     BidiSession,
     BidiUserContext,
     BidiBrowser,
-} from "./session";
-
-export {
     BidiNavigationState,
     BidiNavigation,
     BidiDialog,
     BidiRealm,
     BidiBrowsingContext,
     BidiFrame,
-} from "./context";
-
-export {
     BidiNetworkIntercept,
     BidiRequest,
     BidiResponse,
-} from "./network";
-
-export {
     getBidiKeyJsonValue,
     BidiKeyboard,
     BidiMouse,
     BidiInput,
-} from "./input";
+} from "cap:bidi";

@@ -36,8 +36,10 @@
 | `lib/web/sitemap.cp` | RFC 9309 `robots.txt` 与 XML Sitemap 0.9 | `RobotsRules`, `SitemapCodec`, `SitemapUrl`, `SitemapIndexItem`, `ChangeFreq`, `SitemapKind` |
 | `lib/web/feed.cp` | RSS 2.0 / Atom 1.0 / JSON Feed 1.1 | `FeedCodec`, `Feed`, `FeedItem`, `FeedFormat`, `FeedError` |
 | `lib/web/opml.cp` | 零分配 OPML 2.0 订阅大纲解析与格式化 | `isOpmlDocument`, `parseOpmlHead`, `OpmlOutlineIter`, `formatOpmlFeedOutline`, `OpmlHead`, `OpmlOutline` |
-| `lib/web/selector.cp` | CSS3 选择器编译与 DOM 匹配引擎 | `CssSelector`, `ComplexSelector`, `CompoundSelector`, `AttrSelector`, `PseudoSelector`, `SelectorError` |
+| `lib/web/selector.cp` | CSS3 选择器编译与 DOM 匹配 + 统一扩展选择器引擎（Playwright + Puppeteer P-Selector） | `CssSelector`, `ComplexSelector`, `CompoundSelector`, `AttrSelector`, `PseudoSelector`, `SelectorError`, `ExtSelectorKind`, `ExtSelectorSegment`, `ParsedExtSelector`, `ExtSelectorParser`, `ExtSelectorCompiler`, `hasComplexSelectorSimd`, `hasCustomPrefixSimd` |
 | `lib/web/xpath.cp` | 零分配 W3C XPath 词法与步进扫描器 | `XPathIter`, `XPathStepIter`, `validateXPathDelimiters`, `XPathToken`, `XPathStep` |
+| `lib/web/devices.cp` | 155 款零堆浏览器设备仿真字典（对齐 Puppeteer `KnownDevices`） | `KnownDevices`, `KNOWN_DEVICES`, `findKnownDevice`, `DeviceDescriptor`, `DeviceViewport` |
+| `lib/web/keyboard.cp` | 110 键 W3C UI Events 美式键盘布局映射（O(1) ASCII 快路径） | `USKeyboardLayout`, `NAMED_KEYS`, `KeyDefinition` |
 
 ### 4. API 网关流量治理与容错（4 个子模块）
 
@@ -735,3 +737,118 @@ pub fn demoHstsStore() {
 - `fileType.cp` → `cap:mime/fileType`（`lib/mime/fileType.cp`）
 - `schema.cp` → `cap:json/schema`（`lib/json/schema.cp`）+ `cap:url/fastDecode`（`lib/url/fastDecode.cp`）
 - `radixRouter.cp` → `cap:router/radixRouter`（`lib/router/radixRouter.cp`）
+
+---
+
+## 浏览器仿真与统一扩展选择器套件（`cap:web/devices` / `cap:web/keyboard` / `cap:web/selector`）
+
+面向浏览器自动化（CDP / WebDriver BiDi / Headless 爬虫与 E2E 测试）的零堆分配基础设施，全部支持独立子路径导入或通过 `cap:web` 统一导入。
+
+### 1. 设备仿真字典 (`cap:web/devices`)
+
+内置 **155 款**静态设备配置（完整覆盖主流 iPhone 4–17 Pro Max、iPad / iPad Pro、Galaxy、Pixel、Moto、Kindle 与 Desktop 1280×720 / 1920×1080，含竖屏与横屏变体），零堆内存分配：
+
+| API / 符号 | 说明 |
+| :--- | :--- |
+| `DeviceViewport` | 视口参数：`width`, `height`, `device_scale_factor`, `is_mobile`, `has_touch`, `is_landscape` |
+| `DeviceDescriptor` | 设备描述：`name`, `user_agent`, `viewport: DeviceViewport` |
+| `KNOWN_DEVICES` | 长度为 155 的静态只读设备数组 `[155]DeviceDescriptor` |
+| `findKnownDevice(name): DeviceDescriptor?` | 按精确设备名称查找设备配置（首字节预过滤 + 精确比对） |
+| `KnownDevices` | 命名空间入口：`.count()`、`.all()`、`.get(name)`，以及快捷方法 `.iPhone12()` / `.iPhone13()` / `.iPhone14()` / `.iPhone15Pro()` / `.iPhone16Pro()` / `.iPhone17Pro()` / `.iPad()` / `.iPadPro()` / `.pixel5()` / `.desktop1080p()` |
+
+```cp
+import { KnownDevices, findKnownDevice } from "cap:web/devices";
+
+pub fn demoDevices() {
+    // 1. 按名称查询（含竖屏/横屏变体）
+    if (dev := findKnownDevice("iPhone 15 Pro")) {
+        // dev.viewport.width == 393, height == 852, device_scale_factor == 3.0
+        * = dev.user_agent;
+    }
+
+    // 2. 使用快捷预设与全量遍历（155 款设备）
+    const desktop = KnownDevices.desktop1080p();
+    const total = KnownDevices.count(); // 155
+    * = desktop;
+    * = total;
+}
+```
+
+### 2. W3C 键盘布局映射 (`cap:web/keyboard`)
+
+完整覆盖 **110 个** W3C UI Events 标准命名键（功能键 `F1`–`F12`、修饰键 `Shift`/`Control`/`Alt`/`Meta` 左右位置、小键盘 `Numpad0`–`NumpadEqual`、方向键与编辑键），同时内置 **O(1) ASCII 单字符快路径** 与 `Shift` 修饰态解析：
+
+| API / 符号 | 说明 |
+| :--- | :--- |
+| `KeyDefinition` | 键位定义：`name`, `key_code`, `shift_key_code`, `key`, `shift_key`, `code`, `text`, `shift_text`, `location` |
+| `NAMED_KEYS` | 长度为 110 的静态标准键表 `[110]KeyDefinition` |
+| `USKeyboardLayout.count(): usize` | 返回内置命名键总数（`110`） |
+| `USKeyboardLayout.get(key_input): KeyDefinition?` | 单字节走 O(1) ASCII 查表，多字节按名称检索 `NAMED_KEYS` |
+| `USKeyboardLayout.resolve(key_input, shift_down): KeyDefinition` | 结合 `Shift` 状态自动推导最终 `key`、`text` 与 `key_code`（如 `Digit1` + Shift → `"!"`，`KeyA` + Shift → `"A"`） |
+
+```cp
+import { USKeyboardLayout } from "cap:web/keyboard";
+
+pub fn demoKeyboard() {
+    // 1. 查询命名键（用于 CDP Input.dispatchKeyEvent）
+    if (enter := USKeyboardLayout.get("Enter")) {
+        // enter.key_code == 13, enter.code == "Enter", enter.text == "\r"
+        * = enter;
+    }
+
+    // 2. 结合 Shift 状态解析输出字符与虚拟键码
+    const bang = USKeyboardLayout.resolve("Digit1", true); // key == "!", text == "!"
+    const upper_a = USKeyboardLayout.resolve("KeyA", true); // key == "A", text == "A"
+    * = bang;
+    * = upper_a;
+}
+```
+
+### 3. 统一扩展选择器引擎 (`cap:web/selector`)
+
+在原有 `CssSelector`（CSS3 AST 编译器与 XML/DOM 查询）基础上，吸收融合 **Playwright Locator 选择器** 与 **Puppeteer P-Selector**，提供零堆分配、16-lane `@Vector(16, u8)` SIMD 加速的统一扩展选择器解析与 JS 查询编译器：
+
+- **支持全部主流扩展前缀与组合器**：
+  - `css=`（显式 CSS）、`xpath=` / `xpath/` / `//` / `(//`（XPath 及自动识别）、`text=` / `text/`（文本模糊/精确引号匹配）、`role=`（ARIA Role）、`aria/`（ARIA Label）、`pierce/` 与 `>>>` / `>>>>`（Deep Shadow DOM 穿透）、`testid=` / `data-testid=`（测试 ID）、`>>`（链式组合）、`::-p-text(...)` / `::-p-xpath(...)` / `::-p-aria(...)`。
+- **16-lane `@Vector(16, u8)` SIMD 预检**：
+  - `hasComplexSelectorSimd(sel)`：16 字节并行探测 `>`/`:`/`[` 复杂组合/伪类标记；
+  - `hasCustomPrefixSimd(sel)`：16 字节并行快速跳过纯 CSS 路径；
+  - `indexOfByteSimd(haystack, needle)`：16 字节并行字节定位。
+- **JS 查询表达式编译器 (`ExtSelectorCompiler`)**：
+  - `toJsQuery(selector, action_js, out_buf)`：将任意扩展选择器安全编译为浏览器可执行的 IIFE DOM 查询脚本，自动转义单引号、双引号、反斜杠与换行符，杜绝字符串注入与语法破坏；
+  - 辅助构建器：`buildRole(role, opts, out_buf)`、`buildText(text, exact, out_buf)`、`buildTestId(test_id, out_buf)`、`chain(base, sub, out_buf)`、`escapeJsString(input, out_buf)`。
+
+```cp
+import {
+    ExtSelectorKind,
+    ExtRoleOptions,
+    ExtSelectorParser,
+    ExtSelectorCompiler,
+    hasComplexSelectorSimd,
+    hasCustomPrefixSimd,
+} from "cap:web/selector";
+
+pub fn demoExtSelector()! {
+    // 1. SIMD 快路径预检
+    const is_complex = hasComplexSelectorSimd("div.card > button[data-active]:first-child");
+    const is_ext = hasCustomPrefixSimd("my-app >>> button.submit");
+    * = is_complex; // true
+    * = is_ext;     // true
+
+    // 2. 解析各类扩展选择器（零堆分配）
+    const parsed_xp = ExtSelectorParser.parse("//button[@id='login']");
+    // parsed_xp.segments[0].kind == ExtSelectorKind.XPath, parsed_xp.has_xpath == true
+    * = parsed_xp;
+
+    // 3. 构建并编译为带安全转义的浏览器 JS 查询表达式
+    let sel_buf: [128]u8 = undefined;
+    const role_sel = ExtSelectorCompiler.buildRole("button", ExtRoleOptions{
+        name: "Submit",
+        exact: true,
+    }, &sel_buf)?;
+
+    let js_buf: [1024]u8 = undefined;
+    const js_expr = ExtSelectorCompiler.toJsQuery(role_sel, "if (el) el.click(); return !!el;", &js_buf)?;
+    * = js_expr;
+}
+```

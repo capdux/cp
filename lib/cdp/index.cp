@@ -76,10 +76,12 @@ export {
 } from "./devtools_types";
 
 export { CdpNativeWsTransport } from "./transport";
+export { AriaRoleNode, AriaSnapshot } from "./aria";
 
 import { CdpFrameScanner } from "./protocol";
 import { CdpEndpoint, CdpSession } from "./session";
 import { CdpBrowserLauncher } from "./launcher";
+import { AriaSnapshot } from "./aria";
 import {
     PageDomain,
     RuntimeDomain,

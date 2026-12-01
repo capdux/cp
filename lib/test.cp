@@ -110,3 +110,15 @@ export {
     endsWith,
     includesSubstring,
 } from "./test_runner/index";
+
+// ----------------------------------------------------------------------------
+// 4. Universal Code Coverage Engine & LCOV Formatter
+// ----------------------------------------------------------------------------
+
+export {
+    CoverageRange,
+    ByteRange,
+    CoverageSummary,
+    ScriptCoverageEntry,
+    CoverageEngine,
+} from "./test_runner/coverage";

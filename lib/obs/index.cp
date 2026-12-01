@@ -453,3 +453,11 @@ export {
     ProgressNode,
     ProgressTree,
 } from "./progressTree.cp";
+
+// --- Chrome Trace Event Format Recorder (Perfetto / chrome://tracing) ---
+export {
+    ChromeTraceError,
+    ChromeTracePhase,
+    ChromeTraceEvent,
+    ChromeTraceRecorder,
+} from "./chromeTrace.cp";

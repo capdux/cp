@@ -629,3 +629,33 @@ export {
     controller,
     monotonicNowNs,
 } from "./comptimeRouter.cp";
+
+// --- Browser Emulation: KnownDevices (155 profiles) & W3C USKeyboardLayout (110 keys) ---
+export {
+    DeviceViewport,
+    DeviceDescriptor,
+    KNOWN_DEVICES,
+    findKnownDevice,
+    KnownDevices,
+} from "./devices.cp";
+
+export {
+    KeyDefinition,
+    NAMED_KEYS,
+    USKeyboardLayout,
+} from "./keyboard.cp";
+
+// --- Unified Extended Browser Selector Engine (Playwright + Puppeteer P-Selector) ---
+export {
+    ExtSelectorError,
+    ExtSelectorKind,
+    ExtSelectorCombinator,
+    ExtSelectorSegment,
+    ExtRoleOptions,
+    ParsedExtSelector,
+    hasComplexSelectorSimd,
+    hasCustomPrefixSimd,
+    indexOfByteSimd,
+    ExtSelectorParser,
+    ExtSelectorCompiler,
+} from "./selector.cp";

@@ -985,3 +985,10 @@ export {
     formatSfString,
     formatSfByteSeq,
 } from "./sfv.cp";
+
+export {
+    HarError,
+    HarRecordOptions,
+    HarEntry,
+    HarRecorder,
+} from "./har.cp";

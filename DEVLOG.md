@@ -687,3 +687,7 @@
 
 ## 2026-11-28: 结单 `capsurf_agy` 3 条真机工单（`pw-screenshot-proto`、`pptr-sub-el-eval`、`pptr-eval-new-doc`）
 - 3 处精准修复均在真实 Chromium `158.0.8127.88` 上一轮通过：`repro_pw_screenshot_protocol_err.cp` 输出 `s1_len=9552`、`evaluateOnNewDocument` 注入返回 `'99'`、子元素箭头函数 `sub.evaluate('el => el.textContent')` 返回 `'SubText42'`，`testCapPlaywright` 24/24 PASS、`testCapPuppeteer` 18/18 PASS。
+
+## 2026-12-01: 完整沉淀 Playwright & Puppeteer 8 大高共用价值模块至 CP 官方标准库 `lib/`
+- **架构落地**：通过主智能体与多路物理目录隔离的并行子智能体协同，分两批将 `cap:bidi`（W3C BiDi）、`cap:cdp/aria`（AI 无障碍语义树）、`cap:http/har`（W3C HAR 1.2）、`cap:web/{devices,keyboard,selector}`（155 设备 + 110 键布局 + 统一扩展选择器）、`cap:test` 覆盖率扫描线 + LCOV、`cap:time/fakeClock`（确定性虚拟时钟）、`cap:obs/chromeTrace`（Perfetto 轨迹录制器）共 8 大共用资产沉淀进 `lib/`，全部文件头带 `// Source:` 溯源注释，并让 `playwright` 与 `puppeteer` 反向薄转发复用，彻底消除重复代码。
+- **文档与测试闭环**：补全 `doc/lib/{bidi,cdp,http,web,test,time,obs}.md` 共 7 份中文使用文档与可运行示例，刷新 `cp_lib_ref.md` 与 `cp_agent_lib_ref.md`；5 套全新标准库深测 + 3 套浏览器生态全量回归（8/8 套件 100% PASS，全量零内存泄漏）。

@@ -1558,3 +1558,15 @@
 - `packages/playwright/src/page.cp`（`task-capsurf-20261128-pw-screenshot-proto`）：`Page.screenshot()` 在 `Page.captureScreenshot` 遇瞬态 `ProtocolError`（导航后首帧未合成）时自动等待 `requestAnimationFrame` 两帧完成渲染并重试，真机实测 `repro_pw_screenshot_protocol_err.cp` 返回 `s1_len=9552`。
 - `packages/puppeteer/src/handles.cp`（`task-capsurf-20261128-pptr-sub-el-eval`）：`JSHandle.evaluate` 调用 `Runtime.callFunctionOn` 时同时传入 `"arguments":[{"objectId":"..."}]` 与 `"awaitPromise":true`，同时通吃箭头函数 `el => ...` 与 `function() { return this... }`，真机实测子元素 `sub.evaluate('el => el.textContent')` 返回 `'SubText42'`。
 - `packages/puppeteer/src/page.cp`（`task-capsurf-20261128-pptr-eval-new-doc`）：`Page.evaluateOnNewDocument` 先发送 `Page.enable` 激活 Page 域并对脚本做 JSON 转义后再发 `Page.addScriptToEvaluateOnNewDocument` 且等待响应确认，真机实测注入变量后 `goto` 精确返回 `'99'`。
+
+## [2026-12-01] - 完整沉淀 Playwright & Puppeteer 8 大共用资产至 CP 官方 `lib/` 标准库（全量溯源 + 中文用户文档 + 8 套深测全绿）
+- **第一批 4 大核心底座**：
+  - `lib/bidi/`（7 文件，`cap:bidi`）+ `doc/lib/bidi.md` + `cap/test/test_bidi_production_deep.cp`（6/6 PASS）；`packages/puppeteer/src/bidi/` 全部重构为薄转发自 `cap:bidi`（`testCapPuppeteerBidi` 5/5 PASS）。
+  - `lib/cdp/aria.cp`（`cap:cdp/aria`）+ `lib/cdp/index.cp` + `doc/lib/cdp.md`；`packages/playwright/src/aria.cp` 改为薄转发自 `cap:cdp/aria`。
+  - `lib/http/har.cp`（`cap:http/har`）+ `lib/http/index.cp` + `doc/lib/http.md`；`packages/playwright/src/artifacts.cp` 反向复用并重导出 `cap:http/har`（`test_har_aria_stdlib_deep` 2/2 PASS、`testCapPlaywright` 24/24 PASS）。
+  - `lib/web/devices.cp`（155 款设备）& `lib/web/keyboard.cp`（110 键布局）+ `lib/web/index.cp`；`packages/puppeteer/src/{devices,keyboard_layout}.cp` 反向复用自 `cap:web/{devices,keyboard}`（`testCapPuppeteer` 18/18 PASS）。
+- **第二批 4 大通用基础设施**：
+  - `lib/test_runner/coverage.cp` + `lib/test.cp` + `doc/lib/test.md` + `cap/test/test_coverage_stdlib_deep.cp`（3/3 PASS）：V8 Disjoint Range Scanline 扫描线合并、字节/行覆盖率统计与标准 LCOV 输出。
+  - `lib/web/selector.cp` + `lib/web/index.cp` + `doc/lib/web.md` + `cap/test/test_web_browser_utils_deep.cp`（5/5 PASS）：融合统一扩展选择器引擎（CSS/XPath/`text=`/`role=`/`aria/`/`pierce/`/`>>>` + 16-lane SIMD）并补全 `doc/lib/web.md` 三大模块中文使用手册。
+  - `lib/time/fakeClock.cp` + `lib/time/index.cp` + `doc/lib/time.md`（确定性虚拟时钟与定时器队列）& `lib/obs/chromeTrace.cp` + `lib/obs/index.cp` + `doc/lib/obs.md`（Perfetto / `chrome://tracing` 轨迹录制器），`cap/test/test_clock_trace_stdlib_deep.cp` 2/2 PASS。
+- 所有 15 个新增/增强 `lib/` 文件头 100% 标注上游溯源注释，同步更新 `cp_lib_ref.md` 与 `cp_agent_lib_ref.md`。

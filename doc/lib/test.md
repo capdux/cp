@@ -134,3 +134,81 @@ test("MockSpy, FakeTimerClock and SnapshotStore", () => {
     expect(snap.matched).toBe(true);
 });
 ```
+
+---
+
+## 三、 代码覆盖率引擎（`CoverageEngine` / LCOV）
+
+`cap:test` 内置与浏览器/运行时完全解耦的通用代码覆盖率扫描线引擎（`lib/test_runner/coverage.cp`），零外部依赖，可直接消费 V8 / CDP / 自定义插桩产生的嵌套覆盖区间并输出标准 LCOV 报告供 CI 与 IDE 展示。
+
+### 核心类型与 API
+
+- **`CoverageRange`**：原始嵌套覆盖区间 `{ start_offset: usize, end_offset: usize, count: u32 }`（`count == 0` 表示嵌套未执行空洞）。
+- **`ByteRange`**：去重合并后的不相交已覆盖字节区间 `{ start: usize, end: usize }`。
+- **`CoverageSummary`**：字节与行覆盖率汇总 `{ total_bytes, covered_bytes, total_lines, covered_lines, byte_pct, line_pct }`。
+- **`ScriptCoverageEntry`**：单个源文件的覆盖率记录 `{ url, source_text, ranges }`。
+- **`CoverageEngine.convertToDisjointRanges(alloc, nested_ranges)`**：扫描线算法，将嵌套覆盖区间去重、按 `count == 0` 挖洞并自动合并相邻区间，返回需调用方 `alloc.free` 的 `[]ByteRange`。
+- **`CoverageEngine.summarizeBytesAndLines(source_text, covered_ranges)`**：精确计算字节覆盖率（`byte_pct`）与行覆盖率（`line_pct`）。
+- **`CoverageEngine.formatLcov(alloc, entries)`**：生成标准 `TN:` / `SF:` / `DA:` / `LF:` / `LH:` / `end_of_record` LCOV 文本，返回需调用方 `alloc.free` 的 `[]u8`。
+
+### 完整可运行示例
+
+```typescript
+const std = @import("std");
+import {
+    test,
+    expect_eq,
+    CoverageRange,
+    ScriptCoverageEntry,
+    CoverageEngine,
+} from "cap:test";
+
+test("CoverageEngine scanline, summary and LCOV output", () => {
+    let gpa: std.heap.DebugAllocator(.{}) = .init;
+    const alloc = gpa.allocator();
+    {
+        // 4 行源码，共 40 字节（每行 10 字节含换行符）
+        const source = "fn a() {}\nfn b() {}\nfn c() {}\nfn d() {}\n";
+
+        // 外层 [0, 40) 执行 1 次，中间 [10, 20) 嵌套未执行挖洞 (count=0)，[20, 30) 与 [30, 40) 相邻合并
+        const nested: [3]CoverageRange = .{
+            CoverageRange{ start_offset: 0, end_offset: 40, count: 1 },
+            CoverageRange{ start_offset: 10, end_offset: 20, count: 0 },
+            CoverageRange{ start_offset: 20, end_offset: 30, count: 2 },
+        };
+
+        const disjoint = CoverageEngine.convertToDisjointRanges(alloc, &nested) catch unreachable;
+        defer alloc.free(disjoint);
+
+        // 挖洞并相邻合并后得到 [0, 10) 与 [20, 40)
+        expect_eq(disjoint.len, 2 as usize);
+        expect_eq(disjoint[0].start, 0 as usize);
+        expect_eq(disjoint[0].end, 10 as usize);
+        expect_eq(disjoint[1].start, 20 as usize);
+        expect_eq(disjoint[1].end, 40 as usize);
+
+        // 统计字节与行覆盖率：30/40 字节 (75%)，3/4 行 (75%)
+        const summary = CoverageEngine.summarizeBytesAndLines(source, disjoint);
+        expect_eq(summary.total_bytes, 40 as usize);
+        expect_eq(summary.covered_bytes, 30 as usize);
+        expect_eq(summary.total_lines, 4 as usize);
+        expect_eq(summary.covered_lines, 3 as usize);
+
+        // 生成标准 LCOV 报告
+        const entries: [1]ScriptCoverageEntry = .{
+            ScriptCoverageEntry{
+                url: "src/app.cp",
+                source_text: source,
+                ranges: disjoint,
+            },
+        };
+        const lcov = CoverageEngine.formatLcov(alloc, &entries) catch unreachable;
+        defer alloc.free(lcov);
+
+        expect_eq(std.mem.indexOf(u8, lcov, "SF:src/app.cp\n") != null, true);
+        expect_eq(std.mem.indexOf(u8, lcov, "DA:2,0\n") != null, true);
+        expect_eq(std.mem.indexOf(u8, lcov, "LF:4\nLH:3\nend_of_record\n") != null, true);
+    }
+    expect_eq(gpa.deinit() == .ok, true);
+});
+```

@@ -718,3 +718,29 @@ pub fn demoW3cTraceContext() {
 | `cap:lcov_report` | `lib/obs/lcovReport.cp` | `LineHit`, `CoverageThresholds`, `FileCoverage`, `parseLcovRecord` |
 | `cap:crash_handler` | `lib/obs/{crashTypes,crashRing,crashFormat,cpuFeatures}.cp` | `SignalKind`, `CrashReason`, `CrashReport`, `CrashReportBuilder`, `FixedCrashWriter`, `BreadcrumbRing`, `formatCrashTextFixed`, `formatCrashJson`, `CpuFeatures` 等 |
 | `cap:progress_tree` | `lib/obs/progressTree.cp` | `ProgressUnit`, `INVALID_NODE`, `ProgressNode`, `ProgressTree` |
+
+
+---
+
+## Chrome Trace Event 性能轨迹录制器（`cap:obs/chromeTrace`）
+
+> 溯源：吸收自 Playwright `tracing.ts` 与 Puppeteer `Tracing.ts`，生成标准 Perfetto / `chrome://tracing` JSON 格式，可用于任何 CP 后端、浏览器任务与 AI Agent 的可视化火焰图性能剖析。
+
+### 核心 API
+- `ChromeTraceRecorder.init(alloc)` / `deinit()`
+- `recordComplete(name, cat, ts_us, dur_us, pid, tid)`（`ph="X"` 完整耗时事件）
+- `recordBegin` / `recordEnd`（`ph="B"/"E"` 成对区段事件）
+- `recordInstant`（`ph="i"` 瞬时标记）/ `recordCounter`（`ph="C"` 指标计数器）
+- `toJson(alloc): []u8`：输出标准 `{"traceEvents":[...]}` JSON，直接拖入 `https://ui.perfetto.dev` 或 `chrome://tracing` 查看
+
+### 使用示例
+```typescript
+import { ChromeTraceRecorder } from "cap:obs/chromeTrace";
+
+let rec = ChromeTraceRecorder.init(alloc);
+defer rec.deinit();
+rec.recordComplete("agent.plan", "ai", 1000, 320, 1, 1)?;
+rec.recordCounter("memory_mb", 1400, 1, "{\"rss\":64}")?;
+const json = rec.toJson(alloc)?;
+defer alloc.free(json);
+```

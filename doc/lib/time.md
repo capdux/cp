@@ -577,3 +577,29 @@ pub fn demoEventLoopDelay() {
 ### 2. 测试与 Fuzz 覆盖
 
 - **权威回归与 Fuzz 套件**：`cap/test/testTimeRustRefSuite.cp` 覆盖 1900/2000/2024/2038/2100/2400/9999 年闰年与负时间戳双向 Epoch↔Civil 往返、RFC 3339/RFC 2822/HTTP-Date 全矩阵、16-lane SIMD vs 标量 0 差异对拍，以及 1,600 组确定性 PRNG 畸形时间串与 0001–9999 年大跨度随机时间戳往返 Fuzz（0 panic / 0 OOB / 0 死循环）。
+
+
+---
+
+## 确定性虚拟时钟（`cap:time/fakeClock`）
+
+> 溯源：吸收自 Playwright `clock.ts`，零外部依赖，适合单元测试、协议超时仿真与定时任务回放。
+
+### 核心 API
+- `FakeClock.init()`：创建虚拟时钟（零堆分配，内置 64 槽位定时器池）
+- `install(start_time_ms)` / `setFixedTime(ms)` / `setSystemTime(ms)` / `pauseAt(ms)` / `resumeClock()`
+- `scheduleTimeout(delay_ms, tag)` / `scheduleInterval(interval_ms, tag)` / `cancelTimer(id)`
+- `runFor(ms)` / `runForStr("01:30")`：按时间顺序逐次触发区间内所有到期定时器和周期任务
+- `fastForward(ms)` / `fastForwardStr("05:00")`：直接跳跃推进时间，每个到期周期任务最多触发一次
+- `FakeClock.parseTicks("ss" | "mm:ss" | "hh:mm:ss")`：将可读时长解析为毫秒
+
+### 使用示例
+```typescript
+import { FakeClock } from "cap:time/fakeClock";
+
+let clock = FakeClock.init();
+clock.install(1_700_000_000_000);
+const id = clock.scheduleInterval(1000, "heartbeat")?;
+const fired = clock.runForStr("00:05")?; // 推进 5 秒，触发 5 次
+// clock.timerFiredCount(id) == 5
+```
