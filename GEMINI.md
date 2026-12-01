@@ -902,3 +902,9 @@ git status --porcelain cpc_dev/src
 1. **跨包多工单主从零冲突并行分治**：收到同时覆盖 `packages/playwright` 与 `packages/puppeteer` 的 4 条下游工单时，主智能体处理 Puppeteer（3 条）+ 派发单个 `self` 子智能体处理 Playwright（1 条），零文件重叠、零锁争用，10 分钟内同步完成全量修复与双包实机 Chromium 验证（42/42 回归全绿），端到端耗时降低 ~50%。
 2. **`edit_file` 同名方法防重替铁律**：在含多个同签名方法的文件（如 `handles.cp` 中 `JSHandle` 与 `ElementHandle` 均有 `dispose()`，`puppeteer.cp` 中 `launch` 与 `connect` 均有 `attachNativeTransport()`）编辑时，Target 必须包含前一行独有上下文，避免触发多处替换与回退重试。
 3. **Zig 0.17 文件 I/O 统一走 `cap:fs`**：`packages/*` 与测试脚本读写文件统一使用 `import { readFileSync, writeFileSync, exists } from "cap:fs"`，禁止调用 Zig 0.17 已移除的 `std.fs.cwd()`，消除跨版本编译返工。
+
+
+### 6.21 第 20 轮 3 小时效率与 Token 审计固化（2026-12-01 20:55）
+1. **双态兼容回归守卫（Live Chromium + Offline Mock Transport）**：修改 `packages/playwright` / `packages/puppeteer` 核心导航与定位路径（如 `Page.goto`、`PuppeteerLocator.wait`）时，须同时兼容离线 Mock Transport 单测约束（如 `transport.lastMethod()` 断言与 Mock `callFunctionOn` 返回 `"null"` 的场景），将实机验证与 `cap test -m` 回归串联为单条复合命令一次通过，减少二次返工。
+2. **CDP 嵌套事件回调重入安全铁律**：凡在 CDP 事件回调（`Fetch.requestPaused`、`Runtime.bindingCalled`、`Target.attachedToTarget` 等）内再次触发 `sendCommand` 时，传输层收帧循环前后必须通过 `endpoint.hasResponse(msg_id)` 检查外层响应是否已被内层消费，彻底消除跨层重入死等。
+3. **CP 可选错误解包与 `Runtime.callFunctionOn` 避坑**：① 调用返回 `(?T)!E` 的函数时，禁止在 `if` 捕获中写 `if (x := fn()?)`，应统一写为 `if (x := fn() catch null)` 或两步解包；② 传给 CDP `Runtime.callFunctionOn` 的 `functionDeclaration` 必须为标准 `function(el) { ... }`，严禁传 IIFE `(() => { ... })()`，避免运行期 SyntaxError 浪费实机调试轮次。
