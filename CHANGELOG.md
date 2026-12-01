@@ -1570,3 +1570,8 @@
   - `lib/web/selector.cp` + `lib/web/index.cp` + `doc/lib/web.md` + `cap/test/test_web_browser_utils_deep.cp`（5/5 PASS）：融合统一扩展选择器引擎（CSS/XPath/`text=`/`role=`/`aria/`/`pierce/`/`>>>` + 16-lane SIMD）并补全 `doc/lib/web.md` 三大模块中文使用手册。
   - `lib/time/fakeClock.cp` + `lib/time/index.cp` + `doc/lib/time.md`（确定性虚拟时钟与定时器队列）& `lib/obs/chromeTrace.cp` + `lib/obs/index.cp` + `doc/lib/obs.md`（Perfetto / `chrome://tracing` 轨迹录制器），`cap/test/test_clock_trace_stdlib_deep.cp` 2/2 PASS。
 - 所有 15 个新增/增强 `lib/` 文件头 100% 标注上游溯源注释，同步更新 `cp_lib_ref.md` 与 `cp_agent_lib_ref.md`。
+
+## [2026-12-01] - Hotfix 结单 `capsurf_agy` 工单（`task-capsurf-20261201-pw-pkg-ctx-url-frame`）
+- `packages/playwright/src/context.cp`：`BrowserContext.newPage()` 自动透传并应用已设置的 `extra_http_headers_json` 至新创建页面（并在 `page.cp` `setExtraHTTPHeaders` 前先 `Network.enable`）。
+- `packages/playwright/src/page.cp`：`Page.url()` 在连接态按需同步 `window.location.href`（支持 `location.hash` / `history.pushState` 实时更新）；新增 `syncFramesFromCdp()` 通过 `Page.getFrameTree` 递归同步动态创建的 `<iframe>` 至 Frame 树（配合 `frames.cp` `findById` 去重更新），在 `frames()`、`frameByName()`、`frameByUrl()` 自动调用。
+- 实测 `temp/repro_pw_pkg_ctx_headers_url_frames.cp` 输出 `url=about:blank#h1 has_frame=true`，`testCapPlaywright.cp` 24/24 PASS。

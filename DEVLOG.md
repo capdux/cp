@@ -691,3 +691,6 @@
 ## 2026-12-01: 完整沉淀 Playwright & Puppeteer 8 大高共用价值模块至 CP 官方标准库 `lib/`
 - **架构落地**：通过主智能体与多路物理目录隔离的并行子智能体协同，分两批将 `cap:bidi`（W3C BiDi）、`cap:cdp/aria`（AI 无障碍语义树）、`cap:http/har`（W3C HAR 1.2）、`cap:web/{devices,keyboard,selector}`（155 设备 + 110 键布局 + 统一扩展选择器）、`cap:test` 覆盖率扫描线 + LCOV、`cap:time/fakeClock`（确定性虚拟时钟）、`cap:obs/chromeTrace`（Perfetto 轨迹录制器）共 8 大共用资产沉淀进 `lib/`，全部文件头带 `// Source:` 溯源注释，并让 `playwright` 与 `puppeteer` 反向薄转发复用，彻底消除重复代码。
 - **文档与测试闭环**：补全 `doc/lib/{bidi,cdp,http,web,test,time,obs}.md` 共 7 份中文使用文档与可运行示例，刷新 `cp_lib_ref.md` 与 `cp_agent_lib_ref.md`；5 套全新标准库深测 + 3 套浏览器生态全量回归（8/8 套件 100% PASS，全量零内存泄漏）。
+
+## 2026-12-01: 结单下游 `capsurf_agy` 工单（`task-capsurf-20261201-pw-pkg-ctx-url-frame`）
+- 修复 `context.cp` `newPage()` 透传 `extra_http_headers_json`、`page.cp` `url()` 实时同步 `window.location.href` 以及 `Page.getFrameTree` 递归同步动态 `<iframe>`（搭配 `frames.cp` `findById` 去重）。真机 Chromium 158 复现脚本输出 `url=about:blank#h1 has_frame=true`，`testCapPlaywright` 24/24 PASS。

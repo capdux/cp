@@ -274,7 +274,21 @@ pub struct Page {
         return default_val;
     }
 
-    pub fn url(): []const u8 {
+    fn cachedUrl(): []const u8 {
+        return _.current_url_buf[0.._.current_url_len];
+    }
+
+    pub fn url(*_): []const u8 {
+        if (!_.closed && _.endpoint.state == CdpConnectionState.Connected) {
+            const res = _.evaluate("window.location.href") catch "";
+            if (result_obj := CdpFrameScanner.extractTopLevelField(res, "result", false)) {
+                if (val := CdpFrameScanner.extractTopLevelField(result_obj, "value", true)) {
+                    if (val.len > 0) {
+                        _.setUrlInternal(val);
+                    }
+                }
+            }
+        }
         return _.current_url_buf[0.._.current_url_len];
     }
 
@@ -354,6 +368,7 @@ pub struct Page {
         if (_.closed) return PlaywrightError.PageClosed;
         const stored = _.intern(if (headers_json.len > 0) headers_json else "{}")?;
         _.extra_http_headers_json = stored;
+        * = _.sendCdp("Network.enable", "{}") catch "";
         let params_buf: [1024]u8 = undefined;
         const p = std.fmt.bufPrint(&params_buf, "{{\"headers\":{s}}}", .{stored}) catch return PlaywrightError.BufferTooSmall;
         const res = _.sendCdp("Network.setExtraHTTPHeaders", p)?;
@@ -452,7 +467,7 @@ pub struct Page {
         _.history_idx = _.history.items.len - 1;
 
         return Response{
-            url: _.url(),
+            url: _.cachedUrl(),
             status: 200,
             status_text: "OK",
             ok: true,
@@ -463,7 +478,7 @@ pub struct Page {
         if (_.closed) return PlaywrightError.PageClosed;
         * = _.sendCdp("Page.reload", "{}")?;
         return Response{
-            url: _.url(),
+            url: _.cachedUrl(),
             status: 200,
             status_text: "OK",
             ok: true,
@@ -477,7 +492,7 @@ pub struct Page {
         _.setUrlInternal(_.history.items[_.history_idx]);
         * = _.sendCdp("Page.navigateToHistoryEntry", "{}")?;
         return Response{
-            url: _.url(),
+            url: _.cachedUrl(),
             status: 200,
             status_text: "OK",
             ok: true,
@@ -491,7 +506,7 @@ pub struct Page {
         _.setUrlInternal(_.history.items[_.history_idx]);
         * = _.sendCdp("Page.navigateToHistoryEntry", "{}")?;
         return Response{
-            url: _.url(),
+            url: _.cachedUrl(),
             status: 200,
             status_text: "OK",
             ok: true,
@@ -914,12 +929,88 @@ pub struct Page {
         return Coverage.init(_.allocator, _.endpoint, _.session_id);
     }
 
+    static fn syncFrameTreeNode(parent: *Frame, node_json: []const u8) {
+        if (children_arr := CdpFrameScanner.extractTopLevelField(node_json, "childFrames", false)) {
+            if (children_arr.len < 2 || children_arr[0] != '[') return;
+            let i: usize = 1;
+            while (i < children_arr.len) {
+                while (i < children_arr.len && children_arr[i] != '{' && children_arr[i] != ']') : (i += 1) {}
+                if (i >= children_arr.len || children_arr[i] == ']') break;
+                const obj_start = i;
+                let depth: usize = 0;
+                let in_str = false;
+                let esc = false;
+                while (i < children_arr.len) : (i += 1) {
+                    const ch = children_arr[i];
+                    if (in_str) {
+                        if (esc) {
+                            esc = false;
+                        } else if (ch == '\\') {
+                            esc = true;
+                        } else if (ch == '"') {
+                            in_str = false;
+                        }
+                    } else {
+                        if (ch == '"') {
+                            in_str = true;
+                        } else if (ch == '{') {
+                            depth += 1;
+                        } else if (ch == '}') {
+                            if (depth > 0) depth -= 1;
+                            if (depth == 0) {
+                                i += 1;
+                                break;
+                            }
+                        }
+                    }
+                }
+                const child_node = children_arr[obj_start..i];
+                if (frame_obj := CdpFrameScanner.extractTopLevelField(child_node, "frame", false)) {
+                    const fid = CdpFrameScanner.extractTopLevelField(frame_obj, "id", true) orelse "";
+                    const fname = CdpFrameScanner.extractTopLevelField(frame_obj, "name", true) orelse "";
+                    const furl = CdpFrameScanner.extractTopLevelField(frame_obj, "url", true) orelse "about:blank";
+                    if (fid.len > 0) {
+                        if (existing := parent.findById(fid)) {
+                            if (fname.len > 0) {
+                                existing.setName(fname) catch {};
+                            }
+                            if (furl.len > 0) {
+                                existing.setUrl(furl) catch {};
+                            }
+                            Page.syncFrameTreeNode(existing, child_node);
+                        } else {
+                            const added = parent.addChildFrame(fid, fname, furl) catch continue;
+                            Page.syncFrameTreeNode(added, child_node);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    fn syncFramesFromCdp(*_) {
+        if (_.closed || _.endpoint.state != CdpConnectionState.Connected) return;
+        const mf = _.mainFrame() catch return;
+        const res = _.sendCdp("Page.getFrameTree", "{}") catch return;
+        if (ft := CdpFrameScanner.extractTopLevelField(res, "frameTree", false)) {
+            if (frame_obj := CdpFrameScanner.extractTopLevelField(ft, "frame", false)) {
+                if (fname := CdpFrameScanner.extractTopLevelField(frame_obj, "name", true)) {
+                    if (fname.len > 0) mf.setName(fname) catch {};
+                }
+                if (furl := CdpFrameScanner.extractTopLevelField(frame_obj, "url", true)) {
+                    if (furl.len > 0) mf.setUrl(furl) catch {};
+                }
+            }
+            Page.syncFrameTreeNode(mf, ft);
+        }
+    }
+
     pub fn mainFrame(*_): (*Frame)!PlaywrightError {
         if (mf := _.main_frame_ptr) {
             return mf;
         }
         let mf = _.allocator.create(Frame) catch return PlaywrightError.OutOfMemory;
-        mf.* = Frame.init(_.allocator, _.endpoint, _.session_id, _.target_id, "", _.url(), null);
+        mf.* = Frame.init(_.allocator, _.endpoint, _.session_id, _.target_id, "", _.cachedUrl(), null);
         mf.default_timeout_ms = _.default_timeout_ms;
         mf.page_handle = unsafe { @intFromPtr(_) };
         _.main_frame_ptr = mf;
@@ -927,6 +1018,7 @@ pub struct Page {
     }
 
     pub fn frames(*_, alloc: std.mem.Allocator): ([]*Frame)!PlaywrightError {
+        _.syncFramesFromCdp();
         const mf = _.mainFrame()?;
         let out: std.ArrayList(*Frame) = .empty;
         errdefer out.deinit(alloc);
@@ -935,11 +1027,13 @@ pub struct Page {
     }
 
     pub fn frameByName(*_, target_name: []const u8): (*Frame)? {
+        _.syncFramesFromCdp();
         const mf = _.mainFrame() catch return null;
         return mf.frameByName(target_name);
     }
 
     pub fn frameByUrl(*_, url_pattern: []const u8): (*Frame)? {
+        _.syncFramesFromCdp();
         const mf = _.mainFrame() catch return null;
         return mf.frameByUrl(url_pattern);
     }

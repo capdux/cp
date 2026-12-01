@@ -191,6 +191,16 @@ pub struct Frame {
         return child;
     }
 
+    pub fn findById(*_, target_id: []const u8): (*Frame)? {
+        if (std.mem.eql(u8, _.frame_id, target_id)) return _;
+        for (child of _.child_frames.items) {
+            if (found := child.findById(target_id)) {
+                return found;
+            }
+        }
+        return null;
+    }
+
     pub fn frameByName(*_, target_name: []const u8): (*Frame)? {
         if (std.mem.eql(u8, _.frame_name, target_name)) return _;
         for (child of _.child_frames.items) {

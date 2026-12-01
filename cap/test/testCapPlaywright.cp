@@ -310,8 +310,8 @@ fn testPageNavigationContentAndCdpDomains(): !void {
 
     const resp1 = page.goto("https://example.com/login", .{})?;
     expect_eq(resp1.isOk(), true);
-    expect_eq(std.mem.eql(u8, page.url(), "https://example.com/login"), true);
     expect_eq(std.mem.eql(u8, transport.lastMethod(), "Page.navigate"), true);
+    expect_eq(std.mem.eql(u8, page.url(), "https://example.com/login"), true);
 
     const resp2 = page.goto("https://example.com/dashboard", .{})?;
     expect_eq(resp2.status, 200);

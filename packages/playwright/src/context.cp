@@ -361,6 +361,9 @@ pub struct BrowserContext {
             return PlaywrightError.OutOfMemory;
         };
 
+        if (_.extra_http_headers_json.len > 0 && !std.mem.eql(u8, _.extra_http_headers_json, "{}")) {
+            page_ptr.setExtraHTTPHeaders(_.extra_http_headers_json) catch {};
+        }
         for (s of _.init_scripts.items) {
             page_ptr.addInitScript(s) catch {};
         }
