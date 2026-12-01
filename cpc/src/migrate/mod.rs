@@ -42,6 +42,107 @@ fn sanitize_pkg_dir_name(name: &str) -> String {
         .replace(' ', "_")
 }
 
+/// Normalize a raw JS/TS module specifier to its base npm package name,
+/// returning `None` for relative paths, URLs, or `cap:` stdlib imports.
+fn normalize_bare_npm_specifier(spec: &str) -> Option<String> {
+    let s = spec.trim();
+    if s.is_empty()
+        || s.starts_with('.')
+        || s.starts_with('/')
+        || s.starts_with("cap:")
+        || s.starts_with("http:")
+        || s.starts_with("https:")
+        || s.starts_with("data:")
+        || s.starts_with("file:")
+    {
+        return None;
+    }
+    if s.starts_with("node:") || s.starts_with("bun:") {
+        return Some(s.to_string());
+    }
+    if s.starts_with('@') {
+        let mut parts = s.splitn(3, '/');
+        let scope = parts.next()?;
+        let pkg = parts.next()?;
+        if scope.len() <= 1 || pkg.is_empty() {
+            return None;
+        }
+        return Some(format!("{}/{}", scope, pkg));
+    }
+    let base = s.split('/').next().unwrap_or(s);
+    if base.is_empty() || base.contains(' ') {
+        return None;
+    }
+    Some(base.to_string())
+}
+
+/// Extract bare third-party npm package names from JS/TS `import ... from "..."`,
+/// `export ... from "..."`, `require("...")`, and dynamic `import("...")` statements.
+/// Enables standalone single-file migrations (without `package.json`) to automatically
+/// resolve `cap:*`, `packages/registry.json`, local `node_modules`, and auto `from -npm`.
+fn extract_bare_npm_imports_from_source(source: &str) -> Vec<String> {
+    let mut found = Vec::new();
+    let mut seen = HashSet::new();
+
+    for raw_line in source.lines() {
+        let line = raw_line.trim();
+        if line.starts_with("//") || line.starts_with('*') || line.starts_with("/*") {
+            continue;
+        }
+        // 1. `import ... from "pkg"` / `export ... from "pkg"`
+        if (line.starts_with("import ") || line.starts_with("export ")) && line.contains(" from ") {
+            if let Some(pos) = line.rfind(" from ") {
+                let after = line[pos + 6..].trim();
+                if let Some(spec) = extract_leading_quoted(after) {
+                    if let Some(pkg) = normalize_bare_npm_specifier(spec) {
+                        if seen.insert(pkg.clone()) {
+                            found.push(pkg);
+                        }
+                    }
+                }
+            }
+        } else if let Some(after) = line.strip_prefix("import ") {
+            // Side-effect `import "pkg";`
+            if let Some(spec) = extract_leading_quoted(after.trim()) {
+                if let Some(pkg) = normalize_bare_npm_specifier(spec) {
+                    if seen.insert(pkg.clone()) {
+                        found.push(pkg);
+                    }
+                }
+            }
+        }
+        // 2. `require("pkg")` / `import("pkg")` anywhere on the line
+        for needle in ["require(", "import("] {
+            let mut search_from = 0;
+            while let Some(rel) = line[search_from..].find(needle) {
+                let start = search_from + rel + needle.len();
+                if let Some(spec) = extract_leading_quoted(line[start..].trim_start()) {
+                    if let Some(pkg) = normalize_bare_npm_specifier(spec) {
+                        if seen.insert(pkg.clone()) {
+                            found.push(pkg);
+                        }
+                    }
+                }
+                search_from = start;
+            }
+        }
+    }
+    found
+}
+
+fn extract_leading_quoted(s: &str) -> Option<&str> {
+    let bytes = s.as_bytes();
+    if bytes.len() < 2 {
+        return None;
+    }
+    let quote = bytes[0];
+    if quote != b'"' && quote != b'\'' {
+        return None;
+    }
+    let end = s[1..].find(quote as char)?;
+    Some(&s[1..1 + end])
+}
+
 fn is_source_file(lang: SourceLang, path: &Path, include_tests: bool) -> bool {
     let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
     let fname = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
@@ -310,10 +411,64 @@ fn migrate_project_recursive(
 
     let (project_name, project_version) = match lang {
         SourceLang::Ts | SourceLang::Js => {
-            let (name, ver, raw_deps) = parse_package_json_deps(manifest_dir);
+            let (name, ver, mut raw_deps) = parse_package_json_deps(manifest_dir);
+            let mut seen_dep_names: HashSet<String> =
+                raw_deps.iter().map(|(d, _, _)| d.clone()).collect();
+
+            // Also scan source files (essential for standalone single-file migrations without package.json)
+            if is_single_file {
+                if let Ok(src_content) = fs::read_to_string(src_dir) {
+                    for pkg in extract_bare_npm_imports_from_source(&src_content) {
+                        if seen_dep_names.insert(pkg.clone()) {
+                            raw_deps.push((pkg, "latest".to_string(), false));
+                        }
+                    }
+                }
+            } else {
+                let mut scan_files = Vec::new();
+                let scan_root = if src_dir.join("src").is_dir() && !include_tests {
+                    src_dir.join("src")
+                } else {
+                    src_dir.to_path_buf()
+                };
+                collect_source_files(lang, src_dir, &scan_root, include_tests, &mut scan_files);
+                for rel in &scan_files {
+                    if let Ok(src_content) = fs::read_to_string(src_dir.join(rel)) {
+                        for pkg in extract_bare_npm_imports_from_source(&src_content) {
+                            if seen_dep_names.insert(pkg.clone()) {
+                                raw_deps.push((pkg, "latest".to_string(), false));
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Load read-only global registry index once for Tier 2 zero-download lookup
+            let default_reg_path = registry::locate_default_registry_path();
+            let global_reg_index = registry::RegistryIndex::load_from_file(&default_reg_path).ok();
+
             for (dname, dver, is_dev) in raw_deps {
                 let tier = if let Some(t) = resolve_builtin_or_official(lang, &dname) {
                     t
+                } else if let Some(existing) = global_reg_index
+                    .as_ref()
+                    .and_then(|idx| idx.lookup(&dname))
+                {
+                    if existing.kind == "stdlib" {
+                        DepTier::Builtin {
+                            cap_mod: existing.cp_target.clone(),
+                            reason: format!("命中全局注册表内置标准库 ({})", existing.cp_target),
+                        }
+                    } else {
+                        DepTier::OfficialPkg {
+                            pkg_name: existing.cp_target.clone(),
+                            version: dver.clone(),
+                            reason: format!(
+                                "命中 packages/registry.json 已有生态包 ({})，零下载直接复用",
+                                existing.cp_target
+                            ),
+                        }
+                    }
                 } else if !is_dev && recursive_deps && depth < max_depth {
                     if let Some(local_dep_src) =
                         locate_local_dep_source(lang, manifest_dir, &dname, None)
@@ -355,9 +510,65 @@ fn migrate_project_recursive(
                                 file_count: 0,
                             }
                         }
+                    } else if !visited.contains(&dname) {
+                        // Tier 3b: Auto-trigger `from -npm` recursive absorption into isolated `cap_modules/`
+                        visited.insert(dname.clone());
+                        let safe_name = sanitize_pkg_dir_name(&dname);
+                        let _ = fs::create_dir_all(root_cap_modules_dir);
+                        let local_reg_path = root_cap_modules_dir.join(".cap_npm_registry.json");
+                        if !local_reg_path.exists() && default_reg_path.exists() {
+                            let _ = fs::copy(&default_reg_path, &local_reg_path);
+                        }
+                        match registry::run_registry_import(registry::RegistryImportOptions {
+                            ecosystem: registry::PackageEcosystem::Npm,
+                            spec: dname.clone(),
+                            registry_path: local_reg_path,
+                            packages_root: root_cap_modules_dir.to_path_buf(),
+                            max_depth: max_depth.saturating_sub(depth),
+                            verify,
+                            no_deps: false,
+                        }) {
+                            Ok(outcome) => {
+                                let pkg_count = outcome.converted_packages.len();
+                                for cp_sub in &outcome.converted_packages {
+                                    if !converted_dep_pkgs.contains(cp_sub) {
+                                        converted_dep_pkgs.push(cp_sub.clone());
+                                    }
+                                }
+                                if outcome.already_existed && outcome.kind == "stdlib" {
+                                    DepTier::Builtin {
+                                        cap_mod: outcome.cp_target,
+                                        reason: "自动触发 from -npm 命中内置标准库".to_string(),
+                                    }
+                                } else if outcome.already_existed {
+                                    DepTier::OfficialPkg {
+                                        pkg_name: outcome.cp_target,
+                                        version: dver.clone(),
+                                        reason: "自动触发 from -npm 命中已有生态包".to_string(),
+                                    }
+                                } else {
+                                    DepTier::RecursiveConverted {
+                                        pkg_name: outcome.cp_target.clone(),
+                                        out_rel_dir: format!("cap_modules/{}", outcome.cp_target),
+                                        src_dir: format!("npm:{}", dname),
+                                        file_count: pkg_count.max(1),
+                                    }
+                                }
+                            }
+                            Err(err) => DepTier::PendingManual {
+                                reason: format!(
+                                    "本地无 node_modules 且自动 from -npm 拉取 '{}' 失败: {}",
+                                    dname, err
+                                ),
+                            },
+                        }
                     } else {
-                        DepTier::PendingManual {
-                            reason: "未在本地 node_modules/workspace 找到源码；安装依赖后重新运行 `cap from -ts` 可自动递归转换".to_string(),
+                        let safe_name = sanitize_pkg_dir_name(&dname);
+                        DepTier::RecursiveConverted {
+                            pkg_name: safe_name.clone(),
+                            out_rel_dir: format!("cap_modules/{}", safe_name),
+                            src_dir: format!("npm:{}", dname),
+                            file_count: 0,
                         }
                     }
                 } else {
@@ -802,5 +1013,23 @@ mod tests {
         assert!(out_dir.join("src/math.cp").exists());
 
         let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn test_extract_bare_npm_imports_from_source() {
+        let src = r#"
+import fs from "node:fs";
+import chalk from 'chalk';
+import { helper } from "./local.mjs";
+import { sub } from "@scope/pkg/sub/path";
+const ms = require("ms");
+export { foo } from "is-odd";
+const dyn = await import("is-even/index.js");
+"#;
+        let pkgs = extract_bare_npm_imports_from_source(src);
+        assert_eq!(
+            pkgs,
+            vec!["node:fs", "chalk", "@scope/pkg", "ms", "is-odd", "is-even"]
+        );
     }
 }

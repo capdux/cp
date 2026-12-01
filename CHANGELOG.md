@@ -1612,3 +1612,9 @@
     - 支持 `.js`/`.mjs`/`.cjs`（CJS `require`/`module.exports`/`exports.*` → ESM + `prototype` → `class`）；
     - 五级漏斗：L0 同目录/`package.json` 旁路 `.d.ts` 融合 → L1 JSDoc（`@param`/`@returns`/`@type`/`@typedef`/`@template`）→ L2 模块内默认参数/运算符/内建方法 + **TS↔JS 跨文件调用点实参反推** → L3 纯多态函数泛型提升 → L4 `JsVal` 自动兜底。
     - `--ts` 混合项目遇到 `.js`/`.mjs`/`.cjs` 同样自动走五级恢复引擎。
+
+## [2026-12-01] - 打通 `cap from` 单文件/目录源码依赖扫描与无 `node_modules` 自动递归 `from -npm` 闭环
+- [cpc/src/migrate/mod.rs](file:///data/dev/cp/cpc/src/migrate/mod.rs)（同步 `cpc_dev` 并发布 `cpc (release)`）：
+  - 新增 `extract_bare_npm_imports_from_source`：自动从 `.ts`/`.tsx`/`.mts`/`.js`/`.mjs`/`.cjs` 源码的 `import`/`export ... from`/`require(...)`/`import(...)` 提取裸第三方包名并与 `package.json` 合并去重，使无 `package.json` 的孤立单文件也可完整解析全部外部依赖；
+  - 完善四级自动依赖闭环：Tier 1（`cap:*` 标准库）→ Tier 2（只读查全局 `packages/registry.json` 零下载复用已有生态包）→ Tier 3a（本地 `node_modules` 递归转换）→ Tier 3b（本地无 `node_modules` 时自动触发 `registry::run_registry_import(Npm)` 从 npm 拉取并递归吸收子依赖至隔离 `cap_modules/`，离线/不存在包优雅降级 `PendingManual` 不崩溃）。
+  - 实测孤立单文件 `cap from -js demo.mjs -o demo.cp` 自动直连 `cap:fs`、复用 `ms`、自动拉取并递归吸收 `is-even` + `is-odd` 且 `cpc check` 100% 通过；`cargo test migrate` 21/21 PASS。
