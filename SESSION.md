@@ -7953,3 +7953,19 @@
   - 实机 Chromium 验证通过：`aria/Submit` / `aria/Submit[role=button]` / `querySelectorAll`、`autofill`、`emulateIdleState`、`JSCoverage`（2 entries 含源码与 `raw_script_coverage`）、`CSSCoverage`（2 entries 含源码）全部通过；
   - `cap test -m cap/test/testCapPuppeteer.cp`：18/18 PASS；
   - 已执行 `task_queue.py resolve task-capsurf-20261201-pptr-aria-coverage-idle` 结单通知下游。
+
+---
+
+### [2026-12-01 18:19] 下游工单结单：`task-capsurf-20261201-pptr-locator-wait-node1`（来源：`capsurf_agy`）
+
+- **用户/系统原始指令**：
+  > 收到新的编译器待处理工单(1条: task-capsurf-20261201-pptr-locator-wait-node1)。请执行: python3 /root/.agy/comm/task_queue.py unacked --agent cp_agy --json 读取详情并修复，验证通过后执行 resolve 结单通知下游。
+- **改动文件**：
+  - `packages/puppeteer/src/handles.cp`：
+    - `PuppeteerLocator.wait()` 改为动态查询 `DOM.getDocument` 真实 `root.nodeId`（不再硬编码 `node_id=1`），实现 `timeout_ms` 轮询、`visibility`/`enabled` 检查以及 `filter_predicate_js` 真值校验，并改用 `function(el) { ... }` 适配 `Runtime.callFunctionOn`；
+    - `PuppeteerLocator.fill()` 增加 `<select>`、`contentEditable` 支持与 `disabled`/`readOnly`/不可填元素拒绝校验；
+    - 新增 `PuppeteerLocator.waitHandle()`、`map()`、`race()` 与 `ElementHandle.asLocator()`。
+- **验证与结单结果**：
+  - 实机 Chromium 验证通过：`wait` / `asLocator` / `waitHandle`、`filter` 异步轮询、`map`、`fill`（select/contenteditable/readonly 拒绝）、`race` 全部通过；
+  - `cap test -m cap/test/testCapPuppeteer.cp`：18/18 PASS；
+  - 已执行 `task_queue.py resolve task-capsurf-20261201-pptr-locator-wait-node1` 结单通知下游。

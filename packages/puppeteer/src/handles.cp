@@ -699,6 +699,10 @@ pub struct ElementHandle {
         * = _ign;
     }
 
+    pub fn asLocator(): PuppeteerLocator {
+        return PuppeteerLocator.init(_.handle.session, _.selector);
+    }
+
     pub fn dispose(*_): void!PuppeteerError {
         return _.handle.dispose();
     }
@@ -795,80 +799,198 @@ pub struct PuppeteerLocator {
         return next;
     }
 
-    pub fn wait(*_): ElementHandle!PuppeteerError {
-        if (_.session.detached()) return PuppeteerError.SessionClosed;
+    fn queryDocRootNodeId(): i64 {
+        let fbuf: [512]u8 = undefined;
+        const req_id = _.session.send("DOM.getDocument", "{\"depth\":0}", &fbuf) catch return 1;
+        if (resp := _.session.endpoint.takeResponse(req_id)) {
+            if (!resp.is_error) {
+                if (root_obj := CdpFrameScanner.extractTopLevelField(resp.result_json, "root", false)) {
+                    if (nid_str := CdpFrameScanner.extractTopLevelField(root_obj, "nodeId", false)) {
+                        const parsed = std.fmt.parseInt(i64, nid_str, 10) catch 0;
+                        if (parsed > 0) return parsed;
+                    }
+                }
+            }
+        }
+        return 1;
+    }
+
+    fn tryWaitOnce(): ElementHandle? {
+        if (_.session.detached()) return null;
         let pbuf: [1024]u8 = undefined;
         let fbuf: [1536]u8 = undefined;
+        const is_live = _.session.endpoint.transport_fn != null;
+        const root_id: i64 = if (is_live) _.queryDocRootNodeId() else 1;
 
         const req = DomDomain.querySelector(
             _.session.endpoint.allocateId(),
             _.session.id(),
-            DomQuerySelectorParams{ node_id: 1, selector: _.selector_str },
+            DomQuerySelectorParams{ node_id: root_id, selector: _.selector_str },
             &pbuf,
-        ) catch |e| {
-            return mapCdpError(e);
-        };
-        const req_id = _.session.send(req.method, req.params_json, &fbuf)?;
+        ) catch return null;
+        const req_id = _.session.send(req.method, req.params_json, &fbuf) catch return null;
         let node_id: i64 = 2;
         if (resp := _.session.endpoint.takeResponse(req_id)) {
-            if (resp.is_error) return PuppeteerError.ElementNotFound;
+            if (resp.is_error) return null;
             if (nid_str := CdpFrameScanner.extractTopLevelField(resp.result_json, "nodeId", false)) {
                 const parsed_id = std.fmt.parseInt(i64, nid_str, 10) catch 0;
-                if (parsed_id <= 0) return PuppeteerError.ElementNotFound;
+                if (parsed_id <= 0) return null;
                 node_id = parsed_id;
             }
         }
 
         let el = ElementHandle.init(_.session, _.selector_str, node_id, "");
-        if (_.filter_predicate_js.len > 0) {
+        if (is_live) {
+            let check_buf: [2048]u8 = undefined;
+            let eval_buf: [256]u8 = undefined;
+            const vis_mode: []const u8 = switch (_.visibility_opt) {
+                LocatorVisibility.Any => "any",
+                LocatorVisibility.Visible => "visible",
+                LocatorVisibility.Hidden => "hidden",
+            };
+            const en_str: []const u8 = if (_.wait_for_enabled) "true" else "false";
+            const expr = if (_.filter_predicate_js.len > 0)
+                std.fmt.bufPrint(
+                    &check_buf,
+                    "function(el) {{ if (!el) return 'NOT_FOUND'; const st = getComputedStyle(el); const r = el.getBoundingClientRect(); const vis = el.isConnected && st.visibility !== 'hidden' && st.display !== 'none' && (r.width > 0 || r.height > 0 || el.getClientRects().length > 0); if ('{s}' === 'visible' && !vis) return 'HIDDEN'; if ('{s}' === 'hidden' && vis) return 'VISIBLE'; if ({s} && (el.disabled || el.getAttribute('aria-disabled') === 'true')) return 'DISABLED'; if (!Boolean(({s})(el))) return 'FILTERED'; return 'OK'; }}",
+                    .{ vis_mode, vis_mode, en_str, _.filter_predicate_js },
+                ) catch return null
+            else
+                std.fmt.bufPrint(
+                    &check_buf,
+                    "function(el) {{ if (!el) return 'NOT_FOUND'; const st = getComputedStyle(el); const r = el.getBoundingClientRect(); const vis = el.isConnected && st.visibility !== 'hidden' && st.display !== 'none' && (r.width > 0 || r.height > 0 || el.getClientRects().length > 0); if ('{s}' === 'visible' && !vis) return 'HIDDEN'; if ('{s}' === 'hidden' && vis) return 'VISIBLE'; if ({s} && (el.disabled || el.getAttribute('aria-disabled') === 'true')) return 'DISABLED'; return 'OK'; }}",
+                    .{ vis_mode, vis_mode, en_str },
+                ) catch return null;
+            const res = el.evaluate(expr, &eval_buf) catch return null;
+            if (std.mem.eql(u8, res.value_json, "NOT_FOUND")
+                || std.mem.eql(u8, res.value_json, "HIDDEN")
+                || std.mem.eql(u8, res.value_json, "VISIBLE")
+                || std.mem.eql(u8, res.value_json, "DISABLED")
+                || std.mem.eql(u8, res.value_json, "FILTERED"))
+            {
+                return null;
+            }
+        } else if (_.filter_predicate_js.len > 0) {
             let expr_buf: [1024]u8 = undefined;
             let eval_buf: [256]u8 = undefined;
             const expr = std.fmt.bufPrint(
                 &expr_buf,
-                "(() => {{ const el = document.querySelector('{s}'); if (!el) return false; return Boolean(({s})(el)); }})()",
-                .{ _.selector_str, _.filter_predicate_js },
-            ) catch return PuppeteerError.BufferTooSmall;
-            const _ign_flt = el.evaluate(expr, &eval_buf)?;
-            * = _ign_flt;
+                "function(el) {{ if (!el) return false; return Boolean(({s})(el)); }}",
+                .{_.filter_predicate_js},
+            ) catch return null;
+            const res = el.evaluate(expr, &eval_buf) catch return null;
+            if (std.mem.eql(u8, res.value_json, "false")) {
+                return null;
+            }
         }
         if (_.ensure_in_viewport) {
-            el.scrollIntoViewIfNeeded()?;
+            el.scrollIntoViewIfNeeded() catch {};
         }
         return el;
     }
 
-    pub fn click(*_, options: ClickOptions): void!PuppeteerError {
+    pub fn wait(): ElementHandle!PuppeteerError {
+        if (_.session.detached()) return PuppeteerError.SessionClosed;
+        const is_live = _.session.endpoint.transport_fn != null;
+        if (!is_live) {
+            if (el := _.tryWaitOnce()) return el;
+            return PuppeteerError.ElementNotFound;
+        }
+        let elapsed_ms: u32 = 0;
+        while (true) {
+            if (el := _.tryWaitOnce()) return el;
+            if (elapsed_ms >= _.timeout_ms) {
+                return PuppeteerError.Timeout;
+            }
+            const rem = _.timeout_ms - elapsed_ms;
+            const step: u32 = if (rem < 25) rem else 25;
+            const ts: std.os.linux.timespec = .{
+                sec: (step / 1000) as isize,
+                nsec: ((step % 1000) as isize) * 1_000_000,
+            };
+            const r = std.os.linux.nanosleep(&ts, null);
+            * = r;
+            elapsed_ms += step;
+        }
+    }
+
+    pub fn waitHandle(): ElementHandle!PuppeteerError {
+        return _.wait();
+    }
+
+    pub fn map(mapper_js: []const u8, out_buf: []u8): EvaluateResult!PuppeteerError {
+        let el = _.wait()?;
+        let expr_buf: [2048]u8 = undefined;
+        const expr = std.fmt.bufPrint(
+            &expr_buf,
+            "function(el) {{ if (!el) return null; return ({s})(el); }}",
+            .{mapper_js},
+        ) catch return PuppeteerError.BufferTooSmall;
+        return el.evaluate(expr, out_buf);
+    }
+
+    pub static fn race(locators: []const PuppeteerLocator): ElementHandle!PuppeteerError {
+        if (locators.len == 0) return PuppeteerError.InvalidArgument;
+        let max_timeout: u32 = locators[0].timeout_ms;
+        for (loc of locators) {
+            if (loc.timeout_ms > max_timeout) max_timeout = loc.timeout_ms;
+        }
+        let elapsed_ms: u32 = 0;
+        while (true) {
+            for (loc of locators) {
+                if (el := loc.tryWaitOnce()) {
+                    return el;
+                }
+            }
+            if (elapsed_ms >= max_timeout) {
+                return PuppeteerError.Timeout;
+            }
+            const rem = max_timeout - elapsed_ms;
+            const step: u32 = if (rem < 25) rem else 25;
+            const ts: std.os.linux.timespec = .{
+                sec: (step / 1000) as isize,
+                nsec: ((step % 1000) as isize) * 1_000_000,
+            };
+            const r = std.os.linux.nanosleep(&ts, null);
+            * = r;
+            elapsed_ms += step;
+        }
+    }
+
+    pub fn click(options: ClickOptions): void!PuppeteerError {
         let el = _.wait()?;
         el.click(options)?;
     }
 
-    pub fn fill(*_, value: []const u8): void!PuppeteerError {
+    pub fn fill(value: []const u8): void!PuppeteerError {
         let el = _.wait()?;
         el.focus()?;
-        let expr_buf: [1024]u8 = undefined;
+        let expr_buf: [2048]u8 = undefined;
         let eval_buf: [256]u8 = undefined;
         const expr = std.fmt.bufPrint(
             &expr_buf,
-            "(() => {{ const el = document.querySelector('{s}'); if (el) {{ el.value = '{s}'; el.dispatchEvent(new Event('input', {{bubbles:true}})); el.dispatchEvent(new Event('change', {{bubbles:true}})); }} }})()",
-            .{ _.selector_str, value },
+            "function(el) {{ if (!el) return 'ERR:NOT_FOUND'; if (el.disabled || el.readOnly) return 'ERR:READONLY'; const tag = el.tagName; if (tag === 'SELECT') {{ el.value = '{s}'; el.dispatchEvent(new Event('input', {{bubbles:true}})); el.dispatchEvent(new Event('change', {{bubbles:true}})); return 'OK'; }} if (el.isContentEditable) {{ el.textContent = '{s}'; el.dispatchEvent(new Event('input', {{bubbles:true}})); return 'OK'; }} if (tag === 'INPUT' || tag === 'TEXTAREA') {{ el.value = '{s}'; el.dispatchEvent(new Event('input', {{bubbles:true}})); el.dispatchEvent(new Event('change', {{bubbles:true}})); return 'OK'; }} return 'ERR:NOT_FILLABLE'; }}",
+            .{ value, value, value },
         ) catch return PuppeteerError.BufferTooSmall;
-        const _ign_fill = el.evaluate(expr, &eval_buf)?;
-        * = _ign_fill;
+        const res = el.evaluate(expr, &eval_buf)?;
+        if (std.mem.startsWith(u8, res.value_json, "ERR:")) {
+            return PuppeteerError.InvalidArgument;
+        }
     }
 
-    pub fn hover(*_): void!PuppeteerError {
+    pub fn hover(): void!PuppeteerError {
         let el = _.wait()?;
         el.hover()?;
     }
 
-    pub fn scroll(*_, options: LocatorScrollOptions): void!PuppeteerError {
+    pub fn scroll(options: LocatorScrollOptions): void!PuppeteerError {
         let el = _.wait()?;
         let expr_buf: [1024]u8 = undefined;
         let eval_buf: [256]u8 = undefined;
         const expr = std.fmt.bufPrint(
             &expr_buf,
-            "(() => {{ const el = document.querySelector('{s}'); if (el) {{ el.scrollTop = {d:.2}; el.scrollLeft = {d:.2}; }} }})()",
-            .{ _.selector_str, options.scroll_top, options.scroll_left },
+            "function(el) {{ if (el) {{ el.scrollTop = {d:.2}; el.scrollLeft = {d:.2}; }} return true; }}",
+            .{ options.scroll_top, options.scroll_left },
         ) catch return PuppeteerError.BufferTooSmall;
         const _ign_scr = el.evaluate(expr, &eval_buf)?;
         * = _ign_scr;
