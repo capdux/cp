@@ -889,3 +889,10 @@ git status --porcelain cpc_dev/src
 1. **共享资产下沉必须「入库 + 反向删重 + 文档 + 深测」同波原子闭环**：从 `packages/*` 向 `lib/*` 沉淀共用能力（如 `cap:bidi`、`cap:web/{devices,keyboard,selector}`、`cap:http/har`、`cap:cdp/aria`、`cap:test` 覆盖率、`cap:time/fakeClock`、`cap:obs/chromeTrace`）时，必须在同一波次完成原包重复代码删除与薄转发/引用替换、文件头 `// Source:` 溯源注释以及 `doc/lib/*.md` 中文示例，杜绝“已入 `lib/` 但原包仍留双份拷贝”的半闭环。
 2. **真机 Chromium 交互防挂死与大载荷三铁律**：① `Page.setContent` / `Page.evaluate` / `sendCdp` 严禁仅用 2KB/4KB 固定栈缓冲，必须小载荷走栈快路径、大载荷动态堆分配并全量 JSON 转义；② 检测 CSP 拦截（`addScriptTag`/`addStyleTag`）必须用 `Promise` + `setTimeout(..., 0)` 异步捕获 `securitypolicyviolation`（同步检查会漏报）；③ 真实页面会话默认注册 `Page.javascriptDialogOpening` 自动 `dismiss` 兜底，防止未监听的 `alert`/`confirm`/`prompt` 阻塞测试进程。
 3. **终端清理严禁 `pkill -f` 误杀自进程 & 批量工单分路先行结单**：清理残留浏览器锁文件时直接删除 `SingletonLock`/`SingletonCookie`/`SingletonSocket`（严禁 `pkill -f "<关键字>"` 误杀含同关键字的当前 bash 命令）；多条下游工单按物理目录（`cpc/src/` vs `packages/playwright/src/locator.cp` vs `page.cp`）三路并行，每路验证全绿后立刻先行 `resolve` 解除下游阻塞，无需等慢路全完再统一结单。
+
+
+### 6.19 第 18 轮 3 小时效率与 Token 审计固化铁律（2026-12-01 15:36）
+
+1. **`cap test` 回调体（CPS Lambda）防踩坑三铁律**：`test("...", () => { ... })` 回调默认编译为 CPS 状态机，编写单测时必须遵守：① 严禁在 `defer { ... }` 内调用 `expect_eq(...)`（`expect_eq` 会展开 `return error.TestFailed`，Zig 禁止 `defer` 内 `return`），`DebugAllocator` 校验改用内层块或直接末尾 `expect_eq(gpa.deinit() == .ok, true)`；② 避免使用保留名 `arena` 作为回调内局部变量（与 CPS Context 内置 `arena` 字段撞名，改用 `test_arena`）；③ 回调内对 `std.heap.ArenaAllocator`、`std.mem.Allocator` 或跨模块返回值显式加类型标注，避免 CPS 字段退化为 `*anyopaque` 导致多次重编。
+2. **标准库命名极简归位优先（先查目录再建新文件）**：向 `lib/<mod>/` 下沉共用资产前，先 `ls lib/<mod>/` 审视既有简洁命名（如 `lib/http/multipart.cp`、`lib/http/match.cp`），优先将互补编解码能力合入已有简洁模块（如 `MultipartFormData` 并入 `cap:http/multipart`），新文件用单词极简命名（如 `cap:http/match` 而非 `urlMatcher`），同时在根门面 `cap:<mod>` 统一导出，一次命名到位零返工。
+3. **跨语言迁移（JS/MJS/CJS → CP）坚持「五级漏斗 + 显式目标语法糖」最小侵入原则**：面向无类型源语言（`cap from -js` 及 TS 混合 JS 依赖）时，按 `L0(.d.ts) → L1(JSDoc) → L2(双向+TS↔JS跨文件调用点推断) → L3(泛型提升) → L4(cap:js/value JsVal)` 递进恢复类型；`cpc` 语义/codegen 仅对显式标注 `JsVal` 的目标开启字面量隐式装箱与 `v["k"]`/`v[i]`/`v[dyn_key]` 索引糖，保持非 `JsVal` 强类型代码 0 侵入；部署 `cap` 二进制时直接拷贝 `cap/zig-out/cap` 到 `/root/.cap/bin/cap`（免误找 `zig-out/bin/cap`）。
