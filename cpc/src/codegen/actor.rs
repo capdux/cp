@@ -1179,6 +1179,62 @@ impl Codegen {
             return;
         }
 
+        if !self.is_beam_mode
+            && self.is_main
+            && !func.is_async
+            && !self.block_needs_state_machine(&func.body)
+        {
+            let ctx_name = zig_name.clone();
+            writeln!(self.output, "const {}_Context = struct {{ pc: u32 = 0, _self: PID = undefined, _parent: ?*anyopaque = null, _parent_fn: ?*const fn(*anyopaque) anyerror!void = null, arena: ?*std.heap.ArenaAllocator = null, received_msg: ?Message = null, received_sender: ?PID = null, await_result: ?Message = null }};\n", ctx_name).unwrap();
+            writeln!(
+                self.output,
+                "pub fn {}_init(arena: *std.heap.ArenaAllocator, parent: ?*anyopaque, parent_fn: ?*const fn(*anyopaque) anyerror!void) *{}_Context {{",
+                ctx_name, ctx_name
+            )
+            .unwrap();
+            writeln!(
+                self.output,
+                "    const ctx = arena.allocator().create({}_Context) catch unreachable;",
+                ctx_name
+            )
+            .unwrap();
+            writeln!(self.output, "    ctx.* = undefined; ctx.pc = 0; ctx._self = PID{{ .node_id = {0}, .local_id = {1} }}; {1} += 1; ctx.received_msg = null; ctx.received_sender = null; ctx.arena = arena; ctx._parent = parent; ctx._parent_fn = parent_fn;", self.rt_sym("current_node_id"), self.rt_sym("next_local_id")).unwrap();
+            writeln!(self.output, "    return ctx;\n}}\n").unwrap();
+
+            self.is_state_machine = false;
+            self.locals.clear();
+            self.moved_vars.clear();
+            self.current_case_content.clear();
+            self.indent();
+            for stmt in &func.body.body {
+                self.generate_stmt(stmt);
+            }
+            let body_str = self.current_case_content.clone();
+            self.current_case_content.clear();
+            self.dedent();
+
+            writeln!(
+                self.output,
+                "\npub fn {}(ptr: *anyopaque) anyerror!void {{",
+                zig_name
+            )
+            .unwrap();
+            self.indent();
+            self.writeln(&format!(
+                "const ctx: *{0}_Context = @ptrCast(@alignCast(ptr));",
+                ctx_name
+            ));
+            self.writeln("_ = &ctx;");
+            self.output.push_buffer(&body_str);
+            if !matches!(func.body.body.last(), Some(Stmt::Return(_))) {
+                self.writeln("if (ctx._parent_fn) |pfn| { schedule(pfn, ctx._parent.?); }");
+                self.writeln("return;");
+            }
+            self.dedent();
+            self.writeln("}");
+            return;
+        }
+
         self.is_state_machine = true;
         let ctx_name = if let Some(c) = class_name {
             format!("{}_{}", c, zig_name)
@@ -2417,5 +2473,220 @@ impl Codegen {
 
         self.fuzz_targets
             .push((f.name.clone(), f.param_name.clone(), body_code));
+    }
+
+    pub(crate) fn block_needs_state_machine(&self, block: &BlockStmt) -> bool {
+        block.body.iter().any(|s| self.stmt_needs_state_machine(s))
+    }
+
+    fn stmt_needs_state_machine(&self, stmt: &Stmt) -> bool {
+        match stmt {
+            Stmt::Spawn(_) => true,
+            Stmt::Var(v) => v
+                .init
+                .as_ref()
+                .map_or(false, |e| self.expr_needs_state_machine(e)),
+            Stmt::Expr(e) => self.expr_needs_state_machine(e),
+            Stmt::Return(r) => r
+                .arg
+                .as_ref()
+                .map_or(false, |e| self.expr_needs_state_machine(e)),
+            Stmt::Block(b)
+            | Stmt::UnsafeBlock(b)
+            | Stmt::ArenaBlock(b)
+            | Stmt::ComptimeBlock(b) => self.block_needs_state_machine(b),
+            Stmt::Defer(s) | Stmt::ErrDefer(s) => self.stmt_needs_state_machine(s),
+            Stmt::If(if_stmt) => {
+                self.expr_needs_state_machine(&if_stmt.test)
+                    || self.stmt_needs_state_machine(&if_stmt.cons)
+                    || if_stmt
+                        .alt
+                        .as_deref()
+                        .map_or(false, |a| self.stmt_needs_state_machine(a))
+            }
+            Stmt::While(w) => {
+                self.expr_needs_state_machine(&w.test)
+                    || w.continue_expr
+                        .as_ref()
+                        .map_or(false, |e| self.expr_needs_state_machine(e))
+                    || self.stmt_needs_state_machine(&w.body)
+            }
+            Stmt::For(f) => {
+                self.expr_needs_state_machine(&f.expr) || self.stmt_needs_state_machine(&f.body)
+            }
+            Stmt::Match(m) => {
+                self.expr_needs_state_machine(&m.disc)
+                    || m.arms.iter().any(|arm| {
+                        arm.guard
+                            .as_ref()
+                            .map_or(false, |g| self.expr_needs_state_machine(g))
+                            || self.stmt_needs_state_machine(&arm.body)
+                    })
+            }
+            Stmt::TryCatch {
+                try_block,
+                catch_body,
+                ..
+            } => {
+                self.block_needs_state_machine(try_block)
+                    || catch_body
+                        .as_deref()
+                        .map_or(false, |c| self.stmt_needs_state_machine(c))
+            }
+            _ => false,
+        }
+    }
+
+    fn expr_needs_state_machine(&self, expr: &Expr) -> bool {
+        match expr {
+            Expr::Await(_) | Expr::Spawn(_) | Expr::Receive(_) => true,
+            Expr::Ident(id) => {
+                matches!(id.sym.as_str(), "@self" | "@sender" | "self_pid" | "sender")
+            }
+            Expr::Builtin(b) => {
+                matches!(
+                    b.name.as_str(),
+                    "spawn"
+                        | "receive"
+                        | "sleep"
+                        | "send"
+                        | "reply"
+                        | "self"
+                        | "sender"
+                        | "async_ffi"
+                        | "alloc"
+                ) || b.args.iter().any(|a| self.expr_needs_state_machine(a))
+            }
+            Expr::Call(call) => {
+                if let Expr::Ident(id) = &*call.callee {
+                    if matches!(
+                        id.sym.as_str(),
+                        "spawn"
+                            | "receive"
+                            | "sleep"
+                            | "send"
+                            | "reply"
+                            | "self_pid"
+                            | "sender"
+                            | "join"
+                            | "select"
+                            | "@spawn"
+                            | "@receive"
+                            | "@sleep"
+                            | "@send"
+                            | "@reply"
+                            | "@self"
+                            | "@sender"
+                            | "@async_ffi"
+                            | "@alloc"
+                            | "listen"
+                            | "accept"
+                            | "connect"
+                            | "read"
+                            | "write"
+                            | "fetch"
+                            | "setTimeout"
+                            | "serve"
+                            | "readFile"
+                    ) {
+                        return true;
+                    }
+                    if self.fn_sigs.get(&id.sym).map_or(false, |f| f.is_async) {
+                        return true;
+                    }
+                }
+                self.expr_needs_state_machine(&call.callee)
+                    || call.args.iter().any(|a| self.expr_needs_state_machine(a))
+            }
+            Expr::Bin(b) => {
+                self.expr_needs_state_machine(&b.left) || self.expr_needs_state_machine(&b.right)
+            }
+            Expr::Member(m) | Expr::OptMember(m) => self.expr_needs_state_machine(&m.obj),
+            Expr::OptCall(c) | Expr::New(c) => {
+                self.expr_needs_state_machine(&c.callee)
+                    || c.args.iter().any(|a| self.expr_needs_state_machine(a))
+            }
+            Expr::Index { obj, index } => {
+                self.expr_needs_state_machine(obj) || self.expr_needs_state_machine(index)
+            }
+            Expr::Slice(s) => {
+                self.expr_needs_state_machine(&s.obj)
+                    || s.start
+                        .as_deref()
+                        .map_or(false, |e| self.expr_needs_state_machine(e))
+                    || s.end
+                        .as_deref()
+                        .map_or(false, |e| self.expr_needs_state_machine(e))
+            }
+            Expr::Array(items) => items.iter().any(|e| self.expr_needs_state_machine(e)),
+            Expr::ArrayRepeat(val, count) => {
+                self.expr_needs_state_machine(val) || self.expr_needs_state_machine(count)
+            }
+            Expr::Object(props) | Expr::Dict(props) => {
+                props.iter().any(|p| self.expr_needs_state_machine(&p.val))
+            }
+            Expr::Catch { expr, body, .. } => {
+                self.expr_needs_state_machine(expr) || self.stmt_needs_state_machine(body)
+            }
+            Expr::Question(e)
+            | Expr::Unwrap(e)
+            | Expr::BitNot(e)
+            | Expr::Neg(e)
+            | Expr::Move(e)
+            | Expr::ErrWrap(e)
+            | Expr::BoxNew(e)
+            | Expr::Borrow(e, _)
+            | Expr::Deref(e)
+            | Expr::ComptimeExpr(e) => self.expr_needs_state_machine(e),
+            Expr::Downcast { obj, .. } => self.expr_needs_state_machine(obj),
+            Expr::QuestionFallback { expr, fallback, .. } => {
+                self.expr_needs_state_machine(expr) || self.expr_needs_state_machine(fallback)
+            }
+            Expr::NullCoalesce { left, right } => {
+                self.expr_needs_state_machine(left) || self.expr_needs_state_machine(right)
+            }
+            Expr::If {
+                test, cons, alt, ..
+            } => {
+                self.expr_needs_state_machine(test)
+                    || self.expr_needs_state_machine(cons)
+                    || alt
+                        .as_deref()
+                        .map_or(false, |a| self.expr_needs_state_machine(a))
+            }
+            Expr::Cast { expr, .. } => self.expr_needs_state_machine(expr),
+            Expr::Match(m) => {
+                self.expr_needs_state_machine(&m.disc)
+                    || m.arms.iter().any(|arm| {
+                        arm.guard
+                            .as_ref()
+                            .map_or(false, |g| self.expr_needs_state_machine(g))
+                            || self.stmt_needs_state_machine(&arm.body)
+                    })
+            }
+            Expr::Unsafe(b) | Expr::Arena(b) | Expr::Comptime(b) => {
+                self.block_needs_state_machine(b)
+            }
+            Expr::LabeledBlock { block, .. } => self.block_needs_state_machine(block),
+            Expr::Break(_, Some(e)) | Expr::LabeledBreak(_, _, Some(e)) => {
+                self.expr_needs_state_machine(e)
+            }
+            Expr::EnumInit(ei) => {
+                ei.fields.as_ref().map_or(false, |fs| {
+                    fs.iter().any(|f| self.expr_needs_state_machine(&f.val))
+                }) || ei.tuple_args.as_ref().map_or(false, |ts| {
+                    ts.iter().any(|e| self.expr_needs_state_machine(e))
+                })
+            }
+            Expr::Template(tpl) => tpl
+                .expressions
+                .iter()
+                .any(|e| self.expr_needs_state_machine(e)),
+            Expr::Range { start, end, .. } => {
+                self.expr_needs_state_machine(start) || self.expr_needs_state_machine(end)
+            }
+            Expr::Arrow(_) => false,
+            _ => false,
+        }
     }
 }

@@ -792,7 +792,30 @@ impl<'a> Parser<'a> {
                     let body = if self.peek() == Some(&Token::LBrace) {
                         Stmt::Block(self.parse_block_stmt()?)
                     } else if self.peek() == Some(&Token::Return) {
-                        Stmt::Return(self.parse_return_stmt()?)
+                        let ret_span = self.expect(Token::Return)?;
+                        let mut arg = None;
+                        let has_arg = if matches!(
+                            self.peek(),
+                            Some(Token::Semicolon | Token::RBrace | Token::RParen | Token::Comma)
+                                | None
+                        ) {
+                            false
+                        } else {
+                            let next_start = self.peek_span().start;
+                            !(next_start >= ret_span.end
+                                && self.input[ret_span.end..next_start].contains('\n'))
+                        };
+                        if has_arg {
+                            arg = Some(self.parse_expr()?);
+                        }
+                        let end = self.prev_token_end.max(ret_span.end);
+                        Stmt::Return(ReturnStmt {
+                            span: Span {
+                                start: ret_span.start,
+                                end,
+                            },
+                            arg,
+                        })
                     } else {
                         Stmt::Expr(self.parse_expr()?)
                     };

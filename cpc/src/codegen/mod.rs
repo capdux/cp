@@ -154,6 +154,7 @@ pub struct Codegen {
     pub try_catch_target: Option<(String, String, String, ErrorType)>,
     pub expected_box_trait: Option<String>,
     pub expected_array_elem_type: Option<Type>,
+    pub expected_fixed_array: bool,
     pub in_call_callee: bool,
     pub current_class_name: Option<String>,
     pub current_receiver_mode: ReceiverMode,
@@ -267,6 +268,7 @@ impl Codegen {
             try_catch_target: None,
             expected_box_trait: None,
             expected_array_elem_type: None,
+            expected_fixed_array: false,
             in_call_callee: false,
             current_class_name: None,
             current_receiver_mode: ReceiverMode::Static,
@@ -662,6 +664,16 @@ impl Codegen {
                     self.globals.insert(id.sym.clone());
                     if let Some(t) = &v.ty {
                         self.var_cp_types.insert(id.sym.clone(), t.clone());
+                    }
+                    if v.kind == VarDeclKind::Const {
+                        if let Some(Expr::Zig(z)) = &v.init {
+                            let trimmed = z.code.trim_start();
+                            if let Some(rest) = trimmed.strip_prefix("error") {
+                                if rest.starts_with('{') || rest.starts_with(char::is_whitespace) {
+                                    self.error_sets.insert(id.sym.clone(), Vec::new());
+                                }
+                            }
+                        }
                     }
                     if !v.is_extern
                         && v.kind == VarDeclKind::Const
@@ -1596,9 +1608,14 @@ impl Codegen {
                 };
                 let kw = format!("{}{}{}", pub_prefix, export_prefix, kind_kw);
                 let old_array_elem = self.expected_array_elem_type.clone();
+                let old_fixed_array = self.expected_fixed_array;
+                self.expected_fixed_array = false;
                 if let Some(ty) = &var.ty {
                     if let Some(el) = Self::fixed_or_vec_elem_type(ty) {
                         self.expected_array_elem_type = Some(el);
+                        if matches!(ty, Type::FixedArray(_, _)) {
+                            self.expected_fixed_array = true;
+                        }
                     } else if let Type::Array(elem) = ty {
                         self.expected_array_elem_type = Some((**elem).clone());
                     }
@@ -1606,6 +1623,8 @@ impl Codegen {
                 match &var.pat {
                     Pattern::Ident(ident) => {
                         if ident.sym == "std" {
+                            self.expected_array_elem_type = old_array_elem;
+                            self.expected_fixed_array = old_fixed_array;
                             continue;
                         }
                         let saved_comptime = self.is_comptime;
@@ -1628,6 +1647,7 @@ impl Codegen {
                             if let Some(prev) = self.emitted_top_consts.get(&ident.sym) {
                                 if prev == &canonical_decl {
                                     self.expected_array_elem_type = old_array_elem;
+                                    self.expected_fixed_array = old_fixed_array;
                                     continue;
                                 }
                             } else {
@@ -1640,6 +1660,7 @@ impl Codegen {
                     _ => {}
                 }
                 self.expected_array_elem_type = old_array_elem;
+                self.expected_fixed_array = old_fixed_array;
             }
         }
 

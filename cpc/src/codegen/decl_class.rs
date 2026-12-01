@@ -450,13 +450,19 @@ impl Codegen {
                 let align_str = self.field_align_str(f);
                 let default_init = if let Some(def) = &f.default {
                     let old_array_elem = self.expected_array_elem_type.clone();
+                    let old_fixed_array = self.expected_fixed_array;
+                    self.expected_fixed_array = false;
                     if let crate::ast::Type::FixedArray(elem, _) | crate::ast::Type::Array(elem) =
                         &f.ty
                     {
                         self.expected_array_elem_type = Some((**elem).clone());
+                        if matches!(&f.ty, crate::ast::Type::FixedArray(_, _)) {
+                            self.expected_fixed_array = true;
+                        }
                     }
                     let res = format!(" = {}", self.generate_expr(def));
                     self.expected_array_elem_type = old_array_elem;
+                    self.expected_fixed_array = old_fixed_array;
                     res
                 } else {
                     " = undefined".to_string()
@@ -479,13 +485,19 @@ impl Codegen {
                 let align_str = self.field_align_str(f);
                 let default_init = if let Some(def) = &f.default {
                     let old_array_elem = self.expected_array_elem_type.clone();
+                    let old_fixed_array = self.expected_fixed_array;
+                    self.expected_fixed_array = false;
                     if let crate::ast::Type::FixedArray(elem, _) | crate::ast::Type::Array(elem) =
                         &f.ty
                     {
                         self.expected_array_elem_type = Some((**elem).clone());
+                        if matches!(&f.ty, crate::ast::Type::FixedArray(_, _)) {
+                            self.expected_fixed_array = true;
+                        }
                     }
                     let res = format!(" = {},", self.generate_expr(def));
                     self.expected_array_elem_type = old_array_elem;
+                    self.expected_fixed_array = old_fixed_array;
                     res
                 } else {
                     ",".to_string()
@@ -525,13 +537,19 @@ impl Codegen {
                     }
                     if let Some(def) = &f.default {
                         let old_array_elem = self.expected_array_elem_type.clone();
+                        let old_fixed_array = self.expected_fixed_array;
+                        self.expected_fixed_array = false;
                         if let crate::ast::Type::FixedArray(elem, _)
                         | crate::ast::Type::Array(elem) = &f.ty
                         {
                             self.expected_array_elem_type = Some((**elem).clone());
+                            if matches!(&f.ty, crate::ast::Type::FixedArray(_, _)) {
+                                self.expected_fixed_array = true;
+                            }
                         }
                         let def_str = self.generate_expr(def);
                         self.expected_array_elem_type = old_array_elem;
+                        self.expected_fixed_array = old_fixed_array;
                         default_assigns
                             .push_str(&format!(" self_ptr.{} = {};", f.ident.sym, def_str));
                     }
@@ -548,13 +566,19 @@ impl Codegen {
                 let align_str = self.field_align_str(f);
                 let default_init = if let Some(def) = &f.default {
                     let old_array_elem = self.expected_array_elem_type.clone();
+                    let old_fixed_array = self.expected_fixed_array;
+                    self.expected_fixed_array = false;
                     if let crate::ast::Type::FixedArray(elem, _) | crate::ast::Type::Array(elem) =
                         &f.ty
                     {
                         self.expected_array_elem_type = Some((**elem).clone());
+                        if matches!(&f.ty, crate::ast::Type::FixedArray(_, _)) {
+                            self.expected_fixed_array = true;
+                        }
                     }
                     let res = format!(" = {}", self.generate_expr(def));
                     self.expected_array_elem_type = old_array_elem;
+                    self.expected_fixed_array = old_fixed_array;
                     res
                 } else {
                     " = undefined".to_string()

@@ -432,6 +432,10 @@ impl Codegen {
                     Some(Type::ResultType { ok, .. }) => Some(self.map_type(ok)),
                     _ => None,
                 };
+                let target_payload_in_scope = target_payload_ty
+                    .as_deref()
+                    .map(|t| self.is_zig_type_ident_in_scope(t))
+                    .unwrap_or(false);
 
                 let catch_arm_body = match &**body {
                     Stmt::Expr(e) => {
@@ -449,8 +453,17 @@ impl Codegen {
                             } else {
                                 "{}"
                             };
-                            let brk = if let Some(ty_str) = &target_payload_ty {
-                                format!("break :{} @as({}, {});", blk_label, ty_str, default_val)
+                            let brk = if default_val == "null" || default_val == "undefined" {
+                                format!("break :{} {};", blk_label, default_val)
+                            } else if let Some(ty_str) = &target_payload_ty {
+                                if target_payload_in_scope {
+                                    format!(
+                                        "break :{} @as({}, {});",
+                                        blk_label, ty_str, default_val
+                                    )
+                                } else {
+                                    format!("break :{} {};", blk_label, default_val)
+                                }
                             } else {
                                 format!("break :{} {};", blk_label, default_val)
                             };
@@ -468,14 +481,18 @@ impl Codegen {
                                 || ec.starts_with("continue")
                             {
                                 format!("{};", ec)
+                            } else if ec == "null" || ec == "undefined" {
+                                format!("break :{} {};", blk_label, ec)
                             } else if let Some(ty_str) = &target_payload_ty {
                                 if ty_str == "[]u8" && matches!(e, Expr::Lit(Lit::Str(_))) {
                                     format!(
                                         "break :{} @constCast(@as([]const u8, {}));",
                                         blk_label, ec
                                     )
-                                } else {
+                                } else if target_payload_in_scope {
                                     format!("break :{} @as({}, {});", blk_label, ty_str, ec)
+                                } else {
+                                    format!("break :{} {};", blk_label, ec)
                                 }
                             } else if self.is_lib_mode || matches!(e, Expr::Lit(_)) {
                                 format!("break :{} {};", blk_label, ec)
@@ -508,10 +525,20 @@ impl Codegen {
                                                 s if s.starts_with('?') => "null",
                                                 _ => "undefined",
                                             };
-                                            self.write_to_case(&format!(
-                                                "break :{} @as({}, {});",
-                                                blk_label, ty_str, default_val
-                                            ));
+                                            if default_val == "null"
+                                                || default_val == "undefined"
+                                                || !target_payload_in_scope
+                                            {
+                                                self.write_to_case(&format!(
+                                                    "break :{} {};",
+                                                    blk_label, default_val
+                                                ));
+                                            } else {
+                                                self.write_to_case(&format!(
+                                                    "break :{} @as({}, {});",
+                                                    blk_label, ty_str, default_val
+                                                ));
+                                            }
                                         } else if self.is_lib_mode {
                                             self.write_to_case(&format!(
                                                 "break :{} {{}};",
@@ -534,16 +561,26 @@ impl Codegen {
                                         || ec.starts_with("continue")
                                     {
                                         self.write_to_case(&format!("{};", ec));
+                                    } else if ec == "null" || ec == "undefined" {
+                                        self.write_to_case(&format!(
+                                            "break :{} {};",
+                                            blk_label, ec
+                                        ));
                                     } else if let Some(ty_str) = &target_payload_ty {
                                         if ty_str == "[]u8" && matches!(e, Expr::Lit(Lit::Str(_))) {
                                             self.write_to_case(&format!(
                                                 "break :{} @constCast(@as([]const u8, {}));",
                                                 blk_label, ec
                                             ));
-                                        } else {
+                                        } else if target_payload_in_scope {
                                             self.write_to_case(&format!(
                                                 "break :{} @as({}, {});",
                                                 blk_label, ty_str, ec
+                                            ));
+                                        } else {
+                                            self.write_to_case(&format!(
+                                                "break :{} {};",
+                                                blk_label, ec
                                             ));
                                         }
                                     } else if self.is_lib_mode {
@@ -596,6 +633,11 @@ impl Codegen {
                 if is_native_err {
                     if catch_arm_body == "unreachable;" && err_ident.is_none() {
                         return format!("(({exp}) catch unreachable)");
+                    }
+                    if catch_arm_body == format!("break :{} null;", blk_label)
+                        && err_ident.is_none()
+                    {
+                        return format!("(({exp}) catch null)");
                     }
                     return format!(
                         "({blk_label}: {{ break :{blk_label} (({exp}) catch |{err_bind}| {{ _ = &{err_bind}; {catch_arm_body} }}); }})"
@@ -782,6 +824,8 @@ impl Codegen {
                     let mut s = format!("{}{{ ", mapped_name);
                     for (idx, f) in fields_slice.iter().enumerate() {
                         let old_array_elem = self.expected_array_elem_type.clone();
+                        let old_fixed_array = self.expected_fixed_array;
+                        self.expected_fixed_array = false;
                         if let Some(ref cls) = cls_opt {
                             if let Some(cf) = cls.fields.iter().find(|fl| fl.ident.sym == f.key.sym)
                             {
@@ -793,11 +837,15 @@ impl Codegen {
                                         }
                                     }
                                     self.expected_array_elem_type = Some(el);
+                                    if matches!(&cf.ty, Type::FixedArray(_, _)) {
+                                        self.expected_fixed_array = true;
+                                    }
                                 }
                             }
                         }
                         let val_code = self.generate_expr(&f.val);
                         self.expected_array_elem_type = old_array_elem;
+                        self.expected_fixed_array = old_fixed_array;
                         s.push_str(&format!(".{} = {}", f.key.sym, val_code));
                         if idx + 1 < fields_slice.len() {
                             s.push_str(", ");
@@ -884,17 +932,23 @@ impl Codegen {
                         let mut f_str = String::new();
                         for (idx, f) in fields_slice.iter().enumerate() {
                             let old_array_elem = self.expected_array_elem_type.clone();
+                            let old_fixed_array = self.expected_fixed_array;
+                            self.expected_fixed_array = false;
                             if let Some(ref cls) = anon_cls_opt {
                                 if let Some(cf) =
                                     cls.fields.iter().find(|fl| fl.ident.sym == f.key.sym)
                                 {
                                     if let Type::FixedArray(elem, _) | Type::Array(elem) = &cf.ty {
                                         self.expected_array_elem_type = Some((**elem).clone());
+                                        if matches!(&cf.ty, Type::FixedArray(_, _)) {
+                                            self.expected_fixed_array = true;
+                                        }
                                     }
                                 }
                             }
                             let val_code = self.generate_expr(&f.val);
                             self.expected_array_elem_type = old_array_elem;
+                            self.expected_fixed_array = old_fixed_array;
                             f_str.push_str(&format!(".{} = {}", f.key.sym, val_code));
                             if idx + 1 < fields_slice.len() {
                                 f_str.push_str(", ");
@@ -965,10 +1019,8 @@ impl Codegen {
                     }
                 } else if fields_slice.is_empty() {
                     let is_enum = self.enum_defs.contains_key(&ei.enum_name.sym);
-                    let is_enum_method = self
-                        .enum_defs
-                        .get(&ei.enum_name.sym)
-                        .map_or(false, |en| {
+                    let is_enum_method =
+                        self.enum_defs.get(&ei.enum_name.sym).map_or(false, |en| {
                             en.methods
                                 .iter()
                                 .any(|m| m.ident.sym == ei.variant_name.sym)
@@ -1113,6 +1165,190 @@ impl Codegen {
             } else {
                 "return;".to_string()
             }
+        }
+    }
+
+    pub(crate) fn is_zig_type_ident_in_scope(&self, ty_str: &str) -> bool {
+        if !self.modular_mode {
+            return true;
+        }
+        let mut s = ty_str.trim();
+        loop {
+            let prev = s;
+            s = s.trim_start();
+            if let Some(rest) = s.strip_prefix('?') {
+                s = rest;
+            } else if let Some(rest) = s.strip_prefix('*') {
+                s = rest;
+            } else if let Some(rest) = s.strip_prefix('[') {
+                if let Some(close) = rest.find(']') {
+                    s = &rest[close + 1..];
+                } else {
+                    break;
+                }
+            } else if let Some(rest) = s.strip_prefix("const ") {
+                s = rest;
+            } else if let Some(rest) = s.strip_prefix("allowzero ") {
+                s = rest;
+            } else if let Some(rest) = s.strip_prefix("volatile ") {
+                s = rest;
+            } else if let Some(rest) = s.strip_prefix("align(") {
+                if let Some(close) = rest.find(')') {
+                    s = &rest[close + 1..];
+                } else {
+                    break;
+                }
+            }
+            if s == prev {
+                break;
+            }
+        }
+        let s = s.trim();
+        if s.is_empty() || s.contains('.') || s.contains('@') || s.contains('(') || s.contains('{')
+        {
+            return true;
+        }
+        if matches!(
+            s,
+            "void"
+                | "bool"
+                | "usize"
+                | "isize"
+                | "anyerror"
+                | "anyopaque"
+                | "anytype"
+                | "comptime_int"
+                | "comptime_float"
+                | "noreturn"
+                | "type"
+                | "string"
+                | "f16"
+                | "f32"
+                | "f64"
+                | "f80"
+                | "f128"
+                | "c_char"
+                | "c_short"
+                | "c_ushort"
+                | "c_int"
+                | "c_uint"
+                | "c_long"
+                | "c_ulong"
+                | "c_longlong"
+                | "c_ulonglong"
+                | "c_longdouble"
+        ) {
+            return true;
+        }
+        if (s.starts_with('u') || s.starts_with('i'))
+            && s.len() > 1
+            && s[1..].bytes().all(|b| b.is_ascii_digit())
+        {
+            return true;
+        }
+        self.globals.contains(s) || self.locals.contains_key(s)
+    }
+
+    pub(crate) fn generate_discard_catch_stmt(
+        &mut self,
+        inner: &Expr,
+        err_ident: &Option<Ident>,
+        body: &Stmt,
+    ) {
+        let old_in_try = self.in_try_region;
+        self.in_try_region = false;
+        let inner_ty = self.infer_cp_type(inner);
+        let exp = self.generate_expr(inner);
+        self.in_try_region = old_in_try;
+        let id = self.lambda_counter;
+        self.lambda_counter += 1;
+        let err_bind = err_ident
+            .as_ref()
+            .map(|i| i.sym.clone())
+            .unwrap_or_else(|| format!("__ce_{}", id));
+
+        let old_vars = self.var_cp_types.clone();
+        let old_locals = self.locals.clone();
+        if let Some(Type::ResultType { err, .. }) = &inner_ty {
+            if let Some(eid) = err_ident {
+                self.var_cp_types
+                    .insert(eid.sym.clone(), self.error_type_to_cp_type(err));
+                self.locals
+                    .insert(eid.sym.clone(), self.map_error_type(err));
+            }
+        }
+
+        let catch_stmts = match body {
+            Stmt::Block(b) | Stmt::UnsafeBlock(b) | Stmt::ArenaBlock(b) => {
+                let saved = self.current_case_content.clone();
+                self.current_case_content.clear();
+                for s in &b.body {
+                    self.generate_stmt(s);
+                }
+                let blk_s = self.current_case_content.trim().to_string();
+                self.current_case_content = saved;
+                blk_s
+            }
+            Stmt::Expr(e) => {
+                if matches!(e, Expr::Bin(bin) if bin.op == BinaryOp::Assign) {
+                    let saved = self.current_case_content.clone();
+                    self.current_case_content.clear();
+                    self.generate_stmt(body);
+                    let code = self.current_case_content.trim().to_string();
+                    self.current_case_content = saved;
+                    code
+                } else {
+                    let ec = self.generate_expr(e);
+                    if ec == "unreachable"
+                        || ec.starts_with("@panic")
+                        || ec.starts_with("@compileError")
+                        || ec.starts_with("break")
+                        || ec.starts_with("return")
+                        || ec.starts_with("continue")
+                    {
+                        format!("{};", ec)
+                    } else {
+                        format!("_ = {};", ec)
+                    }
+                }
+            }
+            _ => {
+                let saved = self.current_case_content.clone();
+                self.current_case_content.clear();
+                self.generate_stmt(body);
+                let s_str = self.current_case_content.trim().to_string();
+                self.current_case_content = saved;
+                s_str
+            }
+        };
+
+        self.var_cp_types = old_vars;
+        self.locals = old_locals;
+
+        let is_native_err = match &inner_ty {
+            Some(Type::ResultType { err, .. }) => {
+                let err_str = self.map_error_type(err);
+                self.is_lib_mode
+                    || err_str.contains('.')
+                    || err_str == "anyerror"
+                    || self.error_sets.contains_key(&err_str)
+                    || err_str.starts_with('(')
+            }
+            _ => true,
+        };
+
+        if is_native_err {
+            if catch_stmts == "unreachable;" && err_ident.is_none() {
+                self.write_to_case(&format!("_ = ({exp}) catch unreachable;"));
+            } else {
+                self.write_to_case(&format!(
+                    "if ({exp}) |_| {{}} else |{err_bind}| {{ _ = &{err_bind}; {catch_stmts} }}"
+                ));
+            }
+        } else {
+            self.write_to_case(&format!(
+                "{{ const __r_{id} = {exp}; if (comptime is_cp_result(@TypeOf(__r_{id}))) {{ switch (__r_{id}) {{ .ok => {{}}, .err => |{err_bind}| {{ _ = &{err_bind}; {catch_stmts} }} }} }} else {{ if (__r_{id}) |_| {{}} else |{err_bind}| {{ _ = &{err_bind}; {catch_stmts} }} }} }}"
+            ));
         }
     }
 }

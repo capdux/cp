@@ -1575,3 +1575,11 @@
 - `packages/playwright/src/context.cp`：`BrowserContext.newPage()` 自动透传并应用已设置的 `extra_http_headers_json` 至新创建页面（并在 `page.cp` `setExtraHTTPHeaders` 前先 `Network.enable`）。
 - `packages/playwright/src/page.cp`：`Page.url()` 在连接态按需同步 `window.location.href`（支持 `location.hash` / `history.pushState` 实时更新）；新增 `syncFramesFromCdp()` 通过 `Page.getFrameTree` 递归同步动态创建的 `<iframe>` 至 Frame 树（配合 `frames.cp` `findById` 去重更新），在 `frames()`、`frameByName()`、`frameByUrl()` 自动调用。
 - 实测 `temp/repro_pw_pkg_ctx_headers_url_frames.cp` 输出 `url=about:blank#h1 has_frame=true`，`testCapPlaywright.cp` 24/24 PASS。
+
+## [2026-12-01] - Hotfix 结单 `capsurf_agy` 4 条 `cpc` 编译器工单 + 8 条 Playwright 真机工单（全部发布 release `cpc`）
+- **`cpc/src/` & `cpc_dev/src/`（release 已部署）**：
+  - `task-capsurf-20261201-cpc-catch-discard-import` & `task-capsurf-20261201-cpc-catch-null-import`：`codegen/actor.rs` 识别同步 `main()` 避免误入 CPS Context 导致未导入跨模块返回类型退化为 `*anyopaque`；`codegen/expr/error_flow.rs` & `stmt.rs` 新增 `generate_discard_catch_stmt` 与 `is_zig_type_ident_in_scope`，不再为 `catch {}` / `catch null` 发射未导入的 `@as(Response, ...)`；`parser/expr.rs` 修复 `catch return;` 吞分号边界。
+  - `task-capsurf-20261201-cpc-catch-null-opt`：`codegen/mod.rs` 自动识别顶层 `const Err = error { ... }` 原生错误集，使 `const x: i32? = foo() catch null;` 正确生成 `((foo()) catch null)` 由 Zig 推导 `?i32`。
+  - `task-capsurf-20261201-cpc-empty-slice-init`：`codegen/{mod,stmt,decl_class,expr/mod,expr/call,expr/error_flow}.rs` 新增 `expected_fixed_array` 上下文传播，定长数组 `[N]T`/`[0]T` 的空初始化 `[]` 精确生成 `.{}` 而非 `&.{}`。
+- **`packages/playwright/src/`（已先后提交于 `8ee4d7f96`、`e88a0359a`、`dcf738f67`）**：完整结单 `pw-keyboard-press`、`pw-waitfor-options`、`pw-fill-validation`、`pw-route-cdp`、`pw3-dialog-api`、`pw3-history-goback`、`pw3-eval-buf`、`pw3-locator-selectors`、`pw4-goto-network-csp`。
+- 4 个 `cpc` 复现文件全绿、`testCapPlaywright` 24/24 PASS、`testCapPuppeteer` 18/18 PASS、`test_cap_ai_toolchain.py` 61/61 PASS。

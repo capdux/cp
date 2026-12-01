@@ -250,6 +250,9 @@ impl Codegen {
             }
             Expr::Array(items) => {
                 if items.is_empty() {
+                    if self.expected_fixed_array {
+                        return ".{}".to_string();
+                    }
                     return "&.{}".to_string();
                 }
                 let mut s = String::from(".{ ");

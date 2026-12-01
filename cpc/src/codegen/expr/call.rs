@@ -621,15 +621,17 @@ impl Codegen {
                         && call.args.len() <= 2
                         && {
                             let has_custom_slice_method = match &raw_obj_ty {
-                                Some(Type::Ref(ref id)) => self
-                                    .class_defs
-                                    .get(&id.sym)
-                                    .map_or(false, |c| c.methods.iter().any(|m| m.ident.sym == prop)),
+                                Some(Type::Ref(ref id)) => {
+                                    self.class_defs.get(&id.sym).map_or(false, |c| {
+                                        c.methods.iter().any(|m| m.ident.sym == prop)
+                                    })
+                                }
                                 Some(Type::BorrowType { inner, .. }) => match &**inner {
-                                    Type::Ref(ref id) => self
-                                        .class_defs
-                                        .get(&id.sym)
-                                        .map_or(false, |c| c.methods.iter().any(|m| m.ident.sym == prop)),
+                                    Type::Ref(ref id) => {
+                                        self.class_defs.get(&id.sym).map_or(false, |c| {
+                                            c.methods.iter().any(|m| m.ident.sym == prop)
+                                        })
+                                    }
                                     _ => false,
                                 },
                                 _ => false,
@@ -1769,11 +1771,16 @@ impl Codegen {
                     let mut arg_is_move_param = false;
                     let old_box = self.expected_box_trait.clone();
                     let old_array_elem = self.expected_array_elem_type.clone();
+                    let old_fixed_array = self.expected_fixed_array;
+                    self.expected_fixed_array = false;
                     if let Some(sig) = &fn_sig_opt {
                         if idx < sig.params.len() {
                             let param = &sig.params[idx];
                             if let Some(el) = Self::fixed_or_vec_elem_type(&param.ty) {
                                 self.expected_array_elem_type = Some(el);
+                                if matches!(&param.ty, Type::FixedArray(_, _)) {
+                                    self.expected_fixed_array = true;
+                                }
                             }
                             if let Type::BoxDyn(tr_id) = &param.ty {
                                 self.expected_box_trait = Some(tr_id.sym.clone());
@@ -1877,6 +1884,7 @@ impl Codegen {
                         gen_arg = format!("@ptrCast(@constCast(&{}))", gen_arg);
                     }
                     self.expected_array_elem_type = old_array_elem;
+                    self.expected_fixed_array = old_fixed_array;
                     self.expected_box_trait = old_box;
                     if arg_is_move_param {
                         if let Expr::Ident(arg_id) = arg {

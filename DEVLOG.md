@@ -694,3 +694,7 @@
 
 ## 2026-12-01: 结单下游 `capsurf_agy` 工单（`task-capsurf-20261201-pw-pkg-ctx-url-frame`）
 - 修复 `context.cp` `newPage()` 透传 `extra_http_headers_json`、`page.cp` `url()` 实时同步 `window.location.href` 以及 `Page.getFrameTree` 递归同步动态 `<iframe>`（搭配 `frames.cp` `findById` 去重）。真机 Chromium 158 复现脚本输出 `url=about:blank#h1 has_frame=true`，`testCapPlaywright` 24/24 PASS。
+
+## 2026-12-01: 集中结单 `capsurf_agy` 13 条深度工单（4 条 `cpc` 编译器 + 9 条 Playwright 真机）
+- **编译器 4 条根因修复（已同步 `cpc_dev` 并发布 release `cpc`）**：① 同步 `main()` 跳过 CPS Context 字段化（消除跨模块未导入类型退化 `*anyopaque`）；② `catch {}` 丢弃语句走 `if (...) |_| {} else |e| { ... }`、`catch null` 走 Zig 原生 peer 推导；③ 识别 `const Err = error { ... }` 原生错误集；④ `expected_fixed_array` 上下文让 `[0]T = []` 正确生成 `.{}`。
+- **Playwright 9 条真机修复**：`PageKeyboard` + 组合键、`Locator.waitFor` 四态轮询、`Locator.fill` 完整校验、`Page.route` CDP `Fetch` + `Network` 事件录制、`Dialog`/`onDialog` 自动 dismiss、`goBack`/`goForward` 真实 `getNavigationHistory`、`evaluate` 动态缓冲、`SelectorCompiler` 全扩展选择器、CSP 标签检测。全部真机 Chromium 158 实测与全套回归 100% PASS。

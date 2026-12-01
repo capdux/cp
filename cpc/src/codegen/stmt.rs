@@ -77,6 +77,8 @@ impl Codegen {
                         self.extract_expr_borrow_info(init);
                     let old_box_trait = self.expected_box_trait.clone();
                     let old_array_elem = self.expected_array_elem_type.clone();
+                    let old_fixed_array = self.expected_fixed_array;
+                    self.expected_fixed_array = false;
                     if let Some(ty) = &var.ty {
                         let resolved_ty = if let Type::Ref(id) = ty {
                             self.type_aliases
@@ -88,6 +90,9 @@ impl Codegen {
                         };
                         if let Some(el) = Self::fixed_or_vec_elem_type(resolved_ty) {
                             self.expected_array_elem_type = Some(el);
+                            if matches!(resolved_ty, Type::FixedArray(_, _)) {
+                                self.expected_fixed_array = true;
+                            }
                         } else if let Type::Array(elem) = resolved_ty {
                             self.expected_array_elem_type = Some((**elem).clone());
                         }
@@ -109,6 +114,24 @@ impl Codegen {
                             }
                         }
                         _ => {}
+                    }
+                    if var.ty.is_none()
+                        && (matches!(&var.pat, Pattern::Wildcard)
+                            || matches!(&var.pat, Pattern::Ident(ident) if ident.sym == "_"))
+                    {
+                        if let Expr::Catch {
+                            expr: inner,
+                            err_ident,
+                            body,
+                            ..
+                        } = init
+                        {
+                            self.expected_box_trait = old_box_trait;
+                            self.expected_array_elem_type = old_array_elem;
+                            self.expected_fixed_array = old_fixed_array;
+                            self.generate_discard_catch_stmt(inner, err_ident, body);
+                            return;
+                        }
                     }
                     let expr_code =
                         if let Some(Type::ResultType { err: var_err, .. }) = var.ty.clone() {
@@ -136,6 +159,7 @@ impl Codegen {
                         } else {
                             self.generate_expr(init)
                         };
+                    self.expected_fixed_array = old_fixed_array;
 
                     let is_try = expr_code.starts_with("try ");
                     let final_expr = if is_try {
@@ -1381,6 +1405,14 @@ impl Codegen {
                             self.write_to_case("break;");
                         }
                     }
+                }
+                Expr::Catch {
+                    expr: inner,
+                    err_ident,
+                    body,
+                    ..
+                } => {
+                    self.generate_discard_catch_stmt(inner, err_ident, body);
                 }
                 _ => {
                     let e = self.generate_expr(expr);
