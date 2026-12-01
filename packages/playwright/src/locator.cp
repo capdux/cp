@@ -16,6 +16,7 @@ import {
     InputMouseEventParams,
     InputKeyEventParams,
 } from "cap:cdp";
+import { readFileSync, exists } from "cap:fs";
 import { USKeyboardLayout } from "cap:web/keyboard";
 import { PlaywrightError } from "./network";
 import { Selectors } from "./selectors";
@@ -1852,9 +1853,8 @@ pub struct Locator {
             const base_name = if (slash := std.mem.lastIndexOfScalar(u8, fpath, '/')) fpath[slash + 1 ..] else fpath;
             let name_esc_buf: [256]u8 = undefined;
             const esc_name = escapeJsSingleQuoted(base_name, &name_esc_buf)?;
-            const file_bytes = std.fs.cwd().readFileAlloc(alloc, fpath, 1024 * 1024) catch null;
-            if (fb := file_bytes) {
-                defer alloc.free(fb);
+            if (exists(fpath)) {
+                const fb = readFileSync(fpath);
                 const enc_len = std.base64.standard.Encoder.calcSize(fb.len);
                 const b64_buf = alloc.alloc(u8, enc_len) catch return PlaywrightError.OutOfMemory;
                 defer alloc.free(b64_buf);
@@ -2292,8 +2292,8 @@ pub struct Locator {
     }
 
     pub fn screenshot(opts: ScreenshotOptions): ([]const u8)!PlaywrightError {
-        const eh = _.elementHandle()?;
-        defer eh.dispose();
+        let eh = _.elementHandle()?;
+        defer eh.dispose() catch {};
         return eh.screenshot(opts);
     }
 

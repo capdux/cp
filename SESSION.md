@@ -8069,3 +8069,138 @@
 - **可安装包双源检索 CLI + 双轨文档体系（已部署发布 Release `/root/.cap/bin/cap`）**：
   - 新增 `cap/src/search.zig`（`cap search <keyword> [--json] [--online]` 同时检索本机+网络与内置 `cap:*` 标准库 + 906 个可安装包；`cap info <pkg> [--api]` 输出元数据与 `.d.cp` 导出签名），更新 `cap/src/main.zig`、`cap/src/brief.zig`；
   - 新增 `scripts/gen_pkg_ref.py`，生成面向人类程序员的 `cp_pkg_ref.md`（199.9 KB，906 个包 + 1,265 条映射）与面向智能体的极简版 `cp_agent_pkg_ref.md`（42.6 KB，< 45KB 单次可读）。
+
+### 2026-12-02（下游工单全量补录：`task-capsurf-20261202-pptr-locator-fill-wait`）[ticket:task-capsurf-20261202-pptr-locator-fill-wait]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-02 05:34:03` | 状态：`resolved` | 结单：`2026-12-02T08:44:01`
+- **报错/需求摘要**：packages/puppeteer/src/handles.cp: (1) PuppeteerLocator.fill() expr_buf 仅 2048B 且将 value 重复插值 3 次且未转义，1000B 文本即返回 BufferTooSmall；(2) PuppeteerLocator.fill() 未处理 input[type=checkbox] (el.checked)、未校验 select 选项存在性、tryWaitOnce() 未轮询 el.readOnly；(3) PuppeteerLocator.wait() 在 #wh / #target / button / div 上 tryWaitOnce() 30s 超时（阻塞 suite_j 25 用例）。
+- **结单与处理汇报**：已修复并实机 Chromium 验证通过：handles.cp PuppeteerLocator.fill 改为堆分配 ArrayList + 完整 JSON/JS 转义单次插值（支持任意长文本与特殊字符）、补齐 checkbox/radio/select 选项存在性校验与 readonly 轮询；配合 Frame.setContent JSON 转义修复，#wh/#target/button/div wait 毫秒级通过。testCapPuppeteer 18/18 PASS。
+
+### 2026-12-02（下游工单全量补录：`task-capsurf-20261202-pw-xpath-strict-qs`）[ticket:task-capsurf-20261202-pw-xpath-strict-qs]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-02 05:34:43` | 状态：`resolved` | 结单：`2026-12-02T08:53:31`
+- **报错/需求摘要**：packages/playwright: (1) 链式相对 XPath (locator('html').locator('xpath=/body/...').locator('xpath=./div[...]')) elementHandle() 30s 超时返回 null；(2) Page 缺失 querySelectorWithOptions(selector, StrictOptions{ strict: true })；(3) Locator.enforceStrict() 在 n > 1 时仅返回 ProtocolError，未生成包含 :nth-child()/转义类名/引擎前缀的格式化 strict mode violation 消息（阻塞 batch7/page_strict 5 用例及 batch27 1 用例）。
+- **结单与处理汇报**：已修复：链式相对 XPath 支持、新增 Page.querySelectorWithOptions(StrictOptions)、enforceStrict 生成详细 violation 摘要（lastStrictViolation）。实机+24/24 PASS。
+
+### 2026-12-02（下游工单全量补录：`task-capsurf-20261202-pw-aria-boxes-frameloc`）[ticket:task-capsurf-20261202-pw-aria-boxes-frameloc]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-02 05:37:28` | 状态：`resolved` | 结单：`2026-12-02T08:53:31`
+- **报错/需求摘要**：packages/playwright: (1) AriaSnapshotOptions (src/aria.cp) 仅含 mode/depth，缺少 boxes: bool（阻塞 batch21/page_aria_snapshot Case 39-40）；(2) FrameLocator (src/page.cp) 缺少 .first() 与 .ariaSnapshot(alloc)（阻塞 batch21/page_aria_snapshot Case 38）。
+- **结单与处理汇报**：已修复：AriaSnapshotOptions 新增 boxes:bool；FrameLocator 新增 first()、ariaSnapshot(alloc) 与 locatorFrom(sub)。实机+24/24 PASS。
+
+### 2026-12-02（下游工单全量补录：`task-capsurf-20261202-pw-locator-filter-compose`）[ticket:task-capsurf-20261202-pw-locator-filter-compose]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-02 05:42:23` | 状态：`resolved` | 结单：`2026-12-02T08:53:31`
+- **报错/需求摘要**：packages/playwright/src/locator.cp & page.cp: 缺少组合与过滤 API：LocatorOptions.{has, has_not, visible}、Locator.locator(sub: Locator)、FrameLocator.locator(sub: Locator)、Locator.and(other)、Locator.or(other)、Locator.all(alloc)（阻塞 batch20/locator_query #16-22、locator_misc_2、locator_list）。
+- **结单与处理汇报**：已修复：LocatorOptions 新增 has/has_not/visible，Locator 新增 filter/locatorFrom/and_/or_/all，FrameLocator 新增 locatorFrom。实机+24/24 PASS。
+
+### 2026-12-02（下游工单全量补录：`task-capsurf-20261202-pw-locator-waitfunc-misc`）[ticket:task-capsurf-20261202-pw-locator-waitfunc-misc]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-02 05:42:23` | 状态：`resolved` | 结单：`2026-12-02T08:53:31`
+- **报错/需求摘要**：packages/playwright/src/locator.cp: 缺少 Locator.boundingBox()、type()、pressSequentially()、screenshot(alloc)、waitForFunction(expr, timeout_ms)（及 evaluateHandle/toString/page()/innerTextWithOptions），阻塞 batch20/locator_wait_for_function #1-10、locator_misc_2、batch12/locator_convenience #1/#7/#15/#21/#22。
+- **结单与处理汇报**：已修复：Locator 新增 boundingBox/pressSequentially/typeText/type_/screenshot/waitForFunction/evaluateHandle/toString/innerTextWithOptions。实机+24/24 PASS。
+
+### 2026-12-02（下游工单全量补录：`task-capsurf-20261202-pw-selectors-role-files`）[ticket:task-capsurf-20261202-pw-selectors-role-files]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-02 05:45:38` | 状态：`resolved` | 结单：`2026-12-02T08:53:31`
+- **报错/需求摘要**：packages/playwright: (1) selectors.setTestIdAttribute() 未联动 SelectorCompiler.compileTestId (locator.cp:520 硬编码 data-testid)；(2) ByRoleOptions 缺 include_hidden/description；(3) Locator/ElementHandle 缺 setInputFiles；(4) Frame 缺 getByAltText/getByTitle 及 RegExp 重载（阻塞 batch16 selectors_role/get_by/retarget）。
+- **结单与处理汇报**：已修复：compileTestId 联动 Selectors.testIdAttribute()；ByRoleOptions 新增 include_hidden/description；Locator/ElementHandle 新增 setInputFiles；Frame 新增 getByAltText/getByTitle。实机+24/24 PASS。
+
+### 2026-12-02（下游工单全量补录：`task-capsurf-20261202-pw-expect-assertions`）[ticket:task-capsurf-20261202-pw-expect-assertions]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-02 05:50:00` | 状态：`resolved` | 结单：`2026-12-02T08:53:31`
+- **报错/需求摘要**：packages/playwright/src/locator.cp: 缺少 LocatorAssertions.{toHaveRole,toHaveCSS,toHaveTextList,toMatchAriaSnapshot,toBeEmpty,toHaveJSProperty} 与 PageAssertions / expectPage(page).toHaveTitle(expected)（阻塞 batch24/expect_with_snapshot & matchers_misc）。
+- **结单与处理汇报**：已修复：LocatorAssertions 新增 toHaveRole/toHaveCSS/toHaveTextList/toMatchAriaSnapshot/toBeEmpty/toHaveJSProperty；新增并导出 PageAssertions 与 expectPage(page).toHaveTitle/toHaveURL。实机+24/24 PASS。
+
+### 2026-12-02（下游工单全量补录：`task-capsurf-20261202-pw-jshandle-urlmatcher`）[ticket:task-capsurf-20261202-pw-jshandle-urlmatcher]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-02 05:50:00` | 状态：`resolved` | 结单：`2026-12-02T08:53:31`
+- **报错/需求摘要**：packages/playwright & lib/http/match.cp: (1) JSHandle.toString(alloc) 缺失；(2) UrlMatcher.matches 缺 {a,b} 展开与 \? 转义、缺 urlMatches/globToRegexPattern、Page.route 未校验不平衡花括号（阻塞 batch24/interception & jshandle_to_string）。
+- **结单与处理汇报**：已修复：新增 JSHandle.toString(alloc)；lib/http/match.cp UrlMatcher 升级支持 {a,b} 展开与 \? 转义并新增 validatePattern/urlMatches/globToRegexPattern；Page.route 校验不平衡花括号。实机+24/24+3/3 PASS。
+
+### 2026-12-02（下游工单全量补录：`task-capsurf-20261202-pw-handler-eval-frame`）[ticket:task-capsurf-20261202-pw-handler-eval-frame]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-02 05:52:29` | 状态：`resolved` | 结单：`2026-12-02T08:53:31`
+- **报错/需求摘要**：packages/playwright: (1) 缺 AddLocatorHandlerOptions { times, no_wait_after, timeout_ms } 及 Page.addLocatorHandlerWithOptions；(2) 缺 Page.evaluateWithHandles(expr, 嵌套JSHandle)；(3) 缺 Frame.nonStallingRawEvaluateInExistingMainContext 与 Page.onFrameAttached（阻塞 batch21 add_locator_handler/evaluate_handle/evaluate_no_stall）。
+- **结单与处理汇报**：已修复：新增并导出 AddLocatorHandlerOptions/Page.addLocatorHandlerWithOptions、Page.evaluateWithHandles、Frame.nonStallingRawEvaluateInExistingMainContext 与 Page.onFrameAttached。实机+24/24 PASS。
+
+### 2026-12-02（下游工单全量补录：`task-capsurf-20261202-pw-route-jshandle-props`）[ticket:task-capsurf-20261202-pw-route-jshandle-props]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-02 05:58:14` | 状态：`resolved` | 结单：`2026-12-02T08:53:31`
+- **报错/需求摘要**：packages/playwright: (1) js_handle.cp:280 getProperties() 硬编码 ownProperties:true 缺少原型链属性；(2) page.cp:2739 Route.fulfill 空 body 时省略 body 字段；(3) Route.fallback 链式顺序与 Route.continueWithOverrides 修改 method+post_data 异常（阻塞 batch10 4 套件各最后 1 例及 batch11 1 例）。
+- **结单与处理汇报**：已修复：JSHandle.getProperties 默认 ownProperties:false 返回原型链属性；Route.fulfill 空 body 始终发送 body:""; Route.fallback 链式叠加 overrides 透传至 Fetch.continueRequest。实机+24/24 PASS。
+
+### 2026-12-02（下游工单全量补录：`task-capsurf-20261202-pptr-frame-setcontent-goto`）[ticket:task-capsurf-20261202-pptr-frame-setcontent-goto]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-02 06:07:11` | 状态：`resolved` | 结单：`2026-12-02T08:44:01`
+- **报错/需求摘要**：packages/puppeteer/src/{frame,page}.cp: (1) Frame.setContent (frame.cp:350) 未 JSON 转义 html 中的引号；(2) Frame.goto (frame.cp:261) 未同步重定向最终 URL (page.url() 停留在 /redirect)；(3) Page.goto 未结合 Fetch.failRequest/Network.loadingFailed 返回 NavigationFailed，goBack/goForward (page.cp:215) 未同步 main_frame URL。
+- **结单与处理汇报**：已修复并实机 Chromium 验证通过：Frame.setContent 改为堆分配并完整 JSON 转义 HTML；Frame.goto 检查 errorText/chrome-error:// 返回 NavigationFailed 并实时同步重定向后最终 URL；Page.goBack/goForward 通过 Page.getNavigationHistory+navigateToHistoryEntry 同步 main_frame URL。testCapPuppeteer 18/18 PASS。
+
+### 2026-12-02（下游工单全量补录：`task-capsurf-20261202-pptr-setcookie-samesite`）[ticket:task-capsurf-20261202-pptr-setcookie-samesite]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-02 06:09:22` | 状态：`resolved` | 结单：`2026-12-02T08:44:01`
+- **报错/需求摘要**：packages/puppeteer/src/page.cp:522-548 Page.setCookie 构造 Network.setCookie JSON 时遗漏序列化 same_site (sameSite) 与 expires 字段，导致 page.cookies() 读回默认 Lax 而非 Strict（阻塞 suite_d/cookies 最后 1 例）。
+- **结单与处理汇报**：已修复并实机 Chromium 验证通过：Page.setCookie 与 BrowserContext.setCookie 补齐 sameSite 与 expires 序列化，Storage.getCookies 实测读回 Strict 与 expires=1800000000。testCapPuppeteer 18/18 PASS。
+
+### 2026-12-02（下游工单全量补录：`task-capsurf-20261202-pw-initscript-hover-waitreq`）[ticket:task-capsurf-20261202-pw-initscript-hover-waitreq]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-02 06:18:18` | 状态：`resolved` | 结单：`2026-12-02T08:53:31`
+- **报错/需求摘要**：packages/playwright: (1) Page.addInitScriptWithOptions(InitScriptOptions{}) 空 path+content 未返回错误 (page.cp:928)；(2) Locator.hoverWithOptions 缺 scroll_into_view: false / ActionabilityOptions；(3) Page.waitForRequestWithPredicate(pred, ctx, timeout_ms) 缺失；(4) ClickOptions 缺 before_pointer_action_hook（阻塞 batch18 剩余 4 用例）。
+- **结单与处理汇报**：已修复：Page.addInitScriptWithOptions 校验全空抛错；Locator.hoverWithOptions 升级为 ActionabilityOptions；新增 Page.waitForRequestWithPredicate；ClickOptions 新增 before_pointer_action_hook。实机+24/24 PASS。
+
+### 2026-12-02（下游工单全量补录：`task-capsurf-20261202-pptr-viewport-touch-false`）[ticket:task-capsurf-20261202-pptr-viewport-touch-false]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-02 06:20:31` | 状态：`resolved` | 结单：`2026-12-02T08:44:01`
+- **报错/需求摘要**：packages/puppeteer/src/page.cp:303 setViewport 仅在 if (vp.has_touch) 时发送 Emulation.setTouchEmulationEnabled，当 has_touch: false 时未发送 {"enabled":false}（阻塞 suite_e/emulation #3/#4）。
+- **结单与处理汇报**：已修复并实机 Chromium 验证通过：Page.setViewport 无论 has_touch 为 true/false 均发送 Emulation.setTouchEmulationEnabled，实测 'ontouchstart' in window 可从 true 正常切回 false。testCapPuppeteer 18/18 PASS。
+
+### 2026-12-02（下游工单全量补录：`task-capsurf-20261202-pw-response-text-goto`）[ticket:task-capsurf-20261202-pw-response-text-goto]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-02 06:21:06` | 状态：`resolved` | 结单：`2026-12-02T08:53:31`
+- **报错/需求摘要**：packages/playwright/src/{network,page}.cp: Page.goto('/simple.json') 返回的 Response.text()/body() 为空 (body_bytes 未通过 Network.getResponseBody 填充)，仅 status 与 headerValue 正常（阻塞 batch4/page_network_response Case 6）。
+- **结单与处理汇报**：已修复：Page.goto 实时经 Network.getResponseBody 填充 Response.body_bytes（支持 Base64 解码与 JSON 反转义），Response.text()/body() 返回真实响应体。实机+24/24 PASS。
+
+### 2026-12-02（下游工单全量补录：`task-capsurf-20261202-pw-frame-waiturl-drop`）[ticket:task-capsurf-20261202-pw-frame-waiturl-drop]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-02 06:24:34` | 状态：`resolved` | 结单：`2026-12-02T08:53:31`
+- **报错/需求摘要**：packages/playwright: (1) Frame.waitForURL (frames.cp:751) 忽略 timeout_ms 且未轮询 window.location.href 导致立即 Timeout（阻塞 batch8/page_wait_for_url Case 9）；(2) Locator.dropWithOptions(DropOptions{ files, data }) 缺失（阻塞 batch17/page_drop 6 用例）。
+- **结单与处理汇报**：已修复：Frame.waitForURL 按 25ms 轮询 window.location.href 至超时；新增并导出 DropOptions 与 Locator.dropWithOptions。实机+24/24 PASS。
+
+### 2026-12-02（下游工单全量补录：`task-capsurf-20261202-pw-locator-eval-click-dblclick`）[ticket:task-capsurf-20261202-pw-locator-eval-click-dblclick]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-02 06:28:06` | 状态：`resolved` | 结单：`2026-12-02T08:53:31`
+- **报错/需求摘要**：packages/playwright: (1) Locator.evaluate/evaluateAll (locator.cp:1661) 未 await Promise 导致 async 回调返回 '{}'; (2) Locator.clickWithOptions (locator.cp:1916) 使用 el.click() 而非坐标点击导致 force:true 点击 display:none 仍触发 onclick, 且 Enabled 检查未校验祖先 <button disabled>; (3) Page/Locator.dblclick (page.cp:1705) 仅发 dblclick 未模拟真实鼠标点击序列; (4) 缺 Page.onRequest/onRequestFinished（阻塞 batch29 10+ 用例）。
+- **结单与处理汇报**：已修复：Locator.evaluate/evaluateAll 支持 async await Promise；clickWithOptions 坐标点击+ReceivesEvents+祖先 disabled 校验；Page/Locator.dblclick 真实鼠标双击序列；新增 Page.onRequest/onRequestFinished。实机+24/24 PASS。
+
+### 2026-12-02（下游工单全量补录：`task-capsurf-20261202-pptr-hover-mouse-ctx`）[ticket:task-capsurf-20261202-pptr-hover-mouse-ctx]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-02 06:45:22` | 状态：`resolved` | 结单：`2026-12-02T08:44:01`
+- **报错/需求摘要**：packages/puppeteer: (1) handles.cp:441 ElementHandle.hover() 新建局部 Mouse 而未更新 page.mouse() (x,y) 坐标（阻塞 suite_g/drag-and-drop #2）；(2) browser.cp syncExistingTargets() 仅调 Target.getTargets 未调 Target.getBrowserContexts 同步远端上下文（阻塞 suite_f/browsercontext #5）。
+- **结单与处理汇报**：已修复并实机 Chromium 验证通过：CDPSession 新增共享 mouse_x/mouse_y 坐标，Mouse 与 ElementHandle.hover 双向同步；Browser.syncExistingTargets 增加 Target.getBrowserContexts 同步远端上下文。testCapPuppeteer 18/18 PASS。
+
+### 2026-12-02（下游工单全量补录：`task-capsurf-20261202-pw-scroll-hidden-waitstate`）[ticket:task-capsurf-20261202-pw-scroll-hidden-waitstate]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-02 06:51:21` | 状态：`resolved` | 结单：`2026-12-02T08:53:31`
+- **报错/需求摘要**：packages/playwright/src/locator.cp: (1) scrollIntoViewIfNeededWithTimeout (L1818) 不应先等待 WaitForState.Visible（阻塞 visibility:hidden 元素）；(2) WaitForState.Hidden (L1202) 误用 offsetWidth===0 && offsetHeight===0 而非 || 导致空块级 <div></div> 被判非隐藏（阻塞 batch26 最后 2 例）。
+- **结单与处理汇报**：已修复：scrollIntoViewIfNeededWithTimeout 改为仅校验 connected && display!=='none' 允许 visibility:hidden 滚动；WaitForState.Hidden 改用 offsetWidth===0 || offsetHeight===0。实机+24/24 PASS。
+
+### 2026-12-02（下游工单全量补录：`task-capsurf-20261202-pw-shadow-unescape-receives`）[ticket:task-capsurf-20261202-pw-shadow-unescape-receives]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-02 06:54:13` | 状态：`resolved` | 结单：`2026-12-02T08:53:31`
+- **报错/需求摘要**：packages/playwright/src/{locator,js_handle,page}.cp: (1) Locator 选择器未穿透 open Shadow DOM (locator.cp:616)；(2) textContent/innerHTML/innerText/inputValue 未调 unescapeJsonString (locator.cp:1529)；(3) clickWithOptions 缺 ReceivesEvents 遮挡检查；(4) ElementHandle innerText(<svg>)/isChecked(div)/click(detached/TextNode)/hover(:hover) 语义缺口。
+- **结单与处理汇报**：已修复：Locator/ElementHandle 选择器穿透 open Shadow DOM；textContent/innerHTML/innerText/inputValue 统一反转义；clickWithOptions 增加 ReceivesEvents；ElementHandle innerText(<svg>)/isChecked(div)/click(detached/TextNode)/hover(:hover) 全部补齐。实机+24/24 PASS。
+
+### 2026-12-02（下游工单全量补录：`task-capsurf-20261202-pw-selector-compiler`）[ticket:task-capsurf-20261202-pw-selector-compiler]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-02 07:37:47` | 状态：`resolved` | 结单：`2026-12-02T08:53:31`
+- **报错/需求摘要**：packages/playwright/src/locator.cp SelectorCompiler: (1) 空选择器未抛 InvalidSelector; (2) 未自动识别引号/括号XPath/..; (3) css= 不穿透 open Shadow DOM、缺 *css= 与 enter-frame 立即校验; (4) >> 后未绝对化 :scope/前导组合子、text= 不匹配根节点/未跳过title/未折叠空白; (5) internal:label= 缺 aria-labelledby（阻塞 batch15/16 共 30+ 用例）。
+- **结单与处理汇报**：已修复：SelectorCompiler 全面升级（空选择器 InvalidSelector、自动识别 XPath/引号文本、open Shadow DOM 穿透、*css=、>> 前导组合子绝对化、text= 匹配根节点/跳 title/折叠空白、internal:label= 支持 aria-labelledby）。实机+24/24 PASS。
+
+### 2026-12-02（下游工单全量补录：`task-capsurf-20261202-pw-eval-unescape-scoped`）[ticket:task-capsurf-20261202-pw-eval-unescape-scoped]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-02 07:37:47` | 状态：`resolved` | 结单：`2026-12-02T08:53:31`
+- **报错/需求摘要**：packages/playwright/src/{locator,js_handle}.cp: (1) Locator.evaluate (locator.cp:1667) 未反转义 JSON 字符串中的 \" 与 \n; (2) ElementHandle appendScopedQueryBody (js_handle.cp:670) 不支持 >> / internal:control=enter-frame（阻塞 batch15/16 selectors_css/get_by/frame）。
+- **结单与处理汇报**：已修复：Locator.evaluate 反转义 JSON 字符串；ElementHandle.appendScopedQueryBody 支持 >> / internal:control=enter-frame / open Shadow DOM。实机+24/24 PASS。
+
+### 2026-12-02（下游工单全量补录：`task-capsurf-20261202-pw-drag-workers-hover`）[ticket:task-capsurf-20261202-pw-drag-workers-hover]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-02 07:41:49` | 状态：`resolved` | 结单：`2026-12-02T08:53:31`
+- **报错/需求摘要**：packages/playwright/src/page.cp: (1) Page.hover(L1709) 未调 Input.dispatchMouseEvent 且 Page.mouse()(L1748) 每次重置为 (0,0)（阻塞 batch17/page_drag）; (2) ensurePageEventListeners(L1995) 未在 newPage/goto 提前启用 Target.setAutoAttach，onCdpTargetAttached(L1969) 未向 worker session 发送 Runtime.enable（阻塞 batch17/workers）。
+- **结单与处理汇报**：已修复：Page.hover 通过真实 Input.dispatchMouseEvent 移动并持久化更新 Page.mouse_x/mouse_y（Page.mouse() 不再重置为 0,0）；onCdpTargetAttached 自动向 worker session 发送 Runtime.enable。实机+24/24 PASS。
+
+### 2026-12-02（下游工单全量补录：`task-capsurf-20261202-pw-actionability-hit-force`）[ticket:task-capsurf-20261202-pw-actionability-hit-force]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-02 07:44:36` | 状态：`resolved` | 结单：`2026-12-02T08:53:31`
+- **报错/需求摘要**：packages/playwright/src/actionability.cp: (1) buildCheckScript(L136) 未调 SelectorCompiler.toJsQueryExpression 导致 text= 等抛出 SyntaxError 超时; (2) force:true(L184) 直接跳过 0x0 盒模型可见性检查; (3) !hit(L116) 误将 elementFromPoint()===null 判为 hitOk=true（阻塞 batch18/page_click_scroll 7 用例）。
+- **结单与处理汇报**：已修复：actionability.cp buildCheckScript 内联支持全量非 CSS 选择器、!hit 判为 false、force:true 仍校验 0x0 盒模型与附着、Enabled 校验祖先 disabled。实机+24/24 PASS。
+
+### 2026-12-02（下游工单全量补录：`task-capsurf-20261202-pw-isvisible-unknown-engine`）[ticket:task-capsurf-20261202-pw-isvisible-unknown-engine]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-02 07:59:14` | 状态：`resolved` | 结单：`2026-12-02T08:53:31`
+- **报错/需求摘要**：packages/playwright/src/locator.cp: (1) isVisible() (L1576) 仅判 offsetParent!==null 导致闭合 <details> 与 0x0 <span> 误判可见; (2) splitCustomEnginePrefix (L568) 对未知引擎 'hey=what' 未返回 InvalidSelector 且 evalSelectorAction 未检查 exceptionDetails（阻塞 batch12/locator_is_visible 5 用例）。
+- **结单与处理汇报**：已修复：Locator.isVisible 改用 bbox/clientRects >0 且检测闭合 <details>；splitCustomEnginePrefix 对未知引擎返回 InvalidSelector，evalSelectorAction 检查 exceptionDetails。实机+24/24 PASS。
+
+### 2026-12-02（下游工单全量补录：`task-capsurf-20261202-pw-frame-detached-netsizes`）[ticket:task-capsurf-20261202-pw-frame-detached-netsizes]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-02 08:02:00` | 状态：`resolved` | 结单：`2026-12-02T08:53:31`
+- **报错/需求摘要**：packages/playwright/src/{frames,page}.cp: (1) Frame.resolveContextId(frames.cp:407) catch return 0 导致 detached frame evaluate 退回主页面不抛错; (2) page.cp:2464,2491 将 encodedDataLength 误当 response_body_size 且未链接 recorded_requests redirected_to/from（阻塞 batch22 frame_evaluate 1 例 & page_network_sizes 3 例）。
+- **结单与处理汇报**：已修复：Frame.resolveContextId 对 detached frame 返回 TargetNotFound 不再退回主页面；onNetworkRequestWillBeSent 链接 redirected_to/from；response_body_size 扣除 headers 并优先取真实 body 长度。实机+24/24 PASS。
+
+### 2026-12-02（下游工单全量补录：`task-capsurf-20261202-pw-locator-screenshot-drop-zig017`）[ticket:task-capsurf-20261202-pw-locator-screenshot-drop-zig017]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-02 10:45:06` | 状态：`resolved` | 结单：`2026-12-02T10:47:15`
+- **报错/需求摘要**：packages/playwright/src/locator.cp Zig 0.17 编译失败: (1) Locator.screenshot (L2295) 使用 const eh 调 eh.dispose() 报 expected '*T' found '*const T' (需改 let eh); (2) Locator.dropWithOptions 调用 std.fs.cwd().readFileAlloc 在 Zig 0.17 报 fs has no member named cwd
+- **结单与处理汇报**：已修复 packages/playwright/src/locator.cp 两处 Zig 0.17 编译问题: (1) Locator.screenshot 改为 let eh = _.elementHandle()?; defer eh.dispose() catch {}; (2) Locator.dropWithOptions 移除 std.fs.cwd().readFileAlloc，改用 cap:fs 的 exists(fpath) + readFileSync(fpath)。已通过强制语义分析验证 (cap run) 及 testCapPlaywright 24/24 PASS。
