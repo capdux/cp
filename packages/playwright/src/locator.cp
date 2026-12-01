@@ -1085,6 +1085,7 @@ pub struct Locator {
                 expression: expr,
                 return_by_value: true,
                 await_promise: true,
+                user_gesture: true,
             },
             &params_buf,
         ) catch return PlaywrightError.BufferTooSmall;
@@ -1270,6 +1271,43 @@ pub struct Locator {
     pub fn selectText(): void!PlaywrightError {
         _.waitFor(.{ state: WaitForState.Visible, timeout_ms: _.default_timeout_ms })?;
         * = _.evalSelectorAction("if (!el) return false; if (typeof el.select === 'function') { el.select(); return true; } const r = document.createRange(); r.selectNodeContents(el); const s = window.getSelection(); s.removeAllRanges(); s.addRange(r); return true;")?;
+    }
+
+    pub fn dragTo(target: Locator): void!PlaywrightError {
+        if (_.endpoint.state != CdpConnectionState.Connected) return PlaywrightError.NotConnected;
+        const src_sel = _.selector();
+        const tgt_sel = target.selector();
+        if (src_sel.len == 0 || tgt_sel.len == 0) return PlaywrightError.InvalidSelector;
+        let src_esc_buf: [512]u8 = undefined;
+        let tgt_esc_buf: [512]u8 = undefined;
+        const src_esc = escapeJsSingleQuoted(src_sel, &src_esc_buf)?;
+        const tgt_esc = escapeJsSingleQuoted(tgt_sel, &tgt_esc_buf)?;
+        let expr_buf: [2048]u8 = undefined;
+        const expr = std.fmt.bufPrint(
+            &expr_buf,
+            "(() => {{ const s = document.querySelector('{s}'); const t = document.querySelector('{s}'); if (!s || !t) return false; const dt = new DataTransfer(); s.dispatchEvent(new DragEvent('dragstart', {{bubbles:true,cancelable:true,dataTransfer:dt}})); t.dispatchEvent(new DragEvent('dragenter', {{bubbles:true,cancelable:true,dataTransfer:dt}})); t.dispatchEvent(new DragEvent('dragover', {{bubbles:true,cancelable:true,dataTransfer:dt}})); t.dispatchEvent(new DragEvent('drop', {{bubbles:true,cancelable:true,dataTransfer:dt}})); s.dispatchEvent(new DragEvent('dragend', {{bubbles:true,cancelable:true,dataTransfer:dt}})); return true; }})()",
+            .{ src_esc, tgt_esc },
+        ) catch return PlaywrightError.BufferTooSmall;
+        let params_buf: [3072]u8 = undefined;
+        let frame_buf: [4096]u8 = undefined;
+        const req = RuntimeDomain.evaluate(
+            _.endpoint.next_id,
+            _.session_id,
+            RuntimeEvaluateParams{
+                expression: expr,
+                return_by_value: true,
+                await_promise: true,
+                user_gesture: true,
+            },
+            &params_buf,
+        ) catch return PlaywrightError.BufferTooSmall;
+        const cid = _.endpoint.sendCommand(_.session_id, req.method, req.params_json, &frame_buf) catch return PlaywrightError.ProtocolError;
+        const _r = _.endpoint.takeResponse(cid);
+        * = _r;
+    }
+
+    pub fn drop(target: Locator): void!PlaywrightError {
+        return _.dragTo(target);
     }
 
     pub fn getByRole(role: []const u8, opts: ByRoleOptions): Locator {
@@ -1585,6 +1623,7 @@ pub struct Locator {
                 expression: expr,
                 return_by_value: true,
                 await_promise: true,
+                user_gesture: true,
             },
             dyn_params,
         ) catch return PlaywrightError.BufferTooSmall;
@@ -1656,6 +1695,7 @@ pub struct Locator {
                 expression: expr,
                 return_by_value: true,
                 await_promise: true,
+                user_gesture: true,
             },
             &params_buf,
         ) catch return PlaywrightError.BufferTooSmall;

@@ -7844,3 +7844,22 @@
 - **`task-capsurf-20261201-pw-expect-locator-focus`**（已结单）：`packages/playwright/src/{locator,index}.cp` 修复 `Locator.isChecked()` 支持 ARIA `[role=checkbox/radio/switch]` & `aria-checked="true"`；新增 `Locator.focus()`、`Locator.isFocused()`、`Locator.selectOptions(values)` 多选数组支持，以及完整 Web-First 自动等待断言 `expect(locator)`（`LocatorAssertions`：`toBeVisible`/`toBeHidden`/`toBeAttached`/`toBeEnabled`/`toBeDisabled`/`toBeEditable`/`toBeChecked`/`toBeFocused`/`toHaveCount`/`toHaveText`/`toContainText`/`toHaveValue`/`toHaveAttribute`/`toHaveClass`/`toHaveId` 及 `.not()` / `.withTimeout()`）。真机实测 `aria_chk=true focused=true sel_has_ac=true`，`testCapPlaywright` 24/24 PASS。
 - **`task-capsurf-20261201-pw-wheel-qsa-selector`**（已结单）：`packages/playwright/src/{page,frames,js_handle}.cp` 新增 `PageMouse.wheel(delta_x, delta_y)`；`Page`/`Frame.querySelector` & `querySelectorAll` 改用 `SelectorCompiler.toJsQueryExpression`/`toJsQueryAllExpression` 全面支持 `text=`/`css=`/`xpath=`/`>>` 扩展选择器，并在 `Page`/`Frame`/`ElementHandle.querySelectorAll` 中逐项释放 `p.name` 消除内存泄漏。真机实测 `text_qs=true chain_qsa=2`，`testCapPlaywright` 24/24 PASS。
 - **`task-capsurf-20261201-pw-getby-role-framelocator`**（已结单）：`SelectorCompiler` 实现原生零依赖 DOM 引擎解析 `internal:role=`/`role=`（完整映射 HTML 隐式 ARIA 角色 + `name`/`checked`/`disabled` 过滤）、`internal:label=`（解析 `<label for>` + 嵌套 label + `[aria-label]`）、`internal:text=`、`internal:attr=`、`internal:testid=`（`getAttribute` 引号安全）及 `internal:control=enter-frame`（`iframe.contentDocument` 穿透）；`FrameLocator` 支持链式进入 iframe 及 `getBy*`/`frameLocator`；`Locator` 补齐 `getByRole`/`getByText`/`getByLabel`/`getByPlaceholder`/`getByAltText`/`getByTitle`/`getByTestId`/`contentFrame`/`frameLocator`/`setChecked`/`selectText`；`Page` 补齐 `getByAltText`/`getByTitle`。真机实测 `btn=1 lbl=a@b.c tid=quoted fbtn=InsideFrame`，`testCapPlaywright` 24/24 PASS。
+
+---
+
+### [2026-12-01 17:09] 下游工单结单：`task-capsurf-20261201-pw-drag-drop-filechooser-worker`（来源：`capsurf_agy`）
+
+- **用户/系统原始指令**：
+  > 收到新的编译器待处理工单(1条: task-capsurf-20261201-pw-drag-drop-filechooser-worker)。请执行: python3 /root/.agy/comm/task_queue.py unacked --agent cp_agy --json 读取详情并修复，验证通过后执行 resolve 结单通知下游。
+- **工单摘要**：
+  1. `Page.dragAndDrop` 缺少 `DataTransfer` + `DragEvent` 序列，`Locator` 缺少 `dragTo()` / `drop()`，`Page` 缺少 `drop()`；
+  2. `Page.waitForEvent("filechooser" | "worker")` 未接入 CDP `Page.fileChooserOpened`（含 `Page.setInterceptFileChooserDialog`）与 `Target.attachedToTarget`（含 `Target.setAutoAttach`），且 `WorkerInfo` 缺少 `evaluate(alloc, expression)`。
+- **改动文件**：
+  - `lib/cdp/domains.cp`：`RuntimeEvaluateParams` 新增 `user_gesture: bool = false` 字段，`RuntimeDomain.evaluate` 按需输出 `"userGesture":true`；
+  - `packages/playwright/src/network.cp`：`WorkerInfo` 新增 `session_id`、`endpoint` 及 `evaluate(alloc, expression)`；
+  - `packages/playwright/src/locator.cp`：新增 `Locator.dragTo(target)`、`Locator.drop(target)`（携带真实 `DataTransfer` + `DragEvent` 序列），并在 `evalSelectorAction` 开启 `user_gesture: true` 使 `click()` 具备可信用户手势；
+  - `packages/playwright/src/page.cp`：升级 `Page.dragAndDrop` 为 `DataTransfer` + `DragEvent`（`dragstart`/`dragenter`/`dragover`/`drop`/`dragend`），新增 `Page.drop`，`Page.click` 提前调用 `ensurePageEventListeners()`；`ensurePageEventListeners` 订阅 `Page.fileChooserOpened` + `Target.attachedToTarget` 并启用 `Page.setInterceptFileChooserDialog` + `Target.setAutoAttach(flatten:true)`；`onCdpTargetAttached` 自动向 `CdpEndpoint` 注册 worker session、写入 `workers_list` 并派发 `"worker"` 事件。
+- **验证与结单结果**：
+  - 实机 Chromium 端到端验证通过：`Page.dragAndDrop` / `Page.drop` / `Locator.dragTo` / `Locator.drop` 均完整触发 `dragstart,dragenter,dragover,drop:payload_42,dragend`；`Page.waitForEvent("filechooser")` 收到 `Page.fileChooserOpened`；`Page.waitForEvent("worker")` 收到 `Target.attachedToTarget` 且 `workers[0].evaluate(alloc, "1 + 2") == "3"`；
+  - `cap test -m cap/test/testCapPlaywright.cp`：24/24 PASS；
+  - 已执行 `task_queue.py resolve task-capsurf-20261201-pw-drag-drop-filechooser-worker` 结单通知下游。

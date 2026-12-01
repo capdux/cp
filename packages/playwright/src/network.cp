@@ -5,6 +5,7 @@
 // ============================================================================
 
 const std = @import("std");
+import { CdpEndpoint, CdpConnectionState, CdpFrameScanner, RuntimeDomain, RuntimeEvaluateParams } from "cap:cdp";
 export { UrlMatcher } from "cap:http/match";
 
 pub err PlaywrightError {
@@ -102,6 +103,43 @@ pub struct StyleTagOptions {
 pub struct WorkerInfo {
     pub url: []const u8 = "",
     pub target_id: []const u8 = "",
+    pub session_id: []const u8 = "",
+    pub endpoint: (*CdpEndpoint)? = null,
+
+    pub fn evaluate(alloc: std.mem.Allocator, expression: []const u8): ([]u8)!PlaywrightError {
+        const ep = _.endpoint orelse return PlaywrightError.NotConnected;
+        if (ep.state != CdpConnectionState.Connected) return PlaywrightError.NotConnected;
+        const dyn_params = alloc.alloc(u8, expression.len * 6 + 256) catch return PlaywrightError.OutOfMemory;
+        defer alloc.free(dyn_params);
+        const req = RuntimeDomain.evaluate(
+            ep.next_id,
+            _.session_id,
+            RuntimeEvaluateParams{
+                expression: expression,
+                return_by_value: true,
+                await_promise: true,
+            },
+            dyn_params,
+        ) catch return PlaywrightError.BufferTooSmall;
+        const fbuf = alloc.alloc(u8, req.params_json.len + _.session_id.len + 256) catch return PlaywrightError.OutOfMemory;
+        defer alloc.free(fbuf);
+        const cmd_id = ep.sendCommand(_.session_id, req.method, req.params_json, fbuf) catch return PlaywrightError.ProtocolError;
+        if (resp := ep.takeResponse(cmd_id)) {
+            if (resp.is_error || CdpFrameScanner.extractTopLevelField(resp.result_json, "exceptionDetails", false) != null) {
+                return PlaywrightError.ProtocolError;
+            }
+            if (result_obj := CdpFrameScanner.extractTopLevelField(resp.result_json, "result", false)) {
+                if (val := CdpFrameScanner.extractTopLevelField(result_obj, "value", true)) {
+                    return alloc.dupe(u8, val) catch return PlaywrightError.OutOfMemory;
+                }
+                if (raw := CdpFrameScanner.extractTopLevelField(result_obj, "value", false)) {
+                    return alloc.dupe(u8, raw) catch return PlaywrightError.OutOfMemory;
+                }
+            }
+            return alloc.dupe(u8, resp.result_json) catch return PlaywrightError.OutOfMemory;
+        }
+        return alloc.dupe(u8, "") catch return PlaywrightError.OutOfMemory;
+    }
 }
 
 pub struct PageEventRecord {

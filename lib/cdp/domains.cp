@@ -140,20 +140,22 @@ pub struct RuntimeEvaluateParams {
     return_by_value: bool = true,
     await_promise: bool = true,
     context_id: i64 = 0,
+    user_gesture: bool = false,
 }
 
 pub struct RuntimeDomain {
     pub static fn evaluate(id: i64, session_id: []const u8, p: RuntimeEvaluateParams, params_buf: []u8): CdpRequest!CdpError {
         const rbv: []const u8 = if (p.return_by_value) "true" else "false";
         const ap: []const u8 = if (p.await_promise) "true" else "false";
+        const ug: []const u8 = if (p.user_gesture) ",\"userGesture\":true" else "";
         let pos: usize = 0;
         pos = cdpWriteRaw(params_buf, pos, "{\"expression\":\"")?;
         pos = cdpWriteJsonEscaped(params_buf, pos, p.expression)?;
-        let tail_buf: [128]u8 = undefined;
+        let tail_buf: [160]u8 = undefined;
         const tail = if (p.context_id > 0)
-            std.fmt.bufPrint(&tail_buf, "\",\"returnByValue\":{s},\"awaitPromise\":{s},\"contextId\":{d}}}", .{ rbv, ap, p.context_id }) catch return CdpError.BufferTooSmall
+            std.fmt.bufPrint(&tail_buf, "\",\"returnByValue\":{s},\"awaitPromise\":{s},\"contextId\":{d}{s}}}", .{ rbv, ap, p.context_id, ug }) catch return CdpError.BufferTooSmall
         else
-            std.fmt.bufPrint(&tail_buf, "\",\"returnByValue\":{s},\"awaitPromise\":{s}}}", .{ rbv, ap }) catch return CdpError.BufferTooSmall;
+            std.fmt.bufPrint(&tail_buf, "\",\"returnByValue\":{s},\"awaitPromise\":{s}{s}}}", .{ rbv, ap, ug }) catch return CdpError.BufferTooSmall;
         pos = cdpWriteRaw(params_buf, pos, tail)?;
         return CdpRequest{
             id: id,

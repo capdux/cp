@@ -1247,6 +1247,7 @@ pub struct Page {
 
     pub fn click(*_, selector: []const u8): void!PlaywrightError {
         if (_.closed) return PlaywrightError.PageClosed;
+        _.ensurePageEventListeners();
         const loc = _.locator(selector);
         loc.click()?;
     }
@@ -1372,14 +1373,18 @@ pub struct Page {
     pub fn dragAndDrop(*_, source_selector: []const u8, target_selector: []const u8): void!PlaywrightError {
         if (_.closed) return PlaywrightError.PageClosed;
         if (source_selector.len == 0 || target_selector.len == 0) return PlaywrightError.InvalidSelector;
-        let js_buf: [1024]u8 = undefined;
+        let js_buf: [2048]u8 = undefined;
         const expr = std.fmt.bufPrint(
             &js_buf,
-            "(() => {{ const s = document.querySelector('{s}'); const t = document.querySelector('{s}'); if (!s || !t) return false; s.dispatchEvent(new Event('dragstart', {{bubbles:true}})); t.dispatchEvent(new Event('drop', {{bubbles:true}})); s.dispatchEvent(new Event('dragend', {{bubbles:true}})); return true; }})()",
+            "(() => {{ const s = document.querySelector('{s}'); const t = document.querySelector('{s}'); if (!s || !t) return false; const dt = new DataTransfer(); s.dispatchEvent(new DragEvent('dragstart', {{bubbles:true,cancelable:true,dataTransfer:dt}})); t.dispatchEvent(new DragEvent('dragenter', {{bubbles:true,cancelable:true,dataTransfer:dt}})); t.dispatchEvent(new DragEvent('dragover', {{bubbles:true,cancelable:true,dataTransfer:dt}})); t.dispatchEvent(new DragEvent('drop', {{bubbles:true,cancelable:true,dataTransfer:dt}})); s.dispatchEvent(new DragEvent('dragend', {{bubbles:true,cancelable:true,dataTransfer:dt}})); return true; }})()",
             .{ source_selector, target_selector },
         ) catch return PlaywrightError.BufferTooSmall;
         const res = _.evaluate(expr)?;
         * = res;
+    }
+
+    pub fn drop(*_, source_selector: []const u8, target_selector: []const u8): void!PlaywrightError {
+        return _.dragAndDrop(source_selector, target_selector);
     }
 
     pub fn innerHTML(*_, alloc: std.mem.Allocator, selector: []const u8): ([]u8)!PlaywrightError {
@@ -1518,6 +1523,38 @@ pub struct Page {
         self.emitEvent("popup", ev.params_json) catch {};
     }
 
+    static fn onCdpFileChooserOpened(ctx: usize, ev: CdpEvent) {
+        if (ctx == 0) return;
+        let self: *Page = unsafe { @ptrFromInt(ctx) };
+        self.emitEvent("filechooser", ev.params_json) catch {};
+    }
+
+    static fn onCdpTargetAttached(ctx: usize, ev: CdpEvent) {
+        if (ctx == 0) return;
+        let self: *Page = unsafe { @ptrFromInt(ctx) };
+        const sid = CdpFrameScanner.extractTopLevelField(ev.params_json, "sessionId", true) orelse "";
+        if (tinfo := CdpFrameScanner.extractTopLevelField(ev.params_json, "targetInfo", false)) {
+            const ttype = CdpFrameScanner.extractTopLevelField(tinfo, "type", true) orelse "";
+            if (std.mem.eql(u8, ttype, "worker") || std.mem.eql(u8, ttype, "service_worker") || std.mem.eql(u8, ttype, "shared_worker")) {
+                const turl = CdpFrameScanner.extractTopLevelField(tinfo, "url", true) orelse "";
+                const tid = CdpFrameScanner.extractTopLevelField(tinfo, "targetId", true) orelse "";
+                const u_int = self.intern(turl) catch "";
+                const tid_int = self.intern(tid) catch "";
+                const sid_int = self.intern(sid) catch "";
+                if (sid.len > 0 && !self.endpoint.hasActiveSession(sid)) {
+                    self.endpoint.createSession(sid, ttype, tid, self.session_id) catch {};
+                }
+                self.workers_list.append(self.allocator, WorkerInfo{
+                    url: u_int,
+                    target_id: tid_int,
+                    session_id: sid_int,
+                    endpoint: self.endpoint,
+                }) catch {};
+                self.emitEvent("worker", ev.params_json) catch {};
+            }
+        }
+    }
+
     fn ensurePageEventListeners(*_) {
         if (_.page_events_subscribed || _.endpoint.state != CdpConnectionState.Connected) return;
         _.page_events_subscribed = true;
@@ -1528,11 +1565,17 @@ pub struct Page {
         _.endpoint.onEvent("Runtime.consoleAPICalled", _.session_id, Page.onCdpConsoleApiCalled, self_ptr) catch {};
         _.endpoint.onEvent("Page.windowOpen", _.session_id, Page.onCdpPopupEvent, self_ptr) catch {};
         _.endpoint.onEvent("Target.targetCreated", "", Page.onCdpPopupEvent, self_ptr) catch {};
+        _.endpoint.onEvent("Page.fileChooserOpened", _.session_id, Page.onCdpFileChooserOpened, self_ptr) catch {};
+        _.endpoint.onEvent("Target.attachedToTarget", "", Page.onCdpTargetAttached, self_ptr) catch {};
         if (_.endpoint.transport_fn != null) {
             const _p = _.sendCdp("Page.enable", "{}") catch "";
             * = _p;
             const _r = _.sendCdp("Runtime.enable", "{}") catch "";
             * = _r;
+            const _fc = _.sendCdp("Page.setInterceptFileChooserDialog", "{\"enabled\":true}") catch "";
+            * = _fc;
+            const _ta = _.sendCdp("Target.setAutoAttach", "{\"autoAttach\":true,\"waitForDebuggerOnStart\":false,\"flatten\":true}") catch "";
+            * = _ta;
         }
     }
 
