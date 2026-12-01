@@ -10,20 +10,25 @@ import {
     CdpEndpoint,
     CdpConnectionState,
     CdpFrameScanner,
+    CdpEvent,
     PageDomain,
     PageNavigateParams,
     PageCaptureScreenshotParams,
     PagePrintToPdfParams,
     RuntimeDomain,
     RuntimeEvaluateParams,
+    InputDomain,
+    InputKeyEventParams,
     AccessibilityDomain,
     AccessibilityGetFullAXTreeParams,
 } from "cap:cdp";
+import { USKeyboardLayout } from "cap:web/keyboard";
 import {
     PlaywrightError,
     Request,
     Response,
     Route,
+    RouteAction,
     RouteEntry,
     RouteHandlerFn,
     WebSocketRoute,
@@ -81,6 +86,144 @@ pub struct EmulateMediaOptions {
     pub forced_colors: []const u8 = "",
 }
 
+pub struct PageKeyboard {
+    endpoint: *CdpEndpoint = undefined,
+    session_id: []const u8 = "",
+    modifiers: i32 = 0,
+
+    pub static fn init(endpoint: *CdpEndpoint, session_id: []const u8): PageKeyboard {
+        return PageKeyboard{
+            endpoint: endpoint,
+            session_id: session_id,
+            modifiers: 0,
+        };
+    }
+
+    static fn modifierBit(name: []const u8): i32 {
+        if (std.mem.eql(u8, name, "Alt")) return 1;
+        if (std.mem.eql(u8, name, "Control") || std.mem.eql(u8, name, "Ctrl")) return 2;
+        if (std.mem.eql(u8, name, "Meta") || std.mem.eql(u8, name, "Command")) return 4;
+        if (std.mem.eql(u8, name, "Shift")) return 8;
+        return 0;
+    }
+
+    fn dispatchKey(*_, ev_type: []const u8, key_str: []const u8, code_str: []const u8, text_str: []const u8, mods: i32): void!PlaywrightError {
+        if (_.endpoint.state != CdpConnectionState.Connected) return PlaywrightError.NotConnected;
+        let params_buf: [512]u8 = undefined;
+        let frame_buf: [1024]u8 = undefined;
+        const req = InputDomain.dispatchKeyEvent(
+            _.endpoint.next_id,
+            _.session_id,
+            InputKeyEventParams{
+                event_type: ev_type,
+                key: key_str,
+                code: code_str,
+                text: text_str,
+                modifiers: mods,
+            },
+            &params_buf,
+        ) catch return PlaywrightError.BufferTooSmall;
+        const cid = _.endpoint.sendCommand(_.session_id, req.method, req.params_json, &frame_buf) catch return PlaywrightError.ProtocolError;
+        const _resp = _.endpoint.takeResponse(cid);
+        * = _resp;
+    }
+
+    pub fn down(*_, key_name: []const u8): void!PlaywrightError {
+        const bit = PageKeyboard.modifierBit(key_name);
+        if (bit != 0) {
+            _.modifiers = _.modifiers | bit;
+        }
+        const has_shift = (_.modifiers & 8) != 0;
+        const def = USKeyboardLayout.resolve(key_name, has_shift);
+        const text_str = if (bit != 0) "" else if (def.text.len > 0) def.text else "";
+        const ev_type = if (text_str.len > 0) "keyDown" else "rawKeyDown";
+        _.dispatchKey(ev_type, def.key, def.code, text_str, _.modifiers)?;
+    }
+
+    pub fn up(*_, key_name: []const u8): void!PlaywrightError {
+        const bit = PageKeyboard.modifierBit(key_name);
+        if (bit != 0) {
+            _.modifiers = _.modifiers & (~bit);
+        }
+        const has_shift = (_.modifiers & 8) != 0;
+        const def = USKeyboardLayout.resolve(key_name, has_shift);
+        _.dispatchKey("keyUp", def.key, def.code, "", _.modifiers)?;
+    }
+
+    pub fn press(*_, key_combo: []const u8): void!PlaywrightError {
+        let mod_names: [4][]const u8 = .{ "", "", "", "" };
+        let mod_count: usize = 0;
+        let main_key: []const u8 = key_combo;
+
+        let start: usize = 0;
+        let i: usize = 0;
+        while (i <= key_combo.len) : (i += 1) {
+            if (i == key_combo.len || (key_combo[i] == '+' && i > start)) {
+                const tok = key_combo[start..i];
+                if (i < key_combo.len && PageKeyboard.modifierBit(tok) != 0 && mod_count < 4) {
+                    mod_names[mod_count] = tok;
+                    mod_count += 1;
+                } else {
+                    main_key = tok;
+                }
+                start = i + 1;
+            }
+        }
+
+        let mi: usize = 0;
+        while (mi < mod_count) : (mi += 1) {
+            _.down(mod_names[mi])?;
+        }
+        _.down(main_key)?;
+        _.up(main_key)?;
+        while (mi > 0) {
+            mi -= 1;
+            _.up(mod_names[mi])?;
+        }
+    }
+
+    pub fn typeText(*_, text: []const u8): void!PlaywrightError {
+        let i: usize = 0;
+        while (i < text.len) : (i += 1) {
+            const ch = text[i .. i + 1];
+            _.press(ch)?;
+        }
+    }
+
+    pub fn insertText(*_, text: []const u8): void!PlaywrightError {
+        if (_.endpoint.state != CdpConnectionState.Connected) return PlaywrightError.NotConnected;
+        let params_buf: [2048]u8 = undefined;
+        let frame_buf: [2560]u8 = undefined;
+        let pos: usize = 0;
+        const prefix = "{\"text\":\"";
+        @memcpy(params_buf[0..prefix.len], prefix);
+        pos = prefix.len;
+        for (b of text) {
+            if (b == '"' || b == '\\') {
+                if (pos + 2 > params_buf.len - 2) return PlaywrightError.BufferTooSmall;
+                params_buf[pos] = '\\';
+                params_buf[pos + 1] = b;
+                pos += 2;
+            } else if (b == '\n') {
+                if (pos + 2 > params_buf.len - 2) return PlaywrightError.BufferTooSmall;
+                params_buf[pos] = '\\';
+                params_buf[pos + 1] = 'n';
+                pos += 2;
+            } else {
+                if (pos + 1 > params_buf.len - 2) return PlaywrightError.BufferTooSmall;
+                params_buf[pos] = b;
+                pos += 1;
+            }
+        }
+        params_buf[pos] = '"';
+        params_buf[pos + 1] = '}';
+        pos += 2;
+        const cid = _.endpoint.sendCommand(_.session_id, "Input.insertText", params_buf[0..pos], &frame_buf) catch return PlaywrightError.ProtocolError;
+        const _resp = _.endpoint.takeResponse(cid);
+        * = _resp;
+    }
+}
+
 pub struct Page {
     allocator: std.mem.Allocator = undefined,
     pub endpoint: *CdpEndpoint = undefined,
@@ -92,6 +235,7 @@ pub struct Page {
     pub viewport_width: u32 = 1280,
     pub viewport_height: u32 = 720,
     pub paused: bool = false,
+    fetch_enabled: bool = false,
     pub emulated_media: EmulateMediaOptions = .{},
     pub extra_http_headers_json: []const u8 = "{}",
     pub opener_ptr: (*Page)? = null,
@@ -442,12 +586,45 @@ pub struct Page {
         if (_.closed) return PlaywrightError.PageClosed;
         if (target_url.len == 0) return PlaywrightError.InvalidUrl;
 
+        let nav_url: []const u8 = target_url;
+        if (_.routes.items.len > 0) {
+            let rt = Route{
+                request: Request{
+                    url: target_url,
+                    method: "GET",
+                    resource_type: "document",
+                    is_navigation_request: true,
+                },
+            };
+            if (_.dispatchRoute(&rt)) {
+                if (rt.action == RouteAction.Aborted) {
+                    return PlaywrightError.ProtocolError;
+                }
+                if (rt.action == RouteAction.Fulfilled) {
+                    _.setUrlInternal(target_url);
+                    _.current_title_len = 0;
+                    if (rt.fulfill_body.len > 0) {
+                        _.setContent(rt.fulfill_body) catch {};
+                    }
+                    return Response{
+                        url: _.cachedUrl(),
+                        status: rt.fulfill_status,
+                        status_text: "OK",
+                        ok: rt.fulfill_status >= 200 && rt.fulfill_status < 300,
+                    };
+                }
+                if (rt.action == RouteAction.Continued && rt.override_url.len > 0) {
+                    nav_url = rt.override_url;
+                }
+            }
+        }
+
         let params_buf: [1536]u8 = undefined;
         const req = PageDomain.navigate(
             _.endpoint.next_id,
             _.session_id,
             PageNavigateParams{
-                url: target_url,
+                url: nav_url,
                 referrer: opts.referer,
                 transition_type: "",
             },
@@ -456,7 +633,7 @@ pub struct Page {
 
         const nav_res = _.sendCdp(req.method, req.params_json)?;
         * = nav_res;
-        _.setUrlInternal(target_url);
+        _.setUrlInternal(nav_url);
         _.current_title_len = 0;
 
         const duped = _.allocator.dupe(u8, target_url) catch return PlaywrightError.OutOfMemory;
@@ -607,8 +784,14 @@ pub struct Page {
         loc.fill(text)?;
     }
 
+    pub fn keyboard(*_): PageKeyboard {
+        return PageKeyboard.init(_.endpoint, _.session_id);
+    }
+
     pub fn press(*_, selector: []const u8, key: []const u8): void!PlaywrightError {
         if (_.closed) return PlaywrightError.PageClosed;
+        const _fres = _.evalSelectorAction(selector, "if (!el) return false; if (typeof el.focus === 'function') el.focus(); return true;") catch "";
+        * = _fres;
         const loc = _.locator(selector);
         loc.press(key)?;
     }
@@ -822,6 +1005,41 @@ pub struct Page {
         }
     }
 
+    static fn onFetchRequestPaused(ctx: usize, ev: CdpEvent) {
+        if (ctx == 0) return;
+        const page_ptr: *Page = unsafe { @ptrFromInt(ctx) };
+        if (page_ptr.closed) return;
+        const req_id = CdpFrameScanner.extractTopLevelField(ev.params_json, "requestId", true) orelse return;
+        let req_url: []const u8 = "";
+        let req_method: []const u8 = "GET";
+        if (req_obj := CdpFrameScanner.extractTopLevelField(ev.params_json, "request", false)) {
+            req_url = CdpFrameScanner.extractTopLevelField(req_obj, "url", true) orelse "";
+            req_method = CdpFrameScanner.extractTopLevelField(req_obj, "method", true) orelse "GET";
+        }
+        let rt = Route{
+            request: Request{
+                url: req_url,
+                method: req_method,
+            },
+        };
+        const handled = page_ptr.dispatchRoute(&rt);
+        let pbuf: [1024]u8 = undefined;
+        let fbuf: [1536]u8 = undefined;
+        if (handled && rt.action == RouteAction.Aborted) {
+            const p = std.fmt.bufPrint(&pbuf, "{{\"requestId\":\"{s}\",\"errorReason\":\"Failed\"}}", .{req_id}) catch return;
+            const _c1 = page_ptr.endpoint.sendCommand(page_ptr.session_id, "Fetch.failRequest", p, &fbuf) catch 0;
+            * = _c1;
+        } else if (handled && rt.action == RouteAction.Fulfilled) {
+            const p = std.fmt.bufPrint(&pbuf, "{{\"requestId\":\"{s}\",\"responseCode\":{d}}}", .{ req_id, rt.fulfill_status }) catch return;
+            const _c2 = page_ptr.endpoint.sendCommand(page_ptr.session_id, "Fetch.fulfillRequest", p, &fbuf) catch 0;
+            * = _c2;
+        } else {
+            const p = std.fmt.bufPrint(&pbuf, "{{\"requestId\":\"{s}\"}}", .{req_id}) catch return;
+            const _c3 = page_ptr.endpoint.sendCommand(page_ptr.session_id, "Fetch.continueRequest", p, &fbuf) catch 0;
+            * = _c3;
+        }
+    }
+
     pub fn route(*_, pattern: []const u8, handler: RouteHandlerFn, ctx: usize): void!PlaywrightError {
         if (_.closed) return PlaywrightError.PageClosed;
         const pat = _.intern(pattern)?;
@@ -831,6 +1049,13 @@ pub struct Page {
             ctx: ctx,
             times: -1,
         }) catch return PlaywrightError.OutOfMemory;
+
+        if (!_.fetch_enabled && _.endpoint.state == CdpConnectionState.Connected) {
+            _.fetch_enabled = true;
+            _.endpoint.onEvent("Fetch.requestPaused", _.session_id, Page.onFetchRequestPaused, unsafe { @intFromPtr(_) }) catch {};
+            const _fen = _.sendCdp("Fetch.enable", "{\"patterns\":[{\"urlPattern\":\"*\"}]}") catch "";
+            * = _fen;
+        }
     }
 
     pub fn unroute(*_, pattern: []const u8) {

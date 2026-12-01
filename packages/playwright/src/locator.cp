@@ -16,6 +16,7 @@ import {
     InputMouseEventParams,
     InputKeyEventParams,
 } from "cap:cdp";
+import { USKeyboardLayout } from "cap:web/keyboard";
 import { PlaywrightError } from "./network";
 import {
     ActionabilityCheckKind,
@@ -25,6 +26,137 @@ import {
 } from "./actionability";
 
 type LocVec16 = @Vector(16, u8);
+
+const LocatorTimespec = extern struct {
+    tv_sec: isize = 0,
+    tv_nsec: isize = 0,
+};
+
+struct ModifierSpec {
+    bit: i32 = 0,
+    key: []const u8 = "",
+    code: []const u8 = "",
+}
+
+fn sleepMs(ms: u32) {
+    if (ms == 0) return;
+    const ts = LocatorTimespec{
+        tv_sec: (ms / 1000) as isize,
+        tv_nsec: ((ms % 1000) as isize) * 1_000_000,
+    };
+    const ts_ptr: *const std.c.timespec = unsafe { @ptrCast(&ts) };
+    * = std.c.nanosleep(ts_ptr, null);
+}
+
+fn escapeJsSingleQuoted(src: []const u8, out_buf: []u8): ([]const u8)!PlaywrightError {
+    let pos: usize = 0;
+    for (b of src) {
+        switch (b) {
+            '\\' => {
+                if (pos + 2 > out_buf.len) return PlaywrightError.BufferTooSmall;
+                out_buf[pos] = '\\';
+                out_buf[pos + 1] = '\\';
+                pos += 2;
+            },
+            '\'' => {
+                if (pos + 2 > out_buf.len) return PlaywrightError.BufferTooSmall;
+                out_buf[pos] = '\\';
+                out_buf[pos + 1] = '\'';
+                pos += 2;
+            },
+            '\n' => {
+                if (pos + 2 > out_buf.len) return PlaywrightError.BufferTooSmall;
+                out_buf[pos] = '\\';
+                out_buf[pos + 1] = 'n';
+                pos += 2;
+            },
+            '\r' => {
+                if (pos + 2 > out_buf.len) return PlaywrightError.BufferTooSmall;
+                out_buf[pos] = '\\';
+                out_buf[pos + 1] = 'r';
+                pos += 2;
+            },
+            '\t' => {
+                if (pos + 2 > out_buf.len) return PlaywrightError.BufferTooSmall;
+                out_buf[pos] = '\\';
+                out_buf[pos + 1] = 't';
+                pos += 2;
+            },
+            0 => {
+                if (pos + 2 > out_buf.len) return PlaywrightError.BufferTooSmall;
+                out_buf[pos] = '\\';
+                out_buf[pos + 1] = '0';
+                pos += 2;
+            },
+            else => {
+                if (pos + 1 > out_buf.len) return PlaywrightError.BufferTooSmall;
+                out_buf[pos] = b;
+                pos += 1;
+            },
+        }
+    }
+    return out_buf[0..pos];
+}
+
+fn escapeJsonStr(src: []const u8, out_buf: []u8): []const u8 {
+    let pos: usize = 0;
+    for (b of src) {
+        switch (b) {
+            '\\' => {
+                if (pos + 2 > out_buf.len) break;
+                out_buf[pos] = '\\';
+                out_buf[pos + 1] = '\\';
+                pos += 2;
+            },
+            '"' => {
+                if (pos + 2 > out_buf.len) break;
+                out_buf[pos] = '\\';
+                out_buf[pos + 1] = '"';
+                pos += 2;
+            },
+            '\r' => {
+                if (pos + 2 > out_buf.len) break;
+                out_buf[pos] = '\\';
+                out_buf[pos + 1] = 'r';
+                pos += 2;
+            },
+            '\n' => {
+                if (pos + 2 > out_buf.len) break;
+                out_buf[pos] = '\\';
+                out_buf[pos + 1] = 'n';
+                pos += 2;
+            },
+            '\t' => {
+                if (pos + 2 > out_buf.len) break;
+                out_buf[pos] = '\\';
+                out_buf[pos + 1] = 't';
+                pos += 2;
+            },
+            else => {
+                if (pos + 1 > out_buf.len) break;
+                out_buf[pos] = b;
+                pos += 1;
+            },
+        }
+    }
+    return out_buf[0..pos];
+}
+
+fn parseModifierToken(tok: []const u8): ModifierSpec? {
+    if (std.mem.eql(u8, tok, "Alt")) {
+        return ModifierSpec{ bit: 1, key: "Alt", code: "AltLeft" };
+    }
+    if (std.mem.eql(u8, tok, "Control") || std.mem.eql(u8, tok, "Ctrl")) {
+        return ModifierSpec{ bit: 2, key: "Control", code: "ControlLeft" };
+    }
+    if (std.mem.eql(u8, tok, "Meta") || std.mem.eql(u8, tok, "Command") || std.mem.eql(u8, tok, "ControlOrMeta")) {
+        return ModifierSpec{ bit: 4, key: "Meta", code: "MetaLeft" };
+    }
+    if (std.mem.eql(u8, tok, "Shift")) {
+        return ModifierSpec{ bit: 8, key: "Shift", code: "ShiftLeft" };
+    }
+    return null;
+}
 
 pub enum WaitForState {
     Visible,
@@ -223,11 +355,11 @@ pub struct Locator {
         if (_.selector_len == 0) return PlaywrightError.InvalidSelector;
         if (_.endpoint.state != CdpConnectionState.Connected) return PlaywrightError.NotConnected;
 
-        let js_buf: [1024]u8 = undefined;
+        let js_buf: [4096]u8 = undefined;
         const expr = SelectorCompiler.toJsQueryExpression(_.selector(), action_js, &js_buf)?;
 
-        let params_buf: [1536]u8 = undefined;
-        let frame_buf: [2048]u8 = undefined;
+        let params_buf: [6144]u8 = undefined;
+        let frame_buf: [8192]u8 = undefined;
         const next_id = _.endpoint.next_id;
         const req = RuntimeDomain.evaluate(
             next_id,
@@ -265,8 +397,29 @@ pub struct Locator {
     }
 
     pub fn waitFor(opts: WaitForOptions): void!PlaywrightError {
-        * = opts;
-        * = _.evalSelectorAction("return Boolean(el);")?;
+        const pred_js: []const u8 = switch (opts.state) {
+            WaitForState.Attached => "return Boolean(el);",
+            WaitForState.Detached => "return !el;",
+            WaitForState.Visible => "return Boolean(el && el.isConnected && getComputedStyle(el).visibility !== 'hidden' && getComputedStyle(el).display !== 'none' && (el.offsetWidth > 0 || el.offsetHeight > 0 || el.getClientRects().length > 0));",
+            WaitForState.Hidden => "return !el || !el.isConnected || getComputedStyle(el).visibility === 'hidden' || getComputedStyle(el).display === 'none' || (el.offsetWidth === 0 && el.offsetHeight === 0 && el.getClientRects().length === 0);",
+        };
+
+        let elapsed_ms: u32 = 0;
+        while (true) {
+            const res = _.evalSelectorAction(pred_js)?;
+            if (result_obj := CdpFrameScanner.extractTopLevelField(res, "result", false)) {
+                if (val := CdpFrameScanner.extractTopLevelField(result_obj, "value", false)) {
+                    if (std.mem.eql(u8, val, "true")) return;
+                    if (elapsed_ms >= opts.timeout_ms) return PlaywrightError.Timeout;
+                    const rem = opts.timeout_ms - elapsed_ms;
+                    const step: u32 = if (rem < 25) rem else 25;
+                    sleepMs(step);
+                    elapsed_ms += step;
+                    continue;
+                }
+            }
+            return;
+        }
     }
 
     pub fn click(): void!PlaywrightError {
@@ -275,41 +428,94 @@ pub struct Locator {
     }
 
     pub fn fill(value: []const u8): void!PlaywrightError {
-        _.waitFor(.{ state: WaitForState.Visible, timeout_ms: _.default_timeout_ms })?;
-        let action_buf: [512]u8 = undefined;
+        let escaped_buf: [2048]u8 = undefined;
+        const escaped_val = escapeJsSingleQuoted(value, &escaped_buf)?;
+        let action_buf: [3072]u8 = undefined;
         const action = std.fmt.bufPrint(
             &action_buf,
-            "if (!el) return false; el.value = '{s}'; el.dispatchEvent(new Event('input', {{bubbles:true}})); return true;",
-            .{value},
+            "if (!el) return 'ERR:NOT_FOUND'; const val = '{s}'; const tag = (el.tagName || '').toUpperCase(); if (el.isContentEditable) {{ el.textContent = val; el.dispatchEvent(new Event('input', {{bubbles:true}})); return 'OK'; }} if (tag !== 'INPUT' && tag !== 'TEXTAREA') return 'ERR:NOT_EDITABLE'; if (el.disabled || el.readOnly) return 'ERR:DISABLED_OR_READONLY'; if (tag === 'INPUT') {{ const t = (el.type || 'text').toLowerCase(); if (t === 'checkbox' || t === 'radio' || t === 'file' || t === 'button' || t === 'submit' || t === 'reset' || t === 'image' || t === 'hidden') return 'ERR:UNSUPPORTED_TYPE'; if (t === 'number') {{ if (val !== '' && isNaN(Number(val))) return 'ERR:INVALID_NUMBER'; }} else if (t === 'range') {{ const n = Number(val); if (val === '' || isNaN(n)) return 'ERR:INVALID_RANGE'; const mn = el.min !== '' ? Number(el.min) : 0; const mx = el.max !== '' ? Number(el.max) : 100; if ((!isNaN(mn) && n < mn) || (!isNaN(mx) && n > mx)) return 'ERR:INVALID_RANGE'; }} else if (t === 'color') {{ if (!/^#[0-9a-fA-F]{{6}}$/.test(val)) return 'ERR:INVALID_COLOR'; }} }} el.value = val; el.dispatchEvent(new Event('input', {{bubbles:true}})); el.dispatchEvent(new Event('change', {{bubbles:true}})); return 'OK';",
+            .{escaped_val},
         ) catch return PlaywrightError.BufferTooSmall;
         const res = _.evalSelectorAction(action)?;
-        * = res;
+        if (result_obj := CdpFrameScanner.extractTopLevelField(res, "result", false)) {
+            if (val := CdpFrameScanner.extractTopLevelField(result_obj, "value", true)) {
+                if (std.mem.eql(u8, val, "ERR:NOT_FOUND")) return PlaywrightError.TargetNotFound;
+                if (std.mem.startsWith(u8, val, "ERR:")) return PlaywrightError.ProtocolError;
+            }
+        }
+    }
+
+    fn dispatchKey(event_type: []const u8, key: []const u8, code: []const u8, text: []const u8, modifiers: i32): void!PlaywrightError {
+        let key_esc_buf: [64]u8 = undefined;
+        let text_esc_buf: [64]u8 = undefined;
+        const safe_key = escapeJsonStr(key, &key_esc_buf);
+        const safe_text = escapeJsonStr(text, &text_esc_buf);
+        let params_buf: [512]u8 = undefined;
+        let frame_buf: [1024]u8 = undefined;
+        const req = InputDomain.dispatchKeyEvent(
+            _.endpoint.next_id,
+            _.session_id,
+            InputKeyEventParams{
+                event_type: event_type,
+                key: safe_key,
+                code: code,
+                text: safe_text,
+                modifiers: modifiers,
+            },
+            &params_buf,
+        ) catch return PlaywrightError.BufferTooSmall;
+        const cmd_id = _.endpoint.sendCommand(_.session_id, req.method, req.params_json, &frame_buf) catch return PlaywrightError.ProtocolError;
+        const resp = _.endpoint.takeResponse(cmd_id);
+        * = resp;
     }
 
     pub fn press(key: []const u8): void!PlaywrightError {
         if (_.endpoint.state != CdpConnectionState.Connected) return PlaywrightError.NotConnected;
-        let params_buf: [512]u8 = undefined;
-        let frame_buf: [1024]u8 = undefined;
+        if (_.selector_len > 0) {
+            * = _.evalSelectorAction("if (el && el.focus) el.focus(); return true;")?;
+        }
 
-        const down_req = InputDomain.dispatchKeyEvent(
-            _.endpoint.next_id,
-            _.session_id,
-            InputKeyEventParams{ event_type: "keyDown", key: key, code: key, text: "" },
-            &params_buf,
-        ) catch return PlaywrightError.BufferTooSmall;
-        const down_id = _.endpoint.sendCommand(_.session_id, down_req.method, down_req.params_json, &frame_buf) catch return PlaywrightError.ProtocolError;
-        const r_down = _.endpoint.takeResponse(down_id);
-        * = r_down;
+        let mods: [4]ModifierSpec = undefined;
+        let mod_count: usize = 0;
+        let rest: []const u8 = key;
+        while (rest.len > 1) {
+            if (plus_idx := std.mem.indexOfScalar(u8, rest, '+')) {
+                if (plus_idx == 0 || plus_idx + 1 >= rest.len) break;
+                const tok = rest[0..plus_idx];
+                if (spec := parseModifierToken(tok)) {
+                    if (mod_count < 4) {
+                        mods[mod_count] = spec;
+                        mod_count += 1;
+                    }
+                    rest = rest[plus_idx + 1 ..];
+                    continue;
+                }
+            }
+            break;
+        }
 
-        const up_req = InputDomain.dispatchKeyEvent(
-            _.endpoint.next_id,
-            _.session_id,
-            InputKeyEventParams{ event_type: "keyUp", key: key, code: key, text: "" },
-            &params_buf,
-        ) catch return PlaywrightError.BufferTooSmall;
-        const up_id = _.endpoint.sendCommand(_.session_id, up_req.method, up_req.params_json, &frame_buf) catch return PlaywrightError.ProtocolError;
-        const r_up = _.endpoint.takeResponse(up_id);
-        * = r_up;
+        let has_shift: bool = false;
+        let mi: usize = 0;
+        while (mi < mod_count) : (mi += 1) {
+            if (mods[mi].bit == 8) has_shift = true;
+        }
+
+        let active_mods: i32 = 0;
+        mi = 0;
+        while (mi < mod_count) : (mi += 1) {
+            active_mods = active_mods | mods[mi].bit;
+            _.dispatchKey("keyDown", mods[mi].key, mods[mi].code, "", active_mods)?;
+        }
+
+        const resolved = USKeyboardLayout.resolve(rest, has_shift);
+        _.dispatchKey("keyDown", resolved.key, resolved.code, resolved.text, active_mods)?;
+        _.dispatchKey("keyUp", resolved.key, resolved.code, "", active_mods)?;
+
+        while (mod_count > 0) {
+            mod_count -= 1;
+            active_mods = active_mods & (~mods[mod_count].bit);
+            _.dispatchKey("keyUp", mods[mod_count].key, mods[mod_count].code, "", active_mods)?;
+        }
     }
 
     pub fn check(): void!PlaywrightError {
