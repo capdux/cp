@@ -76,6 +76,12 @@ export {
 } from "./locator";
 
 export {
+    JSPropertyEntry,
+    JSHandle,
+    ElementHandle,
+} from "./js_handle";
+
+export {
     GotoOptions,
     ClickOptions,
     WaitForNavigationOptions,
