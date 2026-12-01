@@ -19,6 +19,7 @@ import {
     RuntimeEvaluateParams,
     InputDomain,
     InputKeyEventParams,
+    InputMouseEventParams,
     AccessibilityDomain,
     AccessibilityGetFullAXTreeParams,
 } from "cap:cdp";
@@ -313,6 +314,104 @@ pub struct PageKeyboard {
         const cid = _.endpoint.sendCommand(_.session_id, "Input.insertText", params_buf[0..pos], &frame_buf) catch return PlaywrightError.ProtocolError;
         const _resp = _.endpoint.takeResponse(cid);
         * = _resp;
+    }
+}
+
+pub struct PageMouse {
+    endpoint: *CdpEndpoint = undefined,
+    session_id: []const u8 = "",
+    x: f64 = 0.0,
+    y: f64 = 0.0,
+
+    pub static fn init(endpoint: *CdpEndpoint, session_id: []const u8): PageMouse {
+        return PageMouse{
+            endpoint: endpoint,
+            session_id: session_id,
+            x: 0.0,
+            y: 0.0,
+        };
+    }
+
+    fn dispatchMouse(*_, event_type: []const u8, x: f64, y: f64, button: []const u8, click_count: i32): void!PlaywrightError {
+        if (_.endpoint.state != CdpConnectionState.Connected) return PlaywrightError.NotConnected;
+        _.x = x;
+        _.y = y;
+        let params_buf: [512]u8 = undefined;
+        let frame_buf: [1024]u8 = undefined;
+        const req = InputDomain.dispatchMouseEvent(
+            _.endpoint.next_id,
+            _.session_id,
+            InputMouseEventParams{
+                event_type: event_type,
+                x: x,
+                y: y,
+                button: button,
+                click_count: click_count,
+            },
+            &params_buf,
+        ) catch return PlaywrightError.BufferTooSmall;
+        const cid = _.endpoint.sendCommand(_.session_id, req.method, req.params_json, &frame_buf) catch return PlaywrightError.ProtocolError;
+        const _r = _.endpoint.takeResponse(cid);
+        * = _r;
+    }
+
+    pub fn move(*_, x: f64, y: f64): void!PlaywrightError {
+        return _.dispatchMouse("mouseMoved", x, y, "none", 0);
+    }
+
+    pub fn down(*_): void!PlaywrightError {
+        return _.dispatchMouse("mousePressed", _.x, _.y, "left", 1);
+    }
+
+    pub fn up(*_): void!PlaywrightError {
+        return _.dispatchMouse("mouseReleased", _.x, _.y, "left", 1);
+    }
+
+    pub fn click(*_, x: f64, y: f64): void!PlaywrightError {
+        _.move(x, y)?;
+        _.dispatchMouse("mousePressed", x, y, "left", 1)?;
+        _.dispatchMouse("mouseReleased", x, y, "left", 1)?;
+    }
+
+    pub fn dblclick(*_, x: f64, y: f64): void!PlaywrightError {
+        _.move(x, y)?;
+        _.dispatchMouse("mousePressed", x, y, "left", 1)?;
+        _.dispatchMouse("mouseReleased", x, y, "left", 1)?;
+        _.dispatchMouse("mousePressed", x, y, "left", 2)?;
+        _.dispatchMouse("mouseReleased", x, y, "left", 2)?;
+    }
+}
+
+pub struct FrameLocator {
+    endpoint: *CdpEndpoint = undefined,
+    session_id: []const u8 = "",
+    default_timeout_ms: u32 = 30000,
+    frame_sel_buf: [512]u8 = undefined,
+    frame_sel_len: usize = 0,
+
+    pub static fn init(
+        endpoint: *CdpEndpoint,
+        session_id: []const u8,
+        frame_selector: []const u8,
+        timeout_ms: u32,
+    ): FrameLocator {
+        let fl = FrameLocator{
+            endpoint: endpoint,
+            session_id: session_id,
+            default_timeout_ms: timeout_ms,
+        };
+        const n = if (frame_selector.len <= fl.frame_sel_buf.len) frame_selector.len else fl.frame_sel_buf.len;
+        if (n > 0) @memcpy(fl.frame_sel_buf[0..n], frame_selector[0..n]);
+        fl.frame_sel_len = n;
+        return fl;
+    }
+
+    pub fn frameSelector(): []const u8 {
+        return _.frame_sel_buf[0.._.frame_sel_len];
+    }
+
+    pub fn locator(selector: []const u8): Locator {
+        return Locator.init(_.endpoint, _.session_id, selector, _.default_timeout_ms);
     }
 }
 
@@ -1145,6 +1244,14 @@ pub struct Page {
 
     pub fn keyboard(*_): PageKeyboard {
         return PageKeyboard.init(_.endpoint, _.session_id);
+    }
+
+    pub fn mouse(*_): PageMouse {
+        return PageMouse.init(_.endpoint, _.session_id);
+    }
+
+    pub fn frameLocator(*_, selector: []const u8): FrameLocator {
+        return FrameLocator.init(_.endpoint, _.session_id, selector, _.default_timeout_ms);
     }
 
     pub fn press(*_, selector: []const u8, key: []const u8): void!PlaywrightError {

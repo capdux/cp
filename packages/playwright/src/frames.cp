@@ -28,6 +28,7 @@ import {
     WaitForOptions,
     SelectorCompiler,
 } from "./locator";
+import { JSHandle, ElementHandle } from "./js_handle";
 
 pub struct Frame {
     allocator: std.mem.Allocator = undefined,
@@ -409,6 +410,71 @@ pub struct Frame {
             &params_buf,
         ) catch return PlaywrightError.BufferTooSmall;
         return _.sendCdp(req.method, req.params_json);
+    }
+
+    pub fn evaluateHandle(*_, expression: []const u8): JSHandle!PlaywrightError {
+        if (_.detached) return PlaywrightError.PageClosed;
+        const dyn_params = _.allocator.alloc(u8, expression.len * 6 + 256) catch return PlaywrightError.OutOfMemory;
+        defer _.allocator.free(dyn_params);
+        const req = RuntimeDomain.evaluate(
+            _.endpoint.next_id,
+            _.session_id,
+            RuntimeEvaluateParams{
+                expression: expression,
+                return_by_value: false,
+                await_promise: true,
+            },
+            dyn_params,
+        ) catch return PlaywrightError.BufferTooSmall;
+        const res = _.sendCdp(req.method, req.params_json)?;
+        if (CdpFrameScanner.extractTopLevelField(res, "exceptionDetails", false) != null) {
+            return PlaywrightError.ProtocolError;
+        }
+        if (result_obj := CdpFrameScanner.extractTopLevelField(res, "result", false)) {
+            return JSHandle.fromRemoteObjectJson(_.endpoint, _.session_id, result_obj);
+        }
+        return JSHandle.fromRemoteObjectJson(_.endpoint, _.session_id, "{\"type\":\"undefined\"}");
+    }
+
+    pub fn querySelector(*_, selector: []const u8): (ElementHandle?)!PlaywrightError {
+        if (_.detached) return PlaywrightError.PageClosed;
+        let expr_buf: std.ArrayList(u8) = .empty;
+        defer expr_buf.deinit(_.allocator);
+        expr_buf.appendSlice(_.allocator, "document.querySelector(\"") catch return PlaywrightError.OutOfMemory;
+        for (b of selector) {
+            if (b == '"' || b == '\\') {
+                expr_buf.append(_.allocator, '\\') catch return PlaywrightError.OutOfMemory;
+            }
+            expr_buf.append(_.allocator, b) catch return PlaywrightError.OutOfMemory;
+        }
+        expr_buf.appendSlice(_.allocator, "\")") catch return PlaywrightError.OutOfMemory;
+        const h = _.evaluateHandle(expr_buf.items)?;
+        return h.asElement();
+    }
+
+    pub fn querySelectorAll(*_, alloc: std.mem.Allocator, selector: []const u8): ([]ElementHandle)!PlaywrightError {
+        if (_.detached) return PlaywrightError.PageClosed;
+        let expr_buf: std.ArrayList(u8) = .empty;
+        defer expr_buf.deinit(alloc);
+        expr_buf.appendSlice(alloc, "Array.from(document.querySelectorAll(\"") catch return PlaywrightError.OutOfMemory;
+        for (b of selector) {
+            if (b == '"' || b == '\\') {
+                expr_buf.append(alloc, '\\') catch return PlaywrightError.OutOfMemory;
+            }
+            expr_buf.append(alloc, b) catch return PlaywrightError.OutOfMemory;
+        }
+        expr_buf.appendSlice(alloc, "\"))") catch return PlaywrightError.OutOfMemory;
+        const arr_h = _.evaluateHandle(expr_buf.items)?;
+        const props = arr_h.getProperties(alloc)?;
+        defer alloc.free(props);
+        let out: std.ArrayList(ElementHandle) = .empty;
+        errdefer out.deinit(alloc);
+        for (p of props) {
+            if (el := p.value.asElement()) {
+                out.append(alloc, el) catch return PlaywrightError.OutOfMemory;
+            }
+        }
+        return out.toOwnedSlice(alloc) catch return PlaywrightError.OutOfMemory;
     }
 
     pub fn addScriptTag(*_, opts: ScriptTagOptions): ([]const u8)!PlaywrightError {

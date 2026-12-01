@@ -92,6 +92,8 @@ export {
     Dialog,
     DialogHandlerFn,
     PageKeyboard,
+    PageMouse,
+    FrameLocator,
     Page,
 } from "./page";
 
