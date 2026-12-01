@@ -1237,6 +1237,162 @@ pub struct Locator {
         return true;
     }
 
+    pub fn isHidden(): bool!PlaywrightError {
+        const v = _.isVisible()?;
+        return !v;
+    }
+
+    pub fn isDisabled(): bool!PlaywrightError {
+        const res = _.evalSelectorAction("return Boolean(el && el.disabled);")?;
+        if (result_obj := CdpFrameScanner.extractTopLevelField(res, "result", false)) {
+            if (val := CdpFrameScanner.extractTopLevelField(result_obj, "value", false)) {
+                return std.mem.eql(u8, val, "true");
+            }
+        }
+        return false;
+    }
+
+    pub fn isEditable(): bool!PlaywrightError {
+        const res = _.evalSelectorAction("return Boolean(el && !el.disabled && !el.readOnly && (el.isContentEditable || el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT'));")?;
+        if (result_obj := CdpFrameScanner.extractTopLevelField(res, "result", false)) {
+            if (val := CdpFrameScanner.extractTopLevelField(result_obj, "value", false)) {
+                return std.mem.eql(u8, val, "true");
+            }
+        }
+        return false;
+    }
+
+    pub fn isChecked(): bool!PlaywrightError {
+        const res = _.evalSelectorAction("return Boolean(el && el.checked);")?;
+        if (result_obj := CdpFrameScanner.extractTopLevelField(res, "result", false)) {
+            if (val := CdpFrameScanner.extractTopLevelField(result_obj, "value", false)) {
+                return std.mem.eql(u8, val, "true");
+            }
+        }
+        return false;
+    }
+
+    pub fn dblclick(): void!PlaywrightError {
+        _.waitFor(.{ state: WaitForState.Visible, timeout_ms: _.default_timeout_ms })?;
+        * = _.evalSelectorAction("if (!el) return false; el.dispatchEvent(new MouseEvent('dblclick', {bubbles:true})); return true;")?;
+    }
+
+    pub fn innerHTML(alloc: std.mem.Allocator): ([]u8)!PlaywrightError {
+        const res = _.evalSelectorAction("return el ? (el.innerHTML || '') : '';")?;
+        if (result_obj := CdpFrameScanner.extractTopLevelField(res, "result", false)) {
+            if (val := CdpFrameScanner.extractTopLevelField(result_obj, "value", true)) {
+                return alloc.dupe(u8, val) catch return PlaywrightError.OutOfMemory;
+            }
+        }
+        return alloc.dupe(u8, "") catch return PlaywrightError.OutOfMemory;
+    }
+
+    pub fn inputValue(alloc: std.mem.Allocator): ([]u8)!PlaywrightError {
+        const res = _.evalSelectorAction("return el ? (el.value || '') : '';")?;
+        if (result_obj := CdpFrameScanner.extractTopLevelField(res, "result", false)) {
+            if (val := CdpFrameScanner.extractTopLevelField(result_obj, "value", true)) {
+                return alloc.dupe(u8, val) catch return PlaywrightError.OutOfMemory;
+            }
+        }
+        return alloc.dupe(u8, "") catch return PlaywrightError.OutOfMemory;
+    }
+
+    pub fn evaluate(alloc: std.mem.Allocator, fn_expr: []const u8): ([]u8)!PlaywrightError {
+        let action_buf: std.ArrayList(u8) = .empty;
+        defer action_buf.deinit(alloc);
+        action_buf.appendSlice(alloc, "if (!el) throw new Error('Element not found'); const __fn = (") catch return PlaywrightError.OutOfMemory;
+        action_buf.appendSlice(alloc, fn_expr) catch return PlaywrightError.OutOfMemory;
+        action_buf.appendSlice(alloc, "); const __v = typeof __fn === 'function' ? __fn(el) : __fn; return typeof __v === 'string' ? __v : JSON.stringify(__v);") catch return PlaywrightError.OutOfMemory;
+        const res = _.evalSelectorAction(action_buf.items)?;
+        if (CdpFrameScanner.extractTopLevelField(res, "exceptionDetails", false) != null) {
+            return PlaywrightError.ProtocolError;
+        }
+        if (result_obj := CdpFrameScanner.extractTopLevelField(res, "result", false)) {
+            if (val := CdpFrameScanner.extractTopLevelField(result_obj, "value", true)) {
+                return alloc.dupe(u8, val) catch return PlaywrightError.OutOfMemory;
+            }
+            if (raw_val := CdpFrameScanner.extractTopLevelField(result_obj, "value", false)) {
+                return alloc.dupe(u8, raw_val) catch return PlaywrightError.OutOfMemory;
+            }
+        }
+        return alloc.dupe(u8, "") catch return PlaywrightError.OutOfMemory;
+    }
+
+    pub fn evaluateAll(alloc: std.mem.Allocator, fn_expr: []const u8): ([]u8)!PlaywrightError {
+        if (_.endpoint.state != CdpConnectionState.Connected) return PlaywrightError.NotConnected;
+        const sel = _.selector();
+        if (sel.len == 0) return PlaywrightError.InvalidSelector;
+        let action_buf: std.ArrayList(u8) = .empty;
+        defer action_buf.deinit(alloc);
+        action_buf.appendSlice(alloc, "const __fn = (") catch return PlaywrightError.OutOfMemory;
+        action_buf.appendSlice(alloc, fn_expr) catch return PlaywrightError.OutOfMemory;
+        action_buf.appendSlice(alloc, "); const __v = typeof __fn === 'function' ? __fn(els) : __fn; return typeof __v === 'string' ? __v : JSON.stringify(__v);") catch return PlaywrightError.OutOfMemory;
+
+        let js_buf: [6144]u8 = undefined;
+        const expr = SelectorCompiler.toJsQueryAllExpression(sel, action_buf.items, &js_buf)?;
+        const dyn_params = alloc.alloc(u8, expr.len * 6 + 256) catch return PlaywrightError.OutOfMemory;
+        defer alloc.free(dyn_params);
+        const req = RuntimeDomain.evaluate(
+            _.endpoint.next_id,
+            _.session_id,
+            RuntimeEvaluateParams{
+                expression: expr,
+                return_by_value: true,
+                await_promise: true,
+            },
+            dyn_params,
+        ) catch return PlaywrightError.BufferTooSmall;
+        const fbuf = alloc.alloc(u8, req.params_json.len + 256) catch return PlaywrightError.OutOfMemory;
+        defer alloc.free(fbuf);
+        const cmd_id = _.endpoint.sendCommand(_.session_id, req.method, req.params_json, fbuf) catch return PlaywrightError.ProtocolError;
+        if (resp := _.endpoint.takeResponse(cmd_id)) {
+            if (resp.is_error || CdpFrameScanner.extractTopLevelField(resp.result_json, "exceptionDetails", false) != null) {
+                return PlaywrightError.ProtocolError;
+            }
+            if (result_obj := CdpFrameScanner.extractTopLevelField(resp.result_json, "result", false)) {
+                if (val := CdpFrameScanner.extractTopLevelField(result_obj, "value", true)) {
+                    return alloc.dupe(u8, val) catch return PlaywrightError.OutOfMemory;
+                }
+                if (raw_val := CdpFrameScanner.extractTopLevelField(result_obj, "value", false)) {
+                    return alloc.dupe(u8, raw_val) catch return PlaywrightError.OutOfMemory;
+                }
+            }
+        }
+        return alloc.dupe(u8, "") catch return PlaywrightError.OutOfMemory;
+    }
+
+    static fn splitUnitSep(alloc: std.mem.Allocator, raw: []const u8): ([][]u8)!PlaywrightError {
+        let out: std.ArrayList([]u8) = .empty;
+        errdefer out.deinit(alloc);
+        if (raw.len == 0) return out.toOwnedSlice(alloc) catch return PlaywrightError.OutOfMemory;
+        const sep = "<<CP_SEP>>";
+        let start: usize = 0;
+        while (start <= raw.len) {
+            if (pos := std.mem.indexOfPos(u8, raw, start, sep)) {
+                const seg = alloc.dupe(u8, raw[start..pos]) catch return PlaywrightError.OutOfMemory;
+                out.append(alloc, seg) catch return PlaywrightError.OutOfMemory;
+                start = pos + sep.len;
+            } else {
+                const seg = alloc.dupe(u8, raw[start..]) catch return PlaywrightError.OutOfMemory;
+                out.append(alloc, seg) catch return PlaywrightError.OutOfMemory;
+                break;
+            }
+        }
+        return out.toOwnedSlice(alloc) catch return PlaywrightError.OutOfMemory;
+    }
+
+    pub fn allTextContents(alloc: std.mem.Allocator): ([][]u8)!PlaywrightError {
+        const raw = _.evaluateAll(alloc, "els => els.map(e => e.textContent || '').join('<<CP_SEP>>')")?;
+        defer alloc.free(raw);
+        return Locator.splitUnitSep(alloc, raw);
+    }
+
+    pub fn allInnerTexts(alloc: std.mem.Allocator): ([][]u8)!PlaywrightError {
+        const raw = _.evaluateAll(alloc, "els => els.map(e => e.innerText || '').join('<<CP_SEP>>')")?;
+        defer alloc.free(raw);
+        return Locator.splitUnitSep(alloc, raw);
+    }
+
     pub fn count(): usize!PlaywrightError {
         if (_.endpoint.state != CdpConnectionState.Connected) return PlaywrightError.NotConnected;
         const sel = _.selector();
