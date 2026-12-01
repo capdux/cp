@@ -496,6 +496,31 @@ pub struct ElementHandle {
         return _.handle.evaluate(expression, out_buf);
     }
 
+    pub fn uploadFile(*_, file_paths: []const []const u8): void!PuppeteerError {
+        if (_.disposed) return PuppeteerError.SessionClosed;
+        let pbuf: [2048]u8 = undefined;
+        let fbuf: [2560]u8 = undefined;
+        let pos: usize = 0;
+        const head = std.fmt.bufPrint(&pbuf, "{{\"nodeId\":{d},\"files\":[", .{_.node_id}) catch return PuppeteerError.BufferTooSmall;
+        pos = head.len;
+        let i: usize = 0;
+        while (i < file_paths.len) : (i += 1) {
+            if (i > 0) {
+                if (pos >= pbuf.len) return PuppeteerError.BufferTooSmall;
+                pbuf[pos] = ',';
+                pos += 1;
+            }
+            const item = std.fmt.bufPrint(pbuf[pos..], "\"{s}\"", .{file_paths[i]}) catch return PuppeteerError.BufferTooSmall;
+            pos += item.len;
+        }
+        if (pos + 2 > pbuf.len) return PuppeteerError.BufferTooSmall;
+        pbuf[pos] = ']';
+        pbuf[pos + 1] = '}';
+        pos += 2;
+        const _ign = _.session.send("DOM.setFileInputFiles", pbuf[0..pos], &fbuf)?;
+        * = _ign;
+    }
+
     pub fn dispose(*_): void!PuppeteerError {
         return _.handle.dispose();
     }

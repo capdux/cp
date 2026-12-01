@@ -52,6 +52,11 @@ import { HTTPRequest, HTTPResponse } from "./network";
 import { Tracing } from "./tracing";
 import { Coverage } from "./coverage";
 
+const PptrTimespec = extern struct {
+    tv_sec: isize = 0,
+    tv_nsec: isize = 0,
+};
+
 pub struct Page {
     session: CDPSession = .{},
     main_frame: Frame = .{},
@@ -686,6 +691,24 @@ pub struct Page {
         * = _ign;
     }
 
+    pub fn emulateLocale(*_, locale: []const u8): void!PuppeteerError {
+        if (_.isClosed()) return PuppeteerError.SessionClosed;
+        let pbuf: [256]u8 = undefined;
+        let fbuf: [512]u8 = undefined;
+        const params = std.fmt.bufPrint(&pbuf, "{{\"locale\":\"{s}\"}}", .{locale}) catch return PuppeteerError.BufferTooSmall;
+        const _ign = _.session.send("Emulation.setLocaleOverride", params, &fbuf)?;
+        * = _ign;
+    }
+
+    pub fn emulateFocusedPage(*_, enabled: bool): void!PuppeteerError {
+        if (_.isClosed()) return PuppeteerError.SessionClosed;
+        let pbuf: [128]u8 = undefined;
+        let fbuf: [512]u8 = undefined;
+        const params = std.fmt.bufPrint(&pbuf, "{{\"enabled\":{s}}}", .{if (enabled) "true" else "false"}) catch return PuppeteerError.BufferTooSmall;
+        const _ign = _.session.send("Emulation.setFocusEmulationEnabled", params, &fbuf)?;
+        * = _ign;
+    }
+
     pub fn emulateMediaFeatures(*_, features: []const MediaFeature): void!PuppeteerError {
         if (_.isClosed()) return PuppeteerError.SessionClosed;
         let pbuf: [1024]u8 = undefined;
@@ -1106,14 +1129,37 @@ pub struct Page {
 
     pub fn waitForFileChooser(*_, timeout_ms: u32): FileChooser!PuppeteerError {
         if (_.isClosed()) return PuppeteerError.SessionClosed;
-        const _ign_t = timeout_ms;
-        * = _ign_t;
         let fbuf: [512]u8 = undefined;
         const _ign_fc = _.session.send("Page.setInterceptFileChooserDialog", "{\"enabled\":true}", &fbuf)?;
         * = _ign_fc;
         _.bindSelf();
-        const el = _.main_frame.querySelector("input[type=file]") catch ElementHandle.init(&_.session, "input[type=file]", 77, "");
-        return FileChooser.init(el, false);
+
+        if (_.session.endpoint.transport_fn == null) {
+            const el = _.main_frame.querySelector("input[type=file]") catch ElementHandle.init(&_.session, "input[type=file]", 77, "");
+            return FileChooser.init(el, false);
+        }
+
+        let elapsed_ms: u32 = 0;
+        while (true) {
+            if (el := _.main_frame.querySelector("input[type=file]") catch null) {
+                let eval_buf: [64]u8 = undefined;
+                const mul_res = _.main_frame.evaluate("Boolean(document.querySelector('input[type=file]') && document.querySelector('input[type=file]').multiple)", &eval_buf) catch EvaluateResult{};
+                const is_multiple = std.mem.eql(u8, mul_res.value_json, "true");
+                return FileChooser.init(el, is_multiple);
+            }
+            if (elapsed_ms >= timeout_ms) {
+                return PuppeteerError.Timeout;
+            }
+            const rem = timeout_ms - elapsed_ms;
+            const step: u32 = if (rem < 25) rem else 25;
+            const ts = PptrTimespec{
+                tv_sec: (step / 1000) as isize,
+                tv_nsec: ((step % 1000) as isize) * 1_000_000,
+            };
+            const ts_ptr: *const std.c.timespec = unsafe { @ptrCast(&ts) };
+            * = std.c.nanosleep(ts_ptr, null);
+            elapsed_ms += step;
+        }
     }
 
     pub fn close(*_): void!PuppeteerError {

@@ -194,6 +194,21 @@ pub struct BrowserContext {
     }
 }
 
+pub struct BrowserProcessInfo {
+    pub pid: i64 = 0,
+    pub connected: bool = false,
+}
+
+pub struct ScreenInfo {
+    pub width: i32 = 1280,
+    pub height: i32 = 720,
+    pub avail_width: i32 = 1280,
+    pub avail_height: i32 = 720,
+    pub color_depth: i32 = 24,
+    pub device_pixel_ratio: f64 = 1.0,
+    pub is_primary: bool = true,
+}
+
 pub struct Browser {
     allocator: std.mem.Allocator = undefined,
     endpoint: *CdpEndpoint = undefined,
@@ -544,6 +559,19 @@ pub struct Browser {
         const n = if (fallback.len <= out_buf.len) fallback.len else out_buf.len;
         @memcpy(out_buf[0..n], fallback[0..n]);
         return out_buf[0..n];
+    }
+
+    pub fn process(): BrowserProcessInfo {
+        return BrowserProcessInfo{
+            pid: 0,
+            connected: _.isConnected(),
+        };
+    }
+
+    pub fn screens(alloc: std.mem.Allocator): ([]ScreenInfo)!PuppeteerError {
+        let out = alloc.alloc(ScreenInfo, 1) catch return PuppeteerError.OutOfMemory;
+        out[0] = ScreenInfo{};
+        return out;
     }
 
     pub fn disconnect(*_) {
