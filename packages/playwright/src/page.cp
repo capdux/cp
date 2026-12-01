@@ -1513,60 +1513,83 @@ pub struct Page {
     }
 
     static fn syncFrameTreeNode(parent: *Frame, node_json: []const u8) {
+        let active_ids: std.ArrayList([]const u8) = .empty;
+        defer active_ids.deinit(parent.allocator);
+
         if (children_arr := CdpFrameScanner.extractTopLevelField(node_json, "childFrames", false)) {
-            if (children_arr.len < 2 || children_arr[0] != '[') return;
-            let i: usize = 1;
-            while (i < children_arr.len) {
-                while (i < children_arr.len && children_arr[i] != '{' && children_arr[i] != ']') : (i += 1) {}
-                if (i >= children_arr.len || children_arr[i] == ']') break;
-                const obj_start = i;
-                let depth: usize = 0;
-                let in_str = false;
-                let esc = false;
-                while (i < children_arr.len) : (i += 1) {
-                    const ch = children_arr[i];
-                    if (in_str) {
-                        if (esc) {
-                            esc = false;
-                        } else if (ch == '\\') {
-                            esc = true;
-                        } else if (ch == '"') {
-                            in_str = false;
-                        }
-                    } else {
-                        if (ch == '"') {
-                            in_str = true;
-                        } else if (ch == '{') {
-                            depth += 1;
-                        } else if (ch == '}') {
-                            if (depth > 0) depth -= 1;
-                            if (depth == 0) {
-                                i += 1;
-                                break;
+            if (children_arr.len >= 2 && children_arr[0] == '[') {
+                let i: usize = 1;
+                while (i < children_arr.len) {
+                    while (i < children_arr.len && children_arr[i] != '{' && children_arr[i] != ']') : (i += 1) {}
+                    if (i >= children_arr.len || children_arr[i] == ']') break;
+                    const obj_start = i;
+                    let depth: usize = 0;
+                    let in_str = false;
+                    let esc = false;
+                    while (i < children_arr.len) : (i += 1) {
+                        const ch = children_arr[i];
+                        if (in_str) {
+                            if (esc) {
+                                esc = false;
+                            } else if (ch == '\\') {
+                                esc = true;
+                            } else if (ch == '"') {
+                                in_str = false;
                             }
-                        }
-                    }
-                }
-                const child_node = children_arr[obj_start..i];
-                if (frame_obj := CdpFrameScanner.extractTopLevelField(child_node, "frame", false)) {
-                    const fid = CdpFrameScanner.extractTopLevelField(frame_obj, "id", true) orelse "";
-                    const fname = CdpFrameScanner.extractTopLevelField(frame_obj, "name", true) orelse "";
-                    const furl = CdpFrameScanner.extractTopLevelField(frame_obj, "url", true) orelse "about:blank";
-                    if (fid.len > 0) {
-                        if (existing := parent.findById(fid)) {
-                            if (fname.len > 0) {
-                                existing.setName(fname) catch {};
-                            }
-                            if (furl.len > 0) {
-                                existing.setUrl(furl) catch {};
-                            }
-                            Page.syncFrameTreeNode(existing, child_node);
                         } else {
-                            const added = parent.addChildFrame(fid, fname, furl) catch continue;
-                            Page.syncFrameTreeNode(added, child_node);
+                            if (ch == '"') {
+                                in_str = true;
+                            } else if (ch == '{') {
+                                depth += 1;
+                            } else if (ch == '}') {
+                                if (depth > 0) depth -= 1;
+                                if (depth == 0) {
+                                    i += 1;
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                    const child_node = children_arr[obj_start..i];
+                    if (frame_obj := CdpFrameScanner.extractTopLevelField(child_node, "frame", false)) {
+                        const fid = CdpFrameScanner.extractTopLevelField(frame_obj, "id", true) orelse "";
+                        const fname = CdpFrameScanner.extractTopLevelField(frame_obj, "name", true) orelse "";
+                        const furl = CdpFrameScanner.extractTopLevelField(frame_obj, "url", true) orelse "about:blank";
+                        if (fid.len > 0) {
+                            active_ids.append(parent.allocator, fid) catch {};
+                            if (existing := parent.findById(fid)) {
+                                if (fname.len > 0) {
+                                    existing.setName(fname) catch {};
+                                }
+                                if (furl.len > 0) {
+                                    existing.setUrl(furl) catch {};
+                                }
+                                Page.syncFrameTreeNode(existing, child_node);
+                            } else {
+                                const added = parent.addChildFrame(fid, fname, furl) catch continue;
+                                Page.syncFrameTreeNode(added, child_node);
+                            }
                         }
                     }
                 }
+            }
+        }
+
+        // Prune any previously attached child frames missing from the latest Page.getFrameTree
+        // and mark them (plus their descendants) as detached while keeping pointers valid.
+        let ci: usize = parent.child_frames.items.len;
+        while (ci > 0) {
+            ci -= 1;
+            const child = parent.child_frames.items[ci];
+            let still_present = false;
+            for (aid of active_ids.items) {
+                if (std.mem.eql(u8, child.frame_id, aid)) {
+                    still_present = true;
+                    break;
+                }
+            }
+            if (!still_present) {
+                parent.detachChildAt(ci);
             }
         }
     }

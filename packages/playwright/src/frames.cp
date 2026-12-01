@@ -45,6 +45,7 @@ pub struct Frame {
     html_content: std.ArrayList(u8) = .empty,
     parent_frame: (*Frame)? = null,
     child_frames: std.ArrayList(*Frame) = .empty,
+    detached_frames: std.ArrayList(*Frame) = .empty,
     owned_strings: std.ArrayList([]u8) = .empty,
 
     pub static fn init(
@@ -70,6 +71,7 @@ pub struct Frame {
             html_content: .empty,
             parent_frame: parent,
             child_frames: .empty,
+            detached_frames: .empty,
             owned_strings: .empty,
         };
     }
@@ -84,6 +86,12 @@ pub struct Frame {
         }
         _.child_frames.deinit(_.allocator);
         _.child_frames = .empty;
+        for (dchild of _.detached_frames.items) {
+            dchild.deinit();
+            _.allocator.destroy(dchild);
+        }
+        _.detached_frames.deinit(_.allocator);
+        _.detached_frames = .empty;
 
         for (s of _.owned_strings.items) {
             _.allocator.free(s);
@@ -220,7 +228,22 @@ pub struct Frame {
         return child;
     }
 
+    pub fn markDetached(*_) {
+        _.detached = true;
+        for (child of _.child_frames.items) {
+            child.markDetached();
+        }
+    }
+
+    pub fn detachChildAt(*_, idx: usize) {
+        if (idx >= _.child_frames.items.len) return;
+        const child = _.child_frames.orderedRemove(idx);
+        child.markDetached();
+        _.detached_frames.append(_.allocator, child) catch {};
+    }
+
     pub fn findById(*_, target_id: []const u8): (*Frame)? {
+        if (_.detached) return null;
         if (std.mem.eql(u8, _.frame_id, target_id)) return _;
         for (child of _.child_frames.items) {
             if (found := child.findById(target_id)) {
@@ -231,6 +254,7 @@ pub struct Frame {
     }
 
     pub fn frameByName(*_, target_name: []const u8): (*Frame)? {
+        if (_.detached) return null;
         if (std.mem.eql(u8, _.frame_name, target_name)) return _;
         for (child of _.child_frames.items) {
             if (found := child.frameByName(target_name)) {
@@ -241,6 +265,7 @@ pub struct Frame {
     }
 
     pub fn frameByUrl(*_, url_pattern: []const u8): (*Frame)? {
+        if (_.detached) return null;
         if (UrlMatcher.matches(url_pattern, _.frame_url)) return _;
         for (child of _.child_frames.items) {
             if (found := child.frameByUrl(url_pattern)) {
@@ -251,6 +276,7 @@ pub struct Frame {
     }
 
     pub fn collectFrames(*_, out: *std.ArrayList(*Frame)): void!PlaywrightError {
+        if (_.detached) return;
         out.append(_.allocator, _) catch return PlaywrightError.OutOfMemory;
         for (child of _.child_frames.items) {
             child.collectFrames(out)?;
