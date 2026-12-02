@@ -352,7 +352,9 @@ pub fn main(init: std.process.Init) !void {
     } else if (std.mem.eql(u8, cmd, "help") or std.mem.eql(u8, cmd, "--help") or std.mem.eql(u8, cmd, "-h")) {
         usage();
     } else {
-        if (std.mem.endsWith(u8, cmd, ".cp")) {
+        if (std.mem.endsWith(u8, cmd, ".cap")) {
+            try @import("capdux_proxy.zig").proxy(allocator, "run", args[1..]);
+        } else if (std.mem.endsWith(u8, cmd, ".cp")) {
             try runFile(allocator, cmd);
         } else {
             const stat = fs_shim.cwd().statFile(cmd) catch null;
@@ -700,6 +702,7 @@ fn usage() void {
         \\  --timings                     Print per-stage build timings breakdown in ms
         \\  -t, --target=<triple>         Cross-compile for specific target triple
         \\  -b, --beam                    Build dynamic library (.so) for BEAM/Nest runtime
+        \\  -c, --cap                     Build Capdux container (.cap) via external capdux runtime
         \\  --exe                         Produce standalone executable (default)
         \\  --lib                         Produce static library (.a)
         \\  --obj                         Produce object file (.o)
@@ -716,6 +719,13 @@ const RunOptions = struct {
 };
 
 fn handleRun(allocator: std.mem.Allocator, args: []const []const u8) !bool {
+    const capdux_proxy = @import("capdux_proxy.zig");
+    const is_help_only = args.len == 1 and (std.mem.eql(u8, args[0], "-h") or std.mem.eql(u8, args[0], "--help"));
+    if (!is_help_only and (capdux_proxy.hasCapFileArg(args) or capdux_proxy.isCapduxManifestInCwd(allocator))) {
+        try capdux_proxy.proxy(allocator, "run", args);
+        return true;
+    }
+
     if (args.len == 0) return false;
 
     var run_opts = RunOptions{};
@@ -2923,6 +2933,12 @@ fn resolveBuildType(allocator: std.mem.Allocator, build_type: []const u8, mf_opt
 }
 
 fn buildPackage(allocator: std.mem.Allocator, args: []const []const u8) !void {
+    const capdux_proxy = @import("capdux_proxy.zig");
+    if (capdux_proxy.hasCapBuildFlag(args) or capdux_proxy.isCapduxManifestInCwd(allocator)) {
+        try capdux_proxy.proxy(allocator, "build", args);
+        return;
+    }
+
     // 1. Verify lockfile
     const lock_content = fs_shim.cwd().readFileAlloc(allocator, "cap.lock", 1024 * 1024) catch {
         std.debug.print("Error: cap.lock missing. Run `cap install` first.\n", .{});
@@ -2957,6 +2973,9 @@ fn buildPackage(allocator: std.mem.Allocator, args: []const []const u8) !void {
     const build_start = std.Io.Timestamp.now(global_io, .awake);
 
     if (mf_opt) |mf| {
+        if (mf.effectiveProjectType() == .lib) {
+            opts.build_type = "build-lib";
+        }
         if (mf.build_config) |bc| {
             if (bc.opt) |o| {
                 opts.optimize_mode = o.toZigFlag();

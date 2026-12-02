@@ -477,9 +477,35 @@ pub const CentralLibIndex = struct {
     }
 };
 
+pub const ProjectType = enum {
+    exe,
+    lib,
+    cap,
+
+    pub fn fromString(s: []const u8) ?ProjectType {
+        if (std.mem.eql(u8, s, "exe") or std.mem.eql(u8, s, "executable")) return .exe;
+        if (std.mem.eql(u8, s, "lib") or std.mem.eql(u8, s, "library")) return .lib;
+        if (std.mem.eql(u8, s, "cap") or std.mem.eql(u8, s, "capdux")) return .cap;
+        return null;
+    }
+
+    pub fn toString(self: ProjectType) []const u8 {
+        return switch (self) {
+            .exe => "exe",
+            .lib => "lib",
+            .cap => "cap",
+        };
+    }
+
+    pub fn isCapdux(self: ProjectType) bool {
+        return self == .cap;
+    }
+};
+
 pub const Manifest = struct {
     name: []const u8,
     version: []const u8,
+    project_type: ?ProjectType = null,
     license: ?[]const u8 = null,
     description: ?[]const u8 = null,
     main: ?[]const u8 = null,
@@ -503,6 +529,13 @@ pub const Manifest = struct {
         const name = try allocator.dupe(u8, if (root.get("name")) |n| (if (n == .string) n.string else "unknown") else "unknown");
         const ver_val = root.get("ver") orelse root.get("version");
         const version = try allocator.dupe(u8, if (ver_val) |v| (if (v == .string) v.string else "0.1.0") else "0.1.0");
+
+        var project_type: ?ProjectType = null;
+        if (root.get("type")) |t| {
+            if (t == .string) {
+                project_type = ProjectType.fromString(t.string);
+            }
+        }
 
         var license: ?[]const u8 = null;
         if (root.get("license")) |l| {
@@ -737,6 +770,7 @@ pub const Manifest = struct {
         return Manifest{
             .name = name,
             .version = version,
+            .project_type = project_type,
             .license = license,
             .description = description,
             .main = main,
@@ -753,6 +787,10 @@ pub const Manifest = struct {
         };
     }
 
+    pub fn effectiveProjectType(self: *const Manifest) ProjectType {
+        return self.project_type orelse .exe;
+    }
+
     pub fn save(self: *Manifest, allocator: std.mem.Allocator, path: []const u8) !void {
         var out_file = try @import("../main.zig").fs_shim.cwd().createFile(path, .{});
         defer out_file.close(@import("../main.zig").global_io);
@@ -764,6 +802,9 @@ pub const Manifest = struct {
         var root = std.json.Value{ .object = std.json.ObjectMap.init(aa, &.{}, &.{}) catch unreachable };
         try root.object.put(aa, "name", std.json.Value{ .string = self.name });
         try root.object.put(aa, "ver", std.json.Value{ .string = self.version });
+        if (self.project_type) |pt| {
+            try root.object.put(aa, "type", std.json.Value{ .string = pt.toString() });
+        }
         if (self.license) |l| {
             try root.object.put(aa, "license", std.json.Value{ .string = l });
         }
