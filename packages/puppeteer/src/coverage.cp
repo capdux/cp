@@ -255,6 +255,15 @@ fn onJsScriptParsed(ctx: usize, ev: CdpEvent) {
     }
 }
 
+fn onJsExecutionContextsCleared(ctx: usize, ev: CdpEvent) {
+    * = ev;
+    if (ctx == 0) return;
+    const cov = unsafe { ctx as *JSCoverage! };
+    if (cov.enabled && cov.reset_on_navigation) {
+        cov.scripts_count = 0;
+    }
+}
+
 fn onCssStyleSheetAdded(ctx: usize, ev: CdpEvent) {
     if (ctx == 0) return;
     const cov = unsafe { ctx as *CSSCoverage! };
@@ -262,7 +271,18 @@ fn onCssStyleSheetAdded(ctx: usize, ev: CdpEvent) {
     const header = CdpFrameScanner.extractTopLevelField(ev.params_json, "header", false) orelse ev.params_json;
     if (sid := CdpFrameScanner.extractTopLevelField(header, "styleSheetId", true)) {
         const u = CdpFrameScanner.extractTopLevelField(header, "sourceURL", true) orelse "";
+        // Upstream Puppeteer Coverage.ts:399: ignore stylesheets without sourceURL (e.g. dynamic <style> / UA sheets)
+        if (u.len == 0) return;
         cov.recordStyleSheet(sid, u);
+    }
+}
+
+fn onCssExecutionContextsCleared(ctx: usize, ev: CdpEvent) {
+    * = ev;
+    if (ctx == 0) return;
+    const cov = unsafe { ctx as *CSSCoverage! };
+    if (cov.enabled && cov.reset_on_navigation) {
+        cov.sheets_count = 0;
     }
 }
 
@@ -321,6 +341,7 @@ pub struct JSCoverage {
 
         if (!_.listener_registered) {
             _.session.on("Debugger.scriptParsed", onJsScriptParsed, unsafe { @intFromPtr(_) }) catch {};
+            _.session.on("Runtime.executionContextsCleared", onJsExecutionContextsCleared, unsafe { @intFromPtr(_) }) catch {};
             _.listener_registered = true;
         }
         _.enabled = true;
@@ -513,6 +534,7 @@ pub struct CSSCoverage {
 
         if (!_.listener_registered) {
             _.session.on("CSS.styleSheetAdded", onCssStyleSheetAdded, unsafe { @intFromPtr(_) }) catch {};
+            _.session.on("Runtime.executionContextsCleared", onCssExecutionContextsCleared, unsafe { @intFromPtr(_) }) catch {};
             _.listener_registered = true;
         }
         _.enabled = true;
@@ -621,6 +643,9 @@ pub struct CSSCoverage {
                 }
                 if (sheet_url.len > 0) {
                     entry.setUrl(sheet_url);
+                } else if (_.session.endpoint.transport_fn != null) {
+                    // Skip stylesheets without sourceURL (not recorded by onCssStyleSheetAdded)
+                    continue;
                 } else {
                     let fallback_buf: [64]u8 = undefined;
                     const fb = std.fmt.bufPrint(&fallback_buf, "stylesheet://{s}", .{sid}) catch "https://example.com/style.css";

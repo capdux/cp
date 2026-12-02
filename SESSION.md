@@ -8339,3 +8339,13 @@
 - **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-02 19:38:04` | 状态：`pending` | 结单：`进行中`
 - **报错/需求摘要**：cap:cdp/cap:pw Worker console & Fetch 两处缺陷：(1) lib/cdp/session.cp:324 handleIncomingFrame 用 for (listener of _.listeners.items) 遍历切片期间，Page.onCdpTargetAttached (page.cp:2318) 调用 self.endpoint.onEvent -> _.listeners.append 触发扩容重分配导致切片悬垂/迭代失效（应改为索引遍历并在遍历前快照或延迟追加）；(2) packages/playwright/src/page.cp:2303-2335 onCdpTargetAttached 仅对 worker sid 下发 Runtime.enable 与订阅 Runtime.consoleAPICalled，未在 self.fet ...(截断)
 - **结单与处理汇报**：(处理中/未填写结单备注)
+
+### 2026-12-02（下游工单全量补录：`task-capsurf-20261202-pptr-css-coverage`）[ticket:task-capsurf-20261202-pptr-css-coverage]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-02 21:29:20` | 状态：`resolved` | 结单：`2026-12-02T21:33:29`
+- **报错/需求摘要**：packages/puppeteer/src/coverage.cp:258,468,514 两处缺陷：(1) CSSCoverage/JSCoverage 存储了 reset_on_navigation 但 start() 未监听 Runtime.executionContextsCleared 在 reset_on_navigation==true 时清空 sheets_count=0/scripts_count=0，导致跨导航残留旧 stylesheet；(2) onCssStyleSheetAdded (L258-267) 未过滤 sourceURL 为空的样式表（与上游 Coverage.ts:399 不一致），导致动态注入 <style> 与 ua_sheet_0 被误计入。
+- **结单与处理汇报**：已修复 packages/puppeteer/src/coverage.cp 两处缺陷：(1) JSCoverage.start() 与 CSSCoverage.start() 新增监听 Runtime.executionContextsCleared，在 reset_on_navigation==true 时自动清空 scripts_count=0 / sheets_count=0，消除跨导航旧样式表残留；(2) onCssStyleSheetAdded 严格过滤 sourceURL 为空的样式表（与上游 Coverage.ts:399 一致），并在 CSSCoverage.stop() 实机路径跳过未追踪的无 sourceURL 样式表，避免动态 <style> 与 ua_sheet_0 被误计入；testCapPuppeteer.cp 18/18 全通过。
+
+### 2026-12-02（下游工单全量补录：`task-capsurf-20261202-pw-click-actionability`）[ticket:task-capsurf-20261202-pw-click-actionability]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-02 21:29:27` | 状态：`resolved` | 结单：`2026-12-02T21:33:29`
+- **报错/需求摘要**：packages/playwright/src/locator.cp 三处 click 缺陷：(1) L1857-1858 resolveActionPoint 在 opts.force==true 时 else 分支仍检查 r0.width<=0||r0.height<=0 返回 NOT_VISIBLE，导致 force 点击 display:none 按钮超时；(2) L1847-1848 hit_js 未沿 pointer-events:none 子元素向上爬升到首个 pointer-events!=none 祖先，导致点击 <button><label style='pointer-events:none'> 等被误判为 OBSCURED；(3) L1824 dispatchMouse 忽略 takeResponse(cmd_id)==null，未返回 PlaywrightErro ...(截断)
+- **结单与处理汇报**：已修复 packages/playwright/src/locator.cp 三处 click 缺陷：(1) resolveActionPoint 在 opts.force==true 时 vis_js 置空，不再对 display:none 或 0x0 元素返回 NOT_VISIBLE；(2) hit_js 沿 pointer-events:none 向上爬升至首个非 pointer-events:none 祖先 target 再做命中判定，消除 <button><label style='pointer-events:none'> 误报 OBSCURED；(3) dispatchMouse 在实机传输态（transport_fn!=null && total_received>0）检测 takeResponse(cmd_id)==null 返回 PlaywrightError.Timeout，同时保持离线 Mock 单测兼容；Chromium 真机验证 + testCapPlaywright.cp 24/24 全通过。

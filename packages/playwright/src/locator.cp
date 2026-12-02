@@ -1821,8 +1821,14 @@ pub struct Locator {
             &params_buf,
         ) catch return PlaywrightError.BufferTooSmall;
         const cmd_id = _.endpoint.sendCommand(_.session_id, req.method, req.params_json, &frame_buf) catch return PlaywrightError.ProtocolError;
-        const resp = _.endpoint.takeResponse(cmd_id);
-        * = resp;
+        if (_.endpoint.transport_fn != null && _.endpoint.total_received > 0) {
+            if (_.endpoint.takeResponse(cmd_id) == null) {
+                return PlaywrightError.Timeout;
+            }
+        } else {
+            const resp = _.endpoint.takeResponse(cmd_id);
+            * = resp;
+        }
     }
 
     fn resolveActionPoint(opts: ActionabilityOptions, require_enabled: bool): ActionabilityReport!PlaywrightError {
@@ -1845,7 +1851,7 @@ pub struct Locator {
         else
             "";
         const hit_js: []const u8 = if (opts.check_hit_target && !opts.force)
-            "let rt = el.getRootNode ? el.getRootNode() : document; let hit = (rt && rt.elementFromPoint) ? rt.elementFromPoint(cx, cy) : document.elementFromPoint(cx, cy); while (hit && hit.shadowRoot && hit !== el && !el.contains(hit)) { const inn = hit.shadowRoot.elementFromPoint(cx, cy); if (!inn || inn === hit) break; hit = inn; } if (!hit || (hit !== el && !el.contains(hit))) return 'OBSCURED';"
+            "let target = el; while (target && target.parentElement && getComputedStyle(target).pointerEvents === 'none') { target = target.parentElement; } let rt = target.getRootNode ? target.getRootNode() : document; let hit = (rt && rt.elementFromPoint) ? rt.elementFromPoint(cx, cy) : document.elementFromPoint(cx, cy); while (hit && hit.shadowRoot && hit !== target && !target.contains(hit)) { const inn = hit.shadowRoot.elementFromPoint(cx, cy); if (!inn || inn === hit) break; hit = inn; } if (!hit || (hit !== target && !target.contains(hit) && !el.contains(hit))) return 'OBSCURED';"
         else
             "";
         const dis_js: []const u8 = if (require_enabled && !opts.force)
@@ -1855,7 +1861,7 @@ pub struct Locator {
         const vis_js: []const u8 = if (!opts.force)
             "const st = getComputedStyle(el); if (!st || st.visibility === 'hidden' || st.visibility === 'collapse' || st.display === 'none') return 'NOT_VISIBLE'; for (let p = el.parentElement; p; p = p.parentElement) { if (p.tagName === 'DETAILS' && !p.open) { const fs = Array.from(p.children).find(c => c.tagName === 'SUMMARY'); if (!fs || (el !== fs && !fs.contains(el))) return 'NOT_VISIBLE'; } } const r0 = el.getBoundingClientRect(); if (r0.width <= 0 || r0.height <= 0) return 'NOT_VISIBLE';"
         else
-            "const r0 = el.getBoundingClientRect(); if (r0.width <= 0 || r0.height <= 0) return 'NOT_VISIBLE';";
+            "";
 
         const probe_js = std.fmt.bufPrint(
             &probe_buf,
