@@ -2240,7 +2240,11 @@ pub struct Page {
     pub fn waitForSelector(*_, selector: []const u8, opts: WaitForOptions): Locator!PlaywrightError {
         if (_.closed) return PlaywrightError.PageClosed;
         const loc = _.locator(selector);
-        loc.waitFor(opts)?;
+        loc.waitFor(WaitForOptions{
+            state: opts.state,
+            timeout_ms: opts.timeout_ms,
+            strict: false,
+        })?;
         return loc;
     }
 

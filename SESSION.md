@@ -8399,3 +8399,8 @@
 - **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-02 23:09:26` | 状态：`pending` | 结单：`进行中`
 - **报错/需求摘要**：packages/playwright/src/{locator,page}.cp: (1) emitCssQueryJs (locator.cp:811,843) treats ':scope' inside :has(:scope ...) / :is(:scope ...) as top-level :scope and fails 'html:scope' when r===document; (2) page.waitForSelector (page.cp:2240) inherits WaitForOptions{ strict: true } instead of non-strict (strict: false), breaking pw/batch15 selectors_text #16 'should waitForSelector with distribute ...(截断)
 - **结单与处理汇报**：(处理中/未填写结单备注)
+
+### 2026-12-02（下游工单全量补录：`task-capsurf-20261202-pw-aria-generic-fold`）[ticket:task-capsurf-20261202-pw-aria-generic-fold]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-02 23:17:45` | 状态：`pending` | 结单：`进行中`
+- **报错/需求摘要**：packages/playwright/src/aria.cp & lib/cdp/aria.cp: (1) isTransparentContainer 将所有 n.name.len>0 的 generic(如 body/div/span) 保留为非透明容器，导致输出 '- generic "title":\n  - heading "title" [level=1]' 及 link 内 '- generic "worldhello"'，应仅对显式 aria-label/aria-labelledby 的 generic 保留，其余透明折叠并将 heading 内联；(2) formatAriaSnapshotWithOptions 与 AriaSnapshot.toYamlString 对任意 heading_level>0 节点输出 [level=N]，导致 listitem 错误输 ...(截断)
+- **结单与处理汇报**：(处理中/未填写结单备注)

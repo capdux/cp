@@ -771,13 +771,17 @@ pub struct Frame {
     pub fn isVisible(*_, selector: []const u8): bool!PlaywrightError {
         if (_.detached) return PlaywrightError.PageClosed;
         const loc = _.locator(selector);
-        return loc.isVisible();
+        return loc.isVisibleWithStrict(false);
     }
 
     pub fn waitForSelector(*_, selector: []const u8, opts: WaitForOptions): Locator!PlaywrightError {
         if (_.detached) return PlaywrightError.PageClosed;
         const loc = _.locator(selector);
-        loc.waitFor(opts)?;
+        loc.waitFor(WaitForOptions{
+            state: opts.state,
+            timeout_ms: opts.timeout_ms,
+            strict: false,
+        })?;
         return loc;
     }
 
