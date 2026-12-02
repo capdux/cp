@@ -321,13 +321,35 @@ fn splitChainSegments(selector: []const u8, out_segs: *[16][]const u8): usize {
             if (b == '"') in_double = false;
             continue;
         }
-        if (b == '\'') {
-            in_single = true;
-            continue;
-        }
-        if (b == '"') {
-            in_double = true;
-            continue;
+        if (b == '\'' || b == '"') {
+            let allow_quote = (paren_depth > 0 || bracket_depth > 0 || i == seg_start);
+            if (!allow_quote && i > seg_start) {
+                const prev = selector[i - 1];
+                if (prev == '=') {
+                    allow_quote = true;
+                } else {
+                    // Check if only whitespace between seg_start and i
+                    let all_ws = true;
+                    let wi = seg_start;
+                    while (wi < i) : (wi += 1) {
+                        if (selector[wi] != ' ' && selector[wi] != '\t') { all_ws = false; break; }
+                    }
+                    if (all_ws) allow_quote = true;
+                }
+            }
+            if (allow_quote) {
+                // Only treat as quoted string if a matching closing quote exists
+                let has_close = false;
+                let qi = i + 1;
+                while (qi < selector.len) : (qi += 1) {
+                    if (selector[qi] == '\\' && qi + 1 < selector.len) { qi += 1; continue; }
+                    if (selector[qi] == b) { has_close = true; break; }
+                }
+                if (has_close) {
+                    if (b == '\'') in_single = true else in_double = true;
+                    continue;
+                }
+            }
         }
         if (b == '(') {
             paren_depth += 1;
@@ -756,7 +778,7 @@ pub struct SelectorCompiler {
                     appendRaw(out_buf, pos, esc_pat)?;
                     appendRaw(out_buf, pos, "','")?;
                     appendRaw(out_buf, pos, esc_fl)?;
-                    appendRaw(out_buf, pos, "');const m=e=>{if(!e||e.nodeType!==1)return false;const t=e.tagName;if(t==='SCRIPT'||t==='STYLE'||t==='TITLE'||t==='NOSCRIPT'||t==='HEAD')return false;return rx.test(getT(e));};return out.filter(e=>m(e)&&!Array.from(e.children).some(m));})(")?;
+                    appendRaw(out_buf, pos, "');const m=e=>{if(!e||e.nodeType!==1)return false;const t=e.tagName;if(t==='SCRIPT'||t==='STYLE'||t==='TITLE'||t==='NOSCRIPT'||t==='HEAD')return false;return rx.test(getT(e));};const __m=out.filter(e=>m(e)&&!Array.from(e.children).some(m));")?;
                 } else {
                     const needle_val = extractQuotedText(arg_raw, &tmp_arg_buf)?;
                     const esc_needle = escapeJsSingleQuoted(needle_val, &esc_arg_buf)?;
@@ -764,12 +786,21 @@ pub struct SelectorCompiler {
                     appendRaw(out_buf, pos, esc_needle)?;
                     appendRaw(out_buf, pos, "');const m=e=>{if(!e||e.nodeType!==1)return false;const t=e.tagName;if(t==='SCRIPT'||t==='STYLE'||t==='TITLE'||t==='NOSCRIPT'||t==='HEAD')return false;const v=getT(e);return ")?;
                     if (pkind == 2) {
-                        appendRaw(out_buf, pos, "v===q;};return out.filter(e=>m(e)&&!Array.from(e.children).some(m));})(")?;
+                        appendRaw(out_buf, pos, "v===q;};const __m=out.filter(e=>m(e)&&!Array.from(e.children).some(m));")?;
                     } else if (pkind == 4) {
-                        appendRaw(out_buf, pos, "v.toLowerCase().includes(q.toLowerCase());};return out.filter(e=>m(e));})(")?;
+                        appendRaw(out_buf, pos, "v.toLowerCase().includes(q.toLowerCase());};const __m=out.filter(e=>m(e));")?;
                     } else {
-                        appendRaw(out_buf, pos, "v.toLowerCase().includes(q.toLowerCase());};return out.filter(e=>m(e)&&!Array.from(e.children).some(m));})(")?;
+                        appendRaw(out_buf, pos, "v.toLowerCase().includes(q.toLowerCase());};const __m=out.filter(e=>m(e)&&!Array.from(e.children).some(m));")?;
                     }
+                }
+                const tail_after = after_colon[k..];
+                const tail_trimmed = trimAscii(tail_after);
+                if (tail_trimmed.len == 0) {
+                    appendRaw(out_buf, pos, "return __m;})(")?;
+                } else {
+                    appendRaw(out_buf, pos, "const __res=[];for(const __x of __m){for(const __y of (")?;
+                    SelectorCompiler.emitCssQueryJs(tail_trimmed, "__x", out_buf, pos)?;
+                    appendRaw(out_buf, pos, ")){if(!__res.includes(__y))__res.push(__y);}}return __res;})(")?;
                 }
                 appendRaw(out_buf, pos, root_expr)?;
                 appendRaw(out_buf, pos, ")")?;
@@ -813,15 +844,15 @@ pub struct SelectorCompiler {
     static fn emitTextQueryJs(needle: []const u8, exact: bool, root_expr: []const u8, out_buf: []u8, pos: *usize): void!PlaywrightError {
         let esc_buf: [1024]u8 = undefined;
         const esc = escapeJsSingleQuoted(needle, &esc_buf)?;
-        appendRaw(out_buf, pos, "((r)=>{const norm=s=>(s||'').replace(/\\s+/g,' ').trim();const getT=e=>{if(e.tagName==='INPUT'){const tp=(e.type||'').toLowerCase();if(tp==='button'||tp==='submit'||tp==='reset')return norm(e.value);}let acc='';const w=n=>{if(n.nodeType===3){acc+=n.nodeValue||'';return;}if(n.nodeType===1&&n.tagName!=='SCRIPT'&&n.tagName!=='STYLE'&&n.tagName!=='TITLE'&&n.tagName!=='NOSCRIPT'&&n.tagName!=='HEAD'){for(let c=n.firstChild;c;c=c.nextSibling)w(c);}};w(e);return norm(acc);};const q=norm('")?;
-        appendRaw(out_buf, pos, esc)?;
-        appendRaw(out_buf, pos, "');const m=e=>{if(!e||e.nodeType!==1)return false;const t=e.tagName;if(t==='SCRIPT'||t==='STYLE'||t==='TITLE'||t==='NOSCRIPT'||t==='HEAD')return false;const v=getT(e);return ")?;
         if (exact) {
-            appendRaw(out_buf, pos, "v===q;")?;
+            appendRaw(out_buf, pos, "((r)=>{const norm=s=>(s||'').replace(/\\s+/g,' ').trim();const q=norm('")?;
+            appendRaw(out_buf, pos, esc)?;
+            appendRaw(out_buf, pos, "');const m=e=>{if(!e||e.nodeType!==1)return false;const t=e.tagName;if(t==='SCRIPT'||t==='STYLE'||t==='TITLE'||t==='NOSCRIPT'||t==='HEAD')return false;if(t==='INPUT'){const tp=(e.type||'').toLowerCase();if(tp==='button'||tp==='submit'||tp==='reset')return norm(e.value)===q;return false;}let seg='';let segs=[];for(let c=e.firstChild;c;c=c.nextSibling){if(c.nodeType===3){seg+=(c.nodeValue||'');}else if(c.nodeType===1){if(seg.length){segs.push(seg);seg='';}}}if(seg.length)segs.push(seg);return segs.some(p=>norm(p)===q);};const all=[];const collect=root=>{if(!root)return;if(root.nodeType===1)all.push(root);if(root.querySelectorAll){for(const e of root.querySelectorAll('*')){all.push(e);if(e.shadowRoot)collect(e.shadowRoot);}}if(root.shadowRoot)collect(root.shadowRoot);};collect(r);return all.filter(e=>m(e));})(")?;
         } else {
-            appendRaw(out_buf, pos, "v.toLowerCase().includes(q.toLowerCase());")?;
+            appendRaw(out_buf, pos, "((r)=>{const norm=s=>(s||'').replace(/\\s+/g,' ').trim();const getT=e=>{if(e.tagName==='INPUT'){const tp=(e.type||'').toLowerCase();if(tp==='button'||tp==='submit'||tp==='reset')return norm(e.value);}let acc='';const w=n=>{if(n.nodeType===3){acc+=n.nodeValue||'';return;}if(n.nodeType===1&&n.tagName!=='SCRIPT'&&n.tagName!=='STYLE'&&n.tagName!=='TITLE'&&n.tagName!=='NOSCRIPT'&&n.tagName!=='HEAD'){for(let c=n.firstChild;c;c=c.nextSibling)w(c);}};w(e);return norm(acc);};const q=norm('")?;
+            appendRaw(out_buf, pos, esc)?;
+            appendRaw(out_buf, pos, "');const m=e=>{if(!e||e.nodeType!==1)return false;const t=e.tagName;if(t==='SCRIPT'||t==='STYLE'||t==='TITLE'||t==='NOSCRIPT'||t==='HEAD')return false;const v=getT(e);return v.toLowerCase().includes(q.toLowerCase());};const all=[];const collect=root=>{if(!root)return;if(root.nodeType===1)all.push(root);if(root.querySelectorAll){for(const e of root.querySelectorAll('*')){all.push(e);if(e.shadowRoot)collect(e.shadowRoot);}}if(root.shadowRoot)collect(root.shadowRoot);};collect(r);return all.filter(e=>m(e)&&!Array.from(e.children).some(m));})(")?;
         }
-        appendRaw(out_buf, pos, "};const all=[];const collect=root=>{if(!root)return;if(root.nodeType===1)all.push(root);if(root.querySelectorAll){for(const e of root.querySelectorAll('*')){all.push(e);if(e.shadowRoot)collect(e.shadowRoot);}}if(root.shadowRoot)collect(root.shadowRoot);};collect(r);return all.filter(e=>m(e)&&!Array.from(e.children).some(m));})(")?;
         appendRaw(out_buf, pos, root_expr)?;
         appendRaw(out_buf, pos, ")")?;
     }
@@ -889,7 +920,8 @@ pub struct SelectorCompiler {
 
         const eng_eq = SelectorCompiler.parseEnginePrefix(seg);
         const eng_name: []const u8 = if (eq := eng_eq) trimAscii(seg[0..eq]) else "";
-        const eng_body: []const u8 = if (eq := eng_eq) trimAscii(seg[eq + 1 ..]) else "";
+        const eng_body_raw: []const u8 = if (eq := eng_eq) seg[eq + 1 ..] else "";
+        const eng_body: []const u8 = trimAscii(eng_body_raw);
 
         // 2. css=<selector> (handles arbitrary spaces around '=')
         if (std.mem.eql(u8, eng_name, "css")) {
@@ -927,7 +959,7 @@ pub struct SelectorCompiler {
 
         // 3. text=<txt>, text=/pat/flags, or auto-detected quoted text ("..." / '...')
         if (std.mem.eql(u8, eng_name, "text") || SelectorCompiler.isAutoQuotedText(seg)) {
-            const raw_txt = if (std.mem.eql(u8, eng_name, "text")) eng_body else seg;
+            const raw_txt = if (std.mem.eql(u8, eng_name, "text")) eng_body_raw else seg;
             if (raw_txt.len == 0) {
                 appendRaw(out_buf, pos, "[]")?;
                 return;
@@ -951,7 +983,7 @@ pub struct SelectorCompiler {
                 }
             }
             const is_quoted = SelectorCompiler.isAutoQuotedText(raw_txt);
-            const needle = extractQuotedText(raw_txt, &tmp_buf)?;
+            const needle: []const u8 = if (is_quoted) (extractQuotedText(raw_txt, &tmp_buf)?) else trimAscii(raw_txt);
             SelectorCompiler.emitTextQueryJs(needle, is_quoted, root_expr, out_buf, pos)?;
             return;
         }
