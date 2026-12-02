@@ -562,11 +562,25 @@ pub struct ElementHandle {
         const alloc = std.heap.page_allocator;
         const res = _.handle.evaluate(
             alloc,
-            "el => { if (!el || el.nodeType !== 1) return '__NOT_EL__'; if (!el.isConnected) return '__DETACHED__'; el.click(); return 'OK'; }",
+            "el => { if (!el) return '__NOT_EL__'; if (!el.isConnected) return '__DETACHED__'; if (el.nodeType === 1) { el.click(); return 'OK'; } if (el.nodeType === 3) { const rg = document.createRange(); rg.selectNodeContents(el); const r = rg.getBoundingClientRect(); if (r.width > 0 || r.height > 0) return 'PT:' + (r.left + r.width / 2) + ',' + (r.top + r.height / 2); if (el.parentElement && typeof el.parentElement.click === 'function') { el.parentElement.click(); return 'OK'; } return '__NOT_EL__'; } return '__NOT_EL__'; }",
         )?;
         defer alloc.free(res);
         if (std.mem.eql(u8, res, "__DETACHED__")) return PlaywrightError.TargetNotFound;
         if (std.mem.eql(u8, res, "__NOT_EL__")) return PlaywrightError.ProtocolError;
+        if (std.mem.startsWith(u8, res, "PT:")) {
+            const coords = res[3..];
+            if (comma := std.mem.indexOfScalar(u8, coords, ',')) {
+                const cx = std.fmt.parseFloat(f64, coords[0..comma]) catch return PlaywrightError.ProtocolError;
+                const cy = std.fmt.parseFloat(f64, coords[comma + 1 ..]) catch return PlaywrightError.ProtocolError;
+                let pbuf: [256]u8 = undefined;
+                const mv = std.fmt.bufPrint(&pbuf, "{{\"type\":\"mouseMoved\",\"x\":{d:.2},\"y\":{d:.2}}}", .{ cx, cy }) catch return PlaywrightError.BufferTooSmall;
+                * = sendCdpDyn(_.handle.endpoint, _.handle.session_id, "Input.dispatchMouseEvent", mv)?;
+                const dn = std.fmt.bufPrint(&pbuf, "{{\"type\":\"mousePressed\",\"x\":{d:.2},\"y\":{d:.2},\"button\":\"left\",\"clickCount\":1}}", .{ cx, cy }) catch return PlaywrightError.BufferTooSmall;
+                * = sendCdpDyn(_.handle.endpoint, _.handle.session_id, "Input.dispatchMouseEvent", dn)?;
+                const up = std.fmt.bufPrint(&pbuf, "{{\"type\":\"mouseReleased\",\"x\":{d:.2},\"y\":{d:.2},\"button\":\"left\",\"clickCount\":1}}", .{ cx, cy }) catch return PlaywrightError.BufferTooSmall;
+                * = sendCdpDyn(_.handle.endpoint, _.handle.session_id, "Input.dispatchMouseEvent", up)?;
+            }
+        }
     }
 
     pub fn hover(): void!PlaywrightError {

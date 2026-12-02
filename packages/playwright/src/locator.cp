@@ -990,7 +990,7 @@ pub struct SelectorCompiler {
             if (want_name.len > 0) {
                 appendRaw(out_buf, pos, "const wn='")?;
                 appendRaw(out_buf, pos, esc_name)?;
-                appendRaw(out_buf, pos, "';const doc=r.ownerDocument||r;a=a.filter(e=>{let lbl=e.getAttribute('aria-label')||'';if(!lbl&&e.hasAttribute('aria-labelledby')){lbl=(e.getAttribute('aria-labelledby')||'').trim().split(/\\s+/).map(id=>{const ref=doc.getElementById(id);return ref?(ref.textContent||''):'';}).join(' ');}const acc=(lbl||e.textContent||e.value||e.getAttribute('alt')||e.getAttribute('title')||'').replace(/\\s+/g,' ').trim();return ")?;
+                appendRaw(out_buf, pos, "'.replace(/\\s+/g,' ').trim();const doc=r.ownerDocument||r;a=a.filter(e=>{let lbl=e.getAttribute('aria-label')||'';if(!lbl&&e.hasAttribute('aria-labelledby')){lbl=(e.getAttribute('aria-labelledby')||'').trim().split(/\\s+/).map(id=>{const ref=doc.getElementById(id);return ref?(ref.textContent||''):'';}).join(' ');}const acc=(lbl||e.textContent||e.value||e.getAttribute('alt')||e.getAttribute('title')||'').replace(/\\s+/g,' ').trim();return ")?;
                 if (name_exact) {
                     appendRaw(out_buf, pos, "acc===wn;});")?;
                 } else {
@@ -1000,7 +1000,7 @@ pub struct SelectorCompiler {
             if (want_desc.len > 0) {
                 appendRaw(out_buf, pos, "const wd='")?;
                 appendRaw(out_buf, pos, esc_desc)?;
-                appendRaw(out_buf, pos, "';const doc2=r.ownerDocument||r;a=a.filter(e=>{let d=e.getAttribute('aria-description')||'';if(!d&&e.hasAttribute('aria-describedby')){d=(e.getAttribute('aria-describedby')||'').trim().split(/\\s+/).map(id=>{const ref=doc2.getElementById(id);return ref?(ref.textContent||''):'';}).join(' ');}return d.replace(/\\s+/g,' ').trim().toLowerCase().includes(wd.toLowerCase());});")?;
+                appendRaw(out_buf, pos, "'.replace(/\\s+/g,' ').trim();const doc2=r.ownerDocument||r;a=a.filter(e=>{let d=e.getAttribute('aria-description')||'';if(!d&&e.hasAttribute('aria-describedby')){d=(e.getAttribute('aria-describedby')||'').trim().split(/\\s+/).map(id=>{const ref=doc2.getElementById(id);return ref?(ref.textContent||''):'';}).join(' ');}return d.replace(/\\s+/g,' ').trim().toLowerCase().includes(wd.toLowerCase());});")?;
             }
             if (want_checked_true) {
                 appendRaw(out_buf, pos, "a=a.filter(e=>Boolean(e.checked)||e.getAttribute('aria-checked')==='true');")?;
@@ -1214,6 +1214,12 @@ pub struct SelectorCompiler {
         }
         if (ci := cap_idx) {
             if (ci + 1 < segs.len) {
+                let k: usize = ci + 1;
+                while (k < segs.len) : (k += 1) {
+                    if (std.mem.eql(u8, trimAscii(segs[k]), "internal:control=enter-frame")) {
+                        return PlaywrightError.InvalidSelector;
+                    }
+                }
                 let i: usize = 0;
                 while (i <= ci) : (i += 1) {
                     SelectorCompiler.emitChainStepJs(segs[i], out_buf, pos)?;

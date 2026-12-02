@@ -8264,3 +8264,13 @@
 - **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-02 18:14:13` | 状态：`resolved` | 结单：`2026-12-02T18:18:12`
 - **报错/需求摘要**：packages/playwright/src/locator.cp:1750 Locator.press(key) 调用 USKeyboardLayout.resolve(rest, has_shift) 时未校验未知键名（如 'NotARealKey'、'ё'、'😊'），未知键名未返回错误而是静默降级发送 keyDown/keyUp，导致 test_locator_misc_2 'press should throw on unknown keys' 失败。
 - **结单与处理汇报**：已修复 packages/playwright/src/locator.cp:1776 Locator.press(key)：在派发修饰键前通过 USKeyboardLayout.get(rest) 校验键名合法性，遇到未知键名（如 'NotARealKey'、'ё'、'😊'）立即返回 PlaywrightError.ProtocolError。已通过实机 Chromium 验证及 testCapPlaywright 24/24 PASS。
+
+### 2026-12-02（下游工单全量补录：`task-capsurf-20261202-pw-b13-b16-3gaps`）[ticket:task-capsurf-20261202-pw-b13-b16-3gaps]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-02 18:19:32` | 状态：`resolved` | 结单：`2026-12-02T18:22:46`
+- **报错/需求摘要**：cap:pw packages/playwright/src 3项近绿缺口: (1) js_handle.cp:565 ElementHandle.click() 遇 TextNode(nodeType===3) 直接返回 __NOT_EL__，需用 Range.getBoundingClientRect + Input.dispatchMouseEvent(或 parentElement) 支持文本节点点击; (2) locator.cp:712-714,1086 stripCapturePrefix 剥离 * 后未禁止 enter-frame 前使用捕获(*css=iframe >> internal:control=enter-frame >> div 应报 InvalidSelector); (3) locator.cp:990-999 internal:role= 匹配 name ...(截断)
+- **结单与处理汇报**：已修复 packages/playwright/src 全部 3 项缺口: (1) js_handle.cp:561 ElementHandle.click() 支持 TextNode(nodeType===3) 通过 Range.getBoundingClientRect + Input.dispatchMouseEvent(及 parentElement.click 兜底) 点击；(2) locator.cp:1215 emitFullChainSteps 禁止在 internal:control=enter-frame 前使用 '*' capture（返回 InvalidSelector）；(3) locator.cp:990-1003 internal:role= 对 wn/wd 同样执行 .replace(/\s+/g,' ').trim() 空白归一化。已通过实机 Chromium 3/3 验证及 testCapPlaywright 24/24 PASS。
+
+### 2026-12-02（下游工单全量补录：`task-capsurf-20261202-pw-goto-memcpy-alias`）[ticket:task-capsurf-20261202-pw-goto-memcpy-alias]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-02 18:19:38` | 状态：`resolved` | 结单：`2026-12-02T18:22:46`
+- **报错/需求摘要**：packages/playwright/src/page.cp goto() sets final_url = _.cachedUrl() (slice into _.current_url_buf) and then calls _.setUrlInternal(final_url), causing '@memcpy arguments alias' panic in Debug mode (e.g. pw/batch27 test_locator_frame page.goto('about:blank')). Fix: guard if (u.ptr == _.current_url_buf[0..].ptr) or skip setUrlInternal when final_url aliases current_url_buf.
+- **结单与处理汇报**：已修复 packages/playwright/src/page.cp:776 Page.setUrlInternal：拷贝前通过 unsafe { @intFromPtr(u.ptr) == @intFromPtr(&_.current_url_buf[0]) } 校验地址别名，彻底消除 Debug 模式下 goto('about:blank') 等场景 @memcpy arguments alias panic。已通过实机 Chromium goto('about:blank') 验证及 testCapPlaywright 24/24 PASS。

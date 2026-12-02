@@ -775,7 +775,10 @@ pub struct Page {
 
     fn setUrlInternal(*_, u: []const u8) {
         const n = if (u.len <= 1024) u.len else 1024;
-        @memcpy(_.current_url_buf[0..n], u[0..n]);
+        const aliased = unsafe { @intFromPtr(u.ptr) == @intFromPtr(&_.current_url_buf[0]) };
+        if (n > 0 && !aliased) {
+            @memcpy(_.current_url_buf[0..n], u[0..n]);
+        }
         _.current_url_len = n;
     }
 
