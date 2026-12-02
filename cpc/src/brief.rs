@@ -436,6 +436,7 @@ pub fn run_brief(opts: &BriefOptions) -> anyhow::Result<bool> {
                 let mut codegen = Codegen::new();
                 codegen.is_beam_mode = false;
                 codegen.is_lib_mode = true;
+                codegen.is_brief_mode = true;
                 codegen.is_fuzz_mode = false;
                 codegen.fuzz_target_filter = None;
                 codegen.cap_hub_prelude = None;

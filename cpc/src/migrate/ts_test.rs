@@ -658,7 +658,56 @@ pub fn rewrite_ts_expect_calls(line: &str) -> String {
             let prev_ok = i == 0 || !is_ident_byte(bytes[i - 1]);
             if prev_ok {
                 if let Some(close_expect) = find_matching_delim(code_part, i + plen - 1, b'(', b')') {
-                    let raw_actual = code_part[i + plen..close_expect].trim();
+                    let full_expect_args = code_part[i + plen..close_expect].trim();
+                    // Strip optional 2nd custom-message arg in `expect(actual, "msg")`
+                    let raw_actual = {
+                        let ab = full_expect_args.as_bytes();
+                        let mut d_p = 0i32;
+                        let mut d_b = 0i32;
+                        let mut d_c = 0i32;
+                        let mut in_s = false;
+                        let mut in_d = false;
+                        let mut in_t = false;
+                        let mut first_comma = None;
+                        let mut k = 0usize;
+                        while k < ab.len() {
+                            let c = ab[k];
+                            if in_s || in_d || in_t {
+                                if c == b'\\' && k + 1 < ab.len() {
+                                    k += 2;
+                                    continue;
+                                }
+                                if (in_s && c == b'\'') || (in_d && c == b'"') || (in_t && c == b'`') {
+                                    in_s = false;
+                                    in_d = false;
+                                    in_t = false;
+                                }
+                                k += 1;
+                                continue;
+                            }
+                            match c {
+                                b'\'' => in_s = true,
+                                b'"' => in_d = true,
+                                b'`' => in_t = true,
+                                b'(' => d_p += 1,
+                                b')' => d_p -= 1,
+                                b'[' => d_b += 1,
+                                b']' => d_b -= 1,
+                                b'{' => d_c += 1,
+                                b'}' => d_c -= 1,
+                                b',' if d_p == 0 && d_b == 0 && d_c == 0 => {
+                                    first_comma = Some(k);
+                                    break;
+                                }
+                                _ => {}
+                            }
+                            k += 1;
+                        }
+                        match first_comma {
+                            Some(idx) => full_expect_args[..idx].trim(),
+                            None => full_expect_args,
+                        }
+                    };
                     let actual = if plen == 12 {
                         let unwrapped = raw_actual
                             .strip_prefix("() =>")

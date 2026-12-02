@@ -381,6 +381,14 @@ impl Codegen {
                 }
                 out.push('}');
                 i += 6;
+            } else if chars[i] == '\\'
+                && i + 1 < chars.len()
+                && !matches!(chars[i + 1], 'n' | 'r' | 't' | '\\' | '\'' | '\"' | 'x' | 'u')
+            {
+                out.push('\\');
+                out.push('\\');
+                out.push(chars[i + 1]);
+                i += 2;
             } else if chars[i] == '\"' {
                 out.push('\\');
                 out.push('\"');
@@ -442,6 +450,14 @@ impl Codegen {
             } else if chars[i] == '\t' {
                 out.push_str("\\t");
                 i += 1;
+            } else if chars[i] == '\\'
+                && i + 1 < chars.len()
+                && !matches!(chars[i + 1], 'n' | 'r' | 't' | '\\' | '\'' | '\"' | 'x' | 'u')
+            {
+                out.push('\\');
+                out.push('\\');
+                out.push(chars[i + 1]);
+                i += 2;
             } else if chars[i] == '\"' {
                 out.push('\\');
                 out.push('\"');

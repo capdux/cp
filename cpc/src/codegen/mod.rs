@@ -112,6 +112,7 @@ impl From<String> for OutputBuffer {
 pub struct Codegen {
     pub is_beam_mode: bool,
     pub is_lib_mode: bool,
+    pub is_brief_mode: bool,
     pub is_fuzz_mode: bool,
     pub fuzz_target_filter: Option<String>,
     pub(crate) fuzz_targets: Vec<(String, String, OutputBuffer)>,
@@ -227,6 +228,7 @@ impl Codegen {
         Self {
             is_beam_mode: false,
             is_lib_mode: false,
+            is_brief_mode: false,
             is_fuzz_mode: false,
             fuzz_target_filter: None,
             fuzz_targets: Vec::new(),
@@ -1225,6 +1227,38 @@ impl Codegen {
             if let Some(ref hub_code) = self.cap_hub_prelude {
                 self.output.push_str(hub_code);
                 self.output.push('\n');
+            }
+            if self.is_brief_mode {
+                let mut import_placeholders: Vec<String> = Vec::new();
+                for item in &module.body {
+                    if let ModuleItem::Import(imp) = item {
+                        if imp.source == "cap:test" || imp.source == "cap:io" {
+                            continue;
+                        }
+                        if let Some(def) = &imp.default_specifier {
+                            import_placeholders.push(def.sym.clone());
+                        }
+                        for s in &imp.specifiers {
+                            import_placeholders.push(s.local.sym.clone());
+                        }
+                    }
+                }
+                let mut emitted_placeholders: HashSet<String> = HashSet::new();
+                for sym in import_placeholders {
+                    if matches!(sym.as_str(), "std" | "test" | "expect_eq" | "print" | "println" | "JSON" | "Map" | "Set" | "Error" | "RegExp") {
+                        continue;
+                    }
+                    if !self.fn_sigs.contains_key(&sym)
+                        && !self.class_defs.contains_key(&sym)
+                        && !self.enum_defs.contains_key(&sym)
+                        && !self.trait_defs.contains_key(&sym)
+                        && emitted_placeholders.insert(sym.clone())
+                    {
+                        self.globals.insert(sym.clone());
+                        let esc = Self::escape_zig_ident(&sym);
+                        self.writeln(&format!("const {} = struct {{}};", esc));
+                    }
+                }
             }
         }
         if self.modular_mode {

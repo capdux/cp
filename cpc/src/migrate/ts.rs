@@ -2634,7 +2634,10 @@ fn convert_local_var_type_annotation(s: &str, todo_count: &mut usize) -> String 
     if let Some(eq) = eq_idx {
         let raw_ty = after_colon[..eq].trim();
         let rhs = after_colon[eq + 1..].trim();
-        if is_complex_ts_type(raw_ty) || raw_ty.contains('|') {
+        if is_complex_ts_type(raw_ty)
+            || raw_ty.contains('|')
+            || matches!(raw_ty, "any" | "unknown" | "object" | "Object" | "Function")
+        {
             // Let CP infer the type cleanly
             return format!("{}{}{} = {}", lead, kw, vname, rhs);
         }
@@ -6749,8 +6752,9 @@ pub fn transpile_ts_to_cp(
         "Object",
         "Math",
         "Number",
-        "Map",
-        "Set",
+        "String",
+        "Boolean",
+        "Function",
         "WeakMap",
         "WeakSet",
         "Symbol",

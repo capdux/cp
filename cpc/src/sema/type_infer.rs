@@ -237,8 +237,23 @@ impl Analyzer {
                                 }
                             }
                         }
-                        if !can_assign_to_outer {
+                        let widen_i32_to_float = matches!(left, Type::I32)
+                            && matches!(right, Type::F32 | Type::F64)
+                            && matches!(&*bin.left, Expr::Ident(_));
+                        if !can_assign_to_outer && !widen_i32_to_float {
                             return Err(SemaError::TypeMismatch(left, right, bin.span));
+                        }
+                        if widen_i32_to_float {
+                            if let Expr::Ident(ident) = &*bin.left {
+                                for scope in self.scopes.iter_mut().rev() {
+                                    if let Some(SymbolKind::Var { ty, .. }) =
+                                        scope.get_mut(&ident.sym)
+                                    {
+                                        *ty = right.clone();
+                                        break;
+                                    }
+                                }
+                            }
                         }
                     }
                     if let Expr::Ident(ident) = &*bin.left {
