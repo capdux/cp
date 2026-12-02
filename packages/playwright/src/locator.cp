@@ -784,13 +784,12 @@ pub struct SelectorCompiler {
                     const esc_needle = escapeJsSingleQuoted(needle_val, &esc_arg_buf)?;
                     appendRaw(out_buf, pos, "const q=norm('")?;
                     appendRaw(out_buf, pos, esc_needle)?;
-                    appendRaw(out_buf, pos, "');const m=e=>{if(!e||e.nodeType!==1)return false;const t=e.tagName;if(t==='SCRIPT'||t==='STYLE'||t==='TITLE'||t==='NOSCRIPT'||t==='HEAD')return false;const v=getT(e);return ")?;
                     if (pkind == 2) {
-                        appendRaw(out_buf, pos, "v===q;};const __m=out.filter(e=>m(e)&&!Array.from(e.children).some(m));")?;
+                        appendRaw(out_buf, pos, "');const m=e=>{if(!e||e.nodeType!==1)return false;const t=e.tagName;if(t==='SCRIPT'||t==='STYLE'||t==='TITLE'||t==='NOSCRIPT'||t==='HEAD')return false;if(t==='INPUT'){const tp=(e.type||'').toLowerCase();if(tp==='button'||tp==='submit'||tp==='reset')return norm(e.value)===q;return false;}let seg='';let segs=[];for(let c=e.firstChild;c;c=c.nextSibling){if(c.nodeType===3){seg+=(c.nodeValue||'');}else if(c.nodeType===1){if(seg.length){segs.push(seg);seg='';}}}if(seg.length)segs.push(seg);if(segs.length===0)return q==='';return segs.some(p=>norm(p)===q);};const __m=out.filter(e=>m(e));")?;
                     } else if (pkind == 4) {
-                        appendRaw(out_buf, pos, "v.toLowerCase().includes(q.toLowerCase());};const __m=out.filter(e=>m(e));")?;
+                        appendRaw(out_buf, pos, "');const m=e=>{if(!e||e.nodeType!==1)return false;const t=e.tagName;if(t==='SCRIPT'||t==='STYLE'||t==='TITLE'||t==='NOSCRIPT'||t==='HEAD')return false;const v=getT(e);return v.toLowerCase().includes(q.toLowerCase());};const __m=out.filter(e=>m(e));")?;
                     } else {
-                        appendRaw(out_buf, pos, "v.toLowerCase().includes(q.toLowerCase());};const __m=out.filter(e=>m(e)&&!Array.from(e.children).some(m));")?;
+                        appendRaw(out_buf, pos, "');const m=e=>{if(!e||e.nodeType!==1)return false;const t=e.tagName;if(t==='SCRIPT'||t==='STYLE'||t==='TITLE'||t==='NOSCRIPT'||t==='HEAD')return false;const v=getT(e);return v.toLowerCase().includes(q.toLowerCase());};const __m=out.filter(e=>m(e)&&!Array.from(e.children).some(m));")?;
                     }
                 }
                 const tail_after = after_colon[k..];
@@ -872,7 +871,7 @@ pub struct SelectorCompiler {
         if (exact) {
             appendRaw(out_buf, pos, "((r)=>{const norm=s=>(s||'').replace(/\\s+/g,' ').trim();const q=norm('")?;
             appendRaw(out_buf, pos, esc)?;
-            appendRaw(out_buf, pos, "');const m=e=>{if(!e||e.nodeType!==1)return false;const t=e.tagName;if(t==='SCRIPT'||t==='STYLE'||t==='TITLE'||t==='NOSCRIPT'||t==='HEAD')return false;if(t==='INPUT'){const tp=(e.type||'').toLowerCase();if(tp==='button'||tp==='submit'||tp==='reset')return norm(e.value)===q;return false;}let seg='';let segs=[];for(let c=e.firstChild;c;c=c.nextSibling){if(c.nodeType===3){seg+=(c.nodeValue||'');}else if(c.nodeType===1){if(seg.length){segs.push(seg);seg='';}}}if(seg.length)segs.push(seg);return segs.some(p=>norm(p)===q);};const all=[];const collect=root=>{if(!root)return;if(root.nodeType===1)all.push(root);if(root.querySelectorAll){for(const e of root.querySelectorAll('*')){all.push(e);if(e.shadowRoot)collect(e.shadowRoot);}}if(root.shadowRoot)collect(root.shadowRoot);};collect(r);return all.filter(e=>m(e));})(")?;
+            appendRaw(out_buf, pos, "');const m=e=>{if(!e||e.nodeType!==1)return false;const t=e.tagName;if(t==='SCRIPT'||t==='STYLE'||t==='TITLE'||t==='NOSCRIPT'||t==='HEAD')return false;if(t==='INPUT'){const tp=(e.type||'').toLowerCase();if(tp==='button'||tp==='submit'||tp==='reset')return norm(e.value)===q;return false;}let seg='';let segs=[];for(let c=e.firstChild;c;c=c.nextSibling){if(c.nodeType===3){seg+=(c.nodeValue||'');}else if(c.nodeType===1){if(seg.length){segs.push(seg);seg='';}}}if(seg.length)segs.push(seg);if(segs.length===0)return q==='';return segs.some(p=>norm(p)===q);};const all=[];const collect=root=>{if(!root)return;if(root.nodeType===1)all.push(root);if(root.querySelectorAll){for(const e of root.querySelectorAll('*')){all.push(e);if(e.shadowRoot)collect(e.shadowRoot);}}if(root.shadowRoot)collect(root.shadowRoot);};collect(r);return all.filter(e=>m(e));})(")?;
         } else {
             appendRaw(out_buf, pos, "((r)=>{const norm=s=>(s||'').replace(/\\s+/g,' ').trim();const getT=e=>{if(e.tagName==='INPUT'){const tp=(e.type||'').toLowerCase();if(tp==='button'||tp==='submit'||tp==='reset')return norm(e.value);}let acc='';const w=n=>{if(n.nodeType===3){acc+=n.nodeValue||'';return;}if(n.nodeType===1&&n.tagName!=='SCRIPT'&&n.tagName!=='STYLE'&&n.tagName!=='TITLE'&&n.tagName!=='NOSCRIPT'&&n.tagName!=='HEAD'){for(let c=n.firstChild;c;c=c.nextSibling)w(c);}};w(e);return norm(acc);};const q=norm('")?;
             appendRaw(out_buf, pos, esc)?;
