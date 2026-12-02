@@ -808,6 +808,7 @@ pub struct SelectorCompiler {
         }
 
         const has_leading_comb = css_trimmed[0] == '>' || css_trimmed[0] == '+' || css_trimmed[0] == '~';
+        const has_scope = has_leading_comb || std.mem.indexOf(u8, css_trimmed, ":scope") != null;
         let prefixed_buf: [1024]u8 = undefined;
         let esc_buf: [2048]u8 = undefined;
         const effective_css: []const u8 = if (has_leading_comb)
@@ -815,11 +816,9 @@ pub struct SelectorCompiler {
         else
             css_trimmed;
         const esc = escapeJsSingleQuoted(effective_css, &esc_buf)?;
-        if (has_leading_comb) {
-            appendRaw(out_buf, pos, "((r,sel)=>{const out=[];const add=e=>{if(e&&!out.includes(e))out.push(e);};if(r&&r.querySelectorAll){for(const e of r.querySelectorAll(sel))add(e);}if(r&&r.shadowRoot){for(const e of r.shadowRoot.querySelectorAll(sel))add(e);}return out;})(")?;
-        } else {
-            // Check if selector has top-level combinators or commas that may cross open ShadowRoots
-            let has_comb_or_comma = false;
+        // Check if selector has top-level combinators, commas, or :scope (needs Shadow-DOM-piercing / :scope-aware matcher)
+        let has_comb_or_comma = has_scope;
+        if (!has_comb_or_comma) {
             let dp: i32 = 0;
             let db: i32 = 0;
             let qch: u8 = 0;
@@ -839,11 +838,11 @@ pub struct SelectorCompiler {
                     break;
                 }
             }
-            if (has_comb_or_comma) {
-                appendRaw(out_buf, pos, "((r,sel)=>{const sp=s=>{const ps=[];let c='',dp=0,db=0,q='';for(let i=0;i<s.length;i++){const ch=s[i];if(q){c+=ch;if(ch==='\\\\'&&i+1<s.length)c+=s[++i];else if(ch===q)q='';continue;}if(ch==='\"'||ch===\"'\"){q=ch;c+=ch;continue;}if(ch==='(')dp++;else if(ch===')')dp--;else if(ch==='[')db++;else if(ch===']')db--;if(dp===0&&db===0&&ch===','){if(c.trim())ps.push(c.trim());c='';continue;}c+=ch;}if(c.trim())ps.push(c.trim());return ps;};const tk=s=>{const ts=[];let c='',dp=0,db=0,q='',pc='';for(let i=0;i<s.length;i++){const ch=s[i];if(q){c+=ch;if(ch==='\\\\'&&i+1<s.length)c+=s[++i];else if(ch===q)q='';continue;}if(ch==='\"'||ch===\"'\"){q=ch;c+=ch;continue;}if(ch==='(')dp++;else if(ch===')')dp--;else if(ch==='[')db++;else if(ch===']')db--;if(dp===0&&db===0){if(ch==='>'||ch==='+'||ch==='~'){if(c){ts.push(c);c='';}pc=ch;continue;}if(ch===' '||ch==='\\t'||ch==='\\n'||ch==='\\r'){if(c){ts.push(c);c='';}if(!pc&&ts.length)pc=' ';continue;}}if(pc&&ts.length){ts.push(pc);pc='';}c+=ch;}if(c)ts.push(c);return ts;};const parts=sp(sel).map(tk).filter(t=>t.length>0);const par=n=>n?(n.parentElement||(n.parentNode&&n.parentNode.host)||null):null;const stop=(r&&r.nodeType===1)?par(r):null;const m=(e,ts,idx)=>{if(!e||e.nodeType!==1||!e.matches(ts[idx]))return false;if(idx===0)return true;const cb=ts[idx-1];if(cb==='>'){const p=par(e);return Boolean(p&&p!==stop&&m(p,ts,idx-2));}if(cb===' '){let p=par(e);while(p&&p!==stop){if(m(p,ts,idx-2))return true;p=par(p);}return false;}if(cb==='+'){const p=e.previousElementSibling;return Boolean(p&&m(p,ts,idx-2));}if(cb==='~'){let p=e.previousElementSibling;while(p){if(m(p,ts,idx-2))return true;p=p.previousElementSibling;}return false;}return false;};const all=[];const walk=n=>{if(!n)return;if(n.nodeType===1){if(n!==r)all.push(n);if(n.shadowRoot){for(const c of n.shadowRoot.children)walk(c);}}if(n.children){for(const c of n.children)walk(c);}};walk(r);return all.filter(e=>parts.some(ts=>m(e,ts,ts.length-1)));})(")?;
-            } else {
-                appendRaw(out_buf, pos, "((r,sel)=>{const out=[];const add=e=>{if(e&&!out.includes(e))out.push(e);};const visit=root=>{if(!root||!root.querySelectorAll)return;for(const e of root.querySelectorAll(sel))add(e);for(const e of root.querySelectorAll('*')){if(e.shadowRoot)visit(e.shadowRoot);}if(root.shadowRoot)visit(root.shadowRoot);};visit(r);return out;})(")?;
-            }
+        }
+        if (has_comb_or_comma) {
+            appendRaw(out_buf, pos, "((r,sel)=>{const sp=s=>{const ps=[];let c='',dp=0,db=0,q='';for(let i=0;i<s.length;i++){const ch=s[i];if(q){c+=ch;if(ch==='\\\\'&&i+1<s.length)c+=s[++i];else if(ch===q)q='';continue;}if(ch==='\"'||ch===\"'\"){q=ch;c+=ch;continue;}if(ch==='(')dp++;else if(ch===')')dp--;else if(ch==='[')db++;else if(ch===']')db--;if(dp===0&&db===0&&ch===','){if(c.trim())ps.push(c.trim());c='';continue;}c+=ch;}if(c.trim())ps.push(c.trim());return ps;};const tk=s=>{const ts=[];let c='',dp=0,db=0,q='',pc='';for(let i=0;i<s.length;i++){const ch=s[i];if(q){c+=ch;if(ch==='\\\\'&&i+1<s.length)c+=s[++i];else if(ch===q)q='';continue;}if(ch==='\"'||ch===\"'\"){q=ch;c+=ch;continue;}if(ch==='(')dp++;else if(ch===')')dp--;else if(ch==='[')db++;else if(ch===']')db--;if(dp===0&&db===0){if(ch==='>'||ch==='+'||ch==='~'){if(c){ts.push(c);c='';}pc=ch;continue;}if(ch===' '||ch==='\\t'||ch==='\\n'||ch==='\\r'){if(c){ts.push(c);c='';}if(!pc&&ts.length)pc=' ';continue;}}if(pc&&ts.length){ts.push(pc);pc='';}c+=ch;}if(c)ts.push(c);return ts;};const parts=sp(sel).map(tk).filter(t=>t.length>0);const anySc=parts.some(ts=>ts.some(t=>t.includes(':scope')));const par=n=>n?(n.parentElement||(n.parentNode&&n.parentNode.host)||null):null;const isDesc=(anc,el)=>{let p=par(el);while(p){if(p===anc)return true;p=par(p);}return false;};const mTok=(e,tok)=>{if(!e||e.nodeType!==1)return false;if(tok.includes(':scope')){if(e!==r)return false;const rest=tok.replace(/:scope\\b/g,'');return rest.length===0?true:e.matches(rest);}return e.matches(tok);};const m=(e,ts,idx,stop)=>{if(!mTok(e,ts[idx]))return false;if(idx===0)return true;const cb=ts[idx-1];if(cb==='>'){const p=par(e);return Boolean(p&&p!==stop&&m(p,ts,idx-2,stop));}if(cb===' '){let p=par(e);while(p&&p!==stop){if(m(p,ts,idx-2,stop))return true;p=par(p);}return false;}if(cb==='+'){const p=e.previousElementSibling;return Boolean(p&&m(p,ts,idx-2,stop));}if(cb==='~'){let p=e.previousElementSibling;while(p){if(m(p,ts,idx-2,stop))return true;p=p.previousElementSibling;}return false;}return false;};const walkRoot=(anySc&&r&&r.nodeType===1)?(par(r)||(r.getRootNode&&r.getRootNode())||r):r;const all=[];const walk=n=>{if(!n)return;if(n.nodeType===1){if(anySc||n!==r)all.push(n);if(n.shadowRoot){for(const c of n.shadowRoot.children)walk(c);}}if(n.children){for(const c of n.children)walk(c);}};walk(walkRoot);const defStop=(r&&r.nodeType===1)?par(r):null;return all.filter(e=>parts.some(ts=>{const hasSc=ts.some(t=>t.includes(':scope'));if(!hasSc&&r&&r.nodeType===1&&(e===r||!isDesc(r,e)))return false;return m(e,ts,ts.length-1,hasSc?null:defStop);}));})(")?;
+        } else {
+            appendRaw(out_buf, pos, "((r,sel)=>{const out=[];const add=e=>{if(e&&!out.includes(e))out.push(e);};const visit=root=>{if(!root||!root.querySelectorAll)return;for(const e of root.querySelectorAll(sel))add(e);for(const e of root.querySelectorAll('*')){if(e.shadowRoot)visit(e.shadowRoot);}if(root.shadowRoot)visit(root.shadowRoot);};visit(r);return out;})(")?;
         }
         appendRaw(out_buf, pos, root_expr)?;
         appendRaw(out_buf, pos, ",'")?;
@@ -877,6 +876,22 @@ pub struct SelectorCompiler {
             appendRaw(out_buf, pos, esc)?;
             appendRaw(out_buf, pos, "');const m=e=>{if(!e||e.nodeType!==1)return false;const t=e.tagName;if(t==='SCRIPT'||t==='STYLE'||t==='TITLE'||t==='NOSCRIPT'||t==='HEAD')return false;const v=getT(e);return v.toLowerCase().includes(q.toLowerCase());};const all=[];const collect=root=>{if(!root)return;if(root.nodeType===1)all.push(root);if(root.querySelectorAll){for(const e of root.querySelectorAll('*')){all.push(e);if(e.shadowRoot)collect(e.shadowRoot);}}if(root.shadowRoot)collect(root.shadowRoot);};collect(r);return all.filter(e=>m(e)&&!Array.from(e.children).some(m));})(")?;
         }
+        appendRaw(out_buf, pos, root_expr)?;
+        appendRaw(out_buf, pos, ")")?;
+    }
+
+    static fn emitInternalTextQueryJs(needle: []const u8, exact: bool, root_expr: []const u8, out_buf: []u8, pos: *usize): void!PlaywrightError {
+        let esc_buf: [1024]u8 = undefined;
+        const esc = escapeJsSingleQuoted(needle, &esc_buf)?;
+        appendRaw(out_buf, pos, "((r)=>{const norm=s=>(s||'').replace(/\\s+/g,' ').trim();const getT=e=>{if(e.tagName==='INPUT'){const tp=(e.type||'').toLowerCase();if(tp==='button'||tp==='submit'||tp==='reset')return norm(e.value);}let acc='';const w=n=>{if(n.nodeType===3){acc+=n.nodeValue||'';return;}if(n.nodeType===1&&n.tagName!=='SCRIPT'&&n.tagName!=='STYLE'&&n.tagName!=='TITLE'&&n.tagName!=='NOSCRIPT'&&n.tagName!=='HEAD'){for(let c=n.firstChild;c;c=c.nextSibling)w(c);}};w(e);return norm(acc);};const q=norm('")?;
+        appendRaw(out_buf, pos, esc)?;
+        appendRaw(out_buf, pos, "');const m=e=>{if(!e||e.nodeType!==1)return false;const t=e.tagName;if(t==='SCRIPT'||t==='STYLE'||t==='TITLE'||t==='NOSCRIPT'||t==='HEAD')return false;const v=getT(e);return ")?;
+        if (exact) {
+            appendRaw(out_buf, pos, "v===q;")?;
+        } else {
+            appendRaw(out_buf, pos, "v.toLowerCase().includes(q.toLowerCase());")?;
+        }
+        appendRaw(out_buf, pos, "};const all=[];const collect=root=>{if(!root)return;if(root.nodeType===1)all.push(root);if(root.querySelectorAll){for(const e of root.querySelectorAll('*')){all.push(e);if(e.shadowRoot)collect(e.shadowRoot);}}if(root.shadowRoot)collect(root.shadowRoot);};collect(r);return all.filter(e=>m(e)&&!Array.from(e.children).some(m));})(")?;
         appendRaw(out_buf, pos, root_expr)?;
         appendRaw(out_buf, pos, ")")?;
     }
@@ -1068,7 +1083,7 @@ pub struct SelectorCompiler {
                 rest = rest[0 .. rest.len - 1];
             }
             const needle = extractQuotedText(rest, &tmp_buf)?;
-            SelectorCompiler.emitTextQueryJs(needle, exact, root_expr, out_buf, pos)?;
+            SelectorCompiler.emitInternalTextQueryJs(needle, exact, root_expr, out_buf, pos)?;
             return;
         }
 
