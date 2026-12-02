@@ -8404,3 +8404,8 @@
 - **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-02 23:17:45` | 状态：`pending` | 结单：`进行中`
 - **报错/需求摘要**：packages/playwright/src/aria.cp & lib/cdp/aria.cp: (1) isTransparentContainer 将所有 n.name.len>0 的 generic(如 body/div/span) 保留为非透明容器，导致输出 '- generic "title":\n  - heading "title" [level=1]' 及 link 内 '- generic "worldhello"'，应仅对显式 aria-label/aria-labelledby 的 generic 保留，其余透明折叠并将 heading 内联；(2) formatAriaSnapshotWithOptions 与 AriaSnapshot.toYamlString 对任意 heading_level>0 节点输出 [level=N]，导致 listitem 错误输 ...(截断)
 - **结单与处理汇报**：(处理中/未填写结单备注)
+
+### 2026-12-02（下游工单全量补录：`task-capsurf-20261202-pw-click-alert-timeout`）[ticket:task-capsurf-20261202-pw-click-alert-timeout]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-02 23:20:46` | 状态：`pending` | 结单：`进行中`
+- **报错/需求摘要**：packages/playwright/src/locator.cp:2027 dispatchMouse() ignores opts.timeout_ms and lib/cdp/transport.cp:306 recvTextFrame() blocks indefinitely on std.c.recv() without poll/timeout when Input.dispatchMouseEvent triggers window.alert(), hanging forever instead of returning PlaywrightError.Timeout.
+- **结单与处理汇报**：(处理中/未填写结单备注)

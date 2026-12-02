@@ -373,7 +373,7 @@ pub struct AriaSnapshot {
             if (node.expanded) {
                 buf.appendSlice(alloc, " [expanded]") catch return CdpError.OutOfMemory;
             }
-            if (node.heading_level > 0) {
+            if (node.heading_level > 0 && (std.mem.eql(u8, node.role, "heading") || std.mem.eql(u8, node.role, "treeitem"))) {
                 let lbuf: [32]u8 = undefined;
                 const lstr = std.fmt.bufPrint(&lbuf, " [level={d}]", .{node.heading_level}) catch "";
                 buf.appendSlice(alloc, lstr) catch return CdpError.OutOfMemory;

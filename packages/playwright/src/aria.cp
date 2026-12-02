@@ -69,7 +69,7 @@ pub fn formatAriaSnapshotWithOptions(
         if (node.expanded) {
             out.appendSlice(alloc, " [expanded]") catch return PlaywrightError.OutOfMemory;
         }
-        if (node.heading_level > 0) {
+        if (node.heading_level > 0 && (std.mem.eql(u8, node.role, "heading") || std.mem.eql(u8, node.role, "treeitem"))) {
             let lbuf: [32]u8 = undefined;
             const lstr = std.fmt.bufPrint(&lbuf, " [level={d}]", .{node.heading_level}) catch "";
             out.appendSlice(alloc, lstr) catch return PlaywrightError.OutOfMemory;
@@ -170,6 +170,7 @@ struct ParsedAxNode {
     role: []const u8 = "",
     name: []const u8 = "",
     value: []const u8 = "",
+    has_explicit_aria_name: bool = false,
     ignored: bool = false,
     props: AxProps = .{},
     backend_dom_node_id: i64 = 0,
@@ -191,7 +192,7 @@ fn isTransparentContainer(n: ParsedAxNode): bool {
     if (std.mem.eql(u8, n.role, "RootWebArea") || std.mem.eql(u8, n.role, "WebArea")) return true;
     if (std.mem.eql(u8, n.role, "InlineTextBox") || std.mem.eql(u8, n.role, "LineBreak")) return true;
     if (std.mem.eql(u8, n.role, "generic") || std.mem.eql(u8, n.role, "none") || std.mem.eql(u8, n.role, "presentation")) {
-        const has_any_prop = n.name.len > 0 || n.value.len > 0 ||
+        const has_any_prop = (n.has_explicit_aria_name && n.name.len > 0) || n.value.len > 0 ||
             n.props.checked || n.props.checked_mixed || n.props.disabled ||
             n.props.pressed || n.props.pressed_mixed || n.props.selected ||
             n.props.has_expanded || n.props.url.len > 0 || n.props.placeholder.len > 0;
@@ -293,6 +294,7 @@ fn markSubtreeRecursive(
 ): void!PlaywrightError {
     if (idx >= nodes.items.len || guard > 256) return;
     if (nodes.items[idx].included) return;
+    if (std.mem.eql(u8, nodes.items[idx].role, "ListMarker")) return;
     nodes.items[idx].included = true;
     nodes.items[idx].depth = cur_depth;
     order.append(alloc, idx) catch return PlaywrightError.OutOfMemory;
@@ -391,6 +393,9 @@ pub fn parseCdpAxNodesIntoSnapshot(
         const summary: AXNodeSummary = AccessibilityDomain.parseAXNodeSummary(node_json);
         const parent_id = CdpFrameScanner.extractTopLevelField(node_json, "parentId", true) orelse "";
         const child_ids_json = CdpFrameScanner.extractTopLevelField(node_json, "childIds", false) orelse "";
+        const name_obj_json = CdpFrameScanner.extractTopLevelField(node_json, "name", false) orelse "";
+        const has_explicit_aria_name = (std.mem.indexOf(u8, name_obj_json, "\"aria-label\"") != null)
+            || (std.mem.indexOf(u8, name_obj_json, "\"aria-labelledby\"") != null);
         const props = parseAxNodeProperties(node_json);
 
         parsed.append(alloc, ParsedAxNode{
@@ -400,6 +405,7 @@ pub fn parseCdpAxNodesIntoSnapshot(
             role: summary.role,
             name: summary.name,
             value: summary.value,
+            has_explicit_aria_name: has_explicit_aria_name,
             ignored: summary.ignored,
             props: props,
             backend_dom_node_id: summary.backend_dom_node_id,
