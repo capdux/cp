@@ -320,8 +320,11 @@ pub struct CdpEndpoint {
                     * = _.detachSession(sid);
                 }
             }
-            // Dispatch to matching listeners
-            for (listener of _.listeners.items) {
+            // Dispatch to matching listeners (index-based loop so callbacks calling onEvent() cannot invalidate slice)
+            const initial_len = _.listeners.items.len;
+            let li: usize = 0;
+            while (li < initial_len && li < _.listeners.items.len) : (li += 1) {
+                const listener = _.listeners.items[li];
                 const method_match = listener.method_filter.len == 0 ||
                     std.mem.eql(u8, listener.method_filter, "*") ||
                     std.mem.eql(u8, listener.method_filter, ev.method);

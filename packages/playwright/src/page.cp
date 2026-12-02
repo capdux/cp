@@ -2318,11 +2318,19 @@ pub struct Page {
                     self.endpoint.createSession(sid, ttype, tid, self.session_id) catch {};
                     if (sid_int.len > 0) {
                         self.endpoint.onEvent("Runtime.consoleAPICalled", sid_int, Page.onCdpConsoleApiCalled, ctx) catch {};
+                        if (self.fetch_enabled) {
+                            self.endpoint.onEvent("Fetch.requestPaused", sid_int, Page.onFetchRequestPaused, ctx) catch {};
+                        }
                     }
                     if (self.endpoint.transport_fn != null) {
                         let wfbuf: [512]u8 = undefined;
                         const _wr = self.endpoint.sendCommand(sid, "Runtime.enable", "{}", &wfbuf) catch 0;
                         * = _wr;
+                        if (self.fetch_enabled) {
+                            let wfbuf2: [512]u8 = undefined;
+                            const _wf = self.endpoint.sendCommand(sid, "Fetch.enable", "{\"patterns\":[{\"urlPattern\":\"*\"}]}", &wfbuf2) catch 0;
+                            * = _wf;
+                        }
                     }
                 }
                 self.workers_list.append(self.allocator, WorkerInfo{
@@ -3129,6 +3137,7 @@ pub struct Page {
             },
         };
         const handled = page_ptr.dispatchRoute(&rt);
+        const target_sid: []const u8 = if (ev.session_id.len > 0) ev.session_id else page_ptr.session_id;
         const alloc = page_ptr.allocator;
         let pbuf: std.ArrayList(u8) = .empty;
         defer pbuf.deinit(alloc);
@@ -3139,7 +3148,7 @@ pub struct Page {
             pbuf.appendSlice(alloc, "\",\"errorReason\":\"Failed\"}") catch return;
             const fbuf = alloc.alloc(u8, pbuf.items.len + 256) catch return;
             defer alloc.free(fbuf);
-            const _c1 = page_ptr.endpoint.sendCommand(page_ptr.session_id, "Fetch.failRequest", pbuf.items, fbuf) catch 0;
+            const _c1 = page_ptr.endpoint.sendCommand(target_sid, "Fetch.failRequest", pbuf.items, fbuf) catch 0;
             * = _c1;
         } else if (handled && rt.action == RouteAction.Fulfilled) {
             let status_buf: [32]u8 = undefined;
@@ -3172,7 +3181,7 @@ pub struct Page {
 
             const fbuf = alloc.alloc(u8, pbuf.items.len + 256) catch return;
             defer alloc.free(fbuf);
-            const _c2 = page_ptr.endpoint.sendCommand(page_ptr.session_id, "Fetch.fulfillRequest", pbuf.items, fbuf) catch 0;
+            const _c2 = page_ptr.endpoint.sendCommand(target_sid, "Fetch.fulfillRequest", pbuf.items, fbuf) catch 0;
             * = _c2;
         } else {
             pbuf.appendSlice(alloc, "{\"requestId\":\"") catch return;
@@ -3212,7 +3221,7 @@ pub struct Page {
 
             const fbuf = alloc.alloc(u8, pbuf.items.len + 256) catch return;
             defer alloc.free(fbuf);
-            const _c3 = page_ptr.endpoint.sendCommand(page_ptr.session_id, "Fetch.continueRequest", pbuf.items, fbuf) catch 0;
+            const _c3 = page_ptr.endpoint.sendCommand(target_sid, "Fetch.continueRequest", pbuf.items, fbuf) catch 0;
             * = _c3;
         }
     }
@@ -3267,9 +3276,20 @@ pub struct Page {
 
         if (!_.fetch_enabled && _.endpoint.state == CdpConnectionState.Connected) {
             _.fetch_enabled = true;
-            _.endpoint.onEvent("Fetch.requestPaused", _.session_id, Page.onFetchRequestPaused, unsafe { @intFromPtr(_) }) catch {};
+            const self_ctx = unsafe { @intFromPtr(_) };
+            _.endpoint.onEvent("Fetch.requestPaused", _.session_id, Page.onFetchRequestPaused, self_ctx) catch {};
             const _fen = _.sendCdp("Fetch.enable", "{\"patterns\":[{\"urlPattern\":\"*\"}]}") catch "";
             * = _fen;
+            for (w of _.workers_list.items) {
+                if (w.session_id.len > 0) {
+                    _.endpoint.onEvent("Fetch.requestPaused", w.session_id, Page.onFetchRequestPaused, self_ctx) catch {};
+                    if (_.endpoint.transport_fn != null) {
+                        let wfbuf: [512]u8 = undefined;
+                        const _wfen = _.endpoint.sendCommand(w.session_id, "Fetch.enable", "{\"patterns\":[{\"urlPattern\":\"*\"}]}", &wfbuf) catch 0;
+                        * = _wfen;
+                    }
+                }
+            }
         }
     }
 
