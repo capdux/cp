@@ -3318,12 +3318,49 @@ pub struct Locator {
         }
 
         if (backend_id != 0) {
-            let ax_fbuf: [256]u8 = undefined;
-            if (ax_cid := _.endpoint.sendCommand(_.session_id, "Accessibility.getFullAXTree", "{}", &ax_fbuf) catch null) {
+            let ax_params_buf: [256]u8 = undefined;
+            const ax_params: []const u8 = if (_.frame_id_len > 0)
+                (std.fmt.bufPrint(&ax_params_buf, "{{\"frameId\":\"{s}\"}}", .{_.frame_id_buf[0.._.frame_id_len]}) catch "{}")
+            else
+                "{}";
+            let ax_fbuf: [512]u8 = undefined;
+            if (ax_cid := _.endpoint.sendCommand(_.session_id, "Accessibility.getFullAXTree", ax_params, &ax_fbuf) catch null) {
                 if (ax_resp := _.endpoint.takeResponse(ax_cid)) {
                     if (!ax_resp.is_error) {
                         if (nodes_arr := CdpFrameScanner.extractTopLevelField(ax_resp.result_json, "nodes", false)) {
                             parseCdpAxNodesIntoSnapshot(alloc, &snap, nodes_arr, backend_id)?;
+                        }
+                    }
+                }
+            }
+            // If element resides in a child frame reached via FrameLocator (enter-frame), probe child frameIds
+            if (snap.count() == 0 && _.frame_id_len == 0 && std.mem.indexOf(u8, sel, "enter-frame") != null) {
+                let ft_fbuf: [256]u8 = undefined;
+                if (ft_cid := _.endpoint.sendCommand(_.session_id, "Page.getFrameTree", "{}", &ft_fbuf) catch null) {
+                    if (ft_resp := _.endpoint.takeResponse(ft_cid)) {
+                        if (!ft_resp.is_error) {
+                            const ft_json = ft_resp.result_json;
+                            let scan: usize = 0;
+                            while (scan < ft_json.len && snap.count() == 0) {
+                                const id_key = std.mem.indexOfPos(u8, ft_json, scan, "\"id\":\"") orelse break;
+                                const v_start = id_key + 6;
+                                const v_end = std.mem.indexOfScalarPos(u8, ft_json, v_start, '"') orelse break;
+                                scan = v_end + 1;
+                                const cand_fid = ft_json[v_start..v_end];
+                                if (cand_fid.len == 0) continue;
+                                let c_pbuf: [256]u8 = undefined;
+                                const c_params = std.fmt.bufPrint(&c_pbuf, "{{\"frameId\":\"{s}\"}}", .{cand_fid}) catch continue;
+                                let c_fbuf: [512]u8 = undefined;
+                                if (c_cid := _.endpoint.sendCommand(_.session_id, "Accessibility.getFullAXTree", c_params, &c_fbuf) catch null) {
+                                    if (c_resp := _.endpoint.takeResponse(c_cid)) {
+                                        if (!c_resp.is_error) {
+                                            if (c_nodes := CdpFrameScanner.extractTopLevelField(c_resp.result_json, "nodes", false)) {
+                                                parseCdpAxNodesIntoSnapshot(alloc, &snap, c_nodes, backend_id)?;
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -3679,10 +3716,18 @@ pub struct LocatorAssertions {
         const exp = std.mem.trim(u8, exp_raw, " \t\r");
         if (exp.len == 0) return true;
         if (std.mem.eql(u8, act, exp) || std.mem.indexOf(u8, act, exp) != null) return true;
-        // Support regex token `/pattern/flags` inside expected line (e.g. `- heading /Hello \d+/i`)
-        if (slash1 := std.mem.indexOfScalar(u8, exp, '/')) {
+        // Support regex token `/pattern/flags` inside expected line (e.g. `- heading /Hello \d+/i`, `- /url: /example\.com/`)
+        let search_start: usize = 0;
+        if (std.mem.startsWith(u8, exp, "- /")) {
+            if (colon_sp := std.mem.indexOf(u8, exp, ": ")) {
+                search_start = colon_sp + 2;
+            } else {
+                return false;
+            }
+        }
+        if (slash1 := std.mem.indexOfScalarPos(u8, exp, search_start, '/')) {
             if (slash2 := std.mem.lastIndexOfScalar(u8, exp, '/')) {
-                if (slash2 > slash1) {
+                if (slash2 > slash1 && (slash1 == search_start || exp[slash1 - 1] == ' ')) {
                     const pat = exp[slash1 + 1 .. slash2];
                     let fl_end: usize = slash2 + 1;
                     while (fl_end < exp.len) : (fl_end += 1) {

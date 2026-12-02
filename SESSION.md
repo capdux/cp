@@ -8409,3 +8409,8 @@
 - **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-02 23:20:46` | 状态：`pending` | 结单：`进行中`
 - **报错/需求摘要**：packages/playwright/src/locator.cp:2027 dispatchMouse() ignores opts.timeout_ms and lib/cdp/transport.cp:306 recvTextFrame() blocks indefinitely on std.c.recv() without poll/timeout when Input.dispatchMouseEvent triggers window.alert(), hanging forever instead of returning PlaywrightError.Timeout.
 - **结单与处理汇报**：(处理中/未填写结单备注)
+
+### 2026-12-02（下游工单全量补录：`task-capsurf-20261202-pw-aria-snapshot-gaps`）[ticket:task-capsurf-20261202-pw-aria-snapshot-gaps]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-02 23:33:00` | 状态：`resolved` | 结单：`2026-12-02T23:34:52`
+- **报错/需求摘要**：cap:pw (packages/playwright/src/locator.cp) 两处 ariaSnapshot 缺口: 1) LocatorAssertions.matchesAriaLine(L3683) 用 indexOfScalar(exp, '/') 会误匹配 '- /url:' 中的 '/', 应仅在 ': ' 之后的值部分匹配 /regex/; 2) Locator.ariaSnapshot(L3322) 调 Accessibility.getFullAXTree 固定传 '{}', 未在 _.frame_id_len > 0 时传入 frameId (且 FrameLocator.locator 未携带 frame_id), 导致 iframe/frameset 子帧无法提取 AXTree。
+- **结单与处理汇报**：已修复 packages/playwright/src/locator.cp 两处 ariaSnapshot 缺口：(1) LocatorAssertions.matchesAriaLine 对 '- /' 开头的属性行（如 '- /url:'、'- /placeholder:'）仅在 ': ' 之后的值部分检索 /regex/（并要求 '/' 位于值首或空格后，避免误匹配属性名中的 '/' 或 URL 中的 '//'）；(2) Locator.ariaSnapshot 在 _.frame_id_len > 0 时向 Accessibility.getFullAXTree 传入 {"frameId": ...}，并对 FrameLocator (enter-frame) 子帧自动通过 Page.getFrameTree 探测子帧 frameId 拉取对应 AXTree；Chromium 真机验证（Frame.locator + FrameLocator.locator + /url: regex 断言）+ testCapPlaywright.cp 24/24 全通过。
