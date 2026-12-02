@@ -79,6 +79,8 @@ export {
 export {
     WaitForState,
     WaitForOptions,
+    AbortSignal,
+    WaitForFunctionOptions,
     StrictOptions,
     ByRoleOptions,
     LocatorOptions,

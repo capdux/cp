@@ -228,6 +228,45 @@ pub struct WaitForOptions {
     pub strict: bool = true,
 }
 
+pub struct AbortSignal {
+    aborted_flag: std.atomic.Value(bool) = std.atomic.Value(bool).init(false),
+    reason_buf: [256]u8 = undefined,
+    reason_len: usize = 0,
+
+    pub static fn init(): AbortSignal {
+        return AbortSignal{};
+    }
+
+    pub static fn aborted(msg: []const u8): AbortSignal {
+        let s = AbortSignal{};
+        s.abort(msg);
+        return s;
+    }
+
+    pub fn abort(*_, msg: []const u8) {
+        const n = if (msg.len <= _.reason_buf.len) msg.len else _.reason_buf.len;
+        if (n > 0) @memcpy(_.reason_buf[0..n], msg[0..n]);
+        _.reason_len = n;
+        _.aborted_flag.store(true, .release);
+    }
+
+    pub fn isAborted(): bool {
+        return _.aborted_flag.load(.acquire);
+    }
+
+    pub fn reason(): []const u8 {
+        if (_.reason_len == 0) return "Aborted";
+        return _.reason_buf[0.._.reason_len];
+    }
+}
+
+pub struct WaitForFunctionOptions {
+    pub timeout_ms: u32 = 30000,
+    pub polling_ms: u32 = 25,
+    pub strict: bool = true,
+    pub signal: (*AbortSignal)? = null,
+}
+
 pub struct StrictOptions {
     pub strict: bool = false,
     pub timeout_ms: u32 = 30000,
@@ -2962,20 +3001,39 @@ pub struct Locator {
     }
 
     pub fn waitForFunction(expr: []const u8, timeout_ms: u32): ([]const u8)!PlaywrightError {
+        return _.waitForFunctionWithOptions(expr, WaitForFunctionOptions{ timeout_ms: timeout_ms });
+    }
+
+    pub fn waitForFunctionWithOptions(expr: []const u8, opts: WaitForFunctionOptions): ([]const u8)!PlaywrightError {
+        if (sig := opts.signal) {
+            if (sig.isAborted()) return PlaywrightError.Aborted;
+        }
         if (_.selector_len == 0) return PlaywrightError.InvalidSelector;
         if (_.endpoint.state != CdpConnectionState.Connected) return PlaywrightError.NotConnected;
         const alloc = std.heap.page_allocator;
         let action_buf: std.ArrayList(u8) = .empty;
         defer action_buf.deinit(alloc);
-        action_buf.appendSlice(alloc, "return (async () => { if (!el) return '__PW_WAIT_FALSE__'; const __fn = (") catch return PlaywrightError.OutOfMemory;
+        if (opts.strict) {
+            action_buf.appendSlice(alloc, "return (async () => { if (__els.length > 1) return '__PW_STRICT_VIOLATION__'; if (!el) return '__PW_WAIT_FALSE__'; const __fn = (") catch return PlaywrightError.OutOfMemory;
+        } else {
+            action_buf.appendSlice(alloc, "return (async () => { if (!el) return '__PW_WAIT_FALSE__'; const __fn = (") catch return PlaywrightError.OutOfMemory;
+        }
         action_buf.appendSlice(alloc, expr) catch return PlaywrightError.OutOfMemory;
         action_buf.appendSlice(alloc, "); const __v = await (typeof __fn === 'function' ? __fn(el) : __fn); if (!__v) return '__PW_WAIT_FALSE__'; return typeof __v === 'string' ? __v : JSON.stringify(__v); })();") catch return PlaywrightError.OutOfMemory;
 
+        const poll_step: u32 = if (opts.polling_ms > 0) opts.polling_ms else 25;
         let elapsed_ms: u32 = 0;
         while (true) {
+            if (sig := opts.signal) {
+                if (sig.isAborted()) return PlaywrightError.Aborted;
+            }
             const res = _.evalSelectorAction(action_buf.items)?;
             if (result_obj := CdpFrameScanner.extractTopLevelField(res, "result", false)) {
                 if (val := CdpFrameScanner.extractTopLevelField(result_obj, "value", true)) {
+                    if (std.mem.eql(u8, val, "__PW_STRICT_VIOLATION__")) {
+                        _.enforceStrict()?;
+                        return PlaywrightError.ProtocolError;
+                    }
                     if (!std.mem.eql(u8, val, "__PW_WAIT_FALSE__")) return val;
                 } else if (raw_val := CdpFrameScanner.extractTopLevelField(result_obj, "value", false)) {
                     if (!std.mem.eql(u8, raw_val, "false") && !std.mem.eql(u8, raw_val, "null") && !std.mem.eql(u8, raw_val, "0")) {
@@ -2983,11 +3041,14 @@ pub struct Locator {
                     }
                 }
             }
-            if (elapsed_ms >= timeout_ms || _.endpoint.transport_fn == null) {
+            if (sig := opts.signal) {
+                if (sig.isAborted()) return PlaywrightError.Aborted;
+            }
+            if (elapsed_ms >= opts.timeout_ms || _.endpoint.transport_fn == null) {
                 return PlaywrightError.Timeout;
             }
-            const rem = timeout_ms - elapsed_ms;
-            const step: u32 = if (rem < 25) rem else 25;
+            const rem = opts.timeout_ms - elapsed_ms;
+            const step: u32 = if (rem < poll_step) rem else poll_step;
             sleepMs(step);
             elapsed_ms += step;
         }

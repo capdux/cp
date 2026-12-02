@@ -506,6 +506,23 @@ pub struct ElementHandle {
         return _.handle.evaluateHandle(fn_expr);
     }
 
+    pub fn toString(alloc: std.mem.Allocator): ([]u8)!PlaywrightError {
+        if (_.handle.disposed || _.handle.object_id_len == 0 || _.handle.endpoint.transport_fn == null || _.handle.endpoint.total_received == 0) {
+            return _.handle.toString(alloc);
+        }
+        const preview = _.handle.evaluate(
+            alloc,
+            "el => { if (!el) return 'JSHandle@node'; if (el.nodeType === 1) { const tag = (el.nodeName || '').toLowerCase(); const voids = {area:1,base:1,br:1,col:1,command:1,embed:1,hr:1,img:1,input:1,keygen:1,link:1,meta:1,param:1,source:1,track:1,wbr:1}; let attrs = ''; if (el.attributes) { for (let i = 0; i < el.attributes.length; i++) { const a = el.attributes[i]; let v = a.value || ''; if (v.length > 50) v = v.slice(0, 49) + '\\u2026'; attrs += ' ' + a.name + '=\"' + v + '\"'; } } if (!el.childNodes || el.childNodes.length === 0) { return 'JSHandle@<' + tag + attrs + (voids[tag] ? '/>' : '></' + tag + '>'); } if (el.childNodes.length === 1 && el.childNodes[0].nodeType === 3) { let t = el.childNodes[0].nodeValue || ''; if (t.length > 50) t = t.slice(0, 49) + '\\u2026'; return 'JSHandle@<' + tag + attrs + '>' + t + '</' + tag + '>'; } return 'JSHandle@<' + tag + attrs + '>\\u2026</' + tag + '>'; } if (el.nodeType === 3) return 'JSHandle@#text'; if (el.nodeType === 9) return 'JSHandle@#document'; return 'JSHandle@' + (el.nodeName || 'node'); }",
+        ) catch {
+            return _.handle.toString(alloc);
+        };
+        if (preview.len == 0) {
+            alloc.free(preview);
+            return _.handle.toString(alloc);
+        }
+        return preview;
+    }
+
     pub fn textContent(alloc: std.mem.Allocator): ([]u8)!PlaywrightError {
         return _.handle.evaluate(alloc, "el => el.textContent || ''");
     }

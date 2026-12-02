@@ -22,6 +22,7 @@ pub err PlaywrightError {
     ProtocolError,
     BufferTooSmall,
     RouteAlreadyHandled,
+    Aborted,
     OutOfMemory,
 }
 
