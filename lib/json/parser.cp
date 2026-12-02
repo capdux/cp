@@ -306,7 +306,7 @@ struct StrictJsonValidator {
         }
     }
 
-    fn validateValue(*_): ! {
+    fn validateValue(*_): void!anyerror {
         _.skipWs();
         if (_.pos >= _.src.len) return err.UnexpectedEof;
         const ch = _.src[_.pos];
@@ -579,7 +579,7 @@ pub struct JsonParser {
         pos = v.pos;
     }
 
-    pub fn parseValue(*_): JsonValue! {
+    pub fn parseValue(*_): JsonValue!anyerror {
         skipWhitespace();
         if (pos >= src.len) return err.UnexpectedEof;
         const ch = src[pos];
@@ -748,7 +748,7 @@ pub struct JsonParser {
     }
 }
 
-pub fn fastParseType(comptime T: type, allocator: std.mem.Allocator, src: []const u8, pos: *usize, depth: usize): T! {
+pub fn fastParseType(comptime T: type, allocator: std.mem.Allocator, src: []const u8, pos: *usize, depth: usize): T!anyerror {
     pos.* += FastJsonScanner.skipWhitespace(src[pos.*..]);
     if (pos.* >= src.len) return err.UnexpectedEof;
 
