@@ -27,7 +27,7 @@ export {
     reconstructNew,
     formatUnifiedDiff,
 } from "./linediff.cp";
-export const MyersOpKind = linediffMod.DiffOpKind;
+pub const MyersOpKind = linediffMod.DiffOpKind;
 
 export {
     DiffLine,
@@ -35,5 +35,5 @@ export {
     summarize,
     formatUnified,
 } from "./unified.cp";
-export const UnifiedOpKind = unifiedMod.DiffOpKind;
-export const unifiedDiffLines = unifiedMod.diffLines;
+pub const UnifiedOpKind = unifiedMod.DiffOpKind;
+pub const unifiedDiffLines = unifiedMod.diffLines;

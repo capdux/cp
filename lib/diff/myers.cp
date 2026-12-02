@@ -222,12 +222,6 @@ fn diffTokenSlices(alloc: std.mem.Allocator, old_tokens: []const string, new_tok
         while (d <= max_d) {
             const d_s: isize = isize(d);
             const neg_d: isize = 0 - d_s;
-            trace_starts.append(alloc, trace.items.len) catch return DiffError.OutOfMemory;
-            let tk: isize = neg_d;
-            while (tk <= d_s) {
-                trace.append(alloc, v[usize(offset + tk)]) catch return DiffError.OutOfMemory;
-                tk += 2;
-            }
 
             let k: isize = neg_d;
             while (k <= d_s) {
@@ -260,6 +254,14 @@ fn diffTokenSlices(alloc: std.mem.Allocator, old_tokens: []const string, new_tok
 
             if (found) {
                 break;
+            }
+
+            // Snapshot completed step `d` (diagonals -d, -d+2, ..., +d) for backtracking step d+1
+            trace_starts.append(alloc, trace.items.len) catch return DiffError.OutOfMemory;
+            let tk: isize = neg_d;
+            while (tk <= d_s) {
+                trace.append(alloc, v[usize(offset + tk)]) catch return DiffError.OutOfMemory;
+                tk += 2;
             }
             d += 1;
         }
@@ -295,9 +297,6 @@ fn diffTokenSlices(alloc: std.mem.Allocator, old_tokens: []const string, new_tok
             let bd: isize = isize(found_d);
 
             while (bd >= 0) {
-                const ubd = usize(bd);
-                const snap_start = trace_starts.items[ubd];
-
                 if (bd == 0) {
                     while (cx > 0 && cy > 0) {
                         cx -= 1;
@@ -314,15 +313,17 @@ fn diffTokenSlices(alloc: std.mem.Allocator, old_tokens: []const string, new_tok
                     break;
                 }
 
+                const prev_d: isize = bd - 1;
+                const snap_start = trace_starts.items[usize(prev_d)];
                 const k = cx - cy;
-                const prev_left = if (k == -bd) 0 else trace.items[snap_start + usize((k - 1 + bd) / 2)];
-                const prev_right = if (k == bd) 0 else trace.items[snap_start + usize((k + 1 + bd) / 2)];
+                const prev_left = if (k == -bd) 0 else trace.items[snap_start + usize(@divTrunc(k - 1 + prev_d, 2))];
+                const prev_right = if (k == bd) 0 else trace.items[snap_start + usize(@divTrunc(k + 1 + prev_d, 2))];
                 const go_down = (k == -bd) || (k != bd && prev_left < prev_right);
                 const prev_k = if (go_down) k + 1 else k - 1;
-                const prev_x = trace.items[snap_start + usize((prev_k + bd) / 2)];
+                const prev_x = trace.items[snap_start + usize(@divTrunc(prev_k + prev_d, 2))];
                 const prev_y = prev_x - prev_k;
 
-                while (cx > prev_x && cy > prev_y) {
+                while (cx > prev_x && cy > prev_y && cx > 0 && cy > 0) {
                     cx -= 1;
                     cy -= 1;
                     const ux = usize(cx);
@@ -335,7 +336,7 @@ fn diffTokenSlices(alloc: std.mem.Allocator, old_tokens: []const string, new_tok
                     }) catch return DiffError.OutOfMemory;
                 }
 
-                if (cx == prev_x) {
+                if (cx == prev_x && cy > 0) {
                     cy -= 1;
                     const uy = usize(cy);
                     rev_edits.append(alloc, DiffEdit{
@@ -344,7 +345,7 @@ fn diffTokenSlices(alloc: std.mem.Allocator, old_tokens: []const string, new_tok
                         old_line: 0,
                         new_line: prefix + uy + 1,
                     }) catch return DiffError.OutOfMemory;
-                } else {
+                } else if (cx > 0) {
                     cx -= 1;
                     const ux = usize(cx);
                     rev_edits.append(alloc, DiffEdit{

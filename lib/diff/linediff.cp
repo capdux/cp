@@ -3,20 +3,20 @@ const std = @import("std");
 
 type StrSlice = []const u8;
 
-export enum DiffOpKind {
+pub enum DiffOpKind {
     Equal,
     Insert,
     Delete,
 }
 
-export struct DiffOp {
+pub struct DiffOp {
     kind: DiffOpKind,
     line: []const u8,
     old_line_no: usize?,
     new_line_no: usize?,
 }
 
-export struct DiffResult {
+pub struct DiffResult {
     ops: []DiffOp,
     added: usize,
     deleted: usize,
@@ -56,7 +56,7 @@ fn traceAt(trace: []const isize, d: usize, k: isize): isize {
     return trace[base + rel];
 }
 
-export fn diffLines(alloc: std.mem.Allocator, old_text: []const u8, new_text: []const u8): !DiffResult {
+pub fn diffLines(alloc: std.mem.Allocator, old_text: []const u8, new_text: []const u8): !DiffResult {
     const old_lines = try splitLines(alloc, old_text);
     defer alloc.free(old_lines);
     const new_lines = try splitLines(alloc, new_text);
@@ -266,7 +266,7 @@ export fn diffLines(alloc: std.mem.Allocator, old_text: []const u8, new_text: []
     };
 }
 
-export fn reconstructNew(alloc: std.mem.Allocator, ops: []const DiffOp): ![]u8 {
+pub fn reconstructNew(alloc: std.mem.Allocator, ops: []const DiffOp): ![]u8 {
     let out = std.ArrayList(u8).empty;
     errdefer out.deinit(alloc);
 
@@ -289,7 +289,7 @@ struct HunkRange {
     end: usize,
 }
 
-export fn formatUnifiedDiff(
+pub fn formatUnifiedDiff(
     alloc: std.mem.Allocator,
     old_name: []const u8,
     new_name: []const u8,

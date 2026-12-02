@@ -13,12 +13,20 @@ fn fillCsprng(buf: []u8) {
     * = std.os.linux.getrandom(buf.ptr, buf.len, 0);
 }
 
+const UlidTimespec = extern struct {
+    tv_sec: isize = 0,
+    tv_nsec: isize = 0,
+};
+
 fn currentUnixMs(): u64 {
-    const ms = std.time.milliTimestamp();
-    if (ms < 0) {
+    let ts = UlidTimespec{};
+    const ts_ptr: *std.c.timespec = unsafe { @ptrCast(&ts) };
+    if (std.c.clock_gettime(std.c.CLOCK.REALTIME, ts_ptr) != 0) {
         return 0;
     }
-    return ms as u64;
+    const sec_u: u64 = if (ts.tv_sec > 0) (ts.tv_sec as u64) else 0;
+    const nsec_u: u64 = if (ts.tv_nsec > 0) (ts.tv_nsec as u64) else 0;
+    return sec_u * 1000 + (nsec_u / 1_000_000);
 }
 
 fn increment80BitBe(ent: *[10]u8): bool {
