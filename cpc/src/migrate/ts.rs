@@ -697,6 +697,11 @@ fn map_ts_type(raw: &str, todo_count: &mut usize) -> String {
         };
     }
 
+    // TS function types `(...) => Ret` -> `auto` (callable in CP sema & Zig anytype)
+    if t.contains("=>") && t.starts_with('(') {
+        return "auto".to_string();
+    }
+
     // Complex TS type-level constructs (conditional, mapped, function, intersection, inline object)
     if is_complex_ts_type(&t) {
         *todo_count += 1;
@@ -1003,12 +1008,66 @@ fn convert_ts_params(
             continue;
         }
 
-        // Split default value `=` at top level
+        // Split default value `=` at top level (ignoring `=>`, `==`, `!=`, `<=`, `>=`)
         let mut default_val: Option<String> = None;
-        let eq_parts = split_top_level(&p, '=');
-        let head = if eq_parts.len() >= 2 {
-            default_val = Some(eq_parts[1..].join(" = "));
-            eq_parts[0].trim().to_string()
+        let eq_pos = {
+            let pb = p.as_bytes();
+            let mut d_p = 0i32;
+            let mut d_b = 0i32;
+            let mut d_c = 0i32;
+            let mut d_a = 0i32;
+            let mut in_sq = false;
+            let mut in_dq = false;
+            let mut in_bt = false;
+            let mut found = None;
+            let mut k = 0usize;
+            while k < pb.len() {
+                let c = pb[k];
+                if in_sq || in_dq || in_bt {
+                    if c == b'\\' && k + 1 < pb.len() {
+                        k += 2;
+                        continue;
+                    }
+                    if (in_sq && c == b'\'') || (in_dq && c == b'"') || (in_bt && c == b'`') {
+                        in_sq = false;
+                        in_dq = false;
+                        in_bt = false;
+                    }
+                    k += 1;
+                    continue;
+                }
+                match c {
+                    b'\'' => in_sq = true,
+                    b'"' => in_dq = true,
+                    b'`' => in_bt = true,
+                    b'(' => d_p += 1,
+                    b')' => d_p -= 1,
+                    b'[' => d_b += 1,
+                    b']' => d_b -= 1,
+                    b'{' => d_c += 1,
+                    b'}' => d_c -= 1,
+                    b'<' => d_a += 1,
+                    b'>' if d_a > 0 => d_a -= 1,
+                    b'=' if d_p == 0 && d_b == 0 && d_c == 0 && d_a == 0 => {
+                        let next_c = pb.get(k + 1).copied();
+                        let prev_c = if k > 0 { Some(pb[k - 1]) } else { None };
+                        if next_c != Some(b'>')
+                            && next_c != Some(b'=')
+                            && !matches!(prev_c, Some(b'=') | Some(b'!') | Some(b'<') | Some(b'>'))
+                        {
+                            found = Some(k);
+                            break;
+                        }
+                    }
+                    _ => {}
+                }
+                k += 1;
+            }
+            found
+        };
+        let head = if let Some(ep) = eq_pos {
+            default_val = Some(p[ep + 1..].trim().to_string());
+            p[..ep].trim().to_string()
         } else {
             p
         };

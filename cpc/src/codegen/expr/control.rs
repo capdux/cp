@@ -222,6 +222,16 @@ impl Codegen {
                         }
                     }
                     if self.is_state_machine {
+                        let is_local_or_non_async_ident = match &*call.callee {
+                            Expr::Ident(id) => {
+                                self.locals.contains_key(&id.sym)
+                                    || !self.fn_sigs.get(&id.sym).map_or(false, |f| f.is_async)
+                            }
+                            _ => false,
+                        };
+                        if is_local_or_non_async_ident {
+                            return self.generate_expr(inner);
+                        }
                         let (callee_init, callee_fn) = match &*call.callee {
                             Expr::Ident(id) => (id.sym.clone(), id.sym.clone()),
                             Expr::Member(mem) => {
