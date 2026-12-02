@@ -1531,8 +1531,24 @@ impl Analyzer {
         }
     }
 
+    pub(super) fn hoist_inner_funcs(&mut self, stmts: &[Stmt]) {
+        for stmt in stmts {
+            if let Stmt::Func(f) = stmt {
+                let params = f.params.iter().map(|p| p.ty.clone()).collect();
+                let kind = SymbolKind::Func {
+                    params,
+                    ret: f.return_type.clone(),
+                    is_async: f.is_async,
+                    is_unsafe: f.is_unsafe,
+                };
+                let _ = self.define(f.ident.sym.clone(), kind, f.ident.span);
+            }
+        }
+    }
+
     pub(super) fn analyze_block(&mut self, block: &BlockStmt) -> SemaResult<()> {
         self.enter_scope();
+        self.hoist_inner_funcs(&block.body);
         for stmt in &block.body {
             if let Err(e) = self.analyze_stmt(stmt) {
                 self.errors.push(e);

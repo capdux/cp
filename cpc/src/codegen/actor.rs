@@ -1174,7 +1174,14 @@ impl Codegen {
                 }
             }
             for stmt in &func.body.body {
-                self.generate_stmt(stmt);
+                if matches!(stmt, Stmt::Func(_)) {
+                    self.generate_stmt(stmt);
+                }
+            }
+            for stmt in &func.body.body {
+                if !matches!(stmt, Stmt::Func(_)) {
+                    self.generate_stmt(stmt);
+                }
             }
             self.param_shadow_renames.clear();
             if is_fn_arena {

@@ -1229,26 +1229,54 @@ impl Codegen {
                 self.output.push('\n');
             }
             if self.is_brief_mode {
+                let mut declared_top_level: HashSet<String> = HashSet::new();
                 let mut import_placeholders: Vec<String> = Vec::new();
                 for item in &module.body {
-                    if let ModuleItem::Import(imp) = item {
-                        if imp.source == "cap:test" || imp.source == "cap:io" {
-                            continue;
+                    match item {
+                        ModuleItem::Import(imp) => {
+                            if imp.source == "cap:test" || imp.source == "cap:io" {
+                                continue;
+                            }
+                            for s in &imp.specifiers {
+                                import_placeholders.push(s.local.sym.clone());
+                            }
                         }
-                        if let Some(def) = &imp.default_specifier {
-                            import_placeholders.push(def.sym.clone());
+                        ModuleItem::Stmt(Stmt::Var(v)) => {
+                            if let Pattern::Ident(id) = &v.pat {
+                                declared_top_level.insert(id.sym.clone());
+                            }
                         }
-                        for s in &imp.specifiers {
-                            import_placeholders.push(s.local.sym.clone());
+                        ModuleItem::Decl(Decl::Func(f)) => {
+                            declared_top_level.insert(f.ident.sym.clone());
                         }
+                        ModuleItem::Decl(Decl::Class(c)) => {
+                            declared_top_level.insert(c.ident.sym.clone());
+                        }
+                        ModuleItem::Decl(Decl::Enum(e)) => {
+                            declared_top_level.insert(e.ident.sym.clone());
+                        }
+                        ModuleItem::Decl(Decl::Trait(t)) => {
+                            declared_top_level.insert(t.ident.sym.clone());
+                        }
+                        ModuleItem::Decl(Decl::TypeAlias(ta)) => {
+                            declared_top_level.insert(ta.ident.sym.clone());
+                        }
+                        ModuleItem::Decl(Decl::ErrorSet(es)) => {
+                            declared_top_level.insert(es.ident.sym.clone());
+                        }
+                        _ => {}
                     }
                 }
                 let mut emitted_placeholders: HashSet<String> = HashSet::new();
                 for sym in import_placeholders {
-                    if matches!(sym.as_str(), "std" | "test" | "expect_eq" | "print" | "println" | "JSON" | "Map" | "Set" | "Error" | "RegExp") {
+                    if matches!(
+                        sym.as_str(),
+                        "std" | "test" | "expect_eq" | "print" | "println" | "JSON" | "Map" | "Set" | "Error" | "RegExp"
+                    ) {
                         continue;
                     }
-                    if !self.fn_sigs.contains_key(&sym)
+                    if !declared_top_level.contains(&sym)
+                        && !self.fn_sigs.contains_key(&sym)
                         && !self.class_defs.contains_key(&sym)
                         && !self.enum_defs.contains_key(&sym)
                         && !self.trait_defs.contains_key(&sym)

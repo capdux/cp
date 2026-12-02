@@ -522,6 +522,7 @@ impl Analyzer {
                     let _ = self.define(p.ident.sym.clone(), p_kind.clone(), p.ident.span);
                     self.symbol_map.insert(p.ident.span, p_kind);
                 }
+                self.hoist_inner_funcs(&f.body.body);
                 for stmt in &f.body.body {
                     if let Err(e) = self.analyze_stmt(stmt) {
                         self.errors.push(e);

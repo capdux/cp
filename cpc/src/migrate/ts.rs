@@ -6497,6 +6497,22 @@ pub fn transpile_ts_to_cp(
         if brace_depth == 0 && conv.contains("await") {
             conv = crate::migrate::ts_test::strip_await_keyword(&conv);
         }
+        // TypedArray / Buffer / Array instances are mutated via `buf[0] = ...` in JS/TS -> use `let`
+        if conv.starts_with("const ")
+            && (conv.contains("Uint8Array.init(")
+                || conv.contains("Int8Array.init(")
+                || conv.contains("Uint16Array.init(")
+                || conv.contains("Int16Array.init(")
+                || conv.contains("Uint32Array.init(")
+                || conv.contains("Int32Array.init(")
+                || conv.contains("Float32Array.init(")
+                || conv.contains("Float64Array.init(")
+                || conv.contains("Array.init(")
+                || conv.contains("Buffer.alloc(")
+                || conv.contains("Buffer.from("))
+        {
+            conv = format!("let {}", &conv[6..]);
+        }
         let (dp, db) = count_parens_brackets(&conv);
         paren_depth = (paren_depth + dp).max(0);
         bracket_depth = (bracket_depth + db).max(0);
@@ -6791,6 +6807,58 @@ pub fn transpile_ts_to_cp(
         "btoa",
         "structuredClone",
         "queueMicrotask",
+        "getComputedStyle",
+        "URLPattern",
+        "__filename",
+        "__dirname",
+        "require",
+        "module",
+        "exports",
+        "Headers",
+        "Request",
+        "Response",
+        "FormData",
+        "Blob",
+        "File",
+        "WebSocket",
+        "EventSource",
+        "ReadableStream",
+        "WritableStream",
+        "TransformStream",
+        "CustomEvent",
+        "Event",
+        "DOMParser",
+        "MutationObserver",
+        "ResizeObserver",
+        "IntersectionObserver",
+        "requestAnimationFrame",
+        "cancelAnimationFrame",
+        "localStorage",
+        "sessionStorage",
+        "location",
+        "history",
+        "screen",
+        "devicePixelRatio",
+        "alert",
+        "confirm",
+        "prompt",
+        "XMLHttpRequest",
+        "Worker",
+        "SharedWorker",
+        "ServiceWorker",
+        "MessageChannel",
+        "BroadcastChannel",
+        "AbortSignal",
+        "CompressionStream",
+        "DecompressionStream",
+        "TextDecoderStream",
+        "TextEncoderStream",
+        "Intl",
+        "Reflect",
+        "Atomics",
+        "SharedArrayBuffer",
+        "FinalizationRegistry",
+        "WeakRef",
     ];
     for &g in JS_GLOBALS {
         if !out.contains(g) {

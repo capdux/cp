@@ -296,6 +296,7 @@ impl Analyzer {
                     self.symbol_map.insert(p.ident.span, p_kind);
                 }
                 self.fn_param_vars.push(ro_params);
+                self.hoist_inner_funcs(&f.body.body);
                 for stmt in &f.body.body {
                     if let Err(e) = self.analyze_stmt(stmt) {
                         self.errors.push(e);
