@@ -104,6 +104,8 @@ pub struct CdpEndpoint {
     transport_ctx: usize = 0,
     pub total_sent: u64 = 0,
     pub total_received: u64 = 0,
+    pub command_timeout_ms: u32 = 0,
+    pub last_timed_out: bool = false,
 
     pub static fn init(alloc: std.mem.Allocator): CdpEndpoint {
         return CdpEndpoint{
@@ -279,6 +281,7 @@ pub struct CdpEndpoint {
             response: .{},
         }) catch return CdpError.OutOfMemory;
 
+        _.last_timed_out = false;
         if (send_fn := _.transport_fn) {
             const ok = send_fn(_.transport_ctx, out_buf[0..n]);
             if (!ok) {

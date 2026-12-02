@@ -2025,6 +2025,10 @@ pub struct Locator {
     }
 
     fn dispatchMouse(event_type: []const u8, x: f64, y: f64, button: []const u8, click_count: i32): void!PlaywrightError {
+        return _.dispatchMouseWithTimeout(event_type, x, y, button, click_count, _.default_timeout_ms);
+    }
+
+    fn dispatchMouseWithTimeout(event_type: []const u8, x: f64, y: f64, button: []const u8, click_count: i32, timeout_ms: u32): void!PlaywrightError {
         let params_buf: [256]u8 = undefined;
         let frame_buf: [512]u8 = undefined;
         const req = InputDomain.dispatchMouseEvent(
@@ -2039,7 +2043,13 @@ pub struct Locator {
             },
             &params_buf,
         ) catch return PlaywrightError.BufferTooSmall;
+        const prev_timeout = _.endpoint.command_timeout_ms;
+        _.endpoint.command_timeout_ms = timeout_ms;
+        defer _.endpoint.command_timeout_ms = prev_timeout;
         const cmd_id = _.endpoint.sendCommand(_.session_id, req.method, req.params_json, &frame_buf) catch return PlaywrightError.ProtocolError;
+        if (_.endpoint.last_timed_out) {
+            return PlaywrightError.Timeout;
+        }
         if (_.endpoint.transport_fn != null && _.endpoint.total_received > 0) {
             if (_.endpoint.takeResponse(cmd_id) == null) {
                 return PlaywrightError.Timeout;
@@ -3232,9 +3242,9 @@ pub struct Locator {
                     (if (opts.position_y >= 0.0) report.box.y + opts.position_y else report.box.centerY())
                 else
                     (if (opts.position_y >= 0.0) opts.position_y else 0.0);
-                _.dispatchMouse("mouseMoved", cx, cy, "none", 0)?;
-                _.dispatchMouse("mousePressed", cx, cy, "left", 1)?;
-                _.dispatchMouse("mouseReleased", cx, cy, "left", 1)?;
+                _.dispatchMouseWithTimeout("mouseMoved", cx, cy, "none", 0, opts.timeout_ms)?;
+                _.dispatchMouseWithTimeout("mousePressed", cx, cy, "left", 1, opts.timeout_ms)?;
+                _.dispatchMouseWithTimeout("mouseReleased", cx, cy, "left", 1, opts.timeout_ms)?;
             } else {
                 * = _.evalSelectorAction("if (!el) return false; el.click(); return true;")?;
             }

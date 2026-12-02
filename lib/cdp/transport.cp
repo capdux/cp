@@ -293,9 +293,25 @@ pub struct CdpNativeWsTransport {
         return cdpSendAll(_.fd, frame);
     }
 
-    fn recvExact(dst: []u8): bool {
+    fn waitReadable(timeout_ms: u32): bool {
+        if (_.fd < 0) return false;
+        const eff_ms: i32 = if (timeout_ms == 0) 30000 else if (timeout_ms > 600000) 600000 else @intCast(timeout_ms);
+        let pfd: [1]std.c.pollfd = .{.{
+            .fd = _.fd,
+            .events = std.c.POLL.IN,
+            .revents = 0,
+        }};
+        const rc = std.c.poll(&pfd, 1, eff_ms);
+        return rc > 0 && (pfd[0].revents & std.c.POLL.IN) != 0;
+    }
+
+    fn recvExactWithTimeout(dst: []u8, timeout_ms: u32, timed_out: *bool): bool {
         let got: usize = 0;
         while (got < dst.len) {
+            if (!_.waitReadable(timeout_ms)) {
+                timed_out.* = true;
+                return false;
+            }
             let n = std.c.recv(_.fd, dst.ptr + got, dst.len - got, 0);
             if (n <= 0) return false;
             got += n as usize;
@@ -303,27 +319,27 @@ pub struct CdpNativeWsTransport {
         return true;
     }
 
-    pub fn recvTextFrame(): ([]u8)? {
+    pub fn recvTextFrameWithTimeout(timeout_ms: u32, timed_out: *bool): ([]u8)? {
         if (_.fd < 0) return null;
         while (true) {
             let b: [2]u8 = undefined;
-            if (!_.recvExact(&b)) return null;
+            if (!_.recvExactWithTimeout(&b, timeout_ms, timed_out)) return null;
             let opcode = b[0] & 0x0f;
             let masked = (b[1] & 0x80) != 0;
             let plen: usize = (b[1] & 0x7f) as usize;
             if (plen == 126) {
                 let ext: [2]u8 = undefined;
-                if (!_.recvExact(&ext)) return null;
+                if (!_.recvExactWithTimeout(&ext, timeout_ms, timed_out)) return null;
                 plen = ((ext[0] as usize) << 8) | (ext[1] as usize);
             } else if (plen == 127) {
                 let ext8: [8]u8 = undefined;
-                if (!_.recvExact(&ext8)) return null;
+                if (!_.recvExactWithTimeout(&ext8, timeout_ms, timed_out)) return null;
                 plen = ((ext8[4] as usize) << 24) | ((ext8[5] as usize) << 16) | ((ext8[6] as usize) << 8) | (ext8[7] as usize);
             }
             let mask: [4]u8 = [0, 0, 0, 0];
-            if (masked && !_.recvExact(&mask)) return null;
+            if (masked && !_.recvExactWithTimeout(&mask, timeout_ms, timed_out)) return null;
             let data = _.alloc.alloc(u8, plen) catch return null;
-            if (!_.recvExact(data)) {
+            if (!_.recvExactWithTimeout(data, timeout_ms, timed_out)) {
                 _.alloc.free(data);
                 return null;
             }
@@ -343,6 +359,11 @@ pub struct CdpNativeWsTransport {
         }
     }
 
+    pub fn recvTextFrame(): ([]u8)? {
+        let dummy_to: bool = false;
+        return _.recvTextFrameWithTimeout(30000, &dummy_to);
+    }
+
     pub static fn transportSendCb(ctx_ptr: usize, payload: []const u8): bool {
         let self_ptr: *CdpNativeWsTransport = unsafe { @ptrFromInt(ctx_ptr) };
         if (!self_ptr.sendTextFrame(payload)) return false;
@@ -350,10 +371,20 @@ pub struct CdpNativeWsTransport {
 
         let id_str = CdpFrameScanner.extractTopLevelField(payload, "id", true) orelse return true;
         let msg_id = CdpFrameScanner.parseFastI64(id_str) orelse return true;
+        const t_ms: u32 = if (self_ptr.endpoint.command_timeout_ms > 0) self_ptr.endpoint.command_timeout_ms else 30000;
         let tries: usize = 0;
         while (tries < 256) : (tries += 1) {
             if (self_ptr.endpoint.hasResponse(msg_id)) return true;
-            let frame = self_ptr.recvTextFrame() orelse return false;
+            let timed_out: bool = false;
+            let frame_opt = self_ptr.recvTextFrameWithTimeout(t_ms, &timed_out);
+            if (frame_opt == null) {
+                if (timed_out) {
+                    self_ptr.endpoint.last_timed_out = true;
+                    return true;
+                }
+                return false;
+            }
+            let frame = frame_opt.?;
             defer self_ptr.alloc.free(frame);
             self_ptr.endpoint.handleIncomingFrame(frame) catch {};
             if (self_ptr.endpoint.hasResponse(msg_id)) return true;
