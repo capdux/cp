@@ -8424,3 +8424,13 @@
 - **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-03 00:00:39` | 状态：`resolved` | 结单：`2026-12-03T00:02:02`
 - **报错/需求摘要**：lib/cdp/aria.cp:179 yamlNeedsQuotes 仅检查首字符 first 是否为 { } [ ]，未扫描字符串中间的 YAML 流式分隔符 { } [ ]（如 ') {' 应输出 '- text: ") {"' 而非 '- text: ) {'），导致 pw/batch21/page_aria_snapshot #24 should escape yaml text in text nodes 失败
 - **结单与处理汇报**：已修复 lib/cdp/aria.cp yamlNeedsQuotes：字符扫描循环新增 YAML 流式分隔符 { } [ ] 检测，使含中间花括号/方括号的文本（如 ') {'、'} ['）正确输出带引号形式（'- text: ") {"'），同时保持 '(' 与 'about:blank' 不多余加引号；testCapPlaywright.cp 24/24 全通过。
+
+### 2026-12-03（下游工单全量补录：`task-capsurf-20261202-pw-dialog-and-stability`）[ticket:task-capsurf-20261202-pw-dialog-and-stability]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-03 00:19:37` | 状态：`resolved` | 结单：`2026-12-03T00:25:17`
+- **报错/需求摘要**：cap:pw 两处缺陷：(1) packages/playwright/src/page.cp:3257-3262 onJavaScriptDialogOpening 在 dialog_handler != null 时仍因 !dlg.handled 自动调用 dlg.dismiss()，导致注册空 dialog 监听器的页面点击触发 alert 时无法阻塞超时（应仅在 page_ptr.dialog_handler == null 时自动 dismiss）；(2) packages/playwright/src/locator.cp:2085-2142 resolveActionPoint 缺少与 frame_manager.cp:567 同款的边界框稳定性校验（!opts.force 时连续两次采样 rect 一致），导致带 CSS transition 的元素在 0ms 即返回 Do ...(截断)
+- **结单与处理汇报**：已修复 3 处缺陷：(1) packages/playwright/src/page.cp onJavaScriptDialogOpening 仅在 dialog_handler == null 时自动 dismiss，注册 dialog 监听器后不再自动 dismiss；(2) packages/playwright/src/locator.cp resolveActionPoint 在 !opts.force 且真实连接下新增连续两帧 ElementBox 稳定性校验（20ms 步进，不稳超时报 Element is not stable）；(3) locator.cp resolveContextId 改为返回 i64!PlaywrightError，iframe 移除/Page.createIsolatedWorld 失败时返回 TargetNotFound 而不回退主 frame 0。离线 24/24 PASS + live Chromium 3/3 场景验证通过。
+
+### 2026-12-03（下游工单全量补录：`task-capsurf-20261202-pw-eh-tostring-waitforfn`）[ticket:task-capsurf-20261202-pw-eh-tostring-waitforfn]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-03 00:22:53` | 状态：`pending` | 结单：`进行中`
+- **报错/需求摘要**：packages/playwright 3 gaps blocking pw/batch13 (41/42) & pw/batch20 (48/51): (1) js_handle.cp ElementHandle missing toString(alloc) returning 'JSHandle@<tag ...>…</tag>'; (2) locator.cp:2933-2963 Locator.waitForFunction calls evalSelectorAction without checking __els.length > 1 for strict mode violation; (3) locator.cp missing AbortSignal / waitForFunctionWithOptions(signal) for aborting waitForFu ...(截断)
+- **结单与处理汇报**：(处理中/未填写结单备注)

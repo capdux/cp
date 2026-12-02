@@ -1739,26 +1739,37 @@ pub struct Locator {
         return next;
     }
 
-    fn resolveContextId(): i64 {
+    fn resolveContextId(): i64!PlaywrightError {
         if (_.context_id > 0) return _.context_id;
         if (_.frame_id_len == 0) return 0;
-        if (_.endpoint.state != CdpConnectionState.Connected) return 0;
+        if (_.endpoint.state != CdpConnectionState.Connected) return PlaywrightError.NotConnected;
         let params_buf: [256]u8 = undefined;
         const params = std.fmt.bufPrint(
             &params_buf,
             "{{\"frameId\":\"{s}\",\"worldName\":\"__pw_frame_world\",\"grantUniveralAccess\":false}}",
             .{_.frame_id_buf[0.._.frame_id_len]},
-        ) catch return 0;
+        ) catch return PlaywrightError.BufferTooSmall;
         let frame_buf: [1024]u8 = undefined;
-        const cmd_id = _.endpoint.sendCommand(_.session_id, "Page.createIsolatedWorld", params, &frame_buf) catch return 0;
+        const cmd_id = _.endpoint.sendCommand(_.session_id, "Page.createIsolatedWorld", params, &frame_buf) catch |e| {
+            return switch (e) {
+                error.NotConnected => PlaywrightError.NotConnected,
+                error.ConnectionClosed => PlaywrightError.ConnectionClosed,
+                error.SessionClosed => PlaywrightError.PageClosed,
+                error.SessionNotFound => PlaywrightError.TargetNotFound,
+                error.BufferTooSmall => PlaywrightError.BufferTooSmall,
+                error.OutOfMemory => PlaywrightError.OutOfMemory,
+                else => PlaywrightError.TargetNotFound,
+            };
+        };
         if (resp := _.endpoint.takeResponse(cmd_id)) {
-            if (!resp.is_error) {
-                if (cid_str := CdpFrameScanner.extractTopLevelField(resp.result_json, "executionContextId", false)) {
-                    if (cid := CdpFrameScanner.parseFastI64(cid_str)) {
-                        if (cid > 0) return cid;
-                    }
+            if (resp.is_error) return PlaywrightError.TargetNotFound;
+            if (cid_str := CdpFrameScanner.extractTopLevelField(resp.result_json, "executionContextId", false)) {
+                if (cid := CdpFrameScanner.parseFastI64(cid_str)) {
+                    if (cid > 0) return cid;
                 }
             }
+            if (std.mem.eql(u8, resp.result_json, "{}")) return 0;
+            return PlaywrightError.TargetNotFound;
         }
         return 0;
     }
@@ -1922,7 +1933,7 @@ pub struct Locator {
             next_id,
             _.session_id,
             RuntimeEvaluateParams{
-                context_id: _.resolveContextId(),
+                context_id: _.resolveContextId()?,
                 expression: expr,
                 return_by_value: true,
                 await_promise: true,
@@ -2080,6 +2091,9 @@ pub struct Locator {
             .{ vis_js, dis_js, scroll_js, opts.position_x, opts.position_y, hit_js },
         ) catch return PlaywrightError.BufferTooSmall;
 
+        const need_stable: bool = !opts.force && opts.timeout_ms > 0 && _.endpoint.transport_fn != null && _.endpoint.total_received > 0;
+        let has_prev_box: bool = false;
+        let prev_box = ElementBox{};
         let elapsed_ms: u32 = 0;
         let attempts: u32 = 0;
         while (true) {
@@ -2101,17 +2115,34 @@ pub struct Locator {
                                 start = i + 1;
                             }
                         }
-                        report.box = ElementBox{
+                        const cur_box = ElementBox{
                             x: parts[0],
                             y: parts[1],
                             width: parts[2],
                             height: parts[3],
                         };
+                        if (need_stable && (!has_prev_box || !prev_box.equals(cur_box))) {
+                            prev_box = cur_box;
+                            has_prev_box = true;
+                            report.box = cur_box;
+                            if (elapsed_ms >= opts.timeout_ms) {
+                                report.state = ActionabilityState.Timeout;
+                                report.error_message = "Element is not stable (animating)";
+                                return report;
+                            }
+                            const rem = opts.timeout_ms - elapsed_ms;
+                            const step: u32 = if (rem < 20) rem else 20;
+                            sleepMs(step);
+                            elapsed_ms += step;
+                            continue;
+                        }
+                        report.box = cur_box;
                         report.scrolled = opts.scroll_into_view && !opts.force;
                         report.hit_target_ok = true;
                         report.state = ActionabilityState.Done;
                         return report;
                     }
+                    has_prev_box = false;
                     if (elapsed_ms >= opts.timeout_ms || _.endpoint.transport_fn == null) {
                         if (std.mem.eql(u8, val, "DETACHED")) {
                             report.state = ActionabilityState.NotConnected;
@@ -2383,7 +2414,7 @@ pub struct Locator {
             _.endpoint.next_id,
             _.session_id,
             RuntimeEvaluateParams{
-                context_id: _.resolveContextId(),
+                context_id: _.resolveContextId()?,
                 expression: js.items,
                 return_by_value: true,
                 await_promise: true,
@@ -2419,7 +2450,7 @@ pub struct Locator {
             _.endpoint.next_id,
             _.session_id,
             RuntimeEvaluateParams{
-                context_id: _.resolveContextId(),
+                context_id: _.resolveContextId()?,
                 expression: expr,
                 return_by_value: false,
                 await_promise: true,
@@ -2908,7 +2939,7 @@ pub struct Locator {
             _.endpoint.next_id,
             _.session_id,
             RuntimeEvaluateParams{
-                context_id: _.resolveContextId(),
+                context_id: _.resolveContextId()?,
                 expression: full_expr,
                 return_by_value: false,
                 await_promise: true,
@@ -2980,7 +3011,7 @@ pub struct Locator {
             _.endpoint.next_id,
             _.session_id,
             RuntimeEvaluateParams{
-                context_id: _.resolveContextId(),
+                context_id: _.resolveContextId()?,
                 expression: expr,
                 return_by_value: true,
                 await_promise: true,
@@ -3054,7 +3085,7 @@ pub struct Locator {
             _.endpoint.next_id,
             _.session_id,
             RuntimeEvaluateParams{
-                context_id: _.resolveContextId(),
+                context_id: _.resolveContextId()?,
                 expression: expr,
                 return_by_value: true,
                 await_promise: true,
@@ -3141,7 +3172,7 @@ pub struct Locator {
             _.endpoint.next_id,
             _.session_id,
             RuntimeEvaluateParams{
-                context_id: _.resolveContextId(),
+                context_id: _.resolveContextId()?,
                 expression: expr,
                 return_by_value: false,
                 await_promise: true,
@@ -3172,7 +3203,7 @@ pub struct Locator {
             _.endpoint.next_id,
             _.session_id,
             RuntimeEvaluateParams{
-                context_id: _.resolveContextId(),
+                context_id: _.resolveContextId()?,
                 expression: expr,
                 return_by_value: false,
                 await_promise: true,
@@ -3248,7 +3279,7 @@ pub struct Locator {
             _.endpoint.next_id,
             _.session_id,
             RuntimeEvaluateParams{
-                context_id: _.resolveContextId(),
+                context_id: _.resolveContextId()?,
                 expression: expr,
                 return_by_value: false,
                 await_promise: true,

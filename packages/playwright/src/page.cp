@@ -3256,8 +3256,7 @@ pub struct Page {
         };
         if (handler := page_ptr.dialog_handler) {
             handler(page_ptr.dialog_ctx, &dlg);
-        }
-        if (!dlg.handled) {
+        } else {
             dlg.dismiss() catch {};
         }
     }
