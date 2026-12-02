@@ -8294,3 +8294,18 @@
 - **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-02 18:47:46` | 状态：`pending` | 结单：`进行中`
 - **报错/需求摘要**：packages/playwright/src/page.cp:1790-1834 Page.evaluateWithHandles() 两项缺陷：(1) handles.len==1 或 obj_id.len>0 时直接返回原始 CDP JSON（含 {"result":...}），未解包 result.value（导致 page_evaluate_handle 4 项 FAIL）；(2) 全 primitive handles（obj_id.len==0）时回退到 _.evaluate(expression) 完全丢弃参数。
 - **结单与处理汇报**：(处理中/未填写结单备注)
+
+### 2026-12-02（下游工单全量补录：`task-capsurf-20261202-pw-aria-snapshot-attrs`）[ticket:task-capsurf-20261202-pw-aria-snapshot-attrs]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-02 18:50:20` | 状态：`resolved` | 结单：`2026-12-02T18:58:35`
+- **报错/需求摘要**：packages/playwright/src/aria.cp parseAxNodeProperties & formatAriaSnapshotWithOptions fail to format [pressed], [selected], [expanded], [checked], [disabled], [level=N], list colon formatting, and regex matching in toMatchAriaSnapshot(), even though Accessibility.getFullAXTree returns all those AXProperties.
+- **结单与处理汇报**：已修复 AriaSnapshot 属性提取、YAML 渲染与正则匹配全部缺口: (1) lib/cdp/aria.cp AriaRoleNode 新增 checked_mixed/pressed/pressed_mixed/selected/expanded/has_expanded/heading_level 字段，toYamlString 完整输出 [checked]/[checked=mixed]/[disabled]/[expanded]/[level=N]/[pressed]/[pressed=mixed]/[selected] 与容器节点冒号（如 - list:）；(2) packages/playwright/src/aria.cp parseAxNodeProperties 解析全部 6 类 AXProperty，formatAriaSnapshotWithOptions 同步输出完整属性与容器节点冒号；(3) packages/playwright/src/locator.cp toMatchAriaSnapshot 新增多行顺序与 /pattern/flags（含 ...(截断)
+
+### 2026-12-02（下游工单全量补录：`task-capsurf-20261202-pw-role-retarget`）[ticket:task-capsurf-20261202-pw-role-retarget]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-02 18:56:12` | 状态：`pending` | 结单：`进行中`
+- **报错/需求摘要**：packages/playwright/src/locator.cp & js_handle.cp: (1) locator.cp internal:role= 缺失隐式角色(listbox/option/group/status/treeitem, combobox需排除multiple/size>1)、无值布尔属性简写([checked]/[selected]/[pressed]/[disabled]/[include-hidden]/[expanded]/[level=N]/mixed)、Shadow <slot> 过滤与错误语法校验；(2) locator.cp & js_handle.cp 状态与操作方法(isDisabled/isEnabled/isEditable/inputValue/isChecked/selectOption/check/uncheck)缺失 <labe ...(截断)
+- **结单与处理汇报**：(处理中/未填写结单备注)
+
+### 2026-12-02（下游工单全量补录：`task-capsurf-20261202-pw-jshandle-route-req`）[ticket:task-capsurf-20261202-pw-jshandle-route-req]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-02 18:56:18` | 状态：`pending` | 结单：`进行中`
+- **报错/需求摘要**：packages/playwright/src: (1) page.cp:1691 Page.evaluateHandle(expression) 未像 Page.evaluate 那样对 '() => ...' 箭头函数自动包装求值，且 js_handle.cp:230 JSHandle.toString() 对原始值误拼接 'JSHandle:'；(2) page.cp:3092 onFetchRequestPaused 构造 Request 漏设 is_navigation_request (eqlIgnoreCase(rtype, 'Document')) 且未将 resourceType 小写化 ('Document' -> 'document')。
+- **结单与处理汇报**：(处理中/未填写结单备注)

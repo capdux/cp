@@ -37,7 +37,9 @@ pub fn formatAriaSnapshotWithOptions(
     errdefer out.deinit(alloc);
     let next_ref: usize = 1;
 
-    for (node of snap.nodes.items) {
+    let idx: usize = 0;
+    while (idx < snap.nodes.items.len) : (idx += 1) {
+        const node = snap.nodes.items[idx];
         if (opts.depth >= 0 && node.level > opts.depth) continue;
         let indent_n: usize = if (node.level > 0) (node.level as usize) * 2 else 0;
         let k: usize = 0;
@@ -51,11 +53,29 @@ pub fn formatAriaSnapshotWithOptions(
             out.appendSlice(alloc, node.name) catch return PlaywrightError.OutOfMemory;
             out.append(alloc, '"') catch return PlaywrightError.OutOfMemory;
         }
-        if (node.checked) {
+        if (node.checked_mixed) {
+            out.appendSlice(alloc, " [checked=mixed]") catch return PlaywrightError.OutOfMemory;
+        } else if (node.checked) {
             out.appendSlice(alloc, " [checked]") catch return PlaywrightError.OutOfMemory;
         }
         if (node.disabled) {
             out.appendSlice(alloc, " [disabled]") catch return PlaywrightError.OutOfMemory;
+        }
+        if (node.expanded) {
+            out.appendSlice(alloc, " [expanded]") catch return PlaywrightError.OutOfMemory;
+        }
+        if (node.heading_level > 0) {
+            let lbuf: [32]u8 = undefined;
+            const lstr = std.fmt.bufPrint(&lbuf, " [level={d}]", .{node.heading_level}) catch "";
+            out.appendSlice(alloc, lstr) catch return PlaywrightError.OutOfMemory;
+        }
+        if (node.pressed_mixed) {
+            out.appendSlice(alloc, " [pressed=mixed]") catch return PlaywrightError.OutOfMemory;
+        } else if (node.pressed) {
+            out.appendSlice(alloc, " [pressed]") catch return PlaywrightError.OutOfMemory;
+        }
+        if (node.selected) {
+            out.appendSlice(alloc, " [selected]") catch return PlaywrightError.OutOfMemory;
         }
         if (is_ai && node.backend_dom_node_id > 0) {
             let rbuf: [32]u8 = undefined;
@@ -69,9 +89,40 @@ pub fn formatAriaSnapshotWithOptions(
             }
             next_ref += 1;
         }
+        let has_children = false;
+        let next_i: usize = idx + 1;
+        while (next_i < snap.nodes.items.len) : (next_i += 1) {
+            const nxt = snap.nodes.items[next_i];
+            if (opts.depth >= 0 && nxt.level > opts.depth) continue;
+            if (nxt.level > node.level
+                && !std.mem.eql(u8, nxt.role, "StaticText")
+                && !std.mem.eql(u8, nxt.role, "InlineTextBox"))
+            {
+                has_children = true;
+            }
+            break;
+        }
+        if (node.value.len > 0) {
+            out.appendSlice(alloc, ": ") catch return PlaywrightError.OutOfMemory;
+            out.appendSlice(alloc, node.value) catch return PlaywrightError.OutOfMemory;
+        } else if (has_children) {
+            out.append(alloc, ':') catch return PlaywrightError.OutOfMemory;
+        }
         out.append(alloc, '\n') catch return PlaywrightError.OutOfMemory;
     }
     return out.toOwnedSlice(alloc) catch return PlaywrightError.OutOfMemory;
+}
+
+struct AxProps {
+    checked: bool = false,
+    checked_mixed: bool = false,
+    disabled: bool = false,
+    pressed: bool = false,
+    pressed_mixed: bool = false,
+    selected: bool = false,
+    expanded: bool = false,
+    has_expanded: bool = false,
+    heading_level: i32 = 0,
 }
 
 struct ParsedAxNode {
@@ -82,8 +133,7 @@ struct ParsedAxNode {
     name: []const u8 = "",
     value: []const u8 = "",
     ignored: bool = false,
-    checked: bool = false,
-    disabled: bool = false,
+    props: AxProps = .{},
     backend_dom_node_id: i64 = 0,
     included: bool = false,
     depth: i32 = 0,
@@ -98,9 +148,10 @@ fn findAxNodeIndexById(nodes: []const ParsedAxNode, node_id: []const u8): usize?
     return null;
 }
 
-fn parseAxNodeProperties(node_json: []const u8, checked_out: *bool, disabled_out: *bool) {
-    const props_arr = CdpFrameScanner.extractTopLevelField(node_json, "properties", false) orelse return;
-    if (props_arr.len < 2 || props_arr[0] != '[') return;
+fn parseAxNodeProperties(node_json: []const u8): AxProps {
+    let out = AxProps{};
+    const props_arr = CdpFrameScanner.extractTopLevelField(node_json, "properties", false) orelse return out;
+    if (props_arr.len < 2 || props_arr[0] != '[') return out;
     let i: usize = 1;
     while (i < props_arr.len) {
         while (i < props_arr.len && props_arr[i] != '{' && props_arr[i] != ']') : (i += 1) {}
@@ -139,14 +190,37 @@ fn parseAxNodeProperties(node_json: []const u8, checked_out: *bool, disabled_out
         const raw_val = CdpFrameScanner.extractTopLevelField(val_obj, "value", false) orelse continue;
         if (std.mem.eql(u8, pname, "checked")) {
             if (std.mem.eql(u8, raw_val, "true") || std.mem.eql(u8, raw_val, "\"true\"")) {
-                checked_out.* = true;
+                out.checked = true;
+            } else if (std.mem.eql(u8, raw_val, "\"mixed\"") || std.mem.eql(u8, raw_val, "mixed")) {
+                out.checked_mixed = true;
             }
         } else if (std.mem.eql(u8, pname, "disabled")) {
-            if (std.mem.eql(u8, raw_val, "true")) {
-                disabled_out.* = true;
+            if (std.mem.eql(u8, raw_val, "true") || std.mem.eql(u8, raw_val, "\"true\"")) {
+                out.disabled = true;
+            }
+        } else if (std.mem.eql(u8, pname, "pressed")) {
+            if (std.mem.eql(u8, raw_val, "true") || std.mem.eql(u8, raw_val, "\"true\"")) {
+                out.pressed = true;
+            } else if (std.mem.eql(u8, raw_val, "\"mixed\"") || std.mem.eql(u8, raw_val, "mixed")) {
+                out.pressed_mixed = true;
+            }
+        } else if (std.mem.eql(u8, pname, "selected")) {
+            if (std.mem.eql(u8, raw_val, "true") || std.mem.eql(u8, raw_val, "\"true\"")) {
+                out.selected = true;
+            }
+        } else if (std.mem.eql(u8, pname, "expanded")) {
+            out.has_expanded = true;
+            if (std.mem.eql(u8, raw_val, "true") || std.mem.eql(u8, raw_val, "\"true\"")) {
+                out.expanded = true;
+            }
+        } else if (std.mem.eql(u8, pname, "level")) {
+            const lvl = std.fmt.parseInt(i32, raw_val, 10) catch 0;
+            if (lvl > 0) {
+                out.heading_level = lvl;
             }
         }
     }
+    return out;
 }
 
 fn markSubtreeRecursive(
@@ -256,9 +330,7 @@ pub fn parseCdpAxNodesIntoSnapshot(
         const parent_id = CdpFrameScanner.extractTopLevelField(node_json, "parentId", true) orelse "";
         const child_ids_json = CdpFrameScanner.extractTopLevelField(node_json, "childIds", false) orelse "";
 
-        let is_checked = false;
-        let is_disabled = false;
-        parseAxNodeProperties(node_json, &is_checked, &is_disabled);
+        const props = parseAxNodeProperties(node_json);
 
         parsed.append(alloc, ParsedAxNode{
             node_id: summary.node_id,
@@ -268,8 +340,7 @@ pub fn parseCdpAxNodesIntoSnapshot(
             name: summary.name,
             value: summary.value,
             ignored: summary.ignored,
-            checked: is_checked,
-            disabled: is_disabled,
+            props: props,
             backend_dom_node_id: summary.backend_dom_node_id,
             included: false,
             depth: 0,
@@ -323,8 +394,15 @@ pub fn parseCdpAxNodesIntoSnapshot(
             name: n.name,
             value: n.value,
             level: n.depth,
-            checked: n.checked,
-            disabled: n.disabled,
+            checked: n.props.checked,
+            checked_mixed: n.props.checked_mixed,
+            disabled: n.props.disabled,
+            pressed: n.props.pressed,
+            pressed_mixed: n.props.pressed_mixed,
+            selected: n.props.selected,
+            expanded: n.props.expanded,
+            has_expanded: n.props.has_expanded,
+            heading_level: n.props.heading_level,
             backend_dom_node_id: n.backend_dom_node_id,
         }) catch return PlaywrightError.OutOfMemory;
     }

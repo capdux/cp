@@ -3203,15 +3203,121 @@ pub struct LocatorAssertions {
         }
     }
 
+    static fn matchesAriaLine(act_raw: []const u8, exp_raw: []const u8): bool {
+        const act = std.mem.trim(u8, act_raw, " \t\r");
+        const exp = std.mem.trim(u8, exp_raw, " \t\r");
+        if (exp.len == 0) return true;
+        if (std.mem.eql(u8, act, exp) || std.mem.indexOf(u8, act, exp) != null) return true;
+        // Support regex token `/pattern/flags` inside expected line (e.g. `- heading /Hello \d+/i`)
+        if (slash1 := std.mem.indexOfScalar(u8, exp, '/')) {
+            if (slash2 := std.mem.lastIndexOfScalar(u8, exp, '/')) {
+                if (slash2 > slash1) {
+                    const pat = exp[slash1 + 1 .. slash2];
+                    let fl_end: usize = slash2 + 1;
+                    while (fl_end < exp.len) : (fl_end += 1) {
+                        const c = exp[fl_end];
+                        if (c != 'i' && c != 'g' && c != 'm' && c != 's' && c != 'u' && c != 'y') break;
+                    }
+                    const flags = exp[slash2 + 1 .. fl_end];
+                    const prefix = std.mem.trimEnd(u8, exp[0..slash1], " \t");
+                    const suffix = std.mem.trim(u8, exp[fl_end..], " \t");
+                    if (prefix.len > 0 && !std.mem.startsWith(u8, act, prefix)) return false;
+                    if (suffix.len > 0 && std.mem.indexOf(u8, act, suffix) == null) return false;
+                    let target_part = if (prefix.len < act.len) std.mem.trim(u8, act[prefix.len..], " \t") else act;
+                    if (target_part.len >= 2 && target_part[0] == '"') {
+                        if (q_end := std.mem.indexOfScalarPos(u8, target_part, 1, '"')) {
+                            target_part = target_part[1..q_end];
+                        }
+                    }
+                    const is_ci = std.mem.indexOfScalar(u8, flags, 'i') != null;
+                    let pbuf: [1024]u8 = undefined;
+                    let plen: usize = 0;
+                    let pi: usize = 0;
+                    while (pi < pat.len && plen + 16 < pbuf.len) : (pi += 1) {
+                        if (pat[pi] == '\\' && pi + 1 < pat.len) {
+                            const nxt = pat[pi + 1];
+                            if (nxt == 'd') {
+                                const rep = "[0-9]";
+                                @memcpy(pbuf[plen .. plen + rep.len], rep);
+                                plen += rep.len;
+                                pi += 1;
+                                continue;
+                            } else if (nxt == 's') {
+                                const rep = "[ \t\r\n]";
+                                @memcpy(pbuf[plen .. plen + rep.len], rep);
+                                plen += rep.len;
+                                pi += 1;
+                                continue;
+                            } else if (nxt == 'w') {
+                                const rep = "[a-zA-Z0-9_]";
+                                @memcpy(pbuf[plen .. plen + rep.len], rep);
+                                plen += rep.len;
+                                pi += 1;
+                                continue;
+                            } else {
+                                pbuf[plen] = pat[pi];
+                                pbuf[plen + 1] = nxt;
+                                plen += 2;
+                                pi += 1;
+                                continue;
+                            }
+                        }
+                        pbuf[plen] = if (is_ci) std.ascii.toLower(pat[pi]) else pat[pi];
+                        plen += 1;
+                    }
+                    if (is_ci) {
+                        let tbuf: [1024]u8 = undefined;
+                        const tlen = if (target_part.len <= tbuf.len) target_part.len else tbuf.len;
+                        let ti: usize = 0;
+                        while (ti < tlen) : (ti += 1) {
+                            tbuf[ti] = std.ascii.toLower(target_part[ti]);
+                        }
+                        let re_ci = new RegExp(pbuf[0..plen], "");
+                        if (re_ci.test(tbuf[0..tlen])) return true;
+                    }
+                    let re = new RegExp(pbuf[0..plen], flags);
+                    return re.test(target_part) || re.test(act);
+                }
+            }
+        }
+        return false;
+    }
+
+    static fn matchesAriaSnapshotYaml(actual: []const u8, expected: []const u8): bool {
+        const act_trim = std.mem.trim(u8, actual, " \t\r\n");
+        const exp_trim = std.mem.trim(u8, expected, " \t\r\n");
+        if (exp_trim.len == 0) return true;
+        if (std.mem.eql(u8, act_trim, exp_trim) || std.mem.indexOf(u8, act_trim, exp_trim) != null) return true;
+        let act_pos: usize = 0;
+        let exp_it = std.mem.splitScalar(u8, exp_trim, '\n');
+        while (exp_line := exp_it.next()) {
+            const el = std.mem.trim(u8, exp_line, " \t\r");
+            if (el.len == 0) continue;
+            let matched = false;
+            let scan_pos = act_pos;
+            while (scan_pos <= act_trim.len) {
+                const nl = std.mem.indexOfScalarPos(u8, act_trim, scan_pos, '\n') orelse act_trim.len;
+                const al = act_trim[scan_pos..nl];
+                if (LocatorAssertions.matchesAriaLine(al, el)) {
+                    matched = true;
+                    act_pos = if (nl < act_trim.len) nl + 1 else act_trim.len + 1;
+                    break;
+                }
+                if (nl >= act_trim.len) break;
+                scan_pos = nl + 1;
+            }
+            if (!matched) return false;
+        }
+        return true;
+    }
+
     pub fn toMatchAriaSnapshot(expected: []const u8): void!PlaywrightError {
         const alloc = std.heap.page_allocator;
-        const exp_trim = std.mem.trim(u8, expected, " \t\r\n");
         let elapsed: u32 = 0;
         while (true) {
             let ok = false;
             if (snap_str := _.locator.ariaSnapshotWithOptions(alloc, AriaSnapshotOptions{}) catch null) {
-                const act_trim = std.mem.trim(u8, snap_str, " \t\r\n");
-                ok = std.mem.eql(u8, act_trim, exp_trim) || (exp_trim.len > 0 && std.mem.indexOf(u8, act_trim, exp_trim) != null);
+                ok = LocatorAssertions.matchesAriaSnapshotYaml(snap_str, expected);
                 alloc.free(snap_str);
             }
             if (_.matchesGoal(ok)) return;

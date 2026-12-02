@@ -14,7 +14,14 @@ pub struct AriaRoleNode {
     pub value: []const u8 = "",
     pub level: i32 = 0,
     pub checked: bool = false,
+    pub checked_mixed: bool = false,
     pub disabled: bool = false,
+    pub pressed: bool = false,
+    pub pressed_mixed: bool = false,
+    pub selected: bool = false,
+    pub expanded: bool = false,
+    pub has_expanded: bool = false,
+    pub heading_level: i32 = 0,
     pub backend_dom_node_id: i64 = 0,
 }
 
@@ -86,7 +93,14 @@ pub struct AriaSnapshot {
             value: v,
             level: node.level,
             checked: node.checked,
+            checked_mixed: node.checked_mixed,
             disabled: node.disabled,
+            pressed: node.pressed,
+            pressed_mixed: node.pressed_mixed,
+            selected: node.selected,
+            expanded: node.expanded,
+            has_expanded: node.has_expanded,
+            heading_level: node.heading_level,
             backend_dom_node_id: node.backend_dom_node_id,
         }) catch return CdpError.OutOfMemory;
     }
@@ -106,13 +120,15 @@ pub struct AriaSnapshot {
     }
 
     /// Render Playwright-compatible YAML-like aria snapshot string, e.g.:
-    /// - heading "Welcome"
-    /// - button "Submit"
+    /// - heading "Welcome" [level=1]
+    /// - button "Submit" [pressed]
     pub fn toYamlString(alloc: std.mem.Allocator): ([]u8)!CdpError {
         let buf: std.ArrayList(u8) = .empty;
         errdefer buf.deinit(alloc);
 
-        for (node of _.nodes.items) {
+        let idx: usize = 0;
+        while (idx < _.nodes.items.len) : (idx += 1) {
+            const node = _.nodes.items[idx];
             let indent: i32 = 0;
             while (indent < node.level) {
                 buf.appendSlice(alloc, "  ") catch return CdpError.OutOfMemory;
@@ -125,9 +141,39 @@ pub struct AriaSnapshot {
                 buf.appendSlice(alloc, node.name) catch return CdpError.OutOfMemory;
                 buf.append(alloc, '"') catch return CdpError.OutOfMemory;
             }
+            if (node.checked_mixed) {
+                buf.appendSlice(alloc, " [checked=mixed]") catch return CdpError.OutOfMemory;
+            } else if (node.checked) {
+                buf.appendSlice(alloc, " [checked]") catch return CdpError.OutOfMemory;
+            }
+            if (node.disabled) {
+                buf.appendSlice(alloc, " [disabled]") catch return CdpError.OutOfMemory;
+            }
+            if (node.expanded) {
+                buf.appendSlice(alloc, " [expanded]") catch return CdpError.OutOfMemory;
+            }
+            if (node.heading_level > 0) {
+                let lbuf: [32]u8 = undefined;
+                const lstr = std.fmt.bufPrint(&lbuf, " [level={d}]", .{node.heading_level}) catch "";
+                buf.appendSlice(alloc, lstr) catch return CdpError.OutOfMemory;
+            }
+            if (node.pressed_mixed) {
+                buf.appendSlice(alloc, " [pressed=mixed]") catch return CdpError.OutOfMemory;
+            } else if (node.pressed) {
+                buf.appendSlice(alloc, " [pressed]") catch return CdpError.OutOfMemory;
+            }
+            if (node.selected) {
+                buf.appendSlice(alloc, " [selected]") catch return CdpError.OutOfMemory;
+            }
+            const has_children = (idx + 1 < _.nodes.items.len)
+                && (_.nodes.items[idx + 1].level > node.level)
+                && !std.mem.eql(u8, _.nodes.items[idx + 1].role, "StaticText")
+                && !std.mem.eql(u8, _.nodes.items[idx + 1].role, "InlineTextBox");
             if (node.value.len > 0) {
                 buf.appendSlice(alloc, ": ") catch return CdpError.OutOfMemory;
                 buf.appendSlice(alloc, node.value) catch return CdpError.OutOfMemory;
+            } else if (has_children) {
+                buf.append(alloc, ':') catch return CdpError.OutOfMemory;
             }
             buf.append(alloc, '\n') catch return CdpError.OutOfMemory;
         }
