@@ -53,11 +53,11 @@ impl Analyzer {
                 end: RangeBound::Int(b),
                 inclusive: false,
             } => {
-                let is_common_char_range = (*a == b'0' as i64 && *b == b'9' as i64)
-                    || (*a == b'a' as i64 && *b == b'z' as i64)
-                    || (*a == b'A' as i64 && *b == b'Z' as i64)
-                    || (*a == b'a' as i64 && *b == b'f' as i64)
-                    || (*a == b'A' as i64 && *b == b'F' as i64);
+                let is_common_char_range = (*a == b'0' as i128 && *b == b'9' as i128)
+                    || (*a == b'a' as i128 && *b == b'z' as i128)
+                    || (*a == b'A' as i128 && *b == b'Z' as i128)
+                    || (*a == b'a' as i128 && *b == b'f' as i128)
+                    || (*a == b'A' as i128 && *b == b'F' as i128);
                 if is_common_char_range {
                     self.errors.push(SemaError::HalfOpenCharSwitchRange(
                         (*a as u8) as char,

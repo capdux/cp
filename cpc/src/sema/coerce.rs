@@ -82,7 +82,7 @@ impl Analyzer {
         }
     }
 
-    pub(super) fn int_fits_in_type(val: i64, target: &Type) -> bool {
+    pub(super) fn int_fits_in_type(val: i128, target: &Type) -> bool {
         match target {
             Type::Conditional(_, cons, alt) => {
                 Self::int_fits_in_type(val, cons) || Self::int_fits_in_type(val, alt)
@@ -91,8 +91,8 @@ impl Analyzer {
             Type::I8 => (-128..=127).contains(&val),
             Type::U16 => (0..=65535).contains(&val),
             Type::I16 => (-32768..=32767).contains(&val),
-            Type::U32 => val >= 0 && val <= u32::MAX as i64,
-            Type::I32 => val >= i32::MIN as i64 && val <= i32::MAX as i64,
+            Type::U32 => val >= 0 && val <= u32::MAX as i128,
+            Type::I32 => val >= i32::MIN as i128 && val <= i32::MAX as i128,
             Type::U64 | Type::U128 | Type::USize => true,
             Type::I64 | Type::I128 | Type::ISize => true,
             Type::F32 | Type::F64 => true,
@@ -120,11 +120,10 @@ impl Analyzer {
             {
                 if let Ok(bits) = id.sym[1..].parse::<u32>() {
                     if id.sym.starts_with('u') {
-                        val >= 0 && (bits >= 64 || val < (1i64 << bits.min(62)))
+                        val >= 0 && (bits >= 127 || val < (1i128 << bits))
                     } else {
-                        bits >= 64
-                            || (val >= -(1i64 << (bits - 1).min(62))
-                                && val < (1i64 << (bits - 1).min(62)))
+                        bits >= 128
+                            || (val >= -(1i128 << (bits - 1)) && val < (1i128 << (bits - 1)))
                     }
                 } else {
                     true
@@ -134,7 +133,7 @@ impl Analyzer {
         }
     }
 
-    pub(super) fn eval_const_int_expr(expr: &Expr) -> Option<i64> {
+    pub(super) fn eval_const_int_expr(expr: &Expr) -> Option<i128> {
         match expr {
             Expr::Lit(Lit::Int(n)) => Some(*n),
             Expr::Neg(inner) => Some(Self::eval_const_int_expr(inner)?.wrapping_neg()),

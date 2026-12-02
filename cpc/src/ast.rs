@@ -334,7 +334,7 @@ pub enum VarDeclKind {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum RangeBound {
-    Int(i64),
+    Int(i128),
     Ident(Ident),
     NegIdent(Ident),
 }
@@ -629,7 +629,7 @@ pub struct Ident {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum Lit {
-    Int(i64),
+    Int(i128),
     Float(f64),
     Str(String),
     Bool(bool),

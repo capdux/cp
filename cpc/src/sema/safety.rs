@@ -54,7 +54,7 @@ impl Analyzer {
 
     pub fn eval_int_expr(&self, expr: &Expr) -> Option<i64> {
         match expr {
-            Expr::Lit(Lit::Int(n)) => Some(*n),
+            Expr::Lit(Lit::Int(n)) => i64::try_from(*n).ok(),
             Expr::Ident(id) => self.get_const_int(&id.sym),
             Expr::Bin(bin) => {
                 let l = self.eval_int_expr(&bin.left)?;

@@ -169,43 +169,43 @@ pub enum Token {
     Ident(String),
     #[regex(r"0x[0-9a-fA-F][0-9a-fA-F_]*", |lex| {
         let s: String = lex.slice()[2..].chars().filter(|&c| c != '_').collect();
-        u64::from_str_radix(&s, 16).map(|v| v as i64).ok()
+        i128::from_str_radix(&s, 16).ok()
     })]
     #[regex(r"0b[01][01_]*", |lex| {
         let s: String = lex.slice()[2..].chars().filter(|&c| c != '_').collect();
-        u64::from_str_radix(&s, 2).map(|v| v as i64).ok()
+        i128::from_str_radix(&s, 2).ok()
     })]
     #[regex(r"0o[0-7][0-7_]*", |lex| {
         let s: String = lex.slice()[2..].chars().filter(|&c| c != '_').collect();
-        u64::from_str_radix(&s, 8).map(|v| v as i64).ok()
+        i128::from_str_radix(&s, 8).ok()
     })]
     #[regex(r"[0-9][0-9_]*", |lex| {
         let s: String = lex.slice().chars().filter(|&c| c != '_').collect();
-        s.parse::<i64>().or_else(|_| s.parse::<u64>().map(|v| v as i64)).ok()
+        s.parse::<i128>().ok()
     })]
     #[regex(r"'([^'\\]|\\x[0-9a-fA-F]{2}|\\u\{[0-9a-fA-F]+\}|\\.)'", |lex| {
         let s = lex.slice();
         let content = &s[1..s.len()-1];
         if content.starts_with("\\x") && content.len() == 4 {
-            u8::from_str_radix(&content[2..], 16).ok().map(|b| b as i64)
+            u8::from_str_radix(&content[2..], 16).ok().map(|b| b as i128)
         } else if content.starts_with("\\u{") && content.ends_with('}') {
-            u32::from_str_radix(&content[3..content.len()-1], 16).ok().map(|c| c as i64)
+            u32::from_str_radix(&content[3..content.len()-1], 16).ok().map(|c| c as i128)
         } else if content.starts_with('\\') {
             match content {
-                "\\n" => Some(b'\n' as i64),
-                "\\r" => Some(b'\r' as i64),
-                "\\t" => Some(b'\t' as i64),
+                "\\n" => Some(b'\n' as i128),
+                "\\r" => Some(b'\r' as i128),
+                "\\t" => Some(b'\t' as i128),
                 "\\0" => Some(0),
-                "\\\\" => Some(b'\\' as i64),
-                "\\'" => Some(b'\'' as i64),
-                _ if content.len() == 2 => Some(content.as_bytes()[1] as i64),
+                "\\\\" => Some(b'\\' as i128),
+                "\\'" => Some(b'\'' as i128),
+                _ if content.len() == 2 => Some(content.as_bytes()[1] as i128),
                 _ => None,
             }
         } else {
-            content.chars().next().map(|c| c as i64)
+            content.chars().next().map(|c| c as i128)
         }
     })]
-    IntLiteral(i64),
+    IntLiteral(i128),
     #[regex(r"([0-9][0-9_]*)?\.[0-9][0-9_]*([eE][+-]?[0-9][0-9_]*)?", |lex| {
         let s: String = lex.slice().chars().filter(|&c| c != '_').collect();
         s.parse::<f64>().ok()
