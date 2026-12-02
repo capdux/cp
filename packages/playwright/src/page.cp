@@ -1659,6 +1659,9 @@ pub struct Page {
 
     pub fn evaluate(*_, expression: []const u8): ([]const u8)!PlaywrightError {
         if (_.closed) return PlaywrightError.PageClosed;
+        if (_.endpoint.transport_fn != null && _.endpoint.total_received > 0) {
+            _.ensurePageEventListeners();
+        }
         if (expression.len <= 1024) {
             let params_buf: [2048]u8 = undefined;
             const req = RuntimeDomain.evaluate(
@@ -1690,6 +1693,9 @@ pub struct Page {
 
     pub fn evaluateHandle(*_, expression: []const u8): JSHandle!PlaywrightError {
         if (_.closed) return PlaywrightError.PageClosed;
+        if (_.endpoint.transport_fn != null && _.endpoint.total_received > 0) {
+            _.ensurePageEventListeners();
+        }
         const trimmed = std.mem.trim(u8, expression, " \t\r\n");
         const is_fn_expr = std.mem.startsWith(u8, trimmed, "() =>")
             || std.mem.startsWith(u8, trimmed, "()=>")
@@ -1732,6 +1738,9 @@ pub struct Page {
 
     pub fn evaluateWithHandle(*_, expression: []const u8, handle: JSHandle): ([]const u8)!PlaywrightError {
         if (_.closed) return PlaywrightError.PageClosed;
+        if (_.endpoint.transport_fn != null && _.endpoint.total_received > 0) {
+            _.ensurePageEventListeners();
+        }
         if (handle.disposed) return PlaywrightError.ProtocolError;
 
         let pbuf: std.ArrayList(u8) = .empty;
