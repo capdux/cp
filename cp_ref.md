@@ -7754,8 +7754,8 @@ cpc mcp   # 启动标准 MCP stdio 服务（暴露 cpc_check / cpc_brief / cpc_e
    支持在类型注解中使用多级命名空间类型（如 `jsc.ZigString.Slice`、`std.mem.Allocator` 等），编译器自动识别其为外部原生值类型并保留完整路径，杜绝错误附加 `*` 指针前缀。
 4. **推导错误联合后缀语法（`T!`）**：
    函数返回推导错误联合时，统一采用后缀语法 `T!`（如 `fn parse(): usize!`、`fn write(): void!`），正常返回类型 `T` 永远在最前，错误由编译器自动收集，与 `T?`（可空）及 `T ! ErrorSet`（显式错误集）构建完全自洽统一的后缀类型修饰符体系。
-5. **`void!` 正交省略语法（`fn sum()!` 与 `fn sum(): !`）**：
-   对于无成功返回值且可能报错的函数，允许在函数签名处省略 `void`，直接保留 `!` 标记：`fn sum()!` 或 `fn sum(): !`，等价于 `fn sum(): void!`，转译为 Zig 的 `!void`。严禁无标记隐式推导，必须在签名处显式保留 `!` 锁定失败契约，保障 API 强安全与编译器 O(1) 极速解析。
+5. **`void!` 正交省略语法（推荐极简 `pub fn foo()! {}`）**：
+   对于无成功返回值且可能报错的函数，**严禁使用 Zig 前置写法 `: !void`**（如 `pub fn registerActorRuntime(): !void {}` 为错误写法）；正确后缀写法为 `pub fn registerActorRuntime(): void! {}`，**官方推荐极简写法（省略 `void`）为 `pub fn registerActorRuntime()! {}`**（亦支持 `pub fn registerActorRuntime(): ! {}`），均转译为 Zig 的 `!void`（历史遗留 `: !void` 可通过 `cap fix` 一键自动修正）。严禁无标记隐式推导，必须在签名处显式保留 `!` 锁定失败契约，保障 API 强安全与编译器 O(1) 极速解析。
 6. **全量确立纯后缀修饰符体系，彻底废除前缀 `?T`**：
    可选类型统一采用纯正 TypeScript 现代风格后缀 `T?`（如 `let s: string? = null;`）；当函数返回同时可能为 `null` 且可能发生错误时，统一采用纯正交链式后缀 `T?!`（如 `fn find(): User?!`、`fn get(): string?!`），底层自动映射为 Zig 原生错误联合 `!?T`；带显式错误集时写作 `T? ! ErrorSet`。编译器已在语义与语法层面彻底废除前缀 `?T`，静态拦截任何前置问号声明并明确报错，杜绝三明治前后包夹带来的混乱，确立“类型主体永远居首、修饰状态纯后缀链式向右展开”的全局统一规范。
 7. **原生 Zig 错误集（`error{ ... }`）互操作规范**：
@@ -9457,7 +9457,7 @@ export class EventLoop {
 通过紧凑无额外内存分配的指针标记联合体封装 90+ 种系统、文件、网络、进程任务，在 `tickQueueWithCount` 中结合 `try` 错误传播与异常防护：
 
 ```typescript
-pub fn tickQueueWithCount(_: *EventLoop, virtual_machine: *VirtualMachine, counter: *u32): bun.JSTerminated!void {
+pub fn tickQueueWithCount(_: *EventLoop, virtual_machine: *VirtualMachine, counter: *u32): void!bun.JSTerminated {
     while (task := _.tasks.readItem()) {
         defer counter.* += 1;
         switch (task.tag()) {
@@ -9512,7 +9512,7 @@ pub fn WorkTask(comptime Context: type): type {
 export class Futex {
     pub const Word = u32;
 
-    pub fn wait(ptr: *const Atomic(Word), expect: Word, timeout_ns: u64?): FutexError!void {
+    pub fn wait(ptr: *const Atomic(Word), expect: Word, timeout_ns: u64?): void!FutexError {
         if (comptime Environment.isWindows) {
             return waitWindows(ptr, expect, timeout_ns);
         } else if (comptime Environment.isMac) {

@@ -293,6 +293,95 @@ fn resolveImportSpec(
     return null;
 }
 
+fn isIdentChar(c: u8) bool {
+    return std.ascii.isAlphanumeric(c) or c == '_';
+}
+
+/// Rewrite invalid Zig-style prefix error-void return annotations:
+///   `fn foo(...): !void {` -> `fn foo(...)! {`
+///   `fn foo(...): !void;`  -> `fn foo(...)!;`
+/// Skips comments and string/char literals safely.
+fn rewritePrefixBangVoid(
+    allocator: std.mem.Allocator,
+    src: []const u8,
+) !struct { text: []u8, count: usize } {
+    var out: std.ArrayList(u8) = .empty;
+    errdefer out.deinit(allocator);
+    var count: usize = 0;
+    var i: usize = 0;
+
+    while (i < src.len) {
+        const c = src[i];
+        // Line comment: // ...
+        if (c == '/' and i + 1 < src.len and src[i + 1] == '/') {
+            const start = i;
+            i += 2;
+            while (i < src.len and src[i] != '\n') : (i += 1) {}
+            try out.appendSlice(allocator, src[start..i]);
+            continue;
+        }
+        // Block comment: /* ... */
+        if (c == '/' and i + 1 < src.len and src[i + 1] == '*') {
+            const start = i;
+            i += 2;
+            while (i + 1 < src.len and !(src[i] == '*' and src[i + 1] == '/')) : (i += 1) {}
+            if (i + 1 < src.len) i += 2 else i = src.len;
+            try out.appendSlice(allocator, src[start..i]);
+            continue;
+        }
+        // String / template / char literals
+        if (c == '"' or c == '`' or c == '\'') {
+            const quote = c;
+            const start = i;
+            i += 1;
+            while (i < src.len) {
+                if (src[i] == '\\' and i + 1 < src.len) {
+                    i += 2;
+                    continue;
+                }
+                if (src[i] == quote) {
+                    i += 1;
+                    break;
+                }
+                i += 1;
+            }
+            try out.appendSlice(allocator, src[start..i]);
+            continue;
+        }
+        // Check `)<ws>*:<ws>*!void<ws>*({|;)`
+        if (c == ')') {
+            var p = i + 1;
+            while (p < src.len and (src[p] == ' ' or src[p] == '\t')) : (p += 1) {}
+            if (p < src.len and src[p] == ':') {
+                p += 1;
+                while (p < src.len and (src[p] == ' ' or src[p] == '\t')) : (p += 1) {}
+                if (std.mem.startsWith(u8, src[p..], "!void")) {
+                    const after_void = p + "!void".len;
+                    const boundary_ok = (after_void == src.len) or !isIdentChar(src[after_void]);
+                    if (boundary_ok) {
+                        var q = after_void;
+                        while (q < src.len and (src[q] == ' ' or src[q] == '\t')) : (q += 1) {}
+                        if (q < src.len and (src[q] == '{' or src[q] == ';')) {
+                            try out.append(allocator, ')');
+                            try out.append(allocator, '!');
+                            if (src[q] == '{') {
+                                try out.append(allocator, ' ');
+                            }
+                            count += 1;
+                            i = q;
+                            continue;
+                        }
+                    }
+                }
+            }
+        }
+        try out.append(allocator, c);
+        i += 1;
+    }
+
+    return .{ .text = try out.toOwnedSlice(allocator), .count = count };
+}
+
 fn fixCpFile(
     allocator: std.mem.Allocator,
     io: std.Io,
@@ -345,10 +434,14 @@ fn fixCpFile(
         }
     }
 
+    const pass2 = try rewritePrefixBangVoid(allocator, out_buf.items);
+    defer allocator.free(pass2.text);
+    fixes += pass2.count;
+
     if (fixes > 0 and !dry_run) {
         try std.Io.Dir.writeFile(.cwd(), io, .{
             .sub_path = file_path,
-            .data = out_buf.items,
+            .data = pass2.text,
         });
     }
 
@@ -521,6 +614,7 @@ pub fn handleFix(
                 \\      (preserves native C/C++ packages under packages/@cap/*).
                 \\    - Maps upstream npm/crates package names & aliases to CP targets or built-in "cap:*" stdlib.
                 \\    - Updates cap.json "dependencies" / "devDependencies" (remaps aliases, drops built-in cap:* deps).
+                \\    - Rewrites invalid Zig-style `: !void` function returns to idiomatic CP `()!` syntax.
                 \\    - Supports "_" <-> "-" crate/npm name normalization automatically.
                 \\
             ) catch {};

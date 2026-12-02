@@ -310,7 +310,7 @@ let dyn_dict = #{ "key": "value", "env": "prod" };    // 动态堆哈希字典 M
 | `T?!` | **可空且可能报错**（全局推导错误集） | `!?T` | `fn find(): User?! { ... }` |
 | `T?!E` / `(T?)!E` | **可空且具名错误联合**（`?` 在 `T` 后、`!E` 前） | `E!?T` | `fn find(): User?!DbErr { ... }`；切片写 `(([]u8)?)!E` |
 | `(T!E)?` | **外层可选的错误联合**（少用，先判空再判错） | `?E!T` | `fn peek(): (i32!MyErr)? { ... }` |
-| `!` / `?!` | **无返回值仅可能报错**（推荐极简省略 `void`） | `!void` | `fn flush()! { ... }` / `fn ping(): !` |
+| `!` / `?!` | **无返回值仅可能报错**（严禁前置 `: !void`，**推荐极简省略 `void` 写 `fn foo()! {}`**，亦支持 `fn foo(): ! {}` / `fn foo(): void! {}`） | `!void` | `pub fn registerActorRuntime()! {}` |
 
 > **三态 `T?!E` 调用侧解包**：先传播错误再判空（`const opt = find()?; if (u := opt) { ... }`），或错误兜底为 `null`（`if (u := find() catch null) { ... }`）；禁止直接写 `if (u := find()?)`。
 
