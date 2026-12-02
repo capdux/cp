@@ -914,3 +914,9 @@ git status --porcelain cpc_dev/src
 1. **强制 Zig 语义分析验证（防惰性分析漏检）**：修复或新增具体方法（如 `Locator.screenshot` / `dropWithOptions`）时，不可仅依赖含未引用私有函数的 repro（Zig 惰性分析会直接跳过未调用体）；验证脚本须在 `main()` 中显式引用（如 `* = &checkRefs;`）并通过 `cap run` 完整编译链接，一次性堵死 `const` 可变接收者、`defer` 忽略错误联合（需 `defer x.dispose() catch {};`）及 Zig 0.17 移除 API 等隐蔽返工。
 2. **`cap` CLI 模块化拆分与精确部署路径**：为 4,400+ 行的 `cap/src/main.zig` 新增独立子命令或特性（如 `search.zig`、`capdux_proxy.zig`）时，优先拆出独立 `.zig` 文件并在 `main.zig` 中仅做薄转发，降低大文件编辑开销；构建部署固定使用 `cd cap && zig build -Doptimize=ReleaseFast && cp bin/cap /root/.cap/bin/cap`（产物在 `cap/bin/cap`，非 `zig-out/bin/cap`），消除路径试错。
 3. **统一发现入口与外部运行时解耦测试**：开发通用能力前优先执行 `cap search <关键词>` / `cap info <pkg> --api`（已同时覆盖 906 个可安装包与 226 个内置 `cap:*` 标准库）并查阅 <45KB 的 `cp_agent_pkg_ref.md` 杜绝重复造轮子；开源 `cap` 代理外部闭源运行时（如 `capdux`）时通过 `CAPDUX_BIN` 环境变量实现缺失态/Mock 态隔离测试，避免被宿主机已安装的 `~/.cap/bin/capdux` 干扰。
+
+
+### 6.23 第 22 轮 3 小时效率与 Token 审计固化（2026-12-02 17:23）
+1. **修下游工单先读下游原始测试全链路**：处理下游工单（如 `pptr-frame-locator`）时，优先只读查阅下游原用例上下文，一次性补齐关联断链（如同步发现并修复 `Page.frames()` 缺 `Page.getFrameTree` 与 `Frame.evaluate` 缺子 frame `context_id`），把多轮往返工单压缩为单轮彻底闭环。
+2. **实机/Mock 双态精确分流守卫**：涉及 CDP 拦截与 Frame 路由分流时，严禁仅凭 `fetch_enabled` 或 `frame_id != "main"` 判定实机态/子 frame，统一以 `transport_fn != null` 与 `parent_frame_id.len > 0` 精确守卫，并用“实机 Chromium 验证 + `cap test -m` 全量回归”单命令串联验收。
+3. **互递归显式错误集与渐进式 `cap fix` 治理**：标准库互递归/自递归解析入口（如 `lib/json/parser.cp`）统一显式声明 `!anyerror` 破除 Zig 0.17 `dependency loop`；推行新语法规范（如禁止 `: !void`、推荐 `()!`）前先 `rg` 摸底存量库，优先通过 `cap fix` 自动修正通道平滑迁移，避免粗暴破坏存量构建。
