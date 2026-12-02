@@ -1,4 +1,4 @@
-// Source: Absorbed from _ref/playwright/packages/playwright-core/src/server/ariaSnapshot.ts | Synced: 2026-12-01
+// Source: Absorbed from _ref/playwright/packages/playwright-core/src/server/ariaSnapshot.ts | Synced: 2026-12-02
 // ============================================================================
 // packages/playwright/src/aria.cp — Re-exports shared cap:cdp/aria Engine
 // + CDP AXTree JSON array & subtree parser helpers for Page & Locator.
@@ -13,7 +13,13 @@ import {
 import { PlaywrightError } from "./network";
 
 export { AriaRoleNode, AriaSnapshot } from "cap:cdp/aria";
-import { AriaRoleNode, AriaSnapshot } from "cap:cdp/aria";
+import {
+    AriaRoleNode,
+    AriaSnapshot,
+    normalizeAriaText,
+    appendYamlEscapedQuoted,
+    appendYamlValue,
+} from "cap:cdp/aria";
 
 pub struct AriaSnapshotOptions {
     pub mode: []const u8 = "default",
@@ -49,9 +55,8 @@ pub fn formatAriaSnapshotWithOptions(
         out.appendSlice(alloc, "- ") catch return PlaywrightError.OutOfMemory;
         out.appendSlice(alloc, node.role) catch return PlaywrightError.OutOfMemory;
         if (node.name.len > 0) {
-            out.appendSlice(alloc, " \"") catch return PlaywrightError.OutOfMemory;
-            out.appendSlice(alloc, node.name) catch return PlaywrightError.OutOfMemory;
-            out.append(alloc, '"') catch return PlaywrightError.OutOfMemory;
+            out.append(alloc, ' ') catch return PlaywrightError.OutOfMemory;
+            appendYamlEscapedQuoted(alloc, &out, node.name) catch return PlaywrightError.OutOfMemory;
         }
         if (node.checked_mixed) {
             out.appendSlice(alloc, " [checked=mixed]") catch return PlaywrightError.OutOfMemory;
@@ -89,26 +94,57 @@ pub fn formatAriaSnapshotWithOptions(
             }
             next_ref += 1;
         }
-        let has_children = false;
-        let next_i: usize = idx + 1;
-        while (next_i < snap.nodes.items.len) : (next_i += 1) {
-            const nxt = snap.nodes.items[next_i];
-            if (opts.depth >= 0 && nxt.level > opts.depth) continue;
-            if (nxt.level > node.level
-                && !std.mem.eql(u8, nxt.role, "StaticText")
-                && !std.mem.eql(u8, nxt.role, "InlineTextBox"))
-            {
-                has_children = true;
-            }
-            break;
+        if (opts.boxes && node.backend_dom_node_id > 0 && !std.mem.eql(u8, node.role, "text")) {
+            let bbuf: [64]u8 = undefined;
+            const bstr = std.fmt.bufPrint(&bbuf, " [box={d},{d},{d},{d}]", .{ node.box_x, node.box_y, node.box_w, node.box_h }) catch "";
+            out.appendSlice(alloc, bstr) catch return PlaywrightError.OutOfMemory;
         }
-        if (node.value.len > 0) {
+
+        const within_child_depth = opts.depth < 0 || (node.level + 1 <= opts.depth);
+        const has_url_prop = within_child_depth && node.url.len > 0 && std.mem.eql(u8, node.role, "link");
+        const has_ph_prop = within_child_depth && node.placeholder.len > 0 && !std.mem.eql(u8, node.placeholder, node.name);
+
+        let has_children = has_url_prop || has_ph_prop;
+        if (!has_children) {
+            let next_i: usize = idx + 1;
+            while (next_i < snap.nodes.items.len) : (next_i += 1) {
+                const nxt = snap.nodes.items[next_i];
+                if (opts.depth >= 0 && nxt.level > opts.depth) continue;
+                if (nxt.level > node.level
+                    && !std.mem.eql(u8, nxt.role, "StaticText")
+                    && !std.mem.eql(u8, nxt.role, "InlineTextBox"))
+                {
+                    has_children = true;
+                }
+                break;
+            }
+        }
+        if (node.value.len > 0 && !has_url_prop && !has_ph_prop) {
             out.appendSlice(alloc, ": ") catch return PlaywrightError.OutOfMemory;
-            out.appendSlice(alloc, node.value) catch return PlaywrightError.OutOfMemory;
+            appendYamlValue(alloc, &out, node.value) catch return PlaywrightError.OutOfMemory;
         } else if (has_children) {
             out.append(alloc, ':') catch return PlaywrightError.OutOfMemory;
         }
         out.append(alloc, '\n') catch return PlaywrightError.OutOfMemory;
+
+        if (has_url_prop) {
+            let pi: usize = 0;
+            while (pi < indent_n + 2) : (pi += 1) {
+                out.append(alloc, ' ') catch return PlaywrightError.OutOfMemory;
+            }
+            out.appendSlice(alloc, "- /url: ") catch return PlaywrightError.OutOfMemory;
+            appendYamlValue(alloc, &out, node.url) catch return PlaywrightError.OutOfMemory;
+            out.append(alloc, '\n') catch return PlaywrightError.OutOfMemory;
+        }
+        if (has_ph_prop) {
+            let pi: usize = 0;
+            while (pi < indent_n + 2) : (pi += 1) {
+                out.append(alloc, ' ') catch return PlaywrightError.OutOfMemory;
+            }
+            out.appendSlice(alloc, "- /placeholder: ") catch return PlaywrightError.OutOfMemory;
+            appendYamlValue(alloc, &out, node.placeholder) catch return PlaywrightError.OutOfMemory;
+            out.append(alloc, '\n') catch return PlaywrightError.OutOfMemory;
+        }
     }
     return out.toOwnedSlice(alloc) catch return PlaywrightError.OutOfMemory;
 }
@@ -123,6 +159,8 @@ struct AxProps {
     expanded: bool = false,
     has_expanded: bool = false,
     heading_level: i32 = 0,
+    url: []const u8 = "",
+    placeholder: []const u8 = "",
 }
 
 struct ParsedAxNode {
@@ -146,6 +184,20 @@ fn findAxNodeIndexById(nodes: []const ParsedAxNode, node_id: []const u8): usize?
         if (std.mem.eql(u8, nodes[idx].node_id, node_id)) return idx;
     }
     return null;
+}
+
+fn isTransparentContainer(n: ParsedAxNode): bool {
+    if (n.ignored || n.role.len == 0) return true;
+    if (std.mem.eql(u8, n.role, "RootWebArea") || std.mem.eql(u8, n.role, "WebArea")) return true;
+    if (std.mem.eql(u8, n.role, "InlineTextBox") || std.mem.eql(u8, n.role, "LineBreak")) return true;
+    if (std.mem.eql(u8, n.role, "generic") || std.mem.eql(u8, n.role, "none") || std.mem.eql(u8, n.role, "presentation")) {
+        const has_any_prop = n.name.len > 0 || n.value.len > 0 ||
+            n.props.checked || n.props.checked_mixed || n.props.disabled ||
+            n.props.pressed || n.props.pressed_mixed || n.props.selected ||
+            n.props.has_expanded || n.props.url.len > 0 || n.props.placeholder.len > 0;
+        if (!has_any_prop) return true;
+    }
+    return false;
 }
 
 fn parseAxNodeProperties(node_json: []const u8): AxProps {
@@ -218,6 +270,14 @@ fn parseAxNodeProperties(node_json: []const u8): AxProps {
             if (lvl > 0) {
                 out.heading_level = lvl;
             }
+        } else if (std.mem.eql(u8, pname, "url")) {
+            if (u_str := CdpFrameScanner.extractTopLevelField(val_obj, "value", true)) {
+                out.url = u_str;
+            }
+        } else if (std.mem.eql(u8, pname, "placeholder")) {
+            if (ph_str := CdpFrameScanner.extractTopLevelField(val_obj, "value", true)) {
+                out.placeholder = ph_str;
+            }
         }
     }
     return out;
@@ -237,7 +297,8 @@ fn markSubtreeRecursive(
     nodes.items[idx].depth = cur_depth;
     order.append(alloc, idx) catch return PlaywrightError.OutOfMemory;
 
-    const next_depth: i32 = if (!nodes.items[idx].ignored && nodes.items[idx].role.len > 0) cur_depth + 1 else cur_depth;
+    // Transparent containers (RootWebArea, nameless generic, ignored) do NOT increment depth
+    const next_depth: i32 = if (!isTransparentContainer(nodes.items[idx])) cur_depth + 1 else cur_depth;
 
     // 1. Traverse explicit childIds JSON array: ["12", "13", ...]
     const cids = nodes.items[idx].child_ids_json;
@@ -273,7 +334,8 @@ fn markSubtreeRecursive(
 
 /// Parse CDP `Accessibility.getFullAXTree` / `getPartialAXTree` `nodes` JSON field
 /// (`[{...}, ...]` or single `{...}`) into `AriaSnapshot`.
-/// When `root_backend_id != 0`, only the subtree rooted at that `backendDOMNodeId` is emitted.
+/// Strips RootWebArea & nameless generic containers, folds StaticText/InlineTextBox,
+/// normalizes whitespace/invisible characters, and extracts /url & /placeholder properties.
 pub fn parseCdpAxNodesIntoSnapshot(
     alloc: std.mem.Allocator,
     snap: *AriaSnapshot,
@@ -329,7 +391,6 @@ pub fn parseCdpAxNodesIntoSnapshot(
         const summary: AXNodeSummary = AccessibilityDomain.parseAXNodeSummary(node_json);
         const parent_id = CdpFrameScanner.extractTopLevelField(node_json, "parentId", true) orelse "";
         const child_ids_json = CdpFrameScanner.extractTopLevelField(node_json, "childIds", false) orelse "";
-
         const props = parseAxNodeProperties(node_json);
 
         parsed.append(alloc, ParsedAxNode{
@@ -384,15 +445,96 @@ pub fn parseCdpAxNodesIntoSnapshot(
         }
     }
 
+    // Build filtered + folded node stream in a temporary list before committing to `snap`
+    let staged: std.ArrayList(AriaRoleNode) = .empty;
+    defer staged.deinit(alloc);
+    let owned_tmp: std.ArrayList([]u8) = .empty;
+    defer {
+        for (s of owned_tmp.items) alloc.free(s);
+        owned_tmp.deinit(alloc);
+    }
+
     for (ord_idx of order.items) {
         const n = parsed.items[ord_idx];
         if (!n.included) continue;
-        if (n.ignored) continue;
-        if (n.role.len == 0) continue;
-        snap.addNode(AriaRoleNode{
+        if (isTransparentContainer(n)) continue;
+
+        if (std.mem.eql(u8, n.role, "StaticText")) {
+            const norm_t = normalizeAriaText(alloc, n.name) catch return PlaywrightError.OutOfMemory;
+            owned_tmp.append(alloc, norm_t) catch {
+                alloc.free(norm_t);
+                return PlaywrightError.OutOfMemory;
+            };
+            if (norm_t.len == 0) continue;
+
+            // Check enclosing parent node in `staged`
+            if (staged.items.len > 0) {
+                let p_idx: usize = staged.items.len;
+                while (p_idx > 0) {
+                    p_idx -= 1;
+                    if (staged.items[p_idx].level < n.depth) {
+                        const parent = staged.items[p_idx];
+                        // Deduplicate StaticText already captured in parent's accessible name or value
+                        const dup_name = parent.name.len > 0 && (std.mem.eql(u8, parent.name, norm_t) || std.mem.indexOf(u8, parent.name, norm_t) != null);
+                        const dup_val = parent.value.len > 0 && (std.mem.eql(u8, parent.value, norm_t) || std.mem.indexOf(u8, parent.value, norm_t) != null);
+                        if (dup_name || dup_val) {
+                            p_idx = staged.items.len + 1; // sentinel: skip
+                        }
+                        break;
+                    }
+                }
+                if (p_idx == staged.items.len + 1) continue;
+
+                // Merge consecutive `- text:` siblings at the same depth
+                const last_idx = staged.items.len - 1;
+                if (staged.items[last_idx].level == n.depth && std.mem.eql(u8, staged.items[last_idx].role, "text")) {
+                    const merged = std.fmt.allocPrint(alloc, "{s} {s}", .{ staged.items[last_idx].value, norm_t }) catch return PlaywrightError.OutOfMemory;
+                    owned_tmp.append(alloc, merged) catch {
+                        alloc.free(merged);
+                        return PlaywrightError.OutOfMemory;
+                    };
+                    staged.items[last_idx].value = merged;
+                    continue;
+                }
+            }
+
+            staged.append(alloc, AriaRoleNode{
+                role: "text",
+                value: norm_t,
+                level: n.depth,
+                backend_dom_node_id: n.backend_dom_node_id,
+            }) catch return PlaywrightError.OutOfMemory;
+            continue;
+        }
+
+        const norm_name = normalizeAriaText(alloc, n.name) catch return PlaywrightError.OutOfMemory;
+        owned_tmp.append(alloc, norm_name) catch {
+            alloc.free(norm_name);
+            return PlaywrightError.OutOfMemory;
+        };
+        const raw_val: []const u8 = if (std.mem.eql(u8, n.role, "checkbox") || std.mem.eql(u8, n.role, "radio")) "" else n.value;
+        const norm_val = normalizeAriaText(alloc, raw_val) catch return PlaywrightError.OutOfMemory;
+        owned_tmp.append(alloc, norm_val) catch {
+            alloc.free(norm_val);
+            return PlaywrightError.OutOfMemory;
+        };
+        const norm_url = normalizeAriaText(alloc, n.props.url) catch return PlaywrightError.OutOfMemory;
+        owned_tmp.append(alloc, norm_url) catch {
+            alloc.free(norm_url);
+            return PlaywrightError.OutOfMemory;
+        };
+        const norm_ph = normalizeAriaText(alloc, n.props.placeholder) catch return PlaywrightError.OutOfMemory;
+        owned_tmp.append(alloc, norm_ph) catch {
+            alloc.free(norm_ph);
+            return PlaywrightError.OutOfMemory;
+        };
+
+        staged.append(alloc, AriaRoleNode{
             role: n.role,
-            name: n.name,
-            value: n.value,
+            name: norm_name,
+            value: norm_val,
+            url: norm_url,
+            placeholder: norm_ph,
             level: n.depth,
             checked: n.props.checked,
             checked_mixed: n.props.checked_mixed,
@@ -405,5 +547,28 @@ pub fn parseCdpAxNodesIntoSnapshot(
             heading_level: n.props.heading_level,
             backend_dom_node_id: n.backend_dom_node_id,
         }) catch return PlaywrightError.OutOfMemory;
+    }
+
+    // Inline sole `- text: <v>` child into nameless/valueless container parent (e.g., `- paragraph: Hello`)
+    let si: usize = 0;
+    while (si < staged.items.len) : (si += 1) {
+        let cur = staged.items[si];
+        const has_prop_child = (cur.url.len > 0 && std.mem.eql(u8, cur.role, "link"))
+            || (cur.placeholder.len > 0 && !std.mem.eql(u8, cur.placeholder, cur.name));
+        if (cur.name.len == 0 && cur.value.len == 0 && !has_prop_child &&
+            !std.mem.eql(u8, cur.role, "text") && si + 1 < staged.items.len)
+        {
+            const child = staged.items[si + 1];
+            const is_sole_text_child = child.level == cur.level + 1
+                && std.mem.eql(u8, child.role, "text")
+                && (si + 2 >= staged.items.len || staged.items[si + 2].level <= cur.level);
+            if (is_sole_text_child) {
+                cur.value = child.value;
+                snap.addNode(cur) catch return PlaywrightError.OutOfMemory;
+                si += 1; // skip inlined text child
+                continue;
+            }
+        }
+        snap.addNode(cur) catch return PlaywrightError.OutOfMemory;
     }
 }
