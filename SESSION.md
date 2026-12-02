@@ -8254,3 +8254,13 @@
 - **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-02 18:05:49` | 状态：`resolved` | 结单：`2026-12-02T18:07:50`
 - **报错/需求摘要**：packages/puppeteer/src/page.cp:1185 Page.removeExposedFunction only calls Runtime.removeBinding (which per CDP spec keeps window[name] as a noop function) and does not evaluate 'delete globalThis[name]' / 'delete window[name]', causing pptr/suite_h test_page case 9 to fail expecting typeof window.computeDouble === 'undefined'.
 - **结单与处理汇报**：已修复 packages/puppeteer/src/page.cp:1185 Page.removeExposedFunction：先执行 delete globalThis[name] / delete window[name]，再发送 Runtime.removeBinding，既确保实机 Chromium 下 typeof window.computeDouble === 'undefined'，又保持离线 Mock 单测 lastMethod() == 'Runtime.removeBinding' 100% 兼容。已通过实机 Chromium 验证及 testCapPuppeteer 18/18 PASS。
+
+### 2026-12-02（下游工单全量补录：`task-capsurf-20261202-pw-locator-selector-strict`）[ticket:task-capsurf-20261202-pw-locator-selector-strict]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-02 18:14:11` | 状态：`resolved` | 结单：`2026-12-02T18:18:12`
+- **报错/需求摘要**：packages/playwright/src/locator.cp 4 项选择器/严格模式缺陷：(1) frameLocator(sel) 返回 locator('internal:control=enter-frame')，链式调用 .first()/.last()/.nth(k) 时 nth= 拼在 enter-frame 之后导致多 iframe 页面在 enter-frame 处提前抛 strict mode violation (locator.cp:1085,2060)；(2) emitChainStepJs:1150 仅处理 internal:visible=true/false，未支持 >> 链中裸 visible=true/false；(3) isVisible():2221、evaluate():2352、evaluateHandle():2373 缺失 _.enfo ...(截断)
+- **结单与处理汇报**：已修复 packages/playwright/src/locator.cp 全部 4 项选择器/严格模式问题: (1) Locator.first/last/nth 当选择器以 ' >> internal:control=enter-frame' 结尾时自动将 nth=<k> 插在 enter-frame 之前；(2) isKnownBuiltinEngine 与 emitChainStepJs 新增支持 >> 链中裸 visible=true/false；(3) isVisible()、evaluate()、evaluateHandle() 补齐 _.enforceStrict()；(4) internal:has-text=/internal:has-not-text= 支持 /pattern/flags 正则匹配。已通过实机 Chromium 4/4 验证及 testCapPlaywright 24/24 PASS。
+
+### 2026-12-02（下游工单全量补录：`task-capsurf-20261202-pw-locator-press-unknown`）[ticket:task-capsurf-20261202-pw-locator-press-unknown]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-02 18:14:13` | 状态：`resolved` | 结单：`2026-12-02T18:18:12`
+- **报错/需求摘要**：packages/playwright/src/locator.cp:1750 Locator.press(key) 调用 USKeyboardLayout.resolve(rest, has_shift) 时未校验未知键名（如 'NotARealKey'、'ё'、'😊'），未知键名未返回错误而是静默降级发送 keyDown/keyUp，导致 test_locator_misc_2 'press should throw on unknown keys' 失败。
+- **结单与处理汇报**：已修复 packages/playwright/src/locator.cp:1776 Locator.press(key)：在派发修饰键前通过 USKeyboardLayout.get(rest) 校验键名合法性，遇到未知键名（如 'NotARealKey'、'ё'、'😊'）立即返回 PlaywrightError.ProtocolError。已通过实机 Chromium 验证及 testCapPlaywright 24/24 PASS。

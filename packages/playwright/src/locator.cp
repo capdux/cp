@@ -633,6 +633,7 @@ pub struct SelectorCompiler {
             || std.mem.eql(u8, prefix, "role")
             || std.mem.eql(u8, prefix, "aria-ref")
             || std.mem.eql(u8, prefix, "nth")
+            || std.mem.eql(u8, prefix, "visible")
             || std.mem.eql(u8, prefix, "data-testid")
             || std.mem.eql(u8, prefix, "data-test-id")
             || std.mem.eql(u8, prefix, "data-test");
@@ -1111,24 +1112,48 @@ pub struct SelectorCompiler {
         }
 
         // Filter steps produced by Locator.filter() / and_() / or_()
-        if (std.mem.startsWith(u8, seg, "internal:has-text=")) {
+        if (std.mem.startsWith(u8, seg, "internal:has-text=") || std.mem.startsWith(u8, seg, "internal:has-not-text=")) {
+            const is_not = std.mem.startsWith(u8, seg, "internal:has-not-text=");
+            const raw_val = trimAscii(if (is_not) seg[22..] else seg[18..]);
             let tmp_buf: [512]u8 = undefined;
             let esc_buf: [1024]u8 = undefined;
-            const needle = extractQuotedText(seg[18..], &tmp_buf)?;
-            const esc = escapeJsSingleQuoted(needle, &esc_buf)?;
-            appendRaw(out_buf, pos, "cur=cur.filter(e=>(e.textContent||'').replace(/\\s+/g,' ').toLowerCase().includes('")?;
-            appendRaw(out_buf, pos, esc)?;
-            appendRaw(out_buf, pos, "'.toLowerCase()));")?;
-            return;
-        }
-        if (std.mem.startsWith(u8, seg, "internal:has-not-text=")) {
-            let tmp_buf: [512]u8 = undefined;
-            let esc_buf: [1024]u8 = undefined;
-            const needle = extractQuotedText(seg[22..], &tmp_buf)?;
-            const esc = escapeJsSingleQuoted(needle, &esc_buf)?;
-            appendRaw(out_buf, pos, "cur=cur.filter(e=>!(e.textContent||'').replace(/\\s+/g,' ').toLowerCase().includes('")?;
-            appendRaw(out_buf, pos, esc)?;
-            appendRaw(out_buf, pos, "'.toLowerCase()));")?;
+            const unq = extractQuotedText(raw_val, &tmp_buf)?;
+            const candidate = trimAscii(unq);
+            let is_regex = false;
+            let rx_pat: []const u8 = "";
+            let rx_flags: []const u8 = "";
+            if (candidate.len >= 2 && candidate[0] == '/') {
+                if (last_slash := std.mem.lastIndexOfScalar(u8, candidate, '/')) {
+                    if (last_slash > 0) {
+                        const fl = candidate[last_slash + 1 ..];
+                        let flags_ok = true;
+                        for (fc of fl) {
+                            if (fc != 'i' && fc != 'g' && fc != 'm' && fc != 's' && fc != 'u' && fc != 'y' && fc != 'd' && fc != 'v') {
+                                flags_ok = false;
+                                break;
+                            }
+                        }
+                        if (flags_ok) {
+                            is_regex = true;
+                            rx_pat = candidate[1..last_slash];
+                            rx_flags = fl;
+                        }
+                    }
+                }
+            }
+            if (is_regex) {
+                const esc_pat = escapeJsSingleQuoted(rx_pat, &esc_buf)?;
+                appendRaw(out_buf, pos, if (is_not) "cur=cur.filter(e=>!new RegExp('" else "cur=cur.filter(e=>new RegExp('")?;
+                appendRaw(out_buf, pos, esc_pat)?;
+                appendRaw(out_buf, pos, "','")?;
+                appendRaw(out_buf, pos, rx_flags)?;
+                appendRaw(out_buf, pos, "').test((e.textContent||'').replace(/\\s+/g,' ')));")?;
+            } else {
+                const esc = escapeJsSingleQuoted(unq, &esc_buf)?;
+                appendRaw(out_buf, pos, if (is_not) "cur=cur.filter(e=>!(e.textContent||'').replace(/\\s+/g,' ').toLowerCase().includes('" else "cur=cur.filter(e=>(e.textContent||'').replace(/\\s+/g,' ').toLowerCase().includes('")?;
+                appendRaw(out_buf, pos, esc)?;
+                appendRaw(out_buf, pos, "'.toLowerCase()));")?;
+            }
             return;
         }
         if (std.mem.startsWith(u8, seg, "internal:has=")) {
@@ -1147,8 +1172,8 @@ pub struct SelectorCompiler {
             appendRaw(out_buf, pos, ".length===0);")?;
             return;
         }
-        if (std.mem.eql(u8, seg, "internal:visible=true") || std.mem.eql(u8, seg, "internal:visible=false")) {
-            const want_vis = std.mem.eql(u8, seg, "internal:visible=true");
+        if (std.mem.eql(u8, seg, "internal:visible=true") || std.mem.eql(u8, seg, "internal:visible=false") || std.mem.eql(u8, seg, "visible=true") || std.mem.eql(u8, seg, "visible=false")) {
+            const want_vis = std.mem.endsWith(u8, seg, "=true");
             appendRaw(out_buf, pos, "cur=cur.filter(__e=>{const __v=(()=>{if(!__e||!__e.isConnected)return false;const st=getComputedStyle(__e);if(!st||st.visibility==='hidden'||st.visibility==='collapse'||st.display==='none')return false;for(let p=__e.parentElement;p;p=p.parentElement){if(p.tagName==='DETAILS'&&!p.open){const fs=Array.from(p.children).find(c=>c.tagName==='SUMMARY');if(!fs||(__e!==fs&&!fs.contains(__e)))return false;}}const rs=__e.getClientRects();for(let i=0;i<rs.length;i++){if(rs[i].width>0&&rs[i].height>0)return true;}const br=__e.getBoundingClientRect();return br.width>0&&br.height>0;})();return ")?;
             appendRaw(out_buf, pos, if (want_vis) "__v;});" else "!__v;});")?;
             return;
@@ -1364,16 +1389,24 @@ pub struct Locator {
     }
 
     pub fn first(): Locator {
-        return _.locator("nth=0");
+        return _.nth(0);
     }
 
     pub fn last(): Locator {
-        return _.locator("nth=-1");
+        return _.nth(-1);
     }
 
     pub fn nth(index: i32): Locator {
         let tmp: [32]u8 = undefined;
         const part = std.fmt.bufPrint(&tmp, "nth={d}", .{index}) catch "nth=0";
+        const enter_suffix = " >> internal:control=enter-frame";
+        const cur_sel = _.selector();
+        if (std.mem.endsWith(u8, cur_sel, enter_suffix)) {
+            const base = cur_sel[0 .. cur_sel.len - enter_suffix.len];
+            let buf: [2048]u8 = undefined;
+            const full = std.fmt.bufPrint(&buf, "{s} >> {s}{s}", .{ base, part, enter_suffix }) catch return _.locator(part);
+            return Locator.init(_.endpoint, _.session_id, full, _.default_timeout_ms);
+        }
         return _.locator(part);
     }
 
@@ -1738,6 +1771,10 @@ pub struct Locator {
         let mi: usize = 0;
         while (mi < mod_count) : (mi += 1) {
             if (mods[mi].bit == 8) has_shift = true;
+        }
+
+        if (USKeyboardLayout.get(rest) == null) {
+            return PlaywrightError.ProtocolError;
         }
 
         let active_mods: i32 = 0;
@@ -2219,6 +2256,7 @@ pub struct Locator {
     }
 
     pub fn isVisible(): bool!PlaywrightError {
+        _.enforceStrict()?;
         const res = _.evalSelectorAction("if (!el || !el.isConnected) return false; const st = getComputedStyle(el); if (!st || st.visibility === 'hidden' || st.visibility === 'collapse' || st.display === 'none') return false; for (let p = el.parentElement; p; p = p.parentElement) { if (p.tagName === 'DETAILS' && !p.open) { const fs = Array.from(p.children).find(c => c.tagName === 'SUMMARY'); if (!fs || (el !== fs && !fs.contains(el))) return false; } } const rs = el.getClientRects(); for (let i = 0; i < rs.length; i++) { if (rs[i].width > 0 && rs[i].height > 0) return true; } const br = el.getBoundingClientRect(); return br.width > 0 && br.height > 0;")?;
         if (result_obj := CdpFrameScanner.extractTopLevelField(res, "result", false)) {
             if (val := CdpFrameScanner.extractTopLevelField(result_obj, "value", false)) {
@@ -2350,6 +2388,7 @@ pub struct Locator {
     }
 
     pub fn evaluate(alloc: std.mem.Allocator, fn_expr: []const u8): ([]u8)!PlaywrightError {
+        _.enforceStrict()?;
         let action_buf: std.ArrayList(u8) = .empty;
         defer action_buf.deinit(alloc);
         action_buf.appendSlice(alloc, "return (async () => { if (!el) throw new Error('Element not found'); const __fn = (") catch return PlaywrightError.OutOfMemory;
@@ -2373,6 +2412,7 @@ pub struct Locator {
     pub fn evaluateHandle(expr: []const u8): JSHandle!PlaywrightError {
         if (_.selector_len == 0) return PlaywrightError.InvalidSelector;
         if (_.endpoint.state != CdpConnectionState.Connected) return PlaywrightError.NotConnected;
+        _.enforceStrict()?;
         const alloc = std.heap.page_allocator;
         let action_buf: std.ArrayList(u8) = .empty;
         defer action_buf.deinit(alloc);
