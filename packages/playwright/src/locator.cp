@@ -1462,25 +1462,7 @@ pub struct SelectorCompiler {
             return;
         }
 
-        // 7. <base>:has-text("...") / <base>:has-text('...')
-        if (ht_idx := findTopLevelSubstr(seg, ":has-text(")) {
-            const open_idx = ht_idx + 9;
-            if (close_idx := findMatchingParen(seg, open_idx)) {
-                const base_raw = trimAscii(seg[0..ht_idx]);
-                const base_sel: []const u8 = if (base_raw.len > 0) base_raw else "*";
-                const arg_raw = seg[open_idx + 1 .. close_idx];
-                const needle = extractQuotedText(arg_raw, &tmp_buf)?;
-                const esc_needle = escapeJsSingleQuoted(needle, &esc_buf)?;
-                appendRaw(out_buf, pos, "(")?;
-                SelectorCompiler.emitCssQueryJs(base_sel, root_expr, out_buf, pos)?;
-                appendRaw(out_buf, pos, ").filter(e=>(e.textContent||'').replace(/\\s+/g,' ').toLowerCase().includes('")?;
-                appendRaw(out_buf, pos, esc_needle)?;
-                appendRaw(out_buf, pos, "'.toLowerCase()))")?;
-                return;
-            }
-        }
-
-        // 8. Standard CSS selector (pierces open Shadow DOM & supports leading combinators)
+        // 7. Standard CSS selector (pierces open Shadow DOM, supports :has-text/:text/:text-is/:text-matches & leading combinators)
         SelectorCompiler.emitCssQueryJs(seg, root_expr, out_buf, pos)?;
     }
 
