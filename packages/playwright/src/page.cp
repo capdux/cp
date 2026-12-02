@@ -49,6 +49,7 @@ import { AriaSnapshot, AriaSnapshotOptions, AriaRefMapping, formatAriaSnapshotWi
 import {
     Locator,
     ByRoleOptions,
+    WaitForState,
     WaitForOptions,
     StrictOptions,
     SelectorCompiler,
@@ -185,6 +186,8 @@ pub struct LocatorHandlerEntry {
     pub handler: LocatorHandlerFn = undefined,
     pub ctx: usize = 0,
     pub remaining_times: u32 = 0,
+    pub no_wait_after: bool = false,
+    pub timeout_ms: u32 = 30000,
 }
 
 pub struct InitScriptOptions {
@@ -1903,6 +1906,20 @@ pub struct Page {
         return Page.extractEvalValue(alloc, raw);
     }
 
+    pub fn evaluateWithJsonArg(*_, alloc: std.mem.Allocator, expression: []const u8, json_arg: []const u8): ([]u8)!PlaywrightError {
+        if (_.closed) return PlaywrightError.PageClosed;
+        _.ensurePageEventListeners();
+        let js_buf: std.ArrayList(u8) = .empty;
+        defer js_buf.deinit(alloc);
+        js_buf.appendSlice(alloc, "(async () => { const __arg = ") catch return PlaywrightError.OutOfMemory;
+        js_buf.appendSlice(alloc, if (json_arg.len > 0) json_arg else "undefined") catch return PlaywrightError.OutOfMemory;
+        js_buf.appendSlice(alloc, "; const __fn = (") catch return PlaywrightError.OutOfMemory;
+        js_buf.appendSlice(alloc, expression) catch return PlaywrightError.OutOfMemory;
+        js_buf.appendSlice(alloc, "); const __v = await (typeof __fn === 'function' ? __fn(__arg) : __fn); return typeof __v === 'string' ? __v : JSON.stringify(__v); })()") catch return PlaywrightError.OutOfMemory;
+        const raw = _.evaluate(js_buf.items)?;
+        return Page.extractEvalValue(alloc, raw);
+    }
+
     pub fn querySelectorAll(*_, alloc: std.mem.Allocator, selector: []const u8): ([]ElementHandle)!PlaywrightError {
         if (_.closed) return PlaywrightError.PageClosed;
         let js_buf: [6144]u8 = undefined;
@@ -1986,6 +2003,9 @@ pub struct Page {
     pub fn click(*_, selector: []const u8): void!PlaywrightError {
         if (_.closed) return PlaywrightError.PageClosed;
         _.ensurePageEventListeners();
+        if (_.locator_handlers.items.len > 0) {
+            * = _.runLocatorHandlersChecked()?;
+        }
         const loc = _.locator(selector);
         loc.click()?;
     }
@@ -1993,6 +2013,9 @@ pub struct Page {
     pub fn clickWithOptions(*_, selector: []const u8, opts: ClickOptions): void!PlaywrightError {
         if (_.closed) return PlaywrightError.PageClosed;
         _.ensurePageEventListeners();
+        if (!opts.force && _.locator_handlers.items.len > 0) {
+            * = _.runLocatorHandlersChecked()?;
+        }
         if (hook := opts.before_pointer_action_hook) {
             hook(opts.hook_ctx);
         }
@@ -3350,6 +3373,8 @@ pub struct Page {
             handler: handler,
             ctx: ctx,
             remaining_times: opts.times,
+            no_wait_after: opts.no_wait_after,
+            timeout_ms: opts.timeout_ms,
         }) catch return PlaywrightError.OutOfMemory;
     }
 
@@ -3369,24 +3394,79 @@ pub struct Page {
         return _.locator_handlers.items.len;
     }
 
-    pub fn runLocatorHandlers(*_): usize {
-        if (_.closed) return 0;
+    pub fn runLocatorHandlersChecked(*_): usize!PlaywrightError {
+        if (_.closed) return PlaywrightError.PageClosed;
         let triggered: usize = 0;
         let i: usize = 0;
+        const is_live = _.endpoint.transport_fn != null && _.endpoint.total_received > 0;
         while (i < _.locator_handlers.items.len) {
             const entry = _.locator_handlers.items[i];
             let loc = _.locator(entry.selector);
-            const cnt = loc.count() catch 0;
-            if (cnt > 0) {
+            const matched = if (is_live) (loc.isVisible() catch false) else ((loc.count() catch 0) > 0);
+            if (matched) {
                 entry.handler(entry.ctx, &loc);
                 triggered += 1;
                 if (entry.remaining_times > 0) {
                     if (entry.remaining_times <= 1) {
                         * = _.locator_handlers.orderedRemove(i);
+                        if (!entry.no_wait_after && is_live) {
+                            loc.waitFor(WaitForOptions{
+                                state: WaitForState.Hidden,
+                                timeout_ms: entry.timeout_ms,
+                                strict: false,
+                            })?;
+                        }
                         continue;
                     } else {
                         _.locator_handlers.items[i].remaining_times -= 1;
                     }
+                }
+                if (!entry.no_wait_after && is_live) {
+                    loc.waitFor(WaitForOptions{
+                        state: WaitForState.Hidden,
+                        timeout_ms: entry.timeout_ms,
+                        strict: false,
+                    })?;
+                }
+            }
+            i += 1;
+        }
+        return triggered;
+    }
+
+    pub fn runLocatorHandlers(*_): usize {
+        if (_.closed) return 0;
+        let triggered: usize = 0;
+        let i: usize = 0;
+        const is_live = _.endpoint.transport_fn != null && _.endpoint.total_received > 0;
+        while (i < _.locator_handlers.items.len) {
+            const entry = _.locator_handlers.items[i];
+            let loc = _.locator(entry.selector);
+            const matched = if (is_live) (loc.isVisible() catch false) else ((loc.count() catch 0) > 0);
+            if (matched) {
+                entry.handler(entry.ctx, &loc);
+                triggered += 1;
+                if (entry.remaining_times > 0) {
+                    if (entry.remaining_times <= 1) {
+                        * = _.locator_handlers.orderedRemove(i);
+                        if (!entry.no_wait_after && is_live) {
+                            loc.waitFor(WaitForOptions{
+                                state: WaitForState.Hidden,
+                                timeout_ms: entry.timeout_ms,
+                                strict: false,
+                            }) catch {};
+                        }
+                        continue;
+                    } else {
+                        _.locator_handlers.items[i].remaining_times -= 1;
+                    }
+                }
+                if (!entry.no_wait_after && is_live) {
+                    loc.waitFor(WaitForOptions{
+                        state: WaitForState.Hidden,
+                        timeout_ms: entry.timeout_ms,
+                        strict: false,
+                    }) catch {};
                 }
             }
             i += 1;
