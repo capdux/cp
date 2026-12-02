@@ -85,7 +85,7 @@ pub struct ElementBox {
     }
 
     pub fn equals(other: ElementBox): bool {
-        return _.x == other.x && _.y == other.y && _.width == other.width && _.height == other.height;
+        return @abs(_.x - other.x) <= 0.5 && @abs(_.y - other.y) <= 0.5 && @abs(_.width - other.width) <= 0.5 && @abs(_.height - other.height) <= 0.5;
     }
 }
 

@@ -8,6 +8,7 @@
 // ============================================================================
 const std = @import("std");
 import { Codecs } from "./codecs";
+import { webpEncodeLossyVp8 } from "./webp_vp8";
 
 pub err WebpError {
     InvalidDimensions,
@@ -586,6 +587,17 @@ pub fn webpEncode(
     const expected_len: u64 = (width as u64) * (height as u64) * 4;
     if (expected_len != (rgba.len as u64)) {
         return WebpError.InvalidBufferLength;
+    }
+
+    if (quality < 100) {
+        return webpEncodeLossyVp8(allocator, rgba, width, height, quality) catch |e| {
+            return switch (e) {
+                error.InvalidDimensions => WebpError.InvalidDimensions,
+                error.DimensionTooLarge => WebpError.DimensionTooLarge,
+                error.InvalidBufferLength => WebpError.InvalidBufferLength,
+                else => WebpError.OutOfMemory,
+            };
+        };
     }
 
     const w = width as usize;

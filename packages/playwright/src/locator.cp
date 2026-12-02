@@ -105,6 +105,15 @@ fn sleepMs(ms: u32) {
     * = std.c.nanosleep(ts_ptr, null);
 }
 
+fn monotonicNowMs(): u64 {
+    let ts = LocatorTimespec{};
+    const ts_ptr: *std.c.timespec = unsafe { @ptrCast(&ts) };
+    if (std.c.clock_gettime(std.c.CLOCK.MONOTONIC, ts_ptr) != 0) return 0;
+    const sec_u: u64 = if (ts.tv_sec > 0) (ts.tv_sec as u64) else 0;
+    const nsec_u: u64 = if (ts.tv_nsec > 0) (ts.tv_nsec as u64) else 0;
+    return sec_u * 1000 + (nsec_u / 1_000_000);
+}
+
 fn escapeJsSingleQuoted(src: []const u8, out_buf: []u8): ([]const u8)!PlaywrightError {
     let pos: usize = 0;
     for (b of src) {
@@ -2129,16 +2138,26 @@ pub struct Locator {
             "if (!el || !el.isConnected) return 'DETACHED'; {s} {s} {s} const r = el.getBoundingClientRect(); const px = {d:.2}; const py = {d:.2}; const cx = px >= 0 ? (r.left + px) : (r.left + r.width / 2); const cy = py >= 0 ? (r.top + py) : (r.top + r.height / 2); {s} let ox = 0, oy = 0, fw = window; try {{ while (fw && fw !== fw.parent && fw.frameElement) {{ const fr = fw.frameElement.getBoundingClientRect(); const fs = fw.parent.getComputedStyle(fw.frameElement); ox += fr.left + (parseFloat(fs.borderLeftWidth) || 0) + (parseFloat(fs.paddingLeft) || 0); oy += fr.top + (parseFloat(fs.borderTopWidth) || 0) + (parseFloat(fs.paddingTop) || 0); fw = fw.parent; }} }} catch(_) {{}} return 'OK:' + (r.x + ox) + ',' + (r.y + oy) + ',' + r.width + ',' + r.height + ',' + (cx + ox) + ',' + (cy + oy);",
             .{ vis_js, dis_js, scroll_js, opts.position_x, opts.position_y, hit_js },
         ) catch return PlaywrightError.BufferTooSmall;
+        let probe_noscroll_buf: [4096]u8 = undefined;
+        const probe_noscroll_js = std.fmt.bufPrint(
+            &probe_noscroll_buf,
+            "if (!el || !el.isConnected) return 'DETACHED'; {s} {s} const r = el.getBoundingClientRect(); const px = {d:.2}; const py = {d:.2}; const cx = px >= 0 ? (r.left + px) : (r.left + r.width / 2); const cy = py >= 0 ? (r.top + py) : (r.top + r.height / 2); {s} let ox = 0, oy = 0, fw = window; try {{ while (fw && fw !== fw.parent && fw.frameElement) {{ const fr = fw.frameElement.getBoundingClientRect(); const fs = fw.parent.getComputedStyle(fw.frameElement); ox += fr.left + (parseFloat(fs.borderLeftWidth) || 0) + (parseFloat(fs.paddingLeft) || 0); oy += fr.top + (parseFloat(fs.borderTopWidth) || 0) + (parseFloat(fs.paddingTop) || 0); fw = fw.parent; }} }} catch(_) {{}} return 'OK:' + (r.x + ox) + ',' + (r.y + oy) + ',' + r.width + ',' + r.height + ',' + (cx + ox) + ',' + (cy + oy);",
+            .{ vis_js, dis_js, opts.position_x, opts.position_y, hit_js },
+        ) catch return PlaywrightError.BufferTooSmall;
 
         const need_stable: bool = !opts.force && opts.timeout_ms > 0 && _.endpoint.transport_fn != null && _.endpoint.total_received > 0;
         let has_prev_box: bool = false;
         let prev_box = ElementBox{};
-        let elapsed_ms: u32 = 0;
+        const start_ms: u64 = monotonicNowMs();
+        const timeout_u64: u64 = opts.timeout_ms as u64;
         let attempts: u32 = 0;
         while (true) {
             attempts += 1;
-            const res = _.evalSelectorAction(probe_js)?;
+            const active_probe = if (has_prev_box) probe_noscroll_js else probe_js;
+            const res = _.evalSelectorAction(active_probe)?;
             report.attempts = attempts;
+            const now_ms: u64 = monotonicNowMs();
+            const elapsed_ms: u64 = if (now_ms >= start_ms) (now_ms - start_ms) else 0;
             if (result_obj := CdpFrameScanner.extractTopLevelField(res, "result", false)) {
                 if (val := CdpFrameScanner.extractTopLevelField(result_obj, "value", true)) {
                     if (std.mem.startsWith(u8, val, "OK:")) {
@@ -2164,15 +2183,14 @@ pub struct Locator {
                             prev_box = cur_box;
                             has_prev_box = true;
                             report.box = cur_box;
-                            if (elapsed_ms >= opts.timeout_ms) {
+                            if (elapsed_ms >= timeout_u64) {
                                 report.state = ActionabilityState.Timeout;
                                 report.error_message = "Element is not stable (animating)";
                                 return report;
                             }
-                            const rem = opts.timeout_ms - elapsed_ms;
-                            const step: u32 = if (rem < 20) rem else 20;
+                            const rem_u64: u64 = timeout_u64 - elapsed_ms;
+                            const step: u32 = if (rem_u64 < 20) (rem_u64 as u32) else 20;
                             sleepMs(step);
-                            elapsed_ms += step;
                             continue;
                         }
                         report.box = cur_box;
@@ -2182,7 +2200,7 @@ pub struct Locator {
                         return report;
                     }
                     has_prev_box = false;
-                    if (elapsed_ms >= opts.timeout_ms || _.endpoint.transport_fn == null) {
+                    if (elapsed_ms >= timeout_u64 || _.endpoint.transport_fn == null) {
                         if (std.mem.eql(u8, val, "DETACHED")) {
                             report.state = ActionabilityState.NotConnected;
                             report.error_message = "Element is not attached to the DOM";
@@ -2198,10 +2216,9 @@ pub struct Locator {
                         }
                         return report;
                     }
-                    const rem = opts.timeout_ms - elapsed_ms;
-                    const step: u32 = if (rem < 25) rem else 25;
+                    const rem_u64: u64 = timeout_u64 - elapsed_ms;
+                    const step: u32 = if (rem_u64 < 25) (rem_u64 as u32) else 25;
                     sleepMs(step);
-                    elapsed_ms += step;
                     continue;
                 }
             }
