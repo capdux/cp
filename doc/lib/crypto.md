@@ -194,6 +194,7 @@ pub fn demoModernCrypto(): !void {
 | **JWT & PEM** | `jose` / `crypto.KeyObject` | — | `Jwt` (`signHs256/384/512/EdDsa`, `verify*`) / `Pem` (`encode`/`decode`) |
 | **CSPRNG & UUIDv4** | `crypto.randomBytes` / `randomUUID` | `crypto.getRandomValues` / `randomUUID` | `randomBytes` / `fillRandom` / `randomUUID` / `randomInt` |
 | **TLS 主机名校验** | `tls.checkServerIdentity` | `BoringSSL.checkServerIdentity` | `TlsHostnameVerifier.verify` / `matchDnsName` |
+| **零链接动态 TLS 客户端 (`cap:crypto/tlsDyn`)** | `tls.connect` (OpenSSL) | — | `TlsDynClient` (`isAvailable` / `connect` / `exchange`), `TlsDynSession`, `tlsDynExchange` (按需 `dlopen libssl.so.3`，默认强校验系统 CA + `SSL_set1_host`) |
 
 ---
 

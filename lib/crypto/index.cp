@@ -61,6 +61,15 @@ export {
 } from "./tls.cp";
 
 export {
+    TlsDynError,
+    TlsDynOptions,
+    TlsDynSession,
+    TlsDynClient,
+    tlsDynIsAvailable,
+    tlsDynExchange,
+} from "./tlsDyn.cp";
+
+export {
     Ed25519KeyPair,
     X25519KeyPair,
     EcdsaP256KeyPair,
