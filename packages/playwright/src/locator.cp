@@ -36,9 +36,31 @@ type LocVec16 = @Vector(16, u8);
 let g_last_strict_error_buf: [1024]u8 = undefined;
 let g_last_strict_error_len: usize = 0;
 let g_locator_to_string_buf: [2100]u8 = undefined;
+let g_last_call_log_buf: [2048]u8 = undefined;
+let g_last_call_log_len: usize = 0;
 
 pub fn lastStrictViolation(): []const u8 {
     return g_last_strict_error_buf[0..g_last_strict_error_len];
+}
+
+pub fn lastCallLog(): []const u8 {
+    return g_last_call_log_buf[0..g_last_call_log_len];
+}
+
+pub fn resetCallLog() {
+    g_last_call_log_len = 0;
+}
+
+pub fn recordCallLogLine(line: []const u8) {
+    if (line.len == 0) return;
+    const sep: usize = if (g_last_call_log_len > 0) 1 else 0;
+    if (g_last_call_log_len + sep + line.len > g_last_call_log_buf.len) return;
+    if (sep > 0) {
+        g_last_call_log_buf[g_last_call_log_len] = '\n';
+        g_last_call_log_len += 1;
+    }
+    @memcpy(g_last_call_log_buf[g_last_call_log_len .. g_last_call_log_len + line.len], line);
+    g_last_call_log_len += line.len;
 }
 
 fn unescapeJsonString(alloc: std.mem.Allocator, raw: []const u8): ([]u8)!PlaywrightError {
@@ -3316,14 +3338,25 @@ pub struct Locator {
     }
 
     pub fn clickWithOptions(opts: ActionabilityOptions): ActionabilityReport!PlaywrightError {
-        const report = _.resolveActionPoint(opts, true)?;
+        resetCallLog();
+        let wait_msg_buf: [256]u8 = undefined;
+        const wait_msg = std.fmt.bufPrint(&wait_msg_buf, "waiting for locator('{s}')", .{_.selector()}) catch "waiting for locator";
+        recordCallLogLine(wait_msg);
+        let report = _.resolveActionPoint(opts, true)?;
+        report.appendCallLog(wait_msg);
         if (report.state != ActionabilityState.Done) {
+            if (report.error_message.len > 0) {
+                recordCallLogLine(report.error_message);
+                report.appendCallLog(report.error_message);
+            }
             if (report.state == ActionabilityState.NotConnected) {
                 return PlaywrightError.TargetNotFound;
             }
             return PlaywrightError.Timeout;
         }
         if (!opts.trial) {
+            recordCallLogLine("performing click action");
+            report.appendCallLog("performing click action");
             if (opts.force || report.box.width > 0.0 || report.box.height > 0.0) {
                 const cx = if (report.box.width > 0.0 || report.box.height > 0.0)
                     (if (opts.position_x >= 0.0) report.box.x + opts.position_x else report.box.centerX())
@@ -3338,6 +3371,15 @@ pub struct Locator {
                 _.dispatchMouseWithTimeout("mouseReleased", cx, cy, "left", 1, opts.timeout_ms)?;
             } else {
                 * = _.evalSelectorAction("if (!el) return false; el.click(); return true;")?;
+            }
+            recordCallLogLine("click action done");
+            report.appendCallLog("click action done");
+            if (after_hook := opts.after_pointer_action_hook) {
+                after_hook(opts.hook_ctx);
+            }
+            if (!opts.force) {
+                recordCallLogLine("waiting for scheduled navigations to finish");
+                report.appendCallLog("waiting for scheduled navigations to finish");
             }
         }
         return report;

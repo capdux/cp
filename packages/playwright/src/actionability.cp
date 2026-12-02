@@ -55,6 +55,8 @@ pub enum ActionabilityCheckKind {
     Detached,
 }
 
+pub const ActionHookFn = fn (ctx: usize) void;
+
 pub struct ActionabilityOptions {
     pub timeout_ms: u32 = 30000,
     pub force: bool = false,
@@ -64,6 +66,8 @@ pub struct ActionabilityOptions {
     pub check_hit_target: bool = true,
     pub position_x: f64 = -1.0,
     pub position_y: f64 = -1.0,
+    pub after_pointer_action_hook: ActionHookFn? = null,
+    pub hook_ctx: usize = 0,
 }
 
 pub struct ElementBox {
@@ -97,6 +101,24 @@ pub struct ActionabilityReport {
     pub hit_target_ok: bool = false,
     pub trial_only: bool = false,
     pub error_message: []const u8 = "",
+    pub call_log_buf: [2048]u8 = undefined,
+    pub call_log_len: usize = 0,
+
+    pub fn callLog(): []const u8 {
+        return _.call_log_buf[0.._.call_log_len];
+    }
+
+    pub fn appendCallLog(*_, line: []const u8) {
+        if (line.len == 0) return;
+        const sep: usize = if (_.call_log_len > 0) 1 else 0;
+        if (_.call_log_len + sep + line.len > _.call_log_buf.len) return;
+        if (sep > 0) {
+            _.call_log_buf[_.call_log_len] = '\n';
+            _.call_log_len += 1;
+        }
+        @memcpy(_.call_log_buf[_.call_log_len .. _.call_log_len + line.len], line);
+        _.call_log_len += line.len;
+    }
 }
 
 pub struct ActionabilityEngine {

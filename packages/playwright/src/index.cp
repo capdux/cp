@@ -47,6 +47,7 @@ export {
 export {
     ActionabilityState,
     ActionabilityCheckKind,
+    ActionHookFn,
     ActionabilityOptions,
     ElementBox,
     ActionabilityReport,
@@ -90,6 +91,9 @@ export {
     LocatorAssertions,
     expect,
     lastStrictViolation,
+    lastCallLog,
+    resetCallLog,
+    recordCallLogLine,
 } from "./locator";
 
 export {

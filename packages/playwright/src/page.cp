@@ -53,6 +53,8 @@ import {
     WaitForOptions,
     StrictOptions,
     SelectorCompiler,
+    lastCallLog as getGlobalCallLog,
+    recordCallLogLine,
 } from "./locator";
 import { ActionabilityOptions } from "./actionability";
 import { Clock } from "./clock";
@@ -84,6 +86,7 @@ pub struct ClickOptions {
     pub force: bool = false,
     pub strict: bool = false,
     pub before_pointer_action_hook: PointerActionHookFn? = null,
+    pub after_pointer_action_hook: PointerActionHookFn? = null,
     pub hook_ctx: usize = 0,
 }
 
@@ -2019,17 +2022,40 @@ pub struct Page {
         if (hook := opts.before_pointer_action_hook) {
             hook(opts.hook_ctx);
         }
+        const prev_url = _.cachedUrl();
         const loc = _.locator(selector);
         const _rep = loc.clickWithOptions(ActionabilityOptions{
             timeout_ms: opts.timeout_ms,
             force: opts.force,
             strict: opts.strict,
+            after_pointer_action_hook: opts.after_pointer_action_hook,
+            hook_ctx: opts.hook_ctx,
         })?;
         * = _rep;
         if (!opts.no_wait_after && _.endpoint.state == CdpConnectionState.Connected && _.endpoint.transport_fn != null) {
-            const _hb = _.sendCdp("Runtime.evaluate", "{\"expression\":\"0\"}") catch "";
-            * = _hb;
+            const _hb = _.sendCdp("Runtime.evaluate", "{\"expression\":\"window.location.href\",\"returnByValue\":true}") catch "";
+            let nav_url: []const u8 = _.cachedUrl();
+            if (robj := CdpFrameScanner.extractTopLevelField(_hb, "result", false)) {
+                if (hv := CdpFrameScanner.extractTopLevelField(robj, "value", true)) {
+                    if (hv.len > 0) {
+                        nav_url = hv;
+                        if (!std.mem.eql(u8, hv, prev_url)) {
+                            _.setUrlInternal(hv);
+                        }
+                    }
+                }
+            }
+            if (nav_url.len > 0 && !std.mem.eql(u8, nav_url, prev_url) && std.mem.indexOf(u8, getGlobalCallLog(), "navigated to \"") == null) {
+                let nbuf: [512]u8 = undefined;
+                if (nline := std.fmt.bufPrint(&nbuf, "navigated to \"{s}\"", .{nav_url}) catch null) {
+                    recordCallLogLine(nline);
+                }
+            }
         }
+    }
+
+    pub fn lastCallLog(): []const u8 {
+        return getGlobalCallLog();
     }
 
     pub fn dblclick(*_, selector: []const u8): void!PlaywrightError {
@@ -2291,6 +2317,10 @@ pub struct Page {
                 if (new_url := CdpFrameScanner.extractTopLevelField(frame_obj, "url", true)) {
                     if (new_url.len > 0) {
                         self.setUrlInternal(new_url);
+                        let nbuf: [512]u8 = undefined;
+                        if (nline := std.fmt.bufPrint(&nbuf, "navigated to \"{s}\"", .{new_url}) catch null) {
+                            recordCallLogLine(nline);
+                        }
                     }
                 }
             }
@@ -2305,6 +2335,10 @@ pub struct Page {
         if (new_url := CdpFrameScanner.extractTopLevelField(ev.params_json, "url", true)) {
             if (new_url.len > 0) {
                 self.setUrlInternal(new_url);
+                let nbuf: [512]u8 = undefined;
+                if (nline := std.fmt.bufPrint(&nbuf, "navigated to \"{s}\"", .{new_url}) catch null) {
+                    recordCallLogLine(nline);
+                }
             }
         }
         self.emitEvent("framenavigated", ev.params_json) catch {};
