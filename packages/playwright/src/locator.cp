@@ -819,7 +819,32 @@ pub struct SelectorCompiler {
         if (has_leading_comb) {
             appendRaw(out_buf, pos, "((r,sel)=>{const out=[];const add=e=>{if(e&&!out.includes(e))out.push(e);};if(r&&r.querySelectorAll){for(const e of r.querySelectorAll(sel))add(e);}if(r&&r.shadowRoot){for(const e of r.shadowRoot.querySelectorAll(sel))add(e);}return out;})(")?;
         } else {
-            appendRaw(out_buf, pos, "((r,sel)=>{const out=[];const add=e=>{if(e&&!out.includes(e))out.push(e);};const visit=root=>{if(!root||!root.querySelectorAll)return;for(const e of root.querySelectorAll(sel))add(e);for(const e of root.querySelectorAll('*')){if(e.shadowRoot)visit(e.shadowRoot);}if(root.shadowRoot)visit(root.shadowRoot);};visit(r);return out;})(")?;
+            // Check if selector has top-level combinators or commas that may cross open ShadowRoots
+            let has_comb_or_comma = false;
+            let dp: i32 = 0;
+            let db: i32 = 0;
+            let qch: u8 = 0;
+            let ci: usize = 0;
+            while (ci < css_trimmed.len) : (ci += 1) {
+                const c = css_trimmed[ci];
+                if (qch != 0) {
+                    if (c == '\\' && ci + 1 < css_trimmed.len) { ci += 1; continue; }
+                    if (c == qch) qch = 0;
+                    continue;
+                }
+                if (c == '"' || c == '\'') { qch = c; continue; }
+                if (c == '(') { dp += 1; } else if (c == ')') { dp -= 1; }
+                else if (c == '[') { db += 1; } else if (c == ']') { db -= 1; }
+                else if (dp == 0 && db == 0 && (c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '>' || c == '+' || c == '~' || c == ',')) {
+                    has_comb_or_comma = true;
+                    break;
+                }
+            }
+            if (has_comb_or_comma) {
+                appendRaw(out_buf, pos, "((r,sel)=>{const sp=s=>{const ps=[];let c='',dp=0,db=0,q='';for(let i=0;i<s.length;i++){const ch=s[i];if(q){c+=ch;if(ch==='\\\\'&&i+1<s.length)c+=s[++i];else if(ch===q)q='';continue;}if(ch==='\"'||ch===\"'\"){q=ch;c+=ch;continue;}if(ch==='(')dp++;else if(ch===')')dp--;else if(ch==='[')db++;else if(ch===']')db--;if(dp===0&&db===0&&ch===','){if(c.trim())ps.push(c.trim());c='';continue;}c+=ch;}if(c.trim())ps.push(c.trim());return ps;};const tk=s=>{const ts=[];let c='',dp=0,db=0,q='',pc='';for(let i=0;i<s.length;i++){const ch=s[i];if(q){c+=ch;if(ch==='\\\\'&&i+1<s.length)c+=s[++i];else if(ch===q)q='';continue;}if(ch==='\"'||ch===\"'\"){q=ch;c+=ch;continue;}if(ch==='(')dp++;else if(ch===')')dp--;else if(ch==='[')db++;else if(ch===']')db--;if(dp===0&&db===0){if(ch==='>'||ch==='+'||ch==='~'){if(c){ts.push(c);c='';}pc=ch;continue;}if(ch===' '||ch==='\\t'||ch==='\\n'||ch==='\\r'){if(c){ts.push(c);c='';}if(!pc&&ts.length)pc=' ';continue;}}if(pc&&ts.length){ts.push(pc);pc='';}c+=ch;}if(c)ts.push(c);return ts;};const parts=sp(sel).map(tk).filter(t=>t.length>0);const par=n=>n?(n.parentElement||(n.parentNode&&n.parentNode.host)||null):null;const stop=(r&&r.nodeType===1)?par(r):null;const m=(e,ts,idx)=>{if(!e||e.nodeType!==1||!e.matches(ts[idx]))return false;if(idx===0)return true;const cb=ts[idx-1];if(cb==='>'){const p=par(e);return Boolean(p&&p!==stop&&m(p,ts,idx-2));}if(cb===' '){let p=par(e);while(p&&p!==stop){if(m(p,ts,idx-2))return true;p=par(p);}return false;}if(cb==='+'){const p=e.previousElementSibling;return Boolean(p&&m(p,ts,idx-2));}if(cb==='~'){let p=e.previousElementSibling;while(p){if(m(p,ts,idx-2))return true;p=p.previousElementSibling;}return false;}return false;};const all=[];const walk=n=>{if(!n)return;if(n.nodeType===1){if(n!==r)all.push(n);if(n.shadowRoot){for(const c of n.shadowRoot.children)walk(c);}}if(n.children){for(const c of n.children)walk(c);}};walk(r);return all.filter(e=>parts.some(ts=>m(e,ts,ts.length-1)));})(")?;
+            } else {
+                appendRaw(out_buf, pos, "((r,sel)=>{const out=[];const add=e=>{if(e&&!out.includes(e))out.push(e);};const visit=root=>{if(!root||!root.querySelectorAll)return;for(const e of root.querySelectorAll(sel))add(e);for(const e of root.querySelectorAll('*')){if(e.shadowRoot)visit(e.shadowRoot);}if(root.shadowRoot)visit(root.shadowRoot);};visit(r);return out;})(")?;
+            }
         }
         appendRaw(out_buf, pos, root_expr)?;
         appendRaw(out_buf, pos, ",'")?;
