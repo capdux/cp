@@ -509,16 +509,28 @@ impl Codegen {
                     .insert(lambda_name.clone(), captured.clone());
 
                 for (r, ty) in &captured {
-                    lambda_gen.locals.insert(r.clone(), ty.clone());
+                    let safe_ty = if ty == "anytype" { "Message" } else { ty.as_str() };
+                    lambda_gen.locals.insert(r.clone(), safe_ty.to_string());
                     if r != "self" || self.current_receiver_mode != ReceiverMode::Mut {
                         lambda_gen.current_fn_params.insert(r.clone());
+                    }
+                    if !self.const_vars.contains(r)
+                        && (!self.current_fn_params.contains(r) || self.mutable_fn_params.contains(r))
+                    {
+                        lambda_gen.mutable_fn_params.insert(r.clone());
                     }
                     if !self.var_borrow_sources.contains_key(r)
                         && (!self.current_fn_params.contains(r) || self.move_fn_params.contains(r))
                     {
                         lambda_gen.move_fn_params.insert(r.clone());
                     }
-                    writeln!(lambda_output, "    {}: {},", r, ty).unwrap();
+                    writeln!(
+                        lambda_output,
+                        "    {}: {},",
+                        Self::escape_zig_ident(r),
+                        safe_ty
+                    )
+                    .unwrap();
                 }
 
                 for param in &arrow.params {
@@ -526,7 +538,12 @@ impl Codegen {
                         lambda_gen
                             .locals
                             .insert(pid.sym.clone(), "?*anyopaque".to_string());
-                        writeln!(lambda_output, "    {}: ?*anyopaque = null,", pid.sym).unwrap();
+                        writeln!(
+                            lambda_output,
+                            "    {}: ?*anyopaque = null,",
+                            Self::escape_zig_ident(&pid.sym)
+                        )
+                        .unwrap();
                     }
                 }
 

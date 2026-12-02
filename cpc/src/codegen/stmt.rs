@@ -426,7 +426,7 @@ impl Codegen {
                             let emit_zig_const = is_const
                                 && !(is_value_struct_drop && !is_type_ns && !var.is_comptime);
                             let lhs = if self.is_state_machine {
-                                format!("ctx.{}", ident.sym)
+                                format!("ctx.{}", Self::escape_zig_ident(&ident.sym))
                             } else {
                                 let keyword = if var.is_threadlocal {
                                     "threadlocal var"
@@ -661,7 +661,7 @@ impl Codegen {
                                             }
                                         }
                                         let lhs = if self.is_state_machine {
-                                            format!("ctx.{}", ident.sym)
+                                            format!("ctx.{}", Self::escape_zig_ident(&ident.sym))
                                         } else {
                                             format!("{} {}", keyword, ident.sym)
                                         };
@@ -737,7 +737,7 @@ impl Codegen {
                                             }
                                             let suffix_len = elements.len() - 1 - idx;
                                             let lhs = if self.is_state_machine {
-                                                format!("ctx.{}", ident.sym)
+                                                format!("ctx.{}", Self::escape_zig_ident(&ident.sym))
                                             } else {
                                                 format!("{} {}", keyword, ident.sym)
                                             };
@@ -920,7 +920,7 @@ impl Codegen {
                                     };
 
                                     let lhs = if self.is_state_machine {
-                                        format!("ctx.{}", bound_name)
+                                        format!("ctx.{}", Self::escape_zig_ident(&bound_name))
                                     } else {
                                         let keyword = match var.kind {
                                             crate::ast::VarDeclKind::Const => "const",
@@ -995,7 +995,7 @@ impl Codegen {
                                             );
                                         }
                                         let lhs = if self.is_state_machine {
-                                            format!("ctx.{}", bound_name)
+                                            format!("ctx.{}", Self::escape_zig_ident(&bound_name))
                                         } else {
                                             let keyword = match var.kind {
                                                 crate::ast::VarDeclKind::Const => "const",
@@ -1037,7 +1037,7 @@ impl Codegen {
                                                 .as_ref()
                                                 .map_or(false, |t| !self.is_zig_heap_ptr_type(t));
                                         let lhs = if self.is_state_machine {
-                                            format!("ctx.{}", bound_name)
+                                            format!("ctx.{}", Self::escape_zig_ident(&bound_name))
                                         } else {
                                             let keyword = if matches!(
                                                 var.kind,
@@ -1109,7 +1109,7 @@ impl Codegen {
                                                 .insert(bound_name.clone(), ft.clone());
                                         }
                                         let lhs = if self.is_state_machine {
-                                            format!("ctx.{}", bound_name)
+                                            format!("ctx.{}", Self::escape_zig_ident(&bound_name))
                                         } else {
                                             let keyword = match var.kind {
                                                 crate::ast::VarDeclKind::Const => "const",

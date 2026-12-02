@@ -1283,7 +1283,9 @@ impl Codegen {
                 if p.ident.sym == "this" || p.ident.sym == "_" || p.ident.sym == "self" {
                     continue;
                 }
-                init_params.push_str(&format!(", arg_{}: {}", p.ident.sym, self.map_type(&p.ty)));
+                let raw_t = self.map_type(&p.ty);
+                let safe_t = if raw_t == "anytype" { "Message" } else { raw_t.as_str() };
+                init_params.push_str(&format!(", arg_{}: {}", p.ident.sym, safe_t));
             }
             writeln!(
                 self.output,
@@ -1308,7 +1310,8 @@ impl Codegen {
                 writeln!(
                     self.output,
                     "    ctx.{} = arg_{};",
-                    p.ident.sym, p.ident.sym
+                    Self::escape_zig_ident(&p.ident.sym),
+                    p.ident.sym
                 )
                 .unwrap();
             }
@@ -2037,7 +2040,8 @@ impl Codegen {
                                     self.var_cp_types.insert(ident.sym.clone(), inferred_ty);
                                 }
                             }
-                            writeln!(output, "    {}: {},", ident.sym, ty_str).unwrap();
+                            let safe_ty = if ty_str == "anytype" { "Message" } else { ty_str.as_str() };
+                            writeln!(output, "    {}: {},", Self::escape_zig_ident(&ident.sym), safe_ty).unwrap();
                         }
                         Pattern::Tuple(el) => {
                             let init_cp_ty = var.init.as_ref().and_then(|e| self.infer_cp_type(e));
@@ -2399,14 +2403,16 @@ impl Codegen {
             if name == "self" || name == "this" {
                 continue;
             }
-            if ty_str == "[]const u8" {
-                self.writeln(&format!("{}: []const u8 = &[_]u8{{}},", name));
-            } else if ty_str == "i32" || ty_str == "u32" {
-                self.writeln(&format!("{}: {} = 0,", name, ty_str));
-            } else if ty_str == "bool" {
-                self.writeln(&format!("{}: bool = false,", name));
+            let esc_name = Self::escape_zig_ident(&name);
+            let safe_ty = if ty_str == "anytype" { "Message" } else { ty_str.as_str() };
+            if safe_ty == "[]const u8" {
+                self.writeln(&format!("{}: []const u8 = &[_]u8{{}},", esc_name));
+            } else if safe_ty == "i32" || safe_ty == "u32" {
+                self.writeln(&format!("{}: {} = 0,", esc_name, safe_ty));
+            } else if safe_ty == "bool" {
+                self.writeln(&format!("{}: bool = false,", esc_name));
             } else {
-                self.writeln(&format!("{}: {} = undefined,", name, ty_str));
+                self.writeln(&format!("{}: {} = undefined,", esc_name, safe_ty));
             }
         }
     }

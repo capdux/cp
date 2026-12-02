@@ -132,6 +132,8 @@ pub fn is_ts_test_file(rel_path: &str, source: &str) -> bool {
     }
 
     const TEST_PKGS: &[&str] = &[
+        "\"cap:test\"",
+        "'cap:test'",
         "\"bun:test\"",
         "'bun:test'",
         "\"@playwright/test\"",
@@ -461,10 +463,45 @@ fn normalize_test_call_line(line: &str) -> String {
     }
 
     // Rewrite `(...) => <tail>` to `() => <tail>` so CP `test(name, () => { ... })` matches signature
+    // and inject local stub bindings for destructured Playwright fixtures like `({ page, server })`
     if cb.starts_with('(') {
         if let Some(close_p) = find_matching_delim(cb, 0, b'(', b')') {
+            let param_inner = cb[1..close_p].trim();
+            let mut fixture_names: Vec<String> = Vec::new();
+            if param_inner.starts_with('{') {
+                if let Some(cb_end) = find_matching_delim(param_inner, 0, b'{', b'}') {
+                    let obj_inner = &param_inner[1..cb_end];
+                    for part in obj_inner.split(',') {
+                        let pt = part.trim();
+                        if pt.is_empty() || pt.starts_with("...") {
+                            continue;
+                        }
+                        let no_def = pt.split('=').next().unwrap_or("").trim();
+                        let bind_name = if let Some((_, alias)) = no_def.split_once(':') {
+                            alias.trim()
+                        } else {
+                            no_def
+                        };
+                        if !bind_name.is_empty()
+                            && bind_name != "_"
+                            && bind_name
+                                .chars()
+                                .all(|c| c.is_ascii_alphanumeric() || c == '_')
+                        {
+                            fixture_names.push(bind_name.to_string());
+                        }
+                    }
+                }
+            }
             let after_p = cb[close_p + 1..].trim_start();
             if let Some(after_arrow) = after_p.strip_prefix("=>") {
+                if !fixture_names.is_empty() && after_arrow.trim_end().ends_with('{') {
+                    let mut decls = String::new();
+                    for fname in &fixture_names {
+                        decls.push_str(&format!("\n{}    let {} = {{}};", indent, fname));
+                    }
+                    return format!("{}test({}, () =>{}{}", indent, name_arg, after_arrow, decls);
+                }
                 return format!("{}test({}, () =>{}", indent, name_arg, after_arrow);
             }
         }

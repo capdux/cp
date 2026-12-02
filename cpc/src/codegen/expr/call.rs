@@ -1704,11 +1704,15 @@ impl Codegen {
                 }
                 if callee == "test" && (call.args.len() == 2 || call.args.len() == 3) {
                     let name = self.generate_expr(&call.args[0]);
-                    let lambda = self.generate_expr(if call.args.len() == 3 {
+                    let lambda_arg = if call.args.len() == 3
+                        && matches!(&call.args[2], Expr::Arrow(_) | Expr::Ident(_))
+                        && !matches!(&call.args[1], Expr::Arrow(_))
+                    {
                         &call.args[2]
                     } else {
                         &call.args[1]
-                    });
+                    };
+                    let lambda = self.generate_expr(lambda_arg);
                     let rt_tot = self.rt_sym("__cap_test_total");
                     let rt_pas = self.rt_sym("__cap_test_passed");
                     let rt_fai = self.rt_sym("__cap_test_failed");

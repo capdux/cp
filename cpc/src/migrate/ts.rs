@@ -1680,6 +1680,7 @@ fn convert_inline_arrows(s: &str) -> String {
                 if let Some(arr_idx) = arrow_offset {
                     let inner = &s[i + 1..rp];
                     let mut p_idx: usize = 0;
+                    let mut destructured_binds: Vec<String> = Vec::new();
                     let clean_params: Vec<String> = split_top_level(inner, ',')
                         .into_iter()
                         .filter_map(|p| {
@@ -1690,7 +1691,32 @@ fn convert_inline_arrows(s: &str) -> String {
                             if let Some(r) = pt.strip_prefix("...") {
                                 pt = r.trim();
                             }
-                            if pt.starts_with('{') || pt.starts_with('[') {
+                            if pt.starts_with('{') {
+                                if let Some(cb_end) = find_matching_delim(pt, 0, b'{', b'}') {
+                                    for part in pt[1..cb_end].split(',') {
+                                        let item = part.trim();
+                                        if item.is_empty() || item.starts_with("...") {
+                                            continue;
+                                        }
+                                        let no_def = item.split('=').next().unwrap_or("").trim();
+                                        let bname = if let Some((_, alias)) = no_def.split_once(':') {
+                                            alias.trim()
+                                        } else {
+                                            no_def
+                                        };
+                                        if !bname.is_empty()
+                                            && bname != "_"
+                                            && bname.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+                                        {
+                                            destructured_binds.push(bname.to_string());
+                                        }
+                                    }
+                                }
+                                let name = if p_idx == 0 { "_p".to_string() } else { format!("_p{}", p_idx) };
+                                p_idx += 1;
+                                return Some(name);
+                            }
+                            if pt.starts_with('[') {
                                 let name = if p_idx == 0 { "_p".to_string() } else { format!("_p{}", p_idx) };
                                 p_idx += 1;
                                 return Some(name);
@@ -1718,7 +1744,17 @@ fn convert_inline_arrows(s: &str) -> String {
                     out.push('(');
                     out.push_str(&clean_params.join(", "));
                     out.push_str(") =>");
-                    i = arr_idx + 2;
+                    let after_arr = &s[arr_idx + 2..];
+                    let after_ws = after_arr.len() - after_arr.trim_start().len();
+                    if !destructured_binds.is_empty() && after_arr[after_ws..].starts_with('{') {
+                        out.push_str(&after_arr[..after_ws + 1]);
+                        for bname in &destructured_binds {
+                            out.push_str(&format!(" let {} = {{}};", bname));
+                        }
+                        i = arr_idx + 2 + after_ws + 1;
+                    } else {
+                        i = arr_idx + 2;
+                    }
                     continue;
                 }
             }
@@ -2954,7 +2990,7 @@ fn convert_inline_function_exprs(s: &str) -> String {
 /// Map JS/TS structured concurrency combinators (`Promise.all(...)` / `Promise.race(...)`)
 /// to CP structured concurrency primitives (`joinAll(...)` / `race(...)`) outside strings and comments.
 fn convert_promise_combinators(s: &str) -> String {
-    if !s.contains("Promise.") {
+    if !s.contains("Promise.") && !s.contains(".catch(") {
         return s.to_string();
     }
     let bytes = s.as_bytes();
@@ -3026,6 +3062,45 @@ fn convert_promise_combinators(s: &str) -> String {
             out.push('`');
             i += 1;
             continue;
+        }
+
+        if s[i..].starts_with(".catch(") {
+            let open_pos = i + ".catch".len();
+            if let Some(close_pos) = find_matching_delim(s, open_pos, b'(', b')') {
+                let inner = s[open_pos + 1..close_pos].trim();
+                let body_opt = if let Some(rest) = inner.strip_prefix("() =>") {
+                    Some((None, rest.trim()))
+                } else if let Some(rest) = inner.strip_prefix("()=>") {
+                    Some((None, rest.trim()))
+                } else if inner.starts_with('(') {
+                    find_matching_delim(inner, 0, b'(', b')').and_then(|cp| {
+                        inner[cp + 1..]
+                            .trim_start()
+                            .strip_prefix("=>")
+                            .map(|b| (Some(inner[1..cp].trim()), b.trim()))
+                    })
+                } else if let Some((param, body)) = inner.split_once("=>") {
+                    Some((Some(param.trim()), body.trim()))
+                } else {
+                    None
+                };
+                if let Some((param_opt, body)) = body_opt {
+                    let clean_p = param_opt
+                        .map(|p| p.split(':').next().unwrap_or("").trim())
+                        .filter(|p| {
+                            !p.is_empty()
+                                && *p != "_"
+                                && p.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+                        });
+                    if let Some(pname) = clean_p {
+                        out.push_str(&format!(" catch |{}| {}", pname, body));
+                    } else {
+                        out.push_str(&format!(" catch {}", body));
+                    }
+                    i = close_pos + 1;
+                    continue;
+                }
+            }
         }
 
         let prev_is_ident = i > 0 && is_ident_byte(bytes[i - 1]);

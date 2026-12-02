@@ -87,7 +87,7 @@ impl Codegen {
                         && !self.inline_closure_params.contains(&i.sym)
                         && !self.block_locals.contains(&i.sym)
                     {
-                        format!("ctx.{}", i.sym)
+                        format!("ctx.{}", Self::escape_zig_ident(&i.sym))
                     } else {
                         i.sym.clone()
                     };
