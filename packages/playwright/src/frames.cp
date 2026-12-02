@@ -287,50 +287,56 @@ pub struct Frame {
         }
     }
 
+    fn makeLocator(selector: []const u8): Locator {
+        const loc = Locator.init(_.endpoint, _.session_id, selector, _.default_timeout_ms);
+        const fid: []const u8 = if (_.parent_frame != null) _.frame_id else "";
+        return loc.withContext(_.execution_context_id, fid);
+    }
+
     pub fn locator(selector: []const u8): Locator {
-        return Locator.init(_.endpoint, _.session_id, selector, _.default_timeout_ms);
+        return _.makeLocator(selector);
     }
 
     pub fn getByRole(role: []const u8, opts: ByRoleOptions): Locator {
         let buf: [512]u8 = undefined;
         const compiled = SelectorCompiler.compileRole(role, opts, &buf) catch role;
-        return Locator.init(_.endpoint, _.session_id, compiled, _.default_timeout_ms);
+        return _.makeLocator(compiled);
     }
 
     pub fn getByText(text: []const u8, exact: bool): Locator {
         let buf: [512]u8 = undefined;
         const compiled = SelectorCompiler.compileText(text, exact, &buf) catch text;
-        return Locator.init(_.endpoint, _.session_id, compiled, _.default_timeout_ms);
+        return _.makeLocator(compiled);
     }
 
     pub fn getByLabel(text: []const u8, exact: bool): Locator {
         let buf: [512]u8 = undefined;
         const compiled = SelectorCompiler.compileLabel(text, exact, &buf) catch text;
-        return Locator.init(_.endpoint, _.session_id, compiled, _.default_timeout_ms);
+        return _.makeLocator(compiled);
     }
 
     pub fn getByPlaceholder(text: []const u8, exact: bool): Locator {
         let buf: [512]u8 = undefined;
         const compiled = SelectorCompiler.compilePlaceholder(text, exact, &buf) catch text;
-        return Locator.init(_.endpoint, _.session_id, compiled, _.default_timeout_ms);
+        return _.makeLocator(compiled);
     }
 
     pub fn getByAltText(text: []const u8, exact: bool): Locator {
         let buf: [512]u8 = undefined;
         const compiled = SelectorCompiler.compileAltText(text, exact, &buf) catch text;
-        return Locator.init(_.endpoint, _.session_id, compiled, _.default_timeout_ms);
+        return _.makeLocator(compiled);
     }
 
     pub fn getByTitle(text: []const u8, exact: bool): Locator {
         let buf: [512]u8 = undefined;
         const compiled = SelectorCompiler.compileTitle(text, exact, &buf) catch text;
-        return Locator.init(_.endpoint, _.session_id, compiled, _.default_timeout_ms);
+        return _.makeLocator(compiled);
     }
 
     pub fn getByTestId(test_id: []const u8): Locator {
         let buf: [512]u8 = undefined;
         const compiled = SelectorCompiler.compileTestId(test_id, &buf) catch test_id;
-        return Locator.init(_.endpoint, _.session_id, compiled, _.default_timeout_ms);
+        return _.makeLocator(compiled);
     }
 
     fn sendCdp(*_, method: []const u8, params_json: []const u8): ([]const u8)!PlaywrightError {

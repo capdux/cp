@@ -1395,6 +1395,9 @@ pub struct Locator {
     selector_len: usize = 0,
     description_buf: [256]u8 = undefined,
     description_len: usize = 0,
+    context_id: i64 = 0,
+    frame_id_buf: [128]u8 = undefined,
+    frame_id_len: usize = 0,
 
     pub static fn init(
         endpoint: *CdpEndpoint,
@@ -1412,6 +1415,39 @@ pub struct Locator {
         @memcpy(loc.selector_buf[0..copy_len], selector_str[0..copy_len]);
         loc.selector_len = copy_len;
         return loc;
+    }
+
+    pub fn withContext(ctx_id: i64, fid: []const u8): Locator {
+        let next = _.*;
+        next.context_id = ctx_id;
+        const flen = if (fid.len <= next.frame_id_buf.len) fid.len else next.frame_id_buf.len;
+        if (flen > 0) @memcpy(next.frame_id_buf[0..flen], fid[0..flen]);
+        next.frame_id_len = flen;
+        return next;
+    }
+
+    fn resolveContextId(): i64 {
+        if (_.context_id > 0) return _.context_id;
+        if (_.frame_id_len == 0) return 0;
+        if (_.endpoint.state != CdpConnectionState.Connected) return 0;
+        let params_buf: [256]u8 = undefined;
+        const params = std.fmt.bufPrint(
+            &params_buf,
+            "{{\"frameId\":\"{s}\",\"worldName\":\"__pw_frame_world\",\"grantUniveralAccess\":false}}",
+            .{_.frame_id_buf[0.._.frame_id_len]},
+        ) catch return 0;
+        let frame_buf: [1024]u8 = undefined;
+        const cmd_id = _.endpoint.sendCommand(_.session_id, "Page.createIsolatedWorld", params, &frame_buf) catch return 0;
+        if (resp := _.endpoint.takeResponse(cmd_id)) {
+            if (!resp.is_error) {
+                if (cid_str := CdpFrameScanner.extractTopLevelField(resp.result_json, "executionContextId", false)) {
+                    if (cid := CdpFrameScanner.parseFastI64(cid_str)) {
+                        if (cid > 0) return cid;
+                    }
+                }
+            }
+        }
+        return 0;
     }
 
     pub fn selector(): []const u8 {
@@ -1440,7 +1476,7 @@ pub struct Locator {
     pub fn normalize(): Locator {
         const raw = std.mem.trim(u8, _.selector(), " \t\r\n");
         const stripped = if (std.mem.startsWith(u8, raw, "css=")) std.mem.trim(u8, raw[4..], " \t\r\n") else raw;
-        let next = Locator.init(_.endpoint, _.session_id, stripped, _.default_timeout_ms);
+        let next = Locator.init(_.endpoint, _.session_id, stripped, _.default_timeout_ms).withContext(_.context_id, _.frame_id_buf[0.._.frame_id_len]);
         if (_.description_len > 0) {
             @memcpy(next.description_buf[0.._.description_len], _.description_buf[0.._.description_len]);
             next.description_len = _.description_len;
@@ -1449,12 +1485,8 @@ pub struct Locator {
     }
 
     pub fn locator(sub_selector: []const u8): Locator {
-        let next = Locator{
-            endpoint: _.endpoint,
-            session_id: _.session_id,
-            default_timeout_ms: _.default_timeout_ms,
-            selector_len: 0,
-        };
+        let next = _.*;
+        next.selector_len = 0;
         const base = _.selector();
         const chained = SelectorCompiler.chainSelector(base, sub_selector, &next.selector_buf) catch "";
         if (chained.len > 0) {
@@ -1503,7 +1535,7 @@ pub struct Locator {
             const base = cur_sel[0 .. cur_sel.len - enter_suffix.len];
             let buf: [2048]u8 = undefined;
             const full = std.fmt.bufPrint(&buf, "{s} >> {s}{s}", .{ base, part, enter_suffix }) catch return _.locator(part);
-            return Locator.init(_.endpoint, _.session_id, full, _.default_timeout_ms);
+            return Locator.init(_.endpoint, _.session_id, full, _.default_timeout_ms).withContext(_.context_id, _.frame_id_buf[0.._.frame_id_len]);
         }
         return _.locator(part);
     }
@@ -1519,13 +1551,7 @@ pub struct Locator {
     }
 
     pub fn filter(opts: LocatorOptions): Locator {
-        let next = Locator{
-            endpoint: _.endpoint,
-            session_id: _.session_id,
-            default_timeout_ms: _.default_timeout_ms,
-            selector_len: _.selector_len,
-        };
-        @memcpy(next.selector_buf[0.._.selector_len], _.selector_buf[0.._.selector_len]);
+        let next = _.*;
 
         if (opts.has_text.len > 0) {
             let esc_buf: [512]u8 = undefined;
@@ -1583,6 +1609,7 @@ pub struct Locator {
             next_id,
             _.session_id,
             RuntimeEvaluateParams{
+                context_id: _.resolveContextId(),
                 expression: expr,
                 return_by_value: true,
                 await_promise: true,
@@ -1700,7 +1727,7 @@ pub struct Locator {
             error_message: "",
         };
 
-        let probe_buf: [2048]u8 = undefined;
+        let probe_buf: [4096]u8 = undefined;
         const scroll_js: []const u8 = if (opts.scroll_into_view && !opts.force)
             "if (typeof el.scrollIntoView === 'function') el.scrollIntoView({block:'center',inline:'center',behavior:'instant'});"
         else
@@ -1720,7 +1747,7 @@ pub struct Locator {
 
         const probe_js = std.fmt.bufPrint(
             &probe_buf,
-            "if (!el || !el.isConnected) return 'DETACHED'; {s} {s} {s} const r = el.getBoundingClientRect(); const px = {d:.2}; const py = {d:.2}; const cx = px >= 0 ? (r.left + px) : (r.left + r.width / 2); const cy = py >= 0 ? (r.top + py) : (r.top + r.height / 2); {s} return 'OK:' + r.x + ',' + r.y + ',' + r.width + ',' + r.height + ',' + cx + ',' + cy;",
+            "if (!el || !el.isConnected) return 'DETACHED'; {s} {s} {s} const r = el.getBoundingClientRect(); const px = {d:.2}; const py = {d:.2}; const cx = px >= 0 ? (r.left + px) : (r.left + r.width / 2); const cy = py >= 0 ? (r.top + py) : (r.top + r.height / 2); {s} let ox = 0, oy = 0, fw = window; try {{ while (fw && fw !== fw.parent && fw.frameElement) {{ const fr = fw.frameElement.getBoundingClientRect(); const fs = fw.parent.getComputedStyle(fw.frameElement); ox += fr.left + (parseFloat(fs.borderLeftWidth) || 0) + (parseFloat(fs.paddingLeft) || 0); oy += fr.top + (parseFloat(fs.borderTopWidth) || 0) + (parseFloat(fs.paddingTop) || 0); fw = fw.parent; }} }} catch(_) {{}} return 'OK:' + (r.x + ox) + ',' + (r.y + oy) + ',' + r.width + ',' + r.height + ',' + (cx + ox) + ',' + (cy + oy);",
             .{ vis_js, dis_js, scroll_js, opts.position_x, opts.position_y, hit_js },
         ) catch return PlaywrightError.BufferTooSmall;
 
@@ -2027,6 +2054,7 @@ pub struct Locator {
             _.endpoint.next_id,
             _.session_id,
             RuntimeEvaluateParams{
+                context_id: _.resolveContextId(),
                 expression: js.items,
                 return_by_value: true,
                 await_promise: true,
@@ -2062,6 +2090,7 @@ pub struct Locator {
             _.endpoint.next_id,
             _.session_id,
             RuntimeEvaluateParams{
+                context_id: _.resolveContextId(),
                 expression: expr,
                 return_by_value: false,
                 await_promise: true,
@@ -2550,6 +2579,7 @@ pub struct Locator {
             _.endpoint.next_id,
             _.session_id,
             RuntimeEvaluateParams{
+                context_id: _.resolveContextId(),
                 expression: full_expr,
                 return_by_value: false,
                 await_promise: true,
@@ -2621,6 +2651,7 @@ pub struct Locator {
             _.endpoint.next_id,
             _.session_id,
             RuntimeEvaluateParams{
+                context_id: _.resolveContextId(),
                 expression: expr,
                 return_by_value: true,
                 await_promise: true,
@@ -2694,6 +2725,7 @@ pub struct Locator {
             _.endpoint.next_id,
             _.session_id,
             RuntimeEvaluateParams{
+                context_id: _.resolveContextId(),
                 expression: expr,
                 return_by_value: true,
                 await_promise: true,
@@ -2780,6 +2812,7 @@ pub struct Locator {
             _.endpoint.next_id,
             _.session_id,
             RuntimeEvaluateParams{
+                context_id: _.resolveContextId(),
                 expression: expr,
                 return_by_value: false,
                 await_promise: true,
@@ -2810,6 +2843,7 @@ pub struct Locator {
             _.endpoint.next_id,
             _.session_id,
             RuntimeEvaluateParams{
+                context_id: _.resolveContextId(),
                 expression: expr,
                 return_by_value: false,
                 await_promise: true,
@@ -2879,6 +2913,7 @@ pub struct Locator {
             _.endpoint.next_id,
             _.session_id,
             RuntimeEvaluateParams{
+                context_id: _.resolveContextId(),
                 expression: expr,
                 return_by_value: false,
                 await_promise: true,
