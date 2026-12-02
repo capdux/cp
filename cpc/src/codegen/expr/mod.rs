@@ -283,7 +283,7 @@ impl Codegen {
                     } else {
                         v.as_str()
                     };
-                    s.push_str(&format!(".{} = {}", k, val_out));
+                    s.push_str(&format!(".{} = {}", Self::escape_zig_ident(k), val_out));
                     if idx + 1 < prop_map.len() {
                         s.push_str(", ");
                     }

@@ -3204,8 +3204,24 @@ fn stringify_browser_eval_callbacks(s: &str) -> String {
             continue;
         }
         if b == b'/' && i + 1 < bytes.len() && bytes[i + 1] == b'/' {
-            out.push_str(&s[i..]);
-            break;
+            let start = i;
+            while i < bytes.len() && bytes[i] != b'\n' {
+                i += 1;
+            }
+            out.push_str(&s[start..i]);
+            continue;
+        }
+        if b == b'/' && i + 1 < bytes.len() && bytes[i + 1] == b'*' {
+            let start = i;
+            i += 2;
+            while i + 1 < bytes.len() && !(bytes[i] == b'*' && bytes[i + 1] == b'/') {
+                i += 1;
+            }
+            if i + 1 < bytes.len() {
+                i += 2;
+            }
+            out.push_str(&s[start..i]);
+            continue;
         }
         if b == b'"' {
             in_double = true;
@@ -4460,9 +4476,32 @@ fn try_convert_try_catch(trimmed: &str, indent: &str, todo_count: &mut usize) ->
             ));
         }
         if trimmed.ends_with('{') {
+            let mut var_decl = String::new();
+            if let (Some(lp), Some(rp)) = (trimmed.find('('), trimmed.find(')')) {
+                if rp > lp + 1 {
+                    let cname = trimmed[lp + 1..rp]
+                        .split(':')
+                        .next()
+                        .unwrap_or("")
+                        .trim();
+                    if !cname.is_empty()
+                        && cname != "_"
+                        && cname
+                            .chars()
+                            .next()
+                            .map(|c| c.is_ascii_alphabetic() || c == '_')
+                            .unwrap_or(false)
+                        && cname
+                            .chars()
+                            .all(|c| c.is_ascii_alphanumeric() || c == '_')
+                    {
+                        var_decl = format!("\n{}    let {}: string = \"\";", indent, cname);
+                    }
+                }
+            }
             return Some(format!(
-                "{}{}{{ // TODO(cap-migrate): replace try/catch with CP ?T / ? ({})",
-                indent, prefix, trimmed
+                "{}{}{{ // TODO(cap-migrate): replace try/catch with CP ?T / ? ({}){}",
+                indent, prefix, trimmed, var_decl
             ));
         }
         return Some(format!(
@@ -6294,6 +6333,39 @@ pub fn transpile_ts_to_cp(
         } else {
             maybe_append_semicolon(&with_cf, paren_depth, bracket_depth, next_code)
         };
+        // Ensure `let x: T = null;` / `const x: T = null;` uses optional type `T?` to avoid E0207
+        {
+            let trimmed_fl = final_line.trim_start();
+            let kw_prefix = if trimmed_fl.starts_with("let ") {
+                Some("let ")
+            } else if trimmed_fl.starts_with("const ") {
+                Some("const ")
+            } else {
+                None
+            };
+            if let Some(kw) = kw_prefix {
+                let rest = &trimmed_fl[kw.len()..];
+                if let Some((lhs, rhs)) = rest.split_once('=') {
+                    let rt = rhs.trim().trim_end_matches(';').trim();
+                    if rt == "null" {
+                        if let Some((vname, ty_part)) = lhs.split_once(':') {
+                            let tt = ty_part.trim();
+                            if !tt.is_empty() && !tt.ends_with('?') {
+                                let ws_len = final_line.len() - trimmed_fl.len();
+                                final_line = format!(
+                                    "{}{}{}: {}? ={}",
+                                    &final_line[..ws_len],
+                                    kw,
+                                    vname.trim_end(),
+                                    tt,
+                                    rhs
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+        }
         // Downgrade `const x = {}` / `const x: Map<...> = {}` / `const x = []` to `let` to prevent E0204 on mutations
         {
             let trimmed_fl = final_line.trim_start();
@@ -6649,12 +6721,14 @@ fn comment_out_ts_block(block: &str, indent: &str, reason: &str) -> String {
     let mut out = String::new();
     out.push_str(&format!("{}// TODO(cap-migrate): {}\n", indent, reason));
     let mut stub_var: Option<String> = None;
+    let mut checked_first_code = false;
     for line in block.lines() {
         let t = line.trim();
         if t.is_empty() {
             continue;
         }
-        if stub_var.is_none() && !t.starts_with("//") {
+        if !checked_first_code && !t.starts_with("//") {
+            checked_first_code = true;
             let after_kw = t
                 .strip_prefix("const ")
                 .or_else(|| t.strip_prefix("let "))

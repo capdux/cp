@@ -401,6 +401,11 @@ impl Analyzer {
                     }
                 }
                 if let Expr::Member(mem) = &*call.callee {
+                    if let Ok(Type::Object(ref fs)) = self.infer_type(&mem.obj) {
+                        if fs.is_empty() {
+                            return Ok(Type::Any);
+                        }
+                    }
                     if mem.prop.sym == "toString" && call.args.is_empty() {
                         return Ok(Type::String);
                     }

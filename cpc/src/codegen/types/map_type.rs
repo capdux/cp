@@ -338,17 +338,29 @@ impl Codegen {
             Type::Object(fields) => {
                 let mapped: Vec<String> = fields
                     .iter()
-                    .map(|f| format!("{}: {}", f.ident.sym, self.map_type(&f.ty)))
+                    .map(|f| {
+                        format!(
+                            "{}: {}",
+                            Self::escape_zig_ident(&f.ident.sym),
+                            self.map_type(&f.ty)
+                        )
+                    })
                     .collect();
                 let body = format!("struct {{ {} }}", mapped.join(", "));
                 let mut name = String::from("__CpObj");
                 for f in fields {
+                    let clean_key: String = f
+                        .ident
+                        .sym
+                        .chars()
+                        .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
+                        .collect();
                     let clean_ty: String = self
                         .map_type(&f.ty)
                         .chars()
                         .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
                         .collect();
-                    name.push_str(&format!("_{}_{}", f.ident.sym, clean_ty));
+                    name.push_str(&format!("_{}_{}", clean_key, clean_ty));
                 }
                 self.anon_obj_structs
                     .borrow_mut()

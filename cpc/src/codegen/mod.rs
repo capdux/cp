@@ -387,8 +387,21 @@ impl Codegen {
             "volatile",
             "while",
         ];
-        if keywords.contains(&ident) {
-            format!("@\"{}\"", ident)
+        if ident.starts_with("@\"") && ident.ends_with('"') {
+            return ident.to_string();
+        }
+        let needs_escape = keywords.contains(&ident)
+            || ident.is_empty()
+            || ident
+                .chars()
+                .next()
+                .map(|c| c.is_ascii_digit())
+                .unwrap_or(false)
+            || !ident
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '_');
+        if needs_escape {
+            format!("@\"{}\"", ident.replace('\\', "\\\\").replace('"', "\\\""))
         } else {
             ident.to_string()
         }
