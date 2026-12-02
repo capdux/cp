@@ -908,3 +908,9 @@ git status --porcelain cpc_dev/src
 1. **双态兼容回归守卫（Live Chromium + Offline Mock Transport）**：修改 `packages/playwright` / `packages/puppeteer` 核心导航与定位路径（如 `Page.goto`、`PuppeteerLocator.wait`）时，须同时兼容离线 Mock Transport 单测约束（如 `transport.lastMethod()` 断言与 Mock `callFunctionOn` 返回 `"null"` 的场景），将实机验证与 `cap test -m` 回归串联为单条复合命令一次通过，减少二次返工。
 2. **CDP 嵌套事件回调重入安全铁律**：凡在 CDP 事件回调（`Fetch.requestPaused`、`Runtime.bindingCalled`、`Target.attachedToTarget` 等）内再次触发 `sendCommand` 时，传输层收帧循环前后必须通过 `endpoint.hasResponse(msg_id)` 检查外层响应是否已被内层消费，彻底消除跨层重入死等。
 3. **CP 可选错误解包与 `Runtime.callFunctionOn` 避坑**：① 调用返回 `(?T)!E` 的函数时，禁止在 `if` 捕获中写 `if (x := fn()?)`，应统一写为 `if (x := fn() catch null)` 或两步解包；② 传给 CDP `Runtime.callFunctionOn` 的 `functionDeclaration` 必须为标准 `function(el) { ... }`，严禁传 IIFE `(() => { ... })()`，避免运行期 SyntaxError 浪费实机调试轮次。
+
+
+### 6.22 第 21 轮 3 小时效率与 Token 审计固化（2026-12-02 11:23）
+1. **强制 Zig 语义分析验证（防惰性分析漏检）**：修复或新增具体方法（如 `Locator.screenshot` / `dropWithOptions`）时，不可仅依赖含未引用私有函数的 repro（Zig 惰性分析会直接跳过未调用体）；验证脚本须在 `main()` 中显式引用（如 `* = &checkRefs;`）并通过 `cap run` 完整编译链接，一次性堵死 `const` 可变接收者、`defer` 忽略错误联合（需 `defer x.dispose() catch {};`）及 Zig 0.17 移除 API 等隐蔽返工。
+2. **`cap` CLI 模块化拆分与精确部署路径**：为 4,400+ 行的 `cap/src/main.zig` 新增独立子命令或特性（如 `search.zig`、`capdux_proxy.zig`）时，优先拆出独立 `.zig` 文件并在 `main.zig` 中仅做薄转发，降低大文件编辑开销；构建部署固定使用 `cd cap && zig build -Doptimize=ReleaseFast && cp bin/cap /root/.cap/bin/cap`（产物在 `cap/bin/cap`，非 `zig-out/bin/cap`），消除路径试错。
+3. **统一发现入口与外部运行时解耦测试**：开发通用能力前优先执行 `cap search <关键词>` / `cap info <pkg> --api`（已同时覆盖 906 个可安装包与 226 个内置 `cap:*` 标准库）并查阅 <45KB 的 `cp_agent_pkg_ref.md` 杜绝重复造轮子；开源 `cap` 代理外部闭源运行时（如 `capdux`）时通过 `CAPDUX_BIN` 环境变量实现缺失态/Mock 态隔离测试，避免被宿主机已安装的 `~/.cap/bin/capdux` 干扰。
