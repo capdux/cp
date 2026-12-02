@@ -1,6 +1,6 @@
 # CP 智能体标准库与生态极简速查手册 (`cp_agent_lib_ref.md`)
 
-> **更新日期**：2026-12-01 | **自动生成**：`python3 scripts/gen_agent_lib_ref.py`
+> **更新日期**：2026-12-03 | **自动生成**：`python3 scripts/gen_agent_lib_ref.py`
 > **覆盖规模**：内置标准库 **210 通道**（`cap:*`）+ 官方 Web 插件 **34 包**（`@web/*`）+ 官方纯 CP/原生包 **873 包**（`@cap/*`）+ 上游映射 **1265 条**（npm 679 / crates.io 586）。
 > **AGY 查库铁律（极省 Token）**：
 > 1. **写代码前先查本文件**：优先用内置 `cap:*`（零安装），其次 `import ... from "@cap/<name>"`，**严禁重复造轮子**；

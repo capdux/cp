@@ -34,3 +34,14 @@ export {
     SecurityHeadersPreset,
     CspBuilder,
 } from "./csp.cp";
+
+export {
+    AuditPolicy,
+    AuditGate,
+    AuditLicenseInfo,
+    parseAuditPolicy,
+    detectSpdxLicense,
+    calcShannonEntropy,
+    handleAuditScan,
+    scanSource,
+} from "./audit.cp";

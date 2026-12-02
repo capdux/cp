@@ -126,3 +126,15 @@ pub fn demoSecuritySuite(): !void {
    - 遵循 Fetch CORS 规范：当 `allow_credentials: true` 时，响应头 `Access-Control-Allow-Origin` **严禁**回显 `*`，必须回显经白名单（`allowed_origins`）校验通过的具体请求 `Origin` 并附带 `Vary: Origin`。
 4. **TOTP 容错窗口限制（`Totp.verifyAt`）**：
    - 建议将时间步长容错窗口（`skew`）控制在 `±1`（30 秒步长）以内，并在服务端记录已消费时间步防止同一窗口内重放。
+
+
+## 5. 9 重安全合规与可复现 SBOM 审计引擎（`audit.cp`）
+
+吸收自 `capdux/src/beam/audit_ops.cp`，纯 CP 零外部依赖（仅依赖 `cap:crypto`），提供 9 道静态安全门禁、SPDX 3.25 许可证/版权识别、Shannon 香农熵密钥扫描、YARA 异常特征检测与 CycloneDX 1.5 SHA-256 指纹报告：
+
+- `AuditPolicy` / `AuditGate` / `AuditLicenseInfo`
+- `parseAuditPolicy(flags: []const u8): AuditPolicy`
+- `detectSpdxLicense(alloc, src): AuditLicenseInfo!`
+- `calcShannonEntropy(s: []const u8): f64`
+- `scanSource(alloc, policy_flags, repo_name, file_path, source_code): ([]u8)!` — 结构化入口，返回 JSON 审计报告
+- `handleAuditScan(alloc, payload): ([]u8)!` — 兼容 `\x1f` 分隔载荷与裸源码的底层入口

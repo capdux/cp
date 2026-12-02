@@ -8519,3 +8519,8 @@
 - **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-03 05:35:13` | 状态：`resolved` | 结单：`2026-12-03T05:42:24`
 - **报错/需求摘要**：cap from v10 audit (pw_page_ts_v10 jumped 42->70/134 52.2%, e2e_ts_v10 jumped 480->551/870 63.3%, js 0->1/6) top 5 remaining bugs: (1) calling JSON.parse() emits 'const JSON = {};' colliding with built-in JSON ('duplicate struct member name JSON', 77 files); (2) multibyte UTF-8 CJK/Emoji strings trigger cap from exit 101 panic interrupting directory batch (3 files); (3) Array/Object/encodeURICompo ...(截断)
 - **结单与处理汇报**：Fixed all 5 cap from v10 blockers in cpc (release deployed & mirrored to cpc_dev): (1) removed JSON & RegExp from JS_GLOBALS in ts.rs (already built-in in Zig runtime prelude, eliminating duplicate struct member name JSON across 77 files); (2) added mask_non_ascii_utf8/unmask_non_ascii_utf8 around transpile_ts_to_cp & lower_ts_test_to_cap_test + byte-slice starts_with (eliminating all CJK/Emoji UTF-8 mojibake & exit 101 char-boundary panics); (3) added Array/Object/Math/Number/Map/Set/WeakMap/We ...(截断)
+
+### 2026-12-03（下游工单全量补录：`task-capsurf-20261203-cap-from-v11-map-set-in`）[ticket:task-capsurf-20261203-cap-from-v11-map-set-in]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-03 05:46:02` | 状态：`pending` | 结单：`进行中`
+- **报错/需求摘要**：cap from v11 audit (0 panics across 1032 files! pw_page_ts_v11 75/134 56.0%, e2e_ts_v11 614/875 70.2%) top 5 remaining bugs: (1) new Map()/Set() emits 'const Map = {};'/'const Set = {};' colliding with built-in Zig prelude Map/Set (61 files); (2) 'import { join } from "path"' (cap:path) undeclared 'join' + expect.any(String) undeclared (94 files); (3) '!("id" in msg)' emits undefined symbol E0206 ...(截断)
+- **结单与处理汇报**：(处理中/未填写结单备注)
