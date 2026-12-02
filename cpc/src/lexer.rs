@@ -167,20 +167,24 @@ pub enum Token {
     #[regex(r#"@"([^"\\]|\\.)*""#, |lex| lex.slice().to_string())]
     #[regex(r"(\$\{?[a-zA-Z0-9_]+\}?|#?[a-zA-Z_])(\$\{?[a-zA-Z0-9_]+\}?|[a-zA-Z0-9_])*", |lex| lex.slice().to_string())]
     Ident(String),
-    #[regex(r"0x[0-9a-fA-F][0-9a-fA-F_]*", |lex| {
-        let s: String = lex.slice()[2..].chars().filter(|&c| c != '_').collect();
+    #[regex(r"0[xX][0-9a-fA-F][0-9a-fA-F_]*n?", |lex| {
+        let raw = lex.slice().trim_end_matches('n');
+        let s: String = raw[2..].chars().filter(|&c| c != '_').collect();
         i128::from_str_radix(&s, 16).ok()
     })]
-    #[regex(r"0b[01][01_]*", |lex| {
-        let s: String = lex.slice()[2..].chars().filter(|&c| c != '_').collect();
+    #[regex(r"0[bB][01][01_]*n?", |lex| {
+        let raw = lex.slice().trim_end_matches('n');
+        let s: String = raw[2..].chars().filter(|&c| c != '_').collect();
         i128::from_str_radix(&s, 2).ok()
     })]
-    #[regex(r"0o[0-7][0-7_]*", |lex| {
-        let s: String = lex.slice()[2..].chars().filter(|&c| c != '_').collect();
+    #[regex(r"0[oO][0-7][0-7_]*n?", |lex| {
+        let raw = lex.slice().trim_end_matches('n');
+        let s: String = raw[2..].chars().filter(|&c| c != '_').collect();
         i128::from_str_radix(&s, 8).ok()
     })]
-    #[regex(r"[0-9][0-9_]*", |lex| {
-        let s: String = lex.slice().chars().filter(|&c| c != '_').collect();
+    #[regex(r"[0-9][0-9_]*n?", |lex| {
+        let raw = lex.slice().trim_end_matches('n');
+        let s: String = raw.chars().filter(|&c| c != '_').collect();
         s.parse::<i128>().ok()
     })]
     #[regex(r"'([^'\\]|\\x[0-9a-fA-F]{2}|\\u\{[0-9a-fA-F]+\}|\\.)'", |lex| {
@@ -207,6 +211,10 @@ pub enum Token {
     })]
     IntLiteral(i128),
     #[regex(r"([0-9][0-9_]*)?\.[0-9][0-9_]*([eE][+-]?[0-9][0-9_]*)?", |lex| {
+        let s: String = lex.slice().chars().filter(|&c| c != '_').collect();
+        s.parse::<f64>().ok()
+    })]
+    #[regex(r"[0-9][0-9_]*[eE][+-]?[0-9][0-9_]*", |lex| {
         let s: String = lex.slice().chars().filter(|&c| c != '_').collect();
         s.parse::<f64>().ok()
     })]

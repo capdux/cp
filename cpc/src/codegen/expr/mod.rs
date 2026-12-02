@@ -164,11 +164,21 @@ impl Codegen {
         match expr {
             Expr::Lit(Lit::Int(v)) => v.to_string(),
             Expr::Lit(Lit::Float(f)) => {
-                let s = f.to_string();
-                if s.contains('.') {
-                    s
+                if f.is_nan() {
+                    "std.math.nan(f64)".to_string()
+                } else if f.is_infinite() {
+                    if f.is_sign_negative() {
+                        "-std.math.inf(f64)".to_string()
+                    } else {
+                        "std.math.inf(f64)".to_string()
+                    }
                 } else {
-                    format!("{}.0", s)
+                    let s = f.to_string();
+                    if s.contains('.') || s.contains('e') || s.contains('E') {
+                        s
+                    } else {
+                        format!("{}.0", s)
+                    }
                 }
             }
             Expr::Lit(Lit::Str(s)) => format!("\"{}\"", Self::escape_zig_string(s)),
@@ -268,12 +278,11 @@ impl Codegen {
                 }
                 let mut s = String::from(".{ ");
                 for (idx, (k, v)) in prop_map.iter().enumerate() {
-                    let val_out =
-                        if v == ".{}" && matches!(k.as_str(), "null" | "none" | "void") {
-                            "{}"
-                        } else {
-                            v.as_str()
-                        };
+                    let val_out = if v == ".{}" && matches!(k.as_str(), "null" | "none" | "void") {
+                        "{}"
+                    } else {
+                        v.as_str()
+                    };
                     s.push_str(&format!(".{} = {}", k, val_out));
                     if idx + 1 < prop_map.len() {
                         s.push_str(", ");

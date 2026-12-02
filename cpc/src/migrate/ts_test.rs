@@ -140,6 +140,10 @@ pub fn is_ts_test_file(rel_path: &str, source: &str) -> bool {
         "'vitest'",
         "\"node:test\"",
         "'node:test'",
+        "./pageTest",
+        "./browserTest",
+        "./contextTest",
+        "test as it",
     ];
     TEST_PKGS.iter().any(|pat| source.contains(pat))
 }
@@ -159,6 +163,9 @@ fn is_test_framework_import_line(trimmed: &str) -> bool {
         "from 'vitest'",
         "from \"node:test\"",
         "from 'node:test'",
+        "pageTest",
+        "browserTest",
+        "contextTest",
     ];
     TARGETS.iter().any(|t| trimmed.contains(t))
 }

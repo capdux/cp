@@ -517,6 +517,13 @@ impl Codegen {
                 } else {
                     (l, r)
                 };
+                let is_str_cmp = !is_null_cmp
+                    && !matches!(&l_ty, Some(Type::Optional(_)))
+                    && !matches!(&r_ty, Some(Type::Optional(_)))
+                    && (matches!(&*bin.left, Expr::Lit(Lit::Str(_)) | Expr::Template(_))
+                        || matches!(&*bin.right, Expr::Lit(Lit::Str(_)) | Expr::Template(_))
+                        || matches!(&l_ty, Some(Type::String))
+                        || matches!(&r_ty, Some(Type::String)));
                 match bin.op {
                     BinaryOp::Eq => {
                         let has_num = are_both_numeric
@@ -528,7 +535,9 @@ impl Codegen {
                                 &*bin.right,
                                 Expr::Lit(Lit::Int(_)) | Expr::Lit(Lit::Float(_))
                             );
-                        if self.is_lib_mode
+                        if is_str_cmp {
+                            format!("std.mem.eql(u8, {}, {})", l, r)
+                        } else if self.is_lib_mode
                             || has_num
                             || is_null_cmp
                             || is_enum_cmp
@@ -550,7 +559,9 @@ impl Codegen {
                                 &*bin.right,
                                 Expr::Lit(Lit::Int(_)) | Expr::Lit(Lit::Float(_))
                             );
-                        if self.is_lib_mode
+                        if is_str_cmp {
+                            format!("!std.mem.eql(u8, {}, {})", l, r)
+                        } else if self.is_lib_mode
                             || has_num
                             || is_null_cmp
                             || is_enum_cmp

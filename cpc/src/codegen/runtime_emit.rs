@@ -177,8 +177,8 @@ impl Codegen {
                 self.writeln("    }");
                 self.writeln("    ");
                 self.writeln("    pub fn put_all(self: *Map, other: *Map) void {");
-                self.writeln("        var it = other._map.iterator();");
-                self.writeln("        while (it.next()) |entry| {");
+                self.writeln("        var __cp_it = other._map.iterator();");
+                self.writeln("        while (__cp_it.next()) |entry| {");
                 self.writeln(
                     "            self._map.put(entry.key_ptr.*, entry.value_ptr.*) catch unreachable;",
                 );
@@ -188,9 +188,9 @@ impl Codegen {
                 self.writeln("    ");
                 self.writeln("    pub fn keys(self: *Map) []Message {");
                 self.writeln("        const list = self.allocator.alloc(Message, self._map.count()) catch unreachable;");
-                self.writeln("        var it = self._map.keyIterator();");
+                self.writeln("        var __cp_it = self._map.keyIterator();");
                 self.writeln("        var i: usize = 0;");
-                self.writeln("        while (it.next()) |k| {");
+                self.writeln("        while (__cp_it.next()) |k| {");
                 self.writeln("            list[i] = k.*;");
                 self.writeln("            i += 1;");
                 self.writeln("        }");
@@ -199,9 +199,9 @@ impl Codegen {
                 self.writeln("    ");
                 self.writeln("    pub fn values(self: *Map) []Message {");
                 self.writeln("        const list = self.allocator.alloc(Message, self._map.count()) catch unreachable;");
-                self.writeln("        var it = self._map.valueIterator();");
+                self.writeln("        var __cp_it = self._map.valueIterator();");
                 self.writeln("        var i: usize = 0;");
-                self.writeln("        while (it.next()) |v| {");
+                self.writeln("        while (__cp_it.next()) |v| {");
                 self.writeln("            list[i] = v.*;");
                 self.writeln("            i += 1;");
                 self.writeln("        }");
@@ -210,9 +210,9 @@ impl Codegen {
                 self.writeln("    ");
                 self.writeln("    pub fn entries(self: *Map) []MessageEntry {");
                 self.writeln("        const list = self.allocator.alloc(MessageEntry, self._map.count()) catch unreachable;");
-                self.writeln("        var it = self._map.iterator();");
+                self.writeln("        var __cp_it = self._map.iterator();");
                 self.writeln("        var i: usize = 0;");
-                self.writeln("        while (it.next()) |entry| {");
+                self.writeln("        while (__cp_it.next()) |entry| {");
                 self.writeln(
                     "            list[i] = .{ .key = entry.key_ptr.*, .value = entry.value_ptr.* };",
                 );
@@ -280,9 +280,9 @@ impl Codegen {
                 self.writeln("    ");
                 self.writeln("    pub fn values(self: *Set) []Message {");
                 self.writeln("        const list = self.allocator.alloc(Message, self._map.count()) catch unreachable;");
-                self.writeln("        var it = self._map.keyIterator();");
+                self.writeln("        var __cp_it = self._map.keyIterator();");
                 self.writeln("        var i: usize = 0;");
-                self.writeln("        while (it.next()) |k| {");
+                self.writeln("        while (__cp_it.next()) |k| {");
                 self.writeln("            list[i] = k.*;");
                 self.writeln("            i += 1;");
                 self.writeln("        }");
