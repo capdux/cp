@@ -1125,7 +1125,7 @@ impl Codegen {
                                     emitted_name,
                                 ))
                         });
-                    if !is_used || (!p.is_comptime && !mutable_copy_params.contains(&p.ident.sym)) {
+                    if !is_used {
                         let zig_emitted = self
                             .param_shadow_renames
                             .get(&p.ident.sym)
