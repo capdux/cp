@@ -2855,17 +2855,20 @@ impl Codegen {
                 }
 
                 let saved_sm = self.is_state_machine;
+                let saved_async = self.current_fn_is_async;
                 self.is_state_machine = false;
+                self.current_fn_is_async = false;
                 for s in &f.body.body {
                     self.generate_stmt(s);
                 }
                 self.param_shadow_renames = old_shadow_renames;
                 self.is_state_machine = saved_sm;
+                self.current_fn_is_async = saved_async;
 
                 self.dedent();
                 self.write_to_case("}");
                 self.dedent();
-                self.write_to_case("};");
+                self.write_to_case(&format!("}};\n_ = {};", struct_name));
             }
             Stmt::Fuzz(f) => {
                 self.generate_fuzz_decl(f);

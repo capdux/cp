@@ -430,6 +430,15 @@ impl ModuleFeatures {
                     self.scan_expr(a);
                 }
             }
+            Stmt::Func(f) => {
+                for p in &f.params {
+                    self.scan_type(&p.ty);
+                }
+                if let Some(ret) = &f.return_type {
+                    self.scan_type(ret);
+                }
+                self.scan_block(&f.body);
+            }
             _ => {}
         }
     }
