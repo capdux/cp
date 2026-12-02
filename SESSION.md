@@ -8459,3 +8459,8 @@
 - **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-03 03:06:11` | 状态：`resolved` | 结单：`2026-12-03T03:11:59`
 - **报错/需求摘要**：packages/playwright/src/{actionability,locator,page}.cp missing structured call_log buffer (including 'navigated to "..."') and optional after_pointer_action hook in ActionabilityOptions/clickWithOptions (blocking pw/batch7 test_page_autowaiting_basic Case 10).
 - **结单与处理汇报**：已补齐结构化 call_log 与 after_pointer_action_hook：(1) packages/playwright/src/actionability.cp 新增 ActionHookFn、ActionabilityOptions.after_pointer_action_hook / hook_ctx，以及 ActionabilityReport.call_log_buf / callLog() / appendCallLog()；(2) packages/playwright/src/locator.cp 新增并从 index.cp 导出 lastCallLog() / resetCallLog() / recordCallLogLine()，在 clickWithOptions 中记录 waiting for locator / performing click action / click action done / waiting for scheduled navigations to finish 并触发 after_pointer_action_ho ...(截断)
+
+### 2026-12-03（下游工单全量补录：`task-capsurf-20261202-pw-waitforselector-strict`）[ticket:task-capsurf-20261202-pw-waitforselector-strict]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-03 03:20:18` | 状态：`resolved` | 结单：`2026-12-03T03:22:19`
+- **报错/需求摘要**：packages/playwright/src/page.cp:2295 (Page.waitForSelector) and frames.cp:783 (Frame.waitForSelector) hardcode 'strict: false' instead of 'strict: opts.strict' when calling loc.waitFor(...), blocking pw/batch7 test_page_strict Case 5.
+- **结单与处理汇报**：已修复：将 WaitForOptions.strict 升级为 bool? = null，实现精确双默认语义：(1) Page.waitForSelector / Frame.waitForSelector 透传 strict: opts.strict orelse false（默认非 strict，显式传 strict: true 时触发严格模式校验）；(2) Locator.waitFor 使用 opts.strict orelse true（默认 strict，显式传 strict: false 时关闭）。离线 24/24 + Live Chromium 3/3 场景验证 PASS。

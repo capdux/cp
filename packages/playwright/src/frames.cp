@@ -780,7 +780,7 @@ pub struct Frame {
         loc.waitFor(WaitForOptions{
             state: opts.state,
             timeout_ms: opts.timeout_ms,
-            strict: false,
+            strict: opts.strict orelse false,
         })?;
         return loc;
     }

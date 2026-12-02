@@ -256,7 +256,7 @@ pub enum WaitForState {
 pub struct WaitForOptions {
     pub state: WaitForState = WaitForState.Visible,
     pub timeout_ms: u32 = 30000,
-    pub strict: bool = true,
+    pub strict: bool? = null,
 }
 
 pub struct AbortSignal {
@@ -2059,7 +2059,7 @@ pub struct Locator {
     }
 
     pub fn waitFor(opts: WaitForOptions): void!PlaywrightError {
-        if (opts.strict && (opts.state == WaitForState.Attached || opts.state == WaitForState.Visible)) {
+        if ((opts.strict orelse true) && (opts.state == WaitForState.Attached || opts.state == WaitForState.Visible)) {
             _.enforceStrict()?;
         }
         const pred_js: []const u8 = switch (opts.state) {
