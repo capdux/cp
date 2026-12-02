@@ -352,12 +352,20 @@ pub struct Frame {
         if (_.isDetached()) return PuppeteerError.SessionClosed;
         let pbuf: [2048]u8 = undefined;
         let fbuf: [2560]u8 = undefined;
+        let expr_buf: [1536]u8 = undefined;
+        let eval_expr: []const u8 = expression;
+        if (_.session.endpoint.transport_fn != null && _.session.endpoint.total_received > 0 &&
+            std.mem.indexOf(u8, expression, "//# sourceURL=") == null &&
+            expression.len + 28 <= expr_buf.len)
+        {
+            eval_expr = std.fmt.bufPrint(&expr_buf, "{s}\n//# sourceURL=pptr:evaluate", .{expression}) catch expression;
+        }
         const ctx_id = _.resolveChildContextId();
         const req = RuntimeDomain.evaluate(
             _.session.endpoint.allocateId(),
             _.session.id(),
             RuntimeEvaluateParams{
-                expression: expression,
+                expression: eval_expr,
                 return_by_value: true,
                 await_promise: true,
                 context_id: ctx_id,

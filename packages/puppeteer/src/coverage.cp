@@ -383,7 +383,9 @@ pub struct JSCoverage {
 
         if (!take_resp.is_error && take_resp.result_json.len > 0) {
             const top_url = CdpFrameScanner.extractTopLevelField(take_resp.result_json, "url", true) orelse "";
+            let has_result_arr = false;
             if (result_arr := CdpFrameScanner.extractTopLevelField(take_resp.result_json, "result", false)) {
+                has_result_arr = true;
                 let scan: usize = 0;
                 while (scan < result_arr.len && report.count < report.entries.len) {
                     const obj_start = std.mem.indexOfPos(u8, result_arr, scan, "{") orelse break;
@@ -399,7 +401,14 @@ pub struct JSCoverage {
                     if (item_url.len == 0 && top_url.len > 0) {
                         item_url = top_url;
                     }
-                    if (std.mem.startsWith(u8, item_url, "pptr:") || std.mem.startsWith(u8, item_url, "devtools://")) {
+                    if (std.mem.startsWith(u8, item_url, "pptr:") ||
+                        std.mem.startsWith(u8, item_url, "devtools://") ||
+                        std.mem.eql(u8, item_url, "__puppeteer_evaluation_script__") ||
+                        std.mem.startsWith(u8, item_url, "debugger://__puppeteer_evaluation_script__"))
+                    {
+                        continue;
+                    }
+                    if (item_url.len == 0 && !_.report_anonymous_scripts) {
                         continue;
                     }
 
@@ -413,11 +422,13 @@ pub struct JSCoverage {
                         entry.setUrl(item_url);
                     } else if (sid.len > 0) {
                         let anon_buf: [64]u8 = undefined;
-                        const anon_url = std.fmt.bufPrint(&anon_buf, "script://{s}", .{sid}) catch "";
+                        const anon_url = std.fmt.bufPrint(&anon_buf, "debugger://VM{s}", .{sid}) catch "";
                         entry.setUrl(anon_url);
                     }
                     entry.ranges_len = convertToDisjointRanges(starts[0..rc], ends[0..rc], counts[0..rc], &entry.ranges);
-                    entry.raw_script_coverage = std.heap.page_allocator.dupe(u8, item_json) catch "";
+                    if (_.include_raw_script_coverage) {
+                        entry.raw_script_coverage = std.heap.page_allocator.dupe(u8, item_json) catch "";
+                    }
 
                     const idx = report.count;
                     const nsid = if (sid.len <= 64) sid.len else 64;
@@ -430,7 +441,7 @@ pub struct JSCoverage {
             }
 
             // Fallback for single-entry legacy/mock payloads without "result" array
-            if (report.count == 0) {
+            if (!has_result_arr && report.count == 0) {
                 let starts: [64]usize = undefined;
                 let ends: [64]usize = undefined;
                 let counts: [64]usize = undefined;
@@ -439,7 +450,9 @@ pub struct JSCoverage {
                     let entry = CoverageEntry{};
                     entry.setUrl(if (top_url.len > 0) top_url else "https://example.com/app.js");
                     entry.ranges_len = convertToDisjointRanges(starts[0..rc], ends[0..rc], counts[0..rc], &entry.ranges);
-                    entry.raw_script_coverage = std.heap.page_allocator.dupe(u8, take_resp.result_json) catch "";
+                    if (_.include_raw_script_coverage) {
+                        entry.raw_script_coverage = std.heap.page_allocator.dupe(u8, take_resp.result_json) catch "";
+                    }
                     script_id_lens[0] = 0;
                     report.entries[0] = entry;
                     report.count = 1;
