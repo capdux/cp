@@ -920,7 +920,7 @@ pub struct ElementHandle {
         while (true) {
             const res = _.handle.evaluate(
                 alloc,
-                "el => { if (!el || !el.isConnected) return 'DETACHED'; const st = getComputedStyle(el); if (st.display === 'none') return 'HIDDEN'; el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' }); return 'OK'; }",
+                "el => { if (!el || !el.isConnected) return 'DETACHED'; for (let p = el; p; p = p.parentElement || (p.getRootNode && p.getRootNode().host)) { if (getComputedStyle(p).display === 'none') return 'HIDDEN'; } el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' }); return 'OK'; }",
             )?;
             const is_ok = std.mem.eql(u8, res, "OK");
             const is_det = std.mem.eql(u8, res, "DETACHED");

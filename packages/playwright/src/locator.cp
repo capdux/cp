@@ -2573,7 +2573,7 @@ pub struct Locator {
     pub fn scrollIntoViewIfNeededWithTimeout(timeout_ms: u32): void!PlaywrightError {
         let elapsed_ms: u32 = 0;
         while (true) {
-            const res = _.evalSelectorAction("if (!el || !el.isConnected) return 'DETACHED'; if (getComputedStyle(el).display === 'none') return 'HIDDEN'; el.scrollIntoView({block:'center',inline:'center',behavior:'instant'}); return 'OK';")?;
+            const res = _.evalSelectorAction("if (!el || !el.isConnected) return 'DETACHED'; for (let p = el; p; p = p.parentElement || (p.getRootNode && p.getRootNode().host)) { if (getComputedStyle(p).display === 'none') return 'HIDDEN'; } el.scrollIntoView({block:'center',inline:'center',behavior:'instant'}); return 'OK';")?;
             if (result_obj := CdpFrameScanner.extractTopLevelField(res, "result", false)) {
                 if (val := CdpFrameScanner.extractTopLevelField(result_obj, "value", true)) {
                     if (std.mem.eql(u8, val, "OK")) return;
