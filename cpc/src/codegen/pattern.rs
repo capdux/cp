@@ -369,6 +369,15 @@ impl Codegen {
                 out.push('\\');
                 out.push('\"');
                 i += 1;
+            } else if chars[i] == '\n' {
+                out.push_str("\\n");
+                i += 1;
+            } else if chars[i] == '\r' {
+                out.push_str("\\r");
+                i += 1;
+            } else if chars[i] == '\t' {
+                out.push_str("\\t");
+                i += 1;
             } else {
                 out.push(chars[i]);
                 i += 1;

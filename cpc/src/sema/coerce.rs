@@ -724,8 +724,8 @@ impl Analyzer {
             }
         }
 
-        // Object literal initializing a struct/class reference
-        if let Type::Ref(_) = target {
+        // Object literal initializing a struct/class reference or Map/Dict
+        if matches!(target, Type::Ref(_) | Type::Map(_, _) | Type::Dict(_, _)) {
             if matches!(src, Type::Object(_)) || matches!(init_expr, Some(Expr::Object(_))) {
                 return true;
             }

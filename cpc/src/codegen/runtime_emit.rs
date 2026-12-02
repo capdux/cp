@@ -1290,6 +1290,7 @@ impl Codegen {
             needs_split_at_mut: true,
             has_imported_json: false,
             has_imported_ptr: false,
+            needs_cap_test: true,
             is_lib_mode: false,
         };
         let mut cg = Codegen::new();

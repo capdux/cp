@@ -440,6 +440,15 @@ fn normalize_test_call_line(line: &str) -> String {
 
     let name_arg = args_rest[..cidx].trim();
     let mut cb = args_rest[cidx + 1..].trim_start();
+    // Support 3-arg Playwright `test("name", { annotation: ... }, async (...) => {`
+    if cb.starts_with('{') {
+        if let Some(close_b) = find_matching_delim(cb, 0, b'{', b'}') {
+            let after_opts = cb[close_b + 1..].trim_start();
+            if let Some(after_comma) = after_opts.strip_prefix(',') {
+                cb = after_comma.trim_start();
+            }
+        }
+    }
     if let Some(r) = cb.strip_prefix("async ") {
         cb = r.trim_start();
     }

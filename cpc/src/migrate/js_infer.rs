@@ -546,6 +546,16 @@ fn normalize_commonjs_line(line: &str, stats: &mut JsInferStats) -> String {
         if let Some(after_eq) = rhs.strip_prefix('=') {
             let val = after_eq.trim().trim_end_matches(';').trim();
             stats.cjs_rewrites += 1;
+            if val.starts_with("require(") {
+                if let Some(start_q) = val.find(|c| c == '"' || c == '\'') {
+                    let quote = val.as_bytes()[start_q] as char;
+                    if let Some(end_rel) = val[start_q + 1..].find(quote) {
+                        let spec = &val[start_q + 1..start_q + 1 + end_rel];
+                        return format!("{}// [cap-migrate] re-export from \"{}\"", indent, spec);
+                    }
+                }
+                return format!("{}// [cap-migrate] {}", indent, t);
+            }
             if val.starts_with('{') && val.ends_with('}') {
                 let inner = &val[1..val.len() - 1];
                 let all_simple_idents = inner

@@ -1702,9 +1702,13 @@ impl Codegen {
                     };
                     return format!("Error.init({}, {})", code, msg);
                 }
-                if callee == "test" && call.args.len() == 2 {
+                if callee == "test" && (call.args.len() == 2 || call.args.len() == 3) {
                     let name = self.generate_expr(&call.args[0]);
-                    let lambda = self.generate_expr(&call.args[1]);
+                    let lambda = self.generate_expr(if call.args.len() == 3 {
+                        &call.args[2]
+                    } else {
+                        &call.args[1]
+                    });
                     let rt_tot = self.rt_sym("__cap_test_total");
                     let rt_pas = self.rt_sym("__cap_test_passed");
                     let rt_fai = self.rt_sym("__cap_test_failed");

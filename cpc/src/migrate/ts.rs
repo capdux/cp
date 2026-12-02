@@ -891,7 +891,38 @@ fn convert_import_export(stmt: &str, dep_map: &HashMap<String, DepTier>) -> Stri
                     "export ",
                     1,
                 );
-                return format!("// [cap-migrate] {} from \"{}\";", clean_head, rewritten);
+                let is_known_mod = rewritten.starts_with("cap:")
+                    || rewritten.starts_with("@cap/")
+                    || rewritten.starts_with("./")
+                    || rewritten.starts_with("../")
+                    || rewritten == "playwright";
+                if is_import && is_known_mod {
+                    return format!("{} from \"{}\";", clean_head, rewritten);
+                }
+                let mut res = format!("// [cap-migrate] {} from \"{}\";", clean_head, rewritten);
+                if is_import {
+                    if let (Some(lb), Some(rb)) = (clean_head.find('{'), clean_head.rfind('}')) {
+                        for item in clean_head[lb + 1..rb].split(',') {
+                            let t = item.trim();
+                            if t.is_empty() {
+                                continue;
+                            }
+                            let local_name = if let Some((_, alias)) = t.split_once(" as ") {
+                                alias.trim()
+                            } else {
+                                t
+                            };
+                            if !local_name.is_empty()
+                                && local_name
+                                    .chars()
+                                    .all(|c| c.is_ascii_alphanumeric() || c == '_')
+                            {
+                                res.push_str(&format!("\ntype {} = []const u8;", local_name));
+                            }
+                        }
+                    }
+                }
+                return res;
             }
 
             // Strip inline `type ` modifiers inside `{ a, type b }`
@@ -1648,6 +1679,7 @@ fn convert_inline_arrows(s: &str) -> String {
                 };
                 if let Some(arr_idx) = arrow_offset {
                     let inner = &s[i + 1..rp];
+                    let mut p_idx: usize = 0;
                     let clean_params: Vec<String> = split_top_level(inner, ',')
                         .into_iter()
                         .filter_map(|p| {
@@ -1659,7 +1691,9 @@ fn convert_inline_arrows(s: &str) -> String {
                                 pt = r.trim();
                             }
                             if pt.starts_with('{') || pt.starts_with('[') {
-                                return Some("_p".to_string());
+                                let name = if p_idx == 0 { "_p".to_string() } else { format!("_p{}", p_idx) };
+                                p_idx += 1;
+                                return Some(name);
                             }
                             let head = split_top_level(pt, '=')
                                 .into_iter()
@@ -2867,6 +2901,7 @@ fn convert_inline_function_exprs(s: &str) -> String {
                     let after = &s[rp + 1..];
                     if let Some(lb_rel) = after.find('{') {
                         let params_raw = &s[j + 1..rp];
+                        let mut p_idx: usize = 0;
                         let clean_params: Vec<String> = split_top_level(params_raw, ',')
                             .into_iter()
                             .filter_map(|p| {
@@ -2878,7 +2913,9 @@ fn convert_inline_function_exprs(s: &str) -> String {
                                     pt = r.trim();
                                 }
                                 if pt.starts_with('{') || pt.starts_with('[') {
-                                    return Some("_p".to_string());
+                                    let name = if p_idx == 0 { "_p".to_string() } else { format!("_p{}", p_idx) };
+                                    p_idx += 1;
+                                    return Some(name);
                                 }
                                 let head = split_top_level(pt, '=')
                                     .into_iter()
@@ -3002,6 +3039,19 @@ fn convert_promise_combinators(s: &str) -> String {
                 out.push_str("race(");
                 i += "Promise.race(".len();
                 continue;
+            }
+            if s[i..].starts_with("Promise.resolve(") {
+                let open_pos = i + "Promise.resolve".len();
+                if let Some(close_pos) = find_matching_delim(s, open_pos, b'(', b')') {
+                    let inner = s[open_pos + 1..close_pos].trim();
+                    if inner.is_empty() {
+                        out.push_str("null");
+                    } else {
+                        out.push_str(&convert_promise_combinators(inner));
+                    }
+                    i = close_pos + 1;
+                    continue;
+                }
             }
         }
 
@@ -4693,7 +4743,8 @@ fn try_convert_object_method_shorthand(
     let body_tail = &after_params[lbrace..];
     let clean_params: Vec<String> = split_top_level(params_raw, ',')
         .into_iter()
-        .filter_map(|p| {
+        .enumerate()
+        .filter_map(|(p_idx, p)| {
             let mut pt = p.trim();
             if pt.is_empty() {
                 return None;
@@ -4702,7 +4753,8 @@ fn try_convert_object_method_shorthand(
                 pt = r.trim();
             }
             if pt.starts_with('{') || pt.starts_with('[') {
-                return Some("_p".to_string());
+                let name = if p_idx == 0 { "_p".to_string() } else { format!("_p{}", p_idx) };
+                return Some(name);
             }
             let head = split_top_level(pt, '=')
                 .into_iter()
@@ -5980,11 +6032,31 @@ pub fn transpile_ts_to_cp(
                     || pt.starts_with("while (")
                     || pt.starts_with("for (")
             });
-        let mut final_line = if closes_multiline_ctrl {
+        let next_in_backtick = count_backticks(&conv, in_backtick_template);
+        let mut final_line = if closes_multiline_ctrl || next_in_backtick {
             with_cf
         } else {
             maybe_append_semicolon(&with_cf, paren_depth, bracket_depth, next_code)
         };
+        // Downgrade `const x = {}` / `const x: Map<...> = {}` / `const x = []` to `let` to prevent E0204 on mutations
+        {
+            let trimmed_fl = final_line.trim_start();
+            if let Some(after_const) = trimmed_fl.strip_prefix("const ") {
+                if let Some((_, rhs)) = after_const.split_once('=') {
+                    let rt = rhs.trim();
+                    if rt.starts_with('{')
+                        || rt.starts_with('[')
+                        || rt.starts_with("Map<")
+                        || rt.starts_with("HashMap")
+                        || rt.starts_with("new Map")
+                        || rt.starts_with("new Set")
+                    {
+                        let ws_len = final_line.len() - trimmed_fl.len();
+                        final_line = format!("{}let {}", &final_line[..ws_len], after_const);
+                    }
+                }
+            }
+        }
         let mapped_all = stmt_src.contains("Promise.all(") && conv.contains("joinAll(");
         let mapped_race = stmt_src.contains("Promise.race(") && conv.contains("race(");
         if mapped_all || mapped_race {
@@ -6011,7 +6083,7 @@ pub fn transpile_ts_to_cp(
         if brace_depth < 0 {
             brace_depth = 0;
         }
-        in_backtick_template = count_backticks(&conv, in_backtick_template);
+        in_backtick_template = next_in_backtick;
         out.push_str(&final_line);
         out.push('\n');
         i = j + 1;
@@ -6065,6 +6137,20 @@ pub fn transpile_ts_to_cp(
             .push("复杂 TS 条件/映射类型安全降级为显式 `TODO` 别名以保障 `cpc` 解析".to_string());
     }
     if saw_promise_combinator {
+        let mut helpers = String::new();
+        if out.contains("joinAll(") && !out.contains("fn joinAll(") {
+            helpers.push_str("fn joinAll(items: anytype): @TypeOf(items) { return items; }\n");
+        }
+        if out.contains("race(") && !out.contains("fn race(") {
+            helpers.push_str("fn race(items: anytype): @TypeOf(items) { return items; }\n");
+        }
+        if !helpers.is_empty() {
+            if let Some(pos) = out.find("\n\n") {
+                out.insert_str(pos + 2, &format!("{}\n", helpers));
+            } else {
+                out.push_str(&format!("\n{}", helpers));
+            }
+        }
         opt_notes.push(
             "将 `Promise.all` / `Promise.race` 映射为 CP 结构化并发 `joinAll` / `race`".to_string(),
         );
@@ -6466,6 +6552,54 @@ fn is_fn_block_header(first_line: &str) -> bool {
 fn repair_fn_block(block: &str, in_class: bool, todo_count: &mut usize) -> String {
     let indent = leading_indent(block);
     if let Some(open_brace) = find_fn_body_open_brace(block) {
+        let close_brace = find_matching_delim(block, open_brace, b'{', b'}')
+            .unwrap_or_else(|| block.rfind('}').unwrap_or(block.len()));
+        let sig = block[..open_brace].trim_end();
+        let body_slice = if close_brace > open_brace + 1 {
+            &block[open_brace + 1..close_brace]
+        } else {
+            ""
+        };
+
+        // Granular statement/sub-block recovery: preserve valid statements (e.g. valid test(...) blocks)
+        // and only comment out individual unparseable statements instead of wiping the entire fn body.
+        let sub_blocks = split_cp_blocks(body_slice, false);
+        let mut kept_code_blocks: usize = 0;
+        let mut repaired_body = String::new();
+        let mut local_todos: usize = 0;
+        for sb in sub_blocks {
+            match sb {
+                CpBlock::Trivia(t) => repaired_body.push_str(&t),
+                CpBlock::Code(code) => {
+                    let probe = format!("fn __tmp_stmt() {{\n{}\n}}\n", code);
+                    if cp_snippet_parses_ok(&probe) {
+                        repaired_body.push_str(&code);
+                        kept_code_blocks += 1;
+                    } else {
+                        local_todos += 1;
+                        let sb_indent = leading_indent(&code);
+                        repaired_body.push_str(&comment_out_ts_block(
+                            &code,
+                            sb_indent,
+                            "refine TS statement",
+                        ));
+                    }
+                }
+            }
+        }
+        if kept_code_blocks > 0 {
+            let candidate = format!("{} {{\n{}{}}}\n", sig, repaired_body, indent);
+            let check = if in_class {
+                format!("pub class __Tmp {{\n{}\n}}\n", candidate)
+            } else {
+                candidate.clone()
+            };
+            if cp_snippet_parses_ok(&check) {
+                *todo_count += local_todos.max(1);
+                return candidate;
+            }
+        }
+
         let stub = build_fn_stub(block, open_brace, indent);
         let check = if in_class {
             format!("pub class __Tmp {{\n{}\n}}\n", stub)

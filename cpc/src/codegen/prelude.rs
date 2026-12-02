@@ -39,6 +39,7 @@ pub struct ModuleFeatures {
     pub needs_split_at_mut: bool,
     pub has_imported_json: bool,
     pub has_imported_ptr: bool,
+    pub needs_cap_test: bool,
     pub is_lib_mode: bool,
 }
 
@@ -53,6 +54,11 @@ impl ModuleFeatures {
                 ModuleItem::Decl(d) => f.scan_decl(d),
                 ModuleItem::Stmt(s) => f.scan_stmt(s),
                 ModuleItem::Import(imp) => {
+                    if imp.source == "cap:test" {
+                        f.needs_cap_test = true;
+                        f.needs_actors = true;
+                        f.needs_equality = true;
+                    }
                     if imp.source == "cap:sync"
                         || imp.specifiers.iter().any(|s| {
                             s.imported.sym == "Mutex"
@@ -657,7 +663,12 @@ impl ModuleFeatures {
             }
             Expr::Call(c) => {
                 if let Expr::Ident(id) = &*c.callee {
-                    if (id.sym == "expect_eq" || id.sym == "@expect_eq") && !self.is_lib_mode {
+                    if id.sym == "test" && (c.args.len() == 2 || c.args.len() == 3) {
+                        self.needs_cap_test = true;
+                        self.needs_actors = true;
+                    }
+                    if id.sym == "expect_eq" || id.sym == "@expect_eq" {
+                        self.needs_cap_test = true;
                         self.needs_equality = true;
                     }
                     if id.sym == "@not" && !self.is_lib_mode {
