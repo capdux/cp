@@ -2283,6 +2283,7 @@ pub struct Page {
     static fn onCdpFrameNavigated(ctx: usize, ev: CdpEvent) {
         if (ctx == 0) return;
         let self: *Page = unsafe { @ptrFromInt(ctx) };
+        if (self.closed) return;
         if (frame_obj := CdpFrameScanner.extractTopLevelField(ev.params_json, "frame", false)) {
             const has_parent = CdpFrameScanner.extractTopLevelField(frame_obj, "parentId", true) != null;
             if (!has_parent) {
@@ -2300,6 +2301,7 @@ pub struct Page {
     static fn onCdpNavigatedWithinDocument(ctx: usize, ev: CdpEvent) {
         if (ctx == 0) return;
         let self: *Page = unsafe { @ptrFromInt(ctx) };
+        if (self.closed) return;
         if (new_url := CdpFrameScanner.extractTopLevelField(ev.params_json, "url", true)) {
             if (new_url.len > 0) {
                 self.setUrlInternal(new_url);
@@ -2311,36 +2313,42 @@ pub struct Page {
     static fn onCdpLoadEventFired(ctx: usize, ev: CdpEvent) {
         if (ctx == 0) return;
         let self: *Page = unsafe { @ptrFromInt(ctx) };
+        if (self.closed) return;
         self.emitEvent("load", ev.params_json) catch {};
     }
 
     static fn onCdpDomContentLoaded(ctx: usize, ev: CdpEvent) {
         if (ctx == 0) return;
         let self: *Page = unsafe { @ptrFromInt(ctx) };
+        if (self.closed) return;
         self.emitEvent("domcontentloaded", ev.params_json) catch {};
     }
 
     static fn onCdpConsoleApiCalled(ctx: usize, ev: CdpEvent) {
         if (ctx == 0) return;
         let self: *Page = unsafe { @ptrFromInt(ctx) };
+        if (self.closed) return;
         self.emitEvent("console", ev.params_json) catch {};
     }
 
     static fn onCdpPopupEvent(ctx: usize, ev: CdpEvent) {
         if (ctx == 0) return;
         let self: *Page = unsafe { @ptrFromInt(ctx) };
+        if (self.closed) return;
         self.emitEvent("popup", ev.params_json) catch {};
     }
 
     static fn onCdpFileChooserOpened(ctx: usize, ev: CdpEvent) {
         if (ctx == 0) return;
         let self: *Page = unsafe { @ptrFromInt(ctx) };
+        if (self.closed) return;
         self.emitEvent("filechooser", ev.params_json) catch {};
     }
 
     static fn onCdpTargetAttached(ctx: usize, ev: CdpEvent) {
         if (ctx == 0) return;
         let self: *Page = unsafe { @ptrFromInt(ctx) };
+        if (self.closed) return;
         const sid = CdpFrameScanner.extractTopLevelField(ev.params_json, "sessionId", true) orelse "";
         if (tinfo := CdpFrameScanner.extractTopLevelField(ev.params_json, "targetInfo", false)) {
             const ttype = CdpFrameScanner.extractTopLevelField(tinfo, "type", true) orelse "";
@@ -2383,6 +2391,7 @@ pub struct Page {
     static fn onCdpTargetDetached(ctx: usize, ev: CdpEvent) {
         if (ctx == 0) return;
         let self: *Page = unsafe { @ptrFromInt(ctx) };
+        if (self.closed) return;
         const sid = CdpFrameScanner.extractTopLevelField(ev.params_json, "sessionId", true) orelse "";
         const tid = CdpFrameScanner.extractTopLevelField(ev.params_json, "targetId", true) orelse "";
         let i: usize = 0;
