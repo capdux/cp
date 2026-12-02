@@ -666,9 +666,117 @@ pub struct SelectorCompiler {
         return seg.len >= 2 && ((seg[0] == '"' && seg[seg.len - 1] == '"') || (seg[0] == '\'' && seg[seg.len - 1] == '\''));
     }
 
+    static fn findTextPseudo(css: []const u8): usize? {
+        const pseudos: [4][]const u8 = .{ ":has-text(", ":text-is(", ":text-matches(", ":text(" };
+        let best: usize? = null;
+        for (p of pseudos) {
+            if (idx := std.mem.indexOf(u8, css, p)) {
+                if (b := best) {
+                    if (idx < b) best = idx;
+                } else {
+                    best = idx;
+                }
+            }
+        }
+        return best;
+    }
+
     static fn emitCssQueryJs(css_raw: []const u8, root_expr: []const u8, out_buf: []u8, pos: *usize): void!PlaywrightError {
         const css_trimmed = trimAscii(css_raw);
         if (css_trimmed.len == 0) return PlaywrightError.InvalidSelector;
+
+        // Handle Playwright custom text pseudo-classes: :text(...), :text-is(...), :text-matches(...), :has-text(...)
+        if (pidx := SelectorCompiler.findTextPseudo(css_trimmed)) {
+            const after_colon = css_trimmed[pidx..];
+            let pkind: u8 = 0; // 1=text, 2=text-is, 3=text-matches, 4=has-text
+            let open_off: usize = 0;
+            if (std.mem.startsWith(u8, after_colon, ":has-text(")) { pkind = 4; open_off = 10; }
+            else if (std.mem.startsWith(u8, after_colon, ":text-is(")) { pkind = 2; open_off = 9; }
+            else if (std.mem.startsWith(u8, after_colon, ":text-matches(")) { pkind = 3; open_off = 14; }
+            else if (std.mem.startsWith(u8, after_colon, ":text(")) { pkind = 1; open_off = 6; }
+
+            if (pkind != 0) {
+                // Find matching ')' respecting quotes
+                let depth: i32 = 1;
+                let in_q: u8 = 0;
+                let k: usize = open_off;
+                while (k < after_colon.len && depth > 0) : (k += 1) {
+                    const ch = after_colon[k];
+                    if (in_q != 0) {
+                        if (ch == '\\' && k + 1 < after_colon.len) { k += 1; continue; }
+                        if (ch == in_q) in_q = 0;
+                    } else {
+                        if (ch == '"' || ch == '\'') in_q = ch;
+                        else if (ch == '(') depth += 1;
+                        else if (ch == ')') depth -= 1;
+                    }
+                }
+                if (depth != 0) return PlaywrightError.InvalidSelector;
+                const arg_raw = trimAscii(after_colon[open_off .. k - 1]);
+                const base_raw = trimAscii(css_trimmed[0..pidx]);
+                const base_css: []const u8 = if (base_raw.len > 0) base_raw else "*";
+                let base_esc_buf: [1024]u8 = undefined;
+                const base_esc = escapeJsSingleQuoted(base_css, &base_esc_buf)?;
+
+                let tmp_arg_buf: [1024]u8 = undefined;
+                let esc_arg_buf: [1024]u8 = undefined;
+
+                appendRaw(out_buf, pos, "((r)=>{const norm=s=>(s||'').replace(/\\s+/g,' ').trim();const getT=e=>{if(e.tagName==='INPUT'){const tp=(e.type||'').toLowerCase();if(tp==='button'||tp==='submit'||tp==='reset')return norm(e.value);}let acc='';const w=n=>{if(n.nodeType===3){acc+=n.nodeValue||'';return;}if(n.nodeType===1&&n.tagName!=='SCRIPT'&&n.tagName!=='STYLE'&&n.tagName!=='TITLE'&&n.tagName!=='NOSCRIPT'&&n.tagName!=='HEAD'){for(let c=n.firstChild;c;c=c.nextSibling)w(c);}};w(e);return norm(acc);};const out=[];const add=e=>{if(e&&!out.includes(e))out.push(e);};const visit=root=>{if(!root||!root.querySelectorAll)return;for(const e of root.querySelectorAll('")?;
+                appendRaw(out_buf, pos, base_esc)?;
+                appendRaw(out_buf, pos, "'))add(e);for(const e of root.querySelectorAll('*')){if(e.shadowRoot)visit(e.shadowRoot);}if(root.shadowRoot)visit(root.shadowRoot);};visit(r);")?;
+
+                if (pkind == 3) {
+                    // :text-matches("pat", "flags") or :text-matches("pat")
+                    let pat_raw = arg_raw;
+                    let fl_raw: []const u8 = "";
+                    // Split top-level comma outside quotes
+                    let iq: u8 = 0;
+                    let ci: usize = 0;
+                    while (ci < arg_raw.len) : (ci += 1) {
+                        const c = arg_raw[ci];
+                        if (iq != 0) {
+                            if (c == '\\' && ci + 1 < arg_raw.len) { ci += 1; continue; }
+                            if (c == iq) iq = 0;
+                        } else {
+                            if (c == '"' || c == '\'') iq = c;
+                            else if (c == ',') {
+                                pat_raw = trimAscii(arg_raw[0..ci]);
+                                fl_raw = trimAscii(arg_raw[ci + 1 ..]);
+                                break;
+                            }
+                        }
+                    }
+                    const pat_val = extractQuotedText(pat_raw, &tmp_arg_buf)?;
+                    let fl_tmp_buf: [64]u8 = undefined;
+                    const fl_val = if (fl_raw.len > 0) (extractQuotedText(fl_raw, &fl_tmp_buf)?) else "";
+                    const esc_pat = escapeJsSingleQuoted(pat_val, &esc_arg_buf)?;
+                    let esc_fl_buf: [64]u8 = undefined;
+                    const esc_fl = escapeJsSingleQuoted(fl_val, &esc_fl_buf)?;
+                    appendRaw(out_buf, pos, "const rx=new RegExp('")?;
+                    appendRaw(out_buf, pos, esc_pat)?;
+                    appendRaw(out_buf, pos, "','")?;
+                    appendRaw(out_buf, pos, esc_fl)?;
+                    appendRaw(out_buf, pos, "');const m=e=>{if(!e||e.nodeType!==1)return false;const t=e.tagName;if(t==='SCRIPT'||t==='STYLE'||t==='TITLE'||t==='NOSCRIPT'||t==='HEAD')return false;return rx.test(getT(e));};return out.filter(e=>m(e)&&!Array.from(e.children).some(m));})(")?;
+                } else {
+                    const needle_val = extractQuotedText(arg_raw, &tmp_arg_buf)?;
+                    const esc_needle = escapeJsSingleQuoted(needle_val, &esc_arg_buf)?;
+                    appendRaw(out_buf, pos, "const q=norm('")?;
+                    appendRaw(out_buf, pos, esc_needle)?;
+                    appendRaw(out_buf, pos, "');const m=e=>{if(!e||e.nodeType!==1)return false;const t=e.tagName;if(t==='SCRIPT'||t==='STYLE'||t==='TITLE'||t==='NOSCRIPT'||t==='HEAD')return false;const v=getT(e);return ")?;
+                    if (pkind == 2) {
+                        appendRaw(out_buf, pos, "v===q;};return out.filter(e=>m(e)&&!Array.from(e.children).some(m));})(")?;
+                    } else if (pkind == 4) {
+                        appendRaw(out_buf, pos, "v.toLowerCase().includes(q.toLowerCase());};return out.filter(e=>m(e));})(")?;
+                    } else {
+                        appendRaw(out_buf, pos, "v.toLowerCase().includes(q.toLowerCase());};return out.filter(e=>m(e)&&!Array.from(e.children).some(m));})(")?;
+                    }
+                }
+                appendRaw(out_buf, pos, root_expr)?;
+                appendRaw(out_buf, pos, ")")?;
+                return;
+            }
+        }
+
         const has_leading_comb = css_trimmed[0] == '>' || css_trimmed[0] == '+' || css_trimmed[0] == '~';
         let prefixed_buf: [1024]u8 = undefined;
         let esc_buf: [2048]u8 = undefined;
@@ -688,12 +796,26 @@ pub struct SelectorCompiler {
         appendRaw(out_buf, pos, "')")?;
     }
 
+    static fn emitTextRegexQueryJs(pat: []const u8, flags: []const u8, root_expr: []const u8, out_buf: []u8, pos: *usize): void!PlaywrightError {
+        let esc_pat_buf: [1024]u8 = undefined;
+        let esc_fl_buf: [64]u8 = undefined;
+        const esc_pat = escapeJsSingleQuoted(pat, &esc_pat_buf)?;
+        const esc_fl = escapeJsSingleQuoted(flags, &esc_fl_buf)?;
+        appendRaw(out_buf, pos, "((r)=>{const norm=s=>(s||'').replace(/\\s+/g,' ').trim();const getT=e=>{if(e.tagName==='INPUT'){const tp=(e.type||'').toLowerCase();if(tp==='button'||tp==='submit'||tp==='reset')return norm(e.value);}let acc='';const w=n=>{if(n.nodeType===3){acc+=n.nodeValue||'';return;}if(n.nodeType===1&&n.tagName!=='SCRIPT'&&n.tagName!=='STYLE'&&n.tagName!=='TITLE'&&n.tagName!=='NOSCRIPT'&&n.tagName!=='HEAD'){for(let c=n.firstChild;c;c=c.nextSibling)w(c);}};w(e);return norm(acc);};const rx=new RegExp('")?;
+        appendRaw(out_buf, pos, esc_pat)?;
+        appendRaw(out_buf, pos, "','")?;
+        appendRaw(out_buf, pos, esc_fl)?;
+        appendRaw(out_buf, pos, "');const m=e=>{if(!e||e.nodeType!==1)return false;const t=e.tagName;if(t==='SCRIPT'||t==='STYLE'||t==='TITLE'||t==='NOSCRIPT'||t==='HEAD')return false;return rx.test(getT(e));};const all=[];const collect=root=>{if(!root)return;if(root.nodeType===1)all.push(root);if(root.querySelectorAll){for(const e of root.querySelectorAll('*')){all.push(e);if(e.shadowRoot)collect(e.shadowRoot);}}if(root.shadowRoot)collect(root.shadowRoot);};collect(r);return all.filter(e=>m(e)&&!Array.from(e.children).some(m));})(")?;
+        appendRaw(out_buf, pos, root_expr)?;
+        appendRaw(out_buf, pos, ")")?;
+    }
+
     static fn emitTextQueryJs(needle: []const u8, exact: bool, root_expr: []const u8, out_buf: []u8, pos: *usize): void!PlaywrightError {
         let esc_buf: [1024]u8 = undefined;
         const esc = escapeJsSingleQuoted(needle, &esc_buf)?;
-        appendRaw(out_buf, pos, "((r)=>{const norm=s=>(s||'').replace(/\\s+/g,' ').trim();const q=norm('")?;
+        appendRaw(out_buf, pos, "((r)=>{const norm=s=>(s||'').replace(/\\s+/g,' ').trim();const getT=e=>{if(e.tagName==='INPUT'){const tp=(e.type||'').toLowerCase();if(tp==='button'||tp==='submit'||tp==='reset')return norm(e.value);}let acc='';const w=n=>{if(n.nodeType===3){acc+=n.nodeValue||'';return;}if(n.nodeType===1&&n.tagName!=='SCRIPT'&&n.tagName!=='STYLE'&&n.tagName!=='TITLE'&&n.tagName!=='NOSCRIPT'&&n.tagName!=='HEAD'){for(let c=n.firstChild;c;c=c.nextSibling)w(c);}};w(e);return norm(acc);};const q=norm('")?;
         appendRaw(out_buf, pos, esc)?;
-        appendRaw(out_buf, pos, "');const m=e=>{if(!e||e.nodeType!==1)return false;const t=e.tagName;if(t==='SCRIPT'||t==='STYLE'||t==='TITLE'||t==='NOSCRIPT')return false;const v=norm(e.textContent);return ")?;
+        appendRaw(out_buf, pos, "');const m=e=>{if(!e||e.nodeType!==1)return false;const t=e.tagName;if(t==='SCRIPT'||t==='STYLE'||t==='TITLE'||t==='NOSCRIPT'||t==='HEAD')return false;const v=getT(e);return ")?;
         if (exact) {
             appendRaw(out_buf, pos, "v===q;")?;
         } else {
@@ -803,12 +925,30 @@ pub struct SelectorCompiler {
             return;
         }
 
-        // 3. text=<txt> or auto-detected quoted text ("..." / '...')
+        // 3. text=<txt>, text=/pat/flags, or auto-detected quoted text ("..." / '...')
         if (std.mem.eql(u8, eng_name, "text") || SelectorCompiler.isAutoQuotedText(seg)) {
             const raw_txt = if (std.mem.eql(u8, eng_name, "text")) eng_body else seg;
             if (raw_txt.len == 0) {
                 appendRaw(out_buf, pos, "[]")?;
                 return;
+            }
+            if (raw_txt.len >= 2 && raw_txt[0] == '/') {
+                if (last_sl := std.mem.lastIndexOfScalar(u8, raw_txt, '/')) {
+                    if (last_sl > 0) {
+                        const fl = raw_txt[last_sl + 1 ..];
+                        let fl_ok = true;
+                        for (fc of fl) {
+                            if (fc != 'i' && fc != 'g' && fc != 'm' && fc != 's' && fc != 'u' && fc != 'y' && fc != 'd' && fc != 'v') {
+                                fl_ok = false;
+                                break;
+                            }
+                        }
+                        if (fl_ok) {
+                            SelectorCompiler.emitTextRegexQueryJs(raw_txt[1..last_sl], fl, root_expr, out_buf, pos)?;
+                            return;
+                        }
+                    }
+                }
             }
             const is_quoted = SelectorCompiler.isAutoQuotedText(raw_txt);
             const needle = extractQuotedText(raw_txt, &tmp_buf)?;
@@ -984,7 +1124,7 @@ pub struct SelectorCompiler {
                 ai += 1;
                 while (ai < attrs.len && (attrs[ai] == ' ' || attrs[ai] == '\t')) : (ai += 1) {}
                 const k_start = ai;
-                while (ai < attrs.len && attrs[ai] != '=' && attrs[ai] != ']' && attrs[ai] != ' ' && attrs[ai] != '\t') : (ai += 1) {}
+                while (ai < attrs.len && attrs[ai] != '=' && attrs[ai] != '*' && attrs[ai] != '^' && attrs[ai] != '$' && attrs[ai] != '~' && attrs[ai] != '|' && attrs[ai] != ']' && attrs[ai] != ' ' && attrs[ai] != '\t') : (ai += 1) {}
                 const key = attrs[k_start..ai];
                 if (key.len == 0) return PlaywrightError.InvalidSelector;
                 while (ai < attrs.len && (attrs[ai] == ' ' || attrs[ai] == '\t')) : (ai += 1) {}
@@ -1015,8 +1155,16 @@ pub struct SelectorCompiler {
                     ai += 1;
                     continue;
                 }
-                if (attrs[ai] != '=') return PlaywrightError.InvalidSelector;
-                ai += 1;
+                let attr_op: u8 = '=';
+                if ((attrs[ai] == '*' || attrs[ai] == '^' || attrs[ai] == '$' || attrs[ai] == '~' || attrs[ai] == '|') && ai + 1 < attrs.len && attrs[ai + 1] == '=') {
+                    attr_op = attrs[ai];
+                    ai += 2;
+                } else if (attrs[ai] == '=') {
+                    ai += 1;
+                } else {
+                    return PlaywrightError.InvalidSelector;
+                }
+                * = attr_op;
                 while (ai < attrs.len && (attrs[ai] == ' ' || attrs[ai] == '\t')) : (ai += 1) {}
                 if (ai >= attrs.len) return PlaywrightError.InvalidSelector;
 
@@ -1154,7 +1302,7 @@ pub struct SelectorCompiler {
             appendRaw(out_buf, pos, esc_role)?;
             appendRaw(out_buf, pos, "'.toLowerCase();const map={button:'button,input[type=button],input[type=submit],input[type=reset],[role=button]',link:'a[href],[role=link]',textbox:'input:not([type]),input[type=text],input[type=email],input[type=search],input[type=tel],input[type=url],textarea,[role=textbox]',checkbox:'input[type=checkbox],[role=checkbox]',radio:'input[type=radio],[role=radio]',heading:'h1,h2,h3,h4,h5,h6,[role=heading]',combobox:'select:not([multiple]):not([size]),select[size=\"1\"]:not([multiple]),select[size=\"0\"]:not([multiple]),input[list],[role=combobox]',listbox:'select[multiple],select[size]:not([size=\"0\"]):not([size=\"1\"]),[role=listbox]',option:'option,[role=option]',group:'fieldset,details,optgroup,address,[role=group]',status:'output,[role=status]',treeitem:'[role=treeitem]',tree:'[role=tree]',tab:'[role=tab]',tabpanel:'[role=tabpanel]',tablist:'[role=tablist]',menu:'menu,[role=menu]',menuitem:'[role=menuitem]',switch:'[role=switch]',listitem:'li,[role=listitem]',list:'ul,ol,[role=list]',img:'img,[role=img]',navigation:'nav,[role=navigation]',main:'main,[role=main]',dialog:'dialog,[role=dialog]',article:'article,[role=article]',banner:'header,[role=banner]',complementary:'aside,[role=complementary]',contentinfo:'footer,[role=contentinfo]',form:'form,[role=form]',region:'section[aria-label],section[aria-labelledby],[role=region]',table:'table,[role=table]',row:'tr,[role=row]',cell:'td,[role=cell]',columnheader:'th,[role=columnheader]'};const sel=map[rn]||('[role=\"'+rn+'\"]');let a=[];const add=e=>{if(!e||a.includes(e))return;const er=(e.getAttribute&&e.getAttribute('role'))||'';if(er&&er.toLowerCase()!==rn)return;a.push(e);};const visit=root=>{if(!root||!root.querySelectorAll)return;for(const e of root.querySelectorAll(sel))add(e);for(const e of root.querySelectorAll('*')){if(e.shadowRoot)visit(e.shadowRoot);}if(root.shadowRoot)visit(root.shadowRoot);};visit(r);")?;
             if (!include_hidden) {
-                appendRaw(out_buf, pos, "const isSlotted=el=>{let p=el;while(p){if(p.parentElement&&p.parentElement.shadowRoot){if(!p.assignedSlot)return false;p=p.assignedSlot;continue;}p=p.parentElement||(p.getRootNode&&p.getRootNode().host)||null;}return true;};a=a.filter(e=>{if(!isSlotted(e))return false;const es=getComputedStyle(e);if(es&&(es.visibility==='hidden'||es.visibility==='collapse'))return false;for(let p=e;p;p=p.parentElement||(p.getRootNode&&p.getRootNode().host)){if(p.getAttribute&&p.getAttribute('aria-hidden')==='true')return false;const ps=getComputedStyle(p);if(ps&&ps.display==='none')return false;if(p.hasAttribute&&p.hasAttribute('hidden')&&(!ps||ps.display==='none'||ps.display===''))return false;if(p.parentElement&&p.parentElement.tagName==='DETAILS'&&!p.parentElement.open){const fs=Array.from(p.parentElement.children).find(c=>c.tagName==='SUMMARY');if(!fs||(p!==fs&&!fs.contains(p)))return false;}}return true;});")?;
+                appendRaw(out_buf, pos, "const isSlotted=el=>{let p=el;while(p){if(p.parentElement&&p.parentElement.shadowRoot){if(!p.assignedSlot)return false;p=p.assignedSlot;continue;}p=p.parentElement||(p.getRootNode&&p.getRootNode().host)||null;}return true;};a=a.filter(e=>{if(!isSlotted(e))return false;const es=getComputedStyle(e);if(e.tagName!=='OPTION'&&es&&(es.visibility==='hidden'||es.visibility==='collapse'))return false;for(let p=e;p;p=p.parentElement||(p.getRootNode&&p.getRootNode().host)){if(p.getAttribute&&p.getAttribute('aria-hidden')==='true')return false;const ps=getComputedStyle(p);if(ps&&ps.display==='none')return false;if(p.hasAttribute&&p.hasAttribute('hidden')&&(!ps||ps.display==='none'||ps.display===''))return false;if(p.parentElement&&p.parentElement.tagName==='DETAILS'&&!p.parentElement.open){const fs=Array.from(p.parentElement.children).find(c=>c.tagName==='SUMMARY');if(!fs||(p!==fs&&!fs.contains(p)))return false;}}return true;});")?;
             }
             if (has_want_name) {
                 const acc_js = "const getAcc=e=>{const rt=(e.getRootNode&&e.getRootNode())||r.ownerDocument||r;let lbl=e.getAttribute('aria-label')||'';if(!lbl&&e.hasAttribute('aria-labelledby')){lbl=(e.getAttribute('aria-labelledby')||'').trim().split(/\\s+/).map(id=>{const ref=(rt.getElementById?rt.getElementById(id):null)||((r.ownerDocument||r).getElementById?((r.ownerDocument||r).getElementById(id)):null);return ref?(ref.textContent||''):'';}).join(' ');}if(!lbl&&e.labels&&e.labels.length){lbl=Array.from(e.labels).map(l=>l.textContent||'').join(' ');}return (lbl||e.textContent||e.value||e.getAttribute('alt')||e.getAttribute('title')||'').replace(/\\s+/g,' ').trim();};";
@@ -1193,7 +1341,7 @@ pub struct SelectorCompiler {
                 appendRaw(out_buf, pos, "a=a.filter(e=>!e.checked&&!e.indeterminate&&e.getAttribute('aria-checked')!=='true'&&e.getAttribute('aria-checked')!=='mixed');")?;
             }
             if (want_disabled_true || want_disabled_false) {
-                appendRaw(out_buf, pos, "const isDis=e=>{if(e.disabled)return true;if(e.tagName==='OPTION'&&e.parentElement&&e.parentElement.tagName==='OPTGROUP'&&e.parentElement.disabled)return true;for(let p=e.parentElement;p;p=p.parentElement){if(p.tagName==='FIELDSET'&&p.disabled){const fl=Array.from(p.children).find(c=>c.tagName==='LEGEND');if(!fl||(e!==fl&&!fl.contains(e)))return true;}}for(let p=e;p;p=p.parentElement||(p.getRootNode&&p.getRootNode().host)){if(p.getAttribute&&p.getAttribute('aria-disabled')==='true')return true;}return false;};")?;
+                appendRaw(out_buf, pos, "const isDis=e=>{if(e.disabled)return true;if(e.tagName==='OPTION'&&e.parentElement&&e.parentElement.tagName==='OPTGROUP'&&e.parentElement.disabled)return true;for(let p=e.parentElement;p;p=p.parentElement){if(p.tagName==='FIELDSET'&&p.disabled){const fl=Array.from(p.children).find(c=>c.tagName==='LEGEND');if(!fl||(e!==fl&&!fl.contains(e)))return true;}}const er=((e.getAttribute&&e.getAttribute('role'))||'').toLowerCase();const et=(e.tagName||'').toUpperCase();const canAd=er?/^(application|button|composite|gridcell|group|input|link|menuitem|scrollbar|separator|tab|checkbox|columnheader|combobox|grid|listbox|menu|menubar|menuitemcheckbox|menuitemradio|option|radio|radiogroup|row|rowheader|searchbox|select|slider|spinbutton|switch|tablist|textbox|toolbar|tree|treegrid|treeitem)$/.test(er):(et==='BUTTON'||et==='INPUT'||et==='SELECT'||et==='TEXTAREA'||et==='OPTION'||et==='OPTGROUP'||et==='FIELDSET'||(et==='A'&&e.hasAttribute&&e.hasAttribute('href')));if(canAd){for(let p=e;p;p=p.parentElement||(p.getRootNode&&p.getRootNode().host)){if(p.getAttribute&&p.getAttribute('aria-disabled')==='true')return true;}}return false;};")?;
                 if (want_disabled_true) {
                     appendRaw(out_buf, pos, "a=a.filter(e=>isDis(e));")?;
                 } else {
@@ -1949,7 +2097,7 @@ pub struct Locator {
         let action_buf: [3072]u8 = undefined;
         const action = std.fmt.bufPrint(
             &action_buf,
-            "if (!el) return 'ERR:NOT_FOUND'; const val = '{s}'; const tag = (el.tagName || '').toUpperCase(); if (el.isContentEditable) {{ el.textContent = val; el.dispatchEvent(new Event('input', {{bubbles:true}})); return 'OK'; }} if (tag !== 'INPUT' && tag !== 'TEXTAREA') return 'ERR:NOT_EDITABLE'; if (el.disabled || el.readOnly) return 'ERR:DISABLED_OR_READONLY'; if (tag === 'INPUT') {{ const t = (el.type || 'text').toLowerCase(); if (t === 'checkbox' || t === 'radio' || t === 'file' || t === 'button' || t === 'submit' || t === 'reset' || t === 'image' || t === 'hidden') return 'ERR:UNSUPPORTED_TYPE'; if (t === 'number') {{ if (val !== '' && isNaN(Number(val))) return 'ERR:INVALID_NUMBER'; }} else if (t === 'range') {{ const n = Number(val); if (val === '' || isNaN(n)) return 'ERR:INVALID_RANGE'; const mn = el.min !== '' ? Number(el.min) : 0; const mx = el.max !== '' ? Number(el.max) : 100; if ((!isNaN(mn) && n < mn) || (!isNaN(mx) && n > mx)) return 'ERR:INVALID_RANGE'; }} else if (t === 'color') {{ if (!/^#[0-9a-fA-F]{{6}}$/.test(val)) return 'ERR:INVALID_COLOR'; }} }} el.value = val; el.dispatchEvent(new Event('input', {{bubbles:true}})); el.dispatchEvent(new Event('change', {{bubbles:true}})); return 'OK';",
+            "if (el && el.nodeType === 1 && el.tagName === 'LABEL') {{ el = el.control || (el.getAttribute('for') ? ((el.getRootNode && el.getRootNode().getElementById ? el.getRootNode().getElementById(el.getAttribute('for')) : null) || document.getElementById(el.getAttribute('for'))) : null) || el.querySelector('input,textarea,[contenteditable]') || el; }} if (!el) return 'ERR:NOT_FOUND'; const val = '{s}'; const tag = (el.tagName || '').toUpperCase(); if (el.isContentEditable) {{ el.textContent = val; el.dispatchEvent(new Event('input', {{bubbles:true}})); return 'OK'; }} if (tag !== 'INPUT' && tag !== 'TEXTAREA') return 'ERR:NOT_EDITABLE'; if (el.disabled || el.readOnly) return 'ERR:DISABLED_OR_READONLY'; if (tag === 'INPUT') {{ const t = (el.type || 'text').toLowerCase(); if (t === 'checkbox' || t === 'radio' || t === 'file' || t === 'button' || t === 'submit' || t === 'reset' || t === 'image' || t === 'hidden') return 'ERR:UNSUPPORTED_TYPE'; if (t === 'number') {{ if (val !== '' && isNaN(Number(val))) return 'ERR:INVALID_NUMBER'; }} else if (t === 'range') {{ const n = Number(val); if (val === '' || isNaN(n)) return 'ERR:INVALID_RANGE'; const mn = el.min !== '' ? Number(el.min) : 0; const mx = el.max !== '' ? Number(el.max) : 100; if ((!isNaN(mn) && n < mn) || (!isNaN(mx) && n > mx)) return 'ERR:INVALID_RANGE'; }} else if (t === 'color') {{ if (!/^#[0-9a-fA-F]{{6}}$/.test(val)) return 'ERR:INVALID_COLOR'; }} }} el.value = val; el.dispatchEvent(new Event('input', {{bubbles:true}})); el.dispatchEvent(new Event('change', {{bubbles:true}})); return 'OK';",
             .{escaped_val},
         ) catch return PlaywrightError.BufferTooSmall;
         const res = _.evalSelectorAction(action)?;
@@ -2537,7 +2685,7 @@ pub struct Locator {
     }
 
     pub fn isEnabled(): bool!PlaywrightError {
-        const res = _.evalSelectorAction("if (el && el.nodeType === 1 && el.tagName === 'LABEL') { el = el.control || ((() => { const fid = el.getAttribute('for'); if (!fid) return null; const rt = el.getRootNode ? el.getRootNode() : document; return (rt && rt.getElementById ? rt.getElementById(fid) : null) || document.getElementById(fid); })()) || el.querySelector('input,select,textarea,button') || el; } if (!el) return false; if (el.disabled) return false; if (el.tagName === 'OPTION' && el.parentElement && el.parentElement.tagName === 'OPTGROUP' && el.parentElement.disabled) return false; for (let p = el.parentElement; p; p = p.parentElement) { if (p.tagName === 'FIELDSET' && p.disabled) { const fl = Array.from(p.children).find(c => c.tagName === 'LEGEND'); if (!fl || (el !== fl && !fl.contains(el))) return false; } } for (let p = el; p; p = p.parentElement || (p.getRootNode && p.getRootNode().host)) { if (p.getAttribute && p.getAttribute('aria-disabled') === 'true') return false; } return true;")?;
+        const res = _.evalSelectorAction("if (el && el.nodeType === 1 && el.tagName === 'LABEL') { el = el.control || ((() => { const fid = el.getAttribute('for'); if (!fid) return null; const rt = el.getRootNode ? el.getRootNode() : document; return (rt && rt.getElementById ? rt.getElementById(fid) : null) || document.getElementById(fid); })()) || el.querySelector('input,select,textarea,button') || el; } if (!el) return false; if (el.disabled) return false; if (el.tagName === 'OPTION' && el.parentElement && el.parentElement.tagName === 'OPTGROUP' && el.parentElement.disabled) return false; for (let p = el.parentElement; p; p = p.parentElement) { if (p.tagName === 'FIELDSET' && p.disabled) { const fl = Array.from(p.children).find(c => c.tagName === 'LEGEND'); if (!fl || (el !== fl && !fl.contains(el))) return false; } } const er = ((el.getAttribute && el.getAttribute('role')) || '').toLowerCase(); const et = (el.tagName || '').toUpperCase(); const canAd = er ? /^(application|button|composite|gridcell|group|input|link|menuitem|scrollbar|separator|tab|checkbox|columnheader|combobox|grid|listbox|menu|menubar|menuitemcheckbox|menuitemradio|option|radio|radiogroup|row|rowheader|searchbox|select|slider|spinbutton|switch|tablist|textbox|toolbar|tree|treegrid|treeitem)$/.test(er) : (et === 'BUTTON' || et === 'INPUT' || et === 'SELECT' || et === 'TEXTAREA' || et === 'OPTION' || et === 'OPTGROUP' || et === 'FIELDSET' || (et === 'A' && el.hasAttribute && el.hasAttribute('href'))); if (canAd) { for (let p = el; p; p = p.parentElement || (p.getRootNode && p.getRootNode().host)) { if (p.getAttribute && p.getAttribute('aria-disabled') === 'true') return false; } } return true;")?;
         if (result_obj := CdpFrameScanner.extractTopLevelField(res, "result", false)) {
             if (val := CdpFrameScanner.extractTopLevelField(result_obj, "value", false)) {
                 return std.mem.eql(u8, val, "true");
@@ -2552,7 +2700,7 @@ pub struct Locator {
     }
 
     pub fn isDisabled(): bool!PlaywrightError {
-        const res = _.evalSelectorAction("if (el && el.nodeType === 1 && el.tagName === 'LABEL') { el = el.control || ((() => { const fid = el.getAttribute('for'); if (!fid) return null; const rt = el.getRootNode ? el.getRootNode() : document; return (rt && rt.getElementById ? rt.getElementById(fid) : null) || document.getElementById(fid); })()) || el.querySelector('input,select,textarea,button') || el; } if (!el) return false; if (el.disabled) return true; if (el.tagName === 'OPTION' && el.parentElement && el.parentElement.tagName === 'OPTGROUP' && el.parentElement.disabled) return true; for (let p = el.parentElement; p; p = p.parentElement) { if (p.tagName === 'FIELDSET' && p.disabled) { const fl = Array.from(p.children).find(c => c.tagName === 'LEGEND'); if (!fl || (el !== fl && !fl.contains(el))) return true; } } for (let p = el; p; p = p.parentElement || (p.getRootNode && p.getRootNode().host)) { if (p.getAttribute && p.getAttribute('aria-disabled') === 'true') return true; } return false;")?;
+        const res = _.evalSelectorAction("if (el && el.nodeType === 1 && el.tagName === 'LABEL') { el = el.control || ((() => { const fid = el.getAttribute('for'); if (!fid) return null; const rt = el.getRootNode ? el.getRootNode() : document; return (rt && rt.getElementById ? rt.getElementById(fid) : null) || document.getElementById(fid); })()) || el.querySelector('input,select,textarea,button') || el; } if (!el) return false; if (el.disabled) return true; if (el.tagName === 'OPTION' && el.parentElement && el.parentElement.tagName === 'OPTGROUP' && el.parentElement.disabled) return true; for (let p = el.parentElement; p; p = p.parentElement) { if (p.tagName === 'FIELDSET' && p.disabled) { const fl = Array.from(p.children).find(c => c.tagName === 'LEGEND'); if (!fl || (el !== fl && !fl.contains(el))) return true; } } const er = ((el.getAttribute && el.getAttribute('role')) || '').toLowerCase(); const et = (el.tagName || '').toUpperCase(); const canAd = er ? /^(application|button|composite|gridcell|group|input|link|menuitem|scrollbar|separator|tab|checkbox|columnheader|combobox|grid|listbox|menu|menubar|menuitemcheckbox|menuitemradio|option|radio|radiogroup|row|rowheader|searchbox|select|slider|spinbutton|switch|tablist|textbox|toolbar|tree|treegrid|treeitem)$/.test(er) : (et === 'BUTTON' || et === 'INPUT' || et === 'SELECT' || et === 'TEXTAREA' || et === 'OPTION' || et === 'OPTGROUP' || et === 'FIELDSET' || (et === 'A' && el.hasAttribute && el.hasAttribute('href'))); if (canAd) { for (let p = el; p; p = p.parentElement || (p.getRootNode && p.getRootNode().host)) { if (p.getAttribute && p.getAttribute('aria-disabled') === 'true') return true; } } return false;")?;
         if (result_obj := CdpFrameScanner.extractTopLevelField(res, "result", false)) {
             if (val := CdpFrameScanner.extractTopLevelField(result_obj, "value", false)) {
                 return std.mem.eql(u8, val, "true");
@@ -3004,9 +3152,15 @@ pub struct Locator {
             return PlaywrightError.Timeout;
         }
         if (!opts.trial) {
-            if (report.box.width > 0.0 || report.box.height > 0.0) {
-                const cx = if (opts.position_x >= 0.0) report.box.x + opts.position_x else report.box.centerX();
-                const cy = if (opts.position_y >= 0.0) report.box.y + opts.position_y else report.box.centerY();
+            if (opts.force || report.box.width > 0.0 || report.box.height > 0.0) {
+                const cx = if (report.box.width > 0.0 || report.box.height > 0.0)
+                    (if (opts.position_x >= 0.0) report.box.x + opts.position_x else report.box.centerX())
+                else
+                    (if (opts.position_x >= 0.0) opts.position_x else 0.0);
+                const cy = if (report.box.width > 0.0 || report.box.height > 0.0)
+                    (if (opts.position_y >= 0.0) report.box.y + opts.position_y else report.box.centerY())
+                else
+                    (if (opts.position_y >= 0.0) opts.position_y else 0.0);
                 _.dispatchMouse("mouseMoved", cx, cy, "none", 0)?;
                 _.dispatchMouse("mousePressed", cx, cy, "left", 1)?;
                 _.dispatchMouse("mouseReleased", cx, cy, "left", 1)?;
