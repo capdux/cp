@@ -1787,18 +1787,37 @@ pub struct Page {
         _.on_frame_attached_ctx = ctx;
     }
 
+    static fn extractEvalValue(alloc: std.mem.Allocator, res: []const u8): ([]u8)!PlaywrightError {
+        if (CdpFrameScanner.extractTopLevelField(res, "exceptionDetails", false) != null) {
+            return PlaywrightError.ProtocolError;
+        }
+        if (result_obj := CdpFrameScanner.extractTopLevelField(res, "result", false)) {
+            if (val := CdpFrameScanner.extractTopLevelField(result_obj, "value", true)) {
+                return Page.unescapeEvalJsonStr(alloc, val);
+            }
+            if (raw_val := CdpFrameScanner.extractTopLevelField(result_obj, "value", false)) {
+                return alloc.dupe(u8, raw_val) catch return PlaywrightError.OutOfMemory;
+            }
+            if (st := CdpFrameScanner.extractTopLevelField(result_obj, "subtype", true)) {
+                if (std.mem.eql(u8, st, "null")) {
+                    return alloc.dupe(u8, "null") catch return PlaywrightError.OutOfMemory;
+                }
+            }
+            if (tp := CdpFrameScanner.extractTopLevelField(result_obj, "type", true)) {
+                if (std.mem.eql(u8, tp, "undefined")) {
+                    return alloc.dupe(u8, "undefined") catch return PlaywrightError.OutOfMemory;
+                }
+            }
+        }
+        return alloc.dupe(u8, res) catch return PlaywrightError.OutOfMemory;
+    }
+
     pub fn evaluateWithHandles(*_, alloc: std.mem.Allocator, expression: []const u8, handles: []const JSHandle): ([]u8)!PlaywrightError {
         if (_.closed) return PlaywrightError.PageClosed;
         if (handles.len == 0) {
             const raw = _.evaluate(expression)?;
-            return alloc.dupe(u8, raw) catch return PlaywrightError.OutOfMemory;
+            return Page.extractEvalValue(alloc, raw);
         }
-        if (handles.len == 1) {
-            const raw = _.evaluateWithHandle(expression, handles[0])?;
-            return alloc.dupe(u8, raw) catch return PlaywrightError.OutOfMemory;
-        }
-        let pbuf: std.ArrayList(u8) = .empty;
-        defer pbuf.deinit(alloc);
         let obj_id: []const u8 = "";
         for (h of handles) {
             if (h.object_id_len > 0) {
@@ -1807,6 +1826,12 @@ pub struct Page {
             }
         }
         if (obj_id.len > 0) {
+            if (handles.len == 1) {
+                const raw = _.evaluateWithHandle(expression, handles[0])?;
+                return Page.extractEvalValue(alloc, raw);
+            }
+            let pbuf: std.ArrayList(u8) = .empty;
+            defer pbuf.deinit(alloc);
             pbuf.appendSlice(alloc, "{\"objectId\":\"") catch return PlaywrightError.OutOfMemory;
             Page.appendJsonEscapedStr(alloc, &pbuf, obj_id);
             pbuf.appendSlice(alloc, "\",\"functionDeclaration\":\"function(...args) { const __fn = (") catch return PlaywrightError.OutOfMemory;
@@ -1820,17 +1845,35 @@ pub struct Page {
                     Page.appendJsonEscapedStr(alloc, &pbuf, handles[i].objectId());
                     pbuf.appendSlice(alloc, "\"}") catch return PlaywrightError.OutOfMemory;
                 } else {
-                    pbuf.appendSlice(alloc, "{\"value\":") catch return PlaywrightError.OutOfMemory;
-                    pbuf.appendSlice(alloc, handles[i].primitiveJson()) catch return PlaywrightError.OutOfMemory;
-                    pbuf.append(alloc, '}') catch return PlaywrightError.OutOfMemory;
+                    const pj = handles[i].primitiveJson();
+                    if (pj.len == 0 || std.mem.eql(u8, pj, "undefined")) {
+                        pbuf.appendSlice(alloc, "{\"unserializableValue\":\"undefined\"}") catch return PlaywrightError.OutOfMemory;
+                    } else {
+                        pbuf.appendSlice(alloc, "{\"value\":") catch return PlaywrightError.OutOfMemory;
+                        pbuf.appendSlice(alloc, pj) catch return PlaywrightError.OutOfMemory;
+                        pbuf.append(alloc, '}') catch return PlaywrightError.OutOfMemory;
+                    }
                 }
             }
             pbuf.appendSlice(alloc, "],\"returnByValue\":true,\"awaitPromise\":true}") catch return PlaywrightError.OutOfMemory;
             const res = _.sendCdp("Runtime.callFunctionOn", pbuf.items)?;
-            return alloc.dupe(u8, res) catch return PlaywrightError.OutOfMemory;
+            return Page.extractEvalValue(alloc, res);
         }
-        const raw = _.evaluate(expression)?;
-        return alloc.dupe(u8, raw) catch return PlaywrightError.OutOfMemory;
+        // All primitive handles: invoke expression directly with primitive arguments
+        let js_buf: std.ArrayList(u8) = .empty;
+        defer js_buf.deinit(alloc);
+        js_buf.appendSlice(alloc, "((...args) => { const __fn = (") catch return PlaywrightError.OutOfMemory;
+        js_buf.appendSlice(alloc, expression) catch return PlaywrightError.OutOfMemory;
+        js_buf.appendSlice(alloc, "); return typeof __fn === 'function' ? __fn(...args) : __fn; })(") catch return PlaywrightError.OutOfMemory;
+        let i: usize = 0;
+        while (i < handles.len) : (i += 1) {
+            if (i > 0) js_buf.append(alloc, ',') catch return PlaywrightError.OutOfMemory;
+            const pj = handles[i].primitiveJson();
+            js_buf.appendSlice(alloc, if (pj.len > 0) pj else "undefined") catch return PlaywrightError.OutOfMemory;
+        }
+        js_buf.append(alloc, ')') catch return PlaywrightError.OutOfMemory;
+        const raw = _.evaluate(js_buf.items)?;
+        return Page.extractEvalValue(alloc, raw);
     }
 
     pub fn querySelectorAll(*_, alloc: std.mem.Allocator, selector: []const u8): ([]ElementHandle)!PlaywrightError {
