@@ -1303,9 +1303,51 @@ pub struct Page {
             &params_buf,
         ) catch return PlaywrightError.BufferTooSmall;
 
+        const prev_req_count = _.recorded_requests.items.len;
+        const prev_resp_count = _.recorded_responses.items.len;
+        let prev_url_buf: [1024]u8 = undefined;
+        let prev_url_len: usize = 0;
+        {
+            const pu = _.cachedUrl();
+            prev_url_len = if (pu.len <= prev_url_buf.len) pu.len else prev_url_buf.len;
+            if (prev_url_len > 0) @memcpy(prev_url_buf[0..prev_url_len], pu[0..prev_url_len]);
+        }
         const nav_res = _.sendCdp(req.method, req.params_json)?;
-        * = nav_res;
-        _.setUrlInternal(nav_url);
+        if (err_txt := CdpFrameScanner.extractTopLevelField(nav_res, "errorText", true)) {
+            if (err_txt.len > 0) {
+                return PlaywrightError.ProtocolError;
+            }
+        }
+
+        // Look up real HTTP status / headers / final URL captured during this navigation
+        let out_status: i32 = 200;
+        let out_status_text: []const u8 = "OK";
+        let out_headers: []const u8 = "{}";
+        let out_body: []const u8 = "";
+        let final_url: []const u8 = nav_url;
+        let matched_resp: (*Response)? = null;
+        if (_.recorded_responses.items.len > prev_resp_count) {
+            let ri: usize = _.recorded_responses.items.len;
+            while (ri > prev_resp_count) {
+                ri -= 1;
+                const rec_r = _.recorded_responses.items[ri];
+                if (rec_r.url.len > 0) {
+                    out_status = rec_r.status;
+                    out_status_text = rec_r.status_text;
+                    out_headers = rec_r.headers_json;
+                    out_body = rec_r.body_bytes;
+                    final_url = rec_r.url;
+                    matched_resp = rec_r;
+                    break;
+                }
+            }
+        } else if (_.endpoint.transport_fn != null) {
+            const cur = _.cachedUrl();
+            if (cur.len > 0 && !std.mem.eql(u8, cur, prev_url_buf[0..prev_url_len])) {
+                final_url = cur;
+            }
+        }
+        _.setUrlInternal(final_url);
         _.current_title_len = 0;
         if (_.endpoint.transport_fn != null && std.mem.eql(u8, opts.wait_until, "networkidle")) {
             _.waitForLoadStateWithTimeout("networkidle", opts.timeout_ms) catch |we| {
@@ -1313,7 +1355,7 @@ pub struct Page {
             };
         }
 
-        const duped = _.allocator.dupe(u8, nav_url) catch return PlaywrightError.OutOfMemory;
+        const duped = _.allocator.dupe(u8, final_url) catch return PlaywrightError.OutOfMemory;
         _.history.append(_.allocator, duped) catch {
             _.allocator.free(duped);
             return PlaywrightError.OutOfMemory;
@@ -1323,19 +1365,22 @@ pub struct Page {
         // Ensure navigation request is recorded and linked (even for data:/about:blank URLs)
         let matched_req: (*Request)? = null;
         let rqi: usize = _.recorded_requests.items.len;
-        while (rqi > 0) {
+        while (rqi > prev_req_count) {
             rqi -= 1;
             const rq = _.recorded_requests.items[rqi];
-            if (std.mem.eql(u8, rq.url, nav_url)) {
+            if (std.mem.eql(u8, rq.url, final_url) || std.mem.eql(u8, rq.url, nav_url)) {
                 matched_req = rq;
                 break;
             }
+        }
+        if (matched_req == null && _.recorded_requests.items.len > prev_req_count) {
+            matched_req = _.recorded_requests.items[_.recorded_requests.items.len - 1];
         }
         if (matched_req == null) {
             const nrq_opt = _.allocator.create(Request) catch null;
             if (nrq_opt != null) {
                 let rq = nrq_opt.?;
-                const u_s = _.intern(nav_url) catch _.cachedUrl();
+                const u_s = _.intern(final_url) catch _.cachedUrl();
                 rq.* = Request{
                     url: u_s,
                     method: "GET",
@@ -1348,36 +1393,6 @@ pub struct Page {
                 if (_.recorded_requests.items.len > 0) {
                     matched_req = _.recorded_requests.items[_.recorded_requests.items.len - 1];
                 }
-            }
-        }
-
-        // Look up real HTTP status / headers captured via Network.responseReceived if available
-        let out_status: i32 = 200;
-        let out_status_text: []const u8 = "OK";
-        let out_headers: []const u8 = "{}";
-        let out_body: []const u8 = "";
-        let matched_resp: (*Response)? = null;
-        let ri: usize = _.recorded_responses.items.len;
-        while (ri > 0) {
-            ri -= 1;
-            const rec_r = _.recorded_responses.items[ri];
-            if (std.mem.eql(u8, rec_r.url, nav_url)) {
-                out_status = rec_r.status;
-                out_status_text = rec_r.status_text;
-                out_headers = rec_r.headers_json;
-                out_body = rec_r.body_bytes;
-                matched_resp = rec_r;
-                break;
-            }
-        }
-        if (matched_resp == null && _.recorded_responses.items.len > 0) {
-            const rec_r = _.recorded_responses.items[_.recorded_responses.items.len - 1];
-            if (rec_r.url.len > 0) {
-                out_status = rec_r.status;
-                out_status_text = rec_r.status_text;
-                out_headers = rec_r.headers_json;
-                out_body = rec_r.body_bytes;
-                matched_resp = rec_r;
             }
         }
 
