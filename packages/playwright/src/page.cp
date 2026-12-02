@@ -2130,6 +2130,17 @@ pub struct Page {
         self.emitEvent("framenavigated", ev.params_json) catch {};
     }
 
+    static fn onCdpNavigatedWithinDocument(ctx: usize, ev: CdpEvent) {
+        if (ctx == 0) return;
+        let self: *Page = unsafe { @ptrFromInt(ctx) };
+        if (new_url := CdpFrameScanner.extractTopLevelField(ev.params_json, "url", true)) {
+            if (new_url.len > 0) {
+                self.setUrlInternal(new_url);
+            }
+        }
+        self.emitEvent("framenavigated", ev.params_json) catch {};
+    }
+
     static fn onCdpLoadEventFired(ctx: usize, ev: CdpEvent) {
         if (ctx == 0) return;
         let self: *Page = unsafe { @ptrFromInt(ctx) };
@@ -2196,6 +2207,7 @@ pub struct Page {
         _.page_events_subscribed = true;
         const self_ptr = unsafe { @intFromPtr(_) };
         _.endpoint.onEvent("Page.frameNavigated", _.session_id, Page.onCdpFrameNavigated, self_ptr) catch {};
+        _.endpoint.onEvent("Page.navigatedWithinDocument", _.session_id, Page.onCdpNavigatedWithinDocument, self_ptr) catch {};
         _.endpoint.onEvent("Page.loadEventFired", _.session_id, Page.onCdpLoadEventFired, self_ptr) catch {};
         _.endpoint.onEvent("Page.domContentEventFired", _.session_id, Page.onCdpDomContentLoaded, self_ptr) catch {};
         _.endpoint.onEvent("Runtime.consoleAPICalled", _.session_id, Page.onCdpConsoleApiCalled, self_ptr) catch {};

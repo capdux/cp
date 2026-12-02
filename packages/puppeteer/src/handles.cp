@@ -771,6 +771,7 @@ pub struct ElementHandle {
 pub struct PuppeteerLocator {
     session: *CDPSession = undefined,
     selector_str: []const u8 = "",
+    frame_id: []const u8 = "",
     timeout_ms: u32 = 30000,
     ensure_in_viewport: bool = true,
     visibility_opt: LocatorVisibility = LocatorVisibility.Visible,
@@ -782,6 +783,21 @@ pub struct PuppeteerLocator {
         return PuppeteerLocator{
             session: session,
             selector_str: selector_expr,
+            frame_id: "",
+            timeout_ms: 30000,
+            ensure_in_viewport: true,
+            visibility_opt: LocatorVisibility.Visible,
+            wait_for_enabled: true,
+            wait_for_stable_bounding_box: true,
+            filter_predicate_js: "",
+        };
+    }
+
+    pub static fn initInFrame(session: *CDPSession, selector_expr: []const u8, frame_id: []const u8): PuppeteerLocator {
+        return PuppeteerLocator{
+            session: session,
+            selector_str: selector_expr,
+            frame_id: frame_id,
             timeout_ms: 30000,
             ensure_in_viewport: true,
             visibility_opt: LocatorVisibility.Visible,
@@ -855,6 +871,88 @@ pub struct PuppeteerLocator {
         return next;
     }
 
+    fn queryChildFrameElement(obj_id_out: []u8, obj_id_len_out: *usize): i64 {
+        obj_id_len_out.* = 0;
+        let pbuf: [1024]u8 = undefined;
+        let fbuf: [1536]u8 = undefined;
+        // 1. Ensure DOM agent is initialized so DOM.requestNode succeeds
+        const doc_req = _.session.send("DOM.getDocument", "{\"depth\":0}", &fbuf) catch 0;
+        if (doc_req > 0) {
+            * = _.session.endpoint.takeResponse(doc_req);
+        }
+        // 2. Obtain isolated execution context for this child frame
+        const cw_params = std.fmt.bufPrint(
+            &pbuf,
+            "{{\"frameId\":\"{s}\",\"worldName\":\"__pptr_loc__\"}}",
+            .{_.frame_id},
+        ) catch return 0;
+        const cw_req = _.session.send("Page.createIsolatedWorld", cw_params, &fbuf) catch return 0;
+        let ctx_id: i64 = 0;
+        if (cw_resp := _.session.endpoint.takeResponse(cw_req)) {
+            if (cw_resp.is_error) return 0;
+            if (cid_str := CdpFrameScanner.extractTopLevelField(cw_resp.result_json, "executionContextId", false)) {
+                ctx_id = std.fmt.parseInt(i64, cid_str, 10) catch 0;
+            }
+        }
+        if (ctx_id <= 0) return 0;
+
+        // 3. Evaluate document.querySelector in child frame's context (returnByValue: false)
+        let esc_sel: [512]u8 = undefined;
+        let ep: usize = 0;
+        for (ch of _.selector_str) {
+            if (ch == '\\' || ch == '\'') {
+                if (ep + 2 >= esc_sel.len) break;
+                esc_sel[ep] = '\\';
+                esc_sel[ep + 1] = ch;
+                ep += 2;
+            } else {
+                if (ep + 1 >= esc_sel.len) break;
+                esc_sel[ep] = ch;
+                ep += 1;
+            }
+        }
+        let expr_buf: [768]u8 = undefined;
+        const expr = std.fmt.bufPrint(&expr_buf, "document.querySelector('{s}')", .{esc_sel[0..ep]}) catch return 0;
+        const eval_req = RuntimeDomain.evaluate(
+            _.session.endpoint.allocateId(),
+            _.session.id(),
+            RuntimeEvaluateParams{
+                expression: expr,
+                return_by_value: false,
+                await_promise: false,
+                context_id: ctx_id,
+            },
+            &pbuf,
+        ) catch return 0;
+        const ev_id = _.session.send(eval_req.method, eval_req.params_json, &fbuf) catch return 0;
+        let obj_id: []const u8 = "";
+        if (ev_resp := _.session.endpoint.takeResponse(ev_id)) {
+            if (ev_resp.is_error) return 0;
+            if (res_obj := CdpFrameScanner.extractTopLevelField(ev_resp.result_json, "result", false)) {
+                if (oid := CdpFrameScanner.extractTopLevelField(res_obj, "objectId", true)) {
+                    const n = if (oid.len <= obj_id_out.len) oid.len else obj_id_out.len;
+                    if (n > 0) @memcpy(obj_id_out[0..n], oid[0..n]);
+                    obj_id_len_out.* = n;
+                    obj_id = obj_id_out[0..n];
+                }
+            }
+        }
+        if (obj_id.len == 0) return 0;
+
+        // 4. Convert remote objectId to live DOM nodeId via DOM.requestNode
+        const rn_params = std.fmt.bufPrint(&pbuf, "{{\"objectId\":\"{s}\"}}", .{obj_id}) catch return 0;
+        const rn_req = _.session.send("DOM.requestNode", rn_params, &fbuf) catch return 0;
+        if (rn_resp := _.session.endpoint.takeResponse(rn_req)) {
+            if (!rn_resp.is_error) {
+                if (nid_str := CdpFrameScanner.extractTopLevelField(rn_resp.result_json, "nodeId", false)) {
+                    const nid = std.fmt.parseInt(i64, nid_str, 10) catch 0;
+                    if (nid > 0) return nid;
+                }
+            }
+        }
+        return 0;
+    }
+
     fn queryDocRootNodeId(): i64 {
         let fbuf: [512]u8 = undefined;
         const req_id = _.session.send("DOM.getDocument", "{\"depth\":0}", &fbuf) catch return 1;
@@ -880,26 +978,39 @@ pub struct PuppeteerLocator {
         let pbuf: [1024]u8 = undefined;
         let fbuf: [1536]u8 = undefined;
         const is_live = _.session.endpoint.transport_fn != null;
-        const root_id: i64 = if (is_live) _.queryDocRootNodeId() else 1;
-
-        const req = DomDomain.querySelector(
-            _.session.endpoint.allocateId(),
-            _.session.id(),
-            DomQuerySelectorParams{ node_id: root_id, selector: _.selector_str },
-            &pbuf,
-        ) catch return null;
-        const req_id = _.session.send(req.method, req.params_json, &fbuf) catch return null;
         let node_id: i64 = 2;
-        if (resp := _.session.endpoint.takeResponse(req_id)) {
-            if (resp.is_error) return null;
-            if (nid_str := CdpFrameScanner.extractTopLevelField(resp.result_json, "nodeId", false)) {
-                const parsed_id = std.fmt.parseInt(i64, nid_str, 10) catch 0;
-                if (parsed_id <= 0) return null;
-                node_id = parsed_id;
+        let child_obj_buf: [256]u8 = undefined;
+        let child_obj_len: usize = 0;
+
+        if (is_live && _.frame_id.len > 0 && !std.mem.eql(u8, _.frame_id, "main")) {
+            const child_nid = _.queryChildFrameElement(&child_obj_buf, &child_obj_len);
+            if (child_nid <= 0) return null;
+            node_id = child_nid;
+        } else {
+            const root_id: i64 = if (is_live) _.queryDocRootNodeId() else 1;
+            const req = DomDomain.querySelector(
+                _.session.endpoint.allocateId(),
+                _.session.id(),
+                DomQuerySelectorParams{ node_id: root_id, selector: _.selector_str },
+                &pbuf,
+            ) catch return null;
+            const req_id = _.session.send(req.method, req.params_json, &fbuf) catch return null;
+            if (resp := _.session.endpoint.takeResponse(req_id)) {
+                if (resp.is_error) return null;
+                if (nid_str := CdpFrameScanner.extractTopLevelField(resp.result_json, "nodeId", false)) {
+                    const parsed_id = std.fmt.parseInt(i64, nid_str, 10) catch 0;
+                    if (parsed_id <= 0) return null;
+                    node_id = parsed_id;
+                }
             }
         }
 
         let el = ElementHandle.init(_.session, _.selector_str, node_id, "");
+        if (child_obj_len > 0) {
+            const copy_len = if (child_obj_len <= el.resolved_obj_id_buf.len) child_obj_len else el.resolved_obj_id_buf.len;
+            @memcpy(el.resolved_obj_id_buf[0..copy_len], child_obj_buf[0..copy_len]);
+            el.resolved_obj_id_len = copy_len;
+        }
         if (is_live) {
             let check_buf: [2048]u8 = undefined;
             let eval_buf: [256]u8 = undefined;

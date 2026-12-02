@@ -322,10 +322,37 @@ pub struct Frame {
         }
     }
 
+    fn resolveChildContextId(*_): i64 {
+        if (_.parent_frame_id.len == 0 || _.frame_id.len == 0 || std.mem.eql(u8, _.frame_id, "main")) {
+            return 0;
+        }
+        if (_.session.endpoint.transport_fn == null) {
+            return 0;
+        }
+        let pbuf: [512]u8 = undefined;
+        let fbuf: [1024]u8 = undefined;
+        const params = std.fmt.bufPrint(
+            &pbuf,
+            "{{\"frameId\":\"{s}\",\"worldName\":\"__pptr_eval__\"}}",
+            .{_.frame_id},
+        ) catch return 0;
+        const req_id = _.session.send("Page.createIsolatedWorld", params, &fbuf) catch return 0;
+        if (resp := _.session.endpoint.takeResponse(req_id)) {
+            if (!resp.is_error) {
+                if (cid_str := CdpFrameScanner.extractTopLevelField(resp.result_json, "executionContextId", false)) {
+                    const cid = std.fmt.parseInt(i64, cid_str, 10) catch 0;
+                    if (cid > 0) return cid;
+                }
+            }
+        }
+        return 0;
+    }
+
     pub fn evaluate(*_, expression: []const u8, out_buf: []u8): EvaluateResult!PuppeteerError {
         if (_.isDetached()) return PuppeteerError.SessionClosed;
         let pbuf: [2048]u8 = undefined;
         let fbuf: [2560]u8 = undefined;
+        const ctx_id = _.resolveChildContextId();
         const req = RuntimeDomain.evaluate(
             _.session.endpoint.allocateId(),
             _.session.id(),
@@ -333,6 +360,7 @@ pub struct Frame {
                 expression: expression,
                 return_by_value: true,
                 await_promise: true,
+                context_id: ctx_id,
             },
             &pbuf,
         ) catch |e| {
@@ -913,6 +941,9 @@ pub struct Frame {
     }
 
     pub fn locator(*_, selector: []const u8): PuppeteerLocator {
+        if (_.parent_frame_id.len > 0) {
+            return PuppeteerLocator.initInFrame(_.session, selector, _.frame_id);
+        }
         return PuppeteerLocator.init(_.session, selector);
     }
 

@@ -8204,3 +8204,18 @@
 - **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-02 10:45:06` | 状态：`resolved` | 结单：`2026-12-02T10:47:15`
 - **报错/需求摘要**：packages/playwright/src/locator.cp Zig 0.17 编译失败: (1) Locator.screenshot (L2295) 使用 const eh 调 eh.dispose() 报 expected '*T' found '*const T' (需改 let eh); (2) Locator.dropWithOptions 调用 std.fs.cwd().readFileAlloc 在 Zig 0.17 报 fs has no member named cwd
 - **结单与处理汇报**：已修复 packages/playwright/src/locator.cp 两处 Zig 0.17 编译问题: (1) Locator.screenshot 改为 let eh = _.elementHandle()?; defer eh.dispose() catch {}; (2) Locator.dropWithOptions 移除 std.fs.cwd().readFileAlloc，改用 cap:fs 的 exists(fpath) + readFileSync(fpath)。已通过强制语义分析验证 (cap run) 及 testCapPlaywright 24/24 PASS。
+
+### 2026-12-02（下游工单全量补录：`task-capsurf-20261202-pptr-frame-locator`）[ticket:task-capsurf-20261202-pptr-frame-locator]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-02 17:04:12` | 状态：`resolved` | 结单：`2026-12-02T17:13:57`
+- **报错/需求摘要**：packages/puppeteer/src/frame.cp:915 Frame.locator(selector) 调用 PuppeteerLocator.init(_.session, selector) 丢弃了 frame_id/root_node_id；handles.cp:883 tryWaitOnceWithWritable 永远调用 DOM.getDocument 获取主文档 root_id 并执行 DOM.querySelector，导致 child_frame.locator("button").click() 在 iframe 内找不到元素 (test/pptr/cp/suite_j/test_locator_click.cp case 10 失败)。请为 PuppeteerLocator 保留 frame_id 并通过 frame 的 document root_n ...(截断)
+- **结单与处理汇报**：已修复 Puppeteer iframe Frame.locator & Frame.evaluate & Page.frames 整条链路: (1) packages/puppeteer/src/handles.cp PuppeteerLocator 新增 frame_id 字段与 initInFrame 构造器，子 frame 场景通过 Page.createIsolatedWorld + Runtime.evaluate(document.querySelector) + DOM.requestNode 精准获取子 iframe 内元素 nodeId 与 objectId (安全拷贝至 resolved_obj_id_buf)；(2) packages/puppeteer/src/frame.cp Frame.locator 对子 frame (parent_frame_id.len > 0) 透传 _.frame_id，Frame.evaluate 对子 frame 自动解析 executionContextId；(3) packages/puppeteer/src/page. ...(截断)
+
+### 2026-12-02（下游工单全量补录：`task-capsurf-20261202-pw-nav-within-doc`）[ticket:task-capsurf-20261202-pw-nav-within-doc]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-02 17:04:13` | 状态：`resolved` | 结单：`2026-12-02T17:13:57`
+- **报错/需求摘要**：packages/playwright/src/page.cp:2198 ensurePageEventListeners() 仅订阅 Page.frameNavigated 未订阅 Page.navigatedWithinDocument；当 page.click() 触发同步 history.back()/history.forward() 时，window.location.href 在 waitForNavigation(2000) 调用前已变更，导致 waitForEvent("framenavigated", 2000) 既无事件也无 url() 变化而 Timeout (test/pw/cp/batch8/test_page_wait_for_navigation.cp case 6 失败)。请订阅 Page.navigatedWithinDocument 并 emit "f ...(截断)
+- **结单与处理汇报**：已修复 Playwright Page.ensurePageEventListeners 漏订 Page.navigatedWithinDocument 问题: packages/playwright/src/page.cp 新增 onCdpNavigatedWithinDocument 回调（更新 setUrlInternal 并 emit 'framenavigated'），并在 ensurePageEventListeners() 中订阅 Page.navigatedWithinDocument。已通过实机 Chromium page.click() 触发同步 history.back() + page.waitForNavigation(2000) 验证及 testCapPlaywright 24/24 PASS。
+
+### 2026-12-02（下游工单全量补录：`task-capsurf-20261202-pw-force-click-hidden`）[ticket:task-capsurf-20261202-pw-force-click-hidden]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-02 17:11:36` | 状态：`pending` | 结单：`进行中`
+- **报错/需求摘要**：cap:pw Locator.resolveActionPoint (locator.cp:1579-1587) 当 opts.force==true 时将 vis_js 置空跳过了非零 bounding box 校验，导致 force-click <input type=hidden> 未按 ActionabilityEngine.buildCheckScriptWithForce 返回 Timeout(Element is not visible)
+- **结单与处理汇报**：(处理中/未填写结单备注)

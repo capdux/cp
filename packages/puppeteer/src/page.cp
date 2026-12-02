@@ -88,6 +88,11 @@ pub struct Page {
     workers_list: [8]WebWorkerInfo = undefined,
     workers_len: usize = 0,
     frame_ptrs: [17]*Frame = undefined,
+    child_frame_pool: [16]Frame = undefined,
+    child_frame_id_buf: [16][128]u8 = undefined,
+    child_frame_url_buf: [16][512]u8 = undefined,
+    child_frame_name_buf: [16][128]u8 = undefined,
+    child_frame_pool_len: usize = 0,
     recorded_requests: [16]HTTPRequest = undefined,
     recorded_requests_len: usize = 0,
     recorded_responses: [16]HTTPResponse = undefined,
@@ -1275,16 +1280,96 @@ pub struct Page {
         }
     }
 
+    fn syncChildFramesFromCdp(*_) {
+        if (_.session.endpoint.transport_fn == null) return;
+        let fbuf: [512]u8 = undefined;
+        const req_id = _.session.send("Page.getFrameTree", "{}", &fbuf) catch return;
+        const resp = _.session.endpoint.takeResponse(req_id) orelse return;
+        if (resp.is_error) return;
+        const tree_obj = CdpFrameScanner.extractTopLevelField(resp.result_json, "frameTree", false) orelse return;
+        const children_arr = CdpFrameScanner.extractTopLevelField(tree_obj, "childFrames", false) orelse return;
+        if (children_arr.len < 2 || children_arr[0] != '[') return;
+
+        _.child_frame_pool_len = 0;
+        let i: usize = 1;
+        while (i < children_arr.len && _.child_frame_pool_len < 16) {
+            while (i < children_arr.len && children_arr[i] != '{') : (i += 1) {}
+            if (i >= children_arr.len) break;
+            const obj_start = i;
+            let depth: usize = 0;
+            let in_str = false;
+            let escaped = false;
+            while (i < children_arr.len) : (i += 1) {
+                const ch = children_arr[i];
+                if (in_str) {
+                    if (escaped) {
+                        escaped = false;
+                    } else if (ch == '\\') {
+                        escaped = true;
+                    } else if (ch == '"') {
+                        in_str = false;
+                    }
+                } else {
+                    if (ch == '"') {
+                        in_str = true;
+                    } else if (ch == '{') {
+                        depth += 1;
+                    } else if (ch == '}') {
+                        depth -= 1;
+                        if (depth == 0) {
+                            i += 1;
+                            break;
+                        }
+                    }
+                }
+            }
+            const entry_obj = children_arr[obj_start..i];
+            if (frame_obj := CdpFrameScanner.extractTopLevelField(entry_obj, "frame", false)) {
+                if (fid := CdpFrameScanner.extractTopLevelField(frame_obj, "id", true)) {
+                    const idx = _.child_frame_pool_len;
+                    const id_len = if (fid.len <= _.child_frame_id_buf[idx].len) fid.len else _.child_frame_id_buf[idx].len;
+                    if (id_len > 0) @memcpy(_.child_frame_id_buf[idx][0..id_len], fid[0..id_len]);
+                    const stored_id = _.child_frame_id_buf[idx][0..id_len];
+
+                    let cf = Frame.init(&_.session, stored_id, _.main_frame.frame_id);
+                    if (furl := CdpFrameScanner.extractTopLevelField(frame_obj, "url", true)) {
+                        const ul = if (furl.len <= cf.url_buf.len) furl.len else cf.url_buf.len;
+                        if (ul > 0) @memcpy(cf.url_buf[0..ul], furl[0..ul]);
+                        cf.url_len = ul;
+                    }
+                    if (fname := CdpFrameScanner.extractTopLevelField(frame_obj, "name", true)) {
+                        const nl = if (fname.len <= _.child_frame_name_buf[idx].len) fname.len else _.child_frame_name_buf[idx].len;
+                        if (nl > 0) @memcpy(_.child_frame_name_buf[idx][0..nl], fname[0..nl]);
+                        cf.name_str = _.child_frame_name_buf[idx][0..nl];
+                    }
+                    _.child_frame_pool[idx] = cf;
+                    _.child_frame_pool_len += 1;
+                }
+            }
+        }
+    }
+
     pub fn frames(*_): []const *Frame {
         _.bindSelf();
         _.frame_ptrs[0] = &_.main_frame;
         const children = _.main_frame.childFrames();
         let count: usize = 1;
-        let i: usize = 0;
-        while (i < children.len && count < 17) {
-            _.frame_ptrs[count] = children[i];
-            count += 1;
-            i += 1;
+        if (children.len > 0) {
+            let i: usize = 0;
+            while (i < children.len && count < 17) {
+                _.frame_ptrs[count] = children[i];
+                count += 1;
+                i += 1;
+            }
+        } else if (_.session.endpoint.transport_fn != null) {
+            _.syncChildFramesFromCdp();
+            let i: usize = 0;
+            while (i < _.child_frame_pool_len && count < 17) {
+                _.child_frame_pool[i].session = &_.session;
+                _.frame_ptrs[count] = &_.child_frame_pool[i];
+                count += 1;
+                i += 1;
+            }
         }
         return _.frame_ptrs[0..count];
     }
