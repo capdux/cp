@@ -28,6 +28,7 @@ export {
     ZSTD_compress,
     ZSTD_decompress,
     ZSTD_compressBound,
+    ZSTD_isError,
     ZSTD_findDecompressedSize,
 } from "./_codecs.cp";
 
@@ -455,3 +456,7 @@ export {
     zstdDecompressInto,
     zstdDecompress,
 } from "./zstdDecode.cp";
+
+export {
+    compress as zstdCompress,
+} from "./zstd_.cp";

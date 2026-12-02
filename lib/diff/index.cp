@@ -37,3 +37,9 @@ export {
 } from "./unified.cp";
 pub const UnifiedOpKind = unifiedMod.DiffOpKind;
 pub const unifiedDiffLines = unifiedMod.diffLines;
+
+export {
+    Merge3Result,
+    merge3Lines,
+    createUnifiedDiff,
+} from "./merge3.cp";

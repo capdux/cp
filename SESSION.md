@@ -8549,3 +8549,8 @@
 - **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-03 06:32:40` | 状态：`resolved` | 结单：`2026-12-03T06:36:45`
 - **报错/需求摘要**：cap from --ts --test 将含泛型 <T> 与函数类型参数 () => Promise<T> 的 async function 注释为 // TODO(cap-migrate): refine TS function (并把 => 改坏为 = > )，导致后续调用触发 E0206: undefined symbol 'poll' (覆盖 e2e 45 例 + pw_page 15 例 + js_sample 2 例)
 - **结单与处理汇报**：Fixed cap from v16 generic async function + function-type param bug in cpc (release deployed & mirrored to cpc_dev): (1) migrate/ts.rs convert_ts_params splits default value only on standalone top-level `=` (ignoring `=>`, `==`, `!=`, `<=`, `>=`) so `probe: () => Promise<T>` no longer corrupts into `probe: = > Promise<T>`; (2) migrate/ts.rs map_ts_type maps TS function types `(...) => Ret` to `auto` (callable in CP sema & Zig anytype); (3) codegen/expr/control.rs Expr::Await falls back to normal ...(截断)
+
+### 2026-12-03（下游工单全量补录：`task-capsurf-20261203-cap-from-v17-regexp-nested`）[ticket:task-capsurf-20261203-cap-from-v17-regexp-nested]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-03 08:45:44` | 状态：`pending` | 结单：`进行中`
+- **报错/需求摘要**：在嵌套函数或箭头回调内部将 RegExp 作为返回类型或调用 RegExp.init(p) 时，cpc 未在生成的 .zig 中发射 RegExp 类型定义，触发 ast-check: use of undeclared identifier 'RegExp' (覆盖 pw_page 14 例 + e2e 多例)
+- **结单与处理汇报**：(处理中/未填写结单备注)

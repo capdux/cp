@@ -1,0 +1,253 @@
+// Source: Absorbed from /data/dev/caprepo/src/cas.cp | Synced: 2026-12-03
+// Reference: _ref/fossil/src/schema.c, _ref/fossil/src/content.c, _ref/fossil/src/blob.c (Fossil SQLite CAS & Compression)
+// CapRepo Content-Addressable Storage (CAS) & SQLite WAL Storage Kernel (Pure CP)
+
+import { Database } from "cap:sqlite";
+import { zstdCompress, zstdDecompress } from "cap:pack";
+import { HashAlg, StreamingHasher } from "cap:crypto";
+
+const CAS_ZSTD_MIN_BYTES: usize = 64;
+const CAS_ZSTD_LEVEL: i32 = 3;
+const CAS_HEX_LOWER: []const u8 = "0123456789abcdef";
+
+@c {
+    fn time(t: *!?): i64;
+}
+
+pub fn casNowSec(): i64 {
+    return time(null);
+}
+
+pub fn escapeJsonString(alloc: std.mem.Allocator, s: []const u8): ([]u8)! {
+    let out: std.ArrayListUnmanaged(u8) = .empty;
+    errdefer out.deinit(alloc);
+    out.ensureTotalCapacity(alloc, s.len + 16)?;
+
+    let i: usize = 0;
+    while (i < s.len) : (i += 1) {
+        const ch = s[i];
+        if (ch == '"') {
+            out.appendSlice(alloc, "\\\"")?;
+        } else if (ch == '\\') {
+            out.appendSlice(alloc, "\\\\")?;
+        } else if (ch == '\n') {
+            out.appendSlice(alloc, "\\n")?;
+        } else if (ch == '\r') {
+            out.appendSlice(alloc, "\\r")?;
+        } else if (ch == '\t') {
+            out.appendSlice(alloc, "\\t")?;
+        } else if (ch == 0x08) {
+            out.appendSlice(alloc, "\\b")?;
+        } else if (ch == 0x0C) {
+            out.appendSlice(alloc, "\\f")?;
+        } else if (ch < 0x20) {
+            let esc: [6]u8 = undefined;
+            esc[0] = '\\';
+            esc[1] = 'u';
+            esc[2] = '0';
+            esc[3] = '0';
+            const hi_nib: usize = @intCast((ch >> 4) & 0x0F);
+            const lo_nib: usize = @intCast(ch & 0x0F);
+            esc[4] = CAS_HEX_LOWER[hi_nib];
+            esc[5] = CAS_HEX_LOWER[lo_nib];
+            out.appendSlice(alloc, esc[0..6])?;
+        } else {
+            out.append(alloc, ch)?;
+        }
+    }
+    return out.toOwnedSlice(alloc)?;
+}
+
+fn casQuerySingleInt(db: *Database, sql: []const u8): i64! {
+    let stmt = db.prepare(sql)?;
+    defer stmt.close();
+    const has_row = stmt.step()?;
+    if (has_row) {
+        return stmt.columnInt(0);
+    }
+    return 0;
+}
+
+pub struct CasStore {
+    db: Database,
+
+    static fn open(db_path: []const u8): CasStore! {
+        let db = Database.openDefault(db_path)?;
+        errdefer db.close();
+
+        * = db.enableWal() catch {};
+        * = db.busyTimeout(5000) catch {};
+        db.exec("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=ON;")?;
+
+        db.exec(
+            "CREATE TABLE IF NOT EXISTS repos (" ++
+            "id INTEGER PRIMARY KEY AUTOINCREMENT," ++
+            "zone TEXT NOT NULL," ++
+            "name TEXT NOT NULL," ++
+            "description TEXT NOT NULL DEFAULT ''," ++
+            "head_change_id TEXT NOT NULL DEFAULT ''," ++
+            "created_at INTEGER NOT NULL," ++
+            "updated_at INTEGER NOT NULL," ++
+            "UNIQUE(zone, name)" ++
+            ");" ++
+            "CREATE TABLE IF NOT EXISTS blobs (" ++
+            "oid TEXT PRIMARY KEY," ++
+            "raw_size INTEGER NOT NULL," ++
+            "stored_size INTEGER NOT NULL," ++
+            "compressed INTEGER NOT NULL DEFAULT 0," ++
+            "data BLOB NOT NULL," ++
+            "created_at INTEGER NOT NULL" ++
+            ");" ++
+            "CREATE TABLE IF NOT EXISTS changes (" ++
+            "change_id TEXT NOT NULL," ++
+            "revision INTEGER NOT NULL DEFAULT 1," ++
+            "repo_id INTEGER NOT NULL," ++
+            "parent_change_id TEXT NOT NULL DEFAULT ''," ++
+            "author TEXT NOT NULL DEFAULT ''," ++
+            "agent_id TEXT NOT NULL DEFAULT ''," ++
+            "message TEXT NOT NULL DEFAULT ''," ++
+            "tree_json TEXT NOT NULL DEFAULT '{}'," ++
+            "has_conflicts INTEGER NOT NULL DEFAULT 0," ++
+            "created_at INTEGER NOT NULL," ++
+            "PRIMARY KEY (change_id, revision)" ++
+            ");" ++
+            "CREATE INDEX IF NOT EXISTS idx_changes_repo ON changes(repo_id, created_at DESC);" ++
+            "CREATE TABLE IF NOT EXISTS conflicts (" ++
+            "conflict_id TEXT PRIMARY KEY," ++
+            "repo_id INTEGER NOT NULL," ++
+            "change_id TEXT NOT NULL," ++
+            "file_path TEXT NOT NULL," ++
+            "base_oid TEXT NOT NULL DEFAULT ''," ++
+            "ours_oid TEXT NOT NULL DEFAULT ''," ++
+            "theirs_oid TEXT NOT NULL DEFAULT ''," ++
+            "merged_oid TEXT NOT NULL DEFAULT ''," ++
+            "status TEXT NOT NULL DEFAULT 'open'," ++
+            "resolved_by TEXT NOT NULL DEFAULT ''," ++
+            "resolved_oid TEXT NOT NULL DEFAULT ''," ++
+            "created_at INTEGER NOT NULL," ++
+            "resolved_at INTEGER NOT NULL DEFAULT 0" ++
+            ");" ++
+            "CREATE INDEX IF NOT EXISTS idx_conflicts_repo ON conflicts(repo_id, status, created_at DESC);" ++
+            "CREATE TABLE IF NOT EXISTS oplog (" ++
+            "op_id TEXT PRIMARY KEY," ++
+            "repo_id INTEGER NOT NULL," ++
+            "op_type TEXT NOT NULL," ++
+            "actor TEXT NOT NULL DEFAULT ''," ++
+            "before_head TEXT NOT NULL DEFAULT ''," ++
+            "after_head TEXT NOT NULL DEFAULT ''," ++
+            "snapshot_json TEXT NOT NULL DEFAULT '{}'," ++
+            "created_at INTEGER NOT NULL" ++
+            ");" ++
+            "CREATE INDEX IF NOT EXISTS idx_oplog_repo ON oplog(repo_id, created_at DESC);",
+        )?;
+
+        return CasStore{ db: move db };
+    }
+
+    fn close(*_) {
+        _.db.close();
+    }
+
+    fn putBlob(*_, alloc: std.mem.Allocator, raw: []const u8): ([]u8)! {
+        let hasher = StreamingHasher.init(HashAlg.Sha256);
+        hasher.update(raw);
+        const oid = hasher.finalHex(alloc)?;
+        errdefer alloc.free(oid);
+
+        // Fossil-style content deduplication check
+        {
+            let chk = _.db.prepare("SELECT 1 FROM blobs WHERE oid = ?1")?;
+            defer chk.close();
+            chk.bindText(1, oid)?;
+            const exists = chk.step()?;
+            if (exists) {
+                return oid;
+            }
+        }
+
+        let compressed_flag: i64 = 0;
+        let zbuf: ([]u8)? = null;
+        defer {
+            if (zb := zbuf) {
+                alloc.free(zb);
+            }
+        }
+        let payload: []const u8 = raw;
+
+        if (raw.len >= CAS_ZSTD_MIN_BYTES) {
+            if (cbuf := zstdCompress(alloc, raw, false) catch null) {
+                zbuf = cbuf;
+                if (cbuf.len > 0 && cbuf.len < raw.len) {
+                    payload = cbuf;
+                    compressed_flag = 1;
+                }
+            }
+        }
+
+        let ins = _.db.prepare(
+            "INSERT OR IGNORE INTO blobs (oid, raw_size, stored_size, compressed, data, created_at) " ++
+            "VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        )?;
+        defer ins.close();
+        ins.bindText(1, oid)?;
+        ins.bindInt(2, @intCast(raw.len))?;
+        ins.bindInt(3, @intCast(payload.len))?;
+        ins.bindInt(4, compressed_flag)?;
+        ins.bindBlob(5, payload)?;
+        ins.bindInt(6, casNowSec())?;
+        ins.run()?;
+
+        return oid;
+    }
+
+    fn getBlob(*_, alloc: std.mem.Allocator, oid: []const u8): (([]u8)?)! {
+        let stmt = _.db.prepare("SELECT raw_size, compressed, data FROM blobs WHERE oid = ?1")?;
+        defer stmt.close();
+        stmt.bindText(1, oid)?;
+        const has_row = stmt.step()?;
+        if (!has_row) {
+            return null;
+        }
+
+        const raw_size_i64 = stmt.columnInt(0);
+        const compressed_flag = stmt.columnInt(1);
+        const stored_data = stmt.columnBlob(2);
+
+        if (compressed_flag == 0) {
+            return alloc.dupe(u8, stored_data)?;
+        }
+
+        if (raw_size_i64 <= 0) {
+            return alloc.dupe(u8, "")?;
+        }
+        if (stored_data.len == 0) {
+            return error.DecompressFailed;
+        }
+        const max_out: usize = @intCast(raw_size_i64);
+        return zstdDecompress(alloc, stored_data, max_out) catch return error.DecompressFailed;
+    }
+
+    fn statsJson(*_, alloc: std.mem.Allocator): ([]u8)! {
+        let blobs_cnt: i64 = 0;
+        let raw_bytes: i64 = 0;
+        let stored_bytes: i64 = 0;
+        {
+            let st = _.db.prepare("SELECT COUNT(*), COALESCE(SUM(raw_size), 0), COALESCE(SUM(stored_size), 0) FROM blobs")?;
+            defer st.close();
+            if (st.step()?) {
+                blobs_cnt = st.columnInt(0);
+                raw_bytes = st.columnInt(1);
+                stored_bytes = st.columnInt(2);
+            }
+        }
+        const repos_cnt = casQuerySingleInt(&_.db, "SELECT COUNT(*) FROM repos")?;
+        const changes_cnt = casQuerySingleInt(&_.db, "SELECT COUNT(*) FROM changes")?;
+        const open_conflicts = casQuerySingleInt(&_.db, "SELECT COUNT(*) FROM conflicts WHERE status = 'open'")?;
+
+        return std.fmt.allocPrint(
+            alloc,
+            "{{\"blobs\":{d},\"raw_bytes\":{d},\"stored_bytes\":{d},\"repos\":{d},\"changes\":{d},\"open_conflicts\":{d}}}",
+            .{ blobs_cnt, raw_bytes, stored_bytes, repos_cnt, changes_cnt, open_conflicts },
+        )?;
+    }
+}

@@ -1,7 +1,7 @@
 # CP 智能体标准库与生态极简速查手册 (`cp_agent_lib_ref.md`)
 
 > **更新日期**：2026-12-03 | **自动生成**：`python3 scripts/gen_agent_lib_ref.py`
-> **覆盖规模**：内置标准库 **210 通道**（`cap:*`）+ 官方 Web 插件 **34 包**（`@web/*`）+ 官方纯 CP/原生包 **873 包**（`@cap/*`）+ 上游映射 **1265 条**（npm 679 / crates.io 586）。
+> **覆盖规模**：内置标准库 **211 通道**（`cap:*`）+ 官方 Web 插件 **34 包**（`@web/*`）+ 官方纯 CP/原生包 **873 包**（`@cap/*`）+ 上游映射 **1265 条**（npm 679 / crates.io 586）。
 > **AGY 查库铁律（极省 Token）**：
 > 1. **写代码前先查本文件**：优先用内置 `cap:*`（零安装），其次 `import ... from "@cap/<name>"`，**严禁重复造轮子**；
 > 2. **查精确签名不读全量源码**：内置库看 `doc/lib/<mod>.md` 或 `lib/<mod>/index.cp`；`@cap/*` 直接读 **`packages/@cap/<name>/src/index.d.cp`**（极短类型声明）；
@@ -116,6 +116,7 @@
 | `cap:yaml` | `YamlError`, `YamlKind`, `YamlDoc` 等 | ` `>`/锚点别名防环/Tab 与重复键拦截）, `… |
 | `cap:toml` | `TomlError`, `TomlKind`, `TomlDoc` 等 | TOML v1.0.0 完整配置解析、冲突检测、序列化… |
 | `cap:diff` | `DiffError`, `DiffOpKind`, `DiffEdit` 等 | Myers 行词级差异分析、Unified Diff… |
+| `cap:cas` | `CasStore`, `open`, `close` 等 | Fossil 风格 SQLite WAL + 纯 CP… |
 | `cap:ini` | `IniError`, `IniOptions`, `IniLineKind` 等 | 无损保留注释与顺序的 INI/Systemd/Gitc… |
 | `cap:jsonpath` | `JsonPathError`, `PathMatch`, `JsonPath` 等 | RFC 9535 JSONPath 编译器、递归下降… |
 | `cap:mime` | `MimeError`, `MimeParam`, `MediaType` 等 | RFC 6838 MediaType 解析、30 种二… |

@@ -669,3 +669,19 @@ export {
     pbkdf2HmacSha256,
     pbkdf2Hmac,
 } from "./shaKdf.cp";
+
+export {
+    TlsServerError,
+    MAX_CERT_SLOTS,
+    MAX_ACME_CHALLENGES,
+    MAX_DOMAIN_LEN,
+    MAX_ACME_TOKEN_LEN,
+    MAX_ACME_KEYAUTH_LEN,
+    MAX_PEM_FILE_SIZE,
+    tlsServerIsAvailable,
+    TlsCertSlot,
+    AcmeChallengeEntry,
+    TlsCertStore,
+    peekIsTls,
+    TlsConn,
+} from "./tlsServer.cp";
