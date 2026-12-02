@@ -8324,3 +8324,18 @@
 - **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-02 19:13:22` | 状态：`pending` | 结单：`进行中`
 - **报错/需求摘要**：cap:pw Frame.locator() (packages/playwright/src/frames.cp:290) 构造 Locator 时丢弃了 _.execution_context_id，且 Locator.evalSelectorAction (locator.cp:1582) 调用 RuntimeDomain.evaluate 未传 context_id，导致子 frame 上的 f.click(selector) 在主帧上下文查询元素并超时挂起 30s
 - **结单与处理汇报**：(处理中/未填写结单备注)
+
+### 2026-12-02（下游工单全量补录：`task-capsurf-20261202-pw-retarget-disabled`）[ticket:task-capsurf-20261202-pw-retarget-disabled]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-02 19:34:52` | 状态：`resolved` | 结单：`2026-12-02T19:40:28`
+- **报错/需求摘要**：cap:pw batch16 retarget 3处缺口: (1) page.cp:2202 Page.isDisabled未委托locator().isDisabled()导致label未retarget; (2) js_handle.cp:658,672 ElementHandle.isDisabled/inputValue缺少label retarget与aria-disabled/fieldset检查; (3) locator.cp:2422,2437 Locator.isEnabled/isDisabled缺少祖先aria-disabled继承、<fieldset disabled>(非首个legend)检查，且for=查document.getElementById未用el.getRootNode()支持ShadowRoot
+- **结单与处理汇报**：已修复 batch16 retarget 3处缺口: (1) page.cp Page.isDisabled/isEditable 委托 locator() 实现 label retarget；(2) js_handle.cp ElementHandle.isDisabled/isEnabled/isEditable/inputValue 补齐 ShadowRoot-aware label retarget 与 <fieldset disabled>(非首个legend)/<optgroup disabled>/祖先 aria-disabled 检查；(3) locator.cp Locator.isEnabled/isDisabled/isEditable 及全部 9 处 label retarget 改用 getRootNode().getElementById 支持 ShadowRoot 并补齐祖先 disabled 继承检查；Chromium 真机验证 + testCapPlaywright.cp 24/24 全通过。
+
+### 2026-12-02（下游工单全量补录：`task-capsurf-20261202-pw-role-filters`）[ticket:task-capsurf-20261202-pw-role-filters]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-02 19:34:53` | 状态：`resolved` | 结单：`2026-12-02T19:40:28`
+- **报错/需求摘要**：cap:pw batch16 selectors_role 5处缺口(locator.cp:955-1090): (1) [disabled]未检查祖先<fieldset disabled>(非首个legend)、<optgroup disabled>与祖先aria-disabled; (2) hidden过滤把父级visibility:hidden强压子级visibility:visible且漏[hidden]/闭合<details>; (3) shadow slot add()仅查e.parentElement.shadowRoot(漏多层嵌套且[include-hidden]仍被过滤); (4) output无障碍名未查关联<label>; (5) 未支持未加引号[name=Hello]/[name=123]及role=[bar]/sElected/level="bar"/butto ...(截断)
+- **结单与处理汇报**：已修复 batch16 selectors_role 5处缺口(locator.cp): (1) [disabled] 补齐祖先 <fieldset disabled>(非首个legend)/<optgroup disabled>/祖先 aria-disabled；(2) hidden 过滤仅对自身检查 visibility:hidden/collapse（允许子级 visibility:visible），并补齐 [hidden] 与闭合 <details>(非首个summary)；(3) Shadow <slot> 递归遍历祖先链 isSlotted(e) 且仅在 !include_hidden 时过滤；(4) 无障碍名计算增加 e.labels 支持 <output> 关联 <label>；(5) 重写严格属性词法解析器，支持未加引号 [name=Hello]/[name=123]，并对 role=[bar]/sElected/level="bar"/button[level=3]/button[name] 严格返回 InvalidSelector；Chromium 真机验证 + ...(截断)
+
+### 2026-12-02（下游工单全量补录：`task-capsurf-20261202-pw-worker-route-console`）[ticket:task-capsurf-20261202-pw-worker-route-console]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-02 19:38:04` | 状态：`pending` | 结单：`进行中`
+- **报错/需求摘要**：cap:cdp/cap:pw Worker console & Fetch 两处缺陷：(1) lib/cdp/session.cp:324 handleIncomingFrame 用 for (listener of _.listeners.items) 遍历切片期间，Page.onCdpTargetAttached (page.cp:2318) 调用 self.endpoint.onEvent -> _.listeners.append 触发扩容重分配导致切片悬垂/迭代失效（应改为索引遍历并在遍历前快照或延迟追加）；(2) packages/playwright/src/page.cp:2303-2335 onCdpTargetAttached 仅对 worker sid 下发 Runtime.enable 与订阅 Runtime.consoleAPICalled，未在 self.fet ...(截断)
+- **结单与处理汇报**：(处理中/未填写结单备注)

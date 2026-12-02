@@ -945,129 +945,238 @@ pub struct SelectorCompiler {
             const br_idx = std.mem.indexOfScalar(u8, spec, '[') orelse spec.len;
             const role_name = trimAscii(spec[0..br_idx]);
             const attrs = if (br_idx < spec.len) spec[br_idx..] else "";
+            if (role_name.len == 0) return PlaywrightError.InvalidSelector;
+            for (rc of role_name) {
+                const ok = (rc >= 'a' && rc <= 'z') || (rc >= 'A' && rc <= 'Z') || rc == '-';
+                if (!ok) return PlaywrightError.InvalidSelector;
+            }
             const esc_role = escapeJsSingleQuoted(role_name, &esc_buf)?;
 
             let want_name: []const u8 = "";
+            let has_want_name = false;
             let name_exact = false;
-            if (npos := std.mem.indexOf(u8, attrs, "[name=\"")) {
-                const after_n = attrs[npos + 7 ..];
-                if (end_q := std.mem.indexOfScalar(u8, after_n, '"')) {
-                    want_name = after_n[0..end_q];
-                    if (end_q + 1 < after_n.len && after_n[end_q + 1] == 's') {
-                        name_exact = true;
-                    }
-                }
-            }
-            let esc_name_buf: [512]u8 = undefined;
-            const esc_name = escapeJsSingleQuoted(want_name, &esc_name_buf)?;
+            let name_is_rx = false;
+            let name_rx_pat: []const u8 = "";
+            let name_rx_flags: []const u8 = "";
 
             let want_desc: []const u8 = "";
-            // Validate bracket balance in role attribute list
-            {
-                let b_depth: i32 = 0;
-                let in_q: u8 = 0;
-                let bi: usize = 0;
-                while (bi < attrs.len) : (bi += 1) {
-                    const ch = attrs[bi];
-                    if (in_q != 0) {
-                        if (ch == '\\' && bi + 1 < attrs.len) {
-                            bi += 1;
-                            continue;
-                        }
-                        if (ch == in_q) in_q = 0;
-                    } else {
-                        if (ch == '"' || ch == '\'') {
-                            in_q = ch;
-                        } else if (ch == '[') {
-                            b_depth += 1;
-                        } else if (ch == ']') {
-                            b_depth -= 1;
-                            if (b_depth < 0) return PlaywrightError.InvalidSelector;
+            let want_checked_true = false;
+            let want_checked_false = false;
+            let want_checked_mixed = false;
+            let want_disabled_true = false;
+            let want_disabled_false = false;
+            let want_pressed_true = false;
+            let want_pressed_false = false;
+            let want_pressed_mixed = false;
+            let want_selected_true = false;
+            let want_selected_false = false;
+            let want_expanded_true = false;
+            let want_expanded_false = false;
+            let include_hidden = false;
+            let want_level: i32 = 0;
+
+            // Strict attribute parser for role=[key] / [key=val] / [key="val"s] / [key=/rx/i]
+            let ai: usize = 0;
+            while (ai < attrs.len) {
+                while (ai < attrs.len && (attrs[ai] == ' ' || attrs[ai] == '\t')) : (ai += 1) {}
+                if (ai >= attrs.len) break;
+                if (attrs[ai] != '[') return PlaywrightError.InvalidSelector;
+                ai += 1;
+                while (ai < attrs.len && (attrs[ai] == ' ' || attrs[ai] == '\t')) : (ai += 1) {}
+                const k_start = ai;
+                while (ai < attrs.len && attrs[ai] != '=' && attrs[ai] != ']' && attrs[ai] != ' ' && attrs[ai] != '\t') : (ai += 1) {}
+                const key = attrs[k_start..ai];
+                if (key.len == 0) return PlaywrightError.InvalidSelector;
+                while (ai < attrs.len && (attrs[ai] == ' ' || attrs[ai] == '\t')) : (ai += 1) {}
+                if (ai >= attrs.len) return PlaywrightError.InvalidSelector;
+
+                const is_name = std.mem.eql(u8, key, "name");
+                const is_desc = std.mem.eql(u8, key, "description");
+                const is_checked = std.mem.eql(u8, key, "checked");
+                const is_disabled = std.mem.eql(u8, key, "disabled");
+                const is_pressed = std.mem.eql(u8, key, "pressed");
+                const is_selected = std.mem.eql(u8, key, "selected");
+                const is_expanded = std.mem.eql(u8, key, "expanded");
+                const is_inc_hid = std.mem.eql(u8, key, "include-hidden");
+                const is_level = std.mem.eql(u8, key, "level");
+                if (!(is_name || is_desc || is_checked || is_disabled || is_pressed || is_selected || is_expanded || is_inc_hid || is_level)) {
+                    return PlaywrightError.InvalidSelector;
+                }
+
+                if (attrs[ai] == ']') {
+                    // Shorthand boolean attr (no '=value')
+                    if (is_name || is_desc || is_level) return PlaywrightError.InvalidSelector;
+                    if (is_checked) want_checked_true = true;
+                    if (is_disabled) want_disabled_true = true;
+                    if (is_pressed) want_pressed_true = true;
+                    if (is_selected) want_selected_true = true;
+                    if (is_expanded) want_expanded_true = true;
+                    if (is_inc_hid) include_hidden = true;
+                    ai += 1;
+                    continue;
+                }
+                if (attrs[ai] != '=') return PlaywrightError.InvalidSelector;
+                ai += 1;
+                while (ai < attrs.len && (attrs[ai] == ' ' || attrs[ai] == '\t')) : (ai += 1) {}
+                if (ai >= attrs.len) return PlaywrightError.InvalidSelector;
+
+                let val_slice: []const u8 = "";
+                let val_quoted = false;
+                let val_is_regex = false;
+                let val_rx_flags: []const u8 = "";
+                let val_suffix_exact = false;
+
+                if (attrs[ai] == '"' || attrs[ai] == '\'') {
+                    const q = attrs[ai];
+                    val_quoted = true;
+                    ai += 1;
+                    const v_start = ai;
+                    while (ai < attrs.len && attrs[ai] != q) : (ai += 1) {
+                        if (attrs[ai] == '\\' && ai + 1 < attrs.len) ai += 1;
+                    }
+                    if (ai >= attrs.len) return PlaywrightError.InvalidSelector;
+                    val_slice = attrs[v_start..ai];
+                    ai += 1;
+                    if (ai < attrs.len && (attrs[ai] == 's' || attrs[ai] == 'i')) {
+                        if (attrs[ai] == 's') val_suffix_exact = true;
+                        ai += 1;
+                    }
+                } else if (attrs[ai] == '/') {
+                    val_is_regex = true;
+                    ai += 1;
+                    const p_start = ai;
+                    while (ai < attrs.len && attrs[ai] != '/') : (ai += 1) {
+                        if (attrs[ai] == '\\' && ai + 1 < attrs.len) ai += 1;
+                    }
+                    if (ai >= attrs.len) return PlaywrightError.InvalidSelector;
+                    val_slice = attrs[p_start..ai];
+                    ai += 1;
+                    const f_start = ai;
+                    while (ai < attrs.len && attrs[ai] != ']' && attrs[ai] != ' ' && attrs[ai] != '\t') : (ai += 1) {
+                        const fc = attrs[ai];
+                        if (fc != 'i' && fc != 'g' && fc != 'm' && fc != 's' && fc != 'u' && fc != 'y' && fc != 'd' && fc != 'v') {
+                            return PlaywrightError.InvalidSelector;
                         }
                     }
+                    val_rx_flags = attrs[f_start..ai];
+                } else {
+                    const v_start = ai;
+                    while (ai < attrs.len && attrs[ai] != ']' && attrs[ai] != ' ' && attrs[ai] != '\t') : (ai += 1) {}
+                    val_slice = attrs[v_start..ai];
+                    if (val_slice.len == 0) return PlaywrightError.InvalidSelector;
                 }
-                if (b_depth != 0 || in_q != 0) return PlaywrightError.InvalidSelector;
-            }
-            if (role_name.len == 0) return PlaywrightError.InvalidSelector;
 
-            if (dpos := std.mem.indexOf(u8, attrs, "[description=\"")) {
-                const after_d = attrs[dpos + 14 ..];
-                if (end_dq := std.mem.indexOfScalar(u8, after_d, '"')) {
-                    want_desc = after_d[0..end_dq];
-                }
-            }
-            let esc_desc_buf: [512]u8 = undefined;
-            const esc_desc = escapeJsSingleQuoted(want_desc, &esc_desc_buf)?;
+                while (ai < attrs.len && (attrs[ai] == ' ' || attrs[ai] == '\t')) : (ai += 1) {}
+                if (ai >= attrs.len || attrs[ai] != ']') return PlaywrightError.InvalidSelector;
+                ai += 1;
 
-            const want_checked_true = std.mem.indexOf(u8, attrs, "[checked=true]") != null || std.mem.indexOf(u8, attrs, "[checked]") != null;
-            const want_checked_false = std.mem.indexOf(u8, attrs, "[checked=false]") != null;
-            const want_checked_mixed = std.mem.indexOf(u8, attrs, "[checked=mixed]") != null || std.mem.indexOf(u8, attrs, "[checked=\"mixed\"]") != null;
-            const want_disabled_true = std.mem.indexOf(u8, attrs, "[disabled=true]") != null || std.mem.indexOf(u8, attrs, "[disabled]") != null;
-            const want_disabled_false = std.mem.indexOf(u8, attrs, "[disabled=false]") != null;
-            const want_pressed_true = std.mem.indexOf(u8, attrs, "[pressed=true]") != null || std.mem.indexOf(u8, attrs, "[pressed]") != null;
-            const want_pressed_false = std.mem.indexOf(u8, attrs, "[pressed=false]") != null;
-            const want_pressed_mixed = std.mem.indexOf(u8, attrs, "[pressed=mixed]") != null || std.mem.indexOf(u8, attrs, "[pressed=\"mixed\"]") != null;
-            const want_selected_true = std.mem.indexOf(u8, attrs, "[selected=true]") != null || std.mem.indexOf(u8, attrs, "[selected]") != null;
-            const want_selected_false = std.mem.indexOf(u8, attrs, "[selected=false]") != null;
-            const want_expanded_true = std.mem.indexOf(u8, attrs, "[expanded=true]") != null || std.mem.indexOf(u8, attrs, "[expanded]") != null;
-            const want_expanded_false = std.mem.indexOf(u8, attrs, "[expanded=false]") != null;
-            const include_hidden = std.mem.indexOf(u8, attrs, "[include-hidden=true]") != null || std.mem.indexOf(u8, attrs, "[include-hidden]") != null;
-            let want_level: i32 = 0;
-            if (lpos := std.mem.indexOf(u8, attrs, "[level=")) {
-                const after_l = attrs[lpos + 7 ..];
-                if (end_lb := std.mem.indexOfScalar(u8, after_l, ']')) {
-                    const lvl_s = trimAscii(after_l[0..end_lb]);
-                    want_level = std.fmt.parseInt(i32, lvl_s, 10) catch return PlaywrightError.InvalidSelector;
+                if (is_name) {
+                    has_want_name = true;
+                    if (val_is_regex) {
+                        name_is_rx = true;
+                        name_rx_pat = val_slice;
+                        name_rx_flags = val_rx_flags;
+                    } else if (val_quoted && val_slice.len >= 2 && val_slice[0] == '/') {
+                        // Support legacy [name="/rx/i"]
+                        if (last_sl := std.mem.lastIndexOfScalar(u8, val_slice, '/')) {
+                            if (last_sl > 0) {
+                                const fl = val_slice[last_sl + 1 ..];
+                                let fl_ok = true;
+                                for (fc of fl) {
+                                    if (fc != 'i' && fc != 'g' && fc != 'm' && fc != 's' && fc != 'u' && fc != 'y' && fc != 'd' && fc != 'v') {
+                                        fl_ok = false;
+                                        break;
+                                    }
+                                }
+                                if (fl_ok) {
+                                    name_is_rx = true;
+                                    name_rx_pat = val_slice[1..last_sl];
+                                    name_rx_flags = fl;
+                                } else {
+                                    want_name = val_slice;
+                                    name_exact = val_suffix_exact;
+                                }
+                            } else {
+                                want_name = val_slice;
+                                name_exact = val_suffix_exact;
+                            }
+                        } else {
+                            want_name = val_slice;
+                            name_exact = val_suffix_exact;
+                        }
+                    } else {
+                        want_name = val_slice;
+                        name_exact = val_suffix_exact;
+                    }
+                } else if (is_desc) {
+                    want_desc = val_slice;
+                } else if (is_checked) {
+                    if (std.mem.eql(u8, val_slice, "true")) { want_checked_true = true; }
+                    else if (std.mem.eql(u8, val_slice, "false")) { want_checked_false = true; }
+                    else if (std.mem.eql(u8, val_slice, "mixed")) { want_checked_mixed = true; }
+                    else return PlaywrightError.InvalidSelector;
+                } else if (is_disabled) {
+                    if (std.mem.eql(u8, val_slice, "true")) { want_disabled_true = true; }
+                    else if (std.mem.eql(u8, val_slice, "false")) { want_disabled_false = true; }
+                    else return PlaywrightError.InvalidSelector;
+                } else if (is_pressed) {
+                    if (std.mem.eql(u8, val_slice, "true")) { want_pressed_true = true; }
+                    else if (std.mem.eql(u8, val_slice, "false")) { want_pressed_false = true; }
+                    else if (std.mem.eql(u8, val_slice, "mixed")) { want_pressed_mixed = true; }
+                    else return PlaywrightError.InvalidSelector;
+                } else if (is_selected) {
+                    if (std.mem.eql(u8, val_slice, "true")) { want_selected_true = true; }
+                    else if (std.mem.eql(u8, val_slice, "false")) { want_selected_false = true; }
+                    else return PlaywrightError.InvalidSelector;
+                } else if (is_expanded) {
+                    if (std.mem.eql(u8, val_slice, "true")) { want_expanded_true = true; }
+                    else if (std.mem.eql(u8, val_slice, "false")) { want_expanded_false = true; }
+                    else return PlaywrightError.InvalidSelector;
+                } else if (is_inc_hid) {
+                    if (std.mem.eql(u8, val_slice, "true")) { include_hidden = true; }
+                    else if (std.mem.eql(u8, val_slice, "false")) { include_hidden = false; }
+                    else return PlaywrightError.InvalidSelector;
+                } else if (is_level) {
+                    if (val_quoted || val_is_regex) return PlaywrightError.InvalidSelector;
+                    const supports_level = std.ascii.eqlIgnoreCase(role_name, "heading") || std.ascii.eqlIgnoreCase(role_name, "listitem") || std.ascii.eqlIgnoreCase(role_name, "row") || std.ascii.eqlIgnoreCase(role_name, "treeitem");
+                    if (!supports_level) return PlaywrightError.InvalidSelector;
+                    want_level = std.fmt.parseInt(i32, val_slice, 10) catch return PlaywrightError.InvalidSelector;
                     if (want_level <= 0) return PlaywrightError.InvalidSelector;
                 }
             }
 
+            let esc_name_buf: [512]u8 = undefined;
+            const esc_name = escapeJsSingleQuoted(want_name, &esc_name_buf)?;
+            let esc_desc_buf: [512]u8 = undefined;
+            const esc_desc = escapeJsSingleQuoted(want_desc, &esc_desc_buf)?;
+
             appendRaw(out_buf, pos, "((r)=>{const rn='")?;
             appendRaw(out_buf, pos, esc_role)?;
-            appendRaw(out_buf, pos, "'.toLowerCase();const map={button:'button,input[type=button],input[type=submit],input[type=reset],[role=button]',link:'a[href],[role=link]',textbox:'input:not([type]),input[type=text],input[type=email],input[type=search],input[type=tel],input[type=url],textarea,[role=textbox]',checkbox:'input[type=checkbox],[role=checkbox]',radio:'input[type=radio],[role=radio]',heading:'h1,h2,h3,h4,h5,h6,[role=heading]',combobox:'select:not([multiple]):not([size]),select[size=\"1\"]:not([multiple]),select[size=\"0\"]:not([multiple]),input[list],[role=combobox]',listbox:'select[multiple],select[size]:not([size=\"0\"]):not([size=\"1\"]),[role=listbox]',option:'option,[role=option]',group:'fieldset,details,optgroup,address,[role=group]',status:'output,[role=status]',treeitem:'[role=treeitem]',tree:'[role=tree]',tab:'[role=tab]',tabpanel:'[role=tabpanel]',tablist:'[role=tablist]',menu:'menu,[role=menu]',menuitem:'[role=menuitem]',switch:'[role=switch]',listitem:'li,[role=listitem]',list:'ul,ol,[role=list]',img:'img,[role=img]',navigation:'nav,[role=navigation]',main:'main,[role=main]',dialog:'dialog,[role=dialog]',article:'article,[role=article]',banner:'header,[role=banner]',complementary:'aside,[role=complementary]',contentinfo:'footer,[role=contentinfo]',form:'form,[role=form]',region:'section[aria-label],section[aria-labelledby],[role=region]',table:'table,[role=table]',row:'tr,[role=row]',cell:'td,[role=cell]',columnheader:'th,[role=columnheader]'};const sel=map[rn]||('[role=\"'+rn+'\"]');let a=[];const add=e=>{if(!e||a.includes(e))return;if(e.parentElement&&e.parentElement.shadowRoot&&!e.assignedSlot)return;const er=(e.getAttribute&&e.getAttribute('role'))||'';if(er&&er.toLowerCase()!==rn)return;a.push(e);};const visit=root=>{if(!root||!root.querySelectorAll)return;for(const e of root.querySelectorAll(sel))add(e);for(const e of root.querySelectorAll('*')){if(e.shadowRoot)visit(e.shadowRoot);}if(root.shadowRoot)visit(root.shadowRoot);};visit(r);")?;
+            appendRaw(out_buf, pos, "'.toLowerCase();const map={button:'button,input[type=button],input[type=submit],input[type=reset],[role=button]',link:'a[href],[role=link]',textbox:'input:not([type]),input[type=text],input[type=email],input[type=search],input[type=tel],input[type=url],textarea,[role=textbox]',checkbox:'input[type=checkbox],[role=checkbox]',radio:'input[type=radio],[role=radio]',heading:'h1,h2,h3,h4,h5,h6,[role=heading]',combobox:'select:not([multiple]):not([size]),select[size=\"1\"]:not([multiple]),select[size=\"0\"]:not([multiple]),input[list],[role=combobox]',listbox:'select[multiple],select[size]:not([size=\"0\"]):not([size=\"1\"]),[role=listbox]',option:'option,[role=option]',group:'fieldset,details,optgroup,address,[role=group]',status:'output,[role=status]',treeitem:'[role=treeitem]',tree:'[role=tree]',tab:'[role=tab]',tabpanel:'[role=tabpanel]',tablist:'[role=tablist]',menu:'menu,[role=menu]',menuitem:'[role=menuitem]',switch:'[role=switch]',listitem:'li,[role=listitem]',list:'ul,ol,[role=list]',img:'img,[role=img]',navigation:'nav,[role=navigation]',main:'main,[role=main]',dialog:'dialog,[role=dialog]',article:'article,[role=article]',banner:'header,[role=banner]',complementary:'aside,[role=complementary]',contentinfo:'footer,[role=contentinfo]',form:'form,[role=form]',region:'section[aria-label],section[aria-labelledby],[role=region]',table:'table,[role=table]',row:'tr,[role=row]',cell:'td,[role=cell]',columnheader:'th,[role=columnheader]'};const sel=map[rn]||('[role=\"'+rn+'\"]');let a=[];const add=e=>{if(!e||a.includes(e))return;const er=(e.getAttribute&&e.getAttribute('role'))||'';if(er&&er.toLowerCase()!==rn)return;a.push(e);};const visit=root=>{if(!root||!root.querySelectorAll)return;for(const e of root.querySelectorAll(sel))add(e);for(const e of root.querySelectorAll('*')){if(e.shadowRoot)visit(e.shadowRoot);}if(root.shadowRoot)visit(root.shadowRoot);};visit(r);")?;
             if (!include_hidden) {
-                appendRaw(out_buf, pos, "a=a.filter(e=>{if(e.getAttribute('aria-hidden')==='true')return false;for(let p=e;p;p=p.parentElement||(p.getRootNode&&p.getRootNode().host)){if(p.getAttribute&&p.getAttribute('aria-hidden')==='true')return false;const st=getComputedStyle(p);if(st.display==='none'||st.visibility==='hidden')return false;}return true;});")?;
+                appendRaw(out_buf, pos, "const isSlotted=el=>{let p=el;while(p){if(p.parentElement&&p.parentElement.shadowRoot){if(!p.assignedSlot)return false;p=p.assignedSlot;continue;}p=p.parentElement||(p.getRootNode&&p.getRootNode().host)||null;}return true;};a=a.filter(e=>{if(!isSlotted(e))return false;const es=getComputedStyle(e);if(es&&(es.visibility==='hidden'||es.visibility==='collapse'))return false;for(let p=e;p;p=p.parentElement||(p.getRootNode&&p.getRootNode().host)){if(p.getAttribute&&p.getAttribute('aria-hidden')==='true')return false;const ps=getComputedStyle(p);if(ps&&ps.display==='none')return false;if(p.hasAttribute&&p.hasAttribute('hidden')&&(!ps||ps.display==='none'||ps.display===''))return false;if(p.parentElement&&p.parentElement.tagName==='DETAILS'&&!p.parentElement.open){const fs=Array.from(p.parentElement.children).find(c=>c.tagName==='SUMMARY');if(!fs||(p!==fs&&!fs.contains(p)))return false;}}return true;});")?;
             }
-            if (want_name.len > 0) {
-                const cand_name = trimAscii(want_name);
-                let is_name_rx = false;
-                let rx_pat: []const u8 = "";
-                let rx_flags: []const u8 = "";
-                if (cand_name.len >= 2 && cand_name[0] == '/') {
-                    if (last_slash := std.mem.lastIndexOfScalar(u8, cand_name, '/')) {
-                        if (last_slash > 0) {
-                            const fl = cand_name[last_slash + 1 ..];
-                            let flags_ok = true;
-                            for (fc of fl) {
-                                if (fc != 'i' && fc != 'g' && fc != 'm' && fc != 's' && fc != 'u' && fc != 'y' && fc != 'd' && fc != 'v') {
-                                    flags_ok = false;
-                                    break;
-                                }
-                            }
-                            if (flags_ok) {
-                                is_name_rx = true;
-                                rx_pat = cand_name[1..last_slash];
-                                rx_flags = fl;
-                            }
-                        }
-                    }
-                }
-                if (is_name_rx) {
+            if (has_want_name) {
+                const acc_js = "const getAcc=e=>{const rt=(e.getRootNode&&e.getRootNode())||r.ownerDocument||r;let lbl=e.getAttribute('aria-label')||'';if(!lbl&&e.hasAttribute('aria-labelledby')){lbl=(e.getAttribute('aria-labelledby')||'').trim().split(/\\s+/).map(id=>{const ref=(rt.getElementById?rt.getElementById(id):null)||((r.ownerDocument||r).getElementById?((r.ownerDocument||r).getElementById(id)):null);return ref?(ref.textContent||''):'';}).join(' ');}if(!lbl&&e.labels&&e.labels.length){lbl=Array.from(e.labels).map(l=>l.textContent||'').join(' ');}return (lbl||e.textContent||e.value||e.getAttribute('alt')||e.getAttribute('title')||'').replace(/\\s+/g,' ').trim();};";
+                if (name_is_rx) {
                     let rx_esc_buf: [512]u8 = undefined;
-                    const esc_pat = escapeJsSingleQuoted(rx_pat, &rx_esc_buf)?;
+                    const esc_pat = escapeJsSingleQuoted(name_rx_pat, &rx_esc_buf)?;
                     appendRaw(out_buf, pos, "const wrx=new RegExp('")?;
                     appendRaw(out_buf, pos, esc_pat)?;
                     appendRaw(out_buf, pos, "','")?;
-                    appendRaw(out_buf, pos, rx_flags)?;
-                    appendRaw(out_buf, pos, "');const doc=r.ownerDocument||r;a=a.filter(e=>{let lbl=e.getAttribute('aria-label')||'';if(!lbl&&e.hasAttribute('aria-labelledby')){lbl=(e.getAttribute('aria-labelledby')||'').trim().split(/\\s+/).map(id=>{const ref=doc.getElementById(id);return ref?(ref.textContent||''):'';}).join(' ');}const acc=(lbl||e.textContent||e.value||e.getAttribute('alt')||e.getAttribute('title')||'').replace(/\\s+/g,' ').trim();return wrx.test(acc);});")?;
+                    appendRaw(out_buf, pos, name_rx_flags)?;
+                    appendRaw(out_buf, pos, "');")?;
+                    appendRaw(out_buf, pos, acc_js)?;
+                    appendRaw(out_buf, pos, "a=a.filter(e=>wrx.test(getAcc(e)));")?;
                 } else {
                     appendRaw(out_buf, pos, "const wn='")?;
                     appendRaw(out_buf, pos, esc_name)?;
-                    appendRaw(out_buf, pos, "'.replace(/\\s+/g,' ').trim();const doc=r.ownerDocument||r;a=a.filter(e=>{let lbl=e.getAttribute('aria-label')||'';if(!lbl&&e.hasAttribute('aria-labelledby')){lbl=(e.getAttribute('aria-labelledby')||'').trim().split(/\\s+/).map(id=>{const ref=doc.getElementById(id);return ref?(ref.textContent||''):'';}).join(' ');}const acc=(lbl||e.textContent||e.value||e.getAttribute('alt')||e.getAttribute('title')||'').replace(/\\s+/g,' ').trim();return ")?;
+                    appendRaw(out_buf, pos, "'.replace(/\\s+/g,' ').trim();")?;
+                    appendRaw(out_buf, pos, acc_js)?;
                     if (name_exact) {
-                        appendRaw(out_buf, pos, "acc===wn;});")?;
+                        appendRaw(out_buf, pos, "a=a.filter(e=>getAcc(e)===wn);")?;
                     } else {
-                        appendRaw(out_buf, pos, "acc.toLowerCase().includes(wn.toLowerCase());});")?;
+                        appendRaw(out_buf, pos, "a=a.filter(e=>getAcc(e).toLowerCase().includes(wn.toLowerCase()));")?;
                     }
                 }
             }
@@ -1083,10 +1192,13 @@ pub struct SelectorCompiler {
             } else if (want_checked_false) {
                 appendRaw(out_buf, pos, "a=a.filter(e=>!e.checked&&!e.indeterminate&&e.getAttribute('aria-checked')!=='true'&&e.getAttribute('aria-checked')!=='mixed');")?;
             }
-            if (want_disabled_true) {
-                appendRaw(out_buf, pos, "a=a.filter(e=>Boolean(e.disabled)||e.getAttribute('aria-disabled')==='true');")?;
-            } else if (want_disabled_false) {
-                appendRaw(out_buf, pos, "a=a.filter(e=>!e.disabled&&e.getAttribute('aria-disabled')!=='true');")?;
+            if (want_disabled_true || want_disabled_false) {
+                appendRaw(out_buf, pos, "const isDis=e=>{if(e.disabled)return true;if(e.tagName==='OPTION'&&e.parentElement&&e.parentElement.tagName==='OPTGROUP'&&e.parentElement.disabled)return true;for(let p=e.parentElement;p;p=p.parentElement){if(p.tagName==='FIELDSET'&&p.disabled){const fl=Array.from(p.children).find(c=>c.tagName==='LEGEND');if(!fl||(e!==fl&&!fl.contains(e)))return true;}}for(let p=e;p;p=p.parentElement||(p.getRootNode&&p.getRootNode().host)){if(p.getAttribute&&p.getAttribute('aria-disabled')==='true')return true;}return false;};")?;
+                if (want_disabled_true) {
+                    appendRaw(out_buf, pos, "a=a.filter(e=>isDis(e));")?;
+                } else {
+                    appendRaw(out_buf, pos, "a=a.filter(e=>!isDis(e));")?;
+                }
             }
             if (want_pressed_mixed) {
                 appendRaw(out_buf, pos, "a=a.filter(e=>e.getAttribute('aria-pressed')==='mixed');")?;
@@ -1949,12 +2061,12 @@ pub struct Locator {
 
     pub fn check(): void!PlaywrightError {
         _.waitFor(.{ state: WaitForState.Visible, timeout_ms: _.default_timeout_ms })?;
-        * = _.evalSelectorAction("if (el && el.nodeType === 1 && el.tagName === 'LABEL') { el = el.control || (el.getAttribute('for') ? document.getElementById(el.getAttribute('for')) : null) || el.querySelector('input,select,textarea,button') || el; } if (!el) return false; if (!el.checked) el.click(); return true;")?;
+        * = _.evalSelectorAction("if (el && el.nodeType === 1 && el.tagName === 'LABEL') { el = el.control || ((() => { const fid = el.getAttribute('for'); if (!fid) return null; const rt = el.getRootNode ? el.getRootNode() : document; return (rt && rt.getElementById ? rt.getElementById(fid) : null) || document.getElementById(fid); })()) || el.querySelector('input,select,textarea,button') || el; } if (!el) return false; if (!el.checked) el.click(); return true;")?;
     }
 
     pub fn uncheck(): void!PlaywrightError {
         _.waitFor(.{ state: WaitForState.Visible, timeout_ms: _.default_timeout_ms })?;
-        * = _.evalSelectorAction("if (el && el.nodeType === 1 && el.tagName === 'LABEL') { el = el.control || (el.getAttribute('for') ? document.getElementById(el.getAttribute('for')) : null) || el.querySelector('input,select,textarea,button') || el; } if (!el) return false; if (el.checked) el.click(); return true;")?;
+        * = _.evalSelectorAction("if (el && el.nodeType === 1 && el.tagName === 'LABEL') { el = el.control || ((() => { const fid = el.getAttribute('for'); if (!fid) return null; const rt = el.getRootNode ? el.getRootNode() : document; return (rt && rt.getElementById ? rt.getElementById(fid) : null) || document.getElementById(fid); })()) || el.querySelector('input,select,textarea,button') || el; } if (!el) return false; if (el.checked) el.click(); return true;")?;
     }
 
     pub fn setChecked(checked: bool): void!PlaywrightError {
@@ -2232,7 +2344,7 @@ pub struct Locator {
         let action_buf: [1024]u8 = undefined;
         const action = std.fmt.bufPrint(
             &action_buf,
-            "if (el && el.nodeType === 1 && el.tagName === 'LABEL') {{ el = el.control || (el.getAttribute('for') ? document.getElementById(el.getAttribute('for')) : null) || el.querySelector('select,input,textarea') || el; }} if (!el) return false; el.value = '{s}'; el.dispatchEvent(new Event('input', {{bubbles:true}})); el.dispatchEvent(new Event('change', {{bubbles:true}})); return true;",
+            "if (el && el.nodeType === 1 && el.tagName === 'LABEL') {{ el = el.control || (el.getAttribute('for') ? ((el.getRootNode && el.getRootNode().getElementById ? el.getRootNode().getElementById(el.getAttribute('for')) : null) || document.getElementById(el.getAttribute('for'))) : null) || el.querySelector('select,input,textarea') || el; }} if (!el) return false; el.value = '{s}'; el.dispatchEvent(new Event('input', {{bubbles:true}})); el.dispatchEvent(new Event('change', {{bubbles:true}})); return true;",
             .{escaped_val},
         ) catch return PlaywrightError.BufferTooSmall;
         const res = _.evalSelectorAction(action)?;
@@ -2244,7 +2356,7 @@ pub struct Locator {
         const alloc = std.heap.page_allocator;
         let js_buf: std.ArrayList(u8) = .empty;
         defer js_buf.deinit(alloc);
-        js_buf.appendSlice(alloc, "if (el && el.nodeType === 1 && el.tagName === 'LABEL') { el = el.control || (el.getAttribute('for') ? document.getElementById(el.getAttribute('for')) : null) || el.querySelector('select,input,textarea') || el; } if (!el || !el.options) return false; const wanted = new Set([") catch return PlaywrightError.OutOfMemory;
+        js_buf.appendSlice(alloc, "if (el && el.nodeType === 1 && el.tagName === 'LABEL') { el = el.control || ((() => { const fid = el.getAttribute('for'); if (!fid) return null; const rt = el.getRootNode ? el.getRootNode() : document; return (rt && rt.getElementById ? rt.getElementById(fid) : null) || document.getElementById(fid); })()) || el.querySelector('select,input,textarea') || el; } if (!el || !el.options) return false; const wanted = new Set([") catch return PlaywrightError.OutOfMemory;
         let i: usize = 0;
         while (i < values.len) : (i += 1) {
             if (i > 0) js_buf.append(alloc, ',') catch return PlaywrightError.OutOfMemory;
@@ -2419,7 +2531,7 @@ pub struct Locator {
     }
 
     pub fn isEnabled(): bool!PlaywrightError {
-        const res = _.evalSelectorAction("if (el && el.nodeType === 1 && el.tagName === 'LABEL') { el = el.control || (el.getAttribute('for') ? document.getElementById(el.getAttribute('for')) : null) || el.querySelector('input,select,textarea,button') || el; } return Boolean(el && !el.disabled && (!el.getAttribute || el.getAttribute('aria-disabled') !== 'true'));")?;
+        const res = _.evalSelectorAction("if (el && el.nodeType === 1 && el.tagName === 'LABEL') { el = el.control || ((() => { const fid = el.getAttribute('for'); if (!fid) return null; const rt = el.getRootNode ? el.getRootNode() : document; return (rt && rt.getElementById ? rt.getElementById(fid) : null) || document.getElementById(fid); })()) || el.querySelector('input,select,textarea,button') || el; } if (!el) return false; if (el.disabled) return false; if (el.tagName === 'OPTION' && el.parentElement && el.parentElement.tagName === 'OPTGROUP' && el.parentElement.disabled) return false; for (let p = el.parentElement; p; p = p.parentElement) { if (p.tagName === 'FIELDSET' && p.disabled) { const fl = Array.from(p.children).find(c => c.tagName === 'LEGEND'); if (!fl || (el !== fl && !fl.contains(el))) return false; } } for (let p = el; p; p = p.parentElement || (p.getRootNode && p.getRootNode().host)) { if (p.getAttribute && p.getAttribute('aria-disabled') === 'true') return false; } return true;")?;
         if (result_obj := CdpFrameScanner.extractTopLevelField(res, "result", false)) {
             if (val := CdpFrameScanner.extractTopLevelField(result_obj, "value", false)) {
                 return std.mem.eql(u8, val, "true");
@@ -2434,7 +2546,7 @@ pub struct Locator {
     }
 
     pub fn isDisabled(): bool!PlaywrightError {
-        const res = _.evalSelectorAction("if (el && el.nodeType === 1 && el.tagName === 'LABEL') { el = el.control || (el.getAttribute('for') ? document.getElementById(el.getAttribute('for')) : null) || el.querySelector('input,select,textarea,button') || el; } return Boolean(el && (el.disabled || (el.getAttribute && el.getAttribute('aria-disabled') === 'true')));")?;
+        const res = _.evalSelectorAction("if (el && el.nodeType === 1 && el.tagName === 'LABEL') { el = el.control || ((() => { const fid = el.getAttribute('for'); if (!fid) return null; const rt = el.getRootNode ? el.getRootNode() : document; return (rt && rt.getElementById ? rt.getElementById(fid) : null) || document.getElementById(fid); })()) || el.querySelector('input,select,textarea,button') || el; } if (!el) return false; if (el.disabled) return true; if (el.tagName === 'OPTION' && el.parentElement && el.parentElement.tagName === 'OPTGROUP' && el.parentElement.disabled) return true; for (let p = el.parentElement; p; p = p.parentElement) { if (p.tagName === 'FIELDSET' && p.disabled) { const fl = Array.from(p.children).find(c => c.tagName === 'LEGEND'); if (!fl || (el !== fl && !fl.contains(el))) return true; } } for (let p = el; p; p = p.parentElement || (p.getRootNode && p.getRootNode().host)) { if (p.getAttribute && p.getAttribute('aria-disabled') === 'true') return true; } return false;")?;
         if (result_obj := CdpFrameScanner.extractTopLevelField(res, "result", false)) {
             if (val := CdpFrameScanner.extractTopLevelField(result_obj, "value", false)) {
                 return std.mem.eql(u8, val, "true");
@@ -2445,7 +2557,7 @@ pub struct Locator {
     }
 
     pub fn isEditable(): bool!PlaywrightError {
-        const res = _.evalSelectorAction("if (el && el.nodeType === 1 && el.tagName === 'LABEL') { el = el.control || (el.getAttribute('for') ? document.getElementById(el.getAttribute('for')) : null) || el.querySelector('input,select,textarea') || el; } return Boolean(el && !el.disabled && !el.readOnly && (el.isContentEditable || el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT'));")?;
+        const res = _.evalSelectorAction("if (el && el.nodeType === 1 && el.tagName === 'LABEL') { el = el.control || ((() => { const fid = el.getAttribute('for'); if (!fid) return null; const rt = el.getRootNode ? el.getRootNode() : document; return (rt && rt.getElementById ? rt.getElementById(fid) : null) || document.getElementById(fid); })()) || el.querySelector('input,select,textarea') || el; } if (!el || el.disabled || el.readOnly) return false; for (let p = el.parentElement; p; p = p.parentElement) { if (p.tagName === 'FIELDSET' && p.disabled) { const fl = Array.from(p.children).find(c => c.tagName === 'LEGEND'); if (!fl || (el !== fl && !fl.contains(el))) return false; } } for (let p = el; p; p = p.parentElement || (p.getRootNode && p.getRootNode().host)) { if (p.getAttribute && p.getAttribute('aria-disabled') === 'true') return false; } return Boolean(el.isContentEditable || el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT');")?;
         if (result_obj := CdpFrameScanner.extractTopLevelField(res, "result", false)) {
             if (val := CdpFrameScanner.extractTopLevelField(result_obj, "value", false)) {
                 return std.mem.eql(u8, val, "true");
@@ -2456,7 +2568,7 @@ pub struct Locator {
     }
 
     pub fn isChecked(): bool!PlaywrightError {
-        const res = _.evalSelectorAction("if (el && el.nodeType === 1 && el.tagName === 'LABEL') { el = el.control || (el.getAttribute('for') ? document.getElementById(el.getAttribute('for')) : null) || el.querySelector('input,select,textarea,button') || el; } if (!el) return false; const role = (el.getAttribute && el.getAttribute('role') || '').toLowerCase(); if (role === 'checkbox' || role === 'radio' || role === 'switch' || role === 'menuitemcheckbox' || role === 'menuitemradio' || el.hasAttribute('aria-checked')) return el.getAttribute('aria-checked') === 'true'; return Boolean(el.checked);")?;
+        const res = _.evalSelectorAction("if (el && el.nodeType === 1 && el.tagName === 'LABEL') { el = el.control || ((() => { const fid = el.getAttribute('for'); if (!fid) return null; const rt = el.getRootNode ? el.getRootNode() : document; return (rt && rt.getElementById ? rt.getElementById(fid) : null) || document.getElementById(fid); })()) || el.querySelector('input,select,textarea,button') || el; } if (!el) return false; const role = (el.getAttribute && el.getAttribute('role') || '').toLowerCase(); if (role === 'checkbox' || role === 'radio' || role === 'switch' || role === 'menuitemcheckbox' || role === 'menuitemradio' || el.hasAttribute('aria-checked')) return el.getAttribute('aria-checked') === 'true'; return Boolean(el.checked);")?;
         if (result_obj := CdpFrameScanner.extractTopLevelField(res, "result", false)) {
             if (val := CdpFrameScanner.extractTopLevelField(result_obj, "value", false)) {
                 return std.mem.eql(u8, val, "true");
@@ -2529,7 +2641,7 @@ pub struct Locator {
     }
 
     pub fn inputValue(alloc: std.mem.Allocator): ([]u8)!PlaywrightError {
-        const res = _.evalSelectorAction("if (el && el.nodeType === 1 && el.tagName === 'LABEL') { el = el.control || (el.getAttribute('for') ? document.getElementById(el.getAttribute('for')) : null) || el.querySelector('input,select,textarea') || el; } return el ? (el.value || '') : '';")?;
+        const res = _.evalSelectorAction("if (el && el.nodeType === 1 && el.tagName === 'LABEL') { el = el.control || ((() => { const fid = el.getAttribute('for'); if (!fid) return null; const rt = el.getRootNode ? el.getRootNode() : document; return (rt && rt.getElementById ? rt.getElementById(fid) : null) || document.getElementById(fid); })()) || el.querySelector('input,select,textarea') || el; } return el ? (el.value || '') : '';")?;
         if (result_obj := CdpFrameScanner.extractTopLevelField(res, "result", false)) {
             if (val := CdpFrameScanner.extractTopLevelField(result_obj, "value", true)) {
                 return unescapeJsonString(alloc, val);

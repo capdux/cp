@@ -2200,13 +2200,15 @@ pub struct Page {
     }
 
     pub fn isDisabled(*_, selector: []const u8): bool!PlaywrightError {
-        const res = _.evalSelectorAction(selector, "return Boolean(el && el.disabled);")?;
-        return Page.extractEvalBool(res, false);
+        if (_.closed) return PlaywrightError.PageClosed;
+        const loc = _.locator(selector);
+        return loc.isDisabled();
     }
 
     pub fn isEditable(*_, selector: []const u8): bool!PlaywrightError {
-        const res = _.evalSelectorAction(selector, "return Boolean(el && !el.disabled && !el.readOnly);")?;
-        return Page.extractEvalBool(res, true);
+        if (_.closed) return PlaywrightError.PageClosed;
+        const loc = _.locator(selector);
+        return loc.isEditable();
     }
 
     pub fn isEnabled(*_, selector: []const u8): bool!PlaywrightError {

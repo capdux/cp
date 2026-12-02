@@ -541,7 +541,7 @@ pub struct ElementHandle {
 
     pub fn isEnabled(): bool!PlaywrightError {
         const alloc = std.heap.page_allocator;
-        const res = _.handle.evaluate(alloc, "el => { if (el && el.nodeType === 1 && el.tagName === 'LABEL') { el = el.control || (el.getAttribute('for') ? document.getElementById(el.getAttribute('for')) : null) || el.querySelector('input,select,textarea,button') || el; } return Boolean(el && !el.disabled && el.getAttribute && el.getAttribute('aria-disabled') !== 'true'); }")?;
+        const res = _.handle.evaluate(alloc, "el => { if (el && el.nodeType === 1 && el.tagName === 'LABEL') { const fid = el.getAttribute('for'); const rt = el.getRootNode ? el.getRootNode() : document; el = el.control || (fid && rt && rt.getElementById ? rt.getElementById(fid) : (fid ? document.getElementById(fid) : null)) || el.querySelector('input,select,textarea,button') || el; } if (!el) return false; if (el.disabled) return false; if (el.tagName === 'OPTION' && el.parentElement && el.parentElement.tagName === 'OPTGROUP' && el.parentElement.disabled) return false; for (let p = el.parentElement; p; p = p.parentElement) { if (p.tagName === 'FIELDSET' && p.disabled) { const fl = Array.from(p.children).find(c => c.tagName === 'LEGEND'); if (!fl || (el !== fl && !fl.contains(el))) return false; } } for (let p = el; p; p = p.parentElement || (p.getRootNode && p.getRootNode().host)) { const ad = p.getAttribute && p.getAttribute('aria-disabled'); if (ad === 'true') return false; } return true; }")?;
         defer alloc.free(res);
         return std.mem.eql(u8, res, "true");
     }
@@ -550,7 +550,7 @@ pub struct ElementHandle {
         const alloc = std.heap.page_allocator;
         const res = _.handle.evaluate(
             alloc,
-            "el => { if (el && el.nodeType === 1 && el.tagName === 'LABEL') { el = el.control || (el.getAttribute('for') ? document.getElementById(el.getAttribute('for')) : null) || el.querySelector('input,select,textarea,button') || el; } if (!el || el.nodeType !== 1) return '__ERR__'; const tag = (el.tagName || '').toUpperCase(); const tp = (el.type || '').toLowerCase(); if (tag === 'INPUT' && (tp === 'checkbox' || tp === 'radio')) return el.checked ? 'true' : 'false'; if (tag === 'OPTION') return el.selected ? 'true' : 'false'; const aria = el.getAttribute && el.getAttribute('aria-checked'); if (aria === 'true' || aria === 'false' || aria === 'mixed') return aria === 'true' ? 'true' : 'false'; const role = ((el.getAttribute && el.getAttribute('role')) || '').toLowerCase(); if (role === 'checkbox' || role === 'radio' || role === 'switch' || role === 'menuitemcheckbox' || role === 'menuitemradio' || role === 'option' || role === 'treeitem') return aria === 'true' ? 'true' : 'false'; return '__ERR__'; }",
+            "el => { if (el && el.nodeType === 1 && el.tagName === 'LABEL') { const fid = el.getAttribute('for'); const rt = el.getRootNode ? el.getRootNode() : document; el = el.control || (fid && rt && rt.getElementById ? rt.getElementById(fid) : (fid ? document.getElementById(fid) : null)) || el.querySelector('input,select,textarea,button') || el; } if (!el || el.nodeType !== 1) return '__ERR__'; const tag = (el.tagName || '').toUpperCase(); const tp = (el.type || '').toLowerCase(); if (tag === 'INPUT' && (tp === 'checkbox' || tp === 'radio')) return el.checked ? 'true' : 'false'; if (tag === 'OPTION') return el.selected ? 'true' : 'false'; const aria = el.getAttribute && el.getAttribute('aria-checked'); if (aria === 'true' || aria === 'false' || aria === 'mixed') return aria === 'true' ? 'true' : 'false'; const role = ((el.getAttribute && el.getAttribute('role')) || '').toLowerCase(); if (role === 'checkbox' || role === 'radio' || role === 'switch' || role === 'menuitemcheckbox' || role === 'menuitemradio' || role === 'option' || role === 'treeitem') return aria === 'true' ? 'true' : 'false'; return '__ERR__'; }",
         )?;
         defer alloc.free(res);
         if (std.mem.eql(u8, res, "__ERR__")) return PlaywrightError.ProtocolError;
@@ -657,20 +657,20 @@ pub struct ElementHandle {
 
     pub fn isDisabled(): bool!PlaywrightError {
         const alloc = std.heap.page_allocator;
-        const res = _.handle.evaluate(alloc, "el => Boolean(el && el.disabled)")?;
+        const res = _.handle.evaluate(alloc, "el => { if (el && el.nodeType === 1 && el.tagName === 'LABEL') { const fid = el.getAttribute('for'); const rt = el.getRootNode ? el.getRootNode() : document; el = el.control || (fid && rt && rt.getElementById ? rt.getElementById(fid) : (fid ? document.getElementById(fid) : null)) || el.querySelector('input,select,textarea,button') || el; } if (!el) return false; if (el.disabled) return true; if (el.tagName === 'OPTION' && el.parentElement && el.parentElement.tagName === 'OPTGROUP' && el.parentElement.disabled) return true; for (let p = el.parentElement; p; p = p.parentElement) { if (p.tagName === 'FIELDSET' && p.disabled) { const fl = Array.from(p.children).find(c => c.tagName === 'LEGEND'); if (!fl || (el !== fl && !fl.contains(el))) return true; } } for (let p = el; p; p = p.parentElement || (p.getRootNode && p.getRootNode().host)) { const ad = p.getAttribute && p.getAttribute('aria-disabled'); if (ad === 'true') return true; } return false; }")?;
         defer alloc.free(res);
         return std.mem.eql(u8, res, "true");
     }
 
     pub fn isEditable(): bool!PlaywrightError {
         const alloc = std.heap.page_allocator;
-        const res = _.handle.evaluate(alloc, "el => Boolean(el && !el.disabled && !el.readOnly && (el.isContentEditable || el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT'))")?;
+        const res = _.handle.evaluate(alloc, "el => { if (el && el.nodeType === 1 && el.tagName === 'LABEL') { const fid = el.getAttribute('for'); const rt = el.getRootNode ? el.getRootNode() : document; el = el.control || (fid && rt && rt.getElementById ? rt.getElementById(fid) : (fid ? document.getElementById(fid) : null)) || el.querySelector('input,select,textarea') || el; } if (!el || el.disabled || el.readOnly) return false; for (let p = el.parentElement; p; p = p.parentElement) { if (p.tagName === 'FIELDSET' && p.disabled) { const fl = Array.from(p.children).find(c => c.tagName === 'LEGEND'); if (!fl || (el !== fl && !fl.contains(el))) return false; } } for (let p = el; p; p = p.parentElement || (p.getRootNode && p.getRootNode().host)) { const ad = p.getAttribute && p.getAttribute('aria-disabled'); if (ad === 'true') return false; } return Boolean(el.isContentEditable || el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT'); }")?;
         defer alloc.free(res);
         return std.mem.eql(u8, res, "true");
     }
 
     pub fn inputValue(alloc: std.mem.Allocator): ([]u8)!PlaywrightError {
-        return _.handle.evaluate(alloc, "el => el.value || ''");
+        return _.handle.evaluate(alloc, "el => { if (el && el.nodeType === 1 && el.tagName === 'LABEL') { const fid = el.getAttribute('for'); const rt = el.getRootNode ? el.getRootNode() : document; el = el.control || (fid && rt && rt.getElementById ? rt.getElementById(fid) : (fid ? document.getElementById(fid) : null)) || el.querySelector('input,select,textarea') || el; } return el ? (el.value || '') : ''; }");
     }
 
     pub fn focus(): void!PlaywrightError {
