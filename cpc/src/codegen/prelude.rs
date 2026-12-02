@@ -851,10 +851,13 @@ impl ModuleFeatures {
             | Expr::BoxNew(inner) => {
                 self.scan_expr(inner);
             }
-            Expr::Arrow(arr) => match &*arr.body {
-                ArrowBody::Expr(e) => self.scan_expr(e),
-                ArrowBody::Block(b) => self.scan_block(b),
-            },
+            Expr::Arrow(arr) => {
+                self.needs_actors = true;
+                match &*arr.body {
+                    ArrowBody::Expr(e) => self.scan_expr(e),
+                    ArrowBody::Block(b) => self.scan_block(b),
+                }
+            }
             Expr::Unsafe(b) | Expr::Comptime(b) | Expr::Arena(b) => self.scan_block(b),
             Expr::LabeledBlock { block, .. } => self.scan_block(block),
             Expr::While { stmt, else_expr } => {

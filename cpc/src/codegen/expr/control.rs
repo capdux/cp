@@ -487,6 +487,11 @@ impl Codegen {
                 for d in decls {
                     refs.remove(&d);
                 }
+                for param in &arrow.params {
+                    if let Pattern::Ident(pid) = param {
+                        refs.remove(&pid.sym);
+                    }
+                }
                 let mut captured = Vec::new();
                 for r in refs {
                     if r == "this" || r == "_" {

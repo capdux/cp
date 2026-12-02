@@ -2742,6 +2742,7 @@ impl Codegen {
                 self.write_to_case(&format!("const {} = struct {{", struct_name));
                 self.indent();
 
+                let old_shadow_renames = self.param_shadow_renames.clone();
                 let mut params_str = String::new();
                 for p in &f.params {
                     let mapped_ty = match &p.ty {
@@ -2757,6 +2758,25 @@ impl Codegen {
                         }
                         _ => self.map_type(&p.ty),
                     };
+                    let shadows_outer = self.current_fn_params.contains(&p.ident.sym)
+                        || self.locals.contains_key(&p.ident.sym)
+                        || self.globals.contains(&p.ident.sym)
+                        || self.fn_sigs.contains_key(&p.ident.sym)
+                        || self.class_defs.contains_key(&p.ident.sym)
+                        || self.enum_defs.contains_key(&p.ident.sym)
+                        || self.trait_defs.contains_key(&p.ident.sym)
+                        || matches!(
+                            p.ident.sym.as_str(),
+                            "std" | "test" | "expect_eq" | "main" | "joinAll"
+                        );
+                    let emit_param_name = if shadows_outer {
+                        let renamed = format!("_ip_{}", p.ident.sym);
+                        self.param_shadow_renames
+                            .insert(p.ident.sym.clone(), renamed.clone());
+                        renamed
+                    } else {
+                        Self::escape_zig_ident(&p.ident.sym)
+                    };
                     self.locals.insert(p.ident.sym.clone(), mapped_ty.clone());
                     if !params_str.is_empty() {
                         params_str.push_str(", ");
@@ -2765,7 +2785,7 @@ impl Codegen {
                     let noalias_prefix = if p.is_noalias { "noalias " } else { "" };
                     params_str.push_str(&format!(
                         "{}{}{}: {}",
-                        comptime_prefix, noalias_prefix, p.ident.sym, mapped_ty
+                        comptime_prefix, noalias_prefix, emit_param_name, mapped_ty
                     ));
                 }
 
@@ -2825,7 +2845,12 @@ impl Codegen {
                 for p in &f.params {
                     let is_used = Self::block_contains_ident(&f.body, &p.ident.sym);
                     if !p.is_comptime && !is_used {
-                        self.write_to_case(&format!("_ = {};", p.ident.sym));
+                        let zig_p = self
+                            .param_shadow_renames
+                            .get(&p.ident.sym)
+                            .cloned()
+                            .unwrap_or_else(|| Self::escape_zig_ident(&p.ident.sym));
+                        self.write_to_case(&format!("_ = {};", zig_p));
                     }
                 }
 
@@ -2834,6 +2859,7 @@ impl Codegen {
                 for s in &f.body.body {
                     self.generate_stmt(s);
                 }
+                self.param_shadow_renames = old_shadow_renames;
                 self.is_state_machine = saved_sm;
 
                 self.dedent();

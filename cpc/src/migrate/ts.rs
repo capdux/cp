@@ -5386,6 +5386,7 @@ pub fn transpile_ts_to_cp(
     let mut i = 0;
 
     let mut brace_depth: i32 = 0;
+    let mut async_fn_depth: Option<i32> = None;
     let mut paren_depth: i32 = 0;
     let mut bracket_depth: i32 = 0;
     let mut in_block_comment = false;
@@ -5407,6 +5408,21 @@ pub fn transpile_ts_to_cp(
         let indent_len = raw_line.len() - raw_line.trim_start().len();
         let indent = &raw_line[..indent_len];
         let trimmed = raw_line.trim();
+        if let Some(ad) = async_fn_depth {
+            if brace_depth <= ad {
+                async_fn_depth = None;
+            }
+        }
+        if async_fn_depth.is_none()
+            && (trimmed.contains("async function ")
+                || trimmed.starts_with("async fn ")
+                || trimmed.starts_with("pub async fn ")
+                || trimmed.contains("async (")
+                || trimmed.contains("async("))
+            && trimmed.contains('{')
+        {
+            async_fn_depth = Some(brace_depth);
+        }
 
         // 0. Inside multi-line backtick template string: preserve verbatim
         if in_backtick_template {
@@ -6494,7 +6510,7 @@ pub fn transpile_ts_to_cp(
 
         let prev_paren_depth = paren_depth;
         let mut conv = convert_ts_expr(&stmt_src, &mut todo_count);
-        if brace_depth == 0 && conv.contains("await") {
+        if async_fn_depth.is_none() && conv.contains("await") {
             conv = crate::migrate::ts_test::strip_await_keyword(&conv);
         }
         // TypedArray / Buffer / Array instances are mutated via `buf[0] = ...` in JS/TS -> use `let`
