@@ -1690,13 +1690,31 @@ pub struct Page {
 
     pub fn evaluateHandle(*_, expression: []const u8): JSHandle!PlaywrightError {
         if (_.closed) return PlaywrightError.PageClosed;
-        const dyn_params = _.allocator.alloc(u8, expression.len * 6 + 256) catch return PlaywrightError.OutOfMemory;
+        const trimmed = std.mem.trim(u8, expression, " \t\r\n");
+        const is_fn_expr = std.mem.startsWith(u8, trimmed, "() =>")
+            || std.mem.startsWith(u8, trimmed, "()=>")
+            || std.mem.startsWith(u8, trimmed, "async () =>")
+            || std.mem.startsWith(u8, trimmed, "async ()=>")
+            || std.mem.startsWith(u8, trimmed, "function(")
+            || std.mem.startsWith(u8, trimmed, "function (")
+            || std.mem.startsWith(u8, trimmed, "async function(")
+            || std.mem.startsWith(u8, trimmed, "async function (");
+        let wrapped_buf: std.ArrayList(u8) = .empty;
+        defer wrapped_buf.deinit(_.allocator);
+        let eval_expr: []const u8 = expression;
+        if (is_fn_expr) {
+            wrapped_buf.appendSlice(_.allocator, "(() => { const __fn = (") catch return PlaywrightError.OutOfMemory;
+            wrapped_buf.appendSlice(_.allocator, expression) catch return PlaywrightError.OutOfMemory;
+            wrapped_buf.appendSlice(_.allocator, "); return typeof __fn === 'function' ? __fn() : __fn; })()") catch return PlaywrightError.OutOfMemory;
+            eval_expr = wrapped_buf.items;
+        }
+        const dyn_params = _.allocator.alloc(u8, eval_expr.len * 6 + 256) catch return PlaywrightError.OutOfMemory;
         defer _.allocator.free(dyn_params);
         const req = RuntimeDomain.evaluate(
             _.endpoint.next_id,
             _.session_id,
             RuntimeEvaluateParams{
-                expression: expression,
+                expression: eval_expr,
                 return_by_value: false,
                 await_promise: true,
             },
@@ -2205,7 +2223,7 @@ pub struct Page {
     pub fn isVisible(*_, selector: []const u8): bool!PlaywrightError {
         if (_.closed) return PlaywrightError.PageClosed;
         const loc = _.locator(selector);
-        return loc.isVisible();
+        return loc.isVisibleWithStrict(false);
     }
 
     pub fn waitForSelector(*_, selector: []const u8, opts: WaitForOptions): Locator!PlaywrightError {
@@ -3089,14 +3107,23 @@ pub struct Page {
             req_headers = CdpFrameScanner.extractTopLevelField(req_obj, "headers", false) orelse "{}";
             req_post = CdpFrameScanner.extractTopLevelField(req_obj, "postData", true) orelse "";
         }
-        const rtype = CdpFrameScanner.extractTopLevelField(ev.params_json, "resourceType", true) orelse "other";
+        const rtype_raw = CdpFrameScanner.extractTopLevelField(ev.params_json, "resourceType", true) orelse "other";
+        let rtype_buf: [64]u8 = undefined;
+        const rtype_len = if (rtype_raw.len <= rtype_buf.len) rtype_raw.len else rtype_buf.len;
+        let rti: usize = 0;
+        while (rti < rtype_len) : (rti += 1) {
+            rtype_buf[rti] = std.ascii.toLower(rtype_raw[rti]);
+        }
+        const rtype_lower = rtype_buf[0..rtype_len];
+        const is_nav_req = std.ascii.eqlIgnoreCase(rtype_raw, "document");
         let rt = Route{
             request: Request{
                 url: req_url,
                 method: req_method,
                 headers_json: req_headers,
                 post_data: req_post,
-                resource_type: rtype,
+                resource_type: rtype_lower,
+                is_navigation_request: is_nav_req,
             },
         };
         const handled = page_ptr.dispatchRoute(&rt);

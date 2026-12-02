@@ -8309,3 +8309,18 @@
 - **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-02 18:56:18` | 状态：`pending` | 结单：`进行中`
 - **报错/需求摘要**：packages/playwright/src: (1) page.cp:1691 Page.evaluateHandle(expression) 未像 Page.evaluate 那样对 '() => ...' 箭头函数自动包装求值，且 js_handle.cp:230 JSHandle.toString() 对原始值误拼接 'JSHandle:'；(2) page.cp:3092 onFetchRequestPaused 构造 Request 漏设 is_navigation_request (eqlIgnoreCase(rtype, 'Document')) 且未将 resourceType 小写化 ('Document' -> 'document')。
 - **结单与处理汇报**：(处理中/未填写结单备注)
+
+### 2026-12-02（下游工单全量补录：`task-capsurf-20261202-pw-isvisible-atomic`）[ticket:task-capsurf-20261202-pw-isvisible-atomic]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-02 19:05:50` | 状态：`resolved` | 结单：`2026-12-02T19:16:40`
+- **报错/需求摘要**：cap:pw packages/playwright/src/locator.cp:2356 Locator.isVisible() 先调用 _.enforceStrict()? 再调用 _.evalSelectorAction(...)，导致单次 isVisible() 触发两次 Runtime.evaluate。当自定义选择器 query/queryAll 通过 Promise.resolve().then(...) 调度微任务修改 el.style.display='none' 时，微任务在两次 evaluate 之间执行，使第二次 evaluate 读到 display:none 返回 false（破坏 Playwright isVisible 原子性）。建议：isVisible() 不应拆为两次 evaluate（page.isVisible 非 strict，或将 strict ...(截断)
+- **结单与处理汇报**：已修复 packages/playwright/src/locator.cp & page.cp: SelectorCompiler.toJsQueryExpression 绑定 __els，Locator.isVisible()/isVisibleWithStrict(strict) 将 strict 数量校验与可见性检测合并进单次原子 Runtime.evaluate（自定义选择器 query/queryAll 调度 Promise.resolve().then 微任务修改 display:none 不会在两次 evaluate 间执行），Page.isVisible 调用 isVisibleWithStrict(false) 保持非 strict 语义；Chromium 真机微任务测试 + testCapPlaywright.cp 24/24 全通过。
+
+### 2026-12-02（下游工单全量补录：`task-capsurf-20261202-cp-regexp-digits`）[ticket:task-capsurf-20261202-cp-regexp-digits]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-02 19:06:22` | 状态：`pending` | 结单：`进行中`
+- **报错/需求摘要**：CP built-in RegExp (/heading "Issues \d+"/ and new RegExp("Issues \\d+", "")) fails to match digits (re.test("heading \"Issues 12\"") returns false), whereas [0-9]+ returns true. Causes pw/batch22 to_match_aria_snapshot 'should match regex' to fail.
+- **结单与处理汇报**：(处理中/未填写结单备注)
+
+### 2026-12-02（下游工单全量补录：`task-capsurf-20261202-pw-frame-locator-ctx`）[ticket:task-capsurf-20261202-pw-frame-locator-ctx]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-02 19:13:22` | 状态：`pending` | 结单：`进行中`
+- **报错/需求摘要**：cap:pw Frame.locator() (packages/playwright/src/frames.cp:290) 构造 Locator 时丢弃了 _.execution_context_id，且 Locator.evalSelectorAction (locator.cp:1582) 调用 RuntimeDomain.evaluate 未传 context_id，导致子 frame 上的 f.click(selector) 在主帧上下文查询元素并超时挂起 30s
+- **结单与处理汇报**：(处理中/未填写结单备注)

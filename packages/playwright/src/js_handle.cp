@@ -227,7 +227,6 @@ pub struct JSHandle {
         }
         let out: std.ArrayList(u8) = .empty;
         errdefer out.deinit(alloc);
-        out.appendSlice(alloc, "JSHandle:") catch return PlaywrightError.OutOfMemory;
         const prim = _.primitiveJson();
         if (prim.len >= 2 && prim[0] == '"' && prim[prim.len - 1] == '"') {
             const unesc = unescapeJsonString(alloc, prim[1 .. prim.len - 1])?;
@@ -542,7 +541,7 @@ pub struct ElementHandle {
 
     pub fn isEnabled(): bool!PlaywrightError {
         const alloc = std.heap.page_allocator;
-        const res = _.handle.evaluate(alloc, "el => Boolean(el && !el.disabled)")?;
+        const res = _.handle.evaluate(alloc, "el => { if (el && el.nodeType === 1 && el.tagName === 'LABEL') { el = el.control || (el.getAttribute('for') ? document.getElementById(el.getAttribute('for')) : null) || el.querySelector('input,select,textarea,button') || el; } return Boolean(el && !el.disabled && el.getAttribute && el.getAttribute('aria-disabled') !== 'true'); }")?;
         defer alloc.free(res);
         return std.mem.eql(u8, res, "true");
     }
@@ -551,7 +550,7 @@ pub struct ElementHandle {
         const alloc = std.heap.page_allocator;
         const res = _.handle.evaluate(
             alloc,
-            "el => { if (!el || el.nodeType !== 1) return '__ERR__'; const tag = (el.tagName || '').toUpperCase(); const tp = (el.type || '').toLowerCase(); if (tag === 'INPUT' && (tp === 'checkbox' || tp === 'radio')) return el.checked ? 'true' : 'false'; if (tag === 'OPTION') return el.selected ? 'true' : 'false'; const aria = el.getAttribute && el.getAttribute('aria-checked'); if (aria === 'true' || aria === 'false' || aria === 'mixed') return aria === 'true' ? 'true' : 'false'; const role = ((el.getAttribute && el.getAttribute('role')) || '').toLowerCase(); if (role === 'checkbox' || role === 'radio' || role === 'switch' || role === 'menuitemcheckbox' || role === 'menuitemradio' || role === 'option' || role === 'treeitem') return aria === 'true' ? 'true' : 'false'; return '__ERR__'; }",
+            "el => { if (el && el.nodeType === 1 && el.tagName === 'LABEL') { el = el.control || (el.getAttribute('for') ? document.getElementById(el.getAttribute('for')) : null) || el.querySelector('input,select,textarea,button') || el; } if (!el || el.nodeType !== 1) return '__ERR__'; const tag = (el.tagName || '').toUpperCase(); const tp = (el.type || '').toLowerCase(); if (tag === 'INPUT' && (tp === 'checkbox' || tp === 'radio')) return el.checked ? 'true' : 'false'; if (tag === 'OPTION') return el.selected ? 'true' : 'false'; const aria = el.getAttribute && el.getAttribute('aria-checked'); if (aria === 'true' || aria === 'false' || aria === 'mixed') return aria === 'true' ? 'true' : 'false'; const role = ((el.getAttribute && el.getAttribute('role')) || '').toLowerCase(); if (role === 'checkbox' || role === 'radio' || role === 'switch' || role === 'menuitemcheckbox' || role === 'menuitemradio' || role === 'option' || role === 'treeitem') return aria === 'true' ? 'true' : 'false'; return '__ERR__'; }",
         )?;
         defer alloc.free(res);
         if (std.mem.eql(u8, res, "__ERR__")) return PlaywrightError.ProtocolError;
