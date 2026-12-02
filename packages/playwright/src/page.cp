@@ -834,10 +834,45 @@ pub struct Page {
         return _.evaluate(expr);
     }
 
+    static fn unescapeEvalJsonStr(alloc: std.mem.Allocator, raw: []const u8): ([]u8)!PlaywrightError {
+        let out: std.ArrayList(u8) = .empty;
+        errdefer out.deinit(alloc);
+        let i: usize = 0;
+        while (i < raw.len) : (i += 1) {
+            if (raw[i] == '\\' && i + 1 < raw.len) {
+                i += 1;
+                const esc = raw[i];
+                switch (esc) {
+                    'n' => out.append(alloc, '\n') catch return PlaywrightError.OutOfMemory,
+                    'r' => out.append(alloc, '\r') catch return PlaywrightError.OutOfMemory,
+                    't' => out.append(alloc, '\t') catch return PlaywrightError.OutOfMemory,
+                    '"' => out.append(alloc, '"') catch return PlaywrightError.OutOfMemory,
+                    '\\' => out.append(alloc, '\\') catch return PlaywrightError.OutOfMemory,
+                    '/' => out.append(alloc, '/') catch return PlaywrightError.OutOfMemory,
+                    'u' => {
+                        if (i + 4 < raw.len) {
+                            const cp = std.fmt.parseInt(u21, raw[i + 1 .. i + 5], 16) catch 0;
+                            let ubuf: [4]u8 = undefined;
+                            const ulen = std.unicode.utf8Encode(cp, &ubuf) catch 0;
+                            if (ulen > 0) {
+                                out.appendSlice(alloc, ubuf[0..ulen]) catch return PlaywrightError.OutOfMemory;
+                            }
+                            i += 4;
+                        }
+                    },
+                    else => out.append(alloc, esc) catch return PlaywrightError.OutOfMemory,
+                }
+            } else {
+                out.append(alloc, raw[i]) catch return PlaywrightError.OutOfMemory;
+            }
+        }
+        return out.toOwnedSlice(alloc) catch return PlaywrightError.OutOfMemory;
+    }
+
     static fn extractEvalString(alloc: std.mem.Allocator, res: []const u8): ([]u8)!PlaywrightError {
         if (result_obj := CdpFrameScanner.extractTopLevelField(res, "result", false)) {
             if (val := CdpFrameScanner.extractTopLevelField(result_obj, "value", true)) {
-                return alloc.dupe(u8, val) catch return PlaywrightError.OutOfMemory;
+                return Page.unescapeEvalJsonStr(alloc, val);
             }
         }
         return alloc.dupe(u8, "") catch return PlaywrightError.OutOfMemory;
@@ -1195,6 +1230,9 @@ pub struct Page {
     pub fn goto(*_, target_url: []const u8, opts: GotoOptions): Response!PlaywrightError {
         if (_.closed) return PlaywrightError.PageClosed;
         if (target_url.len == 0) return PlaywrightError.InvalidUrl;
+        if (_.endpoint.transport_fn != null) {
+            _.ensurePageEventListeners();
+        }
 
         let nav_url: []const u8 = target_url;
         if (_.routes.items.len > 0 && !(_.fetch_enabled && _.endpoint.transport_fn != null)) {
@@ -1576,6 +1614,9 @@ pub struct Page {
 
     pub fn setContent(*_, html: []const u8): void!PlaywrightError {
         if (_.closed) return PlaywrightError.PageClosed;
+        if (_.endpoint.transport_fn != null) {
+            _.ensurePageEventListeners();
+        }
         _.html_content.clearRetainingCapacity();
         _.html_content.appendSlice(_.allocator, html) catch return PlaywrightError.OutOfMemory;
         _.current_title_len = 0;
@@ -2185,6 +2226,9 @@ pub struct Page {
                 const sid_int = self.intern(sid) catch "";
                 if (sid.len > 0 && !self.endpoint.hasActiveSession(sid)) {
                     self.endpoint.createSession(sid, ttype, tid, self.session_id) catch {};
+                    if (sid_int.len > 0) {
+                        self.endpoint.onEvent("Runtime.consoleAPICalled", sid_int, Page.onCdpConsoleApiCalled, ctx) catch {};
+                    }
                     if (self.endpoint.transport_fn != null) {
                         let wfbuf: [512]u8 = undefined;
                         const _wr = self.endpoint.sendCommand(sid, "Runtime.enable", "{}", &wfbuf) catch 0;

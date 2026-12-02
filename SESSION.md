@@ -8229,3 +8229,23 @@
 - **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-02 17:15:22` | 状态：`pending` | 结单：`进行中`
 - **报错/需求摘要**：packages/playwright/src/locator.cp:2576 scrollIntoViewIfNeededWithTimeout only checks getComputedStyle(el).display==='none' on the element itself, not ancestor elements; for <span style='display:none'><div>Hello</div></span> it returns 'OK' immediately instead of waiting for the ancestor to become visible
 - **结单与处理汇报**：(处理中/未填写结单备注)
+
+### 2026-12-02（下游工单全量补录：`task-capsurf-20261202-pw-selector-spaces-capture`）[ticket:task-capsurf-20261202-pw-selector-spaces-capture]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-02 17:33:32` | 状态：`resolved` | 结单：`2026-12-02T17:40:41`
+- **报错/需求摘要**：cap:pw locator.cp:613,765 parseEnginePrefix/emitSegmentMatchesJs未trim空格(' css = div'); L1178多*capture未报InvalidSelector; L227,1084,1503 frameLocator多frame歧义未报strict
+- **结单与处理汇报**：已修复 packages/playwright/src/locator.cp 三项问题: (1) parseEnginePrefix/stripCapturePrefix/emitSegmentMatchesJs 全部 trim '=' 前后空格（支持 ' css = div >>css=div>>css   = span  ' 等）；(2) emitFullChainSteps 扫描全链检测多 '*' capture 返回 InvalidSelector；(3) internal:control=enter-frame 在 cur.length > 1 时抛出 strict mode violation 且 WaitForOptions.strict 默认 true。已通过实机 Chromium 验证及 testCapPlaywright 24/24 PASS。
+
+### 2026-12-02（下游工单全量补录：`task-capsurf-20261202-pw-locator-tostring-inner`）[ticket:task-capsurf-20261202-pw-locator-tostring-inner]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-02 17:33:32` | 状态：`resolved` | 结单：`2026-12-02T17:40:41`
+- **报错/需求摘要**：cap:pw locator.cp:1295 Locator.toString未优先description/locator('..'); page.cp:837 Page.innerHTML未unescapeJsonString; locator.cp:2163 innerTextWithOptions对<svg>和缺失元素返回''未抛错
+- **结单与处理汇报**：已修复 packages/playwright/src/{locator,page}.cp 三项问题: (1) Locator.toString() 优先返回 description()，否则格式化为 locator('...')；(2) Page.extractEvalString 调用 unescapeEvalJsonStr 解转义 JSON 字符串，修复 Page.innerHTML 保留转义引号/换行；(3) Locator.innerTextWithOptions 对缺失元素与 <svg> (typeof el.innerText !== 'string') 抛出错误。已通过实机 Chromium 验证及 testCapPlaywright 24/24 PASS。
+
+### 2026-12-02（下游工单全量补录：`task-capsurf-20261202-pw-workers-drop`）[ticket:task-capsurf-20261202-pw-workers-drop]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-02 17:33:32` | 状态：`resolved` | 结单：`2026-12-02T17:40:41`
+- **报错/需求摘要**：cap:pw page.cp:2205 goto前未调ensurePageEventListeners开启Target.setAutoAttach且onCdpTargetAttached(L2186)未订阅worker Runtime.consoleAPICalled; locator.cp:1812,1873 dropWithOptions未校验空files+data及dragover/drop defaultPrevented
+- **结单与处理汇报**：已修复 packages/playwright/src/{page,locator}.cp 两项问题: (1) Page.goto 与 Page.setContent 在 live 模式下自动调用 ensurePageEventListeners() 开启 Target.setAutoAttach，onCdpTargetAttached 为 worker sid_int 订阅 Runtime.consoleAPICalled；(2) Locator.dropWithOptions 校验空 files+data 报错，并在携带载荷时检查 dragover/drop defaultPrevented（未接受 drop 则报错）。已通过实机 Chromium Worker console + drop 双验证及 testCapPlaywright 24/24 PASS。
+
+### 2026-12-02（下游工单全量补录：`task-capsurf-20261202-pw-goto-route`）[ticket:task-capsurf-20261202-pw-goto-route]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-02 17:35:24` | 状态：`pending` | 结单：`进行中`
+- **报错/需求摘要**：packages/playwright/src/page.cp goto() (1) ignores Page.navigate response errorText field (e.g. net::ERR_FAILED from Fetch.failRequest/route.abort), returning 200 instead of PlaywrightError; (2) unconditionally calls setUrlInternal(nav_url) at L1270 and sets out_resp.url=_.cachedUrl() at L1347 instead of using Network.responseReceived/frameNavigated final URL when Fetch.continueRequest overrides u ...(截断)
+- **结单与处理汇报**：(处理中/未填写结单备注)

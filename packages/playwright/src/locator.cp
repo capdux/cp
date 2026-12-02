@@ -35,6 +35,7 @@ type LocVec16 = @Vector(16, u8);
 
 let g_last_strict_error_buf: [1024]u8 = undefined;
 let g_last_strict_error_len: usize = 0;
+let g_locator_to_string_buf: [2100]u8 = undefined;
 
 pub fn lastStrictViolation(): []const u8 {
     return g_last_strict_error_buf[0..g_last_strict_error_len];
@@ -224,7 +225,7 @@ pub enum WaitForState {
 pub struct WaitForOptions {
     pub state: WaitForState = WaitForState.Visible,
     pub timeout_ms: u32 = 30000,
-    pub strict: bool = false,
+    pub strict: bool = true,
 }
 
 pub struct StrictOptions {
@@ -613,7 +614,8 @@ pub struct SelectorCompiler {
     static fn parseEnginePrefix(seg: []const u8): usize? {
         const eq = std.mem.indexOfScalar(u8, seg, '=') orelse return null;
         if (eq == 0) return null;
-        const prefix = seg[0..eq];
+        const prefix = trimAscii(seg[0..eq]);
+        if (prefix.len == 0) return null;
         const first = prefix[0];
         if (!((first >= 'a' && first <= 'z') || (first >= 'A' && first <= 'Z') || first == '_')) return null;
         for (c of prefix) {
@@ -637,8 +639,9 @@ pub struct SelectorCompiler {
     }
 
     static fn stripCapturePrefix(seg: []const u8): ([]const u8)? {
-        if (seg.len > 2 && seg[0] == '*') {
-            const rest = seg[1..];
+        const trimmed = trimAscii(seg);
+        if (trimmed.len > 2 && trimmed[0] == '*') {
+            const rest = trimAscii(trimmed[1..]);
             if (SelectorCompiler.parseEnginePrefix(rest) != null) {
                 return rest;
             }
@@ -715,7 +718,7 @@ pub struct SelectorCompiler {
         // 0. Custom registered selector engine or unknown engine rejection (<name>=<body>)
         if (!std.mem.startsWith(u8, seg, "internal:")) {
             if (eq := SelectorCompiler.parseEnginePrefix(seg)) {
-                const eng_name = seg[0..eq];
+                const eng_name = trimAscii(seg[0..eq]);
                 const eng_body = trimAscii(seg[eq + 1 ..]);
                 if (Selectors.hasEngine(eng_name)) {
                     if (script := Selectors.findScript(eng_name)) {
@@ -761,17 +764,19 @@ pub struct SelectorCompiler {
             }
         }
 
-        // 2. css=<selector>
-        if (std.mem.startsWith(u8, seg, "css=")) {
-            const css_sel = trimAscii(seg[4..]);
-            SelectorCompiler.emitCssQueryJs(css_sel, root_expr, out_buf, pos)?;
+        const eng_eq = SelectorCompiler.parseEnginePrefix(seg);
+        const eng_name: []const u8 = if (eq := eng_eq) trimAscii(seg[0..eq]) else "";
+        const eng_body: []const u8 = if (eq := eng_eq) trimAscii(seg[eq + 1 ..]) else "";
+
+        // 2. css=<selector> (handles arbitrary spaces around '=')
+        if (std.mem.eql(u8, eng_name, "css")) {
+            SelectorCompiler.emitCssQueryJs(eng_body, root_expr, out_buf, pos)?;
             return;
         }
 
         // 2b. id=<value>
-        if (std.mem.startsWith(u8, seg, "id=")) {
-            const id_val = trimAscii(seg[3..]);
-            const needle = extractQuotedText(id_val, &tmp_buf)?;
+        if (std.mem.eql(u8, eng_name, "id")) {
+            const needle = extractQuotedText(eng_body, &tmp_buf)?;
             const esc = escapeJsSingleQuoted(needle, &esc_buf)?;
             appendRaw(out_buf, pos, "((r,v)=>{const out=[];const add=e=>{if(e&&!out.includes(e))out.push(e);};const visit=root=>{if(!root||!root.querySelectorAll)return;for(const e of root.querySelectorAll('[id]')){if(e.id===v)add(e);if(e.shadowRoot)visit(e.shadowRoot);}if(root.shadowRoot)visit(root.shadowRoot);};visit(r);return out;})(")?;
             appendRaw(out_buf, pos, root_expr)?;
@@ -782,13 +787,10 @@ pub struct SelectorCompiler {
         }
 
         // 2c. data-testid=<val> / data-test-id=<val> / data-test=<val>
-        if (std.mem.startsWith(u8, seg, "data-testid=") || std.mem.startsWith(u8, seg, "data-test-id=") || std.mem.startsWith(u8, seg, "data-test=")) {
-            const eq = std.mem.indexOfScalar(u8, seg, '=') orelse 0;
-            const attr_name = seg[0..eq];
-            const val_raw = trimAscii(seg[eq + 1 ..]);
-            const needle = extractQuotedText(val_raw, &tmp_buf)?;
+        if (std.mem.eql(u8, eng_name, "data-testid") || std.mem.eql(u8, eng_name, "data-test-id") || std.mem.eql(u8, eng_name, "data-test")) {
+            const needle = extractQuotedText(eng_body, &tmp_buf)?;
             let attr_esc_buf: [64]u8 = undefined;
-            const esc_attr = escapeJsSingleQuoted(attr_name, &attr_esc_buf)?;
+            const esc_attr = escapeJsSingleQuoted(eng_name, &attr_esc_buf)?;
             const esc_val = escapeJsSingleQuoted(needle, &esc_buf)?;
             appendRaw(out_buf, pos, "((r,a,v)=>{const out=[];const add=e=>{if(e&&!out.includes(e))out.push(e);};const visit=root=>{if(!root||!root.querySelectorAll)return;for(const e of root.querySelectorAll('['+a+']')){if(e.getAttribute(a)===v)add(e);}for(const e of root.querySelectorAll('*')){if(e.shadowRoot)visit(e.shadowRoot);}if(root.shadowRoot)visit(root.shadowRoot);};visit(r);return out;})(")?;
             appendRaw(out_buf, pos, root_expr)?;
@@ -801,8 +803,8 @@ pub struct SelectorCompiler {
         }
 
         // 3. text=<txt> or auto-detected quoted text ("..." / '...')
-        if (std.mem.startsWith(u8, seg, "text=") || SelectorCompiler.isAutoQuotedText(seg)) {
-            const raw_txt = if (std.mem.startsWith(u8, seg, "text=")) trimAscii(seg[5..]) else seg;
+        if (std.mem.eql(u8, eng_name, "text") || SelectorCompiler.isAutoQuotedText(seg)) {
+            const raw_txt = if (std.mem.eql(u8, eng_name, "text")) eng_body else seg;
             if (raw_txt.len == 0) {
                 appendRaw(out_buf, pos, "[]")?;
                 return;
@@ -814,8 +816,8 @@ pub struct SelectorCompiler {
         }
 
         // 4. xpath=<expr>, //..., .., ../..., ./..., or (//...)
-        if (SelectorCompiler.isAutoXPath(seg)) {
-            const xp = if (std.mem.startsWith(u8, seg, "xpath=")) trimAscii(seg[6..]) else seg;
+        if (std.mem.eql(u8, eng_name, "xpath") || SelectorCompiler.isAutoXPath(seg)) {
+            const xp = if (std.mem.eql(u8, eng_name, "xpath")) eng_body else seg;
             if (xp.len == 0) return PlaywrightError.InvalidSelector;
             const esc = escapeJsSingleQuoted(xp, &esc_buf)?;
             appendRaw(out_buf, pos, "((r)=>{let xp='")?;
@@ -827,10 +829,9 @@ pub struct SelectorCompiler {
         }
 
         // 4c. aria-ref=eN (AI snapshot element reference)
-        if (std.mem.startsWith(u8, seg, "aria-ref=")) {
-            const ref_id = seg[9..];
+        if (std.mem.eql(u8, eng_name, "aria-ref")) {
             let ref_esc_buf: [256]u8 = undefined;
-            const esc = escapeJsSingleQuoted(ref_id, &ref_esc_buf)?;
+            const esc = escapeJsSingleQuoted(eng_body, &ref_esc_buf)?;
             const written = std.fmt.bufPrint(
                 out_buf[pos.*..],
                 "(() => {{ const r = window.__pwAriaRefs && window.__pwAriaRefs['{s}']; return (r && r.isConnected) ? [r] : []; }})()",
@@ -1082,7 +1083,7 @@ pub struct SelectorCompiler {
 
         // Enter iframe contentDocument step (`internal:control=enter-frame`)
         if (std.mem.eql(u8, seg, "internal:control=enter-frame")) {
-            appendRaw(out_buf, pos, "cur=cur.map(f=>f&&f.contentDocument?f.contentDocument:null).filter(Boolean);")?;
+            appendRaw(out_buf, pos, "if(cur.length>1)throw new Error('strict mode violation: frameLocator resolved to '+cur.length+' elements');cur=cur.map(f=>f&&f.contentDocument?f.contentDocument:null).filter(Boolean);")?;
             return;
         }
 
@@ -1180,8 +1181,10 @@ pub struct SelectorCompiler {
         let idx: usize = 0;
         while (idx < segs.len) : (idx += 1) {
             if (SelectorCompiler.stripCapturePrefix(segs[idx]) != null) {
+                if (cap_idx != null) {
+                    return PlaywrightError.InvalidSelector;
+                }
                 cap_idx = idx;
-                break;
             }
         }
         if (ci := cap_idx) {
@@ -1293,7 +1296,10 @@ pub struct Locator {
     }
 
     pub fn toString(): []const u8 {
-        return _.selector();
+        if (_.description_len > 0) {
+            return _.description();
+        }
+        return std.fmt.bufPrint(&g_locator_to_string_buf, "locator('{s}')", .{_.selector()}) catch _.selector();
     }
 
     pub fn description(): []const u8 {
@@ -1814,6 +1820,10 @@ pub struct Locator {
         const src_sel = _.selector();
         const tgt_sel = target.selector();
         if (tgt_sel.len == 0) return PlaywrightError.InvalidSelector;
+        const has_payload = opts.files.len > 0 || opts.data.len > 0;
+        if (!has_payload && (src_sel.len == 0 || std.mem.eql(u8, src_sel, tgt_sel))) {
+            return PlaywrightError.ProtocolError;
+        }
 
         const alloc = std.heap.page_allocator;
         let js: std.ArrayList(u8) = .empty;
@@ -1825,7 +1835,7 @@ pub struct Locator {
 
         js.appendSlice(alloc, "(() => { const t = ") catch return PlaywrightError.OutOfMemory;
         js.appendSlice(alloc, tgt_expr) catch return PlaywrightError.OutOfMemory;
-        js.appendSlice(alloc, "; if (!t) return false; ") catch return PlaywrightError.OutOfMemory;
+        js.appendSlice(alloc, "; if (!t) throw new Error('Target element not found'); ") catch return PlaywrightError.OutOfMemory;
 
         if (src_sel.len > 0) {
             const src_expr = SelectorCompiler.toJsQueryExpression(src_sel, "return el;", &src_expr_buf)?;
@@ -1870,7 +1880,11 @@ pub struct Locator {
                 js.appendSlice(alloc, "', { type: 'application/octet-stream' })); ") catch return PlaywrightError.OutOfMemory;
             }
         }
-        js.appendSlice(alloc, "if (s) s.dispatchEvent(new DragEvent('dragstart', {bubbles:true,cancelable:true,dataTransfer:dt})); t.dispatchEvent(new DragEvent('dragenter', {bubbles:true,cancelable:true,dataTransfer:dt})); t.dispatchEvent(new DragEvent('dragover', {bubbles:true,cancelable:true,dataTransfer:dt})); t.dispatchEvent(new DragEvent('drop', {bubbles:true,cancelable:true,dataTransfer:dt})); if (s) s.dispatchEvent(new DragEvent('dragend', {bubbles:true,cancelable:true,dataTransfer:dt})); return true; })()") catch return PlaywrightError.OutOfMemory;
+        if (has_payload) {
+            js.appendSlice(alloc, "if (s && s !== t) s.dispatchEvent(new DragEvent('dragstart', {bubbles:true,cancelable:true,dataTransfer:dt})); t.dispatchEvent(new DragEvent('dragenter', {bubbles:true,cancelable:true,dataTransfer:dt})); const overEv = new DragEvent('dragover', {bubbles:true,cancelable:true,dataTransfer:dt}); const overCanceled = !t.dispatchEvent(overEv) || overEv.defaultPrevented; const dropEv = new DragEvent('drop', {bubbles:true,cancelable:true,dataTransfer:dt}); const dropCanceled = overCanceled ? (!t.dispatchEvent(dropEv) || dropEv.defaultPrevented) : false; if (s && s !== t) s.dispatchEvent(new DragEvent('dragend', {bubbles:true,cancelable:true,dataTransfer:dt})); if (!overCanceled && !dropCanceled) throw new Error('Target element did not accept drop'); return true; })()") catch return PlaywrightError.OutOfMemory;
+        } else {
+            js.appendSlice(alloc, "if (s) s.dispatchEvent(new DragEvent('dragstart', {bubbles:true,cancelable:true,dataTransfer:dt})); t.dispatchEvent(new DragEvent('dragenter', {bubbles:true,cancelable:true,dataTransfer:dt})); t.dispatchEvent(new DragEvent('dragover', {bubbles:true,cancelable:true,dataTransfer:dt})); t.dispatchEvent(new DragEvent('drop', {bubbles:true,cancelable:true,dataTransfer:dt})); if (s) s.dispatchEvent(new DragEvent('dragend', {bubbles:true,cancelable:true,dataTransfer:dt})); return true; })()") catch return PlaywrightError.OutOfMemory;
+        }
 
         const dyn_params = alloc.alloc(u8, js.items.len * 6 + 256) catch return PlaywrightError.OutOfMemory;
         defer alloc.free(dyn_params);
@@ -2164,7 +2178,7 @@ pub struct Locator {
         if (opts.strict) {
             _.enforceStrict()?;
         }
-        const res = _.evalSelectorAction("return el ? (el.innerText || '') : '';")?;
+        const res = _.evalSelectorAction("if (!el) throw new Error('Element not found'); if (typeof el.innerText !== 'string') throw new Error('Node is not an HTMLElement'); return el.innerText;")?;
         if (result_obj := CdpFrameScanner.extractTopLevelField(res, "result", false)) {
             if (val := CdpFrameScanner.extractTopLevelField(result_obj, "value", true)) {
                 return unescapeJsonString(alloc, val);
