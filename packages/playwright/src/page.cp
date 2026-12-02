@@ -3787,6 +3787,29 @@ pub struct Page {
     pub fn close(*_) {
         if (_.closed) return;
         _.closed = true;
+        if (_.endpoint.state == CdpConnectionState.Connected && _.endpoint.transport_fn != null && _.endpoint.total_received > 0) {
+            const prev_timeout = _.endpoint.command_timeout_ms;
+            _.endpoint.command_timeout_ms = 500;
+            defer _.endpoint.command_timeout_ms = prev_timeout;
+            // Dismiss any pending modal JS dialog (e.g., unhandled alert) before closing target
+            let dfbuf: [256]u8 = undefined;
+            if (_.session_id.len > 0) {
+                const dcid = _.endpoint.sendCommand(_.session_id, "Page.handleJavaScriptDialog", "{\"accept\":false}", &dfbuf) catch 0;
+                if (dcid > 0) {
+                    * = _.endpoint.takeResponse(dcid);
+                }
+            }
+            if (_.target_id.len > 0) {
+                let pbuf: [256]u8 = undefined;
+                let fbuf: [512]u8 = undefined;
+                if (params := std.fmt.bufPrint(&pbuf, "{{\"targetId\":\"{s}\"}}", .{_.target_id}) catch null) {
+                    const cid = _.endpoint.sendCommand("", "Target.closeTarget", params, &fbuf) catch 0;
+                    if (cid > 0) {
+                        * = _.endpoint.takeResponse(cid);
+                    }
+                }
+            }
+        }
         * = _.endpoint.detachSession(_.session_id);
     }
 }

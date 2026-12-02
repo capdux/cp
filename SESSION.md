@@ -8449,3 +8449,8 @@
 - **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-03 02:01:32` | 状态：`resolved` | 结单：`2026-12-03T02:04:08`
 - **报错/需求摘要**：packages/playwright/src/page.cp:2341 Page.onCdpTargetAttached (and sibling closed-page root listeners) missing 'if (self.closed) return;' guard. After page1.close(), page1's root Target.attachedToTarget listener steals Worker sessions created by page2 (blocking pw/batch24 interception Cases 7/8/9).
 - **结单与处理汇报**：已修复 packages/playwright/src/page.cp:2283-2409 全部 9 个 onCdp* 监听器（onCdpFrameNavigated、onCdpNavigatedWithinDocument、onCdpLoadEventFired、onCdpDomContentLoaded、onCdpConsoleApiCalled、onCdpPopupEvent、onCdpFileChooserOpened、onCdpTargetAttached、onCdpTargetDetached），统一补充 if (self.closed) return; 守卫，彻底杜绝已关闭 page1 的根事件监听器劫持 page2 新建 Worker 会话。cap test -m cap/test/testCapPlaywright.cp 24/24 PASS。
+
+### 2026-12-03（下游工单全量补录：`task-capsurf-20261202-pw-page-close-target`）[ticket:task-capsurf-20261202-pw-page-close-target]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-03 02:40:05` | 状态：`resolved` | 结单：`2026-12-03T02:41:40`
+- **报错/需求摘要**：packages/playwright/src/page.cp:3787-3791 Page.close() only calls local endpoint.detachSession(session_id) without sending Target.closeTarget (or dismissing pending dialog), leaving serverSyncDialogHook deadlocked when a timed-out page had an open alert() (blocking pw/batch29 page_click_react Cases 2 & 3).
+- **结单与处理汇报**：已修复 packages/playwright/src/page.cp Page.close()：在真实连接下（transport_fn != null && total_received > 0）带 500ms 短超时守卫先发送 Page.handleJavaScriptDialog({accept:false}) 解除可能挂起的 alert/confirm/prompt 模态阻塞，再通过根会话发送 Target.closeTarget({targetId}) 关闭远端页面目标，最后执行本地 detachSession。离线 24/24 + Live Chromium 未处理 alert 后关闭 page1 续开 page2 验证 PASS。
