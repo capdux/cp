@@ -920,3 +920,9 @@ git status --porcelain cpc_dev/src
 1. **修下游工单先读下游原始测试全链路**：处理下游工单（如 `pptr-frame-locator`）时，优先只读查阅下游原用例上下文，一次性补齐关联断链（如同步发现并修复 `Page.frames()` 缺 `Page.getFrameTree` 与 `Frame.evaluate` 缺子 frame `context_id`），把多轮往返工单压缩为单轮彻底闭环。
 2. **实机/Mock 双态精确分流守卫**：涉及 CDP 拦截与 Frame 路由分流时，严禁仅凭 `fetch_enabled` 或 `frame_id != "main"` 判定实机态/子 frame，统一以 `transport_fn != null` 与 `parent_frame_id.len > 0` 精确守卫，并用“实机 Chromium 验证 + `cap test -m` 全量回归”单命令串联验收。
 3. **互递归显式错误集与渐进式 `cap fix` 治理**：标准库互递归/自递归解析入口（如 `lib/json/parser.cp`）统一显式声明 `!anyerror` 破除 Zig 0.17 `dependency loop`；推行新语法规范（如禁止 `: !void`、推荐 `()!`）前先 `rg` 摸底存量库，优先通过 `cap fix` 自动修正通道平滑迁移，避免粗暴破坏存量构建。
+
+
+### 6.24 第 23 轮 3 小时效率与 Token 审计固化（2026-12-02 20:24）
+1. **单次原子 `Runtime.evaluate` + `let el` + 索引安全事件分发铁律**：① `Locator` 需同时做 strict 校验与状态读取的方法（如 `isVisible`），严禁拆成两次 `Runtime.evaluate`（自定义选择器微任务会在两次调用间改写 DOM），统一在 `toJsQueryExpression` 中绑定 `__els` 与可变 `let el`（禁止 `const el`，防止 `<label>` retarget 重赋值报 JS `TypeError`）完成单次原子求值；② 事件分发循环（如 `CdpEndpoint.handleIncomingFrame`）严禁直接 `for (x of list.items)` 遍历会被回调 `append` 扩容的动态数组，统一使用 `initial_len` 快照 + 索引访问 `list.items[i]` 防切片悬垂。
+2. **后台并行构建 `cpc` + 无花括号批替换防格式化炸裂**：① 同时处理编译器改动（`bash scripts/sync_cpc.sh release` 耗时 ~45s）与上层库工单时，将 `sync_cpc.sh release` 后台异步启动，主线程并行编辑 `packages/*` 代码，实现构建与编码完全重叠；② 使用脚本向含 `std.fmt.bufPrint` 模板的源码批量注入 JS 片段时，优先写成无 `{`/`}` 纯表达式（避免破坏 Zig 格式化占位符），并通过“合并单份真机 `cap run` + `cap test -m`”一次验证全部改动。
+3. **跨 Frame / 跨 Worker 的 CDP 三点核查清单**：涉及子 `iframe` 或 Worker 的 CDP 链路一次核齐：**① 上下文与会话透传**（`Frame.locator` 注入 `execution_context_id` + `frame_id` 并在派生链与全部 `RuntimeEvaluateParams` 透传；`onFetchRequestPaused` 优先按 `ev.session_id` 回发 `Fetch.*` 命令）；**② 视口坐标换算**（子 `iframe` `resolveActionPoint` 累加父 `frameElement` 偏移 `(ox, oy)`）；**③ 生命周期双向覆盖**（`Page.route` 首次启用 Fetch 时补开存量 Worker，`onCdpTargetAttached` 为后续新 Worker 自动补开 Fetch）。
