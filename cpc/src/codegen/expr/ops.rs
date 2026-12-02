@@ -74,6 +74,12 @@ impl Codegen {
                     } else {
                         "self".to_string()
                     }
+                } else if i.sym == "Infinity" && !self.locals.contains_key(&i.sym) {
+                    "std.math.inf(f64)".to_string()
+                } else if i.sym == "NaN" && !self.locals.contains_key(&i.sym) {
+                    "std.math.nan(f64)".to_string()
+                } else if i.sym == "undefined" && !self.locals.contains_key(&i.sym) {
+                    "null".to_string()
                 } else if i.sym == "true"
                     || i.sym == "false"
                     || i.sym == "null"

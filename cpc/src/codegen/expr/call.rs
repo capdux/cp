@@ -1719,7 +1719,9 @@ impl Codegen {
                     let a = self.generate_expr(&call.args[0]);
                     let b = self.generate_expr(&call.args[1]);
                     let rt_fai = self.rt_sym("__cap_test_failed");
-                    return format!("(blk: {{ const _a = {}; const _b = {}; const is_eq = cp_eq(_a, _b); if (!is_eq) {{ @import(\"std\").debug.print(\"\\n    ❌ Assertion Failed!\\n    Expected: {{any}}\\n    Got:      {{any}}\\n\", .{{ _b, _a }}); {} += 1; return error.TestFailed; }} break :blk {{}}; }})", a, b, rt_fai);
+                    let lbl = format!("blk_{}", self.tmp_counter);
+                    self.tmp_counter += 1;
+                    return format!("({0}: {{ const _a = {1}; const _b = {2}; const is_eq = cp_eq(_a, _b); if (!is_eq) {{ @import(\"std\").debug.print(\"\\n    ❌ Assertion Failed!\\n    Expected: {{any}}\\n    Got:      {{any}}\\n\", .{{ _b, _a }}); {3} += 1; return error.TestFailed; }} break :{0} {{}}; }})", lbl, a, b, rt_fai);
                 }
                 if callee == "serve" && !call.args.is_empty() {
                     return self.generate_http_serve(&call.args[0]);

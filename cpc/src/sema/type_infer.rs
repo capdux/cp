@@ -721,6 +721,17 @@ impl Analyzer {
                                 if let Type::Ref(pid) = p_ty {
                                     if pid.sym == rid.sym && idx < call.args.len() {
                                         if let Ok(arg_ty) = self.infer_type(&call.args[idx]) {
+                                            if matches!(&*call.callee, Expr::Ident(cid) if cid.sym == "race") {
+                                                match &arg_ty {
+                                                    Type::Tuple(elems) if !elems.is_empty() => {
+                                                        return Ok(elems[0].clone());
+                                                    }
+                                                    Type::Array(inner) => {
+                                                        return Ok((**inner).clone());
+                                                    }
+                                                    _ => {}
+                                                }
+                                            }
                                             return Ok(arg_ty);
                                         }
                                     }

@@ -712,7 +712,8 @@ fn map_ts_type(raw: &str, todo_count: &mut usize) -> String {
         "bigint" => return "i64".to_string(),
         "Uint8Array" | "Buffer" => return "[]u8".to_string(),
         "null" | "undefined" => return "string?".to_string(),
-        "any" | "unknown" | "object" | "Object" | "Function" => {
+        "Function" => return "auto".to_string(),
+        "any" | "unknown" | "object" | "Object" => {
             *todo_count += 1;
             return "string /* TODO(cap-migrate): refine dynamic type */".to_string();
         }
@@ -5444,15 +5445,28 @@ pub fn transpile_ts_to_cp(
             i += 1;
             continue;
         }
+        let mut inline_comment_stripped: Option<String> = None;
         if trimmed.starts_with("/*") {
-            out.push_str(raw_line);
-            out.push('\n');
-            if !trimmed.contains("*/") {
+            if let Some(end_c) = trimmed.find("*/") {
+                let rest_after = trimmed[end_c + 2..].trim();
+                if rest_after.is_empty() {
+                    out.push_str(raw_line);
+                    out.push('\n');
+                    i += 1;
+                    continue;
+                } else {
+                    out.push_str(&format!("{}{}\n", indent, &trimmed[..end_c + 2]));
+                    inline_comment_stripped = Some(rest_after.to_string());
+                }
+            } else {
+                out.push_str(raw_line);
+                out.push('\n');
                 in_block_comment = true;
+                i += 1;
+                continue;
             }
-            i += 1;
-            continue;
         }
+        let trimmed = inline_comment_stripped.as_deref().unwrap_or(trimmed);
 
         // 2. Skip commented-out TS `declare` / dynamic blocks safely
         if skip_brace_depth > 0 {
