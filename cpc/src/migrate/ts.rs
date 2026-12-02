@@ -6451,11 +6451,65 @@ pub fn transpile_ts_to_cp(
         paren_depth = (paren_depth + dp).max(0);
         bracket_depth = (bracket_depth + db).max(0);
         let next_code = peek_next_code_line(&lines, j + 1);
-        let conv_no_throw = if let Some(tpos) = conv.find("throw ") {
-            let before = &conv[..tpos];
-            let prev_ok = before.is_empty() || before.ends_with(' ') || before.ends_with(')') || before.ends_with('{') || before.ends_with(';');
-            if prev_ok && !before.contains('"') && !before.contains('`') {
-                format!("{}return; // TODO(cap-migrate): {}", before, conv[tpos..].trim())
+        let conv_no_throw = if conv.contains("throw ") {
+            let bytes = conv.as_bytes();
+            let mut in_sq = false;
+            let mut in_dq = false;
+            let mut in_bt = false;
+            let mut found_pos: Option<usize> = None;
+            let mut k = 0usize;
+            while k < bytes.len() {
+                let b = bytes[k];
+                if in_sq || in_dq || in_bt {
+                    if b == b'\\' && k + 1 < bytes.len() {
+                        k += 2;
+                        continue;
+                    }
+                    if (in_sq && b == b'\'') || (in_dq && b == b'"') || (in_bt && b == b'`') {
+                        in_sq = false;
+                        in_dq = false;
+                        in_bt = false;
+                    }
+                    k += 1;
+                    continue;
+                }
+                if b == b'/' && k + 1 < bytes.len() && bytes[k + 1] == b'/' {
+                    break;
+                }
+                if b == b'\'' { in_sq = true; k += 1; continue; }
+                if b == b'"' { in_dq = true; k += 1; continue; }
+                if b == b'`' { in_bt = true; k += 1; continue; }
+                if conv[k..].starts_with("throw ") {
+                    let prev_ok = k == 0 || matches!(bytes[k - 1], b' ' | b'\t' | b')' | b'{' | b';');
+                    if prev_ok {
+                        found_pos = Some(k);
+                        break;
+                    }
+                }
+                k += 1;
+            }
+            if let Some(tpos) = found_pos {
+                let before = &conv[..tpos];
+                let after = conv[tpos..].trim();
+                // Preserve any trailing closing braces/parens/semicolons on the same line (e.g. `() => { throw new Error("x"); });`)
+                let mut suffix_start = after.len();
+                let mut scan_end = after.len();
+                while scan_end > 0 {
+                    let ch = after.as_bytes()[scan_end - 1];
+                    if matches!(ch, b'}' | b')' | b';' | b',' | b' ') {
+                        scan_end -= 1;
+                        if ch == b'}' {
+                            suffix_start = scan_end;
+                        }
+                    } else {
+                        break;
+                    }
+                }
+                if suffix_start < after.len() {
+                    format!("{}return; {} // TODO(cap-migrate): {}", before, &after[suffix_start..], after[..suffix_start].trim())
+                } else {
+                    format!("{}return; // TODO(cap-migrate): {}", before, after)
+                }
             } else {
                 conv.clone()
             }
@@ -6630,6 +6684,121 @@ pub fn transpile_ts_to_cp(
         opt_notes.push(
             "将 `Promise.all` / `Promise.race` 映射为 CP 结构化并发 `joinAll` / `race`".to_string(),
         );
+    }
+
+    // Inject lightweight placeholder declarations for referenced JS/Web globals not declared in this file
+    let mut js_global_stubs = String::new();
+    const JS_GLOBALS: &[&str] = &[
+        "setTimeout",
+        "clearTimeout",
+        "setInterval",
+        "clearInterval",
+        "encodeURIComponent",
+        "decodeURIComponent",
+        "encodeURI",
+        "decodeURI",
+        "Promise",
+        "Uint8Array",
+        "Int8Array",
+        "Uint16Array",
+        "Int16Array",
+        "Uint32Array",
+        "Int32Array",
+        "Float32Array",
+        "Float64Array",
+        "ArrayBuffer",
+        "DataView",
+        "Buffer",
+        "URL",
+        "URLSearchParams",
+        "TextEncoder",
+        "TextDecoder",
+        "AbortController",
+        "RegExp",
+        "JSON",
+        "Date",
+        "fetch",
+        "process",
+        "globalThis",
+        "window",
+        "document",
+        "navigator",
+        "performance",
+        "atob",
+        "btoa",
+        "structuredClone",
+        "queueMicrotask",
+    ];
+    for &g in JS_GLOBALS {
+        if !out.contains(g) {
+            continue;
+        }
+        let declared = out.contains(&format!("const {} ", g))
+            || out.contains(&format!("const {}:", g))
+            || out.contains(&format!("let {} ", g))
+            || out.contains(&format!("let {}:", g))
+            || out.contains(&format!("fn {}(", g))
+            || out.contains(&format!("class {} ", g))
+            || out.contains(&format!("type {} ", g));
+        if declared {
+            continue;
+        }
+        let used = out.lines().any(|l| {
+            let t = l.trim();
+            if t.starts_with("//") || t.starts_with("import ") {
+                return false;
+            }
+            let (code, _) = split_inline_comment(t);
+            let bytes = code.as_bytes();
+            let mut in_sq = false;
+            let mut in_dq = false;
+            let mut in_bt = false;
+            let mut k = 0usize;
+            while k < bytes.len() {
+                let b = bytes[k];
+                if in_sq || in_dq || in_bt {
+                    if b == b'\\' && k + 1 < bytes.len() {
+                        k += 2;
+                        continue;
+                    }
+                    if (in_sq && b == b'\'') || (in_dq && b == b'"') || (in_bt && b == b'`') {
+                        in_sq = false;
+                        in_dq = false;
+                        in_bt = false;
+                    }
+                    k += 1;
+                    continue;
+                }
+                if b == b'\'' { in_sq = true; k += 1; continue; }
+                if b == b'"' { in_dq = true; k += 1; continue; }
+                if b == b'`' { in_bt = true; k += 1; continue; }
+                if code[k..].starts_with(g) {
+                    let prev_ok = k == 0
+                        || (!(bytes[k - 1].is_ascii_alphanumeric() || bytes[k - 1] == b'_')
+                            && bytes[k - 1] != b'.'
+                            && bytes[k - 1] != b':');
+                    let end = k + g.len();
+                    let next_ok = end >= bytes.len()
+                        || !(bytes[end].is_ascii_alphanumeric() || bytes[end] == b'_');
+                    let is_obj_key = end < bytes.len() && bytes[end] == b':';
+                    if prev_ok && next_ok && !is_obj_key {
+                        return true;
+                    }
+                }
+                k += 1;
+            }
+            false
+        });
+        if used {
+            js_global_stubs.push_str(&format!("const {} = {{}};\n", g));
+        }
+    }
+    if !js_global_stubs.is_empty() {
+        if let Some(pos) = out.find("\n\n") {
+            out.insert_str(pos + 2, &format!("{}\n", js_global_stubs));
+        } else {
+            out.push_str(&format!("\n{}", js_global_stubs));
+        }
     }
 
     TranspileResult {

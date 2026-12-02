@@ -571,9 +571,9 @@ fn normalize_test_call_line(line: &str) -> String {
     format!("{}test({}, {}", indent, name_arg, cb)
 }
 
-/// Lower `expect(a).<matcher>(b)` and `expect(a).not.<matcher>(b)` chains to CP `expect_eq(...)`.
+/// Lower `expect(a).<matcher>(b)`, `expect.poll(() => a).<matcher>(b)`, `expect.soft(a).<matcher>(b)` chains to CP `expect_eq(...)`.
 pub fn rewrite_ts_expect_calls(line: &str) -> String {
-    if !line.contains("expect(") {
+    if !line.contains("expect(") && !line.contains("expect.poll(") && !line.contains("expect.soft(") {
         return line.to_string();
     }
     let (code_part, comment_part) = split_inline_comment(line);
@@ -638,11 +638,32 @@ pub fn rewrite_ts_expect_calls(line: &str) -> String {
             continue;
         }
 
-        if i + 7 <= bytes.len() && &bytes[i..i + 7] == b"expect(" {
+        let expect_prefix_len = if i + 12 <= bytes.len()
+            && (&bytes[i..i + 12] == b"expect.poll(" || &bytes[i..i + 12] == b"expect.soft(")
+        {
+            Some(12usize)
+        } else if i + 7 <= bytes.len() && &bytes[i..i + 7] == b"expect(" {
+            Some(7usize)
+        } else {
+            None
+        };
+        if let Some(plen) = expect_prefix_len {
             let prev_ok = i == 0 || !is_ident_byte(bytes[i - 1]);
             if prev_ok {
-                if let Some(close_expect) = find_matching_delim(code_part, i + 6, b'(', b')') {
-                    let actual = code_part[i + 7..close_expect].trim();
+                if let Some(close_expect) = find_matching_delim(code_part, i + plen - 1, b'(', b')') {
+                    let raw_actual = code_part[i + plen..close_expect].trim();
+                    let actual = if plen == 12 {
+                        let unwrapped = raw_actual
+                            .strip_prefix("() =>")
+                            .or_else(|| raw_actual.strip_prefix("()=>"))
+                            .map(|s| s.trim());
+                        match unwrapped {
+                            Some(expr) if !expr.starts_with('{') => expr,
+                            _ => raw_actual,
+                        }
+                    } else {
+                        raw_actual
+                    };
                     let mut pos = close_expect + 1;
                     while pos < bytes.len() && (bytes[pos] == b' ' || bytes[pos] == b'\t') {
                         pos += 1;
@@ -725,6 +746,29 @@ pub fn rewrite_ts_expect_calls(line: &str) -> String {
                                             "expect_eq({} {} {}, true)",
                                             actual, op, expected
                                         ))
+                                    }
+                                    "toHaveLength" | "toHaveCount" => {
+                                        let op = if negated { "!=" } else { "==" };
+                                        Some(format!(
+                                            "expect_eq(({}).len {} {}, true)",
+                                            actual, op, expected
+                                        ))
+                                    }
+                                    "toHaveText" | "toContainText" | "toHaveURL" | "toHaveTitle"
+                                    | "toHaveValue" | "toMatch" | "toMatchObject" => {
+                                        let op = if negated { "!=" } else { "==" };
+                                        Some(format!(
+                                            "expect_eq({} {} {}, true)",
+                                            actual, op, expected
+                                        ))
+                                    }
+                                    "toBeVisible" | "toBeChecked" | "toBeEnabled" | "toPass" => {
+                                        let target = if negated { "false" } else { "true" };
+                                        Some(format!("expect_eq({}, {})", actual, target))
+                                    }
+                                    "toBeHidden" | "toBeDisabled" => {
+                                        let target = if negated { "true" } else { "false" };
+                                        Some(format!("expect_eq({}, {})", actual, target))
                                     }
                                     _ => None,
                                 };
@@ -924,6 +968,44 @@ pub fn lower_ts_test_to_cap_test(cp_code: &str) -> String {
             );
         }
         joined = with_import;
+    }
+
+    // Inject lightweight stubs for any test-runner globals that remain referenced (e.g. multiline expect(), beforeEach)
+    let mut test_stubs = String::new();
+    for &g in &["expect", "beforeEach", "afterEach", "beforeAll", "afterAll"] {
+        let used = joined.lines().any(|l| {
+            let t = l.trim();
+            if t.starts_with("//") || t.starts_with("import ") {
+                return false;
+            }
+            let bytes = t.as_bytes();
+            let mut from = 0;
+            while let Some(pos) = t[from..].find(g) {
+                let abs = from + pos;
+                let prev_ok = abs == 0
+                    || (!is_ident_byte(bytes[abs - 1]) && bytes[abs - 1] != b'.');
+                let end = abs + g.len();
+                let next_ok = end >= bytes.len() || !is_ident_byte(bytes[end]);
+                if prev_ok && next_ok {
+                    return true;
+                }
+                from = abs + g.len();
+            }
+            false
+        });
+        let declared = joined.contains(&format!("const {} ", g))
+            || joined.contains(&format!("let {} ", g))
+            || joined.contains(&format!("fn {}(", g));
+        if used && !declared {
+            test_stubs.push_str(&format!("const {} = {{}};\n", g));
+        }
+    }
+    if !test_stubs.is_empty() {
+        if let Some(pos) = joined.find("\n\n") {
+            joined.insert_str(pos + 2, &format!("{}\n", test_stubs));
+        } else {
+            joined = format!("{}\n{}", test_stubs, joined);
+        }
     }
 
     // 4. Wrap top-level `test(...)` statements into `fn main() { ... }`

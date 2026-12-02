@@ -75,13 +75,87 @@ impl Analyzer {
                     Some(SymbolKind::Var { ty, .. }) => Ok(ty.clone()),
                     Some(SymbolKind::Func { params, ret, .. }) => Ok(Type::Fn(
                         params.clone(),
-                        Box::new(ret.clone().unwrap_or(Type::I32)),
+                        Box::new(ret.clone().unwrap_or(Type::Any)),
                     )),
                     Some(SymbolKind::Class(c)) => Ok(Type::Ref(c.ident.clone())),
                     Some(SymbolKind::Trait(t)) => Ok(Type::Ref(t.ident.clone())),
                     Some(SymbolKind::Enum(e)) => Ok(Type::Ref(e.ident.clone())),
                     _ => {
-                        if ident.sym == "this" || ident.sym == "_" {
+                        if matches!(
+                            ident.sym.as_str(),
+                            "this"
+                                | "_"
+                                | "setTimeout"
+                                | "clearTimeout"
+                                | "setInterval"
+                                | "clearInterval"
+                                | "encodeURIComponent"
+                                | "decodeURIComponent"
+                                | "encodeURI"
+                                | "decodeURI"
+                                | "Promise"
+                                | "Uint8Array"
+                                | "Int8Array"
+                                | "Uint16Array"
+                                | "Int16Array"
+                                | "Uint32Array"
+                                | "Int32Array"
+                                | "Float32Array"
+                                | "Float64Array"
+                                | "ArrayBuffer"
+                                | "DataView"
+                                | "Buffer"
+                                | "URL"
+                                | "URLSearchParams"
+                                | "TextEncoder"
+                                | "TextDecoder"
+                                | "AbortController"
+                                | "RegExp"
+                                | "Error"
+                                | "TypeError"
+                                | "RangeError"
+                                | "SyntaxError"
+                                | "Map"
+                                | "Set"
+                                | "WeakMap"
+                                | "WeakSet"
+                                | "JSON"
+                                | "Math"
+                                | "Date"
+                                | "Object"
+                                | "Array"
+                                | "Number"
+                                | "String"
+                                | "Boolean"
+                                | "Symbol"
+                                | "Proxy"
+                                | "BigInt"
+                                | "fetch"
+                                | "console"
+                                | "process"
+                                | "globalThis"
+                                | "window"
+                                | "document"
+                                | "navigator"
+                                | "performance"
+                                | "crypto"
+                                | "atob"
+                                | "btoa"
+                                | "structuredClone"
+                                | "queueMicrotask"
+                                | "parseInt"
+                                | "parseFloat"
+                                | "isNaN"
+                                | "isFinite"
+                                | "Infinity"
+                                | "NaN"
+                                | "undefined"
+                                | "expect"
+                                | "beforeEach"
+                                | "afterEach"
+                                | "beforeAll"
+                                | "afterAll"
+                        ) {
                             Ok(Type::Any)
                         } else {
                             Err(SemaError::UndefinedSymbol(ident.sym.clone(), ident.span))
@@ -589,6 +663,7 @@ impl Analyzer {
                     }
                     Type::CFn(_, ret) => Ok(*ret),
                     Type::Any | Type::Auto => Ok(Type::Any),
+                    Type::Object(fields) if fields.is_empty() => Ok(Type::Any),
                     _ => Err(SemaError::NotAFunction(call.span)),
                 }
             }

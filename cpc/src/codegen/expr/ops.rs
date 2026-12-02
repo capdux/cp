@@ -58,6 +58,9 @@ impl Codegen {
                         "PID{ .node_id = 0, .local_id = 0 }".to_string()
                     };
                 }
+                if let Some(renamed) = self.param_shadow_renames.get(&i.sym) {
+                    return renamed.clone();
+                }
                 if i.sym == "c" && !self.c_includes.is_empty() && !self.locals.contains_key("c") {
                     "__c_stdlib".to_string()
                 } else if i.sym == "this"
@@ -89,7 +92,7 @@ impl Codegen {
                     {
                         format!("ctx.{}", Self::escape_zig_ident(&i.sym))
                     } else {
-                        i.sym.clone()
+                        Self::escape_zig_ident(&i.sym)
                     };
                     if self.mut_borrow_loop_vars.contains(&i.sym) {
                         format!("({}.*)", base)

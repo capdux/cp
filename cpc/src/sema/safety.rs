@@ -116,6 +116,9 @@ impl Analyzer {
                     return Some(s.len());
                 }
                 Expr::Array(elements) => {
+                    if elements.is_empty() && !matches!(curr_ty, Type::FixedArray(..)) {
+                        return None;
+                    }
                     return Some(elements.len());
                 }
                 Expr::ArrayRepeat(_, count) => {

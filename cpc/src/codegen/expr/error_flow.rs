@@ -413,17 +413,21 @@ impl Codegen {
                 let blk_label = format!("blk_catch_{}", id);
                 let err_bind = err_ident
                     .as_ref()
-                    .map(|i| i.sym.clone())
+                    .map(|i| Self::escape_zig_ident(&i.sym))
                     .unwrap_or_else(|| format!("__ce_{}", id));
 
                 let old_vars = self.var_cp_types.clone();
                 let old_locals = self.locals.clone();
-                if let Some(Type::ResultType { err, .. }) = &inner_ty {
-                    if let Some(eid) = err_ident {
+                let old_block_locals = self.block_locals.clone();
+                if let Some(eid) = err_ident {
+                    self.block_locals.insert(eid.sym.clone());
+                    if let Some(Type::ResultType { err, .. }) = &inner_ty {
                         self.var_cp_types
                             .insert(eid.sym.clone(), self.error_type_to_cp_type(err));
                         self.locals
                             .insert(eid.sym.clone(), self.map_error_type(err));
+                    } else {
+                        self.locals.insert(eid.sym.clone(), "anyerror".to_string());
                     }
                 }
 
@@ -617,6 +621,7 @@ impl Codegen {
 
                 self.var_cp_types = old_vars;
                 self.locals = old_locals;
+                self.block_locals = old_block_locals;
 
                 let is_native_err = match &inner_ty {
                     Some(Type::ResultType { err, .. }) => {

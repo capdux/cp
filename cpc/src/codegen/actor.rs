@@ -835,7 +835,24 @@ impl Codegen {
                     self.locals.insert("self".to_string(), mapped_ty.clone());
                     "self".to_string()
                 } else {
-                    p.ident.sym.clone()
+                    let shadows_top_level = self.globals.contains(&p.ident.sym)
+                        || self.fn_sigs.contains_key(&p.ident.sym)
+                        || self.class_defs.contains_key(&p.ident.sym)
+                        || self.enum_defs.contains_key(&p.ident.sym)
+                        || self.trait_defs.contains_key(&p.ident.sym)
+                        || self.error_sets.contains_key(&p.ident.sym)
+                        || matches!(
+                            p.ident.sym.as_str(),
+                            "std" | "test" | "expect_eq" | "main" | "joinAll"
+                        );
+                    if shadows_top_level {
+                        let renamed = format!("_p_{}", p.ident.sym);
+                        self.param_shadow_renames
+                            .insert(p.ident.sym.clone(), renamed.clone());
+                        renamed
+                    } else {
+                        Self::escape_zig_ident(&p.ident.sym)
+                    }
                 };
                 let noalias_prefix = if p.is_noalias
                     || (fn_allows_noalias
@@ -1109,7 +1126,12 @@ impl Codegen {
                                 ))
                         });
                     if !is_used {
-                        self.writeln(&format!("_ = {};", emitted_name));
+                        let zig_emitted = self
+                            .param_shadow_renames
+                            .get(&p.ident.sym)
+                            .cloned()
+                            .unwrap_or_else(|| Self::escape_zig_ident(emitted_name));
+                        self.writeln(&format!("_ = {};", zig_emitted));
                     }
                     if p.is_move {
                         self.drop_flag_vars.insert(p.ident.sym.clone());
@@ -1154,6 +1176,7 @@ impl Codegen {
             for stmt in &func.body.body {
                 self.generate_stmt(stmt);
             }
+            self.param_shadow_renames.clear();
             if is_fn_arena {
                 self.arena_allocator_stack.pop();
             }

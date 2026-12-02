@@ -938,3 +938,9 @@ git status --porcelain cpc_dev/src
 1. **二进制编解码器必须用真实第三方权威解码器做像素/字节级端到端验证**：实现底层二进制编码器（如纯 CP RFC 6386 VP8 有损 WebP 编码器 `lib/image/webp_vp8.cp`）时，仅凭容器头 `probe` 无法发现比特流内部树编码漏位（如 `kf_ymode_tree` 缺少第 3 个 bit `putBit(0, 163)` 导致解码全黑）；通过真实 Chromium `<img>` + `<canvas>`（内置 `libwebp`）真机解码并校验还原 RGB 像素，单轮即精准定位并彻底闭环。
 2. **大文件（>2000 行）坚持独立子模块拆分 + 受控批处理单次写入**：新增独立功能块时优先拆出单向依赖子模块（如 `lib/image/webp_vp8.cp` 避免继续膨胀 1,999 行的 `webp.cp`，错误集由上游映射保持零循环依赖）；修改 3,800+ 行的 `locator.cp`/`page.cp` 非连续多点时，统一采用 `temp/batch_fix_*.py` 单次写入 + `git diff` 审查，消除多轮大文件编辑往返与卡顿。
 3. **跨会话根监听器关闭守卫与 `CLOCK_MONOTONIC` 墙钟超时铁律**：① 凡注册在共享根会话（`sessionId=""`）或页面会话的 CDP 回调（如 `onCdpTargetAttached` 等全部 `onCdp*` 监听器），首行必须统一加 `if (self.closed) return;`，杜绝已关闭页面劫持新页面 Worker 会话；② 所有带 `timeout_ms` 的轮询循环（如 `resolveActionPoint` 稳定性检测）必须基于 `CLOCK_MONOTONIC` 真实墙钟计时（严禁仅累加 `sleepMs` 忽略 CDP RTT），且稳定性二次复测跳过重复 `scrollIntoView` 并对 `ElementBox.equals` 给予 `<= 0.5px` 亚像素容差。
+
+
+### 6.27 第 26 轮 3 小时效率与 Token 审计固化（2026-12-03 05:31）
+1. **`cap from` 迁移验收严禁仅看 `cpc brief: PASS`（必须检视生成体无 `// [ts]` 整段回退）**：在修复 `cap from --ts` 阻断（如 `page.$$eval` 因 `$` 词法报错被解析自检静默回退为 `// TODO(cap-migrate): refine TS body` + `// [ts]`）时，单凭 `cpc brief: PASS` 会误判修复已生效；验收命令必须固定串联 `cat <out.cp> && cpc brief -n 8 <out.cp>`，一眼核实每条语句均已转为真实 CP 代码且无静默回退。
+2. **Zig 关键字与顶层遮蔽必须走统一 `escape_zig_ident` + 参数重命名（禁止局部硬编码白名单）**：代码生成中成员访问（`call.rs`/`control.rs`）、错误捕获（`error_flow.rs` 的 `catch |error|`）及函数形参（`actor.rs`）严禁仅硬编码 `"and" | "or" | "orelse"`，必须统一经 `Self::escape_zig_ident` 转义，且仅对 `locals`/`block_locals` 内的标识符做转义（保留顶层 `error.OutOfMemory` 语义），并对与顶层声明同名的同步函数形参自动映射 `_p_<name>`，一次根治 `req.continue()`、`res.error`、`catch |error|` 与形参遮蔽四类 Zig `ast-check` 批量失败。
+3. **语义层 + Zig `ast-check` 双轨闭环校验**：为迁移场景在 `sema` 放行常见 JS 全局符号（如 `Uint8Array`、`setTimeout`、`expect`、`beforeEach`）时，必须同步在 `cap from` 端为被引用且未声明的符号注入轻量 `const <Name> = {};` 占位并在 `sema` 允许调用空占位 `Object([])`，同时确保 `sync_cpc.sh release` 后台编译期间不空等、并行处理文档审计与非冲突检查，压缩端到端周转时间。
