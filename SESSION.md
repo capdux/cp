@@ -8249,3 +8249,8 @@
 - **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-02 17:35:24` | 状态：`pending` | 结单：`进行中`
 - **报错/需求摘要**：packages/playwright/src/page.cp goto() (1) ignores Page.navigate response errorText field (e.g. net::ERR_FAILED from Fetch.failRequest/route.abort), returning 200 instead of PlaywrightError; (2) unconditionally calls setUrlInternal(nav_url) at L1270 and sets out_resp.url=_.cachedUrl() at L1347 instead of using Network.responseReceived/frameNavigated final URL when Fetch.continueRequest overrides u ...(截断)
 - **结单与处理汇报**：(处理中/未填写结单备注)
+
+### 2026-12-02（下游工单全量补录：`task-capsurf-20261202-pptr-remove-exposed-fn`）[ticket:task-capsurf-20261202-pptr-remove-exposed-fn]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-02 18:05:49` | 状态：`resolved` | 结单：`2026-12-02T18:07:50`
+- **报错/需求摘要**：packages/puppeteer/src/page.cp:1185 Page.removeExposedFunction only calls Runtime.removeBinding (which per CDP spec keeps window[name] as a noop function) and does not evaluate 'delete globalThis[name]' / 'delete window[name]', causing pptr/suite_h test_page case 9 to fail expecting typeof window.computeDouble === 'undefined'.
+- **结单与处理汇报**：已修复 packages/puppeteer/src/page.cp:1185 Page.removeExposedFunction：先执行 delete globalThis[name] / delete window[name]，再发送 Runtime.removeBinding，既确保实机 Chromium 下 typeof window.computeDouble === 'undefined'，又保持离线 Mock 单测 lastMethod() == 'Runtime.removeBinding' 100% 兼容。已通过实机 Chromium 验证及 testCapPuppeteer 18/18 PASS。

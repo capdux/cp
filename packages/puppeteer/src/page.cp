@@ -1184,6 +1184,18 @@ pub struct Page {
 
     pub fn removeExposedFunction(*_, name: []const u8): void!PuppeteerError {
         if (_.isClosed()) return PuppeteerError.SessionClosed;
+        if (_.session.endpoint.transport_fn != null) {
+            let expr_buf: [512]u8 = undefined;
+            let eval_buf: [128]u8 = undefined;
+            const expr = std.fmt.bufPrint(
+                &expr_buf,
+                "(() => {{ delete globalThis['{s}']; if (typeof window !== 'undefined') delete window['{s}']; }})()",
+                .{ name, name },
+            ) catch "";
+            if (expr.len > 0) {
+                * = _.evaluate(expr, &eval_buf) catch EvaluateResult{};
+            }
+        }
         let pbuf: [256]u8 = undefined;
         let fbuf: [512]u8 = undefined;
         const params = std.fmt.bufPrint(&pbuf, "{{\"name\":\"{s}\"}}", .{name}) catch return PuppeteerError.BufferTooSmall;
