@@ -3096,7 +3096,9 @@ fn convert_promise_combinators(s: &str) -> String {
                                 && *p != "_"
                                 && p.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
                         });
-                    if let Some(pname) = clean_p {
+                    if body == "{}" || body.starts_with("void ") || body == "undefined" {
+                        out.push_str(" catch {}");
+                    } else if let Some(pname) = clean_p {
                         out.push_str(&format!(" catch |{}| {}", pname, body));
                     } else {
                         out.push_str(&format!(" catch {}", body));

@@ -644,6 +644,11 @@ impl Codegen {
                     {
                         return format!("(({exp}) catch null)");
                     }
+                    if err_ident.as_ref().map_or(false, |id| id.sym == "_") {
+                        return format!(
+                            "({blk_label}: {{ break :{blk_label} (({exp}) catch {{ {catch_arm_body} }}); }})"
+                        );
+                    }
                     return format!(
                         "({blk_label}: {{ break :{blk_label} (({exp}) catch |{err_bind}| {{ _ = &{err_bind}; {catch_arm_body} }}); }})"
                     );

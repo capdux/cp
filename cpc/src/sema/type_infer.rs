@@ -329,7 +329,18 @@ impl Analyzer {
                     || bin.op == BinaryOp::Eq
                 {
                     Ok(Type::Bool)
-                } else if bin.op == BinaryOp::LogicalOr || bin.op == BinaryOp::LogicalAnd {
+                } else if bin.op == BinaryOp::LogicalOr {
+                    if !matches!(right, Type::Bool)
+                        && matches!(
+                            left,
+                            Type::Any | Type::Unknown | Type::Optional(_) | Type::Ref(_)
+                        )
+                    {
+                        Ok(right)
+                    } else {
+                        Ok(Type::Bool)
+                    }
+                } else if bin.op == BinaryOp::LogicalAnd {
                     Ok(Type::Bool)
                 } else if bin.op == BinaryOp::Add && (left == Type::String || right == Type::String)
                 {

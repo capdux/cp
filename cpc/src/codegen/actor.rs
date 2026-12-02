@@ -1183,12 +1183,41 @@ impl Codegen {
                     self.generate_stmt(stmt);
                 }
             }
-            self.param_shadow_renames.clear();
             if is_fn_arena {
                 self.arena_allocator_stack.pop();
             }
             let body_str = self.current_case_content.clone();
             self.current_case_content.clear();
+            let body_code_str = body_str.as_str();
+            for p in &func.params {
+                if p.is_comptime
+                    || p.ident.sym == "_"
+                    || mutable_copy_params.contains(&p.ident.sym)
+                    || (self.is_class_method && (p.ident.sym == "this" || p.ident.sym == "self"))
+                {
+                    continue;
+                }
+                let emitted_name = if p.ident.sym == "this" { "self" } else { p.ident.sym.as_str() };
+                let zig_emitted = self
+                    .param_shadow_renames
+                    .get(&p.ident.sym)
+                    .cloned()
+                    .unwrap_or_else(|| Self::escape_zig_ident(emitted_name));
+                let already_discarded = !Self::block_contains_ident(&func.body, &p.ident.sym)
+                    && !Self::block_contains_ident(&func.body, emitted_name)
+                    && !self.last_use_map.contains_key(&p.ident.sym)
+                    && !self.last_use_map.contains_key(emitted_name)
+                    && !self.current_forward_params.iter().any(|s| s == &p.ident.sym || s == emitted_name)
+                    && !Self::code_contains_word(&zig_ret_ty, &p.ident.sym)
+                    && !Self::code_contains_word(&zig_ret_ty, emitted_name);
+                if !already_discarded
+                    && !Self::code_contains_word(body_code_str, &zig_emitted)
+                    && !Self::code_contains_word(&zig_ret_ty, &zig_emitted)
+                {
+                    self.writeln(&format!("_ = {};", zig_emitted));
+                }
+            }
+            self.param_shadow_renames.clear();
             self.output.push_buffer(&body_str);
             if let Some(Type::ResultType { ok, err }) = &func.return_type {
                 let err_str = self.map_error_type(err);
@@ -2110,7 +2139,7 @@ impl Codegen {
                                                     .unwrap_or_else(|| "[]const u8".to_string());
                                                 self.locals
                                                     .insert(ident.sym.clone(), t_str.clone());
-                                                writeln!(output, "    {}: {},", ident.sym, t_str)
+                                                writeln!(output, "    {}: {},", Self::escape_zig_ident(&ident.sym), t_str)
                                                     .unwrap();
                                             }
                                             Pattern::Rest(inner) => {
@@ -2168,7 +2197,7 @@ impl Codegen {
                                                     .unwrap_or_else(|| "[]const u8".to_string());
                                                 self.locals
                                                     .insert(ident.sym.clone(), t_str.clone());
-                                                writeln!(output, "    {}: {},", ident.sym, t_str)
+                                                writeln!(output, "    {}: {},", Self::escape_zig_ident(&ident.sym), t_str)
                                                     .unwrap();
                                             }
                                             Pattern::Rest(inner) => {
@@ -2226,7 +2255,7 @@ impl Codegen {
                                             Pattern::Ident(ident) => {
                                                 self.locals
                                                     .insert(ident.sym.clone(), t_str.clone());
-                                                writeln!(output, "    {}: {},", ident.sym, t_str)
+                                                writeln!(output, "    {}: {},", Self::escape_zig_ident(&ident.sym), t_str)
                                                     .unwrap();
                                             }
                                             Pattern::Rest(inner) => {
@@ -2356,7 +2385,7 @@ impl Codegen {
                                         }
                                     });
                                 self.locals.insert(ident.sym.clone(), t_str.clone());
-                                writeln!(output, "    {}: {},", ident.sym, t_str).unwrap();
+                                writeln!(output, "    {}: {},", Self::escape_zig_ident(&ident.sym), t_str).unwrap();
                             }
                         }
                         _ => {}
