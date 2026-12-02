@@ -5308,11 +5308,58 @@ struct SwitchState {
 // Main Entry Point
 // ============================================================================
 
+/// Mask contiguous non-ASCII UTF-8 byte runs into ASCII-safe tokens (`__CPUTF8_<N>__`)
+/// so byte-level TS scanners never corrupt multibyte UTF-8 characters or panic on char boundaries.
+pub(crate) fn mask_non_ascii_utf8(s: &str) -> (String, Vec<String>) {
+    if s.is_ascii() {
+        return (s.to_string(), Vec::new());
+    }
+    let mut out = String::with_capacity(s.len());
+    let mut runs: Vec<String> = Vec::new();
+    let mut chars = s.char_indices().peekable();
+    while let Some((start, ch)) = chars.next() {
+        if ch.is_ascii() {
+            out.push(ch);
+        } else {
+            let mut end = start + ch.len_utf8();
+            while let Some(&(next_idx, next_ch)) = chars.peek() {
+                if !next_ch.is_ascii() {
+                    end = next_idx + next_ch.len_utf8();
+                    chars.next();
+                } else {
+                    break;
+                }
+            }
+            let idx = runs.len();
+            runs.push(s[start..end].to_string());
+            out.push_str(&format!("__CPUTF8_{}__", idx));
+        }
+    }
+    (out, runs)
+}
+
+/// Restore `__CPUTF8_<N>__` placeholders back to their original UTF-8 text.
+pub(crate) fn unmask_non_ascii_utf8(s: &str, runs: &[String]) -> String {
+    if runs.is_empty() || !s.contains("__CPUTF8_") {
+        return s.to_string();
+    }
+    let mut out = s.to_string();
+    for (idx, orig) in runs.iter().enumerate() {
+        let token = format!("__CPUTF8_{}__", idx);
+        if out.contains(&token) {
+            out = out.replace(&token, orig);
+        }
+    }
+    out
+}
+
 pub fn transpile_ts_to_cp(
     source: &str,
     rel_path: &str,
     dep_map: &HashMap<String, DepTier>,
 ) -> TranspileResult {
+    let (masked_source, utf8_runs) = mask_non_ascii_utf8(source);
+    let source = masked_source.as_str();
     let mut out = String::with_capacity(source.len() + 512);
     let mut todo_count: usize = 0;
     let mut opt_notes: Vec<String> = Vec::new();
@@ -6479,7 +6526,7 @@ pub fn transpile_ts_to_cp(
                 if b == b'\'' { in_sq = true; k += 1; continue; }
                 if b == b'"' { in_dq = true; k += 1; continue; }
                 if b == b'`' { in_bt = true; k += 1; continue; }
-                if conv[k..].starts_with("throw ") {
+                if bytes[k..].starts_with(b"throw ") {
                     let prev_ok = k == 0 || matches!(bytes[k - 1], b' ' | b'\t' | b')' | b'{' | b';');
                     if prev_ok {
                         found_pos = Some(k);
@@ -6698,6 +6745,20 @@ pub fn transpile_ts_to_cp(
         "encodeURI",
         "decodeURI",
         "Promise",
+        "Array",
+        "Object",
+        "Math",
+        "Number",
+        "Map",
+        "Set",
+        "WeakMap",
+        "WeakSet",
+        "Symbol",
+        "Proxy",
+        "parseInt",
+        "parseFloat",
+        "isNaN",
+        "isFinite",
         "Uint8Array",
         "Int8Array",
         "Uint16Array",
@@ -6714,8 +6775,6 @@ pub fn transpile_ts_to_cp(
         "TextEncoder",
         "TextDecoder",
         "AbortController",
-        "RegExp",
-        "JSON",
         "Date",
         "fetch",
         "process",
@@ -6772,7 +6831,7 @@ pub fn transpile_ts_to_cp(
                 if b == b'\'' { in_sq = true; k += 1; continue; }
                 if b == b'"' { in_dq = true; k += 1; continue; }
                 if b == b'`' { in_bt = true; k += 1; continue; }
-                if code[k..].starts_with(g) {
+                if bytes[k..].starts_with(g.as_bytes()) {
                     let prev_ok = k == 0
                         || (!(bytes[k - 1].is_ascii_alphanumeric() || bytes[k - 1] == b'_')
                             && bytes[k - 1] != b'.'
@@ -6801,6 +6860,7 @@ pub fn transpile_ts_to_cp(
         }
     }
 
+    let out = unmask_non_ascii_utf8(&out, &utf8_runs);
     TranspileResult {
         cp_code: out,
         todo_count,

@@ -397,6 +397,7 @@ impl ModuleFeatures {
                         self.needs_iter_helpers = true;
                     }
                 }
+                self.scan_pat(&for_stmt.pat);
                 self.scan_expr(&for_stmt.expr);
                 self.scan_stmt(&for_stmt.body);
             }

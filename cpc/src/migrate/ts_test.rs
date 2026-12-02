@@ -387,7 +387,14 @@ fn normalize_test_call_line(line: &str) -> String {
         || trimmed.starts_with("test.use(")
         || trimmed.starts_with("test.info(")
         || ((trimmed.starts_with("it.skip(") || trimmed.starts_with("test.skip("))
-            && !trimmed.contains("=>"));
+            && {
+                let after = trimmed
+                    .split_once('(')
+                    .map(|(_, r)| r.trim_start())
+                    .unwrap_or("");
+                !(after.starts_with('"') || after.starts_with('\'') || after.starts_with('`'))
+                    || !trimmed.contains("=>")
+            });
     if is_modifier_call {
         return format!("{}// [cap-migrate] {}", indent, trimmed);
     }
@@ -903,6 +910,8 @@ fn wrap_top_level_tests_in_main(code: &str) -> String {
 
 /// Full TS test lowering pipeline applied to transpiled CP output before parser self-check.
 pub fn lower_ts_test_to_cap_test(cp_code: &str) -> String {
+    let (masked_input, utf8_runs) = crate::migrate::ts::mask_non_ascii_utf8(cp_code);
+    let cp_code = masked_input.as_str();
     let mut out_lines: Vec<String> = Vec::new();
     let mut emitted_cap_test_import = false;
     let mut brace_depth = 0i32;
@@ -1009,5 +1018,6 @@ pub fn lower_ts_test_to_cap_test(cp_code: &str) -> String {
     }
 
     // 4. Wrap top-level `test(...)` statements into `fn main() { ... }`
-    wrap_top_level_tests_in_main(&joined)
+    let wrapped = wrap_top_level_tests_in_main(&joined);
+    crate::migrate::ts::unmask_non_ascii_utf8(&wrapped, &utf8_runs)
 }
