@@ -8219,3 +8219,13 @@
 - **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-02 17:11:36` | 状态：`pending` | 结单：`进行中`
 - **报错/需求摘要**：cap:pw Locator.resolveActionPoint (locator.cp:1579-1587) 当 opts.force==true 时将 vis_js 置空跳过了非零 bounding box 校验，导致 force-click <input type=hidden> 未按 ActionabilityEngine.buildCheckScriptWithForce 返回 Timeout(Element is not visible)
 - **结单与处理汇报**：(处理中/未填写结单备注)
+
+### 2026-12-02（下游工单全量补录：`task-capsurf-20261202-pw-fallback-double-dispatch`）[ticket:task-capsurf-20261202-pw-fallback-double-dispatch]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-02 17:14:00` | 状态：`resolved` | 结单：`2026-12-02T17:16:07`
+- **报错/需求摘要**：packages/playwright/src/page.cp:1200 Page.goto() dispatches _.dispatchRoute(&rt) locally even when _.fetch_enabled is true, and then CDP Fetch.requestPaused triggers onFetchRequestPaused() -> _.dispatchRoute(&rt) a second time, causing fallback chains to execute twice (e.g. '321321' instead of '321')
+- **结单与处理汇报**：已修复 packages/playwright/src/page.cp:1200 Page.goto() 重复分发 route 问题：改为仅在 !(_.fetch_enabled && _.endpoint.transport_fn != null) 时执行本地 dispatchRoute，live Chromium 开启 CDP Fetch.enable 后完全交由 Fetch.requestPaused -> onFetchRequestPaused() 单次分发，避免 fallback 链执行两次（'321321' -> '321'），同时保持离线 Mock 单测 100% 兼容。已通过实机 Chromium 验证及 testCapPlaywright 24/24 PASS。
+
+### 2026-12-02（下游工单全量补录：`task-capsurf-20261202-pw-scroll-nested-display-none`）[ticket:task-capsurf-20261202-pw-scroll-nested-display-none]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-02 17:15:22` | 状态：`pending` | 结单：`进行中`
+- **报错/需求摘要**：packages/playwright/src/locator.cp:2576 scrollIntoViewIfNeededWithTimeout only checks getComputedStyle(el).display==='none' on the element itself, not ancestor elements; for <span style='display:none'><div>Hello</div></span> it returns 'OK' immediately instead of waiting for the ancestor to become visible
+- **结单与处理汇报**：(处理中/未填写结单备注)

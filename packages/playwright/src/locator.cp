@@ -1579,7 +1579,7 @@ pub struct Locator {
         const vis_js: []const u8 = if (!opts.force)
             "const st = getComputedStyle(el); if (!st || st.visibility === 'hidden' || st.visibility === 'collapse' || st.display === 'none') return 'NOT_VISIBLE'; for (let p = el.parentElement; p; p = p.parentElement) { if (p.tagName === 'DETAILS' && !p.open) { const fs = Array.from(p.children).find(c => c.tagName === 'SUMMARY'); if (!fs || (el !== fs && !fs.contains(el))) return 'NOT_VISIBLE'; } } const r0 = el.getBoundingClientRect(); if (r0.width <= 0 || r0.height <= 0) return 'NOT_VISIBLE';"
         else
-            "";
+            "const r0 = el.getBoundingClientRect(); if (r0.width <= 0 || r0.height <= 0) return 'NOT_VISIBLE';";
 
         const probe_js = std.fmt.bufPrint(
             &probe_buf,

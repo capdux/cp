@@ -1197,7 +1197,7 @@ pub struct Page {
         if (target_url.len == 0) return PlaywrightError.InvalidUrl;
 
         let nav_url: []const u8 = target_url;
-        if (_.routes.items.len > 0) {
+        if (_.routes.items.len > 0 && !(_.fetch_enabled && _.endpoint.transport_fn != null)) {
             let rt = Route{
                 request: Request{
                     url: target_url,
