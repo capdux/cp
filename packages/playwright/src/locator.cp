@@ -988,13 +988,46 @@ pub struct SelectorCompiler {
                 appendRaw(out_buf, pos, "a=a.filter(e=>{if(e.getAttribute('aria-hidden')==='true')return false;const st=getComputedStyle(e);return st.display!=='none'&&st.visibility!=='hidden';});")?;
             }
             if (want_name.len > 0) {
-                appendRaw(out_buf, pos, "const wn='")?;
-                appendRaw(out_buf, pos, esc_name)?;
-                appendRaw(out_buf, pos, "'.replace(/\\s+/g,' ').trim();const doc=r.ownerDocument||r;a=a.filter(e=>{let lbl=e.getAttribute('aria-label')||'';if(!lbl&&e.hasAttribute('aria-labelledby')){lbl=(e.getAttribute('aria-labelledby')||'').trim().split(/\\s+/).map(id=>{const ref=doc.getElementById(id);return ref?(ref.textContent||''):'';}).join(' ');}const acc=(lbl||e.textContent||e.value||e.getAttribute('alt')||e.getAttribute('title')||'').replace(/\\s+/g,' ').trim();return ")?;
-                if (name_exact) {
-                    appendRaw(out_buf, pos, "acc===wn;});")?;
+                const cand_name = trimAscii(want_name);
+                let is_name_rx = false;
+                let rx_pat: []const u8 = "";
+                let rx_flags: []const u8 = "";
+                if (cand_name.len >= 2 && cand_name[0] == '/') {
+                    if (last_slash := std.mem.lastIndexOfScalar(u8, cand_name, '/')) {
+                        if (last_slash > 0) {
+                            const fl = cand_name[last_slash + 1 ..];
+                            let flags_ok = true;
+                            for (fc of fl) {
+                                if (fc != 'i' && fc != 'g' && fc != 'm' && fc != 's' && fc != 'u' && fc != 'y' && fc != 'd' && fc != 'v') {
+                                    flags_ok = false;
+                                    break;
+                                }
+                            }
+                            if (flags_ok) {
+                                is_name_rx = true;
+                                rx_pat = cand_name[1..last_slash];
+                                rx_flags = fl;
+                            }
+                        }
+                    }
+                }
+                if (is_name_rx) {
+                    let rx_esc_buf: [512]u8 = undefined;
+                    const esc_pat = escapeJsSingleQuoted(rx_pat, &rx_esc_buf)?;
+                    appendRaw(out_buf, pos, "const wrx=new RegExp('")?;
+                    appendRaw(out_buf, pos, esc_pat)?;
+                    appendRaw(out_buf, pos, "','")?;
+                    appendRaw(out_buf, pos, rx_flags)?;
+                    appendRaw(out_buf, pos, "');const doc=r.ownerDocument||r;a=a.filter(e=>{let lbl=e.getAttribute('aria-label')||'';if(!lbl&&e.hasAttribute('aria-labelledby')){lbl=(e.getAttribute('aria-labelledby')||'').trim().split(/\\s+/).map(id=>{const ref=doc.getElementById(id);return ref?(ref.textContent||''):'';}).join(' ');}const acc=(lbl||e.textContent||e.value||e.getAttribute('alt')||e.getAttribute('title')||'').replace(/\\s+/g,' ').trim();return wrx.test(acc);});")?;
                 } else {
-                    appendRaw(out_buf, pos, "acc.toLowerCase().includes(wn.toLowerCase());});")?;
+                    appendRaw(out_buf, pos, "const wn='")?;
+                    appendRaw(out_buf, pos, esc_name)?;
+                    appendRaw(out_buf, pos, "'.replace(/\\s+/g,' ').trim();const doc=r.ownerDocument||r;a=a.filter(e=>{let lbl=e.getAttribute('aria-label')||'';if(!lbl&&e.hasAttribute('aria-labelledby')){lbl=(e.getAttribute('aria-labelledby')||'').trim().split(/\\s+/).map(id=>{const ref=doc.getElementById(id);return ref?(ref.textContent||''):'';}).join(' ');}const acc=(lbl||e.textContent||e.value||e.getAttribute('alt')||e.getAttribute('title')||'').replace(/\\s+/g,' ').trim();return ")?;
+                    if (name_exact) {
+                        appendRaw(out_buf, pos, "acc===wn;});")?;
+                    } else {
+                        appendRaw(out_buf, pos, "acc.toLowerCase().includes(wn.toLowerCase());});")?;
+                    }
                 }
             }
             if (want_desc.len > 0) {

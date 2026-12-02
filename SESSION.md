@@ -8279,3 +8279,18 @@
 - **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-02 18:36:49` | 状态：`resolved` | 结单：`2026-12-02T18:38:45`
 - **报错/需求摘要**：packages/playwright/src/page.cp does not handle Target.detachedFromTarget or clear workers_list upon main-frame navigation, causing pw/batch17 workers 'should clear upon navigation' to still see old workers after page.goto().
 - **结单与处理汇报**：已修复 packages/playwright/src/page.cp：新增 onCdpTargetDetached 并在 ensurePageEventListeners() 订阅 Target.detachedFromTarget（移除对应 session_id/target_id 的 worker 并 emit 'workerclosed'），同时在 Page.goto() 导航前及 onCdpFrameNavigated 主 frame 导航时清空 workers_list。已通过实机 Chromium goto() 清空与 worker.terminate() 卸载双场景验证及 testCapPlaywright 24/24 PASS。
+
+### 2026-12-02（下游工单全量补录：`task-capsurf-20261202-pw-selector-role-eval`）[ticket:task-capsurf-20261202-pw-selector-role-eval]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-02 18:43:49` | 状态：`resolved` | 结单：`2026-12-02T18:47:47`
+- **报错/需求摘要**：packages/playwright/src 两项缺陷：(1) page.cp:1857 Page.evalOnSelector() 调 loc.evaluate() 触发 enforceStrict()，在 deep-shadow 多匹配选择器(' css = div >>css=div>>css   = span  ' 匹配3个span)下报 strict mode violation，Playwright  应为非严格模式取首个元素；(2) locator.cp:990 internal:role= 处理 [name=...] 未识别 /pattern/flags 正则，将 name:'/let\'s/i' 当字面子串匹配导致 batch20 locator_query 失败。
+- **结单与处理汇报**：已修复 packages/playwright/src 两项问题: (1) page.cp:1858 Page.evalOnSelector() 改为调用 _.locator(selector).first().evaluate(...)，按 Playwright $eval 非严格模式取首个元素，不再对多匹配选择器报 strict violation；(2) locator.cp:990 internal:role= [name=...] 新增识别 /pattern/flags 正则（如 name: "/let's/i"），通过 RegExp.test(acc) 匹配。已通过实机 Chromium 2/2 验证及 testCapPlaywright 24/24 PASS。
+
+### 2026-12-02（下游工单全量补录：`task-capsurf-20261202-pw-handle-checked-handler`）[ticket:task-capsurf-20261202-pw-handle-checked-handler]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-02 18:43:49` | 状态：`resolved` | 结单：`2026-12-02T18:47:47`
+- **报错/需求摘要**：packages/playwright/src 三项缺陷：(1) js_handle.cp:515 ElementHandle.innerText 在 typeof el.innerText !== 'string' 时错误回退到 el.textContent，导致 <svg> 不抛错（应同 locator.cp:2224 抛错）；(2) page.cp:2132 Page.isChecked 与 frames.cp:736 Frame.isChecked 直接返回 Boolean(el && el.checked) 未校验元素类型，导致 isChecked('div') 返回 false 而非抛错（应委托 locator.isChecked() 或同 js_handle.cp:550 校验）；(3) page.cp:3237 Page.addLocatorHandlerWithOptio ...(截断)
+- **结单与处理汇报**：已修复 packages/playwright/src 三项问题: (1) js_handle.cp:514 ElementHandle.innerText 在 typeof el.innerText !== 'string' (<svg> 等) 时抛错，不再回退 textContent；(2) page.cp:2133 Page.isChecked 与 frames.cp:736 Frame.isChecked 补齐 checkbox/radio/option/aria-checked 元素类型校验与 exceptionDetails 检查，对 <div> 抛错；(3) page.cp:187,3238,3258 LocatorHandlerEntry 新增 remaining_times，addLocatorHandlerWithOptions 保留 opts.times 并在 runLocatorHandlers 触发递减至 0 后自动移除。已通过实机 Chromium 3/3 验证及 testCapPlaywright 24/24 PASS。
+
+### 2026-12-02（下游工单全量补录：`task-capsurf-20261202-pw-eval-handles`）[ticket:task-capsurf-20261202-pw-eval-handles]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-02 18:47:46` | 状态：`pending` | 结单：`进行中`
+- **报错/需求摘要**：packages/playwright/src/page.cp:1790-1834 Page.evaluateWithHandles() 两项缺陷：(1) handles.len==1 或 obj_id.len>0 时直接返回原始 CDP JSON（含 {"result":...}），未解包 result.value（导致 page_evaluate_handle 4 项 FAIL）；(2) 全 primitive handles（obj_id.len==0）时回退到 _.evaluate(expression) 完全丢弃参数。
+- **结单与处理汇报**：(处理中/未填写结单备注)

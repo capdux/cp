@@ -734,7 +734,10 @@ pub struct Frame {
     }
 
     pub fn isChecked(*_, selector: []const u8): bool!PlaywrightError {
-        const res = _.evalSelectorAction(selector, "return Boolean(el && el.checked);")?;
+        const res = _.evalSelectorAction(selector, "if (!el || el.nodeType !== 1) throw new Error('Not an element'); const tag = (el.tagName || '').toUpperCase(); const tp = (el.type || '').toLowerCase(); if (tag === 'INPUT' && (tp === 'checkbox' || tp === 'radio')) return Boolean(el.checked); if (tag === 'OPTION') return Boolean(el.selected); const aria = el.getAttribute && el.getAttribute('aria-checked'); if (aria === 'true' || aria === 'false' || aria === 'mixed') return aria === 'true'; const role = ((el.getAttribute && el.getAttribute('role')) || '').toLowerCase(); if (role === 'checkbox' || role === 'radio' || role === 'switch' || role === 'menuitemcheckbox' || role === 'menuitemradio' || role === 'option' || role === 'treeitem') return aria === 'true'; throw new Error('Not a checkbox or radio button');")?;
+        if (CdpFrameScanner.extractTopLevelField(res, "exceptionDetails", false) != null) {
+            return PlaywrightError.ProtocolError;
+        }
         return Frame.extractEvalBool(res, false);
     }
 

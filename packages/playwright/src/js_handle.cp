@@ -512,7 +512,7 @@ pub struct ElementHandle {
     }
 
     pub fn innerText(alloc: std.mem.Allocator): ([]u8)!PlaywrightError {
-        return _.handle.evaluate(alloc, "el => (el && typeof el.innerText === 'string') ? el.innerText : (el && el.textContent ? el.textContent : '')");
+        return _.handle.evaluate(alloc, "el => { if (!el) throw new Error('Element not found'); if (typeof el.innerText !== 'string') throw new Error('Node is not an HTMLElement'); return el.innerText; }");
     }
 
     pub fn innerHTML(alloc: std.mem.Allocator): ([]u8)!PlaywrightError {

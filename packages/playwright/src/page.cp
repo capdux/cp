@@ -184,6 +184,7 @@ pub struct LocatorHandlerEntry {
     pub selector: []const u8 = "",
     pub handler: LocatorHandlerFn = undefined,
     pub ctx: usize = 0,
+    pub remaining_times: u32 = 0,
 }
 
 pub struct InitScriptOptions {
@@ -1856,7 +1857,7 @@ pub struct Page {
 
     pub fn evalOnSelector(*_, alloc: std.mem.Allocator, selector: []const u8, expression: []const u8): ([]u8)!PlaywrightError {
         if (_.closed) return PlaywrightError.PageClosed;
-        const loc = _.locator(selector);
+        const loc = _.locator(selector).first();
         return loc.evaluate(alloc, expression);
     }
 
@@ -2130,7 +2131,10 @@ pub struct Page {
     }
 
     pub fn isChecked(*_, selector: []const u8): bool!PlaywrightError {
-        const res = _.evalSelectorAction(selector, "return Boolean(el && el.checked);")?;
+        const res = _.evalSelectorAction(selector, "if (!el || el.nodeType !== 1) throw new Error('Not an element'); const tag = (el.tagName || '').toUpperCase(); const tp = (el.type || '').toLowerCase(); if (tag === 'INPUT' && (tp === 'checkbox' || tp === 'radio')) return Boolean(el.checked); if (tag === 'OPTION') return Boolean(el.selected); const aria = el.getAttribute && el.getAttribute('aria-checked'); if (aria === 'true' || aria === 'false' || aria === 'mixed') return aria === 'true'; const role = ((el.getAttribute && el.getAttribute('role')) || '').toLowerCase(); if (role === 'checkbox' || role === 'radio' || role === 'switch' || role === 'menuitemcheckbox' || role === 'menuitemradio' || role === 'option' || role === 'treeitem') return aria === 'true'; throw new Error('Not a checkbox or radio button');")?;
+        if (CdpFrameScanner.extractTopLevelField(res, "exceptionDetails", false) != null) {
+            return PlaywrightError.ProtocolError;
+        }
         return Page.extractEvalBool(res, false);
     }
 
@@ -3235,8 +3239,14 @@ pub struct Page {
     }
 
     pub fn addLocatorHandlerWithOptions(*_, loc: Locator, handler: LocatorHandlerFn, ctx: usize, opts: AddLocatorHandlerOptions): void!PlaywrightError {
-        * = opts;
-        return _.addLocatorHandler(loc, handler, ctx);
+        if (_.closed) return PlaywrightError.PageClosed;
+        const sel_copy = _.intern(loc.selector())?;
+        _.locator_handlers.append(_.allocator, LocatorHandlerEntry{
+            selector: sel_copy,
+            handler: handler,
+            ctx: ctx,
+            remaining_times: opts.times,
+        }) catch return PlaywrightError.OutOfMemory;
     }
 
     pub fn removeLocatorHandler(*_, loc: Locator) {
@@ -3258,13 +3268,24 @@ pub struct Page {
     pub fn runLocatorHandlers(*_): usize {
         if (_.closed) return 0;
         let triggered: usize = 0;
-        for (entry of _.locator_handlers.items) {
+        let i: usize = 0;
+        while (i < _.locator_handlers.items.len) {
+            const entry = _.locator_handlers.items[i];
             let loc = _.locator(entry.selector);
             const cnt = loc.count() catch 0;
             if (cnt > 0) {
                 entry.handler(entry.ctx, &loc);
                 triggered += 1;
+                if (entry.remaining_times > 0) {
+                    if (entry.remaining_times <= 1) {
+                        * = _.locator_handlers.orderedRemove(i);
+                        continue;
+                    } else {
+                        _.locator_handlers.items[i].remaining_times -= 1;
+                    }
+                }
             }
+            i += 1;
         }
         return triggered;
     }
