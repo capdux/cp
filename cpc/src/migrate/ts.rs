@@ -3150,6 +3150,121 @@ fn convert_promise_combinators(s: &str) -> String {
 /// `.waitForFunction(...)`, `.addInitScript(...)`, `.$eval(sel, el => ...)`, `.$$eval(sel, els => ...)`
 /// into double-quoted JS expression strings so browser globals (`document`, `window`, etc.) are not
 /// treated as undeclared CP symbols.
+/// Rewrite Playwright `$`-prefixed member methods (`page.$eval`, `page.$$eval`, `page.$`, `page.$$`)
+/// into their canonical CP equivalents outside string literals and comments, because `$` is a
+/// standalone token in CP rather than an identifier character.
+fn rewrite_playwright_dollar_methods(s: &str) -> String {
+    if !s.contains(".$") {
+        return s.to_string();
+    }
+    let bytes = s.as_bytes();
+    let len = bytes.len();
+    let mut out = String::with_capacity(len + 32);
+    let mut i = 0;
+    let mut in_single = false;
+    let mut in_double = false;
+    let mut in_template = false;
+    let mut in_line_comment = false;
+    let mut in_block_comment = false;
+
+    while i < len {
+        let b = bytes[i];
+        if in_line_comment {
+            let ch = s[i..].chars().next().unwrap();
+            out.push(ch);
+            if ch == '\n' {
+                in_line_comment = false;
+            }
+            i += ch.len_utf8();
+            continue;
+        }
+        if in_block_comment {
+            if b == b'*' && i + 1 < len && bytes[i + 1] == b'/' {
+                out.push_str("*/");
+                in_block_comment = false;
+                i += 2;
+            } else {
+                let ch = s[i..].chars().next().unwrap();
+                out.push(ch);
+                i += ch.len_utf8();
+            }
+            continue;
+        }
+        if in_single || in_double || in_template {
+            if b == b'\\' && i + 1 < len {
+                let ch = s[i + 1..].chars().next().unwrap();
+                out.push('\\');
+                out.push(ch);
+                i += 1 + ch.len_utf8();
+                continue;
+            }
+            if (in_single && b == b'\'') || (in_double && b == b'"') || (in_template && b == b'`') {
+                in_single = false;
+                in_double = false;
+                in_template = false;
+            }
+            let ch = s[i..].chars().next().unwrap();
+            out.push(ch);
+            i += ch.len_utf8();
+            continue;
+        }
+        if b == b'/' && i + 1 < len && bytes[i + 1] == b'/' {
+            out.push_str("//");
+            in_line_comment = true;
+            i += 2;
+            continue;
+        }
+        if b == b'/' && i + 1 < len && bytes[i + 1] == b'*' {
+            out.push_str("/*");
+            in_block_comment = true;
+            i += 2;
+            continue;
+        }
+        if b == b'\'' {
+            in_single = true;
+            out.push('\'');
+            i += 1;
+            continue;
+        }
+        if b == b'"' {
+            in_double = true;
+            out.push('"');
+            i += 1;
+            continue;
+        }
+        if b == b'`' {
+            in_template = true;
+            out.push('`');
+            i += 1;
+            continue;
+        }
+        if b == b'.' && i + 1 < len && bytes[i + 1] == b'$' {
+            let rest = &s[i..];
+            if rest.starts_with(".$$eval(") {
+                out.push_str(".evalOnSelectorAll(");
+                i += 8;
+                continue;
+            } else if rest.starts_with(".$eval(") {
+                out.push_str(".evalOnSelector(");
+                i += 7;
+                continue;
+            } else if rest.starts_with(".$$(") {
+                out.push_str(".querySelectorAll(");
+                i += 4;
+                continue;
+            } else if rest.starts_with(".$(") {
+                out.push_str(".querySelector(");
+                i += 3;
+                continue;
+            }
+        }
+        let ch = s[i..].chars().next().unwrap();
+        out.push(ch);
+        i += ch.len_utf8();
+    }
+    out
+}
+
 fn stringify_browser_eval_callbacks(s: &str) -> String {
     const METHODS: &[(&str, usize)] = &[
         (".evaluate(", 0),
@@ -3295,7 +3410,7 @@ fn stringify_browser_eval_callbacks(s: &str) -> String {
 
 /// Apply core TS -> CP expression & statement rewrites on a single line.
 fn convert_ts_expr(raw: &str, todo_count: &mut usize) -> String {
-    let pre = stringify_browser_eval_callbacks(raw);
+    let pre = rewrite_playwright_dollar_methods(&stringify_browser_eval_callbacks(raw));
     // Sanitize regex literals BEFORE single-quote conversion so regexes containing `'` or `` ` ``
     // do not corrupt string literal scanning!
     let mut s = sanitize_regex_literals(&pre, todo_count);
@@ -3592,10 +3707,28 @@ fn has_unclosed_symbol_call(s: &str) -> bool {
     false
 }
 
+/// Check whether `eval(` appears as a standalone call (not `page.$eval(`, `page.$$eval(`, `obj.eval(`).
+fn contains_standalone_eval_call(s: &str) -> bool {
+    let bytes = s.as_bytes();
+    let mut from = 0;
+    while let Some(pos) = s[from..].find("eval(") {
+        let abs = from + pos;
+        let prev_is_ident_or_dot = abs > 0 && {
+            let b = bytes[abs - 1];
+            b.is_ascii_alphanumeric() || b == b'_' || b == b'$' || b == b'.'
+        };
+        if !prev_is_ident_or_dot {
+            return true;
+        }
+        from = abs + 5;
+    }
+    false
+}
+
 /// Detect whether a TS statement uses dynamic metaprogramming that cannot map to CP.
 fn is_dynamic_metaprogramming(trimmed: &str) -> bool {
     trimmed.contains("new Function(")
-        || trimmed.contains("eval(")
+        || contains_standalone_eval_call(trimmed)
         || trimmed.contains("Object.defineProperty(")
         || trimmed.contains("Object.defineProperties(")
         || trimmed.contains("Reflect.")
@@ -5197,7 +5330,7 @@ pub fn transpile_ts_to_cp(
         rel_path
     ));
 
-    let pre_eval_source = stringify_browser_eval_callbacks(source);
+    let pre_eval_source = rewrite_playwright_dollar_methods(&stringify_browser_eval_callbacks(source));
     let lines: Vec<&str> = pre_eval_source.lines().collect();
     let total = lines.len();
     let mut i = 0;
@@ -6201,6 +6334,18 @@ pub fn transpile_ts_to_cp(
                 "{}// TODO(cap-migrate): dynamic TS metaprogramming not supported in CP: {}\n",
                 indent, trimmed
             ));
+            for kw in &["const ", "let ", "var "] {
+                if let Some(rest) = trimmed.strip_prefix(kw) {
+                    let vname: String = rest
+                        .chars()
+                        .take_while(|ch| ch.is_ascii_alphanumeric() || *ch == '_' || *ch == '$')
+                        .collect();
+                    if !vname.is_empty() && vname != "_" {
+                        out.push_str(&format!("{}let {} = {{}};\n", indent, vname));
+                    }
+                    break;
+                }
+            }
             i += 1;
             continue;
         }
@@ -6298,7 +6443,10 @@ pub fn transpile_ts_to_cp(
         }
 
         let prev_paren_depth = paren_depth;
-        let conv = convert_ts_expr(&stmt_src, &mut todo_count);
+        let mut conv = convert_ts_expr(&stmt_src, &mut todo_count);
+        if brace_depth == 0 && conv.contains("await") {
+            conv = crate::migrate::ts_test::strip_await_keyword(&conv);
+        }
         let (dp, db) = count_parens_brackets(&conv);
         paren_depth = (paren_depth + dp).max(0);
         bracket_depth = (bracket_depth + db).max(0);

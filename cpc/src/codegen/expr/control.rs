@@ -393,11 +393,7 @@ impl Codegen {
                 let is_guard = obj_ty.contains("LockGuard(")
                     || obj_ty.contains("ReadGuard(")
                     || obj_ty.contains("WriteGuard(");
-                let safe_prop = if matches!(prop, "and" | "or" | "orelse") {
-                    format!("@\"{}\"", prop)
-                } else {
-                    prop.to_string()
-                };
+                let safe_prop = Self::escape_zig_ident(prop);
                 if is_guard && prop != "release" && prop != "unlock" {
                     return if obj_ty.starts_with('?') {
                         format!("({}).?.data.{}", obj, safe_prop)

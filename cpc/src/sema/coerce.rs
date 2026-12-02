@@ -1403,7 +1403,7 @@ impl Analyzer {
                             ))
                         }
                     };
-                    if elements.len() != element_types.len() {
+                    if elements.len() > element_types.len() {
                         return Err(SemaError::TypeMismatch(
                             Type::Tuple(vec![]),
                             Type::Tuple(element_types),

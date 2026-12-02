@@ -1226,12 +1226,7 @@ impl Codegen {
                                     }
                                 }
 
-                                let prop_name =
-                                    if matches!(mem.prop.sym.as_str(), "and" | "or" | "orelse") {
-                                        format!("@\"{}\"", mem.prop.sym)
-                                    } else {
-                                        mem.prop.sym.clone()
-                                    };
+                                let prop_name = Self::escape_zig_ident(&mem.prop.sym);
                                 let is_explicit_dtor = mem.prop.sym == "__cp_deinit"
                                     || mem.prop.sym == "__cp_errdeinit";
                                 let call_res = if target_recv_mode == ReceiverMode::Move {

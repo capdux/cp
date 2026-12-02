@@ -173,7 +173,7 @@ fn is_test_framework_import_line(trimmed: &str) -> bool {
 }
 
 /// Remove standalone `await ` keywords outside of string literals and `//` comments.
-fn strip_await_keyword(line: &str) -> String {
+pub(crate) fn strip_await_keyword(line: &str) -> String {
     if !line.contains("await") {
         return line.to_string();
     }
@@ -488,39 +488,80 @@ fn normalize_test_call_line(line: &str) -> String {
         if let Some(close_p) = find_matching_delim(cb, 0, b'(', b')') {
             let param_inner = cb[1..close_p].trim();
             let mut fixture_names: Vec<String> = Vec::new();
-            if param_inner.starts_with('{') {
-                if let Some(cb_end) = find_matching_delim(param_inner, 0, b'{', b'}') {
-                    let obj_inner = &param_inner[1..cb_end];
-                    for part in obj_inner.split(',') {
-                        let pt = part.trim();
-                        if pt.is_empty() || pt.starts_with("...") {
-                            continue;
+            for top_part in param_inner.split(',') {
+                let tp = top_part.trim();
+                if tp.is_empty() || tp.starts_with("...") {
+                    continue;
+                }
+                if tp.starts_with('{') {
+                    if let Some(cb_end) = find_matching_delim(tp, 0, b'{', b'}') {
+                        let obj_inner = &tp[1..cb_end];
+                        for part in obj_inner.split(',') {
+                            let pt = part.trim();
+                            if pt.is_empty() || pt.starts_with("...") {
+                                continue;
+                            }
+                            let no_def = pt.split('=').next().unwrap_or("").trim();
+                            let bind_name = if let Some((_, alias)) = no_def.split_once(':') {
+                                alias.trim()
+                            } else {
+                                no_def
+                            };
+                            if !bind_name.is_empty()
+                                && bind_name != "_"
+                                && bind_name
+                                    .chars()
+                                    .all(|c| c.is_ascii_alphanumeric() || c == '_')
+                            {
+                                fixture_names.push(bind_name.to_string());
+                            }
                         }
-                        let no_def = pt.split('=').next().unwrap_or("").trim();
-                        let bind_name = if let Some((_, alias)) = no_def.split_once(':') {
-                            alias.trim()
-                        } else {
-                            no_def
-                        };
-                        if !bind_name.is_empty()
-                            && bind_name != "_"
-                            && bind_name
-                                .chars()
-                                .all(|c| c.is_ascii_alphanumeric() || c == '_')
-                        {
-                            fixture_names.push(bind_name.to_string());
-                        }
+                    }
+                } else {
+                    let no_def = tp.split('=').next().unwrap_or("").trim();
+                    let bind_name = no_def
+                        .split(':')
+                        .next()
+                        .unwrap_or("")
+                        .trim()
+                        .trim_end_matches('?')
+                        .trim();
+                    let is_placeholder = bind_name == "_p"
+                        || (bind_name.starts_with("_p")
+                            && bind_name[2..].chars().all(|c| c.is_ascii_digit()));
+                    if !bind_name.is_empty()
+                        && bind_name != "_"
+                        && !is_placeholder
+                        && bind_name
+                            .chars()
+                            .next()
+                            .map(|c| c.is_ascii_alphabetic() || c == '_')
+                            .unwrap_or(false)
+                        && bind_name
+                            .chars()
+                            .all(|c| c.is_ascii_alphanumeric() || c == '_')
+                    {
+                        fixture_names.push(bind_name.to_string());
                     }
                 }
             }
             let after_p = cb[close_p + 1..].trim_start();
             if let Some(after_arrow) = after_p.strip_prefix("=>") {
-                if !fixture_names.is_empty() && after_arrow.trim_end().ends_with('{') {
-                    let mut decls = String::new();
-                    for fname in &fixture_names {
-                        decls.push_str(&format!("\n{}    let {} = {{}};", indent, fname));
+                if !fixture_names.is_empty() {
+                    if let Some(lb) = after_arrow.find('{') {
+                        let mut decls = String::new();
+                        for fname in &fixture_names {
+                            decls.push_str(&format!(" let {} = {{}};", fname));
+                        }
+                        return format!(
+                            "{}test({}, () =>{}{}{}",
+                            indent,
+                            name_arg,
+                            &after_arrow[..=lb],
+                            decls,
+                            &after_arrow[lb + 1..]
+                        );
                     }
-                    return format!("{}test({}, () =>{}{}", indent, name_arg, after_arrow, decls);
                 }
                 return format!("{}test({}, () =>{}", indent, name_arg, after_arrow);
             }
