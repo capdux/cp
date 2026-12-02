@@ -348,6 +348,29 @@ impl Analyzer {
                                     }
                                 }
                             }
+                            if !func_decl.generic_params.is_empty() {
+                                let tp_names: std::collections::HashSet<&str> = func_decl
+                                    .generic_params
+                                    .iter()
+                                    .filter_map(|tp| match tp {
+                                        GenericParam::Type { ident, .. } => Some(ident.sym.as_str()),
+                                        _ => None,
+                                    })
+                                    .collect();
+                                for (idx, p) in func_decl.params.iter().enumerate() {
+                                    if let Type::Ref(pid) = &p.ty {
+                                        if tp_names.contains(pid.sym.as_str())
+                                            && !subs.contains_key(&pid.sym)
+                                        {
+                                            if let Some(arg_expr) = call.args.get(idx) {
+                                                if let Ok(arg_ty) = self.infer_type(arg_expr) {
+                                                    subs.insert(pid.sym.clone(), arg_ty);
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                             if !subs.is_empty() {
                                 return Ok(Self::substitute_type_params(&ret_cloned, &subs));
                             }

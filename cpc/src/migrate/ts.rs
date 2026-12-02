@@ -2990,7 +2990,7 @@ fn convert_inline_function_exprs(s: &str) -> String {
 /// Map JS/TS structured concurrency combinators (`Promise.all(...)` / `Promise.race(...)`)
 /// to CP structured concurrency primitives (`joinAll(...)` / `race(...)`) outside strings and comments.
 fn convert_promise_combinators(s: &str) -> String {
-    if !s.contains("Promise.") && !s.contains(".catch(") {
+    if !s.contains("Promise.") && !s.contains(".catch(") && !s.contains("Number(") {
         return s.to_string();
     }
     let bytes = s.as_bytes();
@@ -3114,6 +3114,15 @@ fn convert_promise_combinators(s: &str) -> String {
                 out.push_str("race(");
                 i += "Promise.race(".len();
                 continue;
+            }
+            if s[i..].starts_with("Number(") {
+                let open_pos = i + "Number".len();
+                if let Some(close_pos) = find_matching_delim(s, open_pos, b'(', b')') {
+                    let inner = s[open_pos + 1..close_pos].trim();
+                    out.push_str(&format!("(std.fmt.parseFloat(f64, {}) catch 0.0)", inner));
+                    i = close_pos + 1;
+                    continue;
+                }
             }
             if s[i..].starts_with("Promise.resolve(") {
                 let open_pos = i + "Promise.resolve".len();
@@ -5149,7 +5158,8 @@ pub fn transpile_ts_to_cp(
         rel_path
     ));
 
-    let lines: Vec<&str> = source.lines().collect();
+    let pre_eval_source = stringify_browser_eval_callbacks(source);
+    let lines: Vec<&str> = pre_eval_source.lines().collect();
     let total = lines.len();
     let mut i = 0;
 
@@ -5594,7 +5604,30 @@ pub fn transpile_ts_to_cp(
             };
 
             // Note: CP `type Name = Target;` does not accept generic params `<T>` on type aliases.
-            if !generics.is_empty()
+            let is_simple_fn_type = rhs.starts_with('(')
+                && find_matching_delim(rhs, 0, b'(', b')')
+                    .map(|cp| rhs[cp + 1..].trim_start().starts_with("=>"))
+                    .unwrap_or(false);
+            if is_simple_fn_type && generics.is_empty() {
+                let cp = find_matching_delim(rhs, 0, b'(', b')').unwrap();
+                let p_raw = &rhs[1..cp];
+                let r_raw = rhs[cp + 1..].trim_start().strip_prefix("=>").unwrap().trim();
+                let (fn_params, _) = convert_ts_params(p_raw, false, &mut todo_count);
+                let ret_mapped = if r_raw == "void" || r_raw == "Promise<void>" {
+                    "void".to_string()
+                } else {
+                    let m = map_ts_type(r_raw, &mut todo_count);
+                    m.split(" /*").next().unwrap_or("void").trim().to_string()
+                };
+                out.push_str(&format!(
+                    "{}{}type {} = fn({}) {};\n",
+                    indent,
+                    pub_kw,
+                    tname,
+                    fn_params.join(", "),
+                    ret_mapped
+                ));
+            } else if !generics.is_empty()
                 || is_complex_ts_type(rhs)
                 || split_top_level(rhs, '|').len() > 2
             {
@@ -6615,16 +6648,41 @@ fn split_cp_blocks(code: &str, member_mode: bool) -> Vec<CpBlock> {
 fn comment_out_ts_block(block: &str, indent: &str, reason: &str) -> String {
     let mut out = String::new();
     out.push_str(&format!("{}// TODO(cap-migrate): {}\n", indent, reason));
+    let mut stub_var: Option<String> = None;
     for line in block.lines() {
         let t = line.trim();
         if t.is_empty() {
             continue;
+        }
+        if stub_var.is_none() && !t.starts_with("//") {
+            let after_kw = t
+                .strip_prefix("const ")
+                .or_else(|| t.strip_prefix("let "))
+                .or_else(|| t.strip_prefix("pub const "))
+                .or_else(|| t.strip_prefix("pub let "));
+            if let Some(rest) = after_kw {
+                let name = rest
+                    .split(|c: char| c == ':' || c == '=' || c.is_whitespace())
+                    .next()
+                    .unwrap_or("")
+                    .trim();
+                if !name.is_empty()
+                    && name != "_"
+                    && name.chars().next().map(|c| c.is_ascii_alphabetic() || c == '_').unwrap_or(false)
+                    && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+                {
+                    stub_var = Some(name.to_string());
+                }
+            }
         }
         if t.starts_with("//") {
             out.push_str(&format!("{}{}\n", indent, t));
         } else {
             out.push_str(&format!("{}// [ts] {}\n", indent, t));
         }
+    }
+    if let Some(vname) = stub_var {
+        out.push_str(&format!("{}let {} = {{}};\n", indent, vname));
     }
     out
 }

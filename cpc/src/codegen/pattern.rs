@@ -361,7 +361,11 @@ impl Codegen {
         let chars: Vec<char> = s.chars().collect();
         let mut i = 0;
         while i < chars.len() {
-            if chars[i] == '\\' && i + 1 < chars.len() && chars[i + 1] == '\"' {
+            if chars[i] == '\\' && i + 1 < chars.len() && chars[i + 1] == '\\' {
+                out.push('\\');
+                out.push('\\');
+                i += 2;
+            } else if chars[i] == '\\' && i + 1 < chars.len() && chars[i + 1] == '\"' {
                 out.push('\\');
                 out.push('\"');
                 i += 2;
@@ -409,10 +413,35 @@ impl Codegen {
             } else if chars[i] == '}' {
                 out.push_str("}}");
                 i += 1;
+            } else if chars[i] == '\\' && i + 1 < chars.len() && chars[i + 1] == '\\' {
+                out.push('\\');
+                out.push('\\');
+                i += 2;
             } else if chars[i] == '\\' && i + 1 < chars.len() && chars[i + 1] == '\"' {
                 out.push('\\');
                 out.push('\"');
                 i += 2;
+            } else if chars[i] == '\\'
+                && i + 5 < chars.len()
+                && chars[i + 1] == 'u'
+                && chars[i + 2] != '{'
+                && chars[i + 2..i + 6].iter().all(|c| c.is_ascii_hexdigit())
+            {
+                out.push_str("\\u{");
+                for &hc in &chars[i + 2..i + 6] {
+                    out.push(hc);
+                }
+                out.push('}');
+                i += 6;
+            } else if chars[i] == '\n' {
+                out.push_str("\\n");
+                i += 1;
+            } else if chars[i] == '\r' {
+                out.push_str("\\r");
+                i += 1;
+            } else if chars[i] == '\t' {
+                out.push_str("\\t");
+                i += 1;
             } else if chars[i] == '\"' {
                 out.push('\\');
                 out.push('\"');
