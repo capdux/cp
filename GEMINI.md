@@ -944,3 +944,9 @@ git status --porcelain cpc_dev/src
 1. **`cap from` 迁移验收严禁仅看 `cpc brief: PASS`（必须检视生成体无 `// [ts]` 整段回退）**：在修复 `cap from --ts` 阻断（如 `page.$$eval` 因 `$` 词法报错被解析自检静默回退为 `// TODO(cap-migrate): refine TS body` + `// [ts]`）时，单凭 `cpc brief: PASS` 会误判修复已生效；验收命令必须固定串联 `cat <out.cp> && cpc brief -n 8 <out.cp>`，一眼核实每条语句均已转为真实 CP 代码且无静默回退。
 2. **Zig 关键字与顶层遮蔽必须走统一 `escape_zig_ident` + 参数重命名（禁止局部硬编码白名单）**：代码生成中成员访问（`call.rs`/`control.rs`）、错误捕获（`error_flow.rs` 的 `catch |error|`）及函数形参（`actor.rs`）严禁仅硬编码 `"and" | "or" | "orelse"`，必须统一经 `Self::escape_zig_ident` 转义，且仅对 `locals`/`block_locals` 内的标识符做转义（保留顶层 `error.OutOfMemory` 语义），并对与顶层声明同名的同步函数形参自动映射 `_p_<name>`，一次根治 `req.continue()`、`res.error`、`catch |error|` 与形参遮蔽四类 Zig `ast-check` 批量失败。
 3. **语义层 + Zig `ast-check` 双轨闭环校验**：为迁移场景在 `sema` 放行常见 JS 全局符号（如 `Uint8Array`、`setTimeout`、`expect`、`beforeEach`）时，必须同步在 `cap from` 端为被引用且未声明的符号注入轻量 `const <Name> = {};` 占位并在 `sema` 允许调用空占位 `Object([])`，同时确保 `sync_cpc.sh release` 后台编译期间不空等、并行处理文档审计与非冲突检查，压缩端到端周转时间。
+
+
+### 6.28 第 27 轮 3 小时效率与 Token 审计固化（2026-12-03 08:24）
+1. **后置 Zig 产物字词检查替代 AST 猜测（彻底消除 `pointless discard` 与 `unused parameter` 拉锯）**：同步函数形参丢弃严禁无条件发射 `_ = param;`（Zig 0.17 对已用形参严格报错 `pointless discard`），也不可仅凭 CP AST `block_contains_ident` 判定（外层形参若仅在被提升的 `lambda_N` 内引用，Zig 主函数体中实际未出现）；统一在生成 `body_str` 后直接校验 `code_contains_word(body_str, &zig_emitted)` 并补充 `zig test` 已用/未用双形参验证，一次兼顾两类场景零回归。
+2. **UTF-8 入口掩码保护 + 占位注入前全量声明去重**：① 对含大量字节扫描器的 `ts.rs`/`ts_test.rs`，采用入口/出口 `mask_non_ascii_utf8` / `unmask_non_ascii_utf8`（纯 ASCII 零开销快路径）一次性根治 CJK/Emoji 乱码与 char-boundary panic，避免逐函数手改 100+ 处 `b as char`；② 在 `cpc brief` 或 `ts.rs` 自动注入全局/导入占位前，必须先对照 `runtime_emit.rs` 内建符号（`JSON`/`RegExp`/`Map`/`Set`/`Error`）与当前模块全部顶层 `Var`/`Decl`/`default_specifier` 去重，杜绝单次改动触发批量 `duplicate struct member name` 回归。
+3. **工单结单命令统一使用单引号包裹 `--note`**：执行 `python3 /root/.agy/comm/task_queue.py resolve <id> --note '...'` 时始终采用单引号而非双引号，防止说明中的反引号被 Bash 误触发命令替换。
