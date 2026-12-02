@@ -1306,6 +1306,7 @@ pub struct Page {
             &params_buf,
         ) catch return PlaywrightError.BufferTooSmall;
 
+        _.workers_list.clearRetainingCapacity();
         const prev_req_count = _.recorded_requests.items.len;
         const prev_resp_count = _.recorded_responses.items.len;
         let prev_url_buf: [1024]u8 = undefined;
@@ -2180,9 +2181,13 @@ pub struct Page {
         if (ctx == 0) return;
         let self: *Page = unsafe { @ptrFromInt(ctx) };
         if (frame_obj := CdpFrameScanner.extractTopLevelField(ev.params_json, "frame", false)) {
-            if (new_url := CdpFrameScanner.extractTopLevelField(frame_obj, "url", true)) {
-                if (new_url.len > 0) {
-                    self.setUrlInternal(new_url);
+            const has_parent = CdpFrameScanner.extractTopLevelField(frame_obj, "parentId", true) != null;
+            if (!has_parent) {
+                self.workers_list.clearRetainingCapacity();
+                if (new_url := CdpFrameScanner.extractTopLevelField(frame_obj, "url", true)) {
+                    if (new_url.len > 0) {
+                        self.setUrlInternal(new_url);
+                    }
                 }
             }
         }
@@ -2264,6 +2269,25 @@ pub struct Page {
         }
     }
 
+    static fn onCdpTargetDetached(ctx: usize, ev: CdpEvent) {
+        if (ctx == 0) return;
+        let self: *Page = unsafe { @ptrFromInt(ctx) };
+        const sid = CdpFrameScanner.extractTopLevelField(ev.params_json, "sessionId", true) orelse "";
+        const tid = CdpFrameScanner.extractTopLevelField(ev.params_json, "targetId", true) orelse "";
+        let i: usize = 0;
+        while (i < self.workers_list.items.len) {
+            const w = self.workers_list.items[i];
+            const match_sid = sid.len > 0 && std.mem.eql(u8, w.session_id, sid);
+            const match_tid = tid.len > 0 && std.mem.eql(u8, w.target_id, tid);
+            if (match_sid || match_tid) {
+                * = self.workers_list.orderedRemove(i);
+                self.emitEvent("workerclosed", ev.params_json) catch {};
+            } else {
+                i += 1;
+            }
+        }
+    }
+
     fn ensurePageEventListeners(*_) {
         if (_.page_events_subscribed || _.endpoint.state != CdpConnectionState.Connected) return;
         _.page_events_subscribed = true;
@@ -2277,6 +2301,7 @@ pub struct Page {
         _.endpoint.onEvent("Target.targetCreated", "", Page.onCdpPopupEvent, self_ptr) catch {};
         _.endpoint.onEvent("Page.fileChooserOpened", _.session_id, Page.onCdpFileChooserOpened, self_ptr) catch {};
         _.endpoint.onEvent("Target.attachedToTarget", "", Page.onCdpTargetAttached, self_ptr) catch {};
+        _.endpoint.onEvent("Target.detachedFromTarget", "", Page.onCdpTargetDetached, self_ptr) catch {};
         if (_.endpoint.transport_fn != null) {
             const _p = _.sendCdp("Page.enable", "{}") catch "";
             * = _p;

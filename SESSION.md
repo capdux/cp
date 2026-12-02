@@ -8274,3 +8274,8 @@
 - **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-02 18:19:38` | 状态：`resolved` | 结单：`2026-12-02T18:22:46`
 - **报错/需求摘要**：packages/playwright/src/page.cp goto() sets final_url = _.cachedUrl() (slice into _.current_url_buf) and then calls _.setUrlInternal(final_url), causing '@memcpy arguments alias' panic in Debug mode (e.g. pw/batch27 test_locator_frame page.goto('about:blank')). Fix: guard if (u.ptr == _.current_url_buf[0..].ptr) or skip setUrlInternal when final_url aliases current_url_buf.
 - **结单与处理汇报**：已修复 packages/playwright/src/page.cp:776 Page.setUrlInternal：拷贝前通过 unsafe { @intFromPtr(u.ptr) == @intFromPtr(&_.current_url_buf[0]) } 校验地址别名，彻底消除 Debug 模式下 goto('about:blank') 等场景 @memcpy arguments alias panic。已通过实机 Chromium goto('about:blank') 验证及 testCapPlaywright 24/24 PASS。
+
+### 2026-12-02（下游工单全量补录：`task-capsurf-20261202-pw-workers-clear-nav`）[ticket:task-capsurf-20261202-pw-workers-clear-nav]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-02 18:36:49` | 状态：`resolved` | 结单：`2026-12-02T18:38:45`
+- **报错/需求摘要**：packages/playwright/src/page.cp does not handle Target.detachedFromTarget or clear workers_list upon main-frame navigation, causing pw/batch17 workers 'should clear upon navigation' to still see old workers after page.goto().
+- **结单与处理汇报**：已修复 packages/playwright/src/page.cp：新增 onCdpTargetDetached 并在 ensurePageEventListeners() 订阅 Target.detachedFromTarget（移除对应 session_id/target_id 的 worker 并 emit 'workerclosed'），同时在 Page.goto() 导航前及 onCdpFrameNavigated 主 frame 导航时清空 workers_list。已通过实机 Chromium goto() 清空与 worker.terminate() 卸载双场景验证及 testCapPlaywright 24/24 PASS。
