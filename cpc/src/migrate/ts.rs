@@ -6094,7 +6094,18 @@ pub fn transpile_ts_to_cp(
         paren_depth = (paren_depth + dp).max(0);
         bracket_depth = (bracket_depth + db).max(0);
         let next_code = peek_next_code_line(&lines, j + 1);
-        let with_cf = wrap_single_line_control_flow(&format!("{}{}", indent, conv));
+        let conv_no_throw = if let Some(tpos) = conv.find("throw ") {
+            let before = &conv[..tpos];
+            let prev_ok = before.is_empty() || before.ends_with(' ') || before.ends_with(')') || before.ends_with('{') || before.ends_with(';');
+            if prev_ok && !before.contains('"') && !before.contains('`') {
+                format!("{}return; // TODO(cap-migrate): {}", before, conv[tpos..].trim())
+            } else {
+                conv.clone()
+            }
+        } else {
+            conv.clone()
+        };
+        let with_cf = wrap_single_line_control_flow(&format!("{}{}", indent, conv_no_throw));
         // Avoid appending `;` on closing `)` of a multi-line `if (...)` / `while (...)` / `for (...)` header
         let closes_multiline_ctrl = prev_paren_depth > 0
             && paren_depth == 0
@@ -6214,10 +6225,10 @@ pub fn transpile_ts_to_cp(
     if saw_promise_combinator {
         let mut helpers = String::new();
         if out.contains("joinAll(") && !out.contains("fn joinAll(") {
-            helpers.push_str("fn joinAll(items: anytype): @TypeOf(items) { return items; }\n");
+            helpers.push_str("fn joinAll<T>(items: T): T { return items; }\n");
         }
         if out.contains("race(") && !out.contains("fn race(") {
-            helpers.push_str("fn race(items: anytype): @TypeOf(items) { return items; }\n");
+            helpers.push_str("fn race<T>(items: T): T { return items; }\n");
         }
         if !helpers.is_empty() {
             if let Some(pos) = out.find("\n\n") {

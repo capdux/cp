@@ -103,9 +103,109 @@ fn count_zig_blocks(txt: &str) -> usize {
     count
 }
 
+fn strip_strings_and_comments_for_gate(txt: &str) -> String {
+    let bytes = txt.as_bytes();
+    let mut out = String::with_capacity(txt.len());
+    let mut i = 0usize;
+    let mut in_double = false;
+    let mut in_single = false;
+    let mut in_backtick = false;
+    let mut in_block_comment = false;
+    while i < bytes.len() {
+        let b = bytes[i];
+        if in_block_comment {
+            if b == b'*' && i + 1 < bytes.len() && bytes[i + 1] == b'/' {
+                in_block_comment = false;
+                i += 2;
+                continue;
+            }
+            if b == b'\n' {
+                out.push('\n');
+            }
+            i += 1;
+            continue;
+        }
+        if in_double {
+            if b == b'\\' && i + 1 < bytes.len() {
+                i += 2;
+                continue;
+            }
+            if b == b'"' {
+                in_double = false;
+            }
+            if b == b'\n' {
+                out.push('\n');
+            }
+            i += 1;
+            continue;
+        }
+        if in_single {
+            if b == b'\\' && i + 1 < bytes.len() {
+                i += 2;
+                continue;
+            }
+            if b == b'\'' {
+                in_single = false;
+            }
+            if b == b'\n' {
+                out.push('\n');
+            }
+            i += 1;
+            continue;
+        }
+        if in_backtick {
+            if b == b'\\' && i + 1 < bytes.len() {
+                i += 2;
+                continue;
+            }
+            if b == b'`' {
+                in_backtick = false;
+            }
+            if b == b'\n' {
+                out.push('\n');
+            }
+            i += 1;
+            continue;
+        }
+        if b == b'/' && i + 1 < bytes.len() && bytes[i + 1] == b'/' {
+            while i < bytes.len() && bytes[i] != b'\n' {
+                i += 1;
+            }
+            continue;
+        }
+        if b == b'/' && i + 1 < bytes.len() && bytes[i + 1] == b'*' {
+            in_block_comment = true;
+            i += 2;
+            continue;
+        }
+        if b == b'"' {
+            in_double = true;
+            out.push(' ');
+            i += 1;
+            continue;
+        }
+        if b == b'\'' {
+            in_single = true;
+            out.push(' ');
+            i += 1;
+            continue;
+        }
+        if b == b'`' {
+            in_backtick = true;
+            out.push(' ');
+            i += 1;
+            continue;
+        }
+        out.push(b as char);
+        i += 1;
+    }
+    out
+}
+
 fn count_var_decls(txt: &str) -> usize {
+    let cleaned = strip_strings_and_comments_for_gate(txt);
     let mut count = 0usize;
-    for line in txt.lines() {
+    for line in cleaned.lines() {
         let mut s = line.trim_start();
         if let Some(rest) = s.strip_prefix("pub") {
             if rest.starts_with(char::is_whitespace) {

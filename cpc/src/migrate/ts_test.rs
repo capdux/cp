@@ -372,6 +372,26 @@ fn normalize_test_call_line(line: &str) -> String {
     let indent = &line[..indent_len];
     let trimmed = line.trim();
 
+    // Comment out runtime test annotation/modifier calls without a test callback
+    // (e.g. `it.fail(true, "reason");`, `test.fixme(...)`, `test.slow()`, `test.skip(cond, "msg");`, `it.setTimeout(...)`)
+    let is_modifier_call = trimmed.starts_with("it.fail(")
+        || trimmed.starts_with("it.fixme(")
+        || trimmed.starts_with("it.slow(")
+        || trimmed.starts_with("it.setTimeout(")
+        || trimmed.starts_with("it.use(")
+        || trimmed.starts_with("it.info(")
+        || trimmed.starts_with("test.fail(")
+        || trimmed.starts_with("test.fixme(")
+        || trimmed.starts_with("test.slow(")
+        || trimmed.starts_with("test.setTimeout(")
+        || trimmed.starts_with("test.use(")
+        || trimmed.starts_with("test.info(")
+        || ((trimmed.starts_with("it.skip(") || trimmed.starts_with("test.skip("))
+            && !trimmed.contains("=>"));
+    if is_modifier_call {
+        return format!("{}// [cap-migrate] {}", indent, trimmed);
+    }
+
     let rest_after_callee = if let Some(r) = trimmed.strip_prefix("test(") {
         Some(r)
     } else if let Some(r) = trimmed.strip_prefix("it(") {

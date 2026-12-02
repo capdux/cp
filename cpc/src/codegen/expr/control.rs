@@ -453,6 +453,7 @@ impl Codegen {
                 let old_fn = self.current_zig_fn_name.clone();
                 let mut lambda_output = String::new();
                 let mut lambda_gen = Codegen::new();
+                lambda_gen.lambda_counter = self.lambda_counter;
                 lambda_gen.modular_mode = self.modular_mode;
                 lambda_gen.is_lib_mode = self.is_lib_mode;
                 lambda_gen.is_beam_mode = self.is_beam_mode;
@@ -509,7 +510,14 @@ impl Codegen {
                     .insert(lambda_name.clone(), captured.clone());
 
                 for (r, ty) in &captured {
-                    let safe_ty = if ty == "anytype" { "Message" } else { ty.as_str() };
+                    let safe_ty_owned = if ty == "anytype" {
+                        "Message".to_string()
+                    } else if let Some(rest) = ty.strip_prefix('!') {
+                        format!("anyerror!{}", rest)
+                    } else {
+                        ty.clone()
+                    };
+                    let safe_ty = safe_ty_owned.as_str();
                     lambda_gen.locals.insert(r.clone(), safe_ty.to_string());
                     if r != "self" || self.current_receiver_mode != ReceiverMode::Mut {
                         lambda_gen.current_fn_params.insert(r.clone());
@@ -587,6 +595,11 @@ impl Codegen {
                     "        else => unreachable,\n    }} }} }}\n"
                 )
                 .unwrap();
+                self.lambda_counter = lambda_gen.lambda_counter;
+                self.lambda_funcs.extend(lambda_gen.lambda_funcs);
+                for (k, v) in lambda_gen.captured_vars {
+                    self.captured_vars.insert(k, v);
+                }
                 self.lambda_funcs.push(lambda_output);
 
                 self.lambda_moved_vars

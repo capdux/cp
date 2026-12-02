@@ -2040,8 +2040,14 @@ impl Codegen {
                                     self.var_cp_types.insert(ident.sym.clone(), inferred_ty);
                                 }
                             }
-                            let safe_ty = if ty_str == "anytype" { "Message" } else { ty_str.as_str() };
-                            writeln!(output, "    {}: {},", Self::escape_zig_ident(&ident.sym), safe_ty).unwrap();
+                            let safe_ty_owned = if ty_str == "anytype" {
+                                "Message".to_string()
+                            } else if let Some(rest) = ty_str.strip_prefix('!') {
+                                format!("anyerror!{}", rest)
+                            } else {
+                                ty_str.clone()
+                            };
+                            writeln!(output, "    {}: {},", Self::escape_zig_ident(&ident.sym), safe_ty_owned).unwrap();
                         }
                         Pattern::Tuple(el) => {
                             let init_cp_ty = var.init.as_ref().and_then(|e| self.infer_cp_type(e));
@@ -2404,7 +2410,14 @@ impl Codegen {
                 continue;
             }
             let esc_name = Self::escape_zig_ident(&name);
-            let safe_ty = if ty_str == "anytype" { "Message" } else { ty_str.as_str() };
+            let safe_ty_owned = if ty_str == "anytype" {
+                "Message".to_string()
+            } else if let Some(rest) = ty_str.strip_prefix('!') {
+                format!("anyerror!{}", rest)
+            } else {
+                ty_str.clone()
+            };
+            let safe_ty = safe_ty_owned.as_str();
             if safe_ty == "[]const u8" {
                 self.writeln(&format!("{}: []const u8 = &[_]u8{{}},", esc_name));
             } else if safe_ty == "i32" || safe_ty == "u32" {

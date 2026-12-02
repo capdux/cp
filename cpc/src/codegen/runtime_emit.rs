@@ -702,7 +702,7 @@ impl Codegen {
             self.writeln("const PID = struct { node_id: u32, local_id: u32 };");
         }
 
-        if features.needs_json && !features.has_imported_json && !self.is_lib_mode {
+        if features.needs_json && !features.has_imported_json {
             self.writeln("// --- CP Standard Native Built-in JSON & Zero-Copy DOM ---");
             self.writeln(include_str!("runtime/json.zig"));
         }
@@ -1464,7 +1464,7 @@ impl Codegen {
                 emit_alias(self, "Task", false);
             }
         }
-        if features.needs_json && !features.has_imported_json && !self.is_lib_mode {
+        if features.needs_json && !features.has_imported_json {
             for s in &[
                 "JsonTag",
                 "JsonField",
