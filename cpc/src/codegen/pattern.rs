@@ -365,6 +365,18 @@ impl Codegen {
                 out.push('\\');
                 out.push('\"');
                 i += 2;
+            } else if chars[i] == '\\'
+                && i + 5 < chars.len()
+                && chars[i + 1] == 'u'
+                && chars[i + 2] != '{'
+                && chars[i + 2..i + 6].iter().all(|c| c.is_ascii_hexdigit())
+            {
+                out.push_str("\\u{");
+                for &hc in &chars[i + 2..i + 6] {
+                    out.push(hc);
+                }
+                out.push('}');
+                i += 6;
             } else if chars[i] == '\"' {
                 out.push('\\');
                 out.push('\"');

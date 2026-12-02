@@ -574,11 +574,19 @@ impl Codegen {
                 lambda_gen.indent_level = 2;
                 match &*arrow.body {
                     ArrowBody::Expr(e) => {
+                        let is_assign_expr = matches!(e, Expr::Bin(b) if matches!(b.op, BinaryOp::Assign));
                         let ec = lambda_gen.generate_expr(e);
-                        lambda_gen.write_to_case(&format!(
-                            "const __ret_val = {}; if (ctx._parent) |p| {{ const base: *BaseContext = @ptrCast(@alignCast(p)); base.await_result = cp_message_from(__ret_val); schedule(ctx._parent_fn.?, p); }} return;",
-                            ec
-                        ));
+                        if is_assign_expr {
+                            lambda_gen.write_to_case(&format!(
+                                "{}; const __ret_val = {{}}; if (ctx._parent) |p| {{ const base: *BaseContext = @ptrCast(@alignCast(p)); base.await_result = cp_message_from(__ret_val); schedule(ctx._parent_fn.?, p); }} return;",
+                                ec
+                            ));
+                        } else {
+                            lambda_gen.write_to_case(&format!(
+                                "const __ret_val = {}; if (ctx._parent) |p| {{ const base: *BaseContext = @ptrCast(@alignCast(p)); base.await_result = cp_message_from(__ret_val); schedule(ctx._parent_fn.?, p); }} return;",
+                                ec
+                            ));
+                        }
                     }
                     ArrowBody::Block(b) => {
                         for s in &b.body {

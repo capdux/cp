@@ -3137,11 +3137,143 @@ fn convert_promise_combinators(s: &str) -> String {
     out
 }
 
+/// Convert browser-evaluated JS callbacks inside `.evaluate(() => ...)`, `.evaluateHandle(...)`,
+/// `.waitForFunction(...)`, `.addInitScript(...)`, `.$eval(sel, el => ...)`, `.$$eval(sel, els => ...)`
+/// into double-quoted JS expression strings so browser globals (`document`, `window`, etc.) are not
+/// treated as undeclared CP symbols.
+fn stringify_browser_eval_callbacks(s: &str) -> String {
+    const METHODS: &[(&str, usize)] = &[
+        (".evaluate(", 0),
+        (".evaluateHandle(", 0),
+        (".waitForFunction(", 0),
+        (".addInitScript(", 0),
+        (".$eval(", 1),
+        (".$$eval(", 1),
+    ];
+    if !METHODS.iter().any(|(m, _)| s.contains(m)) {
+        return s.to_string();
+    }
+    let bytes = s.as_bytes();
+    let mut out = String::with_capacity(s.len() + 16);
+    let mut i = 0usize;
+    let mut in_double = false;
+    let mut in_single = false;
+    let mut in_backtick = false;
+    while i < bytes.len() {
+        let b = bytes[i];
+        if in_double {
+            out.push(b as char);
+            if b == b'\\' && i + 1 < bytes.len() {
+                i += 1;
+                out.push(bytes[i] as char);
+            } else if b == b'"' {
+                in_double = false;
+            }
+            i += 1;
+            continue;
+        }
+        if in_single {
+            out.push(b as char);
+            if b == b'\\' && i + 1 < bytes.len() {
+                i += 1;
+                out.push(bytes[i] as char);
+            } else if b == b'\'' {
+                in_single = false;
+            }
+            i += 1;
+            continue;
+        }
+        if in_backtick {
+            out.push(b as char);
+            if b == b'\\' && i + 1 < bytes.len() {
+                i += 1;
+                out.push(bytes[i] as char);
+            } else if b == b'`' {
+                in_backtick = false;
+            }
+            i += 1;
+            continue;
+        }
+        if b == b'/' && i + 1 < bytes.len() && bytes[i + 1] == b'/' {
+            out.push_str(&s[i..]);
+            break;
+        }
+        if b == b'"' {
+            in_double = true;
+            out.push('"');
+            i += 1;
+            continue;
+        }
+        if b == b'\'' {
+            in_single = true;
+            out.push('\'');
+            i += 1;
+            continue;
+        }
+        if b == b'`' {
+            in_backtick = true;
+            out.push('`');
+            i += 1;
+            continue;
+        }
+        let mut matched_method: Option<(&str, usize)> = None;
+        for &(m, target_arg_idx) in METHODS {
+            if s[i..].starts_with(m) {
+                matched_method = Some((m, target_arg_idx));
+                break;
+            }
+        }
+        if let Some((m, target_arg_idx)) = matched_method {
+            let open_paren = i + m.len() - 1;
+            if let Some(close_paren) = find_matching_delim(s, open_paren, b'(', b')') {
+                let args_slice = &s[open_paren + 1..close_paren];
+                let args = split_top_level(args_slice, ',');
+                if target_arg_idx < args.len() {
+                    let target = args[target_arg_idx].trim();
+                    let is_js_fn = target.contains("=>")
+                        || target.starts_with("function(")
+                        || target.starts_with("function ")
+                        || target.starts_with("async function");
+                    if is_js_fn
+                        && !target.starts_with('"')
+                        && !target.starts_with('\'')
+                        && !target.starts_with('`')
+                    {
+                        let escaped = target
+                            .replace('\\', "\\\\")
+                            .replace('"', "\\\"")
+                            .replace('\n', "\\n")
+                            .replace('\r', "");
+                        let mut new_args = Vec::with_capacity(args.len());
+                        for (idx, a) in args.iter().enumerate() {
+                            if idx == target_arg_idx {
+                                new_args.push(format!("\"{}\"", escaped));
+                            } else {
+                                new_args.push(a.trim().to_string());
+                            }
+                        }
+                        out.push_str(&s[i..open_paren + 1]);
+                        out.push_str(&new_args.join(", "));
+                        out.push(')');
+                        i = close_paren + 1;
+                        continue;
+                    }
+                }
+            }
+        }
+        let ch = s[i..].chars().next().unwrap();
+        out.push(ch);
+        i += ch.len_utf8();
+    }
+    out
+}
+
 /// Apply core TS -> CP expression & statement rewrites on a single line.
 fn convert_ts_expr(raw: &str, todo_count: &mut usize) -> String {
+    let pre = stringify_browser_eval_callbacks(raw);
     // Sanitize regex literals BEFORE single-quote conversion so regexes containing `'` or `` ` ``
     // do not corrupt string literal scanning!
-    let mut s = sanitize_regex_literals(raw, todo_count);
+    let mut s = sanitize_regex_literals(&pre, todo_count);
     s = convert_single_quoted_strings(&s);
     s = convert_template_interpolations(&s, todo_count);
     s = convert_inline_function_exprs(&s);
@@ -5793,6 +5925,11 @@ pub fn transpile_ts_to_cp(
                         bd += db;
                     }
                 }
+            }
+            while count_backticks(&candidate, false) && j + 1 < total {
+                j += 1;
+                candidate.push('\n');
+                candidate.push_str(lines[j]);
             }
             if candidate.contains("=>") {
                 if let Some(conv_arrow) =

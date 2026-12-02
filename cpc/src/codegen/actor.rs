@@ -2032,6 +2032,7 @@ impl Codegen {
                     }
                     match &var.pat {
                         Pattern::Ident(ident) => {
+                            let already_declared = self.locals.contains_key(&ident.sym);
                             self.locals.insert(ident.sym.clone(), ty_str.clone());
                             if let Some(t) = var.ty.as_ref() {
                                 self.var_cp_types.insert(ident.sym.clone(), t.clone());
@@ -2040,14 +2041,16 @@ impl Codegen {
                                     self.var_cp_types.insert(ident.sym.clone(), inferred_ty);
                                 }
                             }
-                            let safe_ty_owned = if ty_str == "anytype" {
-                                "Message".to_string()
-                            } else if let Some(rest) = ty_str.strip_prefix('!') {
-                                format!("anyerror!{}", rest)
-                            } else {
-                                ty_str.clone()
-                            };
-                            writeln!(output, "    {}: {},", Self::escape_zig_ident(&ident.sym), safe_ty_owned).unwrap();
+                            if !already_declared {
+                                let safe_ty_owned = if ty_str == "anytype" {
+                                    "Message".to_string()
+                                } else if let Some(rest) = ty_str.strip_prefix('!') {
+                                    format!("anyerror!{}", rest)
+                                } else {
+                                    ty_str.clone()
+                                };
+                                writeln!(output, "    {}: {},", Self::escape_zig_ident(&ident.sym), safe_ty_owned).unwrap();
+                            }
                         }
                         Pattern::Tuple(el) => {
                             let init_cp_ty = var.init.as_ref().and_then(|e| self.infer_cp_type(e));
