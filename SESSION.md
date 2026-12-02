@@ -8419,3 +8419,8 @@
 - **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-02 23:53:22` | 状态：`resolved` | 结单：`2026-12-02T23:55:20`
 - **报错/需求摘要**：packages/playwright/src/locator.cp:1466 emitSegmentMatchesJs 在处理 <base>:has-text(...) 后直接 return，丢弃了 seg[close_idx+1..] 后续组合器与选择器（如 div:has-text("find me") input、:has-text("find me") input、div:has-text("find me") span:has-text("maybe me")），导致返回 div 而非后代 input/span
 - **结单与处理汇报**：已修复 packages/playwright/src/locator.cp:1466：移除 emitSegmentMatchesJs 中抢先拦截 :has-text(...) 并丢弃 seg[close_idx+1..] 的冗余旧分支，使所有 :has-text(...) 选择器统一交由 emitCssQueryJs 递归处理右侧后续组合器与选择器；Chromium 真机验证 div:has-text("find me") input -> #inp-found、:has-text("find me") input -> #inp-found、div:has-text("find me") span:has-text("maybe me") -> #sp-maybe + testCapPlaywright.cp 24/24 全通过。
+
+### 2026-12-03（下游工单全量补录：`task-capsurf-20261202-pw-aria-yaml-escape`）[ticket:task-capsurf-20261202-pw-aria-yaml-escape]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-03 00:00:39` | 状态：`resolved` | 结单：`2026-12-03T00:02:02`
+- **报错/需求摘要**：lib/cdp/aria.cp:179 yamlNeedsQuotes 仅检查首字符 first 是否为 { } [ ]，未扫描字符串中间的 YAML 流式分隔符 { } [ ]（如 ') {' 应输出 '- text: ") {"' 而非 '- text: ) {'），导致 pw/batch21/page_aria_snapshot #24 should escape yaml text in text nodes 失败
+- **结单与处理汇报**：已修复 lib/cdp/aria.cp yamlNeedsQuotes：字符扫描循环新增 YAML 流式分隔符 { } [ ] 检测，使含中间花括号/方括号的文本（如 ') {'、'} ['）正确输出带引号形式（'- text: ") {"'），同时保持 '(' 与 'about:blank' 不多余加引号；testCapPlaywright.cp 24/24 全通过。

@@ -204,6 +204,7 @@ pub fn yamlNeedsQuotes(s: []const u8): bool {
     while (i < s.len) : (i += 1) {
         const c = s[i];
         if (c == '\n' || c == '\r' || c == '\t' || c == '\\' || c == '"') return true;
+        if (c == '{' || c == '}' || c == '[' || c == ']') return true;
         if (c == ':' && i + 1 < s.len && (s[i + 1] == ' ' || s[i + 1] == '\t')) return true;
         if (c == '#' && i > 0 && (s[i - 1] == ' ' || s[i - 1] == '\t')) return true;
     }
