@@ -974,7 +974,7 @@ git status --porcelain cpc_dev/src
 
 ## 十二、 标准库与生态安装包吸收、合并、文档与发布全链路标准流程 (SOP, MANDATORY)
 
-凡新增或深度合并 **内置标准库（`lib/<mod>/`）** 与 **可安装生态包（`packages/<pkg>/`）**，在向用户汇报或工单结单前，**必须逐项执行以下 12 步标准流程**；任何受外部条件（如缺少 Token、远端配额耗尽）阻断的步骤，**必须在汇报中显式标红说明，严禁静默跳过**。
+凡新增、深度合并 **或通过下游工单同步更新** 任何 **内置标准库（`lib/<mod>/`）** 与 **可安装生态包（`packages/<pkg>/`）**，在向用户汇报或工单结单前，**必须逐项执行以下 12 步标准流程（含更新 `doc/lib/<mod>.md` / 三语 README / `.d.cp` / 四轨参考手册 / `CHANGELOG.md` / `DEVLOG.md` / `SESSION.md` / R2 发布，并完成 `git commit` 与 `git push origin main`）**；任何受外部条件（如缺少 Token、远端配额耗尽）阻断的步骤，**必须在汇报中显式标红说明，严禁静默跳过**。
 
 ### Step 1：名称冲突与深度合并评估（先查后建）
 - 新增前必须先核查 `lib/`、`packages/` 与 `packages/registry.json` 是否存在同名或语义重叠模块：
