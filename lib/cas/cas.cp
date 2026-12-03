@@ -3,7 +3,7 @@
 // CapRepo Content-Addressable Storage (CAS) & SQLite WAL Storage Kernel (Pure CP)
 
 import { Database } from "cap:sqlite";
-import { Lz4Block, zstdDecompress } from "cap:pack";
+import { Lz4Block } from "cap:pack";
 import { HashAlg, StreamingHasher } from "cap:crypto";
 
 const CAS_ZSTD_MIN_BYTES: usize = 64;
@@ -12,6 +12,10 @@ const CAS_HEX_LOWER: []const u8 = "0123456789abcdef";
 
 @c {
     fn time(t: *!?): i64;
+    fn ZSTD_compressBound(srcSize: usize): usize;
+    fn ZSTD_compress(dst: [*]u8, dstCapacity: usize, src: [*]const u8, srcSize: usize, compressionLevel: i32): usize;
+    fn ZSTD_decompress(dst: [*]u8, dstCapacity: usize, src: [*]const u8, compressedSize: usize): usize;
+    fn ZSTD_isError(code: usize): u32;
 }
 
 pub fn casNowSec(): i64 {
@@ -175,11 +179,14 @@ pub struct CasStore {
         let payload: []const u8 = raw;
 
         if (raw.len >= CAS_ZSTD_MIN_BYTES) {
-            if (cbuf := Lz4Block.compress(alloc, raw) catch null) {
+            const bound = ZSTD_compressBound(raw.len);
+            if (bound > 0) {
+                const cbuf = alloc.alloc(u8, bound)?;
                 zbuf = cbuf;
-                if (cbuf.len > 0 && cbuf.len < raw.len) {
-                    payload = cbuf;
-                    compressed_flag = 2;
+                const n = ZSTD_compress(cbuf.ptr, bound, raw.ptr, raw.len, CAS_ZSTD_LEVEL);
+                if (ZSTD_isError(n) == 0 && n > 0 && n < raw.len) {
+                    payload = cbuf[0..n];
+                    compressed_flag = 1;
                 }
             }
         }
@@ -227,7 +234,13 @@ pub struct CasStore {
         if (compressed_flag == 2) {
             return Lz4Block.decompress(alloc, stored_data, max_out) catch return error.DecompressFailed;
         }
-        return zstdDecompress(alloc, stored_data, max_out) catch return error.DecompressFailed;
+        const out = alloc.alloc(u8, max_out)?;
+        errdefer alloc.free(out);
+        const dec_n = ZSTD_decompress(out.ptr, max_out, stored_data.ptr, stored_data.len);
+        if (ZSTD_isError(dec_n) != 0 || dec_n != max_out) {
+            return error.DecompressFailed;
+        }
+        return out;
     }
 
     fn statsJson(*_, alloc: std.mem.Allocator): ([]u8)! {

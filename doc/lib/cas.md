@@ -2,16 +2,16 @@
 
 > 源码目录：`lib/cas/`（`cas.cp` / `index.cp`）  
 > 参考实现：Fossil SQLite CAS（`schema.c` / `content.c` / `blob.c`）  
-> 依赖：`cap:sqlite`、`cap:pack`（纯 CP RFC 8878 Zstd，零 `-lzstd` C 链接依赖）、`cap:crypto`（SHA-256）
+> 依赖：`cap:sqlite`、官方动态 `libzstd`（Linux `libzstd.so.1` / macOS `libzstd.dylib` / Windows `zstd.dll`，经 `lib/cap.json` `sys.zstd` 自动动态链接）、`cap:pack`（`Lz4Block` 向后兼容解码）、`cap:crypto`（SHA-256）
 
 ---
 
 ## 1. 概述与设计特性
 
-`cap:cas` 提供单文件 SQLite WAL + SHA-256 内容寻址去重 + 纯 CP RFC 8878 Zstandard 自动压缩的持久化存储内核：
+`cap:cas` 提供单文件 SQLite WAL + SHA-256 内容寻址去重 + 官方动态 `libzstd`（Level 3）自动压缩的持久化存储内核：
 
 - **SHA-256 确定性去重**：相同内容的 Blob 仅写入一次（`oid` 为 64 位小写十六进制 SHA-256 指纹）。
-- **纯 CP SIMD LZ4 自动压缩（兼容 Zstd 旧块）**：长度 `>= 64` 字节且压缩后体积更小的载荷自动以 `cap:pack` 纯 CP SIMD `Lz4Block.compress` 压缩落盘（`compressed = 2`，实测重复文本可达 10x+ 高压缩率，零 `-lzstd` C 链接依赖），同时向后兼容 `compressed = 1` 的 Zstd 数据块透明解压，解压时以 `raw_size` 作为上限防解压炸弹。
+- **官方动态 `libzstd` Level 3 自动压缩（兼容 LZ4 旧块）**：长度 `>= 64` 字节且压缩后体积更小的载荷默认调用官方动态 `libzstd`（Level 3，`compressed = 1`，高省盘率与工业稳定性），同时在 `getBlob` 中保留 `compressed = 2`（`Lz4Block.decompress`）向后兼容透明解压；解压时严格校验 `raw_size` 防资源耗尽。
 - **开箱即用 WAL 并发**：自动启用 `PRAGMA journal_mode=WAL; synchronous=NORMAL; foreign_keys=ON;` 与 5000ms `busyTimeout`。
 - **完整版本/变更表结构**：内置 `repos`、`blobs`、`changes`、`conflicts`、`oplog` 5 张索引表。
 

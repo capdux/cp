@@ -186,6 +186,16 @@
         "pthread": {},
         "dl": {}
       }
+    },
+    "cas": {
+      "path": "cas",
+      "sys": {
+        "zstd": {
+          "linux": "libzstd.so.1",
+          "mac": "libzstd.dylib",
+          "win": "zstd.dll"
+        }
+      }
     }
   }
 }
