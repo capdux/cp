@@ -823,3 +823,6 @@
 
 ## 2026-12-04: Rust 1:1 深度补齐 Batch 3（6 个小型核心 crate）
 - 3 路并行完成 `rand_chacha`/`getopts`/`ciborium-ll`/`slab`/`anstyle-parse`/`strsim` 1:1 补齐（纯代码 113.6%~191.9%，含编译期 16×256 ANSI 状态机、RFC 8949 分段 CBOR 与线性空间 Damerau-Levenshtein）；顺序回归捕获并秒修 `rand_chacha` 链式 `.insert().insert()` 被误判为可选解包的问题，11/11 全绿。
+
+## 2026-12-04: Rust 1:1 深度补齐 Batch 4（收官全部 26 个小型 crate）
+- 4 路并行完成 `env_filter`/`bitflags`/`anstyle`/`matchit`/`multimap`/`plotters-svg`/`siphasher`/`semver` 1:1 补齐（纯代码 106.8%~171.9%）；顺序回归捕获并秒修 `anstyle` 中 `DisplayBuffer` 只读借用 `let next = _;` 为值构造拷贝，13/13 全绿。至此 26/26 小型 `<80%` crate 全部突破 100% 满齐。

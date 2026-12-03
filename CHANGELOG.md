@@ -1834,3 +1834,15 @@
   - [packages/anstyle-parse/src/index.cp](file:///data/dev/cp/packages/anstyle-parse/src/index.cp)：257 → 1,229 纯代码（131.3%）、225 行 `///`、迁移 `generate_state_changes!` 宏为编译期 16×256 Paul Williams VT100 状态机表、`Params` 子参数与 `Perform`/`CharAccumulator` trait。
   - [packages/strsim/src/index.cp](file:///data/dev/cp/packages/strsim/src/index.cp)：197 → 1,095 纯代码（113.6%）、188 行 `///`、迁移 `assert_delta!` 宏、线性空间 Zhao-Sahni `damerau_levenshtein` + `GrowingHashmapChar` 与全部 UTF-8/generic 相似度算法。
 - 全部 6 包通过 `cpc --lib` + `zig ast-check` 与顺序 `cap test -m`（`testCapChachaRng`、`testCapGetopts`、`testCapCiboriumLl`、`testCapSlab`、`testCapStrsim`、`testCapAnsiRegex` 等 11/11 全绿）。
+
+## [2026-12-04] - Rust 1:1 深度补齐 Batch 4（`env_filter`/`bitflags`/`anstyle`/`matchit`/`multimap`/`plotters-svg`/`siphasher`/`semver`）
+- 按 `taffy`/`parley` 标准收官全部剩余 8 个小型 crate 1:1 深度补齐并保持 100% 向后兼容（累计完成全部 26 个小型 `packages/` crate）：
+  - [packages/env_filter/src/index.cp](file:///data/dev/cp/packages/env_filter/src/index.cp)：165 → 1,509 纯代码（153.0%）、260 行 `///`、`Directive`/`FilterOp`/`Builder`/`Filter`/`FilteredLog` 与 16 个 `@cfg`。
+  - [packages/bitflags/src/index.cp](file:///data/dev/cp/packages/bitflags/src/index.cp)：102 → 1,258 纯代码（118.5%）、331 行 `///`、迁移 3/3 宏（`bitflags!`/`__impl_all_bitflags!`/`__impl_bitflags!`）、18 trait / 76 impl 与 21 个 `@cfg`。
+  - [packages/anstyle/src/index.cp](file:///data/dev/cp/packages/anstyle/src/index.cp)：204 → 1,695 纯代码（155.8%）、314 行 `///`、迁移 `escape!` 宏、完整 12 种 SGR 效果与 11 trait / 39 impl。
+  - [packages/matchit/src/index.cp](file:///data/dev/cp/packages/matchit/src/index.cp)：319 → 1,901 纯代码（171.9%）、240 行 `///`、迁移 2/2 宏（`backtracker!`/`try_backtrack!`）、完整 `RadixRouter`/`InsertError`/`MatchError`/`Params` 与 7 trait / 16 impl。
+  - [packages/multimap/src/index.cp](file:///data/dev/cp/packages/multimap/src/index.cp)：156 → 1,564 纯代码（139.3%）、379 行 `///`、迁移 `multimap!` 宏、`OccupiedEntry`/`VacantEntry`/迭代器/serde 与 9 trait / 17 impl。
+  - [packages/plotters-svg/src/index.cp](file:///data/dev/cp/packages/plotters-svg/src/index.cp)：263 → 1,165 纯代码（164.3%）、202 行 `///`、`SVGBackend`/`DrawingBackend`/`DropBackend`/Base64 PNG 数据 URI 渲染。
+  - [packages/siphasher/src/index.cp](file:///data/dev/cp/packages/siphasher/src/index.cp)：224 → 1,411 纯代码（106.8%）、312 行 `///`、迁移 3/3 宏（`compress!`/`load_int_le!`/`u8to64_le!`）、完整 `sip` + `sip128` 128-bit 家族与 3 trait。
+  - [packages/semver/src/index.cp](file:///data/dev/cp/packages/semver/src/index.cp)：929 → 1,689 纯代码（127.8%）、303 行 `///`、完整 `Op`/`ErrorKind`/`Prerelease`/`BuildMetadata`/`Comparator`/`ComparatorList` 与 3 trait / 9 `@cfg`。
+- 全部 8 包通过 `cpc --lib` + `zig ast-check` 与顺序 `cap test -m`（`testCapEnvFilter`、`testCapBitflags`、`testCapAnstyle`、`testCapMultimap`、`testCapPlottersSvg`、`testCapSiphash*`、`testSemver*` 等 13/13 全绿）。
