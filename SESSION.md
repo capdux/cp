@@ -8729,3 +8729,8 @@
 - **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-03 10:13:46` | 状态：`resolved` | 结单：`2026-12-03T11:39:51`
 - **报错/需求摘要**：cap from --ts --test 保留括号内 (await page.evaluate(...)) 导致 cpc brief 触发 E0205: 'await' can only be used in async functions
 - **结单与处理汇报**：已修复: cpc/src/migrate/ts_test.rs 识别 ./harness 测试入口确保 (await page.evaluate(...)) 正确剥离 await，repro_eval_trailing_comma.ts 验证通过
+
+### 2026-12-03（下游工单全量补录：`task-capsurf-20261203-cap-from-it-skip-swallow`）[ticket:task-capsurf-20261203-cap-from-it-skip-swallow]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-03 13:04:26` | 状态：`resolved` | 结单：`2026-12-03T13:06:48`
+- **报错/需求摘要**：cap from --ts --test 将 it.skip(...) 降级为 // [cap-migrate] 注释时把下一行 server.setRoute(..., async (...) => { 一并吞入同一行注释，丢失 { 并导致 }); 提前闭合外层 test()，触发 undeclared identifier 'res'
+- **结单与处理汇报**：已修复: cpc/src/migrate/ts_test.rs 跨行 test/it 头部合并守卫增加 !cur_trim.ends_with(";")，避免将已闭合的单行 it.skip(...); 与下一行 server.setRoute(..., async (...) => { 合并吞入注释，repro_v19_top1.ts 与 repro_test_multiline.ts 均 0 TODO 且 zig ast-check 全绿，已发布 release cpc

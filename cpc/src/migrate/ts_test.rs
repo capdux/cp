@@ -1019,7 +1019,7 @@ pub fn lower_ts_test_to_cap_test(cp_code: &str) -> String {
             || cur_trim.starts_with("test.slow(")
             || cur_trim.starts_with("it.only(")
             || cur_trim.starts_with("it.skip(");
-        if starts_test_hdr && !cur_trim.contains("=>") {
+        if starts_test_hdr && !cur_trim.contains("=>") && !cur_trim.ends_with(';') {
             let mut merged = raw_lines[li].to_string();
             let mut look = li;
             while look + 1 < raw_lines.len() && look - li < 12 {
