@@ -956,3 +956,9 @@ git status --porcelain cpc_dev/src
 1. **高密度工单洪峰期坚持“Debug 6s 秒级单测 + 统一单次 Release 封板”**：连续涌入高频编译器/迁移器工单（如本周期 37 条 `587`~`623`）时，禁止每条触发 45s `release` 构建；全程使用 `bash scripts/sync_cpc.sh`（debug 6s）逐条复现验收并同步镜像 `cpc_dev/src/`，待队列收敛后集中执行 1 次 `sync_cpc.sh release` + 全量回归 + 批量 `resolve`，编译等待耗时压缩 **85%+**。
 2. **`cap from` 语法结构性重构必须前置在 `repair_ts_output_by_blocks` 解析自检之前**：凡影响 CP 解析合法性的结构变换（如函数内局部 `class` 提升至模块顶层、跨行 `test("...", async ({\n page,\n}) => {` 头合并、本地 `./harness` 测试框架识别），必须运行在 `cp_snippet_parses_ok` / `repair_ts_output_by_blocks` 之前，否则原块会先被静默降级为 `// [ts]` 注释；语义/类型层后处理（如 `const`->`let` 提升、只读形参重赋值阴影、保留字形参重命名、`f64` 位运算 `i64(...)` 包裹）则在自检之后执行，职责清晰零返工。
 3. **Prelude `__cp_` 前缀隔离 + `ModuleFeatures` 递归完备性铁律**：① `runtime_emit.rs` 中所有序言函数参数/局部捕获（含 `register_fd`/`schedule`/`cp_add`/`cp_fmt` 等）统一加 `__cp_` 前缀，永久消除与用户顶层短名（`b`/`f`/`run`/`ctx`）的 `shadows declaration`；② `ModuleFeatures::scan_expr` 必须递归遍历所有含子表达式的 AST 变体（如 `Expr::Template(t)` 的 `t.expressions`），避免模板插值内 `?.` 漏发 `CpOptType`；③ Zig 0.17 Trampoline 类型常量防未用统一使用 `_ = @TypeOf(__cp_trampoline_<name>);`，同时兼容已用与未用场景且不触发 `pointless discard`。
+
+
+### 6.30 第 29 轮 3 小时效率与 Token 审计固化（2026-12-03 14:23）
+1. **`sync_cpc.sh release` 独立后台化，与编码/文档任务完全重叠**：高频工单流期间，将 `bash scripts/sync_cpc.sh release`（~45s）单独作为独立命令后台运行（不与长链回归拼接），避免新消息到达时连带取消构建导致重复编译；构建期间主线程并行处理文档更新、清单迁移或新工单源码定位，端到端吞吐翻倍。
+2. **原生 C 库从静态 `.a` 切动态 `.so` 必须过实机 `-shared` 全符号门禁**：静态归档在 `--gc-sections` 下会隐藏未引用 `.o` 的缺失符号（如 `vendor/zlib/functable.c` 依赖 `cpu_features.c` 的 `cpu_check_features`），切为 `-shared` 共享库时会全量解析所有目标文件立即暴露；凡在 `lib/cap.json` 或 `packages/**/cap.json` 将 C/C++ 库切入 `sys` 默认动态模式，必须补跑实机 `cap build -f` 验证动态库链接与 `lib/` 装配闭环。
+3. **同型缺陷“全域 `rg` 一次清零”铁律**：修复引号/正则净化（`sanitize_regex_literals`）或 Zig 关键字转义（`escape_zig_ident`）时，严禁只修报错单点——必须顺手 `rg` 检视同一路径全部同类点（如 `ts.rs` 多行箭头首行与续行循环、`stmt.rs` 全部 `for`/`while` 捕获、`mod.rs` 顶层 `const`/`var` 与 `expr/ops.rs` 全局引用），一次根除整类缺陷，杜绝下游重复提单。
