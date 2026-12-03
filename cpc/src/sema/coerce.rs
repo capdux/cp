@@ -398,6 +398,8 @@ impl Analyzer {
             || *src == Type::Unknown
             || *target == Type::Auto
             || *src == Type::Auto
+            || matches!(target, Type::Ref(id) if id.sym == "unknown")
+            || matches!(src, Type::Ref(id) if id.sym == "unknown")
         {
             return true;
         }
@@ -459,6 +461,13 @@ impl Analyzer {
             if let Some(val) = Self::eval_const_int_expr(expr) {
                 if Self::int_fits_in_type(val, target) {
                     return true;
+                }
+            }
+            if let Expr::Ident(id) = expr {
+                if let Some(val) = self.get_const_int(&id.sym) {
+                    if Self::int_fits_in_type(val as i128, target) {
+                        return true;
+                    }
                 }
             }
             match expr {
@@ -1440,10 +1449,13 @@ impl Analyzer {
                     }
                     Type::Any | Type::Unknown => vec![],
                     _ => {
+                        let pat_span = props
+                            .first()
+                            .map_or(Span { start: 0, end: 0 }, |p| p.key.span);
                         return Err(SemaError::TypeMismatch(
                             Type::Object(vec![]),
                             base_ty,
-                            Span { start: 0, end: 0 },
+                            pat_span,
                         ))
                     }
                 };

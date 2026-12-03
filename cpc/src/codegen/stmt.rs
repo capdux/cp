@@ -2015,13 +2015,14 @@ impl Codegen {
                         self.locals.insert(id.sym.clone(), "anytype".to_string());
                         self.block_locals.insert(id.sym.clone());
                         self.var_cp_types.insert(id.sym.clone(), item_ty);
+                        let esc_id = Self::escape_zig_ident(&id.sym);
                         self.write_to_case(&format!(
                             "{}while ({}.next()) |{}| {{",
-                            lbl_prefix, iter_var, id.sym
+                            lbl_prefix, iter_var, esc_id
                         ));
                         self.indent();
                         self.current_scope_depth += 1;
-                        self.write_to_case(&format!("_ = &{};", id.sym));
+                        self.write_to_case(&format!("_ = &{};", esc_id));
                         if let Stmt::Block(b) = &*f.body {
                             for s in &b.body {
                                 self.generate_stmt(s);
@@ -2162,13 +2163,14 @@ impl Codegen {
                             self.var_cp_types.insert(id.sym.clone(), *inner);
                         }
                     }
+                    let esc_id = Self::escape_zig_ident(&id.sym);
                     self.write_to_case(&format!(
                         "{}{}for ({}) |{}{}| {{",
-                        lbl_prefix, inline_prefix, for_target, ptr_star, id.sym
+                        lbl_prefix, inline_prefix, for_target, ptr_star, esc_id
                     ));
                     self.indent();
                     self.current_scope_depth += 1;
-                    self.write_to_case(&format!("_ = &{};", id.sym));
+                    self.write_to_case(&format!("_ = &{};", esc_id));
                     if f.mode == IterMode::Move {
                         self.drop_flag_vars.insert(id.sym.clone());
                         self.write_to_case(&format!(

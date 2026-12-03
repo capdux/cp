@@ -80,6 +80,8 @@ impl Codegen {
                     "std.math.nan(f64)".to_string()
                 } else if i.sym == "undefined" && !self.locals.contains_key(&i.sym) {
                     "null".to_string()
+                } else if self.globals.contains(&i.sym) {
+                    Self::escape_zig_ident(&i.sym)
                 } else if i.sym == "true"
                     || i.sym == "false"
                     || i.sym == "null"
@@ -88,7 +90,6 @@ impl Codegen {
                     || i.sym.starts_with("__pipe_")
                     || i.sym.ends_with("_Context")
                     || self.is_comptime
-                    || self.globals.contains(&i.sym)
                 {
                     i.sym.clone()
                 } else if self.locals.contains_key(&i.sym) {

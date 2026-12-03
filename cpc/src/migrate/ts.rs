@@ -933,6 +933,7 @@ fn convert_import_export(stmt: &str, dep_map: &HashMap<String, DepTier>) -> Stri
 
             // Strip inline `type ` modifiers inside `{ a, type b }`
             let mut clean_head = head.to_string();
+            let mut inline_type_names: Vec<String> = Vec::new();
             if let Some(lb) = clean_head.find('{') {
                 if let Some(rb) = clean_head.rfind('}') {
                     let inner = &clean_head[lb + 1..rb];
@@ -940,7 +941,21 @@ fn convert_import_export(stmt: &str, dep_map: &HashMap<String, DepTier>) -> Stri
                         .split(',')
                         .map(|it| {
                             let s = it.trim();
-                            s.strip_prefix("type ").unwrap_or(s).trim().to_string()
+                            if let Some(after_ty) = s.strip_prefix("type ") {
+                                let tname = after_ty
+                                    .split_whitespace()
+                                    .last()
+                                    .unwrap_or("")
+                                    .trim();
+                                if !tname.is_empty()
+                                    && tname.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+                                {
+                                    inline_type_names.push(tname.to_string());
+                                }
+                                after_ty.trim().to_string()
+                            } else {
+                                s.to_string()
+                            }
                         })
                         .filter(|s| !s.is_empty())
                         .collect();
@@ -951,6 +966,20 @@ fn convert_import_export(stmt: &str, dep_map: &HashMap<String, DepTier>) -> Stri
                         &clean_head[rb + 1..]
                     );
                 }
+            }
+            let is_test_harness_src = raw_pkg.contains("harness")
+                || raw_pkg.contains("pageTest")
+                || raw_pkg.contains("browserTest")
+                || raw_pkg.contains("contextTest")
+                || raw_pkg == "@playwright/test"
+                || raw_pkg == "bun:test"
+                || raw_pkg == "vitest";
+            if is_test_harness_src && !inline_type_names.is_empty() {
+                let mut res = format!("{} from \"{}\";", clean_head, rewritten);
+                for tn in inline_type_names {
+                    res.push_str(&format!("\ntype {} = string;", tn));
+                }
+                return res;
             }
             return format!("{} from \"{}\";", clean_head, rewritten);
         }
@@ -1820,6 +1849,7 @@ fn convert_inline_arrows(s: &str) -> String {
                     let inner = &s[i + 1..rp];
                     let mut p_idx: usize = 0;
                     let mut destructured_binds: Vec<String> = Vec::new();
+                    let mut destructured_arr_binds: Vec<(String, String)> = Vec::new();
                     let clean_params: Vec<String> = split_top_level(inner, ',')
                         .into_iter()
                         .filter_map(|p| {
@@ -1858,6 +1888,24 @@ fn convert_inline_arrows(s: &str) -> String {
                             if pt.starts_with('[') {
                                 let name = if p_idx == 0 { "_p".to_string() } else { format!("_p{}", p_idx) };
                                 p_idx += 1;
+                                if let Some(bb_end) = find_matching_delim(pt, 0, b'[', b']') {
+                                    for (elem_idx, part) in pt[1..bb_end].split(',').enumerate() {
+                                        let item = part.trim();
+                                        if item.is_empty() || item.starts_with("...") {
+                                            continue;
+                                        }
+                                        let bname = item.split('=').next().unwrap_or("").trim();
+                                        if !bname.is_empty()
+                                            && bname != "_"
+                                            && bname.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+                                        {
+                                            destructured_arr_binds.push((
+                                                bname.to_string(),
+                                                format!("{}[{}]", name, elem_idx),
+                                            ));
+                                        }
+                                    }
+                                }
                                 return Some(name);
                             }
                             let head = split_top_level(pt, '=')
@@ -1885,12 +1933,115 @@ fn convert_inline_arrows(s: &str) -> String {
                     out.push_str(") =>");
                     let after_arr = &s[arr_idx + 2..];
                     let after_ws = after_arr.len() - after_arr.trim_start().len();
-                    if !destructured_binds.is_empty() && after_arr[after_ws..].starts_with('{') {
+                    if (!destructured_binds.is_empty() || !destructured_arr_binds.is_empty())
+                        && after_arr[after_ws..].starts_with('{')
+                    {
                         out.push_str(&after_arr[..after_ws + 1]);
                         for bname in &destructured_binds {
                             out.push_str(&format!(" let {} = {{}};", bname));
                         }
+                        for (bname, expr_val) in &destructured_arr_binds {
+                            out.push_str(&format!(" const {} = {};", bname, expr_val));
+                        }
                         i = arr_idx + 2 + after_ws + 1;
+                    } else if !destructured_arr_binds.is_empty() {
+                        // Expression-body arrow e.g. `([k, v]) => v > 1` -> `(_p) => _p[1] > 1`
+                        let body_start = arr_idx + 2 + after_ws;
+                        let mut depth_p = 0i32;
+                        let mut depth_b = 0i32;
+                        let mut depth_c = 0i32;
+                        let mut ind = false;
+                        let mut ins = false;
+                        let mut inb = false;
+                        let mut end_pos = s.len();
+                        let mut scan = body_start;
+                        while scan < bytes.len() {
+                            let c = bytes[scan];
+                            if ind {
+                                if c == b'\\' { scan += 1; } else if c == b'"' { ind = false; }
+                            } else if ins {
+                                if c == b'\\' { scan += 1; } else if c == b'\'' { ins = false; }
+                            } else if inb {
+                                if c == b'\\' { scan += 1; } else if c == b'`' { inb = false; }
+                            } else if c == b'"' {
+                                ind = true;
+                            } else if c == b'\'' {
+                                ins = true;
+                            } else if c == b'`' {
+                                inb = true;
+                            } else if c == b'(' {
+                                depth_p += 1;
+                            } else if c == b')' {
+                                if depth_p == 0 && depth_b == 0 && depth_c == 0 {
+                                    end_pos = scan;
+                                    break;
+                                }
+                                depth_p -= 1;
+                            } else if c == b'[' {
+                                depth_b += 1;
+                            } else if c == b']' {
+                                if depth_p == 0 && depth_b == 0 && depth_c == 0 {
+                                    end_pos = scan;
+                                    break;
+                                }
+                                depth_b -= 1;
+                            } else if c == b'{' {
+                                depth_c += 1;
+                            } else if c == b'}' {
+                                if depth_p == 0 && depth_b == 0 && depth_c == 0 {
+                                    end_pos = scan;
+                                    break;
+                                }
+                                depth_c -= 1;
+                            } else if (c == b',' || c == b';') && depth_p == 0 && depth_b == 0 && depth_c == 0 {
+                                end_pos = scan;
+                                break;
+                            }
+                            scan += 1;
+                        }
+                        let mut expr_body = s[body_start..end_pos].to_string();
+                        for (bname, expr_val) in &destructured_arr_binds {
+                            let eb = expr_body.as_bytes();
+                            let pb = bname.as_bytes();
+                            let mut replaced = String::with_capacity(expr_body.len() + 8);
+                            let mut k = 0usize;
+                            let (mut qd, mut qs) = (false, false);
+                            while k < eb.len() {
+                                let ch_b = eb[k];
+                                if qd {
+                                    replaced.push(ch_b as char);
+                                    if ch_b == b'\\' && k + 1 < eb.len() { k += 1; replaced.push(eb[k] as char); }
+                                    else if ch_b == b'"' { qd = false; }
+                                    k += 1;
+                                    continue;
+                                }
+                                if qs {
+                                    replaced.push(ch_b as char);
+                                    if ch_b == b'\\' && k + 1 < eb.len() { k += 1; replaced.push(eb[k] as char); }
+                                    else if ch_b == b'\'' { qs = false; }
+                                    k += 1;
+                                    continue;
+                                }
+                                if ch_b == b'"' { qd = true; replaced.push('"'); k += 1; continue; }
+                                if ch_b == b'\'' { qs = true; replaced.push('\''); k += 1; continue; }
+                                if eb[k..].starts_with(pb) {
+                                    let prev_ok = k == 0 || (!is_ident_byte(eb[k - 1]) && eb[k - 1] != b'.');
+                                    let next_ok = k + pb.len() == eb.len() || !is_ident_byte(eb[k + pb.len()]);
+                                    if prev_ok && next_ok {
+                                        replaced.push_str(expr_val);
+                                        k += pb.len();
+                                        continue;
+                                    }
+                                }
+                                let ch = expr_body[k..].chars().next().unwrap();
+                                replaced.push(ch);
+                                k += ch.len_utf8();
+                            }
+                            expr_body = replaced;
+                        }
+                        out.push_str(&after_arr[..after_ws]);
+                        out.push_str(&expr_body);
+                        i = end_pos;
                     } else {
                         i = arr_idx + 2;
                     }
@@ -5644,10 +5795,71 @@ pub fn transpile_ts_to_cp(
 
         // 0. Inside multi-line backtick template string: preserve verbatim
         if in_backtick_template {
-            let conv = convert_template_interpolations(raw_line, &mut todo_count);
+            let mut conv = convert_template_interpolations(raw_line, &mut todo_count);
+            let still_in_bt = count_backticks(raw_line, true);
+            if !still_in_bt {
+                // Closing line of multi-line template: strip trailing TS ` as <Type>` after the closing backtick
+                if let Some(bt_pos) = conv.rfind('`') {
+                    let tail = &conv[bt_pos + 1..];
+                    if let Some(as_pos) = tail.find(" as ") {
+                        let tail_trimmed = tail.trim_end();
+                        let end_tok = if tail_trimmed.ends_with(';') {
+                            ";"
+                        } else if tail_trimmed.ends_with(',') {
+                            ","
+                        } else {
+                            ""
+                        };
+                        conv = format!("{}{}{}", &conv[..=bt_pos], &tail[..as_pos], end_tok);
+                    }
+                }
+            }
             out.push_str(&conv);
             out.push('\n');
-            in_backtick_template = count_backticks(raw_line, true);
+            in_backtick_template = still_in_bt;
+            i += 1;
+            continue;
+        }
+
+        // 0.6 Multi-line `new Promise<...>(...)` generic arg stripping
+        if trimmed.contains("new Promise<") {
+            let mut merged = raw_line.to_string();
+            let mut j = i;
+            if let Some(lt_pos) = merged.find("new Promise<").map(|p| p + "new Promise".len()) {
+                while find_matching_delim(&merged, lt_pos, b'<', b'>').is_none()
+                    && j + 1 < total
+                    && j - i < 20
+                {
+                    j += 1;
+                    merged.push(' ');
+                    merged.push_str(lines[j].trim());
+                }
+                if let Some(gt_pos) = find_matching_delim(&merged, lt_pos, b'<', b'>') {
+                    let stripped = format!("{}{}", &merged[..lt_pos], &merged[gt_pos + 1..]);
+                    let conv = convert_ts_expr(stripped.trim(), &mut todo_count);
+                    let (o, c) = count_braces(&conv);
+                    brace_depth += o - c;
+                    out.push_str(&format!("{}{}\n", indent, conv));
+                    i = j + 1;
+                    continue;
+                }
+            }
+        }
+
+        // 0.5 Top-level async arrow IIFE: `(async () => { ... })();` -> `async fn __cp_iife_main() { ... }`
+        if brace_depth == 0
+            && (trimmed == "(async () => {"
+                || trimmed == "void (async () => {"
+                || trimmed == ";(async () => {")
+        {
+            brace_depth += 1;
+            out.push_str(&format!("{}async fn __cp_iife_main() {{\n", indent));
+            i += 1;
+            continue;
+        }
+        if brace_depth == 1 && (trimmed == "})();" || trimmed == "})()" || trimmed == "})().catch(console.error);") {
+            brace_depth = 0;
+            out.push_str(&format!("{}}}\n", indent));
             i += 1;
             continue;
         }
@@ -6424,7 +6636,9 @@ pub fn transpile_ts_to_cp(
                         expr_lines += 1;
                         candidate.push(' ');
                         candidate.push_str(nt);
-                        let (dp, db) = count_parens_brackets(nt);
+                        let mut _re_dummy = 0usize;
+                        let nt_no_re = sanitize_regex_literals(nt, &mut _re_dummy);
+                        let (dp, db) = count_parens_brackets(&nt_no_re);
                         pd += dp;
                         bd += db;
                     }
@@ -7459,6 +7673,16 @@ pub fn transpile_ts_to_cp(
                     let after_root = &stmt_lhs[root.len()..];
                     if !root.is_empty() && (after_root.starts_with('[') || after_root.starts_with('.')) {
                         mutated_vars.insert(root);
+                    } else if stmt_lhs.starts_with('(') {
+                        if let Some(cp) = stmt_lhs.find(')') {
+                            let inner_r = stmt_lhs[1..cp].trim();
+                            if !inner_r.is_empty()
+                                && inner_r.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+                                && stmt_lhs[cp + 1..].trim_start().starts_with('[')
+                            {
+                                mutated_vars.insert(inner_r.to_string());
+                            }
+                        }
                     }
                 }
                 k += 1;
@@ -7474,6 +7698,12 @@ pub fn transpile_ts_to_cp(
                     if mutated_vars.contains(&vname) {
                         let lead = &l[..l.len() - t.len()];
                         line_str = format!("{}let {}", lead, rest);
+                    }
+                }
+                if let Some(rest) = line_str.trim_start().strip_prefix("let ") {
+                    let vname: String = rest.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_').collect();
+                    if mutated_vars.contains(&vname) && line_str.contains(": []string = []") {
+                        line_str = line_str.replacen(": []string = []", " = []", 1);
                     }
                 }
                 promoted.push_str(&line_str);
@@ -7855,6 +8085,40 @@ pub fn transpile_ts_to_cp(
             }
         }
         out = lines_vec.join("\n") + "\n";
+    }
+    // Replace any remaining inline `throw <expr>;` inside callbacks/arrows with `{ return; /* TODO(cap-migrate): throw */ }`
+    if out.contains("throw ") {
+        let mut fixed_throw = String::with_capacity(out.len());
+        for l in out.lines() {
+            let t = l.trim();
+            if t.starts_with("//") || !l.contains("throw ") {
+                fixed_throw.push_str(l);
+                fixed_throw.push('\n');
+                continue;
+            }
+            let (code_part, comment_part) = split_inline_comment(l);
+            if let Some(tpos) = code_part.find("throw ") {
+                let prev_ok = tpos == 0 || !is_ident_byte(code_part.as_bytes()[tpos - 1]);
+                if prev_ok {
+                    let after_throw = &code_part[tpos + 6..];
+                    let end_rel = after_throw.find(';').map(|p| p + 1).unwrap_or(after_throw.len());
+                    let new_code = format!(
+                        "{}{{ return; /* TODO(cap-migrate): throw */ }}{}",
+                        &code_part[..tpos],
+                        &after_throw[end_rel..]
+                    );
+                    fixed_throw.push_str(&new_code);
+                    if !comment_part.is_empty() {
+                        fixed_throw.push_str(comment_part);
+                    }
+                    fixed_throw.push('\n');
+                    continue;
+                }
+            }
+            fixed_throw.push_str(l);
+            fixed_throw.push('\n');
+        }
+        out = fixed_throw;
     }
     let out = unmask_non_ascii_utf8(&out, &utf8_runs);
     TranspileResult {

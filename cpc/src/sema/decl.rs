@@ -271,6 +271,59 @@ impl Analyzer {
                 }
                 let mut ro_params = std::collections::HashSet::new();
                 for p in &f.params {
+                    if f.is_async {
+                        if let Type::Ref(tid) = &p.ty {
+                            let sym = tid.sym.as_str();
+                            let is_bare_pascal = !sym.is_empty()
+                                && sym.as_bytes()[0].is_ascii_uppercase()
+                                && !sym.contains('.')
+                                && !sym.contains('<')
+                                && sym.len() > 1;
+                            if is_bare_pascal
+                                && !self.classes.contains_key(sym)
+                                && !self.traits.contains_key(sym)
+                                && !self.type_aliases.contains_key(sym)
+                                && !self.active_generic_bounds.contains_key(sym)
+                                && self.resolve(sym).is_none()
+                                && !matches!(
+                                    sym,
+                                    "JsVal"
+                                        | "Error"
+                                        | "Task"
+                                        | "Map"
+                                        | "Set"
+                                        | "Dict"
+                                        | "RegExp"
+                                        | "Buffer"
+                                        | "Array"
+                                        | "Promise"
+                                        | "Message"
+                                        | "Allocator"
+                                        | "String"
+                                        | "Object"
+                                        | "Function"
+                                        | "Date"
+                                        | "URL"
+                                        | "Response"
+                                        | "Request"
+                                        | "Headers"
+                                        | "Uint8Array"
+                                        | "Int32Array"
+                                        | "Float64Array"
+                                        | "ArrayBuffer"
+                                        | "WebSocket"
+                                        | "Event"
+                                        | "Blob"
+                                        | "File"
+                                )
+                            {
+                                self.errors.push(SemaError::UndefinedSymbol(
+                                    tid.sym.clone(),
+                                    tid.span,
+                                ));
+                            }
+                        }
+                    }
                     if !p.ident.sym.starts_with("@\"")
                         && RESERVED_WORDS.contains(&p.ident.sym.as_str())
                     {

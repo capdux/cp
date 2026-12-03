@@ -1045,6 +1045,27 @@ pub fn lower_ts_test_to_cap_test(cp_code: &str) -> String {
                 out_lines.push("import { test, expect_eq } from \"cap:test\";".to_string());
                 emitted_cap_test_import = true;
             }
+            // Preserve any inline `type Foo` specifiers (e.g. `import { test, type BrowserFactory } from "./harness"`)
+            // as lightweight type aliases so downstream parameter annotations resolve cleanly.
+            if let (Some(lb), Some(rb)) = (trimmed.find('{'), trimmed.rfind('}')) {
+                if rb > lb {
+                    for part in trimmed[lb + 1..rb].split(',') {
+                        let pt = part.trim();
+                        if let Some(after_ty) = pt.strip_prefix("type ") {
+                            let tname = after_ty
+                                .split_whitespace()
+                                .last()
+                                .unwrap_or("")
+                                .trim();
+                            if !tname.is_empty()
+                                && tname.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+                            {
+                                out_lines.push(format!("type {} = string;", tname));
+                            }
+                        }
+                    }
+                }
+            }
             continue;
         }
 
@@ -1141,6 +1162,118 @@ pub fn lower_ts_test_to_cap_test(cp_code: &str) -> String {
         } else {
             joined = format!("{}\n{}", test_stubs, joined);
         }
+    }
+
+    // 3.5 Deduplicate colliding top-level `const`/`let` names created when multiple `describe(...)` blocks are flattened
+    {
+        let mut seen_top: std::collections::HashSet<String> = std::collections::HashSet::new();
+        let mut rename_stack: Vec<Vec<(String, String)>> = Vec::new();
+        let mut bdepth: i32 = 0;
+        let mut deduped: Vec<String> = Vec::new();
+        for raw_l in joined.lines() {
+            let mut l = raw_l.to_string();
+            let t = l.trim();
+            if t.starts_with("// [cap-test] ") {
+                let inner_c = t.trim_start_matches("// [cap-test] ").trim();
+                if inner_c.starts_with("});") || inner_c == "})" || inner_c == "}" {
+                    rename_stack.pop();
+                } else {
+                    rename_stack.push(Vec::new());
+                }
+                deduped.push(l);
+                continue;
+            }
+            // Check for duplicate top-level `const`/`let` declaration inside a flattened describe block
+            if bdepth == 0 && !rename_stack.is_empty() {
+                let decl_rest = t.strip_prefix("const ").or_else(|| t.strip_prefix("let "));
+                if let Some(rest) = decl_rest {
+                    let vname: String = rest
+                        .chars()
+                        .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
+                        .collect();
+                    if !vname.is_empty() {
+                        if seen_top.contains(&vname) {
+                            let mut suffix = 2usize;
+                            let mut new_name = format!("{}_{}", vname, suffix);
+                            while seen_top.contains(&new_name) {
+                                suffix += 1;
+                                new_name = format!("{}_{}", vname, suffix);
+                            }
+                            seen_top.insert(new_name.clone());
+                            if let Some(frame) = rename_stack.last_mut() {
+                                frame.push((vname.clone(), new_name));
+                            }
+                        } else {
+                            seen_top.insert(vname);
+                        }
+                    }
+                }
+            } else if bdepth == 0 {
+                let decl_rest = t.strip_prefix("const ").or_else(|| t.strip_prefix("let "));
+                if let Some(rest) = decl_rest {
+                    let vname: String = rest
+                        .chars()
+                        .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
+                        .collect();
+                    if !vname.is_empty() {
+                        seen_top.insert(vname);
+                    }
+                }
+            }
+            // Apply active describe-scoped renames to this line (outside strings/comments)
+            if rename_stack.iter().any(|f| !f.is_empty()) && !t.starts_with("//") {
+                for frame in rename_stack.iter().rev() {
+                    for (old_v, new_v) in frame {
+                        let lb = l.as_bytes();
+                        let pb = old_v.as_bytes();
+                        let mut out_l = String::with_capacity(l.len() + 8);
+                        let (mut qd, mut qs) = (false, false);
+                        let mut k = 0usize;
+                        while k < lb.len() {
+                            let c = lb[k];
+                            if !qd && !qs && c == b'/' && lb.get(k + 1) == Some(&b'/') {
+                                out_l.push_str(&l[k..]);
+                                break;
+                            }
+                            if qd {
+                                out_l.push(c as char);
+                                if c == b'\\' && k + 1 < lb.len() { k += 1; out_l.push(lb[k] as char); }
+                                else if c == b'"' { qd = false; }
+                                k += 1;
+                                continue;
+                            }
+                            if qs {
+                                out_l.push(c as char);
+                                if c == b'\\' && k + 1 < lb.len() { k += 1; out_l.push(lb[k] as char); }
+                                else if c == b'\'' { qs = false; }
+                                k += 1;
+                                continue;
+                            }
+                            if c == b'"' { qd = true; out_l.push('"'); k += 1; continue; }
+                            if c == b'\'' { qs = true; out_l.push('\''); k += 1; continue; }
+                            if lb[k..].starts_with(pb) {
+                                let prev_ok = k == 0 || (!is_ident_byte(lb[k - 1]) && lb[k - 1] != b'.');
+                                let next_pos = k + pb.len();
+                                let next_ok = next_pos == lb.len() || !is_ident_byte(lb[next_pos]);
+                                if prev_ok && next_ok {
+                                    out_l.push_str(new_v);
+                                    k += pb.len();
+                                    continue;
+                                }
+                            }
+                            let ch = l[k..].chars().next().unwrap();
+                            out_l.push(ch);
+                            k += ch.len_utf8();
+                        }
+                        l = out_l;
+                    }
+                }
+            }
+            let (o, c) = count_braces(&l);
+            bdepth = (bdepth + o - c).max(0);
+            deduped.push(l);
+        }
+        joined = deduped.join("\n") + "\n";
     }
 
     // 4. Wrap top-level `test(...)` statements into `fn main() { ... }`

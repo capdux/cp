@@ -1715,10 +1715,11 @@ impl Codegen {
                         };
                         self.is_comptime = saved_comptime;
                         self.in_container_const = saved_container_const;
-                        let decl_line = format!("{} {}{} = {};", kw, ident.sym, ty_str, init_code);
+                        let esc_ident = Self::escape_zig_ident(&ident.sym);
+                        let decl_line = format!("{} {}{} = {};", kw, esc_ident, ty_str, init_code);
                         let canonical_decl = format!(
                             "{}{} {}{} = {};",
-                            export_prefix, kind_kw, ident.sym, ty_str, init_code
+                            export_prefix, kind_kw, esc_ident, ty_str, init_code
                         );
                         if var.kind == VarDeclKind::Const && !var.is_threadlocal && !var.is_export {
                             if let Some(prev) = self.emitted_top_consts.get(&ident.sym) {

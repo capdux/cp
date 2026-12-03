@@ -165,6 +165,9 @@ impl Codegen {
                 if ident.sym == "cstring" {
                     return "[:0]const u8".to_string();
                 }
+                if ident.sym == "unknown" {
+                    return "?*anyopaque".to_string();
+                }
                 if ident.sym.starts_with('[') {
                     return ident.sym.clone();
                 }

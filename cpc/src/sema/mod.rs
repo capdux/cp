@@ -408,6 +408,10 @@ impl SemaError {
                         diag.help = Some("the value is an Optional ('T?'). It may be null.".to_string());
                         diag.suggestion = Some("unwrap the optional using '?? <default_value>' or Walrus binding 'if (v := opt) { ... }'".to_string());
                     }
+                    (Type::Object(_), Type::ErrorUnion(_)) => {
+                        diag.help = Some("cannot destructure an Error Union directly; unwrap it first.".to_string());
+                        diag.suggestion = Some("propagate the error using '?' (e.g. 'const { ... } = expr?;') or handle it using 'catch'".to_string());
+                    }
                     (target, Type::ErrorUnion(inner)) if target == inner.as_ref() => {
                         diag.help = Some("the value is an Error Union ('T ! Error'). It may contain an error.".to_string());
                         diag.suggestion = Some("propagate the error using '?' (e.g. 'expr ?') or handle it using 'catch'".to_string());
