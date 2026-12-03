@@ -8934,3 +8934,8 @@
 - **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-03 15:58:02` | 状态：`resolved` | 结单：`2026-12-03T16:12:09`
 - **报错/需求摘要**：[二轮核验续提 3/3] @cap/opfs 当前 1188 LOC vs moli-opfs 4880 LOC (24.3%)，其中 store.rs(3027)/catalog.rs(529)/staging.rs(357)/sync_backing.rs(432) 仍未完全吸收。请补齐真实磁盘目录持久化 catalog 落盘与重启恢复、崩溃恢复（staging 孤儿文件清理）、move() 原子重命名覆盖与跨句柄独占锁冲突测试
 - **结单与处理汇报**：已完成 @cap/opfs 二轮磁盘持久化与崩溃恢复补全: 新增 packages/opfs/src/{catalog.cp,staging.cp,sync_backing.cp}，实现带 CPOC 魔数与 FNV-1a 校验和的 catalog.meta 原子落盘/重启恢复/损坏检测、启动 recoverOrigin 孤儿 staging/blob 清理与配额重算、FileSystemFileHandle.move/moveTo 原子重命名覆盖以及跨独立句柄 ReadWrite 独占锁与 ReadOnly 共享锁冲突拦截。验证: testPkgStructuredCloneOpfsDeep + testPkgOpfsPersistenceDeep 2/2 100% PASS。
+
+### 2026-12-03（下游工单全量补录：`task-capsurf-20261203-pkg-html2md-modular-init`）[ticket:task-capsurf-20261203-pkg-html2md-modular-init]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-03 16:38:59` | 状态：`resolved` | 结单：`2026-12-03T16:40:53`
+- **报错/需求摘要**：在外部工程 CapSurf 中通过 import { htmlToMarkdownDefault } from "html2md" 调用 cap run 时，html2md/src/dom.cp 与 table.cp 的 DomTree.init/TableSpec.init 被 cpc modular 模式降级为返回 *DomTree/*TableSpec 报 expected type '*T', found 'T'（原因：未标记 static fn init 导致 cpc 误将其按构造器指针语义降级）
+- **结单与处理汇报**：已修复 packages/html2md/src/dom.cp (DomTree) 与 table.cp (TableSpec): 根因是误声明为引用语义 pub class，导致 cpc modular/--lib 将返回类型降级为 *DomTree/*TableSpec，与值字面量返回冲突。现已改为值类型 pub struct（并核查其余 14 个新包无同类误用）。验证: cpc --lib 生成值返回 TableSpec/DomTree，testPkgHtml2Md + testPkgHtml2MdDeep + cap run 外部 import { htmlToMarkdownDefault } from "html2md" 全绿 PASS。

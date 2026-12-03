@@ -270,7 +270,7 @@ fn dupeLower(alloc: std.mem.Allocator, s: string): ([]u8) ! std.mem.Allocator.Er
     return buf;
 }
 
-pub class DomTree {
+pub struct DomTree {
     alloc: std.mem.Allocator;
     pub nodes: std.ArrayList(DomNode);
     pub attrs: std.ArrayList(Attr);

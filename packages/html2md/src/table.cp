@@ -24,7 +24,7 @@ pub struct TableRowNodes {
     pub is_header: bool,
 }
 
-pub class TableSpec {
+pub struct TableSpec {
     alloc: std.mem.Allocator;
     pub captions: std.ArrayList(u32);
     pub rows: std.ArrayList(TableRowNodes);
