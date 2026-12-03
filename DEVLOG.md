@@ -722,3 +722,7 @@
 ## 2026-12-03: 落地 `cap.json` 3.0 四键规范（`dep`/`dev`/`sys`/`lib`）与全生态清单迁移
 - **设计落地**：以最小复杂度复用 `BinDependencyConfig.link_mode`——`sys` 中含 `src` 的条目自动归为 `.dynamic`（默认动态优先），`lib`（及兼容旧 `bin`）归为 `.static`（配置大于约定强制静态），根清单 `"lib"` 对外部包引用透传 `pkg_force_static` 覆写；`cap rebuild` 通过 `buildDualBinArtifacts` 一次产出静态+动态双产物。
 - **迁移与验证**：批量迁移 `lib/cap.json`（6 处）与 42 个 `packages/**/cap.json`（42 处），同步更新 `cp_agent_ref.md` 与 `cp_ref.md`；端到端 4 项验证（`sys` 默认动态、根 `lib` 覆写静态、`cap rebuild` 双产物、`testCasMerge3TlsServer` 4/4 PASS）全部一次通过。
+
+## 2026-12-03: 6 路并行沉淀生态包与标准库增强（`capsurf_agy` 工单 `697`~`702`）
+- **并行执行**：按目录完全隔离策略并发派发 6 路子智能体，分别在 `packages/taffy/`、`packages/html2md/`、`packages/web-streams/`、`packages/indexeddb/`、`packages/urlpattern/` + `lib/url/`、`lib/gfx/` + `lib/doc/` 实现纯 CP 模块与独立测试。
+- **质量门禁**：全部 6 路均通过 `cpc brief` 4 项纯净度零违规校验与 `cap test -m` 100% PASS（总串联复测 8s 全绿），主智能体统一登记 `packages/registry.json` 并批量结单推送。

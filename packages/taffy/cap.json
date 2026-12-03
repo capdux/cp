@@ -1,0 +1,21 @@
+{
+  "name": "taffy",
+  "ver": "0.1.0",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "description": "Pure CP CSS layout engine supporting Block, Flexbox, and CSS Grid algorithms (absorbed from Taffy).",
+  "keywords": [
+    "taffy",
+    "layout",
+    "flexbox",
+    "css-grid",
+    "block",
+    "ui"
+  ],
+  "source": {
+    "registry": "crates.io",
+    "name": "taffy",
+    "repo": "https://github.com/DioxusLabs/taffy",
+    "license": "MIT"
+  }
+}

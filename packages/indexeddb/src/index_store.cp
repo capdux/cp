@@ -1,0 +1,252 @@
+// Source: Absorbed from /data/dev/capsurf/_ref/moli/moli-indexeddb | Synced: 2026-12-03
+// IndexedDB Index (IDBIndex) backed by cap:sqlite _idb_index_entries.
+
+import std from "std";
+import { Database } from "cap:sqlite";
+import { IDBError, IDBCursorDirection } from "./types.cp";
+import { IDBKey, IDBRecord, freeRecords } from "./key.cp";
+import { IDBKeyRange } from "./range.cp";
+import { IDBCursor } from "./cursor.cp";
+
+pub struct IDBIndex {
+    pub db: *Database,
+    pub index_id: i64 = 0,
+    pub store_id: i64 = 0,
+    pub is_unique: bool = false,
+    pub multi_entry: bool = false,
+
+    pub fn get(*_, alloc: std.mem.Allocator, key: IDBKey): (([]u8)?)! {
+        const encoded = key.encodeOrdered(alloc)?;
+        defer alloc.free(encoded);
+
+        let stmt = _.db.prepare(
+            "SELECT r.value FROM _idb_index_entries e " ++
+            "JOIN _idb_records r ON r.record_id = e.record_id " ++
+            "WHERE e.index_id = ?1 AND e.index_key_sort = ?2 " ++
+            "ORDER BY e.primary_key_sort ASC LIMIT 1",
+        ) catch return IDBError.StorageError;
+        defer stmt.close();
+
+        stmt.bindInt(1, _.index_id) catch return IDBError.StorageError;
+        stmt.bindBlob(2, encoded) catch return IDBError.StorageError;
+        const has_row = stmt.step() catch return IDBError.StorageError;
+        if (!has_row) {
+            return null;
+        }
+        const blob = stmt.columnBlob(0);
+        return alloc.dupe(u8, blob) catch return IDBError.OutOfMemory;
+    }
+
+    pub fn getKey(*_, alloc: std.mem.Allocator, key: IDBKey): (IDBKey?)! {
+        const encoded = key.encodeOrdered(alloc)?;
+        defer alloc.free(encoded);
+
+        let stmt = _.db.prepare(
+            "SELECT e.primary_key_sort FROM _idb_index_entries e " ++
+            "WHERE e.index_id = ?1 AND e.index_key_sort = ?2 " ++
+            "ORDER BY e.primary_key_sort ASC LIMIT 1",
+        ) catch return IDBError.StorageError;
+        defer stmt.close();
+
+        stmt.bindInt(1, _.index_id) catch return IDBError.StorageError;
+        stmt.bindBlob(2, encoded) catch return IDBError.StorageError;
+        const has_row = stmt.step() catch return IDBError.StorageError;
+        if (!has_row) {
+            return null;
+        }
+        const pk_blob = stmt.columnBlob(0);
+        return IDBKey.decodeOrdered(alloc, pk_blob)?;
+    }
+
+    pub fn queryRecords(
+        *_,
+        alloc: std.mem.Allocator,
+        range_opt: IDBKeyRange?,
+        direction: IDBCursorDirection,
+        limit: usize,
+    ): ([]IDBRecord)! {
+        let lower_enc: ([]u8)? = null;
+        let upper_enc: ([]u8)? = null;
+        defer {
+            if (lb := lower_enc) alloc.free(lb);
+            if (ub := upper_enc) alloc.free(ub);
+        }
+
+        let sql_buf: std.ArrayListUnmanaged(u8) = .empty;
+        defer sql_buf.deinit(alloc);
+
+        sql_buf.appendSlice(
+            alloc,
+            "SELECT e.index_key_sort, e.primary_key_sort, r.value " ++
+            "FROM _idb_index_entries e " ++
+            "JOIN _idb_records r ON r.record_id = e.record_id " ++
+            "WHERE e.index_id = ?1",
+        ) catch return IDBError.OutOfMemory;
+
+        let next_param: i32 = 2;
+        let lower_param: i32 = 0;
+        let upper_param: i32 = 0;
+
+        if (r := range_opt) {
+            r.validate()?;
+            if (lo := r.lower) {
+                lower_enc = lo.encodeOrdered(alloc)?;
+                lower_param = next_param;
+                next_param += 1;
+                if (r.lower_open) {
+                    sql_buf.appendSlice(alloc, " AND e.index_key_sort > ?") catch return IDBError.OutOfMemory;
+                } else {
+                    sql_buf.appendSlice(alloc, " AND e.index_key_sort >= ?") catch return IDBError.OutOfMemory;
+                }
+                const digit: u8 = @intCast('0' + lower_param);
+                sql_buf.append(alloc, digit) catch return IDBError.OutOfMemory;
+            }
+            if (hi := r.upper) {
+                upper_enc = hi.encodeOrdered(alloc)?;
+                upper_param = next_param;
+                next_param += 1;
+                if (r.upper_open) {
+                    sql_buf.appendSlice(alloc, " AND e.index_key_sort < ?") catch return IDBError.OutOfMemory;
+                } else {
+                    sql_buf.appendSlice(alloc, " AND e.index_key_sort <= ?") catch return IDBError.OutOfMemory;
+                }
+                const digit: u8 = @intCast('0' + upper_param);
+                sql_buf.append(alloc, digit) catch return IDBError.OutOfMemory;
+            }
+        }
+
+        if (direction.isUnique()) {
+            sql_buf.appendSlice(
+                alloc,
+                " AND e.primary_key_sort = (SELECT min(g.primary_key_sort) " ++
+                "FROM _idb_index_entries g WHERE g.index_id = e.index_id AND g.index_key_sort = e.index_key_sort)",
+            ) catch return IDBError.OutOfMemory;
+        }
+
+        if (direction.isReverse()) {
+            sql_buf.appendSlice(alloc, " ORDER BY e.index_key_sort DESC, e.primary_key_sort DESC") catch return IDBError.OutOfMemory;
+        } else {
+            sql_buf.appendSlice(alloc, " ORDER BY e.index_key_sort ASC, e.primary_key_sort ASC") catch return IDBError.OutOfMemory;
+        }
+
+        let limit_param: i32 = 0;
+        if (limit > 0) {
+            limit_param = next_param;
+            next_param += 1;
+            sql_buf.appendSlice(alloc, " LIMIT ?") catch return IDBError.OutOfMemory;
+            const digit: u8 = @intCast('0' + limit_param);
+            sql_buf.append(alloc, digit) catch return IDBError.OutOfMemory;
+        }
+
+        let stmt = _.db.prepare(sql_buf.items) catch return IDBError.StorageError;
+        defer stmt.close();
+
+        stmt.bindInt(1, _.index_id) catch return IDBError.StorageError;
+        if (lower_param > 0) {
+            if (lb := lower_enc) {
+                stmt.bindBlob(lower_param, lb) catch return IDBError.StorageError;
+            }
+        }
+        if (upper_param > 0) {
+            if (ub := upper_enc) {
+                stmt.bindBlob(upper_param, ub) catch return IDBError.StorageError;
+            }
+        }
+        if (limit_param > 0) {
+            stmt.bindInt(limit_param, @intCast(limit)) catch return IDBError.StorageError;
+        }
+
+        let out: std.ArrayListUnmanaged(IDBRecord) = .empty;
+        errdefer {
+            let i: usize = 0;
+            while (i < out.items.len) : (i += 1) {
+                out.items[i].deinit(alloc);
+            }
+            out.deinit(alloc);
+        }
+
+        while (true) {
+            const has_row = stmt.step() catch return IDBError.StorageError;
+            if (!has_row) break;
+            let idx_key = IDBKey.decodeOrdered(alloc, stmt.columnBlob(0))?;
+            errdefer idx_key.deinit(alloc);
+            let pk = IDBKey.decodeOrdered(alloc, stmt.columnBlob(1))?;
+            errdefer pk.deinit(alloc);
+            const val = alloc.dupe(u8, stmt.columnBlob(2)) catch return IDBError.OutOfMemory;
+            errdefer alloc.free(val);
+
+            out.append(alloc, IDBRecord {
+                key: idx_key,
+                primary_key: pk,
+                value: val,
+            }) catch return IDBError.OutOfMemory;
+        }
+
+        return out.toOwnedSlice(alloc) catch return IDBError.OutOfMemory;
+    }
+
+    pub fn getAll(*_, alloc: std.mem.Allocator, range_opt: IDBKeyRange?, limit: usize): ([]IDBRecord)! {
+        return _.queryRecords(alloc, range_opt, IDBCursorDirection.Next, limit);
+    }
+
+    pub fn count(*_, alloc: std.mem.Allocator, range_opt: IDBKeyRange?): u64! {
+        let lower_enc: ([]u8)? = null;
+        let upper_enc: ([]u8)? = null;
+        defer {
+            if (lb := lower_enc) alloc.free(lb);
+            if (ub := upper_enc) alloc.free(ub);
+        }
+
+        let sql_buf: std.ArrayListUnmanaged(u8) = .empty;
+        defer sql_buf.deinit(alloc);
+        sql_buf.appendSlice(alloc, "SELECT COUNT(*) FROM _idb_index_entries WHERE index_id = ?1") catch return IDBError.OutOfMemory;
+
+        let next_param: i32 = 2;
+        let lower_param: i32 = 0;
+        let upper_param: i32 = 0;
+
+        if (r := range_opt) {
+            r.validate()?;
+            if (lo := r.lower) {
+                lower_enc = lo.encodeOrdered(alloc)?;
+                lower_param = next_param;
+                next_param += 1;
+                if (r.lower_open) {
+                    sql_buf.appendSlice(alloc, " AND index_key_sort > ?") catch return IDBError.OutOfMemory;
+                } else {
+                    sql_buf.appendSlice(alloc, " AND index_key_sort >= ?") catch return IDBError.OutOfMemory;
+                }
+                sql_buf.append(alloc, @intCast('0' + lower_param)) catch return IDBError.OutOfMemory;
+            }
+            if (hi := r.upper) {
+                upper_enc = hi.encodeOrdered(alloc)?;
+                upper_param = next_param;
+                next_param += 1;
+                if (r.upper_open) {
+                    sql_buf.appendSlice(alloc, " AND index_key_sort < ?") catch return IDBError.OutOfMemory;
+                } else {
+                    sql_buf.appendSlice(alloc, " AND index_key_sort <= ?") catch return IDBError.OutOfMemory;
+                }
+                sql_buf.append(alloc, @intCast('0' + upper_param)) catch return IDBError.OutOfMemory;
+            }
+        }
+
+        let stmt = _.db.prepare(sql_buf.items) catch return IDBError.StorageError;
+        defer stmt.close();
+        stmt.bindInt(1, _.index_id) catch return IDBError.StorageError;
+        if (lower_param > 0) {
+            if (lb := lower_enc) stmt.bindBlob(lower_param, lb) catch return IDBError.StorageError;
+        }
+        if (upper_param > 0) {
+            if (ub := upper_enc) stmt.bindBlob(upper_param, ub) catch return IDBError.StorageError;
+        }
+        const has_row = stmt.step() catch return IDBError.StorageError;
+        if (!has_row) return 0;
+        return @intCast(stmt.columnInt(0));
+    }
+
+    pub fn openCursor(*_, alloc: std.mem.Allocator, range_opt: IDBKeyRange?, direction: IDBCursorDirection): IDBCursor! {
+        const recs = _.queryRecords(alloc, range_opt, direction, 0)?;
+        return IDBCursor.init(alloc, recs, direction);
+    }
+}

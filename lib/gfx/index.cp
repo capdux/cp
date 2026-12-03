@@ -401,3 +401,22 @@ export {
     NoiseGen,
 } from "./noise.cp";
 
+// --- raster2d ---
+export {
+    RasterError,
+    ColorRgba,
+    ClipRect,
+    Point2F,
+    QuadSegment,
+    Canvas2D,
+    GlyphBitmap,
+    GlyphOutline,
+    extractTtfSimpleGlyphOutline,
+    GlyphRasterizer,
+    ShapedGlyph,
+    ShapedRun,
+    TextMetrics,
+    KernPair,
+    TextShaper,
+} from "./raster2d.cp";
+

@@ -1,0 +1,10 @@
+// Source: Absorbed from /data/dev/capsurf/vendor/taffy | Synced: 2026-12-03
+// Unified public exports for @cap/taffy layout engine.
+
+export * from "./geometry.cp";
+export * from "./style.cp";
+export * from "./store.cp";
+export * from "./block.cp";
+export * from "./flexbox.cp";
+export * from "./grid.cp";
+export * from "./tree.cp";

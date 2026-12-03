@@ -1,0 +1,7 @@
+{
+  "name": "html2md",
+  "ver": "0.1.0",
+  "description": "High-quality HTML/DOM to LLM-friendly Markdown converter with visibility filtering, GFM tables, fenced code blocks, and MathML-to-LaTeX support",
+  "main": "src/index.cp",
+  "license": "MIT"
+}

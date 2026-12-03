@@ -153,6 +153,117 @@ fn appendPdfLiteralString(out: *std.ArrayList(u8), alloc: std.mem.Allocator, s: 
     out.append(alloc, ')') catch return PdfError.OutOfMemory;
 }
 
+fn appendPdfI32(out: *std.ArrayList(u8), alloc: std.mem.Allocator, val: i32): void ! PdfError {
+    let buf: [32]u8 = undefined;
+    const s = std.fmt.bufPrint(&buf, "{d}", .{val}) catch return PdfError.InvalidArgument;
+    out.appendSlice(alloc, s) catch return PdfError.OutOfMemory;
+}
+
+fn pdfReadU16BE(data: []const u8, off: usize): u16 {
+    return ((data[off] as u16) << 8) | (data[off + 1] as u16);
+}
+
+fn pdfReadI16BE(data: []const u8, off: usize): i16 {
+    const raw = pdfReadU16BE(data, off);
+    if (raw >= 0x8000) {
+        return ((raw as i32) - 65536) as i16;
+    }
+    return raw as i16;
+}
+
+fn pdfReadU32BE(data: []const u8, off: usize): u32 {
+    return ((data[off] as u32) << 24)
+        | ((data[off + 1] as u32) << 16)
+        | ((data[off + 2] as u32) << 8)
+        | (data[off + 3] as u32);
+}
+
+struct PdfTtfMetrics {
+    x_min: i32 = 0,
+    y_min: i32 = -200,
+    x_max: i32 = 1000,
+    y_max: i32 = 800,
+    ascent: i32 = 800,
+    descent: i32 = -200,
+    cap_height: i32 = 700,
+}
+
+fn extractPdfTtfMetrics(ttf_bytes: []const u8): PdfTtfMetrics {
+    let m = PdfTtfMetrics{};
+    if (ttf_bytes.len < 12) return m;
+    const ver = pdfReadU32BE(ttf_bytes, 0);
+    if (ver != 0x00010000 && ver != 0x4F54544F && ver != 0x74727565) return m;
+    const num_tables = pdfReadU16BE(ttf_bytes, 4) as usize;
+    if (12 + num_tables * 16 > ttf_bytes.len) return m;
+
+    let upem: i32 = 1000;
+    let has_head = false;
+    let hx0: i32 = 0;
+    let hy0: i32 = -200;
+    let hx1: i32 = 1000;
+    let hy1: i32 = 800;
+    let has_hhea = false;
+    let hasc: i32 = 800;
+    let hdesc: i32 = -200;
+
+    let ti: usize = 0;
+    while (ti < num_tables) : (ti += 1) {
+        const rec_off = 12 + ti * 16;
+        const t_off = pdfReadU32BE(ttf_bytes, rec_off + 8) as usize;
+        const t_len = pdfReadU32BE(ttf_bytes, rec_off + 12) as usize;
+        if (t_off > ttf_bytes.len || t_len > ttf_bytes.len - t_off) continue;
+
+        if (ttf_bytes[rec_off] == 'h' && ttf_bytes[rec_off + 1] == 'e' && ttf_bytes[rec_off + 2] == 'a' && ttf_bytes[rec_off + 3] == 'd') {
+            if (t_len >= 54 && pdfReadU32BE(ttf_bytes, t_off + 12) == 0x5F0F3CF5) {
+                const raw_upem = pdfReadU16BE(ttf_bytes, t_off + 18) as i32;
+                if (raw_upem > 0) {
+                    upem = raw_upem;
+                    hx0 = pdfReadI16BE(ttf_bytes, t_off + 36) as i32;
+                    hy0 = pdfReadI16BE(ttf_bytes, t_off + 38) as i32;
+                    hx1 = pdfReadI16BE(ttf_bytes, t_off + 40) as i32;
+                    hy1 = pdfReadI16BE(ttf_bytes, t_off + 42) as i32;
+                    has_head = true;
+                }
+            }
+        } else if (ttf_bytes[rec_off] == 'h' && ttf_bytes[rec_off + 1] == 'h' && ttf_bytes[rec_off + 2] == 'e' && ttf_bytes[rec_off + 3] == 'a') {
+            if (t_len >= 36) {
+                hasc = pdfReadI16BE(ttf_bytes, t_off + 4) as i32;
+                hdesc = pdfReadI16BE(ttf_bytes, t_off + 6) as i32;
+                has_hhea = true;
+            }
+        }
+    }
+
+    if (has_head && upem > 0) {
+        m.x_min = @divTrunc(hx0 * 1000, upem);
+        m.y_min = @divTrunc(hy0 * 1000, upem);
+        m.x_max = @divTrunc(hx1 * 1000, upem);
+        m.y_max = @divTrunc(hy1 * 1000, upem);
+    }
+    if (has_hhea && upem > 0) {
+        m.ascent = @divTrunc(hasc * 1000, upem);
+        m.descent = @divTrunc(hdesc * 1000, upem);
+        m.cap_height = @divTrunc(m.ascent * 7, 8);
+    }
+    return m;
+}
+
+struct PdfLinkAnnotation {
+    page_idx: usize = 0,
+    x1: f64 = 0.0,
+    y1: f64 = 0.0,
+    x2: f64 = 0.0,
+    y2: f64 = 0.0,
+    uri: []u8 = [],
+}
+
+struct PdfEmbeddedFont {
+    resource_name: []u8 = [],
+    font_name: []u8 = [],
+    ttf_bytes: []u8 = [],
+    glyph_widths: []u16 = [],
+}
+
 /// Mutable page canvas recording PDF 1.4 text and vector graphics operators.
 pub struct PdfPage {
     allocator: std.mem.Allocator = undefined,
@@ -179,11 +290,19 @@ pub struct PdfPage {
     /// Draws UTF-8/ASCII text at `(x, y)` in PDF points using the given Base14 `font` and `size`.
     /// Properly escapes `\`, `(`, and `)` inside PDF string literals.
     pub fn drawText(*_, x: f64, y: f64, font: PdfFont, size: f64, text: []const u8): void ! PdfError {
-        if (!std.math.isFinite(size) || size <= 0.0) {
+        return _.drawTextWithFont(x, y, font.resourceName(), size, text);
+    }
+
+    /// Draws text at `(x, y)` using a PDF font resource name (e.g. `"/F1"` or an embedded TrueType font `"/F5"`).
+    pub fn drawTextWithFont(*_, x: f64, y: f64, font_resource: []const u8, size: f64, text: []const u8): void ! PdfError {
+        if (!std.math.isFinite(size) || size <= 0.0 || font_resource.len == 0) {
             return PdfError.InvalidArgument;
         }
         _.content.appendSlice(_.allocator, "BT\n") catch return PdfError.OutOfMemory;
-        _.content.appendSlice(_.allocator, font.resourceName()) catch return PdfError.OutOfMemory;
+        if (font_resource[0] != '/') {
+            _.content.append(_.allocator, '/') catch return PdfError.OutOfMemory;
+        }
+        _.content.appendSlice(_.allocator, font_resource) catch return PdfError.OutOfMemory;
         _.content.append(_.allocator, ' ') catch return PdfError.OutOfMemory;
         appendPdfNum(&_.content, _.allocator, size)?;
         _.content.appendSlice(_.allocator, " Tf\n") catch return PdfError.OutOfMemory;
@@ -271,6 +390,8 @@ pub struct PdfPage {
 pub struct PdfDocument {
     allocator: std.mem.Allocator = undefined,
     pages: std.ArrayList(*PdfPage) = .empty,
+    link_annotations: std.ArrayList(PdfLinkAnnotation) = .empty,
+    embedded_fonts: std.ArrayList(PdfEmbeddedFont) = .empty,
     title: ([]u8)? = null,
     author: ([]u8)? = null,
     creator: ([]u8)? = null,
@@ -280,19 +401,32 @@ pub struct PdfDocument {
         return PdfDocument{
             allocator: alloc,
             pages: .empty,
+            link_annotations: .empty,
+            embedded_fonts: .empty,
             title: null,
             author: null,
             creator: null,
         };
     }
 
-    /// Releases all pages and metadata owned by the document.
+    /// Releases all pages, annotations, embedded fonts and metadata owned by the document.
     pub fn deinit(*_) {
         for (p of _.pages.items) {
             p.deinit();
             _.allocator.destroy(p);
         }
         _.pages.deinit(_.allocator);
+        for (ann of _.link_annotations.items) {
+            if (ann.uri.len > 0) _.allocator.free(ann.uri);
+        }
+        _.link_annotations.deinit(_.allocator);
+        for (ef of _.embedded_fonts.items) {
+            if (ef.resource_name.len > 0) _.allocator.free(ef.resource_name);
+            if (ef.font_name.len > 0) _.allocator.free(ef.font_name);
+            if (ef.ttf_bytes.len > 0) _.allocator.free(ef.ttf_bytes);
+            if (ef.glyph_widths.len > 0) _.allocator.free(ef.glyph_widths);
+        }
+        _.embedded_fonts.deinit(_.allocator);
         if (t := _.title) {
             _.allocator.free(t);
             _.title = null;
@@ -356,6 +490,78 @@ pub struct PdfDocument {
         return _.pages.items.len;
     }
 
+    /// Adds a clickable URI link annotation (`/Subtype /Link`) to 0-based `page_idx`.
+    /// The hit rectangle is `(rect_x, rect_y, rect_x + rect_w, rect_y + rect_h)` in PDF points.
+    pub fn addLinkAnnotation(
+        *_,
+        page_idx: usize,
+        rect_x: f64,
+        rect_y: f64,
+        rect_w: f64,
+        rect_h: f64,
+        uri: []const u8,
+    ): void ! PdfError {
+        if (page_idx >= _.pages.items.len || uri.len == 0) {
+            return PdfError.InvalidArgument;
+        }
+        if (!std.math.isFinite(rect_x) || !std.math.isFinite(rect_y)
+            || !std.math.isFinite(rect_w) || !std.math.isFinite(rect_h)
+            || rect_w < 0.0 || rect_h < 0.0)
+        {
+            return PdfError.InvalidArgument;
+        }
+        const uri_copy = _.allocator.dupe(u8, uri) catch return PdfError.OutOfMemory;
+        errdefer _.allocator.free(uri_copy);
+        _.link_annotations.append(_.allocator, PdfLinkAnnotation{
+            page_idx: page_idx,
+            x1: rect_x,
+            y1: rect_y,
+            x2: rect_x + rect_w,
+            y2: rect_y + rect_h,
+            uri: uri_copy,
+        }) catch return PdfError.OutOfMemory;
+    }
+
+    /// Embeds a TrueType subset/full font (`/Subtype /TrueType` + `/FontDescriptor` + `/FontFile2`)
+    /// and registers it in every page's `/Resources /Font` dictionary.
+    /// Returns the assigned PDF font resource name (e.g. `"/F5"`, `"/F6"`, ...), owned by the document.
+    pub fn embedTrueTypeFont(
+        *_,
+        font_name: []const u8,
+        ttf_bytes: []const u8,
+        glyph_widths: []const u16,
+    ): ([]const u8) ! PdfError {
+        if (font_name.len == 0 || ttf_bytes.len == 0) {
+            return PdfError.InvalidArgument;
+        }
+        const clean_name = if (font_name[0] == '/') font_name[1..] else font_name;
+        if (clean_name.len == 0) {
+            return PdfError.InvalidArgument;
+        }
+
+        const res_idx: usize = usize(5) + _.embedded_fonts.items.len;
+        let res_buf: [32]u8 = undefined;
+        const res_str = std.fmt.bufPrint(&res_buf, "/F{d}", .{res_idx}) catch return PdfError.InvalidArgument;
+
+        const res_copy = _.allocator.dupe(u8, res_str) catch return PdfError.OutOfMemory;
+        errdefer _.allocator.free(res_copy);
+        const name_copy = _.allocator.dupe(u8, clean_name) catch return PdfError.OutOfMemory;
+        errdefer _.allocator.free(name_copy);
+        const bytes_copy = _.allocator.dupe(u8, ttf_bytes) catch return PdfError.OutOfMemory;
+        errdefer _.allocator.free(bytes_copy);
+        const widths_copy = _.allocator.dupe(u16, glyph_widths) catch return PdfError.OutOfMemory;
+        errdefer _.allocator.free(widths_copy);
+
+        _.embedded_fonts.append(_.allocator, PdfEmbeddedFont{
+            resource_name: res_copy,
+            font_name: name_copy,
+            ttf_bytes: bytes_copy,
+            glyph_widths: widths_copy,
+        }) catch return PdfError.OutOfMemory;
+
+        return res_copy;
+    }
+
     /// Serializes the document into a complete, self-contained PDF 1.4 byte buffer.
     /// Caller owns the returned slice and must free it with `alloc.free(...)`.
     pub fn build(alloc: std.mem.Allocator): ([]u8) ! PdfError {
@@ -364,16 +570,22 @@ pub struct PdfDocument {
 
         const has_info = _.title != null || _.author != null || _.creator != null;
         const page_count: usize = _.pages.items.len;
+        const annot_count: usize = _.link_annotations.items.len;
+        const ef_count: usize = _.embedded_fonts.items.len;
         // Objects:
         // 1: Catalog
         // 2: Pages
         // 3..6: Base14 fonts (/F1../F4)
         // 7..(7 + 2*page_count - 1): Page + Content stream pairs
-        // optional info_obj_id = 7 + 2*page_count
+        // base_annot_obj .. + annot_count - 1: Link annotations (/Subtype /Link)
+        // base_ef_obj .. + ef_count*3 - 1: Embedded TrueType font triplets (Font, FontDescriptor, FontFile2)
+        // optional info_obj_id
         const base_page_obj: usize = 7;
-        const info_obj_id: usize = base_page_obj + page_count * usize(2);
+        const base_annot_obj: usize = base_page_obj + page_count * usize(2);
+        const base_ef_obj: usize = base_annot_obj + annot_count;
+        const info_obj_id: usize = base_ef_obj + ef_count * usize(3);
         const info_extra: usize = if (has_info) usize(1) else usize(0);
-        const total_objs: usize = usize(6) + page_count * usize(2) + info_extra;
+        const total_objs: usize = usize(6) + page_count * usize(2) + annot_count + ef_count * usize(3) + info_extra;
 
         let offsets: std.ArrayList(usize) = .empty;
         defer offsets.deinit(alloc);
@@ -427,7 +639,39 @@ pub struct PdfDocument {
             appendPdfNum(&out, alloc, p.size.width)?;
             out.append(alloc, ' ') catch return PdfError.OutOfMemory;
             appendPdfNum(&out, alloc, p.size.height)?;
-            out.appendSlice(alloc, "] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R /F4 6 0 R >> >> /Contents ") catch return PdfError.OutOfMemory;
+            out.appendSlice(alloc, "] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R /F4 6 0 R") catch return PdfError.OutOfMemory;
+            let efi: usize = 0;
+            while (efi < ef_count) : (efi += 1) {
+                const ef = _.embedded_fonts.items[efi];
+                const ef_font_oid = base_ef_obj + efi * 3;
+                out.append(alloc, ' ') catch return PdfError.OutOfMemory;
+                out.appendSlice(alloc, ef.resource_name) catch return PdfError.OutOfMemory;
+                out.append(alloc, ' ') catch return PdfError.OutOfMemory;
+                appendUsize(&out, alloc, ef_font_oid)?;
+                out.appendSlice(alloc, " 0 R") catch return PdfError.OutOfMemory;
+            }
+            out.appendSlice(alloc, " >> >>") catch return PdfError.OutOfMemory;
+
+            // Optional /Annots array for this page
+            let has_page_annots = false;
+            let ai: usize = 0;
+            while (ai < annot_count) : (ai += 1) {
+                if (_.link_annotations.items[ai].page_idx == pi) {
+                    if (!has_page_annots) {
+                        out.appendSlice(alloc, " /Annots [") catch return PdfError.OutOfMemory;
+                        has_page_annots = true;
+                    } else {
+                        out.append(alloc, ' ') catch return PdfError.OutOfMemory;
+                    }
+                    appendUsize(&out, alloc, base_annot_obj + ai)?;
+                    out.appendSlice(alloc, " 0 R") catch return PdfError.OutOfMemory;
+                }
+            }
+            if (has_page_annots) {
+                out.append(alloc, ']') catch return PdfError.OutOfMemory;
+            }
+
+            out.appendSlice(alloc, " /Contents ") catch return PdfError.OutOfMemory;
             appendUsize(&out, alloc, content_obj_id)?;
             out.appendSlice(alloc, " 0 R >>\nendobj\n") catch return PdfError.OutOfMemory;
 
@@ -438,6 +682,102 @@ pub struct PdfDocument {
             appendUsize(&out, alloc, stream_bytes.len)?;
             out.appendSlice(alloc, " >>\nstream\n") catch return PdfError.OutOfMemory;
             out.appendSlice(alloc, stream_bytes) catch return PdfError.OutOfMemory;
+            out.appendSlice(alloc, "\nendstream\nendobj\n") catch return PdfError.OutOfMemory;
+        }
+
+        // Link Annotations (/Subtype /Link)
+        let ai: usize = 0;
+        while (ai < annot_count) : (ai += 1) {
+            const ann = _.link_annotations.items[ai];
+            const annot_oid = base_annot_obj + ai;
+            offsets.items[annot_oid] = out.items.len;
+            appendUsize(&out, alloc, annot_oid)?;
+            out.appendSlice(alloc, " 0 obj\n<< /Type /Annot /Subtype /Link /Rect [") catch return PdfError.OutOfMemory;
+            appendPdfNum(&out, alloc, ann.x1)?;
+            out.append(alloc, ' ') catch return PdfError.OutOfMemory;
+            appendPdfNum(&out, alloc, ann.y1)?;
+            out.append(alloc, ' ') catch return PdfError.OutOfMemory;
+            appendPdfNum(&out, alloc, ann.x2)?;
+            out.append(alloc, ' ') catch return PdfError.OutOfMemory;
+            appendPdfNum(&out, alloc, ann.y2)?;
+            out.appendSlice(alloc, "] /Border [0 0 0] /A << /S /URI /URI ") catch return PdfError.OutOfMemory;
+            appendPdfLiteralString(&out, alloc, ann.uri)?;
+            out.appendSlice(alloc, " >> >>\nendobj\n") catch return PdfError.OutOfMemory;
+        }
+
+        // Embedded TrueType Fonts (/Subtype /TrueType + /FontDescriptor + /FontFile2)
+        let efi: usize = 0;
+        while (efi < ef_count) : (efi += 1) {
+            const ef = _.embedded_fonts.items[efi];
+            const font_oid = base_ef_obj + efi * 3;
+            const desc_oid = font_oid + 1;
+            const stream_oid = font_oid + 2;
+            const metrics = extractPdfTtfMetrics(ef.ttf_bytes);
+
+            // Determine FirstChar / LastChar range from glyph_widths
+            let first_char: usize = 32;
+            let width_count: usize = ef.glyph_widths.len;
+            if (width_count > 224) {
+                first_char = 0;
+                if (width_count > 256) width_count = 256;
+            }
+            const last_char: usize = if (width_count == 0) 32 else (first_char + width_count - 1);
+
+            // Font dictionary
+            offsets.items[font_oid] = out.items.len;
+            appendUsize(&out, alloc, font_oid)?;
+            out.appendSlice(alloc, " 0 obj\n<< /Type /Font /Subtype /TrueType /BaseFont /") catch return PdfError.OutOfMemory;
+            out.appendSlice(alloc, ef.font_name) catch return PdfError.OutOfMemory;
+            out.appendSlice(alloc, " /FirstChar ") catch return PdfError.OutOfMemory;
+            appendUsize(&out, alloc, first_char)?;
+            out.appendSlice(alloc, " /LastChar ") catch return PdfError.OutOfMemory;
+            appendUsize(&out, alloc, last_char)?;
+            out.appendSlice(alloc, " /Widths [") catch return PdfError.OutOfMemory;
+            if (width_count == 0) {
+                out.appendSlice(alloc, "500") catch return PdfError.OutOfMemory;
+            } else {
+                let wi: usize = 0;
+                while (wi < width_count) : (wi += 1) {
+                    if (wi > 0) out.append(alloc, ' ') catch return PdfError.OutOfMemory;
+                    appendUsize(&out, alloc, ef.glyph_widths[wi] as usize)?;
+                }
+            }
+            out.appendSlice(alloc, "] /FontDescriptor ") catch return PdfError.OutOfMemory;
+            appendUsize(&out, alloc, desc_oid)?;
+            out.appendSlice(alloc, " 0 R /Encoding /WinAnsiEncoding >>\nendobj\n") catch return PdfError.OutOfMemory;
+
+            // FontDescriptor dictionary
+            offsets.items[desc_oid] = out.items.len;
+            appendUsize(&out, alloc, desc_oid)?;
+            out.appendSlice(alloc, " 0 obj\n<< /Type /FontDescriptor /FontName /") catch return PdfError.OutOfMemory;
+            out.appendSlice(alloc, ef.font_name) catch return PdfError.OutOfMemory;
+            out.appendSlice(alloc, " /Flags 32 /FontBBox [") catch return PdfError.OutOfMemory;
+            appendPdfI32(&out, alloc, metrics.x_min)?;
+            out.append(alloc, ' ') catch return PdfError.OutOfMemory;
+            appendPdfI32(&out, alloc, metrics.y_min)?;
+            out.append(alloc, ' ') catch return PdfError.OutOfMemory;
+            appendPdfI32(&out, alloc, metrics.x_max)?;
+            out.append(alloc, ' ') catch return PdfError.OutOfMemory;
+            appendPdfI32(&out, alloc, metrics.y_max)?;
+            out.appendSlice(alloc, "] /ItalicAngle 0 /Ascent ") catch return PdfError.OutOfMemory;
+            appendPdfI32(&out, alloc, metrics.ascent)?;
+            out.appendSlice(alloc, " /Descent ") catch return PdfError.OutOfMemory;
+            appendPdfI32(&out, alloc, metrics.descent)?;
+            out.appendSlice(alloc, " /CapHeight ") catch return PdfError.OutOfMemory;
+            appendPdfI32(&out, alloc, metrics.cap_height)?;
+            out.appendSlice(alloc, " /StemV 80 /FontFile2 ") catch return PdfError.OutOfMemory;
+            appendUsize(&out, alloc, stream_oid)?;
+            out.appendSlice(alloc, " 0 R >>\nendobj\n") catch return PdfError.OutOfMemory;
+
+            // FontFile2 stream
+            offsets.items[stream_oid] = out.items.len;
+            appendUsize(&out, alloc, stream_oid)?;
+            out.appendSlice(alloc, " 0 obj\n<< /Length ") catch return PdfError.OutOfMemory;
+            appendUsize(&out, alloc, ef.ttf_bytes.len)?;
+            out.appendSlice(alloc, " /Length1 ") catch return PdfError.OutOfMemory;
+            appendUsize(&out, alloc, ef.ttf_bytes.len)?;
+            out.appendSlice(alloc, " >>\nstream\n") catch return PdfError.OutOfMemory;
+            out.appendSlice(alloc, ef.ttf_bytes) catch return PdfError.OutOfMemory;
             out.appendSlice(alloc, "\nendstream\nendobj\n") catch return PdfError.OutOfMemory;
         }
 

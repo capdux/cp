@@ -1,0 +1,6 @@
+{
+  "name": "indexeddb",
+  "ver": "0.1.0",
+  "main": "src/index.cp",
+  "license": "MIT"
+}

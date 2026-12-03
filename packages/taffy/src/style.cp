@@ -1,0 +1,544 @@
+// Source: Absorbed from /data/dev/capsurf/vendor/taffy | Synced: 2026-12-03
+// Pure CP CSS Style, Dimension, TrackSizing, and GridPlacement definitions for @cap/taffy.
+
+import { Size, Rect, Line } from "./geometry.cp";
+
+pub enum Display {
+    Block,
+    Flex,
+    Grid,
+    None,
+}
+
+pub enum BoxSizing {
+    BorderBox,
+    ContentBox,
+}
+
+pub enum Position {
+    Relative,
+    Absolute,
+}
+
+pub enum FlexDirection {
+    Row,
+    Column,
+    RowReverse,
+    ColumnReverse,
+
+    fn isRow(): bool {
+        return _ == .Row || _ == .RowReverse;
+    }
+
+    fn isColumn(): bool {
+        return _ == .Column || _ == .ColumnReverse;
+    }
+
+    fn isReverse(): bool {
+        return _ == .RowReverse || _ == .ColumnReverse;
+    }
+}
+
+pub enum FlexWrap {
+    NoWrap,
+    Wrap,
+    WrapReverse,
+}
+
+pub enum JustifyContent {
+    Start,
+    End,
+    FlexStart,
+    FlexEnd,
+    Center,
+    Stretch,
+    SpaceBetween,
+    SpaceEvenly,
+    SpaceAround,
+}
+
+pub enum AlignItems {
+    Start,
+    End,
+    FlexStart,
+    FlexEnd,
+    Center,
+    Baseline,
+    Stretch,
+}
+
+pub enum AlignSelf {
+    Auto,
+    Start,
+    End,
+    FlexStart,
+    FlexEnd,
+    Center,
+    Baseline,
+    Stretch,
+}
+
+pub enum AlignContent {
+    Start,
+    End,
+    FlexStart,
+    FlexEnd,
+    Center,
+    Stretch,
+    SpaceBetween,
+    SpaceEvenly,
+    SpaceAround,
+}
+
+pub enum GridAutoFlow {
+    Row,
+    Column,
+    RowDense,
+    ColumnDense,
+
+    fn isColumn(): bool {
+        return _ == .Column || _ == .ColumnDense;
+    }
+
+    fn isDense(): bool {
+        return _ == .RowDense || _ == .ColumnDense;
+    }
+}
+
+pub enum DimensionKind {
+    Auto,
+    Length,
+    Percent,
+}
+
+pub struct Dimension {
+    kind: DimensionKind = .Auto;
+    value: f32 = 0.0;
+
+    static fn auto(): Dimension {
+        return Dimension{ kind: .Auto, value: 0.0 };
+    }
+
+    static fn length(v: f32): Dimension {
+        return Dimension{ kind: .Length, value: v };
+    }
+
+    static fn percent(v: f32): Dimension {
+        return Dimension{ kind: .Percent, value: v };
+    }
+
+    static fn zero(): Dimension {
+        return Dimension{ kind: .Length, value: 0.0 };
+    }
+
+    fn isAuto(): bool {
+        return _.kind == .Auto;
+    }
+
+    fn isLength(): bool {
+        return _.kind == .Length;
+    }
+
+    fn isPercent(): bool {
+        return _.kind == .Percent;
+    }
+
+    fn resolve(parent_size: f32?): f32? {
+        if (_.kind == .Length) {
+            return _.value;
+        }
+        if (_.kind == .Percent) {
+            if (p := parent_size) {
+                return p * _.value;
+            }
+            return null;
+        }
+        return null;
+    }
+
+    fn resolveOr(parent_size: f32?, fallback: f32): f32 {
+        if (v := _.resolve(parent_size)) {
+            return v;
+        }
+        return fallback;
+    }
+}
+
+pub enum LengthPercentageKind {
+    Length,
+    Percent,
+}
+
+pub struct LengthPercentage {
+    kind: LengthPercentageKind = .Length;
+    value: f32 = 0.0;
+
+    static fn length(v: f32): LengthPercentage {
+        return LengthPercentage{ kind: .Length, value: v };
+    }
+
+    static fn percent(v: f32): LengthPercentage {
+        return LengthPercentage{ kind: .Percent, value: v };
+    }
+
+    static fn zero(): LengthPercentage {
+        return LengthPercentage{ kind: .Length, value: 0.0 };
+    }
+
+    fn resolve(parent_size: f32?): f32? {
+        if (_.kind == .Length) {
+            return _.value;
+        }
+        if (p := parent_size) {
+            return p * _.value;
+        }
+        return null;
+    }
+
+    fn resolveOrZero(parent_size: f32?): f32 {
+        if (v := _.resolve(parent_size)) {
+            return v;
+        }
+        return 0.0;
+    }
+}
+
+pub enum LengthPercentageAutoKind {
+    Auto,
+    Length,
+    Percent,
+}
+
+pub struct LengthPercentageAuto {
+    kind: LengthPercentageAutoKind = .Auto;
+    value: f32 = 0.0;
+
+    static fn auto(): LengthPercentageAuto {
+        return LengthPercentageAuto{ kind: .Auto, value: 0.0 };
+    }
+
+    static fn length(v: f32): LengthPercentageAuto {
+        return LengthPercentageAuto{ kind: .Length, value: v };
+    }
+
+    static fn percent(v: f32): LengthPercentageAuto {
+        return LengthPercentageAuto{ kind: .Percent, value: v };
+    }
+
+    static fn zero(): LengthPercentageAuto {
+        return LengthPercentageAuto{ kind: .Length, value: 0.0 };
+    }
+
+    fn isAuto(): bool {
+        return _.kind == .Auto;
+    }
+
+    fn resolve(parent_size: f32?): f32? {
+        if (_.kind == .Length) {
+            return _.value;
+        }
+        if (_.kind == .Percent) {
+            if (p := parent_size) {
+                return p * _.value;
+            }
+            return null;
+        }
+        return null;
+    }
+
+    fn resolveOrZero(parent_size: f32?): f32 {
+        if (v := _.resolve(parent_size)) {
+            return v;
+        }
+        return 0.0;
+    }
+}
+
+pub enum TrackSizingKind {
+    Auto,
+    Length,
+    Percent,
+    Fr,
+    MinContent,
+    MaxContent,
+    MinMax,
+}
+
+pub struct TrackSizingFunction {
+    kind: TrackSizingKind = .Auto;
+    value: f32 = 0.0;
+    min_kind: TrackSizingKind = .Auto;
+    min_value: f32 = 0.0;
+    max_kind: TrackSizingKind = .Auto;
+    max_value: f32 = 0.0;
+
+    static fn auto(): TrackSizingFunction {
+        return TrackSizingFunction{ kind: .Auto };
+    }
+
+    static fn length(v: f32): TrackSizingFunction {
+        return TrackSizingFunction{ kind: .Length, value: v };
+    }
+
+    static fn percent(v: f32): TrackSizingFunction {
+        return TrackSizingFunction{ kind: .Percent, value: v };
+    }
+
+    static fn fr(v: f32): TrackSizingFunction {
+        return TrackSizingFunction{ kind: .Fr, value: v };
+    }
+
+    static fn minContent(): TrackSizingFunction {
+        return TrackSizingFunction{ kind: .MinContent };
+    }
+
+    static fn maxContent(): TrackSizingFunction {
+        return TrackSizingFunction{ kind: .MaxContent };
+    }
+
+    static fn minmax(min_fn: TrackSizingFunction, max_fn: TrackSizingFunction): TrackSizingFunction {
+        return TrackSizingFunction{
+            kind: .MinMax,
+            value: 0.0,
+            min_kind: min_fn.kind,
+            min_value: min_fn.value,
+            max_kind: max_fn.kind,
+            max_value: max_fn.value,
+        };
+    }
+
+    fn isFlexible(): bool {
+        if (_.kind == .Fr) {
+            return true;
+        }
+        if (_.kind == .MinMax && _.max_kind == .Fr) {
+            return true;
+        }
+        return false;
+    }
+
+    fn frValue(): f32 {
+        if (_.kind == .Fr) {
+            return _.value;
+        }
+        if (_.kind == .MinMax && _.max_kind == .Fr) {
+            return _.max_value;
+        }
+        return 0.0;
+    }
+}
+
+pub enum GridPlacementKind {
+    Auto,
+    Line,
+    Span,
+}
+
+pub struct GridPlacement {
+    kind: GridPlacementKind = .Auto;
+    value: i16 = 0;
+
+    static fn auto(): GridPlacement {
+        return GridPlacement{ kind: .Auto, value: 0 };
+    }
+
+    static fn line(index: i16): GridPlacement {
+        return GridPlacement{ kind: .Line, value: index };
+    }
+
+    static fn span(count: u16): GridPlacement {
+        let c: i16 = count as i16;
+        if (c < 1) {
+            c = 1;
+        }
+        return GridPlacement{ kind: .Span, value: c };
+    }
+
+    fn isAuto(): bool {
+        return _.kind == .Auto;
+    }
+
+    fn isLine(): bool {
+        return _.kind == .Line;
+    }
+
+    fn isSpan(): bool {
+        return _.kind == .Span;
+    }
+}
+
+pub struct Style {
+    display: Display = .Block;
+    box_sizing: BoxSizing = .BorderBox;
+    position: Position = .Relative;
+
+    size: Size<Dimension> = Size<Dimension>{ width: Dimension.auto(), height: Dimension.auto() };
+    min_size: Size<Dimension> = Size<Dimension>{ width: Dimension.auto(), height: Dimension.auto() };
+    max_size: Size<Dimension> = Size<Dimension>{ width: Dimension.auto(), height: Dimension.auto() };
+
+    margin: Rect<LengthPercentageAuto> = Rect<LengthPercentageAuto>{
+        left: LengthPercentageAuto.zero(),
+        right: LengthPercentageAuto.zero(),
+        top: LengthPercentageAuto.zero(),
+        bottom: LengthPercentageAuto.zero(),
+    };
+    padding: Rect<LengthPercentage> = Rect<LengthPercentage>{
+        left: LengthPercentage.zero(),
+        right: LengthPercentage.zero(),
+        top: LengthPercentage.zero(),
+        bottom: LengthPercentage.zero(),
+    };
+    border: Rect<LengthPercentage> = Rect<LengthPercentage>{
+        left: LengthPercentage.zero(),
+        right: LengthPercentage.zero(),
+        top: LengthPercentage.zero(),
+        bottom: LengthPercentage.zero(),
+    };
+    inset: Rect<LengthPercentageAuto> = Rect<LengthPercentageAuto>{
+        left: LengthPercentageAuto.auto(),
+        right: LengthPercentageAuto.auto(),
+        top: LengthPercentageAuto.auto(),
+        bottom: LengthPercentageAuto.auto(),
+    };
+
+    // Flexbox properties
+    flex_direction: FlexDirection = .Row;
+    flex_wrap: FlexWrap = .NoWrap;
+    justify_content: JustifyContent? = null;
+    align_items: AlignItems? = null;
+    align_self: AlignSelf = .Auto;
+    align_content: AlignContent? = null;
+    justify_items: AlignItems? = null;
+    justify_self: AlignSelf = .Auto;
+    flex_grow: f32 = 0.0;
+    flex_shrink: f32 = 1.0;
+    flex_basis: Dimension = Dimension.auto();
+    gap: Size<LengthPercentage> = Size<LengthPercentage>{
+        width: LengthPercentage.zero(),
+        height: LengthPercentage.zero(),
+    };
+
+    // CSS Grid properties
+    grid_template_columns: []const TrackSizingFunction = [];
+    grid_template_rows: []const TrackSizingFunction = [];
+    grid_auto_columns: TrackSizingFunction = TrackSizingFunction.auto();
+    grid_auto_rows: TrackSizingFunction = TrackSizingFunction.auto();
+    grid_auto_flow: GridAutoFlow = .Row;
+    grid_column: Line<GridPlacement> = Line<GridPlacement>{
+        start: GridPlacement.auto(),
+        end: GridPlacement.auto(),
+    };
+    grid_row: Line<GridPlacement> = Line<GridPlacement>{
+        start: GridPlacement.auto(),
+        end: GridPlacement.auto(),
+    };
+
+    static fn default(): Style {
+        return Style{};
+    }
+}
+
+// Style helper functions matching Taffy ergonomics
+pub fn length(v: f32): Dimension {
+    return Dimension.length(v);
+}
+
+pub fn percent(v: f32): Dimension {
+    return Dimension.percent(v);
+}
+
+pub fn auto(): Dimension {
+    return Dimension.auto();
+}
+
+pub fn lpLength(v: f32): LengthPercentage {
+    return LengthPercentage.length(v);
+}
+
+pub fn lpPercent(v: f32): LengthPercentage {
+    return LengthPercentage.percent(v);
+}
+
+pub fn lpZero(): LengthPercentage {
+    return LengthPercentage.zero();
+}
+
+pub fn lpaLength(v: f32): LengthPercentageAuto {
+    return LengthPercentageAuto.length(v);
+}
+
+pub fn lpaPercent(v: f32): LengthPercentageAuto {
+    return LengthPercentageAuto.percent(v);
+}
+
+pub fn lpaAuto(): LengthPercentageAuto {
+    return LengthPercentageAuto.auto();
+}
+
+pub fn lpaZero(): LengthPercentageAuto {
+    return LengthPercentageAuto.zero();
+}
+
+pub fn fr(v: f32): TrackSizingFunction {
+    return TrackSizingFunction.fr(v);
+}
+
+pub fn trackLength(v: f32): TrackSizingFunction {
+    return TrackSizingFunction.length(v);
+}
+
+pub fn trackPercent(v: f32): TrackSizingFunction {
+    return TrackSizingFunction.percent(v);
+}
+
+pub fn trackAuto(): TrackSizingFunction {
+    return TrackSizingFunction.auto();
+}
+
+pub fn gridLine(index: i16): GridPlacement {
+    return GridPlacement.line(index);
+}
+
+pub fn gridSpan(count: u16): GridPlacement {
+    return GridPlacement.span(count);
+}
+
+pub fn gridAuto(): GridPlacement {
+    return GridPlacement.auto();
+}
+
+pub fn resolveAlignSelf(self_align: AlignSelf, parent_align: AlignItems?, default_align: AlignItems): AlignItems {
+    switch (self_align) {
+        .Auto => {
+            if (pa := parent_align) {
+                return pa;
+            }
+            return default_align;
+        }
+        .Start => return .Start,
+        .End => return .End,
+        .FlexStart => return .FlexStart,
+        .FlexEnd => return .FlexEnd,
+        .Center => return .Center,
+        .Baseline => return .Baseline,
+        .Stretch => return .Stretch,
+    }
+}
+
+pub fn resolveRectLp(r: Rect<LengthPercentage>, parent_width: f32?): Rect<f32> {
+    return Rect<f32>{
+        left: r.left.resolveOrZero(parent_width),
+        right: r.right.resolveOrZero(parent_width),
+        top: r.top.resolveOrZero(parent_width),
+        bottom: r.bottom.resolveOrZero(parent_width),
+    };
+}
+
+pub fn resolveRectLpa(r: Rect<LengthPercentageAuto>, parent_width: f32?): Rect<f32> {
+    return Rect<f32>{
+        left: r.left.resolveOrZero(parent_width),
+        right: r.right.resolveOrZero(parent_width),
+        top: r.top.resolveOrZero(parent_width),
+        bottom: r.bottom.resolveOrZero(parent_width),
+    };
+}

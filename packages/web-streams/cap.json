@@ -1,0 +1,17 @@
+{
+  "name": "web-streams",
+  "ver": "0.1.0",
+  "description": "WHATWG Streams Standard implementation in pure CP (ReadableStream, WritableStream, TransformStream, BYOB, QueuingStrategy, pipeTo, pipeThrough, tee)",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "keywords": [
+    "web-streams",
+    "streams",
+    "whatwg",
+    "readable-stream",
+    "writable-stream",
+    "transform-stream",
+    "byob",
+    "backpressure"
+  ]
+}

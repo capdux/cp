@@ -74,24 +74,66 @@ fn findByteSimd(buf: []const u8, start: usize, needle: u8): usize? {
     return null;
 }
 
+/// A single `name=value` MIME parameter extracted from a `data:` URL header.
+pub struct DataUrlParam {
+    pub name: []const u8,
+    pub value: []const u8,
+}
+
+fn isAsciiSpace(c: u8): bool {
+    return c == ' ' || c == '\t' || c == '\n' || c == '\r';
+}
+
+fn trimAsciiSpace(s: []const u8): []const u8 {
+    let start: usize = 0;
+    let end: usize = s.len;
+    while (start < end && isAsciiSpace(s[start])) : (start += 1) {}
+    while (end > start && isAsciiSpace(s[end - 1])) : (end -= 1) {}
+    return s[start..end];
+}
+
+fn stripOptionalQuotes(s: []const u8): []const u8 {
+    if (s.len >= 2 && s[0] == '"' && s[s.len - 1] == '"') {
+        return s[1 .. s.len - 1];
+    }
+    return s;
+}
+
 pub struct DataUrl {
     /// Raw MIME type & parameters (excluding `;base64`). Empty implies `text/plain;charset=US-ASCII`.
-    mime_type: []const u8,
+    pub mime_type: []const u8,
     /// Raw payload slice after `,`.
-    data: []const u8,
+    pub data: []const u8,
     /// Whether `;base64` flag was present.
-    is_base64: bool,
+    pub is_base64: bool,
 
     /// Parse a `data:[<mediatype>][;base64],<data>` URL. Returns null if invalid.
     pub static fn parse(url: []const u8): DataUrl? {
         if (url.len < 5 || !startsWithIgnoreCase(url, "data:")) return null;
         const c_idx = findByteSimd(url, 5, ',') ?? return null;
-        let meta = url[5..c_idx];
+        let meta = trimAsciiSpace(url[5..c_idx]);
         let is_b64 = false;
-        if (meta.len >= 7 && eqIgnoreCase(meta[meta.len - 7 ..], ";base64")) {
-            meta = meta[0 .. meta.len - 7];
-            is_b64 = true;
+
+        // Per WHATWG Fetch / RFC 2397: check whether the trailing `;`-separated token is `base64` (ASCII case-insensitive).
+        if (meta.len > 0) {
+            let last_semi: usize? = null;
+            let k: usize = meta.len;
+            while (k > 0) {
+                k -= 1;
+                if (meta[k] == ';') {
+                    last_semi = k;
+                    break;
+                }
+            }
+            if (last_semi != null) {
+                const tail = trimAsciiSpace(meta[last_semi.? + 1 ..]);
+                if (eqIgnoreCase(tail, "base64")) {
+                    meta = trimAsciiSpace(meta[0..last_semi.?]);
+                    is_b64 = true;
+                }
+            }
         }
+
         return DataUrl{
             mime_type: meta,
             data: url[c_idx + 1 ..],
@@ -103,6 +145,79 @@ pub struct DataUrl {
     pub fn effectiveMimeType(): []const u8 {
         if (_.mime_type.len == 0) return "text/plain;charset=US-ASCII";
         return _.mime_type;
+    }
+
+    /// Return the MIME essence (`type/subtype` without parameters).
+    /// Defaults to `"text/plain"` when the media type is omitted or starts with `;` (e.g. `data:;charset=utf-8,...`).
+    pub fn essence(): []const u8 {
+        if (_.mime_type.len == 0) return "text/plain";
+        const semi = findByteSimd(_.mime_type, 0, ';');
+        const head = if (semi != null) trimAsciiSpace(_.mime_type[0..semi.?]) else trimAsciiSpace(_.mime_type);
+        if (head.len == 0) return "text/plain";
+        return head;
+    }
+
+    /// Look up a MIME parameter by ASCII case-insensitive name (e.g. `"charset"`).
+    /// Strips optional surrounding double quotes. Returns `"US-ASCII"` for `"charset"` when media type is omitted.
+    pub fn getParam(name: []const u8): ([]const u8)? {
+        if (_.mime_type.len == 0) {
+            if (eqIgnoreCase(name, "charset")) return "US-ASCII";
+            return null;
+        }
+        const first_semi = findByteSimd(_.mime_type, 0, ';') ?? return null;
+        let pos: usize = first_semi + 1;
+        while (pos < _.mime_type.len) {
+            const next_semi = findByteSimd(_.mime_type, pos, ';') ?? _.mime_type.len;
+            const seg = trimAsciiSpace(_.mime_type[pos..next_semi]);
+            if (seg.len > 0) {
+                const eq_idx = findByteSimd(seg, 0, '=');
+                if (eq_idx != null) {
+                    const k = trimAsciiSpace(seg[0..eq_idx.?]);
+                    const v = stripOptionalQuotes(trimAsciiSpace(seg[eq_idx.? + 1 ..]));
+                    if (eqIgnoreCase(k, name)) {
+                        return v;
+                    }
+                }
+            }
+            pos = next_semi + 1;
+        }
+        return null;
+    }
+
+    /// Return the `charset` parameter if present (or `"US-ASCII"` when media type is omitted).
+    pub fn charset(): ([]const u8)? {
+        return _.getParam("charset");
+    }
+
+    /// Extract all `key=value` MIME parameters into `out` and return the count written.
+    pub fn params(out: []DataUrlParam): usize {
+        if (_.mime_type.len == 0) {
+            if (out.len > 0) {
+                out[0] = DataUrlParam{ name: "charset", value: "US-ASCII" };
+                return 1;
+            }
+            return 0;
+        }
+        const first_semi = findByteSimd(_.mime_type, 0, ';') ?? return 0;
+        let count: usize = 0;
+        let pos: usize = first_semi + 1;
+        while (pos < _.mime_type.len && count < out.len) {
+            const next_semi = findByteSimd(_.mime_type, pos, ';') ?? _.mime_type.len;
+            const seg = trimAsciiSpace(_.mime_type[pos..next_semi]);
+            if (seg.len > 0) {
+                const eq_idx = findByteSimd(seg, 0, '=');
+                if (eq_idx != null) {
+                    const k = trimAsciiSpace(seg[0..eq_idx.?]);
+                    const v = stripOptionalQuotes(trimAsciiSpace(seg[eq_idx.? + 1 ..]));
+                    if (k.len > 0) {
+                        out[count] = DataUrlParam{ name: k, value: v };
+                        count += 1;
+                    }
+                }
+            }
+            pos = next_semi + 1;
+        }
+        return count;
     }
 
     /// Decode the data payload (percent-decoding + optional base64 decoding) into `out`.
@@ -119,6 +234,11 @@ pub struct DataUrl {
         const unesc = percentDecode(_.data, tmp[0..]) ?? return null;
         return base64Decode(unesc, out);
     }
+}
+
+/// Convenience helper equivalent to `DataUrl.parse(url)`.
+pub fn parseDataUrl(url: []const u8): DataUrl? {
+    return DataUrl.parse(url);
 }
 
 /// Percent-decode `input` into `out` (unstrict: leaves invalid `%` sequences intact).
@@ -319,7 +439,7 @@ pub fn base64Decode(src: []const u8, out: []u8): ([]const u8)? {
         if (bits >= 8) {
             bits -= 8;
             if (p >= out.len) return null;
-            out[p] = @intCast((acc >> @intCast(bits)) & 0xFF);
+            out[p] = @intCast((acc >> @as(u5, @intCast(bits))) & 0xFF);
             p += 1;
         }
     }

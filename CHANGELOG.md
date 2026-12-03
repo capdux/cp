@@ -1654,3 +1654,12 @@
   - `CentralLibIndex`（`lib/cap.json`）同步支持 `sys` 源码动态库默认动态优先。
 - [lib/cap.json](file:///data/dev/cp/lib/cap.json) 与 42 个 `packages/**/cap.json`：批量将 6 + 42 处含源码原生库从旧 `"bin"` 迁移至 `"sys"`。
 - [cp_agent_ref.md](file:///data/dev/cp/cp_agent_ref.md) 与 [cp_ref.md](file:///data/dev/cp/cp_ref.md)：同步更新 `cap.json` 3.0 四键依赖规范、双产物构建与链接优先级章节。
+
+## [2026-12-03] - 并行沉淀 5 个纯 CP 生态包 + `cap:url`/`cap:gfx`/`cap:doc` 三项标准库增强（结单 `capsurf_agy` 6 条需求工单）
+- [packages/taffy/](file:///data/dev/cp/packages/taffy/src/index.cp)（`@cap/taffy`）：纯 CP Flexbox + CSS Grid + Block 布局引擎（`TaffyTree`、`Style`、`Layout`、`geometry`/`style`/`store`/`block`/`flexbox`/`grid`/`tree`），[testPkgTaffy.cp](file:///data/dev/cp/cap/test/testPkgTaffy.cp) 6/6 PASS。
+- [packages/html2md/](file:///data/dev/cp/packages/html2md/src/index.cp)（`@cap/html2md`）：纯 CP HTML/DOM 转模型友好 Markdown（可见性/噪声过滤、GFM 表格、围栏代码块语言与反引号自适应、MathML 转 LaTeX），[testPkgHtml2Md.cp](file:///data/dev/cp/cap/test/testPkgHtml2Md.cp) 8/8 PASS。
+- [packages/web-streams/](file:///data/dev/cp/packages/web-streams/src/index.cp)（`@cap/web-streams`）：纯 CP WHATWG Streams 标准（`QueuingStrategy`、`ReadableStream`/`DefaultReader`/`BYOBReader`、`WritableStream`/`DefaultWriter`、`TransformStream`、`pipeTo`/`pipeThrough`/`tee`），[testPkgWebStreams.cp](file:///data/dev/cp/cap/test/testPkgWebStreams.cp) 7/7 PASS。
+- [packages/indexeddb/](file:///data/dev/cp/packages/indexeddb/src/index.cp)（`@cap/indexeddb`）：基于 `cap:sqlite` 的纯 CP IndexedDB 引擎（`IDBKey` 保序编码、`IDBKeyRange`、`IDBDatabase`/`IDBTransaction` 真实 SQLite 事务回滚、`IDBObjectStore`/`IDBIndex`/`IDBCursor`），[testPkgIndexedDb.cp](file:///data/dev/cp/cap/test/testPkgIndexedDb.cp) 7/7 PASS。
+- [packages/urlpattern/](file:///data/dev/cp/packages/urlpattern/src/index.cp)（`@cap/urlpattern`）+ [lib/url/site.cp](file:///data/dev/cp/lib/url/site.cp) + [lib/url/dataUrl.cp](file:///data/dev/cp/lib/url/dataUrl.cp)：WHATWG `URLPattern`、`data:` URL 参数提取与容错解码、390 条多级 PSL 规则 + 通配/例外规则与站点边界判断，[testPkgUrlPatternAndSite.cp](file:///data/dev/cp/cap/test/testPkgUrlPatternAndSite.cp) 7/7 PASS。
+- [lib/gfx/raster2d.cp](file:///data/dev/cp/lib/gfx/raster2d.cp) + [lib/doc/pdfWriter.cp](file:///data/dev/cp/lib/doc/pdfWriter.cp)：2D 抗锯齿软件光栅化（`Canvas2D`）+ TrueType 轮廓光栅化/文本整形（`GlyphRasterizer`/`TextShaper`）+ PDF 链接注记（`addLinkAnnotation`）与嵌入 TrueType 子集字体（`embedTrueTypeFont`），[testGfxRasterAndPdf.cp](file:///data/dev/cp/cap/test/testGfxRasterAndPdf.cp) 及 4 套既有 PDF/TTF 深测全绿。
+- [packages/registry.json](file:///data/dev/cp/packages/registry.json)：登记上述 5 个新包及 `@cap/*` 别名。

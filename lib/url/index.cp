@@ -18,6 +18,8 @@ export {
 
 export {
     DataUrl,
+    DataUrlParam,
+    parseDataUrl,
     percentDecode,
     encodeBase64DataUrl,
     encodePercentDataUrl,
@@ -25,6 +27,24 @@ export {
     base64Encode,
     base64Decode,
 } from "./dataUrl.cp";
+
+export {
+    isIpHost,
+    isMultiSuffix,
+    isWildcardSuffix,
+    isExceptionRule,
+    publicSuffixLength,
+    isPublicSuffix,
+    publicSuffix,
+    registrableDomain,
+    siteKey,
+    sameSiteHosts,
+    schemefulSite,
+    sameSite,
+    isSameSite,
+    isSameSiteSchemeless,
+    isCrossSite,
+} from "./site.cp";
 
 export {
     fastDecodeUriComponentOpts,

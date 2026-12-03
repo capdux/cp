@@ -1,0 +1,16 @@
+{
+  "name": "urlpattern",
+  "ver": "0.1.0",
+  "description": "Zero-allocation WHATWG URLPattern standard implementation for CP.",
+  "license": "MIT",
+  "main": "src/index.cp",
+  "keywords": [
+    "urlpattern",
+    "whatwg",
+    "url",
+    "router",
+    "pattern",
+    "web",
+    "zero-alloc"
+  ]
+}

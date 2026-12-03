@@ -3,7 +3,7 @@
   "description": "Global deduplication & mapping registry for CP stdlib (cap:*) and @cap/* packages absorbed from npm and crates.io.",
   "capdux_registry_url": "https://registry.capdux.org/v1/registry.json",
   "github_raw_url": "https://raw.githubusercontent.com/capdux/cp/main/packages/registry.json",
-  "updated_at": "2026-11-28",
+  "updated_at": "2026-12-03",
   "entries": [
     {
       "source_registry": "npm",
@@ -18837,6 +18837,73 @@
       "agent_doc": "packages/playwright/README_AGENT.md",
       "readme": "packages/playwright/README.md",
       "readme_zh": "packages/playwright/README.zh-CN.md"
+    },
+    {
+      "source_registry": "crates.io",
+      "source_name": "taffy",
+      "source_repo": "https://github.com/DioxusLabs/taffy",
+      "license": "MIT",
+      "cp_target": "taffy",
+      "kind": "package",
+      "aliases": [
+        "@cap/taffy",
+        "moli-layout",
+        "yoga-layout"
+      ],
+      "absorbed_at": "2026-12-03"
+    },
+    {
+      "source_registry": "crates.io",
+      "source_name": "moli-html2md",
+      "source_repo": "https://github.com/capsurf/moli",
+      "license": "MIT",
+      "cp_target": "html2md",
+      "kind": "package",
+      "aliases": [
+        "@cap/html2md",
+        "turndown",
+        "html-to-markdown"
+      ],
+      "absorbed_at": "2026-12-03"
+    },
+    {
+      "source_registry": "crates.io",
+      "source_name": "moli-streams",
+      "source_repo": "https://github.com/capsurf/moli",
+      "license": "MIT",
+      "cp_target": "web-streams",
+      "kind": "package",
+      "aliases": [
+        "@cap/web-streams",
+        "web-streams-polyfill"
+      ],
+      "absorbed_at": "2026-12-03"
+    },
+    {
+      "source_registry": "crates.io",
+      "source_name": "moli-indexeddb",
+      "source_repo": "https://github.com/capsurf/moli",
+      "license": "MIT",
+      "cp_target": "indexeddb",
+      "kind": "package",
+      "aliases": [
+        "@cap/indexeddb",
+        "fake-indexeddb"
+      ],
+      "absorbed_at": "2026-12-03"
+    },
+    {
+      "source_registry": "npm",
+      "source_name": "urlpattern-polyfill",
+      "source_repo": "https://github.com/kenchris/urlpattern-polyfill",
+      "license": "MIT",
+      "cp_target": "urlpattern",
+      "kind": "package",
+      "aliases": [
+        "@cap/urlpattern",
+        "urlpattern"
+      ],
+      "absorbed_at": "2026-12-03"
     }
   ]
 }

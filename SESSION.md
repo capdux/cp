@@ -8814,3 +8814,33 @@
 - **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-03 13:19:28` | 状态：`resolved` | 结单：`2026-12-03T13:29:33`
 - **报错/需求摘要**：cap from --ts 原样保留跨行 new Promise<{ ... }>() 泛型参数，导致 cpc 生成非法 Zig Context 字段报 ast-check error
 - **结单与处理汇报**：已修复: cpc/src/migrate/ts.rs 自动合并并剥离跨行 new Promise<...>(...) 泛型参数，repro_new_promise_generic.ts 0 TODO 且 zig ast-check 全绿
+
+### 2026-12-03（下游工单全量补录：`task-capsurf-20261203-pkg-taffy`）[ticket:task-capsurf-20261203-pkg-taffy]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-03 14:37:50` | 状态：`resolved` | 结单：`2026-12-03T14:55:05`
+- **报错/需求摘要**：[需求沉淀] 将 /data/dev/capsurf/vendor/taffy (MIT, Flexbox+Grid+Block纯算法布局引擎, 参考 /data/dev/capsurf/_ref/moli/moli-layout 集成方式) 吸收迁移为纯 CP 包 @cap/taffy (无需重复 clone)
+- **结单与处理汇报**：已完成: 新增纯 CP 布局引擎包 packages/taffy/ (别名 @cap/taffy，已登记 registry.json)，完整实现 Block + Flexbox + CSS Grid 算法与 TaffyTree，cpc brief 9/9 PASS 零门禁违规，cap test -m cap/test/testPkgTaffy.cp 6/6 PASS
+
+### 2026-12-03（下游工单全量补录：`task-capsurf-20261203-pkg-html2md`）[ticket:task-capsurf-20261203-pkg-html2md]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-03 14:37:50` | 状态：`resolved` | 结单：`2026-12-03T14:55:05`
+- **报错/需求摘要**：[需求沉淀] 直接读取 /data/dev/capsurf/_ref/moli/moli-html2md (4.3k LOC, MIT/Apache-2.0) 吸收迁移为纯 CP 包 @cap/html2md (高质量 HTML/DOM 转模型友好 Markdown，含表格/代码块/MathML/可见性过滤，无需重复 clone)
+- **结单与处理汇报**：已完成: 新增纯 CP 包 packages/html2md/ (别名 @cap/html2md，已登记 registry.json)，支持可见性/噪声过滤、GFM 表格、围栏代码块与 MathML 转 LaTeX，cpc brief 7/7 PASS 零门禁违规，cap test -m cap/test/testPkgHtml2Md.cp 8/8 PASS
+
+### 2026-12-03（下游工单全量补录：`task-capsurf-20261203-pkg-web-streams`）[ticket:task-capsurf-20261203-pkg-web-streams]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-03 14:37:50` | 状态：`resolved` | 结单：`2026-12-03T14:55:06`
+- **报错/需求摘要**：[需求沉淀] 直接读取 /data/dev/capsurf/_ref/moli/moli-streams (9.7k LOC, MIT/Apache-2.0)，为 cap:stream 或新包 @cap/web-streams 补齐 WHATWG Streams 标准 (ReadableStream/WritableStream/TransformStream/BYOB/pipeTo/tee，无需重复 clone)
+- **结单与处理汇报**：已完成: 新增纯 CP 包 packages/web-streams/ (别名 @cap/web-streams，已登记 registry.json)，完整实现 WHATWG ReadableStream/BYOB/WritableStream/TransformStream/pipeTo/pipeThrough/tee 与背压队列，cpc brief 9/9 PASS，cap test -m cap/test/testPkgWebStreams.cp 7/7 PASS
+
+### 2026-12-03（下游工单全量补录：`task-capsurf-20261203-pkg-indexeddb`）[ticket:task-capsurf-20261203-pkg-indexeddb]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-03 14:37:50` | 状态：`resolved` | 结单：`2026-12-03T14:55:06`
+- **报错/需求摘要**：[需求沉淀] 直接读取 /data/dev/capsurf/_ref/moli/moli-indexeddb 与 moli-sqlite (MIT/Apache-2.0)，复用 CP 内置 cap:sqlite 沉淀纯 CP 包 @cap/indexeddb (ObjectStore/Index/Transaction/KeyRange/Cursor，无需重复 clone)
+- **结单与处理汇报**：已完成: 新增纯 CP 包 packages/indexeddb/ (别名 @cap/indexeddb，已登记 registry.json)，复用 cap:sqlite WAL 实现 IDBKey/IDBKeyRange/IDBDatabase/IDBTransaction(含 abort 回滚)/IDBObjectStore/IDBIndex/IDBCursor，cpc brief 10/10 PASS，cap test -m cap/test/testPkgIndexedDb.cp 7/7 PASS
+
+### 2026-12-03（下游工单全量补录：`task-capsurf-20261203-pkg-urlpattern-dataurl`）[ticket:task-capsurf-20261203-pkg-urlpattern-dataurl]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-03 14:37:50` | 状态：`resolved` | 结单：`2026-12-03T14:55:06`
+- **报错/需求摘要**：[需求沉淀] 1) 新增 @cap/urlpattern (WHATWG URLPattern); 2) 在 cap:url 补齐 data: URL 解析与 PSL 站点边界判断 (直接参考 /data/dev/capsurf/_ref/moli/moli-site 与 /data/dev/capsurf/src/net/public_suffix.cp，无需重复 clone)
+- **结单与处理汇报**：已完成: 1) 新增纯 CP 包 packages/urlpattern/ (别名 @cap/urlpattern，已登记 registry.json) 实现 WHATWG URLPattern；2) 增强 lib/url/dataUrl.cp 并新增 lib/url/site.cp (390 条 PSL 多级后缀 + 通配/例外 + isSameSite/registrableDomain) 统一由 cap:url 导出；cap test -m cap/test/testPkgUrlPatternAndSite.cp 7/7 PASS
+
+### 2026-12-03（下游工单全量补录：`task-capsurf-20261203-lib-gfx-pdf-enhance`）[ticket:task-capsurf-20261203-lib-gfx-pdf-enhance]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-03 14:37:50` | 状态：`resolved` | 结单：`2026-12-03T14:55:06`
+- **报错/需求摘要**：[需求增强] 直接参考 /data/dev/capsurf/_ref/moli/moli-paint 与 moli-layout/src/text.rs (无需重复 clone)，增强 cap:gfx (轻量抗锯齿 2D 软件光栅化 + TrueType 轮廓光栅化/文本整形) 与 cap:pdf (嵌入子集字体与链接注记)
+- **结单与处理汇报**：已完成: 1) 新增 lib/gfx/raster2d.cp (Canvas2D 抗锯齿软件光栅化 + GlyphRasterizer TrueType 轮廓光栅化 + TextShaper) 并由 cap:gfx 导出；2) 增强 lib/doc/pdfWriter.cp 新增 addLinkAnnotation 链接注记与 embedTrueTypeFont 嵌入子集字体；cap test -m cap/test/testGfxRasterAndPdf.cp 及 4 套既有 PDF/TTF 深测全绿
