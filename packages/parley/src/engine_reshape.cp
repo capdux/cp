@@ -1,3 +1,4 @@
+// Source: /data/dev/capsurf/vendor/parley/parley_engine/src/shape/{shaped_text,reshape,shaper,glyph}.rs
 // Copyright 2026 the Parley Authors
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 //
@@ -39,10 +40,30 @@ import {
 } from "./engine_atom.cp";
 
 // ============================================================================
+// Compile-Time Feature Gates (mirroring parley_engine/src/lib.rs)
+// ============================================================================
+
+/// Compile-time feature gate mirroring `parley_engine` Cargo feature `std`.
+pub const FEATURE_STD: bool = true;
+
+/// Returns `true` when standard library support (`FEATURE_STD`) is enabled.
+@cfg(FEATURE_STD)
+pub fn engineHasStd(): bool {
+    return true;
+}
+
+/// Returns `false` when built in `no_std` mode (`not(FEATURE_STD)`).
+@cfg(not(FEATURE_STD))
+pub fn engineHasStd(): bool {
+    return false;
+}
+
+// ============================================================================
 // Shaping Input / Output Buffer Primitives (`shape/shaped_text.rs`)
 // ============================================================================
 
 /// Per-character analysis flags passed into [`ShapedText.pushRun`].
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct EngineCharInfo {
     /// Packed analysis flags.
     bits: u8 = 0;
@@ -104,6 +125,7 @@ pub struct EngineCharInfo {
 }
 
 /// An itemized text segment sharing a single bidi level and script.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct EngineSegment {
     /// Source byte and character range of this segment.
     range: EngineTextRange = EngineTextRange{};
@@ -119,6 +141,7 @@ pub struct EngineSegment {
 }
 
 /// Per-run shaping options supplied to [`ShapedText.pushRun`].
+@[Copy, Clone, Debug]
 pub struct EngineShapeOptions {
     /// Target font size in layout pixels.
     font_size: f32 = 16.0;
@@ -133,6 +156,7 @@ pub struct EngineShapeOptions {
 }
 
 /// Single glyph info produced by the shaper buffer (1:1 with `harfrust::GlyphInfo`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct EngineGlyphInfo {
     /// Font glyph ID.
     glyph_id: u32 = 0;
@@ -145,6 +169,7 @@ pub struct EngineGlyphInfo {
 }
 
 /// Single glyph positioning entry produced by the shaper buffer (1:1 with `harfrust::GlyphPosition`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct EngineGlyphPosition {
     /// Horizontal advance in font design units.
     x_advance: i32 = 0;
@@ -157,6 +182,7 @@ pub struct EngineGlyphPosition {
 }
 
 /// Input character pushed into [`EngineGlyphBuffer`] before shaping.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct EngineBufferInputChar {
     /// Unicode scalar value.
     codepoint: u32 = 0;
@@ -269,6 +295,7 @@ pub struct EngineGlyphBuffer {
 }
 
 /// Range pair returned by [`pushGlyphBuffer`].
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct PushGlyphBufferResult {
     /// Range of newly appended clusters into `shaped_clusters`.
     shaped_clusters_range: AtomRange = AtomRange.empty();
@@ -277,6 +304,7 @@ pub struct PushGlyphBufferResult {
 }
 
 /// Internal accumulator used while converting shaper glyph entries into [`ShapedClusterData`].
+@[Copy, Clone, PartialEq, Debug]
 struct PendingCluster {
     id: u32 = 0;
     characters_start: usize = 0;
@@ -987,6 +1015,7 @@ pub struct ShapedText {
 /// truncated (`ReshapedText.truncate`) back to.
 ///
 /// A default-initialized `ReshapedTextMark` is the empty start of a [`ReshapedText`].
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ReshapedTextMark {
     runs_len: u32 = 0;
     shaped_clusters_len: u32 = 0;
@@ -994,6 +1023,7 @@ pub struct ReshapedTextMark {
 }
 
 /// One run of reshaped text, belonging to a [`ReshapedText`].
+@[Copy, Clone, PartialEq, Debug]
 pub struct ReshapedRun {
     /// The reshaped run metadata and ranges.
     run: ShapedRunData = ShapedRunData{};
@@ -1136,6 +1166,7 @@ pub struct ReshapedText {
 /// Note that inserted text is shaped with the font of the [`ShapedRunData`] at that edge, without
 /// font fallback. The glyphs of the inserted text belong to the logically first replaced character,
 /// or, if no characters are replaced, to the character at the line's edge.
+@[Copy, Clone, Debug]
 pub struct ReshapeEdit {
     /// The number of source characters dropped and replaced by [`inserted`].
     ///
@@ -1194,6 +1225,7 @@ pub struct ReshapeEdit {
 /// Reshaping a line edge reshapes a fragment of the original line. The glyphs beyond the reshaped
 /// fragment are the glyphs from the original [`ShapedText`] (or the reshaped glyphs from the other
 /// end of the line). This splice mode trades speed for exactness in where that boundary may be.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum ReshapeSpliceMode {
     /// Splice at the nearest cluster that is marked `ShapedClusterData.isSafeToBreakBefore`.
     Fast,
@@ -1217,6 +1249,7 @@ pub enum ReshapeSpliceMode {
 }
 
 /// The source characters a reshaped fragment of a line covers.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ReshapeFragment {
     /// The source run the characters are in, as an index into `ShapedText.runs`.
     run: u32 = 0;
@@ -1237,6 +1270,7 @@ pub struct ReshapeFragment {
 }
 
 /// The start of a line, measured by [`EngineReshaper.measureStart`].
+@[Copy, Clone, Debug]
 pub struct ReshapeLineStart {
     line_start_char: u32 = 0;
     start_edit: ReshapeEdit? = null;
@@ -1257,6 +1291,7 @@ pub struct ReshapeLineStart {
 }
 
 /// Result returned by [`EngineReshaper.measureStart`].
+@[Copy, Clone, Debug]
 pub struct MeasureStartResult {
     /// Measured line start state.
     line_start: ReshapeLineStart = ReshapeLineStart{};
@@ -1265,6 +1300,7 @@ pub struct MeasureStartResult {
 }
 
 /// The end of a line, measured by [`EngineReshaper.measureEnd`].
+@[Copy, Clone, Debug]
 pub struct ReshapeLineEnd {
     line_end_char: u32 = 0;
     end_edit: ReshapeEdit? = null;
@@ -1287,6 +1323,7 @@ pub struct ReshapeLineEnd {
 /// A line from a [`ReshapeLineStart`] to a [`ReshapeLineEnd`].
 ///
 /// The line's reshaped runs are not stored until you hand this to [`EngineReshaper.pushLine`].
+@[Copy, Clone, Debug]
 pub struct ReshapePendingLine {
     /// Line start measurement.
     start: ReshapeLineStart = ReshapeLineStart{};
@@ -1308,6 +1345,7 @@ pub struct ReshapePendingLine {
 ///
 /// Note that this is not necessarily the visual order. A reshaped run belongs to one source run
 /// (`ReshapedRun.sourceRun`) and has that run's bidi level.
+@[Copy, Clone, PartialEq, Debug]
 pub struct ReshapedLine {
     /// The index into `ReshapedText.runs` that starts this line, if the start needed reshaping.
     reshaped_start_run: u32? = null;
@@ -1354,6 +1392,7 @@ pub struct ReshapedLine {
 ///
 /// Identifies the minimal dirty atom/cluster range expanded out to safe context splice
 /// boundaries, while keeping untouched prefix and suffix clusters for zero-copy reuse.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ReshapePlan {
     /// First affected run index in `ShapedText.runs`.
     affected_run_start: u32 = 0;
@@ -1520,6 +1559,7 @@ pub struct ReshapeFragmentCache {
 }
 
 /// Result pair returned by internal fragment shaping.
+@[Copy, Clone, PartialEq, Debug]
 struct ShapedSlotResult {
     slot: usize = 0;
     advance: f32 = 0.0;

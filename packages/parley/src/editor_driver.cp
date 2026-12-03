@@ -1,6 +1,8 @@
 // Copyright 2024 the Parley Authors
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 //
+// Source: /data/dev/capsurf/vendor/parley/parley/src/editing/editor.rs
+//
 // Pure CP 1:1 port of parley::editing::editor.rs (PlainEditor + PlainEditorDriver).
 // Symbols are prefixed with `Parley*` / `PlainEditor*` to avoid collisions with editing.cp.
 
@@ -27,6 +29,9 @@ import {
     Selection,
     SelectionRect,
 } from "./editing.cp";
+
+/// Compile-time feature flag matching Parley's `std` crate feature.
+const FEATURE_STD: bool = true;
 
 // ============================================================================
 // Internal UTF-8 & Geometry Helpers
@@ -97,14 +102,10 @@ fn unionBoundingBox(a: BoundingBox, b: BoundingBox): BoundingBox {
 /// Overflow handling: the generations are only compared, so wrapping is fine.
 /// This could only fail if exactly `u32::MAX` generations happen between drawing
 /// operations. This is implausible and so can be ignored.
+@[Copy, Clone, PartialEq, Eq, Comparable, Hash, Debug, Default]
 pub struct ParleyGeneration {
     /// Wrapping generation counter.
     pub value: u32 = 0;
-
-    /// Construct a default zero generation (suitable as an initial "last drawn" sentinel).
-    pub static fn default(): ParleyGeneration {
-        return ParleyGeneration{ value: 0 };
-    }
 
     /// Make it not what it currently is.
     pub fn nudge(*_) {
@@ -121,6 +122,7 @@ pub struct ParleyGeneration {
 ///
 /// This is returned by [`ParleyPlainEditor.text`], as the IME preedit
 /// area needs to be efficiently excluded from its return value.
+@[Copy, Clone, PartialEq, Eq, Debug, Default]
 pub struct ParleySplitString {
     /// First contiguous slice (before the IME preedit range, or the entire buffer).
     pub first: string = "";
@@ -135,6 +137,11 @@ pub struct ParleySplitString {
         };
     }
 
+    /// Return both underlying slices as a 2-element array `[first, second]`.
+    pub fn slices(): [2]string {
+        return .{ _.first, _.second };
+    }
+
     /// Combined byte length of both slices.
     pub fn len(): usize {
         return _.first.len + _.second.len;
@@ -143,6 +150,32 @@ pub struct ParleySplitString {
     /// Returns `true` if both slices are empty.
     pub fn isEmpty(): bool {
         return _.first.len == 0 && _.second.len == 0;
+    }
+
+    /// Return the byte at logical offset `index` across both slices, or `null` if out of bounds.
+    pub fn byteAt(index: usize): u8? {
+        if (index < _.first.len) {
+            return _.first[index];
+        }
+        const second_idx = index - _.first.len;
+        if (second_idx < _.second.len) {
+            return _.second[second_idx];
+        }
+        return null;
+    }
+
+    /// Count the number of Unicode scalar values (UTF-8 codepoints) across both slices.
+    pub fn charCount(): usize {
+        let count: usize = 0;
+        let i: usize = 0;
+        while (i < _.first.len) : (i += 1) {
+            if ((_.first[i] & 0xC0) != 0x80) count += 1;
+        }
+        i = 0;
+        while (i < _.second.len) : (i += 1) {
+            if ((_.second[i] & 0xC0) != 0x80) count += 1;
+        }
+        return count;
     }
 
     /// Compare this potentially discontiguous string against a contiguous `other` string.
@@ -164,6 +197,7 @@ pub struct ParleySplitString {
 
 /// Relative byte cursor selection within an IME preedit string passed to
 /// [`PlainEditorDriver.setCompose`].
+@[Copy, Clone, PartialEq, Eq, Comparable, Hash, Debug, Default]
 pub struct ParleyComposeCursor {
     /// Anchor byte offset relative to the start of the preedit text.
     pub start: usize = 0;
@@ -184,27 +218,19 @@ pub struct ParleyComposeCursor {
 // ============================================================================
 
 /// Lightweight font context passed into [`PlainEditorDriver`] for layout updates.
+@[Copy, Clone, PartialEq, Debug, Default]
 pub struct ParleyEditorFontContext {
     /// Default fallback font scale multiplier (normally `1.0`).
     pub dpi_scale: f32 = 1.0;
     /// Default tab stop size in space widths.
     pub tab_size: f32 = 8.0;
-
-    /// Create a default [`ParleyEditorFontContext`].
-    pub static fn default(): ParleyEditorFontContext {
-        return ParleyEditorFontContext{};
-    }
 }
 
 /// Lightweight layout context passed into [`PlainEditorDriver`] for layout updates.
+@[Copy, Clone, PartialEq, Eq, Hash, Debug, Default]
 pub struct ParleyEditorLayoutContext {
     /// Number of layout rebuilds performed through this context (useful for diagnostics).
     pub rebuild_count: u64 = 0;
-
-    /// Create a default [`ParleyEditorLayoutContext`].
-    pub static fn default(): ParleyEditorLayoutContext {
-        return ParleyEditorLayoutContext{};
-    }
 }
 
 // ============================================================================
@@ -534,9 +560,43 @@ pub struct ParleyPlainEditor {
     ///
     /// Set `quantize` as `true` to have the layout coordinates aligned to pixel boundaries.
     /// That is the easiest way to avoid blurry text and to receive ready-to-paint layout metrics.
+    ///
+    /// For advanced rendering use cases you can set `quantize` as `false` and receive
+    /// fractional coordinates. This ensures the most accurate results if you want to perform
+    /// some post-processing on the coordinates before painting. To avoid blurry text you will
+    /// still need to quantize the coordinates just before painting:
+    /// - Glyph run baseline
+    /// - Inline box baseline (`box.y = (box.y + box.height).round() - box.height`)
+    /// - Selection geometry's `y0` & `y1`
+    /// - Cursor geometry's `y0` & `y1`
     pub fn setQuantize(*_, quantize: bool) {
         _.quantize = quantize;
         _.layout_dirty = true;
+    }
+
+    /// Get whether layout coordinates are quantized to pixel boundaries.
+    pub fn getQuantize(): bool {
+        return _.quantize;
+    }
+
+    /// Get the optional wrapping width constraint of the layout.
+    pub fn getWidth(): f32? {
+        return _.width;
+    }
+
+    /// Get the current paragraph alignment of the layout.
+    pub fn getAlignment(): Alignment {
+        return _.alignment;
+    }
+
+    /// Get the current alignment options of the layout.
+    pub fn getAlignmentOptions(): AlignmentOptions {
+        return _.alignment_options;
+    }
+
+    /// Returns `true` if the cached layout is currently dirty and requires a refresh.
+    pub fn isLayoutDirty(): bool {
+        return _.layout_dirty;
     }
 
     /// Set letter/word/tab spacing configuration.
@@ -679,6 +739,24 @@ pub struct ParleyPlainEditor {
             _.generation_counter.nudge();
         }
         _.selection = new_sel;
+    }
+
+    /// Print selection focus and surrounding logical/visual cluster diagnostics to stderr.
+    ///
+    /// Mirrors upstream `#[cfg(feature = "std")]` debug diagnostics in `PlainEditor::set_selection`.
+    @cfg(FEATURE_STD)
+    pub fn debugLogSelection(*_) {
+        const focus = _.selection.focus;
+        const logical = focus.logicalClusters(&_.layout_data);
+        const visual = focus.visualClusters(&_.layout_data);
+        const l0_len: usize = if (c := logical.first) c.textRange().end - c.textRange().start else 0;
+        const l1_len: usize = if (c := logical.second) c.textRange().end - c.textRange().start else 0;
+        const v0_len: usize = if (c := visual.first) c.textRange().end - c.textRange().start else 0;
+        const v1_len: usize = if (c := visual.second) c.textRange().end - c.textRange().start else 0;
+        std.debug.print(
+            "selection focus={d} logical=({d},{d}) visual=({d},{d})\n",
+            .{ focus.index, l0_len, l1_len, v0_len, v1_len },
+        );
     }
 
     /// Update the layout unconditionally.

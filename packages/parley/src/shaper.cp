@@ -1,3 +1,4 @@
+// Source: /data/dev/capsurf/vendor/parley/parley/src/shape/mod.rs
 // Pure CP text itemization, font selection, and shaping engine for parley.
 // 1:1 port of parley::shape::mod.rs (Itemizer, FontSelector, ShapingPlan, shapeTextRun).
 
@@ -68,7 +69,12 @@ import {
 // Constants & Unicode Classification Helpers
 // ============================================================================
 
-/// OpenType features disabled when letter-spacing is non-zero (CSS Text 3 §7.2).
+/// If these font features are passed to the shaper, optional ligatures are not applied.
+///
+/// Required ligation such as is common in cursive scripts' fonts is still applied.
+/// Following CSS Text 3 § 7.2 and CSS Fonts 4 § 6.4, disables common (`liga`), contextual
+/// (`clig`), discretionary (`dlig`), and historical (`hlig`) ligatures when `letter-spacing`
+/// is non-zero (matching Gecko and Parley).
 pub const OPTIONAL_LIGATURES_OFF: [4]FontFeature = [
     FontFeature{ tag: 0x6C696761, value: 0 }, // "liga"
     FontFeature{ tag: 0x636C6967, value: 0 }, // "clig"
@@ -76,7 +82,9 @@ pub const OPTIONAL_LIGATURES_OFF: [4]FontFeature = [
     FontFeature{ tag: 0x686C6967, value: 0 }, // "hlig"
 ];
 
+/// Maximum number of OpenType font features stored inline in a `ShapingPlan`.
 pub const MAX_SHAPING_FEATURES: usize = 12;
+/// Maximum number of OpenType font variation axes stored inline in a `ShapingPlan`.
 pub const MAX_SHAPING_VARIATIONS: usize = 8;
 
 /// Returns true if a Unicode codepoint is a combining diacritical / non-spacing mark
@@ -171,28 +179,42 @@ fn shpStylesSplitShaping(a: ResolvedStyle, b: ResolvedStyle): bool {
 // ============================================================================
 
 /// A contiguous run of text sharing uniform script, BiDi level, and shaping style.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ScriptItem {
+    /// Start byte offset in the source UTF-8 text.
     text_start: usize = 0;
+    /// Exclusive end byte offset in the source UTF-8 text.
     text_end: usize = 0;
+    /// Start Unicode scalar index in the paragraph.
     char_start: u32 = 0;
+    /// Exclusive end Unicode scalar index in the paragraph.
     char_end: u32 = 0;
+    /// Resolved ISO 15924 script tag for this item.
     script: ScriptTag = ScriptTag.fromStr("Latn");
+    /// Coarse script classification used by fallback shaping heuristics.
     script_kind: ScriptKind = .Latin;
+    /// Resolved UAX #9 BiDi embedding level (odd = RTL, even = LTR).
     bidi_level: u8 = 0;
+    /// Style index of the item's leading character.
     style_index: u16 = 0;
+    /// Whether this item consists of emoji characters.
     is_emoji: bool = false;
+    /// Whether this item represents an isolated inline box placeholder (`U+FFFC`).
     has_inline_box: bool = false;
 
+    /// Returns the byte length of this item in the source text.
     fn textLen(): usize {
         if (_.text_end <= _.text_start) return 0;
         return _.text_end - _.text_start;
     }
 
+    /// Returns the number of Unicode scalar values in this item.
     fn charLen(): u32 {
         if (_.char_end <= _.char_start) return 0;
         return _.char_end - _.char_start;
     }
 
+    /// Returns `true` if this item has right-to-left directionality (odd BiDi level).
     fn isRtl(): bool {
         return (_.bidi_level & 1) != 0;
     }
@@ -200,14 +222,22 @@ pub struct ScriptItem {
 
 /// Splits UTF-8 text into uniform shaping items along Unicode Script, BiDi level,
 /// style boundary, inline box, and explicit shaping split points.
+@[Copy, Clone]
 pub struct Itemizer {
+    /// Source UTF-8 text of the paragraph.
     text: string;
+    /// Per-character resolved BiDi embedding levels.
     bidi_levels: []const u8;
+    /// Per-character index into `styles`.
     char_style_indices: []const u16;
+    /// Resolved style table for the paragraph.
     styles: []const ResolvedStyle;
+    /// Sorted byte offsets where shaping must split (e.g. floated boxes or explicit boundaries).
     shaping_splits: []const usize;
+    /// Sorted inline boxes embedded in the paragraph.
     inline_boxes: []const InlineBox;
 
+    /// Constructs a new `Itemizer` over `text` and its resolved BiDi/style/box metadata.
     static fn init(
         text: string,
         bidi_levels: []const u8,
@@ -360,29 +390,48 @@ pub struct Itemizer {
 // ============================================================================
 
 /// Fully resolved shaping plan for a single `ScriptItem`.
+///
+/// Mirrors `parley_engine::ShapeOptions` constructed by `FontSelector::shape_options`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ShapingPlan {
+    /// Selected font face ID in `FontContext`, or `null` if using fallback metrics.
     font_id: u32? = null;
+    /// Faux bold / oblique synthesis hints for the selected face.
     synthesis: Synthesis = Synthesis.default();
+    /// Scaled font size in layout units.
     font_size: f32 = 16.0;
+    /// Unscaled logical point size (`font_size / scale`) for optical size (`opsz`) resolution.
     point_size: f32 = 16.0;
+    /// Resolved script tag for shaping.
     script: ScriptTag = ScriptTag.fromStr("Latn");
+    /// Resolved BiDi embedding level for the run.
     bidi_level: u8 = 0;
+    /// Whether the font stack prefers monospace fallback metrics.
     is_mono: bool = false;
+    /// Whether optional ligatures were disabled due to non-zero `letter-spacing`.
     disable_optional_ligatures: bool = false;
+    /// Additional letter spacing in layout units.
     letter_spacing: f32 = 0.0;
+    /// Additional word spacing in layout units.
     word_spacing: f32 = 0.0;
+    /// Fixed-capacity buffer of active OpenType feature settings.
     features: [MAX_SHAPING_FEATURES]FontFeature = [
         FontFeature{}, FontFeature{}, FontFeature{}, FontFeature{},
         FontFeature{}, FontFeature{}, FontFeature{}, FontFeature{},
         FontFeature{}, FontFeature{}, FontFeature{}, FontFeature{},
     ];
+    /// Number of valid entries in `features`.
     feature_len: usize = 0;
+    /// Fixed-capacity buffer of active OpenType variation axis settings.
     variations: [MAX_SHAPING_VARIATIONS]FontVariation = [
         FontVariation{}, FontVariation{}, FontVariation{}, FontVariation{},
         FontVariation{}, FontVariation{}, FontVariation{}, FontVariation{},
     ];
+    /// Number of valid entries in `variations`.
     variation_len: usize = 0;
 
+    /// Builds a `ShapingPlan` for `item` and `style`, merging ligature suppression
+    /// features (when `letter_spacing != 0`) ahead of user-specified OpenType features.
     static fn build(
         item: ScriptItem,
         style: ResolvedStyle,
@@ -406,7 +455,8 @@ pub struct ShapingPlan {
             word_spacing: style.word_spacing,
         };
 
-        // Merge OPTIONAL_LIGATURES_OFF when letter-spacing is non-zero, then user features.
+        // Merge OPTIONAL_LIGATURES_OFF when letter-spacing is non-zero, then user features
+        // so that later user values override earlier defaults.
         let fi: usize = 0;
         if (disable_ligs) {
             let li: usize = 0;
@@ -434,101 +484,148 @@ pub struct ShapingPlan {
         return plan;
     }
 
+    /// Returns a slice of the active OpenType `FontFeature` settings in this plan.
     fn featureSlice(): []const FontFeature {
         return _.features[0.._.feature_len];
     }
 
+    /// Returns a slice of the active OpenType `FontVariation` settings in this plan.
     fn variationSlice(): []const FontVariation {
         return _.variations[0.._.variation_len];
     }
 
+    /// Returns a `SpacingResolver` configured with this plan's word and letter spacing.
     fn spacingResolver(): SpacingResolver {
         return SpacingResolver.new(_.word_spacing, _.letter_spacing);
     }
 }
 
 /// A single positioned glyph produced by `shapeTextRun`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ShapedGlyph {
+    /// Font-specific glyph identifier (`0` denotes `.notdef` or zero-width control).
     glyph_id: u16 = 0;
+    /// Index of the owning `ShapedCluster` in `ShapedTextBuffer.clusters`.
     cluster_index: u32 = 0;
+    /// Horizontal advance of the glyph in layout units.
     x_advance: f32 = 0.0;
+    /// Vertical advance of the glyph in layout units.
     y_advance: f32 = 0.0;
+    /// Horizontal positioning offset from the pen origin.
     x_offset: f32 = 0.0;
+    /// Vertical positioning offset from the pen origin.
     y_offset: f32 = 0.0;
+    /// Whether this glyph was measured using fallback advance heuristics.
     is_fallback: bool = false;
+    /// Whether this glyph is a non-spacing combining mark attached to a base glyph.
     is_combining_mark: bool = false;
 }
 
 /// A shaped grapheme/cluster unit linking source bytes, characters, and shaped glyphs.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ShapedCluster {
+    /// Start byte offset in the source UTF-8 text.
     text_start: usize = 0;
+    /// Exclusive end byte offset in the source UTF-8 text.
     text_end: usize = 0;
+    /// Start character index in the paragraph.
     char_start: u32 = 0;
+    /// Exclusive end character index in the paragraph.
     char_end: u32 = 0;
+    /// Start glyph index in `ShapedTextBuffer.glyphs`.
     glyph_start: u32 = 0;
+    /// Exclusive end glyph index in `ShapedTextBuffer.glyphs`.
     glyph_end: u32 = 0;
+    /// Total shaped horizontal advance of this cluster (including kerning).
     advance: f32 = 0.0;
+    /// Style index of the cluster's leading character.
     style_index: u16 = 0;
+    /// Leading Unicode scalar value of the cluster.
     codepoint: u32 = 0;
+    /// Whitespace and character classification flags.
     info: ClusterInfo = ClusterInfo.empty();
+    /// Whether this cluster starts a UAX #29 extended grapheme cluster.
     is_grapheme_start: bool = true;
+    /// Whether a UAX #14 soft line-break opportunity precedes this cluster.
     is_soft_wrap_before: bool = false;
+    /// Whether this cluster represents a mandatory/hard line break.
     is_hard_break: bool = false;
+    /// Whether breaking before this cluster requires reshaping (HarfBuzz `UNSAFE_TO_BREAK`).
     is_unsafe_to_break: bool = false;
+    /// Whether the selected font had complete cmap coverage for this cluster.
     coverage_complete: bool = true;
 
+    /// Returns the number of Unicode scalar values in this cluster.
     fn charLen(): u32 {
         if (_.char_end <= _.char_start) return 0;
         return _.char_end - _.char_start;
     }
 
+    /// Returns the number of shaped glyphs belonging to this cluster.
     fn glyphLen(): u32 {
         if (_.glyph_end <= _.glyph_start) return 0;
         return _.glyph_end - _.glyph_start;
     }
 
+    /// Returns `true` if this cluster is any kind of whitespace.
     fn isWhitespace(): bool {
         return _.info.isWhitespace();
     }
 
+    /// Returns `true` if this cluster is a mandatory newline / hard line break.
     fn isNewline(): bool {
         return _.info.whitespace == .Newline || _.is_hard_break;
     }
 
+    /// Returns `true` if this cluster is an inline box placeholder (`U+FFFC`).
     fn isInlineBox(): bool {
         return (_.info.flags & CLUSTER_FLAG_INLINE_BOX) != 0;
     }
 
+    /// Returns `true` if this cluster starts with a default-ignorable codepoint.
     fn isDefaultIgnorable(): bool {
         return (_.info.flags & CLUSTER_FLAG_DEFAULT_IGNORABLE) != 0;
     }
 
+    /// Returns `true` if this cluster is a word separator (space or NBSP).
     fn isWordSeparator(): bool {
         return _.info.whitespace.isWordSeparator();
     }
 }
 
 /// A fully shaped run corresponding to one `ScriptItem`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ShapedRun {
+    /// Source `ScriptItem` that produced this run.
     item: ScriptItem = ScriptItem{},
+    /// Resolved `ShapingPlan` (font, synthesis, features, variations, spacing).
     plan: ShapingPlan = ShapingPlan{},
+    /// Scaled font metrics for this run.
     metrics: RunMetrics = RunMetrics.fallback(16.0),
+    /// Start cluster index in `ShapedTextBuffer.clusters`.
     cluster_start: u32 = 0;
+    /// Exclusive end cluster index in `ShapedTextBuffer.clusters`.
     cluster_end: u32 = 0;
+    /// Start glyph index in `ShapedTextBuffer.glyphs`.
     glyph_start: u32 = 0;
+    /// Exclusive end glyph index in `ShapedTextBuffer.glyphs`.
     glyph_end: u32 = 0;
+    /// Total horizontal advance of all clusters in this run.
     advance: f32 = 0.0;
 
+    /// Returns the number of shaped clusters in this run.
     fn clusterCount(): u32 {
         if (_.cluster_end <= _.cluster_start) return 0;
         return _.cluster_end - _.cluster_start;
     }
 
+    /// Returns the number of shaped glyphs in this run.
     fn glyphCount(): u32 {
         if (_.glyph_end <= _.glyph_start) return 0;
         return _.glyph_end - _.glyph_start;
     }
 
+    /// Returns `true` if this run has right-to-left directionality.
     fn isRtl(): bool {
         return _.item.isRtl();
     }
@@ -536,21 +633,28 @@ pub struct ShapedRun {
 
 /// Arena-backed container holding all shaped runs, clusters, and glyphs for a paragraph.
 pub struct ShapedTextBuffer {
+    /// Shaped runs in logical order.
     runs: std.ArrayList(ShapedRun) = .empty;
+    /// Shaped clusters across all runs.
     clusters: std.ArrayList(ShapedCluster) = .empty;
+    /// Positioned glyphs across all clusters.
     glyphs: std.ArrayList(ShapedGlyph) = .empty;
+    /// Resolved paragraph base BiDi embedding level (`0` = LTR, `1` = RTL).
     base_level: u8 = 0;
 
+    /// Initializes an empty `ShapedTextBuffer`.
     static fn init(): ShapedTextBuffer {
         return ShapedTextBuffer{};
     }
 
+    /// Releases all heap-allocated buffers owned by this `ShapedTextBuffer`.
     fn deinit(*_, allocator: std.mem.Allocator) {
         _.runs.deinit(allocator);
         _.clusters.deinit(allocator);
         _.glyphs.deinit(allocator);
     }
 
+    /// Clears all runs, clusters, and glyphs while retaining allocated capacities.
     fn clear(*_) {
         _.runs.clearRetainingCapacity();
         _.clusters.clearRetainingCapacity();
@@ -563,10 +667,14 @@ pub struct ShapedTextBuffer {
 // Font Selection & Last-Resort Fallback (parley::shape::FontSelector)
 // ============================================================================
 
-/// Result of selecting a font face for a run/cluster.
+/// Result of selecting a font face for a run or cluster.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SelectedFont {
+    /// Matched font face ID in `FontContext`, or `null` if no face is registered.
     font_id: u32? = null;
+    /// Computed faux bold / oblique synthesis hints for the chosen face.
     synthesis: Synthesis = Synthesis.default();
+    /// Whether the chosen font face has a non-zero cmap glyph for the sample codepoint.
     has_glyph: bool = false;
 }
 

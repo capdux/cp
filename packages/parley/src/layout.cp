@@ -1,3 +1,4 @@
+// Source: /data/dev/capsurf/vendor/parley/parley/src/layout/{mod,layout,line,line_break,alignment,data}.rs, builder.rs, context.rs, parley_engine/src/glyph.rs
 // Core inline text layout engine: LayoutContext, RangedBuilder, LineBreaker, and Layout.
 // Aligned with crates.io:parley 0.11.0.
 
@@ -36,86 +37,174 @@ import {
     reorderVisualRuns,
 } from "./bidi.cp";
 
+/// Positioned glyph with an offset, advance, and source cluster byte span.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash, Default]
 pub struct Glyph {
+    /// Font-specific glyph identifier.
     id: u16 = 0;
+    /// Horizontal position of the glyph in layout coordinates.
     x: f32 = 0.0;
+    /// Vertical baseline position of the glyph in layout coordinates.
     y: f32 = 0.0;
+    /// Horizontal advance of the glyph in layout units.
     advance: f32 = 0.0;
+    /// Inclusive start byte offset of the source text cluster.
     cluster_byte_start: usize = 0;
+    /// Exclusive end byte offset of the source text cluster.
     cluster_byte_end: usize = 0;
 }
 
+/// Sequence of fully positioned glyphs sharing the same font, size, direction, and style.
+@[Copy, Clone, Debug, Default]
 pub struct GlyphRun {
+    /// Resolved font identifier in `FontContext`, or `null` for fallback metrics.
     font_id: u32? = null;
+    /// Font size in layout units.
     font_size: f32 = 16.0;
+    /// Scaled font metrics for this run.
     metrics: FontMetrics = FontMetrics.fallback(16.0);
+    /// Horizontal offset to the first glyph along the baseline.
     offset: f32 = 0.0;
+    /// Total horizontal advance of all glyphs in this run.
     advance: f32 = 0.0;
+    /// Slice of positioned glyphs belonging to this run.
     glyphs: []Glyph = [];
+    /// Resolved text style applied to this run.
     style: TextStyle = TextStyle.default();
+    /// `true` if the run's visual direction is right-to-left (odd BiDi level).
     is_rtl: bool = false;
+    /// Resolved UAX #9 BiDi embedding level for this run.
     bidi_level: u8 = 0;
 }
 
+/// The computed position of an inline box within a layout.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash, Default]
 pub struct PositionedInlineBox {
+    /// The `InlineBox.id` of this box.
     id: u64 = 0;
+    /// Horizontal x-coordinate of the box's left edge.
     x: f32 = 0.0;
+    /// Vertical y-coordinate of the box's top edge.
     y: f32 = 0.0;
+    /// Width of the box in layout units.
     width: f32 = 0.0;
+    /// Height of the box in layout units.
     height: f32 = 0.0;
+    /// Byte offset in the source text where this inline box is anchored.
     index: usize = 0;
+    /// Vertical alignment mode used to position this box within its line.
     vertical_align: VerticalAlign = .Baseline;
 }
 
+/// The computed result of an item (glyph run or inline box) within a laid-out line.
+@[Copy, Clone, Debug]
 pub enum PositionedLayoutItem {
+    /// A positioned run of shaped glyphs.
     GlyphRun: GlyphRun,
+    /// A positioned inline box.
     InlineBox: PositionedInlineBox,
 }
 
+/// The cause of a line break at the end of a `Line`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash, Default]
 pub enum BreakReason {
+    /// No line break occurred (end of text).
     None,
+    /// Standard soft line break at a legal break opportunity.
     Regular,
+    /// Forced line break caused by an explicit newline / segment break.
     Explicit,
+    /// Emergency break inside an unbreakable word due to `OverflowWrap`.
     Emergency,
 }
 
+/// Reason that the incremental `LineBreaker` has yielded control flow.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum YieldData {
+    /// Control flow was yielded because a line break occurred; payload is the committed line index.
     LineBreak: usize,
+    /// Control flow was yielded because content exceeded the configured `max_height`; payload is `current_y`.
     MaxHeightExceeded: f32,
+    /// Control flow was yielded because an inline box overflowed the available line advance; payload is `InlineBox.id`.
     InlineBoxBreak: u64,
 }
 
+/// Lower and upper bounds on layout width based on its contents.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash, Default]
 pub struct ContentWidths {
+    /// The minimum content width (width if all soft line-breaking opportunities are taken).
     min: f32 = 0.0;
+    /// The maximum content width (width if no soft line-breaking opportunities are taken).
     max: f32 = 0.0;
 }
 
+/// Metrics information for a single laid-out line.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash, Default]
 pub struct LineMetrics {
+    /// Maximum typographic ascent across items on the line.
     ascent: f32 = 0.0;
+    /// Maximum typographic descent across items on the line.
     descent: f32 = 0.0;
+    /// Maximum extra leading across items on the line.
     leading: f32 = 0.0;
+    /// The absolute line height in layout units.
     line_height: f32 = 0.0;
+    /// Vertical y-coordinate of the line's baseline within the layout.
     baseline: f32 = 0.0;
+    /// Horizontal offset for alignment and text-indent.
     offset: f32 = 0.0;
+    /// Horizontal advance of the line's visible content (excluding trailing whitespace).
     advance: f32 = 0.0;
+    /// Horizontal advance of trailing whitespace hanging at the end of the line.
     trailing_whitespace: f32 = 0.0;
+    /// Minimum inline-axis coordinate of the line.
     min_coord: f32 = 0.0;
+    /// Maximum inline-axis coordinate of the line.
     max_coord: f32 = 0.0;
+
+    /// Returns the block-axis size (height) of the line.
+    pub fn size(): f32 {
+        return _.line_height;
+    }
 }
 
+/// A single broken and visually ordered line in a `Layout`.
+@[Copy, Clone, Debug, Default]
 pub struct Line {
+    /// Inclusive start byte offset in the source text covered by this line.
     text_start: usize = 0;
+    /// Exclusive end byte offset in the source text covered by this line.
     text_end: usize = 0;
+    /// Vertical and horizontal metrics for this line.
     metrics: LineMetrics = LineMetrics{};
+    /// Visually ordered slice of glyph runs and inline boxes on this line.
     items: []PositionedLayoutItem = [];
+    /// The cause of the line break terminating this line.
     break_reason: BreakReason = .None;
+    /// `true` if this is the first line in the layout.
     is_first_line: bool = false;
+    /// `true` if this is the last line in the layout.
     is_last_line: bool = false;
+
+    /// Returns the number of positioned items in this line.
+    pub fn itemCount(): usize {
+        return _.items.len;
+    }
+
+    /// Returns `true` if this line contains no positioned items.
+    pub fn isEmpty(): bool {
+        return _.items.len == 0;
+    }
 }
 
+/// Text style override applied over a half-open byte range `[start, end)` in `RangedBuilder`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash, Default]
 pub struct StyleRange {
+    /// Inclusive start byte offset.
     start: usize = 0;
+    /// Exclusive end byte offset.
     end: usize = 0;
+    /// Style applied over `[start, end)`.
     style: TextStyle = TextStyle.default();
 }
 
@@ -194,20 +283,34 @@ fn canMergeIntoRun(prev: *const GlyphRun, atom: *const ShapedAtom): bool {
         && prev.style.strikethrough == atom.style.strikethrough;
 }
 
+/// Complete shaped and broken text layout holding lines, glyph runs, and inline boxes.
 pub struct Layout {
+    /// Allocator owning `text_buf`, `atoms`, `lines_list`, and per-line item/glyph slices.
     alloc: std.mem.Allocator;
+    /// Copy of the source UTF-8 text buffer.
     text_buf: []u8 = [];
+    /// Default text style used as the root strut for empty lines.
     default_style: TextStyle = TextStyle.default();
+    /// Requested paragraph base direction.
     base_direction: BaseDirection = .Ltr;
+    /// Resolved UAX #9 paragraph base embedding level (`0` = LTR, `1` = RTL).
     base_level: u8 = 0;
+    /// First-line (or hanging/each-line) text indentation in layout units.
     text_indent: f32 = 0.0;
+    /// Options controlling which lines receive `text_indent`.
     indent_options: IndentOptions = IndentOptions.default();
+    /// Shaped atoms (glyphs, newlines, and inline boxes) in logical order.
     atoms: std.ArrayListUnmanaged(ShapedAtom) = .empty;
+    /// Broken lines in visual block order.
     lines_list: std.ArrayListUnmanaged(Line) = .empty;
+    /// Computed layout width excluding trailing hanging whitespace.
     layout_width: f32 = 0.0;
+    /// Computed layout width including trailing whitespace.
     full_width: f32 = 0.0;
+    /// Total height of all broken lines.
     layout_height: f32 = 0.0;
 
+    /// Creates an empty layout backed by `alloc`.
     pub static fn init(alloc: std.mem.Allocator): Layout {
         return Layout{
             alloc: alloc,
@@ -216,6 +319,7 @@ pub struct Layout {
         };
     }
 
+    /// Frees all broken lines and resets aggregate width/height metrics while retaining shaped atoms.
     pub fn clearLines(*_) {
         for (*ln of _.lines_list.items) {
             for (*it of ln.items) {
@@ -234,6 +338,7 @@ pub struct Layout {
         _.layout_height = 0.0;
     }
 
+    /// Clears lines, shaped atoms, and source text while retaining list capacity for reuse.
     pub fn reset(*_) {
         _.clearLines();
         _.atoms.clearRetainingCapacity();
@@ -244,41 +349,81 @@ pub struct Layout {
         _.base_level = 0;
     }
 
+    /// Releases all memory owned by this layout.
     pub fn deinit(*_) {
         _.reset();
         _.atoms.deinit(_.alloc);
         _.lines_list.deinit(_.alloc);
     }
 
+    /// Sets the text-indent for the layout.
+    ///
+    /// Must be called before `breakAllLines` or `breakLines`.
     pub fn setTextIndent(*_, indent: f32, opts: IndentOptions) {
         _.text_indent = indent;
         _.indent_options = opts;
     }
 
+    /// Returns the computed width of the layout excluding hanging trailing whitespace.
     pub fn width(): f32 {
         return _.layout_width;
     }
 
+    /// Returns the computed width of the layout including trailing whitespace.
     pub fn fullWidth(): f32 {
         return _.full_width;
     }
 
+    /// Returns the total height of the layout.
     pub fn height(): f32 {
         return _.layout_height;
     }
 
+    /// Returns the number of broken lines in the layout.
     pub fn lineCount(): usize {
         return _.lines_list.items.len;
     }
 
+    /// Returns `true` if the layout contains no broken lines.
+    pub fn isEmpty(): bool {
+        return _.lines_list.items.len == 0;
+    }
+
+    /// Returns the byte length of the source text stored in this layout.
+    pub fn textLen(): usize {
+        return _.text_buf.len;
+    }
+
+    /// Returns a read-only slice of all broken lines in the layout.
     pub fn lines(): []const Line {
         return _.lines_list.items;
     }
 
+    /// Returns the line at `index`, or `null` if out of bounds.
+    pub fn getLine(index: usize): Line? {
+        if (index >= _.lines_list.items.len) return null;
+        return _.lines_list.items[index];
+    }
+
+    /// Returns the y-offset of the baseline of the first line, or `null` if empty.
+    pub fn firstBaseline(): f32? {
+        if (_.lines_list.items.len == 0) return null;
+        return _.lines_list.items[0].metrics.baseline;
+    }
+
+    /// Returns the y-offset of the baseline of the last line, or `null` if empty.
+    pub fn lastBaseline(): f32? {
+        const n = _.lines_list.items.len;
+        if (n == 0) return null;
+        return _.lines_list.items[n - 1].metrics.baseline;
+    }
+
+    /// Returns the resolved UAX #9 paragraph base embedding level.
     pub fn baseLevel(): u8 {
         return _.base_level;
     }
 
+    /// Returns `true` if the dominant direction of the layout is right-to-left.
     pub fn isRtl(): bool {
         return (_.base_level & 1) == 1;
     }
@@ -377,7 +522,7 @@ pub struct Layout {
         return ContentWidths{ min: min_w, max: max_w };
     }
 
-    /// Creates an incremental LineBreaker supporting varying per-line available widths (e.g. CSS floats).
+    /// Creates an incremental `LineBreaker` supporting varying per-line available widths (e.g. CSS floats).
     pub fn breakLines(*_): LineBreaker {
         _.clearLines();
         return LineBreaker{
@@ -506,7 +651,7 @@ fn justifyLine(line: *Line, base_offset: f32, extra_space: f32): bool {
         }
     }
 
-    // Also detect whitespace glyphs by checking if any space exists via cluster width heuristic
+    // Distribute extra space evenly across whitespace gaps, falling back to inter-glyph gaps
     const use_spaces = space_gaps > 0;
     const gap_count = if (use_spaces) space_gaps else (if (total_glyphs > 1) total_glyphs - 1 else 0);
     if (gap_count == 0) return false;
@@ -543,18 +688,27 @@ fn justifyLine(line: *Line, base_offset: f32, extra_space: f32): bool {
     return true;
 }
 
+/// Incremental greedy line breaker over a shaped `Layout`.
 pub struct LineBreaker {
+    /// Target layout receiving broken lines.
     layout: *Layout;
+    /// Current atom cursor index in `layout.atoms`.
     cursor: usize = 0;
+    /// Accumulated vertical block-axis y-offset for the next line.
     current_y: f32 = 0.0;
+    /// Optional maximum layout height before yielding `YieldData.MaxHeightExceeded`.
     max_height: f32? = null;
+    /// `true` if the previous line ended with an explicit newline break.
     after_explicit_break: bool = false;
+    /// `true` once all atoms have been consumed or `finish` has been called.
     done: bool = false;
 
+    /// Configures an optional maximum cumulative height for subsequent `breakNext` calls.
     pub fn setMaxHeight(*_, h: f32?) {
         _.max_height = h;
     }
 
+    /// Returns `true` if line breaking has completed.
     pub fn isDone(): bool {
         return _.done;
     }
@@ -905,26 +1059,36 @@ pub struct LineBreaker {
     }
 }
 
+/// Builder for constructing a text `Layout` with ranged style attributes and inline boxes.
 pub struct RangedBuilder {
+    /// Allocator owning `style_ranges` and `inline_boxes`.
     alloc: std.mem.Allocator;
+    /// Paragraph base direction used for UAX #9 BiDi resolution.
     base_direction: BaseDirection = .Ltr;
+    /// Default text style applied where no style range overrides it.
     default_style: TextStyle = TextStyle.default();
+    /// Queued ranged style overrides applied in push order.
     style_ranges: std.ArrayListUnmanaged(StyleRange) = .empty;
+    /// Queued inline boxes anchored by byte offset.
     inline_boxes: std.ArrayListUnmanaged(InlineBox) = .empty;
 
+    /// Releases memory owned by this builder.
     pub fn deinit(*_) {
         _.style_ranges.deinit(_.alloc);
         _.inline_boxes.deinit(_.alloc);
     }
 
+    /// Sets the paragraph's base direction.
     pub fn setBaseDirection(*_, dir: BaseDirection) {
         _.base_direction = dir;
     }
 
+    /// Sets the default text style covering the full text range.
     pub fn pushDefaultStyle(*_, style: TextStyle) {
         _.default_style = style;
     }
 
+    /// Pushes a style override for the half-open byte range `[start, end)`.
     pub fn pushStyleRange(*_, start: usize, end: usize, style: TextStyle): void! {
         if (start >= end) return;
         try _.style_ranges.append(_.alloc, StyleRange{
@@ -934,6 +1098,7 @@ pub struct RangedBuilder {
         });
     }
 
+    /// Adds an inline box anchored at `ibox.index`.
     pub fn pushInlineBox(*_, ibox: InlineBox): void! {
         try _.inline_boxes.append(_.alloc, ibox);
     }
@@ -1098,17 +1263,32 @@ pub struct RangedBuilder {
             });
         }
     }
+
+    /// Allocates a new `Layout`, shapes `text` into it using `font_ctx`, and returns it.
+    pub fn build(*_, font_ctx: *const FontContext, text: []const u8): Layout! {
+        let layout = Layout.init(_.alloc);
+        errdefer layout.deinit();
+        try _.buildInto(font_ctx, text, &layout);
+        return layout;
+    }
 }
 
+/// Shared context used when constructing text layouts.
+///
+/// Designed to be reused across layouts to create `RangedBuilder` instances.
 pub struct LayoutContext {
+    /// Allocator passed to created layout builders.
     alloc: std.mem.Allocator;
 
+    /// Initializes a `LayoutContext` with `alloc`.
     pub static fn init(alloc: std.mem.Allocator): LayoutContext {
         return LayoutContext{ alloc: alloc };
     }
 
+    /// Releases resources associated with this context.
     pub fn deinit(*_) {}
 
+    /// Creates a ranged style layout builder with the given paragraph `base_dir`.
     pub fn rangedBuilder(base_dir: BaseDirection): RangedBuilder {
         return RangedBuilder{
             alloc: _.alloc,

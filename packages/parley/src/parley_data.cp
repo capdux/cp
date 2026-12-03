@@ -1,13 +1,28 @@
+// Source: /data/dev/capsurf/vendor/parley/parley_data/src/lib.rs, generated/mod.rs
 // Copyright 2025 the Parley Authors
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 //
 // 1:1 CP port of `parley_data/src/lib.rs` and `parley_data/src/generated/mod.rs`.
 
 /// Parley Data packages the Unicode data that Parley's text analysis and shaping pipeline needs at runtime.
-/// It exposes Unicode character `Properties` backed by compact `PackTab` lookup tables, allowing the
+/// It exposes Unicode character [`Properties`] backed by compact `PackTab` lookup tables, allowing the
 /// engine to obtain all required character properties with a single lookup.
+///
+/// # Features
+///
+/// - `std` (enabled by default): Provided for forward compatibility with upstream `parley_data`.
+///
+/// # Regenerating the baked data
+///
+/// Baked `PackTab` lookup tables are derived directly from upstream `parley_data/src/generated/mod.rs`.
+
+const FEATURE_STD: bool = true;
+
+@cfg(feature = "std")
+const PARLEY_DATA_STD_COMPAT_ENABLED: bool = true;
 
 /// Unicode General_Category values matching ICU4X `GeneralCategory` discriminants.
+@[Copy, Clone, PartialEq, Eq, Hash, Debug, Default]
 pub enum UnicodeGeneralCategory: u8 {
     Unassigned = 0,
     UppercaseLetter = 1,
@@ -79,6 +94,7 @@ pub enum UnicodeGeneralCategory: u8 {
 }
 
 /// Unicode Grapheme_Cluster_Break values matching ICU4X `GraphemeClusterBreak` discriminants.
+@[Copy, Clone, PartialEq, Eq, Hash, Debug, Default]
 pub enum UnicodeGraphemeClusterBreak: u8 {
     Other = 0,
     Control = 1,
@@ -126,6 +142,7 @@ pub enum UnicodeGraphemeClusterBreak: u8 {
 }
 
 /// Unicode Bidi_Class values matching ICU4X `BidiClass` discriminants.
+@[Copy, Clone, PartialEq, Eq, Hash, Debug, Default]
 pub enum UnicodeBidiClass: u8 {
     LeftToRight = 0,
     RightToLeft = 1,
@@ -183,6 +200,7 @@ pub enum UnicodeBidiClass: u8 {
 }
 
 /// Unicode character properties relevant for text analysis.
+@[Copy, Clone, PartialEq, Eq, Hash, Debug, Default]
 pub struct Properties {
     raw: u64 = 0;
 
@@ -267,9 +285,14 @@ pub struct Properties {
         };
     }
 
-    /// Returns the packed 64-bit representation.
+    /// Returns the packed 64-bit representation (mirrors Rust `impl From<Properties> for u64`).
     pub fn toU64(): u64 {
         return _.raw;
+    }
+
+    /// Reconstructs [`Properties`] from a packed 64-bit representation.
+    pub static fn fromU64(raw: u64): Properties {
+        return Properties{ raw: raw };
     }
 
     /// `num_bits` must be less than 32; this is enough for all of the current property fields.

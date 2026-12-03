@@ -1,3 +1,4 @@
+// Source: /data/dev/capsurf/vendor/parley/parley_engine/src/shape/{atom,cluster,data,cache}.rs
 // Copyright 2025-2026 the Parley Authors
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 //
@@ -22,6 +23,7 @@ import {
 
 /// A half-open range `[start, end)` of `u32` indices into character, cluster,
 /// or atom storage arrays.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct AtomRange {
     /// Inclusive start index.
     start: u32 = 0;
@@ -82,6 +84,7 @@ pub struct AtomRange {
 
 /// A half-open range `[start, end)` of `usize` indices into byte, glyph,
 /// feature, or normalized variation coordinate buffers.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct EngineUsizeRange {
     /// Inclusive start index.
     start: usize = 0;
@@ -131,6 +134,7 @@ pub struct EngineUsizeRange {
 
 /// A text range tracking both UTF-8 byte offsets and Unicode scalar value
 /// (character) offsets in the source text.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct EngineTextRange {
     /// Byte range into the source UTF-8 text.
     byte_range: EngineUsizeRange = EngineUsizeRange.empty();
@@ -152,6 +156,7 @@ pub struct EngineTextRange {
 }
 
 /// Whitespace classification for a character in `parley_engine` (3-bit packed).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum EngineWhitespace {
     /// Not whitespace.
     None,
@@ -227,6 +232,7 @@ pub enum EngineWhitespace {
 }
 
 /// Semantic classification of a [`ShapingAtom`].
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum AtomKind {
     /// Standard single-cluster, single-grapheme atom.
     Normal,
@@ -247,6 +253,7 @@ pub enum AtomKind {
 }
 
 /// Normalized variation axis coordinate in 2.14 fixed-point format (`F2Dot14`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct EngineNormalizedCoord {
     /// Raw 2.14 fixed-point bits.
     bits: i16 = 0;
@@ -273,6 +280,7 @@ pub struct EngineNormalizedCoord {
 }
 
 /// Font face identity and synthesis metadata stored in [`ShapedText`].
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct EngineFontInstance {
     /// The font collection's blob ID.
     font_blob_id: u64 = 0;
@@ -320,6 +328,7 @@ pub fn utf8LenForCodepoint(cp: u32): u8 {
 }
 
 /// Properties of an [`EngineCharacter`].
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct EngineCharacterFlags {
     /// Packed 8-bit character property flags.
     bits: u8 = 0;
@@ -435,6 +444,7 @@ pub struct EngineCharacterFlags {
 ///
 /// This is a character in the Unicode scalar value sense, i.e., it corresponds to a single `char`
 /// of the source text.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct EngineCharacter {
     /// Byte offset of this character in the source UTF-8 text.
     text_byte_start: u32 = 0;
@@ -469,6 +479,7 @@ pub struct EngineCharacter {
 }
 
 /// Packed 32-bit flags for [`ShapedClusterData`].
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ShapedClusterFlags {
     /// Raw packed flag bits.
     bits: u32 = 0;
@@ -624,6 +635,7 @@ pub struct ShapedClusterFlags {
 }
 
 /// A single positioned glyph stored in flat shaping arrays.
+@[Copy, Clone, PartialEq, Debug]
 pub struct ShapedGlyphData {
     /// Font-specific glyph identifier.
     id: u32 = 0;
@@ -664,6 +676,7 @@ pub struct ShapedGlyphData {
 /// shared boundaries are encoded by [`ShapingAtom`]s.
 ///
 /// For more information about clusters, see HarfBuzz's cluster documentation.
+@[Copy, Clone, PartialEq, Debug]
 pub struct ShapedClusterData {
     /// The characters of this cluster, as a range into `ShapedText.characters`.
     chars_range: AtomRange = AtomRange.empty();
@@ -807,6 +820,7 @@ pub struct ShapedClusterData {
 /// These metrics are scaled by the font size.
 ///
 /// The `underline_*` and `strikethrough_*` fields are derived if not set by the font.
+@[Copy, Clone, PartialEq, Debug]
 pub struct EngineFontMetrics {
     /// Distance from the baseline to the top of the alignment box.
     ascent: f32 = 0.0;
@@ -892,6 +906,7 @@ pub struct EngineFontMetrics {
 }
 
 /// One shaped run, belonging to a [`ShapedText`] or [`EngineShapeData`].
+@[Copy, Clone, PartialEq, Debug]
 pub struct ShapedRunData {
     /// The range of text this run corresponds to.
     range: EngineTextRange = EngineTextRange{};
@@ -1085,6 +1100,7 @@ pub struct EngineShapeData {
 /// An iterator over the glyphs of a single [`ShapedClusterData`], in visual left-to-right order.
 ///
 /// See [`ShapedSlice.shapedClusterGlyphs`]. The default value yields no glyphs.
+@[Copy, Clone, Debug]
 pub struct ShapedClusterGlyphs {
     /// The cluster's glyph if it is stored inline.
     inline_glyph: ShapedGlyphData? = null;
@@ -1159,6 +1175,7 @@ pub struct ShapedClusterGlyphs {
 ///
 /// The slice's edges are guaranteed to be shaped cluster edges, but not necessarily grapheme
 /// boundaries. See [`graphemeContinuesBefore`] and [`graphemeContinuesAfter`].
+@[Copy, Clone, Debug]
 pub struct ShapedSlice {
     /// Characters of shaped text.
     ///
@@ -1480,6 +1497,7 @@ pub struct ShapedSlice {
 /// A [`ShapingAtom`] cursor.
 ///
 /// This cursor can walk forwards and backwards over atoms.
+@[Copy, Clone, Debug]
 pub struct ShapingAtoms {
     /// The underlying shaped slice.
     slice: ShapedSlice = ShapedSlice{};
@@ -1567,6 +1585,7 @@ pub struct ShapingAtoms {
 ///
 /// An atom cannot be broken without reshaping. Check [`isSafeToBreakBefore`] to see if
 /// you can break the text before this atom without requiring reshaping.
+@[Copy, Clone, Debug]
 pub struct ShapingAtom {
     /// Backing shaped slice.
     slice: ShapedSlice = ShapedSlice{};
@@ -1706,6 +1725,7 @@ pub struct ShapingAtom {
 }
 
 /// Packed 16-bit flags for [`EngineGrapheme`].
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct EngineGraphemeFlags {
     /// Raw packed flag bits.
     bits: u16 = 0;
@@ -1791,6 +1811,7 @@ pub struct EngineGraphemeFlags {
 ///
 /// This is a [`ShapedSlice`]'s view of a grapheme: a slice's first and last `EngineGrapheme` may
 /// cover only part of a text-wide grapheme. See [`continuesBefore`] and [`continuesAfter`].
+@[Copy, Clone, PartialEq, Debug]
 pub struct EngineGrapheme {
     /// The characters this grapheme spans inside `ShapedSlice.characters`.
     chars: AtomRange = AtomRange.empty();
@@ -1862,6 +1883,7 @@ pub struct EngineGrapheme {
 /// An [`EngineGrapheme`] cursor.
 ///
 /// This cursor can walk forwards and backwards over graphemes.
+@[Copy, Clone, Debug]
 pub struct EngineGraphemes {
     /// Backing shaped slice.
     slice: ShapedSlice = ShapedSlice{};
@@ -1980,6 +2002,7 @@ pub struct EngineGraphemes {
 // ============================================================================
 
 /// Lookup key identifying a base font face in a font collection.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ShapeDataKey {
     /// The font collection's blob ID.
     font_blob_id: u64 = 0;
@@ -2010,6 +2033,7 @@ pub struct ShapeDataKey {
 
 /// Borrowed lookup key identifying a configured font shaping instance
 /// (face + synthesis + variation settings).
+@[Copy, Clone, Debug]
 pub struct ShapeInstanceKey {
     /// The font collection's blob ID.
     font_blob_id: u64 = 0;
@@ -2138,6 +2162,7 @@ pub fn hashFontVariations(variations: []const FontVariation): u64 {
 ///
 /// Keyed by source text hash + length, font blob ID & index, quantized font size,
 /// bidi level, script tag, OpenType feature hash, and variation axis hash.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ShapeCacheKey {
     /// 64-bit hash of the shaped UTF-8 text slice.
     text_hash: u64 = 0;

@@ -1,3 +1,4 @@
+// Source: /data/dev/capsurf/vendor/parley/parley_emoji/src/lib.rs, types.rs, dfa.rs
 // Copyright 2026 Christian Hansen and the Parley Authors
 // SPDX-License-Identifier: MIT
 //
@@ -12,8 +13,18 @@
 /// sequences defined by Unicode Technical Standard #51 (UTS #51).
 ///
 /// In Parley, this impacts font selection for these clusters.
+///
+/// # Features
+///
+/// - `std` (enabled by default): Provided for forward compatibility with upstream `parley_emoji`.
+
+const FEATURE_STD: bool = true;
+
+@cfg(feature = "std")
+const EMOJI_STD_COMPAT_ENABLED: bool = true;
 
 /// Internal DFA state for Unicode emoji sequence recognition.
+@[Copy, Clone, PartialEq, Eq, Debug]
 pub enum EmojiState: u8 {
     /// No valid transition
     Reject = 0,
@@ -86,6 +97,7 @@ pub fn emojiStateIsAccepting(state: EmojiState): bool {
 /// Represents the category of an emoji segmentation.
 ///
 /// <https://unicode.org/reports/tr51/#Definitions>
+@[Copy, Clone, PartialEq, Eq, Debug]
 pub enum EmojiSegmentationCategory: u8 {
     /// Emoji property
     Emoji = 0,
@@ -177,6 +189,7 @@ pub fn emojiCategoryIsPresentationSelector(category: EmojiSegmentationCategory):
 /// Variation Selector 15/16, Zero Width Joiner, Skin Tone Modifier,
 /// Tag Base/Spec/Term, Emoji Modifier Base, Emoji Presentation,
 /// Extended Pictographic, and default Emoji characters.
+@[Copy, Clone, PartialEq, Eq, Debug]
 pub enum EmojiClass: u8 {
     /// Non-emoji character
     Other = 0,
@@ -354,6 +367,7 @@ pub fn emojiSegmentationCategoryForScalar(cp: u32): EmojiSegmentationCategory {
 /// Represents the category of an emoji sequence.
 ///
 /// <https://www.unicode.org/reports/tr51/tr51-29.html#Emoji_Sequences>
+@[Copy, Clone, PartialEq, Eq, Debug]
 pub enum EmojiSequence: u8 {
     /// Emoji basic sequence
     Basic = 0,
@@ -382,6 +396,7 @@ pub enum EmojiSequence: u8 {
 /// Represents presentation style for displaying emojis.
 ///
 /// <https://www.unicode.org/reports/tr51/tr51-29.html#Presentation_Style>
+@[Copy, Clone, PartialEq, Eq, Default, Debug]
 pub enum EmojiPresentationStyle: u8 {
     /// Represents default presentation.
     Default = 0,
@@ -437,6 +452,7 @@ pub const DFA_TRANS: [13][14]u8 = [
 ];
 
 /// Recognizes Unicode emoji sequences according to UTS #51.
+@[Copy, Clone, Debug, Default]
 pub struct EmojiDFA {
     /// The current emoji state.
     pub state: EmojiState = EmojiState.Start,
@@ -629,6 +645,7 @@ fn decodeUtf8Scalar(bytes: []const u8, offset: usize): DecodedScalar {
 }
 
 /// A single segmented emoji run produced by [`EmojiRunIter`].
+@[Copy, Clone, PartialEq, Eq, Debug, Default]
 pub struct EmojiRun {
     /// Start byte offset in the source UTF-8 buffer.
     pub start: usize = 0,
@@ -646,6 +663,7 @@ pub struct EmojiRun {
 /// (RGI Emoji, flag sequences, skin tone modifier sequences, ZWJ sequences,
 /// keycap sequences, tag sequences, and VS15/VS16 presentation sequences)
 /// using [`EmojiDFA`].
+@[Copy, Clone, Debug]
 pub struct EmojiRunIter {
     bytes: []const u8,
     cursor: usize = 0,

@@ -1,21 +1,56 @@
-// Source: 1:1 port from vendor/parley/fontique/src/{charmap.rs, source_cache.rs, collection/query.rs}
-// Pure CP UnicodeRangeSet, Charmap (Format 0/4/6/10/12 + MacRoman + Symbol U+F000 fallback),
-// Font Synthesis descriptor, and QueryStatus / FontQuery state.
+// Copyright 2024 the Parley Authors
+// SPDX-License-Identifier: Apache-2.0 OR MIT
+//
+// Source: /data/dev/capsurf/vendor/parley/fontique/src/charmap.rs, /data/dev/capsurf/vendor/parley/fontique/src/attributes.rs, /data/dev/capsurf/vendor/parley/fontique/src/collection/query.rs
+// Pure CP UnicodeRangeSet, Charmap (Format 0/4/6/10/12/13 + MacRoman + Symbol U+F000 fallback),
+// Font Synthesis descriptor, FontAttributes, and QueryStatus / FontQueryConfig state.
 
 import { GenericFamily, FontStyle, FontWeight, FontWidth } from "./style.cp";
 import { FallbackKey, ScriptTag } from "./fontique_matching.cp";
 
+/// Inclusive range of Unicode scalar values (`start..=end`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash, Default]
 pub struct UnicodeRange {
     start: u32 = 0,
     end: u32 = 0,
+
+    /// Creates a new inclusive Unicode range from `start` to `end`.
+    pub static fn new(start: u32, end: u32): UnicodeRange {
+        return UnicodeRange{ start: start, end: end };
+    }
+
+    /// Returns `true` if the range is empty (`start > end`).
+    pub fn isEmpty(): bool {
+        return _.start > _.end;
+    }
+
+    /// Returns `true` if the given codepoint lies within `[start, end]`.
+    pub fn contains(codepoint: u32): bool {
+        return codepoint >= _.start && codepoint <= _.end;
+    }
+
+    /// Returns the number of codepoints covered by this range.
+    pub fn len(): u32 {
+        if (_.start > _.end) return 0;
+        return (_.end - _.start) + 1;
+    }
 }
 
-/// Sorted, merged set of inclusive Unicode codepoint ranges for `@font-face unicode-range`.
+/// A set of Unicode codepoints, see `FontiqueFontInfoOverride.unicode_range`.
+///
+/// Stores sorted, merged inclusive codepoint ranges for `@font-face unicode-range`
+/// with cached `min` and `max` bounds to reject out-of-range codepoints quickly.
 pub struct UnicodeRangeSet {
     ranges: std.ArrayList(UnicodeRange) = .empty,
+    /// The first codepoint of `ranges` (1 if empty).
     min: u32 = 1,
+    /// The last codepoint of `ranges` (0 if empty).
     max: u32 = 0,
 
+    /// Creates a set of codepoints in the given ranges.
+    ///
+    /// These ranges may overlap and be in any order; empty ranges are ignored
+    /// and overlapping or adjacent ranges are merged.
     pub static fn initFromRanges(alloc: std.mem.Allocator, raw: []const UnicodeRange): UnicodeRangeSet! {
         let out = UnicodeRangeSet{};
         if (raw.len == 0) return out;
@@ -63,10 +98,39 @@ pub struct UnicodeRangeSet {
         return out;
     }
 
+    /// Releases the internal range buffer.
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.ranges.deinit(alloc);
     }
 
+    /// Returns `true` if the set contains no ranges.
+    pub fn isEmpty(): bool {
+        return _.ranges.items.len == 0;
+    }
+
+    /// Returns the number of merged disjoint ranges in this set.
+    pub fn len(): usize {
+        return _.ranges.items.len;
+    }
+
+    /// Returns the underlying sorted, merged range slice.
+    pub fn slice(): []const UnicodeRange {
+        return _.ranges.items;
+    }
+
+    /// Returns the minimum codepoint covered by this set, or `null` if empty.
+    pub fn minCodepoint(): u32? {
+        if (_.ranges.items.len == 0) return null;
+        return _.min;
+    }
+
+    /// Returns the maximum codepoint covered by this set, or `null` if empty.
+    pub fn maxCodepoint(): u32? {
+        if (_.ranges.items.len == 0) return null;
+        return _.max;
+    }
+
+    /// Returns `true` if the set contains the given codepoint.
     pub fn contains(codepoint: u32): bool {
         if (codepoint < _.min || codepoint > _.max) return false;
         let lo: usize = 0;
@@ -86,6 +150,7 @@ pub struct UnicodeRangeSet {
     }
 }
 
+/// Mapping table from Mac Roman upper half (`0x80..=0xFF`) to Unicode scalar values.
 pub const UNICODE_TO_MAC_ROMAN: [128]u16 = [
     0x00C4, 0x00C5, 0x00C7, 0x00C9, 0x00D1, 0x00D6, 0x00DC, 0x00E1,
     0x00E0, 0x00E2, 0x00E4, 0x00E3, 0x00E5, 0x00E7, 0x00E9, 0x00E8,
@@ -105,6 +170,8 @@ pub const UNICODE_TO_MAC_ROMAN: [128]u16 = [
     0x00AF, 0x02D8, 0x02D9, 0x02DA, 0x00B8, 0x02DD, 0x02DB, 0x02C7,
 ];
 
+/// Converts a Unicode codepoint above ASCII (`> 0x7F`) into its Mac Roman byte value.
+/// Returns `0` if the codepoint has no Mac Roman mapping.
 pub fn unicodeToMacRoman(cp: u32): u32 {
     if (cp > 0xFFFF) return 0;
     const u = cp as u16;
@@ -130,14 +197,17 @@ fn cmReadU32BE(data: []const u8, off: usize): u32 {
         (data[off + 3] as u32);
 }
 
-/// Metadata pointing to the best OpenType `cmap` subtable inside a font file.
+/// Metadata for constructing a character map from font data.
+///
+/// Points to the best OpenType `cmap` subtable inside a font file.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash, Default]
 pub struct CharmapIndex {
     subtable_offset: u32 = 0,
     format: u16 = 0,
     is_symbol: bool = false,
     is_mac_roman: bool = false,
 
-    /// Locate the best `cmap` subtable (preferring Format 12 > Format 4 > Format 6 > Format 0).
+    /// Locate the best `cmap` subtable (preferring Format 12 > Format 13 > Format 10 > Format 4 > Format 6 > Format 0).
     pub static fn scanFont(font_data: []const u8): CharmapIndex? {
         if (font_data.len < 12) return null;
         const num_tables = cmReadU16BE(font_data, 4) as usize;
@@ -177,6 +247,10 @@ pub struct CharmapIndex {
             const is_mac = (plat_id == 1 && enc_id == 0);
             if (fmt == 12 && (plat_id == 0 || (plat_id == 3 && enc_id == 10))) {
                 score = 100;
+            } else if (fmt == 13 && (plat_id == 0 || (plat_id == 3 && enc_id == 10))) {
+                score = 95;
+            } else if (fmt == 10 && (plat_id == 0 || (plat_id == 3 && enc_id == 10))) {
+                score = 90;
             } else if (fmt == 4 && (plat_id == 0 || (plat_id == 3 && enc_id == 1))) {
                 score = 80;
             } else if (fmt == 4 && is_sym) {
@@ -203,6 +277,35 @@ pub struct CharmapIndex {
         return best;
     }
 
+    /// Returns the byte offset of the selected `cmap` subtable within the font data.
+    pub fn subtableOffset(): u32 {
+        return _.subtable_offset;
+    }
+
+    /// Returns the OpenType `cmap` subtable format number (0, 4, 6, 10, 12, or 13).
+    pub fn formatCode(): u16 {
+        return _.format;
+    }
+
+    /// Returns `true` if the selected subtable uses Windows Symbol encoding (platform 3, encoding 0).
+    pub fn isSymbol(): bool {
+        return _.is_symbol;
+    }
+
+    /// Returns `true` if the selected subtable uses Macintosh Roman encoding (platform 1, encoding 0).
+    pub fn isMacRoman(): bool {
+        return _.is_mac_roman;
+    }
+
+    /// Creates a character map bound to the given font data buffer.
+    pub fn charmap(font_data: []const u8): Charmap? {
+        if ((_.subtable_offset as usize) + 2 > font_data.len) return null;
+        return Charmap{
+            font_data: font_data,
+            index: _,
+        };
+    }
+
     fn mapRaw(font_data: []const u8, cp: u32): u32? {
         const off = _.subtable_offset as usize;
         if (_.format == 0) {
@@ -217,6 +320,18 @@ pub struct CharmapIndex {
             if (cp < first_code || cp >= first_code + entry_count) return null;
             const idx = (cp - first_code) as usize;
             const gid = cmReadU16BE(font_data, off + 10 + idx * 2) as u32;
+            return if (gid == 0) null else gid;
+        }
+        if (_.format == 10) {
+            if (off + 20 > font_data.len) return null;
+            const start_char_code = cmReadU32BE(font_data, off + 12);
+            const num_chars = cmReadU32BE(font_data, off + 16);
+            if (cp < start_char_code) return null;
+            const idx_u32 = cp - start_char_code;
+            if (idx_u32 >= num_chars) return null;
+            const g_off = off + 20 + (idx_u32 as usize) * 2;
+            if (g_off + 2 > font_data.len) return null;
+            const gid = cmReadU16BE(font_data, g_off) as u32;
             return if (gid == 0) null else gid;
         }
         if (_.format == 4) {
@@ -253,7 +368,7 @@ pub struct CharmapIndex {
             }
             return null;
         }
-        if (_.format == 12) {
+        if (_.format == 12 || _.format == 13) {
             if (off + 16 > font_data.len) return null;
             const num_groups = cmReadU32BE(font_data, off + 12) as usize;
             let lo: usize = 0;
@@ -270,7 +385,12 @@ pub struct CharmapIndex {
                     lo = mid + 1;
                 } else {
                     const start_gid = cmReadU32BE(font_data, g_off + 8);
-                    return start_gid + (cp - start_char);
+                    // Format 13 maps every codepoint in the group to the same constant glyph ID.
+                    if (_.format == 13) {
+                        return if (start_gid == 0) null else start_gid;
+                    }
+                    const gid = start_gid + (cp - start_char);
+                    return if (gid == 0) null else gid;
                 }
             }
             return null;
@@ -288,44 +408,126 @@ pub struct CharmapIndex {
             return gid;
         }
         if (_.is_symbol && c <= 0x00FF) {
+            // For symbol-encoded OpenType fonts, duplicate U+F000..U+F0FF at U+0000..U+00FF.
             return _.mapRaw(font_data, 0xF000 + c);
         }
         return null;
     }
 }
 
+/// Mapping from Unicode codepoints to nominal glyph identifiers.
+///
+/// Mirrors `fontique::Charmap<'a>`, holding a borrowed view over the font bytes
+/// together with its resolved `CharmapIndex`.
+@[Copy, Clone, Debug]
+pub struct Charmap {
+    font_data: []const u8 = "",
+    index: CharmapIndex = CharmapIndex{},
+
+    /// Returns the nominal glyph identifier for the given Unicode codepoint.
+    pub fn map(codepoint: u32): u32? {
+        return _.index.mapCodepoint(_.font_data, codepoint);
+    }
+
+    /// Returns the underlying `CharmapIndex` metadata.
+    pub fn charmapIndex(): CharmapIndex {
+        return _.index;
+    }
+}
+
 /// Synthesis suggestions for faux bold / faux oblique rendering.
+@[Copy, Clone, PartialEq, Debug, Default]
 pub struct Synthesis {
+    /// Indicates that the font should be synthetically emboldened.
     embolden: bool = false,
+    /// Slant angle in degrees for synthetic oblique rendering (`0.0` if none).
     skew: f32 = 0.0,
 
+    /// Returns the default (no synthesis) descriptor.
     pub static fn default(): Synthesis {
         return Synthesis{};
     }
 
+    /// Creates a new synthesis descriptor with explicit embolden flag and skew angle.
+    pub static fn new(embolden: bool, skew: f32): Synthesis {
+        return Synthesis{ embolden: embolden, skew: skew };
+    }
+
+    /// Returns `true` if either emboldening or synthetic skew is requested.
     pub fn isSynthesized(): bool {
         return _.embolden || _.skew != 0.0;
     }
+
+    /// Returns `true` if faux bold synthesis is requested.
+    pub fn shouldEmbolden(): bool {
+        return _.embolden;
+    }
+
+    /// Returns the requested synthetic skew angle in degrees, or `null` if zero.
+    pub fn skewAngle(): f32? {
+        if (_.skew == 0.0) return null;
+        return _.skew;
+    }
 }
 
+/// Status returned by a font query callback to control iteration.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum QueryStatus: u8 {
+    /// Continue searching for further matching fonts.
     Continue = 0,
+    /// Stop the query immediately.
     Stop = 1,
 }
 
+/// Primary attributes for font matching: `FontWidth`, `FontStyle`, and `FontWeight`.
+///
+/// These are used to configure a font query (`FontiqueQuery.setAttributes`).
+@[Copy, Clone, PartialEq, Debug, Default]
 pub struct FontAttributes {
     width: FontWidth = FontWidth.fromRatio(1.0),
     style: FontStyle = FontStyle.normal(),
     weight: FontWeight = FontWeight.new(400.0),
 
+    /// Creates new attributes from the given width, style, and weight.
+    pub static fn new(width: FontWidth, style: FontStyle, weight: FontWeight): FontAttributes {
+        return FontAttributes{
+            width: width,
+            style: style,
+            weight: weight,
+        };
+    }
+
+    /// Returns the default font attributes (normal width, normal style, weight 400).
     pub static fn default(): FontAttributes {
         return FontAttributes{};
+    }
+
+    /// Formats the attributes as a human-readable summary into `out_buf`.
+    pub fn formatDisplay(out_buf: []u8): []const u8 {
+        const style_str: []const u8 = switch (_.style) {
+            .Normal => "normal",
+            .Italic => "italic",
+            .Oblique => "oblique",
+        };
+        const width_pct: i32 = (_.width.ratio * 100.0) as i32;
+        const weight_i: i32 = _.weight.value as i32;
+        return std.fmt.bufPrint(
+            out_buf,
+            "width: {d}%, style: {s}, weight: {d}",
+            .{ width_pct, style_str, weight_i },
+        ) catch "";
     }
 }
 
 /// Cached font query parameters aligned with `fontique::Query`.
+@[Copy, Clone, PartialEq, Debug]
 pub struct FontQueryConfig {
     attributes: FontAttributes = FontAttributes.default(),
     fallback_key: FallbackKey = FallbackKey.fromScript(ScriptTag.fromStr("Latn")),
     synthesize_style: bool = true,
+
+    /// Creates a default query configuration using normal attributes and Latin fallback.
+    pub static fn default(): FontQueryConfig {
+        return FontQueryConfig{};
+    }
 }

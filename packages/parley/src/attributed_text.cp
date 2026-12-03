@@ -1,19 +1,39 @@
+// Source: /data/dev/capsurf/vendor/parley/attributed_text/src/lib.rs, error.rs, text_range.rs, text_storage.rs, attributed_text.rs, attribute_segments.rs
 // Copyright 2025-2026 the Parley Authors
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 //
-// Source: 1:1 port from `vendor/parley/attributed_text/src/{lib,error,text_range,text_storage,attributed_text,attribute_segments}.rs`.
+// 1:1 CP port of `vendor/parley/attributed_text/src/{lib,error,text_range,text_storage,attributed_text,attribute_segments}.rs`.
 //
 /// Attributed Text for Parley: UTF-8 text storage, validated [`TextRange`],
 /// rich boundary diagnostics ([`AttributedTextError`]), sweep-line attribute
 /// segmentation ([`AttributeSegmentsWorkspace`] / [`AttributeSegments`]),
 /// non-overlapping attribute tracks ([`AttributeTrack`]), and editable
 /// [`AttributedText`] / [`MultiTrackAttributedText`].
+///
+/// # Design Overview
+///
+/// - [`TextRange`] validates half-open UTF-8 byte ranges `[start, end)` once against
+///   contiguous or chunked text storage so downstream layout and styling APIs remain infallible.
+/// - [`AttributedTextError`] preserves the offending range, text length, and enclosing
+///   UTF-8 codepoint span via [`AttributedBoundaryInfo`].
+/// - [`AttributeSegmentsWorkspace`] retains sweep-line scratch buffers across runs,
+///   emitting non-overlapping segments with active attribute spans sorted in application order.
+///
+/// # Features
+///
+/// - `std` (enabled by default): Provided for forward compatibility with upstream `attributed_text`.
+
+const FEATURE_STD: bool = true;
+
+@cfg(feature = "std")
+const ATTRIBUTED_TEXT_STD_COMPAT_ENABLED: bool = true;
 
 // ============================================================================
 // 1. UTF-8 Boundary Utilities & Rich Error Types (error.rs)
 // ============================================================================
 
 /// The non-exhaustive category of an attributed text error.
+@[Copy, Clone, PartialEq, Eq, Hash, Debug, Default]
 pub enum AttributedTextErrorKind: u8 {
     /// Provided range indices were out of bounds relative to the text length.
     InvalidBounds = 0,
@@ -27,6 +47,7 @@ pub enum AttributedTextErrorKind: u8 {
 ///
 /// This type is surfaced via [`AttributedBoundaryInfo`], which is attached to
 /// [`AttributedTextError`] for boundary-related failures.
+@[Copy, Clone, PartialEq, Eq, Hash, Debug, Default]
 pub enum AttributedTextEndpoint: u8 {
     /// The `start` endpoint of the range.
     Start = 0,
@@ -38,6 +59,7 @@ pub enum AttributedTextEndpoint: u8 {
 ///
 /// Returned by [`AttributedTextError.boundary`] when the error kind is
 /// [`AttributedTextErrorKind.NotOnCharBoundary`].
+@[Copy, Clone, PartialEq, Eq, Hash, Debug, Default]
 pub struct AttributedBoundaryInfo {
     /// Which endpoint (`start` or `end`) was invalid.
     pub which: AttributedTextEndpoint = AttributedTextEndpoint.Start,
@@ -50,6 +72,7 @@ pub struct AttributedBoundaryInfo {
 }
 
 /// Byte span of a single UTF-8 codepoint.
+@[Copy, Clone, PartialEq, Eq, Hash, Debug, Default]
 pub struct CharSpan {
     /// Inclusive start byte offset of the codepoint.
     pub start: usize = 0,
@@ -104,6 +127,7 @@ pub fn enclosingCharSpan(bytes: []const u8, index: usize): CharSpan? {
 /// Carries an [`AttributedTextErrorKind`] plus contextual information about the
 /// attempted range and, when relevant, the enclosing UTF-8 character span at
 /// the offending index.
+@[Copy, Clone, PartialEq, Eq, Debug, Default]
 pub struct AttributedTextError {
     /// The non-exhaustive category describing this error.
     pub kind: AttributedTextErrorKind = AttributedTextErrorKind.InvalidBounds,
@@ -185,13 +209,97 @@ pub struct AttributedTextError {
         }
         return std.fmt.bufPrint(buf, "range {d}..{d} not on UTF-8 boundary", .{ _.start, _.end }) catch "not on UTF-8 boundary";
     }
+
+    /// Returns the machine-readable category for this error (mirrors Rust `Error::kind`).
+    pub fn errorKind(): AttributedTextErrorKind {
+        return _.kind;
+    }
+
+    /// Returns the start byte index of the range provided by the caller (mirrors Rust `Error::start`).
+    pub fn startIndex(): usize {
+        return _.start;
+    }
+
+    /// Returns the end byte index of the range provided by the caller (mirrors Rust `Error::end`).
+    pub fn endIndex(): usize {
+        return _.end;
+    }
+
+    /// Returns the length in bytes of the underlying text at the time of failure (mirrors Rust `Error::len`).
+    pub fn textLen(): usize {
+        return _.len;
+    }
+
+    /// Returns extra details for boundary-related errors, if available (mirrors Rust `Error::boundary`).
+    pub fn boundaryInfo(): AttributedBoundaryInfo? {
+        return _.boundary;
+    }
+
+    /// Returns `true` if this error is [`AttributedTextErrorKind.InvalidBounds`].
+    pub fn isInvalidBounds(): bool {
+        return _.kind == AttributedTextErrorKind.InvalidBounds;
+    }
+
+    /// Returns `true` if this error is [`AttributedTextErrorKind.InvalidRange`].
+    pub fn isInvalidRange(): bool {
+        return _.kind == AttributedTextErrorKind.InvalidRange;
+    }
+
+    /// Returns `true` if this error is [`AttributedTextErrorKind.NotOnCharBoundary`].
+    pub fn isNotOnCharBoundary(): bool {
+        return _.kind == AttributedTextErrorKind.NotOnCharBoundary;
+    }
+
+    /// Returns a short static ASCII identifier for the error category.
+    pub fn kindName(): []const u8 {
+        return switch (_.kind) {
+            .InvalidBounds => "InvalidBounds",
+            .InvalidRange => "InvalidRange",
+            .NotOnCharBoundary => "NotOnCharBoundary",
+        };
+    }
+
+    /// Constructs a `NotOnCharBoundary` error from explicit enclosing character bounds
+    /// (used by non-contiguous storage implementations such as [`ChunkedTextStorage`]).
+    pub static fn notOnCharBoundaryExplicit(
+        start: usize,
+        end: usize,
+        len: usize,
+        which: AttributedTextEndpoint,
+        index: usize,
+        char_start: usize,
+        char_end: usize,
+    ): AttributedTextError {
+        return AttributedTextError{
+            kind: AttributedTextErrorKind.NotOnCharBoundary,
+            start: start,
+            end: end,
+            len: len,
+            boundary: AttributedBoundaryInfo{
+                which: which,
+                index: index,
+                char_start: char_start,
+                char_end: char_end,
+            },
+        };
+    }
 }
 
 // ============================================================================
 // 2. Validated TextRange (text_range.rs)
 // ============================================================================
 
+/// Result of splitting a [`TextRange`] at a byte boundary into `[left, right]`.
+@[Copy, Clone, PartialEq, Eq, Debug, Default]
+pub struct TextRangeSplit {
+    /// Prefix range `[start, mid)`.
+    pub left: TextRange = TextRange{},
+    /// Suffix range `[mid, end)`.
+    pub right: TextRange = TextRange{},
+}
+
 /// Result of validating a byte range against a UTF-8 text buffer.
+@[Copy, Clone, PartialEq, Eq, Debug, Default]
 pub struct TextRangeValidation {
     /// Present when validation succeeded.
     pub range: TextRange? = null,
@@ -201,6 +309,11 @@ pub struct TextRangeValidation {
     /// Returns `true` if validation succeeded.
     pub fn isOk(): bool {
         return _.range != null;
+    }
+
+    /// Returns `true` if validation failed.
+    pub fn isErr(): bool {
+        return _.err != null;
     }
 }
 
@@ -215,6 +328,7 @@ pub struct TextRangeValidation {
 ///
 /// `TextRange` lets you validate once and then pass the range to APIs that can be
 /// infallible with respect to range correctness.
+@[Copy, Clone, PartialEq, Eq, Comparable, Hash, Debug, Default]
 pub struct TextRange {
     /// The start byte offset (inclusive).
     pub start: usize = 0,
@@ -343,6 +457,56 @@ pub struct TextRange {
     pub fn equals(other: TextRange): bool {
         return _.start == other.start && _.end == other.end;
     }
+
+    /// Returns the inclusive start byte offset (mirrors Rust `TextRange::start`).
+    pub fn startOffset(): usize {
+        return _.start;
+    }
+
+    /// Returns the exclusive end byte offset (mirrors Rust `TextRange::end`).
+    pub fn endOffset(): usize {
+        return _.end;
+    }
+
+    /// Returns `true` if `other` is completely contained within this range (`self.start <= other.start && other.end <= self.end`).
+    pub fn containsRange(other: TextRange): bool {
+        return _.start <= other.start && other.end <= _.end;
+    }
+
+    /// Returns `true` if this range is directly adjacent to `other` without overlap.
+    pub fn isAdjacentTo(other: TextRange): bool {
+        return _.end == other.start || other.end == _.start;
+    }
+
+    /// Clamps both endpoints to `[0, max_len]` while preserving `start <= end`.
+    pub fn clampTo(max_len: usize): TextRange {
+        const s = if (_.start < max_len) _.start else max_len;
+        const e = if (_.end < max_len) _.end else max_len;
+        return TextRange{ start: s, end: if (e < s) s else e };
+    }
+
+    /// Splits this range at `mid` into a [`TextRangeSplit`] (`[start..mid, mid..end]`),
+    /// or returns `null` if `mid` is outside `[start, end]`.
+    pub fn splitAt(mid: usize): TextRangeSplit? {
+        if (mid < _.start || mid > _.end) return null;
+        return TextRangeSplit{
+            left: TextRange{ start: _.start, end: mid },
+            right: TextRange{ start: mid, end: _.end },
+        };
+    }
+
+    /// Slices `text` by this range (clamped defensively to `text.len`).
+    pub fn sliceBytes(text: []const u8): []const u8 {
+        const s = if (_.start <= text.len) _.start else text.len;
+        const e = if (_.end <= text.len) _.end else text.len;
+        if (s >= e) return "";
+        return text[s..e];
+    }
+
+    /// Returns an empty range positioned at `offset`.
+    pub static fn emptyAt(offset: usize): TextRange {
+        return TextRange{ start: offset, end: offset };
+    }
 }
 
 // ============================================================================
@@ -353,6 +517,7 @@ pub struct TextRange {
 ///
 /// The [`TextRange`] is expressed in the storage's global byte coordinate space, while
 /// `text` holds the borrowed UTF-8 bytes for just this chunk.
+@[Copy, Clone, PartialEq, Eq, Debug, Default]
 pub struct TextChunk {
     /// This chunk's range in the storage's global byte coordinate space.
     pub range: TextRange = TextRange{},
@@ -363,9 +528,42 @@ pub struct TextChunk {
     pub static fn init(range: TextRange, text: []const u8): TextChunk {
         return TextChunk{ range: range, text: text };
     }
+
+    /// Returns this chunk's range in the storage's global byte coordinate space (mirrors Rust `TextChunk::range`).
+    pub fn rangeValue(): TextRange {
+        return _.range;
+    }
+
+    /// Returns this chunk's borrowed UTF-8 text slice (mirrors Rust `TextChunk::text`).
+    pub fn textSlice(): []const u8 {
+        return _.text;
+    }
+
+    /// Returns the byte length of this chunk.
+    pub fn len(): usize {
+        return _.text.len;
+    }
+
+    /// Returns `true` if this chunk contains no bytes.
+    pub fn isEmpty(): bool {
+        return _.text.len == 0;
+    }
+
+    /// Returns a sub-chunk restricted to `sub` (in global byte coordinates), or `null` if disjoint.
+    pub fn subslice(sub: TextRange): TextChunk? {
+        const inter = _.range.intersection(sub) orelse return null;
+        const rel_start = inter.start - _.range.start;
+        const rel_end = inter.end - _.range.start;
+        if (rel_end > _.text.len) return null;
+        return TextChunk{
+            range: inter,
+            text: _.text[rel_start..rel_end],
+        };
+    }
 }
 
 /// Iterator yielding a single contiguous [`TextChunk`] for a non-empty [`TextRange`].
+@[Copy, Clone, Debug]
 pub struct ContiguousChunkIter {
     range: TextRange = TextRange{},
     text: []const u8 = "",
@@ -392,6 +590,7 @@ pub struct ContiguousChunkIter {
 }
 
 /// Iterator over chunks of a [`ChunkedTextStorage`] intersecting a [`TextRange`].
+@[Copy, Clone, Debug]
 pub struct ChunkedTextIter {
     chunks: []const []const u8,
     range: TextRange = TextRange{},
@@ -484,6 +683,133 @@ pub struct ChunkedTextStorage {
             chunk_start: 0,
         };
     }
+
+    /// Returns the number of underlying borrowed chunks.
+    pub fn chunkCount(): usize {
+        return _.chunks_data.items.len;
+    }
+
+    /// Clears all chunks while retaining backing capacity.
+    pub fn clear(*_) {
+        _.chunks_data.clearRetainingCapacity();
+        _.total_len = 0;
+    }
+
+    /// Returns the byte at global offset `index`, or `null` if out of bounds.
+    pub fn byteAt(index: usize): u8? {
+        if (index >= _.total_len) return null;
+        let chunk_start: usize = 0;
+        let i: usize = 0;
+        while (i < _.chunks_data.items.len) : (i += 1) {
+            const chunk = _.chunks_data.items[i];
+            const chunk_end = chunk_start + chunk.len;
+            if (index < chunk_end) {
+                return chunk[index - chunk_start];
+            }
+            chunk_start = chunk_end;
+        }
+        return null;
+    }
+
+    /// Finds the enclosing UTF-8 codepoint span `(char_start, char_end)` for `index` across chunks.
+    pub fn enclosingCharSpanAt(index: usize): CharSpan? {
+        if (index > _.total_len) return null;
+        if (_.isCharBoundary(index)) {
+            return CharSpan{ start: index, end: index };
+        }
+        let s = index;
+        let back: usize = 0;
+        while (back < 4) : (back += 1) {
+            if (s == 0) break;
+            s -= 1;
+            if (_.isCharBoundary(s)) break;
+        }
+        let e = index;
+        let fwd: usize = 0;
+        while (fwd < 4) : (fwd += 1) {
+            if (e >= _.total_len) break;
+            e += 1;
+            if (_.isCharBoundary(e)) break;
+        }
+        if (s <= e) {
+            return CharSpan{ start: s, end: e };
+        }
+        return null;
+    }
+
+    /// Validates `start..end` against this chunked storage (mirrors Rust `TextStorage::validate_range`).
+    pub fn validateRange(start: usize, end: usize): TextRangeValidation {
+        if (start > end) {
+            return TextRangeValidation{
+                range: null,
+                err: AttributedTextError.invalidRange(start, end, _.total_len),
+            };
+        }
+        if (start > _.total_len || end > _.total_len) {
+            return TextRangeValidation{
+                range: null,
+                err: AttributedTextError.invalidBounds(start, end, _.total_len),
+            };
+        }
+        if (!_.isCharBoundary(start)) {
+            let cs = start;
+            let ce = start;
+            if (sp := _.enclosingCharSpanAt(start)) {
+                cs = sp.start;
+                ce = sp.end;
+            }
+            return TextRangeValidation{
+                range: null,
+                err: AttributedTextError.notOnCharBoundaryExplicit(
+                    start,
+                    end,
+                    _.total_len,
+                    AttributedTextEndpoint.Start,
+                    start,
+                    cs,
+                    ce,
+                ),
+            };
+        }
+        if (!_.isCharBoundary(end)) {
+            let cs = end;
+            let ce = end;
+            if (sp := _.enclosingCharSpanAt(end)) {
+                cs = sp.start;
+                ce = sp.end;
+            }
+            return TextRangeValidation{
+                range: null,
+                err: AttributedTextError.notOnCharBoundaryExplicit(
+                    start,
+                    end,
+                    _.total_len,
+                    AttributedTextEndpoint.End,
+                    end,
+                    cs,
+                    ce,
+                ),
+            };
+        }
+        return TextRangeValidation{
+            range: TextRange{ start: start, end: end },
+            err: null,
+        };
+    }
+
+    /// Copies all chunks into `out` and returns the number of bytes written.
+    pub fn copyToSlice(out: []u8): usize {
+        let written: usize = 0;
+        let i: usize = 0;
+        while (i < _.chunks_data.items.len && written < out.len) : (i += 1) {
+            const chunk = _.chunks_data.items[i];
+            const avail = out.len - written;
+            const n = if (chunk.len < avail) chunk.len else avail;
+            @memcpy(out[written..(written + n)], chunk[0..n]);
+            written += n;
+        }
+        return written;
+    }
 }
 
 // ============================================================================
@@ -499,6 +825,7 @@ pub struct AttributeSpan<Attr> {
 }
 
 /// Internal sweep-line builder entry storing `(attr_index, start_boundary, end_boundary)`.
+@[Copy, Clone, PartialEq, Eq, Debug, Default]
 struct SpanBuildEntry {
     attr_index: u32 = 0,
     start: u32 = 0,
@@ -746,6 +1073,58 @@ pub struct AttributeSegmentsWorkspace {
     /// Returns the number of boundary points currently prepared in the workspace.
     pub fn boundaryCount(): usize {
         return _.boundaries.items.len;
+    }
+
+    /// Returns the number of non-empty segments implied by the prepared boundaries.
+    pub fn segmentCount(): usize {
+        if (_.boundaries.items.len < 2) return 0;
+        return _.boundaries.items.len - 1;
+    }
+
+    /// Returns `true` if no segments are currently prepared in this workspace.
+    pub fn isEmpty(): bool {
+        return _.boundaries.items.len < 2;
+    }
+
+    /// Returns the `index`-th prepared segment [`TextRange`], or `null` if out of bounds.
+    pub fn segmentRangeAt(index: usize): TextRange? {
+        if (index + 1 >= _.boundaries.items.len) return null;
+        const s: usize = _.boundaries.items[index] as usize;
+        const e: usize = _.boundaries.items[index + 1] as usize;
+        return TextRange.newUnchecked(s, e);
+    }
+
+    /// Clears all scratch vectors while retaining allocated capacities for reuse.
+    pub fn clear(*_) {
+        _.boundaries.clearRetainingCapacity();
+        _.start_counts.clearRetainingCapacity();
+        _.end_counts.clearRetainingCapacity();
+        _.start_offsets.clearRetainingCapacity();
+        _.start_events.clearRetainingCapacity();
+        _.end_offsets.clearRetainingCapacity();
+        _.end_events.clearRetainingCapacity();
+        _.span_build.clearRetainingCapacity();
+        _.active.clearRetainingCapacity();
+    }
+
+    /// Collects all non-empty sweep-line segment ranges for `text_len` and `ranges` into `out`
+    /// (mirrors Rust `AttributeSegmentsWorkspace::for_each_span_segment_unchecked` range decomposition).
+    pub fn collectSegmentRanges(
+        *_,
+        alloc: std.mem.Allocator,
+        text_len: usize,
+        ranges: []const TextRange,
+        out: *std.ArrayListUnmanaged(TextRange),
+    ): void! {
+        _.buildFromRanges(alloc, text_len, ranges)?;
+        let idx: usize = 0;
+        while (idx + 1 < _.boundaries.items.len) : (idx += 1) {
+            _.updateActiveForBoundary(idx);
+            const s: usize = _.boundaries.items[idx] as usize;
+            const e: usize = _.boundaries.items[idx + 1] as usize;
+            out.append(alloc, TextRange.newUnchecked(s, e))?;
+        }
+        _.active.clearRetainingCapacity();
     }
 
     /// Returns the currently active span indices (sorted in application order).
@@ -1367,6 +1746,22 @@ pub struct AttributedText<Attr> {
     /// Remove all applied attribute spans.
     pub fn clearAttributes(*_) {
         _.attributes.clearRetainingCapacity();
+    }
+
+    /// Returns `true` if at least one attribute span has been applied.
+    pub fn hasAttributes(): bool {
+        return _.attributes.items.len > 0;
+    }
+
+    /// Slices the underlying UTF-8 text by `range` (clamped defensively to the text length).
+    pub fn sliceText(range: TextRange): []const u8 {
+        return range.sliceBytes(_.buffer.items);
+    }
+
+    /// Pops and returns the most recently applied attribute span, or `null` if none remain.
+    pub fn popLastAttribute(*_): AttributeSpan<Attr>? {
+        if (_.attributes.items.len == 0) return null;
+        return _.attributes.pop();
     }
 
     /// Builds a sweep-line [`AttributeSegments`] iterator using `workspace`.

@@ -1761,3 +1761,11 @@
 ## [2026-12-04] - 验收 `taffy` 全包 111 处派生宏 + `ops.cp` 泛型运算符 Trait 与 `@cfg` 同步（`795`）
 - [packages/taffy/src/](file:///data/dev/cp/packages/taffy/src/index.cp)：验收合入 `AbstractAxis` 恢复 `PartialEq`/`Eq`、13 个文件 56 个值结构体派生宏（全包 111/112 = 99.1% Rust 派生宏对齐）与新增 [ops.cp](file:///data/dev/cp/packages/taffy/src/ops.cp)（1,228 行，10 特性开关 + 10 泛型/标准 Trait + 71 `impl` + 65 `@cfg(...)`）。
 - 全量 `cpc brief` PASS、Zig 0.17 扫描 0 命中、3 套 Taffy 回归 + 外部冒烟 100% PASS；已通过 `scripts/publish_r2_pkg.py taffy` 刷新手册并重新发布 `taffy@0.1.0` 至 `dl.capdux.org`（HTTP 200），结单 `795`。
+
+## [2026-12-04] - `parley` 全 7-Crate 1:1 文档注释、派生/条件宏与文件头来源完整升级（24 文件 / 35,772 行 / 107.4% 纯代码对齐）
+- [packages/parley/src/](file:///data/dev/cp/packages/parley/src/index.cp)：6 路并行对全 24 个 `.cp` 文件完成 1:1 完整补齐：
+  - **24/24 统一文件头来源备注**（`// Source: /data/dev/capsurf/vendor/parley/<crate>/src/...`）；
+  - **`///` 文档注释 3,227 → 5,229 行（98.3% 上游对齐）**，总注释达 **6,060 行**；
+  - **宏 1:1 迁移**：309 处 `@[Copy, Clone, PartialEq, Eq, Debug, Hash, Default]` 派生宏（128.8% 上游覆盖）+ 42 处 `@cfg(...)` 特性/平台门控 + 13 个 `impl From<T>` 泛型转换实现；
+  - **7/7 Crate 纯代码全线 >100% 对齐**（`parley` 107.2%、`fontique` 101.7%、`parley_engine` 109.0%、`parlance` 107.0%、`attributed_text` 107.5%、`parley_data` 112.7%、`parley_emoji` 151.2%，总计 26,549 vs 24,709 = **107.4%**）。
+- 24/24 `cpc brief` PASS、Zig 0.17 静态扫描 0 命中、`testPkgParleyWorkspaceDeep`（9 套件）+ `testPkgParleyDeep` + 外部 `cap run` 冒烟 100% PASS；已通过 `scripts/publish_r2_pkg.py parley` 刷新 `.d.cp` 与四轨手册并重新发布 `parley@0.1.0` 至 `dl.capdux.org`（HTTP 200）。

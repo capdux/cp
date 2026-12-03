@@ -1,11 +1,8 @@
 // Copyright 2024 the Parley Authors
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 //
-// 1:1 pure CP port of vendor/parley/fontique/src/{
-//   family.rs, family_name.rs, source.rs, source_cache.rs,
-//   fallback.rs, font.rs, generic.rs, scan.rs,
-//   collection/mod.rs, collection/query.rs
-// }.
+// Source: /data/dev/capsurf/vendor/parley/fontique/src/family.rs, /data/dev/capsurf/vendor/parley/fontique/src/family_name.rs, /data/dev/capsurf/vendor/parley/fontique/src/source.rs, /data/dev/capsurf/vendor/parley/fontique/src/source_cache.rs, /data/dev/capsurf/vendor/parley/fontique/src/fallback.rs, /data/dev/capsurf/vendor/parley/fontique/src/font.rs, /data/dev/capsurf/vendor/parley/fontique/src/generic.rs, /data/dev/capsurf/vendor/parley/fontique/src/scan.rs, /data/dev/capsurf/vendor/parley/fontique/src/collection/mod.rs, /data/dev/capsurf/vendor/parley/fontique/src/collection/query.rs
+// 1:1 pure CP port of fontique core collection, source cache, font scanning, and query engine.
 
 import {
     findSfntTableAt,
@@ -25,12 +22,18 @@ import {
 } from "./fontique_matching.cp";
 
 import {
+    Charmap,
     CharmapIndex,
     FontAttributes,
     QueryStatus,
     Synthesis,
     UnicodeRangeSet,
 } from "./fontique_charmap.cp";
+
+/// Compile-time feature flag enabling standard library file system and shared cache support.
+pub const FEATURE_STD: bool = true;
+/// Compile-time feature flag enabling platform system font discovery backends.
+pub const FEATURE_SYSTEM: bool = true;
 
 // ============================================================================
 // Internal Binary & ASCII Helpers
@@ -118,6 +121,7 @@ fn fcLoadFileBytes(alloc: std.mem.Allocator, path: []const u8, max_bytes: usize)
 let g_family_id_counter: std.atomic.Value(u64) = std.atomic.Value(u64).init(64);
 
 /// Unique identifier for a font family.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash, Default]
 pub struct FontiqueFamilyId {
     value: u64 = 0,
 
@@ -141,6 +145,13 @@ pub struct FontiqueFamilyId {
     /// Returns `true` if two family identifiers are equal.
     pub fn eql(other: FontiqueFamilyId): bool {
         return _.value == other.value;
+    }
+
+    /// Compares two family identifiers (`-1`, `0`, or `1`).
+    pub fn cmp(other: FontiqueFamilyId): i32 {
+        if (_.value < other.value) return -1;
+        if (_.value > other.value) return 1;
+        return 0;
     }
 }
 
@@ -341,6 +352,7 @@ let g_source_id_counter: std.atomic.Value(u64) = std.atomic.Value(u64).init(1);
 /// Unique identifier for a font source.
 ///
 /// See `FontiqueSourceInfo`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash, Default]
 pub struct FontiqueSourceId {
     value: u64 = 0,
 
@@ -355,15 +367,28 @@ pub struct FontiqueSourceId {
         return _.value;
     }
 
+    /// Creates a source identifier from a raw integer value.
+    pub static fn fromU64(v: u64): FontiqueSourceId {
+        return FontiqueSourceId{ value: v };
+    }
+
     /// Returns `true` if two source identifiers are equal.
     pub fn eql(other: FontiqueSourceId): bool {
         return _.value == other.value;
+    }
+
+    /// Compares two source identifiers (`-1`, `0`, or `1`).
+    pub fn cmp(other: FontiqueSourceId): i32 {
+        if (_.value < other.value) return -1;
+        if (_.value > other.value) return 1;
+        return 0;
     }
 }
 
 /// Font data that is either a path to the font file or shared data in memory.
 ///
 /// See `FontiqueSourceInfo`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum FontiqueSourceKind {
     /// Shared data containing the content of the font file.
     Memory: []const u8,
@@ -372,6 +397,7 @@ pub enum FontiqueSourceKind {
 }
 
 /// Handle that associates font data with a unique identifier.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct FontiqueSourceInfo {
     id_val: FontiqueSourceId = FontiqueSourceId{},
     kind_val: FontiqueSourceKind = FontiqueSourceKind{ Memory: [] },
@@ -409,15 +435,49 @@ pub struct FontiqueSourceInfo {
     pub fn kind(): FontiqueSourceKind {
         return _.kind_val;
     }
+
+    /// Returns `true` if this source is backed by an in-memory byte slice.
+    pub fn isMemory(): bool {
+        return switch (_.kind_val) {
+            .Memory => true,
+            .Path => false,
+        };
+    }
+
+    /// Returns `true` if this source refers to a file path on disk.
+    pub fn isPath(): bool {
+        return switch (_.kind_val) {
+            .Memory => false,
+            .Path => true,
+        };
+    }
+
+    /// Returns the in-memory bytes if this is a `.Memory` source, or `null` otherwise.
+    pub fn memoryBytes(): ([]const u8)? {
+        return switch (_.kind_val) {
+            .Memory => |bytes| bytes,
+            .Path => null,
+        };
+    }
+
+    /// Returns the file system path if this is a `.Path` source, or `null` otherwise.
+    pub fn filePath(): ([]const u8)? {
+        return switch (_.kind_val) {
+            .Memory => null,
+            .Path => |p| p,
+        };
+    }
 }
 
 /// Stored path entry for deduplicating font file paths.
+@cfg(FEATURE_STD)
 pub struct FontiqueSourcePathEntry {
     path_owned: []u8 = [],
     source_id: FontiqueSourceId = FontiqueSourceId{},
 }
 
 /// Map for deduplicating font data file paths.
+@cfg(FEATURE_STD)
 pub struct FontiqueSourcePathMap {
     entries: std.ArrayListUnmanaged(FontiqueSourcePathEntry) = .empty,
 
@@ -454,17 +514,21 @@ pub struct FontiqueSourcePathMap {
 }
 
 /// Options for a `FontiqueSourceCache`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash, Default]
 pub struct FontiqueSourceCacheOptions {
     /// If true, the source cache will mark itself as shared across threads
     /// guaranteeing that only one copy of font data is loaded into memory.
     ///
     /// The default value is `false`.
+    @cfg(FEATURE_STD)
     shared: bool = false,
     /// Maximum allowed file size in bytes when loading fonts from disk (default 64 MiB).
     max_file_bytes: usize = 64 * 1024 * 1024,
 }
 
 /// Status of an entry in `FontiqueSourceCache`.
+/// Loading status of a cached font source entry.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum FontiqueCacheEntryStatus: u8 {
     Loaded = 0,
     Failed = 1,
@@ -503,6 +567,7 @@ pub struct FontiqueSourceCache {
     }
 
     /// Creates an empty cache configured for shared backing semantics.
+    @cfg(FEATURE_STD)
     pub static fn initShared(alloc: std.mem.Allocator): FontiqueSourceCache {
         return FontiqueSourceCache.init(alloc, FontiqueSourceCacheOptions{ shared: true });
     }
@@ -516,6 +581,7 @@ pub struct FontiqueSourceCache {
     }
 
     /// Marks this cache as shared.
+    @cfg(FEATURE_STD)
     pub fn makeShared(*_) {
         _.shared = true;
     }
@@ -588,6 +654,42 @@ pub struct FontiqueSourceCache {
     pub fn cachedCount(): usize {
         return _.entries.items.len;
     }
+
+    /// Returns `true` if this source cache is configured as shared.
+    pub fn isShared(): bool {
+        return _.shared;
+    }
+
+    /// Returns the current prune generation serial number.
+    pub fn currentSerial(): u64 {
+        return _.serial;
+    }
+
+    /// Returns the number of successfully loaded font blobs currently cached.
+    pub fn loadedCount(): usize {
+        let count: usize = 0;
+        for (e of _.entries.items) {
+            if (e.status == .Loaded) count += 1;
+        }
+        return count;
+    }
+
+    /// Returns the number of failed font load entries currently recorded.
+    pub fn failedCount(): usize {
+        let count: usize = 0;
+        for (e of _.entries.items) {
+            if (e.status == .Failed) count += 1;
+        }
+        return count;
+    }
+
+    /// Frees all cached font blobs and resets the cache entries.
+    pub fn clear(*_) {
+        for (e of _.entries.items) {
+            if (e.font_data.len > 0) _.alloc.free(e.font_data);
+        }
+        _.entries.clearRetainingCapacity();
+    }
 }
 
 // ============================================================================
@@ -612,6 +714,7 @@ pub const FONTIQUE_MAX_AXES: usize = 16;
 /// * Slant (`slnt`)
 /// * Weight (`wght`)
 /// * Width (`wdth`)
+@[Copy, Clone, PartialEq, Debug, Default]
 pub struct FontiqueAxisInfo {
     /// The 4-byte OpenType tag that identifies the axis.
     tag: [4]u8 = [0, 0, 0, 0],
@@ -630,6 +733,8 @@ pub struct FontiqueAxisInfo {
 }
 
 /// Axis override value pair (`tag`, `default_value`).
+/// Variation axis default value override for `FontiqueFontInfoOverride`.
+@[Copy, Clone, PartialEq, Debug, Default]
 pub struct FontiqueAxisOverride {
     tag: [4]u8 = [0, 0, 0, 0],
     value: f32 = 0.0,
@@ -638,6 +743,7 @@ pub struct FontiqueAxisOverride {
 /// Helper for specifying aspects of a font's metadata to be overridden when the
 /// font is registered. Helpful when implementing a `@font-face`-like API, which
 /// allows those defining the fonts to specify certain font properties manually.
+@[Copy, Clone, PartialEq, Debug, Default]
 pub struct FontiqueFontInfoOverride {
     /// Font family name to be used instead of the one specified in the font itself.
     family_name: ([]const u8)? = null,
@@ -668,6 +774,8 @@ fn fcWidthFromClass(width_class: u16): FontWidth {
 }
 
 /// Extracted width, style, and weight attributes from `OS/2` + `post` or `head`.
+/// Attributes parsed from a font's `OS/2` and `head` tables.
+@[Copy, Clone, PartialEq, Debug, Default]
 pub struct FontiqueParsedAttrs {
     width: FontWidth = FontWidth.fromRatio(1.0),
     style: FontStyle = FontStyle.normal(),
@@ -894,6 +1002,19 @@ pub struct FontiqueFontInfo {
     /// Attempts to load the font bytes, using the given source cache.
     pub fn load(source_cache: *FontiqueSourceCache): ([]const u8)? {
         return source_cache.get(_.source_val);
+    }
+
+    /// Attempts to load the font bytes, using an optional source cache for `.Path` sources.
+    pub fn loadOptional(source_cache: (*FontiqueSourceCache)?): ([]const u8)? {
+        return switch (_.source_val.kind_val) {
+            .Memory => |bytes| bytes,
+            .Path => {
+                if (sc := source_cache) {
+                    return sc.get(_.source_val);
+                }
+                return null;
+            },
+        };
     }
 
     /// Returns the visual width of the font -- a relative change from the normal
@@ -1206,6 +1327,7 @@ pub struct FontiqueGenericFamilyMap {
 /// Describes a selector for fallback families.
 ///
 /// This is a `ScriptTag` and optionally a normalized BCP-47 `locale`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct FontiqueFallbackKey {
     script_val: ScriptTag = ScriptTag.fromStr("Latn"),
     locale_buf: [16]u8 = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
@@ -1799,6 +1921,7 @@ pub struct FontiqueScanner {
     }
 
     /// Scans a list of directory or file paths up to `max_depth` and populates a `FontiqueScannedCollection`.
+    @cfg(FEATURE_STD)
     pub fn scanPaths(
         alloc: std.mem.Allocator,
         paths: []const []const u8,
@@ -1925,6 +2048,7 @@ pub struct FontiqueScanner {
 // ============================================================================
 
 /// Options for a `FontiqueCollection`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash, Default]
 pub struct FontiqueCollectionOptions {
     /// If true, the font collection marks itself as shared across clones.
     ///
@@ -1935,12 +2059,14 @@ pub struct FontiqueCollectionOptions {
     /// using platform specific discovery.
     ///
     /// The default value is `true`.
+    @cfg(FEATURE_SYSTEM)
     system_fonts: bool = true,
 }
 
 /// Family descriptor for a font query.
 ///
 /// This allows `FontiqueQuery.setFamilies` to take a variety of family types.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum FontiqueQueryFamily {
     /// A named font family.
     Named: []const u8,
@@ -1977,6 +2103,11 @@ pub struct FontiqueQueryFont {
         return true;
     }
 
+    /// Creates a `Charmap` bound to this font's data buffer, or `null` if unavailable.
+    pub fn charmap(): Charmap? {
+        return _.charmap_index.charmap(_.data);
+    }
+
     /// Maps a Unicode codepoint to a Glyph ID using this font's `cmap` index.
     pub fn mapCodepoint(codepoint: u32): u16? {
         if (!_.inUnicodeRange(codepoint)) return null;
@@ -1985,6 +2116,7 @@ pub struct FontiqueQueryFont {
 }
 
 /// Result pair returned when registering fonts into a `FontiqueCollection`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash, Default]
 pub struct FontiqueRegisteredFamily {
     family_id: FontiqueFamilyId = FontiqueFamilyId{},
     face_count: usize = 0,
@@ -2045,6 +2177,7 @@ pub struct FontiqueCollection {
     }
 
     /// Loads all fonts contained within the specified directory or file paths.
+    @cfg(FEATURE_STD)
     pub fn loadFontsFromPaths(*_, paths: []const []const u8): void! {
         let scanned = FontiqueScannedCollection.init();
         defer scanned.deinit(_.alloc);
@@ -2288,6 +2421,32 @@ pub struct FontiqueCollection {
         _.owned_blobs.clearRetainingCapacity();
     }
 
+    /// Returns `true` if this collection is configured as shared.
+    pub fn isShared(): bool {
+        return _.options.shared;
+    }
+
+    /// Returns `true` if this collection is configured to include system fonts.
+    @cfg(FEATURE_SYSTEM)
+    pub fn hasSystemFonts(): bool {
+        return _.options.system_fonts;
+    }
+
+    /// Returns the total number of registered font families in this collection.
+    pub fn familyCount(): usize {
+        return _.families.items.len;
+    }
+
+    /// Returns `true` if a family with the given case-insensitive name is registered.
+    pub fn hasFamily(name: []const u8): bool {
+        return _.familyId(name) != null;
+    }
+
+    /// Clears all script/locale fallback mappings while keeping registered families intact.
+    pub fn clearFallbacks(*_) {
+        _.fallbacks.clear(_.alloc);
+    }
+
     /// Returns an object for selecting fonts from this collection.
     pub fn query(*_, source_cache: *FontiqueSourceCache): FontiqueQuery {
         return FontiqueQuery.init(_.alloc, _, source_cache);
@@ -2470,6 +2629,27 @@ pub struct FontiqueQuery {
     /// Resets the match iterator cursor back to the first match.
     pub fn resetCursor(*_) {
         _.cursor = 0;
+    }
+
+    /// Returns the current `FontAttributes` configured on this query.
+    pub fn currentAttributes(): FontAttributes {
+        return _.attributes;
+    }
+
+    /// Returns the current `FontiqueFallbackKey` configured on this query, if any.
+    pub fn fallbackKey(): FontiqueFallbackKey? {
+        return _.fallback_key;
+    }
+
+    /// Returns the number of explicit family IDs currently configured on this query.
+    pub fn familyCount(): usize {
+        return _.family_ids.items.len;
+    }
+
+    /// Returns the number of materialized matching fonts for the current query settings.
+    pub fn matchCount(*_): usize {
+        const all = _.matches() catch return 0;
+        return all.len;
     }
 
     /// Returns the first available font for the current settings: the first

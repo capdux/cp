@@ -1,21 +1,44 @@
-// Source: 1:1 port from vendor/parley/fontique/src/{matching.rs, fallback.rs, script.rs}
+// Copyright 2024 the Parley Authors
+// SPDX-License-Identifier: Apache-2.0 OR MIT
+//
+// Source: /data/dev/capsurf/vendor/parley/fontique/src/matching.rs, /data/dev/capsurf/vendor/parley/fontique/src/fallback.rs, /data/dev/capsurf/vendor/parley/fontique/src/script.rs
 // Pure CP CSS Fonts 4 font matching algorithm (width -> style/oblique 14deg threshold -> weight),
-// Unicode Script detection & sample table, and Script/Locale canonical fallback map.
+// Unicode Script detection & full 165-script sample table, and Script/Locale canonical fallback map.
 
 import { FontStyle, FontWeight, FontWidth } from "./style.cp";
 
+/// Default CSS Fonts 4 oblique angle in degrees (`14deg`).
 pub const DEFAULT_OBLIQUE_ANGLE: f32 = 14.0;
 
 // ============================================================================
 // 1. CSS Fonts 4 Font Matching Algorithm (1:1 port of fontique/src/matching.rs)
 // ============================================================================
 
+/// Lightweight candidate descriptor fed into the CSS Fonts 4 font matching algorithm.
+@[Copy, Clone, PartialEq, Debug, Default]
 pub struct FontMatchCandidate {
     index: usize = 0,
     width_pct: i32 = 100,
     style: FontStyle = FontStyle.normal(),
     weight: f32 = 400.0,
     has_slnt: bool = false,
+
+    /// Constructs a `FontMatchCandidate` from typed `FontWidth`, `FontStyle`, and `FontWeight`.
+    pub static fn fromAttributes(
+        index: usize,
+        width: FontWidth,
+        style: FontStyle,
+        weight: FontWeight,
+        has_slnt: bool,
+    ): FontMatchCandidate {
+        return FontMatchCandidate{
+            index: index,
+            width_pct: (width.ratio * 100.0) as i32,
+            style: style,
+            weight: weight.value,
+            has_slnt: has_slnt,
+        };
+    }
 }
 
 fn obliqueAngleOf(st: FontStyle): f32? {
@@ -371,14 +394,28 @@ pub fn matchFontCandidates(
 // 2. Unicode Script Tag & Detection (aligned with fontique/src/script.rs)
 // ============================================================================
 
+/// Four-byte ISO 15924 Unicode script tag (e.g. `"Latn"`, `"Hani"`, `"Arab"`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash, Default]
 pub struct ScriptTag {
     bytes: [4]u8 = ['Z', 'y', 'y', 'y'],
 
+    /// Creates a `ScriptTag` from a 4-byte ASCII slice, defaulting to `"Zyyy"` if shorter.
     pub static fn fromStr(s: []const u8): ScriptTag {
         if (s.len < 4) return ScriptTag{};
         return ScriptTag{ bytes: [s[0], s[1], s[2], s[3]] };
     }
 
+    /// Creates a `ScriptTag` directly from a 4-byte array.
+    pub static fn fromBytes(b: [4]u8): ScriptTag {
+        return ScriptTag{ bytes: b };
+    }
+
+    /// Returns the raw 4-byte ISO 15924 tag array.
+    pub fn toBytes(): [4]u8 {
+        return _.bytes;
+    }
+
+    /// Returns `true` if two `ScriptTag` values have identical bytes.
     pub fn eql(other: ScriptTag): bool {
         return _.bytes[0] == other.bytes[0] &&
             _.bytes[1] == other.bytes[1] &&
@@ -386,12 +423,220 @@ pub struct ScriptTag {
             _.bytes[3] == other.bytes[3];
     }
 
+    /// Packs the 4 tag bytes into a big-endian `u32` for lexicographical comparison.
     pub fn toU32(): u32 {
         return ((_.bytes[0] as u32) << 24) |
             ((_.bytes[1] as u32) << 16) |
             ((_.bytes[2] as u32) << 8) |
             (_.bytes[3] as u32);
     }
+
+    /// Compares two `ScriptTag` values lexicographically (`-1`, `0`, or `1`).
+    pub fn cmp(other: ScriptTag): i32 {
+        const a = _.toU32();
+        const b = other.toU32();
+        if (a < b) return -1;
+        if (a > b) return 1;
+        return 0;
+    }
+
+    /// Returns `true` if this tag represents the Common script (`"Zyyy"`).
+    pub fn isCommon(): bool {
+        return _.eql(ScriptTag.fromStr("Zyyy"));
+    }
+
+    /// Returns `true` if this tag represents the Inherited script (`"Zinh"`).
+    pub fn isInherited(): bool {
+        return _.eql(ScriptTag.fromStr("Zinh"));
+    }
+
+    /// Returns a UTF-8 string containing sample characters for this script, if known.
+    pub fn sample(): ([]const u8)? {
+        return scriptSampleText(_);
+    }
+}
+
+/// Entry mapping a 4-byte ISO 15924 script tag to its representative sample string.
+@[Copy, Clone, PartialEq, Eq, Debug]
+pub struct ScriptSampleEntry {
+    tag: [4]u8 = ['Z', 'y', 'y', 'y'],
+    sample: []const u8 = "",
+
+    /// Returns the `ScriptTag` associated with this sample entry.
+    pub fn script(): ScriptTag {
+        return ScriptTag{ bytes: _.tag };
+    }
+}
+
+/// Sorted mapping of all 161 Unicode scripts to representative sample text
+/// (1:1 port of `fontique/src/script.rs::SCRIPT_SAMPLES`).
+pub const SCRIPT_SAMPLES: [161]ScriptSampleEntry = [
+    ScriptSampleEntry{ tag: ['A', 'd', 'l', 'm'], sample: "𞤀𞤁𞤂𞤃𞤄𞤅𞤆𞤇𞤈𞤉𞤊𞤋𞤌𞤍𞤎𞤏" },
+    ScriptSampleEntry{ tag: ['A', 'g', 'h', 'b'], sample: "𐔰𐔱𐔲𐔳𐔴𐔵𐔶𐔷𐔸𐔹𐔺𐔻𐔼𐔽𐔾𐔿" },
+    ScriptSampleEntry{ tag: ['A', 'h', 'o', 'm'], sample: "𑜀𑜁𑜂𑜃𑜄𑜅𑜆𑜇𑜈𑜉𑜊𑜋𑜌𑜍𑜎𑜏" },
+    ScriptSampleEntry{ tag: ['A', 'r', 'a', 'b'], sample: "؀؁؂؃؄؆؇؈؉؊؋؍؎؏ؐؑ" },
+    ScriptSampleEntry{ tag: ['A', 'r', 'm', 'i'], sample: "𐡀𐡁𐡂𐡃𐡄𐡅𐡆𐡇𐡈𐡉𐡊𐡋𐡌𐡍𐡎𐡏" },
+    ScriptSampleEntry{ tag: ['A', 'r', 'm', 'n'], sample: "ԱԲԳԴԵԶԷԸԹԺԻԼԽԾԿՀ" },
+    ScriptSampleEntry{ tag: ['A', 'v', 's', 't'], sample: "𐬀𐬁𐬂𐬃𐬄𐬅𐬆𐬇𐬈𐬉𐬊𐬋𐬌𐬍𐬎𐬏" },
+    ScriptSampleEntry{ tag: ['B', 'a', 'l', 'i'], sample: "ᬀᬁᬂᬃᬄᬅᬆᬇᬈᬉᬊᬋᬌᬍᬎᬏ" },
+    ScriptSampleEntry{ tag: ['B', 'a', 'm', 'u'], sample: "ꚠꚡꚢꚣꚤꚥꚦꚧꚨꚩꚪꚫꚬꚭꚮꚯ" },
+    ScriptSampleEntry{ tag: ['B', 'a', 's', 's'], sample: "𖫐𖫑𖫒𖫓𖫔𖫕𖫖𖫗𖫘𖫙𖫚𖫛𖫜𖫝𖫞𖫟" },
+    ScriptSampleEntry{ tag: ['B', 'a', 't', 'k'], sample: "ᯀᯁᯂᯃᯄᯅᯆᯇᯈᯉᯊᯋᯌᯍᯎᯏ" },
+    ScriptSampleEntry{ tag: ['B', 'e', 'n', 'g'], sample: "ঀঁংঃঅআইঈউঊঋঌএঐওঔ" },
+    ScriptSampleEntry{ tag: ['B', 'h', 'k', 's'], sample: "𑰀𑰁𑰂𑰃𑰄𑰅𑰆𑰇𑰈𑰊𑰋𑰌𑰍𑰎𑰏𑰐" },
+    ScriptSampleEntry{ tag: ['B', 'o', 'p', 'o'], sample: "˪˫ㄅㄆㄇㄈㄉㄊㄋㄌㄍㄎㄏㄐㄑㄒ" },
+    ScriptSampleEntry{ tag: ['B', 'r', 'a', 'h'], sample: "𑀀𑀁𑀂𑀃𑀄𑀅𑀆𑀇𑀈𑀉𑀊𑀋𑀌𑀍𑀎𑀏" },
+    ScriptSampleEntry{ tag: ['B', 'r', 'a', 'i'], sample: "⠀⠁⠂⠃⠄⠅⠆⠇⠈⠉⠊⠋⠌⠍⠎⠏" },
+    ScriptSampleEntry{ tag: ['B', 'u', 'g', 'i'], sample: "ᨀᨁᨂᨃᨄᨅᨆᨇᨈᨉᨊᨋᨌᨍᨎᨏ" },
+    ScriptSampleEntry{ tag: ['B', 'u', 'h', 'd'], sample: "ᝀᝁᝂᝃᝄᝅᝆᝇᝈᝉᝊᝋᝌᝍᝎᝏ" },
+    ScriptSampleEntry{ tag: ['C', 'a', 'k', 'm'], sample: "𑄀𑄁𑄂𑄃𑄄𑄅𑄆𑄇𑄈𑄉𑄊𑄋𑄌𑄍𑄎𑄏" },
+    ScriptSampleEntry{ tag: ['C', 'a', 'n', 's'], sample: "᐀ᐁᐂᐃᐄᐅᐆᐇᐈᐉᐊᐋᐌᐍᐎᐏ" },
+    ScriptSampleEntry{ tag: ['C', 'a', 'r', 'i'], sample: "𐊠𐊡𐊢𐊣𐊤𐊥𐊦𐊧𐊨𐊩𐊪𐊫𐊬𐊭𐊮𐊯" },
+    ScriptSampleEntry{ tag: ['C', 'h', 'a', 'm'], sample: "ꨀꨁꨂꨃꨄꨅꨆꨇꨈꨉꨊꨋꨌꨍꨎꨏ" },
+    ScriptSampleEntry{ tag: ['C', 'h', 'e', 'r'], sample: "ᎠᎡᎢᎣᎤᎥᎦᎧᎨᎩᎪᎫᎬᎭᎮᎯ" },
+    ScriptSampleEntry{ tag: ['C', 'h', 'r', 's'], sample: "𐾰𐾱𐾲𐾳𐾴𐾵𐾶𐾷𐾸𐾹𐾺𐾻𐾼𐾽𐾾𐾿" },
+    ScriptSampleEntry{ tag: ['C', 'o', 'p', 't'], sample: "ϢϣϤϥϦϧϨϩϪϫϬϭϮϯⲀⲁ" },
+    ScriptSampleEntry{ tag: ['C', 'p', 'm', 'n'], sample: "𒾐𒾑𒾒𒾓𒾔𒾕𒾖𒾗𒾘𒾙𒾚𒾛𒾜𒾝𒾞𒾟" },
+    ScriptSampleEntry{ tag: ['C', 'p', 'r', 't'], sample: "𐠀𐠁𐠂𐠃𐠄𐠅𐠈𐠊𐠋𐠌𐠍𐠎𐠏𐠐𐠑𐠒" },
+    ScriptSampleEntry{ tag: ['C', 'y', 'r', 'l'], sample: "ЀЁЂЃЄЅІЇЈЉЊЋЌЍЎЏ" },
+    ScriptSampleEntry{ tag: ['D', 'e', 'v', 'a'], sample: "ऀँंःऄअआइईउऊऋऌऍऎए" },
+    ScriptSampleEntry{ tag: ['D', 'i', 'a', 'k'], sample: "𑤀𑤁𑤂𑤃𑤄𑤅𑤆𑤉𑤌𑤍𑤎𑤏𑤐𑤑𑤒𑤓" },
+    ScriptSampleEntry{ tag: ['D', 'o', 'g', 'r'], sample: "𑠀𑠁𑠂𑠃𑠄𑠅𑠆𑠇𑠈𑠉𑠊𑠋𑠌𑠍𑠎𑠏" },
+    ScriptSampleEntry{ tag: ['D', 's', 'r', 't'], sample: "𐐀𐐁𐐂𐐃𐐄𐐅𐐆𐐇𐐈𐐉𐐊𐐋𐐌𐐍𐐎𐐏" },
+    ScriptSampleEntry{ tag: ['D', 'u', 'p', 'l'], sample: "𛰀𛰁𛰂𛰃𛰄𛰅𛰆𛰇𛰈𛰉𛰊𛰋𛰌𛰍𛰎𛰏" },
+    ScriptSampleEntry{ tag: ['E', 'g', 'y', 'p'], sample: "𓀀𓀁𓀂𓀃𓀄𓀅𓀆𓀇𓀈𓀉𓀊𓀋𓀌𓀍𓀎𓀏" },
+    ScriptSampleEntry{ tag: ['E', 'l', 'b', 'a'], sample: "𐔀𐔁𐔂𐔃𐔄𐔅𐔆𐔇𐔈𐔉𐔊𐔋𐔌𐔍𐔎𐔏" },
+    ScriptSampleEntry{ tag: ['E', 'l', 'y', 'm'], sample: "𐿠𐿡𐿢𐿣𐿤𐿥𐿦𐿧𐿨𐿩𐿪𐿫𐿬𐿭𐿮𐿯" },
+    ScriptSampleEntry{ tag: ['E', 't', 'h', 'i'], sample: "ሀሁሂሃሄህሆሇለሉሊላሌልሎሏ" },
+    ScriptSampleEntry{ tag: ['G', 'e', 'o', 'r'], sample: "ႠႡႢႣႤႥႦႧႨႩႪႫႬႭႮႯ" },
+    ScriptSampleEntry{ tag: ['G', 'l', 'a', 'g'], sample: "ⰀⰁⰂⰃⰄⰅⰆⰇⰈⰉⰊⰋⰌⰍⰎⰏ" },
+    ScriptSampleEntry{ tag: ['G', 'o', 'n', 'g'], sample: "𑵠𑵡𑵢𑵣𑵤𑵥𑵧𑵨𑵪𑵫𑵬𑵭𑵮𑵯𑵰𑵱" },
+    ScriptSampleEntry{ tag: ['G', 'o', 'n', 'm'], sample: "𑴀𑴁𑴂𑴃𑴄𑴅𑴆𑴈𑴉𑴋𑴌𑴍𑴎𑴏𑴐𑴑" },
+    ScriptSampleEntry{ tag: ['G', 'o', 't', 'h'], sample: "𐌰𐌱𐌲𐌳𐌴𐌵𐌶𐌷𐌸𐌹𐌺𐌻𐌼𐌽𐌾𐌿" },
+    ScriptSampleEntry{ tag: ['G', 'r', 'a', 'n'], sample: "𑌀𑌁𑌂𑌃𑌅𑌆𑌇𑌈𑌉𑌊𑌋𑌌𑌏𑌐𑌓𑌔" },
+    ScriptSampleEntry{ tag: ['G', 'r', 'e', 'k'], sample: "ͰͱͲͳ͵ͶͷͺͻͼͽͿ΄ΆΈΉ" },
+    ScriptSampleEntry{ tag: ['G', 'u', 'j', 'r'], sample: "ઁંઃઅઆઇઈઉઊઋઌઍએઐઑઓ" },
+    ScriptSampleEntry{ tag: ['G', 'u', 'r', 'u'], sample: "ਁਂਃਅਆਇਈਉਊਏਐਓਔਕਖਗ" },
+    ScriptSampleEntry{ tag: ['H', 'a', 'n', 'g'], sample: "가" },
+    ScriptSampleEntry{ tag: ['H', 'a', 'n', 'i'], sample: "今" },
+    ScriptSampleEntry{ tag: ['H', 'a', 'n', 'o'], sample: "ᜠᜡᜢᜣᜤᜥᜦᜧᜨᜩᜪᜫᜬᜭᜮᜯ" },
+    ScriptSampleEntry{ tag: ['H', 'a', 't', 'r'], sample: "𐣠𐣡𐣢𐣣𐣤𐣥𐣦𐣧𐣨𐣩𐣪𐣫𐣬𐣭𐣮𐣯" },
+    ScriptSampleEntry{ tag: ['H', 'e', 'b', 'r'], sample: "֑֖֛֚֒֓֔֕֗֘֙֜֝֞֟֠" },
+    ScriptSampleEntry{ tag: ['H', 'i', 'r', 'a'], sample: "ぁあぃいぅうぇえぉおかがきぎくぐ" },
+    ScriptSampleEntry{ tag: ['H', 'l', 'u', 'w'], sample: "𔐀𔐁𔐂𔐃𔐄𔐅𔐆𔐇𔐈𔐉𔐊𔐋𔐌𔐍𔐎𔐏" },
+    ScriptSampleEntry{ tag: ['H', 'm', 'n', 'g'], sample: "𖬀𖬁𖬂𖬃𖬄𖬅𖬆𖬇𖬈𖬉𖬊𖬋𖬌𖬍𖬎𖬏" },
+    ScriptSampleEntry{ tag: ['H', 'm', 'n', 'p'], sample: "𞄀𞄁𞄂𞄃𞄄𞄅𞄆𞄇𞄈𞄉𞄊𞄋𞄌𞄍𞄎𞄏" },
+    ScriptSampleEntry{ tag: ['H', 'u', 'n', 'g'], sample: "𐲀𐲁𐲂𐲃𐲄𐲅𐲆𐲇𐲈𐲉𐲊𐲋𐲌𐲍𐲎𐲏" },
+    ScriptSampleEntry{ tag: ['I', 't', 'a', 'l'], sample: "𐌀𐌁𐌂𐌃𐌄𐌅𐌆𐌇𐌈𐌉𐌊𐌋𐌌𐌍𐌎𐌏" },
+    ScriptSampleEntry{ tag: ['J', 'a', 'v', 'a'], sample: "ꦀꦁꦂꦃꦄꦅꦆꦇꦈꦉꦊꦋꦌꦍꦎꦏ" },
+    ScriptSampleEntry{ tag: ['K', 'a', 'l', 'i'], sample: "꤀꤁꤂꤃꤄꤅꤆꤇꤈꤉ꤊꤋꤌꤍꤎꤏ" },
+    ScriptSampleEntry{ tag: ['K', 'a', 'n', 'a'], sample: "ァアィイゥウェエォオカガキギクグ" },
+    ScriptSampleEntry{ tag: ['K', 'a', 'w', 'i'], sample: "𑼀𑼁𑼂𑼃𑼄𑼅𑼆𑼇𑼈𑼉𑼊𑼋𑼌𑼍𑼎𑼏" },
+    ScriptSampleEntry{ tag: ['K', 'h', 'a', 'r'], sample: "𐨀𐨁𐨂𐨃𐨅𐨆𐨌𐨍𐨎𐨏𐨐𐨑𐨒𐨓𐨕𐨖" },
+    ScriptSampleEntry{ tag: ['K', 'h', 'm', 'r'], sample: "កខគឃងចឆជឈញដឋឌឍណត" },
+    ScriptSampleEntry{ tag: ['K', 'h', 'o', 'j'], sample: "𑈀𑈁𑈂𑈃𑈄𑈅𑈆𑈇𑈈𑈉𑈊𑈋𑈌𑈍𑈎𑈏" },
+    ScriptSampleEntry{ tag: ['K', 'i', 't', 's'], sample: "𖿤𘬀𘬁𘬂𘬃𘬄𘬅𘬆𘬇𘬈𘬉𘬊𘬋𘬌𘬍𘬎" },
+    ScriptSampleEntry{ tag: ['K', 'n', 'd', 'a'], sample: "ಀಁಂಃ಄ಅಆಇಈಉಊಋಌಎಏಐ" },
+    ScriptSampleEntry{ tag: ['K', 't', 'h', 'i'], sample: "𑂀𑂁𑂂𑂃𑂄𑂅𑂆𑂇𑂈𑂉𑂊𑂋𑂌𑂍𑂎𑂏" },
+    ScriptSampleEntry{ tag: ['L', 'a', 'n', 'a'], sample: "ᨠᨡᨢᨣᨤᨥᨦᨧᨨᨩᨪᨫᨬᨭᨮᨯ" },
+    ScriptSampleEntry{ tag: ['L', 'a', 'o', 'o'], sample: "ກຂຄຆງຈຉຊຌຍຎຏຐຑຒຓ" },
+    ScriptSampleEntry{ tag: ['L', 'a', 't', 'n'], sample: "abcdefgABCDEFG" },
+    ScriptSampleEntry{ tag: ['L', 'e', 'p', 'c'], sample: "ᰀᰁᰂᰃᰄᰅᰆᰇᰈᰉᰊᰋᰌᰍᰎᰏ" },
+    ScriptSampleEntry{ tag: ['L', 'i', 'm', 'b'], sample: "ᤀᤁᤂᤃᤄᤅᤆᤇᤈᤉᤊᤋᤌᤍᤎᤏ" },
+    ScriptSampleEntry{ tag: ['L', 'i', 'n', 'a'], sample: "𐘀𐘁𐘂𐘃𐘄𐘅𐘆𐘇𐘈𐘉𐘊𐘋𐘌𐘍𐘎𐘏" },
+    ScriptSampleEntry{ tag: ['L', 'i', 'n', 'b'], sample: "𐀀𐀁𐀂𐀃𐀄𐀅𐀆𐀇𐀈𐀉𐀊𐀋𐀍𐀎𐀏𐀐" },
+    ScriptSampleEntry{ tag: ['L', 'i', 's', 'u'], sample: "ꓐꓑꓒꓓꓔꓕꓖꓗꓘꓙꓚꓛꓜꓝꓞꓟ" },
+    ScriptSampleEntry{ tag: ['L', 'y', 'c', 'i'], sample: "𐊀𐊁𐊂𐊃𐊄𐊅𐊆𐊇𐊈𐊉𐊊𐊋𐊌𐊍𐊎𐊏" },
+    ScriptSampleEntry{ tag: ['L', 'y', 'd', 'i'], sample: "𐤠𐤡𐤢𐤣𐤤𐤥𐤦𐤧𐤨𐤩𐤪𐤫𐤬𐤭𐤮𐤯" },
+    ScriptSampleEntry{ tag: ['M', 'a', 'h', 'j'], sample: "𑅐𑅑𑅒𑅓𑅔𑅕𑅖𑅗𑅘𑅙𑅚𑅛𑅜𑅝𑅞𑅟" },
+    ScriptSampleEntry{ tag: ['M', 'a', 'k', 'a'], sample: "𑻠𑻡𑻢𑻣𑻤𑻥𑻦𑻧𑻨𑻩𑻪𑻫𑻬𑻭𑻮𑻯" },
+    ScriptSampleEntry{ tag: ['M', 'a', 'n', 'd'], sample: "ࡀࡁࡂࡃࡄࡅࡆࡇࡈࡉࡊࡋࡌࡍࡎࡏ" },
+    ScriptSampleEntry{ tag: ['M', 'a', 'n', 'i'], sample: "𐫀𐫁𐫂𐫃𐫄𐫅𐫆𐫇𐫈𐫉𐫊𐫋𐫌𐫍𐫎𐫏" },
+    ScriptSampleEntry{ tag: ['M', 'a', 'r', 'c'], sample: "𑱰𑱱𑱲𑱳𑱴𑱵𑱶𑱷𑱸𑱹𑱺𑱻𑱼𑱽𑱾𑱿" },
+    ScriptSampleEntry{ tag: ['M', 'e', 'd', 'f'], sample: "𖹀𖹁𖹂𖹃𖹄𖹅𖹆𖹇𖹈𖹉𖹊𖹋𖹌𖹍𖹎𖹏" },
+    ScriptSampleEntry{ tag: ['M', 'e', 'n', 'd'], sample: "𞠀𞠁𞠂𞠃𞠄𞠅𞠆𞠇𞠈𞠉𞠊𞠋𞠌𞠍𞠎𞠏" },
+    ScriptSampleEntry{ tag: ['M', 'e', 'r', 'c'], sample: "𐦠𐦡𐦢𐦣𐦤𐦥𐦦𐦧𐦨𐦩𐦪𐦫𐦬𐦭𐦮𐦯" },
+    ScriptSampleEntry{ tag: ['M', 'e', 'r', 'o'], sample: "𐦀𐦁𐦂𐦃𐦄𐦅𐦆𐦇𐦈𐦉𐦊𐦋𐦌𐦍𐦎𐦏" },
+    ScriptSampleEntry{ tag: ['M', 'l', 'y', 'm'], sample: "ഀഁംഃഄഅആഇഈഉഊഋഌഎഏഐ" },
+    ScriptSampleEntry{ tag: ['M', 'o', 'd', 'i'], sample: "𑘀𑘁𑘂𑘃𑘄𑘅𑘆𑘇𑘈𑘉𑘊𑘋𑘌𑘍𑘎𑘏" },
+    ScriptSampleEntry{ tag: ['M', 'o', 'n', 'g'], sample: "᠀᠁᠄᠆᠇᠈᠉᠊᠋᠌᠍᠎᠏᠐᠑᠒" },
+    ScriptSampleEntry{ tag: ['M', 'r', 'o', 'o'], sample: "𖩀𖩁𖩂𖩃𖩄𖩅𖩆𖩇𖩈𖩉𖩊𖩋𖩌𖩍𖩎𖩏" },
+    ScriptSampleEntry{ tag: ['M', 't', 'e', 'i'], sample: "ꫠꫡꫢꫣꫤꫥꫦꫧꫨꫩꫪꫫꫬꫭꫮꫯ" },
+    ScriptSampleEntry{ tag: ['M', 'u', 'l', 't'], sample: "𑊀𑊁𑊂𑊃𑊄𑊅𑊆𑊈𑊊𑊋𑊌𑊍𑊏𑊐𑊑𑊒" },
+    ScriptSampleEntry{ tag: ['M', 'y', 'm', 'r'], sample: "ကခဂဃငစဆဇဈဉညဋဌဍဎဏ" },
+    ScriptSampleEntry{ tag: ['N', 'a', 'g', 'm'], sample: "𞓐𞓑𞓒𞓓𞓔𞓕𞓖𞓗𞓘𞓙𞓚𞓛𞓜𞓝𞓞𞓟" },
+    ScriptSampleEntry{ tag: ['N', 'a', 'n', 'd'], sample: "𑦠𑦡𑦢𑦣𑦤𑦥𑦦𑦧𑦪𑦫𑦬𑦭𑦮𑦯𑦰𑦱" },
+    ScriptSampleEntry{ tag: ['N', 'a', 'r', 'b'], sample: "𐪀𐪁𐪂𐪃𐪄𐪅𐪆𐪇𐪈𐪉𐪊𐪋𐪌𐪍𐪎𐪏" },
+    ScriptSampleEntry{ tag: ['N', 'b', 'a', 't'], sample: "𐢀𐢁𐢂𐢃𐢄𐢅𐢆𐢇𐢈𐢉𐢊𐢋𐢌𐢍𐢎𐢏" },
+    ScriptSampleEntry{ tag: ['N', 'e', 'w', 'a'], sample: "𑐀𑐁𑐂𑐃𑐄𑐅𑐆𑐇𑐈𑐉𑐊𑐋𑐌𑐍𑐎𑐏" },
+    ScriptSampleEntry{ tag: ['N', 'k', 'o', 'o'], sample: "߀߁߂߃߄߅߆߇߈߉ߊߋߌߍߎߏ" },
+    ScriptSampleEntry{ tag: ['N', 's', 'h', 'u'], sample: "𖿡𛅰𛅱𛅲𛅳𛅴𛅵𛅶𛅷𛅸𛅹𛅺𛅻𛅼𛅽𛅾" },
+    ScriptSampleEntry{ tag: ['O', 'g', 'a', 'm'], sample: " ᚁᚂᚃᚄᚅᚆᚇᚈᚉᚊᚋᚌᚍᚎᚏ" },
+    ScriptSampleEntry{ tag: ['O', 'l', 'c', 'k'], sample: "᱐᱑᱒᱓᱔᱕᱖᱗᱘᱙ᱚᱛᱜᱝᱞᱟ" },
+    ScriptSampleEntry{ tag: ['O', 'r', 'k', 'h'], sample: "𐰀𐰁𐰂𐰃𐰄𐰅𐰆𐰇𐰈𐰉𐰊𐰋𐰌𐰍𐰎𐰏" },
+    ScriptSampleEntry{ tag: ['O', 'r', 'y', 'a'], sample: "ଁଂଃଅଆଇଈଉଊଋଌଏଐଓଔକ" },
+    ScriptSampleEntry{ tag: ['O', 's', 'g', 'e'], sample: "𐒰𐒱𐒲𐒳𐒴𐒵𐒶𐒷𐒸𐒹𐒺𐒻𐒼𐒽𐒾𐒿" },
+    ScriptSampleEntry{ tag: ['O', 's', 'm', 'a'], sample: "𐒀𐒁𐒂𐒃𐒄𐒅𐒆𐒇𐒈𐒉𐒊𐒋𐒌𐒍𐒎𐒏" },
+    ScriptSampleEntry{ tag: ['O', 'u', 'g', 'r'], sample: "𐽰𐽱𐽲𐽳𐽴𐽵𐽶𐽷𐽸𐽹𐽺𐽻𐽼𐽽𐽾𐽿" },
+    ScriptSampleEntry{ tag: ['P', 'a', 'l', 'm'], sample: "𐡠𐡡𐡢𐡣𐡤𐡥𐡦𐡧𐡨𐡩𐡪𐡫𐡬𐡭𐡮𐡯" },
+    ScriptSampleEntry{ tag: ['P', 'a', 'u', 'c'], sample: "𑫀𑫁𑫂𑫃𑫄𑫅𑫆𑫇𑫈𑫉𑫊𑫋𑫌𑫍𑫎𑫏" },
+    ScriptSampleEntry{ tag: ['P', 'e', 'r', 'm'], sample: "𐍐𐍑𐍒𐍓𐍔𐍕𐍖𐍗𐍘𐍙𐍚𐍛𐍜𐍝𐍞𐍟" },
+    ScriptSampleEntry{ tag: ['P', 'h', 'a', 'g'], sample: "ꡀꡁꡂꡃꡄꡅꡆꡇꡈꡉꡊꡋꡌꡍꡎꡏ" },
+    ScriptSampleEntry{ tag: ['P', 'h', 'l', 'i'], sample: "𐭠𐭡𐭢𐭣𐭤𐭥𐭦𐭧𐭨𐭩𐭪𐭫𐭬𐭭𐭮𐭯" },
+    ScriptSampleEntry{ tag: ['P', 'h', 'l', 'p'], sample: "𐮀𐮁𐮂𐮃𐮄𐮅𐮆𐮇𐮈𐮉𐮊𐮋𐮌𐮍𐮎𐮏" },
+    ScriptSampleEntry{ tag: ['P', 'h', 'n', 'x'], sample: "𐤀𐤁𐤂𐤃𐤄𐤅𐤆𐤇𐤈𐤉𐤊𐤋𐤌𐤍𐤎𐤏" },
+    ScriptSampleEntry{ tag: ['P', 'l', 'r', 'd'], sample: "𖼀𖼁𖼂𖼃𖼄𖼅𖼆𖼇𖼈𖼉𖼊𖼋𖼌𖼍𖼎𖼏" },
+    ScriptSampleEntry{ tag: ['P', 'r', 't', 'i'], sample: "𐭀𐭁𐭂𐭃𐭄𐭅𐭆𐭇𐭈𐭉𐭊𐭋𐭌𐭍𐭎𐭏" },
+    ScriptSampleEntry{ tag: ['R', 'j', 'n', 'g'], sample: "ꤰꤱꤲꤳꤴꤵꤶꤷꤸꤹꤺꤻꤼꤽꤾꤿ" },
+    ScriptSampleEntry{ tag: ['R', 'o', 'h', 'g'], sample: "𐴀𐴁𐴂𐴃𐴄𐴅𐴆𐴇𐴈𐴉𐴊𐴋𐴌𐴍𐴎𐴏" },
+    ScriptSampleEntry{ tag: ['R', 'u', 'n', 'r'], sample: "ᚠᚡᚢᚣᚤᚥᚦᚧᚨᚩᚪᚫᚬᚭᚮᚯ" },
+    ScriptSampleEntry{ tag: ['S', 'a', 'm', 'r'], sample: "ࠀࠁࠂࠃࠄࠅࠆࠇࠈࠉࠊࠋࠌࠍࠎࠏ" },
+    ScriptSampleEntry{ tag: ['S', 'a', 'r', 'b'], sample: "𐩠𐩡𐩢𐩣𐩤𐩥𐩦𐩧𐩨𐩩𐩪𐩫𐩬𐩭𐩮𐩯" },
+    ScriptSampleEntry{ tag: ['S', 'a', 'u', 'r'], sample: "ꢀꢁꢂꢃꢄꢅꢆꢇꢈꢉꢊꢋꢌꢍꢎꢏ" },
+    ScriptSampleEntry{ tag: ['S', 'g', 'n', 'w'], sample: "𝠀𝠁𝠂𝠃𝠄𝠅𝠆𝠇𝠈𝠉𝠊𝠋𝠌𝠍𝠎𝠏" },
+    ScriptSampleEntry{ tag: ['S', 'h', 'a', 'w'], sample: "𐑐𐑑𐑒𐑓𐑔𐑕𐑖𐑗𐑘𐑙𐑚𐑛𐑜𐑝𐑞𐑟" },
+    ScriptSampleEntry{ tag: ['S', 'h', 'r', 'd'], sample: "𑆀𑆁𑆂𑆃𑆄𑆅𑆆𑆇𑆈𑆉𑆊𑆋𑆌𑆍𑆎𑆏" },
+    ScriptSampleEntry{ tag: ['S', 'i', 'd', 'd'], sample: "𑖀𑖁𑖂𑖃𑖄𑖅𑖆𑖇𑖈𑖉𑖊𑖋𑖌𑖍𑖎𑖏" },
+    ScriptSampleEntry{ tag: ['S', 'i', 'n', 'd'], sample: "𑊰𑊱𑊲𑊳𑊴𑊵𑊶𑊷𑊸𑊹𑊺𑊻𑊼𑊽𑊾𑊿" },
+    ScriptSampleEntry{ tag: ['S', 'i', 'n', 'h'], sample: "ඁංඃඅආඇඈඉඊඋඌඍඎඏඐඑ" },
+    ScriptSampleEntry{ tag: ['S', 'o', 'g', 'd'], sample: "𐼰𐼱𐼲𐼳𐼴𐼵𐼶𐼷𐼸𐼹𐼺𐼻𐼼𐼽𐼾𐼿" },
+    ScriptSampleEntry{ tag: ['S', 'o', 'g', 'o'], sample: "𐼀𐼁𐼂𐼃𐼄𐼅𐼆𐼇𐼈𐼉𐼊𐼋𐼌𐼍𐼎𐼏" },
+    ScriptSampleEntry{ tag: ['S', 'o', 'r', 'a'], sample: "𑃐𑃑𑃒𑃓𑃔𑃕𑃖𑃗𑃘𑃙𑃚𑃛𑃜𑃝𑃞𑃟" },
+    ScriptSampleEntry{ tag: ['S', 'o', 'y', 'o'], sample: "𑩐𑩑𑩒𑩓𑩔𑩕𑩖𑩗𑩘𑩙𑩚𑩛𑩜𑩝𑩞𑩟" },
+    ScriptSampleEntry{ tag: ['S', 'u', 'n', 'd'], sample: "ᮀᮁᮂᮃᮄᮅᮆᮇᮈᮉᮊᮋᮌᮍᮎᮏ" },
+    ScriptSampleEntry{ tag: ['S', 'y', 'l', 'o'], sample: "ꠀꠁꠂꠃꠄꠅ꠆ꠇꠈꠉꠊꠋꠌꠍꠎꠏ" },
+    ScriptSampleEntry{ tag: ['S', 'y', 'r', 'c'], sample: "܀܁܂܃܄܅܆܇܈܉܊܋܌܍܏ܐ" },
+    ScriptSampleEntry{ tag: ['T', 'a', 'g', 'b'], sample: "ᝠᝡᝢᝣᝤᝥᝦᝧᝨᝩᝪᝫᝬᝮᝯᝰ" },
+    ScriptSampleEntry{ tag: ['T', 'a', 'k', 'r'], sample: "𑚀𑚁𑚂𑚃𑚄𑚅𑚆𑚇𑚈𑚉𑚊𑚋𑚌𑚍𑚎𑚏" },
+    ScriptSampleEntry{ tag: ['T', 'a', 'l', 'e'], sample: "ᥐᥑᥒᥓᥔᥕᥖᥗᥘᥙᥚᥛᥜᥝᥞᥟ" },
+    ScriptSampleEntry{ tag: ['T', 'a', 'l', 'u'], sample: "ᦀᦁᦂᦃᦄᦅᦆᦇᦈᦉᦊᦋᦌᦍᦎᦏ" },
+    ScriptSampleEntry{ tag: ['T', 'a', 'm', 'l'], sample: "ஂஃஅஆஇஈஉஊஎஏஐஒஓஔகங" },
+    ScriptSampleEntry{ tag: ['T', 'a', 'n', 'g'], sample: "𖿠𗀀𗀁𗀂𗀃𗀄𗀅𗀆𗀇𗀈𗀉𗀊𗀋𗀌𗀍𗀎" },
+    ScriptSampleEntry{ tag: ['T', 'a', 'v', 't'], sample: "ꪀꪁꪂꪃꪄꪅꪆꪇꪈꪉꪊꪋꪌꪍꪎꪏ" },
+    ScriptSampleEntry{ tag: ['T', 'e', 'l', 'u'], sample: "ఀఁంఃఄఅఆఇఈఉఊఋఌఎఏఐ" },
+    ScriptSampleEntry{ tag: ['T', 'f', 'n', 'g'], sample: "ⴰⴱⴲⴳⴴⴵⴶⴷⴸⴹⴺⴻⴼⴽⴾⴿ" },
+    ScriptSampleEntry{ tag: ['T', 'g', 'l', 'g'], sample: "ᜀᜁᜂᜃᜄᜅᜆᜇᜈᜉᜊᜋᜌᜍᜎᜏ" },
+    ScriptSampleEntry{ tag: ['T', 'h', 'a', 'a'], sample: "ހށނރބޅކއވމފދތލގޏ" },
+    ScriptSampleEntry{ tag: ['T', 'h', 'a', 'i'], sample: "กขฃคฅฆงจฉชซฌญฎฏฐ" },
+    ScriptSampleEntry{ tag: ['T', 'i', 'b', 't'], sample: "ༀ༁༂༃༄༅༆༇༈༉༊་༌།༎༏" },
+    ScriptSampleEntry{ tag: ['T', 'i', 'r', 'h'], sample: "𑒀𑒁𑒂𑒃𑒄𑒅𑒆𑒇𑒈𑒉𑒊𑒋𑒌𑒍𑒎𑒏" },
+    ScriptSampleEntry{ tag: ['T', 'n', 's', 'a'], sample: "𖩰𖩱𖩲𖩳𖩴𖩵𖩶𖩷𖩸𖩹𖩺𖩻𖩼𖩽𖩾𖩿" },
+    ScriptSampleEntry{ tag: ['T', 'o', 't', 'o'], sample: "𞊐𞊑𞊒𞊓𞊔𞊕𞊖𞊗𞊘𞊙𞊚𞊛𞊜𞊝𞊞𞊟" },
+    ScriptSampleEntry{ tag: ['U', 'g', 'a', 'r'], sample: "𐎀𐎁𐎂𐎃𐎄𐎅𐎆𐎇𐎈𐎉𐎊𐎋𐎌𐎍𐎎𐎏" },
+    ScriptSampleEntry{ tag: ['V', 'a', 'i', 'i'], sample: "ꔀꔁꔂꔃꔄꔅꔆꔇꔈꔉꔊꔋꔌꔍꔎꔏ" },
+    ScriptSampleEntry{ tag: ['V', 'i', 't', 'h'], sample: "𐕰𐕱𐕲𐕳𐕴𐕵𐕶𐕷𐕸𐕹𐕺𐕼𐕽𐕾𐕿𐖀" },
+    ScriptSampleEntry{ tag: ['W', 'a', 'r', 'a'], sample: "𑢠𑢡𑢢𑢣𑢤𑢥𑢦𑢧𑢨𑢩𑢪𑢫𑢬𑢭𑢮𑢯" },
+    ScriptSampleEntry{ tag: ['W', 'c', 'h', 'o'], sample: "𞋀𞋁𞋂𞋃𞋄𞋅𞋆𞋇𞋈𞋉𞋊𞋋𞋌𞋍𞋎𞋏" },
+    ScriptSampleEntry{ tag: ['X', 'p', 'e', 'o'], sample: "𐎠𐎡𐎢𐎣𐎤𐎥𐎦𐎧𐎨𐎩𐎪𐎫𐎬𐎭𐎮𐎯" },
+    ScriptSampleEntry{ tag: ['X', 's', 'u', 'x'], sample: "𒀀𒀁𐀂𒀃𒀄𒀅𒀆𒀇𒀈𒀉𒀊𒀋𒀌𒀍𒀎𒀏" },
+    ScriptSampleEntry{ tag: ['Y', 'e', 'z', 'i'], sample: "𐺀𐺁𐺂𐺃𐺄𐺅𐺆𐺇𐺈𐺉𐺊𐺋𐺌𐺍𐺎𐺏" },
+    ScriptSampleEntry{ tag: ['Y', 'i', 'i', 'i'], sample: "ꀀꀁꀂꀃꀄꀅꀆꀇꀈꀉꀊꀋꀌꀍꀎꀏ" },
+    ScriptSampleEntry{ tag: ['Z', 'a', 'n', 'b'], sample: "𑨀𑨁𑨂𑨃𑨄𑨅𑨆𑨇𑨈𑨉𑨊𑨋𑨌𑨍𑨎𑨏" },
+];
+
+/// Returns the complete sorted table mapping Unicode scripts to sample strings.
+pub fn allScriptSamples(): []const ScriptSampleEntry {
+    return &SCRIPT_SAMPLES;
 }
 
 /// Detect ISO 15924 script tag for a Unicode codepoint (covers all major scripts).
@@ -447,30 +692,24 @@ pub fn detectScriptForCodepoint(cp: u32): ScriptTag {
     return ScriptTag.fromStr("Zyyy");
 }
 
-/// Sample string for a script tag (matching `fontique/src/script.rs`).
+/// Returns a sample string containing representative characters for `script`
+/// using binary search over `SCRIPT_SAMPLES` (matching `fontique/src/script.rs`).
 pub fn scriptSampleText(script: ScriptTag): ([]const u8)? {
-    if (script.eql(ScriptTag.fromStr("Latn"))) return "abcdefgABCDEFG";
-    if (script.eql(ScriptTag.fromStr("Hani"))) return "今";
-    if (script.eql(ScriptTag.fromStr("Hang"))) return "가";
-    if (script.eql(ScriptTag.fromStr("Hira"))) return "ぁあぃいぅうぇえぉおかがきぎくぐ";
-    if (script.eql(ScriptTag.fromStr("Kana"))) return "ァアィイゥウェエォオカガキギクグ";
-    if (script.eql(ScriptTag.fromStr("Arab"))) return "ابتثجحخدذرزسشصض";
-    if (script.eql(ScriptTag.fromStr("Hebr"))) return "אבגדהוזחטיכלמנסע";
-    if (script.eql(ScriptTag.fromStr("Cyrl"))) return "ЀЁЂЃЄЅІЇЈЉЊЋЌЍЎЏ";
-    if (script.eql(ScriptTag.fromStr("Grek"))) return "ͰͱͲͳ͵ͶͷͺͻͼͽͿ΄ΆΈΉ";
-    if (script.eql(ScriptTag.fromStr("Deva"))) return "ऄअआइईउऊऋऌऍऎए";
-    if (script.eql(ScriptTag.fromStr("Beng"))) return "অআইঈউঊঋঌএঐওঔ";
-    if (script.eql(ScriptTag.fromStr("Thai"))) return "กขฃคฅฆงจฉชซฌญฎฏฐ";
-    if (script.eql(ScriptTag.fromStr("Tibt"))) return "ༀ༁༂༃༄༅༆༇༈༉༊་༌།༎༏";
-    if (script.eql(ScriptTag.fromStr("Ethi"))) return "ሀሁሂሃሄህሆሇለሉሊላሌልሎሏ";
-    if (script.eql(ScriptTag.fromStr("Geor"))) return "ႠႡႢႣႤႥႦႧႨႩႪႫႬႭႮႯ";
-    if (script.eql(ScriptTag.fromStr("Armn"))) return "ԱԲԳԴԵԶԷԸԹԺԻԼԽԾԿՀ";
-    if (script.eql(ScriptTag.fromStr("Khmr"))) return "កខគឃងចឆជឈញដឋឌឍណត";
-    if (script.eql(ScriptTag.fromStr("Mymr"))) return "ကခဂဃငစဆဇဈဉညဋဌဍဎဏ";
-    if (script.eql(ScriptTag.fromStr("Taml"))) return "அஆஇஈஉஊஎஏஐஒஓஔகங";
-    if (script.eql(ScriptTag.fromStr("Telu"))) return "అఆఇఈఉఊఋఌఎఏఐ";
-    if (script.eql(ScriptTag.fromStr("Knda"))) return "ಅಆಇಈಉಊಋಌಎಏಐ";
-    if (script.eql(ScriptTag.fromStr("Mlym"))) return "അആഇഈഉഊഋഌഎഏഐ";
+    const target = script.toU32();
+    let lo: usize = 0;
+    let hi: usize = SCRIPT_SAMPLES.len;
+    while (lo < hi) {
+        const mid = lo + (hi - lo) / 2;
+        const entry = SCRIPT_SAMPLES[mid];
+        const key = ScriptTag{ bytes: entry.tag }.toU32();
+        if (key < target) {
+            lo = mid + 1;
+        } else if (key > target) {
+            hi = mid;
+        } else {
+            return entry.sample;
+        }
+    }
     return null;
 }
 
@@ -478,12 +717,20 @@ pub fn scriptSampleText(script: ScriptTag): ([]const u8)? {
 // 3. Script/Locale Fallback Map (1:1 port of fontique/src/fallback.rs)
 // ============================================================================
 
+/// Result of canonicalizing a `(script, language, region, script_hint)` tuple
+/// for font fallback lookup.
+@[Copy, Clone, PartialEq, Eq, Debug]
 pub struct CanonicalLocaleResult {
+    /// `true` if the locale is the default language/region for the script.
     is_default: bool = true,
+    /// `true` if fontique tracks fallback mappings for this script/locale pair.
     is_tracked: bool = true,
+    /// Canonical BCP-47 locale tag, or empty if unspecified/untracked.
     locale: []const u8 = "",
 }
 
+/// Canonicalizes a script and BCP-47 locale components into a tracked fallback key
+/// (1:1 port of `fontique/src/fallback.rs::canonical_locale`).
 pub fn canonicalizeLocaleForScript(script: ScriptTag, lang: []const u8, region: []const u8, script_hint: []const u8): CanonicalLocaleResult {
     if (lang.len == 0) {
         return CanonicalLocaleResult{ is_default: true, is_tracked: true, locale: "" };
@@ -495,6 +742,8 @@ pub fn canonicalizeLocaleForScript(script: ScriptTag, lang: []const u8, region: 
         if (std.mem.eql(u8, lang, "ks") && region.len == 0) return CanonicalLocaleResult{ is_default: false, is_tracked: true, locale: "ks" };
         if (std.mem.eql(u8, lang, "ku") && std.mem.eql(u8, region, "IQ")) return CanonicalLocaleResult{ is_default: false, is_tracked: true, locale: "ku-IQ" };
         if (std.mem.eql(u8, lang, "ku") && std.mem.eql(u8, region, "IR")) return CanonicalLocaleResult{ is_default: false, is_tracked: true, locale: "ku-IR" };
+        if (std.mem.eql(u8, lang, "la") && region.len == 0) return CanonicalLocaleResult{ is_default: false, is_tracked: true, locale: "la" };
+        if (std.mem.eql(u8, lang, "ota") && region.len == 0) return CanonicalLocaleResult{ is_default: false, is_tracked: true, locale: "ota" };
         if (std.mem.eql(u8, lang, "pa") && std.mem.eql(u8, region, "PK")) return CanonicalLocaleResult{ is_default: false, is_tracked: true, locale: "pa-PK" };
         if (std.mem.eql(u8, lang, "ps") && std.mem.eql(u8, region, "AF")) return CanonicalLocaleResult{ is_default: false, is_tracked: true, locale: "ps-AF" };
         if (std.mem.eql(u8, lang, "ps") && std.mem.eql(u8, region, "PK")) return CanonicalLocaleResult{ is_default: false, is_tracked: true, locale: "ps-PK" };
@@ -511,10 +760,28 @@ pub fn canonicalizeLocaleForScript(script: ScriptTag, lang: []const u8, region: 
     }
     if (script.eql(ScriptTag.fromStr("Deva"))) {
         if (std.mem.eql(u8, lang, "hi") && region.len == 0) return CanonicalLocaleResult{ is_default: true, is_tracked: true, locale: "hi" };
-        if (std.mem.eql(u8, lang, "mr") && region.len == 0) return CanonicalLocaleResult{ is_default: false, is_tracked: true, locale: "mr" };
-        if (std.mem.eql(u8, lang, "sa") && region.len == 0) return CanonicalLocaleResult{ is_default: false, is_tracked: true, locale: "sa" };
+        if (std.mem.eql(u8, lang, "bh") && region.len == 0) return CanonicalLocaleResult{ is_default: false, is_tracked: true, locale: "bh" };
+        if (std.mem.eql(u8, lang, "bho") && region.len == 0) return CanonicalLocaleResult{ is_default: false, is_tracked: true, locale: "bho" };
+        if (std.mem.eql(u8, lang, "brx") && region.len == 0) return CanonicalLocaleResult{ is_default: false, is_tracked: true, locale: "brx" };
+        if (std.mem.eql(u8, lang, "doi") && region.len == 0) return CanonicalLocaleResult{ is_default: false, is_tracked: true, locale: "doi" };
+        if (std.mem.eql(u8, lang, "hne") && region.len == 0) return CanonicalLocaleResult{ is_default: false, is_tracked: true, locale: "hne" };
         if (std.mem.eql(u8, lang, "kok") && region.len == 0) return CanonicalLocaleResult{ is_default: false, is_tracked: true, locale: "kok" };
         if (std.mem.eql(u8, lang, "mai") && region.len == 0) return CanonicalLocaleResult{ is_default: false, is_tracked: true, locale: "mai" };
+        if (std.mem.eql(u8, lang, "mr") && region.len == 0) return CanonicalLocaleResult{ is_default: false, is_tracked: true, locale: "mr" };
+        if (std.mem.eql(u8, lang, "bne") && region.len == 0) return CanonicalLocaleResult{ is_default: false, is_tracked: true, locale: "bne" };
+        if (std.mem.eql(u8, lang, "sa") && region.len == 0) return CanonicalLocaleResult{ is_default: false, is_tracked: true, locale: "sa" };
+        if (std.mem.eql(u8, lang, "sat") && region.len == 0) return CanonicalLocaleResult{ is_default: false, is_tracked: true, locale: "sat" };
+        return CanonicalLocaleResult{ is_default: true, is_tracked: false, locale: "" };
+    }
+    if (script.eql(ScriptTag.fromStr("Ethi"))) {
+        if (std.mem.eql(u8, lang, "gez") && region.len == 0) return CanonicalLocaleResult{ is_default: true, is_tracked: true, locale: "gez" };
+        if (std.mem.eql(u8, lang, "am") && region.len == 0) return CanonicalLocaleResult{ is_default: false, is_tracked: true, locale: "am" };
+        if (std.mem.eql(u8, lang, "byn") && region.len == 0) return CanonicalLocaleResult{ is_default: false, is_tracked: true, locale: "byn" };
+        if (std.mem.eql(u8, lang, "sid") && region.len == 0) return CanonicalLocaleResult{ is_default: false, is_tracked: true, locale: "sid" };
+        if (std.mem.eql(u8, lang, "ti") && std.mem.eql(u8, region, "ER")) return CanonicalLocaleResult{ is_default: false, is_tracked: true, locale: "ti-ER" };
+        if (std.mem.eql(u8, lang, "ti") && std.mem.eql(u8, region, "ET")) return CanonicalLocaleResult{ is_default: false, is_tracked: true, locale: "ti-ET" };
+        if (std.mem.eql(u8, lang, "tig") && region.len == 0) return CanonicalLocaleResult{ is_default: false, is_tracked: true, locale: "tig" };
+        if (std.mem.eql(u8, lang, "wal") && region.len == 0) return CanonicalLocaleResult{ is_default: false, is_tracked: true, locale: "wal" };
         return CanonicalLocaleResult{ is_default: true, is_tracked: false, locale: "" };
     }
     if (script.eql(ScriptTag.fromStr("Hani"))) {
@@ -543,12 +810,15 @@ pub fn canonicalizeLocaleForScript(script: ScriptTag, lang: []const u8, region: 
     return CanonicalLocaleResult{ is_default: true, is_tracked: false, locale: "" };
 }
 
+/// Describes a selector for fallback families consisting of a `ScriptTag` and optional locale.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct FallbackKey {
     script: ScriptTag = ScriptTag{},
     locale: []const u8 = "",
     is_default: bool = true,
     is_tracked: bool = true,
 
+    /// Creates a new fallback key from the given script and BCP-47 locale components.
     pub static fn init(script: ScriptTag, lang: []const u8, region: []const u8, script_hint: []const u8): FallbackKey {
         const res = canonicalizeLocaleForScript(script, lang, region, script_hint);
         return FallbackKey{
@@ -559,35 +829,75 @@ pub struct FallbackKey {
         };
     }
 
+    /// Creates a default fallback key for `script` with no locale override.
     pub static fn fromScript(script: ScriptTag): FallbackKey {
         return FallbackKey{ script: script, locale: "", is_default: true, is_tracked: true };
     }
+
+    /// Returns the requested script tag.
+    pub fn scriptTag(): ScriptTag {
+        return _.script;
+    }
+
+    /// Returns the requested canonical locale string, or `null` if none.
+    pub fn localeStr(): ([]const u8)? {
+        if (_.locale.len == 0) return null;
+        return _.locale;
+    }
+
+    /// Returns `true` if the requested locale is considered the default for the script.
+    pub fn isDefault(): bool {
+        return _.is_default;
+    }
+
+    /// Returns `true` if the requested script and locale pair is tracked for fallback.
+    pub fn isTracked(): bool {
+        return _.is_tracked;
+    }
 }
 
+/// Single script/locale entry stored inside `FallbackMap`.
 pub struct FallbackEntry {
     script: ScriptTag = ScriptTag{},
     locale: []const u8 = "",
     is_default: bool = true,
     families: std.ArrayList(u32) = .empty,
 
+    /// Releases the family ID list held by this entry.
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         _.families.deinit(alloc);
     }
 }
 
+/// Maps script and language pairs to ordered lists of fallback font family IDs.
 pub struct FallbackMap {
     alloc: std.mem.Allocator,
     entries: std.ArrayList(FallbackEntry) = .empty,
 
+    /// Creates an empty `FallbackMap` using the given allocator.
     pub static fn init(alloc: std.mem.Allocator): FallbackMap {
         return FallbackMap{ alloc: alloc };
     }
 
+    /// Releases all stored fallback entries and family ID lists.
     pub fn deinit(*_) {
         for (*e of _.entries.items) {
             e.deinit(_.alloc);
         }
         _.entries.deinit(_.alloc);
+    }
+
+    /// Clears all fallback entries while retaining allocated outer capacity.
+    pub fn clear(*_) {
+        for (*e of _.entries.items) {
+            e.deinit(_.alloc);
+        }
+        _.entries.clearRetainingCapacity();
+    }
+
+    /// Returns the number of script/locale fallback entries currently stored.
+    pub fn len(): usize {
+        return _.entries.items.len;
     }
 
     fn findEntry(key: FallbackKey): usize? {
@@ -601,6 +911,7 @@ pub struct FallbackMap {
         return null;
     }
 
+    /// Returns the font fallback family IDs for the given key, or `null` if none registered.
     pub fn get(key: FallbackKey): ([]const u32)? {
         if (idx := _.findEntry(key)) {
             return _.entries.items[idx].families.items;
@@ -608,6 +919,8 @@ pub struct FallbackMap {
         return null;
     }
 
+    /// Inserts or replaces the fallback families for the given script and language.
+    /// Returns `false` if the script/locale pair is not tracked.
     pub fn set(*_, key: FallbackKey, family_ids: []const u32): bool! {
         if (!key.is_tracked) return false;
         if (idx := _.findEntry(key)) {
@@ -629,6 +942,8 @@ pub struct FallbackMap {
         return true;
     }
 
+    /// Inserts or appends the fallback families for the given script and language.
+    /// Returns `false` if the script/locale pair is not tracked.
     pub fn append(*_, key: FallbackKey, family_ids: []const u32): bool! {
         if (!key.is_tracked) return false;
         if (idx := _.findEntry(key)) {

@@ -1,6 +1,11 @@
 // Copyright 2026 the Parley Authors
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 //
+// Source: /data/dev/capsurf/vendor/parley/parley/src/layout/style_metrics.rs
+// Source: /data/dev/capsurf/vendor/parley/parley/src/layout/whitespace.rs
+// Source: /data/dev/capsurf/vendor/parley/parley/src/layout/spacing.rs
+// Source: /data/dev/capsurf/vendor/parley/parley/src/layout/alignment.rs
+//
 // Pure CP 1:1 port of parley::layout::{style_metrics, whitespace, spacing, alignment}.
 // Provides full StyleMetrics & InlineBox baseline alignment, CSS Text 3/4
 // WhitespaceCollapser state machine & hanging analysis, SpacingProcessor
@@ -23,6 +28,35 @@ import {
     Whitespace,
 } from "./cluster.cp";
 
+/// Compile-time feature flag matching Parley's `std` crate feature.
+pub const FEATURE_STD: bool = true;
+/// Compile-time feature flag matching Parley's `libm` crate feature for `no_std` float math.
+pub const FEATURE_LIBM: bool = false;
+
+/// Round `x` to the nearest integer (using standard library intrinsics when `FEATURE_STD` is enabled).
+@cfg(FEATURE_STD)
+pub fn roundLayoutFloat(x: f32): f32 {
+    return @round(x);
+}
+
+/// Floor `x` to the greatest integer less than or equal to `x` (when `FEATURE_STD` is enabled).
+@cfg(FEATURE_STD)
+pub fn floorLayoutFloat(x: f32): f32 {
+    return @floor(x);
+}
+
+/// Fallback rounding helper when compiled under `FEATURE_LIBM` (`no_std`).
+@cfg(FEATURE_LIBM)
+pub fn roundLayoutFloat(x: f32): f32 {
+    return @round(x);
+}
+
+/// Fallback flooring helper when compiled under `FEATURE_LIBM` (`no_std`).
+@cfg(FEATURE_LIBM)
+pub fn floorLayoutFloat(x: f32): f32 {
+    return @floor(x);
+}
+
 // ============================================================================
 // Section 1: Per-style span box metrics (layout/style_metrics.rs)
 // ============================================================================
@@ -31,6 +65,7 @@ import {
 ///
 /// All distances are in layout units and measured from the alphabetic baseline;
 /// `ascent` extends upwards, `descent` extends downwards.
+@[Copy, Clone, PartialEq, Debug, Default]
 pub struct FontFaceMetrics {
     /// Ascent of the font (the top of the content area).
     pub ascent: f32 = 0.0;
@@ -87,6 +122,7 @@ pub struct FontFaceMetrics {
 }
 
 /// The public, font-derived subset of [`StyleMetrics`].
+@[Copy, Clone, PartialEq, Debug, Default]
 pub struct SpanMetrics {
     /// Ascent of the first available font (the top of the content area).
     pub ascent: f32 = 0.0;
@@ -111,6 +147,7 @@ pub struct SpanMetrics {
 ///
 /// All distances are measured from the box's own baseline; `over`/`ascent` extend upwards,
 /// `under`/`descent` downwards.
+@[Copy, Clone, PartialEq, Debug, Default]
 pub struct BoxMetrics {
     /// Ascent of the font (the top of the content area).
     pub ascent: f32 = 0.0;
@@ -146,6 +183,7 @@ pub struct BoxMetrics {
 }
 
 /// Parent-relative alignment baseline component of CSS `vertical-align`.
+@[Copy, Clone, PartialEq, Eq, Hash, Debug, Default]
 pub enum AlignmentBaseline: u8 {
     /// Align box baseline with parent's alphabetic baseline.
     Baseline,
@@ -158,6 +196,7 @@ pub enum AlignmentBaseline: u8 {
 }
 
 /// Baseline shift component of CSS `vertical-align`.
+@[Copy, Clone, PartialEq, Debug]
 pub enum BaselineShift {
     /// Explicit length shift (positive upwards).
     Length: f32,
@@ -172,16 +211,12 @@ pub enum BaselineShift {
 }
 
 /// Decomposed CSS `vertical-align` representation pairing [`AlignmentBaseline`] and [`BaselineShift`].
+@[Copy, Clone, PartialEq, Debug, Default]
 pub struct DetailedVerticalAlign {
     /// Alignment baseline relative to parent span box.
     pub alignment: AlignmentBaseline = .Baseline;
     /// Additional baseline shift or line-relative anchor.
     pub shift: BaselineShift = BaselineShift{ Length: 0.0 };
-
-    /// Default `vertical-align: baseline`.
-    pub static fn default(): DetailedVerticalAlign {
-        return DetailedVerticalAlign{};
-    }
 
     /// Convert from Parley's compact [`VerticalAlign`] enum.
     pub static fn fromVerticalAlign(va: VerticalAlign): DetailedVerticalAlign {
@@ -244,6 +279,14 @@ pub struct DetailedVerticalAlign {
 ///
 /// All distances are in layout units and measured from the box's own baseline; `over`/`ascent`
 /// extend upwards, `under`/`descent` downwards.
+///
+/// # Aligned subtrees
+///
+/// CSS Inline Layout 3 §4.2.3 defines the *aligned subtree* of a span box recursively.
+/// Independent aligned subtrees are rooted at the root span box (index `0`, the strut)
+/// and at every box with `vertical-align: top | bottom`. Within an independent aligned
+/// subtree all baselines are fixed relative to each other.
+@[Copy, Clone, PartialEq, Debug, Default]
 pub struct StyleMetrics {
     /// Ascent of the first available font (the top of the content area).
     pub ascent: f32 = 0.0;
@@ -282,11 +325,6 @@ pub struct StyleMetrics {
     pub parent: u16 = 0;
     /// The style's font size, against which `sub`/`super` of children are resolved.
     pub font_size: f32 = 0.0;
-
-    /// Zero-initialized default [`StyleMetrics`].
-    pub static fn default(): StyleMetrics {
-        return StyleMetrics{};
-    }
 
     /// The public, font-derived subset of these metrics.
     pub fn spanMetrics(): SpanMetrics {
@@ -335,6 +373,7 @@ pub struct StyleMetrics {
 }
 
 /// Input entry describing one style in the parent-first style table for [`resolveStyleMetricsTable`].
+@[Copy, Clone, PartialEq, Debug, Default]
 pub struct StyleMetricsInput {
     /// Metrics of the style's first available font (or `FontFaceMetrics.fallback(font_size)`).
     pub font_metrics: FontFaceMetrics = FontFaceMetrics.fallback(16.0);
@@ -434,6 +473,7 @@ pub fn resolveStyleMetricsTable(
 
 /// Where an in-flow [`InlineBox`] sits relative to the baseline of the independent aligned
 /// subtree it belongs to.
+@[Copy, Clone, PartialEq, Debug, Default]
 pub struct InlineBoxPlacement {
     /// Style index of the aligned subtree root (see [`StyleMetrics.aligned_subtree_root`]).
     pub aligned_subtree_root: u16 = 0;
@@ -497,6 +537,7 @@ pub fn computeInlineBoxTop(
 /// CSS Text 3 / 4 combined white-space processing mode.
 ///
 /// Encompasses the five standard modes: `Normal`, `Pre`, `PreWrap`, `PreLine`, and `BreakSpaces`.
+@[Copy, Clone, PartialEq, Eq, Hash, Debug, Default]
 pub enum WhitespaceMode: u8 {
     /// `white-space: normal` — collapse spaces/tabs/newlines, allow soft wrapping.
     Normal,
@@ -547,6 +588,17 @@ pub enum WhitespaceMode: u8 {
     }
 }
 
+/// Whether `cp` (Unicode scalar value) is whitespace collapsed by `collapse`.
+///
+/// Direct 1:1 port of `WhiteSpaceCollapse::is_collapsible`.
+pub fn isCollapsibleWhitespace(collapse: WhiteSpaceCollapse, cp: u32): bool {
+    return switch (collapse) {
+        .Collapse => cp == 0x20 || cp == 0x09 || cp == 0x0A || cp == 0x0C || cp == 0x0D,
+        .Preserve => false,
+        .PreserveBreaks => cp == 0x20 || cp == 0x09,
+    };
+}
+
 /// Whether whitespace with the given [`WhitespaceMode`] hangs past the line's end edge.
 ///
 /// Following CSS Text 4 § 4.3.2, non-breaking spaces don't hang, preserved whitespace only hangs
@@ -566,6 +618,7 @@ pub fn whitespaceHangs(whitespace: Whitespace, mode: WhitespaceMode): bool {
 }
 
 /// Classification of how trailing whitespace hangs at the end of a line per CSS Text 4 § 4.3.2 & § 9.2.
+@[Copy, Clone, PartialEq, Eq, Hash, Debug, Default]
 pub enum HangingKind: u8 {
     /// Does not hang (e.g. non-whitespace, NBSP, or `break-spaces`).
     None,
@@ -593,6 +646,7 @@ pub fn classifyWhitespaceHanging(
 }
 
 /// Per-cluster advance and whitespace metadata for [`atomHangingAdvance`].
+@[Copy, Clone, PartialEq, Debug, Default]
 pub struct AtomClusterMetrics {
     /// Shaped advance of this cluster.
     pub advance: f32 = 0.0;
@@ -605,6 +659,7 @@ pub struct AtomClusterMetrics {
 }
 
 /// Result of [`atomHangingAdvance`].
+@[Copy, Clone, PartialEq, Debug, Default]
 pub struct AtomHangingResult {
     /// Advance of the logically trailing clusters of the atom that hang past the line's end.
     pub hanging_advance: f32 = 0.0;
@@ -648,6 +703,7 @@ pub fn atomHangingAdvance(
 
 /// Summary of trailing hanging whitespace on a line, separating unconditional and conditional
 /// suffixes per CSS Text 4 § 9.2.
+@[Copy, Clone, PartialEq, Debug, Default]
 pub struct TrailingHangingMetrics {
     /// Unconditionally hanging advance.
     pub unconditional_advance: f32 = 0.0;
@@ -672,6 +728,7 @@ pub struct TrailingHangingMetrics {
 
 /// CSS Text 3 whitespace collapsing state machine, line-edge trimmer, soft-wrap hanger,
 /// and tab-stop aligner.
+@[Copy, Clone, PartialEq, Debug, Default]
 pub struct WhitespaceCollapser {
     /// Active CSS white-space processing mode.
     pub mode: WhitespaceMode = .Normal;
@@ -895,6 +952,7 @@ pub fn isWordSeparator(whitespace: Whitespace): bool {
 /// Such a typographic character unit is an extended grapheme cluster. Word separators form their
 /// own graphemes. As ligatures should not be broken up, spacing is applied at the boundaries of
 /// an atom (and in case of letter spacing, optional ligation is disabled when shaping).
+@[Copy, Clone, PartialEq, Debug, Default]
 pub struct SpacingGaps {
     /// For horizontal text, additional spacing visually to the left.
     /// For vertical text, this is to the top.
@@ -910,11 +968,25 @@ pub struct SpacingGaps {
     pub fn total(): f32 {
         return _.before + _.after;
     }
+
+    /// Returns `true` if both `before` and `after` gaps are zero.
+    pub fn isZero(): bool {
+        return _.before == 0.0 && _.after == 0.0;
+    }
+
+    /// Return the component-wise sum of `this` and `other`.
+    pub fn add(other: SpacingGaps): SpacingGaps {
+        return SpacingGaps{
+            before: _.before + other.before,
+            after: _.after + other.after,
+        };
+    }
 }
 
 /// Additional spacing to apply.
 ///
 /// Word and letter spacing are applied visually after atoms (following Blink's visual-after model).
+@[Copy, Clone, PartialEq, Debug, Default]
 pub struct Spacing {
     /// Additional spacing inserted after every word (CSS Text 4 § 8.1).
     pub word: f32 = 0.0;
@@ -967,6 +1039,7 @@ pub struct Spacing {
 }
 
 /// Justification to apply to a single line.
+@[Copy, Clone, PartialEq, Debug, Default]
 pub struct SpacingJustification {
     /// The amount of additional spacing to apply per justification opportunity.
     pub amount_per_opportunity: f32 = 0.0;
@@ -980,15 +1053,11 @@ pub struct SpacingJustification {
         amount_per_opportunity: 0.0,
         justification_end_char: 0xFFFFFFFF,
     };
-
-    /// Default (no justification).
-    pub static fn default(): SpacingJustification {
-        return SpacingJustification.NONE;
-    }
 }
 
 /// Metadata describing one shaped atom (a grapheme cluster or indivisible ligature)
 /// within a shaped slice.
+@[Copy, Clone, PartialEq, Eq, Hash, Debug, Default]
 pub struct ShapedAtomSpan {
     /// Start index of this atom's shaped clusters (global index).
     pub cluster_start: u32 = 0;
@@ -1005,6 +1074,7 @@ pub struct ShapedAtomSpan {
 }
 
 /// Additional spacing to apply, including justification (if any).
+@[Copy, Clone, PartialEq, Debug, Default]
 pub struct EffectiveSpacing {
     /// Base word & letter spacing for the run.
     pub spacing: Spacing = Spacing{};
@@ -1038,6 +1108,7 @@ pub struct EffectiveSpacing {
 
 /// A slice of the [`SpacingGaps`] for the shaped clusters with global indices
 /// `run_cluster_start..run_cluster_start + entries.len`.
+@[Copy, Clone, Debug, Default]
 pub struct RunGaps {
     /// Borrowed gap entries for the run.
     pub entries: []const SpacingGaps = &.{},
@@ -1124,6 +1195,7 @@ pub fn pushClusterGaps(
 
 /// High-level spacing processor for applying `letter-spacing`, `word-spacing`, and
 /// ligature-aware grapheme cluster distribution.
+@[Copy, Clone, PartialEq, Debug, Default]
 pub struct SpacingProcessor {
     /// Base word & letter spacing configuration.
     pub spacing: Spacing = Spacing{};
@@ -1194,6 +1266,7 @@ pub struct SpacingProcessor {
 
 /// Additional options to fine tune alignment, including CSS `text-align-last`,
 /// `text-indent` (`each-line` / `hanging`), and CJK/Latin justification weights.
+@[Copy, Clone, PartialEq, Debug, Default]
 pub struct LayoutAlignmentOptions {
     /// If set to `true`, "end" and "center" alignment will apply even if the line contents are
     /// wider than the alignment width. If it is set to `false`, all overflowing lines will be
@@ -1214,21 +1287,10 @@ pub struct LayoutAlignmentOptions {
     pub latin_space_weight: f32 = 1.0;
     /// Relative elastic weight for CJK inter-character justification opportunities during `Justify`.
     pub cjk_inter_char_weight: f32 = 0.35;
-
-    /// Default [`LayoutAlignmentOptions`], matching Parley's `AlignmentOptions::default()`.
-    pub static fn default(): LayoutAlignmentOptions {
-        return LayoutAlignmentOptions{
-            align_when_overflowing: false,
-            last_line_alignment: null,
-            text_indent: 0.0,
-            indent_options: IndentOptions.default(),
-            latin_space_weight: 1.0,
-            cjk_inter_char_weight: 0.35,
-        };
-    }
 }
 
 /// Kind of justification expansion opportunity on a line.
+@[Copy, Clone, PartialEq, Eq, Hash, Debug, Default]
 pub enum JustifyOpportunityKind: u8 {
     /// Not a justification opportunity.
     None,
@@ -1241,6 +1303,7 @@ pub enum JustifyOpportunityKind: u8 {
 }
 
 /// One candidate justification slot in a line for weighted CJK/Latin justification.
+@[Copy, Clone, PartialEq, Eq, Hash, Debug, Default]
 pub struct JustifySlot {
     /// Global shaped cluster index receiving the extra gap.
     pub cluster_index: u32 = 0;
@@ -1253,6 +1316,7 @@ pub struct JustifySlot {
 }
 
 /// Per-line input metrics consumed by [`AlignmentSolver`].
+@[Copy, Clone, PartialEq, Debug, Default]
 pub struct LineAlignInput {
     /// Inline start coordinate of the container line box.
     pub inline_min_coord: f32 = 0.0;
@@ -1275,6 +1339,7 @@ pub struct LineAlignInput {
 }
 
 /// Computed alignment result for a single line.
+@[Copy, Clone, PartialEq, Debug, Default]
 pub struct LineAlignResult {
     /// Visual inline offset of the line's first item from `inline_min_coord`.
     pub offset: f32 = 0.0;
@@ -1296,6 +1361,7 @@ pub struct LineAlignResult {
 /// - `text-indent` with `each-line` and `hanging` modifiers
 /// - `text-align-last` (`last_line_alignment`) and `align_when_overflowing`
 /// - Weighted CJK / Latin mixed justification distribution into `cluster_gaps`
+@[Copy, Clone, PartialEq, Debug, Default]
 pub struct AlignmentSolver {
     /// Requested alignment mode.
     pub alignment: Alignment = .Start;

@@ -1,3 +1,4 @@
+// Source: /data/dev/capsurf/vendor/parley/parley_engine/src/bidi.rs
 // Copyright 2021 the Parley Authors
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 //
@@ -12,8 +13,13 @@ import { decodeUtf8Next } from "./bidi.cp";
 // Core BiDi Types (UAX #9)
 // ============================================================================
 
-/// Represents a Unicode Bidirectional Algorithm embedding level (0..=125).
+/// Represents a Unicode Bidirectional Algorithm embedding level (`0..=125`).
+///
+/// Even levels denote left-to-right runs and odd levels denote right-to-left runs
+/// per UAX #9 BD2.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct EngineBidiLevel {
+    /// Raw embedding level value in `0..=MAX_VALUE`.
     value: u8 = 0;
 
     /// Maximum valid explicit embedding level defined by UAX #9 (BD2).
@@ -58,62 +64,107 @@ pub struct EngineBidiLevel {
 }
 
 /// Complete UAX #9 `Bidi_Class` property values.
+///
+/// Matches the 23 bidirectional character categories defined in Unicode Standard Annex #9
+/// Table 4 (Strong, Weak, Neutral, and Explicit Formatting types).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum EngineBidiClass: u8 {
+    /// Strong left-to-right (`L`).
     LeftToRight = 0,
+    /// Strong right-to-left (`R`).
     RightToLeft = 1,
+    /// Weak European number (`EN`).
     EuropeanNumber = 2,
+    /// Weak European number separator (`ES`).
     EuropeanSeparator = 3,
+    /// Weak European number terminator (`ET`).
     EuropeanTerminator = 4,
+    /// Weak Arabic number (`AN`).
     ArabicNumber = 5,
+    /// Weak common number separator (`CS`).
     CommonSeparator = 6,
+    /// Paragraph separator (`B`).
     ParagraphSeparator = 7,
+    /// Segment separator (`S`).
     SegmentSeparator = 8,
+    /// Whitespace (`WS`).
     WhiteSpace = 9,
+    /// Other neutral (`ON`).
     OtherNeutral = 10,
+    /// Explicit left-to-right embedding (`LRE`, `U+202A`).
     LeftToRightEmbedding = 11,
+    /// Explicit left-to-right override (`LRO`, `U+202D`).
     LeftToRightOverride = 12,
+    /// Strong Arabic right-to-left letter (`AL`).
     ArabicLetter = 13,
+    /// Explicit right-to-left embedding (`RLE`, `U+202B`).
     RightToLeftEmbedding = 14,
+    /// Explicit right-to-left override (`RLO`, `U+202E`).
     RightToLeftOverride = 15,
+    /// Explicit pop directional format (`PDF`, `U+202C`).
     PopDirectionalFormat = 16,
+    /// Weak nonspacing mark (`NSM`).
     NonspacingMark = 17,
+    /// Weak boundary neutral (`BN`).
     BoundaryNeutral = 18,
+    /// Explicit first strong isolate (`FSI`, `U+2068`).
     FirstStrongIsolate = 19,
+    /// Explicit left-to-right isolate (`LRI`, `U+2066`).
     LeftToRightIsolate = 20,
+    /// Explicit right-to-left isolate (`RLI`, `U+2067`).
     RightToLeftIsolate = 21,
+    /// Explicit pop directional isolate (`PDI`, `U+2069`).
     PopDirectionalIsolate = 22,
 }
 
-/// UAX #9 `Bidi_Paired_Bracket_Type` property values.
+/// UAX #9 `Bidi_Paired_Bracket_Type` property values used by rule N0 (BD16).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum EngineBidiPairedBracketType: u8 {
+    /// Not a paired bracket character (`n`).
     None = 0,
+    /// Opening paired bracket (`o`).
     Open = 1,
+    /// Closing paired bracket (`c`).
     Close = 2,
 }
 
 /// Mirroring glyph and paired bracket metadata for a Unicode scalar value.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct EngineBidiMirroringGlyph {
+    /// Canonical paired mirroring scalar value if this character is mirrored, or `null`.
     mirroring_glyph: u32? = null;
+    /// Whether the character is an opening bracket, closing bracket, or neither.
     paired_bracket_type: EngineBidiPairedBracketType = .None;
 }
 
-/// Precomputed per-character bidi input item for `EngineBidiResolver::resolve`.
+/// Precomputed per-character bidi input item for `EngineBidiResolver.resolve`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct EngineBidiCharInput {
+    /// Unicode scalar value of the character.
     cp: u32 = 0;
+    /// Initial UAX #9 `Bidi_Class` for the character.
     bidi_class: EngineBidiClass = .OtherNeutral;
+    /// Paired bracket and mirroring metadata for rule N0.
     bracket: EngineBidiMirroringGlyph = EngineBidiMirroringGlyph{};
 }
 
 /// Recorded bracket occurrence in the input character stream.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct EngineBidiBracketEntry {
+    /// Logical character index within the resolved text.
     index: usize = 0;
+    /// Unicode scalar value of the bracket character.
     cp: u32 = 0;
+    /// Mirroring glyph and open/close bracket classification.
     bracket: EngineBidiMirroringGlyph = EngineBidiMirroringGlyph{};
 }
 
-/// Matched opening/closing bracket pair indices.
+/// Matched opening/closing bracket pair indices produced by UAX #9 BD16.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct EngineBidiBracketPair {
+    /// Logical index of the opening bracket.
     open: usize = 0;
+    /// Logical index of the closing bracket.
     close: usize = 0;
 }
 
@@ -151,24 +202,31 @@ pub fn engineBidiMask(t: EngineBidiClass): u32 {
     return (@as(u32, 1)) << bit;
 }
 
+/// Bitmask matching explicit embedding and override initiators (`RLE`, `LRE`, `RLO`, `LRO`).
 pub const ENGINE_BIDI_OVERRIDE_MASK: u32 =
     (@as(u32, 1) << 14) | (@as(u32, 1) << 11) | (@as(u32, 1) << 15) | (@as(u32, 1) << 12);
 
+/// Bitmask matching explicit directional isolate initiators (`RLI`, `LRI`, `FSI`).
 pub const ENGINE_BIDI_ISOLATE_MASK: u32 =
     (@as(u32, 1) << 21) | (@as(u32, 1) << 20) | (@as(u32, 1) << 19);
 
+/// Bitmask matching all explicit directional formatting initiators (`OVERRIDE_MASK | ISOLATE_MASK`).
 pub const ENGINE_BIDI_EXPLICIT_MASK: u32 =
     ENGINE_BIDI_OVERRIDE_MASK | ENGINE_BIDI_ISOLATE_MASK;
 
+/// Bitmask matching explicit right-to-left initiators (`RLE`, `RLO`, `RLI`).
 pub const ENGINE_BIDI_RTL_MASK: u32 =
     (@as(u32, 1) << 14) | (@as(u32, 1) << 15) | (@as(u32, 1) << 21);
 
+/// Bitmask matching formatting characters logically removed by UAX #9 rule X9 (`RLE`, `LRE`, `RLO`, `LRO`, `PDF`, `BN`).
 pub const ENGINE_BIDI_REMOVED_BY_X9_MASK: u32 =
     ENGINE_BIDI_OVERRIDE_MASK | (@as(u32, 1) << 16) | (@as(u32, 1) << 18);
 
+/// Bitmask matching any class that triggers full UAX #9 BiDi resolution (explicit controls, `R`, `AL`, `AN`).
 pub const ENGINE_BIDI_BIDI_MASK: u32 =
     ENGINE_BIDI_EXPLICIT_MASK | (@as(u32, 1) << 1) | (@as(u32, 1) << 13) | (@as(u32, 1) << 5);
 
+/// Bitmask matching classes reset to the paragraph base level at line ends per UAX #9 rule L1 and § 5.2.
 pub const ENGINE_BIDI_RESET_MASK: u32 =
     ENGINE_BIDI_ISOLATE_MASK
     | ENGINE_BIDI_REMOVED_BY_X9_MASK
@@ -209,6 +267,7 @@ pub fn engineBidiIsResetAtLineEnd(ty: EngineBidiClass): bool {
     return (engineBidiMask(ty) & ENGINE_BIDI_RESET_MASK) != 0;
 }
 
+/// Advances from `offset` while `types[idx] == ty`, returning the exclusive end index.
 fn engineBidiFindLimit(types: []const EngineBidiClass, offset: usize, ty: EngineBidiClass): usize {
     let idx = offset;
     while (idx < types.len) {
@@ -220,6 +279,7 @@ fn engineBidiFindLimit(types: []const EngineBidiClass, offset: usize, ty: Engine
     return idx;
 }
 
+/// Advances from `offset` while `engineBidiMask(types[idx]) & mask_bits != 0`, returning the exclusive end index.
 fn engineBidiFindLimitByMask(types: []const EngineBidiClass, offset: usize, mask_bits: u32): usize {
     let idx = offset;
     while (idx < types.len) {
@@ -433,16 +493,26 @@ pub fn engineBidiMirroringGlyph(cp: u32): EngineBidiMirroringGlyph {
 // Internal Run, Explicit Level Stack (max depth 125), & Bracket Stack (max 63)
 // ============================================================================
 
-/// A level run within a paragraph, optionally chained into an isolating run sequence.
+/// A level run within a paragraph, optionally chained into an isolating run sequence (UAX #9 BD7 / BD13).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct EngineBidiRun {
-    level: EngineBidiLevel = EngineBidiLevel{},
-    ends_with_isolate: bool = false,
-    starts_with_pdi: bool = false,
-    sos: EngineBidiClass = .OtherNeutral,
-    eos: EngineBidiClass = .OtherNeutral,
+    /// Uniform embedding level of every character in this level run.
+    level: EngineBidiLevel = EngineBidiLevel{};
+    /// `true` if the last non-X9 character in this run is an isolate initiator (`LRI`/`RLI`/`FSI`).
+    ends_with_isolate: bool = false;
+    /// `true` if the first non-X9 character in this run is `PopDirectionalIsolate` (`PDI`).
+    starts_with_pdi: bool = false;
+    /// Start-of-sequence directional type (`L` or `R`) computed per UAX #9 X10.
+    sos: EngineBidiClass = .OtherNeutral;
+    /// End-of-sequence directional type (`L` or `R`) computed per UAX #9 X10.
+    eos: EngineBidiClass = .OtherNeutral;
+    /// Inclusive logical start index of the run.
     start: usize = 0;
+    /// Exclusive logical end index of the run.
     end: usize = 0;
+    /// `true` if this run has already been chained as a continuation of an earlier isolating run sequence.
     in_sequence: bool = false;
+    /// Index of the next run in the same isolating run sequence, or `null` if this run terminates the sequence.
     next: usize? = null;
 
     /// Creates a new level run spanning `start..end`.
@@ -519,8 +589,11 @@ pub struct EngineBidiStack {
 pub const ENGINE_BIDI_MAX_BRACKET_STACK: usize = 63;
 
 /// Single opener entry stored in `EngineBidiBracketStack`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct EngineBidiBracketOpener {
+    /// Index of the opening bracket within the current isolating run sequence.
     offset: usize = 0;
+    /// Expected closing bracket Unicode scalar value.
     closer: u32 = 0;
 }
 
@@ -569,17 +642,36 @@ pub struct EngineBidiBracketStack {
 // EngineBidiResolver
 // ============================================================================
 
-/// Resolver for the Unicode bidirectional algorithm.
+/// Resolver for the Unicode Bidirectional Algorithm (UAX #9).
+///
+/// Reuses internal scratch buffers across calls to [`EngineBidiResolver.resolve`] and
+/// [`EngineBidiResolver.resolveText`]. Implements:
+/// - **P1 – P3**: Paragraph splitting and base embedding level detection.
+/// - **X1 – X10**: Explicit embeddings, overrides, isolates, X9 retention, and isolating run sequences.
+/// - **W1 – W7**: Weak type resolution.
+/// - **N0 – N2**: Paired bracket algorithm (BD16) and neutral resolution.
+/// - **I1 – I2**: Implicit embedding level assignment.
+/// - **L1**: Paragraph/segment separator and trailing whitespace level reset.
 pub struct EngineBidiResolver {
+    /// Backing allocator for all reusable scratch lists.
     allocator: std.mem.Allocator;
+    /// Resolved base embedding level of the text.
     base_level: EngineBidiLevel = EngineBidiLevel{};
+    /// Resolved embedding levels indexed by logical character position.
     levels: std.ArrayListUnmanaged(EngineBidiLevel) = .empty;
+    /// Original unmutated `Bidi_Class` per input character.
     initial_types: std.ArrayListUnmanaged(EngineBidiClass) = .empty;
+    /// Working `Bidi_Class` buffer mutated during X1–X8 and per-sequence W1–N2 passes.
     types: std.ArrayListUnmanaged(EngineBidiClass) = .empty;
+    /// Sorted list of paired bracket occurrences in the input stream.
     brackets: std.ArrayListUnmanaged(EngineBidiBracketEntry) = .empty;
+    /// Matched opening/closing bracket pairs resolved during N0.
     bracket_pairs: std.ArrayListUnmanaged(EngineBidiBracketPair) = .empty;
+    /// Level runs partitioned per paragraph for isolating run sequence construction (X10).
     runs: std.ArrayListUnmanaged(EngineBidiRun) = .empty;
+    /// Mapping from isolating run sequence positions back to logical character indices.
     indices: std.ArrayListUnmanaged(usize) = .empty;
+    /// Internal resolver status flags (bit 0 = fast all-LTR path taken).
     flags: u16 = 0;
 
     /// Creates a new `EngineBidiResolver` backed by `allocator`.

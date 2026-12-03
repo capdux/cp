@@ -1,15 +1,24 @@
+// Source: /data/dev/capsurf/vendor/parley/parley_engine/src/bidi.rs
 // Lightweight Unicode UAX #9 BiDi resolution, UTF-8 decoding, and script classification.
 
 import { BaseDirection } from "./style.cp";
 
+/// A single UTF-8 decoded Unicode scalar value together with its byte span `[byte_start, byte_end)`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct DecodedChar {
+    /// Decoded Unicode codepoint (`U+FFFD` on malformed UTF-8 sequences).
     cp: u32 = 0;
+    /// Inclusive starting byte offset within the source UTF-8 buffer.
     byte_start: usize = 0;
+    /// Exclusive ending byte offset within the source UTF-8 buffer.
     byte_end: usize = 0;
 }
 
 /// Decodes a single UTF-8 codepoint starting at `offset`.
-/// On invalid sequences, emits U+FFFD and advances by 1 byte.
+///
+/// Validates UTF-8 overlong encodings, UTF-16 surrogate ranges (`U+D800..=U+DFFF`),
+/// and the maximum Unicode scalar value (`U+10FFFF`). On invalid sequences, emits
+/// `U+FFFD` (replacement character) and advances by 1 byte.
 pub fn decodeUtf8Next(text: []const u8, offset: usize): DecodedChar {
     if (offset >= text.len) {
         return DecodedChar{ cp: 0, byte_start: offset, byte_end: offset };
@@ -62,39 +71,69 @@ pub fn decodeUtf8Next(text: []const u8, offset: usize): DecodedChar {
     };
 }
 
+/// Lightweight Unicode Bidirectional Algorithm (UAX #9) character class.
+///
+/// Covers the core strong, weak, and neutral categories used by [`resolveBidiParagraph`].
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum BidiClass {
+    /// Strong left-to-right (`L`).
     L,
+    /// Strong right-to-left (`R`, e.g., Hebrew).
     R,
+    /// Strong Arabic right-to-left letter (`AL`).
     AL,
+    /// Weak European number (`EN`, ASCII digits `'0'..'9'`).
     EN,
+    /// Weak Arabic-Indic number (`AN`).
     AN,
+    /// Weak European number separator (`ES`, `'+'` / `'-'`).
     ES,
+    /// Weak European number terminator (`ET`, currency / percent / hash signs).
     ET,
+    /// Weak common number separator (`CS`, `','`, `'.'`, `':'`, `'/'`).
     CS,
+    /// Weak nonspacing combining mark (`NSM`).
     NSM,
+    /// Paragraph separator (`B`).
     B,
+    /// Segment separator (`S`, horizontal/vertical tab).
     S,
+    /// Whitespace (`WS`).
     WS,
+    /// Other neutral (`ON`, punctuation, symbols, emoji).
     ON,
 }
 
+/// Coarse Unicode script classification used by lightweight run segmentation and shaping fallback.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum ScriptKind {
+    /// Latin script (`A-Z`, `a-z`, Latin-1 / Extended).
     Latin,
+    /// Arabic script blocks.
     Arabic,
+    /// Hebrew script block (`U+0590..=U+05FF`).
     Hebrew,
+    /// CJK Unified Ideographs and compatibility ideographs.
     Cjk,
+    /// Korean Hangul syllables (`U+AC00..=U+D7AF`).
     Hangul,
+    /// Japanese Hiragana and Katakana (`U+3040..=U+30FF`).
     Kana,
+    /// Emoji and symbol pictographs.
     Emoji,
+    /// Common or inherited script characters.
     Common,
 }
 
+/// Returns `true` if `cp` falls within common Unicode emoji and pictograph blocks.
 pub fn isEmoji(cp: u32): bool {
     return (cp >= 0x1F300 && cp <= 0x1FAFF)
         || (cp >= 0x2600 && cp <= 0x27BF)
         || (cp >= 0x2300 && cp <= 0x23FF);
 }
 
+/// Returns `true` if `cp` is an ideographic, Kana, or Hangul codepoint that permits
+/// inter-character line breaking under UAX #14.
 pub fn isCjkBreakable(cp: u32): bool {
     return (cp >= 0x4E00 && cp <= 0x9FFF)
         || (cp >= 0x3400 && cp <= 0x4DBF)
@@ -104,10 +143,13 @@ pub fn isCjkBreakable(cp: u32): bool {
         || (cp >= 0x20000 && cp <= 0x2A6DF);
 }
 
+/// Returns `true` if `cp` is an inline whitespace character (space, tab, form feed,
+/// vertical tab, or ideographic space `U+3000`).
 pub fn isWhitespace(cp: u32): bool {
     return cp == 0x20 || cp == 0x09 || cp == 0x0C || cp == 0x0B || cp == 0x3000;
 }
 
+/// Classifies a Unicode scalar value into a coarse [`ScriptKind`] bucket.
 pub fn classifyScript(cp: u32): ScriptKind {
     if (isEmoji(cp)) return .Emoji;
     if ((cp >= 0x4E00 && cp <= 0x9FFF) || (cp >= 0x3400 && cp <= 0x4DBF) || (cp >= 0xF900 && cp <= 0xFAFF)) {
@@ -125,6 +167,7 @@ pub fn classifyScript(cp: u32): ScriptKind {
     return .Common;
 }
 
+/// Classifies a Unicode scalar value into its UAX #9 [`BidiClass`].
 pub fn classifyBidi(cp: u32): BidiClass {
     if (cp == 0x0A || cp == 0x0D || cp == 0x85 || cp == 0x2029) return .B;
     if (cp == 0x09 || cp == 0x0B || cp == 0x1F) return .S;
@@ -155,12 +198,21 @@ pub fn classifyBidi(cp: u32): BidiClass {
     return .ON;
 }
 
+/// Result of resolving a paragraph's Unicode Bidirectional Algorithm (UAX #9) embedding levels.
+///
+/// Owns the decoded character slice and per-character resolved embedding levels; callers must
+/// invoke [`BidiParagraph.deinit`] to release the backing buffers.
 pub struct BidiParagraph {
+    /// Allocator backing `chars` and `levels`.
     alloc: std.mem.Allocator;
+    /// Resolved paragraph base embedding level (`0` for LTR, `1` for RTL).
     base_level: u8 = 0;
+    /// Decoded UTF-8 characters in logical order.
     chars: []DecodedChar = [];
+    /// Resolved UAX #9 embedding level for each entry in `chars`.
     levels: []u8 = [];
 
+    /// Frees the owned `chars` and `levels` buffers and resets slices to empty.
     pub fn deinit(*_) {
         if (_.chars.len > 0) _.alloc.free(_.chars);
         if (_.levels.len > 0) _.alloc.free(_.levels);
@@ -168,20 +220,29 @@ pub struct BidiParagraph {
         _.levels = [];
     }
 
+    /// Returns `true` if the paragraph base embedding level is odd (right-to-left).
     pub fn isRtl(): bool {
         return (_.base_level & 1) == 1;
     }
 }
 
+/// Returns `true` if `c` is a strong directional BiDi class (`L`, `R`, or `AL`).
 fn isStrongDir(c: BidiClass): bool {
     return c == .L || c == .R || c == .AL;
 }
 
+/// Returns `true` if `c` behaves as a neutral or separator during UAX #9 rules N1/N2.
 fn isNeutralLike(c: BidiClass): bool {
     return c == .WS || c == .ON || c == .S || c == .B || c == .ES || c == .ET || c == .CS;
 }
 
-/// Resolves UAX #9 lightweight BiDi embedding levels for a paragraph.
+/// Resolves UAX #9 lightweight BiDi embedding levels for a single paragraph.
+///
+/// Executes the core UAX #9 pipeline:
+/// - **P2 / P3**: Determines paragraph base embedding level from `base_dir` (or first strong character when `.Auto`).
+/// - **W1 – W7**: Resolves weak types (`NSM`, `EN`/`AN`, `AL -> R`, `ES`/`ET`/`CS`).
+/// - **N1 / N2**: Resolves neutral runs from surrounding strong directions or embedding direction.
+/// - **I1 / I2**: Assigns final implicit embedding levels for even (LTR) and odd (RTL) paragraphs.
 pub fn resolveBidiParagraph(
     alloc: std.mem.Allocator,
     text: []const u8,

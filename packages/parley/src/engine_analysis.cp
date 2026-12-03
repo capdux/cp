@@ -1,3 +1,4 @@
+// Source: /data/dev/capsurf/vendor/parley/parley_engine/src/{lru_cache,break_overrides,itemize,analyzer,analysis}.rs
 // Copyright 2025-2026 the Parley Authors
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 //
@@ -39,6 +40,27 @@ import {
 } from "./engine_bidi.cp";
 
 // ============================================================================
+// Compile-Time Feature Gates (mirroring parley_engine/src/analysis.rs)
+// ============================================================================
+
+/// Compile-time feature gate mirroring `parley_engine` Cargo feature `complex-scripts`.
+///
+/// When enabled, complex-script dictionary segmentation hooks are selected by default.
+pub const FEATURE_COMPLEX_SCRIPTS: bool = true;
+
+/// Returns `true` when complex-script dictionary segmentation is enabled at compile time.
+@cfg(FEATURE_COMPLEX_SCRIPTS)
+pub fn engineHasComplexScripts(): bool {
+    return true;
+}
+
+/// Returns `false` when complex-script dictionary segmentation is disabled at compile time.
+@cfg(not(FEATURE_COMPLEX_SCRIPTS))
+pub fn engineHasComplexScripts(): bool {
+    return false;
+}
+
+// ============================================================================
 // Part 1: EngineLruCache (O(1) Hash + Doubly-Linked List Eviction Cache)
 // ============================================================================
 
@@ -46,6 +68,7 @@ import {
 pub const ENGINE_LRU_NONE: usize = 0xFFFFFFFFFFFFFFFF;
 
 /// A single doubly-linked list node stored inside `EngineLruCache`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct EngineLruNode {
     /// 64-bit cache key hash/identifier.
     key: u64 = 0;
@@ -64,6 +87,7 @@ pub struct EngineLruNode {
 }
 
 /// Result returned when probing or inserting into `EngineLruCache`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct EngineLruLookup {
     /// Whether the key was already present in the cache.
     hit: bool = false;
@@ -283,6 +307,7 @@ pub struct EngineLruCache {
 /// - `Default`: defers to the default UAX #14 / ICU behavior (`None`)
 /// - `Allow`: forces a soft line break opportunity between the pair (`Some(true)`)
 /// - `Forbid`: suppresses any soft line break opportunity (`Some(false)`)
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum BreakOverrideKind: u8 {
     Default = 0,
     Allow = 1,
@@ -290,6 +315,7 @@ pub enum BreakOverrideKind: u8 {
 }
 
 /// Context for a potential line break opportunity between two adjacent code points.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct LineBreakContext {
     /// The code point before the `before` code point, if any.
     before_before: u32? = null;
@@ -300,6 +326,7 @@ pub struct LineBreakContext {
 }
 
 /// A single deduplicated row of an `AsciiLineBreakTable`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct AsciiLineBreakRow {
     /// Bits set means the pair has an override.
     overridden: u128 = 0;
@@ -640,6 +667,7 @@ fn isSmallKanaOrIteration(cp: u32): bool {
 // ============================================================================
 
 /// Unicode Script property values used by `EngineTextAnalysis` and `EngineItemizer`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum EngineScript: u8 {
     Common = 0,
     Inherited = 1,
@@ -703,6 +731,7 @@ pub enum EngineScript: u8 {
 }
 
 /// Coarse Unicode General Category needed for shaping and control classification.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum EngineGeneralCategory: u8 {
     Letter = 0,
     Mark = 1,
@@ -718,6 +747,7 @@ pub enum EngineGeneralCategory: u8 {
 }
 
 /// UAX #29 `Grapheme_Cluster_Break` property subset for grapheme segmentation and normalization.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum EngineGraphemeClusterBreak: u8 {
     Other = 0,
     CR = 1,
@@ -732,6 +762,7 @@ pub enum EngineGraphemeClusterBreak: u8 {
 }
 
 /// All Unicode character properties computed for a single scalar value in one pass.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct EngineCharProperties {
     script: EngineScript = .Common;
     general_category: EngineGeneralCategory = .Other;
@@ -971,6 +1002,7 @@ pub fn engineContributesToShaping(general_category: EngineGeneralCategory, scrip
 // ============================================================================
 
 /// Per-character analysis info.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct EngineCharInfo {
     /// The Unicode script this character belongs to.
     script: EngineScript = .Common;
@@ -1142,12 +1174,14 @@ pub struct EngineCharInfo {
 // ============================================================================
 
 /// A byte range `[start, end)` in UTF-8 source text.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct EngineByteRange {
     start: usize = 0;
     end: usize = 0;
 }
 
 /// A range of text with both byte offsets and character indices.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct EngineTextRange {
     /// The start byte offset (inclusive).
     byte_start: usize = 0;
@@ -1161,6 +1195,7 @@ pub struct EngineTextRange {
 
 /// A contiguous run of characters sharing a resolved concrete Unicode script
 /// (after Common/Inherited disambiguation and paired-bracket script inheritance).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ScriptRun {
     /// Text range covered by this script run.
     range: EngineTextRange = EngineTextRange{};
@@ -1172,6 +1207,7 @@ pub struct ScriptRun {
 /// inline-object flag, and style boundary.
 ///
 /// Corresponds to `parley_engine::itemize::Segment`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ItemizedRun {
     /// The text range of this segment.
     range: EngineTextRange = EngineTextRange{};
@@ -1192,6 +1228,7 @@ pub struct ItemizedRun {
 }
 
 /// Optional style boundary descriptor passed to `EngineItemizer`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct EngineStyleBoundary {
     /// Byte offset where `style_id` starts (inclusive).
     byte_start: usize = 0;
@@ -1202,6 +1239,7 @@ pub struct EngineStyleBoundary {
 }
 
 /// Paired bracket stack entry used by UAX #24 §5.1 script disambiguation.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ScriptBracketEntry {
     char_index: usize = 0;
     closer_cp: u32 = 0;
@@ -1536,6 +1574,7 @@ pub struct EngineItemizer {
 // ============================================================================
 
 /// Configuration of line break opportunities for a range of text.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct EngineLineBreakConfig {
     /// CSS `word-break`.
     word_break: WordBreak = .Normal;
@@ -1551,6 +1590,7 @@ pub struct EngineLineBreakConfig {
 }
 
 /// Associates a UTF-8 byte range `[start, end)` with an `EngineLineBreakConfig`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct EngineLineBreakRange {
     start: usize = 0;
     end: usize = 0;
@@ -1561,6 +1601,7 @@ pub struct EngineLineBreakRange {
 ///
 /// Such an inline object is part of the paragraph, but is not part of the paragraph's text
 /// (e.g. an embedded image / atomic inline).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct EngineInlineObject {
     /// The byte index of the inline object's `U+FFFC` in the source text.
     text_byte_start: usize = 0;
@@ -1603,6 +1644,7 @@ pub struct EngineAnalysisOptions {
 /// The line segmenter configuration key for an `EngineLineBreakConfig`.
 ///
 /// Configurations which result in the same segmentation map to the same key.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct EngineSegmenterKey {
     word_break: WordBreak = .Normal;
     line_break: LineBreak = .Strict;

@@ -1,3 +1,7 @@
+// Copyright 2024 the Parley Authors
+// SPDX-License-Identifier: Apache-2.0 OR MIT
+//
+// Source: /data/dev/capsurf/vendor/parley/fontique/src/lib.rs, /data/dev/capsurf/vendor/parley/fontique/src/attributes.rs, /data/dev/capsurf/vendor/parley/fontique/src/font.rs, /data/dev/capsurf/vendor/parley/fontique/src/family.rs
 // Lightweight fontique-compatible font registry, system font discovery, and fallback chain.
 // Reuses cap:gfx TrueType parsers (head/hhea/hmtx/OS2/cmap/name) for real metrics and glyphs.
 
@@ -20,11 +24,19 @@ import {
     FontStyle,
 } from "./style.cp";
 
+/// Errors returned by font registration and parsing operations.
 pub err FontError {
+    /// The provided font binary buffer could not be parsed as a valid SFNT/TTF/OTF face.
     InvalidFontData,
+    /// Memory allocation failed while copying font data or family metadata.
     OutOfMemory,
 }
 
+/// Vertical and decoration metrics extracted from a TrueType/OpenType font face.
+///
+/// Unscaled metrics are stored in font design units (`units_per_em`); call
+/// `scaleForSize` to convert them into pixel metrics for a target font size.
+@[Copy, Clone, PartialEq, Debug, Default]
 pub struct FontMetrics {
     units_per_em: u16 = 1000;
     ascent: f32 = 0.0;
@@ -38,7 +50,7 @@ pub struct FontMetrics {
     strikethrough_offset: f32 = 0.0;
     strikethrough_size: f32 = 0.0;
 
-    /// Synthetic fallback font metrics for a given font_size when no font file is loaded.
+    /// Synthetic fallback font metrics for a given `font_size` when no font file is loaded.
     pub static fn fallback(font_size: f32): FontMetrics {
         const ascent = font_size * 0.8;
         const descent = font_size * 0.2;
@@ -58,7 +70,7 @@ pub struct FontMetrics {
         };
     }
 
-    /// Scales font-unit metrics (stored at units_per_em) to a target pixel font_size.
+    /// Scales font-unit metrics (stored at `units_per_em`) to a target pixel `font_size`.
     pub fn scaleForSize(font_size: f32): FontMetrics {
         if (_.units_per_em == 0) {
             return FontMetrics.fallback(font_size);
@@ -81,8 +93,25 @@ pub struct FontMetrics {
             strikethrough_size: _.strikethrough_size * scale,
         };
     }
+
+    /// Returns the total line height (`ascent + descent + leading`).
+    pub fn totalLineHeight(): f32 {
+        return _.ascent + _.descent + _.leading;
+    }
+
+    /// Returns the baseline-to-baseline distance scaled by an explicit multiplier.
+    pub fn scaledLineHeight(multiplier: f32): f32 {
+        return _.totalLineHeight() * multiplier;
+    }
+
+    /// Returns `true` if `units_per_em` is valid (non-zero).
+    pub fn isValid(): bool {
+        return _.units_per_em > 0;
+    }
 }
 
+/// Registered font face metadata and owned SFNT binary buffer inside a `FontContext`.
+@[Clone, Debug]
 pub struct FontFaceRecord {
     id: u32 = 0;
     family_name: []u8 = [];
@@ -92,17 +121,47 @@ pub struct FontFaceRecord {
     ttf_bytes: []u8 = [];
     metrics: FontMetrics = FontMetrics{};
     glyph_count: u16 = 0;
+
+    /// Returns `true` if this face contains a non-zero glyph mapping for `codepoint`.
+    pub fn supportsCodepoint(codepoint: u32): bool {
+        if (codepoint == 0) return true;
+        const gid = lookupCmapGlyph(_.ttf_bytes, codepoint);
+        return gid != null && gid.? != 0;
+    }
+
+    /// Returns the family name slice of this registered face.
+    pub fn familyName(): []const u8 {
+        return _.family_name;
+    }
 }
 
+/// Mapping entry associating a CSS generic family with a concrete registered family name.
+@[Clone, Debug]
 pub struct GenericAliasEntry {
     generic: GenericFamily;
     family_name: []u8;
 }
 
+/// Result of measuring a single Unicode codepoint against a font face.
+@[Copy, Clone, PartialEq, Debug, Default]
 pub struct GlyphMeasure {
     glyph_id: u16 = 0;
     advance: f32 = 0.0;
     is_fallback: bool = true;
+
+    /// Creates a new `GlyphMeasure` with explicit glyph ID, advance width, and fallback flag.
+    pub static fn new(glyph_id: u16, advance: f32, is_fallback: bool): GlyphMeasure {
+        return GlyphMeasure{
+            glyph_id: glyph_id,
+            advance: advance,
+            is_fallback: is_fallback,
+        };
+    }
+
+    /// Returns `true` if the glyph was resolved from a real font face rather than fallback metrics.
+    pub fn isResolved(): bool {
+        return !_.is_fallback && _.glyph_id != 0;
+    }
 }
 
 fn readU16BE(data: []const u8, off: usize): u16 {
@@ -347,11 +406,16 @@ fn extractAsciiFamilyName(ttf_bytes: []const u8, out_buf: *[128]u8): string? {
     return out_buf[0..out_len];
 }
 
+/// High-level font context holding registered font faces and CSS generic family aliases.
+///
+/// Supports registering TTF/OTF buffers, discovering system fonts, resolving `FontStack`
+/// queries with cmap fallback, and measuring glyph advances and kerning.
 pub struct FontContext {
     alloc: std.mem.Allocator;
     faces: std.ArrayListUnmanaged(FontFaceRecord) = .empty;
     generic_aliases: std.ArrayListUnmanaged(GenericAliasEntry) = .empty;
 
+    /// Creates an empty `FontContext` backed by the given allocator.
     pub static fn init(alloc: std.mem.Allocator): FontContext {
         return FontContext{
             alloc: alloc,
@@ -360,6 +424,7 @@ pub struct FontContext {
         };
     }
 
+    /// Releases all registered font buffers, family names, and generic aliases.
     pub fn deinit(*_) {
         for (face of _.faces.items) {
             if (face.family_name.len > 0) _.alloc.free(face.family_name);
@@ -373,16 +438,50 @@ pub struct FontContext {
         _.generic_aliases.deinit(_.alloc);
     }
 
+    /// Clears all registered faces and generic aliases while retaining allocator ownership.
+    pub fn clear(*_) {
+        for (face of _.faces.items) {
+            if (face.family_name.len > 0) _.alloc.free(face.family_name);
+            if (face.ttf_bytes.len > 0) _.alloc.free(face.ttf_bytes);
+        }
+        _.faces.clearRetainingCapacity();
+
+        for (entry of _.generic_aliases.items) {
+            if (entry.family_name.len > 0) _.alloc.free(entry.family_name);
+        }
+        _.generic_aliases.clearRetainingCapacity();
+    }
+
+    /// Returns the total number of registered font faces.
     pub fn faceCount(): usize {
         return _.faces.items.len;
     }
 
+    /// Returns `true` if at least one face is registered with the given case-insensitive family name.
+    pub fn hasFamily(name: []const u8): bool {
+        for (face of _.faces.items) {
+            if (eqIgnoreCaseAscii(face.family_name, name)) return true;
+        }
+        return false;
+    }
+
+    /// Returns the `FontFaceRecord` for the given `font_id`, or `null` if out of bounds.
     pub fn getFace(font_id: u32): FontFaceRecord? {
         const idx = font_id as usize;
         if (idx >= _.faces.items.len) return null;
         return _.faces.items[idx];
     }
 
+    /// Returns `true` if the face identified by `font_id` maps `codepoint` to a non-zero glyph.
+    pub fn supportsCodepoint(font_id: u32, codepoint: u32): bool {
+        if (face := _.getFace(font_id)) {
+            return face.supportsCodepoint(codepoint);
+        }
+        return false;
+    }
+
+    /// Registers a TrueType/OpenType font binary buffer, inferring its generic family from `family`.
+    /// Returns the newly assigned face ID.
     pub fn registerFontBytes(
         *_,
         family: string,
@@ -393,6 +492,8 @@ pub struct FontContext {
         return _.registerFontBytesWithGeneric(family, inferGenericFromName(family), weight, style, ttf_bytes);
     }
 
+    /// Registers a TrueType/OpenType font binary buffer with an explicit optional `GenericFamily`.
+    /// Returns the newly assigned face ID.
     pub fn registerFontBytesWithGeneric(
         *_,
         family: string,
@@ -424,6 +525,7 @@ pub struct FontContext {
         return id;
     }
 
+    /// Associates a CSS `GenericFamily` (such as `SansSerif` or `Monospace`) with a concrete family name.
     pub fn registerGenericAlias(*_, generic: GenericFamily, family: string): void! {
         for (*entry of _.generic_aliases.items) {
             if (entry.generic == generic) {
@@ -441,11 +543,25 @@ pub struct FontContext {
         }) catch return FontError.OutOfMemory;
     }
 
+    /// Looks up the concrete family name previously registered for a CSS `GenericFamily`.
     pub fn lookupGenericAlias(generic: GenericFamily): string? {
         for (entry of _.generic_aliases.items) {
             if (entry.generic == generic) return entry.family_name;
         }
         return null;
+    }
+
+    /// Removes any registered alias for the given `GenericFamily`. Returns `true` if removed.
+    pub fn removeGenericAlias(*_, generic: GenericFamily): bool {
+        let i: usize = 0;
+        while (i < _.generic_aliases.items.len) : (i += 1) {
+            if (_.generic_aliases.items[i].generic == generic) {
+                const removed = _.generic_aliases.orderedRemove(i);
+                if (removed.family_name.len > 0) _.alloc.free(removed.family_name);
+                return true;
+            }
+        }
+        return false;
     }
 
     fn scanFontDir(*_, dir_path: []const u8, depth: usize, max_fonts: usize, loaded: *usize) {
@@ -631,6 +747,7 @@ pub struct FontContext {
         return first_partial;
     }
 
+    /// Returns scaled pixel `FontMetrics` for `font_id` at `font_size`, or fallback metrics if unavailable.
     pub fn scaledMetrics(font_id: u32?, font_size: f32): FontMetrics {
         if (fid := font_id) {
             if (face := _.getFace(fid)) {
@@ -640,6 +757,7 @@ pub struct FontContext {
         return FontMetrics.fallback(font_size);
     }
 
+    /// Measures a single Unicode `codepoint` using `font_id` at `font_size`, falling back to deterministic metrics.
     pub fn measureGlyph(font_id: u32?, font_size: f32, codepoint: u32, is_mono: bool): GlyphMeasure {
         if (fid := font_id) {
             if (face := _.getFace(fid)) {
@@ -666,6 +784,7 @@ pub struct FontContext {
         };
     }
 
+    /// Measures the horizontal kerning adjustment (in pixels) between `left_gid` and `right_gid`.
     pub fn measureKerning(font_id: u32?, font_size: f32, left_gid: u16, right_gid: u16): f32 {
         if (left_gid == 0 || right_gid == 0) return 0.0;
         if (fid := font_id) {
@@ -677,5 +796,35 @@ pub struct FontContext {
             }
         }
         return 0.0;
+    }
+
+    /// Measures the total horizontal advance width of an ASCII/UTF-8 text slice with kerning.
+    pub fn measureTextAdvance(font_id: u32?, font_size: f32, text: []const u8, is_mono: bool): f32 {
+        let total: f32 = 0.0;
+        let prev_gid: u16 = 0;
+        let i: usize = 0;
+        while (i < text.len) {
+            const b0 = text[i];
+            let cp: u32 = b0 as u32;
+            let step: usize = 1;
+            if (b0 >= 0xC0 && b0 < 0xE0 && i + 1 < text.len) {
+                cp = (((b0 & 0x1F) as u32) << 6) | ((text[i + 1] & 0x3F) as u32);
+                step = 2;
+            } else if (b0 >= 0xE0 && b0 < 0xF0 && i + 2 < text.len) {
+                cp = (((b0 & 0x0F) as u32) << 12) | (((text[i + 1] & 0x3F) as u32) << 6) | ((text[i + 2] & 0x3F) as u32);
+                step = 3;
+            } else if (b0 >= 0xF0 && i + 3 < text.len) {
+                cp = (((b0 & 0x07) as u32) << 18) | (((text[i + 1] & 0x3F) as u32) << 12) | (((text[i + 2] & 0x3F) as u32) << 6) | ((text[i + 3] & 0x3F) as u32);
+                step = 4;
+            }
+            const m = _.measureGlyph(font_id, font_size, cp, is_mono);
+            if (prev_gid != 0 && !m.is_fallback) {
+                total += _.measureKerning(font_id, font_size, prev_gid, m.glyph_id);
+            }
+            total += m.advance;
+            prev_gid = if (m.is_fallback) 0 else m.glyph_id;
+            i += step;
+        }
+        return total;
     }
 }

@@ -1,6 +1,7 @@
+// Source: /data/dev/capsurf/vendor/parley/parley/src/layout/{line_break.rs,alignment.rs,whitespace.rs}
 // Pure CP UAX #14 line breaking, inline box placement, hanging whitespace,
 // BiDi line reordering, and full line alignment engine for parley.
-// 1:1 port of parley::layout::{line_break.rs, alignment.rs}.
+// 1:1 port of parley::layout::{line_break.rs, alignment.rs, whitespace.rs}.
 
 import {
     OverflowWrap,
@@ -45,38 +46,70 @@ import {
 // ============================================================================
 
 /// Unicode UAX #14 Line Breaking Property classes.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum Uax14Class: u8 {
-    BK = 0,  // Mandatory Break (LF, VT, FF, NEL, LS, PS)
-    CR = 1,  // Carriage Return
-    LF = 2,  // Line Feed
-    CM = 3,  // Combining Mark
-    NL = 4,  // Next Line
-    WJ = 5,  // Word Joiner (U+2060, U+FEFF)
-    ZW = 6,  // Zero Width Space (U+200B)
-    GL = 7,  // Non-breaking Glue (NBSP, U+2011, etc.)
-    SP = 8,  // Space (U+0020)
-    ZWJ = 9, // Zero Width Joiner (U+200D)
-    BA = 10, // Break After (tab, soft hyphen, en/em dash, etc.)
-    BB = 11, // Break Before
-    HY = 12, // Hyphen-Minus (U+002D)
-    CB = 13, // Contingent Break (U+FFFC inline box)
-    CL = 14, // Close Punctuation
-    CP = 15, // Close Parenthesis
-    EX = 16, // Exclamation / Interrogation
-    IN = 17, // Inseparable (ellipsis, two-dot leader)
-    NS = 18, // Nonstarter (CJK small kana, iteration marks)
-    OP = 19, // Open Punctuation
-    QU = 20, // Quotation
-    IS = 21, // Infix Numeric Separator (., :, ;)
-    NU = 22, // Numeric (0-9)
-    PO = 23, // Postfix Numeric (%, °)
-    PR = 24, // Prefix Numeric ($, €, £, ¥, +, -)
-    SY = 25, // Symbols Allowing Break After (/)
-    AL = 26, // Alphabetic
-    ID = 27, // Ideographic (CJK, Emoji)
-    CJ = 28, // Conditional Japanese Starter
-    RI = 29, // Regional Indicator
-    XX = 30, // Unknown
+    /// Mandatory Break (LF, VT, FF, NEL, LS, PS).
+    BK = 0,
+    /// Carriage Return (`U+000D`).
+    CR = 1,
+    /// Line Feed (`U+000A`).
+    LF = 2,
+    /// Combining Mark.
+    CM = 3,
+    /// Next Line (`U+0085`).
+    NL = 4,
+    /// Word Joiner (`U+2060`, `U+FEFF`).
+    WJ = 5,
+    /// Zero Width Space (`U+200B`).
+    ZW = 6,
+    /// Non-breaking Glue (`U+00A0`, `U+2011`, `U+202F`, `U+034F`).
+    GL = 7,
+    /// Space (`U+0020`).
+    SP = 8,
+    /// Zero Width Joiner (`U+200D`).
+    ZWJ = 9,
+    /// Break After (tab, soft hyphen, en/em dash, etc.).
+    BA = 10,
+    /// Break Before.
+    BB = 11,
+    /// Hyphen-Minus (`U+002D`).
+    HY = 12,
+    /// Contingent Break Opportunity (`U+FFFC` inline box placeholder).
+    CB = 13,
+    /// Close Punctuation.
+    CL = 14,
+    /// Close Parenthesis (`)`, `]`).
+    CP = 15,
+    /// Exclamation / Interrogation (`!`, `?`).
+    EX = 16,
+    /// Inseparable (ellipsis, two-dot leader).
+    IN = 17,
+    /// Nonstarter (CJK small kana, iteration marks).
+    NS = 18,
+    /// Open Punctuation.
+    OP = 19,
+    /// Ambiguous Quotation.
+    QU = 20,
+    /// Infix Numeric Separator (`.`, `,`, `:`, `;`).
+    IS = 21,
+    /// Numeric (`0`-`9`).
+    NU = 22,
+    /// Postfix Numeric (`%`, `°`, `‰`).
+    PO = 23,
+    /// Prefix Numeric (`$`, `€`, `£`, `¥`, `+`).
+    PR = 24,
+    /// Symbols Allowing Break After (`/`).
+    SY = 25,
+    /// Alphabetic.
+    AL = 26,
+    /// Ideographic (CJK, Emoji).
+    ID = 27,
+    /// Conditional Japanese Starter.
+    CJ = 28,
+    /// Regional Indicator (`U+1F1E6`..`U+1F1FF`).
+    RI = 29,
+    /// Unknown.
+    XX = 30,
 }
 
 /// Classifies a Unicode codepoint into its UAX #14 line-breaking class.
@@ -305,52 +338,78 @@ pub fn computeUax14BreakOpportunities(
 // ============================================================================
 
 /// Kind of item laid out on a line.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum LineItemKind: u8 {
+    /// A slice of a shaped text run.
     TextRun = 0,
+    /// An in-flow inline box placed along the line.
     InlineBox = 1,
 }
 
 /// A single visual/logical item committed onto a line (either a slice of a `ShapedRun` or an `InlineBox`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct LineItemData {
+    /// Whether this item represents a `TextRun` or an `InlineBox`.
     kind: LineItemKind = .TextRun;
     /// Index into `ShapedTextBuffer.runs` (for `TextRun`) or `inline_boxes` (for `InlineBox`).
     index: usize = 0;
+    /// BiDi embedding level for the item (used for UAX #9 L2 visual reordering).
     bidi_level: u8 = 0;
+    /// Start cluster index into `ShapedTextBuffer.clusters`.
     cluster_start: u32 = 0;
+    /// Exclusive end cluster index into `ShapedTextBuffer.clusters`.
     cluster_end: u32 = 0;
+    /// Start byte offset in the source UTF-8 text.
     text_start: usize = 0;
+    /// Exclusive end byte offset in the source UTF-8 text.
     text_end: usize = 0;
+    /// Horizontal advance width of this line item.
     advance: f32 = 0.0;
+    /// Identifier of the inline box when `kind == .InlineBox`.
     inline_box_id: u64 = 0;
+    /// Width of the inline box when `kind == .InlineBox`.
     inline_box_width: f32 = 0.0;
+    /// Height of the inline box when `kind == .InlineBox`.
     inline_box_height: f32 = 0.0;
+    /// Baseline-relative vertical offset of the inline box when `kind == .InlineBox`.
     inline_box_y_offset: f32 = 0.0;
+    /// Whether UAX #9 L1 reordering split this item off inside a grapheme from the preceding item.
     split_off_by_l1: bool = false;
+    /// Starting index in `BreakLinesState.cluster_gaps` for this item's spacing/justification gaps,
+    /// or `null` when no additional gaps apply.
     gaps_start: u32? = null;
 
+    /// Returns `true` if this item has right-to-left directionality (odd BiDi level).
     fn isRtl(): bool {
         return (_.bidi_level & 1) != 0;
     }
 
+    /// Returns the number of shaped clusters contained in this line item.
     fn clusterCount(): u32 {
         if (_.cluster_end <= _.cluster_start) return 0;
         return _.cluster_end - _.cluster_start;
     }
 }
 
-/// Vertical extents above and below the baseline for a line box.
+/// Vertical extents above (`over`) and below (`under`) the baseline for a line box.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct LineExtents {
+    /// Distance extending above the baseline.
     over: f32 = 0.0;
+    /// Distance extending below the baseline.
     under: f32 = 0.0;
 
+    /// Returns zero vertical extents (`over = 0.0`, `under = 0.0`).
     static fn zero(): LineExtents {
         return LineExtents{ over: 0.0, under: 0.0 };
     }
 
+    /// Returns the total vertical span (`over + under`).
     fn height(): f32 {
         return _.over + _.under;
     }
 
+    /// Expands `over` and `under` in-place to include the given extents.
     fn unionWith(*_, over: f32, under: f32) {
         if (over > _.over) _.over = over;
         if (under > _.under) _.under = under;
@@ -358,18 +417,26 @@ pub struct LineExtents {
 }
 
 /// Tracks running vertical line box metrics (ascent, descent, leading, line_height)
-/// including strut and inline boxes (CSS 2 §10.8).
+/// including strut and inline boxes (CSS 2.2 §10.8).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct LineBoxMetrics {
+    /// Maximum typographic ascent across runs and boxes on the line.
     ascent: f32 = 0.0;
+    /// Maximum typographic descent across runs and boxes on the line.
     descent: f32 = 0.0;
+    /// Maximum typographic leading on the line.
     leading: f32 = 0.0;
+    /// Combined line-height expanded vertical extents above and below the baseline.
     extents: LineExtents = LineExtents.zero();
+    /// Height of the tallest line-relative (`vertical-align: top | bottom`) inline box.
     line_relative_height: f32 = 0.0;
 
+    /// Returns zero-initialized `LineBoxMetrics`.
     static fn zero(): LineBoxMetrics {
         return LineBoxMetrics{};
     }
 
+    /// Resets all accumulated vertical metrics to zero for a new line.
     fn reset(*_) {
         _.ascent = 0.0;
         _.descent = 0.0;
@@ -378,6 +445,7 @@ pub struct LineBoxMetrics {
         _.line_relative_height = 0.0;
     }
 
+    /// Incorporates a text run's vertical metrics and resolved `line_height` into the line box.
     fn addRunMetrics(*_, ascent: f32, descent: f32, leading: f32, line_height: f32) {
         if (ascent > _.ascent) _.ascent = ascent;
         if (descent > _.descent) _.descent = descent;
@@ -388,6 +456,7 @@ pub struct LineBoxMetrics {
         _.extents.unionWith(over, under);
     }
 
+    /// Incorporates an in-flow `InlineBoxPlacement` into the line box metrics.
     fn addInlineBox(*_, placement: InlineBoxPlacement) {
         if (placement.is_line_relative) {
             if (placement.height > _.line_relative_height) {
@@ -402,37 +471,56 @@ pub struct LineBoxMetrics {
         }
     }
 
+    /// Returns the total line box height (`max(extents.height(), line_relative_height)`).
     fn lineHeight(): f32 {
         const h = _.extents.height();
         return if (_.line_relative_height > h) _.line_relative_height else h;
     }
 
+    /// Returns the offset from the top of the line box to its baseline.
     fn baseline(): f32 {
         return _.extents.over;
     }
 }
 
 /// Running state of the line currently being constructed.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct LineState {
+    /// Current inline advance accumulated on the in-progress line.
     x: f32 = 0.0;
+    /// Start run index in `ShapedTextBuffer.runs`.
     run_start: usize = 0;
+    /// Exclusive end run index in `ShapedTextBuffer.runs`.
     run_end: usize = 0;
+    /// Start cluster index in `ShapedTextBuffer.clusters`.
     cluster_start: u32 = 0;
+    /// Exclusive end cluster index in `ShapedTextBuffer.clusters`.
     cluster_end: u32 = 0;
+    /// Start character index on this line.
     char_start: u32 = 0;
+    /// Exclusive end character index on this line.
     char_end: u32 = 0;
+    /// Start inline box index on this line.
     inline_box_start: usize = 0;
+    /// Exclusive end inline box index on this line.
     inline_box_end: usize = 0;
+    /// Number of word separators appended to the line so far (justification opportunities before hanging trim).
     num_word_separators: u32 = 0;
+    /// Accumulated vertical line box metrics.
     box_metrics: LineBoxMetrics = LineBoxMetrics.zero();
+    /// Lagged `text-wrap-mode` of the preceding cluster (CSS Text 3).
     text_wrap_mode: TextWrapMode = .Wrap;
+    /// Set to `true` when content on the line exceeds `BreakState.line_max_height`.
     max_height_exceeded: bool = false;
+    /// Whether any cluster or inline box has been placed on the current line.
     has_content: bool = false;
 
+    /// Initializes a fresh `LineState`.
     static fn init(): LineState {
         return LineState{};
     }
 
+    /// Resets per-line running state in preparation for building the next line.
     fn resetForNextLine(*_, run_idx: usize, cluster_idx: u32, char_idx: u32, box_idx: usize) {
         _.x = 0.0;
         _.run_start = run_idx;
@@ -452,30 +540,49 @@ pub struct LineState {
 }
 
 /// Snapshot captured at a soft or emergency line-break opportunity for rollback.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct PrevBoundaryState {
+    /// Run index at the recorded break opportunity.
     run_idx: usize = 0;
+    /// Cluster index at the recorded break opportunity.
     cluster_idx: u32 = 0;
+    /// Inline box index at the recorded break opportunity.
     inline_box_idx: usize = 0;
+    /// Saved `LineState` at the recorded break opportunity.
     state: LineState = LineState.init();
+    /// Inline advance position at which the line ends if this opportunity is taken.
     position: f32 = 0.0;
 }
 
 /// Reason a line break occurred (mirrors `parley::layout::BreakReason`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum LineBreakReason: u8 {
+    /// End of paragraph with no line break.
     None = 0,
+    /// Regular UAX #14 soft wrap break.
     Regular = 1,
+    /// Explicit / mandatory line break (e.g. `\n`).
     Explicit = 2,
+    /// Emergency break due to `OverflowWrap` (`Anywhere` / `BreakWord`).
     Emergency = 3,
 }
 
 /// Metrics of a committed broken line (including `full_width` with hanging whitespace).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BrokenLineMetrics {
+    /// Typographic ascent above the baseline.
     ascent: f32 = 0.0;
+    /// Typographic descent below the baseline.
     descent: f32 = 0.0;
+    /// Typographic leading.
     leading: f32 = 0.0;
+    /// Total vertical height of the line box.
     line_height: f32 = 0.0;
+    /// Y coordinate of the line's baseline.
     baseline: f32 = 0.0;
+    /// Alignment offset along the inline axis (populated during alignment).
     offset: f32 = 0.0;
+    /// Resolved `text-indent` applied to this line.
     indent: f32 = 0.0;
     /// Advance excluding hanging trailing whitespace.
     advance: f32 = 0.0;
@@ -483,80 +590,133 @@ pub struct BrokenLineMetrics {
     full_width: f32 = 0.0;
     /// Width of trailing hanging whitespace trimmed from alignment/advance.
     hanging_advance: f32 = 0.0;
+    /// Top block-axis coordinate of the line box.
     min_coord: f32 = 0.0;
+    /// Bottom block-axis coordinate of the line box.
     max_coord: f32 = 0.0;
+    /// Left/start inline-axis coordinate of the line's available box.
     inline_min_coord: f32 = 0.0;
+    /// Right/end inline-axis coordinate of the line's available box.
     inline_max_coord: f32 = 0.0;
 }
 
 /// A committed line produced by `BreakLinesState`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BrokenLineData {
+    /// Start index into `BreakLinesState.line_items`.
     item_start: usize = 0;
+    /// Exclusive end index into `BreakLinesState.line_items`.
     item_end: usize = 0;
+    /// Start byte offset in the source UTF-8 text.
     text_start: usize = 0;
+    /// Exclusive end byte offset in the source UTF-8 text.
     text_end: usize = 0;
+    /// Effective maximum advance used when breaking this line.
     max_advance: f32 = 0.0;
+    /// Cause of the break ending this line.
     break_reason: LineBreakReason = .None;
+    /// Number of non-hanging justification opportunities on this line.
     num_justification_opportunities: u32 = 0;
+    /// Active justification state computed during alignment.
     justification: Justification = Justification.none();
+    /// Whether any text run on this line has non-zero word or letter spacing.
     has_spacing: bool = false;
+    /// Geometry and typographic metrics for this line.
     metrics: BrokenLineMetrics = BrokenLineMetrics{},
 
+    /// Returns the number of `LineItemData` entries belonging to this line.
     fn itemCount(): usize {
         if (_.item_end <= _.item_start) return 0;
         return _.item_end - _.item_start;
     }
 }
 
-/// Payload yielded when a line finishes.
+/// Information about a committed line break yielded by `BreakLinesState.breakNext`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct LineBreakInfo {
+    /// The reason for the line break.
     reason: LineBreakReason = .None;
+    /// Index of the newly committed line in `BreakLinesState.lines`.
     line_index: usize = 0;
+    /// Metrics of the committed line (before alignment, `offset` is 0).
     metrics: BrokenLineMetrics = BrokenLineMetrics{},
+    /// Position of the top of the line in layout space (`f64` avoids cumulative rounding error).
     line_y_start: f64 = 0.0;
+    /// Position of the bottom of the line in layout space.
     line_y_end: f64 = 0.0;
 }
 
-/// Payload yielded when adding content would exceed `BreakState.line_max_height`.
+/// Information about a max-height constraint violation yielded when content exceeds
+/// `BreakState.line_max_height`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct MaxHeightBreakInfo {
+    /// Current inline advance of the in-progress line.
     advance: f32 = 0.0;
+    /// Required line height that exceeded `line_max_height`.
     line_height: f32 = 0.0;
 }
 
-/// Payload yielded when a custom/floated inline box is encountered.
+/// Information about a floated/custom inline box encountered during line breaking.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct FloatedBoxYieldInfo {
+    /// Caller-assigned identifier of the floated box.
     id: u64 = 0;
+    /// Index of the box within `inline_boxes`.
     index: usize = 0;
+    /// Current inline advance of the line up to the floated box.
     advance: f32 = 0.0;
 }
 
-/// Control-flow yield returned by `BreakLinesState.breakNext()`.
+/// Reason that the line breaker yielded control flow from `BreakLinesState.breakNext`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum LineBreakYield {
+    /// A line break occurred and a line was committed.
     LineBreak: LineBreakInfo,
+    /// Content on the line caused it to exceed `BreakState.line_max_height`.
     MaxHeightExceeded: MaxHeightBreakInfo,
+    /// A custom/floated inline box was encountered for caller-side placement.
     FloatedBox: FloatedBoxYieldInfo,
 }
 
-/// Full checkpointable breaker state (mirrors `parley::layout::BreakerState`).
+/// Full checkpointable mutable state of the line breaker (mirrors `parley::layout::BreakerState`).
+///
+/// Can be saved via `BreakLinesState.saveState` and restored via `BreakLinesState.revertTo`
+/// to retry layout from a checkpoint (e.g. around floated exclusions or max-height violations).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BreakState {
+    /// Number of committed `line_items` at checkpoint time (used for rollback).
     items_len: usize = 0;
+    /// Number of committed `lines` at checkpoint time (used for rollback).
     lines_len: usize = 0;
+    /// Current run index within `ShapedTextBuffer.runs`.
     run_idx: usize = 0;
+    /// Current cluster index within `ShapedTextBuffer.clusters`.
     cluster_idx: u32 = 0;
+    /// Next inline box index within `inline_boxes`.
     inline_box_idx: usize = 0;
+    /// X coordinate of the left/start edge of the current line.
     line_x: f32 = 0.0;
+    /// Y coordinate of the top edge of the current line (`f64` prevents accumulated drift).
     line_y: f64 = 0.0;
+    /// Maximum advance constraint of the entire layout.
     layout_max_advance: f32 = std.math.inf(f32);
+    /// Maximum advance (width) constraint of the current line.
     line_max_advance: f32 = std.math.inf(f32);
+    /// Maximum height available to the current line.
     line_max_height: f32 = std.math.inf(f32);
+    /// Running state of the line currently being built.
     line: LineState = LineState.init();
+    /// Saved breaker state for the last regular soft line-breaking opportunity.
     prev_boundary: PrevBoundaryState? = null;
+    /// Saved breaker state for the last emergency line-breaking opportunity.
     emergency_boundary: PrevBoundaryState? = null;
 
+    /// Initializes a default `BreakState` with unbounded advance and height.
     static fn init(): BreakState {
         return BreakState{};
     }
 
+    /// Sets the maximum inline advance for the current line.
     fn setLineMaxAdvance(*_, max_advance: f32) {
         _.line_max_advance = max_advance;
         if (!std.math.isInf(_.layout_max_advance) && max_advance > _.layout_max_advance) {
@@ -564,28 +724,34 @@ pub struct BreakState {
         }
     }
 
+    /// Sets the maximum inline advance for both the layout and the current line.
     fn setLayoutMaxAdvance(*_, max_advance: f32) {
         _.layout_max_advance = max_advance;
         _.line_max_advance = max_advance;
     }
 
+    /// Sets the maximum height available to the current line and updates `max_height_exceeded`.
     fn setLineMaxHeight(*_, max_height: f32) {
         _.line_max_height = max_height;
         _.updateMaxHeightExceeded();
     }
 
+    /// Sets the starting X coordinate of the current line.
     fn setLineX(*_, x: f32) {
         _.line_x = x;
     }
 
+    /// Sets the top Y coordinate of the current line.
     fn setLineY(*_, y: f64) {
         _.line_y = y;
     }
 
+    /// Re-evaluates whether the current line's height exceeds `line_max_height`.
     fn updateMaxHeightExceeded(*_) {
         _.line.max_height_exceeded = _.line.box_metrics.lineHeight() > _.line_max_height;
     }
 
+    /// Records the current position as a regular UAX #14 soft line-break opportunity.
     fn markLineBreakOpportunity(*_) {
         _.prev_boundary = PrevBoundaryState{
             run_idx: _.run_idx,
@@ -596,6 +762,7 @@ pub struct BreakState {
         };
     }
 
+    /// Records the current position as an emergency (`overflow-wrap`) break opportunity.
     fn markEmergencyBreakOpportunity(*_) {
         _.emergency_boundary = PrevBoundaryState{
             run_idx: _.run_idx,
@@ -606,6 +773,7 @@ pub struct BreakState {
         };
     }
 
+    /// Rolls the breaker state back to a previously captured `PrevBoundaryState`.
     fn resetToBoundary(*_, prev: PrevBoundaryState) {
         _.run_idx = prev.run_idx;
         _.cluster_idx = prev.cluster_idx;
@@ -621,9 +789,13 @@ pub struct BreakState {
 // ============================================================================
 
 /// Result of analyzing trailing hanging whitespace on a committed line.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct HangingWhitespaceResult {
+    /// Total advance width of trailing whitespace that hangs past the line end edge.
     hanging_advance: f32 = 0.0;
+    /// Character index marking the exclusive end of justification-eligible characters.
     justification_end_char: u32 = std.math.maxInt(u32);
+    /// Number of word-separator justification opportunities excluded because they hang.
     hanging_opportunities: u32 = 0;
 }
 
@@ -853,24 +1025,40 @@ pub fn reorderLineItems(items: []LineItemData) {
 /// `WordBreak`, `TextWrapMode`, hanging whitespace, emergency breaks, `InlineBox`
 /// flow & wrap, `max_height` yield/rollback, and per-line variable `max_advance`.
 pub struct BreakLinesState {
+    /// Allocator used for output line, item, and cluster-gap buffers.
     allocator: std.mem.Allocator;
+    /// Borrowed shaped text buffer produced by `shapeText`.
     shaped: *const ShapedTextBuffer;
+    /// Resolved style table for the paragraph.
     styles: []const ResolvedStyle;
+    /// Sorted inline and floated boxes embedded in the paragraph.
     inline_boxes: []const InlineBox;
+    /// Configured `text-indent` amount in layout units.
     indent_amount: f32 = 0.0;
+    /// Options controlling which lines receive indentation (`each_line`, `hanging`).
     indent_options: IndentOptions = IndentOptions.default();
 
+    /// Active mutable breaker state.
     state: BreakState = BreakState.init();
+    /// Snapshot captured before the last `breakNext` call (for `revertLastLine`).
     prev_state: BreakState? = null;
+    /// Committed lines in block order.
     lines: std.ArrayList(BrokenLineData) = .empty;
+    /// Committed visual line items across all lines.
     line_items: std.ArrayList(LineItemData) = .empty;
+    /// Flattened per-cluster spacing and justification gaps populated by `alignLinesFull`.
     cluster_gaps: std.ArrayList(f32) = .empty;
 
+    /// Widest committed line width excluding hanging whitespace.
     width: f32 = 0.0;
+    /// Widest committed line width including hanging whitespace.
     full_width: f32 = 0.0;
+    /// Total accumulated block height across all committed lines.
     height: f32 = 0.0;
+    /// Whether all runs and boxes have been consumed.
     done: bool = false;
 
+    /// Creates a new `BreakLinesState` and initializes the first line's strut metrics.
     static fn init(
         allocator: std.mem.Allocator,
         shaped: *const ShapedTextBuffer,
@@ -887,12 +1075,14 @@ pub struct BreakLinesState {
         return brk;
     }
 
+    /// Releases all heap-allocated line, item, and cluster-gap buffers.
     fn deinit(*_) {
         _.lines.deinit(_.allocator);
         _.line_items.deinit(_.allocator);
         _.cluster_gaps.deinit(_.allocator);
     }
 
+    /// Configures paragraph `text-indent` amount and options (`each_line`, `hanging`).
     fn setIndent(*_, amount: f32, options: IndentOptions) {
         _.indent_amount = amount;
         _.indent_options = options;
@@ -928,30 +1118,37 @@ pub struct BreakLinesState {
         return false;
     }
 
+    /// Sets the maximum inline advance for the current line.
     fn setLineMaxAdvance(*_, max_advance: f32) {
         _.state.setLineMaxAdvance(max_advance);
     }
 
+    /// Sets the maximum inline advance for the layout and the current line.
     fn setLayoutMaxAdvance(*_, max_advance: f32) {
         _.state.setLayoutMaxAdvance(max_advance);
     }
 
+    /// Sets the maximum height constraint for the current line.
     fn setLineMaxHeight(*_, max_height: f32) {
         _.state.setLineMaxHeight(max_height);
     }
 
+    /// Sets the starting X coordinate for the current line.
     fn setLineX(*_, x: f32) {
         _.state.setLineX(x);
     }
 
+    /// Sets the top Y coordinate for the current line.
     fn setLineY(*_, y: f64) {
         _.state.setLineY(y);
     }
 
+    /// Returns `true` if all content has been broken into lines.
     fn isDone(): bool {
         return _.done;
     }
 
+    /// Computes the effective `text-indent` for the current line based on `indent_options`.
     fn resolveIndent(): f32 {
         if (_.indent_amount == 0.0) return 0.0;
         const is_first_line = _.lines.items.len == 0;
@@ -1506,10 +1703,18 @@ pub struct BreakLinesState {
 // ============================================================================
 
 /// Extended alignment options supporting `text-align-last` and overflow alignment control.
+///
+/// Mirrors `parley::layout::AlignmentOptions`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct FullAlignmentOptions {
+    /// If `true`, `End` and `Center` alignment still apply when line contents overflow
+    /// the container width; if `false`, overflowing lines are `Start`-aligned.
     align_when_overflowing: bool = false;
+    /// Optional alignment override for the last line of each paragraph (CSS `text-align-last`).
+    /// When `null`, `Justify` falls back to `Start` (`text-align-last: auto`).
     last_line_alignment: Alignment? = null;
 
+    /// Returns default alignment options (`align_when_overflowing = false`, `last_line_alignment = null`).
     static fn default(): FullAlignmentOptions {
         return FullAlignmentOptions{
             align_when_overflowing: false,
@@ -1517,6 +1722,7 @@ pub struct FullAlignmentOptions {
         };
     }
 
+    /// Converts basic `AlignmentOptions` into `FullAlignmentOptions`.
     static fn fromBasic(opts: AlignmentOptions): FullAlignmentOptions {
         return FullAlignmentOptions{
             align_when_overflowing: opts.align_when_overflowing,

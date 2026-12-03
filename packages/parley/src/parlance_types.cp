@@ -1,13 +1,39 @@
+// Source: /data/dev/capsurf/vendor/parley/parlance/src/lib.rs, tag.rs, script.rs, language.rs, normalized_coord.rs, synthesis.rs, font.rs, generic_family.rs, font_family.rs, bidi.rs, text.rs, impl_bytemuck.rs
 // Copyright 2025-2026 the Parley Authors
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 //
-// 1:1 CP port of `parlance/src/{lib,tag,script,language,normalized_coord,synthesis,font,generic_family,font_family,bidi,text}.rs`.
+// 1:1 CP port of `parlance/src/{lib,tag,script,language,normalized_coord,synthesis,font,generic_family,font_family,bidi,text,impl_bytemuck}.rs`.
 
-/// Fundamental text property types.
+/// Fundamental text property types (1:1 port of the `parlance` vocabulary crate).
 ///
 /// This module is intended as a lightweight, allocation-free vocabulary layer that can be shared
 /// across style systems, text layout engines, and font tooling. It focuses on small, typed
-/// representations of common "leaf" concepts (weights, widths, OpenType tags, language tags, etc).
+/// representations of common "leaf" concepts (weights, widths, styles, OpenType tags, ISO 15924
+/// scripts, BCP 47 language tags, font family stacks, bidirectional controls, and line-breaking
+/// policy enums).
+///
+/// # Design Principles
+///
+/// - **Zero allocation**: All core types are compact value types (`Copy`, `Clone`, `PartialEq`,
+///   `Debug`) suitable for inline storage in style spans and font-matching keys.
+/// - **CSS & OpenType fidelity**: Parsers and formatters follow CSS Fonts Level 4, OpenType
+///   tag specifications, ISO 15924, BCP 47, and UAX #9.
+/// - **Feature gates**: Mirrors upstream `std` and `bytemuck` feature flags via `@cfg(...)`.
+///
+/// # Features
+///
+/// - `std` (enabled by default): Forward compatibility with upstream `parlance` `std` feature.
+/// - `bytemuck` (enabled by default): Enables zero-cost byte-layout conversion helpers matching
+///   `impl_bytemuck.rs`.
+
+const FEATURE_STD: bool = true;
+const FEATURE_BYTEMUCK: bool = true;
+
+@cfg(feature = "std")
+const PARLANCE_STD_COMPAT_ENABLED: bool = true;
+
+@cfg(feature = "bytemuck")
+const PARLANCE_BYTEMUCK_ENABLED: bool = true;
 
 // ============================================================================
 // Internal ASCII / string helper utilities
@@ -105,6 +131,7 @@ fn parseF32Strict(s: string): f32? {
 // ============================================================================
 
 /// A half-open byte range `(start, end)` within a parsed source string.
+@[Copy, Clone, PartialEq, Eq, Hash, Debug, Default]
 pub struct ParseByteSpan {
     /// Inclusive start byte offset.
     start: usize = 0;
@@ -127,6 +154,7 @@ pub struct ParseByteSpan {
 // ============================================================================
 
 /// A 4-byte OpenType tag (for example `wght`, `liga`).
+@[Copy, Clone, PartialEq, Eq, Comparable, Hash, Debug, Default]
 pub struct ParlanceTag {
     raw: [4]u8 = [0, 0, 0, 0];
 
@@ -194,9 +222,175 @@ pub struct ParlanceTag {
         if (a > b) return 1;
         return 0;
     }
+
+    // --- Standard OpenType Variation Axis Tags ---
+
+    /// Weight variation axis (`wght`).
+    pub const WGHT: ParlanceTag = ParlanceTag.fromBytes(['w', 'g', 'h', 't']);
+    /// Width variation axis (`wdth`).
+    pub const WDTH: ParlanceTag = ParlanceTag.fromBytes(['w', 'd', 't', 'h']);
+    /// Italic variation axis (`ital`).
+    pub const ITAL: ParlanceTag = ParlanceTag.fromBytes(['i', 't', 'a', 'l']);
+    /// Slant variation axis (`slnt`).
+    pub const SLNT: ParlanceTag = ParlanceTag.fromBytes(['s', 'l', 'n', 't']);
+    /// Optical size variation axis (`opsz`).
+    pub const OPSZ: ParlanceTag = ParlanceTag.fromBytes(['o', 'p', 's', 'z']);
+    /// Grade variation axis (`GRAD`).
+    pub const GRAD: ParlanceTag = ParlanceTag.fromBytes(['G', 'R', 'A', 'D']);
+
+    // --- Standard OpenType Layout Feature Tags ---
+
+    /// Standard ligatures (`liga`).
+    pub const LIGA: ParlanceTag = ParlanceTag.fromBytes(['l', 'i', 'g', 'a']);
+    /// Discretionary ligatures (`dlig`).
+    pub const DLIG: ParlanceTag = ParlanceTag.fromBytes(['d', 'l', 'i', 'g']);
+    /// Contextual ligatures (`clig`).
+    pub const CLIG: ParlanceTag = ParlanceTag.fromBytes(['c', 'l', 'i', 'g']);
+    /// Historical ligatures (`hlig`).
+    pub const HLIG: ParlanceTag = ParlanceTag.fromBytes(['h', 'l', 'i', 'g']);
+    /// Required ligatures (`rlig`).
+    pub const RLIG: ParlanceTag = ParlanceTag.fromBytes(['r', 'l', 'i', 'g']);
+    /// Contextual alternates (`calt`).
+    pub const CALT: ParlanceTag = ParlanceTag.fromBytes(['c', 'a', 'l', 't']);
+    /// Access all alternates (`aalt`).
+    pub const AALT: ParlanceTag = ParlanceTag.fromBytes(['a', 'a', 'l', 't']);
+    /// Kerning (`kern`).
+    pub const KERN: ParlanceTag = ParlanceTag.fromBytes(['k', 'e', 'r', 'n']);
+    /// Small capitals (`smcp`).
+    pub const SMCP: ParlanceTag = ParlanceTag.fromBytes(['s', 'm', 'c', 'p']);
+    /// Small capitals from capitals (`c2sc`).
+    pub const C2SC: ParlanceTag = ParlanceTag.fromBytes(['c', '2', 's', 'c']);
+    /// Petite capitals (`pcap`).
+    pub const PCAP: ParlanceTag = ParlanceTag.fromBytes(['p', 'c', 'a', 'p']);
+    /// Oldstyle figures (`onum`).
+    pub const ONUM: ParlanceTag = ParlanceTag.fromBytes(['o', 'n', 'u', 'm']);
+    /// Lining figures (`lnum`).
+    pub const LNUM: ParlanceTag = ParlanceTag.fromBytes(['l', 'n', 'u', 'm']);
+    /// Tabular figures (`tnum`).
+    pub const TNUM: ParlanceTag = ParlanceTag.fromBytes(['t', 'n', 'u', 'm']);
+    /// Proportional figures (`pnum`).
+    pub const PNUM: ParlanceTag = ParlanceTag.fromBytes(['p', 'n', 'u', 'm']);
+    /// Fractions (`frac`).
+    pub const FRAC: ParlanceTag = ParlanceTag.fromBytes(['f', 'r', 'a', 'c']);
+    /// Alternative fractions (`afrc`).
+    pub const AFRC: ParlanceTag = ParlanceTag.fromBytes(['a', 'f', 'r', 'c']);
+    /// Slashed zero (`zero`).
+    pub const ZERO: ParlanceTag = ParlanceTag.fromBytes(['z', 'e', 'r', 'o']);
+    /// Superscript (`sups`).
+    pub const SUPS: ParlanceTag = ParlanceTag.fromBytes(['s', 'u', 'p', 's']);
+    /// Subscript (`subs`).
+    pub const SUBS: ParlanceTag = ParlanceTag.fromBytes(['s', 'u', 'b', 's']);
+    /// Ordinals (`ordn`).
+    pub const ORDN: ParlanceTag = ParlanceTag.fromBytes(['o', 'r', 'd', 'n']);
+    /// Swash (`swsh`).
+    pub const SWSH: ParlanceTag = ParlanceTag.fromBytes(['s', 'w', 's', 'h']);
+    /// Contextual swash (`cswh`).
+    pub const CSWH: ParlanceTag = ParlanceTag.fromBytes(['c', 's', 'w', 'h']);
+    /// Stylistic alternates (`salt`).
+    pub const SALT: ParlanceTag = ParlanceTag.fromBytes(['s', 'a', 'l', 't']);
+    /// Localized forms (`locl`).
+    pub const LOCL: ParlanceTag = ParlanceTag.fromBytes(['l', 'o', 'c', 'l']);
+    /// Mark positioning (`mark`).
+    pub const MARK: ParlanceTag = ParlanceTag.fromBytes(['m', 'a', 'r', 'k']);
+    /// Mark-to-mark positioning (`mkmk`).
+    pub const MKMK: ParlanceTag = ParlanceTag.fromBytes(['m', 'k', 'm', 'k']);
+    /// Vertical writing (`vert`).
+    pub const VERT: ParlanceTag = ParlanceTag.fromBytes(['v', 'e', 'r', 't']);
+    /// Vertical alternates and rotation (`vrt2`).
+    pub const VRT2: ParlanceTag = ParlanceTag.fromBytes(['v', 'r', 't', '2']);
+    /// Vertical kerning (`vkrn`).
+    pub const VKRN: ParlanceTag = ParlanceTag.fromBytes(['v', 'k', 'r', 'n']);
+    /// Case-sensitive forms (`case`).
+    pub const CASE: ParlanceTag = ParlanceTag.fromBytes(['c', 'a', 's', 'e']);
+    /// Capital spacing (`cpsp`).
+    pub const CPSP: ParlanceTag = ParlanceTag.fromBytes(['c', 'p', 's', 'p']);
+    /// Historical forms (`hist`).
+    pub const HIST: ParlanceTag = ParlanceTag.fromBytes(['h', 'i', 's', 't']);
+    /// Titling (`titl`).
+    pub const TITL: ParlanceTag = ParlanceTag.fromBytes(['t', 'i', 't', 'l']);
+    /// Stylistic set 01 (`ss01`).
+    pub const SS01: ParlanceTag = ParlanceTag.fromBytes(['s', 's', '0', '1']);
+    /// Stylistic set 02 (`ss02`).
+    pub const SS02: ParlanceTag = ParlanceTag.fromBytes(['s', 's', '0', '2']);
+    /// Stylistic set 03 (`ss03`).
+    pub const SS03: ParlanceTag = ParlanceTag.fromBytes(['s', 's', '0', '3']);
+    /// Stylistic set 04 (`ss04`).
+    pub const SS04: ParlanceTag = ParlanceTag.fromBytes(['s', 's', '0', '4']);
+    /// Stylistic set 05 (`ss05`).
+    pub const SS05: ParlanceTag = ParlanceTag.fromBytes(['s', 's', '0', '5']);
+    /// Stylistic set 06 (`ss06`).
+    pub const SS06: ParlanceTag = ParlanceTag.fromBytes(['s', 's', '0', '6']);
+    /// Stylistic set 07 (`ss07`).
+    pub const SS07: ParlanceTag = ParlanceTag.fromBytes(['s', 's', '0', '7']);
+    /// Stylistic set 08 (`ss08`).
+    pub const SS08: ParlanceTag = ParlanceTag.fromBytes(['s', 's', '0', '8']);
+    /// Stylistic set 09 (`ss09`).
+    pub const SS09: ParlanceTag = ParlanceTag.fromBytes(['s', 's', '0', '9']);
+    /// Stylistic set 10 (`ss10`).
+    pub const SS10: ParlanceTag = ParlanceTag.fromBytes(['s', 's', '1', '0']);
+    /// Stylistic set 11 (`ss11`).
+    pub const SS11: ParlanceTag = ParlanceTag.fromBytes(['s', 's', '1', '1']);
+    /// Stylistic set 12 (`ss12`).
+    pub const SS12: ParlanceTag = ParlanceTag.fromBytes(['s', 's', '1', '2']);
+    /// Stylistic set 13 (`ss13`).
+    pub const SS13: ParlanceTag = ParlanceTag.fromBytes(['s', 's', '1', '3']);
+    /// Stylistic set 14 (`ss14`).
+    pub const SS14: ParlanceTag = ParlanceTag.fromBytes(['s', 's', '1', '4']);
+    /// Stylistic set 15 (`ss15`).
+    pub const SS15: ParlanceTag = ParlanceTag.fromBytes(['s', 's', '1', '5']);
+    /// Stylistic set 16 (`ss16`).
+    pub const SS16: ParlanceTag = ParlanceTag.fromBytes(['s', 's', '1', '6']);
+    /// Stylistic set 17 (`ss17`).
+    pub const SS17: ParlanceTag = ParlanceTag.fromBytes(['s', 's', '1', '7']);
+    /// Stylistic set 18 (`ss18`).
+    pub const SS18: ParlanceTag = ParlanceTag.fromBytes(['s', 's', '1', '8']);
+    /// Stylistic set 19 (`ss19`).
+    pub const SS19: ParlanceTag = ParlanceTag.fromBytes(['s', 's', '1', '9']);
+    /// Stylistic set 20 (`ss20`).
+    pub const SS20: ParlanceTag = ParlanceTag.fromBytes(['s', 's', '2', '0']);
+
+    /// Returns `true` if all 4 bytes of this tag are printable ASCII (`0x20..=0x7E`).
+    pub fn isValidAscii(): bool {
+        let i: usize = 0;
+        while (i < 4) : (i += 1) {
+            const b = _.raw[i];
+            if (b < 0x20 or b > 0x7E) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /// Returns `true` if this tag is one of the five CSS Fonts 4 registered variation axes
+    /// (`wght`, `wdth`, `ital`, `slnt`, `opsz`).
+    pub fn isRegisteredVariationAxis(): bool {
+        return _.eql(WGHT)
+            or _.eql(WDTH)
+            or _.eql(ITAL)
+            or _.eql(SLNT)
+            or _.eql(OPSZ);
+    }
+
+    /// Formats this 4-byte OpenType tag into `buf` (requires at least 4 bytes).
+    pub fn formatTag(buf: []u8): []const u8 {
+        if (buf.len < 4) {
+            return "";
+        }
+        buf[0] = _.raw[0];
+        buf[1] = _.raw[1];
+        buf[2] = _.raw[2];
+        buf[3] = _.raw[3];
+        return buf[0..4];
+    }
+
+    /// Returns the raw byte representation matching `bytemuck::bytes_of`.
+    pub fn toRawBytes(): [4]u8 {
+        return _.raw;
+    }
 }
 
 /// Kinds of errors that can occur when parsing OpenType settings source strings.
+@[Copy, Clone, PartialEq, Eq, Hash, Debug, Default]
 pub enum ParseSettingsErrorKind: u8 {
     /// The source string does not conform to the supported syntax.
     InvalidSyntax,
@@ -207,6 +401,7 @@ pub enum ParseSettingsErrorKind: u8 {
 }
 
 /// Error returned when parsing OpenType settings source strings.
+@[Copy, Clone, PartialEq, Eq, Debug, Default]
 pub struct ParseSettingsError {
     error_kind: ParseSettingsErrorKind = .InvalidSyntax;
     at: usize = 0;
@@ -256,6 +451,7 @@ pub struct ParseSettingsError {
 }
 
 /// OpenType font feature setting (tag + `u16` value).
+@[Copy, Clone, PartialEq, Eq, Hash, Debug, Default]
 pub struct ParlanceFontFeature {
     /// The OpenType tag for this setting.
     tag: ParlanceTag = ParlanceTag{};
@@ -296,6 +492,7 @@ pub struct ParlanceFontFeature {
 }
 
 /// Result of parsing a single `u16` feature value.
+@[Copy, Clone, PartialEq, Eq, Debug]
 enum FeatureValueParseResult {
     Ok: u16,
     Err: ParseSettingsErrorKind,
@@ -330,6 +527,7 @@ fn parseU16FeatureValue(value_str: string): FeatureValueParseResult {
 }
 
 /// OpenType font variation setting (tag + `f32` value).
+@[Copy, Clone, PartialEq, Debug, Default]
 pub struct ParlanceFontVariation {
     /// The OpenType tag for this setting.
     tag: ParlanceTag = ParlanceTag{};
@@ -367,6 +565,7 @@ pub struct ParlanceFontVariation {
 }
 
 /// A parsed `(tag, value_str, value_at)` token from a CSS OpenType settings list.
+@[Copy, Clone, PartialEq, Eq, Debug]
 pub struct SettingsCssToken {
     /// Parsed 4-byte OpenType tag.
     tag: ParlanceTag = ParlanceTag{};
@@ -377,12 +576,14 @@ pub struct SettingsCssToken {
 }
 
 /// Outcome of a single step of `SettingsCssListParser`.
+@[Copy, Clone, PartialEq, Eq, Debug]
 pub enum SettingsCssTokenResult {
     Ok: SettingsCssToken,
     Err: ParseSettingsError,
 }
 
 /// Low-level iterator over comma-separated OpenType CSS setting entries (`"tag" value`).
+@[Copy, Clone, Debug]
 pub struct SettingsCssListParser {
     source: string = "";
     pos: usize = 0;
@@ -487,12 +688,14 @@ pub struct SettingsCssListParser {
 }
 
 /// Outcome of a single step of `FontFeatureCssListParser`.
+@[Copy, Clone, PartialEq, Eq, Debug]
 pub enum FontFeatureCssResult {
     Ok: ParlanceFontFeature,
     Err: ParseSettingsError,
 }
 
 /// Iterator over comma-separated CSS `font-feature-settings` entries.
+@[Copy, Clone, Debug]
 pub struct FontFeatureCssListParser {
     inner: SettingsCssListParser = SettingsCssListParser{};
 
@@ -516,12 +719,14 @@ pub struct FontFeatureCssListParser {
 }
 
 /// Outcome of a single step of `FontVariationCssListParser`.
+@[Copy, Clone, PartialEq, Debug]
 pub enum FontVariationCssResult {
     Ok: ParlanceFontVariation,
     Err: ParseSettingsError,
 }
 
 /// Iterator over comma-separated CSS `font-variation-settings` entries.
+@[Copy, Clone, Debug]
 pub struct FontVariationCssListParser {
     inner: SettingsCssListParser = SettingsCssListParser{};
 
@@ -553,6 +758,7 @@ pub struct FontVariationCssListParser {
 // ============================================================================
 
 /// An error returned from parsing a `ParlanceScript`.
+@[Copy, Clone, PartialEq, Eq, Hash, Debug, Default]
 pub enum ParseScriptError: u8 {
     /// The input was not exactly four bytes.
     InvalidLength,
@@ -569,6 +775,7 @@ pub enum ParseScriptError: u8 {
 }
 
 /// Result of parsing a `ParlanceScript`.
+@[Copy, Clone, PartialEq, Eq, Debug]
 pub enum ParseScriptResult {
     Ok: ParlanceScript,
     Err: ParseScriptError,
@@ -577,6 +784,7 @@ pub enum ParseScriptResult {
 /// An ISO 15924 script identifier (four ASCII letters).
 ///
 /// This type stores the canonical `Titlecase` form (e.g. `Latn`, `Cyrl`).
+@[Copy, Clone, PartialEq, Eq, Comparable, Hash, Debug, Default]
 pub struct ParlanceScript {
     raw: [4]u8 = ['Z', 'z', 'z', 'z'];
 
@@ -623,6 +831,254 @@ pub struct ParlanceScript {
     pub const MYANMAR: ParlanceScript = ParlanceScript.fromBytes(['M', 'y', 'm', 'r']);
     pub const KHMER: ParlanceScript = ParlanceScript.fromBytes(['K', 'h', 'm', 'r']);
     pub const GEORGIAN: ParlanceScript = ParlanceScript.fromBytes(['G', 'e', 'o', 'r']);
+    /// Unified Canadian Aboriginal Syllabics (`Cans`).
+    pub const CANADIAN_ABORIGINAL: ParlanceScript = ParlanceScript.fromBytes(['C', 'a', 'n', 's']);
+    /// Ogham script (`Ogam`).
+    pub const OGHAM: ParlanceScript = ParlanceScript.fromBytes(['O', 'g', 'a', 'm']);
+    /// Runic script (`Runr`).
+    pub const RUNIC: ParlanceScript = ParlanceScript.fromBytes(['R', 'u', 'n', 'r']);
+    /// Oriya / Odia script (`Orya`).
+    pub const ORIYA: ParlanceScript = ParlanceScript.fromBytes(['O', 'r', 'y', 'a']);
+    /// Tagalog script (`Tglg`).
+    pub const TAGALOG: ParlanceScript = ParlanceScript.fromBytes(['T', 'g', 'l', 'g']);
+    /// Hanunoo script (`Hano`).
+    pub const HANUNOO: ParlanceScript = ParlanceScript.fromBytes(['H', 'a', 'n', 'o']);
+    /// Buhid script (`Buhd`).
+    pub const BUHID: ParlanceScript = ParlanceScript.fromBytes(['B', 'u', 'h', 'd']);
+    /// Tagbanwa script (`Tagb`).
+    pub const TAGBANWA: ParlanceScript = ParlanceScript.fromBytes(['T', 'a', 'g', 'b']);
+    /// Limbu script (`Limb`).
+    pub const LIMBU: ParlanceScript = ParlanceScript.fromBytes(['L', 'i', 'm', 'b']);
+    /// Tai Le script (`Tale`).
+    pub const TAI_LE: ParlanceScript = ParlanceScript.fromBytes(['T', 'a', 'l', 'e']);
+    /// Linear B script (`Linb`).
+    pub const LINEAR_B: ParlanceScript = ParlanceScript.fromBytes(['L', 'i', 'n', 'b']);
+    /// Ugaritic script (`Ugar`).
+    pub const UGARITIC: ParlanceScript = ParlanceScript.fromBytes(['U', 'g', 'a', 'r']);
+    /// Shavian script (`Shaw`).
+    pub const SHAVIAN: ParlanceScript = ParlanceScript.fromBytes(['S', 'h', 'a', 'w']);
+    /// Osmanya script (`Osma`).
+    pub const OSMANYA: ParlanceScript = ParlanceScript.fromBytes(['O', 's', 'm', 'a']);
+    /// Cypriot syllabary (`Cprt`).
+    pub const CYPRIOT: ParlanceScript = ParlanceScript.fromBytes(['C', 'p', 'r', 't']);
+    /// Braille script (`Brai`).
+    pub const BRAILLE: ParlanceScript = ParlanceScript.fromBytes(['B', 'r', 'a', 'i']);
+    /// Buginese script (`Bugi`).
+    pub const BUGINESE: ParlanceScript = ParlanceScript.fromBytes(['B', 'u', 'g', 'i']);
+    /// Coptic script (`Copt`).
+    pub const COPTIC: ParlanceScript = ParlanceScript.fromBytes(['C', 'o', 'p', 't']);
+    /// New Tai Lue script (`Talu`).
+    pub const NEW_TAI_LUE: ParlanceScript = ParlanceScript.fromBytes(['T', 'a', 'l', 'u']);
+    /// Glagolitic script (`Glag`).
+    pub const GLAGOLITIC: ParlanceScript = ParlanceScript.fromBytes(['G', 'l', 'a', 'g']);
+    /// Tifinagh script (`Tfng`).
+    pub const TIFINAGH: ParlanceScript = ParlanceScript.fromBytes(['T', 'f', 'n', 'g']);
+    /// Syloti Nagri script (`Sylo`).
+    pub const SYLOTI_NAGRI: ParlanceScript = ParlanceScript.fromBytes(['S', 'y', 'l', 'o']);
+    /// Old Persian script (`Xpeo`).
+    pub const OLD_PERSIAN: ParlanceScript = ParlanceScript.fromBytes(['X', 'p', 'e', 'o']);
+    /// Kharoshthi script (`Khar`).
+    pub const KHAROSHTHI: ParlanceScript = ParlanceScript.fromBytes(['K', 'h', 'a', 'r']);
+    /// Balinese script (`Bali`).
+    pub const BALINESE: ParlanceScript = ParlanceScript.fromBytes(['B', 'a', 'l', 'i']);
+    /// Cuneiform script (`Xsux`).
+    pub const CUNEIFORM: ParlanceScript = ParlanceScript.fromBytes(['X', 's', 'u', 'x']);
+    /// Phoenician script (`Phnx`).
+    pub const PHOENICIAN: ParlanceScript = ParlanceScript.fromBytes(['P', 'h', 'n', 'x']);
+    /// Sundanese script (`Sund`).
+    pub const SUNDANESE: ParlanceScript = ParlanceScript.fromBytes(['S', 'u', 'n', 'd']);
+    /// Lepcha script (`Lepc`).
+    pub const LEPCHA: ParlanceScript = ParlanceScript.fromBytes(['L', 'e', 'p', 'c']);
+    /// Ol Chiki script (`Olck`).
+    pub const OL_CHIKI: ParlanceScript = ParlanceScript.fromBytes(['O', 'l', 'c', 'k']);
+    /// Vai script (`Vaii`).
+    pub const VAI: ParlanceScript = ParlanceScript.fromBytes(['V', 'a', 'i', 'i']);
+    /// Saurashtra script (`Saur`).
+    pub const SAURASHTRA: ParlanceScript = ParlanceScript.fromBytes(['S', 'a', 'u', 'r']);
+    /// Kayah Li script (`Kali`).
+    pub const KAYAH_LI: ParlanceScript = ParlanceScript.fromBytes(['K', 'a', 'l', 'i']);
+    /// Rejang script (`Rjng`).
+    pub const REJANG: ParlanceScript = ParlanceScript.fromBytes(['R', 'j', 'n', 'g']);
+    /// Lycian script (`Lyci`).
+    pub const LYCIAN: ParlanceScript = ParlanceScript.fromBytes(['L', 'y', 'c', 'i']);
+    /// Carian script (`Cari`).
+    pub const CARIAN: ParlanceScript = ParlanceScript.fromBytes(['C', 'a', 'r', 'i']);
+    /// Lydian script (`Lydi`).
+    pub const LYDIAN: ParlanceScript = ParlanceScript.fromBytes(['L', 'y', 'd', 'i']);
+    /// Cham script (`Cham`).
+    pub const CHAM: ParlanceScript = ParlanceScript.fromBytes(['C', 'h', 'a', 'm']);
+    /// Tai Tham script (`Lana`).
+    pub const TAI_THAM: ParlanceScript = ParlanceScript.fromBytes(['L', 'a', 'n', 'a']);
+    /// Tai Viet script (`Tavt`).
+    pub const TAI_VIET: ParlanceScript = ParlanceScript.fromBytes(['T', 'a', 'v', 't']);
+    /// Avestan script (`Avst`).
+    pub const AVESTAN: ParlanceScript = ParlanceScript.fromBytes(['A', 'v', 's', 't']);
+    /// Egyptian Hieroglyphs (`Egyp`).
+    pub const EGYPTIAN_HIEROGLYPHS: ParlanceScript = ParlanceScript.fromBytes(['E', 'g', 'y', 'p']);
+    /// Samaritan script (`Samr`).
+    pub const SAMARITAN: ParlanceScript = ParlanceScript.fromBytes(['S', 'a', 'm', 'r']);
+    /// Lisu script (`Lisu`).
+    pub const LISU: ParlanceScript = ParlanceScript.fromBytes(['L', 'i', 's', 'u']);
+    /// Bamum script (`Bamu`).
+    pub const BAMUM: ParlanceScript = ParlanceScript.fromBytes(['B', 'a', 'm', 'u']);
+    /// Javanese script (`Java`).
+    pub const JAVANESE: ParlanceScript = ParlanceScript.fromBytes(['J', 'a', 'v', 'a']);
+    /// Meetei Mayek script (`Mtei`).
+    pub const MEETEI_MAYEK: ParlanceScript = ParlanceScript.fromBytes(['M', 't', 'e', 'i']);
+    /// Imperial Aramaic script (`Armi`).
+    pub const IMPERIAL_ARAMAIC: ParlanceScript = ParlanceScript.fromBytes(['A', 'r', 'm', 'i']);
+    /// Old South Arabian script (`Sarb`).
+    pub const OLD_SOUTH_ARABIAN: ParlanceScript = ParlanceScript.fromBytes(['S', 'a', 'r', 'b']);
+    /// Inscriptional Parthian script (`Prti`).
+    pub const INSCRIPTIONAL_PARTHIAN: ParlanceScript = ParlanceScript.fromBytes(['P', 'r', 't', 'i']);
+    /// Inscriptional Pahlavi script (`Phli`).
+    pub const INSCRIPTIONAL_PAHLAVI: ParlanceScript = ParlanceScript.fromBytes(['P', 'h', 'l', 'i']);
+    /// Old Turkic script (`Orkh`).
+    pub const OLD_TURKIC: ParlanceScript = ParlanceScript.fromBytes(['O', 'r', 'k', 'h']);
+    /// Kaithi script (`Kthi`).
+    pub const KAITHI: ParlanceScript = ParlanceScript.fromBytes(['K', 't', 'h', 'i']);
+    /// Batak script (`Batk`).
+    pub const BATAK: ParlanceScript = ParlanceScript.fromBytes(['B', 'a', 't', 'k']);
+    /// Brahmi script (`Brah`).
+    pub const BRAHMI: ParlanceScript = ParlanceScript.fromBytes(['B', 'r', 'a', 'h']);
+    /// Chakma script (`Cakm`).
+    pub const CHAKMA: ParlanceScript = ParlanceScript.fromBytes(['C', 'a', 'k', 'm']);
+    /// Meroitic Cursive script (`Merc`).
+    pub const MEROITIC_CURSIVE: ParlanceScript = ParlanceScript.fromBytes(['M', 'e', 'r', 'c']);
+    /// Meroitic Hieroglyphs (`Mero`).
+    pub const MEROITIC_HIEROGLYPHS: ParlanceScript = ParlanceScript.fromBytes(['M', 'e', 'r', 'o']);
+    /// Miao script (`Plrd`).
+    pub const MIAO: ParlanceScript = ParlanceScript.fromBytes(['P', 'l', 'r', 'd']);
+    /// Sharada script (`Shrd`).
+    pub const SHARADA: ParlanceScript = ParlanceScript.fromBytes(['S', 'h', 'r', 'd']);
+    /// Sora Sompeng script (`Sora`).
+    pub const SORA_SOMPENG: ParlanceScript = ParlanceScript.fromBytes(['S', 'o', 'r', 'a']);
+    /// Takri script (`Takr`).
+    pub const TAKRI: ParlanceScript = ParlanceScript.fromBytes(['T', 'a', 'k', 'r']);
+    /// Caucasian Albanian script (`Aghb`).
+    pub const CAUCASIAN_ALBANIAN: ParlanceScript = ParlanceScript.fromBytes(['A', 'g', 'h', 'b']);
+    /// Bassa Vah script (`Bass`).
+    pub const BASSA_VAH: ParlanceScript = ParlanceScript.fromBytes(['B', 'a', 's', 's']);
+    /// Duployan shorthand (`Dupl`).
+    pub const DUPLOYAN: ParlanceScript = ParlanceScript.fromBytes(['D', 'u', 'p', 'l']);
+    /// Elbasan script (`Elba`).
+    pub const ELBASAN: ParlanceScript = ParlanceScript.fromBytes(['E', 'l', 'b', 'a']);
+    /// Grantha script (`Gran`).
+    pub const GRANTHA: ParlanceScript = ParlanceScript.fromBytes(['G', 'r', 'a', 'n']);
+    /// Pahawh Hmong script (`Hmng`).
+    pub const PAHAWH_HMONG: ParlanceScript = ParlanceScript.fromBytes(['H', 'm', 'n', 'g']);
+    /// Khojki script (`Khoj`).
+    pub const KHOJKI: ParlanceScript = ParlanceScript.fromBytes(['K', 'h', 'o', 'j']);
+    /// Linear A script (`Lina`).
+    pub const LINEAR_A: ParlanceScript = ParlanceScript.fromBytes(['L', 'i', 'n', 'a']);
+    /// Mahajani script (`Mahj`).
+    pub const MAHAJANI: ParlanceScript = ParlanceScript.fromBytes(['M', 'a', 'h', 'j']);
+    /// Manichaean script (`Mani`).
+    pub const MANICHAEAN: ParlanceScript = ParlanceScript.fromBytes(['M', 'a', 'n', 'i']);
+    /// Mende Kikakui script (`Mend`).
+    pub const MENDE_KIKAKUI: ParlanceScript = ParlanceScript.fromBytes(['M', 'e', 'n', 'd']);
+    /// Modi script (`Modi`).
+    pub const MODI: ParlanceScript = ParlanceScript.fromBytes(['M', 'o', 'd', 'i']);
+    /// Mro script (`Mroo`).
+    pub const MRO: ParlanceScript = ParlanceScript.fromBytes(['M', 'r', 'o', 'o']);
+    /// Old North Arabian script (`Narb`).
+    pub const OLD_NORTH_ARABIAN: ParlanceScript = ParlanceScript.fromBytes(['N', 'a', 'r', 'b']);
+    /// Nabataean script (`Nbat`).
+    pub const NABATAEAN: ParlanceScript = ParlanceScript.fromBytes(['N', 'b', 'a', 't']);
+    /// Palmyrene script (`Palm`).
+    pub const PALMYRENE: ParlanceScript = ParlanceScript.fromBytes(['P', 'a', 'l', 'm']);
+    /// Pau Cin Hau script (`Pauc`).
+    pub const PAU_CIN_HAU: ParlanceScript = ParlanceScript.fromBytes(['P', 'a', 'u', 'c']);
+    /// Old Permic script (`Perm`).
+    pub const OLD_PERMIC: ParlanceScript = ParlanceScript.fromBytes(['P', 'e', 'r', 'm']);
+    /// Psalter Pahlavi script (`Phlp`).
+    pub const PSALTER_PAHLAVI: ParlanceScript = ParlanceScript.fromBytes(['P', 'h', 'l', 'p']);
+    /// Siddham script (`Sidd`).
+    pub const SIDDHAM: ParlanceScript = ParlanceScript.fromBytes(['S', 'i', 'd', 'd']);
+    /// Khudawadi script (`Sind`).
+    pub const KHUDAWADI: ParlanceScript = ParlanceScript.fromBytes(['S', 'i', 'n', 'd']);
+    /// Tirhuta script (`Tirh`).
+    pub const TIRHUTA: ParlanceScript = ParlanceScript.fromBytes(['T', 'i', 'r', 'h']);
+    /// Warang Citi script (`Wara`).
+    pub const WARANG_CITI: ParlanceScript = ParlanceScript.fromBytes(['W', 'a', 'r', 'a']);
+    /// Ahom script (`Ahom`).
+    pub const AHOM: ParlanceScript = ParlanceScript.fromBytes(['A', 'h', 'o', 'm']);
+    /// Anatolian Hieroglyphs (`Hluw`).
+    pub const ANATOLIAN_HIEROGLYPHS: ParlanceScript = ParlanceScript.fromBytes(['H', 'l', 'u', 'w']);
+    /// Hatran script (`Hatr`).
+    pub const HATRAN: ParlanceScript = ParlanceScript.fromBytes(['H', 'a', 't', 'r']);
+    /// Multani script (`Mult`).
+    pub const MULTANI: ParlanceScript = ParlanceScript.fromBytes(['M', 'u', 'l', 't']);
+    /// Old Hungarian script (`Hung`).
+    pub const OLD_HUNGARIAN: ParlanceScript = ParlanceScript.fromBytes(['H', 'u', 'n', 'g']);
+    /// Sutton SignWriting (`Sgnw`).
+    pub const SIGNWRITING: ParlanceScript = ParlanceScript.fromBytes(['S', 'g', 'n', 'w']);
+    /// Bhaiksuki script (`Bhks`).
+    pub const BHAIKSUKI: ParlanceScript = ParlanceScript.fromBytes(['B', 'h', 'k', 's']);
+    /// Marchen script (`Marc`).
+    pub const MARCHEN: ParlanceScript = ParlanceScript.fromBytes(['M', 'a', 'r', 'c']);
+    /// Newa script (`Newa`).
+    pub const NEWA: ParlanceScript = ParlanceScript.fromBytes(['N', 'e', 'w', 'a']);
+    /// Osage script (`Osge`).
+    pub const OSAGE: ParlanceScript = ParlanceScript.fromBytes(['O', 's', 'g', 'e']);
+    /// Tangut script (`Tang`).
+    pub const TANGUT: ParlanceScript = ParlanceScript.fromBytes(['T', 'a', 'n', 'g']);
+    /// Masaram Gondi script (`Gonm`).
+    pub const MASARAM_GONDI: ParlanceScript = ParlanceScript.fromBytes(['G', 'o', 'n', 'm']);
+    /// Nushu script (`Nshu`).
+    pub const NUSHU: ParlanceScript = ParlanceScript.fromBytes(['N', 's', 'h', 'u']);
+    /// Soyombo script (`Soyo`).
+    pub const SOYOMBO: ParlanceScript = ParlanceScript.fromBytes(['S', 'o', 'y', 'o']);
+    /// Zanabazar Square script (`Zanb`).
+    pub const ZANABAZAR_SQUARE: ParlanceScript = ParlanceScript.fromBytes(['Z', 'a', 'n', 'b']);
+    /// Dogra script (`Dogr`).
+    pub const DOGRA: ParlanceScript = ParlanceScript.fromBytes(['D', 'o', 'g', 'r']);
+    /// Gunjala Gondi script (`Gong`).
+    pub const GUNJALA_GONDI: ParlanceScript = ParlanceScript.fromBytes(['G', 'o', 'n', 'g']);
+    /// Makasar script (`Maka`).
+    pub const MAKASAR: ParlanceScript = ParlanceScript.fromBytes(['M', 'a', 'k', 'a']);
+    /// Medefaidrin script (`Medf`).
+    pub const MEDEFAIDRIN: ParlanceScript = ParlanceScript.fromBytes(['M', 'e', 'd', 'f']);
+    /// Old Sogdian script (`Sogo`).
+    pub const OLD_SOGDIAN: ParlanceScript = ParlanceScript.fromBytes(['S', 'o', 'g', 'o']);
+    /// Sogdian script (`Sogd`).
+    pub const SOGDIAN: ParlanceScript = ParlanceScript.fromBytes(['S', 'o', 'g', 'd']);
+    /// Elymaic script (`Elym`).
+    pub const ELYMAIC: ParlanceScript = ParlanceScript.fromBytes(['E', 'l', 'y', 'm']);
+    /// Nandinagari script (`Nand`).
+    pub const NANDINAGARI: ParlanceScript = ParlanceScript.fromBytes(['N', 'a', 'n', 'd']);
+    /// Nyiakeng Puachue Hmong script (`Hmnp`).
+    pub const NYIAKENG_PUACHUE_HMONG: ParlanceScript = ParlanceScript.fromBytes(['H', 'm', 'n', 'p']);
+    /// Wancho script (`Wcho`).
+    pub const WANCHO: ParlanceScript = ParlanceScript.fromBytes(['W', 'c', 'h', 'o']);
+    /// Chorasmian script (`Chrs`).
+    pub const CHORASMIAN: ParlanceScript = ParlanceScript.fromBytes(['C', 'h', 'r', 's']);
+    /// Dives Akuru script (`Diak`).
+    pub const DIVES_AKURU: ParlanceScript = ParlanceScript.fromBytes(['D', 'i', 'a', 'k']);
+    /// Khitan Small Script (`Kits`).
+    pub const KHITAN_SMALL_SCRIPT: ParlanceScript = ParlanceScript.fromBytes(['K', 'i', 't', 's']);
+    /// Yezidi script (`Yezi`).
+    pub const YEZIDI: ParlanceScript = ParlanceScript.fromBytes(['Y', 'e', 'z', 'i']);
+    /// Cypro-Minoan script (`Cpmn`).
+    pub const CYPRO_MINOAN: ParlanceScript = ParlanceScript.fromBytes(['C', 'p', 'm', 'n']);
+    /// Old Uyghur script (`Ougr`).
+    pub const OLD_UYGHUR: ParlanceScript = ParlanceScript.fromBytes(['O', 'u', 'g', 'r']);
+    /// Tangsa script (`Tnsa`).
+    pub const TANGSA: ParlanceScript = ParlanceScript.fromBytes(['T', 'n', 's', 'a']);
+    /// Toto script (`Toto`).
+    pub const TOTO: ParlanceScript = ParlanceScript.fromBytes(['T', 'o', 't', 'o']);
+    /// Vithkuqi script (`Vith`).
+    pub const VITHKUQI: ParlanceScript = ParlanceScript.fromBytes(['V', 'i', 't', 'h']);
+    /// Kawi script (`Kawi`).
+    pub const KAWI: ParlanceScript = ParlanceScript.fromBytes(['K', 'a', 'w', 'i']);
+    /// Nag Mundari script (`Nagm`).
+    pub const NAG_MUNDARI: ParlanceScript = ParlanceScript.fromBytes(['N', 'a', 'g', 'm']);
+    /// Gothic script (`Goth`).
+    pub const GOTHIC: ParlanceScript = ParlanceScript.fromBytes(['G', 'o', 't', 'h']);
+    /// Deseret script (`Dsrt`).
+    pub const DESERET: ParlanceScript = ParlanceScript.fromBytes(['D', 's', 'r', 't']);
+    /// Old Italic script (`Ital`).
+    pub const OLD_ITALIC: ParlanceScript = ParlanceScript.fromBytes(['I', 't', 'a', 'l']);
     pub const ARMENIAN: ParlanceScript = ParlanceScript.fromBytes(['A', 'r', 'm', 'n']);
     pub const ETHIOPIC: ParlanceScript = ParlanceScript.fromBytes(['E', 't', 'h', 'i']);
     pub const CHEROKEE: ParlanceScript = ParlanceScript.fromBytes(['C', 'h', 'e', 'r']);
@@ -741,6 +1197,83 @@ pub struct ParlanceScript {
             or eqBytes(s, "Hang")
             or eqBytes(s, "Bopo");
     }
+
+    /// Returns `true` if this script is `Common` (`Zyyy`), `Inherited` (`Zinh`), or `Unknown` (`Zzzz`).
+    pub fn isSpecial(): bool {
+        const s = _.raw[0..4];
+        return eqBytes(s, "Zyyy") or eqBytes(s, "Zinh") or eqBytes(s, "Zzzz");
+    }
+
+    /// Returns `true` if this script is an East Asian CJK script.
+    pub fn isEastAsian(): bool {
+        const s = _.raw[0..4];
+        return eqBytes(s, "Hani")
+            or eqBytes(s, "Hans")
+            or eqBytes(s, "Hant")
+            or eqBytes(s, "Hira")
+            or eqBytes(s, "Kana")
+            or eqBytes(s, "Hang")
+            or eqBytes(s, "Bopo");
+    }
+
+    /// Returns `true` if this script belongs to the Brahmic / Indic shaping family.
+    pub fn isIndic(): bool {
+        const s = _.raw[0..4];
+        return eqBytes(s, "Deva")
+            or eqBytes(s, "Beng")
+            or eqBytes(s, "Guru")
+            or eqBytes(s, "Gujr")
+            or eqBytes(s, "Orya")
+            or eqBytes(s, "Taml")
+            or eqBytes(s, "Telu")
+            or eqBytes(s, "Knda")
+            or eqBytes(s, "Mlym")
+            or eqBytes(s, "Sinh");
+    }
+
+    /// Returns `true` if this script requires complex OpenType shaping (Indic, Arabic/cursive, SE Asian, Tibetan).
+    pub fn requiresComplexShaping(): bool {
+        const s = _.raw[0..4];
+        return _.isCursive()
+            or _.isIndic()
+            or eqBytes(s, "Thai")
+            or eqBytes(s, "Laoo")
+            or eqBytes(s, "Tibt")
+            or eqBytes(s, "Mymr")
+            or eqBytes(s, "Khmr")
+            or eqBytes(s, "Hebr")
+            or eqBytes(s, "Thaa");
+    }
+
+    /// Returns this script tag encoded as a big-endian `u32`.
+    pub fn asU32(): u32 {
+        return (@as(u32, _.raw[0]) << 24)
+            | (@as(u32, _.raw[1]) << 16)
+            | (@as(u32, _.raw[2]) << 8)
+            | @as(u32, _.raw[3]);
+    }
+
+    /// Creates a script from a big-endian `u32`.
+    pub static fn fromU32(value: u32): ParlanceScript {
+        return ParlanceScript.fromBytes([
+            @as(u8, @truncate((value >> 24) & 0xFF)),
+            @as(u8, @truncate((value >> 16) & 0xFF)),
+            @as(u8, @truncate((value >> 8) & 0xFF)),
+            @as(u8, @truncate(value & 0xFF)),
+        ]);
+    }
+
+    /// Writes the 4-byte canonical `Titlecase` script code into `buf`.
+    pub fn formatScript(buf: []u8): []const u8 {
+        if (buf.len < 4) {
+            return "";
+        }
+        buf[0] = _.raw[0];
+        buf[1] = _.raw[1];
+        buf[2] = _.raw[2];
+        buf[3] = _.raw[3];
+        return buf[0..4];
+    }
 }
 
 // ============================================================================
@@ -748,6 +1281,7 @@ pub struct ParlanceScript {
 // ============================================================================
 
 /// An error returned when parsing a `ParlanceLanguage` fails.
+@[Copy, Clone, PartialEq, Eq, Hash, Debug, Default]
 pub enum ParseLanguageError: u8 {
     /// The input did not contain a valid primary language subtag.
     InvalidLanguage,
@@ -770,6 +1304,7 @@ pub enum ParseLanguageError: u8 {
 }
 
 /// Pair of parsed `ParlanceLanguage` and unconsumed trailing remainder slice.
+@[Copy, Clone, PartialEq, Eq, Debug]
 pub struct ParlanceLanguagePrefix {
     /// Canonicalized `language[-Script][-REGION]` prefix.
     lang: ParlanceLanguage = ParlanceLanguage.UND;
@@ -778,12 +1313,14 @@ pub struct ParlanceLanguagePrefix {
 }
 
 /// Result of parsing a `ParlanceLanguage`.
+@[Copy, Clone, PartialEq, Eq, Debug]
 pub enum ParseLanguageResult {
     Ok: ParlanceLanguage,
     Err: ParseLanguageError,
 }
 
 /// Result of parsing a `ParlanceLanguage` prefix.
+@[Copy, Clone, PartialEq, Eq, Debug]
 pub enum ParseLanguagePrefixResult {
     Ok: ParlanceLanguagePrefix,
     Err: ParseLanguageError,
@@ -802,6 +1339,7 @@ pub enum ParseLanguagePrefixResult {
 /// Trailing subtags (variants, extensions, private use) are validated for basic structural
 /// conformance but discarded. Extended language subtags (`extlang`) are not supported and will
 /// error.
+@[Copy, Clone, PartialEq, Eq, Hash, Debug, Default]
 pub struct ParlanceLanguage {
     bytes: [12]u8 = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
     len: u8 = 0;
@@ -1112,6 +1650,7 @@ fn parseLanguagePrefixInternal(s: string): ParseLanguagePrefixResult {
     };
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Default]
 enum RemainderState: u8 {
     Base,
     Extension,
@@ -1187,6 +1726,7 @@ fn validateLanguageRemainder(rest: string): ParseLanguageError? {
 ///
 /// This is a 16-bit fixed-point number with a 14-bit fractional part (F2Dot14). For font
 /// coordinates, its useful values are in the range `-1.0..=1.0`.
+@[Copy, Clone, PartialEq, Eq, Comparable, Hash, Debug, Default]
 pub struct NormalizedCoord {
     raw: i16 = 0;
 
@@ -1229,6 +1769,7 @@ pub struct NormalizedCoord {
 // ============================================================================
 
 /// Iterator yielding up to three variation settings (`wdth`, `wght`, `ital`/`slnt`) from a `ParlanceSynthesis`.
+@[Copy, Clone, Debug]
 pub struct SynthesisVariationsIter {
     items: [3]ParlanceFontVariation = [
         ParlanceFontVariation{},
@@ -1262,6 +1803,7 @@ pub struct SynthesisVariationsIter {
 ///
 /// This is not a general-purpose container for font variation settings. It holds at most three:
 /// one each for width, weight and style.
+@[Copy, Clone, PartialEq, Debug, Default]
 pub struct ParlanceSynthesis {
     flags: u8 = 0;
     /// The value for the `wdth` axis, if `HAS_WIDTH` is set.
@@ -1469,6 +2011,7 @@ pub struct ParlanceSynthesis {
 /// can represent the full range of values possible with variable fonts.
 ///
 /// In CSS, this corresponds to the `font-weight` property.
+@[Copy, Clone, PartialEq, Debug, Default]
 pub struct ParlanceFontWeight {
     raw: f32 = 400.0;
 
@@ -1541,6 +2084,7 @@ pub struct ParlanceFontWeight {
 /// can represent the same range of values as the `wdth` axis.
 ///
 /// In CSS, this corresponds to the `font-width` property.
+@[Copy, Clone, PartialEq, Debug, Default]
 pub struct ParlanceFontWidth {
     raw: f32 = 1.0;
 
@@ -1633,6 +2177,31 @@ pub struct ParlanceFontWidth {
         }
         return null;
     }
+
+    /// Clamps this font width to the valid OpenType `wdth` ratio range (`0.5..=2.0`, i.e., `50%..=200%`).
+    pub fn clamp(): ParlanceFontWidth {
+        const r = if (_.raw < 0.5) 0.5 else if (_.raw > 2.0) 2.0 else _.raw;
+        return ParlanceFontWidth{ raw: r };
+    }
+
+    /// Linearly interpolates between `self` and `other` by factor `t`.
+    pub fn lerp(other: ParlanceFontWidth, t: f32): ParlanceFontWidth {
+        return ParlanceFontWidth{ raw: _.raw + (other.raw - _.raw) * t };
+    }
+
+    /// Formats this width as a CSS keyword if exact, otherwise as a percentage into `buf`.
+    pub fn formatCss(buf: []u8): []const u8 {
+        if (_.raw == ULTRA_CONDENSED.raw) return "ultra-condensed";
+        if (_.raw == EXTRA_CONDENSED.raw) return "extra-condensed";
+        if (_.raw == CONDENSED.raw) return "condensed";
+        if (_.raw == SEMI_CONDENSED.raw) return "semi-condensed";
+        if (_.raw == NORMAL.raw) return "normal";
+        if (_.raw == SEMI_EXPANDED.raw) return "semi-expanded";
+        if (_.raw == EXPANDED.raw) return "expanded";
+        if (_.raw == EXTRA_EXPANDED.raw) return "extra-expanded";
+        if (_.raw == ULTRA_EXPANDED.raw) return "ultra-expanded";
+        return std.fmt.bufPrint(buf, "{d:.2}%", .{ _.percentage() }) catch "100%";
+    }
 }
 
 /// Visual style or "slope" of a font.
@@ -1641,6 +2210,7 @@ pub struct ParlanceFontWidth {
 /// oblique styles, respectively.
 ///
 /// In CSS, this corresponds to the `font-style` property.
+@[Copy, Clone, PartialEq, Debug, Default]
 pub enum ParlanceFontStyle {
     /// An upright or "roman" style.
     Normal,
@@ -1706,6 +2276,53 @@ pub enum ParlanceFontStyle {
         }
         return null;
     }
+
+    /// Returns `true` if this style is `Normal`.
+    pub fn isNormal(): bool {
+        return switch (_) {
+            .Normal => true,
+            else => false,
+        };
+    }
+
+    /// Returns `true` if this style is `Italic`.
+    pub fn isItalic(): bool {
+        return switch (_) {
+            .Italic => true,
+            else => false,
+        };
+    }
+
+    /// Returns `true` if this style is `Oblique`.
+    pub fn isOblique(): bool {
+        return switch (_) {
+            .Oblique => true,
+            else => false,
+        };
+    }
+
+    /// Returns the oblique angle in degrees if `Oblique`, defaulting to `14.0` when unspecified,
+    /// or `null` for `Normal` / `Italic`.
+    pub fn obliqueAngleOrDefault(): f32? {
+        return switch (_) {
+            .Oblique => |ang| ang orelse 14.0,
+            else => null,
+        };
+    }
+
+    /// Formats this font style in CSS `font-style` syntax into `buf`.
+    pub fn formatCss(buf: []u8): []const u8 {
+        return switch (_) {
+            .Normal => "normal",
+            .Italic => "italic",
+            .Oblique => |ang| blk: {
+                if (a := ang) {
+                    break :blk std.fmt.bufPrint(buf, "oblique {d:.2}deg", .{a}) catch "oblique";
+                }
+                break :blk "oblique";
+            },
+        };
+    }
 }
 
 // ============================================================================
@@ -1713,6 +2330,7 @@ pub enum ParlanceFontStyle {
 // ============================================================================
 
 /// Generic font families, named after CSS.
+@[Copy, Clone, PartialEq, Eq, Hash, Debug, Default]
 pub enum ParlanceGenericFamily: u8 {
     /// Glyphs have finishing strokes, flared or tapering ends, or have actual serifed endings.
     Serif = 0,
@@ -1828,6 +2446,7 @@ pub enum ParlanceGenericFamily: u8 {
 // ============================================================================
 
 /// Kinds of errors that can occur when parsing CSS `font-family` strings.
+@[Copy, Clone, PartialEq, Eq, Hash, Debug, Default]
 pub enum ParseFontFamilyErrorKind: u8 {
     /// The source string does not conform to the supported syntax.
     InvalidSyntax,
@@ -1836,6 +2455,7 @@ pub enum ParseFontFamilyErrorKind: u8 {
 }
 
 /// Error returned when parsing CSS `font-family` strings.
+@[Copy, Clone, PartialEq, Eq, Debug, Default]
 pub struct ParseFontFamilyError {
     error_kind: ParseFontFamilyErrorKind = .InvalidSyntax;
     at: usize = 0;
@@ -1886,6 +2506,7 @@ pub struct ParseFontFamilyError {
 /// A single named or generic font family.
 ///
 /// This corresponds to one entry in a CSS `font-family` list.
+@[Copy, Clone, PartialEq, Eq, Debug]
 pub enum ParlanceFontFamilyName {
     /// A named font family.
     Named: string,
@@ -1942,12 +2563,14 @@ pub enum ParlanceFontFamilyName {
 }
 
 /// Outcome of a single step of `FontFamilyCssListParser`.
+@[Copy, Clone, PartialEq, Eq, Debug]
 pub enum FontFamilyCssResult {
     Ok: ParlanceFontFamilyName,
     Err: ParseFontFamilyError,
 }
 
 /// Iterator over comma-separated CSS `font-family` entries, supporting single/double quotes and backslash escapes.
+@[Copy, Clone, Debug]
 pub struct FontFamilyCssListParser {
     source: string = "";
     pos: usize = 0;
@@ -2041,6 +2664,7 @@ pub struct FontFamilyCssListParser {
 }
 
 /// CSS `font-family` property value.
+@[Copy, Clone, PartialEq, Eq, Debug]
 pub enum ParlanceFontFamily {
     /// Font family list in CSS format.
     Source: string,
@@ -2074,12 +2698,14 @@ pub enum ParlanceFontFamily {
 pub const PARLANCE_MAX_FONT_STACK: usize = 16;
 
 /// Result of parsing a CSS `font-family` list into a `ParlanceFontStack`.
+@[Copy, Clone, PartialEq, Eq, Debug]
 pub enum ParseFontStackResult {
     Ok: ParlanceFontStack,
     Err: ParseFontFamilyError,
 }
 
 /// Fixed-capacity ordered font family fallback stack parsed from CSS `font-family` syntax.
+@[Copy, Clone, PartialEq, Eq, Debug, Default]
 pub struct ParlanceFontStack {
     families: [PARLANCE_MAX_FONT_STACK]ParlanceFontFamilyName = [
         ParlanceFontFamilyName{ Generic: .SansSerif },
@@ -2123,6 +2749,35 @@ pub struct ParlanceFontStack {
     pub fn slice(): []const ParlanceFontFamilyName {
         return _.families[0.._.len];
     }
+
+    /// Returns `true` if this font stack contains no entries.
+    pub fn isEmpty(): bool {
+        return _.len == 0;
+    }
+
+    /// Returns the number of font family entries in this stack.
+    pub fn count(): usize {
+        return _.len;
+    }
+
+    /// Returns the `index`-th family entry, or `null` if out of bounds.
+    pub fn get(index: usize): ParlanceFontFamilyName? {
+        if (index >= _.len) return null;
+        return _.families[index];
+    }
+
+    /// Appends a family name if capacity remains, returning `true` on success.
+    pub fn push(*_, family: ParlanceFontFamilyName): bool {
+        if (_.len >= PARLANCE_MAX_FONT_STACK) return false;
+        _.families[_.len] = family;
+        _.len += 1;
+        return true;
+    }
+
+    /// Removes all entries from this stack.
+    pub fn clear(*_) {
+        _.len = 0;
+    }
 }
 
 // ============================================================================
@@ -2130,6 +2785,7 @@ pub struct ParlanceFontStack {
 // ============================================================================
 
 /// Direction choice used by bidi controls.
+@[Copy, Clone, PartialEq, Eq, Hash, Debug, Default]
 pub enum BidiDirection: u8 {
     /// Choose direction automatically.
     Auto,
@@ -2140,6 +2796,7 @@ pub enum BidiDirection: u8 {
 }
 
 /// Direction choice used by bidi overrides.
+@[Copy, Clone, PartialEq, Eq, Hash, Debug, Default]
 pub enum BidiOverride: u8 {
     /// Force left-to-right.
     Ltr,
@@ -2153,6 +2810,7 @@ pub enum BidiOverride: u8 {
 /// properties rather than literal control characters.
 ///
 /// For background on bidi behavior see UAX #9.
+@[Copy, Clone, PartialEq, Eq, Debug, Default]
 pub enum BidiControl {
     /// No explicit control.
     None,
@@ -2173,6 +2831,7 @@ pub enum BidiControl {
 /// default direction of text on that level. Even levels are left-to-right, odd levels are
 /// right-to-left. Normally, the minimum level is 0 (left-to-right), and the maximum level,
 /// according to UAX #9 § 3.1.1 BD2, is 125.
+@[Copy, Clone, PartialEq, Eq, Comparable, Hash, Debug, Default]
 pub struct BidiLevel {
     raw: u8 = 0;
 
@@ -2216,6 +2875,7 @@ pub struct BidiLevel {
 // ============================================================================
 
 /// The paragraph's base direction.
+@[Copy, Clone, PartialEq, Eq, Hash, Debug, Default]
 pub enum ParlanceBaseDirection: u8 {
     /// Choose direction automatically (commonly "first-strong").
     Auto,
@@ -2226,6 +2886,7 @@ pub enum ParlanceBaseDirection: u8 {
 }
 
 /// Control over word breaking, named for the CSS property (`word-break`).
+@[Copy, Clone, PartialEq, Eq, Hash, Debug, Default]
 pub enum ParlanceWordBreak: u8 {
     /// Customary rules.
     Normal,
@@ -2236,6 +2897,7 @@ pub enum ParlanceWordBreak: u8 {
 }
 
 /// Strictness of line-breaking rules, named for the CSS property (`line-break`).
+@[Copy, Clone, PartialEq, Eq, Hash, Debug, Default]
 pub enum ParlanceLineBreak: u8 {
     /// The least restrictive set of line-breaking rules.
     Loose,
@@ -2253,6 +2915,7 @@ pub enum ParlanceLineBreak: u8 {
 }
 
 /// Control over "emergency" line-breaking (`overflow-wrap`).
+@[Copy, Clone, PartialEq, Eq, Hash, Debug, Default]
 pub enum ParlanceOverflowWrap: u8 {
     /// Even with extremely long words, lines can only break at places specified in `ParlanceWordBreak`.
     Normal,
@@ -2263,9 +2926,335 @@ pub enum ParlanceOverflowWrap: u8 {
 }
 
 /// Control over non-"emergency" line-breaking (`text-wrap-mode`).
+@[Copy, Clone, PartialEq, Eq, Hash, Debug, Default]
 pub enum ParlanceTextWrapMode: u8 {
     /// Wrap as needed to prevent overflow.
     Wrap,
     /// Do not wrap at soft-wrap opportunities.
     NoWrap,
+}
+
+// ============================================================================
+// Generic Conversion Trait `From<T>` & Core 1:1 Conversions
+// ============================================================================
+
+/// Generic value-to-value infallible conversion trait mirroring Rust `core::convert::From<T>`.
+///
+/// Implemented across `parlance` vocabulary types to provide zero-overhead typed conversions
+/// between raw representations (`[4]u8`, `u32`, `i16`, `f32`, `u8`) and domain wrappers.
+pub trait From<T> {
+    /// Converts a value of type `T` into `Self`.
+    static fn from(val: T): Self;
+}
+
+impl From<[4]u8> for ParlanceTag {
+    static fn from(val: [4]u8): ParlanceTag {
+        return ParlanceTag.fromBytes(val);
+    }
+}
+
+impl From<u32> for ParlanceTag {
+    static fn from(val: u32): ParlanceTag {
+        return ParlanceTag.fromU32(val);
+    }
+}
+
+impl From<[4]u8> for ParlanceScript {
+    static fn from(val: [4]u8): ParlanceScript {
+        return ParlanceScript.fromBytes(val);
+    }
+}
+
+impl From<u32> for ParlanceScript {
+    static fn from(val: u32): ParlanceScript {
+        return ParlanceScript.fromU32(val);
+    }
+}
+
+impl From<i16> for NormalizedCoord {
+    static fn from(val: i16): NormalizedCoord {
+        return NormalizedCoord.fromBits(val);
+    }
+}
+
+impl From<f32> for NormalizedCoord {
+    static fn from(val: f32): NormalizedCoord {
+        return NormalizedCoord.fromF32(val);
+    }
+}
+
+impl From<f32> for ParlanceFontWeight {
+    static fn from(val: f32): ParlanceFontWeight {
+        return ParlanceFontWeight.new(val);
+    }
+}
+
+impl From<f32> for ParlanceFontWidth {
+    static fn from(val: f32): ParlanceFontWidth {
+        return ParlanceFontWidth.fromRatio(val);
+    }
+}
+
+impl From<u8> for BidiLevel {
+    static fn from(val: u8): BidiLevel {
+        return BidiLevel.new(val);
+    }
+}
+
+impl From<ParlanceGenericFamily> for ParlanceFontFamilyName {
+    static fn from(val: ParlanceGenericFamily): ParlanceFontFamilyName {
+        return ParlanceFontFamilyName{ Generic: val };
+    }
+}
+
+impl From<ParlanceFontFamilyName> for ParlanceFontFamily {
+    static fn from(val: ParlanceFontFamilyName): ParlanceFontFamily {
+        return ParlanceFontFamily{ Single: val };
+    }
+}
+
+impl From<BidiDirection> for BidiControl {
+    static fn from(val: BidiDirection): BidiControl {
+        return BidiControl{ Isolate: val };
+    }
+}
+
+impl From<BidiOverride> for BidiControl {
+    static fn from(val: BidiOverride): BidiControl {
+        return BidiControl{ Override: val };
+    }
+}
+
+// ============================================================================
+// impl_bytemuck.rs: Zero-Copy Byte Representation Helpers (@cfg(feature = "bytemuck"))
+// ============================================================================
+
+/// Encodes a [`NormalizedCoord`] into its little-endian 2-byte representation (`bytemuck` parity).
+@cfg(feature = "bytemuck")
+pub fn normalizedCoordToLeBytes(coord: NormalizedCoord): [2]u8 {
+    const bits: u16 = @bitCast(coord.toBits());
+    return [
+        @as(u8, @truncate(bits & 0xFF)),
+        @as(u8, @truncate((bits >> 8) & 0xFF)),
+    ];
+}
+
+/// Decodes a [`NormalizedCoord`] from its little-endian 2-byte representation (`bytemuck` parity).
+@cfg(feature = "bytemuck")
+pub fn normalizedCoordFromLeBytes(bytes: [2]u8): NormalizedCoord {
+    const bits: u16 = @as(u16, bytes[0]) | (@as(u16, bytes[1]) << 8);
+    return NormalizedCoord.fromBits(@bitCast(bits));
+}
+
+/// Encodes a [`ParlanceFontWeight`] into its IEEE-754 little-endian 4-byte representation (`bytemuck` parity).
+@cfg(feature = "bytemuck")
+pub fn fontWeightToLeBytes(weight: ParlanceFontWeight): [4]u8 {
+    const bits: u32 = @bitCast(weight.value());
+    return [
+        @as(u8, @truncate(bits & 0xFF)),
+        @as(u8, @truncate((bits >> 8) & 0xFF)),
+        @as(u8, @truncate((bits >> 16) & 0xFF)),
+        @as(u8, @truncate((bits >> 24) & 0xFF)),
+    ];
+}
+
+/// Decodes a [`ParlanceFontWeight`] from its IEEE-754 little-endian 4-byte representation (`bytemuck` parity).
+@cfg(feature = "bytemuck")
+pub fn fontWeightFromLeBytes(bytes: [4]u8): ParlanceFontWeight {
+    const bits: u32 = @as(u32, bytes[0])
+        | (@as(u32, bytes[1]) << 8)
+        | (@as(u32, bytes[2]) << 16)
+        | (@as(u32, bytes[3]) << 24);
+    return ParlanceFontWeight.new(@bitCast(bits));
+}
+
+/// Encodes a [`ParlanceFontWidth`] into its IEEE-754 little-endian 4-byte representation (`bytemuck` parity).
+@cfg(feature = "bytemuck")
+pub fn fontWidthToLeBytes(width: ParlanceFontWidth): [4]u8 {
+    const bits: u32 = @bitCast(width.ratio());
+    return [
+        @as(u8, @truncate(bits & 0xFF)),
+        @as(u8, @truncate((bits >> 8) & 0xFF)),
+        @as(u8, @truncate((bits >> 16) & 0xFF)),
+        @as(u8, @truncate((bits >> 24) & 0xFF)),
+    ];
+}
+
+/// Decodes a [`ParlanceFontWidth`] from its IEEE-754 little-endian 4-byte representation (`bytemuck` parity).
+@cfg(feature = "bytemuck")
+pub fn fontWidthFromLeBytes(bytes: [4]u8): ParlanceFontWidth {
+    const bits: u32 = @as(u32, bytes[0])
+        | (@as(u32, bytes[1]) << 8)
+        | (@as(u32, bytes[2]) << 16)
+        | (@as(u32, bytes[3]) << 24);
+    return ParlanceFontWidth.fromRatio(@bitCast(bits));
+}
+
+/// Encodes a [`BidiLevel`] into its single-byte representation (`bytemuck` parity).
+@cfg(feature = "bytemuck")
+pub fn bidiLevelToByte(level: BidiLevel): u8 {
+    return level.toU8();
+}
+
+/// Decodes a [`BidiLevel`] from a single byte (`bytemuck` parity).
+@cfg(feature = "bytemuck")
+pub fn bidiLevelFromByte(b: u8): BidiLevel {
+    return BidiLevel.new(b);
+}
+
+// ============================================================================
+// CSS Formatting & Diagnostic Helpers for Text / Bidi / FontWeight / Language
+// ============================================================================
+
+/// Returns the CSS keyword string for a [`ParlanceBaseDirection`].
+pub fn baseDirectionCssName(dir: ParlanceBaseDirection): []const u8 {
+    return switch (dir) {
+        .Auto => "auto",
+        .Ltr => "ltr",
+        .Rtl => "rtl",
+    };
+}
+
+/// Parses a CSS `direction` / base direction keyword (`auto`, `ltr`, `rtl`).
+pub fn parseBaseDirectionCss(s_in: string): ParlanceBaseDirection? {
+    const s = trimAscii(s_in);
+    if (eqBytes(s, "auto")) return ParlanceBaseDirection.Auto;
+    if (eqBytes(s, "ltr")) return ParlanceBaseDirection.Ltr;
+    if (eqBytes(s, "rtl")) return ParlanceBaseDirection.Rtl;
+    return null;
+}
+
+/// Returns the CSS keyword string for a [`ParlanceWordBreak`].
+pub fn wordBreakCssName(wb: ParlanceWordBreak): []const u8 {
+    return switch (wb) {
+        .Normal => "normal",
+        .BreakAll => "break-all",
+        .KeepAll => "keep-all",
+    };
+}
+
+/// Parses a CSS `word-break` keyword (`normal`, `break-all`, `keep-all`).
+pub fn parseWordBreakCss(s_in: string): ParlanceWordBreak? {
+    const s = trimAscii(s_in);
+    if (eqBytes(s, "normal")) return ParlanceWordBreak.Normal;
+    if (eqBytes(s, "break-all")) return ParlanceWordBreak.BreakAll;
+    if (eqBytes(s, "keep-all")) return ParlanceWordBreak.KeepAll;
+    return null;
+}
+
+/// Returns the CSS keyword string for a [`ParlanceLineBreak`].
+pub fn lineBreakCssName(lb: ParlanceLineBreak): []const u8 {
+    return switch (lb) {
+        .Loose => "loose",
+        .Normal => "normal",
+        .Strict => "strict",
+        .Anywhere => "anywhere",
+    };
+}
+
+/// Parses a CSS `line-break` keyword (`loose`, `normal`, `strict`, `anywhere`).
+pub fn parseLineBreakCss(s_in: string): ParlanceLineBreak? {
+    const s = trimAscii(s_in);
+    if (eqBytes(s, "loose")) return ParlanceLineBreak.Loose;
+    if (eqBytes(s, "normal")) return ParlanceLineBreak.Normal;
+    if (eqBytes(s, "strict")) return ParlanceLineBreak.Strict;
+    if (eqBytes(s, "anywhere")) return ParlanceLineBreak.Anywhere;
+    return null;
+}
+
+/// Returns the CSS keyword string for a [`ParlanceOverflowWrap`].
+pub fn overflowWrapCssName(ow: ParlanceOverflowWrap): []const u8 {
+    return switch (ow) {
+        .Normal => "normal",
+        .Anywhere => "anywhere",
+        .BreakWord => "break-word",
+    };
+}
+
+/// Parses a CSS `overflow-wrap` / `word-wrap` keyword (`normal`, `anywhere`, `break-word`).
+pub fn parseOverflowWrapCss(s_in: string): ParlanceOverflowWrap? {
+    const s = trimAscii(s_in);
+    if (eqBytes(s, "normal")) return ParlanceOverflowWrap.Normal;
+    if (eqBytes(s, "anywhere")) return ParlanceOverflowWrap.Anywhere;
+    if (eqBytes(s, "break-word")) return ParlanceOverflowWrap.BreakWord;
+    return null;
+}
+
+/// Returns the CSS keyword string for a [`ParlanceTextWrapMode`].
+pub fn textWrapModeCssName(tw: ParlanceTextWrapMode): []const u8 {
+    return switch (tw) {
+        .Wrap => "wrap",
+        .NoWrap => "nowrap",
+    };
+}
+
+/// Parses a CSS `text-wrap-mode` keyword (`wrap`, `nowrap`).
+pub fn parseTextWrapModeCss(s_in: string): ParlanceTextWrapMode? {
+    const s = trimAscii(s_in);
+    if (eqBytes(s, "wrap")) return ParlanceTextWrapMode.Wrap;
+    if (eqBytes(s, "nowrap")) return ParlanceTextWrapMode.NoWrap;
+    return null;
+}
+
+/// Formats a [`ParlanceFontWeight`] in CSS syntax (named keyword if standard, otherwise numeric).
+pub fn formatFontWeightCss(weight: ParlanceFontWeight, buf: []u8): []const u8 {
+    const v = weight.value();
+    if (v == ParlanceFontWeight.NORMAL.value()) return "normal";
+    if (v == ParlanceFontWeight.BOLD.value()) return "bold";
+    return std.fmt.bufPrint(buf, "{d:.0}", .{v}) catch "400";
+}
+
+/// Clamps a [`ParlanceFontWeight`] to the OpenType `wght` valid range (`1.0..=1000.0`).
+pub fn clampFontWeight(weight: ParlanceFontWeight): ParlanceFontWeight {
+    const v = weight.value();
+    if (v < 1.0) return ParlanceFontWeight.new(1.0);
+    if (v > 1000.0) return ParlanceFontWeight.new(1000.0);
+    return weight;
+}
+
+/// Linearly interpolates between two [`ParlanceFontWeight`] values.
+pub fn lerpFontWeight(a: ParlanceFontWeight, b: ParlanceFontWeight, t: f32): ParlanceFontWeight {
+    return ParlanceFontWeight.new(a.value() + (b.value() - a.value()) * t);
+}
+
+/// Returns `true` if `lang`'s primary language subtag is traditionally right-to-left (`ar`, `he`, `fa`, `ur`, `yi`, `ps`, `sd`, `ug`, `dv`, `ku`, `syr`, `nqo`).
+pub fn isRtlLanguage(lang: ParlanceLanguage): bool {
+    const primary = lang.language();
+    return eqBytes(primary, "ar")
+        or eqBytes(primary, "he")
+        or eqBytes(primary, "iw")
+        or eqBytes(primary, "fa")
+        or eqBytes(primary, "ur")
+        or eqBytes(primary, "yi")
+        or eqBytes(primary, "ps")
+        or eqBytes(primary, "sd")
+        or eqBytes(primary, "ug")
+        or eqBytes(primary, "dv")
+        or eqBytes(primary, "syr")
+        or eqBytes(primary, "nqo");
+}
+
+/// Formats a [`ParseSettingsError`] with its kind, byte offset, and optional span into `buf`.
+pub fn formatParseSettingsError(err: ParseSettingsError, buf: []u8): []const u8 {
+    const kind_str: []const u8 = switch (err.kind()) {
+        .InvalidSyntax => "invalid syntax",
+        .InvalidTag => "invalid OpenType tag",
+        .OutOfRange => "value out of range",
+    };
+    if (sp := err.byteSpan()) {
+        return std.fmt.bufPrint(buf, "{s} at bytes {d}..{d}", .{ kind_str, sp.start, sp.end }) catch kind_str;
+    }
+    return std.fmt.bufPrint(buf, "{s} at byte {d}", .{ kind_str, err.byteOffset() }) catch kind_str;
+}
+
+/// Formats a [`ParseFontFamilyError`] with its kind, byte offset, and optional span into `buf`.
+pub fn formatParseFontFamilyError(err: ParseFontFamilyError, buf: []u8): []const u8 {
+    const kind_str: []const u8 = switch (err.kind()) {
+        .InvalidSyntax => "invalid font-family syntax",
+        .UnterminatedString => "unterminated quoted font-family string",
+    };
+    if (sp := err.byteSpan()) {
+        return std.fmt.bufPrint(buf, "{s} at bytes {d}..{d}", .{ kind_str, sp.start, sp.end }) catch kind_str;
+    }
+    return std.fmt.bufPrint(buf, "{s} at byte {d}", .{ kind_str, err.byteOffset() }) catch kind_str;
 }

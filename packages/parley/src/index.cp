@@ -1,5 +1,6 @@
-// Unified public exports for pure CP parley rich-text inline layout engine + fontique.
-// Aligned with crates.io:parley 0.11.0.
+// Source: /data/dev/capsurf/vendor/parley/{parley,fontique,parley_engine,parlance,attributed_text,parley_data,parley_emoji}/src/lib.rs
+// Unified public exports for pure CP parley 7-crate rich-text inline layout workspace + fontique.
+// Aligned 1:1 with crates.io:parley 0.11.0 workspace.
 
 // Legacy core modules (100% backward-compatible star exports).
 export * from "./style.cp";

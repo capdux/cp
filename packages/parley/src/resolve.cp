@@ -1,3 +1,4 @@
+// Source: /data/dev/capsurf/vendor/parley/parley/src/resolve/{mod,range,tree}.rs, style/{mod,styleset}.rs, builder.rs
 // Pure CP tree/ranged style resolution and whitespace collapsing for parley.
 // 1:1 port of parley::resolve ({mod.rs, range.rs, tree.rs}) and builder.rs core logic.
 
@@ -17,27 +18,41 @@ import {
     InlineBox,
 } from "./style.cp";
 
+/// Half-open byte range `[start, end)` over source text.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash, Default]
 pub struct StyleRange {
+    /// Inclusive start byte offset.
     start: usize = 0;
+    /// Exclusive end byte offset.
     end: usize = 0;
 
+    /// Creates a new half-open byte range `[start, end)`.
     static fn new(start: usize, end: usize): StyleRange {
         return StyleRange{ start: start, end: end };
     }
 
+    /// Returns the length of the range in bytes, or `0` if `end <= start`.
     fn len(): usize {
         if (_.end <= _.start) return 0;
         return _.end - _.start;
     }
 
+    /// Returns `true` if the range contains no bytes (`start >= end`).
     fn isEmpty(): bool {
         return _.start >= _.end;
     }
 
+    /// Returns `true` if `index` lies within `[start, end)`.
     fn contains(index: usize): bool {
         return index >= _.start && index < _.end;
     }
 
+    /// Returns `true` if this range overlaps with `other`.
+    fn overlaps(other: StyleRange): bool {
+        return !_.isEmpty() && !other.isEmpty() && _.start < other.end && other.start < _.end;
+    }
+
+    /// Clamps both bounds to `[0, max_len]` and ensures `end >= start`.
     fn clamp(max_len: usize): StyleRange {
         let s = _.start;
         let e = _.end;
@@ -47,51 +62,83 @@ pub struct StyleRange {
         return StyleRange{ start: s, end: e };
     }
 
+    /// Returns `true` if both endpoints match `other`.
     fn eql(other: StyleRange): bool {
         return _.start == other.start && _.end == other.end;
     }
 }
 
+/// OpenType font variation axis setting (`tag`, `value`), e.g. `wght = 700.0`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash, Default]
 pub struct FontVariation {
+    /// Big-endian 4-byte OpenType axis tag (e.g. `'wght'`, `'wdth'`).
     tag: u32 = 0;
+    /// Axis coordinate value.
     value: f32 = 0.0;
 
+    /// Constructs a font variation from four ASCII tag bytes and a float value.
     static fn fromBytes(b0: u8, b1: u8, b2: u8, b3: u8, value: f32): FontVariation {
         const tag = ((b0 as u32) << 24) | ((b1 as u32) << 16) | ((b2 as u32) << 8) | (b3 as u32);
         return FontVariation{ tag: tag, value: value };
     }
 
+    /// Returns `true` if `other` has the same axis tag and a nearly-equal value.
     fn eql(other: FontVariation): bool {
         return _.tag == other.tag && nearlyEqF32(_.value, other.value);
     }
 }
 
+/// OpenType font feature setting (`tag`, `value`), e.g. `liga = 1`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash, Default]
 pub struct FontFeature {
+    /// Big-endian 4-byte OpenType feature tag (e.g. `'liga'`, `'kern'`).
     tag: u32 = 0;
+    /// Feature parameter value (`0` disables, `1` enables, `>1` selects alternate).
     value: u16 = 0;
 
+    /// Constructs a font feature from four ASCII tag bytes and a `u16` value.
     static fn fromBytes(b0: u8, b1: u8, b2: u8, b3: u8, value: u16): FontFeature {
         const tag = ((b0 as u32) << 24) | ((b1 as u32) << 16) | ((b2 as u32) << 8) | (b3 as u32);
         return FontFeature{ tag: tag, value: value };
     }
 
+    /// Returns `true` if `other` has the exact same feature tag and value.
     fn eql(other: FontFeature): bool {
         return _.tag == other.tag && _.value == other.value;
     }
 }
 
+/// Strictness of line-breaking rules, named for the CSS `line-break` property.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash, Default]
 pub enum LineBreak {
+    /// User-agent default line-breaking strictness.
     Auto,
+    /// The least restrictive set of line-breaking rules.
     Loose,
+    /// The most common set of line-breaking rules.
     Normal,
+    /// The most stringent set of line-breaking rules.
     Strict,
+    /// A soft wrap opportunity around every typographic character unit (grapheme cluster).
+    ///
+    /// Disregards Unicode line-breaking prohibitions (such as around U+00A0, U+2060, and
+    /// punctuation) and `WordBreak.KeepAll`, while still respecting mandatory breaks and
+    /// `TextWrapMode`.
     Anywhere,
 }
 
+/// The character that a sequence of collapsible white space collapses to.
+///
+/// Only the `TreeStyleBuilder` collapses white space, using the style of the
+/// span that the sequence starts in.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash, Default]
 pub enum CollapsedSpace {
+    /// U+0020 SPACE.
     Space,
+    /// U+3000 IDEOGRAPHIC SPACE, as used by CSS `text-transform: full-width`.
     IdeographicSpace,
 
+    /// Returns the collapsed space as a UTF-8 string slice.
     fn asStr(): string {
         return switch (_) {
             .Space => " ",
@@ -100,19 +147,28 @@ pub enum CollapsedSpace {
     }
 }
 
+/// Text case/width transformation, corresponding to CSS `text-transform`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash, Default]
 pub enum TextTransform {
+    /// No text transformation.
     None,
+    /// Transform ASCII letters to uppercase.
     Uppercase,
+    /// Transform ASCII letters to lowercase.
     Lowercase,
+    /// Capitalize the first letter of each word.
     Capitalize,
+    /// Convert ASCII space and printable characters to full-width forms.
     FullWidth,
 }
 
+/// Returns `true` if two `f32` values are within epsilon (`0.0001`).
 pub fn nearlyEqF32(a: f32, b: f32): bool {
     const diff = if (a > b) a - b else b - a;
     return diff <= 0.0001;
 }
 
+/// Returns `true` if two optional `f32` values are both null or within epsilon (`0.0001`).
 pub fn nearlyEqOptF32(a: f32?, b: f32?): bool {
     if (va := a) {
         if (vb := b) {
@@ -211,36 +267,67 @@ fn eqlVerticalAlign(a: VerticalAlign, b: VerticalAlign): bool {
     };
 }
 
+/// Properties that define a text style.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum StyleProperty {
+    /// CSS `font-family` fallback stack.
     FontStack: FontStack,
+    /// Font size in layout units.
     FontSize: f32,
+    /// Font width / stretch.
     FontWidth: FontWidth,
+    /// Font style (normal, italic, oblique).
     FontStyle: FontStyle,
+    /// Font weight.
     FontWeight: FontWeight,
+    /// Interned font variation settings handle in `ResolveContext`.
     FontVariationsId: usize,
+    /// Interned font feature settings handle in `ResolveContext`.
     FontFeaturesId: usize,
+    /// Optional BCP-47 locale tag.
     Locale: string?,
+    /// Brush for rendering text.
     Brush: TextBrush,
+    /// Underline decoration enabled flag.
     Underline: bool,
+    /// Offset of the underline decoration from the baseline.
     UnderlineOffset: f32?,
+    /// Thickness of the underline decoration.
     UnderlineSize: f32?,
+    /// Brush for rendering the underline decoration.
     UnderlineBrush: TextBrush?,
+    /// Strikethrough decoration enabled flag.
     Strikethrough: bool,
+    /// Offset of the strikethrough decoration from the baseline.
     StrikethroughOffset: f32?,
+    /// Thickness of the strikethrough decoration.
     StrikethroughSize: f32?,
+    /// Brush for rendering the strikethrough decoration.
     StrikethroughBrush: TextBrush?,
+    /// Line height specification.
     LineHeight: LineHeight,
+    /// Vertical alignment within the line.
     VerticalAlign: VerticalAlign,
+    /// Extra spacing between words.
     WordSpacing: f32,
+    /// Extra spacing between letters.
     LetterSpacing: f32,
+    /// Control over where words can wrap.
     WordBreak: WordBreak,
+    /// Strictness of line-breaking rules.
     LineBreak: LineBreak,
+    /// Control over "emergency" line-breaking.
     OverflowWrap: OverflowWrap,
+    /// Control over non-"emergency" line-breaking.
     TextWrapMode: TextWrapMode,
+    /// Whitespace collapsing and hanging behavior.
     WhiteSpaceCollapse: WhiteSpaceCollapse,
+    /// The character that collapsible whitespace collapses to.
     CollapsedSpace: CollapsedSpace,
+    /// Text case/width transformation.
     TextTransform: TextTransform,
 
+    /// Returns the dense discriminant index `0..STYLE_PROPERTY_COUNT` for `StyleSet` storage.
     fn tagIndex(): usize {
         return switch (_) {
             .FontStack => 0,
@@ -274,6 +361,7 @@ pub enum StyleProperty {
         };
     }
 
+    /// Returns a copy of this property with length-based fields scaled by `scale`.
     fn scaled(scale: f32): StyleProperty {
         if (nearlyEqF32(scale, 1.0)) return _;
         return switch (_) {
@@ -303,18 +391,27 @@ pub enum StyleProperty {
     }
 }
 
+/// Sentinel handle indicating no resolved entry or uninitialized builder state.
 pub const INVALID_RESOLVED_ID: usize = std.math.maxInt(usize);
 
+/// Underline or strikethrough decoration with resolved metrics and optional brush override.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash, Default]
 pub struct ResolvedDecoration {
+    /// True if the decoration is enabled.
     enabled: bool = false;
+    /// Offset of the decoration from the baseline. If `null`, use the containing run's metrics.
     offset: f32? = null;
+    /// Thickness of the decoration stroke. If `null`, use the containing run's metrics.
     size: f32? = null;
+    /// Brush for the decoration. If `null`, falls back to the text brush.
     brush: TextBrush? = null;
 
+    /// Returns the default disabled decoration.
     static fn default(): ResolvedDecoration {
         return ResolvedDecoration{};
     }
 
+    /// Returns `true` if `other` has matching enabled state, epsilon-equal metrics, and brush.
     fn eql(other: ResolvedDecoration): bool {
         return _.enabled == other.enabled &&
             nearlyEqOptF32(_.offset, other.offset) &&
@@ -322,41 +419,69 @@ pub struct ResolvedDecoration {
             eqlOptBrush(_.brush, other.brush);
     }
 
+    /// Returns the decoration brush override, or `default_brush` if unset.
     fn resolvedBrush(default_brush: TextBrush): TextBrush {
         if (b := _.brush) return b;
         return default_brush;
     }
 }
 
+/// Flattened group of resolved style properties stored in a shared style table.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash, Default]
 pub struct ResolvedStyle {
+    /// Index in the style table of the enclosing span's style (the root style refers to itself).
     parent: u16 = 0;
+    /// CSS `font-family` fallback stack.
     font_stack: FontStack = FontStack.default();
+    /// Scaled font size in layout units.
     font_size: f32 = 16.0;
+    /// Font width / stretch.
     font_width: FontWidth = FontWidth.NORMAL;
+    /// Font style (normal, italic, oblique).
     font_style: FontStyle = .Normal;
+    /// Font weight.
     font_weight: FontWeight = FontWeight.NORMAL;
+    /// Interned font variation settings handle in `ResolveContext`.
     font_variations_id: usize = INVALID_RESOLVED_ID;
+    /// Interned font feature settings handle in `ResolveContext`.
     font_features_id: usize = INVALID_RESOLVED_ID;
+    /// Optional BCP-47 locale tag.
     locale: string? = null;
+    /// Brush for rendering text.
     brush: TextBrush = TextBrush.default();
+    /// Underline decoration.
     underline: ResolvedDecoration = ResolvedDecoration.default();
+    /// Strikethrough decoration.
     strikethrough: ResolvedDecoration = ResolvedDecoration.default();
+    /// Scaled line height.
     line_height: LineHeight = LineHeight{ MetricsRelative: 1.0 };
+    /// Scaled vertical alignment within the line.
     vertical_align: VerticalAlign = .Baseline;
+    /// Extra spacing between words.
     word_spacing: f32 = 0.0;
+    /// Extra spacing between letters.
     letter_spacing: f32 = 0.0;
+    /// Control over where words can wrap.
     word_break: WordBreak = .Normal;
+    /// Strictness of line-breaking rules.
     line_break: LineBreak = .Normal;
+    /// Control over "emergency" line-breaking.
     overflow_wrap: OverflowWrap = .Normal;
+    /// Control over non-"emergency" line-breaking.
     text_wrap_mode: TextWrapMode = .Wrap;
+    /// Whitespace collapsing and hanging behavior.
     white_space_collapse: WhiteSpaceCollapse = .Collapse;
+    /// The character that collapsible whitespace collapses to.
     collapsed_space: CollapsedSpace = .Space;
+    /// Text case/width transformation.
     text_transform: TextTransform = .None;
 
+    /// Returns the default resolved style.
     static fn default(): ResolvedStyle {
         return ResolvedStyle{};
     }
 
+    /// Converts an unresolved `TextStyle` into a `ResolvedStyle`, scaling length fields by `scale`.
     static fn fromTextStyle(raw: TextStyle, scale: f32): ResolvedStyle {
         return ResolvedStyle{
             parent: 0,
@@ -395,6 +520,7 @@ pub struct ResolvedStyle {
         };
     }
 
+    /// Applies the specified property to this style in place.
     fn apply(*_, prop: StyleProperty) {
         switch (prop) {
             .FontStack => |v| _.font_stack = v,
@@ -428,6 +554,7 @@ pub struct ResolvedStyle {
         }
     }
 
+    /// Returns `true` if this style already matches `prop` (using epsilon comparison for floats).
     fn check(prop: StyleProperty): bool {
         return switch (prop) {
             .FontStack => |v| eqlFontStack(_.font_stack, v),
@@ -461,6 +588,7 @@ pub struct ResolvedStyle {
         };
     }
 
+    /// Returns `true` if all resolved style fields match `other` (with epsilon float comparison).
     fn eql(other: ResolvedStyle): bool {
         return _.parent == other.parent &&
             eqlFontStack(_.font_stack, other.font_stack) &&
@@ -488,21 +616,31 @@ pub struct ResolvedStyle {
     }
 }
 
+/// Total number of distinct `StyleProperty` variants stored in a `StyleSet`.
 pub const STYLE_PROPERTY_COUNT: usize = 28;
 
+/// A long-lived collection of `StyleProperty` values, containing at most one of each property.
+///
+/// Used by `PlainEditor` and tree builders to provide an ergonomic mutable set of styles
+/// applied to text without associated byte ranges.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash, Default]
 pub struct StyleSet {
+    /// Fixed-size slot array indexed by `StyleProperty.tagIndex()`.
     slots: [STYLE_PROPERTY_COUNT]StyleProperty? = [null; STYLE_PROPERTY_COUNT];
 
+    /// Creates a new collection of styles initialized with `font_size`.
     static fn new(font_size: f32): StyleSet {
         let s = StyleSet{};
         s.insert(StyleProperty{ FontSize: font_size });
         return s;
     }
 
+    /// Creates an empty style set with no properties set.
     static fn empty(): StyleSet {
         return StyleSet{};
     }
 
+    /// Inserts `prop` into this collection, returning any overwritten value for the same property.
     fn insert(*_, prop: StyleProperty): StyleProperty? {
         const idx = prop.tagIndex();
         const prev = _.slots[idx];
@@ -510,6 +648,7 @@ pub struct StyleSet {
         return prev;
     }
 
+    /// Removes the property at discriminant slot `idx`, returning the removed value if present.
     fn remove(*_, idx: usize): StyleProperty? {
         if (idx >= STYLE_PROPERTY_COUNT) return null;
         const prev = _.slots[idx];
@@ -517,11 +656,28 @@ pub struct StyleSet {
         return prev;
     }
 
+    /// Returns the property at discriminant slot `idx`, or `null` if unset or out of bounds.
     fn get(idx: usize): StyleProperty? {
         if (idx >= STYLE_PROPERTY_COUNT) return null;
         return _.slots[idx];
     }
 
+    /// Returns the number of populated properties in this set.
+    fn len(): usize {
+        let count: usize = 0;
+        let i: usize = 0;
+        while (i < STYLE_PROPERTY_COUNT) : (i += 1) {
+            if (_.slots[i] != null) count += 1;
+        }
+        return count;
+    }
+
+    /// Returns `true` if no properties are set in this collection.
+    fn isEmpty(): bool {
+        return _.len() == 0;
+    }
+
+    /// Clears all styles so they return to their default values.
     fn clear(*_) {
         let i: usize = 0;
         while (i < STYLE_PROPERTY_COUNT) : (i += 1) {
@@ -529,6 +685,7 @@ pub struct StyleSet {
         }
     }
 
+    /// Applies all populated properties in this set to `target`, scaling length values by `scale`.
     fn applyTo(target: *ResolvedStyle, scale: f32) {
         let i: usize = 0;
         while (i < STYLE_PROPERTY_COUNT) : (i += 1) {
@@ -539,33 +696,53 @@ pub struct StyleSet {
     }
 }
 
+/// Run that references a style in a shared style table over a byte range.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash, Default]
 pub struct StyleSpan {
+    /// Index into the shared `ResolvedStyle` table.
     style_index: u16 = 0;
+    /// Byte range in the source text covered by this style run.
     range: StyleRange = StyleRange{};
 }
 
+/// Type alias matching upstream `parley::resolve::StyleRun`.
 pub type StyleRun = StyleSpan;
 
+/// Style with an associated byte range.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash, Default]
 pub struct RangedStyle {
+    /// Resolved style for this range.
     style: ResolvedStyle = ResolvedStyle.default();
+    /// Byte range in the source text.
     range: StyleRange = StyleRange{};
 }
 
+/// Single style property override associated with a byte range.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash, Default]
 pub struct RangedProperty {
+    /// Property value to apply.
     property: StyleProperty = StyleProperty{ FontSize: 16.0 };
+    /// Byte range over which the property applies.
     range: StyleRange = StyleRange{};
 }
 
+/// Context for managing and deduplicating dynamic font variation and feature settings during layout.
 pub struct ResolveContext {
+    /// Flattened storage of interned font variation items.
     variation_items: std.ArrayList(FontVariation) = .empty;
+    /// Slice ranges into `variation_items`, indexed by resolved variation handle.
     variation_entries: std.ArrayList(StyleRange) = .empty;
+    /// Flattened storage of interned font feature items.
     feature_items: std.ArrayList(FontFeature) = .empty;
+    /// Slice ranges into `feature_items`, indexed by resolved feature handle.
     feature_entries: std.ArrayList(StyleRange) = .empty;
 
+    /// Initializes an empty `ResolveContext`.
     static fn init(): ResolveContext {
         return ResolveContext{};
     }
 
+    /// Releases all backing allocations owned by this context.
     fn deinit(*_, allocator: std.mem.Allocator) {
         _.variation_items.deinit(allocator);
         _.variation_entries.deinit(allocator);
@@ -573,6 +750,7 @@ pub struct ResolveContext {
         _.feature_entries.deinit(allocator);
     }
 
+    /// Clears all interned resources while retaining allocated capacity.
     fn clear(*_) {
         _.variation_items.clearRetainingCapacity();
         _.variation_entries.clearRetainingCapacity();
@@ -580,6 +758,9 @@ pub struct ResolveContext {
         _.feature_entries.clearRetainingCapacity();
     }
 
+    /// Interns a slice of font variations and returns its deduplicated handle ID.
+    ///
+    /// Returns `INVALID_RESOLVED_ID` if `items` is empty.
     fn internVariations(*_, allocator: std.mem.Allocator, items: []const FontVariation): usize! {
         if (items.len == 0) return INVALID_RESOLVED_ID;
         let i: usize = 0;
@@ -605,6 +786,9 @@ pub struct ResolveContext {
         return id;
     }
 
+    /// Interns a slice of font features and returns its deduplicated handle ID.
+    ///
+    /// Returns `INVALID_RESOLVED_ID` if `items` is empty.
     fn internFeatures(*_, allocator: std.mem.Allocator, items: []const FontFeature): usize! {
         if (items.len == 0) return INVALID_RESOLVED_ID;
         let i: usize = 0;
@@ -630,12 +814,14 @@ pub struct ResolveContext {
         return id;
     }
 
+    /// Returns the slice of font variations for the specified handle, or `null` if invalid.
     fn getVariations(id: usize): ([]const FontVariation)? {
         if (id >= _.variation_entries.items.len) return null;
         const r = _.variation_entries.items[id];
         return _.variation_items.items[r.start..r.end];
     }
 
+    /// Returns the slice of font features for the specified handle, or `null` if invalid.
     fn getFeatures(id: usize): ([]const FontFeature)? {
         if (id >= _.feature_entries.items.len) return null;
         const r = _.feature_entries.items[id];
@@ -647,10 +833,13 @@ pub struct ResolveContext {
 // WhiteSpaceCollapse & TextTransform helpers (CSS Text 4 §4.3.1)
 // ============================================================================
 
+/// Returns `true` if `cp` is a segment break (`\n`, `\r`, U+2028, U+2029), i.e. a character
+/// which is a forced line break when preserved.
 pub fn isSegmentBreak(cp: u21): bool {
     return cp == '\n' || cp == '\r' || cp == 0x2028 || cp == 0x2029;
 }
 
+/// Returns `true` if `cp` is collapsible whitespace under the given `WhiteSpaceCollapse` mode.
 pub fn isCollapsibleWhitespace(mode: WhiteSpaceCollapse, cp: u21): bool {
     return switch (mode) {
         .Preserve => false,
@@ -687,6 +876,7 @@ fn endsWithSegmentBreak(bytes: []const u8): bool {
     return false;
 }
 
+/// Applies CSS `text-transform` to `input` and appends the UTF-8 result into `out`.
 pub fn applyTextTransform(
     allocator: std.mem.Allocator,
     input: string,
@@ -745,6 +935,8 @@ pub fn applyTextTransform(
     }
 }
 
+/// Collapses whitespace in `input` according to CSS Text 4 §4.3.1 (`mode` and `collapsed_space`)
+/// and appends the normalized UTF-8 text into `out`.
 pub fn normalizeWhiteSpace(
     allocator: std.mem.Allocator,
     input: string,
@@ -790,6 +982,7 @@ pub fn normalizeWhiteSpace(
 // RangedStyleStack / RangedStyleBuilder (1:1 port of resolve/range.rs)
 // ============================================================================
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash, Default]
 struct SplitRange {
     first: usize? = null;
     replace_start: usize = 0;
@@ -854,22 +1047,34 @@ fn computeSplitRange(prop: RangedProperty, spans: []const RangedStyle): SplitRan
     return result;
 }
 
+/// Builder for constructing an ordered sequence of non-overlapping ranged
+/// styles from a collection of ranged style properties.
 pub struct RangedStyleStack {
+    /// Queued ranged property overrides awaiting resolution in `finish`.
     properties: std.ArrayList(RangedProperty) = .empty;
+    /// Scratch buffer of non-overlapping ranged styles built during `finish`.
     scratch_styles: std.ArrayList(RangedStyle) = .empty;
+    /// Default root style applied to all text unless overridden.
     root_style: ResolvedStyle = ResolvedStyle.default();
+    /// Byte length of the target text, or `INVALID_RESOLVED_ID` before `begin` is called.
     text_len: usize = INVALID_RESOLVED_ID;
+    /// Layout scale factor applied to length-based properties.
     scale: f32 = 1.0;
 
+    /// Initializes a reusable `RangedStyleStack` in the unbegun state.
     static fn init(): RangedStyleStack {
         return RangedStyleStack{};
     }
 
+    /// Releases all backing allocations owned by this builder.
     fn deinit(*_, allocator: std.mem.Allocator) {
         _.properties.deinit(allocator);
         _.scratch_styles.deinit(allocator);
     }
 
+    /// Prepares the builder for accepting ranged properties for text of length `text_len`.
+    ///
+    /// The provided `root_style` is the default style applied to all text unless overridden.
     fn begin(*_, root_style: ResolvedStyle, text_len: usize, scale: f32) {
         _.properties.clearRetainingCapacity();
         _.scratch_styles.clearRetainingCapacity();
@@ -879,11 +1084,13 @@ pub struct RangedStyleStack {
         _.scale = scale;
     }
 
+    /// Changes a property of the root style, which covers the full range of text.
     fn pushDefault(*_, prop: StyleProperty) {
         if (_.text_len == INVALID_RESOLVED_ID) return;
         _.root_style.apply(prop.scaled(_.scale));
     }
 
+    /// Overrides a property for the specified byte range `[start, end)` (clamped to `text_len`).
     fn push(*_, allocator: std.mem.Allocator, prop: StyleProperty, start: usize, end: usize)! {
         if (_.text_len == INVALID_RESOLVED_ID) return;
         const clamped = StyleRange{ start: start, end: end }.clamp(_.text_len);
@@ -893,6 +1100,7 @@ pub struct RangedStyleStack {
         })?;
     }
 
+    /// Computes the deduplicated `style_table` and non-overlapping `style_runs` for all pushed properties.
     fn finish(
         *_,
         allocator: std.mem.Allocator,
@@ -982,7 +1190,7 @@ pub struct RangedStyleStack {
             _.scratch_styles.shrinkRetainingCapacity(prev_index + 1);
         }
 
-        // Root style is always at index 0
+        // The root style is always at index 0 and is the parent of every other style.
         style_table.append(allocator, _.root_style)?;
         for (span of _.scratch_styles.items) {
             let style_index: u16 = 0;
@@ -1015,46 +1223,80 @@ pub struct RangedStyleStack {
     }
 }
 
+/// Alias matching upstream `parley::resolve::RangedStyleBuilder`.
 pub const RangedStyleBuilder = RangedStyleStack;
 
 // ============================================================================
 // TreeStyleBuilder (1:1 port of resolve/tree.rs + builder.rs TreeBuilder)
 // ============================================================================
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash, Default]
 struct StyleTreeNode {
+    /// Index of the parent node in `TreeStyleBuilder.tree`, or `null` for the root node.
     parent: usize? = null;
+    /// Resolved style for this tree node.
     style: ResolvedStyle = ResolvedStyle.default();
+    /// Materialized index in `style_table` once text has been committed for this span.
     style_id: u16? = null;
+    /// The style's id when used for whitespace that wrapping is allowed after, which differs
+    /// from `style_id` only for spans that disable wrapping.
     wrappable_style_id: u16? = null;
 }
 
+/// A collapsible whitespace sequence that has not been committed yet.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash, Default]
 struct PendingWhitespace {
+    /// The span the sequence started in, which the collapsed space is attributed to.
     span: usize = 0;
+    /// Whether any of the collapsed whitespace came from a span that allows wrapping, in which
+    /// case the collapsed space is a soft wrap opportunity.
     wrappable: bool = false;
 }
 
+/// An `InlineBox` recorded by `TreeStyleBuilder` together with its enclosing span's style index.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash, Default]
 pub struct TreeInlineBox {
+    /// The inline box geometry and byte index (pointing to its U+FFFC placeholder).
     inline_box: InlineBox = InlineBox{},
+    /// Style index of the span containing the box, against which `vertical_align` resolves.
     style_index: u16 = 0;
 }
 
+/// Builder for constructing a hierarchical tree of styles and white-space-collapsed text.
 pub struct TreeStyleBuilder {
+    /// Stack/tree of pushed style spans.
     tree: std.ArrayList(StyleTreeNode) = .empty;
+    /// Materialized style table (root style is always at index `0`).
     style_table: std.ArrayList(ResolvedStyle) = .empty;
+    /// Emitted style runs referencing `style_table`.
     style_runs: std.ArrayList(StyleSpan) = .empty;
+    /// White-space-processed UTF-8 text buffer.
     text_buf: std.ArrayList(u8) = .empty;
+    /// Byte offsets where explicit shaping splits were requested.
     shaping_splits: std.ArrayList(usize) = .empty;
+    /// Inline boxes emitted as U+FFFC placeholders along with their enclosing style indices.
     inline_boxes: std.ArrayList(TreeInlineBox) = .empty;
+    /// Scratch buffer used when applying `TextTransform`.
     transform_scratch: std.ArrayList(u8) = .empty;
+    /// Index of the active span node in `tree`.
     current_span: usize = INVALID_RESOLVED_ID;
+    /// The span that a not-yet-committed collapsible whitespace sequence belongs to.
+    ///
+    /// Collapsible whitespace is only committed once it is known to be followed by content in the
+    /// same inline formatting context, so that it can collapse across span and inline box
+    /// boundaries and be removed at the end of the text.
     pending_whitespace: PendingWhitespace? = null;
+    /// Whether `pushShapingSplit` was called while whitespace was pending.
     pending_shaping_split: bool = false;
+    /// Layout scale factor applied to length-based properties.
     scale: f32 = 1.0;
 
+    /// Initializes a reusable `TreeStyleBuilder`.
     static fn init(): TreeStyleBuilder {
         return TreeStyleBuilder{};
     }
 
+    /// Releases all backing allocations owned by this builder.
     fn deinit(*_, allocator: std.mem.Allocator) {
         _.tree.deinit(allocator);
         _.style_table.deinit(allocator);
@@ -1065,6 +1307,10 @@ pub struct TreeStyleBuilder {
         _.transform_scratch.deinit(allocator);
     }
 
+    /// Prepares the builder for accepting a tree of styles and text.
+    ///
+    /// The provided `root_style` is materialized at index `0` so it acts as the parent of every
+    /// other style and as the strut for otherwise empty lines.
     fn begin(*_, allocator: std.mem.Allocator, root_style: ResolvedStyle, scale: f32)! {
         _.tree.clearRetainingCapacity();
         _.style_table.clearRetainingCapacity();
@@ -1088,19 +1334,23 @@ pub struct TreeStyleBuilder {
         _.current_span = 0;
     }
 
+    /// Returns the style of the span that text is currently being pushed into.
     fn currentStyle(): ResolvedStyle {
         if (_.current_span >= _.tree.items.len) return ResolvedStyle.default();
         return _.tree.items[_.current_span].style;
     }
 
+    /// Returns the white-space-processed text accumulated so far.
     fn text(): string {
         return _.text_buf.items;
     }
 
+    /// Returns `true` if the text so far is followed by pending collapsible whitespace.
     fn hasPendingWhitespace(): bool {
         return _.pending_whitespace != null;
     }
 
+    /// Begins a child span with the given `style`, which subsequent text is attributed to.
     fn pushStyle(*_, allocator: std.mem.Allocator, style: ResolvedStyle)! {
         if (_.current_span == INVALID_RESOLVED_ID) return;
         _.tree.append(allocator, StyleTreeNode{
@@ -1112,6 +1362,7 @@ pub struct TreeStyleBuilder {
         _.current_span = _.tree.items.len - 1;
     }
 
+    /// Begins a child span with the current style modified by `properties`.
     fn pushStyleModification(*_, allocator: std.mem.Allocator, properties: []const StyleProperty)! {
         if (_.current_span == INVALID_RESOLVED_ID) return;
         let style = _.currentStyle();
@@ -1121,6 +1372,7 @@ pub struct TreeStyleBuilder {
         _.pushStyle(allocator, style)?;
     }
 
+    /// Begins a child span with the current style modified by all properties in `set`.
     fn pushStyleSet(*_, allocator: std.mem.Allocator, set: StyleSet)! {
         if (_.current_span == INVALID_RESOLVED_ID) return;
         let style = _.currentStyle();
@@ -1128,6 +1380,7 @@ pub struct TreeStyleBuilder {
         _.pushStyle(allocator, style)?;
     }
 
+    /// Ends the current span, returning to its parent span.
     fn popStyle(*_) {
         if (_.current_span >= _.tree.items.len) return;
         if (parent := _.tree.items[_.current_span].parent) {
@@ -1135,6 +1388,7 @@ pub struct TreeStyleBuilder {
         }
     }
 
+    /// Records a shaping boundary at the current text position (deferred if whitespace is pending).
     fn pushShapingSplit(*_, allocator: std.mem.Allocator)! {
         if (_.pending_whitespace != null) {
             _.pending_shaping_split = true;
@@ -1143,6 +1397,8 @@ pub struct TreeStyleBuilder {
         }
     }
 
+    /// Appends a U+FFFC OBJECT REPLACEMENT CHARACTER representing `box` to the current span
+    /// and returns its byte offset in the processed text buffer.
     fn pushInlineBox(*_, allocator: std.mem.Allocator, box: InlineBox): usize! {
         _.flushPendingWhitespace(allocator)?;
         const byte_idx = _.text_buf.items.len;
@@ -1163,6 +1419,8 @@ pub struct TreeStyleBuilder {
         return byte_idx;
     }
 
+    /// Applies text-transform and white-space processing to `raw_text` in the current span and
+    /// commits the result, leaving any trailing collapsible whitespace pending.
     fn pushText(*_, allocator: std.mem.Allocator, raw_text: string)! {
         if (raw_text.len == 0 || _.current_span >= _.tree.items.len) return;
 
@@ -1181,6 +1439,8 @@ pub struct TreeStyleBuilder {
             const first_pair = decodeUtf8At(input_text, 0);
             const first_cp: u21 = @intCast(first_pair[0]);
             if (isSegmentBreak(first_cp)) {
+                // Pending whitespace is always from a `Collapse` or `PreserveBreaks` span, and
+                // following CSS Text 4 §4.3.1 Rule 1 must be removed before a preserved segment break.
                 _.pending_whitespace = null;
             }
             _.flushPendingWhitespace(allocator)?;
@@ -1201,6 +1461,8 @@ pub struct TreeStyleBuilder {
                 ws_end += step;
             }
             if (ws_end > pos) {
+                // The collapsed space is attributed to the span the whitespace sequence started in,
+                // but is a wrap opportunity if any span in the sequence allows wrapping.
                 const wrappable = _.tree.items[span].style.text_wrap_mode == .Wrap;
                 if (pw := _.pending_whitespace) {
                     _.pending_whitespace = PendingWhitespace{
@@ -1224,6 +1486,7 @@ pub struct TreeStyleBuilder {
             if (cur_step == 0) break;
 
             if (isSegmentBreak(cur_cp)) {
+                // Collapsible whitespace immediately preceding a segment break is removed.
                 _.pending_whitespace = null;
                 _.commitText(allocator, span, input_text[pos .. pos + cur_step])?;
                 pos += cur_step;
@@ -1245,6 +1508,8 @@ pub struct TreeStyleBuilder {
         }
     }
 
+    /// Resolves a pending collapsible whitespace sequence, committing a single space for it if it
+    /// is followed by content that it can collapse into, and dropping it otherwise.
     fn flushPendingWhitespace(*_, allocator: std.mem.Allocator)! {
         let pending = PendingWhitespace{};
         if (pw := _.pending_whitespace) {
@@ -1254,6 +1519,8 @@ pub struct TreeStyleBuilder {
         }
         _.pending_whitespace = null;
 
+        // Whitespace at the start of the inline formatting context or immediately following a
+        // preserved segment break is removed.
         if (_.text_buf.items.len == 0 || endsWithSegmentBreak(_.text_buf.items)) {
             return;
         }
@@ -1263,10 +1530,12 @@ pub struct TreeStyleBuilder {
         _.commitStyledText(allocator, style_index, space.asStr())?;
     }
 
+    /// Returns the style table index of the span that text is currently being pushed into.
     fn resolveCurrentStyleId(*_, allocator: std.mem.Allocator): u16! {
         return _.resolveStyleId(allocator, _.current_span)?;
     }
 
+    /// Appends already white-space-processed `chunk` to the buffer, attributed to `span`.
     fn commitText(*_, allocator: std.mem.Allocator, span: usize, chunk: string)! {
         if (_.pending_shaping_split) {
             _.shaping_splits.append(allocator, _.text_buf.items.len)?;
@@ -1276,6 +1545,7 @@ pub struct TreeStyleBuilder {
         _.commitStyledText(allocator, style_index, chunk)?;
     }
 
+    /// Appends already white-space-processed `chunk` to the buffer with the given `style_index`.
     fn commitStyledText(*_, allocator: std.mem.Allocator, style_index: u16, chunk: string)! {
         const start = _.text_buf.items.len;
         _.text_buf.appendSlice(allocator, chunk)?;
@@ -1293,6 +1563,8 @@ pub struct TreeStyleBuilder {
         })?;
     }
 
+    /// Returns the index of `span`'s style in `style_table`, materializing ancestors first so
+    /// every parent style has a strictly lower index than its descendants.
     fn resolveStyleId(*_, allocator: std.mem.Allocator, span: usize): u16! {
         if (sid := _.tree.items[span].style_id) {
             return sid;
@@ -1314,6 +1586,7 @@ pub struct TreeStyleBuilder {
         return id;
     }
 
+    /// Returns the index of `span`'s style with wrapping enabled, materializing it if necessary.
     fn resolveWrappableStyleId(*_, allocator: std.mem.Allocator, span: usize): u16! {
         if (_.tree.items[span].style.text_wrap_mode == .Wrap) {
             return _.resolveStyleId(allocator, span)?;
@@ -1321,6 +1594,7 @@ pub struct TreeStyleBuilder {
         if (wid := _.tree.items[span].wrappable_style_id) {
             return wid;
         }
+        // Materialize the span itself first so the wrappable variant shares its parent.
         const span_id = _.resolveStyleId(allocator, span)?;
         let style = _.style_table.items[span_id];
         style.text_wrap_mode = .Wrap;
@@ -1329,6 +1603,7 @@ pub struct TreeStyleBuilder {
         return style_id;
     }
 
+    /// Finalizes the tree builder and writes the style table, style runs, and final text buffer.
     fn finish(
         *_,
         allocator: std.mem.Allocator,
@@ -1351,6 +1626,7 @@ pub struct TreeStyleBuilder {
         text_out.appendSlice(allocator, _.text_buf.items)?;
 
         if (style_runs_out.items.len == 0) {
+            // If there is no text, the layout still needs the root style (e.g. to size a cursor).
             style_runs_out.append(allocator, StyleSpan{
                 style_index: 0,
                 range: StyleRange{ start: 0, end: 0 },

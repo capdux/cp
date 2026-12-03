@@ -786,3 +786,7 @@
 
 ## 2026-12-04: 验收 `taffy` 111 处派生宏 + `ops.cp` 泛型运算符 Trait 与 `@cfg` 同步（`795`）
 - 基于 `cpc (release)`（`b4d89660f`）三项修复，`taffy` 全包 20 文件达到 111 处派生宏与 65 处 `@cfg(...)` 门控并一次性全绿过测，已重新发布 `taffy@0.1.0` 至 R2 并结单 `795`。
+
+## 2026-12-04: `parley` 全 7-Crate 1:1 注释、宏与文件头来源完整升级（35,772 总行 / 26,549 纯代码 / 5,229 文档注释 / 309 派生宏）
+- 基于刚发布的 `cpc (release)`（`b4d89660f`）全套派生宏、泛型 Trait/Impl 与 `@cfg(...)` 支持，通过 6 路正交并行子智能体一次性完成全 24 个 `.cp` 文件的来源文件头、`///` 文档注释、309 处 `@[...]` 派生宏、42 处 `@cfg(...)` 及剩余功能缺口（`fontique` 161 项 `SCRIPT_SAMPLES` + cmap Format 10/13 + `FONTCONFIG_WEIGHT_MAP`、`parlance` 120+ ISO 15924 常量 + 13 `impl From<T>`、`attributed_text` 全套范围辅助）1:1 补齐。
+- 实机端到端验收捕获并修正了 `FEATURE_STD`/`FEATURE_SYSTEM` 跨文件重复导出及 `formatParseSettingsError` 的 `.OutOfRange` 分支，全套回归与外部冒烟 100% PASS，已重新发布 `parley@0.1.0` 至 R2。

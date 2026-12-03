@@ -1,16 +1,16 @@
 // Copyright 2024 the Parley Authors
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 //
-// 1:1 pure CP port of vendor/parley/fontique/src/backend/{
-//   mod.rs, fontconfig.rs, coretext.rs, dwrite.rs, android.rs
-// }.
-// Uses builtin.os.tag + standard C directory/file APIs for zero-dependency
+// Source: /data/dev/capsurf/vendor/parley/fontique/src/backend/mod.rs, /data/dev/capsurf/vendor/parley/fontique/src/backend/fontconfig.rs, /data/dev/capsurf/vendor/parley/fontique/src/backend/coretext.rs, /data/dev/capsurf/vendor/parley/fontique/src/backend/dwrite.rs, /data/dev/capsurf/vendor/parley/fontique/src/backend/android.rs, /data/dev/capsurf/vendor/parley/fontique/src/impl_fontconfig.rs
+// 1:1 pure CP port of fontique platform system font backends and Fontconfig numeric conversions.
+// Uses builtin.os.tag + @cfg(os(...)) + standard C directory/file APIs for zero-dependency
 // cross-platform compilation without linking external OS C libraries.
 
 import {
     GenericFamily,
     FontStyle,
     FontWeight,
+    FontWidth,
 } from "./style.cp";
 
 import {
@@ -27,6 +27,9 @@ import {
     FontiqueScannedCollection,
     FontiqueScanner,
 } from "./fontique_collection.cp";
+
+/// Compile-time feature flag enabling platform system font discovery backends.
+const FEATURE_SYSTEM: bool = true;
 
 // ============================================================================
 // Internal Platform, String & XML Parsing Helpers
@@ -192,10 +195,11 @@ fn bkPickFirstInstalled(
 }
 
 // ============================================================================
-// 1. Platform Backend Selection (backend/mod.rs)
+// 1. Platform Backend Selection & Fontconfig Conversions (backend/mod.rs, impl_fontconfig.rs)
 // ============================================================================
 
 /// Identifies which OS font discovery backend is active.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum FontiqueBackendKind: u8 {
     /// Linux / BSD Fontconfig configuration and directory backend.
     Fontconfig = 0,
@@ -207,6 +211,60 @@ pub enum FontiqueBackendKind: u8 {
     Android = 3,
     /// No-op dummy backend for unsupported targets (e.g. wasm32, freestanding).
     Dummy = 4,
+
+    /// Returns a human-readable lowercase identifier for this backend kind.
+    pub fn name(): []const u8 {
+        return switch (_) {
+            .Fontconfig => "fontconfig",
+            .CoreText => "coretext",
+            .DirectWrite => "dwrite",
+            .Android => "android",
+            .Dummy => "dummy",
+        };
+    }
+
+    /// Returns `true` if this backend matches the current host compilation target.
+    pub fn isNativeOnHost(): bool {
+        return _ == detectCurrentBackend();
+    }
+}
+
+/// Returns the compile-time selected native backend kind on Linux hosts.
+@cfg(os("linux"))
+pub fn platformNativeBackendKind(): FontiqueBackendKind {
+    const abi = @import("builtin").abi;
+    if (abi == .android || abi == .androideabi) return .Android;
+    return .Fontconfig;
+}
+
+/// Returns the compile-time selected native backend kind on macOS hosts.
+@cfg(os("macos"))
+pub fn platformNativeBackendKind(): FontiqueBackendKind {
+    return .CoreText;
+}
+
+/// Returns the compile-time selected native backend kind on Windows hosts.
+@cfg(os("windows"))
+pub fn platformNativeBackendKind(): FontiqueBackendKind {
+    return .DirectWrite;
+}
+
+/// Returns the primary system font directory path on Linux hosts.
+@cfg(os("linux"))
+pub fn platformPrimaryFontDir(): []const u8 {
+    return "/usr/share/fonts";
+}
+
+/// Returns the primary system font directory path on macOS hosts.
+@cfg(os("macos"))
+pub fn platformPrimaryFontDir(): []const u8 {
+    return "/System/Library/Fonts";
+}
+
+/// Returns the primary system font directory path on Windows hosts.
+@cfg(os("windows"))
+pub fn platformPrimaryFontDir(): []const u8 {
+    return "C:\\Windows\\Fonts";
 }
 
 /// Detects the appropriate `FontiqueBackendKind` for the current compilation target
@@ -224,6 +282,79 @@ pub fn detectCurrentBackend(): FontiqueBackendKind {
         return .Fontconfig;
     }
     return .Dummy;
+}
+
+/// Pair mapping an OpenType weight value to its corresponding Fontconfig numeric weight.
+///
+/// Based on the `fonts.conf` specification (1:1 port of `fontique/src/impl_fontconfig.rs`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
+pub struct FontconfigWeightPair {
+    ot_weight: i32 = 400,
+    fc_weight: i32 = 80,
+}
+
+/// Sorted selection of OpenType weights and their corresponding Fontconfig numeric values.
+pub const FONTCONFIG_WEIGHT_MAP: [13]FontconfigWeightPair = [
+    FontconfigWeightPair{ ot_weight: 0, fc_weight: 0 },
+    FontconfigWeightPair{ ot_weight: 100, fc_weight: 0 },
+    FontconfigWeightPair{ ot_weight: 200, fc_weight: 40 },
+    FontconfigWeightPair{ ot_weight: 300, fc_weight: 50 },
+    FontconfigWeightPair{ ot_weight: 350, fc_weight: 55 },
+    FontconfigWeightPair{ ot_weight: 380, fc_weight: 75 },
+    FontconfigWeightPair{ ot_weight: 400, fc_weight: 80 },
+    FontconfigWeightPair{ ot_weight: 500, fc_weight: 100 },
+    FontconfigWeightPair{ ot_weight: 600, fc_weight: 180 },
+    FontconfigWeightPair{ ot_weight: 700, fc_weight: 200 },
+    FontconfigWeightPair{ ot_weight: 800, fc_weight: 205 },
+    FontconfigWeightPair{ ot_weight: 900, fc_weight: 210 },
+    FontconfigWeightPair{ ot_weight: 950, fc_weight: 215 },
+];
+
+/// Creates a `FontWeight` from a Fontconfig numeric weight using piecewise linear interpolation
+/// (1:1 port of `fontique/src/impl_fontconfig.rs::FromFontconfig for FontWeight`).
+pub fn fontWeightFromFontconfig(weight: i32): FontWeight {
+    let i: usize = 1;
+    while (i < FONTCONFIG_WEIGHT_MAP.len) : (i += 1) {
+        const pair_b = FONTCONFIG_WEIGHT_MAP[i];
+        if (weight == pair_b.fc_weight) {
+            return FontWeight.new(pair_b.ot_weight as f32);
+        }
+        if (weight < pair_b.fc_weight) {
+            const pair_a = FONTCONFIG_WEIGHT_MAP[i - 1];
+            const denom = (pair_b.fc_weight - pair_a.fc_weight) as f32;
+            if (denom <= 0.0) {
+                return FontWeight.new(pair_b.ot_weight as f32);
+            }
+            const t = ((weight - pair_a.fc_weight) as f32) / denom;
+            const ot_a = pair_a.ot_weight as f32;
+            const ot_b = pair_b.ot_weight as f32;
+            return FontWeight.new(ot_a + (ot_b - ot_a) * t);
+        }
+    }
+    return FontWeight.new(950.0);
+}
+
+/// Creates a `FontWidth` from a Fontconfig numeric width value
+/// (1:1 port of `fontique/src/impl_fontconfig.rs::FromFontconfig for FontWidth`).
+pub fn fontWidthFromFontconfig(width: i32): FontWidth {
+    if (width == 50) return FontWidth.fromRatio(0.5);
+    if (width == 63) return FontWidth.fromRatio(0.625);
+    if (width == 75) return FontWidth.fromRatio(0.75);
+    if (width == 87) return FontWidth.fromRatio(0.875);
+    if (width == 100) return FontWidth.fromRatio(1.0);
+    if (width == 113) return FontWidth.fromRatio(1.125);
+    if (width == 125) return FontWidth.fromRatio(1.25);
+    if (width == 150) return FontWidth.fromRatio(1.5);
+    if (width == 200) return FontWidth.fromRatio(2.0);
+    return FontWidth.fromRatio((width as f32) / 100.0);
+}
+
+/// Creates a `FontStyle` from a Fontconfig numeric slant value
+/// (1:1 port of `fontique/src/impl_fontconfig.rs::FromFontconfig for FontStyle`).
+pub fn fontStyleFromFontconfig(slant: i32): FontStyle {
+    if (slant == 100) return FontStyle.italic();
+    if (slant == 110) return FontStyle{ Oblique: 14.0 };
+    return FontStyle.normal();
 }
 
 // ============================================================================
@@ -374,6 +505,7 @@ pub struct FontconfigConfig {
 /// Parses `/etc/fonts/fonts.conf` and `~/.config/fontconfig/fonts.conf` for
 /// `<dir>` and `<alias>`/`<prefer>` rules, scans standard Linux font directories,
 /// and resolves generic families and script fallbacks without linking `libfontconfig`.
+@cfg(FEATURE_SYSTEM)
 pub struct FontiqueFontconfigBackend {
     scanned: FontiqueScannedCollection = FontiqueScannedCollection.init(),
     generic_families: FontiqueGenericFamilyMap = FontiqueGenericFamilyMap.init(),
@@ -511,6 +643,7 @@ pub struct FontiqueFontconfigBackend {
 /// (capturing fonts omitted by `CTFontCollection` such as `SFNS.ttf`),
 /// populates Apple generic families (San Francisco / New York / Menlo / Apple Color Emoji),
 /// and provides CJK/script fallbacks (PingFang / Heiti SC/TC).
+@cfg(FEATURE_SYSTEM)
 pub struct FontiqueCoreTextBackend {
     scanned: FontiqueScannedCollection = FontiqueScannedCollection.init(),
     generic_families: FontiqueGenericFamilyMap = FontiqueGenericFamilyMap.init(),
@@ -617,6 +750,7 @@ pub struct FontiqueCoreTextBackend {
 /// `%LOCALAPPDATA%\Microsoft\Windows\Fonts`, populates Windows generic family
 /// mappings (Segoe UI / Cambria / Consolas / Times New Roman / Segoe UI Emoji),
 /// and provides script fallback tables (Microsoft YaHei / Yu Gothic / Malgun Gothic / Nirmala UI).
+@cfg(FEATURE_SYSTEM)
 pub struct FontiqueDirectWriteBackend {
     scanned: FontiqueScannedCollection = FontiqueScannedCollection.init(),
     generic_families: FontiqueGenericFamilyMap = FontiqueGenericFamilyMap.init(),
@@ -760,6 +894,7 @@ fn bkParseU16Decimal(s: []const u8): u16? {
 /// Reads `$ANDROID_ROOT` (defaulting to `/system`), scans `/system/fonts`,
 /// parses `/system/etc/fonts.xml` `<alias>` and `<family>`/`<font weight style>`
 /// elements, and resolves locale/script fallback chains.
+@cfg(FEATURE_SYSTEM)
 pub struct FontiqueAndroidBackend {
     scanned: FontiqueScannedCollection = FontiqueScannedCollection.init(),
     generic_families: FontiqueGenericFamilyMap = FontiqueGenericFamilyMap.init(),
@@ -969,6 +1104,7 @@ pub struct FontiqueAndroidBackend {
 /// Cross-platform system font discovery facade that dispatches to the native
 /// OS backend (Fontconfig, CoreText, DirectWrite, Android, or Dummy) based on
 /// `@import("builtin").os.tag`.
+@cfg(FEATURE_SYSTEM)
 pub struct FontiqueSystemFonts {
     alloc: std.mem.Allocator,
     kind: FontiqueBackendKind = .Dummy,
@@ -1029,6 +1165,25 @@ pub struct FontiqueSystemFonts {
     /// Returns which OS backend is currently active.
     pub fn backendKind(): FontiqueBackendKind {
         return _.kind;
+    }
+
+    /// Returns `true` if no platform system font backend is active (`.Dummy`).
+    pub fn isDummy(): bool {
+        return _.kind == .Dummy;
+    }
+
+    /// Returns the number of discovered font families in the active OS backend.
+    pub fn familyCount(): usize {
+        if (fc := _.fontconfig) return fc.scanned.families.items.len;
+        if (ct := _.coretext) return ct.scanned.families.items.len;
+        if (dw := _.dwrite) return dw.scanned.families.items.len;
+        if (ad := _.android) return ad.scanned.families.items.len;
+        return 0;
+    }
+
+    /// Returns `true` if the active OS backend discovered a family matching `name`.
+    pub fn hasFamily(name: []const u8): bool {
+        return _.familyId(name) != null;
     }
 
     /// Returns the `FontiqueFamilyInfo` for the given identifier from the active OS backend.
