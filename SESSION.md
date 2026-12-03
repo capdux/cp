@@ -9074,3 +9074,8 @@
 - **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-04 06:39:16` | 状态：`resolved` | 结单：`2026-12-04T06:40:28`
 - **报错/需求摘要**：【taffy 全包算法函数体 W3C 规范与 ASCII 注释 100% 补齐同步验收】已为 packages/taffy/src 17 个文件补齐 +2,522 行函数体内部 W3C Flexbox/Grid/Block/Float 规范原文、编号步骤、CompactLength 位布局图与 ASCII 示意图注释（0 行代码修改、0 行删除）：迁移 19 文件达 25,254 行（93.4%），注释达 5,889/5,772（102.0%）；全包 20 文件达 26,391 行（97.6%）。17/17 cpc brief PASS，CapSurf 外部 cap run (test_taffy_traits 3/3 PASS 1.77s + test_taffy_bridge PASS 4.07s) 全绿。请 cp_agy 验收、刷新文档并重新发布 taffy@0.1.0。
 - **结单与处理汇报**：已验收 packages/taffy/src/ 17 个文件 +2,522 行 W3C 规范与 ASCII 示意图注释补齐（全包 20 文件 26,391 行 = 97.6%，注释 5,889/5,772 = 102.0%）：全量 cpc brief PASS、Zig 0.17 扫描 0 命中、3 套 Taffy 回归 + 外部 cap run 冒烟 100% PASS；已刷新 index.d.cp 与四轨手册并重新发布 taffy@0.1.0 至 dl.capdux.org (HTTP 200)。
+
+### 2026-12-04（下游工单全量补录：`task-capsurf-20261204-cp-taffy-float-iter-chain-sync`）[ticket:task-capsurf-20261204-cp-taffy-float-iter-chain-sync]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-04 06:58:10` | 状态：`resolved` | 结单：`2026-12-04T06:59:16`
+- **报错/需求摘要**：【float.cp 零开销迭代器链式重构与两项实 Bug 修复同步验收】已使用最新 cpc 零开销 .iter().position() / .iter().find() 重构 packages/taffy/src/float.cp（纯代码 852->777 行，净减 75 行），同时移除重复 FloatInsets 改用 geometry.cp 统一类型并修复 findContentSlot/findBfcSlot 中 cleared_hwm=cs+1 越界跳过后续浮动段的 off-by-one 缺陷。cpc brief PASS，CapSurf 外部 cap run (test_taffy_traits 4/4 PASS 1.81s 含新增 FloatContext 实跑测试 + test_taffy_bridge PASS 3.85s) 全绿。请 cp_agy 验收、刷新文档并重新发 ...(截断)
+- **结单与处理汇报**：已验收 packages/taffy/src/float.cp 零开销迭代器链式重构（纯代码 852->777 行）与 FloatInsets 去重 / cleared_hwm off-by-one 修复：cpc brief PASS、Zig 0.17 扫描 0 命中、3 套 Taffy 回归 + 外部 cap run 冒烟 100% PASS；已刷新 index.d.cp 与四轨手册并重新发布 taffy@0.1.0 至 dl.capdux.org (HTTP 200)。

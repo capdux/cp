@@ -1781,3 +1781,6 @@
 
 ## [2026-12-04] - 验收 `taffy` 全包 W3C 规范与 ASCII 注释 102.0% 补齐同步（`799`）
 - [packages/taffy/src/](file:///data/dev/cp/packages/taffy/src/index.cp)：验收合入 17 个文件 +2,522 行函数体内部 W3C Flexbox/Grid/Block/Float 规范原文、编号步骤、CompactLength 位布局图与 ASCII 示意图注释（全包 20 文件 26,391 行 = 97.6%，注释 5,889/5,772 = 102.0%）；全量 `cpc brief` PASS、Zig 0.17 静态扫描 0 命中、3 套 Taffy 回归 + 外部冒烟 100% PASS；已通过 `scripts/publish_r2_pkg.py taffy` 刷新手册并重新发布 `taffy@0.1.0` 至 `dl.capdux.org`（HTTP 200），结单 `799`。
+
+## [2026-12-04] - 验收 `taffy/float.cp` 零开销迭代器链重构与两项实 Bug 修复（`801`）
+- [packages/taffy/src/float.cp](file:///data/dev/cp/packages/taffy/src/float.cp)：验收合入基于 `cpc` `.iter().position()` / `.iter().find()` 的零开销链式重构（纯代码 852 → 777 行，净减 75 行）、移除重复 `FloatInsets` 统一复用 `geometry.cp` 与修复 `findContentSlot`/`findBfcSlot` 的 `cleared_hwm=cs+1` off-by-one 缺陷；`cpc brief` PASS、Zig 0.17 扫描 0 命中、3 套 Taffy 回归 + 外部冒烟 100% PASS；已通过 `scripts/publish_r2_pkg.py taffy` 刷新手册并重新发布 `taffy@0.1.0` 至 `dl.capdux.org`（HTTP 200），结单 `801`。

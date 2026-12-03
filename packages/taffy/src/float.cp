@@ -33,64 +33,24 @@
 // - FloatDirection::Left (0) / Right (1): concrete float side for BFC placement.
 // - Clear::Left / Right / Both / None: forces box below earlier floats on specified side(s) (CSS2 §9.5.2).
 
-import { Point, Size, AvailableSpace, f32Max, f32Min } from "./geometry.cp";
+import { Point, Size, AvailableSpace, FloatInsets, f32Max, f32Min } from "./geometry.cp";
 import { Clear, Direction, FloatDirection } from "./style.cp";
 
 /// Tolerance used when checking whether a box fits in a horizontal space, to absorb f32
 /// rounding errors (e.g. percentage widths and margins that sum to exactly 100%).
 pub const FIT_TOLERANCE: f32 = 0.001;
 
-/// Horizontal insets from the left and right edges of a Block Formatting Context.
-@[Copy, Clone, PartialEq, Eq, Debug, Hash]
-pub struct FloatInsets {
-    left: f32 = 0.0;
-    right: f32 = 0.0;
+// The inset on the side that a box floated in `direction` is floated towards
+fn insetGet(insets: FloatInsets, direction: FloatDirection): f32 {
+    return if (direction == .Left) insets.left else insets.right;
+}
 
-    static fn zero(): FloatInsets {
-        return FloatInsets{ left: 0.0, right: 0.0 };
-    }
+fn insetSet(insets: *FloatInsets, direction: FloatDirection, val: f32) {
+    if (direction == .Left) { insets.left = val; } else { insets.right = val; }
+}
 
-    static fn new(left: f32, right: f32): FloatInsets {
-        return FloatInsets{ left: left, right: right };
-    }
-
-    fn add(other: FloatInsets): FloatInsets {
-        return FloatInsets{
-            left: _.left + other.left,
-            right: _.right + other.right,
-        };
-    }
-
-    fn max(other: FloatInsets): FloatInsets {
-        return FloatInsets{
-            left: f32Max(_.left, other.left),
-            right: f32Max(_.right, other.right),
-        };
-    }
-
-    // The inset on the side that a box floated in `direction` is floated towards
-    fn get(direction: FloatDirection): f32 {
-        if (direction == .Left) {
-            return _.left;
-        }
-        return _.right;
-    }
-
-    fn set(*_, direction: FloatDirection, val: f32) {
-        if (direction == .Left) {
-            _.left = val;
-        } else {
-            _.right = val;
-        }
-    }
-
-    fn addSide(*_, direction: FloatDirection, delta: f32) {
-        if (direction == .Left) {
-            _.left += delta;
-        } else {
-            _.right += delta;
-        }
-    }
+fn insetAddSide(insets: *FloatInsets, direction: FloatDirection, delta: f32) {
+    if (direction == .Left) { insets.left += delta; } else { insets.right += delta; }
 }
 
 /// Input descriptor for placing a floated box.
@@ -261,11 +221,11 @@ pub fn floatFitsHorizontally(
 ): bool {
     const lead = direction;
     const trail = direction.opposite();
-    const x_inset = f32Max(float_insets.get(lead), cb_insets.get(lead));
+    const x_inset = f32Max(insetGet(float_insets, lead), insetGet(cb_insets, lead));
     const fits_opposite_floats =
-        float_insets.get(trail) == 0.0 || x_inset + width <= bfc_width - float_insets.get(trail) + FIT_TOLERANCE;
+        insetGet(float_insets, trail) == 0.0 || x_inset + width <= bfc_width - insetGet(float_insets, trail) + FIT_TOLERANCE;
     const fits_containing_block =
-        float_insets.get(lead) == 0.0 || x_inset + width <= bfc_width - cb_insets.get(trail) + FIT_TOLERANCE;
+        insetGet(float_insets, lead) == 0.0 || x_inset + width <= bfc_width - insetGet(cb_insets, trail) + FIT_TOLERANCE;
     return fits_opposite_floats && fits_containing_block;
 }
 
@@ -303,7 +263,7 @@ struct FloatFitter {
     // The inset from the edge of the BFC (on the side the box is floated towards) that the
     // box would be placed at given the currently accounted for insets
     fn placedInset(direction: FloatDirection): f32 {
-        return f32Max(_.float_insets.get(direction), _.cb_insets.get(direction));
+        return f32Max(insetGet(_.float_insets, direction), insetGet(_.cb_insets, direction));
     }
 
     // Given the currently accounted for insets, check whether there is an x position
@@ -593,18 +553,8 @@ pub struct FloatContext {
             }
         }
 
-        // Find first segment at or after hwm with y_end > min_y
-        let start_idx: usize = _.segments.items.len;
-        if (hwm < _.segments.items.len) {
-            let si: usize = hwm;
-            while (si < _.segments.items.len) {
-                if (_.segments.items[si].y_end > min_y) {
-                    start_idx = si;
-                    break;
-                }
-                si += 1;
-            }
-        }
+        // Find first segment at or after hwm with y_end > min_y via zero-cost .iter().position()
+        let start_idx: usize = _.firstSegmentAfter(hwm, min_y) ?? _.segments.items.len;
 
         let start_y: f32 = min_y;
         let end_idx: usize = start_idx;
@@ -613,7 +563,7 @@ pub struct FloatContext {
         let found_end: usize? = null;
         // Loop over remaining segments, trying to place the float in a position
         // that has space to accomodate it.
-        let placed_inset: f32 = containing_block_insets.get(direction);
+        let placed_inset: f32 = insetGet(containing_block_insets, direction);
 
         outer: while (true) {
             // Ensure that float is placed in a segment at or below "min_y"
@@ -621,7 +571,7 @@ pub struct FloatContext {
             if (start_idx >= _.segments.items.len) {
                 found_start = null;
                 found_end = null;
-                placed_inset = containing_block_insets.get(direction);
+                placed_inset = insetGet(containing_block_insets, direction);
                 break :outer;
             }
 
@@ -725,7 +675,7 @@ pub struct FloatContext {
                 left: containing_block_insets.left,
                 right: containing_block_insets.right,
             };
-            seg_insets.addSide(direction, floated_box.width);
+            insetAddSide(*seg_insets, direction, floated_box.width);
             let new_seg = Segment{
                 y_start: final_start_y,
                 y_end: final_start_y + floated_box.height,
@@ -746,7 +696,7 @@ pub struct FloatContext {
                 width: floated_box.width,
                 // The height of the box
                 height: floated_box.height,
-                x_inset: containing_block_insets.get(direction),
+                x_inset: insetGet(containing_block_insets, direction),
                 y: final_start_y,
             };
         }
@@ -826,7 +776,7 @@ pub struct FloatContext {
         const placed_inset_plus_width = placed_inset + floated_box.width;
         let ui: usize = s_idx;
         while (ui <= final_end_idx) {
-            _.segments.items[ui].insets.set(direction, placed_inset_plus_width);
+            insetSet(*_.segments.items[ui].insets, direction, placed_inset_plus_width);
             _.segments.items[ui].setHasFloat(direction, true);
             ui += 1;
         }
@@ -843,6 +793,18 @@ pub struct FloatContext {
         };
     }
 
+    /// Find the index of the first segment at or after `hwm` whose `y_end > min_y`
+    /// using CP's zero-cost fused `.iter().position(...)`.
+    fn firstSegmentAfter(hwm: usize, min_y: f32): usize? {
+        if (hwm >= _.segments.items.len) {
+            return null;
+        }
+        if (rel := _.segments.items[hwm..].iter().position(fn(seg: Segment): bool { return seg.y_end > min_y; })) {
+            return rel + hwm;
+        }
+        return null;
+    }
+
     /// Get the end segment of the last float on side(s) specified by clear (if any).
     // Get the end segment of the last float on side(s) specified by the clear parameter (if any)
     //
@@ -850,27 +812,12 @@ pub struct FloatContext {
     fn clearedSegment(clear: Clear): usize? {
         const left_end = _.last_placed_left.end;
         const right_end = _.last_placed_right.end;
-        switch (clear) {
-            .Left => {
-                if (left_end > 0) {
-                    return left_end;
-                }
-                return null;
-            }
-            .Right => {
-                if (right_end > 0) {
-                    return right_end;
-                }
-                return null;
-            }
-            .Both => {
-                if (left_end > 0 || right_end > 0) {
-                    return if (left_end >= right_end) left_end else right_end;
-                }
-                return null;
-            }
-            .None => return null,
-        }
+        return switch (clear) {
+            .Left => if (left_end > 0) left_end else null,
+            .Right => if (right_end > 0) right_end else null,
+            .Both => if (left_end > 0 || right_end > 0) (if (left_end >= right_end) left_end else right_end) else null,
+            .None => null,
+        };
     }
 
     /// Get the bottom of the lowest relevant float for the specific clear property.
@@ -953,23 +900,11 @@ pub struct FloatContext {
         }
         let cleared_hwm: usize = 0;
         if (cs := _.clearedSegment(clear)) {
-            cleared_hwm = cs + 1;
+            cleared_hwm = cs;
         }
         const hwm: usize = if (at_least >= cleared_hwm) at_least else cleared_hwm;
 
-        let start_idx: usize = _.segments.items.len;
-        if (hwm < _.segments.items.len) {
-            let si: usize = hwm;
-            while (si < _.segments.items.len) {
-                if (_.segments.items[si].y_end > min_y) {
-                    start_idx = si;
-                    break;
-                }
-                si += 1;
-            }
-        }
-
-        if (start_idx < _.segments.items.len) {
+        if (start_idx := _.firstSegmentAfter(hwm, min_y)) {
             const segment = _.segments.items[start_idx];
             const y = f32Max(segment.y_start, min_y);
             const end_y = y + height;
@@ -977,17 +912,16 @@ pub struct FloatContext {
             // Combine the insets of every segment beside the content's height, then extend
             // the slot down over any further segments that don't narrow it
             let insets = containing_block_insets.max(segment.insets);
-            let slot_height: f32 = pos_inf;
             let ni: usize = start_idx + 1;
-            while (ni < _.segments.items.len) {
-                const next_seg = _.segments.items[ni];
-                if (next_seg.y_start < end_y) {
-                    insets = insets.max(next_seg.insets);
-                } else if (next_seg.insets.left > insets.left || next_seg.insets.right > insets.right) {
-                    slot_height = next_seg.y_start - y;
-                    break;
-                }
+            while (ni < _.segments.items.len && _.segments.items[ni].y_start < end_y) {
+                insets = insets.max(_.segments.items[ni].insets);
                 ni += 1;
+            }
+            let slot_height: f32 = pos_inf;
+            if (narrower := _.segments.items[ni..].iter().find(fn(seg: Segment): bool {
+                return seg.insets.left > insets.left || seg.insets.right > insets.right;
+            })) {
+                slot_height = narrower.y_start - y;
             }
 
             return ContentSlot{
@@ -1092,23 +1026,11 @@ pub struct FloatContext {
         }
         let cleared_hwm: usize = 0;
         if (cs := _.clearedSegment(clear)) {
-            cleared_hwm = cs + 1;
+            cleared_hwm = cs;
         }
         const hwm: usize = if (at_least >= cleared_hwm) at_least else cleared_hwm;
 
-        let start_idx: usize = _.segments.items.len;
-        if (hwm < _.segments.items.len) {
-            let si: usize = hwm;
-            while (si < _.segments.items.len) {
-                if (_.segments.items[si].y_end > min_y) {
-                    start_idx = si;
-                    break;
-                }
-                si += 1;
-            }
-        }
-
-        if (start_idx < _.segments.items.len) {
+        if (start_idx := _.firstSegmentAfter(hwm, min_y)) {
             const segment = _.segments.items[start_idx];
             const y = f32Max(segment.y_start, min_y);
 
@@ -1122,12 +1044,10 @@ pub struct FloatContext {
             }
 
             let slot_height: f32 = pos_inf;
-            while (ni < _.segments.items.len) {
-                if (_.segments.items[ni].isNarrowerThan(combined)) {
-                    slot_height = _.segments.items[ni].y_start - y;
-                    break;
-                }
-                ni += 1;
+            if (narrower := _.segments.items[ni..].iter().find(fn(seg: Segment): bool {
+                return seg.isNarrowerThan(combined);
+            })) {
+                slot_height = narrower.y_start - y;
             }
 
             const lead: FloatDirection = if (direction == .Ltr) .Left else .Right;
@@ -1142,25 +1062,25 @@ pub struct FloatContext {
             let stretch_insets = FloatInsets.zero();
 
             const lead_val = if (has_lead_float)
-                f32Max(combined.insets.get(lead), margin_insets.get(lead))
+                f32Max(insetGet(combined.insets, lead), insetGet(margin_insets, lead))
             else
-                margin_insets.get(lead);
-            fit_insets.set(lead, lead_val);
-            stretch_insets.set(lead, lead_val);
+                insetGet(margin_insets, lead);
+            insetSet(*fit_insets, lead, lead_val);
+            insetSet(*stretch_insets, lead, lead_val);
 
             const trail_fit_val = if (has_trail_float)
-                f32Max(combined.insets.get(trail), containing_block_insets.get(trail))
+                f32Max(insetGet(combined.insets, trail), insetGet(containing_block_insets, trail))
             else
                 // A positive trailing margin may overflow the containing block edge (it does
                 // not affect fit), but a negative one widens the space for the border box
-                f32Min(margin_insets.get(trail), containing_block_insets.get(trail));
-            fit_insets.set(trail, trail_fit_val);
+                f32Min(insetGet(margin_insets, trail), insetGet(containing_block_insets, trail));
+            insetSet(*fit_insets, trail, trail_fit_val);
 
             const trail_stretch_val = if (has_trail_float)
-                f32Max(combined.insets.get(trail), margin_insets.get(trail))
+                f32Max(insetGet(combined.insets, trail), insetGet(margin_insets, trail))
             else
-                margin_insets.get(trail);
-            stretch_insets.set(trail, trail_stretch_val);
+                insetGet(margin_insets, trail);
+            insetSet(*stretch_insets, trail, trail_stretch_val);
 
             return BfcSlot{
                 segment_id: start_idx,
