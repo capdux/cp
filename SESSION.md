@@ -8974,3 +8974,8 @@
 - **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-03 17:45:31` | 状态：`resolved` | 结单：`2026-12-03T17:59:00`
 - **报错/需求摘要**：外部工程 cap run 导入 web-streams 报 Zig 0.17 编译错：packages/web-streams/src/{queue.cp:28,writable.cp:77,readable.cp:570} 将 std.ArrayListUnmanaged(...) 初始化为 .{} 而非 .empty 报 missing struct field: items/capacity/pointer_stability
 - **结单与处理汇报**：已批量修复 packages/web-streams/src/{queue,readable,writable}.cp (及 http-cache 共 34 处) std.ArrayListUnmanaged 初始化由 .{} 改为 Zig 0.17 .empty。验证: 外部 cap run + testPkgWebStreamsWpt.cp 100% PASS。
+
+### 2026-12-03（下游工单全量补录：`task-capsurf-20261203-pkg-idb-open-with-upgrade-raii`）[ticket:task-capsurf-20261203-pkg-idb-open-with-upgrade-raii]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-03 18:07:07` | 状态：`resolved` | 结单：`2026-12-03T18:09:35`
+- **报错/需求摘要**：packages/indexeddb/src/database.cp 的 IDBDatabase.openWithUpgrade 在 return IDBOpenResult{ ..., db: opened, ... } 时未触发 __opened_moved = true，导致返回前 defer opened.__cp_deinit() 关闭了底层 SQLite 连接
+- **结单与处理汇报**：已修复 packages/indexeddb/src/database.cp:389-404 IDBDatabase.openWithUpgrade: 将临时局部变量 const opened = IDBDatabase{ ... } 直接内联至 return IDBOpenResult{ ..., db: IDBDatabase{ db: move upg_db, ... } }，彻底消除中间局部变量自动注入 defer opened.__cp_deinit() 提前关闭底层 SQLite 连接的问题。验证: cpc --lib 确认无 __cp_deinit()，外部 cap run 调用 openWithUpgrade + onUpgrade + ReadWrite put + ReadOnly get 输出 OK_IDB_OPEN_UPGRADE_RAII val=hello_raii，双套 IndexedDB 测试 100% PASS。

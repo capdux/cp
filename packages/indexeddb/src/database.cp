@@ -386,19 +386,18 @@ pub struct IDBDatabase {
         errdefer alloc.free(dup_path);
         registerConnPath(db_path);
 
-        const opened = IDBDatabase {
-            db: move upg_db,
-            alloc: alloc,
-            name: dup_name,
-            path: dup_path,
-            version: target_version,
-            upgraded: needs_upgrade,
-            old_version: existing_version,
-            is_open: true,
-        };
         return IDBOpenResult {
             status: if (needs_upgrade) IDBOpenStatus.Upgraded else IDBOpenStatus.Open,
-            db: opened,
+            db: IDBDatabase {
+                db: move upg_db,
+                alloc: alloc,
+                name: dup_name,
+                path: dup_path,
+                version: target_version,
+                upgraded: needs_upgrade,
+                old_version: existing_version,
+                is_open: true,
+            },
             old_version: existing_version,
             new_version: target_version,
         };
