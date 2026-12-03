@@ -20,3 +20,4 @@ export {
     ThreadLockError,
     ThreadLock,
 } from "./threadLock.cp";
+export * from "./onceCell.cp";

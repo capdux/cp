@@ -107,11 +107,31 @@ export {
 } from "./kmp.cp";
 
 export {
+    FEATURE_AC_STD,
+    FEATURE_AC_PERF_LITERAL,
+    FEATURE_AC_LOGGING,
+    FEATURE_AC_DEBUG_ASSERTIONS,
+    FEATURE_AC_TESTS,
+    SMALL_INDEX_MAX,
     MatchKind,
     AcError,
     AhoCorasickOptions,
     Match,
     AhoCorasick,
+    SmallIndex,
+    StateID,
+    PatternID,
+    acUsizeToU32Checked,
+    Anchored,
+    AcSpan,
+    AcCandidateKind,
+    AcCandidate,
+    TeddyBackendKind,
+    selectTeddyBackend,
+    Automaton,
+    PrefilterI,
+    AcSimdPrefilter,
+    acErrorMessage,
 } from "./ahoCorasick.cp";
 
 export {

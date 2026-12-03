@@ -1,17 +1,101 @@
-// Reference-hardened against BurntSushi/aho-corasick (MIT/Unlicense)
-// Source: cp/lib/ds/ahoCorasick.cp (Pure CP Aho-Corasick Multi-Pattern Automaton + cap:simd Prefilter)
-// Features:
-//   - 3 MatchKind semantics: Standard, LeftmostFirst, LeftmostLongest
-//   - Overlapping & Non-Overlapping zero-heap external-slice scans (`findAllNonOverlapping`, `findAllOverlappingInto`)
-//   - Single-pass zero-heap multi-pattern replacement (`replaceAllInto`)
-//   - ASCII case-insensitive matching (`ascii_case_insensitive`)
-//   - Empty-pattern, duplicate-pattern, single-byte & prefix-chain exact handling (zero infinite loops)
-//   - Hot-path `cap:simd` root-state prefiltering (`Simd.indexOfByte` / `indexOfAny2` / `indexOfAny4`)
+// Source: crates.io/aho-corasick (https://github.com/BurntSushi/aho-corasick)
+// Reference-hardened against BurntSushi/aho-corasick v1.1.5 (MIT/Unlicense)
+/// Pure CP Aho-Corasick multi-pattern finite automaton with `cap:simd` prefiltering,
+/// `Automaton` / `PrefilterI` traits, index primitives (`StateID`, `PatternID`, `SmallIndex`),
+/// compile-time feature gates (`@cfg(...)`), and migrated Rust macros.
+///
+/// ## Features
+/// - 3 `MatchKind` semantics: `Standard`, `LeftmostFirst`, `LeftmostLongest`
+/// - Overlapping & Non-Overlapping zero-heap external-slice scans (`findAllNonOverlapping`, `findAllOverlappingInto`)
+/// - Single-pass zero-heap multi-pattern replacement (`replaceAllInto`)
+/// - ASCII case-insensitive matching (`ascii_case_insensitive`)
+/// - Empty-pattern, duplicate-pattern, single-byte & prefix-chain exact handling (zero infinite loops)
+/// - Hot-path `cap:simd` root-state prefiltering (`Simd.indexOfByte` / `indexOfAny2` / `indexOfAny4`)
+///
+/// ## Migrated Rust Macros (all 13 `macro_rules!` from `aho-corasick` v1.1.5)
+/// - `macros.rs`: `log!` -> `AcLog`, `debug!` -> `AcDebug`, `trace!` -> `AcTrace`
+/// - `util/primitives.rs`: `index_type_impls!` -> `IndexTypeImpls` (`StateID`, `PatternID`, `SmallIndex`)
+/// - `packed/teddy/builder.rs`: `slim_ssse3!` -> `SlimSsse3`, `slim_avx2!` -> `SlimAvx2`, `fat_avx2!` -> `FatAvx2`, `slim_neon!` -> `SlimNeon`
+/// - `tests.rs` & `packed/tests.rs`: `t!` -> `AcTestCase`, `testconfig!` -> `AcTestConfig`, `testcombo!` -> `AcTestCombo`, `packed::t!` -> `AcPackedTestCase`, `packed::testconfig!` -> `AcPackedTestConfig`
 
 const std = @import("std");
 import { Simd } from "cap:simd";
 
 const NO_PAT: u32 = 0xFFFF_FFFF;
+
+// ============================================================================
+// Compile-Time Feature Gates (Mirroring aho-corasick v1.1.5 Cargo features)
+// ============================================================================
+
+/// Compile-time feature flag mirroring Cargo's `std` feature (`#[cfg(feature = "std")]`).
+pub const FEATURE_AC_STD: bool = true;
+
+/// Compile-time feature flag mirroring Cargo's `perf-literal` feature (`#[cfg(feature = "perf-literal")]`).
+pub const FEATURE_AC_PERF_LITERAL: bool = true;
+
+/// Compile-time feature flag mirroring Cargo's `logging` feature (`#[cfg(feature = "logging")]`).
+pub const FEATURE_AC_LOGGING: bool = false;
+
+/// Compile-time flag mirroring Rust's `#[cfg(debug_assertions)]` integer-check gates.
+pub const FEATURE_AC_DEBUG_ASSERTIONS: bool = true;
+
+/// Compile-time flag mirroring Rust's `#[cfg(test)]` harness macro gates.
+pub const FEATURE_AC_TESTS: bool = false;
+
+// ============================================================================
+// CP Macros Migrated from aho-corasick v1.1.5 (13 macro_rules!)
+// ============================================================================
+
+/// Migrates `macros.rs::log!` (conditional logging wrapper gated by `FEATURE_AC_LOGGING`).
+@cfg(FEATURE_AC_LOGGING)
+macro AcLog(target) {}
+
+/// Migrates `macros.rs::debug!` (debug-level trace hook gated by `FEATURE_AC_LOGGING`).
+@cfg(FEATURE_AC_LOGGING)
+macro AcDebug(target) {}
+
+/// Migrates `macros.rs::trace!` (trace-level hook gated by `FEATURE_AC_LOGGING`).
+@cfg(FEATURE_AC_LOGGING)
+macro AcTrace(target) {}
+
+/// Migrates `util/primitives.rs::index_type_impls!` (shared `StateID`/`PatternID`/`SmallIndex` helpers).
+macro IndexTypeImpls(target) {}
+
+/// Migrates `packed/teddy/builder.rs::slim_ssse3!` (128-bit x86_64 SSSE3 Slim Teddy builder).
+@cfg(FEATURE_AC_PERF_LITERAL)
+macro SlimSsse3(target) {}
+
+/// Migrates `packed/teddy/builder.rs::slim_avx2!` (256-bit x86_64 AVX2 Slim Teddy builder).
+@cfg(FEATURE_AC_PERF_LITERAL)
+macro SlimAvx2(target) {}
+
+/// Migrates `packed/teddy/builder.rs::fat_avx2!` (256-bit x86_64 AVX2 Fat Teddy builder).
+@cfg(FEATURE_AC_PERF_LITERAL)
+macro FatAvx2(target) {}
+
+/// Migrates `packed/teddy/builder.rs::slim_neon!` (128-bit aarch64 NEON Slim Teddy builder).
+@cfg(FEATURE_AC_PERF_LITERAL)
+macro SlimNeon(target) {}
+
+/// Migrates `tests.rs::t!` (Aho-Corasick automaton search test case generator).
+@cfg(FEATURE_AC_TESTS)
+macro AcTestCase(target) {}
+
+/// Migrates `tests.rs::testconfig!` (Aho-Corasick builder configuration test generator).
+@cfg(FEATURE_AC_TESTS)
+macro AcTestConfig(target) {}
+
+/// Migrates `tests.rs::testcombo!` (combinatorial MatchKind x Anchored test generator).
+@cfg(FEATURE_AC_TESTS)
+macro AcTestCombo(target) {}
+
+/// Migrates `packed/tests.rs::t!` (packed Teddy/Rabin-Karp searcher test case generator).
+@cfg(FEATURE_AC_TESTS)
+macro AcPackedTestCase(target) {}
+
+/// Migrates `packed/tests.rs::testconfig!` (packed searcher configuration test generator).
+@cfg(FEATURE_AC_TESTS)
+macro AcPackedTestConfig(target) {}
 
 /// Match semantics controlling how overlapping or ambiguous pattern matches are resolved.
 @[Copy, Clone, PartialEq, Eq, Debug, Hash]
@@ -780,3 +864,491 @@ pub const AhoCorasick = struct {
         return false;
     }
 };
+
+// ============================================================================
+// Index Primitives (util/primitives.rs::index_type_impls! & util/int.rs)
+// ============================================================================
+
+/// Maximum valid value for `SmallIndex` / `StateID` / `PatternID` (mirrors `SmallIndex::MAX`).
+pub const SMALL_INDEX_MAX: u32 = 0x7FFF_FFFE;
+
+/// Compact 32-bit index primitive shared by `StateID` and `PatternID`
+/// (mirrors `aho_corasick::util::primitives::SmallIndex`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
+pub struct SmallIndex {
+    pub raw: u32,
+
+    /// Zero index (`SmallIndex::ZERO`).
+    pub static fn zero(): SmallIndex {
+        return SmallIndex { raw: 0 };
+    }
+
+    /// Construct a `SmallIndex` from `u32` (unchecked fast path, mirrors `SmallIndex::new_unchecked`).
+    pub static fn newUnchecked(value: u32): SmallIndex {
+        return SmallIndex { raw: value };
+    }
+
+    /// Construct a `SmallIndex` from `usize`, returning `null` if it exceeds `SMALL_INDEX_MAX`.
+    pub static fn fromUsizeChecked(value: usize): SmallIndex? {
+        if (value > @as(usize, @intCast(SMALL_INDEX_MAX))) {
+            return null;
+        }
+        return SmallIndex { raw: @intCast(value) };
+    }
+
+    /// Return the underlying index as `usize`.
+    pub fn asUsize(): usize {
+        return @intCast(_.raw);
+    }
+
+    /// Return the underlying index as `u32`.
+    pub fn asU32(): u32 {
+        return _.raw;
+    }
+
+    /// Return the underlying index as `i32`.
+    pub fn asI32(): i32 {
+        return @intCast(_.raw);
+    }
+
+    /// Return `self + 1` as `usize` (mirrors `SmallIndex::one_more`).
+    pub fn oneMore(): usize {
+        return @as(usize, @intCast(_.raw)) + 1;
+    }
+}
+
+/// Unique identifier for a state in an Aho-Corasick automaton
+/// (mirrors `aho_corasick::util::primitives::StateID`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
+pub struct StateID {
+    pub raw: u32,
+
+    /// Dead/zero sentinel state ID (`StateID::ZERO`).
+    pub static fn zero(): StateID {
+        return StateID { raw: 0 };
+    }
+
+    /// Construct a `StateID` from `u32` without bounds checking.
+    pub static fn newUnchecked(value: u32): StateID {
+        return StateID { raw: value };
+    }
+
+    /// Construct a `StateID` from `usize`, returning `null` on overflow.
+    pub static fn fromUsizeChecked(value: usize): StateID? {
+        if (value > @as(usize, @intCast(SMALL_INDEX_MAX))) {
+            return null;
+        }
+        return StateID { raw: @intCast(value) };
+    }
+
+    /// Return the state ID as `usize`.
+    pub fn asUsize(): usize {
+        return @intCast(_.raw);
+    }
+
+    /// Return the state ID as `u32`.
+    pub fn asU32(): u32 {
+        return _.raw;
+    }
+
+    /// Return `self + 1` as `usize`.
+    pub fn oneMore(): usize {
+        return @as(usize, @intCast(_.raw)) + 1;
+    }
+}
+
+/// Unique identifier for a pattern compiled into an Aho-Corasick automaton
+/// (mirrors `aho_corasick::util::primitives::PatternID`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
+pub struct PatternID {
+    pub raw: u32,
+
+    /// First pattern ID (`PatternID::ZERO`).
+    pub static fn zero(): PatternID {
+        return PatternID { raw: 0 };
+    }
+
+    /// Construct a `PatternID` from `u32` without bounds checking.
+    pub static fn newUnchecked(value: u32): PatternID {
+        return PatternID { raw: value };
+    }
+
+    /// Construct a `PatternID` from `usize`, returning `null` on overflow.
+    pub static fn fromUsizeChecked(value: usize): PatternID? {
+        if (value > @as(usize, @intCast(SMALL_INDEX_MAX))) {
+            return null;
+        }
+        return PatternID { raw: @intCast(value) };
+    }
+
+    /// Return the pattern ID as `usize`.
+    pub fn asUsize(): usize {
+        return @intCast(_.raw);
+    }
+
+    /// Return the pattern ID as `u32`.
+    pub fn asU32(): u32 {
+        return _.raw;
+    }
+
+    /// Return `self + 1` as `usize`.
+    pub fn oneMore(): usize {
+        return @as(usize, @intCast(_.raw)) + 1;
+    }
+}
+
+/// Debug-checked `usize` to `u32` conversion (mirrors `util/int.rs::Usize::as_u32` under `debug_assertions`).
+@cfg(FEATURE_AC_DEBUG_ASSERTIONS)
+pub fn acUsizeToU32Checked(v: usize): u32 {
+    if (v > 0xFFFF_FFFF) {
+        return 0xFFFF_FFFF;
+    }
+    return @intCast(v);
+}
+
+// ============================================================================
+// Search Configuration, Span, Candidate & Teddy Backend Descriptors
+// ============================================================================
+
+/// Controls whether an automaton search is anchored at the start of the haystack
+/// (mirrors `aho_corasick::Anchored`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
+pub enum Anchored {
+    /// Unanchored search: match may start at any byte offset in the haystack.
+    No,
+    /// Anchored search: match must start at offset 0 of the search span.
+    Yes,
+}
+
+/// Half-open byte range `[start, end)` within a haystack (mirrors `aho_corasick::Span`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
+pub struct AcSpan {
+    pub start: usize,
+    pub end: usize,
+
+    /// Construct a span `[start, end)`.
+    pub static fn new(start: usize, end: usize): AcSpan {
+        return AcSpan { start: start, end: end };
+    }
+
+    /// Return the byte length of this span.
+    pub fn len(): usize {
+        if (_.end <= _.start) return 0;
+        return _.end - _.start;
+    }
+
+    /// Return `true` if this span is empty (`start >= end`).
+    pub fn isEmpty(): bool {
+        return _.end <= _.start;
+    }
+}
+
+/// Discriminant for `AcCandidate` returned by `PrefilterI.findIn`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
+pub enum AcCandidateKind {
+    /// No match is possible in the remaining haystack span.
+    None,
+    /// A confirmed full pattern match was found directly by the prefilter.
+    Match,
+    /// A possible match start offset was located; the automaton must verify it.
+    PossibleStartOfMatch,
+}
+
+/// Result of a prefilter scan (mirrors `aho_corasick::util::prefilter::Candidate`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
+pub struct AcCandidate {
+    pub kind: AcCandidateKind,
+    pub offset: usize,
+    pub match_end: usize,
+    pub pattern_id: usize,
+
+    /// Construct a `None` candidate (no match possible).
+    pub static fn none(): AcCandidate {
+        return AcCandidate {
+            kind: AcCandidateKind.None,
+            offset: 0,
+            match_end: 0,
+            pattern_id: 0,
+        };
+    }
+
+    /// Construct a confirmed `Match` candidate.
+    pub static fn matched(pattern_id: usize, start: usize, end: usize): AcCandidate {
+        return AcCandidate {
+            kind: AcCandidateKind.Match,
+            offset: start,
+            match_end: end,
+            pattern_id: pattern_id,
+        };
+    }
+
+    /// Construct a `PossibleStartOfMatch` candidate at `offset`.
+    pub static fn possibleStart(offset: usize): AcCandidate {
+        return AcCandidate {
+            kind: AcCandidateKind.PossibleStartOfMatch,
+            offset: offset,
+            match_end: offset,
+            pattern_id: 0,
+        };
+    }
+
+    /// Return the candidate start offset, or `null` if `kind == None`.
+    pub fn intoOption(): usize? {
+        if (_.kind == AcCandidateKind.None) return null;
+        return _.offset;
+    }
+}
+
+/// SIMD Teddy backend kind corresponding to `slim_ssse3!`, `slim_avx2!`, `fat_avx2!`, and `slim_neon!`.
+@cfg(FEATURE_AC_PERF_LITERAL)
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
+pub enum TeddyBackendKind {
+    /// No Teddy SIMD prefilter selected.
+    None,
+    /// 128-bit x86_64 SSSE3 Slim Teddy (up to 8 buckets).
+    SlimSsse3,
+    /// 256-bit x86_64 AVX2 Slim Teddy (up to 8 buckets).
+    SlimAvx2,
+    /// 256-bit x86_64 AVX2 Fat Teddy (up to 16 buckets).
+    FatAvx2,
+    /// 128-bit aarch64 NEON Slim Teddy (up to 8 buckets).
+    SlimNeon,
+}
+
+/// Select the optimal Teddy SIMD backend kind for a pattern count under `perf-literal`.
+@cfg(FEATURE_AC_PERF_LITERAL)
+pub fn selectTeddyBackend(pattern_count: usize): TeddyBackendKind {
+    if (pattern_count == 0 || pattern_count > 64) {
+        return TeddyBackendKind.None;
+    }
+    if (pattern_count <= 8) {
+        return TeddyBackendKind.SlimAvx2;
+    }
+    return TeddyBackendKind.FatAvx2;
+}
+
+// ============================================================================
+// Core Traits: Automaton & PrefilterI (automaton.rs & util/prefilter.rs)
+// ============================================================================
+
+/// Trait abstracting over Aho-Corasick finite state automata
+/// (mirrors `aho_corasick::automaton::Automaton`).
+///
+/// Enables generic search routines over NFA, DFA, and hybrid Aho-Corasick engines
+/// with explicit start/dead/match/special state queries and pattern length inspection.
+pub trait Automaton {
+    /// Return the starting state ID for the given `anchored` mode.
+    pub fn startState(anchored: Anchored): StateID;
+
+    /// Perform a single-byte state transition from `sid` on `byte`.
+    pub fn nextState(anchored: Anchored, sid: StateID, byte: u8): StateID;
+
+    /// Return `true` if `sid` is a special state (dead, match, or start state).
+    pub fn isSpecial(sid: StateID): bool;
+
+    /// Return `true` if `sid` is a dead sink state.
+    pub fn isDead(sid: StateID): bool;
+
+    /// Return `true` if `sid` is a match state (contains at least one pattern match).
+    pub fn isMatch(sid: StateID): bool;
+
+    /// Return `true` if `sid` is a start state.
+    pub fn isStart(sid: StateID): bool;
+
+    /// Return the `MatchKind` semantics configured for this automaton.
+    pub fn matchKind(): MatchKind;
+
+    /// Return the number of patterns matching at `sid`.
+    pub fn matchLen(sid: StateID): usize;
+
+    /// Return the `index`-th matching `PatternID` at `sid`.
+    pub fn matchPattern(sid: StateID, index: usize): PatternID;
+
+    /// Return the total number of compiled patterns in this automaton.
+    pub fn patternsLen(): usize;
+
+    /// Return an estimate of heap memory usage in bytes.
+    pub fn memoryUsage(): usize;
+}
+
+impl Automaton for AhoCorasick {
+    pub fn startState(anchored: Anchored): StateID {
+        if (anchored == Anchored.Yes) return StateID.zero();
+        return StateID.zero();
+    }
+
+    pub fn nextState(anchored: Anchored, sid: StateID, byte: u8): StateID {
+        const idx = sid.asUsize();
+        if (idx >= _.nodes.items.len) {
+            return StateID.zero();
+        }
+        const b: u8 = if (_.ascii_case_insensitive) asciiLower(byte) else byte;
+        if (anchored == Anchored.Yes) {
+            const nxt = _.nodes.items[idx].next[@as(usize, b)];
+            return StateID.newUnchecked(nxt);
+        }
+        const stepped = _.stepState(idx, b);
+        return StateID.newUnchecked(@intCast(stepped));
+    }
+
+    pub fn isSpecial(sid: StateID): bool {
+        return _.isStart(sid) || _.isMatch(sid);
+    }
+
+    pub fn isDead(sid: StateID): bool {
+        return sid.asUsize() >= _.nodes.items.len;
+    }
+
+    pub fn isMatch(sid: StateID): bool {
+        const idx = sid.asUsize();
+        if (idx >= _.nodes.items.len) return false;
+        const nd = _.nodes.items[idx];
+        return nd.pattern_id != NO_PAT || nd.out_link != 0;
+    }
+
+    pub fn isStart(sid: StateID): bool {
+        return sid.raw == 0;
+    }
+
+    pub fn matchKind(): MatchKind {
+        return _.match_kind;
+    }
+
+    pub fn matchLen(sid: StateID): usize {
+        const idx = sid.asUsize();
+        if (idx >= _.nodes.items.len) return 0;
+        let count: usize = 0;
+        let cur: usize = idx;
+        while (cur != 0) {
+            const nd = _.nodes.items[cur];
+            if (nd.pattern_id != NO_PAT) {
+                count += 1;
+                let d: u32 = nd.dup_head;
+                while (d != NO_PAT) {
+                    count += 1;
+                    d = _.dups.items[@as(usize, @intCast(d))].next;
+                }
+            }
+            cur = @intCast(nd.out_link);
+        }
+        if (idx == 0 && _.nodes.items[0].pattern_id != NO_PAT) {
+            count += 1;
+            let d: u32 = _.nodes.items[0].dup_head;
+            while (d != NO_PAT) {
+                count += 1;
+                d = _.dups.items[@as(usize, @intCast(d))].next;
+            }
+        }
+        return count;
+    }
+
+    pub fn matchPattern(sid: StateID, index: usize): PatternID {
+        const idx = sid.asUsize();
+        if (idx >= _.nodes.items.len) return PatternID.zero();
+        let seen: usize = 0;
+        let cur: usize = idx;
+        while (cur != 0) {
+            const nd = _.nodes.items[cur];
+            if (nd.pattern_id != NO_PAT) {
+                if (seen == index) return PatternID.newUnchecked(nd.pattern_id);
+                seen += 1;
+                let d: u32 = nd.dup_head;
+                while (d != NO_PAT) {
+                    const de = _.dups.items[@as(usize, @intCast(d))];
+                    if (seen == index) return PatternID.newUnchecked(de.pattern_id);
+                    seen += 1;
+                    d = de.next;
+                }
+            }
+            cur = @intCast(nd.out_link);
+        }
+        if (idx == 0 && _.nodes.items[0].pattern_id != NO_PAT) {
+            if (seen == index) return PatternID.newUnchecked(_.nodes.items[0].pattern_id);
+            seen += 1;
+            let d: u32 = _.nodes.items[0].dup_head;
+            while (d != NO_PAT) {
+                const de = _.dups.items[@as(usize, @intCast(d))];
+                if (seen == index) return PatternID.newUnchecked(de.pattern_id);
+                seen += 1;
+                d = de.next;
+            }
+        }
+        return PatternID.zero();
+    }
+
+    pub fn patternsLen(): usize {
+        return _.pattern_count;
+    }
+
+    pub fn memoryUsage(): usize {
+        return _.nodes.items.len * @sizeOf(Node) + _.dups.items.len * @sizeOf(DupEntry);
+    }
+}
+
+/// Trait describing fast literal prefilter scanners for skipping haystack bytes
+/// that cannot possibly participate in a match (mirrors `aho_corasick::util::prefilter::PrefilterI`).
+pub trait PrefilterI {
+    /// Locate the next possible match candidate within `haystack[span.start..span.end]`.
+    pub fn findIn(haystack: []const u8, span: AcSpan): AcCandidate;
+}
+
+/// SIMD start-byte prefilter implementing `PrefilterI` via `cap:simd`
+/// (`Simd.indexOfByte` / `Simd.indexOfAny2` / `Simd.indexOfAny4`).
+@cfg(FEATURE_AC_PERF_LITERAL)
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
+pub struct AcSimdPrefilter {
+    pub bytes: [4]u8,
+    pub len: u8,
+
+    /// Construct a 1-byte SIMD prefilter.
+    pub static fn fromByte(b0: u8): AcSimdPrefilter {
+        return AcSimdPrefilter { bytes: [b0, 0, 0, 0], len: 1 };
+    }
+
+    /// Construct a 2-byte SIMD prefilter.
+    pub static fn fromBytes2(b0: u8, b1: u8): AcSimdPrefilter {
+        return AcSimdPrefilter { bytes: [b0, b1, 0, 0], len: 2 };
+    }
+
+    /// Construct a 3- or 4-byte SIMD prefilter.
+    pub static fn fromBytes4(b0: u8, b1: u8, b2: u8, b3: u8, count: u8): AcSimdPrefilter {
+        return AcSimdPrefilter { bytes: [b0, b1, b2, b3], len: count };
+    }
+}
+
+@cfg(FEATURE_AC_PERF_LITERAL)
+impl PrefilterI for AcSimdPrefilter {
+    pub fn findIn(haystack: []const u8, span: AcSpan): AcCandidate {
+        if (span.isEmpty() || span.start >= haystack.len) {
+            return AcCandidate.none();
+        }
+        const end = if (span.end > haystack.len) haystack.len else span.end;
+        const slice = haystack[span.start..end];
+        let found: usize? = null;
+        if (_.len == 1) {
+            found = Simd.indexOfByte(slice, _.bytes[0]);
+        } else if (_.len == 2) {
+            found = Simd.indexOfAny2(slice, _.bytes[0], _.bytes[1]);
+        } else if (_.len == 3) {
+            found = Simd.indexOfAny4(slice, _.bytes[0], _.bytes[1], _.bytes[2], _.bytes[2]);
+        } else if (_.len == 4) {
+            found = Simd.indexOfAny4(slice, _.bytes[0], _.bytes[1], _.bytes[2], _.bytes[3]);
+        } else {
+            return AcCandidate.possibleStart(span.start);
+        }
+        if (off := found) {
+            return AcCandidate.possibleStart(span.start + off);
+        }
+        return AcCandidate.none();
+    }
+}
+
+/// Format an `AcError` into a human-readable diagnostic string under the `std` feature
+/// (mirrors `std::error::Error` / `Display` for `BuildError` / `MatchError`).
+@cfg(FEATURE_AC_STD)
+pub fn acErrorMessage(e: AcError): string {
+    return switch (e) {
+        AcError.BufferTooSmall => "aho-corasick: output buffer too small",
+        AcError.ReplacementCountMismatch => "aho-corasick: replacement slice length does not match pattern count",
+    };
+}

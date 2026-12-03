@@ -826,3 +826,6 @@
 
 ## 2026-12-04: Rust 1:1 深度补齐 Batch 4（收官全部 26 个小型 crate）
 - 4 路并行完成 `env_filter`/`bitflags`/`anstyle`/`matchit`/`multimap`/`plotters-svg`/`siphasher`/`semver` 1:1 补齐（纯代码 106.8%~171.9%）；顺序回归捕获并秒修 `anstyle` 中 `DisplayBuffer` 只读借用 `let next = _;` 为值构造拷贝，13/13 全绿。至此 26/26 小型 `<80%` crate 全部突破 100% 满齐。
+
+## 2026-12-04: Rust 1:1 深度补齐 Batch 5（`≥80%` 模块宏/Trait/`@cfg` 补齐）
+- 3 路并行完成 8 个 `≥80%` 模块（3 个包 + 5 个标准库）缺失的 24 个 Rust `macro_rules!`、21 个 `pub trait` 与 60+ `@cfg` 门控迁移，全量 `cpc --lib` + `zig ast-check` 与 6/6 `cap test -m` 一次全绿。

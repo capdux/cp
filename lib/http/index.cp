@@ -1029,3 +1029,20 @@ export {
     MultipartField,
     MultipartFormData,
 } from "./multipart.cp";
+
+export {
+    FEATURE_HTTP_BODY_TEST,
+    SizeHint,
+    reciprocalAddEq,
+    BodyFrameKind,
+    BodyTrailerEntry,
+    BodyFrameError,
+    BodyFrame,
+    BodyPollState,
+    BodyPollResult,
+    Body,
+    EmptyBody,
+    StringBody,
+    FullBytesBody,
+    verifySizeHintAddition,
+} from "./body_trait.cp";

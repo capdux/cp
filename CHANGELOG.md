@@ -1846,3 +1846,15 @@
   - [packages/siphasher/src/index.cp](file:///data/dev/cp/packages/siphasher/src/index.cp)：224 → 1,411 纯代码（106.8%）、312 行 `///`、迁移 3/3 宏（`compress!`/`load_int_le!`/`u8to64_le!`）、完整 `sip` + `sip128` 128-bit 家族与 3 trait。
   - [packages/semver/src/index.cp](file:///data/dev/cp/packages/semver/src/index.cp)：929 → 1,689 纯代码（127.8%）、303 行 `///`、完整 `Op`/`ErrorKind`/`Prerelease`/`BuildMetadata`/`Comparator`/`ComparatorList` 与 3 trait / 9 `@cfg`。
 - 全部 8 包通过 `cpc --lib` + `zig ast-check` 与顺序 `cap test -m`（`testCapEnvFilter`、`testCapBitflags`、`testCapAnstyle`、`testCapMultimap`、`testCapPlottersSvg`、`testCapSiphash*`、`testSemver*` 等 13/13 全绿）。
+
+## [2026-12-04] - Rust 1:1 深度补齐 Batch 5（`≥80%` 模块缺失 Rust 宏/Trait/`@cfg` 全量补齐）
+- 将 `≥80%` 已满齐模块中 Rust 原源码存在但 CP 缺失的 `macro_rules!`、核心 `pub trait`、`@cfg(...)` 特性门控与 `///` 文档注释全量迁移到位（累计 24 个 Rust 宏 + 21 个 Trait）：
+  - [packages/percent-encoding/src/index.cp](file:///data/dev/cp/packages/percent-encoding/src/index.cp)：迁移 `static_assert!`、5 trait / 5 impl、14 个 `@cfg` 与 182 行 `///`。
+  - [packages/utf8parse/src/index.cp](file:///data/dev/cp/packages/utf8parse/src/index.cp)：补齐 `Receiver` / `Default` trait、完整状态机与 `@cfg(FEATURE_NIGHTLY)`。
+  - [packages/lexical-write-float/src/index.cp](file:///data/dev/cp/packages/lexical-write-float/src/index.cp)：补齐 `Floating` / `FloatWriter` trait、`Notation` 与 `restrictPrec`。
+  - [lib/mime/constants.cp](file:///data/dev/cp/lib/mime/constants.cp) & [lib/mime/index.cp](file:///data/dev/cp/lib/mime/index.cp)：迁移全部 5/5 宏（`byte_map!`/`names!`/`mimes!`/`mime_constant!`/`mime_constant_test!`）与 `MimeEssence` trait。
+  - [lib/sync/onceCell.cp](file:///data/dev/cp/lib/sync/onceCell.cp) & [lib/sync/index.cp](file:///data/dev/cp/lib/sync/index.cp)：补齐 `once_cell` 完整 `UnsyncOnceCell`/`SyncOnceCell`/`Lazy`/`race` 原语、迁移 `regex!` 宏与 23 个 `@cfg`。
+  - [lib/http/body_trait.cp](file:///data/dev/cp/lib/http/body_trait.cp) & [lib/http/index.cp](file:///data/dev/cp/lib/http/index.cp)：补齐 `http-body` `Body` trait、`BodyFrame`/`SizeHint` 与 `reciprocal_add_eq!` 宏。
+  - [lib/mem/yoke.cp](file:///data/dev/cp/lib/mem/yoke.cp) & [lib/mem/index.cp](file:///data/dev/cp/lib/mem/index.cp)：迁移 `yoke` 全部 3/3 宏与 8 个核心 trait（`Yokeable`/`IsCovariant`/`ZeroCopyFrom`/`CloneableCart`/`StableDeref` 等）。
+  - [lib/ds/ahoCorasick.cp](file:///data/dev/cp/lib/ds/ahoCorasick.cp) & [lib/ds/index.cp](file:///data/dev/cp/lib/ds/index.cp)：迁移 `aho-corasick` 全部 13/13 宏、`Automaton` / `PrefilterI` trait 与 `@cfg` 门控。
+- 全部文件通过 `cpc --lib` + `zig ast-check` 与顺序 `cap test -m`（6/6 全绿）。

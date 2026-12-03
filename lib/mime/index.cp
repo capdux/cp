@@ -57,3 +57,5 @@ export {
     FileTypeInfo,
     detectFileType,
 } from "./fileType.cp";
+
+export * from "./constants.cp";
