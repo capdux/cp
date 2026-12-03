@@ -74,6 +74,17 @@ impl Codegen {
                         "0".to_string()
                     }
                 }
+                "@cp_clone" => {
+                    if call.args.len() == 1 {
+                        let inner = self.generate_expr(&call.args[0]);
+                        format!(
+                            "(if (comptime @typeInfo(@TypeOf({0})) == .pointer) {0}.* else {0})",
+                            inner
+                        )
+                    } else {
+                        "undefined".to_string()
+                    }
+                }
                 "@cp_default" => {
                     if call.args.len() == 1 {
                         format!("cp_default_val({})", self.generate_expr(&call.args[0]))

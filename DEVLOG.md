@@ -776,3 +776,10 @@
 
 ## 2026-12-04: 验收 `taffy` 34 处 `@[...]` 派生宏同步（`785`）
 - 基于 `cpc (release)`（`18c2e59c8`）全量派生宏支持，`style.cp`（33 类型）与 `compact_length.cp`（1 类型）全部一次过编且 3 套 Taffy 回归 + 外部冒烟 100% PASS，已重新发布 `taffy@0.1.0` 至 `dl.capdux.org` 并结单 `785`。
+
+## 2026-12-04: 修复 `cpc` `@Clone` 指针接收者解引用（`787`）与落地泛型 Trait + `@if`/`@cfg` 条件编译（`788`）
+- **根因与实现**：① 值类型大结构体（如含 `[]const u8`/`f32?`）在 Zig 中以 `self: *const T` 传参，`@cp_clone(_)` 通过 `comptime @typeInfo(@TypeOf(self)) == .pointer` 自动选择 `self.*` 或 `self`；② 为 `TraitDecl` 补齐 `generic_params`、为 `ImplDecl` 补齐 `trait_type_args`/`generic_params`/`meta`，泛型 `impl` 按类型实参 mangle 命名空间避免 `From<i32>`/`From<f32>` 冲突，同时修正 `generate_impl` 中仅当 `tm.is_static` 为真才标记静态方法；③ 在 `Analyzer::analyze` Pass 0 实现 `evaluate_cfg_items`，将顶层 `@if` 展平并按 `@cfg(...)` 裁剪顶层声明/结构体字段/枚举变体/方法/`impl`。
+- **验证**：`repro_derive_clone_ptr_self.cp`、`repro_generic_trait_and_cfg.cp`、`testGenericTraitAndCfgDeep.cp` 及全量回归通过，已发布 `cpc (release)`。
+
+## 2026-12-04: 修复派生宏 `other` 遮蔽（`789`）与验收 `taffy` 全包文档注释+55 处派生宏同步（`790`）
+- `cpc/src/sema/macros.rs` 派生形参改为 `__cp_other` 并发布 `cpc (release)`，`repro_derive_eq_shadow_other.cp` 一次通过（CapSurf 现可直接为 `AbstractAxis` 恢复 `PartialEq, Eq`）；`taffy` 19 文件全量回归与外部冒烟全绿，已重新发布 `taffy@0.1.0` 至 R2 并结单 `787`/`788`/`789`/`790`。

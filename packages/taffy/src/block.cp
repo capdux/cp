@@ -4,6 +4,7 @@
 // - Full BlockFormattingContext / BlockContext & FloatContext integration (left/right floats, clearance, BFC slot avoidance, adjoining-strut forced clearance, float containment)
 // - Full TextAlign (Auto/LegacyLeft/LegacyRight/LegacyCenter in LTR & RTL), justify-self, align-content, and relative inset
 // - Full scrollable overflow tracking and OOF absolute children delegation via oof.cp
+// Computes the CSS block layout algorithm in the case that the block container being laid out contains only block-level boxes
 
 import {
     Point,
@@ -70,6 +71,13 @@ import {
 /// Compute the block-axis offset that `align-content` applies to the in-flow content of a block
 /// container, given the free space between the container's content box and its content.
 /// The entire stack of in-flow content is treated as a single alignment subject.
+// Compute the block-axis offset that `align-content` applies to the in-flow content of a block
+// container, given the free space between the container's content box and its content.
+//
+// The entire stack of in-flow content is treated as a single alignment subject, so the
+// distribution keywords (`space-*`, `stretch`) invoke their single-subject fallbacks. This is
+// used both by block layout and by inline formatting contexts (line boxes) which are laid out
+// externally to Taffy.
 pub fn computeBlockAlignContentOffset(align_content: AlignContent, free_space: f32): f32 {
     switch (align_content) {
         .Start, .FlexStart, .Stretch, .SpaceBetween => return 0.0,
@@ -80,14 +88,18 @@ pub fn computeBlockAlignContentOffset(align_content: AlignContent, free_space: f
 
 /// A mark of how many floats a Block Formatting Context held when it was taken.
 pub struct FloatMark {
+    // The number of left floats
     left: usize = 0;
+    // The number of right floats
     right: usize = 0;
 }
 
 /// Context for positioning Block and Float boxes within a Block Formatting Context.
 pub struct BlockFormattingContext {
+    // The float positioning context that handles positioning floats within this Block Formatting Context
     float_context: FloatContext;
 
+    // Create a new `BlockFormattingContext` with the specified width constraint
     static fn init(allocator: std.mem.Allocator): BlockFormattingContext {
         return BlockFormattingContext{
             float_context: FloatContext.initWithAllocator(allocator),
@@ -99,6 +111,7 @@ pub struct BlockFormattingContext {
     }
 
     /// Create an initial root BlockContext for this BlockFormattingContext.
+    // Create an initial `BlockContext` for this `BlockFormattingContext`
     fn rootBlockContext(): BlockContext {
         return BlockContext{
             y_offset: 0.0,
@@ -122,15 +135,28 @@ pub struct AdjoiningFloats {
 }
 
 /// Context for each individual Block within a Block Formatting Context.
+// Context for each individual Block within a Block Formatting Context
+//
+// Contains a mutable reference to the BlockFormattingContext + block-specific data
 pub struct BlockContext {
+    // The y-offset of the border-top of the block node, relative to the to the border-top of the
+    // root node of the Block Formatting Context it belongs to.
     y_offset: f32 = 0.0;
+    // The x-inset of the border-box in from each side of the block node, relative to the root node of the Block Formatting Context it belongs to.
     insets: FloatInsets = FloatInsets.zero();
+    // The x-insets of the content box
     content_box_insets: FloatInsets = FloatInsets.zero();
+    // The height that floats take up in the element (`f32::NEG_INFINITY` if the element's
+    // subtree does not contain any floats)
     float_content_contribution: f32 = 0.0;
+    // Whether the node is the root of the Block Formatting Context is belongs to.
     is_root: bool = false;
     adjoining_float_left: bool = false;
     adjoining_float_right: bool = false;
     has_top_adjoining_floats: bool = false;
+    // The value of `adjoining_floats` frozen at the first point at which in-flow content was
+    // committed within this block (resolving the position of the block's top margin strut).
+    // `None` if no in-flow content has been committed yet.
     top_adjoining_left: bool = false;
     top_adjoining_right: bool = false;
 
@@ -151,28 +177,40 @@ pub struct BlockContext {
         };
     }
 
+    // Returns whether this block is the root block of it's Block Formatting Context
     fn isBfcRoot(): bool {
         return _.is_root;
     }
 
+    // Set the width of the overall Block Formatting Context. This is used to resolve positions
+    // that are relative to the right of the context such as right-floated boxes.
+    //
+    // Sub-blocks within a Block Formatting Context should use the `Self::sub_context` method to create
+    // a sub-`BlockContext` with `insets` instead.
     fn setWidth(bfc: *BlockFormattingContext, available_width: f32) {
         bfc.float_context.setWidth(available_width);
     }
 
+    // Set the x-axis content-box insets of the `BlockContext`. These are the difference between the border-box
+    // and the content-box of the box (padding + border + scrollbar_gutter).
     fn applyContentBoxInset(*_, content_box_x_insets: FloatInsets) {
         _.content_box_insets = _.insets.add(content_box_x_insets);
     }
 
+    // Whether the float context contains any floats
     fn hasFloats(bfc: *BlockFormattingContext): bool {
         return bfc.float_context.hasFloats();
     }
 
+    // Whether the float context contains any floats that extend to or below min_y
     fn hasActiveFloats(bfc: *BlockFormattingContext, min_y: f32): bool {
         return bfc.float_context.hasActiveFloats(min_y + _.y_offset);
     }
 
+    // Position a floated box with the context. `id` identifies the box in [`Self::floats_placed_since`].
     fn placeFloatedBox(
         *_,
+        // A mutable reference to the root BlockFormatttingContext that this BlockContext belongs to
         bfc: *BlockFormattingContext,
         id: u64,
         floated_box: Size<f32>,
@@ -202,6 +240,7 @@ pub struct BlockContext {
         return pos;
     }
 
+    // A mark of the floats placed in the Block Formatting Context so far, for [`Self::floats_placed_since`]
     fn floatMark(bfc: *BlockFormattingContext): FloatMark {
         return FloatMark{
             left: bfc.float_context.leftFloats().len,
@@ -209,7 +248,9 @@ pub struct BlockContext {
         };
     }
 
+    // Search a space suitable for laying out non-floated content of the given height into
     fn findContentSlot(
+        // A mutable reference to the root BlockFormatttingContext that this BlockContext belongs to
         bfc: *BlockFormattingContext,
         min_y: f32,
         height: f32,
@@ -228,7 +269,10 @@ pub struct BlockContext {
         return slot;
     }
 
+    // Search for a space suitable for laying out a box that establishes an independent
+    // formatting context (whose border box must not overlap floats)
     fn findBfcSlot(
+        // A mutable reference to the root BlockFormatttingContext that this BlockContext belongs to
         bfc: *BlockFormattingContext,
         min_y: f32,
         min_height: f32,
@@ -251,6 +295,7 @@ pub struct BlockContext {
         return slot;
     }
 
+    // Get the bottom of lowest relevant float for the specific clear property
     fn clearedThreshold(bfc: *BlockFormattingContext, clear: Clear): f32? {
         if (ct := bfc.float_context.clearedThreshold(clear)) {
             return ct - _.y_offset;
@@ -258,6 +303,8 @@ pub struct BlockContext {
         return null;
     }
 
+    // Whether a float that is adjoining the current margin-collapse strut has been placed
+    // on the side(s) relevant to the passed clear property
     fn hasAdjoiningFloat(clear: Clear): bool {
         switch (clear) {
             .Left => return _.adjoining_float_left,
@@ -267,11 +314,15 @@ pub struct BlockContext {
         }
     }
 
+    // Merge adjoining float flags propagated from a child block into this block's flags
     fn mergeAdjoiningFloats(*_, flags: AdjoiningFloats) {
         _.adjoining_float_left = _.adjoining_float_left || flags.left;
         _.adjoining_float_right = _.adjoining_float_right || flags.right;
     }
 
+    // Record that in-flow content has been committed within this block, resolving the position of
+    // the current margin-collapse strut. Floats placed before this point no longer adjoin the
+    // current strut. The flags for the block's top strut are frozen at the first commit.
     fn commitStrut(*_) {
         if (!_.has_top_adjoining_floats) {
             _.has_top_adjoining_floats = true;
@@ -282,6 +333,8 @@ pub struct BlockContext {
         _.adjoining_float_right = false;
     }
 
+    // The adjoining float flags for this block's top margin strut: floats placed while the
+    // position of the block's top strut was still unresolved
     fn topAdjoiningFloats(): AdjoiningFloats {
         if (_.has_top_adjoining_floats) {
             return AdjoiningFloats{ left: _.top_adjoining_left, right: _.top_adjoining_right };
@@ -289,43 +342,73 @@ pub struct BlockContext {
         return AdjoiningFloats{ left: _.adjoining_float_left, right: _.adjoining_float_right };
     }
 
+    // Update the height that descendent floats consume with the height that floats consume
+    // within a particular child (`child_contribution` is relative to this block's border-top)
     fn addChildFloatedContentHeightContribution(*_, child_contribution: f32) {
         _.float_content_contribution = f32Max(_.float_content_contribution, child_contribution);
     }
 
+    // Returns the height that descendent floats consume
     fn floatedContentHeightContribution(): f32 {
         return _.float_content_contribution;
     }
 }
 
 /// Per-child data accumulated and modified over the course of block layout.
+// Per-child data that is accumulated and modified over the course of the layout algorithm
 struct BlockItem {
+    // The identifier for the associated node
     node_id: NodeId = 0;
+    // The "source order" of the item. This is the index of the item within the children iterator,
+    // and controls the order in which the nodes are placed
     order: u32 = 0;
+    // Items that are tables don't have stretch sizing applied to them
     is_table: bool = false;
+    // Whether the child is a non-independent block or inline node
     is_in_same_bfc: bool = false;
+    // The `float` style of the node
     float: Float = .None;
+    // The `clear` style of the node
     clear: Clear = .None;
 
+    // The base size of this item
     size: Size<f32?> = Size<f32?>{ width: null, height: null };
+    // The minimum allowable size of this item
     min_size: Size<f32?> = Size<f32?>{ width: null, height: null };
+    // The maximum allowable size of this item
     max_size: Size<f32?> = Size<f32?>{ width: null, height: null };
 
+    // The overflow style of the item
     overflow: Point<Overflow> = Point<Overflow>{ x: .Visible, y: .Visible };
+    // The width of the item's scrollbars (if it has scrollbars)
     scrollbar_width: f32 = 0.0;
 
+    // The position style of the item
     position: Position = .Relative;
+    // The `direction` style of the item (used to resolve `self-start`/`self-end`)
     direction: Direction = .Ltr;
+    // The `align-self` style of the item (used to derive the static position of out-of-flow items)
     align_self: AlignSelf = .Auto;
+    // The `justify-self` style of the item (used to align in-flow items and to derive the static position of
+    // out-of-flow items)
     justify_self: AlignSelf = .Auto;
+    // The margin of this item
     padding: Rect<f32> = Rect<f32>{ left: 0.0, right: 0.0, top: 0.0, bottom: 0.0 };
+    // The margin of this item
     border: Rect<f32> = Rect<f32>{ left: 0.0, right: 0.0, top: 0.0, bottom: 0.0 };
+    // The sum of padding and border for this item
     padding_border_sum: Size<f32> = Size<f32>{ width: 0.0, height: 0.0 };
 
+    // The computed border box size of this item
     computed_size: Size<f32> = Size<f32>{ width: 0.0, height: 0.0 };
+    // The computed "static position" of this item. The static position is the position
+    // taking into account padding, border, margins, and scrollbar_gutters but not inset
     static_position: Point<f32> = Point<f32>{ x: 0.0, y: 0.0 };
+    // Whether margins can be collapsed through this item
     can_be_collapsed_through: bool = false;
     has_final_layout: bool = false;
+    // Pending layout for in-flow non-floated items. Held back from `set_unrounded_layout` so the
+    // post-loop `align-content` pass in `compute_inner` can shift `location.y` before commit.
     final_layout: Layout = Layout.zero();
 }
 
@@ -382,6 +465,11 @@ fn styleEstablishesBfc(style: Style): bool {
         || style.position == .Absolute;
 }
 
+// Compute the offset applied to a box by its `inset` if it is `position: relative` (CSS2.2 9.4.3).
+//
+// Percentages resolve against the containing block's content box (`parent_size`); a percentage
+// that cannot be resolved behaves as `auto`. If both insets in an axis are non-auto, `top` wins
+// over `bottom`, and `left` wins over `right` in LTR (`right` over `left` in RTL).
 fn resolveRelativeOffset(
     style: Style,
     parent_w: f32?,
@@ -421,6 +509,7 @@ fn resolveRelativeOffset(
     return Point<f32>{ x: dx, y: dy };
 }
 
+// Create a `Vec` of `BlockItem` structs where each item in the `Vec` represents a child of the current node
 fn generateItemList(
     store: *TaffyStore,
     node_id: NodeId,
@@ -488,6 +577,7 @@ fn generateItemList(
 }
 
 /// Compute content-based container width when width is unknown (integrates FloatIntrinsicWidthCalculator).
+// Compute the content-based width in the case that the width of the container is not known
 fn determineContentBasedContainerWidth(
     store: *TaffyStore,
     items: []const BlockItem,
@@ -548,6 +638,7 @@ fn determineContentBasedContainerWidth(
     return f32Max(max_child_width, float_calc.result());
 }
 
+// Resolve the known dimensions an in-flow block-level item is laid out with
 fn resolveItemKnownDimensions(
     item: BlockItem,
     stretch_width: f32,
@@ -562,6 +653,7 @@ fn resolveItemKnownDimensions(
     return Size<f32?>{ width: clamped_w, height: clamped_h };
 }
 
+// Compute each child's final size and position
 fn performFinalLayoutOnInFlowChildren(
     store: *TaffyStore,
     run_mode: RunMode,
@@ -641,6 +733,9 @@ fn performFinalLayoutOnInFlowChildren(
         const scrollbar_size = resolveScrollbarGutter(cstyle);
 
         // --- Branch A: Floated child ---
+        // CSS2 §9.5 Floats: size floated child shrink-to-fit (if auto width) within the containing
+        // block width, place it via FloatContext.placeFloatedBox respecting clearance and margins,
+        // and record adjoining floats for CSS2 §9.5.2 clearance propagation.
         if (float_dir := items[i].float.floatDirection()) {
             has_active_floats = true;
 
@@ -714,6 +809,10 @@ fn performFinalLayoutOnInFlowChildren(
         }
 
         // --- Branch B: Non-floated in-flow child ---
+        // CSS2 §9.4.1 / §8.3.1 Normal flow block formatting: resolve clearance, find BFC float-
+        // avoidance slot if child establishes a new BFC, lay out child, collapse top/bottom
+        // margins, apply horizontal alignment (auto margins / justify-self / text-align), and
+        // apply relative positioning offset.
         const is_stretch = items[i].justify_self == .Stretch
             || (items[i].justify_self == .Auto && justify_items != null && justify_items.? == .Stretch);
 
@@ -1078,6 +1177,7 @@ fn performFinalLayoutOnInFlowChildren(
 }
 
 /// Internal block layout entry point that participates in an existing BlockFormattingContext.
+// Computes the layout of [`LayoutBlockContainer`] according to the block layout algorithm
 pub fn computeBlockLayoutWithCtx(
     store: *TaffyStore,
     node_id: NodeId,
@@ -1210,10 +1310,14 @@ pub fn computeBlockLayoutWithCtx(
         || border.bottom > 0.0;
 
     // 1. Generate BlockItem list
+    // Collect in-flow children (filtering out Display.None and out-of-flow absolute/fixed),
+    // resolving margins, padding, border, box_sizing, float/clear, and BFC establishment.
     let items = generateItemList(store, node_id, container_content_w, container_content_h);
     defer items.deinit(store.allocator);
 
     // 2. Compute container outer width
+    // Determine the container's outer width from known_dimensions, style.size, min/max
+    // constraints, or content-based intrinsic sizing (determineContentBasedContainerWidth).
     let container_outer_width: f32 = 0.0;
     if (kw := known_w) {
         container_outer_width = kw;
@@ -1246,6 +1350,9 @@ pub fn computeBlockLayoutWithCtx(
     }
 
     // 3. Perform final layout on in-flow children
+    // Lay out in-flow children sequentially down the block axis, collapsing adjoining vertical
+    // margins (CollapsibleMarginSet), placing floats & computing clearance in the active BFC,
+    // and deferring child final positions until vertical align-content shift is resolved.
     const pct_res_w = input.parent_width orelse container_outer_width;
     const resolved_padding = resolveRectLp(style.padding, pct_res_w);
     const resolved_border = resolveRectLp(style.border, pct_res_w);
@@ -1402,6 +1509,8 @@ pub fn computeBlockLayoutWithCtx(
     }
 
     // 4. Collect and lay out out-of-flow (position: absolute) children via oof.cp
+    // Lay out all out-of-flow candidates claimed by this containing block against its
+    // padding box via oof.layoutOofChildren and merge their scrollable overflow.
     let oof_candidates: std.ArrayList(OofCandidate) = .empty;
     defer oof_candidates.deinit(store.allocator);
 
@@ -1500,6 +1609,7 @@ pub fn computeBlockLayoutWithCtx(
 }
 
 /// Public entry point for CSS Block layout (100% backwards-compatible signature).
+// Computes the layout of [`LayoutPartialTree`] according to the block layout algorithm
 pub fn computeBlockLayout(
     store: *TaffyStore,
     node_id: NodeId,

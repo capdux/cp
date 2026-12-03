@@ -1,6 +1,37 @@
 // Source: 1:1 port from vendor/taffy/src/{tree/taffy_tree.rs, compute/mod.rs} | Synced: 2026-12-04
 // Core TaffyTree manager, 9-slot cached recursive layout dispatcher, pixel-grid rounding toggle,
 // full dynamic CRUD, Trait contract methods, computeRootLayout / computeCachedLayout / computeHiddenLayout.
+//
+// Contains both a high-level interface to Taffy using a ready-made node tree, and a set of traits for defining custom node trees.
+//
+// - For documentation on the high-level API, see the [`TaffyTree`] struct.
+// - For documentation on the low-level trait-based API, see the [`traits`] module.
+// Low-level access to the layout algorithms themselves. For a higher-level API, see the [`TaffyTree`](crate::TaffyTree) struct.
+//
+// ### Layout functions
+//
+// The layout functions all take an [`&mut impl LayoutPartialTree`](crate::LayoutPartialTree) parameter, which represents a single container node and it's direct children.
+//
+// | Function                          | Purpose                                                                                                                                                                                            |
+// | ---                               | ---                                                                                                                                                                                                |
+// | [`compute_flexbox_layout`]        | Layout a Flexbox container and it's direct children                                                                                                                                                |
+// | [`compute_grid_layout`]           | Layout a CSS Grid container and it's direct children                                                                                                                                               |
+// | [`compute_block_layout`]          | Layout a Block container and it's direct children                                                                                                                                                  |
+// | [`compute_leaf_layout`]           | Applies common properties like padding/border/aspect-ratio to a node before deferring to a passed closure to determine it's size. Can be applied to nodes like text or image nodes.                |
+// | [`compute_root_layout`]           | Layout the root node of a tree (regardless of it's layout mode). This function is typically called once to begin a layout run.                                                                     |                                                                      |
+// | [`compute_hidden_layout`]         | Mark a node as hidden during layout (like `Display::None`)                                                                                                                                         |
+// | [`compute_cached_layout`]         | Attempts to find a cached layout for the specified node and layout inputs. Uses the provided closure to compute the layout (and then stores the result in the cache) if no cached layout is found. |
+//
+// ### Other functions
+//
+// | Function                          | Requires                                                                                                                                                                                           | Purpose                                                              |
+// | ---                               | ---                                                                                                                                                                                                | ---                                                                  |
+// | [`round_layout`]                  | [`RoundTree`]                                                                                                                                                                                      | Round a tree of float-valued layouts to integer pixels               |
+// | [`print_tree`](crate::print_tree) | [`PrintTree`](crate::PrintTree)                                                                                                                                                                    | Print a debug representation of a node tree and it's computed layout |
+//
+// Generic CSS alignment code that is shared between both the Flexbox and CSS Grid algorithms.
+// Generic CSS scrollable overflow code that is shared between all CSS algorithms.
+// Contains functions for printing a debug representation of the tree
 
 import {
     Point,
@@ -85,10 +116,16 @@ pub fn dispatchComputeNode(store: *TaffyStore, node_id: NodeId, input: LayoutInp
     return out;
 }
 
+// An entire tree of UI nodes. The entry point to Taffy's high-level API.
+//
+// Allows you to build a tree of UI nodes, run Taffy's layout algorithms over that tree, and then access the resultant layout.
 pub struct TaffyTree {
     store: TaffyStore;
     use_rounding: bool = false;
 
+    // Creates a new [`TaffyTree`]
+    //
+    // The default capacity of a [`TaffyTree`] is 16 nodes.
     static fn init(): TaffyTree {
         return TaffyTree{
             store: TaffyStore.init(),
@@ -107,46 +144,60 @@ pub struct TaffyTree {
         _.store.deinit();
     }
 
+    // Enable rounding of layout values. Rounding is enabled by default.
     fn enableRounding(*_) {
         _.use_rounding = true;
     }
 
+    // Disable rounding of layout values. Rounding is enabled by default.
     fn disableRounding(*_) {
         _.use_rounding = false;
     }
 
+    // Drops all nodes in the tree
     fn clear(*_) {
         _.store.clear();
     }
 
+    // Remove a specific node from the tree and drop it
+    //
+    // Returns the id of the node removed.
     fn remove(*_, node: NodeId): NodeId!TaffyError {
         return _.store.remove(node);
     }
 
+    // Returns the total number of nodes in the tree
     fn nodeCount(): usize {
         return _.store.live_nodes;
     }
 
+    // Creates and adds a new unattached leaf node to the tree, and returns the node of the new node
     fn newLeaf(*_, node_style: Style): NodeId!TaffyError {
         return _.store.allocNode(node_style);
     }
 
+    // Creates and adds a new unattached leaf node to the tree, and returns the [`NodeId`] of the new node
+    //
+    // Creates and adds a new leaf node with a supplied context
     fn newLeafWithContext(*_, node_style: Style, ctx: MeasureContext?): NodeId!TaffyError {
         const node = _.store.allocNode(node_style)?;
         _.store.setNodeContext(node, ctx)?;
         return node;
     }
 
+    // Creates and adds a new node, which may have any number of `children`
     fn newWithChildren(*_, node_style: Style, child_ids: []const NodeId): NodeId!TaffyError {
         const node = _.store.allocNode(node_style)?;
         _.store.setNodeChildren(node, child_ids)?;
         return node;
     }
 
+    // Sets the [`Style`] of the provided `node`
     fn setStyle(*_, node: NodeId, node_style: Style): void!TaffyError {
         _.store.setNodeStyle(node, node_style)?;
     }
 
+    // Gets the [`Style`] of the provided `node`
     fn style(node: NodeId): Style!TaffyError {
         if (!_.store.isValid(node)) {
             return error.InvalidNode;
@@ -154,46 +205,70 @@ pub struct TaffyTree {
         return _.store.getStyle(node);
     }
 
+    // Sets the context data associated with the node
     fn setNodeContext(*_, node: NodeId, ctx: MeasureContext?): void!TaffyError {
         _.store.setNodeContext(node, ctx)?;
     }
 
+    // Gets a reference to the the context data associated with the node
     fn nodeContext(node: NodeId): MeasureContext? {
         return _.store.getNodeContext(node);
     }
 
+    // Directly sets the `children` of the supplied `parent`
     fn setChildren(*_, parent_id: NodeId, child_ids: []const NodeId): void!TaffyError {
         _.store.setNodeChildren(parent_id, child_ids)?;
     }
 
+    // Adds a `child` node under the supplied `parent`
     fn addChild(*_, parent_id: NodeId, child: NodeId): void!TaffyError {
         _.store.appendNodeChild(parent_id, child)?;
     }
 
+    // Inserts a `child` node at the given `child_index` under the supplied `parent`, shifting all children after it to the right.
     fn insertChildAtIndex(*_, parent_id: NodeId, child_index: usize, child: NodeId): void!TaffyError {
         _.store.insertChildAtIndex(parent_id, child_index, child)?;
     }
 
+    // Removes the `child` of the parent `node`
+    //
+    // The child is not removed from the tree entirely, it is simply no longer attached to its previous parent.
     fn removeChild(*_, parent_id: NodeId, child: NodeId): NodeId!TaffyError {
         return _.store.removeChild(parent_id, child);
     }
 
+    // Removes the child at the given `index` from the `parent`
+    //
+    // The child is not removed from the tree entirely, it is simply no longer attached to its previous parent.
     fn removeChildAtIndex(*_, parent_id: NodeId, child_index: usize): NodeId!TaffyError {
         return _.store.removeChildAtIndex(parent_id, child_index);
     }
 
+    // Replaces the child at the given `child_index` from the `parent` node with the new `child` node
+    //
+    // The child is not removed from the tree entirely, it is simply no longer attached to its previous parent.
     fn replaceChildAtIndex(*_, parent_id: NodeId, child_index: usize, new_child: NodeId): NodeId!TaffyError {
         return _.store.replaceChildAtIndex(parent_id, child_index, new_child);
     }
 
+    // Returns the `NodeId` of the parent node of the specified node (if it exists)
+    //
+    // - Return None if the specified node has no parent
+    // - Panics if the specified node does not exist
     fn parent(child: NodeId): NodeId? {
         return _.store.getParent(child);
     }
 
+    // Returns the out-of-flow (absolute/fixed) boxes whose containing block is `node`, as
+    // recorded by the last layout. These boxes are laid out by `node` rather than by their
+    // parent, and their [`Layout::location`] is relative to `node`.
     fn hoistedChildren(node: NodeId): []const NodeId {
         return _.store.getHoistedChildren(node);
     }
 
+    // The children of each node
+    //
+    // The indexes in the outer vector correspond to the position of the parent [`NodeData`]
     fn children(parent_id: NodeId): []const NodeId {
         return _.store.getChildren(parent_id);
     }
@@ -202,6 +277,7 @@ pub struct TaffyTree {
         return _.store.getChildren(parent_id).len;
     }
 
+    // Marks the layout of this node and its ancestors as outdated
     fn markDirty(*_, node: NodeId): void!TaffyError {
         if (!_.store.isValid(node)) {
             return error.InvalidNode;
@@ -209,6 +285,7 @@ pub struct TaffyTree {
         _.store.markDirty(node);
     }
 
+    // Indicates whether the layout of this node needs to be recomputed
     fn isDirty(node: NodeId): bool {
         return _.store.isDirty(node);
     }
@@ -226,6 +303,7 @@ pub struct TaffyTree {
         _.store.cache_misses = 0;
     }
 
+    // Updates the stored layout of the provided `node` and its children
     fn computeLayout(*_, root: NodeId, available_space: Size<AvailableSpace>): void!TaffyError {
         if (!_.store.isValid(root)) {
             return error.InvalidNode;
@@ -248,6 +326,7 @@ pub struct TaffyTree {
         }
     }
 
+    // Updates the stored layout of the provided `node` and its children
     fn computeLayoutWithMeasure(
         *_,
         root: NodeId,
@@ -278,6 +357,7 @@ pub struct TaffyTree {
         _.store.active_measure_ctx = null;
     }
 
+    // Return this node layout relative to its parent
     fn layout(node: NodeId): Layout!TaffyError {
         if (!_.store.isValid(node)) {
             return error.InvalidNode;
@@ -285,6 +365,7 @@ pub struct TaffyTree {
         return _.store.getLayout(node);
     }
 
+    // Returns this node layout with unrounded values relative to its parent.
     fn unroundedLayout(node: NodeId): Layout!TaffyError {
         if (!_.store.isValid(node)) {
             return error.InvalidNode;

@@ -338,6 +338,50 @@ impl<'a> Parser<'a> {
             }
         }
         if self.peek() == Some(&Token::At) {
+            // Check for top-level `@if (COND) { ... } [else { ... }]` conditional compilation block
+            let mut if_clone = self.clone_lookahead();
+            let _ = if_clone.bump(); // consume '@'
+            let is_top_cfg_if = matches!(if_clone.peek(), Some(Token::If))
+                || matches!(if_clone.peek(), Some(Token::Ident(s)) if s == "if");
+            if is_top_cfg_if {
+                let start = self.bump()?.1.start; // consume '@'
+                let _ = self.bump()?; // consume 'if'
+                let cond = if self.peek() == Some(&Token::LParen) {
+                    self.bump()?;
+                    let c = self.parse_expr()?;
+                    self.expect(Token::RParen)?;
+                    c
+                } else {
+                    self.parse_expr()?
+                };
+                self.expect(Token::LBrace)?;
+                let mut then_items = Vec::new();
+                while self.peek() != Some(&Token::RBrace) && self.peek().is_some() {
+                    then_items.extend(self.parse_module_item()?);
+                }
+                let mut end = self.expect(Token::RBrace)?.end;
+                let mut else_items = Vec::new();
+                if self.peek() == Some(&Token::Else) {
+                    self.bump()?;
+                    if self.peek() == Some(&Token::LBrace) {
+                        self.bump()?;
+                        while self.peek() != Some(&Token::RBrace) && self.peek().is_some() {
+                            else_items.extend(self.parse_module_item()?);
+                        }
+                        end = self.expect(Token::RBrace)?.end;
+                    } else if self.peek() == Some(&Token::At) || self.peek() == Some(&Token::If) {
+                        else_items.extend(self.parse_module_item()?);
+                        end = self.peek_span().start;
+                    }
+                }
+                return Ok(vec![ModuleItem::Decl(Decl::CfgIf {
+                    span: Span { start, end },
+                    cond,
+                    then_items,
+                    else_items,
+                })]);
+            }
+
             // Check for @c { ... } or @c("lib") { ... } block
             let mut clone = self.clone_lookahead();
             let _ = clone.bump(); // consume '@'
@@ -1001,7 +1045,11 @@ impl<'a> Parser<'a> {
                 t.meta = meta;
                 Ok(Decl::Trait(t))
             }
-            Some(Token::Impl) => Ok(Decl::Impl(self.parse_impl()?)),
+            Some(Token::Impl) => {
+                let mut imp = self.parse_impl()?;
+                imp.meta = meta;
+                Ok(Decl::Impl(imp))
+            }
             Some(Token::Enum) => {
                 let mut e = self.parse_enum()?;
                 e.meta = meta;

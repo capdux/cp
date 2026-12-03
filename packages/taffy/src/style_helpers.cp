@@ -2,6 +2,8 @@
 // Style construction traits (TaffyZero, TaffyAuto, TaffyMinContent, TaffyMaxContent,
 // TaffyFitContent, TaffyGridLine, TaffyGridSpan, FromLength, FromPercent, FromFr)
 // and ergonomic DSL helper functions for @cap/taffy.
+//
+// Helper functions which it make it easier to create instances of types in the `style` and `geometry` modules.
 
 import { Point, Size, Rect, Line } from "./geometry.cp";
 import {
@@ -44,26 +46,31 @@ pub trait TaffyFitContent {
 
 /// Trait to abstract over CSS Grid line index placement values.
 pub trait TaffyGridLine {
+    // Converts an i16 into Self
     fn fromLineIndex(index: i16): Self;
 }
 
 /// Trait to abstract over CSS Grid span placement values.
 pub trait TaffyGridSpan {
+    // Converts an u16 into Self
     fn fromSpan(count: u16): Self;
 }
 
 /// Trait to create absolute length values from plain `f32` numbers.
 pub trait FromLength {
+    // Converts into an `Into<f64>` into Self
     fn fromLength(val: f32): Self;
 }
 
 /// Trait to create percentage values (in [0.0, 1.0]) from plain `f32` numbers.
 pub trait FromPercent {
+    // Converts into an `Into<f64>` into Self
     fn fromPercent(val: f32): Self;
 }
 
 /// Trait to create CSS Grid fractional (`fr`) values from plain `f32` numbers.
 pub trait FromFr {
+    // Converts into an `Into<f64>` into Self
     fn fromFr(val: f32): Self;
 }
 

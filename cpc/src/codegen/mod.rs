@@ -710,20 +710,44 @@ impl Codegen {
         }
 
         // 1. Merge retroactive `impl Trait for Class` declarations into class_defs
+        // Count how many generic impls define each (target, method_name) to avoid collisions
+        // when a single type implements e.g. both `From<i32>` and `From<f32>`.
+        let mut generic_method_counts: HashMap<(String, String), usize> = HashMap::new();
+        for imp in &impl_decls {
+            if !imp.trait_type_args.is_empty() {
+                for m in &imp.methods {
+                    *generic_method_counts
+                        .entry((imp.target_name.sym.clone(), m.ident.sym.clone()))
+                        .or_insert(0) += 1;
+                }
+            }
+        }
         for imp in &impl_decls {
             if let Some(cls) = self.class_defs.get_mut(&imp.target_name.sym) {
-                if !cls.implements.iter().any(|i| i.sym == imp.trait_name.sym) {
-                    cls.implements.push(imp.trait_name.clone());
-                }
-                for m in &imp.methods {
-                    if let Some(existing) = cls
-                        .methods
-                        .iter_mut()
-                        .find(|cm| cm.ident.sym == m.ident.sym)
-                    {
-                        *existing = m.clone();
-                    } else {
-                        cls.methods.push(m.clone());
+                if imp.trait_type_args.is_empty() {
+                    if !cls.implements.iter().any(|i| i.sym == imp.trait_name.sym) {
+                        cls.implements.push(imp.trait_name.clone());
+                    }
+                    for m in &imp.methods {
+                        if let Some(existing) = cls
+                            .methods
+                            .iter_mut()
+                            .find(|cm| cm.ident.sym == m.ident.sym)
+                        {
+                            *existing = m.clone();
+                        } else {
+                            cls.methods.push(m.clone());
+                        }
+                    }
+                } else {
+                    for m in &imp.methods {
+                        let cnt = generic_method_counts
+                            .get(&(imp.target_name.sym.clone(), m.ident.sym.clone()))
+                            .copied()
+                            .unwrap_or(0);
+                        if cnt == 1 && !cls.methods.iter().any(|cm| cm.ident.sym == m.ident.sym) {
+                            cls.methods.push(m.clone());
+                        }
                     }
                 }
             }

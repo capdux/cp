@@ -304,7 +304,7 @@ impl Analyzer {
                 }),
                 Expr::Ident(Ident {
                     span: mock_span,
-                    sym: "other".to_string(),
+                    sym: "__cp_other".to_string(),
                 }),
             ],
         });
@@ -319,7 +319,7 @@ impl Analyzer {
                 span: mock_span,
                 ident: Ident {
                     span: mock_span,
-                    sym: "other".to_string(),
+                    sym: "__cp_other".to_string(),
                 },
                 ty: Type::Ref(en.ident.clone()),
                 is_mut: false,
@@ -357,7 +357,7 @@ impl Analyzer {
                 }),
                 Expr::Ident(Ident {
                     span: mock_span,
-                    sym: "other".to_string(),
+                    sym: "__cp_other".to_string(),
                 }),
             ],
         });
@@ -372,7 +372,7 @@ impl Analyzer {
                 span: mock_span,
                 ident: Ident {
                     span: mock_span,
-                    sym: "other".to_string(),
+                    sym: "__cp_other".to_string(),
                 },
                 ty: Type::Ref(en.ident.clone()),
                 is_mut: false,
@@ -556,9 +556,13 @@ impl Analyzer {
     pub(super) fn derive_clone_method(&self, cls: &Class) -> Function {
         let mock_span = Span { start: 0, end: 0 };
         let ret_expr = if Self::is_value_struct(cls) {
-            Expr::Ident(Ident {
+            Expr::Builtin(BuiltinCall {
                 span: mock_span,
-                sym: "_".to_string(),
+                name: "@cp_clone".to_string(),
+                args: vec![Expr::Ident(Ident {
+                    span: mock_span,
+                    sym: "_".to_string(),
+                })],
             })
         } else {
             let mut args = Vec::new();
@@ -690,7 +694,7 @@ impl Analyzer {
                 span: mock_span,
                 obj: Box::new(Expr::Ident(Ident {
                     span: mock_span,
-                    sym: "other".to_string(),
+                    sym: "__cp_other".to_string(),
                 })),
                 prop: f.ident.clone(),
             });
@@ -732,7 +736,7 @@ impl Analyzer {
                 span: mock_span,
                 ident: Ident {
                     span: mock_span,
-                    sym: "other".to_string(),
+                    sym: "__cp_other".to_string(),
                 },
                 ty: Type::Ref(cls.ident.clone()),
                 is_mut: false,
@@ -771,7 +775,7 @@ impl Analyzer {
                 span: mock_span,
                 obj: Box::new(Expr::Ident(Ident {
                     span: mock_span,
-                    sym: "other".to_string(),
+                    sym: "__cp_other".to_string(),
                 })),
                 prop: f.ident.clone(),
             });
@@ -830,7 +834,7 @@ impl Analyzer {
                 span: mock_span,
                 ident: Ident {
                     span: mock_span,
-                    sym: "other".to_string(),
+                    sym: "__cp_other".to_string(),
                 },
                 ty: Type::Ref(cls.ident.clone()),
                 is_mut: false,

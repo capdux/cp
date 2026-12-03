@@ -1,6 +1,12 @@
 // Source: 1:1 port from vendor/taffy/src/{tree/taffy_tree.rs, tree/node.rs, compute/leaf.rs, compute/common/scrollable_overflow.rs} | Synced: 2026-12-04
 // Core arena node storage, 9-slot layout cache integration, dynamic CRUD, hoisted OOF tracking,
 // custom MeasureFn callbacks, and shared box-sizing/leaf layout helpers.
+//
+// Contains [TaffyTree](crate::tree::TaffyTree): the default implementation of [LayoutTree](crate::tree::LayoutTree), and the error type for Taffy.
+// UI node types and related data structures.
+//
+// Layouts are composed of multiple nodes, which live in a tree-like data structure.
+// Final data structures that represent the high-level UI layout
 
 import {
     Point,
@@ -48,6 +54,10 @@ export {
     LayoutCache,
 };
 
+// A type representing the id of a single node in a tree of nodes
+//
+// Internally it is a wrapper around a u64 and a `NodeId` can be converted to and from
+// and u64 if needed.
 pub type NodeId = u32;
 
 pub err TaffyError {
@@ -82,14 +92,22 @@ pub type MeasureFn = fn (
     context: MeasureContext?
 ) Size<f32>;
 
+// Layout information for a given [`Node`](crate::node::Node)
+//
+// Stored in a [`TaffyTree`].
 pub struct NodeData {
+    // The layout strategy used by this node
     style: Style = Style.default();
     layout: Layout = Layout.zero();
+    // The always unrounded results of the layout computation. We must store this separately from the rounded
+    // layout to avoid errors from rounding already-rounded values. See <https://github.com/DioxusLabs/taffy/issues/501>.
     unrounded_layout: Layout = Layout.zero();
     parent: NodeId? = null;
     parent_id: NodeId? = null;
     children: []NodeId = [];
     children_len: usize = 0;
+    // Out-of-flow (absolute/fixed) boxes whose containing block is this node,
+    // as recorded by the out-of-flow positioning pass
     hoisted_children: std.ArrayList(NodeId) = .empty;
     owned_cols: []TrackSizingFunction = [];
     owned_rows: []TrackSizingFunction = [];
@@ -98,6 +116,7 @@ pub struct NodeData {
     owned_areas: []string = [];
     owned_col_names: []NamedGridLine = [];
     owned_row_names: []NamedGridLine = [];
+    // The cached results of the layout computation
     cache: LayoutCache = LayoutCache.init();
     node_context: MeasureContext? = null;
     dirty: bool = true;
@@ -109,8 +128,12 @@ struct ClonedTrackSlices {
     sub: []TrackSizingFunction = [];
 }
 
+// An entire tree of UI nodes. The entry point to Taffy's high-level API.
+//
+// Allows you to build a tree of UI nodes, run Taffy's layout algorithms over that tree, and then access the resultant layout.
 pub struct TaffyStore {
     allocator: std.mem.Allocator;
+    // The [`NodeData`] for each node stored in this tree
     nodes: []NodeData = [];
     nodes_len: usize = 0;
     live_nodes: usize = 0;
@@ -119,6 +142,9 @@ pub struct TaffyStore {
     cache_hits: u64 = 0;
     cache_misses: u64 = 0;
 
+    // Creates a new [`TaffyTree`]
+    //
+    // The default capacity of a [`TaffyTree`] is 16 nodes.
     static fn init(): TaffyStore {
         return TaffyStore{
             allocator: std.heap.page_allocator,
@@ -189,6 +215,7 @@ pub struct TaffyStore {
         _.live_nodes = 0;
     }
 
+    // Drops all nodes in the tree
     fn clear(*_) {
         let i: usize = 0;
         while (i < _.nodes_len) {
@@ -358,6 +385,7 @@ pub struct TaffyStore {
         _.nodes[node_idx].style.grid_template_row_names = row_names;
     }
 
+    // Marks the layout of this node and its ancestors as outdated
     fn markDirty(*_, id: NodeId) {
         if (!_.isValid(id)) {
             return;
@@ -371,6 +399,7 @@ pub struct TaffyStore {
         }
     }
 
+    // Indicates whether the layout of this node needs to be recomputed
     fn isDirty(id: NodeId): bool {
         if (!_.isValid(id)) {
             return false;
@@ -391,6 +420,9 @@ pub struct TaffyStore {
         return idx as u32;
     }
 
+    // Remove a specific node from the tree and drop it
+    //
+    // Returns the id of the node removed.
     fn remove(*_, node: NodeId): NodeId!TaffyError {
         if (!_.isValid(node)) {
             return error.InvalidNode;
@@ -434,6 +466,7 @@ pub struct TaffyStore {
         return node;
     }
 
+    // Sets the [`Style`] of the provided `node`
     fn setNodeStyle(*_, id: NodeId, style: Style): void!TaffyError {
         if (!_.isValid(id)) {
             return error.InvalidNode;
@@ -443,6 +476,7 @@ pub struct TaffyStore {
         _.markDirty(id);
     }
 
+    // Sets the context data associated with the node
     fn setNodeContext(*_, id: NodeId, ctx: MeasureContext?): void!TaffyError {
         if (!_.isValid(id)) {
             return error.InvalidNode;
@@ -451,6 +485,7 @@ pub struct TaffyStore {
         _.markDirty(id);
     }
 
+    // Gets a reference to the the context data associated with the node
     fn getNodeContext(id: NodeId): MeasureContext? {
         if (!_.isValid(id)) {
             return null;
@@ -458,6 +493,7 @@ pub struct TaffyStore {
         return _.nodes[id as usize].node_context;
     }
 
+    // Directly sets the `children` of the supplied `parent`
     fn setNodeChildren(*_, parent: NodeId, children: []const NodeId): void!TaffyError {
         if (!_.isValid(parent)) {
             return error.InvalidNode;
@@ -495,6 +531,7 @@ pub struct TaffyStore {
         _.markDirty(parent);
     }
 
+    // Adds a `child` node under the supplied `parent`
     fn appendNodeChild(*_, parent: NodeId, child: NodeId): void!TaffyError {
         if (!_.isValid(parent) || !_.isValid(child)) {
             return error.InvalidNode;
@@ -521,6 +558,7 @@ pub struct TaffyStore {
         _.markDirty(parent);
     }
 
+    // Inserts a `child` node at the given `child_index` under the supplied `parent`, shifting all children after it to the right.
     fn insertChildAtIndex(*_, parent: NodeId, child_index: usize, child: NodeId): void!TaffyError {
         if (!_.isValid(parent) || !_.isValid(child)) {
             return error.InvalidNode;
@@ -555,6 +593,9 @@ pub struct TaffyStore {
         _.markDirty(parent);
     }
 
+    // Removes the child at the given `index` from the `parent`
+    //
+    // The child is not removed from the tree entirely, it is simply no longer attached to its previous parent.
     fn removeChildAtIndex(*_, parent: NodeId, child_index: usize): NodeId!TaffyError {
         if (!_.isValid(parent)) {
             return error.InvalidNode;
@@ -579,6 +620,9 @@ pub struct TaffyStore {
         return child;
     }
 
+    // Removes the `child` of the parent `node`
+    //
+    // The child is not removed from the tree entirely, it is simply no longer attached to its previous parent.
     fn removeChild(*_, parent: NodeId, child: NodeId): NodeId!TaffyError {
         if (!_.isValid(parent)) {
             return error.InvalidNode;
@@ -595,6 +639,9 @@ pub struct TaffyStore {
         return error.InvalidNode;
     }
 
+    // Replaces the child at the given `child_index` from the `parent` node with the new `child` node
+    //
+    // The child is not removed from the tree entirely, it is simply no longer attached to its previous parent.
     fn replaceChildAtIndex(*_, parent: NodeId, child_index: usize, new_child: NodeId): NodeId!TaffyError {
         if (!_.isValid(parent) || !_.isValid(new_child)) {
             return error.InvalidNode;
@@ -616,6 +663,10 @@ pub struct TaffyStore {
         return old_child;
     }
 
+    // Returns the `NodeId` of the parent node of the specified node (if it exists)
+    //
+    // - Return None if the specified node has no parent
+    // - Panics if the specified node does not exist
     fn getParent(child: NodeId): NodeId? {
         if (!_.isValid(child)) {
             return null;
@@ -623,6 +674,9 @@ pub struct TaffyStore {
         return _.nodes[child as usize].parent;
     }
 
+    // Returns the out-of-flow (absolute/fixed) boxes whose containing block is `node`, as
+    // recorded by the last layout. These boxes are laid out by `node` rather than by their
+    // parent, and their [`Layout::location`] is relative to `node`.
     fn getHoistedChildren(node: NodeId): []const NodeId {
         if (!_.isValid(node)) {
             return [];
@@ -641,6 +695,15 @@ pub struct TaffyStore {
         }
     }
 
+    // Append to the list of out-of-flow boxes whose containing block is `node_id`.
+    //
+    // This is called by each containing block for the boxes it lays out, and by
+    // [`compute_root_layout`](crate::compute_root_layout) to record boxes (e.g. `position: fixed`
+    // boxes) which are positioned by the final root positioning pass, which runs after the root
+    // node's own layout algorithm has already recorded its list. The recorded lists are consumed
+    // by [`round_layout`](crate::round_layout) (out-of-flow boxes are rounded via their
+    // containing block rather than via their parent), and are also useful for consumers
+    // implementing paint/hit-testing traversals.
     fn addHoistedChildren(*_, node: NodeId, hoisted: []const NodeId) {
         if (!_.isValid(node)) {
             return;
@@ -650,6 +713,11 @@ pub struct TaffyStore {
         }
     }
 
+    // Clear the list of out-of-flow (absolute/fixed) boxes whose containing block is `node_id`.
+    //
+    // This is called (exactly once) for each node laid out with `RunMode::PerformLayout`, before
+    // the boxes it lays out are recorded with [`add_hoisted_children`](Self::add_hoisted_children),
+    // so that lists recorded by previous layout runs do not persist.
     fn clearHoistedChildren(*_, node: NodeId) {
         if (!_.isValid(node)) {
             return;
@@ -657,6 +725,9 @@ pub struct TaffyStore {
         _.nodes[node as usize].hoisted_children.clearRetainingCapacity();
     }
 
+    // The children of each node
+    //
+    // The indexes in the outer vector correspond to the position of the parent [`NodeData`]
     fn getChildren(id: NodeId): []const NodeId {
         if (!_.isValid(id)) {
             return [];
@@ -665,24 +736,29 @@ pub struct TaffyStore {
         return _.nodes[idx].children[0.._.nodes[idx].children_len];
     }
 
+    // Gets the [`Style`] of the provided `node`
     fn getStyle(id: NodeId): Style {
         return _.nodes[id as usize].style;
     }
 
+    // Return this node layout relative to its parent
     fn getLayout(id: NodeId): Layout {
         return _.nodes[id as usize].layout;
     }
 
+    // Get the node's unrounded layout
     fn getUnroundedLayout(id: NodeId): Layout {
         return _.nodes[id as usize].unrounded_layout;
     }
 
+    // Set the node's unrounded layout
     fn setUnroundedLayout(*_, id: NodeId, layout: Layout) {
         _.nodes[id as usize].unrounded_layout = layout;
         _.nodes[id as usize].layout = layout;
         _.nodes[id as usize].dirty = false;
     }
 
+    // Get a reference to the node's final layout
     fn setFinalLayout(*_, id: NodeId, layout: Layout) {
         _.nodes[id as usize].layout = layout;
         _.nodes[id as usize].dirty = false;
@@ -805,6 +881,10 @@ pub fn markHiddenSubtree(store: *TaffyStore, node_id: NodeId) {
     }
 }
 
+// Compute the size of a leaf node (node with no children)
+//
+// A definite `inputs.available_space` is treated as the space available to the node's border box:
+// the caller is expected to have already subtracted the node's margins from it.
 pub fn computeLeafLayout(store: *TaffyStore, node_id: NodeId, input: LayoutInput): LayoutOutput {
     const style = store.getStyle(node_id);
     const padding = resolveRectLp(style.padding, input.parent_width);

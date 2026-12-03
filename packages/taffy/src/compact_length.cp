@@ -1,5 +1,8 @@
 // Source: 1:1 port from vendor/taffy/src/style/compact_length.rs
 // A 64-bit tagged representation of CSS lengths, percentages, keywords, fr units, and calc() handles.
+//
+// A tagged-pointer abstraction that allows size styles in Taffy to be represented
+// in just 64 bits. Wrapped by types in the `super::dimension` and `super::grid` modules.
 
 import { Dimension, LengthPercentage, LengthPercentageAuto } from "./style.cp";
 

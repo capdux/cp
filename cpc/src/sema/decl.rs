@@ -108,6 +108,7 @@ impl Analyzer {
                 || item.name.sym == "arena"
                 || item.name.sym == "json"
                 || item.name.sym == "json_ignore"
+                || item.name.sym == "cfg"
             {
                 continue;
             }

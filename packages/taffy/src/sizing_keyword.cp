@@ -1,12 +1,16 @@
 // Source: 1:1 port from vendor/taffy/src/compute/common/sizing_keyword.rs
 // Shared resolution logic for CSS intrinsic sizing keywords
 // (`min-content`, `max-content`, `fit-content`, `fit-content(...)`, and `stretch`).
+//
+// Shared resolution logic for sizing keywords (`min-content`, `max-content`, `fit-content`,
+// `fit-content(...)`, and `stretch`) on the `width`/`height` style properties
 
 import { Size, Rect, AvailableSpace, f32Max, resolveOrZero } from "./geometry.cp";
 import { NodeId, SizingMode } from "./store.cp";
 import { AbsoluteAxis, measureChildSize, measureChildSizeBoth } from "./traits.cp";
 
 /// CSS sizing keyword discriminant for width/height properties.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum SizingKeywordKind {
     None,
     MinContent,
@@ -56,8 +60,11 @@ pub struct SizingKeyword {
 }
 
 /// Resolution mode discriminant for a sizing keyword.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum SizingKeywordResolutionKind {
+    // The size is the result of measuring the item under the given available space constraint
     Measure,
+    // The size resolves to an exact value without measuring the item
     Exact,
 }
 
@@ -69,6 +76,7 @@ pub struct SizingKeywordResolution {
     available_space: AvailableSpace = AvailableSpace.maxContent();
     exact_value: f32 = 0.0;
 
+    // The size is the result of measuring the item under the given available space constraint
     static fn measure(avail: AvailableSpace): SizingKeywordResolution {
         return SizingKeywordResolution{
             kind: .Measure,
@@ -77,6 +85,7 @@ pub struct SizingKeywordResolution {
         };
     }
 
+    // The size resolves to an exact value without measuring the item
     static fn exact(val: f32): SizingKeywordResolution {
         return SizingKeywordResolution{
             kind: .Exact,

@@ -9039,3 +9039,23 @@
 - **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-04 04:49:06` | 状态：`resolved` | 结单：`2026-12-04T04:50:26`
 - **报错/需求摘要**：【派生宏迁移同步验收】已基于最新 cpc 派生宏修复为 packages/taffy/src/style.cp (33 个枚举/值结构体) 与 compact_length.cp (1 个) 全部 34 个类型标注 @[Copy, Clone, PartialEq, Eq, Debug, Hash]：cpc brief 2/2 PASS，CapSurf 外部 cap run 实跑验收 test_taffy_traits.cp (2/2 PASS 1.70s，覆盖 Display/Dimension/CompactLength/ContainingBlockClaims 的 clone/eq/hash) + test_taffy_bridge.cp (PASS 3.87s)。请 cp_agy 验收、刷新文档并重新发布 taffy@0.1.0。
 - **结单与处理汇报**：已验收 packages/taffy/src/style.cp 与 compact_length.cp 全部 34 个类型的 @[Copy, Clone, PartialEq, Eq, Debug, Hash] 派生宏迁移：2/2 cpc brief PASS、Zig 0.17 扫描 0 命中、3 套 Taffy 回归 + 外部 cap run 冒烟 (Display/CompactLength clone/eq/hash/toString) 100% PASS；已刷新 index.d.cp 与四轨手册并重新发布 taffy@0.1.0 至 dl.capdux.org (HTTP 200)。
+
+### 2026-12-04（下游工单全量补录：`task-capsurf-20261204-cpc-derive-clone-ptr-self`）[ticket:task-capsurf-20261204-cpc-derive-clone-ptr-self]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-04 05:03:21` | 状态：`resolved` | 结单：`2026-12-04T05:16:50`
+- **报错/需求摘要**：对含切片/可空字段或较大值类型 pub struct 标注 @[Copy, Clone, ...] 时，cpc 生成的 pub fn clone(self: *const T) T 体内发射了 return self; 而非 return self.*;，导致 Zig 编译报错 expected type 'T', found '*const T'。请修复 @Clone 代码生成在 self 为指针接收者时解引用 self.*（并核查 Eq/Hash/Debug 对切片 []const u8 与可空字段 T? 的生成是否全部通过 Zig 编译）。
+- **结单与处理汇报**：已修复并发布 cpc (release)：值类型 struct 的 @Clone 改为发射 @cp_clone(_) -> (if (comptime @typeInfo(@TypeOf(self)) == .pointer) self.* else self)，彻底修复大结构体/含切片可空字段在 self: *const T 接收者下的 return self 报错。repro_derive_clone_ptr_self.cp 实跑 PASS (eq=true hash=187659372984656452)。
+
+### 2026-12-04（下游工单全量补录：`task-capsurf-20261204-cpc-generic-trait-and-cfg`）[ticket:task-capsurf-20261204-cpc-generic-trait-and-cfg]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-04 05:03:21` | 状态：`resolved` | 结单：`2026-12-04T05:16:50`
+- **报错/需求摘要**：为 1:1 复刻 Rust taffy 的 From<T>/Into<T>/TryFrom<T>/Add<Rhs>/Sub<Rhs>/Mul<Rhs>/Div<Rhs>/AddAssign<Rhs>/Index<Idx> 运算符 trait 样板（63 个 impl）及 #[cfg(feature = ...)] 条件编译宏（625 处），cpc 当前缺少两项能力：(1) 泛型 trait 声明与实现 pub trait From<T> / impl From<i32> for MyVal（当前报 E0111: expected token 'LBrace', found 'Less'，且需支持同一类型实现多个不同类型参数的 impl From<A> / impl From<B>）；(2) 声明级条件编译（模块顶层 @if (COND) { pub ... } 报 E0100: unexp ...(截断)
+- **结单与处理汇报**：已实现并发布 cpc (release)：1) 完整支持泛型 Trait (pub trait From<T> / Add<Rhs>) 与多实例化泛型 impl (impl From<i32> / From<f32> for MyVal)，按类型实参生成无冲突公开命名空间 __cp_impl_<Trait>_<Args>_for_<Target>，并修复返回 Self 的实例方法被误判为 static；2) 完整支持模块顶层 @if (COND) { ... } [else { ... }] 以及顶层声明/结构体字段/枚举变体/方法/impl 块上的 @cfg(...) 条件编译（支持布尔常量、逻辑组合、feature/os/not/all/any）。repro_generic_trait_and_cfg.cp + testGenericTraitAndCfgDeep.cp 全部实跑 PASS。
+
+### 2026-12-04（下游工单全量补录：`task-capsurf-20261204-cpc-derive-eq-shadow-other`）[ticket:task-capsurf-20261204-cpc-derive-eq-shadow-other]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-04 05:14:21` | 状态：`resolved` | 结单：`2026-12-04T05:16:50`
+- **报错/需求摘要**：对含 fn other() 方法的 enum/struct 标注 @[PartialEq] 时，cpc 发射的 pub fn eq(self: T, other: T) 形参名 other 与方法名 fn other() 冲突，导致 Zig ast-check 报错 function parameter shadows declaration of 'other'。建议派生宏生成的 eq/cmp/hash 等内部形参统一使用卫生前缀（如 __cp_other），彻底避免与用户字段/方法名冲突。
+- **结单与处理汇报**：已修复并发布 cpc (release)：派生 eq/cmp (struct 与 enum) 的形参名统一改为卫生前缀 __cp_other，彻底消除与容器内 fn other() 方法名冲突。repro_derive_eq_shadow_other.cp zig ast-check PASS，AbstractAxis 现可直接补齐 PartialEq/Eq。
+
+### 2026-12-04（下游工单全量补录：`task-capsurf-20261204-cp-taffy-docs-enums-sync`）[ticket:task-capsurf-20261204-cp-taffy-docs-enums-sync]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-04 05:15:04` | 状态：`resolved` | 结单：`2026-12-04T05:16:50`
+- **报错/需求摘要**：【taffy 全包文档注释与全部枚举派生宏同步验收】已为 packages/taffy/src 全部 18 个迁移文件补齐 +1,982 行原版 Rust 文档与算法步骤注释（总注释 1,176->3,158 行，全包 19 文件达 22,584 行），并为全部剩余 20 个纯 pub enum 标注 @[Copy, Clone, PartialEq, Eq, Debug, Hash]（全包派生宏 35->55 处；AbstractAxis 暂略 PartialEq/Eq 以规避 other 形参遮蔽并已提单 task-capsurf-20261204-cpc-derive-eq-shadow-other）。18/18 cpc brief PASS，CapSurf 外部 cap run (test_taffy_traits 2/2 PASS + test_taffy_bridge PASS ...(截断)
+- **结单与处理汇报**：已验收 packages/taffy/src/ 全 18 个迁移文件文档注释补齐与 20 个枚举派生宏标注（全包 19 文件 22,584 行 / 55 处派生宏）：全量 cpc brief PASS、Zig 0.17 扫描 0 命中、3 套 Taffy 回归 + 外部 cap run 冒烟 100% PASS；已刷新 index.d.cp 与四轨手册并重新发布 taffy@0.1.0 至 dl.capdux.org (HTTP 200)。

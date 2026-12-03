@@ -1,6 +1,68 @@
 // Source: Absorbed from /data/dev/capsurf/vendor/taffy/src/compute/grid/ | Synced: 2026-12-03
 // Pure CP CSS Grid layout algorithm: repeat(count/auto-fill/auto-fit), minmax, sparse/dense auto-placement,
 // negative grid lines, ascending-span intrinsic track distribution, iterative fr solving, and track/cell alignment.
+// [from vendor/taffy/src/compute/grid/alignment.rs]
+// Alignment of tracks and final positioning of items
+// [from vendor/taffy/src/compute/grid/explicit_grid.rs]
+// Helper functions for initialising GridTrack's from styles
+// This mainly consists of evaluating GridAutoTracks
+// [from vendor/taffy/src/compute/grid/implicit_grid.rs]
+// This module is not required for spec compliance, but is used as a performance optimisation
+// to reduce the number of allocations required when creating a grid.
+// [from vendor/taffy/src/compute/grid/mod.rs]
+// This module is a partial implementation of the CSS Grid Level 1 specification
+// <https://www.w3.org/TR/css-grid-1>
+// [from vendor/taffy/src/compute/grid/placement.rs]
+// Implements placing items in the grid and resolving the implicit grid.
+// <https://www.w3.org/TR/css-grid-1/#placement>
+// [from vendor/taffy/src/compute/grid/track_sizing.rs]
+// Implements the track sizing algorithm
+// <https://www.w3.org/TR/css-grid-1/#layout-algorithm>
+// [from vendor/taffy/src/compute/grid/types/cell_occupancy.rs]
+// Contains CellOccupancyMatrix used to track occupied cells during grid placement
+// [from vendor/taffy/src/compute/grid/types/coordinates.rs]
+// Taffy uses two coordinate systems to refer to grid lines (the gaps/gutters between rows/columns):
+// [from vendor/taffy/src/compute/grid/types/grid_item.rs]
+// Contains GridItem used to represent a single grid item during layout
+// [from vendor/taffy/src/compute/grid/types/grid_track.rs]
+// Contains GridTrack used to represent a single grid track (row/column) during layout
+// [from vendor/taffy/src/compute/grid/types/grid_track_counts.rs]
+// Contains TrackCounts used to keep track of the number of tracks in the explicit and implicit grids.
+// Also contains coordinate conversion functions which depend on those counts
+//
+// Taffy uses two coordinate systems to refer to grid lines (the gaps/gutters between rows/columns):
+//
+//   "CSS Grid Line" coordinates are those used in grid-row/grid-column in the CSS grid spec:
+//     - 0 is not a valid index
+//     - The line at left hand (or top) edge of the explicit grid is line 1
+//       (and counts up from there)
+//     - The line at the right hand (or bottom) edge of the explicit grid in -1
+//       (and counts down from there)
+//
+//   "OriginZero" coordinates are a normalized form:
+//     - The line at left hand (or top) edge of the explicit grid is line 0
+//     - The next line to the right (or down) is 1, and so on
+//     - The next line to the left (or up) is -1, and so on
+//
+// Taffy also uses two coordinate systems to refer to grid tracks (rows/columns):
+//
+//   Both of these systems represent the entire implicit grid, not just the explicit grid.
+//
+//   "CellOccupancyMatrix track indices":
+//       - These are indexes into the CellOccupancyMatrix
+//       - The CellOccupancyMatrix stores only tracks
+//       - 0 is the leftmost track of the implicit grid, and indexes count up there
+//
+//   "GridTrackVec track indices":
+//       - The GridTrackVecs store both lines and tracks, so:
+//           - even indices (0, 2, 4, etc) represent lines
+//           - odd indices (1, 3, 5, etc) represent tracks
+//           - These is always an odd number of
+//       - Index 1 is the leftmost track of the implicit grid. Index 3 is the second leftmost track, etc.
+//       - Index 0 is the leftmost grid line. Index 2 is the second leftmost line, etc.
+//
+// [from vendor/taffy/src/compute/grid/types/mod.rs]
+// Structs and enums that are used within the grid module
 
 import {
     Point,
@@ -57,12 +119,27 @@ import {
 } from "./oof.cp";
 
 const INF_TRACK: f32 = 1.0e30;
+// The maximum number of tracks in each direction from the start of the explicit grid (line 0 in
+// OriginZero coordinates), and the maximum span of a single grid item. This limits the grid to
+// `2 * MAX_GRID_TRACKS` total tracks in each axis (including explicit tracks, which count against
+// the positive limit). Grids larger than this limit are clamped.
+//
+// See: <https://www.w3.org/TR/css-grid-1/#overlarge-grids>
 pub const MAX_GRID_TRACKS: u16 = 1000;
+// The lowest valid grid line in OriginZero coordinates
 pub const MIN_OZ_LINE: i16 = -1000;
+// The highest valid grid line in OriginZero coordinates
 pub const MAX_OZ_LINE: i16 = 1000;
 
+// The auto-repeat fit strategy to use
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum AutoRepeatStrategy {
+    // If the grid container has a definite size or max size in the relevant axis:
+    //   - then the number of repetitions is the largest possible positive integer that does not cause the grid to overflow the content
+    //     box of its grid container.
     MaxRepetitionsThatDoNotOverflow,
+    // Otherwise, if the grid container has a definite min size in the relevant axis:
+    //   - then the number of repetitions is the smallest possible positive integer that fulfills that minimum requirement
     MinRepetitionsThatDoOverflow,
     Exact,
 }
@@ -72,7 +149,9 @@ struct AutoRepeatResolution {
     strategy: AutoRepeatStrategy = .MaxRepetitionsThatDoNotOverflow;
 }
 
+// Represents a single grid item
 struct GridItem {
+    // The id of the node that this item represents
     node: NodeId = 0;
     col_start: usize = 0;
     col_end: usize = 1;
@@ -89,6 +168,7 @@ struct GridItem {
         top: LengthPercentageAuto.auto(),
         bottom: LengthPercentageAuto.auto(),
     };
+    // The item's margin style
     margin: Rect<f32> = Rect<f32>{ left: 0.0, right: 0.0, top: 0.0, bottom: 0.0 };
     margin_left_auto: bool = false;
     margin_right_auto: bool = false;
@@ -104,30 +184,48 @@ struct GridItem {
     max_w: f32? = null;
     min_h: f32? = null;
     max_h: f32? = null;
+    // The item's justify_self property, or the parent's justify_items property if it is `None`
     justify_self: AlignItems = .Stretch;
+    // The item's align_self property, or the parent's align_items property if it is `None`
     align_self: AlignItems = .Stretch;
+    // The item's first baseline (horizontal), measured from the top of its border box. Set from the item's
+    // intrinsic layout when resolving baseline alignment during track sizing, then from its final layout.
     baseline: f32 = 0.0;
     measured_h: f32 = 0.0;
     has_baseline_measured: bool = false;
     crosses_flex_col: bool = false;
     crosses_intrinsic_col: bool = false;
     crosses_flex_row: bool = false;
+    // Whether the item crosses a intrinsic row
     crosses_intrinsic_row: bool = false;
 }
 
+// Internal sizing information for a single grid track (row/column)
+// Gutters between tracks are sized similarly to actual tracks, so they
+// are also represented by this struct
 struct GridTrack {
     func: TrackSizingFunction = TrackSizingFunction.auto();
+    // The size (width/height as applicable) of the track
     base_size: f32 = 0.0;
+    // A temporary scratch value when sizing tracks
+    // Note: can be infinity
     growth_limit: f32 = INF_TRACK;
     planned_base_increase: f32 = 0.0;
     planned_limit_increase: f32 = 0.0;
+    // A temporary scratch value when "distributing space" to avoid clobbering planned increase variable
     item_incurred_increase: f32 = 0.0;
+    // The resolved `fit-content()` limit of the max track sizing function (infinity if it is not `fit-content()`
+    // or the limit cannot be resolved). Resolved once per track sizing pass by `resolve_fit_content_limit`.
     fit_content_limit: f32? = null;
+    // The distance of the start of the track from the start of the grid container
     offset: f32 = 0.0;
     is_auto_fit: bool = false;
+    // Whether the track is a collapsed track/gutter. Collapsed tracks are effectively treated as if
+    // they don't exist for the purposes of grid sizing. Gutters between collapsed tracks are also collapsed.
     is_collapsed: bool = false;
     frozen: bool = false;
 
+    // Returns the track's growth limit, capped by its `fit-content()` limit (if any)
     fn fitContentLimitedGrowthLimit(): f32 {
         if (lim := _.fit_content_limit) {
             return f32Min(_.growth_limit, lim);
@@ -292,6 +390,7 @@ fn resolveAutoRepeatConstraint(
 
 /// CSS Grid §7.2.3.2 & taffy explicit_grid.rs: compute repetition count for repeat(auto-fill/auto-fit)
 /// respecting AutoRepeatStrategy (MaxRepetitionsThatDoNotOverflow / MinRepetitionsThatDoOverflow / Exact).
+// Compute the number of rows and columns in the explicit grid
 fn computeAutoRepeatCount(
     template: []const TrackSizingFunction,
     auto_idx: usize,
@@ -414,6 +513,8 @@ fn computeAutoRepeatCount(
     return count;
 }
 
+// Resolve the track sizing functions of explicit tracks, automatically created tracks, and gutters
+// given a set of track counts and all of the relevant styles
 fn expandTemplateTracks(
     allocator: std.mem.Allocator,
     template: []const TrackSizingFunction,
@@ -887,11 +988,17 @@ fn resolvePlacementSpan(line: Line<GridPlacement>): usize {
 }
 
 /// Origin-zero track counts for a single grid axis (taffy implicit_grid.rs / types/grid_track_counts.rs)
+// Stores the number of tracks in a given dimension.
+// Stores separately the number of tracks in the implicit and explicit grids
 pub struct TrackCounts {
+    // The number of track in the implicit grid before the explicit grid
     negative_implicit: u16 = 0;
+    // The number of tracks in the explicit grid
     explicit: u16 = 0;
+    // The number of tracks in the implicit grid after the explicit grid
     positive_implicit: u16 = 0;
 
+    // Create a TrackCounts instance from raw track count numbers
     static fn fromRaw(neg: u16, exp: u16, pos: u16): TrackCounts {
         return TrackCounts{
             negative_implicit: neg,
@@ -918,6 +1025,8 @@ pub struct TrackCounts {
     }
 }
 
+// Kind of OriginZero grid placement (`Auto`, explicit `Line`, or `Span`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum OzPlacementKind {
     Auto,
     Line,
@@ -1011,6 +1120,7 @@ fn clampOzLine(v: i32): i16 {
     return v as i16;
 }
 
+// The minimum number of negative implicit track there must be if a grid item starts at this line.
 fn impliedNegativeImplicitTracks(min_line: i16): u16 {
     if (min_line < 0) {
         const neg32 = 0 - (min_line as i32);
@@ -1019,6 +1129,7 @@ fn impliedNegativeImplicitTracks(min_line: i16): u16 {
     return 0;
 }
 
+// The minimum number of positive implicit track there must be if a grid item end at this line.
 fn impliedPositiveImplicitTracks(max_line: i16, explicit_count: u16): u16 {
     const exp32 = explicit_count as i32;
     const max32 = max_line as i32;
@@ -1067,6 +1178,10 @@ fn placementToOriginZero(
 
 /// Helper for computeGridSizeEstimate (implicit_grid.rs:90-162):
 /// computes conservative min/max origin-zero lines and indefinite span for one axis of a grid item.
+// Helper function for `compute_grid_size_estimate`
+// Produces a conservative estimate of the greatest and smallest grid lines used by a single grid item
+//
+// Values are returned in origin-zero coordinates
 fn childMinLineMaxLineSpan(oz_line: Line<OriginZeroPlacement>): ChildLineEstimate {
     const s = oz_line.start;
     const e = oz_line.end;
@@ -1126,6 +1241,14 @@ fn childMinLineMaxLineSpan(oz_line: Line<OriginZeroPlacement>): ChildLineEstimat
 
 /// Estimate negative implicit, explicit, and positive implicit track counts for both axes
 /// (taffy implicit_grid.rs:18-56).
+// Estimate the number of rows and columns in the grid
+// This is used as a performance optimisation to pre-size vectors and reduce allocations. It also forms a necessary step
+// in the auto-placement
+//   - The estimates for the explicit and negative implicit track counts are exact.
+//   - However, the estimates for the positive explicit track count is a lower bound as auto-placement can affect this
+//     in ways which are impossible to predict until the auto-placement algorithm is run.
+//
+// Note that this function internally mixes use of grid track numbers and grid line numbers
 pub fn computeGridSizeEstimate(
     explicit_col_count: u16,
     explicit_row_count: u16,
@@ -1438,6 +1561,8 @@ fn trackMatchesFilter(track: GridTrack, filter: TrackDistFilter, container_inner
 /// CSS Grid §11.5.1 distribute_item_space_to_base_size (planned batched increase):
 /// distributes extra space across matching tracks in [start_t, end_t), respecting growth_limit first,
 /// then spilling overflow to tracks without a finite growth_limit (or all matching tracks).
+// 11.5.1. Distributing Extra Space Across Spanned Tracks
+// https://www.w3.org/TR/css-grid-1/#extra-space
 fn distributePlannedToBaseSize(
     tracks: *[]GridTrack,
     start_t: usize,
@@ -1625,10 +1750,19 @@ struct ItemBatchSlice {
 }
 
 /// Batches grid items sorted by (crosses_flexible_track, span) ascending for CSS Grid §11.5 intrinsic sizing.
+// Takes an axis, and a list of grid items sorted firstly by whether they cross a flex track
+// in the specified axis (items that don't cross a flex track first) and then by the number
+// of tracks they cross in specified axis (ascending order).
+//
+// The list holds references so that the `GridItem`s themselves stay in document order and
+// only the (pointer-sized) references are sorted.
 struct ItemBatcher {
     is_col_axis: bool = true;
+    // The starting index of the current batch
     index_offset: usize = 0;
+    // The span of the items in the current batch
     current_span: u16 = 1;
+    // Whether the current batch of items cross a flexible track
     current_is_flex: bool = false;
 
     static fn init(is_col_axis: bool): ItemBatcher {
@@ -1640,6 +1774,8 @@ struct ItemBatcher {
         };
     }
 
+    // This is basically a manual version of Iterator::next which passes `items`
+    // in as a parameter on each iteration to work around borrow checker rules
     fn next(*_, sorted_indices: []const usize, items: []const GridItem): ItemBatchSlice? {
         if (_.current_is_flex || _.index_offset >= sorted_indices.len) {
             return null;
@@ -1678,6 +1814,7 @@ struct ItemBatcher {
 }
 
 /// Precompute whether each grid item crosses any flexible or intrinsic track in either axis (track_sizing.rs:238).
+// Determine (in each axis) whether the item crosses any flexible tracks
 fn determineIfItemCrossesFlexibleOrIntrinsicTracks(
     items: *[]GridItem,
     item_count: usize,
@@ -1755,7 +1892,11 @@ fn sortItemIndicesForBatching(indices: *[]usize, count: usize, items: []const Gr
 
 /// Helper for evenly distributing space to tracks up to their fit-content-limited growth limits
 /// (taffy track_sizing.rs:1444-1504).
+// Helper function for distributing space to tracks evenly
+// Used by both distribute_item_space_to_base_size and maximise_tracks steps
 fn distributeSpaceUpToLimits(space_in: f32, tracks: *[]GridTrack): f32 {
+    // Define a small constant to avoid infinite loops due to rounding errors. Rather than stopping distributing
+    // extra space when it gets to exactly zero, we will stop when it falls below this amount
     const THRESHOLD: f32 = 0.01;
     const max_iterations = tracks.len + 1;
     let space_to_distribute = space_in;
@@ -2008,6 +2149,9 @@ fn mirrorColumnTracksRtl(tracks: *[]GridTrack, container_inner_w: f32?, total_us
     }
 }
 
+// Align the grid tracks within the grid according to the align-content (rows) or
+// justify-content (columns) property. This only does anything if the size of the
+// grid is not equal to the size of the grid container in the axis being aligned.
 fn computeTrackOffsetsWithAlignment(
     tracks: *[]GridTrack,
     gap: f32,
@@ -2179,6 +2323,7 @@ pub fn rtlLineAsEndEdge(tracks: []const GridTrack, index: usize, origin_x: f32):
 
 /// The offset applied to a grid item in a single axis by its `inset` if `position: relative`
 /// (taffy alignment.rs:531-541).
+// The offset applied to an item in a single axis by its `inset` if it is `position: relative`
 pub fn relativeOffset(position: Position, inset: Line<f32?>, direction: Direction): f32 {
     if (position != .Relative) {
         return 0.0;
@@ -2209,6 +2354,7 @@ struct AlignedItemPosition {
 
 /// Align and position a grid item within its resolved grid area, applying auto margins,
 /// justify-self / align-self, baseline shim, and `position: relative` inset offsets (alignment.rs).
+// Align and size a grid item into it's final position
 fn alignAndPositionItem(
     item: GridItem,
     area_x: f32,
@@ -2495,6 +2641,12 @@ fn justifyToAlignContent(jc: JustifyContent?): AlignContent {
     return .Start;
 }
 
+// Grid layout algorithm
+// This consists of a few phases:
+//   - Resolving the explicit grid
+//   - Placing items (which also resolves the implicit grid)
+//   - Track (row/column) sizing
+//   - Alignment & Final item placement
 pub fn computeGridLayout(
     store: *TaffyStore,
     node_id: NodeId,
@@ -2570,6 +2722,7 @@ pub fn computeGridLayout(
     const row_gap = style.gap.height.resolveOrZero(inner_h);
 
     // 0. Expand explicit column & row templates (including repeat(N), repeat(auto-fill), repeat(auto-fit))
+    // Compute the number of rows and columns in the explicit grid
     const exp_col_tracks = expandTemplateTracks(
         store.allocator,
         style.grid_template_columns,
@@ -2860,6 +3013,14 @@ pub fn computeGridLayout(
     }
 
     // 2. Occupancy-based Grid Placement (Pass 2a: definite both, Pass 2b: definite one, Pass 2c: sparse/dense auto)
+    // 8.5. Grid Item Placement Algorithm
+    // Place items into the grid, generating new rows/column into the implicit grid as required
+    //
+    // `items` and `placements` are parallel slices in document order: `placements[i]` holds the `grid-row`/`grid-column`
+    // styles of `items[i]`, with named lines already resolved. The placement passes run over these (small) values rather
+    // than re-reading the children's styles.
+    //
+    // [Specification](https://www.w3.org/TR/css-grid-2/#auto-placement-algo)
     let occ = store.allocator.alloc(bool, max_cols * max_rows) catch return LayoutOutput.fromSize(inset_w, inset_h);
     defer store.allocator.free(occ);
     let oi: usize = 0;
@@ -2989,6 +3150,8 @@ pub fn computeGridLayout(
     }
 
     // 3. Build final column and row track lists (explicit expanded + implicit auto tracks)
+    // 11.4 Initialise Track sizes
+    // Initialize each track’s base size and growth limit.
     let col_tracks = store.allocator.alloc(GridTrack, num_cols) catch return LayoutOutput.fromSize(inset_w, inset_h);
     defer store.allocator.free(col_tracks);
     let row_tracks = store.allocator.alloc(GridTrack, num_rows) catch return LayoutOutput.fromSize(inset_w, inset_h);
@@ -3065,6 +3228,7 @@ pub fn computeGridLayout(
     }
 
     // 4. Size intrinsic column tracks via ItemBatcher (CSS Grid §11.5: ascending non-flex batches, then flex batch)
+    // 11.5 Resolve Intrinsic Track Sizes
     determineIfItemCrossesFlexibleOrIntrinsicTracks(items, item_count, col_tracks, row_tracks);
     let sorted_indices = store.allocator.alloc(usize, if (item_count > 0) item_count else 1) catch return LayoutOutput.fromSize(inset_w, inset_h);
     defer store.allocator.free(sorted_indices);
@@ -3231,6 +3395,8 @@ pub fn computeGridLayout(
     }
 
     // §11.6 Maximize tracks, §11.7 Expand flexible (fr) tracks, §11.8 Stretch auto tracks, & aligned offsets (with RTL mirroring)
+    // 11.7. Expand Flexible Tracks
+    // This step sizes flexible tracks using the largest value it can assign to an fr without exceeding the available space.
     const is_rtl = style.direction == .Rtl;
     const col_avail_for_sizing = if (iw := inner_w) AvailableSpace.definite(iw) else input.avail_width;
     const col_min_inner: f32? = if (mnw := min_s.width) f32Max(0.0, mnw - inset_w) else null;
@@ -3487,6 +3653,7 @@ pub fn computeGridLayout(
     }
 
     // 7. Layout and position each grid item inside its resolved grid area + relative offset + scrollable overflow
+    // Align and size a grid item into it's final position
     let first_baseline_y: f32? = null;
     let found_explicit_baseline = false;
     let max_overflow_x: f32 = final_w;
@@ -3646,12 +3813,21 @@ pub struct GridAreaBox {
 }
 
 /// Grid area information from the placement algorithm (1-indexed grid line numbers, mod.rs:1427-1456).
+// Grid area information from the placement algorithm
+//
+// The values is 1-indexed grid line numbers bounding the area.
+// This matches the Chrome and Firefox's format as of 2nd Jan 2024.
 pub struct DetailedGridItemsInfo {
+    // row-start with 1-indexed grid line numbers
     row_start: u16 = 1;
+    // row-end with 1-indexed grid line numbers
     row_end: u16 = 2;
+    // column-start with 1-indexed grid line numbers
     column_start: u16 = 1;
+    // column-end with 1-indexed grid line numbers
     column_end: u16 = 2;
 
+    // Construct from GridItems
     static fn fromGridItem(item: GridItem): DetailedGridItemsInfo {
         return DetailedGridItemsInfo{
             row_start: (item.row_start as u16) + 1,
@@ -3728,13 +3904,30 @@ fn appendBracketedLineNames(
 }
 
 /// Detailed track sizing and position information for one grid axis (taffy mod.rs:1273-1420).
+// Information from the computation of grids tracks
 pub struct DetailedGridTracksInfo {
+    // Number of leading implicit grid tracks
     negative_implicit_tracks: u16 = 0;
+    // Number of explicit grid tracks
     explicit_tracks: u16 = 0;
+    // Number of trailing implicit grid tracks
     positive_implicit_tracks: u16 = 0;
+    // The start and end position of each track relative to the grid container's border box.
+    // These positions account for the container's border and padding, the `gap` property,
+    // content alignment (`align-content`/`justify-content`), and collapsed tracks.
     positions: []Line<f32> = [];
+    // Sorted, disjoint ranges of collapsed `auto-fit` tracks (indices into `positions`), whose
+    // adjacent gutters overlap when resolving absolute grid-area edges. Empty (and never
+    // allocated) unless a track collapsed.
     collapsed_tracks: []TrackRange = [];
+    // The position of the axis' single grid line relative to the grid container's border box
+    // when the axis has no tracks (an empty grid still contains one grid line in each axis,
+    // positioned by content alignment). `None` when the axis has tracks.
     empty_axis_line: f32? = null;
+    // The names of each *explicit* grid line. Stored line `i` (0-indexed) bounds the start of
+    // explicit track `i`; use [`DetailedGridTracksInfo::names_for_line`] or
+    // [`DetailedGridTracksInfo::iter_line_names`] for indices relative to the full grid
+    // (including implicit tracks). Empty if the grid has no named lines.
     line_names: []const NamedGridLine = [];
 
     fn deinit(*_, allocator: std.mem.Allocator) {
@@ -3753,6 +3946,10 @@ pub struct DetailedGridTracksInfo {
         counts: TrackCounts,
         tracks: []const GridTrack,
         origin: f32,
+        // The names of each *explicit* grid line. Stored line `i` (0-indexed) bounds the start of
+        // explicit track `i`; use [`DetailedGridTracksInfo::names_for_line`] or
+        // [`DetailedGridTracksInfo::iter_line_names`] for indices relative to the full grid
+        // (including implicit tracks). Empty if the grid has no named lines.
         line_names: []const NamedGridLine
     ): DetailedGridTracksInfo {
         let pos_list: std.ArrayList(Line<f32>) = .empty;
@@ -3956,10 +4153,15 @@ pub struct DetailedGridTracksInfo {
 
 /// Detailed grid layout telemetry for getComputedStyle and absolute-child grid area resolution
 /// (taffy mod.rs:1102-1269).
+// Information from the computation of grid
 pub struct DetailedGridInfo {
+    // <https://drafts.csswg.org/css-grid-1/#grid-row>
     rows: DetailedGridTracksInfo = DetailedGridTracksInfo{};
+    // <https://drafts.csswg.org/css-grid-1/#grid-column>
     columns: DetailedGridTracksInfo = DetailedGridTracksInfo{};
+    // <https://drafts.csswg.org/css-grid-1/#grid-items>
     items: []DetailedGridItemsInfo = [];
+    // Grid area edge lookup used to resolve the grid placements of absolutely positioned children
     areas: []GridTemplateArea = [];
 
     fn deinit(*_, allocator: std.mem.Allocator) {
@@ -3975,10 +4177,16 @@ pub struct DetailedGridInfo {
         }
     }
 
+    // Serialize the used row track sizes and line names in the resolved value format of the
+    // `grid-template-rows` property (see <https://www.w3.org/TR/css-grid-1/#resolved-track-list>)
+    // Track sizes are divided by `zoom` (the container's effective CSS `zoom`, or `1.0`) to give unzoomed px.
     fn gridTemplateRows(allocator: std.mem.Allocator, zoom: f32): []u8 {
         return _.rows.formatTrackList(allocator, zoom);
     }
 
+    // Serialize the used column track sizes and line names in the resolved value format of the
+    // `grid-template-columns` property (see <https://www.w3.org/TR/css-grid-1/#resolved-track-list>)
+    // Track sizes are divided by `zoom` (the container's effective CSS `zoom`, or `1.0`) to give unzoomed px.
     fn gridTemplateColumns(allocator: std.mem.Allocator, zoom: f32): []u8 {
         return _.columns.formatTrackList(allocator, zoom);
     }
@@ -4015,6 +4223,14 @@ pub struct DetailedGridInfo {
     }
 
     /// Compute location and size of the grid area occupied by `item_index` (mod.rs:1259-1268).
+    // Compute the location and size of the grid area occupied by the item at `item_index` (an
+    // index into [`DetailedGridInfo::items`]), relative to the grid container's border box.
+    //
+    // The edges resolve to the edges of the tracks bounding the item's grid area (a start line
+    // resolves to the start of the track that follows it and an end line to the end of the track
+    // that precedes it), so the area excludes any gutter or content-alignment spacing around it.
+    //
+    // Returns `None` if `item_index` is out of bounds.
     fn itemGridArea(item_index: usize): GridAreaBox? {
         if (item_index >= _.items.len) {
             return null;

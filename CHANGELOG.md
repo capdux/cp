@@ -1746,3 +1746,14 @@
 
 ## [2026-12-04] - 验收 `taffy` 34 处 `@[...]` 派生宏同步（`785`）
 - [packages/taffy/src/style.cp](file:///data/dev/cp/packages/taffy/src/style.cp) + [compact_length.cp](file:///data/dev/cp/packages/taffy/src/compact_length.cp)：验收合入全部 34 个枚举/值结构体的 `@[Copy, Clone, PartialEq, Eq, Debug, Hash]` 派生宏标注；2/2 `cpc brief` PASS、Zig 0.17 静态扫描 0 命中、3 套 Taffy 回归 + 外部 `cap run` 冒烟（`Display`/`CompactLength` 的 `.clone()`/`.eq()`/`.hash()`/`.toString()`）100% PASS；已通过 `scripts/publish_r2_pkg.py taffy` 刷新手册并重新发布 `taffy@0.1.0` 至 `dl.capdux.org`（HTTP 200）。
+
+## [2026-12-04] - 修复 `cpc` 派生宏指针接收者解引用（`787`）与泛型 Trait / 声明级 `@if` & `@cfg` 条件编译（`788`）
+- [cpc/src/sema/macros.rs](file:///data/dev/cp/cpc/src/sema/macros.rs) + [cpc/src/codegen/expr/builtin.rs](file:///data/dev/cp/cpc/src/codegen/expr/builtin.rs)：值类型 `struct` 的 `@Clone` 改为发射 `@cp_clone(_)` → `(if (comptime @typeInfo(@TypeOf(self)) == .pointer) self.* else self)`，彻底修复含切片/可空字段大结构体在 `self: *const T` 接收者下的 `return self;` 报错。
+- [cpc/src/ast.rs](file:///data/dev/cp/cpc/src/ast.rs) + [cpc/src/ast_visitor.rs](file:///data/dev/cp/cpc/src/ast_visitor.rs) + [cpc/src/parser/container.rs](file:///data/dev/cp/cpc/src/parser/container.rs) + [cpc/src/parser/decl.rs](file:///data/dev/cp/cpc/src/parser/decl.rs) + [cpc/src/sema/mod.rs](file:///data/dev/cp/cpc/src/sema/mod.rs) + [cpc/src/sema/decl.rs](file:///data/dev/cp/cpc/src/sema/decl.rs) + [cpc/src/codegen/decl_enum.rs](file:///data/dev/cp/cpc/src/codegen/decl_enum.rs) + [cpc/src/codegen/mod.rs](file:///data/dev/cp/cpc/src/codegen/mod.rs)（已同步镜像 `cpc_dev/src/`）：
+  1. 完整支持泛型 Trait 声明 `pub trait From<T>` / `pub trait Add<Rhs>` 与泛型实现 `impl From<i32> for MyVal` / `impl From<f32> for MyVal`，按类型实参生成无冲突公开命名空间 `__cp_impl_<Trait>_<Args>_for_<Target>` 并修复返回 `Self` 的实例方法被误判为 `static` 的问题；
+  2. 完整支持模块顶层 `@if (COND) { ... } [else { ... }]`（`Decl::CfgIf`）以及声明/结构体字段/枚举变体/方法/`impl` 块级的 `@cfg(...)` 条件编译（支持布尔常量求值、组合逻辑、`feature(...)`、`os(...)`、`not`/`all`/`any`）。
+- 新增 [cap/test/testGenericTraitAndCfgDeep.cp](file:///data/dev/cp/cap/test/testGenericTraitAndCfgDeep.cp) 实机通过，发布 `cpc (release)` 并结单 `787`、`788`。
+
+## [2026-12-04] - 修复派生宏形参 `other` 遮蔽（`789`）与验收 `taffy` 全包文档注释+枚举派生宏同步（`790`）
+- [cpc/src/sema/macros.rs](file:///data/dev/cp/cpc/src/sema/macros.rs)（同步镜像 `cpc_dev/src/`）：将派生 `eq`/`cmp`（struct 与 enum）的形参名统一改为卫生前缀 `__cp_other`，根治与容器内 `fn other()` 方法名冲突；`repro_derive_eq_shadow_other.cp` `zig ast-check` PASS，发布 `cpc (release)`。
+- [packages/taffy/src/](file:///data/dev/cp/packages/taffy/src/index.cp)：验收合入全部 18 个迁移文件 +1,982 行文档与算法步骤注释（总计 19 文件 / 22,584 行）与剩余 20 个 `pub enum` 的 `@[Copy, Clone, PartialEq, Eq, Debug, Hash]` 派生宏标注（全包 55 处）；全量 `cpc brief` PASS、Zig 0.17 扫描 0 命中、3 套 Taffy 回归 + 外部冒烟 100% PASS；已通过 `scripts/publish_r2_pkg.py taffy` 刷新手册并重新发布 `taffy@0.1.0` 至 `dl.capdux.org`（HTTP 200）。

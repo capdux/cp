@@ -3,6 +3,135 @@
 // (TraversePartialTree, TraverseTree, LayoutPartialTree, LayoutContainingBlock,
 // CacheTree, RoundTree, PrintTree, LayoutFlexboxContainer, LayoutGridContainer,
 // LayoutBlockContainer, LayoutPartialTreeExt helpers, roundLayoutTree & printLayoutTree).
+//
+// The abstractions that make up the core of Taffy's low-level API
+//
+// ## Examples
+//
+// The following examples demonstrate end-to-end implementation of Taffy's traits and usage of the low-level compute APIs:
+//
+//   - [custom_tree_vec](https://github.com/DioxusLabs/taffy/blob/main/examples/custom_tree_vec.rs) which implements a custom Taffy tree using a `Vec` as an arena with NodeId's being index's into the Vec.
+//   - [custom_tree_owned_partial](https://github.com/DioxusLabs/taffy/blob/main/examples/custom_tree_owned_partial.rs) which implements a custom Taffy tree using directly owned children with NodeId's being index's into vec on parent node.
+//   - [custom_tree_owned_unsafe](https://github.com/DioxusLabs/taffy/blob/main/examples/custom_tree_owned_unsafe.rs) which implements a custom Taffy tree using directly owned children with NodeId's being pointers.
+//
+// ## Overview
+//
+// ### Trait dependency tree
+//
+// The tree below illustrates which traits depend on which other traits.
+//
+// ```text
+// TraversePartialTree     - Access a node's children
+// ├──  LayoutPartialTree  - Run layout algorithms on a node and it's direct children
+// └──  TraverseTree       - Recursively access a node's descendants
+//     ├──  RoundTree      - Round a float-valued`  layout to integer pixels
+//     └──  PrintTree      - Print a debug representation of a node tree
+// ```
+//
+// ### A table of traits
+//
+// | Trait                 | Requires                | Enables                                                                                                                                                                                                                                                                                                                                                                                                                   |
+// | ---                   | ---                     | ---                                                                                                                                                                                                                                                                                                                                                                                                                       |
+// | [`LayoutPartialTree`] | [`TraversePartialTree`] | [`compute_flexbox_layout`](crate::compute_flexbox_layout)<br />[`compute_grid_layout`](crate::compute_grid_layout)<br />[`compute_block_layout`](crate::compute_block_layout)<br />[`compute_root_layout`](crate::compute_root_layout)<br />[`compute_leaf_layout`](crate::compute_leaf_layout)<br />[`compute_hidden_layout`](crate::compute_hidden_layout)<br />[`compute_cached_layout`](crate::compute_cached_layout) |
+// | [`RoundTree`]         | [`TraverseTree`]        | [`round_layout`](crate::round_layout)                                                                                                                                                                                                                                                                                                                                                                                     |
+// | [`PrintTree`]         | [`TraverseTree`]        | [`print_tree`](crate::print_tree)                                                                                                                                                                                                                                                                                                                                                                                         |
+//
+// ## All of the traits on one page
+//
+// ### TraversePartialTree and TraverseTree
+// These traits are Taffy's abstraction for downward tree traversal:
+//  - [`TraversePartialTree`] allows access to a single container node, and it's immediate children. This is the only "traverse" trait that is required
+//    for use of Taffy's core layout algorithms (flexbox, grid, etc).
+//  - [`TraverseTree`] is a marker trait which uses the same API signature as `TraversePartialTree`, but extends it with a guarantee that the child/children methods can be used to recurse
+//    infinitely down the tree. It is required by the `RoundTree` and
+//    the `PrintTree` traits.
+// ```rust
+// # use taffy::*;
+// pub trait TraversePartialTree {
+//     /// Type representing an iterator of the children of a node
+//     type ChildIter<'a>: Iterator<Item = NodeId>
+//     where
+//         Self: 'a;
+//
+//     /// Get the list of children IDs for the given node
+//     fn child_ids(&self, parent_node_id: NodeId) -> Self::ChildIter<'_>;
+//
+//     /// Get the number of children for the given node
+//     fn child_count(&self, parent_node_id: NodeId) -> usize;
+//
+//     /// Get a specific child of a node, where the index represents the nth child
+//     fn get_child_id(&self, parent_node_id: NodeId, child_index: usize) -> NodeId;
+// }
+//
+// pub trait TraverseTree: TraversePartialTree {}
+// ```
+//
+// You must implement [`TraversePartialTree`] to access any of Taffy's low-level API. If your tree implementation allows you to implement [`TraverseTree`] with
+// the correct semantics (full recursive traversal is available) then you should.
+//
+// ### LayoutPartialTree
+//
+// **Requires:** `TraversePartialTree`<br />
+// **Enables:** Flexbox, Grid, Block and Leaf layout algorithms from the [`crate::compute`] module
+//
+// Any type that implements [`LayoutPartialTree`] can be laid out using [Taffy's algorithms](crate::compute)
+//
+// Note that this trait extends [`TraversePartialTree`] (not [`TraverseTree`]). Taffy's algorithm implementations have been designed such that they can be used for a laying out a single
+// node that only has access to it's immediate children.
+//
+// ```rust
+// # use taffy::*;
+// pub trait LayoutPartialTree: TraversePartialTree {
+//     /// Get a reference to the [`Style`] for this node.
+//     fn get_style(&self, node_id: NodeId) -> &Style;
+//
+//     /// Set the node's unrounded layout
+//     fn set_unrounded_layout(&mut self, node_id: NodeId, layout: &Layout);
+//
+//     /// Get a mutable reference to the [`Cache`] for this node.
+//     fn get_cache_mut(&mut self, node_id: NodeId) -> &mut Cache;
+//
+//     /// Compute the specified node's size or full layout given the specified constraints
+//     fn compute_child_layout(&mut self, node_id: NodeId, inputs: LayoutInput) -> LayoutOutput;
+// }
+// ```
+//
+// ### RoundTree
+//
+// **Requires:** `TraverseTree`
+//
+// Trait used by the `round_layout` method which takes a tree of unrounded float-valued layouts and performs
+// rounding to snap the values to the pixel grid.
+//
+// As indicated by it's dependence on `TraverseTree`, it required full recursive access to the tree.
+//
+// ```rust
+// # use taffy::*;
+// pub trait RoundTree: TraverseTree {
+//     /// Get the node's unrounded layout
+//     fn get_unrounded_layout(&self, node_id: NodeId) -> Layout;
+//     /// Get a reference to the node's final layout
+//     fn set_final_layout(&mut self, node_id: NodeId, layout: &Layout);
+// }
+// ```
+//
+// ### PrintTree
+//
+// **Requires:** `TraverseTree`
+//
+// ```rust
+// /// Trait used by the `print_tree` method which prints a debug representation
+// ///
+// /// As indicated by it's dependence on `TraverseTree`, it required full recursive access to the tree.
+// # use taffy::*;
+// pub trait PrintTree: TraverseTree {
+//     /// Get a debug label for the node (typically the type of node: flexbox, grid, text, image, etc)
+//     fn get_debug_label(&self, node_id: NodeId) -> &'static str;
+//     /// Get a reference to the node's final layout
+//     fn get_final_layout(&self, node_id: NodeId) -> Layout;
+// }
+// ```
+//
 
 import { Point, Size, Line, AvailableSpace, Layout } from "./geometry.cp";
 import { Style, Display } from "./style.cp";
@@ -17,14 +146,23 @@ import {
 import { BlockContext } from "./block.cp";
 import { DetailedGridInfo } from "./grid.cp";
 
+// The simple absolute horizontal and vertical axis
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum AbsoluteAxis: u8 {
+    // The horizontal axis
     Horizontal = 0,
+    // The vertical axis
     Vertical = 1,
 }
 
+// An axis that layout algorithms can be requested to compute a size for
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum RequestedAxis: u8 {
+    // The horizontal axis
     Horizontal = 0,
+    // The vertical axis
     Vertical = 1,
+    // Both axes
     Both = 2,
 
     pub static fn fromAbsolute(axis: AbsoluteAxis): RequestedAxis {
@@ -35,8 +173,12 @@ pub enum RequestedAxis: u8 {
     }
 }
 
+// The additional information from layout algorithm
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum DetailedLayoutInfoKind: u8 {
+    // For node that hasn't had any detailed information yet
     None = 0,
+    // Enum variant for [`DetailedGridInfo`](crate::compute::grid::DetailedGridInfo)
     Grid = 1,
 }
 
@@ -45,10 +187,12 @@ pub struct DetailedLayoutInfo {
     kind: DetailedLayoutInfoKind = .None,
     grid_info: DetailedGridInfo? = null,
 
+    // For node that hasn't had any detailed information yet
     pub static fn none(): DetailedLayoutInfo {
         return DetailedLayoutInfo{ kind: .None, grid_info: null };
     }
 
+    // Enum variant for [`DetailedGridInfo`](crate::compute::grid::DetailedGridInfo)
     pub static fn grid(info: DetailedGridInfo): DetailedLayoutInfo {
         return DetailedLayoutInfo{ kind: .Grid, grid_info: info };
     }
@@ -127,8 +271,11 @@ pub trait LayoutContainingBlock {
 
 /// Per-node layout cache contract compatible with Taffy's 9-slot Cache.
 pub trait CacheTree {
+    // Try to retrieve a cached result from the cache
     fn cacheGet(node_id: NodeId, input: LayoutInput): LayoutOutput?;
+    // Store a computed size in the cache
     fn cacheStore(*_, node_id: NodeId, input: LayoutInput, layout_output: LayoutOutput);
+    // Clear all cache entries for the node
     fn cacheClear(*_, node_id: NodeId);
 }
 
@@ -138,16 +285,30 @@ pub trait CacheTree {
 
 /// Trait used by `roundLayoutTree` to snap float layouts to the integer pixel grid.
 pub trait RoundTree {
+    // Get the node's unrounded layout
     fn getUnroundedLayout(node_id: NodeId): Layout;
+    // Get a reference to the node's final layout
     fn setFinalLayout(*_, node_id: NodeId, layout: Layout);
+    // Whether the node is an out-of-flow (absolute/fixed) box. Out-of-flow boxes are hoisted to
+    // their containing block, so [`round_layout`](crate::round_layout) skips them when visiting a
+    // node's children and instead visits them via their containing block's hoisted child list.
+    //
+    // This should return `true` for box-generating nodes whose position style is `absolute` or
+    // `fixed`, and `false` otherwise (including for `display: none` nodes).
     fn isOutOfFlow(node_id: NodeId): bool;
+    // The number of out-of-flow boxes whose containing block is `node_id`
+    // (as recorded by [`LayoutContainingBlock::add_hoisted_children`])
     fn hoistedChildCount(node_id: NodeId): usize;
+    // Get the nth out-of-flow box whose containing block is `node_id`
+    // (as recorded by [`LayoutContainingBlock::add_hoisted_children`])
     fn getHoistedChildId(node_id: NodeId, index: usize): NodeId;
 }
 
 /// Trait used by `printLayoutTree` to render a human-readable layout debug tree.
 pub trait PrintTree {
+    // Get a debug label for the node (typically the type of node: flexbox, grid, text, image, etc)
     fn getDebugLabel(node_id: NodeId): []const u8;
+    // Get a reference to the node's final layout
     fn getFinalLayout(node_id: NodeId): Layout;
 }
 
@@ -157,15 +318,27 @@ pub trait PrintTree {
 
 /// Extends LayoutPartialTree with getters for Flexbox layout styles.
 pub trait LayoutFlexboxContainer {
+    // Get the container's styles
     fn getFlexboxContainerStyle(node_id: NodeId): Style;
+    // Get the child's styles
+    //
+    // Interpreted in the container's axes (see [`LayoutPartialTree::get_core_container_style`]).
     fn getFlexboxChildStyle(child_node_id: NodeId): Style;
 }
 
 /// Extends LayoutPartialTree with getters for CSS Grid layout styles & detailed grid info.
 pub trait LayoutGridContainer {
+    // Get the container's styles
     fn getGridContainerStyle(node_id: NodeId): Style;
+    // Get the child's styles
+    //
+    // Interpreted in the container's axes (see [`LayoutPartialTree::get_core_container_style`]).
     fn getGridChildStyle(child_node_id: NodeId): Style;
 
+    // Set the node's detailed grid information
+    //
+    // Implementing this method is optional. Doing so allows you to access details about the the grid such as
+    // the computed size of each grid track and the computed placement of each grid item.
     fn setDetailedGridInfo(*_, node_id: NodeId, detailed_grid_info: DetailedGridInfo) {
         * = node_id;
         * = detailed_grid_info;
@@ -174,8 +347,13 @@ pub trait LayoutGridContainer {
 
 /// Extends LayoutPartialTree with getters for CSS Block layout styles & BFC context propagation.
 pub trait LayoutBlockContainer {
+    // Get the container's styles
     fn getBlockContainerStyle(node_id: NodeId): Style;
+    // Get the child's styles
+    //
+    // Interpreted in the container's axes (see [`LayoutPartialTree::get_core_container_style`]).
     fn getBlockChildStyle(child_node_id: NodeId): Style;
+    // Compute the specified node's size or full layout given the specified constraints
     fn computeBlockChildLayout(
         *_,
         node_id: NodeId,
@@ -188,6 +366,7 @@ pub trait LayoutBlockContainer {
 // 5. LayoutPartialTreeExt Helpers (1:1 port of traits.rs:393-493)
 // ============================================================================
 
+// Compute the size of the node given the specified constraints
 pub fn measureChildSize(
     comptime Tree: type,
     tree: *Tree,
@@ -217,6 +396,7 @@ pub fn measureChildSize(
     };
 }
 
+// Compute the size of the node given the specified constraints
 pub fn measureChildSizeBoth(
     comptime Tree: type,
     tree: *Tree,
@@ -242,6 +422,7 @@ pub fn measureChildSizeBoth(
     return out.size;
 }
 
+// Perform a full layout on the node given the specified constraints
 pub fn performChildLayout(
     comptime Tree: type,
     tree: *Tree,

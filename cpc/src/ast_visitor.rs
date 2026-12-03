@@ -620,6 +620,21 @@ fn find_referenced_vars_in_decl(decl: &Decl, vars: &mut HashSet<String>) {
         Decl::TypeAlias(ta) => {
             find_referenced_vars_in_type(&ta.target_ty, vars);
         }
+        Decl::CfgIf {
+            cond,
+            then_items,
+            else_items,
+            ..
+        } => {
+            find_referenced_vars_in_expr(cond, vars);
+            for item in then_items.iter().chain(else_items.iter()) {
+                match item {
+                    ModuleItem::Decl(d) => find_referenced_vars_in_decl(d, vars),
+                    ModuleItem::Stmt(s) => find_referenced_vars_in_stmt(s, vars),
+                    _ => {}
+                }
+            }
+        }
         Decl::CInclude(_) => {}
         Decl::Fuzz(f) => {
             if let Some(ty) = &f.param_type {

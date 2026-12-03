@@ -1,5 +1,7 @@
 // Source: 1:1 port from vendor/taffy/src/{util/parse.rs, style/alignment.rs, style/available_space.rs, style/dimension.rs, style/flex.rs, style/grid.rs, style/mod.rs} | Synced: 2026-12-04
 // Helpers and full CSS value parsers for @cap/taffy style types.
+//
+// Helpers for parsing style types from strings
 
 import { AvailableSpace } from "./geometry.cp";
 import { CompactLength } from "./compact_length.cp";
@@ -1247,6 +1249,7 @@ pub fn parseFlexWrap(input: string): FlexWrap ! CssParseError {
 /// Overflow-position modifier for CSS Box Alignment (`safe` / `unsafe`).
 ///
 /// See <https://drafts.csswg.org/css-align-3/#overflow-values>.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum ParseAlignmentSafety {
     /// No explicit overflow-position keyword was specified.
     Default,
@@ -1946,6 +1949,7 @@ pub fn parseTrackSizingFunction(input: string): TrackSizingFunction ! CssParseEr
 }
 
 /// Discriminant for `RepetitionCount` in CSS Grid `repeat(...)`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum RepetitionCountKind {
     /// Auto-repeating tracks generated to fill the container (`auto-fill`).
     /// See <https://developer.mozilla.org/en-US/docs/Web/CSS/repeat#auto-fill>.

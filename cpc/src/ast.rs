@@ -57,6 +57,12 @@ pub enum Decl {
     Dec(DecDef),
     Macro(MacroDef),
     TypeAlias(TypeAliasDecl),
+    CfgIf {
+        span: Span,
+        cond: Expr,
+        then_items: Vec<ModuleItem>,
+        else_items: Vec<ModuleItem>,
+    },
     CInclude(CIncludeDecl),
     Fuzz(FuzzDecl),
 }
@@ -143,6 +149,8 @@ pub enum MetaArg {
 pub struct TraitDecl {
     pub span: Span,
     pub ident: Ident,
+    #[serde(default)]
+    pub generic_params: Vec<GenericParam>,
     pub methods: Vec<MethodSig>,
     #[serde(default)]
     pub meta: Vec<MetaItem>,
@@ -151,9 +159,15 @@ pub struct TraitDecl {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ImplDecl {
     pub span: Span,
+    #[serde(default)]
+    pub generic_params: Vec<GenericParam>,
     pub trait_name: Ident,
+    #[serde(default)]
+    pub trait_type_args: Vec<Type>,
     pub target_name: Ident,
     pub methods: Vec<Function>,
+    #[serde(default)]
+    pub meta: Vec<MetaItem>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -190,6 +204,8 @@ pub struct EnumVariant {
     pub tuple_type: Option<Type>,
     #[serde(default)]
     pub from_err: Option<Ident>,
+    #[serde(default)]
+    pub meta: Vec<MetaItem>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

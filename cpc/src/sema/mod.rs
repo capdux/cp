@@ -822,6 +822,220 @@ impl Analyzer {
         self.current_fn_is_unsafe || self.unsafe_depth > 0
     }
 
+    fn eval_cfg_expr(expr: &Expr, bool_consts: &HashMap<String, bool>) -> bool {
+        match expr {
+            Expr::Lit(Lit::Bool(b)) => *b,
+            Expr::Ident(id) => {
+                if id.sym == "true" {
+                    return true;
+                }
+                if id.sym == "false" {
+                    return false;
+                }
+                if let Some(v) = bool_consts.get(&id.sym) {
+                    return *v;
+                }
+                let env_key = format!("CP_CFG_{}", id.sym.to_uppercase());
+                if let Ok(val) = std::env::var(&env_key) {
+                    return val == "1" || val.eq_ignore_ascii_case("true");
+                }
+                false
+            }
+            Expr::Builtin(b) if b.name == "@not" && b.args.len() == 1 => {
+                !Self::eval_cfg_expr(&b.args[0], bool_consts)
+            }
+            Expr::Bin(bin) => match bin.op {
+                BinaryOp::LogicalAnd => {
+                    Self::eval_cfg_expr(&bin.left, bool_consts)
+                        && Self::eval_cfg_expr(&bin.right, bool_consts)
+                }
+                BinaryOp::LogicalOr => {
+                    Self::eval_cfg_expr(&bin.left, bool_consts)
+                        || Self::eval_cfg_expr(&bin.right, bool_consts)
+                }
+                BinaryOp::Eq => {
+                    Self::eval_cfg_expr(&bin.left, bool_consts)
+                        == Self::eval_cfg_expr(&bin.right, bool_consts)
+                }
+                BinaryOp::NotEq => {
+                    Self::eval_cfg_expr(&bin.left, bool_consts)
+                        != Self::eval_cfg_expr(&bin.right, bool_consts)
+                }
+                _ => true,
+            },
+            Expr::Call(call) => {
+                if let Expr::Ident(callee) = &*call.callee {
+                    match callee.sym.as_str() {
+                        "not" if call.args.len() == 1 => {
+                            return !Self::eval_cfg_expr(&call.args[0], bool_consts);
+                        }
+                        "all" => {
+                            return call
+                                .args
+                                .iter()
+                                .all(|a| Self::eval_cfg_expr(a, bool_consts));
+                        }
+                        "any" => {
+                            return call
+                                .args
+                                .iter()
+                                .any(|a| Self::eval_cfg_expr(a, bool_consts));
+                        }
+                        "feature" if call.args.len() == 1 => {
+                            if let Expr::Lit(Lit::Str(feat)) = &call.args[0] {
+                                let feat_const =
+                                    format!("FEATURE_{}", feat.replace('-', "_").to_uppercase());
+                                if let Some(v) = bool_consts.get(&feat_const) {
+                                    return *v;
+                                }
+                                let env_key = format!(
+                                    "CP_FEATURE_{}",
+                                    feat.replace('-', "_").to_uppercase()
+                                );
+                                if let Ok(val) = std::env::var(&env_key) {
+                                    return val == "1" || val.eq_ignore_ascii_case("true");
+                                }
+                                return false;
+                            }
+                        }
+                        "os" if call.args.len() == 1 => {
+                            if let Expr::Lit(Lit::Str(target_os)) = &call.args[0] {
+                                return target_os.eq_ignore_ascii_case(std::env::consts::OS);
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+                true
+            }
+            _ => true,
+        }
+    }
+
+    fn meta_cfg_enabled(meta: &[MetaItem], bool_consts: &HashMap<String, bool>) -> bool {
+        for m in meta {
+            if m.name.sym == "cfg" {
+                for arg in &m.args {
+                    let enabled = match arg {
+                        MetaArg::Positional(e) => Self::eval_cfg_expr(e, bool_consts),
+                        MetaArg::Named(k, e) if k.sym == "feature" => {
+                            if let Expr::Lit(Lit::Str(feat)) = e {
+                                let feat_const =
+                                    format!("FEATURE_{}", feat.replace('-', "_").to_uppercase());
+                                bool_consts.get(&feat_const).copied().unwrap_or(false)
+                            } else {
+                                Self::eval_cfg_expr(e, bool_consts)
+                            }
+                        }
+                        MetaArg::Named(k, e) if k.sym == "os" => {
+                            if let Expr::Lit(Lit::Str(target_os)) = e {
+                                target_os.eq_ignore_ascii_case(std::env::consts::OS)
+                            } else {
+                                true
+                            }
+                        }
+                        MetaArg::Named(_, e) => Self::eval_cfg_expr(e, bool_consts),
+                    };
+                    if !enabled {
+                        return false;
+                    }
+                }
+            }
+        }
+        true
+    }
+
+    fn collect_bool_consts_from_items(items: &[ModuleItem], bool_consts: &mut HashMap<String, bool>) {
+        for item in items {
+            if let ModuleItem::Stmt(Stmt::Var(v)) = item {
+                if v.kind == VarDeclKind::Const {
+                    if let (Pattern::Ident(id), Some(init)) = (&v.pat, &v.init) {
+                        let is_bool_annotated = matches!(v.ty, Some(Type::Bool));
+                        let is_bool_lit = match init {
+                            Expr::Lit(Lit::Bool(_)) => true,
+                            Expr::Ident(id_lit) => id_lit.sym == "true" || id_lit.sym == "false",
+                            _ => false,
+                        };
+                        if is_bool_annotated || is_bool_lit {
+                            let val = Self::eval_cfg_expr(init, bool_consts);
+                            bool_consts.insert(id.sym.clone(), val);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    fn filter_cfg_items(items: Vec<ModuleItem>, bool_consts: &HashMap<String, bool>) -> Vec<ModuleItem> {
+        let mut out = Vec::with_capacity(items.len());
+        for item in items {
+            match item {
+                ModuleItem::Decl(Decl::CfgIf {
+                    cond,
+                    then_items,
+                    else_items,
+                    ..
+                }) => {
+                    let branch = if Self::eval_cfg_expr(&cond, bool_consts) {
+                        then_items
+                    } else {
+                        else_items
+                    };
+                    out.extend(Self::filter_cfg_items(branch, bool_consts));
+                }
+                ModuleItem::Decl(Decl::Class(mut c)) => {
+                    if !Self::meta_cfg_enabled(&c.meta, bool_consts) {
+                        continue;
+                    }
+                    c.fields
+                        .retain(|f| Self::meta_cfg_enabled(&f.meta, bool_consts));
+                    c.methods
+                        .retain(|m| Self::meta_cfg_enabled(&m.meta, bool_consts));
+                    out.push(ModuleItem::Decl(Decl::Class(c)));
+                }
+                ModuleItem::Decl(Decl::Enum(mut e)) => {
+                    if !Self::meta_cfg_enabled(&e.meta, bool_consts) {
+                        continue;
+                    }
+                    e.variants
+                        .retain(|v| Self::meta_cfg_enabled(&v.meta, bool_consts));
+                    e.methods
+                        .retain(|m| Self::meta_cfg_enabled(&m.meta, bool_consts));
+                    out.push(ModuleItem::Decl(Decl::Enum(e)));
+                }
+                ModuleItem::Decl(Decl::Func(f)) => {
+                    if !Self::meta_cfg_enabled(&f.meta, bool_consts) {
+                        continue;
+                    }
+                    out.push(ModuleItem::Decl(Decl::Func(f)));
+                }
+                ModuleItem::Decl(Decl::Trait(t)) => {
+                    if !Self::meta_cfg_enabled(&t.meta, bool_consts) {
+                        continue;
+                    }
+                    out.push(ModuleItem::Decl(Decl::Trait(t)));
+                }
+                ModuleItem::Decl(Decl::Impl(mut imp)) => {
+                    if !Self::meta_cfg_enabled(&imp.meta, bool_consts) {
+                        continue;
+                    }
+                    imp.methods
+                        .retain(|m| Self::meta_cfg_enabled(&m.meta, bool_consts));
+                    out.push(ModuleItem::Decl(Decl::Impl(imp)));
+                }
+                other => out.push(other),
+            }
+        }
+        out
+    }
+
+    pub(super) fn evaluate_cfg_items(&mut self, module: &mut Module) {
+        let mut bool_consts = HashMap::new();
+        Self::collect_bool_consts_from_items(&module.body, &mut bool_consts);
+        let taken = std::mem::take(&mut module.body);
+        module.body = Self::filter_cfg_items(taken, &bool_consts);
+    }
+
     pub fn analyze_module(&mut self, module: &mut Module) -> SemaResult<()> {
         let mock_span = Span { start: 0, end: 0 };
         let regex_class = crate::ast::Class {
@@ -1144,6 +1358,9 @@ impl Analyzer {
             );
         }
 
+        // Pass 0: Evaluate top-level `@if (COND) { ... }` and `@cfg(COND)` conditional compilation
+        self.evaluate_cfg_items(module);
+
         for item in &module.body {
             if let ModuleItem::Stmt(stmt) = item {
                 self.extract_zig_code_symbols(stmt);
@@ -1350,6 +1567,9 @@ impl Analyzer {
                 _ => {}
             }
         }
+        // Pass 0: Evaluate top-level `@if (COND) { ... }` and `@cfg(COND)` conditional compilation
+        self.evaluate_cfg_items(module);
+
         for item in &module.body {
             if let ModuleItem::Stmt(stmt) = item {
                 self.extract_zig_code_symbols(stmt);

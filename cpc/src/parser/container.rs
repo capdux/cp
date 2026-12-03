@@ -586,6 +586,7 @@ impl<'a> Parser<'a> {
     pub(super) fn parse_trait(&mut self) -> ParseResult<TraitDecl> {
         let start = self.expect(Token::Trait)?.start;
         let ident = self.parse_ident()?;
+        let generic_params = self.parse_generic_params()?;
         self.expect(Token::LBrace)?;
         let mut methods = Vec::new();
         while self.peek() != Some(&Token::RBrace) {
@@ -652,6 +653,7 @@ impl<'a> Parser<'a> {
         Ok(TraitDecl {
             span: Span { start, end },
             ident,
+            generic_params,
             methods,
             meta: Vec::new(),
         })
@@ -659,20 +661,45 @@ impl<'a> Parser<'a> {
 
     pub(super) fn parse_impl(&mut self) -> ParseResult<ImplDecl> {
         let start = self.expect(Token::Impl)?.start;
+        let generic_params = self.parse_generic_params()?;
         let trait_name = self.parse_ident()?;
+        let mut trait_type_args = Vec::new();
+        if self.peek() == Some(&Token::Less) {
+            self.bump()?;
+            while self.peek() != Some(&Token::Greater) && self.peek().is_some() {
+                trait_type_args.push(self.parse_type()?);
+                if self.peek() == Some(&Token::Comma) {
+                    self.bump()?;
+                } else {
+                    break;
+                }
+            }
+            self.expect(Token::Greater)?;
+        }
         self.expect(Token::For)?;
         let target_name = self.parse_ident()?;
+        if self.peek() == Some(&Token::Less) {
+            let _ = self.parse_generic_params()?;
+        }
         self.expect(Token::LBrace)?;
         let mut methods = Vec::new();
         while self.peek() != Some(&Token::RBrace) {
-            methods.push(self.parse_function()?);
+            let m_meta = self.parse_meta_list()?;
+            let mut m = self.parse_function()?;
+            if !m_meta.is_empty() {
+                m.meta = m_meta;
+            }
+            methods.push(m);
         }
         let end = self.expect(Token::RBrace)?.end;
         Ok(ImplDecl {
             span: Span { start, end },
+            generic_params,
             trait_name,
+            trait_type_args,
             target_name,
             methods,
+            meta: Vec::new(),
         })
     }
 
@@ -994,6 +1021,7 @@ impl<'a> Parser<'a> {
                 value,
                 tuple_type,
                 from_err,
+                meta: meta_list,
             });
             if self.peek() == Some(&Token::Comma) || self.peek() == Some(&Token::Semicolon) {
                 self.bump()?;

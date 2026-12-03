@@ -1,29 +1,45 @@
 // Source: Absorbed from /data/dev/capsurf/vendor/taffy/src/tree/cache.rs | Synced: 2026-12-03
 // 9-slot layout cache (final_layout_entry + 9-slot measure_entries) with KnownDimensions/AvailableSpace matching and dirty invalidation.
+//
+// A cache for storing the results of layout computation
 
 import { Size, AvailableSpace, AvailableSpaceKind, f32Max, f32Min } from "./geometry.cp";
 
+// The number of cache entries for each node in the tree
 pub const CACHE_SIZE: usize = 9;
 
+// Whether we are performing a full layout, or we merely need to size the node
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum RunMode {
+    // A full layout for this node and all children should be computed
     PerformLayout,
+    // The layout algorithm should be executed such that an accurate container size for the node can be determined.
+    // Layout steps that aren't necessary for determining the container size of the current node can be skipped.
     ComputeSize,
 }
 
+// Whether styles should be taken into account when computing size
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum SizingMode {
+    // Inherent size styles should be taken into account in addition to content contributions
     InherentSize,
+    // Only content contributions should be taken into account
     ContentSize,
 }
 
 /// CSS collapsible vertical margin pair (tracks max positive and min negative separately).
 pub struct CollapsibleMarginSet {
+    // The largest positive margin
     positive: f32 = 0.0;
+    // The smallest negative margin (with largest absolute value)
     negative: f32 = 0.0;
 
+    // A default margin set with no collapsible margins
     static fn zero(): CollapsibleMarginSet {
         return CollapsibleMarginSet{ positive: 0.0, negative: 0.0 };
     }
 
+    // Create a set from a single margin
     static fn fromMargin(margin: f32): CollapsibleMarginSet {
         if (margin >= 0.0) {
             return CollapsibleMarginSet{ positive: margin, negative: 0.0 };
@@ -31,6 +47,7 @@ pub struct CollapsibleMarginSet {
         return CollapsibleMarginSet{ positive: 0.0, negative: margin };
     }
 
+    // Collapse a single margin with this set
     fn collapseWithMargin(margin: f32): CollapsibleMarginSet {
         if (margin >= 0.0) {
             return CollapsibleMarginSet{
@@ -44,6 +61,7 @@ pub struct CollapsibleMarginSet {
         };
     }
 
+    // Collapse another margin set with this set
     fn collapseWithSet(other: CollapsibleMarginSet): CollapsibleMarginSet {
         return CollapsibleMarginSet{
             positive: f32Max(_.positive, other.positive),
@@ -51,13 +69,18 @@ pub struct CollapsibleMarginSet {
         };
     }
 
+    // Resolve the resultant margin from this set once all collapsible margins
+    // have been collapsed into it
     fn resolve(): f32 {
         return _.positive + _.negative;
     }
 }
 
+// A struct containing the inputs constraints/hints for laying out a node, which are passed in by the parent
 pub struct LayoutInput {
+    // Whether we only need to know the Node's size, or whether we need to perform a full layout
     run_mode: RunMode = .PerformLayout;
+    // Whether a Node's style sizes should be taken into account or ignored
     sizing_mode: SizingMode = .InherentSize;
     known_width: f32? = null;
     known_height: f32? = null;
@@ -69,15 +92,29 @@ pub struct LayoutInput {
     vertical_margins_collapsible_end: bool = false;
 }
 
+// A struct containing the result of laying a single node, which is returned up to the parent node
+//
+// A baseline is the line on which text sits. Your node likely has a baseline if it is a text node, or contains
+// children that may be text nodes. See <https://www.w3.org/TR/css-writing-modes-3/#intro-baselines> for details.
+// If your node does not have a baseline (or you are unsure how to compute it), then simply return `Baselines::NONE`
+// for the baselines field
 pub struct LayoutOutput {
+    // The size of the node
     size: Size<f32> = Size<f32>{ width: 0.0, height: 0.0 };
     content_size: Size<f32> = Size<f32>{ width: 0.0, height: 0.0 };
     first_baseline_x: f32? = null;
     first_baseline_y: f32? = null;
+    // Top margin that can be collapsed with. This is used for CSS block layout and can be set to
+    // `CollapsibleMarginSet::ZERO` for other layout modes that don't support margin collapsing
     top_margin: CollapsibleMarginSet = CollapsibleMarginSet{ positive: 0.0, negative: 0.0 };
+    // Bottom margin that can be collapsed with. This is used for CSS block layout and can be set to
+    // `CollapsibleMarginSet::ZERO` for other layout modes that don't support margin collapsing
     bottom_margin: CollapsibleMarginSet = CollapsibleMarginSet{ positive: 0.0, negative: 0.0 };
+    // Whether margins can be collapsed through this node. This is used for CSS block layout and can
+    // be set to `false` for other layout modes that don't support margin collapsing
     margins_can_collapse_through: bool = false;
 
+    // Construct a `LayoutOutput` from just the container's size.
     static fn fromSize(w: f32, h: f32): LayoutOutput {
         return LayoutOutput{
             size: Size<f32>{ width: w, height: h },
@@ -90,6 +127,7 @@ pub struct LayoutOutput {
     }
 }
 
+// Space-optimised cache key that packs bits into as small a size as possible
 pub struct CacheKey {
     known_width: f32? = null;
     known_height: f32? = null;
@@ -184,12 +222,15 @@ pub struct LayoutCache {
     ];
     recently_used_mask: u16 = 0;
     next_measure_slot: usize = 0;
+    // Tracks if all cache entries are empty
     is_empty: bool = true;
 
+    // Create a new empty cache
     static fn init(): LayoutCache {
         return LayoutCache{};
     }
 
+    // Clear all cache entries and reports clear operation outcome ([`ClearState`])
     fn clear(*_) {
         if (_.is_empty) {
             return;
@@ -205,6 +246,7 @@ pub struct LayoutCache {
         _.is_empty = true;
     }
 
+    // Try to retrieve a cached result from the cache
     fn get(*_, input: LayoutInput): LayoutOutput? {
         if (_.is_empty) {
             return null;
@@ -233,6 +275,7 @@ pub struct LayoutCache {
         return null;
     }
 
+    // Store a computed size in the cache
     fn store(*_, input: LayoutInput, output: LayoutOutput) {
         const key = CacheKey.fromInput(input);
         _.is_empty = false;

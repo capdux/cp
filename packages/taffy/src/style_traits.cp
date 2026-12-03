@@ -418,6 +418,7 @@ pub struct StyleView {
         return StyleView{ style: s };
     }
 
+    // The [`Default`] layout, in a form that can be used in const functions
     static fn default(): StyleView {
         return StyleView{ style: Style.default() };
     }
@@ -427,74 +428,113 @@ pub struct StyleView {
         return _.style.box_generation_mode;
     }
 
+    // Is block layout?
+    //
+    // This should only return `true` for `display: block`, and NOT for `display: flow-root`.
+    // Flow-root boxes establish a new block formatting context and must not be treated as
+    // being part of their parent's block formatting context (which is what this method controls).
     fn isBlock(): bool {
         return _.style.display == .Block;
     }
 
+    // Is it a replaced element (image, video, canvas, ...)? Unlike other compressible replaced
+    // elements (form controls), an `auto`-sized replaced element is not stretched between its
+    // insets under `normal` alignment.
+    // <https://html.spec.whatwg.org/multipage/rendering.html#replaced-elements>
     fn isReplaced(): bool {
         return _.style.isReplaced();
     }
 
+    // Is it a compressible replaced element: a replaced element (image, video, canvas, ...) or a
+    // form control with an intrinsic size (`input`, `select`, `textarea`, `meter`, ...)?
+    // Such boxes resolve an `auto` width to their intrinsic size rather than being stretched by
+    // block layout, and have a zero min-content contribution in grid layout.
+    // <https://drafts.csswg.org/css-sizing-3/#compressible>
     fn isCompressibleReplaced(): bool {
         return _.style.isCompressibleReplaced();
     }
 
+    // Which box do size styles apply to
     fn boxSizing(): BoxSizing {
         return _.style.box_sizing;
     }
 
+    // The direction of text, table and grid columns, and horizontal overflow.
     fn direction(): Direction {
         return _.style.direction;
     }
 
+    // How children overflowing their container should affect layout
     fn overflow(): Point<Overflow> {
         return _.style.overflow;
     }
 
+    // How much space (in points) should be reserved for the scrollbars of `Overflow::Scroll` and `Overflow::Auto` nodes.
     fn scrollbarWidth(): f32 {
         return _.style.scrollbar_width;
     }
 
+    // What should the `position` value of this struct use as a base offset?
     fn position(): Position {
         return _.style.position;
     }
 
+    // How should the position of this element be tweaked relative to the layout defined?
     fn inset(): Rect<LengthPercentageAuto> {
         return _.style.inset;
     }
 
+    // Which out-of-flow (`absolute`/`fixed`) descendants this node establishes the containing block for.
+    //
+    // This is the single policy point for containing-block establishment: it decides both which
+    // out-of-flow boxes a node claims and lays out, and (for grid containers) whether the static
+    // position of an out-of-flow child is derived from its grid area.
+    //
+    // The default matches plain CSS positioning: a node is the containing block for `absolute` boxes
+    // when its own `position` is not `static`, and never for `fixed` boxes (which are claimed by the
+    // root). Implementations may override this so that other style properties (such as `transform`,
+    // `filter` or `will-change` in a full CSS implementation) establish a containing block.
     fn isContainingBlock(): ContainingBlockClaims {
         return _.style.containingBlockClaims();
     }
 
+    // Sets the initial size of the item
     fn size(): Size<Dimension> {
         return _.style.size;
     }
 
+    // Controls the minimum size of the item
     fn minSize(): Size<Dimension> {
         return _.style.min_size;
     }
 
+    // Controls the maximum size of the item
     fn maxSize(): Size<Dimension> {
         return _.style.max_size;
     }
 
+    // Sets the preferred aspect ratio for the item
+    // The ratio is calculated as width divided by height.
     fn aspectRatio(): f32? {
         return _.style.aspect_ratio;
     }
 
+    // How large should the margin be on each side?
     fn margin(): Rect<LengthPercentageAuto> {
         return _.style.margin;
     }
 
+    // How large should the padding be on each side?
     fn padding(): Rect<LengthPercentage> {
         return _.style.padding;
     }
 
+    // How large should the border be on each side?
     fn border(): Rect<LengthPercentage> {
         return _.style.border;
     }
 
+    // The layout-affecting parts of the CSS `contain` property that apply to this node
     fn contain(): Contain {
         return _.style.contain;
     }
@@ -504,18 +544,26 @@ pub struct StyleView {
         return _.style.align_self;
     }
 
+    // How the box is aligned in the inline axis of its inset-modified containing block
+    // (`justify-self`). `None` corresponds to `normal`/`auto`.
     fn justifySelf(): AlignSelf {
         return _.style.justify_self;
     }
 
+    // Whether the box is a table wrapper box. A `normal` self-alignment does not stretch
+    // tables to fill their inset-modified containing block.
     fn isTable(): bool {
         return _.style.display == .Table;
     }
 
+    // Defines which row in the grid the box should start and end at, when the box's containing
+    // block is a grid container
     fn gridRow(): Line<GridPlacement> {
         return _.style.grid_row;
     }
 
+    // Defines which column in the grid the box should start and end at, when the box's
+    // containing block is a grid container
     fn gridColumn(): Line<GridPlacement> {
         return _.style.grid_column;
     }
@@ -525,10 +573,12 @@ pub struct StyleView {
         return _.style.text_align;
     }
 
+    // Whether the item is a floated
     fn float(): Float {
         return _.style.float;
     }
 
+    // Whether the item is a floated
     fn clear(): Clear {
         return _.style.clear;
     }
@@ -538,42 +588,57 @@ pub struct StyleView {
         return _.style.flex_direction;
     }
 
+    // Should elements wrap, or stay in a single line?
     fn flexWrap(): FlexWrap {
         return _.style.flex_wrap;
     }
 
+    // The minimum number of flex lines requested for a multi-line container. When items are
+    // balanced ([`FlexWrap::Balance`] or [`FlexWrap::BalanceReverse`]) they are balanced into
+    // at least this many lines. For any multi-line container, definite cross-axis available
+    // space for measuring items is divided between this many lines.
     fn flexLineCount(): u16 {
         return _.style.flex_line_count;
     }
 
+    // How large should the gaps between items in a grid or flex container be?
     fn gap(): Size<LengthPercentage> {
         return _.style.gap;
     }
 
+    // How children of this block container are aligned in the block (cross) axis
     fn alignContent(): AlignContent? {
         return _.style.align_content;
     }
 
+    // How this node's children aligned in the cross/block axis?
     fn alignItems(): AlignItems? {
         return _.style.align_items;
     }
 
+    // How this node's children should be aligned in the inline axis
     fn justifyContent(): JustifyContent? {
         return _.style.justify_content;
     }
 
+    // The default inline-axis alignment of this block container's children (`justify-items`).
+    // Out-of-flow children with `justify-self: auto` are aligned within their static-position
+    // rectangle according to this value.
     fn justifyItems(): AlignItems? {
         return _.style.justify_items;
     }
 
+    // Sets the initial main axis size of the item
     fn flexBasis(): Dimension {
         return _.style.flex_basis;
     }
 
+    // The relative rate at which this item grows when it is expanding to fill space
     fn flexGrow(): f32 {
         return _.style.flex_grow;
     }
 
+    // The relative rate at which this item shrinks when it is contracting to fit into space
     fn flexShrink(): f32 {
         return _.style.flex_shrink;
     }
@@ -583,30 +648,37 @@ pub struct StyleView {
         return _.style.grid_template_rows;
     }
 
+    // Defines the track sizing functions (widths) of the grid columns
     fn gridTemplateColumns(): []const TrackSizingFunction {
         return _.style.grid_template_columns;
     }
 
+    // Defines the size of implicitly created rows
     fn gridAutoRows(): TrackSizingFunction {
         return _.style.grid_auto_rows;
     }
 
+    // Defined the size of implicitly created columns
     fn gridAutoColumns(): TrackSizingFunction {
         return _.style.grid_auto_columns;
     }
 
+    // The type of custom identifiers used to identify named grid lines and areas
     fn gridTemplateAreas(): []const string {
         return _.style.grid_template_areas;
     }
 
+    // Defines the line names for row lines
     fn gridTemplateColumnNames(): []const NamedGridLine {
         return _.style.grid_template_column_names;
     }
 
+    // Defines the size of implicitly created rows
     fn gridTemplateRowNames(): []const NamedGridLine {
         return _.style.grid_template_row_names;
     }
 
+    // Controls how items get placed into the grid for auto-placed items
     fn gridAutoFlow(): GridAutoFlow {
         return _.style.grid_auto_flow;
     }

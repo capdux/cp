@@ -47,6 +47,40 @@ impl Codegen {
     }
 
     pub(crate) fn generate_trait(&mut self, t: &TraitDecl) {
+        if !t.generic_params.is_empty() {
+            let gp_str = t
+                .generic_params
+                .iter()
+                .map(|gp| match gp {
+                    GenericParam::Const { ident, ty } => {
+                        format!("comptime {}: {}", ident.sym, self.map_type(ty))
+                    }
+                    GenericParam::Type { ident, .. } => {
+                        format!("comptime {}: type", ident.sym)
+                    }
+                })
+                .collect::<Vec<_>>()
+                .join(", ");
+            writeln!(
+                self.output,
+                "pub fn {}({}) type {{",
+                t.ident.sym, gp_str
+            )
+            .unwrap();
+            self.indent();
+            for gp in &t.generic_params {
+                let name = match gp {
+                    GenericParam::Const { ident, .. } | GenericParam::Type { ident, .. } => {
+                        &ident.sym
+                    }
+                };
+                self.writeln(&format!("_ = {};", name));
+            }
+            self.writeln("return struct {};");
+            self.dedent();
+            self.writeln("}\n");
+            return;
+        }
         writeln!(
             self.output,
             "pub const {} = struct {{ ptr: *anyopaque, vtable: *const @This().VTable, pub const VTable = struct {{",
@@ -125,17 +159,68 @@ impl Codegen {
         self.writeln("};\n");
     }
 
+    pub(crate) fn mangle_type_for_impl_ns(ty: &Type) -> String {
+        match ty {
+            Type::I8 => "i8".to_string(),
+            Type::I16 => "i16".to_string(),
+            Type::I32 => "i32".to_string(),
+            Type::I64 => "i64".to_string(),
+            Type::I128 => "i128".to_string(),
+            Type::ISize => "isize".to_string(),
+            Type::U8 => "u8".to_string(),
+            Type::U16 => "u16".to_string(),
+            Type::U32 => "u32".to_string(),
+            Type::U64 => "u64".to_string(),
+            Type::U128 => "u128".to_string(),
+            Type::USize => "usize".to_string(),
+            Type::F32 => "f32".to_string(),
+            Type::F64 => "f64".to_string(),
+            Type::Bool => "bool".to_string(),
+            Type::String => "string".to_string(),
+            Type::Void => "void".to_string(),
+            Type::Ref(id) => id.sym.replace('.', "_"),
+            Type::Optional(inner) => format!("opt_{}", Self::mangle_type_for_impl_ns(inner)),
+            Type::Array(inner) => format!("slice_{}", Self::mangle_type_for_impl_ns(inner)),
+            Type::FixedArray(inner, _) => format!("arr_{}", Self::mangle_type_for_impl_ns(inner)),
+            Type::BorrowType { inner, .. } | Type::RawPtr { inner, .. } => {
+                format!("ptr_{}", Self::mangle_type_for_impl_ns(inner))
+            }
+            Type::Tuple(elems) => format!(
+                "tup_{}",
+                elems
+                    .iter()
+                    .map(Self::mangle_type_for_impl_ns)
+                    .collect::<Vec<_>>()
+                    .join("_")
+            ),
+            _ => "T".to_string(),
+        }
+    }
+
     pub(crate) fn generate_impl(&mut self, imp: &ImplDecl) {
-        // Same-file types have their impl methods merged directly into class_defs in mod.rs.
-        if self.class_defs.contains_key(&imp.target_name.sym) {
+        // Non-generic same-file impls are merged directly into class_defs in mod.rs.
+        // Generic trait impls (`impl From<i32> for MyVal`) ALWAYS emit a uniquely-mangled
+        // namespace struct so multiple instantiations (`From<i32>`, `From<f32>`) never collide.
+        if imp.trait_type_args.is_empty() && self.class_defs.contains_key(&imp.target_name.sym) {
             return;
         }
-        // Cross-file `impl Trait for ImportedType`: emit a public Zig namespace struct
-        // so the implementation methods are preserved, type-checked, and callable in modular mode.
-        let ns_name = format!(
-            "__cp_impl_{}_for_{}",
-            imp.trait_name.sym, imp.target_name.sym
-        );
+        let ns_name = if imp.trait_type_args.is_empty() {
+            format!(
+                "__cp_impl_{}_for_{}",
+                imp.trait_name.sym, imp.target_name.sym
+            )
+        } else {
+            let args_mangled = imp
+                .trait_type_args
+                .iter()
+                .map(Self::mangle_type_for_impl_ns)
+                .collect::<Vec<_>>()
+                .join("_");
+            format!(
+                "__cp_impl_{}_{}_for_{}",
+                imp.trait_name.sym, args_mangled, imp.target_name.sym
+            )
+        };
         self.writeln(&format!("pub const {} = struct {{", ns_name));
         self.indent();
         let tr_decl = self.trait_defs.get(&imp.trait_name.sym).cloned();
@@ -145,7 +230,7 @@ impl Codegen {
             let tr_is_static = tr_decl
                 .as_ref()
                 .and_then(|td| td.methods.iter().find(|tm| tm.ident.sym == m.ident.sym))
-                .map(|tm| tm.is_static || !Self::is_trait_method_object_safe(tm))
+                .map(|tm| tm.is_static)
                 .unwrap_or(false);
             let has_explicit_receiver = m.params.iter().any(|p| {
                 p.ident.sym == "_" || p.ident.sym == "this" || p.ident.sym == "self"

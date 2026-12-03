@@ -2,6 +2,12 @@
 // Pure CP CSS Out-of-Flow (position: absolute / fixed) layout pass:
 // static position resolution, IMCB inset constraint solving, auto-margin centering & single-edge derivation,
 // min/max clamping, aspect-ratio transfer, overflow alignment safety, and OOF children layout.
+// Shared positioning pass for out-of-flow (`position: absolute` / `position: fixed`) boxes.
+//
+// Layout algorithms do not lay out their out-of-flow children directly (unless they are the
+// child's containing block). Instead they emit [`OofCandidate`] records which bubble up the tree
+// via [`LayoutOutput::oof_candidates`](crate::LayoutOutput) until they reach the box's containing
+// block, which lays the box out using the routine in this module.
 
 import {
     Point,
@@ -44,6 +50,7 @@ import {
 } from "./store.cp";
 
 /// Physical edge within a 1D interval for static-position alignment.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum AxisStaticEdge {
     Start,
     End,
@@ -51,6 +58,7 @@ pub enum AxisStaticEdge {
 }
 
 /// Overflow-position safety modifier from CSS Box Alignment.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum AlignmentSafety {
     Default,
     Safe,
@@ -119,8 +127,11 @@ pub struct OofPositioningArea {
 }
 
 /// Result of laying out a single out-of-flow box.
+// The result of laying out a single out-of-flow box with [`layout_oof_box`].
 pub struct OofBoxLayout {
+    // The box's final layout (its `location` is relative to the containing block's border box)
     layout: Layout = Layout.zero();
+    // The box's `overflow` style
     overflow: Point<Overflow> = Point<Overflow>{ x: .Visible, y: .Visible };
 }
 
@@ -134,6 +145,7 @@ pub fn alignInLine(container: Line<f32>, size: f32, edge: AxisStaticEdge): f32 {
 }
 
 /// Single-axis version of `resolveStaticOffset`.
+// Single-axis version of [`resolve_static_offset`]
 pub fn resolveStaticOffsetAxis(sp: AxisStaticPosition, size: f32, margin: Line<f32>): f32 {
     const margin_box_size = size + margin.start + margin.end;
     const overflows = sp.align_info.safety == .Safe && margin_box_size > (sp.area.end - sp.area.start);
@@ -143,6 +155,15 @@ pub fn resolveStaticOffsetAxis(sp: AxisStaticPosition, size: f32, margin: Line<f
 
 /// Resolve the final static offset of an out-of-flow box from its static position, given the
 /// box's final size and resolved margins.
+// Resolve the final static offset of an out-of-flow box from its static position, given the
+// box's final size and resolved margins.
+//
+// In each axis the box's margin box is aligned within the static-position area according to the
+// recorded alignment keyword. When the alignment is `safe` and the margin box overflows the
+// area, the fallback keyword is used instead (the `safe` overflow-position keyword from CSS
+// Box Alignment). The returned offset locates the box's border box and is relative to whatever
+// the static-position areas are relative to (the containing block's border box once a candidate
+// has bubbled to its containing block).
 pub fn resolveStaticOffset(
     static_position: Point<AxisStaticPosition>,
     final_size: Size<f32>,
@@ -164,6 +185,7 @@ pub fn resolveStaticOffset(
 
 /// The self-alignment of an out-of-flow box in one axis, resolved relative to the writing mode
 /// of its containing block (`Start` is the logical start edge of the containing block).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum OofAlignment {
     /// `normal` (or `auto`): stretch-fit sizing for non-replaced, non-table boxes; start alignment.
     Normal,
@@ -176,6 +198,11 @@ pub enum OofAlignment {
     /// Aligned to the logical end edge.
     End,
 
+    // Convert an `align-self`/`justify-self` value for an out-of-flow box into a logical
+    // alignment relative to the containing block's writing mode.
+    //
+    // `alignment` must already have had `self-start`/`self-end` resolved against the containing
+    // block's direction (see [`AlignSelf::resolve_self_relative`]).
     static fn fromAlignSelf(alignment: AlignSelf): OofAlignment {
         switch (alignment) {
             .Auto => return .Normal,
@@ -225,15 +252,29 @@ fn absF32(v: f32): f32 {
 /// The inputs to the CSS Position 3 absolute positioning layout model in a single axis.
 /// All coordinates are physical (left-to-right / top-to-bottom) and relative to the start
 /// of the containing block's inset-resolution area.
+// The inputs to the absolute positioning layout model
+// (<https://www.w3.org/TR/css-position-3/#abspos-layout>) in a single axis. All coordinates
+// are physical (left-to-right / top-to-bottom) and relative to the start of the containing
+// block's inset-resolution area.
 pub struct OofAxis {
+    // The size of the containing block in this axis
     cb_size: f32;
+    // The box's resolved inset properties (`None` = `auto`)
     inset: Line<f32?>;
+    // The box's resolved margins (`None` = `auto`)
     margin: Line<f32?>;
+    // The box's static position (relative to the containing block's inset-resolution area)
     static_position: AxisStaticPosition;
+    // The box's self-alignment in this axis
     alignment: OofAlignment;
+    // The overflow-position modifier of the box's self-alignment in this axis
     safety: AlignmentSafety;
+    // Whether this is the inline axis of the containing block
     is_inline: bool;
+    // Whether the logical start edge of the containing block is the physical end edge of this
+    // axis (the inline axis of an RTL containing block)
     reversed: bool;
+    // Whether the containing block is a scroll container which scrolls in this axis
     is_scroll_axis: bool;
 
     /// The physical edge corresponding to the logical start edge of the containing block.
@@ -273,6 +314,10 @@ pub struct OofAxis {
             weaker_edge = .Start;
         } else {
             // Both insets are auto: resolve from static-position rectangle and alignment
+            // CSS Position 3 §resolving-insets: when both insets are auto, the inset-modified
+            // containing block is reduced by the static-position rectangle according to alignment.
+            // Start-aligned shrinks the start edge to static_position.start; end-aligned shrinks
+            // the end edge to static_position.end; center-aligned centers within the larger side.
             const sp = _.static_position;
             switch (sp.align_info.keyword) {
                 .Start => {
@@ -296,6 +341,8 @@ pub struct OofAxis {
         }
 
         // Overconstrained insets: reduce weaker inset to bring IMCB size up to zero
+        // CSS Position 3 §resolving-insets: if the IMCB would have negative size,
+        // reduce the weaker inset (the auto inset, or the logical end inset if both specified).
         if (imcb.end < imcb.start) {
             if (weaker_edge == .Start) {
                 imcb.start = imcb.end;
@@ -307,6 +354,7 @@ pub struct OofAxis {
     }
 
     /// Size of the IMCB in this axis (space available to the box's margin box).
+    // The size of the IMCB in this axis: the space available to the box's margin box
     fn insetModifiedContainingBlockSize(): f32 {
         const imcb = _.insetModifiedContainingBlock();
         return imcb.end - imcb.start;
@@ -314,6 +362,8 @@ pub struct OofAxis {
 
     /// Stretch-fit size of the box's border box: IMCB minus non-auto margins
     /// (https://www.w3.org/TR/css-position-3/#abspos-auto-size).
+    // The stretch-fit size of the box's border box: the IMCB minus the non-auto margins (auto
+    // margins are treated as zero) <https://www.w3.org/TR/css-position-3/#abspos-auto-size>
     fn stretchFitSize(): f32 {
         const m_start = _.margin.start orelse 0.0;
         const m_end = _.margin.end orelse 0.0;
@@ -381,6 +431,8 @@ pub struct OofAxis {
 
         if (!has_start && !has_end) {
             // Both insets are auto: static alignment, with safe overflow relative to IMCB
+            // CSS Position 3 §abspos-alignment: when both insets are auto, position using static
+            // alignment within the static-position rectangle, falling back to safe IMCB start if needed.
             const sp = _.static_position;
             const margin_box_size = size + margin.start + margin.end;
             let offset: f32 = 0.0;
@@ -459,6 +511,17 @@ fn clampOpt(val: f32?, min_v: f32?, max_v: f32?): f32? {
 }
 
 /// Size and position a single out-of-flow box against its containing block and commit its layout.
+// Size and position a single out-of-flow box against its containing block, and store its layout.
+//
+// - `area_size`/`area_offset` describe the inset-resolution area of the containing block
+//   (border box minus borders and scrollbar gutters), relative to the containing block's border box.
+// - `container_overflow` is the `overflow` style of the containing block, which determines
+//   whether overflowing boxes may be aligned into its scrollable overflow area.
+// - `grid_owner` is the node whose detailed layout info is consulted for grid placement: if it is
+//   a grid container, the box is positioned relative to the grid area determined by its
+//   grid-placement properties rather than the passed area.
+// - `before_layout` is called with the inputs of the final layout pass just before it runs, which
+//   allows the caller to inspect the layout cache for the box.
 pub fn computeAbsoluteChild(
     store: *TaffyStore,
     candidate: OofCandidate,
@@ -490,6 +553,8 @@ pub fn computeAbsoluteChild(
     const ins_bottom = child_style.inset.bottom.resolve(area_height);
 
     // Resolve explicit size, min_size (floored at padding+border), and max_size with aspect_ratio
+    // Resolve style size, min_size (floored at padding + border), max_size, and transfer
+    // constraints through aspect_ratio when one axis is definite and the other is auto.
     const style_size = resolveNodeExplicitSize(child_style, area_width, area_height, pb_w, pb_h);
     const raw_min = resolveNodeMinSize(child_style, area_width, area_height, pb_w, pb_h);
     let min_w: f32 = f32Max(raw_min.width orelse pb_w, pb_w);
@@ -559,6 +624,9 @@ pub fn computeAbsoluteChild(
     avail_h = f32Clamp(avail_h, min_h, max_ar.height);
 
     // Resolve automatic sizes (CSS Position 3 §abspos-auto-size)
+    // If an axis is stretch-sized (both insets non-auto, non-auto margins, normal/stretch
+    // alignment, non-replaced, non-table), its used size is the stretch-fit size clamped
+    // by min/max; otherwise measure fit-content size capped at the available IMCB space.
     const stretch_width = known_w == null && horizontal.isStretchSized(is_replaced, is_table);
     const stretch_height = known_h == null && vertical.isStretchSized(is_replaced, is_table);
     const both_explicit_stretch = horizontal.alignment == .Stretch && vertical.alignment == .Stretch;
@@ -692,6 +760,28 @@ pub fn computeAbsoluteChild(
 
 /// Lay out a list of out-of-flow candidates against `area` in document order.
 /// Returns the scrollable overflow size contributed by the claimed boxes relative to `area.offset`.
+// Perform final layout on the out-of-flow candidates for which the current node is the
+// containing block, and collect the remainder into `unclaimed` for further bubbling.
+//
+// - `node_id` is the current node. If its detailed layout info (as returned by
+//   [`LayoutContainingBlock::get_detailed_layout_info`]) indicates that it is a grid container,
+//   each claimed box is positioned relative to the grid area determined by its grid-placement
+//   properties rather than the passed inset-resolution area.
+// - `candidates` is the merged, document-ordered list of candidates held by the current node
+//   (direct out-of-flow children plus candidates bubbled from in-flow children). Anchors must be
+//   relative to the current node's border box.
+// - `area_size`/`area_offset` describe the inset-resolution area of the current node
+//   (border box minus borders and scrollbar gutters).
+// - `claims` describes which out-of-flow positions the current node acts as a containing block
+//   for (see [`CoreStyle::is_containing_block`]). The final root positioning pass claims all.
+// - `container_overflow` is the `overflow` style of the containing block.
+//
+// Laying out a claimed box may surface further candidates from within its subtree (e.g. a
+// `position: fixed` descendant of a `position: absolute` box). These are re-swept: claimed ones
+// are appended to the work list, unclaimed ones are added to `unclaimed`.
+//
+// The ids of claimed boxes are appended to `hoisted` in order. Returns the scrollable overflow
+// contribution of the claimed boxes.
 pub fn layoutOofChildren(
     store: *TaffyStore,
     candidates: []const OofCandidate,
