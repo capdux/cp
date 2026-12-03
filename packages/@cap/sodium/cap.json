@@ -4,7 +4,8 @@
   "description": "libsodium 1.0.20 modern cryptography suite (Ed25519, XChaCha20-Poly1305 AEAD, BLAKE2b, CSPRNG) for CP",
   "main": "src/index.cp",
   "license": "ISC",
-  "bin": {
+  "sys": {
+    "c": {},
     "sodium": {
       "path": "c",
       "src": [
@@ -163,9 +164,6 @@
       "opt": "fast",
       "prebuilt": "prebuilt"
     }
-  },
-  "sys": {
-    "c": {}
   },
   "source": {
     "registry": "c",

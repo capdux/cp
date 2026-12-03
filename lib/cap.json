@@ -4,7 +4,7 @@
   "lib": {
     "http": {
       "path": "http",
-      "bin": {
+      "sys": {
         "picohttpparser": {
           "path": "vendor/picohttpparser",
           "src": [
@@ -53,7 +53,7 @@
     },
     "net": {
       "path": "net",
-      "bin": {
+      "sys": {
         "usockets": {
           "path": "vendor/usockets",
           "src": [
@@ -74,7 +74,7 @@
     },
     "pack": {
       "path": "pack",
-      "bin": {
+      "sys": {
         "z": {
           "path": "vendor/zlib",
           "src": [
@@ -113,7 +113,7 @@
     },
     "image": {
       "path": "image",
-      "bin": {
+      "sys": {
         "z": {
           "path": "vendor/zlib",
           "src": [
@@ -152,7 +152,11 @@
     },
     "sqlite": {
       "path": "sqlite.cp",
-      "bin": {
+      "sys": {
+        "c": {},
+        "m": {},
+        "pthread": {},
+        "dl": {},
         "sqlite3": {
           "path": "vendor/sqlite",
           "src": [
@@ -179,12 +183,6 @@
           "opt": "fast",
           "prebuilt": "prebuilt"
         }
-      },
-      "sys": {
-        "c": {},
-        "m": {},
-        "pthread": {},
-        "dl": {}
       }
     },
     "cas": {

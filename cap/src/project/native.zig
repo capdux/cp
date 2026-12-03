@@ -844,6 +844,69 @@ pub fn resolveOrBuildBinArtifact(
     };
 }
 
+/// Build BOTH static archive (`.a`/`.lib`) AND dynamic shared library (`.so`/`.dylib`/`.dll`)
+/// from a single C/C++ source declaration in `cap.json` (`sys` or `lib`), so downstream consumers
+/// can link dynamically by default or statically via `"lib"` / `--single`.
+pub fn buildDualBinArtifacts(
+    allocator: std.mem.Allocator,
+    pkg_name: []const u8,
+    pkg_ver: []const u8,
+    pkg_dir: []const u8,
+    bin_name: []const u8,
+    bin_cfg: manifest.BinDependencyConfig,
+    target_key_in: []const u8,
+    opts: ResolveOptions,
+) !void {
+    const target_key = zigTripleToTargetKey(target_key_in);
+    const prebuilt_dir_name = if (bin_cfg.prebuilt) |pb| (if (pb.len > 0) pb else "prebuilt") else "prebuilt";
+
+    // 1. Static archive (.a / .lib)
+    const static_path = try resolveOrBuildBinLibEx(allocator, pkg_name, pkg_ver, pkg_dir, bin_name, bin_cfg, target_key, .{
+        .force_rebuild = opts.force_rebuild,
+        .write_prebuilt = opts.write_prebuilt,
+        .force_static = true,
+    });
+    defer allocator.free(static_path);
+
+    // 2. Dynamic shared library (.so / .dylib / .dll + .dll.a) when sources exist
+    if (bin_cfg.sources.len > 0) {
+        var dyn_cfg = bin_cfg;
+        dyn_cfg.link_mode = .dynamic;
+        var dyn_art = try resolveOrBuildBinArtifact(allocator, pkg_name, pkg_ver, pkg_dir, bin_name, dyn_cfg, target_key, .{
+            .force_rebuild = opts.force_rebuild,
+            .write_prebuilt = false,
+            .force_static = false,
+        });
+        defer dyn_art.deinit(allocator);
+
+        if (opts.write_prebuilt and dyn_art.is_shared) {
+            if (dyn_art.runtime_path) |rp| {
+                const fname = std.Io.Dir.path.basename(rp);
+                const pb_dyn = try std.Io.Dir.path.join(allocator, &[_][]const u8{
+                    pkg_dir,
+                    prebuilt_dir_name,
+                    target_key,
+                    fname,
+                });
+                defer allocator.free(pb_dyn);
+                try copyFilePath(allocator, rp, pb_dyn);
+                std.debug.print("  ✓ [shlib] Wrote prebuilt -> {s}\n", .{pb_dyn});
+            }
+            if (std.mem.startsWith(u8, target_key, "windows") and dyn_art.link_path.len > 0) {
+                const implib_name = std.Io.Dir.path.basename(dyn_art.link_path);
+                const pb_imp = try std.Io.Dir.path.join(allocator, &[_][]const u8{
+                    pkg_dir,
+                    prebuilt_dir_name,
+                    target_key,
+                    implib_name,
+                });
+                defer allocator.free(pb_imp);
+                try copyFilePath(allocator, dyn_art.link_path, pb_imp);
+            }
+        }
+    }
+}
+
 pub const NativeLinkSet = struct {
     include_dirs: std.ArrayList([]const u8),
     static_libs: std.ArrayList([]const u8),
@@ -1213,8 +1276,10 @@ fn collectPackageRecursive(
                 }
             }
         } else if (bin_cfg.version != null) {
-            // External native library package reference (e.g. "pkg": "^1.0.0")
-            try collectPackageRecursive(allocator, modules_dir_path, bin_name, target_key, target_triple, force_static, visited, out);
+            // External native library package reference (e.g. `"lib": { "pkg": "^1.0.0" }`)
+            // Configuration over convention: explicit `lib` reference forces static linking for that package.
+            const child_force_static = force_static or (bin_cfg.link_mode != null and bin_cfg.link_mode.? == .static);
+            try collectPackageRecursive(allocator, modules_dir_path, bin_name, target_key, target_triple, child_force_static, visited, out);
         }
     }
 
@@ -1238,7 +1303,7 @@ pub fn collectUsedPackageDepsForTarget(
     used_pkgs: *const std.StringHashMap(void),
     target_triple: []const u8,
 ) !NativeLinkSet {
-    return collectUsedPackageDepsForTargetEx(allocator, project_root, used_pkgs, target_triple, false);
+    return collectUsedPackageDepsForTargetEx(allocator, project_root, used_pkgs, target_triple, false, null);
 }
 
 pub fn collectUsedPackageDepsForTargetEx(
@@ -1247,6 +1312,7 @@ pub fn collectUsedPackageDepsForTargetEx(
     used_pkgs: *const std.StringHashMap(void),
     target_triple: []const u8,
     force_static: bool,
+    root_bin_overrides: ?*const std.StringHashMap(manifest.BinDependencyConfig),
 ) !NativeLinkSet {
     var result = NativeLinkSet.init();
     errdefer result.deinit(allocator);
@@ -1269,7 +1335,15 @@ pub fn collectUsedPackageDepsForTargetEx(
 
     var it = used_pkgs.iterator();
     while (it.next()) |entry| {
-        try collectPackageRecursive(allocator, modules_dir_path, entry.key_ptr.*, target_key, target_triple, force_static, &visited, &result);
+        const pkg_force_static = force_static or blk: {
+            if (root_bin_overrides) |ovr| {
+                if (ovr.get(entry.key_ptr.*)) |bcfg| {
+                    break :blk bcfg.link_mode != null and bcfg.link_mode.? == .static;
+                }
+            }
+            break :blk false;
+        };
+        try collectPackageRecursive(allocator, modules_dir_path, entry.key_ptr.*, target_key, target_triple, pkg_force_static, &visited, &result);
     }
 
     return result;

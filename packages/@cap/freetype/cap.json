@@ -4,7 +4,9 @@
   "description": "FreeType 2.13.3 industrial-standard TrueType/SFNT font rasterization engine for CP",
   "main": "src/index.cp",
   "license": "FTL",
-  "bin": {
+  "sys": {
+    "c": {},
+    "m": {},
     "freetype": {
       "path": "c",
       "src": [
@@ -35,10 +37,6 @@
       "opt": "fast",
       "prebuilt": "prebuilt"
     }
-  },
-  "sys": {
-    "c": {},
-    "m": {}
   },
   "source": {
     "registry": "c",

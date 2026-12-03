@@ -807,20 +807,18 @@ fn rebuildPkgDir(
 
         if (is_all) {
             for (native.ALL_TARGETS) |t_key| {
-                const out_path = try native.resolveOrBuildBinLibEx(allocator, mf.name, mf.version, pkg_dir, bin_name, bin_cfg, t_key, .{
+                try native.buildDualBinArtifacts(allocator, mf.name, mf.version, pkg_dir, bin_name, bin_cfg, t_key, .{
                     .force_rebuild = true,
                     .write_prebuilt = should_write_prebuilt,
                 });
-                defer allocator.free(out_path);
                 built_count += 1;
             }
         } else {
             const t_key = if (target_opt) |t| native.zigTripleToTargetKey(t) else native.hostTargetKey();
-            const out_path = try native.resolveOrBuildBinLibEx(allocator, mf.name, mf.version, pkg_dir, bin_name, bin_cfg, t_key, .{
+            try native.buildDualBinArtifacts(allocator, mf.name, mf.version, pkg_dir, bin_name, bin_cfg, t_key, .{
                 .force_rebuild = true,
                 .write_prebuilt = should_write_prebuilt,
             });
-            defer allocator.free(out_path);
             built_count += 1;
         }
     }

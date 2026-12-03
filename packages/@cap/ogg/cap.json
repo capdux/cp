@@ -4,7 +4,8 @@
   "description": "Xiph libogg 1.3.5 bitstream container framing and page muxing engine for CP",
   "main": "src/index.cp",
   "license": "BSD-3-Clause",
-  "bin": {
+  "sys": {
+    "c": {},
     "ogg": {
       "path": "c",
       "src": [
@@ -22,9 +23,6 @@
       "opt": "fast",
       "prebuilt": "prebuilt"
     }
-  },
-  "sys": {
-    "c": {}
   },
   "source": {
     "registry": "c",

@@ -3,7 +3,8 @@
   "ver": "1.0.0",
   "main": "src/index.cp",
   "license": "BSD-3-Clause",
-  "bin": {
+  "sys": {
+    "c": {},
     "zstd": {
       "path": "c",
       "src": [
@@ -18,9 +19,6 @@
       "opt": "fast",
       "prebuilt": "prebuilt"
     }
-  },
-  "sys": {
-    "c": {}
   },
   "source": {
     "registry": "crates.io",

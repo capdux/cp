@@ -4,7 +4,9 @@
   "description": "Single-header image decoding (PNG/JPG/BMP/TGA/GIF), PNG encoding and SIMD image resizing (nothings/stb) for CP",
   "main": "src/index.cp",
   "license": "MIT",
-  "bin": {
+  "sys": {
+    "c": {},
+    "m": {},
     "stb": {
       "path": "c",
       "src": [
@@ -20,10 +22,6 @@
       "opt": "fast",
       "prebuilt": "prebuilt"
     }
-  },
-  "sys": {
-    "c": {},
-    "m": {}
   },
   "source": {
     "registry": "c",

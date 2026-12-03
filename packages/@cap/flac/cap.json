@@ -4,7 +4,9 @@
   "description": "Xiph libFLAC 1.4.3 lossless audio encoder and decoder engine for CP",
   "main": "src/index.cp",
   "license": "BSD-3-Clause",
-  "bin": {
+  "sys": {
+    "c": {},
+    "m": {},
     "flac": {
       "path": "c",
       "src": [
@@ -46,10 +48,6 @@
       "opt": "fast",
       "prebuilt": "prebuilt"
     }
-  },
-  "sys": {
-    "c": {},
-    "m": {}
   },
   "source": {
     "registry": "c",

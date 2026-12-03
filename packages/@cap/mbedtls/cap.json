@@ -4,7 +4,8 @@
   "description": "ARM Mbed TLS 3.6.2 core cryptography suite (SHA-256/512, AES-GCM, ChaCha20-Poly1305, Base64) for CP",
   "main": "src/index.cp",
   "license": "Apache-2.0",
-  "bin": {
+  "sys": {
+    "c": {},
     "mbedtls": {
       "path": "c",
       "src": [
@@ -35,9 +36,6 @@
       "opt": "fast",
       "prebuilt": "prebuilt"
     }
-  },
-  "sys": {
-    "c": {}
   },
   "source": {
     "registry": "c",

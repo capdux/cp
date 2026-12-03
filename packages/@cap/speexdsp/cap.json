@@ -4,7 +4,9 @@
   "description": "Xiph SpeexDSP 1.2.1 real-time acoustic echo cancellation (AEC), noise suppression, AGC, and VAD for CP",
   "main": "src/index.cp",
   "license": "BSD-3-Clause",
-  "bin": {
+  "sys": {
+    "c": {},
+    "m": {},
     "speexdsp": {
       "path": "c",
       "src": [
@@ -34,10 +36,6 @@
       "opt": "fast",
       "prebuilt": "prebuilt"
     }
-  },
-  "sys": {
-    "c": {},
-    "m": {}
   },
   "source": {
     "registry": "c",

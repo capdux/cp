@@ -4,7 +4,9 @@
   "description": "Single-header zero-dependency WAV, MP3, and FLAC audio decoders/encoders (dr_libs) for CP",
   "main": "src/index.cp",
   "license": "MIT-0",
-  "bin": {
+  "sys": {
+    "c": {},
+    "m": {},
     "dr_libs": {
       "path": "c",
       "src": [
@@ -19,10 +21,6 @@
       "opt": "fast",
       "prebuilt": "prebuilt"
     }
-  },
-  "sys": {
-    "c": {},
-    "m": {}
   },
   "source": {
     "registry": "c",

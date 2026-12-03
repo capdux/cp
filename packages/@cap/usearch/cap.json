@@ -4,7 +4,10 @@
   "description": "USearch (v2.26.6) high-performance HNSW vector search engine for CP AI Agents",
   "main": "src/index.cp",
   "license": "Apache-2.0",
-  "bin": {
+  "sys": {
+    "c": {},
+    "m": {},
+    "pthread": {},
     "usearch": {
       "path": ".",
       "src": [
@@ -23,11 +26,6 @@
       "opt": "fast",
       "prebuilt": "prebuilt"
     }
-  },
-  "sys": {
-    "c": {},
-    "m": {},
-    "pthread": {}
   },
   "source": {
     "registry": "c++",

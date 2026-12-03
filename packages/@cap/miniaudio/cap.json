@@ -4,7 +4,11 @@
   "description": "Cross-platform audio playback, capture, decoding (WAV/FLAC/MP3) and PCM resampling (miniaudio 0.11.21) for CP",
   "main": "src/index.cp",
   "license": "MIT-0",
-  "bin": {
+  "sys": {
+    "c": {},
+    "m": {},
+    "pthread": {},
+    "dl": {},
     "miniaudio": {
       "path": "c",
       "src": [
@@ -20,12 +24,6 @@
       "opt": "fast",
       "prebuilt": "prebuilt"
     }
-  },
-  "sys": {
-    "c": {},
-    "m": {},
-    "pthread": {},
-    "dl": {}
   },
   "source": {
     "registry": "c",

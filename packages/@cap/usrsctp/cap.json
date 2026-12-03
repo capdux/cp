@@ -4,7 +4,9 @@
   "description": "Portable userland SCTP stack (usrsctp 0.9.5.0) for WebRTC DataChannel in CP",
   "main": "src/index.cp",
   "license": "BSD-3-Clause",
-  "bin": {
+  "sys": {
+    "c": {},
+    "pthread": {},
     "usrsctp": {
       "path": "c",
       "src": [
@@ -51,10 +53,6 @@
       "opt": "fast",
       "prebuilt": "prebuilt"
     }
-  },
-  "sys": {
-    "c": {},
-    "pthread": {}
   },
   "source": {
     "registry": "c",

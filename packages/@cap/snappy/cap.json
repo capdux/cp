@@ -4,7 +4,8 @@
   "description": "Google Snappy 1.2.1 fast compression/decompression library (Kafka/Parquet/LevelDB/RocksDB) for CP",
   "main": "src/index.cp",
   "license": "BSD-3-Clause",
-  "bin": {
+  "sys": {
+    "c": {},
     "snappy": {
       "path": "c",
       "src": [
@@ -27,9 +28,6 @@
       "opt": "fast",
       "prebuilt": "prebuilt"
     }
-  },
-  "sys": {
-    "c": {}
   },
   "source": {
     "registry": "c++",

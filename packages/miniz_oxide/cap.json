@@ -4,7 +4,8 @@
   "description": "Single-file lossless compression & ZIP archive creation/extraction engine (miniz 3.0.2) for CP",
   "main": "src/index.cp",
   "license": "MIT",
-  "bin": {
+  "sys": {
+    "c": {},
     "miniz": {
       "path": "c",
       "src": [
@@ -20,9 +21,6 @@
       "opt": "fast",
       "prebuilt": "prebuilt"
     }
-  },
-  "sys": {
-    "c": {}
   },
   "source": {
     "registry": "crates.io",

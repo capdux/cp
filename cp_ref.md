@@ -401,11 +401,11 @@ flowchart TD
 
 ---
 
-### 2.4 `cap.json` 2.0 工程清单、四大依赖与生态分发权威规范
+### 2.4 `cap.json` 3.0 工程清单、四大依赖（动态优先 + 双产物）与生态分发权威规范
 
-#### 1. `cap.json` 2.0 完整示例
+#### 1. `cap.json` 3.0 完整示例
 
-每个 CP 工程均以根目录下的 `cap.json` 作为唯一工程元数据清单与构建指挥塔（推荐使用极简 3 字母零下划线键名 `ver`/`dep`/`dev`/`bin`/`sys`，同时 **100% 向后兼容**读取 `version`/`dependencies`/`dev_dependencies`/`bin_dependencies`/`sys_dependencies`）：
+每个 CP 工程均以根目录下的 `cap.json` 作为唯一工程元数据清单与构建指挥塔（推荐使用极简 3 字母零下划线键名 `ver`/`dep`/`dev`/`sys`/`lib`，同时 **100% 向后兼容**读取旧键 `version`/`dependencies`/`dev_dependencies`/`bin`/`bin_dependencies`/`sys_dependencies`）：
 
 ```json
 {
@@ -420,6 +420,7 @@ flowchart TD
   "scripts": {
     "start": "cap src/main.cp",
     "build:prod": "cap build -r -f",
+    "build:single": "cap build -f --single",
     "test": "cap test",
     "bench": "cap bench"
   },
@@ -431,7 +432,12 @@ flowchart TD
   "dev": {
     "hdrhistogram": "workspace:*"
   },
-  "bin": {
+  "sys": {
+    "c": {},
+    "pthread": {},
+    "duckdb": { "prebuilt": "prebuilt" },
+    "z": { "linux": "libz.so.1", "mac": "libz.dylib", "win": "zlib1.dll" },
+    "optlib": { "optional": true },
     "picohttp": {
       "path": "c",
       "src": ["picohttpparser.c"],
@@ -449,25 +455,30 @@ flowchart TD
       "prebuilt": "prebuilt"
     }
   },
-  "sys": {
-    "c": {},
-    "pthread": {},
-    "duckdb": { "prebuilt": "prebuilt" },
-    "z": { "linux": "libz.so.1", "mac": "libz.dylib", "win": "zlib1.dll" },
-    "optlib": { "optional": true }
+  "lib": {
+    "closed_vendor_static": {
+      "prebuilt": "prebuilt"
+    }
   }
 }
 ```
 
-#### 2. 四大一级依赖、按需链接与双格式打包/发布实战
+#### 2. 四大一级依赖、默认动态优先、一份源码双产物与配置大于约定
 
-> **`cap.json` 2.0 核心设计规范**：
+> **`cap.json` 3.0 核心设计规范（动态优先 • 配置大于约定 • 一份源码双产物）**：
 >
 > 1. **四大一级依赖键**：
->    - **`dep`**（运行时依赖，兼容 `dependencies`/`deps`）：`cap add <pkg>` 写入；
+>    - **`dep`**（CP 运行时依赖，兼容 `dependencies`/`deps`）：`cap add <pkg>` 写入；当代码 `import` 的包携带原生二进制（`sys` 含 `src` 或随包动态库）且用户未额外覆盖时，**默认优先动态链接**；
 >    - **`dev`**（开发依赖，兼容 `dev_dependencies`/`devDependencies`）：`cap add <pkg> -d` 写入；`cap install --production`（或 `--prod`）自动跳过；
->    - **`bin`**（静态库依赖，兼容 `bin_dependencies`）：支持多库独立声明、C（`zig cc`）与 C++（`zig c++` + 自动注入 `-lc++`）跨平台编译，默认注入 `-g0 -ffunction-sections -fdata-sections` 产出瘦身 `.a`（体积降 70%~84%）。三态解析：随包 `prebuilt/<os>-<arch>/lib<k>.a`（0ms 命中）→ `~/.cap/cache/native/` → Zig 自动编译缓存；
->    - **`sys`**（动态/系统库依赖，兼容 `sys_dependencies`）：编译期存在性校验（缺失且非 `optional` 立即报错）+ 自动注入 `-L`/`-l`/`-Wl,-rpath`，运行期 `cap run` 自动注入 `LD_LIBRARY_PATH`/`DYLD_LIBRARY_PATH`；
+>    - **`sys`**（**动态原生库 — 默认首选**，兼容 `sys_dependencies`）：同时涵盖 **OS 系统自带动态库**（Linux 优先复用系统自带如 `libssl.so.3`/`libzstd.so.1`，编译期 Fail-Fast 校验）与 **自带 C/C++ 源码/随包动态库**（单份 `path`/`src`/`include`/`flag`/`prebuilt` 声明）：
+>      - **内容哈希增量缓存**：以 `<pkg>_<name>` 防重名命名 + FNV-1a 内容指纹缓存在 `~/.cap/cache/shlib/`，源码/头文件/编译参数未变时 **0ms 跳过重编**；
+>      - **便携产物布局与相对 RPATH**：构建后自动将 `.so`/`.dylib` 装配至与 `bin/` 同级的 `lib/` 目录（Windows 自动 `--export-all-symbols` + `--out-implib` 并将 `.dll` 落位 `.exe` 同级），内置重名防覆盖守卫与增量跳过拷贝，并自动注入 `$ORIGIN/../lib`（Linux）/ `@executable_path/../lib`（macOS），整个发行目录搬迁至任意机器零环境变量开箱即跑；
+>      - **一份源码自动双产出**：`cap rebuild [--write-prebuilt]` 自动同时产出静态归档（`.a`/`.lib`）与动态共享库（`.so`/`.dylib`/`.dll`），包作者无需重复配置两遍；
+>    - **`lib`**（**强制静态原生库 — 配置大于约定**，100% 向后兼容旧键 `bin`/`bin_dependencies`）：只要在 `lib`（或旧 `bin`）中显式声明（无论是本地源码还是外部包引用 `"lib": { "zstd": "^1.0.0" }`），编译期即**强制静态链接**。仅推荐在“无源码、无动态库、仅有 `.a`/`.lib`”或明确需要静态打入主程序时使用；
+> 2. **链接策略优先级（配置大于约定）**：
+>    1. **最高优先级**：CLI `--single` 或 `cap.json` `"build": { "single": true }` → 全部原生依赖静态链接为单文件（无 `lib/` 目录）；
+>    2. **次高优先级**：显式配置在 `"lib"`（或旧 `"bin"`，或单项 `"link": "static"`）→ 该依赖强制静态链接；
+>    3. **默认策略**：配置在 `"sys"` 或仅通过 `import` 引入的含原生二进制包 → **默认动态链接**（若无源码且仅有静态 `.a`/`.lib` 则自动回退静态链接）。
 > 2. **Workspace 多包协同（对标 pnpm / Bun）**：支持 `workspaces` glob（如 `packages/*`，并兼容历史迁移目录 `packages/@cap/*`）、`workspace:*` 零拷贝软链协议与 `--filter <pkg>` 局部重编/审计；
 >    - **包名与去重体系（`packages/registry.json`）**：第三方与生态吸收包统一采用规范裸包名（存放在 `packages/<name>`，导入写作 `import ... from "pkg"`）；早期的 `@cap/<pkg>` 作用域写法已作为历史格式迁移（`native @cap/*` 底层原生包除外），可通过 `cap fix` 自动重映射；全局 `packages/registry.json` 维护了 `npm` / `crates.io` 源包名、别名（`aliases`）到 `cap:*` 标准库或 `packages/<name>` 的去重映射，防止重复造轮子；
 > 3. **AST 级按需链接树摇（On-Demand Link Tree-Shaking）**：`cpc` 仅对实际被代码引用的外部包在生成物顶部输出 `// @cap-used-pkg: <pkg>`，`cap build`/`run`/`test` 仅链接实际使用包的 `bin`/`sys` 产物，未引用的包 **0 字节体积影响**；
@@ -509,8 +520,8 @@ CAP_REGISTRY=https://registry.npmjs.org cap add picohttp@1.0.0
   - `"small"`：**ReleaseSmall 模式**（`cap build -s`），极限剔除调试表并压制机器码体积，专用于边缘计算、嵌入式 MCU 与轻量微容器；
 - **`dep`**：运行时依赖（兼容读取 `dependencies` / `deps`），严格遵循 Semver 语义化版本规则（`^`、`~`、`workspace:*`、`file:`）；`cap add <pkg>` 默认写入；
 - **`dev`**：开发与测试依赖（兼容读取 `dev_dependencies` / `devDependencies`），使用 `cap add <pkg> -d` 写入；`cap install --production`（或 `--prod`）自动跳过；
-- **`bin`**：原生 C/C++ 静态库依赖（兼容读取 `bin_dependencies`，废除旧版 `native`），支持随包 `prebuilt/`、全局缓存与 Zig 自动编译三态解析；
-- **`sys`**：动态/系统库依赖（兼容读取 `sys_dependencies`），提供编译期存在性校验、`-L`/`-l`/`-Wl,-rpath` 注入与运行期动态库路径保障；
+- **`sys`**：**动态原生库依赖（默认首选**，兼容读取 `sys_dependencies`），同时支持 OS 系统自带动态库与自带 C/C++ 源码/随包动态库，提供内容哈希增量缓存、便携 `lib/` 装配（带重名守卫）与相对 RPATH；
+- **`lib`**：**强制静态原生库依赖（配置大于约定**，100% 兼容读取旧键 `bin` / `bin_dependencies`），显式配置于此即强制静态链接，仅推荐无源码/无动态库仅有静态 `.a`/`.lib` 时使用；
 - **`workspaces`**：Monorepo 多包工作区支持（如 `["packages/*"]`，兼容 `ws`），各子包之间通过 `workspace:*` 自动创建内部软链接引用；
 - **`mode` / `nest` / `runtime`**：并发引擎模式（`"parallel"` / `"single"`）、Nest 智能体容器信箱容量与抢占式 Reductions 阈值、Worker 线程配置；
 - **`build`（向后兼容扩展块）**：仍兼容读取旧版 `out_dir`（默认 `"bin"`）、`target`、`targets`（`cap build -r` 多平台矩阵）、`c_flags` 与 `link_libs`。

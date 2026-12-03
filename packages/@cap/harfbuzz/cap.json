@@ -4,7 +4,9 @@
   "description": "HarfBuzz (v15.2.0) industrial-standard OpenType text shaping engine (CJK/Arabic/Latin/Indic) for CP",
   "main": "src/index.cp",
   "license": "MIT",
-  "bin": {
+  "sys": {
+    "c": {},
+    "m": {},
     "harfbuzz": {
       "path": "c",
       "src": [
@@ -20,10 +22,6 @@
       "opt": "fast",
       "prebuilt": "prebuilt"
     }
-  },
-  "sys": {
-    "c": {},
-    "m": {}
   },
   "source": {
     "registry": "c++",

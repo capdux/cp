@@ -3,7 +3,9 @@
   "ver": "1.0.0",
   "main": "src/index.cp",
   "license": "BSD-2-Clause",
-  "bin": {
+  "sys": {
+    "c": {},
+    "m": {},
     "hdrhistogram": {
       "path": "c",
       "src": [
@@ -15,10 +17,6 @@
       "opt": "fast",
       "prebuilt": "prebuilt"
     }
-  },
-  "sys": {
-    "c": {},
-    "m": {}
   },
   "source": {
     "registry": "crates.io",

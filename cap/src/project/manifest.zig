@@ -355,6 +355,11 @@ pub const SysDependencyConfig = struct {
                 while (it.next()) |entry| {
                     const lib_key = entry.key_ptr.*;
                     const sub_val = entry.value_ptr.*;
+                    // Source-compiled dynamic native libs declared in `sys` (with `src`/`sources`)
+                    // are compiled & cached via `bin_dependencies` (link_mode = .dynamic), not host OS lookup.
+                    if (sub_val == .object and (sub_val.object.contains("src") or sub_val.object.contains("sources"))) {
+                        continue;
+                    }
                     var s = SingleSysDep{
                         .name = try allocator.dupe(u8, lib_key),
                     };
@@ -479,16 +484,32 @@ pub const CentralLibIndex = struct {
                         if (val.object.get("path")) |p| {
                             if (p == .string) cent_entry.path = try allocator.dupe(u8, p.string);
                         }
-                        if (val.object.get("bin")) |b| {
-                            if (b == .object) {
-                                var b_iter = b.object.iterator();
-                                while (b_iter.next()) |b_entry| {
-                                    const b_cfg = try BinDependencyConfig.parseValue(allocator, b_entry.key_ptr.*, b_entry.value_ptr.*);
-                                    try cent_entry.bin.put(try allocator.dupe(u8, b_entry.key_ptr.*), b_cfg);
+                        const cent_static_keys = [_][]const u8{ "bin", "lib" };
+                        for (cent_static_keys) |sk| {
+                            if (val.object.get(sk)) |b| {
+                                if (b == .object) {
+                                    var b_iter = b.object.iterator();
+                                    while (b_iter.next()) |b_entry| {
+                                        var b_cfg = try BinDependencyConfig.parseValue(allocator, b_entry.key_ptr.*, b_entry.value_ptr.*);
+                                        if (b_cfg.link_mode == null) b_cfg.link_mode = .static;
+                                        try cent_entry.bin.put(try allocator.dupe(u8, b_entry.key_ptr.*), b_cfg);
+                                    }
                                 }
                             }
                         }
                         if (val.object.get("sys")) |s| {
+                            if (s == .object) {
+                                var s_iter = s.object.iterator();
+                                while (s_iter.next()) |s_entry| {
+                                    if (s_entry.value_ptr.* == .object and (s_entry.value_ptr.object.contains("src") or s_entry.value_ptr.object.contains("sources"))) {
+                                        if (!cent_entry.bin.contains(s_entry.key_ptr.*)) {
+                                            var d_cfg = try BinDependencyConfig.parseValue(allocator, s_entry.key_ptr.*, s_entry.value_ptr.*);
+                                            if (d_cfg.link_mode == null) d_cfg.link_mode = .dynamic;
+                                            try cent_entry.bin.put(try allocator.dupe(u8, s_entry.key_ptr.*), d_cfg);
+                                        }
+                                    }
+                                }
+                            }
                             cent_entry.sys = try SysDependencyConfig.parseValue(allocator, s);
                         }
                         try index.libs.put(try allocator.dupe(u8, lib_name), cent_entry);
@@ -654,16 +675,20 @@ pub const Manifest = struct {
         }
 
         var bin_deps = std.StringHashMap(BinDependencyConfig).init(allocator);
+        // 1. Explicit static native libraries: `lib` (preferred 4-key spec) & legacy `bin` / `bin_dependencies`.
+        // Configuration over convention: entries declared here default to `.static` linking.
         const bin_sources = [_]?std.json.Value{
             root.get("bin_dependencies"),
             root.get("bin"),
+            root.get("lib"),
         };
         for (bin_sources) |bin_opt| {
             if (bin_opt) |bd| {
                 if (bd == .object) {
                     var iter = bd.object.iterator();
                     while (iter.next()) |entry| {
-                        const b_cfg = try BinDependencyConfig.parseValue(allocator, entry.key_ptr.*, entry.value_ptr.*);
+                        var b_cfg = try BinDependencyConfig.parseValue(allocator, entry.key_ptr.*, entry.value_ptr.*);
+                        if (b_cfg.link_mode == null) b_cfg.link_mode = .static;
                         if (bin_deps.fetchRemove(entry.key_ptr.*)) |old| {
                             allocator.free(old.key);
                             var old_val = old.value;
@@ -675,8 +700,24 @@ pub const Manifest = struct {
             }
         }
 
+        // 2. Dynamic native libraries declared under `sys`:
+        // - Entries with `src`/`sources` compile into shared libs (default `.dynamic`) unless overridden by `lib` or `--single`.
+        // - OS/prebuilt entries (no `src`) stay in `sys_deps`.
         var sys_deps: ?SysDependencyConfig = null;
         if (root.get("sys") orelse root.get("sys_dependencies")) |sd| {
+            if (sd == .object) {
+                var s_iter = sd.object.iterator();
+                while (s_iter.next()) |entry| {
+                    if (entry.value_ptr.* == .object and (entry.value_ptr.object.contains("src") or entry.value_ptr.object.contains("sources"))) {
+                        // Configuration over convention: `lib` explicit static declaration takes precedence over `sys`
+                        if (!bin_deps.contains(entry.key_ptr.*)) {
+                            var d_cfg = try BinDependencyConfig.parseValue(allocator, entry.key_ptr.*, entry.value_ptr.*);
+                            if (d_cfg.link_mode == null) d_cfg.link_mode = .dynamic;
+                            try bin_deps.put(try allocator.dupe(u8, entry.key_ptr.*), d_cfg);
+                        }
+                    }
+                }
+            }
             sys_deps = try SysDependencyConfig.parseValue(allocator, sd);
         }
 

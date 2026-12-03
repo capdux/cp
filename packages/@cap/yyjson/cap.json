@@ -4,7 +4,8 @@
   "description": "High performance JSON library (yyjson v0.10.0) native C binding for CP",
   "main": "src/index.cp",
   "license": "MIT",
-  "bin": {
+  "sys": {
+    "c": {},
     "yyjson": {
       "path": "c",
       "src": [
@@ -20,9 +21,6 @@
       "opt": "fast",
       "prebuilt": "prebuilt"
     }
-  },
-  "sys": {
-    "c": {}
   },
   "source": {
     "registry": "c",

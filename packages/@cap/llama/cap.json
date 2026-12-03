@@ -4,7 +4,14 @@
   "description": "llama.cpp (b12676) local LLM inference engine for CP via official prebuilt dynamic library",
   "main": "src/index.cp",
   "license": "MIT",
-  "bin": {
+  "sys": {
+    "llama": {
+      "prebuilt": "prebuilt"
+    },
+    "c": {},
+    "m": {},
+    "pthread": {},
+    "dl": {},
     "llama_shim": {
       "path": ".",
       "src": [
@@ -20,15 +27,6 @@
       "opt": "fast",
       "prebuilt": "prebuilt"
     }
-  },
-  "sys": {
-    "llama": {
-      "prebuilt": "prebuilt"
-    },
-    "c": {},
-    "m": {},
-    "pthread": {},
-    "dl": {}
   },
   "source": {
     "registry": "c++",

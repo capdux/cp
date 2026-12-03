@@ -4,7 +4,8 @@
   "description": "Stream-oriented XML 1.0 SAX parser (libexpat 2.6.4) native C binding for CP",
   "main": "src/index.cp",
   "license": "MIT",
-  "bin": {
+  "sys": {
+    "c": {},
     "expat": {
       "path": "c",
       "src": [
@@ -29,9 +30,6 @@
       "opt": "fast",
       "prebuilt": "prebuilt"
     }
-  },
-  "sys": {
-    "c": {}
   },
   "source": {
     "registry": "c",

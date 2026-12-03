@@ -4,7 +4,8 @@
   "description": "YAML 1.1 parser and emitter (libyaml 0.2.5) native C binding for CP",
   "main": "src/index.cp",
   "license": "MIT",
-  "bin": {
+  "sys": {
+    "c": {},
     "yaml": {
       "path": "c",
       "src": [
@@ -31,9 +32,6 @@
       "opt": "fast",
       "prebuilt": "prebuilt"
     }
-  },
-  "sys": {
-    "c": {}
   },
   "source": {
     "registry": "npm",

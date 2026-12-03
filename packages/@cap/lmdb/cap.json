@@ -4,7 +4,9 @@
   "description": "Lightning Memory-Mapped Database (LMDB 0.9.33) zero-copy KV engine for CP",
   "main": "src/index.cp",
   "license": "OLDAP-2.8",
-  "bin": {
+  "sys": {
+    "c": {},
+    "pthread": {},
     "lmdb": {
       "path": "c",
       "src": [
@@ -21,10 +23,6 @@
       "opt": "fast",
       "prebuilt": "prebuilt"
     }
-  },
-  "sys": {
-    "c": {},
-    "pthread": {}
   },
   "source": {
     "registry": "c",

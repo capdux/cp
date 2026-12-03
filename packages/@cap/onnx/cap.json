@@ -4,7 +4,14 @@
   "description": "ONNX Runtime (v1.32.0) high-performance ML inference engine for CP via official prebuilt dynamic library",
   "main": "src/index.cp",
   "license": "MIT",
-  "bin": {
+  "sys": {
+    "onnxruntime": {
+      "prebuilt": "prebuilt"
+    },
+    "c": {},
+    "m": {},
+    "pthread": {},
+    "dl": {},
     "onnx_shim": {
       "path": ".",
       "src": [
@@ -20,15 +27,6 @@
       "opt": "fast",
       "prebuilt": "prebuilt"
     }
-  },
-  "sys": {
-    "onnxruntime": {
-      "prebuilt": "prebuilt"
-    },
-    "c": {},
-    "m": {},
-    "pthread": {},
-    "dl": {}
   },
   "source": {
     "registry": "c++",

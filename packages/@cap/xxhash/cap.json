@@ -4,7 +4,8 @@
   "description": "xxHash 0.8.3 extremely fast non-cryptographic hash algorithm (XXH32/XXH64/XXH3) for CP",
   "main": "src/index.cp",
   "license": "BSD-2-Clause",
-  "bin": {
+  "sys": {
+    "c": {},
     "xxhash": {
       "path": "c",
       "src": [
@@ -20,9 +21,6 @@
       "opt": "fast",
       "prebuilt": "prebuilt"
     }
-  },
-  "sys": {
-    "c": {}
   },
   "source": {
     "registry": "c",

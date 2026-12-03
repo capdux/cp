@@ -4,7 +4,9 @@
   "description": "Xiph RNNoise recurrent neural network speech denoising and VAD for CP voice AI agents",
   "main": "src/index.cp",
   "license": "BSD-3-Clause",
-  "bin": {
+  "sys": {
+    "c": {},
+    "m": {},
     "rnnoise": {
       "path": "c",
       "src": [
@@ -28,10 +30,6 @@
       "opt": "fast",
       "prebuilt": "prebuilt"
     }
-  },
-  "sys": {
-    "c": {},
-    "m": {}
   },
   "source": {
     "registry": "c",

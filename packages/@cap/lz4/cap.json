@@ -4,7 +4,8 @@
   "description": "Extremely fast lossless compression (LZ4 & LZ4-HC) native C binding for CP",
   "main": "src/index.cp",
   "license": "BSD-2-Clause",
-  "bin": {
+  "sys": {
+    "c": {},
     "lz4": {
       "path": "c",
       "src": [
@@ -20,9 +21,6 @@
       "opt": "fast",
       "prebuilt": "prebuilt"
     }
-  },
-  "sys": {
-    "c": {}
   },
   "source": {
     "registry": "c",

@@ -1645,3 +1645,12 @@
 - [cap/src/main.zig](file:///data/dev/cp/cap/src/main.zig)：
   - `cap build` 与 `cap run` 新增 `--single` CLI 开关（并继承 `cap.json` `build.single`），一键切换为全静态单文件产物（零 `lib/` 目录）；
   - 实测 3 种模式全绿：① `--single` 静态单文件模式（无 `lib/`、`ldd` 零 `pkg_a`/`pkg_b` 动态依赖、`RESULT=130,19`）；② 混合模式（`pkg_a` 设 `"link": "static"`、`pkg_b` 保持默认动态，`lib/` 仅含 `libpkg_b_core.so`、`ldd` 仅动态链接 `pkg_b`、`RESULT=130,19`）；③ 存量回归 `cap test -m cap/test/testCasMerge3TlsServer.cp` 4/4 PASS（792ms）。
+
+## [2026-12-03] - `cap.json` 3.0 四键规范落地（`dep`/`dev`/`sys`/`lib`、一份源码双产物、配置大于约定）
+- [cap/src/project/manifest.zig](file:///data/dev/cp/cap/src/project/manifest.zig)、[cap/src/project/native.zig](file:///data/dev/cp/cap/src/project/native.zig)、[cap/src/project/installer.zig](file:///data/dev/cp/cap/src/project/installer.zig)、[cap/src/main.zig](file:///data/dev/cp/cap/src/main.zig)：
+  - `sys` 支持完整 C/C++ 源码原生库声明（默认动态优先、内容哈希缓存、`lib/` 装配 + 相对 RPATH）；
+  - `lib`（100% 兼容旧 `bin`/`bin_dependencies`）严格遵循**配置大于约定**——显式声明即强制静态链接（含根 `cap.json` 对外部包的 `"lib": { "pkg": "^1.0.0" }` 覆写）；
+  - 新增 `native.buildDualBinArtifacts`，`cap rebuild [--write-prebuilt]` 对单份源码声明**同时产出静态（`.a`/`.lib`）与动态（`.so`/`.dylib`/`.dll`）双产物**；
+  - `CentralLibIndex`（`lib/cap.json`）同步支持 `sys` 源码动态库默认动态优先。
+- [lib/cap.json](file:///data/dev/cp/lib/cap.json) 与 42 个 `packages/**/cap.json`：批量将 6 + 42 处含源码原生库从旧 `"bin"` 迁移至 `"sys"`。
+- [cp_agent_ref.md](file:///data/dev/cp/cp_agent_ref.md) 与 [cp_ref.md](file:///data/dev/cp/cp_ref.md)：同步更新 `cap.json` 3.0 四键依赖规范、双产物构建与链接优先级章节。

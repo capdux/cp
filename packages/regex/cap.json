@@ -4,7 +4,8 @@
   "description": "PCRE2 10.44 Perl-compatible regular expression engine with SLJIT native JIT acceleration for CP",
   "main": "src/index.cp",
   "license": "BSD-3-Clause",
-  "bin": {
+  "sys": {
+    "c": {},
     "pcre2": {
       "path": "c",
       "src": [
@@ -52,9 +53,6 @@
       "opt": "fast",
       "prebuilt": "prebuilt"
     }
-  },
-  "sys": {
-    "c": {}
   },
   "source": {
     "registry": "crates.io",

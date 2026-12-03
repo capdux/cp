@@ -103,7 +103,12 @@ export * from "./sub_module.cp";
   "dev": {
     "@cap/hdrhistogram": "workspace:*"
   },
-  "bin": {
+  "sys": {
+    "c": {},
+    "pthread": {},
+    "z": { "linux": "libz.so.1", "mac": "libz.dylib", "win": "zlib1.dll" },
+    "ssl": { "path": "lib", "prebuilt": "prebuilt" },
+    "optlib": { "optional": true },
     "picohttp": {
       "path": "c",
       "src": ["picohttpparser.c"],
@@ -117,26 +122,25 @@ export * from "./sub_module.cp";
       "src": ["math.cpp"],
       "include": ["."],
       "opt": "fast"
-    },
-    "ext_static": "^1.0.0"
+    }
   },
-  "sys": {
-    "c": {},
-    "pthread": {},
-    "z": { "linux": "libz.so.1", "mac": "libz.dylib", "win": "zlib1.dll" },
-    "ssl": { "path": "lib", "prebuilt": "prebuilt" },
-    "optlib": { "optional": true }
+  "lib": {
+    "legacy_closed_static": "^1.0.0"
   }
 }
 ```
 
-> **`cap.json` 2.0 四大一级依赖终极规范（全 3 字母零下划线；写出统一用 `dep`/`dev`/`bin`/`sys`，读取 100% 向后兼容旧键名）**：
-> 1. **核心顶层字段**：`name`、`ver`（兼容 `version`）、`main`、`license`、`opt`（`"debug"`/`"safe"`/`"fast"`/`"small"`）、`workspaces`（兼容 `ws`，对标 pnpm/Bun）；
-> 2. **四大一级依赖键**：
->    - **`dep`**（运行时依赖）：兼容读取 `dep`/`deps`/`dependencies`；`cap add <pkg>` 写入 `dep`；
->    - **`dev`**（开发/测试依赖）：兼容读取 `dev`/`dev_dependencies`/`devDependencies`；`cap add <pkg> -d` 写入 `dev`；`cap install`/`cap i` 默认安装 `dep` + `dev`，`--production`/`--prod` 跳过 `dev`；
->    - **`bin`**（静态库依赖，兼容 `bin_dependencies`，废除 `native`）：单包可声明多个静态库 `bin.<k>`，支持 **C（`.c` → `zig cc`）与 C++（`.cpp`/`.cc`/`.cxx`/`.C` → `zig c++`，链接自动注入 `-lc++`）** 跨平台编译；每条独立走三态解析：随包 `<prebuilt>/<os>-<arch>/lib<k>.a`（Windows `.lib`，0ms 命中）-> `~/.cap/cache/native/<pkg>@<ver>/<os>-<arch>/lib<k>.a` -> 自动 Zig C/C++ 编译 + `zig ar` 缓存；`cap rebuild` 同步支持 C/C++；
->    - **`sys`**（动态库/系统库依赖，兼容 `sys_dependencies`）：**编译期检查**（随包 `prebuilt/<os>-<arch>/lib<k>.so`/`.dylib`/`.dll` 或 `path` 自动注入 `-L`/`-l`/`-Wl,-rpath`；内置 `c`/`m`/`pthread`/`dl`/`rt`/`gcc_s` 直接放行；外部动态库检查 `LD_LIBRARY_PATH`/`DYLD_LIBRARY_PATH` 与系统标准目录，缺失且未标 `"optional": true` 时编译期精准报错）+ **运行期保障**（`cap run` 启动前自动校验随包动态库并注入 `LD_LIBRARY_PATH`/`DYLD_LIBRARY_PATH`）；
+> **`cap.json` 3.0 四大一级依赖终极规范（全 3 字母零下划线：`dep`/`dev`/`sys`/`lib`；动态优先、一份源码双产物、配置大于约定；100% 兼容旧 `bin`）**：
+> 1. **核心顶层字段**：`name`、`ver`（兼容 `version`）、`main`、`license`、`opt`（`"debug"`/`"safe"`/`"fast"`/`"small"`）、`workspaces`（兼容 `ws`，对标 pnpm/Bun）、`build.single`（可选，全局单文件静态开关）；
+> 2. **四大一级依赖键（配置大于约定）**：
+>    - **`dep`**（CP 运行时依赖）：兼容读取 `dep`/`deps`/`dependencies`；`cap add <pkg>` 写入 `dep`；若被 `import` 的包携带原生二进制（`sys` 含 `src` 或随包动态库），**默认优先动态链接**；
+>    - **`dev`**（开发/测试依赖）：兼容读取 `dev`/`dev_dependencies`/`devDependencies`；`cap add <pkg> -d` 写入 `dev`；`--production`/`--prod` 跳过；
+>    - **`sys`**（**动态原生库 — 默认首选**，兼容 `sys_dependencies`）：同时支持 **OS 系统动态库**（Linux 优先复用系统自带如 `libzstd.so.1`/`libssl.so.3`，缺失且非 `optional` 编译期 Fail-Fast）与 **自带 C/C++ 源码/随包动态库**（写一份 `path`/`src`/`include`/`flag`/`prebuilt`）：
+>      - **编译期内容哈希缓存**：以 `<pkg>_<name>` 防重名命名 + FNV-1a 内容哈希缓存至 `~/.cap/cache/shlib/`，源码/头文件/参数未变时 **0ms 跳过重编**；
+>      - **便携产物装配与相对 RPATH**：Linux/macOS 自动装配至与 `bin/` 同级的 `lib/`（带重名防覆盖守卫与增量跳过拷贝）并注入 `$ORIGIN/../lib` / `@executable_path/../lib`；Windows 自动导出全符号（`--export-all-symbols` + `--out-implib`）并将 `.dll` 落位 `.exe` 同级目录，搬迁任意目录开箱即跑；
+>      - **一份源码自动双产物**：`cap rebuild [--write-prebuilt]` 自动同时产出静态（`.a`/`.lib`）与动态（`.so`/`.dylib`/`.dll`）双产物，供下游按需静态或动态引用；
+>    - **`lib`**（**强制静态原生库 — 配置大于约定**，100% 兼容旧键 `bin`/`bin_dependencies`）：**只要显式配在 `lib`（或旧 `bin`）下，编译期即强制静态链接**（仅推荐在无源码、无动态库、仅有 `.a`/`.lib`，或用户明确要求静态打包进主程序时使用）；
+>    - **链接模式优先级**：① CLI `--single`（或 `build.single: true`）全局全静态单文件 → ② 显式配置在 `"lib"`（或 `"link": "static"`）强制静态 → ③ `"sys"` 或仅 `import` 含原生二进制的包默认动态链接（无源码且仅有 `.a` 时自动回退静态）。
 > 3. **Workspace 协议**：根 `cap.json` 含 `workspaces`（支持 `packages/*`、`packages/@cap/*` 等 glob）时，`cap install` 自动展开子包、将 `workspace:*` 软链入根 `cap_modules/` 并写入根 `cap.lock`；支持 `--filter <pkg>` 过滤 `rebuild` / `pm ls`；
 > 4. **按需链接（On-Demand Link Tree-Shaking）**：`cap build`/`run`/`test` 仅扫描转译后 `.zig` 顶部的 `// @cap-used-pkg: <pkg>`（无注释时回退扫描 `@import` / `.cp` 的 `import` 路径），**绝不盲目链接未引用的 `cap_modules/` 包**，仅递归收集实际使用包的 `dep`、`bin`（`.a` + `-I` + C++ 自动 `-lc++`）与 `sys`（`-L`/`-l`/`-Wl,-rpath`）传给 `zig build-exe`；
 > 5. **`lib` 路径精准映射**：`lib/cap.json` 的 `path` 支持目录（自动识别 `index.cp`/`main.cp`/同名 `.cp`）或具体文件；
@@ -156,8 +160,8 @@ export * from "./sub_module.cp";
 | `cap pack [--npm] [--target=<os-arch\|all>] [--out=<dir>]` | 打包主包 `<pkg>-<ver>.tar.zst` + 分平台二进制包与 `pack-manifest.json`（`--npm` 产出 npm 兼容 `.tgz` + 合成 `package.json`） |
 | `cap publish [--registry=<url>] [--access=public\|restricted] [--tag=<tag>] [--otp=<code>] [--dry-run]` | 将 `cap.json` 合成 `package.json` 打包为标准 Gzip `.tgz`，读取 `CAP_TOKEN`/`NPM_TOKEN`/`~/.npmrc` 直发 npm / Verdaccio |
 | `cap pm ls [--filter <pkg>]` / `cap why <pkg>` / `cap cache <dir\|ls\|clean>` | 查看 `cap_modules/` 已安装包（含 `bin` 列表）、依赖溯源与 `~/.cap/cache` 缓存管理 |
-| `cap build [dir]` (`-r`/`-f`/`-s`/`-B`/`-n`) | 构建产物：`-r` 全平台矩阵、`-f` ReleaseFast、`-s` ReleaseSmall、`-B` 强制全量、`-n` (`--nest`) Nest 动态库 |
-| `cap build --lib` / `--obj` | 输出静态库 `.a` 或底层 `.o` 目标文件 |
+| `cap build [dir]` (`-r`/`-f`/`-s`/`-B`/`-n`/`--single`) | 构建产物（默认动态库优先并装配 `lib/` + 相对 RPATH）：`-r` 全平台矩阵、`-f` ReleaseFast、`-s` ReleaseSmall、`-B` 强制全量、`-n` Nest 动态库、`--single` 全静态单文件 |
+| `cap build --lib` / `--obj` | 输出原生库或底层 `.o` 目标文件；`cap rebuild [--write-prebuilt]` 自动产出静态（`.a`/`.lib`）+ 动态（`.so`/`.dylib`/`.dll`）双产物 |
 | `cap test [--filter\|-k <pat>] [dir]` / `bench` / `clean` | 运行测试（支持 `--filter`/`-k` 按名过滤与 `cap demangle` 崩溃堆栈反解提示）、`bench` 基准测试、`clean` 清理 `.cap/` 与 `bin/` |
 | `cpc [compile] <file.cp> -o <out.zig> [--lib] [--nest]` | 编译为 Zig 源码（`--lib` 省略 main；`--nest`/`-n` 开启 `@is_nest` 模式，整文件错误一次性输出） |
 | `cpc check [--json] <file.cp>` | 极速整文件静态语法与借用检查（自动折叠连锁错误 `cascade_of`，`--json` 输出含 `errors`/`root_errors` 与 `edits` 字节替换范围） |

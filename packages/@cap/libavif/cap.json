@@ -4,7 +4,9 @@
   "description": "AOMediaCodec libavif (v1.2.1) AVIF/HEIF image container & pixel format library for CP",
   "main": "src/index.cp",
   "license": "BSD-2-Clause",
-  "bin": {
+  "sys": {
+    "c": {},
+    "m": {},
     "avif": {
       "path": "c",
       "src": [
@@ -40,10 +42,6 @@
       "opt": "fast",
       "prebuilt": "prebuilt"
     }
-  },
-  "sys": {
-    "c": {},
-    "m": {}
   },
   "source": {
     "registry": "c",

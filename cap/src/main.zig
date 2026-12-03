@@ -2028,11 +2028,47 @@ fn appendLinkArgs(
         while (it.next()) |entry| {
             const mod_name = entry.key_ptr.*;
             if (central_index.libs.get(mod_name)) |cent_entry| {
-                // Bin dependencies for this module
+                // Native dependencies for this stdlib module (dynamic by default when declared in `sys` with sources)
                 var b_iter = cent_entry.bin.iterator();
                 while (b_iter.next()) |b_entry| {
                     const bin_name = b_entry.key_ptr.*;
                     const bin_cfg = b_entry.value_ptr.*;
+                    if (bin_cfg.sources.len > 0 and !force_static and (bin_cfg.link_mode == null or bin_cfg.link_mode.? != .static)) {
+                        const stdlib_root = if (fs_shim.cwd().statFile("lib/cap.json") catch null != null) "." else "/data/dev/cp";
+                        if (native.resolveOrBuildBinArtifact(allocator, "cap_stdlib", "0.1.0", stdlib_root, bin_name, bin_cfg, target_key, .{
+                            .force_rebuild = false,
+                            .write_prebuilt = false,
+                            .force_static = false,
+                        })) |art_val| {
+                            var art = art_val;
+                            if (art.is_shared) {
+                                if (art.lib_dir) |ld| {
+                                    const ldir = try std.fmt.allocPrint(allocator, "-L{s}", .{ld});
+                                    if (allocated_libs_len.* < allocated_libs.len) {
+                                        allocated_libs[allocated_libs_len.*] = ldir;
+                                        allocated_libs_len.* += 1;
+                                    }
+                                    addArg(args_buf, argc, ldir);
+                                }
+                                if (art.lib_name) |ln| {
+                                    const llib = try std.fmt.allocPrint(allocator, "-l{s}", .{ln});
+                                    if (allocated_libs_len.* < allocated_libs.len) {
+                                        allocated_libs[allocated_libs_len.*] = llib;
+                                        allocated_libs_len.* += 1;
+                                    }
+                                    addArg(args_buf, argc, llib);
+                                }
+                                if (art.runtime_path) |rp| {
+                                    if (runtime_files_out) |rf| {
+                                        native.NativeLinkSet.appendUnique(rf, allocator, try allocator.dupe(u8, rp));
+                                    }
+                                }
+                                art.deinit(allocator);
+                                continue;
+                            }
+                            art.deinit(allocator);
+                        } else |_| {}
+                    }
                     if (resolveBinDependency(allocator, bin_name, bin_cfg, target_triple, opt_mode, cache_dir)) |path_opt| {
                         if (path_opt) |path| {
                             if (std.mem.endsWith(u8, path, ".a")) {
@@ -2090,7 +2126,8 @@ fn appendLinkArgs(
         scanUsedPackagesFromFile(allocator, sf, &used_pkgs);
 
         if (used_pkgs.count() > 0) {
-            var native_deps = try native.collectUsedPackageDepsForTargetEx(allocator, ".", &used_pkgs, target_triple, force_static);
+            const root_bin_ovr: ?*const std.StringHashMap(manifest.BinDependencyConfig) = if (mf_opt) |*m| &m.bin_dependencies else null;
+            var native_deps = try native.collectUsedPackageDepsForTargetEx(allocator, ".", &used_pkgs, target_triple, force_static, root_bin_ovr);
             defer native_deps.deinit(allocator);
             for (native_deps.include_dirs.items) |inc_dir| {
                 const inc_arg = try std.fmt.allocPrint(allocator, "-I{s}", .{inc_dir});

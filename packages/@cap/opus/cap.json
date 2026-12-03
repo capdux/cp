@@ -4,7 +4,9 @@
   "description": "Xiph libopus 1.5.2 low-latency audio codec for voice AI agents and WebRTC in CP",
   "main": "src/index.cp",
   "license": "BSD-3-Clause",
-  "bin": {
+  "sys": {
+    "c": {},
+    "m": {},
     "opus": {
       "path": "c",
       "src": [
@@ -167,10 +169,6 @@
       "opt": "fast",
       "prebuilt": "prebuilt"
     }
-  },
-  "sys": {
-    "c": {},
-    "m": {}
   },
   "source": {
     "registry": "c",

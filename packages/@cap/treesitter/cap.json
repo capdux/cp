@@ -4,7 +4,8 @@
   "description": "Tree-sitter incremental parsing library (v0.25.10) native C runtime for CP",
   "main": "src/index.cp",
   "license": "MIT",
-  "bin": {
+  "sys": {
+    "c": {},
     "treesitter": {
       "path": "c",
       "src": [
@@ -23,9 +24,6 @@
       "opt": "fast",
       "prebuilt": "prebuilt"
     }
-  },
-  "sys": {
-    "c": {}
   },
   "source": {
     "registry": "c",

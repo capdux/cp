@@ -4,7 +4,8 @@
   "description": "CommonMark 0.31.1 official C reference Markdown to HTML/XML/LaTeX renderer for CP",
   "main": "src/index.cp",
   "license": "BSD-2-Clause",
-  "bin": {
+  "sys": {
+    "c": {},
     "cmark": {
       "path": "c",
       "src": [
@@ -39,9 +40,6 @@
       "opt": "fast",
       "prebuilt": "prebuilt"
     }
-  },
-  "sys": {
-    "c": {}
   },
   "source": {
     "registry": "c",
