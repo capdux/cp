@@ -1778,3 +1778,6 @@
   - **零堆分配编译期单循环融合**：内联展开 `fn(x: auto) { ... }` / 箭头函数 `(x) => ...`（支持局部变量零分配捕获与多语句早返回）与具名函数，基于 `std.mem.zeroes(std.meta.Elem(@TypeOf(...)))` 零索引推导元素类型（兼容空切片与任意 `.map()` 链）。
 - [cpc/src/codegen/expr/ops.rs](file:///data/dev/cp/cpc/src/codegen/expr/ops.rs)：升级 `BinaryOp::Mod` 支持对有符号/浮点/`auto` 泛型变量按 `comptime` 自适应发射 `@rem`/`%`。
 - 新增 [cap/test/testIterChainDeep.cp](file:///data/dev/cp/cap/test/testIterChainDeep.cp)（7 大套件全通过）与 [temp/repro_iter_chain.cp](file:///data/dev/cp/temp/repro_iter_chain.cp)（`total=96 has_even=true last_gt2=5`）实机全绿，发布 `cpc (release)` 并结单 `797`。
+
+## [2026-12-04] - 验收 `taffy` 全包 W3C 规范与 ASCII 注释 102.0% 补齐同步（`799`）
+- [packages/taffy/src/](file:///data/dev/cp/packages/taffy/src/index.cp)：验收合入 17 个文件 +2,522 行函数体内部 W3C Flexbox/Grid/Block/Float 规范原文、编号步骤、CompactLength 位布局图与 ASCII 示意图注释（全包 20 文件 26,391 行 = 97.6%，注释 5,889/5,772 = 102.0%）；全量 `cpc brief` PASS、Zig 0.17 静态扫描 0 命中、3 套 Taffy 回归 + 外部冒烟 100% PASS；已通过 `scripts/publish_r2_pkg.py taffy` 刷新手册并重新发布 `taffy@0.1.0` 至 `dl.capdux.org`（HTTP 200），结单 `799`。

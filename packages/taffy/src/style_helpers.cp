@@ -313,6 +313,10 @@ pub fn fromFr(comptime T: type, val: f32): T {
 }
 
 /// Returns a grid line placement for type `T` implementing `TaffyGridLine`.
+// Specifies a grid line to place a grid item between in CSS Grid Line coordinates:
+//  - Positive indices count upwards from the start (top or left) of the explicit grid
+//  - Negative indices count downwards from the end (bottom or right) of the explicit grid
+//  - ZERO IS INVALID index, and will be treated as a GridPlacement::Auto.
 pub fn line(comptime T: type, index: i16): T {
     return T.line(index);
 }
@@ -476,6 +480,10 @@ pub fn evenlySizedTracks(count: u16): TrackSizingFunction {
 }
 
 /// Create a `GridPlacement` targeting a 1-based CSS Grid line index.
+// Specifies a grid line to place a grid item between in CSS Grid Line coordinates:
+//  - Positive indices count upwards from the start (top or left) of the explicit grid
+//  - Negative indices count downwards from the end (bottom or right) of the explicit grid
+//  - ZERO IS INVALID index, and will be treated as a GridPlacement::Auto.
 pub fn gridLine(index: i16): GridPlacement {
     return GridPlacement.line(index);
 }

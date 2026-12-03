@@ -96,6 +96,7 @@ pub struct AxisStaticPosition {
         area: Line<f32>,
         reversed: bool
     ): AxisStaticPosition {
+        // The fallback alignment of `baseline` is `start`
         const oof_align = OofAlignment.fromAlignSelfWithFallback(self_align, fallback_items);
         const edge = oof_align.physicalEdge(reversed);
         const fallback_edge: AxisStaticEdge = if (reversed) .End else .Start;
@@ -302,6 +303,9 @@ pub struct OofAxis {
     /// The inset-modified containing block (IMCB) in this axis
     /// (https://www.w3.org/TR/css-position-3/#resolving-insets).
     fn insetModifiedContainingBlock(): Line<f32> {
+        // A lone auto inset resolves to zero, and is the weaker inset
+        // Overconstrained insets: the weaker inset is reduced to bring the IMCB size up to zero
+        // <https://www.w3.org/TR/css-position-3/#resolving-insets>
         let imcb = Line<f32>{ start: 0.0, end: _.cb_size };
         let weaker_edge: AxisStaticEdge = _.endEdge();
 
@@ -333,6 +337,8 @@ pub struct OofAxis {
                     imcb = Line<f32>{ start: 0.0, end: sp.area.end };
                 }
                 .Center => {
+                    // Center the IMCB on the static position rectangle's center, bounded by
+                    // the nearer edge of the containing block
                     const center = (sp.area.start + sp.area.end) * 0.5;
                     const start_dist = center;
                     const end_dist = _.cb_size - center;
@@ -402,6 +408,7 @@ pub struct OofAxis {
             if (me := _.margin.end) {
                 return Line<f32>{ start: ms, end: me };
             }
+            // If either inset is auto then auto margins resolve to zero
             if (!both_insets) {
                 return Line<f32>{ start: ms, end: 0.0 };
             }
@@ -442,6 +449,8 @@ pub struct OofAxis {
             const sp = _.static_position;
             const margin_box_size = size + margin.start + margin.end;
             let offset: f32 = 0.0;
+            // One auto inset: the margin box is aligned to the edge of the stronger inset
+            // Auto margins have already absorbed all of the free space
             if (sp.align_info.safety == .Safe && margin_box_size > (imcb.end - imcb.start)) {
                 offset = alignInLine(imcb, margin_box_size, _.startEdge());
             } else {
@@ -477,6 +486,8 @@ pub struct OofAxis {
                 const eff_edge = if (margin_box_size > imcb_size) _.startEdge() else edge;
                 margin_box_start = alignInLine(imcb, margin_box_size, eff_edge);
             }
+            // Default overflow alignment for absolutely positioned boxes:
+            // <https://www.w3.org/TR/css-align-3/#auto-safety-position>
             .Default => {
                 if (margin_box_size <= imcb_size || _.alignment == .Normal) {
                     // 1. Fits within the IMCB: align as specified
@@ -485,6 +496,9 @@ pub struct OofAxis {
                     // Overflow limit rect: bounding rect of IMCB and containing block,
                     // extended to infinity in the scrollable direction of a scroll container.
                     let limit_start = f32Min(imcb.start, 0.0);
+                    // The overflow limit rect is the bounding rect of the IMCB and the
+                    // containing block, extended to infinity in the scrollable direction
+                    // of a scroll container
                     let limit_end = f32Max(imcb.end, _.cb_size);
                     if (_.is_scroll_axis) {
                         if (_.reversed) {
@@ -495,6 +509,8 @@ pub struct OofAxis {
                     }
                     if (margin_box_size <= (limit_end - limit_start)) {
                         // 2. Fits within overflow limit rect
+                        // 2. Fits within the overflow limit rect: cover the IMCB and align
+                        // as specified as far as possible without overflowing the limit
                         const start_pos = alignInLine(imcb, margin_box_size, edge);
                         margin_box_start = f32Max(f32Min(start_pos, limit_end - margin_box_size), limit_start);
                     } else {
@@ -537,7 +553,11 @@ pub fn computeAbsoluteChild(
     container_overflow: Point<Overflow>,
     compute_child: fn (store: *TaffyStore, node: NodeId, input: LayoutInput) LayoutOutput
 ): OofBoxLayout {
+    // Candidates claimed and laid out by this pass, in document order.
     const child_style = store.getStyle(candidate.node);
+    // If the current node is a grid container then the box is positioned relative to the
+    // grid area determined by its grid-placement properties (which falls back to the passed
+    // area for `auto` placement)
     const area_width = area_size.width;
     const area_height = area_size.height;
 
@@ -553,6 +573,7 @@ pub fn computeAbsoluteChild(
     const pb_h = rectVerticalSum(padding) + rectVerticalSum(border);
 
     // Resolve insets against area_width / area_height
+    // Resolve inset
     const ins_left = child_style.inset.left.resolve(area_width);
     const ins_right = child_style.inset.right.resolve(area_width);
     const ins_top = child_style.inset.top.resolve(area_height);
@@ -562,9 +583,13 @@ pub fn computeAbsoluteChild(
     // Resolve style size, min_size (floored at padding + border), max_size, and transfer
     // constraints through aspect_ratio when one axis is definite and the other is auto.
     const style_size = resolveNodeExplicitSize(child_style, area_width, area_height, pb_w, pb_h);
+    // Compute known dimensions from min/max/inherent size styles
     const raw_min = resolveNodeMinSize(child_style, area_width, area_height, pb_w, pb_h);
     let min_w: f32 = f32Max(raw_min.width orelse pb_w, pb_w);
     let min_h: f32 = f32Max(raw_min.height orelse pb_h, pb_h);
+    // Resolve any sizing keywords (min-content, max-content, fit-content, fit-content(...),
+    // stretch) in the size styles. An explicitly sized axis takes precedence over the
+    // automatic size below.
     const raw_max = resolveNodeMaxSize(child_style, area_width, area_height, pb_w, pb_h);
     const max_ar = applyAspectRatioToSize(raw_max, aspect_ratio, pb_w, pb_h, child_style.box_sizing);
 
@@ -576,6 +601,8 @@ pub fn computeAbsoluteChild(
     const is_rtl = direction == .Rtl;
 
     // Static positions are relative to containing block border box -> shift to inset-resolution area
+    // Static positions are relative to the containing block's border box: make them relative to
+    // the inset-resolution area
     const sp_x = AxisStaticPosition{
         area: Line<f32>{
             start: candidate.static_position.x.area.start - area_offset.x,
@@ -588,6 +615,9 @@ pub fn computeAbsoluteChild(
             start: candidate.static_position.y.area.start - area_offset.y,
             end: candidate.static_position.y.area.end - area_offset.y,
         },
+        // Split the candidate list into an initial work list of claimed candidates and the unclaimed
+        // remainder. Further claimed candidates surfaced while laying out a claimed box are appended
+        // to the work list (Blink-style re-sweep).
         align_info: candidate.static_position.y.align_info,
     };
 
@@ -596,6 +626,9 @@ pub fn computeAbsoluteChild(
         inset: Line<f32?>{ start: ins_left, end: ins_right },
         margin: Line<f32?>{ start: m_left, end: m_right },
         static_position: sp_x,
+        // Taffy only supports the `horizontal-tb` writing mode, so only the inline axis can be reversed.
+        // `auto` (`None`) behaves as `normal` for absolutely positioned boxes: it does not defer to the
+        // `*-items` properties of the containing block.
         alignment: OofAlignment.fromAlignSelf(child_style.justify_self),
         safety: .Default,
         is_inline: true,
@@ -615,6 +648,9 @@ pub fn computeAbsoluteChild(
     };
 
     const stretch_fit_w = horizontal.stretchFitSize();
+    // The space available to the box's border box is its stretch-fit size (the IMCB minus its
+    // non-auto margins). The available space for a table never exceeds that of the containing
+    // block (minus the margins) <https://www.w3.org/TR/css-tables-3/#abspos>
     const stretch_fit_h = vertical.stretchFitSize();
 
     // Available space for the box's border box is its stretch-fit size; tables cap at CB minus margins
@@ -633,6 +669,15 @@ pub fn computeAbsoluteChild(
     // If an axis is stretch-sized (both insets non-auto, non-auto margins, normal/stretch
     // alignment, non-replaced, non-table), its used size is the stretch-fit size clamped
     // by min/max; otherwise measure fit-content size capped at the available IMCB space.
+    // Resolve automatic sizes <https://www.w3.org/TR/css-position-3/#abspos-auto-size>
+    //
+    // An auto size is the stretch-fit size (the IMCB minus margins) if the self-alignment in
+    // that axis is `stretch` (or `normal` for a non-replaced, non-table box) and neither inset is
+    // auto. Otherwise it is the fit-content size, which is measured below. Stretch-fit sizes are
+    // resolved first so that a size in the other axis can be transferred through the aspect ratio.
+    // The block axis is the ratio-dependent axis, so a stretched inline size is transferred
+    // through the aspect ratio rather than also stretching the block size. An explicit
+    // `stretch` in both axes stretches both and ignores the aspect ratio.
     const stretch_width = known_w == null && horizontal.isStretchSized(is_replaced, is_table);
     const stretch_height = known_h == null && vertical.isStretchSized(is_replaced, is_table);
     const both_explicit_stretch = horizontal.alignment == .Stretch && vertical.alignment == .Stretch;
@@ -643,6 +688,7 @@ pub fn computeAbsoluteChild(
 
     if (stretch_width) {
         if (is_table) {
+            // A table cannot be stretched smaller than its content: stretch-fit is a minimum
             min_w = f32Max(min_w, stretch_fit_w);
         } else {
             known_w = stretch_fit_w;
@@ -729,6 +775,7 @@ pub fn computeAbsoluteChild(
     const fout = compute_child(store, candidate.node, finput);
 
     // Resolve auto margins
+    // Resolve auto margins <https://www.w3.org/TR/css-position-3/#abspos-margins>
     const h_margin = horizontal.resolveMargins(final_w);
     const v_margin = vertical.resolveMargins(final_h);
     const resolved_margin = Rect<f32>{
@@ -742,9 +789,14 @@ pub fn computeAbsoluteChild(
     const loc_x = horizontal.position(final_w, h_margin) + area_offset.x;
     const loc_y = vertical.position(final_h, v_margin) + area_offset.y;
 
+    // Note: axis intentionally switched here as scrollbars take up space in the opposite axis
+    // to the axis in which scrolling is enabled.
     const scrollbar_size = resolveScrollbarGutter(child_style);
     const lay = Layout{
+        // Re-sweep any candidates surfaced from within the box's subtree, translating their
+        // anchors so they are relative to this node's border box
         order: candidate.order,
+        // Align the margin box within the IMCB <https://www.w3.org/TR/css-position-3/#abspos-alignment>
         location: Point<f32>{ x: loc_x, y: loc_y },
         size: Size<f32>{ width: final_w, height: final_h },
         content_size: Size<f32>{
@@ -756,10 +808,44 @@ pub fn computeAbsoluteChild(
         padding: padding,
         margin: resolved_margin,
     };
+    // Run the out-of-flow positioning pass for `node_id` after its layout algorithm has produced
+    // `output`: lay out the out-of-flow candidates in `output.oof_candidates` for which the node is
+    // the containing block, record them as the node's hoisted children, and replace
+    // `output.oof_candidates` with the unclaimed remainder (which bubble further up the tree).
+    // The scrollable overflow contributed by the claimed boxes is merged into
+    // `output.scrollable_overflow_rect`.
+    //
+    // This should be called once per `RunMode::PerformLayout` container layout, after the layout
+    // algorithm (block/flexbox/grid) has run, and *inside* any layout caching wrapper (such as
+    // [`compute_cached_layout`](crate::compute_cached_layout)) so that cache hits do not re-run the
+    // pass. It is a no-op when `output.oof_positioning_area` is `None` (leaf and size-only outputs).
+    //
+    // Which candidates the node claims is determined by the node's style via
+    // [`CoreStyle::is_containing_block`]. `position: fixed` boxes unclaimed by every ancestor are
+    // claimed by the final root positioning pass in [`compute_root_layout`](crate::compute_root_layout).
+    // Always record the hoisted child list (even when empty) so that lists recorded by previous
+    // layout runs do not persist
     store.setLayout(candidate.node, lay);
 
+    // The result of laying out out-of-flow candidates against an explicit positioning area.
+    // Candidates not claimed by this pass, which must continue bubbling.
+    // Lay out out-of-flow candidates against an explicit positioning area.
+    //
+    // Unlike [`compute_oof_layout`], this function does not update the geometry owner's hoisted
+    // children or merge overflow into a [`LayoutOutput`]. This is useful when the CSS containing
+    // block does not have its own layout node and another node owns the resulting geometry.
+    //
+    // `geometry_owner` supplies the layout tree operations, detailed layout information, and
+    // scroll-container state used by the positioning pass. `direction` and `claims` describe the
+    // actual CSS containing block.
+    // Run the positioning pass using the containing block's algorithm-specific physical origins.
+    // Out-of-flow candidates surfaced from within the box's subtree, with anchors relative to
+    // the box's own border box
     return OofBoxLayout{
         layout: lay,
+        // Scrollable overflow contributed by the claimed candidates, relative to the positioning
+        // area's inner top-left edge, in physical coordinates (RTL is not mirrored).
+        // The box's `contain` style
         overflow: child_style.overflow,
     };
 }

@@ -99,6 +99,7 @@ struct FlexItem {
     flex_basis_is_definite: bool = false;
     size_cross_is_auto: bool = true;
     flex_base_size: f32 = 0.0;
+    // The proposed inner size of this item
     inner_flex_base_size: f32 = 0.0;
     resolved_min_main: f32 = 0.0;
     hypothetical_main_size: f32 = 0.0;
@@ -273,10 +274,13 @@ struct BalanceRow {
 //   - The size of each gap
 //   - The number of items (children or flex-lines) between which there are gaps
 fn sumAxisGaps(gap: f32, item_count: usize): f32 {
+    // Gaps only exist between items, so...
     if (item_count <= 1) {
+        // ...if there are less than 2 items then there are no gaps
         return 0.0;
     }
     const gaps_n: usize = item_count - 1;
+    // ...otherwise there are (num_items - 1) gaps
     return gap * (gaps_n as f32);
 }
 
@@ -355,6 +359,8 @@ fn balanceFillRow(
     const infeasible = std.math.inf(f64);
     const start = start_lo + (start_hi - start_lo) / 2;
 
+    // Minimize over the in-range ends preceding a non-zero item, starting from `start`
+    // (the line must hold at least one item)
     const first_col = balancePartitionPointLt(row.nonzero_ends, col_lo, col_hi, start);
     let min_cost: f64 = infeasible;
     let min_col: usize? = null;
@@ -367,6 +373,8 @@ fn balanceFillRow(
         }
         const cost = lcost + row.prev[end_idx + 1];
         // `<=` keeps the largest minimizing end (tie-break: assign most items to earlier lines)
+        // `<=` keeps the *largest* minimizing end, assigning the most items to the
+        // earliest lines as the tie-break requires
         if (cost <= min_cost) {
             min_cost = cost;
             min_col = col;
@@ -380,7 +388,9 @@ fn balanceFillRow(
     }
 
     // Merge the single end preceding a zero-sized item allowed by the zero-sized-item rule
+    // Merge the single end preceding a zero item that the zero-sized-item rule allows
     const fit_end_s = row.fit_ends[start] as usize;
+    // Every longer line also exceeds the limit
     const zero_end = if (fit_end_s < row.max_end) fit_end_s else row.max_end;
     if (zero_end + 1 < row.sizes.itemCount() && row.sizes.isZeroItem(zero_end + 1)) {
         const zcost = row.sizes.lineCost(start, zero_end) + row.prev[zero_end + 1];
@@ -402,6 +412,8 @@ fn balanceFillRow(
         }
     }
 
+    // Infeasible states are excluded from the range by the caller, and every feasible
+    // state has a valid transition (see [`LineSizes::suffix_greedy_line_counts`])
     cur[start] = min_cost;
     const chosen_end = min_end orelse start;
     opts[start] = chosen_end as u32;
@@ -411,6 +423,8 @@ fn balanceFillRow(
         if (mc := min_col) {
             left_col_hi = mc + 1;
         }
+        // The zero-rule end is excluded from the narrowing: only the non-zero ends' minima
+        // are monotone
         balanceFillRow(row, cur, opts, start_lo, start - 1, col_lo, left_col_hi);
     }
     if (start < start_hi) {
@@ -487,6 +501,8 @@ fn balancedLineItemCounts(
         while (greedy_end > rev_i + 1 && sizes.lineSize(rev_i, greedy_end - 1) > sizes.limit) {
             greedy_end -= 1;
         }
+        // `suffix_greedy[start]` is the number of lines greedy line breaking produces for items
+        // `start..`, which is also the *fewest* lines the suffix can validly be divided into
         suffix_greedy[rev_i] = 1 + suffix_greedy[greedy_end];
     }
 
@@ -498,6 +514,17 @@ fn balancedLineItemCounts(
         clamped_min_lines = item_count;
     }
     const greedy_total = suffix_greedy[0] as usize;
+    // For every suffix of the items, the number of lines that greedy line breaking
+    // produces for it: each line collects consecutive items until the next item no longer
+    // fits, and if even the first item of a line doesn't fit, that line takes just the one
+    // (overflowing) item. (The entry for the empty suffix is zero.)
+    //
+    // This is also the *fewest* lines each suffix can validly be divided into, and a
+    // suffix can validly be divided into any number of lines from that count up to its
+    // item count: dividing at greedy line ends never violates the zero-sized-item rule
+    // (a line that can hold no more of the following items can never glue them), and
+    // from any in-range line count the same holds with line ends capped to leave one
+    // item per remaining line.
     const line_count = if (greedy_total > clamped_min_lines) greedy_total else clamped_min_lines;
 
     if (line_count <= 1) {
@@ -514,6 +541,8 @@ fn balancedLineItemCounts(
     }
 
     // Compute fit_ends[start]: largest end such that lineSize(start, end) <= limit
+    // For every `start`, the largest `end` such that the line holding items `start..=end`
+    // does not exceed the limit (or `start` itself if even that one item overflows)
     let fit_ends = allocator.alloc(u32, item_count) catch {
         out_counts[0] = item_count;
         return 1;
@@ -524,8 +553,11 @@ fn balancedLineItemCounts(
     i = 0;
     while (i < item_count) {
         if (fit_end < i) {
+            // Lines starting later are smaller, so the fit end only moves up
             fit_end = i;
         }
+        // The (exclusive) end of the greedy first line of the suffix, which only moves
+        // down as the suffix grows leftwards since lines starting earlier are larger
         while (fit_end + 1 < item_count && sizes.lineSize(i, fit_end + 1) <= sizes.limit) {
             fit_end += 1;
         }
@@ -561,6 +593,8 @@ fn balancedLineItemCounts(
     };
     defer allocator.free(cur);
     let opts = allocator.alloc(u32, (line_count - 1) * item_count) catch {
+        // One item per line is the only division (this covers `flex-line-count` of at least
+        // the item count as well as every item overflowing a line of its own)
         out_counts[0] = item_count;
         return 1;
     };
@@ -568,6 +602,12 @@ fn balancedLineItemCounts(
 
     i = 0;
     while (i < item_count) {
+        // `prev[start]` is the minimum total score of any valid division of items `start..`
+        // into exactly `lines - 1` lines ([`INFEASIBLE`] if there is none), and `cur` is the
+        // row being computed for `lines` lines: a division into `lines` lines is a first line
+        // `start..=end` plus a division of `end + 1..` into `lines - 1` lines.
+        // `opts[(lines - 2) * item_count + start]` records the largest `end` achieving
+        // `cur[start]`, from which the chosen division is read back.
         prev[i] = sizes.lineCost(i, item_count - 1);
         cur[i] = infeasible;
         i += 1;
@@ -580,7 +620,11 @@ fn balancedLineItemCounts(
 
     let num_lines: usize = 2;
     while (num_lines <= line_count) {
+        // The remaining `lines - 1` lines need one item each, bounding this line's end
         const max_end = item_count - num_lines;
+        // Starts whose suffix doesn't fit in `lines` lines even with greedy breaking are
+        // infeasible; they form a prefix (a longer suffix never needs fewer lines), and
+        // excluding them keeps every state `fill_row` solves feasible
         let first_start: usize = 0;
         while (first_start < max_end && (suffix_greedy[first_start] as usize) > num_lines) {
             cur[first_start] = infeasible;
@@ -644,15 +688,26 @@ fn collectBalancedFlexLines(
 
     // Determine effective main-axis available space for balanced wrapping
     let eff_avail = AvailableSpace.maxContent();
+    // If the container's known main size is derived from its own content (and is thus indefinite)
+    // then items are balanced without a size limit, matching how the container was sized under a
+    // min/max-content constraint.
     if (consts.known_main_size_is_definite) {
         if (max_m := consts.max_main) {
             const avail_opt = avail_main_space.intoOption() orelse max_m;
+            // If the container's main size is not definite then it is at most the max main size,
+            // so the max size (and not the available space) is the limit that items wrap against.
             let capped = if (consts.has_definite_main_size) avail_opt else f32Min(avail_opt, max_m);
             if (min_m := consts.min_main) {
+                // A column container's automatic main size is content-based, so definite available space
+                // handed down by an ancestor does not constrain where its lines wrap. Automatic widths
+                // resolve against available space, so rows do wrap against it.
                 capped = f32Max(capped, min_m);
             }
             eff_avail = AvailableSpace.definite(f32Max(0.0, capped - consts.inset_main));
         } else if (!consts.is_row && !consts.has_definite_main_size && avail_main_space.isDefinite()) {
+            // If we're sizing under a min-content constraint then we take every possible wrapping
+            // opportunity and place each item in its own line, the same as greedy wrapping (the
+            // min-content main size of a multi-line container is the size of its largest item)
             eff_avail = AvailableSpace.maxContent();
         } else {
             eff_avail = avail_main_space;
@@ -669,6 +724,7 @@ fn collectBalancedFlexLines(
         return item_count;
     }
 
+    // The base size of this item
     const line_break_size: f32 = eff_avail.intoOption() orelse std.math.inf(f32);
     let item_sizes = allocator.alloc(f32, item_count) catch {
         lines[0] = FlexLine{ start_idx: 0, end_idx: item_count };
@@ -744,10 +800,27 @@ fn collectGreedyFlexLines(
     const limit = avail_main orelse 0.0;
     let line_count: usize = 0;
     let line_start: usize = 0;
+    // Find index of the first item in the next line
+    // (or the last item if all remaining items are in the current line)
     let line_main: f32 = 0.0;
     let idx: usize = 0;
     while (idx < item_count) {
+        // The proposed outer size of this item
+        // Wrapping into multiple lines requires a definite main size. If the container's known main size
+        // is derived from its own content (and is thus indefinite) then all items are collected into a
+        // single flex line, matching how the container was sized under a min/max-content constraint.
+        // If the container's main size is not definite then it is at most the max main size,
+        // so the max size (and not the available space) is the limit that items wrap against.
+        // A column container's automatic main size is content-based, so definite available space
+        // handed down by an ancestor does not constrain where its lines wrap. Automatic widths
+        // resolve against available space, so rows do wrap against it.
+        // If we're sizing under a max-content constraint then the flex items will never wrap
+        // (at least for now - future extensions to the CSS spec may add provisions for forced wrap points)
+        // If flex-wrap is Wrap and we're sizing under a min-content constraint, then we take every possible wrapping opportunity
+        // and place each item in it's own line
         const outer_main = items[idx].hypothetical_main_size + items[idx].margin_main_start + items[idx].margin_main_end;
+        // Gaps only occur between items (not before the first one or after the last one)
+        // So first item in the line does not contribute a gap to the line length
         const gap_add: f32 = if (idx > line_start) main_gap else 0.0;
         if (idx > line_start && line_main + gap_add + outer_main > limit + 0.001) {
             lines[line_count] = FlexLine{ start_idx: line_start, end_idx: idx };
@@ -768,7 +841,15 @@ fn collectGreedyFlexLines(
 /// layout on the item (CSS Flexbox §9.8 Definite and Indefinite Sizes).
 /// Ported 1:1 from `vendor/taffy/src/compute/flexbox.rs::item_known_dimension_definiteness`.
 fn itemKnownDimensionDefiniteness(consts: FlexAlgoConstants, item: FlexItem): Size<bool> {
+    // The minimum size of the item. This differs from min_size above because it also
+    // takes into account content based automatic minimum sizes
     const main_is_definite = consts.has_definite_main_size || item.flex_basis_is_definite;
+    // An item's cross size is definite if it is stretched (it stretches to the flex line, whose
+    // size is known by the time the item's final layout is performed), or if its cross size style
+    // resolved to a definite size. Additionally, a non-stretched item's cross *width* is fit-content
+    // sized, and a size resolved by fit-content sizing against definite available space is itself
+    // definite (<https://www.w3.org/TR/css-sizing-3/#definite>). The same does not apply to cross
+    // heights, which are content-based and therefore indefinite when not stretched.
     const has_cross_auto_margins = item.margin_cross_start_auto || item.margin_cross_end_auto;
     const is_stretched = !has_cross_auto_margins
         && item.align_self == .Stretch
@@ -842,6 +923,7 @@ fn computeEmptyContainerLayout(
     known_w: f32?,
     known_h: f32?,
     min_s: Size<f32?>,
+    // The maximum allowable size of this item
     max_s: Size<f32?>,
     aspect_ratio: f32?,
     padding: Rect<f32>,
@@ -869,6 +951,9 @@ fn computeEmptyContainerLayout(
     const fh = f32Max(f32Max(inset_h, min_floor_h), f32Clamp(raw_h, min_s.height, max_s.height));
 
     if (input.run_mode == .ComputeSize) {
+        // With no children there are no out-of-flow candidates, so the positioning area's value is
+        // never read. It still has to be `Some`: that is what makes `compute_oof_layout` clear a
+        // stale hoisted-children list from a run in which the container still had descendants.
         return LayoutOutput.fromSize(fw, fh);
     }
 
@@ -957,6 +1042,10 @@ fn determineContainerMainSize(
         }
         const sz = longest_line + main_inset;
 
+        // A balanced container can produce multiple lines that all fit within the
+        // available space (via `flex-line-count`), in which case fit-content sizing
+        // uses its max-content size: the longest line when items are balanced across
+        // the minimum line count without a size limit.
         if (consts.is_balance && items.len > 0) {
             let item_lengths = store.allocator.alloc(f32, items.len) catch {
                 outer_main = if (line_count > 1) f32Max(sz, avail_val) else sz;
@@ -1053,6 +1142,9 @@ fn determineContainerMainSize(
         outer_main = longest_line + main_inset;
     } else {
         // CSS Flexbox §9.9.1: MinContent (nowrap) or MaxContent intrinsic main size inversion
+        // Define a base main_size variable. This is mutated once for iteration over the outer
+        // loop over the flex lines as:
+        //   "The flex container’s max-content size is the largest sum of the afore-calculated sizes of all items within a single line."
         let main_size: f32 = 0.0;
         let li: usize = 0;
         while (li < line_count) {
@@ -1065,6 +1157,16 @@ fn determineContainerMainSize(
                 const style_pref = items[k].explicit_main;
                 const margin_sum = items[k].margin_main_start + items[k].margin_main_end;
 
+                // The spec seems a bit unclear on this point (my initial reading was that the `.maybe_max(style_preferred)` should
+                // not be included here), however for row containers this matches both Chrome and Firefox as of 9th March 2023.
+                // For column containers the flex base size alone is the clamping basis (as the spec says): a column item's
+                // `height` must not inflate the container's max-content size beyond the item's flex-basis.
+                //
+                // Spec: https://www.w3.org/TR/css-flexbox-1/#intrinsic-item-contributions
+                // Spec modification: https://www.w3.org/TR/css-flexbox-1/#change-2016-max-contribution
+                // Issue: https://github.com/w3c/csswg-drafts/issues/1435
+                // Gentest: padding_border_overrides_size_flex_basis_0.html
+                // Gentest: blockflex_min_content_ignores_own_height_as_percentage_basis.html
                 let clamping_basis = items[k].flex_base_size;
                 if (consts.is_row) {
                     if (pref := style_pref) {
@@ -1094,6 +1196,8 @@ fn determineContainerMainSize(
                 let handled = false;
                 if (pref := style_pref) {
                     if (max_main_sz <= min_main_sz || max_main_sz <= pref) {
+                        // If the clamping values are such that max <= min, then we can avoid the expensive step of computing the content size
+                        // as we know that the clamping values will override it anyway
                         content_contribution = f32Max(min_main_sz, f32Min(pref, max_main_sz)) + margin_sum;
                         handled = true;
                     }
@@ -1103,10 +1207,28 @@ fn determineContainerMainSize(
                 }
 
                 if (!handled) {
+                    // Else compute the min- or -max content size and apply the full formula for computing the
+                    // min- or max- content contribution
                     if (items[k].overflow_main.isScrollContainer()) {
                         content_contribution = items[k].flex_base_size + margin_sum;
                     } else if (pref := style_pref) {
+                        // If the item has a definite preferred main size then that is its content
+                        // contribution (an inherent-size measure of the item would return it), floored
+                        // by the item's main-axis padding+border, so measuring the item can be skipped.
+                        // Min/max clamping is applied in the same way as for measured contributions.
                         const inner_m = f32Max(items[k].pb_main, pref);
+                        // This is somewhat bizarre in that it's asymmetrical depending whether the flex container is a column or a row.
+                        //
+                        // I *think* this might relate to https://drafts.csswg.org/css-flexbox-1/#algo-main-container:
+                        //
+                        //    "The automatic block size of a block-level flex container is its max-content size."
+                        //
+                        // Which could suggest that flex-basis defining a vertical size does not shrink because it is in the block axis, and the automatic size
+                        // in the block axis is a MAX content size. Whereas a flex-basis defining a horizontal size does shrink because the automatic size in
+                        // inline axis is MIN content size (although I don't have a reference for that).
+                        //
+                        // Ultimately, this was not found by reading the spec, but by trial and error fixing tests to align with Webkit/Firefox output.
+                        // (see the `flex_basis_unconstraint_row` and `flex_basis_uncontraint_column` generated tests which demonstrate this)
                         if (consts.is_row) {
                             content_contribution = f32Clamp(inner_m + margin_sum, style_min, style_max);
                         } else {
@@ -1115,8 +1237,10 @@ fn determineContainerMainSize(
                     } else {
                         let cross_avail_for_child = avail_cross_space;
                         if (cv := avail_cross_space.intoOption()) {
+                            // Parent size for child sizing
                             const base_cross = consts.node_inner_cross orelse cv;
                             const reduced = f32Max(0.0, base_cross - items[k].margin_cross_start - items[k].margin_cross_end);
+                            // Available space for child sizing (excluding the child's margins)
                             const clamped_cross = f32Clamp(reduced, items[k].min_cross, items[k].max_cross);
                             cross_avail_for_child = AvailableSpace.definite(clamped_cross);
                         }
@@ -1132,12 +1256,16 @@ fn determineContainerMainSize(
                             run_mode: .ComputeSize,
                             sizing_mode: .ContentSize,
                             known_width: if (consts.is_row) null else ckd_cross,
+                            // Known dimensions for child sizing
                             known_height: if (consts.is_row) ckd_cross else null,
                             parent_width: consts.inner_w,
                             parent_height: consts.inner_h,
                             avail_width: if (consts.is_row) avail_main_space else cross_avail_for_child,
                             avail_height: if (consts.is_row) cross_avail_for_child else avail_main_space,
                         };
+                        // Clamp the definite cross size by the cross min/max sizes, as
+                        // `determine_flex_base_size` does: an item measured wider than its
+                        // max-width wraps onto fewer lines and under-reports its height.
                         const m_out = compute_child(store, items[k].node, m_in);
                         let inner_m = if (consts.is_row) m_out.size.width else m_out.size.height;
 
@@ -1171,9 +1299,11 @@ fn determineContainerMainSize(
 
                 const diff = content_contribution - margin_sum - items[k].flex_base_size;
                 if (diff > 0.0) {
+                    // let flex_fraction = line_flex_fraction;
                     items[k].content_flex_fraction = diff / f32Max(1.0, items[k].flex_grow);
                 } else if (diff < 0.0) {
                     const scaled_shrink = f32Max(1.0, items[k].flex_shrink) * items[k].inner_flex_base_size;
+                    // We are assuming that diff is 0.0 here and that we haven't accidentally introduced a NaN
                     if (scaled_shrink > 0.0) {
                         items[k].content_flex_fraction = diff / scaled_shrink;
                     } else {
@@ -1185,8 +1315,26 @@ fn determineContainerMainSize(
                 k += 1;
             }
 
+            // Add each item’s flex base size to the product of:
+            //   - its flex grow factor (or scaled flex shrink factor,if the chosen max-content flex fraction was negative)
+            //   - the chosen max-content flex fraction
+            // then clamp that result by the max main size floored by the min main size.
+            //
+            // The flex container’s max-content size is the largest sum of the afore-calculated sizes of all items within a single line.
+            // A wrapping row container is at least as large as its largest item (which matters when another item
+            // has a negative margin). This matches Chrome. Firefox does not apply this floor.
             const floor_by_largest_item = consts.is_wrap && consts.is_row;
             let largest_item_size: f32 = 0.0;
+            // TODO Spec says to scale everything by the line's max flex fraction. But neither Chrome nor firefox implement this
+            // so we don't either. But if we did want to, we'd need this computation here (and to use it below):
+            //
+            // Within each line, find the largest max-content flex fraction among all the flex items.
+            // let line_flex_fraction = line
+            //     .items
+            //     .iter()
+            //     .map(|item| item.content_flex_fraction)
+            //     .max_by(|a, b| a.total_cmp(b))
+            //     .unwrap_or(0.0); // Unwrap case never gets hit because there is always at least one item a line
             let item_main_sum: f32 = 0.0;
             k = s;
             while (k < e) {
@@ -1200,6 +1348,10 @@ fn determineContainerMainSize(
                         flex_contrib = scaled_shrink * ff;
                     }
                 }
+                // Either the min- or max- content size depending on which constraint we are sizing under.
+                // TODO: Optimise by using already computed values where available
+                // A known cross size is transferred through the item's aspect-ratio
+                // and floors the measured content size
                 const item_total = items[k].flex_base_size + flex_contrib + items[k].margin_main_start + items[k].margin_main_end;
                 if (floor_by_largest_item && item_total > largest_item_size) {
                     largest_item_size = item_total;
@@ -1214,6 +1366,7 @@ fn determineContainerMainSize(
         outer_main = main_size + main_inset;
     }
 
+    // let outer_main_size = inner_main_size + constants.padding_border.main_axis_sum(constants.dir);
     const min_floor = f32Max(0.0, main_inset - consts.scrollbar_main);
     return f32Max(min_floor, f32Clamp(outer_main, consts.min_main, consts.max_main));
 }
@@ -1233,10 +1386,16 @@ fn alignFlexItemAlongCrossAxis(
     consts: FlexAlgoConstants
 ): f32 {
     const cross_flex_reversed = consts.is_wrap_reverse != consts.is_cross_rtl;
+    // If align-self uses a "safe" overflow-position keyword and the item would overflow its
+    // line cross size, fall back to logical Start to avoid data loss. See CSS Box Alignment 3
+    // §4.3 <https://www.w3.org/TR/css-align-3/#overflow-values>. Otherwise, drop the safety
+    // field so the match below operates on a bare keyword and stays exhaustive.
     switch (item.align_self) {
         .Start => {
             return if (consts.is_cross_rtl) free_space else 0.0;
         }
+        // Normal is resolved to Stretch, and SelfStart/SelfEnd are resolved to Start/End
+        // against the item's own direction when flex items are generated.
         .End => {
             return if (consts.is_cross_rtl) 0.0 else free_space;
         }
@@ -1253,10 +1412,14 @@ fn alignFlexItemAlongCrossAxis(
             if (consts.is_row) {
                 const item_bl = item.baseline;
                 if (consts.is_wrap_reverse) {
+                    // In a wrap-reverse container the cross axis is flipped, so the baseline-aligned
+                    // group of items is aligned to the cross-start edge, which is the bottom of the line.
                     return line.cross_size - line.max_baseline_to_bottom - item_bl - item.margin_cross_start;
                 }
                 return (line.max_baseline - item_bl) - item.margin_cross_start;
             }
+            // Until we support vertical writing modes, baseline alignment only makes sense if
+            // the constants.direction is row, so we treat it as flex-start alignment in columns.
             const bl_col_rev = consts.is_cross_rtl && !consts.is_wrap;
             if (consts.is_wrap_reverse != bl_col_rev) {
                 return free_space;
@@ -1332,6 +1495,7 @@ fn resolveCrossAxisAutoMargins(
         return item.margin_cross_start;
     }
 
+    // 14. Align all flex items along the cross-axis.
     const align_off = alignFlexItemAlongCrossAxis(item, line, free_space, consts);
     item.offset_cross = align_off;
     return item.margin_cross_start + align_off;
@@ -1417,6 +1581,8 @@ fn layoutFlexAbsoluteChildren(
         return Size<f32>{ width: 0.0, height: 0.0 };
     }
 
+    // Out-of-flow candidates bubbled out of this item's subtree. Anchors are relative to the
+    // container's border box (translated when the item's final layout is computed).
     let candidates: std.ArrayList(OofCandidate) = .empty;
     defer candidates.deinit(store.allocator);
 
@@ -1442,9 +1608,25 @@ fn layoutFlexAbsoluteChildren(
     else
         Line<f32>{ start: cb_x_start, end: cb_x_end };
 
+    // Main-axis static position (justify-content).
+    //
+    // Stretch is an invalid value for justify_content in the flexbox algorithm, so we
+    // treat it as if it wasn't set (and thus we default to FlexStart behaviour).
+    // Normal has already been resolved to FlexStart.
+    //
+    // The `safe` overflow-position keyword is intentionally NOT applied here, even when
+    // the abs-positioned item would overflow the main axis: Chrome does not apply safe
+    // fallback to `justify-content` on absolutely-positioned flex items (only the
+    // cross-axis `align-self` does so). Matching the layout authority over a strict
+    // spec read keeps gentest fixtures green; reconsider if Chromium changes behavior.
+    //
+    // `start`/`end` are writing-mode relative (they flip for RTL but not for
+    // reversed flex-directions), whereas `flex-start`/`flex-end` and the
+    // distributed keywords' fallbacks are flex-relative.
     const jc: JustifyContent = style.justify_content orelse .FlexStart;
     const main_edge = flexOofMainEdge(jc, main_is_rtl, main_axis_flex_start_reversed);
     const main_sp = AxisStaticPosition{
+        // The static-position area in each axis is the container's content box
         area: main_area,
         align_info: AxisStaticAlign{
             keyword: main_edge,
@@ -1457,12 +1639,25 @@ fn layoutFlexAbsoluteChildren(
     while (ci < child_count) {
         const cid = store.nodes[node_id as usize].children[ci];
         const cstyle = store.getStyle(cid);
+        // In-flow item: merge the candidates bubbled out of its subtree
         if (cstyle.display == .None || cstyle.box_generation_mode == .None || !cstyle.position.isOutOfFlow()) {
             ci += 1;
             continue;
         }
+        // Lines are contiguous slices of the items in document order (reversal is applied to
+        // positions, not storage), so walking the lines yields items sorted by `order`
+        // Normal is resolved to Stretch, and SelfStart/SelfEnd are resolved to Start/End
+        // against the item's own direction where `align_self` is read above.
         const resolved_align = resolveAlignSelf(cstyle.align_self, style.align_items, .Stretch);
+        // Cross-axis static position (align-self).
+        //
+        // `start`/`end` (and `baseline`, whose static-position fallback is `start`) are
+        // writing-mode relative: they flip for RTL but not for `wrap-reverse`.
+        // `flex-start`/`flex-end` and the `stretch` fallback are flex-relative.
         const cross_edge = flexOofCrossEdge(resolved_align, cross_is_rtl, cross_axis_flex_start_reversed);
+        // Stretch alignment does not apply to absolutely positioned items
+        // See "Example 3" at https://www.w3.org/TR/css-flexbox-1/#abspos-items
+        // Note: Stretch should be FlexStart not Start when we support both
         const cross_fallback: AxisStaticEdge = if (cross_axis_flex_start_reversed) .End else .Start;
         const cross_sp = AxisStaticPosition{
             area: cross_area,
@@ -1480,6 +1675,7 @@ fn layoutFlexAbsoluteChildren(
 
         candidates.append(store.allocator, OofCandidate{
             node: cid,
+            // The order of the node relative to it's siblings
             order: ci as u32,
             position: cstyle.position,
             static_position: sp,
@@ -1519,22 +1715,39 @@ pub fn computeFlexboxLayout(
     input: LayoutInput,
     compute_child: fn (store: *TaffyStore, node: NodeId, input: LayoutInput) LayoutOutput
 ): LayoutOutput {
+    // Re-resolve percentage gaps
     const style = store.getStyle(node_id);
+    // Whether the used cross size of the item is the cross size of its flex line: it has a cross size of
+    // `stretch`, or of `auto` with `align-self: stretch`, and neither of its cross-axis margins is `auto`.
+    // The direction of the current segment being laid out
     const is_row = style.flex_direction.isRow();
+    // The layout direction of the current segment being laid out
     const is_rtl = style.direction == .Rtl;
     const is_main_rtl = is_row && is_rtl;
+    // Is this segment a column
     const is_cross_rtl = (!is_row) && is_rtl;
     const is_reverse = if (is_main_rtl) (!style.flex_direction.isReverse()) else style.flex_direction.isReverse();
     const is_wrap = style.flex_wrap.isMultiLine();
     const is_wrap_reverse = style.flex_wrap.isReverse();
     const is_balance = style.flex_wrap.isBalance();
+    // If the flex container is single-line, then clamp the line’s cross-size to be within the container’s computed min and max cross sizes.
+    // Note that if CSS 2.1’s definition of min/max-width/height applied more generally, this behavior would fall out automatically.
     const min_line_count: usize = if (is_wrap && style.flex_line_count > 1) (style.flex_line_count as usize) else 1;
 
     const padding = resolveRectLp(style.padding, input.parent_width);
     const border = resolveRectLp(style.border, input.parent_width);
+    // The margin of this item
+    // Whether each margin is an auto margin or not
     const margin = resolveRectLpa(style.margin, input.parent_width);
+    // The padding of this item
+    // The border of this section
+    // The space between the content box and the border box.
+    // This consists of padding + border + scrollbar_gutter.
+    // The border and scrollbar gutters surrounding the padding box.
     const pb_w = rectHorizontalSum(padding) + rectHorizontalSum(border);
+    // The resolved padding used for scrollable overflow contributions.
     const pb_h = rectVerticalSum(padding) + rectVerticalSum(border);
+    // The size reserved for scrollbar gutters in each axis
     const scrollbar = resolveScrollbarGutter(style);
     const inset_w = pb_w + scrollbar.width;
     const inset_h = pb_h + scrollbar.height;
@@ -1542,11 +1755,22 @@ pub fn computeFlexboxLayout(
     const inset_cross = if (is_row) inset_h else inset_w;
 
     let exp_s = Size<f32?>{ width: null, height: null };
+    // The minimum allowable size of this item
     let min_s = Size<f32?>{ width: null, height: null };
     let max_s = Size<f32?>{ width: null, height: null };
     let aspect_ratio: f32? = null;
+    // For some reason this particular usage of max_width is an exception to the rule that max_width's transfer
+    // using the aspect_ratio (if set). Both Chrome and Firefox agree on this. And reading the spec, it seems like
+    // a reasonable interpretation. Although it seems to me that the spec *should* apply aspect_ratio here.
+    // Percentage padding and border resolve against the container's inline size
+    // (its width) on all four sides, not against its height for the top/bottom sides
     if (input.sizing_mode == .InherentSize) {
+        // Available space for child sizing (excluding the child's margins)
+        // Min/max sizes transferred through the aspect ratio are taken into account here
+        // https://github.com/w3c/csswg-drafts/issues/10997
         aspect_ratio = style.aspect_ratio;
+        // The raw size style of this item. Used to detect and resolve sizing
+        // keywords (`min-content`, `max-content`, `fit-content`, `fit-content(...)`, and `stretch`)
         exp_s = resolveNodeExplicitSize(style, input.parent_width, input.parent_height, pb_w, pb_h);
         min_s = resolveNodeMinSize(style, input.parent_width, input.parent_height, pb_w, pb_h);
         max_s = resolveNodeMaxSize(style, input.parent_width, input.parent_height, pb_w, pb_h);
@@ -1605,6 +1829,9 @@ pub fn computeFlexboxLayout(
 
     const gap_w = style.gap.width.resolveOrZero(inner_w);
     const gap_h = style.gap.height.resolveOrZero(inner_h);
+    // Only compute baselines for flex rows because we only support baseline alignment in the cross axis
+    // where that axis is also the inline axis
+    // TODO: this may need revisiting if/when we support vertical writing modes
     const main_gap = if (is_row) gap_w else gap_h;
     const cross_gap = if (is_row) gap_h else gap_w;
 
@@ -1617,9 +1844,26 @@ pub fn computeFlexboxLayout(
         is_wrap: is_wrap,
         is_wrap_reverse: is_wrap_reverse,
         is_balance: is_balance,
+        // The requested minimum number of lines (`flex-line-count`). `Some` for every
+        // multi-line container, `None` for `nowrap`.
         min_line_count: min_line_count,
+        // The border-box size of the node being laid out (if known)
+        // Normalize the definiteness flags: they only apply to dimensions which were passed in as known
+        // by the parent. Dimensions resolved from the node's own style are always definite.
+        // Percentage sizes of items resolve against the container's inner size, but only if that size
+        // is definite. A known main size which is derived from the container's own content is treated
+        // as indefinite here.
         known_main_size_is_definite: known_main_outer != null || avail_main_space.isDefinite(),
         has_definite_main_size: known_main_outer != null,
+        // 9.4. Cross Size Determination
+        // 7. Determine the hypothetical cross size of each item.
+        // The cross size of a stretched item is definite if the container has a definite
+        // cross size (https://www.w3.org/TR/css-flexbox-1/#definite-sizes)
+        // D. Otherwise, if the used flex basis is content or depends on its
+        //    available space, the available main size is infinite, and the flex item’s
+        //    inline axis is parallel to the main axis, lay the item out using the rules
+        //    for a box in an orthogonal flow [CSS3-WRITING-MODES]. The flex base size
+        //    is the item’s max-content main size.
         has_definite_cross_size: known_cross_outer != null,
         cross_axis_available_space_is_definite: known_cross_outer != null || avail_cross_space.isDefinite(),
         inset_w: inset_w,
@@ -1643,8 +1887,13 @@ pub fn computeFlexboxLayout(
         avail_inner_h: avail_inner_h,
     };
 
+    // A container with no children has no flex items or lines, so its size follows directly
+    // from its own style and the available space.
+    // Allocate once, for the child count, when the first item is generated (some children may not generate one)
+    // Calculate the base lines of the children.
     const child_count = store.nodes[node_id as usize].children_len;
     if (child_count == 0) {
+        // Define some general constants we will need for the remainder of the algorithm.
         return computeEmptyContainerLayout(
             store,
             node_id,
@@ -1696,6 +1945,9 @@ pub fn computeFlexboxLayout(
     //   Furthermore, the sizing calculations that floor the content box size at zero when applying box-sizing are also ignored.
     //   (For example, an item with a specified size of zero, positive padding, and box-sizing: border-box will have an outer flex base size of zero—and hence a negative inner flex base size.)
     // Also performs 9.2 Line Length Determination (generate_anonymous_flex_items + determine_available_space).
+    // 9. Flex Layout Algorithm
+    // 9.2. Line Length Determination
+    // Calculates the layout for a flex-item
     let items = store.allocator.alloc(FlexItem, child_count) catch return LayoutOutput.fromSize(inset_w, inset_h);
     defer store.allocator.free(items);
     let item_count: usize = 0;
@@ -1723,6 +1975,8 @@ pub fn computeFlexboxLayout(
         const cpb_h = rectVerticalSum(cpad) + rectVerticalSum(cborder);
 
         const cexp = resolveNodeExplicitSize(cstyle, inner_w, inner_h, cpb_w, cpb_h);
+        // The item's min_size style
+        // The content-box size of the node being laid out (if known)
         const cmin = resolveNodeMinSize(cstyle, inner_w, inner_h, cpb_w, cpb_h);
         const cmax = resolveNodeMaxSize(cstyle, inner_w, inner_h, cpb_w, cpb_h);
 
@@ -1740,10 +1994,20 @@ pub fn computeFlexboxLayout(
         item.contain = cstyle.contain;
         item.is_replaced = cstyle.isReplaced();
         item.is_compressible_replaced = cstyle.isCompressibleReplaced();
+        // The width of the scrollbars (if it has any)
+        // TODO if/when vertical writing modes are supported
+        // If the item has an aspect ratio and a definite cross size then the flex base size
+        // is calculated by transferring that cross size through the aspect ratio (case B
+        // above), and is therefore definite.
         item.size_cross_is_auto = if (is_row) cstyle.size.height.isAuto() else cstyle.size.width.isAuto();
         item.aspect_ratio = cstyle.aspect_ratio;
         item.flex_grow = f32Max(0.0, cstyle.flex_grow);
         item.flex_shrink = f32Max(0.0, cstyle.flex_shrink);
+        // The align_items property of this node
+        // Resolve the `normal` alignment keyword, which behaves as `stretch` for flex items.
+        // <https://www.w3.org/TR/css-align-3/#align-flex>
+        // `normal` behaves as `stretch` for flex items. This is resolved once here so that
+        // items with an `align_self` of `None`, which defer to this value, are also resolved.
         item.align_self = resolveAlignSelf(cstyle.align_self, style.align_items, .Stretch);
 
         if (is_row) {
@@ -1826,6 +2090,24 @@ pub fn computeFlexboxLayout(
         }
 
         // Determine flex base size: flex_basis -> main-axis size -> aspect_ratio from definite cross -> intrinsic measurement
+        // The border of this item
+        // The default size of this item
+        // The default size of this item, minus padding and border
+        // The size that the item's size styles exclude: padding + border for `box-sizing: content-box`, otherwise zero
+        // A flex basis of `content` indicates an automatic size based on the item's
+        // content: the item is measured (ignoring its main size property) under the
+        // default constraint below
+        // A main size that is a sizing keyword either resolves to an exact size or
+        // determines the available space constraint the item is measured under
+        // Floor flex-basis by the padding_border_sum (floors inner_flex_basis at zero)
+        // This seems to be in violation of the spec which explicitly states that the content box should not be floored at zero
+        // (like it usually is) when calculating the flex-basis. But including this matches both Chrome and Firefox's behaviour.
+        //
+        // TODO: resolve spec violation
+        // Spec: https://www.w3.org/TR/css-flexbox-1/#intrinsic-item-contributions
+        // Spec: https://www.w3.org/TR/css-flexbox-1/#change-2016-max-contribution
+        // The hypothetical main size is the item’s flex base size clamped according to its
+        // used min and max main sizes (and flooring the content box size at zero).
         let base_opt = resolveDimBorderBox(cstyle.flex_basis, inner_main, item.pb_main, cstyle.box_sizing);
         if (base_opt == null) {
             base_opt = item.explicit_main;
@@ -1835,6 +2117,8 @@ pub fn computeFlexboxLayout(
                 if (ar > 0.0) {
                     let definite_cross = item.explicit_cross;
                     // Single-line stretch with definite container cross size gives definite cross for aspect-ratio
+                    // If the flex container is single-line and has a definite cross size,
+                    // the cross size of the flex line is the flex container’s inner cross size.
                     if (definite_cross == null && !is_wrap && item.align_self == .Stretch
                         && !item.margin_cross_start_auto && !item.margin_cross_end_auto)
                     {
@@ -1853,6 +2137,7 @@ pub fn computeFlexboxLayout(
         let cross_avail_space = AvailableSpace.maxContent();
         if (is_row) {
             if (ah := avail_inner_h) {
+                // The available space passed to the child excludes the child's margins
                 cross_avail_space = AvailableSpace.definite(f32Max(0.0, ah - item.margin_cross_start - item.margin_cross_end));
             }
         } else {
@@ -1863,13 +2148,28 @@ pub fn computeFlexboxLayout(
 
         if (bv := base_opt) {
             item.flex_base_size = f32Max(item.pb_main, bv);
+            // A flex basis that is a sizing keyword (min-content, max-content, fit-content,
+            // fit-content(...), stretch) is used in place of the main size property: `stretch`
+            // resolves to an exact (definite) size while the other keywords determine the
+            // available space constraint the item is measured under. A keyword that cannot be
+            // resolved in the current context behaves as `content`.
+            // C. If the used flex basis is content or depends on its available space,
+            //    and the flex container is being sized under a min-content or max-content
+            //    constraint (e.g. when performing automatic table layout [CSS21]),
+            //    size the item under that constraint. The flex base size is the item’s
+            //    resulting main size.
             item.flex_basis_is_definite = true;
         } else {
             const main_avail_for_base = if (is_row)
                 (if (input.avail_width.isMinContent()) AvailableSpace.minContent() else AvailableSpace.maxContent())
             else
                 (if (input.avail_height.isMinContent()) AvailableSpace.minContent() else AvailableSpace.maxContent());
+            // Compute a preliminary size for an item
             const minput = LayoutInput{
+                // Short-circuit layout if the container's size is fully determined by the container's size and the run mode
+                // is ComputeSize (and thus the container's size is all that we're interested in)
+                // Short-circuit layout if the container's size is fully determined by the container's size and the run mode
+                // is ComputeSize (and thus the container's size is all that we're interested in)
                 run_mode: .ComputeSize,
                 sizing_mode: .ContentSize,
                 known_width: if (is_row) null else item.explicit_cross,
@@ -1877,6 +2177,8 @@ pub fn computeFlexboxLayout(
                 parent_width: inner_w,
                 parent_height: inner_h,
                 avail_width: if (is_row) main_avail_for_base else cross_avail_space,
+                // Calculate child baselines. This function is internally smart and only computes child baselines
+                // if they are necessary.
                 avail_height: if (is_row) cross_avail_space else main_avail_for_base,
             };
             const mout = compute_child(store, cid, minput);
@@ -1885,6 +2187,8 @@ pub fn computeFlexboxLayout(
         item.inner_flex_base_size = f32Max(0.0, item.flex_base_size - item.pb_main);
 
         // CSS Flexbox §4.5: Automatic Minimum Size of Flex Items (when min-size is auto & overflow == Visible)
+        // 4.5. Automatic Minimum Size of Flex Items
+        // https://www.w3.org/TR/css-flexbox-1/#min-size-auto
         if (explicit_min := item.min_main) {
             item.resolved_min_main = f32Max(item.pb_main, explicit_min);
         } else if (item.overflow_main != .Visible || item.is_compressible_replaced) {
@@ -1904,9 +2208,18 @@ pub fn computeFlexboxLayout(
                     parent_width: if (is_row) null else inner_w,
                     parent_height: if (is_row) inner_h else null,
                     avail_width: if (is_row) AvailableSpace.minContent() else cross_avail_space,
+                    // This is covered by the implementation of E below, which passes the available_space constraint
+                    // through to the child size computation. It may need a separate implementation if/when D is implemented.
+                    // Map AvailableSpace::Definite to AvailableSpace::MaxContent
                     avail_height: if (is_row) cross_avail_space else AvailableSpace.minContent(),
                 };
                 const mc_out = compute_child(store, cid, mc_input);
+                // Note that it is important that the `parent_size` parameter in the main axis is not set for this
+                // function call as it used for resolving percentages, and percentage size in an axis should not contribute
+                // to a min-content contribution in that same axis. However the `parent_size` and `available_space` *should*
+                // be set to their usual values in the cross axis so that wrapping content can wrap correctly.
+                //
+                // See https://drafts.csswg.org/css-sizing-3/#min-percentage-contribution
                 min_content_main = if (is_row) mc_out.size.width else mc_out.size.height;
             }
             let auto_min = min_content_main;
@@ -1916,8 +2229,13 @@ pub fn computeFlexboxLayout(
             if (tmax := transferred_max_main) {
                 auto_min = f32Min(auto_min, tmax);
             }
+            // Sizes transferred through the aspect ratio clamp the hypothetical cross size
+            // https://github.com/w3c/csswg-drafts/issues/10997
             if (ar := item.aspect_ratio) {
                 if (ar > 0.0 && item.explicit_main == null) {
+                    // Clamp the definite cross size by the cross min/max sizes so that sizes
+                    // transferred through an intrinsic aspect ratio (e.g. for replaced elements)
+                    // are based on the used cross size.
                     if (ec := item.explicit_cross) {
                         const clamped_ec = f32Max(item.pb_cross, f32Clamp(ec, item.min_cross, item.max_cross));
                         const transferred_spec = deriveMainFromCrossRatio(clamped_ec, is_row, ar, item.pb_main, item.pb_cross, item.box_sizing);
@@ -1933,6 +2251,10 @@ pub fn computeFlexboxLayout(
         if (tmin := transferred_min_main) {
             hyp_min = f32Max(hyp_min, tmin);
         }
+        // 3. Determine the flex base size and hypothetical main size of each item.
+        // Sizes transferred through the aspect ratio clamp the hypothetical main size,
+        // but do not participate in resolving flexible lengths or clamping the final size.
+        // https://github.com/w3c/csswg-drafts/issues/10997
         item.hypothetical_main_size = f32Max(item.pb_main, f32Clamp(item.flex_base_size, hyp_min, transferred_max_main));
         item.target_main_size = item.hypothetical_main_size;
         items[item_count] = item;
@@ -1941,6 +2263,7 @@ pub fn computeFlexboxLayout(
     }
 
     if (item_count == 0) {
+        // Compute constants that can be reused during the flexbox algorithm.
         return computeEmptyContainerLayout(
             store,
             node_id,
@@ -1981,11 +2304,24 @@ pub fn computeFlexboxLayout(
     //       Repeat until all flex items have been collected into flex lines.
     //
     //       **Note that the "collect as many" line will collect zero-sized flex items onto the end of the previous line even if the last non-zero item exactly "filled up" the line**.
+    // Calculate the cross size of each flex line.
+    //
+    // # [9.4. Cross Size Determination](https://www.w3.org/TR/css-flexbox-1/#cross-sizing)
+    //
+    // - [**Calculate the cross size of each flex line**](https://www.w3.org/TR/css-flexbox-1/#algo-cross-line).
+    // Keep out-of-flow candidates from the item's subtree, translating anchors from
+    // item-relative to container-relative coordinates
+    // Calculates the layout line
+    // Do a final layout pass and collect the resulting layouts.
     let lines = store.allocator.alloc(FlexLine, item_count) catch return LayoutOutput.fromSize(inset_w, inset_h);
     defer store.allocator.free(lines);
     let line_count: usize = 0;
 
     if (consts.is_balance) {
+        // 4. Determine the main size of the flex container
+        // This has already been done as part of compute_constants. The inner size is exposed as constants.node_inner_size.
+        // 9.3. Main Size Determination
+        // 5. Collect flex items into flex lines.
         line_count = collectBalancedFlexLines(
             store.allocator,
             consts,
@@ -2004,13 +2340,62 @@ pub fn computeFlexboxLayout(
     }
 
     // 2b. Determine container main size via CSS Flexbox §9.9.1 intrinsic sizing when main size is indefinite
+    // 9.1. Initial Setup
+    // Generate anonymous flex items.
+    //
+    // # [9.1. Initial Setup](https://www.w3.org/TR/css-flexbox-1/#box-manip)
+    //
+    // - [**Generate anonymous flex items**](https://www.w3.org/TR/css-flexbox-1/#algo-anon-box) as described in [§4 Flex Items](https://www.w3.org/TR/css-flexbox-1/#flex-items).
     let determined_outer_main: f32? = null;
+    // Balanced line breaking for `flex-wrap: balance`.
+    //
+    // Implements the balancing algorithm from the CSS Flexbox Level 2 draft
+    // (<https://drafts.csswg.org/css-flexbox-2/#balancing>). Items are divided into exactly
+    // `line_count` contiguous sequences (lines), where `line_count` is the number of lines that
+    // greedy line breaking would produce (with item sizes floored at zero), raised to the minimum
+    // flex line count (`flex-line-count`, clamped to the number of items), such that:
+    //
+    // - every line holds at least one item;
+    // - no line's size exceeds the container's inner main size, unless the line holds a single
+    //   (overflowing) item;
+    // - a zero-sized item is assigned to the end of the preceding line rather than the beginning
+    //   of a line, unless no valid division can glue it there: because extending the preceding
+    //   line through the item would make it exceed the container's inner main size (which covers
+    //   a preceding single overflowing item), or because gluing leaves the remaining lines
+    //   without a valid division of the remaining items;
+    // - calling the difference between a line's size and the container's inner main size the
+    //   line's *error*, the sum of the squared errors of all lines is minimized;
+    // - ties are broken by assigning the most items to the first line, then the most items to the
+    //   second line, and so on.
+    //
+    // Because every division has the same line count, total item size, and total gap size,
+    // minimizing the sum of squared errors is equivalent to minimizing the sum of squared *line
+    // sizes*, which is what is actually computed: it needs no target size, so an indefinite
+    // (infinite) container size needs no special handling — no line overflows, and the
+    // minimization equalizes the line sizes. All arithmetic uses `f64`: finite `f32` sizes
+    // convert exactly, and the squares and sums involved are far from `f64`'s limits, so
+    // equally-balanced divisions compare equal and are resolved by the tie-break rather than by
+    // rounding noise.
+    //
+    // The minimization is a dynamic program over (line count, first item of suffix) accelerated
+    // with the divide-and-conquer optimization, running in `O(line_count * item_count *
+    // log(item_count))` time; the naive `O(line_count * item_count²)` dynamic program is kept as
+    // a test oracle.
     if (inner_main == null && (avail_main_space.isMinContent() || avail_main_space.isMaxContent() || consts.is_balance)) {
+        // The slice of items to iterate over during computation of this line
+        // 1. Generate anonymous flex items as described in §4 Flex Items.
         let items_slice: []FlexItem = items[0..item_count];
+        // If container size is undefined, determine the container's main size
+        // and then re-resolve gaps based on newly determined size
+        // Sets constants.container_size and constants.outer_container_size
         determined_outer_main = determineContainerMainSize(
             store,
             consts,
             avail_main_space,
+            // When a multi-line container requests a minimum number of lines (`flex-line-count`),
+            // definite cross-axis available space for measuring items is divided between the requested
+            // number of lines (after subtracting the cross-axis gaps between them).
+            // See <https://github.com/w3c/csswg-drafts/issues/13414>
             avail_cross_space,
             items_slice,
             lines[0..line_count],
@@ -2079,6 +2464,11 @@ pub fn computeFlexboxLayout(
                     items[k].target_main_size = items[k].hypothetical_main_size;
                     initial_used += items[k].target_main_size;
                 } else if (growing) {
+                    // 1. Determine the used flex factor. Sum the outer hypothetical main sizes of all
+                    //    items on the line. If the sum is less than the flex container’s inner main size,
+                    //    use the flex grow factor for the rest of this algorithm; otherwise, use the
+                    //    flex shrink factor.
+                    // 4. Loop
                     if (items[k].flex_grow <= 0.0 || items[k].flex_base_size > items[k].hypothetical_main_size) {
                         items[k].frozen = true;
                         items[k].target_main_size = items[k].hypothetical_main_size;
@@ -2128,8 +2518,15 @@ pub fn computeFlexboxLayout(
                         break;
                     }
 
+                    // 9.5. Main-Axis Alignment
+                    // b. Calculate the remaining free space as for initial free space, above.
+                    //    If the sum of the unfrozen flex items’ flex factors is less than one,
+                    //    multiply the initial free space by this sum. If the magnitude of this
+                    //    value is less than the magnitude of the remaining free space, use this
+                    //    as the remaining free space.
                     let remaining_free = container_main - used_main;
                     if (sum_flex_factors < 1.0) {
+                        // 12. Distribute any remaining free space.
                         const scaled_init = initial_free_space * sum_flex_factors;
                         if (growing && scaled_init < remaining_free) {
                             remaining_free = scaled_init;
@@ -2141,8 +2538,30 @@ pub fn computeFlexboxLayout(
                     let total_violation: f32 = 0.0;
                     k = start_i;
                     while (k < end_i) {
+                        // a. Check for flexible items. If all the flex items on the line are frozen,
+                        //    free space has been distributed; exit this loop.
+                        //    The space used by the items and the sums of the unfrozen items' flex factors
+                        //    (both needed for step b) are computed in the same pass.
                         if (!items[k].frozen) {
                             let raw_target = items[k].flex_base_size;
+                            // c. Distribute free space proportional to the flex factors.
+                            //    - If the remaining free space is zero
+                            //        Do Nothing
+                            //    - If using the flex grow factor
+                            //        Find the ratio of the item’s flex grow factor to the sum of the
+                            //        flex grow factors of all unfrozen items on the line. Set the item’s
+                            //        target main size to its flex base size plus a fraction of the remaining
+                            //        free space proportional to the ratio.
+                            //    - If using the flex shrink factor
+                            //        For every unfrozen item on the line, multiply its flex shrink factor by
+                            //        its inner flex base size, and note this as its scaled flex shrink factor.
+                            //        Find the ratio of the item’s scaled flex shrink factor to the sum of the
+                            //        scaled flex shrink factors of all unfrozen items on the line. Set the item’s
+                            //        target main size to its flex base size minus a fraction of the absolute value
+                            //        of the remaining free space proportional to the ratio. Note this may result
+                            //        in a negative inner main size; it will be corrected in the next step.
+                            //    - Otherwise
+                            //        Do Nothing
                             if (growing && remaining_free > 0.0 && sum_flex_factors > 0.0) {
                                 raw_target = items[k].flex_base_size + remaining_free * (items[k].flex_grow / sum_flex_factors);
                             } else if (!growing && remaining_free < 0.0 && sum_scaled_shrink > 0.0) {
@@ -2151,6 +2570,10 @@ pub fn computeFlexboxLayout(
                             }
                             const clamped = f32Max(
                                 items[k].pb_main,
+                                // d. Fix min/max violations. Clamp each non-frozen item’s target main size by its
+                                //    used min and max main sizes and floor its content-box size at zero. If the
+                                //    item’s target main size was made smaller by this, it’s a max violation.
+                                //    If the item’s target main size was made larger by this, it’s a min violation.
                                 f32Clamp(raw_target, items[k].resolved_min_main, items[k].max_main)
                             );
                             items[k].target_main_size = clamped;
@@ -2173,6 +2596,14 @@ pub fn computeFlexboxLayout(
                     let froze_any = false;
                     k = start_i;
                     while (k < end_i) {
+                        // e. Freeze over-flexed items. The total violation is the sum of the adjustments
+                        //    from the previous step ∑(clamped size - unclamped size). If the total violation is:
+                        //    - Zero
+                        //        Freeze all items.
+                        //    - Positive
+                        //        Freeze all the items with min violations.
+                        //    - Negative
+                        //        Freeze all the items with max violations.
                         if (!items[k].frozen) {
                             if ((total_violation > 0.0 && items[k].violation > 0.0) || (total_violation < 0.0 && items[k].violation < 0.0)) {
                                 items[k].frozen = true;
@@ -2196,6 +2627,9 @@ pub fn computeFlexboxLayout(
         }
 
         // Compute final line main size
+        // 3. Calculate initial free space. Sum the outer sizes of all items on the line,
+        //    and subtract this from the flex container’s inner main size. For frozen items,
+        //    use their outer target main size; for other items, use their outer flex base size.
         let line_used: f32 = total_gaps;
         k = start_i;
         while (k < end_i) {
@@ -2230,10 +2664,14 @@ pub fn computeFlexboxLayout(
         while (k < end_i) {
             let cross_sz: f32 = 0.0;
             let measured_baseline: f32? = null;
+            // Returns true if the item participates in baseline alignment: it has `align-self: baseline`
+            // and neither of its cross-axis margins are `auto`.
+            // See <https://www.w3.org/TR/css-flexbox-1/#baseline-participation>
             const participates_baseline = is_row
                 && items[k].align_self == .Baseline
                 && !items[k].margin_cross_start_auto
                 && !items[k].margin_cross_end_auto;
+            // Only calculate baselines for children participating in baseline alignment
             const needs_baseline_probe = participates_baseline
                 || (li == 0 && k == start_i && store.nodes[items[k].node as usize].children_len > 0);
             if (ec := items[k].explicit_cross) {
@@ -2281,19 +2719,45 @@ pub fn computeFlexboxLayout(
                     }
                 }
             } else {
+                // E. Otherwise, size the item into the available space using its used flex basis
+                //    in place of its main size, treating a value of content as max-content.
+                //    If a cross size is needed to determine the main size (e.g. when the
+                //    flex item’s main size is in its block axis) and the flex item’s cross size
+                //    is auto and not definite, in this calculation use fit-content as the
+                //    flex item’s cross size. The flex base size is the item’s resulting main size.
                 let c_aw = AvailableSpace.maxContent();
                 if (is_row) {
+                    // 2. Determine the available main and cross space for the flex items
+                    // The available space passed to the child excludes the child's margins
                     c_aw = AvailableSpace.definite(items[k].target_main_size);
                 } else if (aw := avail_inner_w) {
                     c_aw = AvailableSpace.definite(f32Max(0.0, aw - items[k].margin_cross_start - items[k].margin_cross_end));
                 }
+                // Determine the available main and cross space for the flex items.
+                //
+                // # [9.2. Line Length Determination](https://www.w3.org/TR/css-flexbox-1/#line-sizing)
+                //
+                // - [**Determine the available main and cross space for the flex items**](https://www.w3.org/TR/css-flexbox-1/#algo-available).
+                //
+                // For each dimension, if that dimension of the flex container’s content box is a definite size, use that;
+                // if that dimension of the flex container is being sized under a min or max-content constraint, the available space in that dimension is that constraint;
+                // otherwise, subtract the flex container’s margin, border, and padding from the space available to the flex container in that dimension and use that value.
+                // **This might result in an infinite value**.
+                //
+                // Note: the flex container's margins have already been subtracted from `outer_available_space` by its parent.
                 let c_ah = AvailableSpace.maxContent();
                 if (!is_row) {
                     c_ah = AvailableSpace.definite(items[k].target_main_size);
                 } else if (ah := avail_inner_h) {
+                    // If both min and max in a given axis are set and max <= min then this determines the size in that axis
+                    // The size of the container should be floored by the padding and border
+                    // Note: min/max/preferred size styles have already been applied to known_dimensions in the `compute` function above
+                    // Clamp available space by min- and max- size
                     c_ah = AvailableSpace.definite(f32Max(0.0, ah - items[k].margin_cross_start - items[k].margin_cross_end));
                 }
                 const cinput = LayoutInput{
+                    // If only the container's main size has been requested then we are done, as nothing below changes it. This
+                    // avoids measuring the cross size of every item.
                     run_mode: .ComputeSize,
                     known_width: if (is_row) items[k].target_main_size else null,
                     known_height: if (is_row) null else items[k].target_main_size,
@@ -2308,6 +2772,8 @@ pub fn computeFlexboxLayout(
                 measured_baseline = cout.first_baseline_y;
             }
             items[k].target_cross_size = cross_sz;
+            // The size that this item wants to be
+            // The size that this item wants to be, plus any padding and border
             const item_h_for_bl = if (is_row) cross_sz else items[k].target_main_size;
             const item_bl = flexChildFirstBaseline(measured_baseline, item_h_for_bl, items[k].overflow_y);
             items[k].baseline = item_bl;
@@ -2378,9 +2844,13 @@ pub fn computeFlexboxLayout(
 
     const container_inner_w = f32Max(0.0, final_w - inset_w);
     const container_inner_h = f32Max(0.0, final_h - inset_h);
+    // The size of the internal container
     const container_inner_main = if (is_row) container_inner_w else container_inner_h;
+    // 15. Determine the flex container’s used cross size.
     const container_inner_cross = if (is_row) container_inner_h else container_inner_w;
 
+    // We have the container size.
+    // If our caller does not care about performing layout we are done now.
     if (input.run_mode == .ComputeSize) {
         // Propagate first baseline even during ComputeSize so outer baseline alignment works accurately
         let est_bl: f32? = null;
@@ -2388,6 +2858,16 @@ pub fn computeFlexboxLayout(
             if (is_row) {
                 const first_line_idx: usize = if (is_wrap_reverse && line_count > 0) (line_count - 1) else 0;
                 if (lines[first_line_idx].has_baseline) {
+                    // If a flex line has one or zero items participating in baseline alignment then baseline alignment is a no-op so we skip
+                    // Otherwise, for each flex line:
+                    //
+                    //    1. Collect all the flex items whose inline-axis is parallel to the main-axis, whose
+                    //       align-self is baseline, and whose cross-axis margins are both non-auto. Find the
+                    //       largest of the distances between each item’s baseline and its hypothetical outer
+                    //       cross-start edge, and the largest of the distances between each item’s baseline
+                    //       and its hypothetical outer cross-end edge, and sum these two values.
+                    //    2. Among all the items not collected by the previous step, find the largest
+                    //       outer hypothetical cross size.
                     est_bl = border.top + padding.top + lines[first_line_idx].max_baseline;
                 } else {
                     const fi = lines[first_line_idx].start_idx;
@@ -2410,6 +2890,18 @@ pub fn computeFlexboxLayout(
     // # [9.6. Cross-Axis Alignment](https://www.w3.org/TR/css-flexbox-1/#cross-alignment)
     //
     // - [**Align all flex lines**](https://www.w3.org/TR/css-flexbox-1/#algo-line-align) per `align-content`.
+    // The align_content property of this node
+    // 9. Handle 'align-content: stretch'.
+    // `normal` behaves as `stretch` for flex containers. In the main axis `stretch` behaves as
+    // `flex-start`, so a `normal` justify-content is resolved straight to `flex-start`.
+    // <https://www.w3.org/TR/css-align-3/#distribution-flex>
+    // Handle 'align-content: stretch'.
+    //
+    // # [9.4. Cross Size Determination](https://www.w3.org/TR/css-flexbox-1/#cross-sizing)
+    //
+    // - [**Handle 'align-content: stretch'**](https://www.w3.org/TR/css-flexbox-1/#algo-line-stretch). If the flex container has a definite cross size, align-content is stretch,
+    //   and the sum of the flex lines' cross sizes is less than the flex container’s inner cross size,
+    //   increase the cross size of each flex line by equal amounts such that the sum of their cross sizes exactly equals the flex container’s inner cross size.
     const ac: AlignContent = style.align_content orelse .Stretch;
     const free_cross_lines = container_inner_cross - total_lines_cross;
     if (ac == .Stretch && free_cross_lines > 0.0 && line_count > 0) {
@@ -2464,6 +2956,7 @@ pub fn computeFlexboxLayout(
             switch (ac) {
                 .Start, .Stretch => cross_cursor = if (is_cross_rtl) free_cross_lines else 0.0,
                 .End => cross_cursor = if (is_cross_rtl) 0.0 else free_cross_lines,
+                // The auto margins have absorbed all of the free space, leaving none for `justify-content`
                 .FlexStart, .SpaceBetween => cross_cursor = if (cross_flex_reversed) free_cross_lines else 0.0,
                 .FlexEnd => cross_cursor = if (cross_flex_reversed) 0.0 else free_cross_lines,
                 .Center, .SpaceAround, .SpaceEvenly => cross_cursor = free_cross_lines * 0.5,
@@ -2473,8 +2966,25 @@ pub fn computeFlexboxLayout(
 
     li = 0;
     while (li < line_count) {
+        //    3. The used cross-size of the flex line is the largest of the numbers found in the
+        //       previous two steps and zero.
         const target_li = if (cross_flex_reversed) (line_count - 1 - li) else li;
         lines[target_li].cross_offset = cross_cursor;
+        // The gap of this section
+        // 8. Calculate the cross size of each flex line.
+        // 10. Collapse visibility:collapse items. If any flex items have visibility: collapse,
+        //     note the cross size of the line they’re in as the item’s strut size, and restart
+        //     layout from the beginning.
+        //
+        //     In this second layout round, when collecting items into lines, treat the collapsed
+        //     items as having zero main size. For the rest of the algorithm following that step,
+        //     ignore the collapsed items entirely (as if they were display:none) except that after
+        //     calculating the cross size of the lines, if any line’s cross size is less than the
+        //     largest strut size among all the collapsed items in the line, set its cross size to
+        //     that strut size.
+        //
+        //     Skip this step in the second layout round.
+        // TODO implement once (if ever) we support visibility:collapse
         cross_cursor += lines[target_li].cross_size + cross_gap + extra_line_gap;
         li += 1;
     }
@@ -2493,6 +3003,7 @@ pub fn computeFlexboxLayout(
     //   **Note that this step does not affect the main size of the flex item, even if it has an intrinsic aspect ratio**.
     const main_start_pad = if (is_row) (border.left + padding.left) else (border.top + padding.top);
     const cross_start_pad = if (is_row) (border.top + padding.top) else (border.left + padding.left);
+    // The justify_content property of this node
     const jc: JustifyContent = style.justify_content orelse .FlexStart;
     let first_baseline_y: f32? = null;
     let found_explicit_baseline = false;
@@ -2505,6 +3016,7 @@ pub fn computeFlexboxLayout(
         const end_i = lines[li].end_idx;
         const n: usize = end_i - start_i;
         const line_cross = lines[li].cross_size;
+        // The relative offset of the cross-axis
         const line_cross_off = lines[li].cross_offset;
 
         const n_gap_cnt: usize = if (n > 1) n - 1 else 0;
@@ -2624,6 +3136,10 @@ pub fn computeFlexboxLayout(
         let step_idx: usize = 0;
         while (step_idx < n) {
             const item_idx = if (is_reverse) (end_i - 1 - step_idx) else (start_i + step_idx);
+            // A cross size that is a sizing keyword (min-content, max-content, fit-content,
+            // fit-content(...)) determines the available space constraint the item is measured under.
+            // The `stretch` keyword is not resolved here: it stretches to the flex line, which is
+            // handled in `determine_used_cross_size`
             let item_cross = items[item_idx].target_cross_size;
             if (items[item_idx].align_self == .Stretch
                 && items[item_idx].explicit_cross == null
@@ -2639,7 +3155,29 @@ pub fn computeFlexboxLayout(
                 item_cross = f32Max(items[item_idx].pb_cross, f32Clamp(stretched, items[item_idx].min_cross, items[item_idx].max_cross));
             }
 
+            // Known dimensions for child sizing
             const final_w_child = if (is_row) items[item_idx].target_main_size else item_cross;
+            // The size of the virtual container containing the flex items.
+            // Parent size for child sizing
+            // Percentage flex basis values resolve against the container's inner main size, but only
+            // if that size is definite. A known main size which is derived from the container's own
+            // content is treated as indefinite here.
+            // A. If the item has a definite used flex basis, that’s the flex base size.
+            // B. If the flex item has an intrinsic aspect ratio,
+            //    a used flex basis of content, and a definite cross size,
+            //    then the flex base size is calculated from its inner
+            //    cross size and the flex item’s intrinsic aspect ratio.
+            // 2. Size inflexible items. Freeze, setting its target main size to its hypothetical main size
+            //    - Any item that has a flex factor of zero
+            //    - If using the flex grow factor: any item that has a flex base size
+            //      greater than its hypothetical main size
+            //    - If using the flex shrink factor: any item that has a flex base size
+            //      smaller than its hypothetical main size
+            // An item that will be stretched to a line whose cross size is already known is not measured: its
+            // hypothetical cross size would be used neither for the line nor for the item
+            // (see `calculate_cross_size` and `determine_used_cross_size`)
+            // A cross size of `stretch` stretches to the flex line like align-self: stretch
+            // (but regardless of the alignment style)
             const final_h_child = if (is_row) item_cross else items[item_idx].target_main_size;
             const item_def = itemKnownDimensionDefiniteness(consts, items[item_idx]);
             const child_parent_w: f32? = if (item_def.width) container_inner_w else inner_w;
@@ -2652,10 +3190,14 @@ pub fn computeFlexboxLayout(
                 parent_width: child_parent_w,
                 parent_height: child_parent_h,
                 avail_width: AvailableSpace.definite(final_w_child),
+                // The available space passed to the child excludes the child's margins
                 avail_height: AvailableSpace.definite(final_h_child),
             };
+            // If the flex container is single-line and has a definite cross size then that is the cross size of the
+            // line, whatever the hypothetical cross sizes of the items are
             const cout = compute_child(store, items[item_idx].node, cinput);
             const actual_main = if (is_row) cout.size.width else cout.size.height;
+            // 11. Determine the used cross size of each flex item.
             const actual_cross = if (is_row) cout.size.height else cout.size.width;
             const actual_bl = flexChildFirstBaseline(cout.first_baseline_y, cout.size.height, items[item_idx].overflow_y);
 
@@ -2670,6 +3212,9 @@ pub fn computeFlexboxLayout(
             //      Otherwise, set all `auto` margins to zero.
             //
             //   2. Align the items along the main-axis per `justify-content`.
+            // 6. Resolve the flexible lengths of all the flex items to find their used main size.
+            // 9.6. Cross-Axis Alignment
+            // 13. Resolve cross-axis auto margins (also includes 14).
             const cross_offset_in_line = resolveCrossAxisAutoMargins(
                 *items[item_idx],
                 lines[li],
@@ -2684,21 +3229,30 @@ pub fn computeFlexboxLayout(
 
             const base_x = if (is_row) main_pos else cross_pos;
             const base_y = if (is_row) cross_pos else main_pos;
+            // The `position: relative` offset of this item, resolved to (width, height) in the
+            // container's coordinate space (zero for non-relative items)
             const final_x = base_x + items[item_idx].relative_inset_x;
             const final_y = base_y + items[item_idx].relative_inset_y;
             store.setLocation(items[item_idx].node, final_x, final_y);
 
             // Accumulate scrollable overflow contribution (CSS Overflow 3 §2.2 & CSS Contain 2)
+            // The overflow style of the item
             const child_contains_ov = items[item_idx].contain.containsScrollableOverflow();
             const child_ov_w = if (items[item_idx].overflow_x == .Visible && !child_contains_ov)
                 f32Max(cout.size.width, cout.content_size.width)
             else
                 cout.size.width;
             const child_ov_h = if (items[item_idx].overflow_y == .Visible && !child_contains_ov)
+                // The item's max_size style
                 f32Max(cout.size.height, cout.content_size.height)
             else
                 cout.size.height;
+            // Returns true if the item is a <https://www.w3.org/TR/css-overflow-3/#scroll-container>
             const child_right_edge = final_x + child_ov_w + (if (style.overflow.x.isScrollContainer()) padding.right else 0.0);
+            // Whether the node being laid out is a scroll container
+            // Scrollbar gutters are reserved when the `overflow` property is set to `Overflow::Scroll`.
+            // However, the axis are switched (transposed) because a node that scrolls vertically needs
+            // *horizontal* space to be reserved for a scrollbar
             const child_bottom_edge = final_y + child_ov_h + (if (style.overflow.y.isScrollContainer()) padding.bottom else 0.0);
             if (child_right_edge > max_overflow_x) {
                 max_overflow_x = child_right_edge;
@@ -2708,8 +3262,16 @@ pub fn computeFlexboxLayout(
             }
 
             // Propagate container first baseline (from top-most line unless container suppresses baseline or is scroll container)
+            // 8.5. Flex Container Baselines: calculate the flex container's first baseline
+            // See https://www.w3.org/TR/css-flexbox-1/#flex-baselines
+            // The baselines are generated from the startmost flex line, where "startmost" refers to the
+            // line's visual position: for wrap-reverse containers the cross axis is flipped, so the
+            // startmost line is the last line in flex-line order rather than the first.
             const is_first_visual_line = if (is_wrap_reverse) (li == line_count - 1) else (li == 0);
+            // Layout containment suppresses the box's baseline for baseline-alignment purposes
             const container_suppresses_bl = style.contain.suppressesBaseline() || style.overflow.y != .Visible;
+            // For column containers the baseline is generated from the startmost item in the line,
+            // which for reverse-direction containers is the last item in flex order.
             if (is_first_visual_line && !container_suppresses_bl && !items[item_idx].contain.suppressesBaseline()) {
                 if (is_row && items[item_idx].align_self == .Baseline && !found_explicit_baseline) {
                     first_baseline_y = base_y + actual_bl;
@@ -2726,6 +3288,9 @@ pub fn computeFlexboxLayout(
     }
 
     // 8. Lay out absolute children via oof.cp using flexbox static-position rules & merge scrollable overflow
+    // Collect out-of-flow candidates in document order (direct out-of-flow children interleaved
+    // with candidates bubbled from in-flow children's subtrees). These are laid out by the
+    // out-of-flow positioning pass (`compute_oof_layout`), which runs after this algorithm.
     const oof_overflow = layoutFlexAbsoluteChildren(
         store,
         node_id,
@@ -2745,6 +3310,7 @@ pub fn computeFlexboxLayout(
     }
 
     const fallback_content_w = if (is_row) f32Max(final_w, inset_w + max_line_main) else f32Max(final_w, inset_w + total_lines_cross);
+    // Do a final layout pass and gather the resulting layouts
     const fallback_content_h = if (is_row) f32Max(final_h, inset_h + total_lines_cross) else f32Max(final_h, inset_h + max_line_main);
     const content_w = f32Max(fallback_content_w, max_overflow_x);
     const content_h = f32Max(fallback_content_h, max_overflow_y);
@@ -2758,6 +3324,7 @@ pub fn computeFlexboxLayout(
     lay.margin = margin;
     store.setLayout(node_id, lay);
 
+    // We can also short-circuit if the width is known and only the width has been requested.
     return LayoutOutput{
         size: Size<f32>{ width: final_w, height: final_h },
         content_size: Size<f32>{ width: content_w, height: content_h },

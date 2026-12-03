@@ -207,6 +207,9 @@ pub struct DetailedLayoutInfo {
 // ============================================================================
 
 /// Taffy's abstraction for downward tree traversal of a container's immediate children.
+// Taffy's abstraction for downward tree traversal.
+//
+// However, this trait does *not* require access to any node's other than a single container node's immediate children unless you also intend to implement `TraverseTree`.
 pub trait TraversePartialTree {
     /// Get the slice of child NodeIds for the given parent node.
     fn childIds(parent_node_id: NodeId): []const NodeId;
@@ -220,6 +223,10 @@ pub trait TraversePartialTree {
 
 /// Marker trait extending TraversePartialTree with the guarantee that full
 /// recursive downward traversal is valid (required by RoundTree & PrintTree).
+// A marker trait which extends `TraversePartialTree`
+//
+// Implementing this trait implies the additional guarantee that the child/children methods can be used to recurse
+// infinitely down the tree. Is required by the `RoundTree` and the `PrintTree` traits.
 pub trait TraverseTree {
     fn childIds(parent_node_id: NodeId): []const NodeId;
     fn childCount(parent_node_id: NodeId): usize;
@@ -232,8 +239,17 @@ pub trait TraverseTree {
 
 /// Any type implementing LayoutPartialTree can be laid out using Taffy's algorithms
 /// (Block, Flexbox, Grid, Table, Leaf) without duplicating the user's DOM/UI tree.
+// Any type that implements [`LayoutPartialTree`] can be laid out using [Taffy's algorithms](crate::compute)
+//
+// Note that this trait extends [`TraversePartialTree`] (not [`TraverseTree`]). Taffy's algorithm implementations have been designed such that they can be used for a laying out a single
+// node that only has access to it's immediate children.
 pub trait LayoutPartialTree {
     /// Get the core container style for the node being laid out.
+    // Get core style
+    //
+    // Only called for the node being laid out, never for its children (those go through the
+    // `get_*_child_style` methods), so it may be expressed in the node's own axes while child
+    // styles are expressed in the axes of the node laying them out.
     fn getCoreContainerStyle(node_id: NodeId): Style;
 
     /// Resolve a CSS `calc()` value against a percentage basis (default returns 0.0).
@@ -252,17 +268,48 @@ pub trait LayoutPartialTree {
 
 /// Extends LayoutPartialTree with operations needed by the out-of-flow positioning pass
 /// (`position: absolute` / `position: fixed`) for a containing block.
+// Extends [`LayoutPartialTree`] with the operations needed by the out-of-flow positioning pass
+// ([`compute_oof_layout`](crate::compute_oof_layout)), which lays out the absolute/fixed boxes
+// for which a node acts as the containing block.
+//
+// This trait is required by [`compute_oof_layout`](crate::compute_oof_layout) and
+// [`compute_root_layout`](crate::compute_root_layout).
 pub trait LayoutContainingBlock {
     /// Get the style of an out-of-flow box being positioned by its containing block.
+    // Get the style of an out-of-flow box being positioned by its containing block
+    //
+    // Interpreted in the containing block's axes (see [`LayoutPartialTree::get_core_container_style`]).
     fn getOofItemStyle(node_id: NodeId): Style;
 
     /// Clear the list of out-of-flow boxes whose containing block is `node_id`.
+    // Clear the list of out-of-flow (absolute/fixed) boxes whose containing block is `node_id`.
+    //
+    // This is called (exactly once) for each node laid out with `RunMode::PerformLayout`, before
+    // the boxes it lays out are recorded with [`add_hoisted_children`](Self::add_hoisted_children),
+    // so that lists recorded by previous layout runs do not persist.
     fn clearHoistedChildren(*_, node_id: NodeId);
 
     /// Append out-of-flow boxes whose containing block is `node_id`.
+    // Append to the list of out-of-flow boxes whose containing block is `node_id`.
+    //
+    // This is called by each containing block for the boxes it lays out, and by
+    // [`compute_root_layout`](crate::compute_root_layout) to record boxes (e.g. `position: fixed`
+    // boxes) which are positioned by the final root positioning pass, which runs after the root
+    // node's own layout algorithm has already recorded its list. The recorded lists are consumed
+    // by [`round_layout`](crate::round_layout) (out-of-flow boxes are rounded via their
+    // containing block rather than via their parent), and are also useful for consumers
+    // implementing paint/hit-testing traversals.
     fn addHoistedChildren(*_, node_id: NodeId, hoisted: []const NodeId);
 
     /// Read back detailed layout info most recently recorded for `node_id`.
+    // Read back the detailed layout information most recently recorded for `node_id`
+    // (as stored by [`LayoutGridContainer::set_detailed_grid_info`]).
+    //
+    // This is used by the out-of-flow positioning pass to resolve the grid area of absolutely
+    // positioned boxes whose containing block is a grid container. Implementing this method is
+    // optional: the default implementation returns [`DetailedLayoutInfo::None`], in which case
+    // such boxes are positioned relative to the grid container's padding box instead of their
+    // grid area.
     fn getDetailedLayoutInfo(node_id: NodeId): DetailedLayoutInfo {
         * = node_id;
         return DetailedLayoutInfo.none();
@@ -270,6 +317,9 @@ pub trait LayoutContainingBlock {
 }
 
 /// Per-node layout cache contract compatible with Taffy's 9-slot Cache.
+// Trait used by the `compute_cached_layout` method which allows cached layout results to be stored and retrieved.
+//
+// The `Cache` struct implements a per-node cache that is compatible with this trait.
 pub trait CacheTree {
     // Try to retrieve a cached result from the cache
     fn cacheGet(node_id: NodeId, input: LayoutInput): LayoutOutput?;
@@ -284,6 +334,10 @@ pub trait CacheTree {
 // ============================================================================
 
 /// Trait used by `roundLayoutTree` to snap float layouts to the integer pixel grid.
+// Trait used by the `round_layout` method which takes a tree of unrounded float-valued layouts and performs
+// rounding to snap the values to the pixel grid.
+//
+// As indicated by it's dependence on `TraverseTree`, it required full recursive access to the tree.
 pub trait RoundTree {
     // Get the node's unrounded layout
     fn getUnroundedLayout(node_id: NodeId): Layout;
@@ -305,6 +359,9 @@ pub trait RoundTree {
 }
 
 /// Trait used by `printLayoutTree` to render a human-readable layout debug tree.
+// Trait used by the `print_tree` method which prints a debug representation
+//
+// As indicated by it's dependence on `TraverseTree`, it required full recursive access to the tree.
 pub trait PrintTree {
     // Get a debug label for the node (typically the type of node: flexbox, grid, text, image, etc)
     fn getDebugLabel(node_id: NodeId): []const u8;

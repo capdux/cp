@@ -84,12 +84,26 @@ pub struct LayoutInput {
     run_mode: RunMode = .PerformLayout;
     // Whether a Node's style sizes should be taken into account or ignored
     sizing_mode: SizingMode = .InherentSize;
+    // Known dimensions represent dimensions (width/height) which should be taken as fixed when performing layout.
+    // For example, if known_dimensions.width is set to Some(WIDTH) then this means something like:
+    //
+    //    "What would the height of this node be, assuming the width is WIDTH"
+    //
+    // Layout functions will be called with both known_dimensions set for final layout. Where the meaning is:
+    //
+    //   "The exact size of this node is WIDTHxHEIGHT. Please lay out your children"
     known_width: f32? = null;
     known_height: f32? = null;
+    // Parent size dimensions are intended to be used for percentage resolution.
     parent_width: f32? = null;
     parent_height: f32? = null;
+    // Available space represents an amount of space to layout into, and is used as a soft constraint
+    // for wrapping.
+    //
+    // In CSS terms, available space is the "available space" as defined in CSS Sizing 3.
     avail_width: AvailableSpace = AvailableSpace.maxContent();
     avail_height: AvailableSpace = AvailableSpace.maxContent();
+    // Specific to CSS Block layout. Used for correctly computing margin collapsing. You probably want to set this to `Line::FALSE`.
     vertical_margins_collapsible_start: bool = false;
     vertical_margins_collapsible_end: bool = false;
 }
@@ -104,7 +118,9 @@ pub struct LayoutInput {
 pub struct LayoutOutput {
     // The size of the node
     size: Size<f32> = Size<f32>{ width: 0.0, height: 0.0 };
+    // The scrollable overflow size of the node (width and height of its content).
     content_size: Size<f32> = Size<f32>{ width: 0.0, height: 0.0 };
+    // The first baseline of the node in each dimension, if any.
     first_baseline_x: f32? = null;
     first_baseline_y: f32? = null;
     // Top margin that can be collapsed with. This is used for CSS block layout and can be set to
@@ -125,6 +141,7 @@ pub struct LayoutOutput {
         };
     }
 
+    // An all-zero `LayoutOutput` for hidden nodes
     static fn zero(): LayoutOutput {
         return LayoutOutput{};
     }
@@ -178,6 +195,8 @@ fn availEq(a: AvailableSpace, b: AvailableSpace): bool {
     return true;
 }
 
+// The `CacheKey` compares known_dimensions, available_space, parent_size, sizing_mode, and collapsible margin flags.
+// Measure entries only store the size, and cache hits are reconstructed with `LayoutOutput::from_outer_size`.
 fn cacheKeyEq(a: CacheKey, b: CacheKey): bool {
     if (a.sizing_mode != b.sizing_mode) {
         return false;
@@ -210,10 +229,12 @@ fn cacheKeyEq(a: CacheKey, b: CacheKey): bool {
 /// 9-slot layout cache mirroring upstream Taffy's Cache (1 final_layout_entry + 9 measure_entries).
 @[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct LayoutCache {
+    // The cache entry for the node's final layout (RunMode::PerformLayout).
     has_final: bool = false;
     final_key: CacheKey = CacheKey{};
     final_output: LayoutOutput = LayoutOutput{};
 
+    // The cache entries for the node's intermediate sizing computations (RunMode::ComputeSize).
     measure_valid: [9]bool = [false, false, false, false, false, false, false, false, false];
     measure_keys: [9]CacheKey = [
         CacheKey{}, CacheKey{}, CacheKey{},

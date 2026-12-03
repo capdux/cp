@@ -112,6 +112,16 @@ pub struct SizingKeywordResolution {
 /// - `percent_resolution_basis`: basis that percentages resolve against in this axis.
 ///
 /// Returns `null` if `keyword` is `.None` or cannot be resolved in the current context.
+// Resolve an item's size style in one axis if it is a sizing keyword (`min-content`,
+// `max-content`, `fit-content`, `fit-content(...)`, or `stretch`).
+//
+// - `stretch_size` is the size the item would take if stretched to fill the available space
+//   (available space minus margins). Used by `fit-content` and `stretch`.
+// - `percent_resolution_basis` is the size that percentages resolve against in this axis.
+//   Used by `fit-content(<percentage>)`.
+//
+// Returns `None` if the size style is not a sizing keyword, or if it cannot
+// be resolved in the current context (in which case it behaves as `auto`).
 pub fn resolveSizingKeyword(
     keyword: SizingKeyword,
     stretch_size: f32?,
@@ -149,6 +159,15 @@ pub fn resolveSizingKeyword(
 /// - `area_size`: size of the item's containing block (which insets and percentages resolve against).
 /// - `inset`: resolved insets of the item (optional per edge).
 /// - `margin`: resolved margins of the item (optional per edge).
+// Resolve the sizing keywords (`min-content`, `max-content`, `fit-content`, `fit-content(...)`,
+// and `stretch`) on the size styles of an absolutely positioned item, filling in the
+// corresponding `known_dimensions` axes.
+//
+// - `area_size` is the size of the item's containing block (which insets and percentages
+//   resolve against).
+// - The stretch size in each axis is the containing block minus the item's insets and margins
+//   in that axis.
+// If both axes need to be measured then resolve them with a single measurement pass.
 pub fn resolveAbsoluteSizingKeywords(
     comptime Tree: type,
     tree: *Tree,

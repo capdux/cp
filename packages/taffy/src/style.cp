@@ -54,6 +54,8 @@ pub enum Overflow {
         return _ == .Scroll || _ == .Hidden;
     }
 
+    // Returns true for overflow modes that contain their contents (`Overflow::Hidden`, `Overflow::Scroll`, `Overflow::Auto`)
+    // or else false for overflow modes that allow their contains to spill (`Overflow::Visible`).
     fn establishesBfc(): bool {
         return _ != .Visible;
     }
@@ -262,6 +264,7 @@ pub struct Contain {
         return Contain{ bits: 0 };
     }
 
+    // Construct a `Contain` value from raw bitflags.
     static fn fromBits(bits: u8): Contain {
         return Contain{ bits: bits };
     }
@@ -280,14 +283,17 @@ pub struct Contain {
         return Contain{ bits: Contain.PAINT };
     }
 
+    // `contain: size` — size containment.
     static fn size(): Contain {
         return Contain{ bits: Contain.SIZE };
     }
 
+    // `contain: inline-size` — inline-size containment.
     static fn inlineSize(): Contain {
         return Contain{ bits: Contain.INLINE_SIZE };
     }
 
+    // `contain: style` — style containment (no layout effect in Taffy).
     static fn style(): Contain {
         return Contain{ bits: Contain.STYLE };
     }
@@ -297,6 +303,7 @@ pub struct Contain {
         return Contain{ bits: Contain.CONTENT };
     }
 
+    // `contain: strict` — equivalent to `size layout style paint`.
     static fn strict(): Contain {
         return Contain{ bits: Contain.STRICT };
     }
@@ -311,18 +318,22 @@ pub struct Contain {
         return (_.bits & other.bits) != 0;
     }
 
+    // Combine two `Contain` flag sets via bitwise OR.
     fn unionWith(other: Contain): Contain {
         return Contain{ bits: _.bits | other.bits };
     }
 
+    // Returns true if size containment is active.
     fn containsSize(): bool {
         return (_.bits & (Contain.SIZE | Contain.INLINE_SIZE)) != 0;
     }
 
+    // Returns true if layout containment is active.
     fn containsLayout(): bool {
         return (_.bits & Contain.LAYOUT) != 0;
     }
 
+    // Returns true if paint containment is active.
     fn containsPaint(): bool {
         return (_.bits & Contain.PAINT) != 0;
     }
@@ -684,6 +695,9 @@ pub struct Dimension {
         return _.kind == .Percent;
     }
 
+    // Converts the given [`Dimension`] into an absolute length
+    //
+    // Can return `None`
     fn resolve(parent_size: f32?): f32? {
         if (_.kind == .Length) {
             return _.value;
@@ -697,6 +711,9 @@ pub struct Dimension {
         return null;
     }
 
+    // Converts the given [`Dimension`] into an absolute length
+    //
+    // Can return `None`
     fn resolveOr(parent_size: f32?, fallback: f32): f32 {
         if (v := _.resolve(parent_size)) {
             return v;
@@ -744,6 +761,8 @@ pub struct LengthPercentage {
         return LengthPercentage{ kind: .Length, value: 0.0 };
     }
 
+    // Converts the given [`LengthPercentage`] into an absolute length
+    // Can return `None`
     fn resolve(parent_size: f32?): f32? {
         if (_.kind == .Length) {
             return _.value;
@@ -754,6 +773,7 @@ pub struct LengthPercentage {
         return null;
     }
 
+    // Will return a default value of result is evaluated to `None`
     fn resolveOrZero(parent_size: f32?): f32 {
         if (v := _.resolve(parent_size)) {
             return v;
@@ -815,6 +835,8 @@ pub struct LengthPercentageAuto {
         return _.kind == .Auto;
     }
 
+    // Converts the given [`LengthPercentageAuto`] into an absolute length
+    // Can return `None`
     fn resolve(parent_size: f32?): f32? {
         if (_.kind == .Length) {
             return _.value;
@@ -828,6 +850,7 @@ pub struct LengthPercentageAuto {
         return null;
     }
 
+    // Will return a default value of result is evaluated to `None`
     fn resolveOrZero(parent_size: f32?): f32 {
         if (v := _.resolve(parent_size)) {
             return v;
@@ -1460,6 +1483,7 @@ pub fn gridNamedSpan(line_name: string, count: u16): GridPlacement {
     return GridPlacement.namedSpan(line_name, count);
 }
 
+// Defines a named grid line
 pub fn namedGridLine(line_name: string, line_idx: u16): NamedGridLine {
     return NamedGridLine{ name: line_name, line: line_idx };
 }

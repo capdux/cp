@@ -37,6 +37,11 @@ import {
 // ============================================================================
 
 /// The core set of CSS style properties shared between all layout nodes.
+// The core set of styles that are shared between all CSS layout nodes
+//
+// Note that all methods come with a default implementation which simply returns the default value for that style property
+// but this is a just a convenience to save on boilerplate for styles that your implementation doesn't support. You will need
+// to override the default implementation for each style property that your style type actually supports.
 pub trait CoreStyle {
     /// Which box generation mode should be used (`Normal` or `None`).
     fn boxGenerationMode(): BoxGenerationMode {
@@ -44,16 +49,30 @@ pub trait CoreStyle {
     }
 
     /// Whether this box participates in its parent's block formatting context (`display: block`).
+    // Is block layout?
+    //
+    // This should only return `true` for `display: block`, and NOT for `display: flow-root`.
+    // Flow-root boxes establish a new block formatting context and must not be treated as
+    // being part of their parent's block formatting context (which is what this method controls).
     fn isBlock(): bool {
         return false;
     }
 
     /// Whether this box is a replaced element (e.g. `img`, `video`, `canvas`).
+    // Is it a replaced element (image, video, canvas, ...)? Unlike other compressible replaced
+    // elements (form controls), an `auto`-sized replaced element is not stretched between its
+    // insets under `normal` alignment.
+    // <https://html.spec.whatwg.org/multipage/rendering.html#replaced-elements>
     fn isReplaced(): bool {
         return false;
     }
 
     /// Whether this box is a compressible replaced element (replaced or form control with intrinsic size).
+    // Is it a compressible replaced element: a replaced element (image, video, canvas, ...) or a
+    // form control with an intrinsic size (`input`, `select`, `textarea`, `meter`, ...)?
+    // Such boxes resolve an `auto` width to their intrinsic size rather than being stretched by
+    // block layout, and have a zero min-content contribution in grid layout.
+    // <https://drafts.csswg.org/css-sizing-3/#compressible>
     fn isCompressibleReplaced(): bool {
         return false;
     }
@@ -94,6 +113,16 @@ pub trait CoreStyle {
     }
 
     /// Which out-of-flow (`absolute` / `fixed`) descendants this node establishes a containing block for.
+    // Which out-of-flow (`absolute`/`fixed`) descendants this node establishes the containing block for.
+    //
+    // This is the single policy point for containing-block establishment: it decides both which
+    // out-of-flow boxes a node claims and lays out, and (for grid containers) whether the static
+    // position of an out-of-flow child is derived from its grid area.
+    //
+    // The default matches plain CSS positioning: a node is the containing block for `absolute` boxes
+    // when its own `position` is not `static`, and never for `fixed` boxes (which are claimed by the
+    // root). Implementations may override this so that other style properties (such as `transform`,
+    // `filter` or `will-change` in a full CSS implementation) establish a containing block.
     fn isContainingBlock(): ContainingBlockClaims {
         return ContainingBlockClaims.none();
     }
@@ -114,6 +143,8 @@ pub trait CoreStyle {
     }
 
     /// Preferred aspect ratio (`width / height`).
+    // Sets the preferred aspect ratio for the item
+    // The ratio is calculated as width divided by height.
     fn aspectRatio(): f32? {
         return null;
     }
@@ -155,28 +186,40 @@ pub trait CoreStyle {
 }
 
 /// Styles of an out-of-flow (`position: absolute` / `position: fixed`) box read by its containing block.
+// The styles of an out-of-flow (`position: absolute` / `position: fixed`) box that are read by
+// its containing block's out-of-flow positioning pass
 pub trait OofItemStyle {
     /// Block-axis self alignment within the inset-modified containing block.
+    // How the box is aligned in the block axis of its inset-modified containing block
+    // (`align-self`). `None` corresponds to `normal`/`auto`.
     fn alignSelf(): AlignSelf {
         return .Auto;
     }
 
     /// Inline-axis self alignment within the inset-modified containing block.
+    // How the box is aligned in the inline axis of its inset-modified containing block
+    // (`justify-self`). `None` corresponds to `normal`/`auto`.
     fn justifySelf(): AlignSelf {
         return .Auto;
     }
 
     /// Whether this box is a table wrapper box.
+    // Whether the box is a table wrapper box. A `normal` self-alignment does not stretch
+    // tables to fill their inset-modified containing block.
     fn isTable(): bool {
         return false;
     }
 
     /// Grid row placement when the containing block is a CSS Grid container.
+    // Defines which row in the grid the box should start and end at, when the box's containing
+    // block is a grid container
     fn gridRow(): Line<GridPlacement> {
         return Line<GridPlacement>{ start: GridPlacement.auto(), end: GridPlacement.auto() };
     }
 
     /// Grid column placement when the containing block is a CSS Grid container.
+    // Defines which column in the grid the box should start and end at, when the box's
+    // containing block is a grid container
     fn gridColumn(): Line<GridPlacement> {
         return Line<GridPlacement>{ start: GridPlacement.auto(), end: GridPlacement.auto() };
     }
@@ -199,6 +242,9 @@ pub trait BlockContainerStyle {
     }
 
     /// Default inline-axis alignment for children (`justify-items`).
+    // The default inline-axis alignment of this block container's children (`justify-items`).
+    // Out-of-flow children with `justify-self: auto` are aligned within their static-position
+    // rectangle according to this value.
     fn justifyItems(): AlignItems? {
         return null;
     }
@@ -222,16 +268,24 @@ pub trait BlockItemStyle {
     }
 
     /// Block-axis alignment for out-of-flow children (`align-self`).
+    // How an out-of-flow (absolutely positioned) child is aligned in the block axis of its
+    // static-position rectangle (`align-self`). `None` corresponds to `normal`/`auto`.
     fn alignSelf(): AlignSelf {
         return .Auto;
     }
 
     /// Inline-axis alignment for out-of-flow children (`justify-self`).
+    // How an out-of-flow (absolutely positioned) child is aligned in the inline axis of its
+    // static-position rectangle (`justify-self`). `None` corresponds to `normal`/`auto`.
     fn justifySelf(): AlignSelf {
         return .Auto;
     }
 
     /// Block-axis content alignment (`align-content`), used for IFC/BFC checks.
+    // The `align-content` of the item (if it is itself a block container). A non-`normal`
+    // value makes the item establish an independent formatting context, so that it is laid
+    // out next to (rather than underneath) floats and does not collapse margins with its
+    // parent (<https://www.w3.org/TR/css-align-3/#distribution-block>).
     fn alignContent(): AlignContent? {
         return null;
     }
@@ -254,6 +308,10 @@ pub trait FlexboxContainerStyle {
     }
 
     /// Minimum requested flex line count for balanced wrapping.
+    // The minimum number of flex lines requested for a multi-line container. When items are
+    // balanced ([`FlexWrap::Balance`] or [`FlexWrap::BalanceReverse`]) they are balanced into
+    // at least this many lines. For any multi-line container, definite cross-axis available
+    // space for measuring items is divided between this many lines.
     fn flexLineCount(): u16 {
         return 1;
     }
@@ -300,6 +358,8 @@ pub trait FlexboxItemStyle {
     }
 
     /// Cross-axis self alignment (`align-self`).
+    // How this node should be aligned in the cross/block axis
+    // Falls back to the parents [`AlignItems`] if not set
     fn alignSelf(): AlignSelf {
         return .Auto;
     }
@@ -393,11 +453,15 @@ pub trait GridItemStyle {
     }
 
     /// Block-axis self alignment (`align-self`).
+    // How this node should be aligned in the cross/block axis
+    // Falls back to the parents [`AlignItems`] if not set
     fn alignSelf(): AlignSelf {
         return .Auto;
     }
 
     /// Inline-axis self alignment (`justify-self`).
+    // How this node should be aligned in the inline axis
+    // Falls back to the parents [`super::JustifyItems`] if not set
     fn justifySelf(): AlignSelf {
         return .Auto;
     }

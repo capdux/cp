@@ -8,6 +8,8 @@
 // Helper trait to calculate dimensions during layout resolution
 
 /// The CSS abstract axis (inline vs block).
+// The CSS abstract axis
+// <https://www.w3.org/TR/css-writing-modes-3/#abstract-axes>
 @[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum AbstractAxis {
     // The axis in the inline dimension, i.e. the horizontal axis in horizontal writing modes and the vertical axis in vertical writing modes.
@@ -51,6 +53,9 @@ pub struct MinMax<Min, Max> {
 }
 
 /// Horizontal insets taken up by floats or containing blocks.
+// The distances that a horizontal band of space is inset from the left and right edges of a
+// container. Used for the space taken up by floats, and for the position of a containing block
+// within a block formatting context.
 @[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct FloatInsets {
     // The inset from the left edge
@@ -146,6 +151,9 @@ pub struct Point<T> {
         }
     }
 
+    // Gets the component in the main layout axis
+    //
+    // Whether this is the x or y depends on the `direction` provided
     fn getMain(is_row: bool): T {
         if (is_row) {
             return _.x;
@@ -153,6 +161,9 @@ pub struct Point<T> {
         return _.y;
     }
 
+    // Gets the component in the cross layout axis
+    //
+    // Whether this is the x or y depends on the `direction` provided
     fn getCross(is_row: bool): T {
         if (is_row) {
             return _.y;
@@ -179,10 +190,12 @@ pub struct Point<T> {
     }
 }
 
+// A [`Point`] with values (0,0), representing the origin
 pub fn pointZero(): Point<f32> {
     return Point<f32>{ x: 0.0, y: 0.0 };
 }
 
+// A [`Point`] with values (None, None)
 pub fn pointNone(): Point<f32?> {
     return Point<f32?>{ x: null, y: null };
 }
@@ -242,6 +255,8 @@ pub struct Size<T> {
         }
     }
 
+    // Sets the extent of the specified layout axis
+    // Whether this is the width or height depends on the `GridAxis` provided
     fn withAxis(axis: AbstractAxis, value: T): Size<T> {
         if (axis == .Inline) {
             return Size<T>{ width: value, height: _.height };
@@ -249,6 +264,9 @@ pub struct Size<T> {
         return Size<T>{ width: _.width, height: value };
     }
 
+    // Gets the extent of the main layout axis
+    //
+    // Whether this is the width or height depends on the `direction` provided
     fn getMain(is_row: bool): T {
         if (is_row) {
             return _.width;
@@ -256,6 +274,9 @@ pub struct Size<T> {
         return _.height;
     }
 
+    // Gets the extent of the cross layout axis
+    //
+    // Whether this is the width or height depends on the `direction` provided
     fn getCross(is_row: bool): T {
         if (is_row) {
             return _.height;
@@ -306,26 +327,32 @@ pub struct Size<T> {
     }
 }
 
+// A [`Size`] with zero width and height
 pub fn sizeZero(): Size<f32> {
     return Size<f32>{ width: 0.0, height: 0.0 };
 }
 
+// A [`Size`] with `None` width and height
 pub fn sizeNone(): Size<f32?> {
     return Size<f32?>{ width: null, height: null };
 }
 
+// Applies f32_max to each component separately
 pub fn sizeF32Max(a: Size<f32>, b: Size<f32>): Size<f32> {
     return Size<f32>{ width: f32Max(a.width, b.width), height: f32Max(a.height, b.height) };
 }
 
+// Applies f32_min to each component separately
 pub fn sizeF32Min(a: Size<f32>, b: Size<f32>): Size<f32> {
     return Size<f32>{ width: f32Min(a.width, b.width), height: f32Min(a.height, b.height) };
 }
 
+// Return true if both width and height are greater than 0 else false
 pub fn sizeHasNonZeroArea(s: Size<f32>): bool {
     return s.width > 0.0 && s.height > 0.0;
 }
 
+// Performs Option::unwrap_or on each component separately
 pub fn sizeOptUnwrapOr(s: Size<f32?>, alt: Size<f32>): Size<f32> {
     return Size<f32>{
         width: resolveOr(s.width, alt.width),
@@ -333,6 +360,7 @@ pub fn sizeOptUnwrapOr(s: Size<f32?>, alt: Size<f32>): Size<f32> {
     };
 }
 
+// Performs Option::or on each component separately
 pub fn sizeOptOr(a: Size<f32?>, b: Size<f32?>): Size<f32?> {
     let w: f32? = b.width;
     if (av := a.width) {
@@ -345,10 +373,16 @@ pub fn sizeOptOr(a: Size<f32?>, b: Size<f32?>): Size<f32?> {
     return Size<f32?>{ width: w, height: h };
 }
 
+// Return true if both components are Some, else false.
 pub fn sizeOptBothDefined(s: Size<f32?>): bool {
     return s.width != null && s.height != null;
 }
 
+// Applies aspect_ratio (if one is supplied) to the Size:
+//   - If width is `Some` but height is `None`, then height is computed from width and aspect_ratio
+//   - If height is `Some` but width is `None`, then width is computed from height and aspect_ratio
+//
+// If aspect_ratio is `None` then this function simply returns self.
 pub fn sizeOptApplyAspectRatio(s: Size<f32?>, aspect_ratio: f32?): Size<f32?> {
     if (ratio := aspect_ratio) {
         if (ratio <= 0.0) {
@@ -559,22 +593,37 @@ pub struct Rect<T> {
     }
 }
 
+// Creates a new Rect with `0.0` as all parameters
 pub fn rectZero(): Rect<f32> {
     return Rect<f32>{ left: 0.0, right: 0.0, top: 0.0, bottom: 0.0 };
 }
 
+// A [`Rect`] with `None` as all parameters
 pub fn rectNone(): Rect<f32?> {
     return Rect<f32?>{ left: null, right: null, top: null, bottom: null };
 }
 
+// The sum of [`Rect.start`](Rect) and [`Rect.end`](Rect)
+//
+// This is typically used when computing total padding.
+//
+// **NOTE:** this is *not* the width of the rectangle.
 pub fn rectHorizontalSum(r: Rect<f32>): f32 {
     return r.left + r.right;
 }
 
+// The sum of [`Rect.top`](Rect) and [`Rect.bottom`](Rect)
+//
+// This is typically used when computing total padding.
+//
+// **NOTE:** this is *not* the height of the rectangle.
 pub fn rectVerticalSum(r: Rect<f32>): f32 {
     return r.top + r.bottom;
 }
 
+// Returns the smallest rectangle that contains both `self` and `other`, where the fields
+// of each `Rect` are interpreted as edge coordinates (`left`/`top` being the minimum
+// coordinates and `right`/`bottom` the maximum coordinates of the rectangle)
 pub fn rectUnion(a: Rect<f32>, b: Rect<f32>): Rect<f32> {
     return Rect<f32>{
         left: f32Min(a.left, b.left),
@@ -621,10 +670,12 @@ pub struct Line<T> {
     }
 }
 
+// A `Line<bool>` with both start and end set to `true`
 pub fn lineTrue(): Line<bool> {
     return Line<bool>{ start: true, end: true };
 }
 
+// A `Line<bool>` with both start and end set to `false`
 pub fn lineFalse(): Line<bool> {
     return Line<bool>{ start: false, end: false };
 }
@@ -697,6 +748,7 @@ pub struct AvailableSpace {
         return fallback;
     }
 
+    // Returns the minimum of `self` and `rhs`
     fn maybeMin(rhs: f32): AvailableSpace {
         if (_.kind == .Definite) {
             return AvailableSpace.definite(f32Min(_.value, rhs));
@@ -704,6 +756,7 @@ pub struct AvailableSpace {
         return AvailableSpace.definite(rhs);
     }
 
+    // Returns the maximum of `self` and `rhs`
     fn maybeMax(rhs: f32): AvailableSpace {
         if (_.kind == .Definite) {
             return AvailableSpace.definite(f32Max(_.value, rhs));
@@ -711,6 +764,7 @@ pub struct AvailableSpace {
         return _;
     }
 
+    // Returns `self` clamped between `min` and `max`
     fn maybeClamp(lo: f32, hi: f32): AvailableSpace {
         if (_.kind == .Definite) {
             return AvailableSpace.definite(f32Max(f32Min(_.value, hi), lo));
@@ -718,6 +772,7 @@ pub struct AvailableSpace {
         return _;
     }
 
+    // Adds `self` and `rhs`.
     fn maybeAdd(rhs: f32): AvailableSpace {
         if (_.kind == .Definite) {
             return AvailableSpace.definite(_.value + rhs);
@@ -725,6 +780,7 @@ pub struct AvailableSpace {
         return _;
     }
 
+    // Subtracts rhs from `self`, treating [`None`] values as default
     fn maybeSub(rhs: f32): AvailableSpace {
         if (_.kind == .Definite) {
             return AvailableSpace.definite(_.value - rhs);
@@ -732,6 +788,7 @@ pub struct AvailableSpace {
         return _;
     }
 
+    // Returns the minimum of `self` and `rhs`
     fn maybeMinOpt(rhs: f32?): AvailableSpace {
         if (r := rhs) {
             return _.maybeMin(r);
@@ -739,6 +796,7 @@ pub struct AvailableSpace {
         return _;
     }
 
+    // Returns the maximum of `self` and `rhs`
     fn maybeMaxOpt(rhs: f32?): AvailableSpace {
         if (r := rhs) {
             return _.maybeMax(r);
@@ -746,6 +804,7 @@ pub struct AvailableSpace {
         return _;
     }
 
+    // Returns `self` clamped between `min` and `max`
     fn maybeClampOpt(lo: f32?, hi: f32?): AvailableSpace {
         if (_.kind == .Definite) {
             return AvailableSpace.definite(f32Clamp(_.value, lo, hi));
@@ -753,6 +812,7 @@ pub struct AvailableSpace {
         return _;
     }
 
+    // Adds `self` and `rhs`.
     fn maybeAddOpt(rhs: f32?): AvailableSpace {
         if (r := rhs) {
             return _.maybeAdd(r);
@@ -760,6 +820,7 @@ pub struct AvailableSpace {
         return _;
     }
 
+    // Subtracts rhs from `self`, treating [`None`] values as default
     fn maybeSubOpt(rhs: f32?): AvailableSpace {
         if (r := rhs) {
             return _.maybeSub(r);
@@ -780,6 +841,15 @@ pub struct Layout {
     location: Point<f32> = Point<f32>{ x: 0.0, y: 0.0 };
     // The width and height of the node
     size: Size<f32> = Size<f32>{ width: 0.0, height: 0.0 };
+    // The scrollable overflow rectangle of the node: the axis-aligned rectangle containing the
+    // content of the node (the border boxes of its descendants plus their non-clipped overflow),
+    // corresponding to the CSS "scrollable overflow rectangle"
+    // (<https://www.w3.org/TR/css-overflow-3/#scrollable>), except that transforms are not
+    // accounted for.
+    //
+    // See [`ScrollableOverflow`] for physical coordinates and reversed-origin flags.
+    // A normal axis has range `0..scroll_width()` (or `scroll_height()`); a reversed axis
+    // has range `-scroll_width()..0` (or `-scroll_height()..0`). The initial offset is zero.
     content_size: Size<f32> = Size<f32>{ width: 0.0, height: 0.0 };
     // The size of the scrollbars in each dimension. If there is no scrollbar then the size will be zero.
     scrollbar_size: Size<f32> = Size<f32>{ width: 0.0, height: 0.0 };
@@ -790,6 +860,11 @@ pub struct Layout {
     // The size of the margin of the node
     margin: Rect<f32> = Rect<f32>{ left: 0.0, right: 0.0, top: 0.0, bottom: 0.0 };
 
+    // Creates a new zero-[`Layout`].
+    //
+    // The Zero-layout has size and location set to ZERO.
+    // The `order` value of this layout is set to the minimum value of 0.
+    // This means it should be rendered below all other [`Layout`]s.
     static fn zero(): Layout {
         return Layout{};
     }
@@ -833,6 +908,8 @@ pub struct Layout {
     }
 
     /// Return the magnitude of the reachable horizontal scroll range (floored at zero).
+    // Return the magnitude of the reachable horizontal scroll range.
+    // This is the reachable extent of the content less the width of the padding box, floored at zero.
     fn scrollWidth(): f32 {
         return f32Max(
             0.0,
@@ -844,6 +921,8 @@ pub struct Layout {
     }
 
     /// Return the magnitude of the reachable vertical scroll range (floored at zero).
+    // Return the magnitude of the reachable vertical scroll range.
+    // This is the reachable extent of the content less the height of the padding box, floored at zero.
     fn scrollHeight(): f32 {
         return f32Max(
             0.0,
@@ -942,6 +1021,7 @@ pub fn maybeSub(lhs: f32?, rhs: f32?): f32? {
     return null;
 }
 
+// Returns the minimum of `self` and `rhs`
 pub fn maybeMinF32(lhs: f32, rhs: f32?): f32 {
     if (r := rhs) {
         return f32Min(lhs, r);
@@ -949,6 +1029,7 @@ pub fn maybeMinF32(lhs: f32, rhs: f32?): f32 {
     return lhs;
 }
 
+// Returns the maximum of `self` and `rhs`
 pub fn maybeMaxF32(lhs: f32, rhs: f32?): f32 {
     if (r := rhs) {
         return f32Max(lhs, r);
@@ -956,10 +1037,12 @@ pub fn maybeMaxF32(lhs: f32, rhs: f32?): f32 {
     return lhs;
 }
 
+// Returns `self` clamped between `min` and `max`
 pub fn maybeClampF32(lhs: f32, lo: f32?, hi: f32?): f32 {
     return f32Clamp(lhs, lo, hi);
 }
 
+// Adds `self` and `rhs`.
 pub fn maybeAddF32(lhs: f32, rhs: f32?): f32 {
     if (r := rhs) {
         return lhs + r;
@@ -967,6 +1050,7 @@ pub fn maybeAddF32(lhs: f32, rhs: f32?): f32 {
     return lhs;
 }
 
+// Subtracts rhs from `self`, treating [`None`] values as default
 pub fn maybeSubF32(lhs: f32, rhs: f32?): f32 {
     if (r := rhs) {
         return lhs - r;
@@ -974,6 +1058,7 @@ pub fn maybeSubF32(lhs: f32, rhs: f32?): f32 {
     return lhs;
 }
 
+// Returns the minimum of `self` and `rhs`
 pub fn maybeMinSize(lhs: Size<f32?>, rhs: Size<f32?>): Size<f32?> {
     return Size<f32?>{
         width: maybeMin(lhs.width, rhs.width),
@@ -981,6 +1066,7 @@ pub fn maybeMinSize(lhs: Size<f32?>, rhs: Size<f32?>): Size<f32?> {
     };
 }
 
+// Returns the maximum of `self` and `rhs`
 pub fn maybeMaxSize(lhs: Size<f32?>, rhs: Size<f32?>): Size<f32?> {
     return Size<f32?>{
         width: maybeMax(lhs.width, rhs.width),
@@ -988,6 +1074,7 @@ pub fn maybeMaxSize(lhs: Size<f32?>, rhs: Size<f32?>): Size<f32?> {
     };
 }
 
+// Returns `self` clamped between `min` and `max`
 pub fn maybeClampSize(lhs: Size<f32?>, lo: Size<f32?>, hi: Size<f32?>): Size<f32?> {
     return Size<f32?>{
         width: maybeClamp(lhs.width, lo.width, hi.width),
@@ -995,6 +1082,7 @@ pub fn maybeClampSize(lhs: Size<f32?>, lo: Size<f32?>, hi: Size<f32?>): Size<f32
     };
 }
 
+// Adds `self` and `rhs`.
 pub fn maybeAddSize(lhs: Size<f32?>, rhs: Size<f32?>): Size<f32?> {
     return Size<f32?>{
         width: maybeAdd(lhs.width, rhs.width),
@@ -1002,6 +1090,7 @@ pub fn maybeAddSize(lhs: Size<f32?>, rhs: Size<f32?>): Size<f32?> {
     };
 }
 
+// Subtracts rhs from `self`, treating [`None`] values as default
 pub fn maybeSubSize(lhs: Size<f32?>, rhs: Size<f32?>): Size<f32?> {
     return Size<f32?>{
         width: maybeSub(lhs.width, rhs.width),
@@ -1009,6 +1098,7 @@ pub fn maybeSubSize(lhs: Size<f32?>, rhs: Size<f32?>): Size<f32?> {
     };
 }
 
+// Returns the minimum of `self` and `rhs`
 pub fn maybeMinAvailSize(lhs: Size<AvailableSpace>, rhs: Size<f32?>): Size<AvailableSpace> {
     return Size<AvailableSpace>{
         width: lhs.width.maybeMinOpt(rhs.width),
@@ -1016,6 +1106,7 @@ pub fn maybeMinAvailSize(lhs: Size<AvailableSpace>, rhs: Size<f32?>): Size<Avail
     };
 }
 
+// Returns the maximum of `self` and `rhs`
 pub fn maybeMaxAvailSize(lhs: Size<AvailableSpace>, rhs: Size<f32?>): Size<AvailableSpace> {
     return Size<AvailableSpace>{
         width: lhs.width.maybeMaxOpt(rhs.width),
@@ -1023,6 +1114,7 @@ pub fn maybeMaxAvailSize(lhs: Size<AvailableSpace>, rhs: Size<f32?>): Size<Avail
     };
 }
 
+// Adds `self` and `rhs`.
 pub fn maybeAddAvailSize(lhs: Size<AvailableSpace>, rhs: Size<f32?>): Size<AvailableSpace> {
     return Size<AvailableSpace>{
         width: lhs.width.maybeAddOpt(rhs.width),
@@ -1030,6 +1122,7 @@ pub fn maybeAddAvailSize(lhs: Size<AvailableSpace>, rhs: Size<f32?>): Size<Avail
     };
 }
 
+// Subtracts rhs from `self`, treating [`None`] values as default
 pub fn maybeSubAvailSize(lhs: Size<AvailableSpace>, rhs: Size<f32?>): Size<AvailableSpace> {
     return Size<AvailableSpace>{
         width: lhs.width.maybeSubOpt(rhs.width),
@@ -1042,6 +1135,11 @@ pub fn maybeSubAvailSize(lhs: Size<AvailableSpace>, rhs: Size<f32?>): Size<Avail
 // ============================================================================
 
 // Resolve a dimension that might be dependent on a context, with a default fallback value
+// Trait to encapsulate behaviour where we need to resolve from a
+// potentially context-dependent size or dimension into
+// a context-independent size or dimension.
+//
+// Will return a default value if it unable to resolve.
 pub fn resolveOrZero(val: f32?): f32 {
     if (v := val) {
         return v;
@@ -1049,6 +1147,7 @@ pub fn resolveOrZero(val: f32?): f32 {
     return 0.0;
 }
 
+// Resolve a dimension that might be dependent on a context, with `None` as fallback value
 pub fn resolveOr(val: f32?, fallback: f32): f32 {
     if (v := val) {
         return v;
@@ -1056,6 +1155,7 @@ pub fn resolveOr(val: f32?, fallback: f32): f32 {
     return fallback;
 }
 
+// Resolve a dimension that might be dependent on a context, with a default fallback value
 pub fn resolveSizeOrZero(val: Size<f32?>): Size<f32> {
     return Size<f32>{
         width: resolveOrZero(val.width),
@@ -1063,6 +1163,7 @@ pub fn resolveSizeOrZero(val: Size<f32?>): Size<f32> {
     };
 }
 
+// Resolve a dimension that might be dependent on a context, with a default fallback value
 pub fn resolveRectOrZero(val: Rect<f32?>): Rect<f32> {
     return Rect<f32>{
         left: resolveOrZero(val.left),

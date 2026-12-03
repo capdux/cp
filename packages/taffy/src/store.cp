@@ -781,6 +781,7 @@ pub struct TaffyStore {
 
 pub type ComputeChildFn = fn (store: *TaffyStore, node: NodeId, input: LayoutInput) LayoutOutput;
 
+// Compute scrollbar gutter size (transposed: vertical scroll reserves horizontal width, horizontal scroll reserves vertical height).
 pub fn resolveScrollbarGutter(style: Style): Size<f32> {
     const sb_w: f32 = if (style.overflow.y == .Scroll) f32Max(0.0, style.scrollbar_width) else 0.0;
     const sb_h: f32 = if (style.overflow.x == .Scroll) f32Max(0.0, style.scrollbar_width) else 0.0;
@@ -871,6 +872,7 @@ pub fn resolveNodeMaxSize(
     };
 }
 
+// Recursively set a node and all of its descendants to zero-sized hidden layout.
 pub fn markHiddenSubtree(store: *TaffyStore, node_id: NodeId) {
     store.setLayout(node_id, Layout.zero());
     const child_count = store.nodes[node_id as usize].children_len;
@@ -888,11 +890,16 @@ pub fn markHiddenSubtree(store: *TaffyStore, node_id: NodeId) {
 // the caller is expected to have already subtracted the node's margins from it.
 pub fn computeLeafLayout(store: *TaffyStore, node_id: NodeId, input: LayoutInput): LayoutOutput {
     const style = store.getStyle(node_id);
+    // Note: both horizontal and vertical percentage padding/borders are resolved against the container's inline size (i.e. width).
+    // This is not a bug, but is how CSS is specified (see: https://developer.mozilla.org/en-US/docs/Web/CSS/padding#values)
     const padding = resolveRectLp(style.padding, input.parent_width);
     const border = resolveRectLp(style.border, input.parent_width);
     const margin = resolveRectLpa(style.margin, input.parent_width);
     const pb_w = rectHorizontalSum(padding) + rectHorizontalSum(border);
     const pb_h = rectVerticalSum(padding) + rectVerticalSum(border);
+    // Scrollbar gutters are reserved when the `overflow` property is set to `Overflow::Scroll`.
+    // However, the axis are switched (transposed) because a node that scrolls vertically needs
+    // *horizontal* space to be reserved for a scrollbar
     const scrollbar = resolveScrollbarGutter(style);
     const inset_w = pb_w + scrollbar.width;
     const inset_h = pb_h + scrollbar.height;
@@ -902,6 +909,8 @@ pub fn computeLeafLayout(store: *TaffyStore, node_id: NodeId, input: LayoutInput
     let exp_s = Size<f32?>{ width: null, height: null };
     let aspect_ratio: f32? = null;
 
+    // Resolve node's preferred/min/max sizes (width/heights) against the available space (percentages resolve to pixel values)
+    // For ContentSize mode, we pretend that the node has no size styles as these should be ignored.
     if (input.sizing_mode == .InherentSize) {
         aspect_ratio = style.aspect_ratio;
         min_s = resolveNodeMinSize(style, input.parent_width, input.parent_height, pb_w, pb_h);
@@ -946,6 +955,7 @@ pub fn computeLeafLayout(store: *TaffyStore, node_id: NodeId, input: LayoutInput
         const m_known_w: f32? = if (nw := node_w) f32Max(0.0, nw - inset_w) else null;
         const m_known_h: f32? = if (nh := node_h) f32Max(0.0, nh - inset_h) else null;
         const ctx: MeasureContext? = store.nodes[node_id as usize].node_context orelse store.active_measure_ctx;
+        // Measure node
         measured = mfn(m_known_w, m_known_h, m_avail_w, m_avail_h, node_id, ctx);
     }
 
@@ -977,6 +987,8 @@ pub fn computeLeafLayout(store: *TaffyStore, node_id: NodeId, input: LayoutInput
     if (input.run_mode == .PerformLayout) {
         let lay = Layout.zero();
         lay.size = Size<f32>{ width: w, height: h };
+        // A scroll container's own padding at the end of the content is part of its scrollable
+        // overflow region, so it is included in the overflow rect.
         lay.content_size = Size<f32>{ width: f32Max(w, measured.width + inset_w), height: f32Max(h, measured.height + inset_h) };
         lay.scrollbar_size = scrollbar;
         lay.padding = padding;

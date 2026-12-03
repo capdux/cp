@@ -794,3 +794,6 @@
 ## 2026-12-04: 实现 `cpc` 零开销 Rust 风格迭代器链式单循环融合（`797`）
 - **架构设计**：在 `cpc/src/codegen/expr/iter_chain.rs` 实现编译期链式回溯与单 `while` 循环融合，直接将 `.iter()/.iterMut()` + 7 项适配器 + 10 项终止算子融合成单个 Zig 零分配循环；内联 `Expr::Arrow` 闭包体（重写 `Stmt::Return` 为 `break :__cp_ifn_N`）天然支持局部变量零分配捕获；使用 `std.mem.zeroes(std.meta.Elem(@TypeOf(...)))` 解决空切片与 `[N]T` 指针数组在 `@TypeOf` 中的元素类型推导；同时在 `ops.rs` 增强 `BinaryOp::Mod` 对 `auto` 有符号数的 `@rem` 自适应。
 - **验证**：`testIterChainDeep.cp`（7 套件）、`repro_iter_chain.cp`、`testPkgTaffy`、`testPkgParleyWorkspaceDeep` 全绿通过，发布 `cpc (release)` 并结单 `797`。
+
+## 2026-12-04: 验收 `taffy` 全包 W3C 规范与 ASCII 注释 102.0% 补齐同步（`799`）
+- 17 个文件 0 行逻辑改动、纯注释增补 +2,522 行，全量门禁与 3 套 Taffy 回归 + 外部冒烟 100% PASS，已重新发布 `taffy@0.1.0` 至 R2 并结单 `799`。

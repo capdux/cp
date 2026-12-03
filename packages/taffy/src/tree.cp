@@ -273,6 +273,7 @@ pub struct TaffyTree {
         return _.store.getChildren(parent_id);
     }
 
+    // Get the number of children for the given node
     fn childCount(parent_id: NodeId): usize {
         return _.store.getChildren(parent_id).len;
     }
@@ -378,44 +379,80 @@ pub struct TaffyTree {
         return _.store.getChildren(parent_node_id);
     }
 
+    // Get a specific child of a node, where the index represents the nth child
     fn getChildId(parent_node_id: NodeId, child_index: usize): NodeId {
         const kids = _.store.getChildren(parent_node_id);
         return kids[child_index];
     }
 
     // --- LayoutPartialTree ---
+    // Get core style
+    //
+    // Only called for the node being laid out, never for its children (those go through the
+    // `get_*_child_style` methods), so it may be expressed in the node's own axes while child
+    // styles are expressed in the axes of the node laying them out.
     fn getCoreContainerStyle(node_id: NodeId): Style {
         return _.store.getStyle(node_id);
     }
 
+    // Resolve calc value
     fn resolveCalcValue(val: usize, basis: f32): f32 {
         * = val;
         * = basis;
         return 0.0;
     }
 
+    // Set the node's unrounded layout
     fn setUnroundedLayout(*_, node_id: NodeId, lay: Layout) {
         if (!_.store.isValid(node_id)) return;
         _.store.setUnroundedLayout(node_id, lay);
     }
 
+    // Compute the specified node's size or full layout given the specified constraints
+    // We run layout wrapped in cache lookup/store, which will check the cache for an entry
+    // matching the node and inputs and only execute the layout algorithm if no cached result is found.
     fn computeChildLayout(*_, node_id: NodeId, inputs: LayoutInput): LayoutOutput {
         return dispatchComputeNode(*_.store, node_id, inputs);
     }
 
     // --- LayoutContainingBlock ---
+    // Get the style of an out-of-flow box being positioned by its containing block
+    //
+    // Interpreted in the containing block's axes (see [`LayoutPartialTree::get_core_container_style`]).
     fn getOofItemStyle(node_id: NodeId): Style {
         return _.store.getStyle(node_id);
     }
 
+    // Clear the list of out-of-flow (absolute/fixed) boxes whose containing block is `node_id`.
+    //
+    // This is called (exactly once) for each node laid out with `RunMode::PerformLayout`, before
+    // the boxes it lays out are recorded with [`add_hoisted_children`](Self::add_hoisted_children),
+    // so that lists recorded by previous layout runs do not persist.
     fn clearHoistedChildren(*_, node_id: NodeId) {
         _.store.clearHoistedChildren(node_id);
     }
 
+    // Append to the list of out-of-flow boxes whose containing block is `node_id`.
+    //
+    // This is called by each containing block for the boxes it lays out, and by
+    // [`compute_root_layout`](crate::compute_root_layout) to record boxes (e.g. `position: fixed`
+    // boxes) which are positioned by the final root positioning pass, which runs after the root
+    // node's own layout algorithm has already recorded its list. The recorded lists are consumed
+    // by [`round_layout`](crate::round_layout) (out-of-flow boxes are rounded via their
+    // containing block rather than via their parent), and are also useful for consumers
+    // implementing paint/hit-testing traversals.
     fn addHoistedChildren(*_, node_id: NodeId, hoisted: []const NodeId) {
         _.store.addHoistedChildren(node_id, hoisted);
     }
 
+    // Read back the detailed layout information most recently recorded for `node_id`
+    // (as stored by [`LayoutGridContainer::set_detailed_grid_info`]).
+    //
+    // This is used by the out-of-flow positioning pass to resolve the grid area of absolutely
+    // positioned boxes whose containing block is a grid container. Implementing this method is
+    // optional: the default implementation returns [`DetailedLayoutInfo::None`], in which case
+    // such boxes are positioned relative to the grid container's padding box instead of their
+    // grid area.
     fn getDetailedLayoutInfo(node_id: NodeId): DetailedLayoutInfo {
         * = node_id;
         return DetailedLayoutInfo.none();
@@ -427,11 +464,13 @@ pub struct TaffyTree {
         return _.store.nodes[node_id as usize].cache.get(input);
     }
 
+    // Store a computed size in the cache
     fn cacheStore(*_, node_id: NodeId, input: LayoutInput, layout_output: LayoutOutput) {
         if (!_.store.isValid(node_id)) return;
         _.store.nodes[node_id as usize].cache.store(input, layout_output);
     }
 
+    // Clear all cache entries for the node
     fn cacheClear(*_, node_id: NodeId) {
         if (!_.store.isValid(node_id)) return;
         _.store.nodes[node_id as usize].cache.clear();
@@ -443,21 +482,32 @@ pub struct TaffyTree {
         return _.store.getUnroundedLayout(node_id);
     }
 
+    // Get a reference to the node's final layout
     fn setFinalLayout(*_, node_id: NodeId, lay: Layout) {
         if (!_.store.isValid(node_id)) return;
         _.store.setFinalLayout(node_id, lay);
     }
 
+    // Whether the node is an out-of-flow (absolute/fixed) box. Out-of-flow boxes are hoisted to
+    // their containing block, so [`round_layout`](crate::round_layout) skips them when visiting a
+    // node's children and instead visits them via their containing block's hoisted child list.
+    //
+    // This should return `true` for box-generating nodes whose position style is `absolute` or
+    // `fixed`, and `false` otherwise (including for `display: none` nodes).
     fn isOutOfFlow(node_id: NodeId): bool {
         if (!_.store.isValid(node_id)) return false;
         const st = _.store.getStyle(node_id);
         return st.display != .None && st.position.isOutOfFlow();
     }
 
+    // The number of out-of-flow boxes whose containing block is `node_id`
+    // (as recorded by [`LayoutContainingBlock::add_hoisted_children`])
     fn hoistedChildCount(node_id: NodeId): usize {
         return _.store.getHoistedChildren(node_id).len;
     }
 
+    // Get the nth out-of-flow box whose containing block is `node_id`
+    // (as recorded by [`LayoutContainingBlock::add_hoisted_children`])
     fn getHoistedChildId(node_id: NodeId, index: usize): NodeId {
         const hoisted = _.store.getHoistedChildren(node_id);
         return hoisted[index];
@@ -482,6 +532,7 @@ pub struct TaffyTree {
         };
     }
 
+    // Get a reference to the node's final layout
     fn getFinalLayout(node_id: NodeId): Layout {
         if (!_.store.isValid(node_id)) return Layout.zero();
         return _.store.getLayout(node_id);
@@ -492,31 +543,47 @@ pub struct TaffyTree {
         return _.store.getStyle(node_id);
     }
 
+    // Get the child's styles
+    //
+    // Interpreted in the container's axes (see [`LayoutPartialTree::get_core_container_style`]).
     fn getFlexboxChildStyle(child_node_id: NodeId): Style {
         return _.store.getStyle(child_node_id);
     }
 
+    // Get the container's styles
     fn getGridContainerStyle(node_id: NodeId): Style {
         return _.store.getStyle(node_id);
     }
 
+    // Get the child's styles
+    //
+    // Interpreted in the container's axes (see [`LayoutPartialTree::get_core_container_style`]).
     fn getGridChildStyle(child_node_id: NodeId): Style {
         return _.store.getStyle(child_node_id);
     }
 
+    // Set the node's detailed grid information
+    //
+    // Implementing this method is optional. Doing so allows you to access details about the the grid such as
+    // the computed size of each grid track and the computed placement of each grid item.
     fn setDetailedGridInfo(*_, node_id: NodeId, detailed_grid_info: DetailedGridInfo) {
         * = node_id;
         * = detailed_grid_info;
     }
 
+    // Get the container's styles
     fn getBlockContainerStyle(node_id: NodeId): Style {
         return _.store.getStyle(node_id);
     }
 
+    // Get the child's styles
+    //
+    // Interpreted in the container's axes (see [`LayoutPartialTree::get_core_container_style`]).
     fn getBlockChildStyle(child_node_id: NodeId): Style {
         return _.store.getStyle(child_node_id);
     }
 
+    // Compute the specified node's size or full layout given the specified constraints
     fn computeBlockChildLayout(
         *_,
         node_id: NodeId,
@@ -534,6 +601,9 @@ pub struct TaffyTree {
 
 /// Attempt to find a cached layout for `node` and `inputs`.
 /// If not cached, invoke `compute_uncached` and store the result in the cache.
+// Attempts to find a cached layout for the specified node and layout inputs.
+//
+// Uses the provided closure to compute the layout (and then stores the result in the cache) if no cached layout is found.
 pub fn computeCachedLayout(
     comptime Tree: type,
     tree: *Tree,
@@ -550,6 +620,8 @@ pub fn computeCachedLayout(
 }
 
 /// Recursively mark a node and all of its descendants as hidden (zero size at origin).
+// Creates a layout for this node and its children, recursively.
+// Each hidden node has zero size and is placed at the origin
 pub fn computeHiddenLayout(comptime Tree: type, tree: *Tree, node: NodeId): LayoutOutput {
     tree.cacheClear(node);
     tree.setUnroundedLayout(node, Layout.withOrder(0));
@@ -574,6 +646,17 @@ pub fn computeHiddenLayout(comptime Tree: type, tree: *Tree, node: NodeId): Layo
 }
 
 /// Compute layout for the root node of any tree implementing LayoutPartialTree + CacheTree.
+// Compute layout for the root node in the tree
+//
+// The root's containing block is the initial containing block (ICB), which has the dimensions of the
+// viewport (`available_space`) and is anchored at the canvas origin. The root's `position` and `inset`
+// styles are resolved against it:
+//
+// - A `position: absolute`/`fixed` root is laid out by the out-of-flow positioning routine used for
+//   every other out-of-flow box (insets, shrink-to-fit sizing, auto margins, ...), with its static
+//   position at the ICB origin. This requires a definite `available_space` in both axes: otherwise there
+//   is no ICB to resolve against and the root is laid out as if it were in flow.
+// - A `position: relative` root is laid out in flow and then offset by its insets.
 pub fn computeRootLayout(
     comptime Tree: type,
     tree: *Tree,
@@ -591,6 +674,7 @@ pub fn computeRootLayout(
     const pb_w = rectHorizontalSum(padding) + rectHorizontalSum(border);
     const pb_h = rectVerticalSum(padding) + rectVerticalSum(border);
 
+    // The available space passed to the root excludes the root's margins
     const root_avail_w = available_space.width.maybeSub(rectHorizontalSum(margin)).maybeMax(0.0);
     const root_avail_h = available_space.height.maybeSub(rectVerticalSum(margin)).maybeMax(0.0);
 
@@ -611,6 +695,7 @@ pub fn computeRootLayout(
             clamped_h = f32Clamp(eh, min_s.height, max_s.height);
         }
 
+        // If both min and max in a given axis are set and max <= min then this determines the size in that axis
         let mm_w: f32? = null;
         if (minw := min_s.width) {
             if (maxw := max_s.width) {
@@ -628,6 +713,7 @@ pub fn computeRootLayout(
             }
         }
 
+        // Block nodes automatically stretch fit their width to fit available space if available space is definite
         const raw_w: f32? = mm_w orelse clamped_w orelse root_avail_w.intoOption();
         const raw_h: f32? = mm_h orelse clamped_h;
         if (rw := raw_w) {
@@ -649,8 +735,10 @@ pub fn computeRootLayout(
         avail_height: root_avail_h,
     };
 
+    // Recursively compute node layout
     const output = tree.computeChildLayout(root, inputs);
 
+    // The root's margin box is placed at the origin of the initial containing block
     let loc_x: f32 = margin.left;
     let loc_y: f32 = margin.top;
     if (style.direction == .Rtl) {
@@ -659,6 +747,7 @@ pub fn computeRootLayout(
         }
     }
 
+    // A relatively positioned root is offset by its insets (resolved against the initial containing block)
     if (style.position == .Relative) {
         const ins_left = style.inset.left.resolve(parent_w);
         const ins_right = style.inset.right.resolve(parent_w);

@@ -1975,6 +1975,7 @@ pub enum RepetitionCountKind {
 @[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RepetitionCount {
     kind: RepetitionCountKind = .Count;
+    // The specified tracks should be repeated exacts N times
     count: u16 = 1;
 
     /// Construct an exact repetition count `N`.

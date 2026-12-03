@@ -131,6 +131,10 @@ pub struct BlockFormattingContext {
 
 /// Adjoining float flags pair (left, right).
 @[Copy, Clone, PartialEq, Eq, Debug, Hash]
+// Whether a float has been placed (on each side) whose position adjoins the current
+// margin-collapse strut of this block (i.e. whose final position can still be moved by
+// margins that collapse into that strut). Such floats force clearance on cleared elements
+// whose margins adjoin the same strut.
 pub struct AdjoiningFloats {
     left: bool = false;
     right: bool = false;
@@ -151,6 +155,7 @@ pub struct BlockContext {
     content_box_insets: FloatInsets = FloatInsets.zero();
     // The height that floats take up in the element (`f32::NEG_INFINITY` if the element's
     // subtree does not contain any floats)
+    // Returns the height that descendent floats consume (always 0.0 when the float feature is disabled)
     float_content_contribution: f32 = 0.0;
     // Whether the node is the root of the Block Formatting Context is belongs to.
     is_root: bool = false;
@@ -164,6 +169,7 @@ pub struct BlockContext {
     top_adjoining_right: bool = false;
 
     /// Create a sub-BlockContext for a child block node in the same BFC.
+    // Create a sub-`BlockContext` for a child block node
     fn subContext(additional_y_offset: f32, child_insets: FloatInsets): BlockContext {
         const combined = _.insets.add(child_insets);
         return BlockContext{
@@ -172,6 +178,8 @@ pub struct BlockContext {
             content_box_insets: combined,
             float_content_contribution: -std.math.inf(f32),
             is_root: false,
+            // Floats adjoining the parent's current strut also adjoin this block's top strut
+            // (if this block's top margin collapses with its first child's, which is checked separately)
             adjoining_float_left: _.adjoining_float_left,
             adjoining_float_right: _.adjoining_float_right,
             has_top_adjoining_floats: false,
@@ -245,6 +253,9 @@ pub struct BlockContext {
 
     // A mark of the floats placed in the Block Formatting Context so far, for [`Self::floats_placed_since`]
     fn floatMark(bfc: *BlockFormattingContext): FloatMark {
+        // The id and position of each floated box placed since `mark` was taken: left floats in the
+        // order they were placed, then right floats. Positions are relative to this block, as
+        // returned by [`Self::place_floated_box`].
         return FloatMark{
             left: bfc.float_context.leftFloats().len,
             right: bfc.float_context.rightFloats().len,
@@ -563,6 +574,7 @@ fn generateItemList(
             min_size: cmin,
             max_size: cmax,
             overflow: cstyle.overflow,
+            // The contain style of the item
             scrollbar_width: cstyle.scrollbar_width,
             position: cstyle.position,
             direction: cstyle.direction,
@@ -570,6 +582,7 @@ fn generateItemList(
             justify_self: cstyle.justify_self,
             padding: cpad,
             border: cborder,
+            // Fields to be computed later (for now we initialise with dummy values)
             padding_border_sum: Size<f32>{ width: cpb_w, height: cpb_h },
         }) catch {};
 
@@ -619,9 +632,15 @@ fn determineContentBasedContainerWidth(
                 known_height: known_h,
                 parent_width: null,
                 parent_height: null,
+                // For compressible replaced items, the cap on their min-content contribution from a
+                // percentage `width` or `max-width` resolved against zero
+                // <https://drafts.csswg.org/css-sizing-3/#replaced-percentage-min-contribution>
                 avail_width: item_avail_w,
+                // The cap is the item's min-content contribution, so its fit-content contribution is
+                // min(max-content, max(cap, available))
                 avail_height: AvailableSpace.minContent(),
                 vertical_margins_collapsible_start: item.is_in_same_bfc,
+                // Must match the value passed when laying the item out (see `Cache`)
                 vertical_margins_collapsible_end: item.is_in_same_bfc,
             };
             const mout = compute_child(store, item.node_id, minput);
@@ -647,9 +666,19 @@ fn resolveItemKnownDimensions(
     stretch_width: f32,
     is_stretch: bool
 ): Size<f32?> {
+    // Unless stretched, tables and compressible replaced elements resolve their own width
+    // <https://www.w3.org/TR/CSS22/visudet.html#block-replaced-width>
     if (item.is_table && !is_stretch) {
+        // Compressible replaced items resolve an auto width to their intrinsic size rather than
+        // being stretch-sized <https://www.w3.org/TR/CSS22/visudet.html#block-replaced-width>
         return Size<f32?>{ width: null, height: null };
     }
+    // The automatic width of a block-level box whose `justify-self` is neither `normal` nor `stretch`
+    // is equivalent to `fit-content` rather than `stretch`
+    // Items with a sizing keyword width (min-content, max-content, fit-content,
+    // fit-content(...), stretch) resolve their width either directly or by measuring
+    // the item under the corresponding available space constraint
+    // Must match the value passed when laying the item out (see `Cache`)
     const base_w = item.size.width orelse stretch_width;
     const clamped_w = f32Max(item.padding_border_sum.width, f32Clamp(base_w, item.min_size.width, item.max_size.width));
     const clamped_h = clampOptVal(item.size.height, item.min_size.height, item.max_size.height);
@@ -677,12 +706,14 @@ fn performFinalLayoutOnInFlowChildren(
     compute_child: fn (store: *TaffyStore, node: NodeId, input: LayoutInput) LayoutOutput
 ): InFlowLayoutResult {
     let items = items_list.items;
+    // Resolve container_inner_width for sizing child nodes using initial content_box_inset
     const container_inner_width = f32Max(0.0, container_outer_width - rectHorizontalSum(resolved_content_box_inset));
     let inner_pct_h: f32? = null;
     if (cph := container_percentage_resolution_height) {
         inner_pct_h = f32Max(0.0, cph - rectVerticalSum(resolved_content_box_inset));
     }
 
+    // TODO: handle nested blocks with different widths
     if (block_ctx.isBfcRoot()) {
         block_ctx.setWidth(bfc, container_outer_width);
         block_ctx.applyContentBoxInset(FloatInsets.new(
@@ -691,6 +722,9 @@ fn performFinalLayoutOnInFlowChildren(
         ));
     }
 
+    // If this block's top margin does not collapse with its children's then the position of its
+    // top margin strut is resolved relative to it, and floats adjoining ancestor struts do not
+    // adjoin this block's strut.
     if (!own_margins_collapse_start) {
         block_ctx.commitStrut();
     }
@@ -702,6 +736,9 @@ fn performFinalLayoutOnInFlowChildren(
     let active_margin_set = CollapsibleMarginSet.zero();
     let is_collapsing_with_first = true;
     let first_baseline: f32? = null;
+    // Whether the active margin set contains the margins of a self-collapsing element with
+    // clearance. Such margins collapse with the margins of following siblings but the resulting
+    // margin does not collapse with the bottom margin of the parent block.
     let active_margin_set_has_clearance = false;
     let max_child_outer_width: f32 = 0.0;
     let has_active_floats = block_ctx.hasActiveFloats(bfc, committed_y_offset);
@@ -739,9 +776,12 @@ fn performFinalLayoutOnInFlowChildren(
         // CSS2 §9.5 Floats: size floated child shrink-to-fit (if auto width) within the containing
         // block width, place it via FloatContext.placeFloatedBox respecting clearance and margins,
         // and record adjoining floats for CSS2 §9.5.2 clearance propagation.
+        // Handle floated boxes
         if (float_dir := items[i].float.floatDirection()) {
             has_active_floats = true;
 
+            // A float with `width: auto` is shrink-to-fit (fit-content) sized: the available
+            // space clamped between its min-content and max-content sizes.
             const float_avail_w = f32Max(0.0, container_inner_width - non_auto_x_margin_sum);
             const finput = LayoutInput{
                 run_mode: run_mode,
@@ -760,8 +800,17 @@ fn performFinalLayoutOnInFlowChildren(
                 width: flayout.size.width + non_auto_x_margin_sum,
                 height: flayout.size.height + non_auto_margin.top + non_auto_margin.bottom,
             };
+            // The margins of a float never collapse
             max_child_outer_width = f32Max(max_child_outer_width, margin_box.width);
 
+            // Floats that occur between collapsing margins are positioned as if they had an otherwise
+            // empty anonymous block parent taking part in the flow, so the pending collapsible margins
+            // contribute to the float's minimum y position (unless those margins collapse with the
+            // container's own top margin, in which case they are applied outside the container).
+            //
+            // In the latter case the position of the float is not fully resolved: margins contributed
+            // by later siblings can still collapse into the strut and move the container (and float).
+            // Such floats force clearance on cleared elements whose margins adjoin the same strut.
             const adjoins_unresolved_strut = is_collapsing_with_first && own_margins_collapse_start;
             const y_for_float = if (adjoins_unresolved_strut)
                 committed_y_offset
@@ -777,6 +826,12 @@ fn performFinalLayoutOnInFlowChildren(
                 items[i].clear,
                 adjoins_unresolved_strut
             );
+            // Ensure that content that appears after a float does not get positioned before/above the float
+            //
+            // FIXME: this isn't quite right, because a second float at the same location
+            // shouldn't cause content to push down to it's level
+            // committed_y_offset = committed_y_offset.max(location.y);
+            // y_offset_for_absolute = y_offset_for_absolute.max(location.y);
             floc.x += non_auto_margin.left;
             floc.y += non_auto_margin.top;
 
@@ -817,6 +872,13 @@ fn performFinalLayoutOnInFlowChildren(
         // margins, apply horizontal alignment (auto margins / justify-self / text-align), and
         // apply relative positioning offset.
         const is_stretch = items[i].justify_self == .Stretch
+            // Handle non-floated boxes
+            // `justify-self` on an in-flow block-level box (css-align-3 §6.1.1). `None` takes the
+            // container's `justify-items`, and `normal` lays the box out according to the default
+            // block layout rules. `stretch` does too: the default rules already stretch an
+            // auto-width box, so it only differs from `normal` for tables and replaced boxes, which
+            // would otherwise resolve their own width.
+            // The (resolved) `justify-self` if it is neither `normal` nor `stretch`
             || (items[i].justify_self == .Auto && justify_items != null && justify_items.? == .Stretch);
 
         let y_margin_offset: f32 = 0.0;
@@ -827,14 +889,24 @@ fn performFinalLayoutOnInFlowChildren(
         let float_avoiding_width: f32 = 0.0;
 
         if (!items[i].is_in_same_bfc) {
+            // Set y_margin_offset (different bfc child)
             if (!is_collapsing_with_first || !own_margins_collapse_start) {
                 y_margin_offset = active_margin_set.collapseWithMargin(non_auto_margin.top).resolve();
             }
             const min_y = committed_y_offset + y_margin_offset;
 
+            // In addition to the running flag, check the float context directly:
+            // floats placed by the subtree of a preceding in-flow sibling (in the same
+            // BFC) are not reflected in the flag
             if (has_active_floats || block_ctx.hasActiveFloats(bfc, min_y)) {
                 const x_margins = FloatInsets.new(non_auto_margin.left, non_auto_margin.right);
+                // An auto width resolves to at least the negation of the margin sum
+                // (so that the margin box width is non-negative, per CSS2 §10.3.3)
                 const min_auto_width = -non_auto_x_margin_sum;
+                // Find the highest slot (at or below `min_y`) with enough horizontal space
+                // for the item's border box, which must not overlap any float
+                // The item's height isn't known until it is laid out, so only its styled
+                // (minimum) height is checked against floats below its top edge
                 let item_min_h: f32 = items[i].padding_border_sum.height;
                 if (sh := clampOptVal(items[i].size.height, items[i].min_size.height, items[i].max_size.height)) {
                     item_min_h = f32Max(item_min_h, sh);
@@ -868,6 +940,9 @@ fn performFinalLayoutOnInFlowChildren(
                     }
                 }
 
+                // If the item had to move down to avoid floats then it "separates from the
+                // float": similarly to clearance, its top margin no longer collapses with
+                // the parent's margins.
                 if (chosen_slot.y > min_y) {
                     item_pushed_below_float = true;
                 }
@@ -883,6 +958,7 @@ fn performFinalLayoutOnInFlowChildren(
             }
         }
 
+        // The inputs to lay the item out with, given the stretch width available to it
         const item_known = resolveItemKnownDimensions(items[i], stretch_width, is_stretch);
         const cinput = LayoutInput{
             run_mode: run_mode,
@@ -891,6 +967,13 @@ fn performFinalLayoutOnInFlowChildren(
             known_height: item_known.height,
             parent_width: container_inner_width,
             parent_height: inner_pct_h,
+            // Vertical available space in block flow is indefinite, NOT a min-content
+            // constraint: MaxContent is taffy's representation of "indefinite".
+            // Passing MinContent here made every descendant grid believe it was being
+            // sized under a min-content constraint, in which the maximize-tracks step
+            // has zero free space — so auto rows containing only scroll-container
+            // items (overflow != visible, automatic minimum size = 0) collapsed to
+            // zero height. Browsers size such rows to the item's content.
             avail_width: AvailableSpace.definite(stretch_width),
             avail_height: AvailableSpace.maxContent(),
             vertical_margins_collapsible_start: items[i].is_in_same_bfc,
@@ -899,16 +982,25 @@ fn performFinalLayoutOnInFlowChildren(
 
         const clear_threshold = block_ctx.clearedThreshold(bfc, items[i].clear);
         const clear_pos = clear_threshold orelse -std.math.inf(f32);
+        // The height consumed by floats within a same-BFC child, relative to the child's
+        // border-top. Added to the parent's contribution once the child's position is known.
         let child_float_contribution: f32 = -std.math.inf(f32);
 
         let item_out = LayoutOutput.zero();
         if (items[i].is_in_same_bfc) {
+            // Replaced elements may not have a known width (they are sized by their
+            // measure function rather than stretch-sized)
             const est_w = f32Max(item_known.width orelse stretch_width, items[i].padding_border_sum.width);
+            // TODO: account for auto margins
             const inset_l = non_auto_margin.left + content_box_inset.left;
             const inset_r = container_outer_width - est_w - inset_l;
             const sub_insets = FloatInsets.new(inset_l, inset_r);
 
+            // Compute child layout. The child's position is estimated from its top margin collapsed with
+            // the preceding margins (the child's own collapsed-through margins are not yet known).
             const est_y = committed_y_offset + active_margin_set.collapseWithMargin(non_auto_margin.top).resolve();
+            // A float establishes a new block formatting context: its margins do not
+            // collapse with the margins of its children
             let child_ctx = block_ctx.subContext(f32Max(est_y, clear_pos), sub_insets);
 
             if (store.nodes[cid as usize].children_len > 0) {
@@ -917,7 +1009,10 @@ fn performFinalLayoutOnInFlowChildren(
                 item_out = compute_child(store, cid, cinput);
             }
 
+            // Extract float contribution from child block context
             child_float_contribution = child_ctx.floatedContentHeightContribution();
+            // Floats placed while the position of the child's top margin strut was unresolved
+            // also adjoin this block's current strut
             block_ctx.mergeAdjoiningFloats(child_ctx.topAdjoiningFloats());
         } else {
             item_out = compute_child(store, cid, cinput);
@@ -928,6 +1023,9 @@ fn performFinalLayoutOnInFlowChildren(
         const bottom_margin_set = item_out.bottom_margin.collapseWithMargin(non_auto_margin.bottom);
 
         // Expand horizontal auto margins
+        // Expand auto margins to fill available space
+        // Note: Vertical auto-margins for relatively positioned block items simply resolve to 0.
+        // See: https://www.w3.org/TR/CSS21/visudet.html#abs-non-replaced-width
         const free_x_for_margin = f32Max(0.0, stretch_width - final_size.width);
         let auto_margin_count: f32 = 0.0;
         if (m_left_opt == null) {
@@ -946,20 +1044,40 @@ fn performFinalLayoutOnInFlowChildren(
         };
         max_child_outer_width = f32Max(max_child_outer_width, final_size.width + non_auto_x_margin_sum);
 
+        // A relatively positioned float is placed as a float first, then offset by its
+        // inset. The offset does not affect the placement of other content (CSS 2.2 9.4.3).
+        // Resolve item inset
         const inset_offset = resolveRelativeOffset(cstyle, container_inner_width, inner_pct_h, direction);
 
+        // Set y_margin_offset (same bfc child)
         if (items[i].is_in_same_bfc && (!is_collapsing_with_first || !own_margins_collapse_start)) {
             y_margin_offset = active_margin_set.collapseWithSet(top_margin_set).resolve();
         }
 
         // Compute CSS2.2 §9.5.2 clearance for same-BFC items
+        // Compute clearance (CSS2.2 9.5.2). Clearance is introduced if the hypothetical position of the
+        // item's top border edge (the position it would have with normal margin collapsing) is not past
+        // the bottom of the relevant floats. When clearance is introduced the item's border edge is
+        // placed at `max(float bottom, hypothetical position)`.
         let has_clearance = false;
         if (items[i].is_in_same_bfc) {
             if (threshold := clear_threshold) {
+                // The hypothetical position always includes the item's collapsed top margin set, even
+                // when those margins collapse with the container's own top margin (and are thus applied
+                // outside the container): in that case they still move the container (and hence the item)
+                // relative to the floats.
                 const hypothetical_y = committed_y_offset + active_margin_set.collapseWithSet(top_margin_set).resolve();
+                // Clearance is forced (regardless of the hypothetical position) if a relevant float is
+                // adjoining the margin-collapse strut that the item's top margin would collapse into:
+                // if the margins were allowed to collapse they would pull the float down with the item,
+                // so clearance is inserted to separate the two, placing the item just below the float.
                 const forced_clearance = block_ctx.hasAdjoiningFloat(items[i].clear);
                 if (forced_clearance || hypothetical_y < threshold) {
                     has_clearance = true;
+                    // Clearance stops the item's top margin collapsing with preceding margins. If those
+                    // preceding margins collapse with the container's own top margin they are applied
+                    // outside the container (moving it down), so the item's cleared position within the
+                    // container must be reduced by that amount to keep its absolute position correct.
                     const escaped_margin: f32 = if (is_collapsing_with_first && own_margins_collapse_start)
                         active_margin_set.resolve()
                     else
@@ -989,6 +1107,7 @@ fn performFinalLayoutOnInFlowChildren(
                 (resolved_content_box_inset.left + inset_offset.x + resolved_margin.left);
             loc_y = committed_y_offset + y_margin_offset + inset_offset.y;
         } else {
+            // TODO: handle inset and margins
             items[i].static_position = Point<f32>{
                 x: if (direction == .Rtl)
                     (float_avoiding_pos.x + float_avoiding_width - final_size.width)
@@ -996,7 +1115,15 @@ fn performFinalLayoutOnInFlowChildren(
                     float_avoiding_pos.x,
                 y: float_avoiding_pos.y,
             };
+            // The final offset of this item
+            // Convert the margin-box location returned by float placement into a border-box location
+            // for the output Layout
+            // When the item avoids floats, its non-auto margins are already accounted for in the
+            // slot's border-box position/width (margins may overlap floats), so only the auto
+            // portion of the resolved margin is added here.
+            // Used auto margins include float-avoidance offsets, unlike the alignment margins above.
             const extra_ml = if (item_avoids_floats) (resolved_margin.left - non_auto_margin.left) else resolved_margin.left;
+            // TODO: handle inset and margins
             const extra_mr = if (item_avoids_floats) (resolved_margin.right - non_auto_margin.right) else resolved_margin.right;
             loc_x = if (direction == .Rtl)
                 (float_avoiding_pos.x + float_avoiding_width - final_size.width - extra_mr + inset_offset.x)
@@ -1005,11 +1132,16 @@ fn performFinalLayoutOnInFlowChildren(
             loc_y = float_avoiding_pos.y + inset_offset.y;
         }
 
+        // Floats within the child are positioned relative to the child's border-top, so the
+        // child's (margin-collapsed) position, rather than its relative offset, is added.
         if (items[i].is_in_same_bfc) {
             block_ctx.addChildFloatedContentHeightContribution(loc_y - inset_offset.y + child_float_contribution);
         }
 
         // Apply horizontal alignment (justify-self takes precedence over legacy text-align; auto margins override both)
+        // Apply alignment. `justify-self` aligns the item's margin box within its alignment
+        // container and takes precedence over legacy `text-align`, but auto margins (which have
+        // already absorbed the free space) take precedence over `justify-self`.
         const has_auto_x_margin = m_left_opt == null || m_right_opt == null;
         const item_outer_w = final_size.width + resolved_margin.left + resolved_margin.right;
         const eff_justify = items[i].justify_self;
@@ -1017,6 +1149,9 @@ fn performFinalLayoutOnInFlowChildren(
             || (eff_justify == .Auto && justify_items != null && justify_items.? != .Stretch);
 
         if (has_non_stretch_justify && !has_auto_x_margin) {
+            // The alignment container is the containing block, except that a BFC-establishing
+            // box placed next to a float aligns within the space left over by the float (in
+            // which case the slot is already inset by the item's margins).
             const container_start = if (item_avoids_floats)
                 (float_avoiding_pos.x - resolved_margin.left)
             else
@@ -1044,6 +1179,9 @@ fn performFinalLayoutOnInFlowChildren(
             loc_x = container_start + resolved_margin.left + inset_offset.x + align_off;
         } else if (!has_non_stretch_justify && !has_auto_x_margin && item_outer_w < container_inner_width) {
             const free_x = container_inner_width - item_outer_w;
+            // Do nothing
+            // Do nothing. Left aligned by default.
+            // Do nothing. Right aligned by default.
             switch (text_align) {
                 .Auto => {}
                 .LegacyLeft => {
@@ -1067,6 +1205,8 @@ fn performFinalLayoutOnInFlowChildren(
         }
 
         // First baseline propagation (excludes relative offset; scroll containers use border-box bottom)
+        // A block container's first baseline is the first baseline of its first in-flow child
+        // that has one. The child's relative offset does not affect it.
         if (first_baseline == null) {
             let child_bl: f32 = final_size.height;
             if (!items[i].overflow.y.isScrollContainer()) {
@@ -1091,6 +1231,12 @@ fn performFinalLayoutOnInFlowChildren(
         }
 
         items[i].has_final_layout = true;
+        // println!("BLOCK FLOATED BOX ({:?}) {:?}", item.node_id, float_direction);
+        // println!("w:{} h:{} x:{}, y:{}", margin_box.width, margin_box.height, location.x, location.y);
+        // Deferred to the post-loop pass in `compute_inner` (like in-flow items) so that
+        // `align-content` can shift `location.y` before the layout is committed.
+        // Defer `set_unrounded_layout` to the post-loop pass in `compute_inner` so that
+        // `align-content` can shift `location.y` before the layout is committed to the tree.
         items[i].final_layout = Layout{
             order: items[i].order,
             location: Point<f32>{ x: loc_x, y: loc_y },
@@ -1103,6 +1249,8 @@ fn performFinalLayoutOnInFlowChildren(
         };
 
         // Accumulate scrollable overflow contribution
+        // TODO: Should the overflow of floated boxes count as "inflow_overflow_rect"
+        // or should it be counted separately?
         const contrib_x = loc_x - resolved_content_box_inset.left + resolved_padding.left;
         const contrib_y = loc_y - resolved_border.top;
         inflow_overflow = inflow_overflow.unionBox(
@@ -1114,6 +1262,8 @@ fn performFinalLayoutOnInFlowChildren(
 
         // Update first_child_top_margin
         if (is_collapsing_with_first && item_pushed_below_float) {
+            // The item's top margin "separated from the float" and must not
+            // propagate to the parent
             is_collapsing_with_first = false;
         }
         if (is_collapsing_with_first && has_clearance) {
@@ -1130,6 +1280,7 @@ fn performFinalLayoutOnInFlowChildren(
         }
 
         // Update active_margin_set & committed_y_offset
+        // Update active_collapsible_margin_set
         if (items[i].can_be_collapsed_through) {
             active_margin_set = active_margin_set
                 .collapseWithSet(top_margin_set)
@@ -1137,7 +1288,13 @@ fn performFinalLayoutOnInFlowChildren(
             y_offset_for_absolute = committed_y_offset + final_size.height + y_margin_offset;
         } else {
             committed_y_offset = (loc_y - inset_offset.y) + final_size.height;
+            // A self-collapsing item with clearance is not collapsed through (its margins do not collapse
+            // with margins of preceding siblings), but its top and bottom margins still collapse with each
+            // other and with the margins of following siblings.
             if (has_clearance && item_out.margins_can_collapse_through) {
+                // The element's border edge stays at the cleared position, but its collapsed margin
+                // extends below it: the border edge sits `top margin` inside the collapsed margin, so
+                // following content is offset by `collapsed margin - top margin` from the border edge.
                 committed_y_offset -= top_margin_set.resolve();
                 active_margin_set = top_margin_set.collapseWithSet(bottom_margin_set);
                 active_margin_set_has_clearance = true;
@@ -1146,12 +1303,16 @@ fn performFinalLayoutOnInFlowChildren(
                 active_margin_set_has_clearance = false;
             }
             y_offset_for_absolute = committed_y_offset + active_margin_set.resolve();
+            // Committing in-flow content resolves the position of the current margin-collapse strut,
+            // so floats placed before this point no longer force clearance
             block_ctx.commitStrut();
         }
 
         i += 1;
     }
 
+    // The margins of a self-collapsing element with clearance do not collapse with the bottom
+    // margin of the parent block: they extend the parent's content height instead of escaping it
     const last_child_bottom_margin = if (active_margin_set_has_clearance)
         CollapsibleMarginSet.zero()
     else
@@ -1195,6 +1356,9 @@ pub fn computeBlockLayoutWithCtx(
     const scrollbar = resolveScrollbarGutter(style);
     const direction = style.direction;
 
+    // Scrollbar gutters are reserved when the `overflow` property is set to `Overflow::Scroll`.
+    // However, the axis are switched (transposed) because a node that scrolls vertically needs
+    // *horizontal* space to be reserved for a scrollbar
     const scrollbar_gutter = if (direction == .Rtl)
         Rect<f32>{ left: scrollbar.width, right: 0.0, top: 0.0, bottom: scrollbar.height }
     else
@@ -1211,6 +1375,7 @@ pub fn computeBlockLayoutWithCtx(
     const inset_w = rectHorizontalSum(content_box_inset);
     const inset_h = rectVerticalSum(content_box_inset);
 
+    // Apply content box inset
     block_ctx.applyContentBoxInset(FloatInsets.new(content_box_inset.left, content_box_inset.right));
 
     let exp_s = Size<f32?>{ width: null, height: null };
@@ -1219,6 +1384,22 @@ pub fn computeBlockLayoutWithCtx(
     let aspect_ratio: f32? = null;
     if (input.sizing_mode == .InherentSize) {
         aspect_ratio = style.aspect_ratio;
+        // The size style of this item. Used to detect and resolve sizing keywords
+        // (`min-content`, `max-content`, `fit-content`, `fit-content(...)`, and `stretch`).
+        // In the height (block) axis only `stretch` requires resolution: the intrinsic sizing
+        // keywords are all equal to the content size, which is what an auto height already
+        // resolves to.
+        // Resolve the `stretch` sizing keyword for an item's height style. In the block axis the
+        // intrinsic sizing keywords (`min-content`, `max-content`, `fit-content`, `fit-content(...)`)
+        // are all equal to the content size, which is what an auto height already resolves to, so
+        // only `stretch` requires explicit resolution.
+        //
+        // Each of the item's block-axis margins is subtracted from the stretch size unless it is
+        // flagged in `margins_treated_as_zero`: when stretching a block-level box, a margin that
+        // could collapse through the corresponding edge of the containing block (which has neither
+        // border nor padding on that side and does not establish a new BFC) is treated as zero.
+        // <https://github.com/w3c/csswg-drafts/issues/11044#issuecomment-2599101601>
+        // <https://github.com/w3c/csswg-drafts/issues/13260>
         exp_s = resolveNodeExplicitSize(style, input.parent_width, input.parent_height, pb_w, pb_h);
         min_s = resolveNodeMinSize(style, input.parent_width, input.parent_height, pb_w, pb_h);
         const raw_max = resolveNodeMaxSize(style, input.parent_width, input.parent_height, pb_w, pb_h);
@@ -1246,6 +1427,13 @@ pub fn computeBlockLayoutWithCtx(
     const clamped_exp_w = clampOptVal(exp_s.width, min_s.width, max_s.width);
     const clamped_exp_h = clampOptVal(exp_s.height, min_s.height, max_s.height);
 
+    // css-sizing-4: a definite size in one axis transfers through `aspect-ratio`
+    // to make the other definite. Deriving it from `known_dimensions` self-gates
+    // the transfer — a block parent fills an axis only when it's a real
+    // constraint (e.g. the stretched width at final layout) and leaves it None
+    // while probing intrinsic sizes, so measure passes stay content-based. Only a
+    // newly-filled axis is adopted (and clamped); an incoming known size is left
+    // as the parent resolved it (re-clamping would undo padding/border overrides).
     let known_w: f32? = input.known_width orelse (min_max_def_w orelse clamped_exp_w);
     let known_h: f32? = input.known_height orelse (min_max_def_h orelse clamped_exp_h);
 
@@ -1290,6 +1478,10 @@ pub fn computeBlockLayoutWithCtx(
     const is_scroll_container = style.overflow.x.isScrollContainer() || style.overflow.y.isScrollContainer();
     const establishes_new_bfc = styleEstablishesBfc(style);
 
+    // Determine margin collapsing behaviour
+    //
+    // Whether a child's margins could collapse through each of this box's block-axis edges: the
+    // box does not establish a new BFC and has neither border nor padding on that side.
     const children_margins_adjoin_start = input.vertical_margins_collapsible_start
         && !establishes_new_bfc
         && style.position != .Absolute
@@ -1315,6 +1507,7 @@ pub fn computeBlockLayoutWithCtx(
     // 1. Generate BlockItem list
     // Collect in-flow children (filtering out Display.None and out-of-flow absolute/fixed),
     // resolving margins, padding, border, box_sizing, float/clear, and BFC establishment.
+    // 1. Generate items
     let items = generateItemList(store, node_id, container_content_w, container_content_h);
     defer items.deinit(store.allocator);
 
@@ -1329,6 +1522,7 @@ pub fn computeBlockLayoutWithCtx(
         if (aw := input.avail_width.intoOption()) {
             child_avail_w = AvailableSpace.definite(f32Max(0.0, aw - inset_w));
         }
+        // 2. Compute container width
         const intrinsic_w = determineContentBasedContainerWidth(store, items.items, child_avail_w, compute_child) + inset_w;
         container_outer_width = f32Max(pb_w, f32Clamp(intrinsic_w, min_s.width, max_s.width));
     }
@@ -1340,6 +1534,10 @@ pub fn computeBlockLayoutWithCtx(
     }
 
     let container_pct_res_h: f32? = known_h;
+    // Under `SizingMode::ContentSize` the container's own `height`/`min-height` are ignored,
+    // so they cannot serve as the percentage basis for children either
+    // (https://drafts.csswg.org/css-flexbox/#min-size-auto: the content size suggestion
+    // must not be influenced by the item's specified height).
     if (container_pct_res_h == null && input.sizing_mode == .InherentSize) {
         if (eh := exp_s.height) {
             if (mh := min_s.height) {
@@ -1356,6 +1554,12 @@ pub fn computeBlockLayoutWithCtx(
     // Lay out in-flow children sequentially down the block axis, collapsing adjoining vertical
     // margins (CollapsibleMarginSet), placing floats & computing clearance in the active BFC,
     // and deferring child final positions until vertical align-content shift is resolved.
+    // 3. Perform final item layout and return content height
+    //
+    // Percentage padding and borders resolve against the *containing block's* width
+    // (`parent_size`), not the box's own width. These only differ when the box has a
+    // non-stretch width. Fall back to the box's own width when the parent size is
+    // unknown (e.g. at the root of the layout tree).
     const pct_res_w = input.parent_width orelse container_outer_width;
     const resolved_padding = resolveRectLp(style.padding, pct_res_w);
     const resolved_border = resolveRectLp(style.border, pct_res_w);
@@ -1391,6 +1595,8 @@ pub fn computeBlockLayoutWithCtx(
     let inflow_overflow = inflow.overflow_rect;
 
     // Root BFCs and new BFCs contain floats
+    // Root BFCs contain floats: the content height extends to the bottom margin edge of any
+    // floated descendant, and the container's bottom padding and border sit below that
     if (block_ctx.isBfcRoot() || establishes_new_bfc) {
         const float_h = block_ctx.floatedContentHeightContribution();
         if (float_h > -std.math.inf(f32)) {
@@ -1417,6 +1623,11 @@ pub fn computeBlockLayoutWithCtx(
     container_outer_height = f32Max(pb_h, container_outer_height);
 
     // CSS2 §8.3.1: min-height blocking bottom margin collapse
+    // CSS2 §8.3.1: the bottom margin of a block with `height: auto` collapses with its last
+    // in-flow child's bottom margin only if the box's `min-height` is less than the box's
+    // used height. When `min-height` determines the used height, the last child's bottom
+    // margin no longer adjoins the box's bottom edge, so it stays inside the box instead of
+    // collapsing with the box's own bottom margin. (`max-height` has no such effect.)
     let height_constrained_by_min_h = false;
     if (mh := min_s.height) {
         if (mh > 0.0 && mh >= container_outer_height) {
@@ -1426,6 +1637,14 @@ pub fn computeBlockLayoutWithCtx(
     const own_bottom_margin_collapses = own_margins_collapse_end && !height_constrained_by_min_h;
 
     // Apply align-content vertical shift on deferred in-flow & OOF items
+    // Apply `align-content` to in-flow non-floated items if requested. The per-item layouts were
+    // held back in `item.final_layout` so that this step can shift `location.y` before tree commit.
+    //
+    // For block layout the entire stack of in-flow children is treated as a single alignment
+    // subject. That means distribution keywords (`space-between`, `space-around`,
+    // `space-evenly`, `stretch`) must invoke the single-subject fallback unconditionally —
+    // which is what passing `num_items = 1` to `apply_alignment_fallback` does. The whole
+    // group then shifts by one offset, with zero inter-item gap.
     if (ac := style.align_content) {
         const container_inner_h = container_outer_height - rectVerticalSum(resolved_content_box_inset);
         const inflow_content_h = intrinsic_outer_height - rectVerticalSum(resolved_content_box_inset);
@@ -1437,8 +1656,10 @@ pub fn computeBlockLayoutWithCtx(
         let ai: usize = 0;
         while (ai < items.items.len) {
             if (items.items[ai].has_final_layout) {
+                // Translate anchors from item-relative to container-relative coordinates
                 items.items[ai].final_layout.location.y += group_offset;
             }
+            // The static positions of out-of-flow children move with the in-flow content
             if (items.items[ai].position == .Absolute) {
                 items.items[ai].static_position.y += group_offset;
             }
@@ -1474,6 +1695,10 @@ pub fn computeBlockLayoutWithCtx(
         }
         ci += 1;
     }
+    // CSS2 §8.3.1: a box's top and bottom margins collapse through it only if its *used* height
+    // is zero, so `height`/`min-height`/`max-height` are judged by the height they resolve to
+    // (e.g. `height: 1px; max-height: 0` collapses, `min-height: 1%` under an auto-height
+    // parent collapses) rather than by their computed values.
     const can_be_collapsed_through = !has_styles_preventing_collapse_through
         && container_outer_height == 0.0
         && all_children_collapse_through;
@@ -1491,6 +1716,12 @@ pub fn computeBlockLayoutWithCtx(
     let content_w = f32Max(container_outer_width, f32Max(inset_w + inflow.max_child_outer_width, inflow_overflow.right + resolved_border.left + resolved_border.right));
     let content_h = f32Max(container_outer_height, f32Max(intrinsic_outer_height, inflow_overflow.bottom + resolved_border.top + resolved_border.bottom));
 
+    // Short-circuit if computing size and both dimensions known
+    // We can also short-circuit if the width is known and only the width has been requested.
+    // Short-circuit if computing size.
+    //
+    // Note: it is important that we return the margin-collapsing related outputs here as Parent block containers
+    // rely on the `top_margin`/`bottom_margin` of their children to compute their own intrinsic height.
     if (input.run_mode == .ComputeSize) {
         return LayoutOutput{
             size: Size<f32>{ width: container_outer_width, height: container_outer_height },
@@ -1517,6 +1748,11 @@ pub fn computeBlockLayoutWithCtx(
     let oof_candidates: std.ArrayList(OofCandidate) = .empty;
     defer oof_candidates.deinit(store.allocator);
 
+    // The static-position rectangle of an out-of-flow child of a block container spans
+    // the container's content box in the inline axis, and is a zero-height line at the
+    // child's hypothetical position in the block axis. The child's self-alignment
+    // properties determine how it is aligned within that rectangle.
+    // <https://www.w3.org/TR/css-position-3/#staticpos-rect>
     const inline_area = Line<f32>{
         start: resolved_content_box_inset.left,
         end: container_outer_width - resolved_content_box_inset.right,
@@ -1528,6 +1764,8 @@ pub fn computeBlockLayoutWithCtx(
         if (items.items[oi].position == .Absolute) {
             const block_area = Line<f32>{
                 start: items.items[oi].static_position.y,
+                // A `justify_self` of `None` takes the container's `justify-items`. Block containers have
+                // no `align-items`, so an `align_self` of `None` behaves as `normal`.
                 end: items.items[oi].static_position.y,
             };
             const sp_x = AxisStaticPosition.fromAlignment(
@@ -1542,6 +1780,9 @@ pub fn computeBlockLayoutWithCtx(
                 block_area,
                 false
             );
+            // 4. Collect out-of-flow candidates in document order (direct out-of-flow children plus
+            // candidates bubbled from in-flow children's subtrees). These are laid out by the
+            // out-of-flow positioning pass (`compute_oof_layout`), which runs after this algorithm.
             oof_candidates.append(store.allocator, OofCandidate{
                 node: items.items[oi].node_id,
                 order: items.items[oi].order,
@@ -1566,6 +1807,8 @@ pub fn computeBlockLayoutWithCtx(
         };
         const oof_overflow = layoutOofChildren(
             store,
+            // Out-of-flow candidates bubbled out of this (in-flow) item's subtree. Anchors are relative
+            // to the item's border box until they are translated at merge time.
             oof_candidates.items,
             abs_area,
             direction,
@@ -1582,6 +1825,7 @@ pub fn computeBlockLayoutWithCtx(
     }
 
     // 5. Mark hidden children
+    // 5. Perform hidden layout on hidden children
     const total_children = store.nodes[node_id as usize].children_len;
     let hi: usize = 0;
     while (hi < total_children) {
@@ -1619,8 +1863,16 @@ pub fn computeBlockLayout(
     input: LayoutInput,
     compute_child: fn (store: *TaffyStore, node: NodeId, input: LayoutInput) LayoutOutput
 ): LayoutOutput {
+    // css-align-3 §5.1.1: a non-`normal` `align-content` makes a block container establish an
+    // independent formatting context. <https://drafts.csswg.org/css-align-3/#distribution-block>
+    // Layout and paint containment also establish an independent formatting context.
+    // <https://drafts.csswg.org/css-contain-2/#containment-layout>
+    // We can also short-circuit if the width is known and only the width has been requested.
+    // Unwrap the block formatting context if one was passed, or else create a new one
     let bfc = BlockFormattingContext.init(store.allocator);
     defer bfc.deinit();
     let root_ctx = bfc.rootBlockContext();
+    // Short-circuit layout if the container's size is fully determined by the container's size and the run mode
+    // is ComputeSize (and thus the container's size is all that we're interested in)
     return computeBlockLayoutWithCtx(store, node_id, input, compute_child, *bfc, *root_ctx);
 }

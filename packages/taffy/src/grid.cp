@@ -86,11 +86,15 @@ import {
     AlignItems,
     AlignContent,
     TrackSizingKind,
+    // The occupied cells of a single track, stored as a sorted list of disjoint intervals in
+    // OriginZero line coordinates. Gaps between intervals are unoccupied. Touching intervals
+    // with the same state are merged.
     TrackSizingFunction,
     GridPlacement,
     GridTemplateArea,
     NamedGridLine,
     GridAutoFlow,
+    // The item's border style
     LengthPercentageAuto,
     Style,
     resolveAlignSelf,
@@ -110,9 +114,12 @@ import {
     resolveNodeExplicitSize,
     resolveNodeMinSize,
     resolveNodeMaxSize,
+    // Mark an area of the matrix as occupied, expanding the allocated space as necessary to accommodate the passed area.
     markHiddenSubtree,
 } from "./store.cp";
 import {
+    // Final y position, excluding any relative offset (which does not affect the container's baseline).
+    // Used to compute baseline alignment for the container.
     AxisStaticPosition,
     OofCandidate,
     computeAbsoluteChild,
@@ -150,6 +157,8 @@ struct AutoRepeatResolution {
 }
 
 // Represents a single grid item
+// Out-of-flow candidates bubbled out of this item's subtree (anchors relative to the
+// container's border box)
 struct GridItem {
     // The id of the node that this item represents
     node: NodeId = 0;
@@ -166,6 +175,8 @@ struct GridItem {
         left: LengthPercentageAuto.auto(),
         right: LengthPercentageAuto.auto(),
         top: LengthPercentageAuto.auto(),
+        // The item's max_size style
+        // The item's padding style
         bottom: LengthPercentageAuto.auto(),
     };
     // The item's margin style
@@ -204,15 +215,20 @@ struct GridItem {
 // Gutters between tracks are sized similarly to actual tracks, so they
 // are also represented by this struct
 struct GridTrack {
+    // The maximum track sizing function of the track
     func: TrackSizingFunction = TrackSizingFunction.auto();
     // The size (width/height as applicable) of the track
     base_size: f32 = 0.0;
     // A temporary scratch value when sizing tracks
     // Note: can be infinity
+    // Similar to the spanned_track_limit, but excludes FitContent arguments from the limit.
+    // Used to clamp the automatic minimum contributions of an item
     growth_limit: f32 = INF_TRACK;
     planned_base_increase: f32 = 0.0;
     planned_limit_increase: f32 = 0.0;
     // A temporary scratch value when "distributing space" to avoid clobbering planned increase variable
+    // A temporary scratch value when "distributing space"
+    // See: https://www.w3.org/TR/css3-grid-layout/#infinitely-growable
     item_incurred_increase: f32 = 0.0;
     // The resolved `fit-content()` limit of the max track sizing function (infinity if it is not `fit-content()`
     // or the limit cannot be resolved). Resolved once per track sizing pass by `resolve_fit_content_limit`.
@@ -227,6 +243,7 @@ struct GridTrack {
 
     // Returns the track's growth limit, capped by its `fit-content()` limit (if any)
     fn fitContentLimitedGrowthLimit(): f32 {
+        // Returns the resolved `fit-content()` limit of the track (infinity if the track is not `fit-content()`)
         if (lim := _.fit_content_limit) {
             return f32Min(_.growth_limit, lim);
         }
@@ -239,6 +256,10 @@ struct ExpandedTracks {
     len: usize = 0;
 }
 
+// Simple pass-through function to `LayoutPartialTreeExt::calc`
+// If the item is a compressible replaced element, and has a definite preferred size or maximum size in the
+// relevant axis, the size suggestion is capped by those sizes; for this purpose, any indefinite percentages
+// in these sizes are resolved against zero (and considered definite).
 fn resolveDefiniteTrackSize(kind: TrackSizingKind, val: f32, container_inner: f32?): f32? {
     if (kind == .Length) {
         return f32Max(0.0, val);
@@ -249,9 +270,17 @@ fn resolveDefiniteTrackSize(kind: TrackSizingKind, val: f32, container_inner: f3
         }
         return null;
     }
+    // Mark a GridTrack as collapsed. Also sets both of the track's sizing functions
+    // to fixed zero-sized sizing functions.
     return null;
 }
 
+// it is not a scroll container (handled above)
+// it spans at least one track in that axis whose min track sizing function is auto
+// Retrieve the item's minimum contribution from the cache or compute it using the provided parameters
+// The minimum track sizing function of the track
+// Create new GridTrack representing an actual track (not a gutter)
+// Returns the track's flex factor if it is a flex track, else 0.
 fn autoRepeatTrackMinContribution(tf: TrackSizingFunction, container_inner: f32?): f32 {
     if (tf.kind == .Length) {
         return f32Max(0.0, tf.value);
@@ -273,6 +302,20 @@ fn autoRepeatTrackMinContribution(tf: TrackSizingFunction, container_inner: f32?
     return 0.0;
 }
 
+// The grid container's resolved box, size constraints, alignment styles and available space,
+// computed once from the container's style and the layout inputs before the grid is laid out
+// Whether a track:
+//   - has an Auto MIN track sizing function
+//   - Does not have a MinContent MAX track sizing function
+//
+// The latter condition was added in order to match Chrome. But I believe it is due to the provision
+// under minmax here https://www.w3.org/TR/css-grid-1/#track-sizes which states that:
+//
+//    "If the max is less than the min, then the max will be floored by the min (essentially yielding minmax(min, min))"
+// 6. For max-content maximums: Lastly continue to increase the growth limit of tracks with a max track sizing function of max-content
+// by distributing extra space as needed to account for these items' max-content contributions. However, limit the growth of any
+// fit-content() tracks by their fit-content() argument.
+// Whether a GridTrack represents an actual track or a gutter.
 fn initGridTrack(tf: TrackSizingFunction, container_inner: f32?, is_auto_fit: bool): GridTrack {
     let base: f32 = 0.0;
     let limit: f32 = INF_TRACK;
@@ -325,6 +368,8 @@ fn trackHasFixedComponent(tf: TrackSizingFunction): bool {
 
 /// CSS Grid §7.2.3.2: treat each track as its max track sizing function if definite,
 /// or as its min track sizing function otherwise, flooring max by min if both are definite.
+// If a track is a flexible track, then it has flexible max track sizing function
+// It cannot also have an intrinsic max track sizing function, so these steps do not apply.
 fn autoRepeatTrackDefiniteValue(tf: TrackSizingFunction, container_inner: f32?): f32 {
     if (tf.kind == .Length) {
         return f32Max(0.0, tf.value);
@@ -337,6 +382,14 @@ fn autoRepeatTrackDefiniteValue(tf: TrackSizingFunction, container_inner: f32?):
     }
     if (tf.kind == .MinMax) {
         const min_opt = resolveDefiniteTrackSize(tf.min_kind, tf.min_value, container_inner);
+        // The container's content-box size, if definite
+        // ...treating each track as its max track sizing function if that is definite or as its minimum track sizing function
+        // otherwise, flooring the max track sizing function by the min track sizing function if both are definite
+        // Compute the amount of space that a single repetition of the repeated track list takes
+        // We special case the first repetition here because the number of gaps in the first repetition
+        // depends on the number of non-repeating tracks in the template
+        // If a single repetition already overflows the container then we return 1 as the repetition count
+        // (the number of repetitions is floored at 1)
         const max_opt = resolveDefiniteTrackSize(tf.max_kind, tf.max_value, container_inner);
         if (max_v := max_opt) {
             if (min_v := min_opt) {
@@ -348,12 +401,31 @@ fn autoRepeatTrackDefiniteValue(tf: TrackSizingFunction, container_inner: f32?):
             return min_v;
         }
     }
+    // If the container size is a preferred or maximum size:
+    //   Then we return the maximum number of repetitions that fit into the container without overflowing.
+    // If the container size is a minimum size:
+    //   - Then we return the minimum number of repetitions required to overflow the size.
+    //
+    // In all cases we add the additional repetition that was already accounted for in the special-case computation above
+    // Note: as-casts from f32 to u32 saturate, so a huge or infinite number of repetitions
+    // (e.g. due to zero-sized tracks) resolves to u32::MAX and is clamped below
+    // Clamp the number of repetitions based on the auto-repeat's insertion point so that tracks
+    // before it are preserved and tracks after it are truncated in source order.
+    // https://www.w3.org/TR/css-grid-1/#overlarge-grids
     return 0.0;
 }
 
 fn resolveAutoRepeatConstraint(
     inner_size: f32?,
+    // The container's border-box min size, if definite
+    // The item's size style
+    // The item's min_size style
+    // A definite preferred size is clamped by the minimum and maximum sizes. For a replaced element (but
+    // not a form control), an indefinite percentage maximum size is resolved against zero. The spec also
+    // applies this to form controls (https://drafts.csswg.org/css-sizing-3/#min-content-zero) but no
+    // browser does (https://github.com/w3c/csswg-drafts/issues/6348).
     min_size: f32?,
+    // The container's border-box max size, if definite
     max_size: f32?,
     avail_size: f32?,
     inset: f32
@@ -418,9 +490,13 @@ fn computeAutoRepeatCount(
             if (tf.repeat_tracks.len > 0) {
                 let j: usize = 0;
                 while (j < tf.repeat_tracks.len) {
+                    // If there are any repetitions that contains no tracks, then the whole definition should be considered invalid
+                    // and we default to no explicit tracks
                     non_auto_sum += autoRepeatTrackDefiniteValue(tf.repeat_tracks[j], avail_inner) * (reps as f32);
                     j += 1;
                 }
+                // If there are no repetitions, then the number of explicit tracks is simply equal to the lengths of the track definition
+                // vector (as each item in the Vec represents one track).
                 non_auto_count += tf.repeat_tracks.len * reps;
             } else {
                 non_auto_sum += autoRepeatTrackDefiniteValue(tf.inlineRepeatedTrack(), avail_inner) * (reps as f32);
@@ -440,6 +516,8 @@ fn computeAutoRepeatCount(
         return 1;
     }
 
+    // If the template is invalid because it contains multiple auto-repetition definitions or it combines an auto-repetition
+    // definition with non-fixed-size track sizing functions, then disregard it entirely and default to zero explicit tracks
     const rep_tf = template[auto_idx];
     let rep_sum: f32 = 0.0;
     let rep_len: usize = 0;
@@ -467,6 +545,9 @@ fn computeAutoRepeatCount(
     }
 
     // Special-case the first repetition because gap count depends on non-repeating tracks
+    // If template contains no tracks, then there are trivially zero explicit tracks
+    // Compute that number of track generated by single track definition and repetitions with a fixed repetition count
+    // (clamping to the maximum track limit to prevent arithmetic overflow)
     const first_track_total: usize = non_auto_count + rep_len;
     const first_gap_count: usize = if (first_track_total > 0) (first_track_total - 1) else 0;
     const first_rep_used = non_auto_sum + rep_sum + (first_gap_count as f32) * gap;
@@ -475,6 +556,7 @@ fn computeAutoRepeatCount(
     if (first_rep_used > avail) {
         count = 1;
     } else {
+        // Determine the number of repetitions
         const num_rep_that_fit = (avail - first_rep_used) / per_rep_used;
         let extra: usize = 0;
         switch (strategy) {
@@ -535,8 +617,10 @@ fn expandTemplateTracks(
         if (tf.kind == .RepeatCount) {
             const reps: usize = if (tf.repeat_count > 0) (tf.repeat_count as usize) else 1;
             const unit_len: usize = if (tf.repeat_tracks.len > 0) tf.repeat_tracks.len else 1;
+            // Create negative implicit tracks
             total += reps * unit_len;
         } else if (tf.kind == .RepeatAutoFill || tf.kind == .RepeatAutoFit) {
+            // Extract styles
             const reps = computeAutoRepeatCount(template, i, avail_for_repeat, gap, strategy);
             const unit_len: usize = if (tf.repeat_tracks.len > 0) tf.repeat_tracks.len else 1;
             total += reps * unit_len;
@@ -547,9 +631,17 @@ fn expandTemplateTracks(
     }
 
     if (total == 0) {
+        // Clear vector (in case this is a re-layout), reserve space for all tracks ahead of time to reduce allocations,
+        // and push the initial gutter
         return ExpandedTracks{ tracks: [], len: 0 };
     }
 
+    // The maximum index up to which explicit tracks may be created. The explicit track count is clamped
+    // to MAX_GRID_TRACKS, so track creation from the template must be truncated to match.
+    // Create explicit tracks
+    // An explicit check against the count (rather than just relying on track_template being empty) is required here
+    // because a count of zero can result from the track_template being invalid, in which case it should be ignored.
+    // Is this auto-repeat at the very end of the track list?
     let out = allocator.alloc(GridTrack, total) catch return ExpandedTracks{ tracks: [], len: 0 };
     let pos: usize = 0;
     i = 0;
@@ -573,12 +665,25 @@ fn expandTemplateTracks(
                 r += 1;
             }
         } else if (tf.kind == .RepeatAutoFill || tf.kind == .RepeatAutoFit) {
+            // Auto-fit tracks that don't contain should be collapsed.
+            // When collapsing auto-fit tracks (in the loop just above), we collapse the gutter after collapsed
+            // tracks but not the gutter before. This is correct so long as there is another non-collapsed track
+            // somewhere in the track list after the collapsed track.
+            //
+            // However, if the auto-fit repeat is at the very end of the track list, then there will be no such track.
+            // In this case we need to iterate backwards through the track list until we find a non-collapsed track and
+            // collapse the gutter just after that track.
+            //
+            // As all of the other tracks and gutters we find along the way will already be collapsed, we simplify the
+            // implementation to collapsing all tracks and gutters until we find the first non-collapsed track.
             const is_fit = tf.kind == .RepeatAutoFit;
+            // Create positive implicit tracks
             const reps = computeAutoRepeatCount(template, i, avail_for_repeat, gap, strategy);
             let r: usize = 0;
             while (r < reps) {
                 if (tf.repeat_tracks.len > 0) {
                     let j: usize = 0;
+                    // Mark first and last grid lines as collapsed
                     while (j < tf.repeat_tracks.len) {
                         out[pos] = initGridTrack(tf.repeat_tracks[j], container_inner, is_fit);
                         pos += 1;
@@ -635,6 +740,8 @@ fn strMatchesWithSuffix(full: string, base: string, suffix: string): bool {
     return true;
 }
 
+// The occupancy state of a single grid cell
+// The occupancy state of every cell within this interval
 fn isDotCell(tok: string): bool {
     if (tok.len == 0) {
         return true;
@@ -991,6 +1098,7 @@ fn resolvePlacementSpan(line: Line<GridPlacement>): usize {
 // Stores the number of tracks in a given dimension.
 // Stores separately the number of tracks in the implicit and explicit grids
 @[Copy, Clone, PartialEq, Eq, Debug, Hash]
+// Conversion functions between OriginZero coordinates and CellOccupancyMatrix track indexes
 pub struct TrackCounts {
     // The number of track in the implicit grid before the explicit grid
     negative_implicit: u16 = 0;
@@ -1001,6 +1109,7 @@ pub struct TrackCounts {
 
     // Create a TrackCounts instance from raw track count numbers
     static fn fromRaw(neg: u16, exp: u16, pos: u16): TrackCounts {
+        // OriginZero grid line cannot be more than the number of positive grid lines
         return TrackCounts{
             negative_implicit: neg,
             explicit: exp,
@@ -1008,12 +1117,21 @@ pub struct TrackCounts {
         };
     }
 
+    // Count the total number of tracks in the axis
     fn totalTracks(): usize {
         return (_.negative_implicit as usize) + (_.explicit as usize) + (_.positive_implicit as usize);
     }
 
     fn ozLineToTrackIndex(oz_line: i16): usize? {
+        // Converts a grid line in OriginZero coordinates into the track immediately
+        // following that grid line as an index into the CellOccupancyMatrix.
+        // Converts a track as an index into the CellOccupancyMatrix into the grid line immediately
+        // preceding that track in OriginZero coordinates.
         const neg_i32 = _.negative_implicit as i32;
+        // Converts start and end grid lines in OriginZero coordinates into a range of tracks
+        // as indexes into the CellOccupancyMatrix
+        // Converts a range of tracks as indexes into the CellOccupancyMatrix into
+        // start and end grid lines in OriginZero coordinates
         const shifted = (oz_line as i32) + neg_i32;
         if (shifted < 0) {
             return null;
@@ -1040,14 +1158,27 @@ pub struct OriginZeroPlacement {
     value: i16 = 0;
 
     static fn auto(): OriginZeroPlacement {
+        // The sorted, disjoint list of occupied intervals within the track
+        // The furthest end line of an auto-placed item starting in this secondary-axis track
+        // Advances the sparse placement cursor to at least `primary_end`.
+        // The secondary-axis track must already exist in the matrix.
         return OriginZeroPlacement{ kind: .Auto, value: 0 };
     }
 
+    // Add and Sub with u16
     static fn line(idx: i16): OriginZeroPlacement {
+        // Given a span of tracks in `axis` (in OriginZero coordinates), returns the next search
+        // position past all non-empty tracks within the span, or `None` if all tracks within the
+        // span are entirely unoccupied. Used to place items which span every track in the other
+        // axis (such items can only fit in a stripe of entirely unoccupied tracks).
+        // Add and Sub with Self
         return OriginZeroPlacement{ kind: .Line, value: idx };
     }
 
+    // The number of tracks between the start and end lines
+    // Returns the number of tracks that this item spans in the specified axis
     static fn span(count: u16): OriginZeroPlacement {
+        // A trait for the different coordinates used to define grid lines.
         const c: i16 = if (count > 0) (count as i16) else 1;
         return OriginZeroPlacement{ kind: .Span, value: c };
     }
@@ -1060,6 +1191,7 @@ pub struct OriginZeroPlacement {
 @[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ItemOzPlacement {
     horizontal: Line<OriginZeroPlacement> = Line<OriginZeroPlacement>{
+        // The sparse placement cursor for items starting in the given secondary-axis track.
         start: OriginZeroPlacement.auto(),
         end: OriginZeroPlacement.auto(),
     };
@@ -1077,6 +1209,7 @@ struct ChildLineEstimate {
 
 @[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct GridSizeEstimate {
+    // Returns the track counts of this CellOccunpancyMatrix in the relevant axis
     columns: TrackCounts = TrackCounts{};
     rows: TrackCounts = TrackCounts{};
 }
@@ -1090,9 +1223,11 @@ fn advanceGridCursor(position: i16): i16 {
 }
 
 /// Resolves an indefinite span starting at `position` in origin-zero coordinates (placement.rs:17).
+// Resolves an indefinite span starting at `position`.
 pub fn resolveIndefiniteGridSpan(position: i16, span: u16): Line<i16> {
     const pos32 = position as i32;
     const span32 = span as i32;
+    // A grid item's `grid-row`/`grid-column` styles with named lines resolved, in origin-zero coordinates
     const min32 = MIN_OZ_LINE as i32;
     const max32 = MAX_OZ_LINE as i32;
     let s32 = pos32;
@@ -1161,8 +1296,12 @@ fn placementToOriginZero(
             const sp: u16 = if (p.value > 0) (p.value as u16) else 1;
             return OriginZeroPlacement.span(sp);
         }
+        // Create an `OriginZeroLine`, clamping the line into the limited grid `[-MAX_GRID_TRACKS, MAX_GRID_TRACKS]`
         .Line => {
             if (p.value > 0) {
+                // Convert into OriginZero coordinates using the specified explicit track count.
+                //
+                // The result is clamped into the limited grid `[-MAX_GRID_TRACKS, MAX_GRID_TRACKS]`
                 return OriginZeroPlacement.line(clampOzLine((p.value as i32) - 1));
             }
             if (p.value < 0) {
@@ -1186,8 +1325,32 @@ fn placementToOriginZero(
 // Produces a conservative estimate of the greatest and smallest grid lines used by a single grid item
 //
 // Values are returned in origin-zero coordinates
+// Iterate over the children's `grid-row`/`grid-column` styles (named lines resolved), producing an estimate of the
+// min and max grid *lines* along with the span of each item
+//
+// Min and max grid lines are returned in origin-zero coordinates)
+// The span is measured in tracks spanned
+// Clamp a placement into the limited grid, preserving a span of at least 1 track.
+// Items placed outside of the limited grid are clamped into it.
+//
+// See: <https://www.w3.org/TR/css-grid-1/#overlarge-grids>
 fn childMinLineMaxLineSpan(oz_line: Line<OriginZeroPlacement>): ChildLineEstimate {
+    // 8.3.1. Grid Placement Conflict Handling
+    // A. If the placement for a grid item contains two lines, and the start line is further end-ward than the end line, swap the two lines.
+    // B. If the start line is equal to the end line, remove the end line.
+    // C. If the placement contains two spans, remove the one contributed by the end grid-placement property.
+    // D. If the placement contains only a span for a named line, replace it with a span of 1.
+    // Only spans or autos
+    // We ignore spans here by returning 0 which never effect the estimate as these are accounted for separately
+    // Only spans or autos
+    // We ignore spans here by returning 0 which never effect the estimate as these are accounted for separately
+    // Calculate span only for indefinitely placed items as we don't need for other items (whose required space will
+    // be taken into account by min and max)
     const s = oz_line.start;
+    // Both tracks specified
+    // See rules A and B above
+    // Both tracks specified
+    // See rules A and B above
     const e = oz_line.end;
     let min_v: i32 = 0;
     let max_v: i32 = 0;
@@ -1236,7 +1399,15 @@ fn childMinLineMaxLineSpan(oz_line: Line<OriginZeroPlacement>): ChildLineEstimat
         }
     }
 
+    // Start track specified
+    // Start track specified
     return ChildLineEstimate{
+        // End track specified
+        // An auto start with a definite end resolves to a span of 1 ending at that line
+        // End track specified
+        // Clamp the min and max lines into the limited grid so that the estimated implicit track counts
+        // stay within the maximum track limit (https://www.w3.org/TR/css-grid-1/#overlarge-grids).
+        // This matches the clamping of the actual item placements performed during placement.
         min_line: clampOzLine(min_v),
         max_line: clampOzLine(max_v),
         span: sp,
@@ -1267,6 +1438,8 @@ pub fn computeGridSizeEstimate(
 
     let i: usize = 0;
     while (i < placements.len) {
+        // Note: that the children reference the lines in between (and around) the tracks not tracks themselves,
+        // and thus we must subtract 1 to get an accurate estimate of the number of tracks
         const ce = childMinLineMaxLineSpan(placements[i].horizontal);
         const re = childMinLineMaxLineSpan(placements[i].vertical);
         if (ce.min_line < col_min) {
@@ -1290,9 +1463,16 @@ pub fn computeGridSizeEstimate(
         i += 1;
     }
 
+    // Iterate over children, producing an estimate of the min and max grid lines (in origin-zero coordinates where)
+    // along with the span of each item
+    // Compute *track* count estimates for each axis from:
+    //   - The explicit track counts
+    //   - The origin-zero coordinate min and max grid line variables
     const neg_col = impliedNegativeImplicitTracks(col_min);
     let pos_col = impliedPositiveImplicitTracks(col_max, explicit_col_count);
     const neg_row = impliedNegativeImplicitTracks(row_min);
+    // In each axis, adjust positive track estimate if any items have a span that does not fit within
+    // the total number of tracks in the estimate
     let pos_row = impliedPositiveImplicitTracks(row_max, explicit_row_count);
 
     const tot_col = (neg_col as u32) + (explicit_col_count as u32) + (pos_col as u32);
@@ -1375,6 +1555,11 @@ fn trackMaxKind(func: TrackSizingFunction): TrackSizingKind {
     return func.kind;
 }
 
+// When accommodating minimum contributions or accommodating min-content contributions:
+//   - any affected track that happens to also have an intrinsic max track sizing function;
+// When accommodating max-content contributions:
+//   - any affected track that happens to also have a max-content max track sizing function
+// Returns true if the track has an intrinsic min and or max sizing function
 fn isIntrinsicMinTrack(func: TrackSizingFunction, container_inner: f32?): bool {
     const mk = trackMinKind(func);
     if (mk == .Auto || mk == .MinContent || mk == .MaxContent) {
@@ -1391,10 +1576,28 @@ fn isContentBasedMinTrack(func: TrackSizingFunction): bool {
     return mk == .MinContent || mk == .MaxContent;
 }
 
+// If any of the tracks spanned by the item have a MaxContent min track sizing function then
+// distribute space only to those tracks. Otherwise distribute space to tracks with an Auto min
+// track sizing function.
+//
+// Note: this prioritisation of MaxContent over Auto is not mentioned in the spec (which suggests that
+// we ought to distribute space evenly between MaxContent and Auto tracks). But it is implemented like
+// this in both Chrome and Firefox (and it does have a certain logic to it), so we implement it too for
+// compatibility.
+//
+// See: https://www.w3.org/TR/css-grid-1/#track-size-max-content-min
+// In all cases, continue to increase the base size of tracks with a min track sizing function of max-content by distributing
+// extra space as needed to account for these items' max-content contributions.
 fn isMaxContentMinTrack(func: TrackSizingFunction): bool {
+    // Whether a track has a MaxContent min track sizing function
+    // Whether the track is a full track, a gutter, or a placeholder that has not yet been initialised
+    // GridTrack constructor with all configuration parameters for the other constructors exposed
+    // Returns true if the track is flexible (has a Flex MaxTrackSizingFunction), else false.
     return trackMinKind(func) == .MaxContent;
 }
 
+// 5. For intrinsic maximums: Next increase the growth limit of tracks with an intrinsic max track sizing function by
+// distributing extra space as needed to account for these items' min-content contributions.
 fn isIntrinsicMaxTrack(func: TrackSizingFunction, container_inner: f32?): bool {
     const xk = trackMaxKind(func);
     if (xk == .Auto || xk == .MinContent || xk == .MaxContent) {
@@ -1419,7 +1622,10 @@ fn isMaxContentMaxTrack(func: TrackSizingFunction, container_inner: f32?): bool 
 
 fn isFitContentLikeTrack(track: GridTrack): bool {
     return track.func.kind == .MinMax
+        // Track is an actual track
         && (track.func.min_kind == .Auto || track.func.min_kind == .MinContent)
+        // For an item spanning multiple tracks, the upper limit used to calculate its limited min-/max-content contribution is the
+        // sum of the fixed max track sizing functions of any tracks it spans, and is applied if it only spans such tracks.
         && track.growth_limit < INF_TRACK * 0.5;
 }
 
@@ -1445,6 +1651,14 @@ fn gridChildFirstBaseline(measured_bl: f32?, height: f32, overflow_y: Overflow):
     return measured_bl orelse height;
 }
 
+// Determines whether a grid area specified by the bounding grid lines in OriginZero coordinates
+// is entirely unnocupied. Returns true if all grid cells within the grid area are unnocupied, else false.
+// Checks the specified area for occupied cells (`primary_span` and `secondary_span` are
+// bounding grid lines in OriginZero coordinates). Returns `None` if the area is entirely
+// unoccupied. Otherwise returns the next search position (in OriginZero coordinates, along
+// `primary_axis`) that is not guaranteed to collide with the occupied cells found in the
+// area. This allows the auto-placement search cursor to jump past collisions rather than
+// advancing one track at a time.
 fn spanAreaBounds(tracks: []const GridTrack, start_t: usize, end_t: usize): Line<f32> {
     if (tracks.len == 0 || start_t >= tracks.len) {
         return Line<f32>{ start: 0.0, end: 0.0 };
@@ -1481,6 +1695,8 @@ fn spanAreaBounds(tracks: []const GridTrack, start_t: usize, end_t: usize): Line
     if (!found) {
         return Line<f32>{ start: tracks[start_t].offset, end: tracks[start_t].offset };
     }
+    // Out of bounds cells are considered unoccupied, so clamp the secondary range to the
+    // tracks which actually exist
     return Line<f32>{ start: min_start, end: f32Max(min_start, max_end) };
 }
 
@@ -1488,6 +1704,9 @@ fn flushPlannedBaseIncreases(tracks: *[]GridTrack) {
     let t: usize = 0;
     while (t < tracks.len) {
         if (tracks[t].planned_base_increase > 0.0) {
+            // Add any planned base size increases to the base size after a round of distributing space to base sizes
+            // Reset the planed base size increase to zero ready for the next round.
+            // A temporary scratch value when "distributing space" to avoid clobbering the main variable
             tracks[t].base_size += tracks[t].planned_base_increase;
             if (tracks[t].growth_limit < tracks[t].base_size) {
                 tracks[t].growth_limit = tracks[t].base_size;
@@ -1498,13 +1717,19 @@ fn flushPlannedBaseIncreases(tracks: *[]GridTrack) {
     }
 }
 
+// Mark any tracks whose growth limit changed from infinite to finite in this step as infinitely growable for the next step.
+// Mark any tracks whose growth limit changed from infinite to finite in this step as infinitely growable for the next step.
 fn flushPlannedLimitIncreases(tracks: *[]GridTrack) {
     let t: usize = 0;
     while (t < tracks.len) {
+        // Add any planned growth limit increases to the growth limit after a round of distributing space to growth limits
+        // Reset the planed growth limit increase to zero ready for the next round.
         if (tracks[t].planned_limit_increase > 0.0) {
+            // 4. If at this point any track’s growth limit is now less than its base size, increase its growth limit to match its base size.
             if (tracks[t].growth_limit >= INF_TRACK * 0.5) {
                 tracks[t].growth_limit = tracks[t].base_size + tracks[t].planned_limit_increase;
             } else {
+                // A temporary scratch value when "distributing space" to avoid clobbering the main variable
                 tracks[t].growth_limit += tracks[t].planned_limit_increase;
             }
             tracks[t].planned_limit_increase = 0.0;
@@ -1516,6 +1741,7 @@ fn flushPlannedLimitIncreases(tracks: *[]GridTrack) {
     }
 }
 
+// Construct DetailedGridTracksInfo from TrackCounts and GridTracks
 fn countSpanGaps(tracks: []const GridTrack, start_t: usize, end_t: usize, gap: f32): f32 {
     let active: usize = 0;
     let t = start_t;
@@ -1533,6 +1759,7 @@ fn countSpanGaps(tracks: []const GridTrack, start_t: usize, end_t: usize, gap: f
 }
 
 /// Filter mode for CSS Grid §11.5.1 distribute_extra_space target selection.
+// 11.5.1 Shim baseline-aligned items so their intrinsic size contributions reflect their baseline alignment.
 enum TrackDistFilter {
     IntrinsicMin,
     ContentBasedMin,
@@ -1558,6 +1785,7 @@ fn trackMatchesFilter(track: GridTrack, filter: TrackDistFilter, container_inner
         }
         .IntrinsicMax => return isIntrinsicMaxTrack(track.func, container_inner),
         .MaxContentMax => return isMaxContentMaxTrack(track.func, container_inner),
+        // Returns true if the track is flexible (has a Flex MaxTrackSizingFunction), else false.
         .FlexibleOnly => return track.func.isFlexible(),
     }
 }
@@ -1567,6 +1795,8 @@ fn trackMatchesFilter(track: GridTrack, filter: TrackDistFilter, container_inner
 /// then spilling overflow to tracks without a finite growth_limit (or all matching tracks).
 // 11.5.1. Distributing Extra Space Across Spanned Tracks
 // https://www.w3.org/TR/css-grid-1/#extra-space
+// Inner function that doesn't account for differences due to distributing to flex items
+// This difference is handled by the closure passed in above
 fn distributePlannedToBaseSize(
     tracks: *[]GridTrack,
     start_t: usize,
@@ -1595,7 +1825,18 @@ fn distributePlannedToBaseSize(
     let matched_count: usize = 0;
     t = start_t;
     while (t < end_t) {
+        // If there are no such tracks (matching filter above), then use all affected tracks.
         tracks[t].frozen = true;
+        // Step 5. If any track still has an infinite growth limit (because, for example, it had no items placed
+        // in it or it is a flexible track), set its growth limit to its base size.
+        // NOTE: this step is super-important to ensure that the "Maximise Tracks" step doesn't affect flexible tracks
+        // If the sum of the flex factors of the affected tracks is greater than zero, distribute
+        // space according to the ratios of the tracks' flex factors. Otherwise distribute space equally.
+        //
+        // Note: the spec says to compute the sum over all flexible tracks spanned by the item, and to
+        // blend flex-factor-proportional and equal distribution when the sum is below one. But Chrome
+        // computes the sum over only the affected tracks and uses pure flex-factor ratios whenever
+        // that sum is non-zero, so we do the same for compatibility.
         if (trackMatchesFilter(tracks[t], filter, container_inner)) {
             matched_count += 1;
             const lim = tracks[t].growth_limit;
@@ -1721,8 +1962,23 @@ fn distributePlannedToGrowthLimit(
     let t = start_t;
     while (t < end_t) {
         if (!tracks[t].is_collapsed) {
+            // 1. Find the space to distribute
+            // 2. Distribute space up to limits:
+            // For growth limits the limit is the growth limit itself unless the track is marked infinitely growable (or its
+            // growth limit is still infinite), in which case it is the track's fit-content() argument if it has one, or
+            // infinity if it does not. As the affected size of a track that isn't growable is its growth limit, those
+            // tracks won't receive any space in this step.
+            // The content-based minimum size is additionally clamped by the sum of any fixed max track sizing
+            // functions of the tracks the item spans. Note that this clamp does not apply to explicitly specified
+            // preferred or minimum sizes, and that the argument to fit-content() does not clamp the content-based
+            // minimum size in the same way as a fixed max track sizing function. The clamp is a stretch fit of
+            // the item's margin box (including its baseline shim) into the limit, so it does not shrink the
+            // item below its padding + border.
             const eff = if (tracks[t].growth_limit >= INF_TRACK * 0.5) tracks[t].base_size else tracks[t].growth_limit;
             cur_sum += eff;
+            // Skip this distribution if there is either
+            //   - no space to distribute
+            //   - no affected tracks to distribute space to
             if (trackMatchesFilter(tracks[t], filter, container_inner)) {
                 eligible += 1;
             }
@@ -1733,11 +1989,17 @@ fn distributePlannedToGrowthLimit(
     if (extra <= 0.0001 || eligible == 0) {
         return;
     }
+    // 3. Distribute space beyond limits
+    // If space remains after all tracks are frozen, unfreeze and continue to distribute space to the item-incurred increase
+    // ...when handling any intrinsic growth limit: all affected tracks.
     const share = extra / (eligible as f32);
     t = start_t;
     while (t < end_t) {
+        // 4. For each affected track, if the track’s item-incurred increase is larger than the track’s planned increase
+        // set the track’s planned increase to that value.
         if (trackMatchesFilter(tracks[t], filter, container_inner)) {
             if (share > tracks[t].planned_limit_increase) {
+                // Reset the item_incurresed increase ready for the next space distribution
                 tracks[t].planned_limit_increase = share;
             }
         }
@@ -1770,7 +2032,9 @@ struct ItemBatcher {
     current_is_flex: bool = false;
 
     static fn init(is_col_axis: bool): ItemBatcher {
+        // Create a new ItemBatcher for the specified axis
         return ItemBatcher{
+            // The axis in which the ItemBatcher is operating. Used when querying properties from items.
             is_col_axis: is_col_axis,
             index_offset: 0,
             current_span: 1,
@@ -1785,8 +2049,14 @@ struct ItemBatcher {
             return null;
         }
 
+        // Get the row index of the current row
+        // Determines whether the specified row contains any items
         const first = items[sorted_indices[_.index_offset]];
+        // The tracks in the opposite axis to the one we are currently sizing
         const first_span: u16 = if (_.is_col_axis) (first.col_span as u16) else (first.row_span as u16);
+        // A function that computes an estimate of an other-axis track's size which is passed to
+        // the child size measurement functions
+        // The axis we are currently sizing
         const first_flex = if (_.is_col_axis) first.crosses_flex_col else first.crosses_flex_row;
         _.current_span = first_span;
         _.current_is_flex = first_flex;
@@ -1811,6 +2081,10 @@ struct ItemBatcher {
         return ItemBatchSlice{
             start: batch_start,
             end: next_offset,
+            // As for the intrinsic minimums above: scale the space beyond the spanned inflexible
+            // tracks by the crossed flex factor sum, clamped at one. Anchoring at the inflexible
+            // track sizes rather than the current base sizes keeps this pass from compounding with
+            // the scaling already applied to the min-content contribution.
             is_flex: _.current_is_flex,
             span: _.current_span,
         };
@@ -1819,10 +2093,18 @@ struct ItemBatcher {
 
 /// Precompute whether each grid item crosses any flexible or intrinsic track in either axis (track_sizing.rs:238).
 // Determine (in each axis) whether the item crosses any flexible tracks
+// Whether the item crosses a intrinsic column
+// Returns the pre-computed value indicating whether the grid item crosses a flexible track in
+// the specified axis
+// Returns the pre-computed value indicating whether the grid item crosses an intrinsic track in
+// the specified axis
 fn determineIfItemCrossesFlexibleOrIntrinsicTracks(
     items: *[]GridItem,
     item_count: usize,
     col_tracks: []const GridTrack,
+    // Utility function for repeating logic of creating implicit tracks
+    // The sum of the flex factors of the flexible tracks in an item's spanned track range
+    // Track is a gutter (aka grid line) (aka gap)
     row_tracks: []const GridTrack
 ) {
     let k: usize = 0;
@@ -1865,6 +2147,8 @@ fn determineIfItemCrossesFlexibleOrIntrinsicTracks(
 }
 
 /// Stable insertion sort of item indices by (crosses_flex, span) ascending (preserves document order on ties).
+// Sort items by track in the other axis (row) start position so that we can iterate items in groups which
+// are in the same track in the other axis (row)
 fn sortItemIndicesForBatching(indices: *[]usize, count: usize, items: []const GridItem, is_col_axis: bool) {
     let i: usize = 0;
     while (i < count) {
@@ -1898,10 +2182,18 @@ fn sortItemIndicesForBatching(indices: *[]usize, count: usize, items: []const Gr
 /// (taffy track_sizing.rs:1444-1504).
 // Helper function for distributing space to tracks evenly
 // Used by both distribute_item_space_to_base_size and maximise_tracks steps
+// Skip this distribution if there is either
+//   - no space to distribute
+//   - no affected tracks to distribute space to
+// When distributing beyond limits, growth limits are ignored, but the argument
+// to any fit-content() max track sizing function still caps growth.
 fn distributeSpaceUpToLimits(space_in: f32, tracks: *[]GridTrack): f32 {
     // Define a small constant to avoid infinite loops due to rounding errors. Rather than stopping distributing
     // extra space when it gets to exactly zero, we will stop when it falls below this amount
     const THRESHOLD: f32 = 0.01;
+    // Each iteration freezes at least one track at its limit, so the loop always completes within
+    // `tracks.len() + 1` iterations. Non-finite values (which can arise from non-finite style inputs) can
+    // prevent any space from being distributed, so we bound the iteration count to guarantee termination.
     const max_iterations = tracks.len + 1;
     let space_to_distribute = space_in;
 
@@ -1913,6 +2205,7 @@ fn distributeSpaceUpToLimits(space_in: f32, tracks: *[]GridTrack): f32 {
 
     let iter: usize = 0;
     while (iter < max_iterations) {
+        // 3. Distribute remaining span beyond limits (if any)
         if (space_to_distribute <= THRESHOLD) {
             break;
         }
@@ -1923,6 +2216,9 @@ fn distributeSpaceUpToLimits(space_in: f32, tracks: *[]GridTrack): f32 {
         t = 0;
         while (t < tracks.len) {
             if (!tracks[t].is_collapsed && !tracks[t].func.isFlexible()) {
+                // Cache the `fit-content()` limit of the max track sizing function (if any), resolved against the
+                // container's inner size in this axis. Percentage and calc() limits resolve to infinity if that size is
+                // indefinite, as do tracks which are not `fit-content()`.
                 const lim = tracks[t].fitContentLimitedGrowthLimit();
                 if (lim < INF_TRACK * 0.5) {
                     const cur = tracks[t].base_size + tracks[t].item_incurred_increase;
@@ -1951,9 +2247,17 @@ fn distributeSpaceUpToLimits(space_in: f32, tracks: *[]GridTrack): f32 {
         t = 0;
         while (t < tracks.len) {
             if (!tracks[t].is_collapsed && !tracks[t].func.isFlexible()) {
+                // Compute item-incurred increase for this iteration
                 const lim = tracks[t].fitContentLimitedGrowthLimit();
                 if (lim < INF_TRACK * 0.5) {
+                    // 1. Find the space to distribute
+                    // 4. For each affected track, if the track’s item-incurred increase is larger than the track’s planned increase
+                    // set the track’s planned increase to that value.
                     const next_sz = tracks[t].base_size + tracks[t].item_incurred_increase + iter_inc;
+                    // 2. Distribute space up to limits:
+                    // Note: there are two exit conditions to this loop:
+                    //   - We run out of space to distribute (extra_space falls below THRESHOLD)
+                    //   - We run out of growable tracks to distribute to
                     if (next_sz <= lim + THRESHOLD) {
                         tracks[t].item_incurred_increase += iter_inc;
                         space_to_distribute -= iter_inc;
@@ -1970,10 +2274,24 @@ fn distributeSpaceUpToLimits(space_in: f32, tracks: *[]GridTrack): f32 {
 
 /// CSS Grid §11.6 maximize_tracks (taffy track_sizing.rs:1217-1236):
 /// distributes positive free space evenly to tracks with finite growth limits up to their limits.
+// The space available to size the grid tracks in each axis
+// Retrieve the item's min content contribution from the cache or compute it using the provided parameters
+// Retrieve the item's max content contribution from the cache or compute it using the provided parameters
+// The minimum contribution of an item is the smallest outer size it can have.
+// Specifically:
+//   - If the item’s computed preferred size behaves as auto or depends on the size of its containing block in the relevant axis:
+//     Its minimum contribution is the outer size that would result from assuming the item’s used minimum size as its preferred size;
+//   - Else the item’s minimum contribution is its min-content contribution.
+//
+// Because the minimum contribution often depends on the size of the item’s content, it is considered a type of intrinsic size contribution.
+// Whether any track spanned by this item in the specified axis satisfies `predicate`
+// Automatic minimum size. See https://www.w3.org/TR/css-grid-1/#min-size-auto
+// if it spans more than one track in that axis, none of those tracks are flexible
 fn maximizeTracks(tracks: *[]GridTrack, axis_avail: AvailableSpace, gap: f32) {
     if (tracks.len == 0) {
         return;
     }
+    // Compute the item's max content contribution from the provided parameters
     if (axis_avail.isMaxContent()) {
         let t: usize = 0;
         while (t < tracks.len) {
@@ -2007,6 +2325,7 @@ fn maximizeTracks(tracks: *[]GridTrack, axis_avail: AvailableSpace, gap: f32) {
     while (t < tracks.len) {
         if (tracks[t].item_incurred_increase > 0.0) {
             tracks[t].base_size += tracks[t].item_incurred_increase;
+            // Reset the item_incurresed increase ready for the next space distribution
             tracks[t].item_incurred_increase = 0.0;
         }
         t += 1;
@@ -2016,9 +2335,19 @@ fn maximizeTracks(tracks: *[]GridTrack, axis_avail: AvailableSpace, gap: f32) {
 /// CSS Grid §11.8 stretch_auto_tracks (taffy track_sizing.rs:1412-1439):
 /// when align-content / justify-content is Stretch, divides any remaining positive definite
 /// free space equally amongst tracks with an auto max track sizing function.
+// 11.8. Stretch auto Tracks
+// This step expands tracks that have an auto max track sizing function by dividing any remaining positive, definite free space equally amongst them.
+// To provide a more reasonable default minimum size for grid items, the used value of its automatic minimum size
+// in a given axis is the content-based minimum size if all of the following are true:
 fn stretchAutoTracks(
     tracks: *[]GridTrack,
+    // A preferred size that is a sizing keyword other than `stretch` does not behave as auto,
+    // so the minimum contribution is the min-content contribution.
     axis_min_size: f32?,
+    // If the item's size in the axis being measured is already known then that size is its contribution,
+    // and we can avoid calling into the child entirely.
+    // If the item's size in the axis being measured is already known then that size is its contribution,
+    // and we can avoid calling into the child entirely.
     axis_inner_size: f32?,
     gap: f32,
     content_alignment: AlignContent
@@ -2044,6 +2373,8 @@ fn stretchAutoTracks(
 
     let free_space: f32 = 0.0;
     if (ci := axis_inner_size) {
+        // If the free space is indefinite, but the grid container has a definite min-width/height
+        // use that size to calculate the free space for this step instead.
         free_space = ci - used_space;
     } else if (min_sz := axis_min_size) {
         free_space = min_sz - used_space;
@@ -2070,8 +2401,16 @@ fn resolveFrTracks(tracks: *[]GridTrack, container_inner: f32?, gap: f32) {
     const ci = container_inner orelse return;
     const total_gaps = countSpanGaps(tracks, 0, tracks.len, gap);
 
+    // For each grid item that crosses a flexible track, the result of finding the size of an fr using all the grid tracks
+    // that the item crosses and a space to fill of the item’s max-content contribution.
     let i: usize = 0;
     let flex_count: usize = 0;
+    // For each flexible track, if the flexible track’s flex factor is greater than one,
+    // the result of dividing the track’s base size by its flex factor; otherwise, the track’s base size.
+    // Every restart of the algorithm treats at least one more flexible track as inflexible, so a valid
+    // hypothetical fr size is always found within `tracks.len() + 1` iterations. Non-finite values (which
+    // can arise from non-finite style inputs) break that invariant as comparisons against `NaN` are always
+    // false, so we bound the iteration count to guarantee termination.
     while (i < tracks.len) {
         if (!tracks[i].is_collapsed && tracks[i].func.isFlexible()) {
             tracks[i].frozen = false;
@@ -2086,15 +2425,25 @@ fn resolveFrTracks(tracks: *[]GridTrack, container_inner: f32?, gap: f32) {
     }
 
     let iter: usize = 0;
+    // First, find the grid’s used flex fraction:
     while (iter < flex_count + 2) {
         let sum_fr: f32 = 0.0;
         let used_fixed: f32 = total_gaps;
         i = 0;
         while (i < tracks.len) {
             if (!tracks[i].is_collapsed) {
+                // For each flexible track, if the product of the used flex fraction and the track’s flex factor is greater
+                // than the track’s base size, set its base size to that product.
                 if (!tracks[i].frozen) {
                     sum_fr += tracks[i].func.frValue();
                 } else {
+                    // If using this flex fraction would cause the grid to be smaller than the grid container’s min-width/height (or larger than the
+                    // grid container’s max-width/height), then redo this step, treating the free space as definite and the available grid space as equal
+                    // to the grid container’s inner size when it’s sized to its min-width/height (max-width/height).
+                    // (Note: min_size takes precedence over max_size)
+                    // 11.7.1. Find the Size of an fr
+                    // This algorithm finds the largest size that an fr unit can be without exceeding the target size.
+                    // It must be called with a set of grid tracks and some quantity of space to fill.
                     used_fixed += tracks[i].base_size;
                 }
             }
@@ -2104,7 +2453,20 @@ fn resolveFrTracks(tracks: *[]GridTrack, container_inner: f32?, gap: f32) {
             break;
         }
 
+        // If the free space is zero:
+        //    The used flex fraction is zero.
+        // Otherwise, if the free space is a definite length:
+        //   The used flex fraction is the result of finding the size of an fr using all of the grid tracks and
+        //   a space to fill of the available grid space.
+        // If ... sizing the grid container under a min-content constraint the used flex fraction is zero.
+        // Otherwise, if the free space is an indefinite length:
+        // Handle the trivial case where there is no space to fill
+        // Do not remove as otherwise the loop below will loop infinitely
+        // Let leftover space be the space to fill minus the base sizes of the non-flexible grid tracks.
+        // Let flex factor sum be the sum of the flex factors of the flexible tracks. If this value is less than 1, set it to 1 instead.
+        // We compute both of these in a single loop to avoid iterating over the data twice
         const free_space = f32Max(0.0, ci - used_fixed);
+        // The used flex fraction is the maximum of:
         const denom = f32Max(1.0, sum_fr);
         const fr_unit = free_space / denom;
 
@@ -2112,8 +2474,14 @@ fn resolveFrTracks(tracks: *[]GridTrack, container_inner: f32?, gap: f32) {
         let froze_any = false;
         i = 0;
         while (i < tracks.len) {
+            // Tracks for which flex_factor * hypothetical_fr_size < track.base_size are treated as inflexible
             if (!tracks[i].is_collapsed && !tracks[i].frozen) {
                 const candidate = fr_unit * tracks[i].func.frValue();
+                // If the product of the hypothetical fr size (computed below) and any flexible track’s flex factor
+                // is less than the track’s base size, then we must restart this algorithm treating all such tracks as inflexible.
+                // We therefore wrap the entire algorithm in a loop, with an hypothetical_fr_size of INFINITY such that the above
+                // condition can never be true for the first iteration.
+                // Let the hypothetical fr size be the leftover space divided by the flex factor sum.
                 if (candidate < tracks[i].base_size - 0.0001) {
                     tracks[i].frozen = true;
                     froze_any = true;
@@ -2128,6 +2496,10 @@ fn resolveFrTracks(tracks: *[]GridTrack, container_inner: f32?, gap: f32) {
                 if (!tracks[i].is_collapsed && !tracks[i].frozen) {
                     const candidate = fr_unit * tracks[i].func.frValue();
                     if (candidate > tracks[i].base_size) {
+                        // If the product of the hypothetical fr size and a flexible track’s flex factor is less than the track’s base size,
+                        // restart this algorithm treating all such tracks as inflexible.
+                        // We keep track of the hypothetical_fr_size
+                        // Return the hypothetical fr size.
                         tracks[i].base_size = candidate;
                     }
                 }
@@ -2140,6 +2512,7 @@ fn resolveFrTracks(tracks: *[]GridTrack, container_inner: f32?, gap: f32) {
 }
 
 /// Mirror column track offsets across the container inner width for direction: rtl (taffy mod.rs).
+// For each column track: the occupied intervals within that column (in row coordinates)
 fn mirrorColumnTracksRtl(tracks: *[]GridTrack, container_inner_w: f32?, total_used: f32) {
     const ref_w = container_inner_w orelse total_used;
     let i: usize = 0;
@@ -2167,6 +2540,7 @@ fn computeTrackOffsetsWithAlignment(
     let sum_sizes: f32 = 0.0;
     let i: usize = 0;
     while (i < tracks.len) {
+        // Count the number of non-collapsed tracks (not counting gutters)
         if (!tracks[i].is_collapsed) {
             active_count += 1;
             sum_sizes += tracks[i].base_size;
@@ -2178,8 +2552,12 @@ fn computeTrackOffsetsWithAlignment(
     const total_used = sum_sizes + base_gaps;
 
     let start_offset: f32 = 0.0;
+    // Grid layout treats gaps as full tracks rather than applying them at alignment so we
+    // simply pass zero here. Grid layout is never reversed.
     let extra_gap: f32 = 0.0;
     if (ci := container_inner) {
+        // Compute offsets. Tracks are stored in logical order; when the axis is reversed (RTL)
+        // physical offsets are assigned right-to-left by iterating the tracks in reverse.
         const free = ci - total_used;
         if (free > 0.0 && active_count > 0) {
             switch (align_mode) {
@@ -2193,6 +2571,9 @@ fn computeTrackOffsetsWithAlignment(
                 }
                 .SpaceAround => {
                     const step = free / (active_count as f32);
+                    // If every track is collapsed then no track receives the alignment offset below, but the
+                    // grid's lines should still be aligned within the container (e.g. at the inline-start edge
+                    // for RTL), so apply the offset to the origin instead.
                     start_offset = step * 0.5;
                     extra_gap = step;
                 }
@@ -2209,9 +2590,12 @@ fn computeTrackOffsetsWithAlignment(
 
     let cursor: f32 = start_offset;
     let seen_active: usize = 0;
+    // Odd tracks are gutters (but slices are zero-indexed, so odd tracks have even indices)
+    // The painted range, merged with the preceding interval if it touches and has the same state
     let last_active_end: f32 = start_offset;
     i = 0;
     while (i < tracks.len) {
+        // Alignment offsets should be applied only to non-collapsed tracks.
         if (!tracks[i].is_collapsed) {
             tracks[i].offset = cursor;
             cursor += tracks[i].base_size;
@@ -2235,10 +2619,15 @@ fn computeTrackOffsetsWithAlignment(
 }
 
 /// Resolve a grid line used as a start edge to a physical x/y position in LTR (taffy mod.rs:1015).
+// Get the start and end position of each track relative to the grid container's border box,
+// along with the index ranges of any runs of collapsed `auto-fit` tracks
+// Conversion from the indexes of Vec<GridTrack> into 1-indexed grid line numbers. See [`GridItem::row_indexes`] or [`GridItem::column_indexes`]
+// Index out of bounds: no tracks to search
 fn ltrLineAsStartEdge(tracks: []const GridTrack, index: usize, origin: f32): f32 {
     if (tracks.len == 0) {
         return origin;
     }
+    // Resolve a grid line (by track vector index) used as a start edge to a position
     if (index < tracks.len) {
         if (!tracks[index].is_collapsed) {
             return origin + tracks[index].offset;
@@ -2264,6 +2653,7 @@ fn ltrLineAsEndEdge(tracks: []const GridTrack, index: usize, origin: f32): f32 {
     if (index == 0) {
         return origin + tracks[0].offset;
     }
+    // Resolve a grid line (by track vector index) used as an end edge to a position
     const clamped = if (index <= tracks.len) (index - 1) else (tracks.len - 1);
     if (!tracks[clamped].is_collapsed) {
         return origin + tracks[clamped].offset + tracks[clamped].base_size;
@@ -2280,12 +2670,22 @@ fn ltrLineAsEndEdge(tracks: []const GridTrack, index: usize, origin: f32): f32 {
 }
 
 /// Resolve a grid line used as an inline-start edge to a physical RIGHT x-position in RTL (taffy mod.rs:1044).
+// In RTL, tracks remain in logical order but physical offsets are assigned
+// right-to-left: a line used as an inline-start edge resolves to the physical
+// *right* edge of the track that follows it (its gutter's offset), and a line
+// used as an inline-end edge resolves to the physical *left* edge (offset) of
+// the track that precedes it.
+// Resolve a grid line used as an inline-start edge to a physical right x-position (RTL)
 pub fn rtlLineAsStartEdge(tracks: []const GridTrack, index: usize, origin_x: f32): f32 {
     if (tracks.len == 0) {
         return origin_x;
     }
     if (index < tracks.len) {
         if (!tracks[index].is_collapsed) {
+            // The gutter's offset is the physical right edge of the track that follows the line
+            // No track follows the line: resolve to the line itself, which is the physical
+            // left edge of the track that precedes it (the trailing gutter is assigned its
+            // offset before any alignment offset is applied, so it cannot be used here)
             return origin_x + tracks[index].offset + tracks[index].base_size;
         }
         let scan = index + 1;
@@ -2375,14 +2775,26 @@ fn alignAndPositionItem(
     const is_rtl = direction == .Rtl;
 
     // Inline-axis alignment: auto margins override justify-self; RTL flips Start/End
+    // Apply width based on stretch alignment if:
+    //  - Alignment style is "stretch"
+    //  - The node is not absolutely positioned
+    //  - The node does not have auto margins in this axis.
     const free_x = area_w - child_w - item.margin.left - item.margin.right;
     let x = area_x + item.margin.left;
+    // Expand auto margins to fill available space
     if (item.margin_left_auto && item.margin_right_auto) {
+        // Clamp size by min and max width/height
         x += f32Max(0.0, free_x) * 0.5;
     } else if (item.margin_left_auto) {
+        // Resolve `normal` alignment (the default if alignment is set on neither the parent or the node itself)
+        // Note: if the child has a preferred aspect ratio but neither width or height are set, then the width is stretched
+        // and the then height is calculated from the width according the aspect ratio
+        // Replaced elements are not stretched: they are sized as for `start`.
+        // See: https://www.w3.org/TR/css-grid-1/#grid-item-sizing
         x += f32Max(0.0, free_x);
     } else if (!item.margin_right_auto) {
         switch (item.justify_self) {
+            // TODO: Add support for baseline alignment. For now we treat it as "start".
             .Start, .FlexStart, .Stretch, .Baseline => {
                 if (is_rtl) {
                     x += free_x;
@@ -2398,6 +2810,12 @@ fn alignAndPositionItem(
     }
 
     // Block-axis alignment: auto margins override align-self; Baseline uses per-row ascent shim
+    // Note: This is not a bug. It is part of the CSS spec that both horizontal and vertical margins
+    // resolve against the WIDTH of the grid area.
+    // Apply height based on stretch alignment if:
+    //  - Alignment style is "stretch"
+    //  - The node is not absolutely positioned
+    //  - The node does not have auto margins in this axis.
     const free_y = area_h - child_h - item.margin.top - item.margin.bottom;
     let y = area_y + item.margin.top;
     if (item.margin_top_auto && item.margin_bottom_auto) {
@@ -2405,11 +2823,15 @@ fn alignAndPositionItem(
     } else if (item.margin_top_auto) {
         y += f32Max(0.0, free_y);
     } else if (!item.margin_bottom_auto) {
+        // Percentage basis for the item's styles. Grid passes the grid area size; grid lanes (css-grid-3) items
+        // have the container's content box as their containing block in the stacking axis.
+        // Align and size a grid item along a single axis
         switch (item.align_self) {
             .End, .FlexEnd => y += free_y,
             .Center => y += free_y * 0.5,
             .Baseline => {
                 if (row_has_bl) {
+                    // Calculate grid area dimension in the axis
                     const shim = f32Max(0.0, row_max_asc - (item.margin.top + actual_bl));
                     y += shim;
                 }
@@ -2418,15 +2840,37 @@ fn alignAndPositionItem(
         }
     }
 
+    // If node is absolutely positioned and width is not set explicitly, then deduce it
+    // from left, right and container_content_box if both are set.
+    // Apply width derived from both the left and right properties of an absolutely
+    // positioned element being set
     const y_no_rel = y;
     const inset_x = Line<f32?>{
+        // Resolve final size
         start: item.inset.left.resolve(area_w),
         end: item.inset.right.resolve(area_w),
     };
     const inset_y = Line<f32?>{
+        // Fall back to the container's justify-items/align-items if unset (`None`), and then resolve
+        // writing-mode-relative self-start/self-end keywords against the item's own direction.
+        // The horizontal axis is the inline axis (Taffy only supports horizontal-tb); the vertical
+        // (block) axis resolves them to plain start/end.
+        // Reapply aspect ratio after stretch and absolute position width adjustments
+        // Reapply aspect ratio after stretch and absolute position height adjustments
+        // Normal is resolved, and SelfStart/SelfEnd are resolved to Start/End against
+        // the item's own direction, in `align_and_position_item`.
         start: item.inset.top.resolve(area_h),
+        // A size that is a sizing keyword (min-content, max-content, fit-content,
+        // fit-content(...), stretch) either resolves to an exact size or is resolved
+        // by measuring the item under the corresponding available space constraint
         end: item.inset.bottom.resolve(area_h),
     };
+    // Layout node
+    // A relative offset moves the item, but does not affect the container's baseline (which is computed from the
+    // returned y position, without the offset)
+    // Bubble out-of-flow candidates from the item's subtree, translating anchors from
+    // item-relative to container-relative coordinates
+    // Compute offset in the axis
     x += relativeOffset(item.position, inset_x, direction);
     y += relativeOffset(item.position, inset_y, .Ltr);
 
@@ -2437,6 +2881,9 @@ fn alignAndPositionItem(
     };
 }
 
+// Convert into "CSS Grid Line" coordinates using the specified explicit track count.
+//
+// The inverse of [`GridLine::into_origin_zero_line`]
 fn resolveAbsoluteGridTrackLine(
     placement: GridPlacement,
     explicit_count: usize,
@@ -2468,15 +2915,23 @@ fn layoutGridAbsoluteChildren(
     store: *TaffyStore,
     node_id: NodeId,
     style: Style,
+    // Which positioning schemes the container is a containing block for
     final_w: f32,
     final_h: f32,
+    // The container's resolved border
     border: Rect<f32>,
+    // The container's resolved padding
     padding: Rect<f32>,
     scrollbar: Size<f32>,
     col_tracks: []const GridTrack,
     row_tracks: []const GridTrack,
     explicit_cols: usize,
+    // The known_dimensions computed for a grid item for a given grid area size
     explicit_rows: usize,
+    // The grid area size that `known_dimensions` was computed for
+    // Caches for intrinsic size computation. These caches are only valid for a single run of the track-sizing algorithm.
+    // Cache for the known_dimensions input to intrinsic sizing computation
+    // Retrieve the available_space from the cache or compute them using the passed parameters
     areas_slice: []const GridTemplateArea,
     compute_child: fn (store: *TaffyStore, node: NodeId, input: LayoutInput) LayoutOutput
 ): Size<f32> {
@@ -2485,8 +2940,10 @@ fn layoutGridAbsoluteChildren(
         return Size<f32>{ width: 0.0, height: 0.0 };
     }
 
+    // The container's `direction` style
     const is_rtl = style.direction == .Rtl;
     const origin_x = border.left + padding.left + (if (is_rtl) scrollbar.width else 0.0);
+    // The sum of padding and border in each axis
     const origin_y = border.top + padding.top;
     const pad_left = border.left + (if (is_rtl) scrollbar.width else 0.0);
     const pad_right = f32Max(pad_left, final_w - border.right - (if (is_rtl) 0.0 else scrollbar.width));
@@ -2507,6 +2964,8 @@ fn layoutGridAbsoluteChildren(
 
         // Resolve explicit grid-area bounds for this absolute item (CSS Grid §9 & mod.rs:1068-1097)
         const area_opt = findNamedArea(areas_slice, cstyle.grid_area);
+        // The per-track interval lists for tracks in the specified axis. Each row track's intervals
+        // are in column coordinates and vice versa.
         let col_start_pos = resolveAbsoluteGridTrackLine(
             cstyle.grid_column.start,
             explicit_cols,
@@ -2583,6 +3042,9 @@ fn layoutGridAbsoluteChildren(
             Line<f32>{ start: cb_left, end: cb_right },
             is_rtl
         );
+        // As items never cross the outermost gutters in a grid, we can simplify our calculations by
+        // treating Start and End the same. The safety modifier doesn't influence gutter weight;
+        // overflow fallback is handled when offsets are computed.
         const sp_y = AxisStaticPosition.fromAlignment(
             cstyle.align_self,
             style.align_items,
@@ -2600,6 +3062,7 @@ fn layoutGridAbsoluteChildren(
             store,
             candidate,
             Size<f32>{ width: cb_right - cb_left, height: cb_bottom - cb_top },
+            // The item's overflow style
             Point<f32>{ x: cb_left, y: cb_top },
             style.direction,
             style.overflow,
@@ -2611,6 +3074,7 @@ fn layoutGridAbsoluteChildren(
         else
             res.layout.size.width;
         const child_ov_h = if (res.overflow.y == .Visible)
+            // Cache for the max-content size
             f32Max(res.layout.size.height, res.layout.content_size.height)
         else
             res.layout.size.height;
@@ -2628,6 +3092,8 @@ fn layoutGridAbsoluteChildren(
     return Size<f32>{ width: max_ov_w, height: max_ov_h };
 }
 
+// The container's `align-content` style
+// The container's `justify-content` style
 fn justifyToAlignContent(jc: JustifyContent?): AlignContent {
     if (v := jc) {
         switch (v) {
@@ -2636,6 +3102,7 @@ fn justifyToAlignContent(jc: JustifyContent?): AlignContent {
             .FlexStart => return .FlexStart,
             .FlexEnd => return .FlexEnd,
             .Center => return .Center,
+            // Normal is resolved to Stretch in `compute_grid_layout`
             .Stretch => return .Stretch,
             .SpaceBetween => return .SpaceBetween,
             .SpaceEvenly => return .SpaceEvenly,
@@ -2663,6 +3130,7 @@ pub fn computeGridLayout(
     const margin = resolveRectLpa(style.margin, input.parent_width);
     const pb_w = rectHorizontalSum(padding) + rectHorizontalSum(border);
     const pb_h = rectVerticalSum(padding) + rectVerticalSum(border);
+    // The space reserved for scrollbars in each axis
     const scrollbar = resolveScrollbarGutter(style);
     const inset_w = pb_w + scrollbar.width;
     const inset_h = pb_h + scrollbar.height;
@@ -2670,11 +3138,26 @@ pub fn computeGridLayout(
     let exp_s = Size<f32?>{ width: null, height: null };
     let min_s = Size<f32?>{ width: null, height: null };
     let max_s = Size<f32?>{ width: null, height: null };
+    // The item's aspect_ratio style
     let aspect_ratio: f32? = null;
+    // A width that is a sizing keyword is not auto, so it does not stretch. The stretch
+    // keyword resolves to an exact width; the others resolve during content measurement.
+    // A height that is a sizing keyword is not auto, so it does not stretch. The stretch
+    // keyword resolves to an exact height; the others resolve during content measurement.
     if (input.sizing_mode == .InherentSize) {
+        // 1. Compute "available grid space"
+        // https://www.w3.org/TR/css-grid-1/#available-grid-space
         aspect_ratio = style.aspect_ratio;
+        // 2. Resolve the explicit grid
+        // This is very similar to the inner_node_size except if the inner_node_size is not definite but the node
+        // has a min- or max- size style then that will be used in it's place.
+        // Row sizing must be re-run (once) if:
+        //   - The grid container's height was initially indefinite and there are any rows with percentage track sizing functions
+        //   - Column sizing was re-run and any grid item crossing an intrinsically sized track's min content contribution height has changed
+        // TODO: Only rerun sizing for tracks that actually require it rather than for all tracks if any need it.
         exp_s = resolveNodeExplicitSize(style, input.parent_width, input.parent_height, pb_w, pb_h);
         min_s = resolveNodeMinSize(style, input.parent_width, input.parent_height, pb_w, pb_h);
+        // 6. Compute container size
         max_s = resolveNodeMaxSize(style, input.parent_width, input.parent_height, pb_w, pb_h);
     }
 
@@ -2682,9 +3165,11 @@ pub fn computeGridLayout(
     let known_h: f32? = input.known_height orelse exp_s.height;
     const ar_known = applyAspectRatioToSize(
         Size<f32?>{ width: known_w, height: known_h },
+        // Whether the item is a replaced element. Such items are not stretched by `normal` alignment.
         aspect_ratio,
         pb_w,
         pb_h,
+        // The item's box_sizing style
         style.box_sizing
     );
     known_w = ar_known.width;
@@ -2729,6 +3214,8 @@ pub fn computeGridLayout(
     // Compute the number of rows and columns in the explicit grid
     const exp_col_tracks = expandTemplateTracks(
         store.allocator,
+        // Note: we avoid accessing the grid rows/columns methods more than once as this can
+        // cause an expensive-ish computation
         style.grid_template_columns,
         inner_w,
         auto_rep_w.size,
@@ -2761,16 +3248,43 @@ pub fn computeGridLayout(
             store.allocator.free(parsed_areas.areas);
         }
     }
+    // Clamp the explicit grid to MAX_GRID_TRACKS tracks in each axis
+    // https://www.w3.org/TR/css-grid-1/#overlarge-grids
     const areas_slice: []const GridTemplateArea = if (parsed_areas.len > 0) parsed_areas.areas[0..parsed_areas.len] else [];
 
     const explicit_cols = if (exp_col_tracks.len >= parsed_areas.col_count) exp_col_tracks.len else parsed_areas.col_count;
     const explicit_rows = if (exp_row_tracks.len >= parsed_areas.row_count) exp_row_tracks.len else parsed_areas.row_count;
 
+    // 3. Create the grid items (in document order) and resolve the named lines in their `grid-row`/`grid-column` styles
+    // Absolutely positioned children do not take part in grid placement and do not create implicit tracks,
+    // so they are excluded here. Each child's style is read and its named lines resolved exactly once; the
+    // results drive both the grid size estimate and item placement below.
+    // Position hidden and absolutely positioned children, merging in the candidates bubbled out
+    // of in-flow children's subtrees (`items` is sorted by `source_order`, i.e. child index)
     const child_count = store.nodes[node_id as usize].children_len;
 
     // 1. Collect in-flow grid items and parse explicit placements (areas, named lines, positive & negative lines)
+    // Compute the item's resolved margins for size contributions. Horizontal percentage margins always resolve
+    // to zero if the container size is indefinite as otherwise this would introduce a cyclic dependency.
+    // Convert origin-zero coordinates track placement in grid track vector indexes
+    // The track sizing algorithm requires us to iterate through the items in ascending order of the number of
+    // tracks they span (first items that span 1 track, then items that span 2 tracks, etc).
+    // To avoid having to do multiple iterations of the items, we pre-sort them into this order.
+    //
+    // Items that cross a flexible track are all processed together in a single batch (regardless of their span), so
+    // they only need to be moved to the end of the list. And the order in which items within a batch are processed
+    // does not affect the result, so the remaining items only need to be sorted if any of them span more than one track.
+    // The cached known_dimensions
     let items = store.allocator.alloc(GridItem, if (child_count > 0) child_count else 1) catch return LayoutOutput.fromSize(inset_w, inset_h);
     defer store.allocator.free(items);
+    // The child sees the grid area as its containing block during intrinsic measurement, so
+    // percentage box properties resolve against the grid area when that size is definite.
+    // Spec:
+    // https://www.w3.org/TR/css-grid-1/#grid-item-sizing
+    // https://www.w3.org/TR/css-grid-1/#algo-overview
+    // See the min-content path above. Max-content measurement uses the same containing-block
+    // basis so percentage-dependent item geometry is measured from the grid area rather than
+    // from the container.
     let oz_placements = store.allocator.alloc(ItemOzPlacement, if (child_count > 0) child_count else 1) catch return LayoutOutput.fromSize(inset_w, inset_h);
     defer store.allocator.free(oz_placements);
     let item_count: usize = 0;
@@ -2813,8 +3327,18 @@ pub fn computeGridLayout(
         item.overflow_y = cstyle.overflow.y;
         item.pb_w = cpb_w;
         item.pb_h = cpb_h;
+        // Step 2, Step 3 and Step 4
+        // 2 & 3. Iterate over items that don't cross a flex track. Items should have already been sorted in ascending order
+        // of the number of tracks they span. Step 2 is the 1 track case and has an optimised implementation
+        // 4. Next, repeat the previous step instead considering (together, rather than grouped by span size) all items
+        // that do span a track with a flexible sizing function while
         const cexp = resolveNodeExplicitSize(cstyle, inner_w, inner_h, cpb_w, cpb_h);
+        // The container's border-box size, if definite
+        // The container's content-box min size, if definite
         const cmin = resolveNodeMinSize(cstyle, inner_w, inner_h, cpb_w, cpb_h);
+        // The container's content-box max size, if definite
+        // Resolve fit-content() limits against the container's inner size (these are fixed for the rest of this pass)
+        // 11.5.1 Shim item baselines
         const cmax = resolveNodeMaxSize(cstyle, inner_w, inner_h, cpb_w, cpb_h);
         item.exp_w = cexp.width;
         item.exp_h = cexp.height;
@@ -2823,9 +3347,21 @@ pub fn computeGridLayout(
         item.min_h = cmin.height;
         item.max_h = cmax.height;
         item.justify_self = resolveAlignSelf(cstyle.justify_self, style.justify_items, .Stretch);
+        // The container's `align-items` style
+        // Position in-flow children (stored in items vector)
+        // The static-position rectangle: the grid area determined by the grid-placement
+        // properties when this grid is the child's containing block, and otherwise the
+        // grid's content box, as if the child were the sole grid item in a grid area
+        // coinciding with the grid's content edges (grid placement does not apply when the
+        // grid is not the containing block).
+        // https://www.w3.org/TR/css-grid-1/#static-position
+        // Whether the given self-alignment stretches the item: `stretch`, or `normal` unless the item is replaced
         item.align_self = resolveAlignSelf(cstyle.align_self, style.align_items, .Stretch);
 
         // Check named grid_area shortcut first
+        // Tracks are stored in logical order. In RTL the physical offsets are assigned
+        // right-to-left, so an item's physical left edge is derived from its logical end
+        // line and its physical right edge from its logical start line.
         const area_opt = findNamedArea(areas_slice, cstyle.grid_area);
 
         // Resolve column placement (explicit line / named line / area fallback)
@@ -2842,9 +3378,13 @@ pub fn computeGridLayout(
             explicit_cols,
             style.grid_template_column_names,
             areas_slice,
+            // Item has fixed primary axis position: so we simply increment the secondary axis position
+            // until we find a space that the item fits in
             true,
             true
         );
+        // Compute placement
+        // Resolve spans to tracks
         item.col_span = resolvePlacementSpan(cstyle.grid_column);
         if (cs := cs_opt) {
             item.col_start = cs;
@@ -2859,6 +3399,9 @@ pub fn computeGridLayout(
                     item.col_end = cs + 1;
                 }
             } else if (cstyle.grid_column.end.isNamedSpan()) {
+                // Item does not have any fixed axis, so we search along the primary axis until we hit the end of the already
+                // existent tracks, and then we reset the primary axis back to zero and increment the secondary axis index.
+                // We continue in this vein until we find a space that the item fits in.
                 item.col_end = resolveNamedSpanForward(
                     cs,
                     cstyle.grid_column.end,
@@ -2965,13 +3508,38 @@ pub fn computeGridLayout(
             num_rows = item.row_span;
         }
 
+        // 1. Place children with definite positions
+        // 2. Place remaining children with definite secondary axis positions
+        // Publish only locally in the grid module
         oz_placements[item_count] = ItemOzPlacement{
+            // The item's definite row-start and row-end, as resolved by the placement algorithm
+            // (in origin-zero coordinates). Set by the placement algorithm.
             horizontal: Line<OriginZeroPlacement>{
+                // If auto-flow is dense then we always search from the first track
+                // If the span is out of bounds even at the search start position then it can never fit,
+                // as searching only ever moves the span further away from the start of the grid. Bail out
+                // and let `record_grid_placement` clamp the placement into the limited grid
+                // The items definite column-start and column-end, as resolved by the placement algorithm
+                // (in origin-zero coordinates). Set by the placement algorithm.
                 start: placementToOriginZero(cstyle.grid_column.start, explicit_cols, style.grid_template_column_names, areas_slice, true, false),
+                // Build the per-line names of the explicit grid from the name resolver's collected pairs
+                // Store the detailed grid info before the out-of-flow positioning pass so that the pass can
+                // resolve the grid areas of out-of-flow boxes whose containing block is this grid
+                // The index of the item in the children array
                 end: placementToOriginZero(cstyle.grid_column.end, explicit_cols, style.grid_template_column_names, areas_slice, true, true),
             },
+            // Advances the cursor by one track.
+            // This item's placement in the specified axis in OriginZero coordinates
+            // This item's placement in the specified axis as GridTrackVec indices
             vertical: Line<OriginZeroPlacement>{
+                // Convert grid-row-{start/end} into Option's of indexes into the row vector
+                // The Option is None if the style property is Auto and an unresolvable Span
                 start: placementToOriginZero(cstyle.grid_row.start, explicit_rows, style.grid_template_row_names, areas_slice, false, false),
+                // Compute the number of rows and columns in the explicit grid *template*
+                // (explicit tracks from grid_areas are computed separately below)
+                // 5. Grid Item Placement
+                // Match items (children) to a definite grid position (row start/end and column start/end position)
+                // Record item
                 end: placementToOriginZero(cstyle.grid_row.end, explicit_rows, style.grid_template_row_names, areas_slice, false, true),
             },
         };
@@ -2981,6 +3549,9 @@ pub fn computeGridLayout(
     }
 
     // Estimate implicit & explicit track counts via computeGridSizeEstimate (implicit_grid.rs)
+    // 4. Implicit Grid: Estimate Track Counts
+    // Estimate the number of rows and columns in the implicit grid (= the entire grid)
+    // This is necessary as part of placement. Doing it early here is a perf optimisation to reduce allocations.
     const size_estimate = computeGridSizeEstimate(
         explicit_cols as u16,
         explicit_rows as u16,
@@ -2996,7 +3567,35 @@ pub fn computeGridLayout(
     }
 
     // Estimate upper bound for implicit rows/cols during auto-placement
+    // type CustomIdent<'a> = <<Tree as LayoutPartialTree>::CoreContainerStyle<'_> as CoreStyle>::CustomIdent;
+    // `items` is in document order from here on (placement only fills in each item's grid area). The track
+    // sizing and baseline passes sort references to the items rather than the items themselves.
+    // Emit out-of-flow children as candidates for the out-of-flow positioning pass
+    // (`compute_oof_layout`), which lays out those for which this grid is the containing
+    // block after this algorithm has run (resolving their grid areas from the detailed grid
+    // info recorded below).
+    // 3. Determine the number of columns in the implicit grid
+    // By the time we get to this point in the execution, this is actually already accounted for:
+    //
+    // 3.1 Start with the columns from the explicit grid
+    //        => Handled by grid size estimate which is used to pre-size the GridOccupancyMatrix
+    //
+    // 3.2 Among all the items with a definite column position (explicitly positioned items, items positioned in the previous step,
+    //     and items not yet positioned but with a definite column) add columns to the beginning and end of the implicit grid as necessary
+    //     to accommodate those items.
+    //        => Handled by expand_to_fit_range which expands the GridOccupancyMatrix as necessary
+    //            -> Called by mark_area_as
+    //            -> Called by record_grid_placement
+    //
+    // 3.3 If the largest column span among all the items without a definite column position is larger than the width of
+    //     the implicit grid, add columns to the end of the implicit grid to accommodate that column span.
+    //        => Handled by grid size estimate which is used to pre-size the GridOccupancyMatrix
+    // 4. Position the remaining grid items
+    // (which either have definite position only in the secondary axis or indefinite positions in both axis)
     const is_col_flow = style.grid_auto_flow.isColumn();
+    // If using the "dense" placement algorithm then reset the grid position back to grid_start_position ready for the next item
+    // Otherwise set it to the position of the current item so that the next item it placed after it.
+    // Compute secondary axis starting position for search
     const is_dense = style.grid_auto_flow.isDense();
     let max_cols = num_cols;
     let max_rows = num_rows;
@@ -3047,7 +3646,11 @@ pub fn computeGridLayout(
     while (k < item_count) {
         if (items[k].has_row && !items[k].has_col) {
             let c: usize = 0;
+            // Once we find a free space, return that position
             while (c + items[k].col_span <= max_cols) {
+                // Expands the grid (potentially in all 4 directions) in order to ensure that the specified
+                // spans (in OriginZero coordinates) fit within the tracked tracks
+                // Calculate number of rows and columns missing to accommodate ranges (if any)
                 if (isRegionFree(occ, max_cols, max_rows, c, items[k].row_start, items[k].col_span, items[k].row_span)) {
                     items[k].col_start = c;
                     items[k].col_end = c + items[k].col_span;
@@ -3089,6 +3692,7 @@ pub fn computeGridLayout(
                 cur_c = 0;
                 cur_r = 0;
             }
+            // Indicates that a grid cell is occupied by a definitely placed item
             let placed = false;
             if (!is_col_flow) {
                 let r = cur_r;
@@ -3156,8 +3760,22 @@ pub fn computeGridLayout(
     // 3. Build final column and row track lists (explicit expanded + implicit auto tracks)
     // 11.4 Initialise Track sizes
     // Initialize each track’s base size and growth limit.
+    // Whether the item spans every track in the primary axis. Such an item can only be
+    // placed at the primary axis grid start, in a stripe of entirely unoccupied tracks.
+    // If the item spans every primary axis track, it fits if and only if all of the
+    // secondary axis tracks it spans are entirely unoccupied. Jump the secondary index
+    // past any non-empty tracks in the spanned stripe.
+    // Track sizing algorithm
+    // Note: Gutters are treated as empty fixed-size tracks for the purpose of the track sizing algorithm.
     let col_tracks = store.allocator.alloc(GridTrack, num_cols) catch return LayoutOutput.fromSize(inset_w, inset_h);
+    // Step 1. Shim baseline-aligned items so their intrinsic size contributions reflect their baseline alignment.
+    // Already done at this point. See resolve_item_baselines function.
     defer store.allocator.free(col_tracks);
+    // Compute the available_space to be passed to the child sizing functions
+    // These are estimates based on either the max track sizing function or the provisional base size in the opposite
+    // axis to the one currently being sized.
+    // https://www.w3.org/TR/css-grid-1/#algo-overview
+    // Create a new GridTrack representing a gutter
     let row_tracks = store.allocator.alloc(GridTrack, num_rows) catch return LayoutOutput.fromSize(inset_w, inset_h);
     defer store.allocator.free(row_tracks);
 
@@ -3166,6 +3784,10 @@ pub fn computeGridLayout(
         if (ci_t < explicit_cols) {
             col_tracks[ci_t] = exp_col_tracks.tracks[ci_t];
         } else {
+            // Extract track counts from previous step (auto-placement can expand the number of tracks)
+            // 5. Initialize Tracks
+            // Initialize (explicit and implicit) grid tracks (and gutters)
+            // This resolves the min and max track sizing functions for all tracks and gutters
             col_tracks[ci_t] = initGridTrack(style.grid_auto_columns, inner_w, false);
         }
         ci_t += 1;
@@ -3233,7 +3855,27 @@ pub fn computeGridLayout(
 
     // 4. Size intrinsic column tracks via ItemBatcher (CSS Grid §11.5: ascending non-flex batches, then flex batch)
     // 11.5 Resolve Intrinsic Track Sizes
+    // 6. Track Sizing
+    // Convert grid placements in origin-zero coordinates to indexes into the GridTrack (rows and columns) vectors
+    // This computation is relatively trivial, but it requires the final number of negative (implicit) tracks in
+    // each axis, and doing it up-front here means we don't have to keep repeating that calculation
+    // For each item, and in each axis, determine whether the item crosses any flexible (fr) tracks
+    // Record this as a boolean (per-axis) on each item for later use in the track-sizing algorithm
+    // Note: every item must be visited (no short-circuiting) as the closure updates each item's caches
+    // Clear intrinsic width caches
+    // The column widths may have changed, so the items' intrinsic height contributions need to be recomputed
+    // (unless row sizing is being re-run anyway, in which case the caches have already been cleared).
+    // Note: every item must be visited (no short-circuiting) as the closure updates each item's caches
+    // Whether it is a minimum or maximum size's space being distributed
+    // This controls behaviour of the space distribution algorithm when distributing beyond limits
+    // See "distributing space beyond limits" at https://www.w3.org/TR/css-grid-1/#extra-space
+    // Compute the baselines of all items in the row participating in baseline alignment
+    // 1. For intrinsic minimums:
+    // First increase the base size of tracks with an intrinsic min track sizing function
+    // Whether the item crosses a flexible row
+    // Whether the item crosses a flexible column
     determineIfItemCrossesFlexibleOrIntrinsicTracks(items, item_count, col_tracks, row_tracks);
+    // It's a minimum size's space being distributed
     let sorted_indices = store.allocator.alloc(usize, if (item_count > 0) item_count else 1) catch return LayoutOutput.fromSize(inset_w, inset_h);
     defer store.allocator.free(sorted_indices);
     sortItemIndicesForBatching(sorted_indices, item_count, items, true);
@@ -3256,11 +3898,26 @@ pub fn computeGridLayout(
                         max_c_w = cw;
                     } else {
                         const min_in = LayoutInput{
+                            // Short-circuit layout if the container's size is fully determined by the container's size and the run mode
+                            // is ComputeSize (and thus the container's size is all that we're interested in)
+                            // If only the container's width has been requested then we can skip sizing the rows entirely (which avoids
+                            // measuring the height of every item), as column sizing is not re-run when only computing the container's size.
+                            // Note: the short-circuit above has already handled the case where the container's width is known.
                             run_mode: .ComputeSize,
                             known_width: null,
                             known_height: items[idx].exp_h,
                             parent_width: inner_w,
                             parent_height: inner_h,
+                            // ...by distributing extra space as needed to accommodate these items’ minimum contributions.
+                            //
+                            // QUIRK: The spec says that:
+                            //
+                            //   If the grid container is being sized under a min- or max-content constraint, use the items’ limited min-content contributions
+                            //   in place of their minimum contributions here.
+                            //
+                            // However, in practice browsers only seem to apply this rule if the item is not a scroll container (note that overflow:hidden counts as
+                            // a scroll container), giving the automatic minimum size of scroll containers (zero) precedence over the min-content contributions.
+                            // Compute the item's min content contribution from the provided parameters
                             avail_width: AvailableSpace.minContent(),
                             avail_height: AvailableSpace.maxContent(),
                         };
@@ -3268,6 +3925,7 @@ pub fn computeGridLayout(
                         min_c_w = f32Max(items[idx].pb_w, f32Clamp(min_out.size.width, items[idx].min_w, items[idx].max_w)) + m_h;
 
                         const max_in = LayoutInput{
+                            // If only the container's size has been requested
                             run_mode: .ComputeSize,
                             known_width: null,
                             known_height: items[idx].exp_h,
@@ -3277,6 +3935,7 @@ pub fn computeGridLayout(
                             avail_height: AvailableSpace.maxContent(),
                         };
                         const max_out = compute_child(store, items[idx].node, max_in);
+                        // If there are no in-flow items then return the container size and the overflow (no baseline)
                         max_c_w = f32Max(min_c_w, f32Max(items[idx].pb_w, f32Clamp(max_out.size.width, items[idx].min_w, items[idx].max_w)) + m_h);
                     }
 
@@ -3306,10 +3965,18 @@ pub fn computeGridLayout(
                                 const target_b = if (input.avail_width.isMaxContent() && !is_scroll_x) max_c_w else auto_min_w;
                                 const d = target_b - tr.base_size;
                                 if (d > col_tracks[c0].planned_base_increase) {
+                                    // If all tracks have a fixed min track sizing function and base_size = growth_limit,
+                                    // then the track sizes are already final and we can skip the rest of this function.
+                                    // Note that tracks with an intrinsic min track sizing function can still grow beyond
+                                    // a fixed growth limit (e.g. minmax(auto, 0px)), so they cannot be skipped.
                                     col_tracks[c0].planned_base_increase = d;
                                 }
                             }
+                            // Define get_base_size function. This is passed to the distribute_space_up_to_limits helper function
+                            // to indicate that it is the base size that is being distributed to.
                             const eff_lim = if (tr.growth_limit >= INF_TRACK * 0.5) tr.base_size else tr.growth_limit;
+                            // A temporary scratch value when sizing tracks. Is used as an additional amount to add to the
+                            // estimate for the available space in the opposite axis when content sizing items
                             if (isFitContentLikeTrack(tr)) {
                                 const fc_target = f32Min(max_c_w, tr.growth_limit);
                                 const d = f32Max(if (!is_scroll_x) min_c_w else 0.0, fc_target) - tr.base_size;
@@ -3330,11 +3997,27 @@ pub fn computeGridLayout(
                         }
                     } else {
                         // Multi-track span > 1 batched distribution (CSS Grid §11.5)
+                        // Pre-computations for 11.5 Resolve Intrinsic Track Sizes
+                        // Compute item's intrinsic (content-based) sizes
+                        // Note: For items with a specified minimum size of auto (the initial value), the minimum contribution is usually equivalent
+                        // to the min-content contribution—but can differ in some cases, see §6.6 Automatic Minimum Size of Grid Items.
+                        // Also, minimum contribution <= min-content contribution <= max-content contribution.
                         distributePlannedToBaseSize(col_tracks, c0, c1, auto_min_w, col_gap, .IntrinsicMin, inner_w, is_scroll_x);
+                        // Cache for the min-content size
+                        // Otherwise, the automatic minimum size is zero, as usual.
                         distributePlannedToBaseSize(col_tracks, c0, c1, min_c_w, col_gap, .ContentBasedMin, inner_w, is_scroll_x);
                         if (input.avail_width.isMaxContent()) {
+                            // If the container size is indefinite and has not yet been resolved then percentage sized
+                            // tracks are treated as auto
+                            // Cache for the minimum contribution
                             distributePlannedToBaseSize(col_tracks, c0, c1, max_c_w, col_gap, .MaxContentOrAutoMin, inner_w, is_scroll_x);
                         } else {
+                            // The container's size is now determined, so percentages resolve against its content box when re-running track sizing.
+                            // This may be a no-op if the container's size was known upfront (in which case it already equals `inner_node_size`).
+                            // If item is not a scroll container, then increase the growth limit to at least the
+                            // size of the min-content contribution
+                            // If the container size is indefinite and has not yet been resolved then percentage sized
+                            // tracks should be treated as auto (this matches Chrome's behaviour and seems sensible)
                             distributePlannedToBaseSize(col_tracks, c0, c1, max_c_w, col_gap, .MaxContentMin, inner_w, is_scroll_x);
                         }
                         distributePlannedToGrowthLimit(col_tracks, c0, c1, min_c_w, col_gap, .IntrinsicMax, inner_w);
@@ -3377,11 +4060,20 @@ pub fn computeGridLayout(
                         parent_width: inner_w,
                         parent_height: inner_h,
                         avail_width: AvailableSpace.minContent(),
+                        // QUIRK: The spec says that:
+                        //
+                        //   If the grid container is being sized under a min- or max-content constraint, use the items’ limited
+                        //   min-content contributions in place of their minimum contributions here.
+                        //
+                        // However, in practice browsers only seem to apply this rule if the item is not a scroll container
+                        // (note that overflow:hidden counts as a scroll container), giving the automatic minimum size of scroll
+                        // containers (zero) precedence over the min-content contributions.
                         avail_height: AvailableSpace.maxContent(),
                     };
                     const min_out = compute_child(store, items[idx].node, min_in);
                     min_c_w = f32Max(items[idx].pb_w, f32Clamp(min_out.size.width, items[idx].min_w, items[idx].max_w)) + m_h;
                 }
+                // Whether the container's overflow makes it a scroll container
                 const is_scroll_x = items[idx].overflow_x.isScrollContainer();
                 const min_floor = if (mw := items[idx].min_w)
                     (f32Max(items[idx].pb_w, mw) + m_h)
@@ -3391,6 +4083,7 @@ pub fn computeGridLayout(
                     min_c_w;
                 const scale = f32Min(sum_fr, 1.0);
                 const scaled_contrib = f32Max(min_floor, inflexible_sum + f32Max(0.0, min_c_w - inflexible_sum) * scale);
+                // It's a maximum size's space being distributed
                 distributePlannedToBaseSize(col_tracks, c0, c1, scaled_contrib, col_gap, .FlexibleOnly, inner_w, is_scroll_x);
                 bi += 1;
             }
@@ -3403,11 +4096,23 @@ pub fn computeGridLayout(
     // This step sizes flexible tracks using the largest value it can assign to an fr without exceeding the available space.
     const is_rtl = style.direction == .Rtl;
     const col_avail_for_sizing = if (iw := inner_w) AvailableSpace.definite(iw) else input.avail_width;
+    // Align columns
     const col_min_inner: f32? = if (mnw := min_s.width) f32Max(0.0, mnw - inset_w) else null;
     const col_content_align = justifyToAlignContent(style.justify_content);
+    // Run track sizing algorithm for Block axis
+    // Column sizing must be re-run (once) if:
+    //   - The grid container's width was initially indefinite and there are any columns with percentage track sizing functions
+    //   - Any grid item crossing an intrinsically sized track's min content contribution width has changed
+    // TODO: Only rerun sizing for tracks that actually require it rather than for all tracks if any need it.
     maximizeTracks(col_tracks, col_avail_for_sizing, col_gap);
     resolveFrTracks(col_tracks, inner_w, col_gap);
     stretchAutoTracks(col_tracks, col_min_inner, inner_w, col_gap, col_content_align);
+    // Align rows
+    // When applying the track sizing algorithm and estimating the size in the other axis for content sizing items
+    // we should take into account align-content/justify-content if both the grid container and all items in the
+    // other axis have definite sizes. This function computes such a per-gutter additional size adjustment.
+    // Compute an additional amount to add to each spanned gutter when computing item's estimated size in the
+    // in the opposite axis based on the alignment, container size, and estimated track sizes in that axis
     const total_cols_w = computeTrackOffsetsWithAlignment(col_tracks, col_gap, inner_w, col_content_align, is_rtl);
 
     // 5. Compute per-row baseline groups (same-track & cross-track baseline items share their start row's baseline)
@@ -3432,6 +4137,13 @@ pub fn computeGridLayout(
             const col_b = spanAreaBounds(col_tracks, c0, c1);
             const area_w = col_b.end - col_b.start;
             let known_child_w: f32? = items[k].exp_w;
+            // Apply width based on stretch alignment if:
+            //  - Alignment style is "stretch" or "normal". Note that "normal" is treated as "stretch"
+            //    here regardless of whether the item has a preferred size or aspect ratio in this axis,
+            //    which differs from the rule used when the item is finally aligned (see `align_and_position_item`).
+            //    Replaced elements are not stretched by "normal".
+            //  - The node is not absolutely positioned
+            //  - The node does not have auto margins in this axis.
             if (known_child_w == null && items[k].justify_self == .Stretch && !items[k].margin_left_auto && !items[k].margin_right_auto) {
                 const stretched_w = f32Max(items[k].pb_w, area_w - items[k].margin.left - items[k].margin.right);
                 known_child_w = f32Max(items[k].pb_w, f32Clamp(stretched_w, items[k].min_w, items[k].max_w));
@@ -3440,6 +4152,13 @@ pub fn computeGridLayout(
             }
             let known_child_h: f32? = items[k].exp_h;
             if (ch := known_child_h) {
+                // Cache for the known_dimensions passed to the child when computing its intrinsic contributions, stored along with
+                // the grid area size it was computed for. Must be cleared whenever `baseline_shim` changes.
+                // Retrieve the known_dimensions for the given grid area size from the cache or compute them.
+                // The min-content and max-content contributions of an item are both computed from the same known_dimensions.
+                // Compute the known_dimensions to be passed to the child sizing functions
+                // The key thing that is being done here is applying stretch alignment, which is necessary to
+                // allow percentage sizes further down the tree to resolve properly in some cases
                 known_child_h = f32Max(items[k].pb_h, f32Clamp(ch, items[k].min_h, items[k].max_h));
             }
             const binput = LayoutInput{
@@ -3451,11 +4170,15 @@ pub fn computeGridLayout(
                 avail_width: AvailableSpace.definite(area_w),
                 avail_height: AvailableSpace.maxContent(),
             };
+            // Clear intrinsic height caches
             const bout = compute_child(store, items[k].node, binput);
             const mh = f32Max(items[k].pb_h, f32Clamp(bout.size.height, items[k].min_h, items[k].max_h));
+            // Determine the grid container baseline(s) (currently we only compute the first baseline)
+            // Layout containment suppresses the box's baseline for baseline-alignment purposes
             const bl = gridChildFirstBaseline(bout.first_baseline_y, mh, items[k].overflow_y);
             items[k].measured_h = mh;
             items[k].baseline = bl;
+            // Determine if the grid has any baseline aligned items
             items[k].has_baseline_measured = true;
 
             const r0 = items[k].row_start;
@@ -3471,16 +4194,42 @@ pub fn computeGridLayout(
     // 5b. Size intrinsic row tracks via ItemBatcher (CSS Grid §11.5: ascending non-flex batches, then flex batch)
     sortItemIndicesForBatching(sorted_indices, item_count, items, false);
     let row_batcher = ItemBatcher.init(false);
+    // Get the row index of the first row containing items
+    // Check if any items in *this row* participate in baseline alignment
+    // (items with an auto block-axis margin do not participate: https://www.w3.org/TR/css-align-3/#baseline-align-self)
+    // Find the item index of the first item that is in a different row (or None if we've reached the end of the list)
+    // Use this index to split the `remaining_items` slice in two slices:
+    //    - A `row_items` slice containing the items (that start) in the current row
+    //    - A new `remaining_items` consisting of the remainder of the `remaining_items` slice
+    //      that hasn't been split off into `row_items
+    // Count how many items in *this row* are baseline aligned
+    // If a row has one or zero items participating in baseline alignment then baseline alignment is a no-op
+    // for those items and we skip further computations for that row
+    // 2. Size tracks to fit non-spanning items: For each track with an intrinsic track sizing function and not a flexible sizing function,
+    // consider the items in it with a span of 1:
     while (batch := row_batcher.next(sorted_indices[0..item_count], items)) {
+        // For items crossing flexible tracks, browsers hand the content-derived contribution to
+        // the flexible tracks only in proportion to the crossed flex factor sum, clamped at one
+        // (CSS Grid 2, 12.5: "if the sum is less than one, distribute that proportion of
+        // space"). The proportion applies to the space left after covering the spanned
+        // inflexible tracks, and the item's minimum contribution acts as a floor on the result:
+        // a definite size still spreads over `0fr` tracks in full. This is what lets a `0fr`
+        // track holding a `min-height: 0` item collapse to zero, which the
+        // `grid-template-rows: 0fr` to `1fr` collapse animation pattern relies on.
         if (!batch.is_flex) {
             let bi = batch.start;
             while (bi < batch.end) {
                 const idx = sorted_indices[bi];
                 if (items[idx].crosses_intrinsic_row) {
                     const r0 = items[idx].row_start;
+                    // If area is occupied, jump the index past the collision and try again
                     const r1 = items[idx].row_end;
                     const c0 = items[idx].col_start;
                     const c1 = items[idx].col_end;
+                    // If the primary index is out of bounds, then increment the secondary index and reset the primary
+                    // index back to the start of the grid
+                    // If area is occupied, jump the primary index past the collision and try again
+                    // Once we find a free space that's in bounds, return that position
                     const col_b = spanAreaBounds(col_tracks, c0, c1);
                     const area_w = col_b.end - col_b.start;
                     let known_child_w: f32? = items[idx].exp_w;
@@ -3509,7 +4258,20 @@ pub fn computeGridLayout(
                     }
                     const m_v = items[idx].margin.top + items[idx].margin.bottom;
                     need_h += m_v;
+                    // Compute the baseline shim for each item in the row participating in baseline alignment
+                    // Whether the item has an auto margin in the block axis
+                    // Whether the item's block size depends on the size of its row(s), creating a cyclic
+                    // dependency with baseline alignment (which affects row sizing). Per
+                    // <https://www.w3.org/TR/css-grid-1/#row-align> such items do not participate in baseline
+                    // alignment and are aligned using their fallback alignment instead.
+                    // Returns true if the item participates in baseline alignment: it has `align-self: baseline`
+                    // and neither of its block-axis margins are `auto`.
+                    // See <https://www.w3.org/TR/css-align-3/#baseline-align-self>
                     if (items[idx].align_self == .Baseline && !items[idx].margin_top_auto && !items[idx].margin_bottom_auto && row_has_baseline[r0]) {
+                        // Items are aligned by the distance from the top of their margin box to their baseline
+                        // Compute the max baseline of all items in the row participating in baseline alignment
+                        // Shim for baseline alignment that acts like an extra top margin
+                        // TODO: Support last baseline and vertical text baselines
                         const shim = f32Max(0.0, row_max_ascent[r0] - (items[idx].margin.top + items[idx].baseline));
                         need_h += shim;
                     }
@@ -3537,7 +4299,34 @@ pub fn computeGridLayout(
                                     row_tracks[r0].planned_base_increase = d;
                                 }
                             }
+                            // For each track, if the track’s min track sizing function is:
+                            // - A fixed sizing function
+                            //     Resolve to an absolute length and use that size as the track’s initial base size.
+                            //     Note: Indefinite lengths cannot occur, as they’re treated as auto.
+                            // - An intrinsic sizing function
+                            //     Use an initial base size of zero.
+                            // For each track, if the track’s max track sizing function is:
+                            // - A fixed sizing function
+                            //     Resolve to an absolute length and use that size as the track’s initial growth limit.
+                            // - An intrinsic sizing function
+                            //     Use an initial growth limit of infinity.
+                            // - A flexible sizing function
+                            //     Use an initial growth limit of infinity.
+                            // In all cases, if the growth limit is less than the base size, increase the growth limit to match the base size.
+                            // Handle base sizes
+                            // Do nothing as it's not an intrinsic track sizing function
                             const eff_lim = if (tr.growth_limit >= INF_TRACK * 0.5) tr.base_size else tr.growth_limit;
+                            // Handle growth limits
+                            //
+                            // Computing an item's contributions calls into the child, so they are only computed if they are used.
+                            // The min-content contribution is computed for every item in an intrinsic track (even where only the
+                            // max-content contribution determines the growth limit), as the check for whether track sizing needs
+                            // to be re-run compares each such item's min-content contribution against the one cached here.
+                            // Always increase the growth limit to at least the size of the *fit-content limited*
+                            // max-content contribution
+                            // 2. For content-based minimums:
+                            // Next continue to increase the base size of tracks with a min track sizing function of min-content or max-content
+                            // by distributing extra space as needed to account for these items' min-content contributions.
                             if (isFitContentLikeTrack(tr)) {
                                 const fc_target = f32Min(need_h, tr.growth_limit);
                                 const d = f32Max(if (!is_scroll_y) need_h else 0.0, fc_target) - tr.base_size;
@@ -3553,6 +4342,9 @@ pub fn computeGridLayout(
                         }
                     } else {
                         distributePlannedToBaseSize(row_tracks, r0, r1, auto_min_h, row_gap, .IntrinsicMin, inner_h, is_scroll_y);
+                        // The track sizing algorithm operates on the grid container's content box, so the min/max sizes
+                        // (which are border-box sizes) need converting to content-box sizes before being passed to it
+                        // 3. For max-content minimums:
                         distributePlannedToBaseSize(row_tracks, r0, r1, need_h, row_gap, .ContentBasedMin, inner_h, is_scroll_y);
                         distributePlannedToGrowthLimit(row_tracks, r0, r1, need_h, row_gap, .IntrinsicMax, inner_h);
                     }
@@ -3603,6 +4395,12 @@ pub fn computeGridLayout(
                         parent_width: area_w,
                         parent_height: inner_h,
                         avail_width: AvailableSpace.definite(area_w),
+                        // If the grid container is being sized under a max-content constraint, continue to increase the base size of tracks with
+                        // a min track sizing function of auto or max-content by distributing extra space as needed to account for these items'
+                        // limited max-content contributions.
+                        // Define fit_content_limited_growth_limit function. This is passed to the distribute_space_up_to_limits
+                        // helper function, and is used to compute the limit to distribute up to for each track.
+                        // Wrapping the method on GridTrack is necessary in order to resolve percentage fit-content arguments.
                         avail_height: AvailableSpace.maxContent(),
                     };
                     const mout = compute_child(store, items[idx].node, minput);
@@ -3627,9 +4425,18 @@ pub fn computeGridLayout(
     }
 
     // §11.6 Maximize tracks, §11.7 Expand flexible (fr) tracks, §11.8 Stretch auto tracks, & aligned row offsets
+    // 11.6. Maximise Tracks
+    // Distributes free space (if any) to tracks with FINITE growth limits, up to their limits.
+    // 11.8. Stretch auto Tracks
+    // This step expands tracks that have an auto max track sizing function by dividing any remaining positive, definite free space equally amongst them.
+    // 11.6 Maximise Tracks
+    // Distributes free space (if any) to tracks with FINITE growth limits, up to their limits.
     const row_avail_for_sizing = if (ih := inner_h) AvailableSpace.definite(ih) else input.avail_height;
     const row_min_inner: f32? = if (mnh := min_s.height) f32Max(0.0, mnh - inset_h) else null;
     const row_content_align = style.align_content orelse .Start;
+    // Run track sizing algorithm for Inline axis
+    // Re-run track sizing algorithm for Inline axis
+    // Re-run track sizing algorithm for Block axis
     maximizeTracks(row_tracks, row_avail_for_sizing, row_gap);
     resolveFrTracks(row_tracks, inner_h, row_gap);
     stretchAutoTracks(row_tracks, row_min_inner, inner_h, row_gap, row_content_align);
@@ -3641,9 +4448,12 @@ pub fn computeGridLayout(
     final_w = f32Max(inset_w, f32Clamp(final_w, min_s.width, max_s.width));
     final_h = f32Max(inset_h, f32Clamp(final_h, min_s.height, max_s.height));
 
+    // 8. Track Alignment
+    // The size of the item is floored by its padding and border
     const origin_x = border.left + padding.left + (if (is_rtl) scrollbar.width else 0.0);
     const origin_y = border.top + padding.top;
 
+    // If only the container's size has been requested
     if (input.run_mode == .ComputeSize) {
         let est_bl: f32? = null;
         if (num_rows > 0 && row_has_baseline[0] && style.overflow.y == .Visible) {
@@ -3700,9 +4510,22 @@ pub fn computeGridLayout(
             parent_width: area_w,
             parent_height: area_h,
             avail_width: AvailableSpace.definite(area_w),
+            // For the purpose of the final two expansion steps ("Expand Flexible Tracks" and "Stretch auto Tracks"), we only want to expand
+            // into space generated by the grid container's size (as defined by either it's preferred size style or by it's parent node through
+            // something like stretch alignment), not just any available space. To do this we map definite available space to AvailableSpace::MaxContent
+            // in the case that inner_node_size is None. A min-content constraint in the block axis is also mapped to AvailableSpace::MaxContent,
+            // as the min-content block size of a grid container is its max-content block size.
+            // Subtract the item's margins (and baseline shim) from the definite axes of the space available
+            // to the item's margin box, giving the available space that is passed to the item.
+            // As when the item is laid out into its final position, margins resolve against the width
+            // of the grid area and `auto` margins are treated as zero.
+            // Override the available space in each axis whose size style is a sizing keyword that
+            // measures the item under a specific available space constraint
+            // (min-content, max-content, fit-content, fit-content(...))
             avail_height: AvailableSpace.definite(area_h),
         };
         const cout = compute_child(store, items[k].node, cinput);
+        // 9. Size, Align, and Position Grid Items
         const actual_bl = gridChildFirstBaseline(cout.first_baseline_y, cout.size.height, items[k].overflow_y);
 
         const pos = alignAndPositionItem(
@@ -3731,8 +4554,16 @@ pub fn computeGridLayout(
         const child_ov_h = if (items[k].overflow_y == .Visible)
             f32Max(cout.size.height, cout.content_size.height)
         else
+            // The container's border-box preferred size, if definite
             cout.size.height;
+        // Scrollbar gutters are reserved when the `overflow` property is set to `Overflow::Scroll`.
+        // However, the axis are switched (transposed) because a node that scrolls vertically needs
+        // *horizontal* space to be reserved for a scrollbar
+        // A scroll container's own padding at the end of the content is part of its scrollable
+        // overflow region, so it is included in the in-flow overflow rect. Boxes that are not
+        // scroll containers do not extend their overflow region by their own padding.
         const right_edge = x + child_ov_w + (if (style.overflow.x.isScrollContainer()) padding.right else 0.0);
+        // Position hidden child
         const bottom_edge = y + child_ov_h + (if (style.overflow.y.isScrollContainer()) padding.bottom else 0.0);
         if (right_edge > max_overflow_x) {
             max_overflow_x = right_edge;
@@ -3773,6 +4604,10 @@ pub fn computeGridLayout(
         max_overflow_x = oof_overflow.width;
     }
     if (oof_overflow.height > max_overflow_y) {
+        // Out-of-flow candidates in document order: direct out-of-flow children of the grid
+        // interleaved with candidates bubbled from in-flow children's subtrees. These are laid out
+        // by the out-of-flow positioning pass (`compute_oof_layout`), which runs after this algorithm.
+        // Final height. Used to compute baseline alignment for the container.
         max_overflow_y = oof_overflow.height;
     }
 
@@ -3786,6 +4621,7 @@ pub fn computeGridLayout(
     lay.padding = padding;
     lay.border = border;
     lay.margin = margin;
+    // We can also short-circuit if the width is known and only the width has been requested.
     store.setLayout(node_id, lay);
 
     return LayoutOutput{
@@ -3801,7 +4637,20 @@ pub fn computeGridLayout(
 // ============================================================================
 
 /// Contiguous range of collapsed auto-fit track indices [start, end).
+// Intervals (or partial intervals) entirely before the painted range
+// Intervals (or partial intervals) entirely after the painted range
 @[Copy, Clone, PartialEq, Eq, Debug, Hash]
+// Whether this interval overlaps the given range
+// Set the cells covered by `range` to `state`, overwriting the state of any already-occupied
+// cells within the range (matching the overwrite semantics of a dense matrix of cells)
+// Find the extent of the occupied interval which an auto-placement search along the track
+// would collide with last: the end of the last overlapping interval. Returns the extremal
+// occupied cell of that interval (which may lie outside `range`: every search position
+// before the returned extent also collides with the interval), or `None` if the range is
+// entirely unoccupied.
+// Returns a range which can be used as an index into the GridTrackVec in the specified axis
+// which will produce a sub-slice of covering all the tracks and lines that this item spans
+// excluding the lines that bound it.
 pub struct TrackRange {
     start: usize = 0;
     end: usize = 0;
@@ -3836,6 +4685,7 @@ pub struct DetailedGridItemsInfo {
 
     // Construct from GridItems
     static fn fromGridItem(item: GridItem): DetailedGridItemsInfo {
+        // Iterate over grid rows
         return DetailedGridItemsInfo{
             row_start: (item.row_start as u16) + 1,
             row_end: (item.row_end as u16) + 1,
@@ -3883,6 +4733,9 @@ fn appendBracketedLineNames(
     needs_leading_space: bool
 ): bool {
     const neg_u = negative_implicit as usize;
+    // The names of the grid line with the passed 0-indexed line index, where line `i` bounds
+    // the start of track `i` of the full grid (including implicit tracks).
+    // Returns an empty slice if the line has no names or the index is out of range.
     if (line_index < neg_u || line_names.len == 0) {
         return false;
     }
@@ -3900,6 +4753,7 @@ fn appendBracketedLineNames(
             } else {
                 out.append(allocator, ' ') catch return false;
             }
+            // Write a bracketed line name group (e.g. `[foo bar]`)
             out.appendSlice(allocator, line_names[i].name) catch return false;
         }
         i += 1;
@@ -3950,6 +4804,7 @@ pub struct DetailedGridTracksInfo {
 
     static fn fromGridTracks(
         allocator: std.mem.Allocator,
+        // Converts a grid line in OriginZero coordinates into the index of that same grid line in the GridTrackVec.
         counts: TrackCounts,
         tracks: []const GridTrack,
         origin: f32,
@@ -3957,6 +4812,9 @@ pub struct DetailedGridTracksInfo {
         // explicit track `i`; use [`DetailedGridTracksInfo::names_for_line`] or
         // [`DetailedGridTracksInfo::iter_line_names`] for indices relative to the full grid
         // (including implicit tracks). Empty if the grid has no named lines.
+        // Iterate over the name group (`&[S]`) of each grid line of the full grid (including
+        // implicit tracks) in line order, yielding empty groups for unnamed (implicit) lines.
+        // Yields nothing if the grid has no named lines.
         line_names: []const NamedGridLine
     ): DetailedGridTracksInfo {
         let pos_list: std.ArrayList(Line<f32>) = .empty;
@@ -3969,6 +4827,7 @@ pub struct DetailedGridTracksInfo {
                 if (col_list.items.len > 0 && col_list.items[col_list.items.len - 1].end == idx) {
                     col_list.items[col_list.items.len - 1].end += 1;
                 } else {
+                    // The range of cells covered by this interval (start line..end line in OriginZero coordinates)
                     col_list.append(allocator, TrackRange{ start: idx, end: idx + 1 }) catch {};
                 }
             }
@@ -3981,6 +4840,8 @@ pub struct DetailedGridTracksInfo {
 
         const positions = pos_list.toOwnedSlice(allocator) catch [];
         const collapsed = col_list.toOwnedSlice(allocator) catch [];
+        // An axis with no tracks consists of a single gutter whose offset is where the axis'
+        // single grid line was positioned by content alignment
         const empty_line: f32? = if (positions.len == 0) origin else null;
 
         return DetailedGridTracksInfo{
@@ -4023,6 +4884,8 @@ pub struct DetailedGridTracksInfo {
             }
         }
 
+        // Collapsed gutters overlap: a start edge follows the shared gutter, while an end
+        // edge precedes it.
         if (is_start != is_reversed) {
             return target_track.start;
         }
@@ -4041,8 +4904,15 @@ pub struct DetailedGridTracksInfo {
         const exp_u = _.explicit_tracks as usize;
         const neg_i = _.negative_implicit_tracks as i32;
         const min_line = 0 - neg_i;
+        // The OriginZeroLine representing the end of the implicit grid
         const max_line = (_.explicit_tracks as i32) + (_.positive_implicit_tracks as i32);
 
+        // Resolve the placement to a pair of (sorted) lines first, and only then treat lines
+        // that fall outside the grid as `auto`. A placement whose lines end up swapped (e.g.
+        // `grid-column: 3 / 1`, or a non-existent named line which resolves past the end of the
+        // explicit grid) is normalized before the out-of-grid check, so e.g. `foo / 3` on a
+        // 2-column grid resolves to the area between line 3 and the end padding edge.
+        // The OriginZeroLine representing the start of the implicit grid
         const s_oz = placementToOriginZero(placement.start, exp_u, _.line_names, areas, is_col, false);
         const e_oz = placementToOriginZero(placement.end, exp_u, _.line_names, areas, is_col, true);
 
@@ -4107,6 +4977,8 @@ pub struct DetailedGridTracksInfo {
             }
         }
 
+        // An area whose lines all fall within a collapsed run is zero-sized and anchored at its
+        // logical start edge (as in Chrome; Gecko anchors it before the shared gutter instead).
         if (is_reversed) {
             return Line<f32>{ start: f32Min(start_pos, end_pos), end: start_pos };
         }
@@ -4116,6 +4988,7 @@ pub struct DetailedGridTracksInfo {
     /// Serialize the used track sizes and line names in the resolved value format of
     /// `grid-template-rows` / `grid-template-columns` (CSS Grid §resolved-track-list, mod.rs:1370-1419).
     fn formatTrackList(allocator: std.mem.Allocator, zoom: f32): []u8 {
+        // Whether the track contains any occupied cells
         let out: std.ArrayList(u8) = .empty;
         if (_.positions.len == 0) {
             out.appendSlice(allocator, "none") catch return [];
@@ -4187,7 +5060,15 @@ pub struct DetailedGridInfo {
     // Serialize the used row track sizes and line names in the resolved value format of the
     // `grid-template-rows` property (see <https://www.w3.org/TR/css-grid-1/#resolved-track-list>)
     // Track sizes are divided by `zoom` (the container's effective CSS `zoom`, or `1.0`) to give unzoomed px.
+    // Write the used track sizes and line names of this axis to the passed writer in the
+    // resolved value format of the `grid-template-rows`/`grid-template-columns` properties
+    // (see <https://www.w3.org/TR/css-grid-1/#resolved-track-list>)
+    // Track sizes are divided by `zoom` (the container's effective CSS `zoom`, or `1.0`) to give unzoomed px.
     fn gridTemplateRows(allocator: std.mem.Allocator, zoom: f32): []u8 {
+        // Write the used row track sizes and line names to the passed writer in the resolved value
+        // format of the `grid-template-rows` property
+        // (see <https://www.w3.org/TR/css-grid-1/#resolved-track-list>)
+        // Track sizes are divided by `zoom` (the container's effective CSS `zoom`, or `1.0`) to give unzoomed px.
         return _.rows.formatTrackList(allocator, zoom);
     }
 
@@ -4195,12 +5076,20 @@ pub struct DetailedGridInfo {
     // `grid-template-columns` property (see <https://www.w3.org/TR/css-grid-1/#resolved-track-list>)
     // Track sizes are divided by `zoom` (the container's effective CSS `zoom`, or `1.0`) to give unzoomed px.
     fn gridTemplateColumns(allocator: std.mem.Allocator, zoom: f32): []u8 {
+        // Write the used column track sizes and line names to the passed writer in the resolved value
+        // format of the `grid-template-columns` property
+        // (see <https://www.w3.org/TR/css-grid-1/#resolved-track-list>)
+        // Track sizes are divided by `zoom` (the container's effective CSS `zoom`, or `1.0`) to give unzoomed px.
         return _.columns.formatTrackList(allocator, zoom);
     }
 
     /// Resolve the physical grid area for an absolutely positioned child (mod.rs:1225-1249).
+    // Resolve the physical grid area for an absolutely positioned box from its grid placement.
+    // The padding box and returned area use coordinates relative to the grid container's border box.
     fn resolveAbsoluteGridArea(
         grid_row: Line<GridPlacement>,
+        // The items definite column-start and column-end (same as `column` field, except in a different coordinate system)
+        // (as indexes into the Vec<GridTrack> stored in a grid's AbstractAxisTracks)
         grid_column: Line<GridPlacement>,
         direction: Direction,
         padding_box: Rect<f32>
@@ -4242,6 +5131,7 @@ pub struct DetailedGridInfo {
         if (item_index >= _.items.len) {
             return null;
         }
+        // Determines whether the specified column contains any items
         const item = _.items[item_index];
         if (item.column_start < 1 || item.column_end < 2 || item.row_start < 1 || item.row_end < 2) {
             return null;
@@ -4275,8 +5165,10 @@ pub fn computeDetailedGridInfo(
     store: *TaffyStore,
     node_id: NodeId,
     input: LayoutInput,
+    // Resolve the grid container's style against the layout inputs (step 1 of `compute_grid_layout`)
     compute_child: fn (store: *TaffyStore, node: NodeId, input: LayoutInput) LayoutOutput
 ): DetailedGridInfo {
+    // The container's `contain` style
     const style = store.getStyle(node_id);
     const padding = resolveRectLp(style.padding, input.parent_width);
     const border = resolveRectLp(style.border, input.parent_width);
@@ -4315,6 +5207,12 @@ pub fn computeDetailedGridInfo(
 
     const auto_rep_w = resolveAutoRepeatConstraint(inner_w, min_s.width, max_s.width, input.avail_width.intoOption(), inset_w);
     const auto_rep_h = resolveAutoRepeatConstraint(inner_h, min_s.height, max_s.height, input.avail_height.intoOption(), inset_h);
+    // CSS resolves percentage padding and border against the inline size of the containing
+    // block. For a grid item under intrinsic measurement, that inline-size basis is the grid
+    // area's width when it is definite.
+    // Spec:
+    // https://www.w3.org/TR/css-grid-1/#item-margins
+    // https://www.w3.org/TR/CSS22/box.html#padding-properties
     const col_gap = style.gap.width.resolveOrZero(inner_w);
     const row_gap = style.gap.height.resolveOrZero(inner_h);
 
@@ -4376,10 +5274,21 @@ pub fn computeDetailedGridInfo(
         item.max_w = cmax.width;
         item.min_h = cmin.height;
         item.max_h = cmax.height;
+        // The container's `justify-items` style
+        // `normal` behaves as `stretch` for grid containers
         item.justify_self = resolveAlignSelf(cstyle.justify_self, style.justify_items, .Stretch);
         item.align_self = resolveAlignSelf(cstyle.align_self, style.align_items, .Stretch);
 
+        // Resolve the static-position rectangle (the grid area determined by the grid-placement
+        // properties) for an out-of-flow child of a positioned grid container.
+        //
+        // Content alignment (align-content/justify-content) may distribute free space before, between,
+        // or after tracks. Grid lines used by absolutely positioned items resolve to the edges of the
+        // tracks adjacent to the line rather than to the raw gutter offset:
+        //   - As a start edge, a line resolves to the start of the track that follows it
+        //   - As an end edge, a line resolves to the end of the track that precedes it
         const area_opt = findNamedArea(areas_slice, cstyle.grid_area);
+        // Create a new item from its style. Its placement (`row`/`column`) is filled in by the placement algorithm.
         const cs_opt = resolveExplicitLineWithNames(cstyle.grid_column.start, explicit_cols, style.grid_template_column_names, areas_slice, true, false);
         const ce_opt = resolveExplicitLineWithNames(cstyle.grid_column.end, explicit_cols, style.grid_template_column_names, areas_slice, true, true);
         item.col_span = resolvePlacementSpan(cstyle.grid_column);
@@ -4425,6 +5334,8 @@ pub fn computeDetailedGridInfo(
             num_cols = item.col_span;
         }
 
+        // The item's definite row-start and row-end (same as `row` field, except in a different coordinate system)
+        // (as indexes into the Vec<GridTrack> stored in a grid's AbstractAxisTracks)
         const rs_opt = resolveExplicitLineWithNames(cstyle.grid_row.start, explicit_rows, style.grid_template_row_names, areas_slice, false, false);
         const re_opt = resolveExplicitLineWithNames(cstyle.grid_row.end, explicit_rows, style.grid_template_row_names, areas_slice, false, true);
         item.row_span = resolvePlacementSpan(cstyle.grid_row);
@@ -4500,6 +5411,7 @@ pub fn computeDetailedGridInfo(
     }
 
     // Auto-place remaining items
+    // Indicates that a grid cell is occupied by an item that was placed by the auto placement algorithm
     const is_col_flow = style.grid_auto_flow.isColumn();
     const is_dense = style.grid_auto_flow.isDense();
     if (item_count > 0) {
@@ -4663,6 +5575,7 @@ pub fn computeDetailedGridInfo(
     const is_rtl = style.direction == .Rtl;
     const col_avail_s = if (iw := inner_w) AvailableSpace.definite(iw) else input.avail_width;
     const row_avail_s = if (ih := inner_h) AvailableSpace.definite(ih) else input.avail_height;
+    // Padding, border and scrollbar gutter combined
     const col_min_in: f32? = if (mnw := min_s.width) f32Max(0.0, mnw - inset_w) else null;
     const row_min_in: f32? = if (mnh := min_s.height) f32Max(0.0, mnh - inset_h) else null;
     const col_ac = justifyToAlignContent(style.justify_content);
@@ -4683,7 +5596,29 @@ pub fn computeDetailedGridInfo(
 
     const final_col_pos_imp: u16 = if (num_cols > explicit_cols) ((num_cols - explicit_cols) as u16) else 0;
     const final_row_pos_imp: u16 = if (num_rows > explicit_rows) ((num_rows - explicit_rows) as u16) else 0;
+    // A dynamically sized matrix (2d grid) which tracks the occupancy of each grid cell during auto-placement.
+    // It also keeps tabs on how many tracks there are and which tracks are implicit and which are explicit.
+    //
+    // Occupancy is stored sparsely as per-track interval lists (in both orientations), so memory usage
+    // is proportional to the number of placed items rather than the total number of grid cells.
+    // The counts of implicit and explicit columns
+    // Create a CellOccupancyMatrix given a set of provisional track counts. The grid can expand as needed to fit more tracks,
+    // the provisional track counts represent a best effort attempt to avoid the extra allocations this requires.
+    // Converts a grid line in OriginZero coordinates into the index of that same grid line in the GridTrackVec.
+    //
+    // This fallible version is used for the placement of absolutely positioned grid items:
+    //
+    //    If a grid-placement property refers to a non-existent line either by explicitly specifying such a line or by
+    //    spanning outside of the existing implicit grid, it is instead treated as specifying auto (instead of creating
+    //    new implicit grid lines).
+    //
+    // The infallible version above if used when placing regular in-flow grid items.
     const final_col_counts = TrackCounts.fromRaw(est.columns.negative_implicit, explicit_cols as u16, final_col_pos_imp);
+    // The counts of implicit and explicit rows
+    // For each row track: the occupied intervals within that row (in column coordinates)
+    // Add empty tracks to the front and/or back of the per-track interval lists.
+    // Interval contents are stored in OriginZero coordinates, so they do not need to shift.
+    // OriginZero grid line cannot be less than the number of negative grid lines
     const final_row_counts = TrackCounts.fromRaw(est.rows.negative_implicit, explicit_rows as u16, final_row_pos_imp);
 
     let detailed_items: []DetailedGridItemsInfo = [];
@@ -4707,6 +5642,8 @@ pub fn computeDetailedGridInfo(
         ),
         columns: DetailedGridTracksInfo.fromGridTracks(
             store.allocator,
+            // Convert grid-col-{start/end} into Option's of indexes into the columns vector
+            // The Option is None if the style property is Auto and an unresolvable Span
             final_col_counts,
             col_tracks,
             origin_x,

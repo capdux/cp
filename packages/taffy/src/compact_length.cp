@@ -13,6 +13,25 @@ pub type CalcResolverFn = *const fn (u64, f32): f32;
 /// Layout on 64-bit targets:
 /// - Non-pointer variants: high 32 bits store `f32` bit pattern; low 8 bits store tag.
 /// - Pointer (`calc()`) variants: 8-byte aligned address with low 3 bits storing calc tag.
+// Tag layout
+//
+// Tags are 8 bits. The low 3 bits are shared with pointer variants (such as `calc()`), which require
+// an 8-byte aligned pointer and so always have those bits clear. They are assigned as follows:
+//
+//   - Bit 0 (`NON_POINTER_BIT`): set for every variant that is *not* a pointer. Pointer variants
+//     (`calc()`) have this bit clear, so `is_plain_calc()` is a single bit test.
+//   - Bit 1 (`KEYWORD_BIT`): set for every variant that is *not* a plain length, percentage or calc()
+//     value (i.e. everything that cannot be resolved to a length given only a percentage basis).
+//   - Bit 2 (`PERCENTAGE_BIT`): set for every variant whose resolved value depends on a percentage basis,
+//     including all `calc()` variants. `uses_percentage()` is a single bit test.
+//
+// Pointer variants are distinguished by bit 1: `calc()` is `0b100` and `fit-content(calc())` is `0b110`.
+// Any pointer variant's `tag()` includes address bits 3..7, so pointer variants must be tested with low-bit
+// masks (`is_plain_calc()`, `is_fit_content_calc()`, `has_calc()`) rather than as `match` arms.
+//
+// Within the keyword class, bit 3 (`SIZING_KEYWORD_BIT`) is set for the CSS sizing keywords
+// (`min-content`, `max-content`, `fit-content`, `fit-content()`, `stretch`) and clear for `auto`,
+// `fr` and `content`. The remaining high bits distinguish variants within a class.
 @[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct CompactLength {
     data: u64 = 0b0000_0011;
@@ -83,46 +102,85 @@ pub struct CompactLength {
     }
 
     /// Absolute length in abstract units (e.g. px).
+    // An absolute length in some abstract units. Users of Taffy may define what they correspond
+    // to in their application (pixels, logical pixels, mm, etc) as they see fit.
     static fn length(val: f32): CompactLength {
         return CompactLength.fromVal(val, CompactLength.LENGTH_TAG);
     }
 
     /// Percentage relative to containing block size in range [0.0, 1.0].
+    // A percentage length relative to the size of the containing block.
+    //
+    // **NOTE: percentages are represented as a f32 value in the range [0.0, 1.0] NOT the range [0.0, 100.0]**
     static fn percent(val: f32): CompactLength {
         return CompactLength.fromVal(val, CompactLength.PERCENT_TAG);
     }
 
     /// Automatic size (`auto`).
+    // The dimension should be automatically computed according to algorithm-specific rules
+    // regarding the default size of boxes.
     static fn auto(): CompactLength {
         return CompactLength.fromTag(CompactLength.AUTO_TAG);
     }
 
     /// Intrinsic `min-content` size.
+    // The size should be the "min-content" size.
+    // This is the smallest size that can fit the item's contents with ALL soft line-wrapping opportunities taken
     static fn minContent(): CompactLength {
         return CompactLength.fromTag(CompactLength.MIN_CONTENT_TAG);
     }
 
     /// Intrinsic `max-content` size.
+    // The size should be the "max-content" size.
+    // This is the smallest size that can fit the item's contents with NO soft line-wrapping opportunities taken
     static fn maxContent(): CompactLength {
         return CompactLength.fromTag(CompactLength.MAX_CONTENT_TAG);
     }
 
     /// `fit-content(<length>)` size.
+    // The size should be computed according to the "fit content" formula:
+    //    `max(min_content, min(max_content, limit))`
+    // where:
+    //    - `min_content` is the [min-content](Self::min_content) size
+    //    - `max_content` is the [max-content](Self::max_content) size
+    //    - `limit` is a LENGTH value passed to this function
+    //
+    // The effect of this is that the item takes the size of `limit` clamped
+    // by the min-content and max-content sizes.
     static fn fitContentPx(limit: f32): CompactLength {
         return CompactLength.fromVal(limit, CompactLength.FIT_CONTENT_PX_TAG);
     }
 
     /// `fit-content(<percentage>)` size.
+    // The size should be computed according to the "fit content" formula:
+    //    `max(min_content, min(max_content, limit))`
+    // where:
+    //    - `min_content` is the [min-content](Self::min_content) size
+    //    - `max_content` is the [max-content](Self::max_content) size
+    //    - `limit` is a PERCENTAGE value passed to this function
+    //
+    // The effect of this is that the item takes the size of `limit` clamped
+    // by the min-content and max-content sizes.
     static fn fitContentPercent(limit: f32): CompactLength {
         return CompactLength.fromVal(limit, CompactLength.FIT_CONTENT_PERCENT_TAG);
     }
 
     /// Plain `fit-content` keyword (no explicit limit).
+    // The size should be computed according to the "fit content" formula:
+    //    `max(min_content, min(max_content, stretch))`
+    // where:
+    //    - `min_content` is the [min-content](Self::min_content) size
+    //    - `max_content` is the [max-content](Self::max_content) size
+    //    - `stretch` is the "stretch-fit" size (the size the box would take if it filled the available space)
     static fn fitContentKeyword(): CompactLength {
         return CompactLength.fromTag(CompactLength.FIT_CONTENT_KEYWORD_TAG);
     }
 
     /// `fit-content(calc(...))` handle (requires 8-byte aligned non-zero address).
+    // A `fit-content(calc())` value. The value passed here is treated as an opaque handle to
+    // the actual calc representation of the limit and may be a pointer, index, etc.
+    //
+    // The low 3 bits are used as a tag value and will be returned as 0.
     static fn fitContentCalc(ptr_addr: u64): CompactLength {
         return CompactLength.fromPtr(ptr_addr, CompactLength.FIT_CONTENT_CALC_TAG);
     }
@@ -136,21 +194,35 @@ pub struct CompactLength {
     }
 
     /// `stretch` sizing keyword.
+    // The size should be the "stretch-fit" size: the size the box would take
+    // if it filled the available space
+    // (<https://www.w3.org/TR/css-sizing-4/#stretch-fit-sizing>)
     static fn stretch(): CompactLength {
         return CompactLength.fromTag(CompactLength.STRETCH_TAG);
     }
 
     /// `content` sizing keyword (`flex-basis: content`).
+    // The size should be an automatic size based on the box's content
+    // (<https://www.w3.org/TR/css-flexbox-1/#valdef-flex-basis-content>)
+    //
+    // This keyword is only valid for `flex-basis`. In any other context it behaves as [`auto`](Self::auto).
     static fn content(): CompactLength {
         return CompactLength.fromTag(CompactLength.CONTENT_TAG);
     }
 
     /// CSS Grid fractional unit (`fr`).
+    // The dimension as a fraction of the total available grid space (`fr` units in CSS)
+    // Specified value is the numerator of the fraction. Denominator is the sum of all fraction specified in that grid dimension
+    // Spec: <https://www.w3.org/TR/css3-grid-layout/#fr-unit>
     static fn fr(val: f32): CompactLength {
         return CompactLength.fromVal(val, CompactLength.FR_TAG);
     }
 
     /// Plain `calc()` opaque pointer/handle (requires 8-byte aligned non-zero address).
+    // A `calc()` value. The value passed here is treated as an opaque handle to
+    // the actual calc representation and may be a pointer, index, etc.
+    //
+    // The low 3 bits are used as a tag value and will be returned as 0.
     static fn calc(ptr_addr: u64): CompactLength {
         return CompactLength.fromPtr(ptr_addr, CompactLength.CALC_TAG);
     }
@@ -193,6 +265,8 @@ pub struct CompactLength {
     }
 
     /// Get the numeric `f32` payload (valid for length, percent, fr, fit-content px/percent).
+    // Get the numeric value associated with the `CompactLength`
+    // (e.g. the pixel value for a LENGTH variant)
     fn value(): f32 {
         const bits: u32 = ((_.data >> 32) & 0xFFFF_FFFF) as u32;
         return @as(f32, @bitCast(bits));
@@ -294,6 +368,8 @@ pub struct CompactLength {
     }
 
     /// Returns true if the value holds any `calc()` pointer (plain or `fit-content(calc())`).
+    // Returns true if the value holds a calc() pointer: either a plain calc() value or a
+    // fit-content() value with a calc() limit. `calc_value()` is valid for exactly these values.
     fn hasCalc(): bool {
         return (_.tag() & CompactLength.NON_POINTER_BIT) == 0;
     }
@@ -310,6 +386,8 @@ pub struct CompactLength {
     }
 
     /// Returns true if the value is a length, percentage, or plain `calc()`.
+    // Returns true if the value is a length, a percentage or a plain `calc()` value (not a
+    // `fit-content(calc())` value): anything that resolves to a length given a percentage basis
     fn isLengthPercentageOrCalc(): bool {
         return (_.tag() & CompactLength.KEYWORD_BIT) == 0;
     }
@@ -330,6 +408,9 @@ pub struct CompactLength {
     }
 
     /// Returns true if the value behaves like `max-content` (`auto`, `max-content`, `fit-content(...)`).
+    // Returns true if the max track sizing function is `MaxContent`, `FitContent` or `Auto` else false.
+    // "In all cases, treat auto and fit-content() as max-content, except where specified otherwise for fit-content()."
+    // See: <https://www.w3.org/TR/css-grid-1/#algo-terms>
     fn isMaxContentAlike(): bool {
         const t = _.tag();
         return t == CompactLength.AUTO_TAG ||
@@ -362,6 +443,8 @@ pub struct CompactLength {
     }
 
     /// Resolve percentage (or plain `calc()` if resolver provided) against `parent_size`.
+    // Resolve percentage values against the passed parent_size, returning Some(value)
+    // Non-percentage values always return None.
     fn resolvedPercentageSize(parent_size: f32, calc_resolver: CalcResolverFn?): f32? {
         if (_.tag() == CompactLength.PERCENT_TAG) {
             return _.value() * parent_size;
