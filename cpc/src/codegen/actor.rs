@@ -762,6 +762,38 @@ impl Codegen {
                 && !func.is_unsafe
                 && (explicit_noalias || (has_exclusive_mut_slice && has_readonly_slice));
             let mut mutable_copy_params: Vec<String> = Vec::new();
+            for gp in &func.generic_params {
+                match gp {
+                    GenericParam::Type { ident, .. } => {
+                        let already_explicit = func.params.iter().any(|p| p.ident.sym == ident.sym);
+                        let bound_by_anytype_param = func.params.iter().any(|p| match &p.ty {
+                            Type::Ref(id) => id.sym == ident.sym,
+                            Type::BorrowType { inner, .. } | Type::RawPtr { inner, .. } => {
+                                matches!(&**inner, Type::Ref(id) if id.sym == ident.sym)
+                            }
+                            _ => false,
+                        });
+                        if !already_explicit && !bound_by_anytype_param {
+                            if !params_str.is_empty() {
+                                params_str.push_str(", ");
+                            }
+                            params_str.push_str(&format!("comptime {}: type", ident.sym));
+                            self.locals.insert(ident.sym.clone(), "type".to_string());
+                        }
+                    }
+                    GenericParam::Const { ident, ty, .. } => {
+                        let already_explicit = func.params.iter().any(|p| p.ident.sym == ident.sym);
+                        if !already_explicit {
+                            if !params_str.is_empty() {
+                                params_str.push_str(", ");
+                            }
+                            let mapped = self.map_type(ty);
+                            params_str.push_str(&format!("comptime {}: {}", ident.sym, mapped));
+                            self.locals.insert(ident.sym.clone(), mapped);
+                        }
+                    }
+                }
+            }
             let mut receiver_skipped = false;
             for (idx, p) in func.params.iter().enumerate() {
                 if self.is_class_method

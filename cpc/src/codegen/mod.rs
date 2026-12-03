@@ -812,12 +812,14 @@ impl Codegen {
                             .and_then(|c| c.methods.iter().find(|m| m.ident.sym == tm.ident.sym))
                             .cloned();
                         if let Some(cm) = existing_method {
-                            let actual_mode = Self::get_func_receiver_mode(&cm);
-                            if expected_mode != actual_mode {
-                                panic!(
-                                    "CP Compile Error: Method '{}.{}' receiver modifier ({:?}) does not match trait '{}.{}' contract ({:?})",
-                                    c_name, cm.ident.sym, actual_mode, tr_decl.ident.sym, tm.ident.sym, expected_mode
-                                );
+                            if !tm.is_static {
+                                let actual_mode = Self::get_func_receiver_mode(&cm);
+                                if expected_mode != actual_mode {
+                                    panic!(
+                                        "CP Compile Error: Method '{}.{}' receiver modifier ({:?}) does not match trait '{}.{}' contract ({:?})",
+                                        c_name, cm.ident.sym, actual_mode, tr_decl.ident.sym, tm.ident.sym, expected_mode
+                                    );
+                                }
                             }
                         } else if let Some(default_body) = &tm.default_body {
                             let synth_fn = Function {
@@ -828,7 +830,7 @@ impl Codegen {
                                 return_type: tm.return_type.clone(),
                                 body: default_body.clone(),
                                 is_async: false,
-                                is_static: false,
+                                is_static: tm.is_static,
                                 is_unsafe: tm.is_unsafe,
                                 meta: Vec::new(),
                                 is_pub: true,

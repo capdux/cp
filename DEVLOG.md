@@ -754,3 +754,7 @@
 
 ## 2026-12-04: 验收 `taffy` Trait 抽象补齐（`775`）并落地 `scripts/publish_r2_pkg.py` 原子发版脚本
 - **验收与自动化**：`traits.cp`/`tree.cp`/`index.cp` 全部过 `cpc brief`、Zig 0.17 静态扫描、3 套回归与外部 `cap run` 冒烟；按 `### 6.34` 审计建议落地 `scripts/publish_r2_pkg.py`，一键完成 `.d.cp` 重生成、四轨手册刷新与 `taffy@0.1.0` R2 发布验 HTTP 200。
+
+## 2026-12-04: 修复 `cpc` 4 项 Trait/Impl/泛型编译缺陷（`777`）
+- **根因与修复**：① `parse_trait` 原先只认 `unsafe fn`，现支持 `pub`/`static`/`unsafe`；② `generate_trait`/`decl_class` 无差别把所有 trait 方法塞进动态 `VTable`，导致 `Self` 返回与 `static fn` 生成非法 Zig，现按对象安全过滤（`is_trait_method_object_safe`）；③ `generate_impl` 对跨文件导入类型直接空返回，现输出 `pub const __cp_impl_<Trait>_for_<Target>` 保留并校验实现；④ `actor.rs` 仅在值形参遇 `T` 时降级 `anytype`，未给仅用于返回/函数体的 `<T>` 发射 `comptime T: type`，现补齐前置 `comptime` 形参发射。
+- **验证**：`repro_trait_self_static_cross_impl.cp`、`packages/taffy/src/style_helpers.cp`、`smoke_777_trait_e2e.cp`（`SMOKE_777_E2E_OK d0=0 d1=42 d2=10 c=0`）及 Taffy/Parley 回归全部 100% PASS。

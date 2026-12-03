@@ -3,6 +3,49 @@ use crate::ast::*;
 use std::fmt::Write;
 
 impl Codegen {
+    pub(crate) fn type_mentions_self(ty: &Type) -> bool {
+        match ty {
+            Type::Ref(id) => id.sym == "Self",
+            Type::Optional(inner)
+            | Type::ErrorUnion(inner)
+            | Type::Array(inner)
+            | Type::FixedArray(inner, _)
+            | Type::Set(inner)
+            | Type::BorrowType { inner, .. }
+            | Type::RawPtr { inner, .. }
+            | Type::Shared(inner) => Self::type_mentions_self(inner),
+            Type::Map(k, v) | Type::Dict(k, v) => {
+                Self::type_mentions_self(k) || Self::type_mentions_self(v)
+            }
+            Type::ResultType { ok, .. } => Self::type_mentions_self(ok),
+            Type::Tuple(elems) => elems.iter().any(Self::type_mentions_self),
+            Type::Fn(params, ret) => {
+                params.iter().any(Self::type_mentions_self) || Self::type_mentions_self(ret)
+            }
+            _ => false,
+        }
+    }
+
+    pub(crate) fn is_trait_method_object_safe(m: &MethodSig) -> bool {
+        if m.is_static || !m.generic_params.is_empty() {
+            return false;
+        }
+        if let Some(rt) = &m.return_type {
+            if Self::type_mentions_self(rt) {
+                return false;
+            }
+        }
+        for p in &m.params {
+            if p.ident.sym == "this" || p.ident.sym == "_" {
+                continue;
+            }
+            if Self::type_mentions_self(&p.ty) {
+                return false;
+            }
+        }
+        true
+    }
+
     pub(crate) fn generate_trait(&mut self, t: &TraitDecl) {
         writeln!(
             self.output,
@@ -14,6 +57,9 @@ impl Codegen {
         self.writeln("__type_id: u64,");
         self.writeln("__drop: *const fn(ptr: *anyopaque) void,");
         for m in &t.methods {
+            if !Self::is_trait_method_object_safe(m) {
+                continue;
+            }
             let mut p_str = String::from("ptr: *anyopaque");
             for p in &m.params {
                 if p.ident.sym == "this" || p.ident.sym == "_" {
@@ -41,6 +87,9 @@ impl Codegen {
         self.writeln("};");
         self.indent();
         for m in &t.methods {
+            if !Self::is_trait_method_object_safe(m) {
+                continue;
+            }
             let mut fn_params = format!("self: {}", t.ident.sym);
             let mut call_args = String::from("self.ptr");
             for p in &m.params {
@@ -76,8 +125,41 @@ impl Codegen {
         self.writeln("};\n");
     }
 
-    pub(crate) fn generate_impl(&mut self, _i: &ImplDecl) {
-        // VTables are emitted uniformly in generate_class for all traits in class.implements
+    pub(crate) fn generate_impl(&mut self, imp: &ImplDecl) {
+        // Same-file types have their impl methods merged directly into class_defs in mod.rs.
+        if self.class_defs.contains_key(&imp.target_name.sym) {
+            return;
+        }
+        // Cross-file `impl Trait for ImportedType`: emit a public Zig namespace struct
+        // so the implementation methods are preserved, type-checked, and callable in modular mode.
+        let ns_name = format!(
+            "__cp_impl_{}_for_{}",
+            imp.trait_name.sym, imp.target_name.sym
+        );
+        self.writeln(&format!("pub const {} = struct {{", ns_name));
+        self.indent();
+        let tr_decl = self.trait_defs.get(&imp.trait_name.sym).cloned();
+        for m in &imp.methods {
+            let mut m_emit = m.clone();
+            m_emit.is_pub = true;
+            let tr_is_static = tr_decl
+                .as_ref()
+                .and_then(|td| td.methods.iter().find(|tm| tm.ident.sym == m.ident.sym))
+                .map(|tm| tm.is_static || !Self::is_trait_method_object_safe(tm))
+                .unwrap_or(false);
+            let has_explicit_receiver = m.params.iter().any(|p| {
+                p.ident.sym == "_" || p.ident.sym == "this" || p.ident.sym == "self"
+            });
+            let body_uses_receiver = Self::block_contains_ident(&m.body, "_")
+                || Self::block_contains_ident(&m.body, "this")
+                || Self::block_contains_ident(&m.body, "self");
+            if tr_is_static || (!has_explicit_receiver && !body_uses_receiver) {
+                m_emit.is_static = true;
+            }
+            self.generate_function_logic(&m_emit, Some(&imp.target_name.sym));
+        }
+        self.dedent();
+        self.writeln("};\n");
     }
 
     pub(crate) fn generate_enum(&mut self, e: &EnumDecl) {

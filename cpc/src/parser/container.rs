@@ -591,9 +591,22 @@ impl<'a> Parser<'a> {
         while self.peek() != Some(&Token::RBrace) {
             let m_start = self.peek_span().start;
             let mut is_unsafe = false;
-            if self.peek() == Some(&Token::Unsafe) {
-                self.bump()?;
-                is_unsafe = true;
+            let mut is_static = false;
+            loop {
+                match self.peek() {
+                    Some(Token::Pub) => {
+                        self.bump()?;
+                    }
+                    Some(Token::Static) => {
+                        self.bump()?;
+                        is_static = true;
+                    }
+                    Some(Token::Unsafe) => {
+                        self.bump()?;
+                        is_unsafe = true;
+                    }
+                    _ => break,
+                }
             }
             self.expect(Token::Fn)?;
             let m_ident = self.parse_ident()?;
@@ -632,6 +645,7 @@ impl<'a> Parser<'a> {
                 return_type,
                 default_body,
                 is_unsafe,
+                is_static,
             });
         }
         let end = self.expect(Token::RBrace)?.end;

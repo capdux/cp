@@ -1712,3 +1712,11 @@
 ## [2026-12-04] - 验收同步 `taffy` 全部 10 项 Trait 抽象契约（`775`）与新增 R2 原子发版脚本
 - [packages/taffy/src/traits.cp](file:///data/dev/cp/packages/taffy/src/traits.cp) + [tree.cp](file:///data/dev/cp/packages/taffy/src/tree.cp) + [index.cp](file:///data/dev/cp/packages/taffy/src/index.cp)：验收合入全部 10 项 Taffy Trait 抽象（`TraversePartialTree`、`TraverseTree`、`LayoutPartialTree`、`LayoutContainingBlock`、`CacheTree`、`RoundTree`、`PrintTree`、`LayoutFlexboxContainer`、`LayoutGridContainer`、`LayoutBlockContainer`）、`LayoutPartialTreeExt`、`roundLayoutTree` 与 `formatLayoutTree`。
 - 新增原子发版脚本 [scripts/publish_r2_pkg.py](file:///data/dev/cp/scripts/publish_r2_pkg.py)（环境变量驱动、零凭据落盘），单条命令完成 `.d.cp` 刷新、四轨手册同步、R2 发版与 HTTP 200 校验，已发布 `taffy@0.1.0` 至 `dl.capdux.org`。
+
+## [2026-12-04] - 修复 `cpc` 4 项 Trait/Impl/泛型函数编译缺陷（结单 `777`）
+- [cpc/src/ast.rs](file:///data/dev/cp/cpc/src/ast.rs) + [cpc/src/parser/container.rs](file:///data/dev/cp/cpc/src/parser/container.rs)：`MethodSig` 新增 `is_static`，`parse_trait` 允许 `pub`/`static`/`unsafe` 修饰符。
+- [cpc/src/codegen/decl_enum.rs](file:///data/dev/cp/cpc/src/codegen/decl_enum.rs) + [decl_class.rs](file:///data/dev/cp/cpc/src/codegen/decl_class.rs) + [mod.rs](file:///data/dev/cp/cpc/src/codegen/mod.rs)：
+  1. 新增 `type_mentions_self` / `is_trait_method_object_safe`，对 `static fn`、泛型方法与返回/入参含 `Self` 的非对象安全方法跳过动态 VTable 发射（根治 `*const fn(*anyopaque) Self` 报错）；
+  2. 跨文件 `impl Trait for ImportedType` 改为输出公开命名空间 `pub const __cp_impl_<Trait>_for_<Target> = struct { ... };`，不再在 modular/`--lib` 模式下静默丢弃。
+- [cpc/src/codegen/actor.rs](file:///data/dev/cp/cpc/src/codegen/actor.rs)：泛型自由函数 `pub fn foo<T>(): T` 对未被 `anytype` 值形参绑定的类型/常量泛型自动发射 `comptime T: type` 形参。
+- 同步镜像 `cpc_dev/src/`，验证 `temp/repro_trait_self_static_cross_impl.cp`、`packages/taffy/src/style_helpers.cp`（`zig ast-check` + 实机 `cap run`）及 Taffy/Parley 回归全绿，发布 `cpc (release)`。

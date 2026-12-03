@@ -892,6 +892,8 @@ pub struct MethodSig {
     pub default_body: Option<BlockStmt>,
     #[serde(default)]
     pub is_unsafe: bool,
+    #[serde(default)]
+    pub is_static: bool,
 }
 
 pub fn has_pipe_placeholder(expr: &Expr) -> bool {

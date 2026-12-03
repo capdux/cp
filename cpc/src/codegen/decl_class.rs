@@ -668,6 +668,9 @@ impl Codegen {
                     class.ident.sym, class.ident.sym
                 );
                 for tm in &tr.methods {
+                    if !Self::is_trait_method_object_safe(tm) {
+                        continue;
+                    }
                     fields_str.push_str(&format!(
                         ", .{} = @ptrCast(&{}.{})",
                         tm.ident.sym, class.ident.sym, tm.ident.sym
