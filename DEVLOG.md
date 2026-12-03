@@ -820,3 +820,6 @@
 
 ## 2026-12-04: Rust 1:1 深度补齐 Batch 2（6 个宏/Trait 密集型 crate）
 - 应用 Batch 1 固化的 `impl Trait for Type` 全 `pub fn` 且零重名铁律，3 路并行完成 `heck`/`cast`/`shlex`/`potential_utf`/`fastrand`/`foldhash` 1:1 补齐（纯代码 106.6%~204.4%，累计迁移 21/21 个 Rust `macro_rules!`），回归一次全绿。
+
+## 2026-12-04: Rust 1:1 深度补齐 Batch 3（6 个小型核心 crate）
+- 3 路并行完成 `rand_chacha`/`getopts`/`ciborium-ll`/`slab`/`anstyle-parse`/`strsim` 1:1 补齐（纯代码 113.6%~191.9%，含编译期 16×256 ANSI 状态机、RFC 8949 分段 CBOR 与线性空间 Damerau-Levenshtein）；顺序回归捕获并秒修 `rand_chacha` 链式 `.insert().insert()` 被误判为可选解包的问题，11/11 全绿。

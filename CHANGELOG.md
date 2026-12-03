@@ -1824,3 +1824,13 @@
   - [packages/fastrand/src/index.cp](file:///data/dev/cp/packages/fastrand/src/index.cp)：155 → 902 纯代码（153.4%）、238 行 `///`、迁移 2/2 宏（`rng_integer!`/`integer!`）与全宽度整数/字符/Lemire/shuffle/choose API。
   - [packages/foldhash/src/index.cp](file:///data/dev/cp/packages/foldhash/src/index.cp)：161 → 757 纯代码（106.6%）、239 行 `///`、迁移 `mix!` 宏与完整 `fast::*`/`quality::*`/`SharedSeed`/`GlobalSeed` 及 4 trait / 8 impl。
 - 全部 6 包通过 `cpc --lib` + `zig ast-check` 与顺序 `cap test -m`（`testCapHeckCase`、`testCapCast`、`testCapPotentialUtf`、`testCapFastrand`、`testCapFoldhash` 全部一次性全绿）。
+
+## [2026-12-04] - Rust 1:1 深度补齐 Batch 3（`rand_chacha`/`getopts`/`ciborium-ll`/`slab`/`anstyle-parse`/`strsim`）
+- 按 `taffy`/`parley` 标准完成第 3 批 6 个小型核心 crate 1:1 深度补齐并保持 100% 向后兼容：
+  - [packages/rand_chacha/src/index.cp](file:///data/dev/cp/packages/rand_chacha/src/index.cp)：178 → 1,101 纯代码（150.6%）、181 行 `///`、迁移 `chacha_impl!` 宏、`ChaCha20/12/8Core` & `Rng`、4-block `refill4` 与 5 trait / 18 impl。
+  - [packages/getopts/src/index.cp](file:///data/dev/cp/packages/getopts/src/index.cp)：373 → 1,179 纯代码（160.6%）、184 行 `///`、完整 POSIX/GNU `ParsingStyle`/`OptGroup`/`Fail`/`usage_with_format` 与 4 trait / 4 impl。
+  - [packages/ciborium-ll/src/index.cp](file:///data/dev/cp/packages/ciborium-ll/src/index.cp)：527 → 1,441 纯代码（191.9%）、220 行 `///`、迁移 `neg!`/`simple!` 宏、RFC 8949 最短浮点编码与跨块 UTF-8 分段解析。
+  - [packages/slab/src/index.cp](file:///data/dev/cp/packages/slab/src/index.cp)：102 → 884 纯代码（117.7%）、213 行 `///`、泛型 `Slab<T>`/`VacantEntry`/`Drain`/`Iter`/`Builder` 与 5 trait / 5 impl。
+  - [packages/anstyle-parse/src/index.cp](file:///data/dev/cp/packages/anstyle-parse/src/index.cp)：257 → 1,229 纯代码（131.3%）、225 行 `///`、迁移 `generate_state_changes!` 宏为编译期 16×256 Paul Williams VT100 状态机表、`Params` 子参数与 `Perform`/`CharAccumulator` trait。
+  - [packages/strsim/src/index.cp](file:///data/dev/cp/packages/strsim/src/index.cp)：197 → 1,095 纯代码（113.6%）、188 行 `///`、迁移 `assert_delta!` 宏、线性空间 Zhao-Sahni `damerau_levenshtein` + `GrowingHashmapChar` 与全部 UTF-8/generic 相似度算法。
+- 全部 6 包通过 `cpc --lib` + `zig ast-check` 与顺序 `cap test -m`（`testCapChachaRng`、`testCapGetopts`、`testCapCiboriumLl`、`testCapSlab`、`testCapStrsim`、`testCapAnsiRegex` 等 11/11 全绿）。
