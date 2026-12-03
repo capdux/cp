@@ -182,13 +182,11 @@ pub fn computeBlockLayout(
         }
 
         // Block-level children with auto width stretch to fill parent inner width minus margins.
-        if (child_known_w == null) {
-            if (iaw := inner_avail_w) {
-                const stretched = f32Max(cpb_w, iaw - cmargin.left - cmargin.right);
-                child_known_w = f32Max(cpb_w, f32Clamp(stretched, cmin.width, cmax.width));
-            }
-        } else if (cw := child_known_w) {
+        if (cw := child_known_w) {
             child_known_w = f32Max(cpb_w, f32Clamp(cw, cmin.width, cmax.width));
+        } else if (iaw := inner_avail_w) {
+            const stretched = f32Max(cpb_w, iaw - cmargin.left - cmargin.right);
+            child_known_w = f32Max(cpb_w, f32Clamp(stretched, cmin.width, cmax.width));
         }
 
         if (ch := child_known_h) {

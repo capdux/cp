@@ -422,7 +422,8 @@ pub fn computeFlexboxLayout(
         const start_i = lines[li].start_idx;
         const end_i = lines[li].end_idx;
         const count_in_line = end_i - start_i;
-        const total_gaps: f32 = if (count_in_line > 1) main_gap * ((count_in_line - 1) as f32) else 0.0;
+        const line_gap_n: usize = if (count_in_line > 1) count_in_line - 1 else 0;
+        const total_gaps: f32 = main_gap * (line_gap_n as f32);
 
         let sum_hyp: f32 = total_gaps;
         let k: usize = start_i;
@@ -579,7 +580,8 @@ pub fn computeFlexboxLayout(
     }
 
     // 4. Determine hypothetical cross size, baseline, and line cross size
-    let total_lines_cross: f32 = if (line_count > 1) cross_gap * ((line_count - 1) as f32) else 0.0;
+    const cross_gap_n: usize = if (line_count > 1) line_count - 1 else 0;
+    let total_lines_cross: f32 = cross_gap * (cross_gap_n as f32);
     li = 0;
     while (li < line_count) {
         const start_i = lines[li].start_idx;
@@ -771,7 +773,8 @@ pub fn computeFlexboxLayout(
             .Center => cross_cursor = free_cross_lines * 0.5,
             .SpaceBetween => {
                 if (line_count > 1) {
-                    extra_line_gap = free_cross_lines / ((line_count - 1) as f32);
+                    const sb_n: usize = line_count - 1;
+                    extra_line_gap = free_cross_lines / (sb_n as f32);
                 }
             }
             .SpaceAround => {
@@ -780,7 +783,8 @@ pub fn computeFlexboxLayout(
                 extra_line_gap = step;
             }
             .SpaceEvenly => {
-                const step = free_cross_lines / ((line_count + 1) as f32);
+                const se_n: usize = line_count + 1;
+                const step = free_cross_lines / (se_n as f32);
                 cross_cursor = step;
                 extra_line_gap = step;
             }
@@ -815,11 +819,12 @@ pub fn computeFlexboxLayout(
     while (li < line_count) {
         const start_i = lines[li].start_idx;
         const end_i = lines[li].end_idx;
-        const n = end_i - start_i;
+        const n: usize = end_i - start_i;
         const line_cross = lines[li].cross_size;
         const line_cross_off = lines[li].cross_offset;
 
-        let used_main: f32 = if (n > 1) main_gap * ((n - 1) as f32) else 0.0;
+        const n_gap_cnt: usize = if (n > 1) n - 1 else 0;
+        let used_main: f32 = main_gap * (n_gap_cnt as f32);
         let auto_main_margin_count: usize = 0;
         let k: usize = start_i;
         while (k < end_i) {
@@ -845,7 +850,8 @@ pub fn computeFlexboxLayout(
                     .Center => main_cursor = free_main * 0.5,
                     .SpaceBetween => {
                         if (n > 1) {
-                            extra_main_gap = free_main / ((n - 1) as f32);
+                            const n_sb: usize = n - 1;
+                            extra_main_gap = free_main / (n_sb as f32);
                         }
                     }
                     .SpaceAround => {
@@ -854,7 +860,8 @@ pub fn computeFlexboxLayout(
                         extra_main_gap = step;
                     }
                     .SpaceEvenly => {
-                        const step = free_main / ((n + 1) as f32);
+                        const n_se: usize = n + 1;
+                        const step = free_main / (n_se as f32);
                         main_cursor = step;
                         extra_main_gap = step;
                     }

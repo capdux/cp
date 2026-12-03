@@ -98,6 +98,11 @@ pub struct NodeData {
     dirty: bool = true;
 }
 
+struct ClonedTrackSlices {
+    main: []TrackSizingFunction = [];
+    sub: []TrackSizingFunction = [];
+}
+
 pub struct TaffyStore {
     allocator: std.mem.Allocator;
     nodes: []NodeData = [];
@@ -195,20 +200,10 @@ pub struct TaffyStore {
 
     fn cloneTrackList(
         *_,
-        src: []const TrackSizingFunction,
-        owned_main: *[]TrackSizingFunction,
-        owned_sub: *[]TrackSizingFunction
-    ): []const TrackSizingFunction {
-        if (owned_main.*.len > 0) {
-            _.allocator.free(owned_main.*);
-            owned_main.* = [];
-        }
-        if (owned_sub.*.len > 0) {
-            _.allocator.free(owned_sub.*);
-            owned_sub.* = [];
-        }
+        src: []const TrackSizingFunction
+    ): ClonedTrackSlices {
         if (src.len == 0) {
-            return [];
+            return ClonedTrackSlices{};
         }
 
         let total_sub: usize = 0;
@@ -218,12 +213,12 @@ pub struct TaffyStore {
             i += 1;
         }
 
-        let main_copy = _.allocator.alloc(TrackSizingFunction, src.len) catch return [];
+        let main_copy = _.allocator.alloc(TrackSizingFunction, src.len) catch return ClonedTrackSlices{};
         let sub_copy: []TrackSizingFunction = [];
         if (total_sub > 0) {
             sub_copy = _.allocator.alloc(TrackSizingFunction, total_sub) catch {
                 _.allocator.free(main_copy);
-                return [];
+                return ClonedTrackSlices{};
             };
         }
 
@@ -244,16 +239,10 @@ pub struct TaffyStore {
             i += 1;
         }
 
-        owned_main.* = main_copy;
-        owned_sub.* = sub_copy;
-        return main_copy;
+        return ClonedTrackSlices{ main: main_copy, sub: sub_copy };
     }
 
-    fn cloneStringList(*_, src: []const string, owned: *[]string): []const string {
-        if (owned.*.len > 0) {
-            _.allocator.free(owned.*);
-            owned.* = [];
-        }
+    fn cloneStringList(*_, src: []const string): []string {
         if (src.len == 0) {
             return [];
         }
@@ -263,15 +252,10 @@ pub struct TaffyStore {
             copy[i] = src[i];
             i += 1;
         }
-        owned.* = copy;
         return copy;
     }
 
-    fn cloneNamedLineList(*_, src: []const NamedGridLine, owned: *[]NamedGridLine): []const NamedGridLine {
-        if (owned.*.len > 0) {
-            _.allocator.free(owned.*);
-            owned.* = [];
-        }
+    fn cloneNamedLineList(*_, src: []const NamedGridLine): []NamedGridLine {
         if (src.len == 0) {
             return [];
         }
@@ -281,34 +265,61 @@ pub struct TaffyStore {
             copy[i] = src[i];
             i += 1;
         }
-        owned.* = copy;
         return copy;
     }
 
     fn cloneStyleTracks(*_, node_idx: usize, style: Style) {
         _.nodes[node_idx].style = style;
-        _.nodes[node_idx].style.grid_template_columns = _.cloneTrackList(
-            style.grid_template_columns,
-            *_.nodes[node_idx].owned_cols,
-            *_.nodes[node_idx].owned_col_subtracks
-        );
-        _.nodes[node_idx].style.grid_template_rows = _.cloneTrackList(
-            style.grid_template_rows,
-            *_.nodes[node_idx].owned_rows,
-            *_.nodes[node_idx].owned_row_subtracks
-        );
-        _.nodes[node_idx].style.grid_template_areas = _.cloneStringList(
-            style.grid_template_areas,
-            *_.nodes[node_idx].owned_areas
-        );
-        _.nodes[node_idx].style.grid_template_column_names = _.cloneNamedLineList(
-            style.grid_template_column_names,
-            *_.nodes[node_idx].owned_col_names
-        );
-        _.nodes[node_idx].style.grid_template_row_names = _.cloneNamedLineList(
-            style.grid_template_row_names,
-            *_.nodes[node_idx].owned_row_names
-        );
+
+        if (_.nodes[node_idx].owned_cols.len > 0) {
+            _.allocator.free(_.nodes[node_idx].owned_cols);
+            _.nodes[node_idx].owned_cols = [];
+        }
+        if (_.nodes[node_idx].owned_col_subtracks.len > 0) {
+            _.allocator.free(_.nodes[node_idx].owned_col_subtracks);
+            _.nodes[node_idx].owned_col_subtracks = [];
+        }
+        const cols = _.cloneTrackList(style.grid_template_columns);
+        _.nodes[node_idx].owned_cols = cols.main;
+        _.nodes[node_idx].owned_col_subtracks = cols.sub;
+        _.nodes[node_idx].style.grid_template_columns = cols.main;
+
+        if (_.nodes[node_idx].owned_rows.len > 0) {
+            _.allocator.free(_.nodes[node_idx].owned_rows);
+            _.nodes[node_idx].owned_rows = [];
+        }
+        if (_.nodes[node_idx].owned_row_subtracks.len > 0) {
+            _.allocator.free(_.nodes[node_idx].owned_row_subtracks);
+            _.nodes[node_idx].owned_row_subtracks = [];
+        }
+        const rows = _.cloneTrackList(style.grid_template_rows);
+        _.nodes[node_idx].owned_rows = rows.main;
+        _.nodes[node_idx].owned_row_subtracks = rows.sub;
+        _.nodes[node_idx].style.grid_template_rows = rows.main;
+
+        if (_.nodes[node_idx].owned_areas.len > 0) {
+            _.allocator.free(_.nodes[node_idx].owned_areas);
+            _.nodes[node_idx].owned_areas = [];
+        }
+        const areas = _.cloneStringList(style.grid_template_areas);
+        _.nodes[node_idx].owned_areas = areas;
+        _.nodes[node_idx].style.grid_template_areas = areas;
+
+        if (_.nodes[node_idx].owned_col_names.len > 0) {
+            _.allocator.free(_.nodes[node_idx].owned_col_names);
+            _.nodes[node_idx].owned_col_names = [];
+        }
+        const col_names = _.cloneNamedLineList(style.grid_template_column_names);
+        _.nodes[node_idx].owned_col_names = col_names;
+        _.nodes[node_idx].style.grid_template_column_names = col_names;
+
+        if (_.nodes[node_idx].owned_row_names.len > 0) {
+            _.allocator.free(_.nodes[node_idx].owned_row_names);
+            _.nodes[node_idx].owned_row_names = [];
+        }
+        const row_names = _.cloneNamedLineList(style.grid_template_row_names);
+        _.nodes[node_idx].owned_row_names = row_names;
+        _.nodes[node_idx].style.grid_template_row_names = row_names;
     }
 
     fn markDirty(*_, id: NodeId) {
@@ -340,7 +351,7 @@ pub struct TaffyStore {
         _.nodes_len += 1;
         _.cloneStyleTracks(idx, style);
         _.nodes[idx].dirty = true;
-        return idx as NodeId;
+        return idx as u32;
     }
 
     fn setNodeStyle(*_, id: NodeId, style: Style): void!TaffyError {
@@ -704,27 +715,23 @@ pub fn layoutAbsoluteChildren(
         const ins_bottom = cstyle.inset.bottom.resolve(pad_box_h);
 
         let known_w = resolveDimBorderBox(cstyle.size.width, pad_box_w, cpb_w, cstyle.box_sizing);
-        if (known_w == null) {
-            if (il := ins_left) {
-                if (ir := ins_right) {
-                    const stretched = f32Max(0.0, pad_box_w - il - ir - cmargin.left - cmargin.right);
-                    known_w = f32Max(cpb_w, f32Clamp(stretched, cmin.width, cmax.width));
-                }
-            }
-        } else if (kw := known_w) {
+        if (kw := known_w) {
             known_w = f32Max(cpb_w, f32Clamp(kw, cmin.width, cmax.width));
+        } else if (il := ins_left) {
+            if (ir := ins_right) {
+                const stretched = f32Max(0.0, pad_box_w - il - ir - cmargin.left - cmargin.right);
+                known_w = f32Max(cpb_w, f32Clamp(stretched, cmin.width, cmax.width));
+            }
         }
 
         let known_h = resolveDimBorderBox(cstyle.size.height, pad_box_h, cpb_h, cstyle.box_sizing);
-        if (known_h == null) {
-            if (it := ins_top) {
-                if (ib := ins_bottom) {
-                    const stretched = f32Max(0.0, pad_box_h - it - ib - cmargin.top - cmargin.bottom);
-                    known_h = f32Max(cpb_h, f32Clamp(stretched, cmin.height, cmax.height));
-                }
-            }
-        } else if (kh := known_h) {
+        if (kh := known_h) {
             known_h = f32Max(cpb_h, f32Clamp(kh, cmin.height, cmax.height));
+        } else if (it := ins_top) {
+            if (ib := ins_bottom) {
+                const stretched = f32Max(0.0, pad_box_h - it - ib - cmargin.top - cmargin.bottom);
+                known_h = f32Max(cpb_h, f32Clamp(stretched, cmin.height, cmax.height));
+            }
         }
 
         // Apply aspect_ratio when one axis is known/stretched

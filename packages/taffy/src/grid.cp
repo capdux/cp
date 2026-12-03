@@ -403,30 +403,30 @@ fn parseAreaRowInto(
             let found = false;
             let ai: usize = 0;
             while (ai < areas_len.*) {
-                if (strEq(areas_buf.*[ai].name, tok)) {
+                if (strEq(areas_buf[ai].name, tok)) {
                     const r1: u16 = (row_idx + 1) as u16;
                     const r2: u16 = (row_idx + 2) as u16;
                     const c1: u16 = (col_idx + 1) as u16;
                     const c2: u16 = (col_idx + 2) as u16;
-                    if (r1 < areas_buf.*[ai].row_start) {
-                        areas_buf.*[ai].row_start = r1;
+                    if (r1 < areas_buf[ai].row_start) {
+                        areas_buf[ai].row_start = r1;
                     }
-                    if (r2 > areas_buf.*[ai].row_end) {
-                        areas_buf.*[ai].row_end = r2;
+                    if (r2 > areas_buf[ai].row_end) {
+                        areas_buf[ai].row_end = r2;
                     }
-                    if (c1 < areas_buf.*[ai].column_start) {
-                        areas_buf.*[ai].column_start = c1;
+                    if (c1 < areas_buf[ai].column_start) {
+                        areas_buf[ai].column_start = c1;
                     }
-                    if (c2 > areas_buf.*[ai].column_end) {
-                        areas_buf.*[ai].column_end = c2;
+                    if (c2 > areas_buf[ai].column_end) {
+                        areas_buf[ai].column_end = c2;
                     }
                     found = true;
                     break;
                 }
                 ai += 1;
             }
-            if (!found && areas_len.* < areas_buf.*.len) {
-                areas_buf.*[areas_len.*] = GridTemplateArea{
+            if (!found && areas_len.* < areas_buf.len) {
+                areas_buf[areas_len.*] = GridTemplateArea{
                     name: tok,
                     row_start: (row_idx + 1) as u16,
                     row_end: (row_idx + 2) as u16,
@@ -497,14 +497,14 @@ fn parseGridTemplateAreasDetailed(allocator: std.mem.Allocator, area_rows: []con
                     p += 1;
                 }
                 const sub = s[q_start..p];
-                parseAreaRowInto(sub, row_count, *buf, *len, *col_count);
+                parseAreaRowInto(sub, row_count, buf, *len, *col_count);
                 row_count += 1;
                 if (p < s.len) {
                     p += 1;
                 }
             }
         } else {
-            parseAreaRowInto(s, row_count, *buf, *len, *col_count);
+            parseAreaRowInto(s, row_count, buf, *len, *col_count);
             row_count += 1;
         }
         ri += 1;
@@ -785,7 +785,8 @@ fn countSpanGaps(tracks: []const GridTrack, start_t: usize, end_t: usize, gap: f
         t += 1;
     }
     if (active > 1) {
-        return gap * ((active - 1) as f32);
+        const active_gaps: usize = active - 1;
+        return gap * (active_gaps as f32);
     }
     return 0.0;
 }
@@ -877,7 +878,7 @@ fn maximizeTracks(tracks: *[]GridTrack, container_inner: f32?, gap: f32) {
         return;
     }
 
-    let used: f32 = countSpanGaps(tracks.*, 0, tracks.len, gap);
+    let used: f32 = countSpanGaps(tracks, 0, tracks.len, gap);
     let t: usize = 0;
     while (t < tracks.len) {
         if (!tracks[t].is_collapsed) {
@@ -954,7 +955,7 @@ fn resolveFrTracks(tracks: *[]GridTrack, container_inner: f32?, gap: f32) {
         return;
     }
     const ci = container_inner orelse return;
-    const total_gaps = countSpanGaps(tracks.*, 0, tracks.len, gap);
+    const total_gaps = countSpanGaps(tracks, 0, tracks.len, gap);
 
     let i: usize = 0;
     let flex_count: usize = 0;
@@ -1041,7 +1042,8 @@ fn computeTrackOffsetsWithAlignment(
         }
         i += 1;
     }
-    const base_gaps: f32 = if (active_count > 1) gap * ((active_count - 1) as f32) else 0.0;
+    const base_gap_n: usize = if (active_count > 1) active_count - 1 else 0;
+    const base_gaps: f32 = gap * (base_gap_n as f32);
     const total_used = sum_sizes + base_gaps;
 
     let start_offset: f32 = 0.0;
@@ -1054,7 +1056,8 @@ fn computeTrackOffsetsWithAlignment(
                 .Center => start_offset = free * 0.5,
                 .SpaceBetween => {
                     if (active_count > 1) {
-                        extra_gap = free / ((active_count - 1) as f32);
+                        const sb_cnt: usize = active_count - 1;
+                        extra_gap = free / (sb_cnt as f32);
                     }
                 }
                 .SpaceAround => {
@@ -1063,7 +1066,8 @@ fn computeTrackOffsetsWithAlignment(
                     extra_gap = step;
                 }
                 .SpaceEvenly => {
-                    const step = free / ((active_count + 1) as f32);
+                    const se_cnt: usize = active_count + 1;
+                    const step = free / (se_cnt as f32);
                     start_offset = step;
                     extra_gap = step;
                 }
@@ -1440,7 +1444,7 @@ pub fn computeGridLayout(
     let k: usize = 0;
     while (k < item_count) {
         if (items[k].has_col && items[k].has_row) {
-            markRegion(*occ, max_cols, items[k].col_start, items[k].row_start, items[k].col_span, items[k].row_span);
+            markRegion(occ, max_cols, items[k].col_start, items[k].row_start, items[k].col_span, items[k].row_span);
         }
         k += 1;
     }
@@ -1455,7 +1459,7 @@ pub fn computeGridLayout(
                     items[k].col_start = c;
                     items[k].col_end = c + items[k].col_span;
                     items[k].has_col = true;
-                    markRegion(*occ, max_cols, items[k].col_start, items[k].row_start, items[k].col_span, items[k].row_span);
+                    markRegion(occ, max_cols, items[k].col_start, items[k].row_start, items[k].col_span, items[k].row_span);
                     if (items[k].col_end > num_cols) {
                         num_cols = items[k].col_end;
                     }
@@ -1470,7 +1474,7 @@ pub fn computeGridLayout(
                     items[k].row_start = r;
                     items[k].row_end = r + items[k].row_span;
                     items[k].has_row = true;
-                    markRegion(*occ, max_cols, items[k].col_start, items[k].row_start, items[k].col_span, items[k].row_span);
+                    markRegion(occ, max_cols, items[k].col_start, items[k].row_start, items[k].col_span, items[k].row_span);
                     if (items[k].row_end > num_rows) {
                         num_rows = items[k].row_end;
                     }
@@ -1505,7 +1509,7 @@ pub fn computeGridLayout(
                             items[k].row_end = r + items[k].row_span;
                             items[k].has_col = true;
                             items[k].has_row = true;
-                            markRegion(*occ, max_cols, c, r, items[k].col_span, items[k].row_span);
+                            markRegion(occ, max_cols, c, r, items[k].col_span, items[k].row_span);
                             if (items[k].row_end > num_rows) {
                                 num_rows = items[k].row_end;
                             }
@@ -1534,7 +1538,7 @@ pub fn computeGridLayout(
                             items[k].row_end = r + items[k].row_span;
                             items[k].has_col = true;
                             items[k].has_row = true;
-                            markRegion(*occ, max_cols, c, r, items[k].col_span, items[k].row_span);
+                            markRegion(occ, max_cols, c, r, items[k].col_span, items[k].row_span);
                             if (items[k].col_end > num_cols) {
                                 num_cols = items[k].col_end;
                             }
@@ -1692,7 +1696,7 @@ pub fn computeGridLayout(
                         t += 1;
                     }
                     if (need_w > cur_sum) {
-                        distributeExtraSpace(*col_tracks, c0, c1, need_w - cur_sum, false);
+                        distributeExtraSpace(col_tracks, c0, c1, need_w - cur_sum, false);
                     }
                 }
             }
@@ -1702,9 +1706,9 @@ pub fn computeGridLayout(
     }
 
     // Maximize finite-limit column tracks, solve flexible (fr) tracks, & compute aligned column offsets
-    maximizeTracks(*col_tracks, inner_w, col_gap);
-    resolveFrTracks(*col_tracks, inner_w, col_gap);
-    const total_cols_w = computeTrackOffsetsWithAlignment(*col_tracks, col_gap, inner_w, justifyToAlignContent(style.justify_content));
+    maximizeTracks(col_tracks, inner_w, col_gap);
+    resolveFrTracks(col_tracks, inner_w, col_gap);
+    const total_cols_w = computeTrackOffsetsWithAlignment(col_tracks, col_gap, inner_w, justifyToAlignContent(style.justify_content));
 
     // 5. Compute per-row baseline groups (same-track & cross-track baseline items share their start row's baseline)
     let row_max_ascent = store.allocator.alloc(f32, num_rows) catch return LayoutOutput.fromSize(inset_w, inset_h);
@@ -1838,7 +1842,7 @@ pub fn computeGridLayout(
                         t += 1;
                     }
                     if (need_h > cur_sum) {
-                        distributeExtraSpace(*row_tracks, r0, r1, need_h - cur_sum, false);
+                        distributeExtraSpace(row_tracks, r0, r1, need_h - cur_sum, false);
                     }
                 }
             }
@@ -1848,9 +1852,9 @@ pub fn computeGridLayout(
     }
 
     // Maximize finite-limit row tracks, solve flexible (fr) tracks, & compute aligned row offsets
-    maximizeTracks(*row_tracks, inner_h, row_gap);
-    resolveFrTracks(*row_tracks, inner_h, row_gap);
-    const total_rows_h = computeTrackOffsetsWithAlignment(*row_tracks, row_gap, inner_h, style.align_content orelse .Start);
+    maximizeTracks(row_tracks, inner_h, row_gap);
+    resolveFrTracks(row_tracks, inner_h, row_gap);
+    const total_rows_h = computeTrackOffsetsWithAlignment(row_tracks, row_gap, inner_h, style.align_content orelse .Start);
 
     // 6. Final container size
     let final_w = known_w orelse (inset_w + total_cols_w);
@@ -1890,19 +1894,19 @@ pub fn computeGridLayout(
         const area_h = (row_tracks[r1 - 1].offset + row_tracks[r1 - 1].base_size) - row_tracks[r0].offset;
 
         let child_known_w: f32? = items[k].exp_w;
-        if (child_known_w == null && items[k].justify_self == .Stretch) {
+        if (cw := child_known_w) {
+            child_known_w = f32Max(items[k].pb_w, f32Clamp(cw, items[k].min_w, items[k].max_w));
+        } else if (items[k].justify_self == .Stretch) {
             const stretched = f32Max(items[k].pb_w, area_w - items[k].margin.left - items[k].margin.right);
             child_known_w = f32Max(items[k].pb_w, f32Clamp(stretched, items[k].min_w, items[k].max_w));
-        } else if (cw := child_known_w) {
-            child_known_w = f32Max(items[k].pb_w, f32Clamp(cw, items[k].min_w, items[k].max_w));
         }
 
         let child_known_h: f32? = items[k].exp_h;
-        if (child_known_h == null && items[k].align_self == .Stretch) {
+        if (ch := child_known_h) {
+            child_known_h = f32Max(items[k].pb_h, f32Clamp(ch, items[k].min_h, items[k].max_h));
+        } else if (items[k].align_self == .Stretch) {
             const stretched = f32Max(items[k].pb_h, area_h - items[k].margin.top - items[k].margin.bottom);
             child_known_h = f32Max(items[k].pb_h, f32Clamp(stretched, items[k].min_h, items[k].max_h));
-        } else if (ch := child_known_h) {
-            child_known_h = f32Max(items[k].pb_h, f32Clamp(ch, items[k].min_h, items[k].max_h));
         }
 
         const cinput = LayoutInput{
