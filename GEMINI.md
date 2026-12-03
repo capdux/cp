@@ -1031,3 +1031,9 @@ git status --porcelain cpc_dev/src
 
 ### Step 12：交付自检表（结单必附）
 - 汇报时必须以表格逐项列明 Step 1–11 的实测状态（✅ / ⚠️ 待补 / ❌ 受阻及原因），确保零隐瞒、零漏项。
+
+
+### 6.32 第 31 轮 3 小时效率与 Token 审计固化（2026-12-03 20:24）
+1. **吸收前“先收敛归类、再建新包”铁律（杜绝连字符长名碎片化与二次迁移）**：自研或吸收自上游内部子 crate（如 `moli-*`）的能力，若 `lib/` 已有对应主领域（`lib/http/`、`lib/url/`、`lib/markdown/`、`lib/web/`），应直接深度合并为极简子路径（`cap:http/cache`、`cap:url/pattern`、`cap:markdown/html2md`、`cap:web/{streams,clone,opfs,idb}`），避免先建一堆长名外置包再返工收敛；仅国际知名同名独立引擎（`taffy`）或聚合协议套（`webdriver/{bidi,classic}`）作为外置包沉淀。
+2. **Zig 0.17 外部 modular 隐患静态扫描前置**：子智能体完工前除 `cpc brief` 与外部 `cap run` 冒烟外，固定加跑一条只读检索 `rg -n "ArrayListUnmanaged.*=\s*\.\{\}|std\.fs\.|std\.time\.milliTimestamp" <dir>` 确保 0 处命中（统一用 `.empty` 与 `cap:fs`/`std.c`）；同时对含 RAII 资源句柄（如 `Database`）的返回结构，优先直接内联 `return Wrapper{ db: move inner }`，避免中间局部变量触发提前 `defer __cp_deinit()`。
+3. **`capdux.org` 发布坚持“R2 静态产物优先 + D1 索引容错补偿”双轨策略**：先完成 Cloudflare R2 (`capdux-packages`) 的 `.cap` 归档、`index/<pkg>.json` packument 与全量 `registry.json` 上传并实测 `dl.capdux.org` 返回 HTTP 200（确保在线 `cap search` 与直链立即生效），再执行 D1 (`capdux-db`) upsert；若遇 D1 免费层日读配额耗尽（`code 7500`）则显式标红记录待配额重置后补偿，不阻塞主交付链路。
