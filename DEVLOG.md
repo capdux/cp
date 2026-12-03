@@ -761,3 +761,8 @@
 
 ## 2026-12-04: 验收同步 `taffy` 基础支撑层补齐（`778`）
 - **验收与发版**：全部 8 个支撑层文件（含 `compact_length.cp`、`style_traits.cp`、`style_helpers.cp`、`sizing_keyword.cp`）通过 `cpc brief`、Zig 0.17 静态扫描、3 套回归与外部冒烟；借助刚修复的 `cpc (release)`（`11e4e8e26`），`style_helpers.cp` 也已完全解封可随时在 `index.cp` 导出；通过 `scripts/publish_r2_pkg.py taffy` 一键刷新手册并重发 R2。
+
+## 2026-12-04: 全量吸收 `vendor/parley` 7-Crate 生产工作区（31,353 总行 / 24,467 纯代码 / 3,227 行文档注释）
+- **背景与方案**：针对先前 12 文件仅对齐 80.1% `parley` 主 Crate（且压缩了 `///` 文档注释）的精度审计，将剩余 6 个生产 Crate 及 `parley` 缺口拆分为 6 路文件完全正交的并行子智能体，完整保留上游 `///` 文档注释与无外部 C 依赖的跨平台 OS 字体后端。
+- **端到端验证捕获并修复 5 处隐性编译边界**：通过 `cap run` 实机执行全 9 套件，捕获并修复了 `parlance_types.cp`（`[4]u8` 固定数组返回与 `ParlanceSynthesis` 值克隆）、`engine_atom.cp`（`Synthesis{}` 默认值）、`engine_analysis.cp` & `engine_bidi.cp`（非指针接收者 `_.*` -> `_`）、`engine_reshape.cp`（owned `ReshapePendingLine`）、`fontique_collection.cp`（`let ps`）、`layout_spacing.cp`（`*[]` 可变切片形参）与 `fontique_backends.cp`（`usize` 运行时 `if` 类型标注）。
+- **成果与发版**：24 文件总计 31,353 行 / 24,467 纯代码行（相对上游 7 Crate 生产源码 25,309 纯代码行达 **96.7%**，含 `parley/src/tests/` 则为 **90.5%**），已通过 `scripts/publish_r2_pkg.py parley` 发布至 `dl.capdux.org`。

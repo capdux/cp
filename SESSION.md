@@ -9024,3 +9024,13 @@
 - **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-04 03:11:22` | 状态：`pending` | 结单：`进行中`
 - **报错/需求摘要**：【用户授权基础支撑层 1:1 补齐同步验收】已补齐 packages/taffy/src/ 剩余基础支撑层 7 个已验证文件（使全部迁移模块纯代码合计达 14,543/17,912 = 81.2%）：geometry.cp(935行=84.6%)、sizing_keyword.cp(245行)、store.cp(1040行)、tree.cp(616行，树/Trait/存储/叶/SizingKeyword 合计 81.3%)、compact_length.cp(438行 64-bit NaN-boxing)、style_traits.cp(613行 8套样式 Trait + StyleView) 与 index.cp；另有 style_helpers.cp(639行 10 Trait + 30 impl) 已就位并过 cpc fix，暂未在 index.cp 导出，等待 task-capsu ...(截断)
 - **结单与处理汇报**：(处理中/未填写结单备注)
+
+### 2026-12-04（下游工单全量补录：`task-capsurf-20261204-cp-taffy-style-parse-91pct-sync`）[ticket:task-capsurf-20261204-cp-taffy-style-parse-91pct-sync]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-04 03:58:56` | 状态：`pending` | 结单：`进行中`
+- **报错/需求摘要**：【用户授权 CSS 解析器补齐与文件头统一同步验收】新增 packages/taffy/src/style_parse.cp (2,298行 / 纯代码 1,751行 / 文档注释 347行，1:1 移植 vendor/taffy/src/{util/parse.rs, style/*.rs} 全部 from_css 解析器共 68 个 pub fn)，并在 index.cp 正式导出 style_helpers.cp 与 style_parse.cp；同时统一规范 geometry/store/style/tree/index.cp 的文件头精确来源路径。全部 17 个 vendor/taffy 迁移模块纯代码合计达 16,294 / 17,912 = 91.0%（总计 19 文件 / 20,545 行）。cpc brief 全绿，外部 cap run (test_taffy_trait ...(截断)
+- **结单与处理汇报**：(处理中/未填写结单备注)
+
+### 2026-12-04（下游工单全量补录：`task-capsurf-20261204-cpc-derive-macros-struct-enum`）[ticket:task-capsurf-20261204-cpc-derive-macros-struct-enum]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-04 04:20:18` | 状态：`pending` | 结单：`进行中`
+- **报错/需求摘要**：在 1:1 迁移 taffy 的 49 处 Rust #[derive(Copy, Clone, PartialEq, Eq, Debug, Default, Hash)] 至 CP 原生 @[...] 派生宏时捕获 2 项 cpc 编译器缺陷，且用户明确要求 cp_agy 全面核查 CP 派生宏完备性：1) @[Clone, Comparable, Hash, Debug, Default] 标注在 pub enum 上报 E0290 (Macro '@Clone' can only be applied to class, struct)；2) @[Clone] 标注在值类型 pub struct 上时 codegen 错误生成了 class 专用的 StructName._create(std.heap.page_allocator) 导致 Zig 报 has no member n ...(截断)
+- **结单与处理汇报**：(处理中/未填写结单备注)

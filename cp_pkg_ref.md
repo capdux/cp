@@ -657,7 +657,7 @@ cap from -rs ./my-rs-project
 | `normpath` | crates.io:normpath | - | - | `npIsAsciiAlpha`, `npToUpper`, `npIsWinSep`, `npWriteByte`, `npWriteSlice` |
 | `numeral` | npm:numeral, npm:filesize | `millify`, `num-format`, `number-to-words`, `pretty-bytes` | Zero-allocation human-readable number formatting (grouped thousands, EN/ZH compact suffix… | `appendByte`, `absU64`, `formatGrouped`, `writeCompactScaled`, `formatCompactEn` |
 | `pad` | npm:pad, crates.io:pad | `left-pad`, `pad-left` | Zero-allocation UTF-8 codepoint-aware string padding (padStart, padEnd, padCenter) and re… | `countChars`, `copyBytes`, `fillByte`, `padStart`, `padEnd` |
-| `parley` | crates.io:parley | `@cap/parley`, `fontique` | Pure CP rich-text inline layout engine with lightweight font discovery and fallback chain… | `ResolveStyleRange`, `ClusterBreakReason`, `ClusterLineMetrics` |
+| `parley` | crates.io:parley | `@cap/parley`, `fontique` | Pure CP rich-text inline layout engine with lightweight font discovery and fallback chain… | `ResolveStyleRange`, `ClusterBreakReason`, `ClusterLineMetrics`, `AtomTextRange`, `ReshapeCharInfo` |
 | `polyline` | crates.io:polyline | `@mapbox/polyline` | Zero-heap Google Encoded Polyline (precision 5/6) GPS coordinate encoder and decoder | `LatLng`, `precisionScale`, `roundToI64`, `encodeSigned`, `decodeSigned` |
 | `postcard` | crates.io:postcard | - | Zero-heap compact binary wire protocol codecs (Varint, ZigZag, and COBS framing) | `VarintU64Res`, `VarintI64Res`, `pcrdU64Max`, `encodeVarintU64`, `decodeVarintU64` |
 | `pretty-bytes` | npm:pretty-bytes | `filesize` | Pure CP zero-allocation human-readable byte and bit size formatter supporting SI/IEC, bit… | `PrettyBytesOpts`, `defaults`, `pbUnitStr`, `pbAppendStr`, `pbAppendByte` |

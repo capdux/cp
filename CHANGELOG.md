@@ -1724,3 +1724,13 @@
 ## [2026-12-04] - 验收同步 `taffy` 基础支撑层 1:1 补齐（81.2% 完备度，`778`）
 - [packages/taffy/src/](file:///data/dev/cp/packages/taffy/src/index.cp)：验收合入 `geometry.cp`（935 行）、`sizing_keyword.cp`（245 行）、`store.cp`（1,040 行）、`tree.cp`（616 行）、`compact_length.cp`（438 行 64-bit NaN-boxing）、`style_traits.cp`（613 行 8 套样式 Trait + `StyleView`）、`style_helpers.cp`（639 行 10 Trait + 30 impl）与 `index.cp`。
 - 8/8 `cpc brief` PASS、Zig 0.17 静态扫描 0 命中、3 套 Taffy 回归 + 外部 `cap run` 冒烟 100% PASS；通过 `scripts/publish_r2_pkg.py taffy` 刷新 `index.d.cp` 与四轨手册并重新发布 `taffy@0.1.0` 至 `dl.capdux.org`（HTTP 200）。
+
+## [2026-12-04] - 全量吸收 `vendor/parley` 7-Crate 生产工作区（24 文件 / 31,353 总行 / 96.7% 纯代码对齐）
+- [packages/parley/src/](file:///data/dev/cp/packages/parley/src/index.cp)：6 路并行 1:1 吸收上游全部 7 个生产 Crate 及 `///` 文档注释（3,227 行），新增 12 个生产模块：
+  - `parlance_types.cp`（2,271 行 / 1,574 纯代码）、`parley_data.cp`（1,555 行 / 1,477 纯代码，完整 PackTab 四级表）
+  - `attributed_text.cp`（1,687 行 / 1,253 纯代码）、`emoji_dfa.cp`（718 行 / 482 纯代码，UTS #51 13×14 DFA）
+  - `engine_analysis.cp`（2,089 行 / 1,590 纯代码）、`engine_bidi.cp`（1,454 行 / 1,233 纯代码）、`engine_atom.cp`（2,405 行 / 1,566 纯代码）、`engine_reshape.cp`（2,566 行 / 1,871 纯代码）
+  - `fontique_collection.cp`（2,488 行 / 1,953 纯代码）、`fontique_backends.cp`（1,129 行 / 896 纯代码，纯 CP Fontconfig/CoreText/DirectWrite/Android 后端）
+  - `layout_spacing.cp`（1,533 行 / 1,023 纯代码）、`editor_driver.cp`（1,287 行 / 843 纯代码）
+- [packages/parley/src/index.cp](file:///data/dev/cp/packages/parley/src/index.cp)：完成全部 24 模块统一导出与 7 项冲突符号别名消歧。
+- 新增 [cap/test/testPkgParleyWorkspaceDeep.cp](file:///data/dev/cp/cap/test/testPkgParleyWorkspaceDeep.cp)（9 大端到端测试套件），`cap run` + `cap test -m` + 既有 `testPkgParleyDeep.cp` + 外部冒烟 100% PASS；刷新 `.d.cp` 与四轨手册并通过 `scripts/publish_r2_pkg.py parley` 重新发布 `parley@0.1.0` 至 `dl.capdux.org`（HTTP 200）。
