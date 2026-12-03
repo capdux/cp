@@ -36,7 +36,7 @@ import {
     pipeThrough,
     teeWithOptions,
     TeeCoordinator,
-} from "../../packages/web-streams/src/index.cp";
+} from "cap:web/streams";
 
 // ============================================================================
 // Test Callbacks & Contexts

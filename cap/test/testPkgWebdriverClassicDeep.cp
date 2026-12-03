@@ -77,7 +77,7 @@ import {
     performActionsTicks,
     releaseActionsCommands,
     elementSendKeysInputEvents,
-} from "../../packages/webdriver-classic/src/index.cp";
+} from "webdriver/classic";
 
 fn eqStr(a: string, b: string): bool {
     if (a.len != b.len) return false;

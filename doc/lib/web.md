@@ -852,3 +852,163 @@ pub fn demoExtSelector()! {
     * = js_expr;
 }
 ```
+
+---
+
+## WHATWG Web 平台核心标准子模块（`cap:web/streams` / `cap:web/clone` / `cap:web/opfs` / `cap:web/idb`）
+
+以下 4 套 100% 纯 CP WHATWG / W3C Web 平台标准引擎已统一收敛至 `lib/web/` 内置标准库子模块，按独立子路径按需导入：
+
+| 导入路径 | 源码目录 | 领域与标准对齐 | 核心导出符号 |
+| :--- | :--- | :--- | :--- |
+| `cap:web/streams` | `lib/web/streams/` | WHATWG Streams Standard（Readable/Writable/Transform、BYOB、背压策略、pipeTo/pipeThrough/tee） | `ReadableStream`, `ReadableStreamDefaultReader`, `ReadableStreamBYOBReader`, `WritableStream`, `WritableStreamDefaultWriter`, `TransformStream`, `IdentityTransformStream`, `QueuingStrategy`, `CountQueuingStrategy`, `ByteLengthQueuingStrategy`, `AbortController`, `AbortSignal`, `pipeTo`, `pipeThrough`, `tee`, `TeeCoordinator`, `StreamError` |
+| `cap:web/clone` | `lib/web/clone/` | WHATWG Structured Clone 二进制编解码（引用图/循环引用、TypedArray/DataView、Transferables） | `CloneGraph`, `CloneNode`, `CloneValueKind`, `TypedArrayKind`, `StructuredCloneBytes`, `SerializedScriptValue`, `DecodedClone`, `TransferredArrayBuffer`, `structuredSerialize`, `structuredDeserialize`, `structuredClone`, `StructuredCloneError` |
+| `cap:web/opfs` | `lib/web/opfs/` | WHATWG Origin Private File System（源隔离沙箱、原子写流、独占 SyncAccessHandle、配额统计与崩溃恢复） | `OpfsStorage`, `FileSystemDirectoryHandle`, `FileSystemFileHandle`, `FileSystemWritableFileStream`, `FileSystemSyncAccessHandle`, `GetHandleOptions`, `RemoveOptions`, `CreateWritableOptions`, `CreateSyncAccessOptions`, `StorageEstimate`, `RecoveryReport`, `recoverOrigin`, `OpfsError` |
+| `cap:web/idb` | `lib/web/idb/` | W3C IndexedDB 3.0（基于 `cap:sqlite`、保序键编码、versionchange 升级状态机、复合/multiEntry 索引与 4 向游标） | `IDBDatabase`, `IDBOpenResult`, `IDBOpenStatus`, `IDBTransaction`, `IDBTransactionMode`, `IDBObjectStore`, `IDBIndex`, `IDBCursor`, `IDBCursorDirection`, `IDBKey`, `IDBKeyRange`, `ObjectStoreOptions`, `IndexOptions`, `IDBError` |
+
+### 1. WHATWG Streams (`cap:web/streams`)
+
+完整实现 WHATWG Streams 规范的核心状态机、背压队列策略（`CountQueuingStrategy` / `ByteLengthQueuingStrategy`）、BYOB 字节流（`ReadableStreamBYOBReader` / `PullIntoDescriptor`）、双向变换流（`TransformStream` / `IdentityTransformStream`）、`AbortController`/`AbortSignal` 取消传播以及 `pipeTo` / `pipeThrough` / `tee` 管道组合。
+
+```cp
+import std from "std";
+import {
+    ReadableStream,
+    WritableStream,
+    CountQueuingStrategy,
+    PipeOptions,
+    pipeTo,
+    tee,
+} from "cap:web/streams";
+
+pub fn demoWebStreams()! {
+    const alloc = std.heap.page_allocator;
+    let rs = ReadableStream.init(alloc, CountQueuingStrategy(4.0)?);
+    defer rs.deinit();
+
+    rs.enqueue("hello ")?;
+    rs.enqueue("streams")?;
+    rs.close()?;
+
+    // 分叉为两个独立消费分支
+    let branches = tee(*rs, alloc)?;
+    defer branches.deinit();
+
+    let ws = WritableStream.initDefault(alloc);
+    defer ws.deinit();
+    pipeTo(*branches.branch1, *ws, PipeOptions{})?;
+}
+```
+
+### 2. WHATWG Structured Clone (`cap:web/clone`)
+
+纯 CP 二进制 Structured Clone 编解码器（`WIRE_MAGIC` + 版本号校验、递归深度上限 `MAX_CLONE_DEPTH` 保护），支持全量 JS/Web 原始类型、`BigInt`、`Date`、`RegExp`、`Error`、`Blob`/`File`、全套 `TypedArray`/`DataView`、`Array`/`Map`/`Set`/`Object` 共享与循环引用图，以及 `Transferables` 零拷贝所有权转移与 detach 检测。
+
+```cp
+import std from "std";
+import {
+    CloneGraph,
+    structuredSerialize,
+    structuredDeserialize,
+    structuredClone,
+} from "cap:web/clone";
+
+pub fn demoStructuredClone()! {
+    const alloc = std.heap.page_allocator;
+    let g = CloneGraph.init(alloc);
+    defer g.deinit();
+
+    const root = g.addObject()?;
+    const msg = g.addString("hello structured clone")?;
+    const ver = g.addInt32(2026)?;
+    g.objectSet(root, "msg", msg)?;
+    g.objectSet(root, "ver", ver)?;
+
+    const empty_transfers: [0]u32 = [];
+    let wire = structuredSerialize(alloc, *g, root, empty_transfers[0..])?;
+    defer wire.deinit();
+
+    let decoded = structuredDeserialize(alloc, &wire)?;
+    defer decoded.deinit();
+
+    let cloned = structuredClone(alloc, *g, root, empty_transfers[0..])?;
+    defer cloned.deinit();
+}
+```
+
+### 3. WHATWG Origin Private File System (`cap:web/opfs`)
+
+纯 CP 源私有文件系统引擎，提供严格源目录隔离与路径穿越防护（`validateName` / `sanitizeOriginKey`）、持久化目录目录表（`Catalog`）、基于临时暂存文件原子提交的 `FileSystemWritableFileStream`、独占/共享锁表（`LockTable`）与高性能随机读写 `FileSystemSyncAccessHandle`、配额估算（`estimate()`）及启动崩溃恢复（`recoverOrigin`）。
+
+```cp
+import std from "std";
+import {
+    OpfsStorage,
+    GetHandleOptions,
+    CreateWritableOptions,
+} from "cap:web/opfs";
+
+pub fn demoOpfs()! {
+    const alloc = std.heap.page_allocator;
+    let storage = OpfsStorage.init(alloc, "/tmp/cp_opfs_demo", "https://app.example.com", 1024 * 1024)?;
+    defer storage.deinit();
+
+    let root = storage.getRoot();
+    defer root.deinit();
+
+    let fh = root.getFileHandle("notes.txt", GetHandleOptions{ create: true })?;
+    defer fh.deinit();
+
+    let writer = fh.createWritable(CreateWritableOptions{})?;
+    writer.write("hello opfs")?;
+    writer.close()?;
+
+    let data = fh.getFile(alloc)?;
+    defer data.deinit(alloc);
+    * = data.bytes;
+}
+```
+
+### 4. W3C IndexedDB 3.0 (`cap:web/idb`)
+
+基于 `cap:sqlite`（WAL 模式持久化）实现的纯 CP W3C IndexedDB 3.0 引擎，包含规范保序二进制键编码（`number < date < string < binary < array`）、`IDBKeyRange` 区间查询、`openWithUpgrade` 版本升级与失败回滚/阻塞状态机、点路径/复合 `keyPath`、`autoIncrement`、唯一与 `multiEntry` 索引，以及 4 方向游标（`Next`/`Prev`/`NextUnique`/`PrevUnique`）与事务隔离/回滚。
+
+```cp
+import std from "std";
+import {
+    IDBDatabase,
+    IDBTransaction,
+    IDBTransactionMode,
+    IDBKey,
+    ObjectStoreOptions,
+    IndexOptions,
+} from "cap:web/idb";
+
+fn onUpgradeV1(tx: *IDBTransaction, old_ver: u64, new_ver: u64, ctx: usize): anyerror!void {
+    const alloc = std.heap.page_allocator;
+    * = old_ver;
+    * = new_ver;
+    * = ctx;
+    let store = tx.createObjectStore("users", ObjectStoreOptions{
+        key_path: "id",
+        auto_increment: true,
+    })?;
+    * = store.createIndex(alloc, "by_email", "email", IndexOptions{ unique: true, multi_entry: false })?;
+}
+
+pub fn demoIndexedDb()! {
+    const alloc = std.heap.page_allocator;
+    let res = IDBDatabase.openWithUpgrade(alloc, "/tmp/cp_idb_demo.sqlite", "app_db", 1, onUpgradeV1, 0)?;
+    if (db_val := res.db) {
+        let db = move db_val;
+        defer db.close();
+
+        let tx = db.transaction(IDBTransactionMode.ReadWrite)?;
+        let store = tx.objectStore("users")?;
+        let key = store.put(alloc, null, "{\"email\":\"alice@example.com\",\"name\":\"Alice\"}")?;
+        defer key.deinit(alloc);
+        tx.commit()?;
+        * = IDBKey.number(1.0)?;
+    }
+}
+```

@@ -1,4 +1,4 @@
-// Source: Deep verification test suite for @cap/http-cache (packages/http-cache)
+// Source: Deep verification test suite for cap:http/cache (lib/http/cache)
 // Covers:
 //   1. Cache-Control full directives, quoted-string isolation, trailing-backslash defense, shared vs private mode
 //   2. RFC 9110 HTTP-date (IMF-fixdate, RFC 850, asctime), Age/Date/Expires & 10% Last-Modified heuristic freshness
@@ -64,7 +64,7 @@ import {
     freeCachedEntry,
     freeLookupResult,
     freeEntryInfos,
-} from "../../packages/http-cache/src/index.cp";
+} from "cap:http/cache";
 
 fn eqStr(a: string, b: string): bool {
     return std.mem.eql(u8, a, b);

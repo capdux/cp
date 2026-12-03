@@ -1,6 +1,6 @@
 # CP 可安装包完整参考手册 (`cp_pkg_ref.md`)
 
-> 更新日期：2026-12-03 | 收录可安装包：**916** 个（本地 `packages/` 实装：**916** 个，含 `registry.json` 总映射 **1275** 条，其中内置 `cap:*` 标准库映射 226 条请查阅 `cp_lib_ref.md` / `cp_agent_lib_ref.md`）
+> 更新日期：2026-12-03 | 收录可安装包：**908** 个（本地 `packages/` 实装：**908** 个，含 `registry.json` 总映射 **1275** 条，其中内置 `cap:*` 标准库映射 233 条请查阅 `cp_lib_ref.md` / `cp_agent_lib_ref.md`）
 >
 > 本文档由 `python3 scripts/gen_pkg_ref.py` 自动生成，面向人类程序员提供完整分类检索；AI Agent 请直接阅读极简版 `cp_agent_pkg_ref.md`（< 45KB 单次可读）。
 
@@ -29,22 +29,22 @@ cap from -rs ./my-rs-project
 
 ## 二、功能域目录
 
-1. [Browser & Automation（浏览器自动化 / CDP / DOM / 爬虫）](#1-browser-automation) — **12** 个包
-2. [AI, LLM, MCP & Agent（AI / LLM / MCP / Token / 向量与智能体）](#2-ai-llm-mcp-agent) — **32** 个包
-3. [Crypto, Hashing & Security（密码学 / 哈希 / JWT / 签名 / 安全编码）](#3-crypto-hashing-security) — **170** 个包
-4. [Web, HTTP, URL & Network（Web / HTTP / URL / DNS / 网络协议与云服务）](#4-web-http-url-network) — **178** 个包
-5. [JSON, YAML, XML, TOML & Parsers（JSON / YAML / XML / TOML / CSV / 语法解析）](#5-json-yaml-xml-toml-parsers) — **151** 个包
+1. [Browser & Automation（浏览器自动化 / CDP / DOM / 爬虫）](#1-browser-automation) — **11** 个包
+2. [AI, LLM, MCP & Agent（AI / LLM / MCP / Token / 向量与智能体）](#2-ai-llm-mcp-agent) — **31** 个包
+3. [Crypto, Hashing & Security（密码学 / 哈希 / JWT / 签名 / 安全编码）](#3-crypto-hashing-security) — **169** 个包
+4. [Web, HTTP, URL & Network（Web / HTTP / URL / DNS / 网络协议与云服务）](#4-web-http-url-network) — **177** 个包
+5. [JSON, YAML, XML, TOML & Parsers（JSON / YAML / XML / TOML / CSV / 语法解析）](#5-json-yaml-xml-toml-parsers) — **150** 个包
 6. [Compression, Archive & Binary Encoding（压缩 / 归档 / 二进制编解码）](#6-compression-archive-binary-encoding) — **61** 个包
 7. [CLI, Terminal, TUI & Logging（命令行 / 终端样式 / TUI / 日志）](#7-cli-terminal-tui-logging) — **72** 个包
-8. [Date, Time & Scheduling（日期时间 / 时区 / 定时与 Cron 调度）](#8-date-time-scheduling) — **27** 个包
-9. [Async, Concurrency & Data Structures（异步调度 / 并发原语 / 缓存与数据结构）](#9-async-concurrency-data-structures) — **95** 个包
-10. [Database, Storage & Media（数据库 / 文件存储 / 音视频与图像处理）](#10-database-storage-media) — **44** 个包
+8. [Date, Time & Scheduling（日期时间 / 时区 / 定时与 Cron 调度）](#8-date-time-scheduling) — **26** 个包
+9. [Async, Concurrency & Data Structures（异步调度 / 并发原语 / 缓存与数据结构）](#9-async-concurrency-data-structures) — **94** 个包
+10. [Database, Storage & Media（数据库 / 文件存储 / 音视频与图像处理）](#10-database-storage-media) — **43** 个包
 11. [Testing, Validation & Diagnostics（测试 / 断言 / Schema 校验 / 诊断与错误处理）](#11-testing-validation-diagnostics) — **37** 个包
 12. [Text, Math & General Utilities（文本处理 / 数学计算 / 通用工具）](#12-text-math-general-utilities) — **37** 个包
 
 ## 1. Browser & Automation
 
-> 浏览器自动化 / CDP / DOM / 爬虫（共 12 个包）
+> 浏览器自动化 / CDP / DOM / 爬虫（共 11 个包）
 
 | 包名 (`cap add`) | 来源生态 | 别名 | 简介 | 核心导出符号 |
 | :--- | :--- | :--- | :--- | :--- |
@@ -58,12 +58,11 @@ cap from -rs ./my-rs-project
 | `sfv` | crates.io:sfv, npm:ua-client-hints | `sec-ch-ua`, `sec-ch-ua-parser` | Zero-allocation W3C User-Agent Client Hints (Sec-CH-UA*) RFC 8941 structured header parse… | `BrandVersion`, `uahToLower`, `uahIsOws`, `uahTrimOws`, `uahEqIgnoreCase` |
 | `sitemap` | npm:sitemap | `sitemap.js` | Zero-heap Sitemaps.org 0.9 XML sitemap & sitemapindex generator and validator in pure CP… | `SitemapUrl`, `freqName`, `isValidPriorityTenths`, `SitemapWriter`, `init` |
 | `ua-parser-js` | npm:ua-parser-js | `bowser`, `isbot`, `uaparser`, `woothee` | Zero-allocation User-Agent parser with Browser/OS/Device/Engine detection, Search & AI Bo… | `DeviceKind`, `BrowserKind`, `OsKind`, `UserAgent`, `findSubstrCI` |
-| `webdriver-bidi` | crates.io:moli-protocol-webdriver-bidi | `@cap/webdriver-bidi` | Pure CP W3C WebDriver BiDi protocol layer: message frames, strict JSON codec, 7 core doma… | - |
-| `webdriver-classic` | crates.io:moli-protocol-webdriver-classic | `@cap/webdriver-classic` | W3C WebDriver Classic protocol engine (REST router, Capabilities negotiation, Actions mul… | - |
+| `webdriver` | crates.io:moli-protocol-webdriver-bidi, crates.io:moli-protocol-webdriver-classic | `@cap/webdriver`, `@cap/webdriver-bidi`, `@cap/webdriver-classic`, `webdriver-bidi` | Unified pure-CP W3C WebDriver protocol suite: WebDriver BiDi client connection engine & 7… | - |
 
 ## 2. AI, LLM, MCP & Agent
 
-> AI / LLM / MCP / Token / 向量与智能体（共 32 个包）
+> AI / LLM / MCP / Token / 向量与智能体（共 31 个包）
 
 | 包名 (`cap add`) | 来源生态 | 别名 | 简介 | 核心导出符号 |
 | :--- | :--- | :--- | :--- | :--- |
@@ -81,7 +80,6 @@ cap from -rs ./my-rs-project
 | `he` | npm:he | `escape-html`, `html-entities`, `html-escape` | Zero-allocation HTML5 named entity & numeric character reference UTF-8 encoder/decoder an… | `pushByte`, `writeUtf8`, `pushHexEntity`, `needsHtmlEscape`, `escapeHtml` |
 | `html-encoding-sniffer` | npm:html-encoding-sniffer | - | Zero-allocation WHATWG HTML 13.2.3.2 byte stream encoding sniffer and label normalizer (n… | `SniffOptions`, `hesToLower`, `hesEqIgnoreCase`, `hesIsAsciiWs`, `hesTrimAsciiWs` |
 | `html-escape` | crates.io:html-escape, npm:html-entities | `askama_escape` | Zero-heap HTML entity escaper and unescaper (named entities + decimal/hex numeric charact… | `appendStr`, `needsEscape`, `escapeHtml`, `encodeUtf8`, `decodeNamedEntity` |
-| `html2md` | crates.io:moli-html2md | `@cap/html2md`, `html-to-markdown`, `turndown` | High-quality HTML/DOM to LLM-friendly Markdown converter with visibility filtering, GFM t… | - |
 | `https-proxy-agent` | npm:https-proxy-agent | `agent-base`, `http-proxy-agent` | Zero-heap HTTP/HTTPS proxy URL parser and RFC 9110 CONNECT tunnel request builder (covers… | `ProxyEndpoint`, `hpaParsePort`, `parseProxyUrl`, `hpaWriteBase64`, `buildConnectRequest` |
 | `istanbul-lib-coverage` | npm:istanbul-lib-coverage | `istanbul-lib-report`, `istanbul-reports` | Zero-heap code coverage metrics, summary aggregation, and LCOV codec | `CoverageMetric`, `pct`, `merge`, `CoverageSummary`, `isAboveThreshold` |
 | `js-tokens` | npm:js-tokens | - | Zero-allocation tiny JavaScript/TypeScript lexer tokenizer (clean-room MIT implementation… | `JsTokenKind`, `JsToken`, `text`, `jstIsIdentStart`, `jstIsIdentPart` |
@@ -102,7 +100,7 @@ cap from -rs ./my-rs-project
 
 ## 3. Crypto, Hashing & Security
 
-> 密码学 / 哈希 / JWT / 签名 / 安全编码（共 170 个包）
+> 密码学 / 哈希 / JWT / 签名 / 安全编码（共 169 个包）
 
 | 包名 (`cap add`) | 来源生态 | 别名 | 简介 | 核心导出符号 |
 | :--- | :--- | :--- | :--- | :--- |
@@ -172,7 +170,6 @@ cap from -rs ./my-rs-project
 | `hexdump-nodejs` | npm:hexdump-nodejs, crates.io:pretty-hex | `buffer-hexdump`, `hexplay` | Zero-allocation canonical hexdump -C 16-byte-per-line binary debugger, spaced hex encoder… | `buildPrintableLut`, `formatLine`, `formatDump`, `encodeHexSpaced`, `firstDiffOffset` |
 | `hkdf` | crates.io:hkdf | - | Zero-heap RFC 5869 HKDF-SHA256 key derivation function (extract, expand, one-shot) (crate… | `HKDF_HASH_LEN`, `HKDF_MAX_OKM_LEN`, `HKDF_SHA256_HASH_LEN`, `HKDF_SHA256_MAX_OKM_LEN`, `HKDF_SHA384_HASH_LEN` |
 | `hmac` | crates.io:hmac | - | Zero-heap RFC 2104 streaming HMAC-SHA256 MAC with constant-time verify and hex output (cr… | `HMAC_SHA256_LEN`, `HMAC_BLOCK_SIZE`, `HMAC_SHA512_LEN`, `HMAC_SHA512_BLOCK_SIZE`, `ctEqualBytes` |
-| `http-cache` | crates.io:moli-http-cache | `@cap/http-cache` | RFC 9111 HTTP caching engine for CP with disk sharded persistence, in-memory store, Vary… | - |
 | `http-digest-client` | npm:http-digest-client, crates.io:digest_auth | `digest-fetch` | Zero-allocation RFC 7616 / RFC 2617 HTTP Digest Authentication challenge & authorization… | `DigestChallenge`, `DigestResponse`, `digIsSpace`, `trimSlice`, `stripDigestPrefix` |
 | `http-range-header` | crates.io:http-range-header | - | - | `RangePosition`, `SyntacticByteRange`, `ValidatedByteRange`, `byteLen`, `hrhIsSpace` |
 | `http-status-codes` | npm:http-status-codes | - | Zero-allocation RFC 9110, WebDAV, and Cloudflare HTTP status code constants, bidirectiona… | `StatusClass`, `reasonPhrase`, `isSep`, `eqNormalizedPhrase`, `codeFromPhrase` |
@@ -279,7 +276,7 @@ cap from -rs ./my-rs-project
 
 ## 4. Web, HTTP, URL & Network
 
-> Web / HTTP / URL / DNS / 网络协议与云服务（共 178 个包）
+> Web / HTTP / URL / DNS / 网络协议与云服务（共 177 个包）
 
 | 包名 (`cap add`) | 来源生态 | 别名 | 简介 | 核心导出符号 |
 | :--- | :--- | :--- | :--- | :--- |
@@ -454,7 +451,6 @@ cap from -rs ./my-rs-project
 | `url-join` | npm:url-join | `join-url`, `urljoin` | Zero-allocation smart URL joiner, slash/dot-segment path normalizer, query merger, and tr… | `pushByte`, `isSchemeChar`, `schemePrefixLen`, `PartSplit`, `splitPart` |
 | `url-template` | npm:url-template | `uri-templates`, `uritemplate` | Zero-allocation RFC 6570 URI Template (Levels 1-4) expander and validator | `TemplateVar`, `utIsAlpha`, `utIsDigit`, `utIsHex`, `utHexUpper` |
 | `urlencoding` | crates.io:urlencoding | - | Zero-heap RFC 3986 percent-encoding and decoding in pure CP (modeled after Rust urlencodi… | `urlencHexUpper`, `urlencHexVal`, `isUnreserved`, `encodedLen`, `encodeBinary` |
-| `urlpattern` | npm:urlpattern-polyfill | `@cap/urlpattern` | Zero-allocation WHATWG URLPattern standard implementation | `URLPattern`, `fromInitOpts`, `fromInit`, `fromStringOpts`, `fromString` |
 | `uuencode` | npm:uuencode, crates.io:uuencode | - | Zero-heap POSIX/Unix uuencode and uudecode codec supporting 45-byte lines, backtick/space… | `uuEncChar`, `uuDecVal`, `encodeLine`, `decodeLine`, `encode` |
 | `vary` | npm:vary | - | Zero-heap RFC 9110 HTTP Vary header manipulation, deduplication, case-insensitive lookup… | `isWs`, `isTchar`, `isValidFieldName`, `isWildcard`, `hasField` |
 | `whatwg-mimetype` | npm:whatwg-mimetype | - | Zero-allocation WHATWG MIME Sniffing Standard MIMEType parser, parameter map, essence, an… | `MimeParam`, `wmimeIsHttpWs`, `wmimeIsTokenChar`, `wmimeEndsWithIgnoreCase`, `wmimePushLower` |
@@ -464,7 +460,7 @@ cap from -rs ./my-rs-project
 
 ## 5. JSON, YAML, XML, TOML & Parsers
 
-> JSON / YAML / XML / TOML / CSV / 语法解析（共 151 个包）
+> JSON / YAML / XML / TOML / CSV / 语法解析（共 150 个包）
 
 | 包名 (`cap add`) | 来源生态 | 别名 | 简介 | 核心导出符号 |
 | :--- | :--- | :--- | :--- | :--- |
@@ -563,7 +559,6 @@ cap from -rs ./my-rs-project
 | `nom` | crates.io:nom | `nom-parser` | Zero-allocation streaming parser combinator primitives (tag, tagNoCase, take, takeUntil… | `ParseRes`, `IntRes`, `UintRes`, `nomFail`, `nomOk` |
 | `num-rational` | crates.io:num-rational | - | Zero-allocation exact rational number (Ratio64) arithmetic library with canonical reducti… | `nratAbsU64`, `nratReduce`, `Ratio64`, `new`, `fromInt` |
 | `object-hash` | npm:object-hash | - | Zero-allocation deterministic order-independent structured object hasher using FNV-1a 64… | `HashField`, `ohshFnvOffset`, `ohshFnvPrime`, `ohshFeedByte`, `ohshFeedBytes` |
-| `opfs` | crates.io:moli-opfs | `@cap/opfs` | Pure-CP WHATWG Origin Private File System (OPFS) with origin sandboxing, path traversal d… | - |
 | `parse-json` | npm:parse-json, npm:json-parse-even-better-errors | - | Zero-allocation RFC 8259 JSON diagnostic validator with line/column locations and codeFra… | `JsonDiagKind`, `JsonDiagResult`, `PjsParser`, `PjsLoc`, `PjsLineSpan` |
 | `parse-svg-path` | npm:parse-svg-path | `svg-path-parser`, `svgtypes` | Zero-allocation SVG path `d` attribute parser, bounding box calculator, and canonical for… | `PathCmd`, `empty`, `ParsedPath`, `invalid`, `cmdAt` |
 | `path-clean` | crates.io:path-clean | - | Zero-heap lexical POSIX path cleaner following Go filepath.Clean / Rust path-clean semant… | `pclByteAt`, `pclCleanTwo`, `cleanPath`, `cleanJoin`, `isClean` |
@@ -769,7 +764,7 @@ cap from -rs ./my-rs-project
 
 ## 8. Date, Time & Scheduling
 
-> 日期时间 / 时区 / 定时与 Cron 调度（共 27 个包）
+> 日期时间 / 时区 / 定时与 Cron 调度（共 26 个包）
 
 | 包名 (`cap add`) | 来源生态 | 别名 | 简介 | 核心导出符号 |
 | :--- | :--- | :--- | :--- | :--- |
@@ -799,11 +794,10 @@ cap from -rs ./my-rs-project
 | `tzfile` | crates.io:tzfile | `iana-time-zone` | Zero-heap RFC 8536 TZif binary header parser, POSIX TZ string parser, and UTC offset tran… | `TzifHeader`, `PosixTz`, `TzTransition`, `tzReadU32Be`, `isTzifMagic` |
 | `validate-npm-package-license` | npm:validate-npm-package-license | - | Zero-allocation npm package license field validator supporting SPDX, UNLICENSED, SEE LICE… | `LicenseValidation`, `vnlContainsWhitespace`, `vnlIsLegacyLicense`, `validateLicense`, `isValidNewLicense` |
 | `validate-npm-package-name` | npm:validate-npm-package-name | - | Zero-heap npm/cap package name validator with scoped @org/pkg rules, reserved names, and… | `PackageNameValidation`, `vnpStrEq`, `vnpEqIgnoreCase`, `vnpIsUrlSafeChar`, `vnpIsSpecialWarnChar` |
-| `web-streams` | crates.io:moli-streams | `@cap/web-streams`, `web-streams-polyfill` | WHATWG Streams Standard implementation in pure CP (ReadableStream, WritableStream, Transf… | - |
 
 ## 9. Async, Concurrency & Data Structures
 
-> 异步调度 / 并发原语 / 缓存与数据结构（共 95 个包）
+> 异步调度 / 并发原语 / 缓存与数据结构（共 94 个包）
 
 | 包名 (`cap add`) | 来源生态 | 别名 | 简介 | 核心导出符号 |
 | :--- | :--- | :--- | :--- | :--- |
@@ -889,7 +883,6 @@ cap from -rs ./my-rs-project
 | `splines` | crates.io:splines | `cubic-spline`, `kurbo` | Zero-heap Natural Cubic Spline (Thomas O(N)), Catmull-Rom spline, quadratic/cubic Bezier… | `Vec2`, `CubicSpline`, `build`, `isValid`, `knotCount` |
 | `split2` | npm:split2 | - | Zero-allocation streaming line splitter across arbitrary chunk boundaries (LF & CRLF) in… | `sp2Min`, `sp2CopyBytes`, `LineSplitter`, `new`, `withMaxLen` |
 | `stringprep` | crates.io:stringprep | `saslprep` | Zero-heap RFC 3454 / RFC 4013 SASLprep & Nameprep string preparation for SCRAM-SHA-256, P… | `PrepResult`, `DecCp`, `decodeUtf8`, `encodeUtf8`, `isMappedToNothing` |
-| `structured-clone` | crates.io:moli-structured-clone | `@cap/structured-clone` | Pure-CP WHATWG Structured Clone binary serializer/deserializer with reference graph, type… | - |
 | `stylis` | npm:stylis | - | Zero-heap CSS minifier and nested selector preprocessor in pure CP | `stylIsWs`, `stylPushByte`, `stylIsStripAfter`, `stylIsStripBefore`, `minifyCss` |
 | `suffix` | crates.io:suffix | `divsufsort`, `suffix-array` | Zero-heap static Suffix Array + Kasai O(N) LCP array with O(M log N) binary search, occur… | `LrsResult`, `compareSuffixes`, `SuffixArray`, `build`, `len` |
 | `thin-vec` | crates.io:thin-vec | - | Zero-heap compact ThinVec<i64> with push/pop/insert/remove/swapRemove/dedup/truncate and… | `ThinVecI64`, `new`, `fromSlice`, `len`, `capacity` |
@@ -905,7 +898,7 @@ cap from -rs ./my-rs-project
 
 ## 10. Database, Storage & Media
 
-> 数据库 / 文件存储 / 音视频与图像处理（共 44 个包）
+> 数据库 / 文件存储 / 音视频与图像处理（共 43 个包）
 
 | 包名 (`cap add`) | 来源生态 | 别名 | 简介 | 核心导出符号 |
 | :--- | :--- | :--- | :--- | :--- |
@@ -934,7 +927,6 @@ cap from -rs ./my-rs-project
 | `detect-newline` | npm:detect-newline | `normalize-newline` | Zero-allocation dominant newline detector and cross-platform LF/CRLF normalizer | `NewlineStats`, `analyzeNewlines`, `detectNewline`, `detectNewlineGraceful`, `normalizeToLf` |
 | `estree-walker` | npm:estree-walker, npm:acorn-walk | `estraverse` | Zero-allocation index-pooled ESTree AST arena and non-recursive DFS walker with skip, rem… | `EstreeNodeKind`, `WalkPhase`, `WalkEvent`, `EstreeNode`, `EstwFrame` |
 | `formidable` | npm:formidable | - | Zero-heap pure CP multipart/form-data parser for fields and file uploads (clean-room MIT… | `frmIsOws`, `frmIsTokenChar`, `frmTrimOws`, `frmSkipOws`, `frmIsBoundaryTerminator` |
-| `indexeddb` | crates.io:moli-indexeddb | `@cap/indexeddb`, `fake-indexeddb` | Pure-CP W3C IndexedDB 3.0 storage engine backed by cap:sqlite with versionchange upgrades… | - |
 | `isbn` | crates.io:isbn | `isbn-utils`, `isbn3` | Zero-allocation ISO 2108 ISBN-10, ISBN-13, ISSN, and EAN-13 validator and converter | `isbnToUpper`, `isbnIsDigit`, `stripHyphens`, `isbnNormalizeExact`, `computeIsbn13CheckDigit` |
 | `kdbush` | npm:kdbush | `kd-tree-javascript` | Pure CP zero-allocation static 2D K-D Tree with balanced median-split build, hyperplane-p… | `KdPt`, `KdNode`, `NearestResult`, `KdBuildFrame`, `KdSearchFrame` |
 | `normalize-line-endings` | crates.io:normalize-line-endings | - | Zero-heap line ending detector and normalizer (CRLF/CR <-> LF) | `LineEnding`, `lineEndingStr`, `detectLineEnding`, `countLineBreaks`, `countLines` |

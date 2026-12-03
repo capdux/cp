@@ -1,4 +1,4 @@
-// Source: Unit tests for packages/urlpattern (WHATWG URLPattern) and cap:url (DataUrl + PSL Site boundaries).
+// Source: Unit tests for cap:url/pattern (WHATWG URLPattern) and cap:url (DataUrl + PSL Site boundaries).
 
 import { test, expect_eq } from "cap:test";
 import {
@@ -6,7 +6,7 @@ import {
     URLPatternInit,
     URLPatternOptions,
     URLPatternResult,
-} from "../../packages/urlpattern/src/index.cp";
+} from "cap:url/pattern";
 import {
     DataUrl,
     DataUrlParam,

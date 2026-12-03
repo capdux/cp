@@ -34,7 +34,7 @@ import {
     TeePair,
     tee,
     TeeCoordinator,
-} from "../../packages/web-streams/src/index.cp";
+} from "cap:web/streams";
 
 // --- Test Helpers & Callbacks ---
 

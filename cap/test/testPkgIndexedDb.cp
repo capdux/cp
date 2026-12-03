@@ -21,7 +21,7 @@ import {
     IDBDatabase,
     compareBytes,
     freeRecords,
-} from "../../packages/indexeddb/src/index.cp";
+} from "cap:web/idb";
 
 fn strEq(a: []const u8, b: []const u8): bool {
     return compareBytes(a, b) == 0;

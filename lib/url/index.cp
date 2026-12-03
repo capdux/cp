@@ -54,3 +54,5 @@ export {
     parseQueryPair,
     findQueryParamDecoded,
 } from "./fastDecode.cp";
+
+export * from "./pattern.cp";

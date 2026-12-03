@@ -14,7 +14,7 @@ import {
     htmlToMarkdownDefault,
     resolveUrlNormalized,
     selectBestSrcsetUrl,
-} from "../../packages/html2md/src/index.cp";
+} from "cap:markdown/html2md";
 
 fn strEq(a: string, b: string): bool {
     if (a.len != b.len) return false;

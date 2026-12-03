@@ -1,0 +1,20 @@
+{
+  "name": "webdriver",
+  "ver": "0.1.0",
+  "description": "Unified pure-CP W3C WebDriver protocol suite: WebDriver BiDi client connection engine & 7-domain protocol layer (`webdriver/bidi`) plus WebDriver Classic REST router, Capabilities negotiation, Actions state machine & Session registry (`webdriver/classic`).",
+  "license": "MIT",
+  "main": "src/index.cp",
+  "keywords": [
+    "webdriver",
+    "webdriver-bidi",
+    "webdriver-classic",
+    "bidi",
+    "classic",
+    "w3c",
+    "browser",
+    "automation",
+    "actions",
+    "capabilities",
+    "protocol"
+  ]
+}

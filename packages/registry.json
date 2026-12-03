@@ -18857,11 +18857,11 @@
       "source_name": "moli-html2md",
       "source_repo": "https://github.com/capsurf/moli",
       "license": "MIT",
-      "cp_target": "html2md",
-      "kind": "package",
+      "cp_target": "cap:markdown/html2md",
+      "kind": "stdlib",
       "aliases": [
+        "html2md",
         "@cap/html2md",
-        "turndown",
         "html-to-markdown"
       ],
       "absorbed_at": "2026-12-03"
@@ -18871,9 +18871,10 @@
       "source_name": "moli-streams",
       "source_repo": "https://github.com/capsurf/moli",
       "license": "MIT",
-      "cp_target": "web-streams",
-      "kind": "package",
+      "cp_target": "cap:web/streams",
+      "kind": "stdlib",
       "aliases": [
+        "web-streams",
         "@cap/web-streams",
         "web-streams-polyfill"
       ],
@@ -18884,9 +18885,11 @@
       "source_name": "moli-indexeddb",
       "source_repo": "https://github.com/capsurf/moli",
       "license": "MIT",
-      "cp_target": "indexeddb",
-      "kind": "package",
+      "cp_target": "cap:web/idb",
+      "kind": "stdlib",
       "aliases": [
+        "indexeddb",
+        "idb",
         "@cap/indexeddb",
         "fake-indexeddb"
       ],
@@ -18897,11 +18900,11 @@
       "source_name": "urlpattern-polyfill",
       "source_repo": "https://github.com/kenchris/urlpattern-polyfill",
       "license": "MIT",
-      "cp_target": "urlpattern",
-      "kind": "package",
+      "cp_target": "cap:url/pattern",
+      "kind": "stdlib",
       "aliases": [
-        "@cap/urlpattern",
-        "urlpattern"
+        "urlpattern",
+        "@cap/urlpattern"
       ],
       "absorbed_at": "2026-12-03"
     },
@@ -18910,11 +18913,11 @@
       "source_name": "moli-http-cache",
       "source_repo": "https://github.com/capsurf/moli",
       "license": "MIT",
-      "cp_target": "http-cache",
-      "kind": "package",
+      "cp_target": "cap:http/cache",
+      "kind": "stdlib",
       "aliases": [
-        "@cap/http-cache",
-        "http-cache"
+        "http-cache",
+        "@cap/http-cache"
       ],
       "absorbed_at": "2026-12-03"
     },
@@ -18923,11 +18926,13 @@
       "source_name": "moli-protocol-webdriver-bidi",
       "source_repo": "https://github.com/capsurf/moli",
       "license": "MIT",
-      "cp_target": "webdriver-bidi",
+      "cp_target": "webdriver",
       "kind": "package",
       "aliases": [
-        "@cap/webdriver-bidi",
-        "webdriver-bidi"
+        "@cap/webdriver",
+        "webdriver/bidi",
+        "webdriver-bidi",
+        "@cap/webdriver-bidi"
       ],
       "absorbed_at": "2026-12-03"
     },
@@ -18936,11 +18941,13 @@
       "source_name": "moli-protocol-webdriver-classic",
       "source_repo": "https://github.com/capsurf/moli",
       "license": "MIT",
-      "cp_target": "webdriver-classic",
+      "cp_target": "webdriver",
       "kind": "package",
       "aliases": [
-        "@cap/webdriver-classic",
-        "webdriver-classic"
+        "@cap/webdriver",
+        "webdriver/classic",
+        "webdriver-classic",
+        "@cap/webdriver-classic"
       ],
       "absorbed_at": "2026-12-03"
     },
@@ -18949,11 +18956,11 @@
       "source_name": "moli-structured-clone",
       "source_repo": "https://github.com/capsurf/moli",
       "license": "MIT",
-      "cp_target": "structured-clone",
-      "kind": "package",
+      "cp_target": "cap:web/clone",
+      "kind": "stdlib",
       "aliases": [
-        "@cap/structured-clone",
-        "structured-clone"
+        "structured-clone",
+        "@cap/structured-clone"
       ],
       "absorbed_at": "2026-12-03"
     },
@@ -18962,11 +18969,11 @@
       "source_name": "moli-opfs",
       "source_repo": "https://github.com/capsurf/moli",
       "license": "MIT",
-      "cp_target": "opfs",
-      "kind": "package",
+      "cp_target": "cap:web/opfs",
+      "kind": "stdlib",
       "aliases": [
-        "@cap/opfs",
-        "opfs"
+        "opfs",
+        "@cap/opfs"
       ],
       "absorbed_at": "2026-12-03"
     }

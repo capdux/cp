@@ -75,7 +75,7 @@
 | `lib/http/h3/altSvc.cp` / `client.cp` / `encode.cp` | RFC 7838 `Alt-Svc` 升级头解析、HTTP/3 QUIC 会话与双向流、RFC 9114 HTTP/3 请求伪头部（`:method`/`:scheme`/`:authority`/`:path`）与 QPACK 静态索引零分配规范化编码（`encodeH3RequestHeaders`） | `h3_client/AltSvc.cp` / `ClientSession.cp` / `encode.cp` |
 | `lib/http/accept.cp` / `acceptenc.cp` / `acceptlang.cp` / `acceptranges.cp` | RFC 9110 内容协商（`Accept` / `Accept-Encoding` / `Accept-Language` / `Accept-Ranges`）零分配解析与协商器 | `src/http/` |
 | `lib/http/allow.cp` / `altsvc.cp` / `auth.cp` | RFC 9110 `Allow` 方法集、RFC 7838 `Alt-Svc` 编解码、RFC 7617/6750 Basic/Bearer 认证编解码 | `src/http/` |
-| `lib/http/cache.cp` / `cachectrl.cp` / `cachekey.cp` | RFC 9111 缓存策略与新鲜度评估（`HttpCacheEvaluator`）、`Cache-Control` 指令迭代、缓存键规范化 | `src/http/` |
+| `lib/http/cache/` / `cachectrl.cp` / `cachekey.cp` | RFC 9111 完整 HTTP 缓存子系统（`cap:http/cache`：无状态 `HttpCacheEvaluator` + 磁盘分片/内存持久化 `HttpCacheStore`、Vary 协商、304 条件重验、Range/206 合成与 LRU 驱逐）、`Cache-Control` 指令迭代、缓存键规范化 | `src/http/` & `moli-http-cache` |
 | `lib/http/clearsite.cp` / `clienthints.cp` | W3C `Clear-Site-Data` 解析器与 `Sec-CH-UA` Client Hints 解析器 | `src/http/` |
 | `lib/http/contentenc.cp` / `contentlang.cp` / `contentrange.cp` | RFC 9110 `Content-Encoding` 编码栈、BCP 47 `Content-Language` 解析与规范化、`Content-Range` 编解码 | `src/http/` |
 | `lib/http/contenttype.cp` / `cookiejar.cp` / `cookiematch.cp` | RFC 9110 `Content-Type` 参数解析、RFC 6265 Cookie 扩展解析与域/路径/前缀发送策略校验 | `src/http/` |
@@ -923,5 +923,58 @@ pub fn demoUrlMatcherAndMultipart(alloc: std.mem.Allocator): ! {
     const body = form.encode(alloc)?;
     defer alloc.free(body);
     * = content_type;
+}
+```
+
+---
+
+## RFC 9111 持久化 HTTP 缓存引擎（`cap:http/cache`）
+
+> 溯源：由原 `lib/http/cache.cp`（`HttpCacheEvaluator`）与磁盘分片持久化缓存引擎深度整合而成，零重名、100% 向后兼容；既可通过 `"cap:http/cache"` 全量按需导入，也可直接从 `"cap:http"` 根模块导入核心类型。
+
+### 模块组成
+- `evaluator.cp`：无状态 RFC 9111 `CacheControl`、`EntityTag`、`HttpCacheEvaluator`（新鲜度评估、强弱 ETag、`Vary` 键构造）
+- `store.cp` / `writer.cp` / `metadata.cp` / `eviction.cp`：`HttpCacheStore`（内存模式 `initMemory` 与磁盘分片持久化模式 `initDisk`，支持 `index.meta` 重启恢复）、流式 `HttpCacheBodyWriter`、LRU 驱逐与活跃写入保护
+- `policy.cp` / `vary.cp` / `revalidation.cp` / `range.cp` / `time.cp` / `path_safety.cp`：`Cache-Control` 全指令解析（含引号隔离与共享/私有模式）、多变体 `Vary` 协商、`304 Not Modified` 条件头与 hop-by-hop 合并、`Range`/206/416/`multipart/byteranges` 合成、非安全方法（`POST`/`PUT`/`DELETE`/`PATCH`）自动失效
+
+### 核心 API
+- `HttpCacheStore.initMemory(alloc, max_bytes)` / `HttpCacheStore.initDisk(alloc, root_dir, max_bytes)`
+- `storeResponse(request_url, final_url, status, req_headers, resp_headers, body, now_ms)` / `lookup(method, url, req_headers, now_ms)`
+- `applyNotModified(key, variant_id, resp_headers, now_ms)` / `lookupRange(url, req_headers, range_header, now_ms)`
+- `createBodyWriter(key)` / `finishBodyWriter(&writer, meta)` / `abortBodyWriter(&writer)`
+- `invalidateForUnsafeMethod(method, url, resp_headers)` / `removeEntriesForOrigin(url)` / `entries(alloc)` / `clear()` / `stats()`
+
+### 使用示例
+
+```typescript
+import { HttpCacheStore, HeaderPair, CacheLookupStatus, freeLookupResult } from "cap:http/cache";
+import { HttpCacheEvaluator } from "cap:http";
+const std = @import("std");
+
+pub fn demoHttpCache(alloc: std.mem.Allocator): !void {
+    let store = HttpCacheStore.initMemory(alloc, null);
+    defer store.deinit();
+
+    const req_hdrs: [1]HeaderPair = [HeaderPair{ name: "Accept-Encoding", value: "gzip" }];
+    const resp_hdrs: [2]HeaderPair = [
+        HeaderPair{ name: "Cache-Control", value: "public, max-age=300" },
+        HeaderPair{ name: "Vary", value: "Accept-Encoding" },
+    ];
+    * = try store.storeResponse(
+        "https://cdn.example.com/app.js",
+        "https://cdn.example.com/app.js",
+        200,
+        req_hdrs[0..],
+        resp_hdrs[0..],
+        "GZIP_BODY",
+        1000,
+    );
+
+    const hit = try store.lookup("GET", "https://cdn.example.com/app.js", req_hdrs[0..], 2000);
+    defer freeLookupResult(alloc, hit);
+    if (hit.status == CacheLookupStatus.FreshHit) {
+        // hit.entry.?.body == "GZIP_BODY"
+    }
+    * = HttpCacheEvaluator.isModifiedSince(200, 100);
 }
 ```

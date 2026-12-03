@@ -337,3 +337,53 @@ pub fn demoSiteAndPsl() {
     _ = etld1; _ = suf; _ = site; _ = same; _ = cross;
 }
 ```
+
+---
+
+## 十一、 WHATWG `URLPattern` 路由匹配引擎 (`lib/url/pattern.cp` / `cap:url/pattern`)
+
+`lib/url/pattern.cp`（同时通过 `cap:url` 与 `cap:url/pattern` 导出）提供纯 CP 零堆分配的 [WHATWG URLPattern Standard](https://urlpattern.spec.whatwg.org/) 实现，支持针对 `protocol` / `username` / `password` / `hostname` / `port` / `pathname` / `search` / `hash` 八大 URL 组件的模式编译、匹配测试与命名分组提取。
+
+### 1. 支持的模式语法
+
+- 命名捕获组：`:id`、`:category`
+- 通配符与量词：`*`、可选 `?`、重复 `+` / `*`
+- 显式分组：`{:sub.}?example.com`
+- 正则分组：`(\d+)`、`:id(\d+)`、分支选择及 `ignoreCase` 选项
+- 基准 URL（`baseURL`）继承与默认端口归一化
+
+### 2. 核心类型与方法
+
+| 符号 / 方法 | 说明 |
+| :--- | :--- |
+| `URLPattern` | 编译后的多组件 URL 模式结构体（含 `protocol`..`hash` 与 `ignore_case` 字段） |
+| `URLPattern.fromString(pattern, base_url): URLPattern?` | 从构造字符串（及可选 `base_url`）编译 `URLPattern` |
+| `URLPattern.fromStringOpts(pattern, base_url, opts): URLPattern?` | 带 `URLPatternOptions`（如 `ignore_case`）的构造字符串编译 |
+| `URLPattern.fromInit(init): URLPattern?` | 从 `URLPatternInit` 字典编译 `URLPattern` |
+| `URLPattern.fromInitOpts(init, opts): URLPattern?` | 从 `URLPatternInit` 与 `URLPatternOptions` 编译 `URLPattern` |
+| `pat.testUrl(input, base_url): bool` / `pat.test(...)` / `pat.matches(...)` | 测试给定 URL 字符串是否匹配模式 |
+| `pat.exec(input, base_url): URLPatternResult?` | 执行匹配并返回各组件捕获结果（`res.pathname.get("id")` 等） |
+| `pat.execInit(init)` / `pat.testInit(init)` | 直接对 `URLPatternInit` 字典执行匹配或测试 |
+| `pat.hasRegExpGroups(): bool` | 判断是否包含正则捕获组 |
+| `URLPatternInit` / `URLPatternOptions` / `URLPatternResult` / `URLPatternComponentResult` / `URLPatternGroup` | 配置与匹配结果数据结构（`MAX_GROUPS` 静态容量上限，零堆分配） |
+| `parseAbsoluteUrl` / `parseUrlComponents` / `parseConstructorString` | 底层 URL 组件与构造字符串解析辅助函数 |
+
+### 3. CP 使用示例
+
+```cp
+import { URLPattern, URLPatternInit } from "cap:url/pattern";
+// 也可直接从 "cap:url" 导入: import { URLPattern } from "cap:url";
+
+pub fn demoUrlPattern() {
+    const pat = URLPattern.fromString("https://*.example.com/books/:category/:id?page=:page#sec", null).?;
+    if (pat.testUrl("https://api.example.com/books/sci-fi/42?page=3#sec", null)) {
+        const res = pat.exec("https://docs.example.com/books/rust/99?page=7#sec", null).?;
+        const cat = res.pathname.get("category"); // "rust"
+        const id = res.pathname.get("id");        // "99"
+        _ = cat; _ = id;
+    }
+
+    const opt_pat = URLPattern.fromInit(URLPatternInit{ pathname: "/users/:id?" }).?;
+    _ = opt_pat.testUrl("https://example.com/users/42", null); // true
+}
+```

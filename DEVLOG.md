@@ -734,3 +734,7 @@
 ## 2026-12-03: 3 路并行完成二轮核验深度补全（`capsurf_agy` 工单 `739`–`741`）
 - **对拍与边界强化**：针对二轮核验反馈的 3 个模块，3 路目录隔离并行施工：`@cap/taffy` 移植 64 组官方 XML 布局 fixtures + 7 组特性对拍（共 71 组，像素误差 `<= 0.01`）；`@cap/web-streams` 补齐 detached buffer、`respondWithNewView`、`ReadableStream.from` 与 `pipeTo` 并发竞态（36 组 WPT 测试）；`@cap/opfs` 落地真实磁盘 `catalog.meta` 持久化、崩溃恢复、原子 `move()` 与跨句柄锁。
 - **验证**：全部 8 套（3 新 + 5 基线）`cap test -m` 测试在 7s 内 100% 全绿通过，零门禁违规。
+
+## 2026-12-03: 4 路并行完成生态包架构收敛（10 零散长名包 → 2 极简外置包 + 4 内置标准库域）
+- **架构原则**：自研/吸收自 Moli 内部 crate 的 Web 平台与网络/文档模块全部收归已有内置标准库主领域（`cap:http/cache`、`cap:url/pattern`、`cap:markdown/html2md`、`cap:web/{streams,clone,opfs,idb}`），仅保留 `taffy`（crates.io 知名原名）与 `webdriver`（合并 `lib/bidi` + BiDi 协议 + Classic 的统一外置包，含 `webdriver/bidi` 与 `webdriver/classic` 子路径）。
+- **验证与发布**：17 套测试套件（含 `testCapPuppeteer` 18/18、`test_bidi_production_deep` 6/6、`test_http_cache_production_deep`）100% PASS，`webdriver@0.1.0` 与更新后的 `registry.json` 已发布至 `dl.capdux.org`（HTTP 200）。

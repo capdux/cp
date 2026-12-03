@@ -1257,22 +1257,20 @@ const h = cap.hash.wyhash("hello");
 - **`cap:js/value`**（`lib/js/value.cp`，`doc/lib/js.md`）：`JsValError`, `JsValTag`, `JsProp`, `JsVal`（零 GC 显式标记联合动态值，`cap from -js` L4 兜底与 `cpc` 方案 B 隐式装箱/`v["k"]`/`v[i]`/`v[dyn_key]` 索引糖运行时）
 
 
-### 浏览器内核与渲染生态沉淀（2026-12-03 新增，深度合并 4 标准库 + 10 独立包）
+### 浏览器内核与渲染生态沉淀（2026-12-03 收敛：深度合并 6 大内置标准库域 + 2 个极简独立包）
 
-#### 深度合并的内置标准库增强（`lib/`）
-- **`cap:url`**（`lib/url/dataUrl.cp` + `lib/url/site.cp`，`doc/lib/url.md`）：增强 `data:` URL 参数提取与容错解码；新增 390 条多级 PSL（Public Suffix List）规则、通配/例外规则、`getPublicSuffix`、`getRegistrableDomain`、`getSite`、`isSameSite`。
+#### 深度合并与归类的内置标准库（`lib/`）
+- **`cap:url`** / **`cap:url/pattern`**（`lib/url/{dataUrl,site,pattern}.cp`，`doc/lib/url.md`）：增强 `data:` URL 参数提取与容错解码；新增 390 条多级 PSL 规则与 `getRegistrableDomain`/`isSameSite`；合并 WHATWG 零分配 `URLPattern` 路由匹配引擎。
+- **`cap:http/cache`**（`lib/http/cache/`，并从 `cap:http` 透传导出，`doc/lib/http.md`）：合并原无状态 `HttpCacheEvaluator` 与 RFC 9111 持久化 `HttpCacheStore`（磁盘分片持久化索引与内存模式、多 Vary 变体匹配、Range 206/416/multipart、Cache-Control 全指令与启发式过期、304 条件请求与头合并、LRU 淘汰与 unsafe method 失效）。
+- **`cap:markdown/html2md`**（`lib/markdown/html2md/`，并从 `cap:markdown` 透传导出，`doc/lib/markdown.md`）：HTML/DOM 转 LLM 友好 Markdown（可见性/噪声过滤、复杂表格安全 HTML 回退、RFC 3986 URL/锚点规范化与重复链接合并、MathML 矩阵/KaTeX/MathJax、表单控件与 `srcset`/媒体抽取）。
+- **`cap:web/streams`**（`lib/web/streams/`，`doc/lib/web.md`）：WHATWG Streams 标准实现（Default/BYOB Controller、`ArrayBufferView` detached 校验、`respondWithNewView`、`PullIntoDescriptor` 队列、`ReadableStream.from*`、`TeeCoordinator`、`AbortSignal`、`WritableStream` 四态、`pipeTo` 并发竞态与 `IdentityTransformStream`，36 组 WPT 边界测试全绿）。
+- **`cap:web/clone`**（`lib/web/clone/`，`doc/lib/web.md`）：WHATWG 结构化克隆二进制编解码（全类型/9 种 TypedArray/DataView/循环与共享引用/Transferable/`DataCloneError`）。
+- **`cap:web/opfs`**（`lib/web/opfs/`，`doc/lib/web.md`）：WHATWG Origin Private File System 沙盒文件系统（Origin 隔离/路径穿越拦截/`catalog.meta` 持久化与重启恢复/崩溃孤儿清理/原子 `move`/`moveTo`/跨句柄独占与共享锁/配额追踪）。
+- **`cap:web/idb`**（`lib/web/idb/`，`doc/lib/web.md`）：基于 `cap:sqlite` 的 W3C IndexedDB 3.0 引擎（全套 `IDBError`、`openWithUpgrade` `versionchange`/`blocked`+SQLite `ROLLBACK`、`IDBKeyKind.Array` 保序编码、嵌套/复合 `keyPath`、持久化 `autoIncrement`、`multiEntry` 索引与 4 方向 `IDBCursor`）。
 - **`cap:gfx`**（`lib/gfx/raster2d.cp` + `lib/gfx/raster2d_adv.cp`，`doc/lib/gfx.md`）：2D 抗锯齿软件光栅化 `Canvas2D`（16 层嵌套 `ClipRect` 裁剪栈、6 种 W3C `BlendMode`）、`Path2D` 贝塞尔展平与 `FillRule`（`NonZero`/`EvenOdd`）4x 亚像素扫描线填充、`StrokeStyle`（LineCap/LineJoin/MiterLimit/Dash）、`Brush`（Linear/Radial/Conic 渐变 + Pad/Repeat/Reflect）、可分离高斯模糊 `BoxShadowStyle`、TrueType 复合字形 `GlyphRasterizer` 与中英文自动断行 `TextShaper.wrapText`。
 - **`cap:doc` / `cap:pdf`**（`lib/doc/pdfCmap.cp` + `lib/doc/pdfImage.cp` + `lib/doc/pdfWriter.cp`，`doc/lib/doc.md`）：打印级 PDF 能力——`PdfFontRegistry` / Type0+CIDFontType2+FontDescriptor+FontFile2+ToUnicode CMap 5 对象链与 Unicode/CJK 文本绘制、`PageBoxConfig` `@page` 边距与 CSS 坐标变换/分页裁切、内外部链接注记、`PdfEmbeddedImage`（JPEG/RGB/SMask Alpha 图片嵌入）与矢量路径绘制。
 - **`cap:image`**（`lib/image/parkable.cp`，`doc/lib/image.md`）：`ParkableImage`（Unparked/Parked/OnDisk + 引用计数 `lock`/`unlock` 与 `ParkableImageSnapshot` 快照租约）、`ParkableImageManager`（LRU 内存预算淘汰与延迟调度）、纯 CP 无损 LZ4 块压缩/解压、`ParkableDiskPool` 磁盘池 spill/reload 与 `ParkableImageStats` 细粒度内存指标。
 
-#### 新增可安装生态包（`packages/`，均已登记 `packages/registry.json`）
+#### 极简独立可安装生态包（`packages/`，均已登记 `packages/registry.json`）
 - `taffy`（别名 `@cap/taffy`，`packages/taffy/`）：纯 CP CSS Flexbox + Grid + Block 布局引擎（9-slot 缓存、margin-collapse/BFC/legacy `text_align`、多行基线与 `aspect_ratio` 回溯、`grid-template-areas`/命名线/`repeat(auto-fill/auto-fit)`/`minmax`/`fr` 冻结，71 组像素级对拍全绿）。
-- `html2md`（别名 `@cap/html2md`，`packages/html2md/`）：HTML/DOM 转 LLM 友好 Markdown（可见性/噪声过滤、复杂表格安全 HTML 回退、RFC 3986 相对 URL/锚点规范化与重复链接合并、MathML 矩阵/KaTeX/MathJax、表单控件与 `srcset`/媒体抽取）。
-- `web-streams`（别名 `@cap/web-streams`，`packages/web-streams/`）：WHATWG Streams 标准实现（Default/BYOB Controller、`ArrayBufferView` detached 校验、`respondWithNewView`、`PullIntoDescriptor` 队列、`ReadableStream.from*`、`TeeCoordinator`、`AbortSignal`、`WritableStream` 四态、`pipeTo` 并发竞态与 `IdentityTransformStream`，36 组 WPT 边界测试全绿）。
-- `indexeddb`（别名 `@cap/indexeddb`，`packages/indexeddb/`）：基于 `cap:sqlite` 的 W3C IndexedDB 3.0 引擎（全套 `IDBError`、`openWithUpgrade` `versionchange`/`blocked`+SQLite `ROLLBACK`、`IDBKeyKind.Array` 保序编码、嵌套/复合 `keyPath`、持久化 `autoIncrement`、`multiEntry` 索引与 4 方向 `IDBCursor`）。
-- `urlpattern`（别名 `@cap/urlpattern`，`packages/urlpattern/`）：零分配 WHATWG `URLPattern` 路由匹配标准实现。
-- `http-cache`（别名 `@cap/http-cache`，`packages/http-cache/`）：RFC 9111 HTTP 缓存引擎（磁盘分片持久化索引与内存模式、多 Vary 变体匹配、Range 206/416/multipart、Cache-Control 全指令与启发式过期、304 条件请求与头合并、LRU 淘汰与 unsafe method 失效）。
-- `webdriver-bidi`（别名 `@cap/webdriver-bidi`，`packages/webdriver-bidi/`）：W3C WebDriver BiDi 协议层（20 项错误码、严格 JSON 编解码、`RemoteValue`/`LocalValue`、session/browsingContext/script/network/input/storage/log 全 7 域路由与多维度订阅分发）。
-- `webdriver-classic`（别名 `@cap/webdriver-classic`，`packages/webdriver-classic/`）：W3C WebDriver Classic 协议引擎（60+ REST 路由、Capabilities 协商、多源 Tick 同步 Actions 状态机与 28 项标准错误码）。
-- `structured-clone`（别名 `@cap/structured-clone`，`packages/structured-clone/`）：WHATWG 结构化克隆二进制编解码（全类型/9 种 TypedArray/DataView/循环与共享引用/Transferable/DataCloneError）。
-- `opfs`（别名 `@cap/opfs`，`packages/opfs/`）：WHATWG Origin Private File System 沙盒文件系统（Origin 隔离/路径穿越拦截/`catalog.meta` 持久化与重启恢复/崩溃孤儿清理/原子 `move`/`moveTo`/跨句柄独占与共享锁/配额追踪）。
+- `webdriver`（别名 `@cap/webdriver`、`webdriver/bidi`、`webdriver/classic`，`packages/webdriver/`）：合并原 `lib/bidi` 客户端连接层、W3C WebDriver BiDi 协议 7 域路由/编解码/订阅分发与 W3C WebDriver Classic 60+ REST 路由/Capabilities 协商/多源 Tick Actions 状态机为统一单包（`lib/bidi/index.cp` 保留单行薄转发兼容 `cap:bidi` 与 `puppeteer`）。

@@ -19,7 +19,7 @@ import {
     structuredSerialize,
     structuredDeserialize,
     structuredClone,
-} from "../../packages/structured-clone/src/index.cp";
+} from "cap:web/clone";
 
 import {
     OpfsError,
@@ -35,7 +35,7 @@ import {
     validateName,
     sanitizeOriginKey,
     OpfsStorage,
-} from "../../packages/opfs/src/index.cp";
+} from "cap:web/opfs";
 
 fn strEq(a: []const u8, b: []const u8): bool {
     return std.mem.eql(u8, a, b);

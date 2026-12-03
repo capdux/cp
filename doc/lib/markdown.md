@@ -14,6 +14,7 @@
 | `lib/markdown/links.cp` | `// Reference-hardened against pulldown-cmark/pulldown-cmark (MIT)` | CommonMark §6.3–6.5 内联链接/图片/自动链接解析、`percentEncodeUrl`、安全 URL 过滤 `isSafeUrl` 与括号深度上限防护 |
 | `lib/markdown/refdefs.cp` | `// Source: Absorbed from /data/dev/bun/src/md/ref_defs.cp` | 链接引用定义解析、标签规范化（`normalizeLabel`/`labelsEqual`）与引用定义表 `RefDefTable` |
 | `lib/markdown/renderer.cp` | `// Reference-hardened against pulldown-cmark/pulldown-cmark (MIT)` | CommonMark 0.31.2 + GFM 线性时间解析与安全 HTML 渲染引擎、`cap:simd` / 16-lane SIMD 行内触发与 HTML 转义原语 |
+| `lib/markdown/html2md/` | `// Source: Absorbed from /data/dev/capsurf/_ref/moli/moli-html2md` | 高质量 HTML/DOM 到 LLM 友好 Markdown 反向转换引擎（`cap:markdown/html2md`，核心符号亦由 `cap:markdown` 透传） |
 
 ## 核心 API 摘要
 
@@ -46,3 +47,43 @@ fn example(): !void {
    - 对未闭合反引号采用 64-bit 长度未命中位图缓存（`no_close_tick_mask`），对未闭合 `[`、`*`、`_`、`~~`、`<` 采用单次未命中闩锁与线性扫描预算（`scan_budget`），确保 2,000+ 字符病理嵌套在毫秒级线性完成。
 3. **安全 URL 过滤与 HTML 转义 (`links.cp` / `renderer.cp`)**：
    - `isSafeUrl` 自动剥离混淆空白与控制字符，大小写不敏感拦截 `javascript:`、`vbscript:`、`data:text/html`、`data:application/xhtml`；`escapeHtmlSimd` 使用 `Simd.indexOfAny4('<', '>', '&', '"')` 批量安全转义。
+
+---
+
+## HTML 到 Markdown 转换子模块 (`cap:markdown/html2md`)
+
+`lib/markdown/html2md/` 提供面向 LLM / RAG 与内容抽取场景的高质量 HTML/DOM → Markdown 转换引擎，可通过 `import { ... } from "cap:markdown/html2md"` 导入全量 API，也可直接通过 `import { Html2MdOptions, htmlToMarkdown, htmlToMarkdownDefault } from "cap:markdown"` 使用核心符号。
+
+### 子模块文件结构
+
+| 文件 | 职责 |
+| :--- | :--- |
+| `lib/markdown/html2md/index.cp` | `cap:markdown/html2md` 统一出口 |
+| `lib/markdown/html2md/converter.cp` | 主转换流水线：`Html2MdOptions`、`htmlToMarkdown`、`htmlToMarkdownDefault` |
+| `lib/markdown/html2md/dom.cp` | 轻量 HTML/DOM 树解析与实体解码：`DomTree`、`DomNode`、`NodeKind`、`decodeHtmlEntities` |
+| `lib/markdown/html2md/visibility.cp` | 可见性与噪声节点过滤（`<script>`/`<style>`/`hidden`/`aria-hidden`/`display:none`/`visibility:hidden`）：`isHiddenByStyle`、`resolveUrl` |
+| `lib/markdown/html2md/anchors.cp` | 相对 URL 规范化、链接标签折叠与相邻重复链接合并：`resolveUrlNormalized`、`normalizeUrlPath`、`collapseLinkLabel`、`mergeAdjacentDuplicateLinks` |
+| `lib/markdown/html2md/table.cp` | GFM 表格对齐与转换：`TableAlign`（仅在 `cap:markdown/html2md` 导出以避免与 `cap:markdown` 的 `line.cp` 冲突） |
+| `lib/markdown/html2md/html_fallback.cp` | 复杂表格（`colspan`/`rowspan`、嵌套表、块级单元格）安全 HTML 回退：`needsTableHtmlFallback`、`renderTableHtmlFallback`、`hasCellSpan` |
+| `lib/markdown/html2md/media.cp` | 媒体与懒加载提取（`srcset` 最佳分辨率、`data-src`、占位图过滤）：`selectBestSrcsetUrl`、`extractImgSrc`、`isPlaceholderImageUrl` |
+| `lib/markdown/html2md/mathml.cp` | MathML / KaTeX / MathJax 到 LaTeX 转换：`renderMathMlToLatex`、`isMathTexScript`、`isMathContainer` |
+| `lib/markdown/html2md/form.cp` | 表单控件文本化渲染：`renderInputControl`、`renderSelectControl`、`renderTextareaControl`、`renderButtonControl`、`renderMeterOrProgress` |
+
+### 使用示例
+
+```cp
+const std = @import("std");
+import { Html2MdOptions, htmlToMarkdown, htmlToMarkdownDefault } from "cap:markdown/html2md";
+// 也可直接从 "cap:markdown" 导入: import { htmlToMarkdownDefault } from "cap:markdown";
+
+fn example(): !void {
+    const alloc = std.heap.page_allocator;
+    const md = try htmlToMarkdownDefault(alloc, "<h1>Hello</h1><p><strong>CP</strong></p>");
+    defer alloc.free(md);
+
+    const md2 = try htmlToMarkdown(alloc, "<a href=\"/docs\">Docs</a>", Html2MdOptions{
+        base_url: "https://example.com",
+    });
+    defer alloc.free(md2);
+}
+```
