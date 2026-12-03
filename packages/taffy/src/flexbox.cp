@@ -16,6 +16,7 @@ import {
 } from "./geometry.cp";
 import {
     Display,
+    Direction,
     BoxSizing,
     Position,
     FlexDirection,
@@ -127,7 +128,8 @@ pub fn computeFlexboxLayout(
 ): LayoutOutput {
     const style = store.getStyle(node_id);
     const is_row = style.flex_direction.isRow();
-    const is_reverse = style.flex_direction.isReverse();
+    const is_main_rtl = is_row && (style.direction == .Rtl);
+    const is_reverse = if (is_main_rtl) (!style.flex_direction.isReverse()) else style.flex_direction.isReverse();
     const is_wrap = style.flex_wrap != .NoWrap;
     const is_wrap_reverse = style.flex_wrap == .WrapReverse;
 
@@ -844,34 +846,73 @@ pub fn computeFlexboxLayout(
         let extra_main_gap: f32 = 0.0;
 
         if (auto_main_margin_count == 0) {
-            if (free_main > 0.0) {
-                switch (jc) {
-                    .End, .FlexEnd => main_cursor = free_main,
-                    .Center => main_cursor = free_main * 0.5,
-                    .SpaceBetween => {
-                        if (n > 1) {
-                            const n_sb: usize = n - 1;
-                            extra_main_gap = free_main / (n_sb as f32);
+            if (!is_main_rtl) {
+                if (free_main > 0.0) {
+                    switch (jc) {
+                        .End, .FlexEnd => main_cursor = free_main,
+                        .Center => main_cursor = free_main * 0.5,
+                        .SpaceBetween => {
+                            if (n > 1) {
+                                const n_sb: usize = n - 1;
+                                extra_main_gap = free_main / (n_sb as f32);
+                            }
                         }
+                        .SpaceAround => {
+                            const step = free_main / (n as f32);
+                            main_cursor = step * 0.5;
+                            extra_main_gap = step;
+                        }
+                        .SpaceEvenly => {
+                            const n_se: usize = n + 1;
+                            const step = free_main / (n_se as f32);
+                            main_cursor = step;
+                            extra_main_gap = step;
+                        }
+                        else => {}
                     }
-                    .SpaceAround => {
-                        const step = free_main / (n as f32);
-                        main_cursor = step * 0.5;
-                        extra_main_gap = step;
+                } else if (free_main < 0.0) {
+                    switch (jc) {
+                        .End, .FlexEnd => main_cursor = free_main,
+                        .Center => main_cursor = free_main * 0.5,
+                        else => {}
                     }
-                    .SpaceEvenly => {
-                        const n_se: usize = n + 1;
-                        const step = free_main / (n_se as f32);
-                        main_cursor = step;
-                        extra_main_gap = step;
-                    }
-                    else => {}
                 }
-            } else if (free_main < 0.0) {
-                switch (jc) {
-                    .End, .FlexEnd => main_cursor = free_main,
-                    .Center => main_cursor = free_main * 0.5,
-                    else => {}
+            } else {
+                if (free_main > 0.0) {
+                    switch (jc) {
+                        .Start => main_cursor = free_main,
+                        .End => main_cursor = 0.0,
+                        .FlexStart => main_cursor = if (is_reverse) free_main else 0.0,
+                        .FlexEnd => main_cursor = if (is_reverse) 0.0 else free_main,
+                        .Center => main_cursor = free_main * 0.5,
+                        .SpaceBetween => {
+                            if (n > 1) {
+                                const n_sb: usize = n - 1;
+                                extra_main_gap = free_main / (n_sb as f32);
+                            }
+                        }
+                        .SpaceAround => {
+                            const step = free_main / (n as f32);
+                            main_cursor = step * 0.5;
+                            extra_main_gap = step;
+                        }
+                        .SpaceEvenly => {
+                            const n_se: usize = n + 1;
+                            const step = free_main / (n_se as f32);
+                            main_cursor = step;
+                            extra_main_gap = step;
+                        }
+                        else => {}
+                    }
+                } else if (free_main < 0.0) {
+                    switch (jc) {
+                        .Start => main_cursor = free_main,
+                        .End => main_cursor = 0.0,
+                        .FlexStart => main_cursor = if (is_reverse) free_main else 0.0,
+                        .FlexEnd => main_cursor = if (is_reverse) 0.0 else free_main,
+                        .Center => main_cursor = free_main * 0.5,
+                        else => {}
+                    }
                 }
             }
         }

@@ -185,3 +185,15 @@ pub fn demoRaster2d()! {
 - [vrml.md](gfx/vrml.md)
 - [woff2.md](gfx/woff2.md)
 - [x3d.md](gfx/x3d.md)
+
+
+### 十四、RGBA Blit 合成与扩展矢量路径（2026-12-03 增量同步）
+- **`Canvas2D` 图像块合成**（`lib/gfx/raster2d.cp`）：
+  - `blitRgba(dst_x, dst_y, src_pixels, src_w, src_h)`：1:1 Alpha 预乘/混合模式贴图；
+  - `blitScaledRgba(dst_x, dst_y, dst_w, dst_h, src_pixels, src_w, src_h)`：缩放贴图合成；
+  - `blitSubScaledRgba(dst_x, dst_y, dst_w, dst_h, src_pixels, src_w, src_h, src_x, src_y, sub_w, sub_h)`：精灵图/子矩形裁切缩放合成。
+- **`Path2D` 扩展与画刷遮罩**（`lib/gfx/raster2d_adv.cp`）：
+  - `Path2D.roundedRect4(x, y, w, h, tl, tr, br, bl)`：四角独立半径圆角矩形路径；
+  - `Path2D.ellipse(cx, cy, rx, ry)`：椭圆闭合路径；
+  - `Path2D.parseSvgPath(alloc, d, offset_x, offset_y, scale_x, scale_y)`：解析 SVG `d` 路径指令（`M/m/L/l/H/h/V/v/Q/q/C/c/A/a/Z/z`）；
+  - `blitAlphaMaskWithBrush(canvas, dst_x, dst_y, mask_w, mask_h, mask, brush)`：以单通道 Alpha 遮罩驱动任意渐变/纯色画刷合成。

@@ -1,6 +1,6 @@
 # CP 可安装包完整参考手册 (`cp_pkg_ref.md`)
 
-> 更新日期：2026-12-03 | 收录可安装包：**908** 个（本地 `packages/` 实装：**908** 个，含 `registry.json` 总映射 **1275** 条，其中内置 `cap:*` 标准库映射 233 条请查阅 `cp_lib_ref.md` / `cp_agent_lib_ref.md`）
+> 更新日期：2026-12-03 | 收录可安装包：**909** 个（本地 `packages/` 实装：**909** 个，含 `registry.json` 总映射 **1276** 条，其中内置 `cap:*` 标准库映射 233 条请查阅 `cp_lib_ref.md` / `cp_agent_lib_ref.md`）
 >
 > 本文档由 `python3 scripts/gen_pkg_ref.py` 自动生成，面向人类程序员提供完整分类检索；AI Agent 请直接阅读极简版 `cp_agent_pkg_ref.md`（< 45KB 单次可读）。
 
@@ -34,7 +34,7 @@ cap from -rs ./my-rs-project
 3. [Crypto, Hashing & Security（密码学 / 哈希 / JWT / 签名 / 安全编码）](#3-crypto-hashing-security) — **169** 个包
 4. [Web, HTTP, URL & Network（Web / HTTP / URL / DNS / 网络协议与云服务）](#4-web-http-url-network) — **177** 个包
 5. [JSON, YAML, XML, TOML & Parsers（JSON / YAML / XML / TOML / CSV / 语法解析）](#5-json-yaml-xml-toml-parsers) — **150** 个包
-6. [Compression, Archive & Binary Encoding（压缩 / 归档 / 二进制编解码）](#6-compression-archive-binary-encoding) — **61** 个包
+6. [Compression, Archive & Binary Encoding（压缩 / 归档 / 二进制编解码）](#6-compression-archive-binary-encoding) — **62** 个包
 7. [CLI, Terminal, TUI & Logging（命令行 / 终端样式 / TUI / 日志）](#7-cli-terminal-tui-logging) — **72** 个包
 8. [Date, Time & Scheduling（日期时间 / 时区 / 定时与 Cron 调度）](#8-date-time-scheduling) — **26** 个包
 9. [Async, Concurrency & Data Structures（异步调度 / 并发原语 / 缓存与数据结构）](#9-async-concurrency-data-structures) — **94** 个包
@@ -617,7 +617,7 @@ cap from -rs ./my-rs-project
 
 ## 6. Compression, Archive & Binary Encoding
 
-> 压缩 / 归档 / 二进制编解码（共 61 个包）
+> 压缩 / 归档 / 二进制编解码（共 62 个包）
 
 | 包名 (`cap add`) | 来源生态 | 别名 | 简介 | 核心导出符号 |
 | :--- | :--- | :--- | :--- | :--- |
@@ -657,6 +657,7 @@ cap from -rs ./my-rs-project
 | `normpath` | crates.io:normpath | - | - | `npIsAsciiAlpha`, `npToUpper`, `npIsWinSep`, `npWriteByte`, `npWriteSlice` |
 | `numeral` | npm:numeral, npm:filesize | `millify`, `num-format`, `number-to-words`, `pretty-bytes` | Zero-allocation human-readable number formatting (grouped thousands, EN/ZH compact suffix… | `appendByte`, `absU64`, `formatGrouped`, `writeCompactScaled`, `formatCompactEn` |
 | `pad` | npm:pad, crates.io:pad | `left-pad`, `pad-left` | Zero-allocation UTF-8 codepoint-aware string padding (padStart, padEnd, padCenter) and re… | `countChars`, `copyBytes`, `fillByte`, `padStart`, `padEnd` |
+| `parley` | crates.io:parley | `@cap/parley`, `fontique` | Pure CP rich-text inline layout engine with lightweight font discovery and fallback chain… | - |
 | `polyline` | crates.io:polyline | `@mapbox/polyline` | Zero-heap Google Encoded Polyline (precision 5/6) GPS coordinate encoder and decoder | `LatLng`, `precisionScale`, `roundToI64`, `encodeSigned`, `decodeSigned` |
 | `postcard` | crates.io:postcard | - | Zero-heap compact binary wire protocol codecs (Varint, ZigZag, and COBS framing) | `VarintU64Res`, `VarintI64Res`, `pcrdU64Max`, `encodeVarintU64`, `decodeVarintU64` |
 | `pretty-bytes` | npm:pretty-bytes | `filesize` | Pure CP zero-allocation human-readable byte and bit size formatter supporting SI/IEC, bit… | `PrettyBytesOpts`, `defaults`, `pbUnitStr`, `pbAppendStr`, `pbAppendByte` |

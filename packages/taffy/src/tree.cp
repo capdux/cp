@@ -18,6 +18,7 @@ import {
 import { computeBlockLayout } from "./block.cp";
 import { computeFlexboxLayout } from "./flexbox.cp";
 import { computeGridLayout } from "./grid.cp";
+import { computeTableLayout } from "./table.cp";
 
 fn dispatchComputeNode(store: *TaffyStore, node_id: NodeId, input: LayoutInput): LayoutOutput {
     const idx = node_id as usize;
@@ -42,9 +43,16 @@ fn dispatchComputeNode(store: *TaffyStore, node_id: NodeId, input: LayoutInput):
         out = computeLeafLayout(store, node_id, input);
     } else {
         switch (style.display) {
-            .Block => out = computeBlockLayout(store, node_id, input, dispatchComputeNode),
+            .Block,
+            .TableRow,
+            .TableRowGroup,
+            .TableHeaderGroup,
+            .TableFooterGroup,
+            .TableCell,
+            .TableCaption => out = computeBlockLayout(store, node_id, input, dispatchComputeNode),
             .Flex => out = computeFlexboxLayout(store, node_id, input, dispatchComputeNode),
             .Grid => out = computeGridLayout(store, node_id, input, dispatchComputeNode),
+            .Table => out = computeTableLayout(store, node_id, input, dispatchComputeNode),
             .None => out = LayoutOutput.zero(),
         }
     }

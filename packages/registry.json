@@ -18976,6 +18976,19 @@
         "@cap/opfs"
       ],
       "absorbed_at": "2026-12-03"
+    },
+    {
+      "source_registry": "crates.io",
+      "source_name": "parley",
+      "source_repo": "https://github.com/linebender/parley",
+      "license": "MIT",
+      "cp_target": "parley",
+      "kind": "package",
+      "aliases": [
+        "@cap/parley",
+        "fontique"
+      ],
+      "absorbed_at": "2026-12-03"
     }
   ]
 }

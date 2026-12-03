@@ -8,4 +8,5 @@ export * from "./store.cp";
 export * from "./block.cp";
 export * from "./flexbox.cp";
 export * from "./grid.cp";
+export * from "./table.cp";
 export * from "./tree.cp";

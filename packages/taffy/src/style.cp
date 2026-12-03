@@ -30,6 +30,28 @@ pub enum Display {
     Flex,
     Grid,
     None,
+    Table,
+    TableRow,
+    TableCell,
+    TableRowGroup,
+    TableHeaderGroup,
+    TableFooterGroup,
+    TableCaption,
+}
+
+pub enum Direction {
+    Ltr,
+    Rtl,
+}
+
+pub enum TableLayout {
+    Auto,
+    Fixed,
+}
+
+pub enum BorderCollapse {
+    Separate,
+    Collapse,
 }
 
 pub enum BoxSizing {
@@ -593,6 +615,15 @@ pub struct Style {
         start: GridPlacement.auto(),
         end: GridPlacement.auto(),
     };
+
+    // Direction & CSS Table properties
+    direction: Direction = .Ltr;
+    table_layout: TableLayout = .Auto;
+    border_collapse: BorderCollapse = .Separate;
+    border_spacing_h: f32 = 0.0;
+    border_spacing_v: f32 = 0.0;
+    colspan: u16 = 1;
+    rowspan: u16 = 1;
 
     static fn default(): Style {
         return Style{};

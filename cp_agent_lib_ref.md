@@ -1,7 +1,7 @@
 # CP 智能体标准库与生态极简速查手册 (`cp_agent_lib_ref.md`)
 
 > **更新日期**：2026-12-03 | **自动生成**：`python3 scripts/gen_agent_lib_ref.py`
-> **覆盖规模**：内置标准库 **211 通道**（`cap:*`）+ 官方 Web 插件 **34 包**（`@web/*`）+ 官方纯 CP/原生包 **875 包**（`@cap/*`）+ 上游映射 **1275 条**（npm 680 / crates.io 595）。
+> **覆盖规模**：内置标准库 **211 通道**（`cap:*`）+ 官方 Web 插件 **34 包**（`@web/*`）+ 官方纯 CP/原生包 **876 包**（`@cap/*`）+ 上游映射 **1276 条**（npm 680 / crates.io 596）。
 > **AGY 查库铁律（极省 Token）**：
 > 1. **写代码前先查本文件**：优先用内置 `cap:*`（零安装），其次 `import ... from "@cap/<name>"`，**严禁重复造轮子**；
 > 2. **查精确签名不读全量源码**：内置库看 `doc/lib/<mod>.md` 或 `lib/<mod>/index.cp`；`@cap/*` 直接读 **`packages/@cap/<name>/src/index.d.cp`**（极短类型声明）；
@@ -235,15 +235,15 @@
 
 共 **34 个**（位于 `packages/@web/*`，`cap add @web/<name>`）：`官方插件包` · ``@web/cors`` · ``@web/security`` · ``@web/jwt`` · ``@web/ratelimit`` · ``@web/logger`` · ``@web/static`` · ``@web/swagger`` · ``@web/multipart`` · ``@web/compress`` · ``@web/cache`` · ``@web/sensible`` · ``@web/pressure`` · ``@web/basic-auth`` · ``@web/sse`` · ``@web/session`` · ``@web/proxy`` · ``@web/cron`` · ``@web/env`` · ``@web/i18n`` · ``@web/oauth2`` · ``@web/graphql`` · ``@web/mcp`` · ``@web/redis`` · ``@web/db`` · ``@web/s3`` · ``@web/rbac`` · ``@web/flags`` · ``@web/webhook`` · ``@web/circuit-breaker`` · ``@web/audit`` · ``@web/html`` · ``@web/trpc`` · ``@web/a2a``
 
-## 四、 生态包分类索引（裸包名 + 原生 C/C++ `@cap/*`，共 875 包）
+## 四、 生态包分类索引（裸包名 + 原生 C/C++ `@cap/*`，共 876 包）
 
 > 导入方式：纯 CP 生态包使用原裸包名 `import { ... } from "<name>";`（精确导出查 `cap brief <name>` 或 `packages/<name>/src/index.d.cp`；原生 C/C++ 包使用 `@cap/<name>`；映射注册表见 `packages/registry.json`）。
 
 ### 密码学 / 哈希 / 安全 (118)
 @paralleldrive/cuid2, @sapphire/snowflake, @sindresorhus/fnv1a, accept-header, adler2, aes, aes-gcm, base64ct, base64url, blake2, bs58, cache-control-parser, chacha20, chacha20poly1305, commander, const-oid, content-security-policy-builder, crc16, crc32c, crc32fast, crc64fast, crc8, crockford-base32, crypto-bigint, d3-shape, der, deranged, ecdsa, ecdsa-sig-formatter, ed25519, escape-html, fastrand, file-entry-cache, fletcher, fnv, futoin-hkdf, he, heck, helmet, hex, hex-rgb, hexdump-nodejs, hi-base32, hkdf, hmac, http-digest-client, http-range-header, json-schema-traverse, jwt-decode, ksuid, lru-cache, micromark-util-sanitize-uri, miniz_oxide, morse-decoder, murmur3, mustache, nanoid, nohash-hasher, nth-check, oid-registry, on-finished, oorandom, ordered-float, ordered-multimap, parse-link-header, password-hash, pathe, pbkdf2, pcg-random, pem, pem-rfc7468, properties-reader, pure-rand, rand_chacha, rand_distr, rand_hc, rand_pcg, rand_xorshift, rand_xoshiro, ripemd, rot13-cipher, rustc-hash, rustls-pemfile, schema-utils, seahash, sha1, sha2, sharded-slab, shebang-command, shebang-regex, shell-escape, shell-quote, shellexpand, short-uuid, sieve-cache, simd-adler32, siphash, siphasher, sketches-ddsketch, snowflake, spdx, spdx-expression-parse, string_decoder, subtle, tdigest, tiny-keccak, toidentifier, totp-rs, twox-hash, type-check, ulid, unicode-xid, universal-hash, uuidv7, wasm-encoder, zbase32, zeroize, zod-to-json-schema
 
-### 压缩 / 归档 / 编解码 (37)
-astar, base16ct, base36, base62, bincode, bitstream-io, bitvec, bytemuck, bytes, bytesize, chardet, data-encoding, encodeurl, flate2, google-protobuf, html-encoding-sniffer, iconv-lite, leb128, lz4_flex, morton-encoding, mqttbytes, percent-encoding, postcard, pretty-bytes, punycode, rle-decode-fast, simdutf8, tar, target-lexicon, unsigned-varint, urlencoding, utf16, utf16_iter, utf8parse, zerocopy, zip, zstd
+### 压缩 / 归档 / 编解码 (38)
+astar, base16ct, base36, base62, bincode, bitstream-io, bitvec, bytemuck, bytes, bytesize, chardet, data-encoding, encodeurl, flate2, google-protobuf, html-encoding-sniffer, iconv-lite, leb128, lz4_flex, morton-encoding, mqttbytes, parley, percent-encoding, postcard, pretty-bytes, punycode, rle-decode-fast, simdutf8, tar, target-lexicon, unsigned-varint, urlencoding, utf16, utf16_iter, utf8parse, zerocopy, zip, zstd
 
 ### 网络 / HTTP / URL / DNS / 协议 (100)
 @aws-sdk/util-arn-parser, accept-language-parser, accepts, amazon-s3-uri, amqplib, bimap, bowser, browserslist, busboy, cidr-tools, content-disposition, content-type, cookie, cookie-parser, cookie-signature, cors, cssesc, data-uri-to-buffer, dns-packet, dompurify, etag, fast-uri, finalhandler, formidable, forwarded, fresh, geo-uri, git-url-parse, graphql, hosted-git-info, http, http-content-range, http-errors, http-status-codes, httpdate, https-proxy-agent, humanize-url, ipaddr.js, ipnet, macaddr, magnet-url, matrixmultiply, media-typer, mediatype, merge-descriptors, mime-types, mime_guess, minipass, mongodb-connection-string-url, multer, multimap, multipart, mysql2, negotiator, normalize-url, packageurl-js, parseurl, pg-connection-string, prepend-http, proxy-addr, proxy-from-env, proxy-protocol-js, publicsuffix, qs, querystring, querystringify, range-parser, raw-body, redis, robots-parser, rss, rustls-pki-types, rustls-webpki, send, serde_qs, serialize-javascript, serve-static, set-cookie-parser, sitemap, skiplist, sql-formatter, sqlstring, ssh-key, standardwebhooks, statuses, strip-ansi, strip-bom, strip-final-newline, strip-indent, strip-json-comments, tough-cookie, tower-http, ua-parser-js, unicode-script, url, url-join, url-template, vary, whatwg-mimetype, ws

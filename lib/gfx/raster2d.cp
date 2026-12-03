@@ -749,6 +749,151 @@ pub struct Canvas2D {
             }
         }
     }
+
+    /// Blits a tightly packed RGBA8 image at `(dst_x, dst_y)` through `blendPixel`,
+    /// automatically respecting active `clip` and `blend_mode`.
+    pub fn blitRgba(*_, dst_x: i32, dst_y: i32, src_pixels: []const u8, src_w: u32, src_h: u32) {
+        if (src_w == 0 || src_h == 0) return;
+        const clip_x0 = _.clip.x;
+        const clip_y0 = _.clip.y;
+        const clip_x1 = _.clip.x + _.clip.w;
+        const clip_y1 = _.clip.y + _.clip.h;
+        if (clip_x0 >= clip_x1 || clip_y0 >= clip_y1) return;
+
+        let sy: u32 = 0;
+        while (sy < src_h) : (sy += 1) {
+            const py = dst_y + (sy as i32);
+            if (py < clip_y0 || py >= clip_y1) continue;
+            let sx: u32 = 0;
+            while (sx < src_w) : (sx += 1) {
+                const px = dst_x + (sx as i32);
+                if (px < clip_x0 || px >= clip_x1) continue;
+                const s_idx = ((sy as usize) * (src_w as usize) + (sx as usize)) * 4;
+                if (s_idx + 3 >= src_pixels.len) break;
+                const a = src_pixels[s_idx + 3];
+                if (a == 0) continue;
+                _.blendPixel(
+                    px,
+                    py,
+                    ColorRgba{
+                        r: src_pixels[s_idx],
+                        g: src_pixels[s_idx + 1],
+                        b: src_pixels[s_idx + 2],
+                        a: a,
+                    },
+                    1.0,
+                );
+            }
+        }
+    }
+
+    /// Nearest-neighbor scaled RGBA8 blit into `(dst_x, dst_y, dst_w, dst_h)` through `blendPixel`,
+    /// automatically respecting active `clip` and `blend_mode`.
+    pub fn blitScaledRgba(*_, dst_x: i32, dst_y: i32, dst_w: u32, dst_h: u32, src_pixels: []const u8, src_w: u32, src_h: u32) {
+        if (dst_w == 0 || dst_h == 0 || src_w == 0 || src_h == 0) return;
+        if (dst_w == src_w && dst_h == src_h) {
+            _.blitRgba(dst_x, dst_y, src_pixels, src_w, src_h);
+            return;
+        }
+        const clip_x0 = _.clip.x;
+        const clip_y0 = _.clip.y;
+        const clip_x1 = _.clip.x + _.clip.w;
+        const clip_y1 = _.clip.y + _.clip.h;
+        if (clip_x0 >= clip_x1 || clip_y0 >= clip_y1) return;
+
+        let dy: u32 = 0;
+        while (dy < dst_h) : (dy += 1) {
+            const py = dst_y + (dy as i32);
+            if (py < clip_y0 || py >= clip_y1) continue;
+            const sy = (((dy as u64) * (src_h as u64)) / (dst_h as u64)) as u32;
+            let dx: u32 = 0;
+            while (dx < dst_w) : (dx += 1) {
+                const px = dst_x + (dx as i32);
+                if (px < clip_x0 || px >= clip_x1) continue;
+                const sx = (((dx as u64) * (src_w as u64)) / (dst_w as u64)) as u32;
+                const s_idx = ((sy as usize) * (src_w as usize) + (sx as usize)) * 4;
+                if (s_idx + 3 >= src_pixels.len) break;
+                const a = src_pixels[s_idx + 3];
+                if (a == 0) continue;
+                _.blendPixel(
+                    px,
+                    py,
+                    ColorRgba{
+                        r: src_pixels[s_idx],
+                        g: src_pixels[s_idx + 1],
+                        b: src_pixels[s_idx + 2],
+                        a: a,
+                    },
+                    1.0,
+                );
+            }
+        }
+    }
+
+    /// Blits a sub-rectangle `[sx0, sx1) x [sy0, sy1)` of an RGBA8 image scaled into
+    /// `(dst_x, dst_y, dst_w, dst_h)` through `blendPixel`, respecting active `clip` and `blend_mode`.
+    pub fn blitSubScaledRgba(
+        *_,
+        dst_x: i32,
+        dst_y: i32,
+        dst_w: u32,
+        dst_h: u32,
+        src_pixels: []const u8,
+        src_w: u32,
+        src_h: u32,
+        sx0: f64,
+        sy0: f64,
+        sx1: f64,
+        sy1: f64,
+    ) {
+        const view_w = sx1 - sx0;
+        const view_h = sy1 - sy0;
+        if (dst_w == 0 || dst_h == 0 || src_w == 0 || src_h == 0 || view_w <= 0.0 || view_h <= 0.0) return;
+        const clip_x0 = _.clip.x;
+        const clip_y0 = _.clip.y;
+        const clip_x1 = _.clip.x + _.clip.w;
+        const clip_y1 = _.clip.y + _.clip.h;
+        if (clip_x0 >= clip_x1 || clip_y0 >= clip_y1) return;
+
+        const dst_wf = dst_w as f64;
+        const dst_hf = dst_h as f64;
+        const src_wi = src_w as i32;
+        const src_hi = src_h as i32;
+
+        let dy: u32 = 0;
+        while (dy < dst_h) : (dy += 1) {
+            const py = dst_y + (dy as i32);
+            if (py < clip_y0 || py >= clip_y1) continue;
+            const sy_f = sy0 + (((dy as f64) + 0.5) * view_h) / dst_hf;
+            const sy_i = floorI32(sy_f);
+            if (sy_i < 0 || sy_i >= src_hi) continue;
+            const sy = sy_i as u32;
+            let dx: u32 = 0;
+            while (dx < dst_w) : (dx += 1) {
+                const px = dst_x + (dx as i32);
+                if (px < clip_x0 || px >= clip_x1) continue;
+                const sx_f = sx0 + (((dx as f64) + 0.5) * view_w) / dst_wf;
+                const sx_i = floorI32(sx_f);
+                if (sx_i < 0 || sx_i >= src_wi) continue;
+                const sx = sx_i as u32;
+                const s_idx = ((sy as usize) * (src_w as usize) + (sx as usize)) * 4;
+                if (s_idx + 3 >= src_pixels.len) break;
+                const a = src_pixels[s_idx + 3];
+                if (a == 0) continue;
+                _.blendPixel(
+                    px,
+                    py,
+                    ColorRgba{
+                        r: src_pixels[s_idx],
+                        g: src_pixels[s_idx + 1],
+                        b: src_pixels[s_idx + 2],
+                        a: a,
+                    },
+                    1.0,
+                );
+            }
+        }
+    }
 }
 
 // ============================================================================

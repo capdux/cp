@@ -1,0 +1,22 @@
+{
+  "name": "parley",
+  "ver": "0.1.0",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "description": "Pure CP rich-text inline layout engine with lightweight font discovery and fallback chains (aligned with parley 0.11.0 + fontique).",
+  "keywords": [
+    "parley",
+    "fontique",
+    "text-layout",
+    "bidi",
+    "line-breaking",
+    "typography"
+  ],
+  "source": {
+    "registry": "crates.io",
+    "name": "parley",
+    "version": "0.11.0",
+    "repo": "https://github.com/linebender/parley",
+    "license": "MIT"
+  }
+}

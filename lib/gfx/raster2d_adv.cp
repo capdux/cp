@@ -310,6 +310,92 @@ pub fn fillRectWithBrush(canvas: *Canvas2D, x: f64, y: f64, w: f64, h: f64, brus
     }
 }
 
+/// Blits an 8-bit grayscale coverage mask onto `canvas`, sampling per-pixel color from `brush`
+/// (supports solid colors and linear/radial/conic gradients, e.g. for gradient text rendering).
+pub fn blitAlphaMaskWithBrush(
+    canvas: *Canvas2D,
+    dst_x: i32,
+    dst_y: i32,
+    mask_w: u32,
+    mask_h: u32,
+    mask: []const u8,
+    brush: *const Brush,
+) {
+    if (mask_w == 0 || mask_h == 0) return;
+    const needed = (@as(usize, mask_w)) * (@as(usize, mask_h));
+    if (mask.len < needed) return;
+
+    const clip_x0 = canvas.clip.x;
+    const clip_y0 = canvas.clip.y;
+    const clip_x1 = canvas.clip.x + canvas.clip.w;
+    const clip_y1 = canvas.clip.y + canvas.clip.h;
+    if (clip_x0 >= clip_x1 || clip_y0 >= clip_y1) return;
+
+    let my: u32 = 0;
+    while (my < mask_h) : (my += 1) {
+        const py = dst_y + (my as i32);
+        if (py < clip_y0 || py >= clip_y1) continue;
+        const fy = (py as f64) + 0.5;
+        const row_off = (my as usize) * (mask_w as usize);
+        let mx: u32 = 0;
+        while (mx < mask_w) : (mx += 1) {
+            const alpha = mask[row_off + (mx as usize)];
+            if (alpha == 0) continue;
+            const px = dst_x + (mx as i32);
+            if (px < clip_x0 || px >= clip_x1) continue;
+            const col = brush.sample((px as f64) + 0.5, fy);
+            if (col.a > 0) {
+                canvas.blendPixel(px, py, col, (alpha as f64) / 255.0);
+            }
+        }
+    }
+}
+
+struct SvgNumResult {
+    val: f64 = 0.0,
+    next_pos: usize = 0,
+    ok: bool = false,
+}
+
+fn advParseSvgNumber(d: []const u8, start_pos: usize): SvgNumResult {
+    let i = start_pos;
+    while (i < d.len && (d[i] == ' ' || d[i] == '\t' || d[i] == '\r' || d[i] == '\n' || d[i] == ',')) : (i += 1) {}
+    if (i >= d.len) {
+        return SvgNumResult{ val: 0.0, next_pos: i, ok: false };
+    }
+    const start = i;
+    if (d[i] == '+' || d[i] == '-') i += 1;
+    let has_digit = false;
+    while (i < d.len && d[i] >= '0' && d[i] <= '9') : (i += 1) {
+        has_digit = true;
+    }
+    if (i < d.len && d[i] == '.') {
+        i += 1;
+        while (i < d.len && d[i] >= '0' && d[i] <= '9') : (i += 1) {
+            has_digit = true;
+        }
+    }
+    if (!has_digit) {
+        return SvgNumResult{ val: 0.0, next_pos: start, ok: false };
+    }
+    if (i < d.len && (d[i] == 'e' || d[i] == 'E')) {
+        const exp_start = i;
+        i += 1;
+        if (i < d.len && (d[i] == '+' || d[i] == '-')) i += 1;
+        let has_exp_digit = false;
+        while (i < d.len && d[i] >= '0' && d[i] <= '9') : (i += 1) {
+            has_exp_digit = true;
+        }
+        if (!has_exp_digit) {
+            i = exp_start;
+        }
+    }
+    const parsed = std.fmt.parseFloat(f64, d[start..i]) catch {
+        return SvgNumResult{ val: 0.0, next_pos: start, ok: false };
+    };
+    return SvgNumResult{ val: parsed, next_pos: i, ok: true };
+}
+
 // ============================================================================
 // 2. Vector Path2D & Adaptive Curve Flattening
 // ============================================================================
@@ -438,6 +524,272 @@ pub struct Path2D {
         _.lineTo(alloc, x, y + r)?;
         _.cubicTo(alloc, x, y + r - k, x + r - k, y, x + r, y)?;
         _.closePath(alloc)?;
+    }
+
+    /// Appends a clockwise rounded rectangle subpath with four independent corner radii.
+    /// Follows CSS Backgrounds & Borders Level 3 proportional corner scaling when
+    /// adjacent radii sum exceeds the corresponding edge length.
+    pub fn roundedRect4(
+        *_,
+        alloc: std.mem.Allocator,
+        x: f64,
+        y: f64,
+        w: f64,
+        h: f64,
+        r_tl: f64,
+        r_tr: f64,
+        r_br: f64,
+        r_bl: f64,
+    ): void ! RasterError {
+        if (w <= 0.0 || h <= 0.0) return;
+        let tl = advMax(0.0, r_tl);
+        let tr = advMax(0.0, r_tr);
+        let br = advMax(0.0, r_br);
+        let bl = advMax(0.0, r_bl);
+
+        let scale: f64 = 1.0;
+        if (tl + tr > 0.0) {
+            const f_top = w / (tl + tr);
+            if (f_top < scale) scale = f_top;
+        }
+        if (tr + br > 0.0) {
+            const f_right = h / (tr + br);
+            if (f_right < scale) scale = f_right;
+        }
+        if (br + bl > 0.0) {
+            const f_bottom = w / (br + bl);
+            if (f_bottom < scale) scale = f_bottom;
+        }
+        if (bl + tl > 0.0) {
+            const f_left = h / (bl + tl);
+            if (f_left < scale) scale = f_left;
+        }
+        tl *= scale;
+        tr *= scale;
+        br *= scale;
+        bl *= scale;
+
+        if (tl <= 1.0e-6 && tr <= 1.0e-6 && br <= 1.0e-6 && bl <= 1.0e-6) {
+            _.rect(alloc, x, y, w, h)?;
+            return;
+        }
+
+        const x1 = x + w;
+        const y1 = y + h;
+
+        _.moveTo(alloc, x + tl, y)?;
+        _.lineTo(alloc, x1 - tr, y)?;
+        if (tr > 1.0e-6) {
+            const k = tr * KAPPA;
+            _.cubicTo(alloc, x1 - tr + k, y, x1, y + tr - k, x1, y + tr)?;
+        }
+        _.lineTo(alloc, x1, y1 - br)?;
+        if (br > 1.0e-6) {
+            const k = br * KAPPA;
+            _.cubicTo(alloc, x1, y1 - br + k, x1 - br + k, y1, x1 - br, y1)?;
+        }
+        _.lineTo(alloc, x + bl, y1)?;
+        if (bl > 1.0e-6) {
+            const k = bl * KAPPA;
+            _.cubicTo(alloc, x + bl - k, y1, x, y1 - bl + k, x, y1 - bl)?;
+        }
+        _.lineTo(alloc, x, y + tl)?;
+        if (tl > 1.0e-6) {
+            const k = tl * KAPPA;
+            _.cubicTo(alloc, x, y + tl - k, x + tl - k, y, x + tl, y)?;
+        }
+        _.closePath(alloc)?;
+    }
+
+    /// Appends a clockwise axis-aligned ellipse centered at `(cx, cy)` with radii `(rx, ry)`.
+    pub fn ellipse(*_, alloc: std.mem.Allocator, cx: f64, cy: f64, rx: f64, ry: f64): void ! RasterError {
+        if (rx <= 0.0 || ry <= 0.0) return;
+        const kx = rx * KAPPA;
+        const ky = ry * KAPPA;
+        _.moveTo(alloc, cx + rx, cy)?;
+        _.cubicTo(alloc, cx + rx, cy + ky, cx + kx, cy + ry, cx, cy + ry)?;
+        _.cubicTo(alloc, cx - kx, cy + ry, cx - rx, cy + ky, cx - rx, cy)?;
+        _.cubicTo(alloc, cx - rx, cy - ky, cx - kx, cy - ry, cx, cy - ry)?;
+        _.cubicTo(alloc, cx + kx, cy - ry, cx + rx, cy - ky, cx + rx, cy)?;
+        _.closePath(alloc)?;
+    }
+
+    /// Parses an SVG path data string `d` (supporting `M/m`, `L/l`, `H/h`, `V/v`, `C/c`, `Q/q`, `Z/z`)
+    /// and appends the transformed commands `(offset_x + x * scale_x, offset_y + y * scale_y)`.
+    pub fn parseSvgPath(
+        *_,
+        alloc: std.mem.Allocator,
+        d: []const u8,
+        offset_x: f64,
+        offset_y: f64,
+        scale_x: f64,
+        scale_y: f64,
+    ): void ! RasterError {
+        if (d.len == 0) return;
+
+        let cur_x: f64 = 0.0;
+        let cur_y: f64 = 0.0;
+        let start_x: f64 = 0.0;
+        let start_y: f64 = 0.0;
+        let cmd: u8 = 0;
+        let pos: usize = 0;
+
+        while (pos < d.len) {
+            while (pos < d.len && (d[pos] == ' ' || d[pos] == '\t' || d[pos] == '\r' || d[pos] == '\n' || d[pos] == ',')) : (pos += 1) {}
+            if (pos >= d.len) break;
+
+            const ch = d[pos];
+            if ((ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z')) {
+                cmd = ch;
+                pos += 1;
+                if (cmd == 'Z' || cmd == 'z') {
+                    _.closePath(alloc)?;
+                    cur_x = start_x;
+                    cur_y = start_y;
+                    continue;
+                }
+            }
+            if (cmd == 0) break;
+
+            if (cmd == 'M' || cmd == 'm') {
+                const rx = advParseSvgNumber(d, pos);
+                if (!rx.ok) break;
+                pos = rx.next_pos;
+                const ry = advParseSvgNumber(d, pos);
+                if (!ry.ok) break;
+                pos = ry.next_pos;
+                if (cmd == 'M') {
+                    cur_x = rx.val;
+                    cur_y = ry.val;
+                    cmd = 'L';
+                } else {
+                    cur_x += rx.val;
+                    cur_y += ry.val;
+                    cmd = 'l';
+                }
+                start_x = cur_x;
+                start_y = cur_y;
+                _.moveTo(alloc, offset_x + cur_x * scale_x, offset_y + cur_y * scale_y)?;
+            } else if (cmd == 'L' || cmd == 'l') {
+                const rx = advParseSvgNumber(d, pos);
+                if (!rx.ok) break;
+                pos = rx.next_pos;
+                const ry = advParseSvgNumber(d, pos);
+                if (!ry.ok) break;
+                pos = ry.next_pos;
+                if (cmd == 'L') {
+                    cur_x = rx.val;
+                    cur_y = ry.val;
+                } else {
+                    cur_x += rx.val;
+                    cur_y += ry.val;
+                }
+                _.lineTo(alloc, offset_x + cur_x * scale_x, offset_y + cur_y * scale_y)?;
+            } else if (cmd == 'H' || cmd == 'h') {
+                const rx = advParseSvgNumber(d, pos);
+                if (!rx.ok) break;
+                pos = rx.next_pos;
+                if (cmd == 'H') {
+                    cur_x = rx.val;
+                } else {
+                    cur_x += rx.val;
+                }
+                _.lineTo(alloc, offset_x + cur_x * scale_x, offset_y + cur_y * scale_y)?;
+            } else if (cmd == 'V' || cmd == 'v') {
+                const ry = advParseSvgNumber(d, pos);
+                if (!ry.ok) break;
+                pos = ry.next_pos;
+                if (cmd == 'V') {
+                    cur_y = ry.val;
+                } else {
+                    cur_y += ry.val;
+                }
+                _.lineTo(alloc, offset_x + cur_x * scale_x, offset_y + cur_y * scale_y)?;
+            } else if (cmd == 'C' || cmd == 'c') {
+                const rx1 = advParseSvgNumber(d, pos);
+                if (!rx1.ok) break;
+                pos = rx1.next_pos;
+                const ry1 = advParseSvgNumber(d, pos);
+                if (!ry1.ok) break;
+                pos = ry1.next_pos;
+                const rx2 = advParseSvgNumber(d, pos);
+                if (!rx2.ok) break;
+                pos = rx2.next_pos;
+                const ry2 = advParseSvgNumber(d, pos);
+                if (!ry2.ok) break;
+                pos = ry2.next_pos;
+                const rx3 = advParseSvgNumber(d, pos);
+                if (!rx3.ok) break;
+                pos = rx3.next_pos;
+                const ry3 = advParseSvgNumber(d, pos);
+                if (!ry3.ok) break;
+                pos = ry3.next_pos;
+                let cx1 = rx1.val;
+                let cy1 = ry1.val;
+                let cx2 = rx2.val;
+                let cy2 = ry2.val;
+                let nx = rx3.val;
+                let ny = ry3.val;
+                if (cmd == 'c') {
+                    cx1 += cur_x;
+                    cy1 += cur_y;
+                    cx2 += cur_x;
+                    cy2 += cur_y;
+                    nx += cur_x;
+                    ny += cur_y;
+                }
+                cur_x = nx;
+                cur_y = ny;
+                _.cubicTo(
+                    alloc,
+                    offset_x + cx1 * scale_x,
+                    offset_y + cy1 * scale_y,
+                    offset_x + cx2 * scale_x,
+                    offset_y + cy2 * scale_y,
+                    offset_x + nx * scale_x,
+                    offset_y + ny * scale_y,
+                )?;
+            } else if (cmd == 'Q' || cmd == 'q') {
+                const rx1 = advParseSvgNumber(d, pos);
+                if (!rx1.ok) break;
+                pos = rx1.next_pos;
+                const ry1 = advParseSvgNumber(d, pos);
+                if (!ry1.ok) break;
+                pos = ry1.next_pos;
+                const rx2 = advParseSvgNumber(d, pos);
+                if (!rx2.ok) break;
+                pos = rx2.next_pos;
+                const ry2 = advParseSvgNumber(d, pos);
+                if (!ry2.ok) break;
+                pos = ry2.next_pos;
+                let cx1 = rx1.val;
+                let cy1 = ry1.val;
+                let nx = rx2.val;
+                let ny = ry2.val;
+                if (cmd == 'q') {
+                    cx1 += cur_x;
+                    cy1 += cur_y;
+                    nx += cur_x;
+                    ny += cur_y;
+                }
+                cur_x = nx;
+                cur_y = ny;
+                _.quadTo(
+                    alloc,
+                    offset_x + cx1 * scale_x,
+                    offset_y + cy1 * scale_y,
+                    offset_x + nx * scale_x,
+                    offset_y + ny * scale_y,
+                )?;
+            } else {
+                const rn = advParseSvgNumber(d, pos);
+                if (rn.ok) {
+                    pos = rn.next_pos;
+                } else {
+                    pos += 1;
+                }
+            }
+        }
     }
 }
 

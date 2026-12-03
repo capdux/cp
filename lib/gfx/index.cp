@@ -434,6 +434,7 @@ export {
     BrushKind,
     Brush,
     fillRectWithBrush,
+    blitAlphaMaskWithBrush,
     PathCmdKind,
     PathCmd,
     Path2D,
