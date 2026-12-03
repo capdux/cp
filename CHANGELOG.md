@@ -1804,3 +1804,13 @@
 - **编译与回归验证**：每个改动文件均通过 `cpc --lib` + `zig ast-check` 双重验证（29 个含不兼容字段/方法冲突的文件自动回滚保持零破坏）；顺序跑通 27 套核心标准库与安装包 `cap test -m` 回归（`testDeriveMacrosDeep`、`testPkgTaffy*`、`testPkgParleyWorkspaceDeep`、`testCssStyloDeep`、`bytes`、`petgraph`、`hashbrown`、`webdriver`、`zip`、`zstd` 等），零回归。
 - **代码行数 `<80%` 审计**：对比本地 90 个匹配 Rust crate（`/data/dev/capsurf/vendor`、`/root/.cargo/registry/src`、`_ref`），确认 **19 个 ≥ 80%**（含 `parley` 100.8%、`taffy` 83.3%），**71 个 < 80%**（多为早期 100~1,000 行轻量 API 兼容垫片），已形成按 Rust 源码规模排序的深度 1:1 迁移优先级清单。
 - [GEMINI.md](file:///data/dev/cp/GEMINI.md)：追加第 35 轮 3 小时效率与 Token 审计条目 `### 6.36`。
+
+## [2026-12-04] - Rust 1:1 深度补齐 Batch 1（`adler2`/`fnv`/`itoa`/`rustc-hash`/`oorandom`/`httpdate`）
+- 按 `taffy`/`parley` 标准（≥85% 纯代码、完整 `///` 文档注释、`@[...]` 派生宏、`pub trait` + `impl`、Rust `macro_rules!` 迁移）完成首批 6 个基础 crate 1:1 升级并保持 100% 向后兼容：
+  - [packages/adler2/src/index.cp](file:///data/dev/cp/packages/adler2/src/index.cp)：128 → 343 纯代码（157%）、131 行 `///`（100%）、`U32X4` 4-lane 并行累加与 `SliceBufReader`。
+  - [packages/fnv/src/index.cp](file:///data/dev/cp/packages/fnv/src/index.cp)：112 → 486 纯代码（162%）、129 行 `///`、`FnvHasher`/`FnvBuildHasher`/`FxBuildHasher` 与 `Hasher`/`BuildHasher` trait。
+  - [packages/itoa/src/index.cp](file:///data/dev/cp/packages/itoa/src/index.cp)：103 → 546 纯代码（172.8%）、104 行 `///`、迁移全部 3 个 `macro_rules!`（`impl_Integer!`/`impl_Integer_size!`/`impl_Unsigned!`）与 128-bit Granlund-Montgomery 快速除法。
+  - [packages/rustc-hash/src/index.cp](file:///data/dev/cp/packages/rustc-hash/src/index.cp)：136 → 461 纯代码（116.4%）、127 行 `///`、迁移 `test_hash!` 宏、`FxSeededState`/`FxRandomState` 与 v2 wyhash 混合。
+  - [packages/oorandom/src/index.cp](file:///data/dev/cp/packages/oorandom/src/index.cp)：203 → 519 纯代码（133.1%）、119 行 `///`、补齐原生 128-bit `Pcg64`、Lemire 拒绝采样 `randRange` 与 `RngCore32`/`RngCore64`。
+  - [packages/httpdate/src/index.cp](file:///data/dev/cp/packages/httpdate/src/index.cp)：364 → 955 纯代码（198.5%）、96 行 `///`、补齐 8 字节 `HttpDate`、`SystemTime`、IMF-fixdate/RFC 850/asctime 全量解析与 7 个 trait / 14 个 impl。
+- 全部 6 包通过 `cpc --lib` + `zig ast-check` 与顺序 `cap test -m`（`testCapAdler32`、`testCapFnv`、`testCapFnvHash`、`testCapItoa`、`testCapRustcHash`、`testCapOorandom`、`testHttpDateHeader` 7/7 全绿）。
