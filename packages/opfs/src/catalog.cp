@@ -1,0 +1,815 @@
+// Source: Absorbed from /data/dev/capsurf/_ref/moli/moli-opfs/src/catalog.rs | Synced: 2026-12-03
+// Persistent OPFS origin catalog:
+//   - Maps virtual directory tree entries to internal object/backing IDs, size, ctime/mtime, and quota usage
+//   - Binary serialization with magic ("CPOC"), version, FNV-1a 64-bit checksum, and structural validation
+//   - Atomic persistence via .catalog.tmp + sync + rename -> catalog.meta
+
+import std from "std";
+import { OpfsError, EntryKind, DirectoryEntry } from "./types.cp";
+import { validateName, OpfsPath } from "./path.cp";
+
+pub const ROOT_ENTRY_ID: u64 = 0;
+pub const CATALOG_MAGIC: [4]u8 = ['C', 'P', 'O', 'C'];
+pub const CATALOG_VERSION: u32 = 1;
+pub const CATALOG_FILE_NAME: []const u8 = "catalog.meta";
+pub const CATALOG_TMP_NAME: []const u8 = ".catalog.tmp";
+
+// Header layout:
+//   [0..4]   magic ("CPOC")
+//   [4..8]   version (u32 LE)
+//   [8..16]  checksum (u64 LE, FNV-1a over payload [16..])
+// Payload layout:
+//   next_entry_id: u64 LE
+//   next_backing_id: u64 LE
+//   next_version_id: u64 LE
+//   used_bytes: u64 LE
+//   entry_count: u32 LE
+//   entries[entry_count]:
+//     id: u64 LE
+//     parent_id: u64 LE
+//     kind: u8
+//     has_backing: u8
+//     backing_id: u64 LE
+//     version_id: u64 LE
+//     size: u64 LE
+//     ctime_ms: i64 LE
+//     mtime_ms: i64 LE
+//     name_len: u32 LE
+//     name: [name_len]u8
+const HEADER_SIZE: usize = 16;
+const PAYLOAD_META_SIZE: usize = 36;
+const ENTRY_FIXED_SIZE: usize = 62;
+
+pub struct CatalogEntry {
+    pub id: u64 = 0,
+    pub parent_id: u64 = 0,
+    pub name: []u8 = "",
+    pub kind: EntryKind = EntryKind.File,
+    pub has_backing: bool = false,
+    pub backing_id: u64 = 0,
+    pub version_id: u64 = 0,
+    pub size: u64 = 0,
+    pub ctime_ms: i64 = 0,
+    pub mtime_ms: i64 = 0,
+
+    pub fn deinit(*_, alloc: std.mem.Allocator) {
+        if (_.name.len > 0) alloc.free(_.name);
+        _.name = "";
+    }
+}
+
+pub struct CreatedEntry {
+    pub entry_id: u64 = 0,
+    pub has_backing: bool = false,
+    pub backing_id: u64 = 0,
+}
+
+pub struct MoveOutcome {
+    pub replaced: bool = false,
+    pub replaced_backing_id: u64 = 0,
+    pub replaced_size: u64 = 0,
+}
+
+pub fn nowMs(): i64 {
+    return std.time.milliTimestamp();
+}
+
+fn fnv1a64(data: []const u8): u64 {
+    let h: u64 = 0xcbf29ce484222325;
+    let i: usize = 0;
+    while (i < data.len) : (i += 1) {
+        h ^= @as(u64, data[i]);
+        h = h *% 0x100000001b3;
+    }
+    return h;
+}
+
+fn putU32Le(buf: []u8, pos: usize, val: u32) {
+    buf[pos] = @truncate(val);
+    buf[pos + 1] = @truncate(val >> 8);
+    buf[pos + 2] = @truncate(val >> 16);
+    buf[pos + 3] = @truncate(val >> 24);
+}
+
+fn putU64Le(buf: []u8, pos: usize, val: u64) {
+    buf[pos] = @truncate(val);
+    buf[pos + 1] = @truncate(val >> 8);
+    buf[pos + 2] = @truncate(val >> 16);
+    buf[pos + 3] = @truncate(val >> 24);
+    buf[pos + 4] = @truncate(val >> 32);
+    buf[pos + 5] = @truncate(val >> 40);
+    buf[pos + 6] = @truncate(val >> 48);
+    buf[pos + 7] = @truncate(val >> 56);
+}
+
+fn getU32Le(buf: []const u8, pos: usize): u32 {
+    return @as(u32, buf[pos]) |
+        (@as(u32, buf[pos + 1]) << 8) |
+        (@as(u32, buf[pos + 2]) << 16) |
+        (@as(u32, buf[pos + 3]) << 24);
+}
+
+fn getU64Le(buf: []const u8, pos: usize): u64 {
+    return @as(u64, buf[pos]) |
+        (@as(u64, buf[pos + 1]) << 8) |
+        (@as(u64, buf[pos + 2]) << 16) |
+        (@as(u64, buf[pos + 3]) << 24) |
+        (@as(u64, buf[pos + 4]) << 32) |
+        (@as(u64, buf[pos + 5]) << 40) |
+        (@as(u64, buf[pos + 6]) << 48) |
+        (@as(u64, buf[pos + 7]) << 56);
+}
+
+fn hexDigitVal(ch: u8): u8? {
+    if (ch >= '0' && ch <= '9') return ch - '0';
+    if (ch >= 'a' && ch <= 'f') return ch - 'a' + 10;
+    if (ch >= 'A' && ch <= 'F') return ch - 'A' + 10;
+    return null;
+}
+
+/// Build the backing blob path: `<blobs_root>/b_<16-hex>.bin`.
+pub fn formatBackingPath(alloc: std.mem.Allocator, blobs_root: []const u8, backing_id: u64): []u8! {
+    const hex_chars = "0123456789abcdef";
+    // "<blobs_root>/b_<16-hex>.bin"
+    const total = blobs_root.len + 1 + 2 + 16 + 4;
+    let out = alloc.alloc(u8, total) catch return OpfsError.OutOfMemory;
+    std.mem.copyForwards(u8, out[0..blobs_root.len], blobs_root);
+    let pos: usize = blobs_root.len;
+    out[pos] = '/';
+    pos += 1;
+    out[pos] = 'b';
+    out[pos + 1] = '_';
+    pos += 2;
+    let i: usize = 0;
+    while (i < 16) : (i += 1) {
+        const shift: u6 = @intCast((15 - i) * 4);
+        const idx: usize = @intCast((backing_id >> shift) & 0xF);
+        out[pos + i] = hex_chars[idx];
+    }
+    pos += 16;
+    std.mem.copyForwards(u8, out[pos .. pos + 4], ".bin");
+    return out;
+}
+
+/// Parse a backing file basename `"b_<16-hex>.bin"` into its backing_id.
+pub fn parseBackingFileName(name: []const u8): u64? {
+    if (name.len != 22) return null;
+    if (!std.mem.startsWith(u8, name, "b_")) return null;
+    if (!std.mem.endsWith(u8, name, ".bin")) return null;
+    let id: u64 = 0;
+    let i: usize = 0;
+    while (i < 16) : (i += 1) {
+        const d = hexDigitVal(name[2 + i]) orelse return null;
+        id = (id << 4) | @as(u64, d);
+    }
+    return id;
+}
+
+fn joinPath(alloc: std.mem.Allocator, dir: []const u8, file: []const u8): []u8! {
+    let out = alloc.alloc(u8, dir.len + 1 + file.len) catch return OpfsError.OutOfMemory;
+    std.mem.copyForwards(u8, out[0..dir.len], dir);
+    out[dir.len] = '/';
+    std.mem.copyForwards(u8, out[dir.len + 1 ..], file);
+    return out;
+}
+
+pub struct Catalog {
+    pub alloc: std.mem.Allocator,
+    pub next_entry_id: u64 = 1,
+    pub next_backing_id: u64 = 1,
+    pub next_version_id: u64 = 1,
+    pub used_bytes: u64 = 0,
+    pub entries: std.ArrayList(CatalogEntry) = .empty,
+
+    pub static fn init(alloc: std.mem.Allocator, now_ms: i64): Catalog! {
+        let cat = Catalog {
+            alloc: alloc,
+            next_entry_id: 1,
+            next_backing_id: 1,
+            next_version_id: 1,
+            used_bytes: 0,
+            entries: .empty,
+        };
+        cat.entries.append(alloc, CatalogEntry {
+            id: ROOT_ENTRY_ID,
+            parent_id: ROOT_ENTRY_ID,
+            name: "",
+            kind: EntryKind.Directory,
+            has_backing: false,
+            backing_id: 0,
+            version_id: 0,
+            size: 0,
+            ctime_ms: now_ms,
+            mtime_ms: now_ms,
+        }) catch return OpfsError.OutOfMemory;
+        return cat;
+    }
+
+    pub fn deinit(*_) {
+        let i: usize = 0;
+        while (i < _.entries.items.len) : (i += 1) {
+            _.entries.items[i].deinit(_.alloc);
+        }
+        _.entries.deinit(_.alloc);
+    }
+
+    pub fn findIndex(id: u64): usize? {
+        let i: usize = 0;
+        while (i < _.entries.items.len) : (i += 1) {
+            if (_.entries.items[i].id == id) return i;
+        }
+        return null;
+    }
+
+    pub fn entry(id: u64): CatalogEntry! {
+        const idx = _.findIndex(id) orelse return OpfsError.CorruptCatalog;
+        return _.entries.items[idx];
+    }
+
+    pub fn entryMut(*_, id: u64): (*CatalogEntry)! {
+        const idx = _.findIndex(id) orelse return OpfsError.CorruptCatalog;
+        return &_.entries.items[idx];
+    }
+
+    pub fn childId(parent_id: u64, name: []const u8): u64? {
+        let i: usize = 0;
+        while (i < _.entries.items.len) : (i += 1) {
+            const e = _.entries.items[i];
+            if (e.id != ROOT_ENTRY_ID && e.parent_id == parent_id && std.mem.eql(u8, e.name, name)) {
+                return e.id;
+            }
+        }
+        return null;
+    }
+
+    pub fn hasChildren(parent_id: u64): bool {
+        let i: usize = 0;
+        while (i < _.entries.items.len) : (i += 1) {
+            const e = _.entries.items[i];
+            if (e.id != ROOT_ENTRY_ID && e.parent_id == parent_id) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    pub fn hasBackingId(backing_id: u64): bool {
+        let i: usize = 0;
+        while (i < _.entries.items.len) : (i += 1) {
+            const e = _.entries.items[i];
+            if (e.has_backing && e.backing_id == backing_id) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    pub fn resolve(path: *const OpfsPath): u64! {
+        let current: u64 = ROOT_ENTRY_ID;
+        let i: usize = 0;
+        while (i < path.components.items.len) : (i += 1) {
+            const comp = path.components.items[i];
+            current = _.childId(current, comp) orelse return OpfsError.NotFoundError;
+        }
+        return current;
+    }
+
+    pub fn resolveKind(path: *const OpfsPath, expected: EntryKind): u64! {
+        const id = _.resolve(path)?;
+        const e = _.entry(id)?;
+        if (e.kind != expected) return OpfsError.TypeMismatchError;
+        return id;
+    }
+
+    pub fn listDirectoryEntries(alloc: std.mem.Allocator, parent_id: u64): ([]DirectoryEntry)! {
+        const parent = _.entry(parent_id)?;
+        if (parent.kind != EntryKind.Directory) return OpfsError.TypeMismatchError;
+
+        let list: std.ArrayList(DirectoryEntry) = .empty;
+        errdefer {
+            let j: usize = 0;
+            while (j < list.items.len) : (j += 1) {
+                list.items[j].deinit(alloc);
+            }
+            list.deinit(alloc);
+        }
+
+        let i: usize = 0;
+        while (i < _.entries.items.len) : (i += 1) {
+            const e = _.entries.items[i];
+            if (e.id != ROOT_ENTRY_ID && e.parent_id == parent_id) {
+                const dup = alloc.dupe(u8, e.name) catch return OpfsError.OutOfMemory;
+                list.append(alloc, DirectoryEntry {
+                    name: dup,
+                    kind: e.kind,
+                }) catch {
+                    alloc.free(dup);
+                    return OpfsError.OutOfMemory;
+                };
+            }
+        }
+
+        // Deterministic lexicographical ordering by entry name.
+        let a: usize = 0;
+        while (a < list.items.len) : (a += 1) {
+            let b: usize = a + 1;
+            while (b < list.items.len) : (b += 1) {
+                if (std.mem.order(u8, list.items[b].name, list.items[a].name) == .lt) {
+                    const tmp = list.items[a];
+                    list.items[a] = list.items[b];
+                    list.items[b] = tmp;
+                }
+            }
+        }
+
+        return list.toOwnedSlice(alloc) catch return OpfsError.OutOfMemory;
+    }
+
+    pub fn takeBackingId(*_): u64 {
+        const id = if (_.next_backing_id == 0) 1 else _.next_backing_id;
+        _.next_backing_id = id + 1;
+        return id;
+    }
+
+    pub fn takeVersionId(*_): u64 {
+        const id = if (_.next_version_id == 0) 1 else _.next_version_id;
+        _.next_version_id = id + 1;
+        return id;
+    }
+
+    pub fn takeEntryId(*_): u64 {
+        const id = if (_.next_entry_id == 0) 1 else _.next_entry_id;
+        _.next_entry_id = id + 1;
+        return id;
+    }
+
+    pub fn createEntry(
+        *_,
+        parent_id: u64,
+        name: []const u8,
+        kind: EntryKind,
+        now_ms: i64,
+    ): CreatedEntry! {
+        validateName(name)?;
+        const parent = _.entry(parent_id)?;
+        if (parent.kind != EntryKind.Directory) return OpfsError.TypeMismatchError;
+        if (_.childId(parent_id, name) != null) return OpfsError.InvalidModificationError;
+
+        const name_dup = _.alloc.dupe(u8, name) catch return OpfsError.OutOfMemory;
+        errdefer _.alloc.free(name_dup);
+
+        const entry_id = _.takeEntryId();
+        let has_backing = false;
+        let backing_id: u64 = 0;
+        let version_id: u64 = 0;
+        if (kind == EntryKind.File) {
+            has_backing = true;
+            backing_id = _.takeBackingId();
+            version_id = _.takeVersionId();
+        }
+
+        _.entries.append(_.alloc, CatalogEntry {
+            id: entry_id,
+            parent_id: parent_id,
+            name: name_dup,
+            kind: kind,
+            has_backing: has_backing,
+            backing_id: backing_id,
+            version_id: version_id,
+            size: 0,
+            ctime_ms: now_ms,
+            mtime_ms: now_ms,
+        }) catch return OpfsError.OutOfMemory;
+
+        return CreatedEntry {
+            entry_id: entry_id,
+            has_backing: has_backing,
+            backing_id: backing_id,
+        };
+    }
+
+    pub fn replaceFileBacking(
+        *_,
+        entry_id: u64,
+        new_backing_id: u64,
+        new_size: u64,
+        now_ms: i64,
+    ): u64! {
+        const new_ver = _.takeVersionId();
+        const e = _.entryMut(entry_id)?;
+        if (e.kind != EntryKind.File || !e.has_backing) return OpfsError.TypeMismatchError;
+        const old_backing_id = e.backing_id;
+        e.backing_id = new_backing_id;
+        e.version_id = new_ver;
+        e.size = new_size;
+        e.mtime_ms = now_ms;
+        * = _.recomputeUsage();
+        return old_backing_id;
+    }
+
+    pub fn recordInPlaceMutation(*_, entry_id: u64, new_size: u64, now_ms: i64): void! {
+        const new_ver = _.takeVersionId();
+        const e = _.entryMut(entry_id)?;
+        if (e.kind != EntryKind.File || !e.has_backing) return OpfsError.TypeMismatchError;
+        e.version_id = new_ver;
+        e.size = new_size;
+        e.mtime_ms = now_ms;
+        * = _.recomputeUsage();
+    }
+
+    /// Move or rename a file entry to `(dest_parent_id, new_name)`.
+    /// Atomically overwrites an existing target file; rejects overwriting a directory.
+    pub fn moveFileEntry(
+        *_,
+        entry_id: u64,
+        dest_parent_id: u64,
+        new_name: []const u8,
+        now_ms: i64,
+    ): MoveOutcome! {
+        if (entry_id == ROOT_ENTRY_ID) return OpfsError.InvalidModificationError;
+        validateName(new_name)?;
+
+        const src = _.entry(entry_id)?;
+        if (src.kind != EntryKind.File) return OpfsError.TypeMismatchError;
+        const dest_parent = _.entry(dest_parent_id)?;
+        if (dest_parent.kind != EntryKind.Directory) return OpfsError.TypeMismatchError;
+
+        let outcome = MoveOutcome {};
+
+        // Check if destination already has an entry with `new_name`.
+        if (existing_id := _.childId(dest_parent_id, new_name)) {
+            if (existing_id == entry_id) {
+                return outcome;
+            }
+            const existing = _.entry(existing_id)?;
+            if (existing.kind != EntryKind.File) {
+                return OpfsError.TypeMismatchError;
+            }
+            outcome.replaced = existing.has_backing;
+            outcome.replaced_backing_id = existing.backing_id;
+            outcome.replaced_size = existing.size;
+
+            const rem_idx = _.findIndex(existing_id) orelse return OpfsError.CorruptCatalog;
+            _.entries.items[rem_idx].deinit(_.alloc);
+            * = _.entries.swapRemove(rem_idx);
+        }
+
+        const new_name_dup = _.alloc.dupe(u8, new_name) catch return OpfsError.OutOfMemory;
+        const src_mut = _.entryMut(entry_id)?;
+        if (src_mut.name.len > 0) _.alloc.free(src_mut.name);
+        src_mut.name = new_name_dup;
+        src_mut.parent_id = dest_parent_id;
+        src_mut.mtime_ms = now_ms;
+        * = _.recomputeUsage();
+        return outcome;
+    }
+
+    pub fn removeEntryById(*_, entry_id: u64): bool {
+        if (entry_id == ROOT_ENTRY_ID) return false;
+        const idx = _.findIndex(entry_id) orelse return false;
+        _.entries.items[idx].deinit(_.alloc);
+        * = _.entries.swapRemove(idx);
+        * = _.recomputeUsage();
+        return true;
+    }
+
+    /// Remove an entry and all its descendants, returning all backing IDs to delete from disk.
+    pub fn removeSubtree(*_, root_id: u64, alloc: std.mem.Allocator): ([]u64)! {
+        if (root_id == ROOT_ENTRY_ID) return OpfsError.InvalidModificationError;
+
+        let to_remove: std.ArrayList(u64) = .empty;
+        defer to_remove.deinit(alloc);
+        to_remove.append(alloc, root_id) catch return OpfsError.OutOfMemory;
+
+        let scan: usize = 0;
+        while (scan < to_remove.items.len) : (scan += 1) {
+            const cur_id = to_remove.items[scan];
+            let i: usize = 0;
+            while (i < _.entries.items.len) : (i += 1) {
+                const e = _.entries.items[i];
+                if (e.id != ROOT_ENTRY_ID && e.parent_id == cur_id) {
+                    to_remove.append(alloc, e.id) catch return OpfsError.OutOfMemory;
+                }
+            }
+        }
+
+        let backing_ids: std.ArrayList(u64) = .empty;
+        errdefer backing_ids.deinit(alloc);
+
+        let k: usize = 0;
+        while (k < to_remove.items.len) : (k += 1) {
+            const target_id = to_remove.items[k];
+            if (idx := _.findIndex(target_id)) {
+                const e = _.entries.items[idx];
+                if (e.has_backing) {
+                    backing_ids.append(alloc, e.backing_id) catch return OpfsError.OutOfMemory;
+                }
+                _.entries.items[idx].deinit(_.alloc);
+                * = _.entries.swapRemove(idx);
+            }
+        }
+
+        * = _.recomputeUsage();
+        return backing_ids.toOwnedSlice(alloc) catch return OpfsError.OutOfMemory;
+    }
+
+    pub fn recomputeUsage(*_): u64 {
+        let total: u64 = 0;
+        let i: usize = 0;
+        while (i < _.entries.items.len) : (i += 1) {
+            const e = _.entries.items[i];
+            if (e.id != ROOT_ENTRY_ID && e.kind == EntryKind.File) {
+                total += e.size;
+            }
+        }
+        _.used_bytes = total;
+        return total;
+    }
+
+    fn validateParentChain(start_id: u64): void! {
+        let current = start_id;
+        let steps: usize = 0;
+        const max_steps = _.entries.items.len + 1;
+        while (current != ROOT_ENTRY_ID) {
+            steps += 1;
+            if (steps > max_steps) return OpfsError.CorruptCatalog;
+            const e = _.entry(current)?;
+            current = e.parent_id;
+        }
+    }
+
+    pub fn validate(): void! {
+        const root = _.entry(ROOT_ENTRY_ID)?;
+        if (root.parent_id != ROOT_ENTRY_ID ||
+            root.name.len != 0 ||
+            root.kind != EntryKind.Directory ||
+            root.has_backing ||
+            root.size != 0)
+        {
+            return OpfsError.CorruptCatalog;
+        }
+
+        let max_entry_id: u64 = ROOT_ENTRY_ID;
+        let max_backing_id: u64 = 0;
+        let max_version_id: u64 = 0;
+
+        let i: usize = 0;
+        while (i < _.entries.items.len) : (i += 1) {
+            const e = _.entries.items[i];
+            if (e.id > max_entry_id) max_entry_id = e.id;
+
+            // Duplicate entry ID check
+            let j: usize = i + 1;
+            while (j < _.entries.items.len) : (j += 1) {
+                const other = _.entries.items[j];
+                if (other.id == e.id) return OpfsError.CorruptCatalog;
+                if (e.id != ROOT_ENTRY_ID && other.id != ROOT_ENTRY_ID) {
+                    if (e.parent_id == other.parent_id && std.mem.eql(u8, e.name, other.name)) {
+                        return OpfsError.CorruptCatalog;
+                    }
+                }
+                if (e.has_backing && other.has_backing && e.backing_id == other.backing_id) {
+                    return OpfsError.CorruptCatalog;
+                }
+            }
+
+            if (e.id == ROOT_ENTRY_ID) continue;
+
+            validateName(e.name) catch return OpfsError.CorruptCatalog;
+            const parent = _.entry(e.parent_id)?;
+            if (parent.kind != EntryKind.Directory) return OpfsError.CorruptCatalog;
+            _.validateParentChain(e.id)?;
+
+            if (e.kind == EntryKind.Directory) {
+                if (e.has_backing || e.size != 0) return OpfsError.CorruptCatalog;
+            } else {
+                if (!e.has_backing || e.backing_id == 0) return OpfsError.CorruptCatalog;
+                if (e.backing_id > max_backing_id) max_backing_id = e.backing_id;
+                if (e.version_id > max_version_id) max_version_id = e.version_id;
+            }
+        }
+
+        if (_.next_entry_id <= max_entry_id) return OpfsError.CorruptCatalog;
+        if (_.next_backing_id <= max_backing_id) return OpfsError.CorruptCatalog;
+        if (_.next_version_id <= max_version_id) return OpfsError.CorruptCatalog;
+    }
+
+    pub fn serialize(alloc: std.mem.Allocator): ([]u8)! {
+        _.validate()?;
+
+        let payload_len: usize = PAYLOAD_META_SIZE;
+        let i: usize = 0;
+        while (i < _.entries.items.len) : (i += 1) {
+            payload_len += ENTRY_FIXED_SIZE + _.entries.items[i].name.len;
+        }
+
+        let buf = alloc.alloc(u8, HEADER_SIZE + payload_len) catch return OpfsError.OutOfMemory;
+        std.mem.copyForwards(u8, buf[0..4], CATALOG_MAGIC[0..]);
+        putU32Le(buf, 4, CATALOG_VERSION);
+        // Checksum placeholder at [8..16], filled after payload serialization.
+
+        let pos: usize = HEADER_SIZE;
+        putU64Le(buf, pos, _.next_entry_id);
+        pos += 8;
+        putU64Le(buf, pos, _.next_backing_id);
+        pos += 8;
+        putU64Le(buf, pos, _.next_version_id);
+        pos += 8;
+        putU64Le(buf, pos, _.used_bytes);
+        pos += 8;
+        putU32Le(buf, pos, @intCast(_.entries.items.len));
+        pos += 4;
+
+        let k: usize = 0;
+        while (k < _.entries.items.len) : (k += 1) {
+            const e = _.entries.items[k];
+            putU64Le(buf, pos, e.id);
+            pos += 8;
+            putU64Le(buf, pos, e.parent_id);
+            pos += 8;
+            buf[pos] = @intFromEnum(e.kind);
+            pos += 1;
+            buf[pos] = if (e.has_backing) 1 else 0;
+            pos += 1;
+            putU64Le(buf, pos, e.backing_id);
+            pos += 8;
+            putU64Le(buf, pos, e.version_id);
+            pos += 8;
+            putU64Le(buf, pos, e.size);
+            pos += 8;
+            putU64Le(buf, pos, @bitCast(e.ctime_ms));
+            pos += 8;
+            putU64Le(buf, pos, @bitCast(e.mtime_ms));
+            pos += 8;
+            putU32Le(buf, pos, @intCast(e.name.len));
+            pos += 4;
+            if (e.name.len > 0) {
+                std.mem.copyForwards(u8, buf[pos .. pos + e.name.len], e.name);
+                pos += e.name.len;
+            }
+        }
+
+        const checksum = fnv1a64(buf[HEADER_SIZE..]);
+        putU64Le(buf, 8, checksum);
+        return buf;
+    }
+
+    pub static fn deserialize(alloc: std.mem.Allocator, bytes: []const u8): Catalog! {
+        if (bytes.len < HEADER_SIZE + PAYLOAD_META_SIZE) {
+            return OpfsError.CorruptCatalog;
+        }
+        if (!std.mem.eql(u8, bytes[0..4], CATALOG_MAGIC[0..])) {
+            return OpfsError.CorruptCatalog;
+        }
+        const version = getU32Le(bytes, 4);
+        if (version != CATALOG_VERSION) {
+            return OpfsError.CorruptCatalog;
+        }
+        const expected_checksum = getU64Le(bytes, 8);
+        const actual_checksum = fnv1a64(bytes[HEADER_SIZE..]);
+        if (expected_checksum != actual_checksum) {
+            return OpfsError.CorruptCatalog;
+        }
+
+        let pos: usize = HEADER_SIZE;
+        const next_entry_id = getU64Le(bytes, pos);
+        pos += 8;
+        const next_backing_id = getU64Le(bytes, pos);
+        pos += 8;
+        const next_version_id = getU64Le(bytes, pos);
+        pos += 8;
+        const used_bytes = getU64Le(bytes, pos);
+        pos += 8;
+        const entry_count: usize = @intCast(getU32Le(bytes, pos));
+        pos += 4;
+
+        let cat = Catalog {
+            alloc: alloc,
+            next_entry_id: next_entry_id,
+            next_backing_id: next_backing_id,
+            next_version_id: next_version_id,
+            used_bytes: used_bytes,
+            entries: .empty,
+        };
+        errdefer cat.deinit();
+
+        let i: usize = 0;
+        while (i < entry_count) : (i += 1) {
+            if (pos + ENTRY_FIXED_SIZE > bytes.len) {
+                return OpfsError.CorruptCatalog;
+            }
+            const id = getU64Le(bytes, pos);
+            pos += 8;
+            const parent_id = getU64Le(bytes, pos);
+            pos += 8;
+            const kind_raw = bytes[pos];
+            pos += 1;
+            const kind = if (kind_raw == 1)
+                EntryKind.Directory
+            else if (kind_raw == 2)
+                EntryKind.File
+            else
+                return OpfsError.CorruptCatalog;
+            const has_backing_raw = bytes[pos];
+            pos += 1;
+            if (has_backing_raw != 0 && has_backing_raw != 1) {
+                return OpfsError.CorruptCatalog;
+            }
+            const has_backing = has_backing_raw == 1;
+            const backing_id = getU64Le(bytes, pos);
+            pos += 8;
+            const version_id = getU64Le(bytes, pos);
+            pos += 8;
+            const size = getU64Le(bytes, pos);
+            pos += 8;
+            const ctime_ms: i64 = @bitCast(getU64Le(bytes, pos));
+            pos += 8;
+            const mtime_ms: i64 = @bitCast(getU64Le(bytes, pos));
+            pos += 8;
+            const name_len: usize = @intCast(getU32Le(bytes, pos));
+            pos += 4;
+            if (pos + name_len > bytes.len) {
+                return OpfsError.CorruptCatalog;
+            }
+            let name_buf: []u8 = "";
+            if (name_len > 0) {
+                name_buf = alloc.dupe(u8, bytes[pos .. pos + name_len]) catch return OpfsError.OutOfMemory;
+                pos += name_len;
+            }
+            cat.entries.append(alloc, CatalogEntry {
+                id: id,
+                parent_id: parent_id,
+                name: name_buf,
+                kind: kind,
+                has_backing: has_backing,
+                backing_id: backing_id,
+                version_id: version_id,
+                size: size,
+                ctime_ms: ctime_ms,
+                mtime_ms: mtime_ms,
+            }) catch {
+                if (name_buf.len > 0) alloc.free(name_buf);
+                return OpfsError.OutOfMemory;
+            };
+        }
+
+        if (pos != bytes.len) {
+            return OpfsError.CorruptCatalog;
+        }
+        cat.validate()?;
+        return cat;
+    }
+
+    /// Atomically persist catalog.meta via `.catalog.tmp` + sync + rename.
+    pub fn saveAtomic(origin_root: []const u8): void! {
+        const bytes = _.serialize(_.alloc)?;
+        defer _.alloc.free(bytes);
+
+        const tmp_path = joinPath(_.alloc, origin_root, CATALOG_TMP_NAME)?;
+        defer _.alloc.free(tmp_path);
+        const final_path = joinPath(_.alloc, origin_root, CATALOG_FILE_NAME)?;
+        defer _.alloc.free(final_path);
+
+        let file = std.fs.createFileAbsolute(tmp_path, .{ .truncate = true }) catch return OpfsError.IoError;
+        let write_ok = true;
+        file.writeAll(bytes) catch {
+            write_ok = false;
+        };
+        if (write_ok) {
+            file.sync() catch {
+                write_ok = false;
+            };
+        }
+        file.close();
+        if (!write_ok) {
+            std.fs.deleteFileAbsolute(tmp_path) catch {};
+            return OpfsError.IoError;
+        }
+
+        std.fs.renameAbsolute(tmp_path, final_path) catch {
+            std.fs.deleteFileAbsolute(tmp_path) catch {};
+            return OpfsError.IoError;
+        };
+    }
+
+    /// Load `catalog.meta` from `origin_root`, returning null if it does not exist yet.
+    /// Returns `OpfsError.CorruptCatalog` if the file exists but fails magic/version/checksum/schema checks.
+    pub static fn loadFromDisk(alloc: std.mem.Allocator, origin_root: []const u8): (Catalog?)! {
+        const final_path = joinPath(alloc, origin_root, CATALOG_FILE_NAME)?;
+        defer alloc.free(final_path);
+
+        let file = std.fs.openFileAbsolute(final_path, .{}) catch |e| {
+            if (e == error.FileNotFound) return null;
+            return OpfsError.IoError;
+        };
+        defer file.close();
+
+        const st = file.stat() catch return OpfsError.IoError;
+        const max_bytes: usize = @intCast(st.size + 1024);
+        const bytes = file.readToEndAlloc(alloc, max_bytes) catch return OpfsError.OutOfMemory;
+        defer alloc.free(bytes);
+
+        const cat = Catalog.deserialize(alloc, bytes)?;
+        return cat;
+    }
+}

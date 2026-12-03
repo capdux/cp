@@ -11,6 +11,211 @@ import { ChunkQueue } from "./queue.cp";
 pub type ReadablePullFn = fn (stream: *ReadableStream, ctx: usize) bool;
 pub type ReadableCancelFn = fn (reason: []const u8, ctx: usize) void;
 
+pub enum StreamIteratorStatus {
+    Chunk,
+    Done,
+    Error,
+}
+
+pub struct StreamIteratorResult {
+    status: StreamIteratorStatus = StreamIteratorStatus.Done,
+    chunk: []const u8 = [],
+    error_reason: []const u8 = "",
+
+    static fn yieldChunk(chunk: []const u8): StreamIteratorResult {
+        return StreamIteratorResult{
+            status: StreamIteratorStatus.Chunk,
+            chunk: chunk,
+            error_reason: "",
+        };
+    }
+
+    static fn done(): StreamIteratorResult {
+        return StreamIteratorResult{
+            status: StreamIteratorStatus.Done,
+            chunk: [],
+            error_reason: "",
+        };
+    }
+
+    static fn fail(reason: []const u8): StreamIteratorResult {
+        return StreamIteratorResult{
+            status: StreamIteratorStatus.Error,
+            chunk: [],
+            error_reason: reason,
+        };
+    }
+}
+
+pub type StreamIteratorNextFn = fn (ctx: usize) StreamIteratorResult;
+pub type StreamIteratorReturnFn = fn (reason: []const u8, ctx: usize) void;
+
+pub struct StreamIterator {
+    next: StreamIteratorNextFn? = null,
+    on_return: StreamIteratorReturnFn? = null,
+    ctx: usize = 0,
+
+    static fn init(next_fn: StreamIteratorNextFn, return_fn: StreamIteratorReturnFn?, ctx: usize): StreamIterator {
+        return StreamIterator{
+            next: next_fn,
+            on_return: return_fn,
+            ctx: ctx,
+        };
+    }
+}
+
+/// WHATWG ArrayBuffer with explicit detached state tracking for BYOB ownership transfer.
+pub struct ArrayBuffer {
+    data: []u8 = [],
+    detached: bool = false,
+    allocator: std.mem.Allocator? = null,
+
+    static fn wrap(data: []u8): ArrayBuffer {
+        return ArrayBuffer{
+            data: data,
+            detached: false,
+            allocator: null,
+        };
+    }
+
+    static fn alloc(allocator: std.mem.Allocator, byte_length: usize): ArrayBuffer ! StreamError {
+        const mem = allocator.alloc(u8, byte_length) catch return StreamError.OutOfMemory;
+        @memset(mem, 0);
+        return ArrayBuffer{
+            data: mem,
+            detached: false,
+            allocator: allocator,
+        };
+    }
+
+    fn deinit(*_) {
+        if (a := _.allocator) {
+            if (_.data.len > 0) {
+                a.free(_.data);
+            }
+            _.data = [];
+            _.allocator = null;
+        }
+        _.detached = true;
+    }
+
+    fn isDetached(): bool {
+        return _.detached;
+    }
+
+    fn byteLength(): usize {
+        if (_.detached) return 0;
+        return _.data.len;
+    }
+
+    fn rawByteLength(): usize {
+        return _.data.len;
+    }
+
+    fn detach(*_): []u8 ! StreamError {
+        if (_.detached) {
+            return StreamError.DetachedBuffer;
+        }
+        _.detached = true;
+        return _.data;
+    }
+
+    fn slice(*_, byte_offset: usize, byte_length: usize): []u8 ! StreamError {
+        if (_.detached) {
+            return StreamError.DetachedBuffer;
+        }
+        if (byte_offset > _.data.len || byte_length > _.data.len - byte_offset) {
+            return StreamError.InvalidByobBuffer;
+        }
+        return _.data[byte_offset..byte_offset + byte_length];
+    }
+}
+
+/// WHATWG ArrayBufferView wrapping an ArrayBuffer with byte_offset, byte_length, view_kind and detached check.
+pub struct ArrayBufferView {
+    buffer: (*ArrayBuffer!)? = null,
+    byte_offset: usize = 0,
+    byte_length: usize = 0,
+    buffer_byte_length: usize = 0,
+    view_kind: ArrayBufferViewKind = ArrayBufferViewKind.Uint8,
+    detached: bool = false,
+
+    static fn init(
+        buf: *ArrayBuffer,
+        byte_offset: usize,
+        byte_length: usize,
+        view_kind: ArrayBufferViewKind,
+    ): ArrayBufferView ! StreamError {
+        if (buf.isDetached()) {
+            return StreamError.DetachedBuffer;
+        }
+        const elem_size = view_kind.elementSize();
+        if ((byte_offset % elem_size) != 0 || (byte_length % elem_size) != 0) {
+            return StreamError.InvalidAlignment;
+        }
+        if (byte_offset > buf.data.len || byte_length > buf.data.len - byte_offset) {
+            return StreamError.InvalidByobBuffer;
+        }
+        unsafe {
+            return ArrayBufferView{
+                buffer: buf as *ArrayBuffer!,
+                byte_offset: byte_offset,
+                byte_length: byte_length,
+                buffer_byte_length: buf.data.len,
+                view_kind: view_kind,
+                detached: false,
+            };
+        }
+    }
+
+    static fn fromBuffer(buf: *ArrayBuffer, view_kind: ArrayBufferViewKind): ArrayBufferView ! StreamError {
+        if (buf.isDetached()) {
+            return StreamError.DetachedBuffer;
+        }
+        return ArrayBufferView.init(buf, 0, buf.data.len, view_kind);
+    }
+
+    fn isDetached(): bool {
+        if (_.detached) return true;
+        if (buf := _.buffer) {
+            unsafe {
+                return buf.isDetached();
+            }
+        }
+        return true;
+    }
+
+    fn elementSize(): usize {
+        return _.view_kind.elementSize();
+    }
+
+    fn slice(): []u8 ! StreamError {
+        if (_.isDetached()) {
+            return StreamError.DetachedBuffer;
+        }
+        if (buf := _.buffer) {
+            unsafe {
+                return buf.data[_.byte_offset.._.byte_offset + _.byte_length];
+            }
+        }
+        return StreamError.DetachedBuffer;
+    }
+
+    fn detach(*_): []u8 ! StreamError {
+        if (_.isDetached()) {
+            return StreamError.DetachedBuffer;
+        }
+        if (buf := _.buffer) {
+            unsafe {
+                const raw = buf.detach()?;
+                _.detached = true;
+                return raw[_.byte_offset.._.byte_offset + _.byte_length];
+            }
+        }
+        return StreamError.DetachedBuffer;
+    }
+}
+
 pub enum PullIntoReaderType {
     Default,
     Byob,
@@ -188,6 +393,10 @@ pub struct UnderlyingSource {
     ctx: usize = 0,
     is_byte_stream: bool = false,
     auto_allocate_chunk_size: usize = 0,
+    iter_next: StreamIteratorNextFn? = null,
+    iter_return: StreamIteratorReturnFn? = null,
+    iter_ctx: usize = 0,
+    iter_closed: bool = false,
 
     fn setPull(*_, cb: ReadablePullFn) {
         _.pull = cb;
@@ -196,6 +405,38 @@ pub struct UnderlyingSource {
     fn setCancel(*_, cb: ReadableCancelFn) {
         _.cancel = cb;
     }
+}
+
+fn fromIteratorPullHook(stream: *ReadableStream, ctx: usize): bool {
+    * = ctx;
+    if (stream.source.iter_closed) return true;
+    if (next_fn := stream.source.iter_next) {
+        const res = next_fn(stream.source.iter_ctx);
+        switch (res.status) {
+            StreamIteratorStatus.Chunk => {
+                stream.enqueue(res.chunk) catch {
+                    stream.source.iter_closed = true;
+                    stream.errorStream("iterator enqueue failed");
+                    return false;
+                };
+                return true;
+            },
+            StreamIteratorStatus.Done => {
+                stream.source.iter_closed = true;
+                stream.close() catch {};
+                return true;
+            },
+            StreamIteratorStatus.Error => {
+                stream.source.iter_closed = true;
+                const reason = if (res.error_reason.len > 0) res.error_reason else "iterator error";
+                stream.errorStream(reason);
+                return false;
+            },
+        }
+    }
+    stream.source.iter_closed = true;
+    stream.close() catch {};
+    return true;
 }
 
 /// WHATWG ReadableStreamDefaultController
@@ -249,6 +490,12 @@ pub struct ReadableStreamBYOBRequest {
             return _.stream.respondWithNewViewInternal(new_view);
         }
     }
+
+    fn respondWithNewBufferView(*_, new_view: *ArrayBufferView): void ! StreamError {
+        unsafe {
+            return _.stream.respondWithNewBufferViewInternal(new_view);
+        }
+    }
 }
 
 /// WHATWG ReadableByteStreamController
@@ -271,6 +518,12 @@ pub struct ReadableByteStreamController {
     fn enqueue(*_, chunk: []const u8): void ! StreamError {
         unsafe {
             return _.stream.enqueueByteChunk(chunk);
+        }
+    }
+
+    fn enqueueView(*_, view: *ArrayBufferView): void ! StreamError {
+        unsafe {
+            return _.stream.enqueueView(view);
         }
     }
 
@@ -310,6 +563,7 @@ pub struct ReadableStream {
     pulling: bool = false,
     pull_again: bool = false,
     in_pull: bool = false,
+    in_byob_read: bool = false,
     pull_count: usize = 0,
     strategy: QueuingStrategy = QueuingStrategy{},
     queue: ChunkQueue = undefined,
@@ -388,6 +642,59 @@ pub struct ReadableStream {
             auto_allocate_chunk_size: source.auto_allocate_chunk_size,
         };
         return ReadableStream.initWithSource(allocator, src, strat);
+    }
+
+    /// WHATWG ReadableStream.from() adapter for a synchronous byte slice.
+    static fn fromSlice(allocator: std.mem.Allocator, data: []const u8): ReadableStream ! StreamError {
+        let rs = ReadableStream.initDefault(allocator);
+        if (data.len > 0) {
+            rs.enqueue(data) catch e => {
+                rs.deinit();
+                return e;
+            };
+        }
+        rs.close() catch {};
+        return rs;
+    }
+
+    /// WHATWG ReadableStream.from() adapter for a synchronous list of byte chunks.
+    static fn fromChunks(allocator: std.mem.Allocator, chunks: []const []const u8): ReadableStream ! StreamError {
+        let rs = ReadableStream.initDefault(allocator);
+        let i: usize = 0;
+        while (i < chunks.len) {
+            rs.enqueue(chunks[i]) catch e => {
+                rs.deinit();
+                return e;
+            };
+            i += 1;
+        }
+        rs.close() catch {};
+        return rs;
+    }
+
+    /// WHATWG ReadableStream.from() adapter for a pull-driven iterator/generator.
+    /// Automatically closes on Done, errors on Error, and invokes `on_return` when canceled.
+    static fn fromIterator(
+        allocator: std.mem.Allocator,
+        iter: StreamIterator,
+        strategy: QueuingStrategy,
+    ): ReadableStream ! StreamError {
+        let src = UnderlyingSource{
+            pull: fromIteratorPullHook,
+            cancel: null,
+            ctx: 0,
+            is_byte_stream: false,
+            auto_allocate_chunk_size: 0,
+            iter_next: iter.next,
+            iter_return: iter.on_return,
+            iter_ctx: iter.ctx,
+            iter_closed: false,
+        };
+        return ReadableStream.initWithSource(allocator, src, strategy);
+    }
+
+    static fn fromIteratorDefault(allocator: std.mem.Allocator, iter: StreamIterator): ReadableStream ! StreamError {
+        return ReadableStream.fromIterator(allocator, iter, QueuingStrategy{});
     }
 
     fn deinit(*_) {
@@ -531,27 +838,73 @@ pub struct ReadableStream {
         }
     }
 
+    /// WHATWG ReadableByteStreamControllerEnqueue with ArrayBufferView detached guard.
+    /// Rejects detached or zero-length views; detaches the source view on successful transfer.
+    fn enqueueView(*_, view: *ArrayBufferView): void ! StreamError {
+        if (view.isDetached()) {
+            return StreamError.DetachedBuffer;
+        }
+        if (_.state != ReadableState.Readable || _.close_requested) {
+            return StreamError.InvalidState;
+        }
+        if (view.byte_length == 0) {
+            return StreamError.InvalidByobBuffer;
+        }
+        const raw = view.detach()?;
+        if (_.source.is_byte_stream || _.pull_into_descriptors.items.len > 0) {
+            return _.enqueueByteChunk(raw);
+        }
+        return _.enqueue(raw);
+    }
+
+    /// Manually enqueues a PullIntoDescriptor for multi-descriptor BYOB queue testing / control.
+    fn enqueuePullIntoDescriptor(*_, desc: PullIntoDescriptor): void ! StreamError {
+        if (_.state == ReadableState.Errored) {
+            return StreamError.Errored;
+        }
+        _.pull_into_descriptors.append(_.allocator, desc) catch return StreamError.OutOfMemory;
+    }
+
+    /// Advances the PullIntoDescriptor queue when not inside synchronous `readIntoDescriptorInternal`,
+    /// popping ready descriptors and feeding any remaining queued bytes into subsequent descriptors.
+    fn advancePullIntoQueue(*_) {
+        if (_.in_byob_read) return;
+        while (_.pull_into_descriptors.items.len > 0) {
+            const head_ready = _.pull_into_descriptors.items[0].isReady() || _.state == ReadableState.Closed || _.close_requested;
+            if (!head_ready) break;
+            * = _.pull_into_descriptors.orderedRemove(0);
+            if (_.pull_into_descriptors.items.len > 0 && !_.queue.isEmpty()) {
+                * = fillPullIntoDescriptorFromQueue(*_.pull_into_descriptors.items[0], *_.queue);
+            }
+        }
+    }
+
     fn respondInternal(*_, bytes_written: usize): void ! StreamError {
         if (_.pull_into_descriptors.items.len == 0) {
             return StreamError.NoByobRequest;
         }
+        if (_.state == ReadableState.Errored) {
+            return StreamError.Errored;
+        }
+        const is_closing = (_.state == ReadableState.Closed || _.close_requested);
         let desc = *_.pull_into_descriptors.items[0];
         if (bytes_written > desc.remaining()) {
             return StreamError.InvalidRespond;
         }
-        if (_.state == ReadableState.Readable && bytes_written == 0) {
+        if (!is_closing && bytes_written == 0) {
             return StreamError.InvalidRespond;
         }
-        if (_.state == ReadableState.Closed && bytes_written != 0) {
+        if (is_closing && bytes_written != 0) {
             return StreamError.InvalidRespond;
-        }
-        if (_.state == ReadableState.Errored) {
-            return StreamError.Errored;
         }
 
         desc.bytes_filled += bytes_written;
 
-        if (_.state == ReadableState.Closed) {
+        if (is_closing) {
+            if (_.queue.isEmpty()) {
+                _.state = ReadableState.Closed;
+            }
+            _.advancePullIntoQueue();
             return;
         }
 
@@ -568,30 +921,71 @@ pub struct ReadableStream {
                 desc.bytes_filled = aligned;
             }
         }
+        _.advancePullIntoQueue();
     }
 
     fn respondWithNewViewInternal(*_, new_view: []u8): void ! StreamError {
         if (_.pull_into_descriptors.items.len == 0) {
             return StreamError.NoByobRequest;
         }
+        if (_.state == ReadableState.Errored) {
+            return StreamError.Errored;
+        }
+        const is_closing = (_.state == ReadableState.Closed || _.close_requested);
         let desc = *_.pull_into_descriptors.items[0];
-        if (_.state == ReadableState.Readable && new_view.len == 0) {
+        if (!is_closing && new_view.len == 0) {
             return StreamError.InvalidRespond;
         }
-        if (_.state == ReadableState.Closed && new_view.len != 0) {
+        if (is_closing && new_view.len != 0) {
             return StreamError.InvalidRespond;
         }
         if (new_view.len > desc.remaining()) {
             return StreamError.InvalidRespond;
         }
-        if (_.state == ReadableState.Errored) {
-            return StreamError.Errored;
+        if (new_view.len > 0 && (new_view.len % desc.element_size) != 0) {
+            return StreamError.InvalidAlignment;
         }
         if (new_view.len > 0) {
             const dst_start = desc.byte_offset + desc.bytes_filled;
             @memcpy(desc.buffer[dst_start..dst_start + new_view.len], new_view);
         }
         return _.respondInternal(new_view.len);
+    }
+
+    /// WHATWG ReadableStreamBYOBRequest.respondWithNewView(view) with full ArrayBufferView detached validation.
+    /// Rejects detached view, zero-length while readable, overflow beyond remaining, or element_size misalignment.
+    /// On success, detaches `new_view`, writes/replaces the target descriptor buffer, and advances the queue.
+    fn respondWithNewBufferViewInternal(*_, new_view: *ArrayBufferView): void ! StreamError {
+        if (new_view.isDetached()) {
+            return StreamError.DetachedBuffer;
+        }
+        if (_.pull_into_descriptors.items.len == 0) {
+            return StreamError.NoByobRequest;
+        }
+        if (_.state == ReadableState.Errored) {
+            return StreamError.Errored;
+        }
+        const is_closing = (_.state == ReadableState.Closed || _.close_requested);
+        let desc = *_.pull_into_descriptors.items[0];
+        if (!is_closing && new_view.byte_length == 0) {
+            return StreamError.InvalidRespond;
+        }
+        if (is_closing && new_view.byte_length != 0) {
+            return StreamError.InvalidRespond;
+        }
+        if (new_view.byte_length > desc.remaining()) {
+            return StreamError.InvalidRespond;
+        }
+        if (new_view.byte_length > 0 && (new_view.byte_length % desc.element_size) != 0) {
+            return StreamError.InvalidAlignment;
+        }
+        // All validations passed: transfer ownership by detaching `new_view`
+        const transferred = new_view.detach()?;
+        if (transferred.len > 0) {
+            const dst_start = desc.byte_offset + desc.bytes_filled;
+            @memcpy(desc.buffer[dst_start..dst_start + transferred.len], transferred);
+        }
+        return _.respondInternal(transferred.len);
     }
 
     fn close(*_): void ! StreamError {
@@ -645,6 +1039,12 @@ pub struct ReadableStream {
         _.state = ReadableState.Closed;
         if (cancel_cb := _.source.cancel) {
             cancel_cb(reason, _.source.ctx);
+        }
+        if (!_.source.iter_closed) {
+            _.source.iter_closed = true;
+            if (ret_cb := _.source.iter_return) {
+                ret_cb(reason, _.source.iter_ctx);
+            }
         }
     }
 
@@ -761,6 +1161,8 @@ pub struct ReadableStream {
 
         // Push descriptor onto pull_into_descriptors queue and pull until ready or stalled
         _.pull_into_descriptors.append(_.allocator, desc) catch return StreamError.OutOfMemory;
+        _.in_byob_read = true;
+        defer _.in_byob_read = false;
 
         while (_.pull_into_descriptors.items.len > 0 && _.state == ReadableState.Readable && !_.close_requested) {
             if (_.pull_into_descriptors.items[0].isReady()) {
@@ -949,6 +1351,35 @@ pub struct ReadableStreamBYOBReader {
         unsafe {
             return _.stream.readIntoDescriptorInternal(desc);
         }
+    }
+
+    /// WHATWG BYOB read accepting an ArrayBufferView with detached buffer validation.
+    /// Rejects detached or zero-length views; on transfer, detaches `view` to prevent reuse
+    /// and returns `filled_view` covering the written bytes.
+    fn readView(*_, view: *ArrayBufferView, min_elements: usize): ByobReadResult ! StreamError {
+        if (_.released) {
+            return StreamError.NotLocked;
+        }
+        if (view.isDetached()) {
+            return StreamError.DetachedBuffer;
+        }
+        if (view.byte_length == 0) {
+            return StreamError.InvalidByobBuffer;
+        }
+        const raw = view.slice()?;
+        const desc = PullIntoDescriptor.forView(raw, view.view_kind, min_elements, PullIntoReaderType.Byob)?;
+        // Ownership transfer: detach caller's view buffer to prevent duplicate reuse
+        * = view.detach()?;
+        unsafe {
+            let res = _.stream.readIntoDescriptorInternal(desc)?;
+            res.filled_view = raw[0..res.bytes_read];
+            return res;
+        }
+    }
+
+    /// WHATWG BYOB read accepting an ArrayBufferView with default minimum of 1 element.
+    fn readViewDefault(*_, view: *ArrayBufferView): ByobReadResult ! StreamError {
+        return _.readView(view, 1);
     }
 
     fn cancel(*_, reason: []const u8): void ! StreamError {

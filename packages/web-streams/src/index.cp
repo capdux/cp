@@ -34,6 +34,13 @@ export {
 export {
     ReadablePullFn,
     ReadableCancelFn,
+    StreamIteratorStatus,
+    StreamIteratorResult,
+    StreamIteratorNextFn,
+    StreamIteratorReturnFn,
+    StreamIterator,
+    ArrayBuffer,
+    ArrayBufferView,
     PullIntoReaderType,
     ArrayBufferViewKind,
     PullIntoDescriptor,
@@ -69,6 +76,7 @@ export {
 } from "./transform.cp";
 
 export {
+    PipeTerminalTrigger,
     pipeTo,
     pipeThrough,
     TeePair,

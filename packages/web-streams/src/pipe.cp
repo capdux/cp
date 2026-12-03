@@ -27,8 +27,18 @@ fn pipeSignalReason(options: PipeOptions): []const u8 {
     return "AbortError";
 }
 
+/// First terminal trigger that claimed a pipeTo operation (matching WHATWG / moli-streams priority).
+pub enum PipeTerminalTrigger {
+    None,
+    Aborted,
+    SourceErrored,
+    DestinationErrored,
+    SourceClosed,
+    DestinationClosed,
+}
+
 /// WHATWG shutdownWithAction for pipeTo when aborted via AbortSignal:
-/// Performs destination abort first (unless prevent_abort) and source cancel (unless prevent_cancel).
+/// Performs destination abort FIRST (unless prevent_abort) and source cancel SECOND (unless prevent_cancel).
 fn shutdownWithAbort(
     reader: *ReadableStreamDefaultReader,
     writer: *WritableStreamDefaultWriter,
@@ -44,7 +54,8 @@ fn shutdownWithAbort(
 }
 
 /// WHATWG ReadableStream.pipeTo(destination, options)
-/// Respects preventClose, preventAbort, preventCancel, AbortSignal and backpressure propagation.
+/// Respects preventClose, preventAbort, preventCancel, AbortSignal, concurrent race priorities,
+/// backpressure propagation, and strict reader/writer lock release on every exit path.
 /// Returns total bytes pumped from `source` to `dest`.
 pub fn pipeTo(source: *ReadableStream, dest: *WritableStream, options: PipeOptions): usize ! StreamError {
     if (source.isLocked() || dest.isLocked()) {
@@ -57,13 +68,17 @@ pub fn pipeTo(source: *ReadableStream, dest: *WritableStream, options: PipeOptio
     let writer = dest.getWriter()?;
     defer writer.releaseLock();
 
-    // Pre-flight AbortSignal check: already-aborted signal immediately shuts down without reading
+    // Pre-flight priority per WHATWG / moli-streams:
+    // 1. AbortSignal already aborted (dest abort -> source cancel)
+    // 2. Source errored (wins over dest errored)
+    // 3. Destination errored
+    // 4. Source closed
+    // 5. Destination closed / closing
     if (pipeSignalAborted(options)) {
         shutdownWithAbort(*reader, *writer, options, pipeSignalReason(options));
         return StreamError.Aborted;
     }
 
-    // Terminal check priority per WHATWG / moli-streams: source errored wins over dest errored
     if (source.isErrored()) {
         if (!options.prevent_abort) {
             writer.abort(source.errorReason()) catch {};
@@ -79,8 +94,16 @@ pub fn pipeTo(source: *ReadableStream, dest: *WritableStream, options: PipeOptio
     if (source.isClosed()) {
         if (!options.prevent_close) {
             writer.close() catch {
+                if (pipeSignalAborted(options)) {
+                    shutdownWithAbort(*reader, *writer, options, pipeSignalReason(options));
+                    return StreamError.Aborted;
+                }
                 return StreamError.SinkFailed;
             };
+            if (pipeSignalAborted(options)) {
+                shutdownWithAbort(*reader, *writer, options, pipeSignalReason(options));
+                return StreamError.Aborted;
+            }
         }
         return 0;
     }
@@ -97,6 +120,18 @@ pub fn pipeTo(source: *ReadableStream, dest: *WritableStream, options: PipeOptio
         if (pipeSignalAborted(options)) {
             shutdownWithAbort(*reader, *writer, options, pipeSignalReason(options));
             return StreamError.Aborted;
+        }
+        if (source.isErrored()) {
+            if (!options.prevent_abort) {
+                writer.abort(source.errorReason()) catch {};
+            }
+            return StreamError.Errored;
+        }
+        if (dest.isErrored()) {
+            if (!options.prevent_cancel) {
+                reader.cancel(dest.errorReason()) catch {};
+            }
+            return StreamError.Errored;
         }
 
         // Backpressure check: if destination is not ready and buffered, drain it before pulling more
@@ -132,6 +167,7 @@ pub fn pipeTo(source: *ReadableStream, dest: *WritableStream, options: PipeOptio
             }
         }
 
+        // in_flight_read
         const res = reader.read() catch {
             if (pipeSignalAborted(options)) {
                 shutdownWithAbort(*reader, *writer, options, pipeSignalReason(options));
@@ -143,7 +179,7 @@ pub fn pipeTo(source: *ReadableStream, dest: *WritableStream, options: PipeOptio
             return StreamError.Errored;
         };
 
-        // Check if abort was triggered during source.pull()
+        // Race 1: AbortSignal triggered during in_flight_read (source.pull)
         if (pipeSignalAborted(options)) {
             if (chunk := res.value) {
                 source.freeChunk(chunk);
@@ -152,15 +188,51 @@ pub fn pipeTo(source: *ReadableStream, dest: *WritableStream, options: PipeOptio
             return StreamError.Aborted;
         }
 
+        // Race 2: Destination errored asynchronously during in_flight_read (including when source closed)
+        if (dest.isErrored()) {
+            if (chunk := res.value) {
+                source.freeChunk(chunk);
+            }
+            if (!res.done && !source.isClosed() && !options.prevent_cancel) {
+                reader.cancel(dest.errorReason()) catch {};
+            }
+            return StreamError.Errored;
+        }
+
+        // Race 3: Source closed (in_flight_close)
         if (res.done) {
+            if (dest.isClosed() || dest.close_requested) {
+                break;
+            }
             if (!options.prevent_close) {
                 writer.close() catch {
+                    if (pipeSignalAborted(options)) {
+                        shutdownWithAbort(*reader, *writer, options, pipeSignalReason(options));
+                        return StreamError.Aborted;
+                    }
                     return StreamError.SinkFailed;
                 };
+                // Race 4: AbortSignal triggered during in_flight_close (sink.close)
+                if (pipeSignalAborted(options)) {
+                    shutdownWithAbort(*reader, *writer, options, pipeSignalReason(options));
+                    return StreamError.Aborted;
+                }
             }
             break;
         }
 
+        // Race 5: Destination closed asynchronously during in_flight_read while source still has chunks
+        if (dest.isClosed() || dest.close_requested) {
+            if (chunk := res.value) {
+                source.freeChunk(chunk);
+            }
+            if (!options.prevent_cancel) {
+                reader.cancel("destination closed") catch {};
+            }
+            return StreamError.Closed;
+        }
+
+        // in_flight_write
         if (chunk := res.value) {
             defer source.freeChunk(chunk);
             writer.write(chunk) catch {
@@ -175,10 +247,24 @@ pub fn pipeTo(source: *ReadableStream, dest: *WritableStream, options: PipeOptio
             };
             total_bytes += chunk.len;
 
-            // Check if abort was triggered during sink.write()
+            // Race 6: AbortSignal triggered during in_flight_write (sink.write)
             if (pipeSignalAborted(options)) {
                 shutdownWithAbort(*reader, *writer, options, pipeSignalReason(options));
                 return StreamError.Aborted;
+            }
+            // Race 7: Source errored asynchronously during in_flight_write (sink.write)
+            if (source.isErrored()) {
+                if (!options.prevent_abort) {
+                    writer.abort(source.errorReason()) catch {};
+                }
+                return StreamError.Errored;
+            }
+            // Race 8: Destination errored asynchronously during in_flight_write
+            if (dest.isErrored()) {
+                if (!options.prevent_cancel) {
+                    reader.cancel(dest.errorReason()) catch {};
+                }
+                return StreamError.Errored;
             }
         }
     }

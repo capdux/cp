@@ -84,6 +84,7 @@ struct FlexLine {
     cross_size: f32 = 0.0;
     cross_offset: f32 = 0.0;
     max_baseline: f32 = 0.0;
+    has_baseline: bool = false;
 }
 
 fn deriveCrossFromMainRatio(
@@ -294,16 +295,40 @@ pub fn computeFlexboxLayout(
             item.explicit_cross = cexp.width;
         }
 
+        // Transfer cross-axis min/max constraints through aspect_ratio onto main-axis min/max
+        const explicit_main: f32? = if (is_row) cexp.width else cexp.height;
+        if (ar := item.aspect_ratio) {
+            if (ar > 0.0 && explicit_main == null) {
+                if (mc := item.min_cross) {
+                    const t_min = deriveMainFromCrossRatio(mc, is_row, ar, item.pb_main, item.pb_cross, item.box_sizing);
+                    if (cur_min := item.min_main) {
+                        item.min_main = f32Max(cur_min, t_min);
+                    } else {
+                        item.min_main = t_min;
+                    }
+                }
+                if (xc := item.max_cross) {
+                    const t_max = deriveMainFromCrossRatio(xc, is_row, ar, item.pb_main, item.pb_cross, item.box_sizing);
+                    if (cur_max := item.max_main) {
+                        item.max_main = f32Min(cur_max, t_max);
+                    } else {
+                        item.max_main = t_max;
+                    }
+                }
+            }
+        }
+
         // Determine flex base size: flex_basis -> main-axis size -> aspect_ratio from definite cross -> intrinsic measurement
         let base_opt = resolveDimBorderBox(cstyle.flex_basis, inner_main, item.pb_main, cstyle.box_sizing);
         if (base_opt == null) {
-            base_opt = if (is_row) cexp.width else cexp.height;
+            base_opt = explicit_main;
         }
         if (base_opt == null) {
             if (ar := item.aspect_ratio) {
                 if (ar > 0.0) {
                     if (ec := item.explicit_cross) {
-                        base_opt = deriveMainFromCrossRatio(ec, is_row, ar, item.pb_main, item.pb_cross, item.box_sizing);
+                        const clamped_ec = f32Max(item.pb_cross, f32Clamp(ec, item.min_cross, item.max_cross));
+                        base_opt = deriveMainFromCrossRatio(clamped_ec, is_row, ar, item.pb_main, item.pb_cross, item.box_sizing);
                     }
                 }
             }
@@ -388,7 +413,9 @@ pub fn computeFlexboxLayout(
         line_count += 1;
     }
 
-    // 3. Resolve flexible lengths (CSS Flexbox §9.7 iterative freezing loop) per line
+    // 3. Resolve flexible lengths (CSS Flexbox §9.7 iterative freezing loop + container min/max backtracking) per line
+    const container_min_main: f32? = if (is_row) min_s.width else min_s.height;
+    const container_max_main: f32? = if (is_row) max_s.width else max_s.height;
     let max_line_main: f32 = 0.0;
     let li: usize = 0;
     while (li < line_count) {
@@ -407,7 +434,20 @@ pub fn computeFlexboxLayout(
             k += 1;
         }
 
-        if (container_main := inner_main) {
+        // Determine effective container main size (including container min/max backtracking when inner_main is auto)
+        let effective_container_main: f32? = inner_main;
+        if (effective_container_main == null) {
+            const raw_outer = sum_hyp + inset_main;
+            const clamped_outer = f32Max(inset_main, f32Clamp(raw_outer, container_min_main, container_max_main));
+            const clamped_inner = f32Max(0.0, clamped_outer - inset_main);
+            const diff = clamped_inner - sum_hyp;
+            const abs_diff = if (diff >= 0.0) diff else -diff;
+            if (abs_diff > 0.0001) {
+                effective_container_main = clamped_inner;
+            }
+        }
+
+        if (container_main := effective_container_main) {
             const growing = sum_hyp < container_main;
             // Freeze inflexible items initially and compute initial free space
             let initial_used: f32 = total_gaps;
@@ -553,17 +593,21 @@ pub fn computeFlexboxLayout(
         while (k < end_i) {
             let cross_sz: f32 = 0.0;
             let measured_baseline: f32? = null;
+            const needs_baseline_probe = (is_row && items[k].align_self == .Baseline)
+                || (li == 0 && k == start_i && store.nodes[items[k].node as usize].children_len > 0);
             if (ec := items[k].explicit_cross) {
                 cross_sz = f32Max(items[k].pb_cross, f32Clamp(ec, items[k].min_cross, items[k].max_cross));
-                if (is_row && items[k].align_self == .Baseline) {
+                if (needs_baseline_probe) {
+                    const b_w = if (is_row) items[k].target_main_size else cross_sz;
+                    const b_h = if (is_row) cross_sz else items[k].target_main_size;
                     const binput = LayoutInput{
                         run_mode: .ComputeSize,
-                        known_width: items[k].target_main_size,
-                        known_height: cross_sz,
+                        known_width: b_w,
+                        known_height: b_h,
                         parent_width: inner_w,
                         parent_height: inner_h,
-                        avail_width: AvailableSpace.definite(items[k].target_main_size),
-                        avail_height: AvailableSpace.definite(cross_sz),
+                        avail_width: AvailableSpace.definite(b_w),
+                        avail_height: AvailableSpace.definite(b_h),
                     };
                     const bout = compute_child(store, items[k].node, binput);
                     measured_baseline = bout.first_baseline_y;
@@ -579,6 +623,21 @@ pub fn computeFlexboxLayout(
                         items[k].box_sizing
                     );
                     cross_sz = f32Max(items[k].pb_cross, f32Clamp(derived, items[k].min_cross, items[k].max_cross));
+                    if (needs_baseline_probe) {
+                        const b_w = if (is_row) items[k].target_main_size else cross_sz;
+                        const b_h = if (is_row) cross_sz else items[k].target_main_size;
+                        const binput = LayoutInput{
+                            run_mode: .ComputeSize,
+                            known_width: b_w,
+                            known_height: b_h,
+                            parent_width: inner_w,
+                            parent_height: inner_h,
+                            avail_width: AvailableSpace.definite(b_w),
+                            avail_height: AvailableSpace.definite(b_h),
+                        };
+                        const bout = compute_child(store, items[k].node, binput);
+                        measured_baseline = bout.first_baseline_y;
+                    }
                 }
             } else {
                 let c_aw = AvailableSpace.maxContent();
@@ -608,7 +667,8 @@ pub fn computeFlexboxLayout(
                 measured_baseline = cout.first_baseline_y;
             }
             items[k].target_cross_size = cross_sz;
-            const item_bl = measured_baseline orelse cross_sz;
+            const item_h_for_bl = if (is_row) cross_sz else items[k].target_main_size;
+            const item_bl = measured_baseline orelse item_h_for_bl;
             items[k].baseline = item_bl;
 
             const outer_cross = cross_sz + items[k].margin_cross_start + items[k].margin_cross_end;
@@ -629,6 +689,7 @@ pub fn computeFlexboxLayout(
         }
 
         if (has_baseline_item) {
+            lines[li].has_baseline = true;
             lines[li].max_baseline = max_ascent;
             const baseline_line_h = max_ascent + max_descent;
             if (baseline_line_h > line_cross) {
@@ -636,7 +697,7 @@ pub fn computeFlexboxLayout(
             }
         }
 
-        if (line_count == 1) {
+        if (!is_wrap && line_count == 1) {
             if (ic := inner_cross) {
                 line_cross = ic;
             }
@@ -671,9 +732,13 @@ pub fn computeFlexboxLayout(
         let est_bl: f32? = null;
         if (item_count > 0) {
             if (is_row) {
-                est_bl = border.top + padding.top + items[0].margin_cross_start + items[0].baseline;
+                if (lines[0].has_baseline) {
+                    est_bl = border.top + padding.top + lines[0].max_baseline;
+                } else {
+                    est_bl = border.top + padding.top + items[0].margin_cross_start + items[0].baseline;
+                }
             } else {
-                est_bl = border.top + padding.top + items[0].margin_main_start + items[0].target_main_size;
+                est_bl = border.top + padding.top + items[0].margin_main_start + items[0].baseline;
             }
         }
         return LayoutOutput{

@@ -20,6 +20,7 @@ import {
     Position,
     Dimension,
     TrackSizingFunction,
+    NamedGridLine,
     Style,
     resolveRectLp,
     resolveRectLpa,
@@ -89,6 +90,9 @@ pub struct NodeData {
     owned_rows: []TrackSizingFunction = [];
     owned_col_subtracks: []TrackSizingFunction = [];
     owned_row_subtracks: []TrackSizingFunction = [];
+    owned_areas: []string = [];
+    owned_col_names: []NamedGridLine = [];
+    owned_row_names: []NamedGridLine = [];
     cache: LayoutCache = LayoutCache.init();
     node_context: MeasureContext? = null;
     dirty: bool = true;
@@ -142,6 +146,18 @@ pub struct TaffyStore {
             if (_.nodes[i].owned_row_subtracks.len > 0) {
                 _.allocator.free(_.nodes[i].owned_row_subtracks);
                 _.nodes[i].owned_row_subtracks = [];
+            }
+            if (_.nodes[i].owned_areas.len > 0) {
+                _.allocator.free(_.nodes[i].owned_areas);
+                _.nodes[i].owned_areas = [];
+            }
+            if (_.nodes[i].owned_col_names.len > 0) {
+                _.allocator.free(_.nodes[i].owned_col_names);
+                _.nodes[i].owned_col_names = [];
+            }
+            if (_.nodes[i].owned_row_names.len > 0) {
+                _.allocator.free(_.nodes[i].owned_row_names);
+                _.nodes[i].owned_row_names = [];
             }
             i += 1;
         }
@@ -233,6 +249,42 @@ pub struct TaffyStore {
         return main_copy;
     }
 
+    fn cloneStringList(*_, src: []const string, owned: *[]string): []const string {
+        if (owned.*.len > 0) {
+            _.allocator.free(owned.*);
+            owned.* = [];
+        }
+        if (src.len == 0) {
+            return [];
+        }
+        let copy = _.allocator.alloc(string, src.len) catch return [];
+        let i: usize = 0;
+        while (i < src.len) {
+            copy[i] = src[i];
+            i += 1;
+        }
+        owned.* = copy;
+        return copy;
+    }
+
+    fn cloneNamedLineList(*_, src: []const NamedGridLine, owned: *[]NamedGridLine): []const NamedGridLine {
+        if (owned.*.len > 0) {
+            _.allocator.free(owned.*);
+            owned.* = [];
+        }
+        if (src.len == 0) {
+            return [];
+        }
+        let copy = _.allocator.alloc(NamedGridLine, src.len) catch return [];
+        let i: usize = 0;
+        while (i < src.len) {
+            copy[i] = src[i];
+            i += 1;
+        }
+        owned.* = copy;
+        return copy;
+    }
+
     fn cloneStyleTracks(*_, node_idx: usize, style: Style) {
         _.nodes[node_idx].style = style;
         _.nodes[node_idx].style.grid_template_columns = _.cloneTrackList(
@@ -244,6 +296,18 @@ pub struct TaffyStore {
             style.grid_template_rows,
             *_.nodes[node_idx].owned_rows,
             *_.nodes[node_idx].owned_row_subtracks
+        );
+        _.nodes[node_idx].style.grid_template_areas = _.cloneStringList(
+            style.grid_template_areas,
+            *_.nodes[node_idx].owned_areas
+        );
+        _.nodes[node_idx].style.grid_template_column_names = _.cloneNamedLineList(
+            style.grid_template_column_names,
+            *_.nodes[node_idx].owned_col_names
+        );
+        _.nodes[node_idx].style.grid_template_row_names = _.cloneNamedLineList(
+            style.grid_template_row_names,
+            *_.nodes[node_idx].owned_row_names
         );
     }
 
@@ -571,8 +635,8 @@ pub fn computeLeafLayout(store: *TaffyStore, node_id: NodeId, input: LayoutInput
     h = f32Max(inset_h, f32Clamp(h, min_s.height, max_s.height));
 
     const prevents_collapse_through = style.display != .Block
-        || style.overflow.x.isScrollContainer()
-        || style.overflow.y.isScrollContainer()
+        || style.overflow.x.establishesBfc()
+        || style.overflow.y.establishesBfc()
         || style.position == .Absolute
         || padding.top > 0.0
         || padding.bottom > 0.0

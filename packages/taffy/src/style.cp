@@ -12,6 +12,17 @@ pub enum Overflow {
     fn isScrollContainer(): bool {
         return _ == .Scroll || _ == .Hidden;
     }
+
+    fn establishesBfc(): bool {
+        return _ != .Visible;
+    }
+}
+
+pub enum TextAlign {
+    Auto,
+    LegacyLeft,
+    LegacyRight,
+    LegacyCenter,
 }
 
 pub enum Display {
@@ -435,18 +446,21 @@ pub enum GridPlacementKind {
     Auto,
     Line,
     Span,
+    NamedLine,
+    NamedSpan,
 }
 
 pub struct GridPlacement {
     kind: GridPlacementKind = .Auto;
     value: i16 = 0;
+    name: string = "";
 
     static fn auto(): GridPlacement {
-        return GridPlacement{ kind: .Auto, value: 0 };
+        return GridPlacement{ kind: .Auto, value: 0, name: "" };
     }
 
     static fn line(index: i16): GridPlacement {
-        return GridPlacement{ kind: .Line, value: index };
+        return GridPlacement{ kind: .Line, value: index, name: "" };
     }
 
     static fn span(count: u16): GridPlacement {
@@ -454,7 +468,20 @@ pub struct GridPlacement {
         if (c < 1) {
             c = 1;
         }
-        return GridPlacement{ kind: .Span, value: c };
+        return GridPlacement{ kind: .Span, value: c, name: "" };
+    }
+
+    static fn namedLine(line_name: string, nth: i16): GridPlacement {
+        let idx: i16 = if (nth == 0) 1 else nth;
+        return GridPlacement{ kind: .NamedLine, value: idx, name: line_name };
+    }
+
+    static fn namedSpan(line_name: string, count: u16): GridPlacement {
+        let c: i16 = count as i16;
+        if (c < 1) {
+            c = 1;
+        }
+        return GridPlacement{ kind: .NamedSpan, value: c, name: line_name };
     }
 
     fn isAuto(): bool {
@@ -468,6 +495,27 @@ pub struct GridPlacement {
     fn isSpan(): bool {
         return _.kind == .Span;
     }
+
+    fn isNamedLine(): bool {
+        return _.kind == .NamedLine;
+    }
+
+    fn isNamedSpan(): bool {
+        return _.kind == .NamedSpan;
+    }
+}
+
+pub struct GridTemplateArea {
+    name: string = "";
+    row_start: u16 = 1;
+    row_end: u16 = 2;
+    column_start: u16 = 1;
+    column_end: u16 = 2;
+}
+
+pub struct NamedGridLine {
+    name: string = "";
+    line: u16 = 1;
 }
 
 pub struct Style {
@@ -507,6 +555,9 @@ pub struct Style {
         bottom: LengthPercentageAuto.auto(),
     };
 
+    // Block properties
+    text_align: TextAlign = .Auto;
+
     // Flexbox properties
     flex_direction: FlexDirection = .Row;
     flex_wrap: FlexWrap = .NoWrap;
@@ -527,9 +578,13 @@ pub struct Style {
     // CSS Grid properties
     grid_template_columns: []const TrackSizingFunction = [];
     grid_template_rows: []const TrackSizingFunction = [];
+    grid_template_areas: []const string = [];
+    grid_template_column_names: []const NamedGridLine = [];
+    grid_template_row_names: []const NamedGridLine = [];
     grid_auto_columns: TrackSizingFunction = TrackSizingFunction.auto();
     grid_auto_rows: TrackSizingFunction = TrackSizingFunction.auto();
     grid_auto_flow: GridAutoFlow = .Row;
+    grid_area: string = "";
     grid_column: Line<GridPlacement> = Line<GridPlacement>{
         start: GridPlacement.auto(),
         end: GridPlacement.auto(),
@@ -647,6 +702,18 @@ pub fn gridSpan(count: u16): GridPlacement {
 
 pub fn gridAuto(): GridPlacement {
     return GridPlacement.auto();
+}
+
+pub fn gridNamedLine(line_name: string, nth: i16): GridPlacement {
+    return GridPlacement.namedLine(line_name, nth);
+}
+
+pub fn gridNamedSpan(line_name: string, count: u16): GridPlacement {
+    return GridPlacement.namedSpan(line_name, count);
+}
+
+pub fn namedGridLine(line_name: string, line_idx: u16): NamedGridLine {
+    return NamedGridLine{ name: line_name, line: line_idx };
 }
 
 pub fn resolveAlignSelf(self_align: AlignSelf, parent_align: AlignItems?, default_align: AlignItems): AlignItems {

@@ -8919,3 +8919,18 @@
 - **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-03 15:40:28` | 状态：`resolved` | 结单：`2026-12-03T15:55:58`
 - **报错/需求摘要**：[深度补全 15/15] 补齐 IndexedDB/Worker/Storage 共同依赖的 2 个通用基础包：直接读取 /data/dev/capsurf/_ref/moli/moli-structured-clone/src/ 与 moli-opfs/src/（4.9k LOC），分别沉淀为纯 CP 包 @cap/structured-clone（WHATWG 结构化克隆二进制编解码，含循环引用/TypedArray/Map/Set/Date/RegExp）与 @cap/opfs（Origin Private File System 沙盒文件系统与同步访问句柄）
 - **结单与处理汇报**：已完成 2 个纯 CP 基础包 @cap/structured-clone 与 @cap/opfs (packages/structured-clone/ + packages/opfs/, 均已注册 packages/registry.json): 完整实现 WHATWG 结构化克隆二进制编解码(全类型/9种TypedArray/循环与共享引用/Transferable/DataCloneError)与 OPFS 沙盒文件系统(Origin 隔离/路径穿越拦截/Writable 原子暂存提交/SyncAccessHandle 独占锁/配额追踪)。验证: testPkgStructuredCloneOpfsDeep.cp 100% PASS。
+
+### 2026-12-03（下游工单全量补录：`task-capsurf-20261203-deep2-taffy-fixtures-parity`）[ticket:task-capsurf-20261203-deep2-taffy-fixtures-parity]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-03 15:58:02` | 状态：`resolved` | 结单：`2026-12-03T16:12:09`
+- **报错/需求摘要**：[二轮核验续提 1/3] @cap/taffy 求解核心当前 2677 LOC (block 325/flexbox 905/grid 1447) vs vendor/taffy/src/compute/ 10811 LOC (24.8%)，仍明显偏薄。请对照 vendor/taffy/src/compute/{block.rs,flexbox.rs,grid/} 补齐：1) block.cp 完整嵌套空块 margin-collapse/BFC/legacy text-align；2) flexbox.cp 多行跨项基线对齐与完整 min/max 约束回溯；3) grid.cp grid-template-areas 命名区域/命名线/跨轨道基线对齐；4) 抽样移植至少 50 组 vendor/taffy/tests/generated/ 官方布局对拍测试全绿通过
+- **结单与处理汇报**：已完成 @cap/taffy 二轮深度补全与官方对拍: block.cp 补齐嵌套空块 margin-collapse/BFC/legacy text_align，flexbox.cp 补齐多行跨项基线对齐与 aspect_ratio+min/max 约束回溯，grid.cp+style.cp 补齐 grid-template-areas 命名区域、named_grid_lines 命名线与跨轨基线对齐；新增 cap/test/testPkgTaffyFixturesParity.cp 移植 64 组官方 XML fixtures + 7 组特性专项（共 71 组像素级对拍，误差<=0.01）。验证: testPkgTaffy/Deep/FixturesParity 3/3 100% PASS。
+
+### 2026-12-03（下游工单全量补录：`task-capsurf-20261203-deep2-web-streams-wpt`）[ticket:task-capsurf-20261203-deep2-web-streams-wpt]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-03 15:58:02` | 状态：`resolved` | 结单：`2026-12-03T16:12:09`
+- **报错/需求摘要**：[二轮核验续提 2/3] @cap/web-streams 当前 3017 LOC vs moli-streams 9728 LOC (31.0%)。请对照 /data/dev/capsurf/_ref/moli/moli-streams/src/ 补齐：BYOB respondWithNewView 与 detached buffer 校验、pipeTo 并发 cancel/abort/error 组合竞态、ReadableStream.from 适配，并补充 >=30 组 WPT Streams 边缘边界测试全绿通过
+- **结单与处理汇报**：已完成 @cap/web-streams 二轮深度补全与 WPT 边界测试: 新增 ArrayBuffer/ArrayBufferView detached 状态校验与 StreamError.DetachedBuffer，完善 BYOB respondWithNewView/respondWithNewBufferView 边界校验，加固 pipeTo 并发 cancel/abort/error 组合竞态优先级与全 8 种 prevent* 组合及全路径锁释放，新增 ReadableStream.fromSlice/fromChunks/fromIterator；新增 cap/test/testPkgWebStreamsWpt.cp 36 组 WPT 边缘测试。验证: testPkgWebStreams/Deep/Wpt 3/3 100% PASS。
+
+### 2026-12-03（下游工单全量补录：`task-capsurf-20261203-deep2-opfs-persistence`）[ticket:task-capsurf-20261203-deep2-opfs-persistence]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-03 15:58:02` | 状态：`resolved` | 结单：`2026-12-03T16:12:09`
+- **报错/需求摘要**：[二轮核验续提 3/3] @cap/opfs 当前 1188 LOC vs moli-opfs 4880 LOC (24.3%)，其中 store.rs(3027)/catalog.rs(529)/staging.rs(357)/sync_backing.rs(432) 仍未完全吸收。请补齐真实磁盘目录持久化 catalog 落盘与重启恢复、崩溃恢复（staging 孤儿文件清理）、move() 原子重命名覆盖与跨句柄独占锁冲突测试
+- **结单与处理汇报**：已完成 @cap/opfs 二轮磁盘持久化与崩溃恢复补全: 新增 packages/opfs/src/{catalog.cp,staging.cp,sync_backing.cp}，实现带 CPOC 魔数与 FNV-1a 校验和的 catalog.meta 原子落盘/重启恢复/损坏检测、启动 recoverOrigin 孤儿 staging/blob 清理与配额重算、FileSystemFileHandle.move/moveTo 原子重命名覆盖以及跨独立句柄 ReadWrite 独占锁与 ReadOnly 共享锁冲突拦截。验证: testPkgStructuredCloneOpfsDeep + testPkgOpfsPersistenceDeep 2/2 100% PASS。

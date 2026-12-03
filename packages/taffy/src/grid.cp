@@ -24,6 +24,8 @@ import {
     TrackSizingKind,
     TrackSizingFunction,
     GridPlacement,
+    GridTemplateArea,
+    NamedGridLine,
     GridAutoFlow,
     Style,
     resolveAlignSelf,
@@ -70,6 +72,9 @@ struct GridItem {
     max_h: f32? = null;
     justify_self: AlignItems = .Stretch;
     align_self: AlignItems = .Stretch;
+    baseline: f32 = 0.0;
+    measured_h: f32 = 0.0;
+    has_baseline_measured: bool = false;
 }
 
 struct GridTrack {
@@ -313,30 +318,388 @@ fn expandTemplateTracks(
     return ExpandedTracks{ tracks: out, len: pos };
 }
 
-fn resolveExplicitLine(p: GridPlacement, explicit_count: usize): usize? {
-    if (!p.isLine()) {
+fn strEq(a: string, b: string): bool {
+    if (a.len != b.len) {
+        return false;
+    }
+    let i: usize = 0;
+    while (i < a.len) {
+        if (a[i] != b[i]) {
+            return false;
+        }
+        i += 1;
+    }
+    return true;
+}
+
+fn strMatchesWithSuffix(full: string, base: string, suffix: string): bool {
+    if (full.len != base.len + suffix.len) {
+        return false;
+    }
+    let i: usize = 0;
+    while (i < base.len) {
+        if (full[i] != base[i]) {
+            return false;
+        }
+        i += 1;
+    }
+    let j: usize = 0;
+    while (j < suffix.len) {
+        if (full[base.len + j] != suffix[j]) {
+            return false;
+        }
+        j += 1;
+    }
+    return true;
+}
+
+fn isDotCell(tok: string): bool {
+    if (tok.len == 0) {
+        return true;
+    }
+    let i: usize = 0;
+    while (i < tok.len) {
+        if (tok[i] != '.') {
+            return false;
+        }
+        i += 1;
+    }
+    return true;
+}
+
+fn isSpaceByte(b: u8): bool {
+    return b == ' ' || b == '\t' || b == '\r' || b == '\n';
+}
+
+struct ParsedTemplateAreas {
+    areas: []GridTemplateArea = [];
+    len: usize = 0;
+    row_count: usize = 0;
+    col_count: usize = 0;
+}
+
+fn parseAreaRowInto(
+    row_str: string,
+    row_idx: usize,
+    areas_buf: *[]GridTemplateArea,
+    areas_len: *usize,
+    max_cols: *usize
+) {
+    let pos: usize = 0;
+    let col_idx: usize = 0;
+    while (pos < row_str.len) {
+        while (pos < row_str.len && isSpaceByte(row_str[pos])) {
+            pos += 1;
+        }
+        if (pos >= row_str.len) {
+            break;
+        }
+        const start = pos;
+        while (pos < row_str.len && !isSpaceByte(row_str[pos])) {
+            pos += 1;
+        }
+        const tok = row_str[start..pos];
+        if (!isDotCell(tok)) {
+            let found = false;
+            let ai: usize = 0;
+            while (ai < areas_len.*) {
+                if (strEq(areas_buf.*[ai].name, tok)) {
+                    const r1: u16 = (row_idx + 1) as u16;
+                    const r2: u16 = (row_idx + 2) as u16;
+                    const c1: u16 = (col_idx + 1) as u16;
+                    const c2: u16 = (col_idx + 2) as u16;
+                    if (r1 < areas_buf.*[ai].row_start) {
+                        areas_buf.*[ai].row_start = r1;
+                    }
+                    if (r2 > areas_buf.*[ai].row_end) {
+                        areas_buf.*[ai].row_end = r2;
+                    }
+                    if (c1 < areas_buf.*[ai].column_start) {
+                        areas_buf.*[ai].column_start = c1;
+                    }
+                    if (c2 > areas_buf.*[ai].column_end) {
+                        areas_buf.*[ai].column_end = c2;
+                    }
+                    found = true;
+                    break;
+                }
+                ai += 1;
+            }
+            if (!found && areas_len.* < areas_buf.*.len) {
+                areas_buf.*[areas_len.*] = GridTemplateArea{
+                    name: tok,
+                    row_start: (row_idx + 1) as u16,
+                    row_end: (row_idx + 2) as u16,
+                    column_start: (col_idx + 1) as u16,
+                    column_end: (col_idx + 2) as u16,
+                };
+                areas_len.* += 1;
+            }
+        }
+        col_idx += 1;
+    }
+    if (col_idx > max_cols.*) {
+        max_cols.* = col_idx;
+    }
+}
+
+pub fn parseGridTemplateAreas(allocator: std.mem.Allocator, area_rows: []const string): []GridTemplateArea {
+    const parsed = parseGridTemplateAreasDetailed(allocator, area_rows);
+    if (parsed.len == 0) {
+        if (parsed.areas.len > 0) {
+            allocator.free(parsed.areas);
+        }
+        return [];
+    }
+    return parsed.areas[0..parsed.len];
+}
+
+fn parseGridTemplateAreasDetailed(allocator: std.mem.Allocator, area_rows: []const string): ParsedTemplateAreas {
+    if (area_rows.len == 0) {
+        return ParsedTemplateAreas{};
+    }
+    // Count upper bound of tokens across all rows
+    let cap: usize = 16;
+    let ri: usize = 0;
+    while (ri < area_rows.len) {
+        cap += area_rows[ri].len / 2 + 1;
+        ri += 1;
+    }
+    let buf = allocator.alloc(GridTemplateArea, cap) catch return ParsedTemplateAreas{};
+    let len: usize = 0;
+    let row_count: usize = 0;
+    let col_count: usize = 0;
+
+    ri = 0;
+    while (ri < area_rows.len) {
+        const s = area_rows[ri];
+        let has_quote = false;
+        let qi: usize = 0;
+        while (qi < s.len) {
+            if (s[qi] == '"') {
+                has_quote = true;
+                break;
+            }
+            qi += 1;
+        }
+        if (has_quote) {
+            let p: usize = 0;
+            while (p < s.len) {
+                while (p < s.len && s[p] != '"') {
+                    p += 1;
+                }
+                if (p >= s.len) {
+                    break;
+                }
+                p += 1;
+                const q_start = p;
+                while (p < s.len && s[p] != '"') {
+                    p += 1;
+                }
+                const sub = s[q_start..p];
+                parseAreaRowInto(sub, row_count, *buf, *len, *col_count);
+                row_count += 1;
+                if (p < s.len) {
+                    p += 1;
+                }
+            }
+        } else {
+            parseAreaRowInto(s, row_count, *buf, *len, *col_count);
+            row_count += 1;
+        }
+        ri += 1;
+    }
+
+    return ParsedTemplateAreas{
+        areas: buf,
+        len: len,
+        row_count: row_count,
+        col_count: col_count,
+    };
+}
+
+fn findNamedArea(areas: []const GridTemplateArea, area_name: string): GridTemplateArea? {
+    if (area_name.len == 0) {
         return null;
     }
-    const raw = p.value;
-    if (raw > 0) {
-        return (raw - 1) as usize;
+    let i: usize = 0;
+    while (i < areas.len) {
+        if (strEq(areas[i].name, area_name)) {
+            return areas[i];
+        }
+        i += 1;
     }
-    if (raw < 0) {
-        const lines_total: i32 = (explicit_count as i32) + 1;
-        const resolved: i32 = lines_total + (raw as i32);
-        if (resolved >= 0) {
-            return resolved as usize;
+    return null;
+}
+
+fn collectMatchingLineIndex(
+    name: string,
+    nth: i16,
+    named_lines: []const NamedGridLine,
+    areas: []const GridTemplateArea,
+    is_col: bool,
+    is_end: bool
+): usize? {
+    let matches_buf: [64]usize = undefined;
+    let mlen: usize = 0;
+
+    // 1. Explicit named grid lines
+    let i: usize = 0;
+    while (i < named_lines.len && mlen < 64) {
+        if (strEq(named_lines[i].name, name) && named_lines[i].line >= 1) {
+            matches_buf[mlen] = (named_lines[i].line - 1) as usize;
+            mlen += 1;
+        }
+        i += 1;
+    }
+
+    // 2. Implicit <area>-start / <area>-end (and direct <area> shorthand) from grid-template-areas
+    i = 0;
+    while (i < areas.len && mlen < 64) {
+        const a_start: usize = if (is_col) ((areas[i].column_start - 1) as usize) else ((areas[i].row_start - 1) as usize);
+        const a_end: usize = if (is_col) ((areas[i].column_end - 1) as usize) else ((areas[i].row_end - 1) as usize);
+        if (strMatchesWithSuffix(name, areas[i].name, "-start")) {
+            matches_buf[mlen] = a_start;
+            mlen += 1;
+        } else if (strMatchesWithSuffix(name, areas[i].name, "-end")) {
+            matches_buf[mlen] = a_end;
+            mlen += 1;
+        } else if (strEq(name, areas[i].name)) {
+            matches_buf[mlen] = if (is_end) a_end else a_start;
+            mlen += 1;
+        }
+        i += 1;
+    }
+
+    if (mlen == 0) {
+        return null;
+    }
+
+    // Sort matching 0-based line indices ascending (insertion sort)
+    let si: usize = 1;
+    while (si < mlen) {
+        const key = matches_buf[si];
+        let sj = si;
+        while (sj > 0 && matches_buf[sj - 1] > key) {
+            matches_buf[sj] = matches_buf[sj - 1];
+            sj -= 1;
+        }
+        matches_buf[sj] = key;
+        si += 1;
+    }
+
+    if (nth > 0) {
+        const idx = (nth - 1) as usize;
+        if (idx < mlen) {
+            return matches_buf[idx];
+        }
+        return matches_buf[mlen - 1] + (idx - (mlen - 1));
+    }
+    if (nth < 0) {
+        const back = (-nth) as usize;
+        if (back <= mlen) {
+            return matches_buf[mlen - back];
         }
         return 0;
     }
-    return 0;
+    return matches_buf[0];
+}
+
+fn resolveExplicitLineWithNames(
+    p: GridPlacement,
+    explicit_count: usize,
+    named_lines: []const NamedGridLine,
+    areas: []const GridTemplateArea,
+    is_col: bool,
+    is_end: bool
+): usize? {
+    if (p.isLine()) {
+        const raw = p.value;
+        if (raw > 0) {
+            return (raw - 1) as usize;
+        }
+        if (raw < 0) {
+            const lines_total: i32 = (explicit_count as i32) + 1;
+            const resolved: i32 = lines_total + (raw as i32);
+            if (resolved >= 0) {
+                return resolved as usize;
+            }
+            return 0;
+        }
+        return 0;
+    }
+    if (p.isNamedLine()) {
+        return collectMatchingLineIndex(p.name, p.value, named_lines, areas, is_col, is_end);
+    }
+    return null;
+}
+
+fn resolveNamedSpanForward(
+    start_line: usize,
+    p: GridPlacement,
+    named_lines: []const NamedGridLine,
+    areas: []const GridTemplateArea,
+    is_col: bool
+): usize {
+    const count: usize = if (p.value > 0) (p.value as usize) else 1;
+    let found: usize = 0;
+    let best: usize = start_line + count;
+
+    // Collect all candidate lines strictly greater than start_line
+    let cands: [64]usize = undefined;
+    let clen: usize = 0;
+    let i: usize = 0;
+    while (i < named_lines.len && clen < 64) {
+        if (strEq(named_lines[i].name, p.name) && named_lines[i].line >= 1) {
+            const l = (named_lines[i].line - 1) as usize;
+            if (l > start_line) {
+                cands[clen] = l;
+                clen += 1;
+            }
+        }
+        i += 1;
+    }
+    i = 0;
+    while (i < areas.len && clen < 64) {
+        const a_start: usize = if (is_col) ((areas[i].column_start - 1) as usize) else ((areas[i].row_start - 1) as usize);
+        const a_end: usize = if (is_col) ((areas[i].column_end - 1) as usize) else ((areas[i].row_end - 1) as usize);
+        if (strMatchesWithSuffix(p.name, areas[i].name, "-start") && a_start > start_line) {
+            cands[clen] = a_start;
+            clen += 1;
+        } else if (strMatchesWithSuffix(p.name, areas[i].name, "-end") && a_end > start_line) {
+            cands[clen] = a_end;
+            clen += 1;
+        }
+        i += 1;
+    }
+    if (clen > 0) {
+        let si: usize = 1;
+        while (si < clen) {
+            const key = cands[si];
+            let sj = si;
+            while (sj > 0 && cands[sj - 1] > key) {
+                cands[sj] = cands[sj - 1];
+                sj -= 1;
+            }
+            cands[sj] = key;
+            si += 1;
+        }
+        if (count <= clen) {
+            best = cands[count - 1];
+            found = count;
+        }
+    }
+    if (found == 0) {
+        return start_line + count;
+    }
+    return best;
 }
 
 fn resolvePlacementSpan(line: Line<GridPlacement>): usize {
-    if (line.start.isSpan()) {
+    if (line.start.isSpan() || line.start.isNamedSpan()) {
         return line.start.value as usize;
     }
-    if (line.end.isSpan()) {
+    if (line.end.isSpan() || line.end.isNamedSpan()) {
         return line.end.value as usize;
     }
     return 1;
@@ -837,12 +1200,21 @@ pub fn computeGridLayout(
         }
     }
 
-    const explicit_cols = exp_col_tracks.len;
-    const explicit_rows = exp_row_tracks.len;
+    // 0b. Parse grid-template-areas into named area rects (and implicit <name>-start/<name>-end lines)
+    const parsed_areas = parseGridTemplateAreasDetailed(store.allocator, style.grid_template_areas);
+    defer {
+        if (parsed_areas.areas.len > 0) {
+            store.allocator.free(parsed_areas.areas);
+        }
+    }
+    const areas_slice: []const GridTemplateArea = if (parsed_areas.len > 0) parsed_areas.areas[0..parsed_areas.len] else [];
+
+    const explicit_cols = if (exp_col_tracks.len >= parsed_areas.col_count) exp_col_tracks.len else parsed_areas.col_count;
+    const explicit_rows = if (exp_row_tracks.len >= parsed_areas.row_count) exp_row_tracks.len else parsed_areas.row_count;
 
     const child_count = store.nodes[node_id as usize].children_len;
 
-    // 1. Collect in-flow grid items and parse explicit placements (positive & negative lines)
+    // 1. Collect in-flow grid items and parse explicit placements (areas, named lines, positive & negative lines)
     let items = store.allocator.alloc(GridItem, if (child_count > 0) child_count else 1) catch return LayoutOutput.fromSize(inset_w, inset_h);
     defer store.allocator.free(items);
     let item_count: usize = 0;
@@ -889,9 +1261,26 @@ pub fn computeGridLayout(
         item.justify_self = resolveAlignSelf(cstyle.justify_self, style.justify_items, .Stretch);
         item.align_self = resolveAlignSelf(cstyle.align_self, style.align_items, .Stretch);
 
-        // Resolve column placement
-        const cs_opt = resolveExplicitLine(cstyle.grid_column.start, explicit_cols);
-        const ce_opt = resolveExplicitLine(cstyle.grid_column.end, explicit_cols);
+        // Check named grid_area shortcut first
+        const area_opt = findNamedArea(areas_slice, cstyle.grid_area);
+
+        // Resolve column placement (explicit line / named line / area fallback)
+        const cs_opt = resolveExplicitLineWithNames(
+            cstyle.grid_column.start,
+            explicit_cols,
+            style.grid_template_column_names,
+            areas_slice,
+            true,
+            false
+        );
+        const ce_opt = resolveExplicitLineWithNames(
+            cstyle.grid_column.end,
+            explicit_cols,
+            style.grid_template_column_names,
+            areas_slice,
+            true,
+            true
+        );
         item.col_span = resolvePlacementSpan(cstyle.grid_column);
         if (cs := cs_opt) {
             item.col_start = cs;
@@ -905,6 +1294,14 @@ pub fn computeGridLayout(
                 } else {
                     item.col_end = cs + 1;
                 }
+            } else if (cstyle.grid_column.end.isNamedSpan()) {
+                item.col_end = resolveNamedSpanForward(
+                    cs,
+                    cstyle.grid_column.end,
+                    style.grid_template_column_names,
+                    areas_slice,
+                    true
+                );
             } else {
                 item.col_end = cs + item.col_span;
             }
@@ -921,13 +1318,38 @@ pub fn computeGridLayout(
             if (item.col_end > num_cols) {
                 num_cols = item.col_end;
             }
+        } else if (area := area_opt) {
+            item.col_start = (area.column_start - 1) as usize;
+            item.col_end = (area.column_end - 1) as usize;
+            if (item.col_end <= item.col_start) {
+                item.col_end = item.col_start + 1;
+            }
+            item.col_span = item.col_end - item.col_start;
+            item.has_col = true;
+            if (item.col_end > num_cols) {
+                num_cols = item.col_end;
+            }
         } else if (item.col_span > num_cols) {
             num_cols = item.col_span;
         }
 
-        // Resolve row placement
-        const rs_opt = resolveExplicitLine(cstyle.grid_row.start, explicit_rows);
-        const re_opt = resolveExplicitLine(cstyle.grid_row.end, explicit_rows);
+        // Resolve row placement (explicit line / named line / area fallback)
+        const rs_opt = resolveExplicitLineWithNames(
+            cstyle.grid_row.start,
+            explicit_rows,
+            style.grid_template_row_names,
+            areas_slice,
+            false,
+            false
+        );
+        const re_opt = resolveExplicitLineWithNames(
+            cstyle.grid_row.end,
+            explicit_rows,
+            style.grid_template_row_names,
+            areas_slice,
+            false,
+            true
+        );
         item.row_span = resolvePlacementSpan(cstyle.grid_row);
         if (rs := rs_opt) {
             item.row_start = rs;
@@ -940,6 +1362,14 @@ pub fn computeGridLayout(
                 } else {
                     item.row_end = rs + 1;
                 }
+            } else if (cstyle.grid_row.end.isNamedSpan()) {
+                item.row_end = resolveNamedSpanForward(
+                    rs,
+                    cstyle.grid_row.end,
+                    style.grid_template_row_names,
+                    areas_slice,
+                    false
+                );
             } else {
                 item.row_end = rs + item.row_span;
             }
@@ -952,6 +1382,17 @@ pub fn computeGridLayout(
             const span = item.row_span;
             item.row_start = if (re >= span) (re - span) else 0;
             item.row_end = item.row_start + span;
+            item.has_row = true;
+            if (item.row_end > num_rows) {
+                num_rows = item.row_end;
+            }
+        } else if (area := area_opt) {
+            item.row_start = (area.row_start - 1) as usize;
+            item.row_end = (area.row_end - 1) as usize;
+            if (item.row_end <= item.row_start) {
+                item.row_end = item.row_start + 1;
+            }
+            item.row_span = item.row_end - item.row_start;
             item.has_row = true;
             if (item.row_end > num_rows) {
                 num_rows = item.row_end;
@@ -1265,7 +1706,64 @@ pub fn computeGridLayout(
     resolveFrTracks(*col_tracks, inner_w, col_gap);
     const total_cols_w = computeTrackOffsetsWithAlignment(*col_tracks, col_gap, inner_w, justifyToAlignContent(style.justify_content));
 
-    // 5. Size intrinsic row tracks in ascending span order using resolved column area widths
+    // 5. Compute per-row baseline groups (same-track & cross-track baseline items share their start row's baseline)
+    let row_max_ascent = store.allocator.alloc(f32, num_rows) catch return LayoutOutput.fromSize(inset_w, inset_h);
+    defer store.allocator.free(row_max_ascent);
+    let row_has_baseline = store.allocator.alloc(bool, num_rows) catch return LayoutOutput.fromSize(inset_w, inset_h);
+    defer store.allocator.free(row_has_baseline);
+    {
+        let ri: usize = 0;
+        while (ri < num_rows) {
+            row_max_ascent[ri] = 0.0;
+            row_has_baseline[ri] = false;
+            ri += 1;
+        }
+    }
+
+    k = 0;
+    while (k < item_count) {
+        if (items[k].align_self == .Baseline) {
+            const c0 = items[k].col_start;
+            const c1 = items[k].col_end;
+            const area_w = (col_tracks[c1 - 1].offset + col_tracks[c1 - 1].base_size) - col_tracks[c0].offset;
+            let known_child_w: f32? = items[k].exp_w;
+            if (known_child_w == null && items[k].justify_self == .Stretch) {
+                const stretched_w = f32Max(items[k].pb_w, area_w - items[k].margin.left - items[k].margin.right);
+                known_child_w = f32Max(items[k].pb_w, f32Clamp(stretched_w, items[k].min_w, items[k].max_w));
+            } else if (cw := known_child_w) {
+                known_child_w = f32Max(items[k].pb_w, f32Clamp(cw, items[k].min_w, items[k].max_w));
+            }
+            let known_child_h: f32? = items[k].exp_h;
+            if (ch := known_child_h) {
+                known_child_h = f32Max(items[k].pb_h, f32Clamp(ch, items[k].min_h, items[k].max_h));
+            }
+            const binput = LayoutInput{
+                run_mode: .ComputeSize,
+                known_width: known_child_w,
+                known_height: known_child_h,
+                parent_width: area_w,
+                parent_height: inner_h,
+                avail_width: AvailableSpace.definite(area_w),
+                avail_height: AvailableSpace.maxContent(),
+            };
+            const bout = compute_child(store, items[k].node, binput);
+            const mh = f32Max(items[k].pb_h, f32Clamp(bout.size.height, items[k].min_h, items[k].max_h));
+            const bl = bout.first_baseline_y orelse mh;
+            items[k].measured_h = mh;
+            items[k].baseline = bl;
+            items[k].has_baseline_measured = true;
+
+            const r0 = items[k].row_start;
+            const ascent = items[k].margin.top + bl;
+            if (!row_has_baseline[r0] || ascent > row_max_ascent[r0]) {
+                row_max_ascent[r0] = ascent;
+                row_has_baseline[r0] = true;
+            }
+        }
+        k += 1;
+    }
+
+    // 5b. Size intrinsic row tracks in ascending span order using resolved column area widths + baseline shims
     let max_row_span: usize = 1;
     k = 0;
     while (k < item_count) {
@@ -1307,7 +1805,9 @@ pub fn computeGridLayout(
                     }
 
                     let need_h: f32 = 0.0;
-                    if (eh := items[k].exp_h) {
+                    if (items[k].has_baseline_measured) {
+                        need_h = items[k].measured_h;
+                    } else if (eh := items[k].exp_h) {
                         need_h = f32Max(items[k].pb_h, f32Clamp(eh, items[k].min_h, items[k].max_h));
                     } else {
                         const minput = LayoutInput{
@@ -1323,6 +1823,10 @@ pub fn computeGridLayout(
                         need_h = f32Max(items[k].pb_h, f32Clamp(mout.size.height, items[k].min_h, items[k].max_h));
                     }
                     need_h += items[k].margin.top + items[k].margin.bottom;
+                    if (items[k].align_self == .Baseline && row_has_baseline[r0]) {
+                        const shim = f32Max(0.0, row_max_ascent[r0] - (items[k].margin.top + items[k].baseline));
+                        need_h += shim;
+                    }
 
                     const span_gaps = countSpanGaps(row_tracks, r0, r1, row_gap);
                     let cur_sum: f32 = span_gaps;
@@ -1354,14 +1858,24 @@ pub fn computeGridLayout(
     final_w = f32Max(inset_w, f32Clamp(final_w, min_s.width, max_s.width));
     final_h = f32Max(inset_h, f32Clamp(final_h, min_s.height, max_s.height));
 
+    const origin_x = border.left + padding.left;
+    const origin_y = border.top + padding.top;
+
     if (input.run_mode == .ComputeSize) {
-        return LayoutOutput.fromSize(final_w, final_h);
+        let est_bl: f32? = null;
+        if (num_rows > 0 && row_has_baseline[0]) {
+            est_bl = origin_y + row_tracks[0].offset + row_max_ascent[0];
+        }
+        return LayoutOutput{
+            size: Size<f32>{ width: final_w, height: final_h },
+            content_size: Size<f32>{ width: final_w, height: final_h },
+            first_baseline_y: est_bl,
+        };
     }
 
     // 7. Layout and position each grid item inside its resolved grid area
-    const origin_x = border.left + padding.left;
-    const origin_y = border.top + padding.top;
     let first_baseline_y: f32? = null;
+    let found_explicit_baseline = false;
 
     k = 0;
     while (k < item_count) {
@@ -1401,6 +1915,7 @@ pub fn computeGridLayout(
             avail_height: AvailableSpace.definite(area_h),
         };
         const cout = compute_child(store, items[k].node, cinput);
+        const actual_bl = cout.first_baseline_y orelse cout.size.height;
 
         const free_x = area_w - cout.size.width - items[k].margin.left - items[k].margin.right;
         let x = area_x + items[k].margin.left;
@@ -1415,12 +1930,23 @@ pub fn computeGridLayout(
         switch (items[k].align_self) {
             .End, .FlexEnd => y += free_y,
             .Center => y += free_y * 0.5,
+            .Baseline => {
+                if (row_has_baseline[r0]) {
+                    const shim = f32Max(0.0, row_max_ascent[r0] - (items[k].margin.top + actual_bl));
+                    y += shim;
+                }
+            }
             else => {}
         }
 
         store.setLocation(items[k].node, x, y);
-        if (first_baseline_y == null && r0 == 0) {
-            first_baseline_y = y + (cout.first_baseline_y orelse cout.size.height);
+        if (r0 == 0) {
+            if (items[k].align_self == .Baseline && !found_explicit_baseline) {
+                first_baseline_y = y + actual_bl;
+                found_explicit_baseline = true;
+            } else if (first_baseline_y == null) {
+                first_baseline_y = y + actual_bl;
+            }
         }
         k += 1;
     }

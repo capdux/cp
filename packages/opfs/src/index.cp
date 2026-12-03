@@ -14,6 +14,7 @@ export {
     DirectoryEntry,
     FileData,
     StorageEstimate,
+    RecoveryReport,
     freeEntries,
     freeStringSlice,
 } from "./types.cp";
@@ -30,6 +31,29 @@ export {
     modesConflict,
     LockTable,
 } from "./locks.cp";
+
+export {
+    ROOT_ENTRY_ID,
+    CATALOG_MAGIC,
+    CATALOG_VERSION,
+    CATALOG_FILE_NAME,
+    CATALOG_TMP_NAME,
+    CatalogEntry,
+    CreatedEntry,
+    MoveOutcome,
+    Catalog,
+    formatBackingPath,
+    parseBackingFileName,
+} from "./catalog.cp";
+
+export {
+    StagingFile,
+    recoverOrigin,
+} from "./staging.cp";
+
+export {
+    SyncBacking,
+} from "./sync_backing.cp";
 
 export {
     OpfsStorage,

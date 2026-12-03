@@ -15,6 +15,7 @@ pub err OpfsError {
     QuotaExceededError,
     SecurityError,
     IoError,
+    CorruptCatalog,
 }
 
 pub enum EntryKind: u8 {
@@ -85,6 +86,13 @@ pub struct StorageEstimate {
     pub quota: u64 = 0,
     pub usage: u64 = 0,
     pub available: u64 = 0,
+}
+
+pub struct RecoveryReport {
+    pub cleaned_staging_files: usize = 0,
+    pub cleaned_orphan_blobs: usize = 0,
+    pub repaired_missing_entries: usize = 0,
+    pub recalculated_bytes: u64 = 0,
 }
 
 pub fn freeEntries(alloc: std.mem.Allocator, entries: []DirectoryEntry) {

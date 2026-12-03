@@ -15,6 +15,7 @@ import {
 import {
     Display,
     Position,
+    TextAlign,
     Style,
     resolveRectLp,
     resolveRectLpa,
@@ -108,18 +109,20 @@ pub fn computeBlockLayout(
         child_avail_h = AvailableSpace.definite(iah);
     }
 
-    const is_scroll_container = style.overflow.x.isScrollContainer() || style.overflow.y.isScrollContainer();
+    const establishes_new_bfc = style.overflow.x.establishesBfc()
+        || style.overflow.y.establishesBfc()
+        || style.position == .Absolute;
     const own_margins_collapse_start = input.vertical_margins_collapsible_start
-        && !is_scroll_container
+        && !establishes_new_bfc
         && padding.top == 0.0
         && border.top == 0.0;
     const own_margins_collapse_end = input.vertical_margins_collapsible_end
-        && !is_scroll_container
+        && !establishes_new_bfc
         && padding.bottom == 0.0
         && border.bottom == 0.0
         && known_h == null
         && (min_s.height == null || (min_s.height orelse 0.0) <= 0.0);
-    const can_collapse_through_self = !is_scroll_container
+    const can_collapse_through_self = !establishes_new_bfc
         && padding.top == 0.0
         && padding.bottom == 0.0
         && border.top == 0.0
@@ -165,8 +168,20 @@ pub fn computeBlockLayout(
         const cmin = resolveNodeMinSize(cstyle, inner_avail_w, inner_avail_h, cpb_w, cpb_h);
         const cmax = resolveNodeMaxSize(cstyle, inner_avail_w, inner_avail_h, cpb_w, cpb_h);
 
-        // Block-level children with auto width stretch to fill parent inner width minus margins.
         let child_known_w: f32? = cexp.width;
+        let child_known_h: f32? = cexp.height;
+        if (child_known_w == null && child_known_h != null && cstyle.aspect_ratio != null) {
+            const c_ar = applyAspectRatioToSize(
+                Size<f32?>{ width: null, height: child_known_h },
+                cstyle.aspect_ratio,
+                cpb_w,
+                cpb_h,
+                cstyle.box_sizing
+            );
+            child_known_w = c_ar.width;
+        }
+
+        // Block-level children with auto width stretch to fill parent inner width minus margins.
         if (child_known_w == null) {
             if (iaw := inner_avail_w) {
                 const stretched = f32Max(cpb_w, iaw - cmargin.left - cmargin.right);
@@ -176,12 +191,13 @@ pub fn computeBlockLayout(
             child_known_w = f32Max(cpb_w, f32Clamp(cw, cmin.width, cmax.width));
         }
 
-        let child_known_h: f32? = cexp.height;
         if (ch := child_known_h) {
             child_known_h = f32Max(cpb_h, f32Clamp(ch, cmin.height, cmax.height));
         }
 
-        const child_is_block = cstyle.display == .Block;
+        const child_is_block = cstyle.display == .Block
+            && !cstyle.overflow.x.establishesBfc()
+            && !cstyle.overflow.y.establishesBfc();
         const cinput = LayoutInput{
             run_mode: input.run_mode,
             sizing_mode: .InherentSize,
@@ -201,29 +217,16 @@ pub fn computeBlockLayout(
             max_child_outer_w = outer_w;
         }
 
-        // Compute horizontal position for PerformLayout
-        let child_x: f32 = border.left + padding.left + cmargin.left;
-        if (input.run_mode == .PerformLayout) {
-            if (iaw := inner_avail_w) {
-                const free_x = f32Max(0.0, iaw - cout.size.width - cmargin.left - cmargin.right);
-                const left_auto = cstyle.margin.left.isAuto();
-                const right_auto = cstyle.margin.right.isAuto();
-                if (left_auto && right_auto) {
-                    child_x = border.left + padding.left + free_x * 0.5;
-                } else if (left_auto) {
-                    child_x = border.left + padding.left + free_x;
-                }
-            }
-        }
-
-        // CSS vertical margin collapsing
+        // CSS vertical margin collapsing (full nested empty-block penetration + mixed positive/negative)
         const child_top_set = CollapsibleMarginSet.fromMargin(cmargin.top).collapseWithSet(cout.top_margin);
         const child_bottom_set = CollapsibleMarginSet.fromMargin(cmargin.bottom).collapseWithSet(cout.bottom_margin);
 
         if (cout.margins_can_collapse_through) {
-            active_margin_set = active_margin_set.collapseWithSet(child_top_set).collapseWithSet(child_bottom_set);
+            const through_top = active_margin_set.collapseWithSet(child_top_set);
+            const empty_y = if (is_collapsing_with_first && own_margins_collapse_start) cursor_y else (cursor_y + through_top.resolve());
+            active_margin_set = through_top.collapseWithSet(child_bottom_set);
             if (input.run_mode == .PerformLayout) {
-                store.setLocation(cid, child_x, cursor_y);
+                store.setLocation(cid, border.left + padding.left + cmargin.left, empty_y);
             }
             i += 1;
             continue;
@@ -247,7 +250,7 @@ pub fn computeBlockLayout(
 
         const child_y = cursor_y;
         if (input.run_mode == .PerformLayout) {
-            store.setLocation(cid, child_x, child_y);
+            store.setLocation(cid, border.left + padding.left + cmargin.left, child_y);
         }
 
         if (first_baseline_y == null) {
@@ -270,6 +273,8 @@ pub fn computeBlockLayout(
             last_child_bottom_margin = CollapsibleMarginSet.zero();
         } else if (own_margins_collapse_start) {
             first_child_top_margin = active_margin_set;
+        } else if (own_margins_collapse_end) {
+            last_child_bottom_margin = active_margin_set;
         } else {
             total_children_h += active_margin_set.resolve();
         }
@@ -287,7 +292,7 @@ pub fn computeBlockLayout(
     }
     final_w = f32Max(inset_w, f32Clamp(final_w, min_s.width, max_s.width));
 
-    let final_h: f32 = inset_h + total_children_h;
+    let final_h: f32 = inset_h + f32Max(0.0, total_children_h);
     if (kh := known_h) {
         final_h = kh;
     } else if (ar := aspect_ratio) {
@@ -299,9 +304,57 @@ pub fn computeBlockLayout(
     final_h = f32Max(inset_h, f32Clamp(final_h, min_s.height, max_s.height));
 
     const content_w = f32Max(final_w, inset_w + max_child_outer_w);
-    const content_h = f32Max(final_h, inset_h + total_children_h);
+    const content_h = f32Max(final_h, inset_h + f32Max(0.0, total_children_h));
 
     if (input.run_mode == .PerformLayout) {
+        const container_inner_w = f32Max(0.0, final_w - inset_w);
+        const container_inner_h = f32Max(0.0, final_h - inset_h);
+
+        // Finalize horizontal alignment (auto margins + legacy text_align) and relative inset offsets
+        let hi: usize = 0;
+        while (hi < child_count) {
+            const cid = store.nodes[node_id as usize].children[hi];
+            const cstyle = store.getStyle(cid);
+            if (cstyle.display != .None && cstyle.position != .Absolute) {
+                const clay = store.getLayout(cid);
+                const cmargin = resolveRectLpa(cstyle.margin, container_inner_w);
+                const item_outer_w = clay.size.width + cmargin.left + cmargin.right;
+                const free_x = f32Max(0.0, container_inner_w - item_outer_w);
+                const left_auto = cstyle.margin.left.isAuto();
+                const right_auto = cstyle.margin.right.isAuto();
+
+                let child_x = border.left + padding.left + cmargin.left;
+                if (left_auto && right_auto) {
+                    child_x = border.left + padding.left + free_x * 0.5;
+                } else if (left_auto) {
+                    child_x = border.left + padding.left + free_x;
+                } else if (!right_auto && item_outer_w < container_inner_w) {
+                    switch (style.text_align) {
+                        .LegacyRight => child_x += free_x,
+                        .LegacyCenter => child_x += free_x * 0.5,
+                        .Auto, .LegacyLeft => {}
+                    }
+                }
+
+                let rel_dx: f32 = 0.0;
+                let rel_dy: f32 = 0.0;
+                if (cstyle.position == .Relative) {
+                    if (il := cstyle.inset.left.resolve(container_inner_w)) {
+                        rel_dx = il;
+                    } else if (ir := cstyle.inset.right.resolve(container_inner_w)) {
+                        rel_dx = -ir;
+                    }
+                    if (it := cstyle.inset.top.resolve(container_inner_h)) {
+                        rel_dy = it;
+                    } else if (ib := cstyle.inset.bottom.resolve(container_inner_h)) {
+                        rel_dy = -ib;
+                    }
+                }
+                store.setLocation(cid, child_x + rel_dx, clay.location.y + rel_dy);
+            }
+            hi += 1;
+        }
+
         let lay = Layout.zero();
         lay.size = Size<f32>{ width: final_w, height: final_h };
         lay.content_size = Size<f32>{ width: content_w, height: content_h };

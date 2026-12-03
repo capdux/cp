@@ -27,6 +27,7 @@ pub err StreamError {
     TransformFailed,
     SourceFailed,
     TypeError,
+    DetachedBuffer,
 }
 
 pub enum ReadableState {
@@ -50,6 +51,7 @@ pub struct StreamReadResult {
 pub struct ByobReadResult {
     bytes_read: usize = 0,
     done: bool = false,
+    filled_view: ([]u8)? = null,
 }
 
 /// WHATWG DOM AbortSignal minimal implementation for pipeTo / WritableStreamController integration.

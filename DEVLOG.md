@@ -730,3 +730,7 @@
 ## 2026-12-03: 11 路目录隔离并行完成 `capsurf_agy` 15 条生产级深度补全（工单 `709`–`723`）
 - **调度策略**：将 15 条深度补全工单按目标包/标准库目录合并为 11 路完全无文件交集的并行子智能体（其中 `taffy` 3 条、`web-streams` 2 条、`indexeddb` 2 条分别合并至单路，避免同目录写冲突），单次并发拉起 100% 零冲突完成。
 - **质量验证**：全部 11 路代码 100% 通过 `cpc brief` 纯净度门禁（零 `zig{}`/`var`/`tuple.@N`/`anyopaque`），主智能体独立串联复测 18 套深度+基线回归测试（`testPkg*`、`testGfx*`、`testDocPdf*`、`test_pdf_production_deep`、`testImageParkableDeep`）100% 全绿通过，统一登记 5 个新包至 `packages/registry.json` 并结单全部 15 条工单。
+
+## 2026-12-03: 3 路并行完成二轮核验深度补全（`capsurf_agy` 工单 `739`–`741`）
+- **对拍与边界强化**：针对二轮核验反馈的 3 个模块，3 路目录隔离并行施工：`@cap/taffy` 移植 64 组官方 XML 布局 fixtures + 7 组特性对拍（共 71 组，像素误差 `<= 0.01`）；`@cap/web-streams` 补齐 detached buffer、`respondWithNewView`、`ReadableStream.from` 与 `pipeTo` 并发竞态（36 组 WPT 测试）；`@cap/opfs` 落地真实磁盘 `catalog.meta` 持久化、崩溃恢复、原子 `move()` 与跨句柄锁。
+- **验证**：全部 8 套（3 新 + 5 基线）`cap test -m` 测试在 7s 内 100% 全绿通过，零门禁违规。

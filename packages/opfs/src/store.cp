@@ -1,11 +1,14 @@
 // Source: Absorbed from /data/dev/capsurf/_ref/moli/moli-opfs/src/store.rs | Synced: 2026-12-03
-// Complete WHATWG Origin Private File System (OPFS) implementation:
+// Complete WHATWG Origin Private File System (OPFS) implementation with durable catalog persistence,
+// crash recovery, tracked staging files, atomic move/rename, and cross-handle exclusive locking:
 //   - Origin-isolated sandbox root with strict traversal defense
+//   - Durable catalog.meta (atomic .catalog.tmp -> rename) + blobs/ backing store
+//   - Startup recoverOrigin(): cleans .staging/ & stray .tmp, reconciles blobs, recalculates quota
 //   - FileSystemDirectoryHandle (getFileHandle, getDirectoryHandle, removeEntry, resolve, entries/keys/values)
-//   - FileSystemFileHandle (getFile, createWritable, createSyncAccessHandle)
-//   - FileSystemWritableFileStream (write, writeAt, seek, truncate, close atomic commit, abort)
-//   - FileSystemSyncAccessHandle (exclusive lock, read/write at offset, truncate, getSize, flush, close)
-//   - StorageQuota & usage tracking
+//   - FileSystemFileHandle (getFile, move, moveTo, createWritable, createSyncAccessHandle)
+//   - FileSystemWritableFileStream (tracked .staging/<uuid>.tmp, atomic commit on close, abort)
+//   - FileSystemSyncAccessHandle (SyncBacking direct I/O, exclusive/shared locking across handles)
+//   - StorageQuota & accurate usage tracking
 
 import std from "std";
 import {
@@ -21,9 +24,13 @@ import {
     DirectoryEntry,
     FileData,
     StorageEstimate,
+    RecoveryReport,
 } from "./types.cp";
 import { validateName, sanitizeOriginKey, OpfsPath } from "./path.cp";
 import { LockTable } from "./locks.cp";
+import { Catalog, nowMs, formatBackingPath } from "./catalog.cp";
+import { StagingFile, recoverOrigin } from "./staging.cp";
+import { SyncBacking } from "./sync_backing.cp";
 
 fn joinPath2(alloc: std.mem.Allocator, a: []const u8, b: []const u8): []u8! {
     let out = alloc.alloc(u8, a.len + 1 + b.len) catch return OpfsError.OutOfMemory;
@@ -33,87 +40,28 @@ fn joinPath2(alloc: std.mem.Allocator, a: []const u8, b: []const u8): []u8! {
     return out;
 }
 
-fn statKind(host_path: []const u8): (EntryKind?)! {
-    const st = std.fs.cwd().statFile(host_path) catch |e| {
-        if (e == error.FileNotFound) return null;
-        if (e == error.IsDir) return EntryKind.Directory;
-        return OpfsError.IoError;
-    };
-    if (st.kind == .directory) return EntryKind.Directory;
-    return EntryKind.File;
+fn deleteBackingBlobBestEffort(alloc: std.mem.Allocator, blobs_root: []const u8, backing_id: u64) {
+    if (backing_id == 0) return;
+    const path = formatBackingPath(alloc, blobs_root, backing_id) catch return;
+    defer alloc.free(path);
+    std.fs.deleteFileAbsolute(path) catch {};
 }
 
-fn getFileSize(host_path: []const u8): u64! {
-    const st = std.fs.cwd().statFile(host_path) catch |e| {
-        if (e == error.FileNotFound) return OpfsError.NotFoundError;
-        return OpfsError.IoError;
-    };
-    return @intCast(st.size);
-}
-
-fn computeTreeUsage(alloc: std.mem.Allocator, dir_path: []const u8): u64! {
-    let dir = std.fs.openDirAbsolute(dir_path, .{ .iterate = true }) catch |e| {
-        if (e == error.FileNotFound) return 0;
-        return OpfsError.IoError;
-    };
-    defer dir.close();
-
-    let total: u64 = 0;
-    let it = dir.iterate();
-    while (true) {
-        const maybe_entry = it.next() catch return OpfsError.IoError;
-        if (maybe_entry == null) break;
-        const entry = maybe_entry.?;
-        const child_path = joinPath2(alloc, dir_path, entry.name)?;
-        defer alloc.free(child_path);
-        if (entry.kind == .directory) {
-            total += computeTreeUsage(alloc, child_path)?;
-        } else if (entry.kind == .file) {
-            const sz = getFileSize(child_path) catch 0;
-            total += sz;
-        }
-    }
-    return total;
-}
-
-fn isDirEmpty(dir_path: []const u8): bool! {
-    let dir = std.fs.openDirAbsolute(dir_path, .{ .iterate = true }) catch return OpfsError.IoError;
-    defer dir.close();
-    let it = dir.iterate();
-    const first = it.next() catch return OpfsError.IoError;
-    return first == null;
-}
-
-fn copyFileContents(src_path: []const u8, dst_file: *std.fs.File): u64! {
-    let src = std.fs.openFileAbsolute(src_path, .{}) catch |e| {
-        if (e == error.FileNotFound) return 0;
-        return OpfsError.IoError;
-    };
-    defer src.close();
-
-    let buf: [8192]u8 = undefined;
-    let total: u64 = 0;
-    while (true) {
-        const n = src.read(buf[0..]) catch return OpfsError.IoError;
-        if (n == 0) break;
-        dst_file.writeAll(buf[0..n]) catch return OpfsError.IoError;
-        const n_u64: u64 = @intCast(n);
-        total += n_u64;
-    }
-    return total;
-}
-
-/// Per-origin sandboxed OPFS storage backend with quota and hierarchical lock table.
+/// Per-origin sandboxed OPFS storage backend with persistent catalog, crash recovery,
+/// quota enforcement, and hierarchical cross-handle lock table.
 pub struct OpfsStorage {
     pub alloc: std.mem.Allocator,
     pub origin: []u8,
     pub origin_key: []u8,
     pub origin_root: []u8,
     pub data_root: []u8,
+    pub blobs_root: []u8,
     pub staging_root: []u8,
     pub quota: u64 = 0,
     pub usage: u64 = 0,
+    pub catalog: Catalog,
     pub locks: LockTable,
+    pub last_recovery: RecoveryReport = RecoveryReport {},
     staging_seq: u64 = 1,
 
     pub static fn init(
@@ -132,15 +80,30 @@ pub struct OpfsStorage {
 
         const origin_root = joinPath2(alloc, base_dir, origin_key)?;
         errdefer alloc.free(origin_root);
-        const data_root = joinPath2(alloc, origin_root, "data")?;
+        const blobs_root = joinPath2(alloc, origin_root, "blobs")?;
+        errdefer alloc.free(blobs_root);
+        const data_root = alloc.dupe(u8, blobs_root) catch return OpfsError.OutOfMemory;
         errdefer alloc.free(data_root);
         const staging_root = joinPath2(alloc, origin_root, ".staging")?;
         errdefer alloc.free(staging_root);
 
-        std.fs.cwd().makePath(data_root) catch return OpfsError.IoError;
+        std.fs.cwd().makePath(blobs_root) catch return OpfsError.IoError;
         std.fs.cwd().makePath(staging_root) catch return OpfsError.IoError;
 
-        const initial_usage = computeTreeUsage(alloc, data_root)?;
+        let catalog: Catalog = undefined;
+        const loaded = Catalog.loadFromDisk(alloc, origin_root)?;
+        if (cat_val := loaded) {
+            catalog = cat_val;
+        } else {
+            catalog = Catalog.init(alloc, nowMs())?;
+            catalog.saveAtomic(origin_root) catch |e| {
+                catalog.deinit();
+                return e;
+            };
+        }
+        errdefer catalog.deinit();
+
+        const report = recoverOrigin(alloc, origin_root, blobs_root, staging_root, &catalog)?;
 
         return OpfsStorage {
             alloc: alloc,
@@ -148,21 +111,38 @@ pub struct OpfsStorage {
             origin_key: origin_key,
             origin_root: origin_root,
             data_root: data_root,
+            blobs_root: blobs_root,
             staging_root: staging_root,
             quota: quota_bytes,
-            usage: initial_usage,
+            usage: report.recalculated_bytes,
+            catalog: catalog,
             locks: LockTable.init(alloc),
+            last_recovery: report,
             staging_seq: 1,
         };
     }
 
     pub fn deinit(*_) {
         _.locks.deinit();
+        _.catalog.deinit();
         _.alloc.free(_.origin);
         _.alloc.free(_.origin_key);
         _.alloc.free(_.origin_root);
         _.alloc.free(_.data_root);
+        _.alloc.free(_.blobs_root);
         _.alloc.free(_.staging_root);
+    }
+
+    /// Explicitly run origin crash recovery and return the resulting RecoveryReport.
+    pub fn recover(*_): RecoveryReport! {
+        const report = recoverOrigin(_.alloc, _.origin_root, _.blobs_root, _.staging_root, &_.catalog)?;
+        _.usage = report.recalculated_bytes;
+        _.last_recovery = report;
+        return report;
+    }
+
+    pub fn persistCatalog(*_): void! {
+        _.catalog.saveAtomic(_.origin_root)?;
     }
 
     pub fn estimate(): StorageEstimate {
@@ -191,10 +171,10 @@ pub struct OpfsStorage {
         }
     }
 
-    pub fn nextStagingPath(*_, alloc: std.mem.Allocator): []u8! {
+    pub fn nextStagingSeq(*_): u64 {
         const seq = _.staging_seq;
         _.staging_seq += 1;
-        return std.fmt.allocPrint(alloc, "{s}/tmp_{d}.stage", .{ _.staging_root, seq }) catch return OpfsError.OutOfMemory;
+        return seq;
     }
 
     pub fn getRoot(*_): FileSystemDirectoryHandle {
@@ -202,6 +182,50 @@ pub struct OpfsStorage {
             storage: _,
             path: OpfsPath.root(_.alloc),
         };
+    }
+
+    /// Atomically rename or move a file to `(dest_dir_path, new_name)`.
+    /// Supports overwriting an existing file at destination, rejects overwriting a directory,
+    /// rejects moving if either source or destination holds any active lock, persists catalog.meta,
+    /// and maintains exact quota usage.
+    pub fn moveFile(
+        *_,
+        src_path: *const OpfsPath,
+        dest_dir_path: *const OpfsPath,
+        new_name: []const u8,
+    ): void! {
+        validateName(new_name)?;
+        if (src_path.isRoot()) return OpfsError.InvalidModificationError;
+
+        let dst_path = dest_dir_path.child(new_name)?;
+        defer dst_path.deinit();
+
+        const src_vpath = src_path.display(_.alloc)?;
+        defer _.alloc.free(src_vpath);
+        const dst_vpath = dst_path.display(_.alloc)?;
+        defer _.alloc.free(dst_vpath);
+
+        if (_.locks.hasConflict(0, src_vpath, LockMode.Exclusive)) {
+            return OpfsError.NoModificationAllowedError;
+        }
+        if (_.locks.hasConflict(0, dst_vpath, LockMode.Exclusive)) {
+            return OpfsError.NoModificationAllowedError;
+        }
+
+        const src_id = _.catalog.resolveKind(src_path, EntryKind.File)?;
+        const dest_parent_id = _.catalog.resolveKind(dest_dir_path, EntryKind.Directory)?;
+
+        if (src_path.equals(&dst_path)) {
+            return;
+        }
+
+        const outcome = _.catalog.moveFileEntry(src_id, dest_parent_id, new_name, nowMs())?;
+        _.usage = _.catalog.used_bytes;
+        _.persistCatalog()?;
+
+        if (outcome.replaced && outcome.replaced_backing_id != 0) {
+            deleteBackingBlobBestEffort(_.alloc, _.blobs_root, outcome.replaced_backing_id);
+        }
     }
 }
 
@@ -230,12 +254,11 @@ pub struct FileSystemDirectoryHandle {
         let child_path = _.path.child(entry_name)?;
         errdefer child_path.deinit();
 
-        const host_path = child_path.toHostPath(_.storage.alloc, _.storage.data_root)?;
-        defer _.storage.alloc.free(host_path);
+        const parent_id = _.storage.catalog.resolveKind(&_.path, EntryKind.Directory)?;
 
-        const existing = statKind(host_path)?;
-        if (k := existing) {
-            if (k != EntryKind.File) {
+        if (existing_id := _.storage.catalog.childId(parent_id, entry_name)) {
+            const existing = _.storage.catalog.entry(existing_id)?;
+            if (existing.kind != EntryKind.File) {
                 return OpfsError.TypeMismatchError;
             }
             return FileSystemFileHandle {
@@ -254,8 +277,24 @@ pub struct FileSystemDirectoryHandle {
             return OpfsError.NoModificationAllowedError;
         }
 
-        let file = std.fs.createFileAbsolute(host_path, .{ .exclusive = false }) catch return OpfsError.IoError;
+        const created = _.storage.catalog.createEntry(parent_id, entry_name, EntryKind.File, nowMs())?;
+        const blob_path = formatBackingPath(_.storage.alloc, _.storage.blobs_root, created.backing_id) catch |e| {
+            * = _.storage.catalog.removeEntryById(created.entry_id);
+            return e;
+        };
+        defer _.storage.alloc.free(blob_path);
+
+        let file = std.fs.createFileAbsolute(blob_path, .{ .truncate = true }) catch {
+            * = _.storage.catalog.removeEntryById(created.entry_id);
+            return OpfsError.IoError;
+        };
         file.close();
+
+        _.storage.persistCatalog() catch |e| {
+            * = _.storage.catalog.removeEntryById(created.entry_id);
+            std.fs.deleteFileAbsolute(blob_path) catch {};
+            return e;
+        };
 
         return FileSystemFileHandle {
             storage: _.storage,
@@ -267,12 +306,11 @@ pub struct FileSystemDirectoryHandle {
         let child_path = _.path.child(entry_name)?;
         errdefer child_path.deinit();
 
-        const host_path = child_path.toHostPath(_.storage.alloc, _.storage.data_root)?;
-        defer _.storage.alloc.free(host_path);
+        const parent_id = _.storage.catalog.resolveKind(&_.path, EntryKind.Directory)?;
 
-        const existing = statKind(host_path)?;
-        if (k := existing) {
-            if (k != EntryKind.Directory) {
+        if (existing_id := _.storage.catalog.childId(parent_id, entry_name)) {
+            const existing = _.storage.catalog.entry(existing_id)?;
+            if (existing.kind != EntryKind.Directory) {
                 return OpfsError.TypeMismatchError;
             }
             return FileSystemDirectoryHandle {
@@ -291,7 +329,11 @@ pub struct FileSystemDirectoryHandle {
             return OpfsError.NoModificationAllowedError;
         }
 
-        std.fs.makeDirAbsolute(host_path) catch return OpfsError.IoError;
+        const created = _.storage.catalog.createEntry(parent_id, entry_name, EntryKind.Directory, nowMs())?;
+        _.storage.persistCatalog() catch |e| {
+            * = _.storage.catalog.removeEntryById(created.entry_id);
+            return e;
+        };
 
         return FileSystemDirectoryHandle {
             storage: _.storage,
@@ -309,33 +351,24 @@ pub struct FileSystemDirectoryHandle {
             return OpfsError.NoModificationAllowedError;
         }
 
-        const host_path = child_path.toHostPath(_.storage.alloc, _.storage.data_root)?;
-        defer _.storage.alloc.free(host_path);
+        const parent_id = _.storage.catalog.resolveKind(&_.path, EntryKind.Directory)?;
+        const target_id = _.storage.catalog.childId(parent_id, entry_name) orelse return OpfsError.NotFoundError;
+        const target = _.storage.catalog.entry(target_id)?;
 
-        const existing = statKind(host_path)?;
-        if (existing == null) {
-            return OpfsError.NotFoundError;
-        }
-
-        if (existing.? == EntryKind.File) {
-            const sz = getFileSize(host_path) catch 0;
-            std.fs.deleteFileAbsolute(host_path) catch return OpfsError.IoError;
-            _.storage.applyUsageDelta(sz, 0);
-            return;
-        }
-
-        // Directory removal
-        const empty = isDirEmpty(host_path)?;
-        if (!empty && !opts.recursive) {
+        if (target.kind == EntryKind.Directory && _.storage.catalog.hasChildren(target_id) && !opts.recursive) {
             return OpfsError.DirectoryNotEmpty;
         }
-        const tree_bytes = computeTreeUsage(_.storage.alloc, host_path)?;
-        if (opts.recursive) {
-            std.fs.deleteTreeAbsolute(host_path) catch return OpfsError.IoError;
-        } else {
-            std.fs.deleteDirAbsolute(host_path) catch return OpfsError.IoError;
+
+        const backing_ids = _.storage.catalog.removeSubtree(target_id, _.storage.alloc)?;
+        defer if (backing_ids.len > 0) _.storage.alloc.free(backing_ids);
+
+        _.storage.usage = _.storage.catalog.used_bytes;
+        _.storage.persistCatalog()?;
+
+        let i: usize = 0;
+        while (i < backing_ids.len) : (i += 1) {
+            deleteBackingBlobBestEffort(_.storage.alloc, _.storage.blobs_root, backing_ids[i]);
         }
-        _.storage.applyUsageDelta(tree_bytes, 0);
     }
 
     pub fn resolve(alloc: std.mem.Allocator, possible_descendant: *const OpfsPath): ([][]u8)?! {
@@ -343,40 +376,8 @@ pub struct FileSystemDirectoryHandle {
     }
 
     pub fn entries(alloc: std.mem.Allocator): ([]DirectoryEntry)! {
-        const host_path = _.path.toHostPath(alloc, _.storage.data_root)?;
-        defer alloc.free(host_path);
-
-        let dir = std.fs.openDirAbsolute(host_path, .{ .iterate = true }) catch |e| {
-            if (e == error.FileNotFound) return OpfsError.NotFoundError;
-            return OpfsError.IoError;
-        };
-        defer dir.close();
-
-        let list: std.ArrayList(DirectoryEntry) = .empty;
-        errdefer {
-            let i: usize = 0;
-            while (i < list.items.len) : (i += 1) {
-                list.items[i].deinit(alloc);
-            }
-            list.deinit(alloc);
-        }
-
-        let it = dir.iterate();
-        while (true) {
-            const maybe_entry = it.next() catch return OpfsError.IoError;
-            if (maybe_entry == null) break;
-            const entry = maybe_entry.?;
-            const k = if (entry.kind == .directory) EntryKind.Directory else EntryKind.File;
-            const name_dup = alloc.dupe(u8, entry.name) catch return OpfsError.OutOfMemory;
-            list.append(alloc, DirectoryEntry {
-                name: name_dup,
-                kind: k,
-            }) catch {
-                alloc.free(name_dup);
-                return OpfsError.OutOfMemory;
-            };
-        }
-        return list.toOwnedSlice(alloc) catch return OpfsError.OutOfMemory;
+        const dir_id = _.storage.catalog.resolveKind(&_.path, EntryKind.Directory)?;
+        return _.storage.catalog.listDirectoryEntries(alloc, dir_id);
     }
 
     pub fn keys(alloc: std.mem.Allocator): ([][]u8)! {
@@ -438,12 +439,41 @@ pub struct FileSystemFileHandle {
         return _.storage == other.storage && _.path.equals(&other.path);
     }
 
-    pub fn getFile(alloc: std.mem.Allocator): FileData! {
-        const host_path = _.path.toHostPath(alloc, _.storage.data_root)?;
-        defer alloc.free(host_path);
+    /// Rename this file within its current parent directory.
+    pub fn move(*_, new_name: []const u8): void! {
+        validateName(new_name)?;
+        const parent_opt = _.path.parent()?;
+        if (parent_opt == null) return OpfsError.InvalidModificationError;
+        let parent_path = parent_opt.?;
+        defer parent_path.deinit();
 
-        let file = std.fs.openFileAbsolute(host_path, .{}) catch |e| {
-            if (e == error.FileNotFound) return OpfsError.NotFoundError;
+        _.storage.moveFile(&_.path, &parent_path, new_name)?;
+        let next_path = parent_path.child(new_name)?;
+        _.path.deinit();
+        _.path = next_path;
+    }
+
+    /// Move this file into `dest_dir` under `new_name`.
+    pub fn moveTo(*_, dest_dir: *const FileSystemDirectoryHandle, new_name: []const u8): void! {
+        if (_.storage != dest_dir.storage) return OpfsError.SecurityError;
+        validateName(new_name)?;
+
+        _.storage.moveFile(&_.path, &dest_dir.path, new_name)?;
+        let next_path = dest_dir.path.child(new_name)?;
+        _.path.deinit();
+        _.path = next_path;
+    }
+
+    pub fn getFile(alloc: std.mem.Allocator): FileData! {
+        const entry_id = _.storage.catalog.resolveKind(&_.path, EntryKind.File)?;
+        const e = _.storage.catalog.entry(entry_id)?;
+        if (!e.has_backing) return OpfsError.CorruptCatalog;
+
+        const blob_path = formatBackingPath(alloc, _.storage.blobs_root, e.backing_id)?;
+        defer alloc.free(blob_path);
+
+        let file = std.fs.openFileAbsolute(blob_path, .{}) catch |e_io| {
+            if (e_io == error.FileNotFound) return OpfsError.NotFoundError;
             return OpfsError.IoError;
         };
         defer file.close();
@@ -455,23 +485,18 @@ pub struct FileSystemFileHandle {
         errdefer alloc.free(bytes);
 
         const fname = alloc.dupe(u8, _.name()) catch return OpfsError.OutOfMemory;
-        const mtime_ms: i64 = @intCast(@divTrunc(st.mtime, 1000000));
-
         return FileData {
             name: fname,
             size: size_u64,
-            last_modified: mtime_ms,
+            last_modified: e.mtime_ms,
             bytes: bytes,
         };
     }
 
     pub fn createWritable(*_, opts: CreateWritableOptions): FileSystemWritableFileStream! {
-        const host_path = _.path.toHostPath(_.storage.alloc, _.storage.data_root)?;
-        errdefer _.storage.alloc.free(host_path);
-
-        const existing = statKind(host_path)?;
-        if (existing == null) return OpfsError.NotFoundError;
-        if (existing.? != EntryKind.File) return OpfsError.TypeMismatchError;
+        const entry_id = _.storage.catalog.resolveKind(&_.path, EntryKind.File)?;
+        const e = _.storage.catalog.entry(entry_id)?;
+        if (!e.has_backing) return OpfsError.CorruptCatalog;
 
         const vpath = _.path.display(_.storage.alloc)?;
         defer _.storage.alloc.free(vpath);
@@ -483,42 +508,36 @@ pub struct FileSystemFileHandle {
         const lock_id = _.storage.locks.acquire(vpath, lock_mode)?;
         errdefer _.storage.locks.release(lock_id);
 
-        const staging_path = _.storage.nextStagingPath(_.storage.alloc)?;
-        errdefer _.storage.alloc.free(staging_path);
-
-        let stage_file = std.fs.createFileAbsolute(staging_path, .{ .read = true, .truncate = true }) catch return OpfsError.IoError;
-        errdefer {
-            stage_file.close();
-            std.fs.deleteFileAbsolute(staging_path) catch {};
-        }
-
-        const committed_size = getFileSize(host_path) catch 0;
-        let staged_size: u64 = 0;
+        const committed_size = e.size;
+        let src_blob_path: ([]u8)? = null;
+        defer if (p := src_blob_path) _.storage.alloc.free(p);
         if (opts.keep_existing_data) {
-            staged_size = copyFileContents(host_path, &stage_file)?;
-            stage_file.seekTo(0) catch return OpfsError.IoError;
+            src_blob_path = formatBackingPath(_.storage.alloc, _.storage.blobs_root, e.backing_id)?;
         }
+
+        const seq = _.storage.nextStagingSeq();
+        const salt: u64 = @bitCast(nowMs());
+        let src_slice: ([]const u8)? = null;
+        if (p := src_blob_path) {
+            src_slice = p;
+        }
+        const staging = StagingFile.create(_.storage.alloc, _.storage.staging_root, seq, salt, src_slice)?;
 
         return FileSystemWritableFileStream {
             storage: _.storage,
-            target_host_path: host_path,
-            staging_host_path: staging_path,
-            file: stage_file,
+            entry_id: entry_id,
+            staging: staging,
             lock_id: lock_id,
             cursor: 0,
             committed_size: committed_size,
-            staged_size: staged_size,
             closed: false,
         };
     }
 
     pub fn createSyncAccessHandle(*_, opts: CreateSyncAccessOptions): FileSystemSyncAccessHandle! {
-        const host_path = _.path.toHostPath(_.storage.alloc, _.storage.data_root)?;
-        defer _.storage.alloc.free(host_path);
-
-        const existing = statKind(host_path)?;
-        if (existing == null) return OpfsError.NotFoundError;
-        if (existing.? != EntryKind.File) return OpfsError.TypeMismatchError;
+        const entry_id = _.storage.catalog.resolveKind(&_.path, EntryKind.File)?;
+        const e = _.storage.catalog.entry(entry_id)?;
+        if (!e.has_backing) return OpfsError.CorruptCatalog;
 
         const vpath = _.path.display(_.storage.alloc)?;
         defer _.storage.alloc.free(vpath);
@@ -531,15 +550,15 @@ pub struct FileSystemFileHandle {
         const lock_id = _.storage.locks.acquire(vpath, lock_mode)?;
         errdefer _.storage.locks.release(lock_id);
 
-        const open_mode: std.fs.File.OpenMode = if (opts.mode == SyncAccessMode.ReadOnly)
-            .read_only
-        else
-            .read_write;
-        const file = std.fs.openFileAbsolute(host_path, .{ .mode = open_mode }) catch return OpfsError.IoError;
+        const blob_path = formatBackingPath(_.storage.alloc, _.storage.blobs_root, e.backing_id)?;
+        defer _.storage.alloc.free(blob_path);
+
+        const writable = opts.mode != SyncAccessMode.ReadOnly;
+        const backing = SyncBacking.open(blob_path, entry_id, e.backing_id, writable)?;
 
         return FileSystemSyncAccessHandle {
             storage: _.storage,
-            file: file,
+            backing: backing,
             lock_id: lock_id,
             mode: opts.mode,
             closed: false,
@@ -547,30 +566,24 @@ pub struct FileSystemFileHandle {
     }
 }
 
-/// WHATWG FileSystemWritableFileStream with staging temporary file & atomic commit on close().
+/// WHATWG FileSystemWritableFileStream with tracked `.staging/<uuid>.tmp` file & atomic commit on close().
 pub struct FileSystemWritableFileStream {
     pub storage: *OpfsStorage,
-    target_host_path: []u8,
-    staging_host_path: []u8,
-    file: std.fs.File,
+    entry_id: u64,
+    staging: StagingFile,
     lock_id: u64,
     pub cursor: u64 = 0,
     committed_size: u64 = 0,
-    staged_size: u64 = 0,
     pub closed: bool = false,
 
     pub fn write(*_, data: []const u8): void! {
         if (_.closed) return OpfsError.InvalidStateError;
         const end_pos = _.cursor + @as(u64, @intCast(data.len));
-        const new_size = if (end_pos > _.staged_size) end_pos else _.staged_size;
+        const new_size = if (end_pos > _.staging.size) end_pos else _.staging.size;
         _.storage.checkQuotaDelta(_.committed_size, new_size)?;
 
-        _.file.seekTo(_.cursor) catch return OpfsError.IoError;
-        if (data.len > 0) {
-            _.file.writeAll(data) catch return OpfsError.IoError;
-        }
+        * = _.staging.writeAt(_.cursor, data)?;
         _.cursor = end_pos;
-        _.staged_size = new_size;
     }
 
     pub fn writeAt(*_, position: u64, data: []const u8): void! {
@@ -588,115 +601,119 @@ pub struct FileSystemWritableFileStream {
         if (_.closed) return OpfsError.InvalidStateError;
         _.storage.checkQuotaDelta(_.committed_size, new_size)?;
 
-        _.file.setEndPos(new_size) catch return OpfsError.IoError;
-        _.staged_size = new_size;
+        _.staging.truncate(new_size)?;
         if (_.cursor > new_size) {
             _.cursor = new_size;
         }
     }
 
-    /// Atomically commit staged temporary file over the target file and release lock.
+    /// Atomically promote staged file to a new backing blob, update catalog.meta, and release lock.
     pub fn close(*_): void! {
         if (_.closed) return OpfsError.InvalidStateError;
         _.closed = true;
-        defer {
-            _.storage.locks.release(_.lock_id);
-            _.storage.alloc.free(_.target_host_path);
-            _.storage.alloc.free(_.staging_host_path);
-        }
+        defer _.storage.locks.release(_.lock_id);
 
-        // Re-check current target size for accurate quota delta under concurrent siloed writers.
-        const current_target_size = getFileSize(_.target_host_path) catch _.committed_size;
-        const quota_err = _.storage.checkQuotaDelta(current_target_size, _.staged_size);
-        quota_err catch |e| {
-            _.file.close();
-            std.fs.deleteFileAbsolute(_.staging_host_path) catch {};
-            return e;
+        const e = _.storage.catalog.entry(_.entry_id) catch |e_cat| {
+            _.staging.discard(_.storage.alloc);
+            return e_cat;
+        };
+        const current_target_size = e.size;
+        _.storage.checkQuotaDelta(current_target_size, _.staging.size) catch |e_quota| {
+            _.staging.discard(_.storage.alloc);
+            return e_quota;
         };
 
-        _.file.sync() catch {
-            _.file.close();
-            std.fs.deleteFileAbsolute(_.staging_host_path) catch {};
-            return OpfsError.IoError;
+        const new_backing_id = _.storage.catalog.takeBackingId();
+        const new_blob_path = formatBackingPath(_.storage.alloc, _.storage.blobs_root, new_backing_id) catch |e_path| {
+            _.staging.discard(_.storage.alloc);
+            return e_path;
         };
-        _.file.close();
+        defer _.storage.alloc.free(new_blob_path);
 
-        std.fs.renameAbsolute(_.staging_host_path, _.target_host_path) catch {
-            std.fs.deleteFileAbsolute(_.staging_host_path) catch {};
-            return OpfsError.IoError;
-        };
+        _.staging.promote(_.storage.alloc, new_blob_path)?;
 
-        _.storage.applyUsageDelta(current_target_size, _.staged_size);
+        const old_backing_id = _.storage.catalog.replaceFileBacking(_.entry_id, new_backing_id, _.staging.size, nowMs())?;
+        _.storage.usage = _.storage.catalog.used_bytes;
+        _.storage.persistCatalog()?;
+
+        deleteBackingBlobBestEffort(_.storage.alloc, _.storage.blobs_root, old_backing_id);
     }
 
     /// Discard staged data without modifying the target file and release lock.
     pub fn abort(*_): void! {
         if (_.closed) return OpfsError.InvalidStateError;
         _.closed = true;
-        _.file.close();
-        std.fs.deleteFileAbsolute(_.staging_host_path) catch {};
+        _.staging.discard(_.storage.alloc);
         _.storage.locks.release(_.lock_id);
-        _.storage.alloc.free(_.target_host_path);
-        _.storage.alloc.free(_.staging_host_path);
     }
 }
 
-/// WHATWG FileSystemSyncAccessHandle with exclusive locking and random-access I/O.
+/// WHATWG FileSystemSyncAccessHandle with exclusive/shared locking and direct backing I/O.
 pub struct FileSystemSyncAccessHandle {
     pub storage: *OpfsStorage,
-    file: std.fs.File,
+    backing: SyncBacking,
     lock_id: u64,
     pub mode: SyncAccessMode = SyncAccessMode.ReadWrite,
     pub closed: bool = false,
 
     pub fn getSize(*_): u64! {
         if (_.closed) return OpfsError.InvalidStateError;
-        const st = _.file.stat() catch return OpfsError.IoError;
-        return @intCast(st.size);
+        return _.backing.getSize();
     }
 
     pub fn read(*_, buf: []u8, offset: u64): usize! {
         if (_.closed) return OpfsError.InvalidStateError;
-        _.file.seekTo(offset) catch return OpfsError.IoError;
-        return _.file.read(buf) catch return OpfsError.IoError;
+        return _.backing.read(buf, offset);
     }
 
     pub fn write(*_, data: []const u8, offset: u64): usize! {
         if (_.closed) return OpfsError.InvalidStateError;
         if (_.mode == SyncAccessMode.ReadOnly) return OpfsError.NoModificationAllowedError;
 
-        const old_size = _.getSize()?;
+        const old_size = _.backing.getSize()?;
         const end_pos = offset + @as(u64, @intCast(data.len));
         const new_size = if (end_pos > old_size) end_pos else old_size;
         _.storage.checkQuotaDelta(old_size, new_size)?;
 
-        _.file.seekTo(offset) catch return OpfsError.IoError;
-        if (data.len > 0) {
-            _.file.writeAll(data) catch return OpfsError.IoError;
-        }
-        _.storage.applyUsageDelta(old_size, new_size);
-        return data.len;
+        const written = _.backing.write(data, offset)?;
+        _.storage.catalog.recordInPlaceMutation(_.backing.entry_id, new_size, nowMs())?;
+        _.storage.usage = _.storage.catalog.used_bytes;
+        return written;
     }
 
     pub fn truncate(*_, new_size: u64): void! {
         if (_.closed) return OpfsError.InvalidStateError;
         if (_.mode == SyncAccessMode.ReadOnly) return OpfsError.NoModificationAllowedError;
 
-        const old_size = _.getSize()?;
+        const old_size = _.backing.getSize()?;
         _.storage.checkQuotaDelta(old_size, new_size)?;
-        _.file.setEndPos(new_size) catch return OpfsError.IoError;
-        _.storage.applyUsageDelta(old_size, new_size);
+        _.backing.truncate(new_size)?;
+        _.storage.catalog.recordInPlaceMutation(_.backing.entry_id, new_size, nowMs())?;
+        _.storage.usage = _.storage.catalog.used_bytes;
     }
 
     pub fn flush(*_): void! {
         if (_.closed) return OpfsError.InvalidStateError;
-        _.file.sync() catch return OpfsError.IoError;
+        _.backing.flush()?;
+        if (_.backing.writable && _.backing.dirty) {
+            _.storage.persistCatalog()?;
+            _.backing.dirty = false;
+        }
     }
 
     pub fn close(*_): void! {
         if (_.closed) return OpfsError.InvalidStateError;
         _.closed = true;
-        _.file.close();
-        _.storage.locks.release(_.lock_id);
+        defer _.storage.locks.release(_.lock_id);
+
+        if (_.backing.writable && _.backing.dirty) {
+            _.backing.flush() catch {};
+            const final_size = _.backing.getSize() catch 0;
+            _.storage.catalog.recordInPlaceMutation(_.backing.entry_id, final_size, nowMs()) catch {};
+            _.storage.usage = _.storage.catalog.used_bytes;
+            _.storage.persistCatalog() catch {};
+            _.backing.dirty = false;
+        }
+        _.backing.close() catch {};
     }
 }
