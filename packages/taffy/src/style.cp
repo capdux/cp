@@ -64,6 +64,52 @@ pub enum Position {
     Absolute,
 }
 
+pub enum FloatDirection {
+    Left,
+    Right,
+
+    fn opposite(): FloatDirection {
+        if (_ == .Left) {
+            return .Right;
+        }
+        return .Left;
+    }
+
+    fn slotIndex(): usize {
+        if (_ == .Left) {
+            return 0;
+        }
+        return 1;
+    }
+}
+
+pub enum Float {
+    None,
+    Left,
+    Right,
+
+    fn isFloated(): bool {
+        return _ == .Left || _ == .Right;
+    }
+
+    fn floatDirection(): FloatDirection? {
+        if (_ == .Left) {
+            return .Left;
+        }
+        if (_ == .Right) {
+            return .Right;
+        }
+        return null;
+    }
+}
+
+pub enum Clear {
+    None,
+    Left,
+    Right,
+    Both,
+}
+
 pub enum FlexDirection {
     Row,
     Column,
@@ -579,6 +625,8 @@ pub struct Style {
 
     // Block properties
     text_align: TextAlign = .Auto;
+    float: Float = .None;
+    clear: Clear = .None;
 
     // Flexbox properties
     flex_direction: FlexDirection = .Row;

@@ -1273,6 +1273,6 @@ const h = cap.hash.wyhash("hello");
 - **`cap:image`**（`lib/image/parkable.cp`，`doc/lib/image.md`）：`ParkableImage`（Unparked/Parked/OnDisk + 引用计数 `lock`/`unlock` 与 `ParkableImageSnapshot` 快照租约）、`ParkableImageManager`（LRU 内存预算淘汰与延迟调度）、纯 CP 无损 LZ4 块压缩/解压、`ParkableDiskPool` 磁盘池 spill/reload 与 `ParkableImageStats` 细粒度内存指标。
 
 #### 极简独立可安装生态包（`packages/`，均已登记 `packages/registry.json`）
-- `taffy`（别名 `@cap/taffy`，`packages/taffy/`）：纯 CP CSS Flexbox（含 `Direction.Rtl`）+ Grid + Block + CSS Table（Auto/Fixed、colspan/rowspan、border-spacing/collapse、thead/caption/匿名行/RTL）布局引擎（9-slot 缓存、71 组像素级对拍全绿）。
-- `parley`（别名 `@cap/parley`、`fontique`，`packages/parley/`）：纯 CP 富文本行排版引擎（轻量 `fontique` 字体注册/系统发现/回退链、UAX #9 BiDi 视觉重排、`RangedBuilder` 多样式分段、`InlineBox` 垂直对齐、`ContentWidths`、增量 `LineBreaker` 变宽避让与 Start/End/Center/Justify 对齐）。
+- `taffy`（别名 `@cap/taffy`，`packages/taffy/`）：1:1 完整纯 CP CSS Flexbox（含 `Direction.Rtl`）+ Grid（含 `grid_named.cp` 命名线/区域）+ Block（含 `float.cp` 浮动避让与 `oof.cp` 脱离文档流定位）+ CSS Table 布局引擎（13 文件 / 11.5k 行，9-slot 缓存、71 组像素级对拍全绿）。
+- `parley`（别名 `@cap/parley`、`fontique`，`packages/parley/`）：1:1 完整纯 CP 富文本行排版引擎（12 文件 / 10.0k 行，含 `resolve`/`cluster`/`editing`/`line_break`/`shaper`/`fontique_matching`/`fontique_charmap`，覆盖 UAX #9 BiDi、UAX #14 断行、光标选区编辑、`RangedBuilder`、`InlineBox`、`ContentWidths` 与增量 `LineBreaker`）。
 - `webdriver`（别名 `@cap/webdriver`、`webdriver/bidi`、`webdriver/classic`，`packages/webdriver/`）：合并原 `lib/bidi` 客户端连接层、W3C WebDriver BiDi 协议 7 域路由/编解码/订阅分发与 W3C WebDriver Classic 60+ REST 路由/Capabilities 协商/多源 Tick Actions 状态机为统一单包（`lib/bidi/index.cp` 保留单行薄转发兼容 `cap:bidi` 与 `puppeteer`）。

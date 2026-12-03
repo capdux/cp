@@ -1,0 +1,731 @@
+// Source: Absorbed from /data/dev/capsurf/vendor/taffy/src/compute/oof.rs | Synced: 2026-12-03
+// Pure CP CSS Out-of-Flow (position: absolute / fixed) layout pass:
+// static position resolution, IMCB inset constraint solving, auto-margin centering & single-edge derivation,
+// min/max clamping, aspect-ratio transfer, overflow alignment safety, and OOF children layout.
+
+import {
+    Point,
+    Size,
+    Rect,
+    Line,
+    AvailableSpace,
+    Layout,
+    f32Max,
+    f32Min,
+    f32Clamp,
+    rectHorizontalSum,
+    rectVerticalSum,
+} from "./geometry.cp";
+import {
+    Display,
+    Position,
+    Direction,
+    Overflow,
+    BoxSizing,
+    AlignItems,
+    AlignSelf,
+    Style,
+    resolveRectLp,
+} from "./style.cp";
+import {
+    NodeId,
+    RunMode,
+    SizingMode,
+    LayoutInput,
+    LayoutOutput,
+    TaffyStore,
+    ComputeChildFn,
+    resolveScrollbarGutter,
+    resolveDimBorderBox,
+    applyAspectRatioToSize,
+    resolveNodeExplicitSize,
+    resolveNodeMinSize,
+    resolveNodeMaxSize,
+} from "./store.cp";
+
+/// Physical edge within a 1D interval for static-position alignment.
+pub enum AxisStaticEdge {
+    Start,
+    End,
+    Center,
+}
+
+/// Overflow-position safety modifier from CSS Box Alignment.
+pub enum AlignmentSafety {
+    Default,
+    Safe,
+    Unsafe,
+}
+
+/// Alignment descriptor for a single axis of an OOF static-position rectangle.
+pub struct AxisStaticAlign {
+    keyword: AxisStaticEdge = .Start;
+    safety: AlignmentSafety = .Default;
+    fallback: AxisStaticEdge = .Start;
+}
+
+/// Static-position rectangle and alignment in a single physical axis.
+pub struct AxisStaticPosition {
+    area: Line<f32> = Line<f32>{ start: 0.0, end: 0.0 };
+    align_info: AxisStaticAlign = AxisStaticAlign{};
+
+    static fn fromEdge(pos: f32, edge: AxisStaticEdge): AxisStaticPosition {
+        return AxisStaticPosition{
+            area: Line<f32>{ start: pos, end: pos },
+            align_info: AxisStaticAlign{
+                keyword: edge,
+                safety: .Unsafe,
+                fallback: edge,
+            },
+        };
+    }
+
+    static fn fromAlignment(
+        self_align: AlignSelf,
+        fallback_items: AlignItems?,
+        area: Line<f32>,
+        reversed: bool
+    ): AxisStaticPosition {
+        const oof_align = OofAlignment.fromAlignSelfWithFallback(self_align, fallback_items);
+        const edge = oof_align.physicalEdge(reversed);
+        const fallback_edge: AxisStaticEdge = if (reversed) .End else .Start;
+        return AxisStaticPosition{
+            area: area,
+            align_info: AxisStaticAlign{
+                keyword: edge,
+                safety: .Default,
+                fallback: fallback_edge,
+            },
+        };
+    }
+}
+
+/// An out-of-flow candidate box awaiting positioning against its containing block.
+pub struct OofCandidate {
+    node: NodeId = 0;
+    order: u32 = 0;
+    position: Position = .Absolute;
+    static_position: Point<AxisStaticPosition> = Point<AxisStaticPosition>{
+        x: AxisStaticPosition{},
+        y: AxisStaticPosition{},
+    };
+}
+
+/// The inset-resolution area of a containing block (padding box minus scrollbar gutters),
+/// relative to the containing block's border box.
+pub struct OofPositioningArea {
+    size: Size<f32> = Size<f32>{ width: 0.0, height: 0.0 };
+    offset: Point<f32> = Point<f32>{ x: 0.0, y: 0.0 };
+}
+
+/// Result of laying out a single out-of-flow box.
+pub struct OofBoxLayout {
+    layout: Layout = Layout.zero();
+    overflow: Point<Overflow> = Point<Overflow>{ x: .Visible, y: .Visible };
+}
+
+/// Position a box of `size` within `container` so that it is aligned to the given physical edge.
+pub fn alignInLine(container: Line<f32>, size: f32, edge: AxisStaticEdge): f32 {
+    switch (edge) {
+        .Start => return container.start,
+        .End => return container.end - size,
+        .Center => return (container.start + container.end - size) * 0.5,
+    }
+}
+
+/// Single-axis version of `resolveStaticOffset`.
+pub fn resolveStaticOffsetAxis(sp: AxisStaticPosition, size: f32, margin: Line<f32>): f32 {
+    const margin_box_size = size + margin.start + margin.end;
+    const overflows = sp.align_info.safety == .Safe && margin_box_size > (sp.area.end - sp.area.start);
+    const keyword = if (overflows) sp.align_info.fallback else sp.align_info.keyword;
+    return alignInLine(sp.area, margin_box_size, keyword) + margin.start;
+}
+
+/// Resolve the final static offset of an out-of-flow box from its static position, given the
+/// box's final size and resolved margins.
+pub fn resolveStaticOffset(
+    static_position: Point<AxisStaticPosition>,
+    final_size: Size<f32>,
+    resolved_margin: Rect<f32>
+): Point<f32> {
+    return Point<f32>{
+        x: resolveStaticOffsetAxis(
+            static_position.x,
+            final_size.width,
+            Line<f32>{ start: resolved_margin.left, end: resolved_margin.right }
+        ),
+        y: resolveStaticOffsetAxis(
+            static_position.y,
+            final_size.height,
+            Line<f32>{ start: resolved_margin.top, end: resolved_margin.bottom }
+        ),
+    };
+}
+
+/// The self-alignment of an out-of-flow box in one axis, resolved relative to the writing mode
+/// of its containing block (`Start` is the logical start edge of the containing block).
+pub enum OofAlignment {
+    /// `normal` (or `auto`): stretch-fit sizing for non-replaced, non-table boxes; start alignment.
+    Normal,
+    /// `stretch`: stretch-fit sizing; start alignment.
+    Stretch,
+    /// Aligned to the logical start edge.
+    Start,
+    /// Centered.
+    Center,
+    /// Aligned to the logical end edge.
+    End,
+
+    static fn fromAlignSelf(alignment: AlignSelf): OofAlignment {
+        switch (alignment) {
+            .Auto => return .Normal,
+            .Stretch => return .Stretch,
+            .Center => return .Center,
+            .End, .FlexEnd => return .End,
+            .Start, .FlexStart, .Baseline => return .Start,
+        }
+    }
+
+    static fn fromAlignItems(alignment: AlignItems): OofAlignment {
+        switch (alignment) {
+            .Stretch => return .Stretch,
+            .Center => return .Center,
+            .End, .FlexEnd => return .End,
+            .Start, .FlexStart, .Baseline => return .Start,
+        }
+    }
+
+    static fn fromAlignSelfWithFallback(self_align: AlignSelf, fallback_items: AlignItems?): OofAlignment {
+        if (self_align == .Auto) {
+            if (fb := fallback_items) {
+                return OofAlignment.fromAlignItems(fb);
+            }
+            return .Normal;
+        }
+        return OofAlignment.fromAlignSelf(self_align);
+    }
+
+    /// The physical edge of the containing block the box's margin box is aligned to once its
+    /// size has been determined. `Normal` and `Stretch` behave as `Start`.
+    fn physicalEdge(reversed: bool): AxisStaticEdge {
+        if (_ == .Center) {
+            return .Center;
+        }
+        if (_ == .End) {
+            return if (reversed) .Start else .End;
+        }
+        return if (reversed) .End else .Start;
+    }
+}
+
+fn absF32(v: f32): f32 {
+    return if (v < 0.0) -v else v;
+}
+
+/// The inputs to the CSS Position 3 absolute positioning layout model in a single axis.
+/// All coordinates are physical (left-to-right / top-to-bottom) and relative to the start
+/// of the containing block's inset-resolution area.
+pub struct OofAxis {
+    cb_size: f32;
+    inset: Line<f32?>;
+    margin: Line<f32?>;
+    static_position: AxisStaticPosition;
+    alignment: OofAlignment;
+    safety: AlignmentSafety;
+    is_inline: bool;
+    reversed: bool;
+    is_scroll_axis: bool;
+
+    /// The physical edge corresponding to the logical start edge of the containing block.
+    fn startEdge(): AxisStaticEdge {
+        if (_.reversed) {
+            return .End;
+        }
+        return .Start;
+    }
+
+    /// The physical edge corresponding to the logical end edge of the containing block.
+    fn endEdge(): AxisStaticEdge {
+        if (_.reversed) {
+            return .Start;
+        }
+        return .End;
+    }
+
+    /// The inset-modified containing block (IMCB) in this axis
+    /// (https://www.w3.org/TR/css-position-3/#resolving-insets).
+    fn insetModifiedContainingBlock(): Line<f32> {
+        let imcb = Line<f32>{ start: 0.0, end: _.cb_size };
+        let weaker_edge: AxisStaticEdge = _.endEdge();
+
+        if (ins_s := _.inset.start) {
+            if (ins_e := _.inset.end) {
+                imcb = Line<f32>{ start: ins_s, end: _.cb_size - ins_e };
+                weaker_edge = _.endEdge();
+            } else {
+                // Lone auto end inset resolves to zero and is weaker
+                imcb = Line<f32>{ start: ins_s, end: _.cb_size };
+                weaker_edge = .End;
+            }
+        } else if (ins_e := _.inset.end) {
+            // Lone auto start inset resolves to zero and is weaker
+            imcb = Line<f32>{ start: 0.0, end: _.cb_size - ins_e };
+            weaker_edge = .Start;
+        } else {
+            // Both insets are auto: resolve from static-position rectangle and alignment
+            const sp = _.static_position;
+            switch (sp.align_info.keyword) {
+                .Start => {
+                    imcb = Line<f32>{ start: sp.area.start, end: _.cb_size };
+                }
+                .End => {
+                    imcb = Line<f32>{ start: 0.0, end: sp.area.end };
+                }
+                .Center => {
+                    const center = (sp.area.start + sp.area.end) * 0.5;
+                    const start_dist = center;
+                    const end_dist = _.cb_size - center;
+                    if (absF32(start_dist) <= absF32(end_dist)) {
+                        imcb = Line<f32>{ start: 0.0, end: 2.0 * start_dist };
+                    } else {
+                        imcb = Line<f32>{ start: _.cb_size - 2.0 * end_dist, end: _.cb_size };
+                    }
+                }
+            }
+            weaker_edge = _.endEdge();
+        }
+
+        // Overconstrained insets: reduce weaker inset to bring IMCB size up to zero
+        if (imcb.end < imcb.start) {
+            if (weaker_edge == .Start) {
+                imcb.start = imcb.end;
+            } else {
+                imcb.end = imcb.start;
+            }
+        }
+        return imcb;
+    }
+
+    /// Size of the IMCB in this axis (space available to the box's margin box).
+    fn insetModifiedContainingBlockSize(): f32 {
+        const imcb = _.insetModifiedContainingBlock();
+        return imcb.end - imcb.start;
+    }
+
+    /// Stretch-fit size of the box's border box: IMCB minus non-auto margins
+    /// (https://www.w3.org/TR/css-position-3/#abspos-auto-size).
+    fn stretchFitSize(): f32 {
+        const m_start = _.margin.start orelse 0.0;
+        const m_end = _.margin.end orelse 0.0;
+        return f32Max(_.insetModifiedContainingBlockSize() - (m_start + m_end), 0.0);
+    }
+
+    /// Whether an `auto` size in this axis is the stretch-fit size (rather than fit-content).
+    fn isStretchSized(is_replaced: bool, is_table: bool): bool {
+        const no_auto_inset = _.inset.start != null && _.inset.end != null;
+        if (!no_auto_inset) {
+            return false;
+        }
+        if (_.alignment == .Stretch) {
+            return true;
+        }
+        if (_.alignment == .Normal) {
+            return !is_replaced && !is_table;
+        }
+        return false;
+    }
+
+    /// Resolve the box's auto margins given its final border-box size
+    /// (https://www.w3.org/TR/css-position-3/#abspos-margins).
+    fn resolveMargins(size: f32): Line<f32> {
+        const both_insets = _.inset.start != null && _.inset.end != null;
+        const imcb = _.insetModifiedContainingBlock();
+        const free_space = imcb.end - imcb.start - size;
+
+        if (ms := _.margin.start) {
+            if (me := _.margin.end) {
+                return Line<f32>{ start: ms, end: me };
+            }
+            if (!both_insets) {
+                return Line<f32>{ start: ms, end: 0.0 };
+            }
+            return Line<f32>{ start: ms, end: free_space - ms };
+        }
+        if (me := _.margin.end) {
+            if (!both_insets) {
+                return Line<f32>{ start: 0.0, end: me };
+            }
+            return Line<f32>{ start: free_space - me, end: me };
+        }
+
+        // Both margins are auto
+        if (!both_insets) {
+            return Line<f32>{ start: 0.0, end: 0.0 };
+        }
+        // In the inline axis, negative free space is absorbed entirely by the end margin
+        if (free_space < 0.0 && _.is_inline) {
+            if (_.reversed) {
+                return Line<f32>{ start: free_space, end: 0.0 };
+            }
+            return Line<f32>{ start: 0.0, end: free_space };
+        }
+        return Line<f32>{ start: free_space * 0.5, end: free_space * 0.5 };
+    }
+
+    /// Compute the physical start of the box's border box given its final size and resolved margins
+    /// (https://www.w3.org/TR/css-position-3/#abspos-alignment).
+    fn position(size: f32, margin: Line<f32>): f32 {
+        const imcb = _.insetModifiedContainingBlock();
+        const has_start = _.inset.start != null;
+        const has_end = _.inset.end != null;
+
+        if (!has_start && !has_end) {
+            // Both insets are auto: static alignment, with safe overflow relative to IMCB
+            const sp = _.static_position;
+            const margin_box_size = size + margin.start + margin.end;
+            let offset: f32 = 0.0;
+            if (sp.align_info.safety == .Safe && margin_box_size > (imcb.end - imcb.start)) {
+                offset = alignInLine(imcb, margin_box_size, _.startEdge());
+            } else {
+                offset = alignInLine(sp.area, margin_box_size, sp.align_info.keyword);
+            }
+            return offset + margin.start;
+        }
+
+        if (has_start && !has_end) {
+            return imcb.start + margin.start;
+        }
+
+        if (!has_start && has_end) {
+            return imcb.end - size - margin.end;
+        }
+
+        // Both insets are non-auto
+        if (_.margin.start == null || _.margin.end == null) {
+            // Auto margins have already absorbed all free space
+            return imcb.start + margin.start;
+        }
+
+        const margin_box_size = size + margin.start + margin.end;
+        const imcb_size = imcb.end - imcb.start;
+        const edge = _.alignment.physicalEdge(_.reversed);
+        let margin_box_start: f32 = 0.0;
+
+        switch (_.safety) {
+            .Unsafe => {
+                margin_box_start = alignInLine(imcb, margin_box_size, edge);
+            }
+            .Safe => {
+                const eff_edge = if (margin_box_size > imcb_size) _.startEdge() else edge;
+                margin_box_start = alignInLine(imcb, margin_box_size, eff_edge);
+            }
+            .Default => {
+                if (margin_box_size <= imcb_size || _.alignment == .Normal) {
+                    // 1. Fits within the IMCB: align as specified
+                    margin_box_start = alignInLine(imcb, margin_box_size, edge);
+                } else {
+                    // Overflow limit rect: bounding rect of IMCB and containing block,
+                    // extended to infinity in the scrollable direction of a scroll container.
+                    let limit_start = f32Min(imcb.start, 0.0);
+                    let limit_end = f32Max(imcb.end, _.cb_size);
+                    if (_.is_scroll_axis) {
+                        if (_.reversed) {
+                            limit_start = -std.math.inf(f32);
+                        } else {
+                            limit_end = std.math.inf(f32);
+                        }
+                    }
+                    if (margin_box_size <= (limit_end - limit_start)) {
+                        // 2. Fits within overflow limit rect
+                        const start_pos = alignInLine(imcb, margin_box_size, edge);
+                        margin_box_start = f32Max(f32Min(start_pos, limit_end - margin_box_size), limit_start);
+                    } else {
+                        // 3. Start-align within overflow limit rect
+                        const limit_line = Line<f32>{ start: limit_start, end: limit_end };
+                        margin_box_start = alignInLine(limit_line, margin_box_size, _.startEdge());
+                    }
+                }
+            }
+        }
+        return margin_box_start + margin.start;
+    }
+}
+
+fn clampOpt(val: f32?, min_v: f32?, max_v: f32?): f32? {
+    if (v := val) {
+        return f32Clamp(v, min_v, max_v);
+    }
+    return null;
+}
+
+/// Size and position a single out-of-flow box against its containing block and commit its layout.
+pub fn computeAbsoluteChild(
+    store: *TaffyStore,
+    candidate: OofCandidate,
+    area_size: Size<f32>,
+    area_offset: Point<f32>,
+    direction: Direction,
+    container_overflow: Point<Overflow>,
+    compute_child: fn (store: *TaffyStore, node: NodeId, input: LayoutInput) LayoutOutput
+): OofBoxLayout {
+    const child_style = store.getStyle(candidate.node);
+    const area_width = area_size.width;
+    const area_height = area_size.height;
+
+    const aspect_ratio = child_style.aspect_ratio;
+    const m_left = child_style.margin.left.resolve(area_width);
+    const m_right = child_style.margin.right.resolve(area_width);
+    const m_top = child_style.margin.top.resolve(area_width);
+    const m_bottom = child_style.margin.bottom.resolve(area_width);
+
+    const padding = resolveRectLp(child_style.padding, area_width);
+    const border = resolveRectLp(child_style.border, area_width);
+    const pb_w = rectHorizontalSum(padding) + rectHorizontalSum(border);
+    const pb_h = rectVerticalSum(padding) + rectVerticalSum(border);
+
+    // Resolve insets against area_width / area_height
+    const ins_left = child_style.inset.left.resolve(area_width);
+    const ins_right = child_style.inset.right.resolve(area_width);
+    const ins_top = child_style.inset.top.resolve(area_height);
+    const ins_bottom = child_style.inset.bottom.resolve(area_height);
+
+    // Resolve explicit size, min_size (floored at padding+border), and max_size with aspect_ratio
+    const style_size = resolveNodeExplicitSize(child_style, area_width, area_height, pb_w, pb_h);
+    const raw_min = resolveNodeMinSize(child_style, area_width, area_height, pb_w, pb_h);
+    let min_w: f32 = f32Max(raw_min.width orelse pb_w, pb_w);
+    let min_h: f32 = f32Max(raw_min.height orelse pb_h, pb_h);
+    const raw_max = resolveNodeMaxSize(child_style, area_width, area_height, pb_w, pb_h);
+    const max_ar = applyAspectRatioToSize(raw_max, aspect_ratio, pb_w, pb_h, child_style.box_sizing);
+
+    let known_w: f32? = clampOpt(style_size.width, min_w, max_ar.width);
+    let known_h: f32? = clampOpt(style_size.height, min_h, max_ar.height);
+
+    const is_replaced = false;
+    const is_table = child_style.display == .Table;
+    const is_rtl = direction == .Rtl;
+
+    // Static positions are relative to containing block border box -> shift to inset-resolution area
+    const sp_x = AxisStaticPosition{
+        area: Line<f32>{
+            start: candidate.static_position.x.area.start - area_offset.x,
+            end: candidate.static_position.x.area.end - area_offset.x,
+        },
+        align_info: candidate.static_position.x.align_info,
+    };
+    const sp_y = AxisStaticPosition{
+        area: Line<f32>{
+            start: candidate.static_position.y.area.start - area_offset.y,
+            end: candidate.static_position.y.area.end - area_offset.y,
+        },
+        align_info: candidate.static_position.y.align_info,
+    };
+
+    const horizontal = OofAxis{
+        cb_size: area_width,
+        inset: Line<f32?>{ start: ins_left, end: ins_right },
+        margin: Line<f32?>{ start: m_left, end: m_right },
+        static_position: sp_x,
+        alignment: OofAlignment.fromAlignSelf(child_style.justify_self),
+        safety: .Default,
+        is_inline: true,
+        reversed: is_rtl,
+        is_scroll_axis: container_overflow.x.isScrollContainer(),
+    };
+    const vertical = OofAxis{
+        cb_size: area_height,
+        inset: Line<f32?>{ start: ins_top, end: ins_bottom },
+        margin: Line<f32?>{ start: m_top, end: m_bottom },
+        static_position: sp_y,
+        alignment: OofAlignment.fromAlignSelf(child_style.align_self),
+        safety: .Default,
+        is_inline: false,
+        reversed: false,
+        is_scroll_axis: container_overflow.y.isScrollContainer(),
+    };
+
+    const stretch_fit_w = horizontal.stretchFitSize();
+    const stretch_fit_h = vertical.stretchFitSize();
+
+    // Available space for the box's border box is its stretch-fit size; tables cap at CB minus margins
+    let avail_w = stretch_fit_w;
+    let avail_h = stretch_fit_h;
+    if (is_table) {
+        const nm_h = (m_left orelse 0.0) + (m_right orelse 0.0);
+        const nm_v = (m_top orelse 0.0) + (m_bottom orelse 0.0);
+        avail_w = f32Min(avail_w, f32Max(area_width - nm_h, 0.0));
+        avail_h = f32Min(avail_h, f32Max(area_height - nm_v, 0.0));
+    }
+    avail_w = f32Clamp(avail_w, min_w, max_ar.width);
+    avail_h = f32Clamp(avail_h, min_h, max_ar.height);
+
+    // Resolve automatic sizes (CSS Position 3 §abspos-auto-size)
+    const stretch_width = known_w == null && horizontal.isStretchSized(is_replaced, is_table);
+    const stretch_height = known_h == null && vertical.isStretchSized(is_replaced, is_table);
+    const both_explicit_stretch = horizontal.alignment == .Stretch && vertical.alignment == .Stretch;
+    const stretch_aspect_ratio: f32? = if (stretch_width && stretch_height && both_explicit_stretch)
+        null
+    else
+        aspect_ratio;
+
+    if (stretch_width) {
+        if (is_table) {
+            min_w = f32Max(min_w, stretch_fit_w);
+        } else {
+            known_w = stretch_fit_w;
+            const ar1 = applyAspectRatioToSize(
+                Size<f32?>{ width: known_w, height: known_h },
+                stretch_aspect_ratio,
+                pb_w,
+                pb_h,
+                child_style.box_sizing
+            );
+            known_w = clampOpt(ar1.width, min_w, max_ar.width);
+            known_h = clampOpt(ar1.height, min_h, max_ar.height);
+        }
+    }
+    if (known_h == null && stretch_height) {
+        if (is_table) {
+            min_h = f32Max(min_h, stretch_fit_h);
+        } else {
+            known_h = stretch_fit_h;
+            const ar2 = applyAspectRatioToSize(
+                Size<f32?>{ width: known_w, height: known_h },
+                stretch_aspect_ratio,
+                pb_w,
+                pb_h,
+                child_style.box_sizing
+            );
+            known_w = clampOpt(ar2.width, min_w, max_ar.width);
+            known_h = clampOpt(ar2.height, min_h, max_ar.height);
+        }
+    }
+
+    // Measure if either axis is still auto/fit-content
+    let final_w: f32 = 0.0;
+    let final_h: f32 = 0.0;
+    if (kw := known_w) {
+        if (kh := known_h) {
+            final_w = kw;
+            final_h = kh;
+        } else {
+            const minput = LayoutInput{
+                run_mode: .ComputeSize,
+                sizing_mode: .ContentSize,
+                known_width: known_w,
+                known_height: known_h,
+                parent_width: area_width,
+                parent_height: area_height,
+                avail_width: AvailableSpace.definite(avail_w),
+                avail_height: AvailableSpace.definite(avail_h),
+            };
+            const mout = compute_child(store, candidate.node, minput);
+            final_w = kw;
+            final_h = mout.size.height;
+        }
+    } else {
+        const minput = LayoutInput{
+            run_mode: .ComputeSize,
+            sizing_mode: .ContentSize,
+            known_width: known_w,
+            known_height: known_h,
+            parent_width: area_width,
+            parent_height: area_height,
+            avail_width: AvailableSpace.definite(avail_w),
+            avail_height: AvailableSpace.definite(avail_h),
+        };
+        const mout = compute_child(store, candidate.node, minput);
+        final_w = mout.size.width;
+        final_h = known_h orelse mout.size.height;
+    }
+
+    final_w = f32Clamp(final_w, min_w, max_ar.width);
+    final_h = f32Clamp(final_h, min_h, max_ar.height);
+
+    // Perform final layout pass
+    const finput = LayoutInput{
+        run_mode: .PerformLayout,
+        sizing_mode: .ContentSize,
+        known_width: final_w,
+        known_height: final_h,
+        parent_width: area_width,
+        parent_height: area_height,
+        avail_width: AvailableSpace.definite(avail_w),
+        avail_height: AvailableSpace.definite(avail_h),
+    };
+    const fout = compute_child(store, candidate.node, finput);
+
+    // Resolve auto margins
+    const h_margin = horizontal.resolveMargins(final_w);
+    const v_margin = vertical.resolveMargins(final_h);
+    const resolved_margin = Rect<f32>{
+        left: h_margin.start,
+        right: h_margin.end,
+        top: v_margin.start,
+        bottom: v_margin.end,
+    };
+
+    // Align margin box within IMCB
+    const loc_x = horizontal.position(final_w, h_margin) + area_offset.x;
+    const loc_y = vertical.position(final_h, v_margin) + area_offset.y;
+
+    const scrollbar_size = resolveScrollbarGutter(child_style);
+    const lay = Layout{
+        order: candidate.order,
+        location: Point<f32>{ x: loc_x, y: loc_y },
+        size: Size<f32>{ width: final_w, height: final_h },
+        content_size: Size<f32>{
+            width: f32Max(final_w, fout.content_size.width),
+            height: f32Max(final_h, fout.content_size.height),
+        },
+        scrollbar_size: scrollbar_size,
+        border: border,
+        padding: padding,
+        margin: resolved_margin,
+    };
+    store.setLayout(candidate.node, lay);
+
+    return OofBoxLayout{
+        layout: lay,
+        overflow: child_style.overflow,
+    };
+}
+
+/// Lay out a list of out-of-flow candidates against `area` in document order.
+/// Returns the scrollable overflow size contributed by the claimed boxes relative to `area.offset`.
+pub fn layoutOofChildren(
+    store: *TaffyStore,
+    candidates: []const OofCandidate,
+    area: OofPositioningArea,
+    direction: Direction,
+    container_overflow: Point<Overflow>,
+    compute_child: fn (store: *TaffyStore, node: NodeId, input: LayoutInput) LayoutOutput
+): Size<f32> {
+    let max_overflow_w: f32 = 0.0;
+    let max_overflow_h: f32 = 0.0;
+
+    let i: usize = 0;
+    while (i < candidates.len) {
+        const res = computeAbsoluteChild(
+            store,
+            candidates[i],
+            area.size,
+            area.offset,
+            direction,
+            container_overflow,
+            compute_child
+        );
+        const rel_x = res.layout.location.x - area.offset.x;
+        const rel_y = res.layout.location.y - area.offset.y;
+        const child_right = rel_x + f32Max(res.layout.size.width, res.layout.content_size.width);
+        const child_bottom = rel_y + f32Max(res.layout.size.height, res.layout.content_size.height);
+        if (child_right > max_overflow_w) {
+            max_overflow_w = child_right;
+        }
+        if (child_bottom > max_overflow_h) {
+            max_overflow_h = child_bottom;
+        }
+        i += 1;
+    }
+
+    return Size<f32>{ width: max_overflow_w, height: max_overflow_h };
+}

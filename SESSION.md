@@ -8999,3 +8999,8 @@
 - **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-03 20:44:53` | 状态：`pending` | 结单：`进行中`
 - **报错/需求摘要**：【用户授权同步验收】已按用户方案 A 在 /data/dev/cp/lib/css/stylo/ 落地完整的纯 CP、DOM 无关 Servo Stylo 风格级联与计算样式引擎（6 文件：element_view.cp, rule_tree.cp, computed_values.cp, selector_matcher.cp, style_resolver.cp, index.cp，通过 cap:css/stylo 导出）：含 ElementView + 64-bit AncestorBloomFilter、Cascade Level 5 优先级 + RuleTree 共享前缀树 + CSS-wide 关键字、5 Inherited + 5 Reset 分组 ComputedValues + 相对单位/逻辑属性、全功能 CSS3 SelectorMatcher 与 @layer/!im ...(截断)
 - **结单与处理汇报**：(处理中/未填写结单备注)
+
+### 2026-12-03（下游工单全量补录：`task-capsurf-20261203-cp-taffy-parley-1to1-sync`）[ticket:task-capsurf-20261203-cp-taffy-parley-1to1-sync]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-03 22:12:58` | 状态：`resolved` | 结单：`2026-12-03T22:14:52`
+- **报错/需求摘要**：【用户授权 1:1 完整升级同步验收】已按用户授权完成 packages/taffy (13 文件 / 11,517 行) 与 packages/parley (12 文件 / 10,024 行) 的 1:1 完整核心算法吸收：1) taffy 新增 float.cp(1022)/oof.cp(731)/grid_named.cp(625) 并 1:1 深化 block.cp(1512)/flexbox.cp(1416)/grid.cp(2746)/style.cp(832)/index.cp；2) parley 新增 resolve.cp(1355)/cluster.cp(1200)/editing.cp(1245)/line_break.cp(1668)/shaper.cp(943)/fontique_matching.cp(642)/fontique_charmap.cp(331) ...(截断)
+- **结单与处理汇报**：已验收 packages/taffy (13文件/11,517行) 与 packages/parley (12文件/10,024行) 1:1 完整升级: 25/25 cpc brief PASS，Zig 0.17 静态扫描 0 命中，testPkgTaffy / testPkgTaffyDeep / testPkgTaffyFixturesParity / testPkgParleyDeep 4/4 全绿，双外部 cap run 冒烟 (SMOKE_765_OK + PARLEY_SMOKE_OK) PASS；已刷新双包 index.d.cp 与四轨手册，重新打包发布 taffy@0.1.0 (69.2KB) 与 parley@0.1.0 (68.0KB) 至 dl.capdux.org (HTTP 200) 并推送 origin/main。
