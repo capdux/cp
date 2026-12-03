@@ -13,3 +13,4 @@ export * from "./grid_named.cp";
 export * from "./grid.cp";
 export * from "./table.cp";
 export * from "./tree.cp";
+export * from "./traits.cp";

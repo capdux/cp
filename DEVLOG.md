@@ -751,3 +751,6 @@
 
 ## 2026-12-03: 验收同步 `taffy` 100% 核心补齐（`773`）
 - **验收与发版**：`style.cp`/`flexbox.cp`/`grid.cp` 全部通过 `cpc brief` 与 Zig 0.17 静态扫描（0 命中），3 套 Taffy 回归（含 71 组像素级对拍）与外部 `cap run` 冒烟 100% PASS；按 `### 6.33` 规则先清旧 `index.d.cp` 再重生成类型声明与四轨手册，重新打包发布 `taffy@0.1.0` 至 `dl.capdux.org`（HTTP 200）。
+
+## 2026-12-04: 验收 `taffy` Trait 抽象补齐（`775`）并落地 `scripts/publish_r2_pkg.py` 原子发版脚本
+- **验收与自动化**：`traits.cp`/`tree.cp`/`index.cp` 全部过 `cpc brief`、Zig 0.17 静态扫描、3 套回归与外部 `cap run` 冒烟；按 `### 6.34` 审计建议落地 `scripts/publish_r2_pkg.py`，一键完成 `.d.cp` 重生成、四轨手册刷新与 `taffy@0.1.0` R2 发布验 HTTP 200。

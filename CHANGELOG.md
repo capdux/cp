@@ -1708,3 +1708,7 @@
 ## [2026-12-03] - 验收同步 `taffy` 100% 完整规范补齐（`773`）
 - [packages/taffy/src/](file:///data/dev/cp/packages/taffy/src/index.cp)（`style.cp` 991 行 / `flexbox.cp` 2,525 行 / `grid.cp` 4,495 行，纯代码 9,940 / 9,902 = 100.4%）：补齐 `Position.Static/Fixed/Sticky`、`BoxGenerationMode`、`ContainingBlockClaims`、`Contain`、`FlexWrap.Balance/BalanceReverse`、§9.9.1 `determineContainerMainSize`、DP `collectBalancedFlexLines`、交叉轴 auto margin、Grid RTL 列轴镜像、`DetailedGridInfo`、`AutoRepeatStrategy`、`ItemBatcher`、§11.6 `maximizeTracks` / §11.8 `stretchAutoTracks` 并修复 `flushPlannedLimitIncreases`。
 - 刷新 `packages/taffy/src/index.d.cp` 与四轨手册，重新发布 `taffy@0.1.0` 至 `dl.capdux.org`（HTTP 200），3 套 Taffy 回归 + 外部 `cap run` 冒烟 100% PASS。
+
+## [2026-12-04] - 验收同步 `taffy` 全部 10 项 Trait 抽象契约（`775`）与新增 R2 原子发版脚本
+- [packages/taffy/src/traits.cp](file:///data/dev/cp/packages/taffy/src/traits.cp) + [tree.cp](file:///data/dev/cp/packages/taffy/src/tree.cp) + [index.cp](file:///data/dev/cp/packages/taffy/src/index.cp)：验收合入全部 10 项 Taffy Trait 抽象（`TraversePartialTree`、`TraverseTree`、`LayoutPartialTree`、`LayoutContainingBlock`、`CacheTree`、`RoundTree`、`PrintTree`、`LayoutFlexboxContainer`、`LayoutGridContainer`、`LayoutBlockContainer`）、`LayoutPartialTreeExt`、`roundLayoutTree` 与 `formatLayoutTree`。
+- 新增原子发版脚本 [scripts/publish_r2_pkg.py](file:///data/dev/cp/scripts/publish_r2_pkg.py)（环境变量驱动、零凭据落盘），单条命令完成 `.d.cp` 刷新、四轨手册同步、R2 发版与 HTTP 200 校验，已发布 `taffy@0.1.0` 至 `dl.capdux.org`。

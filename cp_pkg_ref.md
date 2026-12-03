@@ -1,6 +1,6 @@
 # CP 可安装包完整参考手册 (`cp_pkg_ref.md`)
 
-> 更新日期：2026-12-03 | 收录可安装包：**909** 个（本地 `packages/` 实装：**909** 个，含 `registry.json` 总映射 **1276** 条，其中内置 `cap:*` 标准库映射 233 条请查阅 `cp_lib_ref.md` / `cp_agent_lib_ref.md`）
+> 更新日期：2026-12-04 | 收录可安装包：**909** 个（本地 `packages/` 实装：**909** 个，含 `registry.json` 总映射 **1276** 条，其中内置 `cap:*` 标准库映射 233 条请查阅 `cp_lib_ref.md` / `cp_agent_lib_ref.md`）
 >
 > 本文档由 `python3 scripts/gen_pkg_ref.py` 自动生成，面向人类程序员提供完整分类检索；AI Agent 请直接阅读极简版 `cp_agent_pkg_ref.md`（< 45KB 单次可读）。
 

@@ -15,12 +15,13 @@ import {
     computeLeafLayout,
     markHiddenSubtree,
 } from "./store.cp";
-import { computeBlockLayout } from "./block.cp";
+import { computeBlockLayout, BlockContext } from "./block.cp";
 import { computeFlexboxLayout } from "./flexbox.cp";
-import { computeGridLayout } from "./grid.cp";
+import { computeGridLayout, DetailedGridInfo } from "./grid.cp";
 import { computeTableLayout } from "./table.cp";
+import { DetailedLayoutInfo } from "./traits.cp";
 
-fn dispatchComputeNode(store: *TaffyStore, node_id: NodeId, input: LayoutInput): LayoutOutput {
+pub fn dispatchComputeNode(store: *TaffyStore, node_id: NodeId, input: LayoutInput): LayoutOutput {
     const idx = node_id as usize;
     const style = store.getStyle(node_id);
     if (style.display == .None) {
@@ -210,5 +211,162 @@ pub struct TaffyTree {
             return error.InvalidNode;
         }
         return _.store.getLayout(node);
+    }
+
+    // --- TraversePartialTree / TraverseTree ---
+    fn childIds(parent_node_id: NodeId): []const NodeId {
+        return _.store.getChildren(parent_node_id);
+    }
+
+    fn getChildId(parent_node_id: NodeId, child_index: usize): NodeId {
+        const kids = _.store.getChildren(parent_node_id);
+        return kids[child_index];
+    }
+
+    // --- LayoutPartialTree ---
+    fn getCoreContainerStyle(node_id: NodeId): Style {
+        return _.store.getStyle(node_id);
+    }
+
+    fn resolveCalcValue(val: usize, basis: f32): f32 {
+        * = val;
+        * = basis;
+        return 0.0;
+    }
+
+    fn setUnroundedLayout(*_, node_id: NodeId, lay: Layout) {
+        if (!_.store.isValid(node_id)) return;
+        _.store.setLayout(node_id, lay);
+    }
+
+    fn computeChildLayout(*_, node_id: NodeId, inputs: LayoutInput): LayoutOutput {
+        return dispatchComputeNode(*_.store, node_id, inputs);
+    }
+
+    // --- LayoutContainingBlock ---
+    fn getOofItemStyle(node_id: NodeId): Style {
+        return _.store.getStyle(node_id);
+    }
+
+    fn clearHoistedChildren(*_, node_id: NodeId) {
+        * = node_id;
+    }
+
+    fn addHoistedChildren(*_, node_id: NodeId, hoisted: []const NodeId) {
+        * = node_id;
+        * = hoisted;
+    }
+
+    fn getDetailedLayoutInfo(node_id: NodeId): DetailedLayoutInfo {
+        * = node_id;
+        return DetailedLayoutInfo.none();
+    }
+
+    // --- CacheTree ---
+    fn cacheGet(node_id: NodeId, input: LayoutInput): LayoutOutput? {
+        if (!_.store.isValid(node_id)) return null;
+        return _.store.nodes[node_id as usize].cache.get(input);
+    }
+
+    fn cacheStore(*_, node_id: NodeId, input: LayoutInput, layout_output: LayoutOutput) {
+        if (!_.store.isValid(node_id)) return;
+        _.store.nodes[node_id as usize].cache.store(input, layout_output);
+    }
+
+    fn cacheClear(*_, node_id: NodeId) {
+        if (!_.store.isValid(node_id)) return;
+        _.store.nodes[node_id as usize].cache.clear();
+    }
+
+    // --- RoundTree ---
+    fn getUnroundedLayout(node_id: NodeId): Layout {
+        if (!_.store.isValid(node_id)) return Layout.zero();
+        return _.store.getLayout(node_id);
+    }
+
+    fn setFinalLayout(*_, node_id: NodeId, lay: Layout) {
+        if (!_.store.isValid(node_id)) return;
+        _.store.setLayout(node_id, lay);
+    }
+
+    fn isOutOfFlow(node_id: NodeId): bool {
+        if (!_.store.isValid(node_id)) return false;
+        const st = _.store.getStyle(node_id);
+        return st.display != .None && st.position.isOutOfFlow();
+    }
+
+    fn hoistedChildCount(node_id: NodeId): usize {
+        * = node_id;
+        return 0;
+    }
+
+    fn getHoistedChildId(node_id: NodeId, index: usize): NodeId {
+        * = node_id;
+        * = index;
+        return 0;
+    }
+
+    // --- PrintTree ---
+    fn getDebugLabel(node_id: NodeId): []const u8 {
+        if (!_.store.isValid(node_id)) return "INVALID";
+        const st = _.store.getStyle(node_id);
+        return switch (st.display) {
+            .Block => "BLOCK",
+            .Flex => "FLEX",
+            .Grid => "GRID",
+            .Table => "TABLE",
+            .TableRow => "TABLE_ROW",
+            .TableCell => "TABLE_CELL",
+            .TableRowGroup => "TABLE_ROW_GROUP",
+            .TableHeaderGroup => "TABLE_HEADER_GROUP",
+            .TableFooterGroup => "TABLE_FOOTER_GROUP",
+            .TableCaption => "TABLE_CAPTION",
+            .None => "NONE",
+        };
+    }
+
+    fn getFinalLayout(node_id: NodeId): Layout {
+        if (!_.store.isValid(node_id)) return Layout.zero();
+        return _.store.getLayout(node_id);
+    }
+
+    // --- LayoutFlexboxContainer / LayoutGridContainer / LayoutBlockContainer ---
+    fn getFlexboxContainerStyle(node_id: NodeId): Style {
+        return _.store.getStyle(node_id);
+    }
+
+    fn getFlexboxChildStyle(child_node_id: NodeId): Style {
+        return _.store.getStyle(child_node_id);
+    }
+
+    fn getGridContainerStyle(node_id: NodeId): Style {
+        return _.store.getStyle(node_id);
+    }
+
+    fn getGridChildStyle(child_node_id: NodeId): Style {
+        return _.store.getStyle(child_node_id);
+    }
+
+    fn setDetailedGridInfo(*_, node_id: NodeId, detailed_grid_info: DetailedGridInfo) {
+        * = node_id;
+        * = detailed_grid_info;
+    }
+
+    fn getBlockContainerStyle(node_id: NodeId): Style {
+        return _.store.getStyle(node_id);
+    }
+
+    fn getBlockChildStyle(child_node_id: NodeId): Style {
+        return _.store.getStyle(child_node_id);
+    }
+
+    fn computeBlockChildLayout(
+        *_,
+        node_id: NodeId,
+        inputs: LayoutInput,
+        block_ctx: (*BlockContext)?
+    ): LayoutOutput {
+        * = block_ctx;
+        return dispatchComputeNode(*_.store, node_id, inputs);
     }
 }
