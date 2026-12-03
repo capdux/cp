@@ -968,3 +968,66 @@ git status --porcelain cpc_dev/src
 1. **新建/深度升级生态包出厂前必过“外部包名 `cap run` 端到端冒烟”门禁**：仓库内 `cap/test/testPkg*.cp` 使用相对路径导入时，未能提前暴露外部工程通过包名导入（`import { ... } from "html2md" / "taffy"`）在 `cpc` modular `_ext/` 模式下的 4 类隐藏差异（值类型误写 `pub class` 导致 `init` 降级为 `*T`、`*[]T` 形参传 `*slice`、类型别名 `idx as NodeId` 未触发 `@intCast`、`if (x == null) ... else if (v := x)` 流式收窄二次 `.?`、`(expr) as f32` 未标注 `usize` 误发 `@floatCast`）。今后生态包结单前除 `cap test -m` 外，必须补跑 1 条 `import { ... } from "<pkg>"` 的 `cap run` 冒烟（覆盖所有核心执行路径），出厂前一次性拦截全部外部集成报错。
 2. **大规模工单洪峰坚持“按目录聚类合并 + 共享文件禁碰 + 主智能体统一收口”并行范式**：面对 15 条深度补全工单（`709`–`723`）与 3 条二轮核验工单（`739`–`741`），将同目录工单合并至单路（`taffy` 3 合 1、`web-streams` 2 合 1、`indexeddb` 2 合 1）实现 11 路完全无文件交集并发，并严禁子智能体修改 `packages/registry.json`、`SESSION.md`、`CHANGELOG.md`、`DEVLOG.md` 或执行 `git commit`/`resolve`；结果 +4.1 万行纯 CP 代码 **零合并冲突、单轮 100% 独立复测通过并一次性统一注册/结单/推送**。
 3. **`sys` 动态原生库升级必须追加“运行期核心函数往返执行”校验**：仅验证 `-shared` 链接成功仍可能漏掉运行期内部函数表初始化缺陷（如 `vendor/zlib` `libcap_stdlib_z.so` 缺失 `arch/generic/*.c` 与 `-DWITH_ALL_FALLBACKS` 导致运行期 `init_functable()` 指针全空报错）。凡修改 `lib/cap.json` 或 `packages/**/cap.json` 的原生 C/C++ 库配置，必须执行 1 条真实输入/输出往返 `cap run`（如 `compress2` + `uncompress`），确保编译、链接、动态装配与运行期初始化四环全部闭环。
+
+
+---
+
+## 十二、 标准库与生态安装包吸收、合并、文档与发布全链路标准流程 (SOP, MANDATORY)
+
+凡新增或深度合并 **内置标准库（`lib/<mod>/`）** 与 **可安装生态包（`packages/<pkg>/`）**，在向用户汇报或工单结单前，**必须逐项执行以下 12 步标准流程**；任何受外部条件（如缺少 Token、远端配额耗尽）阻断的步骤，**必须在汇报中显式标红说明，严禁静默跳过**。
+
+### Step 1：名称冲突与深度合并评估（先查后建）
+- 新增前必须先核查 `lib/`、`packages/` 与 `packages/registry.json` 是否存在同名或语义重叠模块：
+  - 属于通用核心能力且 `lib/<mod>/` 已存在主领域目录（如 `lib/url`、`lib/gfx`、`lib/doc`、`lib/image`）-> **深度合并进既有标准库**（新增子文件 + `index.cp` 统一导出），保证既有公开 API 100% 向后兼容；
+  - 属于独立领域/协议/引擎生态包 -> 沉淀至 `packages/<bare-name>/`（禁止与已有目录或 `lib/` 撞名）。
+
+### Step 2：`cap.json` 清单与四键规范一致性校验
+- 根目录裸包 `packages/<bare-name>/cap.json` 的 `"name"` 必须与目录名及 `packages/registry.json` 的 `"cp_target"` 保持一致（`@cap/<bare-name>` 写在 `registry.json` 的 `aliases` 中）；
+- 必须补齐 `ver`、`description`、`license`、`main`（`"src/index.cp"`）、`keywords`；
+- 凡含原生 C/C++ 依赖，严格遵循 `cap.json` 3.0 四键规范（`dep`/`dev`/`sys`/`lib`），默认 `sys` 动态优先。
+
+### Step 3：代码纯净度、单测与外部包名 `cap run` 端到端冒烟
+1. 全部 `.cp` 文件通过 `cpc brief` 四项门禁零违规（`backup=False, zig{}=0, var=0, tuple.@N=0, anyopaque=0`）；
+2. `cap test -m` 新建深测 + 既有基线回归 100% PASS；
+3. **外部包名冒烟（必跑）**：对每个新增/大改生态包，额外执行 1 条通过包名导入（`import { ... } from "<pkg>"`）的 `cap run` 端到端冒烟，覆盖核心执行路径，拦截 modular `_ext/` 模式下的 `class`/指针/类型转换/流式收窄隐藏差异；
+4. **动态原生库运行期往返（必跑）**：若改动 `lib/cap.json` 或 `packages/**/cap.json` 的 `sys` 原生库，除 `-shared` 链接通过外，必须运行 1 条真实输入/输出往返 `cap run`（验证运行期函数表初始化无告警）。
+
+### Step 4：生态包三语文档与 `.d.cp` 类型声明生成
+- 运行 `python3 scripts/gen_pkg_docs.py --apply`（或定向生成），确保每个生态包目录均具备完整 4 件套：
+  - `src/index.d.cp`（公开类型声明）
+  - `README.md`（英文，顶部含三语切换导航）
+  - `README.zh-CN.md`（中文完整 API 说明与 CP 示例）
+  - `README_AGENT.md`（`<1.2KB` 低 Token 智能体速查卡）
+
+### Step 5：内置标准库文档同步更新
+- 凡深度合并进 `lib/<mod>/` 的新增子模块与公开 API，必须同步更新对应的 `doc/lib/<mod>.md`（补齐新增类型、函数签名、参数说明与使用示例）。
+
+### Step 6：四轨权威参考手册同步刷新
+1. 将新增标准库 API 与生态包条目追加/更新至 `cp_lib_ref.md`；
+2. 运行 `python3 scripts/gen_agent_lib_ref.py` 刷新 `cp_agent_lib_ref.md`（`<45KB`）；
+3. 运行 `python3 scripts/gen_pkg_ref.py` 刷新 `cp_pkg_ref.md` 与 `cp_agent_pkg_ref.md`（`<45KB`）；
+4. 日常严禁读写万行 `cp_ref.md`（仅语法规范变更时另行同步）。
+
+### Step 7：`packages/registry.json` 注册与 `cap search` / `cap info` 本地实测
+- 在 `packages/registry.json` 登记完整元数据（`source_registry`、`source_name`、`source_repo`、`license`、`cp_target`、`kind`、`aliases`、`absorbed_at`）；
+- 实测 `cap search <pkg>` 与 `cap info <pkg>` 均可正确检出且无缺失描述/版本/导出。
+
+### Step 8：四线日志与 `SESSION.md` 零遗漏审计
+- 追加更新 `CHANGELOG.md`、`DEVLOG.md`；
+- 运行 `python3 scripts/sync_session_audit.py && python3 scripts/sync_session_audit.py --check`，确认 `missing_tickets=0` 与 `missing_user_turns=0`。
+
+### Step 9：Git 精确提交与推送 `origin/main`
+- 仅暂存本次任务相关文件（严禁夹带无关脏文件、临时测试脚本或任何 Token/凭据）；
+- 执行 `git commit` 与 `git push origin main`，并核验 `git log -1 --oneline`。
+
+### Step 10：远端 `https://registry.capdux.org` 线上发布与全量索引同步
+- 使用 `cap publish` 或官方发布脚本将新增/升级生态包产物与最新 `packages/registry.json` 同步发布至 `https://registry.capdux.org`（D1/R2）；
+- 若当前环境缺少发布 Token、发布脚本或远端服务配额受限，必须在本步骤明确标注 `BLOCKED` 及具体报错原因。
+
+### Step 11：远端注册接口与安装实测闭环
+- `curl -sS https://registry.capdux.org/<pkg>` 校验返回 200 有效 packument；
+- `curl -sS "https://registry.capdux.org/v1/search?q=<pkg>"` 校验线上搜索可检出；
+- 验证 `CAP_REGISTRY=https://registry.capdux.org cap add <pkg>` 远端拉取安装闭环。
+
+### Step 12：交付自检表（结单必附）
+- 汇报时必须以表格逐项列明 Step 1–11 的实测状态（✅ / ⚠️ 待补 / ❌ 受阻及原因），确保零隐瞒、零漏项。
