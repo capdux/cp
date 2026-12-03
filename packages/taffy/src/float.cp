@@ -41,6 +41,7 @@ import { Clear, Direction, FloatDirection } from "./style.cp";
 pub const FIT_TOLERANCE: f32 = 0.001;
 
 /// Horizontal insets from the left and right edges of a Block Formatting Context.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct FloatInsets {
     left: f32 = 0.0;
     right: f32 = 0.0;
@@ -93,6 +94,7 @@ pub struct FloatInsets {
 }
 
 /// Input descriptor for placing a floated box.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct FloatBox {
     id: u64 = 0;
     width: f32 = 0.0;
@@ -105,6 +107,7 @@ pub struct FloatBox {
 
 /// An empty "slot" that avoids floats that is suitable for non-floated content
 /// to be laid out into.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ContentSlot {
     /// The id of the segment that the slot starts in.
     segment_id: usize? = null;
@@ -125,6 +128,7 @@ pub struct ContentSlot {
 // laid out into. Unlike [`ContentSlot`], this accounts for the box's own margins,
 // which are resolved against the containing block's edges (not float edges) and
 // may therefore overlap floats.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BfcSlot {
     /// The id of the segment that the slot starts in.
     segment_id: usize? = null;
@@ -147,6 +151,7 @@ pub struct BfcSlot {
 }
 
 /// A floated box that has been placed inside a FloatContext.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct PlacedFloatedBox {
     /// The caller-defined id that the box was placed with.
     id: u64 = 0;
@@ -164,12 +169,14 @@ pub struct PlacedFloatedBox {
 pub type PlacedFloat = PlacedFloatedBox;
 
 /// Result of computing CSS `clear` clearance height.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ClearanceResult {
     y: f32 = 0.0;
     has_clearance: bool = false;
 }
 
 /// Available horizontal band at a given y interval, avoiding floats.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct AvailableBand {
     segment_id: usize? = null;
     left: f32 = 0.0;
@@ -1089,6 +1096,7 @@ pub struct FloatContext {
 }
 
 /// Context for computing the intrinsic width contribution of a set of floats.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct FloatIntrinsicWidthCalculator {
     // The available width of the container
     available_width: AvailableSpace;

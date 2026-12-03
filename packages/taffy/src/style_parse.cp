@@ -69,6 +69,7 @@ pub error CssParseError {
 }
 
 /// Error type for parsing a style value from a CSS string, preserving error kind and byte offset.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ParseError {
     /// The underlying parse error kind.
     kind: CssParseError = CssParseError.UnexpectedToken;
@@ -132,6 +133,7 @@ pub fn cssParseErrorMessage(kind: CssParseError): string {
 }
 
 /// A parsed CSS `<dimension-token>` consisting of a numeric value and unit identifier.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct CssDimensionToken {
     /// Numeric magnitude of the dimension (e.g. `10.0` for `10px`).
     value: f32 = 0.0;
@@ -140,6 +142,7 @@ pub struct CssDimensionToken {
 }
 
 /// Saved parser cursor position for speculative `tryParse` backtracking.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct CssParserState {
     pos: usize = 0;
 }
@@ -183,6 +186,7 @@ fn isIdentContinueByte(ch: u8): bool {
 }
 
 /// Lightweight zero-allocation CSS value tokenizer and parser modeled after `cssparser::Parser`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct CssParser {
     /// Full CSS input string slice.
     input: string = "";
@@ -1260,6 +1264,7 @@ pub enum ParseAlignmentSafety {
 }
 
 /// Parsed CSS `align-items` / `justify-items` value carrying its `ParseAlignmentSafety` modifier.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ParsedAlignItems {
     /// Resolved `AlignItems` position keyword.
     keyword: AlignItems = .Stretch;
@@ -1279,6 +1284,7 @@ pub struct ParsedAlignItems {
 }
 
 /// Parsed CSS `align-self` / `justify-self` value carrying its `ParseAlignmentSafety` modifier.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ParsedAlignSelf {
     /// Resolved `AlignSelf` position keyword.
     keyword: AlignSelf = .Auto;
@@ -1298,6 +1304,7 @@ pub struct ParsedAlignSelf {
 }
 
 /// Parsed CSS `align-content` value carrying its `ParseAlignmentSafety` modifier.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ParsedAlignContent {
     /// Resolved `AlignContent` position keyword.
     keyword: AlignContent = .Stretch;
@@ -1313,6 +1320,7 @@ pub struct ParsedAlignContent {
 }
 
 /// Parsed CSS `justify-content` value carrying its `ParseAlignmentSafety` modifier.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ParsedJustifyContent {
     /// Resolved `JustifyContent` position keyword.
     keyword: JustifyContent = .Stretch;
@@ -1964,6 +1972,7 @@ pub enum RepetitionCountKind {
 /// The first argument to a repeated track definition (`repeat(N | auto-fill | auto-fit, ...)`).
 ///
 /// See <https://www.w3.org/TR/css-grid-1/#auto-repeat>.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RepetitionCount {
     kind: RepetitionCountKind = .Count;
     count: u16 = 1;
@@ -2029,6 +2038,7 @@ pub const MAX_PARSED_GRID_LINE_NAMES: usize = 64;
 /// Zero-allocation parsed result of `grid-template-columns` / `grid-template-rows`,
 /// containing top-level tracks (including `repeat(N | auto-fill | auto-fit, ...)`),
 /// optional multi-track repeat storage, and positional `[line-name ...]` declarations.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct GridTemplateTrackList {
     tracks: [64]TrackSizingFunction = [TrackSizingFunction.auto(); 64];
     track_len: usize = 0;
@@ -2086,6 +2096,7 @@ pub struct GridTemplateTrackList {
 }
 
 /// Zero-allocation parsed result of `grid-auto-columns` / `grid-auto-rows`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct GridAutoTrackList {
     tracks: [64]TrackSizingFunction = [TrackSizingFunction.auto(); 64];
     track_len: usize = 0;

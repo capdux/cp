@@ -8,8 +8,7 @@
 // Helper trait to calculate dimensions during layout resolution
 
 /// The CSS abstract axis (inline vs block).
-// TODO: restore PartialEq, Eq once cpc renames derived eq() parameter `other` -> `__cp_other` (shadows fn other())
-@[Copy, Clone, Debug, Hash]
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum AbstractAxis {
     // The axis in the inline dimension, i.e. the horizontal axis in horizontal writing modes and the vertical axis in vertical writing modes.
     Inline,
@@ -52,6 +51,7 @@ pub struct MinMax<Min, Max> {
 }
 
 /// Horizontal insets taken up by floats or containing blocks.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct FloatInsets {
     // The inset from the left edge
     left: f32 = 0.0;
@@ -647,6 +647,7 @@ pub enum AvailableSpaceKind {
 
 // The amount of space available to a node in a given axis
 // <https://www.w3.org/TR/css-sizing-3/#available>
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct AvailableSpace {
     kind: AvailableSpaceKind = .MaxContent;
     value: f32 = 0.0;
@@ -768,6 +769,7 @@ pub struct AvailableSpace {
 }
 
 // The final result of a layout algorithm for a single node.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Layout {
     // The relative ordering of the node
     //

@@ -87,6 +87,7 @@ pub fn computeBlockAlignContentOffset(align_content: AlignContent, free_space: f
 }
 
 /// A mark of how many floats a Block Formatting Context held when it was taken.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct FloatMark {
     // The number of left floats
     left: usize = 0;
@@ -129,6 +130,7 @@ pub struct BlockFormattingContext {
 }
 
 /// Adjoining float flags pair (left, right).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct AdjoiningFloats {
     left: bool = false;
     right: bool = false;
@@ -138,6 +140,7 @@ pub struct AdjoiningFloats {
 // Context for each individual Block within a Block Formatting Context
 //
 // Contains a mutable reference to the BlockFormattingContext + block-specific data
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BlockContext {
     // The y-offset of the border-top of the block node, relative to the to the border-top of the
     // root node of the Block Formatting Context it belongs to.

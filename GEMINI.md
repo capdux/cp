@@ -1046,3 +1046,9 @@ git status --porcelain cpc_dev/src
 
 ### 6.34 第 33 轮 3 小时效率与 Token 审计固化（2026-12-04 02:24）
 1. **将高频「刷新 `.d.cp` + 四轨手册 + `cap pack` + R2 发版 + HTTP 200 校验」流水线固化为原子脚本**：本周期内多次验收 `taffy`/`parley`/`webdriver` 升级时反复在终端内联手写 60+ 行 R2 上传与 packument 构造脚本，单次消耗近千输出 Token；后续同类发版应抽离为原子脚本（从环境变量读取凭据、绝不落盘或入库），单条指令完成 `.d.cp` 刷新、四轨手册同步、R2 发版与 `dl.capdux.org` HTTP 200 验收。
+
+
+### 6.35 第 34 轮 3 小时效率与 Token 审计固化（2026-12-04 05:24）
+1. **多模块大包新增模块必须走带 `fn main()!` 的 `cap run` 端到端实跑校验（杜绝 Zig 惰性求值假绿）**：在全量吸收 `vendor/parley` 7-crate（+12 新模块、+21k 行）期间，单靠 `cpc brief` / `zig ast-check` 或未触发实际执行的 `describe` 包装会遗漏方法体内的 Zig 惰性求值错误（如非指针接收者 `_.*`、固定数组 `[N]T` vs `cp_array_lit` 切片、运行时 `if` 的 `comptime_int`）。**规则**：大包验收必须包含至少 1 份带 `fn main()!` 且真实实例化并调用每个新增模块核心 API 的 `cap run` 端到端测试。
+2. **修改 `cpc` 编译器后重跑同一复现文件前务必清理 `.cap/run-mod/<target>` 缓存**：在修复 `cpc` 派生宏（`782`/`787`/`788`/`789`）期间，`cap run` 模块化缓存按 `.cp` 源码哈希命中而未感知 `cpc` 二进制更新，导致首次重跑复用旧 `.zig` 产物浪费 1 轮往返。**规则**：每次 `sync_cpc.sh` 后复测既有复现文件时，前置 `rm -rf .cap/run-mod/<target>` 强制重新转译。
+3. **编译器派生/生成代码双铁律（卫生前缀 + Zig 0.17 SOA `@typeInfo`）**：① 凡由 `cpc` 派生宏生成的内部形参与临时变量一律采用 `__cp_*` 卫生前缀（如 `__cp_other`），杜绝与用户容器字段/方法名（如 `fn other()`）遮蔽冲突；② 凡在 `runtime_emit.rs` 编写泛型反射辅助函数，一律使用 Zig 0.17 SOA `@typeInfo`（`field_names`/`field_types`/`field_attrs`/`defaultValue(T)`），严禁使用已废弃的 `std.meta.fields` 或旧版 `.fields`。

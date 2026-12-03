@@ -9059,3 +9059,8 @@
 - **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-04 05:15:04` | 状态：`resolved` | 结单：`2026-12-04T05:16:50`
 - **报错/需求摘要**：【taffy 全包文档注释与全部枚举派生宏同步验收】已为 packages/taffy/src 全部 18 个迁移文件补齐 +1,982 行原版 Rust 文档与算法步骤注释（总注释 1,176->3,158 行，全包 19 文件达 22,584 行），并为全部剩余 20 个纯 pub enum 标注 @[Copy, Clone, PartialEq, Eq, Debug, Hash]（全包派生宏 35->55 处；AbstractAxis 暂略 PartialEq/Eq 以规避 other 形参遮蔽并已提单 task-capsurf-20261204-cpc-derive-eq-shadow-other）。18/18 cpc brief PASS，CapSurf 外部 cap run (test_taffy_traits 2/2 PASS + test_taffy_bridge PASS ...(截断)
 - **结单与处理汇报**：已验收 packages/taffy/src/ 全 18 个迁移文件文档注释补齐与 20 个枚举派生宏标注（全包 19 文件 22,584 行 / 55 处派生宏）：全量 cpc brief PASS、Zig 0.17 扫描 0 命中、3 套 Taffy 回归 + 外部 cap run 冒烟 100% PASS；已刷新 index.d.cp 与四轨手册并重新发布 taffy@0.1.0 至 dl.capdux.org (HTTP 200)。
+
+### 2026-12-04（下游工单全量补录：`task-capsurf-20261204-cp-taffy-full-derives-ops-cfg-sync`）[ticket:task-capsurf-20261204-cp-taffy-full-derives-ops-cfg-sync]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-04 05:26:19` | 状态：`resolved` | 结单：`2026-12-04T05:29:41`
+- **报错/需求摘要**：【taffy 全包值结构体派生宏 + ops.cp 泛型运算符 Trait 与 @cfg 条件编译同步验收】已基于最新 cpc 全部 3 项修复完成 Phase 1066 收官：(1) 恢复 geometry.cp::AbstractAxis 的 PartialEq/Eq 并为 13 个文件全部 56 个值类型 pub struct 标注 @[Copy, Clone, PartialEq, Eq, Debug, Hash]（全包派生宏达 111 处，99.1% 对齐 Rust 112 处）；(2) 新建 packages/taffy/src/ops.cp（1,228 行，10 个特性开关 + 10 个泛型/标准 trait + 71 个 impl 块 + 65 处 @cfg(...) 门控 + debug.rs 调试宏）并在 index.cp 导出。15/15 cpc brief PASS ...(截断)
+- **结单与处理汇报**：已验收 packages/taffy/src/ 全包 111 处派生宏（含 AbstractAxis 恢复 PartialEq/Eq）及新增 ops.cp（1,228 行 / 10 泛型 Trait / 71 impl / 65 @cfg）：全量 cpc brief PASS、Zig 0.17 扫描 0 命中、3 套 Taffy 回归 + 外部 cap run 冒烟 100% PASS；已刷新 index.d.cp 与四轨手册并重新发布 taffy@0.1.0 至 dl.capdux.org (HTTP 200)。

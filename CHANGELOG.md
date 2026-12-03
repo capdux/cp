@@ -1757,3 +1757,7 @@
 ## [2026-12-04] - 修复派生宏形参 `other` 遮蔽（`789`）与验收 `taffy` 全包文档注释+枚举派生宏同步（`790`）
 - [cpc/src/sema/macros.rs](file:///data/dev/cp/cpc/src/sema/macros.rs)（同步镜像 `cpc_dev/src/`）：将派生 `eq`/`cmp`（struct 与 enum）的形参名统一改为卫生前缀 `__cp_other`，根治与容器内 `fn other()` 方法名冲突；`repro_derive_eq_shadow_other.cp` `zig ast-check` PASS，发布 `cpc (release)`。
 - [packages/taffy/src/](file:///data/dev/cp/packages/taffy/src/index.cp)：验收合入全部 18 个迁移文件 +1,982 行文档与算法步骤注释（总计 19 文件 / 22,584 行）与剩余 20 个 `pub enum` 的 `@[Copy, Clone, PartialEq, Eq, Debug, Hash]` 派生宏标注（全包 55 处）；全量 `cpc brief` PASS、Zig 0.17 扫描 0 命中、3 套 Taffy 回归 + 外部冒烟 100% PASS；已通过 `scripts/publish_r2_pkg.py taffy` 刷新手册并重新发布 `taffy@0.1.0` 至 `dl.capdux.org`（HTTP 200）。
+
+## [2026-12-04] - 验收 `taffy` 全包 111 处派生宏 + `ops.cp` 泛型运算符 Trait 与 `@cfg` 同步（`795`）
+- [packages/taffy/src/](file:///data/dev/cp/packages/taffy/src/index.cp)：验收合入 `AbstractAxis` 恢复 `PartialEq`/`Eq`、13 个文件 56 个值结构体派生宏（全包 111/112 = 99.1% Rust 派生宏对齐）与新增 [ops.cp](file:///data/dev/cp/packages/taffy/src/ops.cp)（1,228 行，10 特性开关 + 10 泛型/标准 Trait + 71 `impl` + 65 `@cfg(...)`）。
+- 全量 `cpc brief` PASS、Zig 0.17 扫描 0 命中、3 套 Taffy 回归 + 外部冒烟 100% PASS；已通过 `scripts/publish_r2_pkg.py taffy` 刷新手册并重新发布 `taffy@0.1.0` 至 `dl.capdux.org`（HTTP 200），结单 `795`。

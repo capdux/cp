@@ -990,6 +990,7 @@ fn resolvePlacementSpan(line: Line<GridPlacement>): usize {
 /// Origin-zero track counts for a single grid axis (taffy implicit_grid.rs / types/grid_track_counts.rs)
 // Stores the number of tracks in a given dimension.
 // Stores separately the number of tracks in the implicit and explicit grids
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct TrackCounts {
     // The number of track in the implicit grid before the explicit grid
     negative_implicit: u16 = 0;
@@ -1033,6 +1034,7 @@ pub enum OzPlacementKind {
     Span,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct OriginZeroPlacement {
     kind: OzPlacementKind = .Auto;
     value: i16 = 0;
@@ -1055,6 +1057,7 @@ pub struct OriginZeroPlacement {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ItemOzPlacement {
     horizontal: Line<OriginZeroPlacement> = Line<OriginZeroPlacement>{
         start: OriginZeroPlacement.auto(),
@@ -1072,6 +1075,7 @@ struct ChildLineEstimate {
     span: u16 = 1;
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct GridSizeEstimate {
     columns: TrackCounts = TrackCounts{};
     rows: TrackCounts = TrackCounts{};
@@ -3797,6 +3801,7 @@ pub fn computeGridLayout(
 // ============================================================================
 
 /// Contiguous range of collapsed auto-fit track indices [start, end).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct TrackRange {
     start: usize = 0;
     end: usize = 0;
@@ -3807,6 +3812,7 @@ pub struct TrackRange {
 }
 
 /// Resolved grid area box (location + size) relative to the grid container's border box.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct GridAreaBox {
     location: Point<f32> = Point<f32>{ x: 0.0, y: 0.0 };
     size: Size<f32> = Size<f32>{ width: 0.0, height: 0.0 };
@@ -3817,6 +3823,7 @@ pub struct GridAreaBox {
 //
 // The values is 1-indexed grid line numbers bounding the area.
 // This matches the Chrome and Firefox's format as of 2nd Jan 2024.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct DetailedGridItemsInfo {
     // row-start with 1-indexed grid line numbers
     row_start: u16 = 1;

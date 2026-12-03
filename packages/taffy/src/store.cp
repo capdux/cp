@@ -67,6 +67,7 @@ pub err TaffyError {
 }
 
 /// Strongly-typed context handle for custom leaf measure functions (e.g. text metrics / font state).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct MeasureContext {
     user_data: usize = 0;
     tag: u32 = 0;

@@ -22,6 +22,7 @@ pub enum SizingKeywordKind {
 }
 
 /// Represents an optional CSS sizing keyword value on a single axis.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SizingKeyword {
     kind: SizingKeywordKind = .None;
     value: f32 = 0.0;
@@ -71,6 +72,7 @@ pub enum SizingKeywordResolutionKind {
 /// How a sizing keyword resolves to a used size:
 /// - `Measure`: measure the item under the given `available_space` constraint
 /// - `Exact`: resolves to `exact_value` directly without measuring
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SizingKeywordResolution {
     kind: SizingKeywordResolutionKind = .Exact;
     available_space: AvailableSpace = AvailableSpace.maxContent();

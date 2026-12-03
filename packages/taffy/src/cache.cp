@@ -28,6 +28,7 @@ pub enum SizingMode {
 }
 
 /// CSS collapsible vertical margin pair (tracks max positive and min negative separately).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct CollapsibleMarginSet {
     // The largest positive margin
     positive: f32 = 0.0;
@@ -77,6 +78,7 @@ pub struct CollapsibleMarginSet {
 }
 
 // A struct containing the inputs constraints/hints for laying out a node, which are passed in by the parent
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct LayoutInput {
     // Whether we only need to know the Node's size, or whether we need to perform a full layout
     run_mode: RunMode = .PerformLayout;
@@ -98,6 +100,7 @@ pub struct LayoutInput {
 // children that may be text nodes. See <https://www.w3.org/TR/css-writing-modes-3/#intro-baselines> for details.
 // If your node does not have a baseline (or you are unsure how to compute it), then simply return `Baselines::NONE`
 // for the baselines field
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct LayoutOutput {
     // The size of the node
     size: Size<f32> = Size<f32>{ width: 0.0, height: 0.0 };
@@ -128,6 +131,7 @@ pub struct LayoutOutput {
 }
 
 // Space-optimised cache key that packs bits into as small a size as possible
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct CacheKey {
     known_width: f32? = null;
     known_height: f32? = null;
@@ -204,6 +208,7 @@ fn cacheKeyEq(a: CacheKey, b: CacheKey): bool {
 }
 
 /// 9-slot layout cache mirroring upstream Taffy's Cache (1 final_layout_entry + 9 measure_entries).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct LayoutCache {
     has_final: bool = false;
     final_key: CacheKey = CacheKey{};

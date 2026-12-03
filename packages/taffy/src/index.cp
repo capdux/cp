@@ -1,5 +1,5 @@
 // Source: 1:1 port from vendor/taffy/src/{lib.rs, prelude.rs} | Synced: 2026-12-04
-// Unified public exports for @cap/taffy layout engine (18 modules).
+// Unified public exports for @cap/taffy layout engine (19 modules).
 //
 // # Taffy
 //
@@ -78,3 +78,5 @@ export * from "./grid.cp";
 export * from "./table.cp";
 export * from "./tree.cp";
 export * from "./traits.cp";
+import * as ops_mod from "./ops.cp";
+pub const ops = ops_mod;

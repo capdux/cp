@@ -66,6 +66,7 @@ pub enum AlignmentSafety {
 }
 
 /// Alignment descriptor for a single axis of an OOF static-position rectangle.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct AxisStaticAlign {
     keyword: AxisStaticEdge = .Start;
     safety: AlignmentSafety = .Default;
@@ -73,6 +74,7 @@ pub struct AxisStaticAlign {
 }
 
 /// Static-position rectangle and alignment in a single physical axis.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct AxisStaticPosition {
     area: Line<f32> = Line<f32>{ start: 0.0, end: 0.0 };
     align_info: AxisStaticAlign = AxisStaticAlign{};
@@ -109,6 +111,7 @@ pub struct AxisStaticPosition {
 }
 
 /// An out-of-flow candidate box awaiting positioning against its containing block.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct OofCandidate {
     node: NodeId = 0;
     order: u32 = 0;
@@ -121,6 +124,7 @@ pub struct OofCandidate {
 
 /// The inset-resolution area of a containing block (padding box minus scrollbar gutters),
 /// relative to the containing block's border box.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct OofPositioningArea {
     size: Size<f32> = Size<f32>{ width: 0.0, height: 0.0 };
     offset: Point<f32> = Point<f32>{ x: 0.0, y: 0.0 };
@@ -128,6 +132,7 @@ pub struct OofPositioningArea {
 
 /// Result of laying out a single out-of-flow box.
 // The result of laying out a single out-of-flow box with [`layout_oof_box`].
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct OofBoxLayout {
     // The box's final layout (its `location` is relative to the containing block's border box)
     layout: Layout = Layout.zero();
@@ -256,6 +261,7 @@ fn absF32(v: f32): f32 {
 // (<https://www.w3.org/TR/css-position-3/#abspos-layout>) in a single axis. All coordinates
 // are physical (left-to-right / top-to-bottom) and relative to the start of the containing
 // block's inset-resolution area.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct OofAxis {
     // The size of the containing block in this axis
     cb_size: f32;

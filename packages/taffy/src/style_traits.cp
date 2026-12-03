@@ -411,6 +411,7 @@ pub trait GridItemStyle {
 /// trait contracts (`CoreStyle`, `OofItemStyle`, `BlockContainerStyle`,
 /// `BlockItemStyle`, `FlexboxContainerStyle`, `FlexboxItemStyle`,
 /// `GridContainerStyle`, `GridItemStyle`) without cross-file `impl` issues.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct StyleView {
     style: Style = Style.default();
 

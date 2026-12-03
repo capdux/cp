@@ -22,6 +22,7 @@ pub enum GridAreaEnd: u8 {
     End = 1,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct GridAreaDef {
     name: []const u8 = "",
     row_start: u16 = 0,
@@ -32,6 +33,7 @@ pub struct GridAreaDef {
 
 /// The one-indexed positions of the first line that starts and ends a named grid area
 /// in each axis (0 means no such line exists).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct AreaLines {
     // The first line that starts the area in the row axis
     row_start: u32 = 0,
@@ -96,6 +98,7 @@ pub enum NamedGridPlacementKind: u8 {
 }
 
 /// Full CSS Grid placement supporting named lines and named spans.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct NamedGridPlacement {
     kind: NamedGridPlacementKind = .Auto,
     line_num: i16 = 0,
@@ -132,6 +135,7 @@ pub enum ResolvedGridPlacementKind: u8 {
 }
 
 /// Numeric-only placement produced after resolving named lines & spans.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ResolvedGridPlacement {
     kind: ResolvedGridPlacementKind = .Auto,
     line_num: i16 = 0,
@@ -150,16 +154,19 @@ pub struct ResolvedGridPlacement {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ResolvedLinePair {
     start: ResolvedGridPlacement = ResolvedGridPlacement.auto(),
     end: ResolvedGridPlacement = ResolvedGridPlacement.auto(),
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct NamedLinePair {
     start: NamedGridPlacement = NamedGridPlacement.auto(),
     end: NamedGridPlacement = NamedGridPlacement.auto(),
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SplitAreaEdge {
     area_name: []const u8 = "",
     end: GridAreaEnd = .Start,
@@ -226,11 +233,13 @@ pub struct NamedLineEntry {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct NamedAreaEntry {
     name: []const u8 = "",
     lines: AreaLines = AreaLines{},
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct LineNamePairRecord {
     line: u32 = 0,
     name: []const u8 = "",

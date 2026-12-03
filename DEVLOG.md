@@ -783,3 +783,6 @@
 
 ## 2026-12-04: 修复派生宏 `other` 遮蔽（`789`）与验收 `taffy` 全包文档注释+55 处派生宏同步（`790`）
 - `cpc/src/sema/macros.rs` 派生形参改为 `__cp_other` 并发布 `cpc (release)`，`repro_derive_eq_shadow_other.cp` 一次通过（CapSurf 现可直接为 `AbstractAxis` 恢复 `PartialEq, Eq`）；`taffy` 19 文件全量回归与外部冒烟全绿，已重新发布 `taffy@0.1.0` 至 R2 并结单 `787`/`788`/`789`/`790`。
+
+## 2026-12-04: 验收 `taffy` 111 处派生宏 + `ops.cp` 泛型运算符 Trait 与 `@cfg` 同步（`795`）
+- 基于 `cpc (release)`（`b4d89660f`）三项修复，`taffy` 全包 20 文件达到 111 处派生宏与 65 处 `@cfg(...)` 门控并一次性全绿过测，已重新发布 `taffy@0.1.0` 至 R2 并结单 `795`。
