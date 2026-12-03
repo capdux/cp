@@ -2,6 +2,7 @@ mod builtin;
 mod call;
 mod control;
 mod error_flow;
+mod iter_chain;
 mod ops;
 
 use super::*;

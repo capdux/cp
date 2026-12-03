@@ -11,6 +11,24 @@ impl Codegen {
                 if let Expr::Member(mem) = &*call.callee {
                     let prop = mem.prop.sym.as_str();
 
+                    if matches!(
+                        prop,
+                        "fold"
+                            | "any"
+                            | "all"
+                            | "find"
+                            | "position"
+                            | "count"
+                            | "sum"
+                            | "min"
+                            | "max"
+                            | "forEach"
+                    ) {
+                        if let Some(fused) = self.try_generate_iter_chain(call) {
+                            return fused;
+                        }
+                    }
+
                     if (prop == "write" || prop == "print" || prop == "writeAll")
                         && call.args.len() == 1
                     {

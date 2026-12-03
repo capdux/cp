@@ -1769,3 +1769,12 @@
   - **宏 1:1 迁移**：309 处 `@[Copy, Clone, PartialEq, Eq, Debug, Hash, Default]` 派生宏（128.8% 上游覆盖）+ 42 处 `@cfg(...)` 特性/平台门控 + 13 个 `impl From<T>` 泛型转换实现；
   - **7/7 Crate 纯代码全线 >100% 对齐**（`parley` 107.2%、`fontique` 101.7%、`parley_engine` 109.0%、`parlance` 107.0%、`attributed_text` 107.5%、`parley_data` 112.7%、`parley_emoji` 151.2%，总计 26,549 vs 24,709 = **107.4%**）。
 - 24/24 `cpc brief` PASS、Zig 0.17 静态扫描 0 命中、`testPkgParleyWorkspaceDeep`（9 套件）+ `testPkgParleyDeep` + 外部 `cap run` 冒烟 100% PASS；已通过 `scripts/publish_r2_pkg.py parley` 刷新 `.d.cp` 与四轨手册并重新发布 `parley@0.1.0` 至 `dl.capdux.org`（HTTP 200）。
+
+## [2026-12-04] - 实现 `cpc` 零开销 Rust 风格迭代器链式单循环融合（结单 `797`）
+- 新增 [cpc/src/codegen/expr/iter_chain.rs](file:///data/dev/cp/cpc/src/codegen/expr/iter_chain.rs) 并接线 [mod.rs](file:///data/dev/cp/cpc/src/codegen/expr/mod.rs)、[call.rs](file:///data/dev/cp/cpc/src/codegen/expr/call.rs)（同步镜像 `cpc_dev/src/`）：
+  - **支持源类型**：切片 `[]const T` / `[]T`、固定数组 `[N]T`、`std.ArrayListUnmanaged(T)`（`.items`），支持 `.iter()`（值迭代）与 `.iterMut()`（原地可变指针迭代）；
+  - **支持全部 7 项中间适配器**：`.enumerate()`（`{ .index, .value }`）、`.filter(pred)`、`.map(f)`、`.rev()`、`.skip(n)`、`.take(n)`、`.zip(other)`（`{ .first, .second }`）；
+  - **支持全部 10 项终止算子**：`.fold(init, f)`、`.any(pred)`、`.all(pred)`、`.find(pred)`、`.position(pred)`、`.count()`、`.sum()`、`.min()`、`.max()`、`.forEach(f)`；
+  - **零堆分配编译期单循环融合**：内联展开 `fn(x: auto) { ... }` / 箭头函数 `(x) => ...`（支持局部变量零分配捕获与多语句早返回）与具名函数，基于 `std.mem.zeroes(std.meta.Elem(@TypeOf(...)))` 零索引推导元素类型（兼容空切片与任意 `.map()` 链）。
+- [cpc/src/codegen/expr/ops.rs](file:///data/dev/cp/cpc/src/codegen/expr/ops.rs)：升级 `BinaryOp::Mod` 支持对有符号/浮点/`auto` 泛型变量按 `comptime` 自适应发射 `@rem`/`%`。
+- 新增 [cap/test/testIterChainDeep.cp](file:///data/dev/cp/cap/test/testIterChainDeep.cp)（7 大套件全通过）与 [temp/repro_iter_chain.cp](file:///data/dev/cp/temp/repro_iter_chain.cp)（`total=96 has_even=true last_gt2=5`）实机全绿，发布 `cpc (release)` 并结单 `797`。

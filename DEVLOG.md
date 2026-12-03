@@ -790,3 +790,7 @@
 ## 2026-12-04: `parley` 全 7-Crate 1:1 注释、宏与文件头来源完整升级（35,772 总行 / 26,549 纯代码 / 5,229 文档注释 / 309 派生宏）
 - 基于刚发布的 `cpc (release)`（`b4d89660f`）全套派生宏、泛型 Trait/Impl 与 `@cfg(...)` 支持，通过 6 路正交并行子智能体一次性完成全 24 个 `.cp` 文件的来源文件头、`///` 文档注释、309 处 `@[...]` 派生宏、42 处 `@cfg(...)` 及剩余功能缺口（`fontique` 161 项 `SCRIPT_SAMPLES` + cmap Format 10/13 + `FONTCONFIG_WEIGHT_MAP`、`parlance` 120+ ISO 15924 常量 + 13 `impl From<T>`、`attributed_text` 全套范围辅助）1:1 补齐。
 - 实机端到端验收捕获并修正了 `FEATURE_STD`/`FEATURE_SYSTEM` 跨文件重复导出及 `formatParseSettingsError` 的 `.OutOfRange` 分支，全套回归与外部冒烟 100% PASS，已重新发布 `parley@0.1.0` 至 R2。
+
+## 2026-12-04: 实现 `cpc` 零开销 Rust 风格迭代器链式单循环融合（`797`）
+- **架构设计**：在 `cpc/src/codegen/expr/iter_chain.rs` 实现编译期链式回溯与单 `while` 循环融合，直接将 `.iter()/.iterMut()` + 7 项适配器 + 10 项终止算子融合成单个 Zig 零分配循环；内联 `Expr::Arrow` 闭包体（重写 `Stmt::Return` 为 `break :__cp_ifn_N`）天然支持局部变量零分配捕获；使用 `std.mem.zeroes(std.meta.Elem(@TypeOf(...)))` 解决空切片与 `[N]T` 指针数组在 `@TypeOf` 中的元素类型推导；同时在 `ops.rs` 增强 `BinaryOp::Mod` 对 `auto` 有符号数的 `@rem` 自适应。
+- **验证**：`testIterChainDeep.cp`（7 套件）、`repro_iter_chain.cp`、`testPkgTaffy`、`testPkgParleyWorkspaceDeep` 全绿通过，发布 `cpc (release)` 并结单 `797`。

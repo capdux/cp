@@ -630,7 +630,44 @@ impl Codegen {
                             format!("cp_gte({}, {})", l, r)
                         }
                     }
-                    BinaryOp::Mod => format!("({} % {})", l, r),
+                    BinaryOp::Mod => {
+                        if matches!(
+                            l_ty,
+                            Some(
+                                Type::U8
+                                    | Type::U16
+                                    | Type::U32
+                                    | Type::U64
+                                    | Type::U128
+                                    | Type::USize
+                            )
+                        ) {
+                            format!("({} % {})", l, r)
+                        } else if matches!(
+                            l_ty,
+                            Some(
+                                Type::I8
+                                    | Type::I16
+                                    | Type::I32
+                                    | Type::I64
+                                    | Type::I128
+                                    | Type::ISize
+                                    | Type::F32
+                                    | Type::F64
+                            )
+                        ) {
+                            format!("@rem({}, {})", l, r)
+                        } else {
+                            let mid = self.tmp_counter;
+                            self.tmp_counter += 1;
+                            format!(
+                                "(blk_mod_{id}: {{ const __ml_{id} = {l}; const __mr_{id} = {r}; const __mT_{id} = @TypeOf(__ml_{id}); break :blk_mod_{id} if (comptime (@typeInfo(__mT_{id}) == .int and @typeInfo(__mT_{id}).int.signedness == .signed) or @typeInfo(__mT_{id}) == .float) @rem(__ml_{id}, __mr_{id}) else (__ml_{id} % __mr_{id}); }})",
+                                id = mid,
+                                l = l,
+                                r = r
+                            )
+                        }
+                    }
                     BinaryOp::BitAnd => format!("({} & {})", l, r),
                     BinaryOp::BitOr => format!("({} | {})", l, r),
                     BinaryOp::BitXor => format!("({} ^ {})", l, r),
