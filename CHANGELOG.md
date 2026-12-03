@@ -1631,3 +1631,11 @@
   - 新增 `computeBinSourceHash`（FNV-1a 64-bit 内容指纹，覆盖全部源码、头文件、编译参数、优化级别与目标三元组）与 `~/.cap/cache/shlib/<pkg>@<ver>/<target>/<base>_<hash16>/` 缓存；源码未变更时 **0ms 命中缓存跳过重编**；
   - 新增 `resolveOrBuildBinArtifact`：有 C/C++ 源码时默认 `-fPIC -shared` 输出动态库（Linux `-Wl,-soname`、macOS `-Wl,-install_name,@rpath/...`、Windows `-Wl,--export-all-symbols` + `--out-implib`），无源码/预编译 `.a` 或显式 `static` 自动回退静态归档；
   - `collectUsedPackageDepsForTargetEx` 切换为默认动态库收集，实测双包同名 `bin.core`（`libpkg_a_core.so` + `libpkg_b_core.so`）冷编译 69ms、热构建 0ms 缓存命中、`ldd` 与运行结果 `RESULT=130,19` 100% 通过。
+
+## [2026-12-03] - Phase 2：产物自动装配、重名防覆盖守卫与便携相对 RPATH（`cap`）
+- [cap/src/project/native.zig](file:///data/dev/cp/cap/src/project/native.zig)：
+  - 新增 `runtimeStageDirForOutput` 与 `stageRuntimeLibs`：Linux/macOS 自动将运行期动态库装配至与 `bin/` 同级的 `lib/` 目录（跨目标子目录则装配至 `<exe_dir>/lib/`），Windows 自动装配至与 `.exe` 同级目录；
+  - 内置**重名防覆盖守卫**（记录 `filename -> src_path`，不同源路径撞名时告警跳过，绝不静默覆盖）与**增量跳过快路径**（目标文件尺寸一致且 `mtime >= src` 时跳过拷贝，0 I/O 开销）。
+- [cap/src/main.zig](file:///data/dev/cp/cap/src/main.zig)：
+  - `appendLinkArgs` 升级顶层 `bin` C/C++ 源码依赖同样默认走动态库缓存，并在存在动态库依赖时自动注入跨平台相对 RPATH（Linux `$ORIGIN/../lib` / `$ORIGIN/lib` / `$ORIGIN`；macOS `@executable_path/../lib` / `@executable_path/lib` / `@executable_path`）；
+  - 全链路接入 `cap run` / `cap build` / `cap test` / `cap fuzz` 产物装配；实测将 `bin/` + `lib/` 整体搬迁至 `/tmp/cap_portable_test/` 在无 `LD_LIBRARY_PATH` 下开箱输出 `RESULT=130,19`，二次构建 0 重编 0 拷贝。

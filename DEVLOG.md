@@ -710,3 +710,7 @@
 ## 2026-12-03: Phase 1 — `cap` 默认动态库化构建引擎与内容哈希缓存
 - **动机**：将 `cap` 的原生 C/C++ `bin` 依赖从“每次全量打包静态 `.a`”升级为“默认编译为独立共享库（`.so`/`.dylib`/`.dll`）+ 内容哈希缓存”，显著提速增量链接、消除多产物重复体积/内存占用并支持单库独立热修。
 - **关键实现**：在 `cap/src/project/native.zig` 落地 `uniqueSharedLibBaseName`（防多包同名覆盖）、`computeBinSourceHash`（覆盖源码+头文件+flags+target 的 16 位十六进制内容哈希）与 `resolveOrBuildBinArtifact`（三端共享库编译 + 无源码自动回退 `.a`）；顺带修复 `manifest.zig` 中 `BinDependencyConfig.dep_type` 静态字面量误释放问题。实测双包同名 `core` 动态库隔离链接与 0ms 热缓存命中全绿。
+
+## 2026-12-03: Phase 2 — 运行期动态库自动装配、防重名守卫与便携相对 RPATH
+- **实现**：在 `native.zig` 新增 `stageRuntimeLibs`（按三端规则自动落位 `lib/` 或 Windows `.exe` 同目录、带 `seen_names` 冲突防覆盖守卫与 `sameFileFast` 增量跳过拷贝）；在 `main.zig` 为 `cap run`/`build`/`test`/`fuzz` 全链路收集动态库并注入相对 RPATH（`$ORIGIN/../lib` / `@executable_path/../lib`），使发行目录可整体搬迁至任意机器开箱即跑。
+- **验证**：`ldd bin/main` 全部解析自 `bin/../lib/libpkg_{a,b}_core.so`，搬迁 `/tmp/cap_portable_test/` 零环境变量运行输出 `RESULT=130,19`，二次运行 0 编译 0 拷贝。

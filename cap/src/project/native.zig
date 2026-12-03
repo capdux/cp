@@ -1274,3 +1274,97 @@ pub fn collectUsedPackageDepsForTargetEx(
 
     return result;
 }
+
+fn sameFileFast(src_path: []const u8, dest_path: []const u8) bool {
+    const src_stat = blk: {
+        if (src_path.len > 0 and src_path[0] == '/') {
+            var root_dir = std.Io.Dir.openDirAbsolute(main_mod.global_io, "/", .{}) catch return false;
+            defer root_dir.close(main_mod.global_io);
+            break :blk root_dir.statFile(main_mod.global_io, src_path[1..], .{}) catch return false;
+        } else {
+            break :blk std.Io.Dir.statFile(.cwd(), main_mod.global_io, src_path, .{}) catch return false;
+        }
+    };
+    const dest_stat = blk: {
+        if (dest_path.len > 0 and dest_path[0] == '/') {
+            var root_dir = std.Io.Dir.openDirAbsolute(main_mod.global_io, "/", .{}) catch return false;
+            defer root_dir.close(main_mod.global_io);
+            break :blk root_dir.statFile(main_mod.global_io, dest_path[1..], .{}) catch return false;
+        } else {
+            break :blk std.Io.Dir.statFile(.cwd(), main_mod.global_io, dest_path, .{}) catch return false;
+        }
+    };
+    return src_stat.size == dest_stat.size and dest_stat.mtime.nanoseconds >= src_stat.mtime.nanoseconds;
+}
+
+/// Compute the portable runtime library staging directory for a built executable:
+/// - Windows: same directory as the `.exe` (Windows Loader searches exe dir first)
+/// - Linux/macOS:
+///   - If executable sits in `.../bin/<app>`, stage into `.../lib` (matched by `$ORIGIN/../lib` & `@executable_path/../lib`)
+///   - Otherwise stage into `<exe_dir>/lib` (matched by `$ORIGIN/lib` & `@executable_path/lib`)
+pub fn runtimeStageDirForOutput(
+    allocator: std.mem.Allocator,
+    out_exe_path: []const u8,
+    target_key: []const u8,
+) ![]const u8 {
+    const exe_dir = std.Io.Dir.path.dirname(out_exe_path) orelse ".";
+    if (std.mem.startsWith(u8, target_key, "windows")) {
+        return try allocator.dupe(u8, exe_dir);
+    }
+    const base_dir = std.Io.Dir.path.basename(exe_dir);
+    if (std.mem.eql(u8, base_dir, "bin")) {
+        if (std.Io.Dir.path.dirname(exe_dir)) |parent| {
+            return try std.Io.Dir.path.join(allocator, &[_][]const u8{ parent, "lib" });
+        }
+        return try allocator.dupe(u8, "lib");
+    }
+    return try std.Io.Dir.path.join(allocator, &[_][]const u8{ exe_dir, "lib" });
+}
+
+/// Stage runtime shared libraries (`.so`/`.dylib`/`.dll`) next to the built artifact with:
+/// 1. Collision guard: refuses silent overwrite if two distinct source paths share the same filename.
+/// 2. Incremental fast-path: skips copying when destination already exists with same size and mtime >= src.
+pub fn stageRuntimeLibs(
+    allocator: std.mem.Allocator,
+    out_exe_path: []const u8,
+    target_key: []const u8,
+    runtime_lib_files: []const []const u8,
+) !void {
+    if (runtime_lib_files.len == 0) return;
+
+    const stage_dir = try runtimeStageDirForOutput(allocator, out_exe_path, target_key);
+    defer allocator.free(stage_dir);
+    try ensureDirPath(stage_dir);
+
+    var seen_names = std.StringHashMap([]const u8).init(allocator);
+    defer seen_names.deinit();
+
+    var copied_count: usize = 0;
+    for (runtime_lib_files) |src_path| {
+        if (src_path.len == 0 or !fileExists(src_path)) continue;
+        const fname = std.Io.Dir.path.basename(src_path);
+        if (seen_names.get(fname)) |prev_src| {
+            if (!std.mem.eql(u8, prev_src, src_path)) {
+                std.debug.print(
+                    "  ! [shlib] Collision guard: '{s}' already staged from '{s}', skipping conflicting '{s}'\n",
+                    .{ fname, prev_src, src_path },
+                );
+            }
+            continue;
+        }
+        try seen_names.put(fname, src_path);
+
+        const dest_path = try std.Io.Dir.path.join(allocator, &[_][]const u8{ stage_dir, fname });
+        defer allocator.free(dest_path);
+
+        if (sameFileFast(src_path, dest_path)) {
+            continue;
+        }
+        try copyFilePath(allocator, src_path, dest_path);
+        copied_count += 1;
+    }
+
+    if (copied_count > 0) {
+        std.debug.print("  ✓ [shlib] Staged {d} dynamic lib(s) -> {s}/\n", .{ copied_count, stage_dir });
+    }
+}

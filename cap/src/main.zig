@@ -1823,13 +1823,59 @@ fn appendLinkArgs(
     opt_mode: []const u8,
     scan_file: ?[]const u8,
     cache_dir: []const u8,
+    force_static: bool,
+    runtime_files_out: ?*std.ArrayList([]const u8),
 ) !void {
+    const target_key = native.zigTripleToTargetKey(target_triple);
+    const is_windows = std.mem.startsWith(u8, target_key, "windows");
+    const is_macos = std.mem.startsWith(u8, target_key, "macos");
+    const initial_rt_count: usize = if (runtime_files_out) |rf| rf.items.len else 0;
+
     // 1. Process bin_dependencies from project cap.json
     if (mf_opt) |mf| {
         var bd_iter = mf.bin_dependencies.iterator();
         while (bd_iter.next()) |entry| {
             const dep_name = entry.key_ptr.*;
             const dep_cfg = entry.value_ptr.*;
+            // Prefer dynamic shared lib build & content-hash cache when C/C++ sources exist
+            if (dep_cfg.sources.len > 0 and !force_static and (dep_cfg.link_mode == null or dep_cfg.link_mode.? != .static)) {
+                if (native.resolveOrBuildBinArtifact(allocator, mf.name, mf.version, ".", dep_name, dep_cfg, target_key, .{
+                    .force_rebuild = false,
+                    .write_prebuilt = false,
+                    .force_static = false,
+                })) |art_val| {
+                    var art = art_val;
+                    if (art.is_shared) {
+                        if (art.lib_dir) |ld| {
+                            const ldir = try std.fmt.allocPrint(allocator, "-L{s}", .{ld});
+                            if (allocated_libs_len.* < allocated_libs.len) {
+                                allocated_libs[allocated_libs_len.*] = ldir;
+                                allocated_libs_len.* += 1;
+                            }
+                            addArg(args_buf, argc, ldir);
+                        }
+                        if (art.lib_name) |ln| {
+                            const llib = try std.fmt.allocPrint(allocator, "-l{s}", .{ln});
+                            if (allocated_libs_len.* < allocated_libs.len) {
+                                allocated_libs[allocated_libs_len.*] = llib;
+                                allocated_libs_len.* += 1;
+                            }
+                            addArg(args_buf, argc, llib);
+                        }
+                        if (art.runtime_path) |rp| {
+                            if (runtime_files_out) |rf| {
+                                native.NativeLinkSet.appendUnique(rf, allocator, try allocator.dupe(u8, rp));
+                            }
+                        }
+                        art.deinit(allocator);
+                        if (native.binHasCppSources(dep_cfg)) {
+                            addArg(args_buf, argc, "-lc++");
+                        }
+                        continue;
+                    }
+                    art.deinit(allocator);
+                } else |_| {}
+            }
             if (std.mem.eql(u8, dep_name, "quickjs") or std.mem.eql(u8, dep_name, "qjs")) {
                 if (resolveBinDependency(allocator, "qjs", dep_cfg, target_triple, opt_mode, cache_dir)) |path_opt| {
                     if (path_opt) |path| {
@@ -1892,7 +1938,6 @@ fn appendLinkArgs(
         if (mf.sys_dependencies) |sys_cfg| {
             var sys_set = native.NativeLinkSet.init();
             defer sys_set.deinit(allocator);
-            const target_key = native.zigTripleToTargetKey(target_triple);
             try native.verifyAndResolveSysDeps(allocator, ".", sys_cfg, target_key, target_triple, &sys_set);
             for (sys_set.link_libs.items) |flag| {
                 const flag_dup = try allocator.dupe(u8, flag);
@@ -1902,7 +1947,12 @@ fn appendLinkArgs(
                 }
                 addArg(args_buf, argc, flag_dup);
             }
-            if (!std.mem.startsWith(u8, target_key, "windows")) {
+            if (runtime_files_out) |rf| {
+                for (sys_set.runtime_lib_files.items) |rfile| {
+                    native.NativeLinkSet.appendUnique(rf, allocator, try allocator.dupe(u8, rfile));
+                }
+            }
+            if (!is_windows) {
                 for (sys_set.runtime_lib_dirs.items) |rdir| {
                     const rdir_dup = try allocator.dupe(u8, rdir);
                     if (allocated_libs_len.* < allocated_libs.len) {
@@ -2035,7 +2085,7 @@ fn appendLinkArgs(
         scanUsedPackagesFromFile(allocator, sf, &used_pkgs);
 
         if (used_pkgs.count() > 0) {
-            var native_deps = try native.collectUsedPackageDepsForTarget(allocator, ".", &used_pkgs, target_triple);
+            var native_deps = try native.collectUsedPackageDepsForTargetEx(allocator, ".", &used_pkgs, target_triple, force_static);
             defer native_deps.deinit(allocator);
             for (native_deps.include_dirs.items) |inc_dir| {
                 const inc_arg = try std.fmt.allocPrint(allocator, "-I{s}", .{inc_dir});
@@ -2064,28 +2114,36 @@ fn appendLinkArgs(
                 }
                 addArg(args_buf, argc, l_arg);
             }
-            if (native_deps.static_libs.items.len > 0) {
+            if (native_deps.static_libs.items.len > 0 or native_deps.runtime_lib_files.items.len > 0) {
                 addArg(args_buf, argc, "-lc");
             }
-            if (!std.mem.startsWith(u8, native.zigTripleToTargetKey(target_triple), "windows")) {
-                for (native_deps.runtime_lib_dirs.items) |rdir| {
-                    // Use single-arg -rpath=<dir> (or push -rpath without deduping the flag token)
-                    // so multiple prebuilt dynamic packages each preserve their own runtime search dir.
-                    if (argc.* + 2 < args_buf.len) {
-                        const rdir_dup = try allocator.dupe(u8, rdir);
-                        if (allocated_libs_len.* < allocated_libs.len) {
-                            allocated_libs[allocated_libs_len.*] = rdir_dup;
-                            allocated_libs_len.* += 1;
-                        }
-                        args_buf[argc.*] = "-rpath";
-                        argc.* += 1;
-                        args_buf[argc.*] = rdir_dup;
-                        argc.* += 1;
-                    }
+            if (runtime_files_out) |rf| {
+                for (native_deps.runtime_lib_files.items) |rfile| {
+                    native.NativeLinkSet.appendUnique(rf, allocator, try allocator.dupe(u8, rfile));
                 }
             }
             if (native_deps.has_cpp) {
                 addArg(args_buf, argc, "-lc++");
+            }
+        }
+    }
+
+    // 3.8 Inject portable relative RPATHs so built binaries resolve staged `lib/` first without LD_LIBRARY_PATH
+    if (!is_windows) {
+        if (runtime_files_out) |rf| {
+            if (rf.items.len > initial_rt_count) {
+                const rel_rpaths: [3][]const u8 = if (is_macos)
+                    .{ "@executable_path/../lib", "@executable_path/lib", "@executable_path" }
+                else
+                    .{ "$ORIGIN/../lib", "$ORIGIN/lib", "$ORIGIN" };
+                for (rel_rpaths) |rp| {
+                    if (argc.* + 2 < args_buf.len) {
+                        args_buf[argc.*] = "-rpath";
+                        argc.* += 1;
+                        args_buf[argc.*] = rp;
+                        argc.* += 1;
+                    }
+                }
             }
         }
     }
@@ -2672,7 +2730,13 @@ fn compileRunBinary(allocator: std.mem.Allocator, filename: []const u8, opts: Ru
     var allocated_libs_len: usize = 0;
     defer for (allocated_libs[0..allocated_libs_len]) |al| allocator.free(al);
 
-    try appendLinkArgs(allocator, &build_args_buf, &build_argc, &allocated_libs, &allocated_libs_len, mf_opt, "native", opt_mode, zig_file, ".cap/zig-cache");
+    var runtime_files: std.ArrayList([]const u8) = .empty;
+    defer {
+        for (runtime_files.items) |rf| allocator.free(rf);
+        runtime_files.deinit(allocator);
+    }
+
+    try appendLinkArgs(allocator, &build_args_buf, &build_argc, &allocated_libs, &allocated_libs_len, mf_opt, "native", opt_mode, zig_file, ".cap/zig-cache", false, &runtime_files);
     scanZigFileForLinkPragmas(allocator, zig_file, &build_args_buf, &build_argc, &allocated_libs, &allocated_libs_len);
     if (opts.is_modular) {
         if (mod_zig_dir_opt) |mod_zig_dir| {
@@ -2702,6 +2766,7 @@ fn compileRunBinary(allocator: std.mem.Allocator, filename: []const u8, opts: Ru
         fs_shim.cwd().deleteFile(tmp_run_path) catch {};
         return err;
     };
+    try native.stageRuntimeLibs(allocator, run_path, native.hostTargetKey(), runtime_files.items);
 
     const comp_ms = comp_start.durationTo(std.Io.Timestamp.now(global_io, .awake)).toMilliseconds();
     if (comp_ms >= 1000) {
@@ -3090,7 +3155,7 @@ fn buildPackage(allocator: std.mem.Allocator, args: []const []const u8) !void {
     const ws_paths = try resolveWorkspacePaths(allocator, opts.out_dir_val, opts.explicit_cache_dir);
     defer ws_paths.deinit(allocator);
 
-    try appendLinkArgs(allocator, &zig_args, &zig_args_len, &allocated_libs, &allocated_libs_len, mf_opt, "native", opts.optimize_mode, null, ws_paths.zig_cache_dir);
+    try appendLinkArgs(allocator, &zig_args, &zig_args_len, &allocated_libs, &allocated_libs_len, mf_opt, "native", opts.optimize_mode, null, ws_paths.zig_cache_dir, false, null);
     opts.zig_args = zig_args[0..zig_args_len];
 
     if (!has_target) {
@@ -3554,7 +3619,13 @@ fn compileSingleFile(
         var local_alloc_libs_len: usize = 0;
         defer for (local_alloc_libs[0..local_alloc_libs_len]) |al| allocator.free(al);
 
-        try appendLinkArgs(allocator, &child_args, &argc, &local_alloc_libs, &local_alloc_libs_len, mf_opt, t.triple, opts.optimize_mode, zig_file, ws_paths.zig_cache_dir);
+        var local_runtime_files: std.ArrayList([]const u8) = .empty;
+        defer {
+            for (local_runtime_files.items) |rf| allocator.free(rf);
+            local_runtime_files.deinit(allocator);
+        }
+
+        try appendLinkArgs(allocator, &child_args, &argc, &local_alloc_libs, &local_alloc_libs_len, mf_opt, t.triple, opts.optimize_mode, zig_file, ws_paths.zig_cache_dir, false, &local_runtime_files);
         scanZigFileForLinkPragmas(allocator, zig_file, &child_args, &argc, &local_alloc_libs, &local_alloc_libs_len);
         if (opts.is_modular) {
             scanModularManifestForLinkPragmas(allocator, ws_paths.zig_root_dir, &child_args, &argc, &local_alloc_libs, &local_alloc_libs_len);
@@ -3599,6 +3670,7 @@ fn compileSingleFile(
                 fs_shim.cwd().deleteFile(tmp_out_path) catch {};
                 return err;
             };
+            try native.stageRuntimeLibs(allocator, out_file_path, native.zigTripleToTargetKey(t.triple), local_runtime_files.items);
             timings.atomic_install_ns += @intCast(install_start.durationTo(std.Io.Timestamp.now(global_io, .awake)).toNanoseconds());
             const zig_ms = zig_dur.toMilliseconds();
             if (zig_ms >= 1000) {
@@ -4230,8 +4302,14 @@ fn runTestSingleFile(allocator: std.mem.Allocator, filename: []const u8, is_modu
     var allocated_libs_len: usize = 0;
     defer for (allocated_libs[0..allocated_libs_len]) |al| allocator.free(al);
 
+    var test_runtime_files: std.ArrayList([]const u8) = .empty;
+    defer {
+        for (test_runtime_files.items) |rf| allocator.free(rf);
+        test_runtime_files.deinit(allocator);
+    }
+
     const link_scan_file = if (is_modular) filename else zig_file;
-    try appendLinkArgs(allocator, &build_args_buf, &build_argc, &allocated_libs, &allocated_libs_len, mf_opt, "native", "ReleaseSafe", link_scan_file, ".cap/zig-cache");
+    try appendLinkArgs(allocator, &build_args_buf, &build_argc, &allocated_libs, &allocated_libs_len, mf_opt, "native", "ReleaseSafe", link_scan_file, ".cap/zig-cache", false, &test_runtime_files);
     scanZigFileForLinkPragmas(allocator, zig_file, &build_args_buf, &build_argc, &allocated_libs, &allocated_libs_len);
     if (is_modular) {
         scanModularManifestForLinkPragmas(allocator, test_mod_dir, &build_args_buf, &build_argc, &allocated_libs, &allocated_libs_len);
@@ -4243,6 +4321,7 @@ fn runTestSingleFile(allocator: std.mem.Allocator, filename: []const u8, is_modu
         .exited => |code| if (code != 0) return error.BuildFailed,
         else => return error.BuildFailed,
     }
+    try native.stageRuntimeLibs(allocator, bin_path, native.hostTargetKey(), test_runtime_files.items);
 
     // Run test binary
     var test_child = try std.process.spawn(global_io, .{ .argv = &[_][]const u8{bin_path} });
@@ -4349,12 +4428,19 @@ fn runFuzzSingleFile(allocator: std.mem.Allocator, filename: []const u8, fuzz_op
     var allocated_libs_len: usize = 0;
     defer for (allocated_libs[0..allocated_libs_len]) |al| allocator.free(al);
 
-    try appendLinkArgs(allocator, &link_args_buf, &link_argc, &allocated_libs, &allocated_libs_len, mf_opt, "native", "ReleaseSafe", zig_file, ".cap/zig-cache");
+    var fuzz_runtime_files: std.ArrayList([]const u8) = .empty;
+    defer {
+        for (fuzz_runtime_files.items) |rf| allocator.free(rf);
+        fuzz_runtime_files.deinit(allocator);
+    }
+
+    try appendLinkArgs(allocator, &link_args_buf, &link_argc, &allocated_libs, &allocated_libs_len, mf_opt, "native", "ReleaseSafe", zig_file, ".cap/zig-cache", false, &fuzz_runtime_files);
     scanZigFileForLinkPragmas(allocator, zig_file, &link_args_buf, &link_argc, &allocated_libs, &allocated_libs_len);
 
     var link_child = try std.process.spawn(global_io, .{ .argv = link_args_buf[0..link_argc] });
     const link_res = try link_child.wait(global_io);
     if (link_res.exited != 0) return error.LinkFailed;
+    try native.stageRuntimeLibs(allocator, bin_path, native.hostTargetKey(), fuzz_runtime_files.items);
 
     // 4. Execute: Reproduce mode or Fuzzing mode
     if (fuzz_opts.repro) |repro_file| {
