@@ -12,6 +12,7 @@ const STR256_CAP: usize = 256;
 const VEC64_CAP: usize = 64;
 
 /// Fixed-capacity 64-byte inline stack string (zero heap allocation).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ArrayString64 {
     pub buf: [STR64_CAP]u8,
     pub count: usize,
@@ -114,6 +115,7 @@ pub struct ArrayString64 {
 }
 
 /// Fixed-capacity 256-byte inline stack string (zero heap allocation).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ArrayString256 {
     pub buf: [STR256_CAP]u8,
     pub count: usize,
@@ -215,6 +217,7 @@ pub struct ArrayString256 {
 }
 
 /// Fixed-capacity 64-element stack vector of `i64` (zero heap allocation).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ArrayVecI64 {
     pub items: [VEC64_CAP]i64,
     pub count: usize,
@@ -322,6 +325,7 @@ pub struct ArrayVecI64 {
 }
 
 /// Fixed-capacity 64-element stack vector of `u64` (zero heap allocation).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ArrayVecU64 {
     pub items: [VEC64_CAP]u64,
     pub count: usize,

@@ -4,6 +4,7 @@
 
 import { Ipv4Addr, Ipv6Addr } from "./address";
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum IpKind: u8 {
     Unspecified = 0,
     Loopback = 1,
@@ -17,6 +18,7 @@ pub enum IpKind: u8 {
     Reserved = 9,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum IpAddr {
     V4: Ipv4Addr,
     V6: Ipv6Addr,

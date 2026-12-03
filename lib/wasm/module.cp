@@ -13,6 +13,7 @@ pub const WASM_MAGIC: [4]u8 = [0x00, 0x61, 0x73, 0x6D];
 pub const WASM_VERSION: u32 = 1;
 
 /// WebAssembly value types (number types & reference types).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum WasmValType: u8 {
     I32 = 0x7F,
     I64 = 0x7E,
@@ -39,6 +40,7 @@ pub enum WasmValType: u8 {
 }
 
 /// WebAssembly external import/export descriptor kind.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum WasmExternKind: u8 {
     Func = 0,
     Table = 1,
@@ -61,6 +63,7 @@ pub enum WasmExternKind: u8 {
 }
 
 /// WebAssembly 1.0 binary section identifiers.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum WasmSectionId: u8 {
     Custom = 0,
     Type = 1,
@@ -78,18 +81,21 @@ pub enum WasmSectionId: u8 {
 }
 
 /// Memory or table size limits (`min` and optional `max` in pages/elements).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct WasmLimits {
     min: u32 = 0,
     max: u32? = null,
 }
 
 /// Function signature (`params -> results`) in the Type section.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct WasmFuncType {
     params: []const WasmValType = [],
     results: []const WasmValType = [],
 }
 
 /// Imported entity entry from the Import section.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct WasmImport {
     module: []const u8 = "",
     name: []const u8 = "",
@@ -98,6 +104,7 @@ pub struct WasmImport {
 }
 
 /// Exported entity entry from the Export section.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct WasmExport {
     name: []const u8 = "",
     kind: WasmExternKind = .Func,
@@ -105,18 +112,21 @@ pub struct WasmExport {
 }
 
 /// Custom section (`id = 0`) carrying a UTF-8 name and raw payload bytes.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct WasmCustomSection {
     name: []const u8 = "",
     data: []const u8 = "",
 }
 
 /// Local variable declaration group inside a function code body.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct WasmLocalDecl {
     count: u32 = 0,
     val_type: WasmValType = .I32,
 }
 
 /// Decoded function body from the Code section (`locals` declarations + `code` instructions).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct WasmCodeBody {
     locals: []const WasmLocalDecl = [],
     code: []const u8 = "",

@@ -1,3 +1,4 @@
+// Source: crates.io/tonic (https://github.com/hyperium/tonic)
 // @cap/grpc-frame — Zero-allocation gRPC over HTTP/2 Framing, Status Codes & Timeout Utilities
 // Clean-room MIT implementation in pure CP.
 
@@ -29,6 +30,7 @@ pub const GRPC_OK: i32 = 0;
 pub const GRPC_INCOMPLETE: i32 = 1;
 pub const GRPC_INVALID: i32 = -1;
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct GrpcFrameHeader {
     pub compressed: bool,
     pub payload_len: u32,

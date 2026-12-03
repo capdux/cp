@@ -256,6 +256,7 @@ fn aesDecryptCore(block: [16]u8, rk: []const u8, nr: usize): [16]u8 {
 }
 
 /// FIPS-197 AES-128 block cipher (10 rounds, 128-bit key).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Aes128 {
     rk: [176]u8;
 
@@ -276,6 +277,7 @@ pub struct Aes128 {
 }
 
 /// FIPS-197 AES-192 block cipher (12 rounds, 192-bit key).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Aes192 {
     rk: [208]u8;
 
@@ -296,6 +298,7 @@ pub struct Aes192 {
 }
 
 /// FIPS-197 AES-256 block cipher (14 rounds, 256-bit key).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Aes256 {
     rk: [240]u8;
 

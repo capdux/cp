@@ -1,3 +1,4 @@
+// Source: crates.io/wyhash (https://github.com/eldruin/wyhash-rs)
 // @cap/wyhash — Zero-allocation Wang Yi wyhash v4 64-bit Hash & WyRng PRNG
 // Clean-room MIT implementation in pure CP (overflow-free 32-bit split 128-bit multiply).
 
@@ -109,6 +110,7 @@ pub fn wyhash(data: string, seed: u64) -> u64 {
     return wyhashBytes(data, seed);
 }
 
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct WyRng {
     pub state: u64,
 

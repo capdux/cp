@@ -1,3 +1,4 @@
+// Source: crates.io/moli-protocol-webdriver-bidi, crates.io/moli-protocol-webdriver-classic (https://github.com/capsurf/moli)
 // Unified W3C WebDriver package (`webdriver`) entrypoint.
 // Re-exports both WebDriver BiDi (`webdriver/bidi`) and WebDriver Classic (`webdriver/classic`).
 // packages/webdriver/src/index.cp

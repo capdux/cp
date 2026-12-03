@@ -1,8 +1,10 @@
+// Source: crates.io/num (https://github.com/rust-num/num)
 // Origin: Pure-CP Stdlib (Zero-Alloc Savitzky-Golay Polynomial Smoothing/Differentiation & Cleveland LOESS) | Created: 2026-11-22
 
 const PIVOT_EPS: f64 = 1.0e-14;
 
 /// Boundary extension mode for `savgolFilter`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum BoundaryMode {
     Mirror,
     Nearest,
@@ -19,6 +21,7 @@ pub struct SavgolWorkspace {
 }
 
 /// Hyperparameters for Cleveland (1979) 1D LOESS / LOWESS locally weighted regression.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct LoessConfig {
     bandwidth: f64,
     robust_iters: usize,

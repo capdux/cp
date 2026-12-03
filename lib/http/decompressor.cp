@@ -16,6 +16,7 @@ import {
     WINDOW_BITS_AUTO,
 } from "../pack/gzip.cp";
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum DecompressorType {
     None,
     Gzip,

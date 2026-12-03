@@ -20,12 +20,14 @@ pub const WATCHDOG_MAX_NODES: usize = 64;
 pub const WATCHDOG_SAMPLE_WINDOW: usize = 16;
 
 /// Failure detection algorithm mode for a monitored node.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum WatchdogMode {
     fixed_timeout,
     phi_accrual,
 }
 
 /// 4-state liveness lifecycle for a monitored node.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum WatchdogState {
     healthy,
     suspect,
@@ -34,6 +36,7 @@ pub enum WatchdogState {
 }
 
 /// State transition event kind emitted by `pollTransitions`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum WatchdogEventKind {
     became_suspect,
     became_dead,
@@ -41,6 +44,7 @@ pub enum WatchdogEventKind {
 }
 
 /// Per-node configuration supporting both fixed timeout and Phi-Accrual detection.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct WatchdogNodeConfig {
     mode: WatchdogMode = WatchdogMode.fixed_timeout,
     expected_interval_ms: u64 = 1000,
@@ -83,6 +87,7 @@ pub struct WatchdogNodeConfig {
 }
 
 /// Inline monitored node runtime state.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct WatchdogNodeState {
     active: bool = false;
     node_id: u64 = 0;
@@ -123,6 +128,7 @@ pub struct WatchdogNodeState {
 }
 
 /// Transition event emitted by `HeartbeatWatchdog.pollTransitions`.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct WatchdogTransitionEvent {
     node_id: u64 = 0;
     kind: WatchdogEventKind = WatchdogEventKind.became_suspect;
@@ -133,6 +139,7 @@ pub struct WatchdogTransitionEvent {
 }
 
 /// Global telemetry snapshot for `HeartbeatWatchdog`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct WatchdogStats {
     node_count: usize = 0;
     capacity: usize = WATCHDOG_MAX_NODES;
@@ -182,6 +189,7 @@ pub fn computePhiAccrual(elapsed_ms: f64, mean_ms: f64, std_dev_ms: f64): f64 {
 // ============================================================================
 
 /// Zero-heap distributed heartbeat watchdog & Phi-Accrual adaptive failure detector.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct HeartbeatWatchdog {
     nodes: [WATCHDOG_MAX_NODES]WatchdogNodeState = [WatchdogNodeState{}; WATCHDOG_MAX_NODES];
     total_heartbeats: u64 = 0;

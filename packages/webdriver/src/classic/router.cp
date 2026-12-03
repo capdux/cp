@@ -1,3 +1,4 @@
+// Source: crates.io/moli-protocol-webdriver-bidi, crates.io/moli-protocol-webdriver-classic (https://github.com/capsurf/moli)
 // W3C WebDriver Classic REST Router & Path Parameter Extractor.
 // Covers the full W3C WebDriver §8-§18 REST endpoint table with exact 404 (unknown command) vs 405 (unknown method) distinction.
 
@@ -7,6 +8,7 @@ import {
     strEq,
 } from "./errors.cp";
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum HttpMethod {
     Get,
     Post,
@@ -23,6 +25,7 @@ pub fn parseHttpMethod(method: string): HttpMethod {
     return HttpMethod.Other;
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum ClassicEndpoint {
     // §8 Sessions
     Status,
@@ -98,6 +101,7 @@ pub enum ClassicEndpoint {
     PrintPage,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ClassicRouteMatch {
     pub ok: bool = false,
     pub endpoint: ClassicEndpoint = ClassicEndpoint.Status,

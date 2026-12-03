@@ -75,6 +75,7 @@ pub fn unescapeMountPath(raw: []const u8, out: []u8): ([]const u8)? {
     return out[0..out_len];
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct MountEntry {
     source: []const u8;
     target: []const u8;
@@ -152,6 +153,7 @@ pub struct MountEntry {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ProcMountsIter {
     src: []const u8;
     pos: usize;

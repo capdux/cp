@@ -1,3 +1,4 @@
+// Source: crates.io/kiddo (https://github.com/sdd/kiddo)
 // @cap/kd-tree — Zero-allocation Static 2D KD-Tree Spatial Index
 // Clean-room MIT implementation in pure CP.
 // Supports balanced median-split construction (up to 256 points), exact nearest-neighbor
@@ -6,12 +7,14 @@
 pub const MAX_POINTS: usize = 256;
 const NONE_IDX: i32 = -1;
 
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct KdPoint2D {
     pub x: f64,
     pub y: f64,
     pub id: u32,
 }
 
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct NearestResult {
     pub id: u32,
     pub dist_sq: f64,

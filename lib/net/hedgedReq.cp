@@ -1,3 +1,4 @@
+// Source: crates.io/socket2 (https://github.com/rust-lang/socket2)
 // Origin: Pure-CP Stdlib (Adaptive Tail-Latency Hedged Requests & Amplification Budget Scheduler) | Created: 2026-11-22
 // 100% pure CP zero-heap-allocation "The Tail at Scale" Hedged Requests scheduler:
 //   - Adaptive tail-latency estimator (64-sample ring window computing P95/P99 with cold-start & clamp bounds)
@@ -21,6 +22,7 @@ pub const HEDGE_BPS_DENOM: u32 = 10000;
 // ============================================================================
 
 /// Lifecycle state of an individual replica attempt.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum HedgeAttemptState: u8 {
     pending = 0,
     in_flight = 1,
@@ -30,6 +32,7 @@ pub enum HedgeAttemptState: u8 {
 }
 
 /// Overall state of a tracked hedged request.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum HedgeReqState: u8 {
     in_flight = 0,
     completed_primary = 1,
@@ -39,6 +42,7 @@ pub enum HedgeReqState: u8 {
 }
 
 /// Outcome returned by `HedgedRequestScheduler.completeAttempt`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum HedgeCompletionKind: u8 {
     winner_primary = 0,
     winner_hedged = 1,
@@ -48,6 +52,7 @@ pub enum HedgeCompletionKind: u8 {
 }
 
 /// Configuration for `HedgedRequestScheduler`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct HedgeSchedulerConfig {
     percentile_bps: u32 = 9500;
     min_samples: usize = 8;
@@ -74,6 +79,7 @@ pub struct HedgeSchedulerConfig {
 }
 
 /// Adaptive P95/P99 tail-latency estimator backed by a fixed 64-sample ring buffer.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct TailLatencyEstimator {
     samples: [HEDGE_LATENCY_WINDOW]u64 = [0; HEDGE_LATENCY_WINDOW];
     write_pos: usize = 0;
@@ -147,6 +153,7 @@ pub struct TailLatencyEstimator {
 }
 
 /// Basis-point token-bucket amplification guard limiting extra hedge traffic ratio.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct HedgeAmplificationBudget {
     tokens_bps: u64 = 0;
     max_tokens_bps: u64 = 0;
@@ -190,6 +197,7 @@ pub struct HedgeAmplificationBudget {
 }
 
 /// Due hedge launch instruction emitted by `pollDueHedges`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct HedgeLaunchEvent {
     request_id: u64 = 0;
     attempt_idx: usize = 0;
@@ -198,6 +206,7 @@ pub struct HedgeLaunchEvent {
 }
 
 /// Outcome of `completeAttempt`, including slow in-flight replicas that should be cancelled.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct HedgeCompletionResult {
     kind: HedgeCompletionKind = HedgeCompletionKind.ignored_stale;
     winner_node_id: u64 = 0;
@@ -214,6 +223,7 @@ pub struct HedgeCompletionResult {
 }
 
 /// Telemetry snapshot for `HedgedRequestScheduler`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct HedgeSchedulerStats {
     inflight_requests: usize = 0;
     current_hedge_delay_ms: u64 = 0;
@@ -254,6 +264,7 @@ struct HedgeRequestSlot {
 // ============================================================================
 
 /// Zero-heap-allocation adaptive hedged-request scheduler with amplification budget control.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct HedgedRequestScheduler {
     config: HedgeSchedulerConfig = HedgeSchedulerConfig.defaults();
     estimator: TailLatencyEstimator = TailLatencyEstimator.init(9500, 8, 50, 5, 2000);

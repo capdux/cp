@@ -15,6 +15,7 @@ pub err SupervisorError {
 }
 
 /// OTP supervision restart strategy governing sibling impact when a child exits.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum RestartStrategy: u8 {
     OneForOne = 0,
     OneForAll = 1,
@@ -22,6 +23,7 @@ pub enum RestartStrategy: u8 {
 }
 
 /// Per-child restart policy evaluated against the child's exit reason.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum ChildRestartPolicy: u8 {
     Permanent = 0,
     Transient = 1,
@@ -38,6 +40,7 @@ pub enum ChildRestartPolicy: u8 {
 }
 
 /// Reason a supervised child exited.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum ExitReason: u8 {
     Normal = 0,
     Shutdown = 1,
@@ -45,6 +48,7 @@ pub enum ExitReason: u8 {
 }
 
 /// Lifecycle state of a registered child inside a `SupervisorTree`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum ChildState: u8 {
     Running = 0,
     Stopped = 1,
@@ -58,6 +62,7 @@ pub enum ChildState: u8 {
 }
 
 /// Action kind produced by `SupervisorTree.handleChildExit`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum SupervisionDecisionKind: u8 {
     Ignore = 0,
     RestartChildren = 1,
@@ -65,6 +70,7 @@ pub enum SupervisionDecisionKind: u8 {
 }
 
 /// Specification for registering a child actor/worker in a `SupervisorTree`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ChildSpec {
     id: string = "",
     restart_policy: ChildRestartPolicy = ChildRestartPolicy.Permanent,
@@ -72,6 +78,7 @@ pub struct ChildSpec {
 }
 
 /// Supervisor intensity and topology configuration.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SupervisorConfig {
     strategy: RestartStrategy = RestartStrategy.OneForOne,
     max_restarts: u32 = 3,

@@ -1,3 +1,4 @@
+// Source: crates.io/socket2 (https://github.com/rust-lang/socket2)
 // Origin: Pure-CP Stdlib (Zero-Alloc RFC 2865 / 2866 RADIUS Protocol Codec) | Created: 2026-11-22
 
 pub const RADIUS_HEADER_SIZE: usize = 20;
@@ -25,6 +26,7 @@ pub const ATTR_ACCT_SESSION_ID: u8 = 44;
 pub const ATTR_MESSAGE_AUTHENTICATOR: u8 = 80;
 
 /// RFC 2865 / 2866 / 5176 RADIUS 报文类型码
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum RadiusCode: u8 {
     unknown = 0,
     access_request = 1,
@@ -63,6 +65,7 @@ pub fn radiusCodeFromU8(raw: u8): RadiusCode {
 }
 
 /// 单条 RADIUS AVP 属性（零拷贝切片）
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RadiusAttr {
     attr_type: u8,
     value: []const u8,
@@ -77,6 +80,7 @@ pub struct RadiusAttr {
 }
 
 /// Vendor-Specific Attribute (Type 26) 解码出的单个子属性（零拷贝切片）
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RadiusVsa {
     vendor_id: u32,
     vendor_type: u8,
@@ -84,6 +88,7 @@ pub struct RadiusVsa {
 }
 
 /// 已解析的 RADIUS 报文（20B 报头 + 零拷贝 AVP 区段切片）
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RadiusPacket {
     code: RadiusCode,
     raw_code: u8,
@@ -169,6 +174,7 @@ pub fn parseRadiusPacket(data: []const u8): RadiusPacket? {
 }
 
 /// 零分配 AVP 属性迭代器：[1B type, 1B len >= 2, (len - 2)B value]
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RadiusAttrIter {
     data: []const u8,
     pos: usize,
@@ -208,6 +214,7 @@ pub struct RadiusAttrIter {
 }
 
 /// 零分配 Vendor-Specific Attribute (Type 26) 子 TLV 迭代器
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RadiusVsaIter {
     data: []const u8,
     pos: usize,

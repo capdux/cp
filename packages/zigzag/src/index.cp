@@ -1,6 +1,8 @@
+// Source: crates.io/zigzag (https://github.com/cp-lang/cp)
 // @cap/zigzag — Zero-allocation 8/16/32/64-bit ZigZag & ZigZag-Varint Streaming Codec
 // Clean-room MIT implementation in pure CP (Protobuf / Avro / Parquet / CBOR compatible).
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct VarintResult {
     pub value: i64,
     pub consumed: usize,

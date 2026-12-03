@@ -17,6 +17,7 @@ import {
 import { unixNowMs, parseHttpDateUnixMs } from "./time.cp";
 
 /// Parsed RFC 9111 Cache-Control directive set (both request and response directives).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct CacheControlDirectives {
     pub max_age: u64?,
     pub s_maxage: u64?,
@@ -58,6 +59,7 @@ pub struct CacheControlDirectives {
 }
 
 /// Cache storage and freshness policy derived from response headers.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct HttpCacheResponsePolicy {
     pub store: bool,
     pub requires_validation: bool,

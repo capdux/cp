@@ -54,6 +54,7 @@ fn u16iEncodeUtf8(cp: u32, out: []u8, offset: usize): usize {
 
 /// Bidirectional iterator yielding Unicode scalar values (`u32`) from a UTF-16 slice.
 /// Unpaired surrogates yield U+FFFD (`0xFFFD`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Utf16Chars {
     slice: []const u16,
     pos: usize,
@@ -123,6 +124,7 @@ pub struct Utf16Chars {
 }
 
 /// Zero-heap Latin-1 (`[]const u8`) to UTF-16 (`u16`) bidirectional iterator & expander.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Utf16Latin1 {
     bytes: []const u8,
     pos: usize,

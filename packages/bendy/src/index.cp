@@ -1,3 +1,4 @@
+// Source: crates.io/bendy (https://github.com/P3KI/bendy)
 // @cap/bencode — BitTorrent BEP-3 deterministic Bencode encoder/decoder/validator
 // MIT License (clean-room CP implementation, zero-heap)
 
@@ -13,12 +14,14 @@ pub const KIND_DICT: u8 = 4;
 
 const MAX_DEPTH: usize = 64;
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BencodeIntResult {
     pub value: i64,
     pub next_pos: usize,
     pub ok: bool,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BencodeBytesResult {
     pub start: usize,
     pub len: usize,

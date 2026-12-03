@@ -1,3 +1,4 @@
+// Source: crates.io/z85 (https://github.com/murar8/z85)
 // @cap/base85 — Zero-allocation ZeroMQ Z85 (RFC 32) & Adobe Ascii85 codec for CP
 // Clean-room MIT implementation inspired by Rust `z85`, `ascii85`, and RFC 32.
 //

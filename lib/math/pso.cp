@@ -1,3 +1,4 @@
+// Source: crates.io/num (https://github.com/rust-num/num)
 // Origin: Pure-CP Stdlib (Zero-Alloc Global Heuristic Optimization: Particle Swarm Optimization PSO & Differential Evolution DE/rand/1/bin) | Created: 2026-11-22
 
 const SPLITMIX_INC: u64 = 0x9E3779B97F4A7C15;
@@ -8,6 +9,7 @@ const INVALID_SENTINEL: f64 = 1.0e308;
 pub type ObjectiveFn = fn(x: []const f64): f64;
 
 /// Summary returned by `psoMinimize` and `deMinimize`.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct GlobalOptResult {
     best_value: f64,
     iterations: usize,
@@ -16,6 +18,7 @@ pub struct GlobalOptResult {
 }
 
 /// Hyperparameters for Particle Swarm Optimization (linear inertia decay + velocity clamping).
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct PsoConfig {
     inertia_start: f64,
     inertia_end: f64,
@@ -50,6 +53,7 @@ pub struct PsoWorkspace {
 }
 
 /// Hyperparameters for Differential Evolution (`DE/rand/1/bin`).
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct DeConfig {
     mutation_f: f64,
     crossover_cr: f64,

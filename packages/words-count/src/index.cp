@@ -1,8 +1,10 @@
+// Source: crates.io/words-count (https://github.com/magiclen/words-count)
 // packages/@cap/word-count/src/index.cp
 // Zero-allocation multilingual (Latin + CJK) text counter & reading-time estimator.
 // MIT clean-room pure CP implementation.
 
 /// Aggregated multilingual text statistics returned by `analyze`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct TextCounts {
     pub bytes: usize,
     pub chars: usize,

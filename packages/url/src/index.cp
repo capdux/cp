@@ -1,3 +1,4 @@
+// Source: crates.io/url (https://github.com/servo/rust-url)
 // @cap/whatwg-url — Pure CP zero-allocation WHATWG URL Standard parser & resolver
 // Clean-room MIT implementation (Rust `url` v2 / WHATWG URL Standard parity).
 // Reuses @cap/percent-encoding and @cap/idna-uts46 with zero duplication.

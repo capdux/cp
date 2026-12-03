@@ -1,3 +1,4 @@
+// Source: crates.io/block-buffer, crates.io/crypto-common (https://github.com/RustCrypto/utils)
 // packages/@cap/block-buffer/src/index.cp
 // Zero-allocation fixed-size cryptographic block streaming buffers & padding primitives.
 // MIT clean-room pure CP implementation (RustCrypto `block-buffer` parity).

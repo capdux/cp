@@ -15,6 +15,7 @@ pub err S3SignError {
 }
 
 /// AWS/S3 credentials for SigV4 signing.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct S3Credentials {
     access_key_id: []const u8 = "",
     secret_access_key: []const u8 = "",
@@ -22,12 +23,14 @@ pub struct S3Credentials {
 }
 
 /// HTTP header key/value pair for SigV4 canonicalization.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SigV4Header {
     name: []const u8 = "",
     value: []const u8 = "",
 }
 
 /// Query parameter key/value pair for SigV4 canonicalization.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SigV4QueryParam {
     name: []const u8 = "",
     value: []const u8 = "",

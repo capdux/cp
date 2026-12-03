@@ -1,3 +1,4 @@
+// Source: crates.io/anstyle-parse, crates.io/anstream (https://github.com/rust-cli/anstyle)
 // @cap/anstyle-parse — Zero-heap VT100/ANSI escape sequence state-machine parser in pure CP
 // MIT License — Clean-room implementation supporting Text, CSI, OSC, and ESC sequences
 // Accelerated with 16-lane @Vector(16, u8) SIMD scanning, comptime 256-entry LUT, and @memcpy.
@@ -79,6 +80,7 @@ fn ansiFindOscDelim(input: string, start: usize): usize {
     return len;
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct AnsiToken {
     pub kind: u8,
     pub start: usize,
@@ -86,6 +88,7 @@ pub struct AnsiToken {
     pub final_byte: u8,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SgrParams {
     pub params: [16]u16,
     pub count: usize,

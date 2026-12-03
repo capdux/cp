@@ -1,3 +1,4 @@
+// Source: crates.io/cargo-platform (https://github.com/rust-lang/cargo)
 // @cap/cargo-platform — Zero-allocation target triple parser & Cargo cfg(...) evaluator
 // Inspired by Rust `cargo-platform`
 // MIT License
@@ -5,6 +6,7 @@
 import { strEq, isSpace, isAlpha, isDigit } from "cap:ascii";
 import { parseU64 } from "cap:fmt";
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct TargetTriple {
     pub arch_start: usize,
     pub arch_len: usize,
@@ -18,6 +20,7 @@ pub struct TargetTriple {
     pub valid: bool,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct TargetEnv {
     pub arch: string,
     pub os: string,
@@ -27,6 +30,7 @@ pub struct TargetEnv {
     pub is_big_endian: bool,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct CfgEvalResult {
     pub matched: bool,
     pub ok: bool,

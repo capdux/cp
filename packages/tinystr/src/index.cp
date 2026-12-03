@@ -1,3 +1,4 @@
+// Source: crates.io/tinystr (https://github.com/unicode-org/icu4x)
 // packages/@cap/tinystr/src/index.cp
 // Zero-allocation stack-inline fixed-capacity ASCII strings in pure CP.
 // Clean-room MIT implementation (ICU4X tinystr v0.7/v0.8 parity).
@@ -316,6 +317,7 @@ pub struct TinyAsciiStr4 {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct TinyAsciiStr4Result {
     pub ok: bool,
     pub value: TinyAsciiStr4,
@@ -460,6 +462,7 @@ pub struct TinyAsciiStr8 {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct TinyAsciiStr8Result {
     pub ok: bool,
     pub value: TinyAsciiStr8,
@@ -576,6 +579,7 @@ pub struct TinyAsciiStr16 {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct TinyAsciiStr16Result {
     pub ok: bool,
     pub value: TinyAsciiStr16,

@@ -172,12 +172,14 @@ fn startsWithIgnoreCaseAscii(s: []const u8, prefix: []const u8): bool {
     return std.ascii.eqlIgnoreCase(s[0..prefix.len], prefix);
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum CookieSameSite: u8 {
     Lax = 0,
     Strict = 1,
     None = 2,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct CookieEntry {
     pub name: []const u8 = "",
     pub value: []const u8 = "",
@@ -317,12 +319,14 @@ pub struct CookieMap {
 // Production RFC 6265 Cookie Codec & HttpCookieJar
 // ============================================================================
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum SameSite: u8 {
     None = 0,
     Lax = 1,
     Strict = 2,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct HttpCookie {
     pub name: []const u8 = "",
     pub value: []const u8 = "",
@@ -337,6 +341,7 @@ pub struct HttpCookie {
     pub partitioned: bool = false,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct CookiePair {
     pub name: []const u8 = "",
     pub value: []const u8 = "",

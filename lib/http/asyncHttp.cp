@@ -54,6 +54,7 @@ fn trimWs(s: []const u8): []const u8 {
 }
 
 /// 异步 HTTP 任务生命周期状态（直接对应上游 `AsyncHTTP.State`）
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum AsyncHttpState: u8 {
     pending = 0,
     scheduled = 1,
@@ -82,6 +83,7 @@ pub enum AsyncHttpState: u8 {
 }
 
 /// 调试详细输出级别（对应上游 `HTTPVerboseLevel`）
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum AsyncHttpVerboseLevel: u8 {
     none = 0,
     headers = 1,
@@ -145,6 +147,7 @@ pub struct AsyncHttpOptions {
 }
 
 /// 并发请求节流与配额调度器（对应上游 `active_requests_count` + `max_simultaneous_requests`）
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct AsyncHttpConcurrencyLimiter {
     active_count: usize,
     max_simultaneous: usize,
@@ -243,6 +246,7 @@ pub struct AsyncHttpConcurrencyLimiter {
 }
 
 /// 单个异步 HTTP 任务状态机（对应上游 `AsyncHTTP` 编排生命周期）
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct AsyncHttpTask {
     id: u64,
     url: []const u8,

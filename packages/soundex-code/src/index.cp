@@ -1,3 +1,4 @@
+// Source: crates.io/rphonetic (https://github.com/dalboris/rphonetic)
 // @cap/soundex — Zero-heap American Soundex phonetic algorithm
 // Clean-room MIT implementation for CP (compatible with npm `soundex-code` & Rust `rphonetic`).
 // Reuses `cap:ascii` & `cap:bin`.

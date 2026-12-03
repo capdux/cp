@@ -1,3 +1,4 @@
+// Source: crates.io/signal-hook (https://github.com/vorner/signal-hook)
 // Origin: Pure-CP Stdlib (Zero-Alloc Linux XFS v4/v5 Filesystem Parser) | Created: 2026-11-22
 
 pub const XFS_SB_MAGIC: u32 = 0x58465342;      // "XFSB" big-endian
@@ -124,6 +125,7 @@ pub fn xfsCrc32cWithZeroField(data: []const u8, zero_offset: usize): u32 {
 }
 
 /// Parsed Linux XFS v4/v5 Big-Endian Superblock (`xfs_dsb`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct XfsSuperblock {
     blocksize: u32,
     dblocks: u64,
@@ -186,6 +188,7 @@ pub struct XfsSuperblock {
 }
 
 /// Parsed Linux XFS Inode Core (`xfs_dinode_core`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct XfsInodeCore {
     mode: u16,
     version: u8,
@@ -211,6 +214,7 @@ pub struct XfsInodeCore {
 }
 
 /// Decoded 128-bit packed XFS BMBT Extent Record (`xfs_bmbt_rec`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct XfsBmbtRec {
     is_unwritten: bool,
     startoff: u64,

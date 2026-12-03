@@ -1,3 +1,4 @@
+// Source: crates.io/matchit (https://github.com/ibraheemdev/matchit)
 // @cap/matchit — Zero-allocation high-priority URL router for CP
 // Clean-room MIT implementation inspired by Rust `matchit` (595M downloads, used by axum).
 
@@ -7,11 +8,13 @@ const MAX_ROUTES: usize = 64;
 const MAX_PARAMS: usize = 8;
 const MAX_SEGS: usize = 16;
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RouteParam {
     pub key: string,
     pub value: string,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RouteMatch {
     pub matched: bool,
     pub handler_id: u32,
@@ -288,6 +291,7 @@ fn matchEntry(entry: RouteEntry, path: string) -> RouteMatch? {
     return res;
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Router {
     pub routes: [MAX_ROUTES]RouteEntry,
     pub count: usize,

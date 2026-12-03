@@ -17,6 +17,7 @@ pub err DiError {
     OutOfMemory,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum ServiceLifetime {
     Singleton,
     Scoped,
@@ -26,6 +27,7 @@ pub enum ServiceLifetime {
 pub type DestructorFn = *const fn (*!, std.mem.Allocator) void;
 pub type FactoryFn = *const fn (*ServiceScope, std.mem.Allocator) *! ! DiError;
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ServiceInstance {
     ptr: *!;
     type_tag: string;

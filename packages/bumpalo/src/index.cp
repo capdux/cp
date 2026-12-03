@@ -1,3 +1,4 @@
+// Source: crates.io/bumpalo (https://github.com/fitzgen/bumpalo)
 // @cap/bumpalo — Zero-allocation alignment-aware bump arena allocator for CP
 // Clean-room MIT implementation inspired by Rust `bumpalo` v3 (850M+ downloads).
 // 4096-byte fixed backing buffer, power-of-two alignment (1..=64), overflow-safe bounds,
@@ -38,6 +39,7 @@ fn bmpHandleValid(handle: BumpSlice, cursor: usize) -> bool {
 }
 
 /// Handle referencing a contiguous region allocated inside a `BumpArena`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BumpSlice {
     pub offset: usize,
     pub len: usize,
@@ -59,6 +61,7 @@ pub struct BumpSlice {
 }
 
 /// Zero-allocation linear bump allocator backed by a 4096-byte static array.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BumpArena {
     pub buf: [4096]u8,
     pub cursor: usize,

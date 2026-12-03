@@ -1,11 +1,13 @@
 // @cap/sct — Zero-allocation RFC 6962 Signed Certificate Timestamp (SCT) parser & encoder
 // Parity with rustls/sct.rs (crates.io:sct, Apache-2.0 OR MIT)
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum SctVersion: u8 {
     V1 = 0,
     Unknown = 255,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum HashAlgorithm: u8 {
     None = 0,
     Md5 = 1,
@@ -17,6 +19,7 @@ pub enum HashAlgorithm: u8 {
     Unknown = 255,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum SignatureAlgorithm: u8 {
     Anonymous = 0,
     Rsa = 1,
@@ -27,6 +30,7 @@ pub enum SignatureAlgorithm: u8 {
     Unknown = 255,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SignedCertificateTimestamp {
     valid: bool;
     version: SctVersion;

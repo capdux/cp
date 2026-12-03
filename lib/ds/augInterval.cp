@@ -20,6 +20,7 @@ const I64_MAX: i64 = 9223372036854775807;
 // ============================================================================
 
 /// Closed integer interval `[start, end]` carrying an opaque `payload_id`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct IntervalSpan {
     start: i64 = 0;
     end: i64 = 0;
@@ -27,6 +28,7 @@ pub struct IntervalSpan {
 }
 
 /// Result summary for interval queries and gap extraction, tracking truncation when `out_hits` is smaller than matches.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct IntervalQueryResult {
     written: usize = 0;
     total_matched: usize = 0;
@@ -34,6 +36,7 @@ pub struct IntervalQueryResult {
 }
 
 /// Aggregate operational statistics for `AugmentedIntervalTree`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct IntervalTreeStats {
     count: usize = 0;
     capacity: usize = AUG_ITREE_MAX_NODES;
@@ -208,6 +211,7 @@ pub fn findGaps(
 
 /// Zero-heap-allocation Augmented Interval Tree supporting balanced static construction,
 /// incremental insertion, subtree-pruned overlap/stabbing/containment queries, and gap finding.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct AugmentedIntervalTree {
     nodes: [AUG_ITREE_MAX_NODES]AugIntervalNode = [AugIntervalNode{}; AUG_ITREE_MAX_NODES];
     count: usize = 0;

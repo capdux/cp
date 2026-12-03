@@ -8,6 +8,7 @@ import { StreamError } from "./errors.cp";
 
 pub type ChunkSizeFn = fn (chunk: []const u8) f64;
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum QueuingStrategyKind {
     Count,
     ByteLength,
@@ -94,6 +95,7 @@ pub fn ByteLengthQueuingStrategy(high_water_mark: f64): QueuingStrategy ! Stream
 }
 
 /// Point-in-time snapshot of a stream controller's queuing strategy and backpressure state.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct StrategySnapshot {
     high_water_mark: f64 = 1.0,
     queue_total_size: f64 = 0.0,
@@ -119,6 +121,7 @@ pub struct StrategySnapshot {
 }
 
 /// Checked queue total size arithmetic matching WHATWG Streams clamping semantics.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct QueueTotalSize {
     value: f64 = 0.0,
 

@@ -1,6 +1,7 @@
 // normalize-line-endings — Zero-heap CRLF/CR <-> LF line ending normalizer in pure CP
 // Clean-room Apache-2.0 implementation of crates.io `normalize-line-endings` (#875, 127.2M downloads).
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum LineEnding {
     None,
     Lf,

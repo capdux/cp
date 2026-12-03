@@ -1,3 +1,4 @@
+// Source: crates.io/num (https://github.com/rust-num/num)
 // Origin: Pure-CP Stdlib (Zero-Alloc Simulated Annealing: Continuous Box-Constrained & Permutation 2-opt/Swap) | Created: 2026-11-22
 
 const PI: f64 = 3.14159265358979323846;
@@ -5,6 +6,7 @@ const SPLITMIX_INC: u64 = 0x9E3779B97F4A7C15;
 const INV_2_POW_53: f64 = 1.0 / 9007199254740992.0;
 
 /// Temperature annealing schedule.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum CoolingSchedule {
     Geometric,
     Linear,
@@ -19,6 +21,7 @@ pub type RealEnergyFn = fn(x: []const f64): f64;
 pub type PermEnergyFn = fn(perm: []const usize): f64;
 
 /// Hyperparameters for `annealContinuous` and `annealPermutation`.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct AnnealConfig {
     t_init: f64,
     t_min: f64,
@@ -43,6 +46,7 @@ pub struct AnnealConfig {
 }
 
 /// Summary returned by `annealContinuous` and `annealPermutation`.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct AnnealResult {
     best_energy: f64,
     final_energy: f64,

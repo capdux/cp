@@ -1,8 +1,10 @@
+// Source: crates.io/rfc3339 (https://github.com/chronotope/chrono)
 import {
     IsoDate, IsoTime, IsoDateTime,
     parseDateTime, formatDateTime, isLeapYear
 } from "../../iso8601/src/index.cp";
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Rfc3339Timestamp {
     pub dt: IsoDateTime,
     pub unix_seconds: i64,

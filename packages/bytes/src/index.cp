@@ -235,9 +235,13 @@ pub fn formatSi(bytes: u64, out: []u8): usize {
 
 pub const BYTES_MUT_CAP: usize = 512;
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ReadU8Result { ok: bool, val: u8 }
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ReadU16Result { ok: bool, val: u16 }
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ReadU32Result { ok: bool, val: u32 }
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ReadU64Result { ok: bool, val: u64 }
 
 fn bytbCopyBytes(dst: []u8, src: []const u8, n: usize) {

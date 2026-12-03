@@ -1,3 +1,4 @@
+// Source: crates.io/accept-language (https://github.com/cp-lang/cp)
 // @cap/accept-lang — Zero-heap RFC 9110 / BCP-47 Accept-Language parser & negotiator
 // MIT License (clean-room CP implementation)
 // Accelerated with 16-lane @Vector(16, u8) SIMD scanning and comptime 256-entry tag-char LUT.
@@ -85,6 +86,7 @@ fn alFindSep(tag: string) -> usize {
     return len;
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct LangRange {
     pub tag: string,
     pub primary: string,

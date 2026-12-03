@@ -5,6 +5,7 @@ import std from "std";
 const Allocator = std.mem.Allocator;
 const Alignment = std.mem.Alignment;
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Checkpoint {
     chunk_index: usize,
     offset: usize,

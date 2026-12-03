@@ -1,8 +1,10 @@
+// Source: crates.io/suffix (https://github.com/BurntSushi/suffix)
 // @cap/suffix-array — Zero-heap static Suffix Array + Kasai O(N) LCP array
 // MIT License (clean-room CP implementation)
 
 pub const MAX_TEXT: usize = 256;
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct LrsResult {
     pub start: usize,
     pub len: usize,
@@ -34,6 +36,7 @@ fn compareSuffixes(buf: []const u8, n: usize, a: usize, b: usize) -> i32 {
     return 1;
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SuffixArray {
     pub text: [256]u8,
     pub sa: [256]u16,

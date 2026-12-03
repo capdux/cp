@@ -7,6 +7,7 @@
 import { BrotliHeader } from "./brotli.cp";
 
 /// 归档与压缩格式魔数识别枚举（避免与 _archive.cp 中的 libarchive C 常量 ArchiveFormat 重名）
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum ArchiveMagicFormat: u8 {
     Unknown = 0,
     Gzip = 1,
@@ -21,6 +22,7 @@ pub enum ArchiveMagicFormat: u8 {
 }
 
 /// 零分配、纯字节切片驱动的归档与压缩格式魔数嗅探器
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ArchiveSniffer {
     /// 基于二进制魔数与 RFC/POSIX 头部校验自动识别容器格式
     pub static fn detect(bytes: []const u8): ArchiveMagicFormat {

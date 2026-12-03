@@ -1,3 +1,4 @@
+// Source: crates.io/num (https://github.com/rust-num/num)
 // Origin: Pure-CP Stdlib (Zero-Alloc Discrete-Time Markov Chain DTMC Analysis, Absorbing Chains, Entropy Rate & Deterministic Sampling) | Created: 2026-11-22
 
 import std from "std";
@@ -165,6 +166,7 @@ pub fn transitionPower(
 }
 
 /// Convergence report for `stationaryPowerIter`.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct StationaryResult {
     converged: bool;
     iterations: usize;

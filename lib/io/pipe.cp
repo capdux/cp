@@ -12,12 +12,14 @@ import { FD, O_CLOEXEC, O_NONBLOCK, flagsToLinuxO } from "../sys/fd";
 import { EINTR, EAGAIN, EWOULDBLOCK, EPIPE, cErrno, linuxSyscallErrno } from "../sys/error";
 import { PollFd, POLLIN, POLLOUT, POLLERR, POLLHUP, poll } from "../sys/ioOps";
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct PipeReadResult {
     status: IoStatus = IoStatus.Ok,
     bytes: usize = 0,
     errno: i32 = 0,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct PipeWriteResult {
     status: IoStatus = IoStatus.Ok,
     bytes: usize = 0,

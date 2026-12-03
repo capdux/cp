@@ -9,6 +9,7 @@ const CROCKFORD_ALPHABET: []const u8 = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 const CROCKFORD_CHECK_ALPHABET: []const u8 = "0123456789ABCDEFGHJKMNPQRSTVWXYZ*~$=U";
 
 /// Checksum constant distinguishing BIP-173 (`Bech32`) from BIP-350 (`Bech32m`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum Bech32Variant: u32 {
     Bech32 = 1,
     Bech32m = 0x2bc830a3,

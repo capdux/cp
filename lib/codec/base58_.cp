@@ -21,6 +21,7 @@ const BASE58_ALPHABET: []const u8 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghij
 const BECH32_CHARSET: []const u8 = "qpzry9x8gf2tvdw0s3jn54khce6mua7l";
 
 /// Checksum constant distinguishing BIP-173 (`Bech32`) from BIP-350 (`Bech32m`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum Bech32Encoding: u32 {
     Bech32 = 1,
     Bech32m = 0x2bc830a3,

@@ -61,6 +61,7 @@ fn parseDecU64(s: []const u8): u64? {
     return val;
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct CgroupLimit {
     is_unlimited: bool;
     value: u64;
@@ -99,6 +100,7 @@ pub fn parseCgroupMax(content: []const u8): CgroupLimit? {
     };
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct CpuMaxQuota {
     quota_us: u64;
     period_us: u64;
@@ -190,6 +192,7 @@ pub fn parseCpuMax(content: []const u8): CpuMaxQuota? {
     };
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct IoMaxEntry {
     major: u32;
     minor: u32;

@@ -1,6 +1,8 @@
+// Source: crates.io/rand_xoshiro (https://github.com/rust-random/rngs)
 // @cap/xoshiro256 — Zero-allocation Blackman & Vigna xoshiro256** & SplitMix64 PRNG
 // Clean-room MIT implementation in pure CP.
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Xoshiro256 {
     pub s: [4]u64,
 }

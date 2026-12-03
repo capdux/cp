@@ -18,6 +18,7 @@ fn prdIsFinite(x: f64): bool {
 // IntPredicate
 // ============================================================
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum IntPredKind {
     Eq,
     Ne,
@@ -33,6 +34,7 @@ pub enum IntPredKind {
     OpNot,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct IntPredOp {
     kind: IntPredKind,
     val: i64,
@@ -47,6 +49,7 @@ pub struct IntPredOp {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct IntPredicate {
     ops: [16]IntPredOp,
     len: usize,
@@ -202,6 +205,7 @@ pub struct IntPredicate {
 // StrPredicate
 // ============================================================
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum StrPredKind {
     Eq,
     Contains,
@@ -218,6 +222,7 @@ pub enum StrPredKind {
     OpNot,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct StrPredOp {
     kind: StrPredKind,
     target: string,
@@ -234,6 +239,7 @@ pub struct StrPredOp {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct StrPredicate {
     ops: [16]StrPredOp,
     len: usize,
@@ -394,6 +400,7 @@ pub struct StrPredicate {
 // FloatPredicate
 // ============================================================
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum FloatPredKind {
     ApproxEq,
     InRange,
@@ -405,6 +412,7 @@ pub enum FloatPredKind {
     OpNot,
 }
 
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct FloatPredOp {
     kind: FloatPredKind,
     target: f64,
@@ -423,6 +431,7 @@ pub struct FloatPredOp {
     }
 }
 
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct FloatPredicate {
     ops: [16]FloatPredOp,
     len: usize,

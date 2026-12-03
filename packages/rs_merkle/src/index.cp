@@ -1,3 +1,4 @@
+// Source: crates.io/rs_merkle (https://github.com/antouhou/rs-merkle)
 // @cap/merkle — Zero-allocation RFC 6962 domain-separated SHA-256 Merkle tree & inclusion proof engine for CP
 // Clean-room MIT implementation inspired by Rust `rs_merkle` and npm `merkletreejs`.
 
@@ -260,6 +261,7 @@ pub fn hashNode(left: Hash32, right: Hash32) -> Hash32 {
     return sha256Finalize(&st);
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct MerkleProof {
     pub siblings: [MAX_PROOF_DEPTH]Hash32,
     pub is_right: [MAX_PROOF_DEPTH]bool,
@@ -282,6 +284,7 @@ fn emptyProof() -> MerkleProof {
     };
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct MerkleTree {
     pub leaves: [MAX_LEAVES]Hash32,
     pub count: usize,

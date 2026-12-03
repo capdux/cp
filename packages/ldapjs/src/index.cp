@@ -1,8 +1,10 @@
+// Source: crates.io/ldap3 (https://github.com/inejge/ldap3)
 // @cap/ldap-dn — Zero-heap RFC 4514 LDAP Distinguished Name parser & escaper
 // MIT License (clean-room CP implementation)
 
 import { isAlpha, isAlnum, isDigit, isHexDigit, eqIgnoreCase, hexVal } from "cap:ascii";
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RdnAttr {
     pub attr: string,
     pub raw_value: string,

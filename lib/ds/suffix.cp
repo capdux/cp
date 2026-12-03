@@ -12,6 +12,7 @@ pub struct SuffixWorkspace {
 }
 
 /// Half-open match interval `[start, end)` inside the suffix array returned by `findPatternRange`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct OccurrenceRange {
     start: usize,
     end: usize,
@@ -19,6 +20,7 @@ pub struct OccurrenceRange {
 }
 
 /// Starting position and length of a longest repeated substring.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct LongestRepeat {
     pos: usize,
     len: usize,

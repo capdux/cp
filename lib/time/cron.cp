@@ -4,6 +4,7 @@
 
 import { CivilDateTime } from "./iso8601.cp";
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct CronExpr {
     minutes: u64 = 0;       // bits 0..59
     hours: u32 = 0;         // bits 0..23

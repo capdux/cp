@@ -14,6 +14,7 @@ pub err QueueError {
 }
 
 /// Scheduling priority tiers for background jobs (higher numeric value = higher priority).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum JobPriority: u8 {
     Low = 0,
     Normal = 1,
@@ -38,6 +39,7 @@ pub enum JobPriority: u8 {
 }
 
 /// Lifecycle state of a scheduled job.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum JobState: u8 {
     Pending = 0,
     Delayed = 1,
@@ -52,6 +54,7 @@ pub enum JobState: u8 {
 }
 
 /// Exponential backoff retry policy with configurable attempt cap and delay ceiling.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RetryPolicy {
     pub max_attempts: u32 = 3;
     pub base_delay_ms: i64 = 1000;
@@ -103,6 +106,7 @@ pub struct RetryPolicy {
 }
 
 /// Immutable-by-convention snapshot / record of a background job in `JobQueue`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Job {
     pub id: u64 = 0;
     pub topic: string = "";

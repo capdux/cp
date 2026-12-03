@@ -1,3 +1,4 @@
+// Source: crates.io/brotli (https://github.com/dropbox/rust-brotli)
 // ============================================================================
 // lib/pack/_brotliDict.cp — RFC 7932 Static Dictionary, Context LUT & Word Transforms
 // Internal module for lib/pack/brotli.cp (100% Pure CP, zero external deps)

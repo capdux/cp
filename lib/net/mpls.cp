@@ -1,3 +1,4 @@
+// Source: crates.io/socket2 (https://github.com/rust-lang/socket2)
 // Origin: Pure-CP Stdlib (Zero-Alloc RFC 3032 MPLS Label Stack, RFC 4385 PW-CW & RFC 5586 G-ACh Parser) | Created: 2026-11-22
 
 pub const MPLS_ETHERTYPE_UNICAST: u16 = 0x8847;
@@ -16,6 +17,7 @@ pub const LABEL_GAL: u32 = 13;
 pub const LABEL_OAM_ALERT: u32 = 14;
 pub const LABEL_EXTENSION: u32 = 15;
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum MplsPayloadKind: u8 {
     pw_cw = 0,
     gach = 1,
@@ -46,6 +48,7 @@ fn writeU32Be(buf: []u8, off: usize, v: u32) {
 }
 
 /// 4-byte RFC 3032 MPLS Label Stack Entry (20-bit label, 3-bit TC, 1-bit BoS, 8-bit TTL).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct MplsLabel {
     label: u32,
     tc: u8,
@@ -81,6 +84,7 @@ pub fn encodeLse(l: MplsLabel): u32 {
         (l.ttl as u32);
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct MplsLabelIter {
     stack_bytes: []const u8,
     offset: usize,
@@ -122,6 +126,7 @@ pub fn peekPayloadVersion(payload: []const u8): MplsPayloadKind {
     return MplsPayloadKind.unknown;
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct MplsStack {
     label_count: usize,
     header_len: usize,
@@ -209,6 +214,7 @@ pub fn encodeMplsStack(labels: []const MplsLabel, payload: []const u8, out: []u8
 }
 
 /// RFC 5586 Generic Associated Channel Header (G-ACh): 4B header starting with nibble 0x1.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct MplsGach {
     version: u8,
     reserved: u8,
@@ -233,6 +239,7 @@ pub fn parseMplsGach(payload: []const u8): MplsGach? {
 }
 
 /// RFC 4385 Pseudowire Associated Control Word (PW-CW): 4B header starting with nibble 0x0.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct MplsPwCw {
     flags: u8,
     frg: u8,

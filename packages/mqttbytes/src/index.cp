@@ -1,3 +1,4 @@
+// Source: crates.io/mqttbytes (https://github.com/cp-lang/cp)
 // @cap/mqtt-packet — Zero-heap OASIS MQTT v3.1.1 binary control packet codec
 // MIT License (clean-room CP implementation)
 
@@ -16,6 +17,7 @@ pub const MQTT_INVALID: i32 = -1;
 
 pub const MAX_REMAINING_LEN: u32 = 268435455;
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct MqttHeader {
     pub status: i32,
     pub pkt_type: u8,
@@ -25,6 +27,7 @@ pub struct MqttHeader {
     pub total_len: usize,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct MqttPublish {
     pub status: i32,
     pub qos: u8,

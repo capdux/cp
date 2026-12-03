@@ -15,6 +15,7 @@ pub err PubSubError {
 }
 
 /// Backpressure policy applied when a subscriber's bounded queue reaches `max_queue`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum DropPolicy: u8 {
     DropOldest = 0,
     DropNewest = 1,
@@ -46,6 +47,7 @@ pub struct BrokerMessage {
 }
 
 /// Aggregate operational telemetry for `PubSubBroker`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BrokerStats {
     pub published: u64 = 0;
     pub delivered: u64 = 0;

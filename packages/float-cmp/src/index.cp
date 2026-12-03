@@ -53,6 +53,7 @@ fn f32ToOrderedI32(x: f32): i32 {
 }
 
 /// Dual-threshold tolerance margin for `f64` approximate comparisons.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct F64Margin {
     pub epsilon: f64,
     pub ulps: u64,
@@ -79,6 +80,7 @@ pub struct F64Margin {
 }
 
 /// Dual-threshold tolerance margin for `f32` approximate comparisons.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct F32Margin {
     pub epsilon: f32,
     pub ulps: u32,

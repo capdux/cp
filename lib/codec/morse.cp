@@ -15,6 +15,7 @@ pub const MAX_MORSE_CODE_LEN: usize = 7;
 
 /// A single CW keying / buzzer / LED timing pulse in dit units.
 /// `mark == true` represents key-down (signal on); `mark == false` represents key-up (silence).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct MorsePulse {
     mark: bool,
     units: u8,

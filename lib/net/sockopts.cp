@@ -2,6 +2,7 @@
 // lib/net/sockopts.cp
 // Production Socket Options (std.os.linux / std.c) & Lightweight Poll
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct PollEvent {
     fd: i32 = -1;
     events: u16 = 0;

@@ -1,3 +1,4 @@
+// Source: crates.io/regex (https://github.com/rust-lang/regex)
 // @cap/pcre2 — PCRE2 10.44 Perl-compatible regex engine with SLJIT JIT for CP
 // License: BSD-3-Clause (Upstream: PCRE2Project/pcre2)
 
@@ -31,6 +32,7 @@ pub err Pcre2Error {
 }
 
 /// Zero-copy match span within the subject byte slice.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Pcre2Match {
     pub start: usize,
     pub end: usize,
@@ -42,6 +44,7 @@ pub struct Pcre2Match {
 
 /// Owned RAII compiled PCRE2 10.44 regular expression with optional SLJIT native JIT.
 /// Automatically releases native PCRE2 code and match_data on scope exit.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Pcre2Regex {
     raw: *!? = null,
 

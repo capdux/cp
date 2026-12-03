@@ -1,3 +1,4 @@
+// Source: crates.io/sha2 (https://github.com/RustCrypto/hashes)
 import {
     Sha256State, sha256Init, sha256Update, sha256Final
 } from "../../cookie-signature/src/index.cp";

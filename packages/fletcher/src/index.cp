@@ -99,6 +99,7 @@ fn fl32UpdateBytesCore(sum1_ptr: *u32, sum2_ptr: *u32, pending_ptr: *u8, has_pen
     sum2_ptr.* = s2;
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Fletcher16 {
     pub sum1: u32,
     pub sum2: u32,
@@ -138,6 +139,7 @@ pub struct Fletcher16 {
 }
 
 /// Streaming Fletcher-32 checksum over 16-bit little-endian words or arbitrary byte/string chunks.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Fletcher32 {
     pub sum1: u32,
     pub sum2: u32,
@@ -212,6 +214,7 @@ pub struct Fletcher32 {
 }
 
 /// Streaming Fletcher-64 checksum over 32-bit little-endian words or arbitrary byte/string chunks.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Fletcher64 {
     pub sum1: u64,
     pub sum2: u64,

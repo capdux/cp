@@ -18,6 +18,7 @@ pub const ZSTD_MAX_CLEVEL: i32 = 22;
 pub const ZSTD_MIN_CLEVEL: i32 = 1;
 
 /// Zstd 帧头元数据解析视图
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ZstdFrameHeader {
     magic: u32 = ZSTD_MAGIC,
     single_segment: bool = false,

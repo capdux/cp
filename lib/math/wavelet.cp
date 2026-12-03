@@ -1,3 +1,4 @@
+// Source: crates.io/num (https://github.com/rust-num/num)
 // Origin: Pure-CP Stdlib (Zero-Alloc DWT/IDWT: Haar, Daubechies-4 db2 & JPEG 2000 Lossless CDF 5/3) | Created: 2026-11-22
 
 const INV_SQRT2: f64 = 0.70710678118654752440;

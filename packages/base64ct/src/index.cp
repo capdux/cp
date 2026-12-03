@@ -1,9 +1,11 @@
+// Source: crates.io/base64ct (https://github.com/RustCrypto/formats)
 // @cap/base64ct — Pure CP zero-allocation constant-time Base64 codec
 // Parity with RustCrypto `base64ct` (table-free branchless bitwise arithmetic, strict RFC 4648 canonical decoding).
 // Accelerated with 16-lane @Vector(16, u8) constant-time SIMD encode/decode and @memset zeroization.
 
 type B64ctVec16 = @Vector(16, u8);
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct DecodeResult {
     pub len: usize,
     pub ok: bool,

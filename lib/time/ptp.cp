@@ -96,6 +96,7 @@ fn writeBeU64(buf: *[]u8, off: usize, v: u64) {
 }
 
 /// IEEE 1588 10 字节高精度时间戳（48-bit 秒 + 32-bit 纳秒）
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct PtpTimestamp {
     seconds: u64,
     nanoseconds: u32,
@@ -117,12 +118,14 @@ pub struct PtpTimestamp {
 }
 
 /// IEEE 1588 10 字节端口标识（8B ClockIdentity + 2B PortNumber）
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct PtpPortIdentity {
     clock_id: [8]u8,
     port_number: u16,
 }
 
 /// IEEE 1588 34 字节公共报头
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct PtpHeader {
     major_sdo_id: u8,
     msg_type: u8,
@@ -160,12 +163,14 @@ pub struct PtpHeader {
 }
 
 /// IEEE 1588 完整报文零拷贝视图
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct PtpPacket {
     header: PtpHeader,
     body: []const u8,
 }
 
 /// IEEE 1588 Announce 报文体 (30 字节)
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct PtpAnnounceBody {
     origin_ts: PtpTimestamp,
     current_utc_offset: i16,
@@ -180,6 +185,7 @@ pub struct PtpAnnounceBody {
 }
 
 /// IEEE 1588 Delay_Resp 报文体 (20 字节)
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct PtpDelayRespBody {
     receive_ts: PtpTimestamp,
     requesting_port_id: PtpPortIdentity,

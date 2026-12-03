@@ -1,6 +1,7 @@
 // @cap/oid-registry — Zero-allocation X.509/PKCS/TLS/NIST/RFC OID registry & DER codec
 // Clean-room parity with crates.io:oid-registry (MIT OR Apache-2.0)
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct OidEntry {
     oid: string,
     short_name: string,

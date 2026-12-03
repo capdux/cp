@@ -14,6 +14,7 @@ pub err IntervalError {
 }
 
 /// Half-open integer interval `[start, end)` where `start <= end`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Interval {
     pub start: i64 = 0,
     pub end: i64 = 0,

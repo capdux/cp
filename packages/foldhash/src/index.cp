@@ -1,3 +1,4 @@
+// Source: crates.io/foldhash (https://github.com/orlp/foldhash)
 // @cap/foldhash — Zero-allocation 64x64->128-bit folded-multiply hasher (Fast & Quality modes) for CP
 // Clean-room MIT implementation inspired by Rust `foldhash` (895M downloads, default hasher in hashbrown 0.15+).
 
@@ -62,6 +63,7 @@ fn initAccum(seed: u64) -> u64 {
     return foldedMultiply(addWrap64(seed, c3), c4);
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct FoldHasher {
     pub accum: u64,
     pub sponge: u64,

@@ -5,12 +5,14 @@
 pub const SMALLVEC_U64_CAP: usize = 64;
 pub const SMALLVEC_U8_CAP: usize = 256;
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SmallPopU64 {
     pub ok: bool,
     pub value: u64,
 }
 
 /// Inline stack vector of up to 64 `u64` elements.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SmallVecU64 {
     data: [64]u64,
     used: usize,

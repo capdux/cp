@@ -1,3 +1,4 @@
+// Source: crates.io/socket2 (https://github.com/rust-lang/socket2)
 // Origin: Pure-CP Stdlib (Zero-Alloc RFC 4960 SCTP Packet & Chunk Parser) | Created: 2026-11-22
 
 pub const SCTP_HEADER_SIZE: usize = 12;
@@ -115,6 +116,7 @@ pub fn verifySctpChecksum(packet: []const u8): bool {
     return stored == computed;
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SctpHeader {
     src_port: u16,
     dst_port: u16,
@@ -122,6 +124,7 @@ pub struct SctpHeader {
     checksum: u32,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SctpChunk {
     chunk_type: u8,
     flags: u8,
@@ -129,6 +132,7 @@ pub struct SctpChunk {
     value: []const u8,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SctpChunkIter {
     data: []const u8,
     offset: usize,
@@ -198,6 +202,7 @@ pub struct SctpChunkIter {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SctpPacket {
     header: SctpHeader,
     chunks_slice: []const u8,
@@ -232,6 +237,7 @@ pub fn parseSctpPacket(data: []const u8): SctpPacket? {
     };
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SctpDataChunk {
     flags: u8,
     tsn: u32,
@@ -272,6 +278,7 @@ pub fn parseSctpData(chunk: SctpChunk): SctpDataChunk? {
     };
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SctpInitChunk {
     initiate_tag: u32,
     a_rwnd: u32,
@@ -296,6 +303,7 @@ pub fn parseSctpInit(chunk: SctpChunk): SctpInitChunk? {
     };
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SctpSackChunk {
     cumulative_tsn_ack: u32,
     a_rwnd: u32,

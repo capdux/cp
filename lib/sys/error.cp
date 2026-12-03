@@ -6,6 +6,7 @@
 const std = @import("std");
 import { SystemErrno } from "../errno/index.cp";
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum SyscallTag: u8 {
     TODO,
     access,

@@ -15,6 +15,7 @@ pub const HLC_STR_LEN: usize = 26;
 const HEX_UPPER: []const u8 = "0123456789ABCDEF";
 
 /// Hybrid Logical Clock timestamp carrying 48-bit physical ms, 16-bit logical counter, and 32-bit node ID.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct HlcTimestamp {
     physical_ms: u64,
     logical: u16,
@@ -75,6 +76,7 @@ pub struct HlcTimestamp {
 }
 
 /// Stateful Hybrid Logical Clock (Kulkarni et al.) with drift protection and logical overflow guards.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct HlcClock {
     last: HlcTimestamp,
     max_drift_ms: u64,

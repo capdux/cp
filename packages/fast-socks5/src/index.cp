@@ -1,3 +1,4 @@
+// Source: crates.io/fast-socks5 (https://github.com/dizda/fast-socks5)
 // packages/@cap/socks5-frame/src/index.cp
 // Zero-allocation RFC 1928 SOCKS5 & RFC 1929 Username/Password frame codec.
 // MIT clean-room pure CP implementation.
@@ -21,6 +22,7 @@ pub const S5_INCOMPLETE: i32 = 1;
 pub const S5_INVALID: i32 = -1;
 
 /// Decoded RFC 1928 SOCKS5 request frame.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Socks5Request {
     pub cmd: u8,
     pub atyp: u8,

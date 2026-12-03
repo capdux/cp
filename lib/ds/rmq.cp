@@ -36,6 +36,7 @@ pub fn gcdU64(a: u64, b: u64): u64 {
 /// O(1) Range Minimum Query (RMQ) Sparse Table over `i64` values.
 ///
 /// Stores rows in row-major order `table[level * n + i]` inside caller-provided scratch memory.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RmqMin {
     n: usize;
     levels: usize;
@@ -103,6 +104,7 @@ pub struct RmqMin {
 /// O(1) Range Maximum Query (RMQ) Sparse Table over `i64` values.
 ///
 /// Stores rows in row-major order `table[level * n + i]` inside caller-provided scratch memory.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RmqMax {
     n: usize;
     levels: usize;
@@ -243,6 +245,7 @@ pub struct RmqArgMin {
 }
 
 /// O(1) Range Greatest Common Divisor (GCD) Sparse Table over `u64` values.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RangeGcd {
     n: usize;
     levels: usize;

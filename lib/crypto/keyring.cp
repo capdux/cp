@@ -245,6 +245,7 @@ fn krComputeEnvelopeMac(secret: [32]u8, kid: u32, payload: []const u8, out_tag: 
 // ============================================================================
 
 /// Lifecycle state of a key version stored in `KeyRing`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum KeyVersionState {
     Active,
     VerifyOnly,
@@ -253,6 +254,7 @@ pub enum KeyVersionState {
 
 /// Single versioned symmetric key slot in `KeyRing`.
 /// `expires_ms == 0` disables expiration; otherwise expired once `now_ms >= expires_ms`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct KeyRingEntry {
     kid: u32 = 0;
     secret: [32]u8 = [0; 32];
@@ -267,6 +269,7 @@ pub struct KeyRingEntry {
 }
 
 /// Aggregate health snapshot of a `KeyRing` at a given timestamp.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct KeyRingStats {
     total_keys: usize = 0;
     active_count: usize = 0;

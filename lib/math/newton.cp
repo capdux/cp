@@ -1,3 +1,4 @@
+// Source: crates.io/num (https://github.com/rust-num/num)
 // Origin: Pure-CP Stdlib (Zero-Alloc Damped Multidimensional Newton-Raphson & Levenberg-Marquardt Nonlinear Least Squares) | Created: 2026-11-22
 
 const PIVOT_EPS: f64 = 1.0e-14;
@@ -13,6 +14,7 @@ pub type ResidualFn = fn(x: []const f64, f_out: *[]f64);
 pub type ScalarFn = fn(x: f64): f64;
 
 /// Configuration for damped multidimensional Newton-Raphson solver (`F(x) = 0`).
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct NewtonConfig {
     tol_f: f64,
     tol_x: f64,
@@ -32,6 +34,7 @@ pub struct NewtonConfig {
 }
 
 /// Result summary returned by `newtonSystem`.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct NewtonResult {
     converged: bool,
     residual_norm: f64,
@@ -51,6 +54,7 @@ pub struct NewtonWorkspace {
 }
 
 /// Configuration for Levenberg-Marquardt nonlinear least-squares solver (`min 0.5 * ||r(x)||_2^2`).
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct LmConfig {
     tol_r: f64,
     tol_x: f64,
@@ -70,6 +74,7 @@ pub struct LmConfig {
 }
 
 /// Result summary returned by `levenbergMarquardt`.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct LmResult {
     converged: bool,
     cost: f64,
@@ -92,6 +97,7 @@ pub struct LmWorkspace {
 }
 
 /// Result summary returned by 1D root finders `newton1D` and `secant1D`.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct RootResult {
     root: f64,
     fval: f64,

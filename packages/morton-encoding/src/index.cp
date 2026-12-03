@@ -1,3 +1,4 @@
+// Source: crates.io/morton-encoding (https://github.com/morton-encoding/morton-encoding)
 // @cap/morton — Zero-allocation 2D/3D Morton (Z-Order) & 2D Hilbert curve codec for CP
 // Clean-room MIT implementation inspired by Rust `morton-encoding`.
 
@@ -15,11 +16,13 @@ const M3_8: u64  = ((0x100F00F0 as u64) << 32) | (0x0F00F00F as u64);
 const M3_4: u64  = ((0x10C30C30 as u64) << 32) | (0xC30C30C3 as u64);
 const M3_2: u64  = ((0x12492492 as u64) << 32) | (0x49249249 as u64);
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Point2D {
     pub x: u32,
     pub y: u32,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Point3D {
     pub x: u32,
     pub y: u32,

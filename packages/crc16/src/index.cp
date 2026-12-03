@@ -1,3 +1,4 @@
+// Source: crates.io/crc16 (https://github.com/mrhooray/crc-rs)
 // @cap/crc16 — Zero-heap 256-entry LUT Industrial CRC-16 Checksum Engine
 // Clean-room MIT implementation in pure CP (CCITT-FALSE, XMODEM, MODBUS, KERMIT, ARC, USB).
 
@@ -44,6 +45,7 @@ fn crc16BuildTable(poly: u16, ref_in: bool): [256]u16 {
     return tbl;
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Crc16Hasher {
     table: [256]u16,
     poly: u16,

@@ -60,6 +60,7 @@ pub fn hashOrderedF64(x: f64): u64 {
 }
 
 /// Total-order wrapper struct (`ordered_float::OrderedFloat<f64>`).
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct OrderedF64 {
     pub val: f64,
 
@@ -90,6 +91,7 @@ pub struct OrderedF64 {
 }
 
 /// Non-NaN wrapper (`ordered_float::NotNan<f64>`): rejects NaN at construction.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct NotNanF64 {
     pub val: f64,
 

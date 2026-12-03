@@ -1,3 +1,4 @@
+// Source: crates.io/socket2 (https://github.com/rust-lang/socket2)
 // Origin: Pure-CP Stdlib (Zero-Alloc RFC 9002 Congestion Control, SRTT/PTO & Pacing Engine) | Created: 2026-11-22
 // Pure CP zero-heap-allocation RFC 9002 NewReno congestion controller, Jacobson/Karels RTT estimator,
 // Probe Timeout (PTO) calculator, and burst-safe byte pacing rate engine for QUIC / HTTP/3 & UDP RPC:
@@ -29,6 +30,7 @@ fn satSubU64(a: u64, b: u64): u64 {
 // ============================================================================
 
 /// RFC 9002 congestion control state machine phase.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum CongestionPhase {
     slow_start,
     congestion_avoidance,
@@ -36,6 +38,7 @@ pub enum CongestionPhase {
 }
 
 /// Configuration parameters for `Rfc9002CongestionController`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct CongestionConfig {
     max_datagram_size: u64 = 1200;
     initial_cwnd_bytes: u64 = 12000;
@@ -69,6 +72,7 @@ pub struct CongestionConfig {
 }
 
 /// Jacobson/Karels & RFC 9002 §5.3 RTT estimator state.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RttEstimate {
     has_sample: bool = false;
     latest_rtt_us: u64 = 0;
@@ -86,6 +90,7 @@ pub struct RttEstimate {
 }
 
 /// Operational snapshot of congestion window, RTT, pacing rate, and loss counters.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct CongestionStats {
     phase: CongestionPhase = CongestionPhase.slow_start;
     cwnd_bytes: u64 = 0;
@@ -104,6 +109,7 @@ pub struct CongestionStats {
 // ============================================================================
 
 /// Zero-heap-allocation RFC 9002 NewReno congestion controller with SRTT/PTO & pacing.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Rfc9002CongestionController {
     cfg: CongestionConfig = CongestionConfig{},
     rtt: RttEstimate = RttEstimate{},

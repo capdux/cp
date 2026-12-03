@@ -1,5 +1,6 @@
 // @cap/unicode-script — Zero-heap UAX #24 Unicode Script classifier (crates.io:unicode-script)
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum Script {
     Common,
     Latin,

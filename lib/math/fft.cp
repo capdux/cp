@@ -13,6 +13,7 @@ pub err FftError {
 }
 
 /// Double-precision complex number `(re + i * im)`.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct Complex {
     re: f64 = 0.0;
     im: f64 = 0.0;
@@ -66,6 +67,7 @@ pub struct Complex {
 }
 
 /// Classical tapering window functions for spectral leakage suppression.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum WindowKind {
     Rectangular,
     Hann,
@@ -74,6 +76,7 @@ pub enum WindowKind {
 }
 
 /// Detected dominant frequency bin, frequency in Hz, and spectral magnitude.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct FrequencyPeak {
     bin: usize = 0;
     freq_hz: f64 = 0.0;

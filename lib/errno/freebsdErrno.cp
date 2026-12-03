@@ -21,6 +21,7 @@ fn eqAscii(a: []const u8, b: []const u8): bool {
 }
 
 /// Complete FreeBSD native `errno` enumeration (`0..97`, matching `<sys/errno.h>`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum FreebsdErrno: u16 {
     SUCCESS = 0,
     EPERM = 1,

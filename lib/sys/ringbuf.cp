@@ -13,6 +13,7 @@ pub err RingError {
 }
 
 /// Overflow handling policy for bounded RingBuffer<T>.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum OverflowPolicy {
     Reject,
     OverwriteOldest,

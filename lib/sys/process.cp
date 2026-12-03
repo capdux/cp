@@ -99,6 +99,7 @@ pub fn realtimeMs(): i64 {
     return (@as(i64, @intCast(ts.sec)) * 1000) + @divTrunc(@as(i64, @intCast(ts.nsec)), 1000000);
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct WaitPidResult {
     pid: i32 = 0,
     status: u32 = 0,
@@ -160,6 +161,7 @@ pub fn kill(pid: i32, sig: i32): !void {
     return killMaybe(pid, sig).unwrap();
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SpawnOptions {
     cwd: ([]const u8)? = null,
     envp: ([]const []const u8)? = null,

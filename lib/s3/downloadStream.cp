@@ -1,6 +1,7 @@
 // Source: Absorbed from /data/dev/bun/src/s3_signing/ | Synced: 2026-11-22T12:49:17Z
 const std = @import("std");
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct S3ContentRange {
     pub start: usize = 0,
     pub end: usize = 0,

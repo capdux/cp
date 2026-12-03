@@ -2,6 +2,7 @@
 // Pure-CP zero-allocation ANSI SGR style & 16-color / 256-color / 24-bit TrueColor RGB codec.
 
 /// Color representation mode for ANSI SGR foreground/background colors.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum SgrColorKind {
     none,
     ansi16,
@@ -10,6 +11,7 @@ pub enum SgrColorKind {
 }
 
 /// ANSI SGR color value supporting default, 16-color, 256-color palette, and 24-bit TrueColor RGB.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SgrColor {
     kind: SgrColorKind;
     code: u8;

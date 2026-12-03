@@ -11,11 +11,13 @@ pub const HASHBROWN_MAX_LOAD: usize = 96; // 75% load factor
 const HB_CTRL_EMPTY: u8 = 0x80;
 const HB_CTRL_DELETED: u8 = 0xFE;
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct HbGetResult {
     pub found: bool,
     pub value: i64,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct HbInsertResult {
     pub ok: bool,
     pub replaced: bool,

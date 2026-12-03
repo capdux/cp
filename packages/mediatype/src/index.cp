@@ -95,6 +95,7 @@ fn mtCopyLower(src: []const u8, out: []u8, start_pos: usize): usize {
 /// Zero-copy parsed HTTP Media Type components.
 /// Example: `application/vnd.api+json; charset=utf-8`
 /// -> `top="application"`, `subtype="vnd.api"`, `suffix="json"`, `params="charset=utf-8"`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct MediaType {
     pub top: string,
     pub subtype: string,
@@ -389,6 +390,7 @@ pub fn isTextLike(mt: MediaType): bool {
 
 pub const MAX_MT_PARAMS: usize = 8;
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct MediaParam {
     pub name: string,
     pub value: string,

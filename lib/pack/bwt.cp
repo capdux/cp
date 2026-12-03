@@ -1,6 +1,8 @@
+// Source: crates.io/brotli (https://github.com/dropbox/rust-brotli)
 // Origin: Pure-CP Stdlib (Zero-Alloc BWT & MTF Compression Frontend) | Created: 2026-11-22
 
 /// Result of a Burrows-Wheeler Transform encoding pass.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BwtResult {
     primary_index: usize,
     len: usize,

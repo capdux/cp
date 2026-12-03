@@ -1,3 +1,4 @@
+// Source: crates.io/zbase32 (https://github.com/cp-lang/cp)
 // @cap/zbase32 — Zero-allocation Zooko Human-Oriented z-base-32 Codec
 // Clean-room MIT implementation in pure CP.
 // Alphabet: "ybndrfg8ejkmcpqxot1uwisza345h769" (unpadded, big-endian 5-bit groups).

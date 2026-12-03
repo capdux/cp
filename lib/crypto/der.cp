@@ -20,6 +20,7 @@ pub const CLASS_MASK: u8 = 0xC0;
 pub const CONSTRUCTED_MASK: u8 = 0x20;
 
 /// 零拷贝 DER TLV 解析结果
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct DerTlv {
     tag: u8,
     is_constructed: bool,
@@ -29,6 +30,7 @@ pub struct DerTlv {
 }
 
 /// 严格 DER BIT STRING 视图（`unused_bits <= 7` 且末字节未用低位全为 0）
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct DerBitString {
     unused_bits: u8,
     bytes: []const u8,
@@ -138,6 +140,7 @@ fn isCanonicalDerInteger(v: []const u8): bool {
 }
 
 /// 零拷贝严格 DER 只读游标
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct DerReader {
     data: []const u8,
     pos: usize,

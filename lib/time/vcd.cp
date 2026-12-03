@@ -1,6 +1,7 @@
 // Origin: Pure-CP Stdlib (Zero-Alloc IEEE 1364 VCD Waveform Parser) | Created: 2026-11-22
 
 /// VCD 时间单位枚举
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum VcdTimeUnit: u8 {
     unknown = 0,
     s = 1,
@@ -12,6 +13,7 @@ pub enum VcdTimeUnit: u8 {
 }
 
 /// VCD 信号变量类型枚举
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum VcdVarType: u8 {
     unknown = 0,
     wire = 1,
@@ -26,6 +28,7 @@ pub enum VcdVarType: u8 {
 }
 
 /// VCD 波形体值变流事件类型
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum VcdEventKind: u8 {
     timestamp = 0,
     scalar_change = 1,
@@ -39,12 +42,14 @@ pub enum VcdEventKind: u8 {
 }
 
 /// VCD 时间精度（`magnitude` 仅允许 1 / 10 / 100）
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct VcdTimescale {
     magnitude: u32,
     unit: VcdTimeUnit,
 }
 
 /// VCD 信号定义（`$var <type> <size> <id> <ref> $end`）
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct VcdVarDef {
     var_type: VcdVarType,
     width: u32,
@@ -53,6 +58,7 @@ pub struct VcdVarDef {
 }
 
 /// VCD 文件头摘要与波形体起始偏移
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct VcdHeader {
     date: []const u8,
     version: []const u8,
@@ -62,6 +68,7 @@ pub struct VcdHeader {
 }
 
 /// VCD 波形体值变事件
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct VcdEvent {
     kind: VcdEventKind,
     timestamp: u64,
@@ -305,6 +312,7 @@ pub fn parseVcdHeader(data: []const u8): VcdHeader? {
 }
 
 /// 零堆分配 VCD 信号定义（`$var`）迭代器
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct VcdVarIter {
     data: []const u8,
     pos: usize = 0,
@@ -364,6 +372,7 @@ fn isScalarChar(c: u8): bool {
 }
 
 /// 零堆分配 VCD 波形值变流迭代器
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct VcdValueIter {
     data: []const u8,
     pos: usize,

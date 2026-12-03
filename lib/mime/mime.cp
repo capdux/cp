@@ -23,6 +23,7 @@ pub err MimeError {
 }
 
 /// Key-value parameter attached to a MediaType (e.g., charset="utf-8").
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct MimeParam {
     name: []const u8;
     value: []const u8;

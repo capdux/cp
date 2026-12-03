@@ -1,9 +1,11 @@
+// Source: crates.io/segment-tree (https://github.com/Darksonn/segment-tree)
 // @cap/segment-tree — Zero-allocation iterative 2*N Segment Tree (sum / min / max) for CP
 // Clean-room MIT implementation inspired by Rust `segment-tree`.
 
 const MAX_LEN: usize = 256;
 const TREE_CAP: usize = 512;
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RangeStats {
     pub sum: i64,
     pub min_val: i64,
@@ -25,6 +27,7 @@ fn maxI64(a: i64, b: i64) -> i64 {
     return b;
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SegmentTree {
     pub size: usize,
     pub sums: [TREE_CAP]i64,

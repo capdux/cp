@@ -1,3 +1,4 @@
+// Source: crates.io/num-rational (https://github.com/rust-num/num-rational)
 // packages/@cap/num-rational/src/index.cp
 // Zero-allocation exact 64-bit rational number library (`Ratio64`).
 // Clean-room MIT pure CP implementation inspired by Rust `num-rational` v0.4; reuses @cap/num-integer.
@@ -30,6 +31,7 @@ fn nratReduce(numer: i64, denom: i64): Ratio64 {
 }
 
 /// Exact 64-bit rational number in canonical reduced form (`denom > 0`, `gcd(|numer|, denom) == 1`).
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct Ratio64 {
     pub numer: i64,
     pub denom: i64,

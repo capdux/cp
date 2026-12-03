@@ -1,3 +1,4 @@
+// Source: crates.io/socket2 (https://github.com/rust-lang/socket2)
 // Origin: Pure-CP Stdlib (Zero-Alloc Cisco NetFlow v5 & RFC 3954 v9 Parser) | Created: 2026-11-22
 // Pure CP zero-heap-allocation NetFlow v5 & NetFlow v9 wire protocol parser:
 // NetFlow v5 24-byte header + 48-byte Flow Record iterator, NetFlow v9 20-byte header +
@@ -26,6 +27,7 @@ pub const NF9_FLOWSET_DATA_MIN: u16 = 256;
 // ---------------------------------------------------------------------------
 
 /// Decoded 24-byte Cisco NetFlow v5 header.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Nf5Header {
     version: u16 = NETFLOW_V5,
     count: u16 = 0,
@@ -40,6 +42,7 @@ pub struct Nf5Header {
 }
 
 /// Decoded 48-byte Cisco NetFlow v5 Flow Record.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Nf5Record {
     src_ip: [4]u8 = [0; 4],
     dst_ip: [4]u8 = [0; 4],
@@ -62,6 +65,7 @@ pub struct Nf5Record {
 }
 
 /// Zero-allocation iterator over 48-byte NetFlow v5 Flow Records.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Nf5RecordIter {
     data: []const u8 = "",
     pos: usize = 0,
@@ -107,6 +111,7 @@ pub struct Nf5RecordIter {
 }
 
 /// Zero-copy decoded NetFlow v5 packet.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Nf5Packet {
     header: Nf5Header = Nf5Header {},
     records_bytes: []const u8 = "",
@@ -121,6 +126,7 @@ pub struct Nf5Packet {
 // ---------------------------------------------------------------------------
 
 /// Decoded 20-byte RFC 3954 NetFlow v9 header.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Nf9Header {
     version: u16 = NETFLOW_V9,
     count: u16 = 0,
@@ -131,12 +137,14 @@ pub struct Nf9Header {
 }
 
 /// Decoded NetFlow v9 Template Field Specifier (`2B type + 2B length`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Nf9FieldSpec {
     field_type: u16 = 0,
     field_len: u16 = 0,
 }
 
 /// Zero-allocation iterator over `Nf9FieldSpec` entries inside a Template Record.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Nf9FieldSpecIter {
     data: []const u8 = "",
     pos: usize = 0,
@@ -166,6 +174,7 @@ pub struct Nf9FieldSpecIter {
 }
 
 /// Zero-copy decoded NetFlow v9 Template Record.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Nf9TemplateRecord {
     template_id: u16 = 0,
     field_count: u16 = 0,
@@ -177,6 +186,7 @@ pub struct Nf9TemplateRecord {
 }
 
 /// Zero-allocation iterator over Template Records inside a Template FlowSet (`flowset_id == 0`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Nf9TemplateIter {
     data: []const u8 = "",
     pos: usize = 0,
@@ -229,6 +239,7 @@ pub struct Nf9TemplateIter {
 }
 
 /// Zero-copy decoded NetFlow v9 FlowSet (`4B header + body`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Nf9FlowSet {
     flowset_id: u16 = 0,
     length: u16 = 4,
@@ -255,6 +266,7 @@ pub struct Nf9FlowSet {
 }
 
 /// Zero-allocation iterator over FlowSets in a NetFlow v9 packet.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Nf9FlowSetIter {
     data: []const u8 = "",
     pos: usize = 0,
@@ -299,6 +311,7 @@ pub struct Nf9FlowSetIter {
 }
 
 /// Zero-copy decoded NetFlow v9 packet.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Nf9Packet {
     header: Nf9Header = Nf9Header {},
     flowsets_bytes: []const u8 = "",

@@ -1,3 +1,4 @@
+// Source: crates.io/glam (https://github.com/bitshifter/glam-rs)
 // @cap/glam — Zero-heap 3D linear algebra (Vec3, Quat, column-major Mat4)
 // MIT License (clean-room CP implementation, zero external dependencies)
 
@@ -65,6 +66,7 @@ fn cosF64(angle: f64) -> f64 {
     return sinF64(angle + HALF_PI);
 }
 
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct Vec3 {
     pub x: f64,
     pub y: f64,
@@ -131,6 +133,7 @@ pub struct Vec3 {
     }
 }
 
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct Quat {
     pub x: f64,
     pub y: f64,
@@ -186,6 +189,7 @@ pub struct Quat {
     }
 }
 
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct Mat4 {
     pub m: [16]f64,
 

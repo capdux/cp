@@ -1,3 +1,4 @@
+// Source: crates.io/socket2 (https://github.com/rust-lang/socket2)
 // Origin: Pure-CP Stdlib (Zero-Alloc RFC 5531 ONC RPC v2 & RFC 1813 NFSv3 Wire Parser) | Created: 2026-11-22
 
 // ---------------------------------------------------------------------------
@@ -104,6 +105,7 @@ fn pad4(len: usize): usize {
 // ---------------------------------------------------------------------------
 
 /// Zero-copy view of a single ONC RPC TCP Record Marking fragment.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RpcRecordFrag {
     is_last: bool,
     payload: []const u8,
@@ -146,6 +148,7 @@ pub fn encodeRpcRecordMark(is_last: bool, payload_len: usize, out: []u8): usize?
 // ---------------------------------------------------------------------------
 
 /// Zero-copy ONC RPC `opaque_auth` credential or verifier.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RpcAuth {
     flavor: u32,
     body: []const u8,
@@ -187,6 +190,7 @@ fn parseRpcAuthAt(data: []const u8, off: usize): ParsedAuth? {
 }
 
 /// Zero-copy view of a parsed ONC RPC v2 Call message.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RpcCall {
     xid: u32,
     rpcvers: u32,
@@ -199,6 +203,7 @@ pub struct RpcCall {
 }
 
 /// Zero-copy view of a parsed ONC RPC v2 Reply message.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RpcReply {
     xid: u32,
     reply_stat: u32,
@@ -322,6 +327,7 @@ pub fn encodeRpcCallHeader(
 // ---------------------------------------------------------------------------
 
 /// Decoded 84-byte RFC 1813 NFSv3 `fattr3` file attributes structure.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Nfs3Fattr {
     ftype: u32,
     mode: u32,

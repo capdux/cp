@@ -1,3 +1,4 @@
+// Source: crates.io/petgraph (https://github.com/petgraph/petgraph)
 // @cap/petgraph-core — Zero-allocation directed/undirected graph & classic algorithms for CP
 // Clean-room MIT implementation inspired by Rust `petgraph` v0.6 (950M+ downloads).
 // Fixed pool: 64 nodes / 256 weighted edges with BFS, iterative DFS, Kahn topoSort,

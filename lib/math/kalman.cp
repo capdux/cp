@@ -1,3 +1,4 @@
+// Source: crates.io/num (https://github.com/rust-num/num)
 // Origin: Pure-CP Stdlib (Zero-Alloc 1D/2D Joseph-Form Kalman & Alpha-Beta Sensor Fusion Filters) | Created: 2026-11-22
 
 fn isFiniteF64(x: f64): bool {
@@ -5,6 +6,7 @@ fn isFiniteF64(x: f64): bool {
 }
 
 /// Scalar 1D discrete Kalman filter with Joseph-form covariance update.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct Kalman1D {
     x: f64;
     p: f64;
@@ -60,6 +62,7 @@ pub struct Kalman1D {
 }
 
 /// 2D constant-velocity `[position, velocity]` Kalman filter with symmetric 2x2 Joseph covariance update.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct Kalman2D {
     pos: f64;
     vel: f64;
@@ -171,6 +174,7 @@ pub struct Kalman2D {
 }
 
 /// Lightweight constant-gain Alpha-Beta position/velocity tracking filter.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct AlphaBetaFilter {
     pos: f64;
     vel: f64;

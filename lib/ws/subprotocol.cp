@@ -6,6 +6,7 @@ const std = @import("std");
 import { Utf8 } from "cap:string";
 import { ClosePayload } from "./frame";
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SubprotocolList {
     items: [32][]const u8 = undefined,
     len: usize = 0,
@@ -24,6 +25,7 @@ pub struct SubprotocolList {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SubprotocolNegotiator {
     static fn trimOws(s: []const u8): []const u8 {
         return std.mem.trim(u8, s, " \t\r\n");
@@ -103,6 +105,7 @@ pub struct SubprotocolNegotiator {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct WsExtensionParam {
     name: []const u8 = "",
     value: ([]const u8)? = null,
@@ -272,6 +275,7 @@ pub struct WsExtensionHeader {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct WsExtensionList {
     items: [16]WsExtensionHeader = undefined,
     len: usize = 0,
@@ -290,6 +294,7 @@ pub struct WsExtensionList {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct CloseCodeValidator {
     /// Strictly validates RFC 6455 §7.4.1 wire-transmissible WebSocket close status codes.
     /// Rejects 0-999, 1004, 1005, 1006, 1015, 1016-2999, and >= 5000.

@@ -1,3 +1,4 @@
+// Source: crates.io/heck (https://github.com/withoutboats/heck)
 // packages/@cap/heck-case/src/index.cp
 // Zero-allocation Rust `heck` v0.5 compatible case conversion engine for CP.
 // Clean-room MIT implementation.

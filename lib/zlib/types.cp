@@ -3,6 +3,7 @@
 import { DeflateError } from "cap:deflate";
 
 /// Compression container format for `compress` and `decompress`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum ZlibFormat {
     RawDeflate,
     Zlib,
@@ -11,6 +12,7 @@ pub enum ZlibFormat {
 }
 
 /// Compression level presets (RFC 1950 / RFC 1951).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum ZlibLevel {
     None,
     Fast,
@@ -19,6 +21,7 @@ pub enum ZlibLevel {
 }
 
 /// Unified options for compression and decompression.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ZlibOptions {
     level: ZlibLevel = ZlibLevel.Default,
     /// Maximum allowed decompressed output size in bytes (default: 64 MiB anti-bomb guard).

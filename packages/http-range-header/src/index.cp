@@ -24,18 +24,21 @@ fn hrhBuildDigitLut(): [256]u8 {
 
 const HRH_DIGIT_LUT: [256]u8 = hrhBuildDigitLut();
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum RangePosition {
     StartAndEnd,
     StartOnly,
     Suffix,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SyntacticByteRange {
     kind: RangePosition,
     start: u64,
     end: u64,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ValidatedByteRange {
     start: u64,
     end: u64,

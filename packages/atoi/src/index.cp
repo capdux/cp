@@ -1,12 +1,14 @@
 // @cap/atoi — Zero-heap overflow-checked integer parsing directly from byte slices
 // Matching crates.io Top 550 atoi (262M+ downloads). Clean-room MIT in pure CP.
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ParseU64Result {
     pub value: u64,
     pub used: usize,
     pub ok: bool,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ParseI64Result {
     pub value: i64,
     pub used: usize,

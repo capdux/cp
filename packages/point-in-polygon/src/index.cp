@@ -1,9 +1,11 @@
+// Source: crates.io/geo-types (https://github.com/georust/geo)
 // @cap/polygon2d — Zero-heap 2D polygon geometry algorithms in pure CP
 // MIT License — Clean-room implementation with zero external dependencies
 
 const EPS_EDGE: f64 = 0.000000001;
 const EPS_AREA: f64 = 0.000000000001;
 
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct Pt2 {
     pub x: f64,
     pub y: f64,

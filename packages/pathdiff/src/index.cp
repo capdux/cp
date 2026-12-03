@@ -1,3 +1,4 @@
+// Source: crates.io/pathdiff (https://github.com/Manishearth/pathdiff)
 // pathdiff — Zero-heap relative path computation in pure CP
 // Clean-room MIT/Apache-2.0 parity with Rust `pathdiff` crate.
 // Accelerated with 16-lane @Vector(16, u8) SIMD separator scanning, comptime 256-entry LUTs, @memcpy, and undefined stack buffers.

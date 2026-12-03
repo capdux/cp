@@ -2,12 +2,14 @@
 // lib/mem/rc.cp
 // Deterministic Reference Counting & Weak Control Block (absorbed from bun/src/ptr/raw_ref_count.cp, ref_count.cp, weak_ptr.cp)
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum DecrementResult {
     KeepAlive,
     ShouldDestroy,
 }
 
 // Single-threaded deterministic reference counter
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RefCounter {
     raw_value: u32 = 1;
 
@@ -81,6 +83,7 @@ pub struct AtomicRefCounter {
 }
 
 // Weak reference control block (Absorbed from bun/src/ptr/weak_ptr.cp)
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct WeakControlBlock {
     strong_count: u32 = 1;
     weak_count: u32 = 0;

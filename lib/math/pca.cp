@@ -1,3 +1,4 @@
+// Source: crates.io/num (https://github.com/rust-num/num)
 // Origin: Pure-CP Stdlib (Zero-Alloc Classic Jacobi Symmetric Eigensolver & Principal Component Analysis PCA) | Created: 2026-11-22
 
 import std from "std";
@@ -248,6 +249,7 @@ pub fn jacobiEigenSymmetric(
 }
 
 /// Summary metrics returned by `pcaFit`.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct PcaFitResult {
     converged: bool;
     totalVariance: f64;

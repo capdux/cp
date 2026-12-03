@@ -1,3 +1,4 @@
+// Source: crates.io/rust_decimal (https://github.com/paupino/rust-decimal)
 // @cap/decimal-fixed — Zero-heap high-precision financial decimal arithmetic in pure CP
 // MIT License — Clean-room implementation (value = mantissa * 10^(-scale), scale in 0..12)
 
@@ -31,6 +32,7 @@ fn pow10F64(s: u8): f64 {
     return POW10[clampScale(s) as usize] as f64;
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ParseDecResult {
     pub value: Decimal,
     pub valid: bool,

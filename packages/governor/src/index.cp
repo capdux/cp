@@ -1,8 +1,10 @@
+// Source: crates.io/governor (https://github.com/boinkor-net/governor)
 // packages/@cap/rate-header/src/index.cp
 // Zero-allocation IETF HTTP RateLimit headers parser, formatter, and delay calculator.
 // MIT clean-room pure CP implementation.
 
 /// Parsed IETF `RateLimit-Policy` quota entry (e.g. `100;w=60;burst=20`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RateLimitPolicy {
     pub quota: u64,
     pub window_secs: u64,
@@ -12,6 +14,7 @@ pub struct RateLimitPolicy {
 }
 
 /// Parsed IETF structured `RateLimit` state (e.g. `limit=100, remaining=42, reset=15`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RateLimitState {
     pub limit: u64,
     pub remaining: u64,

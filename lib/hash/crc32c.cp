@@ -1,3 +1,4 @@
+// Source: crates.io/phf (https://github.com/rust-phf/rust-phf)
 // @cap/crc32c — Zero-allocation CRC32C (Castagnoli 0x82F63B78) Checksum, Streaming Hasher,
 // GF(2) Parallel Combine, and LevelDB/RocksDB/TFRecord Mask/Unmask.
 // Clean-room pure-CP implementation of the public RFC 3720 / Castagnoli CRC32C specification (MIT License).
@@ -133,6 +134,7 @@ pub fn crc32cCombine(crc1_in: u32, crc2: u32, len2_in: u64): u32 {
 }
 
 /// Streaming CRC32C hasher with precomputed 256-entry table (zero heap allocation).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Crc32cHasher {
     state: u32 = 0xFFFFFFFF,
     total_len: u64 = 0,

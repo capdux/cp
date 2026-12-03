@@ -148,6 +148,7 @@ pub fn overlapBatchSimd(
 }
 
 /// 2D Axis-Aligned Bounding Box (AABB) with double-precision coordinates.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct Rect {
     pub min_x: f64;
     pub min_y: f64;

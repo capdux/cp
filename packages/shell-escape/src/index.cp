@@ -1,3 +1,4 @@
+// Source: crates.io/shell-escape (https://github.com/sfackler/shell-escape)
 // @cap/shell-escape — Zero-allocation POSIX sh & Windows CommandLineToArgvW Argument Escaper
 // Clean-room MIT implementation in pure CP.
 // Accelerated with comptime 256-entry LUTs, 16-lane @Vector(16, u8) SIMD scanning, and @memcpy.

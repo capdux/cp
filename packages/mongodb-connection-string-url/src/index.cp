@@ -1,3 +1,4 @@
+// Source: crates.io/mongodb (https://github.com/mongodb/mongo-rust-driver)
 // packages/@cap/mongo-uri/src/index.cp
 // Zero-allocation MongoDB connection string (mongodb:// & mongodb+srv://) parser & formatter.
 // MIT clean-room pure CP implementation.
@@ -6,12 +7,14 @@ import { eqIgnoreCase, findByte, rfindByte } from "cap:ascii";
 import { writeStr, writeU64, parseU16 } from "cap:fmt";
 
 /// A single MongoDB seedlist host and port (`port = 27017` by default for standard URIs, `0` for SRV).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct MongoHost {
     pub host: string,
     pub port: u16,
 }
 
 /// Zero-copy parsed MongoDB connection string configuration (up to 8 replica-set hosts).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct MongoUri {
     pub is_srv: bool,
     pub username: string,

@@ -58,6 +58,7 @@ fn nitrAdvanceSigned(state: i64, step: i64, n: usize): i64 {
 }
 
 /// Half-open stepped iterator over `[start, stop)` with non-zero signed step.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RangeStep {
     pub state: i64,
     pub stop: i64,
@@ -118,6 +119,7 @@ pub struct RangeStep {
 }
 
 /// Closed stepped iterator over `[start, stop]` with non-zero signed step and overflow protection.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RangeStepInclusive {
     pub state: i64,
     pub stop: i64,
@@ -168,6 +170,7 @@ pub struct RangeStepInclusive {
 }
 
 /// Half-open stepped iterator over unsigned `[start, stop)` with positive `u64` step.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RangeStepU64 {
     pub state: u64,
     pub stop: u64,

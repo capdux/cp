@@ -14,11 +14,13 @@ pub fn isListItemMark(c: u8): bool {
     return c == '-' || c == '+' || c == '*' || c == '.' || c == ')';
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct AutolinkSpan {
     beg: usize = 0,
     end: usize = 0,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ScanUrlResult {
     end: usize = 0,
     ok: bool = false,

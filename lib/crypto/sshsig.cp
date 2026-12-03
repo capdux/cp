@@ -16,6 +16,7 @@ pub const SSHSIG_ARMOR_BEGIN: []const u8 = "-----BEGIN SSH SIGNATURE-----";
 pub const SSHSIG_ARMOR_END: []const u8 = "-----END SSH SIGNATURE-----";
 
 /// Zero-copy decoded OpenSSH `SSHSIG` v1 signature blob.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SshsigBlob {
     version: u32 = 0,
     publickey_blob: []const u8 = "",

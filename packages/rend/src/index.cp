@@ -106,6 +106,7 @@ fn rndUnpackU64Le(b: [8]u8): u64 {
         | (u64(b[7]) << 56);
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct U16Be {
     bytes: [2]u8,
 
@@ -127,6 +128,7 @@ pub struct U16Be {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct U16Le {
     bytes: [2]u8,
 
@@ -148,6 +150,7 @@ pub struct U16Le {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct U32Be {
     bytes: [4]u8,
 
@@ -169,6 +172,7 @@ pub struct U32Be {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct U32Le {
     bytes: [4]u8,
 
@@ -190,6 +194,7 @@ pub struct U32Le {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct I32Be {
     bytes: [4]u8,
 
@@ -213,6 +218,7 @@ pub struct I32Be {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct I32Le {
     bytes: [4]u8,
 
@@ -236,6 +242,7 @@ pub struct I32Le {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct U64Be {
     bytes: [8]u8,
 
@@ -257,6 +264,7 @@ pub struct U64Be {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct U64Le {
     bytes: [8]u8,
 
@@ -278,6 +286,7 @@ pub struct U64Le {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct I64Be {
     bytes: [8]u8,
 
@@ -301,6 +310,7 @@ pub struct I64Be {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct I64Le {
     bytes: [8]u8,
 

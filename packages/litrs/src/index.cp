@@ -1,6 +1,7 @@
 // @cap/litrs — Zero-allocation Rust literal lexer, validator & string unescaper
 // Clean-room parity with crates.io:litrs (MIT OR Apache-2.0)
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum LiteralKind: u8 {
     Invalid = 0,
     Bool = 1,
@@ -12,6 +13,7 @@ pub enum LiteralKind: u8 {
     ByteString = 7,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ParsedLiteral {
     kind: LiteralKind,
     raw: string,

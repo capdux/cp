@@ -1,6 +1,7 @@
 // Origin: Pure-CP Stdlib (Zero-Alloc Hamming(7,4), SECDED(8,4) & SECDED(72,64) ECC Codec) | Created: 2026-11-22
 
 /// Decoding status for SECDED (Single Error Correction, Double Error Detection) codes.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum EccStatus: u8 {
     ok = 0,
     corrected = 1,
@@ -8,6 +9,7 @@ pub enum EccStatus: u8 {
 }
 
 /// Result of decoding a 7-bit Hamming(7,4) codeword.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Hamming4Decode {
     /// Decoded 4-bit nibble in the lower 4 bits (0..15).
     data: u8,
@@ -18,6 +20,7 @@ pub struct Hamming4Decode {
 }
 
 /// Result of decoding an 8-bit extended SECDED Hamming(8,4) codeword.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Secded4Decode {
     /// Decoded 4-bit nibble in the lower 4 bits (0..15).
     data: u8,
@@ -28,6 +31,7 @@ pub struct Secded4Decode {
 }
 
 /// Result of decoding a 72-bit server DRAM ECC SECDED Hamming(72,64) codeword.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Secded64Decode {
     /// Decoded (and single-bit corrected) 64-bit data word.
     data: u64,

@@ -2,6 +2,7 @@
 // Pure-CP zero-allocation static-slice non-blocking pipe writer state machine with partial-write advancement and source detach lifecycle.
 
 /// Lifecycle state of a `StaticPipeWriter`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum StaticPipeState: u8 {
     Idle = 0,
     Writing = 1,
@@ -24,6 +25,7 @@ pub err StaticPipeWriterError {
 }
 
 /// Step result returned by `start()` and `onWrite()`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct StaticPipeStep {
     bytes_advanced: usize = 0,
     remaining_bytes: usize = 0,

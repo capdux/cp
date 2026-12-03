@@ -1,3 +1,4 @@
+// Source: crates.io/num (https://github.com/rust-num/num)
 // Origin: Pure-CP Stdlib (Zero-Alloc Derivative-Free Optimization: Nelder-Mead Simplex, Golden Section 1D Minimization & Brent 1D Root-Finding) | Created: 2026-11-22
 
 /// Objective function type for multi-dimensional Nelder-Mead minimization.
@@ -7,6 +8,7 @@ pub type ObjectiveFn = fn([]const f64): f64;
 pub type ScalarFn = fn(f64): f64;
 
 /// Hyperparameters and stopping criteria for `nelderMead`.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct NelderConfig {
     alpha: f64,
     gamma: f64,
@@ -44,6 +46,7 @@ pub struct NelderWorkspace {
 }
 
 /// Summary returned by `nelderMead`.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct NelderResult {
     converged: bool,
     best_value: f64,
@@ -52,6 +55,7 @@ pub struct NelderResult {
 }
 
 /// Summary returned by `goldenSectionMin`.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct Minimize1DResult {
     x: f64,
     fval: f64,
@@ -60,6 +64,7 @@ pub struct Minimize1DResult {
 }
 
 /// Summary returned by `brentRoot`.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct Root1DResult {
     root: f64,
     fval: f64,

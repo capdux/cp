@@ -1,3 +1,4 @@
+// Source: crates.io/redis (https://github.com/redis-rs/redis-rs)
 // packages/@cap/redis-url/src/index.cp
 // Zero-allocation Redis / Valkey connection URL parser & redacting formatter.
 // MIT clean-room pure CP implementation.
@@ -7,6 +8,7 @@ import { parseU16, writeStr, writeU64 } from "cap:fmt";
 
 /// Zero-copy parsed Redis / Valkey connection configuration.
 /// Defaults: `port = 6379`, `db = 0`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RedisConfig {
     pub tls: bool,
     pub is_unix: bool,

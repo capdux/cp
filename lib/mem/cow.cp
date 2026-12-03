@@ -90,6 +90,7 @@ pub struct CowBytes {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct CowSlice {
     inner: CowBytes = CowBytes {};
 

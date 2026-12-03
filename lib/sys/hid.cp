@@ -1,3 +1,4 @@
+// Source: crates.io/signal-hook (https://github.com/vorner/signal-hook)
 // Origin: Pure-CP Stdlib (Zero-Alloc USB HID 1.11 Report Descriptor Parser & Summarizer) | Created: 2026-11-22
 
 // HID Item Types & Long Item Prefix (USB HID 1.11 §6.2.2)
@@ -50,6 +51,7 @@ pub const FLAG_VARIABLE: u32 = 0x02;
 pub const FLAG_RELATIVE: u32 = 0x04;
 
 /// Decoded USB HID 1.11 Short or Long Report Descriptor item.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct HidItem {
     is_long: bool,
     item_type: u8,
@@ -114,6 +116,7 @@ pub struct HidItem {
 }
 
 /// Zero-copy streaming iterator over USB HID 1.11 Short and Long Report Descriptor items.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct HidItemIter {
     desc: []const u8,
     pos: usize,
@@ -182,6 +185,7 @@ pub struct HidItemIter {
 }
 
 /// Summary of report bit layouts and collection nesting extracted from a HID Report Descriptor.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct HidReportSummary {
     input_bits: u32,
     output_bits: u32,

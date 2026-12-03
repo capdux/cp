@@ -1,3 +1,4 @@
+// Source: crates.io/sonyflake (https://github.com/sony/sonyflake)
 // @cap/snowflake — Zero-heap 64-bit Twitter / Discord Snowflake distributed ID engine
 // MIT License (clean-room CP implementation)
 
@@ -6,6 +7,7 @@ pub const DISCORD_EPOCH_MS: u64 = 1420070400000;
 
 const MAX_DELTA_MS: u64 = 2199023255551; // (1 << 41) - 1
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SnowflakeParts {
     pub timestamp_ms: u64,
     pub datacenter_id: u8,
@@ -13,6 +15,7 @@ pub struct SnowflakeParts {
     pub sequence: u16,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SnowflakeGenerator {
     pub epoch_ms: u64,
     pub datacenter_id: u8,

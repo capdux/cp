@@ -1,3 +1,4 @@
+// Source: crates.io/unicode-segmentation (https://github.com/unicode-rs/unicode-segmentation)
 // packages/@cap/unicode-segmentation/src/index.cp
 // Zero-allocation UAX #29 Unicode Extended Grapheme Cluster & Word Boundary Segmentation.
 // Clean-room MIT implementation inspired by Rust `unicode-segmentation`.
@@ -7,6 +8,7 @@
 // ---------------------------------------------------------------------------
 
 /// Byte-offset span `[start, end)` within the source UTF-8 string.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct GraphemeSpan {
     pub start: usize,
     pub end: usize,
@@ -295,6 +297,7 @@ fn usegNextGraphemeEnd(src: string, start: usize): usize {
 // ---------------------------------------------------------------------------
 
 /// Zero-allocation iterator over UAX #29 extended grapheme clusters.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct GraphemeIter {
     pub src: string,
     pub pos: usize,
@@ -488,6 +491,7 @@ fn usegIsWordSpan(src: string, start: usize, end: usize): bool {
 }
 
 /// Zero-allocation UAX #29 word boundary iterator.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct WordIter {
     pub src: string,
     pub pos: usize,

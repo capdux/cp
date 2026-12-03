@@ -5,6 +5,7 @@
 const std = @import("std");
 import { MdTableAlign } from "./table";
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct MarkdownOptions {
     gfm: bool = true,
     tables: bool = true,
@@ -44,6 +45,7 @@ pub struct MarkdownOptions {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum MdBlockKind: u8 {
     Document = 0,
     Heading = 1,
@@ -63,6 +65,7 @@ pub enum MdBlockKind: u8 {
     HtmlBlock = 15,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct MdLinkDef {
     label: []const u8 = "",
     url: []const u8 = "",

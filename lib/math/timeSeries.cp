@@ -1,3 +1,4 @@
+// Source: crates.io/num (https://github.com/rust-num/num)
 // Origin: Pure-CP Stdlib (Unbounded Zero-Heap Time-Series Filtering, Holt-Winters, Kalman N-D, SIMD ACF/PACF & Anomaly Detection) | Created: 2026-11-23
 // 100% pure CP, zero dynamic heap allocation, caller-slice-driven time-series analysis & forecasting engine:
 //   - Rolling Welford statistics (`rollingMeanF64`, `rollingStdF64`), EWMA (`ewmaSmoothF64`),
@@ -47,12 +48,14 @@ fn isFiniteF64(x: f64): bool {
 }
 
 /// Seasonal model kind for Holt-Winters triple exponential smoothing.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum TsSeasonalMode {
     additive,
     multiplicative,
 }
 
 /// Direction tag emitted by anomaly detectors.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum AnomalyFlag {
     normal,
     high,
@@ -136,6 +139,7 @@ pub fn ewmaSmoothF64(data: []const f64, alpha: f64, out: *[]f64): void ! TimeSer
 }
 
 /// Fitted Holt-Winters level/trend state & diagnostics.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct TsHoltWintersState {
     level: f64 = 0.0;
     trend: f64 = 0.0;
@@ -143,6 +147,7 @@ pub struct TsHoltWintersState {
 }
 
 /// Configuration for `tsHoltWintersForecast`.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct TsHoltWintersParams {
     alpha: f64 = 0.3;
     beta: f64 = 0.1;
@@ -487,6 +492,7 @@ pub fn computeAcfF64(data: []const f64, max_lag: usize, out_acf: *[]f64): void !
 }
 
 /// Summary returned by `levinsonDurbinAr`.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct ArModelFit {
     order: usize = 0;
     mean: f64 = 0.0;
@@ -579,6 +585,7 @@ pub fn forecastArModel(
 // ============================================================================
 
 /// 2-state constant-velocity linear Kalman filter (`[position, velocity]`) with Joseph-form update.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct Kalman1dFilter {
     pos: f64 = 0.0;
     vel: f64 = 0.0;
@@ -668,6 +675,7 @@ pub struct Kalman1dFilter {
 }
 
 /// Diagnostics returned by `KalmanFilterN.update`.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct KalmanUpdateInfo {
     mahalanobis_sq: f64 = 0.0;
     gated_rejected: bool = false;
@@ -968,6 +976,7 @@ pub fn detectAnomaliesMad(
 }
 
 /// Online changepoint alarm state emitted by `CusumChangeDetector.update`.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct CusumChangeResult {
     triggered: bool = false;
     direction: AnomalyFlag = AnomalyFlag.normal;
@@ -977,6 +986,7 @@ pub struct CusumChangeResult {
 }
 
 /// Two-sided online Page-Hinkley / CUSUM mean-shift changepoint detector.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct CusumChangeDetector {
     target_mean: f64 = 0.0;
     drift_k: f64 = 0.5;
@@ -1051,6 +1061,7 @@ pub struct CusumChangeDetector {
 }
 
 /// Comprehensive forecast accuracy metrics returned by `evalForecastMetrics`.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct TsForecastMetrics {
     mae: f64 = 0.0;
     rmse: f64 = 0.0;

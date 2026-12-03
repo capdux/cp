@@ -28,11 +28,13 @@ pub err XmlError {
     OutOfMemory,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct XmlAttr {
     name: []const u8 = "",
     value: []const u8 = "",
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum XmlNodeKind {
     Element,
     Text,

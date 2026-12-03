@@ -1,3 +1,4 @@
+// Source: crates.io/bvh (https://github.com/svenstaro/bvh)
 // @cap/bvh — Zero-allocation Static 3D AABB Bounding Volume Hierarchy (BVH)
 // Clean-room MIT implementation in pure CP.
 // Supports longest-axis median-split BVH construction (up to 128 items / 256 nodes),
@@ -20,6 +21,7 @@ fn maxF64(a: f64, b: f64) -> f64 {
     return b;
 }
 
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct Aabb {
     pub min_x: f64,
     pub min_y: f64,
@@ -150,11 +152,13 @@ pub struct Aabb {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BvhItem {
     pub bounds: Aabb,
     pub id: u32,
 }
 
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct RayHit {
     pub id: u32,
     pub t: f64,

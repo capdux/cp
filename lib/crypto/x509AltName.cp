@@ -5,6 +5,7 @@
 pub const X509_ALT_NAME_MAX_ENTRIES: usize = 32;
 
 /// RFC 5280 / OpenSSL Subject Alternative Name entry kind.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum X509AltNameKind: u8 {
     Dns = 0,
     Ip = 1,

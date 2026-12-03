@@ -1052,3 +1052,8 @@ git status --porcelain cpc_dev/src
 1. **多模块大包新增模块必须走带 `fn main()!` 的 `cap run` 端到端实跑校验（杜绝 Zig 惰性求值假绿）**：在全量吸收 `vendor/parley` 7-crate（+12 新模块、+21k 行）期间，单靠 `cpc brief` / `zig ast-check` 或未触发实际执行的 `describe` 包装会遗漏方法体内的 Zig 惰性求值错误（如非指针接收者 `_.*`、固定数组 `[N]T` vs `cp_array_lit` 切片、运行时 `if` 的 `comptime_int`）。**规则**：大包验收必须包含至少 1 份带 `fn main()!` 且真实实例化并调用每个新增模块核心 API 的 `cap run` 端到端测试。
 2. **修改 `cpc` 编译器后重跑同一复现文件前务必清理 `.cap/run-mod/<target>` 缓存**：在修复 `cpc` 派生宏（`782`/`787`/`788`/`789`）期间，`cap run` 模块化缓存按 `.cp` 源码哈希命中而未感知 `cpc` 二进制更新，导致首次重跑复用旧 `.zig` 产物浪费 1 轮往返。**规则**：每次 `sync_cpc.sh` 后复测既有复现文件时，前置 `rm -rf .cap/run-mod/<target>` 强制重新转译。
 3. **编译器派生/生成代码双铁律（卫生前缀 + Zig 0.17 SOA `@typeInfo`）**：① 凡由 `cpc` 派生宏生成的内部形参与临时变量一律采用 `__cp_*` 卫生前缀（如 `__cp_other`），杜绝与用户容器字段/方法名（如 `fn other()`）遮蔽冲突；② 凡在 `runtime_emit.rs` 编写泛型反射辅助函数，一律使用 Zig 0.17 SOA `@typeInfo`（`field_names`/`field_types`/`field_attrs`/`defaultValue(T)`），严禁使用已废弃的 `std.meta.fields` 或旧版 `.fields`。
+
+
+### 6.36 第 35 轮 3 小时效率与 Token 审计固化（2026-12-04 08:23）
+1. **代码生成静态元素类型探测统一采用 `std.mem.zeroes(std.meta.Elem(@TypeOf(sl)))`**：在落地零开销迭代器链融合（`797` `iter_chain.rs`）中发现：对空切片在 `@TypeOf` 内索引 `sl[0]` 会触发 Zig 越界报错，对固定数组 `[N]T` 取 `.pointer.child` 得到的是 `[N]T` 而非 `T`，且 `undefined` 参与 `.map()` 算术会触发非法行为检查。**规则**：凡在 `cpc` 代码生成中需要静态探测任意切片/数组的元素类型及链式变换结果类型，一律采用 `std.mem.zeroes(std.meta.Elem(@TypeOf(sl)))`，一次兼容空切片、`[]const T`、`[N]T` 与 `ArrayListUnmanaged.items`。
+2. **多路并行子智能体新增 `@cfg` 特性开关默认声明为私有 `const`**：6 路并行升级 `packages/parley/src/` 24 文件时，多个子文件同时声明 `pub const FEATURE_STD` / `pub const FEATURE_SYSTEM` 引发 `index.cp` 顶层 `export *` 碰撞。**规则**：各子模块内的 `@cfg` 特性开关一律声明为模块私有 `const FEATURE_*`（不加 `pub`），如需对外暴露仅在包根 `index.cp` 统一导出一次。

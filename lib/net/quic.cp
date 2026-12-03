@@ -102,6 +102,7 @@ pub fn decodeVarint(bytes: []const u8): VarintDecoded ! QuicError {
 }
 
 /// RFC 9000 §17.2 Long Header packet types.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum LongPacketType: u2 {
     Initial = 0,
     ZeroRtt = 1,

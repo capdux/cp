@@ -27,6 +27,7 @@ pub type BidiSendTransportFn = fn (ctx: usize, payload: []const u8): bool;
 pub type BidiEventCallback = fn (ctx: usize, ev: BidiEvent): void;
 pub type BidiPipeEmitterFn = fn (ctx: usize, ev: BidiEvent): void;
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum BidiConnectionState {
     Disconnected,
     Connecting,
@@ -34,6 +35,7 @@ pub enum BidiConnectionState {
     Closed,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BidiPendingCall {
     id: i64 = 0,
     method: []const u8 = "",
@@ -45,6 +47,7 @@ pub struct BidiPendingCall {
     stacktrace: []const u8 = "",
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BidiEventListener {
     method_filter: []const u8 = "",
     callback: BidiEventCallback = undefined,
@@ -53,6 +56,7 @@ pub struct BidiEventListener {
     active: bool = true,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BidiPipeTarget {
     callback: BidiPipeEmitterFn = undefined,
     ctx: usize = 0,

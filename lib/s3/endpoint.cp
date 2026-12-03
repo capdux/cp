@@ -143,6 +143,7 @@ fn isIpv4OrLocalhost(host: []const u8): bool {
 }
 
 /// S3 兼容云存储服务商类别（对齐 `/data/dev/bun/docs/runtime/s3.mdx`）
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum S3EndpointProvider: u8 {
     AwsS3 = 0,
     CloudflareR2 = 1,

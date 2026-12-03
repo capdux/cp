@@ -1,3 +1,4 @@
+// Source: crates.io/libm (https://github.com/rust-lang/libm)
 // @cap/libm — Pure CP zero-allocation IEEE 754 f64 math library
 // Parity with Rust `libm` / C `<math.h>`, zero external dependencies.
 

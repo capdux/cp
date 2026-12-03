@@ -1,3 +1,4 @@
+// Source: crates.io/indenter (https://github.com/yaahc/indenter)
 // @cap/redent — Zero-allocation strip-and-reindent multiline string utility for CP
 // Clean-room MIT implementation with parity to npm `redent`.
 // Composes `@cap/strip-indent` and `@cap/indent-string` with zero duplication.

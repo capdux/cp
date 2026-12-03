@@ -5,6 +5,7 @@ pub const UU_DEFAULT_MODE: u16 = 0o644;
 pub const XX_ALPHABET: []const u8 = "+-0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
 
 /// Parsed `begin <octal_mode> <filename>` header.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct UuHeader {
     mode: u16,
     filename: []const u8,
@@ -12,6 +13,7 @@ pub struct UuHeader {
 }
 
 /// Result of decoding a full `uuencode` or `xxencode` payload.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct UuDecoded {
     mode: u16,
     filename: []const u8,

@@ -10,27 +10,32 @@
 
 const LITEMAP_CAP: usize = 64;
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SearchResult {
     pub found: bool,
     pub index: usize,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct StrEntry {
     pub key: string,
     pub value: string,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct StrInsertResult {
     pub ok: bool,
     pub replaced: bool,
     pub prev: string,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct U64Entry {
     pub key: u64,
     pub value: i64,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct U64InsertResult {
     pub ok: bool,
     pub replaced: bool,
@@ -59,6 +64,7 @@ fn cmpStr(a: string, b: string) -> i8 {
 }
 
 /// Fixed-capacity (64) sorted flat-array map from `string` to `string` with O(log N) binary search.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct LiteMapStr {
     pub entries: [LITEMAP_CAP]StrEntry,
     pub count: usize,
@@ -163,6 +169,7 @@ pub struct LiteMapStr {
 }
 
 /// Fixed-capacity (64) sorted flat-array map from `u64` to `i64` with O(log N) binary search.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct LiteMapU64 {
     pub entries: [LITEMAP_CAP]U64Entry,
     pub count: usize,

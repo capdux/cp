@@ -1,6 +1,8 @@
+// Source: crates.io/kalman-filters (https://github.com/cp-lang/cp)
 // @cap/kalman — Zero-allocation 1D scalar & 2D constant-velocity Kalman filters for CP
 // Clean-room MIT implementation inspired by Rust `kalman-filters` and `kfilter`.
 
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct Kalman1D {
     pub x: f64,
     pub p: f64,
@@ -60,6 +62,7 @@ pub struct Kalman1D {
     }
 }
 
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct Kalman2D {
     pub pos: f64,
     pub vel: f64,

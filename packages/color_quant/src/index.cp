@@ -2,6 +2,7 @@
 // Parity with image-rs crates.io:color_quant (MIT)
 
 /// 24-bit RGB pixel color.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Rgb8 {
     r: u8;
     g: u8;
@@ -9,6 +10,7 @@ pub struct Rgb8 {
 }
 
 /// Fixed-capacity 256-entry RGB color palette with nearest-color lookup.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ColorPalette {
     colors: [256]Rgb8;
     len: usize;

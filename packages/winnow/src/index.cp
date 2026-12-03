@@ -1,3 +1,4 @@
+// Source: crates.io/winnow (https://github.com/winnow-rs/winnow)
 // packages/@cap/nom-bytes/src/index.cp
 // Zero-allocation byte-level zero-copy parser combinators (winnow / nom parity).
 // MIT clean-room pure CP implementation.
@@ -6,6 +7,7 @@ import { strEq, eqIgnoreCase, isDigit, isAlpha, isAlnum, isHexDigit, findByte } 
 import { indexOfBytes } from "cap:bin";
 
 /// Zero-copy byte cursor over an input string slice.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Cursor {
     pub data: string,
     pub pos: usize,
@@ -54,6 +56,7 @@ pub struct Cursor {
 }
 
 /// Zero-copy span result referencing `cursor.data[start..(start + len)]`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SpanResult {
     pub ok: bool,
     pub start: usize,
@@ -61,12 +64,14 @@ pub struct SpanResult {
 }
 
 /// Parsed signed 64-bit integer result.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct IntResult {
     pub ok: bool,
     pub value: i64,
 }
 
 /// Parsed unsigned 64-bit integer result.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct UintResult {
     pub ok: bool,
     pub value: u64,

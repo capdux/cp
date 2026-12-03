@@ -1,3 +1,4 @@
+// Source: crates.io/huffman-compress (https://github.com/sozu-proxy/huffman-compress)
 // @cap/huffman — Zero-allocation RFC 1951 Canonical Huffman codec for CP
 // Clean-room MIT implementation inspired by Rust `huffman-compress` and RFC 1951 Section 3.2.2.
 //

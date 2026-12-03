@@ -31,12 +31,14 @@ pub const CERT_PIN_B64_LEN: usize = 44;
 pub const CERT_PIN_DIRECTIVE_LEN: usize = 57;
 
 /// Enforcement mode for a host pinning policy.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum CertPinMode {
     enforce,
     report_only,
 }
 
 /// Outcome of policy / pin mutation operations.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum CertPinOpStatus {
     ok,
     invalid_host,
@@ -49,6 +51,7 @@ pub enum CertPinOpStatus {
 }
 
 /// Verification verdict returned by `CertPinStore.verifyChain`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum CertPinVerifyStatus {
     matched,
     no_pin_policy,
@@ -59,6 +62,7 @@ pub enum CertPinVerifyStatus {
 }
 
 /// Inline TLS SPKI pinning policy for a single host (and optionally its subdomains).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct CertPinPolicy {
     active: bool = false;
     host_buf: [CERT_PIN_HOST_MAX_LEN]u8 = [0; CERT_PIN_HOST_MAX_LEN];
@@ -76,6 +80,7 @@ pub struct CertPinPolicy {
 }
 
 /// Detailed verification verdict returned by `CertPinStore.verifyChain`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct CertPinDecision {
     status: CertPinVerifyStatus = CertPinVerifyStatus.no_pin_policy;
     allowed: bool = true;
@@ -87,6 +92,7 @@ pub struct CertPinDecision {
 }
 
 /// Zero-heap global telemetry snapshot for `CertPinStore`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct CertPinStats {
     active_policies: usize = 0;
     policy_capacity: usize = CERT_PIN_MAX_POLICIES;

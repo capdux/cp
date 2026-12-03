@@ -1,3 +1,4 @@
+// Source: crates.io/subtle (https://github.com/dalek-cryptography/subtle)
 // @cap/subtle-ct — Zero-allocation branchless constant-time primitives & zeroize
 // Inspired by RustCrypto `subtle` & `zeroize`
 // MIT License
@@ -5,6 +6,7 @@
 const MASK32: u64 = 0xFFFFFFFF;
 const BIT32: u64 = (1 as u64) << 32;
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Choice {
     pub val: u8,
 

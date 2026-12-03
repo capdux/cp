@@ -12,12 +12,14 @@ pub err ArrayBufferSinkError {
     OutputTooSmall,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ArrayBufferSinkOptions {
     high_water_mark: usize = ARRAY_BUFFER_SINK_DEFAULT_HWM,
     stream: bool = false,
     as_uint8array: bool = false,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SinkFlushResult {
     bytes_flushed: usize = 0,
     is_stream_chunk: bool = false,

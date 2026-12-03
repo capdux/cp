@@ -1,3 +1,4 @@
+// Source: crates.io/html-escape (https://github.com/magiclen/html-escape)
 // @cap/html-escape — Zero-heap HTML entity escaper & unescaper
 // Clean-room MIT implementation for CP (compatible with npm escape-html, he & Rust html-escape).
 // Accelerated with 16-lane @Vector(16, u8) SIMD scanning, comptime 256-entry LUT, and @memcpy.

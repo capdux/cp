@@ -22,12 +22,14 @@ pub const PREFIX_TRIE_NO_NODE: u16 = 0xFFFF;
 // ============================================================================
 
 /// Result of `PrefixTrie.longestPrefixMatch`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct PrefixMatch {
     matched_len: usize = 0;
     value: u64 = 0;
 }
 
 /// Single key-value entry emitted by `PrefixTrie.scanPrefix`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct PrefixScanHit {
     key_buf: [PREFIX_TRIE_MAX_KEY_LEN]u8 = [0; PREFIX_TRIE_MAX_KEY_LEN];
     key_len: usize = 0;
@@ -41,6 +43,7 @@ pub struct PrefixScanHit {
 }
 
 /// Summary report returned by `PrefixTrie.scanPrefix` including truncation stats.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct PrefixScanReport {
     written: usize = 0;
     total_matched: usize = 0;
@@ -48,6 +51,7 @@ pub struct PrefixScanReport {
 }
 
 /// Telemetry snapshot for `PrefixTrie`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct PrefixTrieStats {
     entry_count: usize = 0;
     active_nodes: usize = 0;
@@ -77,6 +81,7 @@ struct PrefixTrieNode {
 // ============================================================================
 
 /// Zero-heap-allocation path-compressed byte prefix trie (Patricia/Radix KV).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct PrefixTrie {
     nodes: [PREFIX_TRIE_MAX_NODES]PrefixTrieNode = [PrefixTrieNode.empty(); PREFIX_TRIE_MAX_NODES];
     byte_pool: [PREFIX_TRIE_BYTE_POOL_SIZE]u8 = [0; PREFIX_TRIE_BYTE_POOL_SIZE];

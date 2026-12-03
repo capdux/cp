@@ -1,3 +1,4 @@
+// Source: crates.io/seahash (https://github.com/ticki/tfs)
 import { readU64LE, writeU64LE } from "cap:bin";
 
 fn seaU64(hi: u32, lo: u32): u64 {

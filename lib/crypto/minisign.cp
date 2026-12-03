@@ -25,6 +25,7 @@ pub const MINISIGN_SIG_BIN_LEN: usize = 74;
 pub const MINISIGN_GLOBAL_SIG_BIN_LEN: usize = 64;
 
 /// Minisign / Signify 公钥结构（零堆分配）
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct MinisignPublicKey {
     untrusted_comment: []const u8,
     key_id: [8]u8,
@@ -44,6 +45,7 @@ pub struct MinisignPublicKey {
 }
 
 /// Minisign 4 行签名（兼容 OpenBSD Signify 2 行签名）结构（零堆分配）
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct MinisignSignature {
     untrusted_comment: []const u8,
     alg: [2]u8,

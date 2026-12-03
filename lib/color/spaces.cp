@@ -196,6 +196,7 @@ pub struct Rgba {
 }
 
 /// HSL cylindrical color representation (`h` in `[0, 360)`, `s` and `l` in `[0.0, 1.0]`).
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct Hsl {
     h: f64 = 0.0;
     s: f64 = 0.0;
@@ -226,6 +227,7 @@ pub struct Hsl {
 }
 
 /// HSV / HSB cylindrical color representation (`h` in `[0, 360)`, `s` and `v` in `[0.0, 1.0]`).
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct Hsv {
     h: f64 = 0.0;
     s: f64 = 0.0;
@@ -256,6 +258,7 @@ pub struct Hsv {
 }
 
 /// Björn Ottosson perceptual OKLab color space (`l` in `[0.0, 1.0]`, opponent axes `a`, `b`).
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct Oklab {
     l: f64 = 0.0;
     a: f64 = 0.0;
@@ -287,6 +290,7 @@ pub struct Oklab {
 }
 
 /// Cylindrical perceptual OKLCH color space (`l` lightness, `c` chroma, `h` hue in `[0, 360)`).
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct Oklch {
     l: f64 = 0.0;
     c: f64 = 0.0;

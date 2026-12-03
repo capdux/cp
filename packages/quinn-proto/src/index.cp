@@ -1,3 +1,4 @@
+// Source: crates.io/quinn-proto, crates.io/quinn (https://github.com/quinn-rs/quinn)
 // @cap/quinn-varint — Pure CP zero-allocation RFC 9000 QUIC VarInt & Long Header parser
 // Parity with Rust `quinn-proto` (RFC 9000 Section 16 & Section 17).
 
@@ -10,12 +11,14 @@ pub const PKT_RETRY: u8 = 3;
 
 pub const QUIC_VERSION_1: u32 = 1;
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct QuicVarint {
     pub val: u64,
     pub bytes_read: usize,
     pub ok: bool,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct QuicLongHeader {
     pub is_long: bool,
     pub packet_type: u8,

@@ -25,6 +25,7 @@ pub const ORSET_MAX_ENTRIES: usize = 64;
 pub const ORSET_KEY_MAX_LEN: usize = 48;
 
 /// Globally unique causal dot `(replica_id, seq)` identifying a single `add` event.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct OrSetDot {
     replica_id: u16 = 0;
     seq: u64 = 0;
@@ -36,6 +37,7 @@ pub struct OrSetDot {
 }
 
 /// Operation status returned by `OrSetCrdt` mutating methods.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum OrSetOpStatus {
     ok,
     capacity_full,
@@ -45,6 +47,7 @@ pub enum OrSetOpStatus {
 }
 
 /// Single active `(key, dot)` entry stored inline inside `OrSetCrdt`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct OrSetEntry {
     active: bool = false;
     key_buf: [ORSET_KEY_MAX_LEN]u8 = [0; ORSET_KEY_MAX_LEN];
@@ -58,6 +61,7 @@ pub struct OrSetEntry {
 }
 
 /// Zero-heap telemetry snapshot for `OrSetCrdt`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct OrSetStats {
     active_dots: usize = 0;
     distinct_elements: usize = 0;
@@ -84,6 +88,7 @@ fn bytesEqual(a: []const u8, b: []const u8): bool {
 
 /// Compact fixed-size causal context tracking the highest observed sequence number
 /// for each replica `0 .. ORSET_MAX_REPLICAS - 1`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct OrSetCausalContext {
     clocks: [ORSET_MAX_REPLICAS]u64 = [0; ORSET_MAX_REPLICAS];
 
@@ -155,6 +160,7 @@ pub struct OrSetCausalContext {
 // ============================================================================
 
 /// Zero-heap-allocation Add-Wins Observed-Remove Set (AWORSet) CRDT.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct OrSetCrdt {
     replica_id: u16 = 0;
     context: OrSetCausalContext = OrSetCausalContext{},
@@ -354,6 +360,7 @@ pub struct OrSetCrdt {
 /// Zero-heap Last-Write-Wins 64-bit CRDT register with total-order tie-breaking
 /// on `(timestamp_ms, replica_id, value)` guaranteeing commutative, associative,
 /// and idempotent `merge`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct LwwRegister64 {
     local_replica_id: u16 = 0;
     replica_id: u16 = 0;

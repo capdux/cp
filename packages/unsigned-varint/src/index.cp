@@ -1,3 +1,4 @@
+// Source: crates.io/unsigned-varint (https://github.com/paritytech/unsigned-varint)
 // @cap/varint — Zero-allocation 3-in-1 varint codec (LEB128, ZigZag, QUIC RFC 9000) for CP
 // Clean-room MIT implementation inspired by Rust `unsigned-varint`, `leb128`, and `integer-encoding`.
 
@@ -6,6 +7,7 @@ const U64_SIGN_BIT: u64 = (1 as u64) << 63;
 
 pub const QUIC_VARINT_MAX: u64 = ((0x3FFFFFFF as u64) << 32) | (0xFFFFFFFF as u64);
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct U64Decode {
     pub ok: bool,
     pub value: u64,
@@ -16,6 +18,7 @@ pub struct U64Decode {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct I64Decode {
     pub ok: bool,
     pub value: i64,

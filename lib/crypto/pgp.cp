@@ -24,6 +24,7 @@ pub const TAG_SEIPD: u8 = 18;
 pub const TAG_MDC: u8 = 19;
 
 /// OpenPGP ASCII Armor 零拷贝结构视图
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct PgpArmorHeader {
     block_type: []const u8,
     headers_slice: []const u8,
@@ -32,6 +33,7 @@ pub struct PgpArmorHeader {
 }
 
 /// OpenPGP 二进制 Packet 帧零拷贝视图
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct PgpPacket {
     tag: u8,
     is_new_format: bool,
@@ -40,6 +42,7 @@ pub struct PgpPacket {
 }
 
 /// OpenPGP v4 公钥包快捷解析结果
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct PgpPublicKeyInfo {
     version: u8,
     creation_time: u32,
@@ -48,6 +51,7 @@ pub struct PgpPublicKeyInfo {
 }
 
 /// OpenPGP v4 签名包快捷解析结果
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct PgpSignatureInfo {
     version: u8,
     sig_type: u8,
@@ -58,6 +62,7 @@ pub struct PgpSignatureInfo {
 }
 
 /// OpenPGP Literal Data（Tag 11）快捷解析结果
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct PgpLiteralData {
     format: u8,
     filename: []const u8,
@@ -66,6 +71,7 @@ pub struct PgpLiteralData {
 }
 
 /// OpenPGP 二进制 Old/New Format Packet 零分配流式迭代器
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct PgpPacketIter {
     data: []const u8,
     pos: usize,

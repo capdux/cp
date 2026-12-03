@@ -1,3 +1,4 @@
+// Source: crates.io/ahash (https://github.com/tkaitchuck/aHash)
 // @cap/ahash — Zero-allocation randomized high-speed hasher with 4-key RandomState & folded-multiply rounds for CP
 // Clean-room MIT implementation inspired by Rust `ahash` (946M downloads).
 // Accelerated with hardware u128 folded-multiply, hardware rotl64 & wrapping arithmetic (+%, *%),
@@ -49,6 +50,7 @@ fn packTail(tail: [8]u8, tail_len: usize) -> u64 {
     return v;
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct AHasher {
     pub buffer: u64,
     pub pad: u64,
@@ -187,6 +189,7 @@ pub struct AHasher {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RandomState {
     pub k0: u64,
     pub k1: u64,

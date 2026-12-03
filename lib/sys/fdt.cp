@@ -1,3 +1,4 @@
+// Source: crates.io/signal-hook (https://github.com/vorner/signal-hook)
 // Origin: Pure-CP Stdlib (Zero-Alloc Devicetree Spec v0.4 Flattened Device Tree / .dtb Parser) | Created: 2026-11-22
 
 // ---------------------------------------------------------------------------
@@ -60,6 +61,7 @@ fn readCStringAt(buf: []const u8, off: usize): ([]const u8)? {
 // ---------------------------------------------------------------------------
 
 /// 40-byte Flattened Device Tree Header (`fdt_header`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct FdtHeader {
     totalsize: u32,
     off_dt_struct: u32,
@@ -73,12 +75,14 @@ pub struct FdtHeader {
 }
 
 /// A single 16-byte entry from the FDT Memory Reservation Block.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct FdtMemRsv {
     address: u64,
     size: u64,
 }
 
 /// Zero-copy iterator over Memory Reservation Block entries until the `(0, 0)` sentinel.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct FdtMemRsvIter {
     bytes: []const u8,
     pos: usize,
@@ -104,6 +108,7 @@ pub struct FdtMemRsvIter {
 }
 
 /// Classification of yielded Structure Block tokens (`FDT_NOP` is skipped automatically).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum FdtTokenKind: u8 {
     begin_node = 1,
     end_node = 2,
@@ -112,6 +117,7 @@ pub enum FdtTokenKind: u8 {
 }
 
 /// Zero-copy token yielded from the FDT Structure Block.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct FdtToken {
     kind: FdtTokenKind,
     depth: u32,
@@ -152,6 +158,7 @@ pub struct FdtToken {
 
 /// Single-pass zero-copy iterator over the FDT Structure Block.
 /// Automatically skips `FDT_NOP`, maintains 4-byte alignment, and tracks nesting `depth`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct FdtTokenIter {
     struct_bytes: []const u8,
     strings_bytes: []const u8,
@@ -289,6 +296,7 @@ pub struct FdtTokenIter {
 }
 
 /// Validated Flattened Device Tree (`.dtb`) blob view.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct FdtBlob {
     raw: []const u8,
     header: FdtHeader,

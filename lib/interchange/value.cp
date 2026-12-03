@@ -5,6 +5,7 @@ const std = @import("std");
 
 pub const INTERCHANGE_MAX_DEPTH: usize = 64;
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum InterchangeFormat {
     Json,
     Jsonc,
@@ -31,6 +32,7 @@ pub err InterchangeError {
     OutOfMemory,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum InterchangeKind {
     Null,
     Bool,
@@ -41,6 +43,7 @@ pub enum InterchangeKind {
     Object,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct InterchangeEntry {
     key: []const u8 = "",
     value: InterchangeValue = .{},

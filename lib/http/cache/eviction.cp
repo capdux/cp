@@ -5,6 +5,7 @@ const std = @import("std");
 import { CacheError, satAddU64, satSubU64 } from "./types.cp";
 
 /// One evictable cache entry descriptor for LRU ordering.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct EvictionCandidate {
     pub index: usize,
     pub last_used_at_unix_ms: u64,

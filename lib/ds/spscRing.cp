@@ -30,6 +30,7 @@ pub fn spscIsValidCapacity(cap: usize): bool {
 }
 
 /// Hysteresis high/low watermark configuration (in permille, `0..=1000`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SpscWatermarkConfig {
     /// Fill level (permille, `1..=1000`) at or above which backpressure activates (`throttled`).
     high_permille: u16 = SPSC_DEFAULT_HIGH_WATERMARK_PERMILLE,
@@ -38,12 +39,14 @@ pub struct SpscWatermarkConfig {
 }
 
 /// Hysteresis backpressure state of the SPSC ring channel.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum SpscBackpressureState {
     normal,
     throttled,
 }
 
 /// Telemetry snapshot for `SpscRingU64`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SpscRingStats {
     capacity: usize = 0,
     len: usize = 0,
@@ -63,6 +66,7 @@ pub struct SpscRingStats {
 // ============================================================================
 
 /// Zero-heap-allocation power-of-two bitmask SPSC ring channel with batch I/O & hysteresis backpressure.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SpscRingU64 {
     slots: [SPSC_MAX_CAPACITY]u64 = [0; SPSC_MAX_CAPACITY],
     cap: usize = 0,

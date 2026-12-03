@@ -1,3 +1,4 @@
+// Source: crates.io/snowflake (https://github.com/capdux/cp)
 // @cap/snowflake-id — Zero-heap 64-bit Snowflake distributed ID generator & decoder.
 // Clean-room MIT implementation (41-bit ms timestamp | 5-bit datacenter | 5-bit worker | 12-bit seq).
 // Reuses `@cap/itoa` for zero-heap decimal ID formatting.
@@ -14,6 +15,7 @@ pub const SF_DATACENTER_SHIFT: u6 = 17;
 pub const SF_WORKER_SHIFT: u6 = 12;
 pub const SF_MAX_TIMESTAMP: u64 = ((1 as u64) << 41) - 1;
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SnowflakeParts {
     pub timestamp_ms: u64,
     pub datacenter_id: u16,
@@ -116,6 +118,7 @@ pub fn isValidSnowflakeString(s: string): bool {
 }
 
 /// Monotonic zero-heap Snowflake ID generator (`SnowflakeGenerator`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SnowflakeGenerator {
     pub epoch_ms: u64,
     pub datacenter_id: u16,

@@ -1,3 +1,4 @@
+// Source: crates.io/socket2 (https://github.com/rust-lang/socket2)
 // Origin: Pure-CP Stdlib (Yamux-Style Zero-Heap Binary Stream Multiplexing Codec & Flow-Control Session) | Created: 2026-11-22
 // Pure CP zero-heap-allocation binary stream multiplexer for high-throughput RPC and cross-node AI Agent comms:
 //   1. 12-byte big-endian wire codec (`MUX_PROTO_VERSION = 0`, `MUX_HEADER_LEN = 12`):
@@ -26,6 +27,7 @@ pub const MUX_GOAWAY_PROTOCOL_ERROR: u32 = 1;
 pub const MUX_GOAWAY_INTERNAL_ERROR: u32 = 2;
 
 /// Multiplexed wire frame type tag.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum MuxFrameType {
     Data,
     WindowUpdate,
@@ -34,6 +36,7 @@ pub enum MuxFrameType {
 }
 
 /// Bitmask flags carried in the 16-bit frame header flags field.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct MuxFlags {
     const NONE: u16 = 0x0000;
     const SYN: u16 = 0x0001;
@@ -56,6 +59,7 @@ pub err MuxCodecError {
 }
 
 /// Parsed 12-byte big-endian multiplexing frame header.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct MuxFrameHeader {
     version: u8 = MUX_PROTO_VERSION;
     frame_type: MuxFrameType = MuxFrameType.Data;
@@ -65,6 +69,7 @@ pub struct MuxFrameHeader {
 }
 
 /// Zero-copy decoded frame view returned by `decodeMuxFrame`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct MuxDecodedFrame {
     header: MuxFrameHeader;
     payload: []const u8;
@@ -242,6 +247,7 @@ pub struct MuxStreamSlot {
 }
 
 /// Telemetry snapshot for `MuxSession`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct MuxSessionStats {
     active_streams: usize = 0;
     max_concurrent_streams: usize = 0;

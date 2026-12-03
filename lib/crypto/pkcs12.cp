@@ -32,6 +32,7 @@ pub const OID_FRIENDLY_NAME: []const u8 = "\x2A\x86\x48\x86\xF7\x0D\x01\x09\x14"
 pub const OID_LOCAL_KEY_ID: []const u8 = "\x2A\x86\x48\x86\xF7\x0D\x01\x09\x15";
 
 /// Recognized RFC 7292 `SafeBag.bagId` classifications.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum Pkcs12BagKind: u8 {
     key_bag = 0,
     shrouded_key_bag = 1,
@@ -43,6 +44,7 @@ pub enum Pkcs12BagKind: u8 {
 
 /// Zero-copy decoded RFC 7292 `MacData` structure.
 /// Per RFC 7292 Section 4, `iterations` defaults to `1` when omitted.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Pkcs12MacData {
     digest_alg_oid: []const u8 = "",
     digest: []const u8 = "",
@@ -52,6 +54,7 @@ pub struct Pkcs12MacData {
 }
 
 /// Zero-copy decoded RFC 7292 `PFX` container (version 3).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Pkcs12Pfx {
     version: u64 = 3,
     auth_safe_type_oid: []const u8 = "",
@@ -65,6 +68,7 @@ pub struct Pkcs12Pfx {
 }
 
 /// Zero-copy decoded `ContentInfo` entry inside `AuthenticatedSafe`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Pkcs12SafeContent {
     content_type_oid: []const u8 = "",
     is_encrypted: bool = false,
@@ -78,6 +82,7 @@ pub struct Pkcs12SafeContent {
 }
 
 /// Zero-copy decoded RFC 7292 `SafeBag` entry with extracted PKCS#9 attributes.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Pkcs12Bag {
     bag_kind: Pkcs12BagKind = Pkcs12BagKind.unknown,
     bag_id_oid: []const u8 = "",
@@ -430,6 +435,7 @@ pub fn isPkcs12Der(der_data: []const u8): bool {
 // ---------------------------------------------------------------------------
 
 /// Zero-allocation iterator over `AuthenticatedSafe ::= SEQUENCE OF ContentInfo`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Pkcs12SafeIter {
     data: []const u8 = "",
     pos: usize = 0,
@@ -541,6 +547,7 @@ pub struct Pkcs12SafeIter {
 }
 
 /// Zero-allocation iterator over plaintext `SafeContents ::= SEQUENCE OF SafeBag`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Pkcs12BagIter {
     data: []const u8 = "",
     pos: usize = 0,

@@ -4,6 +4,7 @@
 import { IDBError } from "./types.cp";
 import { IDBKey } from "./key.cp";
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct IDBKeyRange {
     pub lower: IDBKey? = null,
     pub upper: IDBKey? = null,

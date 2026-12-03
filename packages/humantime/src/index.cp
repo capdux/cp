@@ -11,6 +11,7 @@ pub const NS_PER_MIN: u64 = 60000000000;
 pub const NS_PER_HOUR: u64 = 3600000000000;
 pub const NS_PER_DAY: u64 = 86400000000000;
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct DurationParseResult {
     pub ok: bool,
     pub nanos: u64,

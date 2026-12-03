@@ -12,12 +12,14 @@ pub err ZSetError {
 }
 
 /// Read-only or popped entry representing a (member, score) pair in a SortedSet.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct ZSetEntry {
     member: string = "";
     score: f64 = 0.0;
 }
 
 /// Aggregation strategy for `SortedSet.unionInto`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum ZSetAgg {
     Sum,
     Min,

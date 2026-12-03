@@ -1,3 +1,4 @@
+// Source: crates.io/jsonpath-rust (https://github.com/besok/jsonpath-rust)
 // @cap/jsonpath-rust — Zero-heap RFC 9535 JSONPath parser & serializer
 // Accelerated with 16-lane @Vector(16, u8) SIMD scanning, comptime 256-entry char-class LUT,
 // @memcpy bulk copy, and = undefined stack digit buffer.
@@ -44,6 +45,7 @@ fn jprBuildCharLut(): [256]u8 {
 
 const JPR_CHAR_LUT: [256]u8 = jprBuildCharLut();
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum JpSegKind {
     Root,
     Property,
@@ -54,6 +56,7 @@ pub enum JpSegKind {
     Slice,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct JpSegment {
     kind: JpSegKind,
     name: string,

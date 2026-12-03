@@ -25,6 +25,7 @@ pub err ZipError {
 }
 
 /// PKZIP compression methods supported by `cap:zip`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum CompressionMethod: u16 {
     Stored = 0,
     Deflated = 8,

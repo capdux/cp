@@ -3,6 +3,7 @@
 // Maps 135+ case-insensitive encoding aliases (after trimming ASCII whitespace)
 // to their canonical WHATWG EncodingLabel.
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum EncodingLabel {
     Utf8,
     Ibm866,

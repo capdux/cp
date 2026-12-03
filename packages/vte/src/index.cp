@@ -1,6 +1,7 @@
 // @cap/vte — Zero-allocation ANSI/VT100 terminal escape sequence parser (Paul Williams model)
 // Inspired by crates.io:vte (https://github.com/alacritty/vte)
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum VteActionKind {
     Print,
     Execute,
@@ -9,6 +10,7 @@ pub enum VteActionKind {
     EscDispatch,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum VteState {
     Ground,
     Escape,
@@ -19,6 +21,7 @@ pub enum VteState {
     OscEsc,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct VteEvent {
     kind: VteActionKind,
     ch: u8,
@@ -99,6 +102,7 @@ fn vtepMakeEvent(
     };
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct VteParser {
     state: VteState,
     params: [8]u16,

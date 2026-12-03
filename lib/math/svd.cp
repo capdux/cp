@@ -1,3 +1,4 @@
+// Source: crates.io/num (https://github.com/rust-num/num)
 // Origin: Pure-CP Stdlib (Zero-Alloc One-Sided Jacobi SVD, Truncated Least-Squares Solver & Moore-Penrose Pseudoinverse) | Created: 2026-11-22
 
 import std from "std";
@@ -6,6 +7,7 @@ const DEFAULT_TOL: f64 = 1.0e-14;
 const RANK_EPS: f64 = 1.0e-12;
 
 /// Summary metrics returned by `svdJacobi`.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct SvdResult {
     converged: bool,
     sweeps: usize,

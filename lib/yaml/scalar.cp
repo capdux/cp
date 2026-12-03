@@ -1,6 +1,7 @@
 // Source: Absorbed from /data/dev/bun/src/interchange/yaml.cp | Synced: 2026-11-23T21:46:13Z
 
 /// YAML 1.2 Core Schema 标量类型枚举
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum YamlScalarKind: u8 {
     null_val = 0,
     bool_val = 1,
@@ -20,6 +21,7 @@ pub enum YamlScalarKind: u8 {
 }
 
 /// YAML 1.2 Core Schema 解析后的标量值
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct YamlScalar {
     kind: YamlScalarKind = .null_val,
     bool_v: bool = false,

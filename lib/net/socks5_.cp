@@ -22,6 +22,7 @@ pub err Socks5Error {
 }
 
 /// RFC 1928 Section 3 authentication methods.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum AuthMethod: u8 {
     NoAuth = 0x00,
     Gssapi = 0x01,
@@ -40,6 +41,7 @@ pub enum AuthMethod: u8 {
 }
 
 /// RFC 1928 Section 4 request commands.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum SocksCommand: u8 {
     Connect = 0x01,
     Bind = 0x02,
@@ -56,6 +58,7 @@ pub enum SocksCommand: u8 {
 }
 
 /// RFC 1928 Section 4 address types.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum AddressType: u8 {
     Ipv4 = 0x01,
     Domain = 0x03,
@@ -72,6 +75,7 @@ pub enum AddressType: u8 {
 }
 
 /// RFC 1928 Section 6 reply codes.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum ReplyCode: u8 {
     Succeeded = 0x00,
     GeneralFailure = 0x01,
@@ -100,6 +104,7 @@ pub enum ReplyCode: u8 {
 }
 
 /// Tagged union representing a SOCKS5 target or bound address.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum SocksAddr {
     ipv4: [4]u8,
     domain: []const u8,
@@ -107,12 +112,14 @@ pub enum SocksAddr {
 }
 
 /// Decoded RFC 1929 username/password credentials (zero-copy slices into input buffer).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct UserPassCredentials {
     username: []const u8;
     password: []const u8;
 }
 
 /// RFC 1928 Section 4 SOCKS5 client request.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SocksRequest {
     cmd: SocksCommand;
     addr: SocksAddr;
@@ -120,6 +127,7 @@ pub struct SocksRequest {
 }
 
 /// RFC 1928 Section 6 SOCKS5 server reply.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SocksReply {
     reply: ReplyCode;
     addr: SocksAddr;
@@ -127,6 +135,7 @@ pub struct SocksReply {
 }
 
 /// RFC 1928 Section 7 SOCKS5 UDP associate datagram header + payload.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SocksUdpPacket {
     frag: u8;
     addr: SocksAddr;

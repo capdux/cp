@@ -1,3 +1,4 @@
+// Source: crates.io/pkcs1 (https://github.com/RustCrypto/formats)
 // packages/@cap/pkcs1/src/index.cp
 // Zero-allocation RFC 8017 Appendix A.1.1 (RSAPublicKey) & A.1.2 (RSAPrivateKey) DER/PEM codec.
 // Reuses:
@@ -96,6 +97,7 @@ fn pk1ReadBigUint(r: *DerReader, dst: []u8, len_out: *usize): i64 {
 }
 
 /// RFC 8017 Appendix A.1.1 `RSAPublicKey` (unsigned big-endian modulus `n` + public exponent `e`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RsaPublicKey {
     pub n: [512]u8,
     pub n_len: usize,
@@ -143,6 +145,7 @@ pub struct RsaPublicKey {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RsaPublicKeyResult {
     pub ok: bool,
     pub key: RsaPublicKey,
@@ -150,6 +153,7 @@ pub struct RsaPublicKeyResult {
 }
 
 /// RFC 8017 Appendix A.1.2 `RSAPrivateKey` (two-prime, 9 fields).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RsaPrivateKey {
     pub version: u8,
     pub n: [512]u8,
@@ -222,6 +226,7 @@ pub struct RsaPrivateKey {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RsaPrivateKeyResult {
     pub ok: bool,
     pub key: RsaPrivateKey,

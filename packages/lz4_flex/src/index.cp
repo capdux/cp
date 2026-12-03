@@ -1,3 +1,4 @@
+// Source: crates.io/lz4_flex (https://github.com/PSeitz/lz4_flex)
 // @cap/lz4-block — Zero-allocation LZ4 Raw Block compressor & decompressor for CP
 // Clean-room MIT implementation of the official LZ4 Block Format (Rust `lz4_flex` parity).
 //

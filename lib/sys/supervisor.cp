@@ -1,3 +1,4 @@
+// Source: crates.io/signal-hook (https://github.com/vorner/signal-hook)
 // Origin: Pure-CP Stdlib (Zero-Alloc Process / Sidecar Supervisor & Health-Probe FSM) | Created: 2026-11-22
 // Pure CP zero-heap-allocation Kubernetes/systemd-style service & sidecar lifecycle supervision FSM:
 //   - Fixed inline 32-slot service registry (`PROC_SUP_MAX_SLOTS = 32`, 0 heap allocation)
@@ -22,6 +23,7 @@ pub const PROC_SUP_WINDOW_HISTORY: usize = 16;
 pub const PROC_SUP_INVALID_SLOT: u16 = 0xFFFF;
 
 /// Lifecycle state of a supervised service slot.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum ProcSupState {
     stopped,
     starting,
@@ -33,6 +35,7 @@ pub enum ProcSupState {
 }
 
 /// Action emitted by `ProcSupervisor.pollNextAction`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum ProcSupActionKind {
     none,
     spawn,
@@ -41,6 +44,7 @@ pub enum ProcSupActionKind {
 }
 
 /// Restart policy applied when a supervised process exits.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum ProcSupRestartPolicy {
     always,
     on_failure,
@@ -48,6 +52,7 @@ pub enum ProcSupRestartPolicy {
 }
 
 /// Operation status returned by supervisor control methods.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum ProcSupStatus {
     ok,
     invalid_config,
@@ -61,6 +66,7 @@ pub enum ProcSupStatus {
 // ============================================================================
 
 /// Supervision, backoff, probe, and quarantine configuration for one service slot.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ProcSupConfig {
     service_id: u32 = 0;
     restart_policy: ProcSupRestartPolicy = ProcSupRestartPolicy.on_failure;
@@ -99,6 +105,7 @@ pub struct ProcSupConfig {
 }
 
 /// Inline supervision state for one registered service slot.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ProcSupSlot {
     occupied: bool = false;
     slot_id: u16 = 0;
@@ -121,6 +128,7 @@ pub struct ProcSupSlot {
 }
 
 /// Pending orchestration action returned by `ProcSupervisor.pollNextAction`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ProcSupAction {
     kind: ProcSupActionKind = ProcSupActionKind.none;
     slot_id: u16 = PROC_SUP_INVALID_SLOT;
@@ -130,6 +138,7 @@ pub struct ProcSupAction {
 }
 
 /// Supervisor-wide telemetry snapshot returned by `ProcSupervisor.stats`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ProcSupStats {
     total_slots: usize = 0;
     healthy_count: usize = 0;
@@ -224,6 +233,7 @@ fn pruneAndRecordWindow(slot: *ProcSupSlot, now_ms: u64): usize {
 
 /// Zero-heap-allocation service & sidecar supervision state machine with exponential
 /// restart backoff, probe-driven recovery, CrashLoopBackOff quarantine, and graceful stop timeouts.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ProcSupervisor {
     slots: [PROC_SUP_MAX_SLOTS]ProcSupSlot = [ProcSupSlot{}; PROC_SUP_MAX_SLOTS];
     count: usize = 0;

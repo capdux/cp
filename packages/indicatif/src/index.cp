@@ -1,3 +1,4 @@
+// Source: crates.io/indicatif (https://github.com/console-rs/indicatif)
 // @cap/indicatif — Zero-heap terminal progress bar, throughput & ETA renderer in pure CP
 // MIT License — Clean-room implementation inspired by Rust `indicatif`,
 // composing @cap/pretty-bytes and @cap/pretty-ms directly.
@@ -5,6 +6,7 @@
 import { prettyBytes } from "../../pretty-bytes/src/index.cp";
 import { prettyMs } from "../../pretty-ms/src/index.cp";
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ProgressState {
     pub pos: u64,
     pub total: u64,

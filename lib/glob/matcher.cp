@@ -4,6 +4,7 @@
 
 const std = @import("std");
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct GlobMatchOptions {
     case_sensitive: bool = true,
     dot: bool = true,

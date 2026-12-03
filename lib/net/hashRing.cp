@@ -1,3 +1,4 @@
+// Source: crates.io/socket2 (https://github.com/rust-lang/socket2)
 // Origin: Pure-CP Stdlib (Zero-Heap Weighted Virtual-Node Consistent Hash Ring, Bounded-Load & Multi-Replica Router) | Created: 2026-11-22
 // Pure CP zero-heap-allocation O(log V) consistent hashing ring for distributed caching,
 // AI Agent cluster sharding, and microservice load balancing:
@@ -38,6 +39,7 @@ fn vnodeToken(node_id: u32, vnode_idx: usize): u64 {
 }
 
 /// Physical backend node descriptor stored in caller-provided ring buffer.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RingPhysicalNode {
     active: bool = false;
     node_id: u32 = 0;
@@ -56,6 +58,7 @@ pub struct RingPhysicalNode {
 }
 
 /// Single sorted virtual node slot on the 64-bit hash ring.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RingVirtualSlot {
     token: u64 = 0;
     node_id: u32 = 0;
@@ -63,6 +66,7 @@ pub struct RingVirtualSlot {
 }
 
 /// Point-in-time telemetry snapshot for `ConsistentHashRing`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RingStats {
     physical_nodes: usize = 0;
     healthy_nodes: usize = 0;

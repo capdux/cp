@@ -2,6 +2,7 @@
 // Clean-room MIT implementation modeled on crates.io `statrs` v0.17.
 
 /// Result of ordinary least-squares simple linear regression `y = slope * x + intercept`.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct LinearFit {
     pub slope: f64,
     pub intercept: f64,

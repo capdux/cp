@@ -14,6 +14,7 @@ import { WsExtensionHeader } from "./subprotocol";
 
 pub const PMD_SYNC_TRAILER: [4]u8 = [0x00, 0x00, 0xFF, 0xFF];
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct PerMessageDeflateConfig {
     server_no_context_takeover: bool = false,
     client_no_context_takeover: bool = false,
@@ -32,6 +33,7 @@ pub struct PerMessageDeflateConfig {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct PerMessageDeflateNegotiation {
     accepted: bool = false,
     config: PerMessageDeflateConfig = PerMessageDeflateConfig{},

@@ -66,6 +66,7 @@ pub fn parseShellLine(raw: []const u8): ([]const u8)? {
 }
 
 /// Zero-allocation streaming iterator over valid login shell paths in `/etc/shells`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct EtcShellsIter {
     src: []const u8,
     pos: usize,

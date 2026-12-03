@@ -1,9 +1,11 @@
+// Source: crates.io/mailto (https://github.com/cp-lang/cp)
 // @cap/mailto-uri — Zero-allocation RFC 6068 mailto: URI Parser & Builder
 // Clean-room MIT implementation in pure CP.
 
 import { eqIgnoreCase, isAlnum, hexCharUpper, findByte } from "cap:ascii";
 import { writeStr } from "cap:fmt";
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct MailtoUri {
     pub to: string,
     pub cc: string,

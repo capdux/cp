@@ -1,6 +1,8 @@
+// Source: crates.io/mysql (https://github.com/blackbeam/rust-mysql-simple)
 // @cap/mysql-dsn — Zero-heap MySQL / MariaDB / TiDB DSN parser & redacting formatter
 // Clean-room MIT implementation for CP (compatible with npm mysql2 & Rust mysql).
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct MysqlConfig {
     pub tls: bool,
     pub host: string,

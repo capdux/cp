@@ -1,9 +1,11 @@
+// Source: crates.io/base16ct (https://github.com/RustCrypto/formats)
 // @cap/base16ct — Pure CP zero-allocation constant-time Base16 / Hex codec
 // Parity with RustCrypto `base16ct` (table-free branchless arithmetic masks, zero lookup tables).
 // Accelerated with 16-lane @Vector(16, u8) constant-time SIMD encode/decode/zeroing and @memcpy.
 
 type B16Vec16 = @Vector(16, u8);
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct HexDecodeResult {
     pub len: usize,
     pub ok: bool,

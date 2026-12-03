@@ -32,6 +32,7 @@ pub fn base64UrlDecode(encoded: string): ([]u8)? {
     return out;
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct JwtParts {
     header_json: string;
     payload_json: string;
@@ -92,6 +93,7 @@ fn extractHeaderAlg(header_json: string): string? {
     return alg_str;
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Jwt {
     static fn signHs256(payload_json: string, secret: string): string {
         const signing_input = buildSigningInput("{\"alg\":\"HS256\",\"typ\":\"JWT\"}", payload_json);
@@ -268,6 +270,7 @@ pub struct PemBlock {
     data: []u8;
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Pem {
     static fn encode(label: string, der_bytes: []const u8): string {
         const encoder = std.base64.standard.Encoder;

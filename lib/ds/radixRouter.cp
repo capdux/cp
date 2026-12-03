@@ -10,6 +10,7 @@ import { RadixError } from "./radix.cp";
 
 /// Captured route parameter (`name` -> `value`).
 /// Both slices borrow from the route pattern and matched path respectively.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RouteParam {
     pub name: []const u8,
     pub value: []const u8,

@@ -1,3 +1,4 @@
+// Source: crates.io/bech32 (https://github.com/rust-bitcoin/rust-bech32)
 // @cap/bech32 — Zero-allocation BIP-173 Bech32 & BIP-350 Bech32m codec for CP
 // Clean-room MIT implementation inspired by Rust `bech32` and npm `bech32`.
 // Accelerated with comptime 256-entry case-insensitive charset LUT, 32-entry
@@ -46,11 +47,13 @@ fn b32BuildGenLut() -> [32]u32 {
 const B32_CHARSET_LUT: [256]u8 = b32BuildCharsetLut();
 const B32_GEN_LUT: [32]u32 = b32BuildGenLut();
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum Bech32Variant: u8 {
     Bech32 = 0,
     Bech32m = 1,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Bech32Decoded {
     pub valid: bool,
     pub variant: Bech32Variant,

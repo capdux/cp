@@ -2,6 +2,7 @@
 // lib/time/clock.cp
 // Zero-dependency Linux monotonic/wall clock primitives and fixed Duration arithmetic
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum TimeUnit: u8 {
     Nanoseconds = 0,
     Microseconds = 1,
@@ -12,6 +13,7 @@ pub enum TimeUnit: u8 {
     Days = 6,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Duration {
     ns: i64 = 0;
 

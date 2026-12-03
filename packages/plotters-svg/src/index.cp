@@ -1,6 +1,7 @@
 // @cap/plotters-svg — Zero-heap pure CP SVG vector drawing backend
 // Ported from crates.io:plotters-svg (https://github.com/plotters-rs/plotters)
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SvgColor {
     r: u8,
     g: u8,

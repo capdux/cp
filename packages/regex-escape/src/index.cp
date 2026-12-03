@@ -1,3 +1,4 @@
+// Source: crates.io/regex-escape (https://github.com/rust-lang/regex)
 // @cap/regex-escape — Zero-heap regular expression literal & character-class escaper
 // MIT License (clean-room CP implementation)
 // Accelerated with comptime 256-entry bitmask LUT, 16-lane @Vector(16, u8) SIMD fast-paths, and @memcpy.

@@ -2,6 +2,7 @@
 
 import { decodeUtf8Lossy } from "./utf.cp";
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum GraphemeBreakClass: u8 {
     Other = 0,
     Cr = 1,
@@ -27,6 +28,7 @@ enum GraphemeState: u8 {
     ExtendedPictographicZwj = 3,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct GraphemeSpan {
     pub start: usize = 0,
     pub end: usize = 0,
@@ -216,6 +218,7 @@ fn isBreakBetween(gb1: GraphemeBreakClass, gb2: GraphemeBreakClass, state: *Grap
 }
 
 /// Zero-allocation UAX #29 Extended Grapheme Cluster iterator over UTF-8 bytes.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct GraphemeIterator {
     bytes: []const u8 = "",
     pos: usize = 0,

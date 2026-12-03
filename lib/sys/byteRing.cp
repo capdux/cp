@@ -1,3 +1,4 @@
+// Source: crates.io/signal-hook (https://github.com/vorner/signal-hook)
 // Origin: Pure-CP Stdlib (Zero-Heap Power-of-Two Masked Batch Ring Byte & Framed Message Queue) | Created: 2026-11-22
 // Pure CP zero-heap-allocation power-of-two bitmask ring byte & length-prefixed frame queue
 // for high-throughput I/O pipelines, audio streaming, and AI Agent event buses:
@@ -11,6 +12,7 @@
 const std = @import("std");
 
 /// Point-in-time and cumulative telemetry snapshot for `ByteRingQueue`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ByteRingStats {
     capacity: usize = 0;
     used: usize = 0;

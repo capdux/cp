@@ -4,6 +4,7 @@
 import { hexVal } from "cap:ascii";
 import { BufWriter } from "cap:fmt";
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct DebugId {
     pub bytes: [16]u8,
     pub appendix: u32,

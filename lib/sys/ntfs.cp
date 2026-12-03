@@ -1,3 +1,4 @@
+// Source: crates.io/signal-hook (https://github.com/vorner/signal-hook)
 // Origin: Pure-CP Stdlib (Zero-Alloc Microsoft NTFS VBR, MFT & Data Runlist Parser) | Created: 2026-11-22
 
 // ---------------------------------------------------------------------------
@@ -77,6 +78,7 @@ fn isPowerOfTwoU8(v: u8): bool {
 // ---------------------------------------------------------------------------
 
 /// Decoded 512-byte NTFS Volume Boot Record (VBR).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct NtfsVbr {
     bytes_per_sector: u16,
     sectors_per_cluster: u8,
@@ -164,6 +166,7 @@ pub fn parseNtfsVbr(sector0: []const u8): NtfsVbr? {
 // ---------------------------------------------------------------------------
 
 /// A single decoded NTFS Data Run extent.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct NtfsDataRun {
     cluster_count: u64,
     lcn: i64,
@@ -172,6 +175,7 @@ pub struct NtfsDataRun {
 
 /// Zero-allocation iterator decoding NTFS variable-length Data Runlists.
 /// Header byte: `len_sz = hdr & 0x0F` (unsigned cluster count), `off_sz = hdr >> 4` (signed delta LCN; `0` = sparse).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct NtfsRunIter {
     data: []const u8,
     offset: usize,
@@ -266,6 +270,7 @@ pub struct NtfsRunIter {
 // ---------------------------------------------------------------------------
 
 /// Zero-copy view of a resident or non-resident NTFS MFT attribute.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct NtfsAttr {
     attr_type: u32,
     total_len: u32,
@@ -285,6 +290,7 @@ pub struct NtfsAttr {
 }
 
 /// Zero-allocation iterator over attributes inside an NTFS MFT `"FILE"` record.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct NtfsAttrIter {
     raw: []const u8,
     offset: usize,
@@ -387,6 +393,7 @@ pub struct NtfsAttrIter {
 }
 
 /// Zero-copy view of a parsed NTFS MFT `"FILE"` record.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct NtfsMftRecord {
     usa_offset: u16,
     usa_count: u16,

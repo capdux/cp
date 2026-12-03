@@ -125,6 +125,7 @@ pub fn merkleHashNode(left: [MERKLE_HASH_LEN]u8, right: [MERKLE_HASH_LEN]u8): [M
 // ============================================================================
 
 /// Fixed 32-byte SHA-256 Merkle hash wrapper with 16-lane SIMD constant-time equality comparison.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct MerkleHash {
     bytes: [MERKLE_HASH_LEN]u8 = [0; MERKLE_HASH_LEN];
 
@@ -135,12 +136,14 @@ pub struct MerkleHash {
 }
 
 /// Single sibling step along a bottom-up Merkle inclusion proof path.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct MerkleProofStep {
     sibling: [MERKLE_HASH_LEN]u8 = [0; MERKLE_HASH_LEN];
     sibling_is_left: bool = false;
 }
 
 /// Zero-heap-allocation RFC 6962 Merkle inclusion proof (bottom-up from leaf to root).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct MerkleInclusionProof {
     leaf_index: usize = 0;
     leaf_count: usize = 0;
@@ -208,6 +211,7 @@ fn mtBuildInclusionPath(
 // ============================================================================
 
 /// Zero-heap-allocation RFC 6962 binary Merkle Tree holding up to 128 leaf digests inline.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Rfc6962MerkleTree {
     leaves: [MERKLE_MAX_LEAVES][MERKLE_HASH_LEN]u8 = [[0; MERKLE_HASH_LEN]; MERKLE_MAX_LEAVES];
     count: usize = 0;

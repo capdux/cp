@@ -1,3 +1,4 @@
+// Source: crates.io/noise (https://github.com/Razaekel/noise-rs)
 // @cap/noise — Zero-heap Improved Perlin Noise (2D/3D) & Fractal Brownian Motion (fBm)
 // Clean-room MIT implementation in pure CP (no heap allocations, no FFI).
 
@@ -65,6 +66,7 @@ fn splitmix64(state: *u64): u64 {
     return z ^ (z >> 31);
 }
 
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct PerlinNoise {
     perm: [512]u8,
 

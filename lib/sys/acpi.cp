@@ -1,3 +1,4 @@
+// Source: crates.io/signal-hook (https://github.com/vorner/signal-hook)
 // Origin: Pure-CP Stdlib (Zero-Alloc ACPI 6.5 RSDP / SDT / MADT / MCFG Firmware Table Parser) | Created: 2026-11-22
 
 // ACPI Structure Signatures & Sizes
@@ -69,6 +70,7 @@ pub fn verifyAcpiChecksum(data: []const u8): bool {
 }
 
 /// ACPI 6.5 §5.2.5.3 Root System Description Pointer (RSDP v1 / v2).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct AcpiRsdp {
     revision: u8,
     oem_id: [6]u8,
@@ -136,6 +138,7 @@ pub fn parseAcpiRsdp(data: []const u8): AcpiRsdp? {
 }
 
 /// ACPI 6.5 §5.2.6 36-byte System Description Table (SDT) header.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct AcpiSdtHeader {
     signature: [4]u8,
     length: u32,
@@ -149,6 +152,7 @@ pub struct AcpiSdtHeader {
 }
 
 /// Parsed ACPI System Description Table with zero-copy body slice.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct AcpiTable {
     header: AcpiSdtHeader,
     body: []const u8,
@@ -239,6 +243,7 @@ pub fn xsdtEntryAt(tbl: AcpiTable, idx: usize): u64? {
 }
 
 /// Raw MADT Interrupt Controller Structure (ICS) TLV entry (`data` is the payload after the 2B header).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct MadtEntry {
     entry_type: u8,
     length: u8,
@@ -246,6 +251,7 @@ pub struct MadtEntry {
 }
 
 /// Zero-copy iterator over MADT Interrupt Controller Structure entries.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct MadtEntryIter {
     bytes: []const u8,
     pos: usize,
@@ -288,6 +294,7 @@ pub struct MadtEntryIter {
 }
 
 /// Parsed MADT (`"APIC"`) table header and raw ICS entries slice.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct MadtTable {
     local_apic_addr: u32,
     flags: u32,
@@ -315,6 +322,7 @@ pub fn parseMadt(tbl: AcpiTable): MadtTable? {
 }
 
 /// MADT Type 0: Processor Local APIC structure.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct MadtLocalApic {
     processor_uid: u8,
     apic_id: u8,
@@ -342,6 +350,7 @@ pub fn parseMadtLocalApic(entry: MadtEntry): MadtLocalApic? {
 }
 
 /// MADT Type 1: I/O APIC structure.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct MadtIoApic {
     io_apic_id: u8,
     io_apic_addr: u32,
@@ -361,6 +370,7 @@ pub fn parseMadtIoApic(entry: MadtEntry): MadtIoApic? {
 }
 
 /// MADT Type 2: Interrupt Source Override structure.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct MadtIntOverride {
     bus: u8,
     irq_source: u8,
@@ -382,6 +392,7 @@ pub fn parseMadtIntOverride(entry: MadtEntry): MadtIntOverride? {
 }
 
 /// PCI Firmware Spec MCFG 16-byte ECAM Configuration Space allocation entry.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct McfgEntry {
     base_addr: u64,
     segment_group: u16,
@@ -390,6 +401,7 @@ pub struct McfgEntry {
 }
 
 /// Zero-copy iterator over 16-byte MCFG ECAM entries.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct McfgEntryIter {
     bytes: []const u8,
     pos: usize,

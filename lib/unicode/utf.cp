@@ -13,6 +13,7 @@ pub const UnicodeError = error {
     OutOfMemory,
 };
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Utf8Step {
     pub codepoint: u32 = 0,
     pub len: u8 = 0,

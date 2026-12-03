@@ -1,3 +1,4 @@
+// Source: crates.io/ezing (https://github.com/NyxCode/ezing)
 // @cap/easing — Zero-allocation Robert Penner easing functions & CSS cubic-bezier solver for CP
 // Clean-room MIT implementation inspired by Rust `ezing` / `keyframe` and npm `eases`.
 

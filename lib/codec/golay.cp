@@ -9,6 +9,7 @@ pub const GOLAY24_MIN_DIST: u8 = 8;
 pub const GOLAY23_CODE_BITS: u8 = 23;
 
 /// Decoding status for Golay [24, 12, 8] and [23, 12, 7] codewords.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum GolayStatus: u8 {
     ok = 0,
     corrected = 1,
@@ -16,6 +17,7 @@ pub enum GolayStatus: u8 {
 }
 
 /// Decoded Golay codeword result.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct GolayDecode {
     data: u16;
     codeword: u32;

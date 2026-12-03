@@ -1,3 +1,4 @@
+// Source: crates.io/boyer-moore-magiclen (https://github.com/magiclen/boyer-moore-magiclen)
 // @cap/bmh-search — Zero-heap Boyer-Moore-Horspool sublinear substring search
 // MIT License (clean-room CP implementation)
 // Accelerated with 16-lane `@Vector(16, u8)` SIMD byte scanning & block comparison,
@@ -131,6 +132,7 @@ fn findLastByteSimd(haystack: []const u8, target: u8) -> i64 {
     return -1;
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BmhPattern {
     pub shift: [256]usize,
     pub pat_len: usize,

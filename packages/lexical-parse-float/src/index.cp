@@ -40,6 +40,7 @@ const LEXP_DIGIT_LUT: [256]u8 = lexpBuildDigitLut();
 const LEXP_LOWER_LUT: [256]u8 = lexpBuildLowerLut();
 
 /// Result of parsing a floating-point string.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct ParseFloatResult {
     ok: bool;
     value: f64;
@@ -47,6 +48,7 @@ pub struct ParseFloatResult {
 }
 
 /// Result of parsing a signed integer string in a given radix.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ParseIntResult {
     ok: bool;
     value: i64;

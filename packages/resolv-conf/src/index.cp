@@ -7,6 +7,7 @@ import { parseU32 } from "cap:fmt";
 pub const RESOLV_MAX_NS: usize = 8;
 pub const RESOLV_MAX_SEARCH: usize = 8;
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ResolvConfig {
     pub nameservers: [8]string,
     pub nameserver_count: usize,

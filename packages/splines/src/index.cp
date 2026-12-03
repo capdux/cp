@@ -1,13 +1,16 @@
+// Source: crates.io/splines (https://github.com/phaazon/splines)
 // @cap/spline — Natural Cubic Spline, Catmull-Rom, Bezier & Interpolation
 // MIT License (clean-room CP implementation, zero-heap)
 
 pub const MAX_KNOTS: usize = 64;
 
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct Vec2 {
     pub x: f64,
     pub y: f64,
 }
 
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct CubicSpline {
     pub xs: [64]f64,
     pub a: [64]f64,

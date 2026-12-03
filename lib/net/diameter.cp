@@ -1,3 +1,4 @@
+// Source: crates.io/socket2 (https://github.com/rust-lang/socket2)
 // Origin: Pure-CP Stdlib (Zero-Alloc RFC 6733 Diameter AAA Base Protocol Codec) | Created: 2026-11-22
 // Pure CP zero-heap-allocation RFC 6733 Diameter Base Protocol codec:
 // 20-byte big-endian header, 24-bit Command-Code & Message-Length, 4-byte aligned
@@ -43,6 +44,7 @@ pub const AVP_DEST_HOST: u32 = 293;
 pub const AVP_ORIGIN_REALM: u32 = 296;
 
 /// Decoded 20-byte RFC 6733 Diameter message header.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct DiameterHeader {
     version: u8 = DIAMETER_VERSION,
     msg_len: u32 = 20,
@@ -70,6 +72,7 @@ pub struct DiameterHeader {
 }
 
 /// Zero-copy decoded RFC 6733 Diameter AVP (Attribute-Value Pair).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct DiameterAvp {
     code: u32 = 0,
     flags: u8 = 0,
@@ -122,6 +125,7 @@ pub struct DiameterAvp {
 }
 
 /// Zero-copy decoded RFC 6733 Diameter message.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct DiameterMessage {
     header: DiameterHeader = DiameterHeader {},
     avps_slice: []const u8 = "",
@@ -249,6 +253,7 @@ pub fn isDiameter(data: []const u8): bool {
 // ---------------------------------------------------------------------------
 
 /// Zero-allocation iterator over 4-byte aligned RFC 6733 Diameter AVPs.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct DiameterAvpIter {
     data: []const u8 = "",
     pos: usize = 0,

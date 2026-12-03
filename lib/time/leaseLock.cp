@@ -32,6 +32,7 @@ fn saturatingAddU64(a: u64, b: u64): u64 {
 // ============================================================================
 
 /// Outcome status of `LeaseLockManager.acquire`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum LeaseAcquireStatus {
     acquired,
     reentered_renewed,
@@ -41,6 +42,7 @@ pub enum LeaseAcquireStatus {
 }
 
 /// Outcome status of `LeaseLockManager.renew` and `LeaseLockManager.release`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum LeaseOpStatus {
     ok,
     not_found,
@@ -51,6 +53,7 @@ pub enum LeaseOpStatus {
 }
 
 /// Storage-layer fencing-token verification verdict.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum FencingCheckStatus {
     valid,
     stale_token,
@@ -58,6 +61,7 @@ pub enum FencingCheckStatus {
 }
 
 /// Internal fixed-capacity slot for one tracked resource lease.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct LeaseSlot {
     in_use: bool = false;
     held: bool = false;
@@ -71,6 +75,7 @@ pub struct LeaseSlot {
 }
 
 /// Result returned by `LeaseLockManager.acquire`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct LeaseAcquireResult {
     status: LeaseAcquireStatus = LeaseAcquireStatus.invalid_arg;
     resource_id: u64 = 0;
@@ -83,6 +88,7 @@ pub struct LeaseAcquireResult {
 }
 
 /// Read-only snapshot of a resource lease slot.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct LeaseView {
     resource_id: u64 = 0;
     owner_id: u64 = 0;
@@ -95,12 +101,14 @@ pub struct LeaseView {
 }
 
 /// Summary returned by `LeaseLockManager.sweepExpired`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct LeaseSweepResult {
     swept_count: usize = 0;
     active_locks: usize = 0;
 }
 
 /// Aggregate telemetry snapshot of `LeaseLockManager`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct LeaseManagerStats {
     capacity: usize = LEASE_LOCK_MAX_LOCKS;
     active_locks: usize = 0;
@@ -118,6 +126,7 @@ pub struct LeaseManagerStats {
 // ============================================================================
 
 /// Zero-heap-allocation distributed lease lock table with monotonic fencing tokens.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct LeaseLockManager {
     slots: [64]LeaseSlot = [LeaseSlot{}; 64];
     fencing_seq: u64 = 0;

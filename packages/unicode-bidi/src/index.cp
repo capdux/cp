@@ -1,3 +1,4 @@
+// Source: crates.io/unicode-bidi (https://github.com/servo/unicode-bidi)
 // @cap/unicode-bidi — Zero-allocation Unicode Bidirectional Algorithm (UAX #9) core
 // MIT License
 
@@ -13,6 +14,7 @@ pub const BIDI_B: u8 = 7;   // Paragraph Separator
 pub const DIR_LTR: u8 = 0;
 pub const DIR_RTL: u8 = 1;
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BidiRun {
     pub start: usize,
     pub len: usize,

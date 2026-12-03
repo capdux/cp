@@ -1,6 +1,8 @@
+// Source: crates.io/fraction (https://github.com/dnsl48/fraction)
 // @cap/rational — Zero-heap exact rational number (fraction) arithmetic in pure CP
 // MIT License — Clean-room implementation maintaining denom > 0 and gcd(|numer|, denom) == 1
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Rational {
     pub numer: i64,
     pub denom: i64,

@@ -1,3 +1,4 @@
+// Source: crates.io/toml_edit, crates.io/toml_parser (https://github.com/toml-rs/toml)
 // @cap/toml-edit — Zero-allocation TOML v1.0 parser, editor & formatter for CP
 // Clean-room MIT implementation inspired by Rust `toml_edit` v0.22 (900M+ downloads).
 // Supports [table] / [a.b] headers, dotted keys (a.b = 1), # comments, basic & literal strings,
@@ -126,6 +127,7 @@ fn tmeWriteEntry(out: []u8, start_pos: usize, e: TomlEntry) -> usize {
 }
 
 /// A single typed TOML key-value entry belonging to a section (`""` for root).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct TomlEntry {
     pub section: string,
     pub key: string,

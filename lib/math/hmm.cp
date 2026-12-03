@@ -1,3 +1,4 @@
+// Source: crates.io/num (https://github.com/rust-num/num)
 // Origin: Pure-CP Stdlib (Zero-Alloc Discrete HMM: Log-Space Viterbi, Rabiner Scaled Forward-Backward & Baum-Welch EM) | Created: 2026-11-22
 
 import std from "std";
@@ -9,6 +10,7 @@ const PROB_SUM_TOL: f64 = 1.0e-6;
 /// - `init_prob`: length `>= num_states`
 /// - `trans_prob`: row-major `num_states x num_states`
 /// - `emit_prob`: row-major `num_states x num_obs`
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct HmmModel {
     num_states: usize,
     num_obs: usize,
@@ -86,6 +88,7 @@ pub struct HmmModel {
 }
 
 /// Result returned by `viterbiDecode`.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct ViterbiResult {
     log_prob: f64,
 }

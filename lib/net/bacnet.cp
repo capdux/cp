@@ -1,3 +1,4 @@
+// Source: crates.io/socket2 (https://github.com/rust-lang/socket2)
 // Origin: Pure-CP Stdlib (Zero-Alloc ASHRAE 135 BACnet/IP BVLC, NPDU, APDU & TLV Codec) | Created: 2026-11-22
 
 pub const BACNET_UDP_PORT: u16 = 47808;
@@ -61,6 +62,7 @@ pub fn isBvlc(data: []const u8): bool {
 }
 
 /// Parsed BACnet Virtual Link Control (BVLC) header and payload.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BvlcPacket {
     bvlc_type: u8,
     function: u8,
@@ -151,6 +153,7 @@ pub fn encodeBvlcBroadcast(npdu: []const u8, out: []u8): usize? {
 }
 
 /// Parsed BACnet Network Protocol Data Unit (NPDU, ASHRAE 135 §6.2.2).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct NpduPacket {
     version: u8,
     control: u8,
@@ -248,6 +251,7 @@ pub fn parseNpdu(data: []const u8): NpduPacket? {
 }
 
 /// Parsed BACnet Application Protocol Data Unit (APDU) header.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ApduHeader {
     pdu_type: u8,
     invoke_id: u8?,
@@ -340,6 +344,7 @@ pub fn parseApdu(data: []const u8): ApduHeader? {
 }
 
 /// BACnet 32-bit Object Identifier (10-bit object type + 22-bit instance number).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BacnetObjectId {
     object_type: u16,
     instance: u32,
@@ -362,6 +367,7 @@ pub fn encodeObjectId(obj_type: u16, instance: u32): u32? {
 }
 
 /// Single decoded BACnet Application or Context-Specific TLV tag.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BacnetTag {
     tag_number: u8,
     is_context: bool,
@@ -373,6 +379,7 @@ pub struct BacnetTag {
 /// Zero-copy iterator over BACnet Application/Context TLV tags (ASHRAE 135 §20.2.1).
 /// Supports standard lengths `0..4`, extended `tag_number == 15`, extended lengths (`lvt == 5` + 1B/2B/4B),
 /// and Context Opening (`lvt == 6`) / Closing (`lvt == 7`) tags.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BacnetTagIter {
     data: []const u8,
     offset: usize,

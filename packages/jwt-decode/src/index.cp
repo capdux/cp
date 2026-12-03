@@ -1,3 +1,4 @@
+// Source: crates.io/jsonwebtoken (https://github.com/Keats/jsonwebtoken)
 // @cap/jwt-parse — Zero-allocation RFC 7519 JWT Splitter, Base64URL Decoder & Claim Guard
 // Clean-room MIT implementation in pure CP.
 // Accelerated with comptime 256-entry Base64URL LUT and 16-lane @Vector(16, u8) SIMD token scanning.
@@ -33,6 +34,7 @@ fn jwtBuildB64UrlLut() -> [256]u8 {
 
 const JWT_B64U_LUT: [256]u8 = jwtBuildB64UrlLut();
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct JwtParts {
     pub header_b64: string,
     pub payload_b64: string,

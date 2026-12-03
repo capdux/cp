@@ -43,6 +43,7 @@ fn harGlobMatches(pattern: []const u8, text: []const u8): bool {
     return pi == pattern.len;
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct HarRecordOptions {
     pub har_path: []const u8 = "",
     pub minimal: bool = false,
@@ -51,6 +52,7 @@ pub struct HarRecordOptions {
     pub creator_version: []const u8 = "1.2",
 }
 
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct HarEntry {
     pub started_date_time: []const u8 = "2026-11-28T00:00:00.000Z",
     pub time_ms: f64 = 0.0,

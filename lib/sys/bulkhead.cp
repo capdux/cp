@@ -1,3 +1,4 @@
+// Source: crates.io/signal-hook (https://github.com/vorner/signal-hook)
 // Origin: Pure-CP Stdlib (Zero-Alloc Multi-Tenant Bulkhead Isolation & AIMD Adaptive Concurrency Guard) | Created: 2026-11-23
 // 100% pure CP zero-heap-allocation bulkhead concurrency isolator & AIMD adaptive limiter:
 //   - Fixed inline compartment table (`BULKHEAD_MAX_COMPARTMENTS = 32`), each with independent
@@ -19,6 +20,7 @@ pub const BULKHEAD_MAX_QUEUE_PER_COMP: usize = 32;
 // ============================================================================
 
 /// Outcome classification returned by `BulkheadGuard.tryAcquire`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum BulkheadAcquireStatus: u8 {
     granted = 0,
     queued = 1,
@@ -28,6 +30,7 @@ pub enum BulkheadAcquireStatus: u8 {
 }
 
 /// Configuration for a single bulkhead compartment.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BulkheadConfig {
     /// Initial (or fixed) maximum concurrent in-flight permits.
     max_concurrent: u32 = 8;
@@ -101,6 +104,7 @@ pub struct BulkheadConfig {
 }
 
 /// Result returned by `BulkheadGuard.tryAcquire`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BulkheadAcquireResult {
     status: BulkheadAcquireStatus = BulkheadAcquireStatus.unknown_compartment;
     /// 1-based queue position when `status == queued`, otherwise `0`.
@@ -110,6 +114,7 @@ pub struct BulkheadAcquireResult {
 }
 
 /// Result returned by `BulkheadGuard.release`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BulkheadReleaseResult {
     released: bool = false;
     /// Non-zero `req_id` of the FIFO waiter automatically promoted to in-flight, or `0` if none.
@@ -121,6 +126,7 @@ pub struct BulkheadReleaseResult {
 }
 
 /// Per-compartment zero-heap telemetry snapshot.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BulkheadCompartmentSnapshot {
     compartment_id: u32 = 0;
     in_flight: u32 = 0;
@@ -135,6 +141,7 @@ pub struct BulkheadCompartmentSnapshot {
 }
 
 /// Global aggregate zero-heap statistics across all active compartments.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BulkheadGlobalStats {
     capacity: usize = BULKHEAD_MAX_COMPARTMENTS;
     active_compartments: usize = 0;
@@ -190,6 +197,7 @@ fn isWaiterExpired(enqueued_ms: i64, wait_timeout_ms: u64, now_ms: i64): bool {
 // ============================================================================
 
 /// Zero-heap multi-tenant bulkhead concurrency isolator with optional AIMD adaptive concurrency control.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BulkheadGuard {
     compartments: [BULKHEAD_MAX_COMPARTMENTS]BulkheadCompartment = [BulkheadCompartment{}; BULKHEAD_MAX_COMPARTMENTS];
     active_count: usize = 0;

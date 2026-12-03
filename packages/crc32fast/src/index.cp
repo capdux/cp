@@ -1,3 +1,4 @@
+// Source: crates.io/crc32fast (https://github.com/srijs/rust-crc32fast)
 // @cap/crc32fast — Slice-by-8 IEEE CRC32 hasher in pure CP
 // Accelerated with comptime [8][256]u32 LUT (8 bytes per hot-loop iteration) and undefined stack buffers.
 
@@ -136,6 +137,7 @@ fn crc32UpdateSlice(state_in: u32, buf: []const u8): u32 {
     return c ^ 4294967295;
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Crc32Hasher {
     pub state: u32,
     pub amount: u64,

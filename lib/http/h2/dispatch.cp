@@ -44,6 +44,7 @@ pub err H2DispatchError {
 }
 
 /// 分发后产出的结构化 HTTP/2 协议事件类型
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum H2DispatchEventKind: u8 {
     settings_applied = 0,
     settings_ack = 1,
@@ -61,6 +62,7 @@ pub enum H2DispatchEventKind: u8 {
 }
 
 /// 解析后的 9 字节 HTTP/2 帧头
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct H2ParsedFrameHeader {
     length: u32,
     frame_type: u8,
@@ -114,6 +116,7 @@ fn readBeU32(buf: []const u8, off: usize): u32 {
 }
 
 /// 单帧分发结果（零堆分配，切片零拷贝指向原始帧缓冲区）
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct H2DispatchEvent {
     kind: H2DispatchEventKind,
     stream_id: u32 = 0,
@@ -128,6 +131,7 @@ pub struct H2DispatchEvent {
 }
 
 /// 连接级 HTTP/2 帧协议校验与分发状态机（对齐 Bun `h2_client/dispatch.cp`）
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct H2FrameDispatcher {
     settings_received: bool = false,
     expecting_continuation: u32 = 0,

@@ -1,9 +1,11 @@
+// Source: crates.io/terminal_size (https://github.com/eminence/terminal-size)
 // @cap/cli-width — Zero-allocation terminal column width resolver in pure CP
 // Clean-room ISC implementation inspired by npm `cli-width`.
 
 import { isSpace, startsWith } from "cap:ascii";
 
 /// Options for `resolveCliWidth` (0 for `min_width` or `max_width` disables that bound).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct CliWidthOptions {
     pub default_width: u32,
     pub min_width: u32,

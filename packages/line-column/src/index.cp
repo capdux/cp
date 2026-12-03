@@ -1,6 +1,8 @@
+// Source: crates.io/line-index (https://github.com/rust-lang/rust-analyzer)
 // @cap/line-col — Zero-allocation Byte Offset <-> 1-based (line, col) & Source Line Extractor
 // Clean-room MIT implementation in pure CP.
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct LineCol {
     pub line: usize,
     pub col: usize,

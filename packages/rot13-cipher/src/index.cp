@@ -1,3 +1,4 @@
+// Source: crates.io/rot13 (https://github.com/cp-lang/cp)
 // @cap/rot13 — Zero-heap ROT13, ROT47, Caesar shift & Atbash substitution
 // MIT License (clean-room CP implementation)
 

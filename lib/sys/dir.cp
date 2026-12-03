@@ -7,6 +7,7 @@ const std = @import("std");
 import { FD, O_RDONLY, O_DIRECTORY, O_CLOEXEC, AT_FDCWD } from "./fd";
 import { SysError, Maybe, linuxSyscallErrno, EINTR, ENAMETOOLONG } from "./error";
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum DirEntryKind: u8 {
     file,
     directory,
@@ -19,6 +20,7 @@ pub enum DirEntryKind: u8 {
     unknown,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct DirEntry {
     name: []const u8 = "",
     kind: DirEntryKind = .unknown,
@@ -177,6 +179,7 @@ pub struct DirIterator {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Dir {
     fd: FD = FD.invalid,
 

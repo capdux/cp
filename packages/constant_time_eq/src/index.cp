@@ -1,3 +1,4 @@
+// Source: crates.io/constant_time_eq, crates.io/ctutils (https://github.com/cesarb/constant_time_eq)
 // @cap/subtle — Zero-allocation constant-time & secure zeroization primitives for CP
 // Clean-room MIT implementation inspired by Rust `subtle` (921M+ downloads) and `zeroize` (935M+ downloads).
 //
@@ -11,6 +12,7 @@
 const std = @import("std");
 
 /// Constant-time boolean value guaranteed to hold only `0` (false) or `1` (true).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Choice {
     pub val: u8,
 

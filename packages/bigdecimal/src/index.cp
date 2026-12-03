@@ -52,6 +52,7 @@ fn bdecWriteByte(out: []u8, pos: usize, b: u8): usize {
 }
 
 /// Exact base-10 decimal number representing `digits * 10^(-scale)` with up to 18 significant digits.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BigDecimal {
     pub digits: i64,
     pub scale: i32,

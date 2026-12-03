@@ -1,3 +1,4 @@
+// Source: crates.io/socket2 (https://github.com/rust-lang/socket2)
 // Origin: Pure-CP Stdlib (Unbounded-Slice RFC 9002 QUIC Loss/PTO, RFC 9000 ACK Ranges, RFC 9438 CUBIC & BBRv1) | Created: 2026-11-23
 // Reference-hardened against quinn-rs/quinn (MIT OR Apache-2.0) & RFC 9002
 // 100% pure CP, zero dynamic heap allocation, unbounded caller-slice transport-layer recovery & congestion engine:
@@ -181,12 +182,14 @@ pub fn simdQuicCountLossCandidates(
 // ============================================================================
 
 /// Closed packet number interval `[first_pn, last_pn]` (`first_pn <= last_pn`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct QuicAckRange {
     first_pn: u64 = 0;
     last_pn: u64 = 0;
 }
 
 /// Descending, non-overlapping, automatically coalesced ACK range set backed by caller's slice.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct QuicAckSet {
     ranges: []QuicAckRange = [],
     count: usize = 0;
@@ -325,6 +328,7 @@ fn pnInAckRanges(pn: u64, ack_ranges: []const QuicAckRange): bool {
 // ============================================================================
 
 /// RFC 9002 §5 RTT estimator (`min_rtt`, `smoothed_rtt`, `rttvar`) and PTO calculator.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct QuicRttState {
     latest_rtt_us: u64 = 0;
     min_rtt_us: u64 = 0;
@@ -384,6 +388,7 @@ pub struct QuicRttState {
 }
 
 /// Tracking record for a single sent QUIC packet stored in caller's external slice.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct QuicSentPacket {
     pn: u64 = 0;
     sent_time_us: u64 = 0;
@@ -395,6 +400,7 @@ pub struct QuicSentPacket {
 }
 
 /// Summary returned by `onAckReceived` and `onLossDetectionTimeout`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct QuicAckOutcome {
     newly_acked_packets: usize = 0;
     newly_acked_bytes: u64 = 0;
@@ -406,6 +412,7 @@ pub struct QuicAckOutcome {
 }
 
 /// RFC 9002 loss detection and PTO timer engine backed by an arbitrary-length external packet slice.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct QuicLossDetector {
     sent_packets: []QuicSentPacket = [],
     count: usize = 0;
@@ -688,6 +695,7 @@ pub struct QuicLossDetector {
 // ============================================================================
 
 /// RFC 9438 CUBIC congestion control state machine.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct CubicState {
     cwnd_bytes: u64 = 12_000;
     ssthresh_bytes: u64 = QUIC_MAX_U64;
@@ -804,6 +812,7 @@ pub struct CubicState {
 // ============================================================================
 
 /// BBRv1 4-state operating mode.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum BbrMode {
     startup,
     drain,
@@ -813,6 +822,7 @@ pub enum BbrMode {
 
 /// BBRv1 congestion controller with 10-round windowed `max_bw_bps`, `min_rtt_us`,
 /// 8-phase `ProbeBW` gain cycling, and periodic `ProbeRTT` queue draining.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct BbrController {
     cur_mode: BbrMode = BbrMode.startup;
     mss: u64 = 1200;
@@ -1007,6 +1017,7 @@ pub struct BbrController {
 
 /// Token-bucket / leaky-bucket packet pacer smoothing bursty QUIC transmissions
 /// at the rate recommended by `CubicState.pacingRateBps` or `BbrController.pacingRateBps`.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct QuicPacer {
     rate_bps: u64 = 0;
     max_burst_bytes: u64 = 12_000;

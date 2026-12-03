@@ -5,6 +5,7 @@
 const std = @import("std");
 import { FFIType } from "./dlopen.cp";
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct CStructField {
     pub name: []const u8 = "";
     pub ty: FFIType = FFIType.Void;

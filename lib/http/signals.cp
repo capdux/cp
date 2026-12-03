@@ -39,6 +39,7 @@ pub struct Signals {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SignalStore {
     pub header_progress: std.atomic.Value(bool) = std.atomic.Value(bool).init(false);
     pub response_body_streaming: std.atomic.Value(bool) = std.atomic.Value(bool).init(false);

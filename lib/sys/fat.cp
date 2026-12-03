@@ -1,3 +1,4 @@
+// Source: crates.io/signal-hook (https://github.com/vorner/signal-hook)
 // Origin: Pure-CP Stdlib (Zero-Alloc Microsoft FAT12/FAT16/FAT32 BPB & DirEntry Parser) | Created: 2026-11-22
 
 // ---------------------------------------------------------------------------
@@ -17,6 +18,7 @@ pub const ATTR_DIRECTORY: u8 = 0x10;
 pub const ATTR_ARCHIVE: u8 = 0x20;
 pub const ATTR_LFN: u8 = 0x0F;
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum FatKind: u8 {
     fat12 = 12,
     fat16 = 16,
@@ -54,6 +56,7 @@ fn isPowerOfTwoU8(v: u8): bool {
 // ---------------------------------------------------------------------------
 
 /// Decoded MS-DOS FAT date and time (2-second resolution, epoch 1980).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct FatDateTime {
     year: u16,
     month: u8,
@@ -92,6 +95,7 @@ pub fn fatShortNameChecksum(short_name: [11]u8): u8 {
 // ---------------------------------------------------------------------------
 
 /// Decoded FAT12 / FAT16 / FAT32 BIOS Parameter Block (BPB).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct FatBpb {
     kind: FatKind,
     oem_name: [8]u8,
@@ -331,6 +335,7 @@ pub struct FatDirEntry {
 /// Zero-allocation iterator over 32-byte FAT directory entries in a directory sector/cluster buffer.
 /// Terminates at first entry starting with `0x00`, skips `0xE5` deleted entries,
 /// and optionally skips Long File Name (`ATTR_LFN`) entries when `skip_lfn == true`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct FatDirIter {
     data: []const u8,
     offset: usize,

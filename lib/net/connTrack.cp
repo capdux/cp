@@ -1,3 +1,4 @@
+// Source: crates.io/socket2 (https://github.com/rust-lang/socket2)
 // Reference-hardened against krisprice/ipnet & smoltcp (MIT / 0BSD)
 // Origin: Pure-CP Stdlib (Zero-Alloc L4 Bidirectional 5-Tuple Conntrack Table & Half-Open Quota Guard) | Created: 2026-11-23
 // 100% pure CP zero-heap-allocation L4 stateful connection tracking table (Conntrack):
@@ -31,6 +32,7 @@ pub const CT_TCP_ACK: u8 = 0x10;
 // ============================================================================
 
 /// L4 connection tracking state for TCP and UDP flows.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum ConnTrackState: u8 {
     syn_sent = 0,
     syn_recv = 1,
@@ -43,12 +45,14 @@ pub enum ConnTrackState: u8 {
 }
 
 /// Packet direction relative to the flow's initiating (original) 5-tuple.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum ConnTrackDir: u8 {
     original = 0,
     reply = 1,
 }
 
 /// Outcome classification returned by `ConnTrackTable.observePacket`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum ConnTrackAction: u8 {
     created = 0,
     updated = 1,
@@ -121,6 +125,7 @@ fn ipEq16(a: [16]u8, b: [16]u8): bool {
 }
 
 /// Normalized IPv4/IPv6 L4 5-tuple (`IPv4` is stored as IPv4-mapped IPv6 `::ffff:a.b.c.d`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ConnTrackTuple {
     proto: u8 = CONNTRACK_PROTO_TCP;
     src_ip: [16]u8 = [0; 16];
@@ -208,6 +213,7 @@ pub struct ConnTrackTuple {
 }
 
 /// Per-state idle timeouts and half-open quota configuration.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ConnTrackConfig {
     /// Maximum simultaneous half-open (`syn_sent` + `syn_recv`) TCP flows allowed.
     max_half_open: usize = 32;
@@ -237,6 +243,7 @@ pub struct ConnTrackConfig {
 }
 
 /// Single tracked bidirectional L4 flow entry.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ConnTrackEntry {
     occupied: bool = false;
     flow_id: u64 = 0;
@@ -254,6 +261,7 @@ pub struct ConnTrackEntry {
 }
 
 /// Result returned by `ConnTrackTable.observePacket`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ConnTrackOutcome {
     action: ConnTrackAction = ConnTrackAction.rejected_invalid;
     direction: ConnTrackDir = ConnTrackDir.original;
@@ -264,6 +272,7 @@ pub struct ConnTrackOutcome {
 }
 
 /// Zero-heap global telemetry snapshot of `ConnTrackTable`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ConnTrackStats {
     capacity: usize = CONNTRACK_MAX_FLOWS;
     active_flows: usize = 0;
@@ -285,6 +294,7 @@ fn isHalfOpenState(st: ConnTrackState): bool {
 // ============================================================================
 
 /// Zero-heap 128-slot L4 bidirectional connection tracking table with half-open quota protection.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ConnTrackTable {
     cfg: ConnTrackConfig = ConnTrackConfig.defaults();
     entries: [CONNTRACK_MAX_FLOWS]ConnTrackEntry = [ConnTrackEntry{}; CONNTRACK_MAX_FLOWS];

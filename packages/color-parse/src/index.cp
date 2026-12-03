@@ -1,3 +1,4 @@
+// Source: crates.io/csscolorparser (https://github.com/mazznoer/csscolorparser-rs)
 // packages/@cap/css-color/src/index.cp
 // Zero-allocation CSS Color Level 4 functional color parser, formatter & RGB <-> HSL engine.
 // MIT clean-room pure CP implementation.
@@ -6,6 +7,7 @@ import { isSpace, trim, eqIgnoreCase, findByte } from "cap:ascii";
 import { writeStr, writeU64 } from "cap:fmt";
 
 /// Parsed RGBA color (`r, g, b` in `0..255`, `a` in `0.0..1.0`).
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct CssRgba {
     pub r: u8,
     pub g: u8,
@@ -15,6 +17,7 @@ pub struct CssRgba {
 }
 
 /// HSLA color (`h` in `0..360`, `s` in `0..100`, `l` in `0..100`, `a` in `0.0..1.0`).
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct CssHsla {
     pub h: f64,
     pub s: f64,

@@ -1,8 +1,10 @@
+// Source: crates.io/bwt (https://github.com/cp-lang/cp)
 // @cap/bwt — Zero-allocation Burrows-Wheeler Transform (BWT) & Move-To-Front (MTF)
 // Clean-room MIT implementation in pure CP.
 
 pub const MAX_BLOCK: usize = 512;
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BwtResult {
     pub primary_index: usize,
     pub len: usize,

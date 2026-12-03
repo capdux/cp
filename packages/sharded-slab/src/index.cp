@@ -1,9 +1,11 @@
+// Source: crates.io/sharded-slab (https://github.com/hawkw/sharded-slab)
 // @cap/slab — Zero-allocation O(1) generational slab allocator & ABA-safe handle pool for CP
 // Clean-room MIT implementation inspired by Rust `slab` (1.19B downloads) and generational-arena.
 
 const SLAB_CAPACITY: usize = 256;
 const NO_FREE: i32 = -1;
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SlabKey {
     pub index: u32,
     pub generation: u32,
@@ -20,6 +22,7 @@ fn nextGeneration(gen: u32) -> u32 {
     return gen + (1 as u32);
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SlabI64 {
     pub slots: [SLAB_CAPACITY]i64,
     pub occupied: [SLAB_CAPACITY]bool,
@@ -152,6 +155,7 @@ pub struct SlabI64 {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SlabU64 {
     pub slots: [SLAB_CAPACITY]u64,
     pub occupied: [SLAB_CAPACITY]bool,

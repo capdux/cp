@@ -1,8 +1,10 @@
+// Source: crates.io/oci-distribution (https://github.com/krustlet/oci-distribution)
 // packages/@cap/docker-ref/src/index.cp
 // Zero-allocation OCI / Docker image reference parser, validator & normalizer.
 // MIT clean-room pure CP implementation.
 
 /// Zero-copy parsed OCI / Docker image reference.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ImageRef {
     pub registry: string,
     pub repository: string,

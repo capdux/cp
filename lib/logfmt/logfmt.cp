@@ -155,6 +155,7 @@ pub struct LogfmtField {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct LogfmtIter {
     src: []const u8,
     pos: usize,

@@ -19,6 +19,7 @@ pub const OID_DIGESTED_DATA: []const u8 = "\x2A\x86\x48\x86\xF7\x0D\x01\x07\x05"
 pub const OID_ENCRYPTED_DATA: []const u8 = "\x2A\x86\x48\x86\xF7\x0D\x01\x07\x06";
 
 /// Recognized CMS / PKCS#7 `ContentInfo.contentType` classifications.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum Pkcs7ContentType: u8 {
     data = 0,
     signed_data = 1,
@@ -29,6 +30,7 @@ pub enum Pkcs7ContentType: u8 {
 }
 
 /// Zero-copy decoded ASN.1 DER `ContentInfo` container.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Pkcs7ContentInfo {
     content_type: Pkcs7ContentType = Pkcs7ContentType.unknown,
     content_type_oid: []const u8 = "",
@@ -36,6 +38,7 @@ pub struct Pkcs7ContentInfo {
 }
 
 /// Zero-copy decoded RFC 5652 `SignedData` container.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Pkcs7SignedData {
     version: u64 = 0,
     digest_algs_set: []const u8 = "",
@@ -58,6 +61,7 @@ pub struct Pkcs7SignedData {
 }
 
 /// Zero-copy decoded RFC 5652 `SignerInfo` entry.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Pkcs7SignerInfo {
     version: u64 = 0,
     digest_alg_oid: []const u8 = "",
@@ -405,6 +409,7 @@ pub fn parseSignedData(der_data: []const u8): Pkcs7SignedData? {
 // ---------------------------------------------------------------------------
 
 /// Zero-allocation iterator yielding each full DER-encoded X.509 certificate in `certificates_der`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Pkcs7CertIter {
     data: []const u8 = "",
     pos: usize = 0,
@@ -437,6 +442,7 @@ pub struct Pkcs7CertIter {
 }
 
 /// Zero-allocation iterator yielding each `Pkcs7SignerInfo` in `signer_infos_set`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Pkcs7SignerIter {
     data: []const u8 = "",
     pos: usize = 0,

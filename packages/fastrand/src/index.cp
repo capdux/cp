@@ -1,3 +1,4 @@
+// Source: crates.io/fastrand (https://github.com/smol-rs/fastrand)
 // @cap/fastrand — Zero-allocation WyRand 64-bit PRNG for CP
 // Clean-room MIT implementation inspired by Rust `fastrand` (WyRand algorithm).
 

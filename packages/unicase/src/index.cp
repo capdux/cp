@@ -1,3 +1,4 @@
+// Source: crates.io/unicase (https://github.com/seanmonstar/unicase)
 // @cap/unicase — Zero-heap Unicode & ASCII case-insensitive string wrapper,
 // comparison, ordering, matching, and FNV-1a case-folded hashing.
 // Clean-room MIT implementation inspired by Rust's `unicase` crate.
@@ -417,6 +418,7 @@ pub fn containsIgnoreCase(haystack: string, needle: string): bool {
 }
 
 /// Zero-heap ASCII case-insensitive wrapper (`unicase::Ascii`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Ascii {
     pub raw: string,
 
@@ -442,6 +444,7 @@ pub struct Ascii {
 }
 
 /// Zero-heap Unicode case-insensitive wrapper (`unicase::UniCase`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct UniCase {
     pub raw: string,
 

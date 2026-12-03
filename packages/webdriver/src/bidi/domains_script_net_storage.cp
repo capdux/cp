@@ -315,6 +315,7 @@ pub fn validateNetworkProvideResponseParams(params: JsonValue): BrowsingContextV
 }
 
 // network event builders
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BidiNetworkRequestData {
     request: []const u8 = "",
     url: []const u8 = "",
@@ -323,6 +324,7 @@ pub struct BidiNetworkRequestData {
     body_size: u64 = 0,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BidiNetworkResponseData {
     url: []const u8 = "",
     protocol: []const u8 = "http/1.1",
@@ -402,12 +404,14 @@ pub fn buildNetworkEvent(
 // 7. storage domain (getCookies, setCookie, deleteCookies + PartitionDescriptor)
 // ============================================================================
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum PartitionDescriptorKind {
     Default,
     Context,
     StorageKey,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BidiPartitionDescriptor {
     kind: PartitionDescriptorKind = .Default,
     context: ([]const u8)? = null,
@@ -416,6 +420,7 @@ pub struct BidiPartitionDescriptor {
     has_cross_site_ancestor: bool? = null,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct PartitionParseResult {
     ok: bool = false,
     partition: BidiPartitionDescriptor = .{},
@@ -570,6 +575,7 @@ pub fn validateStorageSetCookieParams(params: JsonValue): BrowsingContextValidat
     return BrowsingContextValidation{ ok: true };
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BidiCookie {
     name: []const u8 = "",
     value: BidiBytesValue = .{},

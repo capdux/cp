@@ -81,6 +81,7 @@ const collector_vtable = RendererVTable{
     text: ImageUrlCollector.noopText,
 };
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum BlockContextKind: u8 {
     quote = 0,
     ul = 1,
@@ -88,6 +89,7 @@ pub enum BlockContextKind: u8 {
     li = 3,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BlockContext {
     kind: BlockContextKind = .quote,
     data: u32 = 0,
@@ -95,11 +97,13 @@ pub struct BlockContext {
     indent: u32 = 0,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct AnsiTableCell {
     content: []const u8 = "",
     alignment: Align = .default,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct AnsiTableRow {
     cells: []AnsiTableCell = [],
     is_header: bool = false,
@@ -167,6 +171,7 @@ const CELL_UNDERLINE: u8 = 1 << 2;
 const CELL_STRIKE: u8 = 1 << 3;
 const CELL_DIM: u8 = 1 << 4;
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct CellAnsiState {
     flags: u8 = 0,
     fg: ([]const u8)? = null,

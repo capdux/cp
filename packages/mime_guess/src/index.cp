@@ -1,3 +1,4 @@
+// Source: crates.io/mime_guess (https://github.com/abonander/mime_guess)
 // packages/@cap/mime-guess/src/index.cp
 // Zero-allocation file path & extension MIME type guesser inspired by Rust `mime_guess` v2.
 // Clean-room MIT implementation reusing `@cap/mime-types` as the underlying MIME database.

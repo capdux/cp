@@ -1,3 +1,4 @@
+// Source: crates.io/sketches-ddsketch (https://github.com/DataDog/sketches-ddsketch-rust)
 // @cap/sketches-ddsketch — Zero-heap DDSketch relative-accuracy quantile sketch in pure CP.
 
 pub const DDSK_BUCKETS: usize = 512;
@@ -107,6 +108,7 @@ fn ddskAddKeyCount(sk: *DDSketch, key: i32, cnt: u64) {
     sk.buckets[DDSK_BUCKETS - 1] += cnt;
 }
 
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct DDSketch {
     buckets: [DDSK_BUCKETS]u64,
     alpha: f64,

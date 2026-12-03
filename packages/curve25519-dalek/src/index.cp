@@ -31,6 +31,7 @@ fn c25Sel(p: []i64, q: []i64, b: i64) {
 }
 
 /// Element of the prime field GF(2^255 - 19) stored as 16 signed 16-bit-radix limbs.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct FieldElement {
     limbs: [16]i64;
 

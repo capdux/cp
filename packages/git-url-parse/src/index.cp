@@ -1,3 +1,4 @@
+// Source: crates.io/git-url-parse (https://github.com/tjtelan/git-url-parse-rs)
 // @cap/git-url — Zero-allocation Git repository URL parser & normalizer for CP
 // Clean-room MIT implementation inspired by npm `hosted-git-info` and `git-url-parse`.
 
@@ -14,6 +15,7 @@ pub enum GitProtocol: u8 {
     Shorthand = 5,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum GitHostKind: u8 {
     GitHub = 0,
     GitLab = 1,
@@ -23,6 +25,7 @@ pub enum GitHostKind: u8 {
     Other = 5,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ParsedGitUrl {
     pub valid: bool,
     pub protocol: GitProtocol,

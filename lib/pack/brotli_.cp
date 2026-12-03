@@ -17,6 +17,7 @@ pub err BrotliError {
 }
 
 /// Parsed RFC 7932 Brotli stream header.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BrotliHeader {
     pub window_bits: u8,
     pub window_size: usize,

@@ -49,6 +49,7 @@ pub const ENVELOPE_MAX_SALT_LEN: usize = 32;
 pub const ENVELOPE_KEYRING_MAX_KEYS: usize = 16;
 
 /// Result status code for envelope header codec, keyring, and seal/open operations.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum EnvelopeStatus {
     ok,
     invalid_magic,
@@ -67,6 +68,7 @@ pub enum EnvelopeStatus {
 }
 
 /// Four-state rotation lifecycle for each versioned KEK inside `EnvelopeKeyring`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum EnvelopeKeyState {
     primary,
     active_decrypt_only,
@@ -79,6 +81,7 @@ pub enum EnvelopeKeyState {
 // ============================================================================
 
 /// Parsed or to-be-encoded versioned envelope header (`CPE1`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct EnvelopeHeader {
     version: u8 = ENVELOPE_FORMAT_VERSION;
     alg_id: u8 = ENVELOPE_ALG_HKDF_CTR_HMAC_SHA256;
@@ -110,6 +113,7 @@ pub struct EnvelopeHeader {
 }
 
 /// Output returned by `decodeEnvelopeHeader`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct EnvelopeDecodeResult {
     status: EnvelopeStatus = EnvelopeStatus.ok;
     header: EnvelopeHeader = EnvelopeHeader{};
@@ -117,6 +121,7 @@ pub struct EnvelopeDecodeResult {
 }
 
 /// Output returned by `encodeEnvelopeHeader`, `sealEnvelope`, and `openEnvelope`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct EnvelopeOpResult {
     status: EnvelopeStatus = EnvelopeStatus.ok;
     bytes_written: usize = 0;
@@ -125,6 +130,7 @@ pub struct EnvelopeOpResult {
 }
 
 /// Single versioned KEK slot inside `EnvelopeKeyring`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct EnvelopeKeyEntry {
     occupied: bool = false;
     key_version: u32 = 0;
@@ -134,6 +140,7 @@ pub struct EnvelopeKeyEntry {
 }
 
 /// Operational telemetry snapshot for `EnvelopeKeyring`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct EnvelopeKeyringStats {
     total_keys: usize = 0;
     has_primary: bool = false;
@@ -385,6 +392,7 @@ pub fn decodeEnvelopeHeader(buf: []const u8): EnvelopeDecodeResult {
 // ============================================================================
 
 /// Zero-heap-allocation fixed-capacity (16 slots) key-rotation keyring for versioned envelopes.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct EnvelopeKeyring {
     entries: [ENVELOPE_KEYRING_MAX_KEYS]EnvelopeKeyEntry = [EnvelopeKeyEntry{}; ENVELOPE_KEYRING_MAX_KEYS];
     count: usize = 0;

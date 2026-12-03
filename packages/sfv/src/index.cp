@@ -1,8 +1,10 @@
+// Source: crates.io/sfv (https://github.com/undef1nd/sfv)
 // packages/@cap/user-agent-hints/src/index.cp
 // Zero-allocation W3C User-Agent Client Hints (Sec-CH-UA*) parser and builder.
 // MIT clean-room pure CP implementation.
 
 /// Zero-copy brand and version pair parsed from `Sec-CH-UA` / `Sec-CH-UA-Full-Version-List`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BrandVersion {
     pub brand: string,
     pub version: string,

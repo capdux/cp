@@ -9,6 +9,7 @@ import { S3Credentials } from "./credentials.cp";
 import { SigV4Signer } from "./signing.cp";
 const std = @import("std");
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct S3StatSuccess {
     size: usize = 0,
     etag: string = "",
@@ -16,6 +17,7 @@ pub struct S3StatSuccess {
     content_type: string = "",
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct S3StatResult {
     is_success: bool = false,
     is_not_found: bool = false,
@@ -50,12 +52,14 @@ pub struct S3StatResult {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct S3DownloadSuccess {
     etag: string = "",
     body: []const u8 = "",
     content_type: string = "",
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct S3DownloadResult {
     is_success: bool = false,
     is_not_found: bool = false,
@@ -90,6 +94,7 @@ pub struct S3DownloadResult {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct S3UploadResult {
     is_success: bool = false,
     etag: string = "",
@@ -112,6 +117,7 @@ pub struct S3UploadResult {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct S3DeleteResult {
     is_success: bool = false,
     err: S3Error? = null,
@@ -131,6 +137,7 @@ pub struct S3DeleteResult {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct S3PartResult {
     is_success: bool = false,
     etag: string = "",
@@ -153,6 +160,7 @@ pub struct S3PartResult {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct S3SimpleRequestOptions {
     path: string = "",
     method: string = "GET",
@@ -167,6 +175,7 @@ pub struct S3SimpleRequestOptions {
     request_payer: bool = false,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct S3SignedRequest {
     method: string = "GET",
     url: string = "",

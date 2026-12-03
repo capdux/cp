@@ -1,3 +1,4 @@
+// Source: crates.io/bytecount (https://github.com/llogiq/bytecount)
 import { countByte } from "../../memchr/src/index.cp";
 
 type BcVec16 = @Vector(16, u8);

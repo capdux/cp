@@ -1,6 +1,7 @@
 // Source: Absorbed from /data/dev/bun/src/http/http.cp | Synced: 2026-11-23T01:59:15Z (RFC 9110 Transfer-Encoding & TE Parser)
 
 /// HTTP `Transfer-Encoding` 传输编码枚举
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum TransferCoding: u8 {
     chunked = 0,
     gzip = 1,
@@ -34,6 +35,7 @@ pub enum TransferCoding: u8 {
 }
 
 /// `Transfer-Encoding` 头部安全校验结果枚举
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum TransferEncodingValidation: u8 {
     valid = 0,
     empty = 1,
@@ -79,6 +81,7 @@ fn eqlIgnoreCaseAscii(a: []const u8, b: []const u8): bool {
 }
 
 /// 零堆分配 `Transfer-Encoding` 逗号列表迭代器
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct TransferEncodingIter {
     header: []const u8,
     pos: usize = 0,

@@ -1,3 +1,4 @@
+// Source: crates.io/tokio-postgres (https://github.com/sfackler/rust-postgres)
 // @cap/pg-dsn — Zero-heap PostgreSQL URI & libpq key=value DSN parser & builder
 // MIT License (clean-room CP implementation)
 
@@ -6,6 +7,7 @@ import { writeStr, writeU64 } from "cap:fmt";
 
 pub const DEFAULT_PORT: u16 = 5432;
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct PgConfig {
     pub host: string,
     pub port: u16,

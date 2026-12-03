@@ -1,3 +1,4 @@
+// Source: crates.io/prost (https://github.com/tokio-rs/prost)
 // @cap/prost-wire — Zero-allocation Protocol Buffers Wire Format codec
 // Reuses @cap/varint (ULEB128 + ZigZag) with zero duplicated varint/zigzag code
 // MIT License
@@ -11,6 +12,7 @@ pub const WIRE_I32: u8 = 5;
 
 const MAX_FIELD_NUMBER: u64 = 536870911; // (1 << 29) - 1
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct FieldTag {
     pub field_number: u32,
     pub wire_type: u8,
@@ -18,6 +20,7 @@ pub struct FieldTag {
     pub ok: bool,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BytesField {
     pub start: usize,
     pub len: usize,
@@ -25,6 +28,7 @@ pub struct BytesField {
     pub ok: bool,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Sint64Decode {
     pub value: i64,
     pub bytes_read: usize,

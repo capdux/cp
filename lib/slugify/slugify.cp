@@ -2,6 +2,7 @@
 // Pure-CP zero-allocation URL-safe slug generator, Unicode Latin transliterator, validator, and word-boundary truncator.
 
 /// Configuration options for `slugifyWithOptions` (modeled after Rust `slug` / `slugify` crates).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SlugOptions {
     /// Word separator byte (default `'-'`; e.g. `'_'` for snake_case slugs).
     separator: u8 = '-',

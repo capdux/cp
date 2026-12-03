@@ -1,3 +1,4 @@
+// Source: crates.io/kmp (https://github.com/magiclen/kmp)
 // packages/@cap/kmp-search/src/index.cp
 // Zero-allocation Knuth-Morris-Pratt (KMP) O(N+M) substring search & LPS engine.
 // MIT clean-room pure CP implementation.

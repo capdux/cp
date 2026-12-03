@@ -29,6 +29,7 @@ pub enum FrameType: u8 {
     Origin = 0x0C,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum PingFrameFlags: u8 {
     Ack = 0x1,
 }
@@ -45,6 +46,7 @@ pub enum HeadersFrameFlags: u8 {
     Priority = 0x20,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum SettingsFlags: u8 {
     Ack = 0x1,
 }
@@ -77,6 +79,7 @@ pub enum SettingsType: u16 {
     NoRfc7540Priorities = 0x9,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct UInt31WithReserved {
     pub reserved: bool = false;
     pub value: u32 = 0;
@@ -162,6 +165,7 @@ pub struct FrameHeader {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SettingsPayloadUnit {
     pub type: SettingsType = SettingsType.HeaderTableSize;
     pub value: u32 = 0;
@@ -199,6 +203,7 @@ pub struct RstStreamFrame {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct WindowUpdateFrame {
     pub increment: u32 = 0;
     pub const byte_size: usize = 4;
@@ -214,6 +219,7 @@ pub struct WindowUpdateFrame {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct PingFrame {
     pub opaque_data: [8]u8 = [0; 8];
     pub const byte_size: usize = 8;

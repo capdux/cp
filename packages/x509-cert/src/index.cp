@@ -1,3 +1,4 @@
+// Source: crates.io/x509-cert (https://github.com/RustCrypto/formats)
 // @cap/x509-cert — Pure CP zero-allocation RFC 5280 X.509 v1/v2/v3 Certificate DER & PEM codec
 // Clean-room MIT implementation with parity to RustCrypto `x509-cert`.
 // Reuses 4 official PKI packages with zero duplication:
@@ -126,6 +127,7 @@ fn x509StrEqBytes(s: string, b: []const u8): bool {
 }
 
 /// RFC 5280 §4.1.2.5 Validity (UTCTime `0x17` or GeneralizedTime `0x18`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct X509Validity {
     pub not_before: [20]u8,
     pub not_before_len: usize,
@@ -182,6 +184,7 @@ pub struct X509Validity {
 }
 
 /// RFC 5280 §4.1.2.4 / §4.1.2.6 Distinguished Name (CN / O / C attributes).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct X509Name {
     pub cn: [64]u8,
     pub cn_len: usize,
@@ -260,6 +263,7 @@ pub struct X509Name {
 }
 
 /// RFC 5280 §4.1 X.509 Certificate (v1 / v2 / v3).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct X509Certificate {
     pub version: u8,
     pub serial: [20]u8,
@@ -288,6 +292,7 @@ pub struct X509Certificate {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct X509DecodeResult {
     pub ok: bool,
     pub cert: X509Certificate,

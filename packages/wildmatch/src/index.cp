@@ -1,3 +1,4 @@
+// Source: crates.io/wildmatch (https://github.com/becheran/wildmatch)
 // @cap/wildmatch — Zero-heap, O(n*m) worst-case (anti-backtracking) wildcard pattern matcher.
 // Clean-room MIT port of Rust's `wildmatch` crate; reuses `@cap/unicase` for case-insensitive matching.
 
@@ -59,6 +60,7 @@ fn wmMatchCore(pattern: string, input: string, any_many: u8, any_one: u8, ignore
 }
 
 /// Reusable wildcard matcher (`wildmatch::WildMatch`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct WildMatch {
     pub pattern: string,
     pub any_many: u8,

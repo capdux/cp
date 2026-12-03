@@ -28,6 +28,7 @@ const I64_MAX: i64 = 9223372036854775807;
 const GRPC_MAX_VAL: i64 = 99_999_999;
 
 /// Lifecycle / evaluation status of a request deadline.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum DeadlineStatus {
     active,
     expired,
@@ -37,6 +38,7 @@ pub enum DeadlineStatus {
 }
 
 /// Wire timeout unit supported by `grpc-timeout`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum DeadlineUnit {
     ns,
     us,
@@ -47,6 +49,7 @@ pub enum DeadlineUnit {
 }
 
 /// Immutable-style monotonic request deadline value object (absolute microsecond epoch).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RequestDeadline {
     deadline_us: i64 = 0;
 
@@ -97,6 +100,7 @@ pub struct RequestDeadline {
 }
 
 /// Single node inside `DeadlineTree`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct DeadlineNode {
     active: bool = false;
     id: u16 = DEADLINE_NO_NODE;
@@ -113,6 +117,7 @@ pub struct DeadlineNode {
 }
 
 /// Zero-heap global telemetry snapshot for `DeadlineTree`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct DeadlineTreeStats {
     capacity: usize = DEADLINE_MAX_NODES;
     active_slots: usize = 0;
@@ -266,6 +271,7 @@ pub fn formatGrpcTimeoutHeader(remaining_us: i64, out_buf: *[]u8): usize? {
 // ============================================================================
 
 /// Zero-heap-allocation hierarchical request deadline & cascade cancellation tree.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct DeadlineTree {
     nodes: [DEADLINE_MAX_NODES]DeadlineNode = [DeadlineNode{}; DEADLINE_MAX_NODES];
     expired_swept_total: u64 = 0;

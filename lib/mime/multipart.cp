@@ -86,6 +86,7 @@ pub fn isValidBoundary(boundary: []const u8): bool {
 }
 
 /// 单个 `multipart/form-data` 分片（零拷贝切片）
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct MultipartPart {
     raw_headers: []const u8 = "",
     body: []const u8 = "",
@@ -161,6 +162,7 @@ fn checkBoundaryLineTail(data: []const u8, after_boundary: usize): BoundaryLineM
 }
 
 /// 零堆分配 RFC 7578 `multipart/form-data` 流式解析器
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct MultipartParser {
     body: []const u8,
     boundary: []const u8,

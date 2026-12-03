@@ -6,6 +6,7 @@
 
 const std = @import("std");
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct S3ListObjectsOptions {
     prefix: string? = null,
     delimiter: string? = null,
@@ -16,11 +17,13 @@ pub struct S3ListObjectsOptions {
     encoding_type: string? = null,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ObjectOwner {
     id: string = "",
     display_name: string = "",
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct S3ListObjectsContents {
     key: string = "",
     etag: string = "",

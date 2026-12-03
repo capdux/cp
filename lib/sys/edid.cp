@@ -1,3 +1,4 @@
+// Source: crates.io/signal-hook (https://github.com/vorner/signal-hook)
 // Origin: Pure-CP Stdlib (Zero-Alloc VESA EDID 1.3 / 1.4 Block & Timing Parser) | Created: 2026-11-22
 
 // VESA EDID Constants & Descriptor Tags
@@ -70,6 +71,7 @@ pub fn encodePnpId(id: [3]u8): u16? {
 }
 
 /// VESA EDID 18-byte Detailed Timing Descriptor (DTD).
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct EdidDetailedTiming {
     pixel_clock_khz: u32,
     h_active: u16,
@@ -160,6 +162,7 @@ fn trimEdidText(raw: []const u8): []const u8 {
 }
 
 /// One of the 4 18-byte descriptor blocks (Detailed Timing or Monitor Descriptor).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct EdidDescriptor {
     is_timing: bool,
     tag: u8,
@@ -168,6 +171,7 @@ pub struct EdidDescriptor {
 }
 
 /// Decoded 2-byte Standard Timing entry (`width`, `height`, `refresh_hz`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct EdidStandardTiming {
     width: u16,
     height: u16,
@@ -175,6 +179,7 @@ pub struct EdidStandardTiming {
 }
 
 /// Parsed 128-byte VESA EDID 1.3 / 1.4 base block with zero-copy descriptor accessors.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct EdidInfo {
     manufacturer: [3]u8,
     product_code: u16,

@@ -14,6 +14,7 @@ pub enum SubprocessPipeStreamKind: u8 {
 }
 
 /// Lifecycle state of `SubprocessPipeReader` (aligned with Bun `State`: pending / done / err).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum SubprocessPipeReaderState: u8 {
     Pending = 0,
     Done = 1,

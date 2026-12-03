@@ -12,6 +12,7 @@ import { InternalState } from "./state";
 import { Signals } from "./signals";
 import { URLPath } from "./urlPath";
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct HTTPClientResult {
     pub status: u16 = 200;
     pub headers: Headers? = null;

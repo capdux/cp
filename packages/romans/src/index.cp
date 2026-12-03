@@ -1,3 +1,4 @@
+// Source: crates.io/roman (https://github.com/cp-lang/cp)
 // @cap/roman-num — Zero-allocation Strict Roman Numeral (1..3999) Parser & Formatter
 // Clean-room MIT implementation of npm `romans` in pure CP, reusing `cap:ascii` & `cap:fmt`.
 

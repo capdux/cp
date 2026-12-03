@@ -16,6 +16,7 @@ import { SocketAddress } from "./address";
 import { Socket } from "./socket";
 import { TcpStream } from "./tcpStream";
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ListenConfig {
     port: u16 = 0;
     reuse_port: bool = true;

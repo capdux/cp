@@ -1,3 +1,4 @@
+// Source: crates.io/mint (https://github.com/kvark/mint)
 pub struct Point2 {
     pub x: f64,
     pub y: f64,
@@ -16,6 +17,7 @@ pub struct Point2 {
     }
 }
 
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct Point3 {
     pub x: f64,
     pub y: f64,
@@ -31,6 +33,7 @@ pub struct Point3 {
     }
 }
 
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct Vector2 {
     pub x: f64,
     pub y: f64,
@@ -53,6 +56,7 @@ pub struct Vector2 {
     }
 }
 
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct Vector3 {
     pub x: f64,
     pub y: f64,
@@ -84,6 +88,7 @@ pub struct Vector3 {
     }
 }
 
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct Vector4 {
     pub x: f64,
     pub y: f64,
@@ -104,6 +109,7 @@ pub struct Vector4 {
     }
 }
 
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct Quaternion {
     pub v: Vector3,
     pub s: f64,
@@ -141,6 +147,7 @@ pub struct Quaternion {
     }
 }
 
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct EulerAngles {
     pub a: f64,
     pub b: f64,
@@ -151,6 +158,7 @@ pub struct EulerAngles {
     }
 }
 
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct RowMatrix2 {
     pub x: Vector2,
     pub y: Vector2,
@@ -174,6 +182,7 @@ pub struct RowMatrix2 {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RowMatrix3 {
     pub x: Vector3,
     pub y: Vector3,
@@ -200,6 +209,7 @@ pub struct RowMatrix3 {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RowMatrix4 {
     pub x: Vector4,
     pub y: Vector4,
@@ -234,6 +244,7 @@ pub struct RowMatrix4 {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ColumnMatrix4 {
     pub x: Vector4,
     pub y: Vector4,

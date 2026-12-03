@@ -12,18 +12,21 @@ pub const GOPT_ERR_OPTION_MISSING: i32 = 3;
 pub const GOPT_ERR_OPTION_DUPLICATED: i32 = 4;
 pub const GOPT_ERR_UNEXPECTED_ARGUMENT: i32 = 5;
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum HasArg {
     No,
     Yes,
     Maybe,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum Occur {
     Optional,
     Req,
     Multi,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct OptDef {
     short_name: string,
     long_name: string,
@@ -42,6 +45,7 @@ pub struct OptDef {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct OptVal {
     opt_idx: usize,
     has_val: bool,
@@ -127,6 +131,7 @@ fn goptCountForIdx(vals: []const OptVal, val_count: usize, idx: usize): usize {
 }
 
 /// Parsed command-line match results.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Matches {
     ok: bool,
     err_kind: i32,
@@ -188,6 +193,7 @@ pub struct Matches {
 }
 
 /// Command-line option schema & parser (up to 32 option definitions).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Options {
     defs: [32]OptDef,
     def_count: usize,

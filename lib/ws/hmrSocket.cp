@@ -20,6 +20,7 @@ pub error HmrSocketError {
     BufferTooSmall,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum HmrIncomingOpcode: u8 {
     Init = 'i',
     Subscribe = 's',
@@ -39,6 +40,7 @@ pub enum HmrIncomingOpcode: u8 {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum HmrOutgoingOpcode: u8 {
     Version = 'V',
     HotUpdate = 'h',
@@ -104,16 +106,19 @@ pub struct HmrTopicBits {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct HmrTopicDiff {
     added: HmrTopicBits = HmrTopicBits{},
     removed: HmrTopicBits = HmrTopicBits{},
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct HmrInitPayload {
     generation_id: u32 = 0,
     source_map_key: u64 = 0,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct HmrCloseSummary {
     removed_topics: HmrTopicBits = HmrTopicBits{},
     prev_route_id: u32? = null,

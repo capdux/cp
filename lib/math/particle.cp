@@ -1,8 +1,10 @@
+// Source: crates.io/num (https://github.com/rust-num/num)
 // Origin: Pure-CP Stdlib (Zero-Alloc Sequential Monte Carlo / Particle Filter: Systematic, Stratified & Multinomial Resampling) | Created: 2026-11-22
 
 const TWO_PI: f64 = 6.28318530717958647692;
 
 /// Resampling strategy for Sequential Monte Carlo particle rejuvenation.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum ResampleKind {
     Systematic,
     Stratified,

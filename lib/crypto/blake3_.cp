@@ -263,6 +263,7 @@ const ZERO_BLOCK: [64]u8 = [
 
 const ZERO_CV: [8]u32 = [0, 0, 0, 0, 0, 0, 0, 0];
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ChunkState {
     pub chaining_value: [8]u32,
     pub chunk_counter: u64,

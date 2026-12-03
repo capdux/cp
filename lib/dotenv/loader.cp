@@ -5,6 +5,7 @@
 import std from "std";
 import { EnvMap, EnvParser, expandString } from "./parser.cp";
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct DotenvOptions {
     pub path: []const u8 = "",
     pub mode: []const u8 = "development",

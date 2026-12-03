@@ -48,6 +48,7 @@ fn hcrFindByte(s: string, target: u8): usize {
     return len;
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum ContentRangeKind {
     Invalid,
     Bytes,
@@ -55,6 +56,7 @@ pub enum ContentRangeKind {
     Unsatisfied,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ContentRange {
     pub kind: ContentRangeKind,
     pub first_byte: u64,

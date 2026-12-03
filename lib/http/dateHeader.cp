@@ -26,6 +26,7 @@ pub err DateHeaderError {
     InvalidTimestamp,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum DateHeaderTimerState {
     Idle,
     Active,
@@ -141,6 +142,7 @@ pub fn formatDateHeaderLine(epoch_secs: i64, out: []u8): DateHeaderError!usize {
 
 /// Periodic 1-second HTTP `Date` header cache & timer state machine aligned
 /// with Bun's `DateHeaderTimer` in `Bun.serve()`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct DateHeaderTimer {
     state: DateHeaderTimerState = DateHeaderTimerState.Idle,
     next_fire_ms: i64 = 0,

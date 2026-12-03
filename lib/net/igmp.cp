@@ -1,3 +1,4 @@
+// Source: crates.io/socket2 (https://github.com/rust-lang/socket2)
 // Origin: Pure-CP Stdlib (Zero-Alloc RFC 1112/2236/3376 IGMP v1/v2/v3 Codec) | Created: 2026-11-22
 // Pure CP zero-heap-allocation IGMP v1/v2/v3 multicast membership protocol codec:
 // RFC 1071 16-bit checksum, RFC 3376 floating-point time code decoder, v1/v2/v3 Query &
@@ -13,6 +14,7 @@ pub const IGMP_MIN_SIZE: usize = 8;
 pub const IGMP_V3_QUERY_MIN_SIZE: usize = 12;
 
 /// IGMP message types (RFC 1112 / RFC 2236 / RFC 3376).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum IgmpType: u8 {
     unknown = 0,
     membership_query = 0x11,
@@ -23,6 +25,7 @@ pub enum IgmpType: u8 {
 }
 
 /// IGMPv3 Group Record types (RFC 3376 Section 4.2.12).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum IgmpV3RecordType: u8 {
     unknown = 0,
     mode_is_include = 1,
@@ -34,6 +37,7 @@ pub enum IgmpV3RecordType: u8 {
 }
 
 /// Zero-copy decoded IGMPv3 Group Record entry inside a v3 Membership Report.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct IgmpV3GroupRecord {
     rec_type: IgmpV3RecordType = IgmpV3RecordType.unknown,
     raw_rec_type: u8 = 0,
@@ -62,6 +66,7 @@ pub struct IgmpV3GroupRecord {
 }
 
 /// Zero-copy decoded IGMP v1/v2/v3 packet.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct IgmpPacket {
     msg_type: IgmpType = IgmpType.unknown,
     raw_type: u8 = 0,
@@ -268,6 +273,7 @@ pub fn parseIgmp(data: []const u8): IgmpPacket? {
 }
 
 /// Zero-allocation iterator over RFC 3376 IGMPv3 Group Records.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct IgmpV3RecordIter {
     data: []const u8 = "",
     pos: usize = 0,

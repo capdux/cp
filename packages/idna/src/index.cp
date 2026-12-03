@@ -1,3 +1,4 @@
+// Source: crates.io/idna (https://github.com/servo/rust-url)
 // packages/@cap/idna-uts46/src/index.cp
 // Zero-allocation UTS #46 Internationalized Domain Names (IDNA) in pure CP.
 // Reuses @cap/icu-normalizer (normalizeNfc) and @cap/punycode (encodeLabel, decodeLabel, isAsciiOnly).

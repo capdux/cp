@@ -1,3 +1,4 @@
+// Source: crates.io/stomp (https://github.com/cp-lang/cp)
 // @cap/stomp — Zero-allocation STOMP 1.2 Frame Encoder & Decoder
 // Clean-room MIT implementation in pure CP.
 
@@ -9,11 +10,13 @@ pub const STOMP_INCOMPLETE: i32 = 1;
 pub const STOMP_INVALID: i32 = -1;
 pub const MAX_HEADERS: usize = 16;
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct StompHeader {
     pub key: string,
     pub value: string,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct StompFrame {
     pub command: string,
     pub headers: [16]StompHeader,

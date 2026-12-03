@@ -1,3 +1,4 @@
+// Source: crates.io/anstyle, crates.io/console, crates.io/colored (https://github.com/rust-cli/anstyle)
 // @cap/anstyle — Zero-heap ANSI terminal styling model in pure CP
 // MIT License — Clean-room implementation matching Rust `anstyle` semantics
 
@@ -17,6 +18,7 @@ pub const EFFECT_STRIKETHROUGH: u16 = 128;
 
 const BYTE_ESC: u8 = 27;
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Color {
     pub kind: u8,
     pub r: u8,
@@ -44,6 +46,7 @@ pub struct Color {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Effects {
     pub bits: u16,
 

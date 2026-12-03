@@ -1,3 +1,4 @@
+// Source: crates.io/socket2 (https://github.com/rust-lang/socket2)
 // Origin: Pure-CP Stdlib (Zero-Alloc RFC 5905 NTPv4 / SNTP Wire Codec & Clock Offset) | Created: 2026-11-22
 
 pub const NTP_UDP_PORT: u16 = 123;
@@ -38,6 +39,7 @@ fn writeU32Be(buf: []u8, off: usize, v: u32) {
 }
 
 /// 64-bit RFC 5905 NTP timestamp (32-bit seconds since 1900-01-01 + 32-bit fractional second).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct NtpTimestamp {
     seconds: u32,
     fraction: u32,
@@ -97,6 +99,7 @@ fn writeTimestamp(buf: []u8, off: usize, ts: NtpTimestamp) {
     writeU32Be(buf, off + 4, ts.fraction);
 }
 
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct NtpPacket {
     li: u8,
     version: u8,

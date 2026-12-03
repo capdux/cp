@@ -1,3 +1,4 @@
+// Source: crates.io/socket2 (https://github.com/rust-lang/socket2)
 // Reference-hardened against smoltcp-rs/smoltcp (0BSD) & RFC 792/4443/826
 // Origin: Pure-CP Stdlib (Zero-Alloc RFC 792/4443 ICMPv4 & ICMPv6 Codec) | Created: 2026-11-22
 
@@ -192,6 +193,7 @@ pub fn validateIcmpStrict(data: []const u8): bool {
 }
 
 /// ICMPv4 / ICMPv6 报文零拷贝解析视图
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct IcmpPacket {
     icmp_type: u8,
     code: u8,

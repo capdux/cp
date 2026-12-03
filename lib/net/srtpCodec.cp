@@ -1,3 +1,4 @@
+// Source: crates.io/socket2 (https://github.com/rust-lang/socket2)
 // Origin: Pure-CP Stdlib (RFC 3711 SRTP/SRTCP Codec, AES-128-CM KDF, ROC 48-Bit Index, 64-Bit Replay Window & RFC 5764 DTLS-SRTP) | Created: 2026-11-23
 // Reference-hardened against algesten/str0m (MIT/Apache-2.0)
 // 100% pure CP, zero dynamic heap allocation, zero external FFI dependencies, caller-slice WebRTC secure media engine:
@@ -53,6 +54,7 @@ pub err SrtpError {
 }
 
 /// Supported RFC 3711 / RFC 5764 SRTP cryptographic profiles.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum SrtpProfile {
     aes128_cm_hmac_sha1_80,
     aes128_cm_hmac_sha1_32,
@@ -413,12 +415,14 @@ fn ctEqBytes(a: []const u8, b: []const u8): bool {
 // ============================================================================
 
 /// Master key (16B) and master salt (14B) for an SRTP/SRTCP direction.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SrtpKeyMaterial {
     master_key: [16]u8 = [0; 16];
     master_salt: [14]u8 = [0; 14];
 }
 
 /// Client and server SRTP master key material extracted from DTLS-SRTP EKM.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct DtlsSrtpKeyPair {
     client: SrtpKeyMaterial = SrtpKeyMaterial{},
     server: SrtpKeyMaterial = SrtpKeyMaterial{},
@@ -445,6 +449,7 @@ pub fn splitDtlsExportedKeyingMaterial(ekm: []const u8): DtlsSrtpKeyPair ! SrtpE
 }
 
 /// Derived RFC 3711 §4.3.1 SRTP & SRTCP session keys (cipher, auth, and salt for both RTP and RTCP).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SrtpSessionKeys {
     enc_key: [16]u8 = [0; 16];
     auth_key: [20]u8 = [0; 20];
@@ -519,6 +524,7 @@ pub fn estimateSrtpPacketIndex(roc: u32, s_l: u16, seq: u16): u64 {
 }
 
 /// RFC 3711 §3.3.2 64-packet sliding bitmap anti-replay detector.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SrtpReplayWindow {
     highest_index: u64 = 0;
     bitmap: u64 = 0;

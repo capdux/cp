@@ -108,6 +108,7 @@ pub fn isolateLowestSetBit(x: u64): u64 {
 }
 
 /// Bit-set iterator over set bit indices in ascending order (0..63).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BitSetIter64 {
     remaining: u64,
 

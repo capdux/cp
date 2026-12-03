@@ -1,3 +1,4 @@
+// Source: crates.io/titlecase (https://github.com/wezm/titlecase)
 // @cap/title-case — Zero-allocation AP/Chicago Style Title Case & Sentence Case Engine
 // Clean-room MIT implementation in pure CP.
 // Accelerated with 16-lane @Vector(16, u8) SIMD scanning/lowercasing, comptime 256-entry LUTs, and @memcpy.

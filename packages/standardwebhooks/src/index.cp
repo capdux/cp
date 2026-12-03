@@ -1,3 +1,4 @@
+// Source: crates.io/standardwebhooks (https://github.com/standard-webhooks/standard-webhooks)
 // @cap/webhook-sig — Zero-allocation Stripe, GitHub & Standard Webhooks Signature Utilities
 // Clean-room MIT implementation in pure CP.
 
@@ -7,6 +8,7 @@ import { parseI64, writeStr, writeU64 } from "cap:fmt";
 
 pub const MAX_V1_SIGS: usize = 4;
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct StripeSig {
     pub timestamp: i64,
     pub v1_sigs: [4]string,

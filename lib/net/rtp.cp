@@ -222,6 +222,7 @@ pub class RtpPacket {
 }
 
 /// RTCP Packet Types (RFC 3550 Section 12.1).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum RtcpType: u8 {
     SenderReport = 200,
     ReceiverReport = 201,

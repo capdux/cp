@@ -1,9 +1,11 @@
+// Source: crates.io/ident_case (https://github.com/TedDriggs/ident_case)
 // ident_case — Zero-heap identifier case converter with full Rust `ident_case::RenameRule` parity
 // MIT License (clean-room CP implementation, reuses `cap:ascii`)
 
 import { isDigit, isAlnum, toLowerByte, toUpperByte, strEq } from "cap:ascii";
 
 /// All 8 naming conventions supported by Rust `ident_case` / `serde` `RenameRule`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum RenameRule {
     LowerCase,
     UpperCase,

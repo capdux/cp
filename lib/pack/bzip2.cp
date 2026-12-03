@@ -1,3 +1,4 @@
+// Source: crates.io/brotli (https://github.com/dropbox/rust-brotli)
 // Origin: Pure-CP Stdlib (Zero-Alloc bzip2 Container & Bitstream Parser) | Created: 2026-11-22
 
 pub const BZIP2_MAGIC: []const u8 = "BZh";
@@ -35,6 +36,7 @@ pub fn bzip2CombineCrc(combined: u32, block_crc: u32): u32 {
 }
 
 /// Zero-copy MSB-first bitstream reader for bzip2 streams.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Bzip2BitReader {
     data: []const u8,
     bit_pos: usize,
@@ -113,6 +115,7 @@ pub struct Bzip2StreamHeader {
 }
 
 /// Parsed bzip2 compressed block header.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Bzip2BlockHeader {
     block_crc32: u32,
     randomized: bool,
@@ -123,6 +126,7 @@ pub struct Bzip2BlockHeader {
 }
 
 /// Parsed bzip2 End-Of-Stream footer.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Bzip2EosFooter {
     combined_crc32: u32,
 }

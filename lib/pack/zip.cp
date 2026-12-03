@@ -252,6 +252,7 @@ pub fn sanitizeZipEntryPath(path: []const u8): ([]const u8)? {
 }
 
 /// ZIP64 Extra Field (0x0001) 解析结果
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Zip64Fields {
     pub uncompressed_size: u64 = 0,
     pub compressed_size: u64 = 0,
@@ -512,6 +513,7 @@ pub struct ZipEocd {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ZipEntryView {
     name: []const u8 = "";
     compression_method: u16 = 0;
@@ -530,6 +532,7 @@ pub struct ZipEntryView {
 }
 
 /// Zero-copy sequential scanner over PKZIP Local File Entries in memory (100% backward compatible)
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ZipReader {
     buf: []const u8;
     pos: usize = 0;
@@ -571,6 +574,7 @@ pub struct ZipReader {
 }
 
 /// Central Directory 条目完整描述符（含 ZIP64 解析后的 64-bit 尺寸与偏移）
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ZipCdEntry {
     pub name: []const u8 = "",
     pub extra: []const u8 = "",
@@ -595,6 +599,7 @@ pub struct ZipCdEntry {
 }
 
 /// 零堆 Central Directory 条目迭代器
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ZipCdIter {
     cd_slice: []const u8 = "",
     pos: usize = 0,

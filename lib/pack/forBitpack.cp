@@ -1,3 +1,4 @@
+// Source: crates.io/brotli (https://github.com/dropbox/rust-brotli)
 // Origin: Pure-CP Stdlib (Zero-Alloc Frame-of-Reference & Delta-FOR BitPacking Codec) | Created: 2026-11-22
 // Pure CP zero-heap-allocation bitpacking, Frame-of-Reference (FOR), and Sorted Delta-FOR block codec
 // for columnar storage, inverted DocID posting lists, and vector ID blocks:
@@ -19,12 +20,14 @@ pub const FOR_BLOCK_HEADER_LEN: usize = 14;
 pub const FOR_MAX_BIT_WIDTH: u8 = 32;
 
 /// Encoding mode stored in `ForBlockHeader`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum ForBlockMode {
     for_plain,
     delta_for_sorted,
 }
 
 /// Operation status returned by bitpack & FOR block codec functions.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum ForPackStatus {
     ok,
     invalid_bit_width,
@@ -37,6 +40,7 @@ pub enum ForPackStatus {
 }
 
 /// Skip-pointer metadata header for an encoded FOR or Delta-FOR block.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ForBlockHeader {
     mode: ForBlockMode = ForBlockMode.for_plain;
     bit_width: u8 = 0;
@@ -65,6 +69,7 @@ pub struct ForBlockHeader {
 }
 
 /// Result returned by `packBitsU32`, `encodeForBlockU32`, and `encodeDeltaForBlockU32`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ForPackResult {
     status: ForPackStatus = ForPackStatus.ok;
     bytes_written: usize = 0;
@@ -73,6 +78,7 @@ pub struct ForPackResult {
 }
 
 /// Result returned by `unpackBitsU32`, `decodeForBlockU32`, `decodeDeltaForBlockU32`, and `decodeForBlockHeader`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ForDecodeResult {
     status: ForPackStatus = ForPackStatus.ok;
     elements_decoded: usize = 0;
@@ -81,6 +87,7 @@ pub struct ForDecodeResult {
 }
 
 /// Result returned by O(1) random-access `unpackSingleU32`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ForSingleResult {
     status: ForPackStatus = ForPackStatus.ok;
     value: u32 = 0;

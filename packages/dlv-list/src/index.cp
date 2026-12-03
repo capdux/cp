@@ -1,3 +1,4 @@
+// Source: crates.io/dlv-list (https://github.com/sgodwinson/dlv-list)
 // @cap/dlv-list — Zero-heap Vec-backed doubly linked list with stable handles.
 
 pub const DLV_NONE: u32 = 0xFFFFFFFF;
@@ -44,6 +45,7 @@ fn dlvlAllocSlot(list: *DlvListI64): u32 {
     return DLV_NONE;
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct DlvListI64 {
     values: [DLV_CAP]i64,
     prev: [DLV_CAP]u32,

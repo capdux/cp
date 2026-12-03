@@ -1,3 +1,4 @@
+// Source: crates.io/radix_fmt (https://github.com/davimiku/radix_fmt)
 // @cap/base36 — Zero-heap Base36 & arbitrary radix 2..36 u64 codec
 // MIT License (clean-room CP implementation)
 // Accelerated with comptime 256-entry decode LUT, 16-lane @Vector(16, u8) SIMD
@@ -48,6 +49,7 @@ fn b36CountLeading(data: []const u8, target: u8) -> usize {
     return i;
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ParseU64Result {
     pub value: u64,
     pub valid: bool,
@@ -187,6 +189,7 @@ pub fn isValidBase36String(input: string) -> bool {
     return true;
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct DecodeBytesResult {
     pub len: usize,
     pub valid: bool,

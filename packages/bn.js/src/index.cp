@@ -1,3 +1,4 @@
+// Source: crates.io/primitive-types, crates.io/ruint (https://github.com/paritytech/parity-common)
 // @cap/bigint-u256 — Zero-allocation 256-bit unsigned integer arithmetic (4x u64 little-endian limbs)
 // MIT License
 
@@ -109,6 +110,7 @@ fn clz64(x: u64): u32 {
     return n;
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct DivRem256 {
     pub quot: U256,
     pub rem: U256,

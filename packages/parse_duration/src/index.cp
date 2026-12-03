@@ -69,6 +69,7 @@ fn pdurAppendPart(out: []u8, pos: usize, val: u64, suffix: string): usize {
 }
 
 /// Parsed duration represented as whole seconds and sub-second nanoseconds (`0..999_999_999`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ParsedDuration {
     pub secs: u64,
     pub nanos: u32,

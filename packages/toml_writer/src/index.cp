@@ -1,3 +1,4 @@
+// Source: crates.io/toml_writer, crates.io/toml_write (https://github.com/toml-rs/toml)
 // @cap/toml-writer — Zero-heap TOML 1.0 Serializer & Formatter
 // Clean-room MIT implementation in pure CP (inspired by Rust `toml_writer` [321M downloads]).
 

@@ -1,9 +1,11 @@
+// Source: crates.io/phonenumber (https://github.com/whisperfish/rust-phonenumber)
 // @cap/tel-uri — Zero-heap RFC 3966 tel: URI & E.164 phone number codec
 // MIT License (clean-room CP implementation)
 
 import { isDigit, eqIgnoreCase, findByte } from "cap:ascii";
 import { writeStr } from "cap:fmt";
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct TelUri {
     pub number: string,
     pub is_global: bool,

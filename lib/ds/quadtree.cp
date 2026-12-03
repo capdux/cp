@@ -15,6 +15,7 @@ pub err QuadError {
 }
 
 /// Stored 2D spatial entry with a user-defined identifier and coordinates.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct QuadEntry {
     id: u64;
     x: f64;
@@ -22,6 +23,7 @@ pub struct QuadEntry {
 }
 
 /// Query result entry carrying squared Euclidean distance to the query point.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct QuadHit {
     id: u64;
     x: f64;

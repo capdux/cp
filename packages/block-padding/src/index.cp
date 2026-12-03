@@ -1,3 +1,4 @@
+// Source: crates.io/block-padding (https://github.com/RustCrypto/utils)
 // packages/@cap/block-padding/src/index.cp
 // Zero-allocation cryptographic block padding & cipher mode primitives in pure CP.
 // Implements RFC 5652 §6.3 PKCS#7 (with constant-time unpad), ISO/IEC 7816-4, ANSI X9.23,

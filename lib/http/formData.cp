@@ -4,6 +4,7 @@
 
 const std = @import("std");
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct FormField {
     pub name: []const u8 = "";
     pub value: []const u8 = "";
@@ -11,6 +12,7 @@ pub struct FormField {
     pub content_type: []const u8 = "text/plain";
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct FormData {
     pub fields: [64]FormField = undefined;
     pub count: usize = 0;

@@ -1,9 +1,11 @@
+// Source: crates.io/lapin (https://github.com/amqp-rs/lapin)
 // @cap/amqp-url — Zero-allocation AMQP 0-9-1 / RabbitMQ URI Parser & Redacting Formatter
 // Clean-room MIT implementation in pure CP.
 
 import { eqIgnoreCase, findByte, rfindByte } from "cap:ascii";
 import { writeStr, writeU64 } from "cap:fmt";
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct AmqpConfig {
     pub tls: bool,
     pub host: string,

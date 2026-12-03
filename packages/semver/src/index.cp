@@ -775,6 +775,7 @@ fn svrMatchesVersionReq(v: SemVer, req: string): bool {
 // ============================================================================
 
 /// Zero-heap Rust Cargo `semver::VersionReq` matcher (comma-separated clauses).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct VersionReq {
     raw: string,
     valid: bool,

@@ -17,6 +17,7 @@ pub const RATE_WINDOW_MAX_KEYS: usize = 128;
 // ============================================================================
 
 /// Default quota configuration for `RateWindowLimiter`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RateWindowConfig {
     default_limit: u64 = 100;
     default_window_ms: u64 = 1000;
@@ -39,6 +40,7 @@ pub struct RateWindowConfig {
 }
 
 /// Result returned by `checkAndConsume` and `peek`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RateWindowDecision {
     allowed: bool = false;
     /// Maximum additional integer units immediately consumable at `now_ms`.
@@ -54,6 +56,7 @@ pub struct RateWindowDecision {
 }
 
 /// Inline fixed-size per-tenant sliding window state slot.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RateWindowSlot {
     occupied: bool = false;
     key_hash: u64 = 0;
@@ -68,6 +71,7 @@ pub struct RateWindowSlot {
 }
 
 /// Cumulative zero-heap telemetry snapshot for `RateWindowLimiter`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RateWindowStats {
     capacity: usize = RATE_WINDOW_MAX_KEYS;
     active_keys: usize = 0;
@@ -222,6 +226,7 @@ fn computeRetryAfterMs(
 // ============================================================================
 
 /// Zero-heap multi-tenant sliding window counter rate limiter with per-key quota overrides and LRU eviction.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RateWindowLimiter {
     cfg: RateWindowConfig = RateWindowConfig{},
     slots: [RATE_WINDOW_MAX_KEYS]RateWindowSlot = [RateWindowSlot{}; RATE_WINDOW_MAX_KEYS];

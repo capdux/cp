@@ -1,3 +1,4 @@
+// Source: crates.io/num (https://github.com/rust-num/num)
 // Origin: Pure-CP Stdlib (Unbounded-Slice Numerical Optimization & Two-Phase Simplex LP Suite) | Created: 2026-11-23
 // 100% pure CP, zero dynamic heap allocation, unbounded caller-workspace numerical optimization engine:
 //   - 1D derivative-free minimization (`brentMinimize1d`) & bracketed root-finding (`brentRoot1d`)
@@ -34,6 +35,7 @@ pub err OptError {
 }
 
 /// Convergence status for 1D and multi-dimensional optimization routines.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum OptStatus {
     converged,
     max_iters_reached,
@@ -43,6 +45,7 @@ pub enum OptStatus {
 }
 
 /// Unified optimization result summary.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct OptSummary {
     status: OptStatus = OptStatus.converged;
     x_best: f64 = 0.0;
@@ -53,6 +56,7 @@ pub struct OptSummary {
 }
 
 /// Termination status of Two-Phase Simplex Linear Programming.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum LpStatus {
     optimal,
     infeasible,
@@ -61,6 +65,7 @@ pub enum LpStatus {
 }
 
 /// Result of `solveLinearProgramSimplex`.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct LpResult {
     status: LpStatus = LpStatus.optimal;
     objective: f64 = 0.0;

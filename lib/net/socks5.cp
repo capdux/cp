@@ -5,12 +5,14 @@
 import { Ipv4Addr } from "./address";
 import { IpAddrCodec } from "./cidr";
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum Socks5AddrType: u8 {
     Ipv4 = 0x01,
     Domain = 0x03,
     Ipv6 = 0x04,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum Socks5AuthMethod: u8 {
     NoAuth = 0x00,
     GssApi = 0x01,
@@ -28,6 +30,7 @@ pub enum Socks5AuthMethod: u8 {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum Socks5ReplyCode: u8 {
     Succeeded = 0x00,
     GeneralFailure = 0x01,
@@ -55,11 +58,13 @@ pub enum Socks5ReplyCode: u8 {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Socks5MethodSelection {
     version: u8 = 0x05;
     method: Socks5AuthMethod = Socks5AuthMethod.NoAcceptable;
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Socks5ConnectReply {
     reply: Socks5ReplyCode = Socks5ReplyCode.GeneralFailure;
     addr_type: Socks5AddrType = Socks5AddrType.Ipv4;

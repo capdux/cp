@@ -1,3 +1,4 @@
+// Source: crates.io/icu_normalizer (https://github.com/unicode-org/icu4x)
 // packages/@cap/icu-normalizer/src/index.cp
 // Zero-allocation UAX #15 Unicode NFC / NFD / NFKC / NFKD normalizer in pure CP.
 // Clean-room MIT implementation (ICU4X icu_normalizer parity).

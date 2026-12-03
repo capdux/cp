@@ -1,8 +1,10 @@
+// Source: crates.io/parry3d (https://github.com/dimforge/parry)
 // packages/@cap/aabb3/src/index.cp
 // Zero-allocation 3D Axis-Aligned Bounding Box (AABB) & Kay-Kajiya Slab raycast engine.
 // MIT clean-room pure CP implementation.
 
 /// 3D point in Cartesian space.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct Pt3 {
     pub x: f64,
     pub y: f64,
@@ -25,6 +27,7 @@ fn abMax(a: f64, b: f64): f64 {
 }
 
 /// 3D Axis-Aligned Bounding Box defined by minimum and maximum corner coordinates.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct Aabb3 {
     pub min_x: f64,
     pub min_y: f64,

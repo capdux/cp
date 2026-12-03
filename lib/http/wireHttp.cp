@@ -141,6 +141,7 @@ pub struct HttpRequestBuilder {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum HttpResponseStage: u8 {
     StatusLine = 0,
     Informational100 = 1,

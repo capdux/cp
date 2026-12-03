@@ -17,6 +17,7 @@ fn fabs(x: f64) -> f64 {
 }
 
 /// Double-precision complex number `re + im * i`.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct Complex64 {
     pub re: f64,
     pub im: f64,

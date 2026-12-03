@@ -1,3 +1,4 @@
+// Source: crates.io/brotli (https://github.com/dropbox/rust-brotli)
 // Origin: Pure-CP Stdlib (Zero-Alloc lzop Container & LZO1X Decompressor) | Created: 2026-11-22
 
 pub const LZOP_MAGIC: [9]u8 = [0x89, 'L', 'Z', 'O', 0x00, 0x0D, 0x0A, 0x1A, 0x0A];
@@ -66,6 +67,7 @@ pub fn lzoCrc32(data: []const u8): u32 {
 }
 
 /// Parsed `lzop` container header.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct LzopHeader {
     version: u16,
     lib_version: u16,
@@ -102,6 +104,7 @@ pub struct LzopHeader {
 }
 
 /// Decoded `lzop` data block with zero-copy payload slice.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct LzopBlock {
     uncompressed_size: u32,
     compressed_size: u32,
@@ -118,6 +121,7 @@ pub struct LzopBlock {
 }
 
 /// Zero-copy iterator over `lzop` data blocks until the `0x00000000` EOF sentinel.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct LzopBlockIter {
     data: []const u8,
     pos: usize,

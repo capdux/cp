@@ -1,3 +1,4 @@
+// Source: crates.io/moli-protocol-webdriver-bidi, crates.io/moli-protocol-webdriver-classic (https://github.com/capsurf/moli)
 // W3C WebDriver Classic Core Types: Reference Keys, Timeouts, PageLoadStrategy,
 // UnhandledPromptBehavior, Window Rect/State, Cookie Validation, Element/Shadow ID Codec & Session Registry.
 
@@ -21,6 +22,7 @@ pub const CLASSIC_HEADLESS_AVAILABLE_HEIGHT: u32 = 1040;
 pub const MAX_SAFE_INTEGER: u64 = 9007199254740991;
 
 /// W3C WebDriver Classic Timeouts (milliseconds, null = no timeout).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ClassicTimeouts {
     pub has_script: bool = true,
     pub script: u64 = 30000,
@@ -79,6 +81,7 @@ pub struct ClassicTimeouts {
 }
 
 /// W3C Page Load Strategy.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum ClassicPageLoadStrategy {
     None,
     Eager,
@@ -101,6 +104,7 @@ pub fn parsePageLoadStrategy(s: string): ClassicPageLoadStrategy? {
 }
 
 /// W3C Unhandled Prompt Handler.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum ClassicPromptHandler {
     Accept,
     AcceptAndNotify,
@@ -139,6 +143,7 @@ pub fn promptHandlerShouldNotify(h: ClassicPromptHandler): bool {
 }
 
 /// W3C Unhandled Prompt Behavior (supports both string shorthand and per-prompt-type object).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ClassicUnhandledPromptBehavior {
     pub default_handler: ClassicPromptHandler = ClassicPromptHandler.DismissAndNotify,
     pub alert: ClassicPromptHandler? = null,
@@ -229,6 +234,7 @@ pub struct ClassicUnhandledPromptBehavior {
 }
 
 /// W3C Window Rect and State.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ClassicWindowRect {
     pub x: i32 = 0,
     pub y: i32 = 0,
@@ -259,6 +265,7 @@ pub struct ClassicWindowRect {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ClassicWindowRectUpdate {
     pub x: i32? = null,
     pub y: i32? = null,
@@ -266,6 +273,7 @@ pub struct ClassicWindowRectUpdate {
     pub height: u32? = null,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum ClassicWindowState {
     Maximized,
     Minimized,
@@ -291,6 +299,7 @@ pub fn classicWindowRectForState(current: ClassicWindowRect, state: ClassicWindo
 }
 
 /// W3C Cookie model & validation.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ClassicCookie {
     pub name: string,
     pub value: string,
@@ -441,6 +450,7 @@ pub fn validateLocatorStrategy(using: string, value: string): ClassicError? {
 /// Session state & registry.
 pub const MAX_CLASSIC_SESSIONS: usize = 64;
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ClassicSessionState {
     pub active: bool = false,
     pub session_id: string = "",
@@ -451,6 +461,7 @@ pub struct ClassicSessionState {
     pub unhandled_prompt_behavior: ClassicUnhandledPromptBehavior = ClassicUnhandledPromptBehavior{},
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ClassicSessionRegistry {
     sessions: [MAX_CLASSIC_SESSIONS]ClassicSessionState,
     count: usize,

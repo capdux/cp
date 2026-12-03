@@ -21,6 +21,7 @@ fn eqAscii(a: []const u8, b: []const u8): bool {
 }
 
 /// Complete macOS / Darwin native `errno` enumeration (`0..106`, matching `<sys/errno.h>`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum DarwinErrno: u16 {
     SUCCESS = 0,
     EPERM = 1,

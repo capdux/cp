@@ -1,3 +1,4 @@
+// Source: crates.io/vcard (https://github.com/cp-lang/cp)
 // packages/@cap/vcard/src/index.cp
 // Zero-allocation RFC 6350 vCard 4.0 (.vcf) formatter and parser.
 // MIT clean-room pure CP implementation.
@@ -9,6 +10,7 @@ fn isSpaceOrTab(c: u8): bool {
 }
 
 /// Input contact fields for generating an RFC 6350 vCard 4.0 payload.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct VCardData {
     pub full_name: []const u8,
     pub org: []const u8,
@@ -19,6 +21,7 @@ pub struct VCardData {
 }
 
 /// Zero-copy parsed vCard property byte spans into the original `.vcf` buffer.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ParsedVCard {
     pub fn_start: usize,
     pub fn_len: usize,

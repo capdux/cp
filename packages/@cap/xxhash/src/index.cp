@@ -1,3 +1,4 @@
+// Source: crates.io/xxhash-rust (https://github.com/DoumanAsh/xxhash-rust)
 // @cap/xxhash — xxHash 0.8.3 extremely fast non-cryptographic hash (XXH32/XXH64/XXH3) for CP
 // License: BSD-2-Clause (Upstream: Cyan4973/xxHash)
 

@@ -5,18 +5,21 @@
 import { Encoding } from "./encoding";
 import { CertificateInfo } from "./cert";
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum HTTPVerboseLevel {
     None,
     Headers,
     Curl,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum HTTPUpgradeState: u2 {
     None = 0,
     Pending = 1,
     Upgraded = 2,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum Protocol: u2 {
     Http1_1 = 0,
     Http2 = 1,
@@ -28,6 +31,7 @@ pub enum ShouldContinue {
     Finished,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum HTTPStage {
     Pending,
     Opened,
@@ -41,6 +45,7 @@ pub enum HTTPStage {
     ProxyBody,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum Stage: u8 {
     Pending,
     Connect,
@@ -48,6 +53,7 @@ pub enum Stage: u8 {
     Fail,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Flags {
     pub disable_timeout: bool = false;
     pub disable_keepalive: bool = false;
@@ -68,6 +74,7 @@ pub struct Flags {
     pub h3_retried: bool = false;
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct InternalStateFlags {
     pub allow_keepalive: bool = true;
     pub received_last_chunk: bool = false;
@@ -77,6 +84,7 @@ pub struct InternalStateFlags {
     pub resend_request_body_on_redirect: bool = false;
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct InternalState {
     pub flags: InternalStateFlags = InternalStateFlags{};
     pub transfer_encoding: Encoding = Encoding.Identity;

@@ -1,3 +1,4 @@
+// Source: crates.io/xorf (https://github.com/ayazhafiz/xorf)
 // @cap/xor-filter — Zero-allocation Xor8 static fingerprint filter for CP
 // Clean-room MIT implementation of Graf & Lemire's Xor8 filter (ACM JEA 2020, Rust `xorf` parity).
 //
@@ -50,6 +51,7 @@ fn deriveSlots(h: u64, block_len: usize) -> Slots3 {
 }
 
 /// Static 8-bit Xor fingerprint filter (zero heap allocation, up to 256 keys).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Xor8Filter {
     pub seed: u64,
     pub block_length: usize,

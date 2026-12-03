@@ -1,6 +1,7 @@
 // Source: Absorbed from /data/dev/bun/src/ini.zig | Synced: 2026-11-21T15:22:08Z (Linux systemd Unit File Parser)
 
 /// 单条解析后的 systemd 单元配置项
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct UnitEntry {
     section: []const u8 = "",
     key: []const u8 = "",

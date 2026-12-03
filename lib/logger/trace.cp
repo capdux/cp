@@ -282,6 +282,7 @@ pub struct TraceParent {
 }
 
 /// Single key-value entry in a W3C `tracestate` list.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct TraceStateEntry {
     key: []const u8 = "";
     value: []const u8 = "";
@@ -438,6 +439,7 @@ pub struct TraceState {
 }
 
 /// OpenTelemetry-compatible Span execution status.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum SpanStatus: u8 {
     Unset = 0,
     Ok = 1,
@@ -453,6 +455,7 @@ pub enum SpanStatus: u8 {
 }
 
 /// Timestamped annotation event attached to a `Span`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SpanEvent {
     name: []const u8 = "";
     timestamp_ns: u64 = 0;

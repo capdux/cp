@@ -1,3 +1,4 @@
+// Source: crates.io/cobs (https://github.com/jamesmunns/cobs.rs)
 // @cap/cobs — Zero-allocation Consistent Overhead Byte Stuffing (COBS) codec for CP
 // Clean-room MIT implementation inspired by Rust `cobs` and Cheshire & Baker (1999).
 
@@ -218,6 +219,7 @@ pub fn decode_framed(src: []const u8, dst: []u8) -> i64 {
 // 4. Streaming Incremental CobsDecoder (Fixed 512-byte Frame Buffer)
 // ---------------------------------------------------------------------------
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct CobsDecoder {
     pub buf: [512]u8,
     pub write_len: usize,

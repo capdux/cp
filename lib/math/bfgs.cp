@@ -1,3 +1,4 @@
+// Source: crates.io/num (https://github.com/rust-num/num)
 // Origin: Pure-CP Stdlib (Zero-Alloc Quasi-Newton Optimization: Full BFGS, Limited-Memory L-BFGS, Strong Wolfe Line Search & Central Finite-Diff Gradient) | Created: 2026-11-22
 
 /// Objective + gradient callback: evaluates `f(x)`, writes gradient into `grad_out[0..x.len]`, and returns `f(x)`.
@@ -7,6 +8,7 @@ pub type ValueGradFn = fn(x: []const f64, grad_out: *[]f64): f64;
 pub type ValueOnlyFn = fn(x: []const f64): f64;
 
 /// Optimization hyperparameters and line-search constants for BFGS and L-BFGS.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct BfgsConfig {
     grad_tol: f64,
     step_tol: f64,
@@ -29,6 +31,7 @@ pub struct BfgsConfig {
 }
 
 /// Summary returned by `bfgsMinimize` and `lbfgsMinimize`.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct BfgsResult {
     converged: bool,
     best_value: f64,

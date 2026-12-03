@@ -1,3 +1,4 @@
+// Source: crates.io/socket2 (https://github.com/rust-lang/socket2)
 // Origin: Pure-CP Stdlib (RFC 2698 trTCM Policer, Weighted DRR Fair Scheduler & AIMD Congestion Limiter) | Created: 2026-11-22
 // Zero-heap-allocation deterministic network & gateway traffic shaping primitives:
 //   1. `TrTcmPolicer` (`TrTcmConfig`, `TrafficColor`): RFC 2698 Two-Rate Three-Color Marker (CIR/CBS + PIR/PBS)
@@ -61,6 +62,7 @@ fn refillBucketBytes(
 // ============================================================================
 
 /// QoS conformance color returned by `TrTcmPolicer.police`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum TrafficColor {
     Green,
     Yellow,
@@ -70,6 +72,7 @@ pub enum TrafficColor {
 /// RFC 2698 Two-Rate Three-Color Marker configuration.
 /// Requires `cir_bytes_per_sec > 0`, `cbs_bytes > 0`, `pir_bytes_per_sec >= cir_bytes_per_sec`,
 /// and `pbs_bytes >= cbs_bytes`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct TrTcmConfig {
     cir_bytes_per_sec: u64 = 0;
     cbs_bytes: u64 = 0;
@@ -78,6 +81,7 @@ pub struct TrTcmConfig {
 }
 
 /// Zero-heap-allocation RFC 2698 Two-Rate Three-Color Marker (color-blind mode).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct TrTcmPolicer {
     config: TrTcmConfig;
     tc_bytes: u64 = 0;
@@ -196,6 +200,7 @@ pub struct TrTcmPolicer {
 // ============================================================================
 
 /// Per-flow scheduling slot stored in the caller-owned WDRR flow table.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct DrrFlowSlot {
     flow_id: u32 = 0;
     quantum: u32 = 0;
@@ -211,6 +216,7 @@ pub struct DrrFlowSlot {
 
 /// Zero-heap-allocation Weighted Deficit Round Robin (WDRR) fair scheduler.
 /// Guarantees weighted fairness across flows with variable packet sizes and prevents starvation.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct WeightedDrrScheduler {
     flows: []DrrFlowSlot;
     cursor: usize = 0;
@@ -418,6 +424,7 @@ pub struct WeightedDrrScheduler {
 /// Configuration for `AimdLimiter` (Additive Increase / Multiplicative Decrease).
 /// Requires `1 <= min_limit <= initial_limit <= max_limit`, `additive_increase >= 1`,
 /// and `1 <= backoff_num < backoff_den`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct AimdConfig {
     initial_limit: u32 = 16;
     min_limit: u32 = 1;
@@ -428,6 +435,7 @@ pub struct AimdConfig {
 }
 
 /// Zero-heap-allocation AIMD adaptive concurrency limiter for gateway/LLM backpressure.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct AimdLimiter {
     config: AimdConfig;
     limit: u32 = 16;

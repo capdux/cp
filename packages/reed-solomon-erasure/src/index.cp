@@ -1,3 +1,4 @@
+// Source: crates.io/reed-solomon-erasure (https://github.com/darrenldl/reed-solomon-erasure)
 // @cap/reed-solomon — Zero-allocation GF(2^8) Cauchy Reed-Solomon erasure coding for CP
 // Clean-room MIT implementation inspired by Rust `reed-solomon-erasure`.
 

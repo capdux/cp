@@ -1,3 +1,4 @@
+// Source: crates.io/regex-lite (https://github.com/rust-lang/regex)
 // @cap/regex-lite — Zero-allocation linear-time Thompson NFA regex engine for CP
 // Clean-room MIT implementation (Rust `regex-lite` v0.1 parity).
 // Reuses `@cap/regex-syntax` (`validateRegexSyntax`, `extractLiteralPrefix`, `isWordByte`)
@@ -28,6 +29,7 @@ const RL_OP_ANCHOR_END: u8 = 7;
 const RL_OP_WORD_BOUND: u8 = 8;
 
 /// Result of a regex match operation (`[start, end)` half-open byte range).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RegexMatch {
     pub matched: bool,
     pub start: usize,

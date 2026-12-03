@@ -1,6 +1,8 @@
+// Source: crates.io/bitflags (https://github.com/bitflags/bitflags)
 // @cap/bitflags — Zero-heap 64-bit bitflags set algebra
 // Clean-room MIT implementation for CP (compatible with Rust bitflags).
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Flags64 {
     pub bits: u64,
 }

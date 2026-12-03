@@ -1,3 +1,4 @@
+// Source: crates.io/nom (https://github.com/rust-bakery/nom)
 // packages/@cap/nom-parse/src/index.cp
 // Zero-allocation parser combinator primitives inspired by Rust `nom` v7.
 // Clean-room MIT implementation.
@@ -65,18 +66,21 @@ const NOM_HEX_LUT: [256]u8 = nomBuildHexValLut();
 // Public Result Types
 // ---------------------------------------------------------------------------
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ParseRes {
     pub ok: bool,
     pub rest: string,
     pub matched: string,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct IntRes {
     pub ok: bool,
     pub rest: string,
     pub value: i64,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct UintRes {
     pub ok: bool,
     pub rest: string,

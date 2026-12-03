@@ -4,6 +4,7 @@
 
 const std = @import("std");
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct HTTPCertError {
     pub error_no: i32 = 0;
     pub code: []const u8 = "";

@@ -1,3 +1,4 @@
+// Source: crates.io/netstring (https://github.com/cp-lang/cp)
 // @cap/netstring — Zero-heap D. J. Bernstein Netstring Framing (`<len>:<payload>,`)
 // Clean-room MIT implementation in pure CP (binary-safe, zero heap allocations).
 
@@ -5,6 +6,7 @@ pub const NS_OK: i32 = 0;
 pub const NS_INCOMPLETE: i32 = 1;
 pub const NS_INVALID: i32 = -1;
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct NetstringFrame {
     status: i32,
     payload_start: usize,
@@ -186,6 +188,7 @@ pub fn isValidNetstring(buf: []const u8): bool {
 }
 
 /// Stateful zero-heap streaming cursor for iterating over concatenated netstring frames in a buffer.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct NetstringDecoder {
     pub offset: usize,
 

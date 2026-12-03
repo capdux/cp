@@ -10,12 +10,14 @@ pub err H3EncodeError {
 }
 
 /// Raw HTTP/1.1-style input header pair before HTTP/3 normalization.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct H3InputHeader {
     name: []const u8 = "",
     value: []const u8 = "",
 }
 
 /// Normalized HTTP/3 header entry with optional RFC 9204 QPACK static table index (`-1` if unindexed).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct H3Header {
     name: []const u8 = "",
     value: []const u8 = "",
@@ -27,6 +29,7 @@ pub struct H3Header {
 }
 
 /// Request metadata used to construct the 4 mandatory RFC 9114 pseudo-headers and `end_stream` flag.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct H3RequestMeta {
     method: []const u8 = "GET",
     scheme: []const u8 = "https",
@@ -38,6 +41,7 @@ pub struct H3RequestMeta {
 }
 
 /// Summary of an encoded HTTP/3 request header block.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct H3EncodedRequest {
     header_count: usize = 0,
     lower_bytes_used: usize = 0,

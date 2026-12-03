@@ -1,3 +1,4 @@
+// Source: crates.io/socket2 (https://github.com/rust-lang/socket2)
 // Origin: Pure-CP Stdlib (RFC 8489 STUN Wire Codec, RFC 8445 ICE Pairing/Checklist & RFC 8866/9725 WebRTC SDP/WHEP) | Created: 2026-11-23
 // Reference-hardened against algesten/str0m (MIT/Apache-2.0)
 // 100% pure CP, zero dynamic heap allocation, unbounded caller-slice WebRTC / WHEP signaling & NAT traversal engine:
@@ -516,6 +517,7 @@ fn appendUsizeDec(out_buf: []u8, pos: usize, val: usize): usize ! WebRtcIceError
 // ============================================================================
 
 /// RFC 8489 / RFC 8656 STUN message type codes.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum StunMsgType {
     binding_request,
     binding_response,
@@ -546,6 +548,7 @@ pub enum StunMsgType {
 }
 
 /// RFC 8489 / RFC 8445 STUN attribute type codes.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum StunAttrType {
     mapped_address,
     username,
@@ -591,6 +594,7 @@ pub enum StunAttrType {
 }
 
 /// IPv4 address + UDP/TCP port pair used by STUN MAPPED / XOR-MAPPED attributes.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct StunIpv4Addr {
     ip: [4]u8 = [0, 0, 0, 0];
     port: u16 = 0;
@@ -619,6 +623,7 @@ pub struct StunIpv4Addr {
 }
 
 /// IPv6 address + UDP/TCP port pair used by STUN `XOR-MAPPED-ADDRESS` (family `0x02`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct StunIpv6Addr {
     ip: [16]u8 = [0; 16];
     port: u16 = 0;
@@ -638,6 +643,7 @@ pub struct StunIpv6Addr {
 }
 
 /// Zero-allocation parsed representation of an RFC 8489 STUN packet.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct StunPacket {
     msg_type: StunMsgType = StunMsgType.binding_request;
     msg_len: u16 = 0;
@@ -1127,6 +1133,7 @@ pub fn parseStunPacket(raw: []const u8): StunPacket ! WebRtcIceError {
 // ============================================================================
 
 /// RFC 8445 ICE candidate type.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum IceCandidateKind {
     host,
     srflx,
@@ -1145,12 +1152,14 @@ pub enum IceCandidateKind {
 }
 
 /// RFC 8445 ICE agent role.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum IceRole {
     controlling,
     controlled,
 }
 
 /// RFC 8445 §5.7.4 ICE candidate pair connectivity check state.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum IcePairState {
     frozen,
     waiting,
@@ -1160,6 +1169,7 @@ pub enum IcePairState {
 }
 
 /// RFC 8445 / RFC 6544 ICE transport protocol.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum IceTransportProto {
     udp,
     tcp,
@@ -1167,6 +1177,7 @@ pub enum IceTransportProto {
 }
 
 /// RFC 6544 ICE-TCP candidate type (`active`, `passive`, `so`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum IceTcpType {
     none,
     active,
@@ -1175,6 +1186,7 @@ pub enum IceTcpType {
 }
 
 /// Host address kind for an ICE candidate (`ipv4`, `ipv6`, or RFC 8828 mDNS `.local`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum IceHostKind {
     ipv4,
     ipv6,
@@ -1182,6 +1194,7 @@ pub enum IceHostKind {
 }
 
 /// RFC 8445 §7.3.1.1 ICE role conflict (487) resolution action.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum IceRoleResolution {
     no_conflict,
     switch_to_controlled,
@@ -1208,6 +1221,7 @@ pub fn resolveIceRoleConflict(local_role: IceRole, local_tie: u64, pkt: StunPack
 }
 
 /// Parsed RFC 8445 ICE transport candidate (IPv4, IPv6, or mDNS `.local`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct WebRtcIceCandidate {
     foundation_hash: u32 = 0;
     component_id: u16 = 1;
@@ -1451,6 +1465,7 @@ pub fn parseIceCandidateAttr(attr_line: []const u8): WebRtcIceCandidate ! WebRtc
 }
 
 /// Paired local/remote ICE candidate entry in a connectivity check list.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct IceCandidatePair {
     local_idx: usize = 0;
     remote_idx: usize = 0;
@@ -1589,6 +1604,7 @@ pub fn selectBestNominatedPair(pairs: []const IceCandidatePair): usize? {
 }
 
 /// Caller-slice-backed RFC 8445 ICE connectivity check list state machine.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct IceCheckList {
     pairs: []IceCandidatePair = [],
     count: usize = 0;
@@ -1690,6 +1706,7 @@ pub struct IceCheckList {
 // ============================================================================
 
 /// SDP media description kind (`m=audio`, `m=video`, `m=application`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum SdpMediaKind {
     audio,
     video,
@@ -1697,6 +1714,7 @@ pub enum SdpMediaKind {
 }
 
 /// RFC 8866 / RFC 3264 media stream direction attribute.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum SdpDirection {
     sendrecv,
     sendonly,
@@ -1705,6 +1723,7 @@ pub enum SdpDirection {
 }
 
 /// RFC 4145 / RFC 5763 DTLS setup role (`a=setup:actpass|active|passive`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum SdpSetupRole {
     none,
     actpass,
@@ -1713,6 +1732,7 @@ pub enum SdpSetupRole {
 }
 
 /// Zero-copy SDP RTP header extension mapping (`a=extmap:<id>[/<dir>] <uri>`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SdpExtmapEntry {
     id: u16 = 0;
     media: SdpMediaKind = SdpMediaKind.audio;
@@ -1726,6 +1746,7 @@ pub struct SdpExtmapEntry {
 }
 
 /// Zero-copy SDP RTCP feedback entry (`a=rtcp-fb:<pt> <param>`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SdpRtcpFbEntry {
     payload_type: u8 = 0;
     param_off: usize = 0;
@@ -1738,6 +1759,7 @@ pub struct SdpRtcpFbEntry {
 }
 
 /// Zero-copy SDP SSRC attribute entry (`a=ssrc:<ssrc> <attr>`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SdpSsrcEntry {
     ssrc: u32 = 0;
     media: SdpMediaKind = SdpMediaKind.audio;
@@ -1751,6 +1773,7 @@ pub struct SdpSsrcEntry {
 }
 
 /// Zero-copy SDP RTP codec specification parsed from `a=rtpmap:` and `a=fmtp:`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SdpCodecSpec {
     media: SdpMediaKind = SdpMediaKind.audio;
     payload_type: u8 = 0;
@@ -1775,6 +1798,7 @@ pub struct SdpCodecSpec {
 }
 
 /// Zero-allocation summary of a parsed WebRTC SDP Offer/Answer.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SdpSessionSummary {
     has_version: bool = false;
     ice_ufrag_off: usize = 0;

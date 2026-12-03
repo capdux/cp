@@ -13,6 +13,7 @@ pub err ScopeError {
     AlreadyOwned,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ScopeStats {
     pub live_allocations: usize = 0;
     pub live_bytes: usize = 0;
@@ -24,6 +25,7 @@ pub struct ScopeStats {
     pub invalid_frees: usize = 0;
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct TrackedAllocation {
     pub addr: usize = 0;
     pub len: usize = 0;

@@ -1,9 +1,11 @@
+// Source: crates.io/ssi-dids (https://github.com/spruceid/ssi)
 // @cap/did-parse — Zero-heap W3C DID Core 1.0 parser, validator & formatter
 // MIT License (clean-room CP implementation)
 
 import { strEq, isHexDigit, isAlnum, findByte } from "cap:ascii";
 import { writeStr } from "cap:fmt";
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct DidUrl {
     pub did: string,
     pub method: string,

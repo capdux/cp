@@ -80,6 +80,7 @@ fn countDigits(val: usize): usize {
     return d;
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum LogLevel: u8 {
     Debug = 0,
     Info = 1,
@@ -137,6 +138,7 @@ pub enum LogLevel: u8 {
 }
 
 /// Zero-overhead 4-byte source byte-offset location (`-1` denotes empty / no location).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Loc {
     pub start: i32 = -1,
 
@@ -165,6 +167,7 @@ pub struct Loc {
 }
 
 /// Byte span inside a source buffer (`loc.start .. loc.start + len`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Range {
     pub loc: Loc = Loc{},
     pub len: i32 = 0,
@@ -210,6 +213,7 @@ pub struct Range {
 }
 
 /// 1-based line and column coordinate along with the enclosing line byte boundaries.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct LineCol {
     pub line: usize = 1,
     pub col: usize = 1,
@@ -220,6 +224,7 @@ pub struct LineCol {
 pub const LINE_INDEX_MAX_LINES: usize = 2048;
 
 /// High-performance precomputed line-start byte offset cache for O(log N) lookup.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct LineIndex {
     pub starts: [LINE_INDEX_MAX_LINES]usize = undefined,
     pub count: usize = 0,
@@ -341,6 +346,7 @@ pub struct LineIndex {
 }
 
 /// Immutable source file view with optional O(log N) line index cache.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Source {
     pub path: []const u8 = "",
     pub contents: []const u8 = "",
@@ -444,6 +450,7 @@ pub struct Source {
 pub const MAX_DIAG_NOTES: usize = 8;
 
 /// Secondary diagnostic annotation, optionally pointing to a separate source location.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct DiagNote {
     pub text: []const u8 = "",
     pub file: []const u8 = "",

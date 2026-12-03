@@ -1,3 +1,4 @@
+// Source: crates.io/socket2 (https://github.com/rust-lang/socket2)
 // Origin: Pure-CP Stdlib (Zero-Alloc RFC 2784/2890/2637 GRE Tunnel Codec) | Created: 2026-11-22
 // Pure CP zero-heap-allocation Generic Routing Encapsulation (GRE) codec:
 // RFC 2784 / 2890 v0 standard GRE (Checksum, Key, Sequence), RFC 2637 v1 PPTP Enhanced GRE
@@ -26,6 +27,7 @@ pub const GRE_PROTO_MPLS_UC: u16 = 0x8847;
 pub const GRE_PROTO_PPP: u16 = 0x880B;
 
 /// Zero-copy decoded GRE packet (v0 RFC 2784/2890 or v1 RFC 2637 PPTP Enhanced GRE).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct GrePacket {
     flags_ver: u16 = 0,
     version: u8 = 0,

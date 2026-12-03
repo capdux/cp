@@ -1,3 +1,4 @@
+// Source: crates.io/icu_locid (https://github.com/unicode-org/icu4x)
 // packages/@cap/icu-locid/src/index.cp
 // Zero-allocation BCP-47 / UTS #35 Unicode Language Identifier parser and canonicalizer in pure CP.
 // Reuses @cap/tinystr (TinyAsciiStr4, TinyAsciiStr8) for stack-inline ASCII subtags & case normalization.
@@ -432,6 +433,7 @@ pub struct LanguageIdentifier {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct LocaleParseResult {
     pub ok: bool,
     pub locale: LanguageIdentifier,

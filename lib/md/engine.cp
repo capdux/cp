@@ -10,6 +10,7 @@ import { HtmlRenderer } from "./htmlRenderer.cp";
 import { processInlineContent } from "./inlines.cp";
 import { MdFlags, Md4cParserState, RenderOptions, Renderer } from "./types.cp";
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct MdEngineOptions {
     tables: bool = true,
     strikethrough: bool = true,

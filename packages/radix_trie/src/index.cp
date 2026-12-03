@@ -1,8 +1,10 @@
+// Source: crates.io/radix_trie (https://github.com/michaelsproul/rust_radix_trie)
 // @cap/trie — Zero-allocation LCRS static-pool byte prefix tree (Trie) for CP
 // Clean-room MIT implementation inspired by Rust `radix_trie` / `qp-trie` and npm `trie-search`.
 
 pub const MAX_TRIE_NODES: usize = 512;
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct TrieNode {
     pub byte: u8,
     pub is_end: bool,
@@ -23,6 +25,7 @@ pub struct TrieNode {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct LongestMatch {
     pub matched_len: usize,
     pub value: i64,
@@ -37,6 +40,7 @@ pub struct LongestMatch {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Trie {
     pub nodes: [512]TrieNode,
     pub used_nodes: usize,

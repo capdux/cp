@@ -1,6 +1,7 @@
 // W3C WebDriver Classic Standard Error Codes, HTTP Status Mapping & Wire Response Codecs.
 // Aligned with W3C WebDriver §6.6 Errors and moli-protocol-webdriver-classic (types.rs, responses.rs, commands/errors.rs).
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum ClassicErrorCode {
     ElementClickIntercepted,
     ElementNotInteractable,
@@ -197,6 +198,7 @@ pub fn classicErrorFromDevToolsKind(kind: DevToolsErrorKind): ClassicErrorCode {
 }
 
 /// Structured W3C WebDriver Classic protocol error.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ClassicError {
     pub code: ClassicErrorCode,
     pub message: string,
@@ -236,6 +238,7 @@ pub struct ClassicError {
 /// Fixed-capacity buffer for zero-allocation JSON response formatting.
 pub const MAX_WIRE_JSON_LEN: usize = 2048;
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct WireJsonBuf {
     pub data: [MAX_WIRE_JSON_LEN]u8,
     pub len: usize,

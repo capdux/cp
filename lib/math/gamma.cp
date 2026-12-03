@@ -1,3 +1,4 @@
+// Source: crates.io/num (https://github.com/rust-num/num)
 // Origin: Pure-CP Stdlib (Zero-Alloc Special Math Functions: Gamma, Digamma, Incomplete Gamma/Beta & Erf/Erfc) | Created: 2026-11-22
 
 import std from "std";

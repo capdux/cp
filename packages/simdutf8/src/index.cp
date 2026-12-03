@@ -1,9 +1,12 @@
+// Source: crates.io/simdutf8 (https://github.com/rusticstuff/simdutf8)
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Utf8Error {
     pub valid_up_to: usize,
     pub has_error_len: bool,
     pub error_len: usize,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Utf8CompatResult {
     pub valid: bool,
     pub valid_up_to: usize,

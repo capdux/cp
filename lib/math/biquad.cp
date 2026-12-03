@@ -1,3 +1,4 @@
+// Source: crates.io/num (https://github.com/rust-num/num)
 // Origin: Pure-CP Stdlib (Zero-Alloc RBJ Audio EQ Cookbook Biquad IIR Filters & Goertzel Tone Detector) | Created: 2026-11-22
 
 const PI: f64 = 3.14159265358979323846;
@@ -6,6 +7,7 @@ const LN10: f64 = 2.30258509299404568402;
 const MAG_FLOOR: f64 = 1.0e-15;
 
 /// Standard RBJ Audio EQ Cookbook second-order IIR filter topologies.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum FilterType {
     LowPass,
     HighPass,
@@ -19,6 +21,7 @@ pub enum FilterType {
 
 /// Normalized biquad transfer-function coefficients (`a0 = 1.0`):
 /// `H(z) = (b0 + b1*z^-1 + b2*z^-2) / (1 + a1*z^-1 + a2*z^-2)`.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct BiquadCoeffs {
     b0: f64,
     b1: f64,
@@ -69,6 +72,7 @@ pub struct BiquadFilter {
 }
 
 /// Analytic frequency response evaluated at a specific frequency on the unit circle.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct FreqResponse {
     magnitude: f64,
     magnitude_db: f64,
@@ -76,6 +80,7 @@ pub struct FreqResponse {
 }
 
 /// Normalized single-frequency energy and sine amplitude estimate from Goertzel algorithm.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct GoertzelResult {
     power: f64,
     magnitude: f64,

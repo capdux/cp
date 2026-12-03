@@ -1,3 +1,4 @@
+// Source: crates.io/hdrhistogram (https://github.com/HdrHistogram/HdrHistogram_rust)
 // @cap/hdrhistogram — HdrHistogram_c C-FFI & RAII safe wrapper for CP
 // License: Public Domain (CC0-1.0) / BSD-2-Clause (Upstream: HdrHistogram/HdrHistogram_c)
 

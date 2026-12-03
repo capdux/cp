@@ -1,15 +1,18 @@
+// Source: crates.io/num (https://github.com/rust-num/num)
 // Origin: Pure-CP Stdlib (Zero-Alloc Dynamic Time Warping: 1D/Multi-D DTW, Sakoe-Chiba Band, Path Alignment, LB_Keogh & Z-Normalization) | Created: 2026-11-22
 
 /// Sentinel infinity cost for unreachable DP cells outside the Sakoe-Chiba band.
 pub const DTW_INF: f64 = 1.0e300;
 
 /// Single alignment pair `(i, j)` mapping `a[i]` to `b[j]`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct WarpPair {
     i: usize,
     j: usize,
 }
 
 /// Optimal DTW distance and warping path length returned by `dtwAlign1D`.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct DtwPathResult {
     distance: f64,
     path_len: usize,

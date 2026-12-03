@@ -109,6 +109,7 @@ pub fn toAsciiUpperByte(b: u8): u8 {
 }
 
 /// Rust `ascii::AsciiChar` — validated 7-bit ASCII character (`0x00..=0x7F`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct AsciiChar {
     pub byte: u8,
 

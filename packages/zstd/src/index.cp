@@ -1,3 +1,4 @@
+// Source: crates.io/zstd (https://github.com/gyscos/zstd-rs)
 // @cap/zstd — Zstandard (libzstd) C-FFI & RAII safe wrapper for CP
 // License: BSD-3-Clause (Upstream: Meta Platforms, Inc. / facebook/zstd)
 

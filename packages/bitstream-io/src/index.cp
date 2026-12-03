@@ -1,3 +1,4 @@
+// Source: crates.io/bitstream-io (https://github.com/tuffy/bitstream-io)
 // @cap/bitstream — Zero-allocation MSB-first & LSB-first BitReader & BitWriter for CP
 // Clean-room MIT implementation inspired by Rust `bitstream-io`.
 //
@@ -8,12 +9,14 @@
 //   coding (`writeUe` / `readUe` per ITU-T H.264 / HEVC §9.1).
 // - Zero heap allocation operating directly on caller slices.
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BitReadResult {
     pub value: u64,
     pub ok: bool,
 }
 
 /// Zero-allocation streaming bit reader supporting both MSB-first and LSB-first bit orders.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BitReader {
     pub buf: []const u8,
     pub bit_pos: usize,

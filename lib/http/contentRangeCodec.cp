@@ -2,6 +2,7 @@
 // Pure-CP zero-allocation HTTP `Range` request parser and `Content-Range`
 // response header parser/formatter for partial content (206 / 416).
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ByteRange {
     /// Inclusive start byte offset.
     start: u64,
@@ -13,12 +14,14 @@ pub struct ByteRange {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum RangeStatus: u8 {
     ok = 0,
     unsatisfiable = 1,
     invalid = 2,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ParsedRangeHeader {
     status: RangeStatus,
     ranges: [16]ByteRange,
@@ -132,6 +135,7 @@ pub fn formatUnsatisfiedRange(total_size: u64, out: []u8): ([]const u8)? {
     return out[0..p];
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ParsedContentRange {
     has_range: bool,
     range: ByteRange,

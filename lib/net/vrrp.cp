@@ -1,3 +1,4 @@
+// Source: crates.io/socket2 (https://github.com/rust-lang/socket2)
 // Origin: Pure-CP Stdlib (Zero-Alloc RFC 3768/5798 VRRPv2 & VRRPv3 Parser) | Created: 2026-11-22
 
 /// IP 协议号：VRRP (IANA 112)
@@ -133,6 +134,7 @@ pub fn verifyVrrp3ChecksumIpv6(src_ip: [16]u8, dst_ip: [16]u8, data: []const u8)
 }
 
 /// VRRPv2 / VRRPv3 8 字节公共报头
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct VrrpHeader {
     version: u8,
     pkt_type: u8,
@@ -157,6 +159,7 @@ pub struct VrrpHeader {
 }
 
 /// VRRP IPv4 虚拟地址零分配迭代器（每项 4 字节）
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct VrrpIpv4Iter {
     data: []const u8,
     pos: usize,
@@ -184,6 +187,7 @@ pub struct VrrpIpv4Iter {
 }
 
 /// VRRP IPv6 虚拟地址零分配迭代器（每项 16 字节）
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct VrrpIpv6Iter {
     data: []const u8,
     pos: usize,
@@ -211,6 +215,7 @@ pub struct VrrpIpv6Iter {
 }
 
 /// VRRPv2 / VRRPv3 完整报文零拷贝视图
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct VrrpPacket {
     header: VrrpHeader,
     is_ipv6: bool,

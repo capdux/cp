@@ -3,6 +3,7 @@
 
 pub const ARENA_CAP: usize = 128;
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ArenaId {
     index: usize,
     arena_id: u32,
@@ -14,6 +15,7 @@ fn idaIsValid(id: ArenaId, expected_arena_id: u32, count: usize): bool {
 
 /// Zero-heap typed handle arena storing up to `ARENA_CAP` (128) `i64` values.
 /// Validates `id.arena_id` on every lookup/mutation to prevent cross-arena misuse.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct IdArenaI64 {
     arena_id: u32,
     items: [128]i64,
@@ -78,6 +80,7 @@ pub struct IdArenaI64 {
 
 /// Zero-heap typed handle arena storing up to `ARENA_CAP` (128) `u64` values.
 /// Validates `id.arena_id` on every lookup/mutation to prevent cross-arena misuse.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct IdArenaU64 {
     arena_id: u32,
     items: [128]u64,

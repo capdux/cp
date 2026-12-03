@@ -1,3 +1,4 @@
+// Source: crates.io/crc32c (https://github.com/zowens/crc32c)
 // @cap/crc32c — Zero-heap pure-CP CRC-32C (Castagnoli, RFC 3720 / iSCSI) checksum
 // Clean-room MIT implementation with GF(2) combine and LevelDB/RocksDB/GCS masking.
 // Accelerated with comptime [8][256]u32 Slice-by-8 LUT, 16-lane @Vector(16, u8) chunked loads, and undefined stack buffers.

@@ -55,6 +55,7 @@ pub @c {
 }
 
 /// Zlib 原生流式压缩与解压 C-FFI 接口容器（避免与顶层高级 API 同名冲突）
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct NativeZlib {
     pub static extern fn deflateInit2_(strm: *z_stream_s, level: i32, method: i32, windowBits: i32, memLevel: i32, strategy: i32, version: [*c]const u8, stream_size: i32): i32;
     pub static extern fn deflate(strm: *z_stream_s, flush: i32): i32;
@@ -75,6 +76,7 @@ pub const Z_NO_COMPRESSION: i32 = 0;
 pub const Z_BEST_SPEED: i32 = 1;
 pub const Z_BEST_COMPRESSION: i32 = 9;
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum ZlibFlush: i32 {
     NoFlush = 0,
     PartialFlush = 1,
@@ -101,6 +103,7 @@ pub enum ZlibStatus: i32 {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum BrotliOperation: i32 {
     Process = 0,
     Flush = 1,
@@ -108,6 +111,7 @@ pub enum BrotliOperation: i32 {
     EmitMetadata = 3,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum CompressionFormat: u8 {
     RawDeflate = 0,
     Zlib = 1,
@@ -147,6 +151,7 @@ fn containsToken(haystack: []const u8, needle: []const u8): bool {
 }
 
 /// 纯算术计算 Zlib / Zstd / Brotli 压缩上界估计（无需链接底层 C 库即可预分配缓冲区）
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct CompressBoundEstimator {
     pub static fn zlibBound(source_len: usize): usize {
         return source_len + (source_len >> 12) + (source_len >> 14) + (source_len >> 25) + 13;
@@ -167,12 +172,14 @@ pub struct CompressBoundEstimator {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Zlib {
     pub static fn bound(source_len: usize): usize {
         return CompressBoundEstimator.zlibBound(source_len);
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Deflate {
     pub static fn bound(source_len: usize): usize {
         return CompressBoundEstimator.zlibBound(source_len);

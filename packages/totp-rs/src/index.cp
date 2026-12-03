@@ -1,3 +1,4 @@
+// Source: crates.io/totp-rs (https://github.com/constantoine/totp-rs)
 // packages/@cap/totp-uri/src/index.cp
 // Zero-allocation Google Authenticator Key URI Format (otpauth://) parser & builder.
 // MIT clean-room pure CP implementation.
@@ -13,6 +14,7 @@ pub const ALG_SHA256: u8 = 2;
 pub const ALG_SHA512: u8 = 3;
 
 /// Parsed `otpauth://totp/...` or `otpauth://hotp/...` configuration.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct OtpAuthUri {
     pub kind: u8,
     pub label: string,
@@ -321,6 +323,7 @@ pub fn formatOtpAuthUri(cfg: OtpAuthUri, out: []u8): usize {
 }
 
 /// Zero-copy split components of an `otpauth` label (`Issuer:account`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct LabelParts {
     pub issuer: string,
     pub account: string,

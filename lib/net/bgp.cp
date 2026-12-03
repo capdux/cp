@@ -1,3 +1,4 @@
+// Source: crates.io/socket2 (https://github.com/rust-lang/socket2)
 // Reference-hardened against smoltcp-rs/smoltcp (0BSD) & RFC 4271
 // Origin: Pure-CP Stdlib (Zero-Alloc RFC 4271 BGP-4 Protocol Parser) | Created: 2026-11-22
 
@@ -101,6 +102,7 @@ pub const ATTR_AGGREGATOR: u8 = 7;
 pub const ATTR_COMMUNITIES: u8 = 8;
 
 /// BGP-4 报文类型枚举
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum BgpMsgType: u8 {
     unknown = 0,
     open = 1,
@@ -111,6 +113,7 @@ pub enum BgpMsgType: u8 {
 }
 
 /// BGP-4 19 字节固定报头
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BgpHeader {
     length: u16,
     msg_type: BgpMsgType,
@@ -118,6 +121,7 @@ pub struct BgpHeader {
 }
 
 /// BGP-4 完整单条报文（报头 + 零拷贝载荷切片）
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BgpMessage {
     header: BgpHeader,
     body: []const u8,
@@ -125,12 +129,14 @@ pub struct BgpMessage {
 }
 
 /// BGP-4 OPEN 报文可选参数 TLV（RFC 4271 §4.2）
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BgpOptParam {
     param_type: u8,
     value: []const u8,
 }
 
 /// BGP-4 OPEN 可选参数零分配迭代器
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BgpOptParamIter {
     data: []const u8,
     pos: usize,
@@ -171,6 +177,7 @@ pub struct BgpOptParamIter {
 }
 
 /// BGP-4 OPEN 报文体解析结果
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BgpOpen {
     version: u8,
     my_as: u16,
@@ -185,6 +192,7 @@ pub struct BgpOpen {
 }
 
 /// BGP-4 UPDATE 报文体零拷贝三段切片视图
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BgpUpdate {
     withdrawn_routes: []const u8,
     path_attrs: []const u8,
@@ -192,12 +200,14 @@ pub struct BgpUpdate {
 }
 
 /// RFC 4271 压缩 IPv4 CIDR 前缀
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BgpPrefix {
     prefix_len: u8,
     addr: [4]u8,
 }
 
 /// 零分配 IPv4 压缩前缀迭代器（适用于 `withdrawn_routes` 与 `nlri`）
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BgpPrefixIter {
     data: []const u8,
     pos: usize,
@@ -243,6 +253,7 @@ pub struct BgpPrefixIter {
 }
 
 /// BGP-4 Path Attribute 零拷贝视图
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BgpPathAttr {
     flags: u8,
     type_code: u8,
@@ -262,6 +273,7 @@ pub struct BgpPathAttr {
 }
 
 /// BGP-4 Path Attribute 零分配迭代器（自动处理标准 1B 与 Extended 2B 长度）
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BgpPathAttrIter {
     data: []const u8,
     pos: usize,
@@ -319,6 +331,7 @@ pub struct BgpPathAttrIter {
 }
 
 /// BGP-4 NOTIFICATION 报文体解析结果
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BgpNotification {
     error_code: u8,
     error_subcode: u8,

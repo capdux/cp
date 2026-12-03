@@ -2,21 +2,25 @@
 // Source: cp/lib/rope/piece_table.cp (Piece Table / Rope core engine with line/col mapping & undo/redo)
 const std = @import("std");
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum RopeError {
     OutOfBounds,
     OutOfMemory,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct LineCol {
     pub line: usize,
     pub col: usize,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum BufferKind {
     Original,
     Add,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Piece {
     pub kind: BufferKind,
     pub start: usize,

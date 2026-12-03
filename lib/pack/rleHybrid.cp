@@ -1,3 +1,4 @@
+// Source: crates.io/brotli (https://github.com/dropbox/rust-brotli)
 // Origin: Pure-CP Stdlib (Zero-Alloc Apache Parquet / Arrow Hybrid RLE + Bit-Packed Codec using @clz) | Created: 2026-11-22
 // Pure CP zero-heap-allocation Parquet / Arrow Hybrid RLE + Bit-Packed integer codec:
 //   - Follows Parquet RLE_DICTIONARY / Definition-Level hybrid format:
@@ -199,6 +200,7 @@ fn unpackGroup8Lsb(src: []const u8, pos: usize, bit_width: u8, out_group: *[8]u3
 // ============================================================================
 
 /// Status code for Hybrid RLE + Bit-Packed encoding and decoding.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum HybridRleStatus {
     ok,
     invalid_bit_width,
@@ -210,6 +212,7 @@ pub enum HybridRleStatus {
 }
 
 /// Summary returned by `encodeHybridRleU32`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct HybridRleEncodeResult {
     status: HybridRleStatus = HybridRleStatus.ok;
     bytes_written: usize = 0;
@@ -218,6 +221,7 @@ pub struct HybridRleEncodeResult {
 }
 
 /// Summary returned by `decodeHybridRleU32` and `HybridRleDecoder.nextBatch`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct HybridRleDecodeResult {
     status: HybridRleStatus = HybridRleStatus.ok;
     values_decoded: usize = 0;

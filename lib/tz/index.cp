@@ -1,3 +1,4 @@
+// Source: crates.io/iana-time-zone (https://github.com/strawlab/iana-time-zone)
 // ============================================================================
 // cap:tz — IANA TZif Time Zone Parser & Lookup (wraps Zig 0.17 `std.Tz`)
 // ============================================================================

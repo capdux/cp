@@ -1,3 +1,4 @@
+// Source: crates.io/zeroize (https://github.com/RustCrypto/utils)
 pub fn zeroizeBytes(buf: []u8): usize {
     let i: usize = 0;
     while (i < buf.len) {

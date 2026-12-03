@@ -19,6 +19,7 @@ pub const Argon2Error = error{
     VerificationFailed,
 };
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum Argon2Variant: u8 {
     Argon2d = 0,
     Argon2i = 1,
@@ -40,6 +41,7 @@ pub enum Argon2Variant: u8 {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Argon2Params {
     variant: Argon2Variant = .Argon2id,
     t_cost: u32 = 2,

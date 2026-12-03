@@ -1,3 +1,4 @@
+// Source: crates.io/socket2 (https://github.com/rust-lang/socket2)
 // Origin: Pure-CP Stdlib (Zero-Alloc RFC 959 / RFC 2428 / RFC 3659 FTP Control & MLSD Codec) | Created: 2026-11-22
 
 pub const FTP_CONTROL_PORT: u16 = 21;

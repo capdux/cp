@@ -1,3 +1,4 @@
+// Source: crates.io/signal-hook (https://github.com/vorner/signal-hook)
 // Origin: Pure-CP Stdlib (Unbounded-Slice Weighted DRF, Multi-Dimensional Vector Bin-Packing, Preemption Planner & EDF Real-Time Scheduler) | Created: 2026-11-23
 // 100% pure CP, zero dynamic heap allocation, unbounded caller-slice heterogeneous cluster scheduler:
 //   - Multi-dimensional `ResourceVec` (up to 8 dimensions: CPU, RAM, GPU, Net, Disk, ...)
@@ -36,6 +37,7 @@ fn absF64(x: f64): f64 {
 }
 
 /// Multi-dimensional resource quantity vector (value semantics, zero dynamic allocation).
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct ResourceVec {
     dims: usize = 0;
     values: [DRF_MAX_RES_DIMS]f64 = [0.0; DRF_MAX_RES_DIMS];
@@ -193,6 +195,7 @@ pub fn validateClusterCapacity(cap: ResourceVec): void ! DrfError {
 // ============================================================================
 
 /// Multi-tenant scheduling profile for Weighted DRF with min-guarantee and max-quota bounds.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct DrfTenant {
     tenant_id: u32 = 0;
     weight: f64 = 1.0;
@@ -238,6 +241,7 @@ pub struct DrfTenant {
 }
 
 /// Record of a single Weighted DRF allocation decision.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct DrfAllocDecision {
     tenant_index: usize = 0;
     tenant_id: u32 = 0;
@@ -367,6 +371,7 @@ pub fn computeJainFairnessIndex(tenants: []const DrfTenant, cluster_cap: Resourc
 // ============================================================================
 
 /// Multi-dimensional placement heuristic for heterogeneous cluster nodes.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum PlacementStrategy {
     first_fit,
     best_fit_remaining,
@@ -375,6 +380,7 @@ pub enum PlacementStrategy {
 }
 
 /// Heterogeneous compute node with multi-dimensional capacity, taint bitmask & cordon flag.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ClusterNode {
     node_id: u32 = 0;
     capacity: ResourceVec = ResourceVec{};
@@ -397,6 +403,7 @@ pub struct ClusterNode {
 }
 
 /// Result of placing a single task onto a cluster node slice.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct PlacementOutcome {
     placed: bool = false;
     node_index: usize = 0;
@@ -543,6 +550,7 @@ pub fn placeTasksBatch(
 // ============================================================================
 
 /// Metadata of a workload currently running on a cluster node.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RunningWorkload {
     task_id: u64 = 0;
     tenant_id: u32 = 0;
@@ -553,6 +561,7 @@ pub struct RunningWorkload {
 }
 
 /// Eviction plan computed by `planNodePreemption`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct PreemptionPlan {
     feasible: bool = false;
     victim_count: usize = 0;
@@ -673,6 +682,7 @@ pub fn planNodePreemption(
 // ============================================================================
 
 /// Real-time task descriptor for Earliest Deadline First (EDF) scheduling simulation.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct EdfTask {
     task_id: u64 = 0;
     release_ms: u64 = 0;
@@ -685,6 +695,7 @@ pub struct EdfTask {
 }
 
 /// Summary report emitted by `simulateEdfSchedule`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct EdfScheduleReport {
     total_tasks: usize = 0;
     completed_on_time: usize = 0;

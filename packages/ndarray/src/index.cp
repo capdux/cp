@@ -1,3 +1,4 @@
+// Source: crates.io/ndarray (https://github.com/rust-ndarray/ndarray)
 pub const ND_MAX_ELEMS: usize = 64;
 
 pub struct Array2D {

@@ -16,6 +16,7 @@ pub err TweenError {
 }
 
 /// Classic Robert Penner easing curve family.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum EaseKind {
     Linear,
     InQuad,
@@ -253,6 +254,7 @@ pub static class Easing {
 
 /// Single-segment tween controller supporting yoyo oscillation and finite repeats.
 /// `repeat_count == 0` runs 1 pass; `repeat_count == N` runs `N + 1` passes total.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct Tween {
     duration_ms: f64;
     kind: EaseKind;
@@ -322,6 +324,7 @@ pub struct Tween {
 }
 
 /// A single timed keyframe with an outgoing easing curve toward the next keyframe.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct Keyframe {
     time: f64;
     value: f64;
@@ -409,6 +412,7 @@ pub struct KeyframeTrack {
 /// Continuous-time second-order spring-damper physical system (unit mass):
 /// `a = -stiffness * (pos - target) - damping * vel`.
 /// Uses fixed/adaptive internal sub-stepping with symplectic Euler to prevent divergence on large `dt`.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct SpringDamper {
     stiffness: f64;
     damping: f64;

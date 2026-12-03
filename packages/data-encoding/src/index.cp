@@ -1,3 +1,4 @@
+// Source: crates.io/data-encoding (https://github.com/ia0/data-encoding)
 // @cap/data-encoding — Zero-allocation strict RFC 4648 Base16/Hex, Base32, Base64/Base64URL codec for CP
 // Clean-room MIT implementation inspired by Rust `data-encoding` v2 (800M+ downloads).
 // Enforces canonical RFC 4648 §3.5 non-zero trailing-bit rejection and precise error position reporting.
@@ -72,6 +73,7 @@ const DENC_B32_ENC_LUT: string = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 const DENC_B64_STD_ENC_LUT: string = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 const DENC_B64_URL_ENC_LUT: string = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct DecodeResult {
     pub ok: bool,
     pub len: usize,

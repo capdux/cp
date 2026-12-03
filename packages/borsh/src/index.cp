@@ -1,3 +1,4 @@
+// Source: crates.io/borsh (https://github.com/near/borsh-rs)
 // @cap/borsh — Zero-allocation canonical little-endian Borsh binary codec
 // Inspired by NEAR / Solana `borsh`
 // MIT License
@@ -37,6 +38,7 @@ fn bitsToI64(u: u64): i64 {
     return (0 - (mag as i64)) - 1;
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BytesSpan {
     pub start: usize,
     pub len: usize,
@@ -108,6 +110,7 @@ pub struct BorshWriter {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BorshReader {
     pub pos: usize,
     pub ok: bool,

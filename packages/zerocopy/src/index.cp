@@ -229,6 +229,7 @@ pub fn isAlignedSlice(byte_len: usize, elem_size: usize, addr: usize, align_req:
 
 // --- zerocopy::byteorder wrappers (unaligned byte-backed endian integers) ---
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct U16LE {
     pub bytes: [2]u8,
 
@@ -253,6 +254,7 @@ pub struct U16LE {
     pub fn toBytes(): [2]u8 { return _.bytes; }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct U16BE {
     pub bytes: [2]u8,
 
@@ -277,6 +279,7 @@ pub struct U16BE {
     pub fn toBytes(): [2]u8 { return _.bytes; }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct U32LE {
     pub bytes: [4]u8,
 
@@ -313,6 +316,7 @@ pub struct U32LE {
     pub fn toBytes(): [4]u8 { return _.bytes; }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct U32BE {
     pub bytes: [4]u8,
 
@@ -349,6 +353,7 @@ pub struct U32BE {
     pub fn toBytes(): [4]u8 { return _.bytes; }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct U64LE {
     pub bytes: [8]u8,
 
@@ -387,6 +392,7 @@ pub struct U64LE {
     pub fn toBytes(): [8]u8 { return _.bytes; }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct U64BE {
     pub bytes: [8]u8,
 
@@ -427,21 +433,25 @@ pub struct U64BE {
 
 // --- FromBytes::read_from_prefix / read_from_suffix / IntoBytes::write_to_prefix ---
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SplitBytes {
     pub head: []const u8,
     pub tail: []const u8,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct PrefixU16 {
     pub value: u16,
     pub rest: []const u8,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct PrefixU32 {
     pub value: u32,
     pub rest: []const u8,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct PrefixU64 {
     pub value: u64,
     pub rest: []const u8,

@@ -1,3 +1,4 @@
+// Source: crates.io/cgmath (https://github.com/rustgd/cgmath)
 // packages/@cap/mat3/src/index.cp
 // Zero-allocation 3x3 row-major matrix & 2D affine transform library.
 // MIT clean-room pure CP implementation.
@@ -6,11 +7,13 @@
 /// `[ m[0] m[1] m[2] ]`
 /// `[ m[3] m[4] m[5] ]`
 /// `[ m[6] m[7] m[8] ]`
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct Mat3 {
     pub m: [9]f64,
 }
 
 /// 2D point or direction vector for affine transformations.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct Vec2D {
     pub x: f64,
     pub y: f64,

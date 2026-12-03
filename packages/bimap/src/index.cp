@@ -1,3 +1,4 @@
+// Source: crates.io/bimap (https://github.com/billyrieger/bimap-rs)
 // @cap/bimap — Zero-heap Bidirectional 1-to-1 Map (u64 <-> u64)
 // Clean-room MIT implementation in pure CP (no heap allocations, no FFI).
 

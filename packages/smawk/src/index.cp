@@ -1,3 +1,4 @@
+// Source: crates.io/smawk (https://github.com/mgeisler/smawk)
 // @cap/smawk — Zero-heap SMAWK O(m + n) row/column minima & total monotonicity algorithms
 // Clean-room MIT port of Rust `smawk` crate (Aggarwal, Klawe, Moran, Shor, Wilber 1987).
 

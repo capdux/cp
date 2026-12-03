@@ -52,6 +52,7 @@ pub err CsvParseError {
     RecordTooLarge,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct CsvOptions {
     delimiter: u8 = ',',
     quote: u8 = '"',

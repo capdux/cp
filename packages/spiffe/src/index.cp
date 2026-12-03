@@ -1,8 +1,10 @@
+// Source: crates.io/spiffe (https://github.com/maxlambrecht/rust-spiffe)
 // packages/@cap/spiffe-id/src/index.cp
 // Zero-allocation CNCF SPIFFE ID parser, validator & formatter.
 // MIT clean-room pure CP implementation.
 
 /// Zero-copy parsed CNCF SPIFFE ID (`spiffe://<trust-domain>[/<workload-path>]`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SpiffeId {
     pub trust_domain: string,
     pub path: string,

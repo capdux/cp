@@ -1,6 +1,8 @@
+// Source: crates.io/atrium-api (https://github.com/sugyan/atrium)
 // @cap/at-uri — Zero-allocation AT Protocol / Bluesky at:// URI, NSID & Record Key Utilities
 // Clean-room MIT implementation in pure CP.
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct AtUri {
     pub authority: string,
     pub collection: string,

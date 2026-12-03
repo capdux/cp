@@ -1,3 +1,4 @@
+// Source: crates.io/ucd-trie (https://github.com/BurntSushi/ucd-generate)
 // @cap/ucd-trie — Pure CP zero-allocation compressed two-level bitmap Trie for Unicode codepoints
 // Parity with Rust `ucd-trie` (64-codepoint chunks, shared zero block, O(1) 2-load membership lookup).
 
@@ -17,6 +18,7 @@ fn utAllOnes64(): u64 {
     return ((0xFFFFFFFF as u64) << (32 as u6)) | (0xFFFFFFFF as u64);
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct UcdTrie {
     pub max_cp: u32,
     pub chunk_count: usize,

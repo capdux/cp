@@ -1,3 +1,4 @@
+// Source: crates.io/ripemd (https://github.com/RustCrypto/hashes)
 // @cap/ripemd — Pure CP zero-allocation RIPEMD-160 cryptographic hash
 // Accelerated with comptime constant tables, hardware wrapping arithmetic,
 // zero-copy 64-byte block compression, bulk @memcpy/@memset, and 16-lane @Vector(16, u8) SIMD hex encoding.

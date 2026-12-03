@@ -8,6 +8,7 @@
 import { IOError } from "./traits";
 import { IoStatus } from "./source";
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum MaxBufKind {
     Stdout,
     Stderr,

@@ -1,3 +1,4 @@
+// Source: crates.io/untrusted, crates.io/byteorder, crates.io/byteorder-lite (https://github.com/briansmith/untrusted)
 // @cap/byteorder — Zero-heap Endian Codecs & Bounds-Checked Untrusted Binary Reader/Writer
 // Clean-room MIT implementation in pure CP (inspired by Rust `byteorder` [993M] + `untrusted` [1.02B]).
 
@@ -39,6 +40,7 @@ pub fn writeU64Le(out: []u8, off: usize, v: u64) -> bool { return writeU64LE(out
 // Bounds-Checked Forward-Only Untrusted ByteReader (Rust `untrusted` model)
 // ============================================================================
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ByteReader {
     pub data: string,
     pub pos: usize,

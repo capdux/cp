@@ -1,3 +1,4 @@
+// Source: crates.io/luhn (https://github.com/cp-lang/cp)
 // @cap/luhn — Zero-heap Check Digit Algorithms (Luhn ISO/IEC 7812, Damm, Verhoeff)
 // Clean-room MIT implementation in pure CP (no heap allocations, no FFI).
 

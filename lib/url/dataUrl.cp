@@ -75,6 +75,7 @@ fn findByteSimd(buf: []const u8, start: usize, needle: u8): usize? {
 }
 
 /// A single `name=value` MIME parameter extracted from a `data:` URL header.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct DataUrlParam {
     pub name: []const u8,
     pub value: []const u8,

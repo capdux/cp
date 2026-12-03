@@ -1,3 +1,4 @@
+// Source: crates.io/num (https://github.com/rust-num/num)
 // Reference-hardened against statrs-dev/statrs (MIT) & dimforge/nalgebra (Apache-2.0)
 // Origin: Pure-CP Stdlib (Unbounded-Slice Probability Distributions, Hypothesis Testing & OLS/Ridge Regression Suite) | Created: 2026-11-23
 // 100% pure CP, zero dynamic heap allocation, unbounded caller-slice statistical computing engine:
@@ -743,6 +744,7 @@ pub fn poissonCdf(k: u64, lambda: f64): f64 ! StatsDistError {
 // ============================================================================
 
 /// Comprehensive sample descriptive statistics computed with two-pass numerical stability.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct DescriptiveStats {
     count: usize = 0;
     mean: f64 = 0.0;
@@ -857,6 +859,7 @@ pub fn describeSample(xs: []const f64): DescriptiveStats ! StatsDistError {
 }
 
 /// Output of one-sample or Welch two-sample Student's t-test.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct TTestResult {
     t_stat: f64 = 0.0;
     df: f64 = 0.0;
@@ -958,6 +961,7 @@ pub fn welchTwoSampleTTest(xs: []const f64, ys: []const f64): TTestResult ! Stat
 }
 
 /// Output of Pearson's chi-square goodness-of-fit test.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct ChiSquareTestResult {
     chi2_stat: f64 = 0.0;
     df: f64 = 0.0;
@@ -1004,6 +1008,7 @@ pub fn chiSquareGoodnessOfFit(
 }
 
 /// Output of Pearson product-moment correlation hypothesis test.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct CorrelationResult {
     r: f64 = 0.0;
     t_stat: f64 = 0.0;
@@ -1095,6 +1100,7 @@ pub fn pearsonCorrelationTest(
 // ============================================================================
 
 /// Result of univariate Ordinary Least Squares regression `y = intercept + slope * x`.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct SimpleRegressionResult {
     slope: f64 = 0.0;
     intercept: f64 = 0.0;
@@ -1195,6 +1201,7 @@ pub fn fitSimpleOls(
 }
 
 /// Fitted multivariate linear model `y = intercept + sum_{j=0..n_features-1} coeffs[j] * x[j]`.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct MultiRegressionResult {
     n_features: usize = 0;
     intercept: f64 = 0.0;

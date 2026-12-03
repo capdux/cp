@@ -1,7 +1,9 @@
+// Source: crates.io/zerotrie (https://github.com/unicode-org/icu4x)
 // @cap/zerotrie — Zero-allocation compact left-child right-sibling prefix trie
 // Inspired by ICU4X / Rust `zerotrie`
 // MIT License
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct TrieNode {
     pub ch: u8,
     pub has_value: bool,
@@ -20,6 +22,7 @@ pub struct TrieNode {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct PrefixMatch {
     pub matched_len: usize,
     pub value: u32,
@@ -38,6 +41,7 @@ fn findChild(nodes: []const TrieNode, parent: usize, ch: u8): i32 {
     return -1;
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ZeroTrie {
     pub node_count: usize,
     pub key_count: usize,

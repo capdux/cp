@@ -137,6 +137,7 @@ fn slNowUnixNs(): u64 {
 }
 
 /// Strongly typed structured log field value (Tagged Union).
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub enum LogFieldValue {
     Str: []const u8,
     Int: i64,
@@ -171,6 +172,7 @@ pub enum LogFieldValue {
 }
 
 /// Key-value field attached to structured log records and spans.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct LogField {
     key: []const u8 = "";
     value: LogFieldValue = LogFieldValue.Null;
@@ -205,6 +207,7 @@ pub struct LogField {
 }
 
 /// Output wire/display format for structured logs.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum LogFormat: u8 {
     Json = 0,
     Logfmt = 1,
@@ -212,6 +215,7 @@ pub enum LogFormat: u8 {
 }
 
 /// Fixed-capacity zero-heap structured log event record.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct StructuredRecord {
     timestamp_ns: u64 = 0;
     level: LogLevel = LogLevel.Info;
@@ -484,6 +488,7 @@ pub static struct LogFormatter {
 }
 
 /// Zero-heap structured logger with level filtering, bound child context, redaction, and sink support.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct StructuredLogger {
     min_level: LogLevel = LogLevel.Info;
     format: LogFormat = LogFormat.Json;

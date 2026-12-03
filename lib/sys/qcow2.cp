@@ -1,3 +1,4 @@
+// Source: crates.io/signal-hook (https://github.com/vorner/signal-hook)
 // Origin: Pure-CP Stdlib (Zero-Alloc QEMU QCOW2 v2/v3 Disk Image Header & Table Parser) | Created: 2026-11-22
 
 // QCOW2 Core Constants
@@ -178,12 +179,14 @@ pub fn parseQcow2Header(data: []const u8): Qcow2Header? {
 }
 
 /// Single QCOW2 Header Extension entry (`ext_type`, zero-copy `data` without 8B alignment padding).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Qcow2Ext {
     ext_type: u32,
     data: []const u8,
 }
 
 /// Zero-copy iterator over 8-byte aligned QCOW2 Header Extensions starting at `header.header_length`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Qcow2ExtIter {
     image: []const u8,
     pos: usize,
@@ -262,6 +265,7 @@ pub fn iterQcow2Exts(header: Qcow2Header, data: []const u8): Qcow2ExtIter {
 }
 
 /// Decoded 64-bit QCOW2 L1 table entry.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Qcow2L1Entry {
     raw: u64,
 
@@ -282,6 +286,7 @@ pub fn decodeL1Entry(raw: u64): Qcow2L1Entry {
 }
 
 /// Decoded 64-bit QCOW2 L2 table entry.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Qcow2L2Entry {
     raw: u64,
 

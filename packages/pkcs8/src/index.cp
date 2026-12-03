@@ -1,3 +1,4 @@
+// Source: crates.io/pkcs8 (https://github.com/RustCrypto/formats)
 // packages/@cap/pkcs8/src/index.cp
 // Zero-allocation RFC 5958 PKCS#8 PrivateKeyInfo / OneAsymmetricKey & RFC 8410 Ed25519 codec.
 // Reuses:
@@ -151,6 +152,7 @@ fn pk8ReadDerLen(der: []const u8, pos: usize): Pk8LenDecode {
 }
 
 /// RFC 5958 `PrivateKeyInfo` (v1) / `OneAsymmetricKey` (v2).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct PrivateKeyInfo {
     pub version: u8,
     pub algorithm: AlgorithmIdentifier,
@@ -274,6 +276,7 @@ pub struct PrivateKeyInfo {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Pkcs8DecodeResult {
     pub ok: bool,
     pub info: PrivateKeyInfo,

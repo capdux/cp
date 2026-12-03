@@ -1,3 +1,4 @@
+// Source: crates.io/simple_moving_average (https://github.com/emilec/simple_moving_average)
 // @cap/running-avg — Zero-heap Moving Averages (MA/SMA, EMA, WMA, DMA, CMA, SMMA)
 // Clean-room MIT implementation in pure CP (modeled on npm `moving-averages`).
 
@@ -6,6 +7,7 @@ fn maNan(): f64 {
     return z / z;
 }
 
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct Ema {
     pub alpha: f64,
     pub value: f64,
@@ -81,6 +83,7 @@ pub struct Sma {
 }
 
 /// Streaming Cumulative Moving Average (CMA).
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct Cma {
     pub count: usize,
     pub value: f64,

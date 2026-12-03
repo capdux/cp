@@ -14,11 +14,13 @@ pub fn Arg(comptime Id: type): type {
     };
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Chaining {
     arg: []const u8,
     index: usize,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum State {
     normal,
     chaining: Chaining,
@@ -31,12 +33,14 @@ pub err ArgError {
     InvalidArgument,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum ArgKind {
     long,
     short,
     positional,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ArgInfo {
     arg: []const u8,
     kind: ArgKind,

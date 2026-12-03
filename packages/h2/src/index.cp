@@ -1,8 +1,10 @@
+// Source: crates.io/h2 (https://github.com/hyperium/h2)
 // packages/@cap/http2-hpack/src/index.cp
 // Zero-allocation RFC 7541 HTTP/2 HPACK static table & N-bit prefixed integer codec.
 // MIT clean-room pure CP implementation.
 
 /// An entry in the RFC 7541 Appendix A 61-entry HPACK static table.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct StaticEntry {
     pub name: string,
     pub value: string,
@@ -10,6 +12,7 @@ pub struct StaticEntry {
 }
 
 /// Result of decoding an RFC 7541 Section 5.1 N-bit prefixed integer.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct IntDecodeResult {
     pub value: u64,
     pub consumed: usize,

@@ -14,6 +14,7 @@ pub err HealthError {
 }
 
 /// Probe classification aligned with Kubernetes container lifecycle probes.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum ProbeKind {
     Liveness,
     Readiness,
@@ -31,6 +32,7 @@ pub enum ProbeKind {
 }
 
 /// Tri-state health status of an individual check or aggregated probe report.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum HealthStatus {
     Up,
     Degraded,
@@ -46,6 +48,7 @@ pub enum HealthStatus {
 }
 
 /// Result returned by an individual health check callback.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct CheckOutcome {
     status: HealthStatus = .Up;
     message: string = "";

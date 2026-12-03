@@ -1,6 +1,7 @@
 // @cap/deranged — Zero-heap ranged bounded integers (matching crates.io #187 deranged 801M+ downloads)
 // Clean-room MIT implementation in pure CP covering RangedU8/U16/U32/U64/Usize & RangedI8/I16/I32/I64.
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RangedI64 {
     pub val: i64,
     pub min_v: i64,
@@ -78,6 +79,7 @@ pub struct RangedI64 {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RangedU8 {
     pub val: u8,
     pub min_v: u8,
@@ -150,6 +152,7 @@ pub struct RangedU8 {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RangedU16 {
     pub val: u16,
     pub min_v: u16,
@@ -222,6 +225,7 @@ pub struct RangedU16 {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RangedU32 {
     pub val: u32,
     pub min_v: u32,
@@ -294,6 +298,7 @@ pub struct RangedU32 {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RangedU64 {
     pub val: u64,
     pub min_v: u64,
@@ -362,6 +367,7 @@ pub struct RangedU64 {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RangedI8 {
     pub val: i8,
     pub min_v: i8,
@@ -436,6 +442,7 @@ pub struct RangedI8 {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RangedI16 {
     pub val: i16,
     pub min_v: i16,
@@ -510,6 +517,7 @@ pub struct RangedI16 {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RangedI32 {
     pub val: i32,
     pub min_v: i32,

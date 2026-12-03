@@ -1,3 +1,4 @@
+// Source: crates.io/socket2 (https://github.com/rust-lang/socket2)
 // Origin: Pure-CP Stdlib (Zero-Alloc RFC 7252 CoAP Wire Codec) | Created: 2026-11-22
 // Pure CP zero-heap-allocation RFC 7252 Constrained Application Protocol (CoAP) codec:
 // 4-byte header + 0..8B token, Delta/Length extended option encoding (0..12, 13, 14),
@@ -60,12 +61,14 @@ pub fn coapCode(code_class: u8, detail: u8): u8 {
 }
 
 /// Zero-copy decoded CoAP Option element.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct CoapOption {
     number: u16 = 0,
     value: []const u8 = "",
 }
 
 /// Zero-allocation iterator over RFC 7252 Delta-encoded CoAP Options.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct CoapOptIter {
     data: []const u8 = "",
     pos: usize = 0,
@@ -145,6 +148,7 @@ pub struct CoapOptIter {
 }
 
 /// Zero-copy decoded RFC 7252 CoAP message.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct CoapMessage {
     version: u8 = COAP_VERSION,
     msg_type: u8 = COAP_CON,

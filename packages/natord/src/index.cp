@@ -1,3 +1,4 @@
+// Source: crates.io/natord (https://github.com/lifthrasiir/rust-natord)
 // @cap/natural-cmp — Zero-heap arbitrary-precision human natural sort comparator & sorter
 // MIT License (clean-room CP implementation)
 

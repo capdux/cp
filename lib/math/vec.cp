@@ -6,6 +6,7 @@ const std = @import("std");
 const EPSILON_F32: f32 = 0.000001;
 
 /// 2D single-precision floating-point vector (value type).
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct Vec2 {
     x: f32 = 0.0;
     y: f32 = 0.0;
@@ -83,6 +84,7 @@ pub struct Vec2 {
 }
 
 /// 3D single-precision floating-point vector (value type).
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct Vec3 {
     x: f32 = 0.0;
     y: f32 = 0.0;
@@ -173,6 +175,7 @@ pub struct Vec3 {
 }
 
 /// 4D single-precision floating-point vector (value type).
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct Vec4 {
     x: f32 = 0.0;
     y: f32 = 0.0;
@@ -277,6 +280,7 @@ pub struct Vec4 {
 }
 
 /// Column-major 4x4 single-precision matrix (`data[col * 4 + row]`).
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct Mat4 {
     data: [16]f32 = [
         1.0, 0.0, 0.0, 0.0,

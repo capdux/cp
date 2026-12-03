@@ -1,3 +1,4 @@
+// Source: crates.io/tinytemplate (https://github.com/bheisler/TinyTemplate)
 // @cap/template — Zero-allocation Mustache / Handlebars / MiniJinja-inspired Template Engine
 // Clean-room pure-CP implementation (MIT License).
 // Features:
@@ -116,6 +117,7 @@ pub fn escapeHtml(input: []const u8, out: []u8): ([]const u8) ! TemplateError {
 
 /// Zero-allocation template rendering context supporting scalar strings, booleans,
 /// 64-bit integers, dot-separated flat keys (e.g. `"user.name"`), and named lists.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct TemplateContext {
     vars: [64]VarEntry = undefined,
     var_count: usize = 0,

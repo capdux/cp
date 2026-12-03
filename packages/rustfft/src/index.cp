@@ -1,3 +1,4 @@
+// Source: crates.io/rustfft (https://github.com/ejmahler/RustFFT)
 // @cap/fft — Zero-allocation in-place radix-2 Cooley-Tukey FFT / IFFT & windowing for CP
 // Clean-room MIT implementation inspired by Rust `rustfft` and `microfft`.
 
@@ -5,6 +6,7 @@ const PI: f64 = 3.14159265358979323846;
 const HALF_PI: f64 = 1.57079632679489661923;
 const TWO_PI: f64 = 6.28318530717958647692;
 
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct Complex {
     pub re: f64,
     pub im: f64,

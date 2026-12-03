@@ -21,6 +21,7 @@ pub err RtspError {
 }
 
 /// RFC 2326 RTSP/1.0 request methods.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum RtspMethod {
     Options,
     Describe,
@@ -69,12 +70,14 @@ pub enum RtspMethod {
 }
 
 /// A single RTSP header name-value pair.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RtspHeader {
     name: []const u8,
     value: []const u8,
 }
 
 /// Parsed RTSP request start-line: `<METHOD> <URI> <VERSION>`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RtspRequestLine {
     method: RtspMethod,
     uri: []const u8,
@@ -82,6 +85,7 @@ pub struct RtspRequestLine {
 }
 
 /// Parsed RTSP response start-line: `<VERSION> <STATUS_CODE> <REASON_PHRASE>`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RtspResponseLine {
     version: []const u8,
     status_code: u16,
@@ -89,6 +93,7 @@ pub struct RtspResponseLine {
 }
 
 /// Start-line union for an RTSP/1.0 message.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum RtspStartLine {
     request: RtspRequestLine,
     response: RtspResponseLine,
@@ -284,6 +289,7 @@ pub struct RtspMessage {
 }
 
 /// A single channel/port or consecutive RTP/RTCP pair (e.g. `5000-5001` or `0-1`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RtspPortPair {
     rtp: u16,
     rtcp: u16?,

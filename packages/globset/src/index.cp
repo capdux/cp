@@ -1,3 +1,4 @@
+// Source: crates.io/globset (https://github.com/BurntSushi/ripgrep)
 // @cap/globset — Zero-allocation multi-glob set matcher & override engine for CP
 // Clean-room MIT implementation (Rust `globset` v0.4 & `ignore::overrides` parity).
 // Composes `@cap/picomatch` (`PicoOptions`, `isMatchWithOptions`, `scanBase`)
@@ -19,6 +20,7 @@ const GS_MAX_PATH_BUF: usize = 1024;
 const GS_MAX_BASE_PREFIX: usize = 64;
 
 /// Configuration options for `GlobSet` and `GlobOverride`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct GlobSetOptions {
     pub case_insensitive: bool,
     pub literal_separator: bool,
@@ -267,6 +269,7 @@ pub struct GlobSet {
 /// Zero-allocation whitelist/blacklist override matcher (parity with `ignore::overrides::Override`).
 /// Positive rules whitelist matching paths; rules prefixed with `!` ignore matching paths.
 /// Later matching rules take precedence over earlier rules (last-match-wins).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct GlobOverride {
     set: GlobSet,
     negated: [32]bool,

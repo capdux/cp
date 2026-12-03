@@ -1,3 +1,4 @@
+// Source: crates.io/tower-http (https://github.com/tower-rs/tower-http)
 // @cap/cors-match — Zero-heap CORS origin & preflight validation engine
 // Clean-room MIT implementation for CP (compatible with npm cors & Rust tower-http::cors).
 

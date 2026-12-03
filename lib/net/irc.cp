@@ -1,3 +1,4 @@
+// Source: crates.io/socket2 (https://github.com/rust-lang/socket2)
 // Origin: Pure-CP Stdlib (Zero-Alloc RFC 1459 / RFC 2812 / IRCv3 Wire Protocol & Message Tags Codec) | Created: 2026-11-22
 
 // ---------------------------------------------------------------------------

@@ -1,3 +1,4 @@
+// Source: crates.io/cookie (https://github.com/SergioBenitez/cookie-rs)
 // packages/@cap/cookie-crate/src/index.cp
 // Zero-allocation Rust-style CookieBuilder, percent-encoded Cookie helpers & removal cookie generator.
 // Clean-room MIT implementation inspired by Rust `cookie` v0.18; reuses @cap/cookie-jar & @cap/percent-encoding.
@@ -20,6 +21,7 @@ import {
 const CKC_MAX_ENC_VAL: usize = 1024;
 
 /// Metadata & decoded byte lengths returned by `parseEncodedCookie`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct EncodedCookieMeta {
     pub name_len: usize,
     pub value_len: usize,
@@ -48,6 +50,7 @@ fn ckcDefaultCookie(name: string, value: string): Cookie {
 }
 
 /// Fluent zero-allocation builder for constructing `Cookie` instances.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct CookieBuilder {
     pub cookie: Cookie,
 

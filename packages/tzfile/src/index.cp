@@ -1,6 +1,8 @@
+// Source: crates.io/tzfile (https://github.com/x-hgg-x/tz-rs)
 pub const TZIF_MAGIC_LEN: usize = 4;
 pub const TZIF_HEADER_LEN: usize = 44;
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct TzifHeader {
     pub version: u8, // 0 for v1, 2 for '2', 3 for '3'
     pub isutcnt: u32,
@@ -11,6 +13,7 @@ pub struct TzifHeader {
     pub charcnt: u32,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct PosixTz {
     pub std_abbr: string,
     pub std_offset_secs: i32, // Positive east of UTC (inverted from POSIX sign!)
@@ -19,6 +22,7 @@ pub struct PosixTz {
     pub dst_offset_secs: i32,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct TzTransition {
     pub at_unix: i64,
     pub offset_secs: i32,

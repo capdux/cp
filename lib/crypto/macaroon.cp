@@ -136,6 +136,7 @@ fn macFormatU64Into(val_in: u64, out: *[]u8): usize {
 // ============================================================================
 
 /// Status codes for Macaroon minting, attenuation, verification, and binary codec.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum MacaroonStatus {
     ok,
     invalid_root_key,
@@ -158,6 +159,7 @@ pub enum MacaroonStatus {
 }
 
 /// Fixed-capacity inline first-party caveat storage slot.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct MacaroonCaveat {
     bytes: [96]u8 = [0; 96];
     len: usize = 0;
@@ -170,12 +172,14 @@ pub struct MacaroonCaveat {
 }
 
 /// Custom key-value assertion claim supplied in `MacaroonVerifyContext`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct MacaroonClaim {
     key: []const u8 = "";
     value: []const u8 = "";
 }
 
 /// Runtime request context evaluated against all first-party caveats during `verify`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct MacaroonVerifyContext {
     now_ts: u64 = 0;
     scope: []const u8 = "";
@@ -223,6 +227,7 @@ pub struct MacaroonVerifyContext {
 }
 
 /// Detailed verification report returned by `Macaroon.verify`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct MacaroonVerifyResult {
     status: MacaroonStatus = MacaroonStatus.ok;
     signature_valid: bool = false;

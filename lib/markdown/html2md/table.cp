@@ -12,6 +12,7 @@ import {
 } from "./dom.cp";
 import { isHiddenNode } from "./visibility.cp";
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum TableAlign: u8 {
     Default = 0,
     Left = 1,

@@ -1,3 +1,4 @@
+// Source: crates.io/quoted_printable (https://github.com/staktrace/quoted-printable)
 // @cap/quoted-printable — Zero-allocation RFC 2045 §6.7 MIME Quoted-Printable Codec
 // Clean-room MIT implementation in pure CP.
 // Accelerated with comptime 256-entry LUTs, 16-lane @Vector(16, u8) SIMD scanning, and @memcpy.

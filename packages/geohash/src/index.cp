@@ -1,3 +1,4 @@
+// Source: crates.io/geohash (https://github.com/georust/geohash)
 // @cap/geohash — Zero-allocation Base32 Geohash encoder, bounding-box decoder & 8-way neighbor finder for CP
 // Clean-room MIT implementation inspired by Rust `geohash` and npm `ngeohash`.
 // Accelerated with comptime 256-entry Base32 decode LUT, 16-lane @Vector(16, u8) SIMD range guard, and bit-shifts.
@@ -20,11 +21,13 @@ fn ghBuildDecodeLut() -> [256]i16 {
 
 const GH_DECODE_LUT: [256]i16 = ghBuildDecodeLut();
 
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct GeoPoint {
     pub lat: f64,
     pub lon: f64,
 }
 
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct GeoBBox {
     pub min_lat: f64,
     pub max_lat: f64,

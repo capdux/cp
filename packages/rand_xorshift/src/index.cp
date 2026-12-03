@@ -1,3 +1,4 @@
+// Source: crates.io/rand_xorshift (https://github.com/rust-random/rngs)
 // @cap/xorshift — Pure CP zero-allocation Marsaglia Xorshift PRNG family
 // Parity with Rust `rand_xorshift::XorShiftRng` (XorShift128) + XorShift64* + XorShift32.
 
@@ -125,6 +126,7 @@ pub struct XorShift128 {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct XorShift64Star {
     pub state: u64,
 
@@ -152,6 +154,7 @@ pub struct XorShift64Star {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct XorShift32 {
     pub state: u32,
 

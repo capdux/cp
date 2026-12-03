@@ -15,6 +15,7 @@ pub err YamlError {
     OutOfMemory,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum YamlKind {
     Null,
     Bool,
@@ -25,6 +26,7 @@ pub enum YamlKind {
     Mapping,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct YamlEntry {
     key: []const u8 = "",
     value: YamlValue = .{},

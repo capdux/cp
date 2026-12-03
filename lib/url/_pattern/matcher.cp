@@ -27,6 +27,7 @@ const NUM_GROUP_NAMES: [32]string = [
     "24", "25", "26", "27", "28", "29", "30", "31",
 ];
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum PartKind {
     FixedText,
     SegmentWildcard,
@@ -35,6 +36,7 @@ pub enum PartKind {
     Group,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum PartModifier {
     None,
     Optional,
@@ -42,6 +44,7 @@ pub enum PartModifier {
     OneOrMore,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct PatternPart {
     pub kind: PartKind,
     pub modifier: PartModifier,
@@ -64,6 +67,7 @@ fn emptyPart(): PatternPart {
     };
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct CompiledComponent {
     pub raw: string,
     pub delimiter: u8,

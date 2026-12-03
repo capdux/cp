@@ -40,12 +40,14 @@ fn eqlHostIgnoreCase(a: []const u8, b: []const u8): bool {
 }
 
 /// 连接调度结果类型
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum H3ConnectOutcomeKind: u8 {
     ReusedExisting = 0,
     OpenedNew = 1,
 }
 
 /// `H3SessionPool.connect` 返回的连接复用/新建决策
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct H3ConnectOutcome {
     kind: H3ConnectOutcomeKind = .OpenedNew,
     session_id: u32 = 0,
@@ -53,6 +55,7 @@ pub struct H3ConnectOutcome {
 }
 
 /// 挂载在 HTTP/3 会话上的单个在途请求条目
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct H3PendingRequest {
     http_id: u32 = 0,
     body_ended: bool = false,
@@ -140,6 +143,7 @@ pub struct H3PooledSession {
 }
 
 /// 零堆分配 HTTP/3 客户端会话池（对齐 Bun `http/h3_client/ClientContext.cp`）
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct H3SessionPool {
     sessions: [H3_POOL_MAX_SESSIONS]H3PooledSession = [H3PooledSession{}; H3_POOL_MAX_SESSIONS],
     len: usize = 0,

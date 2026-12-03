@@ -12,6 +12,7 @@ pub enum ProxyTunnelSocketType {
     None,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ProxyConnectResponse {
     pub status_code: u16 = 0,
     pub reason: []const u8 = "",
@@ -20,6 +21,7 @@ pub struct ProxyConnectResponse {
     pub proxy_authenticate: ([]const u8)? = null,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct NoProxyMatcher {
     /// Parses an IPv4 dotted quad string into big-endian u32.
     fn parseIpv4(s: []const u8): u32? {

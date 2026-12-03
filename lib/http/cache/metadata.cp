@@ -17,6 +17,7 @@ import {
 import { safeBodyFileName } from "./path_safety.cp";
 import { uniqueSuffixAlloc } from "./time.cp";
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum ReadMetadataStatus {
     Ok,
     Missing,

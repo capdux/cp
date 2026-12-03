@@ -19,6 +19,7 @@ pub enum IoStatus: u8 {
     Error,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum ReadState: u8 {
     Ready,
     Eof,
@@ -32,6 +33,7 @@ pub enum WriteStatus: u8 {
     Pending,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum PollState: u8 {
     Ready,
     NotReady,
@@ -55,6 +57,7 @@ pub enum FileType: u8 {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct PollResult {
     readable: bool = false,
     writable: bool = false,

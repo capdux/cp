@@ -1,3 +1,4 @@
+// Source: crates.io/interpolation, crates.io/keyframe (https://github.com/PistonDevelopers/interpolation)
 // @cap/math-interp — Zero-heap interpolation, clamping, remapping & easing curves
 // Clean-room MIT implementation in pure CP.
 

@@ -1,6 +1,7 @@
 // @cap/shellexpand — Zero-allocation shell-like tilde & env variable expansion in pure CP
 // Clean-room MIT implementation of crates.io `shellexpand` v3.
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct EnvEntry {
     pub key: string,
     pub value: string,

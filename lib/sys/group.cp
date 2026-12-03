@@ -51,6 +51,7 @@ fn isBlankOrComment(line: []const u8): bool {
 }
 
 /// Zero-allocation iterator over a comma-separated group member list.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct GroupMemberIter {
     members: []const u8,
     pos: usize,
@@ -81,6 +82,7 @@ pub struct GroupMemberIter {
 }
 
 /// Represents a single parsed `/etc/group` entry: `name:passwd:gid:member1,member2`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct GroupEntry {
     name: []const u8,
     passwd: []const u8,
@@ -144,6 +146,7 @@ pub struct GroupEntry {
 }
 
 /// Zero-allocation streaming iterator over `/etc/group` file contents.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct EtcGroupIter {
     src: []const u8,
     pos: usize,

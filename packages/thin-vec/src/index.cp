@@ -1,5 +1,7 @@
+// Source: crates.io/thin-vec (https://github.com/Gankra/thin-vec)
 pub const THIN_VEC_CAP: usize = 64;
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ThinVecI64 {
     pub len_val: usize,
     pub data: [64]i64,

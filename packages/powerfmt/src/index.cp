@@ -1,3 +1,4 @@
+// Source: crates.io/powerfmt (https://github.com/jhpratt/powerfmt)
 // @cap/powerfmt — Zero-heap high-performance integer formatting in pure CP
 // MIT License — Clean-room implementation inspired by Rust `powerfmt`
 
@@ -8,6 +9,7 @@ pub const ALIGN_CENTER: u8 = 2;
 const I64_MIN_ABS: u64 = (0x80000000 as u64) << 32;
 const I64_MIN_PLUS_1: i64 = -9223372036854775807;
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct IntFmtSpec {
     pub min_width: usize,
     pub pad_byte: u8,

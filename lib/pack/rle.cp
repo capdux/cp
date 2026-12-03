@@ -1,3 +1,4 @@
+// Source: crates.io/brotli (https://github.com/dropbox/rust-brotli)
 // Origin: Pure-CP Stdlib (Zero-Alloc Multi-Standard RLE Suite: PackBits, PCX, TGA, Zero-RLE) | Created: 2026-11-22
 
 // PackBits / PCX / TGA Constants

@@ -1,3 +1,4 @@
+// Source: crates.io/webpki-roots (https://github.com/rustls/webpki-roots)
 // packages/@cap/webpki-roots/src/index.cp
 // Zero-allocation Mozilla NSS / WebPKI root CA trust anchor store in pure CP.
 // Reuses @cap/x509-cert (X509Certificate, X509Name) and @cap/spki (encodeSpkiDer, fingerprintSpki).
@@ -85,6 +86,7 @@ fn wrParseCertNotAfterYear(cert: X509Certificate): u16 {
     return (2000 as u16) + yy;
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct TrustAnchorInfo {
     pub name: string,
     pub org: string,
@@ -151,6 +153,7 @@ pub struct TrustAnchorInfo {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct TrustAnchorResult {
     pub found: bool,
     pub anchor: TrustAnchorInfo,
@@ -270,6 +273,7 @@ fn wrEmptyAnchors(): [32]TrustAnchorInfo {
 }
 
 /// Fixed-capacity zero-allocation WebPKI Trust Anchor Store.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct TrustAnchorStore {
     pub anchors: [32]TrustAnchorInfo,
     pub len: usize,

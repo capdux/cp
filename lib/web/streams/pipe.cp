@@ -28,6 +28,7 @@ fn pipeSignalReason(options: PipeOptions): []const u8 {
 }
 
 /// First terminal trigger that claimed a pipeTo operation (matching WHATWG / moli-streams priority).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum PipeTerminalTrigger {
     None,
     Aborted,

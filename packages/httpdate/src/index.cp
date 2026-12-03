@@ -1,9 +1,11 @@
+// Source: crates.io/httpdate (https://github.com/pyfisch/httpdate)
 // @cap/http-date — Zero-allocation RFC 9110 §5.6.7 HTTP-date Parser & Formatter
 // Clean-room MIT implementation in pure CP.
 // Supports IMF-fixdate, RFC 850, and ANSI C asctime() formats plus Hinnant civil/epoch math.
 
 import { isDigit, strEq, findByte } from "cap:ascii";
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct HttpDateTime {
     pub year: u16,
     pub month: u8,

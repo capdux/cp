@@ -60,6 +60,7 @@ fn parsePortStrict(s: []const u8): u16? {
 }
 
 /// Represents a single parsed `/etc/services` entry: `service-name port/protocol [aliases...]`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ServiceEntry {
     name: []const u8,
     port: u16,
@@ -179,6 +180,7 @@ pub struct ServiceEntry {
 }
 
 /// Zero-allocation streaming iterator over `/etc/services` file contents.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct EtcServicesIter {
     src: []const u8,
     pos: usize,

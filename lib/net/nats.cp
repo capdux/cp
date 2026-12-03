@@ -17,6 +17,7 @@ pub err NatsError {
     OutOfMemory,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct NatsHeader {
     name: []const u8 = "",
     value: []const u8 = "",

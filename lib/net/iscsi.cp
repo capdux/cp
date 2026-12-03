@@ -1,3 +1,4 @@
+// Source: crates.io/socket2 (https://github.com/rust-lang/socket2)
 // Origin: Pure-CP Stdlib (Zero-Alloc RFC 7143 iSCSI BHS, KV & CRC32C Wire Parser) | Created: 2026-11-22
 
 // ---------------------------------------------------------------------------

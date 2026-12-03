@@ -1,3 +1,4 @@
+// Source: crates.io/rfc6979 (https://github.com/RustCrypto/signatures)
 // @cap/rfc6979 — Pure CP zero-allocation RFC 6979 deterministic ECDSA nonce generator (HMAC-SHA256 DRBG)
 // Parity with RustCrypto `rfc6979` (RFC 6979 Section 3.2 & Section 3.6 extra data).
 // Reuses `hmacSha256` from `@cap/cookie-signature`.

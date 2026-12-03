@@ -1,3 +1,4 @@
+// Source: crates.io/fixed (https://gitlab.com/tspiteri/fixed)
 // @cap/fixed-point — Zero-allocation signed 64-bit Q32.32 deterministic fixed-point engine for CP
 // Clean-room MIT implementation inspired by Rust `fixed` crate.
 //
@@ -43,6 +44,7 @@ fn divShift32U64(a: u64, b: u64) -> u64 {
 }
 
 /// Signed 64-bit Q32.32 fixed-point number (`raw = value * 2^32`).
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct Fixed32 {
     pub raw: i64,
 

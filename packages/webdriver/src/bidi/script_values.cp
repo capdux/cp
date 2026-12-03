@@ -19,6 +19,7 @@ import {
 } from "./codec.cp";
 
 /// W3C WebDriver BiDi `script.RemoteValue` kind.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum RemoteValueType {
     Undefined,
     Null,
@@ -110,6 +111,7 @@ pub enum RemoteValueType {
 }
 
 /// Decoded W3C `script.RemoteValue` representation.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct BidiRemoteValue {
     kind: RemoteValueType = .Undefined,
     bool_val: bool = false,
@@ -125,12 +127,14 @@ pub struct BidiRemoteValue {
     raw_value: JsonValue? = null,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RemoteValueResult {
     ok: bool = false,
     value: BidiRemoteValue = .{},
     err: BidiError = .{},
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ValidationResult {
     ok: bool = false,
     err: BidiError = .{},
@@ -582,6 +586,7 @@ pub fn normalizeDeepSerializedValue(allocator: std.mem.Allocator, val: JsonValue
 }
 
 /// W3C `script.StackFrame`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BidiStackFrame {
     column_number: u64 = 0,
     function_name: []const u8 = "",
@@ -590,6 +595,7 @@ pub struct BidiStackFrame {
 }
 
 /// W3C `script.StackTrace`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BidiStackTrace {
     call_frames: []const BidiStackFrame = [],
 }
@@ -624,6 +630,7 @@ pub fn isValidRealmType(t: []const u8): bool {
 }
 
 /// W3C `script.RealmInfo`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BidiRealmInfo {
     realm: []const u8 = "",
     origin: []const u8 = "",

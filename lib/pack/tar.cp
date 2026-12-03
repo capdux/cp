@@ -17,6 +17,7 @@ pub const TAR_BLOCK_SIZE: usize = 512;
 type Vec16u8 = @Vector(16, u8);
 type Vec16u16 = @Vector(16, u16);
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum TarTypeFlag: u8 {
     Regular = '0',
     HardLink = '1',
@@ -355,6 +356,7 @@ pub struct TarHeader {
 }
 
 /// Zero-copy in-memory Tar archive iterator (BufferReadStream equivalent)
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct TarReader {
     buf: []const u8;
     pos: usize = 0;

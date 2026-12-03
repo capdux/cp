@@ -16,12 +16,14 @@ pub err PoolError {
 }
 
 /// Strategy for selecting an idle resource from the pool.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum BorrowOrder {
     Lifo,
     Fifo,
 }
 
 /// Configuration for ResourcePool capacity, expiration, and borrow policy.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct PoolConfig {
     min_idle: usize = 0;
     max_size: usize = 10;
@@ -48,6 +50,7 @@ pub struct PooledHandle {
 }
 
 /// Observable runtime counters and gauges for ResourcePool.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct PoolStats {
     total_created: u64 = 0;
     total_destroyed: u64 = 0;

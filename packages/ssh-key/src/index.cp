@@ -1,3 +1,4 @@
+// Source: crates.io/ssh-key (https://github.com/RustCrypto/SSH)
 // @cap/ssh-key — Zero-heap OpenSSH public key (authorized_keys) parser & validator
 // Clean-room MIT implementation for CP (compatible with npm sshpk & Rust ssh-key).
 
@@ -13,6 +14,7 @@ pub const ALG_ECDSA_P521: u8 = 5;
 pub const ALG_SK_ED25519: u8 = 6;
 pub const ALG_SK_ECDSA_P256: u8 = 7;
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SshPublicKey {
     pub alg: u8,
     pub key_type: string,

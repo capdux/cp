@@ -1,7 +1,9 @@
+// Source: crates.io/crossbeam-queue (https://github.com/crossbeam-rs/crossbeam)
 // @cap/ring-queue — Zero-heap bounded ring queue & wrap-around byte ring buffer in pure CP
 // MIT License — Clean-room implementation inspired by Rust `crossbeam-queue` ArrayQueue
 
 /// Bounded O(1) FIFO ring queue of `u64` operating over a caller-owned `[]u64` backing slice.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RingQueueU64 {
     pub head: usize,
     pub tail: usize,

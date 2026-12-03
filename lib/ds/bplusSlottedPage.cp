@@ -11,6 +11,7 @@ pub const SLOT_SIZE: usize = 4;
 pub const DELETED_OFFSET: u16 = 0xFFFF;
 pub const MAX_PAYLOAD_SIZE: usize = PAGE_SIZE - PAGE_HEADER_SIZE - PAGE_FOOTER_SIZE - SLOT_SIZE;
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SlottedPage {
     pub data: [PAGE_SIZE]u8,
 

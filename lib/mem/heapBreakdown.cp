@@ -95,11 +95,13 @@ pub fn formatHeapZoneLabel(name: []const u8, out: []u8): HeapBreakdownError!usiz
 }
 
 /// Lightweight O(1) index handle to a registered zone inside `HeapBreakdown`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct HeapZoneHandle {
     index: usize = 0,
 }
 
 /// Per-zone allocation metrics tracked by `HeapBreakdown`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ZoneStats {
     name: []const u8 = "",
     live_bytes: u64 = 0,

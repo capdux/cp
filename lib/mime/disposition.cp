@@ -2,6 +2,7 @@
 // Pure-CP zero-allocation HTTP `Content-Disposition` parser, RFC 5987 `filename*`
 // UTF-8 percent-decoder, path-traversal filename sanitizer, and header formatter.
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum DispositionType: u8 {
     unknown = 0,
     inline_disp = 1,

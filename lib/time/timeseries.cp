@@ -16,6 +16,7 @@ pub err TimeSeriesError {
 }
 
 /// Aggregation operator for aligned bucket downsampling.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum AggOp {
     Avg,
     Min,
@@ -41,12 +42,14 @@ pub enum AggOp {
 }
 
 /// Single time-series observation point.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct DataPoint {
     ts_ms: i64 = 0;
     value: f64 = 0.0;
 }
 
 /// Detected anomaly point with computed Z-score.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct AnomalyPoint {
     ts_ms: i64 = 0;
     value: f64 = 0.0;
@@ -54,6 +57,7 @@ pub struct AnomalyPoint {
 }
 
 /// Descriptive summary of a time-series.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct SeriesSummary {
     count: usize = 0;
     min: f64 = 0.0;

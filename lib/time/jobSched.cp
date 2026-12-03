@@ -12,6 +12,7 @@ import {
 } from "./job.cp";
 
 /// Snapshot of current queue occupancy and cumulative scheduling counters.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct QueueStats {
     pub pending: usize = 0;
     pub delayed: usize = 0;

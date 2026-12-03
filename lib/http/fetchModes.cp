@@ -5,6 +5,7 @@
 
 const std = @import("std");
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum FetchCacheMode: u8 {
     Default = 0,
     NoStore = 1,
@@ -24,6 +25,7 @@ pub enum FetchCacheMode: u8 {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum FetchRedirect: u8 {
     Follow = 0,
     Manual = 1,
@@ -37,6 +39,7 @@ pub enum FetchRedirect: u8 {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum FetchRequestMode: u8 {
     SameOrigin = 0,
     NoCors = 1,

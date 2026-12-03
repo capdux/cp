@@ -1,3 +1,4 @@
+// Source: crates.io/num (https://github.com/rust-num/num)
 // Origin: Pure-CP Stdlib (Zero-Alloc ODE Solvers: RK2, RK4, Dormand-Prince RK4(5) & Velocity Verlet) | Created: 2026-11-22
 
 import std from "std";
@@ -9,6 +10,7 @@ pub type OdeRhsFn = fn(t: f64, y: []const f64, dydt: *[]f64);
 pub type AccelFn = fn(t: f64, pos: []const f64, acc: *[]f64);
 
 /// Diagnostics returned by adaptive Dormand-Prince RK4(5) integration.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct Rk45Result {
     steps_accepted: u32,
     steps_rejected: u32,

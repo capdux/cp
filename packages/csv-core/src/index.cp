@@ -1,3 +1,4 @@
+// Source: crates.io/csv-core (https://github.com/BurntSushi/rust-csv)
 // @cap/csv-core — Zero-allocation streaming RFC 4180 CSV state machine for CP
 // Clean-room MIT implementation (Rust `csv-core` v0.2 parity).
 // Supports arbitrary input chunking, output-buffer resumption, quoted fields with
@@ -21,6 +22,7 @@ const CSVC_STATE_EOF_RECORD_END: u8 = 8;
 const CSVC_STATE_END: u8 = 9;
 
 /// Result of a single `CsvReader.readField` step.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct CsvReadResult {
     pub status: i32,
     pub bytes_read: usize,

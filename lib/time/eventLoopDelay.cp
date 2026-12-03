@@ -21,6 +21,7 @@ pub err EventLoopDelayError {
 }
 
 /// Result returned by each `EventLoopDelayMonitor.onFire(now_ns)` tick.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct EventLoopDelaySample {
     recorded: bool = false,
     delay_ns: u64 = 0,
@@ -29,6 +30,7 @@ pub struct EventLoopDelaySample {
 }
 
 /// Immutable summary snapshot of recorded event loop delays.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct EventLoopDelayStats {
     count: u64 = 0,
     exceeds: u64 = 0,
@@ -60,6 +62,7 @@ fn delayBucketUpperBound(idx: usize): u64 {
 }
 
 /// Zero-allocation event loop delay monitor aligned with Bun `EventLoopDelayMonitor.cp`.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct EventLoopDelayMonitor {
     resolution_ms: u32 = EVENT_LOOP_DELAY_DEFAULT_RESOLUTION_MS,
     max_recordable_ns: u64 = EVENT_LOOP_DELAY_MAX_RECORDABLE_NS,

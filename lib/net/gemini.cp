@@ -1,3 +1,4 @@
+// Source: crates.io/socket2 (https://github.com/rust-lang/socket2)
 // Origin: Pure-CP Stdlib (Zero-Alloc Gemini Protocol v0.16.1 & Gemtext Codec) | Created: 2026-11-22
 
 pub const GEMINI_TCP_PORT: u16 = 1965;
@@ -26,6 +27,7 @@ pub const STATUS_CERT_NOT_AUTHORIZED: u8 = 61;
 pub const STATUS_CERT_NOT_VALID: u8 = 62;
 
 /// Major Gemini response status classes (tens digit 1..6).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum GeminiStatusClass: u8 {
     input = 1,
     success = 2,
@@ -36,6 +38,7 @@ pub enum GeminiStatusClass: u8 {
 }
 
 /// Line kinds in `text/gemini` (Gemtext) documents.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum GemtextLineKind: u8 {
     text = 0,
     link = 1,
@@ -123,6 +126,7 @@ fn isValidGeminiUrl(url: []const u8): bool {
 }
 
 /// Parsed Gemini client request (`<URL>\r\n`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct GeminiRequest {
     url: []const u8,
 }
@@ -165,6 +169,7 @@ pub fn encodeGeminiRequest(url: []const u8, out: []u8): usize? {
 }
 
 /// Parsed Gemini response header (`<STATUS><SPACE><META>\r\n`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct GeminiResponseHeader {
     status: u8,
     meta: []const u8,
@@ -263,6 +268,7 @@ pub fn encodeGeminiResponseHeader(status: u8, meta: []const u8, out: []u8): usiz
 }
 
 /// Single parsed line of a `text/gemini` (Gemtext) document.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct GemtextLine {
     kind: GemtextLineKind,
     text: []const u8,
@@ -273,6 +279,7 @@ pub struct GemtextLine {
 /// Zero-copy line-by-line parser for `text/gemini` (Gemtext) documents.
 /// Tracks `` ``` `` preformatted block state so lines inside preformatted blocks
 /// are always yielded as `preformat_text` without being misinterpreted as headings or links.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct GemtextIter {
     data: []const u8,
     offset: usize,

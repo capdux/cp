@@ -1,3 +1,4 @@
+// Source: crates.io/indoc (https://github.com/dtolnay/indoc)
 // @cap/indoc — Zero-allocation multiline string dedent, indent & stripMargin engine for CP
 // Clean-room MIT implementation inspired by Rust `indoc`, npm `dedent`, and Kotlin `trimMargin`.
 

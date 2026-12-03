@@ -1,3 +1,4 @@
+// Source: crates.io/signal-hook (https://github.com/vorner/signal-hook)
 // Origin: Pure-CP Stdlib (Zero-Alloc Linux ext2/ext3/ext4 Filesystem Parser) | Created: 2026-11-22
 
 pub const EXT4_SUPER_OFFSET: usize = 1024;
@@ -67,6 +68,7 @@ fn copy60(src: []const u8, off: usize): [60]u8 {
 }
 
 /// Parsed Linux ext2 / ext3 / ext4 Superblock (1024 bytes).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Ext4Superblock {
     inodes_count: u32,
     blocks_count: u64,
@@ -192,6 +194,7 @@ pub fn parseExt4Superblock(sb_bytes: []const u8): Ext4Superblock? {
 }
 
 /// Parsed ext2/ext3/ext4 Inode (128+ bytes).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Ext4Inode {
     mode: u16,
     uid: u32,
@@ -255,6 +258,7 @@ pub fn parseExt4Inode(bytes: []const u8): Ext4Inode? {
 }
 
 /// Parsed 12-byte ext4 Extent Tree Node Header (`eh_magic == 0xF30A`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Ext4ExtentHeader {
     entries: u16,
     max_entries: u16,
@@ -284,6 +288,7 @@ pub fn parseExt4ExtentHeader(block_area: []const u8): Ext4ExtentHeader? {
 }
 
 /// Parsed 12-byte ext4 Leaf Extent (48-bit physical block + uninitialized flag).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Ext4Extent {
     logical_block: u32,
     raw_len: u16,
@@ -302,6 +307,7 @@ pub struct Ext4Extent {
 }
 
 /// Zero-copy iterator over leaf extents following an `Ext4ExtentHeader` (`depth == 0`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Ext4ExtentIter {
     data: []const u8,
     offset: usize,
@@ -344,6 +350,7 @@ pub fn iterExt4Extents(block_area: []const u8): Ext4ExtentIter? {
 }
 
 /// Single parsed ext4 linear directory entry (`ext4_dir_entry_2`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Ext4DirEntry {
     inode: u32,
     rec_len: u16,
@@ -353,6 +360,7 @@ pub struct Ext4DirEntry {
 
 /// Zero-copy iterator over an ext4 linear directory block, skipping `inode == 0` holes
 /// and validating `rec_len >= 8`, 4-byte alignment, and bounds.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Ext4DirIter {
     data: []const u8,
     offset: usize,

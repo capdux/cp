@@ -1,14 +1,17 @@
+// Source: crates.io/bspline (https://github.com/Twinklebear/bspline)
 // b-spline — Zero-heap de Boor B-Spline / NURBS (1D/2D/3D), Hermite & Catmull-Rom in pure CP
 // MIT License — Clean-room implementation with parity to npm `b-spline`.
 
 pub const BSPLINE_MAX_DEGREE: usize = 16;
 pub const BSPLINE_MAX_KNOTS: usize = 256;
 
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct Pt2 {
     pub x: f64,
     pub y: f64,
 }
 
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct Pt3 {
     pub x: f64,
     pub y: f64,

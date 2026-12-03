@@ -1,3 +1,4 @@
+// Source: crates.io/jaro-winkler (https://github.com/cp-lang/cp)
 // @cap/jaro-winkler — Zero-allocation Jaro & Jaro-Winkler String Similarity Metrics
 // Clean-room MIT implementation in pure CP.
 

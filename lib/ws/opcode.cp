@@ -6,6 +6,7 @@
 // lib/ws/opcode.cp
 // RFC 6455 WebSocket Opcodes & Close Status Codes in CP
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum Opcode: u4 {
     Continue = 0x0,
     Text = 0x1,
@@ -36,6 +37,7 @@ pub enum Opcode: u4 {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum CloseCode: u16 {
     NormalClosure = 1000,
     GoingAway = 1001,

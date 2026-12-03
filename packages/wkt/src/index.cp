@@ -11,12 +11,14 @@ pub const WKT_MULTIPOINT: u8 = 4;
 pub const WKT_MAX_COORDS: usize = 32;
 
 /// 2D Cartesian / geographic coordinate pair `(x, y)`.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct Coord2D {
     pub x: f64,
     pub y: f64,
 }
 
 /// Zero-heap WKT geometry holding up to 32 2D coordinates.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct WktGeometry {
     pub kind: u8,
     pub is_empty: bool,
@@ -25,6 +27,7 @@ pub struct WktGeometry {
 }
 
 /// Axis-aligned 2D bounding box for a `WktGeometry`.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct WktBbox {
     pub min_x: f64,
     pub min_y: f64,

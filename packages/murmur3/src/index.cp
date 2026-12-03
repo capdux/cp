@@ -1,3 +1,4 @@
+// Source: crates.io/murmur3 (https://github.com/stusmall/murmur3)
 // @cap/murmur3 — Zero-heap MurmurHash3 (32-bit x86 & 128-bit x64)
 // Clean-room MIT implementation in pure CP (replaces Rust `murmur3` & npm `murmurhash3js`).
 
@@ -70,6 +71,7 @@ pub fn murmur3_32(data: string, seed: u32) -> u32 {
     return fmix32(h1);
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Hash128 {
     pub lo: u64,
     pub hi: u64,

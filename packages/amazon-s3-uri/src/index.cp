@@ -1,3 +1,4 @@
+// Source: crates.io/aws-sdk-s3 (https://github.com/awslabs/aws-sdk-rust)
 // @cap/s3-uri — Zero-heap AWS S3 / R2 / MinIO URI parser & bucket validator
 // Clean-room MIT implementation for CP (compatible with npm amazon-s3-uri).
 
@@ -8,6 +9,7 @@ pub const STYLE_S3: u8 = 1;
 pub const STYLE_VIRTUAL_HOSTED: u8 = 2;
 pub const STYLE_PATH: u8 = 3;
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct S3Uri {
     pub style: u8,
     pub bucket: string,

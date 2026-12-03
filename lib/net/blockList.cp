@@ -12,6 +12,7 @@ pub const BLOCKLIST_MAX_RULES: usize = 256;
 pub const BLOCKLIST_IPV4_MAX_PREFIX: u8 = 32;
 pub const BLOCKLIST_IPV6_MAX_PREFIX: u8 = 128;
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum BlockListFamily {
     Ipv4,
     Ipv6,
@@ -45,6 +46,7 @@ pub enum BlockListFamily {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum BlockListRuleKind {
     Address,
     Range,

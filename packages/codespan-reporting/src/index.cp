@@ -3,6 +3,7 @@
 
 import { BufWriter } from "cap:fmt";
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum DiagSeverity {
     Bug,
     Error,
@@ -11,6 +12,7 @@ pub enum DiagSeverity {
     Help,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct LineCol {
     pub line: usize,       // 1-based line number
     pub col: usize,        // 1-based column
@@ -18,6 +20,7 @@ pub struct LineCol {
     pub line_end: usize,   // byte offset of line end (excluding '\n')
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Diagnostic {
     pub severity: DiagSeverity,
     pub code: string,

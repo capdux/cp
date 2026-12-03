@@ -1,3 +1,4 @@
+// Source: crates.io/socket2 (https://github.com/rust-lang/socket2)
 // Origin: Pure-CP Stdlib (Zero-Alloc RFC 2849 LDAP Data Interchange Format .ldif Parser) | Created: 2026-11-22
 // Accelerated with 16-lane @Vector(16, u8) SIMD line/colon/unfold scanning, comptime 256-entry LUT, and @memcpy.
 
@@ -17,6 +18,7 @@ fn makeLdifLowerLut(): [u8; 256] {
 const LDIF_LOWER_LUT: [u8; 256] = makeLdifLowerLut();
 
 /// LDIF 属性值编码类型（`: ` 普通文本、`:: ` Base64、`:< ` URL）
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum LdifValueKind: u8 {
     plain,
     base64,
@@ -24,6 +26,7 @@ pub enum LdifValueKind: u8 {
 }
 
 /// LDIF 记录变更类型（普通目录条目或 RFC 2849 changetype）
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum LdifChangeType: u8 {
     content,
     add,
@@ -101,6 +104,7 @@ pub struct LdifAttr {
 }
 
 /// 单条 LDIF 目录条目或变更记录（零拷贝切片）
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct LdifEntry {
     dn: []const u8,
     dn_is_base64: bool,
@@ -127,6 +131,7 @@ pub struct LdifEntry {
 }
 
 /// LDIF 单遍统计汇总
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct LdifStats {
     version: u32,
     entry_count: u32,
@@ -348,6 +353,7 @@ fn parseChangeTypeValue(val: []const u8): LdifChangeType {
 // ---------------------------------------------------------------------------
 
 /// 零分配迭代单条 LDIF 记录内的全部属性（合并续行、跳过 # 注释与 modify 中的 "-" 分隔行）
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct LdifAttrIter {
     data: []const u8,
     pos: usize,
@@ -386,6 +392,7 @@ pub struct LdifAttrIter {
 }
 
 /// 零分配按空行分隔迭代多条 LDIF 记录（自动解析顶部可选 version: 1，跳过 # 注释与多余空行）
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct LdifIter {
     data: []const u8,
     pos: usize,

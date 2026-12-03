@@ -1,6 +1,7 @@
 // Origin: Pure-CP Stdlib (Zero-Alloc CUID / CUID2 Codec & Validator) | Created: 2026-11-22
 
 /// CUID 版本枚举
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum CuidVersion: u8 {
     unknown = 0,
     v1 = 1,

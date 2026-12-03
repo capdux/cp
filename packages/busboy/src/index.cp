@@ -1,8 +1,10 @@
+// Source: crates.io/multer (https://github.com/rousan/multer-rs)
 // @cap/multipart-boundary — Zero-heap RFC 7578 multipart/form-data parser
 // MIT License (clean-room CP implementation)
 
 import { eqIgnoreCase, strEq, isAlnum } from "cap:ascii";
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct MultipartPart {
     pub headers: string,
     pub body: string,

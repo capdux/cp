@@ -40,6 +40,7 @@ fn mixRowHash(key_hash: u64, row: usize): usize {
 
 /// Zero-heap-allocation 4-row x 256-column 4-bit Count-Min Sketch (`0..=15` saturating counters)
 /// with periodic SWAR right-shift halving for temporal decay.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct TinyLfuSketch {
     rows: [TINYLFU_SKETCH_ROWS][TINYLFU_SKETCH_WORDS_PER_ROW]u64 = [[0; TINYLFU_SKETCH_WORDS_PER_ROW]; TINYLFU_SKETCH_ROWS];
     sample_size: u64 = 0;
@@ -133,6 +134,7 @@ pub struct TinyLfuSketch {
 // ============================================================================
 
 /// Segment residence state of a cache entry.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum TinyLfuSegment {
     free,
     window,
@@ -141,6 +143,7 @@ pub enum TinyLfuSegment {
 }
 
 /// Outcome returned by `WTinyLfuCache.put`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum TinyLfuPutOutcome {
     updated_existing,
     inserted_window,
@@ -149,6 +152,7 @@ pub enum TinyLfuPutOutcome {
 }
 
 /// Capacity and frequency-sketch configuration for `WTinyLfuCache`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct TinyLfuConfig {
     window_cap: usize = 4;
     probation_cap: usize = 12;
@@ -181,6 +185,7 @@ pub struct TinyLfuConfig {
 }
 
 /// Intrusive doubly-linked slot node stored inline inside `WTinyLfuCache`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct TinyLfuNode {
     key_hash: u64 = 0;
     value: u64 = 0;
@@ -196,6 +201,7 @@ struct TinyLfuList {
 }
 
 /// Aggregate occupancy, hit-rate, admission/rejection, and SLRU promotion statistics.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct TinyLfuStats {
     len: usize = 0;
     capacity: usize = 0;
@@ -219,6 +225,7 @@ pub struct TinyLfuStats {
 
 /// Zero-heap-allocation W-TinyLFU cache backed by `TINYLFU_MAX_CAPACITY` (256) inline slots,
 /// three O(1) intrusive LRU segments, and a 4-bit Count-Min Sketch admission filter.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct WTinyLfuCache {
     nodes: [TINYLFU_MAX_CAPACITY]TinyLfuNode = [TinyLfuNode {}; TINYLFU_MAX_CAPACITY];
     cfg: TinyLfuConfig = TinyLfuConfig {};

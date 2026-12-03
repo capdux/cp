@@ -80,6 +80,7 @@ pub fn parseHexIpv4Le(hex8: []const u8): ([4]u8)? {
     return [b3, b2, b1, b0];
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RouteEntry {
     iface: []const u8;
     destination: [4]u8;
@@ -132,6 +133,7 @@ pub struct RouteEntry {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ProcRouteIter {
     src: []const u8;
     pos: usize;

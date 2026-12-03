@@ -1,3 +1,4 @@
+// Source: crates.io/twox-hash (https://github.com/shepmaster/twox-hash)
 // @cap/twox-hash — Pure CP zero-allocation XXHash32 & XXHash64
 // Accelerated with 4-lane @Vector(4, u32) & @Vector(4, u64) SIMD stripe accumulators,
 // hardware wrapping arithmetic (+%, -%, *%), zero-copy block processing, and bulk @memcpy.

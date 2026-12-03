@@ -457,6 +457,7 @@ pub fn dotUnstuff(allocator: std.mem.Allocator, stuffed_wire: []const u8): ([]u8
 }
 
 /// MIME attachment descriptor for `MailBuilder`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SmtpAttachment {
     filename: []const u8;
     content_type: []const u8;

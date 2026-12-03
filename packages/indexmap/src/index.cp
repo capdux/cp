@@ -1,3 +1,4 @@
+// Source: crates.io/indexmap (https://github.com/indexmap-rs/indexmap)
 // @cap/indexmap — Pure CP zero-allocation insertion-order-preserving hash map
 // Clean-room MIT implementation (Rust `indexmap` v2 parity).
 // Dense insertion-order array + open-addressing hash index table powered by @cap/fnv-hash.
@@ -33,11 +34,13 @@ fn imHashStr(key: string): usize {
     return (h & 63) as usize;
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct IndexMapEntry {
     pub key: u64,
     pub val: i64,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct InsertResult {
     pub ok: bool,
     pub replaced: bool,
@@ -45,17 +48,20 @@ pub struct InsertResult {
     pub index: usize,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct GetValResult {
     pub found: bool,
     pub val: i64,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct GetEntryResult {
     pub found: bool,
     pub key: u64,
     pub val: i64,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct IndexMapStrEntry {
     pub key_buf: [64]u8,
     pub key_len: usize,
@@ -66,6 +72,7 @@ pub struct IndexMapStrEntry {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct GetStrEntryResult {
     pub found: bool,
     pub key_buf: [64]u8,
@@ -78,6 +85,7 @@ pub struct GetStrEntryResult {
 }
 
 /// Zero-allocation insertion-order-preserving hash map (u64 -> i64, capacity 64, 128 hash buckets).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct IndexMapU64 {
     pub entries: [64]IndexMapEntry,
     pub buckets: [128]i32,
@@ -312,6 +320,7 @@ pub struct IndexMapU64 {
 }
 
 /// Zero-allocation insertion-order-preserving string-keyed hash map (string -> i64, capacity 32).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct IndexMapStr {
     pub entries: [32]IndexMapStrEntry,
     pub buckets: [64]i32,

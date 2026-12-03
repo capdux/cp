@@ -216,12 +216,14 @@ pub struct ArrayBufferView {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum PullIntoReaderType {
     Default,
     Byob,
     None,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum ArrayBufferViewKind {
     DataView,
     Int8,

@@ -105,6 +105,7 @@ pub struct BitWriter {
 }
 
 /// MSB-first zero-allocation bit reader over an immutable byte slice.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BitReader {
     data: []const u8,
     bit_pos: usize,

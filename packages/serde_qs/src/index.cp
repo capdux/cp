@@ -12,6 +12,7 @@ import {
 } from "../../percent-encoding/src/index.cp";
 
 /// Raw key-value pair extracted from a query string.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct QsPair {
     pub key: string,
     pub value: string,
@@ -22,6 +23,7 @@ pub struct QsPair {
 /// - `user[address][city]` -> segments `["user", "address", "city"]`, depth `3`
 /// - `items[0]`            -> segments `["items", "0"]`, depth `2`
 /// - `tags[]`              -> segments `["tags", ""]`, depth `2`
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct QsPath {
     pub segments: [8]string,
     pub depth: usize,

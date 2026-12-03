@@ -1,12 +1,15 @@
+// Source: crates.io/leb128, crates.io/leb128fmt (https://github.com/gimli-rs/leb128)
 // @cap/leb128 — Zero-heap ULEB128 & SLEB128 variable-length integer codec
 // Clean-room MIT implementation for CP (compatible with Rust leb128 / WebAssembly / DWARF).
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct UlebResult {
     pub value: u64,
     pub consumed: usize,
     pub valid: bool,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SlebResult {
     pub value: i64,
     pub consumed: usize,

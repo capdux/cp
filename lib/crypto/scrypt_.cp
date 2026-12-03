@@ -9,6 +9,7 @@ pub const DEFAULT_HASH_LEN: usize = 32;
 pub const MIN_LN: u6 = 1;
 pub const MAX_LN: u6 = 22;
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ScryptParams {
     ln: u6,
     r: u30,

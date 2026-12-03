@@ -1,3 +1,4 @@
+// Source: crates.io/rust-stemmers, crates.io/porter-stemmer (https://github.com/CurrySoftware/rust-stemmers)
 // @cap/porter-stem — Zero-allocation Martin Porter (1980) English Stemmer
 // Clean-room MIT implementation in pure CP (Steps 1a, 1b, 1c, 2, 3, 4, 5a, 5b).
 

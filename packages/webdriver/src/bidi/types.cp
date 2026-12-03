@@ -81,6 +81,7 @@ pub enum BidiErrorCode {
 }
 
 /// Protocol-level structured error carrying a W3C error code, message, and optional stacktrace.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BidiError {
     code: BidiErrorCode = .UnknownError,
     message: []const u8 = "",
@@ -104,6 +105,7 @@ pub struct BidiError {
 }
 
 /// W3C WebDriver BiDi message envelope discriminant.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum BidiMessageKind {
     Command,
     SuccessResponse,
@@ -112,6 +114,7 @@ pub enum BidiMessageKind {
 }
 
 /// Incoming BiDi Command frame: { id, method, params, [goog:channel] }.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BidiCommand {
     id: u64 = 0,
     method: []const u8 = "",
@@ -120,6 +123,7 @@ pub struct BidiCommand {
 }
 
 /// Outgoing BiDi CommandResponse frame: { type: "success", id, result, [goog:channel] }.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BidiCommandResponse {
     id: u64 = 0,
     result: JsonValue = .{},
@@ -127,6 +131,7 @@ pub struct BidiCommandResponse {
 }
 
 /// Outgoing BiDi ErrorResponse frame: { type: "error", [id], error, message, stacktrace, [goog:channel] }.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BidiErrorResponse {
     id: u64? = null,
     code: BidiErrorCode = .UnknownError,
@@ -136,6 +141,7 @@ pub struct BidiErrorResponse {
 }
 
 /// Outgoing BiDi Event frame: { type: "event", method, params, [goog:channel] }.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BidiEvent {
     method: []const u8 = "",
     params: JsonValue = .{},
@@ -143,6 +149,7 @@ pub struct BidiEvent {
 }
 
 /// Unified parsed WebDriver BiDi wire message.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BidiMessage {
     kind: BidiMessageKind = .Event,
     command: BidiCommand = .{},
@@ -168,6 +175,7 @@ pub struct BidiMessage {
 }
 
 /// Core 7 WebDriver BiDi domains plus auxiliary browser/emulation/permissions domains.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum BidiDomain {
     Session,
     BrowsingContext,
@@ -213,6 +221,7 @@ pub enum BidiDomain {
 }
 
 /// Route metadata for a registered WebDriver BiDi command.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BidiCommandSpec {
     method: []const u8 = "",
     domain: BidiDomain = .Unknown,

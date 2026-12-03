@@ -2,6 +2,7 @@
 // Source: Absorbed from /data/dev/bun/src/http/HTTPRequestBody.cp | Synced: 2026-11-21T14:29:35Z (WHATWG Server-Sent Events)
 
 /// 单个 Server-Sent Events (`text/event-stream`) 事件对象
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SseEvent {
     event_type: []const u8 = "message",
     data: []const u8 = "",
@@ -45,6 +46,7 @@ fn parseAsciiU64(s: []const u8): u64? {
 }
 
 /// 零堆分配 WHATWG Server-Sent Events (`text/event-stream`) 流式解析器
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SseParser {
     src: []const u8,
     pos: usize = 0,

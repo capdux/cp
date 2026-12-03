@@ -1,6 +1,7 @@
 // Source: Absorbed from /data/dev/bun/src/runtime/server/HTTPStatusText.cp | Synced: 2026-11-21T16:52:35Z
 
 /// HTTP 状态码大类（RFC 9110 §15）
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum StatusClass {
     Informational,
     Success,

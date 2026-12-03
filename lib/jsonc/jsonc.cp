@@ -82,6 +82,7 @@ fn peekTrailingComma(input: []const u8, pos: usize): PeekResult {
 }
 
 /// Options for `stripJsoncWithOptions` (modeled after Rust `json_comments` crate).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct JsoncOptions {
     /// Strip `//` and `/* ... */` comments (default `true`).
     strip_comments: bool = true,

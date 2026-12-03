@@ -1,3 +1,4 @@
+// Source: crates.io/socket2 (https://github.com/rust-lang/socket2)
 // Origin: Pure-CP Stdlib (Envoy-Style Active Health Prober, Slow-Start Weight Ramp & Cluster Panic Mode) | Created: 2026-11-23
 // 100% pure CP zero-heap-allocation active health probing engine complementing `lib/net/outlierDetect.cp`:
 //   - Fixed-capacity 64-endpoint active probe registry with due-probe scheduling (`collectDueProbes`)
@@ -17,6 +18,7 @@ pub const HEALTH_PROBE_MAX_ENDPOINTS: usize = 64;
 pub const HEALTH_PROBE_ID_MAX_LEN: usize = 48;
 
 /// Lifecycle health state of an actively probed upstream endpoint.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum ProbeEndpointState {
     unknown,
     warming,
@@ -27,6 +29,7 @@ pub enum ProbeEndpointState {
 }
 
 /// Outcome of a single active health check probe.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum ProbeOutcome {
     pass,
     fail_timeout,
@@ -40,6 +43,7 @@ pub enum ProbeOutcome {
 // ============================================================================
 
 /// Configuration parameters for `ActiveHealthProber`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct HealthProbeConfig {
     /// Normal active probe interval in milliseconds for healthy/degraded endpoints.
     interval_ms: u64 = 5000;
@@ -64,6 +68,7 @@ pub struct HealthProbeConfig {
 }
 
 /// Per-endpoint active health state and scheduling metadata.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ProbeEndpointSlot {
     active: bool = false;
     id_buf: [HEALTH_PROBE_ID_MAX_LEN]u8 = [0; HEALTH_PROBE_ID_MAX_LEN];
@@ -109,6 +114,7 @@ pub struct ProbeEndpointSlot {
 }
 
 /// Cluster-wide health and Envoy Panic Mode summary snapshot.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ClusterHealthSummary {
     total_endpoints: usize = 0;
     healthy_count: usize = 0;

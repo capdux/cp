@@ -80,6 +80,7 @@ pub fn simdKafkaBytesEqlScalar(a: []const u8, b: []const u8): bool {
     return true;
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct KafkaReader {
     buf: []const u8,
     pos: usize,

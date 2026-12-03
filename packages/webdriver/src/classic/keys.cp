@@ -11,6 +11,7 @@ pub const CLASSIC_MODIFIER_META: u8 = 4;
 pub const CLASSIC_MODIFIER_SHIFT: u8 = 8;
 
 /// Normalized W3C WebDriver key descriptor.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ClassicWebDriverKey {
     pub key: string = "",
     pub location: u32 = 0,
@@ -132,6 +133,7 @@ pub fn shiftedAsciiSingleChar(s: string): string? {
     return null;
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct DecodedUtf8Char {
     pub ok: bool,
     pub codepoint: u32,

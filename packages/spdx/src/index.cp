@@ -1,3 +1,4 @@
+// Source: crates.io/spdx (https://github.com/EmbarkStudios/spdx)
 // @cap/spdx — Zero-allocation SPDX 2.3 license expression parser, validator & compatibility evaluator for CP
 // Clean-room MIT implementation inspired by npm `spdx-expression-parse` (55M/wk), `spdx-satisfies` (30M/wk), and Rust `spdx` (40M).
 
@@ -6,6 +7,7 @@ import { strEq, startsWith, isSpace } from "cap:ascii";
 const MAX_LICENSES: usize = 32;
 const MAX_DEPTH: usize = 32;
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum LicenseCategory {
     Permissive,
     WeakCopyleft,
@@ -15,12 +17,14 @@ pub enum LicenseCategory {
     Unknown,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct LicenseInfo {
     pub id: string,
     pub category: LicenseCategory,
     pub isOsiApproved: bool,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SpdxResult {
     pub valid: bool,
     pub allKnown: bool,

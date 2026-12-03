@@ -35,6 +35,7 @@ fn saturatingAddI64(a: i64, b: i64): i64 {
 /// - `emission_interval_ms`: time interval (ms) per single unit of quota (e.g., 100ms = 10 req/s)
 /// - `burst_capacity`: maximum burst units allowed instantaneously (must be >= 1)
 /// - `max_cost_per_call`: maximum single-call cost allowed (`1 <= max_cost_per_call <= burst_capacity`)
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct GcraConfig {
     emission_interval_ms: i64 = 100;
     burst_capacity: u32 = 10;
@@ -83,6 +84,7 @@ pub struct GcraConfig {
 /// - `remaining_burst` -> `X-RateLimit-Remaining`
 /// - `retry_after_ms`  -> `Retry-After` (non-zero when `allowed == false` and cost is feasible)
 /// - `reset_after_ms`  -> `X-RateLimit-Reset` (ms until burst bucket fully refills)
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct GcraDecision {
     allowed: bool = false;
     remaining_burst: u32 = 0;
@@ -92,6 +94,7 @@ pub struct GcraDecision {
 }
 
 /// Compact per-tenant slot storing only `key_hash`, `tat_ms` (Theoretical Arrival Time), and occupancy.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct GcraTenantSlot {
     key_hash: u64 = 0;
     tat_ms: i64 = 0;
@@ -99,6 +102,7 @@ pub struct GcraTenantSlot {
 }
 
 /// Aggregate operational statistics for `GcraLimiter`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct GcraStats {
     capacity: usize = 0;
     active_tenants: usize = 0;
@@ -113,6 +117,7 @@ pub struct GcraStats {
 
 /// Zero-heap-allocation multi-tenant GCRA rate limiter backed by a caller-owned
 /// `[]GcraTenantSlot` open-addressing table with oldest-TAT eviction.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct GcraLimiter {
     slots: []GcraTenantSlot;
     cfg: GcraConfig;

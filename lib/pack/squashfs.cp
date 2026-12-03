@@ -1,3 +1,4 @@
+// Source: crates.io/brotli (https://github.com/dropbox/rust-brotli)
 // Origin: Pure-CP Stdlib (Zero-Alloc Linux SquashFS v4.0 Read-Only Filesystem Parser) | Created: 2026-11-22
 
 // SquashFS v4.0 Core Constants
@@ -61,6 +62,7 @@ fn readU64Le(data: []const u8, off: usize): u64 {
 }
 
 /// 96-byte Linux SquashFS v4.0 Superblock.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SquashfsSuperblock {
     inodes: u32,
     mkfs_time: u32,
@@ -171,6 +173,7 @@ pub fn parseSquashfsSuperblock(data: []const u8): SquashfsSuperblock? {
 }
 
 /// Decoded 64-bit SquashFS Inode Reference (48-bit metadata block offset + 13-bit inner offset).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SquashfsInodeRef {
     block_offset: u64,
     inner_offset: u16,
@@ -193,6 +196,7 @@ pub fn encodeInodeRef(block_offset: u64, inner_offset: u16): u64? {
 }
 
 /// Parsed 2-byte SquashFS Metadata Block header and zero-copy payload slice.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SquashfsMetaHeader {
     is_compressed: bool,
     size: u16,
@@ -224,6 +228,7 @@ pub fn parseMetaBlock(data: []const u8): SquashfsMetaHeader? {
 }
 
 /// Decoded 32-bit SquashFS Data Block size descriptor (24-bit size + uncompressed bit + sparse check).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SquashfsDataBlockSize {
     is_compressed: bool,
     size: u32,
@@ -243,6 +248,7 @@ pub fn decodeDataBlockSize(raw: u32): SquashfsDataBlockSize {
 }
 
 /// 16-byte SquashFS Fragment Table Entry (`start_block`, `size_raw`, decoded `is_compressed` & `size`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SquashfsFragmentEntry {
     start_block: u64,
     size_raw: u32,

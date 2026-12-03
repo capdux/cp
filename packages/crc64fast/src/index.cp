@@ -1,3 +1,4 @@
+// Source: crates.io/crc64fast (https://github.com/srijs/rust-crc64fast)
 // @cap/crc64 — Zero-allocation 64-bit CRC engine (ECMA-182, XZ, GO-ISO) for CP
 // Clean-room MIT implementation inspired by Rust `crc` and `crc64fast`.
 //
@@ -176,6 +177,7 @@ fn updateNormalSlice8(crc_in: u64, data: []const u8, tbl: [8][256]u64) -> u64 {
 }
 
 /// Streaming 64-bit CRC hasher backed by comptime Slice-by-8 lookup tables (zero heap allocation).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Crc64Hasher {
     pub table: [256]u64,
     pub crc: u64,

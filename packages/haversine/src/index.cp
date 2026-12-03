@@ -1,3 +1,4 @@
+// Source: crates.io/haversine (https://github.com/gavinuhma/haversine)
 // packages/@cap/haversine-geo/src/index.cp
 // Zero-allocation WGS-84 spherical Haversine distance, bearing, midpoint & destination.
 // MIT clean-room pure CP implementation (zero external dependencies).
@@ -6,6 +7,7 @@ pub const EARTH_RADIUS_KM: f64 = 6371.0088;
 pub const EARTH_RADIUS_M: f64 = 6371008.8;
 
 /// Geographic coordinate in decimal degrees (`lat` in `[-90, 90]`, `lon` in `[-180, 180]`).
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct LatLon {
     pub lat: f64,
     pub lon: f64,

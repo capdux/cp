@@ -1,3 +1,4 @@
+// Source: crates.io/crc8 (https://github.com/mrhooray/crc-rs)
 // @cap/crc8 — Zero-allocation CRC-8 Checksum Family
 // Clean-room MIT implementation in pure CP.
 // Supports SMBus, Maxim/Dallas 1-Wire, SAE-J1850, AUTOSAR, CDMA2000, Bluetooth HEC & custom polynomials.
@@ -10,6 +11,7 @@ fn reflect8(b: u8) -> u8 {
     return x;
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Crc8Hasher {
     table: [256]u8,
     state: u8,

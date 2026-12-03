@@ -1,15 +1,18 @@
+// Source: crates.io/num (https://github.com/rust-num/num)
 // Origin: Pure-CP Stdlib (Zero-Alloc Numerical Quadrature: Gauss-Legendre 5/10, Composite Simpson, Adaptive G7-K15 & Romberg) | Created: 2026-11-22
 
 /// Scalar integrand function signature `y = f(x)`.
 pub type IntegrandFn = fn(x: f64): f64;
 
 /// Single-interval Gauss-Kronrod G7-K15 integral and error estimate.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct Gk15Estimate {
     value: f64,
     abs_error: f64,
 }
 
 /// Summary result returned by adaptive and extrapolation quadrature routines.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct QuadResult {
     value: f64,
     abs_error: f64,

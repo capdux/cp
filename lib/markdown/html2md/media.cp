@@ -17,6 +17,7 @@ import {
 import { isHiddenNode } from "./visibility.cp";
 import { resolveUrlNormalized } from "./anchors.cp";
 
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct SrcsetCandidate {
     pub url: string,
     pub width: u64?,

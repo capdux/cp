@@ -18,6 +18,7 @@ pub error TlsDynError {
     OutOfMemory,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct TlsDynOptions {
     /// Enforce peer certificate chain verification against system root CAs (default: true).
     pub verify_peer: bool = true,

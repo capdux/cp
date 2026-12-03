@@ -63,6 +63,7 @@ fn envSimdFindAny2(s: []const u8, start: usize, b1: u8, b2: u8): usize {
 pub const MAX_ENV_ENTRIES: usize = 256;
 pub const ENV_BUFFER_CAPACITY: usize = 32768;
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct EnvEntry {
     pub key: []const u8,
     pub value: []const u8,
@@ -405,6 +406,7 @@ pub fn isWhitespace(c: u8): bool {
     return (ENV_CHAR_LUT[usize(c)] & 8) != 0;
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ParsedValue {
     pub slice: []const u8,
     pub is_double_quoted: bool = false,

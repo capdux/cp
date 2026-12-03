@@ -64,6 +64,7 @@ pub fn getBidiKeyJsonValue(key: []const u8): []const u8 {
 // BidiKeyboard — Keyboard Actions via input.performActions
 // ============================================================================
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BidiKeyboard {
     session: *BidiSession = undefined,
     context_id_buf: [128]u8 = undefined,

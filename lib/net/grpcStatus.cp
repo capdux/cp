@@ -16,6 +16,7 @@ pub const GrpcWireError = error{
     OutOfMemory,
 };
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum GrpcStatus: u32 {
     OK = 0,
     CANCELLED = 1,
@@ -36,11 +37,13 @@ pub enum GrpcStatus: u32 {
     UNAUTHENTICATED = 16,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct GrpcError {
     pub status: GrpcStatus,
     pub message: []const u8,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ServiceMethodPath {
     pub package_service: []const u8,
     pub method: []const u8,

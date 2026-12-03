@@ -102,6 +102,7 @@ pub const SQLITE_DESERIALIZE_READONLY: u32 = 4;
 
 pub const SQLITE_STMT_CACHE_CAP: usize = 32;
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum ColumnType: i32 {
     Integer = 1,
     Float = 2,
@@ -173,6 +174,7 @@ struct StmtCacheSlot {
     in_use: bool = false,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct StmtCache {
     slots: [32]StmtCacheSlot = undefined,
     tick: u64 = 0,

@@ -17,11 +17,13 @@ pub err TDigestError {
     OutOfMemory,
 }
 
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct Centroid {
     mean: f64,
     weight: f64,
 }
 
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct TdMinMax {
     min_val: f64 = 0.0,
     max_val: f64 = 0.0,

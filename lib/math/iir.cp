@@ -1,3 +1,4 @@
+// Source: crates.io/num (https://github.com/rust-num/num)
 // Origin: Pure-CP Stdlib (Zero-Alloc Classical IIR Filter Design: Butterworth, Chebyshev-I Bilinear SOS Cascade & Zero-Phase filtfilt) | Created: 2026-11-22
 
 const PI: f64 = 3.14159265358979323846;
@@ -8,6 +9,7 @@ const LN10: f64 = 2.30258509299404568402;
 /// Normalized Second-Order Section (biquad) with `a0 = 1.0`:
 /// `H(z) = (b0 + b1*z^-1 + b2*z^-2) / (1 + a1*z^-1 + a2*z^-2)`.
 /// First-order sections set `b2 = 0.0` and `a2 = 0.0`.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct SosSection {
     b0: f64,
     b1: f64,
@@ -28,6 +30,7 @@ pub struct SosSection {
 }
 
 /// Transposed Direct Form II delay-line state for a single SOS section.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct SosState {
     z1: f64,
     z2: f64,

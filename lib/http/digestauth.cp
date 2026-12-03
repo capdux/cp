@@ -108,6 +108,7 @@ struct AuthParamIter {
 }
 
 /// RFC 7616 `WWW-Authenticate: Digest ...` 服务端质询头解析结果（零堆分配）
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct DigestChallenge {
     realm: []const u8 = "",
     nonce: []const u8 = "",
@@ -152,6 +153,7 @@ pub struct DigestChallenge {
 }
 
 /// RFC 7616 `Authorization: Digest ...` 客户端凭证头解析结果（零堆分配）
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct DigestCredentials {
     username: []const u8 = "",
     realm: []const u8 = "",

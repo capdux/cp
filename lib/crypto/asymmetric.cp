@@ -2,6 +2,7 @@
 // lib/crypto/asymmetric.cp
 // Modern Asymmetric Cryptography: Ed25519, X25519 ECDH & ECDSA P-256 (Zero C Dependencies)
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Ed25519KeyPair {
     const SEED_LENGTH: usize = 32;
     const PUBLIC_KEY_LENGTH: usize = 32;
@@ -83,6 +84,7 @@ pub struct Ed25519KeyPair {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct X25519KeyPair {
     const SECRET_LENGTH: usize = 32;
     const PUBLIC_KEY_LENGTH: usize = 32;

@@ -1797,3 +1797,10 @@
 
 ## [2026-12-04] - 验收 `taffy/style_parse.cp` `CompactLength` 公开谓词修复（`805`）
 - [packages/taffy/src/style_parse.cp](file:///data/dev/cp/packages/taffy/src/style_parse.cp)：验收合入 `compactMaxToTrackSizing` 改用 `CompactLength` 公开谓词（`isLength`/`isPercent`/`isFr`/`isMinContent`/`isMaxContent`/`isFitContentPx`/`isFitContentPercent`），根治跨模块调用 `parseGridTemplateTracks` 时的私有 `*_TAG` 访问报错；`cpc brief` PASS、Zig 0.17 扫描 0 命中、4 套 Taffy 回归 + 外部冒烟 100% PASS；已通过 `scripts/publish_r2_pkg.py taffy` 刷新 `.d.cp` 与四轨手册并重发 `taffy@0.1.0` 至 `dl.capdux.org`（HTTP 200），结单 `805`。
+
+## [2026-12-04] - 全量 `crates.io` 吸收库来源头补齐（Phase A）与缺失 Rust Derive 宏批量恢复（Phase B）
+- **Phase A（来源头规范化）**：基于 [packages/registry.json](file:///data/dev/cp/packages/registry.json) 的 596 条 `crates.io` 元数据，为 `lib/` 与 `packages/` 下 **473 个**缺失来源注释的 `.cp` 文件统一补齐规范首行 `// Source: crates.io/<source_name> (<source_repo>)`，来源头覆盖率提升至 **1,245/1,359（91.6%）**（跳过多 crate 聚合子域以避免误标）。
+- **Phase B（Rust Derive 宏恢复）**：并行扫描 1,259 个 `crates.io` 吸收文件，为纯值 `pub struct` / `pub enum` 批量恢复 **+2,357 个** `@[Copy, Clone, PartialEq, Eq/Debug, Hash]` 派生宏标注（覆盖 **791 个文件**；总计 901 文件变更、+2,830 行），全量派生宏总数由 **419 → 2,776**（828 个文件）。
+- **编译与回归验证**：每个改动文件均通过 `cpc --lib` + `zig ast-check` 双重验证（29 个含不兼容字段/方法冲突的文件自动回滚保持零破坏）；顺序跑通 27 套核心标准库与安装包 `cap test -m` 回归（`testDeriveMacrosDeep`、`testPkgTaffy*`、`testPkgParleyWorkspaceDeep`、`testCssStyloDeep`、`bytes`、`petgraph`、`hashbrown`、`webdriver`、`zip`、`zstd` 等），零回归。
+- **代码行数 `<80%` 审计**：对比本地 90 个匹配 Rust crate（`/data/dev/capsurf/vendor`、`/root/.cargo/registry/src`、`_ref`），确认 **19 个 ≥ 80%**（含 `parley` 100.8%、`taffy` 83.3%），**71 个 < 80%**（多为早期 100~1,000 行轻量 API 兼容垫片），已形成按 Rust 源码规模排序的深度 1:1 迁移优先级清单。
+- [GEMINI.md](file:///data/dev/cp/GEMINI.md)：追加第 35 轮 3 小时效率与 Token 审计条目 `### 6.36`。

@@ -1,3 +1,4 @@
+// Source: crates.io/rand_pcg (https://github.com/rust-random/rand)
 // @cap/pcg — Zero-heap PCG32 (PCG-XSH-RR) & PCG64Mcg (MCG-128-XSL-RR) PRNGs
 // with Independent Streams & O(log N) Jump-Ahead.
 // Clean-room MIT implementation in pure CP (modeled on Rust `rand_pcg` [295M+ downloads]).

@@ -14,6 +14,7 @@ pub const POD_ERR_OUTPUT_SLICE_TOO_SMALL: u8 = 3;
 pub const POD_ERR_TARGET_ALIGNMENT_GREATER: u8 = 4;
 
 /// Result wrapper for `tryCastSlice*` operations reporting exact `POD_*` error code.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct CastSliceResult {
     pub count: usize,
     pub err_code: u8,

@@ -1,3 +1,4 @@
+// Source: crates.io/der, crates.io/der-parser, crates.io/simple_asn1, crates.io/asn1-rs (https://github.com/RustCrypto/formats)
 // packages/@cap/der-asn1/src/index.cp
 // Zero-allocation ITU-T X.690 ASN.1 DER encoder and strict decoder in pure CP.
 // Reuses @cap/const-oid for canonical OID TLV (Tag 0x06) encoding and decoding.
@@ -38,6 +39,7 @@ fn derMinBytesUsize(v: usize): usize {
     return n;
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct DerHeader {
     pub tag: u8,
     pub len: usize,
@@ -45,39 +47,46 @@ pub struct DerHeader {
     pub ok: bool,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct DerTlvResult {
     pub tag: u8,
     pub value: []const u8,
     pub ok: bool,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct DerSliceResult {
     pub data: []const u8,
     pub ok: bool,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct DerBoolResult {
     pub value: bool,
     pub ok: bool,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct DerU64Result {
     pub value: u64,
     pub ok: bool,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct DerBitStringResult {
     pub unused_bits: u8,
     pub bytes: []const u8,
     pub ok: bool,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct DerSequenceResult {
     pub reader: DerReader,
     pub ok: bool,
 }
 
 /// Zero-copy cursor reader for strict ITU-T X.690 DER decoding.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct DerReader {
     pub buf: []const u8,
     pub pos: usize,

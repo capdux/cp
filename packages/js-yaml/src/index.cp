@@ -1,3 +1,4 @@
+// Source: crates.io/serde_yaml (https://github.com/dtolnay/serde-yaml)
 // @cap/yaml — YAML 1.1 parser (libyaml 0.2.5) native C binding for CP
 // License: MIT (Upstream: yaml/libyaml)
 
@@ -63,6 +64,7 @@ pub struct YamlEvent {
 
 /// Owned RAII YAML event-stream parser backed by libyaml 0.2.5.
 /// Automatically releases native libyaml resources on scope exit.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct YamlParser {
     raw: *!? = null,
 

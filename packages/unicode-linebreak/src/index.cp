@@ -2,12 +2,14 @@
 // Parity with axelf4/unicode-linebreak crates.io:unicode-linebreak (Apache-2.0)
 
 /// Whether a line break opportunity is mandatory or merely allowed.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum BreakKind {
     Mandatory,
     Allowed,
 }
 
 /// A line break opportunity at byte `offset` in the input UTF-8 string.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct LineBreak {
     offset: usize;
     kind: BreakKind;

@@ -1,3 +1,4 @@
+// Source: crates.io/signal-hook (https://github.com/vorner/signal-hook)
 // Origin: Pure-CP Stdlib (Zero-Alloc UEFI GPT & Protective MBR Parser + CRC32) | Created: 2026-11-22
 
 pub const GPT_SIGNATURE: []const u8 = "EFI PART";
@@ -149,6 +150,7 @@ pub fn formatGuid(guid: [16]u8, out: []u8): usize? {
 }
 
 /// Parsed 16-byte legacy MBR partition table record.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct MbrPartition {
     boot_indicator: u8,
     part_type: u8,
@@ -201,6 +203,7 @@ pub fn isProtectiveMbr(sector0: []const u8): bool {
 }
 
 /// Parsed UEFI GPT Header (92+ bytes).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct GptHeader {
     revision: u32,
     header_size: u32,
@@ -360,6 +363,7 @@ pub struct GptEntry {
 }
 
 /// Zero-copy iterator over a GPT partition entry array.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct GptEntryIter {
     data: []const u8,
     entry_size: usize,

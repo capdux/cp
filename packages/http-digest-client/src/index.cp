@@ -1,9 +1,11 @@
+// Source: crates.io/digest_auth (https://github.com/cp-lang/cp)
 // @cap/digest-auth — Zero-allocation RFC 7616 / RFC 2617 HTTP Digest Authentication Parser & Formatter
 // Clean-room MIT implementation in pure CP.
 
 import { eqIgnoreCase } from "cap:ascii";
 import { writeStr } from "cap:fmt";
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct DigestChallenge {
     pub realm: string,
     pub nonce: string,
@@ -14,6 +16,7 @@ pub struct DigestChallenge {
     pub valid: bool,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct DigestResponse {
     pub username: string,
     pub realm: string,

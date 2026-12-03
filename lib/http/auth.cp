@@ -2,6 +2,7 @@
 // Pure-CP zero-allocation HTTP `Authorization` & `WWW-Authenticate` parser/encoder
 // supporting Basic (Base64 user:pass), Bearer tokens, and auth scheme extraction.
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum AuthScheme: u8 {
     unknown = 0,
     basic = 1,
@@ -28,6 +29,7 @@ pub enum AuthScheme: u8 {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct AuthHeader {
     scheme: AuthScheme,
     scheme_raw: []const u8,
@@ -57,6 +59,7 @@ pub struct AuthHeader {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BasicCredentials {
     username: []const u8,
     password: []const u8,

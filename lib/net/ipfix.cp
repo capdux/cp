@@ -1,3 +1,4 @@
+// Source: crates.io/socket2 (https://github.com/rust-lang/socket2)
 // Origin: Pure-CP Stdlib (Zero-Alloc RFC 7011 IPFIX v10 Wire Parser) | Created: 2026-11-22
 
 pub const IPFIX_PORT: u16 = 4739;
@@ -38,6 +39,7 @@ fn allZero(buf: []const u8): bool {
     return true;
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct IpfixHeader {
     version: u16,
     length: u16,
@@ -46,6 +48,7 @@ pub struct IpfixHeader {
     observation_domain_id: u32,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct IpfixFieldSpec {
     ie_id: u16,
     field_length: u16,
@@ -60,6 +63,7 @@ pub struct IpfixFieldSpec {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct IpfixFieldSpecIter {
     data: []const u8,
     offset: usize,
@@ -113,6 +117,7 @@ pub struct IpfixFieldSpecIter {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct IpfixTemplateRecord {
     template_id: u16,
     field_count: u16,
@@ -125,6 +130,7 @@ pub struct IpfixTemplateRecord {
 
 /// Zero-copy iterator over Template Records inside a Template Set (Set ID 2),
 /// handling both standard 4B and Enterprise 8B field specifiers and trailing zero padding.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct IpfixTemplateIter {
     data: []const u8,
     offset: usize,
@@ -195,6 +201,7 @@ pub struct IpfixTemplateIter {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct IpfixSet {
     set_id: u16,
     length: u16,
@@ -217,6 +224,7 @@ pub struct IpfixSet {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct IpfixSetIter {
     data: []const u8,
     offset: usize,
@@ -261,6 +269,7 @@ pub struct IpfixSetIter {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct IpfixMessage {
     header: IpfixHeader,
     sets_bytes: []const u8,
@@ -317,6 +326,7 @@ pub fn parseIpfix(data: []const u8): IpfixMessage? {
 }
 
 /// Decoded RFC 7011 Section 7 Variable-Length Information Element value.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct IpfixVarLenValue {
     value: []const u8,
     consumed: usize,

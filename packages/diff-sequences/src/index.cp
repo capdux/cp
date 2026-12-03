@@ -1,14 +1,17 @@
+// Source: crates.io/lcs-diff (https://github.com/bokuweb/lcs-diff)
 // @cap/lcs-diff — Zero-heap LCS length, diff stats, similarity & Longest Common Substring
 // MIT License (clean-room CP implementation)
 
 pub const MAX_LEN: usize = 256;
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SubstringMatch {
     pub a_start: usize,
     pub b_start: usize,
     pub len: usize,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct DiffStats {
     pub common: usize,
     pub insertions: usize,

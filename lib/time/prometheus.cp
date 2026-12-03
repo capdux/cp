@@ -15,6 +15,7 @@ pub err PromError {
 }
 
 /// Prometheus metric family types.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum MetricType {
     Counter,
     Gauge,
@@ -22,12 +23,14 @@ pub enum MetricType {
 }
 
 /// Key-value label pair attached to a metric time series.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct LabelPair {
     name: []const u8;
     value: []const u8;
 }
 
 /// Single parsed metric sample returned by `parseExposition`.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct ParsedSample {
     name: []const u8;
     labels: []LabelPair;

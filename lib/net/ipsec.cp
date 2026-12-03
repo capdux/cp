@@ -1,3 +1,4 @@
+// Source: crates.io/socket2 (https://github.com/rust-lang/socket2)
 // Origin: Pure-CP Stdlib (Zero-Alloc RFC 4302 AH / RFC 4303 ESP / RFC 7296 IKEv2 Parser) | Created: 2026-11-22
 // Pure CP zero-heap-allocation IPsec & IKEv2 parser:
 // RFC 4303 ESP header + decrypted trailer stripping, RFC 4302 AH header & ICV extraction,
@@ -49,6 +50,7 @@ pub const PL_TSR: u8 = 45;
 pub const PL_SK: u8 = 46;
 
 /// Zero-copy decoded RFC 4303 ESP packet header and opaque payload/trailer slice.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct EspPacket {
     spi: u32 = 0,
     seq_num: u32 = 0,
@@ -56,6 +58,7 @@ pub struct EspPacket {
 }
 
 /// Zero-copy decoded ESP trailer stripped from a decrypted ESP payload.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct EspTrailer {
     inner_payload: []const u8 = "",
     pad_len: u8 = 0,
@@ -64,6 +67,7 @@ pub struct EspTrailer {
 }
 
 /// Zero-copy decoded RFC 4302 Authentication Header (AH) packet.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct AhPacket {
     next_header: u8 = 0,
     payload_len_words: u8 = 0,
@@ -75,6 +79,7 @@ pub struct AhPacket {
 }
 
 /// Zero-copy decoded RFC 7296 IKEv2 28-byte header and payload chain slice.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Ikev2Header {
     initiator_spi: u64 = 0,
     responder_spi: u64 = 0,
@@ -102,6 +107,7 @@ pub struct Ikev2Header {
 }
 
 /// Zero-copy decoded RFC 7296 IKEv2 Generic Payload element.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Ikev2Payload {
     payload_type: u8 = 0,
     next_payload: u8 = 0,
@@ -244,6 +250,7 @@ pub fn isIkev2(data: []const u8): bool {
 }
 
 /// Zero-allocation chained iterator over RFC 7296 IKEv2 Generic Payloads.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Ikev2PayloadIter {
     data: []const u8 = "",
     pos: usize = 0,

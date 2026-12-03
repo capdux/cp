@@ -553,6 +553,7 @@ pub struct Cidr4 {
 }
 
 /// IPv6 CIDR block with normalized network address (`addr`) and `prefix_len` in `0..128`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Cidr6 {
     addr: Ipv6Addr,
     prefix_len: u8,

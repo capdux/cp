@@ -4,6 +4,7 @@
 
 const std = @import("std");
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct CString {
     pub ptr: cstr? = null;
     pub byte_len: usize = 0;

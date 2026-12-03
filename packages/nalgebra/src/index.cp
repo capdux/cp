@@ -1,3 +1,4 @@
+// Source: crates.io/nalgebra (https://github.com/dimforge/nalgebra)
 import {
     Vector2, Vector3, Vector4, RowMatrix2, RowMatrix3, RowMatrix4
 } from "../../mint/src/index.cp";

@@ -1,3 +1,4 @@
+// Source: crates.io/xmlparser, crates.io/xml-rs, crates.io/roxmltree (https://github.com/RazrFalcon/xmlparser)
 // @cap/saxes — Zero-allocation streaming SAX XML 1.0 event parser
 // Clean-room ISC implementation inspired by npm:saxes
 // Accelerated with comptime 256-entry LUTs, 16-lane @Vector(16, u8) SIMD scanning, and @memcpy.
@@ -56,6 +57,7 @@ fn saxBuildHexLut(): [256]u8 {
 const SAX_CHAR_LUT: [256]u8 = saxBuildCharLut();
 const SAX_HEX_LUT: [256]u8 = saxBuildHexLut();
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum XmlEventKind {
     OpenTag,
     CloseTag,
@@ -67,11 +69,13 @@ pub enum XmlEventKind {
     Error,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct XmlAttr {
     name: string,
     value: string,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct XmlEvent {
     kind: XmlEventKind,
     name: string,

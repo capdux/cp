@@ -1,3 +1,4 @@
+// Source: crates.io/socket2 (https://github.com/rust-lang/socket2)
 // Origin: Pure-CP Stdlib (Zero-Alloc RFC 8305 Happy Eyeballs v2 Dual-Stack Connection Racing State Machine) | Created: 2026-11-22
 // Pure CP zero-heap-allocation RFC 8305 Happy Eyeballs v2 dual-stack IPv6/IPv4 connection racing engine:
 //   - First Address Family Preference & RFC 8305 §4 interleaving (default IPv6-first 1:1 alternation)
@@ -38,12 +39,14 @@ fn ipBytesEqual(a: [16]u8, b: [16]u8, family: HeAddressFamily): bool {
 // ============================================================================
 
 /// IP address family for dual-stack Happy Eyeballs racing.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum HeAddressFamily {
     ipv6,
     ipv4,
 }
 
 /// Lifecycle state of an individual candidate connection attempt.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum HeAttemptState {
     pending,
     in_flight,
@@ -54,6 +57,7 @@ pub enum HeAttemptState {
 }
 
 /// Next scheduling directive emitted by `HappyEyeballsEngine.nextAction`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum HeActionKind {
     start_attempt,
     wait_until,
@@ -62,6 +66,7 @@ pub enum HeActionKind {
 }
 
 /// Zero-alloc POD candidate endpoint (IPv4 stored in `ip_bytes[0..4]`, IPv6 in `ip_bytes[0..16]`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct HeCandidate {
     family: HeAddressFamily = HeAddressFamily.ipv6;
     ip_bytes: [16]u8 = [0; 16];
@@ -95,6 +100,7 @@ pub struct HeCandidate {
 }
 
 /// Configuration parameters for `HappyEyeballsEngine` (RFC 8305 defaults).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct HeConfig {
     preferred_family: HeAddressFamily = HeAddressFamily.ipv6;
     first_family_count: u8 = HE_DEFAULT_FIRST_FAMILY_COUNT;
@@ -121,6 +127,7 @@ pub struct HeConfig {
 }
 
 /// Action returned by `HappyEyeballsEngine.nextAction`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct HeAction {
     kind: HeActionKind = HeActionKind.wait_until;
     attempt_id: u16 = HE_INVALID_ATTEMPT_ID;
@@ -129,6 +136,7 @@ pub struct HeAction {
 }
 
 /// Aggregate operational telemetry snapshot for `HappyEyeballsEngine`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct HeStats {
     total_candidates: usize = 0;
     ipv6_candidates: usize = 0;
@@ -154,6 +162,7 @@ struct HeAttemptSlot {
 // ============================================================================
 
 /// Zero-heap-allocation RFC 8305 Happy Eyeballs v2 dual-stack connection racing state machine.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct HappyEyeballsEngine {
     cfg: HeConfig = HeConfig{},
     slots: [HE_MAX_CANDIDATES]HeAttemptSlot = [HeAttemptSlot{}; HE_MAX_CANDIDATES];

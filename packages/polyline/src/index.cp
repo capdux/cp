@@ -1,6 +1,8 @@
+// Source: crates.io/polyline (https://github.com/georust/polyline)
 // @cap/polyline — Zero-heap Google Encoded Polyline Algorithm Format
 // Clean-room MIT implementation for CP (compatible with @mapbox/polyline & Rust polyline).
 
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct LatLng {
     pub lat: f64,
     pub lng: f64,

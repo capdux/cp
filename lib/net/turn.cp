@@ -1,3 +1,4 @@
+// Source: crates.io/socket2 (https://github.com/rust-lang/socket2)
 // Origin: Pure-CP Stdlib (Zero-Alloc RFC 8656 TURN Wire Protocol, ChannelData & XOR-ADDRESS Codec) | Created: 2026-11-22
 
 // ---------------------------------------------------------------------------
@@ -95,6 +96,7 @@ pub fn encodeTurnMsgType(method: u16, msg_class: u8): u16 {
 // ---------------------------------------------------------------------------
 
 /// Decoded 20-byte STUN/TURN message header.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct TurnHeader {
     msg_type: u16,
     method: u16,
@@ -120,6 +122,7 @@ pub struct TurnHeader {
 }
 
 /// A single zero-copy TURN TLV attribute.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct TurnAttr {
     attr_type: u16,
     length: u16,
@@ -127,6 +130,7 @@ pub struct TurnAttr {
 }
 
 /// Zero-allocation iterator over 4-byte-padded TURN attributes.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct TurnAttrIter {
     data: []const u8,
     offset: usize,
@@ -177,6 +181,7 @@ pub struct TurnAttrIter {
 
 /// Decoded IPv4 or IPv6 XOR-PEER-ADDRESS / XOR-RELAYED-ADDRESS.
 /// For IPv4, bytes are stored in `addr[0..4]` and `addr[4..16]` are zeroed.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct TurnXorAddr {
     is_ipv6: bool,
     port: u16,
@@ -272,6 +277,7 @@ pub fn encodeXorAddr(addr: TurnXorAddr, tx_id: [12]u8, out: []u8): usize? {
 // ---------------------------------------------------------------------------
 
 /// Zero-copy view of a parsed STUN/TURN message.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct TurnMessage {
     header: TurnHeader,
     attrs_bytes: []const u8,
@@ -411,6 +417,7 @@ pub fn parseTurnMessage(data: []const u8): TurnMessage? {
 // ---------------------------------------------------------------------------
 
 /// Zero-copy view of a TURN ChannelData frame.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct TurnChannelData {
     channel: u16,
     length: u16,

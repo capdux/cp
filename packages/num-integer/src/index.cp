@@ -1,8 +1,10 @@
+// Source: crates.io/num-integer (https://github.com/rust-num/num-integer)
 // packages/@cap/num-integer/src/index.cp
 // Zero-allocation integer number theory & exact integer division library.
 // Clean-room MIT pure CP implementation inspired by Rust `num-integer` v0.1.
 
 /// Result of the extended Euclidean algorithm satisfying `a * x + b * y == gcd` with `gcd >= 0`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ExtGcdResult {
     pub gcd: i64,
     pub x: i64,

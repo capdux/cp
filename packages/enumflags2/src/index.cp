@@ -1,3 +1,4 @@
+// Source: crates.io/enumflags2 (https://github.com/meithecatte/enumflags2)
 // packages/@cap/enumflags2/src/index.cp
 // Zero-allocation 64-bit type-safe enum bitflags set with valid-mask protection.
 // Clean-room MIT pure CP implementation inspired by enumflags2 v0.7.
@@ -44,6 +45,7 @@ fn ef2Ctz64(val: u64): u8 {
 }
 
 /// A 64-bit bitflag set guarded by `valid_mask` to prevent out-of-range bit injection.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BitFlags64 {
     pub bits: u64,
     pub valid_mask: u64,

@@ -1,3 +1,4 @@
+// Source: crates.io/cuckoofilter (https://github.com/seiflotfy/rust-cuckoofilter)
 // @cap/cuckoo-filter — Zero-allocation CoNEXT'14 Cuckoo Filter for CP
 // Clean-room MIT implementation inspired by Fan et al. (CoNEXT'14) and Rust `cuckoofilter`.
 
@@ -69,6 +70,7 @@ fn altBucket(bucket: usize, fp: u16) -> usize {
 // Public CuckooFilter Struct
 // ---------------------------------------------------------------------------
 
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct CuckooFilter {
     pub buckets: [1024]u16,
     pub item_count: usize,

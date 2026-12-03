@@ -1,6 +1,7 @@
 // Source: native-cp-stdlib (State-Based CRDTs: GCounter, PNCounter, GSet, LWW)
 const std = @import("std");
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct CounterEntry {
     node_id: u64,
     count: u64,

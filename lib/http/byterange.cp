@@ -1,6 +1,7 @@
 // Source: Absorbed from /data/dev/bun/src/runtime/server/RangeRequest.cp | Synced: 2026-11-22T12:49:17Z
 
 /// Inclusive byte range `[start, end]` where `start <= end`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ByteRange {
     start: u64,
     end: u64,
@@ -15,6 +16,7 @@ pub struct ByteRange {
 }
 
 /// Resolution outcome for an HTTP `Range` request against a known total resource length.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum RangeStatus {
     /// No valid Range header (or unsupported form) — serve 200 with full body.
     None,
@@ -25,12 +27,14 @@ pub enum RangeStatus {
 }
 
 /// Single-range parse & resolve result (absorbed from Bun `RangeRequest.Result`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RangeResult {
     status: RangeStatus,
     range: ByteRange,
 }
 
 /// Kind of un-resolved `RawRange` parsed before total resource length is known.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum RawRangeKind {
     None,
     Suffix,
@@ -39,6 +43,7 @@ pub enum RawRangeKind {
 
 /// Parsed single `Range` header before the total size is known (absorbed from Bun `RangeRequest.Raw`).
 /// Owns no slices into the input buffer and is safe to store on a request context.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RawRange {
     kind: RawRangeKind,
     start: u64,
@@ -100,12 +105,14 @@ pub struct RawRange {
 }
 
 /// Outcome of `parseMultiRange`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct MultiRangeResult {
     status: RangeStatus,
     count: usize,
 }
 
 /// Parsed HTTP `Content-Range` response header (RFC 9110 §14.4).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ParsedContentRange {
     is_unsatisfied: bool,
     start: u64,

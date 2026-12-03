@@ -4,6 +4,7 @@
 pub const TREAP_NIL: u32 = 0xFFFFFFFF;
 
 /// Single node stored inside the caller-owned fixed-capacity Treap pool.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct TreapNode {
     key: i64;
     value: i64;
@@ -14,6 +15,7 @@ pub struct TreapNode {
 }
 
 /// Key-value entry returned by order-statistic and bound queries.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct TreapEntry {
     key: i64;
     value: i64;
@@ -22,6 +24,7 @@ pub struct TreapEntry {
 /// Zero-allocation randomized balanced BST (Treap) with O(log n) order statistics
 /// (`kth`, `rank`, `lowerBound`, `upperBound`, `rangeCount`) backed by a caller-owned node pool
 /// and deterministic SplitMix64 priority generator.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Treap {
     nodes: []TreapNode;
     root: u32;

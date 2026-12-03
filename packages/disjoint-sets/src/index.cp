@@ -1,3 +1,4 @@
+// Source: crates.io/disjoint-sets (https://github.com/tov/disjoint-sets-rs)
 // @cap/disjoint-set — Zero-heap Disjoint Set Union (Union-Find)
 // Clean-room MIT implementation in pure CP (no heap allocations, no FFI).
 

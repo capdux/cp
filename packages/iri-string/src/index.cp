@@ -1,9 +1,11 @@
+// Source: crates.io/iri-string (https://github.com/lo48576/iri-string)
 // @cap/iri-string — Zero-allocation RFC 3986 / RFC 3987 URI/IRI parser & resolver
 // Inspired by Rust `iri-string`
 // MIT License
 
 import { findByte, rfindByte } from "cap:ascii";
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct IriParts {
     pub scheme_start: usize,
     pub scheme_len: usize,

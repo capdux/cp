@@ -1,3 +1,4 @@
+// Source: crates.io/pem, crates.io/rustls-pemfile, crates.io/pem-rfc7468 (https://github.com/jcreekmore/pem-rs)
 // @cap/pem — Zero-heap RFC 7468 PEM Armor Parser & Encoder
 // Clean-room MIT implementation in pure CP (replaces Rust `pem` [55M] & npm `pem-jwk`/`sshpk`).
 // Accelerated with comptime 256-entry RFC 7468 LUT, 16-lane @Vector(16, u8) SIMD scanning, and @memcpy.
@@ -46,6 +47,7 @@ fn pemHasWs16(v: PemVec16) -> bool {
         || @reduce(.Or, v == v_lf);
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct PemBlock {
     pub valid: bool,
     pub label: string,
@@ -54,6 +56,7 @@ pub struct PemBlock {
     pub end_offset: usize,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct PemBundle {
     pub blocks: [16]PemBlock,
     pub count: usize,

@@ -1,3 +1,4 @@
+// Source: crates.io/num (https://github.com/rust-num/num)
 // Origin: Pure-CP Stdlib (Zero-Alloc 2D Hilbert Space-Filling Curve & 2D/3D Morton Z-Order Spatial Index) | Created: 2026-11-22
 
 /// Minimum supported 2D Hilbert curve order (2x2 grid, 2-bit index).
@@ -10,12 +11,14 @@ pub const HILBERT_MAX_ORDER: u8 = 32;
 pub const MORTON3D_MAX_COORD: u32 = 0x1FFFFF;
 
 /// 2D integer grid coordinate.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Point2D {
     x: u32,
     y: u32,
 }
 
 /// 3D integer grid coordinate.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Point3D {
     x: u32,
     y: u32,

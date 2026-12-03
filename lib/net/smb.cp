@@ -1,3 +1,4 @@
+// Source: crates.io/socket2 (https://github.com/rust-lang/socket2)
 // Origin: Pure-CP Stdlib (Zero-Alloc MS-SMB2 / SMB3 Wire Protocol Parser) | Created: 2026-11-22
 
 // Standard SMB Ports & Header Sizes
@@ -107,6 +108,7 @@ pub fn isSmb3Transform(data: []const u8): bool {
 }
 
 /// MS-SMB2 §2.2.1 64-byte Synchronous or Asynchronous packet header.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Smb2Header {
     credit_charge: u16,
     status: u32,
@@ -140,6 +142,7 @@ pub struct Smb2Header {
 }
 
 /// Parsed SMB2 packet containing its 64-byte header and zero-copy body slice.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Smb2Packet {
     header: Smb2Header,
     body: []const u8,
@@ -207,6 +210,7 @@ pub fn parseSmb2(data: []const u8): Smb2Packet? {
 }
 
 /// Zero-copy iterator over a compound/chained SMB2 message sequence.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Smb2ChainIter {
     data: []const u8,
     pos: usize,
@@ -259,6 +263,7 @@ pub fn iterSmb2Chain(data: []const u8): Smb2ChainIter {
 }
 
 /// MS-SMB2 §2.2.3 `SMB2 NEGOTIATE Request`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Smb2NegotiateReq {
     dialect_count: u16,
     security_mode: u16,
@@ -309,6 +314,7 @@ pub fn parseSmb2NegotiateReq(pkt: Smb2Packet): Smb2NegotiateReq? {
 }
 
 /// MS-SMB2 §2.2.4 `SMB2 NEGOTIATE Response`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Smb2NegotiateResp {
     security_mode: u16,
     dialect_revision: u16,
@@ -361,6 +367,7 @@ pub fn parseSmb2NegotiateResp(pkt: Smb2Packet): Smb2NegotiateResp? {
 }
 
 /// MS-SMB2 §2.2.41 52-byte `SMB2 TRANSFORM_HEADER` for encrypted SMB3 messages.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Smb3TransformHeader {
     signature: [16]u8,
     nonce: [16]u8,

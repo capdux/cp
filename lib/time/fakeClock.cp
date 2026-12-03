@@ -13,6 +13,7 @@ pub error FakeClockError {
     TimerPoolFull,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum FakeClockMode: u8 {
     Real,
     Installed,
@@ -22,6 +23,7 @@ pub enum FakeClockMode: u8 {
 
 pub const MAX_FAKE_TIMERS: usize = 64;
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct FakeTimerEntry {
     pub id: u64 = 0,
     pub fire_at_ms: i64 = 0,
@@ -31,6 +33,7 @@ pub struct FakeTimerEntry {
     pub fired_count: u32 = 0,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct FakeClock {
     pub installed: bool = false,
     pub mode: FakeClockMode = FakeClockMode.Real,

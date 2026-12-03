@@ -1,3 +1,4 @@
+// Source: crates.io/ordered-multimap (https://github.com/sgodwinson/ordered-multimap)
 // @cap/ordered-multimap — Zero-heap insertion-ordered multimap in pure CP.
 
 pub const OMM_CAP: usize = 128;
@@ -24,6 +25,7 @@ fn ommStrEq(a: string, b: string): bool {
     return true;
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct OrderedMultiMap {
     keys: [OMM_CAP]string,
     vals: [OMM_CAP]string,

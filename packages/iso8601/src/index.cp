@@ -1,3 +1,5 @@
+// Source: crates.io/iso8601 (https://github.com/badboy/iso8601)
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct IsoDate {
     pub year: i32,
     pub month: u8,
@@ -8,6 +10,7 @@ pub struct IsoDate {
     pub kind: u8, // 0 = YMD, 1 = Week, 2 = Ordinal
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct IsoTime {
     pub hour: u8,
     pub minute: u8,
@@ -17,11 +20,13 @@ pub struct IsoTime {
     pub has_tz: bool,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct IsoDateTime {
     pub date: IsoDate,
     pub time: IsoTime,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct IsoDuration {
     pub years: u32,
     pub months: u32,

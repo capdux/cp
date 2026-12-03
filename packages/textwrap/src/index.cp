@@ -1,3 +1,4 @@
+// Source: crates.io/textwrap (https://github.com/mgeisler/textwrap)
 // @cap/textwrap — Zero-allocation ANSI-aware text wrapping, width, indent/dedent & truncation
 // Clean-room MIT implementation inspired by npm `wrap-ansi`, `word-wrap`, `strip-indent`,
 // and Rust `textwrap`.
@@ -55,6 +56,7 @@ fn twCopySlice(out: []u8, pos: usize, src: string) -> usize {
     return pos + n;
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct WrapOptions {
     pub width: usize,
     pub break_words: bool,

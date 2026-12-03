@@ -1,3 +1,4 @@
+// Source: crates.io/cookie_store (https://github.com/pfernie/cookie_store)
 // @cap/cookie-jar — Zero-heap RFC 6265 HTTP Cookie & Set-Cookie parser, serializer, and jar.
 // Clean-room MIT implementation; reuses `@cap/unicase` for case-insensitive attributes & domain matching.
 
@@ -20,6 +21,7 @@ pub const SAMESITE_NONE: u8 = 3;
 
 pub const CJ_MAX_COOKIES: usize = 32;
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Cookie {
     pub name: string,
     pub value: string,

@@ -1,3 +1,4 @@
+// Source: crates.io/signal-hook (https://github.com/vorner/signal-hook)
 // Origin: Pure-CP Stdlib (Zero-Alloc PCI / PCIe Configuration Space, BAR & Capability Parser) | Created: 2026-11-22
 
 pub const PCI_CONFIG_SIZE: usize = 256;
@@ -42,6 +43,7 @@ fn readU32Le(buf: []const u8, off: usize): u32 {
 }
 
 /// Parsed 64-byte PCI / PCIe standard configuration space header.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct PciHeader {
     vendor_id: u16,
     device_id: u16,
@@ -122,6 +124,7 @@ pub fn parsePciHeader(cfg: []const u8): PciHeader? {
 }
 
 /// Decoded PCI Base Address Register (32-bit Mem, 64-bit Mem, or I/O Space).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct PciBar {
     index: u8,
     is_io: bool,
@@ -181,6 +184,7 @@ pub fn decodePciBar(cfg: []const u8, bar_idx: u8): PciBar? {
 }
 
 /// Entry in the 256-byte standard PCI Capability linked list.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct PciCap {
     cap_id: u8,
     offset: u8,
@@ -188,6 +192,7 @@ pub struct PciCap {
 }
 
 /// Zero-copy iterator over the PCI Standard Capability list with <= 48 hop loop guard.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct PciCapIter {
     cfg: []const u8,
     cur_offset: u8,
@@ -264,6 +269,7 @@ pub fn findPciCap(cfg: []const u8, cap_id: u8): PciCap? {
 }
 
 /// Entry in the 4096-byte PCIe Extended Capability linked list.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct PcieExtCap {
     cap_id: u16,
     version: u8,
@@ -272,6 +278,7 @@ pub struct PcieExtCap {
 }
 
 /// Zero-copy iterator over the PCIe Extended Capability list starting at `0x100` with <= 96 hop loop guard.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct PcieExtCapIter {
     cfg: []const u8,
     cur_offset: u16,

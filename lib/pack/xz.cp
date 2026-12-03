@@ -1,3 +1,4 @@
+// Source: crates.io/brotli (https://github.com/dropbox/rust-brotli)
 // Origin: Pure-CP Stdlib (Zero-Alloc XZ v1.1.0 Container Format Parser) | Created: 2026-11-22
 
 pub const XZ_HEADER_MAGIC: [6]u8 = [0xFD, '7', 'z', 'X', 'Z', 0x00];
@@ -52,6 +53,7 @@ pub fn xzCrc32(data: []const u8): u32 {
 }
 
 /// Result of decoding a 7-bit little-endian XZ Variable-Length Integer (1..9 bytes, 63-bit max).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct XzVliResult {
     value: u64,
     consumed: usize,
@@ -154,6 +156,7 @@ pub struct XzStreamFooter {
 }
 
 /// Decoded XZ Block Filter entry with zero-copy property slice.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct XzFilter {
     filter_id: u64,
     props: []const u8,
@@ -181,6 +184,7 @@ pub struct XzFilter {
 }
 
 /// Parsed XZ Block Header (8..1024 bytes, 1..4 filters).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct XzBlockHeader {
     header_size: usize,
     filter_count: u8,
@@ -192,12 +196,14 @@ pub struct XzBlockHeader {
 }
 
 /// Decoded XZ Index record `(unpadded_size, uncompressed_size)`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct XzIndexRecord {
     unpadded_size: u64,
     uncompressed_size: u64,
 }
 
 /// Zero-copy iterator over XZ Index records.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct XzIndexRecordIter {
     data: []const u8,
     pos: usize,
@@ -225,6 +231,7 @@ pub struct XzIndexRecordIter {
 }
 
 /// Parsed XZ Index section with zero-copy record slice.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct XzIndex {
     record_count: u64,
     records_bytes: []const u8,

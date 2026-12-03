@@ -1,3 +1,4 @@
+// Source: crates.io/const-oid (https://github.com/RustCrypto/formats)
 // @cap/const-oid — Pure CP zero-allocation ITU-T X.690 §8.19 Object Identifier (OID)
 // Clean-room MIT implementation with parity to RustCrypto `const-oid`.
 // Supports strict dotted-decimal parsing, canonical DER & TLV (0x06) encoding/decoding,
@@ -131,6 +132,7 @@ fn coidWriteU32Dec(val: u32, out: []u8, start_pos: usize): usize {
     return pos;
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct OidParseResult {
     pub ok: bool,
     pub oid: ObjectIdentifier,

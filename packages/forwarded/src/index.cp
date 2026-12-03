@@ -1,3 +1,4 @@
+// Source: crates.io/forwarded-header-value (https://github.com/cp-lang/cp)
 // @cap/forwarded — Zero-allocation RFC 7239 Forwarded & X-Forwarded-For parser for CP
 // Clean-room MIT implementation inspired by npm `forwarded` and `proxy-addr`.
 //
@@ -13,6 +14,7 @@ import { isDigit, trim, eqIgnoreCase, hexVal, findByte } from "cap:ascii";
 
 const MAX_HOPS: usize = 32;
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ForwardedHop {
     pub for_addr: string,
     pub by_addr: string,
@@ -29,6 +31,7 @@ pub struct ForwardedHop {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ForwardedChain {
     pub hops: [MAX_HOPS]ForwardedHop,
     pub count: usize,

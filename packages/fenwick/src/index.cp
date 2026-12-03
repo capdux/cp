@@ -1,3 +1,4 @@
+// Source: crates.io/fenwick (https://github.com/pwoolcoc/fenwick)
 // @cap/fenwick — Zero-allocation Binary Indexed Tree (Fenwick Tree) for CP
 // Clean-room MIT implementation inspired by Rust `fenwick`.
 
@@ -11,6 +12,7 @@ fn lowbit(x: usize) -> usize {
     return x - (x & (x - (1 as usize)));
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct FenwickTree {
     pub tree: [TREE_LEN]i64,
     pub length: usize,

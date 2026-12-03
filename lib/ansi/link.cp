@@ -3,6 +3,7 @@
 // Supports both ST (ESC \) and BEL (0x07) terminators per the OSC 8 hyperlink specification.
 
 /// Parsed OSC 8 terminal hyperlink components (zero-copy slices referencing input).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Osc8Link {
     url: []const u8;
     text: []const u8;

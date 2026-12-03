@@ -10,6 +10,7 @@ pub @c struct phr_header {
     value_len: usize = 0;
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum ChunkedEncodingState: u8 {
     CHUNKED_IN_CHUNK_SIZE = 0,
     CHUNKED_IN_CHUNK_EXT = 1,
@@ -83,6 +84,7 @@ pub @c {
     ): i32;
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct PicoHeader {
     pub name: []const u8 = "";
     pub value: []const u8 = "";
@@ -92,6 +94,7 @@ pub struct PicoHeader {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct PicoRequest {
     pub method: []const u8 = "";
     pub path: []const u8 = "";
@@ -100,6 +103,7 @@ pub struct PicoRequest {
     pub bytes_read: usize = 0;
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct PicoResponse {
     pub minor_version: i32 = 1;
     pub status: i32 = 200;
@@ -217,6 +221,7 @@ fn eqlIgnoreCase(a: []const u8, b: []const u8): bool {
 }
 
 // Zero-copy HTTP/1.x request & response header wire parser
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct PicoHttpParser {
     // Returns PicoRequest on complete headers, or null if incomplete/malformed
     pub static fn parseRequest(buf: []const u8, out_headers: []PicoHeader): PicoRequest? {

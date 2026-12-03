@@ -1,3 +1,4 @@
+// Source: crates.io/socket2 (https://github.com/rust-lang/socket2)
 // Origin: Pure-CP Stdlib (Zero-Alloc RFC 1001 / RFC 1002 NetBIOS Name Service Codec) | Created: 2026-11-22
 
 // Standard NBNS Port, Sizes, Record Types & Class
@@ -52,6 +53,7 @@ fn toUpperAscii(c: u8): u8 {
 }
 
 /// Decoded 16-byte NetBIOS name (`raw[0..15]` space-padded name, `raw[15]` == `suffix`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct NbnsName {
     raw: [16]u8,
     suffix: u8,
@@ -119,6 +121,7 @@ pub fn decodeNbnsName(encoded: []const u8): NbnsName? {
 }
 
 /// RFC 1002 §4.2.1 12-byte NBNS packet header.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct NbnsHeader {
     tr_id: u16,
     flags: u16,
@@ -153,6 +156,7 @@ pub struct NbnsHeader {
 }
 
 /// Single 6-byte NB (`0x0020`) RDATA address entry (`NB_FLAGS: u16`, `NB_ADDRESS: [4]u8`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct NbnsAddrEntry {
     is_group: bool,
     ont: u8,
@@ -160,6 +164,7 @@ pub struct NbnsAddrEntry {
 }
 
 /// Zero-copy iterator over 6-byte NB (`0x0020`) RDATA address entries.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct NbnsAddrIter {
     rdata: []const u8,
     pos: usize,
@@ -192,6 +197,7 @@ pub struct NbnsAddrIter {
 }
 
 /// Single 18-byte NBSTAT (`0x0021`) node name entry (`raw: [16]u8`, `flags: u16`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct NbnsStatEntry {
     name: NbnsName,
     flags: u16,
@@ -206,6 +212,7 @@ pub struct NbnsStatEntry {
 }
 
 /// Zero-copy iterator over RFC 1002 §4.2.18 NBSTAT (`0x0021`) RDATA node table + 6-byte MAC `unit_id`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct NbnsStatIter {
     rdata: []const u8,
     num_names: u8,
@@ -328,6 +335,7 @@ fn parseWireName(pkt: []const u8, start: usize): ParsedWireName? {
 }
 
 /// Parsed NBNS Query or Response packet with zero-copy RDATA slice.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct NbnsPacket {
     header: NbnsHeader,
     name: NbnsName,

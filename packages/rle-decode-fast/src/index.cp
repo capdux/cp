@@ -1,3 +1,4 @@
+// Source: crates.io/rle-decode-fast (https://github.com/okaneco/rle-decode-fast)
 // @cap/rle — Zero-allocation PackBits RLE & Delta/Delta-of-Delta time-series encoding for CP
 // Clean-room MIT implementation of Apple/TIFF PackBits and Prometheus/Gorilla Delta-of-Delta codecs.
 // Accelerated with 16-lane @Vector(16, u8) SIMD run-length scanning/fill, 4-lane @Vector(4, i64) delta SIMD, and @memcpy.

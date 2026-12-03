@@ -1,3 +1,4 @@
+// Source: crates.io/microfft (https://gitlab.com/ra_kete/microfft-rs)
 // @cap/fft-radix2 — Zero-allocation in-place iterative Cooley-Tukey Radix-2 FFT / IFFT
 // MIT License
 

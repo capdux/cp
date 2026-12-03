@@ -52,6 +52,7 @@ fn parseStatusU16(raw: []const u8): u16 {
 }
 
 /// HTTP/3 连接关闭原因分类（对齐 Bun `callbacks.cp:55-58`）
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum H3ConnCloseReason: u8 {
     HandshakeFailed = 0,
     ConnectionClosed = 1,
@@ -59,6 +60,7 @@ pub enum H3ConnCloseReason: u8 {
 }
 
 /// `onStreamHeaders` 事件处理结论
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum H3HeaderEventKind: u8 {
     DeliveredFinalHeaders = 0,
     IgnoredInformational1xx = 1,
@@ -67,6 +69,7 @@ pub enum H3HeaderEventKind: u8 {
 }
 
 /// 原始 HTTP/3 解码头部键值对
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct H3RawHeader {
     name: []const u8 = "",
     value: []const u8 = "",
@@ -88,6 +91,7 @@ pub struct H3StreamSlot {
 }
 
 /// `onStreamHeaders` 返回摘要
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct H3HeaderDispatchResult {
     kind: H3HeaderEventKind = .DeliveredFinalHeaders,
     status_code: u16 = 0,
@@ -95,6 +99,7 @@ pub struct H3HeaderDispatchResult {
 }
 
 /// `onConnClose` 批量排空结果
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct H3ConnCloseSummary {
     reason: H3ConnCloseReason = .ConnectionClosed,
     failed_count: usize = 0,

@@ -1,3 +1,4 @@
+// Source: crates.io/pretty-hex (https://github.com/wolandr/pretty-hex)
 // @cap/hex-dump — Zero-allocation Canonical `hexdump -C` Binary Formatter & Diff Locator
 // Clean-room MIT implementation in pure CP with cap:fmt + 16-lane SIMD block acceleration.
 

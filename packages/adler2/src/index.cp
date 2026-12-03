@@ -1,3 +1,4 @@
+// Source: crates.io/adler2 (https://github.com/oyvindln/adler2)
 // adler2 — Zero-heap RFC 1950 Adler-32 Checksum Engine (Rust `adler2` crate parity)
 // Clean-room MIT implementation in pure CP (streaming, SIMD NMAX=5552 deferred modulo, rolling window, and combine).
 
@@ -7,6 +8,7 @@ const NMAX: usize = 5552;
 type AdlVec16U8 = @Vector(16, u8);
 type AdlVec16U32 = @Vector(16, u32);
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Adler32 {
     s1: u32,
     s2: u32,

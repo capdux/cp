@@ -4,6 +4,7 @@
 
 type EmVec16 = @Vector(16, u8);
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct EmailAddress {
     pub local_part: string,
     pub domain: string,

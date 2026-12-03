@@ -2,6 +2,7 @@
 // lib/crypto/hash.cp
 // High-performance cryptographic hashing (SHA256, SHA512, SHA1, MD5)
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum HashAlgorithm {
     Sha256,
     Sha512,

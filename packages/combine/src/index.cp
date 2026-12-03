@@ -1,6 +1,7 @@
 // @cap/combine — Zero-copy streaming parser combinators with backtracking cursor
 // Parity with Marwes/combine v4 (crates.io:combine, MIT)
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum CharPred: u8 {
     Alpha = 0,
     Digit = 1,
@@ -11,12 +12,14 @@ pub enum CharPred: u8 {
     NonSpace = 6,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct CursorMark {
     pos: usize;
     line: usize;
     col: usize;
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ParseCursor {
     input: string;
     pos: usize;

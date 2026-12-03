@@ -18,18 +18,21 @@ pub err CacheError {
     WriterAlreadyFinished,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum StorageMode {
     Memory,
     Disk,
 }
 
 /// A single HTTP header name/value pair.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct HeaderPair {
     pub name: string,
     pub value: string,
 }
 
 /// Request header value captured for a `Vary` response header.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct HttpCacheVaryHeader {
     pub name: string,
     pub value: string?,
@@ -91,12 +94,14 @@ pub struct HttpCacheEntryMetadata {
 }
 
 /// A completed cache entry loaded from memory or disk.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct HttpCachedEntry {
     pub metadata: HttpCacheEntryMetadata,
     pub body: []const u8,
 }
 
 /// Lightweight metadata for one readable cache entry.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct HttpCacheEntryInfo {
     pub key: string,
     pub variant_id: string,
@@ -106,6 +111,7 @@ pub struct HttpCacheEntryInfo {
 }
 
 /// Size and readability summary for a cache store.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct HttpCacheStats {
     pub entry_count: usize,
     pub unreadable_entry_count: usize,
@@ -123,6 +129,7 @@ pub struct HttpCacheStats {
 }
 
 /// Outcome of a cache lookup against RFC 9111 freshness & revalidation rules.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum CacheLookupStatus {
     Miss,
     FreshHit,
@@ -131,6 +138,7 @@ pub enum CacheLookupStatus {
     StaleIfErrorEligible,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct CacheLookupResult {
     pub status: CacheLookupStatus,
     pub key: string,

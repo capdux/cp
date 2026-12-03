@@ -170,6 +170,7 @@ pub fn gf256Div(a: u8, b: u8): u8? {
 // ============================================================================
 
 /// Status code for Shamir secret splitting and reconstruction operations.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum ShamirStatus: u8 {
     ok = 0,
     invalid_threshold = 1,
@@ -186,6 +187,7 @@ pub enum ShamirStatus: u8 {
 
 /// Fixed-capacity Shamir share storing coordinate `x in 1..=255`, payload bytes `y[0..secret_len]`,
 /// and an optional SHA-256 secret commitment tag for tamper/corruption detection.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ShamirShare {
     x: u8 = 0;
     threshold: u8 = 0;
@@ -213,6 +215,7 @@ pub struct ShamirShare {
 }
 
 /// Outcome returned by `splitSecretWithEntropy` / `splitSecretDeterministic`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ShamirSplitResult {
     status: ShamirStatus = ShamirStatus.ok;
     shares_written: usize = 0;
@@ -220,6 +223,7 @@ pub struct ShamirSplitResult {
 }
 
 /// Outcome returned by `combineShamirShares`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ShamirCombineResult {
     status: ShamirStatus = ShamirStatus.ok;
     secret_len: usize = 0;

@@ -1,3 +1,4 @@
+// Source: crates.io/socket2 (https://github.com/rust-lang/socket2)
 // Origin: Pure-CP Stdlib (Zero-Alloc RFC 2328 OSPFv2 Routing Protocol Parser) | Created: 2026-11-22
 
 /// IPv4 协议号：OSPF (RFC 2328)
@@ -21,6 +22,7 @@ pub const AUTH_SIMPLE_PW: u16 = 1;
 pub const AUTH_CRYPTO: u16 = 2;
 
 /// OSPFv2 报文类型枚举
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum OspfPacketType: u8 {
     unknown = 0,
     hello = 1,
@@ -31,6 +33,7 @@ pub enum OspfPacketType: u8 {
 }
 
 /// OSPFv2 LSA 类型枚举 (RFC 2328 / RFC 5250)
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum OspfLsaType: u8 {
     unknown = 0,
     router = 1,
@@ -135,6 +138,7 @@ pub fn verifyOspf2Checksum(packet: []const u8): bool {
 }
 
 /// OSPFv2 24 字节公共报头
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct OspfHeader {
     version: u8,
     pkt_type: OspfPacketType,
@@ -148,6 +152,7 @@ pub struct OspfHeader {
 }
 
 /// OSPFv2 完整报文零拷贝视图
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct OspfPacket {
     header: OspfHeader,
     body: []const u8,
@@ -211,6 +216,7 @@ pub fn parseOspf2(data: []const u8): OspfPacket? {
 }
 
 /// OSPFv2 Hello 报文体解析结果（RFC 2328 §A.3.2）
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct OspfHello {
     network_mask: [4]u8,
     hello_interval: u16,
@@ -259,6 +265,7 @@ pub fn parseOspfHello(body: []const u8): OspfHello? {
 }
 
 /// OSPFv2 20 字节 LSA 公共头（RFC 2328 §A.4.1）
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct OspfLsaHeader {
     ls_age: u16,
     options: u8,
@@ -295,6 +302,7 @@ pub fn parseOspfLsaHeader(data: []const u8): OspfLsaHeader? {
 }
 
 /// LSU 报文内单条完整 LSA 零拷贝视图
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct OspfLsuEntry {
     header: OspfLsaHeader,
     lsa_body: []const u8,
@@ -302,6 +310,7 @@ pub struct OspfLsuEntry {
 }
 
 /// OSPFv2 LSU (Link State Update) 零分配迭代器
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct OspfLsuIter {
     data: []const u8,
     pos: usize,
@@ -365,6 +374,7 @@ pub struct OspfLsuIter {
 }
 
 /// OSPFv2 LSAck (Link State Acknowledgment) 20B LSA 头序列零分配迭代器
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct OspfLsackIter {
     data: []const u8,
     pos: usize,

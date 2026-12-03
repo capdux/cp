@@ -48,6 +48,7 @@ fn parseDecU64(s: []const u8): u64? {
     return val;
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct LimitValue {
     is_unlimited: bool;
     value: u64;
@@ -79,6 +80,7 @@ pub fn parseLimitValue(s: []const u8): LimitValue? {
     };
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ProcLimitEntry {
     name: []const u8;
     soft: LimitValue;
@@ -86,6 +88,7 @@ pub struct ProcLimitEntry {
     units: []const u8;
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ProcLimitsIter {
     src: []const u8;
     pos: usize;

@@ -244,6 +244,7 @@ pub struct GzipHeader {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct GzipHeaderInfo {
     header: GzipHeader = GzipHeader{},
     header_len: usize = 10,
@@ -253,6 +254,7 @@ pub struct GzipHeaderInfo {
     has_hcrc: bool = false,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ZlibHeaderInfo {
     cmf: u8 = 0,
     flg: u8 = 0,
@@ -387,6 +389,7 @@ pub fn parseZlibHeader(buf: []const u8): ZlibHeaderInfo ! GzipError {
 // 4. 压缩配置参数（保留向后兼容）
 // ============================================================================
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct GzipOptions {
     level: i32 = 6,        // 压缩级别: 0 (无压缩) 到 9 (极致压缩), -1 为默认
     mem_level: i32 = 8,    // 内部工作区大小 (1-9), 默认 8 为最优性能/内存折中

@@ -1,3 +1,4 @@
+// Source: crates.io/strum (https://github.com/Peternator7/strum)
 // @cap/strum-enum — Zero-heap enum variant registry, discriminant lookup & case-insensitive parser.
 // Clean-room MIT port of Rust's `strum` crate (900M+ downloads); reuses `@cap/unicase`.
 
@@ -5,6 +6,7 @@ import { eqAscii } from "../../unicase/src/index.cp";
 
 pub const STRUM_MAX_VARIANTS: usize = 32;
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct EnumVariant {
     pub id: i32,
     pub name: string,

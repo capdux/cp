@@ -1,3 +1,4 @@
+// Source: crates.io/hkdf (https://github.com/RustCrypto/KDFs)
 // @cap/hkdf — Zero-heap RFC 5869 HKDF (Extract / Expand / Derive) supporting SHA-256, SHA-384 & SHA-512.
 // Clean-room MIT implementation in pure CP, reusing `cap:crypto`, `cap:bin`, and `@cap/hmac`.
 // Accelerated with precomputed HMAC inner-pad state reuse across expand blocks and 16-lane
@@ -39,6 +40,7 @@ pub const HKDF_SHA512_HASH_LEN: usize = 64;
 pub const HKDF_SHA512_MAX_OKM_LEN: usize = 255 * 64; // 16320 bytes
 
 /// Supported RFC 5869 underlying hash algorithms.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum HkdfHashAlg {
     Sha256,
     Sha384,

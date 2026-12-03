@@ -1,3 +1,4 @@
+// Source: crates.io/hyperloglog (https://github.com/jedisct1/rust-hyperloglog)
 // @cap/hyperloglog — Zero-allocation 256-byte HyperLogLog cardinality estimator for CP
 // Clean-room MIT implementation inspired by Rust `hyperloglog` and Redis PFADD/PFCOUNT/PFMERGE.
 //
@@ -46,6 +47,7 @@ fn clz56(w: u64) -> u8 {
 }
 
 /// 256-register (256-byte) HyperLogLog probabilistic cardinality estimator (p = 8, m = 256).
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct HyperLogLog256 {
     pub regs: [HLL_M]u8,
 

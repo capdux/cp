@@ -100,6 +100,7 @@ fn parseDecimalF64(raw: []const u8): f64 ! TimeLikeError {
 /// Normalized POSIX `timespec`-compatible file timestamp representation.
 /// Supports normal `(sec, nsec)` values (`0 <= nsec < 1_000_000_000`) as well as
 /// Linux `utimensat(2)` `UTIME_NOW` and `UTIME_OMIT` sentinels.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct TimeLikeSpec {
     sec: i64 = 0,
     nsec: i64 = 0,

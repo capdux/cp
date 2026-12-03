@@ -1,3 +1,4 @@
+// Source: crates.io/signal-hook (https://github.com/vorner/signal-hook)
 // Origin: Pure-CP Stdlib (Zero-Alloc Multi-Priority Aging Work Queue & Backpressure Scheduler) | Created: 2026-11-22
 // 100% pure CP zero-heap-allocation fixed-capacity work queue featuring:
 //   - Multi-priority scheduling (0..3) with starvation-free priority aging
@@ -16,6 +17,7 @@ pub const WORK_QUEUE_MAX_PRIORITY: u8 = 3;
 // ============================================================================
 
 /// Backpressure policy applied when the queue is full of live, non-expired tasks.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum WorkBackpressurePolicy: u8 {
     /// Reject the incoming task without evicting any existing task.
     reject_new = 0,
@@ -27,6 +29,7 @@ pub enum WorkBackpressurePolicy: u8 {
 }
 
 /// Detailed result status returned by `WorkQueue.enqueue`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum WorkEnqueueStatus: u8 {
     accepted = 0,
     accepted_after_evict = 1,
@@ -41,6 +44,7 @@ pub enum WorkEnqueueStatus: u8 {
 /// - `capacity`: active slot limit in `1..=WORK_QUEUE_MAX_CAPACITY`.
 /// - `aging_step_ms`: wait duration (ms) per +1 effective priority boost (`0` disables aging).
 /// - `backpressure`: full-queue eviction/rejection strategy.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct WorkQueueConfig {
     capacity: usize = WORK_QUEUE_MAX_CAPACITY;
     aging_step_ms: u64 = 1000;
@@ -62,6 +66,7 @@ pub struct WorkQueueConfig {
 }
 
 /// Fixed-size work item stored in a `WorkQueue` slot.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct WorkTask {
     task_id: u64 = 0;
     priority: u8 = 0;
@@ -87,6 +92,7 @@ pub struct WorkTask {
 }
 
 /// Outcome of `WorkQueue.enqueue`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct WorkEnqueueOutcome {
     status: WorkEnqueueStatus = WorkEnqueueStatus.accepted;
     evicted_task_id: u64 = 0;
@@ -98,6 +104,7 @@ pub struct WorkEnqueueOutcome {
 }
 
 /// Dequeued (or peeked) work item with computed effective priority and wait duration.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct WorkDequeueItem {
     task: WorkTask = WorkTask.empty();
     effective_priority: u8 = 0;
@@ -105,6 +112,7 @@ pub struct WorkDequeueItem {
 }
 
 /// Full telemetry snapshot for `WorkQueue`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct WorkQueueStats {
     pending_count: usize = 0;
     occupied_slots: usize = 0;
@@ -147,6 +155,7 @@ fn isTaskExpired(task: WorkTask, now_ms: u64): bool {
 
 /// Zero-heap-allocation fixed-capacity multi-priority work queue with starvation aging,
 /// configurable backpressure, lazy task cancellation, deadline expiration, and clock-rollback safety.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct WorkQueue {
     config: WorkQueueConfig = WorkQueueConfig.defaults();
     slots: [WORK_QUEUE_MAX_CAPACITY]WorkTask = [WorkTask.empty(); WORK_QUEUE_MAX_CAPACITY];

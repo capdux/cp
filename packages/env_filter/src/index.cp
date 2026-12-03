@@ -3,6 +3,7 @@
 
 import { trim, eqIgnoreCase, strEq, startsWith, findByte } from "cap:ascii";
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum LogLevel: u8 {
     Off = 0,
     Error = 1,
@@ -12,6 +13,7 @@ pub enum LogLevel: u8 {
     Trace = 5,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct FilterDirective {
     target: string,
     level: LogLevel,
@@ -69,6 +71,7 @@ fn efltMatchesTarget(target: string, directive_target: string): bool {
     return false;
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct EnvFilter {
     directives: [32]FilterDirective,
     count: usize,

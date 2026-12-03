@@ -13,6 +13,7 @@ pub const KEY_TAG_STRING: u8 = 0x30;
 pub const KEY_TAG_BINARY: u8 = 0x40;
 pub const KEY_TAG_ARRAY: u8 = 0x50;
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum IDBKeyKind: u8 {
     Number = 1,
     Date = 2,

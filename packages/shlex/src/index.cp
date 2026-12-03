@@ -1,3 +1,4 @@
+// Source: crates.io/shlex (https://github.com/comex/rust-shlex)
 // @cap/shlex — Zero-allocation POSIX shell quoting & lexical splitter for CP
 // Clean-room MIT implementation inspired by npm `shell-quote` and Rust `shlex`.
 // Accelerated with 16-lane @Vector(16, u8) SIMD scanning, comptime 256-entry LUT, and @memcpy.
@@ -83,6 +84,7 @@ fn shlexFindTwoBytesSimd(s: string, a: u8, b: u8, start: usize) -> usize {
     return i;
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum ShlexError {
     None,
     UnclosedSingleQuote,
@@ -92,6 +94,7 @@ pub enum ShlexError {
     BufferOverflow,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SplitResult {
     pub pool: [MAX_POOL_BYTES]u8,
     pub starts: [MAX_TOKENS]usize,

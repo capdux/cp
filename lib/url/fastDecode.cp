@@ -104,6 +104,7 @@ pub fn fastDecodeFormComponent(input: string, out_buf: []u8): usize? {
 }
 
 /// Zero-copy raw query string key-value pair.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct QueryPair {
     key: string = "",
     value: string = "",

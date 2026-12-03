@@ -1,3 +1,4 @@
+// Source: crates.io/nalgebra-glm (https://github.com/dimforge/nalgebra)
 // @cap/mat4 — Zero-allocation 4x4 3D transformation matrix library (row-major)
 // MIT License
 //
@@ -88,6 +89,7 @@ pub fn tanF64(rad: f64): f64 {
     return sinF64(rad) / c;
 }
 
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct Vec3D {
     pub x: f64,
     pub y: f64,
@@ -129,6 +131,7 @@ fn v3Normalize(v: Vec3D): Vec3D {
     return Vec3D { x: v.x * inv, y: v.y * inv, z: v.z * inv };
 }
 
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct Mat4 {
     pub m: [16]f64,
 

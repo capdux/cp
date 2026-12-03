@@ -1,3 +1,4 @@
+// Source: crates.io/signal-hook (https://github.com/vorner/signal-hook)
 // Origin: Pure-CP Stdlib (Zero-Alloc Linux Btrfs Filesystem Parser) | Created: 2026-11-22
 
 pub const BTRFS_SUPER_OFFSET: usize = 65536;
@@ -110,6 +111,7 @@ pub fn btrfsCrc32c(data: []const u8): u32 {
 }
 
 /// Btrfs 17-byte disk key (`btrfs_disk_key`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BtrfsKey {
     objectid: u64,
     key_type: u8,
@@ -117,6 +119,7 @@ pub struct BtrfsKey {
 }
 
 /// Decoded System Chunk entry from `superblock.sys_chunk_array`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BtrfsSysChunk {
     key: BtrfsKey,
     length: u64,
@@ -129,6 +132,7 @@ pub struct BtrfsSysChunk {
 }
 
 /// Zero-copy iterator over `(btrfs_disk_key, btrfs_chunk)` records in `sys_chunk_array`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BtrfsSysChunkIter {
     data: []const u8,
     pos: usize,
@@ -188,6 +192,7 @@ pub struct BtrfsSysChunkIter {
 }
 
 /// Parsed Linux Btrfs 4KB Superblock (`btrfs_super_block`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BtrfsSuperblock {
     csum: [32]u8,
     fsid: [16]u8,
@@ -251,6 +256,7 @@ pub struct BtrfsSuperblock {
 }
 
 /// Parsed Btrfs 101-byte B-Tree node/leaf header (`btrfs_header`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BtrfsTreeHeader {
     csum: [32]u8,
     fsid: [16]u8,

@@ -1,3 +1,4 @@
+// Source: crates.io/geo (https://github.com/georust/geo)
 // @cap/geo-dist — Zero-allocation WGS-84 spherical geometry engine for CP
 // Clean-room MIT implementation inspired by Rust `geo` / `haversine` and npm `geolib`.
 
@@ -9,11 +10,13 @@ const SQRT3: f64 = 1.73205080756887729352;
 const TAN_PI_12: f64 = 0.26794919243112270647;
 const PI_6: f64 = 0.52359877559829887307;
 
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct Coord {
     pub lat: f64,
     pub lon: f64,
 }
 
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct Bounds {
     pub min_lat: f64,
     pub max_lat: f64,

@@ -1,3 +1,4 @@
+// Source: crates.io/socket2 (https://github.com/rust-lang/socket2)
 // Origin: Pure-CP Stdlib (Envoy-Style Passive Outlier Detection & Exponential Ejection Engine) | Created: 2026-11-23
 // Pure CP zero-heap-allocation service-mesh passive outlier detector:
 //   - Fixed 64-host table (`OUTLIER_MAX_HOSTS`) with inline host IDs (`OUTLIER_HOST_ID_MAX_LEN = 48`)
@@ -19,6 +20,7 @@ pub const OUTLIER_MAX_HOSTS: usize = 64;
 pub const OUTLIER_HOST_ID_MAX_LEN: usize = 48;
 
 /// Reason why an upstream host was ejected from the healthy load-balancing pool.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum OutlierEjectReason {
     none,
     consecutive_5xx,
@@ -27,6 +29,7 @@ pub enum OutlierEjectReason {
 }
 
 /// Request outcome reported to `OutlierDetector.recordOutcome`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum OutlierOutcome {
     success,
     http_5xx,
@@ -35,6 +38,7 @@ pub enum OutlierOutcome {
 }
 
 /// Configuration parameters for Envoy-style passive outlier detection.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct OutlierConfig {
     consecutive_5xx: u32 = 5;
     consecutive_local_origin: u32 = 5;
@@ -52,6 +56,7 @@ pub struct OutlierConfig {
 }
 
 /// Per-host health, consecutive failure, and rolling success-rate telemetry slot.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct OutlierHostSlot {
     active: bool = false;
     host_id_buf: [OUTLIER_HOST_ID_MAX_LEN]u8 = [0; OUTLIER_HOST_ID_MAX_LEN];
@@ -78,6 +83,7 @@ pub struct OutlierHostSlot {
 }
 
 /// Summary report returned by `OutlierDetector.runIntervalCheck`.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct OutlierEvalReport {
     evaluated_hosts: usize = 0;
     newly_ejected: usize = 0;
@@ -89,6 +95,7 @@ pub struct OutlierEvalReport {
 }
 
 /// Global telemetry snapshot returned by `OutlierDetector.stats`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct OutlierDetectorStats {
     total_hosts: usize = 0;
     currently_ejected: usize = 0;
@@ -126,6 +133,7 @@ fn sqrtF64(x: f64): f64 {
 
 /// Zero-heap-allocation Envoy-style passive outlier detector with exponential ejection
 /// backoff, statistical success-rate anomaly detection, and `max_ejection_percent` guard.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct OutlierDetector {
     cfg: OutlierConfig = OutlierConfig{},
     hosts: [OUTLIER_MAX_HOSTS]OutlierHostSlot = [OutlierHostSlot{}; OUTLIER_MAX_HOSTS];

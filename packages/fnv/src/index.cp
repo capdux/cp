@@ -1,3 +1,4 @@
+// Source: crates.io/fnv (https://github.com/servo/rust-fnv)
 // @cap/fnv — Zero-allocation FNV-1a 32/64-bit & FxHash 64-bit streaming hashers for CP
 // Clean-room MIT implementation inspired by Rust `fnv` and `rustc-hash`.
 
@@ -41,6 +42,7 @@ fn rotl64By5(x: u64) -> u64 {
 // 1. FNV-1a 32-bit Streaming Hasher
 // ---------------------------------------------------------------------------
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Fnv32Hasher {
     pub state: u32,
 
@@ -76,6 +78,7 @@ pub fn fnv1a32(data: string) -> u32 {
 // 2. FNV-1a 64-bit Streaming Hasher
 // ---------------------------------------------------------------------------
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Fnv64Hasher {
     pub state: u64,
 
@@ -111,6 +114,7 @@ pub fn fnv1a64(data: string) -> u64 {
 // 3. FxHash 64-bit Streaming Hasher (`rustc-hash` algorithm)
 // ---------------------------------------------------------------------------
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct FxHasher {
     pub state: u64,
 

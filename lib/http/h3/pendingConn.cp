@@ -37,6 +37,7 @@ pub err H3PendingConnectError {
 }
 
 /// 在途 DNS-QUIC 连接状态
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum H3DnsConnectState: u8 {
     /// 等待后台 DNS 解析线程完成
     Resolving = 0,
@@ -57,6 +58,7 @@ pub enum H3DnsDrainAction: u8 {
 }
 
 /// 触发 `failSession` 时的失败原因分类（对齐 Bun `PendingConnect.onDNSResolved`）
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum H3SessionFailReason: u8 {
     None = 0,
     Aborted = 1,
@@ -64,6 +66,7 @@ pub enum H3SessionFailReason: u8 {
 }
 
 /// `register` 返回的注册结果
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct H3RegisterResult {
     connect_id: u64 = 0,
     /// 是否命中同一 `(host, port)` 的在途 DNS 去重（对齐 `dns.getCacheStats().cacheHitsInflight`）
@@ -88,6 +91,7 @@ pub struct H3DrainOutcome {
 }
 
 /// DNS-Pending 连接统计快照（对齐 Bun `dns.getCacheStats()` 核心指标）
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct H3DnsPendingStats {
     total_registered: u64 = 0,
     inflight_dedup_hits: u64 = 0,
@@ -144,6 +148,7 @@ pub fn parseH3DnsTtlSeconds(raw: []const u8): H3PendingConnectError!u32 {
 }
 
 /// 单条在途 HTTP/3 DNS-QUIC 连接记录（对齐 Bun `PendingConnect`）
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct H3PendingDnsEntry {
     connect_id: u64 = 0,
     session_id: u64 = 0,

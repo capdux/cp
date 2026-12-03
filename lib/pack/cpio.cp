@@ -1,3 +1,4 @@
+// Source: crates.io/brotli (https://github.com/dropbox/rust-brotli)
 // Origin: Pure-CP Stdlib (Zero-Alloc Unix CPIO newc/crc/odc Archive Parser) | Created: 2026-11-22
 
 /// CPIO 魔数与固定头大小常量
@@ -9,6 +10,7 @@ pub const CPIO_ODC_HEADER_SIZE: usize = 76;
 pub const CPIO_TRAILER: []const u8 = "TRAILER!!!";
 
 /// CPIO 归档格式类型
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum CpioFormat {
     newc,
     crc,
@@ -17,6 +19,7 @@ pub enum CpioFormat {
 }
 
 /// CPIO 单个归档条目（`name` 已剥离末尾 `\0`，`data` 零拷贝指向原始输入）
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct CpioEntry {
     format: CpioFormat,
     ino: u32,
@@ -123,6 +126,7 @@ pub fn isCpio(data: []const u8): bool {
 }
 
 /// 零堆分配 CPIO 归档流式迭代器（支持 `newc`/`crc` 4B 对齐与 `odc` 八进制格式，遇 `TRAILER!!!` 停止）
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct CpioIter {
     data: []const u8,
     pos: usize = 0,

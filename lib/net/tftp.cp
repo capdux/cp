@@ -1,3 +1,4 @@
+// Source: crates.io/socket2 (https://github.com/rust-lang/socket2)
 // Origin: Pure-CP Stdlib (Zero-Alloc RFC 1350 / RFC 2347-2349 TFTP Wire Codec) | Created: 2026-11-22
 
 pub const TFTP_UDP_PORT: u16 = 69;
@@ -70,12 +71,14 @@ fn containsNul(s: []const u8): bool {
     return findNul(s, 0) != null;
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct TftpOption {
     name: []const u8,
     value: []const u8,
 }
 
 /// Zero-copy iterator over RFC 2347 NUL-delimited `name\0value\0` option pairs.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct TftpOptIter {
     data: []const u8,
     offset: usize,
@@ -153,6 +156,7 @@ fn findOptionIn(options_bytes: []const u8, name: []const u8): ([]const u8)? {
     return null;
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct TftpRequest {
     is_write: bool,
     filename: []const u8,
@@ -168,6 +172,7 @@ pub struct TftpRequest {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct TftpData {
     block: u16,
     payload: []const u8,
@@ -177,15 +182,18 @@ pub struct TftpData {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct TftpAck {
     block: u16,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct TftpError {
     code: u16,
     message: []const u8,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct TftpOack {
     options_bytes: []const u8,
 

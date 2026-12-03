@@ -1,3 +1,4 @@
+// Source: crates.io/bstr (https://github.com/BurntSushi/bstr)
 // @cap/bstr — Zero-allocation byte string utilities for CP (Rust `bstr` v1 parity)
 // Clean-room MIT implementation.
 // Reuses `@cap/memchr` (`memchr`, `memrchr`, `memmemFind`, `memmemRfind`) for
@@ -40,6 +41,7 @@ fn bsCopySlice(src: []const u8, out: []u8, pos: usize): usize {
 }
 
 /// Zero-copy half-open byte range `[start, end)` referencing an input slice.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SliceRange {
     pub start: usize,
     pub end: usize,

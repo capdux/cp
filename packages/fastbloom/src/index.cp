@@ -1,3 +1,4 @@
+// Source: crates.io/fastbloom (https://github.com/tomtomwombat/fastbloom)
 // @cap/bloom — Zero-allocation Kirsch-Mitzenmacher double-hashing Bloom filters for CP
 // Clean-room MIT implementation inspired by Rust `bloomfilter` / `fastbloom` and npm `bloom-filters`.
 
@@ -147,6 +148,7 @@ fn computeFpr(k: u8, n: usize, m: usize) -> f64 {
     return acc;
 }
 
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct BloomFilter1024 {
     pub words: [16]u64,
     pub num_hashes: u8,
@@ -267,6 +269,7 @@ pub struct BloomFilter1024 {
     }
 }
 
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct BloomFilter4096 {
     pub words: [64]u64,
     pub num_hashes: u8,

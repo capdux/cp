@@ -113,6 +113,7 @@ pub struct BidiSessionRegistry {
 }
 
 /// Dispatch classification for a handled BiDi command.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum BidiDispatchTarget {
     HandledLocally,
     AutomationBackend,
@@ -121,6 +122,7 @@ pub enum BidiDispatchTarget {
 }
 
 /// Result of dispatching a BiDi command through `BidiConnectionState`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BidiCommandOutcome {
     response: JsonValue = .{},
     session_id: ([]const u8)? = null,
@@ -133,6 +135,7 @@ pub struct BidiCommandOutcome {
 }
 
 /// Unhandled prompt behavior policy parsed from `session.new` capabilities.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BidiUnhandledPromptBehavior {
     default_handler: []const u8 = "dismiss",
     alert: ([]const u8)? = null,

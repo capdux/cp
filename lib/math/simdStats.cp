@@ -1,3 +1,4 @@
+// Source: crates.io/num (https://github.com/rust-num/num)
 // Origin: Pure-CP Stdlib (SIMD-Accelerated Vectorized Statistics & Linear Algebra Kernels using @dot/@l2sq/@fma/split) | Created: 2026-11-22
 // Pure CP zero-heap-allocation numerical statistics and linear algebra facade powered by CP's native
 // 8-lane SIMD intrinsics (@dot, @l2sq, @fma) and zero-copy slice splitting (`slice.split`):
@@ -44,6 +45,7 @@ fn clampUnitF64(x: f64): f64 {
 // ============================================================================
 
 /// Descriptive statistics summary computed by `simdSummaryStatsF32`.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct SimdSummaryStats {
     count: usize = 0;
     min: f32 = 0.0;

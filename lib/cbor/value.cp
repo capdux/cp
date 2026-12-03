@@ -18,6 +18,7 @@ pub struct BinTag {
     value: *const BinValue = undefined,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BinMapEntry {
     key: BinValue = .Null,
     val: BinValue = .Null,
@@ -317,6 +318,7 @@ pub err CborError {
     OutOfMemory,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct CborMapEntry {
     key: CborValue = .null_val,
     value: CborValue = .null_val,
@@ -326,6 +328,7 @@ pub struct CborMapEntry {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct CborTag {
     tag: u64 = 0,
     value: *CborValue = undefined,

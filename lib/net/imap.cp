@@ -14,6 +14,7 @@ pub err ImapError {
 }
 
 /// IMAP response status codes (RFC 3501 §7.1).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum ImapStatus {
     Ok,
     No,

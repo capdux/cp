@@ -1,6 +1,7 @@
 // @cap/arn-parse — Zero-heap AWS ARN parser, formatter & IAM wildcard matcher
 // MIT License (clean-room CP implementation)
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Arn {
     pub partition: string,
     pub service: string,

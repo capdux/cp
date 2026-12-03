@@ -1,3 +1,4 @@
+// Source: crates.io/brotli (https://github.com/dropbox/rust-brotli)
 // Origin: Pure-CP Stdlib (Zero-Alloc LZSS Sliding-Window Compression & Decompression Codec) | Created: 2026-11-22
 
 // ---------------------------------------------------------------------------

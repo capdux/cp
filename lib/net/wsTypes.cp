@@ -7,6 +7,7 @@ const std = @import("std");
 pub const WS_GUID: []const u8 = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
 
 /// RFC 6455 Section 5.2 WebSocket Frame Opcodes.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum WsOpcode: u4 {
     Continuation = 0x0,
     Text = 0x1,
@@ -40,6 +41,7 @@ pub enum WsOpcode: u4 {
 }
 
 /// RFC 6455 Section 7.4.1 WebSocket Close Status Codes.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum WsCloseCode: u16 {
     NormalClosure = 1000,
     GoingAway = 1001,

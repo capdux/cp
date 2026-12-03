@@ -1,3 +1,4 @@
+// Source: crates.io/socket2 (https://github.com/rust-lang/socket2)
 // Origin: Pure-CP Stdlib (Zero-Alloc RFC 1939 / RFC 2449 POP3 Wire Protocol Codec) | Created: 2026-11-22
 
 pub const POP3_TCP_PORT: u16 = 110;
@@ -201,6 +202,7 @@ pub fn isPop3ResponsePrefix(data: []const u8): bool {
 }
 
 /// Parsed POP3 single-line status response (RFC 1939 §3 & RFC 2449 §8).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Pop3Response {
     ok: bool,
     resp_code: []const u8,
@@ -300,6 +302,7 @@ pub fn parsePop3Response(line: []const u8): Pop3Response? {
 }
 
 /// Parsed POP3 `STAT` response payload (`message_count total_octets`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Pop3Stat {
     message_count: u64,
     total_octets: u64,
@@ -330,6 +333,7 @@ pub fn parsePop3Stat(resp_msg: []const u8): Pop3Stat? {
 }
 
 /// Parsed POP3 `LIST` scan listing entry (`msg_num octets`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Pop3ListItem {
     msg_num: u64,
     octets: u64,
@@ -363,6 +367,7 @@ pub fn parsePop3ListLine(line: []const u8): Pop3ListItem? {
 }
 
 /// Parsed POP3 `UIDL` unique-id listing entry (`msg_num uid`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Pop3UidlItem {
     msg_num: u64,
     uid: []const u8,
@@ -414,6 +419,7 @@ pub fn parsePop3UidlLine(line: []const u8): Pop3UidlItem? {
 }
 
 /// Parsed POP3 client command (`VERB [arg1 [arg2]]`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Pop3Command {
     verb: []const u8,
     arg1: []const u8,
@@ -501,6 +507,7 @@ pub fn parsePop3Command(line: []const u8): Pop3Command? {
 /// Zero-copy iterator over RFC 1939 multi-line POP3 responses.
 /// Splits on `\r\n`, stops on the standalone termination line `.\r\n`,
 /// and performs byte-unstuffing (`..` -> `.`) without heap allocation.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Pop3MultiLineIter {
     data: []const u8,
     offset: usize,

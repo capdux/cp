@@ -4,6 +4,7 @@
 
 const std = @import("std");
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct URLPath {
     pub extname: []const u8 = "";
     pub path: []const u8 = "";

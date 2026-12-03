@@ -31,6 +31,7 @@ pub enum H3StreamPhase {
 }
 
 /// 零拷贝 HTTP/3 已解码响应头键值视图
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct H3DecodedHeader {
     name: []const u8 = "",
     value: []const u8 = "",

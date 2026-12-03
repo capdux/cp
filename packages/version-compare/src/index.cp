@@ -3,6 +3,7 @@
 
 import { isSpace, isDigit, isAlpha, toLowerByte, strEq, eqIgnoreCase, findByte } from "cap:ascii";
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum VersionCmp {
     Lt,
     Eq,

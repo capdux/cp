@@ -5,6 +5,7 @@
 const std = @import("std");
 import { CsvRow } from "./parser.cp";
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct CsvWriteOptions {
     delimiter: u8 = ',',
     quote: u8 = '"',

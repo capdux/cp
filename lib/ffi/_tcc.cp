@@ -5,6 +5,7 @@
 
 pub @opaque struct TCCState {}
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum TccOutputFormat: i32 {
     Memory = 1,
     Exe = 2,

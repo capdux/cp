@@ -1,3 +1,4 @@
+// Source: crates.io/unicode-properties (https://github.com/unicode-rs/unicode-properties)
 // packages/@cap/unicode-properties/src/index.cp
 // Zero-allocation Unicode character properties, UAX #31 identifier (XID_Start/XID_Continue),
 // White_Space, Default_Ignorable, and UTS #51 Emoji classification in pure CP.

@@ -1,8 +1,10 @@
+// Source: crates.io/criterion (https://github.com/bheisler/criterion.rs)
 // @cap/tinybench — Zero-heap micro-benchmark statistics engine in pure CP
 // Clean-room MIT implementation of npm `tinybench` (#294, 172.3M/wk).
 
 pub const BENCH_MAX_SAMPLES: usize = 512;
 
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct BenchStats {
     pub count: usize,
     pub total_ns: f64,

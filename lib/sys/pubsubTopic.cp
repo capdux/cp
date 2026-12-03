@@ -5,6 +5,7 @@
 const std = @import("std");
 
 /// Wildcard topic dialect supported by `TopicMatcher` and `PubSubBroker`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum TopicStyle: u8 {
     Nats = 0,
     Mqtt = 1,
@@ -35,6 +36,7 @@ pub enum TopicStyle: u8 {
 }
 
 /// Pure static wildcard topic validator and matcher for NATS and MQTT dialects.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct TopicMatcher {
     /// Validates a subscription `pattern` under `style`.
     /// Rejects empty patterns, empty segments (leading, trailing, or consecutive separators),

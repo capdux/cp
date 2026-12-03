@@ -177,6 +177,7 @@ fn pslMatchBuiltin1(norm: [256]u8, norm_len: usize, label_starts: [128]usize, la
     return false;
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct PslRule {
     pub pattern: string,
     pub kind: u8,
@@ -241,6 +242,7 @@ pub struct DomainInfo {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct PslRuleList {
     pub rules: [64]PslRule,
     pub count: usize,

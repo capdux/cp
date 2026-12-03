@@ -1,3 +1,4 @@
+// Source: crates.io/infer (https://github.com/bojand/infer)
 // packages/@cap/magic-bytes/src/index.cp
 // Zero-allocation binary file magic bytes signature sniffer (25+ formats).
 // MIT clean-room pure CP implementation.

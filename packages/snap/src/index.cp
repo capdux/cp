@@ -1,3 +1,4 @@
+// Source: crates.io/snap (https://github.com/BurntSushi/rust-snappy)
 // @cap/snappy-block — Zero-allocation Google Snappy Raw Block codec for CP
 // Clean-room MIT implementation of the official Google Snappy Format Specification (Rust `snap` parity).
 //

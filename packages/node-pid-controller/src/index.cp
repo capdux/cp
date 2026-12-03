@@ -9,6 +9,7 @@ fn clampVal(x: f64, lo: f64, hi: f64): f64 {
 }
 
 /// Configuration struct for constructing a `PidController` with all parameters up front.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct PidConfig {
     pub kp: f64,
     pub ki: f64,
@@ -40,6 +41,7 @@ pub struct PidConfig {
 }
 
 /// Diagnostic breakdown of the most recent PID computation.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct PidTerms {
     pub p: f64,
     pub i: f64,
@@ -47,6 +49,7 @@ pub struct PidTerms {
     pub output: f64,
 }
 
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct PidController {
     pub kp: f64,
     pub ki: f64,

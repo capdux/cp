@@ -1,15 +1,18 @@
+// Source: crates.io/priority-queue (https://github.com/garro95/priority-queue)
 // @cap/priority-queue — Zero-allocation Indexed Binary Min-Heap with O(log N) changePriority & remove for CP
 // Clean-room MIT implementation inspired by Rust `priority-queue` and npm `heap-js`.
 
 const MAX_ITEMS: usize = 128;
 const NOT_IN_HEAP: i16 = -1;
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct PqItem {
     pub id: u16,
     pub priority: i64,
     pub valid: bool,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct IndexedMinHeap {
     pub heap_ids: [MAX_ITEMS]u16,
     pub priorities: [MAX_ITEMS]i64,

@@ -2,6 +2,7 @@
 // Pure-CP zero-allocation RFC 8288 HTTP `Link` header parser & serializer
 // for pagination (`next`/`prev`/`last`), Early Hints / Preload (`rel=preload; as=style`), and canonical URLs.
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct WebLink {
     /// Target URI inside `<...>`.
     uri: []const u8,
@@ -20,6 +21,7 @@ pub struct WebLink {
 }
 
 /// Zero-allocation iterator over an RFC 8288 HTTP `Link` header.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct LinkHeaderIterator {
     src: []const u8,
     pos: usize,

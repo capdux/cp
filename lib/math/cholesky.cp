@@ -1,3 +1,4 @@
+// Source: crates.io/num (https://github.com/rust-num/num)
 // Origin: Pure-CP Stdlib (Zero-Alloc SPD Cholesky LL^T & Sqrt-Free LDL^T Decomposition, Solver, LogDet & Inverse) | Created: 2026-11-22
 
 import std from "std";

@@ -1,3 +1,4 @@
+// Source: crates.io/regex-syntax (https://github.com/rust-lang/regex)
 // @cap/regex-syntax — Zero-allocation regular expression syntax parser & validator for CP
 // Clean-room MIT implementation (Rust `regex-syntax` v0.8 parity).
 // Provides metacharacter detection, escaping, stack-based syntax validation,
@@ -18,6 +19,7 @@ pub const RSX_ERR_INVALID_GROUP_HEADER: i32 = 11;
 pub const RSX_ERR_NESTING_LIMIT: i32 = 12;
 
 /// Summary returned by `validateRegexSyntax`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RegexSyntaxInfo {
     pub valid: bool,
     pub err_code: i32,

@@ -2,6 +2,7 @@
 // Pure-CP zero-allocation ASCII codepoint classification, branchless case conversion, digit/hex parsing, and byte-slice utilities.
 
 /// Standard 7-bit ASCII C0 & DEL control codepoint constants (`u21`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct AsciiControlCode {
     static const NUL: u21 = 0x00;
     static const SOH: u21 = 0x01;
@@ -189,6 +190,7 @@ pub fn asciiTrimWhitespace(bytes: []const u8): []const u8 {
 }
 
 /// Byte-level ASCII composition summary produced by `scanAsciiStats`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct AsciiStats {
     total: usize = 0,
     ascii: usize = 0,

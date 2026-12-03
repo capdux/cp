@@ -1,3 +1,4 @@
+// Source: crates.io/approx (https://github.com/brendanzab/approx)
 // @cap/approx — Zero-heap floating-point approximate equality modeled on Rust's `approx` crate (900M+ downloads).
 // Clean-room MIT implementation providing `absDiffEq`/`absDiffNe`, `relativeEq`/`relativeNe`, and `ulpsEq`/`ulpsNe`
 // for both `f64` & `f32`, plus default-tolerance and slice helpers.

@@ -11,6 +11,7 @@ pub const SUBPROCESS_WRITABLE_PIPE_OVERHEAD_BYTES: usize = 64;
 pub const SUBPROCESS_WRITABLE_BUFFER_OVERHEAD_BYTES: usize = 48;
 
 /// Active variant of a `SubprocessWritable` (aligned with Bun `subprocess/Writable.cp`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum SubprocessWritableKind: u8 {
     Pipe = 0,
     Fd = 1,

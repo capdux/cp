@@ -2,6 +2,7 @@
 // lib/time/ratelimit.cp
 // Deterministic rate limiters (TokenBucket, SlidingWindowLimiter) and ExponentialBackoff with full jitter
 
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct TokenBucket {
     capacity: f64 = 1.0;
     tokens: f64 = 1.0;
@@ -88,6 +89,7 @@ pub struct TokenBucket {
     }
 }
 
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct SlidingWindowLimiter {
     limit: u64 = 1;
     window_ms: i64 = 1000;
@@ -192,6 +194,7 @@ pub struct SlidingWindowLimiter {
     }
 }
 
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct ExponentialBackoff {
     base_ms: u64 = 100;
     max_ms: u64 = 30000;

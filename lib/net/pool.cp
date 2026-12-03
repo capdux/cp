@@ -4,6 +4,7 @@
 
 pub type PoolCloseFn = fn(fd: i32);
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ConnPoolConfig {
     max_idle_per_host: usize = 8;
     max_total_idle: usize = 64;
@@ -12,6 +13,7 @@ pub struct ConnPoolConfig {
     close_on_evict: bool = true;
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct PoolEntry {
     host_buf: [256]u8 = [0; 256];
     host_len: usize = 0;
@@ -42,6 +44,7 @@ pub struct PoolEntry {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct PoolStats {
     hits: u64 = 0;
     misses: u64 = 0;

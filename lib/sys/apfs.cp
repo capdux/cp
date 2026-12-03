@@ -1,3 +1,4 @@
+// Source: crates.io/signal-hook (https://github.com/vorner/signal-hook)
 // Origin: Pure-CP Stdlib (Zero-Alloc Apple File System APFS Superblock & Fletcher-64 Parser) | Created: 2026-11-22
 
 // ---------------------------------------------------------------------------
@@ -121,6 +122,7 @@ pub fn verifyApfsChecksum(block: []const u8): bool {
 // ---------------------------------------------------------------------------
 
 /// 32-byte APFS Object Header (`obj_phys_t`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ApfsObjHeader {
     cksum: u64,
     oid: u64,
@@ -143,6 +145,7 @@ pub struct ApfsObjHeader {
 }
 
 /// Parsed APFS Container Superblock (`nx_superblock_t`, magic `"NXSB"`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ApfsContainerSuper {
     header: ApfsObjHeader,
     block_size: u32,
@@ -165,6 +168,7 @@ pub struct ApfsContainerSuper {
 }
 
 /// Parsed APFS Volume Superblock (`apfs_superblock_t`, magic `"APSB"`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ApfsVolumeSuper {
     header: ApfsObjHeader,
     fs_index: u32,

@@ -1,8 +1,10 @@
+// Source: crates.io/quadtree_rs (https://github.com/ambuc/quadtree_rs)
 // packages/@cap/quadtree-2d/src/index.cp
 // Zero-allocation pooled 2D QuadTree spatial index (range & radius queries).
 // MIT clean-room pure CP implementation.
 
 /// 2D axis-aligned bounding rectangle.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct Rect2 {
     pub min_x: f64,
     pub min_y: f64,
@@ -28,6 +30,7 @@ pub struct Rect2 {
 }
 
 /// Intrusive linked-list point item stored in a caller-owned pool.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct QuadItem {
     pub x: f64,
     pub y: f64,
@@ -36,6 +39,7 @@ pub struct QuadItem {
 }
 
 /// QuadTree node stored in a caller-owned pool.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct QuadNode {
     pub bounds: Rect2,
     pub first_item: i32,

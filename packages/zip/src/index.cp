@@ -1,3 +1,4 @@
+// Source: crates.io/zip (https://github.com/zip-rs/zip2)
 import { hashBytes } from "../../crc32fast/src/index.cp";
 import {
     readU16Le, readU32Le, writeU16Le, writeU32Le
@@ -9,6 +10,7 @@ pub const ZIP_EOCD_SIG: u32 = 101010256;
 pub const ZIP_METHOD_STORED: u16 = 0;
 pub const ZIP_METHOD_DEFLATE: u16 = 8;
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ZipLocalHeader {
     pub version_needed: u16,
     pub flags: u16,
@@ -22,6 +24,7 @@ pub struct ZipLocalHeader {
     pub valid: bool,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ZipEocd {
     pub disk_num: u16,
     pub total_entries: u16,

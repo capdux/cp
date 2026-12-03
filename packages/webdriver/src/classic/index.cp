@@ -1,3 +1,4 @@
+// Source: crates.io/moli-protocol-webdriver-bidi, crates.io/moli-protocol-webdriver-classic (https://github.com/capsurf/moli)
 // @cap/webdriver-classic — W3C WebDriver Classic Protocol Engine for CP.
 // Unified package entrypoint re-exporting Errors, Core Types, REST Router,
 // Capabilities Negotiation, Keyboard Mapping, and Actions Multi-Source Tick State Machine.

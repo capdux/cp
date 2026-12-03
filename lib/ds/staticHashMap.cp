@@ -62,6 +62,7 @@ fn asciiEqlIgnoreCase(a: string, b: string): bool {
 }
 
 /// 精确匹配字符串哈希上下文
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct StringContext {
     fn hash(k: string): u64 {
         return fnv1a64(k);
@@ -73,6 +74,7 @@ pub struct StringContext {
 }
 
 /// ASCII 大小写无关字符串哈希上下文
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct AsciiIgnoreCaseContext {
     fn hash(k: string): u64 {
         return fnv1a64AsciiLower(k);

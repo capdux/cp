@@ -52,6 +52,7 @@ pub enum CloneTag: u8 {
     ObjectReference = 0x1E,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum TypedArrayKind: u8 {
     Int8 = 1,
     Uint8 = 2,
@@ -134,6 +135,7 @@ pub struct ObjectProperty {
     pub value_node: u32 = INVALID_NODE_ID,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct MapEntry {
     pub key_node: u32 = INVALID_NODE_ID,
     pub value_node: u32 = INVALID_NODE_ID,

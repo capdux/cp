@@ -1,8 +1,10 @@
+// Source: crates.io/slab (https://github.com/tokio-rs/slab)
 // @cap/slab-alloc — Zero-heap pre-allocated uniform-type Slab with O(1) intrusive free-list.
 // Clean-room MIT port of Rust's `slab` crate (1.1B+ downloads).
 
 pub const SLAB_CAP: usize = 128;
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SlabEntryI64 {
     pub occupied: bool,
     pub val: i64,
@@ -10,6 +12,7 @@ pub struct SlabEntryI64 {
 }
 
 /// Pre-allocated O(1) Slab of up to 128 `i64` values (`slab::Slab<i64>`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SlabI64 {
     pub entries: [128]SlabEntryI64,
     pub count: usize,

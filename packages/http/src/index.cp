@@ -95,6 +95,7 @@ pub fn isIdempotentMethod(m: u8): bool {
 }
 
 /// Validated HTTP status code (100..=599).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct StatusCode {
     pub code: u16,
 

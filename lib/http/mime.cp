@@ -4,6 +4,7 @@
 
 const std = @import("std");
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum MimeCategory: u8 {
     None = 0,
     Text = 1,
@@ -45,6 +46,7 @@ pub enum MimeCategory: u8 {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct MimeEntry {
     pub ext: []const u8 = "",
     pub mime: []const u8 = "",
@@ -280,6 +282,7 @@ pub const MIME_DATABASE: [201]MimeEntry = [
     MimeEntry{ ext: "multipart", mime: "multipart/form-data", content_type: "multipart/form-data", category: MimeCategory.Multipart, is_text: false, is_compressible: false, has_utf8_charset: false },
 ];
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct MimeType {
     /// Looks up a full `MimeEntry` by file extension (leading `.` is optional, case-insensitive).
     pub static fn lookupExtension(ext: []const u8): MimeEntry? {

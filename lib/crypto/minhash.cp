@@ -49,6 +49,7 @@ fn toLowerAscii(ch: u8): u8 {
 }
 
 /// Zero-allocation MinHash sketch backed by a caller-provided `[]u64` signature slice.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct MinHash {
     sig: []u64,
 

@@ -76,6 +76,7 @@ pub fn isAnyOf(text: []const u8, off: OFF, chars: []const u8): bool {
     return false;
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct LineIndentResult {
     indent: u32 = 0,
     off: OFF = 0,
@@ -95,6 +96,7 @@ pub fn lineIndentation(text: []const u8, total_indent: u32, off_start: u32): Lin
     return LineIndentResult{ indent: indent, off: off };
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Utf8DecodeResult {
     codepoint: u21 = 0,
     len: u3 = 1,

@@ -60,6 +60,7 @@ pub err BrotliError {
 }
 
 /// RFC 7932 Brotli 编码器优化模式
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum BrotliMode: i32 {
     /// 默认通用模式，不对输入分布做先验假设
     Generic = 0,
@@ -70,6 +71,7 @@ pub enum BrotliMode: i32 {
 }
 
 /// Brotli 流式解码器返回状态码（对标 Bun BrotliReaderArrayList）
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum BrotliDecoderResult: i32 {
     Error = 0,
     Success = 1,
@@ -86,12 +88,14 @@ pub enum BrotliStreamState: u8 {
 }
 
 /// Brotli 解码器配置参数（对标 Bun DecoderOptions）
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BrotliDecoderOptions {
     large_window: bool = true,
     disable_ring_buffer_reallocation: bool = false,
 }
 
 /// Brotli 编码器配置参数
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BrotliEncoderOptions {
     mode: BrotliMode = BrotliMode.Generic,
     quality: i32 = BROTLI_DEFAULT_QUALITY,
@@ -101,6 +105,7 @@ pub struct BrotliEncoderOptions {
 }
 
 /// RFC 7932 Section 9.1 Brotli 流头解析视图
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BrotliHeader {
     window_bits: u8 = 22,
     is_last: bool = false,

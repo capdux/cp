@@ -1,3 +1,4 @@
+// Source: crates.io/lexopt (https://github.com/blyxxyz/lexopt)
 // @cap/proc-args — Zero-allocation POSIX/GNU CLI Argument Parser
 // Clean-room MIT implementation in pure CP.
 
@@ -6,6 +7,7 @@ pub const ARG_LONG_FLAG: u8 = 1;
 pub const ARG_LONG_VALUE: u8 = 2;
 pub const ARG_SHORT_FLAG: u8 = 3;
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ParsedArg {
     pub kind: u8,
     pub name: string,

@@ -188,6 +188,7 @@ pub fn hasCpuFlag(flags: []const u8, flag: []const u8): bool {
     return false;
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct CpuBlock {
     processor: u32;
     physical_id: u32;
@@ -203,6 +204,7 @@ pub struct CpuBlock {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct CpuSummary {
     logical_cpus: u32;
     physical_cores: u32;
@@ -210,6 +212,7 @@ pub struct CpuSummary {
     cache_kb: u64;
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ProcCpuInfoIter {
     src: []const u8;
     pos: usize;

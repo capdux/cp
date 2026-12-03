@@ -1,3 +1,4 @@
+// Source: crates.io/content_inspector (https://github.com/sharkdp/content_inspector)
 // packages/@cap/mime-sniff/src/index.cp
 // Zero-allocation WHATWG MIME Sniffing Standard binary/text & format sniffer.
 // MIT clean-room pure CP implementation.

@@ -33,6 +33,7 @@ pub const LZ4_SKIPPABLE_MAGIC_MAX: u32 = 0x184D2A5F;
 pub const LZ4_FRAME_BLOCK_SIZE: usize = 65536;
 
 /// Configuration options for `Lz4Frame.compressFrameWithOptions`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Lz4FrameOptions {
     block_max_size: usize = 65536;
     block_independent: bool = true;

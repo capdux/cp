@@ -85,12 +85,14 @@ fn mdFindCloseOrBsSimd(s: []const u8, start: usize, close_ch: u8): usize {
     return s.len;
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BracketLinkResult {
     is_link: bool = false,
     label_end: usize = 0,
     link_end: usize = 0,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct AutolinkResult {
     end_pos: usize = 0,
     is_email: bool = false,

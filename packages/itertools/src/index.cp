@@ -1,17 +1,21 @@
+// Source: crates.io/itertools (https://github.com/rust-itertools/itertools)
 // @cap/itertools — Pure CP zero-allocation iterator combinators & sequence algorithms
 // Clean-room MIT implementation (Rust `itertools` core algorithms parity).
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct MinMaxResult {
     pub empty: bool,
     pub min: i64,
     pub max: i64,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct PartitionResult {
     pub true_count: usize,
     pub false_count: usize,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct CartesianPair {
     pub found: bool,
     pub first: i64,

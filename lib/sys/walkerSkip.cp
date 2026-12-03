@@ -14,6 +14,7 @@ pub enum WalkerEntryKind {
     Unknown,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum WalkerDecision {
     Visit,
     Descend,
@@ -163,6 +164,7 @@ pub struct WalkerSkipFilter {
 }
 
 /// Single-buffer zero-allocation directory path stack mirroring Bun's `name_buffer` + `dirname_len`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct WalkerPathStack {
     buf: [WALKER_PATH_BUF_CAP]u8 = [0; WALKER_PATH_BUF_CAP],
     cur_len: usize = 0,

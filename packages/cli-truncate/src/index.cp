@@ -1,3 +1,4 @@
+// Source: crates.io/unicode-truncate (https://github.com/Aetf/unicode-truncate)
 // @cap/cli-truncate — Zero-allocation ANSI-aware CLI string truncator
 // Clean-room MIT implementation in pure CP modeled after npm `cli-truncate` v4.
 // Reuses @cap/string-width for visual column width calculation and
@@ -7,6 +8,7 @@ import { stringWidth } from "../../string-width/src/index.cp";
 import { sliceAnsi, sliceAnsiFrom } from "../../slice-ansi/src/index.cp";
 
 /// Position where truncation and ellipsis insertion occur.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum TruncatePosition: u8 {
     END = 0,
     START = 1,
@@ -14,6 +16,7 @@ pub enum TruncatePosition: u8 {
 }
 
 /// Configuration options for `cliTruncateInto`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct TruncateOptions {
     position: TruncatePosition = TruncatePosition.END,
     prefer_truncation_on_space: bool = false,

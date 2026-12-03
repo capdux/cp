@@ -3,6 +3,7 @@
 
 /// Identity hasher for integer keys (mirrors Rust `nohash_hasher::IntHasher`).
 /// Stores the last written integer value verbatim as a `u64` hash state.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct IntHasher {
     pub state: u64,
 
@@ -71,6 +72,7 @@ pub struct IntHasher {
 pub type NoHashHasher = IntHasher;
 
 /// Factory mirroring Rust `BuildNoHashHasher<T>` / `BuildHasher`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BuildNoHashHasher {
     pub seed: u64,
 
@@ -178,6 +180,7 @@ const SLOT_OCCUPIED: u8 = 1;
 const SLOT_TOMBSTONE: u8 = 2;
 
 /// Zero-heap fixed-capacity open-addressed `u64 -> u64` map using identity hashing (`IntHasher`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct IntMap64 {
     pub keys: [INT_TABLE_CAP]u64,
     pub vals: [INT_TABLE_CAP]u64,
@@ -292,6 +295,7 @@ pub struct IntMap64 {
 }
 
 /// Zero-heap fixed-capacity open-addressed `u64` set using identity hashing (`IntHasher`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct IntSet64 {
     pub keys: [INT_TABLE_CAP]u64,
     pub states: [INT_TABLE_CAP]u8,

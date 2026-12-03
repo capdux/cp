@@ -1,3 +1,4 @@
+// Source: crates.io/jsonrpc-core, crates.io/jsonrpsee (https://github.com/paritytech/jsonrpc)
 // @cap/json-rpc — Zero-heap JSON-RPC 2.0 protocol encoder & envelope validator
 // MIT License (clean-room CP implementation)
 

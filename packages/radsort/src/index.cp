@@ -1,3 +1,4 @@
+// Source: crates.io/radsort (https://github.com/JakubValtar/radsort)
 // @cap/radix-sort — Zero-allocation O(N) 8-bit LSD radix sort for u32/i32/u64/i64/f64
 // Clean-room MIT implementation inspired by Rust `radsort` and `voracious_radix_sort`.
 

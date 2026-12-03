@@ -1,3 +1,4 @@
+// Source: crates.io/socket2 (https://github.com/rust-lang/socket2)
 // Origin: Pure-CP Stdlib (Zero-Alloc P2C + Peak-EWMA Adaptive Load Balancer & Outlier Ejection Engine) | Created: 2026-11-22
 // Pure CP zero-heap-allocation Linkerd/Envoy-grade Power-of-Two-Choices (P2C) + Peak-EWMA
 // adaptive load balancer with passive outlier ejection, half-open recovery probing,
@@ -56,6 +57,7 @@ fn computeEffectiveLoad(slot: BackendSlot, inflight_penalty_us: f32): f32 {
 // ============================================================================
 
 /// Passive health-check state of a backend node.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum BackendHealthState {
     healthy,
     ejected,
@@ -63,6 +65,7 @@ pub enum BackendHealthState {
 }
 
 /// Configuration for Peak-EWMA latency smoothing and passive outlier ejection.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct P2cBalancerConfig {
     ewma_alpha_f32: f32 = 0.25;
     max_consecutive_errors: u32 = 3;
@@ -89,6 +92,7 @@ pub struct P2cBalancerConfig {
 }
 
 /// Fixed-size inline backend node state & Peak-EWMA telemetry slot.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct BackendSlot {
     id_buf: [48]u8 = [0; 48];
     id_len: usize = 0;
@@ -111,6 +115,7 @@ pub struct BackendSlot {
 }
 
 /// Backend selection verdict returned by `P2cLoadBalancer.pick_backend`.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct P2cPickDecision {
     found: bool = false;
     slot_idx: usize = 0;
@@ -126,6 +131,7 @@ pub struct P2cPickDecision {
 }
 
 /// Aggregate pool health and routing telemetry snapshot.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct P2cBalancerStats {
     active_count: usize = 0;
     healthy_count: usize = 0;

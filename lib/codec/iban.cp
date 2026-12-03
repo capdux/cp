@@ -7,6 +7,7 @@ pub const IBAN_MIN_LEN: usize = 15;
 pub const IBAN_MAX_LEN: usize = 34;
 
 /// Parsed and validated IBAN components (zero-allocation fixed storage).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct IbanInfo {
     country: [2]u8;
     check_digits: [2]u8;

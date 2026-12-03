@@ -1,3 +1,4 @@
+// Source: crates.io/siphasher (https://github.com/jedisct1/rust-siphash)
 // @cap/siphash — Zero-allocation SipHash-2-4 & SipHash-1-3 keyed streaming hashers for CP
 // Clean-room MIT implementation inspired by Rust `siphasher` and Aumasson-Bernstein SipHash spec.
 // Accelerated with 2-lane `@Vector(2, u64)` ARX SIMD rounds, `@memcpy` tail buffering,
@@ -71,6 +72,7 @@ fn loadLe64(buf: []const u8, offset: usize) -> u64 {
 // 1. SipHash-2-4 Streaming Hasher
 // ---------------------------------------------------------------------------
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SipHasher24 {
     pub v0: u64,
     pub v1: u64,
@@ -178,6 +180,7 @@ pub fn siphash24(k0: u64, k1: u64, data: string) -> u64 {
 // 2. SipHash-1-3 Streaming Hasher (Rust `std::collections::HashMap` default)
 // ---------------------------------------------------------------------------
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SipHasher13 {
     pub v0: u64,
     pub v1: u64,

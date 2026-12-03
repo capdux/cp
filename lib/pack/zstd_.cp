@@ -20,6 +20,7 @@ pub const ZSTD_MAGIC: u32 = 0xFD2FB528;
 pub const ZSTD_SKIPPABLE_MAGIC_BASE: u32 = 0x184D2A50;
 pub const ZSTD_MAX_BLOCK_SIZE: usize = 131072; // 128 KB
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ZstdFrameInfo {
     pub frame_content_size: u64?,
     pub window_size: u64,

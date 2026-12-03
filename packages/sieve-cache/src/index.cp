@@ -1,3 +1,4 @@
+// Source: crates.io/sieve-cache (https://github.com/jedisct1/rust-sieve-cache)
 // @cap/sieve-cache — Zero-allocation NSDI'24 SIEVE cache eviction engine for CP
 // Clean-room MIT implementation inspired by the NSDI'24 SIEVE paper and Rust `sieve-cache`.
 
@@ -49,6 +50,7 @@ fn hashSlot(key: u64) -> usize {
     return ((h >> 32) as usize) & HASH_MASK;
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SieveCache {
     nodes: [128]SieveNode,
     buckets: [256]u16,

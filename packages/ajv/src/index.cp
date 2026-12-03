@@ -1,3 +1,4 @@
+// Source: crates.io/schemars (https://github.com/GREsau/schemars)
 // @cap/ajv-schema — Zero-heap JSON Schema Draft-07 / 2020-12 validation engine (ajv v8 parity)
 // Clean-room MIT CP implementation of npm `ajv` (200M+/wk).
 // Reuses:
@@ -601,6 +602,7 @@ fn ajvJoinPath(base: string, seg: string, out: []u8): usize {
     return pos;
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct AjvError {
     pub instance_path: [64]u8,
     pub instance_path_len: usize,
@@ -627,6 +629,7 @@ pub struct AjvError {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct AjvResult {
     pub valid: bool,
     pub error_count: usize,
@@ -997,6 +1000,7 @@ fn ajvValidateNode(schema: string, data: string, path: string, depth: usize, res
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct AjvSchema {
     pub source: string,
     pub ok: bool,

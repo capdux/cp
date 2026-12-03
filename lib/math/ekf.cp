@@ -1,3 +1,4 @@
+// Source: crates.io/num (https://github.com/rust-num/num)
 // Origin: Pure-CP Stdlib (Zero-Alloc Nonlinear State Estimation: Numerical Jacobians, Joseph-Form EKF & Merwe-Scaled UKF) | Created: 2026-11-22
 
 /// Nonlinear state transition callback: writes `f(x, u, dt)` into `x_next_out[0..x.len]`.
@@ -26,6 +27,7 @@ pub struct EkfWorkspace {
 }
 
 /// Merwe-scaled Unscented Transform parameters (`alpha`, `beta`, `kappa`).
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct UkfParams {
     alpha: f64,
     beta: f64,

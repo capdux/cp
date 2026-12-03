@@ -15,6 +15,7 @@ pub err ThreadLockError {
 /// Zero-allocation debug/runtime thread ownership assertion lock (aligned with Bun `safety/ThreadLock.cp`).
 /// Ensures a non-thread-safe resource is accessed exclusively by one owning thread at a time
 /// without OS mutex overhead or heap allocation.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ThreadLock {
     owning_thread: u64 = THREAD_LOCK_INVALID_ID,
     enabled: bool = true,

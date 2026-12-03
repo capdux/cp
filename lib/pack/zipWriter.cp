@@ -23,12 +23,14 @@ pub const ZIP_EXT_ATTR_DIR: u32 = 0x41ED0010;
 pub const ZIP_EXT_ATTR_FILE: u32 = 0x81A40000;
 
 /// PKZIP 条目压缩算法枚举
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum ZipCompressionMethod: u16 {
     Stored = 0,
     Deflate = 8,
 }
 
 /// 待写入 ZIP 归档的条目配置描述符
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ZipWriteEntry {
     name: []const u8 = "",
     data: []const u8 = "",

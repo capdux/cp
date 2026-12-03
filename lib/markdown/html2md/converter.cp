@@ -55,6 +55,7 @@ import {
     renderTableHtmlFallback,
 } from "./html_fallback.cp";
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Html2MdOptions {
     /// Maximum DOM traversal depth (root = 0). Deeper nodes are omitted.
     pub max_depth: usize = 1000,

@@ -1,3 +1,4 @@
+// Source: crates.io/socket2 (https://github.com/rust-lang/socket2)
 // Origin: Pure-CP Stdlib (Zero-Alloc RFC 3977 NNTP Wire Protocol Codec) | Created: 2026-11-22
 
 // Standard NNTP TCP Ports & Protocol Limits (RFC 3977 / RFC 8143)
@@ -176,6 +177,7 @@ fn writeBytes(out: []u8, pos: usize, src: []const u8): usize? {
 }
 
 /// RFC 3977 §3.2 single status response line (`DDD [text]`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct NntpResponse {
     code: u16,
     text: []const u8,
@@ -232,6 +234,7 @@ pub fn parseNntpResponse(line: []const u8): NntpResponse? {
 }
 
 /// RFC 3977 §6.1.1 `GROUP` 211 response payload (`number low high group`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct NntpGroupInfo {
     count: u64,
     low: u64,
@@ -263,6 +266,7 @@ pub fn parseNntpGroup(resp_text: []const u8): NntpGroupInfo? {
 }
 
 /// RFC 3977 §6.2 `ARTICLE` / `HEAD` / `BODY` / `STAT` response payload (`n <message-id>`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct NntpArticleStat {
     number: u64,
     message_id: []const u8,
@@ -286,6 +290,7 @@ pub fn parseNntpArticleStat(resp_text: []const u8): NntpArticleStat? {
 }
 
 /// RFC 3977 §8.3.2 TAB-delimited 8-field `OVER` / `XOVER` overview record.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct NntpOverview {
     article_num: u64,
     subject: []const u8,
@@ -354,6 +359,7 @@ pub fn parseNntpOverview(line: []const u8): NntpOverview? {
 /// Zero-copy iterator over RFC 3977 §3.1.1 CRLF-delimited multi-line data blocks.
 /// Stops at the terminating `.\r\n` line and performs zero-copy dot-unstuffing
 /// on lines beginning with `..`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct NntpMultiLineIter {
     data: []const u8,
     pos: usize,

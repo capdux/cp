@@ -6,6 +6,7 @@ const std = @import("std");
 
 pub const MAX_CHUNK_TRAILERS: usize = 16;
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum ChunkedDecoderState: u8 {
     ChunkSize = 0,
     ChunkExt = 1,
@@ -21,11 +22,13 @@ pub enum ChunkedDecoderState: u8 {
     Error = 11,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ChunkTrailer {
     pub name: []const u8 = "",
     pub value: []const u8 = "",
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ChunkTrailerSpan {
     pub name_off: usize = 0,
     pub name_len: usize = 0,
@@ -33,6 +36,7 @@ pub struct ChunkTrailerSpan {
     pub val_len: usize = 0,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ChunkedDecodeResult {
     pub bytes_written: usize = 0,
     pub bytes_consumed: usize = 0,

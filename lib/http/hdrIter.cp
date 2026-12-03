@@ -4,6 +4,7 @@
 
 const std = @import("std");
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct HeaderValueIterator {
     pub raw: []const u8 = "";
     pub pos: usize = 0;

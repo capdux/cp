@@ -27,11 +27,13 @@ pub fn kafkaCrc32c(data: []const u8): u32 {
     return ~crc;
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RecordHeader {
     key: []const u8,
     value: ([]const u8)?,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Record {
     attributes: i8,
     timestamp_delta: i64,

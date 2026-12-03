@@ -1,3 +1,4 @@
+// Source: crates.io/socket2 (https://github.com/rust-lang/socket2)
 // Reference-hardened against smoltcp-rs/smoltcp (0BSD) & RFC 2131/4271
 // Origin: Pure-CP Stdlib (Zero-Alloc RFC 2131/2132 DHCPv4 Wire Codec) | Created: 2026-11-22
 // Pure CP zero-heap-allocation RFC 2131 / RFC 2132 DHCPv4 wire protocol codec:
@@ -52,6 +53,7 @@ pub const OPT_CLIENT_ID: u8 = 61;
 pub const OPT_END: u8 = 255;
 
 /// RFC 2132 Option 53 DHCP Message Types.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum DhcpMsgType: u8 {
     discover = 1,
     offer = 2,
@@ -65,6 +67,7 @@ pub enum DhcpMsgType: u8 {
 }
 
 /// Decoded fixed BOOTP/DHCPv4 header fields.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct DhcpHeader {
     op: u8 = DHCP_OP_REQUEST,
     htype: u8 = 1,
@@ -98,6 +101,7 @@ pub struct DhcpHeader {
 }
 
 /// Zero-copy decoded RFC 2132 DHCP Option TLV.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct DhcpOption {
     code: u8 = 0,
     value: []const u8 = "",
@@ -105,6 +109,7 @@ pub struct DhcpOption {
 
 /// Zero-allocation iterator over RFC 2132 DHCP options.
 /// Automatically skips `OPT_PAD (0)`, stops cleanly at `OPT_END (255)`, and flags truncated options.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct DhcpOptIter {
     data: []const u8 = "",
     pos: usize = 0,
@@ -171,6 +176,7 @@ pub struct DhcpOptIter {
 }
 
 /// Zero-copy decoded DHCPv4 packet.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct DhcpPacket {
     header: DhcpHeader = DhcpHeader {},
     sname: []const u8 = "",

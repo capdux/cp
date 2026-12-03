@@ -1,14 +1,17 @@
+// Source: crates.io/num (https://github.com/rust-num/num)
 // Origin: Pure-CP Stdlib (Zero-Alloc Exponential Smoothing: SES, Holt Linear/Damped & Holt-Winters Seasonal) | Created: 2026-11-22
 
 const SAFE_EPS: f64 = 1.0e-15;
 
 /// Seasonal decomposition model for Holt-Winters triple exponential smoothing.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum SeasonalityKind {
     Additive,
     Multiplicative,
 }
 
 /// Result summary returned by `sesForecast`.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct SesResult {
     level: f64,
     sse: f64,
@@ -16,6 +19,7 @@ pub struct SesResult {
 }
 
 /// Hyperparameters for Holt double exponential smoothing (with optional damping `phi ∈ (0, 1]`).
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct HoltConfig {
     alpha: f64,
     beta: f64,
@@ -31,6 +35,7 @@ pub struct HoltConfig {
 }
 
 /// Result summary returned by `holtForecast`.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct HoltResult {
     level: f64,
     trend: f64,
@@ -39,6 +44,7 @@ pub struct HoltResult {
 }
 
 /// Hyperparameters for Holt-Winters triple exponential smoothing.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct HoltWintersConfig {
     alpha: f64,
     beta: f64,
@@ -49,6 +55,7 @@ pub struct HoltWintersConfig {
 }
 
 /// Result summary returned by `holtWintersForecast`.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct HoltWintersResult {
     level: f64,
     trend: f64,
@@ -57,6 +64,7 @@ pub struct HoltWintersResult {
 }
 
 /// Forecast accuracy metrics (`mape` and `smape` reported in percentage `[0, +inf)`).
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct ForecastMetrics {
     mae: f64,
     rmse: f64,

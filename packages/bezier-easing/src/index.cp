@@ -1,3 +1,4 @@
+// Source: crates.io/kurbo, crates.io/lyon_geom (https://github.com/linebender/kurbo)
 // @cap/bezier-curve — Zero-allocation quadratic & cubic Bezier curve and CSS easing library
 // MIT License
 
@@ -45,6 +46,7 @@ fn distPt2(a: Pt2, b: Pt2): f64 {
     return sqrtF64(dx * dx + dy * dy);
 }
 
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct Pt2 {
     pub x: f64,
     pub y: f64,
@@ -54,6 +56,7 @@ pub struct Pt2 {
     }
 }
 
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct QuadBezier {
     pub p0: Pt2,
     pub p1: Pt2,
@@ -101,6 +104,7 @@ pub struct QuadBezier {
     }
 }
 
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct CubicBezier {
     pub p0: Pt2,
     pub p1: Pt2,
@@ -155,6 +159,7 @@ pub struct CubicBezier {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct CubicSplit {
     pub left: CubicBezier,
     pub right: CubicBezier,

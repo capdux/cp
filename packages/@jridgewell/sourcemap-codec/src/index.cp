@@ -1,6 +1,8 @@
+// Source: crates.io/vlq (https://github.com/fitzgen/vlq)
 // @cap/vlq — Zero-heap Source Map v3 Base64 VLQ signed integer codec
 // MIT License (clean-room CP implementation)
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct DecodeResult {
     pub value: i64,
     pub consumed: usize,

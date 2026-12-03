@@ -1,3 +1,4 @@
+// Source: crates.io/signal-hook (https://github.com/vorner/signal-hook)
 // Origin: Pure-CP Stdlib (Zero-Alloc SCSI SPC-5 / SBC-4 CDB, INQUIRY, CAPACITY & Sense Codec) | Created: 2026-11-22
 
 // Common SCSI Opcodes (SPC-5 / SBC-4)
@@ -87,6 +88,7 @@ pub fn cdbLengthForOpcode(opcode: u8): u8? {
 }
 
 /// Parsed 36-byte Standard SCSI INQUIRY response data.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ScsiInquiryData {
     peripheral_qualifier: u8,
     device_type: u8,
@@ -147,6 +149,7 @@ pub fn parseInquiry(data: []const u8): ScsiInquiryData? {
 }
 
 /// Parsed SCSI READ CAPACITY(10) / READ CAPACITY(16) geometry.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ScsiCapacity {
     last_lba: u64,
     block_size: u32,
@@ -183,6 +186,7 @@ pub fn parseReadCapacity16(data: []const u8): ScsiCapacity? {
 }
 
 /// Parsed SCSI Fixed (`0x70`/`0x71`) or Descriptor (`0x72`/`0x73`) Sense Data.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ScsiSense {
     response_code: u8,
     is_descriptor: bool,

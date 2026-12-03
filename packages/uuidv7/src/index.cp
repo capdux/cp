@@ -1,3 +1,4 @@
+// Source: crates.io/uuid7, crates.io/uuid (https://github.com/LiosK/uuid7-rs)
 // @cap/uuid-v7 — Zero-allocation RFC 9562 UUIDv7 Engine
 // Clean-room MIT implementation in pure CP.
 // Accelerated with 16-lane @Vector(16, u8) SIMD hex format/parse/compare, comptime 256-entry hex LUT, @memcpy, and undefined stack buffers.
@@ -29,6 +30,7 @@ fn uuid7BuildHexDecLut() -> [256]u8 {
 
 const UUID7_HEX_DEC_LUT: [256]u8 = uuid7BuildHexDecLut();
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct UuidV7 {
     pub bytes: [16]u8,
 }

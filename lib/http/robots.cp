@@ -310,6 +310,7 @@ pub fn crawlDelaySec(robots_txt: []const u8, user_agent: []const u8): u64? {
 }
 
 /// 零堆分配 `Sitemap:` URL 迭代器
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SitemapIter {
     src: []const u8,
     pos: usize = 0,

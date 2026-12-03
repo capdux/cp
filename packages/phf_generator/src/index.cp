@@ -1,3 +1,4 @@
+// Source: crates.io/phf_generator (https://github.com/rust-phf/rust-phf)
 // @cap/phf-hash — Zero-allocation CHD Displace-Hash-Compress perfect hash table
 // Inspired by Rust `phf_generator` / `phf_shared`
 // MIT License
@@ -36,12 +37,14 @@ fn mix64(z_in: u64): u64 {
     return z ^ (z >> 31);
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct PhfHashes {
     pub g: u32,
     pub f1: u32,
     pub f2: u32,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct PhfBuildResult {
     pub ok: bool,
     pub seed: u64,

@@ -27,6 +27,7 @@ pub const AEAD_ANTI_REPLAY_WINDOW_BITS: u64 = 128;
 pub const AEAD_DEFAULT_REKEY_LIMIT: u64 = 8_388_608;
 
 /// Verdict returned by `AntiReplayWindow128.checkOnly` / `checkAndMark`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum AntiReplayVerdict {
     accepted,
     duplicate_replay,
@@ -34,6 +35,7 @@ pub enum AntiReplayVerdict {
 }
 
 /// Nonce ticket issued by `AeadNonceSender.nextNonce`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct AeadNonceTicket {
     seq: u64 = 0,
     key_epoch: u64 = 0,
@@ -41,6 +43,7 @@ pub struct AeadNonceTicket {
 }
 
 /// Telemetry snapshot for `AeadNonceSender`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct AeadNonceSenderStats {
     key_epoch: u64 = 0,
     next_seq: u64 = 0,
@@ -55,6 +58,7 @@ pub struct AeadNonceSenderStats {
 }
 
 /// Telemetry snapshot for `AntiReplayWindow128`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct AntiReplayStats {
     key_epoch: u64 = 0,
     has_received: bool = false,
@@ -94,6 +98,7 @@ pub fn deriveAeadNonce(base_iv: [AEAD_NONCE_LEN]u8, seq: u64): [AEAD_NONCE_LEN]u
 // ============================================================================
 
 /// Monotonic AEAD nonce generator with hard `rekey_limit` enforcement and key-epoch tracking.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct AeadNonceSender {
     base_iv: [AEAD_NONCE_LEN]u8 = [0; AEAD_NONCE_LEN],
     key_epoch: u64 = 0,
@@ -211,6 +216,7 @@ pub struct AeadNonceSender {
 // ============================================================================
 
 /// Zero-heap-allocation 128-bit sliding anti-replay bitmap (O(1) duplicate & stale detection).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct AntiReplayWindow128 {
     key_epoch: u64 = 0,
     has_received: bool = false,
@@ -328,6 +334,7 @@ pub struct AntiReplayWindow128 {
 }
 
 /// Combined AEAD receiver pairing `base_iv` nonce derivation with a 128-bit `AntiReplayWindow128`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct AeadNonceReceiver {
     base_iv: [AEAD_NONCE_LEN]u8 = [0; AEAD_NONCE_LEN],
     window: AntiReplayWindow128 = AntiReplayWindow128{},

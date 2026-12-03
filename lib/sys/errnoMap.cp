@@ -1,6 +1,7 @@
 // Source: Absorbed from /data/dev/bun/src/sys/coreutils_error_map.cp | Synced: 2026-11-21T13:31:37Z
 
 /// 目标操作系统枚举
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum ErrnoOs: u8 {
     linux = 0,
     darwin = 1,

@@ -48,6 +48,7 @@ fn mulFnv128(h: u128): u128 {
 }
 
 /// Streaming 32-bit FNV-1a hasher.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Fnv1a32 {
     state: u32;
 
@@ -73,6 +74,7 @@ pub struct Fnv1a32 {
 }
 
 /// Streaming 64-bit FNV-1a hasher.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Fnv1a64 {
     state: u64;
 
@@ -98,6 +100,7 @@ pub struct Fnv1a64 {
 }
 
 /// Streaming 128-bit FNV-1a hasher.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Fnv1a128 {
     state: u128;
 
@@ -123,6 +126,7 @@ pub struct Fnv1a128 {
 }
 
 /// Streaming 32-bit FNV-1 hasher (multiply then XOR).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Fnv1_32 {
     state: u32;
 
@@ -148,6 +152,7 @@ pub struct Fnv1_32 {
 }
 
 /// Streaming 64-bit FNV-1 hasher (multiply then XOR).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Fnv1_64 {
     state: u64;
 
@@ -173,6 +178,7 @@ pub struct Fnv1_64 {
 }
 
 /// Streaming 128-bit FNV-1 hasher (multiply then XOR).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Fnv1_128 {
     state: u128;
 

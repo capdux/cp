@@ -1,3 +1,4 @@
+// Source: crates.io/strsim (https://github.com/rapidfuzz/strsim-rs)
 // @cap/strsim — Zero-heap string similarity & edit-distance metrics modeled on Rust's `strsim` crate.
 // Clean-room MIT implementation (Hamming, Levenshtein, OSA Damerau-Levenshtein,
 // Normalized Levenshtein, Jaro, Jaro-Winkler, and Sorensen-Dice bigram similarity).

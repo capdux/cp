@@ -1,3 +1,4 @@
+// Source: crates.io/brotli (https://github.com/dropbox/rust-brotli)
 // Origin: Pure-CP Stdlib (Zero-Alloc Unix ar Static Library & .deb Archive Parser) | Created: 2026-11-22
 
 /// Unix `ar` 归档全局魔数与头部常量
@@ -6,6 +7,7 @@ pub const AR_HEADER_SIZE: usize = 60;
 pub const AR_END_MAGIC: []const u8 = "`\n";
 
 /// `ar` 归档成员类型枚举
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum ArMemberKind: u8 {
     normal = 0,
     gnu_symtab = 1,
@@ -15,6 +17,7 @@ pub enum ArMemberKind: u8 {
 }
 
 /// 零拷贝 `ar` 归档成员视图
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ArMember {
     /// 原始 16 字节头名称切片（已去尾部空格）
     raw_name: []const u8,
@@ -124,6 +127,7 @@ pub fn isAr(data: []const u8): bool {
 }
 
 /// 零堆分配 Unix `ar` / `.a` / `.deb` 成员流式迭代器（支持 GNU `"//"` 与 BSD `"#1/<len>"` 长文件名）
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ArIter {
     data: []const u8,
     pos: usize = 8,

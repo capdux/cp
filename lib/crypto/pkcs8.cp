@@ -14,6 +14,7 @@ pub const OID_PBES2: [9]u8 = [0x2A, 0x86, 0x48, 0x86, 0xF7, 0x0D, 0x01, 0x05, 0x
 pub const OID_PBKDF2: [9]u8 = [0x2A, 0x86, 0x48, 0x86, 0xF7, 0x0D, 0x01, 0x05, 0x0C];
 
 /// 已识别的公钥/私钥算法类型
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum KeyAlgorithm: u8 {
     rsa = 0,
     ec_p256 = 1,
@@ -28,6 +29,7 @@ pub enum KeyAlgorithm: u8 {
 }
 
 /// RFC 5958 PKCS#8 `PrivateKeyInfo` / `OneAsymmetricKey` 零拷贝视图
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct PrivateKeyInfo {
     version: u8,
     alg_oid: []const u8,
@@ -57,6 +59,7 @@ pub struct PrivateKeyInfo {
 }
 
 /// RFC 5958 PKCS#8 `EncryptedPrivateKeyInfo` 零拷贝视图
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct EncryptedPrivateKeyInfo {
     enc_alg_oid: []const u8,
     enc_params_der: []const u8,
@@ -69,6 +72,7 @@ pub struct EncryptedPrivateKeyInfo {
 }
 
 /// RFC 5280 `SubjectPublicKeyInfo` 零拷贝视图
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SubjectPublicKeyInfo {
     alg_oid: []const u8,
     alg_params_der: []const u8,

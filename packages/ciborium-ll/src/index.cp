@@ -1,6 +1,7 @@
 // @cap/ciborium-ll — Zero-heap RFC 8949 low-level streaming CBOR primitives
 // Ported from crates.io:ciborium-ll (https://github.com/enarx/ciborium)
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum CborHeaderKind {
     Positive,
     Negative,
@@ -17,6 +18,7 @@ pub enum CborHeaderKind {
     Invalid,
 }
 
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct CborHeader {
     kind: CborHeaderKind,
     u64_val: u64,
@@ -132,6 +134,7 @@ fn cblWriteHead(buf: []u8, pos: usize, major: u8, val: u64): usize {
 }
 
 /// Low-level streaming CBOR cursor decoder (RFC 8949).
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct CborDecoder {
     data: []const u8,
     pos: usize,

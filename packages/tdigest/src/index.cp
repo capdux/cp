@@ -1,9 +1,11 @@
+// Source: crates.io/tdigest (https://github.com/MnO2/t-digest)
 // @cap/tdigest — Zero-allocation Merging T-Digest streaming quantile estimator for CP
 // Clean-room MIT implementation inspired by Ted Dunning's T-Digest paper and Rust `tdigest`.
 
 pub const MAX_CENTROIDS: usize = 128;
 const TARGET_AFTER_COMPRESS: usize = 96;
 
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct Centroid {
     pub mean: f64,
     pub weight: f64,

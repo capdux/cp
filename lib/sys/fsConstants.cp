@@ -48,6 +48,7 @@ pub const S_IXOTH: u32 = 0o0001;
 pub const FS_PERM_MASK: u32 = 0o7777;
 
 /// Strongly-typed `fs.copyFile` flag bitset (mirrors Bun `node_fs_constant.Copyfile`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct CopyfileFlags {
     bits: u32 = 0,
 

@@ -7,6 +7,7 @@ import { HeaderEntry, Headers } from "./headers";
 
 pub const MAX_BUILDER_HEADERS: usize = 64;
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct HeaderSpan {
     pub name_off: u32 = 0;
     pub name_len: u32 = 0;

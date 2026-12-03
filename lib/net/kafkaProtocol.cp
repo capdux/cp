@@ -10,6 +10,7 @@ import {
     simdKafkaCopyBytes,
 } from "./kafkaWire.cp";
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum ApiKey: i16 {
     Produce = 0,
     Fetch = 1,
@@ -31,6 +32,7 @@ pub enum ApiKey: i16 {
     SaslAuthenticate = 36,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RequestHeader {
     api_key: i16,
     api_version: i16,
@@ -66,6 +68,7 @@ pub struct RequestHeader {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ResponseHeader {
     correlation_id: i32,
     header_version: u8,
@@ -89,12 +92,14 @@ pub struct ResponseHeader {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ApiVersionRange {
     api_key: i16,
     min_version: i16,
     max_version: i16,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ApiVersionsReq {
     client_software_name: ([]const u8)?,
     client_software_version: ([]const u8)?,
@@ -304,6 +309,7 @@ pub struct MetadataReq {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BrokerMeta {
     node_id: i32,
     host: []const u8,
@@ -311,6 +317,7 @@ pub struct BrokerMeta {
     rack: ([]const u8)?,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct PartitionMeta {
     error_code: i16,
     partition_index: i32,
@@ -319,6 +326,7 @@ pub struct PartitionMeta {
     isr_nodes: []const i32,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct TopicMeta {
     error_code: i16,
     name: ([]const u8)?,

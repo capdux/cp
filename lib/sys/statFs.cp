@@ -35,6 +35,7 @@ pub fn statFsTypeName(fstype: i64): []const u8 {
 }
 
 /// 32-bit compact `StatFS` snapshot (mirrors Bun `StatFSSmall`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct StatFsSmall {
     fstype: i32 = 0,
     bsize: i32 = 0,
@@ -47,6 +48,7 @@ pub struct StatFsSmall {
 
 /// 64-bit `StatFS` snapshot (mirrors Bun `StatFSBig` / Node `BigIntStatsFs`).
 /// Common cross-platform fields shared between Linux and macOS.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct StatFsBig {
     /// Filesystem type magic (`f_type`).
     fstype: i64 = 0,

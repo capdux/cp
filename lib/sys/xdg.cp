@@ -3,6 +3,7 @@
 pub const DEFAULT_CONFIG_DIRS: []const u8 = "/etc/xdg";
 pub const DEFAULT_DATA_DIRS: []const u8 = "/usr/local/share:/usr/share";
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct XdgEnv {
     home: ([]const u8)?;
     config_home: ([]const u8)?;
@@ -203,6 +204,7 @@ fn hasAnyAbsDir(list: []const u8): bool {
     return false;
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct XdgDirIter {
     src: []const u8;
     pos: usize;

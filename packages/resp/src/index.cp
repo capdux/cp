@@ -1,3 +1,4 @@
+// Source: crates.io/resp (https://github.com/cp-lang/cp)
 // @cap/resp — Zero-heap Redis RESP2 streaming protocol codec
 // MIT License (clean-room CP implementation)
 
@@ -10,6 +11,7 @@ pub const RESP_BULK_STRING: u8 = 5;
 pub const RESP_NULL: u8 = 6;
 pub const RESP_ARRAY: u8 = 7;
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RespFrame {
     pub kind: u8,
     pub data_start: usize,

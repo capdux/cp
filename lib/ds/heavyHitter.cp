@@ -62,6 +62,7 @@ fn cmsColumnForRow(h1: u64, h2: u64, row: usize, width: usize): usize {
 /// Single tracked heavy-hitter slot in `HeavyHitterTracker`.
 /// Mathematical invariant: `est_count - error_bound <= true_freq <= est_count`,
 /// and `error_bound <= floor(total_weight / capacity)`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct HeavyHitterEntry {
     key_hash: u64 = 0;
     label: string = "";
@@ -73,6 +74,7 @@ pub struct HeavyHitterEntry {
 /// Zero-heap-allocation Metwally Space-Saving Heavy-Hitter Top-K tracker.
 /// Maintains up to `K = slots.len` monitored items in `O(K)` per observation with
 /// deterministic tie-breaking and rigorous frequency error bounds.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct HeavyHitterTracker {
     slots: []HeavyHitterEntry;
     used: usize = 0;
@@ -254,6 +256,7 @@ pub struct HeavyHitterTracker {
 // ============================================================================
 
 /// Dimension and hash-seed configuration for `ConservativeCms`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct CmsSketchConfig {
     depth: usize = 4;
     width: usize = 256;

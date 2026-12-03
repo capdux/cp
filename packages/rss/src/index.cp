@@ -1,3 +1,4 @@
+// Source: crates.io/rss (https://github.com/rust-syndication/rss)
 // @cap/rss — Zero-allocation RSS 2.0 XML Feed Generator & Tag Extractor
 // Clean-room MIT implementation in pure CP.
 
@@ -5,6 +6,7 @@ import { isSpace, trim } from "cap:ascii";
 import { startsWithBytes, endsWithBytes, findByteInBytes } from "cap:bin";
 import { writeStr } from "cap:fmt";
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RssChannel {
     pub title: []const u8,
     pub link: []const u8,
@@ -12,6 +14,7 @@ pub struct RssChannel {
     pub language: []const u8,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RssItem {
     pub title: []const u8,
     pub link: []const u8,

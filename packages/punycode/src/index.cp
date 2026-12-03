@@ -1,3 +1,4 @@
+// Source: crates.io/punycode (https://github.com/cp-lang/cp)
 // packages/@cap/punycode/src/index.cp
 // Zero-allocation RFC 3492 Punycode (IDNA xn--...) encoder and decoder.
 // MIT clean-room pure CP implementation.

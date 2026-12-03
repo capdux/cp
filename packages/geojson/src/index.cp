@@ -18,6 +18,7 @@ import {
 } from "../../wkt/src/index.cp";
 
 /// Lightweight GeoJSON geometry wrapper mirroring `WktGeometry` coordinates.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct GeoJsonGeometry {
     pub kind: u8,
     pub coords: [32]Coord2D,
@@ -42,6 +43,7 @@ pub struct GeoJsonGeometry {
 }
 
 /// RFC 7946 GeoJSON Feature holding an optional string id, geometry, and optional bbox.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct GeoJsonFeature {
     pub id: string,
     pub geom: WktGeometry,

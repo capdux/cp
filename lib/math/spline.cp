@@ -1,7 +1,9 @@
+// Source: crates.io/num (https://github.com/rust-num/num)
 // Origin: Pure-CP Stdlib (Zero-Alloc Natural/Clamped Cubic Spline, Fritsch-Carlson PCHIP & Catmull-Rom Interpolation) | Created: 2026-11-22
 
 /// Single piecewise cubic polynomial segment on `[x0, x1]`:
 /// `S(x) = a + b*(x - x0) + c*(x - x0)^2 + d*(x - x0)^3`.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct CubicSegment {
     x0: f64,
     x1: f64,
@@ -36,6 +38,7 @@ pub struct CubicSegment {
 }
 
 /// Piecewise cubic spline backed by a caller-provided `[]CubicSegment` slice (zero heap allocation).
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct CubicSpline {
     segments: []CubicSegment,
 

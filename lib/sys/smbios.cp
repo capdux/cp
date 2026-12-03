@@ -1,3 +1,4 @@
+// Source: crates.io/signal-hook (https://github.com/vorner/signal-hook)
 // Origin: Pure-CP Stdlib (Zero-Alloc DMTF SMBIOS 2.1 / 3.0+ Table Parser) | Created: 2026-11-22
 
 pub const SMBIOS2_ANCHOR: []const u8 = "_SM_";
@@ -62,6 +63,7 @@ pub fn smbiosChecksum(data: []const u8): u8 {
 }
 
 /// Parsed SMBIOS 2.1 (32-bit) Entry Point structure.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Smbios2EntryPoint {
     major: u8,
     minor: u8,
@@ -105,6 +107,7 @@ pub fn parseSmbios2Entry(data: []const u8): Smbios2EntryPoint? {
 }
 
 /// Parsed SMBIOS 3.0+ (64-bit) Entry Point structure.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Smbios3EntryPoint {
     major: u8,
     minor: u8,
@@ -139,6 +142,7 @@ pub fn parseSmbios3Entry(data: []const u8): Smbios3EntryPoint? {
 }
 
 /// Single parsed SMBIOS structure with zero-copy formatted and string-set slices.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SmbiosStruct {
     struct_type: u8,
     length: u8,
@@ -177,6 +181,7 @@ pub struct SmbiosStruct {
 
 /// Zero-copy iterator over an SMBIOS structure table (`formatted` + `\0\0`-terminated string-set).
 /// Stops cleanly after yielding Type 127 (End-of-Table) or reaching table end.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SmbiosTableIter {
     data: []const u8,
     offset: usize,
@@ -263,6 +268,7 @@ pub struct SmbiosTableIter {
 }
 
 /// Typed view for SMBIOS Type 0 (BIOS Information).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SmbiosBiosInfo {
     vendor: []const u8,
     version: []const u8,
@@ -283,6 +289,7 @@ pub fn parseBiosInfo(s: SmbiosStruct): SmbiosBiosInfo? {
 }
 
 /// Typed view for SMBIOS Type 1 (System Information).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SmbiosSystemInfo {
     manufacturer: []const u8,
     product_name: []const u8,
@@ -315,6 +322,7 @@ pub fn parseSystemInfo(s: SmbiosStruct): SmbiosSystemInfo? {
 }
 
 /// Typed view for SMBIOS Type 17 (Memory Device).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SmbiosMemoryDevice {
     size_mb: u32,
     speed_mts: u16,

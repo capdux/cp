@@ -32,6 +32,7 @@ pub const RATCHET_HKDF_MAX_OUTPUT_LEN: usize = 255 * 32;
 pub const RATCHET_MAX_SKIPPED_KEYS: usize = 32;
 
 /// Single derived message key & 96-bit AEAD nonce prefix for `step_index`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RatchetDerivedKey {
     step_index: u64 = 0;
     key: [RATCHET_KEY_LEN]u8 = [0; RATCHET_KEY_LEN];
@@ -39,6 +40,7 @@ pub struct RatchetDerivedKey {
 }
 
 /// Telemetry & state snapshot returned by `SymmetricKeyRatchet.stats()`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RatchetStats {
     current_step: u64 = 0;
     cached_skipped_keys: usize = 0;
@@ -197,6 +199,7 @@ fn ratchetHmacChainTag(chain_key: [RATCHET_KEY_LEN]u8, tag: u8): [RATCHET_KEY_LE
 
 /// Zero-heap-allocation Forward-Secret Symmetric Key Ratchet with inline 32-slot
 /// out-of-order skipped-key cache and one-time replay protection.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SymmetricKeyRatchet {
     chain_key: [RATCHET_KEY_LEN]u8 = [0; RATCHET_KEY_LEN];
     current_step: u64 = 0;

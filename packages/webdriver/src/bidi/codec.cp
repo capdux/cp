@@ -145,54 +145,63 @@ pub fn jsonAsExactInt(v: JsonValue): i64? {
     return n as i64;
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct StrResult {
     ok: bool = false,
     value: []const u8 = "",
     err: BidiError = .{},
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct OptStrResult {
     ok: bool = false,
     value: ([]const u8)? = null,
     err: BidiError = .{},
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BoolResult {
     ok: bool = false,
     value: bool = false,
     err: BidiError = .{},
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct OptBoolResult {
     ok: bool = false,
     value: bool? = null,
     err: BidiError = .{},
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct UintResult {
     ok: bool = false,
     value: u64 = 0,
     err: BidiError = .{},
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct OptUintResult {
     ok: bool = false,
     value: u64? = null,
     err: BidiError = .{},
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct IntResult {
     ok: bool = false,
     value: i64 = 0,
     err: BidiError = .{},
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct StrArrayResult {
     ok: bool = false,
     values: [][]const u8 = [],
     err: BidiError = .{},
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct OptStrArrayResult {
     ok: bool = false,
     has_value: bool = false,
@@ -347,11 +356,13 @@ pub fn optionalStringArray(allocator: std.mem.Allocator, obj: JsonValue, key: []
 }
 
 /// Validates a W3C WebDriver BiDi `network.BytesValue` (`{ type: "string" | "base64", value: string }`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BidiBytesValue {
     is_base64: bool = false,
     value: []const u8 = "",
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BytesValueResult {
     ok: bool = false,
     bytes: BidiBytesValue = .{},
@@ -395,12 +406,14 @@ pub fn encodeBytesValue(allocator: std.mem.Allocator, bv: BidiBytesValue): JsonV
 // Core BiDi message frame parsing & encoding
 // ---------------------------------------------------------------------------
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct CommandParseResult {
     ok: bool = false,
     command: BidiCommand = .{},
     err: BidiError = .{},
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct MessageParseResult {
     ok: bool = false,
     message: BidiMessage = .{},

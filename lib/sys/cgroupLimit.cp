@@ -1,3 +1,4 @@
+// Source: crates.io/signal-hook (https://github.com/vorner/signal-hook)
 // Origin: Pure-CP Stdlib (Zero-Alloc Linux cgroup v2 CPU/Memory Quota, PSI Pressure Parser & Budget Advisor) | Created: 2026-11-23
 // Pure CP zero-heap-allocation container resource-awareness and adaptive backpressure engine:
 //   - Linux cgroup v2 `cpu.max` parser (`parseCgroupCpuMax`) with millicore & host-clamped worker sizing
@@ -15,6 +16,7 @@
 pub const CGROUP_BPS_SCALE: u32 = 10_000;
 
 /// Parsed Linux cgroup v2 `cpu.max` quota descriptor.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct CgroupCpuQuota {
     is_unlimited: bool = true;
     quota_us: u64 = 0;
@@ -43,12 +45,14 @@ pub struct CgroupCpuQuota {
 }
 
 /// Parsed Linux cgroup v2 memory quota or current usage value.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct CgroupMemoryLimit {
     is_unlimited: bool = true;
     limit_bytes: u64 = 0;
 }
 
 /// Parsed PSI (`some` or `full`) stall averages in basis points (`0..=10000`) and cumulative microseconds.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct PsiMetrics {
     avg10_bps: u32 = 0;
     avg60_bps: u32 = 0;
@@ -57,6 +61,7 @@ pub struct PsiMetrics {
 }
 
 /// Combined `some` and `full` PSI snapshot parsed from `/proc/pressure/*`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct PsiSnapshot {
     has_some: bool = false;
     some: PsiMetrics = PsiMetrics{};
@@ -65,6 +70,7 @@ pub struct PsiSnapshot {
 }
 
 /// Four-tier container resource pressure classification.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum CgroupPressureLevel {
     nominal,
     elevated,
@@ -73,6 +79,7 @@ pub enum CgroupPressureLevel {
 }
 
 /// Deterministic concurrency and backpressure recommendation returned by `evaluateCgroupBudget`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct CgroupBudgetAdvice {
     pressure_level: CgroupPressureLevel = CgroupPressureLevel.nominal;
     memory_util_bps: u32 = 0;

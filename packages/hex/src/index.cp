@@ -1,3 +1,4 @@
+// Source: crates.io/hex (https://github.com/KokaKiwi/rust-hex)
 // @cap/hex — Zero-allocation hexadecimal encoder/decoder & canonical HexDump for CP
 // Clean-room MIT implementation inspired by Rust `hex`.
 // Accelerated with comptime 256-entry LUTs, 16-lane @Vector(16, u8) SIMD validation,

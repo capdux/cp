@@ -1,3 +1,4 @@
+// Source: crates.io/const-fnv1a-hash (https://github.com/jonasbb/const-fnv1a-hash)
 // @cap/fnv-hash — Zero-heap FNV-1 & FNV-1a (32-bit & 64-bit) streaming hash functions
 // Clean-room MIT implementation for CP (compatible with Rust fnv & npm @sindresorhus/fnv1a).
 

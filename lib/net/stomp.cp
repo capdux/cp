@@ -15,6 +15,7 @@ pub err StompError {
 }
 
 /// STOMP 1.2 client and server frame commands.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum StompCommand {
     Connect,
     Stomp,
@@ -81,6 +82,7 @@ pub enum StompCommand {
 }
 
 /// A single STOMP header key-value pair.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct StompHeader {
     name: []const u8,
     value: []const u8,

@@ -1,3 +1,4 @@
+// Source: crates.io/magnet-url (https://github.com/cp-lang/cp)
 // @cap/magnet-uri — Zero-heap BitTorrent Magnet URI (BEP-9 / BEP-53) parser & builder
 // Clean-room MIT implementation for CP (compatible with npm magnet-uri & Rust magnet-url).
 

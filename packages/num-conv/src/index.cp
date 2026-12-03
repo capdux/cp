@@ -1,11 +1,17 @@
 // @cap/num-conv — Zero-heap lossless, truncating, checked & saturating integer conversions
 // Matching crates.io #206 num-conv (753M+ downloads). Clean-room MIT in pure CP.
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct CheckedU8 { pub val: u8, pub ok: bool }
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct CheckedU16 { pub val: u16, pub ok: bool }
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct CheckedU32 { pub val: u32, pub ok: bool }
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct CheckedI8 { pub val: i8, pub ok: bool }
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct CheckedI16 { pub val: i16, pub ok: bool }
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct CheckedI32 { pub val: i32, pub ok: bool }
 
 // --- Lossless widening (extend) ---

@@ -44,6 +44,7 @@ import { BidiSession } from "./client_session.cp";
 // BidiNavigation — Navigation Lifecycle State Tracker
 // ============================================================================
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum BidiNavigationState {
     Pending,
     Started,
@@ -55,6 +56,7 @@ pub enum BidiNavigationState {
     Aborted,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BidiNavigation {
     navigation_id_buf: [128]u8 = undefined,
     navigation_id_len: usize = 0,
@@ -143,6 +145,7 @@ pub struct BidiNavigation {
 // BidiDialog — User Prompt Wrapper (alert / confirm / prompt / beforeunload)
 // ============================================================================
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BidiDialog {
     session: *BidiSession = undefined,
     context_id_buf: [128]u8 = undefined,
@@ -422,6 +425,7 @@ pub struct BidiRealm {
 // BidiBrowsingContext — Core Tab / Frame Control Surface
 // ============================================================================
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BidiBrowsingContext {
     session: *BidiSession = undefined,
     id_buf: [128]u8 = undefined,
@@ -765,6 +769,7 @@ pub struct BidiBrowsingContext {
 // BidiFrame — High-Level Frame Facade over BidiBrowsingContext
 // ============================================================================
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BidiFrame {
     context: *BidiBrowsingContext = undefined,
     name_buf: [128]u8 = undefined,

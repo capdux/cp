@@ -5,6 +5,7 @@
 // ============================================================================
 
 /// IEEE 802.3 标准多项式 (0xEDB88320) CRC-32 增量与单次校验器
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Crc32 {
     state: u32 = 0xFFFFFFFF,
 
@@ -45,6 +46,7 @@ pub struct Crc32 {
 }
 
 /// RFC 1950 Zlib 标准 Adler-32 (MOD_ADLER = 65521) 增量与单次校验器
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Adler32 {
     s1: u32 = 1,
     s2: u32 = 0,

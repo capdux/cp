@@ -21,6 +21,7 @@ pub err PngError {
 }
 
 /// Standard PNG color types (RFC 2083).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum ColorType: u8 {
     Grayscale = 0,
     Rgb = 2,

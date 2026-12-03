@@ -13,11 +13,13 @@ pub err MerkleError {
     OutOfMemory,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum ProofSide {
     Left,
     Right,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ProofStep {
     sibling_hash: [32]u8;
     sibling_side: ProofSide;

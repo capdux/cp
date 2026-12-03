@@ -1,3 +1,4 @@
+// Source: crates.io/isbn (https://github.com/cp-lang/cp)
 // packages/@cap/isbn/src/index.cp
 // Zero-allocation ISO 2108 ISBN-10 / ISBN-13 / ISSN / EAN-13 validator & converter.
 // MIT clean-room pure CP implementation.

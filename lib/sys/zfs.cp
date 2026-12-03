@@ -1,3 +1,4 @@
+// Source: crates.io/signal-hook (https://github.com/vorner/signal-hook)
 // Origin: Pure-CP Stdlib (Zero-Alloc OpenZFS On-Disk Format Parser) | Created: 2026-11-22
 
 pub const ZFS_UBERBLOCK_MAGIC: u64 = 0x00BAB10C;
@@ -66,6 +67,7 @@ fn readU64Endian(buf: []const u8, off: usize, is_big_endian: bool): u64 {
 }
 
 /// 256-bit OpenZFS checksum (`zio_cksum_t`: 4 x `u64`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ZfsChecksum {
     words: [4]u64,
 }
@@ -121,6 +123,7 @@ pub fn zfsFletcher4Be(data: []const u8): ZfsChecksum {
 }
 
 /// 16-byte OpenZFS Data Virtual Address (`dva_t`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ZfsDva {
     vdev: u32,
     asize_sectors: u32,
@@ -157,6 +160,7 @@ fn parseDva(buf: []const u8, off: usize, is_big_endian: bool): ZfsDva {
 }
 
 /// 128-byte OpenZFS Block Pointer (`blkptr_t`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ZfsBlkPtr {
     dvas: [3]ZfsDva,
     lsize_bytes: u32,
@@ -181,6 +185,7 @@ pub struct ZfsBlkPtr {
 }
 
 /// Parsed OpenZFS Uberblock (`uberblock_t`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ZfsUberblock {
     is_big_endian: bool,
     version: u64,

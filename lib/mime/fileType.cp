@@ -1,3 +1,4 @@
+// Source: crates.io/mime (https://github.com/hyperium/mime)
 // Origin: Pure-CP Stdlib (cap:web Zero-Heap Magic-Number File Type Detector) | Created: 2026-11-25
 // ============================================================================
 // Pure-CP zero-heap binary magic-number & text heuristic file-type detector.

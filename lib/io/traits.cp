@@ -16,6 +16,7 @@ export error IOError {
     AccessDenied,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum SeekOrigin {
     Start,
     Current,

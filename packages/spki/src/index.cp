@@ -1,3 +1,4 @@
+// Source: crates.io/spki (https://github.com/RustCrypto/formats)
 // @cap/spki — Pure CP zero-allocation RFC 5280 SubjectPublicKeyInfo & AlgorithmIdentifier
 // Clean-room MIT implementation with parity to RustCrypto `spki`.
 // Reuses:
@@ -134,6 +135,7 @@ fn spkiStrEqBytes(s: string, b: []const u8): bool {
     return true;
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct AlgorithmIdentifier {
     pub oid: ObjectIdentifier,
     pub has_params: bool,
@@ -204,6 +206,7 @@ pub struct AlgorithmIdentifier {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct AlgIdDecodeResult {
     pub ok: bool,
     pub alg: AlgorithmIdentifier,
@@ -211,6 +214,7 @@ pub struct AlgIdDecodeResult {
     pub err: i64,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SubjectPublicKeyInfo {
     pub algorithm: AlgorithmIdentifier,
     pub key_bytes: [160]u8,
@@ -334,6 +338,7 @@ pub struct SubjectPublicKeyInfo {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SpkiDecodeResult {
     pub ok: bool,
     pub spki: SubjectPublicKeyInfo,

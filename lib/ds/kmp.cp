@@ -1,6 +1,7 @@
 // Origin: Pure-CP Stdlib (Zero-Alloc Linear-Time KMP, Z-Algorithm & Sentinel-Free Manacher Palindrome Algorithms) | Created: 2026-11-22
 
 /// Span describing a palindromic substring `s[start .. start + len]`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct PalindromeSpan {
     start: usize;
     len: usize;

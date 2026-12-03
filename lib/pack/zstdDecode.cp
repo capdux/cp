@@ -1,3 +1,4 @@
+// Source: crates.io/brotli (https://github.com/dropbox/rust-brotli)
 // Origin: Pure-CP Stdlib (RFC 8878 Pure-CP Zstandard Decompression Engine: FSE, Huffman 1/4-Stream, Sequences & xxHash64) | Created: 2026-11-23
 // Reference-hardened against KillingSpark/zstd-rs (MIT)
 // 100% pure CP, zero C/FFI dependencies, RFC 8878 compliant Zstandard (zstd) decoder:
@@ -221,6 +222,7 @@ fn highestBitU32(val: u32): usize {
 // ============================================================================
 
 /// Decoded metadata for a single Zstandard standard or skippable frame.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ZstdFrameInfo {
     is_skippable: bool = false;
     skippable_payload_bytes: usize = 0;

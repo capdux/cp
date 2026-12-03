@@ -12,12 +12,14 @@ pub type WritableWriteFn = fn (chunk: []const u8, ctx: usize) bool;
 pub type WritableCloseFn = fn (ctx: usize) bool;
 pub type WritableAbortFn = fn (reason: []const u8, ctx: usize) void;
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum PendingAbortState {
     None,
     InitiatedErroring,
     AlreadyErroring,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct UnderlyingSink {
     write: WritableWriteFn? = null,
     close: WritableCloseFn? = null,

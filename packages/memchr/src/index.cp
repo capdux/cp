@@ -1,3 +1,4 @@
+// Source: crates.io/memchr (https://github.com/BurntSushi/memchr)
 // @cap/memchr — Pure CP zero-allocation 16-lane SIMD byte & substring search engine
 // Clean-room MIT implementation (Rust `memchr` v2 parity).
 // Uses 16-lane hardware SIMD (`@Vector(16, u8)`) with `@splat` + `@reduce(.Or, ...)` for 16x throughput.

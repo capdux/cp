@@ -1,3 +1,4 @@
+// Source: crates.io/signal-hook (https://github.com/vorner/signal-hook)
 // Origin: Pure-CP Stdlib (Zero-Alloc Process Tree, Subreaper Orphan Adoption & Shutdown Planner) | Created: 2026-11-23
 // Pure CP zero-heap-allocation Process Tree, Subreaper Orphan Re-parenting & Bottom-Up Shutdown Orchestrator:
 //   - Fixed 64-node process tree table tracking `(pid, ppid, pgid, state, exit_code, is_subreaper,
@@ -25,6 +26,7 @@ pub const PROC_TREE_NO_PID: u32 = 0;
 pub const PROC_TREE_DEFAULT_INIT_PID: u32 = 1;
 
 /// Lifecycle state of a process node in `ProcessTree`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum ProcNodeState {
     running,
     stopping,
@@ -33,6 +35,7 @@ pub enum ProcNodeState {
 }
 
 /// Operation status code returned by `ProcessTree` mutation methods.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum ProcTreeOpStatus {
     ok,
     invalid_pid,
@@ -46,6 +49,7 @@ pub enum ProcTreeOpStatus {
 }
 
 /// Single process node stored in the fixed-capacity process tree.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ProcNode {
     active: bool = false;
     pid: u32 = 0;
@@ -64,6 +68,7 @@ pub struct ProcNode {
 }
 
 /// Exit summary for a single reaped zombie child returned by `reapZombies`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ReapedProcInfo {
     pid: u32 = 0;
     ppid: u32 = 0;
@@ -72,6 +77,7 @@ pub struct ReapedProcInfo {
 }
 
 /// Outcome report returned by `ProcessTree.markExited`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ProcExitReport {
     status: ProcTreeOpStatus = ProcTreeOpStatus.ok;
     pid: u32 = 0;
@@ -81,6 +87,7 @@ pub struct ProcExitReport {
 }
 
 /// Zero-heap global telemetry snapshot for `ProcessTree`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ProcTreeStats {
     root_pid: u32 = 0;
     capacity: usize = PROC_TREE_MAX_NODES;

@@ -15,6 +15,7 @@ import {
     renderToHtmlWithOptions,
 } from "./engine.cp";
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct MdOptions {
     tables: bool = true;
     strikethrough: bool = true;

@@ -1,3 +1,4 @@
+// Source: crates.io/ppp (https://github.com/cp-lang/cp)
 // @cap/proxy-proto — Zero-heap HAProxy PROXY Protocol v1 & v2 codec
 // MIT License (clean-room CP implementation)
 
@@ -28,6 +29,7 @@ const V2_SIG: [12]u8 = [
     0x0D, 0x0A, 0x0D, 0x0A, 0x00, 0x0D, 0x0A, 0x51, 0x55, 0x49, 0x54, 0x0A,
 ];
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ProxyV1Header {
     pub proto: u8,
     pub src_ip: string,
@@ -37,6 +39,7 @@ pub struct ProxyV1Header {
     pub consumed: usize,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ProxyV2Header {
     pub is_proxy: bool,
     pub family: u8,

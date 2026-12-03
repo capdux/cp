@@ -142,6 +142,7 @@ fn readRand80(rng: *IdRng): u128 {
 }
 
 /// 128-bit Universally Unique Lexicographically Sortable Identifier (ULID).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Ulid {
     value: u128,
 
@@ -205,6 +206,7 @@ pub struct Ulid {
 }
 
 /// Monotonic ULID generator that increments the 80-bit random component within the same millisecond.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct MonotonicUlidGenerator {
     last_timestamp_ms: u64 = 0,
     last_rand80: u128 = 0,
@@ -259,6 +261,7 @@ fn decodeHexNibble(c: u8): u8 ! IdError {
 }
 
 /// RFC 9562 UUID v7 (48-bit Unix ms + version `0b0111` + 12-bit rand_a + variant `0b10` + 62-bit rand_b).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct UuidV7 {
     bytes: [16]u8,
 

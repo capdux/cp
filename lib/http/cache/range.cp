@@ -17,6 +17,7 @@ import {
 ///   - `start-end` (inclusive both ends): `has_start=true, has_end=true`
 ///   - `start-` (to EOF): `has_start=true, has_end=false`
 ///   - `-suffix` (last N bytes): `has_start=false, has_end=true` (`end` holds suffix length)
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ByteRangeSpec {
     pub has_start: bool,
     pub start: u64,
@@ -25,18 +26,21 @@ pub struct ByteRangeSpec {
 }
 
 /// Resolved concrete inclusive byte range `[first, last]` within a body of `total_len` bytes.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ResolvedByteRange {
     pub first: u64,
     pub last: u64,
     pub total_len: u64,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum RangeSynthesisStatus {
     Partial206,
     NotSatisfiable416,
     Full200,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RangeResponse {
     pub status: u16,
     pub kind: RangeSynthesisStatus,

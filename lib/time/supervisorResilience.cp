@@ -5,6 +5,7 @@
 import { SupervisorError } from "./supervisor.cp";
 
 /// Backoff delay calculation mode.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum BackoffKind: u8 {
     Fixed = 0,
     Linear = 1,
@@ -132,6 +133,7 @@ pub struct BackoffPolicy {
 
 /// Concurrency bulkhead limiter tracking active execution slots, optional queue room,
 /// rejection counts, and high-watermark `peakActive`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Bulkhead {
     max_concurrent: u32 = 1,
     max_queue: u32 = 0,
@@ -230,6 +232,7 @@ struct BudgetBucket {
 }
 
 /// Sliding-window retry budget guard (Envoy/Finagle style) preventing retry storms across agent call chains.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RetryBudget {
     window_ms: u64 = 10000,
     min_retries_per_window: u32 = 3,

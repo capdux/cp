@@ -1,3 +1,4 @@
+// Source: crates.io/chacha20poly1305 (https://github.com/RustCrypto/AEADs)
 // @cap/chacha20-poly1305 — Pure CP zero-allocation RFC 8439 ChaCha20-Poly1305 & XChaCha20-Poly1305 AEAD
 // Clean-room MIT implementation with parity to RustCrypto `chacha20poly1305`.
 // Accelerated with 16-lane @Vector(16, u8) SIMD keystream XOR and bulk @memcpy.

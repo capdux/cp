@@ -22,6 +22,7 @@ pub err QuicHeaderError {
 }
 
 /// QUIC 传输层报文类型（RFC 9000 §17）
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum QuicPacketKind: u8 {
     Initial = 0,
     ZeroRTT = 1,
@@ -40,6 +41,7 @@ pub enum QuicPacketKind: u8 {
 }
 
 /// QUIC 变长整数解码结果（RFC 9000 §16）
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct DecodedVarInt {
     value: u64,
     bytes_read: usize,
@@ -123,6 +125,7 @@ pub fn decodeVarInt(data: []const u8): DecodedVarInt ! QuicHeaderError {
 }
 
 /// QUIC 传输层报文头结构（兼容长头 Initial/0-RTT/Handshake/Retry/VersionNegotiation 与 1-RTT 短头）
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct QuicHeader {
     kind: QuicPacketKind,
     is_long: bool,
@@ -363,6 +366,7 @@ pub fn encodeQuicHeader(buf: []u8, hdr: QuicHeader): usize ! QuicHeaderError {
 }
 
 /// HTTP/3 QPACK 静态表头分类结果（吸收自 Bun `uws_sys/quic/Header.cp`）
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum QpackHeaderClass: u8 {
     Normal = 0,
     Forbidden = 1,
@@ -371,6 +375,7 @@ pub enum QpackHeaderClass: u8 {
 }
 
 /// HTTP/3 QPACK 静态表索引（RFC 9204 常用静态头）
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum QpackIndex: u8 {
     authority = 0,
     path = 1,
@@ -407,6 +412,7 @@ pub enum QpackIndex: u8 {
 }
 
 /// QPACK 请求头分类结果
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct QpackLookup {
     class: QpackHeaderClass,
     index: QpackIndex?,

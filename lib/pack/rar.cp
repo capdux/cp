@@ -1,3 +1,4 @@
+// Source: crates.io/brotli (https://github.com/dropbox/rust-brotli)
 // Origin: Pure-CP Stdlib (Zero-Alloc RAR4 & RAR5 Archive Vint, CRC32 & Block/File Parser) | Created: 2026-11-22
 
 // RAR Signatures & Versions
@@ -108,6 +109,7 @@ pub fn rarCrc32(data: []const u8): u32 {
 }
 
 /// Decoded RAR5 7-bit variable-length unsigned integer (`value` and `consumed` byte count).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Rar5Vint {
     value: u64,
     consumed: usize,
@@ -165,6 +167,7 @@ pub fn encodeRar5Vint(val: u64, out: []u8): usize? {
 }
 
 /// Parsed RAR5 archive block (zero-copy `body`, `extra_area`, and `data_area` slices).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Rar5Block {
     crc32: u32,
     header_type: u64,
@@ -176,6 +179,7 @@ pub struct Rar5Block {
 }
 
 /// Zero-alloc iterator over RAR5 archive blocks with per-block IEEE CRC32 verification.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Rar5BlockIter {
     data: []const u8,
     pos: usize,
@@ -408,6 +412,7 @@ pub fn parseRar5FileEntry(block: Rar5Block): Rar5FileEntry? {
 }
 
 /// Parsed RAR4 archive block (zero-copy `header_body` and `data_area` slices).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Rar4Block {
     head_crc: u16,
     head_type: u8,
@@ -419,6 +424,7 @@ pub struct Rar4Block {
 }
 
 /// Zero-alloc iterator over RAR4 archive blocks with low-16-bit IEEE CRC32 header verification.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Rar4BlockIter {
     data: []const u8,
     pos: usize,

@@ -141,6 +141,7 @@ fn unregisterConnPath(path: []const u8) {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct IDBOpenResult {
     pub status: IDBOpenStatus = IDBOpenStatus.Open,
     pub db: IDBDatabase? = null,

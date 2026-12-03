@@ -2,6 +2,7 @@
 // Pure-CP zero-allocation HTTP / WebDAV / QUERY Method enum (36 methods)
 // with RFC 9110 safety, idempotency, cacheability, body, and CORS safelist predicates.
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum HttpMethod: u8 {
     ACL = 0,
     BIND = 1,

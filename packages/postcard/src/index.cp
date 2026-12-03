@@ -1,12 +1,15 @@
+// Source: crates.io/postcard (https://github.com/jamesmunns/postcard)
 // @cap/postcard — Zero-heap compact binary wire protocol codecs
 // Varint (LEB128), ZigZag signed integer encoding, and COBS framing.
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct VarintU64Res {
     ok: bool,
     value: u64,
     consumed: usize,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct VarintI64Res {
     ok: bool,
     value: i64,

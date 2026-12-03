@@ -21,6 +21,7 @@ pub err DecimalError {
 }
 
 /// Rounding strategy applied by `Decimal.round`, `Decimal.div`, and `Money.mulFactor`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum RoundingMode {
     /// Round half away from zero (`2.5 -> 3`, `-2.5 -> -3`).
     HalfUp,

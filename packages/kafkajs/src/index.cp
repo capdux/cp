@@ -1,6 +1,8 @@
+// Source: crates.io/rdkafka (https://github.com/fede1024/rust-rdkafka)
 // @cap/kafka-topic — Zero-allocation Apache Kafka Topic Validator, Official Murmur2 Partitioner & Spec Parser
 // Clean-room MIT implementation in pure CP.
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct TopicPartition {
     pub topic: string,
     pub partition: i32,

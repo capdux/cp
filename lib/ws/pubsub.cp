@@ -32,6 +32,7 @@ fn bytesEql(a: []const u8, b: []const u8): bool {
 }
 
 /// WebSocket Pub-Sub 配置（对齐 Bun `HandlerFlags.publish_to_self`）
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct WsPubSubConfig {
     /// `false`（默认）：`ws.publish(topic, msg)` 不回发给发送者自身；
     /// `true`：发送者若订阅了该主题也会收到消息。`server.publish` 传入 `sender_id = null` 始终全量投递。
@@ -39,6 +40,7 @@ pub struct WsPubSubConfig {
 }
 
 /// 单次主题发布的目标收集结果
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct WsPublishResult {
     delivered_count: usize = 0,
     skipped_self: bool = false,
@@ -88,6 +90,7 @@ struct WsTopicBucket {
 }
 
 /// 零堆分配 WebSocket 主题发布/订阅路由器（对齐 Bun `WebSocketServerContext` Pub-Sub 语义）
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct WsPubSubBroker {
     config: WsPubSubConfig = WsPubSubConfig{},
     topics: [WS_PUBSUB_MAX_TOPICS]WsTopicBucket = [WsTopicBucket{}; WS_PUBSUB_MAX_TOPICS],

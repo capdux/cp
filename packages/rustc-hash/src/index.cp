@@ -1,3 +1,4 @@
+// Source: crates.io/rustc-hash (https://github.com/rust-lang/rustc-hash)
 // @cap/rustc-hash — Zero-heap pure-CP fast non-cryptographic FxHash (64-bit & 32-bit)
 // Clean-room MIT implementation of Rust compiler's FxHasher.
 

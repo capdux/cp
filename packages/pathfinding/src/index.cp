@@ -1,3 +1,4 @@
+// Source: crates.io/pathfinding (https://github.com/evenfurther/pathfinding)
 // @cap/dijkstra — Zero-allocation weighted shortest-path engine (Dijkstra + Bellman-Ford) for CP
 // Clean-room MIT implementation inspired by Rust `pathfinding` and `petgraph::algo::dijkstra`.
 
@@ -7,6 +8,7 @@ const INF_DIST: i64 = 1000000000000;
 const NO_EDGE: i16 = -1;
 const NO_PREV: i16 = -1;
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ShortestPaths {
     pub ok: bool,
     pub node_count: usize,
@@ -76,6 +78,7 @@ fn emptyShortestPaths(n_nodes: usize, src: usize, ok_val: bool) -> ShortestPaths
     };
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct WeightedGraph {
     pub node_count: usize,
     pub edge_count: usize,

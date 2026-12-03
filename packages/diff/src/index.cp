@@ -1,3 +1,4 @@
+// Source: crates.io/difflib (https://github.com/Dima4ka/difflib)
 // @cap/diff — Zero-allocation Myers O(ND) Diff & Unified Patch Engine
 // Clean-room pure-CP implementation (inspired by npm `diff` & Rust `similar` crate, MIT License).
 // Features:
@@ -28,6 +29,7 @@ pub err DiffError {
 }
 
 /// Edit operation kind in a shortest edit script.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum DiffOp: u8 {
     Equal = 0,
     Delete = 1,
@@ -35,6 +37,7 @@ pub enum DiffOp: u8 {
 }
 
 /// A single edit operation referencing line or byte indices in the old/new inputs.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct DiffEdit {
     op: DiffOp = DiffOp.Equal,
     old_index: usize = 0,
@@ -43,6 +46,7 @@ pub struct DiffEdit {
 }
 
 /// Aggregate statistics of a diff result.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct DiffStats {
     equal: usize = 0,
     inserted: usize = 0,
@@ -58,6 +62,7 @@ pub struct DiffStats {
 }
 
 /// Stack-allocated diff result holding up to `MAX_EDITS` edit operations.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct LineDiffResult {
     edits: [MAX_EDITS]DiffEdit = undefined,
     len: usize = 0,

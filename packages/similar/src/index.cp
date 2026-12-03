@@ -1,3 +1,4 @@
+// Source: crates.io/similar (https://github.com/mitsuhiko/similar)
 // packages/@cap/similar-diff/src/index.cp
 // Zero-allocation line-level LCS diff, unified diff formatter & similarity ratio engine.
 // Clean-room MIT implementation inspired by Rust `similar` v2.
@@ -11,6 +12,7 @@ pub const DIFF_DELETE: u8 = 1;
 pub const DIFF_INSERT: u8 = 2;
 
 /// Single edit operation in a line-level diff script.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct DiffOp {
     pub tag: u8,
     pub old_idx: usize,
@@ -18,6 +20,7 @@ pub struct DiffOp {
 }
 
 /// Summary statistics returned by `diffLines`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct DiffStats {
     pub equal_lines: usize,
     pub deleted_lines: usize,

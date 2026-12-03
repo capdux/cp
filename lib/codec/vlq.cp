@@ -38,6 +38,7 @@ pub struct VLQ {
 }
 
 /// VLQ 解码结果（解码值 + 下一个读取偏移）
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct VLQResult {
     value: i32,
     next: usize,

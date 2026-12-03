@@ -42,6 +42,7 @@ fn smNowMonoNs(): u64 {
 }
 
 /// Deterministic hash-based proportional sampler (0.0 .. 1.0) keyed by TraceId or arbitrary string.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct RatioSampler {
     ratio: f64 = 1.0;
     seed: u64 = 0;
@@ -90,6 +91,7 @@ pub struct RatioSampler {
 }
 
 /// Windowed burst + 1/M downsampling log rate limiter preventing exception storms from filling disk.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BurstSampler {
     burst_limit: u64 = 100;
     downsample_rate: u64 = 10;

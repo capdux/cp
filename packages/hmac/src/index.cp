@@ -1,3 +1,4 @@
+// Source: crates.io/hmac (https://github.com/RustCrypto/MACs)
 // hmac — Zero-heap RFC 2104 streaming HMAC-SHA256 & HMAC-SHA512 with constant-time verify
 // Clean-room MIT/Apache-2.0 parity with Rust `hmac` crate.
 // Accelerated with 16-lane @Vector(16, u8) SIMD pad XOR & constant-time compare,

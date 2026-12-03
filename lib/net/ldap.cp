@@ -17,6 +17,7 @@ pub err LdapError {
     OutOfMemory,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct LdapAttr {
     name: []const u8,
     values: []const []const u8,
@@ -42,11 +43,13 @@ pub fn freeDn(allocator: std.mem.Allocator, components: []DnComponent) {
     allocator.free(components);
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct LdapAttrVal {
     attr: []const u8,
     val: []const u8,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct LdapSubstring {
     attr: []const u8,
     initial: ([]const u8)?,

@@ -12,6 +12,7 @@ import {
 import { bidiMessageWithChannel } from "./codec.cp";
 
 /// Tracks browsing context parent/top-level relationships and user context ownership.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BidiFrameRecord {
     context: []const u8 = "",
     parent: ([]const u8)? = null,
@@ -134,22 +135,26 @@ pub struct BidiSubscription {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SubscribeOutcome {
     ok: bool = false,
     subscription_id: []const u8 = "",
     err: BidiError = .{},
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct UnsubscribeOutcome {
     ok: bool = false,
     err: BidiError = .{},
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BufferedEventEntry {
     id: u64 = 0,
     event: JsonValue = .{},
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SentChannelMarker {
     method: []const u8 = "",
     context: ([]const u8)? = null,

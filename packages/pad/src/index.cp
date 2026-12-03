@@ -1,3 +1,4 @@
+// Source: crates.io/pad (https://github.com/ogham/rust-pad)
 // @cap/pad-str — Zero-allocation UTF-8 Codepoint-Aware String Padding & Repeat Utilities
 // Clean-room MIT implementation in pure CP.
 
@@ -106,6 +107,7 @@ pub fn repeatStr(s: string, count: usize, out: []u8) -> usize {
 }
 
 /// Options for `pad` and `padCenterWith`, matching npm `pad` options (`char`, `strip`/truncate, direction).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct PadOptions {
     pub pad_char: u8,
     pub pad_str: string,

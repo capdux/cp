@@ -20,6 +20,7 @@ pub enum FileKind: u8 {
     unknown,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum StatxField: u32 {
     type_field = 0x00000001,
     mode = 0x00000002,

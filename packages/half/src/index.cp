@@ -1,3 +1,4 @@
+// Source: crates.io/half (https://github.com/VoidStarKat/half-rs)
 // @cap/half-f16 — Zero-heap IEEE 754 binary16 (f16) & Google Brain Float 16 (bf16) in pure CP
 // MIT License — Clean-room implementation inspired by Rust `half`
 
@@ -14,6 +15,7 @@ pub fn bitsToF32(b: u32): f32 {
 }
 
 /// IEEE 754 binary16 half-precision float (1-bit sign, 5-bit exp bias 15, 10-bit mantissa).
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct F16 {
     pub bits: u16,
 
@@ -160,6 +162,7 @@ pub struct F16 {
 }
 
 /// Google Brain Float 16 (1-bit sign, 8-bit exp bias 127, 7-bit mantissa).
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct Bf16 {
     pub bits: u16,
 

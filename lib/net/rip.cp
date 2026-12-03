@@ -1,3 +1,4 @@
+// Source: crates.io/socket2 (https://github.com/rust-lang/socket2)
 // Origin: Pure-CP Stdlib (Zero-Alloc RFC 2453 RIPv1/v2 & RFC 2080 RIPng Codec) | Created: 2026-11-22
 
 /// RIPv1/v2 标准 UDP 端口 (RFC 2453)
@@ -59,6 +60,7 @@ fn writeBeU32(buf: *[]u8, off: usize, v: u32) {
 }
 
 /// RIPv1 / RIPv2 / RIPng 4 字节公共报头
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RipHeader {
     command: u8,
     version: u8,
@@ -73,6 +75,7 @@ pub struct RipHeader {
 }
 
 /// RIPv1 / RIPv2 20 字节路由表项 (RTE)
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RipRte {
     afi: u16,
     route_tag: u16,
@@ -100,6 +103,7 @@ pub struct RipRte {
 }
 
 /// RIPv2 简单口令认证条目 (AFI == 0xFFFF, AuthType == 2)
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RipAuthSimple {
     password: [16]u8,
 }
@@ -126,6 +130,7 @@ pub fn parseRipAuthSimple(rte_raw: []const u8): RipAuthSimple? {
 }
 
 /// RIPv1 / RIPv2 RTE 零分配迭代器（每项 20 字节）
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RipRteIter {
     data: []const u8,
     pos: usize,
@@ -155,6 +160,7 @@ pub struct RipRteIter {
 }
 
 /// RIPv1 / RIPv2 完整报文零拷贝视图
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RipPacket {
     header: RipHeader,
     rte_bytes: []const u8,
@@ -211,6 +217,7 @@ pub fn parseRip(data: []const u8): RipPacket? {
 }
 
 /// RIPng (RFC 2080) 20 字节 IPv6 路由表项
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RipngRte {
     prefix: [16]u8,
     route_tag: u16,
@@ -229,6 +236,7 @@ pub struct RipngRte {
 }
 
 /// RIPng RTE 零分配迭代器（每项 20 字节）
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RipngRteIter {
     data: []const u8,
     pos: usize,
@@ -262,6 +270,7 @@ pub struct RipngRteIter {
 }
 
 /// RIPng (RFC 2080) 完整报文零拷贝视图
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RipngPacket {
     header: RipHeader,
     rte_bytes: []const u8,

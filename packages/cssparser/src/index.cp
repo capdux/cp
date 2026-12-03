@@ -1,3 +1,4 @@
+// Source: crates.io/cssparser (https://github.com/servo/rust-cssparser)
 // @cap/cssparser — Zero-heap CSS Syntax Level 3 lexer in pure CP.
 // Accelerated with 16-lane @Vector(16, u8) SIMD scanning and comptime 256-entry character classification LUT.
 
@@ -51,6 +52,7 @@ fn csspBuildCharLut(): [256]u8 {
 
 const CSSP_CHAR_LUT: [256]u8 = csspBuildCharLut();
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum CssTokKind {
     Ident,
     AtKeyword,
@@ -73,6 +75,7 @@ pub enum CssTokKind {
     Eof,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct CssToken {
     kind: CssTokKind,
     text: string,
@@ -290,6 +293,7 @@ fn csspScanStringEnd(s: string, start: usize, quote: u8): usize {
     return p;
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct CssLexer {
     src: string,
     pos: usize,

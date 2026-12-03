@@ -1,3 +1,4 @@
+// Source: crates.io/socket2 (https://github.com/rust-lang/socket2)
 // Origin: Pure-CP Stdlib (Zero-Alloc ISO/IEC 10589 / RFC 1195 IS-IS Parser) | Created: 2026-11-22
 
 /// IS-IS Intradomain Routing Protocol Discriminator (NLPID = 0x83)
@@ -101,6 +102,7 @@ pub fn verifyIsisLspChecksum(lsp_from_id: []const u8): bool {
 }
 
 /// IS-IS 8 字节公共报头
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct IsisCommonHeader {
     nlpid: u8,
     len_indicator: u8,
@@ -121,6 +123,7 @@ pub struct IsisCommonHeader {
 }
 
 /// IS-IS LSP 固定体解析结果（ISO/IEC 10589 §9.8 / §9.9）
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct IsisLspHeader {
     pdu_len: u16,
     remaining_lifetime: u16,
@@ -146,6 +149,7 @@ pub struct IsisLspHeader {
 }
 
 /// 单条 IS-IS TLV 零拷贝视图：`[1B type, 1B length, length B value]`
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct IsisTlv {
     tlv_type: u8,
     length: u8,
@@ -153,6 +157,7 @@ pub struct IsisTlv {
 }
 
 /// IS-IS TLV 区零分配迭代器
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct IsisTlvIter {
     data: []const u8,
     pos: usize,
@@ -196,6 +201,7 @@ pub struct IsisTlvIter {
 }
 
 /// IS-IS 完整报文零拷贝视图
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct IsisPacket {
     common: IsisCommonHeader,
     fixed_body: []const u8,

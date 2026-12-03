@@ -196,6 +196,7 @@ pub struct BidiNetworkIntercept {
 // BidiRequest — Intercepted Network Request & Fulfillment Controls
 // ============================================================================
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BidiRequest {
     session: *BidiSession = undefined,
     request_id_buf: [128]u8 = undefined,
@@ -397,6 +398,7 @@ pub struct BidiRequest {
 // BidiResponse — Network Response Metadata & continueResponse Control
 // ============================================================================
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BidiResponse {
     session: *BidiSession = undefined,
     request_id_buf: [128]u8 = undefined,

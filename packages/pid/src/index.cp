@@ -1,8 +1,10 @@
+// Source: crates.io/pid (https://github.com/braincore/pid-rs)
 // @cap/pid — Zero-allocation Industrial PID Closed-Loop Feedback Controller
 // Clean-room MIT implementation in pure CP.
 // Features independent P/I/D term clamping, integral anti-windup, derivative-on-measurement,
 // output saturation limits, and dt <= 0 division-by-zero protection.
 
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct PidOutput {
     pub output: f64,
     pub p: f64,
@@ -33,6 +35,7 @@ fn clampSymmetric(v: f64, lim: f64) -> f64 {
     return v;
 }
 
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct PidController {
     setpoint: f64,
     kp: f64,

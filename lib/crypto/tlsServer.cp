@@ -574,6 +574,7 @@ fn tlsBuildSelfSignedCtx(domain: []const u8): OpaquePtr! {
     return ctx;
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct TlsCertSlot {
     active: bool = false,
     domain_buf: [MAX_DOMAIN_LEN]u8 = [0; MAX_DOMAIN_LEN],
@@ -585,6 +586,7 @@ pub struct TlsCertSlot {
     is_acme: bool = false,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct AcmeChallengeEntry {
     active: bool = false,
     token_buf: [MAX_ACME_TOKEN_LEN]u8 = [0; MAX_ACME_TOKEN_LEN],

@@ -2,6 +2,7 @@
 
 const std = @import("std");
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum WgError {
     InvalidLength,
     InvalidMessageType,
@@ -19,6 +20,7 @@ const TAI64_EPOCH_OFFSET: i128 = 0x400000000000000a;
 const WINDOW_WORDS: usize = 32;
 const WINDOW_LIMIT: u64 = (WINDOW_WORDS - 1) * 64;
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Tai64n {
     pub sec: u64,
     pub nsec: u32,
@@ -67,6 +69,7 @@ pub struct Tai64n {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ReplayWindow {
     pub last_counter: u64,
     pub bitmap: [32]u64,

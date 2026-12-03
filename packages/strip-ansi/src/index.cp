@@ -1,3 +1,4 @@
+// Source: crates.io/strip-ansi-escapes (https://github.com/luser/strip-ansi-escapes)
 // @cap/ansi-strip — Zero-heap ECMA-48 / ANSI escape sequence stripper
 // Reuses @cap/anstyle-parse VT100/ANSI state machine (MIT License)
 

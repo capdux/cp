@@ -1,3 +1,4 @@
+// Source: crates.io/slotmap (https://github.com/orlp/slotmap)
 // @cap/slotmap — Zero-allocation generational-index slot map for CP
 // Clean-room MIT implementation inspired by Rust `slotmap` v1 (550M+ downloads).
 // O(1) insert/get/set/remove with intrusive free-list and strict ABA dangling-key protection.
@@ -25,6 +26,7 @@ fn slmFreeVersion(cur_version: u32) -> u32 {
 
 /// Generational handle identifying a slot in `SlotMapI64` and `SecondaryMapI64`.
 /// Odd `version` indicates a live occupied slot; `version == 0` denotes a null key.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SlotKey {
     pub idx: u32,
     pub version: u32,
@@ -60,6 +62,7 @@ pub struct SlotKey {
 
 /// Zero-allocation fixed-capacity (128 slots) generational slot map storing `i64` values.
 /// Uses an O(1) free-list; odd versions are occupied and even versions are vacant.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SlotMapI64 {
     pub values: [128]i64,
     pub versions: [128]u32,
@@ -182,6 +185,7 @@ pub struct SlotMapI64 {
 }
 
 /// Zero-allocation fixed-capacity (128 slots) secondary attribute map paired with `SlotKey`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SecondaryMapI64 {
     pub values: [128]i64,
     pub versions: [128]u32,

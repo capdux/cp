@@ -1,3 +1,4 @@
+// Source: crates.io/num (https://github.com/rust-num/num)
 // Origin: Pure-CP Stdlib (Zero-Alloc Genetic Algorithms: Real-Coded GA & Permutation GA with Order Crossover) | Created: 2026-11-22
 
 const TWO_PI: f64 = 6.28318530717958647692;
@@ -10,6 +11,7 @@ pub type RealObjectiveFn = fn(x: []const f64): f64;
 pub type PermObjectiveFn = fn(perm: []const usize): f64;
 
 /// Hyperparameters for real-coded genetic optimization (`realGaMinimize`).
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct RealGaConfig {
     generations: usize,
     crossover_rate: f64,
@@ -34,6 +36,7 @@ pub struct RealGaConfig {
 }
 
 /// Hyperparameters for permutation genetic optimization (`permGaMinimize`).
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct PermGaConfig {
     generations: usize,
     crossover_rate: f64,
@@ -56,6 +59,7 @@ pub struct PermGaConfig {
 }
 
 /// Summary returned by `realGaMinimize` and `permGaMinimize`.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct GaResult {
     best_value: f64,
     generations: usize,

@@ -1,3 +1,4 @@
+// Source: crates.io/moli-protocol-webdriver-bidi, crates.io/moli-protocol-webdriver-classic (https://github.com/capsurf/moli)
 // W3C WebDriver Classic Capabilities Negotiation Engine.
 // Implements alwaysMatch + firstMatch merging, conflict detection, browserName/pageLoadStrategy/
 // timeouts/proxy/acceptInsecureCerts/unhandledPromptBehavior validation & matching.
@@ -19,6 +20,7 @@ pub const CLASSIC_BROWSER_NAME: string = "moli";
 pub const MAX_FIRST_MATCH_CANDIDATES: usize = 16;
 
 /// W3C Proxy Configuration (`proxy` capability).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ClassicProxyConfig {
     pub proxy_type: string = "",
     pub proxy_autoconfig_url: string = "",
@@ -84,6 +86,7 @@ pub fn validateProxyConfig(proxy: ClassicProxyConfig): ClassicError? {
 /// A single W3C capability set (used for `alwaysMatch` or an entry in `firstMatch`).
 /// Each capability tracks an explicit `has_*` flag so conflict detection between
 /// `alwaysMatch` and `firstMatch[i]` follows W3C WebDriver §7.2 merging rules strictly.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ClassicCapabilitySet {
     pub has_browser_name: bool = false,
     pub browser_name: string? = null,
@@ -148,6 +151,7 @@ pub struct ClassicCapabilitySet {
 }
 
 /// New Session `capabilities` request container (`alwaysMatch` + `firstMatch`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ClassicCapabilitiesRequest {
     pub always_match: ClassicCapabilitySet,
     pub has_first_match: bool = false,
@@ -174,6 +178,7 @@ pub struct ClassicCapabilitiesRequest {
 }
 
 /// Validated & matched capabilities returned by negotiation.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ClassicMatchedCapabilities {
     pub browser_name: string,
     pub browser_version: string,
@@ -188,6 +193,7 @@ pub struct ClassicMatchedCapabilities {
     pub unhandled_prompt_behavior: ClassicUnhandledPromptBehavior,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct CapabilityNegotiationResult {
     pub ok: bool = false,
     pub matched: ClassicMatchedCapabilities = ClassicMatchedCapabilities{

@@ -19,6 +19,7 @@ pub const AGE_STREAM_TAG_SIZE: usize = 16;
 pub const AGE_NONCE_SIZE: usize = 16;
 
 /// 单个 age Recipient Stanza（零拷贝切片视图）
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct AgeStanza {
     stanza_type: []const u8,
     args_slice: []const u8,
@@ -63,6 +64,7 @@ pub struct AgeStanza {
 }
 
 /// age v1 完整文件头解析结果（零拷贝切片视图）
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct AgeHeader {
     header_for_mac: []const u8,
     mac_b64: []const u8,
@@ -81,6 +83,7 @@ pub struct AgeHeader {
 }
 
 /// 零分配 age Stanza 顺序迭代器
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct AgeStanzaIter {
     data: []const u8,
     pos: usize,

@@ -1,8 +1,10 @@
+// Source: crates.io/s2 (https://github.com/roydbt/s2)
 pub const S2_MAX_LEVEL: u8 = 30;
 pub const S2_NUM_FACES: u8 = 6;
 pub const EARTH_RADIUS_METERS: f64 = 6371010.0;
 pub const PI: f64 = 3.14159265358979323846;
 
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct LatLng {
     pub lat_deg: f64,
     pub lng_deg: f64,
@@ -41,6 +43,7 @@ fn s2MaskAbove(lsb_val: u64): u64 {
     return all_ones ^ low_mask;
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct S2CellId {
     pub id: u64,
 

@@ -23,17 +23,20 @@ pub enum EntryKind: u8 {
     File = 2,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum WritableMode: u8 {
     Siloed = 1,
     Exclusive = 2,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum SyncAccessMode: u8 {
     ReadWrite = 1,
     ReadOnly = 2,
     ReadWriteUnsafe = 3,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum LockMode: u8 {
     SiloedWriter = 1,
     SyncReadOnly = 2,
@@ -41,19 +44,23 @@ pub enum LockMode: u8 {
     Exclusive = 4,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct GetHandleOptions {
     pub create: bool = false,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RemoveOptions {
     pub recursive: bool = false,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct CreateWritableOptions {
     pub keep_existing_data: bool = false,
     pub mode: WritableMode = WritableMode.Siloed,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct CreateSyncAccessOptions {
     pub mode: SyncAccessMode = SyncAccessMode.ReadWrite,
 }
@@ -82,12 +89,14 @@ pub struct FileData {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct StorageEstimate {
     pub quota: u64 = 0,
     pub usage: u64 = 0,
     pub available: u64 = 0,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RecoveryReport {
     pub cleaned_staging_files: usize = 0,
     pub cleaned_orphan_blobs: usize = 0,

@@ -3,17 +3,20 @@
 
 pub const NONE_IDX: i32 = -1;
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct GetResult {
     pub ok: bool,
     pub val: u64,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct EvictResult {
     pub idx: i32,
     pub key: u64,
     pub val: u64,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SlabEntry {
     pub occupied: bool,
     pub key: u64,
@@ -22,6 +25,7 @@ pub struct SlabEntry {
     pub next: i32,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct LruSlab {
     pub head: i32,      // most recently used
     pub tail: i32,      // least recently used

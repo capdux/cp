@@ -38,6 +38,7 @@ pub const QPACK_IDX_USER_AGENT: i32 = 95;
 pub const QPACK_IDX_X_FORWARDED_FOR: i32 = 96;
 
 /// Zero-alloc HTTP/3 QPACK header representation.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct QpackHeader {
     name: []const u8,
     value: []const u8,
@@ -53,6 +54,7 @@ pub struct QpackHeader {
 }
 
 /// Classification outcome for an HTTP header name under HTTP/3 QPACK rules.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum QpackClassKind {
     Forbidden,
     Host,
@@ -61,6 +63,7 @@ pub enum QpackClassKind {
 }
 
 /// Result of `classifyHeader`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct QpackClass {
     kind: QpackClassKind,
     canonical_name: []const u8,
@@ -68,6 +71,7 @@ pub struct QpackClass {
 }
 
 /// Result of `decodePrefixedInt`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct IntDecodeResult {
     value: u64,
     bytes_read: usize,

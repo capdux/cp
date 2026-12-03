@@ -1,3 +1,4 @@
+// Source: crates.io/num (https://github.com/rust-num/num)
 // Reference-hardened against dimforge/nalgebra (Apache-2.0)
 // Origin: Pure-CP Stdlib (Unbounded Zero-Heap Dense Matrix Engine: SIMD GEMM/Rank-1/Norm, LU, Cholesky, Householder QR, TRSV/TRSM, Jacobi Eigen & One-Sided Jacobi Thin SVD) | Created: 2026-11-23
 // 100% pure CP, zero dynamic heap allocation, caller-slice-driven dense linear algebra engine:
@@ -36,6 +37,7 @@ fn isFiniteF64(x: f64): bool {
 }
 
 /// Read-only row-major dense `f64` matrix view backed by caller's slice.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct MatrixViewF64 {
     data: []const f64 = [];
     rows: usize = 0;
@@ -100,6 +102,7 @@ pub struct MatrixMutF64 {
 }
 
 /// Read-only row-major dense `f32` matrix view backed by caller's slice.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct MatrixViewF32 {
     data: []const f32 = [];
     rows: usize = 0;
@@ -356,6 +359,7 @@ pub fn matmulF64(
 // ============================================================================
 
 /// Summary returned by `luDecomposeInPlace`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct LuFactorResult {
     sign: i32 = 1;
     swaps: usize = 0;
@@ -738,6 +742,7 @@ pub fn denseQrSolveLeastSquares(
 // ============================================================================
 
 /// Convergence summary for `eigenSymmetricJacobi`.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct EigenJacobiResult {
     sweeps: usize = 0;
     rotations: usize = 0;
@@ -873,6 +878,7 @@ pub fn eigenSymmetricJacobi(
 // ============================================================================
 
 /// Convergence summary for `svdThin`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SvdThinResult {
     sweeps: usize = 0;
     rotations: usize = 0;

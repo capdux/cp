@@ -113,6 +113,7 @@ fn acphMatchesRange(range: string, mime: string): bool {
 
 /// Single parsed media-range entry from an HTTP `Accept` header.
 /// `specificity`: `3` = exact `type/sub`, `2` = `type/*`, `1` = `*/*`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct AcceptEntry {
     pub media_range: string,
     pub quality_milli: u16,
@@ -120,6 +121,7 @@ pub struct AcceptEntry {
 }
 
 /// Zero-heap parsed HTTP `Accept` header holding up to 16 prioritized media-range entries.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct AcceptHeader {
     pub entries: [16]AcceptEntry,
     pub count: usize,

@@ -49,6 +49,7 @@ fn parseU16Strict(s: []const u8): u16? {
 }
 
 /// Represents a single parsed `/etc/protocols` entry: `protocol-name number [aliases...] [# comment]`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ProtocolEntry {
     name: []const u8,
     number: u16,
@@ -148,6 +149,7 @@ pub struct ProtocolEntry {
 }
 
 /// Zero-allocation streaming iterator over `/etc/protocols` file contents.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct EtcProtocolsIter {
     src: []const u8,
     pos: usize,

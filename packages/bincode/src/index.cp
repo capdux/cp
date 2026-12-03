@@ -12,6 +12,7 @@ const TAG_U16: u8 = 251;
 const TAG_U32: u8 = 252;
 const TAG_U64: u8 = 253;
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct OptStrResult {
     pub ok: bool,
     pub has_value: bool,
@@ -153,6 +154,7 @@ pub struct BincodeEncoder {
 }
 
 /// Zero-copy bincode v2 decoder reading directly from `data: string`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BincodeDecoder {
     pub data: string,
     pub pos: usize,

@@ -29,6 +29,7 @@ pub const H2Error = error{
     OutOfMemory,
 };
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum H2FrameType : u8 {
     data = 0,
     headers = 1,
@@ -58,6 +59,7 @@ pub enum H2FrameType : u8 {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum H2ErrorCode : u32 {
     no_error = 0x0,
     protocol_error = 0x1,
@@ -128,17 +130,20 @@ pub struct H2FrameHeader {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct H2Setting {
     pub id: u16,
     pub value: u32,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct H2PrioritySpec {
     pub exclusive: bool,
     pub stream_dependency: u32,
     pub weight: u8,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct H2DataFrame {
     pub stream_id: u32,
     pub end_stream: bool,
@@ -146,6 +151,7 @@ pub struct H2DataFrame {
     pub payload: []const u8,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct H2HeadersFrame {
     pub stream_id: u32,
     pub end_stream: bool,
@@ -160,27 +166,32 @@ pub struct H2RstStreamFrame {
     pub error_code: u32,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct H2SettingsFrame {
     pub ack: bool,
     pub settings: []const H2Setting,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct H2PingFrame {
     pub ack: bool,
     pub opaque_data: [8]u8,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct H2GoAwayFrame {
     pub last_stream_id: u32,
     pub error_code: u32,
     pub debug_data: []const u8,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct H2WindowUpdateFrame {
     pub stream_id: u32,
     pub increment: u32,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct H2RawFrame {
     pub header: H2FrameHeader,
     pub payload: []const u8,

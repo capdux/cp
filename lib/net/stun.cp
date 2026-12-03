@@ -25,6 +25,7 @@ pub err StunError {
 }
 
 /// RFC 5389 Section 6 STUN message classes (2-bit C1/C0).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum StunClass: u8 {
     Request = 0,
     Indication = 1,
@@ -43,6 +44,7 @@ pub enum StunClass: u8 {
 }
 
 /// Standard STUN / TURN 12-bit message methods (RFC 5389 / RFC 5766 / RFC 8489).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum StunMethod: u16 {
     Binding = 0x0001,
     Allocate = 0x0003,
@@ -54,6 +56,7 @@ pub enum StunMethod: u16 {
 }
 
 /// Standard STUN attribute types (RFC 5389 / RFC 8489).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum AttrType: u16 {
     MappedAddress = 0x0001,
     Username = 0x0006,
@@ -69,6 +72,7 @@ pub enum AttrType: u16 {
 }
 
 /// Tagged union representing an IPv4 or IPv6 network address in STUN attributes.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum StunAddr {
     ipv4: [4]u8,
     ipv6: [16]u8,

@@ -1,3 +1,4 @@
+// Source: crates.io/socket2 (https://github.com/rust-lang/socket2)
 // Origin: Pure-CP Stdlib (Zero-Alloc RFC 1157/3416 SNMP v1/v2c PDU & VarBind Parser) | Created: 2026-11-22
 
 /// SNMP 标准请求/响应 UDP 端口
@@ -16,6 +17,7 @@ pub const SNMP_V2C: u8 = 1;
 const TAG_SEQUENCE: u8 = 0x30;
 
 /// SNMP PDU 类型枚举（ASN.1 Context-Specific Constructed Tags）
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum SnmpPduType: u8 {
     unknown = 0,
     get_request = 0xA0,
@@ -30,6 +32,7 @@ pub enum SnmpPduType: u8 {
 }
 
 /// SNMP VarBind 值标签枚举（RFC 1155 / RFC 2578 / RFC 3416）
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum SnmpValueTag: u8 {
     integer = 0x02,
     octet_string = 0x04,
@@ -278,6 +281,7 @@ pub fn formatSnmpOid(oid_bytes: []const u8, out: *[]u8): usize? {
 }
 
 /// 单个 SNMP VarBind 零拷贝视图：`SEQUENCE { oid OBJECT IDENTIFIER, value ANY }`
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SnmpVarBind {
     oid_bytes: []const u8,
     value_tag: u8,
@@ -340,6 +344,7 @@ pub struct SnmpVarBind {
 }
 
 /// SNMP VarBindList 零分配迭代器
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SnmpVarBindIter {
     data: []const u8,
     pos: usize,
@@ -410,6 +415,7 @@ pub struct SnmpVarBindIter {
 }
 
 /// SNMP v1 / v2c 完整报文零拷贝解析结果
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SnmpMessage {
     version: u8,
     community: []const u8,

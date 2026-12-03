@@ -1,3 +1,4 @@
+// Source: crates.io/rustls-webpki (https://github.com/rustls/webpki)
 // @cap/rustls-webpki — Pure CP zero-allocation WebPKI X.509 certificate verification engine
 // Clean-room MIT implementation with parity to `rustls-webpki` (RFC 6125 & RFC 5280).
 // Reuses `@cap/x509-cert` with zero duplication for X.509 certificate parsing, DN matching,
@@ -23,6 +24,7 @@ const WPKI_MAX_DNS_LEN: usize = 253;
 const WPKI_MAX_LABEL_LEN: usize = 63;
 
 /// Parsed RFC 5280 UTCTime or GeneralizedTime converted to UTC calendar fields and Unix seconds.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct X509TimeResult {
     pub ok: bool,
     pub unix_secs: u64,

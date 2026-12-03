@@ -5,6 +5,7 @@
 
 const std = @import("std");
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum MdTableAlign: u8 {
     None = 0,
     Left = 1,

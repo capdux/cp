@@ -1,3 +1,4 @@
+// Source: crates.io/lru (https://github.com/jeromefroe/lru-rs)
 // @cap/lru — Zero-Allocation O(1) LRU Cache with TTL & Weight Eviction
 // Clean-room pure-CP implementation inspired by npm `lru-cache` and Rust `lru` crate (MIT License).
 //

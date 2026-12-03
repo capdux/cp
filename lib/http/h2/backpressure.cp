@@ -22,6 +22,7 @@ pub err H2BackpressureError {
 }
 
 /// 写缓冲准入判定结果
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum H2WriteAdmission {
     Allow,
     ApplyBackpressure,
@@ -29,6 +30,7 @@ pub enum H2WriteAdmission {
 }
 
 /// 零堆分配 HTTP/2 写缓冲双水位背压预算控制器（含 50% 滞回解除防抖动）
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct H2WriteBufferBudget {
     queued_bytes: usize = 0,
     high_water: usize = H2_WRITE_BUFFER_HIGH_WATER,

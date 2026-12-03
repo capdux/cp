@@ -94,6 +94,7 @@ fn rdstOpen01(rng: *Xoshiro256): f64 {
 }
 
 /// Continuous uniform distribution over `[low, high)`.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct UniformRange {
     pub low: f64,
     pub high: f64,
@@ -111,6 +112,7 @@ pub struct UniformRange {
 }
 
 /// Normal (Gaussian) distribution `N(mean, std_dev^2)` sampled via the Box-Muller transform.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct NormalDistr {
     pub mean: f64,
     pub std_dev: f64,
@@ -134,6 +136,7 @@ pub struct NormalDistr {
 }
 
 /// Exponential distribution `Exp(lambda)` sampled via inverse transform `-ln(1 - u) / lambda`.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct ExpDistr {
     pub lambda: f64,
 
@@ -153,6 +156,7 @@ pub struct ExpDistr {
 }
 
 /// Bernoulli distribution returning `true` with probability `p` in `[0.0, 1.0]`.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct BernoulliDistr {
     pub p: f64,
 

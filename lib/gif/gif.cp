@@ -25,6 +25,7 @@ pub err GifError {
 }
 
 /// 24-bit RGB palette entry.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct GifColor {
     r: u8,
     g: u8,
@@ -32,6 +33,7 @@ pub struct GifColor {
 }
 
 /// Frame disposal method from Graphic Control Extension (GCE).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum DisposalMethod: u8 {
     Unspecified = 0,
     Keep = 1,
@@ -63,6 +65,7 @@ pub struct GifFrame {
 }
 
 /// Input frame descriptor for `encodeIndexed`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct GifIndexedFrame {
     left: u16 = 0,
     top: u16 = 0,

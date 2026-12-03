@@ -36,6 +36,7 @@ pub enum LibuvErrorCategory: u8 {
 }
 
 /// Canonical libuv / Node.js error code identifiers (84 entries from uv.h).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum LibuvErrno: u8 {
     E2BIG = 0,
     EACCES = 1,
@@ -143,6 +144,7 @@ pub enum LibuvErrno: u8 {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct LibuvErrorEntry {
     code: LibuvErrno,
     name: []const u8,

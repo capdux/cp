@@ -1,3 +1,4 @@
+// Source: crates.io/memmem (https://github.com/BurntSushi/memchr)
 // @cap/memmem — Zero-allocation BMH + KMP + 16-lane SIMD byte-substring search engine for CP
 // Clean-room MIT implementation inspired by Rust `memchr::memmem` (1.82B downloads).
 // Accelerated with 16-lane @Vector(16, u8) SIMD byte/first-last prefiltering and @memcpy.
@@ -32,6 +33,7 @@ fn mmFindByte(haystack: []const u8, start: usize, target: u8) -> i64 {
     return -1 as i64;
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Finder {
     pub needle_buf: [MAX_NEEDLE]u8,
     pub needle_len: usize,

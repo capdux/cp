@@ -14,6 +14,7 @@ pub err SegTreeError {
 }
 
 /// Aggregated range statistics returned by LazySegmentTree queries.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RangeStats {
     sum: i64,
     min: i64,

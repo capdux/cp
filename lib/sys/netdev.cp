@@ -48,6 +48,7 @@ fn parseDecU64(s: []const u8): u64? {
     return val;
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct NetDevStats {
     iface: []const u8;
     rx_bytes: u64;
@@ -72,6 +73,7 @@ pub struct NetDevStats {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ProcNetDevIter {
     src: []const u8;
     pos: usize;

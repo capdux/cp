@@ -1,3 +1,4 @@
+// Source: crates.io/sec1 (https://github.com/RustCrypto/formats)
 // @cap/sec1 — Pure CP zero-allocation SEC1 v2.0 Elliptic Curve Point & RFC 5915 ECPrivateKey
 // Clean-room MIT implementation with parity to RustCrypto `sec1`.
 // Reuses:
@@ -158,6 +159,7 @@ fn sec1StrEqBytes(s: string, b: []const u8): bool {
     return true;
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct PointResult {
     pub ok: bool,
     pub point: EncodedPoint,
@@ -376,6 +378,7 @@ pub struct EncodedPoint {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct EcPrivateKey {
     pub priv_key: [66]u8,
     pub priv_len: usize,
@@ -406,6 +409,7 @@ pub struct EcPrivateKey {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct EcPrivateKeyResult {
     pub ok: bool,
     pub key: EcPrivateKey,

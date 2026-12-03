@@ -1,3 +1,4 @@
+// Source: crates.io/cron (https://github.com/zslayton/cron)
 // @cap/cron-next — Zero-allocation 5-field POSIX Cron bitmask parser & next UTC trigger calculator for CP
 // Clean-room MIT implementation inspired by npm `cron-parser` (25M+/wk) and Rust `cron`.
 
@@ -255,6 +256,7 @@ fn dowForDate(year: u32, month: u32, day: u32) -> u32 {
     return ((days + (4 as u64)) % (7 as u64)) as u32;
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct CronSchedule {
     pub min_mask: u64,
     pub hour_mask: u32,

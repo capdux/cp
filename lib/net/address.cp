@@ -4,11 +4,13 @@
 // Absorbed from Bun src/runtime/socket/SocketAddress.cp and src/uws/uws.cp
 
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum AddressFamily: u8 {
     INET = 4,
     INET6 = 6,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Ipv4Addr {
     octets: [4]u8 = [0, 0, 0, 0];
 
@@ -109,6 +111,7 @@ pub struct Ipv4Addr {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Ipv6Addr {
     segments: [8]u16 = [0, 0, 0, 0, 0, 0, 0, 0];
 

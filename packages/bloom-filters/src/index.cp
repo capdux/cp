@@ -1,3 +1,4 @@
+// Source: crates.io/bloomfilter (https://github.com/jedisct1/rust-bloom-filter)
 // @cap/bloom-filter — Zero-heap classic Bloom filter in pure CP
 // MIT License — Clean-room implementation using Kirsch-Mitzenmacher double hashing
 

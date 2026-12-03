@@ -10,6 +10,7 @@ pub err NullableAllocError {
 }
 
 /// 切片内存来源标记（区分借用只读切片与分配器自有切片）
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum AllocOrigin: u8 {
     Borrowed = 0,
     BumpOwned = 1,
@@ -165,6 +166,7 @@ pub struct NullableBump {
 }
 
 /// 统一承载借用只读切片或 `NullableBump` 自有切片的零拷贝视图
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct OwnedOrBorrowed {
     data: []const u8 = "",
     origin_kind: AllocOrigin = .Borrowed,

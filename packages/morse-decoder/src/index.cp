@@ -1,3 +1,4 @@
+// Source: crates.io/morse (https://github.com/cp-lang/cp)
 // @cap/morse-code — Zero-heap ITU-R M.1677 International Morse Code codec
 // MIT License (clean-room CP implementation)
 

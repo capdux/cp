@@ -1,3 +1,4 @@
+// Source: crates.io/rustls-pki-types (https://github.com/rustls/pki-types)
 // packages/@cap/rustls-pki-types/src/index.cp
 // Zero-allocation TLS/PKI core types in pure CP (rustls-pki-types v1 parity).
 // Reuses @cap/pem-rfc7468 for RFC 7468 PEM label extraction and DER decoding.
@@ -450,6 +451,7 @@ pub fn parseDnsName(input: string): DnsName {
 
 // --- ServerName (DNS | IPv4 | IPv6) ---
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ServerName {
     pub kind: u8,
     pub dns: DnsName,
@@ -543,6 +545,7 @@ pub fn parseServerName(input: string): ServerName {
 
 // --- UnixTime ---
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct UnixTime {
     pub seconds: u64,
 
@@ -592,6 +595,7 @@ pub struct UnixTime {
 
 // --- PEM Object Classification & DER Decoding (via @cap/pem-rfc7468) ---
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct PkiPemResult {
     pub kind: u8,
     pub der_len: usize,

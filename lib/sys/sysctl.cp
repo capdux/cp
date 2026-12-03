@@ -68,12 +68,14 @@ pub fn sysctlKeysEqual(a: []const u8, b: []const u8): bool {
     return true;
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SysctlEntry {
     key: []const u8;
     value: []const u8;
     ignore_errors: bool;
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SysctlIter {
     src: []const u8;
     pos: usize;

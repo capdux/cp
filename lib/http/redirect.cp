@@ -10,12 +10,14 @@ import { FetchRedirect } from "./fetchModes";
 pub const MAX_REDIRECT_HOPS: u8 = 20;
 pub const MAX_REDIRECT_HISTORY: usize = 32;
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum RedirectAction: u8 {
     Follow = 0,
     Stop = 1,
     Error = 2,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ParsedHttpOrigin {
     pub scheme: []const u8 = "http",
     pub host: []const u8 = "",
@@ -84,6 +86,7 @@ pub struct ParsedHttpOrigin {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RedirectDecision {
     pub action: RedirectAction = RedirectAction.Stop,
     pub next_method: Method = Method.GET,

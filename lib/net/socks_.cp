@@ -1,3 +1,4 @@
+// Source: crates.io/socket2 (https://github.com/rust-lang/socket2)
 // Reference Only: Functional overlap with lib/net/socks5.cp | Kept for comparison/analysis
 // Origin: Pure-CP Stdlib (Zero-Alloc RFC 1928 / RFC 1929 / SOCKS4/4a Wire Protocol Codec) | Created: 2026-11-22
 
@@ -66,6 +67,7 @@ fn isValidSocks5Cmd(cmd: u8): bool {
 }
 
 /// RFC 1928 §3 client method-selection greeting (`[VER=5][NMETHODS][METHODS...]`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Socks5Greeting {
     methods: []const u8,
 
@@ -119,6 +121,7 @@ pub fn encodeSocks5MethodSelect(method: u8, out: []u8): usize? {
 }
 
 /// RFC 1929 username/password subnegotiation request (`[VER=1][ULEN][UNAME][PLEN][PASSWD]`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Socks5UserPass {
     username: []const u8,
     password: []const u8,
@@ -166,6 +169,7 @@ pub fn encodeSocks5UserPass(user: []const u8, pass: []const u8, out: []u8): usiz
 /// - `ATYP_IPV4`: `raw.len == 4`
 /// - `ATYP_DOMAIN`: `1 <= raw.len <= 255` (length-prefixed on the wire)
 /// - `ATYP_IPV6`: `raw.len == 16`
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Socks5Addr {
     atyp: u8,
     raw: []const u8,
@@ -255,6 +259,7 @@ fn encodeAddrAt(addr: Socks5Addr, out: []u8, pos: usize): usize? {
 }
 
 /// RFC 1928 §4 SOCKS5 client request (`[VER=5][CMD][RSV=0][ATYP][DST.ADDR][DST.PORT]`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Socks5Request {
     cmd: u8,
     addr: Socks5Addr,
@@ -288,6 +293,7 @@ pub fn encodeSocks5Request(cmd: u8, addr: Socks5Addr, out: []u8): usize? {
 }
 
 /// RFC 1928 §6 SOCKS5 server reply (`[VER=5][REP][RSV=0][ATYP][BND.ADDR][BND.PORT]`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Socks5Reply {
     rep: u8,
     bnd_addr: Socks5Addr,
@@ -317,6 +323,7 @@ pub fn encodeSocks5Reply(rep: u8, addr: Socks5Addr, out: []u8): usize? {
 }
 
 /// RFC 1928 §7 SOCKS5 UDP relay datagram (`[RSV=0,0][FRAG][ATYP][DST.ADDR][DST.PORT][DATA]`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Socks5UdpPacket {
     frag: u8,
     dst_addr: Socks5Addr,
@@ -349,6 +356,7 @@ pub fn encodeSocks5Udp(frag: u8, dst_addr: Socks5Addr, payload: []const u8, out:
 }
 
 /// SOCKS4 / SOCKS4a client request (`[VN=4][CD][PORT:2B][IP:4B][USERID\0]([DOMAIN\0])`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Socks4Request {
     cmd: u8,
     port: u16,

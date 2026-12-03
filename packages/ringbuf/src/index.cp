@@ -1,3 +1,4 @@
+// Source: crates.io/ringbuf (https://github.com/agerasev/ringbuf)
 // @cap/ringbuf — Zero-heap O(1) power-of-two circular ring buffers (`RingBufU8`, `RingBufI64`).
 // Clean-room MIT port of Rust's `ringbuf` crate.
 
@@ -92,6 +93,7 @@ pub struct RingBufU8 {
 }
 
 /// Fixed-capacity 64-element `i64` circular FIFO ring buffer.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RingBufI64 {
     pub buf: [64]i64,
     pub head: usize,

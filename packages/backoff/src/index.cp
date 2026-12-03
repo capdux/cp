@@ -1,6 +1,8 @@
+// Source: crates.io/backoff (https://github.com/ihrwein/backoff)
 // @cap/backoff — Zero-allocation deterministic retry backoff & AWS jitter engine for CP
 // Clean-room MIT implementation inspired by Rust `backoff` and npm `exponential-backoff`.
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum JitterKind {
     None,
     Full,
@@ -8,6 +10,7 @@ pub enum JitterKind {
     Decorrelated,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BackoffPolicy {
     pub initial_ms: u64,
     pub max_ms: u64,
@@ -153,6 +156,7 @@ fn computePolicyRawCap(policy: BackoffPolicy, attempt: u32) -> u64 {
     return if (cur > policy.max_ms) { policy.max_ms } else { cur };
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BackoffState {
     pub policy: BackoffPolicy,
     pub attempt: u32,

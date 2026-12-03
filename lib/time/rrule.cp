@@ -20,6 +20,7 @@ const SECS_PER_DAY: i64 = 86400;
 // ============================================================================
 
 /// Recurrence frequency (`FREQ`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum RRuleFreq {
     daily,
     weekly,
@@ -28,6 +29,7 @@ pub enum RRuleFreq {
 }
 
 /// ISO-8601 weekday (`MO = 0` .. `SU = 6`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum RRuleWeekday {
     mo,
     tu,
@@ -39,6 +41,7 @@ pub enum RRuleWeekday {
 }
 
 /// Pure integer UTC Gregorian date-time tuple.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RRuleDateTime {
     year: i32 = 1970;
     month: u8 = 1;
@@ -49,6 +52,7 @@ pub struct RRuleDateTime {
 }
 
 /// Parsed RFC 5545 Recurrence Rule (`RRULE`) with compact zero-alloc bitmasks.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RRule {
     freq: RRuleFreq = RRuleFreq.daily;
     interval: u32 = 1;

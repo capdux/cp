@@ -1,3 +1,4 @@
+// Source: crates.io/signal-hook (https://github.com/vorner/signal-hook)
 // Origin: Pure-CP Stdlib (Zero-Alloc Multi-Tenant Deficit Round Robin Fair Task Scheduler) | Created: 2026-11-23
 // Pure CP zero-heap-allocation Deficit Round Robin (DRR) weighted fair task scheduler:
 //   - Fixed 32-tenant flow table, each with configurable weight (`quantum`) and inline 32-slot FIFO ring
@@ -22,6 +23,7 @@ pub const FAIR_SCHED_QUEUE_CAP: usize = 32;
 pub const FAIR_SCHED_BPS_SCALE: u32 = 10_000;
 
 /// Operation status returned by tenant/queue mutation APIs.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum FairSchedOpStatus {
     ok,
     invalid_input,
@@ -32,6 +34,7 @@ pub enum FairSchedOpStatus {
 }
 
 /// Scheduled work item carrying tenant identity, cost (bytes/tokens/compute units) & enqueue time.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct FairTask {
     tenant_id: u32 = 0;
     task_id: u64 = 0;
@@ -40,6 +43,7 @@ pub struct FairTask {
 }
 
 /// Per-tenant telemetry snapshot.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct FairTenantStats {
     tenant_id: u32 = 0;
     quantum: u64 = 0;
@@ -54,6 +58,7 @@ pub struct FairTenantStats {
 }
 
 /// Global scheduler telemetry snapshot including weighted Jain's Fairness Index.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct FairSchedStats {
     registered_tenants: usize = 0;
     tenant_capacity: usize = FAIR_SCHED_MAX_TENANTS;
@@ -89,6 +94,7 @@ struct FairTenantFlow {
 // ============================================================================
 
 /// Zero-heap-allocation multi-tenant Deficit Round Robin (DRR) weighted fair task scheduler.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct DeficitRoundRobinScheduler {
     flows: [FAIR_SCHED_MAX_TENANTS]FairTenantFlow = [FairTenantFlow{}; FAIR_SCHED_MAX_TENANTS];
     tenant_count: usize = 0;

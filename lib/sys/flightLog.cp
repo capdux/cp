@@ -1,3 +1,4 @@
+// Source: crates.io/signal-hook (https://github.com/vorner/signal-hook)
 // Origin: Pure-CP Stdlib (Zero-Alloc Black-Box Binary Flight-Recorder Event Ring Buffer) | Created: 2026-11-22
 // 100% Pure CP zero-heap-allocation binary flight recorder for crash diagnostics & incident forensics:
 //   - Compact 8 KiB power-of-two binary ring buffer with automatic oldest-event overwrite & exact `dropped_count`
@@ -91,6 +92,7 @@ fn crc32IeeeSlice(bytes: []const u8): u32 {
 // ============================================================================
 
 /// Standard severity levels for flight recorder events.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum FlightSeverity: u8 {
     trace = 0,
     debug = 1,
@@ -101,6 +103,7 @@ pub enum FlightSeverity: u8 {
 }
 
 /// Result status of `FlightRecorder.recordEvent(...)`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum FlightRecordStatus: u8 {
     ok = 0,
     /// Recorder is frozen (e.g. post-crash); writes are rejected to preserve forensic state.
@@ -110,6 +113,7 @@ pub enum FlightRecordStatus: u8 {
 }
 
 /// Result status of `verifyBinaryDump(...)`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum FlightDumpStatus: u8 {
     ok = 0,
     invalid_magic = 1,
@@ -120,6 +124,7 @@ pub enum FlightDumpStatus: u8 {
 }
 
 /// Decoded flight recorder event returned by `snapshotEvents` and `parseBinaryDump`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct FlightEvent {
     seq_id: u64 = 0;
     timestamp_ns: u64 = 0;
@@ -137,6 +142,7 @@ pub struct FlightEvent {
 }
 
 /// Verification metadata returned by `verifyBinaryDump(dump)`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct FlightDumpMeta {
     status: FlightDumpStatus = FlightDumpStatus.ok;
     record_count: u32 = 0;
@@ -147,6 +153,7 @@ pub struct FlightDumpMeta {
 }
 
 /// Telemetry counters for `FlightRecorder`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct FlightLogStats {
     live_events: usize = 0;
     used_bytes: usize = 0;

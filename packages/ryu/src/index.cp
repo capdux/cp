@@ -1,3 +1,4 @@
+// Source: crates.io/ryu (https://github.com/dtolnay/ryu)
 // @cap/ryu-float — Pure CP zero-allocation fast float-to-string formatter
 // Clean-room MIT implementation (Rust `ryu` v1 parity).
 // Reuses @cap/itoa (`formatU64`) for all decimal integer mantissa and exponent rendering.

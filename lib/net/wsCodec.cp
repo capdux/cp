@@ -37,6 +37,7 @@ pub struct WsFrame {
 }
 
 /// Result of `decodeFrame`: the decoded frame and total bytes consumed from the input buffer.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct DecodedFrame {
     frame: WsFrame,
     bytes_consumed: usize,

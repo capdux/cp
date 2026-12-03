@@ -10,6 +10,7 @@ pub @opaque struct struct_archive_entry {}
 pub const la_int64_t = i64;
 pub const la_ssize_t = isize;
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum ArchiveResult: i32 {
     Eof = 1,
     Ok = 0,
@@ -33,6 +34,7 @@ pub enum ArchiveFileType: u32 {
     Fifo = 0o010000,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum ArchiveFormat: i32 {
     Cpio = 0x10000,
     Shar = 0x20000,
@@ -52,6 +54,7 @@ pub enum ArchiveFormat: i32 {
     Warc = 0xF0000,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum ArchiveFilter: i32 {
     None = 0,
     Gzip = 1,

@@ -13,6 +13,7 @@ pub const RouterError = error {
     TooManyParams,
 };
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum RouterMethod {
     GET,
     POST,
@@ -62,11 +63,13 @@ pub enum RouterMethod {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct PathParam {
     name: []const u8,
     value: []const u8,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RouteMatch {
     handler_id: usize,
     params: [MAX_PARAMS]PathParam,
@@ -95,6 +98,7 @@ pub struct RouteMatch {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct AllowInfo {
     buf: [64]u8,
     len: usize,
@@ -245,6 +249,7 @@ fn splitSegments(path: []const u8, out_spans: *[MAX_SEGMENTS]SegSpan): usize {
     return count;
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RouteGroup {
     router: *HttpRouter,
     prefix: []const u8,

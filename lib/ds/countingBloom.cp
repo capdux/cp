@@ -30,6 +30,7 @@ pub const CBLOOM_MAX_HASHES: u8 = 8;
 pub const CBLOOM_MAX_COUNTER: u8 = 15;
 
 /// Operational & probabilistic telemetry snapshot for `CountingBloomFilter`.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct CountingBloomStats {
     num_buckets: usize = 0;
     num_hashes: u8 = 0;
@@ -82,6 +83,7 @@ fn u64ToLeBytes(val: u64): [8]u8 {
 // ============================================================================
 
 /// Zero-heap 4-bit saturating Counting Bloom Filter supporting safe deletion and saturating merge.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct CountingBloomFilter {
     nibbles: [CBLOOM_STORAGE_BYTES]u8 = [0; CBLOOM_STORAGE_BYTES];
     num_buckets: usize = CBLOOM_MAX_BUCKETS;

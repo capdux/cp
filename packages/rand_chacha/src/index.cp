@@ -1,3 +1,4 @@
+// Source: crates.io/rand_chacha, crates.io/ppv-lite86 (https://github.com/rust-random/rand)
 // packages/@cap/chacha-rng/src/index.cp
 // Zero-allocation RFC 8439 ChaCha8 / ChaCha12 / ChaCha20 core block & CSPRNG.
 // MIT clean-room pure CP implementation.

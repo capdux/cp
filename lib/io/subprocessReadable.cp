@@ -8,6 +8,7 @@ pub const SUBPROCESS_READABLE_BUF_CAP: usize = 4096;
 pub const SUBPROCESS_PIPE_OVERHEAD_BYTES: usize = 64;
 
 /// Active variant of a `SubprocessReadable` (aligned with Bun `subprocess/Readable.cp`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum SubprocessReadableKind: u8 {
     Fd = 0,
     Memfd = 1,
@@ -26,6 +27,7 @@ pub err SubprocessReadableError {
 }
 
 /// Zero-allocation subprocess stdout/stderr readable state machine.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SubprocessReadable {
     kind: SubprocessReadableKind = SubprocessReadableKind.Ignore,
     fd: i32 = -1,

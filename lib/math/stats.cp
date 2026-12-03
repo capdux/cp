@@ -11,6 +11,7 @@ pub err StatsErr {
 }
 
 /// Summary of descriptive statistics for a 1D floating-point sample.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct StatsSummary {
     count: usize = 0;
     min: f64 = 0.0;
@@ -25,6 +26,7 @@ pub struct StatsSummary {
 }
 
 /// Result of ordinary least squares simple linear regression (`y = slope * x + intercept`).
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct LinearRegressionResult {
     slope: f64 = 0.0;
     intercept: f64 = 0.0;

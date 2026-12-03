@@ -1,3 +1,4 @@
+// Source: crates.io/http-auth-basic (https://github.com/cp-lang/cp)
 // @cap/basic-auth — Zero-heap RFC 7617 HTTP Basic Authentication codec & verifier
 // MIT License (clean-room CP implementation)
 // Accelerated with comptime 256-entry Base64 decode LUT, 16-lane @Vector(16, u8) SIMD
@@ -24,6 +25,7 @@ fn baBuildB64DecLut() -> [256]i8 {
 
 const BA_B64_DEC_LUT: [256]i8 = baBuildB64DecLut();
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BasicCredentials {
     pub user_len: usize,
     pub pass_len: usize,

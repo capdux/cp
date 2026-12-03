@@ -1,6 +1,7 @@
 // @cap/number-prefix — Zero-heap SI decimal & IEC binary numeric prefix formatter in pure CP
 // Clean-room MIT implementation of crates.io `number_prefix` (#738, 167.7M downloads).
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum PrefixKind {
     Standalone,
     Kilo,
@@ -17,6 +18,7 @@ pub enum PrefixKind {
     Exbi,
 }
 
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct PrefixedNumber {
     pub value: f64,
     pub prefix: PrefixKind,

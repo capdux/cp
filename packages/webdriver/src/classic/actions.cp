@@ -26,11 +26,13 @@ pub const MAX_CANCEL_ENTRIES: usize = 64;
 pub const MAX_ELEMENT_ORIGINS: usize = 32;
 pub const MAX_TOUCH_POINTS: usize = 8;
 
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct ClassicViewportPoint {
     pub x: f64 = 0.0,
     pub y: f64 = 0.0,
 }
 
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct ClassicViewportBounds {
     pub width: f64 = 1920.0,
     pub height: f64 = 1080.0,
@@ -40,11 +42,13 @@ pub struct ClassicViewportBounds {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ClassicElementOriginEntry {
     pub element_id: string = "",
     pub point: ClassicViewportPoint = ClassicViewportPoint{},
 }
 
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct ClassicElementOriginMap {
     entries: [MAX_ELEMENT_ORIGINS]ClassicElementOriginEntry,
     len: usize,
@@ -89,6 +93,7 @@ pub struct ClassicElementOriginMap {
 }
 
 /// Input source kind.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum ClassicInputSourceKind {
     None,
     Key,
@@ -97,6 +102,7 @@ pub enum ClassicInputSourceKind {
 }
 
 /// Pointer subtype.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum ClassicPointerType {
     Mouse,
     Pen,
@@ -111,6 +117,7 @@ pub fn parsePointerType(s: string): ClassicPointerType? {
 }
 
 /// Pointer/wheel coordinate origin.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum ClassicActionOriginKind {
     Viewport,
     Pointer,
@@ -118,6 +125,7 @@ pub enum ClassicActionOriginKind {
 }
 
 /// Action step type within an input source.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum ClassicActionStepKind {
     Pause,
     KeyDown,
@@ -129,6 +137,7 @@ pub enum ClassicActionStepKind {
 }
 
 /// Declarative action step inside a source sequence.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct ClassicActionStep {
     pub kind: ClassicActionStepKind = ClassicActionStepKind.Pause,
     pub duration_ms: u64 = 0,
@@ -218,6 +227,7 @@ pub struct ClassicActionStep {
 }
 
 /// An input source sequence passed to `performActionsTicks`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ClassicActionSourceSpec {
     pub id: string = "",
     pub kind: ClassicInputSourceKind = ClassicInputSourceKind.None,
@@ -244,6 +254,7 @@ pub struct ClassicActionSourceSpec {
 }
 
 /// Dispatched input event kind produced by the state machine.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum ClassicInputEventKind {
     KeyDown,
     KeyUp,
@@ -256,6 +267,7 @@ pub enum ClassicInputEventKind {
     TouchEnd,
 }
 
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct ClassicTouchPoint {
     pub id: i32 = 0,
     pub x: f64 = 0.0,
@@ -263,6 +275,7 @@ pub struct ClassicTouchPoint {
 }
 
 /// Protocol-neutral input event emitted by a tick or releaseActions.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct ClassicInputEvent {
     pub kind: ClassicInputEventKind = ClassicInputEventKind.KeyDown,
     pub source_id: string = "",
@@ -289,6 +302,7 @@ pub struct ClassicInputEvent {
 }
 
 /// A synchronized tick across all input sources.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ClassicActionTick {
     pub events: [MAX_EVENTS_PER_TICK]ClassicInputEvent,
     pub len: usize = 0,
@@ -310,6 +324,7 @@ pub struct ClassicActionTick {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ClassicPerformActionsResult {
     pub ok: bool = false,
     pub ticks: [MAX_TICKS]ClassicActionTick,
@@ -382,6 +397,7 @@ struct CancelEntry {
 }
 
 /// Session-scoped W3C Actions state machine.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ClassicActionState {
     key_sources: [MAX_ACTION_SOURCES]KeySourceState,
     pointer_sources: [MAX_ACTION_SOURCES]PointerSourceState,

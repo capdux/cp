@@ -1,6 +1,8 @@
+// Source: crates.io/socket2 (https://github.com/rust-lang/socket2)
 // Origin: Pure-CP Stdlib (Zero-Alloc HAProxy Config Parser) | Created: 2026-11-22
 
 /// HAProxy 配置段类型
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum HaSectionKind {
     global,
     defaults,
@@ -14,6 +16,7 @@ pub enum HaSectionKind {
 }
 
 /// HAProxy 配置段（所有切片均零拷贝指向原始输入）
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct HaSection {
     kind: HaSectionKind,
     name: ([]const u8)?,
@@ -21,6 +24,7 @@ pub struct HaSection {
 }
 
 /// HAProxy 段内单行指令（已去除行尾 `#` 注释与首尾空白）
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct HaDirective {
     keyword: []const u8,
     args: []const u8,
@@ -169,6 +173,7 @@ fn nextLine(s: []const u8, pos: usize): LineSpan? {
 }
 
 /// 零堆分配 HAProxy 配置段迭代器
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct HaSectionIter {
     input: []const u8,
     pos: usize = 0,
@@ -226,6 +231,7 @@ pub struct HaSectionIter {
 }
 
 /// 零堆分配 HAProxy 段内指令逐行迭代器（剥离单/双引号外 `#` 行尾注释）
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct HaDirectiveIter {
     body: []const u8,
     pos: usize = 0,

@@ -29,6 +29,7 @@ pub err H2PendingConnectError {
 }
 
 /// 请求加入在途连接的结果类型
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum H2ConnectJoinKind: u8 {
     /// 首个请求：发起新的 TLS + ALPN HTTP/2 握手
     InitiatedNew = 0,
@@ -37,6 +38,7 @@ pub enum H2ConnectJoinKind: u8 {
 }
 
 /// `joinOrStart` 返回的合并调度结果
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct H2ConnectJoinResult {
     kind: H2ConnectJoinKind = .InitiatedNew,
     connect_id: u64 = 0,
@@ -72,6 +74,7 @@ fn isValidHostStr(host: []const u8): bool {
 }
 
 /// 单条在途 HTTP/2 TLS 握手记录（对齐 Bun `PendingConnect`）
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct H2PendingConnectEntry {
     connect_id: u64 = 0,
     host_buf: [H2_PENDING_MAX_HOST_LEN]u8 = [0; H2_PENDING_MAX_HOST_LEN],
@@ -133,6 +136,7 @@ pub struct H2PendingConnectEntry {
 }
 
 /// 纯 CP 零堆分配 HTTP/2 在途连接合并表
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct H2PendingConnectTable {
     entries: [H2_PENDING_MAX_CONNECTS]H2PendingConnectEntry = [H2PendingConnectEntry{}; H2_PENDING_MAX_CONNECTS],
     count: usize = 0,

@@ -36,29 +36,34 @@ import { BidiStackTrace, encodeStackTrace } from "./script_values.cp";
 // 1. session domain (status, new, end, subscribe, unsubscribe)
 // ============================================================================
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SessionStatusResult {
     ready: bool = true,
     message: []const u8 = "",
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SessionSubscribeParams {
     events: [][]const u8 = [],
     contexts: [][]const u8 = [],
     user_contexts: [][]const u8 = [],
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SessionSubscribeParseResult {
     ok: bool = false,
     params: SessionSubscribeParams = .{},
     err: BidiError = .{},
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SessionUnsubscribeParams {
     by_subscriptions: bool = false,
     subscriptions: [][]const u8 = [],
     events: [][]const u8 = [],
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SessionUnsubscribeParseResult {
     ok: bool = false,
     params: SessionUnsubscribeParams = .{},
@@ -139,6 +144,7 @@ pub fn parseSessionUnsubscribeParams(allocator: std.mem.Allocator, params: JsonV
 // 2. browsingContext domain
 // ============================================================================
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum ReadinessState {
     None,
     Interactive,
@@ -160,6 +166,7 @@ pub enum ReadinessState {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum CreateContextType {
     Tab,
     Window,
@@ -178,6 +185,7 @@ pub enum CreateContextType {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BrowsingContextInfo {
     context: []const u8 = "",
     url: []const u8 = "about:blank",
@@ -216,11 +224,13 @@ pub fn encodeBrowsingContextInfo(allocator: std.mem.Allocator, info: BrowsingCon
     return try b.build();
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct GetTreeParams {
     max_depth: u64? = null,
     root: ([]const u8)? = null,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct CreateContextParams {
     create_type: CreateContextType = .Tab,
     reference_context: ([]const u8)? = null,
@@ -228,37 +238,44 @@ pub struct CreateContextParams {
     user_context: ([]const u8)? = null,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct NavigateParams {
     context: []const u8 = "",
     url: []const u8 = "",
     wait: ReadinessState = .None,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ReloadParams {
     context: []const u8 = "",
     ignore_cache: bool? = null,
     wait: ReadinessState = .None,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct CloseContextParams {
     context: []const u8 = "",
     prompt_unload: bool = false,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ActivateContextParams {
     context: []const u8 = "",
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct TraverseHistoryParams {
     context: []const u8 = "",
     delta: i64 = 0,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ViewportSize {
     width: u64 = 0,
     height: u64 = 0,
 }
 
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct SetViewportParams {
     context: ([]const u8)? = null,
     viewport: ViewportSize? = null,
@@ -267,6 +284,7 @@ pub struct SetViewportParams {
     user_contexts: [][]const u8 = [],
 }
 
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct CaptureScreenshotParams {
     context: []const u8 = "",
     origin: []const u8 = "viewport",
@@ -274,6 +292,7 @@ pub struct CaptureScreenshotParams {
     format_quality: f64? = null,
 }
 
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct PrintParams {
     context: []const u8 = "",
     background: bool = false,
@@ -282,6 +301,7 @@ pub struct PrintParams {
     shrink_to_fit: bool = true,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct LocateNodesParams {
     context: []const u8 = "",
     locator_type: []const u8 = "",
@@ -290,6 +310,7 @@ pub struct LocateNodesParams {
     serialization_max_dom_depth: u64? = null,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BrowsingContextValidation {
     ok: bool = false,
     err: BidiError = .{},
@@ -593,6 +614,7 @@ pub fn validateInputSetFilesParams(params: JsonValue): BrowsingContextValidation
 // 4. log domain (entryAdded: ConsoleLogEntry & JavascriptLogEntry)
 // ============================================================================
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum BidiLogLevel {
     Debug,
     Info,
@@ -616,11 +638,13 @@ pub enum BidiLogLevel {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BidiLogSource {
     realm: []const u8 = "",
     context: ([]const u8)? = null,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BidiConsoleLogEntry {
     level: BidiLogLevel = .Info,
     source: BidiLogSource = .{},
@@ -631,6 +655,7 @@ pub struct BidiConsoleLogEntry {
     stack_trace: BidiStackTrace? = null,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BidiJavascriptLogEntry {
     level: BidiLogLevel = .Error,
     source: BidiLogSource = .{},

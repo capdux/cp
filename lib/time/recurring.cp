@@ -39,6 +39,7 @@ fn deterministicJitterMs(task_id: u64, seq: u64, jitter_window_ms: i64): i64 {
 }
 
 /// Scheduling cadence mode for a task in `RecurringScheduler`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum ScheduleKind {
     OneShot,
     FixedInterval,
@@ -46,6 +47,7 @@ pub enum ScheduleKind {
 }
 
 /// Lifecycle state of a scheduled task.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum ScheduleState {
     Active,
     Paused,
@@ -61,6 +63,7 @@ fn isTerminalScheduleState(st: ScheduleState): bool {
 }
 
 /// Caller-owned fixed-layout slot representing one scheduled task.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ScheduledTaskSlot {
     task_id: u64 = 0;
     name: string = "";
@@ -80,6 +83,7 @@ pub struct ScheduledTaskSlot {
 }
 
 /// Aggregate operational statistics returned by `RecurringScheduler.stats`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SchedulerStats {
     capacity: usize = 0;
     total: usize = 0;
@@ -96,6 +100,7 @@ pub struct SchedulerStats {
 }
 
 /// Zero-heap-allocation deterministic one-shot and recurring task scheduler.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RecurringScheduler {
     slots: []ScheduledTaskSlot;
     total_dispatches: u64 = 0;

@@ -1,3 +1,4 @@
+// Source: crates.io/iban_validate (https://github.com/cp-lang/cp)
 // @cap/iban — Zero-heap ISO 13616 IBAN validator, Mod-97-10 engine & formatter
 // MIT License (clean-room CP implementation)
 

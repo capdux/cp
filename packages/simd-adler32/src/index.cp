@@ -1,3 +1,4 @@
+// Source: crates.io/simd-adler32, crates.io/crc-catalog (https://github.com/mcountryman/simd-adler32)
 // @cap/crc32 — Zero-allocation IEEE CRC-32, Castagnoli CRC-32C, Adler-32 & CRC-32 combine engine for CP
 // Clean-room MIT implementation inspired by Rust `crc32fast` (918M downloads) and zlib `crc32_combine`.
 
@@ -28,6 +29,7 @@ fn buildCrcTable(poly: u32) -> [256]u32 {
     return table;
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Crc32Hasher {
     pub state: u32,
     pub table: [256]u32,
@@ -59,6 +61,7 @@ pub struct Crc32Hasher {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Crc32cHasher {
     pub state: u32,
     pub table: [256]u32,

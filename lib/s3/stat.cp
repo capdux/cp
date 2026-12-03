@@ -178,6 +178,7 @@ pub fn parseHttpDateEpochMs(raw: []const u8): i64? {
 }
 
 /// Zero-allocation S3 object metadata aligned with `Bun.S3Client.stat()` / `S3File.stat()`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct S3Stat {
     size: u64 = 0,
     last_modified_ms: i64 = 0,

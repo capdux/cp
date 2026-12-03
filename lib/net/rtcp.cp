@@ -1,3 +1,4 @@
+// Source: crates.io/socket2 (https://github.com/rust-lang/socket2)
 // Origin: Pure-CP Stdlib (Zero-Alloc RFC 3550 RTCP Compound & Packet Parser) | Created: 2026-11-22
 
 /// RTCP 协议版本号 (RFC 3550 = 2)
@@ -53,6 +54,7 @@ fn readBeI24(data: []const u8, off: usize): i32 {
 }
 
 /// RTCP 4 字节公共报头
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RtcpHeader {
     version: u8,
     padding: bool,
@@ -67,6 +69,7 @@ pub struct RtcpHeader {
 }
 
 /// 单个 RTCP 子包零拷贝视图（`body` 已剥离尾部 Padding）
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RtcpPacket {
     header: RtcpHeader,
     body: []const u8,
@@ -74,6 +77,7 @@ pub struct RtcpPacket {
 }
 
 /// RTCP 复合包（Compound Packet）零分配迭代器
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RtcpCompoundIter {
     data: []const u8,
     pos: usize,
@@ -104,6 +108,7 @@ pub struct RtcpCompoundIter {
 }
 
 /// RTCP 24 字节 Reception Report Block
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RtcpReportBlock {
     ssrc: u32,
     fraction_lost: u8,
@@ -115,6 +120,7 @@ pub struct RtcpReportBlock {
 }
 
 /// RTCP Reception Report Block 零分配迭代器
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RtcpReportBlockIter {
     data: []const u8,
     pos: usize,
@@ -145,6 +151,7 @@ pub struct RtcpReportBlockIter {
 }
 
 /// RTCP Sender Report (PT = 200) 解析结果
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RtcpSr {
     ssrc: u32,
     ntp_sec: u32,
@@ -161,6 +168,7 @@ pub struct RtcpSr {
 }
 
 /// RTCP Receiver Report (PT = 201) 解析结果
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RtcpRr {
     ssrc: u32,
     report_count: u8,
@@ -172,6 +180,7 @@ pub struct RtcpRr {
 }
 
 /// RTCP Goodbye (PT = 203) 解析结果
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RtcpBye {
     src_count: u8,
     ssrc_bytes: []const u8,
@@ -188,6 +197,7 @@ pub struct RtcpBye {
 }
 
 /// RTCP Application-Defined (PT = 204) 解析结果
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RtcpApp {
     subtype: u8,
     ssrc: u32,
@@ -196,12 +206,14 @@ pub struct RtcpApp {
 }
 
 /// RTCP SDES 单条 Item（CNAME / NAME / TOOL 等）
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RtcpSdesItem {
     item_type: u8,
     value: []const u8,
 }
 
 /// RTCP SDES Chunk 内的 Item 零分配迭代器
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RtcpSdesItemIter {
     data: []const u8,
     pos: usize,
@@ -246,6 +258,7 @@ pub struct RtcpSdesItemIter {
 }
 
 /// RTCP SDES Chunk（SSRC + Items 切片）
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RtcpSdesChunk {
     ssrc: u32,
     items_bytes: []const u8,

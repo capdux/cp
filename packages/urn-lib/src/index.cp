@@ -1,9 +1,11 @@
+// Source: crates.io/urn (https://github.com/cp-lang/cp)
 // @cap/urn-parse — Zero-allocation RFC 8141 URN Parser, Equivalence & Formatter
 // Clean-room MIT implementation in pure CP.
 
 import { isAlnum, toLowerByte, eqIgnoreCase, strEq } from "cap:ascii";
 import { writeStr } from "cap:fmt";
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Urn {
     pub nid: string,
     pub nss: string,

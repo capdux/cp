@@ -16,6 +16,7 @@ pub const BPlusError = error{
     CellTooLarge,
 };
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct KvEntry {
     pub key: []const u8,
     pub val: []const u8,

@@ -1,3 +1,4 @@
+// Source: crates.io/flate2 (https://github.com/rust-lang/flate2-rs)
 import { hashBytes } from "../../crc32fast/src/index.cp";
 import { adler32 } from "../../adler2/src/index.cp";
 import {
@@ -11,6 +12,7 @@ pub const GZIP_CM_DEFLATE: u8 = 8;
 pub const ZLIB_CMF_DEFAULT: u8 = 120;
 pub const ZLIB_FLG_NO_COMP: u8 = 1;
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct GzipHeader {
     pub method: u8,
     pub flags: u8,

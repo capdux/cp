@@ -1,3 +1,4 @@
+// Source: crates.io/pbkdf2 (https://github.com/RustCrypto/password-hashes)
 // @cap/pbkdf2-sha256 — Pure CP zero-allocation RFC 2898 / RFC 8018 PBKDF2-HMAC-SHA256
 // Parity with RustCrypto `pbkdf2` & npm `pbkdf2`.
 // Reuses SHA-256 & constant-time `ctEqual` from `@cap/cookie-signature`.

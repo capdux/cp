@@ -1,3 +1,4 @@
+// Source: crates.io/ascii85 (https://github.com/cp-lang/cp)
 // packages/@cap/ascii85/src/index.cp
 // Zero-allocation Adobe Ascii85 (PostScript / PDF) encoder and decoder.
 // MIT clean-room pure CP implementation with comptime decode LUT & cap:bin big-endian I/O.

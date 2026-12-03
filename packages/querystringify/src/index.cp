@@ -1,3 +1,4 @@
+// Source: crates.io/urlencoding (https://github.com/kornelski/rust_urlencoding)
 // @cap/form-urlencoded — Zero-allocation WHATWG application/x-www-form-urlencoded & percent-encoding
 // Inspired by Rust `form_urlencoded` & `percent-encoding`
 // MIT License
@@ -291,6 +292,7 @@ pub fn percentDecode(input: string, plus_as_space: bool, out: []u8): usize {
     return pos;
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct FormPair {
     pub key_start: usize,
     pub key_len: usize,

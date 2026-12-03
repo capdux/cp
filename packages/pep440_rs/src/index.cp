@@ -1,5 +1,6 @@
 // @cap/pep440-rs — Zero-heap PEP 440 version parser, comparator & specifier matcher (crates.io:pep440_rs)
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum PreKind {
     None,
     Alpha,
@@ -7,6 +8,7 @@ pub enum PreKind {
     Rc,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Pep440Version {
     valid: bool,
     epoch: u32,

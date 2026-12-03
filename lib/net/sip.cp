@@ -14,6 +14,7 @@ pub err SipError {
 }
 
 /// Standard RFC 3261 / extension SIP request methods.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum SipMethod: u8 {
     Invite,
     Ack,
@@ -102,6 +103,7 @@ pub class SipResponseLine {
 }
 
 /// Tagged union representing either a SIP Request-Line or a SIP Status-Line.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum SipStartLine {
     request: SipRequestLine,
     response: SipResponseLine,

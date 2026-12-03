@@ -22,6 +22,7 @@ pub const H2_SETTINGS_INITIAL_WINDOW_SIZE: u16 = 0x4;
 pub const H2_SETTINGS_MAX_HEADER_LIST_SIZE: u16 = 0x6;
 
 /// Classification of outbound HTTP/1.x headers when translating to HTTP/2 (RFC 9113 §8.2.2).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum RequestHeaderAction {
     Forward,
     ForwardNeverIndex,
@@ -33,18 +34,21 @@ pub enum RequestHeaderAction {
 }
 
 /// Summary of HEADERS + CONTINUATION frame block encoding.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct HeaderBlockEncodeResult {
     bytes_written: usize,
     frame_count: usize,
 }
 
 /// Mutable flow-control window pair for `encodeDataWindowed`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct DataWindowState {
     stream_window: i32,
     conn_window: i32,
 }
 
 /// Summary of flow-controlled DATA frame encoding.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct DataWriteResult {
     bytes_written: usize,
     payload_consumed: usize,

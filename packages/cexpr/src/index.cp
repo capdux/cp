@@ -1,9 +1,11 @@
+// Source: crates.io/cexpr (https://github.com/jethrogb/rust-cexpr)
 // @cap/cexpr — Zero-allocation C constant expression parser & evaluator
 // Inspired by Rust `cexpr`
 // MIT License
 
 import { isSpace, isDigit, hexVal } from "cap:ascii";
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct EvalResult {
     pub value: i64,
     pub ok: bool,

@@ -1,3 +1,4 @@
+// Source: crates.io/svix-ksuid (https://github.com/svix/rust-ksuid)
 // @cap/ksuid — Zero-heap Segment KSUID 20-byte / 27-char Base62 codec
 // MIT License (clean-room CP implementation)
 
@@ -5,6 +6,7 @@ pub const KSUID_EPOCH: u64 = 1400000000;
 pub const KSUID_BYTE_LEN: usize = 20;
 pub const KSUID_STR_LEN: usize = 27;
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Ksuid {
     pub bytes: [20]u8,
 }

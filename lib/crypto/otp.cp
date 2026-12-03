@@ -15,6 +15,7 @@ pub err OtpError {
 }
 
 /// Supported HMAC hash algorithms for HOTP (RFC 4226) and TOTP (RFC 6238).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum OtpAlgorithm {
     Sha1,
     Sha256,
@@ -22,6 +23,7 @@ pub enum OtpAlgorithm {
 }
 
 /// Verification outcome returned by `verifyTotp`, including the matched time step for replay protection.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct TotpVerifyResult {
     valid: bool = false,
     matched_step: u64 = 0,

@@ -1,3 +1,4 @@
+// Source: crates.io/parry2d (https://github.com/dimforge/parry)
 // @cap/aabb2 — Zero-allocation 2D Axis-Aligned Bounding Box (AABB) geometry library
 // MIT License
 
@@ -15,6 +16,7 @@ fn maxF64(a: f64, b: f64): f64 {
     return b;
 }
 
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct Pt2 {
     pub x: f64,
     pub y: f64,
@@ -24,6 +26,7 @@ pub struct Pt2 {
     }
 }
 
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct Aabb2 {
     pub min_x: f64,
     pub min_y: f64,

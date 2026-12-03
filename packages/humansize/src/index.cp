@@ -1,11 +1,13 @@
 // @cap/humansize — Zero-heap human-readable byte size formatter (crates.io:humansize v2)
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum BaseUnit {
     Decimal,
     Binary,
     Windows,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct FormatSizeOptions {
     base: BaseUnit,
     decimal_places: u8,

@@ -128,12 +128,14 @@ pub fn smtHashNode(left: [32]u8, right: [32]u8): [32]u8 {
 // ============================================================================
 
 /// Single stored leaf entry in sorted key order.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SmtLeafEntry {
     key: u32 = 0;
     leaf_hash: [32]u8 = [0; 32];
 }
 
 /// Fixed-size inclusion or non-inclusion proof for a key in an SMT of depth `1..=32`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SmtProof {
     depth: u8 = 0;
     key: u32 = 0;
@@ -143,6 +145,7 @@ pub struct SmtProof {
 }
 
 /// Summary statistics for `SparseMerkleTree`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SmtStats {
     depth: u8 = 0;
     leaf_count: usize = 0;
@@ -154,6 +157,7 @@ pub struct SmtStats {
 // ============================================================================
 
 /// Zero-heap-allocation Sparse Merkle Tree supporting `depth in 1..=32` and up to 64 active leaves.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SparseMerkleTree {
     depth: u8 = 0;
     leaves: [64]SmtLeafEntry = [SmtLeafEntry{}; 64];

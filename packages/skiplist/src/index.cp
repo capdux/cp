@@ -1,3 +1,4 @@
+// Source: crates.io/skiplist (https://github.com/JP-Ellis/rust-skiplist)
 // @cap/skiplist — Zero-allocation static-pool deterministic skip list for CP
 // Clean-room MIT implementation inspired by Rust `skiplist` and `crossbeam-skiplist`.
 
@@ -8,6 +9,7 @@ const POOL_SIZE: usize = 129; // index 0 = head sentinel, indices 1..=128 = data
 const NONE_IDX: u16 = 0xFFFF;
 const DEFAULT_SEED: u64 = ((0x243F6A88 as u64) << 32) | (0x85A308D3 as u64);
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SkipEntry {
     pub key: i64,
     pub value: i64,
@@ -38,6 +40,7 @@ fn emptyNode() -> SkipNode {
     };
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SkipList {
     nodes: [129]SkipNode,
     free_stack: [128]u16,

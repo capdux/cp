@@ -1,3 +1,4 @@
+// Source: crates.io/poly1305 (https://github.com/RustCrypto/universal-hashes)
 // @cap/poly1305 — Pure CP zero-allocation RFC 8439 Poly1305 one-time authenticator
 // Parity with RustCrypto `poly1305` (Donna 26-bit limbs mod 2^130 - 5, overflow-free in Debug mode).
 // Accelerated with 16-lane @Vector(16, u8) SIMD constant-time tag verification,

@@ -32,12 +32,14 @@ pub err WsClientUpgradeError {
 }
 
 /// WebSocket 传输协议类型（对应 Bun `WebSocketHTTPClient` / `WebSocketHTTPSClient`）
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum WsUrlScheme: u8 {
     Ws = 0,
     Wss = 1,
 }
 
 /// 客户端升级握手阶段状态机
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum WsUpgradePhase: u8 {
     Idle = 0,
     AwaitingResponse = 1,
@@ -317,12 +319,14 @@ pub struct WsClientUrl {
 }
 
 /// 自定义升级请求头条目
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct WsClientHeader {
     name: []const u8 = "",
     value: []const u8 = "",
 }
 
 /// WebSocket 客户端升级配置（零动态堆分配）
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct WsClientUpgradeConfig {
     custom_headers: [WS_CLIENT_MAX_CUSTOM_HEADERS]WsClientHeader = [WsClientHeader{}; WS_CLIENT_MAX_CUSTOM_HEADERS],
     header_count: usize = 0,

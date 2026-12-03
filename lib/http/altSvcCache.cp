@@ -22,6 +22,7 @@ fn makeAltSvcLowerLut(): [u8; 256] {
 
 const ALTSVC_LOWER_LUT: [u8; 256] = makeAltSvcLowerLut();
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct AltSvcEntry {
     /// Protocol ID (e.g. `"h3"`, `"h3-29"`, `"h2"`).
     protocol: []const u8,
@@ -43,6 +44,7 @@ pub struct AltSvcEntry {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct AltSvcHeader {
     /// True if header value was `clear`.
     is_clear: bool,
@@ -109,6 +111,7 @@ struct CacheSlot {
 }
 
 /// Fixed-capacity zero-allocation Alt-Svc origin -> H3 port cache (up to 64 origins).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct AltSvcCache {
     slots: [64]CacheSlot,
 

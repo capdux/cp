@@ -11,6 +11,7 @@ pub err TzError {
     OutOfMemory,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct DstRule {
     month: u8;
     week: u8;

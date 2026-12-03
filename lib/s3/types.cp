@@ -4,6 +4,7 @@
 // 吸收自 Bun src/s3_signing/acl.cp, storage_class.cp, error.cp
 // ============================================================================
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum S3Acl: u8 {
     Private = 0,
     PublicRead = 1,
@@ -38,6 +39,7 @@ pub enum S3Acl: u8 {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum S3StorageClass: u8 {
     Standard = 0,
     StandardIa = 1,
@@ -81,6 +83,7 @@ pub enum S3StorageClass: u8 {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum S3SignErrorCode: u8 {
     Ok = 0,
     MissingCredentials = 1,
@@ -91,6 +94,7 @@ pub enum S3SignErrorCode: u8 {
     SignError = 6,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct S3Error {
     code: []const u8 = "",
     message: []const u8 = "",

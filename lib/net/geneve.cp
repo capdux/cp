@@ -1,3 +1,4 @@
+// Source: crates.io/socket2 (https://github.com/rust-lang/socket2)
 // Origin: Pure-CP Stdlib (Zero-Alloc RFC 8926 Geneve Tunneling Encapsulation Codec) | Created: 2026-11-22
 
 /// Geneve 固定报头最小字节数（不含可变长度选项）
@@ -37,6 +38,7 @@ pub const PROTO_IPV4: u16 = 0x0800;
 pub const PROTO_IPV6: u16 = 0x86DD;
 
 /// Geneve 8 字节固定报头
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct GeneveHeader {
     version: u8,
     opt_len_words: u8,
@@ -62,6 +64,7 @@ pub struct GeneveHeader {
 }
 
 /// Geneve 单条 4B 对齐 TLV 选项（零拷贝视图）
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct GeneveOption {
     opt_class: u16,
     opt_type: u8,
@@ -80,6 +83,7 @@ pub struct GeneveOption {
 }
 
 /// Geneve TLV 选项区零分配迭代器
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct GeneveOptionIter {
     data: []const u8,
     pos: usize,
@@ -135,6 +139,7 @@ pub struct GeneveOptionIter {
 }
 
 /// Geneve 完整封装报文零拷贝视图
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct GenevePacket {
     header: GeneveHeader,
     options_slice: []const u8,

@@ -25,12 +25,14 @@ fn u8dBuildLeadLenLut(): [256]u8 {
 
 const U8D_LEAD_LEN_LUT: [256]u8 = u8dBuildLeadLenLut();
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum Utf8DecodeStatus {
     Ok,
     InvalidSequence,
     Incomplete,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Utf8ChunkResult {
     status: Utf8DecodeStatus,
     valid_prefix: string,

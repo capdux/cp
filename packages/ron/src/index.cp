@@ -1,5 +1,7 @@
+// Source: crates.io/ron (https://github.com/ron-rs/ron)
 // @cap/ron — Zero-heap Rusty Object Notation (RON) lexer & top-level field extractor
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum RonTokenKind {
     Ident,
     String,
@@ -18,6 +20,7 @@ pub enum RonTokenKind {
     Invalid,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RonToken {
     kind: RonTokenKind,
     text: string,
@@ -95,6 +98,7 @@ fn ronpSkipTrivia(src: string, start_pos: usize): usize {
     return i;
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RonLexer {
     src: string,
     pos: usize,

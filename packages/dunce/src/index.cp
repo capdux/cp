@@ -1,3 +1,4 @@
+// Source: crates.io/dunce (https://gitlab.com/kornelski/dunce)
 // dunce — Zero-heap safe Windows verbatim UNC (`\\?\`) path simplifier in pure CP
 // MIT License — Clean-room implementation inspired by Rust `dunce`
 

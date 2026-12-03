@@ -1,6 +1,8 @@
+// Source: crates.io/target-lexicon (https://github.com/bytecodealliance/target-lexicon)
 // @cap/target-triple — Zero-heap LLVM / Rust / Zig Target Triple Parser
 // Clean-room MIT implementation in pure CP (inspired by Rust `target-lexicon` [479M downloads]).
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum ArchKind {
     X86_64,
     Aarch64,
@@ -16,6 +18,7 @@ pub enum ArchKind {
     Unknown,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum OsKind {
     Linux,
     Darwin,
@@ -30,6 +33,7 @@ pub enum OsKind {
     Unknown,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum EnvKind {
     Gnu,
     Musl,
@@ -40,6 +44,7 @@ pub enum EnvKind {
     Unknown,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct TargetTriple {
     pub valid: bool,
     pub raw_arch: string,

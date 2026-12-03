@@ -1,8 +1,10 @@
+// Source: crates.io/tar (https://github.com/alexcrichton/tar-rs)
 pub const TAR_BLOCK_SIZE: usize = 512;
 pub const TYPE_FILE: u8 = 48;
 pub const TYPE_SYMLINK: u8 = 50;
 pub const TYPE_DIR: u8 = 53;
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct TarHeader {
     pub name: string,
     pub mode: u32,
@@ -16,6 +18,7 @@ pub struct TarHeader {
     pub valid: bool,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct TarEntrySpan {
     pub header: TarHeader,
     pub data_offset: usize,

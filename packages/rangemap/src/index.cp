@@ -1,3 +1,4 @@
+// Source: crates.io/rangemap (https://github.com/jeffparsons/rangemap)
 // @cap/range-set — Zero-allocation sorted disjoint half-open interval set [start, end) for CP
 // Clean-room MIT implementation inspired by Rust `rangemap` / `range-set` and npm `merge-ranges`.
 //
@@ -14,12 +15,14 @@
 pub const MAX_RANGES: usize = 128;
 
 /// Half-open integer interval `[start, end)` (`start < end` when non-empty).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Range {
     pub start: i64,
     pub end: i64,
 }
 
 /// Zero-allocation sorted set of disjoint, coalesced half-open intervals `[start, end)`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RangeSet {
     pub ranges: [MAX_RANGES]Range,
     pub count: usize,

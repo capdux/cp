@@ -59,12 +59,14 @@ pub struct CatalogEntry {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct CreatedEntry {
     pub entry_id: u64 = 0,
     pub has_backing: bool = false,
     pub backing_id: u64 = 0,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct MoveOutcome {
     pub replaced: bool = false,
     pub replaced_backing_id: u64 = 0,

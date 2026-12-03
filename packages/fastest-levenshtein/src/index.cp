@@ -1,3 +1,4 @@
+// Source: crates.io/levenshtein (https://github.com/wooorm/levenshtein-rs)
 // @cap/levenshtein — Zero-heap Levenshtein & OSA Damerau-Levenshtein edit distance
 // MIT License (clean-room CP implementation)
 

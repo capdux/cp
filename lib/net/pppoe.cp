@@ -1,3 +1,4 @@
+// Source: crates.io/socket2 (https://github.com/rust-lang/socket2)
 // Origin: Pure-CP Stdlib (Zero-Alloc RFC 2516 PPPoE Discovery & Session Codec) | Created: 2026-11-22
 
 pub const PPPOE_ETHERTYPE_DISCOVERY: u16 = 0x8863;
@@ -46,6 +47,7 @@ fn isValidDiscoveryCode(code: u8): bool {
         code == CODE_PADT;
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct PppoeHeader {
     version: u8,
     pkt_type: u8,
@@ -54,12 +56,14 @@ pub struct PppoeHeader {
     length: u16,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct PppoeTag {
     tag_type: u16,
     tag_len: u16,
     value: []const u8,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct PppoeTagIter {
     data: []const u8,
     offset: usize,
@@ -111,6 +115,7 @@ pub struct PppoeTagIter {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct PppoePacket {
     header: PppoeHeader,
     payload: []const u8,

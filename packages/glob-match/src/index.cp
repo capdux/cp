@@ -1,3 +1,4 @@
+// Source: crates.io/glob-match (https://github.com/devongovett/glob-match)
 // packages/@cap/glob-match/src/index.cp
 // Zero-allocation, anti-backtracking path glob and brace alternation matching engine.
 // Clean-room MIT pure CP implementation inspired by glob-match v0.2.
@@ -36,6 +37,7 @@ fn gbmFindSlash(path: string, start: usize): usize {
 }
 
 /// Byte range `[start, end)` captured by a `*`, `**`, or `?` wildcard in `globMatchCaptures`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct GlobSpan {
     pub start: usize,
     pub end: usize,

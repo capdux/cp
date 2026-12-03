@@ -1,3 +1,4 @@
+// Source: crates.io/count-min-sketch (https://github.com/amansarda/count-min-sketch)
 // @cap/count-min — Zero-allocation Count-Min Sketch streaming frequency estimator for CP
 // Clean-room MIT implementation inspired by Rust `count-min-sketch` and Redis `CMS.INCRBY`.
 
@@ -75,6 +76,7 @@ fn satAddU32(a: u32, b: u32) -> u32 {
     return a + b;
 }
 
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct CountMinSketch {
     pub counters: [CMS_CELLS]u32,
     pub total: u64,

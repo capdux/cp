@@ -2,6 +2,7 @@
 // lib/http/status.cp
 // RFC 9110 Complete HTTP Status Code Registry & Reason Phrase Lookup
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct HttpStatusEntry {
     pub code: u16 = 0;
     pub phrase: []const u8 = "";
@@ -83,6 +84,7 @@ pub const HTTP_STATUS_TABLE: [64]HttpStatusEntry = [
     HttpStatusEntry{ code: 444, phrase: "Connection Closed Without Response" },
 ];
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct HTTPStatus {
     pub static fn reasonPhraseOpt(code: u16): ([]const u8)? {
         let i: usize = 0;

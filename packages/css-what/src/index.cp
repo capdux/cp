@@ -1,9 +1,11 @@
+// Source: crates.io/selectors (https://github.com/servo/stylo)
 // @cap/css-what — Zero-allocation CSS selector parser & serializer in pure CP
 // Reference: npm:css-what (https://github.com/fb55/css-what, BSD-2-Clause)
 
 import { isSpace, isAlpha, isDigit } from "cap:ascii";
 import { writeStr } from "cap:fmt";
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum CssTokenKind {
     Tag,
     Universal,
@@ -19,6 +21,7 @@ pub enum CssTokenKind {
     Comma,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum AttrAction {
     Exists,
     Equals,
@@ -30,6 +33,7 @@ pub enum AttrAction {
     Hyphen,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct CssSelectorToken {
     kind: CssTokenKind,
     name: string,

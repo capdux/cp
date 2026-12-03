@@ -4,6 +4,7 @@
 
 const std = @import("std");
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct HeaderEntry {
     pub name: []const u8 = "";
     pub value: []const u8 = "";

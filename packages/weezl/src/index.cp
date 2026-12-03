@@ -1,3 +1,4 @@
+// Source: crates.io/weezl (https://github.com/image-rs/lzw)
 // @cap/lzw — Zero-allocation GIF/LSB-first LZW dictionary compressor & decompressor for CP
 // Clean-room MIT implementation inspired by Rust `weezl` and the GIF89a LZW specification.
 //

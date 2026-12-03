@@ -43,6 +43,7 @@ fn nextToken(content: []const u8, pos: *usize): ([]const u8)? {
 }
 
 /// Parsed 7-column memory page counters from Linux `/proc/<pid>/statm`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ProcStatm {
     size_pages: u64,
     resident_pages: u64,

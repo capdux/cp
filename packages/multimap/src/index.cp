@@ -23,12 +23,14 @@ fn strEq(a: string, b: string) -> bool {
     return true;
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct MultiEntry {
     pub key: string,
     pub value: string,
 }
 
 /// Fixed-capacity (128 entries) insertion-ordered one-to-many map from `string` to multiple `string` values.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct MultiMapStr {
     pub entries: [MULTIMAP_CAP]MultiEntry,
     pub count: usize,

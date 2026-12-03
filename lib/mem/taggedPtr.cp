@@ -7,6 +7,7 @@ pub const ADDR_MASK: u64 = 0x0000FFFFFFFFFFFF;
 pub const LOW_TAG_MASK: usize = 7;
 
 // Upper 16-bit tagged pointer (48-bit canonical address + 16-bit tag payload)
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct TaggedPointer {
     raw: u64 = 0;
 
@@ -65,6 +66,7 @@ pub struct TaggedPointer {
 }
 
 // Low 3-bit tagged pointer for 8-byte aligned allocations
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct LowTagPointer {
     raw: usize = 0;
 
@@ -93,6 +95,7 @@ pub struct LowTagPointer {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct TaggedPtr {
     raw: u64 = 0;
 

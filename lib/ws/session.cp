@@ -11,6 +11,7 @@ import { WebSocketMessageKind, WebSocketMessage, WebSocketMessageAssembler } fro
 import { CloseCodeValidator } from "./subprotocol";
 import { PerMessageDeflate } from "./permessageDeflate";
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum WsSessionState: u8 {
     Connecting = 0,
     Open = 1,
@@ -18,6 +19,7 @@ pub enum WsSessionState: u8 {
     Closed = 3,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct WsSessionConfig {
     is_server: bool = true,
     max_message_bytes: usize = 16 * 1024 * 1024,

@@ -1,3 +1,4 @@
+// Source: crates.io/average (https://github.com/vks/average)
 // @cap/online-stats — Zero-allocation Welford streaming statistics, linear regression & percentiles for CP
 // Clean-room MIT implementation inspired by Rust `average` / `criterion` statistical kernels.
 
@@ -22,6 +23,7 @@ fn sqrtF64(x: f64) -> f64 {
     return g;
 }
 
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct RunningStats {
     pub n: u64,
     pub mean_val: f64,
@@ -135,6 +137,7 @@ pub struct RunningStats {
     }
 }
 
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct LinearFit {
     pub valid: bool,
     pub slope: f64,

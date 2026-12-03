@@ -1,6 +1,7 @@
 // @cap/termtree — Zero-allocation CLI tree structure renderer
 // Clean-room parity with crates.io:termtree (MIT)
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct GlyphPalette {
     middle_item: string,
     last_item: string,
@@ -26,6 +27,7 @@ pub struct GlyphPalette {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct TermTreeNode {
     label: string,
     first_child: i32,

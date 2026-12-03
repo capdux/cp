@@ -1,3 +1,4 @@
+// Source: crates.io/socket2 (https://github.com/rust-lang/socket2)
 // Origin: Pure-CP Stdlib (Envoy-Style Zero-Alloc Upstream Outlier Ejection & Circuit-Breaker Pool) | Created: 2026-11-22
 // 100% pure CP zero-heap-allocation upstream cluster outlier detector, circuit breaker, and
 // weighted endpoint router:
@@ -54,6 +55,7 @@ fn saturatingMulU64(a: u64, b: u64): u64 {
 // ============================================================================
 
 /// Circuit-breaker health state of an upstream endpoint.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum CircuitEndpointState {
     healthy,
     ejected_open,
@@ -61,6 +63,7 @@ pub enum CircuitEndpointState {
 }
 
 /// Request outcome class reported back to the outlier detector.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum CircuitOutcomeKind {
     success,
     server_error_5xx,
@@ -70,6 +73,7 @@ pub enum CircuitOutcomeKind {
 }
 
 /// Routing mode chosen by `pickHealthyEndpoint`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum CircuitPickMode {
     normal_healthy,
     half_open_probe,
@@ -78,6 +82,7 @@ pub enum CircuitPickMode {
 }
 
 /// Configuration for `CircuitBreakerPool`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct CircuitPoolConfig {
     consecutive_5xx_threshold: u32 = 5;
     error_rate_threshold_bps: u32 = 5_000;
@@ -116,6 +121,7 @@ pub struct CircuitPoolConfig {
 }
 
 /// Internal fixed-size slot for one upstream endpoint.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct CircuitEndpointSlot {
     occupied: bool = false;
     endpoint_id: u64 = 0;
@@ -136,6 +142,7 @@ pub struct CircuitEndpointSlot {
 }
 
 /// Read-only snapshot of an upstream endpoint's circuit-breaker status.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct CircuitEndpointView {
     endpoint_id: u64 = 0;
     weight: u32 = 1;
@@ -150,6 +157,7 @@ pub struct CircuitEndpointView {
 }
 
 /// Result returned by `pickHealthyEndpoint`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct CircuitPickResult {
     mode: CircuitPickMode = CircuitPickMode.empty_pool;
     endpoint_id: u64 = 0;
@@ -158,6 +166,7 @@ pub struct CircuitPickResult {
 }
 
 /// Aggregate cluster-level circuit-breaker and routing telemetry.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct CircuitPoolStats {
     total_endpoints: usize = 0;
     healthy_count: usize = 0;
@@ -176,6 +185,7 @@ pub struct CircuitPoolStats {
 // ============================================================================
 
 /// Zero-heap-allocation Envoy-style upstream cluster circuit-breaker & outlier-ejection pool.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct CircuitBreakerPool {
     config: CircuitPoolConfig = CircuitPoolConfig{};
     slots: [64]CircuitEndpointSlot = [CircuitEndpointSlot{}; 64];

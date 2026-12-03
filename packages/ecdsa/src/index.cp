@@ -1,3 +1,4 @@
+// Source: crates.io/ecdsa (https://github.com/RustCrypto/signatures)
 // @cap/ecdsa-sig — Pure CP zero-allocation ECDSA Signature Codec (RFC 3279 §2.2.3 & Low-S)
 // Clean-room MIT implementation with parity to RustCrypto `ecdsa` / `signature`.
 // Reuses:
@@ -148,6 +149,7 @@ fn ecsigReadBeInt(r: *DerReader, coord_len: usize, out: []u8): i64 {
     return ECDSA_OK;
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct EcdsaSigResult {
     pub ok: bool,
     pub sig: EcdsaSignature,

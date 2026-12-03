@@ -1,3 +1,4 @@
+// Source: crates.io/home, crates.io/dirs, crates.io/dirs-next (https://github.com/rust-lang/cargo)
 // @cap/home-dir — Zero-heap cross-platform home directory & tilde path utilities in pure CP
 // MIT License — Clean-room implementation inspired by Rust `home` & npm `untildify`/`tildify`
 

@@ -1,6 +1,7 @@
 // @cap/stringprep — Zero-heap RFC 3454 / RFC 4013 SASLprep & Nameprep string preparation
 // Matching crates.io Top 510 stringprep (286M+ downloads). Clean-room MIT in pure CP.
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct PrepResult {
     pub len: usize,
     pub ok: bool,

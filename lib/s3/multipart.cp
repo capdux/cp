@@ -2,6 +2,7 @@
 import { S3Acl, S3StorageClass, S3Error } from "./types";
 const std = @import("std");
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum MultiPartUploadState: u8 {
     wait_stream_check = 0,
     not_started = 1,
@@ -11,6 +12,7 @@ pub enum MultiPartUploadState: u8 {
     finished = 5,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum UploadPartState: u8 {
     not_assigned = 0,
     pending = 1,
@@ -19,17 +21,20 @@ pub enum UploadPartState: u8 {
     canceled = 4,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum WriteEncoding: u8 {
     bytes = 0,
     latin1 = 1,
     utf16 = 2,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct UploadPartResult {
     pub number: u16 = 0,
     pub etag: string = "",
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct MultiPartUploadOptions {
     pub const OneMiB: usize = 1048576;
     pub const MAX_SINGLE_UPLOAD_SIZE: usize = 5120 * 1048576;
@@ -44,6 +49,7 @@ pub struct MultiPartUploadOptions {
     pub storage_class: S3StorageClass? = null,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct MultiPartUpload {
     pub upload_id: string = "",
     pub key: string = "",

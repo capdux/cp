@@ -1,3 +1,4 @@
+// Source: crates.io/miniz_oxide (https://github.com/Frommi/miniz_oxide)
 // @cap/miniz_oxide — DEFLATE / Zlib / ZIP compression engine (miniz 3.0.2) for CP
 // License: MIT (Upstream: Frommi/miniz_oxide & Rich Geldreich/miniz)
 

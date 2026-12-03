@@ -1,6 +1,7 @@
 // @cap/cast — Zero-allocation checked primitive numeric casts in pure CP
 // Clean-room MIT implementation of crates.io `cast` (#443, 335M+).
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum CastError {
     Overflow,
     Underflow,

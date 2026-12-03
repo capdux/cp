@@ -1,3 +1,4 @@
+// Source: crates.io/num (https://github.com/rust-num/num)
 // Origin: Pure-CP Stdlib (Zero-Alloc Two-Phase Simplex LP Solver with Bland's Anti-Cycling Rule & Dual Shadow Prices) | Created: 2026-11-22
 
 const PIVOT_EPS: f64 = 1.0e-10;
@@ -6,6 +7,7 @@ const FEAS_EPS: f64 = 1.0e-7;
 const TIE_EPS: f64 = 1.0e-12;
 
 /// Linear constraint relation type: `a_i^T x <= b_i`, `>= b_i`, or `= b_i`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum ConstraintKind {
     Le,
     Ge,
@@ -13,6 +15,7 @@ pub enum ConstraintKind {
 }
 
 /// Termination status of the Two-Phase Simplex solver.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum SimplexStatus {
     Optimal,
     Unbounded,
@@ -22,6 +25,7 @@ pub enum SimplexStatus {
 }
 
 /// Summary result returned by Simplex solvers.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct SimplexResult {
     status: SimplexStatus,
     objective: f64,

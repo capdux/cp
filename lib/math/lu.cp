@@ -1,3 +1,4 @@
+// Source: crates.io/num (https://github.com/rust-num/num)
 // Reference-hardened against statrs-dev/statrs (MIT) & dimforge/nalgebra (Apache-2.0)
 // Origin: Pure-CP Stdlib (Zero-Alloc Doolittle Partial-Pivoting LU Decomposition, Linear Solver, Determinant, Inverse & O(n) Thomas Tridiagonal Solver) | Created: 2026-11-22
 
@@ -53,6 +54,7 @@ pub fn luSimdDotF64(a: []const f64, b: []const f64): f64? {
 }
 
 /// Metadata returned by `luFactorize` describing the row permutation and numerical conditioning.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct LuInfo {
     /// Permutation parity sign: `+1.0` for even row swaps, `-1.0` for odd row swaps.
     sign: f64;

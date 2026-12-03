@@ -145,6 +145,7 @@ fn parseTwoU32(s: []const u8, first_out: *u32, second_out: *u32): bool {
     return true;
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ProcStatus {
     name: []const u8;
     state_code: u8;

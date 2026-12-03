@@ -1,3 +1,4 @@
+// Source: crates.io/socket2 (https://github.com/rust-lang/socket2)
 // Reference-hardened against webrtc-rs/sctp (MIT/Apache-2.0)
 // Origin: Pure-CP Stdlib (RFC 4960 SCTP, RFC 3758 PR-SCTP & RFC 8832 WebRTC DCEP Engine) | Created: 2026-11-23
 // 100% pure CP, zero dynamic heap allocation, zero external FFI dependencies, caller-slice WebRTC DataChannel engine:
@@ -526,6 +527,7 @@ pub struct SctpCommonHeader {
 }
 
 /// Zero-copy view of a single SCTP chunk within a received packet buffer.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SctpChunkView {
     chunk_type: u8 = 0;
     flags: u8 = 0;
@@ -535,6 +537,7 @@ pub struct SctpChunkView {
 }
 
 /// Zero-copy RFC 4960 chunk iterator handling 4-byte alignment padding and strict length guards.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SctpWireChunkIter {
     body: []const u8 = "";
     offset: usize = 0;
@@ -668,12 +671,14 @@ pub struct SctpPacketBuilder {
 // ============================================================================
 
 /// Zero-copy view of a 4-byte aligned SCTP TLV parameter (`type` + `length` + `value`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SctpTlvParam {
     param_type: u16 = 0;
     value: []const u8 = "";
 }
 
 /// Zero-copy iterator over RFC 4960 §3.2.1 TLV parameters inside INIT / INIT_ACK / HEARTBEAT chunks.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SctpTlvIter {
     data: []const u8 = "";
     offset: usize = 0;
@@ -732,6 +737,7 @@ pub fn encodeSctpTlvParam(param: SctpTlvParam, out: []u8): usize ! SctpDcError {
 }
 
 /// Decoded RFC 4960 §3.3.1 DATA chunk payload and header fields.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SctpDataPayload {
     flags: u8 = 0;
     tsn: u32 = 0;
@@ -804,6 +810,7 @@ pub fn decodeSctpDataChunk(chunk_raw: []const u8): SctpDataPayload ! SctpDcError
 }
 
 /// Decoded RFC 4960 §3.3.2 / §3.3.3 INIT or INIT_ACK chunk body.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SctpInitBody {
     is_ack: bool = false;
     initiate_tag: u32 = 0;
@@ -919,12 +926,14 @@ pub fn decodeSctpInitChunk(chunk_raw: []const u8): SctpInitBody ! SctpDcError {
 }
 
 /// RFC 4960 §3.3.4 SACK Gap Ack Block (`start` and `end` are 1-based offsets from `cumulative_tsn_ack`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct GapAckBlock {
     start: u16 = 0;
     end: u16 = 0;
 }
 
 /// Decoded RFC 4960 §3.3.4 SACK chunk header fields.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SctpSackBody {
     cumulative_tsn_ack: u32 = 0;
     a_rwnd: u32 = 0;
@@ -1088,6 +1097,7 @@ pub fn encodeSctpAbortChunk(t_bit: bool, error_causes: []const u8, out: []u8): u
 }
 
 /// Decoded RFC 4960 §3.3.7 ABORT (`6`) chunk view (zero-copy error causes slice).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SctpAbortView {
     t_bit: bool = false;
     error_causes: []const u8 = "";
@@ -1217,6 +1227,7 @@ pub struct ForwardTsnStreamEntry {
 }
 
 /// Decoded RFC 3758 §3.2 `FORWARD_TSN` (`192`) chunk summary.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SctpForwardTsnBody {
     new_cumulative_tsn: u32 = 0;
     num_streams: usize = 0;
@@ -1292,6 +1303,7 @@ pub fn decodeSctpForwardTsnChunk(
 // ============================================================================
 
 /// Outcome classification when recording an incoming TSN into `SctpRecvTracker`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum SctpTsnAcceptResult {
     in_order,
     out_of_order,
@@ -1549,6 +1561,7 @@ pub struct SctpRecvTracker {
 // ============================================================================
 
 /// Outcome returned when feeding a DATA chunk into `SctpFragmentReassembler`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum SctpReassembleOutcome {
     in_progress,
     complete,
@@ -1682,6 +1695,7 @@ pub struct SctpFragmentReassembler {
 // ============================================================================
 
 /// All 6 RFC 8832 §5.1 WebRTC DataChannel reliability & ordering modes.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum DcepChannelType {
     reliable,
     reliable_unordered,
@@ -1725,6 +1739,7 @@ pub enum DcepChannelType {
 }
 
 /// RFC 8832 §5.1 `DATA_CHANNEL_OPEN` (`0x03`) control message.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct DcepOpenMessage {
     channel_type: DcepChannelType = DcepChannelType.reliable;
     priority: u16 = 0;
@@ -1800,6 +1815,7 @@ pub fn decodeDcepAck(data: []const u8): bool ! SctpDcError {
 // ============================================================================
 
 /// RFC 4960 §4 SCTP association lifecycle states.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum SctpAssociationState {
     closed,
     cookie_wait,
@@ -1811,6 +1827,7 @@ pub enum SctpAssociationState {
 }
 
 /// Configuration for initializing an `SctpAssociation` endpoint.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SctpAssociationConfig {
     local_port: u16 = 5000;
     remote_port: u16 = 5000;

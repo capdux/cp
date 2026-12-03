@@ -1,3 +1,4 @@
+// Source: crates.io/syslog (https://github.com/Geal/rust-syslog)
 // @cap/syslog — Zero-heap RFC 5424 Syslog parser & formatter
 // MIT License (clean-room CP implementation)
 
@@ -16,6 +17,7 @@ pub const FAC_DAEMON: u8 = 3;
 pub const FAC_AUTH: u8 = 4;
 pub const FAC_LOCAL0: u8 = 16;
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SyslogMessage {
     pub facility: u8,
     pub severity: u8,

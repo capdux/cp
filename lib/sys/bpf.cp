@@ -1,3 +1,4 @@
+// Source: crates.io/signal-hook (https://github.com/vorner/signal-hook)
 // Origin: Pure-CP Stdlib (Zero-Alloc RFC 9669 eBPF 64-bit/128-bit Instruction Codec & Program Validator) | Created: 2026-11-22
 
 // Core Constants
@@ -304,6 +305,7 @@ pub fn insnExit(): BpfInsn {
 /// Zero-alloc streaming iterator over an eBPF bytecode program.
 /// Automatically merges 16-byte `LD_IMM64` (`0x18`) wide instructions and advances `pc` by 2.
 /// Sets `hasError()` on unaligned trailing bytes or malformed/truncated wide instructions.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BpfProgIter {
     code: []const u8,
     pos: usize,

@@ -4,6 +4,7 @@
 
 const std = @import("std");
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct FoldInfo {
     codepoints: [3]u21,
     n_codepoints: u2,

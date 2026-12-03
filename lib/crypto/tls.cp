@@ -66,6 +66,7 @@ pub fn load() {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct TlsHostnameVerifier {
     pub static fn isSafeAltName(name: string, allow_ip: bool): bool {
         if (name.len == 0 || name.len > 253) {

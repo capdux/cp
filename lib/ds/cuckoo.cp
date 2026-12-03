@@ -16,6 +16,7 @@ pub err CuckooError {
 }
 
 /// Runtime statistics snapshot for CuckooFilter.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct CuckooStats {
     bucket_count: usize,
     slot_count: usize,

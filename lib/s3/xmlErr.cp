@@ -21,6 +21,7 @@ pub err S3XmlErrorParseError {
 }
 
 /// S3 错误语义分类
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum S3ErrorCategory: u8 {
     Unknown = 0,
     MissingCredentials = 1,
@@ -35,6 +36,7 @@ pub enum S3ErrorCategory: u8 {
 }
 
 /// Bun S3 签名错误码与可读描述（对齐 `bun/src/s3_signing/error.cp` `ErrorCodeAndMessage`）
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct S3SignErrorInfo {
     code: []const u8 = "",
     message: []const u8 = "",
@@ -163,6 +165,7 @@ pub fn isS3ErrorRetryable(code: []const u8, http_status: u16): bool {
 }
 
 /// 解析后的 S3 服务端 XML 错误记录（零动态堆分配）
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct S3XmlErrorRecord {
     http_status: u16 = 0,
     code_buf: [S3_XML_ERR_MAX_FIELD_LEN]u8 = undefined,

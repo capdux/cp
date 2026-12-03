@@ -1,3 +1,4 @@
+// Source: crates.io/num (https://github.com/rust-num/num)
 // Origin: Pure-CP Stdlib (Zero-Alloc Householder QR Factorization & Linear Least Squares) | Created: 2026-11-22
 
 /// Default rank-deficiency tolerance for `qrSolveLeastSquares`.

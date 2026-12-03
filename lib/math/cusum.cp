@@ -1,3 +1,4 @@
+// Source: crates.io/num (https://github.com/rust-num/num)
 // Origin: Pure-CP Stdlib (Zero-Alloc Online Change-Point & Streaming Anomaly Detection: CUSUM, Page-Hinkley, EWMA & Welford Z-Score) | Created: 2026-11-22
 
 fn isFiniteF64(v: f64): bool {
@@ -5,6 +6,7 @@ fn isFiniteF64(v: f64): bool {
 }
 
 /// Direction of a detected mean shift, drift, or anomaly.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum ShiftDirection {
     None,
     Positive,
@@ -12,6 +14,7 @@ pub enum ShiftDirection {
 }
 
 /// Detected change point emitted by `scanCusum`.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct ChangePoint {
     index: usize,
     direction: ShiftDirection,
@@ -19,6 +22,7 @@ pub struct ChangePoint {
 }
 
 /// Two-sided Page CUSUM change-point detector (zero-alloc streaming state machine).
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct CusumDetector {
     target_mean: f64,
     drift_k: f64,
@@ -103,6 +107,7 @@ pub struct CusumDetector {
 }
 
 /// Two-sided Page-Hinkley concept-drift detector (no prior target mean required).
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct PageHinkleyDetector {
     delta: f64,
     lambda: f64,
@@ -177,6 +182,7 @@ pub struct PageHinkleyDetector {
 }
 
 /// Exponentially Weighted Moving Average (EWMA) control chart with exact Roberts time-varying limits.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct EwmaControlChart {
     lambda: f64,
     target_mean: f64,

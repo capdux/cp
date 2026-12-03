@@ -1,8 +1,10 @@
+// Source: crates.io/palette (https://github.com/Ogeon/palette)
 // packages/@cap/color-hsl/src/index.cp
 // Zero-allocation RGB / HSL / HSV / CMYK color space conversion & manipulation library.
 // MIT clean-room pure CP implementation.
 
 /// Normalized RGB color with channels in `[0.0, 1.0]`.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct Rgb {
     pub r: f64,
     pub g: f64,
@@ -10,6 +12,7 @@ pub struct Rgb {
 }
 
 /// HSL color with `h` in `[0.0, 360.0)` degrees and `s`, `l` in `[0.0, 1.0]`.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct Hsl {
     pub h: f64,
     pub s: f64,
@@ -17,6 +20,7 @@ pub struct Hsl {
 }
 
 /// HSV color with `h` in `[0.0, 360.0)` degrees and `s`, `v` in `[0.0, 1.0]`.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct Hsv {
     pub h: f64,
     pub s: f64,
@@ -24,6 +28,7 @@ pub struct Hsv {
 }
 
 /// CMYK color with `c`, `m`, `y`, `k` in `[0.0, 1.0]`.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct Cmyk {
     pub c: f64,
     pub m: f64,

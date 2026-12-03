@@ -1,3 +1,4 @@
+// Source: crates.io/unicode-width (https://github.com/unicode-rs/unicode-width)
 // packages/@cap/unicode-width/src/index.cp
 // Zero-allocation Unicode 15.1 East Asian Width & terminal column width engine.
 // MIT clean-room pure CP implementation.

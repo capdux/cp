@@ -5,6 +5,7 @@ const std = @import("std");
 
 pub const NO_NODE: u32 = 0xFFFF_FFFF;
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum NodeKind: u8 {
     Document = 0,
     Element = 1,

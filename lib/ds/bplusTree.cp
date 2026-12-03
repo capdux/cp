@@ -38,6 +38,7 @@ struct Node {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RangeIter {
     nodes: []const Node,
     curr_leaf: u32,

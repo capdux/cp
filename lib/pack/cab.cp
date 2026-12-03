@@ -1,3 +1,4 @@
+// Source: crates.io/brotli (https://github.com/dropbox/rust-brotli)
 // Origin: Pure-CP Stdlib (Zero-Alloc Microsoft Cabinet .cab Archive Parser) | Created: 2026-11-22
 
 /// Microsoft Cabinet (MS-CAB) 归档常量与标志位
@@ -19,6 +20,7 @@ pub const CAB_ATTR_EXEC: u16 = 0x0040;
 pub const CAB_ATTR_NAME_IS_UTF: u16 = 0x0080;
 
 /// CAB 文件夹压缩算法枚举（按 `type_compress & 0x000F` 解码）
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum CabCompression: u8 {
     none = 0,
     mszip = 1,
@@ -38,6 +40,7 @@ pub fn decodeCabCompression(type_compress: u16): CabCompression {
 }
 
 /// `CFHEADER` 归档头解析结果（包含可选保留区与前/后卷字符串之后精确的 `folders_offset`）
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct CabHeader {
     cb_cabinet: u32,
     coff_files: u32,
@@ -55,6 +58,7 @@ pub struct CabHeader {
 }
 
 /// `CFFOLDER` 文件夹条目视图
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct CabFolder {
     coff_cab_start: u32,
     c_cf_data: u16,
@@ -210,6 +214,7 @@ pub fn parseCabHeader(data: []const u8): CabHeader? {
 }
 
 /// 零堆分配 `CFFOLDER` 迭代器（自动按 `8 + cb_cf_folder` 步进）
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct CabFolderIter {
     data: []const u8,
     pos: usize,

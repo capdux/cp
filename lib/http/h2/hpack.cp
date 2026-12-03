@@ -120,17 +120,20 @@ pub fn simdEqlBytes(a: []const u8, b: []const u8): bool {
     return true;
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct HpackIntResult {
     pub value: usize = 0;
     pub bytes_read: usize = 0;
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct HpackStaticEntry {
     pub index: usize = 0;
     pub name: []const u8 = "";
     pub value: []const u8 = "";
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct HpackDecodedHeader {
     pub name: []const u8 = "";
     pub value: []const u8 = "";
@@ -138,11 +141,13 @@ pub struct HpackDecodedHeader {
     pub bytes_read: usize = 0;
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct HpackHuffCode {
     pub code: u32 = 0;
     pub bits: u8 = 0;
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct HpackHuffBucket {
     pub min_code: u32 = 0;
     pub max_code: u32 = 0;
@@ -733,6 +738,7 @@ pub struct HpackCodec {
 // RFC 7541 §4 Dynamic Table + Stateful Encoder/Decoder
 // ============================================================================
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum HpackIndexMode: u8 {
     Incremental = 0,
     WithoutIndexing = 1,

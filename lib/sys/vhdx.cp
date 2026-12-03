@@ -1,3 +1,4 @@
+// Source: crates.io/signal-hook (https://github.com/vorner/signal-hook)
 // Origin: Pure-CP Stdlib (Zero-Alloc Microsoft VHDX 1.0 Virtual Hard Disk Parser) | Created: 2026-11-22
 
 // ---------------------------------------------------------------------------
@@ -178,6 +179,7 @@ pub struct VhdxFileId {
 }
 
 /// VHDX 4KB Header (offset 64KB / 128KB, signature `"head"`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct VhdxHeader {
     checksum: u32,
     sequence_number: u64,
@@ -191,6 +193,7 @@ pub struct VhdxHeader {
 }
 
 /// A single 32-byte entry inside the VHDX Region Table.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct VhdxRegionEntry {
     guid: [16]u8,
     file_offset: u64,
@@ -207,6 +210,7 @@ pub struct VhdxRegionEntry {
 }
 
 /// Zero-copy iterator over `VhdxRegionEntry` records in a validated Region Table.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct VhdxRegionIter {
     entries_bytes: []const u8,
     pos: usize,
@@ -227,6 +231,7 @@ pub struct VhdxRegionIter {
 }
 
 /// VHDX 64KB Region Table (offset 192KB / 256KB, signature `"regi"`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct VhdxRegionTable {
     checksum: u32,
     entry_count: u32,
@@ -259,6 +264,7 @@ pub struct VhdxRegionTable {
 }
 
 /// Decoded 64-bit VHDX Block Allocation Table (BAT) entry.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct VhdxBatEntry {
     state: u8,
     file_offset_mb: u64,

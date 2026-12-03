@@ -1,9 +1,11 @@
+// Source: crates.io/packageurl (https://github.com/althonos/packageurl.rs)
 // @cap/purl — Zero-allocation Package URL (PURL) Parser, Validator & Canonical Formatter
 // Clean-room MIT implementation in pure CP (pkg:type/namespace/name@version?qualifiers#subpath).
 
 import { isAlpha, isDigit, toLowerByte, eqIgnoreCase } from "cap:ascii";
 import { writeStr } from "cap:fmt";
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Purl {
     pub pkg_type: string,
     pub namespace: string,

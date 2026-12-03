@@ -1,8 +1,10 @@
+// Source: crates.io/euclid (https://github.com/servo/euclid)
 // packages/@cap/vec2/src/index.cp
 // Zero-allocation 2D vector and planar geometry library (zero external dependencies).
 // MIT clean-room pure CP implementation.
 
 /// 2D double-precision Cartesian vector.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct Vec2 {
     pub x: f64,
     pub y: f64,

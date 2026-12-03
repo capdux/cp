@@ -1,3 +1,4 @@
+// Source: crates.io/socket2 (https://github.com/rust-lang/socket2)
 // Reference-hardened against smoltcp-rs/smoltcp (0BSD) & RFC 792/4443/826
 // Origin: Pure-CP Stdlib (Zero-Alloc RFC 826 / RFC 5227 ARP Packet Codec) | Created: 2026-11-22
 
@@ -50,6 +51,7 @@ pub fn simdArpBytesEqual(a: []const u8, b: []const u8): bool {
     return tail == 0;
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum ArpOp: u16 {
     unknown = 0,
     request = 1,
@@ -89,6 +91,7 @@ fn arpIpsEqual(a: [4]u8, b: [4]u8): bool {
     return a[0] == b[0] && a[1] == b[1] && a[2] == b[2] && a[3] == b[3];
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ArpPacket {
     htype: u16,
     ptype: u16,
@@ -125,6 +128,7 @@ pub struct ArpPacket {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ArpRawHeader {
     htype: u16,
     ptype: u16,

@@ -1,3 +1,4 @@
+// Source: crates.io/socket2 (https://github.com/rust-lang/socket2)
 // Origin: Pure-CP Stdlib (Zero-Alloc RFC 3912 WHOIS Protocol Encoder & Response Parser) | Created: 2026-11-22
 
 // ---------------------------------------------------------------------------
@@ -149,6 +150,7 @@ pub fn encodeWhoisDomainQuery(domain: []const u8, out: []u8): usize? {
 // ---------------------------------------------------------------------------
 
 /// A single trimmed `key: value` entry from a WHOIS response body.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct WhoisField {
     key: []const u8,
     value: []const u8,
@@ -162,6 +164,7 @@ pub struct WhoisField {
 /// Zero-allocation line-by-line WHOIS key-value iterator.
 /// Automatically skips blank lines, `#`/`%`/`>>>` comment lines, and lines without `:`.
 /// Supports both `\r\n` and `\n` line endings.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct WhoisFieldIter {
     body: []const u8,
     offset: usize,
@@ -260,6 +263,7 @@ pub fn parseWhoisRefer(body: []const u8): ([]const u8)? {
 // ---------------------------------------------------------------------------
 
 /// Normalized zero-copy summary extracted from a WHOIS response body.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct WhoisSummary {
     domain_name: []const u8,
     registrar: []const u8,

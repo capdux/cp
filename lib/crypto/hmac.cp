@@ -2,6 +2,7 @@
 // lib/crypto/hmac.cp
 // HMAC message authentication code (SHA256, SHA512)
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum HmacAlgorithm {
     Sha256,
     Sha512,

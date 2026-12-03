@@ -57,6 +57,7 @@ fn parseU64Strict(s: []const u8): u64? {
 }
 
 /// Parsed process I/O statistics from Linux `/proc/<pid>/io`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ProcIoStats {
     rchar: u64,
     wchar: u64,

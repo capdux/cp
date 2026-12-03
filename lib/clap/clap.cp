@@ -8,6 +8,7 @@ import std from "std";
 const empty_aliases: []const string = [];
 
 /// The names a Param can have.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Names {
     /// '-' prefix
     short: u8? = null,
@@ -32,6 +33,7 @@ pub struct Names {
 }
 
 /// Whether a param takes no value (a flag), one value, or can be specified multiple times.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum Values {
     none,
     one,
@@ -48,6 +50,7 @@ pub fn Param(comptime Id: type): type {
     };
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Help {
     msg: []const u8 = "",
     value: []const u8 = "",
@@ -164,6 +167,7 @@ fn parseParamRest(line: []const u8): ParamHelp {
 }
 
 /// Optional diagnostics used for reporting useful errors
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Diagnostic {
     arg: []const u8 = "",
     name: Names = Names{},

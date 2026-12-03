@@ -1,3 +1,4 @@
+// Source: crates.io/uuencode (https://github.com/cp-lang/cp)
 // @cap/uuencode — Zero-heap POSIX/Unix uuencode & uudecode codec
 // MIT License (clean-room CP implementation)
 // Accelerated with 16-lane @Vector(16, u8) SIMD encode/decode/newline scanning, comptime 256-entry decode LUT, @memcpy, and undefined stack buffers.

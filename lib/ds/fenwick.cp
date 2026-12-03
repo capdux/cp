@@ -23,6 +23,7 @@ fn lowbit(i: usize): usize {
 }
 
 /// Summary statistics snapshot for Fenwick tree structures.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct FenwickStats {
     len: usize = 0;
     total_sum: i64 = 0;
@@ -34,6 +35,7 @@ pub struct FenwickStats {
 // ============================================================================
 
 /// Zero-heap-allocation 0-based Fenwick Tree over signed `i64` values (`len <= 1024`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct FenwickTreeI64 {
     len: usize = 0;
     updates_count: u64 = 0;
@@ -138,6 +140,7 @@ pub struct FenwickTreeI64 {
 
 /// Zero-heap-allocation non-negative `u64` Fenwick Tree supporting O(log N) Binary Lifting
 /// order statistics (`find_lower_bound`) and dynamic weighted sampling (`sample_weighted_index`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct FenwickOrderStat {
     len: usize = 0;
     total_w: u64 = 0;

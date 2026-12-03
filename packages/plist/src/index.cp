@@ -1,6 +1,7 @@
 // @cap/plist — Zero-allocation Apple XML Property List (.plist) parser & writer
 // Inspired by crates.io:plist (https://github.com/ebarnard/rust-plist)
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum PlistValKind {
     String,
     Integer,
@@ -11,6 +12,7 @@ pub enum PlistValKind {
     Invalid,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct PlistValue {
     kind: PlistValKind,
     str_val: string,

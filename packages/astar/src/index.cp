@@ -1,3 +1,4 @@
+// Source: crates.io/astar (https://github.com/evenfurther/pathfinding)
 // @cap/astar — Zero-heap 2D grid A* heuristic pathfinding engine
 // MIT License (clean-room CP implementation)
 
@@ -10,11 +11,13 @@ pub const COST_DIAGONAL: i64 = 14;
 const INF_COST: i64 = 1000000000;
 const NONE_IDX: u16 = 0xFFFF;
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct GridPos {
     pub x: u16,
     pub y: u16,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct AStarResult {
     pub found: bool,
     pub cost: i64,
@@ -43,6 +46,7 @@ fn heuristic(x1: usize, y1: usize, x2: usize, y2: usize, allow_diagonal: bool) -
     return mx * COST_STRAIGHT + mn * (COST_DIAGONAL - COST_STRAIGHT);
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct GridMap {
     pub width: usize,
     pub height: usize,

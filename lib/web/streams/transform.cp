@@ -13,6 +13,7 @@ pub type TransformFn = fn (chunk: []const u8, controller: *TransformStreamContro
 pub type TransformFlushFn = fn (controller: *TransformStreamController, ctx: usize) bool;
 pub type TransformCancelFn = fn (reason: []const u8, ctx: usize) void;
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Transformer {
     transform: TransformFn? = null,
     flush: TransformFlushFn? = null,

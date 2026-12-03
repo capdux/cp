@@ -1,3 +1,4 @@
+// Source: crates.io/signal-hook (https://github.com/vorner/signal-hook)
 // Origin: Pure-CP Stdlib (AI-Native Zero-Alloc ABA-Safe Generational Slab Handle Pool) | Created: 2026-11-22
 // Pure CP zero-heap-allocation O(1) Generational Slab Object Handle Pool for Actor runtimes,
 // connection handle tables, and GC-free resource registries:
@@ -18,6 +19,7 @@ pub const GEN_SLAB_MAX_SLOTS: usize = 256;
 pub const GEN_SLAB_NO_FREE: u16 = 0xFFFF;
 
 /// ABA-safe generational handle pairing a slot index with a non-zero 32-bit generation.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct GenHandle {
     index: u16 = 0;
     generation: u32 = 0;
@@ -43,6 +45,7 @@ pub struct GenHandle {
 }
 
 /// Telemetry & capacity snapshot returned by `GenSlabPool.stats()`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct GenSlabStats {
     capacity: usize = 0;
     live_count: usize = 0;
@@ -68,6 +71,7 @@ fn nextGeneration(gen: u32): u32 {
 // ============================================================================
 
 /// Zero-heap-allocation O(1) Generational Slab Pool storing `u64` payloads behind ABA-safe handles.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct GenSlabPool {
     capacity: usize = 0;
     bump_cursor: usize = 0;

@@ -16,6 +16,7 @@ import {
     VerbatimLine,
 } from "./types.cp";
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ParseRefDefResult {
     end_pos: usize = 0,
     label: []const u8 = "",
@@ -23,11 +24,13 @@ pub struct ParseRefDefResult {
     title: []const u8 = "",
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ParseDestResult {
     dest: []const u8 = "",
     end_pos: usize = 0,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ParseTitleResult {
     title: []const u8 = "",
     end_pos: usize = 0,

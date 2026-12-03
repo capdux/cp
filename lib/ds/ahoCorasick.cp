@@ -14,6 +14,7 @@ import { Simd } from "cap:simd";
 const NO_PAT: u32 = 0xFFFF_FFFF;
 
 /// Match semantics controlling how overlapping or ambiguous pattern matches are resolved.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum MatchKind {
     /// Standard Aho-Corasick: reports the earliest-ending match (and among same-end, first registered).
     Standard,
@@ -30,6 +31,7 @@ pub err AcError {
 }
 
 /// Configuration options for `AhoCorasick.initWithOptions`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct AhoCorasickOptions {
     match_kind: MatchKind = MatchKind.Standard;
     ascii_case_insensitive: bool = false;

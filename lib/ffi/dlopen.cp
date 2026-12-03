@@ -11,6 +11,7 @@ zig {
     extern "c" fn dlerror() ?[*:0]u8;
 }
 
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub enum FFIType: u8 {
     Void = 0,
     Bool = 1,
@@ -130,6 +131,7 @@ pub enum FFIType: u8 {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct DlFlags {
     pub const RTLD_LAZY: i32 = 0x00001;
     pub const RTLD_NOW: i32 = 0x00002;
@@ -139,6 +141,7 @@ pub struct DlFlags {
     pub const RTLD_NODELETE: i32 = 0x01000;
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct FFISignature {
     pub args: [16]FFIType = [FFIType.Void; 16];
     pub arg_count: usize = 0;
@@ -179,6 +182,7 @@ pub struct FFISignature {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct FfiCallbackDesc {
     pub signature: FFISignature;
     pub fn_ptr: *!? = null;

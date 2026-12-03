@@ -1,3 +1,4 @@
+// Source: crates.io/socket2 (https://github.com/rust-lang/socket2)
 // Origin: Pure-CP Stdlib (Adaptive Network Retry Backoff, Retry-After Clamping & Anti-Storm Retry Budget) | Created: 2026-11-22
 // 100% Pure CP zero-heap-allocation Google SRE / Envoy / AWS Architecture anti-storm retry controller:
 //   - Deterministic SplitMix64 jitter modes (`none`, `full_jitter`, `equal_jitter`, `decorrelated_jitter`)
@@ -68,6 +69,7 @@ fn saturatingMul3(v: u64, cap: u64): u64 {
 // ============================================================================
 
 /// Backoff jitter strategy (AWS Architecture / Envoy standard algorithms).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum RetryJitterMode: u8 {
     /// Deterministic exponential backoff: `min(max_delay_ms, base_delay_ms * 2^(attempt-1))`.
     none = 0,
@@ -80,6 +82,7 @@ pub enum RetryJitterMode: u8 {
 }
 
 /// Classification of upstream/network failures for retryability gating.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum RetryErrorClass: u8 {
     transient_network = 0,
     timeout = 1,
@@ -90,6 +93,7 @@ pub enum RetryErrorClass: u8 {
 }
 
 /// Outcome of `AdaptiveRetryController.evaluateRetry(...)`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum RetryDecisionKind: u8 {
     /// Retry approved; caller should sleep `delay_ms` before `next_attempt`.
     retry_allowed = 0,
@@ -104,6 +108,7 @@ pub enum RetryDecisionKind: u8 {
 }
 
 /// Per-request backoff & retry policy configuration.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RetryPolicyConfig {
     /// Maximum total attempts including the initial attempt (`>= 1`).
     max_attempts: u32 = 4;
@@ -133,6 +138,7 @@ pub struct RetryPolicyConfig {
 }
 
 /// Global token-bucket retry budget configuration (Google SRE / Envoy model).
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct RetryBudgetConfig {
     /// Budget tokens earned per normal request in basis points (`2000 = 20%`, `0..=10_000`).
     retry_ratio_bps: u32 = RETRY_DEFAULT_RATIO_BPS;
@@ -160,6 +166,7 @@ pub struct RetryBudgetConfig {
 }
 
 /// Decision returned by `AdaptiveRetryController.evaluateRetry(...)`.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct RetryDecision {
     kind: RetryDecisionKind = RetryDecisionKind.reject_non_retryable;
     delay_ms: u64 = 0;
@@ -170,6 +177,7 @@ pub struct RetryDecision {
 }
 
 /// Telemetry counters for `AdaptiveRetryController`.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct RetryControllerStats {
     total_requests_recorded: u64 = 0;
     total_evaluations: u64 = 0;
@@ -230,6 +238,7 @@ pub fn computeBackoffDelayMs(
 // ============================================================================
 
 /// Zero-heap-allocation adaptive retry backoff & global anti-storm retry budget controller.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct AdaptiveRetryController {
     policy: RetryPolicyConfig = RetryPolicyConfig{},
     budget: RetryBudgetConfig = RetryBudgetConfig{},

@@ -109,6 +109,7 @@ pub struct HTTPContext {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum PoolEntryState: u8 {
     Empty = 0,
     Idle = 1,
@@ -116,6 +117,7 @@ pub enum PoolEntryState: u8 {
     Dead = 3,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct PooledConnection {
     pub fd: i32 = -1,
     pub host: []const u8 = "",
@@ -128,6 +130,7 @@ pub struct PooledConnection {
     pub healthy: bool = true,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct PoolStats {
     pub total_connections: usize = 0,
     pub idle_connections: usize = 0,
@@ -138,6 +141,7 @@ pub struct PoolStats {
     pub unhealthy_closed: u64 = 0,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct HttpConnectionPool {
     pub slots: [MAX_POOLED_SOCKETS]PooledConnection = undefined,
     pub max_total_connections: usize = MAX_POOLED_SOCKETS,

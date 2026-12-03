@@ -16,6 +16,7 @@ pub err TarError {
     OutOfMemory,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum TarTypeFlag {
     Regular,
     Symlink,
@@ -45,6 +46,7 @@ pub enum TarTypeFlag {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct TarEntry {
     name: []const u8 = "",
     mode: u32 = 0o644,

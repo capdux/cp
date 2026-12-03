@@ -1,3 +1,4 @@
+// Source: crates.io/percent-encoding (https://github.com/servo/rust-url)
 // @cap/percent-encoding — Pure CP zero-allocation WHATWG URL Standard percent-encoding
 // Clean-room MIT implementation with full parity to Rust `percent-encoding` & WHATWG URL Standard.
 
@@ -129,6 +130,7 @@ fn peHexVal(ch: u8): u8 {
 
 /// 128-bit ASCII bitmap for O(1) percent-encode membership lookup.
 /// Non-ASCII bytes (>= 0x80) are always percent-encoded per WHATWG URL Standard.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct AsciiSet {
     pub bits: [4]u32,
 

@@ -1,3 +1,4 @@
+// Source: crates.io/universal-hash (https://github.com/RustCrypto/universal-hashes)
 // @cap/ghash-gf128 — Zero-allocation NIST SP 800-38D GF(2^128) GHASH universal hash
 // Polynomial: x^128 + x^7 + x^2 + x + 1 (R = 0xE100000000000000)
 // MIT License

@@ -1,3 +1,4 @@
+// Source: crates.io/hashring (https://github.com/jeromefroe/hashring-rs)
 // @cap/consistent-hash — Zero-allocation consistent hash ring with virtual nodes for CP
 // Clean-room MIT implementation inspired by Rust `hashring` and npm `hashring`.
 

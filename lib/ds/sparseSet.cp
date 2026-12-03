@@ -17,6 +17,7 @@ pub const SPARSE_SET_UNIVERSE: usize = 1024;
 pub const SPARSE_SET_INVALID_IDX: u16 = 0xFFFF;
 
 /// Operation telemetry snapshot for `SparseSet`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SparseSetStats {
     len: usize = 0;
     universe: usize = SPARSE_SET_UNIVERSE;
@@ -34,6 +35,7 @@ pub struct SparseSetStats {
 /// Membership is verified via the classic two-way invariant:
 /// `id < SPARSE_SET_UNIVERSE && sparse[id] < dense_len && dense[sparse[id]] == id`,
 /// enabling O(1) `clear()` without touching the `sparse` array.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SparseSet {
     dense: [SPARSE_SET_UNIVERSE]u16 = undefined;
     sparse: [SPARSE_SET_UNIVERSE]u16 = [SPARSE_SET_INVALID_IDX; SPARSE_SET_UNIVERSE];
@@ -186,6 +188,7 @@ pub struct SparseSet {
 
 /// Zero-heap-allocation ECS-style dense map from integer entity ID (`0..1023`) to `u64` value,
 /// maintaining strictly aligned parallel slices `denseIds()` and `denseValues()`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SparseMapU64 {
     dense_ids: [SPARSE_SET_UNIVERSE]u16 = undefined;
     dense_vals: [SPARSE_SET_UNIVERSE]u64 = undefined;

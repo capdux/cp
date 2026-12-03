@@ -1,3 +1,4 @@
+// Source: crates.io/base62 (https://github.com/fbernier/base62)
 // @cap/base62 — Zero-heap URL-safe Base62 (0-9A-Za-z) Encoder & Decoder
 // Clean-room MIT implementation in pure CP (no heap allocations, no FFI).
 // Accelerated with comptime 256-entry decode LUT, 16-lane @Vector(16, u8) SIMD
@@ -47,6 +48,7 @@ fn b62CountLeading(src: []const u8, target: u8): usize {
     return i;
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct DecodeU64Result {
     value: u64,
     ok: bool,

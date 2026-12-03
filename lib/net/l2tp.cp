@@ -1,3 +1,4 @@
+// Source: crates.io/socket2 (https://github.com/rust-lang/socket2)
 // Origin: Pure-CP Stdlib (Zero-Alloc RFC 2661 L2TPv2 & RFC 3931 L2TPv3 Parser) | Created: 2026-11-22
 // Pure CP zero-heap-allocation L2TPv2 & L2TPv3 wire protocol parser:
 // L2TPv2 Control/Data headers (L/S/O/P flags), L2TPv3 Control-over-UDP header,
@@ -39,6 +40,7 @@ pub const AVP_ASSIGNED_SESSION_ID: u16 = 14;
 pub const AVP_CALL_SERIAL_NUMBER: u16 = 15;
 
 /// Zero-copy decoded L2TP Attribute-Value Pair (AVP).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct L2tpAvp {
     mandatory: bool = false,
     hidden: bool = false,
@@ -49,6 +51,7 @@ pub struct L2tpAvp {
 }
 
 /// Zero-allocation iterator over L2TP AVPs (`6B header + variable value`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct L2tpAvpIter {
     data: []const u8 = "",
     pos: usize = 0,
@@ -101,6 +104,7 @@ pub struct L2tpAvpIter {
 }
 
 /// Zero-copy decoded RFC 2661 L2TPv2 Control or Data packet.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct L2tpv2Packet {
     is_control: bool = false,
     has_length: bool = false,
@@ -125,6 +129,7 @@ pub struct L2tpv2Packet {
 }
 
 /// Zero-copy decoded RFC 3931 L2TPv3 Control-over-UDP packet header and AVP bytes.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct L2tpv3ControlHeader {
     length: u16 = 12,
     cc_id: u32 = 0,

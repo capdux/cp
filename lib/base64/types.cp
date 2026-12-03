@@ -1,6 +1,7 @@
 // Source: bun/src/base64/base64.cp -> cp/lib/base64/types.cp (Base64 variants, errors & lookup tables)
 
 /// Supported RFC 4648 Base64 encoding variants.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum Base64Variant {
     /// Standard Base64 (`+` and `/`) with `=` padding.
     Standard,

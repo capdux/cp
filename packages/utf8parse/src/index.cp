@@ -1,11 +1,14 @@
+// Source: crates.io/utf8parse, crates.io/utf8_iter (https://github.com/alacritty/vte)
 // @cap/utf8-valid — Zero-allocation RFC 3629 strict UTF-8 validator & lossy repair for CP
 // Clean-room MIT implementation inspired by Rust `utf-8`, `simdutf8`, and WHATWG Encoding Standard.
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Utf8Error {
     pub valid_up_to: usize,
     pub error_len: u8,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Utf8CheckResult {
     pub valid: bool,
     pub valid_up_to: usize,

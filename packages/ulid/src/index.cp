@@ -1,3 +1,4 @@
+// Source: crates.io/ulid (https://github.com/dylanhart/ulid-rs)
 // packages/@cap/ulid/src/index.cp
 // Zero-allocation ULID (48-bit Unix ms + 80-bit entropy, Crockford Base32) engine.
 // MIT clean-room pure CP implementation.
@@ -6,6 +7,7 @@
 type UlidVec16 = @Vector(16, u8);
 
 /// 128-bit big-endian ULID: `bytes[0..6]` = 48-bit Unix ms timestamp, `bytes[6..16]` = 80-bit entropy.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Ulid {
     pub bytes: [16]u8,
 }

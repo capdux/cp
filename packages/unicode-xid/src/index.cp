@@ -1,3 +1,4 @@
+// Source: crates.io/unicode-xid (https://github.com/unicode-rs/unicode-xid)
 // packages/@cap/unicode-xid/src/index.cp
 // Zero-allocation UAX #31 Unicode Identifier (XID_Start / XID_Continue) classifier & scanner.
 // Clean-room MIT implementation inspired by Rust `unicode-xid`.

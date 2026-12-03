@@ -17,11 +17,13 @@ import {
     findByteInBytes,
 } from "cap:bin";
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum Endian {
     Little,
     Big,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct PreadCursor {
     buf: []const u8,
     offset: usize,

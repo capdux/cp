@@ -1,3 +1,4 @@
+// Source: crates.io/brotli (https://github.com/dropbox/rust-brotli)
 // Origin: Pure-CP Stdlib (Zero-Alloc FastCDC Gear Rolling Hash Chunker & Dedup Index) | Created: 2026-11-22
 // High-throughput zero-heap-allocation FastCDC content-defined chunking (Gear Rolling Hash with
 // dual-mask normalization) and open-addressing fingerprint deduplication index for backup engines,
@@ -55,6 +56,7 @@ fn satAddU64(a: u64, b: u64): u64 {
 
 /// Configuration for `FastCdcChunker`.
 /// Enforces `min_size >= 64` and `min_size < avg_size < max_size`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct FastCdcConfig {
     min_size: usize = 2048;
     avg_size: usize = 8192;
@@ -79,6 +81,7 @@ pub struct FastCdcConfig {
 }
 
 /// Zero-copy span describing a single content-defined chunk and its 64-bit FNV-1a fingerprint.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct CdcChunkSpan {
     offset: usize = 0;
     len: usize = 0;
@@ -87,6 +90,7 @@ pub struct CdcChunkSpan {
 
 /// Zero-heap-allocation FastCDC content-defined chunker using a 256-entry Gear rolling hash
 /// table and dual-mask normalization (`mask_s` for `< avg_size`, `mask_l` for `>= avg_size`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct FastCdcChunker {
     cfg: FastCdcConfig = FastCdcConfig{},
     mask_s: u64 = 0,
@@ -198,6 +202,7 @@ pub struct FastCdcChunker {
 }
 
 /// Single open-addressing slot stored in a caller-provided `CdcDedupTable` buffer.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct CdcDedupSlot {
     fingerprint: u64 = 0;
     chunk_len: usize = 0;
@@ -206,6 +211,7 @@ pub struct CdcDedupSlot {
 }
 
 /// Aggregate deduplication metrics produced by `CdcDedupTable`.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct CdcDedupStats {
     total_chunks: u64 = 0;
     unique_chunks: u64 = 0;
@@ -225,6 +231,7 @@ pub struct CdcDedupStats {
 }
 
 /// Zero-heap-allocation open-addressing chunk fingerprint deduplication index.
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct CdcDedupTable {
     slots: []CdcDedupSlot;
     cur_stats: CdcDedupStats = CdcDedupStats{};

@@ -1,3 +1,4 @@
+// Source: crates.io/opentelemetry (https://github.com/open-telemetry/opentelemetry-rust)
 // @cap/traceparent — Zero-heap W3C Trace Context (traceparent & tracestate)
 // Clean-room MIT implementation in pure CP (strict W3C Trace Context Level 1 compliance).
 

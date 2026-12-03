@@ -1,3 +1,4 @@
+// Source: crates.io/fixedbitset (https://github.com/petgraph/fixedbitset)
 // @cap/bitset — Zero-allocation fixed-size bitsets (BitSet256 / BitSet1024) for CP
 // Clean-room MIT implementation inspired by Rust `fixedbitset` (634M), `bit-vec` (618M), and `bit-set` (557M).
 // Accelerated with 4-lane `@Vector(4, u64)` 256-bit SIMD set algebra, comptime bit-mask & popcount LUTs,
@@ -101,6 +102,7 @@ fn setRangeWords(words: []u64, start: usize, hi: usize) {
     words[ew] = words[ew] | high_mask;
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BitSet256 {
     pub words: [4]u64,
 
@@ -245,6 +247,7 @@ pub struct BitSet256 {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BitSet1024 {
     pub words: [16]u64,
 

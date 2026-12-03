@@ -1,3 +1,4 @@
+// Source: crates.io/retry-after (https://github.com/jwilm/retry-after)
 // @cap/retry-after — Zero-heap RFC 9110 HTTP Retry-After Header Parser & Formatter
 // Clean-room MIT implementation in pure CP (supports delay-seconds & IMF-fixdate HTTP-date).
 
@@ -9,6 +10,7 @@ pub const KIND_INVALID: u8 = 0;
 pub const KIND_DELAY_SECONDS: u8 = 1;
 pub const KIND_HTTP_DATE: u8 = 2;
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RetryAfter {
     kind: u8,
     delay_seconds: u64,

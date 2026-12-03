@@ -1,3 +1,4 @@
+// Source: crates.io/brotli (https://github.com/dropbox/rust-brotli)
 // Origin: Pure-CP Stdlib (AI-Native Zero-Alloc ZigZag Varint, Delta & Delta-of-Delta Codec) | Created: 2026-11-22
 // Pure CP zero-heap-allocation Integer Sequence Compression Codecs for Inverted Indexes (Lucene/BM25 DocIDs),
 // Time-Series Databases (Gorilla/Prometheus Timestamps), Columnar Storage (Parquet/Arrow) & WALs:
@@ -15,6 +16,7 @@
 pub const VARINT_MAX_U64_BYTES: usize = 10;
 
 /// Result of decoding an unsigned 64-bit ULEB128 varint.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct VarintDecodeResult {
     ok: bool = false;
     value: u64 = 0;
@@ -22,6 +24,7 @@ pub struct VarintDecodeResult {
 }
 
 /// Result of decoding a signed ZigZag-encoded 64-bit varint.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SignedVarintDecodeResult {
     ok: bool = false;
     value: i64 = 0;
@@ -29,6 +32,7 @@ pub struct SignedVarintDecodeResult {
 }
 
 /// Compression statistics summary for a delta-encoded 64-bit integer block.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct DeltaBlockStats {
     count: usize = 0;
     encoded_bytes: usize = 0;

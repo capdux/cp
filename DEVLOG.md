@@ -809,3 +809,8 @@
 
 ## 2026-12-04: 验收 `taffy/style_parse.cp` `CompactLength` 公开谓词修复（`805`）
 - `style_parse.cp` 通过 `cpc brief`、4 套 Taffy 回归与外部冒烟，已刷新四轨手册并重新发布 `taffy@0.1.0` 至 R2，结单 `805`。
+
+## 2026-12-04: 全量 `crates.io` 吸收库来源头补齐（Phase A）、Derive 宏批量恢复（Phase B）与 `<80%` 代码完整度审计
+- **动机与发现**：巡检全仓库 `crates.io` 吸收代码（`lib/` + `packages/` 共 1,359 个 `.cp` 文件）发现：① 473 个文件缺少显式 `// Source:` 来源头；② 除近期 1:1 深度吸收的 `taffy`（110）与 `parley`（309）外，其余 791+ 个 `crates.io` 吸收文件在早期 `cpc` 尚未支持 `@[...]` 派生宏前编写，普遍缺失 `Copy`/`Clone`/`PartialEq`/`Eq`/`Debug`/`Hash` 派生宏。
+- **受控批处理策略**：遵循 `GEMINI.md` 受控批处理豁免规范，编写 `temp/batch_fix_crates_headers.py` 与 `temp/batch_fix_crates_derives.py` 并行执行；Phase B 对每个修改文件逐一执行 `cpc --lib` + `zig ast-check` 自愈校验，不兼容文件立即自动回滚（回滚 29 个，最终净增 791 文件 / +2,357 派生宏），随后顺序跑通 27 套 `cap test -m` 回归确认零破坏。
+- **行数审计结论**：匹配本地 90 个 Rust crate 后发现 71 个低于 80%（其中 `lib/md` 76.3%、`lib/time` 70.0% 接近满齐，其余如 `regex-syntax`/`nalgebra`/`zerocopy`/`petgraph`/`h2`/`hashbrown`/`indexmap`/`tonic` 属于早期轻量兼容垫片），留待后续按业务优先级分批 1:1 深度迁移。

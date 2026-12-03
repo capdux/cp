@@ -10,6 +10,7 @@ import {
     simdSshCtEqual,
 } from "./sshWire.cp";
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum SshKeyType {
     Ed25519,
     EcdsaP256,

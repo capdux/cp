@@ -12,6 +12,7 @@ pub err HttpCacheError {
 }
 
 /// Freshness evaluation outcome for a cached HTTP response under RFC 9111.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum FreshnessStatus {
     Fresh,
     Stale,
@@ -19,6 +20,7 @@ pub enum FreshnessStatus {
 }
 
 /// HTTP request header name/value pair used for Vary cache key construction.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct CacheHeader {
     name: []const u8;
     value: []const u8;
@@ -370,6 +372,7 @@ pub struct CacheControl {
 }
 
 /// RFC 9110 Section 8.8.3 Entity Tag (`"opaque"` or `W/"opaque"`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct EntityTag {
     weak: bool = false;
     opaque_tag: []const u8;

@@ -25,6 +25,7 @@ pub err AmqpError {
     OutOfMemory,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum AmqpFrameType: u8 {
     Method = 1,
     Header = 2,
@@ -53,6 +54,7 @@ pub fn frameTypeToU8(ft: AmqpFrameType): u8 {
 
 const empty_fields_storage: [0]AmqpField = [];
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct AmqpField {
     name: []const u8 = "",
     value: AmqpValue = .void_val,
@@ -517,6 +519,7 @@ pub fn encodeFrame(alloc: std.mem.Allocator, frame_type: AmqpFrameType, channel:
     return out;
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct AmqpMethodPayload {
     class_id: u16 = 0,
     method_id: u16 = 0,

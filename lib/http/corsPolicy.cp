@@ -37,6 +37,7 @@ fn eqlIgnoreCaseAscii(a: []const u8, b: []const u8): bool {
 }
 
 /// 零堆分配 CORS 策略配置
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct CorsConfig {
     allow_all_origins: bool = false,
     allowed_origins: [16][]const u8 = [""; 16],
@@ -71,6 +72,7 @@ pub struct CorsConfig {
 }
 
 /// CORS 评估决策结果与待写入的响应头指令
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct CorsDecision {
     allowed: bool = false,
     allow_origin_header: []const u8 = "",
@@ -80,6 +82,7 @@ pub struct CorsDecision {
 }
 
 /// WHATWG Fetch CORS 策略评估与预检（Preflight）计算引擎
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct CorsPolicy {
     config: CorsConfig = CorsConfig{},
 

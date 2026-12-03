@@ -1,8 +1,10 @@
+// Source: crates.io/hamming (https://github.com/huonw/hamming)
 // @cap/hamming — Zero-allocation Hamming Distance, Popcount, 64-bit SimHash & Hamming(7,4) ECC
 // Clean-room MIT implementation in pure CP.
 
 import { isAlnum, toLowerByte } from "cap:ascii";
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Hamming74Decoded {
     pub data: u8,
     pub corrected: bool,

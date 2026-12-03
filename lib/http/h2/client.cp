@@ -175,6 +175,7 @@ pub enum H2FrameActionKind: u8 {
     ProtocolError = 9,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct H2FrameAction {
     pub kind: H2FrameActionKind = H2FrameActionKind.None;
     pub reply_len: usize = 0;

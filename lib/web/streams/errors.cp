@@ -30,12 +30,14 @@ pub err StreamError {
     DetachedBuffer,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum ReadableState {
     Readable,
     Closed,
     Errored,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum WritableState {
     Writable,
     Erroring,
@@ -135,6 +137,7 @@ pub struct AbortController {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct PipeOptions {
     prevent_close: bool = false,
     prevent_abort: bool = false,

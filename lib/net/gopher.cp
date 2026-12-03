@@ -1,3 +1,4 @@
+// Source: crates.io/socket2 (https://github.com/rust-lang/socket2)
 // Origin: Pure-CP Stdlib (Zero-Alloc RFC 1436 Gopher Protocol & Menu Codec) | Created: 2026-11-22
 
 pub const GOPHER_TCP_PORT: u16 = 70;
@@ -90,6 +91,7 @@ fn parsePortU16(s: []const u8): u16? {
 }
 
 /// Parsed RFC 1436 Gopher client request (`<selector>[\t<search_query>]\r\n`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct GopherRequest {
     selector: []const u8,
     search_query: []const u8,
@@ -153,6 +155,7 @@ pub fn encodeGopherRequest(selector: []const u8, search_query: []const u8, out: 
 }
 
 /// Parsed single Gopher Menu directory entry (`<type><display>\t<selector>\t<host>\t<port>`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct GopherItem {
     item_type: u8,
     display: []const u8,
@@ -309,6 +312,7 @@ pub fn encodeGopherItem(
 }
 
 /// Zero-copy line-by-line iterator over a Gopher Menu response (stops on standalone `.`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct GopherMenuIter {
     data: []const u8,
     offset: usize,

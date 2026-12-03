@@ -1,3 +1,4 @@
+// Source: crates.io/widestring (https://github.com/starkat99/widestring-rs)
 // @cap/utf16-codec — Zero-heap UTF-8 <-> UTF-16 / UTF-16LE codec & BOM detector
 // MIT License (clean-room CP implementation)
 // Accelerated with 16-lane @Vector(16, u8) / @Vector(8, u16) SIMD ASCII fast-paths and @memcpy.

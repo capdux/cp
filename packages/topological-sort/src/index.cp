@@ -1,3 +1,4 @@
+// Source: crates.io/topological-sort (https://github.com/gifnksm/topological-sort-rs)
 // @cap/toposort — Zero-allocation deterministic Kahn topological sort & DAG level engine for CP
 // Clean-room MIT implementation inspired by Rust `topological-sort`, `petgraph::algo::toposort`, and npm `toposort`.
 //
@@ -13,6 +14,7 @@
 pub const MAX_NODES: usize = 128;
 pub const MAX_EDGES: usize = 512;
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct TopoResult {
     pub ok: bool,
     pub count: usize,
@@ -45,6 +47,7 @@ fn clampNodes(n: usize) -> usize {
 }
 
 /// Directed graph for zero-allocation topological sorting, cycle detection, and DAG level scheduling.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct TopoGraph {
     pub node_count: usize,
     pub edge_count: usize,

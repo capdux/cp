@@ -1,9 +1,11 @@
+// Source: crates.io/tinyvec (https://github.com/Lokathor/tinyvec)
 // @cap/tinyvec — Zero-heap 100%-safe inline stack vectors modeled on Rust's `tinyvec` crate.
 // Clean-room MIT implementation providing `TinyVecI64` (cap 64) and `TinyVecU32` (cap 64).
 
 pub const TV_CAP: usize = 64;
 
 /// Inline stack vector of up to 64 `i64` elements (`tinyvec::ArrayVec<[i64; 64]>`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct TinyVecI64 {
     pub data: [64]i64,
     pub used: usize,
@@ -155,6 +157,7 @@ pub struct TinyVecI64 {
 }
 
 /// Inline stack vector of up to 64 `u32` elements (`tinyvec::ArrayVec<[u32; 64]>`).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct TinyVecU32 {
     pub data: [64]u32,
     pub used: usize,

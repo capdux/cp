@@ -1,3 +1,4 @@
+// Source: crates.io/signal-hook (https://github.com/vorner/signal-hook)
 // Origin: Pure-CP Stdlib (Zero-Alloc Microsoft exFAT Boot Sector, Checksum & 32B Directory Entry Parser) | Created: 2026-11-22
 
 // exFAT Core Protocol Constants
@@ -67,6 +68,7 @@ fn bytesEq(a: []const u8, b: []const u8): bool {
 }
 
 /// Parsed Microsoft exFAT Main Boot Sector (sector 0, >= 512 bytes).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ExfatBootSector {
     partition_offset: u64,
     volume_length: u64,
@@ -343,6 +345,7 @@ pub struct ExfatRawEntry {
 
 /// Zero-alloc iterator over 32-byte exFAT directory entries.
 /// Stops on `ENTRY_EOD (0x00)` and skips deleted entries (where bit 7 `InUse` is 0).
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ExfatDirIter {
     data: []const u8,
     pos: usize,

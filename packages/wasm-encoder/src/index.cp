@@ -1,6 +1,7 @@
 // @cap/wasm-encoder — Zero-allocation WebAssembly 1.0 binary module encoder
 // Clean-room parity with crates.io:wasm-encoder (Apache-2.0 WITH LLVM-exception)
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum ValType: u8 {
     I32 = 0x7F,
     I64 = 0x7E,
@@ -8,6 +9,7 @@ pub enum ValType: u8 {
     F64 = 0x7C,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum ExportKind: u8 {
     Func = 0,
     Table = 1,
@@ -101,6 +103,7 @@ pub fn encodeSleb128(val: i64, out: []u8): usize {
     return pos;
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct FuncType {
     params: [8]ValType,
     param_count: usize,
@@ -137,6 +140,7 @@ pub struct FuncType {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct MemType {
     min_pages: u32,
     has_max: bool,
@@ -159,12 +163,14 @@ pub struct MemType {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ExportEntry {
     name: string,
     kind: ExportKind,
     index: u32,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct FuncBody {
     local_counts: [8]u32,
     local_types: [8]ValType,

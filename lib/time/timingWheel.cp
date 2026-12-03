@@ -21,12 +21,14 @@ pub const TW_INVALID_IDX: u16 = 0xFFFF;
 const TW_MAX_DELAY_TICKS: u64 = 262_143; // 64 * 64 * 64 - 1
 
 /// ABA-protected handle identifying a scheduled timer slot.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct TimerHandle {
     slot_idx: u16 = TW_INVALID_IDX;
     generation: u32 = 0;
 }
 
 /// Inline timer node containing intrusive doubly-linked list pointers and metadata.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct WheelTimerEntry {
     user_tag: u64 = 0;
     deadline_tick: u64 = 0;
@@ -40,6 +42,7 @@ pub struct WheelTimerEntry {
 }
 
 /// Operational statistics snapshot for `HierarchicalTimingWheel`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct TimingWheelStats {
     current_tick: u64 = 0;
     active_timers: usize = 0;
@@ -54,6 +57,7 @@ pub struct TimingWheelStats {
 // ============================================================================
 
 /// Zero-heap-allocation 3-level hierarchical hashed timing wheel with O(1) schedule and cancel.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct HierarchicalTimingWheel {
     current_tick: u64 = 0;
     heads: [TW_LEVELS][TW_SLOTS_PER_LEVEL]u16 = [[TW_INVALID_IDX; TW_SLOTS_PER_LEVEL]; TW_LEVELS];

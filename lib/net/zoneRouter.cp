@@ -1,3 +1,4 @@
+// Source: crates.io/socket2 (https://github.com/rust-lang/socket2)
 // Origin: Pure-CP Stdlib (Zero-Alloc Multi-AZ Topology-Aware Envoy Locality Spillover Load Balancer) | Created: 2026-11-23
 // Pure CP zero-heap-allocation multi-AZ topology-aware locality spillover load balancer:
 //   - Fixed 64-endpoint registry partitioned across up to 8 Availability Zones (`zone_id: 0..7`),
@@ -27,6 +28,7 @@ pub const ZONE_ROUTER_BPS_SCALE: u32 = 10000;
 pub const ZONE_ROUTER_DEFAULT_PANIC_BPS: u16 = 5000;
 
 /// Routing outcome mode returned by `pickEndpoint`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum ZonePickMode {
     local_hit,
     remote_spillover,
@@ -35,6 +37,7 @@ pub enum ZonePickMode {
 }
 
 /// Operation status codes for endpoint mutations.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum ZoneRouterOpStatus {
     ok,
     invalid_arg,
@@ -44,6 +47,7 @@ pub enum ZoneRouterOpStatus {
 }
 
 /// Configuration for `ZoneLocalityRouter`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ZoneRouterConfig {
     /// Local AZ healthy weight ratio (`1..=10000` bps) below which traffic begins spilling to remote AZs.
     panic_threshold_bps: u16 = ZONE_ROUTER_DEFAULT_PANIC_BPS,
@@ -52,6 +56,7 @@ pub struct ZoneRouterConfig {
 }
 
 /// Inline service endpoint record.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ZoneEndpoint {
     occupied: bool = false,
     endpoint_id: u64 = 0,
@@ -62,6 +67,7 @@ pub struct ZoneEndpoint {
 }
 
 /// Real-time per-zone health & capacity summary.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ZoneSummary {
     zone_id: u8 = 0,
     total_endpoints: usize = 0,
@@ -73,6 +79,7 @@ pub struct ZoneSummary {
 }
 
 /// Routing decision returned by `pickEndpoint`.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ZonePickDecision {
     mode: ZonePickMode = ZonePickMode.no_endpoint,
     endpoint_id: u64 = 0,
@@ -82,6 +89,7 @@ pub struct ZonePickDecision {
 }
 
 /// Global routing & health telemetry snapshot.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ZoneRouterStats {
     endpoint_count: usize = 0,
     capacity: usize = ZONE_ROUTER_MAX_ENDPOINTS,
@@ -109,6 +117,7 @@ fn zoneSplitMix64(seed: u64): u64 {
 // ============================================================================
 
 /// Zero-heap-allocation Envoy-style multi-AZ locality spillover load balancer.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ZoneLocalityRouter {
     config: ZoneRouterConfig = ZoneRouterConfig{},
     endpoints: [ZONE_ROUTER_MAX_ENDPOINTS]ZoneEndpoint = [ZoneEndpoint{}; ZONE_ROUTER_MAX_ENDPOINTS],

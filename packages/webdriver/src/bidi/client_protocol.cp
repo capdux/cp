@@ -29,6 +29,7 @@ pub err BidiError {
 // Core BiDi JSON-RPC Envelope Types
 // ============================================================================
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum BidiMessageType {
     Command,
     Success,
@@ -36,17 +37,20 @@ pub enum BidiMessageType {
     Event,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BidiCommand {
     id: i64 = 0,
     method: []const u8 = "",
     params_json: []const u8 = "{}",
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BidiSuccessResponse {
     id: i64 = 0,
     result_json: []const u8 = "{}",
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BidiErrorResponse {
     id: i64 = 0,
     has_id: bool = false,
@@ -55,11 +59,13 @@ pub struct BidiErrorResponse {
     stacktrace: []const u8 = "",
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BidiEvent {
     method: []const u8 = "",
     params_json: []const u8 = "{}",
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BidiMessage {
     msg_type: BidiMessageType = BidiMessageType.Event,
     id: i64 = 0,
@@ -120,6 +126,7 @@ pub struct BidiMessage {
 // 1. Session Module (session.*)
 // ============================================================================
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum ProxyType {
     Direct,
     Manual,
@@ -138,6 +145,7 @@ pub fn proxyTypeName(pt: ProxyType): []const u8 {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ProxyConfiguration {
     proxy_type: ProxyType = ProxyType.Direct,
     http_proxy: []const u8 = "",
@@ -148,6 +156,7 @@ pub struct ProxyConfiguration {
     no_proxy: []const []const u8 = &.{},
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SessionCapabilitiesRequest {
     accept_insecure_certs: bool = false,
     browser_name: []const u8 = "",
@@ -157,6 +166,7 @@ pub struct SessionCapabilitiesRequest {
     web_socket_url: bool = true,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SessionCapabilities {
     accept_insecure_certs: bool = false,
     browser_name: []const u8 = "",
@@ -166,22 +176,26 @@ pub struct SessionCapabilities {
     set_window_rect: bool = false,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SessionNewResult {
     session_id: []const u8 = "",
     capabilities: SessionCapabilities = .{},
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SessionStatusResult {
     ready: bool = false,
     message: []const u8 = "",
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SessionSubscribeParams {
     events: []const []const u8 = &.{},
     contexts: []const []const u8 = &.{},
     user_contexts: []const []const u8 = &.{},
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SessionUnsubscribeParams {
     events: []const []const u8 = &.{},
     contexts: []const []const u8 = &.{},
@@ -192,6 +206,7 @@ pub struct SessionUnsubscribeParams {
 // 2. Browser Module (browser.*)
 // ============================================================================
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum ClientWindowState {
     Fullscreen,
     Maximized,
@@ -199,6 +214,7 @@ pub enum ClientWindowState {
     Normal,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ClientWindowInfo {
     client_window: []const u8 = "",
     active: bool = false,
@@ -209,22 +225,26 @@ pub struct ClientWindowInfo {
     height: u32 = 0,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct UserContextInfo {
     user_context: []const u8 = "default",
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct CreateUserContextParams {
     accept_insecure_certs: bool = false,
     has_proxy: bool = false,
     proxy: ProxyConfiguration = .{},
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum DownloadBehaviorPolicy {
     Allowed,
     Denied,
     Default,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct DownloadBehaviorParams {
     policy: DownloadBehaviorPolicy = DownloadBehaviorPolicy.Default,
     destination_folder: []const u8 = "",
@@ -235,6 +255,7 @@ pub struct DownloadBehaviorParams {
 // 3. BrowsingContext Module (browsingContext.*)
 // ============================================================================
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum CreateContextType {
     Tab,
     Window,
@@ -247,6 +268,7 @@ pub fn createContextTypeName(ct: CreateContextType): []const u8 {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum ReadinessState {
     None,
     Interactive,
@@ -261,6 +283,7 @@ pub fn readinessStateName(rs: ReadinessState): []const u8 {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum UserPromptType {
     Alert,
     Confirm,
@@ -284,6 +307,7 @@ pub fn parseUserPromptType(raw: []const u8): UserPromptType {
     return UserPromptType.Alert;
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BrowsingContextInfo {
     context: []const u8 = "",
     url: []const u8 = "about:blank",
@@ -293,6 +317,7 @@ pub struct BrowsingContextInfo {
     client_window: []const u8 = "",
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BidiNavigationInfo {
     context: []const u8 = "",
     navigation: []const u8 = "",
@@ -300,6 +325,7 @@ pub struct BidiNavigationInfo {
     url: []const u8 = "",
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct CreateContextParams {
     context_type: CreateContextType = CreateContextType.Tab,
     reference_context: []const u8 = "",
@@ -307,28 +333,33 @@ pub struct CreateContextParams {
     user_context: []const u8 = "",
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct NavigateParams {
     context: []const u8 = "",
     url: []const u8 = "",
     wait: ReadinessState = ReadinessState.Complete,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct NavigateResult {
     navigation: []const u8 = "",
     url: []const u8 = "",
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ReloadParams {
     context: []const u8 = "",
     ignore_cache: bool = false,
     wait: ReadinessState = ReadinessState.Complete,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum CaptureScreenshotOrigin {
     Viewport,
     Document,
 }
 
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct CaptureScreenshotClip {
     enabled: bool = false,
     x: f64 = 0.0,
@@ -337,6 +368,7 @@ pub struct CaptureScreenshotClip {
     height: f64 = 0.0,
 }
 
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct CaptureScreenshotParams {
     context: []const u8 = "",
     origin: CaptureScreenshotOrigin = CaptureScreenshotOrigin.Viewport,
@@ -345,11 +377,13 @@ pub struct CaptureScreenshotParams {
     clip: CaptureScreenshotClip = .{},
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum PrintOrientation {
     Portrait,
     Landscape,
 }
 
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct PrintMargin {
     top: f64 = 1.0,
     bottom: f64 = 1.0,
@@ -357,11 +391,13 @@ pub struct PrintMargin {
     right: f64 = 1.0,
 }
 
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct PrintPageSize {
     width: f64 = 21.59,
     height: f64 = 27.94,
 }
 
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct PrintParams {
     context: []const u8 = "",
     background: bool = false,
@@ -372,6 +408,7 @@ pub struct PrintParams {
     page: PrintPageSize = .{},
 }
 
+@[Copy, Clone, PartialEq, Debug, Hash]
 pub struct SetViewportParams {
     context: []const u8 = "",
     width: u32 = 1280,
@@ -380,6 +417,7 @@ pub struct SetViewportParams {
     reset_viewport: bool = false,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum LocatorType {
     Css,
     XPath,
@@ -398,6 +436,7 @@ pub fn locatorTypeName(lt: LocatorType): []const u8 {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BidiLocator {
     locator_type: LocatorType = LocatorType.Css,
     value: []const u8 = "",
@@ -407,6 +446,7 @@ pub struct BidiLocator {
     name: []const u8 = "",
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct LocateNodesParams {
     context: []const u8 = "",
     locator: BidiLocator = .{},
@@ -414,6 +454,7 @@ pub struct LocateNodesParams {
     sandbox: []const u8 = "",
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct HandleUserPromptParams {
     context: []const u8 = "",
     accept: bool = true,
@@ -421,6 +462,7 @@ pub struct HandleUserPromptParams {
     has_user_text: bool = false,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct UserPromptOpenedEvent {
     context: []const u8 = "",
     prompt_type: UserPromptType = UserPromptType.Alert,
@@ -432,6 +474,7 @@ pub struct UserPromptOpenedEvent {
 // 4. Script Module (script.*)
 // ============================================================================
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum RealmType {
     Window,
     DedicatedWorker,
@@ -467,6 +510,7 @@ pub fn parseRealmType(raw: []const u8): RealmType {
     return RealmType.Window;
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum ResultOwnership {
     None,
     Root,
@@ -479,23 +523,27 @@ pub fn resultOwnershipName(ro: ResultOwnership): []const u8 {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ScriptTarget {
     context: []const u8 = "",
     sandbox: []const u8 = "",
     realm: []const u8 = "",
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct SerializationOptions {
     max_dom_depth: i32 = 0,
     max_object_depth: i32 = -1,
     include_shadow_tree: []const u8 = "none",
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum EvaluateResultKind {
     Success,
     Exception,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BidiRemoteValue {
     value_type: []const u8 = "undefined",
     value_raw: []const u8 = "",
@@ -503,12 +551,14 @@ pub struct BidiRemoteValue {
     shared_id: []const u8 = "",
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BidiExceptionDetails {
     text: []const u8 = "",
     line_number: i64 = 0,
     column_number: i64 = 0,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct EvaluateParams {
     expression: []const u8 = "",
     target: ScriptTarget = .{},
@@ -517,6 +567,7 @@ pub struct EvaluateParams {
     user_activation: bool = false,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct CallFunctionParams {
     function_declaration: []const u8 = "",
     target: ScriptTarget = .{},
@@ -527,6 +578,7 @@ pub struct CallFunctionParams {
     user_activation: bool = false,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct EvaluateResult {
     kind: EvaluateResultKind = EvaluateResultKind.Success,
     realm: []const u8 = "",
@@ -534,6 +586,7 @@ pub struct EvaluateResult {
     exception: BidiExceptionDetails = .{},
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct AddPreloadScriptParams {
     function_declaration: []const u8 = "",
     contexts: []const []const u8 = &.{},
@@ -541,11 +594,13 @@ pub struct AddPreloadScriptParams {
     sandbox: []const u8 = "",
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct DisownParams {
     handles: []const []const u8 = &.{},
     target: ScriptTarget = .{},
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct RealmInfo {
     realm: []const u8 = "",
     origin: []const u8 = "",
@@ -558,6 +613,7 @@ pub struct RealmInfo {
 // 5. Network Module (network.*)
 // ============================================================================
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum InterceptPhase {
     BeforeRequestSent,
     ResponseStarted,
@@ -572,21 +628,25 @@ pub fn interceptPhaseName(phase: InterceptPhase): []const u8 {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum BytesValueType {
     String,
     Base64,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BytesValue {
     value_type: BytesValueType = BytesValueType.String,
     value: []const u8 = "",
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BidiHeader {
     name: []const u8 = "",
     value: []const u8 = "",
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct BidiCookie {
     name: []const u8 = "",
     value: []const u8 = "",
@@ -599,11 +659,13 @@ pub struct BidiCookie {
     expiry: i64 = 0,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum UrlPatternType {
     String,
     Pattern,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct UrlPattern {
     pattern_type: UrlPatternType = UrlPatternType.String,
     pattern: []const u8 = "",
@@ -614,12 +676,14 @@ pub struct UrlPattern {
     search: []const u8 = "",
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct AddInterceptParams {
     phases: []const InterceptPhase = &.{},
     contexts: []const []const u8 = &.{},
     url_patterns: []const UrlPattern = &.{},
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ContinueRequestParams {
     request: []const u8 = "",
     url: []const u8 = "",
@@ -628,6 +692,7 @@ pub struct ContinueRequestParams {
     headers: []const BidiHeader = &.{},
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ProvideResponseParams {
     request: []const u8 = "",
     status_code: u16 = 200,
@@ -637,6 +702,7 @@ pub struct ProvideResponseParams {
     headers: []const BidiHeader = &.{},
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ContinueResponseParams {
     request: []const u8 = "",
     status_code: u16 = 0,
@@ -644,12 +710,14 @@ pub struct ContinueResponseParams {
     headers: []const BidiHeader = &.{},
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum AuthAction {
     ProvideCredentials,
     Default,
     Cancel,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ContinueWithAuthParams {
     request: []const u8 = "",
     action: AuthAction = AuthAction.Default,
@@ -657,6 +725,7 @@ pub struct ContinueWithAuthParams {
     password: []const u8 = "",
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum CacheBehavior {
     Default,
     Bypass,
@@ -666,6 +735,7 @@ pub enum CacheBehavior {
 // 6. Input Module (input.*)
 // ============================================================================
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum InputSourceType {
     None,
     Key,
@@ -673,12 +743,14 @@ pub enum InputSourceType {
     Wheel,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum BidiPointerType {
     Mouse,
     Pen,
     Touch,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum BidiMouseButton {
     Left,
     Middle,
@@ -707,11 +779,13 @@ pub struct SetFilesParams {
 // 7. Storage, Log & Emulation Modules
 // ============================================================================
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum PartitionKind {
     Context,
     StorageKey,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct PartitionDescriptor {
     kind: PartitionKind = PartitionKind.Context,
     context: []const u8 = "",
@@ -719,6 +793,7 @@ pub struct PartitionDescriptor {
     source_origin: []const u8 = "",
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum LogLevel {
     Debug,
     Info,
@@ -733,6 +808,7 @@ pub fn parseLogLevel(raw: []const u8): LogLevel {
     return LogLevel.Info;
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct LogEntry {
     level: LogLevel = LogLevel.Info,
     entry_type: []const u8 = "console",
@@ -743,17 +819,20 @@ pub struct LogEntry {
     realm: []const u8 = "",
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum NetworkConditionType {
     Online,
     Offline,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct EmulationUserAgentParams {
     user_agent: []const u8 = "",
     contexts: []const []const u8 = &.{},
     user_contexts: []const []const u8 = &.{},
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct EmulationLocaleParams {
     locale: []const u8 = "",
     contexts: []const []const u8 = &.{},
