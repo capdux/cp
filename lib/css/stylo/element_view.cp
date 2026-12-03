@@ -143,6 +143,8 @@ pub struct ElementView {
     is_focused: PredFn,
     is_checked: PredFn,
     is_disabled: PredFn,
+    is_focus_visible: PredFn? = null,
+    is_target: PredFn? = null,
 
     fn tagName(el: ElementHandle): []const u8 {
         if (el == NULL_ELEMENT) return "";
@@ -212,6 +214,22 @@ pub struct ElementView {
     fn isDisabled(el: ElementHandle): bool {
         if (el == NULL_ELEMENT) return false;
         return _.is_disabled(_.ctx, el);
+    }
+
+    fn isFocusVisible(el: ElementHandle): bool {
+        if (el == NULL_ELEMENT) return false;
+        if (f := _.is_focus_visible) {
+            return f(_.ctx, el);
+        }
+        return _.is_focused(_.ctx, el);
+    }
+
+    fn isTarget(el: ElementHandle): bool {
+        if (el == NULL_ELEMENT) return false;
+        if (f := _.is_target) {
+            return f(_.ctx, el);
+        }
+        return false;
     }
 
     fn hasClass(el: ElementHandle, target: []const u8): bool {

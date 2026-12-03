@@ -803,3 +803,6 @@
 
 ## 2026-12-04: 按 `GEMINI.md` 12 步 SOP 完成 `taffy` 与 `parley` 全链路文档、测试与四轨手册补齐
 - 补齐缺失的 `doc/lib/taffy.md`、`doc/lib/parley.md`、双包三语 README 与 `testPkgTaffyOpsAndParse.cp`；刷新四轨参考手册并重新发布 `taffy@0.1.0` 与 `parley@0.1.0` 至 R2；全部 6 套回归、双外部冒烟、`cap search`/`cap info` 与 `SESSION.md` 审计 100% PASS。
+
+## 2026-12-04: 验收 `cap:css/stylo` CSS4/WPT/Moli 升级（`803`）
+- 6/6 `cpc brief` PASS、Zig 0.17 扫描 0 命中、`testCssStyloDeep.cp` 2/2 PASS；同步更新 `doc/lib/css.md`、`cp_lib_ref.md` 并重新生成 `cp_agent_lib_ref.md`，结单 `803`。

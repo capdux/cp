@@ -1790,3 +1790,7 @@
 - 更新 [packages/taffy/cap.json](file:///data/dev/cp/packages/taffy/cap.json)、[packages/parley/cap.json](file:///data/dev/cp/packages/parley/cap.json) 及双包三语文档（`README.md` / `README.zh-CN.md` / `README_AGENT.md`）。
 - 新增专项回归 [cap/test/testPkgTaffyOpsAndParse.cp](file:///data/dev/cp/cap/test/testPkgTaffyOpsAndParse.cp)，全套 6 项回归测试 + 双外部 `cap run` 冒烟 + `cap search`/`cap info` 100% PASS。
 - 同步刷新 `src/index.d.cp` 与四轨参考手册（`cp_lib_ref.md` / `cp_agent_lib_ref.md` / `cp_pkg_ref.md` / `cp_agent_pkg_ref.md`），重新发布 `taffy@0.1.0` 与 `parley@0.1.0` 至 `dl.capdux.org`（HTTP 200）。
+
+## [2026-12-04] - 验收 `cap:css/stylo` CSS4 选择器、WPT 边角细节与 Moli 全量字段同步（`803`）
+- [lib/css/stylo/](file:///data/dev/cp/lib/css/stylo/index.cp)：验收合入 `element_view.cp`（+18L）、`selector_matcher.cp`（+936L）、`computed_values.cp`（+1,913L）、`style_resolver.cp`（+583L）共 +3,450 行增强（总计 6 文件 / 7,560 行），覆盖 64-slot `SelectorClockCache`、CSS4 `:is`/`:where`/`:not`/`:has`/`:nth-child(An+B of S)`、`calc`/`min`/`max`/`clamp`、CSS Color 4（`hsl`/`hwb`/`oklab`/`oklch`/`color-mix`）、`@supports`/`@container`/`@scope` 及 Moli `TextExtra`/`VisualEffects`/`ContainmentStyle`/`GridExtra`/`GeneratedContentStyle`。
+- 6/6 `cpc brief` PASS、Zig 0.17 静态扫描 0 命中、`cap test -m cap/test/testCssStyloDeep.cp` 2/2 PASS；已同步更新 [doc/lib/css.md](file:///data/dev/cp/doc/lib/css.md)、[cp_lib_ref.md](file:///data/dev/cp/cp_lib_ref.md) 与 [cp_agent_lib_ref.md](file:///data/dev/cp/cp_agent_lib_ref.md) 并结单 `803`。

@@ -1,5 +1,5 @@
 // lib/css/stylo/selector_matcher.cp
-// Servo Stylo-inspired DOM-agnostic CSS3 Selector Parser & Matcher
+// Servo Stylo-inspired DOM-agnostic CSS4 Selector Parser, Cache & Matcher
 // Zero external dependencies, zero heap allocation, Pure CP
 
 import {
@@ -17,12 +17,22 @@ pub enum SelectorCombinator: u8 {
     SubsequentSibling = 4,
 }
 
+pub enum PseudoElementKind: u8 {
+    None = 0,
+    Before = 1,
+    After = 2,
+    Marker = 3,
+    FirstLine = 4,
+    FirstLetter = 5,
+    Other = 6,
+}
+
 pub struct SelectorMatchResult {
     matched: bool = false,
     specificity: u32 = 0,
 }
 
-struct CompoundSegment {
+pub struct CompoundSegment {
     text: []const u8 = "",
     combinator: SelectorCombinator = .None,
 }
@@ -33,8 +43,133 @@ struct NthFormula {
     valid: bool = false,
 }
 
+struct NthOfParts {
+    formula: []const u8 = "",
+    of_sel: []const u8 = "",
+}
+
 const MAX_COMPOUNDS: usize = 32;
+const MAX_CACHED_COMPOUNDS: usize = 16;
+pub const MAX_SELECTORS_PER_LIST: usize = 12;
 const MAX_MATCH_DEPTH: usize = 16;
+pub const SELECTOR_CACHE_CAP: usize = 64;
+pub const SELECTOR_CACHE_MAX_KEY: usize = 256;
+
+pub struct ParsedSelector {
+    segments: [MAX_CACHED_COMPOUNDS]CompoundSegment = [CompoundSegment{}; MAX_CACHED_COMPOUNDS],
+    segment_count: usize = 0,
+    specificity: u32 = 0,
+    pseudo_element: PseudoElementKind = .None,
+    overflow: bool = false,
+}
+
+pub struct ParsedSelectorList {
+    selectors: [MAX_SELECTORS_PER_LIST]ParsedSelector = [ParsedSelector{}; MAX_SELECTORS_PER_LIST],
+    count: usize = 0,
+    max_specificity: u32 = 0,
+    overflow: bool = false,
+
+    static fn parse(selector_list: []const u8): ParsedSelectorList {
+        return sm_parseSelectorList(selector_list);
+    }
+}
+
+pub struct SelectorCacheSlot {
+    occupied: bool = false,
+    ref_bit: bool = false,
+    pin_count: u32 = 0,
+    key_hash: u64 = 0,
+    key_len: usize = 0,
+    key_buf: [SELECTOR_CACHE_MAX_KEY]u8 = [0; SELECTOR_CACHE_MAX_KEY],
+    parsed: ParsedSelectorList = ParsedSelectorList{},
+}
+
+/// Zero-allocation 64-slot Clock LRU cache for parsed CSS selector ASTs.
+pub struct SelectorClockCache {
+    slots: [SELECTOR_CACHE_CAP]SelectorCacheSlot = [SelectorCacheSlot{}; SELECTOR_CACHE_CAP],
+    hand: usize = 0,
+
+    static fn hashKey(key: []const u8): u64 {
+        let h: u64 = (@as(u64, 0xcbf29ce4) << 32) | @as(u64, 0x84222325);
+        let i: usize = 0;
+        while (i < key.len) : (i += 1) {
+            h ^= @as(u64, key[i]);
+            h *%= 1099511628211;
+        }
+        return h;
+    }
+
+    fn acquire(*_, key: []const u8): usize? {
+        if (key.len > SELECTOR_CACHE_MAX_KEY) return null;
+        const h = SelectorClockCache.hashKey(key);
+
+        let i: usize = 0;
+        while (i < SELECTOR_CACHE_CAP) : (i += 1) {
+            if (_.slots[i].occupied && _.slots[i].key_hash == h && _.slots[i].key_len == key.len) {
+                if (std.mem.eql(u8, _.slots[i].key_buf[0..key.len], key)) {
+                    _.slots[i].ref_bit = true;
+                    _.slots[i].pin_count += 1;
+                    return i;
+                }
+            }
+        }
+
+        let steps: usize = 0;
+        while (steps < SELECTOR_CACHE_CAP * 2) : (steps += 1) {
+            const idx = _.hand;
+            _.hand = (_.hand + 1) % SELECTOR_CACHE_CAP;
+            if (!_.slots[idx].occupied) {
+                _.slots[idx].occupied = true;
+                _.slots[idx].ref_bit = true;
+                _.slots[idx].pin_count = 1;
+                _.slots[idx].key_hash = h;
+                _.slots[idx].key_len = key.len;
+                if (key.len > 0) {
+                    @memcpy(_.slots[idx].key_buf[0..key.len], key);
+                }
+                _.slots[idx].parsed = sm_parseSelectorList(_.slots[idx].key_buf[0..key.len]);
+                return idx;
+            }
+            if (_.slots[idx].pin_count > 0) continue;
+            if (_.slots[idx].ref_bit) {
+                _.slots[idx].ref_bit = false;
+                continue;
+            }
+            _.slots[idx].ref_bit = true;
+            _.slots[idx].pin_count = 1;
+            _.slots[idx].key_hash = h;
+            _.slots[idx].key_len = key.len;
+            if (key.len > 0) {
+                @memcpy(_.slots[idx].key_buf[0..key.len], key);
+            }
+            _.slots[idx].parsed = sm_parseSelectorList(_.slots[idx].key_buf[0..key.len]);
+            return idx;
+        }
+
+        return null;
+    }
+
+    fn releasePin(*_, idx: usize) {
+        if (idx < SELECTOR_CACHE_CAP && _.slots[idx].pin_count > 0) {
+            _.slots[idx].pin_count -= 1;
+        }
+    }
+
+    fn clear(*_) {
+        let i: usize = 0;
+        while (i < SELECTOR_CACHE_CAP) : (i += 1) {
+            if (_.slots[i].pin_count == 0) {
+                _.slots[i].occupied = false;
+                _.slots[i].ref_bit = false;
+                _.slots[i].key_len = 0;
+                _.slots[i].key_hash = 0;
+            }
+        }
+        _.hand = 0;
+    }
+}
+
+@tls let g_selector_cache: SelectorClockCache = SelectorClockCache{};
 
 // ============================================================================
 // Internal ASCII & String Helpers (prefixed sm_)
@@ -184,6 +319,112 @@ fn sm_childIndex1Based(view: *const ElementView, el: ElementHandle): i32 {
     return idx;
 }
 
+fn sm_childLastIndex1Based(view: *const ElementView, el: ElementHandle): i32 {
+    let idx: i32 = 1;
+    let cur = sm_nextElementSibling(view, el);
+    while (cur != NULL_ELEMENT) {
+        idx += 1;
+        cur = sm_nextElementSibling(view, cur);
+    }
+    return idx;
+}
+
+fn sm_firstOfType(view: *const ElementView, el: ElementHandle): bool {
+    const tag = view.tagName(el);
+    let cur = sm_prevElementSibling(view, el);
+    while (cur != NULL_ELEMENT) {
+        if (sm_eqlIgnoreCase(view.tagName(cur), tag)) return false;
+        cur = sm_prevElementSibling(view, cur);
+    }
+    return true;
+}
+
+fn sm_lastOfType(view: *const ElementView, el: ElementHandle): bool {
+    const tag = view.tagName(el);
+    let cur = sm_nextElementSibling(view, el);
+    while (cur != NULL_ELEMENT) {
+        if (sm_eqlIgnoreCase(view.tagName(cur), tag)) return false;
+        cur = sm_nextElementSibling(view, cur);
+    }
+    return true;
+}
+
+fn sm_ofTypeIndex1Based(view: *const ElementView, el: ElementHandle): i32 {
+    const tag = view.tagName(el);
+    let idx: i32 = 1;
+    let cur = sm_prevElementSibling(view, el);
+    while (cur != NULL_ELEMENT) {
+        if (sm_eqlIgnoreCase(view.tagName(cur), tag)) idx += 1;
+        cur = sm_prevElementSibling(view, cur);
+    }
+    return idx;
+}
+
+fn sm_ofTypeLastIndex1Based(view: *const ElementView, el: ElementHandle): i32 {
+    const tag = view.tagName(el);
+    let idx: i32 = 1;
+    let cur = sm_nextElementSibling(view, el);
+    while (cur != NULL_ELEMENT) {
+        if (sm_eqlIgnoreCase(view.tagName(cur), tag)) idx += 1;
+        cur = sm_nextElementSibling(view, cur);
+    }
+    return idx;
+}
+
+fn sm_splitNthOf(raw: []const u8): NthOfParts {
+    const s = sm_trim(raw);
+    let paren_depth: i32 = 0;
+    let bracket_depth: i32 = 0;
+    let in_q: u8 = 0;
+    let i: usize = 0;
+    while (i < s.len) : (i += 1) {
+        const ch = s[i];
+        if (in_q != 0) {
+            if (ch == '\\' && i + 1 < s.len) {
+                i += 1;
+            } else if (ch == in_q) {
+                in_q = 0;
+            }
+            continue;
+        }
+        if (ch == '"' || ch == '\'') {
+            in_q = ch;
+            continue;
+        }
+        if (ch == '(') {
+            paren_depth += 1;
+            continue;
+        }
+        if (ch == ')' && paren_depth > 0) {
+            paren_depth -= 1;
+            continue;
+        }
+        if (ch == '[') {
+            bracket_depth += 1;
+            continue;
+        }
+        if (ch == ']' && bracket_depth > 0) {
+            bracket_depth -= 1;
+            continue;
+        }
+        if (paren_depth == 0 && bracket_depth == 0 && i > 0 && sm_isSpace(ch)) {
+            let k = i;
+            while (k < s.len && sm_isSpace(s[k])) : (k += 1) {}
+            if (k + 2 < s.len &&
+                (s[k] == 'o' || s[k] == 'O') &&
+                (s[k + 1] == 'f' || s[k + 1] == 'F') &&
+                sm_isSpace(s[k + 2]))
+            {
+                return NthOfParts{
+                    formula: sm_trim(s[0..i]),
+                    of_sel: sm_trim(s[k + 2 .. s.len]),
+                };
+            }
+        }
+    }
+    return NthOfParts{ formula: s, of_sel: "" };
+}
+
 // ============================================================================
 // :nth-child(An+B) Parser & Evaluator
 // ============================================================================
@@ -324,26 +565,55 @@ fn sm_matchAttrSelector(view: *const ElementView, el: ElementHandle, inner_raw: 
 
     // Value (quoted or unquoted)
     let expected: []const u8 = "";
+    let unesc_buf: [512]u8 = [0; 512];
     if (inner[i] == '"' || inner[i] == '\'') {
         const q = inner[i];
         i += 1;
         const val_start = i;
+        let has_escape = false;
         while (i < inner.len && inner[i] != q) : (i += 1) {
-            if (inner[i] == '\\' && i + 1 < inner.len) i += 1;
+            if (inner[i] == '\\' && i + 1 < inner.len) {
+                has_escape = true;
+                i += 1;
+            }
         }
-        expected = inner[val_start..i];
+        const raw_val = inner[val_start..i];
         if (i < inner.len && inner[i] == q) i += 1;
+        if (has_escape) {
+            let ui: usize = 0;
+            let ulen: usize = 0;
+            while (ui < raw_val.len && ulen < unesc_buf.len) : (ui += 1) {
+                if (raw_val[ui] == '\\' && ui + 1 < raw_val.len) {
+                    ui += 1;
+                }
+                unesc_buf[ulen] = raw_val[ui];
+                ulen += 1;
+            }
+            expected = unesc_buf[0..ulen];
+        } else {
+            expected = raw_val;
+        }
     } else {
         const val_start = i;
         while (i < inner.len && !sm_isSpace(inner[i])) : (i += 1) {}
         expected = inner[val_start..i];
     }
 
-    // Optional case-sensitivity flag (i / I / s / S)
+    // Optional case-sensitivity flag (i / I = ASCII case-insensitive, s / S = case-sensitive)
     while (i < inner.len && sm_isSpace(inner[i])) : (i += 1) {}
     let ci = false;
-    if (i < inner.len && (inner[i] == 'i' || inner[i] == 'I')) {
-        ci = true;
+    if (i < inner.len) {
+        if (inner[i] == 'i' || inner[i] == 'I') {
+            ci = true;
+            i += 1;
+        } else if (inner[i] == 's' || inner[i] == 'S') {
+            ci = false;
+            i += 1;
+        } else {
+            return false;
+        }
+        while (i < inner.len && sm_isSpace(inner[i])) : (i += 1) {}
+        if (i < inner.len) return false;
     }
 
     if (op == '=') {
@@ -572,7 +842,10 @@ fn sm_computeListMaxSpecificity(list_raw: []const u8, depth: usize): u32 {
             }
         }
         if (is_sep) {
-            const part = sm_trim(list_raw[start..i]);
+            let part = sm_trim(list_raw[start..i]);
+            if (part.len > 0 && (part[0] == '>' || part[0] == '+' || part[0] == '~')) {
+                part = sm_trim(part[1..part.len]);
+            }
             if (part.len > 0) {
                 const sp = sm_computeSingleSpecificity(part, depth + 1);
                 if (sp > max_spec) max_spec = sp;
@@ -639,10 +912,26 @@ fn sm_computeCompoundSpecificity(compound: []const u8, depth: usize): u32 {
             }
             if (is_pseudo_el) {
                 els += 1;
+            } else if (sm_eqlIgnoreCase(pname, "before") ||
+                sm_eqlIgnoreCase(pname, "after") ||
+                sm_eqlIgnoreCase(pname, "first-line") ||
+                sm_eqlIgnoreCase(pname, "first-letter"))
+            {
+                els += 1;
             } else if (sm_eqlIgnoreCase(pname, "where")) {
                 // :where() always has 0 specificity
-            } else if (sm_eqlIgnoreCase(pname, "is") || sm_eqlIgnoreCase(pname, "not")) {
+            } else if (sm_eqlIgnoreCase(pname, "is") ||
+                sm_eqlIgnoreCase(pname, "matches") ||
+                sm_eqlIgnoreCase(pname, "not") ||
+                sm_eqlIgnoreCase(pname, "has"))
+            {
                 extra = sm_addSpec(extra, sm_computeListMaxSpecificity(arg, depth + 1));
+            } else if (sm_eqlIgnoreCase(pname, "nth-child") || sm_eqlIgnoreCase(pname, "nth-last-child")) {
+                cls += 1;
+                const parts = sm_splitNthOf(arg);
+                if (parts.of_sel.len > 0) {
+                    extra = sm_addSpec(extra, sm_computeListMaxSpecificity(parts.of_sel, depth + 1));
+                }
             } else if (pname.len > 0) {
                 cls += 1;
             }
@@ -672,15 +961,391 @@ fn sm_computeSingleSpecificity(selector_text: []const u8, depth: usize): u32 {
     return total;
 }
 
+fn sm_parsePseudoElementKind(pname: []const u8): PseudoElementKind {
+    if (sm_eqlIgnoreCase(pname, "before")) return .Before;
+    if (sm_eqlIgnoreCase(pname, "after")) return .After;
+    if (sm_eqlIgnoreCase(pname, "marker")) return .Marker;
+    if (sm_eqlIgnoreCase(pname, "first-line")) return .FirstLine;
+    if (sm_eqlIgnoreCase(pname, "first-letter")) return .FirstLetter;
+    return .Other;
+}
+
+fn sm_extractCompoundPseudoElement(compound: []const u8): PseudoElementKind {
+    let i: usize = 0;
+    const n = compound.len;
+    while (i < n) {
+        const c = compound[i];
+        if (c == '[') {
+            const close = sm_findMatchingDelim(compound, i, '[', ']');
+            i = if (close < n) close + 1 else n;
+            continue;
+        }
+        if (c == ':') {
+            let is_double = false;
+            i += 1;
+            if (i < n && compound[i] == ':') {
+                is_double = true;
+                i += 1;
+            }
+            const name_end = sm_scanIdent(compound, i);
+            const pname = compound[i..name_end];
+            i = name_end;
+            if (i < n && compound[i] == '(') {
+                const close = sm_findMatchingDelim(compound, i, '(', ')');
+                i = if (close < n) close + 1 else n;
+            }
+            if (is_double) {
+                return sm_parsePseudoElementKind(pname);
+            }
+            if (sm_eqlIgnoreCase(pname, "before")) return .Before;
+            if (sm_eqlIgnoreCase(pname, "after")) return .After;
+            if (sm_eqlIgnoreCase(pname, "first-line")) return .FirstLine;
+            if (sm_eqlIgnoreCase(pname, "first-letter")) return .FirstLetter;
+            continue;
+        }
+        i += 1;
+    }
+    return .None;
+}
+
+fn sm_parseSingleSelector(selector_text: []const u8): ParsedSelector {
+    let res = ParsedSelector{};
+    const count = sm_splitComplexSelector(selector_text, res.segments[0..]);
+    if (count == 0) {
+        if (sm_trim(selector_text).len > 0) {
+            res.overflow = true;
+        }
+        return res;
+    }
+    res.segment_count = count;
+    let total: u32 = 0;
+    let k: usize = 0;
+    while (k < count) : (k += 1) {
+        total = sm_addSpec(total, sm_computeCompoundSpecificity(res.segments[k].text, 0));
+    }
+    res.specificity = total;
+    res.pseudo_element = sm_extractCompoundPseudoElement(res.segments[count - 1].text);
+    return res;
+}
+
+fn sm_parseSelectorList(selector_list: []const u8): ParsedSelectorList {
+    let res = ParsedSelectorList{};
+    let start: usize = 0;
+    let i: usize = 0;
+    let p_depth: i32 = 0;
+    let b_depth: i32 = 0;
+    let in_q: u8 = 0;
+
+    while (i <= selector_list.len) : (i += 1) {
+        let is_sep = (i == selector_list.len);
+        if (!is_sep) {
+            const c = selector_list[i];
+            if (in_q != 0) {
+                if (c == '\\' && i + 1 < selector_list.len) {
+                    i += 1;
+                } else if (c == in_q) {
+                    in_q = 0;
+                }
+                continue;
+            }
+            if (c == '"' || c == '\'') {
+                in_q = c;
+            } else if (c == '(') {
+                p_depth += 1;
+            } else if (c == ')') {
+                if (p_depth > 0) p_depth -= 1;
+            } else if (c == '[') {
+                b_depth += 1;
+            } else if (c == ']') {
+                if (b_depth > 0) b_depth -= 1;
+            } else if (c == ',' && p_depth == 0 && b_depth == 0) {
+                is_sep = true;
+            }
+        }
+        if (is_sep) {
+            const part = sm_trim(selector_list[start..i]);
+            if (part.len > 0) {
+                if (res.count >= MAX_SELECTORS_PER_LIST) {
+                    res.overflow = true;
+                    return res;
+                }
+                const ps = sm_parseSingleSelector(part);
+                if (ps.overflow) {
+                    res.overflow = true;
+                    return res;
+                }
+                if (ps.segment_count > 0) {
+                    res.selectors[res.count] = ps;
+                    res.count += 1;
+                    if (ps.specificity > res.max_specificity) {
+                        res.max_specificity = ps.specificity;
+                    }
+                }
+            }
+            start = i + 1;
+        }
+    }
+    return res;
+}
+
+fn sm_trimQuotesAndSpace(raw: []const u8): []const u8 {
+    let s = sm_trim(raw);
+    if (s.len >= 2 && ((s[0] == '"' && s[s.len - 1] == '"') || (s[0] == '\'' && s[s.len - 1] == '\''))) {
+        s = sm_trim(s[1 .. s.len - 1]);
+    }
+    return s;
+}
+
+fn sm_langMatchesRange(lang_val: []const u8, range_raw: []const u8): bool {
+    const want = sm_trimQuotesAndSpace(range_raw);
+    if (want.len == 0) return false;
+    if (sm_eqlIgnoreCase(lang_val, want)) return true;
+    if (lang_val.len > want.len && lang_val[want.len] == '-') {
+        if (sm_eqlIgnoreCase(lang_val[0..want.len], want)) return true;
+    }
+    return false;
+}
+
+fn sm_matchLang(view: *const ElementView, el: ElementHandle, arg: []const u8): bool {
+    const trimmed_arg = sm_trim(arg);
+    if (trimmed_arg.len == 0) return false;
+
+    let cur = el;
+    let guard: usize = 0;
+    while (cur != NULL_ELEMENT && guard < 1024) : (guard += 1) {
+        if (view.isElement(cur)) {
+            let raw_lang = view.attr(cur, "lang");
+            if (raw_lang == null) raw_lang = view.attr(cur, "xml:lang");
+            if (lang_attr := raw_lang) {
+                const l = sm_trimQuotesAndSpace(lang_attr);
+                if (l.len > 0) {
+                    let start: usize = 0;
+                    let i: usize = 0;
+                    let in_q: u8 = 0;
+                    while (i <= trimmed_arg.len) : (i += 1) {
+                        let is_sep = (i == trimmed_arg.len);
+                        if (!is_sep) {
+                            const c = trimmed_arg[i];
+                            if (in_q != 0) {
+                                if (c == '\\' && i + 1 < trimmed_arg.len) {
+                                    i += 1;
+                                } else if (c == in_q) {
+                                    in_q = 0;
+                                }
+                                continue;
+                            }
+                            if (c == '"' || c == '\'') {
+                                in_q = c;
+                            } else if (c == ',') {
+                                is_sep = true;
+                            }
+                        }
+                        if (is_sep) {
+                            if (sm_langMatchesRange(l, trimmed_arg[start..i])) return true;
+                            start = i + 1;
+                        }
+                    }
+                    return false;
+                }
+            }
+        }
+        cur = view.parentOf(cur);
+    }
+    return false;
+}
+
+fn sm_hasSubtreeCompound(
+    view: *const ElementView,
+    root: ElementHandle,
+    compound: []const u8,
+    scope_root: ElementHandle,
+    depth: usize,
+): bool {
+    let ch = view.firstChildOf(root);
+    while (ch != NULL_ELEMENT) {
+        if (view.isElement(ch)) {
+            if (sm_matchCompound(view, ch, compound, null, scope_root, .None, depth)) return true;
+            if (sm_hasSubtreeCompound(view, ch, compound, scope_root, depth)) return true;
+        }
+        ch = view.nextSiblingOf(ch);
+    }
+    return false;
+}
+
+fn sm_hasSubtreeSegments(
+    view: *const ElementView,
+    root: ElementHandle,
+    segs: []const CompoundSegment,
+    scope_root: ElementHandle,
+    depth: usize,
+): bool {
+    let ch = view.firstChildOf(root);
+    while (ch != NULL_ELEMENT) {
+        if (view.isElement(ch)) {
+            if (sm_matchSegments(view, ch, segs, null, scope_root, .None, depth)) return true;
+            if (sm_hasSubtreeSegments(view, ch, segs, scope_root, depth)) return true;
+        }
+        ch = view.nextSiblingOf(ch);
+    }
+    return false;
+}
+
+fn sm_matchHasSingle(
+    view: *const ElementView,
+    el: ElementHandle,
+    rel_raw: []const u8,
+    depth: usize,
+): bool {
+    let rel = sm_trim(rel_raw);
+    if (rel.len == 0) return false;
+
+    let rel_comb: SelectorCombinator = .Descendant;
+    if (rel[0] == '>') {
+        rel_comb = .Child;
+        rel = sm_trim(rel[1..rel.len]);
+    } else if (rel[0] == '+') {
+        rel_comb = .NextSibling;
+        rel = sm_trim(rel[1..rel.len]);
+    } else if (rel[0] == '~') {
+        rel_comb = .SubsequentSibling;
+        rel = sm_trim(rel[1..rel.len]);
+    }
+    if (rel.len == 0) return false;
+
+    let segs: [MAX_COMPOUNDS]CompoundSegment = [CompoundSegment{}; MAX_COMPOUNDS];
+    const count = sm_splitComplexSelector(rel, segs[0..]);
+    if (count == 0) return false;
+
+    if (rel_comb == .Descendant && sm_containsCase(rel, ":scope", true)) {
+        if (sm_matchSegments(view, el, segs[0..count], null, el, .None, depth)) return true;
+        if (sm_hasSubtreeSegments(view, el, segs[0..count], el, depth)) return true;
+        let nxt = sm_nextElementSibling(view, el);
+        while (nxt != NULL_ELEMENT) {
+            if (sm_matchSegments(view, nxt, segs[0..count], null, el, .None, depth)) return true;
+            if (sm_hasSubtreeSegments(view, nxt, segs[0..count], el, depth)) return true;
+            nxt = sm_nextElementSibling(view, nxt);
+        }
+        return false;
+    }
+
+    if (count == 1) {
+        if (rel_comb == .Child) {
+            let ch = view.firstChildOf(el);
+            while (ch != NULL_ELEMENT) {
+                if (view.isElement(ch) && sm_matchCompound(view, ch, segs[0].text, null, el, .None, depth)) {
+                    return true;
+                }
+                ch = view.nextSiblingOf(ch);
+            }
+            return false;
+        }
+        if (rel_comb == .NextSibling) {
+            const nxt = sm_nextElementSibling(view, el);
+            if (nxt == NULL_ELEMENT) return false;
+            return sm_matchCompound(view, nxt, segs[0].text, null, el, .None, depth);
+        }
+        if (rel_comb == .SubsequentSibling) {
+            let nxt = sm_nextElementSibling(view, el);
+            while (nxt != NULL_ELEMENT) {
+                if (sm_matchCompound(view, nxt, segs[0].text, null, el, .None, depth)) return true;
+                nxt = sm_nextElementSibling(view, nxt);
+            }
+            return false;
+        }
+        return sm_hasSubtreeCompound(view, el, segs[0].text, el, depth);
+    }
+
+    let full_segs: [MAX_COMPOUNDS + 1]CompoundSegment = [CompoundSegment{}; MAX_COMPOUNDS + 1];
+    full_segs[0] = CompoundSegment{ text: ":scope", combinator: rel_comb };
+    let k: usize = 0;
+    let has_desc_comb = false;
+    while (k < count) : (k += 1) {
+        full_segs[k + 1] = segs[k];
+        if (k + 1 < count && (segs[k].combinator == .Child || segs[k].combinator == .Descendant)) {
+            has_desc_comb = true;
+        }
+    }
+    const full_slice = full_segs[0 .. count + 1];
+
+    if (rel_comb == .Child || rel_comb == .Descendant) {
+        return sm_hasSubtreeSegments(view, el, full_slice, el, depth);
+    }
+
+    let nxt = sm_nextElementSibling(view, el);
+    while (nxt != NULL_ELEMENT) {
+        if (sm_matchSegments(view, nxt, full_slice, null, el, .None, depth)) return true;
+        if (has_desc_comb && sm_hasSubtreeSegments(view, nxt, full_slice, el, depth)) return true;
+        nxt = sm_nextElementSibling(view, nxt);
+    }
+    return false;
+}
+
+fn sm_matchHasList(
+    view: *const ElementView,
+    el: ElementHandle,
+    arg: []const u8,
+    depth: usize,
+): bool {
+    let start: usize = 0;
+    let i: usize = 0;
+    let p_depth: i32 = 0;
+    let b_depth: i32 = 0;
+    let in_q: u8 = 0;
+
+    while (i <= arg.len) : (i += 1) {
+        let is_sep = (i == arg.len);
+        if (!is_sep) {
+            const c = arg[i];
+            if (in_q != 0) {
+                if (c == '\\' && i + 1 < arg.len) {
+                    i += 1;
+                } else if (c == in_q) {
+                    in_q = 0;
+                }
+                continue;
+            }
+            if (c == '"' || c == '\'') {
+                in_q = c;
+            } else if (c == '(') {
+                p_depth += 1;
+            } else if (c == ')') {
+                if (p_depth > 0) p_depth -= 1;
+            } else if (c == '[') {
+                b_depth += 1;
+            } else if (c == ']') {
+                if (b_depth > 0) b_depth -= 1;
+            } else if (c == ',' && p_depth == 0 && b_depth == 0) {
+                is_sep = true;
+            }
+        }
+        if (is_sep) {
+            const part = sm_trim(arg[start..i]);
+            if (part.len > 0 && sm_matchHasSingle(view, el, part, depth)) {
+                return true;
+            }
+            start = i + 1;
+        }
+    }
+    return false;
+}
+
 fn sm_matchPseudoClass(
     view: *const ElementView,
     el: ElementHandle,
     pname: []const u8,
     arg: []const u8,
     bloom: (*const AncestorBloomFilter)?,
+    scope_root: ElementHandle,
     depth: usize,
 ): bool {
     if (sm_eqlIgnoreCase(pname, "root")) {
+        const p = view.parentOf(el);
+        return p == NULL_ELEMENT || !view.isElement(p);
+    }
+    if (sm_eqlIgnoreCase(pname, "scope")) {
+        if (scope_root != NULL_ELEMENT) {
+            return el == scope_root;
+        }
         const p = view.parentOf(el);
         return p == NULL_ELEMENT || !view.isElement(p);
     }
@@ -697,16 +1362,80 @@ fn sm_matchPseudoClass(
         return sm_prevElementSibling(view, el) == NULL_ELEMENT &&
             sm_nextElementSibling(view, el) == NULL_ELEMENT;
     }
+    if (sm_eqlIgnoreCase(pname, "first-of-type")) {
+        return sm_firstOfType(view, el);
+    }
+    if (sm_eqlIgnoreCase(pname, "last-of-type")) {
+        return sm_lastOfType(view, el);
+    }
+    if (sm_eqlIgnoreCase(pname, "only-of-type")) {
+        return sm_firstOfType(view, el) && sm_lastOfType(view, el);
+    }
     if (sm_eqlIgnoreCase(pname, "nth-child")) {
-        const f = sm_parseNthFormula(arg);
-        const idx1 = sm_childIndex1Based(view, el);
+        const parts = sm_splitNthOf(arg);
+        const f = sm_parseNthFormula(parts.formula);
+        if (!f.valid) return false;
+        if (parts.of_sel.len == 0) {
+            const idx1 = sm_childIndex1Based(view, el);
+            return sm_matchNth(idx1, f);
+        }
+        if (depth >= MAX_MATCH_DEPTH) return false;
+        if (!sm_matchListInternal(view, el, parts.of_sel, null, scope_root, .None, depth + 1).matched) {
+            return false;
+        }
+        let idx1: i32 = 1;
+        let cur = sm_prevElementSibling(view, el);
+        while (cur != NULL_ELEMENT) {
+            if (sm_matchListInternal(view, cur, parts.of_sel, null, scope_root, .None, depth + 1).matched) {
+                idx1 += 1;
+            }
+            cur = sm_prevElementSibling(view, cur);
+        }
         return sm_matchNth(idx1, f);
+    }
+    if (sm_eqlIgnoreCase(pname, "nth-last-child")) {
+        const parts = sm_splitNthOf(arg);
+        const f = sm_parseNthFormula(parts.formula);
+        if (!f.valid) return false;
+        if (parts.of_sel.len == 0) {
+            const from_end = sm_childLastIndex1Based(view, el);
+            return sm_matchNth(from_end, f);
+        }
+        if (depth >= MAX_MATCH_DEPTH) return false;
+        if (!sm_matchListInternal(view, el, parts.of_sel, null, scope_root, .None, depth + 1).matched) {
+            return false;
+        }
+        let from_end: i32 = 1;
+        let cur = sm_nextElementSibling(view, el);
+        while (cur != NULL_ELEMENT) {
+            if (sm_matchListInternal(view, cur, parts.of_sel, null, scope_root, .None, depth + 1).matched) {
+                from_end += 1;
+            }
+            cur = sm_nextElementSibling(view, cur);
+        }
+        return sm_matchNth(from_end, f);
+    }
+    if (sm_eqlIgnoreCase(pname, "nth-of-type")) {
+        const f = sm_parseNthFormula(arg);
+        const idx1 = sm_ofTypeIndex1Based(view, el);
+        return sm_matchNth(idx1, f);
+    }
+    if (sm_eqlIgnoreCase(pname, "nth-last-of-type")) {
+        const f = sm_parseNthFormula(arg);
+        const from_end = sm_ofTypeLastIndex1Based(view, el);
+        return sm_matchNth(from_end, f);
     }
     if (sm_eqlIgnoreCase(pname, "hover")) {
         return view.isHovered(el);
     }
     if (sm_eqlIgnoreCase(pname, "focus")) {
         return view.isFocused(el);
+    }
+    if (sm_eqlIgnoreCase(pname, "focus-visible")) {
+        return view.isFocusVisible(el);
+    }
+    if (sm_eqlIgnoreCase(pname, "target")) {
+        return view.isTarget(el);
     }
     if (sm_eqlIgnoreCase(pname, "checked")) {
         return view.isChecked(el);
@@ -717,17 +1446,26 @@ fn sm_matchPseudoClass(
     if (sm_eqlIgnoreCase(pname, "enabled")) {
         return !view.isDisabled(el);
     }
+    if (sm_eqlIgnoreCase(pname, "lang")) {
+        return sm_matchLang(view, el, arg);
+    }
     if (sm_eqlIgnoreCase(pname, "not")) {
         if (depth >= MAX_MATCH_DEPTH) return false;
         const inner = sm_trim(arg);
         if (inner.len == 0) return false;
-        return !sm_matchListInternal(view, el, inner, bloom, depth + 1).matched;
+        return !sm_matchListInternal(view, el, inner, bloom, scope_root, .None, depth + 1).matched;
     }
-    if (sm_eqlIgnoreCase(pname, "is") || sm_eqlIgnoreCase(pname, "where")) {
+    if (sm_eqlIgnoreCase(pname, "is") || sm_eqlIgnoreCase(pname, "matches") || sm_eqlIgnoreCase(pname, "where")) {
         if (depth >= MAX_MATCH_DEPTH) return false;
         const inner = sm_trim(arg);
         if (inner.len == 0) return false;
-        return sm_matchListInternal(view, el, inner, bloom, depth + 1).matched;
+        return sm_matchListInternal(view, el, inner, bloom, scope_root, .None, depth + 1).matched;
+    }
+    if (sm_eqlIgnoreCase(pname, "has")) {
+        if (depth >= MAX_MATCH_DEPTH) return false;
+        const inner = sm_trim(arg);
+        if (inner.len == 0) return false;
+        return sm_matchHasList(view, el, inner, depth + 1);
     }
     return false;
 }
@@ -737,12 +1475,15 @@ fn sm_matchCompound(
     el: ElementHandle,
     compound: []const u8,
     bloom: (*const AncestorBloomFilter)?,
+    scope_root: ElementHandle,
+    target_pseudo: PseudoElementKind,
     depth: usize,
 ): bool {
     if (el == NULL_ELEMENT || !view.isElement(el)) return false;
     let i: usize = 0;
     const n = compound.len;
     if (n == 0) return false;
+    let seen_pseudo: PseudoElementKind = .None;
 
     while (i < n) {
         const c = compound[i];
@@ -778,8 +1519,21 @@ fn sm_matchCompound(
         if (c == ':') {
             i += 1;
             if (i < n && compound[i] == ':') {
-                // Pseudo-element (e.g. ::before / ::after) does not match normal elements
-                return false;
+                i += 1;
+                const pe_end = sm_scanIdent(compound, i);
+                if (pe_end == i) return false;
+                const pe_name = compound[i..pe_end];
+                i = pe_end;
+                if (i < n && compound[i] == '(') {
+                    const close = sm_findMatchingDelim(compound, i, '(', ')');
+                    if (close >= n) return false;
+                    i = close + 1;
+                }
+                if (target_pseudo == .None) return false;
+                const pe = sm_parsePseudoElementKind(pe_name);
+                if (pe != target_pseudo) return false;
+                seen_pseudo = pe;
+                continue;
             }
             const name_end = sm_scanIdent(compound, i);
             if (name_end == i) return false;
@@ -792,7 +1546,18 @@ fn sm_matchCompound(
                 arg = compound[i + 1 .. close];
                 i = close + 1;
             }
-            if (!sm_matchPseudoClass(view, el, pname, arg, bloom, depth)) return false;
+            if (sm_eqlIgnoreCase(pname, "before") ||
+                sm_eqlIgnoreCase(pname, "after") ||
+                sm_eqlIgnoreCase(pname, "first-line") ||
+                sm_eqlIgnoreCase(pname, "first-letter"))
+            {
+                if (target_pseudo == .None) return false;
+                const pe = sm_parsePseudoElementKind(pname);
+                if (pe != target_pseudo) return false;
+                seen_pseudo = pe;
+                continue;
+            }
+            if (!sm_matchPseudoClass(view, el, pname, arg, bloom, scope_root, depth)) return false;
             continue;
         }
         if (sm_isIdentChar(c)) {
@@ -805,6 +1570,7 @@ fn sm_matchCompound(
         // Unexpected syntax character in compound
         return false;
     }
+    if (target_pseudo != .None && seen_pseudo != target_pseudo) return false;
     return true;
 }
 
@@ -813,6 +1579,7 @@ fn sm_matchChain(
     el: ElementHandle,
     segs: []const CompoundSegment,
     idx: usize,
+    scope_root: ElementHandle,
     depth: usize,
 ): bool {
     if (idx == 0) return true;
@@ -822,15 +1589,15 @@ fn sm_matchChain(
     if (comb == .Child) {
         const p = view.parentOf(el);
         if (p == NULL_ELEMENT || !view.isElement(p)) return false;
-        if (!sm_matchCompound(view, p, prev_seg.text, null, depth)) return false;
-        return sm_matchChain(view, p, segs, idx - 1, depth);
+        if (!sm_matchCompound(view, p, prev_seg.text, null, scope_root, .None, depth)) return false;
+        return sm_matchChain(view, p, segs, idx - 1, scope_root, depth);
     }
     if (comb == .Descendant) {
         let anc = view.parentOf(el);
         while (anc != NULL_ELEMENT) {
             if (view.isElement(anc) &&
-                sm_matchCompound(view, anc, prev_seg.text, null, depth) &&
-                sm_matchChain(view, anc, segs, idx - 1, depth))
+                sm_matchCompound(view, anc, prev_seg.text, null, scope_root, .None, depth) &&
+                sm_matchChain(view, anc, segs, idx - 1, scope_root, depth))
             {
                 return true;
             }
@@ -841,14 +1608,14 @@ fn sm_matchChain(
     if (comb == .NextSibling) {
         const prev = sm_prevElementSibling(view, el);
         if (prev == NULL_ELEMENT) return false;
-        if (!sm_matchCompound(view, prev, prev_seg.text, null, depth)) return false;
-        return sm_matchChain(view, prev, segs, idx - 1, depth);
+        if (!sm_matchCompound(view, prev, prev_seg.text, null, scope_root, .None, depth)) return false;
+        return sm_matchChain(view, prev, segs, idx - 1, scope_root, depth);
     }
     if (comb == .SubsequentSibling) {
         let prev = sm_prevElementSibling(view, el);
         while (prev != NULL_ELEMENT) {
-            if (sm_matchCompound(view, prev, prev_seg.text, null, depth) &&
-                sm_matchChain(view, prev, segs, idx - 1, depth))
+            if (sm_matchCompound(view, prev, prev_seg.text, null, scope_root, .None, depth) &&
+                sm_matchChain(view, prev, segs, idx - 1, scope_root, depth))
             {
                 return true;
             }
@@ -859,22 +1626,21 @@ fn sm_matchChain(
     return false;
 }
 
-fn sm_matchSingleInternal(
+fn sm_matchSegments(
     view: *const ElementView,
     el: ElementHandle,
-    selector_text: []const u8,
+    segs: []const CompoundSegment,
     bloom: (*const AncestorBloomFilter)?,
+    scope_root: ElementHandle,
+    target_pseudo: PseudoElementKind,
     depth: usize,
 ): bool {
-    if (depth >= MAX_MATCH_DEPTH) return false;
+    const count = segs.len;
+    if (count == 0) return false;
     if (el == NULL_ELEMENT || !view.isElement(el)) return false;
 
-    let segs: [MAX_COMPOUNDS]CompoundSegment = [CompoundSegment{}; MAX_COMPOUNDS];
-    const count = sm_splitComplexSelector(selector_text, segs[0..]);
-    if (count == 0) return false;
-
     // 1. Match subject (rightmost) compound first
-    if (!sm_matchCompound(view, el, segs[count - 1].text, bloom, depth)) {
+    if (!sm_matchCompound(view, el, segs[count - 1].text, bloom, scope_root, target_pseudo, depth)) {
         return false;
     }
     if (count == 1) return true;
@@ -898,14 +1664,64 @@ fn sm_matchSingleInternal(
     }
 
     // 3. Full right-to-left combinator chain verification
-    return sm_matchChain(view, el, segs[0..count], count - 1, depth);
+    return sm_matchChain(view, el, segs, count - 1, scope_root, depth);
 }
 
-fn sm_matchListInternal(
+fn sm_matchSingleUncached(
+    view: *const ElementView,
+    el: ElementHandle,
+    selector_text: []const u8,
+    bloom: (*const AncestorBloomFilter)?,
+    scope_root: ElementHandle,
+    target_pseudo: PseudoElementKind,
+    depth: usize,
+): bool {
+    if (depth >= MAX_MATCH_DEPTH) return false;
+    if (el == NULL_ELEMENT || !view.isElement(el)) return false;
+
+    let segs: [MAX_COMPOUNDS]CompoundSegment = [CompoundSegment{}; MAX_COMPOUNDS];
+    const count = sm_splitComplexSelector(selector_text, segs[0..]);
+    if (count == 0) return false;
+    return sm_matchSegments(view, el, segs[0..count], bloom, scope_root, target_pseudo, depth);
+}
+
+fn sm_matchSingleInternal(
+    view: *const ElementView,
+    el: ElementHandle,
+    selector_text: []const u8,
+    bloom: (*const AncestorBloomFilter)?,
+    scope_root: ElementHandle,
+    target_pseudo: PseudoElementKind,
+    depth: usize,
+): bool {
+    if (depth >= MAX_MATCH_DEPTH) return false;
+    if (el == NULL_ELEMENT || !view.isElement(el)) return false;
+
+    const cached_idx = g_selector_cache.acquire(selector_text);
+    defer {
+        if (cidx := cached_idx) {
+            g_selector_cache.releasePin(cidx);
+        }
+    }
+    if (cidx := cached_idx) {
+        const parsed = &g_selector_cache.slots[cidx].parsed;
+        if (!parsed.overflow) {
+            if (parsed.count != 1) return false;
+            const ps = &parsed.selectors[0];
+            if (ps.pseudo_element != target_pseudo) return false;
+            return sm_matchSegments(view, el, ps.segments[0..ps.segment_count], bloom, scope_root, target_pseudo, depth);
+        }
+    }
+    return sm_matchSingleUncached(view, el, selector_text, bloom, scope_root, target_pseudo, depth);
+}
+
+fn sm_matchListUncached(
     view: *const ElementView,
     el: ElementHandle,
     selector_list: []const u8,
     bloom: (*const AncestorBloomFilter)?,
+    scope_root: ElementHandle,
+    target_pseudo: PseudoElementKind,
     depth: usize,
 ): SelectorMatchResult {
     let matched = false;
@@ -946,7 +1762,7 @@ fn sm_matchListInternal(
         if (is_sep) {
             const part = sm_trim(selector_list[start..i]);
             if (part.len > 0) {
-                if (sm_matchSingleInternal(view, el, part, bloom, depth)) {
+                if (sm_matchSingleUncached(view, el, part, bloom, scope_root, target_pseudo, depth)) {
                     matched = true;
                     const sp = sm_computeSingleSpecificity(part, depth);
                     if (sp > best_spec) best_spec = sp;
@@ -959,6 +1775,45 @@ fn sm_matchListInternal(
     return SelectorMatchResult{ matched: matched, specificity: best_spec };
 }
 
+fn sm_matchListInternal(
+    view: *const ElementView,
+    el: ElementHandle,
+    selector_list: []const u8,
+    bloom: (*const AncestorBloomFilter)?,
+    scope_root: ElementHandle,
+    target_pseudo: PseudoElementKind,
+    depth: usize,
+): SelectorMatchResult {
+    if (depth >= MAX_MATCH_DEPTH) return SelectorMatchResult{};
+    if (el == NULL_ELEMENT || !view.isElement(el)) return SelectorMatchResult{};
+
+    const cached_idx = g_selector_cache.acquire(selector_list);
+    defer {
+        if (cidx := cached_idx) {
+            g_selector_cache.releasePin(cidx);
+        }
+    }
+    if (cidx := cached_idx) {
+        const parsed = &g_selector_cache.slots[cidx].parsed;
+        if (!parsed.overflow) {
+            let matched = false;
+            let best_spec: u32 = 0;
+            let s_idx: usize = 0;
+            while (s_idx < parsed.count) : (s_idx += 1) {
+                const ps = &parsed.selectors[s_idx];
+                if (ps.pseudo_element != target_pseudo) continue;
+                if (sm_matchSegments(view, el, ps.segments[0..ps.segment_count], bloom, scope_root, target_pseudo, depth)) {
+                    matched = true;
+                    if (ps.specificity > best_spec) best_spec = ps.specificity;
+                }
+            }
+            return SelectorMatchResult{ matched: matched, specificity: best_spec };
+        }
+    }
+
+    return sm_matchListUncached(view, el, selector_list, bloom, scope_root, target_pseudo, depth);
+}
+
 // ============================================================================
 // Public SelectorMatcher API
 // ============================================================================
@@ -967,6 +1822,18 @@ pub struct SelectorMatcher {
     /// Compute CSS 24-bit specificity: `(ids << 16) | (classes << 8) | elements`.
     /// For a comma-separated selector list, returns the maximum specificity.
     static fn computeSpecificity(selector_text: []const u8): u32 {
+        const cached_idx = g_selector_cache.acquire(selector_text);
+        defer {
+            if (cidx := cached_idx) {
+                g_selector_cache.releasePin(cidx);
+            }
+        }
+        if (cidx := cached_idx) {
+            const parsed = &g_selector_cache.slots[cidx].parsed;
+            if (!parsed.overflow) {
+                return parsed.max_specificity;
+            }
+        }
         return sm_computeListMaxSpecificity(selector_text, 0);
     }
 
@@ -977,7 +1844,18 @@ pub struct SelectorMatcher {
         selector_text: []const u8,
         bloom: (*const AncestorBloomFilter)?,
     ): bool {
-        return sm_matchSingleInternal(view, el, selector_text, bloom, 0);
+        return sm_matchSingleInternal(view, el, selector_text, bloom, NULL_ELEMENT, .None, 0);
+    }
+
+    /// Match a single complex selector against `el` with an explicit `:scope` root element.
+    static fn matchesSingleScoped(
+        view: *const ElementView,
+        el: ElementHandle,
+        selector_text: []const u8,
+        bloom: (*const AncestorBloomFilter)?,
+        scope_root: ElementHandle,
+    ): bool {
+        return sm_matchSingleInternal(view, el, selector_text, bloom, scope_root, .None, 0);
     }
 
     /// Match a comma-separated selector list and return match status + highest matched specificity.
@@ -987,7 +1865,18 @@ pub struct SelectorMatcher {
         selector_list: []const u8,
         bloom: (*const AncestorBloomFilter)?,
     ): SelectorMatchResult {
-        return sm_matchListInternal(view, el, selector_list, bloom, 0);
+        return sm_matchListInternal(view, el, selector_list, bloom, NULL_ELEMENT, .None, 0);
+    }
+
+    /// Match a comma-separated selector list with an explicit `:scope` root element.
+    static fn matchesSelectorListScoped(
+        view: *const ElementView,
+        el: ElementHandle,
+        selector_list: []const u8,
+        bloom: (*const AncestorBloomFilter)?,
+        scope_root: ElementHandle,
+    ): SelectorMatchResult {
+        return sm_matchListInternal(view, el, selector_list, bloom, scope_root, .None, 0);
     }
 
     /// Convenience boolean match for a selector or selector list.
@@ -997,6 +1886,53 @@ pub struct SelectorMatcher {
         selector_list: []const u8,
         bloom: (*const AncestorBloomFilter)?,
     ): bool {
-        return sm_matchListInternal(view, el, selector_list, bloom, 0).matched;
+        return sm_matchListInternal(view, el, selector_list, bloom, NULL_ELEMENT, .None, 0).matched;
+    }
+
+    /// Convenience boolean match for a selector or selector list with an explicit `:scope` root element.
+    static fn matchesScoped(
+        view: *const ElementView,
+        el: ElementHandle,
+        selector_list: []const u8,
+        bloom: (*const AncestorBloomFilter)?,
+        scope_root: ElementHandle,
+    ): bool {
+        return sm_matchListInternal(view, el, selector_list, bloom, scope_root, .None, 0).matched;
+    }
+
+    /// Extract the subject pseudo-element kind (e.g. `::before`, `::after`, `::marker`) from a single selector.
+    static fn extractPseudoElement(selector_text: []const u8): PseudoElementKind {
+        const cached_idx = g_selector_cache.acquire(selector_text);
+        defer {
+            if (cidx := cached_idx) {
+                g_selector_cache.releasePin(cidx);
+            }
+        }
+        if (cidx := cached_idx) {
+            const parsed = &g_selector_cache.slots[cidx].parsed;
+            if (!parsed.overflow && parsed.count == 1) {
+                return parsed.selectors[0].pseudo_element;
+            }
+        }
+        let segs: [MAX_COMPOUNDS]CompoundSegment = [CompoundSegment{}; MAX_COMPOUNDS];
+        const count = sm_splitComplexSelector(selector_text, segs[0..]);
+        if (count == 0) return .None;
+        return sm_extractCompoundPseudoElement(segs[count - 1].text);
+    }
+
+    /// Match a selector or selector list targeting a specific pseudo-element (e.g. `.Before`, `.After`, `.Marker`).
+    static fn matchesPseudoElement(
+        view: *const ElementView,
+        el: ElementHandle,
+        selector_list: []const u8,
+        target_pseudo: PseudoElementKind,
+        bloom: (*const AncestorBloomFilter)?,
+    ): SelectorMatchResult {
+        return sm_matchListInternal(view, el, selector_list, bloom, NULL_ELEMENT, target_pseudo, 0);
+    }
+
+    /// Clear unpinned entries in the thread-local 64-slot SelectorClockCache.
+    static fn clearCache() {
+        g_selector_cache.clear();
     }
 }

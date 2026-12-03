@@ -1078,3 +1078,18 @@ const n2 = rad.toCss(buf[0..], true)?; // "8px 16px/4px 8px"
   - **Cascade Level 5 与共享规则树**：`RuleTree`、`CascadeOrigin`（UA/User/Author）、`CascadePriority`、`CssWideKeyword`（`initial`/`inherit`/`unset`/`revert`）；
   - **计算样式分组**：5 组继承属性（`InheritedFont`/`InheritedText`/`InheritedBox`/`InheritedTable`/`InheritedList`）+ 5 组重置属性（`BoxStyle`/`PositionStyle`/`FlexGridStyle`/`MarginPaddingBorder`/`BackgroundEffects`）、相对单位（`em`/`rem`/`vw`/`vh`）与逻辑属性映射（`mapLogicalSide`）；
   - **CSS3 选择器与级联求解器**：`SelectorMatcher` + `StyleResolver` 完整支持 `@layer`、`!important`、`@media`、自定义属性 `var()` 展开与子树递归求值。
+
+---
+
+### `cap:css/stylo` CSS4 选择器、WPT 边角细节与 Moli 全量字段升级（7,560 行）
+
+- **选择器与缓存（`element_view.cp`、`selector_matcher.cp`）**：
+  - 64-slot `SelectorClockCache` 加速重复匹配；
+  - CSS4 `:is()` / `:where()` / `:not()` / `:has()`（含相对选择器与精确特异性求解）；
+  - `:nth-of-type` / `:nth-last-child` / `:nth-last-of-type` / `:first-of-type` / `:last-of-type` / `:only-of-type` / `:nth-child(An+B of S)`；
+  - `:scope` / `:lang` / `:focus-visible` / `::marker` 及属性选择器大小写 `i`/`s` 标志。
+- **计算值、函数与条件引擎（`computed_values.cp`、`style_resolver.cp`）**：
+  - `calc()` / `min()` / `max()` / `clamp()` 数学表达式求值；
+  - `hsl()` / `hwb()` / `oklab()` / `oklch()` / `color-mix()` / `currentColor` 全套 CSS Color 4 解析；
+  - `formatListMarker`、`@supports` / `@container` / `@scope` 条件求值引擎；
+  - 对齐 `moli-layout` 的 `TextExtra`、`VisualEffects`、`ContainmentStyle`、`GridExtra`、`GeneratedContentStyle`（值拥有内联 `content_buf`，零悬垂指针）。
