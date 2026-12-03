@@ -56,6 +56,31 @@ pub struct ClipRect {
     y: i32 = 0,
     w: i32 = 0,
     h: i32 = 0,
+
+    pub static fn init(x: i32, y: i32, w: i32, h: i32): ClipRect {
+        return ClipRect{ x: x, y: y, w: w, h: h };
+    }
+}
+
+/// Porter-Duff / W3C Compositing & Blending modes for `Canvas2D`.
+pub enum BlendMode {
+    Normal,
+    Multiply,
+    Screen,
+    Overlay,
+    Darken,
+    Lighten,
+}
+
+fn blendChannel(mode: BlendMode, cb: f64, cs: f64): f64 {
+    return switch (mode) {
+        .Normal => cs,
+        .Multiply => cb * cs,
+        .Screen => cb + cs - cb * cs,
+        .Overlay => if (cb <= 0.5) (2.0 * cb * cs) else (1.0 - 2.0 * (1.0 - cb) * (1.0 - cs)),
+        .Darken => if (cb < cs) cb else cs,
+        .Lighten => if (cb > cs) cb else cs,
+    };
 }
 
 /// 2D floating-point coordinate.
@@ -163,13 +188,16 @@ fn readU32BE(data: []const u8, off: usize): u32 {
 // 1. Canvas2D — RGBA8 Software Rasterizer with AA, Alpha Blending & Clipping
 // ============================================================================
 
-/// Straight-alpha RGBA8 2D software canvas with clipping and anti-aliased primitives.
+/// Straight-alpha RGBA8 2D software canvas with clipping stack, blend modes and anti-aliased primitives.
 pub struct Canvas2D {
     allocator: std.mem.Allocator = undefined,
     width: u32 = 0,
     height: u32 = 0,
     pixels: []u8 = [],
     clip: ClipRect = ClipRect{},
+    clip_stack: [16]ClipRect = [ClipRect{}; 16],
+    clip_depth: usize = 0,
+    blend_mode: BlendMode = BlendMode.Normal,
 
     /// Allocates a new RGBA8 canvas initialized to transparent black (`0, 0, 0, 0`).
     pub static fn init(alloc: std.mem.Allocator, width: u32, height: u32): Canvas2D ! RasterError {
@@ -191,6 +219,9 @@ pub struct Canvas2D {
                 w: width as i32,
                 h: height as i32,
             },
+            clip_stack: [ClipRect{}; 16],
+            clip_depth: 0,
+            blend_mode: BlendMode.Normal,
         };
     }
 
@@ -245,14 +276,71 @@ pub struct Canvas2D {
         };
     }
 
-    /// Resets the clipping rectangle to the entire canvas.
+    /// Resets the clipping rectangle to the entire canvas and clears the clip stack.
     pub fn resetClip(*_) {
+        _.clip_depth = 0;
         _.clip = ClipRect{
             x: 0,
             y: 0,
             w: _.width as i32,
             h: _.height as i32,
         };
+    }
+
+    /// Pushes the current clip rectangle onto the clip stack (up to 16 nested levels)
+    /// and sets the active clip to the intersection of the current clip and `rect`.
+    pub fn pushClip(*_, rect: ClipRect): bool {
+        if (_.clip_depth >= 16) return false;
+        _.clip_stack[_.clip_depth] = _.clip;
+        _.clip_depth += 1;
+
+        let x0 = rect.x;
+        let y0 = rect.y;
+        let x1 = rect.x + rect.w;
+        let y1 = rect.y + rect.h;
+
+        const cur_x0 = _.clip.x;
+        const cur_y0 = _.clip.y;
+        const cur_x1 = _.clip.x + _.clip.w;
+        const cur_y1 = _.clip.y + _.clip.h;
+
+        if (x0 < cur_x0) x0 = cur_x0;
+        if (y0 < cur_y0) y0 = cur_y0;
+        if (x1 > cur_x1) x1 = cur_x1;
+        if (y1 > cur_y1) y1 = cur_y1;
+        if (x1 < x0) x1 = x0;
+        if (y1 < y0) y1 = y0;
+
+        _.clip = ClipRect{
+            x: x0,
+            y: y0,
+            w: x1 - x0,
+            h: y1 - y0,
+        };
+        return true;
+    }
+
+    /// Pops the top clipping rectangle from the clip stack and restores it.
+    pub fn popClip(*_): bool {
+        if (_.clip_depth == 0) return false;
+        _.clip_depth -= 1;
+        _.clip = _.clip_stack[_.clip_depth];
+        return true;
+    }
+
+    /// Returns the current nesting depth of the clip stack.
+    pub fn clipDepth(): usize {
+        return _.clip_depth;
+    }
+
+    /// Sets the active pixel blending mode (`Normal`, `Multiply`, `Screen`, `Overlay`, `Darken`, `Lighten`).
+    pub fn setBlendMode(*_, mode: BlendMode) {
+        _.blend_mode = mode;
+    }
+
+    /// Returns the active pixel blending mode.
+    pub fn getBlendMode(): BlendMode {
+        return _.blend_mode;
     }
 
     /// Clears the entire canvas buffer to `color` (ignoring clip).
@@ -266,7 +354,8 @@ pub struct Canvas2D {
         }
     }
 
-    /// Porter-Duff `source-over` straight-alpha blend of `color` modulated by `coverage` (`0.0..=1.0`).
+    /// Porter-Duff `source-over` straight-alpha blend of `color` modulated by `coverage` (`0.0..=1.0`),
+    /// respecting the active `BlendMode`.
     pub fn blendPixel(*_, x: i32, y: i32, color: ColorRgba, coverage: f64) {
         if (x < _.clip.x || y < _.clip.y || x >= _.clip.x + _.clip.w || y >= _.clip.y + _.clip.h) {
             return;
@@ -276,15 +365,38 @@ pub struct Canvas2D {
 
         const idx = ((y as usize) * (_.width as usize) + (x as usize)) * 4;
         const src_a = ((color.a as f64) / 255.0) * cov;
-        if (src_a >= 0.999999) {
-            _.pixels[idx] = color.r;
-            _.pixels[idx + 1] = color.g;
-            _.pixels[idx + 2] = color.b;
-            _.pixels[idx + 3] = 255;
+        const dst_a = (_.pixels[idx + 3] as f64) / 255.0;
+
+        if (_.blend_mode == BlendMode.Normal) {
+            if (src_a >= 0.999999) {
+                _.pixels[idx] = color.r;
+                _.pixels[idx + 1] = color.g;
+                _.pixels[idx + 2] = color.b;
+                _.pixels[idx + 3] = 255;
+                return;
+            }
+            const inv_src_a = 1.0 - src_a;
+            const out_a = src_a + dst_a * inv_src_a;
+            if (out_a <= 1e-7) {
+                _.pixels[idx] = 0;
+                _.pixels[idx + 1] = 0;
+                _.pixels[idx + 2] = 0;
+                _.pixels[idx + 3] = 0;
+                return;
+            }
+            const dst_weight = dst_a * inv_src_a;
+            const out_r = ((color.r as f64) * src_a + (_.pixels[idx] as f64) * dst_weight) / out_a;
+            const out_g = ((color.g as f64) * src_a + (_.pixels[idx + 1] as f64) * dst_weight) / out_a;
+            const out_b = ((color.b as f64) * src_a + (_.pixels[idx + 2] as f64) * dst_weight) / out_a;
+
+            _.pixels[idx] = clampU8(out_r);
+            _.pixels[idx + 1] = clampU8(out_g);
+            _.pixels[idx + 2] = clampU8(out_b);
+            _.pixels[idx + 3] = clampU8(out_a * 255.0);
             return;
         }
 
-        const dst_a = (_.pixels[idx + 3] as f64) / 255.0;
+        // General W3C Compositing & Blending (source-over with separable blend function B(Cb, Cs))
         const inv_src_a = 1.0 - src_a;
         const out_a = src_a + dst_a * inv_src_a;
         if (out_a <= 1e-7) {
@@ -294,15 +406,28 @@ pub struct Canvas2D {
             _.pixels[idx + 3] = 0;
             return;
         }
+        const sr = (color.r as f64) / 255.0;
+        const sg = (color.g as f64) / 255.0;
+        const sb = (color.b as f64) / 255.0;
+        const dr = (_.pixels[idx] as f64) / 255.0;
+        const dg = (_.pixels[idx + 1] as f64) / 255.0;
+        const db = (_.pixels[idx + 2] as f64) / 255.0;
 
-        const dst_weight = dst_a * inv_src_a;
-        const out_r = ((color.r as f64) * src_a + (_.pixels[idx] as f64) * dst_weight) / out_a;
-        const out_g = ((color.g as f64) * src_a + (_.pixels[idx + 1] as f64) * dst_weight) / out_a;
-        const out_b = ((color.b as f64) * src_a + (_.pixels[idx + 2] as f64) * dst_weight) / out_a;
+        const br = blendChannel(_.blend_mode, dr, sr);
+        const bg = blendChannel(_.blend_mode, dg, sg);
+        const bb = blendChannel(_.blend_mode, db, sb);
 
-        _.pixels[idx] = clampU8(out_r);
-        _.pixels[idx + 1] = clampU8(out_g);
-        _.pixels[idx + 2] = clampU8(out_b);
+        const w_dst = inv_src_a * dst_a;
+        const w_src = (1.0 - dst_a) * src_a;
+        const w_both = src_a * dst_a;
+
+        const out_r = (w_dst * dr + w_src * sr + w_both * br) / out_a;
+        const out_g = (w_dst * dg + w_src * sg + w_both * bg) / out_a;
+        const out_b = (w_dst * db + w_src * sb + w_both * bb) / out_a;
+
+        _.pixels[idx] = clampU8(out_r * 255.0);
+        _.pixels[idx + 1] = clampU8(out_g * 255.0);
+        _.pixels[idx + 2] = clampU8(out_b * 255.0);
         _.pixels[idx + 3] = clampU8(out_a * 255.0);
     }
 
@@ -685,8 +810,25 @@ struct EdgeSeg {
     y1: f64,
 }
 
-/// Extracts quadratic Bezier outline segments from a TrueType simple glyph (`loca` + `glyf`).
-pub fn extractTtfSimpleGlyphOutline(alloc: std.mem.Allocator, ttf_data: []const u8, glyph_id: u16): GlyphOutline ! RasterError {
+fn readI8(data: []const u8, off: usize): i8 {
+    const raw = data[off];
+    if (raw >= 0x80) {
+        return ((raw as i32) - 256) as i8;
+    }
+    return raw as i8;
+}
+
+fn readF2Dot14(data: []const u8, off: usize): f64 {
+    return (readI16BE(data, off) as f64) / 16384.0;
+}
+
+fn extractTtfGlyphOutlineRecursive(
+    alloc: std.mem.Allocator,
+    ttf_data: []const u8,
+    glyph_id: u16,
+    depth: u32,
+): GlyphOutline ! RasterError {
+    if (depth > 16) return RasterError.InvalidFont;
     const head = parseTtfHead(ttf_data) ?? return RasterError.InvalidFont;
     const num_glyphs = parseTtfNumGlyphs(ttf_data) ?? return RasterError.InvalidFont;
     if (glyph_id >= num_glyphs) return RasterError.GlyphNotFound;
@@ -726,9 +868,114 @@ pub fn extractTtfSimpleGlyphOutline(alloc: std.mem.Allocator, ttf_data: []const 
     outline.x_max = readI16BE(gdata, 6) as f64;
     outline.y_max = readI16BE(gdata, 8) as f64;
 
-    if (num_contours_i16 <= 0) {
-        return outline; // Compound or empty glyph
+    if (num_contours_i16 == 0) {
+        return outline;
     }
+
+    // TrueType Composite Glyph (numberOfContours < 0)
+    if (num_contours_i16 < 0) {
+        const ARG_1_AND_2_ARE_WORDS: u16 = 0x0001;
+        const ARGS_ARE_XY_VALUES: u16 = 0x0002;
+        const WE_HAVE_A_SCALE: u16 = 0x0008;
+        const MORE_COMPONENTS: u16 = 0x0020;
+        const WE_HAVE_AN_X_AND_Y_SCALE: u16 = 0x0040;
+        const WE_HAVE_A_TWO_BY_TWO: u16 = 0x0080;
+
+        let pos: usize = 10;
+        let has_more = true;
+        let comp_guard: u32 = 0;
+        while (has_more && comp_guard < 128) : (comp_guard += 1) {
+            if (pos + 4 > gdata.len) return RasterError.InvalidFont;
+            const c_flags = readU16BE(gdata, pos);
+            const comp_gid = readU16BE(gdata, pos + 2);
+            pos += 4;
+
+            let dx: f64 = 0.0;
+            let dy: f64 = 0.0;
+            if ((c_flags & ARG_1_AND_2_ARE_WORDS) != 0) {
+                if (pos + 4 > gdata.len) return RasterError.InvalidFont;
+                if ((c_flags & ARGS_ARE_XY_VALUES) != 0) {
+                    dx = readI16BE(gdata, pos) as f64;
+                    dy = readI16BE(gdata, pos + 2) as f64;
+                }
+                pos += 4;
+            } else {
+                if (pos + 2 > gdata.len) return RasterError.InvalidFont;
+                if ((c_flags & ARGS_ARE_XY_VALUES) != 0) {
+                    dx = readI8(gdata, pos) as f64;
+                    dy = readI8(gdata, pos + 1) as f64;
+                }
+                pos += 2;
+            }
+
+            // 2x2 affine transform in TrueType layout:
+            // x' = a * x + c * y + dx
+            // y' = b * x + d * y + dy
+            let a: f64 = 1.0;
+            let b: f64 = 0.0;
+            let c: f64 = 0.0;
+            let d: f64 = 1.0;
+
+            if ((c_flags & WE_HAVE_A_SCALE) != 0) {
+                if (pos + 2 > gdata.len) return RasterError.InvalidFont;
+                const sc = readF2Dot14(gdata, pos);
+                a = sc;
+                d = sc;
+                pos += 2;
+            } else if ((c_flags & WE_HAVE_AN_X_AND_Y_SCALE) != 0) {
+                if (pos + 4 > gdata.len) return RasterError.InvalidFont;
+                a = readF2Dot14(gdata, pos);
+                d = readF2Dot14(gdata, pos + 2);
+                pos += 4;
+            } else if ((c_flags & WE_HAVE_A_TWO_BY_TWO) != 0) {
+                if (pos + 8 > gdata.len) return RasterError.InvalidFont;
+                a = readF2Dot14(gdata, pos);
+                b = readF2Dot14(gdata, pos + 2);
+                c = readF2Dot14(gdata, pos + 4);
+                d = readF2Dot14(gdata, pos + 6);
+                pos += 8;
+            }
+
+            let sub = extractTtfGlyphOutlineRecursive(alloc, ttf_data, comp_gid, depth + 1)?;
+            defer sub.deinit(alloc);
+
+            let si: usize = 0;
+            while (si < sub.segments.items.len) : (si += 1) {
+                const seg = sub.segments.items[si];
+                const nx0 = a * seg.x0 + c * seg.y0 + dx;
+                const ny0 = b * seg.x0 + d * seg.y0 + dy;
+                const ncx = a * seg.cx + c * seg.cy + dx;
+                const ncy = b * seg.cx + d * seg.cy + dy;
+                const nx1 = a * seg.x1 + c * seg.y1 + dx;
+                const ny1 = b * seg.x1 + d * seg.y1 + dy;
+                outline.addQuad(alloc, nx0, ny0, ncx, ncy, nx1, ny1)?;
+            }
+
+            has_more = (c_flags & MORE_COMPONENTS) != 0;
+        }
+
+        // Update bounding box if header bbox was empty/degenerate
+        if (outline.segments.items.len > 0 && outline.x_max <= outline.x_min && outline.y_max <= outline.y_min) {
+            let min_x = outline.segments.items[0].x0;
+            let max_x = outline.segments.items[0].x0;
+            let min_y = outline.segments.items[0].y0;
+            let max_y = outline.segments.items[0].y0;
+            let bi: usize = 0;
+            while (bi < outline.segments.items.len) : (bi += 1) {
+                const s = outline.segments.items[bi];
+                min_x = minF64(min_x, minF64(s.x0, minF64(s.cx, s.x1)));
+                max_x = maxF64(max_x, maxF64(s.x0, maxF64(s.cx, s.x1)));
+                min_y = minF64(min_y, minF64(s.y0, minF64(s.cy, s.y1)));
+                max_y = maxF64(max_y, maxF64(s.y0, maxF64(s.cy, s.y1)));
+            }
+            outline.x_min = min_x;
+            outline.x_max = max_x;
+            outline.y_min = min_y;
+            outline.y_max = max_y;
+        }
+        return outline;
+    }
+
     const num_contours = num_contours_i16 as usize;
     let pos: usize = 10;
     if (pos + num_contours * 2 + 2 > gdata.len) return RasterError.InvalidFont;
@@ -894,6 +1141,17 @@ pub fn extractTtfSimpleGlyphOutline(alloc: std.mem.Allocator, ttf_data: []const 
     }
 
     return outline;
+}
+
+/// Extracts quadratic Bezier outline segments from a TrueType glyph (`loca` + `glyf`),
+/// supporting both simple glyphs (`numberOfContours > 0`) and composite glyphs (`numberOfContours < 0`).
+pub fn extractTtfGlyphOutline(alloc: std.mem.Allocator, ttf_data: []const u8, glyph_id: u16): GlyphOutline ! RasterError {
+    return extractTtfGlyphOutlineRecursive(alloc, ttf_data, glyph_id, 0);
+}
+
+/// Backwards-compatible alias for `extractTtfGlyphOutline` (now also resolves composite glyphs).
+pub fn extractTtfSimpleGlyphOutline(alloc: std.mem.Allocator, ttf_data: []const u8, glyph_id: u16): GlyphOutline ! RasterError {
+    return extractTtfGlyphOutlineRecursive(alloc, ttf_data, glyph_id, 0);
 }
 
 /// Built-in compact 8x8 monochrome bitmap font rows for ASCII fallback rendering.
@@ -1282,6 +1540,42 @@ pub struct TextMetrics {
     glyph_count: usize = 0,
 }
 
+/// A single wrapped text line referencing a byte slice `[start..end)` of the input UTF-8 string.
+pub struct WrappedLine {
+    start: usize = 0,
+    end: usize = 0,
+    width: f64 = 0.0,
+
+    pub fn slice(text: []const u8): []const u8 {
+        if (_.start >= text.len || _.end <= _.start) return "";
+        const clamped_end = if (_.end > text.len) text.len else _.end;
+        return text[_.start..clamped_end];
+    }
+}
+
+/// Multi-line text layout result returned by `TextShaper.wrapText`.
+pub struct WrappedText {
+    lines: std.ArrayList(WrappedLine) = .empty,
+    max_line_width: f64 = 0.0,
+    total_height: f64 = 0.0,
+    line_height: f64 = 0.0,
+
+    pub fn deinit(*_, alloc: std.mem.Allocator) {
+        _.lines.deinit(alloc);
+    }
+}
+
+fn isCjkCodepoint(cp: u32): bool {
+    if (cp >= 0x4E00 && cp <= 0x9FFF) return true; // CJK Unified Ideographs
+    if (cp >= 0x3400 && cp <= 0x4DBF) return true; // CJK Extension A
+    if (cp >= 0x3000 && cp <= 0x303F) return true; // CJK Symbols & Punctuation
+    if (cp >= 0x3040 && cp <= 0x30FF) return true; // Hiragana & Katakana
+    if (cp >= 0xAC00 && cp <= 0xD7AF) return true; // Hangul Syllables
+    if (cp >= 0xFF00 && cp <= 0xFFEF) return true; // Fullwidth Forms
+    if (cp >= 0x20000 && cp <= 0x2A6DF) return true; // CJK Extension B
+    return false;
+}
+
 /// Explicit kerning pair adjustment in em fractions (e.g., `-0.08` for `"AV"`).
 pub struct KernPair {
     left: u32 = 0,
@@ -1425,6 +1719,9 @@ pub struct TextShaper {
         if (cp == 'm' || cp == 'w' || cp == 'M' || cp == 'W') {
             return font_size * 0.78;
         }
+        if (isCjkCodepoint(cp)) {
+            return font_size * 1.0;
+        }
         return font_size * _.fallback_advance_ratio;
     }
 
@@ -1557,6 +1854,166 @@ pub struct TextShaper {
             descent: vm[1],
             glyph_count: count,
         };
+    }
+
+    /// Wraps UTF-8 `text` into lines fitting within `max_width` at `font_size`.
+    /// Breaks at whitespace, hyphens (`'-'`), CJK character boundaries, and explicit newlines (`\n`),
+    /// falling back to mid-word character wrapping when a single word exceeds `max_width`.
+    pub fn wrapText(
+        alloc: std.mem.Allocator,
+        text: []const u8,
+        max_width: f64,
+        font_size: f64,
+    ): WrappedText ! RasterError {
+        if (font_size <= 0.0) return RasterError.InvalidArgument;
+        const vm = _.verticalMetrics(font_size);
+        let result = WrappedText{
+            lines: .empty,
+            max_line_width: 0.0,
+            total_height: 0.0,
+            line_height: vm[2],
+        };
+        errdefer result.deinit(alloc);
+
+        if (text.len == 0) {
+            return result;
+        }
+
+        let para_start: usize = 0;
+        while (para_start <= text.len) {
+            let para_end = para_start;
+            while (para_end < text.len && text[para_end] != '\n') : (para_end += 1) {}
+            const next_para = if (para_end < text.len) (para_end + 1) else (text.len + 1);
+            let trim_end = para_end;
+            if (trim_end > para_start && text[trim_end - 1] == '\r') {
+                trim_end -= 1;
+            }
+
+            if (trim_end == para_start) {
+                result.lines.append(alloc, WrappedLine{
+                    start: para_start,
+                    end: para_start,
+                    width: 0.0,
+                }) catch return RasterError.OutOfMemory;
+                para_start = next_para;
+                continue;
+            }
+
+            let line_start = para_start;
+            while (line_start < trim_end) {
+                let idx = line_start;
+                let pen_x: f64 = 0.0;
+                let has_prev = false;
+                let prev_cp: u32 = 0;
+                let prev_gid: u16 = 0;
+
+                let has_break = false;
+                let break_end = line_start;
+                let break_next = line_start;
+                let break_width: f64 = 0.0;
+                let last_non_space_end = line_start;
+                let last_non_space_width: f64 = 0.0;
+                let wrapped_line = false;
+
+                while (idx < trim_end) {
+                    const cur_pos = idx;
+                    const decoded = decodeUtf8Next(text, idx);
+                    const next_pos = if (decoded.next_idx > trim_end) trim_end else decoded.next_idx;
+                    const cp = decoded.cp;
+
+                    let gid: u16 = 0;
+                    if (ttf := _.ttf_data) {
+                        gid = lookupCmapGlyph(ttf, cp) ?? 0;
+                    }
+
+                    let step_w = _.glyphAdvance(cp, gid, font_size);
+                    if (has_prev) {
+                        step_w += _.kerningDelta(prev_cp, prev_gid, cp, gid, font_size);
+                    }
+
+                    const is_space = (cp == ' ' || cp == '\t');
+                    const is_cjk = isCjkCodepoint(cp);
+
+                    // Before a CJK character, if line already has content, that's a valid break opportunity
+                    if (is_cjk && cur_pos > line_start && !is_space) {
+                        has_break = true;
+                        break_end = last_non_space_end;
+                        break_next = cur_pos;
+                        break_width = last_non_space_width;
+                    }
+
+                    const new_w = pen_x + step_w;
+                    if (max_width > 0.0 && new_w > max_width && cur_pos > line_start && !is_space) {
+                        let emit_end = cur_pos;
+                        let emit_next = cur_pos;
+                        let emit_w = pen_x;
+                        if (has_break && break_end > line_start) {
+                            emit_end = break_end;
+                            emit_next = break_next;
+                            emit_w = break_width;
+                        }
+                        result.lines.append(alloc, WrappedLine{
+                            start: line_start,
+                            end: emit_end,
+                            width: emit_w,
+                        }) catch return RasterError.OutOfMemory;
+                        if (emit_w > result.max_line_width) {
+                            result.max_line_width = emit_w;
+                        }
+
+                        // Skip leading spaces after a soft wrap
+                        let next_start = emit_next;
+                        while (next_start < trim_end && (text[next_start] == ' ' || text[next_start] == '\t')) : (next_start += 1) {}
+                        line_start = next_start;
+                        wrapped_line = true;
+                        break;
+                    }
+
+                    pen_x = new_w;
+                    prev_cp = cp;
+                    prev_gid = gid;
+                    has_prev = true;
+                    idx = next_pos;
+
+                    if (is_space) {
+                        if (last_non_space_end > line_start) {
+                            has_break = true;
+                            break_end = last_non_space_end;
+                            break_next = next_pos;
+                            break_width = last_non_space_width;
+                        }
+                    } else {
+                        last_non_space_end = next_pos;
+                        last_non_space_width = pen_x;
+                        if (cp == '-' || is_cjk) {
+                            has_break = true;
+                            break_end = next_pos;
+                            break_next = next_pos;
+                            break_width = pen_x;
+                        }
+                    }
+                }
+
+                if (!wrapped_line) {
+                    const final_end = if (last_non_space_end > line_start) last_non_space_end else trim_end;
+                    const final_w = if (last_non_space_end > line_start) last_non_space_width else pen_x;
+                    result.lines.append(alloc, WrappedLine{
+                        start: line_start,
+                        end: final_end,
+                        width: final_w,
+                    }) catch return RasterError.OutOfMemory;
+                    if (final_w > result.max_line_width) {
+                        result.max_line_width = final_w;
+                    }
+                    break;
+                }
+            }
+
+            para_start = next_para;
+        }
+
+        result.total_height = (result.lines.items.len as f64) * result.line_height;
+        return result;
     }
 
     /// Shapes and renders `text` onto `canvas` at baseline `(x, y)` with `color`.

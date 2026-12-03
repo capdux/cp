@@ -1,5 +1,5 @@
 // Source: Absorbed from /data/dev/capsurf/vendor/taffy | Synced: 2026-12-03
-// Core TaffyTree manager and recursive layout dispatcher for @cap/taffy.
+// Core TaffyTree manager, 9-slot cached recursive layout dispatcher, and custom MeasureFn entrypoints for @cap/taffy.
 
 import { Size, AvailableSpace, Layout } from "./geometry.cp";
 import { Display, Style } from "./style.cp";
@@ -9,6 +9,8 @@ import {
     RunMode,
     LayoutInput,
     LayoutOutput,
+    MeasureContext,
+    MeasureFn,
     TaffyStore,
     computeLeafLayout,
     markHiddenSubtree,
@@ -18,6 +20,7 @@ import { computeFlexboxLayout } from "./flexbox.cp";
 import { computeGridLayout } from "./grid.cp";
 
 fn dispatchComputeNode(store: *TaffyStore, node_id: NodeId, input: LayoutInput): LayoutOutput {
+    const idx = node_id as usize;
     const style = store.getStyle(node_id);
     if (style.display == .None) {
         if (input.run_mode == .PerformLayout) {
@@ -26,17 +29,28 @@ fn dispatchComputeNode(store: *TaffyStore, node_id: NodeId, input: LayoutInput):
         return LayoutOutput.zero();
     }
 
-    const child_count = store.nodes[node_id as usize].children_len;
+    // 9-slot layout cache lookup (automatically cleared on markDirty / style / children mutation)
+    if (cached := store.nodes[idx].cache.get(input)) {
+        store.cache_hits += 1;
+        return cached;
+    }
+    store.cache_misses += 1;
+
+    const child_count = store.nodes[idx].children_len;
+    let out = LayoutOutput.zero();
     if (child_count == 0) {
-        return computeLeafLayout(store, node_id, input);
+        out = computeLeafLayout(store, node_id, input);
+    } else {
+        switch (style.display) {
+            .Block => out = computeBlockLayout(store, node_id, input, dispatchComputeNode),
+            .Flex => out = computeFlexboxLayout(store, node_id, input, dispatchComputeNode),
+            .Grid => out = computeGridLayout(store, node_id, input, dispatchComputeNode),
+            .None => out = LayoutOutput.zero(),
+        }
     }
 
-    switch (style.display) {
-        .Block => return computeBlockLayout(store, node_id, input, dispatchComputeNode),
-        .Flex => return computeFlexboxLayout(store, node_id, input, dispatchComputeNode),
-        .Grid => return computeGridLayout(store, node_id, input, dispatchComputeNode),
-        .None => return LayoutOutput.zero(),
-    }
+    store.nodes[idx].cache.store(input, out);
+    return out;
 }
 
 pub struct TaffyTree {
@@ -66,6 +80,12 @@ pub struct TaffyTree {
         return _.store.allocNode(node_style);
     }
 
+    fn newLeafWithContext(*_, node_style: Style, ctx: MeasureContext?): NodeId!TaffyError {
+        const node = _.store.allocNode(node_style)?;
+        _.store.setNodeContext(node, ctx)?;
+        return node;
+    }
+
     fn newWithChildren(*_, node_style: Style, child_ids: []const NodeId): NodeId!TaffyError {
         const node = _.store.allocNode(node_style)?;
         _.store.setNodeChildren(node, child_ids)?;
@@ -81,6 +101,14 @@ pub struct TaffyTree {
             return error.InvalidNode;
         }
         return _.store.getStyle(node);
+    }
+
+    fn setNodeContext(*_, node: NodeId, ctx: MeasureContext?): void!TaffyError {
+        _.store.setNodeContext(node, ctx)?;
+    }
+
+    fn nodeContext(node: NodeId): MeasureContext? {
+        return _.store.getNodeContext(node);
     }
 
     fn setChildren(*_, parent: NodeId, child_ids: []const NodeId): void!TaffyError {
@@ -99,10 +127,36 @@ pub struct TaffyTree {
         return _.store.getChildren(parent).len;
     }
 
+    fn markDirty(*_, node: NodeId): void!TaffyError {
+        if (!_.store.isValid(node)) {
+            return error.InvalidNode;
+        }
+        _.store.markDirty(node);
+    }
+
+    fn isDirty(node: NodeId): bool {
+        return _.store.isDirty(node);
+    }
+
+    fn cacheHits(): u64 {
+        return _.store.cache_hits;
+    }
+
+    fn cacheMisses(): u64 {
+        return _.store.cache_misses;
+    }
+
+    fn resetCacheStats(*_) {
+        _.store.cache_hits = 0;
+        _.store.cache_misses = 0;
+    }
+
     fn computeLayout(*_, root: NodeId, available_space: Size<AvailableSpace>): void!TaffyError {
         if (!_.store.isValid(root)) {
             return error.InvalidNode;
         }
+        _.store.active_measure_fn = null;
+        _.store.active_measure_ctx = null;
         const root_input = LayoutInput{
             run_mode: .PerformLayout,
             known_width: null,
@@ -114,6 +168,33 @@ pub struct TaffyTree {
         };
         * = dispatchComputeNode(*_.store, root, root_input);
         _.store.setLocation(root, 0.0, 0.0);
+    }
+
+    fn computeLayoutWithMeasure(
+        *_,
+        root: NodeId,
+        available_space: Size<AvailableSpace>,
+        measure_fn: MeasureFn,
+        ctx: MeasureContext?
+    ): void!TaffyError {
+        if (!_.store.isValid(root)) {
+            return error.InvalidNode;
+        }
+        _.store.active_measure_fn = measure_fn;
+        _.store.active_measure_ctx = ctx;
+        const root_input = LayoutInput{
+            run_mode: .PerformLayout,
+            known_width: null,
+            known_height: null,
+            parent_width: available_space.width.intoOption(),
+            parent_height: available_space.height.intoOption(),
+            avail_width: available_space.width,
+            avail_height: available_space.height,
+        };
+        * = dispatchComputeNode(*_.store, root, root_input);
+        _.store.setLocation(root, 0.0, 0.0);
+        _.store.active_measure_fn = null;
+        _.store.active_measure_ctx = null;
     }
 
     fn layout(node: NodeId): Layout!TaffyError {

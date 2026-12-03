@@ -18,13 +18,42 @@ import {
     resolveUrl,
     isBlankText,
 } from "./visibility.cp";
-import { renderMathMlToLatex } from "./mathml.cp";
+import {
+    renderMathMlToLatex,
+    isMathTexScript,
+    renderMathTexScript,
+    isMathContainer,
+    renderMathContainer,
+} from "./mathml.cp";
 import {
     isPresentationalTable,
     extractTableSpec,
     sanitizeCellText,
     renderGfmTable,
 } from "./table.cp";
+import {
+    resolveUrlNormalized,
+    isHeadingAnchorNoise,
+    isSamePageNoiseAnchor,
+    collapseLinkLabel,
+    mergeAdjacentDuplicateLinks,
+} from "./anchors.cp";
+import {
+    extractImgSrc,
+    renderPicture,
+    renderEmbeddedMedia,
+} from "./media.cp";
+import {
+    renderInputControl,
+    renderSelectControl,
+    renderTextareaControl,
+    renderButtonControl,
+    renderMeterOrProgress,
+} from "./form.cp";
+import {
+    needsTableHtmlFallback,
+    renderTableHtmlFallback,
+} from "./html_fallback.cp";
 
 pub struct Html2MdOptions {
     /// Maximum DOM traversal depth (root = 0). Deeper nodes are omitted.
@@ -257,6 +286,7 @@ fn renderInlineSpan(
     depth: usize,
     opts: Html2MdOptions,
     in_table_cell: bool,
+    in_heading: bool,
     delim: string,
     out: *std.ArrayList(u8),
 ): void ! std.mem.Allocator.Error {
@@ -265,7 +295,7 @@ fn renderInlineSpan(
 
     let child = tree.nodes.items[node_id as usize].first_child;
     while (child != NO_NODE) {
-        convertNode(alloc, tree, child, depth + 1, opts, in_table_cell, *inner)?;
+        convertNode(alloc, tree, child, depth + 1, opts, in_table_cell, in_heading, *inner)?;
         child = tree.nodes.items[child as usize].next_sibling;
     }
 
@@ -318,7 +348,7 @@ fn renderList(
 
                 let li_child = cn.first_child;
                 while (li_child != NO_NODE) {
-                    convertNode(alloc, tree, li_child, depth + 2, opts, false, *item_buf)?;
+                    convertNode(alloc, tree, li_child, depth + 2, opts, false, false, *item_buf)?;
                     li_child = tree.nodes.items[li_child as usize].next_sibling;
                 }
 
@@ -378,6 +408,7 @@ fn convertNode(
     depth: usize,
     opts: Html2MdOptions,
     in_table_cell: bool,
+    in_heading: bool,
     out: *std.ArrayList(u8),
 ): void ! std.mem.Allocator.Error {
     if (depth >= opts.max_depth) return;
@@ -386,7 +417,7 @@ fn convertNode(
     if (n.kind == NodeKind.Document) {
         let child = n.first_child;
         while (child != NO_NODE) {
-            convertNode(alloc, tree, child, depth + 1, opts, in_table_cell, out)?;
+            convertNode(alloc, tree, child, depth + 1, opts, in_table_cell, in_heading, out)?;
             child = tree.nodes.items[child as usize].next_sibling;
         }
         return;
@@ -394,6 +425,12 @@ fn convertNode(
 
     if (n.kind == NodeKind.Text) {
         appendCollapsedText(alloc, out, n.text)?;
+        return;
+    }
+
+    // MathJax/TeX <script type="math/tex"> must be extracted BEFORE noise-tag filtering
+    if (isMathTexScript(tree, node_id)) {
+        renderMathTexScript(alloc, tree, node_id, out)?;
         return;
     }
 
@@ -408,6 +445,13 @@ fn convertNode(
         return;
     }
 
+    // KaTeX / MathJax containers (.katex, .MathJax, mjx-container)
+    if (isMathContainer(tree, node_id)) {
+        if (renderMathContainer(alloc, tree, node_id, depth, opts.max_depth, out)?) {
+            return;
+        }
+    }
+
     // Headings h1..h6
     const h_lvl = headingLevel(tag);
     if (h_lvl > 0) {
@@ -415,7 +459,7 @@ fn convertNode(
         defer h_buf.deinit(alloc);
         let child = n.first_child;
         while (child != NO_NODE) {
-            convertNode(alloc, tree, child, depth + 1, opts, in_table_cell, *h_buf)?;
+            convertNode(alloc, tree, child, depth + 1, opts, in_table_cell, true, *h_buf)?;
             child = tree.nodes.items[child as usize].next_sibling;
         }
         const trimmed = trimHtmlSpaces(h_buf.items);
@@ -464,19 +508,19 @@ fn convertNode(
 
     // Bold
     if (strEq(tag, "strong") || strEq(tag, "b")) {
-        renderInlineSpan(alloc, tree, node_id, depth, opts, in_table_cell, "**", out)?;
+        renderInlineSpan(alloc, tree, node_id, depth, opts, in_table_cell, in_heading, "**", out)?;
         return;
     }
 
     // Italic
     if (strEq(tag, "em") || strEq(tag, "i")) {
-        renderInlineSpan(alloc, tree, node_id, depth, opts, in_table_cell, "*", out)?;
+        renderInlineSpan(alloc, tree, node_id, depth, opts, in_table_cell, in_heading, "*", out)?;
         return;
     }
 
     // Strikethrough
     if (strEq(tag, "del") || strEq(tag, "s") || strEq(tag, "strike")) {
-        renderInlineSpan(alloc, tree, node_id, depth, opts, in_table_cell, "~~", out)?;
+        renderInlineSpan(alloc, tree, node_id, depth, opts, in_table_cell, in_heading, "~~", out)?;
         return;
     }
 
@@ -588,10 +632,16 @@ fn convertNode(
         defer link_text_buf.deinit(alloc);
         let child = n.first_child;
         while (child != NO_NODE) {
-            convertNode(alloc, tree, child, depth + 1, opts, in_table_cell, *link_text_buf)?;
+            convertNode(alloc, tree, child, depth + 1, opts, in_table_cell, in_heading, *link_text_buf)?;
             child = tree.nodes.items[child as usize].next_sibling;
         }
-        const label = trimHtmlSpaces(link_text_buf.items);
+        const label = collapseLinkLabel(alloc, link_text_buf.items)?;
+        defer alloc.free(label);
+
+        // Strip decorative permalink / anchor links inside headings (e.g. `<a class="headerlink" href="#sec">¶</a>`)
+        if (in_heading && isHeadingAnchorNoise(tree, node_id, label)) {
+            return;
+        }
         if (label.len == 0) return;
 
         const raw_href_opt = tree.getAttr(node_id, "href");
@@ -604,12 +654,12 @@ fn convertNode(
             out.appendSlice(alloc, label)?;
             return;
         }
-        if (opts.strip_empty_links && strEq(raw_href, "#")) {
+        if (isSamePageNoiseAnchor(opts.base_url, raw_href, opts.strip_empty_links)) {
             out.appendSlice(alloc, label)?;
             return;
         }
 
-        const resolved = resolveUrl(alloc, opts.base_url, raw_href)?;
+        const resolved = resolveUrlNormalized(alloc, opts.base_url, raw_href)?;
         defer alloc.free(resolved);
 
         out.append(alloc, '[')?;
@@ -628,18 +678,31 @@ fn convertNode(
         return;
     }
 
-    // Image <img alt="..." src="...">
+    // Picture <picture><source srcset>...<img></picture>
+    if (strEq(tag, "picture")) {
+        renderPicture(alloc, tree, node_id, opts.base_url, opts.include_images, out)?;
+        return;
+    }
+
+    // Image <img alt="..." src="..." data-src="..." srcset="...">
     if (strEq(tag, "img")) {
         if (!opts.include_images) return;
-        const raw_src = trimHtmlSpaces(tree.getAttr(node_id, "src") ?? "");
+        const raw_src_opt = extractImgSrc(tree, node_id);
         const raw_alt = trimHtmlSpaces(tree.getAttr(node_id, "alt") ?? "");
+        if (raw_src_opt == null) {
+            if (raw_alt.len > 0) {
+                out.appendSlice(alloc, raw_alt)?;
+            }
+            return;
+        }
+        const raw_src = raw_src_opt.?;
         if (raw_src.len == 0 || isUnsafeHref(raw_src)) {
             if (raw_alt.len > 0) {
                 out.appendSlice(alloc, raw_alt)?;
             }
             return;
         }
-        const resolved = resolveUrl(alloc, opts.base_url, raw_src)?;
+        const resolved = resolveUrlNormalized(alloc, opts.base_url, raw_src)?;
         defer alloc.free(resolved);
 
         out.appendSlice(alloc, "![")?;
@@ -658,6 +721,62 @@ fn convertNode(
         return;
     }
 
+    // Embedded media: <video>, <audio>, <iframe>
+    if (strEq(tag, "video") || strEq(tag, "audio") || strEq(tag, "iframe")) {
+        if (!in_table_cell) ensureBlankLine(alloc, out)?;
+        const emitted = renderEmbeddedMedia(alloc, tree, node_id, tag, opts.base_url, opts.include_images, out)?;
+        if (!emitted && !strEq(tag, "iframe")) {
+            // Render fallback inner content if no sources/poster found
+            let child = n.first_child;
+            while (child != NO_NODE) {
+                convertNode(alloc, tree, child, depth + 1, opts, in_table_cell, false, out)?;
+                child = tree.nodes.items[child as usize].next_sibling;
+            }
+        }
+        if (!in_table_cell) ensureBlankLine(alloc, out)?;
+        return;
+    }
+
+    // Form controls
+    if (strEq(tag, "input")) {
+        renderInputControl(alloc, tree, node_id, out)?;
+        return;
+    }
+    if (strEq(tag, "select")) {
+        renderSelectControl(alloc, tree, node_id, out)?;
+        return;
+    }
+    if (strEq(tag, "textarea")) {
+        renderTextareaControl(alloc, tree, node_id, out)?;
+        return;
+    }
+    if (strEq(tag, "button")) {
+        renderButtonControl(alloc, tree, node_id, out)?;
+        return;
+    }
+    if (strEq(tag, "meter") || strEq(tag, "progress")) {
+        renderMeterOrProgress(alloc, tree, node_id, out)?;
+        return;
+    }
+    if (strEq(tag, "legend")) {
+        let leg_buf: std.ArrayList(u8) = .empty;
+        defer leg_buf.deinit(alloc);
+        let child = n.first_child;
+        while (child != NO_NODE) {
+            convertNode(alloc, tree, child, depth + 1, opts, in_table_cell, false, *leg_buf)?;
+            child = tree.nodes.items[child as usize].next_sibling;
+        }
+        const lt = trimHtmlSpaces(leg_buf.items);
+        if (lt.len > 0) {
+            if (!in_table_cell) ensureBlankLine(alloc, out)?;
+            out.appendSlice(alloc, "**")?;
+            out.appendSlice(alloc, lt)?;
+            out.appendSlice(alloc, "**")?;
+            if (!in_table_cell) ensureBlankLine(alloc, out)?;
+        }
+        return;
+    }
+
     // Unordered / ordered lists
     if (strEq(tag, "ul") || strEq(tag, "ol")) {
         ensureBlankLine(alloc, out)?;
@@ -672,7 +791,7 @@ fn convertNode(
         defer q_buf.deinit(alloc);
         let child = n.first_child;
         while (child != NO_NODE) {
-            convertNode(alloc, tree, child, depth + 1, opts, false, *q_buf)?;
+            convertNode(alloc, tree, child, depth + 1, opts, false, false, *q_buf)?;
             child = tree.nodes.items[child as usize].next_sibling;
         }
         const trimmed = trimHtmlSpaces(q_buf.items);
@@ -701,15 +820,22 @@ fn convertNode(
         return;
     }
 
-    // GFM Table
+    // GFM Table (with clean HTML fallback for complex colspan/rowspan, nested tables, or multi-block cells)
     if (strEq(tag, "table")) {
         if (isPresentationalTable(tree, node_id)) {
             // Expand presentational tables as ordinary blocks
             let child = n.first_child;
             while (child != NO_NODE) {
-                convertNode(alloc, tree, child, depth + 1, opts, false, out)?;
+                convertNode(alloc, tree, child, depth + 1, opts, false, false, out)?;
                 child = tree.nodes.items[child as usize].next_sibling;
             }
+            return;
+        }
+
+        if (needsTableHtmlFallback(tree, node_id, depth, opts.max_depth)) {
+            ensureBlankLine(alloc, out)?;
+            renderTableHtmlFallback(alloc, tree, node_id, depth, opts.max_depth, opts.base_url, out)?;
+            ensureBlankLine(alloc, out)?;
             return;
         }
 
@@ -723,7 +849,7 @@ fn convertNode(
             defer cap_buf.deinit(alloc);
             let cc = tree.nodes.items[spec.captions.items[cap_i] as usize].first_child;
             while (cc != NO_NODE) {
-                convertNode(alloc, tree, cc, depth + 2, opts, false, *cap_buf)?;
+                convertNode(alloc, tree, cc, depth + 2, opts, false, false, *cap_buf)?;
                 cc = tree.nodes.items[cc as usize].next_sibling;
             }
             const ct = trimHtmlSpaces(cap_buf.items);
@@ -760,7 +886,7 @@ fn convertNode(
                 defer cell_buf.deinit(alloc);
                 let cell_child = tree.nodes.items[row_spec.cells.items[c] as usize].first_child;
                 while (cell_child != NO_NODE) {
-                    convertNode(alloc, tree, cell_child, depth + 3, opts, true, *cell_buf)?;
+                    convertNode(alloc, tree, cell_child, depth + 3, opts, true, false, *cell_buf)?;
                     cell_child = tree.nodes.items[cell_child as usize].next_sibling;
                 }
                 row_cells[c] = sanitizeCellText(alloc, cell_buf.items)?;
@@ -789,6 +915,8 @@ fn convertNode(
         || strEq(tag, "address")
         || strEq(tag, "details")
         || strEq(tag, "summary")
+        || strEq(tag, "form")
+        || strEq(tag, "fieldset")
         || strEq(tag, "dl")
         || strEq(tag, "dt")
         || strEq(tag, "dd")
@@ -802,7 +930,7 @@ fn convertNode(
         }
         let child = n.first_child;
         while (child != NO_NODE) {
-            convertNode(alloc, tree, child, depth + 1, opts, in_table_cell, out)?;
+            convertNode(alloc, tree, child, depth + 1, opts, in_table_cell, in_heading, out)?;
             child = tree.nodes.items[child as usize].next_sibling;
         }
         if (!in_table_cell) {
@@ -814,7 +942,7 @@ fn convertNode(
     // Inline / unknown elements: traverse children transparently
     let child = n.first_child;
     while (child != NO_NODE) {
-        convertNode(alloc, tree, child, depth + 1, opts, in_table_cell, out)?;
+        convertNode(alloc, tree, child, depth + 1, opts, in_table_cell, in_heading, out)?;
         child = tree.nodes.items[child as usize].next_sibling;
     }
 }
@@ -917,17 +1045,20 @@ pub fn htmlToMarkdown(
     if (tree.nodes.items[root_id as usize].kind == NodeKind.Element && strEq(tree.nodes.items[root_id as usize].tag, "body")) {
         let child = tree.nodes.items[root_id as usize].first_child;
         while (child != NO_NODE) {
-            convertNode(alloc, tree, child, 1, opts, false, *out)?;
+            convertNode(alloc, tree, child, 1, opts, false, false, *out)?;
             child = tree.nodes.items[child as usize].next_sibling;
         }
     } else {
-        convertNode(alloc, tree, root_id, 0, opts, false, *out)?;
+        convertNode(alloc, tree, root_id, 0, opts, false, false, *out)?;
     }
 
+    const merged = mergeAdjacentDuplicateLinks(alloc, out.items)?;
+    defer alloc.free(merged);
+
     if (opts.normalize_whitespace) {
-        return normalizeMarkdownOutput(alloc, out.items);
+        return normalizeMarkdownOutput(alloc, merged);
     }
-    return alloc.dupe(u8, out.items);
+    return alloc.dupe(u8, merged);
 }
 
 /// Converts an HTML string to LLM-friendly Markdown with default options.

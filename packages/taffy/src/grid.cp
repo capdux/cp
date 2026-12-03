@@ -1,5 +1,6 @@
-// Source: Absorbed from /data/dev/capsurf/vendor/taffy | Synced: 2026-12-03
-// Pure CP CSS Grid layout algorithm (fixed/percent/fr/auto/minmax tracks, placement, span, gap).
+// Source: Absorbed from /data/dev/capsurf/vendor/taffy/src/compute/grid/ | Synced: 2026-12-03
+// Pure CP CSS Grid layout algorithm: repeat(count/auto-fill/auto-fit), minmax, sparse/dense auto-placement,
+// negative grid lines, ascending-span intrinsic track distribution, iterative fr solving, and track/cell alignment.
 
 import {
     Point,
@@ -17,7 +18,9 @@ import {
 import {
     Display,
     Position,
+    JustifyContent,
     AlignItems,
+    AlignContent,
     TrackSizingKind,
     TrackSizingFunction,
     GridPlacement,
@@ -30,16 +33,21 @@ import {
 import {
     NodeId,
     RunMode,
+    SizingMode,
     LayoutInput,
     LayoutOutput,
     TaffyStore,
     ComputeChildFn,
+    resolveScrollbarGutter,
+    applyAspectRatioToSize,
     resolveNodeExplicitSize,
     resolveNodeMinSize,
     resolveNodeMaxSize,
     markHiddenSubtree,
     layoutAbsoluteChildren,
 } from "./store.cp";
+
+const INF_TRACK: f32 = 1.0e30;
 
 struct GridItem {
     node: NodeId = 0;
@@ -67,7 +75,242 @@ struct GridItem {
 struct GridTrack {
     func: TrackSizingFunction = TrackSizingFunction.auto();
     base_size: f32 = 0.0;
+    growth_limit: f32 = INF_TRACK;
     offset: f32 = 0.0;
+    is_auto_fit: bool = false;
+    is_collapsed: bool = false;
+    frozen: bool = false;
+}
+
+struct ExpandedTracks {
+    tracks: []GridTrack = [];
+    len: usize = 0;
+}
+
+fn resolveDefiniteTrackSize(kind: TrackSizingKind, val: f32, container_inner: f32?): f32? {
+    if (kind == .Length) {
+        return f32Max(0.0, val);
+    }
+    if (kind == .Percent) {
+        if (ci := container_inner) {
+            return f32Max(0.0, ci * val);
+        }
+        return null;
+    }
+    return null;
+}
+
+fn autoRepeatTrackMinContribution(tf: TrackSizingFunction, container_inner: f32?): f32 {
+    if (tf.kind == .Length) {
+        return f32Max(0.0, tf.value);
+    }
+    if (tf.kind == .Percent) {
+        if (ci := container_inner) {
+            return f32Max(0.0, ci * tf.value);
+        }
+        return 0.0;
+    }
+    if (tf.kind == .MinMax) {
+        if (v := resolveDefiniteTrackSize(tf.min_kind, tf.min_value, container_inner)) {
+            return v;
+        }
+        if (v := resolveDefiniteTrackSize(tf.max_kind, tf.max_value, container_inner)) {
+            return v;
+        }
+    }
+    return 0.0;
+}
+
+fn initGridTrack(tf: TrackSizingFunction, container_inner: f32?, is_auto_fit: bool): GridTrack {
+    let base: f32 = 0.0;
+    let limit: f32 = INF_TRACK;
+    switch (tf.kind) {
+        .Length => {
+            base = f32Max(0.0, tf.value);
+            limit = base;
+        }
+        .Percent => {
+            if (ci := container_inner) {
+                base = f32Max(0.0, ci * tf.value);
+                limit = base;
+            }
+        }
+        .MinMax => {
+            if (min_v := resolveDefiniteTrackSize(tf.min_kind, tf.min_value, container_inner)) {
+                base = min_v;
+            }
+            if (max_v := resolveDefiniteTrackSize(tf.max_kind, tf.max_value, container_inner)) {
+                limit = f32Max(base, max_v);
+            }
+        }
+        else => {}
+    }
+    return GridTrack{
+        func: tf,
+        base_size: base,
+        growth_limit: limit,
+        offset: 0.0,
+        is_auto_fit: is_auto_fit,
+        is_collapsed: false,
+        frozen: false,
+    };
+}
+
+fn computeAutoRepeatCount(
+    template: []const TrackSizingFunction,
+    auto_idx: usize,
+    avail_inner: f32?,
+    gap: f32
+): usize {
+    const avail = avail_inner orelse return 1;
+    let non_auto_sum: f32 = 0.0;
+    let non_auto_count: usize = 0;
+
+    let i: usize = 0;
+    while (i < template.len) {
+        if (i != auto_idx) {
+            const tf = template[i];
+            if (tf.kind == .RepeatCount) {
+                const reps: usize = if (tf.repeat_count > 0) (tf.repeat_count as usize) else 1;
+                if (tf.repeat_tracks.len > 0) {
+                    let j: usize = 0;
+                    while (j < tf.repeat_tracks.len) {
+                        non_auto_sum += autoRepeatTrackMinContribution(tf.repeat_tracks[j], avail_inner) * (reps as f32);
+                        j += 1;
+                    }
+                    non_auto_count += tf.repeat_tracks.len * reps;
+                } else {
+                    non_auto_sum += autoRepeatTrackMinContribution(tf.inlineRepeatedTrack(), avail_inner) * (reps as f32);
+                    non_auto_count += reps;
+                }
+            } else if (!tf.isRepeat()) {
+                non_auto_sum += autoRepeatTrackMinContribution(tf, avail_inner);
+                non_auto_count += 1;
+            }
+        }
+        i += 1;
+    }
+
+    const rep_tf = template[auto_idx];
+    let rep_sum: f32 = 0.0;
+    let rep_len: usize = 0;
+    if (rep_tf.repeat_tracks.len > 0) {
+        rep_len = rep_tf.repeat_tracks.len;
+        let j: usize = 0;
+        while (j < rep_len) {
+            rep_sum += autoRepeatTrackMinContribution(rep_tf.repeat_tracks[j], avail_inner);
+            j += 1;
+        }
+    } else {
+        rep_len = 1;
+        rep_sum = autoRepeatTrackMinContribution(rep_tf.inlineRepeatedTrack(), avail_inner);
+    }
+
+    const unit_size = rep_sum + (rep_len as f32) * gap;
+    if (unit_size <= 0.0001) {
+        return 1;
+    }
+
+    const avail_for_rep = avail - non_auto_sum - (non_auto_count as f32) * gap;
+    if (avail_for_rep <= 0.0) {
+        return 1;
+    }
+    const raw_count = ((avail_for_rep + gap) / unit_size);
+    if (raw_count < 1.0) {
+        return 1;
+    }
+    let count = raw_count as usize;
+    if (count < 1) {
+        count = 1;
+    }
+    if (count > 256) {
+        count = 256;
+    }
+    return count;
+}
+
+fn expandTemplateTracks(
+    allocator: std.mem.Allocator,
+    template: []const TrackSizingFunction,
+    container_inner: f32?,
+    avail_for_repeat: f32?,
+    gap: f32
+): ExpandedTracks {
+    if (template.len == 0) {
+        return ExpandedTracks{ tracks: [], len: 0 };
+    }
+
+    // First pass: calculate total expanded track count
+    let total: usize = 0;
+    let i: usize = 0;
+    while (i < template.len) {
+        const tf = template[i];
+        if (tf.kind == .RepeatCount) {
+            const reps: usize = if (tf.repeat_count > 0) (tf.repeat_count as usize) else 1;
+            const unit_len: usize = if (tf.repeat_tracks.len > 0) tf.repeat_tracks.len else 1;
+            total += reps * unit_len;
+        } else if (tf.kind == .RepeatAutoFill || tf.kind == .RepeatAutoFit) {
+            const reps = computeAutoRepeatCount(template, i, avail_for_repeat, gap);
+            const unit_len: usize = if (tf.repeat_tracks.len > 0) tf.repeat_tracks.len else 1;
+            total += reps * unit_len;
+        } else {
+            total += 1;
+        }
+        i += 1;
+    }
+
+    if (total == 0) {
+        return ExpandedTracks{ tracks: [], len: 0 };
+    }
+
+    let out = allocator.alloc(GridTrack, total) catch return ExpandedTracks{ tracks: [], len: 0 };
+    let pos: usize = 0;
+    i = 0;
+    while (i < template.len) {
+        const tf = template[i];
+        if (tf.kind == .RepeatCount) {
+            const reps: usize = if (tf.repeat_count > 0) (tf.repeat_count as usize) else 1;
+            let r: usize = 0;
+            while (r < reps) {
+                if (tf.repeat_tracks.len > 0) {
+                    let j: usize = 0;
+                    while (j < tf.repeat_tracks.len) {
+                        out[pos] = initGridTrack(tf.repeat_tracks[j], container_inner, false);
+                        pos += 1;
+                        j += 1;
+                    }
+                } else {
+                    out[pos] = initGridTrack(tf.inlineRepeatedTrack(), container_inner, false);
+                    pos += 1;
+                }
+                r += 1;
+            }
+        } else if (tf.kind == .RepeatAutoFill || tf.kind == .RepeatAutoFit) {
+            const is_fit = tf.kind == .RepeatAutoFit;
+            const reps = computeAutoRepeatCount(template, i, avail_for_repeat, gap);
+            let r: usize = 0;
+            while (r < reps) {
+                if (tf.repeat_tracks.len > 0) {
+                    let j: usize = 0;
+                    while (j < tf.repeat_tracks.len) {
+                        out[pos] = initGridTrack(tf.repeat_tracks[j], container_inner, is_fit);
+                        pos += 1;
+                        j += 1;
+                    }
+                } else {
+                    out[pos] = initGridTrack(tf.inlineRepeatedTrack(), container_inner, is_fit);
+                    pos += 1;
+                }
+                r += 1;
+            }
+        } else {
+            out[pos] = initGridTrack(tf, container_inner, false);
+            pos += 1;
+        }
+        i += 1;
+    }
+
+    return ExpandedTracks{ tracks: out, len: pos };
 }
 
 fn resolveExplicitLine(p: GridPlacement, explicit_count: usize): usize? {
@@ -144,28 +387,14 @@ fn markRegion(
     }
 }
 
-fn resolveSingleTrackBase(func: TrackSizingFunction, container_inner: f32?): f32 {
-    switch (func.kind) {
-        .Length => return f32Max(0.0, func.value),
-        .Percent => {
-            if (ci := container_inner) {
-                return f32Max(0.0, ci * func.value);
-            }
-            return 0.0;
-        }
-        .MinMax => {
-            if (func.min_kind == .Length) {
-                return f32Max(0.0, func.min_value);
-            }
-            if (func.min_kind == .Percent) {
-                if (ci := container_inner) {
-                    return f32Max(0.0, ci * func.min_value);
-                }
-            }
-            return 0.0;
-        }
-        else => return 0.0,
+fn isIntrinsicMinTrack(func: TrackSizingFunction): bool {
+    if (func.kind == .Auto || func.kind == .MinContent || func.kind == .MaxContent) {
+        return true;
     }
+    if (func.kind == .MinMax) {
+        return func.min_kind == .Auto || func.min_kind == .MinContent || func.min_kind == .MaxContent;
+    }
+    return false;
 }
 
 fn isIntrinsicTrack(func: TrackSizingFunction): bool {
@@ -183,70 +412,335 @@ fn isIntrinsicTrack(func: TrackSizingFunction): bool {
     return false;
 }
 
-fn clampTrackMax(func: TrackSizingFunction, val: f32, container_inner: f32?): f32 {
-    if (func.kind == .MinMax) {
-        if (func.max_kind == .Length) {
-            return f32Min(val, func.max_value);
+fn countSpanGaps(tracks: []const GridTrack, start_t: usize, end_t: usize, gap: f32): f32 {
+    let active: usize = 0;
+    let t = start_t;
+    while (t < end_t) {
+        if (!tracks[t].is_collapsed) {
+            active += 1;
         }
-        if (func.max_kind == .Percent) {
-            if (ci := container_inner) {
-                return f32Min(val, ci * func.max_value);
-            }
-        }
+        t += 1;
     }
-    return val;
+    if (active > 1) {
+        return gap * ((active - 1) as f32);
+    }
+    return 0.0;
 }
 
+/// CSS Grid §11.5.1 distribute_extra_space: distributes extra intrinsic space across affected tracks,
+/// respecting each track's growth_limit by iteratively freezing tracks that hit their limit.
+fn distributeExtraSpace(
+    tracks: *[]GridTrack,
+    start_t: usize,
+    end_t: usize,
+    extra: f32,
+    include_flex: bool
+) {
+    if (extra <= 0.0001) {
+        return;
+    }
+
+    // Reset frozen state for the span
+    let t = start_t;
+    while (t < end_t) {
+        tracks[t].frozen = true;
+        if (!tracks[t].is_collapsed) {
+            if (isIntrinsicTrack(tracks[t].func) || (include_flex && tracks[t].func.isFlexible())) {
+                if (tracks[t].base_size < tracks[t].growth_limit - 0.0001) {
+                    tracks[t].frozen = false;
+                }
+            }
+        }
+        t += 1;
+    }
+
+    let remaining = extra;
+    let iter: usize = 0;
+    const max_iters = (end_t - start_t) + 2;
+    while (remaining > 0.0001 && iter < max_iters) {
+        let unfrozen_count: usize = 0;
+        t = start_t;
+        while (t < end_t) {
+            if (!tracks[t].frozen) {
+                unfrozen_count += 1;
+            }
+            t += 1;
+        }
+        if (unfrozen_count == 0) {
+            break;
+        }
+
+        const share = remaining / (unfrozen_count as f32);
+        let hit_limit = false;
+        let consumed: f32 = 0.0;
+
+        // First check if any unfrozen track hits its growth_limit with this share
+        t = start_t;
+        while (t < end_t) {
+            if (!tracks[t].frozen) {
+                const room = tracks[t].growth_limit - tracks[t].base_size;
+                if (room <= share + 0.0001) {
+                    tracks[t].base_size = tracks[t].growth_limit;
+                    tracks[t].frozen = true;
+                    consumed += f32Max(0.0, room);
+                    hit_limit = true;
+                }
+            }
+            t += 1;
+        }
+
+        if (hit_limit) {
+            remaining -= consumed;
+        } else {
+            // No track hits its limit: distribute share equally and finish
+            t = start_t;
+            while (t < end_t) {
+                if (!tracks[t].frozen) {
+                    tracks[t].base_size += share;
+                }
+                t += 1;
+            }
+            remaining = 0.0;
+            break;
+        }
+        iter += 1;
+    }
+}
+
+/// CSS Grid §11.6 maximize_tracks: if free space remains, grow tracks with base_size < growth_limit up to their limit.
+fn maximizeTracks(tracks: *[]GridTrack, container_inner: f32?, gap: f32) {
+    const ci = container_inner orelse return;
+    if (tracks.len == 0) {
+        return;
+    }
+
+    let used: f32 = countSpanGaps(tracks.*, 0, tracks.len, gap);
+    let t: usize = 0;
+    while (t < tracks.len) {
+        if (!tracks[t].is_collapsed) {
+            used += tracks[t].base_size;
+        }
+        t += 1;
+    }
+    let free = ci - used;
+    if (free <= 0.0001) {
+        return;
+    }
+
+    // Only maximize non-flexible tracks that have a finite growth_limit > base_size
+    t = 0;
+    while (t < tracks.len) {
+        tracks[t].frozen = true;
+        if (!tracks[t].is_collapsed && !tracks[t].func.isFlexible()) {
+            if (tracks[t].growth_limit < INF_TRACK * 0.5 && tracks[t].base_size < tracks[t].growth_limit - 0.0001) {
+                tracks[t].frozen = false;
+            }
+        }
+        t += 1;
+    }
+
+    let iter: usize = 0;
+    while (free > 0.0001 && iter < tracks.len + 2) {
+        let unfrozen: usize = 0;
+        t = 0;
+        while (t < tracks.len) {
+            if (!tracks[t].frozen) {
+                unfrozen += 1;
+            }
+            t += 1;
+        }
+        if (unfrozen == 0) {
+            break;
+        }
+        const share = free / (unfrozen as f32);
+        let hit = false;
+        let consumed: f32 = 0.0;
+        t = 0;
+        while (t < tracks.len) {
+            if (!tracks[t].frozen) {
+                const room = tracks[t].growth_limit - tracks[t].base_size;
+                if (room <= share + 0.0001) {
+                    tracks[t].base_size = tracks[t].growth_limit;
+                    tracks[t].frozen = true;
+                    consumed += f32Max(0.0, room);
+                    hit = true;
+                }
+            }
+            t += 1;
+        }
+        if (hit) {
+            free -= consumed;
+        } else {
+            t = 0;
+            while (t < tracks.len) {
+                if (!tracks[t].frozen) {
+                    tracks[t].base_size += share;
+                }
+                t += 1;
+            }
+            break;
+        }
+        iter += 1;
+    }
+}
+
+/// CSS Grid §11.7 find_size_of_fr: iterative solver that freezes flexible tracks whose base_size
+/// exceeds their proportional fr share, redistributing remaining space to other fr tracks.
 fn resolveFrTracks(tracks: *[]GridTrack, container_inner: f32?, gap: f32) {
     if (tracks.len == 0) {
         return;
     }
-    let total_fr: f32 = 0.0;
-    let used_non_fr: f32 = if (tracks.len > 1) gap * ((tracks.len - 1) as f32) else 0.0;
+    const ci = container_inner orelse return;
+    const total_gaps = countSpanGaps(tracks.*, 0, tracks.len, gap);
 
     let i: usize = 0;
+    let flex_count: usize = 0;
     while (i < tracks.len) {
-        if (tracks[i].func.isFlexible()) {
-            total_fr += tracks[i].func.frValue();
+        if (!tracks[i].is_collapsed && tracks[i].func.isFlexible()) {
+            tracks[i].frozen = false;
+            flex_count += 1;
         } else {
-            used_non_fr += tracks[i].base_size;
+            tracks[i].frozen = true;
         }
         i += 1;
     }
-
-    if (total_fr <= 0.0) {
+    if (flex_count == 0) {
         return;
     }
 
-    if (ci := container_inner) {
-        const free_space = f32Max(0.0, ci - used_non_fr);
-        const denom = f32Max(1.0, total_fr);
-        const fr_unit = free_space / denom;
+    let iter: usize = 0;
+    while (iter < flex_count + 2) {
+        let sum_fr: f32 = 0.0;
+        let used_fixed: f32 = total_gaps;
         i = 0;
         while (i < tracks.len) {
-            if (tracks[i].func.isFlexible()) {
-                const candidate = fr_unit * tracks[i].func.frValue();
-                if (candidate > tracks[i].base_size) {
-                    tracks[i].base_size = candidate;
+            if (!tracks[i].is_collapsed) {
+                if (!tracks[i].frozen) {
+                    sum_fr += tracks[i].func.frValue();
+                } else {
+                    used_fixed += tracks[i].base_size;
                 }
             }
             i += 1;
         }
+        if (sum_fr <= 0.0) {
+            break;
+        }
+
+        const free_space = f32Max(0.0, ci - used_fixed);
+        const denom = f32Max(1.0, sum_fr);
+        const fr_unit = free_space / denom;
+
+        // Check if any unfrozen flexible track has base_size > fr_unit * frValue()
+        let froze_any = false;
+        i = 0;
+        while (i < tracks.len) {
+            if (!tracks[i].is_collapsed && !tracks[i].frozen) {
+                const candidate = fr_unit * tracks[i].func.frValue();
+                if (candidate < tracks[i].base_size - 0.0001) {
+                    tracks[i].frozen = true;
+                    froze_any = true;
+                }
+            }
+            i += 1;
+        }
+
+        if (!froze_any) {
+            i = 0;
+            while (i < tracks.len) {
+                if (!tracks[i].is_collapsed && !tracks[i].frozen) {
+                    const candidate = fr_unit * tracks[i].func.frValue();
+                    if (candidate > tracks[i].base_size) {
+                        tracks[i].base_size = candidate;
+                    }
+                }
+                i += 1;
+            }
+            break;
+        }
+        iter += 1;
     }
 }
 
-fn computeTrackOffsets(tracks: *[]GridTrack, gap: f32): f32 {
-    let cursor: f32 = 0.0;
+fn computeTrackOffsetsWithAlignment(
+    tracks: *[]GridTrack,
+    gap: f32,
+    container_inner: f32?,
+    align_mode: AlignContent
+): f32 {
+    let active_count: usize = 0;
+    let sum_sizes: f32 = 0.0;
     let i: usize = 0;
     while (i < tracks.len) {
-        tracks[i].offset = cursor;
-        cursor += tracks[i].base_size;
-        if (i + 1 < tracks.len) {
-            cursor += gap;
+        if (!tracks[i].is_collapsed) {
+            active_count += 1;
+            sum_sizes += tracks[i].base_size;
         }
         i += 1;
     }
-    return cursor;
+    const base_gaps: f32 = if (active_count > 1) gap * ((active_count - 1) as f32) else 0.0;
+    const total_used = sum_sizes + base_gaps;
+
+    let start_offset: f32 = 0.0;
+    let extra_gap: f32 = 0.0;
+    if (ci := container_inner) {
+        const free = ci - total_used;
+        if (free > 0.0 && active_count > 0) {
+            switch (align_mode) {
+                .End, .FlexEnd => start_offset = free,
+                .Center => start_offset = free * 0.5,
+                .SpaceBetween => {
+                    if (active_count > 1) {
+                        extra_gap = free / ((active_count - 1) as f32);
+                    }
+                }
+                .SpaceAround => {
+                    const step = free / (active_count as f32);
+                    start_offset = step * 0.5;
+                    extra_gap = step;
+                }
+                .SpaceEvenly => {
+                    const step = free / ((active_count + 1) as f32);
+                    start_offset = step;
+                    extra_gap = step;
+                }
+                else => {}
+            }
+        }
+    }
+
+    let cursor: f32 = start_offset;
+    let seen_active: usize = 0;
+    i = 0;
+    while (i < tracks.len) {
+        tracks[i].offset = cursor;
+        if (!tracks[i].is_collapsed) {
+            cursor += tracks[i].base_size;
+            seen_active += 1;
+            if (seen_active < active_count) {
+                cursor += gap + extra_gap;
+            }
+        }
+        i += 1;
+    }
+    return total_used;
+}
+
+fn justifyToAlignContent(jc: JustifyContent?): AlignContent {
+    if (v := jc) {
+        switch (v) {
+            .Start => return .Start,
+            .End => return .End,
+            .FlexStart => return .FlexStart,
+            .FlexEnd => return .FlexEnd,
+            .Center => return .Center,
+            .Stretch => return .Stretch,
+            .SpaceBetween => return .SpaceBetween,
+            .SpaceEvenly => return .SpaceEvenly,
+            .SpaceAround => return .SpaceAround,
+        }
+    }
+    return .Start;
 }
 
 pub fn computeGridLayout(
@@ -261,48 +755,98 @@ pub fn computeGridLayout(
     const margin = resolveRectLpa(style.margin, input.parent_width);
     const pb_w = rectHorizontalSum(padding) + rectHorizontalSum(border);
     const pb_h = rectVerticalSum(padding) + rectVerticalSum(border);
+    const scrollbar = resolveScrollbarGutter(style);
+    const inset_w = pb_w + scrollbar.width;
+    const inset_h = pb_h + scrollbar.height;
 
-    const exp_s = resolveNodeExplicitSize(style, input.parent_width, input.parent_height, pb_w, pb_h);
-    const min_s = resolveNodeMinSize(style, input.parent_width, input.parent_height, pb_w, pb_h);
-    const max_s = resolveNodeMaxSize(style, input.parent_width, input.parent_height, pb_w, pb_h);
-
-    let known_w: f32? = input.known_width;
-    if (known_w == null) {
-        known_w = exp_s.width;
+    let exp_s = Size<f32?>{ width: null, height: null };
+    let min_s = Size<f32?>{ width: null, height: null };
+    let max_s = Size<f32?>{ width: null, height: null };
+    let aspect_ratio: f32? = null;
+    if (input.sizing_mode == .InherentSize) {
+        aspect_ratio = style.aspect_ratio;
+        exp_s = resolveNodeExplicitSize(style, input.parent_width, input.parent_height, pb_w, pb_h);
+        min_s = resolveNodeMinSize(style, input.parent_width, input.parent_height, pb_w, pb_h);
+        max_s = resolveNodeMaxSize(style, input.parent_width, input.parent_height, pb_w, pb_h);
     }
+
+    let known_w: f32? = input.known_width orelse exp_s.width;
+    let known_h: f32? = input.known_height orelse exp_s.height;
+    const ar_known = applyAspectRatioToSize(
+        Size<f32?>{ width: known_w, height: known_h },
+        aspect_ratio,
+        pb_w,
+        pb_h,
+        style.box_sizing
+    );
+    known_w = ar_known.width;
+    known_h = ar_known.height;
+
     if (kw := known_w) {
-        known_w = f32Max(pb_w, f32Clamp(kw, min_s.width, max_s.width));
-    }
-
-    let known_h: f32? = input.known_height;
-    if (known_h == null) {
-        known_h = exp_s.height;
+        known_w = f32Max(inset_w, f32Clamp(kw, min_s.width, max_s.width));
     }
     if (kh := known_h) {
-        known_h = f32Max(pb_h, f32Clamp(kh, min_s.height, max_s.height));
+        known_h = f32Max(inset_h, f32Clamp(kh, min_s.height, max_s.height));
     }
 
     let inner_w: f32? = null;
     if (kw := known_w) {
-        inner_w = f32Max(0.0, kw - pb_w);
+        inner_w = f32Max(0.0, kw - inset_w);
     }
     let inner_h: f32? = null;
     if (kh := known_h) {
-        inner_h = f32Max(0.0, kh - pb_h);
+        inner_h = f32Max(0.0, kh - inset_h);
+    }
+
+    // Available inner size for repeat(auto-fill/auto-fit) resolution
+    let avail_rep_w: f32? = inner_w;
+    if (avail_rep_w == null) {
+        if (mw := max_s.width) {
+            avail_rep_w = f32Max(0.0, mw - inset_w);
+        } else if (aw := input.avail_width.intoOption()) {
+            avail_rep_w = f32Max(0.0, aw - inset_w);
+        } else if (mnw := min_s.width) {
+            avail_rep_w = f32Max(0.0, mnw - inset_w);
+        }
+    }
+    let avail_rep_h: f32? = inner_h;
+    if (avail_rep_h == null) {
+        if (mh := max_s.height) {
+            avail_rep_h = f32Max(0.0, mh - inset_h);
+        } else if (ah := input.avail_height.intoOption()) {
+            avail_rep_h = f32Max(0.0, ah - inset_h);
+        } else if (mnh := min_s.height) {
+            avail_rep_h = f32Max(0.0, mnh - inset_h);
+        }
     }
 
     const col_gap = style.gap.width.resolveOrZero(inner_w);
     const row_gap = style.gap.height.resolveOrZero(inner_h);
 
+    // 0. Expand explicit column & row templates (including repeat(N), repeat(auto-fill), repeat(auto-fit))
+    const exp_col_tracks = expandTemplateTracks(store.allocator, style.grid_template_columns, inner_w, avail_rep_w, col_gap);
+    defer {
+        if (exp_col_tracks.tracks.len > 0) {
+            store.allocator.free(exp_col_tracks.tracks);
+        }
+    }
+    const exp_row_tracks = expandTemplateTracks(store.allocator, style.grid_template_rows, inner_h, avail_rep_h, row_gap);
+    defer {
+        if (exp_row_tracks.tracks.len > 0) {
+            store.allocator.free(exp_row_tracks.tracks);
+        }
+    }
+
+    const explicit_cols = exp_col_tracks.len;
+    const explicit_rows = exp_row_tracks.len;
+
     const child_count = store.nodes[node_id as usize].children_len;
 
-    // 1. Collect in-flow grid items and parse explicit placements
-    let items = store.allocator.alloc(GridItem, if (child_count > 0) child_count else 1) catch return LayoutOutput.fromSize(pb_w, pb_h);
+    // 1. Collect in-flow grid items and parse explicit placements (positive & negative lines)
+    let items = store.allocator.alloc(GridItem, if (child_count > 0) child_count else 1) catch return LayoutOutput.fromSize(inset_w, inset_h);
     defer store.allocator.free(items);
     let item_count: usize = 0;
 
-    const explicit_cols = style.grid_template_columns.len;
-    const explicit_rows = style.grid_template_rows.len;
     let num_cols: usize = if (explicit_cols > 0) explicit_cols else 1;
     let num_rows: usize = if (explicit_rows > 0) explicit_rows else 1;
 
@@ -352,7 +896,15 @@ pub fn computeGridLayout(
         if (cs := cs_opt) {
             item.col_start = cs;
             if (ce := ce_opt) {
-                item.col_end = if (ce > cs) ce else (cs + 1);
+                if (ce > cs) {
+                    item.col_end = ce;
+                } else if (ce < cs) {
+                    // Swap inverted line bounds per CSS Grid spec
+                    item.col_start = ce;
+                    item.col_end = cs;
+                } else {
+                    item.col_end = cs + 1;
+                }
             } else {
                 item.col_end = cs + item.col_span;
             }
@@ -380,7 +932,14 @@ pub fn computeGridLayout(
         if (rs := rs_opt) {
             item.row_start = rs;
             if (re := re_opt) {
-                item.row_end = if (re > rs) re else (rs + 1);
+                if (re > rs) {
+                    item.row_end = re;
+                } else if (re < rs) {
+                    item.row_start = re;
+                    item.row_end = rs;
+                } else {
+                    item.row_end = rs + 1;
+                }
             } else {
                 item.row_end = rs + item.row_span;
             }
@@ -408,32 +967,27 @@ pub fn computeGridLayout(
 
     // Estimate upper bound for implicit rows/cols during auto-placement
     const is_col_flow = style.grid_auto_flow.isColumn();
+    const is_dense = style.grid_auto_flow.isDense();
     let max_cols = num_cols;
     let max_rows = num_rows;
-    if (is_col_flow) {
+    {
         let sum_cspan: usize = 0;
-        let k: usize = 0;
-        while (k < item_count) {
-            sum_cspan += items[k].col_span;
-            k += 1;
-        }
-        if (num_cols + sum_cspan > max_cols) {
-            max_cols = num_cols + sum_cspan;
-        }
-    } else {
         let sum_rspan: usize = 0;
         let k: usize = 0;
         while (k < item_count) {
+            sum_cspan += items[k].col_span;
             sum_rspan += items[k].row_span;
             k += 1;
         }
-        if (num_rows + sum_rspan > max_rows) {
+        if (is_col_flow) {
+            max_cols = num_cols + sum_cspan;
+        } else {
             max_rows = num_rows + sum_rspan;
         }
     }
 
-    // 2. Occupancy-based Grid Placement
-    let occ = store.allocator.alloc(bool, max_cols * max_rows) catch return LayoutOutput.fromSize(pb_w, pb_h);
+    // 2. Occupancy-based Grid Placement (Pass 2a: definite both, Pass 2b: definite one, Pass 2c: sparse/dense auto)
+    let occ = store.allocator.alloc(bool, max_cols * max_rows) catch return LayoutOutput.fromSize(inset_w, inset_h);
     defer store.allocator.free(occ);
     let oi: usize = 0;
     while (oi < occ.len) {
@@ -450,7 +1004,7 @@ pub fn computeGridLayout(
         k += 1;
     }
 
-    // Pass 2b: Definite one axis
+    // Pass 2b: Definite one axis (locked on primary axis, search secondary axis)
     k = 0;
     while (k < item_count) {
         if (items[k].has_row && !items[k].has_col) {
@@ -487,13 +1041,13 @@ pub fn computeGridLayout(
         k += 1;
     }
 
-    // Pass 2c: Auto-placed items
+    // Pass 2c: Auto-placed items (sparse cursor vs dense hole-filling)
     let cur_c: usize = 0;
     let cur_r: usize = 0;
     k = 0;
     while (k < item_count) {
         if (!items[k].has_col && !items[k].has_row) {
-            if (style.grid_auto_flow.isDense()) {
+            if (is_dense) {
                 cur_c = 0;
                 cur_r = 0;
             }
@@ -561,170 +1115,244 @@ pub fn computeGridLayout(
         k += 1;
     }
 
-    // 3. Build column and row track lists
-    let col_tracks = store.allocator.alloc(GridTrack, num_cols) catch return LayoutOutput.fromSize(pb_w, pb_h);
+    // 3. Build final column and row track lists (explicit expanded + implicit auto tracks)
+    let col_tracks = store.allocator.alloc(GridTrack, num_cols) catch return LayoutOutput.fromSize(inset_w, inset_h);
     defer store.allocator.free(col_tracks);
-    let row_tracks = store.allocator.alloc(GridTrack, num_rows) catch return LayoutOutput.fromSize(pb_w, pb_h);
+    let row_tracks = store.allocator.alloc(GridTrack, num_rows) catch return LayoutOutput.fromSize(inset_w, inset_h);
     defer store.allocator.free(row_tracks);
 
     let ci_t: usize = 0;
     while (ci_t < num_cols) {
-        const tf = if (ci_t < explicit_cols) style.grid_template_columns[ci_t] else style.grid_auto_columns;
-        col_tracks[ci_t] = GridTrack{
-            func: tf,
-            base_size: resolveSingleTrackBase(tf, inner_w),
-            offset: 0.0,
-        };
+        if (ci_t < explicit_cols) {
+            col_tracks[ci_t] = exp_col_tracks.tracks[ci_t];
+        } else {
+            col_tracks[ci_t] = initGridTrack(style.grid_auto_columns, inner_w, false);
+        }
         ci_t += 1;
     }
 
     let ri_t: usize = 0;
     while (ri_t < num_rows) {
-        const tf = if (ri_t < explicit_rows) style.grid_template_rows[ri_t] else style.grid_auto_rows;
-        row_tracks[ri_t] = GridTrack{
-            func: tf,
-            base_size: resolveSingleTrackBase(tf, inner_h),
-            offset: 0.0,
-        };
+        if (ri_t < explicit_rows) {
+            row_tracks[ri_t] = exp_row_tracks.tracks[ri_t];
+        } else {
+            row_tracks[ri_t] = initGridTrack(style.grid_auto_rows, inner_h, false);
+        }
         ri_t += 1;
     }
 
-    // 4. Size intrinsic column tracks from item contributions
-    k = 0;
-    while (k < item_count) {
-        const c0 = items[k].col_start;
-        const c1 = items[k].col_end;
-        let has_intrinsic = false;
-        let t = c0;
-        while (t < c1) {
-            if (isIntrinsicTrack(col_tracks[t].func)) {
-                has_intrinsic = true;
+    // Collapse empty repeat(auto-fit) tracks (tracks with no items placed in them)
+    {
+        let col_used = store.allocator.alloc(bool, num_cols) catch return LayoutOutput.fromSize(inset_w, inset_h);
+        defer store.allocator.free(col_used);
+        let row_used = store.allocator.alloc(bool, num_rows) catch return LayoutOutput.fromSize(inset_w, inset_h);
+        defer store.allocator.free(row_used);
+        let t: usize = 0;
+        while (t < num_cols) {
+            col_used[t] = false;
+            t += 1;
+        }
+        t = 0;
+        while (t < num_rows) {
+            row_used[t] = false;
+            t += 1;
+        }
+        k = 0;
+        while (k < item_count) {
+            let c = items[k].col_start;
+            while (c < items[k].col_end && c < num_cols) {
+                col_used[c] = true;
+                c += 1;
+            }
+            let r = items[k].row_start;
+            while (r < items[k].row_end && r < num_rows) {
+                row_used[r] = true;
+                r += 1;
+            }
+            k += 1;
+        }
+        t = 0;
+        while (t < num_cols) {
+            if (col_tracks[t].is_auto_fit && !col_used[t]) {
+                col_tracks[t].is_collapsed = true;
+                col_tracks[t].base_size = 0.0;
+                col_tracks[t].growth_limit = 0.0;
             }
             t += 1;
         }
-        if (has_intrinsic) {
-            let need_w: f32 = 0.0;
-            if (ew := items[k].exp_w) {
-                need_w = f32Max(items[k].pb_w, f32Clamp(ew, items[k].min_w, items[k].max_w));
-            } else {
-                const minput = LayoutInput{
-                    run_mode: .ComputeSize,
-                    known_width: null,
-                    known_height: items[k].exp_h,
-                    parent_width: inner_w,
-                    parent_height: inner_h,
-                    avail_width: AvailableSpace.maxContent(),
-                    avail_height: AvailableSpace.maxContent(),
-                };
-                const mout = compute_child(store, items[k].node, minput);
-                need_w = f32Max(items[k].pb_w, f32Clamp(mout.size.width, items[k].min_w, items[k].max_w));
+        t = 0;
+        while (t < num_rows) {
+            if (row_tracks[t].is_auto_fit && !row_used[t]) {
+                row_tracks[t].is_collapsed = true;
+                row_tracks[t].base_size = 0.0;
+                row_tracks[t].growth_limit = 0.0;
             }
-            need_w += items[k].margin.left + items[k].margin.right;
+            t += 1;
+        }
+    }
 
-            let span_gaps: f32 = if (c1 - c0 > 1) col_gap * ((c1 - c0 - 1) as f32) else 0.0;
-            let cur_sum: f32 = span_gaps;
-            let intr_count: usize = 0;
-            t = c0;
-            while (t < c1) {
-                cur_sum += col_tracks[t].base_size;
-                if (isIntrinsicTrack(col_tracks[t].func)) {
-                    intr_count += 1;
-                }
-                t += 1;
-            }
-            if (need_w > cur_sum && intr_count > 0) {
-                const add_each = (need_w - cur_sum) / (intr_count as f32);
-                t = c0;
+    // 4. Size intrinsic column tracks in ascending span order (span = 1, 2, ..., max_col_span)
+    let max_col_span: usize = 1;
+    k = 0;
+    while (k < item_count) {
+        if (items[k].col_span > max_col_span) {
+            max_col_span = items[k].col_span;
+        }
+        k += 1;
+    }
+
+    let cur_span: usize = 1;
+    while (cur_span <= max_col_span) {
+        k = 0;
+        while (k < item_count) {
+            if (items[k].col_span == cur_span) {
+                const c0 = items[k].col_start;
+                const c1 = items[k].col_end;
+                let has_intrinsic = false;
+                let spans_flex = false;
+                let t = c0;
                 while (t < c1) {
-                    if (isIntrinsicTrack(col_tracks[t].func)) {
-                        col_tracks[t].base_size = clampTrackMax(col_tracks[t].func, col_tracks[t].base_size + add_each, inner_w);
+                    if (!col_tracks[t].is_collapsed) {
+                        if (isIntrinsicTrack(col_tracks[t].func)) {
+                            has_intrinsic = true;
+                        }
+                        if (col_tracks[t].func.isFlexible()) {
+                            spans_flex = true;
+                        }
                     }
                     t += 1;
                 }
+                if (has_intrinsic && (!spans_flex || cur_span == 1)) {
+                    let need_w: f32 = 0.0;
+                    if (ew := items[k].exp_w) {
+                        need_w = f32Max(items[k].pb_w, f32Clamp(ew, items[k].min_w, items[k].max_w));
+                    } else {
+                        const minput = LayoutInput{
+                            run_mode: .ComputeSize,
+                            known_width: null,
+                            known_height: items[k].exp_h,
+                            parent_width: inner_w,
+                            parent_height: inner_h,
+                            avail_width: AvailableSpace.maxContent(),
+                            avail_height: AvailableSpace.maxContent(),
+                        };
+                        const mout = compute_child(store, items[k].node, minput);
+                        need_w = f32Max(items[k].pb_w, f32Clamp(mout.size.width, items[k].min_w, items[k].max_w));
+                    }
+                    need_w += items[k].margin.left + items[k].margin.right;
+
+                    const span_gaps = countSpanGaps(col_tracks, c0, c1, col_gap);
+                    let cur_sum: f32 = span_gaps;
+                    t = c0;
+                    while (t < c1) {
+                        if (!col_tracks[t].is_collapsed) {
+                            cur_sum += col_tracks[t].base_size;
+                        }
+                        t += 1;
+                    }
+                    if (need_w > cur_sum) {
+                        distributeExtraSpace(*col_tracks, c0, c1, need_w - cur_sum, false);
+                    }
+                }
             }
+            k += 1;
         }
-        k += 1;
+        cur_span += 1;
     }
 
-    // Resolve flexible (fr) column tracks & compute column offsets
+    // Maximize finite-limit column tracks, solve flexible (fr) tracks, & compute aligned column offsets
+    maximizeTracks(*col_tracks, inner_w, col_gap);
     resolveFrTracks(*col_tracks, inner_w, col_gap);
-    const total_cols_w = computeTrackOffsets(*col_tracks, col_gap);
+    const total_cols_w = computeTrackOffsetsWithAlignment(*col_tracks, col_gap, inner_w, justifyToAlignContent(style.justify_content));
 
-    // 5. Size intrinsic row tracks using resolved column area widths
+    // 5. Size intrinsic row tracks in ascending span order using resolved column area widths
+    let max_row_span: usize = 1;
     k = 0;
     while (k < item_count) {
-        const r0 = items[k].row_start;
-        const r1 = items[k].row_end;
-        let has_intrinsic = false;
-        let t = r0;
-        while (t < r1) {
-            if (isIntrinsicTrack(row_tracks[t].func)) {
-                has_intrinsic = true;
-            }
-            t += 1;
-        }
-        if (has_intrinsic) {
-            const c0 = items[k].col_start;
-            const c1 = items[k].col_end;
-            const area_w = (col_tracks[c1 - 1].offset + col_tracks[c1 - 1].base_size) - col_tracks[c0].offset;
-            let known_child_w: f32? = items[k].exp_w;
-            if (known_child_w == null && items[k].justify_self == .Stretch) {
-                const stretched_w = f32Max(items[k].pb_w, area_w - items[k].margin.left - items[k].margin.right);
-                known_child_w = f32Max(items[k].pb_w, f32Clamp(stretched_w, items[k].min_w, items[k].max_w));
-            }
-
-            let need_h: f32 = 0.0;
-            if (eh := items[k].exp_h) {
-                need_h = f32Max(items[k].pb_h, f32Clamp(eh, items[k].min_h, items[k].max_h));
-            } else {
-                const minput = LayoutInput{
-                    run_mode: .ComputeSize,
-                    known_width: known_child_w,
-                    known_height: null,
-                    parent_width: area_w,
-                    parent_height: inner_h,
-                    avail_width: AvailableSpace.definite(area_w),
-                    avail_height: AvailableSpace.maxContent(),
-                };
-                const mout = compute_child(store, items[k].node, minput);
-                need_h = f32Max(items[k].pb_h, f32Clamp(mout.size.height, items[k].min_h, items[k].max_h));
-            }
-            need_h += items[k].margin.top + items[k].margin.bottom;
-
-            let span_gaps: f32 = if (r1 - r0 > 1) row_gap * ((r1 - r0 - 1) as f32) else 0.0;
-            let cur_sum: f32 = span_gaps;
-            let intr_count: usize = 0;
-            t = r0;
-            while (t < r1) {
-                cur_sum += row_tracks[t].base_size;
-                if (isIntrinsicTrack(row_tracks[t].func)) {
-                    intr_count += 1;
-                }
-                t += 1;
-            }
-            if (need_h > cur_sum && intr_count > 0) {
-                const add_each = (need_h - cur_sum) / (intr_count as f32);
-                t = r0;
-                while (t < r1) {
-                    if (isIntrinsicTrack(row_tracks[t].func)) {
-                        row_tracks[t].base_size = clampTrackMax(row_tracks[t].func, row_tracks[t].base_size + add_each, inner_h);
-                    }
-                    t += 1;
-                }
-            }
+        if (items[k].row_span > max_row_span) {
+            max_row_span = items[k].row_span;
         }
         k += 1;
     }
 
-    // Resolve flexible (fr) row tracks & compute row offsets
+    cur_span = 1;
+    while (cur_span <= max_row_span) {
+        k = 0;
+        while (k < item_count) {
+            if (items[k].row_span == cur_span) {
+                const r0 = items[k].row_start;
+                const r1 = items[k].row_end;
+                let has_intrinsic = false;
+                let spans_flex = false;
+                let t = r0;
+                while (t < r1) {
+                    if (!row_tracks[t].is_collapsed) {
+                        if (isIntrinsicTrack(row_tracks[t].func)) {
+                            has_intrinsic = true;
+                        }
+                        if (row_tracks[t].func.isFlexible()) {
+                            spans_flex = true;
+                        }
+                    }
+                    t += 1;
+                }
+                if (has_intrinsic && (!spans_flex || cur_span == 1)) {
+                    const c0 = items[k].col_start;
+                    const c1 = items[k].col_end;
+                    const area_w = (col_tracks[c1 - 1].offset + col_tracks[c1 - 1].base_size) - col_tracks[c0].offset;
+                    let known_child_w: f32? = items[k].exp_w;
+                    if (known_child_w == null && items[k].justify_self == .Stretch) {
+                        const stretched_w = f32Max(items[k].pb_w, area_w - items[k].margin.left - items[k].margin.right);
+                        known_child_w = f32Max(items[k].pb_w, f32Clamp(stretched_w, items[k].min_w, items[k].max_w));
+                    }
+
+                    let need_h: f32 = 0.0;
+                    if (eh := items[k].exp_h) {
+                        need_h = f32Max(items[k].pb_h, f32Clamp(eh, items[k].min_h, items[k].max_h));
+                    } else {
+                        const minput = LayoutInput{
+                            run_mode: .ComputeSize,
+                            known_width: known_child_w,
+                            known_height: null,
+                            parent_width: area_w,
+                            parent_height: inner_h,
+                            avail_width: AvailableSpace.definite(area_w),
+                            avail_height: AvailableSpace.maxContent(),
+                        };
+                        const mout = compute_child(store, items[k].node, minput);
+                        need_h = f32Max(items[k].pb_h, f32Clamp(mout.size.height, items[k].min_h, items[k].max_h));
+                    }
+                    need_h += items[k].margin.top + items[k].margin.bottom;
+
+                    const span_gaps = countSpanGaps(row_tracks, r0, r1, row_gap);
+                    let cur_sum: f32 = span_gaps;
+                    t = r0;
+                    while (t < r1) {
+                        if (!row_tracks[t].is_collapsed) {
+                            cur_sum += row_tracks[t].base_size;
+                        }
+                        t += 1;
+                    }
+                    if (need_h > cur_sum) {
+                        distributeExtraSpace(*row_tracks, r0, r1, need_h - cur_sum, false);
+                    }
+                }
+            }
+            k += 1;
+        }
+        cur_span += 1;
+    }
+
+    // Maximize finite-limit row tracks, solve flexible (fr) tracks, & compute aligned row offsets
+    maximizeTracks(*row_tracks, inner_h, row_gap);
     resolveFrTracks(*row_tracks, inner_h, row_gap);
-    const total_rows_h = computeTrackOffsets(*row_tracks, row_gap);
+    const total_rows_h = computeTrackOffsetsWithAlignment(*row_tracks, row_gap, inner_h, style.align_content orelse .Start);
 
     // 6. Final container size
-    let final_w = known_w orelse (pb_w + total_cols_w);
-    let final_h = known_h orelse (pb_h + total_rows_h);
-    final_w = f32Max(pb_w, f32Clamp(final_w, min_s.width, max_s.width));
-    final_h = f32Max(pb_h, f32Clamp(final_h, min_s.height, max_s.height));
+    let final_w = known_w orelse (inset_w + total_cols_w);
+    let final_h = known_h orelse (inset_h + total_rows_h);
+    final_w = f32Max(inset_w, f32Clamp(final_w, min_s.width, max_s.width));
+    final_h = f32Max(inset_h, f32Clamp(final_h, min_s.height, max_s.height));
 
     if (input.run_mode == .ComputeSize) {
         return LayoutOutput.fromSize(final_w, final_h);
@@ -733,6 +1361,7 @@ pub fn computeGridLayout(
     // 7. Layout and position each grid item inside its resolved grid area
     const origin_x = border.left + padding.left;
     const origin_y = border.top + padding.top;
+    let first_baseline_y: f32? = null;
 
     k = 0;
     while (k < item_count) {
@@ -790,15 +1419,19 @@ pub fn computeGridLayout(
         }
 
         store.setLocation(items[k].node, x, y);
+        if (first_baseline_y == null && r0 == 0) {
+            first_baseline_y = y + (cout.first_baseline_y orelse cout.size.height);
+        }
         k += 1;
     }
 
-    const content_w = f32Max(final_w, pb_w + total_cols_w);
-    const content_h = f32Max(final_h, pb_h + total_rows_h);
+    const content_w = f32Max(final_w, inset_w + total_cols_w);
+    const content_h = f32Max(final_h, inset_h + total_rows_h);
 
     let lay = Layout.zero();
     lay.size = Size<f32>{ width: final_w, height: final_h };
     lay.content_size = Size<f32>{ width: content_w, height: content_h };
+    lay.scrollbar_size = scrollbar;
     lay.padding = padding;
     lay.border = border;
     lay.margin = margin;
@@ -809,5 +1442,6 @@ pub fn computeGridLayout(
     return LayoutOutput{
         size: Size<f32>{ width: final_w, height: final_h },
         content_size: Size<f32>{ width: content_w, height: content_h },
+        first_baseline_y: first_baseline_y,
     };
 }

@@ -1,16 +1,50 @@
 // Source: Absorbed from /data/dev/capsurf/_ref/moli/moli-streams | Synced: 2026-12-03
 // ============================================================================
-// packages/web-streams/src/pipe.cp — pipeTo, pipeThrough, tee & TeeCoordinator
+// packages/web-streams/src/pipe.cp — pipeTo, pipeThrough, AbortSignal, tee & TeeCoordinator
 // ============================================================================
 
 const std = @import("std");
-import { StreamError, PipeOptions, ReadableState } from "./errors.cp";
-import { ReadableStream } from "./readable.cp";
-import { WritableStream } from "./writable.cp";
+import { StreamError, PipeOptions, ReadableState, AbortSignal } from "./errors.cp";
+import { ReadableStream, ReadableStreamDefaultReader } from "./readable.cp";
+import { WritableStream, WritableStreamDefaultWriter } from "./writable.cp";
 import { TransformStream } from "./transform.cp";
 
+fn pipeSignalAborted(options: PipeOptions): bool {
+    if (sig := options.signal) {
+        unsafe {
+            return sig.isAborted();
+        }
+    }
+    return false;
+}
+
+fn pipeSignalReason(options: PipeOptions): []const u8 {
+    if (sig := options.signal) {
+        unsafe {
+            return sig.abortReason();
+        }
+    }
+    return "AbortError";
+}
+
+/// WHATWG shutdownWithAction for pipeTo when aborted via AbortSignal:
+/// Performs destination abort first (unless prevent_abort) and source cancel (unless prevent_cancel).
+fn shutdownWithAbort(
+    reader: *ReadableStreamDefaultReader,
+    writer: *WritableStreamDefaultWriter,
+    options: PipeOptions,
+    reason: []const u8,
+) {
+    if (!options.prevent_abort) {
+        writer.abort(reason) catch {};
+    }
+    if (!options.prevent_cancel) {
+        reader.cancel(reason) catch {};
+    }
+}
+
 /// WHATWG ReadableStream.pipeTo(destination, options)
-/// Respects preventClose, preventAbort, preventCancel and backpressure propagation.
+/// Respects preventClose, preventAbort, preventCancel, AbortSignal and backpressure propagation.
 /// Returns total bytes pumped from `source` to `dest`.
 pub fn pipeTo(source: *ReadableStream, dest: *WritableStream, options: PipeOptions): usize ! StreamError {
     if (source.isLocked() || dest.isLocked()) {
@@ -22,6 +56,12 @@ pub fn pipeTo(source: *ReadableStream, dest: *WritableStream, options: PipeOptio
 
     let writer = dest.getWriter()?;
     defer writer.releaseLock();
+
+    // Pre-flight AbortSignal check: already-aborted signal immediately shuts down without reading
+    if (pipeSignalAborted(options)) {
+        shutdownWithAbort(*reader, *writer, options, pipeSignalReason(options));
+        return StreamError.Aborted;
+    }
 
     // Terminal check priority per WHATWG / moli-streams: source errored wins over dest errored
     if (source.isErrored()) {
@@ -38,11 +78,13 @@ pub fn pipeTo(source: *ReadableStream, dest: *WritableStream, options: PipeOptio
     }
     if (source.isClosed()) {
         if (!options.prevent_close) {
-            writer.close() catch {};
+            writer.close() catch {
+                return StreamError.SinkFailed;
+            };
         }
         return 0;
     }
-    if (dest.isClosed()) {
+    if (dest.isClosed() || dest.close_requested) {
         if (!options.prevent_cancel) {
             reader.cancel("destination closed") catch {};
         }
@@ -52,6 +94,11 @@ pub fn pipeTo(source: *ReadableStream, dest: *WritableStream, options: PipeOptio
     let total_bytes: usize = 0;
 
     while (true) {
+        if (pipeSignalAborted(options)) {
+            shutdownWithAbort(*reader, *writer, options, pipeSignalReason(options));
+            return StreamError.Aborted;
+        }
+
         // Backpressure check: if destination is not ready and buffered, drain it before pulling more
         if (!writer.ready()) {
             if (dest.isErrored()) {
@@ -60,7 +107,7 @@ pub fn pipeTo(source: *ReadableStream, dest: *WritableStream, options: PipeOptio
                 }
                 return StreamError.Errored;
             }
-            if (dest.isClosed()) {
+            if (dest.isClosed() || dest.close_requested) {
                 if (!options.prevent_cancel) {
                     reader.cancel("destination closed") catch {};
                 }
@@ -68,6 +115,10 @@ pub fn pipeTo(source: *ReadableStream, dest: *WritableStream, options: PipeOptio
             }
             if (dest.queueLen() > 0 && dest.auto_drain) {
                 * = dest.drain() catch {
+                    if (pipeSignalAborted(options)) {
+                        shutdownWithAbort(*reader, *writer, options, pipeSignalReason(options));
+                        return StreamError.Aborted;
+                    }
                     if (!options.prevent_cancel) {
                         reader.cancel(dest.errorReason()) catch {};
                     }
@@ -82,11 +133,24 @@ pub fn pipeTo(source: *ReadableStream, dest: *WritableStream, options: PipeOptio
         }
 
         const res = reader.read() catch {
+            if (pipeSignalAborted(options)) {
+                shutdownWithAbort(*reader, *writer, options, pipeSignalReason(options));
+                return StreamError.Aborted;
+            }
             if (!options.prevent_abort) {
                 writer.abort(source.errorReason()) catch {};
             }
             return StreamError.Errored;
         };
+
+        // Check if abort was triggered during source.pull()
+        if (pipeSignalAborted(options)) {
+            if (chunk := res.value) {
+                source.freeChunk(chunk);
+            }
+            shutdownWithAbort(*reader, *writer, options, pipeSignalReason(options));
+            return StreamError.Aborted;
+        }
 
         if (res.done) {
             if (!options.prevent_close) {
@@ -100,12 +164,22 @@ pub fn pipeTo(source: *ReadableStream, dest: *WritableStream, options: PipeOptio
         if (chunk := res.value) {
             defer source.freeChunk(chunk);
             writer.write(chunk) catch {
+                if (pipeSignalAborted(options)) {
+                    shutdownWithAbort(*reader, *writer, options, pipeSignalReason(options));
+                    return StreamError.Aborted;
+                }
                 if (!options.prevent_cancel) {
                     reader.cancel(dest.errorReason()) catch {};
                 }
                 return StreamError.SinkFailed;
             };
             total_bytes += chunk.len;
+
+            // Check if abort was triggered during sink.write()
+            if (pipeSignalAborted(options)) {
+                shutdownWithAbort(*reader, *writer, options, pipeSignalReason(options));
+                return StreamError.Aborted;
+            }
         }
     }
 
@@ -123,6 +197,17 @@ pub fn pipeThrough(source: *ReadableStream, transform: *TransformStream, options
     let reader = source.getReader()?;
     defer reader.releaseLock();
 
+    if (pipeSignalAborted(options)) {
+        const reason = pipeSignalReason(options);
+        if (!options.prevent_abort) {
+            transform.abort(reason);
+        }
+        if (!options.prevent_cancel) {
+            reader.cancel(reason) catch {};
+        }
+        return StreamError.Aborted;
+    }
+
     if (source.isErrored()) {
         if (!options.prevent_abort) {
             transform.abort(source.errorReason());
@@ -139,12 +224,37 @@ pub fn pipeThrough(source: *ReadableStream, transform: *TransformStream, options
     let total_input_bytes: usize = 0;
 
     while (true) {
+        if (pipeSignalAborted(options)) {
+            const reason = pipeSignalReason(options);
+            if (!options.prevent_abort) {
+                transform.abort(reason);
+            }
+            if (!options.prevent_cancel) {
+                reader.cancel(reason) catch {};
+            }
+            return StreamError.Aborted;
+        }
+
         const res = reader.read() catch {
             if (!options.prevent_abort) {
                 transform.abort(source.errorReason());
             }
             return StreamError.Errored;
         };
+
+        if (pipeSignalAborted(options)) {
+            if (chunk := res.value) {
+                source.freeChunk(chunk);
+            }
+            const reason = pipeSignalReason(options);
+            if (!options.prevent_abort) {
+                transform.abort(reason);
+            }
+            if (!options.prevent_cancel) {
+                reader.cancel(reason) catch {};
+            }
+            return StreamError.Aborted;
+        }
 
         if (res.done) {
             if (!options.prevent_close) {
@@ -184,6 +294,15 @@ pub struct TeePair {
 /// Splits `source` into two independent ReadableStream branches that each receive an identical clone
 /// of every chunk and can be consumed, backpressured, or canceled independently without blocking each other.
 pub fn tee(source: *ReadableStream, allocator: std.mem.Allocator): TeePair ! StreamError {
+    return teeWithOptions(source, allocator, false);
+}
+
+/// WHATWG ReadableStreamDefaultTee with explicit `clone_for_branch2` option.
+pub fn teeWithOptions(
+    source: *ReadableStream,
+    allocator: std.mem.Allocator,
+    clone_for_branch2: bool,
+): TeePair ! StreamError {
     if (source.isLocked()) {
         return StreamError.Locked;
     }
@@ -222,40 +341,80 @@ pub fn tee(source: *ReadableStream, allocator: std.mem.Allocator): TeePair ! Str
                 b2.deinit();
                 return StreamError.OutOfMemory;
             };
-            b2.enqueue(chunk) catch {
-                b1.deinit();
-                b2.deinit();
-                return StreamError.OutOfMemory;
-            };
+            if (clone_for_branch2) {
+                const cloned = allocator.dupe(u8, chunk) catch {
+                    b1.deinit();
+                    b2.deinit();
+                    return StreamError.OutOfMemory;
+                };
+                defer allocator.free(cloned);
+                b2.enqueue(cloned) catch {
+                    b1.deinit();
+                    b2.deinit();
+                    return StreamError.OutOfMemory;
+                };
+            } else {
+                b2.enqueue(chunk) catch {
+                    b1.deinit();
+                    b2.deinit();
+                    return StreamError.OutOfMemory;
+                };
+            }
         }
     }
 
     return TeePair{ branch1: b1, branch2: b2 };
 }
 
-/// Incremental Tee coordinator matching moli-streams `tee.rs` state machine:
-/// pulls chunks on demand from `source` into two independent branches; canceling one branch
-/// never blocks the other, and canceling both cancels the upstream source.
+/// Incremental Tee coordinator matching WHATWG ReadableStreamDefaultTee / moli-streams `tee.rs`:
+/// - Coordinates backpressure across both branches (`shouldPull` / `pullIfNeeded`)
+/// - Supports `clone_for_branch2` explicit deep cloning
+/// - Single-branch cancel never blocks the surviving branch
+/// - Canceling both branches aggregates `[reason1, reason2]` and cancels the upstream source once
 pub struct TeeCoordinator {
+    allocator: std.mem.Allocator = undefined,
     source: *ReadableStream! = undefined,
     branch1: ReadableStream = undefined,
     branch2: ReadableStream = undefined,
+    clone_for_branch2: bool = false,
+    branch2_clone_count: usize = 0,
+    reading: bool = false,
+    read_again: bool = false,
     canceled1: bool = false,
     canceled2: bool = false,
+    reason1: ([]u8)? = null,
+    reason2: ([]u8)? = null,
+    aggregated_cancel_reason: ([]u8)? = null,
     source_canceled: bool = false,
 
     static fn init(source: *ReadableStream, allocator: std.mem.Allocator): TeeCoordinator ! StreamError {
+        return TeeCoordinator.initWithOptions(source, allocator, false);
+    }
+
+    static fn initWithOptions(
+        source: *ReadableStream,
+        allocator: std.mem.Allocator,
+        clone_for_branch2: bool,
+    ): TeeCoordinator ! StreamError {
         if (source.isLocked()) {
             return StreamError.Locked;
         }
         source.locked = true;
         unsafe {
             return TeeCoordinator{
+                allocator: allocator,
                 source: source as *ReadableStream!,
                 branch1: ReadableStream.init(allocator, source.strategy),
                 branch2: ReadableStream.init(allocator, source.strategy),
+                clone_for_branch2: clone_for_branch2,
+                branch2_clone_count: 0,
+                reading: false,
+                read_again: false,
                 canceled1: false,
                 canceled2: false,
+                reason1: null,
+                reason2: null,
+                aggregated_cancel_reason: null,
                 source_canceled: false,
             };
         }
@@ -264,14 +423,76 @@ pub struct TeeCoordinator {
     fn deinit(*_) {
         _.branch1.deinit();
         _.branch2.deinit();
+        if (r1 := _.reason1) {
+            _.allocator.free(r1);
+            _.reason1 = null;
+        }
+        if (r2 := _.reason2) {
+            _.allocator.free(r2);
+            _.reason2 = null;
+        }
+        if (agg := _.aggregated_cancel_reason) {
+            _.allocator.free(agg);
+            _.aggregated_cancel_reason = null;
+        }
         unsafe {
             _.source.locked = false;
         }
     }
 
+    fn isSourceCanceled(): bool {
+        return _.source_canceled;
+    }
+
+    fn cancelReason1(): []const u8 {
+        if (r := _.reason1) return r;
+        return "";
+    }
+
+    fn cancelReason2(): []const u8 {
+        if (r := _.reason2) return r;
+        return "";
+    }
+
+    fn aggregatedCancelReason(): []const u8 {
+        if (r := _.aggregated_cancel_reason) return r;
+        return "";
+    }
+
+    /// Returns true if at least one active (non-canceled, readable) branch has desiredSize > 0.
+    fn shouldPull(): bool {
+        if (_.canceled1 && _.canceled2) return false;
+        let b1_wants = false;
+        if (!_.canceled1 && _.branch1.isReadable() && !_.branch1.close_requested) {
+            if (ds1 := _.branch1.desiredSize()) {
+                if (ds1 > 0.0) b1_wants = true;
+            }
+        }
+        let b2_wants = false;
+        if (!_.canceled2 && _.branch2.isReadable() && !_.branch2.close_requested) {
+            if (ds2 := _.branch2.desiredSize()) {
+                if (ds2 > 0.0) b2_wants = true;
+            }
+        }
+        return b1_wants || b2_wants;
+    }
+
+    /// Pulls from upstream only when at least one active branch has capacity (backpressure-aware).
+    fn pullIfNeeded(*_): bool ! StreamError {
+        if (!_.shouldPull()) return false;
+        return _.pullOne();
+    }
+
     /// Pulls one chunk from upstream source and fans it out to all non-canceled branches.
     /// Returns `true` if a chunk was pulled, `false` if upstream reached EOF.
     fn pullOne(*_): bool ! StreamError {
+        if (_.reading) {
+            _.read_again = true;
+            return false;
+        }
+        _.reading = true;
+        defer _.reading = false;
+
         unsafe {
             const res = _.source.readInternal() catch {
                 const reason = _.source.errorReason();
@@ -294,7 +515,14 @@ pub struct TeeCoordinator {
                     _.branch1.enqueue(chunk)?;
                 }
                 if (!_.canceled2 && _.branch2.isReadable() && !_.branch2.close_requested) {
-                    _.branch2.enqueue(chunk)?;
+                    if (_.clone_for_branch2) {
+                        const cloned = _.allocator.dupe(u8, chunk) catch return StreamError.OutOfMemory;
+                        defer _.allocator.free(cloned);
+                        _.branch2.enqueue(cloned)?;
+                        _.branch2_clone_count += 1;
+                    } else {
+                        _.branch2.enqueue(chunk)?;
+                    }
                 }
                 return true;
             }
@@ -302,27 +530,60 @@ pub struct TeeCoordinator {
         }
     }
 
+    fn finalizeCompositeCancel(*_) {
+        if (!_.canceled1 || !_.canceled2 || _.source_canceled) return;
+        _.source_canceled = true;
+
+        const r1 = _.cancelReason1();
+        const r2 = _.cancelReason2();
+        // Format composite reason as "[reason1, reason2]" matching WHATWG CreateArrayFromList(«reason1, reason2»)
+        const total_len = 1 + r1.len + 2 + r2.len + 1;
+        const buf = _.allocator.alloc(u8, total_len) catch null;
+        if (buf != null) {
+            let composite = buf.?;
+            let pos: usize = 0;
+            composite[pos] = '[';
+            pos += 1;
+            if (r1.len > 0) {
+                @memcpy(composite[pos..pos + r1.len], r1);
+                pos += r1.len;
+            }
+            composite[pos] = ',';
+            composite[pos + 1] = ' ';
+            pos += 2;
+            if (r2.len > 0) {
+                @memcpy(composite[pos..pos + r2.len], r2);
+                pos += r2.len;
+            }
+            composite[pos] = ']';
+            _.aggregated_cancel_reason = composite;
+            unsafe {
+                _.source.cancelInternal(composite) catch {};
+            }
+        } else {
+            unsafe {
+                _.source.cancelInternal(r1) catch {};
+            }
+        }
+    }
+
     fn cancelBranch1(*_, reason: []const u8) {
         if (_.canceled1) return;
         _.canceled1 = true;
-        _.branch1.cancelInternal(reason);
-        if (_.canceled1 && _.canceled2 && !_.source_canceled) {
-            _.source_canceled = true;
-            unsafe {
-                _.source.cancelInternal(reason);
-            }
+        if (reason.len > 0) {
+            _.reason1 = _.allocator.dupe(u8, reason) catch null;
         }
+        _.branch1.cancelInternal(reason) catch {};
+        _.finalizeCompositeCancel();
     }
 
     fn cancelBranch2(*_, reason: []const u8) {
         if (_.canceled2) return;
         _.canceled2 = true;
-        _.branch2.cancelInternal(reason);
-        if (_.canceled1 && _.canceled2 && !_.source_canceled) {
-            _.source_canceled = true;
-            unsafe {
-                _.source.cancelInternal(reason);
-            }
+        if (reason.len > 0) {
+            _.reason2 = _.allocator.dupe(u8, reason) catch null;
         }
+        _.branch2.cancelInternal(reason) catch {};
+        _.finalizeCompositeCancel();
     }
 }

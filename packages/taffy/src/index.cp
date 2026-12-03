@@ -3,6 +3,7 @@
 
 export * from "./geometry.cp";
 export * from "./style.cp";
+export * from "./cache.cp";
 export * from "./store.cp";
 export * from "./block.cp";
 export * from "./flexbox.cp";

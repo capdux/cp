@@ -1,5 +1,6 @@
-// Source: Absorbed from /data/dev/capsurf/vendor/taffy | Synced: 2026-12-03
-// Pure CP CSS Flexbox layout algorithm (row/column/reverse, wrap, grow/shrink, justify, align, gap).
+// Source: Absorbed from /data/dev/capsurf/vendor/taffy/src/compute/flexbox.rs | Synced: 2026-12-03
+// Pure CP CSS Flexbox layout algorithm: aspect_ratio, box_sizing, two-phase intrinsic sizing,
+// CSS §9.7 iterative grow/shrink freezing, multi-line wrap/wrap-reverse + all 7 align_content modes, and baseline alignment.
 
 import {
     Point,
@@ -15,6 +16,7 @@ import {
 } from "./geometry.cp";
 import {
     Display,
+    BoxSizing,
     Position,
     FlexDirection,
     FlexWrap,
@@ -30,10 +32,13 @@ import {
 import {
     NodeId,
     RunMode,
+    SizingMode,
     LayoutInput,
     LayoutOutput,
     TaffyStore,
     ComputeChildFn,
+    resolveScrollbarGutter,
+    applyAspectRatioToSize,
     resolveDimBorderBox,
     resolveNodeExplicitSize,
     resolveNodeMinSize,
@@ -48,14 +53,21 @@ struct FlexItem {
     margin_main_end: f32 = 0.0;
     margin_cross_start: f32 = 0.0;
     margin_cross_end: f32 = 0.0;
+    margin_main_start_auto: bool = false;
+    margin_main_end_auto: bool = false;
+    margin_cross_start_auto: bool = false;
+    margin_cross_end_auto: bool = false;
     pb_main: f32 = 0.0;
     pb_cross: f32 = 0.0;
+    box_sizing: BoxSizing = .BorderBox;
+    aspect_ratio: f32? = null;
     flex_grow: f32 = 0.0;
     flex_shrink: f32 = 1.0;
     flex_base_size: f32 = 0.0;
     hypothetical_main_size: f32 = 0.0;
     target_main_size: f32 = 0.0;
     target_cross_size: f32 = 0.0;
+    baseline: f32 = 0.0;
     min_main: f32? = null;
     max_main: f32? = null;
     min_cross: f32? = null;
@@ -63,6 +75,7 @@ struct FlexItem {
     explicit_cross: f32? = null;
     align_self: AlignItems = .Stretch;
     frozen: bool = false;
+    violation: f32 = 0.0;
 }
 
 struct FlexLine {
@@ -70,6 +83,39 @@ struct FlexLine {
     end_idx: usize = 0;
     cross_size: f32 = 0.0;
     cross_offset: f32 = 0.0;
+    max_baseline: f32 = 0.0;
+}
+
+fn deriveCrossFromMainRatio(
+    main_val: f32,
+    is_row: bool,
+    aspect_ratio: f32,
+    pb_main: f32,
+    pb_cross: f32,
+    box_sizing: BoxSizing
+): f32 {
+    if (box_sizing == .ContentBox) {
+        const content_main = f32Max(0.0, main_val - pb_main);
+        const content_cross = if (is_row) (content_main / aspect_ratio) else (content_main * aspect_ratio);
+        return content_cross + pb_cross;
+    }
+    return if (is_row) (main_val / aspect_ratio) else (main_val * aspect_ratio);
+}
+
+fn deriveMainFromCrossRatio(
+    cross_val: f32,
+    is_row: bool,
+    aspect_ratio: f32,
+    pb_main: f32,
+    pb_cross: f32,
+    box_sizing: BoxSizing
+): f32 {
+    if (box_sizing == .ContentBox) {
+        const content_cross = f32Max(0.0, cross_val - pb_cross);
+        const content_main = if (is_row) (content_cross * aspect_ratio) else (content_cross / aspect_ratio);
+        return content_main + pb_main;
+    }
+    return if (is_row) (cross_val * aspect_ratio) else (cross_val / aspect_ratio);
 }
 
 pub fn computeFlexboxLayout(
@@ -89,50 +135,63 @@ pub fn computeFlexboxLayout(
     const margin = resolveRectLpa(style.margin, input.parent_width);
     const pb_w = rectHorizontalSum(padding) + rectHorizontalSum(border);
     const pb_h = rectVerticalSum(padding) + rectVerticalSum(border);
-    const pb_main = if (is_row) pb_w else pb_h;
-    const pb_cross = if (is_row) pb_h else pb_w;
+    const scrollbar = resolveScrollbarGutter(style);
+    const inset_w = pb_w + scrollbar.width;
+    const inset_h = pb_h + scrollbar.height;
+    const inset_main = if (is_row) inset_w else inset_h;
+    const inset_cross = if (is_row) inset_h else inset_w;
 
-    const exp_s = resolveNodeExplicitSize(style, input.parent_width, input.parent_height, pb_w, pb_h);
-    const min_s = resolveNodeMinSize(style, input.parent_width, input.parent_height, pb_w, pb_h);
-    const max_s = resolveNodeMaxSize(style, input.parent_width, input.parent_height, pb_w, pb_h);
-
-    let known_w: f32? = input.known_width;
-    if (known_w == null) {
-        known_w = exp_s.width;
+    let exp_s = Size<f32?>{ width: null, height: null };
+    let min_s = Size<f32?>{ width: null, height: null };
+    let max_s = Size<f32?>{ width: null, height: null };
+    let aspect_ratio: f32? = null;
+    if (input.sizing_mode == .InherentSize) {
+        aspect_ratio = style.aspect_ratio;
+        exp_s = resolveNodeExplicitSize(style, input.parent_width, input.parent_height, pb_w, pb_h);
+        min_s = resolveNodeMinSize(style, input.parent_width, input.parent_height, pb_w, pb_h);
+        max_s = resolveNodeMaxSize(style, input.parent_width, input.parent_height, pb_w, pb_h);
     }
+
+    let known_w: f32? = input.known_width orelse exp_s.width;
+    let known_h: f32? = input.known_height orelse exp_s.height;
+    const ar_known = applyAspectRatioToSize(
+        Size<f32?>{ width: known_w, height: known_h },
+        aspect_ratio,
+        pb_w,
+        pb_h,
+        style.box_sizing
+    );
+    known_w = ar_known.width;
+    known_h = ar_known.height;
+
     if (kw := known_w) {
-        known_w = f32Max(pb_w, f32Clamp(kw, min_s.width, max_s.width));
-    }
-
-    let known_h: f32? = input.known_height;
-    if (known_h == null) {
-        known_h = exp_s.height;
+        known_w = f32Max(inset_w, f32Clamp(kw, min_s.width, max_s.width));
     }
     if (kh := known_h) {
-        known_h = f32Max(pb_h, f32Clamp(kh, min_s.height, max_s.height));
+        known_h = f32Max(inset_h, f32Clamp(kh, min_s.height, max_s.height));
     }
 
     let inner_w: f32? = null;
     if (kw := known_w) {
-        inner_w = f32Max(0.0, kw - pb_w);
+        inner_w = f32Max(0.0, kw - inset_w);
     }
     let inner_h: f32? = null;
     if (kh := known_h) {
-        inner_h = f32Max(0.0, kh - pb_h);
+        inner_h = f32Max(0.0, kh - inset_h);
     }
 
     let avail_inner_w: f32? = inner_w;
     if (avail_inner_w == null) {
         if (aw := input.avail_width.intoOption()) {
-            const cw = f32Max(pb_w, f32Clamp(aw, min_s.width, max_s.width));
-            avail_inner_w = f32Max(0.0, cw - pb_w);
+            const cw = f32Max(inset_w, f32Clamp(aw, min_s.width, max_s.width));
+            avail_inner_w = f32Max(0.0, cw - inset_w);
         }
     }
     let avail_inner_h: f32? = inner_h;
     if (avail_inner_h == null) {
         if (ah := input.avail_height.intoOption()) {
-            const ch = f32Max(pb_h, f32Clamp(ah, min_s.height, max_s.height));
-            avail_inner_h = f32Max(0.0, ch - pb_h);
+            const ch = f32Max(inset_h, f32Clamp(ah, min_s.height, max_s.height));
+            avail_inner_h = f32Max(0.0, ch - inset_h);
         }
     }
 
@@ -147,12 +206,13 @@ pub fn computeFlexboxLayout(
 
     const child_count = store.nodes[node_id as usize].children_len;
     if (child_count == 0) {
-        const fw = known_w orelse f32Max(pb_w, f32Clamp(pb_w, min_s.width, max_s.width));
-        const fh = known_h orelse f32Max(pb_h, f32Clamp(pb_h, min_s.height, max_s.height));
+        const fw = known_w orelse f32Max(inset_w, f32Clamp(inset_w, min_s.width, max_s.width));
+        const fh = known_h orelse f32Max(inset_h, f32Clamp(inset_h, min_s.height, max_s.height));
         if (input.run_mode == .PerformLayout) {
             let lay = Layout.zero();
             lay.size = Size<f32>{ width: fw, height: fh };
             lay.content_size = Size<f32>{ width: fw, height: fh };
+            lay.scrollbar_size = scrollbar;
             lay.padding = padding;
             lay.border = border;
             lay.margin = margin;
@@ -161,8 +221,8 @@ pub fn computeFlexboxLayout(
         return LayoutOutput.fromSize(fw, fh);
     }
 
-    // 1. Collect in-flow flex items and compute hypothetical main sizes
-    let items = store.allocator.alloc(FlexItem, child_count) catch return LayoutOutput.fromSize(pb_w, pb_h);
+    // 1. Collect in-flow flex items and compute flex base & hypothetical main sizes
+    let items = store.allocator.alloc(FlexItem, child_count) catch return LayoutOutput.fromSize(inset_w, inset_h);
     defer store.allocator.free(items);
     let item_count: usize = 0;
 
@@ -194,6 +254,8 @@ pub fn computeFlexboxLayout(
 
         let item = FlexItem{};
         item.node = cid;
+        item.box_sizing = cstyle.box_sizing;
+        item.aspect_ratio = cstyle.aspect_ratio;
         item.flex_grow = f32Max(0.0, cstyle.flex_grow);
         item.flex_shrink = f32Max(0.0, cstyle.flex_shrink);
         item.align_self = resolveAlignSelf(cstyle.align_self, style.align_items, .Stretch);
@@ -203,6 +265,10 @@ pub fn computeFlexboxLayout(
             item.margin_main_end = cmargin.right;
             item.margin_cross_start = cmargin.top;
             item.margin_cross_end = cmargin.bottom;
+            item.margin_main_start_auto = cstyle.margin.left.isAuto();
+            item.margin_main_end_auto = cstyle.margin.right.isAuto();
+            item.margin_cross_start_auto = cstyle.margin.top.isAuto();
+            item.margin_cross_end_auto = cstyle.margin.bottom.isAuto();
             item.pb_main = cpb_w;
             item.pb_cross = cpb_h;
             item.min_main = cmin.width;
@@ -215,6 +281,10 @@ pub fn computeFlexboxLayout(
             item.margin_main_end = cmargin.bottom;
             item.margin_cross_start = cmargin.left;
             item.margin_cross_end = cmargin.right;
+            item.margin_main_start_auto = cstyle.margin.top.isAuto();
+            item.margin_main_end_auto = cstyle.margin.bottom.isAuto();
+            item.margin_cross_start_auto = cstyle.margin.left.isAuto();
+            item.margin_cross_end_auto = cstyle.margin.right.isAuto();
             item.pb_main = cpb_h;
             item.pb_cross = cpb_w;
             item.min_main = cmin.height;
@@ -224,33 +294,44 @@ pub fn computeFlexboxLayout(
             item.explicit_cross = cexp.width;
         }
 
-        // Determine flex base size: flex_basis -> main-axis size -> intrinsic measurement
+        // Determine flex base size: flex_basis -> main-axis size -> aspect_ratio from definite cross -> intrinsic measurement
         let base_opt = resolveDimBorderBox(cstyle.flex_basis, inner_main, item.pb_main, cstyle.box_sizing);
         if (base_opt == null) {
             base_opt = if (is_row) cexp.width else cexp.height;
         }
+        if (base_opt == null) {
+            if (ar := item.aspect_ratio) {
+                if (ar > 0.0) {
+                    if (ec := item.explicit_cross) {
+                        base_opt = deriveMainFromCrossRatio(ec, is_row, ar, item.pb_main, item.pb_cross, item.box_sizing);
+                    }
+                }
+            }
+        }
+
         if (bv := base_opt) {
             item.flex_base_size = f32Max(item.pb_main, bv);
         } else {
-            let m_aw = AvailableSpace.maxContent();
+            let m_aw = input.avail_width;
             if (aw := avail_inner_w) {
                 m_aw = AvailableSpace.definite(aw);
             }
-            let m_ah = AvailableSpace.maxContent();
+            let m_ah = input.avail_height;
             if (ah := avail_inner_h) {
                 m_ah = AvailableSpace.definite(ah);
             }
             const minput = LayoutInput{
                 run_mode: .ComputeSize,
-                known_width: if (is_row) null else cexp.width,
-                known_height: if (is_row) cexp.height else null,
+                sizing_mode: .ContentSize,
+                known_width: if (is_row) null else item.explicit_cross,
+                known_height: if (is_row) item.explicit_cross else null,
                 parent_width: inner_w,
                 parent_height: inner_h,
                 avail_width: m_aw,
                 avail_height: m_ah,
             };
             const mout = compute_child(store, cid, minput);
-            item.flex_base_size = if (is_row) mout.size.width else mout.size.height;
+            item.flex_base_size = f32Max(item.pb_main, if (is_row) mout.size.width else mout.size.height);
         }
 
         item.hypothetical_main_size = f32Max(item.pb_main, f32Clamp(item.flex_base_size, item.min_main, item.max_main));
@@ -261,12 +342,13 @@ pub fn computeFlexboxLayout(
     }
 
     if (item_count == 0) {
-        const fw = known_w orelse f32Max(pb_w, f32Clamp(pb_w, min_s.width, max_s.width));
-        const fh = known_h orelse f32Max(pb_h, f32Clamp(pb_h, min_s.height, max_s.height));
+        const fw = known_w orelse f32Max(inset_w, f32Clamp(inset_w, min_s.width, max_s.width));
+        const fh = known_h orelse f32Max(inset_h, f32Clamp(inset_h, min_s.height, max_s.height));
         if (input.run_mode == .PerformLayout) {
             let lay = Layout.zero();
             lay.size = Size<f32>{ width: fw, height: fh };
             lay.content_size = Size<f32>{ width: fw, height: fh };
+            lay.scrollbar_size = scrollbar;
             lay.padding = padding;
             lay.border = border;
             lay.margin = margin;
@@ -277,12 +359,12 @@ pub fn computeFlexboxLayout(
     }
 
     // 2. Collect flex items into flex lines
-    let lines = store.allocator.alloc(FlexLine, item_count) catch return LayoutOutput.fromSize(pb_w, pb_h);
+    let lines = store.allocator.alloc(FlexLine, item_count) catch return LayoutOutput.fromSize(inset_w, inset_h);
     defer store.allocator.free(lines);
     let line_count: usize = 0;
 
     if (!is_wrap || avail_main == null) {
-        lines[0] = FlexLine{ start_idx: 0, end_idx: item_count, cross_size: 0.0, cross_offset: 0.0 };
+        lines[0] = FlexLine{ start_idx: 0, end_idx: item_count, cross_size: 0.0, cross_offset: 0.0, max_baseline: 0.0 };
         line_count = 1;
     } else {
         const limit = avail_main orelse 0.0;
@@ -293,7 +375,7 @@ pub fn computeFlexboxLayout(
             const outer_main = items[idx].hypothetical_main_size + items[idx].margin_main_start + items[idx].margin_main_end;
             const gap_add: f32 = if (idx > line_start) main_gap else 0.0;
             if (idx > line_start && line_main + gap_add + outer_main > limit + 0.001) {
-                lines[line_count] = FlexLine{ start_idx: line_start, end_idx: idx, cross_size: 0.0, cross_offset: 0.0 };
+                lines[line_count] = FlexLine{ start_idx: line_start, end_idx: idx, cross_size: 0.0, cross_offset: 0.0, max_baseline: 0.0 };
                 line_count += 1;
                 line_start = idx;
                 line_main = outer_main;
@@ -302,11 +384,11 @@ pub fn computeFlexboxLayout(
             }
             idx += 1;
         }
-        lines[line_count] = FlexLine{ start_idx: line_start, end_idx: item_count, cross_size: 0.0, cross_offset: 0.0 };
+        lines[line_count] = FlexLine{ start_idx: line_start, end_idx: item_count, cross_size: 0.0, cross_offset: 0.0, max_baseline: 0.0 };
         line_count += 1;
     }
 
-    // 3. Resolve flexible lengths (grow / shrink) per line
+    // 3. Resolve flexible lengths (CSS Flexbox §9.7 iterative freezing loop) per line
     let max_line_main: f32 = 0.0;
     let li: usize = 0;
     while (li < line_count) {
@@ -320,34 +402,45 @@ pub fn computeFlexboxLayout(
         while (k < end_i) {
             sum_hyp += items[k].hypothetical_main_size + items[k].margin_main_start + items[k].margin_main_end;
             items[k].frozen = false;
+            items[k].violation = 0.0;
             items[k].target_main_size = items[k].flex_base_size;
             k += 1;
         }
 
         if (container_main := inner_main) {
             const growing = sum_hyp < container_main;
-            // Freeze inflexible items initially
+            // Freeze inflexible items initially and compute initial free space
+            let initial_used: f32 = total_gaps;
             k = start_i;
             while (k < end_i) {
+                initial_used += items[k].margin_main_start + items[k].margin_main_end;
                 if (growing) {
                     if (items[k].flex_grow <= 0.0 || items[k].flex_base_size > items[k].hypothetical_main_size) {
                         items[k].frozen = true;
                         items[k].target_main_size = items[k].hypothetical_main_size;
+                        initial_used += items[k].target_main_size;
+                    } else {
+                        initial_used += items[k].flex_base_size;
                     }
                 } else {
                     if (items[k].flex_shrink <= 0.0 || items[k].flex_base_size < items[k].hypothetical_main_size) {
                         items[k].frozen = true;
                         items[k].target_main_size = items[k].hypothetical_main_size;
+                        initial_used += items[k].target_main_size;
+                    } else {
+                        initial_used += items[k].flex_base_size;
                     }
                 }
                 k += 1;
             }
+            const initial_free_space = container_main - initial_used;
 
             let iter: usize = 0;
-            while (iter < count_in_line + 1) {
+            while (iter < count_in_line + 2) {
                 let unfrozen_count: usize = 0;
                 let used_main: f32 = total_gaps;
-                let total_factor: f32 = 0.0;
+                let sum_flex_factors: f32 = 0.0;
+                let sum_scaled_shrink: f32 = 0.0;
                 k = start_i;
                 while (k < end_i) {
                     used_main += items[k].margin_main_start + items[k].margin_main_end;
@@ -357,9 +450,10 @@ pub fn computeFlexboxLayout(
                         used_main += items[k].flex_base_size;
                         unfrozen_count += 1;
                         if (growing) {
-                            total_factor += items[k].flex_grow;
+                            sum_flex_factors += items[k].flex_grow;
                         } else {
-                            total_factor += items[k].flex_shrink * items[k].flex_base_size;
+                            sum_flex_factors += items[k].flex_shrink;
+                            sum_scaled_shrink += items[k].flex_shrink * items[k].flex_base_size;
                         }
                     }
                     k += 1;
@@ -368,32 +462,57 @@ pub fn computeFlexboxLayout(
                     break;
                 }
 
-                const free_space = container_main - used_main;
-                let any_clamped = false;
+                let remaining_free = container_main - used_main;
+                if (sum_flex_factors < 1.0) {
+                    const scaled_init = initial_free_space * sum_flex_factors;
+                    if (growing && scaled_init < remaining_free) {
+                        remaining_free = scaled_init;
+                    } else if (!growing && scaled_init > remaining_free) {
+                        remaining_free = scaled_init;
+                    }
+                }
+
+                let total_violation: f32 = 0.0;
                 k = start_i;
                 while (k < end_i) {
                     if (!items[k].frozen) {
                         let raw_target = items[k].flex_base_size;
-                        if (total_factor > 0.0) {
-                            if (growing && free_space > 0.0) {
-                                raw_target = items[k].flex_base_size + free_space * (items[k].flex_grow / total_factor);
-                            } else if (!growing && free_space < 0.0) {
-                                const scaled = items[k].flex_shrink * items[k].flex_base_size;
-                                raw_target = items[k].flex_base_size + free_space * (scaled / total_factor);
-                            }
+                        if (growing && remaining_free > 0.0 && sum_flex_factors > 0.0) {
+                            raw_target = items[k].flex_base_size + remaining_free * (items[k].flex_grow / sum_flex_factors);
+                        } else if (!growing && remaining_free < 0.0 && sum_scaled_shrink > 0.0) {
+                            const scaled = items[k].flex_shrink * items[k].flex_base_size;
+                            raw_target = items[k].flex_base_size + remaining_free * (scaled / sum_scaled_shrink);
                         }
                         const clamped = f32Max(items[k].pb_main, f32Clamp(raw_target, items[k].min_main, items[k].max_main));
-                        if (clamped != raw_target) {
+                        items[k].target_main_size = clamped;
+                        items[k].violation = clamped - raw_target;
+                        total_violation += items[k].violation;
+                    }
+                    k += 1;
+                }
+
+                // Freeze according to sign of total_violation (CSS Flexbox §9.7 step 4e)
+                const abs_viol = if (total_violation >= 0.0) total_violation else -total_violation;
+                if (abs_viol < 0.0001) {
+                    k = start_i;
+                    while (k < end_i) {
+                        items[k].frozen = true;
+                        k += 1;
+                    }
+                    break;
+                }
+                let froze_any = false;
+                k = start_i;
+                while (k < end_i) {
+                    if (!items[k].frozen) {
+                        if ((total_violation > 0.0 && items[k].violation > 0.0) || (total_violation < 0.0 && items[k].violation < 0.0)) {
                             items[k].frozen = true;
-                            items[k].target_main_size = clamped;
-                            any_clamped = true;
-                        } else {
-                            items[k].target_main_size = clamped;
+                            froze_any = true;
                         }
                     }
                     k += 1;
                 }
-                if (!any_clamped) {
+                if (!froze_any) {
                     break;
                 }
                 iter += 1;
@@ -419,19 +538,48 @@ pub fn computeFlexboxLayout(
         li += 1;
     }
 
-    // 4. Determine hypothetical cross size of each item and each flex line
+    // 4. Determine hypothetical cross size, baseline, and line cross size
     let total_lines_cross: f32 = if (line_count > 1) cross_gap * ((line_count - 1) as f32) else 0.0;
     li = 0;
     while (li < line_count) {
         const start_i = lines[li].start_idx;
         const end_i = lines[li].end_idx;
         let line_cross: f32 = 0.0;
+        let max_ascent: f32 = 0.0;
+        let max_descent: f32 = 0.0;
+        let has_baseline_item = false;
 
         let k: usize = start_i;
         while (k < end_i) {
             let cross_sz: f32 = 0.0;
+            let measured_baseline: f32? = null;
             if (ec := items[k].explicit_cross) {
                 cross_sz = f32Max(items[k].pb_cross, f32Clamp(ec, items[k].min_cross, items[k].max_cross));
+                if (is_row && items[k].align_self == .Baseline) {
+                    const binput = LayoutInput{
+                        run_mode: .ComputeSize,
+                        known_width: items[k].target_main_size,
+                        known_height: cross_sz,
+                        parent_width: inner_w,
+                        parent_height: inner_h,
+                        avail_width: AvailableSpace.definite(items[k].target_main_size),
+                        avail_height: AvailableSpace.definite(cross_sz),
+                    };
+                    const bout = compute_child(store, items[k].node, binput);
+                    measured_baseline = bout.first_baseline_y;
+                }
+            } else if (ar := items[k].aspect_ratio) {
+                if (ar > 0.0) {
+                    const derived = deriveCrossFromMainRatio(
+                        items[k].target_main_size,
+                        is_row,
+                        ar,
+                        items[k].pb_main,
+                        items[k].pb_cross,
+                        items[k].box_sizing
+                    );
+                    cross_sz = f32Max(items[k].pb_cross, f32Clamp(derived, items[k].min_cross, items[k].max_cross));
+                }
             } else {
                 let c_aw = AvailableSpace.maxContent();
                 if (is_row) {
@@ -457,13 +605,35 @@ pub fn computeFlexboxLayout(
                 const cout = compute_child(store, items[k].node, cinput);
                 const measured = if (is_row) cout.size.height else cout.size.width;
                 cross_sz = f32Max(items[k].pb_cross, f32Clamp(measured, items[k].min_cross, items[k].max_cross));
+                measured_baseline = cout.first_baseline_y;
             }
             items[k].target_cross_size = cross_sz;
+            const item_bl = measured_baseline orelse cross_sz;
+            items[k].baseline = item_bl;
+
             const outer_cross = cross_sz + items[k].margin_cross_start + items[k].margin_cross_end;
-            if (outer_cross > line_cross) {
+            if (is_row && items[k].align_self == .Baseline) {
+                has_baseline_item = true;
+                const ascent = items[k].margin_cross_start + item_bl;
+                const descent = outer_cross - ascent;
+                if (ascent > max_ascent) {
+                    max_ascent = ascent;
+                }
+                if (descent > max_descent) {
+                    max_descent = descent;
+                }
+            } else if (outer_cross > line_cross) {
                 line_cross = outer_cross;
             }
             k += 1;
+        }
+
+        if (has_baseline_item) {
+            lines[li].max_baseline = max_ascent;
+            const baseline_line_h = max_ascent + max_descent;
+            if (baseline_line_h > line_cross) {
+                line_cross = baseline_line_h;
+            }
         }
 
         if (line_count == 1) {
@@ -477,30 +647,43 @@ pub fn computeFlexboxLayout(
     }
 
     // 5. Final container border-box size
-    let final_main = max_line_main + pb_main;
+    let final_main = max_line_main + inset_main;
     if (im := inner_main) {
-        final_main = im + pb_main;
+        final_main = im + inset_main;
     }
-    let final_cross = total_lines_cross + pb_cross;
+    let final_cross = total_lines_cross + inset_cross;
     if (ic := inner_cross) {
-        final_cross = ic + pb_cross;
+        final_cross = ic + inset_cross;
     }
 
     let final_w = if (is_row) final_main else final_cross;
     let final_h = if (is_row) final_cross else final_main;
-    final_w = f32Max(pb_w, f32Clamp(final_w, min_s.width, max_s.width));
-    final_h = f32Max(pb_h, f32Clamp(final_h, min_s.height, max_s.height));
+    final_w = f32Max(inset_w, f32Clamp(final_w, min_s.width, max_s.width));
+    final_h = f32Max(inset_h, f32Clamp(final_h, min_s.height, max_s.height));
 
-    const container_inner_w = f32Max(0.0, final_w - pb_w);
-    const container_inner_h = f32Max(0.0, final_h - pb_h);
+    const container_inner_w = f32Max(0.0, final_w - inset_w);
+    const container_inner_h = f32Max(0.0, final_h - inset_h);
     const container_inner_main = if (is_row) container_inner_w else container_inner_h;
     const container_inner_cross = if (is_row) container_inner_h else container_inner_w;
 
     if (input.run_mode == .ComputeSize) {
-        return LayoutOutput.fromSize(final_w, final_h);
+        // Propagate first baseline even during ComputeSize so outer baseline alignment works accurately
+        let est_bl: f32? = null;
+        if (item_count > 0) {
+            if (is_row) {
+                est_bl = border.top + padding.top + items[0].margin_cross_start + items[0].baseline;
+            } else {
+                est_bl = border.top + padding.top + items[0].margin_main_start + items[0].target_main_size;
+            }
+        }
+        return LayoutOutput{
+            size: Size<f32>{ width: final_w, height: final_h },
+            content_size: Size<f32>{ width: final_w, height: final_h },
+            first_baseline_y: est_bl,
+        };
     }
 
-    // 6. Align flex lines along cross axis (align-content)
+    // 6. Align flex lines along cross axis (align-content: all 7 modes + WrapReverse)
     const ac: AlignContent = style.align_content orelse .Stretch;
     const free_cross_lines = container_inner_cross - total_lines_cross;
     if (ac == .Stretch && free_cross_lines > 0.0 && line_count > 0) {
@@ -516,7 +699,10 @@ pub fn computeFlexboxLayout(
     let extra_line_gap: f32 = 0.0;
     if (free_cross_lines > 0.0 && ac != .Stretch) {
         switch (ac) {
-            .End, .FlexEnd => cross_cursor = free_cross_lines,
+            .Start => cross_cursor = 0.0,
+            .FlexStart => cross_cursor = if (is_wrap_reverse) free_cross_lines else 0.0,
+            .End => cross_cursor = free_cross_lines,
+            .FlexEnd => cross_cursor = if (is_wrap_reverse) 0.0 else free_cross_lines,
             .Center => cross_cursor = free_cross_lines * 0.5,
             .SpaceBetween => {
                 if (line_count > 1) {
@@ -535,6 +721,14 @@ pub fn computeFlexboxLayout(
             }
             else => {}
         }
+    } else if (free_cross_lines < 0.0 && ac != .Stretch) {
+        switch (ac) {
+            .End => cross_cursor = free_cross_lines,
+            .FlexEnd => cross_cursor = if (is_wrap_reverse) 0.0 else free_cross_lines,
+            .FlexStart => cross_cursor = if (is_wrap_reverse) free_cross_lines else 0.0,
+            .Center => cross_cursor = free_cross_lines * 0.5,
+            else => {}
+        }
     }
 
     li = 0;
@@ -545,10 +739,12 @@ pub fn computeFlexboxLayout(
         li += 1;
     }
 
-    // 7. Stretch items & perform final child layout + positioning
+    // 7. Stretch items & perform final child layout + positioning + baseline propagation
     const main_start_pad = if (is_row) (border.left + padding.left) else (border.top + padding.top);
     const cross_start_pad = if (is_row) (border.top + padding.top) else (border.left + padding.left);
     const jc: JustifyContent = style.justify_content orelse .FlexStart;
+    let first_baseline_y: f32? = null;
+    let found_explicit_baseline = false;
 
     li = 0;
     while (li < line_count) {
@@ -559,42 +755,52 @@ pub fn computeFlexboxLayout(
         const line_cross_off = lines[li].cross_offset;
 
         let used_main: f32 = if (n > 1) main_gap * ((n - 1) as f32) else 0.0;
+        let auto_main_margin_count: usize = 0;
         let k: usize = start_i;
         while (k < end_i) {
             used_main += items[k].target_main_size + items[k].margin_main_start + items[k].margin_main_end;
+            if (items[k].margin_main_start_auto) {
+                auto_main_margin_count += 1;
+            }
+            if (items[k].margin_main_end_auto) {
+                auto_main_margin_count += 1;
+            }
             k += 1;
         }
 
         const free_main = container_inner_main - used_main;
+        const auto_margin_each: f32 = if (free_main > 0.0 && auto_main_margin_count > 0) (free_main / (auto_main_margin_count as f32)) else 0.0;
         let main_cursor: f32 = 0.0;
         let extra_main_gap: f32 = 0.0;
 
-        if (free_main > 0.0) {
-            switch (jc) {
-                .End, .FlexEnd => main_cursor = free_main,
-                .Center => main_cursor = free_main * 0.5,
-                .SpaceBetween => {
-                    if (n > 1) {
-                        extra_main_gap = free_main / ((n - 1) as f32);
+        if (auto_main_margin_count == 0) {
+            if (free_main > 0.0) {
+                switch (jc) {
+                    .End, .FlexEnd => main_cursor = free_main,
+                    .Center => main_cursor = free_main * 0.5,
+                    .SpaceBetween => {
+                        if (n > 1) {
+                            extra_main_gap = free_main / ((n - 1) as f32);
+                        }
                     }
+                    .SpaceAround => {
+                        const step = free_main / (n as f32);
+                        main_cursor = step * 0.5;
+                        extra_main_gap = step;
+                    }
+                    .SpaceEvenly => {
+                        const step = free_main / ((n + 1) as f32);
+                        main_cursor = step;
+                        extra_main_gap = step;
+                    }
+                    else => {}
                 }
-                .SpaceAround => {
-                    const step = free_main / (n as f32);
-                    main_cursor = step * 0.5;
-                    extra_main_gap = step;
+            } else if (free_main < 0.0) {
+                switch (jc) {
+                    .End, .FlexEnd => main_cursor = free_main,
+                    .Center => main_cursor = free_main * 0.5,
+                    else => {}
                 }
-                .SpaceEvenly => {
-                    const step = free_main / ((n + 1) as f32);
-                    main_cursor = step;
-                    extra_main_gap = step;
-                }
-                else => {}
-            }
-        } else if (free_main < 0.0) {
-            switch (jc) {
-                .End, .FlexEnd => main_cursor = free_main,
-                .Center => main_cursor = free_main * 0.5,
-                else => {}
             }
         }
 
@@ -602,7 +808,12 @@ pub fn computeFlexboxLayout(
         while (step_idx < n) {
             const item_idx = if (is_reverse) (end_i - 1 - step_idx) else (start_i + step_idx);
             let item_cross = items[item_idx].target_cross_size;
-            if (items[item_idx].align_self == .Stretch && items[item_idx].explicit_cross == null) {
+            if (items[item_idx].align_self == .Stretch
+                && items[item_idx].explicit_cross == null
+                && items[item_idx].aspect_ratio == null
+                && !items[item_idx].margin_cross_start_auto
+                && !items[item_idx].margin_cross_end_auto)
+            {
                 const stretched = f32Max(
                     items[item_idx].pb_cross,
                     line_cross - items[item_idx].margin_cross_start - items[item_idx].margin_cross_end
@@ -625,35 +836,60 @@ pub fn computeFlexboxLayout(
             const cout = compute_child(store, items[item_idx].node, cinput);
             const actual_main = if (is_row) cout.size.width else cout.size.height;
             const actual_cross = if (is_row) cout.size.height else cout.size.width;
+            const actual_bl = cout.first_baseline_y orelse cout.size.height;
 
-            // Cross-axis item alignment within line
+            // Cross-axis item alignment within line (including Baseline and auto cross margins)
             const cross_avail = line_cross - actual_cross - items[item_idx].margin_cross_start - items[item_idx].margin_cross_end;
             let cross_pos = cross_start_pad + line_cross_off + items[item_idx].margin_cross_start;
-            switch (items[item_idx].align_self) {
-                .End, .FlexEnd => cross_pos += cross_avail,
-                .Center => cross_pos += cross_avail * 0.5,
-                else => {}
+            if (items[item_idx].margin_cross_start_auto && items[item_idx].margin_cross_end_auto) {
+                cross_pos += f32Max(0.0, cross_avail) * 0.5;
+            } else if (items[item_idx].margin_cross_start_auto) {
+                cross_pos += f32Max(0.0, cross_avail);
+            } else if (!items[item_idx].margin_cross_end_auto) {
+                switch (items[item_idx].align_self) {
+                    .End, .FlexEnd => cross_pos += cross_avail,
+                    .Center => cross_pos += cross_avail * 0.5,
+                    .Baseline => {
+                        if (is_row) {
+                            const item_bl = items[item_idx].baseline;
+                            cross_pos = cross_start_pad + line_cross_off + (lines[li].max_baseline - item_bl);
+                        }
+                    }
+                    else => {}
+                }
             }
 
-            const main_pos = main_start_pad + main_cursor + items[item_idx].margin_main_start;
-            if (is_row) {
-                store.setLocation(items[item_idx].node, main_pos, cross_pos);
-            } else {
-                store.setLocation(items[item_idx].node, cross_pos, main_pos);
+            const m_start_eff = items[item_idx].margin_main_start + (if (items[item_idx].margin_main_start_auto) auto_margin_each else 0.0);
+            const m_end_eff = items[item_idx].margin_main_end + (if (items[item_idx].margin_main_end_auto) auto_margin_each else 0.0);
+            const main_pos = main_start_pad + main_cursor + m_start_eff;
+
+            const final_x = if (is_row) main_pos else cross_pos;
+            const final_y = if (is_row) cross_pos else main_pos;
+            store.setLocation(items[item_idx].node, final_x, final_y);
+
+            // Propagate container first baseline
+            if (li == 0) {
+                if (is_row && items[item_idx].align_self == .Baseline && !found_explicit_baseline) {
+                    first_baseline_y = final_y + actual_bl;
+                    found_explicit_baseline = true;
+                } else if (first_baseline_y == null) {
+                    first_baseline_y = final_y + actual_bl;
+                }
             }
 
-            main_cursor += items[item_idx].margin_main_start + actual_main + items[item_idx].margin_main_end + main_gap + extra_main_gap;
+            main_cursor += m_start_eff + actual_main + m_end_eff + main_gap + extra_main_gap;
             step_idx += 1;
         }
         li += 1;
     }
 
-    const content_w = if (is_row) f32Max(final_w, pb_w + max_line_main) else f32Max(final_w, pb_w + total_lines_cross);
-    const content_h = if (is_row) f32Max(final_h, pb_h + total_lines_cross) else f32Max(final_h, pb_h + max_line_main);
+    const content_w = if (is_row) f32Max(final_w, inset_w + max_line_main) else f32Max(final_w, inset_w + total_lines_cross);
+    const content_h = if (is_row) f32Max(final_h, inset_h + total_lines_cross) else f32Max(final_h, inset_h + max_line_main);
 
     let lay = Layout.zero();
     lay.size = Size<f32>{ width: final_w, height: final_h };
     lay.content_size = Size<f32>{ width: content_w, height: content_h };
+    lay.scrollbar_size = scrollbar;
     lay.padding = padding;
     lay.border = border;
     lay.margin = margin;
@@ -664,5 +900,6 @@ pub fn computeFlexboxLayout(
     return LayoutOutput{
         size: Size<f32>{ width: final_w, height: final_h },
         content_size: Size<f32>{ width: content_w, height: content_h },
+        first_baseline_y: first_baseline_y,
     };
 }

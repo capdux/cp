@@ -1,7 +1,18 @@
 // Source: Absorbed from /data/dev/capsurf/vendor/taffy | Synced: 2026-12-03
 // Pure CP CSS Style, Dimension, TrackSizing, and GridPlacement definitions for @cap/taffy.
 
-import { Size, Rect, Line } from "./geometry.cp";
+import { Point, Size, Rect, Line } from "./geometry.cp";
+
+pub enum Overflow {
+    Visible,
+    Clip,
+    Hidden,
+    Scroll,
+
+    fn isScrollContainer(): bool {
+        return _ == .Scroll || _ == .Hidden;
+    }
+}
 
 pub enum Display {
     Block,
@@ -262,6 +273,9 @@ pub enum TrackSizingKind {
     MinContent,
     MaxContent,
     MinMax,
+    RepeatCount,
+    RepeatAutoFill,
+    RepeatAutoFit,
 }
 
 pub struct TrackSizingFunction {
@@ -271,6 +285,8 @@ pub struct TrackSizingFunction {
     min_value: f32 = 0.0;
     max_kind: TrackSizingKind = .Auto;
     max_value: f32 = 0.0;
+    repeat_count: u16 = 1;
+    repeat_tracks: []const TrackSizingFunction = [];
 
     static fn auto(): TrackSizingFunction {
         return TrackSizingFunction{ kind: .Auto };
@@ -304,6 +320,93 @@ pub struct TrackSizingFunction {
             min_value: min_fn.value,
             max_kind: max_fn.kind,
             max_value: max_fn.value,
+        };
+    }
+
+    // Single-track repeat(count, track) — inline encoding (supports Length/Percent/Fr/Auto/MinContent/MaxContent/MinMax)
+    static fn repeatCount(count: u16, track: TrackSizingFunction): TrackSizingFunction {
+        let out = TrackSizingFunction{
+            kind: .RepeatCount,
+            value: track.value,
+            min_kind: if (track.kind == .MinMax) track.min_kind else track.kind,
+            min_value: if (track.kind == .MinMax) track.min_value else track.value,
+            max_kind: if (track.kind == .MinMax) track.max_kind else track.kind,
+            max_value: if (track.kind == .MinMax) track.max_value else track.value,
+            repeat_count: if (count > 0) count else 1,
+            repeat_tracks: [],
+        };
+        return out;
+    }
+
+    static fn repeatAutoFill(track: TrackSizingFunction): TrackSizingFunction {
+        return TrackSizingFunction{
+            kind: .RepeatAutoFill,
+            value: track.value,
+            min_kind: if (track.kind == .MinMax) track.min_kind else track.kind,
+            min_value: if (track.kind == .MinMax) track.min_value else track.value,
+            max_kind: if (track.kind == .MinMax) track.max_kind else track.kind,
+            max_value: if (track.kind == .MinMax) track.max_value else track.value,
+            repeat_count: 1,
+            repeat_tracks: [],
+        };
+    }
+
+    static fn repeatAutoFit(track: TrackSizingFunction): TrackSizingFunction {
+        return TrackSizingFunction{
+            kind: .RepeatAutoFit,
+            value: track.value,
+            min_kind: if (track.kind == .MinMax) track.min_kind else track.kind,
+            min_value: if (track.kind == .MinMax) track.min_value else track.value,
+            max_kind: if (track.kind == .MinMax) track.max_kind else track.kind,
+            max_value: if (track.kind == .MinMax) track.max_value else track.value,
+            repeat_count: 1,
+            repeat_tracks: [],
+        };
+    }
+
+    // Multi-track repeat(count / auto-fill / auto-fit, tracks)
+    static fn repeatTracks(count: u16, tracks: []const TrackSizingFunction): TrackSizingFunction {
+        return TrackSizingFunction{
+            kind: .RepeatCount,
+            repeat_count: if (count > 0) count else 1,
+            repeat_tracks: tracks,
+        };
+    }
+
+    static fn repeatAutoFillTracks(tracks: []const TrackSizingFunction): TrackSizingFunction {
+        return TrackSizingFunction{
+            kind: .RepeatAutoFill,
+            repeat_count: 1,
+            repeat_tracks: tracks,
+        };
+    }
+
+    static fn repeatAutoFitTracks(tracks: []const TrackSizingFunction): TrackSizingFunction {
+        return TrackSizingFunction{
+            kind: .RepeatAutoFit,
+            repeat_count: 1,
+            repeat_tracks: tracks,
+        };
+    }
+
+    fn isRepeat(): bool {
+        return _.kind == .RepeatCount || _.kind == .RepeatAutoFill || _.kind == .RepeatAutoFit;
+    }
+
+    fn inlineRepeatedTrack(): TrackSizingFunction {
+        if (_.min_kind == _.max_kind && _.min_value == _.max_value) {
+            return TrackSizingFunction{
+                kind: _.min_kind,
+                value: _.min_value,
+            };
+        }
+        return TrackSizingFunction{
+            kind: .MinMax,
+            value: 0.0,
+            min_kind: _.min_kind,
+            min_value: _.min_value,
+            max_kind: _.max_kind,
+            max_value: _.max_value,
         };
     }
 
@@ -371,10 +474,13 @@ pub struct Style {
     display: Display = .Block;
     box_sizing: BoxSizing = .BorderBox;
     position: Position = .Relative;
+    overflow: Point<Overflow> = Point<Overflow>{ x: .Visible, y: .Visible };
+    scrollbar_width: f32 = 0.0;
 
     size: Size<Dimension> = Size<Dimension>{ width: Dimension.auto(), height: Dimension.auto() };
     min_size: Size<Dimension> = Size<Dimension>{ width: Dimension.auto(), height: Dimension.auto() };
     max_size: Size<Dimension> = Size<Dimension>{ width: Dimension.auto(), height: Dimension.auto() };
+    aspect_ratio: f32? = null;
 
     margin: Rect<LengthPercentageAuto> = Rect<LengthPercentageAuto>{
         left: LengthPercentageAuto.zero(),
@@ -493,6 +599,42 @@ pub fn trackPercent(v: f32): TrackSizingFunction {
 
 pub fn trackAuto(): TrackSizingFunction {
     return TrackSizingFunction.auto();
+}
+
+pub fn trackMinContent(): TrackSizingFunction {
+    return TrackSizingFunction.minContent();
+}
+
+pub fn trackMaxContent(): TrackSizingFunction {
+    return TrackSizingFunction.maxContent();
+}
+
+pub fn minmax(min_fn: TrackSizingFunction, max_fn: TrackSizingFunction): TrackSizingFunction {
+    return TrackSizingFunction.minmax(min_fn, max_fn);
+}
+
+pub fn repeatCount(count: u16, track: TrackSizingFunction): TrackSizingFunction {
+    return TrackSizingFunction.repeatCount(count, track);
+}
+
+pub fn repeatAutoFill(track: TrackSizingFunction): TrackSizingFunction {
+    return TrackSizingFunction.repeatAutoFill(track);
+}
+
+pub fn repeatAutoFit(track: TrackSizingFunction): TrackSizingFunction {
+    return TrackSizingFunction.repeatAutoFit(track);
+}
+
+pub fn repeatTracks(count: u16, tracks: []const TrackSizingFunction): TrackSizingFunction {
+    return TrackSizingFunction.repeatTracks(count, tracks);
+}
+
+pub fn repeatAutoFillTracks(tracks: []const TrackSizingFunction): TrackSizingFunction {
+    return TrackSizingFunction.repeatAutoFillTracks(tracks);
+}
+
+pub fn repeatAutoFitTracks(tracks: []const TrackSizingFunction): TrackSizingFunction {
+    return TrackSizingFunction.repeatAutoFitTracks(tracks);
 }
 
 pub fn gridLine(index: i16): GridPlacement {

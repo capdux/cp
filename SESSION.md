@@ -8844,3 +8844,78 @@
 - **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-03 14:37:50` | 状态：`resolved` | 结单：`2026-12-03T14:55:06`
 - **报错/需求摘要**：[需求增强] 直接参考 /data/dev/capsurf/_ref/moli/moli-paint 与 moli-layout/src/text.rs (无需重复 clone)，增强 cap:gfx (轻量抗锯齿 2D 软件光栅化 + TrueType 轮廓光栅化/文本整形) 与 cap:pdf (嵌入子集字体与链接注记)
 - **结单与处理汇报**：已完成: 1) 新增 lib/gfx/raster2d.cp (Canvas2D 抗锯齿软件光栅化 + GlyphRasterizer TrueType 轮廓光栅化 + TextShaper) 并由 cap:gfx 导出；2) 增强 lib/doc/pdfWriter.cp 新增 addLinkAnnotation 链接注记与 embedTrueTypeFont 嵌入子集字体；cap test -m cap/test/testGfxRasterAndPdf.cp 及 4 套既有 PDF/TTF 深测全绿
+
+### 2026-12-03（下游工单全量补录：`task-capsurf-20261203-deep-taffy-flexbox`）[ticket:task-capsurf-20261203-deep-taffy-flexbox]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-03 15:32:43` | 状态：`resolved` | 结单：`2026-12-03T15:55:57`
+- **报错/需求摘要**：[深度补全 1/10] @cap/taffy 当前仅 3008 LOC vs vendor/taffy 30499 LOC (9.9%) 严重精简。请直接读取 /data/dev/capsurf/vendor/taffy/src/compute/flexbox.rs + leaf.rs + cache.rs，完整补齐 Flexbox 两阶段 intrinsic sizing、flex-grow/shrink 冻结循环、多行 flex-wrap、基线对齐、9-slot 布局缓存、min/max/aspect-ratio 约束，并移植上游 Flexbox 对拍测试通过
+- **结单与处理汇报**：已完成 @cap/taffy Flexbox 深度补全: 新增 packages/taffy/src/cache.cp (9-slot 缓存与 CollapsibleMarginSet)，补齐两阶段 intrinsic sizing、CSS §9.7 迭代冻结 flex-grow/shrink、多行 flex-wrap/wrap-reverse、7 种 align_content、基线对齐、aspect_ratio/min/max 约束与 scrollbar_width。验证: testPkgTaffy.cp + testPkgTaffyDeep.cp (12组深测) 100% PASS。
+
+### 2026-12-03（下游工单全量补录：`task-capsurf-20261203-deep-taffy-grid`）[ticket:task-capsurf-20261203-deep-taffy-grid]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-03 15:32:43` | 状态：`resolved` | 结单：`2026-12-03T15:55:57`
+- **报错/需求摘要**：[深度补全 2/10] @cap/taffy 当前 Grid 严重残缺。请直接读取 /data/dev/capsurf/vendor/taffy/src/compute/grid/ 全部子文件，完整补齐显式/隐式轨道解析、sparse/dense auto-placement、spanning items 轨道尺寸分布、minmax()/repeat(auto-fill/auto-fit)、fr 弹性轨道与对齐，并移植上游 Grid 对拍测试通过
+- **结单与处理汇报**：已完成 @cap/taffy Grid 深度补全: packages/taffy/src/grid.cp + style.cp 完整实现显式/隐式轨道展开、repeat(count/auto-fill/auto-fit)、sparse/dense 自动放置、负行号、minmax() base_size/growth_limit、spanning items 升序分布、CSS §11.7 fr 冻结求解与对齐。验证: testPkgTaffyDeep.cp 100% PASS。
+
+### 2026-12-03（下游工单全量补录：`task-capsurf-20261203-deep-taffy-block`）[ticket:task-capsurf-20261203-deep-taffy-block]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-03 15:32:43` | 状态：`resolved` | 结单：`2026-12-03T15:55:57`
+- **报错/需求摘要**：[深度补全 3/10] @cap/taffy Block 布局与通用树接口不完整。请直接读取 /data/dev/capsurf/vendor/taffy/src/compute/block.rs + common/ + tree/，补齐垂直 margin-collapse 折叠、绝对定位包含块、scrollbar_width、measure_function 回调与完整 LayoutPartialTree 接口，并移植上游 Block 对拍测试通过
+- **结单与处理汇报**：已完成 @cap/taffy Block 布局与通用树接口深度补全: packages/taffy/src/block.cp + store.cp + tree.cp 补齐垂直 margin-collapse 折叠(含空块/父子穿透与阻断)、绝对定位包含块拉伸/居中、scrollbar_width、强类型 MeasureFn 回调与 9-slot 缓存链式脏标记。验证: testPkgTaffy.cp + testPkgTaffyDeep.cp 100% PASS。
+
+### 2026-12-03（下游工单全量补录：`task-capsurf-20261203-deep-web-streams-readable`）[ticket:task-capsurf-20261203-deep-web-streams-readable]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-03 15:32:43` | 状态：`resolved` | 结单：`2026-12-03T15:55:57`
+- **报错/需求摘要**：[深度补全 4/10] @cap/web-streams 当前仅 1693 LOC vs moli-streams 9728 LOC (17.4%)。请直接读取 /data/dev/capsurf/_ref/moli/moli-streams/src/，完整补齐 WHATWG ReadableStream Default/BYOB Controller、pull-into descriptor 队列、cancel/error/close 竞态状态机、tee() 双分支背压与 cancel 聚合，并通过 WPT 边界单测
+- **结单与处理汇报**：已完成 @cap/web-streams ReadableStream/BYOB/tee 深度补全: packages/web-streams/src/readable.cp + pipe.cp 补齐 Default/BYOB Controller、BYOBRequest、PullIntoDescriptor 队列(partial fill/对齐/min校验)、cancel/error/close 竞态状态机与 TeeCoordinator 双分支背压/cancel 聚合。验证: testPkgWebStreams.cp + testPkgWebStreamsDeep.cp 100% PASS。
+
+### 2026-12-03（下游工单全量补录：`task-capsurf-20261203-deep-web-streams-pipe-transform`）[ticket:task-capsurf-20261203-deep-web-streams-pipe-transform]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-03 15:32:43` | 状态：`resolved` | 结单：`2026-12-03T15:55:57`
+- **报错/需求摘要**：[深度补全 5/10] @cap/web-streams WritableStream/TransformStream/pipeTo 残缺。请直接读取 /data/dev/capsurf/_ref/moli/moli-streams/src/，完整补齐 WritableStream abort/close/backpressure 状态机、pipeTo 全规范状态机 (preventClose/preventAbort/preventCancel/AbortSignal)、TransformStream 与 IdentityTransformStream，并通过 WPT 边界单测
+- **结单与处理汇报**：已完成 @cap/web-streams WritableStream/TransformStream/pipeTo 深度补全: packages/web-streams/src/{errors,writable,transform,pipe}.cp 补齐 AbortSignal/AbortController、Writable 四态与 pending_abort 竞态机、pipeTo 全规范状态机(preventClose/preventAbort/preventCancel/AbortSignal)、TransformStream 双向背压与 IdentityTransformStream。验证: testPkgWebStreamsDeep.cp 100% PASS。
+
+### 2026-12-03（下游工单全量补录：`task-capsurf-20261203-deep-indexeddb-tx-upgrade`）[ticket:task-capsurf-20261203-deep-indexeddb-tx-upgrade]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-03 15:32:44` | 状态：`resolved` | 结单：`2026-12-03T15:55:57`
+- **报错/需求摘要**：[深度补全 6/10] @cap/indexeddb 当前仅 1920 LOC vs moli-indexeddb 8295 生产 LOC (23.1%)。请直接读取 /data/dev/capsurf/_ref/moli/moli-indexeddb/src/，完整补齐 versionchange/onupgradeneeded/blocked 版本升级状态机、读写锁事务调度与自动提交/abort 回滚、以及完整 W3C 错误码体系 (ConstraintError/DataError/ReadOnlyError/TransactionInactiveError)
+- **结单与处理汇报**：已完成 @cap/indexeddb 事务/版本升级/错误码深度补全: packages/indexeddb/src/{types,transaction,database,storage_ops}.cp 补齐全套 W3C IDBError 错误码、IDBDatabase.openWithUpgrade versionchange/onupgradeneeded/blocked 与失败 SQLite ROLLBACK、IDBTransactionState 状态机与自动提交/只读及失活守卫。验证: testPkgIndexedDb.cp + testPkgIndexedDbDeep.cp 100% PASS。
+
+### 2026-12-03（下游工单全量补录：`task-capsurf-20261203-deep-indexeddb-index-cursor`）[ticket:task-capsurf-20261203-deep-indexeddb-index-cursor]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-03 15:32:44` | 状态：`resolved` | 结单：`2026-12-03T15:55:57`
+- **报错/需求摘要**：[深度补全 7/10] @cap/indexeddb 索引/游标/键编码残缺。请直接读取 /data/dev/capsurf/_ref/moli/moli-indexeddb/src/ 与 moli-structured-clone，补齐嵌套 keyPath 提取、autoIncrement key generator、unique/multiEntry/复合键索引、IDBCursor 4方向 (next/nextunique/prev/prevunique) + advance/continuePrimaryKey/update/delete 与标准二进制键排序
+- **结单与处理汇报**：已完成 @cap/indexeddb 嵌套 keyPath/复合键/multiEntry/Cursor 深度补全: packages/indexeddb/src/{key,range,cursor,index_store,store}.cp 补齐 IDBKeyKind.Array 保序二进制编码、点分嵌套与复合 keyPath、持久化 autoIncrement key_gen、multiEntry 索引展开与 unique 校验、IDBCursor 4 方向 + advance/continuePrimaryKey/update/delete。验证: testPkgIndexedDbDeep.cp 100% PASS。
+
+### 2026-12-03（下游工单全量补录：`task-capsurf-20261203-deep-html2md-full`）[ticket:task-capsurf-20261203-deep-html2md-full]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-03 15:32:44` | 状态：`resolved` | 结单：`2026-12-03T15:55:57`
+- **报错/需求摘要**：[深度补全 8/10] @cap/html2md 当前 2546 LOC vs moli-html2md 4252 LOC (59.9%)。请直接读取 /data/dev/capsurf/_ref/moli/moli-html2md/src/ 全部 17 文件，补齐 html_fallback.rs 复杂嵌套/表格回退、anchors.rs 相对URL与锚点规范化、math.rs/mathml.rs 完整公式矩阵、form.rs 表单抽取、media.rs 懒加载与边界用例
+- **结单与处理汇报**：已完成 @cap/html2md 深度补全: 新增 html_fallback.cp / anchors.cp / form.cp / media.cp 并升级 mathml.cp / converter.cp，完整覆盖复杂表格安全 HTML 回退、RFC 3986 相对 URL 规范化与重复链接合并、MathML 矩阵/KaTeX/MathJax/math-tex 提取、表单控件与 srcset/picture/video/audio/iframe 媒体抽取。验证: testPkgHtml2Md.cp + testPkgHtml2MdDeep.cp 100% PASS。
+
+### 2026-12-03（下游工单全量补录：`task-capsurf-20261203-deep-gfx-raster-text`）[ticket:task-capsurf-20261203-deep-gfx-raster-text]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-03 15:32:44` | 状态：`resolved` | 结单：`2026-12-03T15:55:58`
+- **报错/需求摘要**：[深度补全 9/10] cap:gfx/raster2d.cp 当前仅基础绘制。请直接参考 /data/dev/capsurf/_ref/moli/moli-paint/src/scene/ + raster/ 与 moli-layout/src/text.rs，补齐非零/奇偶路径填充、描边线帽/拐角/虚线、线性/径向/圆锥渐变刷、盒阴影高斯模糊、clip 栈与混合模式、以及 TrueType 复合字形/Kerning/断行测量
+- **结单与处理汇报**：已完成 cap:gfx (lib/gfx/raster2d.cp + raster2d_adv.cp + index.cp) 深度补全: 新增 Path2D 贝塞尔展平与 NonZero/EvenOdd 4x AA 扫描线填充、LineCap/LineJoin/MiterLimit/Dash 描边、Linear/Radial/Conic 渐变画刷、可分离高斯模糊盒阴影、16 层嵌套 Clip 栈、6 种 W3C BlendMode、TrueType 复合字形递归提取与中英文自动断行 wrapText。验证: testGfxRasterAndPdf.cp + testGfxRasterDeep.cp 100% PASS。
+
+### 2026-12-03（下游工单全量补录：`task-capsurf-20261203-deep-pdf-full`）[ticket:task-capsurf-20261203-deep-pdf-full]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-03 15:32:44` | 状态：`resolved` | 结单：`2026-12-03T15:55:58`
+- **报错/需求摘要**：[深度补全 10/10] cap:pdf (lib/doc/pdfWriter.cp) 打印级能力不足。请直接参考 /data/dev/capsurf/_ref/moli/moli-paint/src/pdf/ 全部 7 个生产文件 (primitives/text/links/pages/image/validation)，补齐 TrueType CMap/ToUnicode 子集嵌入与 Unicode/CJK 文本绘制、精确分页裁切与 @page 边距、内外部链接注记坐标变换与矢量路径/图片嵌入
+- **结单与处理汇报**：已完成 cap:doc/cap:pdf (lib/doc/pdfCmap.cp + pdfImage.cp + pdfWriter.cp + index.cp) 打印级 PDF 深度补全: 补齐 TrueType Type0/CIDFontType2/ToUnicode CMap 5对象链与 Unicode/CJK 文本绘制、PageBoxConfig @page 边距与 CSS 坐标变换/分页裁切、内外部链接注记、矢量路径与 JPEG/RGB/SMask 图片嵌入。验证: 5 组 PDF 深测与回归 100% PASS。
+
+### 2026-12-03（下游工单全量补录：`task-capsurf-20261203-deep-http-cache-full`）[ticket:task-capsurf-20261203-deep-http-cache-full]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-03 15:40:28` | 状态：`resolved` | 结单：`2026-12-03T15:55:58`
+- **报错/需求摘要**：[深度补全 11/15] CapSurf 现有 http_cache.cp 仅 579 LOC vs moli-http-cache 1589 生产 LOC (36.4%)。请直接读取 /data/dev/capsurf/_ref/moli/moli-http-cache/src/ 全部 10 文件，沉淀为纯 CP 包 @cap/http-cache（或增强 cap:http），完整补齐 RFC 9111 磁盘持久化索引与分片存储、多 Vary 变体匹配、Range 缓存、Age/Date 启发式过期与 304 合并，并通过完整单测
+- **结单与处理汇报**：已完成纯 CP 包 @cap/http-cache (packages/http-cache/, 已注册 packages/registry.json): 对标 moli-http-cache 全部 10 模块，完整实现 RFC 9111 磁盘分片持久化索引与内存模式、多 Vary 变体匹配、Range 206/416/multipart 合成、Cache-Control 全指令与 Age/Date/Expires 启发式过期、304 条件请求与头合并、LRU 淘汰与 unsafe method 失效。验证: testPkgHttpCacheDeep.cp 100% PASS。
+
+### 2026-12-03（下游工单全量补录：`task-capsurf-20261203-deep-webdriver-bidi`）[ticket:task-capsurf-20261203-deep-webdriver-bidi]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-03 15:40:28` | 状态：`resolved` | 结单：`2026-12-03T15:55:58`
+- **报错/需求摘要**：[深度补全 12/15] WebDriver BiDi 仅实现 3.1% 骨架。请直接读取 /data/dev/capsurf/_ref/moli/moli-protocol-webdriver-bidi/src/ 全部文件，沉淀为纯 CP 包 @cap/webdriver-bidi（对标内置 cap:cdp），完整实现 W3C WebDriver BiDi 协议类型、JSON 编解码与命令/事件路由（覆盖 session/browsingContext/script/network/input/storage/log 域），并通过完整单测
+- **结单与处理汇报**：已完成纯 CP 包 @cap/webdriver-bidi (packages/webdriver-bidi/, 已注册 packages/registry.json): 完整实现 W3C WebDriver BiDi 20 项错误码、JSON 编解码、RemoteValue/LocalValue 序列化、session/browsingContext/script/network/input/storage/log 全 7 域协议路由与多维度事件订阅分发。验证: testPkgWebdriverBidiDeep.cp 7/7 PASS。
+
+### 2026-12-03（下游工单全量补录：`task-capsurf-20261203-deep-webdriver-classic`）[ticket:task-capsurf-20261203-deep-webdriver-classic]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-03 15:40:28` | 状态：`resolved` | 结单：`2026-12-03T15:55:58`
+- **报错/需求摘要**：[深度补全 13/15] WebDriver Classic 仅实现极薄骨架。请直接读取 /data/dev/capsurf/_ref/moli/moli-protocol-webdriver-classic/src/ 全部文件，沉淀为纯 CP 包 @cap/webdriver-classic，完整实现 W3C WebDriver Classic REST 路由、Capabilities 协商、W3C Actions 动作链状态机（actions.rs）与标准错误响应码，并通过完整单测
+- **结单与处理汇报**：已完成纯 CP 包 @cap/webdriver-classic (packages/webdriver-classic/, 已注册 packages/registry.json): 完整实现 W3C WebDriver Classic 60+ REST 路由与 404/405 区分、alwaysMatch+firstMatch Capabilities 协商、多源 Tick 同步 W3C Actions 状态机(key/pointer/wheel/none + releaseActions 逆序释放)与 28 项标准错误码。验证: testPkgWebdriverClassicDeep.cp 6/6 PASS。
+
+### 2026-12-03（下游工单全量补录：`task-capsurf-20261203-deep-parkable-image-full`）[ticket:task-capsurf-20261203-deep-parkable-image-full]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-03 15:40:28` | 状态：`resolved` | 结单：`2026-12-03T15:55:58`
+- **报错/需求摘要**：[深度补全 14/15] Parkable Image 当前仅 353 LOC vs moli-parkable-image 909 生产 LOC (38.8%)。请直接读取 /data/dev/capsurf/_ref/moli/moli-parkable-image/src/ 全部 5 文件，在 cap:image 中新增 ParkableImage / ParkableImageManager，补齐引用计数锁定、LRU 内存预算淘汰、纯 CP SIMD Lz4/Zstd 停放压缩与细粒度内存指标统计
+- **结单与处理汇报**：已完成 cap:image ParkableImage 深度补全 (lib/image/parkable.cp + index.cp): 新增 ParkableImage (Unparked/Parked/OnDisk + 引用计数 lock/unlock 快照租约)、ParkableImageManager (LRU 内存预算淘汰与延迟调度)、纯 CP 无损 LZ4 块压缩/解压、内存/文件系统磁盘池 spill/reload 与 ParkableImageStats 细粒度统计。验证: testImageParkableDeep.cp 100% PASS。
+
+### 2026-12-03（下游工单全量补录：`task-capsurf-20261203-deep-structured-clone-opfs`）[ticket:task-capsurf-20261203-deep-structured-clone-opfs]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-03 15:40:28` | 状态：`resolved` | 结单：`2026-12-03T15:55:58`
+- **报错/需求摘要**：[深度补全 15/15] 补齐 IndexedDB/Worker/Storage 共同依赖的 2 个通用基础包：直接读取 /data/dev/capsurf/_ref/moli/moli-structured-clone/src/ 与 moli-opfs/src/（4.9k LOC），分别沉淀为纯 CP 包 @cap/structured-clone（WHATWG 结构化克隆二进制编解码，含循环引用/TypedArray/Map/Set/Date/RegExp）与 @cap/opfs（Origin Private File System 沙盒文件系统与同步访问句柄）
+- **结单与处理汇报**：已完成 2 个纯 CP 基础包 @cap/structured-clone 与 @cap/opfs (packages/structured-clone/ + packages/opfs/, 均已注册 packages/registry.json): 完整实现 WHATWG 结构化克隆二进制编解码(全类型/9种TypedArray/循环与共享引用/Transferable/DataCloneError)与 OPFS 沙盒文件系统(Origin 隔离/路径穿越拦截/Writable 原子暂存提交/SyncAccessHandle 独占锁/配额追踪)。验证: testPkgStructuredCloneOpfsDeep.cp 100% PASS。

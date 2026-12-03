@@ -1,5 +1,5 @@
 // Source: Absorbed from /data/dev/capsurf/vendor/taffy | Synced: 2026-12-03
-// Core node storage, layout input/output contracts, and shared box-sizing/absolute-positioning helpers.
+// Core node storage, 9-slot layout cache integration, custom MeasureFn callbacks, and shared box-sizing/absolute-positioning helpers.
 
 import {
     Point,
@@ -14,6 +14,7 @@ import {
     rectVerticalSum,
 } from "./geometry.cp";
 import {
+    Overflow,
     Display,
     BoxSizing,
     Position,
@@ -23,6 +24,27 @@ import {
     resolveRectLp,
     resolveRectLpa,
 } from "./style.cp";
+import {
+    CACHE_SIZE,
+    RunMode,
+    SizingMode,
+    CollapsibleMarginSet,
+    LayoutInput,
+    LayoutOutput,
+    CacheKey,
+    LayoutCache,
+} from "./cache.cp";
+
+export {
+    CACHE_SIZE,
+    RunMode,
+    SizingMode,
+    CollapsibleMarginSet,
+    LayoutInput,
+    LayoutOutput,
+    CacheKey,
+    LayoutCache,
+};
 
 pub type NodeId = u32;
 
@@ -31,44 +53,44 @@ pub err TaffyError {
     OutOfMemory,
 }
 
-pub enum RunMode {
-    PerformLayout,
-    ComputeSize,
-}
+/// Strongly-typed context handle for custom leaf measure functions (e.g. text metrics / font state).
+pub struct MeasureContext {
+    user_data: usize = 0;
+    tag: u32 = 0;
+    flags: u32 = 0;
 
-pub struct LayoutInput {
-    run_mode: RunMode = .PerformLayout;
-    known_width: f32? = null;
-    known_height: f32? = null;
-    parent_width: f32? = null;
-    parent_height: f32? = null;
-    avail_width: AvailableSpace = AvailableSpace.maxContent();
-    avail_height: AvailableSpace = AvailableSpace.maxContent();
-}
-
-pub struct LayoutOutput {
-    size: Size<f32> = Size<f32>{ width: 0.0, height: 0.0 };
-    content_size: Size<f32> = Size<f32>{ width: 0.0, height: 0.0 };
-
-    static fn fromSize(w: f32, h: f32): LayoutOutput {
-        return LayoutOutput{
-            size: Size<f32>{ width: w, height: h },
-            content_size: Size<f32>{ width: w, height: h },
-        };
+    static fn fromId(id: usize): MeasureContext {
+        return MeasureContext{ user_data: id, tag: 0, flags: 0 };
     }
 
-    static fn zero(): LayoutOutput {
-        return LayoutOutput{};
+    static fn withTag(id: usize, tag: u32): MeasureContext {
+        return MeasureContext{ user_data: id, tag: tag, flags: 0 };
     }
 }
+
+/// Custom leaf measure callback (e.g. text shaping / line wrapping).
+/// Receives known dimensions, available space (content-box), node id, and optional strongly-typed context.
+pub type MeasureFn = fn (
+    known_width: f32?,
+    known_height: f32?,
+    avail_width: AvailableSpace,
+    avail_height: AvailableSpace,
+    node_id: NodeId,
+    context: MeasureContext?
+) Size<f32>;
 
 pub struct NodeData {
     style: Style = Style.default();
     layout: Layout = Layout.zero();
+    parent: NodeId? = null;
     children: []NodeId = [];
     children_len: usize = 0;
     owned_cols: []TrackSizingFunction = [];
     owned_rows: []TrackSizingFunction = [];
+    owned_col_subtracks: []TrackSizingFunction = [];
+    owned_row_subtracks: []TrackSizingFunction = [];
+    cache: LayoutCache = LayoutCache.init();
+    node_context: MeasureContext? = null;
     dirty: bool = true;
 }
 
@@ -76,6 +98,10 @@ pub struct TaffyStore {
     allocator: std.mem.Allocator;
     nodes: []NodeData = [];
     nodes_len: usize = 0;
+    active_measure_fn: MeasureFn? = null;
+    active_measure_ctx: MeasureContext? = null;
+    cache_hits: u64 = 0;
+    cache_misses: u64 = 0;
 
     static fn init(): TaffyStore {
         return TaffyStore{
@@ -108,6 +134,14 @@ pub struct TaffyStore {
             if (_.nodes[i].owned_rows.len > 0) {
                 _.allocator.free(_.nodes[i].owned_rows);
                 _.nodes[i].owned_rows = [];
+            }
+            if (_.nodes[i].owned_col_subtracks.len > 0) {
+                _.allocator.free(_.nodes[i].owned_col_subtracks);
+                _.nodes[i].owned_col_subtracks = [];
+            }
+            if (_.nodes[i].owned_row_subtracks.len > 0) {
+                _.allocator.free(_.nodes[i].owned_row_subtracks);
+                _.nodes[i].owned_row_subtracks = [];
             }
             i += 1;
         }
@@ -143,50 +177,94 @@ pub struct TaffyStore {
         return true;
     }
 
+    fn cloneTrackList(
+        *_,
+        src: []const TrackSizingFunction,
+        owned_main: *[]TrackSizingFunction,
+        owned_sub: *[]TrackSizingFunction
+    ): []const TrackSizingFunction {
+        if (owned_main.*.len > 0) {
+            _.allocator.free(owned_main.*);
+            owned_main.* = [];
+        }
+        if (owned_sub.*.len > 0) {
+            _.allocator.free(owned_sub.*);
+            owned_sub.* = [];
+        }
+        if (src.len == 0) {
+            return [];
+        }
+
+        let total_sub: usize = 0;
+        let i: usize = 0;
+        while (i < src.len) {
+            total_sub += src[i].repeat_tracks.len;
+            i += 1;
+        }
+
+        let main_copy = _.allocator.alloc(TrackSizingFunction, src.len) catch return [];
+        let sub_copy: []TrackSizingFunction = [];
+        if (total_sub > 0) {
+            sub_copy = _.allocator.alloc(TrackSizingFunction, total_sub) catch {
+                _.allocator.free(main_copy);
+                return [];
+            };
+        }
+
+        let sub_off: usize = 0;
+        i = 0;
+        while (i < src.len) {
+            main_copy[i] = src[i];
+            const sub_len = src[i].repeat_tracks.len;
+            if (sub_len > 0) {
+                let j: usize = 0;
+                while (j < sub_len) {
+                    sub_copy[sub_off + j] = src[i].repeat_tracks[j];
+                    j += 1;
+                }
+                main_copy[i].repeat_tracks = sub_copy[sub_off..sub_off + sub_len];
+                sub_off += sub_len;
+            }
+            i += 1;
+        }
+
+        owned_main.* = main_copy;
+        owned_sub.* = sub_copy;
+        return main_copy;
+    }
+
     fn cloneStyleTracks(*_, node_idx: usize, style: Style) {
-        // Free previous owned track slices if any
-        if (_.nodes[node_idx].owned_cols.len > 0) {
-            _.allocator.free(_.nodes[node_idx].owned_cols);
-            _.nodes[node_idx].owned_cols = [];
-        }
-        if (_.nodes[node_idx].owned_rows.len > 0) {
-            _.allocator.free(_.nodes[node_idx].owned_rows);
-            _.nodes[node_idx].owned_rows = [];
-        }
-
         _.nodes[node_idx].style = style;
-        if (style.grid_template_columns.len > 0) {
-            let cols_copy = _.allocator.alloc(TrackSizingFunction, style.grid_template_columns.len) catch {
-                _.nodes[node_idx].style.grid_template_columns = [];
-                _.nodes[node_idx].style.grid_template_rows = [];
-                return;
-            };
-            let i: usize = 0;
-            while (i < style.grid_template_columns.len) {
-                cols_copy[i] = style.grid_template_columns[i];
-                i += 1;
-            }
-            _.nodes[node_idx].owned_cols = cols_copy;
-            _.nodes[node_idx].style.grid_template_columns = cols_copy;
-        } else {
-            _.nodes[node_idx].style.grid_template_columns = [];
-        }
+        _.nodes[node_idx].style.grid_template_columns = _.cloneTrackList(
+            style.grid_template_columns,
+            *_.nodes[node_idx].owned_cols,
+            *_.nodes[node_idx].owned_col_subtracks
+        );
+        _.nodes[node_idx].style.grid_template_rows = _.cloneTrackList(
+            style.grid_template_rows,
+            *_.nodes[node_idx].owned_rows,
+            *_.nodes[node_idx].owned_row_subtracks
+        );
+    }
 
-        if (style.grid_template_rows.len > 0) {
-            let rows_copy = _.allocator.alloc(TrackSizingFunction, style.grid_template_rows.len) catch {
-                _.nodes[node_idx].style.grid_template_rows = [];
-                return;
-            };
-            let j: usize = 0;
-            while (j < style.grid_template_rows.len) {
-                rows_copy[j] = style.grid_template_rows[j];
-                j += 1;
-            }
-            _.nodes[node_idx].owned_rows = rows_copy;
-            _.nodes[node_idx].style.grid_template_rows = rows_copy;
-        } else {
-            _.nodes[node_idx].style.grid_template_rows = [];
+    fn markDirty(*_, id: NodeId) {
+        if (!_.isValid(id)) {
+            return;
         }
+        let cur: NodeId? = id;
+        while (cid := cur) {
+            const idx = cid as usize;
+            _.nodes[idx].dirty = true;
+            _.nodes[idx].cache.clear();
+            cur = _.nodes[idx].parent;
+        }
+    }
+
+    fn isDirty(id: NodeId): bool {
+        if (!_.isValid(id)) {
+            return false;
+        }
+        return _.nodes[id as usize].dirty;
     }
 
     fn allocNode(*_, style: Style): NodeId!TaffyError {
@@ -207,7 +285,22 @@ pub struct TaffyStore {
         }
         const idx = id as usize;
         _.cloneStyleTracks(idx, style);
-        _.nodes[idx].dirty = true;
+        _.markDirty(id);
+    }
+
+    fn setNodeContext(*_, id: NodeId, ctx: MeasureContext?): void!TaffyError {
+        if (!_.isValid(id)) {
+            return error.InvalidNode;
+        }
+        _.nodes[id as usize].node_context = ctx;
+        _.markDirty(id);
+    }
+
+    fn getNodeContext(id: NodeId): MeasureContext? {
+        if (!_.isValid(id)) {
+            return null;
+        }
+        return _.nodes[id as usize].node_context;
     }
 
     fn setNodeChildren(*_, parent: NodeId, children: []const NodeId): void!TaffyError {
@@ -215,6 +308,15 @@ pub struct TaffyStore {
             return error.InvalidNode;
         }
         const idx = parent as usize;
+        // Detach old children parent pointers
+        let old_i: usize = 0;
+        while (old_i < _.nodes[idx].children_len) {
+            const old_cid = _.nodes[idx].children[old_i];
+            if (_.isValid(old_cid)) {
+                _.nodes[old_cid as usize].parent = null;
+            }
+            old_i += 1;
+        }
         if (_.nodes[idx].children.len > 0) {
             _.allocator.free(_.nodes[idx].children);
             _.nodes[idx].children = [];
@@ -225,12 +327,15 @@ pub struct TaffyStore {
             let i: usize = 0;
             while (i < children.len) {
                 buf[i] = children[i];
+                if (_.isValid(children[i])) {
+                    _.nodes[children[i] as usize].parent = parent;
+                }
                 i += 1;
             }
             _.nodes[idx].children = buf;
             _.nodes[idx].children_len = children.len;
         }
-        _.nodes[idx].dirty = true;
+        _.markDirty(parent);
     }
 
     fn appendNodeChild(*_, parent: NodeId, child: NodeId): void!TaffyError {
@@ -254,7 +359,8 @@ pub struct TaffyStore {
         }
         _.nodes[idx].children[old_len] = child;
         _.nodes[idx].children_len = old_len + 1;
-        _.nodes[idx].dirty = true;
+        _.nodes[child as usize].parent = parent;
+        _.markDirty(parent);
     }
 
     fn getChildren(id: NodeId): []const NodeId {
@@ -286,6 +392,12 @@ pub struct TaffyStore {
 
 pub type ComputeChildFn = fn (store: *TaffyStore, node: NodeId, input: LayoutInput) LayoutOutput;
 
+pub fn resolveScrollbarGutter(style: Style): Size<f32> {
+    const sb_w: f32 = if (style.overflow.y == .Scroll) f32Max(0.0, style.scrollbar_width) else 0.0;
+    const sb_h: f32 = if (style.overflow.x == .Scroll) f32Max(0.0, style.scrollbar_width) else 0.0;
+    return Size<f32>{ width: sb_w, height: sb_h };
+}
+
 pub fn resolveDimBorderBox(dim: Dimension, parent_size: f32?, pb_sum: f32, box_sizing: BoxSizing): f32? {
     if (v := dim.resolve(parent_size)) {
         if (box_sizing == .ContentBox) {
@@ -296,6 +408,39 @@ pub fn resolveDimBorderBox(dim: Dimension, parent_size: f32?, pb_sum: f32, box_s
     return null;
 }
 
+/// Apply CSS aspect_ratio (width / height) to an optional Size, respecting BoxSizing.
+/// In ContentBox mode, ratio applies to content dimensions before adding padding+border.
+/// In BorderBox mode, ratio applies directly to border-box dimensions.
+pub fn applyAspectRatioToSize(
+    size: Size<f32?>,
+    aspect_ratio: f32?,
+    pb_w: f32,
+    pb_h: f32,
+    box_sizing: BoxSizing
+): Size<f32?> {
+    if (ar := aspect_ratio) {
+        if (ar <= 0.0) {
+            return size;
+        }
+        if (w := size.width) {
+            if (size.height == null) {
+                if (box_sizing == .ContentBox) {
+                    const cw = f32Max(0.0, w - pb_w);
+                    return Size<f32?>{ width: w, height: (cw / ar) + pb_h };
+                }
+                return Size<f32?>{ width: w, height: w / ar };
+            }
+        } else if (h := size.height) {
+            if (box_sizing == .ContentBox) {
+                const ch = f32Max(0.0, h - pb_h);
+                return Size<f32?>{ width: (ch * ar) + pb_w, height: h };
+            }
+            return Size<f32?>{ width: h * ar, height: h };
+        }
+    }
+    return size;
+}
+
 pub fn resolveNodeExplicitSize(
     style: Style,
     parent_w: f32?,
@@ -303,10 +448,11 @@ pub fn resolveNodeExplicitSize(
     pb_w: f32,
     pb_h: f32
 ): Size<f32?> {
-    return Size<f32?>{
+    const raw = Size<f32?>{
         width: resolveDimBorderBox(style.size.width, parent_w, pb_w, style.box_sizing),
         height: resolveDimBorderBox(style.size.height, parent_h, pb_h, style.box_sizing),
     };
+    return applyAspectRatioToSize(raw, style.aspect_ratio, pb_w, pb_h, style.box_sizing);
 }
 
 pub fn resolveNodeMinSize(
@@ -316,10 +462,11 @@ pub fn resolveNodeMinSize(
     pb_w: f32,
     pb_h: f32
 ): Size<f32?> {
-    return Size<f32?>{
+    const raw = Size<f32?>{
         width: resolveDimBorderBox(style.min_size.width, parent_w, pb_w, style.box_sizing),
         height: resolveDimBorderBox(style.min_size.height, parent_h, pb_h, style.box_sizing),
     };
+    return applyAspectRatioToSize(raw, style.aspect_ratio, pb_w, pb_h, style.box_sizing);
 }
 
 pub fn resolveNodeMaxSize(
@@ -353,37 +500,103 @@ pub fn computeLeafLayout(store: *TaffyStore, node_id: NodeId, input: LayoutInput
     const margin = resolveRectLpa(style.margin, input.parent_width);
     const pb_w = rectHorizontalSum(padding) + rectHorizontalSum(border);
     const pb_h = rectVerticalSum(padding) + rectVerticalSum(border);
+    const scrollbar = resolveScrollbarGutter(style);
+    const inset_w = pb_w + scrollbar.width;
+    const inset_h = pb_h + scrollbar.height;
 
-    const min_s = resolveNodeMinSize(style, input.parent_width, input.parent_height, pb_w, pb_h);
-    const max_s = resolveNodeMaxSize(style, input.parent_width, input.parent_height, pb_w, pb_h);
-    const exp_s = resolveNodeExplicitSize(style, input.parent_width, input.parent_height, pb_w, pb_h);
+    let min_s = Size<f32?>{ width: null, height: null };
+    let max_s = Size<f32?>{ width: null, height: null };
+    let exp_s = Size<f32?>{ width: null, height: null };
+    let aspect_ratio: f32? = null;
 
-    let w: f32 = pb_w;
-    if (kw := input.known_width) {
-        w = kw;
-    } else if (ew := exp_s.width) {
-        w = ew;
+    if (input.sizing_mode == .InherentSize) {
+        aspect_ratio = style.aspect_ratio;
+        min_s = resolveNodeMinSize(style, input.parent_width, input.parent_height, pb_w, pb_h);
+        max_s = resolveNodeMaxSize(style, input.parent_width, input.parent_height, pb_w, pb_h);
+        exp_s = resolveNodeExplicitSize(style, input.parent_width, input.parent_height, pb_w, pb_h);
     }
-    w = f32Max(pb_w, f32Clamp(w, min_s.width, max_s.width));
 
-    let h: f32 = pb_h;
-    if (kh := input.known_height) {
-        h = kh;
-    } else if (eh := exp_s.height) {
-        h = eh;
+    // Merge known_dimensions with explicit style size, then apply aspect_ratio if one axis is known
+    let node_w: f32? = input.known_width orelse exp_s.width;
+    let node_h: f32? = input.known_height orelse exp_s.height;
+    const ar_merged = applyAspectRatioToSize(
+        Size<f32?>{ width: node_w, height: node_h },
+        aspect_ratio,
+        pb_w,
+        pb_h,
+        style.box_sizing
+    );
+    node_w = ar_merged.width;
+    node_h = ar_merged.height;
+
+    let measured = Size<f32>{ width: 0.0, height: 0.0 };
+    if (mfn := store.active_measure_fn) {
+        // Compute content-box available space for measure callback
+        let m_avail_w = input.avail_width;
+        if (nw := node_w) {
+            const cw = f32Max(0.0, f32Clamp(nw, min_s.width, max_s.width) - inset_w);
+            m_avail_w = AvailableSpace.definite(cw);
+        } else if (aw := input.avail_width.intoOption()) {
+            const cw = f32Max(0.0, f32Clamp(aw, min_s.width, max_s.width) - inset_w);
+            m_avail_w = AvailableSpace.definite(cw);
+        }
+
+        let m_avail_h = input.avail_height;
+        if (nh := node_h) {
+            const ch = f32Max(0.0, f32Clamp(nh, min_s.height, max_s.height) - inset_h);
+            m_avail_h = AvailableSpace.definite(ch);
+        } else if (ah := input.avail_height.intoOption()) {
+            const ch = f32Max(0.0, f32Clamp(ah, min_s.height, max_s.height) - inset_h);
+            m_avail_h = AvailableSpace.definite(ch);
+        }
+
+        const m_known_w: f32? = if (nw := node_w) f32Max(0.0, nw - inset_w) else null;
+        const m_known_h: f32? = if (nh := node_h) f32Max(0.0, nh - inset_h) else null;
+        const ctx: MeasureContext? = store.nodes[node_id as usize].node_context orelse store.active_measure_ctx;
+        measured = mfn(m_known_w, m_known_h, m_avail_w, m_avail_h, node_id, ctx);
     }
-    h = f32Max(pb_h, f32Clamp(h, min_s.height, max_s.height));
+
+    let w: f32 = node_w orelse (measured.width + inset_w);
+    w = f32Max(inset_w, f32Clamp(w, min_s.width, max_s.width));
+
+    let h: f32 = node_h orelse (measured.height + inset_h);
+    if (node_h == null) {
+        if (ar := aspect_ratio) {
+            if (ar > 0.0) {
+                const ar_h = if (style.box_sizing == .ContentBox) (f32Max(0.0, w - pb_w) / ar + pb_h) else (w / ar);
+                h = f32Max(h, ar_h);
+            }
+        }
+    }
+    h = f32Max(inset_h, f32Clamp(h, min_s.height, max_s.height));
+
+    const prevents_collapse_through = style.display != .Block
+        || style.overflow.x.isScrollContainer()
+        || style.overflow.y.isScrollContainer()
+        || style.position == .Absolute
+        || padding.top > 0.0
+        || padding.bottom > 0.0
+        || border.top > 0.0
+        || border.bottom > 0.0
+        || h > 0.0
+        || measured.height > 0.0;
 
     if (input.run_mode == .PerformLayout) {
         let lay = Layout.zero();
         lay.size = Size<f32>{ width: w, height: h };
-        lay.content_size = Size<f32>{ width: w, height: h };
+        lay.content_size = Size<f32>{ width: f32Max(w, measured.width + inset_w), height: f32Max(h, measured.height + inset_h) };
+        lay.scrollbar_size = scrollbar;
         lay.padding = padding;
         lay.border = border;
         lay.margin = margin;
         store.setLayout(node_id, lay);
     }
-    return LayoutOutput.fromSize(w, h);
+
+    return LayoutOutput{
+        size: Size<f32>{ width: w, height: h },
+        content_size: Size<f32>{ width: f32Max(w, measured.width + inset_w), height: f32Max(h, measured.height + inset_h) },
+        margins_can_collapse_through: !prevents_collapse_through,
+    };
 }
 
 pub fn layoutAbsoluteChildren(
@@ -393,8 +606,10 @@ pub fn layoutAbsoluteChildren(
     border: Rect<f32>,
     compute_child: fn (store: *TaffyStore, node: NodeId, input: LayoutInput) LayoutOutput
 ) {
-    const pad_box_w = f32Max(0.0, container_size.width - border.left - border.right);
-    const pad_box_h = f32Max(0.0, container_size.height - border.top - border.bottom);
+    const pstyle = store.getStyle(parent_id);
+    const psb = resolveScrollbarGutter(pstyle);
+    const pad_box_w = f32Max(0.0, container_size.width - border.left - border.right - psb.width);
+    const pad_box_h = f32Max(0.0, container_size.height - border.top - border.bottom - psb.height);
     const child_count = store.nodes[parent_id as usize].children_len;
     let i: usize = 0;
     while (i < child_count) {
@@ -416,6 +631,9 @@ pub fn layoutAbsoluteChildren(
         const cpb_w = rectHorizontalSum(cpad) + rectHorizontalSum(cborder);
         const cpb_h = rectVerticalSum(cpad) + rectVerticalSum(cborder);
 
+        const cmin = resolveNodeMinSize(cstyle, pad_box_w, pad_box_h, cpb_w, cpb_h);
+        const cmax = resolveNodeMaxSize(cstyle, pad_box_w, pad_box_h, cpb_w, cpb_h);
+
         const ins_left = cstyle.inset.left.resolve(pad_box_w);
         const ins_right = cstyle.inset.right.resolve(pad_box_w);
         const ins_top = cstyle.inset.top.resolve(pad_box_h);
@@ -425,18 +643,36 @@ pub fn layoutAbsoluteChildren(
         if (known_w == null) {
             if (il := ins_left) {
                 if (ir := ins_right) {
-                    known_w = f32Max(0.0, pad_box_w - il - ir - cmargin.left - cmargin.right);
+                    const stretched = f32Max(0.0, pad_box_w - il - ir - cmargin.left - cmargin.right);
+                    known_w = f32Max(cpb_w, f32Clamp(stretched, cmin.width, cmax.width));
                 }
             }
+        } else if (kw := known_w) {
+            known_w = f32Max(cpb_w, f32Clamp(kw, cmin.width, cmax.width));
         }
+
         let known_h = resolveDimBorderBox(cstyle.size.height, pad_box_h, cpb_h, cstyle.box_sizing);
         if (known_h == null) {
             if (it := ins_top) {
                 if (ib := ins_bottom) {
-                    known_h = f32Max(0.0, pad_box_h - it - ib - cmargin.top - cmargin.bottom);
+                    const stretched = f32Max(0.0, pad_box_h - it - ib - cmargin.top - cmargin.bottom);
+                    known_h = f32Max(cpb_h, f32Clamp(stretched, cmin.height, cmax.height));
                 }
             }
+        } else if (kh := known_h) {
+            known_h = f32Max(cpb_h, f32Clamp(kh, cmin.height, cmax.height));
         }
+
+        // Apply aspect_ratio when one axis is known/stretched
+        const ar_sz = applyAspectRatioToSize(
+            Size<f32?>{ width: known_w, height: known_h },
+            cstyle.aspect_ratio,
+            cpb_w,
+            cpb_h,
+            cstyle.box_sizing
+        );
+        known_w = ar_sz.width;
+        known_h = ar_sz.height;
 
         const cinput = LayoutInput{
             run_mode: .PerformLayout,
@@ -449,18 +685,46 @@ pub fn layoutAbsoluteChildren(
         };
         const out = compute_child(store, cid, cinput);
 
+        // Horizontal inset + auto-margin centering
+        const m_left_auto = cstyle.margin.left.isAuto();
+        const m_right_auto = cstyle.margin.right.isAuto();
         let x: f32 = border.left + cmargin.left;
         if (il := ins_left) {
-            x = border.left + il + cmargin.left;
+            if (ir := ins_right) {
+                const free_x = pad_box_w - il - ir - out.size.width - cmargin.left - cmargin.right;
+                if (m_left_auto && m_right_auto) {
+                    x = border.left + il + free_x * 0.5;
+                } else if (m_left_auto) {
+                    x = border.left + il + free_x;
+                } else {
+                    x = border.left + il + cmargin.left;
+                }
+            } else {
+                x = border.left + il + cmargin.left;
+            }
         } else if (ir := ins_right) {
-            x = container_size.width - border.right - ir - cmargin.right - out.size.width;
+            x = border.left + pad_box_w - ir - cmargin.right - out.size.width;
         }
 
+        // Vertical inset + auto-margin centering
+        const m_top_auto = cstyle.margin.top.isAuto();
+        const m_bottom_auto = cstyle.margin.bottom.isAuto();
         let y: f32 = border.top + cmargin.top;
         if (it := ins_top) {
-            y = border.top + it + cmargin.top;
+            if (ib := ins_bottom) {
+                const free_y = pad_box_h - it - ib - out.size.height - cmargin.top - cmargin.bottom;
+                if (m_top_auto && m_bottom_auto) {
+                    y = border.top + it + free_y * 0.5;
+                } else if (m_top_auto) {
+                    y = border.top + it + free_y;
+                } else {
+                    y = border.top + it + cmargin.top;
+                }
+            } else {
+                y = border.top + it + cmargin.top;
+            }
         } else if (ib := ins_bottom) {
-            y = container_size.height - border.bottom - ib - cmargin.bottom - out.size.height;
+            y = border.top + pad_box_h - ib - cmargin.bottom - out.size.height;
         }
 
         store.setLocation(cid, x, y);

@@ -1,0 +1,15 @@
+{
+  "name": "structured-clone",
+  "ver": "0.1.0",
+  "description": "Pure-CP WHATWG Structured Clone binary serializer/deserializer with reference graph, typed arrays, and transferables.",
+  "license": "MIT",
+  "main": "src/index.cp",
+  "keywords": [
+    "structured-clone",
+    "whatwg",
+    "serialization",
+    "binary",
+    "transferable",
+    "web"
+  ]
+}

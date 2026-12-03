@@ -11,6 +11,7 @@ import {
     trimHtmlSpaces,
     isHtmlSpace,
 } from "./dom.cp";
+import { resolveUrlNormalized } from "./anchors.cp";
 
 pub fn isNoiseTag(tag: string): bool {
     return strEq(tag, "script")
@@ -117,140 +118,10 @@ pub fn isUnsafeHref(url: string): bool {
     return false;
 }
 
-fn hasUrlScheme(url: string): bool {
-    if (url.len == 0) return false;
-    const c0 = url[0];
-    if (!((c0 >= 'a' && c0 <= 'z') || (c0 >= 'A' && c0 <= 'Z'))) return false;
-    let i: usize = 1;
-    while (i < url.len) : (i += 1) {
-        const c = url[i];
-        if (c == ':') return true;
-        const ok = (c >= 'a' && c <= 'z')
-            || (c >= 'A' && c <= 'Z')
-            || (c >= '0' && c <= '9')
-            || c == '+'
-            || c == '-'
-            || c == '.';
-        if (!ok) return false;
-    }
-    return false;
-}
-
-fn findSchemeEnd(url: string): usize? {
-    let i: usize = 0;
-    while (i + 2 < url.len) : (i += 1) {
-        if (url[i] == ':' && url[i + 1] == '/' && url[i + 2] == '/') {
-            return i + 3;
-        }
-    }
-    return null;
-}
-
-/// Resolves `raw_url` against an optional `base_url`.
+/// Resolves `raw_url` against an optional `base_url` with full RFC 3986 path normalization.
 /// Returns an allocated UTF-8 slice owned by `alloc`.
 pub fn resolveUrl(alloc: std.mem.Allocator, base_url: string?, raw_url: string): ([]u8) ! std.mem.Allocator.Error {
-    const u = trimHtmlSpaces(raw_url);
-    if (u.len == 0) return alloc.dupe(u8, "");
-
-    // Already absolute (has scheme) or fragment-only without base
-    if (hasUrlScheme(u)) {
-        return alloc.dupe(u8, u);
-    }
-
-    const base_raw = base_url ?? return alloc.dupe(u8, u);
-    const base = trimHtmlSpaces(base_raw);
-    if (base.len == 0) return alloc.dupe(u8, u);
-
-    // Fragment-only `#section`
-    if (u[0] == '#') {
-        // Keep fragment links concise unless caller wants full resolution; keep as-is when anchor
-        return alloc.dupe(u8, u);
-    }
-
-    // Protocol-relative `//cdn.example.com/a.png`
-    if (u.len >= 2 && u[0] == '/' && u[1] == '/') {
-        if (scheme_end := findSchemeEnd(base)) {
-            const scheme_prefix = base[0 .. scheme_end - 2]; // e.g. "https:"
-            let out: std.ArrayList(u8) = .empty;
-            errdefer out.deinit(alloc);
-            out.appendSlice(alloc, scheme_prefix)?;
-            out.appendSlice(alloc, u)?;
-            return out.toOwnedSlice(alloc);
-        }
-        return alloc.dupe(u8, u);
-    }
-
-    // Origin extraction from base_url
-    const auth_start = findSchemeEnd(base) ?? return alloc.dupe(u8, u);
-    let path_start = auth_start;
-    while (path_start < base.len && base[path_start] != '/' && base[path_start] != '?' && base[path_start] != '#') : (path_start += 1) {}
-    const origin = base[0..path_start];
-
-    // Root-relative `/docs/guide`
-    if (u[0] == '/') {
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
-        out.appendSlice(alloc, origin)?;
-        out.appendSlice(alloc, u)?;
-        return out.toOwnedSlice(alloc);
-    }
-
-    // Query-relative `?page=2`
-    if (u[0] == '?') {
-        let base_no_q = base.len;
-        let k: usize = 0;
-        while (k < base.len) : (k += 1) {
-            if (base[k] == '?' || base[k] == '#') {
-                base_no_q = k;
-                break;
-            }
-        }
-        let out: std.ArrayList(u8) = .empty;
-        errdefer out.deinit(alloc);
-        out.appendSlice(alloc, base[0..base_no_q])?;
-        out.appendSlice(alloc, u)?;
-        return out.toOwnedSlice(alloc);
-    }
-
-    // Relative path `guide/intro.html` or `./foo` or `../bar`
-    let base_path_end = base.len;
-    let k: usize = path_start;
-    while (k < base.len) : (k += 1) {
-        if (base[k] == '?' || base[k] == '#') {
-            base_path_end = k;
-            break;
-        }
-    }
-
-    // Find last '/' in base path to get directory
-    let dir_end = path_start;
-    if (base_path_end > path_start) {
-        let rev = base_path_end;
-        while (rev > path_start) {
-            rev -= 1;
-            if (base[rev] == '/') {
-                dir_end = rev + 1;
-                break;
-            }
-        }
-    }
-
-    // Strip leading "./"
-    let rel = u;
-    while (rel.len >= 2 && rel[0] == '.' && rel[1] == '/') {
-        rel = rel[2..rel.len];
-    }
-
-    let out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(alloc);
-    out.appendSlice(alloc, origin)?;
-    if (dir_end > path_start) {
-        out.appendSlice(alloc, base[path_start..dir_end])?;
-    } else {
-        out.append(alloc, '/')?;
-    }
-    out.appendSlice(alloc, rel)?;
-    return out.toOwnedSlice(alloc);
+    return resolveUrlNormalized(alloc, base_url, raw_url);
 }
 
 /// Checks whether a string consists solely of HTML whitespace.

@@ -9,6 +9,8 @@ export {
     WritableState,
     StreamReadResult,
     ByobReadResult,
+    AbortSignal,
+    AbortController,
     PipeOptions,
 } from "./errors.cp";
 
@@ -32,7 +34,14 @@ export {
 export {
     ReadablePullFn,
     ReadableCancelFn,
+    PullIntoReaderType,
+    ArrayBufferViewKind,
+    PullIntoDescriptor,
+    fillPullIntoDescriptorFromQueue,
     UnderlyingSource,
+    ReadableStreamDefaultController,
+    ReadableStreamBYOBRequest,
+    ReadableByteStreamController,
     ReadableStream,
     ReadableStreamDefaultReader,
     ReadableStreamBYOBReader,
@@ -42,7 +51,9 @@ export {
     WritableWriteFn,
     WritableCloseFn,
     WritableAbortFn,
+    PendingAbortState,
     UnderlyingSink,
+    WritableStreamDefaultController,
     WritableStream,
     WritableStreamDefaultWriter,
 } from "./writable.cp";
@@ -50,9 +61,11 @@ export {
 export {
     TransformFn,
     TransformFlushFn,
+    TransformCancelFn,
     Transformer,
     TransformStreamController,
     TransformStream,
+    IdentityTransformStream,
 } from "./transform.cp";
 
 export {
@@ -60,5 +73,6 @@ export {
     pipeThrough,
     TeePair,
     tee,
+    teeWithOptions,
     TeeCoordinator,
 } from "./pipe.cp";

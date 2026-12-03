@@ -1,9 +1,10 @@
 // Source: Absorbed from /data/dev/capsurf/_ref/moli/moli-indexeddb | Synced: 2026-12-03
-// IndexedDB Index (IDBIndex) backed by cap:sqlite _idb_index_entries.
+// IndexedDB 3.0 Index (IDBIndex) backed by cap:sqlite _idb_index_entries,
+// with transaction state guards and full bound IDBCursor support.
 
 import std from "std";
 import { Database } from "cap:sqlite";
-import { IDBError, IDBCursorDirection } from "./types.cp";
+import { IDBError, IDBCursorDirection, IDBTransactionState } from "./types.cp";
 import { IDBKey, IDBRecord, freeRecords } from "./key.cp";
 import { IDBKeyRange } from "./range.cp";
 import { IDBCursor } from "./cursor.cp";
@@ -14,8 +15,22 @@ pub struct IDBIndex {
     pub store_id: i64 = 0,
     pub is_unique: bool = false,
     pub multi_entry: bool = false,
+    pub readonly: bool = false,
+    pub tx_state: (*const IDBTransactionState)? = null,
+    pub has_store_key_path: bool = false,
+    pub store_key_path_buf: [256]u8 = undefined,
+    pub store_key_path_len: usize = 0,
+
+    fn ensureActive(): void! {
+        if (st := _.tx_state) {
+            if (st.* != IDBTransactionState.Active) {
+                return IDBError.TransactionInactiveError;
+            }
+        }
+    }
 
     pub fn get(*_, alloc: std.mem.Allocator, key: IDBKey): (([]u8)?)! {
+        _.ensureActive()?;
         const encoded = key.encodeOrdered(alloc)?;
         defer alloc.free(encoded);
 
@@ -38,6 +53,7 @@ pub struct IDBIndex {
     }
 
     pub fn getKey(*_, alloc: std.mem.Allocator, key: IDBKey): (IDBKey?)! {
+        _.ensureActive()?;
         const encoded = key.encodeOrdered(alloc)?;
         defer alloc.free(encoded);
 
@@ -65,6 +81,7 @@ pub struct IDBIndex {
         direction: IDBCursorDirection,
         limit: usize,
     ): ([]IDBRecord)! {
+        _.ensureActive()?;
         let lower_enc: ([]u8)? = null;
         let upper_enc: ([]u8)? = null;
         defer {
@@ -190,6 +207,7 @@ pub struct IDBIndex {
     }
 
     pub fn count(*_, alloc: std.mem.Allocator, range_opt: IDBKeyRange?): u64! {
+        _.ensureActive()?;
         let lower_enc: ([]u8)? = null;
         let upper_enc: ([]u8)? = null;
         defer {
@@ -246,7 +264,19 @@ pub struct IDBIndex {
     }
 
     pub fn openCursor(*_, alloc: std.mem.Allocator, range_opt: IDBKeyRange?, direction: IDBCursorDirection): IDBCursor! {
+        _.ensureActive()?;
         const recs = _.queryRecords(alloc, range_opt, direction, 0)?;
-        return IDBCursor.init(alloc, recs, direction);
+        const kp_opt: ([]const u8)? = if (_.has_store_key_path) _.store_key_path_buf[0.._.store_key_path_len] else null;
+        return IDBCursor.initBound(
+            alloc,
+            recs,
+            direction,
+            _.db,
+            _.store_id,
+            true,
+            _.readonly,
+            _.tx_state,
+            kp_opt,
+        );
     }
 }

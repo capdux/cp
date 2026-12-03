@@ -54,10 +54,10 @@ pub struct IDBKeyRange {
         upper.validate()?;
         const cmp = IDBKey.compare(lower, upper);
         if (cmp > 0) {
-            return IDBError.InvalidKeyRange;
+            return IDBError.DataError;
         }
         if (cmp == 0 && (lower_open || upper_open)) {
-            return IDBError.InvalidKeyRange;
+            return IDBError.DataError;
         }
         return IDBKeyRange {
             lower: lower,
@@ -78,10 +78,10 @@ pub struct IDBKeyRange {
             if (hi := _.upper) {
                 const cmp = IDBKey.compare(lo, hi);
                 if (cmp > 0) {
-                    return IDBError.InvalidKeyRange;
+                    return IDBError.DataError;
                 }
                 if (cmp == 0 && (_.lower_open || _.upper_open)) {
-                    return IDBError.InvalidKeyRange;
+                    return IDBError.DataError;
                 }
             }
         }

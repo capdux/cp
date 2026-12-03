@@ -1,20 +1,36 @@
 // Source: Absorbed from /data/dev/capsurf/_ref/moli/moli-indexeddb | Synced: 2026-12-03
-// IndexedDB ObjectStore (IDBObjectStore) backed by cap:sqlite with CRUD, autoIncrement,
-// secondary index maintenance, range queries, and cursor iteration.
+// IndexedDB 3.0 ObjectStore (IDBObjectStore) backed by cap:sqlite with CRUD,
+// persistent key_gen autoIncrement, nested/compound keyPath, multiEntry/compound indexes,
+// deleteIndex, transaction state guards, range queries, and bound cursor iteration.
 
 import std from "std";
 import { Database, SQLITE_CONSTRAINT } from "cap:sqlite";
-import { IDBError, IDBCursorDirection, IndexOptions } from "./types.cp";
-import { IDBKey, IDBKeyKind, IDBRecord, extractKeyFromJson } from "./key.cp";
+import {
+    IDBError,
+    IDBCursorDirection,
+    IDBTransactionMode,
+    IDBTransactionState,
+    IndexOptions,
+} from "./types.cp";
+import {
+    IDBKey,
+    IDBKeyKind,
+    IDBRecord,
+    extractKeyFromJson,
+    isCompoundKeyPath,
+    serializeKeyPaths,
+    isUncloneablePayload,
+} from "./key.cp";
 import { IDBKeyRange } from "./range.cp";
 import { IDBCursor } from "./cursor.cp";
 import { IDBIndex } from "./index_store.cp";
+import {
+    indexRecordAllIndexes,
+    indexRecordForSingleIndex,
+    deleteRecordByPrimaryKey,
+} from "./storage_ops.cp";
 
-struct IndexMeta {
-    index_id: i64,
-    key_path: []u8,
-    is_unique: bool,
-}
+const MAX_KEY_GEN: i64 = 9007199254740992;
 
 pub struct IDBObjectStore {
     pub db: *Database,
@@ -24,6 +40,8 @@ pub struct IDBObjectStore {
     pub key_path_buf: [256]u8 = undefined,
     pub key_path_len: usize = 0,
     pub readonly: bool = false,
+    pub tx_state: (*const IDBTransactionState)? = null,
+    pub tx_mode: IDBTransactionMode = IDBTransactionMode.ReadWrite,
 
     pub static fn init(
         db: *Database,
@@ -31,6 +49,26 @@ pub struct IDBObjectStore {
         key_path_opt: ([]const u8)?,
         auto_increment: bool,
         readonly: bool,
+    ): IDBObjectStore {
+        return IDBObjectStore.initWithTx(
+            db,
+            store_id,
+            key_path_opt,
+            auto_increment,
+            readonly,
+            null,
+            if (readonly) IDBTransactionMode.ReadOnly else IDBTransactionMode.ReadWrite,
+        );
+    }
+
+    pub static fn initWithTx(
+        db: *Database,
+        store_id: i64,
+        key_path_opt: ([]const u8)?,
+        auto_increment: bool,
+        readonly: bool,
+        tx_state: (*const IDBTransactionState)?,
+        tx_mode: IDBTransactionMode,
     ): IDBObjectStore {
         let store = IDBObjectStore {
             db: db,
@@ -40,6 +78,8 @@ pub struct IDBObjectStore {
             key_path_buf: undefined,
             key_path_len: 0,
             readonly: readonly,
+            tx_state: tx_state,
+            tx_mode: tx_mode,
         };
         if (kp := key_path_opt) {
             if (kp.len > 0 && kp.len <= 256) {
@@ -51,20 +91,32 @@ pub struct IDBObjectStore {
         return store;
     }
 
+    fn ensureActive(): void! {
+        if (st := _.tx_state) {
+            if (st.* != IDBTransactionState.Active) {
+                return IDBError.TransactionInactiveError;
+            }
+        }
+    }
+
     pub fn keyPath(): ([]const u8)? {
         if (!_.has_key_path) return null;
         return _.key_path_buf[0.._.key_path_len];
     }
 
     fn nextAutoKey(*_): f64! {
-        let sel = _.db.prepare("SELECT generator FROM _idb_stores WHERE store_id = ?1") catch return IDBError.StorageError;
+        let sel = _.db.prepare("SELECT key_gen FROM _idb_stores WHERE store_id = ?1") catch return IDBError.StorageError;
         defer sel.close();
         sel.bindInt(1, _.store_id) catch return IDBError.StorageError;
         const has_row = sel.step() catch return IDBError.StorageError;
         if (!has_row) return IDBError.NotFoundError;
-        const next_gen: i64 = sel.columnInt(0) + 1;
+        const cur_gen: i64 = sel.columnInt(0);
+        if (cur_gen >= MAX_KEY_GEN) {
+            return IDBError.ConstraintError;
+        }
+        const next_gen: i64 = cur_gen + 1;
 
-        let upd = _.db.prepare("UPDATE _idb_stores SET generator = ?1 WHERE store_id = ?2") catch return IDBError.StorageError;
+        let upd = _.db.prepare("UPDATE _idb_stores SET key_gen = ?1 WHERE store_id = ?2") catch return IDBError.StorageError;
         defer upd.close();
         upd.bindInt(1, next_gen) catch return IDBError.StorageError;
         upd.bindInt(2, _.store_id) catch return IDBError.StorageError;
@@ -76,95 +128,29 @@ pub struct IDBObjectStore {
         if (!_.auto_increment) return;
         if (key.kind != IDBKeyKind.Number) return;
         if (key.num < 1.0) return;
-        const floor_val: i64 = @intFromFloat(@floor(key.num));
+        const floored = @floor(key.num);
+        const clamped: i64 = if (floored >= 9007199254740992.0) MAX_KEY_GEN else @intFromFloat(floored);
         let upd = _.db.prepare(
-            "UPDATE _idb_stores SET generator = ?1 WHERE store_id = ?2 AND generator < ?1",
+            "UPDATE _idb_stores SET key_gen = ?1 WHERE store_id = ?2 AND key_gen < ?1",
         ) catch return IDBError.StorageError;
         defer upd.close();
-        upd.bindInt(1, floor_val) catch return IDBError.StorageError;
+        upd.bindInt(1, clamped) catch return IDBError.StorageError;
         upd.bindInt(2, _.store_id) catch return IDBError.StorageError;
         upd.run() catch return IDBError.StorageError;
     }
 
-    fn loadIndexes(*_, alloc: std.mem.Allocator): ([]IndexMeta)! {
-        let stmt = _.db.prepare(
-            "SELECT index_id, key_path, is_unique FROM _idb_indexes WHERE store_id = ?1 ORDER BY index_id ASC",
-        ) catch return IDBError.StorageError;
-        defer stmt.close();
-        stmt.bindInt(1, _.store_id) catch return IDBError.StorageError;
-
-        let list: std.ArrayListUnmanaged(IndexMeta) = .empty;
-        errdefer {
-            let i: usize = 0;
-            while (i < list.items.len) : (i += 1) {
-                alloc.free(list.items[i].key_path);
-            }
-            list.deinit(alloc);
-        }
-
-        while (true) {
-            const has_row = stmt.step() catch return IDBError.StorageError;
-            if (!has_row) break;
-            const id = stmt.columnInt(0);
-            const kp = alloc.dupe(u8, stmt.columnText(1)) catch return IDBError.OutOfMemory;
-            errdefer alloc.free(kp);
-            const uniq = stmt.columnInt(2) != 0;
-            list.append(alloc, IndexMeta {
-                index_id: id,
-                key_path: kp,
-                is_unique: uniq,
-            }) catch return IDBError.OutOfMemory;
-        }
-        return list.toOwnedSlice(alloc) catch return IDBError.OutOfMemory;
-    }
-
-    fn freeIndexes(alloc: std.mem.Allocator, list: []IndexMeta) {
-        let i: usize = 0;
-        while (i < list.len) : (i += 1) {
-            alloc.free(list[i].key_path);
-        }
-        if (list.len > 0) {
-            alloc.free(list);
-        }
-    }
-
-    fn indexRecord(*_, alloc: std.mem.Allocator, record_id: i64, pk_sort: []const u8, value: []const u8): void! {
-        const indexes = _.loadIndexes(alloc)?;
-        defer IDBObjectStore.freeIndexes(alloc, indexes);
-
-        let i: usize = 0;
-        while (i < indexes.len) : (i += 1) {
-            const idx_meta = indexes[i];
-            const idx_key_opt = extractKeyFromJson(alloc, value, idx_meta.key_path)?;
-            if (idx_key_val := idx_key_opt) {
-                let idx_key = idx_key_val;
-                defer idx_key.deinit(alloc);
-                const idx_sort = idx_key.encodeOrdered(alloc)?;
-                defer alloc.free(idx_sort);
-
-                let ins = _.db.prepare(
-                    "INSERT INTO _idb_index_entries (index_id, index_key_sort, primary_key_sort, record_id, is_unique) " ++
-                    "VALUES (?1, ?2, ?3, ?4, ?5)",
-                ) catch return IDBError.StorageError;
-                defer ins.close();
-                ins.bindInt(1, idx_meta.index_id) catch return IDBError.StorageError;
-                ins.bindBlob(2, idx_sort) catch return IDBError.StorageError;
-                ins.bindBlob(3, pk_sort) catch return IDBError.StorageError;
-                ins.bindInt(4, record_id) catch return IDBError.StorageError;
-                ins.bindInt(5, if (idx_meta.is_unique) 1 else 0) catch return IDBError.StorageError;
-                ins.run() catch {
-                    if ((_.db.errcode() & 0xFF) == SQLITE_CONSTRAINT) {
-                        return IDBError.ConstraintError;
-                    }
-                    return IDBError.StorageError;
-                };
-            }
-        }
-    }
-
     fn writeRecord(*_, alloc: std.mem.Allocator, key_opt: IDBKey?, value: []const u8, no_overwrite: bool): IDBKey! {
+        _.ensureActive()?;
         if (_.readonly) {
             return IDBError.ReadOnlyError;
+        }
+        if (isUncloneablePayload(value)) {
+            return IDBError.DataCloneError;
+        }
+
+        // W3C spec: out-of-line key cannot be supplied when store uses in-line keyPath.
+        if (_.has_key_path && key_opt != null) {
+            return IDBError.DataError;
         }
 
         // Resolve effective primary key
@@ -252,7 +238,7 @@ pub struct IDBObjectStore {
         }
 
         _.maybeAdvanceGenerator(resolved_key)?;
-        _.indexRecord(alloc, record_id, pk_sort, value)?;
+        indexRecordAllIndexes(_.db, alloc, _.store_id, record_id, pk_sort, value)?;
 
         _.db.releaseSavepoint("_idb_write") catch return IDBError.StorageError;
         sp_active = false;
@@ -268,6 +254,7 @@ pub struct IDBObjectStore {
     }
 
     pub fn get(*_, alloc: std.mem.Allocator, key: IDBKey): (([]u8)?)! {
+        _.ensureActive()?;
         const pk_sort = key.encodeOrdered(alloc)?;
         defer alloc.free(pk_sort);
 
@@ -287,6 +274,7 @@ pub struct IDBObjectStore {
         direction: IDBCursorDirection,
         limit: usize,
     ): ([]IDBRecord)! {
+        _.ensureActive()?;
         let lower_enc: ([]u8)? = null;
         let upper_enc: ([]u8)? = null;
         defer {
@@ -389,37 +377,13 @@ pub struct IDBObjectStore {
     }
 
     pub fn delete(*_, alloc: std.mem.Allocator, key: IDBKey): void! {
+        _.ensureActive()?;
         if (_.readonly) return IDBError.ReadOnlyError;
-        const pk_sort = key.encodeOrdered(alloc)?;
-        defer alloc.free(pk_sort);
-
-        let rec_id: i64 = 0;
-        {
-            let sel = _.db.prepare("SELECT record_id FROM _idb_records WHERE store_id = ?1 AND key_sort = ?2") catch return IDBError.StorageError;
-            defer sel.close();
-            sel.bindInt(1, _.store_id) catch return IDBError.StorageError;
-            sel.bindBlob(2, pk_sort) catch return IDBError.StorageError;
-            if (sel.step() catch return IDBError.StorageError) {
-                rec_id = sel.columnInt(0);
-            }
-        }
-        if (rec_id == 0) return;
-
-        {
-            let del_idx = _.db.prepare("DELETE FROM _idb_index_entries WHERE record_id = ?1") catch return IDBError.StorageError;
-            defer del_idx.close();
-            del_idx.bindInt(1, rec_id) catch return IDBError.StorageError;
-            del_idx.run() catch return IDBError.StorageError;
-        }
-        {
-            let del_rec = _.db.prepare("DELETE FROM _idb_records WHERE record_id = ?1") catch return IDBError.StorageError;
-            defer del_rec.close();
-            del_rec.bindInt(1, rec_id) catch return IDBError.StorageError;
-            del_rec.run() catch return IDBError.StorageError;
-        }
+        deleteRecordByPrimaryKey(_.db, alloc, _.store_id, key)?;
     }
 
     pub fn clear(*_): void! {
+        _.ensureActive()?;
         if (_.readonly) return IDBError.ReadOnlyError;
         {
             let del_idx = _.db.prepare(
@@ -438,6 +402,7 @@ pub struct IDBObjectStore {
     }
 
     pub fn count(*_, alloc: std.mem.Allocator, range_opt: IDBKeyRange?): u64! {
+        _.ensureActive()?;
         let lower_enc: ([]u8)? = null;
         let upper_enc: ([]u8)? = null;
         defer {
@@ -493,9 +458,35 @@ pub struct IDBObjectStore {
         return @intCast(stmt.columnInt(0));
     }
 
+    fn makeIndexHandle(index_id: i64, is_unique: bool, multi_entry: bool): IDBIndex {
+        let idx = IDBIndex {
+            db: _.db,
+            index_id: index_id,
+            store_id: _.store_id,
+            is_unique: is_unique,
+            multi_entry: multi_entry,
+            readonly: _.readonly,
+            tx_state: _.tx_state,
+            has_store_key_path: _.has_key_path,
+            store_key_path_buf: undefined,
+            store_key_path_len: _.key_path_len,
+        };
+        if (_.has_key_path && _.key_path_len > 0) {
+            @memcpy(idx.store_key_path_buf[0.._.key_path_len], _.key_path_buf[0.._.key_path_len]);
+        }
+        return idx;
+    }
+
     pub fn createIndex(*_, alloc: std.mem.Allocator, name: []const u8, key_path: []const u8, opts: IndexOptions): IDBIndex! {
+        _.ensureActive()?;
         if (_.readonly) return IDBError.ReadOnlyError;
+        if (_.tx_state != null && _.tx_mode != IDBTransactionMode.VersionChange) {
+            return IDBError.InvalidStateError;
+        }
         if (name.len == 0 || key_path.len == 0) return IDBError.DataError;
+        if (opts.multi_entry && isCompoundKeyPath(key_path)) {
+            return IDBError.DataError;
+        }
 
         _.db.savepoint("_idb_create_idx") catch return IDBError.StorageError;
         let sp_active = true;
@@ -540,46 +531,78 @@ pub struct IDBObjectStore {
                 const rec_id = scan.columnInt(0);
                 const pk_sort = scan.columnBlob(1);
                 const val = scan.columnBlob(2);
-                const extracted = extractKeyFromJson(alloc, val, key_path)?;
-                if (idx_key_val := extracted) {
-                    let idx_key = idx_key_val;
-                    defer idx_key.deinit(alloc);
-                    const idx_sort = idx_key.encodeOrdered(alloc)?;
-                    defer alloc.free(idx_sort);
-
-                    let ins_e = _.db.prepare(
-                        "INSERT INTO _idb_index_entries (index_id, index_key_sort, primary_key_sort, record_id, is_unique) " ++
-                        "VALUES (?1, ?2, ?3, ?4, ?5)",
-                    ) catch return IDBError.StorageError;
-                    defer ins_e.close();
-                    ins_e.bindInt(1, idx_id) catch return IDBError.StorageError;
-                    ins_e.bindBlob(2, idx_sort) catch return IDBError.StorageError;
-                    ins_e.bindBlob(3, pk_sort) catch return IDBError.StorageError;
-                    ins_e.bindInt(4, rec_id) catch return IDBError.StorageError;
-                    ins_e.bindInt(5, if (opts.unique) 1 else 0) catch return IDBError.StorageError;
-                    ins_e.run() catch {
-                        if ((_.db.errcode() & 0xFF) == SQLITE_CONSTRAINT) {
-                            return IDBError.ConstraintError;
-                        }
-                        return IDBError.StorageError;
-                    };
-                }
+                indexRecordForSingleIndex(
+                    _.db,
+                    alloc,
+                    idx_id,
+                    key_path,
+                    opts.unique,
+                    opts.multi_entry,
+                    rec_id,
+                    pk_sort,
+                    val,
+                )?;
             }
         }
 
         _.db.releaseSavepoint("_idb_create_idx") catch return IDBError.StorageError;
         sp_active = false;
 
-        return IDBIndex {
-            db: _.db,
-            index_id: idx_id,
-            store_id: _.store_id,
-            is_unique: opts.unique,
-            multi_entry: opts.multi_entry,
-        };
+        return _.makeIndexHandle(idx_id, opts.unique, opts.multi_entry);
+    }
+
+    pub fn createIndexCompound(
+        *_,
+        alloc: std.mem.Allocator,
+        name: []const u8,
+        key_paths: []const []const u8,
+        opts: IndexOptions,
+    ): IDBIndex! {
+        if (opts.multi_entry) {
+            return IDBError.DataError;
+        }
+        const serialized = serializeKeyPaths(alloc, key_paths)?;
+        defer alloc.free(serialized);
+        return _.createIndex(alloc, name, serialized, opts);
+    }
+
+    pub fn deleteIndex(*_, name: []const u8): void! {
+        _.ensureActive()?;
+        if (_.readonly) return IDBError.ReadOnlyError;
+        if (_.tx_state != null && _.tx_mode != IDBTransactionMode.VersionChange) {
+            return IDBError.InvalidStateError;
+        }
+
+        let idx_id: i64 = 0;
+        {
+            let sel = _.db.prepare(
+                "SELECT index_id FROM _idb_indexes WHERE store_id = ?1 AND name = ?2",
+            ) catch return IDBError.StorageError;
+            defer sel.close();
+            sel.bindInt(1, _.store_id) catch return IDBError.StorageError;
+            sel.bindText(2, name) catch return IDBError.StorageError;
+            if (!(sel.step() catch return IDBError.StorageError)) {
+                return IDBError.NotFoundError;
+            }
+            idx_id = sel.columnInt(0);
+        }
+
+        {
+            let d1 = _.db.prepare("DELETE FROM _idb_index_entries WHERE index_id = ?1") catch return IDBError.StorageError;
+            defer d1.close();
+            d1.bindInt(1, idx_id) catch return IDBError.StorageError;
+            d1.run() catch return IDBError.StorageError;
+        }
+        {
+            let d2 = _.db.prepare("DELETE FROM _idb_indexes WHERE index_id = ?1") catch return IDBError.StorageError;
+            defer d2.close();
+            d2.bindInt(1, idx_id) catch return IDBError.StorageError;
+            d2.run() catch return IDBError.StorageError;
+        }
     }
 
     pub fn index(*_, name: []const u8): IDBIndex! {
+        _.ensureActive()?;
         let stmt = _.db.prepare(
             "SELECT index_id, is_unique, multi_entry FROM _idb_indexes WHERE store_id = ?1 AND name = ?2",
         ) catch return IDBError.StorageError;
@@ -590,17 +613,50 @@ pub struct IDBObjectStore {
         if (!has_row) {
             return IDBError.NotFoundError;
         }
-        return IDBIndex {
-            db: _.db,
-            index_id: stmt.columnInt(0),
-            store_id: _.store_id,
-            is_unique: stmt.columnInt(1) != 0,
-            multi_entry: stmt.columnInt(2) != 0,
-        };
+        return _.makeIndexHandle(stmt.columnInt(0), stmt.columnInt(1) != 0, stmt.columnInt(2) != 0);
+    }
+
+    pub fn indexNames(*_, alloc: std.mem.Allocator): ([][]u8)! {
+        _.ensureActive()?;
+        let stmt = _.db.prepare(
+            "SELECT name FROM _idb_indexes WHERE store_id = ?1 ORDER BY name ASC",
+        ) catch return IDBError.StorageError;
+        defer stmt.close();
+        stmt.bindInt(1, _.store_id) catch return IDBError.StorageError;
+
+        let list: std.ArrayListUnmanaged([]u8) = .empty;
+        errdefer {
+            let i: usize = 0;
+            while (i < list.items.len) : (i += 1) {
+                alloc.free(list.items[i]);
+            }
+            list.deinit(alloc);
+        }
+
+        while (true) {
+            const has_row = stmt.step() catch return IDBError.StorageError;
+            if (!has_row) break;
+            const s = alloc.dupe(u8, stmt.columnText(0)) catch return IDBError.OutOfMemory;
+            errdefer alloc.free(s);
+            list.append(alloc, s) catch return IDBError.OutOfMemory;
+        }
+        return list.toOwnedSlice(alloc) catch return IDBError.OutOfMemory;
     }
 
     pub fn openCursor(*_, alloc: std.mem.Allocator, range_opt: IDBKeyRange?, direction: IDBCursorDirection): IDBCursor! {
+        _.ensureActive()?;
         const recs = _.queryRecords(alloc, range_opt, direction, 0)?;
-        return IDBCursor.init(alloc, recs, direction);
+        const kp_opt: ([]const u8)? = if (_.has_key_path) _.key_path_buf[0.._.key_path_len] else null;
+        return IDBCursor.initBound(
+            alloc,
+            recs,
+            direction,
+            _.db,
+            _.store_id,
+            false,
+            _.readonly,
+            _.tx_state,
+            kp_opt,
+        );
     }
 }

@@ -5,3 +5,8 @@ export { Html2MdOptions, htmlToMarkdown, htmlToMarkdownDefault } from "./convert
 export { DomTree, DomNode, NodeKind, decodeHtmlEntities } from "./dom.cp";
 export { isHiddenByStyle, resolveUrl } from "./visibility.cp";
 export { TableAlign } from "./table.cp";
+export { resolveUrlNormalized, normalizeUrlPath, collapseLinkLabel, mergeAdjacentDuplicateLinks } from "./anchors.cp";
+export { needsTableHtmlFallback, renderTableHtmlFallback, hasCellSpan } from "./html_fallback.cp";
+export { selectBestSrcsetUrl, extractImgSrc, isPlaceholderImageUrl } from "./media.cp";
+export { renderMathMlToLatex, isMathTexScript, isMathContainer } from "./mathml.cp";
+export { renderInputControl, renderSelectControl, renderTextareaControl, renderButtonControl, renderMeterOrProgress } from "./form.cp";

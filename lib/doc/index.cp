@@ -7,6 +7,22 @@
 
 // --- PDF 1.4-1.7 Writer & Structural/Metadata/Text Inspector ---
 export {
+    PdfUnicodeGlyphEntry,
+    PageBoxConfig,
+    decodeUtf8NextCodepoint,
+    lookupGlyphIdForCodepoint,
+    appendUtf8AsCidHexString,
+    buildToUnicodeCmapStream,
+    appendCidWidthsArray,
+} from "./pdfCmap.cp";
+
+export {
+    PdfEmbeddedImageKind,
+    PdfEmbeddedImage,
+    isValidJpegBytes,
+} from "./pdfImage.cp";
+
+export {
     PdfError,
     PdfFont,
     PageSize,

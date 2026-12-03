@@ -1,38 +1,82 @@
 // Source: Absorbed from /data/dev/capsurf/_ref/moli/moli-indexeddb | Synced: 2026-12-03
-// IndexedDB Transaction (IDBTransaction) backed by real SQLite BEGIN/COMMIT/ROLLBACK.
+// IndexedDB 3.0 Transaction (IDBTransaction) backed by real SQLite BEGIN/COMMIT/ROLLBACK
+// with Active/Inactive/Committing/Finished/Aborted state machine, auto-commit, and atomic rollback.
 
-import { Database, SQLITE_CONSTRAINT } from "cap:sqlite";
-import { IDBError, IDBTransactionMode, ObjectStoreOptions } from "./types.cp";
+import std from "std";
+import { Database, SQLITE_CONSTRAINT, SQLITE_BUSY, SQLITE_LOCKED } from "cap:sqlite";
+import {
+    IDBError,
+    IDBTransactionMode,
+    IDBTransactionState,
+    ObjectStoreOptions,
+} from "./types.cp";
+import { isCompoundKeyPath, serializeKeyPaths } from "./key.cp";
 import { IDBObjectStore } from "./store.cp";
 
 pub struct IDBTransaction {
     pub db: *Database,
     pub mode: IDBTransactionMode = IDBTransactionMode.ReadOnly,
+    pub state: IDBTransactionState = IDBTransactionState.Active,
     pub active: bool = false,
     pub committed: bool = false,
     pub aborted: bool = false,
+    pub auto_commit: bool = true,
+    pub alloc: std.mem.Allocator = std.heap.page_allocator,
 
     pub static fn begin(db: *Database, mode: IDBTransactionMode): IDBTransaction! {
         if (mode == IDBTransactionMode.ReadOnly) {
-            db.begin() catch return IDBError.StorageError;
+            db.begin() catch {
+                const ec = db.errcode() & 0xFF;
+                if (ec == SQLITE_BUSY || ec == SQLITE_LOCKED) {
+                    return IDBError.BlockedError;
+                }
+                return IDBError.StorageError;
+            };
         } else {
-            db.beginImmediate() catch return IDBError.StorageError;
+            db.beginImmediate() catch {
+                const ec = db.errcode() & 0xFF;
+                if (ec == SQLITE_BUSY || ec == SQLITE_LOCKED) {
+                    return IDBError.BlockedError;
+                }
+                return IDBError.StorageError;
+            };
         }
         return IDBTransaction {
             db: db,
             mode: mode,
+            state: IDBTransactionState.Active,
             active: true,
             committed: false,
             aborted: false,
+            auto_commit: true,
+            alloc: std.heap.page_allocator,
         };
     }
 
     pub fn isActive(): bool {
-        return _.active;
+        return _.state == IDBTransactionState.Active;
+    }
+
+    pub fn getState(): IDBTransactionState {
+        return _.state;
+    }
+
+    pub fn deactivate(*_) {
+        if (_.state == IDBTransactionState.Active) {
+            _.state = IDBTransactionState.Inactive;
+            _.active = false;
+        }
+    }
+
+    pub fn reactivate(*_) {
+        if (_.state == IDBTransactionState.Inactive) {
+            _.state = IDBTransactionState.Active;
+            _.active = true;
+        }
     }
 
     pub fn objectStore(*_, name: []const u8): IDBObjectStore! {
-        if (!_.active) {
+        if (_.state != IDBTransactionState.Active) {
             return IDBError.TransactionInactiveError;
         }
         let stmt = _.db.prepare(
@@ -48,11 +92,11 @@ pub struct IDBTransaction {
         const kp_opt: ([]const u8)? = if (stmt.columnIsNull(1)) null else stmt.columnText(1);
         const auto_inc = stmt.columnInt(2) != 0;
         const ro = _.mode == IDBTransactionMode.ReadOnly;
-        return IDBObjectStore.init(_.db, sid, kp_opt, auto_inc, ro);
+        return IDBObjectStore.initWithTx(_.db, sid, kp_opt, auto_inc, ro, &_.state, _.mode);
     }
 
     pub fn createObjectStore(*_, name: []const u8, opts: ObjectStoreOptions): IDBObjectStore! {
-        if (!_.active) {
+        if (_.state != IDBTransactionState.Active) {
             return IDBError.TransactionInactiveError;
         }
         if (_.mode != IDBTransactionMode.VersionChange) {
@@ -62,12 +106,30 @@ pub struct IDBTransaction {
             return IDBError.DataError;
         }
 
+        let owned_kp: ([]u8)? = null;
+        defer {
+            if (okp := owned_kp) _.alloc.free(okp);
+        }
+        let eff_kp: ([]const u8)? = opts.key_path;
+        if (kps := opts.key_paths) {
+            if (opts.auto_increment) {
+                return IDBError.DataError;
+            }
+            const ser = serializeKeyPaths(_.alloc, kps)?;
+            owned_kp = ser;
+            eff_kp = ser;
+        } else if (kp := opts.key_path) {
+            if (opts.auto_increment && (kp.len == 0 || isCompoundKeyPath(kp))) {
+                return IDBError.DataError;
+            }
+        }
+
         let ins = _.db.prepare(
-            "INSERT INTO _idb_stores (name, key_path, auto_increment, generator) VALUES (?1, ?2, ?3, 0)",
+            "INSERT INTO _idb_stores (name, key_path, auto_increment, key_gen) VALUES (?1, ?2, ?3, 0)",
         ) catch return IDBError.StorageError;
         defer ins.close();
         ins.bindText(1, name) catch return IDBError.StorageError;
-        if (kp := opts.key_path) {
+        if (kp := eff_kp) {
             ins.bindText(2, kp) catch return IDBError.StorageError;
         } else {
             ins.bindNull(2) catch return IDBError.StorageError;
@@ -81,11 +143,11 @@ pub struct IDBTransaction {
         };
 
         const sid = _.db.lastInsertRowid();
-        return IDBObjectStore.init(_.db, sid, opts.key_path, opts.auto_increment, false);
+        return IDBObjectStore.initWithTx(_.db, sid, eff_kp, opts.auto_increment, false, &_.state, _.mode);
     }
 
     pub fn deleteObjectStore(*_, name: []const u8): void! {
-        if (!_.active) {
+        if (_.state != IDBTransactionState.Active) {
             return IDBError.TransactionInactiveError;
         }
         if (_.mode != IDBTransactionMode.VersionChange) {
@@ -132,20 +194,41 @@ pub struct IDBTransaction {
     }
 
     pub fn commit(*_): void! {
-        if (!_.active) {
+        if (_.state != IDBTransactionState.Active) {
             return IDBError.TransactionInactiveError;
         }
-        _.db.commit() catch return IDBError.StorageError;
+        _.state = IDBTransactionState.Committing;
         _.active = false;
+        _.db.commit() catch {
+            * = _.db.rollback() catch {};
+            _.state = IDBTransactionState.Aborted;
+            _.aborted = true;
+            return IDBError.AbortError;
+        };
+        _.state = IDBTransactionState.Finished;
         _.committed = true;
     }
 
     pub fn abort(*_): void! {
-        if (!_.active) {
-            return IDBError.TransactionInactiveError;
+        if (_.state == IDBTransactionState.Finished ||
+            _.state == IDBTransactionState.Aborted ||
+            _.state == IDBTransactionState.Committing)
+        {
+            return IDBError.InvalidStateError;
         }
         _.db.rollback() catch return IDBError.StorageError;
+        _.state = IDBTransactionState.Aborted;
         _.active = false;
         _.aborted = true;
+    }
+
+    ~init() {
+        if (_.state == IDBTransactionState.Active) {
+            if (_.auto_commit) {
+                * = _.commit() catch {};
+            } else {
+                * = _.abort() catch {};
+            }
+        }
     }
 }

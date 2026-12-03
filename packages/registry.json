@@ -18904,6 +18904,71 @@
         "urlpattern"
       ],
       "absorbed_at": "2026-12-03"
+    },
+    {
+      "source_registry": "crates.io",
+      "source_name": "moli-http-cache",
+      "source_repo": "https://github.com/capsurf/moli",
+      "license": "MIT",
+      "cp_target": "http-cache",
+      "kind": "package",
+      "aliases": [
+        "@cap/http-cache",
+        "http-cache"
+      ],
+      "absorbed_at": "2026-12-03"
+    },
+    {
+      "source_registry": "crates.io",
+      "source_name": "moli-protocol-webdriver-bidi",
+      "source_repo": "https://github.com/capsurf/moli",
+      "license": "MIT",
+      "cp_target": "webdriver-bidi",
+      "kind": "package",
+      "aliases": [
+        "@cap/webdriver-bidi",
+        "webdriver-bidi"
+      ],
+      "absorbed_at": "2026-12-03"
+    },
+    {
+      "source_registry": "crates.io",
+      "source_name": "moli-protocol-webdriver-classic",
+      "source_repo": "https://github.com/capsurf/moli",
+      "license": "MIT",
+      "cp_target": "webdriver-classic",
+      "kind": "package",
+      "aliases": [
+        "@cap/webdriver-classic",
+        "webdriver-classic"
+      ],
+      "absorbed_at": "2026-12-03"
+    },
+    {
+      "source_registry": "crates.io",
+      "source_name": "moli-structured-clone",
+      "source_repo": "https://github.com/capsurf/moli",
+      "license": "MIT",
+      "cp_target": "structured-clone",
+      "kind": "package",
+      "aliases": [
+        "@cap/structured-clone",
+        "structured-clone"
+      ],
+      "absorbed_at": "2026-12-03"
+    },
+    {
+      "source_registry": "crates.io",
+      "source_name": "moli-opfs",
+      "source_repo": "https://github.com/capsurf/moli",
+      "license": "MIT",
+      "cp_target": "opfs",
+      "kind": "package",
+      "aliases": [
+        "@cap/opfs",
+        "opfs"
+      ],
+      "absorbed_at": "2026-12-03"
     }
   ]
 }
