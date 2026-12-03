@@ -3,8 +3,12 @@
 
 export * from "./geometry.cp";
 export * from "./style.cp";
+export * from "./compact_length.cp";
+export * from "./style_traits.cp";
+export * from "./style_helpers.cp";
 export * from "./cache.cp";
 export * from "./store.cp";
+export * from "./sizing_keyword.cp";
 export * from "./float.cp";
 export * from "./oof.cp";
 export * from "./block.cp";

@@ -51,6 +51,7 @@ pub type NodeId = u32;
 
 pub err TaffyError {
     InvalidNode,
+    ChildIndexOutOfBounds,
     OutOfMemory,
 }
 
@@ -83,9 +84,12 @@ pub type MeasureFn = fn (
 pub struct NodeData {
     style: Style = Style.default();
     layout: Layout = Layout.zero();
+    unrounded_layout: Layout = Layout.zero();
     parent: NodeId? = null;
+    parent_id: NodeId? = null;
     children: []NodeId = [];
     children_len: usize = 0;
+    hoisted_children: std.ArrayList(NodeId) = .empty;
     owned_cols: []TrackSizingFunction = [];
     owned_rows: []TrackSizingFunction = [];
     owned_col_subtracks: []TrackSizingFunction = [];
@@ -96,6 +100,7 @@ pub struct NodeData {
     cache: LayoutCache = LayoutCache.init();
     node_context: MeasureContext? = null;
     dirty: bool = true;
+    removed: bool = false;
 }
 
 struct ClonedTrackSlices {
@@ -107,6 +112,7 @@ pub struct TaffyStore {
     allocator: std.mem.Allocator;
     nodes: []NodeData = [];
     nodes_len: usize = 0;
+    live_nodes: usize = 0;
     active_measure_fn: MeasureFn? = null;
     active_measure_ctx: MeasureContext? = null;
     cache_hits: u64 = 0;
@@ -117,6 +123,7 @@ pub struct TaffyStore {
             allocator: std.heap.page_allocator,
             nodes: [],
             nodes_len: 0,
+            live_nodes: 0,
         };
     }
 
@@ -125,45 +132,52 @@ pub struct TaffyStore {
             allocator: allocator,
             nodes: [],
             nodes_len: 0,
+            live_nodes: 0,
         };
+    }
+
+    fn freeNodeResources(*_, idx: usize) {
+        if (_.nodes[idx].children.len > 0) {
+            _.allocator.free(_.nodes[idx].children);
+            _.nodes[idx].children = [];
+            _.nodes[idx].children_len = 0;
+        }
+        _.nodes[idx].hoisted_children.deinit(_.allocator);
+        _.nodes[idx].hoisted_children = .empty;
+        if (_.nodes[idx].owned_cols.len > 0) {
+            _.allocator.free(_.nodes[idx].owned_cols);
+            _.nodes[idx].owned_cols = [];
+        }
+        if (_.nodes[idx].owned_rows.len > 0) {
+            _.allocator.free(_.nodes[idx].owned_rows);
+            _.nodes[idx].owned_rows = [];
+        }
+        if (_.nodes[idx].owned_col_subtracks.len > 0) {
+            _.allocator.free(_.nodes[idx].owned_col_subtracks);
+            _.nodes[idx].owned_col_subtracks = [];
+        }
+        if (_.nodes[idx].owned_row_subtracks.len > 0) {
+            _.allocator.free(_.nodes[idx].owned_row_subtracks);
+            _.nodes[idx].owned_row_subtracks = [];
+        }
+        if (_.nodes[idx].owned_areas.len > 0) {
+            _.allocator.free(_.nodes[idx].owned_areas);
+            _.nodes[idx].owned_areas = [];
+        }
+        if (_.nodes[idx].owned_col_names.len > 0) {
+            _.allocator.free(_.nodes[idx].owned_col_names);
+            _.nodes[idx].owned_col_names = [];
+        }
+        if (_.nodes[idx].owned_row_names.len > 0) {
+            _.allocator.free(_.nodes[idx].owned_row_names);
+            _.nodes[idx].owned_row_names = [];
+        }
     }
 
     fn deinit(*_) {
         let i: usize = 0;
         while (i < _.nodes_len) {
-            if (_.nodes[i].children.len > 0) {
-                _.allocator.free(_.nodes[i].children);
-                _.nodes[i].children = [];
-                _.nodes[i].children_len = 0;
-            }
-            if (_.nodes[i].owned_cols.len > 0) {
-                _.allocator.free(_.nodes[i].owned_cols);
-                _.nodes[i].owned_cols = [];
-            }
-            if (_.nodes[i].owned_rows.len > 0) {
-                _.allocator.free(_.nodes[i].owned_rows);
-                _.nodes[i].owned_rows = [];
-            }
-            if (_.nodes[i].owned_col_subtracks.len > 0) {
-                _.allocator.free(_.nodes[i].owned_col_subtracks);
-                _.nodes[i].owned_col_subtracks = [];
-            }
-            if (_.nodes[i].owned_row_subtracks.len > 0) {
-                _.allocator.free(_.nodes[i].owned_row_subtracks);
-                _.nodes[i].owned_row_subtracks = [];
-            }
-            if (_.nodes[i].owned_areas.len > 0) {
-                _.allocator.free(_.nodes[i].owned_areas);
-                _.nodes[i].owned_areas = [];
-            }
-            if (_.nodes[i].owned_col_names.len > 0) {
-                _.allocator.free(_.nodes[i].owned_col_names);
-                _.nodes[i].owned_col_names = [];
-            }
-            if (_.nodes[i].owned_row_names.len > 0) {
-                _.allocator.free(_.nodes[i].owned_row_names);
-                _.nodes[i].owned_row_names = [];
-            }
+            _.freeNodeResources(i);
             i += 1;
         }
         if (_.nodes.len > 0) {
@@ -171,10 +185,31 @@ pub struct TaffyStore {
             _.nodes = [];
         }
         _.nodes_len = 0;
+        _.live_nodes = 0;
+    }
+
+    fn clear(*_) {
+        let i: usize = 0;
+        while (i < _.nodes_len) {
+            _.freeNodeResources(i);
+            i += 1;
+        }
+        if (_.nodes.len > 0) {
+            _.allocator.free(_.nodes);
+            _.nodes = [];
+        }
+        _.nodes_len = 0;
+        _.live_nodes = 0;
+        _.cache_hits = 0;
+        _.cache_misses = 0;
     }
 
     fn isValid(id: NodeId): bool {
-        return (id as usize) < _.nodes_len;
+        const idx = id as usize;
+        if (idx >= _.nodes_len) {
+            return false;
+        }
+        return !_.nodes[idx].removed;
     }
 
     fn ensureNodeCapacity(*_, needed: usize): bool {
@@ -349,9 +384,53 @@ pub struct TaffyStore {
         const idx = _.nodes_len;
         _.nodes[idx] = NodeData{};
         _.nodes_len += 1;
+        _.live_nodes += 1;
         _.cloneStyleTracks(idx, style);
         _.nodes[idx].dirty = true;
         return idx as u32;
+    }
+
+    fn remove(*_, node: NodeId): NodeId!TaffyError {
+        if (!_.isValid(node)) {
+            return error.InvalidNode;
+        }
+        const idx = node as usize;
+        if (parent := _.nodes[idx].parent) {
+            if (_.isValid(parent)) {
+                const pidx = parent as usize;
+                let w: usize = 0;
+                let r: usize = 0;
+                while (r < _.nodes[pidx].children_len) {
+                    const cid = _.nodes[pidx].children[r];
+                    if (cid != node) {
+                        _.nodes[pidx].children[w] = cid;
+                        w += 1;
+                    }
+                    r += 1;
+                }
+                _.nodes[pidx].children_len = w;
+                _.markDirty(parent);
+            }
+        }
+        let c: usize = 0;
+        while (c < _.nodes[idx].children_len) {
+            const cid = _.nodes[idx].children[c];
+            if (_.isValid(cid)) {
+                _.nodes[cid as usize].parent = null;
+                _.nodes[cid as usize].parent_id = null;
+            }
+            c += 1;
+        }
+        _.freeNodeResources(idx);
+        _.nodes[idx].parent = null;
+        _.nodes[idx].parent_id = null;
+        _.nodes[idx].node_context = null;
+        _.nodes[idx].cache.clear();
+        _.nodes[idx].removed = true;
+        if (_.live_nodes > 0) {
+            _.live_nodes -= 1;
+        }
+        return node;
     }
 
     fn setNodeStyle(*_, id: NodeId, style: Style): void!TaffyError {
@@ -389,6 +468,7 @@ pub struct TaffyStore {
             const old_cid = _.nodes[idx].children[old_i];
             if (_.isValid(old_cid)) {
                 _.nodes[old_cid as usize].parent = null;
+                _.nodes[old_cid as usize].parent_id = null;
             }
             old_i += 1;
         }
@@ -404,6 +484,7 @@ pub struct TaffyStore {
                 buf[i] = children[i];
                 if (_.isValid(children[i])) {
                     _.nodes[children[i] as usize].parent = parent;
+                    _.nodes[children[i] as usize].parent_id = parent;
                 }
                 i += 1;
             }
@@ -435,7 +516,144 @@ pub struct TaffyStore {
         _.nodes[idx].children[old_len] = child;
         _.nodes[idx].children_len = old_len + 1;
         _.nodes[child as usize].parent = parent;
+        _.nodes[child as usize].parent_id = parent;
         _.markDirty(parent);
+    }
+
+    fn insertChildAtIndex(*_, parent: NodeId, child_index: usize, child: NodeId): void!TaffyError {
+        if (!_.isValid(parent) || !_.isValid(child)) {
+            return error.InvalidNode;
+        }
+        const idx = parent as usize;
+        const old_len = _.nodes[idx].children_len;
+        if (child_index > old_len) {
+            return error.ChildIndexOutOfBounds;
+        }
+        if (old_len >= _.nodes[idx].children.len) {
+            const new_cap: usize = if (_.nodes[idx].children.len == 0) 4 else _.nodes[idx].children.len * 2;
+            let new_buf = _.allocator.alloc(NodeId, new_cap) catch return error.OutOfMemory;
+            let i: usize = 0;
+            while (i < old_len) {
+                new_buf[i] = _.nodes[idx].children[i];
+                i += 1;
+            }
+            if (_.nodes[idx].children.len > 0) {
+                _.allocator.free(_.nodes[idx].children);
+            }
+            _.nodes[idx].children = new_buf;
+        }
+        let k: usize = old_len;
+        while (k > child_index) {
+            _.nodes[idx].children[k] = _.nodes[idx].children[k - 1];
+            k -= 1;
+        }
+        _.nodes[idx].children[child_index] = child;
+        _.nodes[idx].children_len = old_len + 1;
+        _.nodes[child as usize].parent = parent;
+        _.nodes[child as usize].parent_id = parent;
+        _.markDirty(parent);
+    }
+
+    fn removeChildAtIndex(*_, parent: NodeId, child_index: usize): NodeId!TaffyError {
+        if (!_.isValid(parent)) {
+            return error.InvalidNode;
+        }
+        const idx = parent as usize;
+        const old_len = _.nodes[idx].children_len;
+        if (child_index >= old_len) {
+            return error.ChildIndexOutOfBounds;
+        }
+        const child = _.nodes[idx].children[child_index];
+        let k: usize = child_index;
+        while (k + 1 < old_len) {
+            _.nodes[idx].children[k] = _.nodes[idx].children[k + 1];
+            k += 1;
+        }
+        _.nodes[idx].children_len = old_len - 1;
+        if (_.isValid(child)) {
+            _.nodes[child as usize].parent = null;
+            _.nodes[child as usize].parent_id = null;
+        }
+        _.markDirty(parent);
+        return child;
+    }
+
+    fn removeChild(*_, parent: NodeId, child: NodeId): NodeId!TaffyError {
+        if (!_.isValid(parent)) {
+            return error.InvalidNode;
+        }
+        const idx = parent as usize;
+        const old_len = _.nodes[idx].children_len;
+        let i: usize = 0;
+        while (i < old_len) {
+            if (_.nodes[idx].children[i] == child) {
+                return _.removeChildAtIndex(parent, i);
+            }
+            i += 1;
+        }
+        return error.InvalidNode;
+    }
+
+    fn replaceChildAtIndex(*_, parent: NodeId, child_index: usize, new_child: NodeId): NodeId!TaffyError {
+        if (!_.isValid(parent) || !_.isValid(new_child)) {
+            return error.InvalidNode;
+        }
+        const idx = parent as usize;
+        const old_len = _.nodes[idx].children_len;
+        if (child_index >= old_len) {
+            return error.ChildIndexOutOfBounds;
+        }
+        const old_child = _.nodes[idx].children[child_index];
+        _.nodes[idx].children[child_index] = new_child;
+        if (_.isValid(old_child)) {
+            _.nodes[old_child as usize].parent = null;
+            _.nodes[old_child as usize].parent_id = null;
+        }
+        _.nodes[new_child as usize].parent = parent;
+        _.nodes[new_child as usize].parent_id = parent;
+        _.markDirty(parent);
+        return old_child;
+    }
+
+    fn getParent(child: NodeId): NodeId? {
+        if (!_.isValid(child)) {
+            return null;
+        }
+        return _.nodes[child as usize].parent;
+    }
+
+    fn getHoistedChildren(node: NodeId): []const NodeId {
+        if (!_.isValid(node)) {
+            return [];
+        }
+        return _.nodes[node as usize].hoisted_children.items;
+    }
+
+    fn setHoistedChildren(*_, node: NodeId, hoisted: []const NodeId) {
+        if (!_.isValid(node)) {
+            return;
+        }
+        const idx = node as usize;
+        _.nodes[idx].hoisted_children.clearRetainingCapacity();
+        if (hoisted.len > 0) {
+            _.nodes[idx].hoisted_children.appendSlice(_.allocator, hoisted) catch {};
+        }
+    }
+
+    fn addHoistedChildren(*_, node: NodeId, hoisted: []const NodeId) {
+        if (!_.isValid(node)) {
+            return;
+        }
+        if (hoisted.len > 0) {
+            _.nodes[node as usize].hoisted_children.appendSlice(_.allocator, hoisted) catch {};
+        }
+    }
+
+    fn clearHoistedChildren(*_, node: NodeId) {
+        if (!_.isValid(node)) {
+            return;
+        }
+        _.nodes[node as usize].hoisted_children.clearRetainingCapacity();
     }
 
     fn getChildren(id: NodeId): []const NodeId {
@@ -454,7 +672,23 @@ pub struct TaffyStore {
         return _.nodes[id as usize].layout;
     }
 
+    fn getUnroundedLayout(id: NodeId): Layout {
+        return _.nodes[id as usize].unrounded_layout;
+    }
+
+    fn setUnroundedLayout(*_, id: NodeId, layout: Layout) {
+        _.nodes[id as usize].unrounded_layout = layout;
+        _.nodes[id as usize].layout = layout;
+        _.nodes[id as usize].dirty = false;
+    }
+
+    fn setFinalLayout(*_, id: NodeId, layout: Layout) {
+        _.nodes[id as usize].layout = layout;
+        _.nodes[id as usize].dirty = false;
+    }
+
     fn setLayout(*_, id: NodeId, layout: Layout) {
+        _.nodes[id as usize].unrounded_layout = layout;
         _.nodes[id as usize].layout = layout;
         _.nodes[id as usize].dirty = false;
     }
@@ -462,6 +696,8 @@ pub struct TaffyStore {
     fn setLocation(*_, id: NodeId, x: f32, y: f32) {
         _.nodes[id as usize].layout.location.x = x;
         _.nodes[id as usize].layout.location.y = y;
+        _.nodes[id as usize].unrounded_layout.location.x = x;
+        _.nodes[id as usize].unrounded_layout.location.y = y;
     }
 }
 

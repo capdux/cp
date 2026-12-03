@@ -1720,3 +1720,7 @@
   2. 跨文件 `impl Trait for ImportedType` 改为输出公开命名空间 `pub const __cp_impl_<Trait>_for_<Target> = struct { ... };`，不再在 modular/`--lib` 模式下静默丢弃。
 - [cpc/src/codegen/actor.rs](file:///data/dev/cp/cpc/src/codegen/actor.rs)：泛型自由函数 `pub fn foo<T>(): T` 对未被 `anytype` 值形参绑定的类型/常量泛型自动发射 `comptime T: type` 形参。
 - 同步镜像 `cpc_dev/src/`，验证 `temp/repro_trait_self_static_cross_impl.cp`、`packages/taffy/src/style_helpers.cp`（`zig ast-check` + 实机 `cap run`）及 Taffy/Parley 回归全绿，发布 `cpc (release)`。
+
+## [2026-12-04] - 验收同步 `taffy` 基础支撑层 1:1 补齐（81.2% 完备度，`778`）
+- [packages/taffy/src/](file:///data/dev/cp/packages/taffy/src/index.cp)：验收合入 `geometry.cp`（935 行）、`sizing_keyword.cp`（245 行）、`store.cp`（1,040 行）、`tree.cp`（616 行）、`compact_length.cp`（438 行 64-bit NaN-boxing）、`style_traits.cp`（613 行 8 套样式 Trait + `StyleView`）、`style_helpers.cp`（639 行 10 Trait + 30 impl）与 `index.cp`。
+- 8/8 `cpc brief` PASS、Zig 0.17 静态扫描 0 命中、3 套 Taffy 回归 + 外部 `cap run` 冒烟 100% PASS；通过 `scripts/publish_r2_pkg.py taffy` 刷新 `index.d.cp` 与四轨手册并重新发布 `taffy@0.1.0` 至 `dl.capdux.org`（HTTP 200）。

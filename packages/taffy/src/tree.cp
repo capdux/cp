@@ -1,12 +1,30 @@
 // Source: Absorbed from /data/dev/capsurf/vendor/taffy | Synced: 2026-12-03
 // Core TaffyTree manager, 9-slot cached recursive layout dispatcher, and custom MeasureFn entrypoints for @cap/taffy.
 
-import { Size, AvailableSpace, Layout } from "./geometry.cp";
-import { Display, Style } from "./style.cp";
+import {
+    Point,
+    Size,
+    Rect,
+    AvailableSpace,
+    Layout,
+    f32Max,
+    f32Clamp,
+    rectHorizontalSum,
+    rectVerticalSum,
+} from "./geometry.cp";
+import {
+    Display,
+    BoxSizing,
+    Position,
+    Style,
+    resolveRectLp,
+    resolveRectLpa,
+} from "./style.cp";
 import {
     NodeId,
     TaffyError,
     RunMode,
+    SizingMode,
     LayoutInput,
     LayoutOutput,
     MeasureContext,
@@ -14,12 +32,16 @@ import {
     TaffyStore,
     computeLeafLayout,
     markHiddenSubtree,
+    resolveScrollbarGutter,
+    resolveNodeExplicitSize,
+    resolveNodeMinSize,
+    resolveNodeMaxSize,
 } from "./store.cp";
 import { computeBlockLayout, BlockContext } from "./block.cp";
 import { computeFlexboxLayout } from "./flexbox.cp";
 import { computeGridLayout, DetailedGridInfo } from "./grid.cp";
 import { computeTableLayout } from "./table.cp";
-import { DetailedLayoutInfo } from "./traits.cp";
+import { DetailedLayoutInfo, roundLayoutTree } from "./traits.cp";
 
 pub fn dispatchComputeNode(store: *TaffyStore, node_id: NodeId, input: LayoutInput): LayoutOutput {
     const idx = node_id as usize;
@@ -64,16 +86,19 @@ pub fn dispatchComputeNode(store: *TaffyStore, node_id: NodeId, input: LayoutInp
 
 pub struct TaffyTree {
     store: TaffyStore;
+    use_rounding: bool = false;
 
     static fn init(): TaffyTree {
         return TaffyTree{
             store: TaffyStore.init(),
+            use_rounding: false,
         };
     }
 
     static fn initWithAllocator(allocator: std.mem.Allocator): TaffyTree {
         return TaffyTree{
             store: TaffyStore.initWithAllocator(allocator),
+            use_rounding: false,
         };
     }
 
@@ -81,8 +106,24 @@ pub struct TaffyTree {
         _.store.deinit();
     }
 
+    fn enableRounding(*_) {
+        _.use_rounding = true;
+    }
+
+    fn disableRounding(*_) {
+        _.use_rounding = false;
+    }
+
+    fn clear(*_) {
+        _.store.clear();
+    }
+
+    fn remove(*_, node: NodeId): NodeId!TaffyError {
+        return _.store.remove(node);
+    }
+
     fn nodeCount(): usize {
-        return _.store.nodes_len;
+        return _.store.live_nodes;
     }
 
     fn newLeaf(*_, node_style: Style): NodeId!TaffyError {
@@ -120,20 +161,44 @@ pub struct TaffyTree {
         return _.store.getNodeContext(node);
     }
 
-    fn setChildren(*_, parent: NodeId, child_ids: []const NodeId): void!TaffyError {
-        _.store.setNodeChildren(parent, child_ids)?;
+    fn setChildren(*_, parent_id: NodeId, child_ids: []const NodeId): void!TaffyError {
+        _.store.setNodeChildren(parent_id, child_ids)?;
     }
 
-    fn addChild(*_, parent: NodeId, child: NodeId): void!TaffyError {
-        _.store.appendNodeChild(parent, child)?;
+    fn addChild(*_, parent_id: NodeId, child: NodeId): void!TaffyError {
+        _.store.appendNodeChild(parent_id, child)?;
     }
 
-    fn children(parent: NodeId): []const NodeId {
-        return _.store.getChildren(parent);
+    fn insertChildAtIndex(*_, parent_id: NodeId, child_index: usize, child: NodeId): void!TaffyError {
+        _.store.insertChildAtIndex(parent_id, child_index, child)?;
     }
 
-    fn childCount(parent: NodeId): usize {
-        return _.store.getChildren(parent).len;
+    fn removeChild(*_, parent_id: NodeId, child: NodeId): NodeId!TaffyError {
+        return _.store.removeChild(parent_id, child);
+    }
+
+    fn removeChildAtIndex(*_, parent_id: NodeId, child_index: usize): NodeId!TaffyError {
+        return _.store.removeChildAtIndex(parent_id, child_index);
+    }
+
+    fn replaceChildAtIndex(*_, parent_id: NodeId, child_index: usize, new_child: NodeId): NodeId!TaffyError {
+        return _.store.replaceChildAtIndex(parent_id, child_index, new_child);
+    }
+
+    fn parent(child: NodeId): NodeId? {
+        return _.store.getParent(child);
+    }
+
+    fn hoistedChildren(node: NodeId): []const NodeId {
+        return _.store.getHoistedChildren(node);
+    }
+
+    fn children(parent_id: NodeId): []const NodeId {
+        return _.store.getChildren(parent_id);
+    }
+
+    fn childCount(parent_id: NodeId): usize {
+        return _.store.getChildren(parent_id).len;
     }
 
     fn markDirty(*_, node: NodeId): void!TaffyError {
@@ -177,6 +242,9 @@ pub struct TaffyTree {
         };
         * = dispatchComputeNode(*_.store, root, root_input);
         _.store.setLocation(root, 0.0, 0.0);
+        if (_.use_rounding) {
+            roundLayoutTree(TaffyTree, _, root);
+        }
     }
 
     fn computeLayoutWithMeasure(
@@ -202,6 +270,9 @@ pub struct TaffyTree {
         };
         * = dispatchComputeNode(*_.store, root, root_input);
         _.store.setLocation(root, 0.0, 0.0);
+        if (_.use_rounding) {
+            roundLayoutTree(TaffyTree, _, root);
+        }
         _.store.active_measure_fn = null;
         _.store.active_measure_ctx = null;
     }
@@ -211,6 +282,13 @@ pub struct TaffyTree {
             return error.InvalidNode;
         }
         return _.store.getLayout(node);
+    }
+
+    fn unroundedLayout(node: NodeId): Layout!TaffyError {
+        if (!_.store.isValid(node)) {
+            return error.InvalidNode;
+        }
+        return _.store.getUnroundedLayout(node);
     }
 
     // --- TraversePartialTree / TraverseTree ---
@@ -236,7 +314,7 @@ pub struct TaffyTree {
 
     fn setUnroundedLayout(*_, node_id: NodeId, lay: Layout) {
         if (!_.store.isValid(node_id)) return;
-        _.store.setLayout(node_id, lay);
+        _.store.setUnroundedLayout(node_id, lay);
     }
 
     fn computeChildLayout(*_, node_id: NodeId, inputs: LayoutInput): LayoutOutput {
@@ -249,12 +327,11 @@ pub struct TaffyTree {
     }
 
     fn clearHoistedChildren(*_, node_id: NodeId) {
-        * = node_id;
+        _.store.clearHoistedChildren(node_id);
     }
 
     fn addHoistedChildren(*_, node_id: NodeId, hoisted: []const NodeId) {
-        * = node_id;
-        * = hoisted;
+        _.store.addHoistedChildren(node_id, hoisted);
     }
 
     fn getDetailedLayoutInfo(node_id: NodeId): DetailedLayoutInfo {
@@ -281,12 +358,12 @@ pub struct TaffyTree {
     // --- RoundTree ---
     fn getUnroundedLayout(node_id: NodeId): Layout {
         if (!_.store.isValid(node_id)) return Layout.zero();
-        return _.store.getLayout(node_id);
+        return _.store.getUnroundedLayout(node_id);
     }
 
     fn setFinalLayout(*_, node_id: NodeId, lay: Layout) {
         if (!_.store.isValid(node_id)) return;
-        _.store.setLayout(node_id, lay);
+        _.store.setFinalLayout(node_id, lay);
     }
 
     fn isOutOfFlow(node_id: NodeId): bool {
@@ -296,14 +373,12 @@ pub struct TaffyTree {
     }
 
     fn hoistedChildCount(node_id: NodeId): usize {
-        * = node_id;
-        return 0;
+        return _.store.getHoistedChildren(node_id).len;
     }
 
     fn getHoistedChildId(node_id: NodeId, index: usize): NodeId {
-        * = node_id;
-        * = index;
-        return 0;
+        const hoisted = _.store.getHoistedChildren(node_id);
+        return hoisted[index];
     }
 
     // --- PrintTree ---
@@ -369,4 +444,173 @@ pub struct TaffyTree {
         * = block_ctx;
         return dispatchComputeNode(*_.store, node_id, inputs);
     }
+}
+
+// ============================================================================
+// Low-level Compute Entrypoints (1:1 port of vendor/taffy/src/compute/mod.rs)
+// ============================================================================
+
+/// Attempt to find a cached layout for `node` and `inputs`.
+/// If not cached, invoke `compute_uncached` and store the result in the cache.
+pub fn computeCachedLayout(
+    comptime Tree: type,
+    tree: *Tree,
+    node: NodeId,
+    inputs: LayoutInput,
+    compute_uncached: fn (tree: *Tree, node: NodeId, inputs: LayoutInput) LayoutOutput
+): LayoutOutput {
+    if (cached := tree.cacheGet(node, inputs)) {
+        return cached;
+    }
+    const computed = compute_uncached(tree, node, inputs);
+    tree.cacheStore(node, inputs, computed);
+    return computed;
+}
+
+/// Recursively mark a node and all of its descendants as hidden (zero size at origin).
+pub fn computeHiddenLayout(comptime Tree: type, tree: *Tree, node: NodeId): LayoutOutput {
+    tree.cacheClear(node);
+    tree.setUnroundedLayout(node, Layout.withOrder(0));
+
+    const cnt = tree.childCount(node);
+    let i: usize = 0;
+    while (i < cnt) : (i += 1) {
+        const cid = tree.getChildId(node, i);
+        * = tree.computeChildLayout(cid, LayoutInput{
+            run_mode: .PerformLayout,
+            sizing_mode: .InherentSize,
+            known_width: null,
+            known_height: null,
+            parent_width: null,
+            parent_height: null,
+            avail_width: AvailableSpace.maxContent(),
+            avail_height: AvailableSpace.maxContent(),
+        });
+    }
+
+    return LayoutOutput.zero();
+}
+
+/// Compute layout for the root node of any tree implementing LayoutPartialTree + CacheTree.
+pub fn computeRootLayout(
+    comptime Tree: type,
+    tree: *Tree,
+    root: NodeId,
+    available_space: Size<AvailableSpace>
+) {
+    const style = tree.getCoreContainerStyle(root);
+    const parent_w = available_space.width.intoOption();
+    const parent_h = available_space.height.intoOption();
+
+    const padding = resolveRectLp(style.padding, parent_w);
+    const border = resolveRectLp(style.border, parent_w);
+    const margin = resolveRectLpa(style.margin, parent_w);
+    const scrollbar_size = resolveScrollbarGutter(style);
+    const pb_w = rectHorizontalSum(padding) + rectHorizontalSum(border);
+    const pb_h = rectVerticalSum(padding) + rectVerticalSum(border);
+
+    const root_avail_w = available_space.width.maybeSub(rectHorizontalSum(margin)).maybeMax(0.0);
+    const root_avail_h = available_space.height.maybeSub(rectVerticalSum(margin)).maybeMax(0.0);
+
+    let known_w: f32? = null;
+    let known_h: f32? = null;
+
+    if (style.display == .Block) {
+        const min_s = resolveNodeMinSize(style, parent_w, parent_h, pb_w, pb_h);
+        const max_s = resolveNodeMaxSize(style, parent_w, parent_h, pb_w, pb_h);
+        const exp_s = resolveNodeExplicitSize(style, parent_w, parent_h, pb_w, pb_h);
+
+        let clamped_w: f32? = null;
+        if (ew := exp_s.width) {
+            clamped_w = f32Clamp(ew, min_s.width, max_s.width);
+        }
+        let clamped_h: f32? = null;
+        if (eh := exp_s.height) {
+            clamped_h = f32Clamp(eh, min_s.height, max_s.height);
+        }
+
+        let mm_w: f32? = null;
+        if (minw := min_s.width) {
+            if (maxw := max_s.width) {
+                if (maxw <= minw) {
+                    mm_w = minw;
+                }
+            }
+        }
+        let mm_h: f32? = null;
+        if (minh := min_s.height) {
+            if (maxh := max_s.height) {
+                if (maxh <= minh) {
+                    mm_h = minh;
+                }
+            }
+        }
+
+        const raw_w: f32? = mm_w orelse clamped_w orelse root_avail_w.intoOption();
+        const raw_h: f32? = mm_h orelse clamped_h;
+        if (rw := raw_w) {
+            known_w = f32Max(rw, pb_w);
+        }
+        if (rh := raw_h) {
+            known_h = f32Max(rh, pb_h);
+        }
+    }
+
+    const inputs = LayoutInput{
+        run_mode: .PerformLayout,
+        sizing_mode: .InherentSize,
+        known_width: known_w,
+        known_height: known_h,
+        parent_width: parent_w,
+        parent_height: parent_h,
+        avail_width: root_avail_w,
+        avail_height: root_avail_h,
+    };
+
+    const output = tree.computeChildLayout(root, inputs);
+
+    let loc_x: f32 = margin.left;
+    let loc_y: f32 = margin.top;
+    if (style.direction == .Rtl) {
+        if (aw := parent_w) {
+            loc_x = aw - output.size.width - margin.right;
+        }
+    }
+
+    if (style.position == .Relative) {
+        const ins_left = style.inset.left.resolve(parent_w);
+        const ins_right = style.inset.right.resolve(parent_w);
+        const ins_top = style.inset.top.resolve(parent_h);
+        const ins_bottom = style.inset.bottom.resolve(parent_h);
+        if (style.direction == .Rtl) {
+            if (ir := ins_right) {
+                loc_x -= ir;
+            } else if (il := ins_left) {
+                loc_x += il;
+            }
+        } else {
+            if (il := ins_left) {
+                loc_x += il;
+            } else if (ir := ins_right) {
+                loc_x -= ir;
+            }
+        }
+        if (it := ins_top) {
+            loc_y += it;
+        } else if (ib := ins_bottom) {
+            loc_y -= ib;
+        }
+    }
+
+    const root_layout = Layout{
+        order: 0,
+        location: Point<f32>{ x: loc_x, y: loc_y },
+        size: output.size,
+        content_size: output.content_size,
+        scrollbar_size: scrollbar_size,
+        border: border,
+        padding: padding,
+        margin: margin,
+    };
+    tree.setUnroundedLayout(root, root_layout);
 }
