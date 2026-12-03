@@ -1814,3 +1814,13 @@
   - [packages/oorandom/src/index.cp](file:///data/dev/cp/packages/oorandom/src/index.cp)：203 → 519 纯代码（133.1%）、119 行 `///`、补齐原生 128-bit `Pcg64`、Lemire 拒绝采样 `randRange` 与 `RngCore32`/`RngCore64`。
   - [packages/httpdate/src/index.cp](file:///data/dev/cp/packages/httpdate/src/index.cp)：364 → 955 纯代码（198.5%）、96 行 `///`、补齐 8 字节 `HttpDate`、`SystemTime`、IMF-fixdate/RFC 850/asctime 全量解析与 7 个 trait / 14 个 impl。
 - 全部 6 包通过 `cpc --lib` + `zig ast-check` 与顺序 `cap test -m`（`testCapAdler32`、`testCapFnv`、`testCapFnvHash`、`testCapItoa`、`testCapRustcHash`、`testCapOorandom`、`testHttpDateHeader` 7/7 全绿）。
+
+## [2026-12-04] - Rust 1:1 深度补齐 Batch 2（`heck`/`cast`/`shlex`/`potential_utf`/`fastrand`/`foldhash`）
+- 按 `taffy`/`parley` 标准完成第 2 批 6 个高宏/高 Trait 密度 crate 1:1 深度补齐并保持 100% 向后兼容：
+  - [packages/heck/src/index.cp](file:///data/dev/cp/packages/heck/src/index.cp)：315 → 703 纯代码（137.8%）、195 行 `///`、11 个完整命名风格 Trait + `As*` 包装结构体与 8/8 `t!` 宏迁移。
+  - [packages/cast/src/index.cp](file:///data/dev/cp/packages/cast/src/index.cp)：125 → 696 纯代码（132.8%）、182 行 `///`、全量无损/可失败数值转换矩阵（含 1-ULP 浮点守卫）与 10/10 `macro_rules!` 迁移。
+  - [packages/shlex/src/index.cp](file:///data/dev/cp/packages/shlex/src/index.cp)：384 → 1,047 纯代码（198.3%）、234 行 `///`、完整 POSIX/Bash/Fish `Shlex`/`BytesShlex`/`Quoter`/`QuoteError` 与 3 trait / 6 impl。
+  - [packages/potential_utf/src/index.cp](file:///data/dev/cp/packages/potential_utf/src/index.cp)：415 → 1,104 纯代码（204.4%）、224 行 `///`、`PotentialUtf8`/`PotentialUtf16`/`PotentialCodePoint`、`Writeable`/`AsULE3` 等 5 trait / 13 impl。
+  - [packages/fastrand/src/index.cp](file:///data/dev/cp/packages/fastrand/src/index.cp)：155 → 902 纯代码（153.4%）、238 行 `///`、迁移 2/2 宏（`rng_integer!`/`integer!`）与全宽度整数/字符/Lemire/shuffle/choose API。
+  - [packages/foldhash/src/index.cp](file:///data/dev/cp/packages/foldhash/src/index.cp)：161 → 757 纯代码（106.6%）、239 行 `///`、迁移 `mix!` 宏与完整 `fast::*`/`quality::*`/`SharedSeed`/`GlobalSeed` 及 4 trait / 8 impl。
+- 全部 6 包通过 `cpc --lib` + `zig ast-check` 与顺序 `cap test -m`（`testCapHeckCase`、`testCapCast`、`testCapPotentialUtf`、`testCapFastrand`、`testCapFoldhash` 全部一次性全绿）。

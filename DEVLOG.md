@@ -817,3 +817,6 @@
 
 ## 2026-12-04: Rust 1:1 深度补齐 Batch 1（6 个基础 crate）
 - 采用 3 路并行子智能体完成 `adler2`/`fnv`/`itoa`/`rustc-hash`/`oorandom`/`httpdate` 1:1 源码、注释、派生宏、trait 与 `macro_rules!` 迁移（6 包纯代码均达 116%~198%）；顺序 `cap test -m` 验出 CP `impl Trait for Type` 中方法须声明 `pub fn` 且不得与固有 `impl` 重名互调的坑，已即时修正并固化为后续批次铁律。
+
+## 2026-12-04: Rust 1:1 深度补齐 Batch 2（6 个宏/Trait 密集型 crate）
+- 应用 Batch 1 固化的 `impl Trait for Type` 全 `pub fn` 且零重名铁律，3 路并行完成 `heck`/`cast`/`shlex`/`potential_utf`/`fastrand`/`foldhash` 1:1 补齐（纯代码 106.6%~204.4%，累计迁移 21/21 个 Rust `macro_rules!`），回归一次全绿。
