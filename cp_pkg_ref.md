@@ -32,8 +32,8 @@ cap from -rs ./my-rs-project
 1. [Browser & Automation（浏览器自动化 / CDP / DOM / 爬虫）](#1-browser-automation) — **11** 个包
 2. [AI, LLM, MCP & Agent（AI / LLM / MCP / Token / 向量与智能体）](#2-ai-llm-mcp-agent) — **31** 个包
 3. [Crypto, Hashing & Security（密码学 / 哈希 / JWT / 签名 / 安全编码）](#3-crypto-hashing-security) — **169** 个包
-4. [Web, HTTP, URL & Network（Web / HTTP / URL / DNS / 网络协议与云服务）](#4-web-http-url-network) — **177** 个包
-5. [JSON, YAML, XML, TOML & Parsers（JSON / YAML / XML / TOML / CSV / 语法解析）](#5-json-yaml-xml-toml-parsers) — **150** 个包
+4. [Web, HTTP, URL & Network（Web / HTTP / URL / DNS / 网络协议与云服务）](#4-web-http-url-network) — **176** 个包
+5. [JSON, YAML, XML, TOML & Parsers（JSON / YAML / XML / TOML / CSV / 语法解析）](#5-json-yaml-xml-toml-parsers) — **151** 个包
 6. [Compression, Archive & Binary Encoding（压缩 / 归档 / 二进制编解码）](#6-compression-archive-binary-encoding) — **62** 个包
 7. [CLI, Terminal, TUI & Logging（命令行 / 终端样式 / TUI / 日志）](#7-cli-terminal-tui-logging) — **72** 个包
 8. [Date, Time & Scheduling（日期时间 / 时区 / 定时与 Cron 调度）](#8-date-time-scheduling) — **26** 个包
@@ -276,7 +276,7 @@ cap from -rs ./my-rs-project
 
 ## 4. Web, HTTP, URL & Network
 
-> Web / HTTP / URL / DNS / 网络协议与云服务（共 177 个包）
+> Web / HTTP / URL / DNS / 网络协议与云服务（共 176 个包）
 
 | 包名 (`cap add`) | 来源生态 | 别名 | 简介 | 核心导出符号 |
 | :--- | :--- | :--- | :--- | :--- |
@@ -438,7 +438,6 @@ cap from -rs ./my-rs-project
 | `strip-json-comments` | npm:strip-json-comments | `comment-json` | Zero-allocation JSONC comment and trailing-comma stripper with line/column-preserving whi… | `StripOptions`, `isTrailingComma`, `stripComments`, `stripJsonc`, `stripCompact` |
 | `strum` | crates.io:strum | - | Zero-heap enum variant string registry, case-insensitive parser, discriminant lookup, and… | `EnumVariant`, `stmStrEq`, `EnumRegistry`, `new`, `variantCount` |
 | `supports-color` | npm:supports-color | `colorette` | Zero-allocation terminal color capability detection (supports-color v9 parity) powered by… | `ColorSupport`, `TerminalEnv`, `empty`, `tty`, `scContainsIgnoreCase` |
-| `taffy` | crates.io:taffy | `@cap/taffy`, `moli-layout`, `yoga-layout` | Pure CP CSS layout engine supporting Block, Flexbox, and CSS Grid algorithms (absorbed fr… | `ops` |
 | `textwrap` | npm:wrap-ansi, crates.io:textwrap | `strip-indent`, `word-wrap` | Zero-allocation text wrapping, ANSI-aware display width, CJK wide-char breaking, indent/d… | `WrapOptions`, `defaults`, `withWidth`, `DecodedChar`, `WrapCursor` |
 | `tonic` | crates.io:tonic, npm:@grpc/grpc-js | `grpc`, `grpc-codec` | Zero-allocation gRPC over HTTP/2 length-prefixed frame codec, 17 status codes, and grpc-t… | `GrpcFrameHeader`, `statusName`, `isRetryableStatus`, `encodeFrame`, `decodeHeader` |
 | `tough-cookie` | npm:tough-cookie, crates.io:cookie_store | `cookiejar` | Zero-heap RFC 6265 HTTP Cookie, Set-Cookie parser, serializer, and domain/path matching j… | `Cookie`, `parseSetCookie`, `serializeSetCookie`, `getCookieHeaderValue`, `domainMatches` |
@@ -460,7 +459,7 @@ cap from -rs ./my-rs-project
 
 ## 5. JSON, YAML, XML, TOML & Parsers
 
-> JSON / YAML / XML / TOML / CSV / 语法解析（共 150 个包）
+> JSON / YAML / XML / TOML / CSV / 语法解析（共 151 个包）
 
 | 包名 (`cap add`) | 来源生态 | 别名 | 简介 | 核心导出符号 |
 | :--- | :--- | :--- | :--- | :--- |
@@ -599,6 +598,7 @@ cap from -rs ./my-rs-project
 | `stack-utils` | npm:stack-utils | - | Zero-heap V8 stack trace line parser extracting function name, file path, line, column, a… | `StackFrame`, `stkuInvalid`, `stkuParseLoc`, `parseStackLine` |
 | `strnum` | npm:strnum | - | Zero-heap configurable string-to-number parser for CP (clean-room MIT implementation of n… | `StrNumOptions`, `StrNumResult`, `snumInvalid`, `snumIsSpace`, `snumHexDigit` |
 | `subtitle` | npm:subtitle | `srt-parser-2`, `webvtt-parser` | Zero-heap SRT & WebVTT subtitle parser, timecode formatter, cue time-shifter, and SRT<->V… | `SubtitleFormat`, `Cue`, `CueList`, `parseUint`, `parseTimestampMs` |
+| `taffy` | crates.io:taffy | `@cap/taffy`, `moli-layout`, `yoga-layout` | 1:1 pure CP CSS layout engine (Block, Flexbox, CSS Grid, Table, Float) with 68 CSS parser… | `ops` |
 | `terser` | npm:terser | `uglify-js` | Zero-allocation lexer-safe JS/TS/CSS code minifier (npm terser parity) preserving strings… | `MinifyOptions`, `defaults`, `MinifyStats`, `tmIsSpace`, `tmIsWord` |
 | `timeago.js` | npm:timeago.js | `chrono-humanize`, `javascript-time-ago`, `timeago` | Zero-allocation deterministic relative time formatter (EN/ZH, Long/Short/Compact) | `TimeagoLocale`, `TimeagoStyle`, `TimeUnit`, `ScaledDelta`, `absU64` |
 | `tinytemplate` | crates.io:tinytemplate | `handlebars-rs`, `tera` | Zero-allocation Mustache/Handlebars-compatible template engine with default HTML XSS esca… | `VarEntry`, `ListMeta`, `ListItemEntry`, `BlockKind`, `BlockFrame` |
@@ -657,7 +657,7 @@ cap from -rs ./my-rs-project
 | `normpath` | crates.io:normpath | - | - | `npIsAsciiAlpha`, `npToUpper`, `npIsWinSep`, `npWriteByte`, `npWriteSlice` |
 | `numeral` | npm:numeral, npm:filesize | `millify`, `num-format`, `number-to-words`, `pretty-bytes` | Zero-allocation human-readable number formatting (grouped thousands, EN/ZH compact suffix… | `appendByte`, `absU64`, `formatGrouped`, `writeCompactScaled`, `formatCompactEn` |
 | `pad` | npm:pad, crates.io:pad | `left-pad`, `pad-left` | Zero-allocation UTF-8 codepoint-aware string padding (padStart, padEnd, padCenter) and re… | `countChars`, `copyBytes`, `fillByte`, `padStart`, `padEnd` |
-| `parley` | crates.io:parley | `@cap/parley`, `fontique` | Pure CP rich-text inline layout engine with lightweight font discovery and fallback chain… | `ResolveStyleRange`, `ClusterBreakReason`, `ClusterLineMetrics`, `AtomTextRange`, `ReshapeCharInfo` |
+| `parley` | crates.io:parley | `@cap/parley`, `fontique` | 1:1 pure CP 7-crate rich-text layout workspace (parley, fontique, parley_engine, parlance… | `ResolveStyleRange`, `ClusterBreakReason`, `ClusterLineMetrics`, `AtomTextRange`, `ReshapeCharInfo` |
 | `polyline` | crates.io:polyline | `@mapbox/polyline` | Zero-heap Google Encoded Polyline (precision 5/6) GPS coordinate encoder and decoder | `LatLng`, `precisionScale`, `roundToI64`, `encodeSigned`, `decodeSigned` |
 | `postcard` | crates.io:postcard | - | Zero-heap compact binary wire protocol codecs (Varint, ZigZag, and COBS framing) | `VarintU64Res`, `VarintI64Res`, `pcrdU64Max`, `encodeVarintU64`, `decodeVarintU64` |
 | `pretty-bytes` | npm:pretty-bytes | `filesize` | Pure CP zero-allocation human-readable byte and bit size formatter supporting SI/IEC, bit… | `PrettyBytesOpts`, `defaults`, `pbUnitStr`, `pbAppendStr`, `pbAppendByte` |

@@ -1784,3 +1784,9 @@
 
 ## [2026-12-04] - 验收 `taffy/float.cp` 零开销迭代器链重构与两项实 Bug 修复（`801`）
 - [packages/taffy/src/float.cp](file:///data/dev/cp/packages/taffy/src/float.cp)：验收合入基于 `cpc` `.iter().position()` / `.iter().find()` 的零开销链式重构（纯代码 852 → 777 行，净减 75 行）、移除重复 `FloatInsets` 统一复用 `geometry.cp` 与修复 `findContentSlot`/`findBfcSlot` 的 `cleared_hwm=cs+1` off-by-one 缺陷；`cpc brief` PASS、Zig 0.17 扫描 0 命中、3 套 Taffy 回归 + 外部冒烟 100% PASS；已通过 `scripts/publish_r2_pkg.py taffy` 刷新手册并重新发布 `taffy@0.1.0` 至 `dl.capdux.org`（HTTP 200），结单 `801`。
+
+## [2026-12-04] - 按 `GEMINI.md` 12 步 SOP 全量补齐 `taffy` 与 `parley` 文档、测试与四轨手册
+- 新增官方参考文档 [doc/lib/taffy.md](file:///data/dev/cp/doc/lib/taffy.md) 与 [doc/lib/parley.md](file:///data/dev/cp/doc/lib/parley.md)。
+- 更新 [packages/taffy/cap.json](file:///data/dev/cp/packages/taffy/cap.json)、[packages/parley/cap.json](file:///data/dev/cp/packages/parley/cap.json) 及双包三语文档（`README.md` / `README.zh-CN.md` / `README_AGENT.md`）。
+- 新增专项回归 [cap/test/testPkgTaffyOpsAndParse.cp](file:///data/dev/cp/cap/test/testPkgTaffyOpsAndParse.cp)，全套 6 项回归测试 + 双外部 `cap run` 冒烟 + `cap search`/`cap info` 100% PASS。
+- 同步刷新 `src/index.d.cp` 与四轨参考手册（`cp_lib_ref.md` / `cp_agent_lib_ref.md` / `cp_pkg_ref.md` / `cp_agent_pkg_ref.md`），重新发布 `taffy@0.1.0` 与 `parley@0.1.0` 至 `dl.capdux.org`（HTTP 200）。

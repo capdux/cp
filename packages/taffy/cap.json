@@ -3,13 +3,16 @@
   "ver": "0.1.0",
   "main": "src/index.cp",
   "license": "MIT",
-  "description": "Pure CP CSS layout engine supporting Block, Flexbox, and CSS Grid algorithms (absorbed from Taffy).",
+  "description": "1:1 pure CP CSS layout engine (Block, Flexbox, CSS Grid, Table, Float) with 68 CSS parsers, 10 tree traits, 111 derive macros, and generic operator traits (absorbed from crates.io:taffy).",
   "keywords": [
     "taffy",
     "layout",
     "flexbox",
     "css-grid",
     "block",
+    "table",
+    "float",
+    "css-parser",
     "ui"
   ],
   "source": {

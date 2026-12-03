@@ -800,3 +800,6 @@
 
 ## 2026-12-04: 验收 `taffy/float.cp` 零开销迭代器链重构与 off-by-one 修复（`801`）
 - 新落地的 `cpc` `.iter().position()`/`.iter().find()` 零开销融合立即在生产库 `float.cp` 净减 75 行并修复 `cleared_hwm=cs+1` 越界跳过缺陷，3 套回归 + 外部冒烟全绿，已重发 `taffy@0.1.0` 至 R2 并结单 `801`。
+
+## 2026-12-04: 按 `GEMINI.md` 12 步 SOP 完成 `taffy` 与 `parley` 全链路文档、测试与四轨手册补齐
+- 补齐缺失的 `doc/lib/taffy.md`、`doc/lib/parley.md`、双包三语 README 与 `testPkgTaffyOpsAndParse.cp`；刷新四轨参考手册并重新发布 `taffy@0.1.0` 与 `parley@0.1.0` 至 R2；全部 6 套回归、双外部冒烟、`cap search`/`cap info` 与 `SESSION.md` 审计 100% PASS。

@@ -3,13 +3,15 @@
   "ver": "0.1.0",
   "main": "src/index.cp",
   "license": "MIT",
-  "description": "Pure CP rich-text inline layout engine with lightweight font discovery and fallback chains (aligned with parley 0.11.0 + fontique).",
+  "description": "1:1 pure CP 7-crate rich-text layout workspace (parley, fontique, parley_engine, parlance, attributed_text, parley_data, parley_emoji) with cross-platform OS font backends, UAX #9 BiDi, UAX #14 line breaking, and UTS #51 Emoji DFA.",
   "keywords": [
     "parley",
     "fontique",
+    "parlance",
     "text-layout",
     "bidi",
     "line-breaking",
+    "emoji",
     "typography"
   ],
   "source": {
