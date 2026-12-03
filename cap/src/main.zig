@@ -704,6 +704,7 @@ fn usage() void {
         \\  -b, --beam                    Build dynamic library (.so) for BEAM/Nest runtime
         \\  -c, --cap                     Build Capdux container (.cap) via external capdux runtime
         \\  --exe                         Produce standalone executable (default)
+        \\  --single                      Statically link all native C/C++ bin deps into a single binary (no lib/ dir)
         \\  --lib                         Produce static library (.a)
         \\  --obj                         Produce object file (.o)
         \\
@@ -716,6 +717,7 @@ const RunOptions = struct {
     parallel_obj: bool = false,
     force_rebuild: bool = false,
     watch: bool = false,
+    single: bool = false,
 };
 
 fn handleRun(allocator: std.mem.Allocator, args: []const []const u8) !bool {
@@ -741,11 +743,14 @@ fn handleRun(allocator: std.mem.Allocator, args: []const []const u8) !bool {
                 \\  -m, --modular       Enable modular multi-file Zig codegen (cpc compile --emit-dir)
                 \\  --parallel-obj      Enable parallel per-module .o caching & incremental linking (implies -m)
                 \\  -B, --force         Force rebuild even if targets are up to date
+                \\  --single            Statically link all native C/C++ bin deps into a single binary
                 \\
             , .{});
             return true;
         } else if (std.mem.eql(u8, arg, "-w") or std.mem.eql(u8, arg, "--watch")) {
             run_opts.watch = true;
+        } else if (std.mem.eql(u8, arg, "--single")) {
+            run_opts.single = true;
         } else if (std.mem.eql(u8, arg, "-m") or std.mem.eql(u8, arg, "--modular") or std.mem.eql(u8, arg, "-p") or std.mem.eql(u8, arg, "--parallel-obj")) {
             run_opts.is_modular = true;
             run_opts.parallel_obj = true;
@@ -2736,7 +2741,8 @@ fn compileRunBinary(allocator: std.mem.Allocator, filename: []const u8, opts: Ru
         runtime_files.deinit(allocator);
     }
 
-    try appendLinkArgs(allocator, &build_args_buf, &build_argc, &allocated_libs, &allocated_libs_len, mf_opt, "native", opt_mode, zig_file, ".cap/zig-cache", false, &runtime_files);
+    const effective_single = opts.single or (if (mf_opt) |mf| (if (mf.build_config) |bc| bc.single else false) else false);
+    try appendLinkArgs(allocator, &build_args_buf, &build_argc, &allocated_libs, &allocated_libs_len, mf_opt, "native", opt_mode, zig_file, ".cap/zig-cache", effective_single, &runtime_files);
     scanZigFileForLinkPragmas(allocator, zig_file, &build_args_buf, &build_argc, &allocated_libs, &allocated_libs_len);
     if (opts.is_modular) {
         if (mod_zig_dir_opt) |mod_zig_dir| {
@@ -2808,6 +2814,7 @@ const BuildOptions = struct {
     parallel_obj: bool = false,
     timings: bool = false,
     explicit_cache_dir: ?[]const u8 = null,
+    single: bool = false,
 };
 
 const BuildTimings = struct {
@@ -3054,6 +3061,9 @@ fn buildPackage(allocator: std.mem.Allocator, args: []const []const u8) !void {
             if (bc.targets.len > 0) {
                 opts.configured_targets = bc.targets;
             }
+            if (bc.single) {
+                opts.single = true;
+            }
             if (bc.sys) |s| {
                 const parsed = std.json.parseFromSlice(std.json.Value, allocator, s, .{}) catch unreachable;
                 defer parsed.deinit();
@@ -3134,6 +3144,8 @@ fn buildPackage(allocator: std.mem.Allocator, args: []const []const u8) !void {
             }
         } else if (std.mem.eql(u8, arg, "--exe")) {
             opts.build_type = "build-exe";
+        } else if (std.mem.eql(u8, arg, "--single")) {
+            opts.single = true;
         } else if (std.mem.eql(u8, arg, "--obj")) {
             opts.build_type = "build-obj";
         } else if (std.mem.eql(u8, arg, "--lib")) {
@@ -3155,7 +3167,7 @@ fn buildPackage(allocator: std.mem.Allocator, args: []const []const u8) !void {
     const ws_paths = try resolveWorkspacePaths(allocator, opts.out_dir_val, opts.explicit_cache_dir);
     defer ws_paths.deinit(allocator);
 
-    try appendLinkArgs(allocator, &zig_args, &zig_args_len, &allocated_libs, &allocated_libs_len, mf_opt, "native", opts.optimize_mode, null, ws_paths.zig_cache_dir, false, null);
+    try appendLinkArgs(allocator, &zig_args, &zig_args_len, &allocated_libs, &allocated_libs_len, mf_opt, "native", opts.optimize_mode, null, ws_paths.zig_cache_dir, opts.single, null);
     opts.zig_args = zig_args[0..zig_args_len];
 
     if (!has_target) {
@@ -3625,7 +3637,7 @@ fn compileSingleFile(
             local_runtime_files.deinit(allocator);
         }
 
-        try appendLinkArgs(allocator, &child_args, &argc, &local_alloc_libs, &local_alloc_libs_len, mf_opt, t.triple, opts.optimize_mode, zig_file, ws_paths.zig_cache_dir, false, &local_runtime_files);
+        try appendLinkArgs(allocator, &child_args, &argc, &local_alloc_libs, &local_alloc_libs_len, mf_opt, t.triple, opts.optimize_mode, zig_file, ws_paths.zig_cache_dir, opts.single, &local_runtime_files);
         scanZigFileForLinkPragmas(allocator, zig_file, &child_args, &argc, &local_alloc_libs, &local_alloc_libs_len);
         if (opts.is_modular) {
             scanModularManifestForLinkPragmas(allocator, ws_paths.zig_root_dir, &child_args, &argc, &local_alloc_libs, &local_alloc_libs_len);

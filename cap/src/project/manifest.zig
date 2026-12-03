@@ -747,6 +747,9 @@ pub const Manifest = struct {
                     try std.json.Stringify.value(s, .{}, &w);
                     bc.sys = try buf.toOwnedSlice(allocator);
                 }
+                if (b.object.get("single")) |sg| {
+                    if (sg == .bool) bc.single = sg.bool;
+                }
                 build_cfg = bc;
             }
         }

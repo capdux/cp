@@ -1639,3 +1639,9 @@
 - [cap/src/main.zig](file:///data/dev/cp/cap/src/main.zig)：
   - `appendLinkArgs` 升级顶层 `bin` C/C++ 源码依赖同样默认走动态库缓存，并在存在动态库依赖时自动注入跨平台相对 RPATH（Linux `$ORIGIN/../lib` / `$ORIGIN/lib` / `$ORIGIN`；macOS `@executable_path/../lib` / `@executable_path/lib` / `@executable_path`）；
   - 全链路接入 `cap run` / `cap build` / `cap test` / `cap fuzz` 产物装配；实测将 `bin/` + `lib/` 整体搬迁至 `/tmp/cap_portable_test/` 在无 `LD_LIBRARY_PATH` 下开箱输出 `RESULT=130,19`，二次构建 0 重编 0 拷贝。
+
+## [2026-12-03] - Phase 3：`--single` 单文件静态开关与 `cap.json` 细粒度 `"link"` 覆写（`cap`）
+- [cap/src/project/manifest.zig](file:///data/dev/cp/cap/src/project/manifest.zig)：`build` 配置新增 `"single": true` 持久化开关（`BuildConfig.single`），与 Phase 1 引入的单包 `bin.<name>.link: "static" | "dynamic"` 协同生效。
+- [cap/src/main.zig](file:///data/dev/cp/cap/src/main.zig)：
+  - `cap build` 与 `cap run` 新增 `--single` CLI 开关（并继承 `cap.json` `build.single`），一键切换为全静态单文件产物（零 `lib/` 目录）；
+  - 实测 3 种模式全绿：① `--single` 静态单文件模式（无 `lib/`、`ldd` 零 `pkg_a`/`pkg_b` 动态依赖、`RESULT=130,19`）；② 混合模式（`pkg_a` 设 `"link": "static"`、`pkg_b` 保持默认动态，`lib/` 仅含 `libpkg_b_core.so`、`ldd` 仅动态链接 `pkg_b`、`RESULT=130,19`）；③ 存量回归 `cap test -m cap/test/testCasMerge3TlsServer.cp` 4/4 PASS（792ms）。

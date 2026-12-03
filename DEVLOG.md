@@ -714,3 +714,7 @@
 ## 2026-12-03: Phase 2 — 运行期动态库自动装配、防重名守卫与便携相对 RPATH
 - **实现**：在 `native.zig` 新增 `stageRuntimeLibs`（按三端规则自动落位 `lib/` 或 Windows `.exe` 同目录、带 `seen_names` 冲突防覆盖守卫与 `sameFileFast` 增量跳过拷贝）；在 `main.zig` 为 `cap run`/`build`/`test`/`fuzz` 全链路收集动态库并注入相对 RPATH（`$ORIGIN/../lib` / `@executable_path/../lib`），使发行目录可整体搬迁至任意机器开箱即跑。
 - **验证**：`ldd bin/main` 全部解析自 `bin/../lib/libpkg_{a,b}_core.so`，搬迁 `/tmp/cap_portable_test/` 零环境变量运行输出 `RESULT=130,19`，二次运行 0 编译 0 拷贝。
+
+## 2026-12-03: Phase 3 — `--single` 单文件模式与 `cap.json` 细粒度链接模式覆写
+- **实现**：打通 `cap build --single`、`cap run --single`、`cap.json` `build.single` 以及单包 `bin.<name>.link: "static" | "dynamic"` 全链路，实现“默认动态库极速增量构建 + 一键 `--single` 静态单文件发布 + 单包按需覆写”三态自由切换。
+- **验证**：`--single` 纯静态、混合动静态与存量 `testCasMerge3TlsServer.cp`（4/4 PASS）全部一次通过。
