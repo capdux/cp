@@ -126,11 +126,11 @@ impl Analyzer {
             }
 
             if self.macro_defs.contains_key(&item.name.sym) {
-                let matches_target = target == "class" || target == "struct";
+                let matches_target = target == "class" || target == "struct" || target == "enum";
                 if !matches_target {
                     return Err(SemaError::MacroInvalidTarget(
                         item.name.sym.clone(),
-                        "class, struct".to_string(),
+                        "class, struct, enum".to_string(),
                         target.to_string(),
                         item.span,
                     ));

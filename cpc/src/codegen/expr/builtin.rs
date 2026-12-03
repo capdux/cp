@@ -23,6 +23,80 @@ impl Codegen {
                         block
                     }
                 }
+                "@hash_raw" => {
+                    if call.args.is_empty() {
+                        "0".to_string()
+                    } else {
+                        format!("cp_hash_raw({})", self.generate_expr(&call.args[0]))
+                    }
+                }
+                "@eql" => {
+                    if call.args.len() == 2 {
+                        format!(
+                            "cp_eql_val({}, {})",
+                            self.generate_expr(&call.args[0]),
+                            self.generate_expr(&call.args[1])
+                        )
+                    } else {
+                        "true".to_string()
+                    }
+                }
+                "@eql_raw" => {
+                    if call.args.len() == 2 {
+                        format!(
+                            "cp_eql_raw({}, {})",
+                            self.generate_expr(&call.args[0]),
+                            self.generate_expr(&call.args[1])
+                        )
+                    } else {
+                        "true".to_string()
+                    }
+                }
+                "@cmp" => {
+                    if call.args.len() == 2 {
+                        format!(
+                            "cp_cmp_val({}, {})",
+                            self.generate_expr(&call.args[0]),
+                            self.generate_expr(&call.args[1])
+                        )
+                    } else {
+                        "0".to_string()
+                    }
+                }
+                "@cmp_raw" => {
+                    if call.args.len() == 2 {
+                        format!(
+                            "cp_cmp_raw({}, {})",
+                            self.generate_expr(&call.args[0]),
+                            self.generate_expr(&call.args[1])
+                        )
+                    } else {
+                        "0".to_string()
+                    }
+                }
+                "@cp_default" => {
+                    if call.args.len() == 1 {
+                        format!("cp_default_val({})", self.generate_expr(&call.args[0]))
+                    } else {
+                        "undefined".to_string()
+                    }
+                }
+                "@cp_default_raw" => {
+                    if call.args.len() == 1 {
+                        format!("cp_default_raw({})", self.generate_expr(&call.args[0]))
+                    } else {
+                        "undefined".to_string()
+                    }
+                }
+                "@cp_default_field" => {
+                    if call.args.len() == 2 {
+                        let ty_expr = self.generate_expr(&call.args[0]);
+                        let field_lit = self.generate_expr(&call.args[1]);
+                        format!("cp_default_val(@FieldType({}, {}))", ty_expr, field_lit)
+                    } else {
+                        "undefined".to_string()
+                    }
+                }
                 "@not" => {
                     let inner = self.generate_expr(&call.args[0]);
                     if self.is_lib_mode {

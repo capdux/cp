@@ -1,5 +1,6 @@
-// Source: Absorbed from /data/dev/capsurf/vendor/taffy | Synced: 2026-12-03
-// Core node storage, 9-slot layout cache integration, custom MeasureFn callbacks, and shared box-sizing/absolute-positioning helpers.
+// Source: 1:1 port from vendor/taffy/src/{tree/taffy_tree.rs, tree/node.rs, compute/leaf.rs, compute/common/scrollable_overflow.rs} | Synced: 2026-12-04
+// Core arena node storage, 9-slot layout cache integration, dynamic CRUD, hoisted OOF tracking,
+// custom MeasureFn callbacks, and shared box-sizing/leaf layout helpers.
 
 import {
     Point,

@@ -7,6 +7,7 @@ use std::collections::HashMap;
 impl Analyzer {
     pub(super) fn expand_macros(&mut self, module: &mut Module) -> SemaResult<()> {
         let mut class_modifications: Vec<(String, Vec<Function>)> = Vec::new();
+        let mut enum_modifications: Vec<(String, Vec<Function>)> = Vec::new();
 
         for item in &module.body {
             if let ModuleItem::Decl(Decl::Class(cls)) = item {
@@ -55,11 +56,68 @@ impl Analyzer {
                 if !derived_methods.is_empty() {
                     class_modifications.push((cls.ident.sym.clone(), derived_methods));
                 }
+            } else if let ModuleItem::Decl(Decl::Enum(en)) = item {
+                let mut derived_methods = Vec::new();
+                for meta_item in &en.meta {
+                    let macro_name = &meta_item.name.sym;
+                    if !self.macro_defs.contains_key(macro_name) {
+                        continue;
+                    }
+
+                    let call_key = (macro_name.clone(), en.ident.sym.clone());
+                    if self.macro_call_stack.contains(&call_key) {
+                        return Err(SemaError::MacroCycleDetected(
+                            macro_name.clone(),
+                            en.ident.sym.clone(),
+                            meta_item.span,
+                        ));
+                    }
+                    if self.macro_call_stack.len() >= 128 {
+                        return Err(SemaError::MacroRecursionLimitExceeded(
+                            macro_name.clone(),
+                            meta_item.span,
+                        ));
+                    }
+
+                    self.macro_call_stack.push(call_key);
+                    let derived_list: Vec<Function> =
+                        self.expand_single_enum_macro(macro_name, en, meta_item)?;
+                    self.macro_call_stack.pop();
+
+                    for derived in derived_list {
+                        if !derived.meta.is_empty() {
+                            return Err(SemaError::MacroHygieneViolation(
+                                macro_name.clone(),
+                                meta_item.span,
+                            ));
+                        }
+                        derived_methods.push(derived);
+                    }
+                }
+
+                if !derived_methods.is_empty() {
+                    enum_modifications.push((en.ident.sym.clone(), derived_methods));
+                }
             }
         }
 
         for item in &mut module.body {
-            if let ModuleItem::Decl(Decl::Class(cls)) = item {
+            if let ModuleItem::Decl(Decl::Enum(en)) = item {
+                if let Some((_, methods)) = enum_modifications
+                    .iter()
+                    .find(|(name, _)| name == &en.ident.sym)
+                {
+                    for m in methods {
+                        if !en
+                            .methods
+                            .iter()
+                            .any(|existing| existing.ident.sym == m.ident.sym)
+                        {
+                            en.methods.push(m.clone());
+                        }
+                    }
+                }
+            } else if let ModuleItem::Decl(Decl::Class(cls)) = item {
                 if let Some((_, methods)) = class_modifications
                     .iter()
                     .find(|(name, _)| name == &cls.ident.sym)
@@ -148,6 +206,12 @@ impl Analyzer {
         Ok(())
     }
 
+    pub(super) fn is_value_struct(cls: &Class) -> bool {
+        cls.meta
+            .iter()
+            .any(|m| matches!(m.name.sym.as_str(), "value" | "packed" | "extern"))
+    }
+
     pub(super) fn expand_single_macro(
         &self,
         macro_name: &str,
@@ -159,11 +223,322 @@ impl Analyzer {
             "Table" => Ok(vec![self.derive_table_method(cls, meta_item)]),
             "ToString" => Ok(vec![self.derive_tostring_method(cls)]),
             "Debug" => Ok(self.derive_debug_methods(cls)),
-            "Clone" => Ok(vec![self.derive_clone_method(cls)]),
+            "Copy" | "Clone" => Ok(vec![self.derive_clone_method(cls)]),
+            "PartialEq" | "Eq" => Ok(vec![self.derive_eq_method(cls)]),
             "Comparable" => Ok(self.derive_comparable_methods(cls)),
             "Hash" => Ok(vec![self.derive_hash_method(cls)]),
             "Default" => Ok(vec![self.derive_default_method(cls)]),
             _ => self.derive_custom_macro_methods(macro_name, cls, meta_item),
+        }
+    }
+
+    pub(super) fn expand_single_enum_macro(
+        &self,
+        macro_name: &str,
+        en: &EnumDecl,
+        _meta_item: &MetaItem,
+    ) -> SemaResult<Vec<Function>> {
+        match macro_name {
+            "Copy" | "Clone" => Ok(vec![self.derive_enum_clone_method(en)]),
+            "PartialEq" | "Eq" => Ok(vec![self.derive_enum_eq_method(en)]),
+            "Comparable" => Ok(vec![
+                self.derive_enum_eq_method(en),
+                self.derive_enum_cmp_method(en),
+            ]),
+            "Hash" => Ok(vec![self.derive_enum_hash_method(en)]),
+            "ToString" => Ok(vec![self.derive_enum_tostring_method(en)]),
+            "Debug" => {
+                let mock_span = Span { start: 0, end: 0 };
+                let to_str = self.derive_enum_tostring_method(en);
+                let mut fmt_debug = to_str.clone();
+                fmt_debug.ident = Ident {
+                    span: mock_span,
+                    sym: "fmt_debug".to_string(),
+                };
+                Ok(vec![to_str, fmt_debug])
+            }
+            "Default" => Ok(vec![self.derive_enum_default_method(en)]),
+            "Json" => Ok(vec![self.derive_enum_json_method(en)]),
+            _ => Ok(vec![]),
+        }
+    }
+
+    pub(super) fn derive_enum_clone_method(&self, en: &EnumDecl) -> Function {
+        let mock_span = Span { start: 0, end: 0 };
+        Function {
+            span: mock_span,
+            ident: Ident {
+                span: mock_span,
+                sym: "clone".to_string(),
+            },
+            generic_params: vec![],
+            params: vec![],
+            return_type: Some(Type::Ref(en.ident.clone())),
+            body: BlockStmt {
+                span: mock_span,
+                body: vec![Stmt::Return(crate::ast::ReturnStmt {
+                    span: mock_span,
+                    arg: Some(Expr::Ident(Ident {
+                        span: mock_span,
+                        sym: "_".to_string(),
+                    })),
+                })],
+            },
+            is_async: false,
+            is_static: false,
+            is_unsafe: false,
+            meta: vec![],
+            is_pub: true,
+        }
+    }
+
+    pub(super) fn derive_enum_eq_method(&self, en: &EnumDecl) -> Function {
+        let mock_span = Span { start: 0, end: 0 };
+        let ret_expr = Expr::Builtin(BuiltinCall {
+            span: mock_span,
+            name: "@eql_raw".to_string(),
+            args: vec![
+                Expr::Ident(Ident {
+                    span: mock_span,
+                    sym: "_".to_string(),
+                }),
+                Expr::Ident(Ident {
+                    span: mock_span,
+                    sym: "other".to_string(),
+                }),
+            ],
+        });
+        Function {
+            span: mock_span,
+            ident: Ident {
+                span: mock_span,
+                sym: "eq".to_string(),
+            },
+            generic_params: vec![],
+            params: vec![Param {
+                span: mock_span,
+                ident: Ident {
+                    span: mock_span,
+                    sym: "other".to_string(),
+                },
+                ty: Type::Ref(en.ident.clone()),
+                is_mut: false,
+                is_move: false,
+                is_comptime: false,
+                is_noalias: false,
+                default: None,
+                meta: vec![],
+            }],
+            return_type: Some(Type::Bool),
+            body: BlockStmt {
+                span: mock_span,
+                body: vec![Stmt::Return(crate::ast::ReturnStmt {
+                    span: mock_span,
+                    arg: Some(ret_expr),
+                })],
+            },
+            is_async: false,
+            is_static: false,
+            is_unsafe: false,
+            meta: vec![],
+            is_pub: true,
+        }
+    }
+
+    pub(super) fn derive_enum_cmp_method(&self, en: &EnumDecl) -> Function {
+        let mock_span = Span { start: 0, end: 0 };
+        let ret_expr = Expr::Builtin(BuiltinCall {
+            span: mock_span,
+            name: "@cmp_raw".to_string(),
+            args: vec![
+                Expr::Ident(Ident {
+                    span: mock_span,
+                    sym: "_".to_string(),
+                }),
+                Expr::Ident(Ident {
+                    span: mock_span,
+                    sym: "other".to_string(),
+                }),
+            ],
+        });
+        Function {
+            span: mock_span,
+            ident: Ident {
+                span: mock_span,
+                sym: "cmp".to_string(),
+            },
+            generic_params: vec![],
+            params: vec![Param {
+                span: mock_span,
+                ident: Ident {
+                    span: mock_span,
+                    sym: "other".to_string(),
+                },
+                ty: Type::Ref(en.ident.clone()),
+                is_mut: false,
+                is_move: false,
+                is_comptime: false,
+                is_noalias: false,
+                default: None,
+                meta: vec![],
+            }],
+            return_type: Some(Type::I32),
+            body: BlockStmt {
+                span: mock_span,
+                body: vec![Stmt::Return(crate::ast::ReturnStmt {
+                    span: mock_span,
+                    arg: Some(ret_expr),
+                })],
+            },
+            is_async: false,
+            is_static: false,
+            is_unsafe: false,
+            meta: vec![],
+            is_pub: true,
+        }
+    }
+
+    pub(super) fn derive_enum_hash_method(&self, en: &EnumDecl) -> Function {
+        let mock_span = Span { start: 0, end: 0 };
+        let ret_expr = Expr::Builtin(BuiltinCall {
+            span: mock_span,
+            name: "@hash_raw".to_string(),
+            args: vec![Expr::Ident(Ident {
+                span: mock_span,
+                sym: "_".to_string(),
+            })],
+        });
+        Function {
+            span: mock_span,
+            ident: Ident {
+                span: mock_span,
+                sym: "hash".to_string(),
+            },
+            generic_params: vec![],
+            params: vec![],
+            return_type: Some(Type::USize),
+            body: BlockStmt {
+                span: mock_span,
+                body: vec![Stmt::Return(crate::ast::ReturnStmt {
+                    span: mock_span,
+                    arg: Some(ret_expr),
+                })],
+            },
+            is_async: false,
+            is_static: false,
+            is_unsafe: false,
+            meta: vec![],
+            is_pub: true,
+        }
+    }
+
+    pub(super) fn derive_enum_tostring_method(&self, _en: &EnumDecl) -> Function {
+        let mock_span = Span { start: 0, end: 0 };
+        let ret_expr = Expr::Builtin(BuiltinCall {
+            span: mock_span,
+            name: "@tagName".to_string(),
+            args: vec![Expr::Ident(Ident {
+                span: mock_span,
+                sym: "_".to_string(),
+            })],
+        });
+        Function {
+            span: mock_span,
+            ident: Ident {
+                span: mock_span,
+                sym: "toString".to_string(),
+            },
+            generic_params: vec![],
+            params: vec![],
+            return_type: Some(Type::String),
+            body: BlockStmt {
+                span: mock_span,
+                body: vec![Stmt::Return(crate::ast::ReturnStmt {
+                    span: mock_span,
+                    arg: Some(ret_expr),
+                })],
+            },
+            is_async: false,
+            is_static: false,
+            is_unsafe: false,
+            meta: vec![],
+            is_pub: true,
+        }
+    }
+
+    pub(super) fn derive_enum_json_method(&self, _en: &EnumDecl) -> Function {
+        let mock_span = Span { start: 0, end: 0 };
+        let tag_expr = Expr::Builtin(BuiltinCall {
+            span: mock_span,
+            name: "@tagName".to_string(),
+            args: vec![Expr::Ident(Ident {
+                span: mock_span,
+                sym: "_".to_string(),
+            })],
+        });
+        let ret_expr = Expr::Bin(BinExpr {
+            span: mock_span,
+            op: BinaryOp::Add,
+            left: Box::new(Expr::Lit(Lit::Str("\"".to_string()))),
+            right: Box::new(Expr::Bin(BinExpr {
+                span: mock_span,
+                op: BinaryOp::Add,
+                left: Box::new(tag_expr),
+                right: Box::new(Expr::Lit(Lit::Str("\"".to_string()))),
+            })),
+        });
+        Function {
+            span: mock_span,
+            ident: Ident {
+                span: mock_span,
+                sym: "toJson".to_string(),
+            },
+            generic_params: vec![],
+            params: vec![],
+            return_type: Some(Type::String),
+            body: BlockStmt {
+                span: mock_span,
+                body: vec![Stmt::Return(crate::ast::ReturnStmt {
+                    span: mock_span,
+                    arg: Some(ret_expr),
+                })],
+            },
+            is_async: false,
+            is_static: false,
+            is_unsafe: false,
+            meta: vec![],
+            is_pub: true,
+        }
+    }
+
+    pub(super) fn derive_enum_default_method(&self, en: &EnumDecl) -> Function {
+        let mock_span = Span { start: 0, end: 0 };
+        let ret_expr = Expr::Builtin(BuiltinCall {
+            span: mock_span,
+            name: "@cp_default_raw".to_string(),
+            args: vec![Expr::Ident(en.ident.clone())],
+        });
+        Function {
+            span: mock_span,
+            ident: Ident {
+                span: mock_span,
+                sym: "default".to_string(),
+            },
+            generic_params: vec![],
+            params: vec![],
+            return_type: Some(Type::Ref(en.ident.clone())),
+            body: BlockStmt {
+                span: mock_span,
+                body: vec![Stmt::Return(crate::ast::ReturnStmt {
+                    span: mock_span,
+                    arg: Some(ret_expr),
+                })],
+            },
+            is_async: false,
+            is_static: true,
+            is_unsafe: false,
+            meta: vec![],
+            is_pub: true,
         }
     }
 
@@ -180,23 +555,33 @@ impl Analyzer {
 
     pub(super) fn derive_clone_method(&self, cls: &Class) -> Function {
         let mock_span = Span { start: 0, end: 0 };
-        let mut args = Vec::new();
-        for f in &cls.fields {
-            args.push(Expr::Member(MemberExpr {
+        let ret_expr = if Self::is_value_struct(cls) {
+            Expr::Ident(Ident {
                 span: mock_span,
-                obj: Box::new(Expr::Ident(Ident {
+                sym: "_".to_string(),
+            })
+        } else {
+            let mut args = Vec::new();
+            for f in &cls.fields {
+                if f.is_static {
+                    continue;
+                }
+                args.push(Expr::Member(MemberExpr {
                     span: mock_span,
-                    sym: "_".to_string(),
-                })),
-                prop: f.ident.clone(),
-            }));
-        }
-        let ret_expr = Expr::New(CallExpr {
-            span: mock_span,
-            callee: Box::new(Expr::Ident(cls.ident.clone())),
-            args,
-            is_comptime: false,
-        });
+                    obj: Box::new(Expr::Ident(Ident {
+                        span: mock_span,
+                        sym: "_".to_string(),
+                    })),
+                    prop: f.ident.clone(),
+                }));
+            }
+            Expr::New(CallExpr {
+                span: mock_span,
+                callee: Box::new(Expr::Ident(cls.ident.clone())),
+                args,
+                is_comptime: false,
+            })
+        };
         Function {
             span: mock_span,
             ident: Ident {
@@ -223,30 +608,41 @@ impl Analyzer {
 
     pub(super) fn derive_default_method(&self, cls: &Class) -> Function {
         let mock_span = Span { start: 0, end: 0 };
-        let mut args = Vec::new();
-        for f in &cls.fields {
-            let default_val = match &f.ty {
-                Type::I8 | Type::I16 | Type::I32 | Type::I64 | Type::I128 | Type::ISize => {
-                    Expr::Lit(Lit::Int(0))
+        let ret_expr = if Self::is_value_struct(cls) {
+            Expr::Builtin(BuiltinCall {
+                span: mock_span,
+                name: "@cp_default_raw".to_string(),
+                args: vec![Expr::Ident(cls.ident.clone())],
+            })
+        } else {
+            let mut args = Vec::new();
+            for f in &cls.fields {
+                if f.is_static {
+                    continue;
                 }
-                Type::U8 | Type::U16 | Type::U32 | Type::U64 | Type::U128 | Type::USize => {
-                    Expr::Lit(Lit::Int(0))
-                }
-                Type::F32 | Type::F64 => Expr::Lit(Lit::Float(0.0)),
-                Type::Bool => Expr::Lit(Lit::Bool(false)),
-                Type::String => Expr::Lit(Lit::Str(String::new())),
-                Type::Optional(_) => Expr::Lit(Lit::Null),
-                Type::Array(_) => Expr::Array(vec![]),
-                _ => Expr::Lit(Lit::Null),
-            };
-            args.push(default_val);
-        }
-        let ret_expr = Expr::New(CallExpr {
-            span: mock_span,
-            callee: Box::new(Expr::Ident(cls.ident.clone())),
-            args,
-            is_comptime: false,
-        });
+                let default_val = match &f.ty {
+                    Type::I8 | Type::I16 | Type::I32 | Type::I64 | Type::I128 | Type::ISize => {
+                        Expr::Lit(Lit::Int(0))
+                    }
+                    Type::U8 | Type::U16 | Type::U32 | Type::U64 | Type::U128 | Type::USize => {
+                        Expr::Lit(Lit::Int(0))
+                    }
+                    Type::F32 | Type::F64 => Expr::Lit(Lit::Float(0.0)),
+                    Type::Bool => Expr::Lit(Lit::Bool(false)),
+                    Type::String => Expr::Lit(Lit::Str(String::new())),
+                    Type::Optional(_) => Expr::Lit(Lit::Null),
+                    Type::Array(_) => Expr::Array(vec![]),
+                    _ => Expr::Lit(Lit::Null),
+                };
+                args.push(default_val);
+            }
+            Expr::New(CallExpr {
+                span: mock_span,
+                callee: Box::new(Expr::Ident(cls.ident.clone())),
+                args,
+                is_comptime: false,
+            })
+        };
         Function {
             span: mock_span,
             ident: Ident {
@@ -279,6 +675,9 @@ impl Analyzer {
         let mock_span = Span { start: 0, end: 0 };
         let mut body = Vec::new();
         for f in &cls.fields {
+            if f.is_static {
+                continue;
+            }
             let self_access = Expr::Member(MemberExpr {
                 span: mock_span,
                 obj: Box::new(Expr::Ident(Ident {
@@ -295,11 +694,15 @@ impl Analyzer {
                 })),
                 prop: f.ident.clone(),
             });
-            let not_eq = Expr::Bin(BinExpr {
+            let eq_call = Expr::Builtin(BuiltinCall {
                 span: mock_span,
-                op: BinaryOp::NotEq,
-                left: Box::new(self_access),
-                right: Box::new(other_access),
+                name: "@eql".to_string(),
+                args: vec![self_access, other_access],
+            });
+            let not_eq = Expr::Builtin(BuiltinCall {
+                span: mock_span,
+                name: "@not".to_string(),
+                args: vec![eq_call],
             });
             body.push(Stmt::If(IfStmt {
                 span: mock_span,
@@ -355,7 +758,7 @@ impl Analyzer {
     pub(super) fn derive_cmp_method(&self, cls: &Class) -> Function {
         let mock_span = Span { start: 0, end: 0 };
         let mut body = Vec::new();
-        for f in &cls.fields {
+        for (idx, f) in cls.fields.iter().filter(|f| !f.is_static).enumerate() {
             let self_access = Expr::Member(MemberExpr {
                 span: mock_span,
                 obj: Box::new(Expr::Ident(Ident {
@@ -372,36 +775,39 @@ impl Analyzer {
                 })),
                 prop: f.ident.clone(),
             });
-            let lt = Expr::Bin(BinExpr {
+            let cmp_var = Ident {
                 span: mock_span,
-                op: BinaryOp::Lt,
-                left: Box::new(self_access.clone()),
-                right: Box::new(other_access.clone()),
+                sym: format!("__cp_cmp_{}", idx),
+            };
+            let cmp_call = Expr::Builtin(BuiltinCall {
+                span: mock_span,
+                name: "@cmp".to_string(),
+                args: vec![self_access, other_access],
             });
-            body.push(Stmt::If(IfStmt {
+            body.push(Stmt::Var(VarDecl {
                 span: mock_span,
-                test: lt,
-                cons: Box::new(Stmt::Return(crate::ast::ReturnStmt {
-                    span: mock_span,
-                    arg: Some(Expr::Lit(Lit::Int(-1))),
-                })),
-                alt: None,
+                kind: VarDeclKind::Const,
+                pat: Pattern::Ident(cmp_var.clone()),
+                ty: Some(Type::I32),
+                init: Some(cmp_call),
+                is_threadlocal: false,
+                is_pub: false,
+                is_export: false,
                 is_comptime: false,
-                capture: None,
-                is_ptr_capture: false,
+                is_extern: false,
+                is_c: false,
             }));
-            let gt = Expr::Bin(BinExpr {
-                span: mock_span,
-                op: BinaryOp::Gt,
-                left: Box::new(self_access),
-                right: Box::new(other_access),
-            });
             body.push(Stmt::If(IfStmt {
                 span: mock_span,
-                test: gt,
+                test: Expr::Bin(BinExpr {
+                    span: mock_span,
+                    op: BinaryOp::NotEq,
+                    left: Box::new(Expr::Ident(cmp_var.clone())),
+                    right: Box::new(Expr::Lit(Lit::Int(0))),
+                }),
                 cons: Box::new(Stmt::Return(crate::ast::ReturnStmt {
                     span: mock_span,
-                    arg: Some(Expr::Lit(Lit::Int(1))),
+                    arg: Some(Expr::Ident(cmp_var)),
                 })),
                 alt: None,
                 is_comptime: false,
@@ -451,6 +857,9 @@ impl Analyzer {
         let mock_span = Span { start: 0, end: 0 };
         let mut args = Vec::new();
         for f in &cls.fields {
+            if f.is_static {
+                continue;
+            }
             args.push(Expr::Member(MemberExpr {
                 span: mock_span,
                 obj: Box::new(Expr::Ident(Ident {
@@ -495,6 +904,9 @@ impl Analyzer {
         // 过滤 @json_ignore 字段，并提取 @json("alias") 重命名
         let mut active_fields: Vec<(&Field, String)> = Vec::new();
         for f in &cls.fields {
+            if f.is_static {
+                continue;
+            }
             let is_ignored = f.meta.iter().any(|m| m.name.sym == "json_ignore");
             if is_ignored {
                 continue;
@@ -655,7 +1067,7 @@ impl Analyzer {
     pub(super) fn derive_tostring_method(&self, cls: &Class) -> Function {
         let mock_span = Span { start: 0, end: 0 };
         let mut expr = Expr::Lit(Lit::Str(format!("{}(", cls.ident.sym)));
-        for (idx, f) in cls.fields.iter().enumerate() {
+        for (idx, f) in cls.fields.iter().filter(|f| !f.is_static).enumerate() {
             let prefix = if idx == 0 {
                 format!("{}=", f.ident.sym)
             } else {

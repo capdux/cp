@@ -1734,3 +1734,12 @@
   - `layout_spacing.cp`（1,533 行 / 1,023 纯代码）、`editor_driver.cp`（1,287 行 / 843 纯代码）
 - [packages/parley/src/index.cp](file:///data/dev/cp/packages/parley/src/index.cp)：完成全部 24 模块统一导出与 7 项冲突符号别名消歧。
 - 新增 [cap/test/testPkgParleyWorkspaceDeep.cp](file:///data/dev/cp/cap/test/testPkgParleyWorkspaceDeep.cp)（9 大端到端测试套件），`cap run` + `cap test -m` + 既有 `testPkgParleyDeep.cp` + 外部冒烟 100% PASS；刷新 `.d.cp` 与四轨手册并通过 `scripts/publish_r2_pkg.py parley` 重新发布 `parley@0.1.0` 至 `dl.capdux.org`（HTTP 200）。
+
+## [2026-12-04] - 验收 `taffy` CSS 解析器 91.0% 同步（`781`）与全面修复 `cpc` 派生宏支持（`782`）
+- [packages/taffy/src/](file:///data/dev/cp/packages/taffy/src/index.cp)：验收合入 `style_parse.cp`（2,298 行 / 68 项 `from_css` 解析器）、`geometry/store/style/tree/index.cp` 文件头统一与 `style_helpers`/`style_parse` 正式导出（19 文件 / 20,545 行 / 91.0% 上游纯代码对齐）；6/6 `cpc brief` + 3 套 Taffy 回归 + 外部 `cap run` 冒烟 100% PASS；已通过 `scripts/publish_r2_pkg.py taffy` 刷新手册并重新发布 `taffy@0.1.0` 至 `dl.capdux.org`（HTTP 200）。
+- [cpc/src/sema/mod.rs](file:///data/dev/cp/cpc/src/sema/mod.rs) + [decl.rs](file:///data/dev/cp/cpc/src/sema/decl.rs) + [macros.rs](file:///data/dev/cp/cpc/src/sema/macros.rs) + [cpc/src/codegen/prelude.rs](file:///data/dev/cp/cpc/src/codegen/prelude.rs) + [expr/builtin.rs](file:///data/dev/cp/cpc/src/codegen/expr/builtin.rs) + [runtime_emit.rs](file:///data/dev/cp/cpc/src/codegen/runtime_emit.rs)（同步镜像 `cpc_dev/src/`）：
+  1. `macro_defs` 新增 `Copy`/`PartialEq`/`Eq`（补齐 Rust `#[derive(...)]` 全套 10 项派生宏：`Copy`/`Clone`/`PartialEq`/`Eq`/`Comparable`/`Hash`/`Debug`/`Default`/`ToString`/`Json`）；
+  2. `validate_meta_items` 放行 `enum`，`expand_macros` 与 `scopes[0]`/`symbol_map` 完整支持 `Decl::Enum`（单元枚举 + 带载荷 Tagged Union）；
+  3. 精确区分值类型 `struct`（`@value`/`@packed`/`@extern`）与堆 `class`：值类型 `Clone` 直接 `return _;`、`Default` 使用 Zig 0.17 SOA `@typeInfo` 通用 `cp_default_raw`/`cp_default_val`（保留字段默认值并递归调用嵌套 `.default()`），彻底消除 `StructName._create(...)` 报错，并跳过 `is_static` 常量字段；
+  4. 新增 `cp_eql_raw`/`cp_eql_val`、`cp_cmp_raw`/`cp_cmp_val` 并升级 `cp_hash_raw`/`cp_hash_val`，全面支持 `f32`/`f64`/`bool`/`string`/可选/数组/切片/单元 `enum`/带载荷 `enum`/嵌套 `struct` 与 `class`。
+- 新增 [cap/test/testDeriveMacrosDeep.cp](file:///data/dev/cp/cap/test/testDeriveMacrosDeep.cp) 实机全量验证通过，发布 `cpc (release)` 并结单 `781`、`782`。

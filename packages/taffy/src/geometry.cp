@@ -1,5 +1,7 @@
-// Source: Absorbed from /data/dev/capsurf/vendor/taffy | Synced: 2026-12-03
+// Source: 1:1 port from vendor/taffy/src/{geometry.rs, util/math.rs, util/resolve.rs, tree/layout.rs} | Synced: 2026-12-04
 // Pure CP geometry, math, resolution, and layout output primitives for @cap/taffy.
+// Provides Point<T>, Size<T>, Rect<T>, Line<T>, AbstractAxis, MinMax, AvailableSpace,
+// Layout (with content-box & scroll helpers), MaybeMath and ResolveOrZero utilities.
 
 /// The CSS abstract axis (inline vs block).
 pub enum AbstractAxis {

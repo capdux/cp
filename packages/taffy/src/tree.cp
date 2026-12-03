@@ -1,5 +1,6 @@
-// Source: Absorbed from /data/dev/capsurf/vendor/taffy | Synced: 2026-12-03
-// Core TaffyTree manager, 9-slot cached recursive layout dispatcher, and custom MeasureFn entrypoints for @cap/taffy.
+// Source: 1:1 port from vendor/taffy/src/{tree/taffy_tree.rs, compute/mod.rs} | Synced: 2026-12-04
+// Core TaffyTree manager, 9-slot cached recursive layout dispatcher, pixel-grid rounding toggle,
+// full dynamic CRUD, Trait contract methods, computeRootLayout / computeCachedLayout / computeHiddenLayout.
 
 import {
     Point,

@@ -766,3 +766,10 @@
 - **背景与方案**：针对先前 12 文件仅对齐 80.1% `parley` 主 Crate（且压缩了 `///` 文档注释）的精度审计，将剩余 6 个生产 Crate 及 `parley` 缺口拆分为 6 路文件完全正交的并行子智能体，完整保留上游 `///` 文档注释与无外部 C 依赖的跨平台 OS 字体后端。
 - **端到端验证捕获并修复 5 处隐性编译边界**：通过 `cap run` 实机执行全 9 套件，捕获并修复了 `parlance_types.cp`（`[4]u8` 固定数组返回与 `ParlanceSynthesis` 值克隆）、`engine_atom.cp`（`Synthesis{}` 默认值）、`engine_analysis.cp` & `engine_bidi.cp`（非指针接收者 `_.*` -> `_`）、`engine_reshape.cp`（owned `ReshapePendingLine`）、`fontique_collection.cp`（`let ps`）、`layout_spacing.cp`（`*[]` 可变切片形参）与 `fontique_backends.cp`（`usize` 运行时 `if` 类型标注）。
 - **成果与发版**：24 文件总计 31,353 行 / 24,467 纯代码行（相对上游 7 Crate 生产源码 25,309 纯代码行达 **96.7%**，含 `parley/src/tests/` 则为 **90.5%**），已通过 `scripts/publish_r2_pkg.py parley` 发布至 `dl.capdux.org`。
+
+## 2026-12-04: 验收 `taffy` 91% 同步（`781`）与全面升级 `cpc` `@[...]` 派生宏（`782`）
+- **`taffy` 91% 同步**：6/6 `cpc brief` PASS、Zig 0.17 静态扫描 0 命中、3 套 Taffy 回归 + 外部 `cap run` 冒烟（`parseDisplay("flex")` + `TaffyTree`）100% PASS，已重新发布 `taffy@0.1.0` 至 `dl.capdux.org`（HTTP 200）。
+- **`cpc` 派生宏全量审计与修复**：
+  - 放行 `enum` 派生宏目标并同步更新 `expand_macros` 后的 `scopes[0]`/`symbol_map` 符号表（修复 `Mode.default()` 报 `E0216`）；
+  - 区分 `@value` 值类型 `struct` 与堆 `class`，根治值类型 `Clone`/`Default` 误生成 `_create()`；
+  - 基于 Zig 0.17 SOA `@typeInfo`（`field_names`/`field_types`/`field_attrs`/`defaultValue`）实现全类型通用的 `cp_eql_val`/`cp_cmp_val`/`cp_hash_val`/`cp_default_val`，令 `Copy`/`Clone`/`PartialEq`/`Eq`/`Comparable`/`Hash`/`Debug`/`Default`/`ToString`/`Json` 在 `struct`/`class`/单元 `enum`/带载荷 `enum` 上全部 100% 编译通过并实机执行通过。

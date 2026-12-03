@@ -750,7 +750,16 @@ impl ModuleFeatures {
                 }
             }
             Expr::Builtin(b) => {
-                if b.name == "@hash" {
+                if b.name == "@hash" || b.name == "@hash_raw" {
+                    self.needs_hash = true;
+                } else if b.name == "@eql" || b.name == "@eql_raw" {
+                    self.needs_equality = true;
+                } else if b.name == "@cmp" || b.name == "@cmp_raw" {
+                    self.needs_comparison = true;
+                } else if b.name == "@cp_default"
+                    || b.name == "@cp_default_raw"
+                    || b.name == "@cp_default_field"
+                {
                     self.needs_hash = true;
                 } else if b.name == "@dot" || b.name == "@l2sq" {
                     self.needs_simd_math = true;

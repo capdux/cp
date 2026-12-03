@@ -1,5 +1,6 @@
-// Source: Absorbed from /data/dev/capsurf/vendor/taffy | Synced: 2026-12-03
-// Pure CP CSS Style, Dimension, TrackSizing, and GridPlacement definitions for @cap/taffy.
+// Source: 1:1 port from vendor/taffy/src/style/{mod.rs, alignment.rs, available_space.rs, block.rs, dimension.rs, flex.rs, float.rs, grid.rs} | Synced: 2026-12-04
+// Pure CP CSS Style, Display, Position, Contain, BoxGenerationMode, ContainingBlockClaims,
+// Float/Clear, Alignment, Dimension, TrackSizing, and GridPlacement definitions for @cap/taffy.
 
 import { Point, Size, Rect, Line } from "./geometry.cp";
 

@@ -759,8 +759,11 @@ impl Analyzer {
         for name in [
             "Json",
             "Table",
+            "Copy",
             "Clone",
             "ToString",
+            "PartialEq",
+            "Eq",
             "Comparable",
             "Hash",
             "Debug",
@@ -1310,7 +1313,7 @@ impl Analyzer {
         // Pass 2: Phase 2 Type-Directed Macro Expansion
         self.expand_macros(module)?;
 
-        // Update self.classes, symbol_map, and scopes with classes that had methods added by macros
+        // Update self.classes, symbol_map, and scopes with classes/enums that had methods added by macros
         for item in &module.body {
             if let ModuleItem::Decl(Decl::Class(c)) = item {
                 self.classes.insert(c.ident.sym.clone(), c.clone());
@@ -1318,6 +1321,12 @@ impl Analyzer {
                     .insert(c.ident.span, SymbolKind::Class(c.clone()));
                 if let Some(scope_entry) = self.scopes[0].get_mut(&c.ident.sym) {
                     *scope_entry = SymbolKind::Class(c.clone());
+                }
+            } else if let ModuleItem::Decl(Decl::Enum(e)) = item {
+                self.symbol_map
+                    .insert(e.ident.span, SymbolKind::Enum(e.clone()));
+                if let Some(scope_entry) = self.scopes[0].get_mut(&e.ident.sym) {
+                    *scope_entry = SymbolKind::Enum(e.clone());
                 }
             }
         }
