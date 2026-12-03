@@ -19,6 +19,13 @@
           "path": "vendor/zlib",
           "src": [
             "adler32.c",
+            "arch/generic/adler32_c.c",
+            "arch/generic/adler32_fold_c.c",
+            "arch/generic/chunkset_c.c",
+            "arch/generic/compare256_c.c",
+            "arch/generic/crc32_braid_c.c",
+            "arch/generic/crc32_fold_c.c",
+            "arch/generic/slide_hash_c.c",
             "compress.c",
             "crc32.c",
             "crc32_braid_comb.c",
@@ -46,6 +53,7 @@
           ],
           "flag": [
             "-DZLIB_COMPAT",
+            "-DWITH_ALL_FALLBACKS",
             "-DNDEBUG"
           ],
           "opt": "fast"
@@ -80,6 +88,13 @@
           "path": "vendor/zlib",
           "src": [
             "adler32.c",
+            "arch/generic/adler32_c.c",
+            "arch/generic/adler32_fold_c.c",
+            "arch/generic/chunkset_c.c",
+            "arch/generic/compare256_c.c",
+            "arch/generic/crc32_braid_c.c",
+            "arch/generic/crc32_fold_c.c",
+            "arch/generic/slide_hash_c.c",
             "compress.c",
             "crc32.c",
             "crc32_braid_comb.c",
@@ -107,6 +122,7 @@
           ],
           "flag": [
             "-DZLIB_COMPAT",
+            "-DWITH_ALL_FALLBACKS",
             "-DNDEBUG"
           ],
           "opt": "fast"
@@ -120,6 +136,13 @@
           "path": "vendor/zlib",
           "src": [
             "adler32.c",
+            "arch/generic/adler32_c.c",
+            "arch/generic/adler32_fold_c.c",
+            "arch/generic/chunkset_c.c",
+            "arch/generic/compare256_c.c",
+            "arch/generic/crc32_braid_c.c",
+            "arch/generic/crc32_fold_c.c",
+            "arch/generic/slide_hash_c.c",
             "compress.c",
             "crc32.c",
             "crc32_braid_comb.c",
@@ -147,6 +170,7 @@
           ],
           "flag": [
             "-DZLIB_COMPAT",
+            "-DWITH_ALL_FALLBACKS",
             "-DNDEBUG"
           ],
           "opt": "fast"
