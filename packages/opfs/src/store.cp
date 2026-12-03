@@ -11,6 +11,7 @@
 //   - StorageQuota & accurate usage tracking
 
 import std from "std";
+import { mkdir, exists, remove, readFileSync, writeFileSync } from "cap:fs";
 import {
     OpfsError,
     EntryKind,
@@ -44,7 +45,9 @@ fn deleteBackingBlobBestEffort(alloc: std.mem.Allocator, blobs_root: []const u8,
     if (backing_id == 0) return;
     const path = formatBackingPath(alloc, blobs_root, backing_id) catch return;
     defer alloc.free(path);
-    std.fs.deleteFileAbsolute(path) catch {};
+    if (exists(path)) {
+        remove(path);
+    }
 }
 
 /// Per-origin sandboxed OPFS storage backend with persistent catalog, crash recovery,
@@ -87,8 +90,12 @@ pub struct OpfsStorage {
         const staging_root = joinPath2(alloc, origin_root, ".staging")?;
         errdefer alloc.free(staging_root);
 
-        std.fs.cwd().makePath(blobs_root) catch return OpfsError.IoError;
-        std.fs.cwd().makePath(staging_root) catch return OpfsError.IoError;
+        if (!exists(blobs_root)) {
+            mkdir(blobs_root);
+        }
+        if (!exists(staging_root)) {
+            mkdir(staging_root);
+        }
 
         let catalog: Catalog = undefined;
         const loaded = Catalog.loadFromDisk(alloc, origin_root)?;
@@ -284,15 +291,11 @@ pub struct FileSystemDirectoryHandle {
         };
         defer _.storage.alloc.free(blob_path);
 
-        let file = std.fs.createFileAbsolute(blob_path, .{ .truncate = true }) catch {
-            * = _.storage.catalog.removeEntryById(created.entry_id);
-            return OpfsError.IoError;
-        };
-        file.close();
+        writeFileSync(blob_path, "");
 
         _.storage.persistCatalog() catch |e| {
             * = _.storage.catalog.removeEntryById(created.entry_id);
-            std.fs.deleteFileAbsolute(blob_path) catch {};
+            if (exists(blob_path)) remove(blob_path);
             return e;
         };
 
@@ -472,17 +475,14 @@ pub struct FileSystemFileHandle {
         const blob_path = formatBackingPath(alloc, _.storage.blobs_root, e.backing_id)?;
         defer alloc.free(blob_path);
 
-        let file = std.fs.openFileAbsolute(blob_path, .{}) catch |e_io| {
-            if (e_io == error.FileNotFound) return OpfsError.NotFoundError;
-            return OpfsError.IoError;
-        };
-        defer file.close();
-
-        const st = file.stat() catch return OpfsError.IoError;
-        const size_u64: u64 = @intCast(st.size);
-        const max_bytes: usize = @intCast(size_u64 + 1024);
-        const bytes = file.readToEndAlloc(alloc, max_bytes) catch return OpfsError.OutOfMemory;
+        if (!exists(blob_path)) {
+            return OpfsError.NotFoundError;
+        }
+        const raw = readFileSync(blob_path);
+        defer std.heap.page_allocator.free(raw);
+        const bytes = alloc.dupe(u8, raw) catch return OpfsError.OutOfMemory;
         errdefer alloc.free(bytes);
+        const size_u64: u64 = @intCast(bytes.len);
 
         const fname = alloc.dupe(u8, _.name()) catch return OpfsError.OutOfMemory;
         return FileData {

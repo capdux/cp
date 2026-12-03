@@ -77,7 +77,7 @@ pub fn splitOutsideQuotedStrings(
     input: string,
     delim: u8,
 ): ([]string) ! CacheError {
-    let out: std.ArrayListUnmanaged(string) = .{};
+    let out: std.ArrayListUnmanaged(string) = .empty;
     errdefer out.deinit(alloc);
 
     let in_quotes = false;
@@ -126,7 +126,7 @@ pub fn unquoteParameterValue(alloc: std.mem.Allocator, raw: string): ([]u8)? ! C
     if (s.len < 2 || s[s.len - 1] != '"') {
         return null;
     }
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(alloc);
 
     let i: usize = 1;

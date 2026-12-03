@@ -25,14 +25,14 @@ pub struct QueueEntry {
 
 pub struct ChunkQueue {
     allocator: std.mem.Allocator = undefined,
-    items: std.ArrayListUnmanaged(QueueEntry) = .{},
+    items: std.ArrayListUnmanaged(QueueEntry) = .empty,
     head: usize = 0,
     total_size: f64 = 0.0,
 
     static fn init(allocator: std.mem.Allocator): ChunkQueue {
         return ChunkQueue{
             allocator: allocator,
-            items: .{},
+            items: .empty,
             head: 0,
             total_size: 0.0,
         };

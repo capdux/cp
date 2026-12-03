@@ -18,7 +18,7 @@ pub fn validationHeadersFromHeaders(
     alloc: std.mem.Allocator,
     record_headers: []const HeaderPair,
 ): ([]HeaderPair) ! CacheError {
-    let out: std.ArrayListUnmanaged(HeaderPair) = .{};
+    let out: std.ArrayListUnmanaged(HeaderPair) = .empty;
     errdefer {
         let k: usize = 0;
         while (k < out.items.len) {
@@ -80,7 +80,7 @@ fn collectConnectionNominatedHeaders(
     alloc: std.mem.Allocator,
     headers: []const HeaderPair,
 ): ([]string) ! CacheError {
-    let out: std.ArrayListUnmanaged(string) = .{};
+    let out: std.ArrayListUnmanaged(string) = .empty;
     errdefer {
         let k: usize = 0;
         while (k < out.items.len) {
@@ -141,7 +141,7 @@ pub fn mergeNotModifiedHeaders(
     cached_headers: []const HeaderPair,
     not_modified_headers: []const HeaderPair,
 ): ([]HeaderPair) ! CacheError {
-    let out: std.ArrayListUnmanaged(HeaderPair) = .{};
+    let out: std.ArrayListUnmanaged(HeaderPair) = .empty;
     errdefer {
         let k: usize = 0;
         while (k < out.items.len) {

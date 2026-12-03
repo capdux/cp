@@ -198,6 +198,78 @@ pub fn demoCsvTable() {
   - `validateIcalStrict`（`ICAL_MAX_LINE_BYTES`/`ICAL_MAX_PROPERTIES`/`ICAL_MAX_COMPONENT_DEPTH`）：拦截控制字节、裸 `\r`、超长行/超量属性、过深嵌套与未配对/未闭合 `BEGIN:VCALENDAR`/`VEVENT`/`VTODO` 及未闭合参数引号；
   - `validateVcardStrict`（`VCARD_MAX_LINE_BYTES`/`VCARD_MAX_PROPERTIES`）：拦截控制字节、裸 `\r`、非法 `VERSION`（仅接受 `3.0`/`4.0`）、缺失 `FN`、未闭合 `BEGIN:VCARD`/`END:VCARD` 与 CRLF 注入。
 
+### PDF 1.4 深度排版增强：Unicode Type0/CMap、`@page` 分页裁切、链接注记与图像/矢量嵌入 (`pdfCmap.cp` / `pdfImage.cp` / `pdfWriter.cp`)
+
+在既有 `PdfDocument` / `PdfPage` 之上，新增浏览器打印级 PDF 排版与资源嵌入能力：
+
+#### 1. Unicode Type0 / CIDFontType2 / ToUnicode CMap 与 `@page` 分页配置 (`lib/doc/pdfCmap.cp`)
+
+| 符号 | 签名 / 字段 | 说明 |
+| :--- | :--- | :--- |
+| `PdfUnicodeGlyphEntry` | `struct { codepoint: u32, gid: u16, width: u16 }` | Unicode 码点到 TrueType GID 及 1000-unit 步进宽度的映射条目 |
+| `PdfTtfMetrics` / `extractPdfTtfMetrics` | `(ttf_bytes: []const u8): PdfTtfMetrics` | 从 TrueType 字体提取 PDF FontDescriptor 所需度量 |
+| `PdfUnicodeFont` / `PdfFontRegistry` | `deinit(alloc)` / `findEntries(font_resource): ([]const PdfUnicodeGlyphEntry)?` | 堆稳定 Unicode Type0 字体注册表，在 `PdfDocument` 与 `PdfPage` 间安全共享 |
+| `writeUnicodeType0FontObjects` | `(out, alloc, offsets, ...): bool` | 写出 Type0 (`/Encoding /Identity-H`) + CIDFontType2 (`/CIDToGIDMap /Identity`, `/W [...]`) + FontDescriptor + FontFile2 + ToUnicode CMap 5 对象链 |
+| CMap 与 CID 编码原语 | `decodeUtf8NextCodepoint`、`lookupGlyphIdForCodepoint`、`appendUtf8AsCidHexString`、`buildToUnicodeCmapStream`、`appendCidWidthsArray` | UTF-8 转大端 16 位十六进制 CID 串、`beginbfchar`/`endbfchar` ToUnicode 流与 `/W` 宽度数组生成 |
+| `PageBoxConfig` | `page_width`, `page_height`, `margin_top/right/bottom/left`, `scale`, `use_crop_box`; `a4(...)`, `letter(...)`, `printableWidth()`, `printableHeight()`, `isValid()`, `uniformPageCount(doc_height_css)`, `pageBandStartCssY(page_idx)`, `cssRectToPdfRect(...)`, `cssYToPdfY(...)` | CSS `@page` 页面盒与边距配置，提供 96 CSS px -> 72 PDF pt（`scale=0.75`）坐标系变换与均匀分页带计算 |
+
+#### 2. JPEG / Raw RGB / SMask 图像嵌入 (`lib/doc/pdfImage.cp`)
+
+- `PdfEmbeddedImageKind`：`Jpeg`（`/Filter /DCTDecode`）/ `RawRgb`（24-bit `/DeviceRGB`）；
+- `PdfEmbeddedImage`：`resource_name`, `kind`, `width`, `height`, `data`, `alpha_mask`；方法 `hasAlphaMask(): bool`、`objectCount(): usize`、`deinit(alloc)`；
+- `isValidJpegBytes(jpeg_bytes: []const u8): bool`：校验 JPEG SOI 魔数（`0xFF 0xD8`）；
+- `writePdfEmbeddedImageObjects(out, alloc, offsets, img, img_oid): bool`：序列化主 Image XObject 及可选 8-bit 灰度 `/SMask` 透明通道 XObject 并回填精确 xref 偏移。
+
+#### 3. `PdfPage` 与 `PdfDocument` 新增方法 (`lib/doc/pdfWriter.cp`)
+
+- **`PdfPage` 分页裁切、Unicode 文本、矢量路径与图片绘制**：
+  - 页面盒与 CSS 分页带：`setPageBox(config)`、`setCropBox(x1, y1, x2, y2)`、`saveState()`、`restoreState()`、`clipRect(x, y, w, h)`、`concatMatrix(a, b, c, d, e, f)`、`beginCssPageBand(config, band_start_y)`、`endCssPageBand()`；
+  - 文本与 Unicode：`drawTextWithFont(x, y, font_resource, size, text)`、`drawUnicodeText(x, y, font_resource, size, utf8_text)`、`drawUnicodeTextMapped(x, y, font_resource, size, utf8_text, entries)`；
+  - 矢量路径与图像：`setFillRgb` / `setFillColorRgb`、`setStrokeRgb` / `setStrokeColorRgb`、`setLineWidth`、`moveTo`、`lineTo`、`curveTo`、`closePath`、`fillPath`、`strokePath`、`fillAndStrokePath`、`fillRoundedRect(x, y, w, h, radius)`、`drawImage(image_res, x, y, w, h)`。
+- **`PdfDocument` 字体/图像嵌入与内外部链接注记**：
+  - `@page` 建页：`addPageWithConfig(config: PageBoxConfig): (*PdfPage) ! PdfError`；
+  - 链接注记（PDF 坐标与 CSS 坐标双轨）：`addLinkAnnotation(page_idx, rect_x, rect_y, rect_w, rect_h, uri)`、`addInternalLinkAnnotation(page_idx, rect_x, rect_y, rect_w, rect_h, target_page_idx, target_y)`、`addLinkAnnotationCss(page_idx, css_x, css_y, css_w, css_h, uri)`、`addInternalLinkAnnotationCss(page_idx, css_x, css_y, css_w, css_h, target_page_idx, target_css_y)`；
+  - 字体与图像嵌入：`embedTrueTypeFont(font_name, ttf_bytes, glyph_widths)`、`embedUnicodeTrueTypeFont(font_name, ttf_bytes, codepoint_to_gid_and_width)`、`embedJpegImage(jpeg_bytes, width, height)`、`embedRawRgbImage(rgb_bytes, width, height)`、`embedRawRgbImageWithAlpha(rgb_bytes, alpha_bytes, width, height)`。
+
+#### 4. CP 使用示例
+
+```cp
+const std = @import("std");
+import { PdfDocument, PageBoxConfig, PdfUnicodeGlyphEntry } from "cap:doc";
+
+pub fn demoPdfPrintPipeline(ttf_bytes: []const u8, rgb_pixels: []const u8, alpha_mask: []const u8)! {
+    const alloc = std.heap.page_allocator;
+    let doc = PdfDocument.init(alloc);
+    defer doc.deinit();
+
+    const cfg = PageBoxConfig.a4(36.0, 36.0, 36.0, 36.0);
+    const p0 = doc.addPageWithConfig(cfg)?;
+    _ = doc.addPageWithConfig(cfg)?;
+
+    // 1. 嵌入 Unicode Type0 TrueType 字体与带 SMask 的 RGB 图像
+    const entries: [1]PdfUnicodeGlyphEntry = [
+        PdfUnicodeGlyphEntry{ codepoint: 0x4E2D, gid: 12, width: 1000 },
+    ];
+    const font_res = doc.embedUnicodeTrueTypeFont("NotoSansCJK", ttf_bytes, entries[0..])?;
+    const img_res = doc.embedRawRgbImageWithAlpha(rgb_pixels, alpha_mask, 64, 64)?;
+
+    // 2. CSS 分页带坐标变换 + 矢量圆角矩形 + 图像 + Unicode 文本
+    p0.beginCssPageBand(cfg, cfg.pageBandStartCssY(0))?;
+    p0.setFillRgb(0.95, 0.97, 1.0)?;
+    p0.fillRoundedRect(20.0, 20.0, 200.0, 60.0, 8.0)?;
+    p0.drawImage(img_res, 240.0, 20.0, 64.0, 64.0)?;
+    p0.endCssPageBand()?;
+    p0.drawUnicodeText(72.0, 720.0, font_res, 14.0, "中")?;
+
+    // 3. CSS 坐标外链与页内锚点跳转注记
+    doc.addLinkAnnotationCss(0, 20.0, 20.0, 200.0, 60.0, "https://example.com")?;
+    doc.addInternalLinkAnnotationCss(0, 20.0, 100.0, 160.0, 24.0, 1, 0.0)?;
+
+    const pdf_bytes = doc.build(alloc)?;
+    defer alloc.free(pdf_bytes);
+}
+```
+
 ---
 
 ## 收敛子模块深度文档

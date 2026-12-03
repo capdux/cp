@@ -20,7 +20,7 @@ pub fn responseVaryHeaderNames(
     alloc: std.mem.Allocator,
     headers: []const HeaderPair,
 ): ([]string)? ! CacheError {
-    let out: std.ArrayListUnmanaged(string) = .{};
+    let out: std.ArrayListUnmanaged(string) = .empty;
     errdefer {
         let k: usize = 0;
         while (k < out.items.len) {
@@ -84,7 +84,7 @@ pub fn responseVaryHeaderNames(
 /// trims leading/trailing OWS and collapses internal runs of OWS (`' '` / `'\t'`) into a single space.
 pub fn normalizeVaryFieldValue(alloc: std.mem.Allocator, raw: string): ([]u8) ! CacheError {
     const trimmed = trimAscii(raw);
-    let buf: std.ArrayListUnmanaged(u8) = .{};
+    let buf: std.ArrayListUnmanaged(u8) = .empty;
     errdefer buf.deinit(alloc);
 
     let in_ws = false;
@@ -113,7 +113,7 @@ pub fn collectNormalizedRequestHeader(
     request_headers: []const HeaderPair,
     header_name: string,
 ): ([]u8)? ! CacheError {
-    let buf: std.ArrayListUnmanaged(u8) = .{};
+    let buf: std.ArrayListUnmanaged(u8) = .empty;
     errdefer buf.deinit(alloc);
 
     let found = false;
@@ -157,7 +157,7 @@ pub fn captureVaryHeaders(
         alloc.free(names);
     }
 
-    let out: std.ArrayListUnmanaged(HttpCacheVaryHeader) = .{};
+    let out: std.ArrayListUnmanaged(HttpCacheVaryHeader) = .empty;
     errdefer {
         let k: usize = 0;
         while (k < out.items.len) {
@@ -229,7 +229,7 @@ pub fn buildVarySignature(
     if (vary_headers.len == 0) {
         return dupeStr(alloc, "default");
     }
-    let buf: std.ArrayListUnmanaged(u8) = .{};
+    let buf: std.ArrayListUnmanaged(u8) = .empty;
     errdefer buf.deinit(alloc);
 
     let i: usize = 0;

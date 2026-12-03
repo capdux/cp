@@ -188,8 +188,77 @@ pub fn demoImagePipeline() {
 | `qrcodeEcc.cp` / `qrcodeEncoder.cp` / `qrcodeRender.cp` | ISO/IEC 18004 二维码 | `QrCode`, `QrMatrix`, `QrRenderer`, `QrEccLevel`, `ReedSolomon`, `QrError` |
 | `jxl.cp` | JPEG XL 码流与 ISOBMFF 容器 | `JxlContainerKind`, `JxlSizeHeader`, `JxlBox`, `JxlInfo`, `isJxl`, `detectJxlKind`, `parseJxlSizeHeader`, `JxlBoxIter`, `parseJxlInfo` |
 | `xcf.cp` | GIMP XCF 多图层图像解析 | `XCF_MAGIC`, `XcfBaseType`, `XcfCompression`, `XcfPrecision`, `XcfHeader`, `XcfLayerInfo`, `XcfPropIter`, `XcfPointerIter`, `isXcf`, `parseXcfHeader`, `parseXcfLayerHeader` |
+| `parkable.cp` | 可停靠图像内存管理与 LZ4/磁盘溢出池 | `ParkableImage`, `ParkableImageManager`, `ParkableImageSnapshot`, `ParkableDiskPool`, `ParkableImagePolicy`, `ParkableImageStats`, `lz4CompressBlock`, `lz4DecompressBlock` |
 
 > **重叠参考归档说明**：`bmp_.cp`、`gif_.cp`、`png_.cp`、`exif_.cp`、`thumbhash_.cp`、`image_probe_.cp` 为与 Bun 权威实现功能重叠的对照参考副本（文件首行带 `// Reference Only:` 声明），不在 `lib/image/index.cp` 冲突导出。
+
+---
+
+## 七、 可停靠图像内存管理与 LZ4/磁盘溢出池 (`lib/image/parkable.cp`)
+
+`lib/image/parkable.cp` 提供面向浏览器与长驻 Agent 的高密度图像内存治理引擎，支持图像载荷在 **常驻内存 (`Unparked`) → LZ4 内存压缩 (`Parked`) → 磁盘溢出池 (`OnDisk`)** 三级存储间透明流转，配合引用计数读锁与 LRU 内存预算淘汰机制大幅降低驻留内存占用。
+
+### 1. 常量与枚举
+
+- **默认策略与编解码常量**：`DEFAULT_MIN_SIZE_TO_PARK` (`1024`)、`DEFAULT_PARKING_DELAY_MS` (`30000`)、`DEFAULT_READER_RELEASE_DELAY_MS` (`2000`)、`LZ4_MIN_MATCH` (`4`)、`LZ4_LAST_LITERALS` (`5`)、`LZ4_MFLIMIT` (`12`)、`LZ4_MAX_OFFSET` (`65535`)、`CODEC_RAW` (`0`)、`CODEC_LZ4` (`1`)。
+- **核心枚举**：
+  - `ParkableImageError`：`OutOfMemory` / `ImageNotFound` / `ImageLocked` / `CorruptedData` / `DecompressionFailed` / `DiskUnavailable` / `DiskCapacityExceeded` / `DiskIoError` / `InvalidRange` / `UnlockUnderflow`；
+  - `ParkableImageState`：`Unparked` | `Parked` | `OnDisk`；
+  - `ParkableImageStorageState`：`Resident` | `Parking` | `ResidentWithDiskBackup` | `Parked` | `OnDisk`；
+  - `ParkOutcome`：`Parked` | `AlreadyParked` | `BelowMinimum` | `Delayed` | `InUse` | `Unavailable`；
+  - `ParkMode`：`Lz4Memory` | `DiskPool` | `Auto`；
+  - `DiskBackendKind`：`Memory` | `Filesystem`。
+
+### 2. 核心结构体与公开 API
+
+| 组件 | 公开方法与关键字段 | 说明 |
+| :--- | :--- | :--- |
+| **纯 CP 无损 LZ4 块编解码** | `lz4CompressBlock(alloc, src): []u8 ! ParkableImageError`<br>`lz4DecompressBlock(alloc, src, expectedLen): []u8 ! ParkableImageError` | 零 C 依赖纯 CP LZ4 块级无损压缩与解压 |
+| **`ParkableDiskPool`** | `initMemory(alloc, capacityBytes)`、`initFilesystem(alloc, baseDir, capacityBytes)`、`deinit()`、`mayWrite()`、`canFit(byteLen)`、`used()`、`capacity()`、`disable()`、`enable()`、`write(data): u64 ! ...`、`read(extentId): []u8 ! ...`、`release(extentId): bool`、`extentSize(extentId): usize` | 容量受控的内存模拟/文件系统磁盘溢出区段池 |
+| **`ParkableImagePolicy`** | `minSizeToPark`、`parkingDelayMs`、`readerReleaseDelayMs`、`memoryBudgetBytes`、`defaultParkMode`、`autoSpillToDisk`；工厂 `default()`、`immediate()` | 控制最小停靠阈值、延迟窗口、LRU 内存预算与自动溢出磁盘策略 |
+| **诊断与遥测结构体** | `ParkableImageDiagnostics`、`ParkableImageManagerDiagnostics`、`ParkableImageSweepReport`、`ParkableImageStats`（含 `totalImages` / `unparkedCount` / `parkedCount` / `onDiskCount` / `lockedCount` / `totalRawBytes` / `unparkedBytes` / `parkedCompressedBytes` / `onDiskBytes` / `savedBytes` / `compressionRatio` 等） | 细粒度内存节省、压缩比、停靠/重载次数与清扫报告 |
+| **`ParkableImage`** | `init(...)`、`deinit()`、`len()`、`isEmpty()`、`isLocked()`、`isUnparked()`、`isParked()`、`isOnDisk()`、`hasDiskBackup()`、`data()`、`compressedSize()`、`retainedMemoryBytes()`、`retainedDiskBytes()`、`storageState()`、`diagnostics()`、`lock()`、`unlock(nowMs, readerReleaseDelayMs)`、`parkLz4(...)`、`unparkLz4()`、`parkToDisk(...)`、`unparkFromDisk(pool)` | 单张图像的生命周期状态机、引用计数锁与三层存储切换 |
+| **`ParkableImageSnapshot`** | `len()`、`bytes(): []const u8`、`readRange(offset, maxLen): []const u8`、`release(manager)` | 持有引用计数读锁的安全像素视图快照，释放前阻止图像被停靠或淘汰 |
+| **`ParkableImageManager`** | `init(alloc, policy)`、`initWithDiskPool(alloc, policy, pool)`、`deinit()`；时钟 `setTimeMs`/`advanceTimeMs`/`nowMs`；管理 `addImage(bytes, w, h)`、`fromFrozenBytes(bytes)`、`removeImage(id)`、`imageCount()`、`residentRegistryCount()`、`parkedRegistryCount()`、`imageState(id)`、`imageLockCount(id)`、`imageDiagnostics(id)`；访问 `lock(id)`、`unlock(id)`、`snapshot(id)`、`readRange(id, offset, maxLen, outAlloc)`；停靠与 LRU 淘汰 `parkImage(id)`、`forceParkImage(id)`、`parkImageToDisk(id, ignoreDeadline)`、`unparkImage(id)`、`evictToBudget(excludeId)`、`nextParkingDeadlineMs()`、`parkImages()`、`forceParkImages()`；遥测 `stats()`、`diagnostics()` | 多图统一管理器，支持定时清扫、引用计数锁保护与 LRU 内存预算自动淘汰 |
+
+### 3. CP 使用示例
+
+```cp
+const std = @import("std");
+import {
+    ParkableImageManager,
+    ParkableImagePolicy,
+    ParkableDiskPool,
+    ParkMode,
+} from "cap:image";
+
+pub fn demoParkableImage(raw_rgba: []const u8)! {
+    const alloc = std.heap.page_allocator;
+    let policy = ParkableImagePolicy.immediate();
+    policy.memoryBudgetBytes = 64 * 1024;
+    policy.defaultParkMode = ParkMode.Auto;
+    policy.autoSpillToDisk = true;
+
+    const pool = ParkableDiskPool.initMemory(alloc, 1024 * 1024);
+    let mgr = ParkableImageManager.initWithDiskPool(alloc, policy, pool);
+    defer mgr.deinit();
+
+    const id = mgr.addImage(raw_rgba, 256, 256)?;
+
+    // 1. 持有 Snapshot 读锁访问数据（期间不会被停靠淘汰）
+    let snap = mgr.snapshot(id)?;
+    const head = snap.readRange(0, 16);
+    _ = head;
+    snap.release(&mgr);
+
+    // 2. 强制触发 LZ4 / 磁盘池停靠与预算淘汰，并读取遥测统计
+    const report = mgr.forceParkImages()?;
+    const st = mgr.stats();
+    _ = report;
+    _ = st.savedBytes;
+    _ = st.compressionRatio;
+}
+```
 
 ---
 

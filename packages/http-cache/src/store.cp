@@ -90,8 +90,8 @@ pub struct HttpCacheStore {
             max_bytes: max_bytes,
             is_shared_cache: true,
             allow_heuristic_freshness: true,
-            entries_list: .{},
-            active_writers: .{},
+            entries_list: .empty,
+            active_writers: .empty,
             unreadable_count: 0,
         };
     }
@@ -117,8 +117,8 @@ pub struct HttpCacheStore {
             max_bytes: max_bytes,
             is_shared_cache: true,
             allow_heuristic_freshness: true,
-            entries_list: .{},
-            active_writers: .{},
+            entries_list: .empty,
+            active_writers: .empty,
             unreadable_count: 0,
         };
         errdefer store.deinit();
@@ -805,7 +805,7 @@ pub struct HttpCacheStore {
 
     /// Returns lightweight info snapshots for all readable entries.
     pub fn entries(alloc: std.mem.Allocator): ([]HttpCacheEntryInfo) ! CacheError {
-        let out: std.ArrayListUnmanaged(HttpCacheEntryInfo) = .{};
+        let out: std.ArrayListUnmanaged(HttpCacheEntryInfo) = .empty;
         errdefer {
             let k: usize = 0;
             while (k < out.items.len) {
@@ -1080,7 +1080,7 @@ pub struct HttpCacheStore {
 
     fn saveIndexToDisk(): void ! CacheError {
         if (_.root == null) return;
-        let buf: std.ArrayListUnmanaged(u8) = .{};
+        let buf: std.ArrayListUnmanaged(u8) = .empty;
         defer buf.deinit(_.alloc);
 
         let i: usize = 0;

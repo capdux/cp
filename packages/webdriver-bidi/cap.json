@@ -1,5 +1,5 @@
 {
-  "name": "@cap/webdriver-bidi",
+  "name": "webdriver-bidi",
   "ver": "0.1.0",
   "description": "Pure CP W3C WebDriver BiDi protocol layer: message frames, strict JSON codec, 7 core domains, RemoteValue/LocalValue, subscription routing, and session state machine.",
   "license": "MIT",

@@ -5,6 +5,7 @@
 //   - Atomic persistence via .catalog.tmp + sync + rename -> catalog.meta
 
 import std from "std";
+import { exists, readFileSync, rename, remove } from "cap:fs";
 import { OpfsError, EntryKind, DirectoryEntry } from "./types.cp";
 import { validateName, OpfsPath } from "./path.cp";
 
@@ -71,7 +72,19 @@ pub struct MoveOutcome {
 }
 
 pub fn nowMs(): i64 {
-    return std.time.milliTimestamp();
+    if (@import("builtin").os.tag == .linux) {
+        let ts: std.os.linux.timespec = undefined;
+        const rc = std.os.linux.clock_gettime(.REALTIME, &ts);
+        if (rc == 0) {
+            return @as(i64, @intCast(ts.sec)) * 1000 + @divTrunc(@as(i64, @intCast(ts.nsec)), 1_000_000);
+        }
+        return 0;
+    }
+    let ts: std.c.timespec = undefined;
+    if (std.c.clock_gettime(.REALTIME, &ts) == 0) {
+        return @as(i64, @intCast(ts.sec)) * 1000 + @divTrunc(@as(i64, @intCast(ts.nsec)), 1_000_000);
+    }
+    return 0;
 }
 
 fn fnv1a64(data: []const u8): u64 {
@@ -770,26 +783,55 @@ pub struct Catalog {
         const final_path = joinPath(_.alloc, origin_root, CATALOG_FILE_NAME)?;
         defer _.alloc.free(final_path);
 
-        let file = std.fs.createFileAbsolute(tmp_path, .{ .truncate = true }) catch return OpfsError.IoError;
-        let write_ok = true;
-        file.writeAll(bytes) catch {
-            write_ok = false;
+        if (tmp_path.len == 0 || tmp_path.len >= 4096) return OpfsError.IoError;
+        let tmp_buf: [4096]u8 = undefined;
+        @memcpy(tmp_buf[0..tmp_path.len], tmp_path);
+        tmp_buf[tmp_path.len] = 0;
+        const tmp_z: [*:0]const u8 = tmp_buf[0..tmp_path.len :0].ptr;
+
+        let z_flags = std.c.O{
+            .CREAT = true,
+            .TRUNC = true,
+            .CLOEXEC = true,
         };
-        if (write_ok) {
-            file.sync() catch {
-                write_ok = false;
-            };
-        }
-        file.close();
-        if (!write_ok) {
-            std.fs.deleteFileAbsolute(tmp_path) catch {};
+        z_flags.ACCMODE = .WRONLY;
+
+        let fd: i32 = -1;
+        while (true) {
+            fd = std.c.open(tmp_z, z_flags, @as(std.c.mode_t, 0o644));
+            if (fd >= 0) break;
+            if (std.c._errno().* == @intFromEnum(std.c.E.INTR)) continue;
             return OpfsError.IoError;
         }
 
-        std.fs.renameAbsolute(tmp_path, final_path) catch {
-            std.fs.deleteFileAbsolute(tmp_path) catch {};
+        let write_ok = true;
+        let written: usize = 0;
+        while (written < bytes.len) {
+            const rc = std.c.write(fd, bytes[written..bytes.len].ptr, bytes.len - written);
+            if (rc > 0) {
+                written += @as(usize, @intCast(rc));
+                continue;
+            }
+            if (rc < 0 && std.c._errno().* == @intFromEnum(std.c.E.INTR)) continue;
+            write_ok = false;
+            break;
+        }
+        if (write_ok) {
+            while (true) {
+                const rc = std.c.fsync(fd);
+                if (rc == 0) break;
+                if (std.c._errno().* == @intFromEnum(std.c.E.INTR)) continue;
+                write_ok = false;
+                break;
+            }
+        }
+        * = std.c.close(fd);
+        if (!write_ok) {
+            if (exists(tmp_path)) remove(tmp_path);
             return OpfsError.IoError;
-        };
+        }
+
+        rename(tmp_path, final_path);
     }
 
     /// Load `catalog.meta` from `origin_root`, returning null if it does not exist yet.
@@ -798,16 +840,9 @@ pub struct Catalog {
         const final_path = joinPath(alloc, origin_root, CATALOG_FILE_NAME)?;
         defer alloc.free(final_path);
 
-        let file = std.fs.openFileAbsolute(final_path, .{}) catch |e| {
-            if (e == error.FileNotFound) return null;
-            return OpfsError.IoError;
-        };
-        defer file.close();
-
-        const st = file.stat() catch return OpfsError.IoError;
-        const max_bytes: usize = @intCast(st.size + 1024);
-        const bytes = file.readToEndAlloc(alloc, max_bytes) catch return OpfsError.OutOfMemory;
-        defer alloc.free(bytes);
+        if (!exists(final_path)) return null;
+        const bytes = readFileSync(final_path);
+        defer std.heap.page_allocator.free(bytes);
 
         const cat = Catalog.deserialize(alloc, bytes)?;
         return cat;

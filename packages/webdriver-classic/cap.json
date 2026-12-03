@@ -1,5 +1,5 @@
 {
-  "name": "@cap/webdriver-classic",
+  "name": "webdriver-classic",
   "ver": "0.1.0",
   "description": "W3C WebDriver Classic protocol engine (REST router, Capabilities negotiation, Actions multi-source tick state machine, Session registry & Error codec) for CP.",
   "license": "MIT",

@@ -1,5 +1,5 @@
 {
-  "name": "@cap/http-cache",
+  "name": "http-cache",
   "ver": "0.1.0",
   "description": "RFC 9111 HTTP caching engine for CP with disk sharded persistence, in-memory store, Vary negotiation, Range/206 synthesis, Cache-Control directives, 304 revalidation, and LRU eviction.",
   "license": "MIT",

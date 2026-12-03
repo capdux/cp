@@ -58,7 +58,7 @@ pub fn parseByteRangeHeader(
     const rest = trimAscii(s[6..s.len]);
     if (rest.len == 0) return null;
 
-    let specs: std.ArrayListUnmanaged(ByteRangeSpec) = .{};
+    let specs: std.ArrayListUnmanaged(ByteRangeSpec) = .empty;
     errdefer specs.deinit(alloc);
 
     let start: usize = 0;
@@ -245,7 +245,7 @@ pub fn synthesizeRangeResponse(
     const total_len: u64 = @intCast(cached_body.len);
 
     // Resolve all satisfiable ranges
-    let resolved: std.ArrayListUnmanaged(ResolvedByteRange) = .{};
+    let resolved: std.ArrayListUnmanaged(ResolvedByteRange) = .empty;
     defer resolved.deinit(alloc);
 
     let i: usize = 0;
@@ -309,7 +309,7 @@ pub fn synthesizeRangeResponse(
         h_idx += 1;
     }
 
-    let body_buf: std.ArrayListUnmanaged(u8) = .{};
+    let body_buf: std.ArrayListUnmanaged(u8) = .empty;
     errdefer body_buf.deinit(alloc);
 
     let r_idx: usize = 0;
@@ -357,7 +357,7 @@ fn cloneHeadersReplacing(
     content_length: usize,
     override_content_type: string?,
 ): ([]HeaderPair) ! CacheError {
-    let out: std.ArrayListUnmanaged(HeaderPair) = .{};
+    let out: std.ArrayListUnmanaged(HeaderPair) = .empty;
     errdefer freeRangeHeaders(alloc, out.items);
 
     let i: usize = 0;

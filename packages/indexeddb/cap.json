@@ -1,6 +1,16 @@
 {
   "name": "indexeddb",
   "ver": "0.1.0",
+  "description": "Pure-CP W3C IndexedDB 3.0 storage engine backed by cap:sqlite with versionchange upgrades, order-preserving key encoding, compound/multiEntry indexes, and 4-direction cursors.",
   "main": "src/index.cp",
-  "license": "MIT"
+  "license": "MIT",
+  "keywords": [
+    "indexeddb",
+    "idb",
+    "sqlite",
+    "storage",
+    "database",
+    "w3c",
+    "cursor"
+  ]
 }

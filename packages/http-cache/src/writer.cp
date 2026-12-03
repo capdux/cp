@@ -65,7 +65,7 @@ pub struct HttpCacheBodyWriter {
             body_bytes_written: 0,
             finished: false,
             aborted: false,
-            buffer: .{},
+            buffer: .empty,
         };
     }
 

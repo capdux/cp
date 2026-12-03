@@ -8949,3 +8949,28 @@
 - **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-03 17:10:44` | 状态：`resolved` | 结单：`2026-12-03T17:13:14`
 - **报错/需求摘要**：运行期调用 cap:pack 的 compress2 (libcap_stdlib_z.so) 时打印 'Zlib-ng functable failed initialization!' 并返回 EncodeFailed（原因：zlib-ng libcap_stdlib_z.so 编译缺失 init_functable/arch 初始化符号或宏定义）
 - **结单与处理汇报**：已修复 lib/cap.json 全部 3 处 "z" (vendor/zlib) 配置: 根因是 zlib-ng functable.c 在未定义 WITH_ALL_FALLBACKS 且无 X86_SSE2 时 init_functable() 未填充任何函数指针导致运行期报 "Zlib-ng functable failed initialization!"。现已补齐 7 个跨平台 generic C 回退源文件 (arch/generic/{adler32_c,adler32_fold_c,chunkset_c,compare256_c,crc32_braid_c,crc32_fold_c,slide_hash_c}.c) 与 -DWITH_ALL_FALLBACKS 编译宏。验证: 动态构建 libcap_stdlib_z.so 并通过 cap:pack compress2 + uncompress 运行期往返校验 (orig=91 comp=57 restored=91, rc=0)。
+
+### 2026-12-03（下游工单全量补录：`task-capsurf-20261203-lib-gfx-textshaper-modular`）[ticket:task-capsurf-20261203-lib-gfx-textshaper-modular]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-03 17:45:00` | 状态：`resolved` | 结单：`2026-12-03T17:59:00`
+- **报错/需求摘要**：在外部工程 modular cap run 调用 cap:gfx 的 TextShaper.measureText/drawText 时，lib/gfx/raster2d.cp 报 2 处 Zig 降级错误：1) head.units_per_em (u16) as f32 降级为 @floatCast 而非 @floatFromInt；2) fallbackGlyph8x8 返回数组字面量元素推导为 i32 而非 u8
+- **结单与处理汇报**：已修复 lib/gfx/raster2d.cp: 1) units_per_em/advance_width/k_units/hhea 全部显式提取 u16/i16 局部变量再转 f64 触发 @floatFromInt；2) fallbackGlyph8x8 通过 g8() 返回显式 [8]u8，verticalMetrics 返回显式 [3]f64。验证: 外部 modular cap run 调用 TextShaper.measureText + drawText 与 testGfxRasterDeep.cp 100% PASS。
+
+### 2026-12-03（下游工单全量补录：`task-capsurf-20261203-pkg-structured-clone-ext-modular`）[ticket:task-capsurf-20261203-pkg-structured-clone-ext-modular]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-03 17:45:31` | 状态：`resolved` | 结单：`2026-12-03T17:59:00`
+- **报错/需求摘要**：外部工程 cap run 导入 structured-clone 报 Zig 0.17 编译错：packages/structured-clone/src/codec.cp:179-186 EncoderState.captureTransfer 将 []const u8 传给 TransferredArrayBuffer.bytes: []u8 (cast discards const qualifier)
+- **结单与处理汇报**：已修复 packages/structured-clone/src/codec.cp: captureTransfer 将 dup 显式声明为 let dup: []u8 = [] 再按需 dupe，消除 []const u8 到 []u8 的 const 丢弃错误。验证: 外部 cap run 调用 structuredSerialize(含 transfer) 与 testPkgStructuredCloneOpfsDeep.cp 100% PASS。
+
+### 2026-12-03（下游工单全量补录：`task-capsurf-20261203-pkg-opfs-zig017-fs`）[ticket:task-capsurf-20261203-pkg-opfs-zig017-fs]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-03 17:45:31` | 状态：`resolved` | 结单：`2026-12-03T17:59:00`
+- **报错/需求摘要**：外部工程 cap run 导入 opfs 报 Zig 0.17 API 缺失：packages/opfs/src/{catalog,staging,store,sync_backing}.cp 使用了 Zig 0.17 已移除的 std.time.milliTimestamp() 与 std.fs.{File,cwd,openFileAbsolute,createFileAbsolute,deleteFileAbsolute,renameAbsolute,openDirAbsolute,deleteTreeAbsolute}，请改用 POSIX std.c 或 cap:fs/cap:time
+- **结单与处理汇报**：已将 packages/opfs/src/{catalog,staging,store,sync_backing}.cp 全部 Zig 0.17 废弃 std.fs.* 与 std.time.milliTimestamp() 迁移为 cap:fs + POSIX std.c (open/read/write/lseek/ftruncate/fsync/opendir/clock_gettime)，0 处残留。验证: 外部 cap run temp/smoke_ext_opfs.cp (SMOKE_EXT_OPFS_PASS) + 双套 OPFS 测试 100% PASS。
+
+### 2026-12-03（下游工单全量补录：`task-capsurf-20261203-pkg-indexeddb-ext-modular`）[ticket:task-capsurf-20261203-pkg-indexeddb-ext-modular]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-03 17:45:31` | 状态：`resolved` | 结单：`2026-12-03T17:59:00`
+- **报错/需求摘要**：外部工程 cap run 导入 indexeddb 报 Zig 0.17 编译错：packages/indexeddb/src/key.cp:216 IDBKey.encodeOrdered 只读方法内传 _ (*const IDBKey) 给 encodeKeyInto(..., key: IDBKey) 报 expected type 'IDBKey', found '*const IDBKey'
+- **结单与处理汇报**：已修复 packages/indexeddb/src/key.cp:216 IDBKey.encodeOrdered 传 _.* (值解引用) 给 encodeKeyInto。验证: 外部 cap run 调用 IDBKey.encodeOrdered 与 testPkgIndexedDbDeep.cp 100% PASS。
+
+### 2026-12-03（下游工单全量补录：`task-capsurf-20261203-pkg-web-streams-zig017-empty`）[ticket:task-capsurf-20261203-pkg-web-streams-zig017-empty]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-03 17:45:31` | 状态：`resolved` | 结单：`2026-12-03T17:59:00`
+- **报错/需求摘要**：外部工程 cap run 导入 web-streams 报 Zig 0.17 编译错：packages/web-streams/src/{queue.cp:28,writable.cp:77,readable.cp:570} 将 std.ArrayListUnmanaged(...) 初始化为 .{} 而非 .empty 报 missing struct field: items/capacity/pointer_stability
+- **结单与处理汇报**：已批量修复 packages/web-streams/src/{queue,readable,writable}.cp (及 http-cache 共 34 处) std.ArrayListUnmanaged 初始化由 .{} 改为 Zig 0.17 .empty。验证: 外部 cap run + testPkgWebStreamsWpt.cp 100% PASS。

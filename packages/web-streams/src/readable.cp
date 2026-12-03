@@ -567,7 +567,7 @@ pub struct ReadableStream {
     pull_count: usize = 0,
     strategy: QueuingStrategy = QueuingStrategy{},
     queue: ChunkQueue = undefined,
-    pull_into_descriptors: std.ArrayListUnmanaged(PullIntoDescriptor) = .{},
+    pull_into_descriptors: std.ArrayListUnmanaged(PullIntoDescriptor) = .empty,
     stored_error: ([]u8)? = null,
     source: UnderlyingSource = UnderlyingSource{},
 
@@ -586,7 +586,7 @@ pub struct ReadableStream {
             pull_count: 0,
             strategy: strategy,
             queue: ChunkQueue.init(allocator),
-            pull_into_descriptors: .{},
+            pull_into_descriptors: .empty,
             stored_error: null,
             source: UnderlyingSource{},
         };
@@ -615,7 +615,7 @@ pub struct ReadableStream {
             pull_count: 0,
             strategy: strategy,
             queue: ChunkQueue.init(allocator),
-            pull_into_descriptors: .{},
+            pull_into_descriptors: .empty,
             stored_error: null,
             source: source,
         };

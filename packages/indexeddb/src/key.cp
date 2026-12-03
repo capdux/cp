@@ -213,7 +213,7 @@ pub struct IDBKey {
         _.validate()?;
         let buf: std.ArrayListUnmanaged(u8) = .empty;
         errdefer buf.deinit(alloc);
-        encodeKeyInto(alloc, &buf, _)?;
+        encodeKeyInto(alloc, &buf, _.*)?;
         return buf.toOwnedSlice(alloc) catch return IDBError.OutOfMemory;
     }
 

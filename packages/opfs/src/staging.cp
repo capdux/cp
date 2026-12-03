@@ -5,8 +5,12 @@
 //   - Removes orphan backing blobs, repairs missing entries, syncs file sizes, and recalculates quota
 
 import std from "std";
+import { exists, isDirectory, remove, rmdir, rename } from "cap:fs";
 import { OpfsError, EntryKind, RecoveryReport } from "./types.cp";
 import { Catalog, ROOT_ENTRY_ID, formatBackingPath, parseBackingFileName } from "./catalog.cp";
+
+const SEEK_SET: i32 = 0;
+const SEEK_END: i32 = 2;
 
 fn joinPath2(alloc: std.mem.Allocator, a: []const u8, b: []const u8): []u8! {
     let out = alloc.alloc(u8, a.len + 1 + b.len) catch return OpfsError.OutOfMemory;
@@ -14,6 +18,85 @@ fn joinPath2(alloc: std.mem.Allocator, a: []const u8, b: []const u8): []u8! {
     out[a.len] = '/';
     std.mem.copyForwards(u8, out[a.len + 1 ..], b);
     return out;
+}
+
+fn copyPathZ(path: []const u8, buf: []u8): ([*:0]const u8)! {
+    if (path.len == 0 || path.len >= buf.len) {
+        return OpfsError.IoError;
+    }
+    @memcpy(buf[0..path.len], path);
+    buf[path.len] = 0;
+    return buf[0..path.len :0].ptr;
+}
+
+fn writeAllFd(fd: i32, data: []const u8): void! {
+    let written: usize = 0;
+    while (written < data.len) {
+        const rc = std.c.write(fd, data[written..data.len].ptr, data.len - written);
+        if (rc > 0) {
+            written += @as(usize, @intCast(rc));
+            continue;
+        }
+        if (rc < 0 && std.c._errno().* == @intFromEnum(std.c.E.INTR)) continue;
+        return OpfsError.IoError;
+    }
+}
+
+fn fileSizeU64(path: []const u8): (u64?)! {
+    let path_buf: [4096]u8 = undefined;
+    const path_z = copyPathZ(path, &path_buf)?;
+
+    let z_flags = std.c.O{
+        .CLOEXEC = true,
+    };
+    z_flags.ACCMODE = .RDONLY;
+
+    let fd: i32 = -1;
+    while (true) {
+        fd = std.c.open(path_z, z_flags, @as(std.c.mode_t, 0));
+        if (fd >= 0) break;
+        const err_code = std.c._errno().*;
+        if (err_code == @intFromEnum(std.c.E.INTR)) continue;
+        if (err_code == @intFromEnum(std.c.E.NOENT)) return null;
+        return OpfsError.IoError;
+    }
+    defer * = std.c.close(fd);
+
+    const end_pos = std.c.lseek(fd, 0, SEEK_END);
+    if (end_pos < 0) return OpfsError.IoError;
+    return @intCast(end_pos);
+}
+
+fn removeTree(alloc: std.mem.Allocator, dir_path: []const u8): void! {
+    let dir_buf: [4096]u8 = undefined;
+    const dir_z = copyPathZ(dir_path, &dir_buf)?;
+    const dir = std.c.opendir(dir_z);
+    if (dir != null) {
+        defer * = std.c.closedir(dir.?);
+        while (entry := std.c.readdir(dir.?)) {
+            let name_len: usize = 0;
+            while (name_len < 256 && entry.name[name_len] != 0) {
+                name_len += 1;
+            }
+            if (name_len == 0) continue;
+            const name = entry.name[0..name_len];
+            if (std.mem.eql(u8, name, ".") || std.mem.eql(u8, name, "..")) continue;
+
+            const child_path = joinPath2(alloc, dir_path, name)?;
+            defer alloc.free(child_path);
+
+            let is_dir = entry.type == 4;
+            if (entry.type == 0) {
+                is_dir = isDirectory(child_path);
+            }
+            if (is_dir) {
+                removeTree(alloc, child_path)?;
+            } else {
+                if (exists(child_path)) remove(child_path);
+            }
+        }
+    }
+    if (exists(dir_path)) rmdir(dir_path);
 }
 
 fn formatUuidTmpName(alloc: std.mem.Allocator, seq: u64, salt: u64): []u8! {
@@ -49,19 +132,37 @@ fn formatUuidTmpName(alloc: std.mem.Allocator, seq: u64, salt: u64): []u8! {
     return out;
 }
 
-fn copyFileInto(src_path: []const u8, dst_file: *std.fs.File): u64! {
-    let src = std.fs.openFileAbsolute(src_path, .{}) catch |e| {
-        if (e == error.FileNotFound) return 0;
-        return OpfsError.IoError;
+fn copyFileInto(src_path: []const u8, dst_fd: i32): u64! {
+    let path_buf: [4096]u8 = undefined;
+    const src_z = copyPathZ(src_path, &path_buf)?;
+
+    let z_flags = std.c.O{
+        .CLOEXEC = true,
     };
-    defer src.close();
+    z_flags.ACCMODE = .RDONLY;
+
+    let src_fd: i32 = -1;
+    while (true) {
+        src_fd = std.c.open(src_z, z_flags, @as(std.c.mode_t, 0));
+        if (src_fd >= 0) break;
+        const err_code = std.c._errno().*;
+        if (err_code == @intFromEnum(std.c.E.INTR)) continue;
+        if (err_code == @intFromEnum(std.c.E.NOENT)) return 0;
+        return OpfsError.IoError;
+    }
+    defer * = std.c.close(src_fd);
 
     let buf: [8192]u8 = undefined;
     let total: u64 = 0;
     while (true) {
-        const n = src.read(buf[0..]) catch return OpfsError.IoError;
-        if (n == 0) break;
-        dst_file.writeAll(buf[0..n]) catch return OpfsError.IoError;
+        const rc = std.c.read(src_fd, &buf, buf.len);
+        if (rc == 0) break;
+        if (rc < 0) {
+            if (std.c._errno().* == @intFromEnum(std.c.E.INTR)) continue;
+            return OpfsError.IoError;
+        }
+        const n: usize = @intCast(rc);
+        writeAllFd(dst_fd, buf[0..n])?;
         total += @as(u64, @intCast(n));
     }
     return total;
@@ -70,7 +171,7 @@ fn copyFileInto(src_path: []const u8, dst_file: *std.fs.File): u64! {
 /// Tracked writable staging file stored under `<origin_root>/.staging/<uuid>.tmp`.
 pub struct StagingFile {
     pub path: []u8,
-    pub file: std.fs.File,
+    pub fd: i32 = -1,
     pub size: u64 = 0,
     pub active: bool = true,
 
@@ -86,21 +187,38 @@ pub struct StagingFile {
         const path = joinPath2(alloc, staging_root, fname)?;
         errdefer alloc.free(path);
 
-        let file = std.fs.createFileAbsolute(path, .{ .read = true, .truncate = true }) catch return OpfsError.IoError;
+        let path_buf: [4096]u8 = undefined;
+        const path_z = copyPathZ(path, &path_buf)?;
+
+        let z_flags = std.c.O{
+            .CREAT = true,
+            .TRUNC = true,
+            .CLOEXEC = true,
+        };
+        z_flags.ACCMODE = .RDWR;
+
+        let fd: i32 = -1;
+        while (true) {
+            fd = std.c.open(path_z, z_flags, @as(std.c.mode_t, 0o644));
+            if (fd >= 0) break;
+            if (std.c._errno().* == @intFromEnum(std.c.E.INTR)) continue;
+            return OpfsError.IoError;
+        }
         errdefer {
-            file.close();
-            std.fs.deleteFileAbsolute(path) catch {};
+            * = std.c.close(fd);
+            if (exists(path)) remove(path);
         }
 
         let initial_size: u64 = 0;
         if (src := source_backing_path) {
-            initial_size = copyFileInto(src, &file)?;
-            file.seekTo(0) catch return OpfsError.IoError;
+            initial_size = copyFileInto(src, fd)?;
+            const seek_rc = std.c.lseek(fd, 0, SEEK_SET);
+            if (seek_rc < 0) return OpfsError.IoError;
         }
 
         return StagingFile {
             path: path,
-            file: file,
+            fd: fd,
             size: initial_size,
             active: true,
         };
@@ -108,9 +226,10 @@ pub struct StagingFile {
 
     pub fn writeAt(*_, offset: u64, data: []const u8): u64! {
         if (!_.active) return OpfsError.InvalidStateError;
-        _.file.seekTo(offset) catch return OpfsError.IoError;
+        const seek_rc = std.c.lseek(_.fd, @intCast(offset), SEEK_SET);
+        if (seek_rc < 0) return OpfsError.IoError;
         if (data.len > 0) {
-            _.file.writeAll(data) catch return OpfsError.IoError;
+            writeAllFd(_.fd, data)?;
         }
         const end_pos = offset + @as(u64, @intCast(data.len));
         if (end_pos > _.size) _.size = end_pos;
@@ -119,7 +238,12 @@ pub struct StagingFile {
 
     pub fn truncate(*_, new_size: u64): void! {
         if (!_.active) return OpfsError.InvalidStateError;
-        _.file.setEndPos(new_size) catch return OpfsError.IoError;
+        while (true) {
+            const rc = std.c.ftruncate(_.fd, @intCast(new_size));
+            if (rc == 0) break;
+            if (std.c._errno().* == @intFromEnum(std.c.E.INTR)) continue;
+            return OpfsError.IoError;
+        }
         _.size = new_size;
     }
 
@@ -129,25 +253,33 @@ pub struct StagingFile {
         _.active = false;
         defer alloc.free(_.path);
 
-        _.file.sync() catch {
-            _.file.close();
-            std.fs.deleteFileAbsolute(_.path) catch {};
+        let sync_ok = true;
+        while (true) {
+            const rc = std.c.fsync(_.fd);
+            if (rc == 0) break;
+            if (std.c._errno().* == @intFromEnum(std.c.E.INTR)) continue;
+            sync_ok = false;
+            break;
+        }
+        * = std.c.close(_.fd);
+        _.fd = -1;
+        if (!sync_ok) {
+            if (exists(_.path)) remove(_.path);
             return OpfsError.IoError;
-        };
-        _.file.close();
+        }
 
-        std.fs.renameAbsolute(_.path, dest_backing_path) catch {
-            std.fs.deleteFileAbsolute(_.path) catch {};
-            return OpfsError.IoError;
-        };
+        rename(_.path, dest_backing_path);
     }
 
     /// Close and delete staging file without touching any committed backing file.
     pub fn discard(*_, alloc: std.mem.Allocator) {
         if (!_.active) return;
         _.active = false;
-        _.file.close();
-        std.fs.deleteFileAbsolute(_.path) catch {};
+        if (_.fd >= 0) {
+            * = std.c.close(_.fd);
+            _.fd = -1;
+        }
+        if (exists(_.path)) remove(_.path);
         alloc.free(_.path);
     }
 }
@@ -169,21 +301,31 @@ pub fn recoverOrigin(
 
     // 1. Clean all orphan files/subdirectories inside `.staging/`.
     {
-        let maybe_dir = std.fs.openDirAbsolute(staging_root, .{ .iterate = true }) catch null;
-        if (dir_val := maybe_dir) {
-            let dir = dir_val;
-            defer dir.close();
-            let it = dir.iterate();
-            while (true) {
-                const maybe_entry = it.next() catch return OpfsError.IoError;
-                if (maybe_entry == null) break;
-                const entry = maybe_entry.?;
-                const child_path = joinPath2(alloc, staging_root, entry.name)?;
+        let dir_buf: [4096]u8 = undefined;
+        const dir_z = copyPathZ(staging_root, &dir_buf)?;
+        const maybe_dir = std.c.opendir(dir_z);
+        if (maybe_dir != null) {
+            defer * = std.c.closedir(maybe_dir.?);
+            while (entry := std.c.readdir(maybe_dir.?)) {
+                let name_len: usize = 0;
+                while (name_len < 256 && entry.name[name_len] != 0) {
+                    name_len += 1;
+                }
+                if (name_len == 0) continue;
+                const name = entry.name[0..name_len];
+                if (std.mem.eql(u8, name, ".") || std.mem.eql(u8, name, "..")) continue;
+
+                const child_path = joinPath2(alloc, staging_root, name)?;
                 defer alloc.free(child_path);
-                if (entry.kind == .directory) {
-                    std.fs.deleteTreeAbsolute(child_path) catch return OpfsError.IoError;
+
+                let is_dir = entry.type == 4;
+                if (entry.type == 0) {
+                    is_dir = isDirectory(child_path);
+                }
+                if (is_dir) {
+                    removeTree(alloc, child_path)?;
                 } else {
-                    std.fs.deleteFileAbsolute(child_path) catch return OpfsError.IoError;
+                    if (exists(child_path)) remove(child_path);
                 }
                 report.cleaned_staging_files += 1;
             }
@@ -192,20 +334,32 @@ pub fn recoverOrigin(
 
     // 2. Clean stray `.tmp` files in `origin_root` (e.g. `.catalog.tmp` left by an interrupted save).
     {
-        let maybe_dir = std.fs.openDirAbsolute(origin_root, .{ .iterate = true }) catch null;
-        if (dir_val := maybe_dir) {
-            let dir = dir_val;
-            defer dir.close();
-            let it = dir.iterate();
-            while (true) {
-                const maybe_entry = it.next() catch return OpfsError.IoError;
-                if (maybe_entry == null) break;
-                const entry = maybe_entry.?;
-                if (entry.kind == .file && std.mem.endsWith(u8, entry.name, ".tmp")) {
-                    const child_path = joinPath2(alloc, origin_root, entry.name)?;
+        let dir_buf: [4096]u8 = undefined;
+        const dir_z = copyPathZ(origin_root, &dir_buf)?;
+        const maybe_dir = std.c.opendir(dir_z);
+        if (maybe_dir != null) {
+            defer * = std.c.closedir(maybe_dir.?);
+            while (entry := std.c.readdir(maybe_dir.?)) {
+                let name_len: usize = 0;
+                while (name_len < 256 && entry.name[name_len] != 0) {
+                    name_len += 1;
+                }
+                if (name_len == 0) continue;
+                const name = entry.name[0..name_len];
+                if (std.mem.eql(u8, name, ".") || std.mem.eql(u8, name, "..")) continue;
+
+                if (std.mem.endsWith(u8, name, ".tmp")) {
+                    const child_path = joinPath2(alloc, origin_root, name)?;
                     defer alloc.free(child_path);
-                    std.fs.deleteFileAbsolute(child_path) catch return OpfsError.IoError;
-                    report.cleaned_staging_files += 1;
+
+                    let is_file = entry.type == 8;
+                    if (entry.type == 0) {
+                        is_file = !isDirectory(child_path);
+                    }
+                    if (is_file) {
+                        if (exists(child_path)) remove(child_path);
+                        report.cleaned_staging_files += 1;
+                    }
                 }
             }
         }
@@ -227,14 +381,12 @@ pub fn recoverOrigin(
             const blob_path = formatBackingPath(alloc, blobs_root, e.backing_id)?;
             defer alloc.free(blob_path);
 
-            const st = std.fs.cwd().statFile(blob_path) catch |e_stat| {
-                if (e_stat == error.FileNotFound) {
-                    missing_ids.append(alloc, e.id) catch return OpfsError.OutOfMemory;
-                    continue;
-                }
-                return OpfsError.IoError;
-            };
-            const disk_size: u64 = @intCast(st.size);
+            const maybe_size = fileSizeU64(blob_path)?;
+            if (maybe_size == null) {
+                missing_ids.append(alloc, e.id) catch return OpfsError.OutOfMemory;
+                continue;
+            }
+            const disk_size = maybe_size.?;
             if (disk_size != e.size) {
                 e.size = disk_size;
                 catalog_dirty = true;
@@ -252,33 +404,42 @@ pub fn recoverOrigin(
 
     // 4. Clean orphan backing blobs (and stray .tmp files) inside `blobs/`.
     {
-        let maybe_dir = std.fs.openDirAbsolute(blobs_root, .{ .iterate = true }) catch null;
-        if (dir_val := maybe_dir) {
-            let dir = dir_val;
-            defer dir.close();
-            let it = dir.iterate();
-            while (true) {
-                const maybe_entry = it.next() catch return OpfsError.IoError;
-                if (maybe_entry == null) break;
-                const entry = maybe_entry.?;
-                const child_path = joinPath2(alloc, blobs_root, entry.name)?;
+        let dir_buf: [4096]u8 = undefined;
+        const dir_z = copyPathZ(blobs_root, &dir_buf)?;
+        const maybe_dir = std.c.opendir(dir_z);
+        if (maybe_dir != null) {
+            defer * = std.c.closedir(maybe_dir.?);
+            while (entry := std.c.readdir(maybe_dir.?)) {
+                let name_len: usize = 0;
+                while (name_len < 256 && entry.name[name_len] != 0) {
+                    name_len += 1;
+                }
+                if (name_len == 0) continue;
+                const name = entry.name[0..name_len];
+                if (std.mem.eql(u8, name, ".") || std.mem.eql(u8, name, "..")) continue;
+
+                const child_path = joinPath2(alloc, blobs_root, name)?;
                 defer alloc.free(child_path);
 
-                if (entry.kind == .directory) {
-                    std.fs.deleteTreeAbsolute(child_path) catch return OpfsError.IoError;
+                let is_dir = entry.type == 4;
+                if (entry.type == 0) {
+                    is_dir = isDirectory(child_path);
+                }
+                if (is_dir) {
+                    removeTree(alloc, child_path)?;
                     report.cleaned_orphan_blobs += 1;
                     continue;
                 }
 
-                if (std.mem.endsWith(u8, entry.name, ".tmp")) {
-                    std.fs.deleteFileAbsolute(child_path) catch return OpfsError.IoError;
+                if (std.mem.endsWith(u8, name, ".tmp")) {
+                    if (exists(child_path)) remove(child_path);
                     report.cleaned_staging_files += 1;
                     continue;
                 }
 
-                const parsed = parseBackingFileName(entry.name);
+                const parsed = parseBackingFileName(name);
                 if (parsed == null || !catalog.hasBackingId(parsed.?)) {
-                    std.fs.deleteFileAbsolute(child_path) catch return OpfsError.IoError;
+                    if (exists(child_path)) remove(child_path);
                     report.cleaned_orphan_blobs += 1;
                 }
             }

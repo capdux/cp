@@ -66,7 +66,7 @@ pub fn planLruEviction(
         a += 1;
     }
 
-    let evict: std.ArrayListUnmanaged(usize) = .{};
+    let evict: std.ArrayListUnmanaged(usize) = .empty;
     errdefer evict.deinit(alloc);
 
     let remaining = total_size;

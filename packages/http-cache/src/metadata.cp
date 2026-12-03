@@ -92,7 +92,7 @@ pub fn serializeMetadata(
     alloc: std.mem.Allocator,
     meta: HttpCacheEntryMetadata,
 ): ([]u8) ! CacheError {
-    let buf: std.ArrayListUnmanaged(u8) = .{};
+    let buf: std.ArrayListUnmanaged(u8) = .empty;
     errdefer buf.deinit(alloc);
 
     const ver_str = std.fmt.allocPrint(alloc, "{d}", .{meta.version}) catch return CacheError.OutOfMemory;
@@ -184,8 +184,8 @@ pub fn deserializeMetadata(
     let last_used: u64 = 0;
     let expires_at: u64? = null;
     let body_file: ([]u8)? = null;
-    let headers: std.ArrayListUnmanaged(HeaderPair) = .{};
-    let vary_headers: std.ArrayListUnmanaged(HttpCacheVaryHeader) = .{};
+    let headers: std.ArrayListUnmanaged(HeaderPair) = .empty;
+    let vary_headers: std.ArrayListUnmanaged(HttpCacheVaryHeader) = .empty;
 
     errdefer {
         if (request_url != null) alloc.free(request_url.?);
@@ -398,7 +398,7 @@ pub fn cloneMetadata(
     const body_f = try dupeStr(alloc, meta.body_file);
     errdefer alloc.free(body_f);
 
-    let hdrs: std.ArrayListUnmanaged(HeaderPair) = .{};
+    let hdrs: std.ArrayListUnmanaged(HeaderPair) = .empty;
     errdefer {
         let i: usize = 0;
         while (i < hdrs.items.len) {
@@ -423,7 +423,7 @@ pub fn cloneMetadata(
         i += 1;
     }
 
-    let vary: std.ArrayListUnmanaged(HttpCacheVaryHeader) = .{};
+    let vary: std.ArrayListUnmanaged(HttpCacheVaryHeader) = .empty;
     errdefer {
         let k: usize = 0;
         while (k < vary.items.len) {

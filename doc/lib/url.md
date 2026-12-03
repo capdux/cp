@@ -232,3 +232,108 @@ pub fn demoUrlAndQuery(): !void {
 - `fastDecodeFormComponent(input, out_buf): usize?`：`application/x-www-form-urlencoded` 语义（`+` 解码为空格）；
 - `fastDecodeUriComponentOpts(input, out_buf, plus_as_space): usize?`
 - `parseQueryPair(segment): QueryPair`、`findQueryParamDecoded(query, target_key, out_buf): usize?`（支持编码后的 Key 与 Value 零堆查找解码）。
+
+---
+
+## 九、 RFC 2397 Data URL 增强解析与容错编解码 (`lib/url/dataUrl.cp`)
+
+`lib/url/dataUrl.cp` 提供零堆分配、16-lane `@Vector(16, u8)` SIMD 加速的 `data:` URL 解析、MIME 参数提取与容错编解码能力，并在 `cap:url` 统一导出。
+
+### 1. 数据结构与公开 API
+
+| 符号 | 签名 | 说明 |
+| :--- | :--- | :--- |
+| `DataUrlParam` | `struct { pub name: []const u8, pub value: []const u8 }` | 单个 `name=value` MIME 参数键值视图（自动剥离首尾空白与可选双引号） |
+| `DataUrl` | `struct { pub mime_type: []const u8, pub data: []const u8, pub is_base64: bool }` | 解析后的 `data:[<mediatype>][;base64],<data>` 零拷贝切片视图 |
+| `DataUrl.parse` / `parseDataUrl` | `(url: []const u8): DataUrl?` | 按 WHATWG Fetch / RFC 2397 解析 `data:` URL，大小写无关识别尾随 `;base64` 标记 |
+| `DataUrl.effectiveMimeType` | `(): []const u8` | 返回有效 MIME 字符串；缺省时回退 `"text/plain;charset=US-ASCII"` |
+| `DataUrl.essence` | `(): []const u8` | 返回纯 `type/subtype`（去除 `;` 后的参数），缺省或以 `;` 开头时返回 `"text/plain"` |
+| `DataUrl.getParam` | `(name: []const u8): ([]const u8)?` | ASCII 大小写无关按名提取 MIME 参数（自动去引号；媒体类型省略时 `"charset"` 返回 `"US-ASCII"`） |
+| `DataUrl.charset` | `(): ([]const u8)?` | `getParam("charset")` 快捷方法 |
+| `DataUrl.params` | `(out: []DataUrlParam): usize` | 批量提取全部 `key=value` 参数至外部切片并返回写入条数 |
+| `DataUrl.decodePayload` | `(out: []u8): ([]const u8)?` | 自动执行百分号解码及可选 Base64 解码（含 `%` 混合转义的 Base64 载荷先解转义再解 Base64） |
+| `percentDecode` | `(input: []const u8, out: []u8): ([]const u8)?` | 16-lane SIMD 快路径容错百分号解码（遇到非法或截断的 `%` 序列原样保留） |
+| `base64Decode` / `base64Encode` | `(src: []const u8, out: []u8): ([]const u8)?` | 容错 Base64 解码（自动跳过 ASCII 空白并校验填充位置）与标准 Base64 编码 |
+| `encodeBase64DataUrl` | `(mime_type, payload, out): ([]const u8)?` | 编码为 `data:<mime>;base64,<b64>` |
+| `encodePercentDataUrl` | `(mime_type, text, out): ([]const u8)?` | 16-lane SIMD 加速编码为百分号转义 `data:<mime>,<escaped>` |
+| `encodeShortestDataUrl` | `(mime_type, payload, out): ([]const u8)?` | 自动对比百分号与 Base64 编码长度并输出更短形式 |
+
+### 2. CP 使用示例
+
+```cp
+import { DataUrl, DataUrlParam, parseDataUrl, encodeShortestDataUrl } from "cap:url";
+
+pub fn demoDataUrl() {
+    if (d := parseDataUrl("data:text/html;charset=\"utf-8\";version=1;base64,PGgxPkhpPC9oMT4=")) {
+        const essence = d.essence();       // "text/html"
+        const cs = d.charset();            // "utf-8"
+        let plist: [4]DataUrlParam = undefined;
+        const n = d.params(plist[0..]);    // 2: charset=utf-8, version=1
+        let raw_buf: [64]u8 = undefined;
+        const body = d.decodePayload(raw_buf[0..]); // "<h1>Hi</h1>"
+        _ = essence; _ = cs; _ = n; _ = body;
+    }
+
+    let out_buf: [128]u8 = undefined;
+    const short_url = encodeShortestDataUrl("text/plain", "hello world", out_buf[0..]);
+    _ = short_url;
+}
+```
+
+---
+
+## 十、 Public Suffix List (PSL)、eTLD+1 与 SameSite 边界引擎 (`lib/url/site.cp`)
+
+`lib/url/site.cp` 提供纯 CP 零堆分配的 Public Suffix List (PSL) 查询、可注册域名（eTLD+1）提取、Schemeful Site 序列化与跨站/同站（SameSite）安全边界判定引擎。
+
+### 1. 内置规则表与优先级
+
+- **`MULTI_SUFFIXES: [390][]const u8`**：按字典序排列的 390 条多级公共后缀（涵盖 ICANN 国家级二级/三级后缀如 `co.uk`、`com.cn`、`nsw.edu.au`，以及主流私有托管后缀如 `github.io`、`vercel.app`、`pages.dev`、`workers.dev`、`s3.amazonaws.com` 等）。
+- **`WILDCARD_SUFFIXES: [26][]const u8`**：26 条通配符规则（`*.x`，如 `ck`、`kawasaki.jp`、`compute.amazonaws.com`）。
+- **`EXCEPTION_RULES: [8][]const u8`**：8 条例外规则（`!x`，如 `www.ck`、`city.yokohama.jp`），遵循 PSL 规范具有最高匹配优先级。
+- 全部规则均采用 ASCII 大小写无关二分查找，无堆内存分配。
+
+### 2. 公开函数签名
+
+| 函数签名 | 说明 |
+| :--- | :--- |
+| `isMultiSuffix(suffix: []const u8): bool` | 查询是否为内置 390 条多级公共后缀之一 |
+| `isWildcardSuffix(suffix: []const u8): bool` | 查询是否为内置 26 条通配后缀基域之一 |
+| `isExceptionRule(domain: []const u8): bool` | 查询是否命中内置 8 条 `!` 例外规则 |
+| `isIpHost(host: []const u8): bool` | 判断主机名是否为 IPv4 或 IPv6 字面量 |
+| `publicSuffixLength(labels: []const []const u8): usize` | 计算域名标签数组对应的公共后缀标签数（综合例外/多级/通配规则） |
+| `isPublicSuffix(domain: []const u8): bool` | 判断域名本身是否即为公共后缀（IP 字面量与例外域名返回 `false`） |
+| `publicSuffix(host: []const u8): ([]const u8)?` | 提取主机的公共后缀切片（如 `"www.bbc.co.uk"` -> `"co.uk"`） |
+| `registrableDomain(host: []const u8): ([]const u8)?` | 提取可注册域名 eTLD+1（如 `"a.user.github.io"` -> `"user.github.io"`，`"sub.www.ck"` -> `"www.ck"`；IP/单标签/裸后缀返回 `null`） |
+| `siteKey(host: []const u8): []const u8` | 返回站点键：可用时返回 eTLD+1，否则回退 `host` 本身（兼容 IP 与 `localhost`） |
+| `sameSiteHosts(host_a: []const u8, host_b: []const u8): bool` | 基于 eTLD+1 比较两个主机名是否同站（大小写无关） |
+| `schemefulSite(url_str: []const u8, out_buf: []u8): ([]const u8)?` | 计算并序列化 Schemeful Site（如 `"https://example.com"`；自动将 `ws:`/`wss:` 归一化为 `http:`/`https:` 并解包最多 4 层 `blob:`；不透明源返回 `null`） |
+| `sameSite(url_a: []const u8, url_b: []const u8, schemeful: bool): bool` | 按现代浏览器 SameSite 语义比较两个 URL |
+| `isSameSite(url_a: []const u8, url_b: []const u8): bool` | 默认 Schemeful SameSite 判定（协议 + eTLD+1 均须匹配） |
+| `isSameSiteSchemeless(url_a: []const u8, url_b: []const u8): bool` | 忽略 `http`/`https` 协议差异的同站判定 |
+| `isCrossSite(url_a: []const u8, url_b: []const u8): bool` | 跨站边界判定（`!isSameSite(url_a, url_b)`） |
+
+### 3. CP 使用示例
+
+```cp
+import {
+    registrableDomain,
+    publicSuffix,
+    schemefulSite,
+    isSameSite,
+    isCrossSite,
+} from "cap:url";
+
+pub fn demoSiteAndPsl() {
+    const etld1 = registrableDomain("api.shop.bbc.co.uk"); // "bbc.co.uk"
+    const suf = publicSuffix("sub.www.ck");                // "ck" (命中 !www.ck 例外规则)
+
+    let site_buf: [64]u8 = undefined;
+    const site = schemefulSite("wss://cdn.app.example.com:8443/live", site_buf[0..]);
+    // site => "https://example.com"
+
+    const same = isSameSite("https://a.example.com/1", "https://b.example.com/2"); // true
+    const cross = isCrossSite("https://a.github.io/", "https://b.github.io/");     // true (github.io 为公共后缀)
+    _ = etld1; _ = suf; _ = site; _ = same; _ = cross;
+}
+```

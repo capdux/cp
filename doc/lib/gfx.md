@@ -40,6 +40,8 @@
 | `lib/gfx/vrml.cp` | `lib/vrml` | `VrmlFlavor`, `VrmlHeader`, `VrmlToken`, `VrmlNode`, `VrmlStats`, `VrmlLexer`, `VrmlNodeIter`, `summarizeVrml` 等（零分配 VRML97 & Classic X3D 场景解析） |
 | `lib/gfx/x3d.cp` | `lib/x3d` | `X3dHeader`, `X3dMeta`, `X3dNode`, `X3dStats`, `isX3d`, `parseX3dHeader`, `X3dNodeIter`, `summarizeX3d` 等（零分配 Web3D X3D 3.x/4.0 XML 场景解析） |
 | `lib/gfx/noise.cp` | `lib/noise` | `NoiseError`, `FractalConfig`, `NoiseGen`（确定性 2D/3D Perlin、fBm、Ridged、Worley 噪声与高度图网格生成） |
+| `lib/gfx/raster2d.cp` | 新增内置 | `RasterError`, `ColorRgba`, `ClipRect`, `BlendMode`, `Point2F`, `QuadSegment`, `Canvas2D`, `GlyphBitmap`, `GlyphOutline`, `extractTtfGlyphOutline`, `extractTtfSimpleGlyphOutline`, `GlyphRasterizer`, `ShapedGlyph`, `ShapedRun`, `TextMetrics`, `WrappedLine`, `WrappedText`, `KernPair`, `TextShaper`（2D 软光栅画布、16 层 Clip 栈、6 种混合模式、TrueType 复合字形轮廓提取与文本换行排版） |
+| `lib/gfx/raster2d_adv.cp` | 新增内置 | `SpreadMethod`, `GradientStop`, `LinearGradient`, `RadialGradient`, `ConicGradient`, `BrushKind`, `Brush`, `fillRectWithBrush`, `PathCmdKind`, `PathCmd`, `Path2D`, `FillRule`, `fillPath`, `fillPathWithBrush`, `LineCap`, `LineJoin`, `StrokeStyle`, `strokePath`, `strokePathWithBrush`, `BoxShadowStyle`, `drawBoxShadow`（线性/径向/锥形渐变笔刷、4x AA 矢量路径填充、虚线描边与高斯模糊盒阴影） |
 
 ---
 
@@ -72,6 +74,85 @@ pub fn demoGfx() {
 
     * = mid;
     * = v;
+}
+```
+
+---
+
+## 四、 2D 矢量光栅化、高级笔刷与文本排版引擎 (`raster2d.cp` / `raster2d_adv.cp`)
+
+### 1. `Canvas2D`、16 层裁剪栈、混合模式与 TrueType 文本排版 (`lib/gfx/raster2d.cp`)
+
+- **色彩、裁剪与混合模式**：
+  - `ColorRgba`：`rgba(r, g, b, a)` / `rgb(r, g, b)` / `black()` / `white()` / `transparent()`；
+  - `ClipRect`：`ClipRect.init(x, y, w, h)`；
+  - `BlendMode`（6 种 W3C Compositing & Blending 模式）：`Normal`、`Multiply`、`Screen`、`Overlay`、`Darken`、`Lighten`。
+- **2D 光栅画布 `Canvas2D`**：
+  - 生命周期与像素访问：`Canvas2D.init(alloc, width, height): Canvas2D ! RasterError`、`deinit()`、`bytes(): []const u8`、`pixel(x, y): ColorRgba`、`clear(color)`、`blendPixel(x, y, color, coverage)`；
+  - **16 层 Clip 栈与混合状态**：`setClip(x, y, w, h)`、`resetClip()`、`pushClip(rect): bool`（与当前栈顶裁剪矩形求交并压栈，最多 16 层）、`popClip(): bool`、`clipDepth(): usize`、`setBlendMode(mode)`、`getBlendMode(): BlendMode`；
+  - **抗锯齿基础绘制**：`fillRect`、`fillRoundedRect`、`strokeRect`、`drawLineAA`（Xiaolin Wu 抗锯齿线段）、`fillCircleAA`、`fillPolygonAA(points, color)`、`blitAlphaMask(dst_x, dst_y, mask_w, mask_h, mask, color)`。
+- **TrueType 复合字形与 `TextShaper`**：
+  - 轮廓提取与光栅化：`Point2F`、`QuadSegment`、`GlyphOutline`（`init`/`deinit`/`addLine`/`addQuad`）、`extractTtfGlyphOutline(alloc, ttf_data, glyph_id)`（递归支持 TrueType 简单与复合字形组件仿射变换）、`extractTtfSimpleGlyphOutline(...)`、`GlyphBitmap`、`GlyphRasterizer`（`rasterizeOutline`、`rasterizeTtfGlyph`、`rasterizeFallbackGlyph`）；
+  - 文本塑形与自动换行：`TextShaper`（`init(alloc)`、`initWithTtf(alloc, ttf_data)`、`deinit()`、`addKerning(left, right, adjustment_em)`、`shapeText(alloc, text, font_size): ShapedRun ! RasterError`、`measureText(text, font_size): TextMetrics`、`wrapText(alloc, text, max_width, font_size): WrappedText ! RasterError`（支持空白、连字符 `'-'`、CJK 字符边界、显式 `\n` 及超长词字符级回退换行）、`drawText(...)`），配套输出类型 `ShapedGlyph`、`ShapedRun`、`TextMetrics`、`WrappedLine`、`WrappedText`、`KernPair`。
+
+### 2. 渐变笔刷、`Path2D` 4x AA 填充、描边与高斯盒阴影 (`lib/gfx/raster2d_adv.cp`)
+
+| 类别 | 核心类型与函数签名 | 说明 |
+| :--- | :--- | :--- |
+| **渐变与笔刷** | `SpreadMethod`、`GradientStop.init(offset, color)`、`LinearGradient.init(...)`、`RadialGradient.init(...)`、`ConicGradient.init(...)`、`BrushKind`、`Brush`（`solidColor`/`linearGradient`/`radialGradient`/`conicGradient`/`sample(x, y)`）、`fillRectWithBrush(canvas, x, y, w, h, brush)` | 支持纯色与线性/径向/锥形渐变色标采样及 Pad/Reflect/Repeat 延展模式 |
+| **矢量路径与 4x AA 填充** | `PathCmdKind`、`PathCmd`、`Path2D`（`init`/`deinit`/`clear`/`moveTo`/`lineTo`/`quadTo`/`cubicTo`/`closePath`/`rect`/`roundedRect`）、`FillRule`（`NonZero` / `EvenOdd`）、`fillPath(canvas, path, rule, color)`、`fillPathWithBrush(canvas, path, rule, brush)` | 自适应二次/三次贝塞尔曲线展平 + 4x 垂直超采样抗锯齿扫描线填充 |
+| **矢量描边** | `LineCap`（`Butt`/`Round`/`Square`）、`LineJoin`（`Miter`/`Round`/`Bevel`）、`StrokeStyle`（`line_width`/`line_cap`/`line_join`/`miter_limit`/`dash_pattern`/`dash_offset`）、`strokePath(canvas, path, style, color)`、`strokePathWithBrush(canvas, path, style, brush)` | 完整路径轮廓扩展、尖角限制与虚线模式分段描边 |
+| **高斯模糊盒阴影** | `BoxShadowStyle`（`offset_x`/`offset_y`/`blur_radius`/`spread_radius`/`border_radius`/`color`）、`drawBoxShadow(canvas, x, y, w, h, style)` | 基于圆角矩形有向距离场（SDF）覆盖率与可分离 1D 水平/垂直高斯卷积的 CSS 风格盒阴影 |
+
+### 3. CP 使用示例
+
+```cp
+const std = @import("std");
+import {
+    Canvas2D, ClipRect, BlendMode, ColorRgba,
+    Path2D, FillRule, StrokeStyle, LineCap, LineJoin,
+    GradientStop, LinearGradient, Brush, SpreadMethod,
+    BoxShadowStyle, fillPathWithBrush, strokePath, drawBoxShadow,
+    TextShaper,
+} from "cap:gfx";
+
+pub fn demoRaster2d()! {
+    const alloc = std.heap.page_allocator;
+    let canvas = Canvas2D.init(alloc, 320, 200)?;
+    defer canvas.deinit();
+    canvas.clear(ColorRgba.white());
+
+    // 1. 高斯模糊盒阴影 + Clip 栈 + 混合模式
+    drawBoxShadow(&canvas, 32.0, 28.0, 240.0, 120.0, BoxShadowStyle{
+        offset_x: 0.0, offset_y: 6.0, blur_radius: 12.0,
+        border_radius: 12.0, color: ColorRgba.rgba(0, 0, 0, 96),
+    })?;
+    _ = canvas.pushClip(ClipRect.init(16, 16, 288, 168));
+    canvas.setBlendMode(BlendMode.Multiply);
+
+    // 2. 线性渐变填充 Path2D 与虚线描边
+    let path = Path2D.init();
+    defer path.deinit(alloc);
+    path.roundedRect(alloc, 32.0, 28.0, 240.0, 120.0, 12.0)?;
+
+    const stops: [2]GradientStop = [
+        GradientStop.init(0.0, ColorRgba.rgb(66, 133, 244)),
+        GradientStop.init(1.0, ColorRgba.rgb(52, 168, 83)),
+    ];
+    const brush = Brush.linearGradient(LinearGradient.init(32.0, 28.0, 272.0, 148.0, stops[0..], SpreadMethod.Pad));
+    fillPathWithBrush(&canvas, &path, FillRule.NonZero, &brush)?;
+
+    let st = StrokeStyle.init(2.0);
+    st.line_cap = LineCap.Round;
+    st.line_join = LineJoin.Round;
+    strokePath(&canvas, &path, st, ColorRgba.rgb(25, 25, 25))?;
+    _ = canvas.popClip();
+
+    // 3. 文本自动换行
+    let shaper = TextShaper.init(alloc);
+    defer shaper.deinit();
+    let wrapped = shaper.wrapText(alloc, "Hello CP 2D 光栅与自动换行引擎", 180.0, 14.0)?;
+    defer wrapped.deinit(alloc);
 }
 ```
 

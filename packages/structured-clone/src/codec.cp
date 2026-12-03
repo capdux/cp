@@ -178,10 +178,10 @@ struct EncoderState {
 
     fn captureTransfer(*_, binding: *TransferBinding, bytes: []const u8): void! {
         if (binding.captured) return;
-        const dup = if (bytes.len > 0)
-            (_.alloc.dupe(u8, bytes) catch return StructuredCloneError.OutOfMemory)
-        else
-            "";
+        let dup: []u8 = [];
+        if (bytes.len > 0) {
+            dup = _.alloc.dupe(u8, bytes) catch return StructuredCloneError.OutOfMemory;
+        }
         _.captured_buffers.append(_.alloc, TransferredArrayBuffer {
             transfer_id: binding.transfer_id,
             bytes: dup,
