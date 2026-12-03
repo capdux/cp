@@ -1874,30 +1874,29 @@ pub fn parseMaxTrackSizingCompactFromParser(parser: *CssParser): CompactLength !
 
 /// Convert a parsed `CompactLength` maximum track sizing function into a `TrackSizingFunction`.
 fn compactMaxToTrackSizing(compact: CompactLength): TrackSizingFunction {
-    const t = compact.tag();
-    if (t == CompactLength.LENGTH_TAG) {
+    if (compact.isLength()) {
         return TrackSizingFunction.length(compact.value());
     }
-    if (t == CompactLength.PERCENT_TAG) {
+    if (compact.isPercent()) {
         return TrackSizingFunction.percent(compact.value());
     }
-    if (t == CompactLength.FR_TAG) {
+    if (compact.isFr()) {
         return TrackSizingFunction.fr(compact.value());
     }
-    if (t == CompactLength.MIN_CONTENT_TAG) {
+    if (compact.isMinContent()) {
         return TrackSizingFunction.minContent();
     }
-    if (t == CompactLength.MAX_CONTENT_TAG) {
+    if (compact.isMaxContent()) {
         return TrackSizingFunction.maxContent();
     }
-    if (t == CompactLength.FIT_CONTENT_PX_TAG) {
+    if (compact.isFitContentPx()) {
         // fit-content(limit) behaves as minmax(auto, limit) when represented in TrackSizingFunction.
         return TrackSizingFunction.minmax(
             TrackSizingFunction.auto(),
             TrackSizingFunction.length(compact.value())
         );
     }
-    if (t == CompactLength.FIT_CONTENT_PERCENT_TAG) {
+    if (compact.isFitContentPercent()) {
         return TrackSizingFunction.minmax(
             TrackSizingFunction.auto(),
             TrackSizingFunction.percent(compact.value())

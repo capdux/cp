@@ -806,3 +806,6 @@
 
 ## 2026-12-04: 验收 `cap:css/stylo` CSS4/WPT/Moli 升级（`803`）
 - 6/6 `cpc brief` PASS、Zig 0.17 扫描 0 命中、`testCssStyloDeep.cp` 2/2 PASS；同步更新 `doc/lib/css.md`、`cp_lib_ref.md` 并重新生成 `cp_agent_lib_ref.md`，结单 `803`。
+
+## 2026-12-04: 验收 `taffy/style_parse.cp` `CompactLength` 公开谓词修复（`805`）
+- `style_parse.cp` 通过 `cpc brief`、4 套 Taffy 回归与外部冒烟，已刷新四轨手册并重新发布 `taffy@0.1.0` 至 R2，结单 `805`。
