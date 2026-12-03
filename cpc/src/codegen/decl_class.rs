@@ -298,7 +298,7 @@ impl Codegen {
                 let comma = if default_init.is_empty() { "," } else { "" };
                 self.writeln(&format!(
                     "{}: {}{}{}",
-                    f.ident.sym,
+                    Self::escape_zig_ident(&f.ident.sym),
                     self.map_type(&f.ty),
                     default_init,
                     comma
@@ -471,7 +471,7 @@ impl Codegen {
                 self.writeln(&format!(
                     "{}var {}: {}{}{};",
                     pub_prefix,
-                    f.ident.sym,
+                    Self::escape_zig_ident(&f.ident.sym),
                     self.map_type(&f.ty),
                     align_str,
                     default_init
@@ -504,7 +504,7 @@ impl Codegen {
                 };
                 self.writeln(&format!(
                     "{}: {}{}{}",
-                    f.ident.sym,
+                    Self::escape_zig_ident(&f.ident.sym),
                     self.map_type(&f.ty),
                     align_str,
                     default_init
@@ -551,7 +551,7 @@ impl Codegen {
                         self.expected_array_elem_type = old_array_elem;
                         self.expected_fixed_array = old_fixed_array;
                         default_assigns
-                            .push_str(&format!(" self_ptr.{} = {};", f.ident.sym, def_str));
+                            .push_str(&format!(" self_ptr.{} = {};", Self::escape_zig_ident(&f.ident.sym), def_str));
                     }
                 }
                 self.writeln(&format!(
@@ -597,7 +597,7 @@ impl Codegen {
                     "{}{}var {}: {}{}{};",
                     pub_prefix,
                     tls_prefix,
-                    f.ident.sym,
+                    Self::escape_zig_ident(&f.ident.sym),
                     self.map_type(&f.ty),
                     align_str,
                     default_init
@@ -889,7 +889,7 @@ impl Codegen {
                     self.writeln(&format!(
                         "fields[{}] = FieldInfo{{ .name = \"{}\", .typeName = \"{}\", .meta = {} }};",
                         f_idx,
-                        f.ident.sym,
+                        Self::escape_zig_ident(&f.ident.sym),
                         type_to_display_string(&f.ty),
                         f_meta_var
                     ));

@@ -383,7 +383,13 @@ impl Codegen {
                 i += 6;
             } else if chars[i] == '\\'
                 && i + 1 < chars.len()
-                && !matches!(chars[i + 1], 'n' | 'r' | 't' | '\\' | '\'' | '\"' | 'x' | 'u')
+                && (!matches!(chars[i + 1], 'n' | 'r' | 't' | '\\' | '\'' | '\"' | 'x' | 'u')
+                    || (chars[i + 1] == 'x'
+                        && (i + 3 >= chars.len()
+                            || !chars[i + 2].is_ascii_hexdigit()
+                            || !chars[i + 3].is_ascii_hexdigit()))
+                    || (chars[i + 1] == 'u'
+                        && (i + 2 >= chars.len() || chars[i + 2] != '{')))
             {
                 out.push('\\');
                 out.push('\\');
@@ -452,7 +458,13 @@ impl Codegen {
                 i += 1;
             } else if chars[i] == '\\'
                 && i + 1 < chars.len()
-                && !matches!(chars[i + 1], 'n' | 'r' | 't' | '\\' | '\'' | '\"' | 'x' | 'u')
+                && (!matches!(chars[i + 1], 'n' | 'r' | 't' | '\\' | '\'' | '\"' | 'x' | 'u')
+                    || (chars[i + 1] == 'x'
+                        && (i + 3 >= chars.len()
+                            || !chars[i + 2].is_ascii_hexdigit()
+                            || !chars[i + 3].is_ascii_hexdigit()))
+                    || (chars[i + 1] == 'u'
+                        && (i + 2 >= chars.len() || chars[i + 2] != '{')))
             {
                 out.push('\\');
                 out.push('\\');

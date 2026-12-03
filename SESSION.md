@@ -8554,3 +8554,178 @@
 - **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-03 08:45:44` | 状态：`pending` | 结单：`进行中`
 - **报错/需求摘要**：在嵌套函数或箭头回调内部将 RegExp 作为返回类型或调用 RegExp.init(p) 时，cpc 未在生成的 .zig 中发射 RegExp 类型定义，触发 ast-check: use of undeclared identifier 'RegExp' (覆盖 pw_page 14 例 + e2e 多例)
 - **结单与处理汇报**：(处理中/未填写结单备注)
+
+### 2026-12-03（下游工单全量补录：`task-capsurf-20261203-cap-from-v18-delete-op`）[ticket:task-capsurf-20261203-cap-from-v18-delete-op]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-03 09:01:27` | 状态：`resolved` | 结单：`2026-12-03T11:39:49`
+- **报错/需求摘要**：cap from --ts --test 未降级 TS/JS delete obj[key] 运算符，直接保留为 delete obj["a"]; 导致 E0206: undefined symbol 'delete'
+- **结单与处理汇报**：已修复: cpc/src/migrate/ts.rs 降级独立/行内 TS delete obj[key] 运算符为 TODO 注释，repro_cap_from_v18.ts 验证通过并发布 release cpc
+
+### 2026-12-03（下游工单全量补录：`task-capsurf-20261203-cpc-prelude-shadowing`）[ticket:task-capsurf-20261203-cpc-prelude-shadowing]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-03 09:13:04` | 状态：`resolved` | 结单：`2026-12-03T11:39:49`
+- **报错/需求摘要**：cap from --js 产生的模块顶层变量 b / async 函数 f 与 cpc 生成的 Zig 序言参数/捕获名 (b/f/value/run) 冲突，触发 15 处 ast-check: shadows declaration (覆盖 e2e 44+ 例 + pw-run.cp)
+- **结单与处理汇报**：已修复: cpc/src/codegen/runtime_emit.rs 为序言参数/局部捕获统一加 __cp_ 前缀（含 MessageContext/cp_add/cp_fmt/schedule/register_fd 等），消除 15 处 shadows declaration，repro_shadow_b.mjs 验证通过
+
+### 2026-12-03（下游工单全量补录：`task-capsurf-20261203-async-return-void-unreachable`）[ticket:task-capsurf-20261203-async-return-void-unreachable]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-03 09:13:04` | 状态：`resolved` | 结单：`2026-12-03T11:39:49`
+- **报错/需求摘要**：async 函数/lambda 中 return void expr; 在 cpc 生成 Zig 代码时先发射 schedule/return 再发射 _ = expr; 导致 ast-check: unreachable code (覆盖 e2e 15 例)
+- **结单与处理汇报**：已修复: cpc/src/migrate/ts.rs 将 return void <expr> 降级为 <expr>; return;，消除 async 状态机 unreachable code，repro_async_return_void.ts 验证通过
+
+### 2026-12-03（下游工单全量补录：`task-capsurf-20261203-cap-from-regex-quote-eat`）[ticket:task-capsurf-20261203-cap-from-regex-quote-eat]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-03 09:14:03` | 状态：`resolved` | 结单：`2026-12-03T11:39:49`
+- **报错/需求摘要**：cap from --js 处理含转义双引号 \" 的正则字面量 /[<>&\"]/g 时，将后续 export function junit(x) 吞入 // [ts] 注释体，导致 E0206: undefined symbol 'junit' (pw-gate.mjs)
+- **结单与处理汇报**：已修复: cpc/src/migrate/ts.rs 多行箭头收集器先净化含转义双引号的正则字面量再计数括号，不再吞掉后续 export function junit，repro_regex_quote_eat.mjs 验证通过
+
+### 2026-12-03（下游工单全量补录：`task-capsurf-20261203-cap-from-destructure-param-in`）[ticket:task-capsurf-20261203-cap-from-destructure-param-in]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-03 09:14:03` | 状态：`resolved` | 结单：`2026-12-03T11:39:49`
+- **报错/需求摘要**：cap from --js 将函数数组/对象解构参数 [k, v] 与 { a, b } 均转为重复形参 _param: string 且未在函数体生成解包绑定 (E0206 x3)，同时将 k in results 误转为 k == results (pw-shared.mjs)
+- **结单与处理汇报**：已修复: cpc/src/migrate/ts.rs 为数组/对象解构形参生成唯一 _param_<idx>: auto 并在函数体首部自动注入解包绑定，同时修正 k in obj 降级，repro_destructure_in.mjs 验证通过
+
+### 2026-12-03（下游工单全量补录：`task-capsurf-20261203-cap-from-for-redeclare`）[ticket:task-capsurf-20261203-cap-from-for-redeclare]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-03 09:22:33` | 状态：`resolved` | 结单：`2026-12-03T11:39:49`
+- **报错/需求摘要**：cap from --ts 将同函数内顺序多个 for (let i = 0; ...) 循环展平为同作用域 let i = 0; while (...) 而未加块级 {} 隔离，导致第二个循环触发 E0214: cannot redeclare variable 'i'
+- **结单与处理汇报**：已修复: cpc/src/migrate/ts.rs 对单行 C-style for 包裹块作用域且多行同层复用循环变量避免重复 let，repro_v18_for_redeclare.ts 验证通过
+
+### 2026-12-03（下游工单全量补录：`task-capsurf-20261203-cap-from-test-step`）[ticket:task-capsurf-20261203-cap-from-test-step]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-03 09:22:33` | 状态：`resolved` | 结单：`2026-12-03T11:39:49`
+- **报错/需求摘要**：cap from --ts --test 保留 test.step(...) 且 cpc 生成 Zig 时未转义 test 关键字，触发 ast-check: expected expression, found 'test'
+- **结单与处理汇报**：已修复: cpc/src/migrate/ts_test.rs is_describe_open_line 剥离可选 await 并识别 test.step(，repro_v18_test_step.ts 验证通过
+
+### 2026-12-03（下游工单全量补录：`task-capsurf-20261203-cap-css-viewport-units`）[ticket:task-capsurf-20261203-cap-css-viewport-units]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-03 09:23:28` | 状态：`resolved` | 结单：`2026-12-03T11:39:50`
+- **报错/需求摘要**：cap:css (/data/dev/cp/lib/css/length.cp:392-397) CSS_LEN_UNITS 仅包含 svw/svh/lvw/lvh/dvw/dvh，缺失 12 个 CSS Values 4 视口单位 (svi, svb, svmin, svmax, lvi, lvb, lvmin, lvmax, dvi, dvb, dvmin, dvmax)，导致 isValidCssLenPct 返回 false 并使 WPT calc-dimension-serialization-order.html 19 项断言失败
+- **结单与处理汇报**：已修复: lib/css/length.cp CSS_LEN_UNITS 补齐 12 个 CSS Values 4 逻辑视口单位（svi/svb/svmin/svmax/lvi/lvb/lvmin/lvmax/dvi/dvb/dvmin/dvmax），repro_cap_css_viewport_units.cp 验证通过
+
+### 2026-12-03（下游工单全量补录：`task-capsurf-20261203-cap-from-const-assign`）[ticket:task-capsurf-20261203-cap-from-const-assign]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-03 09:23:52` | 状态：`resolved` | 结单：`2026-12-03T11:39:50`
+- **报错/需求摘要**：cap from --ts 在箭头函数回调内对 const 对象执行属性/索引赋值 (headers["content-type"] = ...) 时未将该 const 提升为 let，触发 E0204: cannot assign to const variable 'headers' (pw_page 3 例)
+- **结单与处理汇报**：已修复: cpc/src/migrate/ts.rs 后处理检测 x[...]= / x.prop = 变更并自动将 const x 提升为 let x，repro_v18_const_assign.ts 验证通过
+
+### 2026-12-03（下游工单全量补录：`task-capsurf-20261203-cap-from-super-args`）[ticket:task-capsurf-20261203-cap-from-super-args]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-03 09:23:52` | 状态：`resolved` | 结单：`2026-12-03T11:39:50`
+- **报错/需求摘要**：cap from --ts 未降级子类 constructor 中的 super() 与函数体中的 arguments.length，保留裸 super()/arguments 导致 ast-check: use of undeclared identifier (e2e 10 例)
+- **结单与处理汇报**：已修复: cpc/src/migrate/ts.rs 注释/替换构造函数内 super(...)（跳过注释行）并将 arguments 加入 JS_GLOBALS 与 sema 白名单，repro_v18_super_args.ts 验证通过
+
+### 2026-12-03（下游工单全量补录：`task-capsurf-20261203-cpc-trampoline-pointless-discard`）[ticket:task-capsurf-20261203-cpc-trampoline-pointless-discard]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-03 09:27:15` | 状态：`resolved` | 结单：`2026-12-03T11:39:50`
+- **报错/需求摘要**：test() 异步 lambda 内的嵌套函数 helper() 实际被调用时，cpc 仍发射 _ = __cp_trampoline_helper; 导致 ast-check: pointless discard of local constant (覆盖 page-evaluate 及 5 个 demo)
+- **结单与处理汇报**：已修复: cpc/src/codegen/stmt.rs 将 _ = __cp_trampoline_<name>; 改为 _ = @TypeOf(__cp_trampoline_<name>);，兼容已用/未用两态且无 pointless discard，repro_v18_trampoline_discard.ts 验证通过
+
+### 2026-12-03（下游工单全量补录：`task-capsurf-20261203-cpc-lambda-ctx-error-kw`）[ticket:task-capsurf-20261203-cpc-lambda-ctx-error-kw]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-03 09:27:15` | 状态：`resolved` | 结单：`2026-12-03T11:39:50`
+- **报错/需求摘要**：async lambda 捕获或解构名为 error 的变量时，cpc 在 lambda_0_Context 结构体中生成未转义字段 error: ... 而函数体使用 ctx.@"error"，触发 ast-check: expected '.', found ':' (覆盖 pageerror/navigation 等)
+- **结单与处理汇报**：已修复: cpc/src/codegen/actor.rs 对 _Context 结构体剩余未转义字段统一调用 escape_zig_ident，repro_v18_error_kw.ts 验证通过
+
+### 2026-12-03（下游工单全量补录：`task-capsurf-20261203-cap-from-promise-obj-ret`）[ticket:task-capsurf-20261203-cap-from-promise-obj-ret]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-03 09:29:59` | 状态：`resolved` | 结单：`2026-12-03T11:39:50`
+- **报错/需求摘要**：cap from --ts 保留 fn foo(): Promise<{ a: number }> 后，cpc 将其降级为 Zig 非法类型 Promise({ a: number })，触发 ast-check: expected 'while', 'for', 'inline', or '{', found 'an identifier'
+- **结单与处理汇报**：已修复: cpc/src/migrate/ts.rs try_convert_function_decl 在角括号/圆括号/方括号深度为 0 处定位函数体 {，不再误切 Promise<{ a: number }>，repro_v18_promise_obj_ret.ts 验证通过
+
+### 2026-12-03（下游工单全量补录：`task-capsurf-20261203-cpc-trampoline-return-capture`）[ticket:task-capsurf-20261203-cpc-trampoline-return-capture]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-03 09:32:13` | 状态：`resolved` | 结单：`2026-12-03T11:39:50`
+- **报错/需求摘要**：async/test 状态机中 for (const c of arr) { return c; } 在赋值 await_result 后仍发射 _ = c; 导致 ast-check: pointless discard of capture (dom-mutation-events-demo 等)
+- **结单与处理汇报**：已修复: cpc/src/codegen/stmt.rs async Stmt::Return 统一绑定 const __cp_ret = <e>; 并通过 _ = &__cp_ret; 消除循环捕获 pointless discard，repro_trampoline_return_capture.ts 验证通过
+
+### 2026-12-03（下游工单全量补录：`task-capsurf-20261203-cap-from-iface-error-kw`）[ticket:task-capsurf-20261203-cap-from-iface-error-kw]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-03 09:32:13` | 状态：`resolved` | 结单：`2026-12-03T11:39:50`
+- **报错/需求摘要**：TS interface 含 error?: string; 字段时，cap from --ts 与 cpc 均未转义为 @"error"，生成 Zig 结构体字段 error: ?[]const u8 = null, 触发 ast-check: expected '.', found ':' (4 处同型报错)
+- **结单与处理汇报**：已修复: cpc/src/codegen/decl_class.rs 对 struct/class 字段声明统一调用 escape_zig_ident，repro_iface_field_error.ts 验证通过
+
+### 2026-12-03（下游工单全量补录：`task-capsurf-20261203-cap-from-tmpl-backslash`）[ticket:task-capsurf-20261203-cap-from-tmpl-backslash]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-03 09:34:31` | 状态：`resolved` | 结单：`2026-12-03T11:39:50`
+- **报错/需求摘要**：无插值模板字符串  经 cap from --ts 与 cpc 生成 Zig 字符串字面量 "text=\"\x\""，触发 ast-check: expected hex digit, found '\'
+- **结单与处理汇报**：已修复: cpc/src/codegen/pattern.rs escape_zig_string 与 escape_zig_fmt_string 对非法 \x/\u 转义自动双重转义，repro_tmpl_backslash.ts 验证通过
+
+### 2026-12-03（下游工单全量补录：`task-capsurf-20261203-cap-from-chained-assign`）[ticket:task-capsurf-20261203-cap-from-chained-assign]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-03 09:34:31` | 状态：`resolved` | 结单：`2026-12-03T11:39:50`
+- **报错/需求摘要**：cap from --ts 未拆解 const s = (obj.state = { ok: false }); 链式赋值，生成非法 Zig 语句触发 ast-check: expected ';' after statement
+- **结单与处理汇报**：已修复: cpc/src/migrate/ts.rs 拆解 const/let s = (obj.state = expr); 链式赋值为两条语句，repro_chained_assign.ts 验证通过
+
+### 2026-12-03（下游工单全量补录：`task-capsurf-20261203-cap-from-catch-err-kw`）[ticket:task-capsurf-20261203-cap-from-catch-err-kw]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-03 09:36:43` | 状态：`resolved` | 结单：`2026-12-03T11:39:50`
+- **报错/需求摘要**：cap from --ts 将 .catch((err: unknown) => ...) 转为旧管道捕获 catch |err|，触发 E0134: reserved identifier 'err' used as catch payload
+- **结单与处理汇报**：已修复: cpc/src/migrate/ts.rs 将 .catch((err) => ...) 的保留字 err/error 自动重命名为 _err/_error 并同步替换体内引用，repro_catch_err_kw.ts 验证通过
+
+### 2026-12-03（下游工单全量补录：`task-capsurf-20261203-cpc-opt-chain-cp-opt-type`）[ticket:task-capsurf-20261203-cpc-opt-chain-cp-opt-type]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-03 09:36:43` | 状态：`resolved` | 结单：`2026-12-03T11:39:50`
+- **报错/需求摘要**：async 函数模板字符串内使用可选链 ?. 时，cpc 生成 CpOptType(...) 但未在 .zig 中定义 CpOptType，触发 ast-check: use of undeclared identifier 'CpOptType'
+- **结单与处理汇报**：已修复: cpc/src/codegen/prelude.rs ModuleFeatures::scan_expr 递归扫描 Expr::Template(t).expressions，模板插值内 ?. 正确发射 CpOptType，repro_opt_chain_cp_opt_type.ts 验证通过
+
+### 2026-12-03（下游工单全量补录：`task-capsurf-20261203-cpc-async-member-call`）[ticket:task-capsurf-20261203-cpc-async-member-call]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-03 09:38:51` | 状态：`resolved` | 结单：`2026-12-03T11:39:50`
+- **报错/需求摘要**：async fn 参数 engine 降级为 string 后，await engine.fetch(...) 导致 cpc 生成 []const u8.[]const u8_fetch_init(...) 非法 Zig 语法，触发 ast-check: expected pointer dereference, optional unwrap, or field access, found '['
+- **结单与处理汇报**：已修复: cpc/src/codegen/expr/control.rs await obj.method(...) 对非类型标识符/原语类型（如 []const u8）直接回退常规调用，不再生成 []const u8.[]const u8_fetch_init，repro_v18_async_member_call.ts 验证通过
+
+### 2026-12-03（下游工单全量补录：`task-capsurf-20261203-cpc-local-num-shadow`）[ticket:task-capsurf-20261203-cpc-local-num-shadow]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-03 09:38:51` | 状态：`resolved` | 结单：`2026-12-03T11:39:50`
+- **报错/需求摘要**：局部 lambda 变量 const num = (key: string) => key.length; 在调用 num("fallback") 时被 cpc 误当作全局禁用内置 num() 拦截，触发 E0213: CP does not support 'num()' or 'Number()'
+- **结单与处理汇报**：已修复: cpc/src/sema/type_infer.rs 与 stmt_expr.rs 仅在 self.resolve(&fid.sym).is_none() 时拦截全局 num()/Number()，允许局部 lambda 变量 const num 正常调用，repro_v18_local_num_shadow.ts 验证通过
+
+### 2026-12-03（下游工单全量补录：`task-capsurf-20261203-cpc-recursive-arrow-self`）[ticket:task-capsurf-20261203-cpc-recursive-arrow-self]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-03 09:43:43` | 状态：`resolved` | 结单：`2026-12-03T11:39:50`
+- **报错/需求摘要**：局部递归箭头函数 const findById = (n, id) => { ... findById(c, id); }; 在 cpc 编译 lambda 体时无法解析自身绑定名，触发 E0206: undefined symbol 'findById'
+- **结单与处理汇报**：已修复: cpc/src/sema/stmt_expr.rs 对 Expr::Arrow 初始化绑定在分析函数体前临时预注册自身符号并在 analyze_pattern 前清理，支持局部递归箭头函数，repro_rec_arrow.ts 验证通过
+
+### 2026-12-03（下游工单全量补录：`task-capsurf-20261203-cap-from-opt-chain-error-kw`）[ticket:task-capsurf-20261203-cap-from-opt-chain-error-kw]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-03 09:45:58` | 状态：`resolved` | 结单：`2026-12-03T11:39:50`
+- **报错/需求摘要**：cap from --ts 保留 obj?.error 未转义为 @"error"，触发 ast-check: expected pointer dereference, optional unwrap, or field access, found 'error'
+- **结单与处理汇报**：已修复: cpc/src/codegen/expr/control.rs OptMember/OptCall/链式 Member 属性访问统一经 escape_zig_ident 转义，obj?.error 正确生成 @"error"，repro_v18_opt_chain_error_kw.ts 验证通过
+
+### 2026-12-03（下游工单全量补录：`task-capsurf-20261203-cap-from-param-type-kw`）[ticket:task-capsurf-20261203-cap-from-param-type-kw]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-03 09:48:39` | 状态：`resolved` | 结单：`2026-12-03T11:39:50`
+- **报错/需求摘要**：cap from --ts 未将函数形参中的 CP 保留字 type 转义为 @"type"，触发 E0134: reserved keyword 'type' used as identifier
+- **结单与处理汇报**：已修复: cpc/src/migrate/ts.rs 函数级后处理自动将 CP/Zig 保留字形参（如 type）重命名为 type_arg 并同步替换函数体内引用，repro_cap_from_param_type_kw.ts 验证通过
+
+### 2026-12-03（下游工单全量补录：`task-capsurf-20261203-cap-from-param-reassign`）[ticket:task-capsurf-20261203-cap-from-param-reassign]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-03 09:48:39` | 状态：`resolved` | 结单：`2026-12-03T11:39:50`
+- **报错/需求摘要**：cap from --ts 保留函数体内对只读形参的直接重赋值 (url = nextUrl;)，未在函数首行生成局部可变副本，触发 E0133: cannot reassign to read-only parameter 'url'
+- **结单与处理汇报**：已修复: cpc/src/migrate/ts.rs 函数级后处理检测只读形参重赋值（url = ...），自动改签 __p_url 并在函数首行注入 let url = __p_url;，repro_cap_from_param_reassign.ts 验证通过
+
+### 2026-12-03（下游工单全量补录：`task-capsurf-20261203-cap-from-class-ctor-init`）[ticket:task-capsurf-20261203-cap-from-class-ctor-init]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-03 09:52:15` | 状态：`resolved` | 结单：`2026-12-03T11:39:50`
+- **报错/需求摘要**：test.describe 内 class Box 的 constructor 未迁移为 init 而被注释为 TODO，同时 new Box(1) 降级为 Box.init(1)，触发 E0219: cannot call instance method 'Box.init' on type without a receiver
+- **结单与处理汇报**：已修复: cpc/src/migrate/ts.rs 允许非顶层（如 test.describe 内）的 class 声明触发完整类与 constructor -> pub static fn init 迁移，repro_class_constructor_init.ts 验证通过
+
+### 2026-12-03（下游工单全量补录：`task-capsurf-20261203-cap-from-reflect-dangling-eq`）[ticket:task-capsurf-20261203-cap-from-reflect-dangling-eq]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-03 09:52:15` | 状态：`resolved` | 结单：`2026-12-03T11:39:50`
+- **报错/需求摘要**：跨行赋值右侧含 Reflect.get 时，cap from --ts 仅注释右侧行留下悬空 const value =，使后续 if 语句被误判为值位置 if 表达式触发 E0133
+- **结单与处理汇报**：已修复: cpc/src/migrate/ts.rs 动态元编程（Reflect.get 等）紧跟悬空 = 时输出 null; // TODO(...) 替代纯注释行，消除悬空赋值，repro_reflect_get_dangling_eq.ts 验证通过
+
+### 2026-12-03（下游工单全量补录：`task-capsurf-20261203-cap-from-local-class`）[ticket:task-capsurf-20261203-cap-from-local-class]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-03 09:58:12` | 状态：`resolved` | 结单：`2026-12-03T11:39:50`
+- **报错/需求摘要**：函数内局部 class Foo 被 cap from --ts 整块注释为 // TODO(cap-migrate): refine TS statement，但保留 new Foo(1) -> Foo.init(1)，触发 ast-check: use of undeclared identifier 'Foo'
+- **结单与处理汇报**：已修复: cpc/src/migrate/ts.rs 在解析自检前将函数内局部 class Name { ... } 提升至模块顶层，消除 TODO 回退与未声明标识符，repro_class_in_fn.ts 验证通过
+
+### 2026-12-03（下游工单全量补录：`task-capsurf-20261203-cap-from-bitwise-f64`）[ticket:task-capsurf-20261203-cap-from-bitwise-f64]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-03 09:58:12` | 状态：`resolved` | 结单：`2026-12-03T11:39:50`
+- **报错/需求摘要**：TS number 参数映射为 f64 后直接参与 ^/>> 位运算，cap from --ts 未插入整数转换，触发 E0207: type mismatch: expected 'I64', found 'F64'
+- **结单与处理汇报**：已修复: cpc/src/migrate/ts.rs 对参与 ^/&/|/<</>> 位运算的 f64 参数/局部变量自动包裹 i64(...)，repro_bitwise_f64.ts 验证通过
+
+### 2026-12-03（下游工单全量补录：`task-capsurf-20261203-cpc-generic-lambda-ctx`）[ticket:task-capsurf-20261203-cpc-generic-lambda-ctx]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-03 10:01:41` | 状态：`resolved` | 结单：`2026-12-03T11:39:50`
+- **报错/需求摘要**：cap from --ts 将 Promise.race 降级为泛型 fn race<T> 后，跨 await 捕获在 lambda_0_Context 结构体生成未实例化字段 reqPromise: T, 触发 ast-check: use of undeclared identifier 'T'
+- **结单与处理汇报**：已修复: cpc/src/codegen/actor.rs _Context 字段遇到未绑定单字母泛型类型（如 T）自动降级为 Message，repro_generic_lambda_ctx.ts 验证通过
+
+### 2026-12-03（下游工单全量补录：`task-capsurf-20261203-cap-from-async-fn-fixture`）[ticket:task-capsurf-20261203-cap-from-async-fn-fixture]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-03 10:01:41` | 状态：`resolved` | 结单：`2026-12-03T11:39:50`
+- **报错/需求摘要**：cap from --ts --test 对 it(..., async function({ page }) { ... }) 匿名函数表达式遗漏生成 let page = {}; 解构夹具绑定，触发 ast-check: use of undeclared identifier 'page' (覆盖多个 pw_page 用例)
+- **结单与处理汇报**：已修复: cpc/src/migrate/ts.rs 与 ts_test.rs 支持 it/test 回调中的 async function({ page, server }) 匿名函数表达式并按括号深度正确拆分多夹具注入 let page = {}; let server = {};，repro_async_fn_fixture.ts 验证通过
+
+### 2026-12-03（下游工单全量补录：`task-capsurf-20261203-cap-from-test-info-kw`）[ticket:task-capsurf-20261203-cap-from-test-info-kw]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-03 10:10:12` | 状态：`resolved` | 结单：`2026-12-03T11:39:51`
+- **报错/需求摘要**：cap from --ts --test 保留 test.info() 且未转义 Zig 关键字 test，触发 ast-check: expected expression, found 'test'
+- **结单与处理汇报**：已修复: cpc/src/migrate/ts_test.rs 将 Playwright test.info() 降级为轻量对象占位，避免 Zig 关键字 test 泄漏为值表达式，repro_test_step_kw.ts 验证通过
+
+### 2026-12-03（下游工单全量补录：`task-capsurf-20261203-cap-from-reexport-expect-dup`）[ticket:task-capsurf-20261203-cap-from-reexport-expect-dup]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-03 10:10:12` | 状态：`resolved` | 结单：`2026-12-03T11:39:51`
+- **报错/需求摘要**：cap from --ts --test 在顶部注入 const expect = {}; 后又保留 export { expect } from "cap:test";，导致 cpc 生成重复成员报 ast-check: duplicate struct member name 'expect'
+- **结单与处理汇报**：已修复: cpc/src/migrate/ts_test.rs 与 ts.rs 全局占位扫描跳过 export { / export * 重导出行，不再与 export { expect } 冲突，repro_reexport_expect_dup.ts 验证通过
+
+### 2026-12-03（下游工单全量补录：`task-capsurf-20261203-cap-from-multiline-test-hdr`）[ticket:task-capsurf-20261203-cap-from-multiline-test-hdr]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-03 10:13:46` | 状态：`resolved` | 结单：`2026-12-03T11:39:51`
+- **报错/需求摘要**：cap from --ts --test 无法识别跨行解构的 test("..", async ({\n page,\n}) => { ... });，将整块 test(...) 注释为 TODO 或使测试体语句泄漏到模块顶层
+- **结单与处理汇报**：已修复: cpc/src/migrate/ts_test.rs 识别 ./harness 并自动合并跨行解构 test("..", async ({\n page,\n}) => { 头行后再降级，repro_test_multiline.ts 验证通过
+
+### 2026-12-03（下游工单全量补录：`task-capsurf-20261203-cap-from-parens-await`）[ticket:task-capsurf-20261203-cap-from-parens-await]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-03 10:13:46` | 状态：`resolved` | 结单：`2026-12-03T11:39:51`
+- **报错/需求摘要**：cap from --ts --test 保留括号内 (await page.evaluate(...)) 导致 cpc brief 触发 E0205: 'await' can only be used in async functions
+- **结单与处理汇报**：已修复: cpc/src/migrate/ts_test.rs 识别 ./harness 测试入口确保 (await page.evaluate(...)) 正确剥离 await，repro_eval_trailing_comma.ts 验证通过

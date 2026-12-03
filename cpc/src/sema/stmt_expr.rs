@@ -127,8 +127,34 @@ impl Analyzer {
                 }
                 let mut inferred_ty = Type::Unknown;
                 if let Some(init) = &var.init {
+                    let mut pre_defined_rec_arrow: Option<String> = None;
+                    if matches!(init, Expr::Arrow(_)) {
+                        if let Pattern::Ident(ident) = &var.pat {
+                            if !self
+                                .scopes
+                                .last()
+                                .map_or(false, |s| s.contains_key(&ident.sym))
+                            {
+                                let pre_ty = var.ty.clone().unwrap_or(Type::Any);
+                                let _ = self.define(
+                                    ident.sym.clone(),
+                                    SymbolKind::Var {
+                                        ty: pre_ty,
+                                        kind: var.kind.clone(),
+                                    },
+                                    ident.span,
+                                );
+                                pre_defined_rec_arrow = Some(ident.sym.clone());
+                            }
+                        }
+                    }
                     inferred_ty = self.infer_type(init)?;
                     self.analyze_expr(init)?;
+                    if let Some(ref rec_name) = pre_defined_rec_arrow {
+                        if let Some(scope) = self.scopes.last_mut() {
+                            scope.remove(rec_name);
+                        }
+                    }
                 }
                 if let Some(ref target_ty) = var.ty {
                     if let Some(init) = &var.init {
@@ -637,7 +663,7 @@ impl Analyzer {
             Expr::Call(call) | Expr::OptCall(call) => {
                 self.check_async_isolation_for_call(call)?;
                 if let Expr::Ident(fid) = &*call.callee {
-                    if fid.sym == "num" || fid.sym == "Number" {
+                    if (fid.sym == "num" || fid.sym == "Number") && self.resolve(&fid.sym).is_none() {
                         return Err(SemaError::InvalidCast(
                             "CP does not support 'num()' or 'Number()'. CP is strongly typed: use specific numeric types like i32(x), u32(x), usize(x), or f64(x).".to_string(),
                             call.span,

@@ -75,46 +75,46 @@ impl Codegen {
         if features.needs_collections || features.needs_actors {
             self.writeln("");
             self.writeln("const MessageContext = struct {");
-            self.writeln("    pub fn hash(self: @This(), m: Message) u64 {");
-            self.writeln("        var hasher = std.hash.Wyhash.init(0);");
-            self.writeln("        switch (m) {");
-            self.writeln("            .int => |i| std.hash.autoHash(&hasher, i),");
+            self.writeln("    pub fn hash(__cp_self: @This(), __cp_m: Message) u64 {");
+            self.writeln("        var __cp_hasher = std.hash.Wyhash.init(0);");
+            self.writeln("        switch (__cp_m) {");
+            self.writeln("            .int => |__cp_i| std.hash.autoHash(&__cp_hasher, __cp_i),");
             self.writeln(
-                "            .float => |f| std.hash.autoHash(&hasher, @as(u32, @bitCast(f))),",
+                "            .float => |__cp_f| std.hash.autoHash(&__cp_hasher, @as(u32, @bitCast(__cp_f))),",
             );
-            self.writeln("            .string => |s| hasher.update(s),");
-            self.writeln("            .boolean => |bl| std.hash.autoHash(&hasher, bl),");
-            self.writeln("            .array => |arr| { for (arr) |item| std.hash.autoHash(&hasher, self.hash(item)); },");
-            self.writeln("            .any => |a| std.hash.autoHash(&hasher, @intFromPtr(a)),");
+            self.writeln("            .string => |__cp_s| __cp_hasher.update(__cp_s),");
+            self.writeln("            .boolean => |__cp_bl| std.hash.autoHash(&__cp_hasher, __cp_bl),");
+            self.writeln("            .array => |__cp_arr| { for (__cp_arr) |__cp_item| std.hash.autoHash(&__cp_hasher, __cp_self.hash(__cp_item)); },");
+            self.writeln("            .any => |__cp_a| std.hash.autoHash(&__cp_hasher, @intFromPtr(__cp_a)),");
             self.writeln("        }");
-            self.writeln("        return hasher.final();");
+            self.writeln("        return __cp_hasher.final();");
             self.writeln("    }");
-            self.writeln("    pub fn eql(self: @This(), a: Message, b: Message) bool {");
-            self.writeln("        const Ta = std.meta.activeTag(a);");
-            self.writeln("        const Tb = std.meta.activeTag(b);");
-            self.writeln("        if (Ta != Tb) return false;");
-            self.writeln("        return switch (a) {");
-            self.writeln("            .int => |i| i == b.int,");
-            self.writeln("            .float => |f| f == b.float,");
-            self.writeln("            .string => |s| std.mem.eql(u8, s, b.string),");
-            self.writeln("            .boolean => |bl| bl == b.boolean,");
-            self.writeln("            .array => |arr| { if (arr.len != b.array.len) return false; for (arr, 0..) |item, idx| { if (!self.eql(item, b.array[idx])) return false; } return true; },");
-            self.writeln("            .any => |ptr| ptr == b.any,");
+            self.writeln("    pub fn eql(__cp_self: @This(), __cp_a: Message, __cp_b: Message) bool {");
+            self.writeln("        const __cp_Ta = std.meta.activeTag(__cp_a);");
+            self.writeln("        const __cp_Tb = std.meta.activeTag(__cp_b);");
+            self.writeln("        if (__cp_Ta != __cp_Tb) return false;");
+            self.writeln("        return switch (__cp_a) {");
+            self.writeln("            .int => |__cp_i| __cp_i == __cp_b.int,");
+            self.writeln("            .float => |__cp_f| __cp_f == __cp_b.float,");
+            self.writeln("            .string => |__cp_s| std.mem.eql(u8, __cp_s, __cp_b.string),");
+            self.writeln("            .boolean => |__cp_bl| __cp_bl == __cp_b.boolean,");
+            self.writeln("            .array => |__cp_arr| { if (__cp_arr.len != __cp_b.array.len) return false; for (__cp_arr, 0..) |__cp_item, __cp_idx| { if (!__cp_self.eql(__cp_item, __cp_b.array[__cp_idx])) return false; } return true; },");
+            self.writeln("            .any => |__cp_ptr| __cp_ptr == __cp_b.any,");
             self.writeln("        };");
             self.writeln("    }");
             self.writeln("};");
             self.writeln("");
             self.writeln("const Message = union(enum) {");
             self.writeln("    int: i32, float: f32, string: []const u8, boolean: bool, array: []Message, any: *anyopaque,");
-            self.writeln("    pub fn to_string(self: Message) []const u8 { return switch (self) { .string => |s| s, else => \"\", }; }");
-            self.writeln("    pub fn to_int(self: Message) i32 { return switch (self) { .int => |i| i, else => 0, }; }");
+            self.writeln("    pub fn to_string(self: Message) []const u8 { return switch (self) { .string => |__cp_s| __cp_s, else => \"\", }; }");
+            self.writeln("    pub fn to_int(self: Message) i32 { return switch (self) { .int => |__cp_i| __cp_i, else => 0, }; }");
             self.writeln("    pub fn format(self: Message, comptime fmt: []const u8, options: std.fmt.FormatOptions, writer: anytype) !void {");
             self.writeln("        switch (self) {");
-            self.writeln("            .int => |i| try writer.print(\"{d}\", .{i}),");
-            self.writeln("            .float => |f| try writer.print(\"{d}\", .{f}),");
-            self.writeln("            .string => |s| try writer.print(\"{s}\", .{s}),");
-            self.writeln("            .boolean => |b| try writer.print(\"{}\", .{b}),");
-            self.writeln("            .array => |arr| { try writer.print(\"[\", .{}); for (arr, 0..) |item, idx| { if (idx > 0) try writer.print(\", \", .{}); try item.format(fmt, options, writer); } try writer.print(\"]\", .{}); },");
+            self.writeln("            .int => |__cp_i| try writer.print(\"{d}\", .{__cp_i}),");
+            self.writeln("            .float => |__cp_f| try writer.print(\"{d}\", .{__cp_f}),");
+            self.writeln("            .string => |__cp_s| try writer.print(\"{s}\", .{__cp_s}),");
+            self.writeln("            .boolean => |__cp_b| try writer.print(\"{}\", .{__cp_b}),");
+            self.writeln("            .array => |__cp_arr| { try writer.print(\"[\", .{}); for (__cp_arr, 0..) |__cp_item, __cp_idx| { if (__cp_idx > 0) try writer.print(\", \", .{}); try __cp_item.format(fmt, options, writer); } try writer.print(\"]\", .{}); },");
             self.writeln("            .any => |a| try writer.print(\"any@{*}\", .{a}),");
             self.writeln("        }");
             self.writeln("    }");
@@ -298,17 +298,17 @@ impl Codegen {
                 self.writeln("const HashSet = Set;");
             }
             self.writeln("");
-            self.writeln("fn cp_msg_cmp(a: Message, b: Message) i32 {");
-            self.writeln("    const tag_a = @intFromEnum(a);");
-            self.writeln("    const tag_b = @intFromEnum(b);");
-            self.writeln("    if (tag_a != tag_b) return if (tag_a < tag_b) -1 else 1;");
-            self.writeln("    switch (a) {");
-            self.writeln("        .int => |ia| { const ib = b.int; if (ia < ib) return -1; if (ia > ib) return 1; return 0; },");
-            self.writeln("        .float => |fa| { const fb = b.float; if (fa < fb) return -1; if (fa > fb) return 1; return 0; },");
-            self.writeln("        .string => |sa| { const sb = b.string; return switch (std.mem.order(u8, sa, sb)) { .lt => -1, .eq => 0, .gt => 1 }; },");
-            self.writeln("        .boolean => |ba| { const bb = b.boolean; if (ba == bb) return 0; return if (!ba and bb) -1 else 1; },");
-            self.writeln("        .array => |aa| { const ab = b.array; if (aa.len < ab.len) return -1; if (aa.len > ab.len) return 1; return 0; },");
-            self.writeln("        .any => |pa| { const pb = b.any; const ia = @intFromPtr(pa); const ib = @intFromPtr(pb); if (ia < ib) return -1; if (ia > ib) return 1; return 0; },");
+            self.writeln("fn cp_msg_cmp(__cp_a: Message, __cp_b: Message) i32 {");
+            self.writeln("    const __cp_tag_a = @intFromEnum(__cp_a);");
+            self.writeln("    const __cp_tag_b = @intFromEnum(__cp_b);");
+            self.writeln("    if (__cp_tag_a != __cp_tag_b) return if (__cp_tag_a < __cp_tag_b) -1 else 1;");
+            self.writeln("    switch (__cp_a) {");
+            self.writeln("        .int => |__cp_ia| { const __cp_ib = __cp_b.int; if (__cp_ia < __cp_ib) return -1; if (__cp_ia > __cp_ib) return 1; return 0; },");
+            self.writeln("        .float => |__cp_fa| { const __cp_fb = __cp_b.float; if (__cp_fa < __cp_fb) return -1; if (__cp_fa > __cp_fb) return 1; return 0; },");
+            self.writeln("        .string => |__cp_sa| { const __cp_sb = __cp_b.string; return switch (std.mem.order(u8, __cp_sa, __cp_sb)) { .lt => -1, .eq => 0, .gt => 1 }; },");
+            self.writeln("        .boolean => |__cp_ba| { const __cp_bb = __cp_b.boolean; if (__cp_ba == __cp_bb) return 0; return if (!__cp_ba and __cp_bb) -1 else 1; },");
+            self.writeln("        .array => |__cp_aa| { const __cp_ab = __cp_b.array; if (__cp_aa.len < __cp_ab.len) return -1; if (__cp_aa.len > __cp_ab.len) return 1; return 0; },");
+            self.writeln("        .any => |__cp_pa| { const __cp_pb = __cp_b.any; const __cp_ia = @intFromPtr(__cp_pa); const __cp_ib = @intFromPtr(__cp_pb); if (__cp_ia < __cp_ib) return -1; if (__cp_ia > __cp_ib) return 1; return 0; },");
             self.writeln("    }");
             self.writeln("}");
             self.writeln("");
@@ -324,10 +324,10 @@ impl Codegen {
             self.writeln("    pub fn _create(allocator: std.mem.Allocator) !*VecDeque {");
             self.writeln("        const self = try allocator.create(VecDeque);");
             self.writeln("        const init_cap: usize = 8;");
-            self.writeln("        const b = try allocator.alloc(Message, init_cap);");
+            self.writeln("        const __cp_buf = try allocator.alloc(Message, init_cap);");
             self.writeln("        self.* = .{");
             self.writeln("            .allocator = allocator,");
-            self.writeln("            .buf = b,");
+            self.writeln("            .buf = __cp_buf,");
             self.writeln("            .head = 0,");
             self.writeln("            .tail = 0,");
             self.writeln("            .count = 0,");
@@ -1000,10 +1000,10 @@ impl Codegen {
         if features.needs_add {
             if features.needs_collections || features.needs_actors {
                 self.writeln("fn CpAddReturn(comptime Ta: type, comptime Tb: type) type { if (Ta == Message and Tb == Message) return i32; if (Ta == Message and @typeInfo(Tb) == .int) return Tb; if (@typeInfo(Ta) == .int and Tb == Message) return Ta; if (is_string_like(Ta) or is_string_like(Tb)) return []const u8; if (Ta == comptime_int and Tb == comptime_int) return i32; if (Ta == comptime_int) return Tb; if (Tb == comptime_int) return Ta; if (Ta == comptime_float and Tb == comptime_float) return f32; if (Ta == comptime_float) return Tb; if (Tb == comptime_float) return Ta; return Ta; }");
-                self.writeln("fn cp_add(a: anytype, b: anytype) CpAddReturn(@TypeOf(a), @TypeOf(b)) { const Ta = @TypeOf(a); const Tb = @TypeOf(b); if (comptime (Ta == Message and Tb == Message)) { return a.to_int() + b.to_int(); } else if (comptime (Ta == Message and @typeInfo(Tb) == .int)) { return @as(Tb, @intCast(a.to_int())) + b; } else if (comptime (@typeInfo(Ta) == .int and Tb == Message)) { return a + @as(Ta, @intCast(b.to_int())); } else if (comptime (is_string_like(Ta) and is_string_like(Tb))) { return std.fmt.allocPrint(std.heap.page_allocator, \"{s}{s}\", .{ to_string_slice(a), to_string_slice(b) }) catch unreachable; } else if (comptime is_string_like(Ta)) { return std.fmt.allocPrint(std.heap.page_allocator, \"{s}{any}\", .{ to_string_slice(a), b }) catch unreachable; } else if (comptime is_string_like(Tb)) { return std.fmt.allocPrint(std.heap.page_allocator, \"{any}{s}\", .{ a, to_string_slice(b) }) catch unreachable; } else if (comptime (@typeInfo(Ta) == .int and @typeInfo(Tb) == .int)) { return a + @as(Ta, @intCast(b)); } else { return a + b; } }");
+                self.writeln("fn cp_add(__cp_a: anytype, __cp_b: anytype) CpAddReturn(@TypeOf(__cp_a), @TypeOf(__cp_b)) { const __cp_Ta = @TypeOf(__cp_a); const __cp_Tb = @TypeOf(__cp_b); if (comptime (__cp_Ta == Message and __cp_Tb == Message)) { return __cp_a.to_int() + __cp_b.to_int(); } else if (comptime (__cp_Ta == Message and @typeInfo(__cp_Tb) == .int)) { return @as(__cp_Tb, @intCast(__cp_a.to_int())) + __cp_b; } else if (comptime (@typeInfo(__cp_Ta) == .int and __cp_Tb == Message)) { return __cp_a + @as(__cp_Ta, @intCast(__cp_b.to_int())); } else if (comptime (is_string_like(__cp_Ta) and is_string_like(__cp_Tb))) { return std.fmt.allocPrint(std.heap.page_allocator, \"{s}{s}\", .{ to_string_slice(__cp_a), to_string_slice(__cp_b) }) catch unreachable; } else if (comptime is_string_like(__cp_Ta)) { return std.fmt.allocPrint(std.heap.page_allocator, \"{s}{any}\", .{ to_string_slice(__cp_a), __cp_b }) catch unreachable; } else if (comptime is_string_like(__cp_Tb)) { return std.fmt.allocPrint(std.heap.page_allocator, \"{any}{s}\", .{ __cp_a, to_string_slice(__cp_b) }) catch unreachable; } else if (comptime (@typeInfo(__cp_Ta) == .int and @typeInfo(__cp_Tb) == .int)) { return __cp_a + @as(__cp_Ta, @intCast(__cp_b)); } else { return __cp_a + __cp_b; } }");
             } else {
                 self.writeln("fn CpAddReturn(comptime Ta: type, comptime Tb: type) type { if (is_string_like(Ta) or is_string_like(Tb)) return []const u8; if (Ta == comptime_int and Tb == comptime_int) return i32; if (Ta == comptime_int) return Tb; if (Tb == comptime_int) return Ta; if (Ta == comptime_float and Tb == comptime_float) return f32; if (Ta == comptime_float) return Tb; if (Tb == comptime_float) return Ta; return Ta; }");
-                self.writeln("fn cp_add(a: anytype, b: anytype) CpAddReturn(@TypeOf(a), @TypeOf(b)) { const Ta = @TypeOf(a); const Tb = @TypeOf(b); if (comptime (is_string_like(Ta) and is_string_like(Tb))) { return std.fmt.allocPrint(std.heap.page_allocator, \"{s}{s}\", .{ to_string_slice(a), to_string_slice(b) }) catch unreachable; } else if (comptime is_string_like(Ta)) { return std.fmt.allocPrint(std.heap.page_allocator, \"{s}{any}\", .{ to_string_slice(a), b }) catch unreachable; } else if (comptime is_string_like(Tb)) { return std.fmt.allocPrint(std.heap.page_allocator, \"{any}{s}\", .{ a, to_string_slice(b) }) catch unreachable; } else if (comptime (@typeInfo(Ta) == .int and @typeInfo(Tb) == .int)) { return a + @as(Ta, @intCast(b)); } else { return a + b; } }");
+                self.writeln("fn cp_add(__cp_a: anytype, __cp_b: anytype) CpAddReturn(@TypeOf(__cp_a), @TypeOf(__cp_b)) { const __cp_Ta = @TypeOf(__cp_a); const __cp_Tb = @TypeOf(__cp_b); if (comptime (is_string_like(__cp_Ta) and is_string_like(__cp_Tb))) { return std.fmt.allocPrint(std.heap.page_allocator, \"{s}{s}\", .{ to_string_slice(__cp_a), to_string_slice(__cp_b) }) catch unreachable; } else if (comptime is_string_like(__cp_Ta)) { return std.fmt.allocPrint(std.heap.page_allocator, \"{s}{any}\", .{ to_string_slice(__cp_a), __cp_b }) catch unreachable; } else if (comptime is_string_like(__cp_Tb)) { return std.fmt.allocPrint(std.heap.page_allocator, \"{any}{s}\", .{ __cp_a, to_string_slice(__cp_b) }) catch unreachable; } else if (comptime (@typeInfo(__cp_Ta) == .int and @typeInfo(__cp_Tb) == .int)) { return __cp_a + @as(__cp_Ta, @intCast(__cp_b)); } else { return __cp_a + __cp_b; } }");
             }
         }
 
@@ -1037,7 +1037,7 @@ impl Codegen {
 
         if features.needs_fmt {
             if features.needs_collections || features.needs_actors {
-                self.writeln("fn cp_fmt(v: anytype) []const u8 { const __T = @TypeOf(v); if (comptime is_string_like(__T)) { return to_string_slice(v); } else if (comptime __T == bool) { return if (v) \"true\" else \"false\"; } else if (comptime (@typeInfo(__T) == .int or __T == comptime_int)) { return std.fmt.allocPrint(std.heap.page_allocator, \"{d}\", .{v}) catch unreachable; } else if (comptime (@typeInfo(__T) == .float or __T == comptime_float)) { return std.fmt.allocPrint(std.heap.page_allocator, \"{d}\", .{v}) catch unreachable; } else if (comptime @typeInfo(__T) == .@\"enum\") { return @tagName(v); } else if (comptime __T == Message) { return switch (v) { .string => |s| s, .int => |i| std.fmt.allocPrint(std.heap.page_allocator, \"{d}\", .{i}) catch unreachable, .float => |f| std.fmt.allocPrint(std.heap.page_allocator, \"{d}\", .{f}) catch unreachable, .boolean => |b| if (b) \"true\" else \"false\", else => std.fmt.allocPrint(std.heap.page_allocator, \"{any}\", .{v}) catch unreachable, }; } else if (comptime @typeInfo(__T) == .optional) { if (v) |unwrapped| { return cp_fmt(unwrapped); } else { return \"null\"; } } else { return std.fmt.allocPrint(std.heap.page_allocator, \"{any}\", .{v}) catch unreachable; } }");
+                self.writeln("fn cp_fmt(v: anytype) []const u8 { const __T = @TypeOf(v); if (comptime is_string_like(__T)) { return to_string_slice(v); } else if (comptime __T == bool) { return if (v) \"true\" else \"false\"; } else if (comptime (@typeInfo(__T) == .int or __T == comptime_int)) { return std.fmt.allocPrint(std.heap.page_allocator, \"{d}\", .{v}) catch unreachable; } else if (comptime (@typeInfo(__T) == .float or __T == comptime_float)) { return std.fmt.allocPrint(std.heap.page_allocator, \"{d}\", .{v}) catch unreachable; } else if (comptime @typeInfo(__T) == .@\"enum\") { return @tagName(v); } else if (comptime __T == Message) { return switch (v) { .string => |__cp_s| __cp_s, .int => |__cp_i| std.fmt.allocPrint(std.heap.page_allocator, \"{d}\", .{__cp_i}) catch unreachable, .float => |__cp_f| std.fmt.allocPrint(std.heap.page_allocator, \"{d}\", .{__cp_f}) catch unreachable, .boolean => |__cp_b| if (__cp_b) \"true\" else \"false\", else => std.fmt.allocPrint(std.heap.page_allocator, \"{any}\", .{v}) catch unreachable, }; } else if (comptime @typeInfo(__T) == .optional) { if (v) |unwrapped| { return cp_fmt(unwrapped); } else { return \"null\"; } } else { return std.fmt.allocPrint(std.heap.page_allocator, \"{any}\", .{v}) catch unreachable; } }");
             } else {
                 self.writeln("fn cp_fmt(v: anytype) []const u8 { const __T = @TypeOf(v); if (comptime is_string_like(__T)) { return to_string_slice(v); } else if (comptime __T == bool) { return if (v) \"true\" else \"false\"; } else if (comptime (@typeInfo(__T) == .int or __T == comptime_int)) { return std.fmt.allocPrint(std.heap.page_allocator, \"{d}\", .{v}) catch unreachable; } else if (comptime (@typeInfo(__T) == .float or __T == comptime_float)) { return std.fmt.allocPrint(std.heap.page_allocator, \"{d}\", .{v}) catch unreachable; } else if (comptime @typeInfo(__T) == .@\"enum\") { return @tagName(v); } else if (comptime @typeInfo(__T) == .optional) { if (v) |unwrapped| { return cp_fmt(unwrapped); } else { return \"null\"; } } else { return std.fmt.allocPrint(std.heap.page_allocator, \"{any}\", .{v}) catch unreachable; } }");
             }
@@ -1050,43 +1050,43 @@ impl Codegen {
         }
 
         if features.needs_equality {
-            self.writeln("fn cp_eq(a: anytype, b: anytype) bool {");
-            self.writeln("    const Ta = @TypeOf(a); const Tb = @TypeOf(b);");
+            self.writeln("fn cp_eq(__cp_a: anytype, __cp_b: anytype) bool {");
+            self.writeln("    const __cp_Ta = @TypeOf(__cp_a); const __cp_Tb = @TypeOf(__cp_b);");
             self.writeln(
-                "    if (comptime @typeInfo(Ta) == .null and @typeInfo(Tb) == .null) return true;",
+                "    if (comptime @typeInfo(__cp_Ta) == .null and @typeInfo(__cp_Tb) == .null) return true;",
             );
-            self.writeln("    if (comptime @typeInfo(Ta) == .null) { if (comptime @typeInfo(Tb) == .optional) return b == null; return false; }");
-            self.writeln("    if (comptime @typeInfo(Tb) == .null) { if (comptime @typeInfo(Ta) == .optional) return a == null; return false; }");
+            self.writeln("    if (comptime @typeInfo(__cp_Ta) == .null) { if (comptime @typeInfo(__cp_Tb) == .optional) return __cp_b == null; return false; }");
+            self.writeln("    if (comptime @typeInfo(__cp_Tb) == .null) { if (comptime @typeInfo(__cp_Ta) == .optional) return __cp_a == null; return false; }");
             if features.needs_collections || features.needs_actors {
-                self.writeln("    if (comptime @typeInfo(Ta) == .optional and @typeInfo(Ta).optional.child == Message) { if (a) |unwrapped_a| return cp_eq(unwrapped_a, b); return false; }");
-                self.writeln("    if (comptime @typeInfo(Tb) == .optional and @typeInfo(Tb).optional.child == Message) { if (b) |unwrapped_b| return cp_eq(a, unwrapped_b); return false; }");
-                self.writeln("    if (comptime Ta == Message and is_string_like(Tb)) { return switch (a) { .string => |s| std.mem.eql(u8, s, to_string_slice(b)), else => false, }; }");
-                self.writeln("    if (comptime Tb == Message and is_string_like(Ta)) { return switch (b) { .string => |s| std.mem.eql(u8, to_string_slice(a), s), else => false, }; }");
-                self.writeln("    if (comptime Ta == Message and (Tb == i32 or Tb == comptime_int)) { return switch (a) { .int => |i| i == b, else => false, }; }");
-                self.writeln("    if (comptime Tb == Message and (Ta == i32 or Ta == comptime_int)) { return switch (b) { .int => |i| a == i, else => false, }; }");
-                self.writeln("    if (comptime Ta == Message and (Tb == f32 or Tb == comptime_float)) { return switch (a) { .float => |f| f == b, else => false, }; }");
-                self.writeln("    if (comptime Tb == Message and (Ta == f32 or Ta == comptime_float)) { return switch (b) { .float => |f| a == f, else => false, }; }");
-                self.writeln("    if (comptime Ta == Message and Tb == bool) { return switch (a) { .boolean => |bl| bl == b, else => false, }; }");
-                self.writeln("    if (comptime Tb == Message and Ta == bool) { return switch (b) { .boolean => |bl| a == bl, else => false, }; }");
-                self.writeln("    if (comptime Ta == Message and Tb == Message) { return MessageContext.eql(.{}, a, b); }");
+                self.writeln("    if (comptime @typeInfo(__cp_Ta) == .optional and @typeInfo(__cp_Ta).optional.child == Message) { if (__cp_a) |__cp_ua| return cp_eq(__cp_ua, __cp_b); return false; }");
+                self.writeln("    if (comptime @typeInfo(__cp_Tb) == .optional and @typeInfo(__cp_Tb).optional.child == Message) { if (__cp_b) |__cp_ub| return cp_eq(__cp_a, __cp_ub); return false; }");
+                self.writeln("    if (comptime __cp_Ta == Message and is_string_like(__cp_Tb)) { return switch (__cp_a) { .string => |__cp_s| std.mem.eql(u8, __cp_s, to_string_slice(__cp_b)), else => false, }; }");
+                self.writeln("    if (comptime __cp_Tb == Message and is_string_like(__cp_Ta)) { return switch (__cp_b) { .string => |__cp_s| std.mem.eql(u8, to_string_slice(__cp_a), __cp_s), else => false, }; }");
+                self.writeln("    if (comptime __cp_Ta == Message and (__cp_Tb == i32 or __cp_Tb == comptime_int)) { return switch (__cp_a) { .int => |__cp_i| __cp_i == __cp_b, else => false, }; }");
+                self.writeln("    if (comptime __cp_Tb == Message and (__cp_Ta == i32 or __cp_Ta == comptime_int)) { return switch (__cp_b) { .int => |__cp_i| __cp_a == __cp_i, else => false, }; }");
+                self.writeln("    if (comptime __cp_Ta == Message and (__cp_Tb == f32 or __cp_Tb == comptime_float)) { return switch (__cp_a) { .float => |__cp_f| __cp_f == __cp_b, else => false, }; }");
+                self.writeln("    if (comptime __cp_Tb == Message and (__cp_Ta == f32 or __cp_Ta == comptime_float)) { return switch (__cp_b) { .float => |__cp_f| __cp_a == __cp_f, else => false, }; }");
+                self.writeln("    if (comptime __cp_Ta == Message and __cp_Tb == bool) { return switch (__cp_a) { .boolean => |__cp_bl| __cp_bl == __cp_b, else => false, }; }");
+                self.writeln("    if (comptime __cp_Tb == Message and __cp_Ta == bool) { return switch (__cp_b) { .boolean => |__cp_bl| __cp_a == __cp_bl, else => false, }; }");
+                self.writeln("    if (comptime __cp_Ta == Message and __cp_Tb == Message) { return MessageContext.eql(.{}, __cp_a, __cp_b); }");
             }
-            self.writeln("    if (comptime is_string_like(Ta) and is_string_like(Tb)) { return std.mem.eql(u8, to_string_slice(a), to_string_slice(b)); }");
-            self.writeln("    if (comptime (@typeInfo(Ta) == .int or Ta == comptime_int) and (@typeInfo(Tb) == .int or Tb == comptime_int)) { return a == b; }");
-            self.writeln("    if (comptime (@typeInfo(Ta) == .float or Ta == comptime_float) and (@typeInfo(Tb) == .float or Tb == comptime_float)) { return a == b; }");
-            self.writeln("    if (comptime @typeInfo(Ta) == .optional and @typeInfo(Tb) == .optional) { if (a) |va| { if (b) |vb| return cp_eq(va, vb); return false; } else { return b == null; } }");
-            self.writeln("    if (comptime @typeInfo(Ta) == .optional) { if (a) |va| return cp_eq(va, b); return false; }");
-            self.writeln("    if (comptime @typeInfo(Tb) == .optional) { if (b) |vb| return cp_eq(a, vb); return false; }");
-            self.writeln("    if (comptime Ta != Tb) return false;");
-            self.writeln("    return a == b;");
+            self.writeln("    if (comptime is_string_like(__cp_Ta) and is_string_like(__cp_Tb)) { return std.mem.eql(u8, to_string_slice(__cp_a), to_string_slice(__cp_b)); }");
+            self.writeln("    if (comptime (@typeInfo(__cp_Ta) == .int or __cp_Ta == comptime_int) and (@typeInfo(__cp_Tb) == .int or __cp_Tb == comptime_int)) { return __cp_a == __cp_b; }");
+            self.writeln("    if (comptime (@typeInfo(__cp_Ta) == .float or __cp_Ta == comptime_float) and (@typeInfo(__cp_Tb) == .float or __cp_Tb == comptime_float)) { return __cp_a == __cp_b; }");
+            self.writeln("    if (comptime @typeInfo(__cp_Ta) == .optional and @typeInfo(__cp_Tb) == .optional) { if (__cp_a) |__cp_va| { if (__cp_b) |__cp_vb| return cp_eq(__cp_va, __cp_vb); return false; } else { return __cp_b == null; } }");
+            self.writeln("    if (comptime @typeInfo(__cp_Ta) == .optional) { if (__cp_a) |__cp_va| return cp_eq(__cp_va, __cp_b); return false; }");
+            self.writeln("    if (comptime @typeInfo(__cp_Tb) == .optional) { if (__cp_b) |__cp_vb| return cp_eq(__cp_a, __cp_vb); return false; }");
+            self.writeln("    if (comptime __cp_Ta != __cp_Tb) return false;");
+            self.writeln("    return __cp_a == __cp_b;");
             self.writeln("}");
-            self.writeln("fn cp_neq(a: anytype, b: anytype) bool { return !cp_eq(a, b); }");
+            self.writeln("fn cp_neq(__cp_a: anytype, __cp_b: anytype) bool { return !cp_eq(__cp_a, __cp_b); }");
         }
 
         if features.needs_comparison {
-            self.writeln("fn cp_lt(a: anytype, b: anytype) bool { const Ta = @TypeOf(a); const Tb = @TypeOf(b); if (comptime is_string_like(Ta) and is_string_like(Tb)) { return std.mem.order(u8, to_string_slice(a), to_string_slice(b)) == .lt; } return a < b; }");
-            self.writeln("fn cp_gt(a: anytype, b: anytype) bool { const Ta = @TypeOf(a); const Tb = @TypeOf(b); if (comptime is_string_like(Ta) and is_string_like(Tb)) { return std.mem.order(u8, to_string_slice(a), to_string_slice(b)) == .gt; } return a > b; }");
-            self.writeln("fn cp_lte(a: anytype, b: anytype) bool { const Ta = @TypeOf(a); const Tb = @TypeOf(b); if (comptime is_string_like(Ta) and is_string_like(Tb)) { const ord = std.mem.order(u8, to_string_slice(a), to_string_slice(b)); return ord == .lt or ord == .eq; } return a <= b; }");
-            self.writeln("fn cp_gte(a: anytype, b: anytype) bool { const Ta = @TypeOf(a); const Tb = @TypeOf(b); if (comptime is_string_like(Ta) and is_string_like(Tb)) { const ord = std.mem.order(u8, to_string_slice(a), to_string_slice(b)); return ord == .gt or ord == .eq; } return a >= b; }");
+            self.writeln("fn cp_lt(__cp_a: anytype, __cp_b: anytype) bool { const __cp_Ta = @TypeOf(__cp_a); const __cp_Tb = @TypeOf(__cp_b); if (comptime is_string_like(__cp_Ta) and is_string_like(__cp_Tb)) { return std.mem.order(u8, to_string_slice(__cp_a), to_string_slice(__cp_b)) == .lt; } return __cp_a < __cp_b; }");
+            self.writeln("fn cp_gt(__cp_a: anytype, __cp_b: anytype) bool { const __cp_Ta = @TypeOf(__cp_a); const __cp_Tb = @TypeOf(__cp_b); if (comptime is_string_like(__cp_Ta) and is_string_like(__cp_Tb)) { return std.mem.order(u8, to_string_slice(__cp_a), to_string_slice(__cp_b)) == .gt; } return __cp_a > __cp_b; }");
+            self.writeln("fn cp_lte(__cp_a: anytype, __cp_b: anytype) bool { const __cp_Ta = @TypeOf(__cp_a); const __cp_Tb = @TypeOf(__cp_b); if (comptime is_string_like(__cp_Ta) and is_string_like(__cp_Tb)) { const __cp_ord = std.mem.order(u8, to_string_slice(__cp_a), to_string_slice(__cp_b)); return __cp_ord == .lt or __cp_ord == .eq; } return __cp_a <= __cp_b; }");
+            self.writeln("fn cp_gte(__cp_a: anytype, __cp_b: anytype) bool { const __cp_Ta = @TypeOf(__cp_a); const __cp_Tb = @TypeOf(__cp_b); if (comptime is_string_like(__cp_Ta) and is_string_like(__cp_Tb)) { const __cp_ord = std.mem.order(u8, to_string_slice(__cp_a), to_string_slice(__cp_b)); return __cp_ord == .gt or __cp_ord == .eq; } return __cp_a >= __cp_b; }");
         }
 
         if features.needs_hash {
@@ -1148,13 +1148,13 @@ impl Codegen {
                 "threadlocal var fd_to_run: [1024]*const fn(*anyopaque) anyerror!void = undefined;",
             );
             self.writeln("threadlocal var active_fds: usize = 0;");
-            self.writeln("fn register_fd(fd: i32, run: *const fn(*anyopaque) anyerror!void, ctx: *anyopaque, events: i16) void {");
+            self.writeln("fn register_fd(__cp_fd: i32, __cp_run: *const fn(*anyopaque) anyerror!void, __cp_ctx: *anyopaque, __cp_events: i16) void {");
             self.writeln("    if (active_fds < 1024) {");
             self.writeln(
-                "        poll_fds[active_fds] = .{ .fd = fd, .events = events, .revents = 0 };",
+                "        poll_fds[active_fds] = .{ .fd = __cp_fd, .events = __cp_events, .revents = 0 };",
             );
-            self.writeln("        fd_to_ctx[active_fds] = ctx;");
-            self.writeln("        fd_to_run[active_fds] = run;");
+            self.writeln("        fd_to_ctx[active_fds] = __cp_ctx;");
+            self.writeln("        fd_to_run[active_fds] = __cp_run;");
             self.writeln("        active_fds += 1;");
             self.writeln("    }");
             self.writeln("}");
@@ -1199,7 +1199,7 @@ impl Codegen {
             self.writeln("threadlocal var queue_len: usize = 0;");
             self.writeln("threadlocal var current_node_id: u32 = 0;");
             self.writeln("threadlocal var next_local_id: u32 = 1;");
-            self.writeln("fn schedule(run: *const fn(*anyopaque) anyerror!void, ctx: *anyopaque) void { if (current_node_id == 0) { global_task_queue.push(.{ .run = run, .ctx = ctx }); } else { if (queue_len < 1000) { task_queue[queue_len] = .{ .run = run, .ctx = ctx }; queue_len += 1; } } }");
+            self.writeln("fn schedule(__cp_run: *const fn(*anyopaque) anyerror!void, __cp_ctx: *anyopaque) void { if (current_node_id == 0) { global_task_queue.push(.{ .run = __cp_run, .ctx = __cp_ctx }); } else { if (queue_len < 1000) { task_queue[queue_len] = .{ .run = __cp_run, .ctx = __cp_ctx }; queue_len += 1; } } }");
             self.writeln("const _WorkerPoolRunner = struct { pub fn run() void { while (!global_runtime_shutdown.load(.acquire)) { if (global_task_queue.pop()) |task| { _ = global_running_workers.fetchAdd(1, .acquire); task.run(task.ctx) catch {}; _ = global_running_workers.fetchSub(1, .release); } else { const ts = std.os.linux.timespec{ .sec = 0, .nsec = 100_000 }; _ = std.os.linux.nanosleep(&ts, null); } } } };");
             self.writeln("");
             self.writeln("// --- Cross-Thread Channels & Mailboxes ---");
@@ -1228,8 +1228,8 @@ impl Codegen {
             if !self.enum_defs.contains_key("Task") {
                 self.writeln("pub const Task = CpTask;");
             }
-            self.writeln("pub const JoinBarrier = struct { lock: Spinlock = .{}, remaining: usize, total: usize, results: []Message, waiter_ctx: ?*anyopaque = null, waiter_fn: ?*const fn(*anyopaque) anyerror!void = null, pub fn init(allocator: std.mem.Allocator, total: usize) !*JoinBarrier { const b = try allocator.create(JoinBarrier); b.* = .{ .remaining = total + 1, .total = total, .results = try allocator.alloc(Message, total), .waiter_ctx = null, .waiter_fn = null }; return b; } pub fn on_task_done(self: *JoinBarrier, idx: usize, msg: Message) void { self.lock.acquire(); self.results[idx] = msg; self.remaining -= 1; const done = (self.remaining == 0); const w_ctx_opt = self.waiter_ctx; const w_fn_opt = self.waiter_fn; if (done and w_ctx_opt != null) { self.waiter_ctx = null; self.waiter_fn = null; } self.lock.release(); if (done) { if (w_ctx_opt) |w_ctx| { const w_fn = w_fn_opt.?; const base_waiter: *BaseContext = @ptrCast(@alignCast(w_ctx)); const arr_res = std.heap.page_allocator.alloc(Message, self.total) catch unreachable; @memcpy(arr_res, self.results); base_waiter.await_result = Message{ .array = arr_res }; schedule(w_fn, w_ctx); } } } pub fn finish_setup_and_should_suspend(self: *JoinBarrier) bool { self.lock.acquire(); self.remaining -= 1; const done = (self.remaining == 0); if (done) { const base_waiter: *BaseContext = @ptrCast(@alignCast(self.waiter_ctx.?)); const arr_res = std.heap.page_allocator.alloc(Message, self.total) catch unreachable; @memcpy(arr_res, self.results); base_waiter.await_result = Message{ .array = arr_res }; self.waiter_ctx = null; self.waiter_fn = null; } self.lock.release(); return !done; } };");
-            self.writeln("pub fn __cp_task_bridge(p: *anyopaque) anyerror!void { const t: *CpTask = @ptrCast(@alignCast(p)); t.lock.acquire(); t.state = 2; const jb = t.join_barrier; const j_idx = t.join_idx; const w_ctx_opt = t.waiter_ctx; const w_fn_opt = t.waiter_fn; t.waiter_ctx = null; t.waiter_fn = null; const res = t.base.await_result; t.lock.release(); if (jb) |b| { b.on_task_done(j_idx, res orelse Message{ .string = \"\" }); } if (w_ctx_opt) |w_ctx| { const w_fn = w_fn_opt.?; const base_waiter: *BaseContext = @ptrCast(@alignCast(w_ctx)); base_waiter.await_result = res; schedule(w_fn, w_ctx); } _ = global_active_tasks.fetchSub(1, .release); }");
+            self.writeln("pub const JoinBarrier = struct { lock: Spinlock = .{}, remaining: usize, total: usize, results: []Message, waiter_ctx: ?*anyopaque = null, waiter_fn: ?*const fn(*anyopaque) anyerror!void = null, pub fn init(allocator: std.mem.Allocator, total: usize) !*JoinBarrier { const __cp_b = try allocator.create(JoinBarrier); __cp_b.* = .{ .remaining = total + 1, .total = total, .results = try allocator.alloc(Message, total), .waiter_ctx = null, .waiter_fn = null }; return __cp_b; } pub fn on_task_done(self: *JoinBarrier, idx: usize, msg: Message) void { self.lock.acquire(); self.results[idx] = msg; self.remaining -= 1; const done = (self.remaining == 0); const w_ctx_opt = self.waiter_ctx; const w_fn_opt = self.waiter_fn; if (done and w_ctx_opt != null) { self.waiter_ctx = null; self.waiter_fn = null; } self.lock.release(); if (done) { if (w_ctx_opt) |w_ctx| { const w_fn = w_fn_opt.?; const base_waiter: *BaseContext = @ptrCast(@alignCast(w_ctx)); const arr_res = std.heap.page_allocator.alloc(Message, self.total) catch unreachable; @memcpy(arr_res, self.results); base_waiter.await_result = Message{ .array = arr_res }; schedule(w_fn, w_ctx); } } } pub fn finish_setup_and_should_suspend(self: *JoinBarrier) bool { self.lock.acquire(); self.remaining -= 1; const done = (self.remaining == 0); if (done) { const base_waiter: *BaseContext = @ptrCast(@alignCast(self.waiter_ctx.?)); const arr_res = std.heap.page_allocator.alloc(Message, self.total) catch unreachable; @memcpy(arr_res, self.results); base_waiter.await_result = Message{ .array = arr_res }; self.waiter_ctx = null; self.waiter_fn = null; } self.lock.release(); return !done; } };");
+            self.writeln("pub fn __cp_task_bridge(p: *anyopaque) anyerror!void { const t: *CpTask = @ptrCast(@alignCast(p)); t.lock.acquire(); t.state = 2; const jb = t.join_barrier; const j_idx = t.join_idx; const w_ctx_opt = t.waiter_ctx; const w_fn_opt = t.waiter_fn; t.waiter_ctx = null; t.waiter_fn = null; const res = t.base.await_result; t.lock.release(); if (jb) |__cp_b| { __cp_b.on_task_done(j_idx, res orelse Message{ .string = \"\" }); } if (w_ctx_opt) |w_ctx| { const w_fn = w_fn_opt.?; const base_waiter: *BaseContext = @ptrCast(@alignCast(w_ctx)); base_waiter.await_result = res; schedule(w_fn, w_ctx); } _ = global_active_tasks.fetchSub(1, .release); }");
             self.writeln("pub fn cp_msg_to_val(m: Message) []const u8 { return cp_fmt(m); }");
         }
         if features.needs_unpack {

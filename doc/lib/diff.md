@@ -95,3 +95,19 @@ pub fn demoDiff(): ! {
    - 以共同祖先 `base` 为基准分别比对 `ours` 与 `theirs`：互不重叠的修改自动无损合并；同一行区间被双方不同修改时输出标准 `<<<<<<<` / `=======` / `>>>>>>>` 冲突标记并置位 `MergeResult.has_conflicts`。
 3. **行级 vs 词级差分选型**：
    - 代码补丁与版本控制使用 `DiffEngine.diffLines`；长段落文本或断言行内细粒度高亮使用 `DiffEngine.diffWords` + `tokenizeWordsAlloc`。
+
+
+## 4. 确定性零下溢行级 3-Way Merge 与 Unified Diff（`merge3.cp`）
+
+吸收自 `caprepo/src/merge3.cp`（参考 Jujutsu / Fossil `merge3.c`），纯 CP 零外部依赖，无符号整数零下溢风险：
+
+```cp
+import { Merge3Result, merge3Lines, createUnifiedDiff } from "cap:diff";
+```
+
+- `pub struct Merge3Result { clean: bool, conflict_count: usize, merged_text: []u8 }`
+- `pub fn merge3Lines(alloc: std.mem.Allocator, base: []const u8, ours: []const u8, theirs: []const u8): Merge3Result!`
+  - 不同行的非重叠修改自动干净合并（`clean == true, conflict_count == 0`）；
+  - 同行分歧修改自动输出标准 `<<<<<<< ours` / `=======` / `>>>>>>> theirs` 冲突标记而不中断流水线。
+- `pub fn createUnifiedDiff(alloc: std.mem.Allocator, old_name: []const u8, new_name: []const u8, old_text: []const u8, new_text: []const u8): ([]u8)!`
+  - 生成标准 Unified Diff 补丁文本；输入一致时返回空切片。

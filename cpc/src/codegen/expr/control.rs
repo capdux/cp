@@ -10,8 +10,8 @@ impl Codegen {
             Expr::OptMember(mem) => {
                 let obj_code = self.generate_expr(&mem.obj);
                 let prop = match mem.prop.sym.as_str() {
-                    "length" => "len",
-                    other => other,
+                    "length" => "len".to_string(),
+                    other => Self::escape_zig_ident(other),
                 };
                 let id = self.lambda_counter;
                 self.lambda_counter += 1;
@@ -22,7 +22,7 @@ impl Codegen {
             Expr::OptCall(call) => {
                 if let Expr::OptMember(mem) | Expr::Member(mem) = &*call.callee {
                     let obj_code = self.generate_expr(&mem.obj);
-                    let prop = &mem.prop.sym;
+                    let prop = Self::escape_zig_ident(&mem.prop.sym);
                     let mut args = String::new();
                     for (idx, arg) in call.args.iter().enumerate() {
                         args.push_str(&self.generate_expr(arg));
@@ -227,6 +227,42 @@ impl Codegen {
                                 self.locals.contains_key(&id.sym)
                                     || !self.fn_sigs.get(&id.sym).map_or(false, |f| f.is_async)
                             }
+                            Expr::Member(mem) => {
+                                let obj_type = self.infer_zig_type(None, Some(&mem.obj));
+                                let base = obj_type
+                                    .trim_start_matches('*')
+                                    .trim_start_matches("const ");
+                                let is_valid_type_ident = !base.is_empty()
+                                    && base
+                                        .chars()
+                                        .next()
+                                        .map_or(false, |c| c.is_ascii_alphabetic() || c == '_')
+                                    && base
+                                        .chars()
+                                        .all(|c| c.is_ascii_alphanumeric() || c == '_');
+                                let is_prim = matches!(
+                                    base,
+                                    "anytype"
+                                        | "anyopaque"
+                                        | "void"
+                                        | "bool"
+                                        | "i8"
+                                        | "i16"
+                                        | "i32"
+                                        | "i64"
+                                        | "i128"
+                                        | "isize"
+                                        | "u8"
+                                        | "u16"
+                                        | "u32"
+                                        | "u64"
+                                        | "u128"
+                                        | "usize"
+                                        | "f32"
+                                        | "f64"
+                                );
+                                !is_valid_type_ident || is_prim
+                            }
                             _ => false,
                         };
                         if is_local_or_non_async_ident {
@@ -370,8 +406,8 @@ impl Codegen {
                 if matches!(&*member.obj, Expr::OptMember(_) | Expr::OptCall(_)) {
                     let obj_code = self.generate_expr(&member.obj);
                     let prop = match member.prop.sym.as_str() {
-                        "length" => "len",
-                        other => other,
+                        "length" => "len".to_string(),
+                        other => Self::escape_zig_ident(other),
                     };
                     let id = self.lambda_counter;
                     self.lambda_counter += 1;

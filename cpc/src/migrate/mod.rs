@@ -154,7 +154,11 @@ fn is_source_file(lang: SourceLang, path: &Path, include_tests: bool) -> bool {
                 || ext == "js"
                 || ext == "mjs"
                 || ext == "cjs";
-            if !valid_ext || fname.ends_with(".d.ts") || fname.ends_with(".d.mts") || fname.ends_with(".d.cts") {
+            if !valid_ext
+                || fname.ends_with(".d.ts")
+                || fname.ends_with(".d.mts")
+                || fname.ends_with(".d.cts")
+            {
                 return false;
             }
             if !include_tests
@@ -450,9 +454,8 @@ fn migrate_project_recursive(
             for (dname, dver, is_dev) in raw_deps {
                 let tier = if let Some(t) = resolve_builtin_or_official(lang, &dname) {
                     t
-                } else if let Some(existing) = global_reg_index
-                    .as_ref()
-                    .and_then(|idx| idx.lookup(&dname))
+                } else if let Some(existing) =
+                    global_reg_index.as_ref().and_then(|idx| idx.lookup(&dname))
                 {
                     if existing.kind == "stdlib" {
                         DepTier::Builtin {
@@ -697,11 +700,8 @@ fn migrate_project_recursive(
                 let effective_src = if lang == SourceLang::Js || js_infer::is_js_file_path(&rel_str)
                 {
                     call_sites.collect_from_source(&source);
-                    let prep = js_infer::preprocess_js_to_typed_ts(
-                        &source,
-                        Some(src_dir),
-                        &call_sites,
-                    );
+                    let prep =
+                        js_infer::preprocess_js_to_typed_ts(&source, Some(src_dir), &call_sites);
                     if let Some(note) = prep.stats.summary_note() {
                         extra_notes.push(note);
                     }

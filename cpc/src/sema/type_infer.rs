@@ -208,6 +208,7 @@ impl Analyzer {
                                 | "FinalizationRegistry"
                                 | "WeakRef"
                                 | "Function"
+                                | "arguments"
                         ) {
                             Ok(Type::Any)
                         } else {
@@ -464,7 +465,7 @@ impl Analyzer {
             }
             Expr::Call(call) => {
                 if let Expr::Ident(fid) = &*call.callee {
-                    if fid.sym == "num" || fid.sym == "Number" {
+                    if (fid.sym == "num" || fid.sym == "Number") && self.resolve(&fid.sym).is_none() {
                         return Err(SemaError::InvalidCast(
                             "CP does not support 'num()' or 'Number()'. CP is strongly typed: use specific numeric types like i32(x), u32(x), usize(x), or f64(x).".to_string(),
                             call.span,

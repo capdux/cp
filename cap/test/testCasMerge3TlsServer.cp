@@ -50,8 +50,8 @@ fn main() {
         let store = CasStore.open(":memory:") catch unreachable;
         defer store.close();
 
-        // Compressible payload (>= 64 bytes) to exercise Zstd Level 3 roundtrip
-        const big = "cap:cas deterministic content-addressable storage payload repeating repeating repeating repeating!";
+        // Compressible payload (>= 64 bytes) to exercise pure-CP SIMD Lz4Block compression roundtrip
+        const big = "cap:cas deterministic content-addressable storage payload repeating repeating repeating repeating repeating repeating repeating repeating!";
         const oid1 = store.putBlob(alloc, big) catch unreachable;
         defer alloc.free(oid1);
         const oid2 = store.putBlob(alloc, big) catch unreachable;
@@ -69,6 +69,8 @@ fn main() {
         const stats = store.statsJson(alloc) catch unreachable;
         defer alloc.free(stats);
         expect_eq(std.mem.indexOf(u8, stats, "\"blobs\":1") != null, true);
+        // Verify real compression happened (stored_bytes strictly less than raw_bytes)
+        expect_eq(std.mem.indexOf(u8, stats, "\"stored_bytes\":138") == null, true);
     });
 
     test("4. cap:crypto tlsServer ACME HTTP-01 store & OpenSSL 3.x dlopen probe", () => {

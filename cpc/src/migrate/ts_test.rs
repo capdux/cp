@@ -145,6 +145,7 @@ pub fn is_ts_test_file(rel_path: &str, source: &str) -> bool {
         "./pageTest",
         "./browserTest",
         "./contextTest",
+        "./harness",
         "test as it",
     ];
     TEST_PKGS.iter().any(|pat| source.contains(pat))
@@ -168,6 +169,7 @@ fn is_test_framework_import_line(trimmed: &str) -> bool {
         "pageTest",
         "browserTest",
         "contextTest",
+        "./harness",
     ];
     TARGETS.iter().any(|t| trimmed.contains(t))
 }
@@ -488,14 +490,44 @@ fn normalize_test_call_line(line: &str) -> String {
     if let Some(r) = cb.strip_prefix("async ") {
         cb = r.trim_start();
     }
+    // Support `async function({ page }) {` / `function({ page }) {` / `function name({ page }) {`
+    if let Some(after_fn) = cb.strip_prefix("function") {
+        let after_fn_trim = after_fn.trim_start();
+        if after_fn_trim.starts_with('(') {
+            cb = after_fn_trim;
+        } else if let Some(lp) = after_fn_trim.find('(') {
+            let fn_name = after_fn_trim[..lp].trim();
+            if fn_name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+                cb = &after_fn_trim[lp..];
+            }
+        }
+    }
 
-    // Rewrite `(...) => <tail>` to `() => <tail>` so CP `test(name, () => { ... })` matches signature
+    // Rewrite `(...) => <tail>` / `function(...) {` to `() => <tail>` so CP `test(name, () => { ... })` matches signature
     // and inject local stub bindings for destructured Playwright fixtures like `({ page, server })`
     if cb.starts_with('(') {
         if let Some(close_p) = find_matching_delim(cb, 0, b'(', b')') {
             let param_inner = cb[1..close_p].trim();
+            // Split top-level comma-separated params respecting `{ ... }`, `[ ... ]`, `( ... )`
+            let mut top_parts: Vec<&str> = Vec::new();
+            {
+                let mut depth = 0i32;
+                let mut start = 0usize;
+                for (bi, ch) in param_inner.char_indices() {
+                    match ch {
+                        '{' | '[' | '(' => depth += 1,
+                        '}' | ']' | ')' => depth -= 1,
+                        ',' if depth == 0 => {
+                            top_parts.push(&param_inner[start..bi]);
+                            start = bi + 1;
+                        }
+                        _ => {}
+                    }
+                }
+                top_parts.push(&param_inner[start..]);
+            }
             let mut fixture_names: Vec<String> = Vec::new();
-            for top_part in param_inner.split(',') {
+            for top_part in top_parts {
                 let tp = top_part.trim();
                 if tp.is_empty() || tp.starts_with("...") {
                     continue;
@@ -553,7 +585,11 @@ fn normalize_test_call_line(line: &str) -> String {
                 }
             }
             let after_p = cb[close_p + 1..].trim_start();
-            if let Some(after_arrow) = after_p.strip_prefix("=>") {
+            let after_body_opt = after_p
+                .strip_prefix("=>")
+                .or_else(|| if after_p.starts_with('{') { Some(after_p) } else { None });
+            if let Some(after_arrow) = after_body_opt {
+                let arrow_sep = if after_arrow.starts_with('{') { " " } else { "" };
                 if !fixture_names.is_empty() {
                     if let Some(lb) = after_arrow.find('{') {
                         let mut decls = String::new();
@@ -561,16 +597,17 @@ fn normalize_test_call_line(line: &str) -> String {
                             decls.push_str(&format!(" let {} = {{}};", fname));
                         }
                         return format!(
-                            "{}test({}, () =>{}{}{}",
+                            "{}test({}, () =>{}{}{}{}",
                             indent,
                             name_arg,
+                            arrow_sep,
                             &after_arrow[..=lb],
                             decls,
                             &after_arrow[lb + 1..]
                         );
                     }
                 }
-                return format!("{}test({}, () =>{}", indent, name_arg, after_arrow);
+                return format!("{}test({}, () =>{}{}", indent, name_arg, arrow_sep, after_arrow);
             }
         }
     }
@@ -850,12 +887,14 @@ pub fn rewrite_ts_expect_calls(line: &str) -> String {
 }
 
 fn is_describe_open_line(trimmed: &str) -> bool {
-    let starts_describe = trimmed.starts_with("describe(")
-        || trimmed.starts_with("test.describe(")
-        || trimmed.starts_with("describe.only(")
-        || trimmed.starts_with("describe.skip(")
-        || trimmed.starts_with("test.describe.only(")
-        || trimmed.starts_with("test.describe.skip(");
+    let s = trimmed.strip_prefix("await ").unwrap_or(trimmed).trim_start();
+    let starts_describe = s.starts_with("describe(")
+        || s.starts_with("test.describe(")
+        || s.starts_with("describe.only(")
+        || s.starts_with("describe.skip(")
+        || s.starts_with("test.describe.only(")
+        || s.starts_with("test.describe.skip(")
+        || s.starts_with("test.step(");
     if !starts_describe {
         return false;
     }
@@ -966,7 +1005,36 @@ pub fn lower_ts_test_to_cap_test(cp_code: &str) -> String {
     let mut brace_depth = 0i32;
     let mut describe_depths: Vec<i32> = Vec::new();
 
-    for raw_line in cp_code.lines() {
+    let raw_lines: Vec<&str> = cp_code.lines().collect();
+    let mut li = 0usize;
+    while li < raw_lines.len() {
+        let mut combined_buf: Option<String> = None;
+        let cur_trim = raw_lines[li].trim();
+        let starts_test_hdr = cur_trim.starts_with("test(")
+            || cur_trim.starts_with("it(")
+            || cur_trim.starts_with("test.only(")
+            || cur_trim.starts_with("test.skip(")
+            || cur_trim.starts_with("test.fixme(")
+            || cur_trim.starts_with("test.fail(")
+            || cur_trim.starts_with("test.slow(")
+            || cur_trim.starts_with("it.only(")
+            || cur_trim.starts_with("it.skip(");
+        if starts_test_hdr && !cur_trim.contains("=>") {
+            let mut merged = raw_lines[li].to_string();
+            let mut look = li;
+            while look + 1 < raw_lines.len() && look - li < 12 {
+                look += 1;
+                merged.push(' ');
+                merged.push_str(raw_lines[look].trim());
+                if merged.contains("=>") && merged.contains('{') {
+                    li = look;
+                    combined_buf = Some(merged);
+                    break;
+                }
+            }
+        }
+        let raw_line = combined_buf.as_deref().unwrap_or(raw_lines[li]);
+        li += 1;
         let trimmed = raw_line.trim();
         let indent_len = raw_line.len() - raw_line.trim_start().len();
         let indent = &raw_line[..indent_len];
@@ -1028,12 +1096,21 @@ pub fn lower_ts_test_to_cap_test(cp_code: &str) -> String {
         joined = with_import;
     }
 
+    // Lower Playwright `test.info()` to a lightweight info object stub so Zig keyword `test` is never emitted as a value
+    if joined.contains("test.info()") {
+        joined = joined.replace("test.info()", "({ outputDir: \"\", title: \"\", retry: 0 })");
+    }
+
     // Inject lightweight stubs for any test-runner globals that remain referenced (e.g. multiline expect(), beforeEach)
     let mut test_stubs = String::new();
     for &g in &["expect", "beforeEach", "afterEach", "beforeAll", "afterAll"] {
         let used = joined.lines().any(|l| {
             let t = l.trim();
-            if t.starts_with("//") || t.starts_with("import ") {
+            if t.starts_with("//")
+                || t.starts_with("import ")
+                || t.starts_with("export {")
+                || t.starts_with("export *")
+            {
                 return false;
             }
             let bytes = t.as_bytes();

@@ -18929,3 +18929,158 @@ bun agy 按你的建议,优化了方案, 更新了 GEMINI.md 和 脚本文件
   > ### 3. 当前真实资产盘点
   > - **`capdux.org` 线上真实可安装的官方 `.cap` 包**：**258 个**（全部有完整源码 + `.d.cp` + 100% 单测通过，不是空壳；刚又新完工 6/6 PASS 的 npm 包 [`@cap/cookie-sign`](file:///data/dev/cp/packages/@cap/cookie-sign/src/index.cp) 2.12 亿/周、[`@cap/path-to-regexp`](file:///data/dev/cp/packages/@cap/path-to-regexp/src/index.cp) 6500 万/周、[`@cap/cidr-tools`](file:///data/dev/cp/packages/@cap/cidr-tools/src/index.cp)）；
   > - **3 路子智能体继续全速在跑 npm 高下载包**：`@cap/content-disposition`、`@cap/range-parser`、`@cap/accepts`，完工即刻收口 **Batch 49（突破 400 条映射 + 260+ 官方包）**！
+
+### 2026-11-28（下游工单全量补录：`task-capsurf-20261128-pw-httpmethod`）[ticket:task-capsurf-20261128-pw-httpmethod]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-11-28 18:32:34` | 状态：`resolved` | 结单：`2026-11-28T18:40:24`
+- **报错/需求摘要**：cap add playwright 后在非 --modular 模式下 cap run 报错: Non-exhaustive switch on enum 'HttpMethod' (lib/web/openapiSpec.cp 与 lib/http/methodparse.cp 同名 enum 在单文件合并 lowering 时冲突；--modular 正常)
+- **结单与处理汇报**：已修复: 1) lib/web OpenAPI 专用 HttpMethod 重命名为 OpenApiHttpMethod，彻底消除与 cap:http HttpMethod 冲突；2) packages/playwright 改用精确子路径导入 (cap:http/method, cap:http/client, cap:web/app, cap:web/server, cap:web/wsServer)；3) cap run / cap build 默认启用 --modular（保留 --flatten/--no-modular 开关）并重新发布 release 版 cap。已实测 cap run temp/repro_pw_non_modular_httpmethod.cp、testCapPlaywright (24/24) 与真实 Chromium 启动全绿通过。
+
+### 2026-11-28（下游工单全量补录：`task-capsurf-20261128-pptr-connect`）[ticket:task-capsurf-20261128-pptr-connect]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-11-28 18:32:34` | 状态：`resolved` | 结单：`2026-11-28T18:40:24`
+- **报错/需求摘要**：cap add puppeteer 后在非 --modular 模式下 cap run 报错: duplicate struct member name 'connect' (extern c fn connect 与 puppeteer 导出 pub fn connect 在单文件合并 .zig 中重名冲突；--modular 正常)
+- **结单与处理汇报**：已修复: lib/cdp/transport.cp 移除 socket/connect/send/recv/fork/_exit/kill/waitpid/usleep/geteuid 顶层 @c 声明，改用 Zig 原生 std.c.* (含 std.c.SIG.KILL 与 std.c.nanosleep)，零顶层 C 符号污染；同时 cap run / cap build 默认启用 --modular。已实测 cap run temp/repro_pptr_non_modular_connect.cp、cap run --flatten temp/repro_pptr_non_modular_connect.cp、testCapPuppeteer (18/18) 与真实 Chromium 启动全绿通过。
+
+### 2026-11-28（下游工单全量补录：`task-capsurf-20261128-cdp-transport-zig017`）[ticket:task-capsurf-20261128-cdp-transport-zig017]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-11-28 18:36:02` | 状态：`resolved` | 结单：`2026-11-28T18:45:44`
+- **报错/需求摘要**：cap:cdp (lib/cdp/transport.cp) 在 Zig 0.17.0 下 --modular 编译失败: 1) transport.zig:251 std.c 无 execvp 成员; 2) transport.zig:443 std.c.kill(self.child_pid, 9) 需要 os.linux.SIG 枚举而非 comptime_int; 3) 非 modular 报 transport.cp:244 timespec{ sec: 0, ... } E0100。
+- **结单与处理汇报**：已修复并验证通过 (commit 919bc133b): lib/cdp/transport.cp 已改用 CdpTimespec + std.c.nanosleep、std.c.SIG.KILL 以及独立 @c execvp，Zig 0.17.0 --modular 与默认模式均完全兼容。实测 cap test -m temp/repro_pw_transport_zig017.cp 24/24 PASS。
+
+### 2026-11-28（下游工单全量补录：`task-capsurf-20261128-pptr-queryselector-box`）[ticket:task-capsurf-20261128-pptr-queryselector-box]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-11-28 18:36:02` | 状态：`resolved` | 结单：`2026-11-28T18:45:44`
+- **报错/需求摘要**：packages/puppeteer 存在 2 个功能缺陷: 1) frame.cp:249 DOM.getDocument 返回嵌套 root.nodeId，extractTopLevelField 提取失败回退 1，导致第二次 querySelector 必现 ElementNotFound; 2) handles.cp:186-200 boundingBox 丢弃 DOM.getBoxModel 响应固定返回默认 {10,10,100,32}。
+- **结单与处理汇报**：已修复并验证通过: 1) packages/puppeteer/src/frame.cp 修复 DOM.getDocument 嵌套 root.nodeId 提取并新增 doc_root_node_id 缓存（goto/setContent 重置，查询失败自动刷新重试），同时升级 querySelectorAll 解析真实 nodeIds；2) packages/puppeteer/src/handles.cp boundingBox() 真实解析 DOM.getBoxModel 的 model.border/content 四边形坐标。真实 Chromium 158 实测连续 querySelector('#a') & querySelector('#b') 及 el1.boundingBox() (精确返回 x=42.0 y=64.0 w=180.0 h=52.0) 100% PASS，testCapPuppeteer 18/18 PASS。
+
+### 2026-11-28（下游工单全量补录：`task-capsurf-20261128-pptr-eval-exc`）[ticket:task-capsurf-20261128-pptr-eval-exc]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-11-28 18:43:31` | 状态：`resolved` | 结单：`2026-11-28T18:49:48`
+- **报错/需求摘要**：packages/puppeteer/src/frame.cp:164-185 Frame.evaluate 仅判断 resp.is_error，未解析 Runtime.evaluate 正常返回体中的 exceptionDetails，导致 JS throw 时 has_exception 仍为 false。
+- **结单与处理汇报**：已修复: packages/puppeteer/src/frame.cp Frame.evaluate 新增 exceptionDetails 解析（提取 exception.description / text 写入 out_buf 并置位 has_exception=true）。真实 Chromium 158 实测 throw new Error('boom123') 返回 has_exception=true 且含完整错误堆栈，testCapPuppeteer 18/18 PASS。
+
+### 2026-11-28（下游工单全量补录：`task-capsurf-20261128-pptr-el-eval`）[ticket:task-capsurf-20261128-pptr-el-eval]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-11-28 18:43:31` | 状态：`resolved` | 结单：`2026-11-28T18:49:48`
+- **报错/需求摘要**：packages/puppeteer/src/handles.cp:72-116 DOM.querySelector 构造的 ElementHandle object_id 为空，JSHandle.evaluate 走 Runtime.evaluate 返回函数对象；且 callFunctionOn 未传 objectId 也未提取结果写入 out_buf。
+- **结单与处理汇报**：已修复: packages/puppeteer/src/handles.cp ElementHandle 新增 ensureObjectId()（通过 DOM.resolveNode 解析真实 objectId 并缓存），JSHandle.evaluate 对 objectId + functionDeclaration 做 JSON 转义后发送 Runtime.callFunctionOn (returnByValue:true) 并将结果写入 out_buf。真实 Chromium 158 实测 el.evaluate 返回 'HelloBtn'，testCapPuppeteer 18/18 PASS。
+
+### 2026-11-28（下游工单全量补录：`task-capsurf-20261128-pptr-hover-box`）[ticket:task-capsurf-20261128-pptr-hover-box]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-11-28 18:43:31` | 状态：`resolved` | 结单：`2026-11-28T18:49:48`
+- **报错/需求摘要**：packages/puppeteer/src/handles.cp:297-303 ElementHandle.hover (及 click/tap) 直接使用未填充的 _.box (0,0,0,0) 计算中心点，未先调用 _.boundingBox() 获取元素坐标。
+- **结单与处理汇报**：已修复: packages/puppeteer/src/handles.cp ElementHandle.hover / click / tap 均先调用 _.boundingBox() 刷新真实坐标再计算中心点。真实 Chromium 158 实测 onmouseenter+onclick 均精确命中返回 '1:1'，testCapPuppeteer 18/18 PASS。
+
+### 2026-11-28（下游工单全量补录：`task-capsurf-20261128-cdp-navigate-json-escape`）[ticket:task-capsurf-20261128-cdp-navigate-json-escape]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-11-28 18:44:45` | 状态：`resolved` | 结单：`2026-11-28T18:49:48`
+- **报错/需求摘要**：lib/cdp/domains.cp:45-49 PageDomain.navigate 直接拼接 {{"url":"{s}"}} 未对 URL 中的双引号等做 JSON 转义，含引号 data: URL 导致 Chromium 不响应并引发 transport.cp recvTextFrame 无限挂起。
+- **结单与处理汇报**：已修复: lib/cdp/domains.cp 新增零堆分配 cdpWriteJsonEscaped 覆盖 PageDomain.navigate / RuntimeDomain.evaluate / DomDomain.querySelector 的完整 JSON 字符串转义。真实 Chromium 158 实测含双引号 data: URL 导航即时返回零挂起，test_cdp_production_deep 11/11 PASS。
+
+### 2026-11-28（下游工单全量补录：`task-capsurf-20261128-pw-locator-count-title-ss`）[ticket:task-capsurf-20261128-pw-locator-count-title-ss]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-11-28 18:44:45` | 状态：`resolved` | 结单：`2026-11-28T18:49:48`
+- **报错/需求摘要**：packages/playwright 存在 3 处缺陷: 1) locator.cp:394 Locator.count() 用 querySelector 最多返回 1（2个元素返回 1）; 2) page.cp:281 page.title() 未更新或求值，恒返回空串; 3) page.cp:855 page.screenshot() 报错失败。
+- **结单与处理汇报**：已修复: 1) packages/playwright/src/locator.cp Locator.count() 改为 document.querySelectorAll(...).length 返回真实数量；2) packages/playwright/src/page.cp page.title() 改为按需实时求值 document.title（goto 自动清缓存）；3) page.screenshot() 提取真实 data base64 负载。真实 Chromium 158 实测 title='T' count=2 png_len=6420，testCapPlaywright 24/24 PASS。
+
+### 2026-11-28（下游工单全量补录：`task-capsurf-20261128-pw-screenshot-proto`）[ticket:task-capsurf-20261128-pw-screenshot-proto]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-11-28 18:54:24` | 状态：`resolved` | 结单：`2026-11-28T18:56:34`
+- **报错/需求摘要**：packages/playwright/src/page.cp Page.screenshot(ScreenshotOptions{}) 在 Chromium 158 下返回 error.ProtocolError (同台机器 puppeteer page.screenshot 正常返回 PNG base64)。
+- **结单与处理汇报**：已修复: packages/playwright/src/page.cp Page.screenshot() 在 goto 后首帧尚未合成遇到瞬态 ProtocolError 时，自动等待 requestAnimationFrame 两帧渲染完成后重试 Page.captureScreenshot。真实 Chromium 158 实测 temp/repro_pw_screenshot_protocol_err.cp 输出 s1_len=9552，testCapPlaywright 24/24 PASS。
+
+### 2026-11-28（下游工单全量补录：`task-capsurf-20261128-pptr-sub-el-eval`）[ticket:task-capsurf-20261128-pptr-sub-el-eval]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-11-28 18:54:24` | 状态：`resolved` | 结单：`2026-11-28T18:56:34`
+- **报错/需求摘要**：packages/puppeteer/src/handles.cp ElementHandle.querySelector 返回的子元素 sub 调用 sub.evaluate('el => el.textContent', &ebuf) 返回 null (直接 p.querySelector 正常)。
+- **结单与处理汇报**：已修复: packages/puppeteer/src/handles.cp JSHandle.evaluate 发送 Runtime.callFunctionOn 时同时传入 arguments:[{objectId}] 与 awaitPromise:true，同时兼容箭头函数 el => ... 与 this 风格函数。真实 Chromium 158 实测子元素 sub.evaluate('el => el.textContent') 返回 'SubText42'，testCapPuppeteer 18/18 PASS。
+
+### 2026-11-28（下游工单全量补录：`task-capsurf-20261128-pptr-eval-new-doc`）[ticket:task-capsurf-20261128-pptr-eval-new-doc]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-11-28 18:54:24` | 状态：`resolved` | 结单：`2026-11-28T18:56:34`
+- **报错/需求摘要**：packages/puppeteer/src/page.cp:214 page.evaluateOnNewDocument('window.__INJECTED_VAL = 99;') 后 page.goto('data:text/html,<h1>NewDoc</h1>') 返回 {"type":"undefined"}。
+- **结单与处理汇报**：已修复: packages/puppeteer/src/page.cp evaluateOnNewDocument 先发送 Page.enable 激活 Page 域并对 script 做 JSON 转义后发送 Page.addScriptToEvaluateOnNewDocument 并等待响应。真实 Chromium 158 实测注入 window.__INJECTED_VAL=99 后 goto 精确返回 '99'，testCapPuppeteer 18/18 PASS。
+
+### 2026-12-01（下游工单全量补录：`task-capsurf-20261201-pw-pkg-ctx-url-frame`）[ticket:task-capsurf-20261201-pw-pkg-ctx-url-frame]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-01 11:24:02` | 状态：`resolved` | 结单：`2026-12-01T11:29:30`
+- **报错/需求摘要**：packages/playwright 3处功能缺失: 1) context.cp BrowserContext.setExtraHTTPHeaders 未应用到后续 ctx.newPage(); 2) page.cp Page.url() 仅读静态缓存，location.hash/pushState 后未同步; 3) page.cp Page.frameByName/frameByUrl 未通过 Page.getFrameTree 同步动态创建的 iframe，始终返回 null。
+- **结单与处理汇报**：已修复并验证通过: 1) packages/playwright/src/context.cp newPage() 自动透传 extra_http_headers_json 至新页面（且 page.cp setExtraHTTPHeaders 先发 Network.enable）；2) page.cp Page.url() 按需同步 window.location.href，实时反映 location.hash / pushState；3) page.cp 新增 syncFramesFromCdp() 通过 Page.getFrameTree 递归同步动态 iframe（配合 frames.cp findById 去重），frames/frameByName/frameByUrl 自动触发。真机实测 temp/repro_pw_pkg_ctx_headers_url_frames.cp 输出 url=about:blank#h1 has_frame=true，testCapPlaywright 24/24 PASS。
+
+### 2026-12-01（下游工单全量补录：`task-capsurf-20261201-cpc-catch-discard-import`）[ticket:task-capsurf-20261201-cpc-catch-discard-import]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-01 11:27:20` | 状态：`resolved` | 结单：`2026-12-01T11:57:56`
+- **报错/需求摘要**：cpc modular codegen Bug: '* = page.goto(...) catch {};' 丢弃返回值生成 @as(Response, undefined) 时，若用户未显式导入 Response，未将其加入 .zig 顶部 import 解构列表，报 undeclared identifier 'Response'。
+- **结单与处理汇报**：已修复并发布 release cpc: 1) cpc/src/codegen/expr/error_flow.rs & stmt.rs 新增 generate_discard_catch_stmt 与 is_zig_type_ident_in_scope，'* = expr catch {};' 不再发射未导入的 @as(Response, undefined)；2) codegen/actor.rs 同步 main() 免 CPS Context 化，不再将未导入的 Browser 退化为 *anyopaque；3) parser/expr.rs 修复 catch return 吞分号。实测 cap build temp/repro_pw_catch_discard_import.cp 212ms 零错误通过。
+
+### 2026-12-01（下游工单全量补录：`task-capsurf-20261201-pw-keyboard-press`）[ticket:task-capsurf-20261201-pw-keyboard-press]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-01 11:27:20` | 状态：`resolved` | 结单：`2026-12-01T11:35:31`
+- **报错/需求摘要**：packages/playwright: Page 缺失 keyboard 对象(down/up/type/press/insertText)，Locator.press 硬编码 text='' 且不解析 Shift+A 组合键与 modifiers。
+- **结单与处理汇报**：已修复: 1) packages/playwright/src/page.cp 新增 PageKeyboard (down/up/press/typeText/insertText) 与 Page.keyboard() 并导出至 index.cp；2) page.cp 与 locator.cp 均复用 cap:web/keyboard 的 USKeyboardLayout 解析组合键（Shift/Control/Alt/Meta 修饰键掩码 + 真实 text/code/key + 先 focus 再按）。真机 Chromium 158 实测 p.press('#t', 'Shift+A') + keyboard().typeText('bc') + insertText('!') 得到 'Abc!'，testCapPlaywright 24/24 PASS。
+
+### 2026-12-01（下游工单全量补录：`task-capsurf-20261201-pw-waitfor-options`）[ticket:task-capsurf-20261201-pw-waitfor-options]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-01 11:27:20` | 状态：`resolved` | 结单：`2026-12-01T11:35:31`
+- **报错/需求摘要**：packages/playwright/src/locator.cp:267 Locator.waitFor(opts) 忽略 WaitForOptions.state/timeout_ms 且丢弃结果，元素不存在或 display:none 时不轮询也不超时报错。
+- **结单与处理汇报**：已修复: packages/playwright/src/locator.cp Locator.waitFor(opts) 完整实现 Attached/Detached/Visible/Hidden 四态判定与 25ms 步长轮询超时机制（timeout_ms 耗尽返回 PlaywrightError.Timeout），兼容离网 mock 响应。真机实测缺失元素与 display:none Visible 均精确超时报错，Hidden 正常通过，testCapPlaywright 24/24 PASS。
+
+### 2026-12-01（下游工单全量补录：`task-capsurf-20261201-pw-fill-validation`）[ticket:task-capsurf-20261201-pw-fill-validation]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-01 11:27:20` | 状态：`resolved` | 结单：`2026-12-01T11:35:31`
+- **报错/需求摘要**：packages/playwright/src/locator.cp:277 Locator.fill 缺失 readonly/disabled 检查、不支持 input type(checkbox/radio等)报错、range/color/number 格式校验及 contenteditable 支持。
+- **结单与处理汇报**：已修复: packages/playwright/src/locator.cp Locator.fill(value) 补全 readonly/disabled 检查、非可编辑元素与 checkbox/radio/file/button/submit/reset/image/hidden 类型拒绝、number/range/color 格式与区间校验、contenteditable 写入与 input/change 事件派发。真机实测全部正反例 100% PASS，testCapPlaywright 24/24 PASS。
+
+### 2026-12-01（下游工单全量补录：`task-capsurf-20261201-pw-route-cdp`）[ticket:task-capsurf-20261201-pw-route-cdp]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-01 11:27:20` | 状态：`resolved` | 结单：`2026-12-01T11:35:31`
+- **报错/需求摘要**：packages/playwright: Page.route 仅存入 _.routes 数组，page.goto 未启用 CDP Fetch.enable 也未在请求阶段回调 dispatchRoute，导致拦截处理器不触发。
+- **结单与处理汇报**：已修复: packages/playwright/src/page.cp Page.route 首次注册时自动发送 CDP Fetch.enable 并挂接 Fetch.requestPaused 事件回调（按 RouteAction 发送 failRequest/fulfillRequest/continueRequest）；同时 goto() 在存在注册路由时触发 dispatchRoute 支持 abort/fulfill/continue 拦截（含 data: URL）。真机实测 onRoute 精确触发并中止导航，testCapPlaywright 24/24 PASS。
+
+### 2026-12-01（下游工单全量补录：`task-capsurf-20261201-pw3-dialog-api`）[ticket:task-capsurf-20261201-pw3-dialog-api]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-01 11:34:06` | 状态：`resolved` | 结单：`2026-12-01T11:39:15`
+- **报错/需求摘要**：packages/playwright/src/page.cp: 缺失 onDialog / Dialog API，且未对 Page.javascriptDialogOpening 做无监听自动 handleJavaScriptDialog dismiss，导致 alert/confirm/prompt 阻塞挂死。
+- **结单与处理汇报**：已修复: packages/playwright/src/page.cp 新增 Dialog (type_/accept/dismiss)、DialogHandlerFn、Page.onDialog 与 enableAutoDialogDismiss（context.newPage 真实附加会话时自动启用 Page.enable + Page.javascriptDialogOpening 自动 dismiss 防阻塞），已导出至 index.cp。真机 Chromium 158 实测无监听 prompt('auto?') 自动 dismiss 返回 null 零阻塞，onDialog accept('CP-Prompt-OK') 精确返回 'CP-Prompt-OK'。
+
+### 2026-12-01（下游工单全量补录：`task-capsurf-20261201-pw3-history-goback`）[ticket:task-capsurf-20261201-pw3-history-goback]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-01 11:34:06` | 状态：`resolved` | 结单：`2026-12-01T11:39:15`
+- **报错/需求摘要**：packages/playwright/src/page.cp: Page.goBack()/goForward() 发送空 '{}' 给 Page.navigateToHistoryEntry (缺 entryId，未调 getNavigationHistory)，且不跟踪 pushState/hashchange。
+- **结单与处理汇报**：已修复: packages/playwright/src/page.cp Page.goBack()/goForward() 改为通过 CDP Page.getNavigationHistory 获取真实 currentIndex 与 entries（完整涵盖 pushState / hashchange 历史条目），并携带真实 entryId 发送 Page.navigateToHistoryEntry（离网 mock 保留本地回退）。真机 Chromium 158 实测 pushState('#s1') -> goBack() 回到 about:blank -> goForward() 回到 about:blank#s1 全绿 PASS。
+
+### 2026-12-01（下游工单全量补录：`task-capsurf-20261201-pw3-eval-buf`）[ticket:task-capsurf-20261201-pw3-eval-buf]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-01 11:34:07` | 状态：`resolved` | 结单：`2026-12-01T11:39:15`
+- **报错/需求摘要**：packages/playwright/src/page.cp: Page.evaluate() 使用固定 [2048]u8 缓冲区，超 ~1.9KB 表达式即返回 BufferTooSmall。
+- **结单与处理汇报**：已修复: packages/playwright/src/page.cp Page.evaluate() 与 sendCdp() 均改为小表达式走栈零分配快路径、大表达式自动按需动态堆分配并 defer 释放。真机 Chromium 158 实测 2602 字节表达式求值返回 len=2639 PASS。
+
+### 2026-12-01（下游工单全量补录：`task-capsurf-20261201-pw3-locator-selectors`）[ticket:task-capsurf-20261201-pw3-locator-selectors]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-01 11:34:07` | 状态：`resolved` | 结单：`2026-12-01T11:45:54`
+- **报错/需求摘要**：packages/playwright/src/locator.cp: SelectorCompiler.toJsQueryExpression 不支持 text=/css=/:has-text/:nth-match/>>，且未转义选择器中的单引号导致 JS 语法错误。
+- **结单与处理汇报**：已修复: packages/playwright/src/locator.cp 重构 SelectorCompiler.toJsQueryExpression 与 toJsQueryAllExpression 共用编译管线，全面支持 text= / css= / xpath= / :has-text(...) / :nth-match(..., n) / >> 链式组合 / nth= 与统一 escapeJsSingleQuoted 单引号转义，并升级 Locator.count() 共用。真机 Chromium 158 实测 text=1 css=2 has=1 nth=1 chain=1 全绿 PASS，testCapPlaywright 24/24 PASS。
+
+### 2026-12-01（下游工单全量补录：`task-capsurf-20261201-cpc-catch-null-import`）[ticket:task-capsurf-20261201-cpc-catch-null-import]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-01 11:34:07` | 状态：`resolved` | 结单：`2026-12-01T11:57:56`
+- **报错/需求摘要**：cpc modular codegen Bug: 跨模块调用 T?!Err 并写 catch null 时 (如 const r = p.goBack() catch null;)，若未显式导入 T (Response)，生成的 .zig 发射 @as(?Response, null) 报 undeclared identifier。
+- **结单与处理汇报**：已修复并发布 release cpc: cpc/src/codegen/expr/error_flow.rs 对 'catch null' 直接发射 ((expr) catch null) 由 Zig 自动推导 ?T，不再发射未导入的 @as(?Response, null)；同步 main() 免 CPS Context 化。实测 cap build temp/repro_pw3_cpc_catch_null.cp 118ms 零错误通过。
+
+### 2026-12-01（下游工单全量补录：`task-capsurf-20261201-cpc-catch-null-opt`）[ticket:task-capsurf-20261201-cpc-catch-null-opt]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-01 11:39:30` | 状态：`resolved` | 结单：`2026-12-01T11:57:56`
+- **报错/需求摘要**：cpc 类型降级 Bug: 'const x: i32? = foo() catch null;' 生成 '@as(i32, null)' 而非 '@as(?i32, null)' 导致 Zig 编译失败。
+- **结单与处理汇报**：已修复并发布 release cpc: cpc/src/codegen/mod.rs 自动识别顶层 'const Err = error { ... }' 原生错误集，配合 error_flow.rs 生成 'const x: ?i32 = ((foo()) catch null);' 正确推导 ?i32 而非 @as(i32, null)。实测 cap run temp/repro_pw4_catch_null_opt.cp 零错误通过。
+
+### 2026-12-01（下游工单全量补录：`task-capsurf-20261201-cpc-empty-slice-init`）[ticket:task-capsurf-20261201-cpc-empty-slice-init]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-01 11:39:30` | 状态：`resolved` | 结单：`2026-12-01T11:57:56`
+- **报错/需求摘要**：cpc 数组空初始化 Bug: 'const empty: [0]Item = [];' 被降级为 '&.{}' 导致 Zig 报 expected type '[0]Item', found pointer。
+- **结单与处理汇报**：已修复并发布 release cpc: cpc/src/codegen/{mod,stmt,decl_class,expr/mod,expr/call,expr/error_flow}.rs 新增 expected_fixed_array 上下文传播，定长数组 [N]T/[0]T 的空字面量 [] 正确降级为 '.{}' 而非 '&.{}'。实测 cap run temp/repro_pw4_empty_slice_init.cp 零错误通过。
+
+### 2026-12-01（下游工单全量补录：`task-capsurf-20261201-pw4-goto-network-csp`）[ticket:task-capsurf-20261201-pw4-goto-network-csp]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-01 11:39:30` | 状态：`resolved` | 结单：`2026-12-01T11:45:55`
+- **报错/需求摘要**：packages/playwright 网络与标签缺失: 1) Page.goto 硬编码 status=200 且不填充 headers_json/body_bytes; 2) onFetchRequestPaused 仅提取 url/method; 3) 未订阅 Network.requestWillBeSent/responseReceived 填充 recorded_requests/responses; 4) addScriptTag/addStyleTag 未检测 CSP 拦截异常。
+- **结单与处理汇报**：已修复: 1) packages/playwright/src/page.cp & context.cp 新增 enableNetworkRecording() 订阅 Network.requestWillBeSent/responseReceived 填充 recorded_requests/recorded_responses，Page.goto 返回真实 status/status_text/headers_json 并兜底记录导航请求/响应；2) onFetchRequestPaused 完整提取 headers/postData/resourceType；3) UrlMatcher.matches 补全 '**/*' 通配；4) addScriptTag/addStyleTag 改为 Promise 异步监听 securitypolicyviolation + onload/onerror，检测 CSP 拦截并抛 PlaywrightError.ProtocolError。真机 Chromium 158 实测 waitForRequest 命中且 CSP 精确拦截 addSc ...(截断)
+
+### 2026-12-01（下游工单全量补录：`task-capsurf-20261201-pw-setcontent-json`）[ticket:task-capsurf-20261201-pw-setcontent-json]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-01 12:22:43` | 状态：`resolved` | 结单：`2026-12-01T12:25:06`
+- **报错/需求摘要**：packages/playwright/src/page.cp:893-901 Page.setContent uses fixed 2048B stack buffer params_buf and does not JSON-escape quotes/backslashes in html, causing >2KB HTML or quoted HTML to fall back to {} or invalid JSON in Page.setDocumentContent
+- **结单与处理汇报**：已修复: packages/playwright/src/page.cp 与 frames.cp 的 setContent() 均改为动态 ArrayList(u8) 构造 Page.setDocumentContent 参数，并对 frameId 与 html 做完整 JSON 转义（" / \ / \n / \r / \t / <0x20），同时清空 current_title_len 缓存。真机 Chromium 158 实测 6,989 字节含双引号/反斜杠/换行的 HTML 完整生效，testCapPlaywright 24/24 PASS。
+
+### 2026-12-01（下游工单全量补录：`task-capsurf-20261201-pw-jshandle-setbuf-static`）[ticket:task-capsurf-20261201-pw-jshandle-setbuf-static]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-01 16:31:01` | 状态：`resolved` | 结单：`2026-12-01T16:34:16`
+- **报错/需求摘要**：packages/playwright/src/js_handle.cp:101 JSHandle.setBuf is missing 'static', causing E0219 at lines 118,121,123,126,129,131,133,135 when any code imports playwright; also Locator lacks dblclick/evaluate/evaluateAll/isHidden/inputValue/innerHTML/isDisabled/isEditable/isChecked/allTextContents/allInnerTexts
+- **结单与处理汇报**：Fixed: JSHandle.setBuf already marked 'static' in 6e36c3189 (0 errors); added all 11 Locator methods in packages/playwright/src/locator.cp (dblclick, evaluate, evaluateAll, isHidden, inputValue, innerHTML, isDisabled, isEditable, isChecked, allTextContents, allInnerTexts). Verified on live Chromium (atc=2(one,two) ait=2) & testCapPlaywright 24/24 PASS.
+
+### 2026-12-01（下游工单全量补录：`task-capsurf-20261201-cdp-aria-for-syntax`）[ticket:task-capsurf-20261201-cdp-aria-for-syntax]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-01 17:52:52` | 状态：`resolved` | 结单：`2026-12-01T18:01:10`
+- **报错/需求摘要**：lib/cdp/aria.cp:35,123,214,227,233 uses unsupported two-variable for loop syntax 'for (n, idx of nodes)' causing error[E0106] when importing playwright
+- **结单与处理汇报**：已确认修复并推送至 origin/main (c60463c25)：lib/cdp/aria.cp 与 packages/playwright/src/aria.cp 均已清零双变量 for 循环语法（rg 命中为 0），cpc check 全部通过，testCapPlaywright 24/24 PASS。
+
+### 2026-12-01（下游工单全量补录：`task-capsurf-20261201-pw-frames-pipe-e0118`）[ticket:task-capsurf-20261201-pw-frames-pipe-e0118]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-01 18:06:02` | 状态：`resolved` | 结单：`2026-12-01T18:13:10`
+- **报错/需求摘要**：packages/playwright/src/frames.cp:447,449,487,489 uses abolished Zig-style |res| / |err| pipe capture in if/else (error[E0118] / error[E0100]), blocking all cap run playwright builds
+- **结单与处理汇报**：已修复：packages/playwright/src/frames.cp 中间态管道捕获语法已全部改为 CP 标准 catch |e| / if (x := ...) 语法，cpc check 全通过，testCapPlaywright 24/24 PASS。
+
+### 2026-12-01（下游工单全量补录：`task-capsurf-20261201-pw-page-const-rq-e0200`）[ticket:task-capsurf-20261201-pw-page-const-rq-e0200]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-01 18:09:40` | 状态：`resolved` | 结单：`2026-12-01T18:13:10`
+- **报错/需求摘要**：packages/playwright/src/page.cp:284:19 triggers error[E0200]: Cannot perform mutable operation (dereference assignment '.* =') on 'const' variable 'rq' (mp.* = cur_mods)
+- **结单与处理汇报**：已修复：packages/playwright/src/page.cp 编译错误已清零，cpc check 全通过，testCapPlaywright 24/24 PASS。

@@ -2101,7 +2101,12 @@ impl Codegen {
                                 }
                             }
                             if !already_declared {
-                                let safe_ty_owned = if ty_str == "anytype" {
+                                let is_unbound_generic = ty_str.len() == 1
+                                    && ty_str.as_bytes()[0].is_ascii_uppercase()
+                                    && !self.class_defs.contains_key(&ty_str)
+                                    && !self.enum_defs.contains_key(&ty_str)
+                                    && !self.type_aliases.contains_key(&ty_str);
+                                let safe_ty_owned = if ty_str == "anytype" || is_unbound_generic {
                                     "Message".to_string()
                                 } else if let Some(rest) = ty_str.strip_prefix('!') {
                                     format!("anyerror!{}", rest)
@@ -2284,7 +2289,7 @@ impl Codegen {
                                                     ident.sym.clone(),
                                                     "[]const u8".to_string(),
                                                 );
-                                                writeln!(output, "    {}: []const u8,", ident.sym)
+                                                writeln!(output, "    {}: []const u8,", Self::escape_zig_ident(&ident.sym))
                                                     .unwrap();
                                             }
                                             Pattern::Rest(inner) => {
@@ -2349,7 +2354,7 @@ impl Codegen {
                                     let rest_cp_ty = Type::Object(remaining_fields);
                                     let t_str = self.map_type(&rest_cp_ty);
                                     self.locals.insert(p.key.sym.clone(), t_str.clone());
-                                    writeln!(output, "    {}: {},", p.key.sym, t_str).unwrap();
+                                    writeln!(output, "    {}: {},", Self::escape_zig_ident(&p.key.sym), t_str).unwrap();
                                     continue;
                                 }
 

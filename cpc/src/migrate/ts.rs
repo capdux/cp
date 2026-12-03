@@ -977,6 +977,85 @@ fn convert_import_export(stmt: &str, dep_map: &HashMap<String, DepTier>) -> Stri
 
 /// Convert TS parameter list `(a: string, b?: number = 0)` -> `(a: string, b: f64? = 0)`.
 /// Also returns any TS constructor parameter properties (`private name: string`) as `(field_name, cp_type)`.
+/// Extract CP local destructuring declarations for TS array/object destructured parameters
+/// (e.g. `[k, v]` -> `const k = _param_2[0]; const v = _param_2[1];`, `{ a, b }` -> `const a = _param_3.a; const b = _param_3.b;`).
+fn extract_destructured_param_binds(params_raw: &str) -> Vec<String> {
+    let mut binds = Vec::new();
+    let mut param_idx: usize = 0;
+    for part in split_top_level(params_raw, ',') {
+        let mut p = part.trim().to_string();
+        if p.is_empty() {
+            continue;
+        }
+        for kw in &["public ", "private ", "protected ", "readonly "] {
+            while let Some(rest) = p.strip_prefix(kw) {
+                p = rest.trim().to_string();
+            }
+        }
+        if let Some(rest) = p.strip_prefix("...") {
+            p = rest.trim().to_string();
+        }
+        if p.starts_with('[') {
+            if let Some(close_b) = find_matching_delim(&p, 0, b'[', b']') {
+                let inner = &p[1..close_b];
+                let pname = format!("_param_{}", param_idx);
+                for (el_idx, item) in split_top_level(inner, ',').into_iter().enumerate() {
+                    let it = item.trim().trim_start_matches("...").trim();
+                    let vname = it.split('=').next().unwrap_or("").trim();
+                    if !vname.is_empty()
+                        && vname != "_"
+                        && vname.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+                    {
+                        binds.push(format!("const {} = {}[{}];", vname, pname, el_idx));
+                    }
+                }
+            }
+            param_idx += 1;
+            continue;
+        }
+        if p.starts_with('{') {
+            if let Some(close_c) = find_matching_delim(&p, 0, b'{', b'}') {
+                let inner = &p[1..close_c];
+                let pname = format!("_param_{}", param_idx);
+                for item in split_top_level(inner, ',') {
+                    let it = item.trim();
+                    if it.is_empty() {
+                        continue;
+                    }
+                    if let Some(rest_name) = it.strip_prefix("...") {
+                        let rn = rest_name.trim();
+                        if !rn.is_empty() && rn.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+                            binds.push(format!("const {} = {};", rn, pname));
+                        }
+                        continue;
+                    }
+                    let no_def = it.split('=').next().unwrap_or("").trim();
+                    let (key, local) = if let Some((k, l)) = no_def.split_once(':') {
+                        (k.trim(), l.trim().split('=').next().unwrap_or("").trim())
+                    } else {
+                        (no_def, no_def)
+                    };
+                    if !key.is_empty()
+                        && !local.is_empty()
+                        && local != "_"
+                        && local.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+                    {
+                        binds.push(format!("const {} = {}.{};", local, pname, key));
+                    }
+                }
+            }
+            param_idx += 1;
+            continue;
+        }
+        // Skip `this` parameter just like convert_ts_params
+        let raw_name = p.split(':').next().unwrap_or("").split('=').next().unwrap_or("").trim().trim_end_matches('?').trim();
+        if !raw_name.is_empty() && raw_name != "this" {
+            param_idx += 1;
+        }
+    }
+    binds
+}
+
 fn convert_ts_params(
     params_raw: &str,
     collect_ctor_fields: bool,
@@ -1001,10 +1080,10 @@ fn convert_ts_params(
         if let Some(rest) = p.strip_prefix("...") {
             p = rest.trim().to_string();
         }
-        // Destructured parameter `{ a, b }: Opts` -> `_opts: Opts`
+        // Destructured parameter `{ a, b }` or `[k, v]` -> unique `_param_<idx>: auto`
         if p.starts_with('{') || p.starts_with('[') {
             *todo_count += 1;
-            out_params.push("_param: string".to_string());
+            out_params.push(format!("_param_{}: auto", out_params.len()));
             continue;
         }
 
@@ -3012,6 +3091,16 @@ fn convert_inline_function_exprs(s: &str) -> String {
                                     pt = r.trim();
                                 }
                                 if pt.starts_with('{') || pt.starts_with('[') {
+                                    let st = s.trim_start();
+                                    let is_test_cb = st.starts_with("test(")
+                                        || st.starts_with("test.")
+                                        || st.starts_with("it(")
+                                        || st.starts_with("it.");
+                                    if is_test_cb && pt.starts_with('{') {
+                                        if let Some(cb_end) = find_matching_delim(pt, 0, b'{', b'}') {
+                                            return Some(pt[..=cb_end].to_string());
+                                        }
+                                    }
                                     let name = if p_idx == 0 { "_p".to_string() } else { format!("_p{}", p_idx) };
                                     p_idx += 1;
                                     return Some(name);
@@ -3158,7 +3247,32 @@ fn convert_promise_combinators(s: &str) -> String {
                     if body == "{}" || body.starts_with("void ") || body == "undefined" {
                         out.push_str(" catch {}");
                     } else if let Some(pname) = clean_p {
-                        out.push_str(&format!(" catch |{}| {}", pname, body));
+                        if pname == "err" || pname == "error" {
+                            let safe_p = if pname == "err" { "_err" } else { "_error" };
+                            let mut renamed_body = String::with_capacity(body.len() + 8);
+                            let bb = body.as_bytes();
+                            let pb = pname.as_bytes();
+                            let mut bi = 0usize;
+                            while bi < bb.len() {
+                                if bb[bi..].starts_with(pb) {
+                                    let prev_ok = bi == 0
+                                        || (!is_ident_byte(bb[bi - 1]) && bb[bi - 1] != b'.');
+                                    let next_ok = bi + pb.len() == bb.len()
+                                        || !is_ident_byte(bb[bi + pb.len()]);
+                                    if prev_ok && next_ok {
+                                        renamed_body.push_str(safe_p);
+                                        bi += pb.len();
+                                        continue;
+                                    }
+                                }
+                                let ch = body[bi..].chars().next().unwrap();
+                                renamed_body.push(ch);
+                                bi += ch.len_utf8();
+                            }
+                            out.push_str(&format!(" catch |{}| {}", safe_p, renamed_body));
+                        } else {
+                            out.push_str(&format!(" catch |{}| {}", pname, body));
+                        }
                     } else {
                         out.push_str(&format!(" catch {}", body));
                     }
@@ -4129,8 +4243,31 @@ fn try_convert_function_decl(
 
     let (params, _) = convert_ts_params(params_raw, false, todo_count);
 
-    // Extract optional return type before `{`
-    let (ret_str, body_tail) = if let Some(lbrace) = after_params.find('{') {
+    // Extract optional return type before body `{` (ignoring `{` nested inside `Promise<{ ... }>` or `(...)`)
+    let body_lbrace = {
+        let ab = after_params.as_bytes();
+        let mut d_a = 0i32;
+        let mut d_p = 0i32;
+        let mut d_b = 0i32;
+        let mut found = None;
+        for (idx, &ch) in ab.iter().enumerate() {
+            match ch {
+                b'<' => d_a += 1,
+                b'>' if d_a > 0 => d_a -= 1,
+                b'(' => d_p += 1,
+                b')' if d_p > 0 => d_p -= 1,
+                b'[' => d_b += 1,
+                b']' if d_b > 0 => d_b -= 1,
+                b'{' if d_a == 0 && d_p == 0 && d_b == 0 => {
+                    found = Some(idx);
+                    break;
+                }
+                _ => {}
+            }
+        }
+        found
+    };
+    let (ret_str, body_tail) = if let Some(lbrace) = body_lbrace {
         let before_brace = after_params[..lbrace].trim();
         let ret = before_brace.strip_prefix(':').map(|s| s.trim());
         (format_return_type(ret, todo_count), &after_params[lbrace..])
@@ -4141,10 +4278,16 @@ fn try_convert_function_decl(
 
     let pub_kw = if is_pub { "pub " } else { "" };
     let async_kw = if is_async { "async " } else { "" };
+    let destructured_binds = extract_destructured_param_binds(params_raw);
     let tail = if body_tail.is_empty() {
         String::new()
     } else {
-        format!(" {}", convert_ts_expr(body_tail, todo_count))
+        let conv_tail = convert_ts_expr(body_tail, todo_count);
+        if !destructured_binds.is_empty() && conv_tail.starts_with('{') {
+            format!(" {{ {} {}", destructured_binds.join(" "), &conv_tail[1..])
+        } else {
+            format!(" {}", conv_tail)
+        }
     };
 
     Some(format!(
@@ -4912,14 +5055,26 @@ fn try_convert_c_for_loop(trimmed: &str, indent: &str, todo_count: &mut usize) -
     } else {
         let conv_tail = convert_ts_expr(tail.trim_end_matches(';'), todo_count);
         if conv_tail.starts_with('{') {
+            if init.is_empty() {
+                Some(format!(
+                    "{}while ({}) {} // [cap-migrate] for-step: {}",
+                    indent, cond, conv_tail, step
+                ))
+            } else {
+                Some(format!(
+                    "{}{{ {}; while ({}) {} }} // [cap-migrate] for-step: {}",
+                    indent, init.trim_end_matches(';'), cond, conv_tail, step
+                ))
+            }
+        } else if init.is_empty() {
             Some(format!(
-                "{}{}while ({}) {} // [cap-migrate] for-step: {}",
-                init_prefix, indent, cond, conv_tail, step
+                "{}while ({}) {{ {}; {}; }}",
+                indent, cond, conv_tail, step
             ))
         } else {
             Some(format!(
-                "{}{}while ({}) {{ {}; {}; }}",
-                init_prefix, indent, cond, conv_tail, step
+                "{}{{ {}; while ({}) {{ {}; {}; }} }}",
+                indent, init.trim_end_matches(';'), cond, conv_tail, step
             ))
         }
     }
@@ -5449,6 +5604,7 @@ pub fn transpile_ts_to_cp(
 
     let mut brace_depth: i32 = 0;
     let mut async_fn_depth: Option<i32> = None;
+    let mut for_init_vars_by_depth: std::collections::HashSet<(i32, String)> = std::collections::HashSet::new();
     let mut paren_depth: i32 = 0;
     let mut bracket_depth: i32 = 0;
     let mut in_block_comment = false;
@@ -5989,8 +6145,8 @@ pub fn transpile_ts_to_cp(
             continue;
         }
 
-        // 10. `export class C` / `export abstract class C` / `class C`
-        if brace_depth == 0
+        // 10. `export class C` / `export abstract class C` / `class C` (top-level or inside describe/block)
+        if !in_class
             && (trimmed.starts_with("export class ")
                 || trimmed.starts_with("export default class ")
                 || trimmed.starts_with("export abstract class ")
@@ -6233,7 +6389,9 @@ pub fn transpile_ts_to_cp(
                 let nt = lines[j].trim();
                 candidate.push(' ');
                 candidate.push_str(nt);
-                let (dp, db) = count_parens_brackets(nt);
+                let mut _re_dummy = 0usize;
+                let nt_no_re = sanitize_regex_literals(nt, &mut _re_dummy);
+                let (dp, db) = count_parens_brackets(&nt_no_re);
                 pd += dp;
                 bd += db;
             }
@@ -6349,7 +6507,18 @@ pub fn transpile_ts_to_cp(
 
         // 15.5 C-style `for (init; cond; step)` -> `init; while (cond)`
         if trimmed.starts_with("for ") || trimmed.starts_with("for(") {
-            if let Some(for_line) = try_convert_c_for_loop(trimmed, indent, &mut todo_count) {
+            if let Some(mut for_line) = try_convert_c_for_loop(trimmed, indent, &mut todo_count) {
+                for_init_vars_by_depth.retain(|(d, _)| *d <= brace_depth);
+                if let Some(first_nl) = for_line.find('\n') {
+                    let first_line = for_line[..first_nl].trim();
+                    if let Some(rest_let) = first_line.strip_prefix("let ") {
+                        let vname: String = rest_let.chars().take_while(|ch| ch.is_ascii_alphanumeric() || *ch == '_').collect();
+                        if !vname.is_empty() && !for_init_vars_by_depth.insert((brace_depth, vname.clone())) {
+                            let repl = format!("{}{}", indent, rest_let);
+                            for_line = format!("{}{}", repl, &for_line[first_nl..]);
+                        }
+                    }
+                }
                 let (o, c) = count_braces(&for_line);
                 brace_depth += o - c;
                 out.push_str(&for_line);
@@ -6471,10 +6640,30 @@ pub fn transpile_ts_to_cp(
             if o > c {
                 skip_brace_depth = o - c;
             }
-            out.push_str(&format!(
-                "{}// TODO(cap-migrate): dynamic TS metaprogramming not supported in CP: {}\n",
-                indent, trimmed
-            ));
+            let prev_dangling_eq = out
+                .lines()
+                .rev()
+                .map(|l| l.trim())
+                .find(|l| !l.is_empty() && !l.starts_with("//"))
+                .map_or(false, |l| {
+                    l.ends_with('=')
+                        && !l.ends_with("==")
+                        && !l.ends_with("!=")
+                        && !l.ends_with("<=")
+                        && !l.ends_with(">=")
+                        && !l.ends_with("=>")
+                });
+            if prev_dangling_eq {
+                out.push_str(&format!(
+                    "{}null; // TODO(cap-migrate): dynamic TS metaprogramming not supported in CP: {}\n",
+                    indent, trimmed
+                ));
+            } else {
+                out.push_str(&format!(
+                    "{}// TODO(cap-migrate): dynamic TS metaprogramming not supported in CP: {}\n",
+                    indent, trimmed
+                ));
+            }
             for kw in &["const ", "let ", "var "] {
                 if let Some(rest) = trimmed.strip_prefix(kw) {
                     let vname: String = rest
@@ -6508,6 +6697,51 @@ pub fn transpile_ts_to_cp(
                 i += 1;
                 continue;
             }
+        }
+
+        // 17.55 JS subclass `super(...)` call
+        if trimmed.starts_with("super(") {
+            todo_count += 1;
+            out.push_str(&format!("{}// TODO(cap-migrate): {}\n", indent, trimmed));
+            i += 1;
+            continue;
+        }
+
+        // 17.58 Chained assignment in var decl: `const s = (obj.state = expr);` -> `obj.state = expr; const s = obj.state;`
+        if (trimmed.starts_with("const ") || trimmed.starts_with("let ")) && trimmed.contains("= (") {
+            if let Some(eq_p) = trimmed.find("= (") {
+                let open_idx = eq_p + 2;
+                if let Some(close_idx) = find_matching_delim(trimmed, open_idx, b'(', b')') {
+                    let after_close = trimmed[close_idx + 1..].trim();
+                    if after_close.is_empty() || after_close == ";" {
+                        let inner = trimmed[open_idx + 1..close_idx].trim();
+                        if let Some((alhs, arhs)) = inner.split_once('=') {
+                            let alhs_t = alhs.trim();
+                            let arhs_t = arhs.trim();
+                            if !alhs_t.is_empty()
+                                && !alhs_t.ends_with(['=', '!', '<', '>'])
+                                && !arhs_t.starts_with(['=', '>'])
+                            {
+                                let decl_head = trimmed[..eq_p].trim();
+                                let conv_lhs = convert_ts_expr(alhs_t, &mut todo_count);
+                                let conv_rhs = convert_ts_expr(arhs_t, &mut todo_count);
+                                out.push_str(&format!("{}{} = {};\n", indent, conv_lhs, conv_rhs));
+                                out.push_str(&format!("{}{} = {};\n", indent, decl_head, conv_lhs));
+                                i += 1;
+                                continue;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 17.6 JS `delete obj[key]` / `delete obj.prop` statement
+        if trimmed.starts_with("delete ") {
+            todo_count += 1;
+            out.push_str(&format!("{}// TODO(cap-migrate): {}\n", indent, trimmed));
+            i += 1;
+            continue;
         }
 
         // 18. General statement / expression line
@@ -6585,6 +6819,52 @@ pub fn transpile_ts_to_cp(
 
         let prev_paren_depth = paren_depth;
         let mut conv = convert_ts_expr(&stmt_src, &mut todo_count);
+        if conv.contains("delete ") {
+            let cb = conv.as_bytes();
+            let mut out_d = String::with_capacity(conv.len());
+            let mut in_s = false;
+            let mut in_d = false;
+            let mut in_t = false;
+            let mut k = 0usize;
+            while k < cb.len() {
+                let b = cb[k];
+                if in_s || in_d || in_t {
+                    if b == b'\\' && k + 1 < cb.len() {
+                        out_d.push(b as char);
+                        out_d.push(cb[k + 1] as char);
+                        k += 2;
+                        continue;
+                    }
+                    if (in_s && b == b'\'') || (in_d && b == b'"') || (in_t && b == b'`') {
+                        in_s = false;
+                        in_d = false;
+                        in_t = false;
+                    }
+                    out_d.push(b as char);
+                    k += 1;
+                    continue;
+                }
+                if b == b'/' && k + 1 < cb.len() && cb[k + 1] == b'/' {
+                    out_d.push_str(&conv[k..]);
+                    break;
+                }
+                if b == b'\'' { in_s = true; out_d.push('\''); k += 1; continue; }
+                if b == b'"' { in_d = true; out_d.push('"'); k += 1; continue; }
+                if b == b'`' { in_t = true; out_d.push('`'); k += 1; continue; }
+                if cb[k..].starts_with(b"delete ") {
+                    let prev_ok = k == 0 || matches!(cb[k - 1], b' ' | b'\t' | b'(' | b'{' | b';' | b'>' | b'?' | b':' | b'!' | b'=');
+                    if prev_ok {
+                        out_d.push_str("/* TODO(cap-migrate): delete */ ");
+                        todo_count += 1;
+                        k += 7;
+                        continue;
+                    }
+                }
+                out_d.push(b as char);
+                k += 1;
+            }
+            conv = out_d;
+        }
         if async_fn_depth.is_none() && conv.contains("await") {
             conv = crate::migrate::ts_test::strip_await_keyword(&conv);
         }
@@ -6673,7 +6953,32 @@ pub fn transpile_ts_to_cp(
         } else {
             conv.clone()
         };
-        let with_cf = wrap_single_line_control_flow(&format!("{}{}", indent, conv_no_throw));
+        let conv_no_void_ret = if let Some(vpos) = conv_no_throw.find("return void ") {
+            let before = &conv_no_throw[..vpos];
+            let prev_ok = before.is_empty()
+                || before.ends_with(' ')
+                || before.ends_with(')')
+                || before.ends_with('{')
+                || before.ends_with(';');
+            if prev_ok {
+                let rest = conv_no_throw[vpos + "return void ".len()..].trim();
+                let (expr_part, trailing) = if let Some(stripped) = rest.strip_suffix('}') {
+                    (stripped.trim().trim_end_matches(';'), " }")
+                } else {
+                    (rest.trim_end_matches(';'), "")
+                };
+                if !expr_part.is_empty() {
+                    format!("{}{}; return;{}", before, expr_part, trailing)
+                } else {
+                    format!("{}return;{}", before, trailing)
+                }
+            } else {
+                conv_no_throw.clone()
+            }
+        } else {
+            conv_no_throw.clone()
+        };
+        let with_cf = wrap_single_line_control_flow(&format!("{}{}", indent, conv_no_void_ret));
         // Avoid appending `;` on closing `)` of a multi-line `if (...)` / `while (...)` / `for (...)` header
         let closes_multiline_ctrl = prev_paren_depth > 0
             && paren_depth == 0
@@ -6794,6 +7099,83 @@ pub fn transpile_ts_to_cp(
             "降级 TS 测试套件（describe/test/expect/async）为可编译运行的 CP `cap:test` 语法"
                 .to_string(),
         );
+    }
+
+    // Hoist local `class Name { ... }` declared inside a function body up to top-level
+    // BEFORE parser self-verification (CP only allows `class` declarations at module scope).
+    {
+        let lines_vec: Vec<String> = out.lines().map(|l| l.to_string()).collect();
+        let mut result_lines: Vec<String> = Vec::with_capacity(lines_vec.len());
+        let mut fi = 0usize;
+        let mut did_hoist = false;
+        while fi < lines_vec.len() {
+            let t = lines_vec[fi].trim_start();
+            let is_top_fn = lines_vec[fi].len() == t.len()
+                && (t.starts_with("fn ")
+                    || t.starts_with("pub fn ")
+                    || t.starts_with("async fn ")
+                    || t.starts_with("pub async fn ")
+                    || t.starts_with("export fn ")
+                    || t.starts_with("export async fn "))
+                && lines_vec[fi].contains('{');
+            if is_top_fn {
+                let mut depth = 0i32;
+                let mut end_fi = fi;
+                for j in fi..lines_vec.len() {
+                    let (o, c) = count_braces(&lines_vec[j]);
+                    depth += o - c;
+                    end_fi = j;
+                    if depth <= 0 {
+                        break;
+                    }
+                }
+                let mut hoisted: Vec<String> = Vec::new();
+                let mut kept_fn: Vec<String> = Vec::new();
+                kept_fn.push(lines_vec[fi].clone());
+                let mut bj = fi + 1;
+                while bj <= end_fi {
+                    let bt = lines_vec[bj].trim_start();
+                    if (bt.starts_with("class ") || bt.starts_with("pub class "))
+                        && lines_vec[bj].contains('{')
+                    {
+                        let cls_indent = lines_vec[bj].len() - bt.len();
+                        let mut cdepth = 0i32;
+                        let mut cend = bj;
+                        for cj in bj..=end_fi {
+                            let (o, c) = count_braces(&lines_vec[cj]);
+                            cdepth += o - c;
+                            cend = cj;
+                            if cdepth <= 0 {
+                                break;
+                            }
+                        }
+                        for cj in bj..=cend {
+                            let cl = &lines_vec[cj];
+                            let strip_n = cl
+                                .bytes()
+                                .take(cls_indent)
+                                .take_while(|b| *b == b' ' || *b == b'\t')
+                                .count();
+                            hoisted.push(cl[strip_n..].to_string());
+                        }
+                        did_hoist = true;
+                        bj = cend + 1;
+                    } else {
+                        kept_fn.push(lines_vec[bj].clone());
+                        bj += 1;
+                    }
+                }
+                result_lines.extend(hoisted);
+                result_lines.extend(kept_fn);
+                fi = end_fi + 1;
+            } else {
+                result_lines.push(lines_vec[fi].clone());
+                fi += 1;
+            }
+        }
+        if did_hoist {
+            out = result_lines.join("\n") + "\n";
+        }
     }
 
     // Self-verify transpiled CP output with `cpc::parser::Parser`.
@@ -6950,6 +7332,7 @@ pub fn transpile_ts_to_cp(
         "SharedArrayBuffer",
         "FinalizationRegistry",
         "WeakRef",
+        "arguments",
     ];
     for &g in JS_GLOBALS {
         if !out.contains(g) {
@@ -6967,7 +7350,11 @@ pub fn transpile_ts_to_cp(
         }
         let used = out.lines().any(|l| {
             let t = l.trim();
-            if t.starts_with("//") || t.starts_with("import ") {
+            if t.starts_with("//")
+                || t.starts_with("import ")
+                || t.starts_with("export {")
+                || t.starts_with("export *")
+            {
                 return false;
             }
             let (code, _) = split_inline_comment(t);
@@ -7023,6 +7410,452 @@ pub fn transpile_ts_to_cp(
         }
     }
 
+    // Strip inline `super(...);` calls outside comments (e.g. single-line `static fn init() { super(); }`)
+    {
+        let mut search_from = 0usize;
+        while let Some(rel) = out[search_from..].find("super(") {
+            let spos = search_from + rel;
+            let line_start = out[..spos].rfind('\n').map_or(0, |p| p + 1);
+            let in_comment = out[line_start..spos].contains("//");
+            let prev_ok = spos == 0
+                || (!out.as_bytes()[spos - 1].is_ascii_alphanumeric()
+                    && out.as_bytes()[spos - 1] != b'_');
+            if in_comment || !prev_ok {
+                search_from = spos + 6;
+                continue;
+            }
+            if let Some(close_p) = find_matching_delim(&out, spos + 5, b'(', b')') {
+                let mut end = close_p + 1;
+                if out.as_bytes().get(end) == Some(&b';') {
+                    end += 1;
+                }
+                let repl = "/* TODO(cap-migrate): base-ctor */";
+                out.replace_range(spos..end, repl);
+                search_from = spos + repl.len();
+            } else {
+                break;
+            }
+        }
+    }
+    // Promote `const x = ...` to `let x = ...` when `x[...]=` or `x.prop =` mutation exists in file
+    {
+        let mut mutated_vars: std::collections::HashSet<String> = std::collections::HashSet::new();
+        for l in out.lines() {
+            let t = l.trim();
+            if t.starts_with("//") { continue; }
+            let (code, _) = split_inline_comment(t);
+            let bytes = code.as_bytes();
+            let mut k = 0usize;
+            while k < bytes.len() {
+                if bytes[k] == b'='
+                    && bytes.get(k + 1) != Some(&b'=')
+                    && bytes.get(k + 1) != Some(&b'>')
+                    && (k == 0 || !matches!(bytes[k - 1], b'=' | b'!' | b'<' | b'>'))
+                {
+                    let lhs = code[..k].trim_end();
+                    // Check for `<ident>[...]` or `<ident>.<prop>` at the end of a statement
+                    let stmt_lhs = lhs.rsplit([';', '{']).next().unwrap_or(lhs).trim();
+                    let root: String = stmt_lhs.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_').collect();
+                    let after_root = &stmt_lhs[root.len()..];
+                    if !root.is_empty() && (after_root.starts_with('[') || after_root.starts_with('.')) {
+                        mutated_vars.insert(root);
+                    }
+                }
+                k += 1;
+            }
+        }
+        if !mutated_vars.is_empty() {
+            let mut promoted = String::with_capacity(out.len());
+            for l in out.lines() {
+                let mut line_str = l.to_string();
+                let t = l.trim_start();
+                if let Some(rest) = t.strip_prefix("const ") {
+                    let vname: String = rest.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_').collect();
+                    if mutated_vars.contains(&vname) {
+                        let lead = &l[..l.len() - t.len()];
+                        line_str = format!("{}let {}", lead, rest);
+                    }
+                }
+                promoted.push_str(&line_str);
+                promoted.push('\n');
+            }
+            out = promoted;
+        }
+    }
+    // Function-level post-pass:
+    // 1. Rename CP/Zig reserved keyword parameter names (e.g. `type` -> `type_arg`) in sig + body.
+    // 2. Shadow directly reassigned read-only parameters (`url = ...`) via `__p_url` + `let url = __p_url;`.
+    {
+        const RESERVED_PARAM_KWS: &[&str] = &[
+            "type", "error", "align", "union", "struct", "enum", "fn", "var", "defer",
+            "errdefer", "comptime", "inline", "opaque", "packed", "volatile", "orelse",
+            "and", "or", "resume", "suspend", "nosuspend", "threadlocal", "allowzero",
+        ];
+        let mut lines_vec: Vec<String> = out.lines().map(|l| l.to_string()).collect();
+        let mut idx = 0usize;
+        while idx < lines_vec.len() {
+            let trimmed = lines_vec[idx].trim_start();
+            let after_mod = trimmed
+                .strip_prefix("pub ")
+                .or_else(|| trimmed.strip_prefix("export "))
+                .unwrap_or(trimmed)
+                .trim_start();
+            let after_async = after_mod
+                .strip_prefix("async ")
+                .unwrap_or(after_mod)
+                .trim_start();
+            if after_async.starts_with("fn ") && lines_vec[idx].contains('{') {
+                if let Some(lparen) = lines_vec[idx].find('(') {
+                    if let Some(rparen) = find_matching_delim(&lines_vec[idx], lparen, b'(', b')') {
+                        let params_raw = lines_vec[idx][lparen + 1..rparen].to_string();
+                        let parts = split_top_level(&params_raw, ',');
+                        let mut param_names: Vec<String> = Vec::new();
+                        for part in &parts {
+                            let pt = part.trim();
+                            if pt.is_empty()
+                                || pt.starts_with('*')
+                                || pt.starts_with('&')
+                                || pt == "self"
+                                || pt.starts_with("self:")
+                            {
+                                continue;
+                            }
+                            let head = pt.split(':').next().unwrap_or("").trim();
+                            let pname = head.split('=').next().unwrap_or("").trim();
+                            if !pname.is_empty()
+                                && pname.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+                            {
+                                param_names.push(pname.to_string());
+                            }
+                        }
+                        if !param_names.is_empty() {
+                            // Find closing brace of this function
+                            let mut depth = 0i32;
+                            let mut end_idx = idx;
+                            for j in idx..lines_vec.len() {
+                                let (code_j, _) = split_inline_comment(&lines_vec[j]);
+                                let (mut ind, mut ins, mut inb) = (false, false, false);
+                                let jb = code_j.as_bytes();
+                                let mut k = 0usize;
+                                while k < jb.len() {
+                                    let c = jb[k];
+                                    if ind {
+                                        if c == b'\\' { k += 1; } else if c == b'"' { ind = false; }
+                                    } else if ins {
+                                        if c == b'\\' { k += 1; } else if c == b'\'' { ins = false; }
+                                    } else if inb {
+                                        if c == b'\\' { k += 1; } else if c == b'`' { inb = false; }
+                                    } else if c == b'"' {
+                                        ind = true;
+                                    } else if c == b'\'' {
+                                        ins = true;
+                                    } else if c == b'`' {
+                                        inb = true;
+                                    } else if c == b'{' {
+                                        depth += 1;
+                                    } else if c == b'}' {
+                                        depth -= 1;
+                                    }
+                                    k += 1;
+                                }
+                                end_idx = j;
+                                if depth <= 0 && j >= idx {
+                                    break;
+                                }
+                            }
+                            // (1) Reserved keyword params
+                            let mut kw_renames: Vec<(String, String)> = Vec::new();
+                            for p in &param_names {
+                                if RESERVED_PARAM_KWS.contains(&p.as_str()) {
+                                    kw_renames.push((p.clone(), format!("{}_arg", p)));
+                                }
+                            }
+                            if !kw_renames.is_empty() {
+                                let mut new_params = params_raw.clone();
+                                for (old_p, new_p) in &kw_renames {
+                                    // Rename in param list (only at start of a param item)
+                                    let rparts: Vec<String> = split_top_level(&new_params, ',')
+                                        .into_iter()
+                                        .map(|part| {
+                                            let pt = part.trim_start();
+                                            let lead = &part[..part.len() - pt.len()];
+                                            if pt.starts_with(old_p.as_str())
+                                                && pt[old_p.len()..]
+                                                    .chars()
+                                                    .next()
+                                                    .map_or(true, |c| !c.is_ascii_alphanumeric() && c != '_')
+                                            {
+                                                format!("{}{}{}", lead, new_p, &pt[old_p.len()..])
+                                            } else {
+                                                part
+                                            }
+                                        })
+                                        .collect();
+                                    new_params = rparts.join(",");
+                                }
+                                let header_before = lines_vec[idx][..lparen + 1].to_string();
+                                let header_after = lines_vec[idx][rparen..].to_string();
+                                lines_vec[idx] = format!("{}{}{}", header_before, new_params, header_after);
+                                // Rename whole-word occurrences in body lines (not after `.`, not before `:`)
+                                for j in (idx + 1)..=end_idx {
+                                    for (old_p, new_p) in &kw_renames {
+                                        let line_src = lines_vec[j].clone();
+                                        let lb = line_src.as_bytes();
+                                        let pb = old_p.as_bytes();
+                                        let mut out_l = String::with_capacity(line_src.len() + 8);
+                                        let (mut ind, mut ins) = (false, false);
+                                        let mut k = 0usize;
+                                        while k < lb.len() {
+                                            let c = lb[k];
+                                            if !ind && !ins && c == b'/' && lb.get(k + 1) == Some(&b'/') {
+                                                out_l.push_str(&line_src[k..]);
+                                                break;
+                                            }
+                                            if ind {
+                                                out_l.push(c as char);
+                                                if c == b'\\' && k + 1 < lb.len() {
+                                                    k += 1;
+                                                    out_l.push(lb[k] as char);
+                                                } else if c == b'"' {
+                                                    ind = false;
+                                                }
+                                                k += 1;
+                                                continue;
+                                            }
+                                            if ins {
+                                                out_l.push(c as char);
+                                                if c == b'\\' && k + 1 < lb.len() {
+                                                    k += 1;
+                                                    out_l.push(lb[k] as char);
+                                                } else if c == b'\'' {
+                                                    ins = false;
+                                                }
+                                                k += 1;
+                                                continue;
+                                            }
+                                            if c == b'"' {
+                                                ind = true;
+                                                out_l.push('"');
+                                                k += 1;
+                                                continue;
+                                            }
+                                            if c == b'\'' {
+                                                ins = true;
+                                                out_l.push('\'');
+                                                k += 1;
+                                                continue;
+                                            }
+                                            if lb[k..].starts_with(pb) {
+                                                let prev_ok = k == 0
+                                                    || (!is_ident_byte(lb[k - 1]) && lb[k - 1] != b'.');
+                                                let next_pos = k + pb.len();
+                                                let next_ok = next_pos == lb.len()
+                                                    || !is_ident_byte(lb[next_pos]);
+                                                let next_non_ws = line_src[next_pos..].trim_start();
+                                                let not_obj_key = !next_non_ws.starts_with(':');
+                                                if prev_ok && next_ok && not_obj_key {
+                                                    out_l.push_str(new_p);
+                                                    k += pb.len();
+                                                    continue;
+                                                }
+                                            }
+                                            let ch = line_src[k..].chars().next().unwrap();
+                                            out_l.push(ch);
+                                            k += ch.len_utf8();
+                                        }
+                                        lines_vec[j] = out_l;
+                                    }
+                                }
+                                // Update param_names for step (2)
+                                for p in &mut param_names {
+                                    if let Some((_, np)) = kw_renames.iter().find(|(op, _)| op == p) {
+                                        *p = np.clone();
+                                    }
+                                }
+                            }
+                            // (2) Detect directly reassigned read-only parameters in body
+                            let mut reassigned: Vec<String> = Vec::new();
+                            for j in (idx + 1)..=end_idx {
+                                let (code_j, _) = split_inline_comment(&lines_vec[j]);
+                                let jb = code_j.as_bytes();
+                                let mut k = 0usize;
+                                while k < jb.len() {
+                                    if jb[k] == b'='
+                                        && jb.get(k + 1) != Some(&b'=')
+                                        && jb.get(k + 1) != Some(&b'>')
+                                        && (k == 0 || !matches!(jb[k - 1], b'=' | b'!' | b'<' | b'>'))
+                                    {
+                                        let mut lhs_end = k;
+                                        if lhs_end > 0
+                                            && matches!(jb[lhs_end - 1], b'+' | b'-' | b'*' | b'/' | b'%' | b'&' | b'|' | b'^')
+                                        {
+                                            lhs_end -= 1;
+                                        }
+                                        let lhs = code_j[..lhs_end].trim_end();
+                                        let stmt_lhs = lhs.rsplit([';', '{']).next().unwrap_or(lhs).trim();
+                                        if param_names.iter().any(|p| p == stmt_lhs)
+                                            && !reassigned.iter().any(|r| r == stmt_lhs)
+                                        {
+                                            reassigned.push(stmt_lhs.to_string());
+                                        }
+                                    }
+                                    k += 1;
+                                }
+                            }
+                            if !reassigned.is_empty() && end_idx > idx {
+                                if let (Some(lp2), Some(rp2)) = (
+                                    lines_vec[idx].find('('),
+                                    lines_vec[idx]
+                                        .find('(')
+                                        .and_then(|lp| find_matching_delim(&lines_vec[idx], lp, b'(', b')')),
+                                ) {
+                                    let cur_params = lines_vec[idx][lp2 + 1..rp2].to_string();
+                                    let rparts: Vec<String> = split_top_level(&cur_params, ',')
+                                        .into_iter()
+                                        .map(|part| {
+                                            let pt = part.trim_start();
+                                            let lead = &part[..part.len() - pt.len()];
+                                            for rp in &reassigned {
+                                                if pt.starts_with(rp.as_str())
+                                                    && pt[rp.len()..]
+                                                        .chars()
+                                                        .next()
+                                                        .map_or(true, |c| !c.is_ascii_alphanumeric() && c != '_')
+                                                {
+                                                    return format!("{}__p_{}{}", lead, rp, &pt[rp.len()..]);
+                                                }
+                                            }
+                                            part
+                                        })
+                                        .collect();
+                                    let hb = lines_vec[idx][..lp2 + 1].to_string();
+                                    let ha = lines_vec[idx][rp2..].to_string();
+                                    lines_vec[idx] = format!("{}{}{}", hb, rparts.join(","), ha);
+                                    let fn_indent: String = lines_vec[idx]
+                                        .chars()
+                                        .take_while(|c| c.is_whitespace())
+                                        .collect();
+                                    let mut inserts: Vec<String> = Vec::new();
+                                    for rp in &reassigned {
+                                        inserts.push(format!("{}  let {} = __p_{};", fn_indent, rp, rp));
+                                    }
+                                    let insert_at = idx + 1;
+                                    for (off, ins_line) in inserts.into_iter().enumerate() {
+                                        lines_vec.insert(insert_at + off, ins_line);
+                                    }
+                                    idx += reassigned.len();
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            idx += 1;
+        }
+        // (3) Wrap `f64` parameters/locals used directly in bitwise ops (`^`, `&`, `|`, `<<`, `>>`) with `i64(...)`
+        {
+            let mut f64_vars: std::collections::HashSet<String> = std::collections::HashSet::new();
+            for l in &lines_vec {
+                let t = l.trim();
+                if t.starts_with("//") { continue; }
+                // Match `<name>: f64` in params or var decls
+                let mut rest = t;
+                while let Some(pos) = rest.find(": f64") {
+                    let before = rest[..pos].trim_end();
+                    let vname: String = before
+                        .chars()
+                        .rev()
+                        .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
+                        .collect::<String>()
+                        .chars()
+                        .rev()
+                        .collect();
+                    let after = &rest[pos + 5..];
+                    let after_ok = after
+                        .chars()
+                        .next()
+                        .map_or(true, |c| !c.is_ascii_alphanumeric() && c != '_');
+                    if !vname.is_empty() && after_ok {
+                        f64_vars.insert(vname);
+                    }
+                    rest = after;
+                }
+            }
+            if !f64_vars.is_empty() {
+                for l in &mut lines_vec {
+                    let t = l.trim();
+                    if t.starts_with("//") { continue; }
+                    // Quick check: does line contain a bitwise op (`^`, `<<`, `>>`, single `&`, single `|`)?
+                    let has_bit = t.contains('^') || t.contains("<<") || t.contains(">>") || t.contains('&') || t.contains('|');
+                    if !has_bit { continue; }
+                    let lb = l.as_bytes();
+                    let mut out_l = String::with_capacity(l.len() + 16);
+                    let (mut ind, mut ins) = (false, false);
+                    let mut k = 0usize;
+                    while k < lb.len() {
+                        let c = lb[k];
+                        if !ind && !ins && c == b'/' && lb.get(k + 1) == Some(&b'/') {
+                            out_l.push_str(&l[k..]);
+                            break;
+                        }
+                        if ind {
+                            out_l.push(c as char);
+                            if c == b'\\' && k + 1 < lb.len() { k += 1; out_l.push(lb[k] as char); }
+                            else if c == b'"' { ind = false; }
+                            k += 1;
+                            continue;
+                        }
+                        if ins {
+                            out_l.push(c as char);
+                            if c == b'\\' && k + 1 < lb.len() { k += 1; out_l.push(lb[k] as char); }
+                            else if c == b'\'' { ins = false; }
+                            k += 1;
+                            continue;
+                        }
+                        if c == b'"' { ind = true; out_l.push('"'); k += 1; continue; }
+                        if c == b'\'' { ins = true; out_l.push('\''); k += 1; continue; }
+                        if (c.is_ascii_alphabetic() || c == b'_')
+                            && (k == 0 || (!is_ident_byte(lb[k - 1]) && lb[k - 1] != b'.'))
+                        {
+                            let start = k;
+                            while k < lb.len() && is_ident_byte(lb[k]) { k += 1; }
+                            let ident = &l[start..k];
+                            if f64_vars.contains(ident) {
+                                // Check if immediately adjacent to a bitwise op (not `&&` / `||`)
+                                let before_ws = l[..start].trim_end();
+                                let after_ws = l[k..].trim_start();
+                                let after_is_bit = after_ws.starts_with('^')
+                                    || after_ws.starts_with("<<")
+                                    || after_ws.starts_with(">>")
+                                    || (after_ws.starts_with('&') && !after_ws.starts_with("&&"))
+                                    || (after_ws.starts_with('|') && !after_ws.starts_with("||"));
+                                let before_is_bit = before_ws.ends_with('^')
+                                    || before_ws.ends_with("<<")
+                                    || before_ws.ends_with(">>")
+                                    || (before_ws.ends_with('&') && !before_ws.ends_with("&&"))
+                                    || (before_ws.ends_with('|') && !before_ws.ends_with("||"));
+                                let already_cast = before_ws.ends_with("i64(")
+                                    || before_ws.ends_with("i32(")
+                                    || before_ws.ends_with("u32(")
+                                    || before_ws.ends_with("u64(");
+                                if (after_is_bit || before_is_bit) && !already_cast {
+                                    out_l.push_str(&format!("i64({})", ident));
+                                    continue;
+                                }
+                            }
+                            out_l.push_str(ident);
+                            continue;
+                        }
+                        let ch = l[k..].chars().next().unwrap();
+                        out_l.push(ch);
+                        k += ch.len_utf8();
+                    }
+                    *l = out_l;
+                }
+            }
+        }
+        out = lines_vec.join("\n") + "\n";
+    }
     let out = unmask_non_ascii_utf8(&out, &utf8_runs);
     TranspileResult {
         cp_code: out,

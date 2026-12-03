@@ -3,7 +3,7 @@
 // CapRepo Content-Addressable Storage (CAS) & SQLite WAL Storage Kernel (Pure CP)
 
 import { Database } from "cap:sqlite";
-import { zstdCompress, zstdDecompress } from "cap:pack";
+import { Lz4Block, zstdDecompress } from "cap:pack";
 import { HashAlg, StreamingHasher } from "cap:crypto";
 
 const CAS_ZSTD_MIN_BYTES: usize = 64;
@@ -175,11 +175,11 @@ pub struct CasStore {
         let payload: []const u8 = raw;
 
         if (raw.len >= CAS_ZSTD_MIN_BYTES) {
-            if (cbuf := zstdCompress(alloc, raw, false) catch null) {
+            if (cbuf := Lz4Block.compress(alloc, raw) catch null) {
                 zbuf = cbuf;
                 if (cbuf.len > 0 && cbuf.len < raw.len) {
                     payload = cbuf;
-                    compressed_flag = 1;
+                    compressed_flag = 2;
                 }
             }
         }
@@ -224,6 +224,9 @@ pub struct CasStore {
             return error.DecompressFailed;
         }
         const max_out: usize = @intCast(raw_size_i64);
+        if (compressed_flag == 2) {
+            return Lz4Block.decompress(alloc, stored_data, max_out) catch return error.DecompressFailed;
+        }
         return zstdDecompress(alloc, stored_data, max_out) catch return error.DecompressFailed;
     }
 

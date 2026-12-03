@@ -671,3 +671,37 @@ const n = formatX509AltNameList(entries[0..], out[0..])?; // "DNS:api.example.co
 ## 历史密码学域散装模块收敛（W29-Sync R7）
 
 - `cap:sha_hmac` -> `lib/crypto/sha{Hash,Hmac,Kdf}.cp`：导出 `ShaError`, `HashAlg`, `MAX_DIGEST_LEN`, `digestLen`, `blockLen`, `StreamingHasher`, `digestHex`, `hashOneshot`, `hashHex`, `StreamingHmac`, `hmacOneshot`, `hmacHex`, `verifyHmac`, `shaHkdfExtract`, `shaHkdfExpand`, `hkdf`, `pbkdf2HmacSha256`, `pbkdf2Hmac`。
+
+
+## 零链接 SNI TLS 1.2/1.3 服务端与 ACME HTTP-01（`tlsServer.cp`）
+
+吸收自 `capdux/src/edge/tls_server.cp`，与客户端 `tlsDyn.cp` 形成完整双端零链接 TLS 闭环（运行时 `dlopen(libssl.so.3 / libcrypto.so.3)`，构建期零 `-lssl -lcrypto` 静态依赖）：
+
+```cp
+import {
+    TlsServerError,
+    MAX_CERT_SLOTS,
+    MAX_ACME_CHALLENGES,
+    MAX_DOMAIN_LEN,
+    MAX_ACME_TOKEN_LEN,
+    MAX_ACME_KEYAUTH_LEN,
+    MAX_PEM_FILE_SIZE,
+    tlsServerIsAvailable,
+    TlsCertSlot,
+    AcmeChallengeEntry,
+    TlsCertStore,
+    peekIsTls,
+    TlsConn,
+} from "cap:crypto";
+```
+
+- **动态探测与协议嗅探**：
+  - `pub fn tlsServerIsAvailable(): bool` — 运行时探测宿主 OpenSSL 3.x `libssl.so.3` / `libcrypto.so.3` 可用性。
+  - `pub fn peekIsTls(fd: std.posix.socket_t): bool` — 通过 `MSG_PEEK` 零消耗嗅探连接首字节是否为 TLS ClientHello。
+- **多域名 SNI 证书与 ACME HTTP-01 存储（`TlsCertStore`）**：
+  - `TlsCertStore.init()` / `deinit()`
+  - `upsertCertPem(domain, cert_pem, key_pem)` / `upsertAcmeCertPem(...)` / `upsertCertFiles(domain, cert_path, key_path)`
+  - `ensureSelfSignedDefault(domain)` — 纯内存生成 RSA 自签 X.509 证书并注册为默认槽位
+  - `setAcmeChallenge(token, key_auth)` / `getAcmeChallenge(token)` / `removeAcmeChallenge(token)`
+- **TLS 服务端会话（`TlsConn`）**：
+  - `TlsConn.acceptFd(store: *TlsCertStore, fd: std.posix.socket_t): TlsConn!` — 完成 SNI 选证与 TLS 1.2/1.3 服务端握手，提供加密读写与优雅关闭。

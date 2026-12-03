@@ -612,8 +612,11 @@ impl ModuleFeatures {
                 self.needs_result_error = true;
                 self.scan_expr(inner);
             }
-            Expr::Template(_) => {
+            Expr::Template(t) => {
                 self.needs_fmt = true;
+                for e in &t.expressions {
+                    self.scan_expr(e);
+                }
             }
             Expr::Bin(b) => {
                 match b.op {

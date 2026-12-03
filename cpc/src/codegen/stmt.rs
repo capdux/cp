@@ -2599,7 +2599,7 @@ impl Codegen {
                         if self.is_beam_mode {
                             self.write_to_case(&format!("return {};", e));
                         } else {
-                            self.write_to_case(&format!("if (ctx._parent) |p| {{ const base: *BaseContext = @ptrCast(@alignCast(p)); base.await_result = cp_message_from({}); if (ctx._parent_fn) |pfn| {{ schedule(pfn, p); }} }} _ = {}; return;", e, e));
+                            self.write_to_case(&format!("{{ const __cp_ret = {}; if (ctx._parent) |__cp_p| {{ const base: *BaseContext = @ptrCast(@alignCast(__cp_p)); base.await_result = cp_message_from(__cp_ret); if (ctx._parent_fn) |__cp_pfn| {{ schedule(__cp_pfn, __cp_p); }} }} _ = &__cp_ret; return; }}", e));
                         }
                     } else {
                         let ret_val = if e.starts_with("lambda_") {
@@ -2868,7 +2868,7 @@ impl Codegen {
                 self.dedent();
                 self.write_to_case("}");
                 self.dedent();
-                self.write_to_case(&format!("}};\n_ = {};", struct_name));
+                self.write_to_case(&format!("}};\n_ = @TypeOf({});", struct_name));
             }
             Stmt::Fuzz(f) => {
                 self.generate_fuzz_decl(f);
