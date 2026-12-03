@@ -748,3 +748,6 @@
 
 ## 2026-12-03: 验收同步 `taffy` + `parley` 1:1 完整升级（`771`）
 - **验收与发布**：25 个核心文件（`taffy` 11.5k 行 + `parley` 10.0k 行）全部通过 `cpc brief` 与 Zig 0.17 静态扫描（0 命中），4 套测试套件（`testPkgTaffy`/`Deep`/`FixturesParity`/`testPkgParleyDeep`）与双外部 `cap run` 冒烟 100% PASS；刷新双包 `index.d.cp` 与四轨手册，重新打包发布至 `dl.capdux.org`（HTTP 200）。
+
+## 2026-12-03: 验收同步 `taffy` 100% 核心补齐（`773`）
+- **验收与发版**：`style.cp`/`flexbox.cp`/`grid.cp` 全部通过 `cpc brief` 与 Zig 0.17 静态扫描（0 命中），3 套 Taffy 回归（含 71 组像素级对拍）与外部 `cap run` 冒烟 100% PASS；按 `### 6.33` 规则先清旧 `index.d.cp` 再重生成类型声明与四轨手册，重新打包发布 `taffy@0.1.0` 至 `dl.capdux.org`（HTTP 200）。

@@ -59,9 +59,131 @@ pub enum BoxSizing {
     ContentBox,
 }
 
+pub enum BoxGenerationMode {
+    Normal,
+    None,
+}
+
 pub enum Position {
+    Static,
     Relative,
     Absolute,
+    Fixed,
+    Sticky,
+
+    fn isOutOfFlow(): bool {
+        return _ == .Absolute || _ == .Fixed;
+    }
+
+    fn isPositioned(): bool {
+        return _ != .Static;
+    }
+}
+
+pub struct ContainingBlockClaims {
+    for_absolute: bool = false;
+    for_fixed: bool = false;
+
+    static fn none(): ContainingBlockClaims {
+        return ContainingBlockClaims{ for_absolute: false, for_fixed: false };
+    }
+
+    static fn all(): ContainingBlockClaims {
+        return ContainingBlockClaims{ for_absolute: true, for_fixed: true };
+    }
+
+    fn forPosition(pos: Position): bool {
+        switch (pos) {
+            .Absolute => return _.for_absolute,
+            .Fixed => return _.for_fixed,
+            .Static, .Relative, .Sticky => return false,
+        }
+    }
+}
+
+pub struct Contain {
+    bits: u8 = 0;
+
+    static const NONE: u8 = 0;
+    static const LAYOUT: u8 = 1;
+    static const PAINT: u8 = 2;
+    static const SIZE: u8 = 4;
+    static const INLINE_SIZE: u8 = 8;
+    static const STYLE: u8 = 16;
+    static const CONTENT: u8 = 19;
+    static const STRICT: u8 = 23;
+
+    static fn none(): Contain {
+        return Contain{ bits: 0 };
+    }
+
+    static fn fromBits(bits: u8): Contain {
+        return Contain{ bits: bits };
+    }
+
+    static fn layout(): Contain {
+        return Contain{ bits: Contain.LAYOUT };
+    }
+
+    static fn paint(): Contain {
+        return Contain{ bits: Contain.PAINT };
+    }
+
+    static fn size(): Contain {
+        return Contain{ bits: Contain.SIZE };
+    }
+
+    static fn inlineSize(): Contain {
+        return Contain{ bits: Contain.INLINE_SIZE };
+    }
+
+    static fn style(): Contain {
+        return Contain{ bits: Contain.STYLE };
+    }
+
+    static fn content(): Contain {
+        return Contain{ bits: Contain.CONTENT };
+    }
+
+    static fn strict(): Contain {
+        return Contain{ bits: Contain.STRICT };
+    }
+
+    fn contains(other: Contain): bool {
+        return (_.bits & other.bits) == other.bits;
+    }
+
+    fn intersects(other: Contain): bool {
+        return (_.bits & other.bits) != 0;
+    }
+
+    fn unionWith(other: Contain): Contain {
+        return Contain{ bits: _.bits | other.bits };
+    }
+
+    fn containsSize(): bool {
+        return (_.bits & (Contain.SIZE | Contain.INLINE_SIZE)) != 0;
+    }
+
+    fn containsLayout(): bool {
+        return (_.bits & Contain.LAYOUT) != 0;
+    }
+
+    fn containsPaint(): bool {
+        return (_.bits & Contain.PAINT) != 0;
+    }
+
+    fn establishesIndependentFormattingContext(): bool {
+        return (_.bits & (Contain.LAYOUT | Contain.PAINT)) != 0;
+    }
+
+    fn suppressesBaseline(): bool {
+        return (_.bits & Contain.LAYOUT) != 0;
+    }
+
+    fn containsScrollableOverflow(): bool {
+        return (_.bits & (Contain.LAYOUT | Contain.PAINT)) != 0;
+    }
 }
 
 pub enum FloatDirection {
@@ -133,6 +255,20 @@ pub enum FlexWrap {
     NoWrap,
     Wrap,
     WrapReverse,
+    Balance,
+    BalanceReverse,
+
+    fn isMultiLine(): bool {
+        return _ != .NoWrap;
+    }
+
+    fn isReverse(): bool {
+        return _ == .WrapReverse || _ == .BalanceReverse;
+    }
+
+    fn isBalance(): bool {
+        return _ == .Balance || _ == .BalanceReverse;
+    }
 }
 
 pub enum JustifyContent {
@@ -673,8 +809,31 @@ pub struct Style {
     colspan: u16 = 1;
     rowspan: u16 = 1;
 
+    // Box generation, containment, replaced-element & flexbox-2 properties
+    box_generation_mode: BoxGenerationMode = .Normal;
+    contain: Contain = Contain.none();
+    is_replaced: bool = false;
+    is_compressible_replaced: bool = false;
+    flex_line_count: u16 = 1;
+
     static fn default(): Style {
         return Style{};
+    }
+
+    fn isReplaced(): bool {
+        return _.is_replaced;
+    }
+
+    fn isCompressibleReplaced(): bool {
+        return _.is_replaced || _.is_compressible_replaced;
+    }
+
+    fn containingBlockClaims(): ContainingBlockClaims {
+        const has_layout_or_paint = _.contain.containsLayout() || _.contain.containsPaint();
+        return ContainingBlockClaims{
+            for_absolute: _.position.isPositioned() || has_layout_or_paint,
+            for_fixed: has_layout_or_paint,
+        };
     }
 }
 
