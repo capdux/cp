@@ -1042,3 +1042,7 @@ git status --porcelain cpc_dev/src
 ### 6.33 第 32 轮 3 小时效率与 Token 审计固化（2026-12-03 23:24）
 1. **编写单测/冒烟/文档前先查准结构体字段与函数签名（消除猜字段返工）**：在为新合入模块编写仓内单测（如 `testCssStyloDeep.cp`）或冒烟（如 `smoke_765_gfx_taffy.cp`）前，先用单条 `rg` / `read_file` 核实目标 `pub struct` 精确字段名与参数顺序（如 `viewport_w`、`inherited_font.font_weight`、`padding_top_px`、`blitRgba(dst_x, dst_y, src_pixels, ...)`），实现单轮一次编过，避免 4~5 轮试错编译。
 2. **既有包大升级刷新 `.d.cp` 前先清除旧 `src/index.d.cp`**：`scripts/gen_pkg_docs.py --apply` 默认跳过已存在的 `src/index.d.cp`；当 `taffy`/`parley` 等包新增大量子模块与导出时，须先 `rm -f packages/<pkg>/src/index.d.cp` 再运行 `gen_pkg_docs.py --apply` + `gen_pkg_ref.py`，确保类型声明与四轨手册实时对齐最新公开 API。
+
+
+### 6.34 第 33 轮 3 小时效率与 Token 审计固化（2026-12-04 02:24）
+1. **将高频「刷新 `.d.cp` + 四轨手册 + `cap pack` + R2 发版 + HTTP 200 校验」流水线固化为原子脚本**：本周期内多次验收 `taffy`/`parley`/`webdriver` 升级时反复在终端内联手写 60+ 行 R2 上传与 packument 构造脚本，单次消耗近千输出 Token；后续同类发版应抽离为原子脚本（从环境变量读取凭据、绝不落盘或入库），单条指令完成 `.d.cp` 刷新、四轨手册同步、R2 发版与 `dl.capdux.org` HTTP 200 验收。
