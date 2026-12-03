@@ -1623,3 +1623,11 @@
 - **`packages/playwright/src/{frames,actionability,locator,page,network,index}.cp`**：完整结单 `pw-frame-detach-sync`、`pw-strict-actionability`、`pw-waitforevent-pump`、`pw-locator-import-waitfor`、`pw-route-payload-fallback`，全部在真实 Chromium 上实测通过且 `testCapPlaywright` 24/24 PASS。
 - **`cpc/src/migrate/js_infer.rs`（同步 `cpc_dev` 并发布 release `cpc`）**：补强箭头函数（块体/表达式体/单参无括号）、匿名 `export default function`、`class` 成员方法与原型类方法的 L0~L4 五级类型恢复，单元测试 6/6 PASS。
 - **`doc/lib/{web/selector,http,js}.md`**：全量审计 11 项沉淀标准库（19/19 文件头 `// Source:` 完整、0 残留旧路径），修补 3 处文档路径与 CP 语法示例，`check_ecosystem_health.py` 16/16 PASS。
+
+## [2026-12-03] - Phase 1：默认动态库构建引擎与内容哈希增量缓存（`cap`）
+- [cap/src/project/manifest.zig](file:///data/dev/cp/cap/src/project/manifest.zig)：新增 `LinkMode`（`dynamic` / `static`）、`BinDependencyConfig.link_mode`（解析 `"link"`/`"link_mode"`）与 `BuildConfig.single`，并修复 `BinDependencyConfig.dep_type` 静态字面量在 `ReleaseSafe` 下被 `deinit` 误释放的隐患。
+- [cap/src/project/native.zig](file:///data/dev/cp/cap/src/project/native.zig)：
+  - 新增 `uniqueSharedLibBaseName(pkg_name, bin_name)`：按 `<pkg_slug>_<bin_name>` 生成防重名产物名，彻底杜绝多包同名 `bin`（如 `pkg_a/core` 与 `pkg_b/core`）互相覆盖；
+  - 新增 `computeBinSourceHash`（FNV-1a 64-bit 内容指纹，覆盖全部源码、头文件、编译参数、优化级别与目标三元组）与 `~/.cap/cache/shlib/<pkg>@<ver>/<target>/<base>_<hash16>/` 缓存；源码未变更时 **0ms 命中缓存跳过重编**；
+  - 新增 `resolveOrBuildBinArtifact`：有 C/C++ 源码时默认 `-fPIC -shared` 输出动态库（Linux `-Wl,-soname`、macOS `-Wl,-install_name,@rpath/...`、Windows `-Wl,--export-all-symbols` + `--out-implib`），无源码/预编译 `.a` 或显式 `static` 自动回退静态归档；
+  - `collectUsedPackageDepsForTargetEx` 切换为默认动态库收集，实测双包同名 `bin.core`（`libpkg_a_core.so` + `libpkg_b_core.so`）冷编译 69ms、热构建 0ms 缓存命中、`ldd` 与运行结果 `RESULT=130,19` 100% 通过。

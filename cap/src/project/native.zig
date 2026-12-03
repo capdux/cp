@@ -173,7 +173,150 @@ fn spawnSuccess(argv: []const []const u8) !bool {
 pub const ResolveOptions = struct {
     force_rebuild: bool = false,
     write_prebuilt: bool = false,
+    force_static: bool = false,
 };
+
+pub const ResolvedBinArtifact = struct {
+    is_shared: bool,
+    link_path: []const u8,
+    runtime_path: ?[]const u8 = null,
+    lib_dir: ?[]const u8 = null,
+    lib_name: ?[]const u8 = null,
+
+    pub fn deinit(self: *ResolvedBinArtifact, allocator: std.mem.Allocator) void {
+        allocator.free(self.link_path);
+        if (self.runtime_path) |rp| allocator.free(rp);
+        if (self.lib_dir) |ld| allocator.free(ld);
+        if (self.lib_name) |ln| allocator.free(ln);
+    }
+};
+
+/// Build a deterministic, collision-proof shared library base name from `(pkg_name, bin_name)`
+/// so two different packages defining the same `bin` key (e.g. `core` or `utils`) never
+/// overwrite each other in the shared output `lib/` directory.
+pub fn uniqueSharedLibBaseName(
+    allocator: std.mem.Allocator,
+    pkg_name: []const u8,
+    bin_name: []const u8,
+) ![]const u8 {
+    var clean_bin: std.ArrayList(u8) = .empty;
+    defer clean_bin.deinit(allocator);
+    for (bin_name) |c| {
+        if (std.ascii.isAlphanumeric(c) or c == '_') {
+            try clean_bin.append(allocator, c);
+        } else {
+            try clean_bin.append(allocator, '_');
+        }
+    }
+
+    if (pkg_name.len == 0 or std.mem.eql(u8, pkg_name, ".") or std.mem.eql(u8, pkg_name, bin_name)) {
+        return try allocator.dupe(u8, clean_bin.items);
+    }
+
+    var clean_pkg: std.ArrayList(u8) = .empty;
+    defer clean_pkg.deinit(allocator);
+    for (pkg_name) |c| {
+        if (c == '@') continue;
+        if (std.ascii.isAlphanumeric(c) or c == '_') {
+            try clean_pkg.append(allocator, c);
+        } else if (clean_pkg.items.len > 0 and clean_pkg.items[clean_pkg.items.len - 1] != '_') {
+            try clean_pkg.append(allocator, '_');
+        }
+    }
+    while (clean_pkg.items.len > 0 and clean_pkg.items[clean_pkg.items.len - 1] == '_') {
+        _ = clean_pkg.pop();
+    }
+
+    if (clean_pkg.items.len == 0 or std.mem.eql(u8, clean_pkg.items, clean_bin.items)) {
+        return try allocator.dupe(u8, clean_bin.items);
+    }
+    const prefix = try std.fmt.allocPrint(allocator, "{s}_", .{clean_pkg.items});
+    defer allocator.free(prefix);
+    if (std.mem.startsWith(u8, clean_bin.items, prefix)) {
+        return try allocator.dupe(u8, clean_bin.items);
+    }
+    return try std.fmt.allocPrint(allocator, "{s}_{s}", .{ clean_pkg.items, clean_bin.items });
+}
+
+fn fnv1aUpdate(h: *u64, bytes: []const u8) void {
+    var v = h.*;
+    for (bytes) |b| {
+        v ^= b;
+        v *%= 0x100000001b3;
+    }
+    h.* = v;
+}
+
+fn hashFileContent(allocator: std.mem.Allocator, h: *u64, path: []const u8) void {
+    fnv1aUpdate(h, path);
+    fnv1aUpdate(h, "\x00");
+    const data = blk: {
+        if (path.len > 0 and path[0] == '/') {
+            var root_dir = std.Io.Dir.openDirAbsolute(main_mod.global_io, "/", .{}) catch return;
+            defer root_dir.close(main_mod.global_io);
+            break :blk root_dir.readFileAlloc(main_mod.global_io, path[1..], allocator, @fromBackingInt(@intCast(64 * 1024 * 1024))) catch return;
+        } else {
+            break :blk std.Io.Dir.readFileAlloc(.cwd(), main_mod.global_io, path, allocator, @fromBackingInt(@intCast(64 * 1024 * 1024))) catch return;
+        }
+    };
+    defer allocator.free(data);
+    fnv1aUpdate(h, data);
+    fnv1aUpdate(h, "\xff");
+}
+
+/// Compute a 16-hex-char content fingerprint over all C/C++ source files, top-level headers in
+/// `include_dirs`, compiler flags, optimization mode, and target triple.
+/// If none of the inputs change, `resolveOrBuildBinArtifact` hits the `~/.cap/cache/shlib/` cache in 0ms.
+pub fn computeBinSourceHash(
+    allocator: std.mem.Allocator,
+    pkg_dir: []const u8,
+    bin_cfg: manifest.BinDependencyConfig,
+    target_key: []const u8,
+    zig_triple: []const u8,
+    opt_cflag: ?[]const u8,
+) ![16]u8 {
+    var h: u64 = 0xcbf29ce484222325;
+    fnv1aUpdate(&h, "cap-shlib-v1:");
+    fnv1aUpdate(&h, target_key);
+    fnv1aUpdate(&h, ":");
+    fnv1aUpdate(&h, zig_triple);
+    fnv1aUpdate(&h, ":");
+    if (opt_cflag) |of| fnv1aUpdate(&h, of);
+    for (bin_cfg.c_flags) |cf| {
+        fnv1aUpdate(&h, "\x01");
+        fnv1aUpdate(&h, cf);
+    }
+    for (bin_cfg.sources) |src_rel| {
+        if (src_rel.len == 0) continue;
+        const src_path = try joinBinSubPath(allocator, pkg_dir, bin_cfg.path, src_rel);
+        defer allocator.free(src_path);
+        hashFileContent(allocator, &h, src_path);
+    }
+    // Hash header files in include_dirs (1 level) so header edits invalidate shared lib cache
+    if (bin_cfg.include_dirs.len > 0) {
+        for (bin_cfg.include_dirs) |inc| {
+            if (inc.len == 0) continue;
+            const inc_path = try joinBinSubPath(allocator, pkg_dir, bin_cfg.path, inc);
+            defer allocator.free(inc_path);
+            var dir = if (inc_path.len > 0 and inc_path[0] == '/')
+                std.Io.Dir.openDirAbsolute(main_mod.global_io, inc_path, .{ .iterate = true }) catch continue
+            else
+                std.Io.Dir.openDir(.cwd(), main_mod.global_io, inc_path, .{ .iterate = true }) catch continue;
+            defer dir.close(main_mod.global_io);
+            var it = dir.iterate();
+            while (it.next(main_mod.global_io) catch null) |entry| {
+                if (std.mem.endsWith(u8, entry.name, ".h") or std.mem.endsWith(u8, entry.name, ".hpp")) {
+                    const hdr_full = std.Io.Dir.path.join(allocator, &[_][]const u8{ inc_path, entry.name }) catch continue;
+                    defer allocator.free(hdr_full);
+                    hashFileContent(allocator, &h, hdr_full);
+                }
+            }
+        }
+    }
+    var hex_buf: [16]u8 = undefined;
+    _ = std.fmt.bufPrint(&hex_buf, "{x:0>16}", .{h}) catch unreachable;
+    return hex_buf;
+}
 
 pub fn joinBinSubPath(
     allocator: std.mem.Allocator,
@@ -459,6 +602,246 @@ pub fn resolveOrBuildBinLibEx(
 
     allocator.free(prebuilt_path);
     return cache_lib_path;
+}
+
+/// Unified dynamic-by-default native `bin` artifact builder & content-hash cache:
+/// - Default (when `bin_cfg.sources.len > 0` and not `force_static` and not `link: "static"`):
+///   compiles C/C++ sources with `-fPIC` into a collision-proof shared library (`.so`/`.dylib`/`.dll`)
+///   cached under `~/.cap/cache/shlib/<pkg>@<ver>/<target>/<unique_base>_<hash16>/`.
+///   If source/header/flag content hash is unchanged, hits cache in 0ms without recompiling.
+/// - Fallback to static archive (`.a`/`.lib`): when `--single` (`force_static`), `"link": "static"`,
+///   or when the package only provides a prebuilt static archive (`sources.len == 0`).
+pub fn resolveOrBuildBinArtifact(
+    allocator: std.mem.Allocator,
+    pkg_name: []const u8,
+    pkg_ver: []const u8,
+    pkg_dir: []const u8,
+    bin_name: []const u8,
+    bin_cfg: manifest.BinDependencyConfig,
+    target_key_in: []const u8,
+    opts: ResolveOptions,
+) !ResolvedBinArtifact {
+    const wants_static = opts.force_static or
+        (bin_cfg.link_mode != null and bin_cfg.link_mode.? == .static) or
+        std.mem.eql(u8, bin_cfg.dep_type, "static_only") or
+        bin_cfg.sources.len == 0;
+
+    if (wants_static) {
+        const static_path = try resolveOrBuildBinLibEx(allocator, pkg_name, pkg_ver, pkg_dir, bin_name, bin_cfg, target_key_in, opts);
+        return ResolvedBinArtifact{
+            .is_shared = false,
+            .link_path = static_path,
+            .runtime_path = null,
+            .lib_dir = null,
+            .lib_name = null,
+        };
+    }
+
+    const target_key = zigTripleToTargetKey(target_key_in);
+    const zig_triple = targetKeyToZigTriple(target_key);
+    const is_windows = std.mem.startsWith(u8, target_key, "windows");
+    const is_macos = std.mem.startsWith(u8, target_key, "macos");
+    const dyn_ext = dynamicLibExtForTarget(target_key);
+
+    const opt_cflag: ?[]const u8 = if (bin_cfg.opt) |o|
+        (if (!hasOptFlag(bin_cfg.c_flags)) optModeToCFlag(o) else null)
+    else
+        null;
+
+    const lib_base = try uniqueSharedLibBaseName(allocator, pkg_name, bin_name);
+    errdefer allocator.free(lib_base);
+
+    const hash_hex = try computeBinSourceHash(allocator, pkg_dir, bin_cfg, target_key, zig_triple, opt_cflag);
+
+    const cache_root = try getCapCacheRoot(allocator);
+    defer allocator.free(cache_root);
+    const safe_pkg = try sanitizePkgName(allocator, pkg_name);
+    defer allocator.free(safe_pkg);
+    const pkg_tag = try std.fmt.allocPrint(allocator, "{s}@{s}", .{ safe_pkg, pkg_ver });
+    defer allocator.free(pkg_tag);
+    const hash_dir_name = try std.fmt.allocPrint(allocator, "{s}_{s}", .{ lib_base, hash_hex[0..] });
+    defer allocator.free(hash_dir_name);
+
+    const shlib_dir = try std.Io.Dir.path.join(allocator, &[_][]const u8{
+        cache_root,
+        "shlib",
+        pkg_tag,
+        target_key,
+        hash_dir_name,
+    });
+    errdefer allocator.free(shlib_dir);
+
+    const runtime_filename = if (is_windows)
+        try std.fmt.allocPrint(allocator, "{s}{s}", .{ lib_base, dyn_ext })
+    else
+        try std.fmt.allocPrint(allocator, "lib{s}{s}", .{ lib_base, dyn_ext });
+    defer allocator.free(runtime_filename);
+
+    const runtime_path = try std.Io.Dir.path.join(allocator, &[_][]const u8{ shlib_dir, runtime_filename });
+    errdefer allocator.free(runtime_path);
+
+    const link_path = if (is_windows) blk: {
+        const implib_name = try std.fmt.allocPrint(allocator, "lib{s}.dll.a", .{lib_base});
+        defer allocator.free(implib_name);
+        break :blk try std.Io.Dir.path.join(allocator, &[_][]const u8{ shlib_dir, implib_name });
+    } else try allocator.dupe(u8, runtime_path);
+    errdefer allocator.free(link_path);
+
+    // 0ms content-hash cache hit: source files & flags unchanged -> skip compilation completely!
+    if (!opts.force_rebuild and fileExists(runtime_path) and fileExists(link_path)) {
+        return ResolvedBinArtifact{
+            .is_shared = true,
+            .link_path = link_path,
+            .runtime_path = runtime_path,
+            .lib_dir = shlib_dir,
+            .lib_name = lib_base,
+        };
+    }
+
+    const obj_dir = try std.Io.Dir.path.join(allocator, &[_][]const u8{ shlib_dir, "obj" });
+    defer allocator.free(obj_dir);
+    try ensureDirPath(obj_dir);
+
+    std.debug.print("  ⚙ [shlib] Compiling {s}@{s} [{s} -> {s}] ({s})...\n", .{
+        pkg_name,
+        pkg_ver,
+        bin_name,
+        runtime_filename,
+        target_key,
+    });
+    const t0 = std.Io.Timestamp.now(main_mod.global_io, .awake);
+
+    var obj_paths: std.ArrayList([]const u8) = .empty;
+    defer {
+        for (obj_paths.items) |p| allocator.free(p);
+        obj_paths.deinit(allocator);
+    }
+
+    var inc_flags: std.ArrayList([]const u8) = .empty;
+    defer {
+        for (inc_flags.items) |f| allocator.free(f);
+        inc_flags.deinit(allocator);
+    }
+    if (bin_cfg.include_dirs.len == 0) {
+        if (bin_cfg.path) |bp| {
+            if (bp.len > 0) {
+                const inc_path = try std.Io.Dir.path.join(allocator, &[_][]const u8{ pkg_dir, bp });
+                defer allocator.free(inc_path);
+                try inc_flags.append(allocator, try std.fmt.allocPrint(allocator, "-I{s}", .{inc_path}));
+            }
+        }
+    } else {
+        for (bin_cfg.include_dirs) |inc| {
+            if (inc.len == 0) continue;
+            const inc_path = try joinBinSubPath(allocator, pkg_dir, bin_cfg.path, inc);
+            defer allocator.free(inc_path);
+            try inc_flags.append(allocator, try std.fmt.allocPrint(allocator, "-I{s}", .{inc_path}));
+        }
+    }
+
+    var has_cpp = false;
+    for (bin_cfg.sources, 0..) |src_rel, idx| {
+        if (src_rel.len == 0) continue;
+        const src_path = try joinBinSubPath(allocator, pkg_dir, bin_cfg.path, src_rel);
+        defer allocator.free(src_path);
+
+        const stem = std.Io.Dir.path.stem(src_rel);
+        const obj_name = try std.fmt.allocPrint(allocator, "{d}_{s}.o", .{ idx, stem });
+        defer allocator.free(obj_name);
+        const obj_path = try std.Io.Dir.path.join(allocator, &[_][]const u8{ obj_dir, obj_name });
+        try obj_paths.append(allocator, obj_path);
+
+        const is_cpp = isCppSource(src_rel);
+        if (is_cpp) has_cpp = true;
+        const compiler_subcmd = if (is_cpp) "c++" else "cc";
+
+        var argv: std.ArrayList([]const u8) = .empty;
+        defer argv.deinit(allocator);
+        try argv.append(allocator, "zig");
+        try argv.append(allocator, compiler_subcmd);
+        try argv.append(allocator, "-target");
+        try argv.append(allocator, zig_triple);
+        try argv.append(allocator, "-c");
+        if (!is_windows) {
+            try argv.append(allocator, "-fPIC");
+        }
+        if (opt_cflag) |of| {
+            try argv.append(allocator, of);
+        }
+        const is_debug_opt = if (bin_cfg.opt) |o| (o == .Debug) else false;
+        var has_debug_flag = false;
+        for (bin_cfg.c_flags) |cf| {
+            if (std.mem.startsWith(u8, cf, "-g")) {
+                has_debug_flag = true;
+                break;
+            }
+        }
+        if (!is_debug_opt and !has_debug_flag) {
+            try argv.append(allocator, "-g0");
+        }
+        for (bin_cfg.c_flags) |cf| {
+            if (cf.len > 0) try argv.append(allocator, cf);
+        }
+        for (inc_flags.items) |inc_f| {
+            try argv.append(allocator, inc_f);
+        }
+        try argv.append(allocator, src_path);
+        try argv.append(allocator, "-o");
+        try argv.append(allocator, obj_path);
+
+        const ok = try spawnSuccess(argv.items);
+        if (!ok) {
+            std.debug.print("  ✗ [shlib] zig {s} failed for {s}\n", .{ compiler_subcmd, src_path });
+            return error.NativeBuildFailed;
+        }
+    }
+
+    // Link shared library: .so (Linux) / .dylib (macOS) / .dll + .dll.a (Windows)
+    var link_argv: std.ArrayList([]const u8) = .empty;
+    defer link_argv.deinit(allocator);
+    try link_argv.append(allocator, "zig");
+    try link_argv.append(allocator, if (has_cpp) "c++" else "cc");
+    try link_argv.append(allocator, "-target");
+    try link_argv.append(allocator, zig_triple);
+    try link_argv.append(allocator, "-shared");
+
+    var extra_alloc_flag: ?[]const u8 = null;
+    defer if (extra_alloc_flag) |ef| allocator.free(ef);
+
+    if (is_windows) {
+        try link_argv.append(allocator, "-Wl,--export-all-symbols");
+        extra_alloc_flag = try std.fmt.allocPrint(allocator, "-Wl,--out-implib,{s}", .{link_path});
+        try link_argv.append(allocator, extra_alloc_flag.?);
+    } else if (is_macos) {
+        extra_alloc_flag = try std.fmt.allocPrint(allocator, "-Wl,-install_name,@rpath/{s}", .{runtime_filename});
+        try link_argv.append(allocator, extra_alloc_flag.?);
+    } else {
+        extra_alloc_flag = try std.fmt.allocPrint(allocator, "-Wl,-soname,{s}", .{runtime_filename});
+        try link_argv.append(allocator, extra_alloc_flag.?);
+    }
+
+    for (obj_paths.items) |obj_p| {
+        try link_argv.append(allocator, obj_p);
+    }
+    try link_argv.append(allocator, "-o");
+    try link_argv.append(allocator, runtime_path);
+
+    const link_ok = try spawnSuccess(link_argv.items);
+    if (!link_ok) {
+        std.debug.print("  ✗ [shlib] zig shared link failed for {s}\n", .{runtime_path});
+        return error.NativeBuildFailed;
+    }
+
+    const ms = t0.durationTo(std.Io.Timestamp.now(main_mod.global_io, .awake)).toMilliseconds();
+    std.debug.print("  ✓ [shlib] Built {s} ({s}) in {d}ms\n", .{ runtime_filename, target_key, ms });
+
+    return ResolvedBinArtifact{
+        .is_shared = true,
+        .link_path = link_path,
+        .runtime_path = runtime_path,
+        .lib_dir = shlib_dir,
+        .lib_name = lib_base,
+    };
 }
 
 pub const NativeLinkSet = struct {
@@ -765,6 +1148,7 @@ fn collectPackageRecursive(
     pkg_name: []const u8,
     target_key: []const u8,
     target_triple: []const u8,
+    force_static: bool,
     visited: *std.StringHashMap(void),
     out: *NativeLinkSet,
 ) !void {
@@ -777,7 +1161,7 @@ fn collectPackageRecursive(
     var mf = readManifestInDir(allocator, pkg_dir) orelse return;
     defer mf.deinit(allocator);
 
-    // 1. Collect all `bin` static libraries declared in this package
+    // 1. Collect all `bin` native libraries declared in this package (dynamic by default when sources exist)
     var bin_it = mf.bin_dependencies.iterator();
     while (bin_it.next()) |entry| {
         const bin_name = entry.key_ptr.*;
@@ -786,8 +1170,30 @@ fn collectPackageRecursive(
             if (binHasCppSources(bin_cfg)) {
                 out.has_cpp = true;
             }
-            if (resolveOrBuildBinLib(allocator, mf.name, mf.version, pkg_dir, bin_name, bin_cfg, target_key, false)) |lib_path| {
-                NativeLinkSet.appendUnique(&out.static_libs, allocator, lib_path);
+            if (resolveOrBuildBinArtifact(allocator, mf.name, mf.version, pkg_dir, bin_name, bin_cfg, target_key, .{
+                .force_rebuild = false,
+                .write_prebuilt = false,
+                .force_static = force_static,
+            })) |art_val| {
+                var art = art_val;
+                if (art.is_shared) {
+                    if (art.lib_dir) |ld| {
+                        NativeLinkSet.appendUnique(&out.link_libs, allocator, try std.fmt.allocPrint(allocator, "-L{s}", .{ld}));
+                        NativeLinkSet.appendUnique(&out.runtime_lib_dirs, allocator, try allocator.dupe(u8, ld));
+                    }
+                    if (art.lib_name) |ln| {
+                        NativeLinkSet.appendUnique(&out.link_libs, allocator, try std.fmt.allocPrint(allocator, "-l{s}", .{ln}));
+                    }
+                    if (art.runtime_path) |rp| {
+                        NativeLinkSet.appendUnique(&out.runtime_lib_files, allocator, try allocator.dupe(u8, rp));
+                    }
+                    art.deinit(allocator);
+                } else {
+                    const lp = art.link_path;
+                    art.link_path = &.{};
+                    art.deinit(allocator);
+                    NativeLinkSet.appendUnique(&out.static_libs, allocator, lp);
+                }
             } else |_| {}
 
             if (bin_cfg.include_dirs.len == 0) {
@@ -807,8 +1213,8 @@ fn collectPackageRecursive(
                 }
             }
         } else if (bin_cfg.version != null) {
-            // External static library package reference (e.g. "pkg": "^1.0.0")
-            try collectPackageRecursive(allocator, modules_dir_path, bin_name, target_key, target_triple, visited, out);
+            // External native library package reference (e.g. "pkg": "^1.0.0")
+            try collectPackageRecursive(allocator, modules_dir_path, bin_name, target_key, target_triple, force_static, visited, out);
         }
     }
 
@@ -820,17 +1226,27 @@ fn collectPackageRecursive(
     // 3. Recursively traverse transitive `dep`
     var dep_it = mf.dependencies.iterator();
     while (dep_it.next()) |dep_entry| {
-        try collectPackageRecursive(allocator, modules_dir_path, dep_entry.key_ptr.*, target_key, target_triple, visited, out);
+        try collectPackageRecursive(allocator, modules_dir_path, dep_entry.key_ptr.*, target_key, target_triple, force_static, visited, out);
     }
 }
 
 /// On-demand recursive link collector: ONLY links packages actually referenced by the compilation unit
-/// and their transitive `dep`, `bin` static archives (C & C++), and `sys` dynamic libraries.
+/// and their transitive `dep`, `bin` native libraries (shared by default when sources exist), and `sys` dynamic libraries.
 pub fn collectUsedPackageDepsForTarget(
     allocator: std.mem.Allocator,
     project_root: []const u8,
     used_pkgs: *const std.StringHashMap(void),
     target_triple: []const u8,
+) !NativeLinkSet {
+    return collectUsedPackageDepsForTargetEx(allocator, project_root, used_pkgs, target_triple, false);
+}
+
+pub fn collectUsedPackageDepsForTargetEx(
+    allocator: std.mem.Allocator,
+    project_root: []const u8,
+    used_pkgs: *const std.StringHashMap(void),
+    target_triple: []const u8,
+    force_static: bool,
 ) !NativeLinkSet {
     var result = NativeLinkSet.init();
     errdefer result.deinit(allocator);
@@ -853,7 +1269,7 @@ pub fn collectUsedPackageDepsForTarget(
 
     var it = used_pkgs.iterator();
     while (it.next()) |entry| {
-        try collectPackageRecursive(allocator, modules_dir_path, entry.key_ptr.*, target_key, target_triple, &visited, &result);
+        try collectPackageRecursive(allocator, modules_dir_path, entry.key_ptr.*, target_key, target_triple, force_static, &visited, &result);
     }
 
     return result;

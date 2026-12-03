@@ -34,6 +34,21 @@ pub const OptimizeMode = enum {
     }
 };
 
+pub const LinkMode = enum {
+    dynamic,
+    static,
+
+    pub fn fromString(str: []const u8) ?LinkMode {
+        if (std.ascii.eqlIgnoreCase(str, "dynamic") or std.ascii.eqlIgnoreCase(str, "shared") or std.ascii.eqlIgnoreCase(str, "so") or std.ascii.eqlIgnoreCase(str, "dll") or std.ascii.eqlIgnoreCase(str, "dylib")) {
+            return .dynamic;
+        }
+        if (std.ascii.eqlIgnoreCase(str, "static") or std.ascii.eqlIgnoreCase(str, "archive") or std.ascii.eqlIgnoreCase(str, "a") or std.ascii.eqlIgnoreCase(str, "lib")) {
+            return .static;
+        }
+        return null;
+    }
+};
+
 pub const BuildConfig = struct {
     entry: ?[]const u8 = null,
     opt: ?OptimizeMode = null,
@@ -44,6 +59,7 @@ pub const BuildConfig = struct {
     link_libs: [][]const u8 = &.{},
     sys_bin: [][]const u8 = &.{},
     sys: ?[]const u8 = null,
+    single: bool = false,
 
     pub fn deinit(self: *BuildConfig, allocator: std.mem.Allocator) void {
         if (self.entry) |e| allocator.free(e);
@@ -69,7 +85,7 @@ pub const NestConfig = struct {
 pub const BinDependencyConfig = struct {
     name: []const u8 = "",
     version: ?[]const u8 = null,
-    dep_type: []const u8 = "static_lib",
+    dep_type: []const u8 = "",
     path: ?[]const u8 = null,
     sources: [][]const u8 = &.{},
     include_dirs: [][]const u8 = &.{},
@@ -79,6 +95,7 @@ pub const BinDependencyConfig = struct {
     out_dir: ?[]const u8 = null,
     target: ?[]const u8 = null,
     build_cmd: ?[]const u8 = null,
+    link_mode: ?LinkMode = null,
 
     pub fn deinit(self: *BinDependencyConfig, allocator: std.mem.Allocator) void {
         if (self.name.len > 0) allocator.free(self.name);
@@ -108,6 +125,7 @@ pub const BinDependencyConfig = struct {
             .out_dir = if (self.out_dir) |od| try allocator.dupe(u8, od) else null,
             .target = if (self.target) |t| try allocator.dupe(u8, t) else null,
             .build_cmd = if (self.build_cmd) |bc| try allocator.dupe(u8, bc) else null,
+            .link_mode = self.link_mode,
         };
         if (self.sources.len > 0) {
             var list = try allocator.alloc([]const u8, self.sources.len);
@@ -138,6 +156,8 @@ pub const BinDependencyConfig = struct {
             }
             if (val.object.get("type")) |t| {
                 if (t == .string) cfg.dep_type = try allocator.dupe(u8, t.string);
+            } else {
+                cfg.dep_type = try allocator.dupe(u8, "static_lib");
             }
             if (val.object.get("path")) |p| {
                 if (p == .string) cfg.path = try allocator.dupe(u8, p.string);
@@ -201,6 +221,9 @@ pub const BinDependencyConfig = struct {
             }
             if (val.object.get("build_cmd")) |bc| {
                 if (bc == .string) cfg.build_cmd = try allocator.dupe(u8, bc.string);
+            }
+            if (val.object.get("link") orelse val.object.get("link_mode")) |lm| {
+                if (lm == .string) cfg.link_mode = LinkMode.fromString(lm.string);
             }
         }
         return cfg;

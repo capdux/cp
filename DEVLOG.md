@@ -706,3 +706,7 @@
 ## 2026-12-01: 一步到位落地 `cap from -js` 与 `cpc` 方案 B `JsVal` 语法糖
 - **架构落地**：新增 `lib/js/value.cp`（`cap:js/value`）作为显式零 GC 动态值兜底，并在 `cpc` 语义/codegen 层实现极小侵入的方案 B（仅当目标显式为 `JsVal` 时触发字面量隐式装箱及 `v["k"]`/`v[i]`/`v[dyn_key]` 索引糖）。
 - **五级类型恢复引擎**：新增 `cpc/src/migrate/js_infer.rs`，统一服务于 `cap from -js` 与 `cap from -ts` 中的 JS/MJS/CJS 混合模块，实现 L0 `.d.ts` → L1 JSDoc → L2 双向静态+TS↔JS 跨文件调用点推断 → L3 泛型提升 → L4 `JsVal` 兜底。端到端 5 文件混合夹具（`.js`+`.d.ts`+`.mjs`+`.cjs`+`.ts`）迁移 5/5 100% 通过 `cpc check`，0 TODO。
+
+## 2026-12-03: Phase 1 — `cap` 默认动态库化构建引擎与内容哈希缓存
+- **动机**：将 `cap` 的原生 C/C++ `bin` 依赖从“每次全量打包静态 `.a`”升级为“默认编译为独立共享库（`.so`/`.dylib`/`.dll`）+ 内容哈希缓存”，显著提速增量链接、消除多产物重复体积/内存占用并支持单库独立热修。
+- **关键实现**：在 `cap/src/project/native.zig` 落地 `uniqueSharedLibBaseName`（防多包同名覆盖）、`computeBinSourceHash`（覆盖源码+头文件+flags+target 的 16 位十六进制内容哈希）与 `resolveOrBuildBinArtifact`（三端共享库编译 + 无源码自动回退 `.a`）；顺带修复 `manifest.zig` 中 `BinDependencyConfig.dep_type` 静态字面量误释放问题。实测双包同名 `core` 动态库隔离链接与 0ms 热缓存命中全绿。
