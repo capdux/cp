@@ -773,3 +773,6 @@
   - 放行 `enum` 派生宏目标并同步更新 `expand_macros` 后的 `scopes[0]`/`symbol_map` 符号表（修复 `Mode.default()` 报 `E0216`）；
   - 区分 `@value` 值类型 `struct` 与堆 `class`，根治值类型 `Clone`/`Default` 误生成 `_create()`；
   - 基于 Zig 0.17 SOA `@typeInfo`（`field_names`/`field_types`/`field_attrs`/`defaultValue`）实现全类型通用的 `cp_eql_val`/`cp_cmp_val`/`cp_hash_val`/`cp_default_val`，令 `Copy`/`Clone`/`PartialEq`/`Eq`/`Comparable`/`Hash`/`Debug`/`Default`/`ToString`/`Json` 在 `struct`/`class`/单元 `enum`/带载荷 `enum` 上全部 100% 编译通过并实机执行通过。
+
+## 2026-12-04: 验收 `taffy` 34 处 `@[...]` 派生宏同步（`785`）
+- 基于 `cpc (release)`（`18c2e59c8`）全量派生宏支持，`style.cp`（33 类型）与 `compact_length.cp`（1 类型）全部一次过编且 3 套 Taffy 回归 + 外部冒烟 100% PASS，已重新发布 `taffy@0.1.0` 至 `dl.capdux.org` 并结单 `785`。

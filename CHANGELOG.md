@@ -1743,3 +1743,6 @@
   3. 精确区分值类型 `struct`（`@value`/`@packed`/`@extern`）与堆 `class`：值类型 `Clone` 直接 `return _;`、`Default` 使用 Zig 0.17 SOA `@typeInfo` 通用 `cp_default_raw`/`cp_default_val`（保留字段默认值并递归调用嵌套 `.default()`），彻底消除 `StructName._create(...)` 报错，并跳过 `is_static` 常量字段；
   4. 新增 `cp_eql_raw`/`cp_eql_val`、`cp_cmp_raw`/`cp_cmp_val` 并升级 `cp_hash_raw`/`cp_hash_val`，全面支持 `f32`/`f64`/`bool`/`string`/可选/数组/切片/单元 `enum`/带载荷 `enum`/嵌套 `struct` 与 `class`。
 - 新增 [cap/test/testDeriveMacrosDeep.cp](file:///data/dev/cp/cap/test/testDeriveMacrosDeep.cp) 实机全量验证通过，发布 `cpc (release)` 并结单 `781`、`782`。
+
+## [2026-12-04] - 验收 `taffy` 34 处 `@[...]` 派生宏同步（`785`）
+- [packages/taffy/src/style.cp](file:///data/dev/cp/packages/taffy/src/style.cp) + [compact_length.cp](file:///data/dev/cp/packages/taffy/src/compact_length.cp)：验收合入全部 34 个枚举/值结构体的 `@[Copy, Clone, PartialEq, Eq, Debug, Hash]` 派生宏标注；2/2 `cpc brief` PASS、Zig 0.17 静态扫描 0 命中、3 套 Taffy 回归 + 外部 `cap run` 冒烟（`Display`/`CompactLength` 的 `.clone()`/`.eq()`/`.hash()`/`.toString()`）100% PASS；已通过 `scripts/publish_r2_pkg.py taffy` 刷新手册并重新发布 `taffy@0.1.0` 至 `dl.capdux.org`（HTTP 200）。

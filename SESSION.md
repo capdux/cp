@@ -9034,3 +9034,8 @@
 - **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-04 04:20:18` | 状态：`pending` | 结单：`进行中`
 - **报错/需求摘要**：在 1:1 迁移 taffy 的 49 处 Rust #[derive(Copy, Clone, PartialEq, Eq, Debug, Default, Hash)] 至 CP 原生 @[...] 派生宏时捕获 2 项 cpc 编译器缺陷，且用户明确要求 cp_agy 全面核查 CP 派生宏完备性：1) @[Clone, Comparable, Hash, Debug, Default] 标注在 pub enum 上报 E0290 (Macro '@Clone' can only be applied to class, struct)；2) @[Clone] 标注在值类型 pub struct 上时 codegen 错误生成了 class 专用的 StructName._create(std.heap.page_allocator) 导致 Zig 报 has no member n ...(截断)
 - **结单与处理汇报**：(处理中/未填写结单备注)
+
+### 2026-12-04（下游工单全量补录：`task-capsurf-20261204-cp-taffy-derive-macros-sync`）[ticket:task-capsurf-20261204-cp-taffy-derive-macros-sync]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-04 04:49:06` | 状态：`resolved` | 结单：`2026-12-04T04:50:26`
+- **报错/需求摘要**：【派生宏迁移同步验收】已基于最新 cpc 派生宏修复为 packages/taffy/src/style.cp (33 个枚举/值结构体) 与 compact_length.cp (1 个) 全部 34 个类型标注 @[Copy, Clone, PartialEq, Eq, Debug, Hash]：cpc brief 2/2 PASS，CapSurf 外部 cap run 实跑验收 test_taffy_traits.cp (2/2 PASS 1.70s，覆盖 Display/Dimension/CompactLength/ContainingBlockClaims 的 clone/eq/hash) + test_taffy_bridge.cp (PASS 3.87s)。请 cp_agy 验收、刷新文档并重新发布 taffy@0.1.0。
+- **结单与处理汇报**：已验收 packages/taffy/src/style.cp 与 compact_length.cp 全部 34 个类型的 @[Copy, Clone, PartialEq, Eq, Debug, Hash] 派生宏迁移：2/2 cpc brief PASS、Zig 0.17 扫描 0 命中、3 套 Taffy 回归 + 外部 cap run 冒烟 (Display/CompactLength clone/eq/hash/toString) 100% PASS；已刷新 index.d.cp 与四轨手册并重新发布 taffy@0.1.0 至 dl.capdux.org (HTTP 200)。

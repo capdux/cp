@@ -4,6 +4,7 @@
 
 import { Point, Size, Rect, Line } from "./geometry.cp";
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum Overflow {
     Visible,
     Clip,
@@ -19,6 +20,7 @@ pub enum Overflow {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum TextAlign {
     Auto,
     LegacyLeft,
@@ -26,6 +28,7 @@ pub enum TextAlign {
     LegacyCenter,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum Display {
     Block,
     Flex,
@@ -40,31 +43,37 @@ pub enum Display {
     TableCaption,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum Direction {
     Ltr,
     Rtl,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum TableLayout {
     Auto,
     Fixed,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum BorderCollapse {
     Separate,
     Collapse,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum BoxSizing {
     BorderBox,
     ContentBox,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum BoxGenerationMode {
     Normal,
     None,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum Position {
     Static,
     Relative,
@@ -81,6 +90,7 @@ pub enum Position {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct ContainingBlockClaims {
     for_absolute: bool = false;
     for_fixed: bool = false;
@@ -102,6 +112,7 @@ pub struct ContainingBlockClaims {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Contain {
     bits: u8 = 0;
 
@@ -187,6 +198,7 @@ pub struct Contain {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum FloatDirection {
     Left,
     Right,
@@ -206,6 +218,7 @@ pub enum FloatDirection {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum Float {
     None,
     Left,
@@ -226,6 +239,7 @@ pub enum Float {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum Clear {
     None,
     Left,
@@ -233,6 +247,7 @@ pub enum Clear {
     Both,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum FlexDirection {
     Row,
     Column,
@@ -252,6 +267,7 @@ pub enum FlexDirection {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum FlexWrap {
     NoWrap,
     Wrap,
@@ -272,6 +288,7 @@ pub enum FlexWrap {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum JustifyContent {
     Start,
     End,
@@ -284,6 +301,7 @@ pub enum JustifyContent {
     SpaceAround,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum AlignItems {
     Start,
     End,
@@ -294,6 +312,7 @@ pub enum AlignItems {
     Stretch,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum AlignSelf {
     Auto,
     Start,
@@ -305,6 +324,7 @@ pub enum AlignSelf {
     Stretch,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum AlignContent {
     Start,
     End,
@@ -317,6 +337,7 @@ pub enum AlignContent {
     SpaceAround,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum GridAutoFlow {
     Row,
     Column,
@@ -332,12 +353,14 @@ pub enum GridAutoFlow {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum DimensionKind {
     Auto,
     Length,
     Percent,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Dimension {
     kind: DimensionKind = .Auto;
     value: f32 = 0.0;
@@ -391,11 +414,13 @@ pub struct Dimension {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum LengthPercentageKind {
     Length,
     Percent,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct LengthPercentage {
     kind: LengthPercentageKind = .Length;
     value: f32 = 0.0;
@@ -430,12 +455,14 @@ pub struct LengthPercentage {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum LengthPercentageAutoKind {
     Auto,
     Length,
     Percent,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct LengthPercentageAuto {
     kind: LengthPercentageAutoKind = .Auto;
     value: f32 = 0.0;
@@ -481,6 +508,7 @@ pub struct LengthPercentageAuto {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum TrackSizingKind {
     Auto,
     Length,
@@ -494,6 +522,7 @@ pub enum TrackSizingKind {
     RepeatAutoFit,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct TrackSizingFunction {
     kind: TrackSizingKind = .Auto;
     value: f32 = 0.0;
@@ -647,6 +676,7 @@ pub struct TrackSizingFunction {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum GridPlacementKind {
     Auto,
     Line,
@@ -655,6 +685,7 @@ pub enum GridPlacementKind {
     NamedSpan,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct GridPlacement {
     kind: GridPlacementKind = .Auto;
     value: i16 = 0;
@@ -710,6 +741,7 @@ pub struct GridPlacement {
     }
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct GridTemplateArea {
     name: string = "";
     row_start: u16 = 1;
@@ -718,11 +750,13 @@ pub struct GridTemplateArea {
     column_end: u16 = 2;
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct NamedGridLine {
     name: string = "";
     line: u16 = 1;
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct Style {
     display: Display = .Block;
     box_sizing: BoxSizing = .BorderBox;

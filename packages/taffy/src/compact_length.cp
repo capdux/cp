@@ -10,6 +10,7 @@ pub type CalcResolverFn = *const fn (u64, f32): f32;
 /// Layout on 64-bit targets:
 /// - Non-pointer variants: high 32 bits store `f32` bit pattern; low 8 bits store tag.
 /// - Pointer (`calc()`) variants: 8-byte aligned address with low 3 bits storing calc tag.
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct CompactLength {
     data: u64 = 0b0000_0011;
 
