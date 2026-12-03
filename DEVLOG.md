@@ -742,3 +742,6 @@
 ## 2026-12-03: 验收 `cap:gfx`+`taffy` 增量（`765`）与沉淀纯 CP `parley` 富文本行排版引擎（`766`）
 - **765 验收**：8 个同步文件全部通过 `cpc brief`、Zig 0.17 静态扫描、5 套回归测试与外部 `cap run` 冒烟（含 Flexbox RTL `c1_x=150`），补全 `doc/lib/gfx.md`。
 - **766 `parley` 沉淀**：按 `crates.io:parley` 知名裸名独立建包 `packages/parley/`（与 `taffy` 对标），复用 `cap:gfx` TTF 解析实现轻量 `fontique`、`FontContext`/`LayoutContext`/`RangedBuilder`/`LineBreaker`/`InlineBox`/BiDi L2 重排与 `ContentWidths`；通过全量门禁、`testPkgParleyDeep.cp`、外部 `cap run` 冒烟（`PARLEY_SMOKE_OK`）并同步上线 `dl.capdux.org`。
+
+## 2026-12-03: 验收同步 `cap:css/stylo`（`769`）
+- **验收与补齐**：`lib/css/stylo/` 6 个文件 100% 通过 `cpc brief` 与 Zig 0.17 静态扫描（0 命中），新增零外部依赖单测 `cap/test/testCssStyloDeep.cp`（覆盖布隆过滤器、逻辑边映射、`@layer`/`@media`/继承/行内样式，2/2 PASS），补全 `doc/lib/css.md` 并刷新 `cp_agent_lib_ref.md`。

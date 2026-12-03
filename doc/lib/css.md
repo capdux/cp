@@ -1068,3 +1068,13 @@ const n2 = rad.toCss(buf[0..], true)?; // "8px 16px/4px 8px"
   - **转义标识符**：属性名校验（`isValidPropIdent`）支持反斜杠转义序列（如 `\64 isplay`、`--foo\:bar`），并严格拒绝末尾悬空反斜杠。
 
 
+
+### 3. Servo Stylo 级联与计算样式引擎（`cap:css/stylo`，2026-12-03 新增）
+
+- **模块路径**：`lib/css/stylo/`（`element_view.cp`, `rule_tree.cp`, `computed_values.cp`, `selector_matcher.cp`, `style_resolver.cp`, `index.cp`）
+- **导入方式**：`import { ElementView, AncestorBloomFilter, StyleResolver, ComputedValues, StyleContext, CascadeOrigin } from "cap:css/stylo";`
+- **核心能力**：
+  - **DOM 无关适配与布隆剪枝**：`ElementView`（函数指针表 + `usize` 上下文，零 `anyopaque`）+ 64-bit `AncestorBloomFilter` 祖先选择器快速剪枝；
+  - **Cascade Level 5 与共享规则树**：`RuleTree`、`CascadeOrigin`（UA/User/Author）、`CascadePriority`、`CssWideKeyword`（`initial`/`inherit`/`unset`/`revert`）；
+  - **计算样式分组**：5 组继承属性（`InheritedFont`/`InheritedText`/`InheritedBox`/`InheritedTable`/`InheritedList`）+ 5 组重置属性（`BoxStyle`/`PositionStyle`/`FlexGridStyle`/`MarginPaddingBorder`/`BackgroundEffects`）、相对单位（`em`/`rem`/`vw`/`vh`）与逻辑属性映射（`mapLogicalSide`）；
+  - **CSS3 选择器与级联求解器**：`SelectorMatcher` + `StyleResolver` 完整支持 `@layer`、`!important`、`@media`、自定义属性 `var()` 展开与子树递归求值。
