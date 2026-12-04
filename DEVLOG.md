@@ -859,3 +859,6 @@
 
 ## 2026-12-04: Rust 1:1 深度补齐 Batch 14 Part 1（`toml`/`object`/`regex-syntax`，188 文件，5/5 一次全绿）
 - 先行验收并提交 `cap:interchange`/`toml`（85.3%）、`cap:wasm`/`object`（87.8%）与 `regex-syntax`（85.0%，含 bit-exact Unicode 16.0.0 UCD 表），5/5 回归一次全绿；累计达标 **87/90**，等待最后 1 路 `nalgebra` 完工收官。
+
+## 2026-12-04: Rust 1:1 深度补齐全 14 批次收官（`nalgebra` 37 子模块 6/6 全绿，88/88 实质库 100% 达标）
+- `nalgebra`（31,143 纯代码 = 85.31%，91/91 宏 + 59 Trait）完工并通过 37/37 `cpc --lib` + `zig ast-check` 与 `testCapNalgebra.cp` 6/6 全绿；至此全部 14 批次（Phase A 来源头 + Phase B 派生宏 + Batch 1–14 共 69 个 `<80%` 实质库 + 8 个 `≥80%` 宏/Trait 缺口 + `cpc` 5 项编译器根治）圆满收官。

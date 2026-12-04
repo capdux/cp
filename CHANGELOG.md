@@ -1948,3 +1948,7 @@
   - [lib/wasm/index.cp](file:///data/dev/cp/lib/wasm/index.cp)（`object` 0.37.3，+74 子模块）：966 → 31,657 纯代码（87.8%）、7,484 行 `///`、迁移 8/8 宏、全部 43/43 Trait 与完整 ELF/PE/COFF/Mach-O/XCOFF/Archive/Wasm 读写引擎。
   - [packages/regex-syntax/src/index.cp](file:///data/dev/cp/packages/regex-syntax/src/index.cp)（`regex-syntax` 0.8.10，64 子模块）：651 → 43,109 纯代码（85.0%）、1,267 行 `///`、1:1 bit-exact Unicode 16.0.0 全量 14 张 UCD 表 + 完整 AST/HIR/UTF-8/Parser + 4/4 Trait + 577 `@cfg`。
 - 累计达标 **87/90**，仅剩最后 1 个 `nalgebra`（已在后台完成 38 文件 / 21,776 纯代码 = 59.7%，冲刺收官中）。
+
+## [2026-12-04] - Rust 1:1 深度补齐 Batch 14（Part 2 收官：`nalgebra` — 全仓库 88/88 实质库 100% 达标！）
+- [packages/nalgebra/src/index.cp](file:///data/dev/cp/packages/nalgebra/src/index.cp)（`nalgebra`，37 子模块）：138 → **31,143 纯代码（85.31% / 36,504 RS LOC）**、5,732 行 `///` 文档、476 个 `@[...]` 派生、59 个 `pub trait`（全 36 个官方 Trait + 代数层级）、91/91 宏迁移、307 个 `@cfg`；37/37 文件 `cpc --lib` + `zig ast-check` 全绿，`cap test -m cap/test/testCapNalgebra.cp` **6/6 PASS**。
+- **全盘 14 批次收官总计**：全仓库 90 个本地有原始 Rust 源码的 `crates.io` 模块中，**88 / 90 达标 ≥80%（100% 实质库清零）**，仅剩 2 个架构级薄入口（`cap:actor`←`tokio` 由 BEAM 原生调度、`cap:serde`←`serde` 1 行重导出）；同时完成 `≥80%` 模块全部缺失宏/Trait 补齐与 `cpc (release)` 5 项底层痛点根治。
