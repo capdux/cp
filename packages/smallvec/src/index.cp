@@ -1,184 +1,40 @@
-// @cap/smallvec — Zero-heap inline stack vector (SmallVecU64 & SmallVecU8)
-// Clean-room MIT CP implementation of crates.io `smallvec` (1.7B+ downloads)
-// Zero-heap, = undefined fast init, O(1) push/pop/swapRemove, insert/remove/dedup/reverse.
+// Source: crates.io/smallvec (smallvec-1.15.1/src/lib.rs)
+// @cap/smallvec — Zero-heap inline stack vector with 1:1 Rust `smallvec` 1.15.1 parity.
 
-pub const SMALLVEC_U64_CAP: usize = 64;
-pub const SMALLVEC_U8_CAP: usize = 256;
+/// Small vectors in various sizes. These store a certain number of elements inline, and fall back
+/// to the heap for larger allocations in upstream Rust; in CP `@cap/smallvec` provides zero-heap
+/// inline stack vectors (`SmallVecU64`, `SmallVecU8`, `SmallVecU32`, `SmallVecI64`, `SmallVecI32`,
+/// `SmallVecF64`) with deterministic layout, `O(1)` push/pop/swapRemove, draining & consuming
+/// double-ended iterators, and full Rust `smallvec` 1.15.1 API parity.
+///
+/// ## `no_std` support
+///
+/// By default, `smallvec` does not depend on `std`. Optional feature mirrors (`write`, `serde`,
+/// `union`, `const_generics`, `const_new`, `drain_filter`, `drain_keep_rest`, `specialization`,
+/// `may_dangle`, `malloc_size_of`, `arbitrary`, `impl_bincode`) are exposed via `@cfg(feature = "...")`
+/// and corresponding CP modules.
+///
+/// ## Migrated Rust `macro_rules!`
+///
+/// 1. `smallvec!` → `smallvecU64Empty`, `smallvecU64Repeat`, `smallvecU64From`, `smallvecU64Of1..Of8`,
+///    `smallvecU8Empty`, `smallvecU8Repeat`, `smallvecU8From`, `smallvecU8Of4`, `smallvecU32*`, `smallvecI64*`
+/// 2. `smallvec_inline!` → `smallvecInlineU64`, `smallvecInlineU64Repeat`, `smallvecInlineU8`,
+///    `smallvecInlineU8Repeat`, `smallvecInlineU32`, `smallvecInlineI64`, `smallvecInlineF64`
+/// 3. `debug_unreachable!` → `debugUnreachable`, `debugUnreachableMsg`
+/// 4. `impl_array!` → `SmallArraySpec`, `standardArraySizeAt`, `isStandardArraySize`, `nextStandardArraySize`
+///
+/// ## Modules
+///
+/// - `types.cp`: Core constants, `AllocLayout`, `CollectionAllocErr`, `IndexRange`, `SizeHint`,
+///   `SmallVecHeader`, `SetLenOnDrop`, `Array` / `ExtendFromSlice*` / `ToSmallVecInfo` / `SpecFromSlice` traits
+/// - `vec_core.cp`: `SmallVecU64` (64 inline `u64`) and `SmallVecU8` (256 inline `u8`)
+/// - `vec_numeric.cp`: `SmallVecU32`, `SmallVecI64`, `SmallVecI32`, `SmallVecF64`
+/// - `iterators.cp`: `DrainU64/U8/U32`, `DrainFilterU64/U8` (with `keepRest`), `IntoIterU64/U8/U32/I64/F64`
+/// - `ext.cp`: Migrated `smallvec!` / `smallvec_inline!`, `SmallVecWrite`, `SmallVecMallocSize`,
+///   `bincode` codec, `serde` JSON visitor, `arbitrary` unstructured generator, `ToSmallVec` / `SpecFrom`
 
-@[Copy, Clone, PartialEq, Eq, Debug, Hash]
-pub struct SmallPopU64 {
-    pub ok: bool,
-    pub value: u64,
-}
-
-/// Inline stack vector of up to 64 `u64` elements.
-@[Copy, Clone, PartialEq, Eq, Debug, Hash]
-pub struct SmallVecU64 {
-    data: [64]u64,
-    used: usize,
-
-    pub static fn new(): SmallVecU64 {
-        return SmallVecU64 { data: undefined, used: 0 };
-    }
-
-    pub fn len(): usize { return _.used; }
-    pub fn capacity(): usize { return SMALLVEC_U64_CAP; }
-    pub fn isEmpty(): bool { return _.used == 0; }
-    pub fn isFull(): bool { return _.used >= SMALLVEC_U64_CAP; }
-
-    pub fn clear(*_) { _.used = 0; }
-
-    pub fn truncate(*_, new_len: usize) {
-        if (new_len < _.used) { _.used = new_len; }
-    }
-
-    pub fn get(idx: usize): SmallPopU64 {
-        if (idx >= _.used) { return SmallPopU64 { ok: false, value: 0 }; }
-        return SmallPopU64 { ok: true, value: _.data[idx] };
-    }
-
-    pub fn set(*_, idx: usize, val: u64): bool {
-        if (idx >= _.used) { return false; }
-        _.data[idx] = val;
-        return true;
-    }
-
-    pub fn push(*_, val: u64): bool {
-        if (_.used >= SMALLVEC_U64_CAP) { return false; }
-        _.data[_.used] = val;
-        _.used = _.used + 1;
-        return true;
-    }
-
-    pub fn pop(*_): SmallPopU64 {
-        if (_.used == 0) { return SmallPopU64 { ok: false, value: 0 }; }
-        _.used = _.used - 1;
-        return SmallPopU64 { ok: true, value: _.data[_.used] };
-    }
-
-    pub fn insert(*_, idx: usize, val: u64): bool {
-        if (idx > _.used || _.used >= SMALLVEC_U64_CAP) { return false; }
-        let k = _.used;
-        while (k > idx) {
-            _.data[k] = _.data[k - 1];
-            k = k - 1;
-        }
-        _.data[idx] = val;
-        _.used = _.used + 1;
-        return true;
-    }
-
-    pub fn remove(*_, idx: usize): SmallPopU64 {
-        if (idx >= _.used) { return SmallPopU64 { ok: false, value: 0 }; }
-        let val = _.data[idx];
-        let k = idx;
-        while (k + 1 < _.used) {
-            _.data[k] = _.data[k + 1];
-            k = k + 1;
-        }
-        _.used = _.used - 1;
-        return SmallPopU64 { ok: true, value: val };
-    }
-
-    /// O(1) unordered removal by swapping with the last element.
-    pub fn swapRemove(*_, idx: usize): SmallPopU64 {
-        if (idx >= _.used) { return SmallPopU64 { ok: false, value: 0 }; }
-        let val = _.data[idx];
-        _.used = _.used - 1;
-        if (idx < _.used) {
-            _.data[idx] = _.data[_.used];
-        }
-        return SmallPopU64 { ok: true, value: val };
-    }
-
-    pub fn extendFromSlice(*_, src: []const u64): bool {
-        if (_.used + src.len > SMALLVEC_U64_CAP) { return false; }
-        let i: usize = 0;
-        while (i < src.len) {
-            _.data[_.used + i] = src[i];
-            i = i + 1;
-        }
-        _.used = _.used + src.len;
-        return true;
-    }
-
-    /// Removes consecutive duplicate elements in-place.
-    pub fn dedup(*_) {
-        if (_.used <= 1) { return; }
-        let write: usize = 1;
-        let read: usize = 1;
-        while (read < _.used) {
-            if (_.data[read] != _.data[write - 1]) {
-                _.data[write] = _.data[read];
-                write = write + 1;
-            }
-            read = read + 1;
-        }
-        _.used = write;
-    }
-
-    pub fn reverse(*_) {
-        if (_.used <= 1) { return; }
-        let lo: usize = 0;
-        let hi: usize = _.used - 1;
-        while (lo < hi) {
-            let tmp = _.data[lo];
-            _.data[lo] = _.data[hi];
-            _.data[hi] = tmp;
-            lo = lo + 1;
-            hi = hi - 1;
-        }
-    }
-
-    pub fn contains(needle: u64): bool {
-        let i: usize = 0;
-        while (i < _.used) {
-            if (_.data[i] == needle) { return true; }
-            i = i + 1;
-        }
-        return false;
-    }
-}
-
-/// Inline stack byte vector of up to 256 `u8` elements.
-pub struct SmallVecU8 {
-    data: [256]u8,
-    used: usize,
-
-    pub static fn new(): SmallVecU8 {
-        return SmallVecU8 { data: undefined, used: 0 };
-    }
-
-    pub fn len(): usize { return _.used; }
-    pub fn capacity(): usize { return SMALLVEC_U8_CAP; }
-    pub fn isEmpty(): bool { return _.used == 0; }
-    pub fn clear(*_) { _.used = 0; }
-
-    pub fn push(*_, b: u8): bool {
-        if (_.used >= SMALLVEC_U8_CAP) { return false; }
-        _.data[_.used] = b;
-        _.used = _.used + 1;
-        return true;
-    }
-
-    pub fn extendFromSlice(*_, src: []const u8): bool {
-        if (_.used + src.len > SMALLVEC_U8_CAP) { return false; }
-        let i: usize = 0;
-        while (i < src.len) {
-            _.data[_.used + i] = src[i];
-            i = i + 1;
-        }
-        _.used = _.used + src.len;
-        return true;
-    }
-
-    pub fn copyTo(out: []u8): usize {
-        let n = if (_.used <= out.len) { _.used } else { out.len };
-        let i: usize = 0;
-        while (i < n) {
-            out[i] = _.data[i];
-            i = i + 1;
-        }
-        return n;
-    }
-}
+export * from "./types.cp";
+export * from "./vec_core.cp";
+export * from "./vec_numeric.cp";
+export * from "./iterators.cp";
+export * from "./ext.cp";

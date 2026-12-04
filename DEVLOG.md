@@ -832,3 +832,6 @@
 
 ## 2026-12-04: Rust 1:1 深度补齐 Batch 6（6 个中型 crate，31 子模块）
 - 3 路并行完成 `tinystr`/`fixedbitset`/`idna`/`tinytemplate`/`litemap`/`ipnet` 模块化 1:1 补齐（纯代码 92.8%~197.3%，迁移 12/12 宏 + 41 个 trait），全部 31 文件 `cpc --lib` + `zig ast-check` 与回归一次全绿。
+
+## 2026-12-04: Rust 1:1 深度补齐 Batch 7（5 个核心中型 crate，45 子模块）
+- 4 路并行完成 `smallvec`/`icu_normalizer`/`bytes`/`url`/`cssparser` 模块化 1:1 补齐（纯代码 88.4%~137.5%，31/31 宏迁移、34 个 trait），45/45 `cpc --lib` + `zig ast-check` 全绿；随后暂停 Batch 8，立即进入 `cpc` 编译器四大痛点专项升级（模块化返回类型自动引入、`impl Trait` 默认 `pub`、`@[Copy]` 值拷贝 & `.insert()` 链防误判、编译期 `for (comptime T in [...])` 批量 `impl` 展开）。

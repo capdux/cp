@@ -1868,3 +1868,12 @@
   - [packages/litemap/src/index.cp](file:///data/dev/cp/packages/litemap/src/index.cp)（4 子模块）：222 → 2,494 纯代码（127.1%）、463 行 `///`、迁移 2/2 宏、全部 10 个 `Store*` + 4 个辅助 trait 与 35 个 `@cfg`。
   - [packages/ipnet/src/index.cp](file:///data/dev/cp/packages/ipnet/src/index.cp)（5 子模块）：225 → 2,122 纯代码（92.8%）、349 行 `///`、迁移 6/6 宏、全部 6 个 `ipnet` trait（`IpAdd`/`IpSub`/`IpBitAnd`/`IpBitOr`/`IpStep`/`Contains`）与 11 个 `@cfg`。
 - 全部 31 个 `.cp` 文件通过 `cpc --lib` + `zig ast-check`，顺序 `cap test -m`（`testCapFixedbitset`、`testCapIdnaUts46`、`testTextIdnaRustRefSuite`、`testCapIpnet`）一次全绿。
+
+## [2026-12-04] - Rust 1:1 深度补齐 Batch 7（`smallvec`/`icu_normalizer`/`bytes`/`url`/`cssparser`）
+- 按 `taffy`/`parley` 标准完成 5 个高价值中型核心 crate（2.6k~4.9k RS LOC，共 45 个模块化 `.cp` 文件、31/31 个 Rust 宏与 34 个 Trait）1:1 深度补齐并保持 100% 向后兼容：
+  - [packages/smallvec/src/index.cp](file:///data/dev/cp/packages/smallvec/src/index.cp)（6 子模块）：153 → 3,174 纯代码（120.2%）、607 行 `///`、迁移 4/4 宏（`smallvec!`/`smallvec_inline!`/`debug_unreachable!`/`impl_array!`）、7 trait 与 13 `@cfg`。
+  - [packages/icu_normalizer/src/index.cp](file:///data/dev/cp/packages/icu_normalizer/src/index.cp)（6 子模块）：660 → 2,457 纯代码（88.4%）、519 行 `///`、迁移 4/4 宏（`ccc!`/`composing_normalize_to!`/`decomposing_normalize_to!`/`normalizer_methods!`）、5 trait 与 8 `@cfg`。
+  - [packages/bytes/src/index.cp](file:///data/dev/cp/packages/bytes/src/index.cp)（11 子模块）：368 → 4,044 纯代码（101.5%）、772 行 `///`、迁移 7/7 宏（`buf_try_get_impl!`/`buf_get_impl!`/`deref_forward_buf!`/`deref_forward_bufmut!`/`impl_index!`/`fmt_impl!`/`serde_impl!`）、10 trait（含 `Buf`/`BufMut`）与 24 `@cfg`。
+  - [packages/url/src/index.cp](file:///data/dev/cp/packages/url/src/index.cp)（10 子模块）：729 → 5,626 纯代码（137.5%）、694 行 `///`、迁移 6/6 宏、完整 WHATWG URL 解析/Host/Origin/PathSegments/Quirks、5 trait 与 11 `@cfg`。
+  - [packages/cssparser/src/index.cp](file:///data/dev/cp/packages/cssparser/src/index.cp)（12 子模块）：433 → 5,934 纯代码（121.6%）、799 行 `///`、迁移 10/10 宏（含 `match_ignore_ascii_case!`/`ascii_case_insensitive_phf_map!`/`match_byte!`/`expect!`）、7 trait（`ToCss`/`DeclarationParser`/`AtRuleParser`/`QualifiedRuleParser`/`RuleBodyItemParser`/`EncodingSupport`/`FromBytes`）与 148 个 CSS Color 4 命名色。
+- 全部 45 个 `.cp` 文件通过 `cpc --lib` + `zig ast-check`，`testCapIcuNormalizer`/`testCapBytes`/`testCapBytesBuf`/`testCapBytesize`/`testCapUrlJoin`/`testCapUrlencoding` 6/6 全绿（`testCapSmallvec`/`testCapCssparser` 命中 `cpc` 模块化返回类型未自动引入痛点 ①，下一阶段立即修复 `cpc`）。
