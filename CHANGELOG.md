@@ -1941,3 +1941,10 @@
   - [packages/petgraph/src/index.cp](file:///data/dev/cp/packages/petgraph/src/index.cp)（`petgraph` 0.7.1，27 子模块）：370 → 12,874 纯代码（85.33%）、1,814 行 `///`、迁移 29/29 宏、全部 53/53 Trait + 115 `impl` 与完整图算法族。
   - [packages/zerocopy/src/index.cp](file:///data/dev/cp/packages/zerocopy/src/index.cp)（`zerocopy` 0.8.63，27 子模块）：495 → 14,313 纯代码（85.04%）、2,222 行 `///`、迁移 92 宏与 53 Trait。
 - 全部 101 个 `.cp` 文件通过 `cpc --lib` + `zig ast-check`，顺序 `cap test -m`（8/8，含同步对齐动态图行为的 [cap/test/testCapPetgraphCore.cp](file:///data/dev/cp/cap/test/testCapPetgraphCore.cp)）全绿；累计达标 **84/90**。
+
+## [2026-12-04] - Rust 1:1 深度补齐 Batch 14（Part 1：`cap:interchange`/`cap:wasm`/`regex-syntax`）
+- 完成最后 4 个超大型库中的 3 个（188 个新模块化 `.cp` 文件、94,897 纯代码、72 个 Trait、15/15 宏、11,182 行 `///` 文档注释），100% 通过 `cpc --lib` + `zig ast-check` 与顺序 `cap test -m`（5/5 一次全绿）：
+  - [lib/interchange/index.cp](file:///data/dev/cp/lib/interchange/index.cp)（`toml` 工作空间，+50 子模块）：1,478 → 20,131 纯代码（85.3%）、2,431 行 `///`、迁移 6/6 宏、25 Trait 与 137 `@cfg`。
+  - [lib/wasm/index.cp](file:///data/dev/cp/lib/wasm/index.cp)（`object` 0.37.3，+74 子模块）：966 → 31,657 纯代码（87.8%）、7,484 行 `///`、迁移 8/8 宏、全部 43/43 Trait 与完整 ELF/PE/COFF/Mach-O/XCOFF/Archive/Wasm 读写引擎。
+  - [packages/regex-syntax/src/index.cp](file:///data/dev/cp/packages/regex-syntax/src/index.cp)（`regex-syntax` 0.8.10，64 子模块）：651 → 43,109 纯代码（85.0%）、1,267 行 `///`、1:1 bit-exact Unicode 16.0.0 全量 14 张 UCD 表 + 完整 AST/HIR/UTF-8/Parser + 4/4 Trait + 577 `@cfg`。
+- 累计达标 **87/90**，仅剩最后 1 个 `nalgebra`（已在后台完成 38 文件 / 21,776 纯代码 = 59.7%，冲刺收官中）。

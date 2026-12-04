@@ -1,5 +1,7 @@
 // Source: cp/lib/wasm/index.cp (Unified Exports for cap:wasm)
-// Pure CP WebAssembly 1.0 binary module parser, validator, LEB128 codec & module builder.
+// Pure CP WebAssembly 1.0 binary module parser, validator, LEB128 codec,
+// module builder, and complete `object-0.37.3` binary format library
+// (ELF, PE, COFF, Mach-O, XCOFF, Archive, Wasm).
 
 export {
     WasmError,
@@ -25,3 +27,5 @@ export {
 export {
     WasmBuilder,
 } from "./builder.cp";
+
+export * from "./object/index.cp";

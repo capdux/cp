@@ -24,3 +24,6 @@ export {
     parse,
     stringify,
 } from "./interchange.cp";
+
+// 1:1 Rust-to-CP TOML 1.0/1.1 ecosystem (`toml_datetime`, `serde_spanned`, `toml_writer`, `toml_parser`, `toml_edit`, `toml`)
+export * from "./toml/index.cp";

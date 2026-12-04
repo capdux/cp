@@ -1,0 +1,87 @@
+// Source: crates.io/regex-syntax (https://github.com/rust-lang/regex)
+/// Unicode Perl Decimal (Unicode 16.0.0, 1:1 port of `unicode_tables/perl_decimal.rs`).
+const FEATURE_UNICODE_PERL: bool = true;
+
+import { UcdRange } from "./types.cp";
+
+@cfg(FEATURE_UNICODE_PERL)
+pub const PERL_DEC_DECIMAL_NUMBER: [71]UcdRange = [
+    UcdRange { start: 0x0030, end: 0x0039 },
+    UcdRange { start: 0x0660, end: 0x0669 },
+    UcdRange { start: 0x06F0, end: 0x06F9 },
+    UcdRange { start: 0x07C0, end: 0x07C9 },
+    UcdRange { start: 0x0966, end: 0x096F },
+    UcdRange { start: 0x09E6, end: 0x09EF },
+    UcdRange { start: 0x0A66, end: 0x0A6F },
+    UcdRange { start: 0x0AE6, end: 0x0AEF },
+    UcdRange { start: 0x0B66, end: 0x0B6F },
+    UcdRange { start: 0x0BE6, end: 0x0BEF },
+    UcdRange { start: 0x0C66, end: 0x0C6F },
+    UcdRange { start: 0x0CE6, end: 0x0CEF },
+    UcdRange { start: 0x0D66, end: 0x0D6F },
+    UcdRange { start: 0x0DE6, end: 0x0DEF },
+    UcdRange { start: 0x0E50, end: 0x0E59 },
+    UcdRange { start: 0x0ED0, end: 0x0ED9 },
+    UcdRange { start: 0x0F20, end: 0x0F29 },
+    UcdRange { start: 0x1040, end: 0x1049 },
+    UcdRange { start: 0x1090, end: 0x1099 },
+    UcdRange { start: 0x17E0, end: 0x17E9 },
+    UcdRange { start: 0x1810, end: 0x1819 },
+    UcdRange { start: 0x1946, end: 0x194F },
+    UcdRange { start: 0x19D0, end: 0x19D9 },
+    UcdRange { start: 0x1A80, end: 0x1A89 },
+    UcdRange { start: 0x1A90, end: 0x1A99 },
+    UcdRange { start: 0x1B50, end: 0x1B59 },
+    UcdRange { start: 0x1BB0, end: 0x1BB9 },
+    UcdRange { start: 0x1C40, end: 0x1C49 },
+    UcdRange { start: 0x1C50, end: 0x1C59 },
+    UcdRange { start: 0xA620, end: 0xA629 },
+    UcdRange { start: 0xA8D0, end: 0xA8D9 },
+    UcdRange { start: 0xA900, end: 0xA909 },
+    UcdRange { start: 0xA9D0, end: 0xA9D9 },
+    UcdRange { start: 0xA9F0, end: 0xA9F9 },
+    UcdRange { start: 0xAA50, end: 0xAA59 },
+    UcdRange { start: 0xABF0, end: 0xABF9 },
+    UcdRange { start: 0xFF10, end: 0xFF19 },
+    UcdRange { start: 0x0104A0, end: 0x0104A9 },
+    UcdRange { start: 0x010D30, end: 0x010D39 },
+    UcdRange { start: 0x010D40, end: 0x010D49 },
+    UcdRange { start: 0x011066, end: 0x01106F },
+    UcdRange { start: 0x0110F0, end: 0x0110F9 },
+    UcdRange { start: 0x011136, end: 0x01113F },
+    UcdRange { start: 0x0111D0, end: 0x0111D9 },
+    UcdRange { start: 0x0112F0, end: 0x0112F9 },
+    UcdRange { start: 0x011450, end: 0x011459 },
+    UcdRange { start: 0x0114D0, end: 0x0114D9 },
+    UcdRange { start: 0x011650, end: 0x011659 },
+    UcdRange { start: 0x0116C0, end: 0x0116C9 },
+    UcdRange { start: 0x0116D0, end: 0x0116E3 },
+    UcdRange { start: 0x011730, end: 0x011739 },
+    UcdRange { start: 0x0118E0, end: 0x0118E9 },
+    UcdRange { start: 0x011950, end: 0x011959 },
+    UcdRange { start: 0x011BF0, end: 0x011BF9 },
+    UcdRange { start: 0x011C50, end: 0x011C59 },
+    UcdRange { start: 0x011D50, end: 0x011D59 },
+    UcdRange { start: 0x011DA0, end: 0x011DA9 },
+    UcdRange { start: 0x011F50, end: 0x011F59 },
+    UcdRange { start: 0x016130, end: 0x016139 },
+    UcdRange { start: 0x016A60, end: 0x016A69 },
+    UcdRange { start: 0x016AC0, end: 0x016AC9 },
+    UcdRange { start: 0x016B50, end: 0x016B59 },
+    UcdRange { start: 0x016D70, end: 0x016D79 },
+    UcdRange { start: 0x01CCF0, end: 0x01CCF9 },
+    UcdRange { start: 0x01D7CE, end: 0x01D7FF },
+    UcdRange { start: 0x01E140, end: 0x01E149 },
+    UcdRange { start: 0x01E2F0, end: 0x01E2F9 },
+    UcdRange { start: 0x01E4F0, end: 0x01E4F9 },
+    UcdRange { start: 0x01E5F1, end: 0x01E5FA },
+    UcdRange { start: 0x01E950, end: 0x01E959 },
+    UcdRange { start: 0x01FBF0, end: 0x01FBF9 },
+];
+
+/// Looks up a `Unicode Perl Decimal` range table by canonical Unicode value name.
+@cfg(FEATURE_UNICODE_PERL)
+pub fn lookupPerlDecimal(name: string): ([]const UcdRange)? {
+    if (name == "Decimal_Number") { return PERL_DEC_DECIMAL_NUMBER[0..PERL_DEC_DECIMAL_NUMBER.len]; }
+    return null;
+}

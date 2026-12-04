@@ -856,3 +856,6 @@
 
 ## 2026-12-04: Rust 1:1 深度补齐 Batch 13（5 个 14k~20k 超大型库，101 文件，8/8 全绿）
 - 5 路并行完成 `pulldown-cmark`/`chrono`/`h2`/`petgraph`/`zerocopy` 1:1 深度补齐（纯代码 85.04%~92.0%，迁移 147 宏 + 125 Trait）；`zerocopy`（27 模块）与 `chrono`/`h2`/`md` 一次过测，`petgraph` 秒修 `dijkstra` 阴影与 `Ordering` 枚举后 6/6 全绿。累计达标 **84/90**，进入最终批 Batch 14。
+
+## 2026-12-04: Rust 1:1 深度补齐 Batch 14 Part 1（`toml`/`object`/`regex-syntax`，188 文件，5/5 一次全绿）
+- 先行验收并提交 `cap:interchange`/`toml`（85.3%）、`cap:wasm`/`object`（87.8%）与 `regex-syntax`（85.0%，含 bit-exact Unicode 16.0.0 UCD 表），5/5 回归一次全绿；累计达标 **87/90**，等待最后 1 路 `nalgebra` 完工收官。
