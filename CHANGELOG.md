@@ -1924,3 +1924,11 @@
   - [packages/memchr/src/index.cp](file:///data/dev/cp/packages/memchr/src/index.cp)（`memchr` 2.8.0，15 子模块）：323 → 6,897 纯代码（86.6%）、1,198 行 `///`、迁移 10/10 宏、SWAR/SIMD `memchr*` + `memmem` Two-Way/Rabin-Karp/PackedPair + 5 Trait。
   - [packages/itertools/src/index.cp](file:///data/dev/cp/packages/itertools/src/index.cp)（`itertools` 0.13.0，14 子模块）：278 → 7,089 纯代码（87.0%）、968 行 `///`、迁移全部 16/16 宏（`izip!`/`iproduct!`/`chain!` 等）与全部 18 个官方 Trait（共 23 Trait）。
 - 同步对齐 [cap/test/testCapMemchr.cp](file:///data/dev/cp/cap/test/testCapMemchr.cp)（官方 `Option<usize>`/`null` 契约）、[cap/test/testCapHttpTypes.cp](file:///data/dev/cp/cap/test/testCapHttpTypes.cp)（RFC 9110 `100..=999` 契约）与 [cap/test/testCapUuidV7.cp](file:///data/dev/cp/cap/test/testCapUuidV7.cp)；顺序 `cap test -m` **7/7 全绿**。
+
+## [2026-12-04] - Rust 1:1 深度补齐 Batch 12（`indexmap`/`tonic`/`tinybench`/`hashbrown`）
+- 完成 4 个 8.9k~10.6k RS LOC 级大型核心包（78 个模块化 `.cp` 文件、30/30 个 Rust 宏、53 个 Trait、6,607 行 `///` 文档注释）1:1 深度补齐：
+  - [packages/indexmap/src/index.cp](file:///data/dev/cp/packages/indexmap/src/index.cp)（`indexmap` 2.14.2，19 子模块）：496 → 7,627 纯代码（85.6%）、1,576 行 `///`、迁移 11/11 宏、7 Trait 与 112 `@cfg`。
+  - [packages/tonic/src/index.cp](file:///data/dev/cp/packages/tonic/src/index.cp)（`tonic` 0.13.1，16 子模块）：137 → 8,111 纯代码（85.3%）、1,436 行 `///`、迁移 4/4 宏、完整 gRPC `Metadata`/`Status`/`Codec`/`Client`/`Server`/`Transport` 与 27 Trait。
+  - [packages/tinybench/src/index.cp](file:///data/dev/cp/packages/tinybench/src/index.cp)（`criterion` 0.8.2，19 子模块）：127 → 8,294 纯代码（86.35%）、1,039 行 `///`、迁移 12/12 宏、完整 Bootstrap/KDE/OLS/TTest 统计与 HTML/Plotter 报告及 14 Trait。
+  - [packages/hashbrown/src/index.cp](file:///data/dev/cp/packages/hashbrown/src/index.cp)（`hashbrown` 0.14.5，24 子模块）：158 → 9,047 纯代码（85.24%）、2,556 行 `///`、迁移 3/3 宏、完整 SwissTable `RawTable`/`SwissHashMap`/`SwissHashSet`/`HashTable` 与 143 `@cfg`。
+- 全部 78 个 `.cp` 文件通过 `cpc --lib` + `zig ast-check`，顺序 `cap test -m`（`testCapIndexmap`/`testCapTinybench`/`testCapHashbrown`）**3/3 全绿**。
