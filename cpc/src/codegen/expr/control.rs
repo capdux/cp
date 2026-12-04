@@ -1,7 +1,4 @@
 use super::super::*;
-use crate::ast::*;
-use crate::Span;
-use std::collections::{HashMap, HashSet};
 use std::fmt::Write;
 
 impl Codegen {
@@ -237,9 +234,7 @@ impl Codegen {
                                         .chars()
                                         .next()
                                         .map_or(false, |c| c.is_ascii_alphabetic() || c == '_')
-                                    && base
-                                        .chars()
-                                        .all(|c| c.is_ascii_alphanumeric() || c == '_');
+                                    && base.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
                                 let is_prim = matches!(
                                     base,
                                     "anytype"
@@ -570,7 +565,8 @@ impl Codegen {
                         lambda_gen.current_fn_params.insert(r.clone());
                     }
                     if !self.const_vars.contains(r)
-                        && (!self.current_fn_params.contains(r) || self.mutable_fn_params.contains(r))
+                        && (!self.current_fn_params.contains(r)
+                            || self.mutable_fn_params.contains(r))
                     {
                         lambda_gen.mutable_fn_params.insert(r.clone());
                     }
@@ -621,7 +617,8 @@ impl Codegen {
                 lambda_gen.indent_level = 2;
                 match &*arrow.body {
                     ArrowBody::Expr(e) => {
-                        let is_assign_expr = matches!(e, Expr::Bin(b) if matches!(b.op, BinaryOp::Assign));
+                        let is_assign_expr =
+                            matches!(e, Expr::Bin(b) if matches!(b.op, BinaryOp::Assign));
                         let ec = lambda_gen.generate_expr(e);
                         if is_assign_expr {
                             lambda_gen.write_to_case(&format!(

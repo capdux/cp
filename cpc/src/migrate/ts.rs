@@ -942,11 +942,7 @@ fn convert_import_export(stmt: &str, dep_map: &HashMap<String, DepTier>) -> Stri
                         .map(|it| {
                             let s = it.trim();
                             if let Some(after_ty) = s.strip_prefix("type ") {
-                                let tname = after_ty
-                                    .split_whitespace()
-                                    .last()
-                                    .unwrap_or("")
-                                    .trim();
+                                let tname = after_ty.split_whitespace().last().unwrap_or("").trim();
                                 if !tname.is_empty()
                                     && tname.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
                                 {
@@ -1053,7 +1049,9 @@ fn extract_destructured_param_binds(params_raw: &str) -> Vec<String> {
                     }
                     if let Some(rest_name) = it.strip_prefix("...") {
                         let rn = rest_name.trim();
-                        if !rn.is_empty() && rn.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+                        if !rn.is_empty()
+                            && rn.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+                        {
                             binds.push(format!("const {} = {};", rn, pname));
                         }
                         continue;
@@ -1077,7 +1075,16 @@ fn extract_destructured_param_binds(params_raw: &str) -> Vec<String> {
             continue;
         }
         // Skip `this` parameter just like convert_ts_params
-        let raw_name = p.split(':').next().unwrap_or("").split('=').next().unwrap_or("").trim().trim_end_matches('?').trim();
+        let raw_name = p
+            .split(':')
+            .next()
+            .unwrap_or("")
+            .split('=')
+            .next()
+            .unwrap_or("")
+            .trim()
+            .trim_end_matches('?')
+            .trim();
         if !raw_name.is_empty() && raw_name != "this" {
             param_idx += 1;
         }
@@ -1868,25 +1875,36 @@ fn convert_inline_arrows(s: &str) -> String {
                                             continue;
                                         }
                                         let no_def = item.split('=').next().unwrap_or("").trim();
-                                        let bname = if let Some((_, alias)) = no_def.split_once(':') {
+                                        let bname = if let Some((_, alias)) = no_def.split_once(':')
+                                        {
                                             alias.trim()
                                         } else {
                                             no_def
                                         };
                                         if !bname.is_empty()
                                             && bname != "_"
-                                            && bname.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+                                            && bname
+                                                .chars()
+                                                .all(|c| c.is_ascii_alphanumeric() || c == '_')
                                         {
                                             destructured_binds.push(bname.to_string());
                                         }
                                     }
                                 }
-                                let name = if p_idx == 0 { "_p".to_string() } else { format!("_p{}", p_idx) };
+                                let name = if p_idx == 0 {
+                                    "_p".to_string()
+                                } else {
+                                    format!("_p{}", p_idx)
+                                };
                                 p_idx += 1;
                                 return Some(name);
                             }
                             if pt.starts_with('[') {
-                                let name = if p_idx == 0 { "_p".to_string() } else { format!("_p{}", p_idx) };
+                                let name = if p_idx == 0 {
+                                    "_p".to_string()
+                                } else {
+                                    format!("_p{}", p_idx)
+                                };
                                 p_idx += 1;
                                 if let Some(bb_end) = find_matching_delim(pt, 0, b'[', b']') {
                                     for (elem_idx, part) in pt[1..bb_end].split(',').enumerate() {
@@ -1897,7 +1915,9 @@ fn convert_inline_arrows(s: &str) -> String {
                                         let bname = item.split('=').next().unwrap_or("").trim();
                                         if !bname.is_empty()
                                             && bname != "_"
-                                            && bname.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+                                            && bname
+                                                .chars()
+                                                .all(|c| c.is_ascii_alphanumeric() || c == '_')
                                         {
                                             destructured_arr_binds.push((
                                                 bname.to_string(),
@@ -1958,11 +1978,23 @@ fn convert_inline_arrows(s: &str) -> String {
                         while scan < bytes.len() {
                             let c = bytes[scan];
                             if ind {
-                                if c == b'\\' { scan += 1; } else if c == b'"' { ind = false; }
+                                if c == b'\\' {
+                                    scan += 1;
+                                } else if c == b'"' {
+                                    ind = false;
+                                }
                             } else if ins {
-                                if c == b'\\' { scan += 1; } else if c == b'\'' { ins = false; }
+                                if c == b'\\' {
+                                    scan += 1;
+                                } else if c == b'\'' {
+                                    ins = false;
+                                }
                             } else if inb {
-                                if c == b'\\' { scan += 1; } else if c == b'`' { inb = false; }
+                                if c == b'\\' {
+                                    scan += 1;
+                                } else if c == b'`' {
+                                    inb = false;
+                                }
                             } else if c == b'"' {
                                 ind = true;
                             } else if c == b'\'' {
@@ -1993,7 +2025,11 @@ fn convert_inline_arrows(s: &str) -> String {
                                     break;
                                 }
                                 depth_c -= 1;
-                            } else if (c == b',' || c == b';') && depth_p == 0 && depth_b == 0 && depth_c == 0 {
+                            } else if (c == b',' || c == b';')
+                                && depth_p == 0
+                                && depth_b == 0
+                                && depth_c == 0
+                            {
                                 end_pos = scan;
                                 break;
                             }
@@ -2010,23 +2046,43 @@ fn convert_inline_arrows(s: &str) -> String {
                                 let ch_b = eb[k];
                                 if qd {
                                     replaced.push(ch_b as char);
-                                    if ch_b == b'\\' && k + 1 < eb.len() { k += 1; replaced.push(eb[k] as char); }
-                                    else if ch_b == b'"' { qd = false; }
+                                    if ch_b == b'\\' && k + 1 < eb.len() {
+                                        k += 1;
+                                        replaced.push(eb[k] as char);
+                                    } else if ch_b == b'"' {
+                                        qd = false;
+                                    }
                                     k += 1;
                                     continue;
                                 }
                                 if qs {
                                     replaced.push(ch_b as char);
-                                    if ch_b == b'\\' && k + 1 < eb.len() { k += 1; replaced.push(eb[k] as char); }
-                                    else if ch_b == b'\'' { qs = false; }
+                                    if ch_b == b'\\' && k + 1 < eb.len() {
+                                        k += 1;
+                                        replaced.push(eb[k] as char);
+                                    } else if ch_b == b'\'' {
+                                        qs = false;
+                                    }
                                     k += 1;
                                     continue;
                                 }
-                                if ch_b == b'"' { qd = true; replaced.push('"'); k += 1; continue; }
-                                if ch_b == b'\'' { qs = true; replaced.push('\''); k += 1; continue; }
+                                if ch_b == b'"' {
+                                    qd = true;
+                                    replaced.push('"');
+                                    k += 1;
+                                    continue;
+                                }
+                                if ch_b == b'\'' {
+                                    qs = true;
+                                    replaced.push('\'');
+                                    k += 1;
+                                    continue;
+                                }
                                 if eb[k..].starts_with(pb) {
-                                    let prev_ok = k == 0 || (!is_ident_byte(eb[k - 1]) && eb[k - 1] != b'.');
-                                    let next_ok = k + pb.len() == eb.len() || !is_ident_byte(eb[k + pb.len()]);
+                                    let prev_ok =
+                                        k == 0 || (!is_ident_byte(eb[k - 1]) && eb[k - 1] != b'.');
+                                    let next_ok = k + pb.len() == eb.len()
+                                        || !is_ident_byte(eb[k + pb.len()]);
                                     if prev_ok && next_ok {
                                         replaced.push_str(expr_val);
                                         k += pb.len();
@@ -3248,11 +3304,16 @@ fn convert_inline_function_exprs(s: &str) -> String {
                                         || st.starts_with("it(")
                                         || st.starts_with("it.");
                                     if is_test_cb && pt.starts_with('{') {
-                                        if let Some(cb_end) = find_matching_delim(pt, 0, b'{', b'}') {
+                                        if let Some(cb_end) = find_matching_delim(pt, 0, b'{', b'}')
+                                        {
                                             return Some(pt[..=cb_end].to_string());
                                         }
                                     }
-                                    let name = if p_idx == 0 { "_p".to_string() } else { format!("_p{}", p_idx) };
+                                    let name = if p_idx == 0 {
+                                        "_p".to_string()
+                                    } else {
+                                        format!("_p{}", p_idx)
+                                    };
                                     p_idx += 1;
                                     return Some(name);
                                 }
@@ -4227,7 +4288,6 @@ fn collect_class_mutating_methods(lines: &[&str], class_body_start: usize) -> Ha
         let trimmed = lines[k].trim();
         if rel_depth == 1 {
             if trimmed == "}" || trimmed == "};" {
-                rel_depth -= 1;
                 break;
             }
             if trimmed.is_empty()
@@ -4621,7 +4681,7 @@ fn try_convert_class_member(
         }
     }
 
-    let pub_kw = if is_pub { "pub " } else { "" };
+    let _pub_kw = if is_pub { "pub " } else { "" };
 
     // 1. `constructor(args) {`
     if let Some(after_ctor) = rest.strip_prefix("constructor") {
@@ -4971,11 +5031,7 @@ fn try_convert_try_catch(trimmed: &str, indent: &str, todo_count: &mut usize) ->
             let mut var_decl = String::new();
             if let (Some(lp), Some(rp)) = (trimmed.find('('), trimmed.find(')')) {
                 if rp > lp + 1 {
-                    let cname = trimmed[lp + 1..rp]
-                        .split(':')
-                        .next()
-                        .unwrap_or("")
-                        .trim();
+                    let cname = trimmed[lp + 1..rp].split(':').next().unwrap_or("").trim();
                     if !cname.is_empty()
                         && cname != "_"
                         && cname
@@ -4983,9 +5039,7 @@ fn try_convert_try_catch(trimmed: &str, indent: &str, todo_count: &mut usize) ->
                             .next()
                             .map(|c| c.is_ascii_alphabetic() || c == '_')
                             .unwrap_or(false)
-                        && cname
-                            .chars()
-                            .all(|c| c.is_ascii_alphanumeric() || c == '_')
+                        && cname.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
                     {
                         var_decl = format!("\n{}    let {}: string = \"\";", indent, cname);
                     }
@@ -5214,7 +5268,11 @@ fn try_convert_c_for_loop(trimmed: &str, indent: &str, todo_count: &mut usize) -
             } else {
                 Some(format!(
                     "{}{{ {}; while ({}) {} }} // [cap-migrate] for-step: {}",
-                    indent, init.trim_end_matches(';'), cond, conv_tail, step
+                    indent,
+                    init.trim_end_matches(';'),
+                    cond,
+                    conv_tail,
+                    step
                 ))
             }
         } else if init.is_empty() {
@@ -5225,7 +5283,11 @@ fn try_convert_c_for_loop(trimmed: &str, indent: &str, todo_count: &mut usize) -
         } else {
             Some(format!(
                 "{}{{ {}; while ({}) {{ {}; {}; }} }}",
-                indent, init.trim_end_matches(';'), cond, conv_tail, step
+                indent,
+                init.trim_end_matches(';'),
+                cond,
+                conv_tail,
+                step
             ))
         }
     }
@@ -5512,7 +5574,11 @@ fn try_convert_object_method_shorthand(
                 pt = r.trim();
             }
             if pt.starts_with('{') || pt.starts_with('[') {
-                let name = if p_idx == 0 { "_p".to_string() } else { format!("_p{}", p_idx) };
+                let name = if p_idx == 0 {
+                    "_p".to_string()
+                } else {
+                    format!("_p{}", p_idx)
+                };
                 return Some(name);
             }
             let head = split_top_level(pt, '=')
@@ -5748,14 +5814,16 @@ pub fn transpile_ts_to_cp(
         rel_path
     ));
 
-    let pre_eval_source = rewrite_playwright_dollar_methods(&stringify_browser_eval_callbacks(source));
+    let pre_eval_source =
+        rewrite_playwright_dollar_methods(&stringify_browser_eval_callbacks(source));
     let lines: Vec<&str> = pre_eval_source.lines().collect();
     let total = lines.len();
     let mut i = 0;
 
     let mut brace_depth: i32 = 0;
     let mut async_fn_depth: Option<i32> = None;
-    let mut for_init_vars_by_depth: std::collections::HashSet<(i32, String)> = std::collections::HashSet::new();
+    let mut for_init_vars_by_depth: std::collections::HashSet<(i32, String)> =
+        std::collections::HashSet::new();
     let mut paren_depth: i32 = 0;
     let mut bracket_depth: i32 = 0;
     let mut in_block_comment = false;
@@ -5857,7 +5925,9 @@ pub fn transpile_ts_to_cp(
             i += 1;
             continue;
         }
-        if brace_depth == 1 && (trimmed == "})();" || trimmed == "})()" || trimmed == "})().catch(console.error);") {
+        if brace_depth == 1
+            && (trimmed == "})();" || trimmed == "})()" || trimmed == "})().catch(console.error);")
+        {
             brace_depth = 0;
             out.push_str(&format!("{}}}\n", indent));
             i += 1;
@@ -6292,7 +6362,11 @@ pub fn transpile_ts_to_cp(
             if is_simple_fn_type && generics.is_empty() {
                 let cp = find_matching_delim(rhs, 0, b'(', b')').unwrap();
                 let p_raw = &rhs[1..cp];
-                let r_raw = rhs[cp + 1..].trim_start().strip_prefix("=>").unwrap().trim();
+                let r_raw = rhs[cp + 1..]
+                    .trim_start()
+                    .strip_prefix("=>")
+                    .unwrap()
+                    .trim();
                 let (fn_params, _) = convert_ts_params(p_raw, false, &mut todo_count);
                 let ret_mapped = if r_raw == "void" || r_raw == "Promise<void>" {
                     "void".to_string()
@@ -6726,8 +6800,13 @@ pub fn transpile_ts_to_cp(
                 if let Some(first_nl) = for_line.find('\n') {
                     let first_line = for_line[..first_nl].trim();
                     if let Some(rest_let) = first_line.strip_prefix("let ") {
-                        let vname: String = rest_let.chars().take_while(|ch| ch.is_ascii_alphanumeric() || *ch == '_').collect();
-                        if !vname.is_empty() && !for_init_vars_by_depth.insert((brace_depth, vname.clone())) {
+                        let vname: String = rest_let
+                            .chars()
+                            .take_while(|ch| ch.is_ascii_alphanumeric() || *ch == '_')
+                            .collect();
+                        if !vname.is_empty()
+                            && !for_init_vars_by_depth.insert((brace_depth, vname.clone()))
+                        {
                             let repl = format!("{}{}", indent, rest_let);
                             for_line = format!("{}{}", repl, &for_line[first_nl..]);
                         }
@@ -6922,7 +7001,8 @@ pub fn transpile_ts_to_cp(
         }
 
         // 17.58 Chained assignment in var decl: `const s = (obj.state = expr);` -> `obj.state = expr; const s = obj.state;`
-        if (trimmed.starts_with("const ") || trimmed.starts_with("let ")) && trimmed.contains("= (") {
+        if (trimmed.starts_with("const ") || trimmed.starts_with("let ")) && trimmed.contains("= (")
+        {
             if let Some(eq_p) = trimmed.find("= (") {
                 let open_idx = eq_p + 2;
                 if let Some(close_idx) = find_matching_delim(trimmed, open_idx, b'(', b')') {
@@ -7062,11 +7142,30 @@ pub fn transpile_ts_to_cp(
                     out_d.push_str(&conv[k..]);
                     break;
                 }
-                if b == b'\'' { in_s = true; out_d.push('\''); k += 1; continue; }
-                if b == b'"' { in_d = true; out_d.push('"'); k += 1; continue; }
-                if b == b'`' { in_t = true; out_d.push('`'); k += 1; continue; }
+                if b == b'\'' {
+                    in_s = true;
+                    out_d.push('\'');
+                    k += 1;
+                    continue;
+                }
+                if b == b'"' {
+                    in_d = true;
+                    out_d.push('"');
+                    k += 1;
+                    continue;
+                }
+                if b == b'`' {
+                    in_t = true;
+                    out_d.push('`');
+                    k += 1;
+                    continue;
+                }
                 if cb[k..].starts_with(b"delete ") {
-                    let prev_ok = k == 0 || matches!(cb[k - 1], b' ' | b'\t' | b'(' | b'{' | b';' | b'>' | b'?' | b':' | b'!' | b'=');
+                    let prev_ok = k == 0
+                        || matches!(
+                            cb[k - 1],
+                            b' ' | b'\t' | b'(' | b'{' | b';' | b'>' | b'?' | b':' | b'!' | b'='
+                        );
                     if prev_ok {
                         out_d.push_str("/* TODO(cap-migrate): delete */ ");
                         todo_count += 1;
@@ -7127,11 +7226,24 @@ pub fn transpile_ts_to_cp(
                 if b == b'/' && k + 1 < bytes.len() && bytes[k + 1] == b'/' {
                     break;
                 }
-                if b == b'\'' { in_sq = true; k += 1; continue; }
-                if b == b'"' { in_dq = true; k += 1; continue; }
-                if b == b'`' { in_bt = true; k += 1; continue; }
+                if b == b'\'' {
+                    in_sq = true;
+                    k += 1;
+                    continue;
+                }
+                if b == b'"' {
+                    in_dq = true;
+                    k += 1;
+                    continue;
+                }
+                if b == b'`' {
+                    in_bt = true;
+                    k += 1;
+                    continue;
+                }
                 if bytes[k..].starts_with(b"throw ") {
-                    let prev_ok = k == 0 || matches!(bytes[k - 1], b' ' | b'\t' | b')' | b'{' | b';');
+                    let prev_ok =
+                        k == 0 || matches!(bytes[k - 1], b' ' | b'\t' | b')' | b'{' | b';');
                     if prev_ok {
                         found_pos = Some(k);
                         break;
@@ -7157,7 +7269,12 @@ pub fn transpile_ts_to_cp(
                     }
                 }
                 if suffix_start < after.len() {
-                    format!("{}return; {} // TODO(cap-migrate): {}", before, &after[suffix_start..], after[..suffix_start].trim())
+                    format!(
+                        "{}return; {} // TODO(cap-migrate): {}",
+                        before,
+                        &after[suffix_start..],
+                        after[..suffix_start].trim()
+                    )
                 } else {
                     format!("{}return; // TODO(cap-migrate): {}", before, after)
                 }
@@ -7592,9 +7709,21 @@ pub fn transpile_ts_to_cp(
                     k += 1;
                     continue;
                 }
-                if b == b'\'' { in_sq = true; k += 1; continue; }
-                if b == b'"' { in_dq = true; k += 1; continue; }
-                if b == b'`' { in_bt = true; k += 1; continue; }
+                if b == b'\'' {
+                    in_sq = true;
+                    k += 1;
+                    continue;
+                }
+                if b == b'"' {
+                    in_dq = true;
+                    k += 1;
+                    continue;
+                }
+                if b == b'`' {
+                    in_bt = true;
+                    k += 1;
+                    continue;
+                }
                 if bytes[k..].starts_with(g.as_bytes()) {
                     let prev_ok = k == 0
                         || (!(bytes[k - 1].is_ascii_alphanumeric() || bytes[k - 1] == b'_')
@@ -7656,7 +7785,9 @@ pub fn transpile_ts_to_cp(
         let mut mutated_vars: std::collections::HashSet<String> = std::collections::HashSet::new();
         for l in out.lines() {
             let t = l.trim();
-            if t.starts_with("//") { continue; }
+            if t.starts_with("//") {
+                continue;
+            }
             let (code, _) = split_inline_comment(t);
             let bytes = code.as_bytes();
             let mut k = 0usize;
@@ -7669,15 +7800,22 @@ pub fn transpile_ts_to_cp(
                     let lhs = code[..k].trim_end();
                     // Check for `<ident>[...]` or `<ident>.<prop>` at the end of a statement
                     let stmt_lhs = lhs.rsplit([';', '{']).next().unwrap_or(lhs).trim();
-                    let root: String = stmt_lhs.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_').collect();
+                    let root: String = stmt_lhs
+                        .chars()
+                        .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
+                        .collect();
                     let after_root = &stmt_lhs[root.len()..];
-                    if !root.is_empty() && (after_root.starts_with('[') || after_root.starts_with('.')) {
+                    if !root.is_empty()
+                        && (after_root.starts_with('[') || after_root.starts_with('.'))
+                    {
                         mutated_vars.insert(root);
                     } else if stmt_lhs.starts_with('(') {
                         if let Some(cp) = stmt_lhs.find(')') {
                             let inner_r = stmt_lhs[1..cp].trim();
                             if !inner_r.is_empty()
-                                && inner_r.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+                                && inner_r
+                                    .chars()
+                                    .all(|c| c.is_ascii_alphanumeric() || c == '_')
                                 && stmt_lhs[cp + 1..].trim_start().starts_with('[')
                             {
                                 mutated_vars.insert(inner_r.to_string());
@@ -7694,14 +7832,20 @@ pub fn transpile_ts_to_cp(
                 let mut line_str = l.to_string();
                 let t = l.trim_start();
                 if let Some(rest) = t.strip_prefix("const ") {
-                    let vname: String = rest.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_').collect();
+                    let vname: String = rest
+                        .chars()
+                        .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
+                        .collect();
                     if mutated_vars.contains(&vname) {
                         let lead = &l[..l.len() - t.len()];
                         line_str = format!("{}let {}", lead, rest);
                     }
                 }
                 if let Some(rest) = line_str.trim_start().strip_prefix("let ") {
-                    let vname: String = rest.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_').collect();
+                    let vname: String = rest
+                        .chars()
+                        .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
+                        .collect();
                     if mutated_vars.contains(&vname) && line_str.contains(": []string = []") {
                         line_str = line_str.replacen(": []string = []", " = []", 1);
                     }
@@ -7717,9 +7861,29 @@ pub fn transpile_ts_to_cp(
     // 2. Shadow directly reassigned read-only parameters (`url = ...`) via `__p_url` + `let url = __p_url;`.
     {
         const RESERVED_PARAM_KWS: &[&str] = &[
-            "type", "error", "align", "union", "struct", "enum", "fn", "var", "defer",
-            "errdefer", "comptime", "inline", "opaque", "packed", "volatile", "orelse",
-            "and", "or", "resume", "suspend", "nosuspend", "threadlocal", "allowzero",
+            "type",
+            "error",
+            "align",
+            "union",
+            "struct",
+            "enum",
+            "fn",
+            "var",
+            "defer",
+            "errdefer",
+            "comptime",
+            "inline",
+            "opaque",
+            "packed",
+            "volatile",
+            "orelse",
+            "and",
+            "or",
+            "resume",
+            "suspend",
+            "nosuspend",
+            "threadlocal",
+            "allowzero",
         ];
         let mut lines_vec: Vec<String> = out.lines().map(|l| l.to_string()).collect();
         let mut idx = 0usize;
@@ -7770,11 +7934,23 @@ pub fn transpile_ts_to_cp(
                                 while k < jb.len() {
                                     let c = jb[k];
                                     if ind {
-                                        if c == b'\\' { k += 1; } else if c == b'"' { ind = false; }
+                                        if c == b'\\' {
+                                            k += 1;
+                                        } else if c == b'"' {
+                                            ind = false;
+                                        }
                                     } else if ins {
-                                        if c == b'\\' { k += 1; } else if c == b'\'' { ins = false; }
+                                        if c == b'\\' {
+                                            k += 1;
+                                        } else if c == b'\'' {
+                                            ins = false;
+                                        }
                                     } else if inb {
-                                        if c == b'\\' { k += 1; } else if c == b'`' { inb = false; }
+                                        if c == b'\\' {
+                                            k += 1;
+                                        } else if c == b'`' {
+                                            inb = false;
+                                        }
                                     } else if c == b'"' {
                                         ind = true;
                                     } else if c == b'\'' {
@@ -7813,7 +7989,9 @@ pub fn transpile_ts_to_cp(
                                                 && pt[old_p.len()..]
                                                     .chars()
                                                     .next()
-                                                    .map_or(true, |c| !c.is_ascii_alphanumeric() && c != '_')
+                                                    .map_or(true, |c| {
+                                                        !c.is_ascii_alphanumeric() && c != '_'
+                                                    })
                                             {
                                                 format!("{}{}{}", lead, new_p, &pt[old_p.len()..])
                                             } else {
@@ -7825,7 +8003,8 @@ pub fn transpile_ts_to_cp(
                                 }
                                 let header_before = lines_vec[idx][..lparen + 1].to_string();
                                 let header_after = lines_vec[idx][rparen..].to_string();
-                                lines_vec[idx] = format!("{}{}{}", header_before, new_params, header_after);
+                                lines_vec[idx] =
+                                    format!("{}{}{}", header_before, new_params, header_after);
                                 // Rename whole-word occurrences in body lines (not after `.`, not before `:`)
                                 for j in (idx + 1)..=end_idx {
                                     for (old_p, new_p) in &kw_renames {
@@ -7837,7 +8016,11 @@ pub fn transpile_ts_to_cp(
                                         let mut k = 0usize;
                                         while k < lb.len() {
                                             let c = lb[k];
-                                            if !ind && !ins && c == b'/' && lb.get(k + 1) == Some(&b'/') {
+                                            if !ind
+                                                && !ins
+                                                && c == b'/'
+                                                && lb.get(k + 1) == Some(&b'/')
+                                            {
                                                 out_l.push_str(&line_src[k..]);
                                                 break;
                                             }
@@ -7877,7 +8060,8 @@ pub fn transpile_ts_to_cp(
                                             }
                                             if lb[k..].starts_with(pb) {
                                                 let prev_ok = k == 0
-                                                    || (!is_ident_byte(lb[k - 1]) && lb[k - 1] != b'.');
+                                                    || (!is_ident_byte(lb[k - 1])
+                                                        && lb[k - 1] != b'.');
                                                 let next_pos = k + pb.len();
                                                 let next_ok = next_pos == lb.len()
                                                     || !is_ident_byte(lb[next_pos]);
@@ -7898,7 +8082,8 @@ pub fn transpile_ts_to_cp(
                                 }
                                 // Update param_names for step (2)
                                 for p in &mut param_names {
-                                    if let Some((_, np)) = kw_renames.iter().find(|(op, _)| op == p) {
+                                    if let Some((_, np)) = kw_renames.iter().find(|(op, _)| op == p)
+                                    {
                                         *p = np.clone();
                                     }
                                 }
@@ -7913,16 +8098,27 @@ pub fn transpile_ts_to_cp(
                                     if jb[k] == b'='
                                         && jb.get(k + 1) != Some(&b'=')
                                         && jb.get(k + 1) != Some(&b'>')
-                                        && (k == 0 || !matches!(jb[k - 1], b'=' | b'!' | b'<' | b'>'))
+                                        && (k == 0
+                                            || !matches!(jb[k - 1], b'=' | b'!' | b'<' | b'>'))
                                     {
                                         let mut lhs_end = k;
                                         if lhs_end > 0
-                                            && matches!(jb[lhs_end - 1], b'+' | b'-' | b'*' | b'/' | b'%' | b'&' | b'|' | b'^')
+                                            && matches!(
+                                                jb[lhs_end - 1],
+                                                b'+' | b'-'
+                                                    | b'*'
+                                                    | b'/'
+                                                    | b'%'
+                                                    | b'&'
+                                                    | b'|'
+                                                    | b'^'
+                                            )
                                         {
                                             lhs_end -= 1;
                                         }
                                         let lhs = code_j[..lhs_end].trim_end();
-                                        let stmt_lhs = lhs.rsplit([';', '{']).next().unwrap_or(lhs).trim();
+                                        let stmt_lhs =
+                                            lhs.rsplit([';', '{']).next().unwrap_or(lhs).trim();
                                         if param_names.iter().any(|p| p == stmt_lhs)
                                             && !reassigned.iter().any(|r| r == stmt_lhs)
                                         {
@@ -7935,9 +8131,9 @@ pub fn transpile_ts_to_cp(
                             if !reassigned.is_empty() && end_idx > idx {
                                 if let (Some(lp2), Some(rp2)) = (
                                     lines_vec[idx].find('('),
-                                    lines_vec[idx]
-                                        .find('(')
-                                        .and_then(|lp| find_matching_delim(&lines_vec[idx], lp, b'(', b')')),
+                                    lines_vec[idx].find('(').and_then(|lp| {
+                                        find_matching_delim(&lines_vec[idx], lp, b'(', b')')
+                                    }),
                                 ) {
                                     let cur_params = lines_vec[idx][lp2 + 1..rp2].to_string();
                                     let rparts: Vec<String> = split_top_level(&cur_params, ',')
@@ -7950,9 +8146,16 @@ pub fn transpile_ts_to_cp(
                                                     && pt[rp.len()..]
                                                         .chars()
                                                         .next()
-                                                        .map_or(true, |c| !c.is_ascii_alphanumeric() && c != '_')
+                                                        .map_or(true, |c| {
+                                                            !c.is_ascii_alphanumeric() && c != '_'
+                                                        })
                                                 {
-                                                    return format!("{}__p_{}{}", lead, rp, &pt[rp.len()..]);
+                                                    return format!(
+                                                        "{}__p_{}{}",
+                                                        lead,
+                                                        rp,
+                                                        &pt[rp.len()..]
+                                                    );
                                                 }
                                             }
                                             part
@@ -7967,7 +8170,10 @@ pub fn transpile_ts_to_cp(
                                         .collect();
                                     let mut inserts: Vec<String> = Vec::new();
                                     for rp in &reassigned {
-                                        inserts.push(format!("{}  let {} = __p_{};", fn_indent, rp, rp));
+                                        inserts.push(format!(
+                                            "{}  let {} = __p_{};",
+                                            fn_indent, rp, rp
+                                        ));
                                     }
                                     let insert_at = idx + 1;
                                     for (off, ins_line) in inserts.into_iter().enumerate() {
@@ -7987,7 +8193,9 @@ pub fn transpile_ts_to_cp(
             let mut f64_vars: std::collections::HashSet<String> = std::collections::HashSet::new();
             for l in &lines_vec {
                 let t = l.trim();
-                if t.starts_with("//") { continue; }
+                if t.starts_with("//") {
+                    continue;
+                }
                 // Match `<name>: f64` in params or var decls
                 let mut rest = t;
                 while let Some(pos) = rest.find(": f64") {
@@ -8014,10 +8222,18 @@ pub fn transpile_ts_to_cp(
             if !f64_vars.is_empty() {
                 for l in &mut lines_vec {
                     let t = l.trim();
-                    if t.starts_with("//") { continue; }
+                    if t.starts_with("//") {
+                        continue;
+                    }
                     // Quick check: does line contain a bitwise op (`^`, `<<`, `>>`, single `&`, single `|`)?
-                    let has_bit = t.contains('^') || t.contains("<<") || t.contains(">>") || t.contains('&') || t.contains('|');
-                    if !has_bit { continue; }
+                    let has_bit = t.contains('^')
+                        || t.contains("<<")
+                        || t.contains(">>")
+                        || t.contains('&')
+                        || t.contains('|');
+                    if !has_bit {
+                        continue;
+                    }
                     let lb = l.as_bytes();
                     let mut out_l = String::with_capacity(l.len() + 16);
                     let (mut ind, mut ins) = (false, false);
@@ -8030,25 +8246,45 @@ pub fn transpile_ts_to_cp(
                         }
                         if ind {
                             out_l.push(c as char);
-                            if c == b'\\' && k + 1 < lb.len() { k += 1; out_l.push(lb[k] as char); }
-                            else if c == b'"' { ind = false; }
+                            if c == b'\\' && k + 1 < lb.len() {
+                                k += 1;
+                                out_l.push(lb[k] as char);
+                            } else if c == b'"' {
+                                ind = false;
+                            }
                             k += 1;
                             continue;
                         }
                         if ins {
                             out_l.push(c as char);
-                            if c == b'\\' && k + 1 < lb.len() { k += 1; out_l.push(lb[k] as char); }
-                            else if c == b'\'' { ins = false; }
+                            if c == b'\\' && k + 1 < lb.len() {
+                                k += 1;
+                                out_l.push(lb[k] as char);
+                            } else if c == b'\'' {
+                                ins = false;
+                            }
                             k += 1;
                             continue;
                         }
-                        if c == b'"' { ind = true; out_l.push('"'); k += 1; continue; }
-                        if c == b'\'' { ins = true; out_l.push('\''); k += 1; continue; }
+                        if c == b'"' {
+                            ind = true;
+                            out_l.push('"');
+                            k += 1;
+                            continue;
+                        }
+                        if c == b'\'' {
+                            ins = true;
+                            out_l.push('\'');
+                            k += 1;
+                            continue;
+                        }
                         if (c.is_ascii_alphabetic() || c == b'_')
                             && (k == 0 || (!is_ident_byte(lb[k - 1]) && lb[k - 1] != b'.'))
                         {
                             let start = k;
-                            while k < lb.len() && is_ident_byte(lb[k]) { k += 1; }
+                            while k < lb.len() && is_ident_byte(lb[k]) {
+                                k += 1;
+                            }
                             let ident = &l[start..k];
                             if f64_vars.contains(ident) {
                                 // Check if immediately adjacent to a bitwise op (not `&&` / `||`)
@@ -8101,7 +8337,10 @@ pub fn transpile_ts_to_cp(
                 let prev_ok = tpos == 0 || !is_ident_byte(code_part.as_bytes()[tpos - 1]);
                 if prev_ok {
                     let after_throw = &code_part[tpos + 6..];
-                    let end_rel = after_throw.find(';').map(|p| p + 1).unwrap_or(after_throw.len());
+                    let end_rel = after_throw
+                        .find(';')
+                        .map(|p| p + 1)
+                        .unwrap_or(after_throw.len());
                     let new_code = format!(
                         "{}{{ return; /* TODO(cap-migrate): throw */ }}{}",
                         &code_part[..tpos],
@@ -8379,7 +8618,11 @@ fn comment_out_ts_block(block: &str, indent: &str, reason: &str) -> String {
                     .trim();
                 if !name.is_empty()
                     && name != "_"
-                    && name.chars().next().map(|c| c.is_ascii_alphabetic() || c == '_').unwrap_or(false)
+                    && name
+                        .chars()
+                        .next()
+                        .map(|c| c.is_ascii_alphabetic() || c == '_')
+                        .unwrap_or(false)
                     && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
                 {
                     stub_var = Some(name.to_string());

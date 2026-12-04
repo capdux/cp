@@ -881,3 +881,6 @@
 
 ## 2026-12-05: Phase 2 — Capdux Cloud 认证 CLI (`cap login` / `cap logout` / `cap whoami`)
 - 补齐用户从网站获取 Token 到本地免配部署的完整闭环：支持全局 `0600` 权限凭据 `~/.cap/cloud.json` 与项目级 `.env.local`（自动防提交泄露），并在 [scripts/test_cap_deploy.py](file:///data/dev/cp/scripts/test_cap_deploy.py) 新增 4 项认证端到端测试（累计 21/21 全绿）。
+
+## 2026-12-05: Phase 3 — `cpc` 编译器 0 警告净化、`callconv` 接收者缺陷修复与 `cpc_dev` 同步
+- 运行 `cargo check` 与 `cargo test` 暴露出 95 条历史警告及 2 个失败集成测试，顺藤摸瓜修复了 `@root struct` 内无接收者 `callconv(.c/.naked)` 被误注 `self` 的真实代码生成缺陷，清零全部 95 条编译警告（0 Warning），达成 47/47 全绿并同步 `cpc_dev/` 与发布 Release 版 `cpc`。

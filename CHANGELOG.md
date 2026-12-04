@@ -1986,3 +1986,8 @@
   - `cap logout [--local] [-j]`：清理全局 `~/.cap/cloud.json` 或本地 `.env.local` 中的 `CAPDUX_TOKEN`。
   - `cap whoami [-s <url>] [-t <tok>] [--offline] [-j]`：展示生效 Token 来源（四级优先级）、脱敏摘要及云端账户信息。
 - 扩展 [scripts/test_cap_deploy.py](file:///data/dev/cp/scripts/test_cap_deploy.py) 至 21 项端到端回归测试，在 `ReleaseFast` 正式版 `/root/.cap/bin/cap` 上 21/21 全绿。
+
+## [2026-12-05] - Phase 3：`cpc` 编译器 0 警告净化、`@root struct` `callconv` 缺陷修复与 `cpc_dev` 全量同步
+- 修复 [cpc/src/codegen/actor.rs](file:///data/dev/cp/cpc/src/codegen/actor.rs) 中 `get_func_receiver_mode()` 与函数代码生成未将 `@callconv(...)` / `callconv(.c/.naked/.auto)` 视为无接收者静态方法、导致 `@root struct` 内裸函数/C ABI 回调被错误注入 `self` 参数的缺陷。
+- 清理 [cpc/Cargo.toml](file:///data/dev/cp/cpc/Cargo.toml) 中 2 个冗余依赖（`num-derive`、`num-traits`）及 `cpc/src/` 全部 93 条编译警告（含 [cpc/src/sema/safety.rs](file:///data/dev/cp/cpc/src/sema/safety.rs)、`coerce.rs`、`decl.rs`、`macros.rs` 重复不可达模式），实现 `cargo check` **0 Warning**。
+- 同步更新 [cpc/tests/golden_and_fuzz.rs](file:///data/dev/cp/cpc/tests/golden_and_fuzz.rs) 空合并短电路断言，全量 `cargo test` **47/47 PASS**；全量同步 `cpc/src` 与 `cpc/Cargo.toml` 至 `cpc_dev/` 并通过 `bash scripts/sync_cpc.sh release` 发布正式优化版 `cpc`。

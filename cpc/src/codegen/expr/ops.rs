@@ -1,8 +1,5 @@
 use super::super::*;
-use crate::ast::*;
 use crate::Span;
-use std::collections::{HashMap, HashSet};
-use std::fmt::Write;
 
 impl Codegen {
     pub(crate) fn is_self_ptr_receiver(&self) -> bool {

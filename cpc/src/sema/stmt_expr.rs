@@ -1,8 +1,7 @@
 use super::*;
 use crate::ast::*;
-use crate::diagnostic::{find_closest_match, Diagnostic, STANDARD_BUILTIN_IMPORTS};
+use crate::diagnostic::Diagnostic;
 use crate::Span;
-use std::collections::HashMap;
 
 impl Analyzer {
     fn expr_is_receiver_root(expr: &Expr) -> bool {
@@ -663,7 +662,8 @@ impl Analyzer {
             Expr::Call(call) | Expr::OptCall(call) => {
                 self.check_async_isolation_for_call(call)?;
                 if let Expr::Ident(fid) = &*call.callee {
-                    if (fid.sym == "num" || fid.sym == "Number") && self.resolve(&fid.sym).is_none() {
+                    if (fid.sym == "num" || fid.sym == "Number") && self.resolve(&fid.sym).is_none()
+                    {
                         return Err(SemaError::InvalidCast(
                             "CP does not support 'num()' or 'Number()'. CP is strongly typed: use specific numeric types like i32(x), u32(x), usize(x), or f64(x).".to_string(),
                             call.span,

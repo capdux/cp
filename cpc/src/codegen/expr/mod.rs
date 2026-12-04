@@ -6,10 +6,6 @@ mod iter_chain;
 mod ops;
 
 use super::*;
-use crate::ast::*;
-use crate::Span;
-use std::collections::{HashMap, HashSet};
-use std::fmt::Write;
 
 impl Codegen {
     /// Plan-B JsVal explicit-target boxing: when `target_ty` is `JsVal`, box

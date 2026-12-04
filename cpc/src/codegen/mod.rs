@@ -1,7 +1,6 @@
 use crate::ast::*;
 use crate::Span;
 use std::collections::{HashMap, HashSet};
-use std::fmt::Write;
 
 pub mod actor;
 pub mod borrow;
@@ -15,13 +14,8 @@ pub mod stmt;
 pub mod types;
 pub mod zig_escape;
 
-pub use actor::*;
-pub use borrow::*;
-pub use expr::*;
-pub use pattern::*;
 pub use prelude::*;
-pub use stmt::*;
-pub use types::*;
+pub(crate) use types::*;
 
 pub use zig_escape::*;
 #[derive(Clone, Default, Debug, PartialEq, Eq)]
@@ -401,9 +395,7 @@ impl Codegen {
                 .next()
                 .map(|c| c.is_ascii_digit())
                 .unwrap_or(false)
-            || !ident
-                .chars()
-                .all(|c| c.is_ascii_alphanumeric() || c == '_');
+            || !ident.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
         if needs_escape {
             format!("@\"{}\"", ident.replace('\\', "\\\\").replace('"', "\\\""))
         } else {
@@ -1323,7 +1315,16 @@ impl Codegen {
                 for sym in import_placeholders {
                     if matches!(
                         sym.as_str(),
-                        "std" | "test" | "expect_eq" | "print" | "println" | "JSON" | "Map" | "Set" | "Error" | "RegExp"
+                        "std"
+                            | "test"
+                            | "expect_eq"
+                            | "print"
+                            | "println"
+                            | "JSON"
+                            | "Map"
+                            | "Set"
+                            | "Error"
+                            | "RegExp"
                     ) {
                         continue;
                     }
@@ -1544,11 +1545,14 @@ impl Codegen {
                         continue;
                     }
                     if let Some(mod_var) = emitted_mod_aliases.get(&zig_source).cloned() {
-                        if let Some(star_syms) = self.modular_module_exports.get(&imp.source).cloned() {
+                        if let Some(star_syms) =
+                            self.modular_module_exports.get(&imp.source).cloned()
+                        {
                             for sym in star_syms {
                                 // Only auto-alias PascalCase type names (starts uppercase, has lowercase)
-                                let is_pascal = sym.chars().next().map_or(false, |c| c.is_ascii_uppercase())
-                                    && sym.chars().any(|c| c.is_ascii_lowercase());
+                                let is_pascal =
+                                    sym.chars().next().map_or(false, |c| c.is_ascii_uppercase())
+                                        && sym.chars().any(|c| c.is_ascii_lowercase());
                                 if !is_pascal {
                                     continue;
                                 }

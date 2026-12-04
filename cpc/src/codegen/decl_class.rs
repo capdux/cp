@@ -1,6 +1,6 @@
-use super::{lower_struct_body, strip_redundant_comptime, type_to_display_string, Codegen};
+use super::{lower_struct_body, type_to_display_string, Codegen};
 use crate::ast::*;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::fmt::Write;
 
 impl Codegen {
@@ -550,8 +550,11 @@ impl Codegen {
                         let def_str = self.generate_expr(def);
                         self.expected_array_elem_type = old_array_elem;
                         self.expected_fixed_array = old_fixed_array;
-                        default_assigns
-                            .push_str(&format!(" self_ptr.{} = {};", Self::escape_zig_ident(&f.ident.sym), def_str));
+                        default_assigns.push_str(&format!(
+                            " self_ptr.{} = {};",
+                            Self::escape_zig_ident(&f.ident.sym),
+                            def_str
+                        ));
                     }
                 }
                 self.writeln(&format!(

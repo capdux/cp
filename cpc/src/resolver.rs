@@ -1,4 +1,4 @@
-use crate::ast::{Decl, Expr, ImportStmt, Lit, Module, ModuleItem, Pattern, Stmt};
+use crate::ast::{Expr, ImportStmt, Lit, Module, ModuleItem, Pattern, Stmt};
 use crate::parser::Parser as CPParser;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::fs;
@@ -737,7 +737,7 @@ pub fn resolve_dependencies(
     include_paths: &[PathBuf],
     all_items: &mut Vec<ModuleItem>,
     processed: &mut HashSet<PathBuf>,
-    is_root: bool,
+    _is_root: bool,
 ) -> anyhow::Result<()> {
     let abs_path = fs::canonicalize(path)?;
     processed.insert(abs_path.clone());

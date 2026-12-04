@@ -388,15 +388,14 @@ fn normalize_test_call_line(line: &str) -> String {
         || trimmed.starts_with("test.setTimeout(")
         || trimmed.starts_with("test.use(")
         || trimmed.starts_with("test.info(")
-        || ((trimmed.starts_with("it.skip(") || trimmed.starts_with("test.skip("))
-            && {
-                let after = trimmed
-                    .split_once('(')
-                    .map(|(_, r)| r.trim_start())
-                    .unwrap_or("");
-                !(after.starts_with('"') || after.starts_with('\'') || after.starts_with('`'))
-                    || !trimmed.contains("=>")
-            });
+        || ((trimmed.starts_with("it.skip(") || trimmed.starts_with("test.skip(")) && {
+            let after = trimmed
+                .split_once('(')
+                .map(|(_, r)| r.trim_start())
+                .unwrap_or("");
+            !(after.starts_with('"') || after.starts_with('\'') || after.starts_with('`'))
+                || !trimmed.contains("=>")
+        });
     if is_modifier_call {
         return format!("{}// [cap-migrate] {}", indent, trimmed);
     }
@@ -497,7 +496,10 @@ fn normalize_test_call_line(line: &str) -> String {
             cb = after_fn_trim;
         } else if let Some(lp) = after_fn_trim.find('(') {
             let fn_name = after_fn_trim[..lp].trim();
-            if fn_name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+            if fn_name
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '_')
+            {
                 cb = &after_fn_trim[lp..];
             }
         }
@@ -585,11 +587,19 @@ fn normalize_test_call_line(line: &str) -> String {
                 }
             }
             let after_p = cb[close_p + 1..].trim_start();
-            let after_body_opt = after_p
-                .strip_prefix("=>")
-                .or_else(|| if after_p.starts_with('{') { Some(after_p) } else { None });
+            let after_body_opt = after_p.strip_prefix("=>").or_else(|| {
+                if after_p.starts_with('{') {
+                    Some(after_p)
+                } else {
+                    None
+                }
+            });
             if let Some(after_arrow) = after_body_opt {
-                let arrow_sep = if after_arrow.starts_with('{') { " " } else { "" };
+                let arrow_sep = if after_arrow.starts_with('{') {
+                    " "
+                } else {
+                    ""
+                };
                 if !fixture_names.is_empty() {
                     if let Some(lb) = after_arrow.find('{') {
                         let mut decls = String::new();
@@ -607,7 +617,10 @@ fn normalize_test_call_line(line: &str) -> String {
                         );
                     }
                 }
-                return format!("{}test({}, () =>{}{}", indent, name_arg, arrow_sep, after_arrow);
+                return format!(
+                    "{}test({}, () =>{}{}",
+                    indent, name_arg, arrow_sep, after_arrow
+                );
             }
         }
     }
@@ -617,7 +630,8 @@ fn normalize_test_call_line(line: &str) -> String {
 
 /// Lower `expect(a).<matcher>(b)`, `expect.poll(() => a).<matcher>(b)`, `expect.soft(a).<matcher>(b)` chains to CP `expect_eq(...)`.
 pub fn rewrite_ts_expect_calls(line: &str) -> String {
-    if !line.contains("expect(") && !line.contains("expect.poll(") && !line.contains("expect.soft(") {
+    if !line.contains("expect(") && !line.contains("expect.poll(") && !line.contains("expect.soft(")
+    {
         return line.to_string();
     }
     let (code_part, comment_part) = split_inline_comment(line);
@@ -694,7 +708,8 @@ pub fn rewrite_ts_expect_calls(line: &str) -> String {
         if let Some(plen) = expect_prefix_len {
             let prev_ok = i == 0 || !is_ident_byte(bytes[i - 1]);
             if prev_ok {
-                if let Some(close_expect) = find_matching_delim(code_part, i + plen - 1, b'(', b')') {
+                if let Some(close_expect) = find_matching_delim(code_part, i + plen - 1, b'(', b')')
+                {
                     let full_expect_args = code_part[i + plen..close_expect].trim();
                     // Strip optional 2nd custom-message arg in `expect(actual, "msg")`
                     let raw_actual = {
@@ -714,7 +729,10 @@ pub fn rewrite_ts_expect_calls(line: &str) -> String {
                                     k += 2;
                                     continue;
                                 }
-                                if (in_s && c == b'\'') || (in_d && c == b'"') || (in_t && c == b'`') {
+                                if (in_s && c == b'\'')
+                                    || (in_d && c == b'"')
+                                    || (in_t && c == b'`')
+                                {
                                     in_s = false;
                                     in_d = false;
                                     in_t = false;
@@ -847,8 +865,9 @@ pub fn rewrite_ts_expect_calls(line: &str) -> String {
                                             actual, op, expected
                                         ))
                                     }
-                                    "toHaveText" | "toContainText" | "toHaveURL" | "toHaveTitle"
-                                    | "toHaveValue" | "toMatch" | "toMatchObject" => {
+                                    "toHaveText" | "toContainText" | "toHaveURL"
+                                    | "toHaveTitle" | "toHaveValue" | "toMatch"
+                                    | "toMatchObject" => {
                                         let op = if negated { "!=" } else { "==" };
                                         Some(format!(
                                             "expect_eq({} {} {}, true)",
@@ -887,7 +906,10 @@ pub fn rewrite_ts_expect_calls(line: &str) -> String {
 }
 
 fn is_describe_open_line(trimmed: &str) -> bool {
-    let s = trimmed.strip_prefix("await ").unwrap_or(trimmed).trim_start();
+    let s = trimmed
+        .strip_prefix("await ")
+        .unwrap_or(trimmed)
+        .trim_start();
     let starts_describe = s.starts_with("describe(")
         || s.starts_with("test.describe(")
         || s.starts_with("describe.only(")
@@ -1052,11 +1074,7 @@ pub fn lower_ts_test_to_cap_test(cp_code: &str) -> String {
                     for part in trimmed[lb + 1..rb].split(',') {
                         let pt = part.trim();
                         if let Some(after_ty) = pt.strip_prefix("type ") {
-                            let tname = after_ty
-                                .split_whitespace()
-                                .last()
-                                .unwrap_or("")
-                                .trim();
+                            let tname = after_ty.split_whitespace().last().unwrap_or("").trim();
                             if !tname.is_empty()
                                 && tname.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
                             {
@@ -1119,7 +1137,10 @@ pub fn lower_ts_test_to_cap_test(cp_code: &str) -> String {
 
     // Lower Playwright `test.info()` to a lightweight info object stub so Zig keyword `test` is never emitted as a value
     if joined.contains("test.info()") {
-        joined = joined.replace("test.info()", "({ outputDir: \"\", title: \"\", retry: 0 })");
+        joined = joined.replace(
+            "test.info()",
+            "({ outputDir: \"\", title: \"\", retry: 0 })",
+        );
     }
 
     // Inject lightweight stubs for any test-runner globals that remain referenced (e.g. multiline expect(), beforeEach)
@@ -1138,8 +1159,8 @@ pub fn lower_ts_test_to_cap_test(cp_code: &str) -> String {
             let mut from = 0;
             while let Some(pos) = t[from..].find(g) {
                 let abs = from + pos;
-                let prev_ok = abs == 0
-                    || (!is_ident_byte(bytes[abs - 1]) && bytes[abs - 1] != b'.');
+                let prev_ok =
+                    abs == 0 || (!is_ident_byte(bytes[abs - 1]) && bytes[abs - 1] != b'.');
                 let end = abs + g.len();
                 let next_ok = end >= bytes.len() || !is_ident_byte(bytes[end]);
                 if prev_ok && next_ok {
@@ -1237,22 +1258,41 @@ pub fn lower_ts_test_to_cap_test(cp_code: &str) -> String {
                             }
                             if qd {
                                 out_l.push(c as char);
-                                if c == b'\\' && k + 1 < lb.len() { k += 1; out_l.push(lb[k] as char); }
-                                else if c == b'"' { qd = false; }
+                                if c == b'\\' && k + 1 < lb.len() {
+                                    k += 1;
+                                    out_l.push(lb[k] as char);
+                                } else if c == b'"' {
+                                    qd = false;
+                                }
                                 k += 1;
                                 continue;
                             }
                             if qs {
                                 out_l.push(c as char);
-                                if c == b'\\' && k + 1 < lb.len() { k += 1; out_l.push(lb[k] as char); }
-                                else if c == b'\'' { qs = false; }
+                                if c == b'\\' && k + 1 < lb.len() {
+                                    k += 1;
+                                    out_l.push(lb[k] as char);
+                                } else if c == b'\'' {
+                                    qs = false;
+                                }
                                 k += 1;
                                 continue;
                             }
-                            if c == b'"' { qd = true; out_l.push('"'); k += 1; continue; }
-                            if c == b'\'' { qs = true; out_l.push('\''); k += 1; continue; }
+                            if c == b'"' {
+                                qd = true;
+                                out_l.push('"');
+                                k += 1;
+                                continue;
+                            }
+                            if c == b'\'' {
+                                qs = true;
+                                out_l.push('\'');
+                                k += 1;
+                                continue;
+                            }
                             if lb[k..].starts_with(pb) {
-                                let prev_ok = k == 0 || (!is_ident_byte(lb[k - 1]) && lb[k - 1] != b'.');
+                                let prev_ok =
+                                    k == 0 || (!is_ident_byte(lb[k - 1]) && lb[k - 1] != b'.');
                                 let next_pos = k + pb.len();
                                 let next_ok = next_pos == lb.len() || !is_ident_byte(lb[next_pos]);
                                 if prev_ok && next_ok {

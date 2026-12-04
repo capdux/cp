@@ -1,6 +1,4 @@
 use crate::ast::*;
-use crate::Span;
-use std::collections::{HashMap, HashSet};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ReceiverMode {

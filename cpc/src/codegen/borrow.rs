@@ -1,8 +1,5 @@
 use super::*;
-use crate::ast::*;
-use crate::Span;
-use std::collections::{HashMap, HashSet};
-use std::fmt::Write;
+use std::collections::HashSet;
 
 impl Codegen {
     pub(crate) fn compute_last_uses_block(&mut self, block: &BlockStmt, counter: &mut usize) {

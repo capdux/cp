@@ -1,6 +1,4 @@
 use super::super::*;
-use crate::ast::*;
-use std::collections::HashMap;
 
 impl Codegen {
     pub(crate) fn infer_zig_type(&self, ty: Option<&Type>, init: Option<&Expr>) -> String {
@@ -165,8 +163,8 @@ impl Codegen {
                             }
                         } else if let Some(mut oty) = self.infer_cp_type(&mem.obj) {
                             while let Type::BorrowType { inner, .. }
-                                | Type::RawPtr { inner, .. }
-                                | Type::Shared(inner) = oty
+                            | Type::RawPtr { inner, .. }
+                            | Type::Shared(inner) = oty
                             {
                                 oty = *inner;
                             }

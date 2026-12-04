@@ -1,6 +1,5 @@
 use super::*;
 use crate::ast::*;
-use crate::diagnostic::{find_closest_match, Diagnostic, STANDARD_BUILTIN_IMPORTS};
 use crate::Span;
 use std::collections::HashMap;
 
@@ -398,7 +397,7 @@ impl Analyzer {
         }
     }
 
-    pub(super) fn derive_enum_hash_method(&self, en: &EnumDecl) -> Function {
+    pub(super) fn derive_enum_hash_method(&self, _en: &EnumDecl) -> Function {
         let mock_span = Span { start: 0, end: 0 };
         let ret_expr = Expr::Builtin(BuiltinCall {
             span: mock_span,
@@ -1271,13 +1270,11 @@ impl Analyzer {
                     "bool" => *ty = Type::Bool,
                     "void" => *ty = Type::Void,
                     _ => {}
-                    _ => {}
                 }
             }
             Type::BorrowType { inner, .. } => Self::substitute_type(inner, subst),
             Type::Optional(inner) => Self::substitute_type(inner, subst),
             Type::Array(inner) => Self::substitute_type(inner, subst),
-            _ => {}
             _ => {}
         }
     }
@@ -1358,7 +1355,6 @@ impl Analyzer {
                 }
             }
             _ => {}
-            _ => {}
         }
     }
 
@@ -1429,7 +1425,6 @@ impl Analyzer {
                 Self::substitute_expr(val, subst);
                 Self::substitute_expr(count, subst);
             }
-            _ => {}
             _ => {}
         }
     }

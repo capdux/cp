@@ -1,6 +1,5 @@
 use super::*;
 use crate::ast::*;
-use crate::diagnostic::{find_closest_match, Diagnostic, STANDARD_BUILTIN_IMPORTS};
 use crate::Span;
 use std::collections::HashMap;
 
@@ -465,7 +464,8 @@ impl Analyzer {
             }
             Expr::Call(call) => {
                 if let Expr::Ident(fid) = &*call.callee {
-                    if (fid.sym == "num" || fid.sym == "Number") && self.resolve(&fid.sym).is_none() {
+                    if (fid.sym == "num" || fid.sym == "Number") && self.resolve(&fid.sym).is_none()
+                    {
                         return Err(SemaError::InvalidCast(
                             "CP does not support 'num()' or 'Number()'. CP is strongly typed: use specific numeric types like i32(x), u32(x), usize(x), or f64(x).".to_string(),
                             call.span,
@@ -507,7 +507,9 @@ impl Analyzer {
                                     .generic_params
                                     .iter()
                                     .filter_map(|tp| match tp {
-                                        GenericParam::Type { ident, .. } => Some(ident.sym.as_str()),
+                                        GenericParam::Type { ident, .. } => {
+                                            Some(ident.sym.as_str())
+                                        }
                                         _ => None,
                                     })
                                     .collect();
@@ -733,7 +735,8 @@ impl Analyzer {
                                 if let Type::Ref(pid) = p_ty {
                                     if pid.sym == rid.sym && idx < call.args.len() {
                                         if let Ok(arg_ty) = self.infer_type(&call.args[idx]) {
-                                            if matches!(&*call.callee, Expr::Ident(cid) if cid.sym == "race") {
+                                            if matches!(&*call.callee, Expr::Ident(cid) if cid.sym == "race")
+                                            {
                                                 match &arg_ty {
                                                     Type::Tuple(elems) if !elems.is_empty() => {
                                                         return Ok(elems[0].clone());

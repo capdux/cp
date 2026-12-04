@@ -516,7 +516,7 @@ fn migrate_project_recursive(
                     } else if !visited.contains(&dname) {
                         // Tier 3b: Auto-trigger `from -npm` recursive absorption into isolated `cap_modules/`
                         visited.insert(dname.clone());
-                        let safe_name = sanitize_pkg_dir_name(&dname);
+                        let _safe_name = sanitize_pkg_dir_name(&dname);
                         let _ = fs::create_dir_all(root_cap_modules_dir);
                         let local_reg_path = root_cap_modules_dir.join(".cap_npm_registry.json");
                         if !local_reg_path.exists() && default_reg_path.exists() {

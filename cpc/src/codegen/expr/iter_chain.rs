@@ -1,5 +1,4 @@
 use super::super::*;
-use crate::ast::*;
 
 enum IterAdapter<'a> {
     Enumerate,
@@ -55,10 +54,7 @@ impl Codegen {
                 let cond = self.generate_expr(&if_stmt.test);
                 if let Some(cap) = &if_stmt.capture {
                     let ptr_prefix = if if_stmt.is_ptr_capture { "*" } else { "" };
-                    out.push_str(&format!(
-                        "if ({}) |{}{}| {{ ",
-                        cond, ptr_prefix, cap.sym
-                    ));
+                    out.push_str(&format!("if ({}) |{}{}| {{ ", cond, ptr_prefix, cap.sym));
                 } else {
                     out.push_str(&format!("if ({}) {{ ", cond));
                 }
@@ -77,11 +73,10 @@ impl Codegen {
                     "var"
                 };
                 if let Pattern::Ident(id) = &v.pat {
-                    let ty_ann = v
-                        .ty
-                        .as_ref()
-                        .map(|t| format!(": {}", self.map_type(t)))
-                        .unwrap_or_default();
+                    let ty_ann =
+                        v.ty.as_ref()
+                            .map(|t| format!(": {}", self.map_type(t)))
+                            .unwrap_or_default();
                     let init_str = v
                         .init
                         .as_ref()
@@ -164,7 +159,13 @@ impl Codegen {
         }
     }
 
-    fn normalize_slice_expr(&mut self, expr: &Expr, src_var: &str, sl_var: &str, is_mut: bool) -> String {
+    fn normalize_slice_expr(
+        &mut self,
+        expr: &Expr,
+        src_var: &str,
+        sl_var: &str,
+        is_mut: bool,
+    ) -> String {
         let mut target = expr;
         // Allow `.zip(other.iter())` or `.zip(other)` seamlessly.
         if let Expr::Call(c) = expr {
@@ -430,10 +431,7 @@ impl Codegen {
                 IterAdapter::Take(_) => {
                     let tv = adapter_states[k].as_ref().unwrap();
                     let lim = format!("__cp_tkl_{}_{}", id, k);
-                    out.push_str(&format!(
-                        "if ({} >= {}) break; {} += 1; ",
-                        tv, lim, tv
-                    ));
+                    out.push_str(&format!("if ({} >= {}) break; {} += 1; ", tv, lim, tv));
                 }
                 IterAdapter::Zip(_) => {
                     let zsl = adapter_states[k].as_ref().unwrap();
@@ -460,7 +458,10 @@ impl Codegen {
             }
             IterTerminal::All(pred) => {
                 let cond = self.emit_iter_fn_call(pred, &[cur_val.clone()]);
-                out.push_str(&format!("if (!({})) {{ {} = false; break; }} ", cond, acc_var));
+                out.push_str(&format!(
+                    "if (!({})) {{ {} = false; break; }} ",
+                    cond, acc_var
+                ));
             }
             IterTerminal::Find(pred) => {
                 let cond = self.emit_iter_fn_call(pred, &[cur_val.clone()]);
@@ -504,7 +505,9 @@ impl Codegen {
         out.push_str("} ");
         match terminal {
             IterTerminal::Find(_) => out.push_str(&format!("break :{} null; ", lbl)),
-            IterTerminal::Position(_) => out.push_str(&format!("break :{} @as(?usize, null); ", lbl)),
+            IterTerminal::Position(_) => {
+                out.push_str(&format!("break :{} @as(?usize, null); ", lbl))
+            }
             IterTerminal::ForEach(_) => out.push_str(&format!("break :{} {{}}; ", lbl)),
             _ => out.push_str(&format!("break :{} {}; ", lbl, acc_var)),
         }

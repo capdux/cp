@@ -1,7 +1,6 @@
 use super::*;
 use crate::ast::*;
-use crate::diagnostic::Diagnostic;
-use crate::lexer::{Lexer, Token};
+use crate::lexer::Token;
 use crate::Span;
 
 impl<'a> Parser<'a> {

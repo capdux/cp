@@ -1,7 +1,7 @@
 use super::*;
 use crate::ast::*;
 use crate::diagnostic::Diagnostic;
-use crate::lexer::{Lexer, Token};
+use crate::lexer::Token;
 use crate::Span;
 
 impl<'a> Parser<'a> {
@@ -1622,7 +1622,7 @@ impl<'a> Parser<'a> {
                 }
                 Type::Ref(Ident { span, sym })
             }
-            Token::Ident(mut sym) => {
+            Token::Ident(sym) => {
                 if sym == "cstr" {
                     Type::CStr
                 } else if sym == "pid" {

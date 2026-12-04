@@ -83,13 +83,17 @@ impl Codegen {
                 "            .float => |__cp_f| std.hash.autoHash(&__cp_hasher, @as(u32, @bitCast(__cp_f))),",
             );
             self.writeln("            .string => |__cp_s| __cp_hasher.update(__cp_s),");
-            self.writeln("            .boolean => |__cp_bl| std.hash.autoHash(&__cp_hasher, __cp_bl),");
+            self.writeln(
+                "            .boolean => |__cp_bl| std.hash.autoHash(&__cp_hasher, __cp_bl),",
+            );
             self.writeln("            .array => |__cp_arr| { for (__cp_arr) |__cp_item| std.hash.autoHash(&__cp_hasher, __cp_self.hash(__cp_item)); },");
             self.writeln("            .any => |__cp_a| std.hash.autoHash(&__cp_hasher, @intFromPtr(__cp_a)),");
             self.writeln("        }");
             self.writeln("        return __cp_hasher.final();");
             self.writeln("    }");
-            self.writeln("    pub fn eql(__cp_self: @This(), __cp_a: Message, __cp_b: Message) bool {");
+            self.writeln(
+                "    pub fn eql(__cp_self: @This(), __cp_a: Message, __cp_b: Message) bool {",
+            );
             self.writeln("        const __cp_Ta = std.meta.activeTag(__cp_a);");
             self.writeln("        const __cp_Tb = std.meta.activeTag(__cp_b);");
             self.writeln("        if (__cp_Ta != __cp_Tb) return false;");
@@ -301,7 +305,9 @@ impl Codegen {
             self.writeln("fn cp_msg_cmp(__cp_a: Message, __cp_b: Message) i32 {");
             self.writeln("    const __cp_tag_a = @intFromEnum(__cp_a);");
             self.writeln("    const __cp_tag_b = @intFromEnum(__cp_b);");
-            self.writeln("    if (__cp_tag_a != __cp_tag_b) return if (__cp_tag_a < __cp_tag_b) -1 else 1;");
+            self.writeln(
+                "    if (__cp_tag_a != __cp_tag_b) return if (__cp_tag_a < __cp_tag_b) -1 else 1;",
+            );
             self.writeln("    switch (__cp_a) {");
             self.writeln("        .int => |__cp_ia| { const __cp_ib = __cp_b.int; if (__cp_ia < __cp_ib) return -1; if (__cp_ia > __cp_ib) return 1; return 0; },");
             self.writeln("        .float => |__cp_fa| { const __cp_fb = __cp_b.float; if (__cp_fa < __cp_fb) return -1; if (__cp_fa > __cp_fb) return 1; return 0; },");
@@ -1549,14 +1555,26 @@ impl Codegen {
             }
         }
         if features.needs_comparison {
-            for s in &["cp_lt", "cp_gt", "cp_lte", "cp_gte", "cp_cmp_raw", "cp_cmp_val"] {
+            for s in &[
+                "cp_lt",
+                "cp_gt",
+                "cp_lte",
+                "cp_gte",
+                "cp_cmp_raw",
+                "cp_cmp_val",
+            ] {
                 if !has_top_decl(s) {
                     emit_alias(self, s, false);
                 }
             }
         }
         if features.needs_hash {
-            for s in &["cp_hash_raw", "cp_hash_val", "cp_default_raw", "cp_default_val"] {
+            for s in &[
+                "cp_hash_raw",
+                "cp_hash_val",
+                "cp_default_raw",
+                "cp_default_val",
+            ] {
                 if !has_top_decl(s) {
                     emit_alias(self, s, false);
                 }
@@ -1681,7 +1699,9 @@ impl Codegen {
         self.writeln("        is_pure.* = (pattern.len > 0);");
         self.writeln("        return pattern;");
         self.writeln("    }");
-        self.writeln("    fn translateToPosixEre(alloc: std.mem.Allocator, pattern: []const u8) ![]u8 {");
+        self.writeln(
+            "    fn translateToPosixEre(alloc: std.mem.Allocator, pattern: []const u8) ![]u8 {",
+        );
         self.writeln("        var out: std.ArrayList(u8) = .empty;");
         self.writeln("        errdefer out.deinit(alloc);");
         self.writeln("        var i: usize = 0;");
@@ -1696,7 +1716,9 @@ impl Codegen {
         self.writeln("                    switch (n) {");
         self.writeln("                        'd' => try out.appendSlice(alloc, \"0-9\"),");
         self.writeln("                        'w' => try out.appendSlice(alloc, \"a-zA-Z0-9_\"),");
-        self.writeln("                        's' => try out.appendSlice(alloc, \" \\t\\r\\n\\x0c\\x0b\"),");
+        self.writeln(
+            "                        's' => try out.appendSlice(alloc, \" \\t\\r\\n\\x0c\\x0b\"),",
+        );
         self.writeln("                        't' => try out.append(alloc, '\\t'),");
         self.writeln("                        'n' => try out.append(alloc, '\\n'),");
         self.writeln("                        'r' => try out.append(alloc, '\\r'),");
@@ -1706,10 +1728,16 @@ impl Codegen {
         self.writeln("                    switch (n) {");
         self.writeln("                        'd' => try out.appendSlice(alloc, \"[0-9]\"),");
         self.writeln("                        'D' => try out.appendSlice(alloc, \"[^0-9]\"),");
-        self.writeln("                        'w' => try out.appendSlice(alloc, \"[a-zA-Z0-9_]\"),");
-        self.writeln("                        'W' => try out.appendSlice(alloc, \"[^a-zA-Z0-9_]\"),");
+        self.writeln(
+            "                        'w' => try out.appendSlice(alloc, \"[a-zA-Z0-9_]\"),",
+        );
+        self.writeln(
+            "                        'W' => try out.appendSlice(alloc, \"[^a-zA-Z0-9_]\"),",
+        );
         self.writeln("                        's' => try out.appendSlice(alloc, \"[[:space:]]\"),");
-        self.writeln("                        'S' => try out.appendSlice(alloc, \"[^[:space:]]\"),");
+        self.writeln(
+            "                        'S' => try out.appendSlice(alloc, \"[^[:space:]]\"),",
+        );
         self.writeln("                        't' => try out.append(alloc, '\\t'),");
         self.writeln("                        'n' => try out.append(alloc, '\\n'),");
         self.writeln("                        'r' => try out.append(alloc, '\\r'),");

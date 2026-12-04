@@ -1,6 +1,5 @@
 use super::*;
 use crate::ast::*;
-use crate::diagnostic::{find_closest_match, Diagnostic, STANDARD_BUILTIN_IMPORTS};
 use crate::Span;
 use std::collections::HashMap;
 
@@ -53,7 +52,6 @@ impl Analyzer {
                     self.extract_zig_code_symbols(s);
                 }
             }
-            _ => {}
             _ => {}
         }
     }
@@ -318,10 +316,8 @@ impl Analyzer {
                                         | "File"
                                 )
                             {
-                                self.errors.push(SemaError::UndefinedSymbol(
-                                    tid.sym.clone(),
-                                    tid.span,
-                                ));
+                                self.errors
+                                    .push(SemaError::UndefinedSymbol(tid.sym.clone(), tid.span));
                             }
                         }
                     }
@@ -853,7 +849,6 @@ impl Analyzer {
                     ident.span,
                 )?;
             }
-            _ => {}
             _ => {}
         }
         Ok(())

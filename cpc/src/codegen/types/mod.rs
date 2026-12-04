@@ -3,10 +3,8 @@ mod infer_zig;
 mod map_type;
 
 use super::*;
-use crate::ast::*;
 use crate::Span;
-use std::collections::{HashMap, HashSet};
-use std::fmt::Write;
+use std::collections::HashMap;
 
 impl Codegen {
     pub fn unwrap_optional_type(ty: &Type) -> Type {

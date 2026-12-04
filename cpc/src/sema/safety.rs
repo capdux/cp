@@ -1,6 +1,5 @@
 use super::*;
 use crate::ast::*;
-use crate::diagnostic::{find_closest_match, Diagnostic, STANDARD_BUILTIN_IMPORTS};
 use crate::Span;
 use std::collections::HashMap;
 
@@ -668,7 +667,6 @@ impl Analyzer {
                 vars.extend(Self::extract_is_null_vars(&call.args[0]));
             }
             _ => {}
-            _ => {}
         }
         vars
     }
@@ -703,7 +701,6 @@ impl Analyzer {
             Expr::Builtin(call) if call.name == "@not" && call.args.len() == 1 => {
                 vars.extend(Self::extract_not_null_vars(&call.args[0]));
             }
-            _ => {}
             _ => {}
         }
         vars

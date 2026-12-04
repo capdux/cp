@@ -36,7 +36,7 @@ fn main() {
 "#;
     let zig = compile_snippet(src, false).expect("should compile");
     assert!(
-        zig.contains("orelse (@panic(\"boom\"))"),
+        zig.contains("orelse @panic(\"boom\")") || zig.contains("orelse (@panic(\"boom\"))"),
         "expected native orelse for @panic RHS, got:\n{}",
         zig
     );

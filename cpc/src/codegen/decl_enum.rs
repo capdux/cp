@@ -61,12 +61,7 @@ impl Codegen {
                 })
                 .collect::<Vec<_>>()
                 .join(", ");
-            writeln!(
-                self.output,
-                "pub fn {}({}) type {{",
-                t.ident.sym, gp_str
-            )
-            .unwrap();
+            writeln!(self.output, "pub fn {}({}) type {{", t.ident.sym, gp_str).unwrap();
             self.indent();
             for gp in &t.generic_params {
                 let name = match gp {
@@ -232,9 +227,10 @@ impl Codegen {
                 .and_then(|td| td.methods.iter().find(|tm| tm.ident.sym == m.ident.sym))
                 .map(|tm| tm.is_static)
                 .unwrap_or(false);
-            let has_explicit_receiver = m.params.iter().any(|p| {
-                p.ident.sym == "_" || p.ident.sym == "this" || p.ident.sym == "self"
-            });
+            let has_explicit_receiver = m
+                .params
+                .iter()
+                .any(|p| p.ident.sym == "_" || p.ident.sym == "this" || p.ident.sym == "self");
             let body_uses_receiver = Self::block_contains_ident(&m.body, "_")
                 || Self::block_contains_ident(&m.body, "this")
                 || Self::block_contains_ident(&m.body, "self");
@@ -288,7 +284,7 @@ impl Codegen {
             let has_get = e.methods.iter().any(|m| m.ident.sym == "get")
                 || e.extra_zig.iter().any(|z| z.contains("fn get("))
                 || has_variant("get");
-            let has_from_string = e.methods.iter().any(|m| m.ident.sym == "fromString")
+            let _has_from_string = e.methods.iter().any(|m| m.ident.sym == "fromString")
                 || e.extra_zig.iter().any(|z| z.contains("fn fromString("))
                 || has_variant("fromString");
             let has_has = e.methods.iter().any(|m| m.ident.sym == "has")

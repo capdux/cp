@@ -1,6 +1,4 @@
 use super::super::*;
-use crate::ast::*;
-use std::collections::HashMap;
 
 impl Codegen {
     pub(crate) fn map_type_name(&self, name: &str) -> String {

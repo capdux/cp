@@ -1,7 +1,7 @@
 use super::*;
 use crate::ast::*;
 use crate::diagnostic::Diagnostic;
-use crate::lexer::{Lexer, Token};
+use crate::lexer::Token;
 use crate::Span;
 
 impl<'a> Parser<'a> {
@@ -915,7 +915,7 @@ impl<'a> Parser<'a> {
             self.expect(Token::RParen)?;
             self.expect(Token::Pipe)?;
             let pat_start = self.peek_span().start;
-            let mut pipe_depth = 0;
+            let pipe_depth = 0;
             while let Some(tok) = self.peek() {
                 if tok == &Token::Pipe && pipe_depth == 0 {
                     break;
@@ -1046,6 +1046,7 @@ impl<'a> Parser<'a> {
         };
         let mut capture = None;
         let mut is_ptr_capture = false;
+        #[allow(unused_assignments)]
         let mut cond_range_for_pipe: Option<(usize, usize)> = None;
         let test = if self.peek() == Some(&Token::LParen) {
             self.bump()?;

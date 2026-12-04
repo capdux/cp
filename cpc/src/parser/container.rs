@@ -1,7 +1,6 @@
 use super::*;
 use crate::ast::*;
-use crate::diagnostic::Diagnostic;
-use crate::lexer::{Lexer, Token};
+use crate::lexer::Token;
 use crate::Span;
 
 struct ClassMemberAccum {
@@ -748,7 +747,7 @@ impl<'a> Parser<'a> {
                 extra_zig.push(code);
                 continue;
             }
-            let mut meta_list = self.parse_meta_list()?;
+            let meta_list = self.parse_meta_list()?;
             let mut method_is_pub = true;
             while self.peek() == Some(&Token::Export)
                 || self.peek() == Some(&Token::Pub)

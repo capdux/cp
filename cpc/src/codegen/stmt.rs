@@ -1,8 +1,5 @@
 use super::*;
-use crate::ast::*;
-use crate::Span;
 use std::collections::{HashMap, HashSet};
-use std::fmt::Write;
 
 impl Codegen {
     pub fn block_returns_value(body: &[Stmt]) -> bool {
@@ -542,7 +539,12 @@ impl Codegen {
                                 } else {
                                     String::new()
                                 };
-                                format!("{} {}{}", keyword, Self::escape_zig_ident(&ident.sym), ty_annot)
+                                format!(
+                                    "{} {}{}",
+                                    keyword,
+                                    Self::escape_zig_ident(&ident.sym),
+                                    ty_annot
+                                )
                             };
                             let init_val = if matches!(var.ty, Some(Type::CStr))
                                 && var.kind != crate::ast::VarDeclKind::Const
@@ -571,7 +573,10 @@ impl Codegen {
                             if !self.is_state_machine && !is_var_borrow && needs_any_drop {
                                 self.drop_flag_vars.insert(ident.sym.clone());
                                 if !emit_zig_const {
-                                    self.write_to_case(&format!("_ = &{};", Self::escape_zig_ident(&ident.sym)));
+                                    self.write_to_case(&format!(
+                                        "_ = &{};",
+                                        Self::escape_zig_ident(&ident.sym)
+                                    ));
                                 }
                                 self.write_to_case(&format!(
                                     "var __{}_moved = false; _ = &__{}_moved;",
@@ -601,11 +606,17 @@ impl Codegen {
                                 }
                             } else if !self.is_state_machine {
                                 if !emit_zig_const {
-                                    self.write_to_case(&format!("_ = &{};", Self::escape_zig_ident(&ident.sym)));
+                                    self.write_to_case(&format!(
+                                        "_ = &{};",
+                                        Self::escape_zig_ident(&ident.sym)
+                                    ));
                                 } else if !is_type_ns && !var.is_comptime {
                                     let is_used = self.last_use_map.contains_key(&ident.sym);
                                     if !is_used {
-                                        self.write_to_case(&format!("_ = &{};", Self::escape_zig_ident(&ident.sym)));
+                                        self.write_to_case(&format!(
+                                            "_ = &{};",
+                                            Self::escape_zig_ident(&ident.sym)
+                                        ));
                                     }
                                 }
                             }
@@ -721,7 +732,10 @@ impl Codegen {
                                             ));
                                         }
                                         if !self.is_state_machine {
-                                            self.write_to_case(&format!("_ = &{};", Self::escape_zig_ident(&ident.sym)));
+                                            self.write_to_case(&format!(
+                                                "_ = &{};",
+                                                Self::escape_zig_ident(&ident.sym)
+                                            ));
                                         }
                                     }
                                     Pattern::Rest(inner) => {
@@ -773,7 +787,10 @@ impl Codegen {
                                             }
                                             let suffix_len = elements.len() - 1 - idx;
                                             let lhs = if self.is_state_machine {
-                                                format!("ctx.{}", Self::escape_zig_ident(&ident.sym))
+                                                format!(
+                                                    "ctx.{}",
+                                                    Self::escape_zig_ident(&ident.sym)
+                                                )
                                             } else {
                                                 format!("{} {}", keyword, ident.sym)
                                             };
@@ -782,7 +799,10 @@ impl Codegen {
                                                 lhs, tmp_id, idx, suffix_len
                                             ));
                                             if !self.is_state_machine {
-                                                self.write_to_case(&format!("_ = &{};", Self::escape_zig_ident(&ident.sym)));
+                                                self.write_to_case(&format!(
+                                                    "_ = &{};",
+                                                    Self::escape_zig_ident(&ident.sym)
+                                                ));
                                             }
                                         }
                                     }

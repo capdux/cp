@@ -1,8 +1,4 @@
 use super::super::*;
-use crate::ast::*;
-use crate::Span;
-use std::collections::{HashMap, HashSet};
-use std::fmt::Write;
 
 impl Codegen {
     pub(crate) fn generate_expr_call(&mut self, expr: &Expr) -> String {

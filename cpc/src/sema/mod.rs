@@ -888,10 +888,8 @@ impl Analyzer {
                                 if let Some(v) = bool_consts.get(&feat_const) {
                                     return *v;
                                 }
-                                let env_key = format!(
-                                    "CP_FEATURE_{}",
-                                    feat.replace('-', "_").to_uppercase()
-                                );
+                                let env_key =
+                                    format!("CP_FEATURE_{}", feat.replace('-', "_").to_uppercase());
                                 if let Ok(val) = std::env::var(&env_key) {
                                     return val == "1" || val.eq_ignore_ascii_case("true");
                                 }
@@ -945,7 +943,10 @@ impl Analyzer {
         true
     }
 
-    fn collect_bool_consts_from_items(items: &[ModuleItem], bool_consts: &mut HashMap<String, bool>) {
+    fn collect_bool_consts_from_items(
+        items: &[ModuleItem],
+        bool_consts: &mut HashMap<String, bool>,
+    ) {
         for item in items {
             if let ModuleItem::Stmt(Stmt::Var(v)) = item {
                 if v.kind == VarDeclKind::Const {
@@ -966,7 +967,10 @@ impl Analyzer {
         }
     }
 
-    fn filter_cfg_items(items: Vec<ModuleItem>, bool_consts: &HashMap<String, bool>) -> Vec<ModuleItem> {
+    fn filter_cfg_items(
+        items: Vec<ModuleItem>,
+        bool_consts: &HashMap<String, bool>,
+    ) -> Vec<ModuleItem> {
         let mut out = Vec::with_capacity(items.len());
         for item in items {
             match item {

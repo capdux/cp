@@ -1,8 +1,6 @@
 use super::*;
 use crate::ast::*;
-use crate::diagnostic::{find_closest_match, Diagnostic, STANDARD_BUILTIN_IMPORTS};
 use crate::Span;
-use std::collections::HashMap;
 
 impl Analyzer {
     pub(super) fn is_int_type(t: &Type) -> bool {
@@ -497,7 +495,6 @@ impl Analyzer {
                         }
                     }
                     _ => {}
-                    _ => {}
                 },
                 Expr::NullCoalesce { right, .. } => {
                     if self.can_coerce(target, src, Some(right)) {
@@ -671,7 +668,6 @@ impl Analyzer {
                 }
                 return self.can_coerce(t_ok, src, init_expr);
             }
-            _ => {}
             _ => {}
         }
 
@@ -1456,7 +1452,7 @@ impl Analyzer {
                             Type::Object(vec![]),
                             base_ty,
                             pat_span,
-                        ))
+                        ));
                     }
                 };
                 let non_rest_keys: std::collections::HashSet<String> = props
