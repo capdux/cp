@@ -1,234 +1,495 @@
 // Source: crates.io/half (https://github.com/VoidStarKat/half-rs)
-// @cap/half-f16 — Zero-heap IEEE 754 binary16 (f16) & Google Brain Float 16 (bf16) in pure CP
-// MIT License — Clean-room implementation inspired by Rust `half`
+// Port of `half/src/lib.rs` — Half-precision floating point types (`F16` / IEEE 754-2008 binary16
+// and `Bf16` / `bf16` Google Brain Float 16) with full IEEE 754 conversions, arithmetic,
+// slice/vec extensions, `num-traits` math, and `rand_distr` sampling.
 
-/// Reinterpret an `f32` value as its raw IEEE 754 `u32` bit pattern.
+// Re-export core types, classification enums, and bit-level helpers (`leading_zeros.cp`)
+export {
+    FpCategory,
+    Ordering,
+    ParseFloatErrorKind,
+    ParseFloatError,
+    f32_to_bits,
+    bits_to_f32,
+    f64_to_bits,
+    bits_to_f64,
+    cmp_u16,
+    cmp_i16,
+    leading_zeros_u16,
+    leading_zeros_u16_fallback,
+    leading_zeros_u32,
+    leading_zeros_u64,
+    trailing_zeros_u16,
+    swap_bytes_u16,
+    u16_to_le_bytes,
+    u16_to_be_bytes,
+    u16_to_ne_bytes,
+    u16_from_le_bytes,
+    u16_from_be_bytes,
+    u16_from_ne_bytes,
+} from "./leading_zeros.cp";
+
+// Re-export IEEE 754-2008 binary16 conversion & arithmetic kernels (`binary16_convert.cp`)
+export {
+    Binary16Backend,
+    active_binary16_backend,
+    f32_to_f16_fallback,
+    f64_to_f16_fallback,
+    f16_to_f32_fallback,
+    f16_to_f64_fallback,
+    f16x4_to_f32x4_fallback,
+    f32x4_to_f16x4_fallback,
+    f16x4_to_f64x4_fallback,
+    f64x4_to_f16x4_fallback,
+    f16x8_to_f32x8_fallback,
+    f32x8_to_f16x8_fallback,
+    f16x8_to_f64x8_fallback,
+    f64x8_to_f16x8_fallback,
+    f32_to_f16,
+    f64_to_f16,
+    f16_to_f32,
+    f16_to_f64,
+    f32x4_to_f16x4,
+    f16x4_to_f32x4,
+    f64x4_to_f16x4,
+    f16x4_to_f64x4,
+    f32x8_to_f16x8,
+    f16x8_to_f32x8,
+    f64x8_to_f16x8,
+    f16x8_to_f64x8,
+    f32_to_f16_slice,
+    f16_to_f32_slice,
+    f64_to_f16_slice,
+    f16_to_f64_slice,
+    add_f16_fallback,
+    subtract_f16_fallback,
+    multiply_f16_fallback,
+    divide_f16_fallback,
+    remainder_f16_fallback,
+    sum_f16_fallback,
+    product_f16_fallback,
+    add_f16,
+    subtract_f16,
+    multiply_f16,
+    divide_f16,
+    remainder_f16,
+    sum_f16,
+    product_f16,
+} from "./binary16_convert.cp";
+
+// Re-export IEEE 754 binary16 `F16` type & formatting/parsing helpers (`binary16.cp`)
+export {
+    F16,
+    parse_f32_str,
+    parse_f32_radix,
+    ascii_lower,
+    digit_value,
+    fmt_u16_hex,
+    fmt_u16_binary,
+    fmt_u16_octal,
+} from "./binary16.cp";
+
+// Re-export Google Brain Float 16 conversion & arithmetic kernels (`bfloat_convert.cp`)
+export {
+    f32_to_bf16,
+    f64_to_bf16,
+    bf16_to_f32,
+    bf16_to_f64,
+    bf16x4_to_f32x4,
+    f32x4_to_bf16x4,
+    bf16x4_to_f64x4,
+    f64x4_to_bf16x4,
+    bf16x8_to_f32x8,
+    f32x8_to_bf16x8,
+    bf16x8_to_f64x8,
+    f64x8_to_bf16x8,
+    f32_to_bf16_slice,
+    bf16_to_f32_slice,
+    f64_to_bf16_slice,
+    bf16_to_f64_slice,
+    add_bf16,
+    subtract_bf16,
+    multiply_bf16,
+    divide_bf16,
+    remainder_bf16,
+    sum_bf16,
+    product_bf16,
+} from "./bfloat_convert.cp";
+
+// Re-export Google Brain Float 16 `Bf16` / `bf16` type (`bfloat.cp`)
+export {
+    Bf16,
+    bf16,
+} from "./bfloat.cp";
+
+// Re-export core traits & numeric helpers (`traits.cp`)
+export {
+    DecodedFloat,
+    SinCosF16,
+    SinCosBf16,
+    SealedHalf,
+    HalfFloat,
+    ToPrimitive,
+    ToBytes,
+    Zero,
+    Signed,
+    ZeroablePod,
+    f32_integer_decode,
+    f32_to_i64_opt,
+    f32_to_u64_opt,
+    f32_to_i8_opt,
+    f32_to_u8_opt,
+    f32_to_i16_opt,
+    f32_to_u16_opt,
+    f32_to_i32_opt,
+    f32_to_u32_opt,
+    f32_powi,
+} from "./traits.cp";
+
+// Re-export `num-traits` implementations for `F16` (`num_traits_f16.cp`)
+export {
+    f16_from_i64,
+    f16_from_u64,
+    f16_from_i8,
+    f16_from_u8,
+    f16_from_i16,
+    f16_from_u16,
+    f16_from_i32,
+    f16_from_u32,
+    f16_from_f32_opt,
+    f16_from_f64_opt,
+    f16_num_from_str_radix,
+    f16_one,
+    f16_zero,
+    f16_is_zero,
+    f16_min_value,
+    f16_max_value,
+    f16_from_be_bytes,
+    f16_from_le_bytes,
+    f16_from_ne_bytes,
+    f16_infinity,
+    f16_neg_infinity,
+    f16_nan,
+    f16_neg_zero,
+    f16_min_positive_value,
+    f16_epsilon,
+    f16_floor,
+    f16_ceil,
+    f16_round,
+    f16_trunc,
+    f16_fract,
+    f16_abs,
+    f16_signum,
+    f16_float_max,
+    f16_float_min,
+    f16_mul_add,
+    f16_recip,
+    f16_powi,
+    f16_powf,
+    f16_sqrt,
+    f16_exp,
+    f16_exp2,
+    f16_ln,
+    f16_log,
+    f16_log2,
+    f16_log10,
+    f16_to_degrees,
+    f16_to_radians,
+    f16_abs_sub,
+    f16_cbrt,
+    f16_hypot,
+    f16_sin,
+    f16_cos,
+    f16_tan,
+    f16_asin,
+    f16_acos,
+    f16_atan,
+    f16_atan2,
+    f16_sin_cos,
+    f16_exp_m1,
+    f16_ln_1p,
+    f16_sinh,
+    f16_cosh,
+    f16_tanh,
+    f16_asinh,
+    f16_acosh,
+    f16_atanh,
+    f16_integer_decode,
+    f16_const_e,
+    f16_const_frac_1_pi,
+    f16_const_frac_1_sqrt_2,
+    f16_const_frac_2_pi,
+    f16_const_frac_2_sqrt_pi,
+    f16_const_frac_pi_2,
+    f16_const_frac_pi_3,
+    f16_const_frac_pi_4,
+    f16_const_frac_pi_6,
+    f16_const_frac_pi_8,
+    f16_const_ln_10,
+    f16_const_ln_2,
+    f16_const_log10_e,
+    f16_const_log2_e,
+    f16_const_pi,
+    f16_const_sqrt_2,
+    f16_const_log10_2,
+    f16_const_log2_10,
+    f16_as_f16,
+    f16_as_i64,
+    f16_as_u64,
+    f16_as_i8,
+    f16_as_u8,
+    f16_as_i16,
+    f16_as_u16,
+    f16_as_i32,
+    f16_as_u32,
+    f16_as_isize,
+    f16_as_usize,
+    f16_as_f32,
+    f16_as_f64,
+    f16_as_bf16,
+    f16_from_as_i64,
+    f16_from_as_u64,
+    f16_from_as_i8,
+    f16_from_as_u8,
+    f16_from_as_i16,
+    f16_from_as_u16,
+    f16_from_as_i32,
+    f16_from_as_u32,
+    f16_from_as_isize,
+    f16_from_as_usize,
+    f16_from_as_f32,
+    f16_from_as_f64,
+} from "./num_traits_f16.cp";
+
+// Re-export `num-traits` implementations for `Bf16` (`num_traits_bf16.cp`)
+export {
+    bf16_from_i64,
+    bf16_from_u64,
+    bf16_from_i8,
+    bf16_from_u8,
+    bf16_from_i16,
+    bf16_from_u16,
+    bf16_from_i32,
+    bf16_from_u32,
+    bf16_from_f32_opt,
+    bf16_from_f64_opt,
+    bf16_num_from_str_radix,
+    bf16_one,
+    bf16_zero,
+    bf16_is_zero,
+    bf16_min_value,
+    bf16_max_value,
+    bf16_from_be_bytes,
+    bf16_from_le_bytes,
+    bf16_from_ne_bytes,
+    bf16_infinity,
+    bf16_neg_infinity,
+    bf16_nan,
+    bf16_neg_zero,
+    bf16_min_positive_value,
+    bf16_epsilon,
+    bf16_floor,
+    bf16_ceil,
+    bf16_round,
+    bf16_trunc,
+    bf16_fract,
+    bf16_abs,
+    bf16_signum,
+    bf16_float_max,
+    bf16_float_min,
+    bf16_mul_add,
+    bf16_recip,
+    bf16_powi,
+    bf16_powf,
+    bf16_sqrt,
+    bf16_exp,
+    bf16_exp2,
+    bf16_ln,
+    bf16_log,
+    bf16_log2,
+    bf16_log10,
+    bf16_to_degrees,
+    bf16_to_radians,
+    bf16_abs_sub,
+    bf16_cbrt,
+    bf16_hypot,
+    bf16_sin,
+    bf16_cos,
+    bf16_tan,
+    bf16_asin,
+    bf16_acos,
+    bf16_atan,
+    bf16_atan2,
+    bf16_sin_cos,
+    bf16_exp_m1,
+    bf16_ln_1p,
+    bf16_sinh,
+    bf16_cosh,
+    bf16_tanh,
+    bf16_asinh,
+    bf16_acosh,
+    bf16_atanh,
+    bf16_integer_decode,
+    bf16_const_e,
+    bf16_const_frac_1_pi,
+    bf16_const_frac_1_sqrt_2,
+    bf16_const_frac_2_pi,
+    bf16_const_frac_2_sqrt_pi,
+    bf16_const_frac_pi_2,
+    bf16_const_frac_pi_3,
+    bf16_const_frac_pi_4,
+    bf16_const_frac_pi_6,
+    bf16_const_frac_pi_8,
+    bf16_const_ln_10,
+    bf16_const_ln_2,
+    bf16_const_log10_e,
+    bf16_const_log2_e,
+    bf16_const_pi,
+    bf16_const_sqrt_2,
+    bf16_const_log10_2,
+    bf16_const_log2_10,
+    bf16_as_bf16,
+    bf16_as_i64,
+    bf16_as_u64,
+    bf16_as_i8,
+    bf16_as_u8,
+    bf16_as_i16,
+    bf16_as_u16,
+    bf16_as_i32,
+    bf16_as_u32,
+    bf16_as_isize,
+    bf16_as_usize,
+    bf16_as_f32,
+    bf16_as_f64,
+    bf16_as_f16,
+    bf16_from_as_i64,
+    bf16_from_as_u64,
+    bf16_from_as_i8,
+    bf16_from_as_u8,
+    bf16_from_as_i16,
+    bf16_from_as_u16,
+    bf16_from_as_i32,
+    bf16_from_as_u32,
+    bf16_from_as_isize,
+    bf16_from_as_usize,
+    bf16_from_as_f32,
+    bf16_from_as_f64,
+} from "./num_traits_bf16.cp";
+
+// Re-export slice & vec extension traits and helpers (`slice.cp`)
+export {
+    SealedHalfFloatSlice,
+    SealedHalfBitsSlice,
+    HalfFloatSliceExt,
+    HalfBitsSliceExt,
+    F16Slice,
+    Bf16Slice,
+    U16BitsSlice,
+    SealedHalfFloatVec,
+    SealedHalfBitsVec,
+    HalfFloatVecExt,
+    HalfBitsVecExt,
+    F16Vec,
+    Bf16Vec,
+    U16BitsVec,
+    convert_f32_slice_to_f16,
+    convert_f16_slice_to_f32,
+    convert_f64_slice_to_f16,
+    convert_f16_slice_to_f64,
+    convert_f32_slice_to_bf16,
+    convert_bf16_slice_to_f32,
+    convert_f64_slice_to_bf16,
+    convert_bf16_slice_to_f64,
+    convert_f32_slice_to_f16_bits,
+    convert_f16_bits_slice_to_f32,
+    convert_f64_slice_to_f16_bits,
+    convert_f16_bits_slice_to_f64,
+    convert_f32_slice_to_bf16_bits,
+    convert_bf16_bits_slice_to_f32,
+    convert_f64_slice_to_bf16_bits,
+    convert_bf16_bits_slice_to_f64,
+} from "./slice.cp";
+
+// Re-export random distribution samplers (`rand_distr.cp`)
+export {
+    UniformError,
+    HalfRng,
+    HalfWeight,
+    UniformFloatF32,
+    Float16Sampler,
+    BFloat16Sampler,
+    sample_f16_standard_uniform,
+    sample_f16_standard_normal,
+    sample_f16_exp1,
+    sample_f16_open01,
+    sample_f16_open_closed01,
+    sample_bf16_standard_uniform,
+    sample_bf16_standard_normal,
+    sample_bf16_exp1,
+    sample_bf16_open01,
+    sample_bf16_open_closed01,
+    f16_weight_checked_add_assign,
+    bf16_weight_checked_add_assign,
+} from "./rand_distr.cp";
+
+// Re-export formatting, serde, rkyv, arbitrary, and bytemuck codecs (`serde_codec.cp`)
+export {
+    fmt_f32_decimal,
+    fmt_f32_exp,
+    f16_fmt_display,
+    f16_fmt_debug,
+    f16_fmt_lower_exp,
+    f16_fmt_upper_exp,
+    bf16_fmt_display,
+    bf16_fmt_debug,
+    bf16_fmt_lower_exp,
+    bf16_fmt_upper_exp,
+    SerdeWireKind,
+    SerdeHalfValue,
+    ArchivedF16,
+    ArchivedBf16,
+    ArbitraryCursor,
+    f16_slice_to_le_bytes,
+    le_bytes_to_f16_slice,
+    bf16_slice_to_le_bytes,
+    le_bytes_to_bf16_slice,
+} from "./serde_codec.cp";
+
+// Re-export IEEE 754-2008 & bfloat16 conformance verification suite (`conformance.cp`)
+export {
+    ConformanceReport,
+    verify_leading_zeros,
+    verify_f16_constants_and_classification,
+    verify_f16_conversions,
+    verify_f16_ordering_and_math,
+    verify_bf16_suite,
+    verify_extensions_and_codecs,
+    run_all_conformance_checks,
+} from "./conformance.cp";
+
+import { f32_to_bits, bits_to_f32 } from "./leading_zeros.cp";
+import { convert_f32_slice_to_f16_bits, convert_f16_bits_slice_to_f32 } from "./slice.cp";
+
+// ============================================================================
+// Thin Legacy CamelCase Wrappers (delegating to 1:1 Rust-parity kernel)
+// ============================================================================
+
+/// Legacy alias for `f32_to_bits`.
 pub fn f32ToBits(x: f32): u32 {
-    const b: u32 = @bitCast(x);
-    return b;
+    return f32_to_bits(x);
 }
 
-/// Reinterpret a raw IEEE 754 `u32` bit pattern as `f32`.
+/// Legacy alias for `bits_to_f32`.
 pub fn bitsToF32(b: u32): f32 {
-    const x: f32 = @bitCast(b);
-    return x;
+    return bits_to_f32(b);
 }
 
-/// IEEE 754 binary16 half-precision float (1-bit sign, 5-bit exp bias 15, 10-bit mantissa).
-@[Copy, Clone, PartialEq, Debug, Hash]
-pub struct F16 {
-    pub bits: u16,
-
-    /// Construct from raw `u16` IEEE 754 binary16 bit representation.
-    pub static fn fromBits(b: u16): F16 {
-        return F16 { bits: b };
-    }
-
-    /// Decode from two little-endian bytes `(b0, b1)`.
-    pub static fn fromLeBytes(b0: u8, b1: u8): F16 {
-        return F16 { bits: (b0 as u16) | ((b1 as u16) << 8) };
-    }
-
-    /// Convert `f32` to IEEE 754 `F16` using round-to-nearest-even (RTNE).
-    /// Handles subnormals, overflow to ±Inf, NaN payload preservation, and ±0 sign preservation.
-    pub static fn fromF32(x: f32): F16 {
-        const bits: u32 = f32ToBits(x);
-        const sign: u16 = ((bits >> 16) & 0x8000) as u16;
-        const exp: u32 = (bits >> 23) & 0xFF;
-        const mant: u32 = bits & 0x7FFFFF;
-
-        // Inf or NaN
-        if (exp == 0xFF) {
-            if (mant == 0) {
-                return F16 { bits: sign | 0x7C00 };
-            }
-            const payload: u16 = (mant >> 13) as u16;
-            return F16 { bits: sign | 0x7E00 | payload };
-        }
-
-        // f32 zero or f32 subnormal -> signed f16 zero
-        if (exp == 0) {
-            return F16 { bits: sign };
-        }
-
-        const h_exp: i32 = (exp as i32) - 112; // (exp - 127) + 15
-
-        // Overflow to ±Inf
-        if (h_exp >= 31) {
-            return F16 { bits: sign | 0x7C00 };
-        }
-
-        // f16 subnormal or underflow
-        if (h_exp <= 0) {
-            if (h_exp < -10) {
-                return F16 { bits: sign };
-            }
-            const full_mant: u32 = mant | 0x800000;
-            const shift: u5 = (14 - h_exp) as u5;
-            const half_shift: u5 = shift - 1;
-            const half_bit: u32 = (1 as u32) << half_shift;
-            const rem_mask: u32 = ((1 as u32) << shift) - 1;
-            let rounded: u32 = full_mant >> shift;
-            const rem: u32 = full_mant & rem_mask;
-            if (rem > half_bit || (rem == half_bit && (rounded & 1) != 0)) {
-                rounded += 1;
-            }
-            return F16 { bits: sign | (rounded as u16) };
-        }
-
-        // Normal f16 with round-to-nearest-even
-        const rem: u32 = mant & 0x1FFF;
-        let h_mant: u32 = mant >> 13;
-        if (rem > 0x1000 || (rem == 0x1000 && (h_mant & 1) != 0)) {
-            h_mant += 1;
-        }
-        let final_exp: u32 = h_exp as u32;
-        if (h_mant == 0x0400) {
-            h_mant = 0;
-            final_exp += 1;
-        }
-        if (final_exp >= 31) {
-            return F16 { bits: sign | 0x7C00 };
-        }
-        return F16 {
-            bits: sign | ((final_exp << 10) as u16) | (h_mant as u16),
-        };
-    }
-
-    /// Convert `F16` losslessly to IEEE 754 `f32`.
-    pub fn toF32(): f32 {
-        const sign: u32 = ((_.bits & 0x8000) as u32) << 16;
-        const exp: u32 = ((_.bits >> 10) & 0x1F) as u32;
-        const mant: u32 = (_.bits & 0x03FF) as u32;
-
-        if (exp == 0) {
-            if (mant == 0) {
-                return bitsToF32(sign);
-            }
-            // Subnormal f16 -> normalized f32
-            let m: u32 = mant;
-            let e: u32 = 113; // 127 - 14
-            while ((m & 0x0400) == 0) {
-                m = m << 1;
-                e -= 1;
-            }
-            m = m & 0x03FF;
-            return bitsToF32(sign | (e << 23) | (m << 13));
-        }
-
-        if (exp == 31) {
-            if (mant == 0) {
-                return bitsToF32(sign | 0x7F800000);
-            }
-            return bitsToF32(sign | 0x7FC00000 | (mant << 13));
-        }
-
-        const f_exp: u32 = exp + 112; // exp - 15 + 127
-        return bitsToF32(sign | (f_exp << 23) | (mant << 13));
-    }
-
-    /// Return true if NaN (exp == 31 and mantissa != 0).
-    pub fn isNan(): bool {
-        return (_.bits & 0x7FFF) > 0x7C00;
-    }
-
-    /// Return true if +Inf or -Inf.
-    pub fn isInfinite(): bool {
-        return (_.bits & 0x7FFF) == 0x7C00;
-    }
-
-    /// Return true if +0.0 or -0.0.
-    pub fn isZero(): bool {
-        return (_.bits & 0x7FFF) == 0;
-    }
-
-    /// Negate by flipping the sign bit.
-    pub fn neg(): F16 {
-        return F16 { bits: _.bits ^ 0x8000 };
-    }
-
-    /// Absolute value by clearing the sign bit.
-    pub fn abs(): F16 {
-        return F16 { bits: _.bits & 0x7FFF };
-    }
-
-    /// Encode as two little-endian bytes `[low, high]`.
-    pub fn toLeBytes(): [2]u8 {
-        let out: [2]u8 = undefined;
-        out[0] = (_.bits & 0xFF) as u8;
-        out[1] = ((_.bits >> 8) & 0xFF) as u8;
-        return out;
-    }
-}
-
-/// Google Brain Float 16 (1-bit sign, 8-bit exp bias 127, 7-bit mantissa).
-@[Copy, Clone, PartialEq, Debug, Hash]
-pub struct Bf16 {
-    pub bits: u16,
-
-    /// Construct from raw `u16` bfloat16 bit representation.
-    pub static fn fromBits(b: u16): Bf16 {
-        return Bf16 { bits: b };
-    }
-
-    /// Convert `f32` to `Bf16` using round-to-nearest-even on the dropped low 16 bits.
-    pub static fn fromF32(x: f32): Bf16 {
-        const bits: u32 = f32ToBits(x);
-        if ((bits & 0x7FFFFFFF) > 0x7F800000) {
-            // Preserve NaN as quiet NaN
-            return Bf16 { bits: ((bits >> 16) as u16) | 0x0040 };
-        }
-        const lsb: u32 = (bits >> 16) & 1;
-        const rounding_bias: u32 = lsb + 0x7FFF;
-        const rounded: u32 = bits +% rounding_bias;
-        return Bf16 { bits: (rounded >> 16) as u16 };
-    }
-
-    /// Convert `Bf16` losslessly to `f32` by zero-extending the low 16 bits.
-    pub fn toF32(): f32 {
-        return bitsToF32((_.bits as u32) << 16);
-    }
-
-    /// Return true if NaN.
-    pub fn isNan(): bool {
-        return (_.bits & 0x7FFF) > 0x7F80;
-    }
-
-    /// Return true if +Inf or -Inf.
-    pub fn isInfinite(): bool {
-        return (_.bits & 0x7FFF) == 0x7F80;
-    }
-
-    /// Negate by flipping the sign bit.
-    pub fn neg(): Bf16 {
-        return Bf16 { bits: _.bits ^ 0x8000 };
-    }
-
-    /// Absolute value by clearing the sign bit.
-    pub fn abs(): Bf16 {
-        return Bf16 { bits: _.bits & 0x7FFF };
-    }
-}
-
-/// Batch convert `f32` slice into raw `u16` IEEE 754 f16 bits. Returns number of elements converted.
+/// Legacy alias for `convert_f32_slice_to_f16_bits`.
 pub fn f32SliceToF16(src: []const f32, dst: []u16): usize {
-    const n: usize = if (src.len < dst.len) src.len else dst.len;
-    let i: usize = 0;
-    while (i < n) {
-        dst[i] = F16.fromF32(src[i]).bits;
-        i += 1;
-    }
-    return n;
+    return convert_f32_slice_to_f16_bits(src, dst);
 }
 
-/// Batch convert raw `u16` IEEE 754 f16 bits into `f32` slice. Returns number of elements converted.
+/// Legacy alias for `convert_f16_bits_slice_to_f32`.
 pub fn f16SliceToF32(src: []const u16, dst: []f32): usize {
-    const n: usize = if (src.len < dst.len) src.len else dst.len;
-    let i: usize = 0;
-    while (i < n) {
-        const h: F16 = F16.fromBits(src[i]);
-        dst[i] = h.toF32();
-        i += 1;
-    }
-    return n;
+    return convert_f16_bits_slice_to_f32(src, dst);
 }

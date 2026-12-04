@@ -1888,3 +1888,11 @@
   4. **`@[Copy]` 结构体 `let` 值拷贝识别**：对无显式借用标注的 `let next = _;` 若目标类型为 `@[Copy]` 值结构体或枚举，按物理栈拷贝处理，不再误报 `E0201` 只读借用冲突。
 - [packages/tinystr/src/int_ops.cp](file:///data/dev/cp/packages/tinystr/src/int_ops.cp)：修正 `u32ToNeBytes`/`u64ToNeBytes` 返回定长数组 `[4]u8`/`[8]u8`。
 - [GEMINI.md](file:///data/dev/cp/GEMINI.md)：追加第 36 轮 3 小时效率与 Token 审计 `### 6.37`；已同步镜像 `cpc_dev/src/` 并发布 `cpc (release)`；此前 10 套受阻模块化测试（`testCapSmallvec`/`testCapCssparser`/`testCapSemverCrate`/`testCapSemverRange`/`testCapShlex`/`testCapTinystr`/`testCapLitemap`/`testCapMatchit`/`testCapHttpDate`/`testCapAnstyleParse`）全部 **10/10 全绿**！
+
+## [2026-12-04] - Rust 1:1 深度补齐 Batch 8（`lz4_flex`/`miniz_oxide`/`unicode-segmentation`/`half`）
+- 按新架构规范（官方 Rust API 唯一内核、薄壳兼容零重复引擎、跨库 `import` 复用、`cpc (release)` 新特性验证）完成 4 个大型核心中型 crate（45 个模块化 `.cp` 文件、纯代码对齐 85.2%~109.0%）：
+  - [packages/lz4_flex/src/index.cp](file:///data/dev/cp/packages/lz4_flex/src/index.cp)（14 子模块）：255 → 3,587 纯代码（109.0%）、862 行 `///`、复用 `cap:xxhash` 与 `cap:bin`、完整 Block + Frame 编解码与 6 trait / 27 `@cfg`。
+  - [packages/miniz_oxide/src/index.cp](file:///data/dev/cp/packages/miniz_oxide/src/index.cp)（11 子模块）：258 → 4,899 纯代码（98.8%）、643 行 `///`、迁移 2/2 宏（`big_array!`/`generate_state!`）、4 trait 与 41 `@cfg`。
+  - [packages/unicode-segmentation/src/index.cp](file:///data/dev/cp/packages/unicode-segmentation/src/index.cp)（7 子模块）：524 → 4,932 纯代码（93.7%）、352 行 `///`、Unicode 18.0.0 UAX #29 完整字素/词/句状态机与 `UnicodeSegmentation` trait。
+  - [packages/half/src/index.cp](file:///data/dev/cp/packages/half/src/index.cp)（13 子模块）：168 → 5,013 纯代码（85.2%）、956 行 `///`、迁移 8/8 宏、16 trait / 28 impl 与 43 `@cfg`，完整 IEEE 754-2008 `f16`/`bf16` 内核。
+- 全部 45 个 `.cp` 文件通过 `cpc --lib` + `zig ast-check`，顺序 `cap test -m`（`testCapLz4Block`/`testPackLz4RustRefSuite`/`testCapUnicodeSeg`/`testCapUnicodeSegmentation`/`testCapHalf`/`testCapHalfF16`）**6/6 全绿**。

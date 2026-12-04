@@ -838,3 +838,6 @@
 
 ## 2026-12-04: `cpc` 编译器四大痛点专项优化（10/10 受阻模块化测试瞬间转绿）
 - 根据 Batch 1–7 暴露出的真实编译器短板，在 `cpc/src/{modular.rs, codegen/mod.rs, codegen/types/infer_zig.rs, codegen/stmt.rs}` 完成 4 项根治性修复：① 模块化导出类型自动私有别名与完整类型元数据加载；② `impl Trait for Type` 自动 `pub`；③ 非标识符接收者（字段/链式调用）方法返回类型推导；④ `@[Copy]` 值结构体 `let x = _;` 值拷贝免误报只读借用。实机验收 10/10 历史受阻模块化测试与 5 套核心回归全绿，已发布 `cpc (release)` 并同步 `cpc_dev/src/`。
+
+## 2026-12-04: Rust 1:1 深度补齐 Batch 8（4 个大中型核心 crate，45 子模块，6/6 全绿）
+- 启用新规（单一 1:1 Rust 内核 + 薄壳兼容 + `import` 复用标准库）4 路并行完成 `lz4_flex`/`miniz_oxide`/`unicode-segmentation`/`half`（纯代码精准落在 85.2%~109.0% 黄金区间）；顺序 `cap test -m` 捕获并秒修 `grapheme.cp` `~0` 字面量、`slice.cp` `*_` 接收者与 `leading_zeros.cp` `@cfg(FEATURE_NON_SPIRV)`，6/6 全绿。

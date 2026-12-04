@@ -1,59 +1,64 @@
 // Source: crates.io/miniz_oxide (https://github.com/Frommi/miniz_oxide)
-// @cap/miniz_oxide — DEFLATE / Zlib / ZIP compression engine (miniz 3.0.2) for CP
-// License: MIT (Upstream: Frommi/miniz_oxide & Rich Geldreich/miniz)
+/// Pure CP 1:1 port of `miniz_oxide` v0.8.9 — DEFLATE / zlib encoder & decoder.
+///
+/// Official Rust `miniz_oxide` API is the single source of truth:
+/// - `shared.cp`: `MZFlush`, `MZStatus`, `MZError`, `DataFormat`, `MZResult`, `StreamResult`,
+///   `MZ_ADLER32_INIT`, `MZ_DEFAULT_WINDOW_BITS`, `HUFFMAN_LENGTH_ORDER`, `update_adler32` / `mz_adler32_oxide`.
+/// - `serde_big_array.cp`: `BigArray` trait & `big_array!` macro implementations (288, 512, 576, 1024).
+/// - `deflate_buffer.cp` / `deflate_huff.cp` / `deflate_core.cp` / `deflate_stream.cp`:
+///   `CompressionLevel`, `CompressionStrategy`, `TDEFLFlush`, `TDEFLStatus`, `CompressorOxide`,
+///   `compress`, `compress_to_output`, `compress_to_vec`, `compress_to_vec_zlib`, `deflate`,
+///   `create_comp_flags_from_zip_params`.
+/// - `inflate_output_buffer.cp` / `inflate_tables.cp` / `inflate_core.cp` / `inflate_stream.cp`:
+///   `TINFLStatus`, `DecompressError`, `BlockBoundaryState`, `DecompressorOxide`, `ResetPolicy`,
+///   `MinReset`, `ZeroReset`, `FullReset`, `InflateState`, `decompress`, `decompress_to_vec`,
+///   `decompress_to_vec_zlib`, `decompress_to_vec_with_limit`, `decompress_to_vec_zlib_with_limit`,
+///   `decompress_slice_iter_to_slice`, `inflate`.
 
-import std from "std";
+import { Vec } from "cap:collections";
 
-pub @c {
-    fn cp_miniz_version(): [*:0]const u8;
-    fn cp_miniz_zip_create_single(
-        entry_name: [*:0]const u8!,
-        data: [*]const u8!,
-        data_len: usize,
-        out_zip_len: *usize!
-    ): [*]u8?!;
-    fn cp_miniz_zip_extract_entry(
-        zip_bytes: [*]const u8!,
-        zip_len: usize,
-        entry_name: [*:0]const u8!,
-        out_len: *usize!
-    ): [*]u8?!;
-    fn cp_miniz_free(ptr: *!?);
+// ============================================================================
+// Official Rust `miniz_oxide` 1:1 Public Exports (Single Source of Truth)
+// ============================================================================
 
-    // Native miniz 3.0.2 DEFLATE / Zlib / Checksum APIs
-    fn tdefl_create_comp_flags_from_zip_params(level: i32, window_bits: i32, strategy: i32): u32;
-    fn tdefl_compress_mem_to_heap(
-        pSrc_buf: [*]const u8!,
-        src_buf_len: usize,
-        pOut_len: *usize!,
-        flags: i32
-    ): [*]u8?!;
-    fn tdefl_compress_mem_to_mem(
-        pOut_buf: [*]u8!,
-        out_buf_len: usize,
-        pSrc_buf: [*]const u8!,
-        src_buf_len: usize,
-        flags: i32
-    ): usize;
-    fn tinfl_decompress_mem_to_heap(
-        pSrc_buf: [*]const u8!,
-        src_buf_len: usize,
-        pOut_len: *usize!,
-        flags: i32
-    ): [*]u8?!;
-    fn tinfl_decompress_mem_to_mem(
-        pOut_buf: [*]u8!,
-        out_buf_len: usize,
-        pSrc_buf: [*]const u8!,
-        src_buf_len: usize,
-        flags: i32
-    ): usize;
-    fn mz_compressBound(source_len: usize): usize;
-    fn mz_crc32(crc: usize, ptr: [*]const u8!, buf_len: usize): usize;
-    fn mz_adler32(adler: usize, ptr: [*]const u8!, buf_len: usize): usize;
-}
+export * from "./shared.cp";
+export * from "./serde_big_array.cp";
+export * from "./deflate_buffer.cp";
+export * from "./deflate_huff.cp";
+export * from "./deflate_core.cp";
+export * from "./deflate_stream.cp";
+export * from "./inflate_output_buffer.cp";
+export * from "./inflate_tables.cp";
+export * from "./inflate_core.cp";
+export * from "./inflate_stream.cp";
 
-/// Compression levels matching crates.io `miniz_oxide::deflate::CompressionLevel`.
+import { update_adler32, MZ_ADLER32_INIT } from "./shared.cp";
+import {
+    TDEFLFlush,
+    TDEFLStatus,
+    create_comp_flags_from_zip_params,
+} from "./deflate_buffer.cp";
+import { CompressorOxide, compress } from "./deflate_core.cp";
+import { compress_to_vec, compress_to_vec_zlib } from "./deflate_stream.cp";
+import { TINFLStatus } from "./inflate_output_buffer.cp";
+import {
+    TINFL_FLAG_PARSE_ZLIB_HEADER,
+    TINFL_FLAG_USING_NON_WRAPPING_OUTPUT_BUF,
+    DecompressorOxide,
+} from "./inflate_tables.cp";
+import { decompress } from "./inflate_core.cp";
+import {
+    decompress_to_vec,
+    decompress_to_vec_zlib,
+    decompress_to_vec_with_limit,
+    decompress_to_vec_zlib_with_limit,
+} from "./inflate_stream.cp";
+
+// ============================================================================
+// Thin Legacy Compatibility Wrappers (delegating to the 1:1 CP Rust kernel)
+// ============================================================================
+
+/// Compression level constants matching `miniz_oxide::deflate::CompressionLevel`.
 pub const COMPRESSION_NO_COMPRESSION: u8 = 0;
 pub const COMPRESSION_BEST_SPEED: u8 = 1;
 pub const COMPRESSION_DEFAULT_LEVEL: u8 = 6;
@@ -61,14 +66,9 @@ pub const COMPRESSION_DEFAULT_COMPRESSION: u8 = 6;
 pub const COMPRESSION_BEST_COMPRESSION: u8 = 9;
 pub const COMPRESSION_UBER_COMPRESSION: u8 = 10;
 
-pub const TDEFL_WRITE_ZLIB_HEADER: i32 = 0x1000;
-pub const TINFL_FLAG_PARSE_ZLIB_HEADER: i32 = 1;
-pub const TINFL_FLAG_USING_NON_WRAPPING_OUTPUT_BUF: i32 = 4;
-pub const TINFL_FLAG_COMPUTE_ADLER32: i32 = 8;
-
+/// Legacy camelCase error set for thin compatibility wrappers.
+@[Copy, Clone, PartialEq, Eq, Hash, Debug]
 pub err MinizError {
-    ZipCreateFailed,
-    ZipExtractFailed,
     OutOfMemory,
     CompressFailed,
     DecompressFailed,
@@ -77,244 +77,105 @@ pub err MinizError {
     OutputLimitExceeded,
 }
 
+/// Returns the crate version string (`0.8.9`).
 pub fn versionString(): string {
-    unsafe { return std.mem.span(cp_miniz_version()); }
+    return "0.8.9";
 }
 
 /// Returns a conservative upper bound on the compressed zlib size for `source_len` bytes.
 pub fn compressBound(source_len: usize): usize {
-    unsafe { return mz_compressBound(source_len); }
-}
-
-/// Computes IEEE 802.3 CRC-32 checksum over `data`.
-pub fn crc32(data: []const u8): u32 {
-    return crc32Update(0, data);
-}
-
-/// Updates an incremental CRC-32 checksum with `data`.
-pub fn crc32Update(prev: u32, data: []const u8): u32 {
-    if (data.len == 0) { return prev; }
-    unsafe {
-        return (mz_crc32(prev as usize, data.ptr, data.len) & 0xFFFFFFFF) as u32;
-    }
+    return source_len + ((source_len + 127) >> 7) + ((source_len + 16383) >> 14) + 18;
 }
 
 /// Computes RFC 1950 Adler-32 checksum over `data`.
 pub fn adler32(data: []const u8): u32 {
-    return adler32Update(1, data);
+    return update_adler32(MZ_ADLER32_INIT, data);
 }
 
 /// Updates an incremental Adler-32 checksum with `data`.
 pub fn adler32Update(prev: u32, data: []const u8): u32 {
-    if (data.len == 0) { return prev; }
-    unsafe {
-        return (mz_adler32(prev as usize, data.ptr, data.len) & 0xFFFFFFFF) as u32;
-    }
+    return update_adler32(prev, data);
 }
 
-fn makeDeflateFlags(level: u8, write_zlib_header: bool): i32! {
+/// Thin wrapper delegating to `compress_to_vec`.
+pub fn compressToVec(input: []const u8, level: u8): Vec<u8>!MinizError {
     if (level > COMPRESSION_UBER_COMPRESSION) {
         return MinizError.InvalidLevel;
     }
-    const win_bits: i32 = if (write_zlib_header) { 15 } else { -15 };
-    unsafe {
-        const flags = tdefl_create_comp_flags_from_zip_params(level as i32, win_bits, 0);
-        return flags as i32;
-    }
+    return compress_to_vec(input, level);
 }
 
-/// Owned RAII byte buffer allocated by miniz.
-pub struct MinizBuf {
-    raw: [*]u8?! = null,
-    pub len: usize = 0,
-
-    pub static fn zipSingleFile(entry_name: string, payload: []const u8): MinizBuf! {
-        const alloc = std.heap.page_allocator;
-        const name_z = alloc.allocSentinel(u8, entry_name.len, 0) catch return MinizError.OutOfMemory;
-        defer alloc.free(name_z);
-        @memcpy(name_z[0..entry_name.len], entry_name);
-
-        let sz: usize = 0;
-        let ptr: [*]u8?! = null;
-        unsafe {
-            ptr = cp_miniz_zip_create_single(name_z.ptr, payload.ptr, payload.len, &sz);
-        }
-        if (ptr == null or sz == 0) return MinizError.ZipCreateFailed;
-        return MinizBuf{ .raw = ptr, .len = sz };
+/// Thin wrapper delegating to `compress_to_vec_zlib`.
+pub fn compressToVecZlib(input: []const u8, level: u8): Vec<u8>!MinizError {
+    if (level > COMPRESSION_UBER_COMPRESSION) {
+        return MinizError.InvalidLevel;
     }
-
-    pub static fn extractFile(zip_bytes: []const u8, entry_name: string): MinizBuf! {
-        const alloc = std.heap.page_allocator;
-        const name_z = alloc.allocSentinel(u8, entry_name.len, 0) catch return MinizError.OutOfMemory;
-        defer alloc.free(name_z);
-        @memcpy(name_z[0..entry_name.len], entry_name);
-
-        let sz: usize = 0;
-        let ptr: [*]u8?! = null;
-        unsafe {
-            ptr = cp_miniz_zip_extract_entry(zip_bytes.ptr, zip_bytes.len, name_z.ptr, &sz);
-        }
-        if (ptr == null) return MinizError.ZipExtractFailed;
-        return MinizBuf{ .raw = ptr, .len = sz };
-    }
-
-    pub fn slice(): []const u8 {
-        if (p := _.raw) return p[0.._.len];
-        return "";
-    }
-
-    ~init() {
-        if (p := _.raw) {
-            _.raw = null;
-            _.len = 0;
-            unsafe { cp_miniz_free(@ptrCast(p)); }
-        }
-    }
+    return compress_to_vec_zlib(input, level);
 }
 
-/// Compresses `input` into a raw DEFLATE stream (RFC 1951) at `level` (0..=10).
-/// Equivalent to crates.io `miniz_oxide::deflate::compress_to_vec`.
-pub fn compressToVec(input: []const u8, level: u8): MinizBuf! {
-    const flags = makeDeflateFlags(level, false)?;
-    let dummy: [1]u8 = [0];
-    const src_ptr = if (input.len == 0) { dummy[0..1].ptr } else { input.ptr };
-    let out_len: usize = 0;
-    let ptr: [*]u8?! = null;
-    unsafe {
-        ptr = tdefl_compress_mem_to_heap(src_ptr, input.len, &out_len, flags);
-    }
-    if (ptr == null) return MinizError.CompressFailed;
-    return MinizBuf{ .raw = ptr, .len = out_len };
+/// Thin wrapper delegating to `decompress_to_vec`.
+pub fn decompressToVec(input: []const u8): Vec<u8>!MinizError {
+    return switch (decompress_to_vec(input)) {
+        .Ok(v) => v,
+        .Err => MinizError.DecompressFailed,
+    };
 }
 
-/// Compresses `input` into a Zlib-wrapped DEFLATE stream (RFC 1950) at `level` (0..=10).
-/// Equivalent to crates.io `miniz_oxide::deflate::compress_to_vec_zlib`.
-pub fn compressToVecZlib(input: []const u8, level: u8): MinizBuf! {
-    const flags = makeDeflateFlags(level, true)?;
-    let dummy: [1]u8 = [0];
-    const src_ptr = if (input.len == 0) { dummy[0..1].ptr } else { input.ptr };
-    let out_len: usize = 0;
-    let ptr: [*]u8?! = null;
-    unsafe {
-        ptr = tdefl_compress_mem_to_heap(src_ptr, input.len, &out_len, flags);
-    }
-    if (ptr == null) return MinizError.CompressFailed;
-    return MinizBuf{ .raw = ptr, .len = out_len };
+/// Thin wrapper delegating to `decompress_to_vec_zlib`.
+pub fn decompressToVecZlib(input: []const u8): Vec<u8>!MinizError {
+    return switch (decompress_to_vec_zlib(input)) {
+        .Ok(v) => v,
+        .Err => MinizError.DecompressFailed,
+    };
 }
 
-/// Decompresses a raw DEFLATE stream (RFC 1951) into an owned `MinizBuf`.
-/// Equivalent to crates.io `miniz_oxide::inflate::decompress_to_vec`.
-pub fn decompressToVec(input: []const u8): MinizBuf! {
-    if (input.len == 0) return MinizError.DecompressFailed;
-    let out_len: usize = 0;
-    let ptr: [*]u8?! = null;
-    unsafe {
-        ptr = tinfl_decompress_mem_to_heap(input.ptr, input.len, &out_len, 0);
-    }
-    if (ptr == null) return MinizError.DecompressFailed;
-    return MinizBuf{ .raw = ptr, .len = out_len };
+/// Thin wrapper delegating to `decompress_to_vec_with_limit`.
+pub fn decompressToVecWithLimit(input: []const u8, max_size: usize): Vec<u8>!MinizError {
+    return switch (decompress_to_vec_with_limit(input, max_size)) {
+        .Ok(v) => v,
+        .Err(e) => if (e.status == TINFLStatus.HasMoreOutput) { MinizError.OutputLimitExceeded } else { MinizError.DecompressFailed },
+    };
 }
 
-/// Decompresses a Zlib-wrapped DEFLATE stream (RFC 1950) with Adler-32 verification.
-/// Equivalent to crates.io `miniz_oxide::inflate::decompress_to_vec_zlib`.
-pub fn decompressToVecZlib(input: []const u8): MinizBuf! {
-    if (input.len < 2) return MinizError.DecompressFailed;
-    let out_len: usize = 0;
-    let ptr: [*]u8?! = null;
-    unsafe {
-        ptr = tinfl_decompress_mem_to_heap(input.ptr, input.len, &out_len, TINFL_FLAG_PARSE_ZLIB_HEADER);
-    }
-    if (ptr == null) return MinizError.DecompressFailed;
-    return MinizBuf{ .raw = ptr, .len = out_len };
+/// Thin wrapper delegating to `decompress_to_vec_zlib_with_limit`.
+pub fn decompressToVecZlibWithLimit(input: []const u8, max_size: usize): Vec<u8>!MinizError {
+    return switch (decompress_to_vec_zlib_with_limit(input, max_size)) {
+        .Ok(v) => v,
+        .Err(e) => if (e.status == TINFLStatus.HasMoreOutput) { MinizError.OutputLimitExceeded } else { MinizError.DecompressFailed },
+    };
 }
 
-/// Decompresses a raw DEFLATE stream enforcing a maximum output size `max_size`.
-/// Equivalent to crates.io `miniz_oxide::inflate::decompress_to_vec_with_limit`.
-pub fn decompressToVecWithLimit(input: []const u8, max_size: usize): MinizBuf! {
-    let buf = decompressToVec(input)?;
-    if (buf.len > max_size) {
-        return MinizError.OutputLimitExceeded;
-    }
-    return buf;
+/// Thin zero-heap wrapper delegating to `compress` for raw DEFLATE.
+pub fn compressToSlice(input: []const u8, out: []u8, level: u8): usize!MinizError {
+    if (level > COMPRESSION_UBER_COMPRESSION) { return MinizError.InvalidLevel; }
+    let comp = CompressorOxide.new(create_comp_flags_from_zip_params(level as i32, 0, 0));
+    const res = compress(&comp, input, out, TDEFLFlush.Finish);
+    if (res.status != TDEFLStatus.Done) { return MinizError.BufferTooSmall; }
+    return res.bytes_out;
 }
 
-/// Decompresses a Zlib stream enforcing a maximum output size `max_size`.
-/// Equivalent to crates.io `miniz_oxide::inflate::decompress_to_vec_zlib_with_limit`.
-pub fn decompressToVecZlibWithLimit(input: []const u8, max_size: usize): MinizBuf! {
-    let buf = decompressToVecZlib(input)?;
-    if (buf.len > max_size) {
-        return MinizError.OutputLimitExceeded;
-    }
-    return buf;
+/// Thin zero-heap wrapper delegating to `compress` for zlib-wrapped DEFLATE.
+pub fn compressToSliceZlib(input: []const u8, out: []u8, level: u8): usize!MinizError {
+    if (level > COMPRESSION_UBER_COMPRESSION) { return MinizError.InvalidLevel; }
+    let comp = CompressorOxide.new(create_comp_flags_from_zip_params(level as i32, 15, 0));
+    const res = compress(&comp, input, out, TDEFLFlush.Finish);
+    if (res.status != TDEFLStatus.Done) { return MinizError.BufferTooSmall; }
+    return res.bytes_out;
 }
 
-/// Zero-heap raw DEFLATE compression directly into caller-provided `out` slice.
-pub fn compressToSlice(input: []const u8, out: []u8, level: u8): usize! {
-    if (out.len == 0) return MinizError.BufferTooSmall;
-    const flags = makeDeflateFlags(level, false)?;
-    let dummy: [1]u8 = [0];
-    const src_ptr = if (input.len == 0) { dummy[0..1].ptr } else { input.ptr };
-    unsafe {
-        const written = tdefl_compress_mem_to_mem(out.ptr, out.len, src_ptr, input.len, flags);
-        if (written == 0) return MinizError.BufferTooSmall;
-        return written;
-    }
+/// Thin zero-heap wrapper delegating to `decompress` for raw DEFLATE.
+pub fn decompressToSlice(input: []const u8, out: []u8): usize!MinizError {
+    let decomp = DecompressorOxide.new();
+    const res = decompress(&decomp, input, out, 0, TINFL_FLAG_USING_NON_WRAPPING_OUTPUT_BUF);
+    if (res.status != TINFLStatus.Done) { return MinizError.DecompressFailed; }
+    return res.bytes_out;
 }
 
-/// Zero-heap Zlib compression directly into caller-provided `out` slice.
-pub fn compressToSliceZlib(input: []const u8, out: []u8, level: u8): usize! {
-    if (out.len == 0) return MinizError.BufferTooSmall;
-    const flags = makeDeflateFlags(level, true)?;
-    let dummy: [1]u8 = [0];
-    const src_ptr = if (input.len == 0) { dummy[0..1].ptr } else { input.ptr };
-    unsafe {
-        const written = tdefl_compress_mem_to_mem(out.ptr, out.len, src_ptr, input.len, flags);
-        if (written == 0) return MinizError.BufferTooSmall;
-        return written;
-    }
-}
-
-/// Zero-heap raw DEFLATE decompression directly into caller-provided `out` slice.
-pub fn decompressToSlice(input: []const u8, out: []u8): usize! {
-    if (input.len == 0) return MinizError.DecompressFailed;
-    if (out.len == 0) return MinizError.BufferTooSmall;
-    unsafe {
-        const written = tinfl_decompress_mem_to_mem(out.ptr, out.len, input.ptr, input.len, 0);
-        if (written == (~(0 as usize))) return MinizError.DecompressFailed;
-        return written;
-    }
-}
-
-/// Zero-heap Zlib decompression directly into caller-provided `out` slice.
-pub fn decompressToSliceZlib(input: []const u8, out: []u8): usize! {
-    if (input.len < 2) return MinizError.DecompressFailed;
-    if (out.len == 0) return MinizError.BufferTooSmall;
-    unsafe {
-        const written = tinfl_decompress_mem_to_mem(
-            out.ptr,
-            out.len,
-            input.ptr,
-            input.len,
-            TINFL_FLAG_PARSE_ZLIB_HEADER,
-        );
-        if (written == (~(0 as usize))) return MinizError.DecompressFailed;
-        return written;
-    }
-}
-
-/// Rust `miniz_oxide` snake_case compatibility aliases.
-pub fn compress_to_vec(input: []const u8, level: u8): MinizBuf! {
-    return compressToVec(input, level);
-}
-
-pub fn compress_to_vec_zlib(input: []const u8, level: u8): MinizBuf! {
-    return compressToVecZlib(input, level);
-}
-
-pub fn decompress_to_vec(input: []const u8): MinizBuf! {
-    return decompressToVec(input);
-}
-
-pub fn decompress_to_vec_zlib(input: []const u8): MinizBuf! {
-    return decompressToVecZlib(input);
+/// Thin zero-heap wrapper delegating to `decompress` for zlib-wrapped DEFLATE.
+pub fn decompressToSliceZlib(input: []const u8, out: []u8): usize!MinizError {
+    let decomp = DecompressorOxide.new();
+    const flags = TINFL_FLAG_PARSE_ZLIB_HEADER | TINFL_FLAG_USING_NON_WRAPPING_OUTPUT_BUF;
+    const res = decompress(&decomp, input, out, 0, flags);
+    if (res.status != TINFLStatus.Done) { return MinizError.DecompressFailed; }
+    return res.bytes_out;
 }
