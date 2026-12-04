@@ -1932,3 +1932,12 @@
   - [packages/tinybench/src/index.cp](file:///data/dev/cp/packages/tinybench/src/index.cp)（`criterion` 0.8.2，19 子模块）：127 → 8,294 纯代码（86.35%）、1,039 行 `///`、迁移 12/12 宏、完整 Bootstrap/KDE/OLS/TTest 统计与 HTML/Plotter 报告及 14 Trait。
   - [packages/hashbrown/src/index.cp](file:///data/dev/cp/packages/hashbrown/src/index.cp)（`hashbrown` 0.14.5，24 子模块）：158 → 9,047 纯代码（85.24%）、2,556 行 `///`、迁移 3/3 宏、完整 SwissTable `RawTable`/`SwissHashMap`/`SwissHashSet`/`HashTable` 与 143 `@cfg`。
 - 全部 78 个 `.cp` 文件通过 `cpc --lib` + `zig ast-check`，顺序 `cap test -m`（`testCapIndexmap`/`testCapTinybench`/`testCapHashbrown`）**3/3 全绿**。
+
+## [2026-12-04] - Rust 1:1 深度补齐 Batch 13（`cap:md`/`cap:time`/`h2`/`petgraph`/`zerocopy`）
+- 完成 5 个 14k~20k RS LOC 级超大型核心标准库与安装包（101 个模块化 `.cp` 文件、147 个 Rust 宏、125 个 Trait、8,160 行 `///` 文档注释）1:1 深度补齐：
+  - [lib/md/index.cp](file:///data/dev/cp/lib/md/index.cp)（`pulldown-cmark`，+5 模块）：10,896 → 13,117 纯代码（92.0%）、555 行 `///`、完整 18 项扩展选项 + `TextMergeStream`/`OffsetIter`/`HtmlWriter`/`StrWrite`/`ParserCallbacks`/`EventSource`。
+  - [lib/time/index.cp](file:///data/dev/cp/lib/time/index.cp)（`chrono`，+6 模块）：14,205 → 18,570 纯代码（91.8%）、1,457 行 `///`、迁移 15/15 宏、6/6 Trait（`Datelike`/`Timelike`/`Offset`/`TimeZone`/`SubsecRound`/`DurationRound`）+ 完整 TZif 与 `StrftimeItems`。
+  - [packages/h2/src/index.cp](file:///data/dev/cp/packages/h2/src/index.cp)（`h2` 0.4.20，34 子模块）：211 → 12,615 纯代码（85.6%）、2,112 行 `///`、迁移 11/11 宏、完整 HTTP/2 帧/HPACK RFC 7541 Huffman/流控/RapidResetGuard/Client/Server 与 10 Trait。
+  - [packages/petgraph/src/index.cp](file:///data/dev/cp/packages/petgraph/src/index.cp)（`petgraph` 0.7.1，27 子模块）：370 → 12,874 纯代码（85.33%）、1,814 行 `///`、迁移 29/29 宏、全部 53/53 Trait + 115 `impl` 与完整图算法族。
+  - [packages/zerocopy/src/index.cp](file:///data/dev/cp/packages/zerocopy/src/index.cp)（`zerocopy` 0.8.63，27 子模块）：495 → 14,313 纯代码（85.04%）、2,222 行 `///`、迁移 92 宏与 53 Trait。
+- 全部 101 个 `.cp` 文件通过 `cpc --lib` + `zig ast-check`，顺序 `cap test -m`（8/8，含同步对齐动态图行为的 [cap/test/testCapPetgraphCore.cp](file:///data/dev/cp/cap/test/testCapPetgraphCore.cp)）全绿；累计达标 **84/90**。

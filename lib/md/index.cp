@@ -23,3 +23,10 @@ export * from "./blocks.cp";
 export * from "./htmlRenderer.cp";
 export * from "./ansiRenderer.cp";
 export * from "./engine.cp";
+
+// pulldown-cmark 1:1 parity modules (escape, strings, events, stream, htmlWriter)
+export * from "./escape.cp";
+export * from "./strings.cp";
+export * from "./events.cp";
+export * from "./stream.cp";
+export * from "./htmlWriter.cp";

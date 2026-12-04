@@ -853,3 +853,6 @@
 
 ## 2026-12-04: Rust 1:1 深度补齐 Batch 12（4 个 10k 级大型包，78 子模块，3/3 全绿）
 - 4 路并行完成 `indexmap`/`tonic`/`criterion`/`hashbrown` 1:1 深度补齐（纯代码精准落在 85.24%~86.35%，迁移 30/30 宏 + 53 Trait）；顺序回归捕获并秒修 `hashbrown` 冗余 `Vec` 导入与 `layout!` 可选解包，3/3 全绿。累计达标数跃升至 **79/90**，仅剩最后 2 批（9 个超大型库）。
+
+## 2026-12-04: Rust 1:1 深度补齐 Batch 13（5 个 14k~20k 超大型库，101 文件，8/8 全绿）
+- 5 路并行完成 `pulldown-cmark`/`chrono`/`h2`/`petgraph`/`zerocopy` 1:1 深度补齐（纯代码 85.04%~92.0%，迁移 147 宏 + 125 Trait）；`zerocopy`（27 模块）与 `chrono`/`h2`/`md` 一次过测，`petgraph` 秒修 `dijkstra` 阴影与 `Ordering` 枚举后 6/6 全绿。累计达标 **84/90**，进入最终批 Batch 14。

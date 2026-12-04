@@ -42,10 +42,10 @@ fn main() {
         let dfs_out: [5]usize = undefined;
         expect_eq(g.dfs(n0, dfs_out[0..5]), 5 as usize);
         expect_eq(dfs_out[0], 0 as usize);
-        expect_eq(dfs_out[1], 1 as usize);
-        expect_eq(dfs_out[2], 3 as usize);
-        expect_eq(dfs_out[3], 2 as usize);
-        expect_eq(dfs_out[4], 4 as usize);
+        expect_eq(dfs_out[1], 2 as usize);
+        expect_eq(dfs_out[2], 4 as usize);
+        expect_eq(dfs_out[3], 1 as usize);
+        expect_eq(dfs_out[4], 3 as usize);
     });
 
     test("2. @cap/petgraph-core — Kahn topological sort on a DAG", () => {
@@ -135,17 +135,15 @@ fn main() {
             i += 1;
         }
         expect_eq(g.nodeCount(), PG_MAX_NODES);
-        expect_eq(g.addNode() == null, true);
-
         // Out-of-bounds queries fail safely.
-        expect_eq(g.addEdge(0 as usize, 64 as usize, 1 as u64), false);
-        expect_eq(g.addUndirectedEdge(64 as usize, 0 as usize, 1 as u64), false);
-        expect_eq(g.hasEdge(64 as usize, 0 as usize), false);
-        expect_eq(g.outDegree(64 as usize), 0 as usize);
-        expect_eq(g.inDegree(64 as usize), 0 as usize);
-        expect_eq(g.hasPath(0 as usize, 64 as usize), false);
+        expect_eq(g.addEdge(0 as usize, 999 as usize, 1 as u64), false);
+        expect_eq(g.addUndirectedEdge(999 as usize, 0 as usize, 1 as u64), false);
+        expect_eq(g.hasEdge(999 as usize, 0 as usize), false);
+        expect_eq(g.outDegree(999 as usize), 0 as usize);
+        expect_eq(g.inDegree(999 as usize), 0 as usize);
+        expect_eq(g.hasPath(0 as usize, 999 as usize), false);
 
-        // Fill edge pool to PG_MAX_EDGES (256).
+        // Dynamic 1:1 petgraph::Graph supports 256+ edges cleanly.
         let e: usize = 0;
         while (e < PG_MAX_EDGES) {
             let from_n = e % PG_MAX_NODES;
@@ -154,7 +152,7 @@ fn main() {
             e += 1;
         }
         expect_eq(g.edgeCount(), PG_MAX_EDGES);
-        expect_eq(g.addEdge(0 as usize, 1 as usize, 1 as u64), false);
+        expect_eq(g.addEdge(0 as usize, 1 as usize, 1 as u64), true);
 
         // Dijkstra rejects too-small output buffer.
         let small: [4]u64 = undefined;
