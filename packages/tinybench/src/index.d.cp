@@ -1,5 +1,6 @@
 // Type definitions for CP
 
+import { Sample, Percentiles, mathSqrt, MAX_SAMPLE_CAP } from "./stats_core.cp";
 export class BenchStats {
     count: usize,
     total_ns: f64,
@@ -16,8 +17,5 @@ export class BenchStats {
     rme_percent: f64,
 }
 
-export fn tbnSqrt(x: f64): f64;
-export fn tbnSortAsc(arr: []f64);
-export fn tbnPercentile(sorted: &[]f64, p: f64): f64;
 export fn computeStats(samples_ns: &[]f64): BenchStats;
 export fn speedupRatio(baseline: BenchStats, candidate: BenchStats): f64;

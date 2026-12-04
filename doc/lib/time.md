@@ -603,3 +603,6 @@ const id = clock.scheduleInterval(1000, "heartbeat")?;
 const fired = clock.runForStr("00:05")?; // 推进 5 秒，触发 5 次
 // clock.timerFiredCount(id) == 5
 ```
+
+## 2026-12-04 Rust 1:1 深度对齐升级（`crates.io/chrono`）
+- 新增 `lib/time/chrono{Traits,NaiveDate,NaiveTime,NaiveDateTime,Offset,Format}.cp`（18,570 纯代码 = 91.8%），完整迁移 15/15 宏、6/6 Trait（`Datelike`/`Timelike`/`Offset`/`TimeZone`/`SubsecRound`/`DurationRound`）、TZif 二进制时区解析与 `StrftimeItems`。

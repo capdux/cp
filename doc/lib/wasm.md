@@ -89,3 +89,6 @@ pub fn buildAndInspectAddModule()! {
     * = body.code;
 }
 ```
+
+## 2026-12-04 Rust 1:1 深度对齐升级（`crates.io/object@0.37.3`）
+- 新增 `lib/wasm/object/` 74 个模块化文件（31,657 纯代码 = 87.8%），完整实现 ELF/PE/COFF/Mach-O/XCOFF/Archive/Wasm 二进制对象文件读写引擎、全部 43/43 Trait、8/8 宏及 7,484 行 `///` 文档注释。

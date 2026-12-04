@@ -134,3 +134,6 @@ pub fn demoMime(): ! {
 
 - **核心类型**：`FileKind`（覆盖 PNG/JPEG/GIF/WebP/AVIF/BMP/ICO、PDF/ZIP/GZIP/Zstd/XZ/BZ2/LZ4、MP4/WebM/MP3/FLAC/OGG/WAV、WASM/WOFF2/WOFF/TTF/OTF/SQLite3、以及 SVG/HTML/XML/JSON 文本启发式共 30 种格式）、`FileTypeInfo { kind, mime, ext }`。
 - **核心函数**：`detectFileType(bytes: string): FileTypeInfo?`（对空串、截断载荷与未知格式安全返回 `null`，无越界风险）。
+
+## 2026-12-04 Rust 1:1 深度对齐升级（`crates.io/mime@0.3.17`）
+- 新增 `lib/mime/constants.cp`，完整迁移 5/5 宏（`byte_map!`/`names!`/`mimes!`/`mime_constant!`/`mime_constant_test!`）、256 项 RFC 7230 Token 查表、38 个标准 `MIME_*` 名称常量、32 个标准 `MimeConst` 常量及 `MimeEssence` Trait。

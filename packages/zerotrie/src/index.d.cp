@@ -16,15 +16,11 @@ export class PrefixMatch {
 }
 
 export fn findChild(nodes: &[]TrieNode, parent: usize, ch: u8): i32;
-export class ZeroTrie {
+export class LegacyZeroTrie {
     node_count: usize,
     key_count: usize,
-    fn new(): ZeroTrie;
+    fn new(): LegacyZeroTrie;
     fn init(_: auto, nodes: []TrieNode): bool;
-    fn insert(_: auto, nodes: []TrieNode, key: string, value: u32): bool;
     fn get(nodes: &[]TrieNode, key: string): i64;
-    fn containsKey(nodes: &[]TrieNode, key: string): bool;
-    fn hasPrefix(nodes: &[]TrieNode, prefix: string): bool;
-    fn longestPrefixMatch(nodes: &[]TrieNode, input: string): PrefixMatch;
 }
 

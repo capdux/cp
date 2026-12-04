@@ -114,3 +114,6 @@ pub fn demoMd4c(): ! {
    - MD4C 引擎第一遍扫描全部链接引用定义（`refDefs.cp`）与块结构，第二遍解析内联并通过 `RendererVTable` 流式派发事件，可直接接入自定义 `HtmlRenderer`、`AnsiRenderer` 或 `ImageUrlCollector`，无需构建完整 DOM 树。
 4. **Unicode 大小写折叠与 HTML5 实体完备性**：
    - 引用链接标签匹配遵循 CommonMark Unicode Case-Folding（支持 1/2/3 码点折叠映射），完整内置 2,125 条 W3C HTML5 命名字符实体（二分查找）。
+
+## 2026-12-04 Rust 1:1 深度对齐升级（`crates.io/pulldown-cmark`）
+- 新增 `lib/md/{escape,strings,events,stream,htmlWriter}.cp`（13,117 纯代码 = 92.0%），补齐全部 18 项扩展选项（Tables/Footnotes/Math/GFM/DefinitionList/Wikilinks/CjkFriendlyEmphasis 等）、`TextMergeStream`/`OffsetIter`/`HtmlWriter` 与 3 Trait（`StrWrite`/`ParserCallbacks`/`EventSource`）。

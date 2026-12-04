@@ -978,3 +978,6 @@ pub fn demoHttpCache(alloc: std.mem.Allocator): !void {
     * = HttpCacheEvaluator.isModifiedSince(200, 100);
 }
 ```
+
+## 2026-12-04 Rust 1:1 深度对齐升级（`crates.io/http-body@1.1.0`）
+- 新增 `lib/http/body_trait.cp`，补齐 `Body` Trait（`pollFrame`/`isEndStream`/`sizeHint`）、`BodyFrame`（Data/Trailers）、`SizeHint`、`EmptyBody`/`StringBody`/`FullBytesBody` 实现及 `reciprocal_add_eq!` 验证辅助。

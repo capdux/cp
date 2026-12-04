@@ -549,3 +549,6 @@ pub fn demoSparseSet() {
 - **`intervalTree.cp`（增强区间树加固）**：
   - **4-lane `@Vector(4, i64)` SIMD 重叠批量计数**：`simdIntervalCountOverlaps` / `scalarIntervalCountOverlaps`（0 差异对拍），新增 `countOverlaps` 热路径直连 4-lane SIMD 批处理。
   - **严苛边界与增强属性校验**：全入口严格拦截 `low > high` 返回 `IntervalError.InvalidInterval`，新增 `isEmpty` 与 `verifyInvariants()`（校验 BST 序、`low <= high`、精确增强属性 `max_high` 与节点计数）。
+
+## 2026-12-04 Rust 1:1 深度对齐升级（`crates.io/aho-corasick@1.1.5`）
+- 强化 `lib/ds/ahoCorasick.cp`，完整迁移 13/13 宏、`Automaton` 与 `PrefilterI` Trait、`SmallIndex`/`StateID`/`PatternID`/`Anchored`/`AcSimdPrefilter` 及 `@cfg` 特性门控。

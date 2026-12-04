@@ -74,3 +74,6 @@ pub fn demoCanonicalCbor()! {
     * = decoded.eql(val);
 }
 ```
+
+## 2026-12-04 Rust 1:1 深度对齐升级（`crates.io/ciborium@0.2.2`）
+- 新增 `lib/cbor/{tag,de_error,ser_error,ciborium}.cp`（纯代码 3,216 行 = 103.9%），迁移 6/6 宏（含 `cbor!` 值构造器）、4 Trait（`CborTagPolicy`/`CborRead`/`CborWrite`/`ToCborValue`）及 355 行 `///` 文档注释。

@@ -1,17 +1,13 @@
 // Type definitions for CP
 
+import { NodeIndex, EdgeIndex, Direction } from "./core.cp";
+import { Graph } from "./graph.cp";
+import { Bfs, Dfs } from "./visit_traversal.cp";
+import { toposort, has_path_connecting } from "./algo_measures.cp";
+import { dijkstra as algoDijkstra } from "./algo_shortest_paths.cp";
 export fn pgcSatAdd(a: u64, b: u64): u64;
 export class DiGraph {
-    node_count: usize,
-    edge_count: usize,
-    edge_from: [256]usize,
-    edge_to: [256]usize,
-    edge_weight: [256]u64,
-    head: [64]usize,
-    tail: [64]usize,
-    next_edge: [256]usize,
-    out_deg: [64]usize,
-    in_deg: [64]usize,
+    inner: Graph<i64, u64>,
     fn new(): DiGraph;
     fn nodeCount(): usize;
     fn edgeCount(): usize;

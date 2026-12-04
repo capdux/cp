@@ -95,3 +95,6 @@ pub fn demoColor(): !void {
     * = code256;
 }
 ```
+
+## 2026-12-04 Rust 1:1 深度对齐升级（`crates.io/yansi@1.0.1`）
+- 新增 `lib/color/yansi_core.cp` 与 `lib/color/yansi_style.cp`（纯代码 1,982 行 = 166.0%），完整迁移 10/10 宏、3/3 Trait（`SetMember`/`Paint`/`HyperlinkExt`）、TTY/Env 条件检测与 575 行 `///` 文档注释。

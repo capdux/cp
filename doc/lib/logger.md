@@ -162,3 +162,6 @@ pub fn demoRichDiagnostics() {
    - 遵循 W3C Trace Context 规范：解析 `00-<32hex>-<16hex>-<2hex>` 时严格拒绝全零 `trace-id` 或全零 `parent-id`，`childSpan` 生成新 Span ID 并保留原始 `trace-id` 与采样标志。
 4. **防日志风暴（`BurstSampler` / `RingLogBuffer<CAP>`）**：
    - 高并发错误突增场景推荐挂载 `BurstSampler` 限制单位窗口输出速率，或先写入零堆分配 `RingLogBuffer<CAP>` 仅在异常崩溃时回放最近上下文。
+
+## 2026-12-04 Rust 1:1 深度对齐升级（`crates.io/log@0.4.29`）
+- 新增 `lib/logger/{kv,facade}.cp`（纯代码 3,257 行 = 97.9%），完整迁移 28/28 宏与 8 个核心 Trait（`Source`/`VisitSource`/`Visitor`/`VisitValue`/`ToKey`/`ToValue`/`Log`/`KVs`）及完整 `kv/` 结构化日志接口。

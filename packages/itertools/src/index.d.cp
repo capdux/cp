@@ -1,11 +1,10 @@
 // Type definitions for CP
 
-export class MinMaxResult {
-    empty: bool,
-    min: i64,
-    max: i64,
-}
-
+import { cmpI64, SliceIter, MinMaxResult, minmaxBySlice, copyStrToBuf } from "./types.cp";
+import { Interleave, Intersperse } from "./adaptors.cp";
+import { Dedup, Unique } from "./coalesce_unique.cp";
+import { Merge } from "./merge.cp";
+import { Iter } from "./itertools_trait.cp";
 export class PartitionResult {
     true_count: usize,
     false_count: usize,
@@ -17,7 +16,6 @@ export class CartesianPair {
     second: i64,
 }
 
-export fn itCopyBytes(dst: []u8, pos: &mut usize, src: &[]u8): bool;
 export fn minmax(slice: &[]i64): MinMaxResult;
 export fn isSorted(slice: &[]i64): bool;
 export fn isSortedDesc(slice: &[]i64): bool;

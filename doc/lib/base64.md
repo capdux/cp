@@ -48,3 +48,6 @@ defer std.heap.page_allocator.free(dec);
 | `simdEncodeChunk12To16` / `simdDecodeChunk16To12` | `lib/base64/codec.cp` | 纯 16-lane SIMD 范围算术快路径（12B -> 16B 编码、16B -> 12B 解码，零查表），并保留 `encodeToSliceScalar` / `decodeToSliceScalar` 标量参考用于 0 差异对拍 |
 
 - **权威回归与 Fuzz 套件**：`cap/test/testBase64RustRefSuite.cp` 覆盖 RFC 4648 §10 官方向量、全 4 种模式、`RequireCanonical` 尾比特拒绝（`AB==`, `ABC=`）、`len % 4 == 1` 与字母表混用拦截、0..257 字节全长度 SIMD vs 标量 0 差异对拍，以及 1,600 组确定性 PRNG 随机字节往返与畸形 Base64 Fuzz（0 panic / 0 OOB / 0 差异）。
+
+## 2026-12-04 Rust 1:1 深度对齐升级（`crates.io/base64@0.22.1`）
+- 新增 `lib/base64/{alphabet,engine,general_purpose,chunked_encoder,display,read_decoder,write_encoder,decode_slice}.cp`（12 模块、3,963 纯代码 = 86.1%），补齐 6 套标准字母表、`Engine`/`Config`/`GeneralPurpose`/`DecoderReader`/`EncoderWriter` 与 8 Trait。

@@ -77,3 +77,6 @@ pub fn demoInterchange(): ! {
     defer alloc.free(toml_out);
 }
 ```
+
+## 2026-12-04 Rust 1:1 深度对齐升级（`crates.io/toml` 工作空间）
+- 新增 `lib/interchange/toml/` 50 个模块化文件（20,131 纯代码 = 85.3%），完整覆盖 `toml_datetime`、`toml_parser`、`toml_write`、`toml_edit`（保格式无损编辑 AST/Decor/Visit）与 `toml` 编解码、6/6 宏及 25 Trait。

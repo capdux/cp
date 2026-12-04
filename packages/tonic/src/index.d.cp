@@ -1,14 +1,8 @@
 // Type definitions for CP
 
-import { trim } from "cap:ascii";
-import { readU32BE, writeU32BE } from "cap:bin";
-import { parseU64, writeStr, writeU64 } from "cap:fmt";
-export class GrpcFrameHeader {
-    compressed: bool,
-    payload_len: u32,
-    total_len: usize,
-}
-
+import { Code } from "./status.cp";
+import { GRPC_FRAME_INCOMPLETE, GRPC_FRAME_INVALID, GRPC_FRAME_OK, GrpcFrameHeader, decodeGrpcFrameHeader, encodeGrpcFrame } from "./codec_framing.cp";
+import { formatGrpcTimeoutMillis, tryParseGrpcTimeoutMicros } from "./transport_channel_service.cp";
 export fn statusName(code: u8): string;
 export fn isRetryableStatus(code: u8): bool;
 export fn encodeFrame(compressed: bool, payload: &[]u8, out: []u8): usize;

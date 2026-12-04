@@ -198,3 +198,6 @@ let lk = ThreadLock.initUnlocked();
 * = lk.transfer(1001, 1002)?; // 移交到线程 1002
 * = lk.unlock(1002)?;
 ```
+
+## 2026-12-04 Rust 1:1 深度对齐升级（`crates.io/once_cell@1.21.4`）
+- 新增 `lib/sync/onceCell.cp`，补齐 `UnsyncOnceCell<T>`、`UnsyncLazy<T>`、`SyncOnceCell<T>`、`SyncLazy<T>`、无锁 `race` 原语（`OnceNonZeroUsize`/`OnceBool`/`OnceRef`/`OnceBox`）、`OnceCellStatus` Trait、`regex!` 惰性编译模式及 23 处 `@cfg` 特性门控。

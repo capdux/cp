@@ -1,6 +1,8 @@
 // Type definitions for CP
 
-import { U64Decode, encodeUleb128, decodeUleb128, zigzagEncode, zigzagDecode } from "../../varint/src/index.cp";
+import { U64Decode } from "../../unsigned-varint/src/index.cp";
+import { SliceBuf, SliceBufMut, decode_varint, zigzag_decode_i64 } from "./encoding_varint.cp";
+import { WireType, DecodeContext, MIN_TAG, MAX_TAG, encode_key, decode_key, skip_field, uint64_codec, sint64_codec, fixed32_codec, fixed64_codec, bytes_codec } from "./encoding_wire.cp";
 export class FieldTag {
     field_number: u32,
     wire_type: u8,
@@ -21,7 +23,7 @@ export class Sint64Decode {
     ok: bool,
 }
 
-export fn isValidWireType(wt: u8): bool;
+export fn legacyWireType(wt: u8): WireType?;
 export fn encodeTag(field_number: u32, wire_type: u8, out: []u8): usize;
 export fn decodeTag(buf: &[]u8): FieldTag;
 export fn encodeVarintField(field_number: u32, val: u64, out: []u8): usize;

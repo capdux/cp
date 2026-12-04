@@ -1952,3 +1952,8 @@
 ## [2026-12-04] - Rust 1:1 深度补齐 Batch 14（Part 2 收官：`nalgebra` — 全仓库 88/88 实质库 100% 达标！）
 - [packages/nalgebra/src/index.cp](file:///data/dev/cp/packages/nalgebra/src/index.cp)（`nalgebra`，37 子模块）：138 → **31,143 纯代码（85.31% / 36,504 RS LOC）**、5,732 行 `///` 文档、476 个 `@[...]` 派生、59 个 `pub trait`（全 36 个官方 Trait + 代数层级）、91/91 宏迁移、307 个 `@cfg`；37/37 文件 `cpc --lib` + `zig ast-check` 全绿，`cap test -m cap/test/testCapNalgebra.cp` **6/6 PASS**。
 - **全盘 14 批次收官总计**：全仓库 90 个本地有原始 Rust 源码的 `crates.io` 模块中，**88 / 90 达标 ≥80%（100% 实质库清零）**，仅剩 2 个架构级薄入口（`cap:actor`←`tokio` 由 BEAM 原生调度、`cap:serde`←`serde` 1 行重导出）；同时完成 `≥80%` 模块全部缺失宏/Trait 补齐与 `cpc (release)` 5 项底层痛点根治。
+
+## [2026-12-04] - 同步刷新全量 61 包 `.d.cp` 声明、四轨参考手册与 13 份标准库文档
+- 使用 `cpc emit-types` 全量重新生成 61 个升级包的 [packages/*/src/index.d.cp](file:///data/dev/cp/packages/nalgebra/src/index.d.cp) 类型声明。
+- 运行 `scripts/gen_pkg_ref.py`、`scripts/gen_agent_lib_ref.py`、`scripts/gen_lib_catalog.py` 同步刷新 [cp_pkg_ref.md](file:///data/dev/cp/cp_pkg_ref.md)（199.8 KB）、[cp_agent_pkg_ref.md](file:///data/dev/cp/cp_agent_pkg_ref.md)（42.7 KB）、[cp_agent_lib_ref.md](file:///data/dev/cp/cp_agent_lib_ref.md)（38.8 KB）与 [doc/lib/CATALOG.md](file:///data/dev/cp/doc/lib/CATALOG.md)（215 模块）。
+- 更新 13 份升级标准库文档（[doc/lib/mime.md](file:///data/dev/cp/doc/lib/mime.md)、`sync.md`、`http.md`、`mem.md`、`ds.md`、`color.md`、`cbor.md`、`logger.md`、`base64.md`、`md.md`、`time.md`、`interchange.md`、`wasm.md`）记录 2026-12-04 Rust 1:1 深度对齐新增模块、Trait 与宏能力。

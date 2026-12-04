@@ -302,3 +302,6 @@ owned.release(&alloc);
 | `cap:bun_alloc` | `lib/mem/{bumpAlloc,poolAlloc,trackingAlloc,scratchArena,heapBreakdown}.cp` | `BumpAllocator`, `PoolAllocator`, `TrackingAllocator`, `ScratchArena`, `Checkpoint`, `HeapBreakdown`, `HeapZoneHandle`, `ZoneStats`, `HeapBreakdownError`, `HEAP_ZONE_PREFIX` |
 | `cap:tagged_ptr` | `lib/mem/highBitTaggedPtr.cp` | `HighBitTaggedPointer`, `TaggedPtr2`, `TaggedPtr4`, `Address`, `Tag`, `PTR_BITS`, `TAG_BITS`, `PTR_MASK`, `MAX_TAG` |
 | `cap:padding_checker` | `lib/mem/paddingChecker.cp` | `paddingBytes`, `hasPadding`, `hasPointers`, `isSafeBinarySerializable`, `assertNoUninitializedPadding` |
+
+## 2026-12-04 Rust 1:1 深度对齐升级（`crates.io/yoke@0.8.2`）
+- 新增 `lib/mem/yoke.cp`，完整迁移 `Yoke<Y, C>`、`KindaSortaDangling<T>`、`CartableOptionPointer`、`EitherCart`、`ErasedBoxCart`/`Rc`/`Arc`、8 个核心 Trait（`Yokeable`/`IsCovariant`/`ZeroCopyFrom`/`CloneableCart`/`StableDeref` 等）及 3/3 宏。
