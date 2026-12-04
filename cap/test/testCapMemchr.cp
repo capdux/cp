@@ -46,8 +46,8 @@ fn main() {
         expect_eq(memchr2(0x23, 0x21, s), 19 as i64);       // '#' vs '!' -> '!' at 19
         expect_eq(memchr3(0x23, 0x59, 0x64, s), 13 as i64); // '#', 'Y', 'd' -> 'd' at 13
         expect_eq(memchr3(0x5A, 0x21, 0x40, s), 18 as i64); // 'Z', '!', '@' -> 'Z' at 18
-        expect_eq(memchr2(0x7E, 0x7D, s), -1 as i64);
-        expect_eq(memchr3(0x7E, 0x7D, 0x7C, s), -1 as i64);
+        expect_eq(memchr2(0x7E, 0x7D, s) == null, true);
+        expect_eq(memchr3(0x7E, 0x7D, 0x7C, s) == null, true);
     });
 
     test("3. @cap/memchr — memrchr, memrchr2 & memrchr3 reverse SWAR search", () => {
@@ -58,7 +58,7 @@ fn main() {
         expect_eq(memrchr2(0x3A, 0x3B, s), 22 as i64);        // ':' (16) vs ';' (22) -> 22
         expect_eq(memrchr3(0x2F, 0x3A, 0x3B, s), 30 as i64);  // last of '/', ':', ';' -> 30
         expect_eq(memrchr3(0x3A, 0x3B, 0x78, s), 22 as i64);  // ':' (16), ';' (22), 'x' (none) -> 22
-        expect_eq(memrchr(0x5A, s), -1 as i64);
+        expect_eq(memrchr(0x5A, s) == null, true);
     });
 
     test("4. @cap/memchr — memchrCount & memchrFindAll full offset extraction", () => {
@@ -110,12 +110,12 @@ fn main() {
         let empty = "";
         let offsets: [4]usize = [0; 4];
 
-        expect_eq(memchr(0x61, empty), -1 as i64);
-        expect_eq(memchr2(0x61, 0x62, empty), -1 as i64);
-        expect_eq(memchr3(0x61, 0x62, 0x63, empty), -1 as i64);
-        expect_eq(memrchr(0x61, empty), -1 as i64);
-        expect_eq(memrchr2(0x61, 0x62, empty), -1 as i64);
-        expect_eq(memrchr3(0x61, 0x62, 0x63, empty), -1 as i64);
+        expect_eq(memchr(0x61, empty) == null, true);
+        expect_eq(memchr2(0x61, 0x62, empty) == null, true);
+        expect_eq(memchr3(0x61, 0x62, 0x63, empty) == null, true);
+        expect_eq(memrchr(0x61, empty) == null, true);
+        expect_eq(memrchr2(0x61, 0x62, empty) == null, true);
+        expect_eq(memrchr3(0x61, 0x62, 0x63, empty) == null, true);
         expect_eq(memchrCount(0x61, empty), 0 as usize);
         expect_eq(memchrFindAll(0x61, empty, offsets[0..4]), 0 as usize);
         expect_eq(memmemFind(empty, "a"), -1 as i64);

@@ -76,7 +76,7 @@ fn main() {
 
     test("3. @cap/http-types — StatusCode validation & class predicates", () => {
         expect_eq(StatusCode.fromU16(99) == null, true);
-        expect_eq(StatusCode.fromU16(600) == null, true);
+        expect_eq(StatusCode.fromU16(1000) == null, true);
 
         const s100 = StatusCode.fromU16(100) ?? StatusCode { code: 0 };
         expect_eq(s100.asU16(), 100 as u16);

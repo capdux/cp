@@ -1,10 +1,228 @@
 // Source: crates.io/selectors (https://github.com/servo/stylo)
-// @cap/css-what — Zero-allocation CSS selector parser & serializer in pure CP
-// Reference: npm:css-what (https://github.com/fb55/css-what, BSD-2-Clause)
+// @cap/css-what — Complete 1:1 CP port of crates.io/selectors (Servo/Stylo CSS Selectors Level 4
+// parser, Bloom filter, AST, specificity builder, visitor, caches, and matching engine),
+// plus thin backward-compatible legacy css-what token API wrappers.
 
-import { isSpace, isAlpha, isDigit } from "cap:ascii";
-import { writeStr } from "cap:fmt";
+import { isSpace } from "cap:ascii";
+import { CssWriter } from "./sink.cp";
+import { CssInput } from "./selector_ast.cp";
 
+/// Feature flag for backward-compatible legacy `css-what` flat-token wrapper API.
+const FEATURE_LEGACY_CSS_WHAT: bool = true;
+
+// ---------------------------------------------------------------------------
+// Official Rust `selectors` 0.33.0 Public Re-exports
+// ---------------------------------------------------------------------------
+
+export {
+    CssWriter,
+    PresenceSink,
+    PushByte,
+    PushU32,
+    SliceSink,
+    ToCss,
+} from "./sink.cp";
+
+export {
+    KleeneBitAnd,
+    KleeneBitOr,
+    KleeneNot,
+    KleeneValue,
+} from "./kleene_value.cp";
+
+export {
+    NTH_CACHE_CAPACITY,
+    NTH_OF_SELECTOR_CACHES_CAPACITY,
+    NthIndexCache,
+    NthIndexCacheInner,
+    NthIndexOfSelectorsCaches,
+    OpaqueElement,
+    SelectorListCacheKey,
+} from "./nth_index_cache.cp";
+
+export {
+    AttrOperationKind,
+    AttrSelectorOperation,
+    AttrSelectorOperator,
+    AttrSelectorWithOptionalNamespace,
+    CaseSensitivity,
+    NamespaceConstraint,
+    NamespaceConstraintKind,
+    NamespacePrefixConstraint,
+    ParsedAttrSelectorOperation,
+    ParsedCaseSensitivity,
+    SELECTOR_WHITESPACE,
+    ascii_to_lower,
+    bytes_eq,
+    bytes_eq_ignore_ascii_case,
+    is_selector_whitespace,
+    str_eq,
+    str_eq_ignore_ascii_case,
+} from "./attr.cp";
+
+export {
+    ARRAY_SIZE,
+    BLOOM_HASH_MASK,
+    BOOL_STORAGE_BYTES,
+    BenchHashGenerator,
+    BloomFilter,
+    BloomStorage,
+    BloomStorageBool,
+    BloomStorageU8,
+    KEY_MASK,
+    KEY_SIZE,
+    NonCountingBloomFilter,
+    bloom_hash_str,
+    bloom_hash_str_lower,
+    hash1,
+    hash2,
+} from "./bloom.cp";
+
+export {
+    AnPlusB,
+    Combinator,
+    CombinatorComposition,
+    Component,
+    ComponentKind,
+    DefaultParser,
+    DefaultSelectorImpl,
+    ForgivingParsing,
+    GenericNonTSPseudoClass,
+    GenericPseudoElement,
+    LocalName,
+    MAX_10BIT,
+    MAX_SELECTOR_COMPONENTS,
+    MAX_SELECTOR_LIST_LEN,
+    MatchesFeaturelessHost,
+    NonTSPseudoClass,
+    NthSelectorData,
+    NthType,
+    ParseRelative,
+    Parser,
+    PseudoElement,
+    RelativeSelectorMatchHint,
+    SelectorBoundsSpec,
+    SelectorFlags,
+    SelectorImpl,
+    SelectorParseError,
+    SelectorParseErrorKind,
+    SelectorParsingState,
+    SourceLocation,
+    Specificity,
+    SpecificityAndFlags,
+} from "./parser_types.cp";
+
+export {
+    AncestorHashes,
+    AncestorIter,
+    CombinatorIter,
+    CssInput,
+    CssInputState,
+    RelativeSelector,
+    RelativeSelectorCombinatorCount,
+    Selector,
+    SelectorIter,
+    SelectorKey,
+    SelectorList,
+    collect_selector_hashes,
+    component_bloom_hash,
+    is_all_ascii_lowercase,
+    is_ascii_case_insensitive_html_attribute,
+    is_css2_pseudo_element,
+    is_ident_continue_byte,
+    is_ident_start_byte,
+    namespace_empty_string,
+    to_ascii_lowercase_buf,
+} from "./selector_ast.cp";
+
+export {
+    ComponentSink,
+    ExactChain,
+    SelectorBuilder,
+    complex_selector_specificity_and_flags,
+    relative_selector_list_specificity_and_flags,
+    selector_from_components,
+    selector_list_specificity_and_flags,
+    specificity_and_flags,
+} from "./builder.cp";
+
+export {
+    SelectorListKind,
+    SelectorStatsVisitor,
+    SelectorVisitor,
+} from "./visitor.cp";
+
+export {
+    ElementSelectorFlags,
+    IncludeStartingStyle,
+    MatchingContext,
+    MatchingForInvalidation,
+    MatchingMode,
+    NeedsSelectorFlags,
+    QuirksMode,
+    RELATIVE_CACHE_CAPACITY,
+    RELATIVE_FILTER_CAPACITY,
+    RelativeSelectorCache,
+    RelativeSelectorCachedMatch,
+    RelativeSelectorFilterMap,
+    RelativeTraversalKind,
+    SelectorCaches,
+    VisitedHandlingMode,
+} from "./context.cp";
+
+export {
+    DomAttr,
+    DomElementState,
+    DomNode,
+    DomTree,
+    Element,
+    MAX_DOM_ATTRS,
+    MAX_DOM_NODES,
+    MAX_DOM_PARTS,
+    MAX_DOM_STATES,
+} from "./tree.cp";
+
+export {
+    ParseSelectorListResult,
+    ParseSelectorResult,
+    parse_an_plus_b,
+    parse_inner_compound_selector,
+    parse_selector,
+    parse_selector_from_input,
+    parse_selector_list,
+    parse_selector_list_disallow_pseudo,
+    parse_selector_list_forgiving,
+    parse_selector_list_with_state,
+    replace_parent_selector,
+    replace_parent_selector_list,
+    serialize_selector,
+    serialize_selector_list,
+    try_parse_combinator,
+} from "./parser.cp";
+
+export {
+    CompoundMatchKind,
+    CompoundSelectorMatchingResult,
+    RECOMMENDED_SELECTOR_BLOOM_FILTER_SIZE,
+    SelectorMatchingResult,
+    SubjectOrPseudoElement,
+    compound_matches_featureless_host,
+    matches_compound_selector_from,
+    matches_relative_selector,
+    matches_selector,
+    matches_selector_kleene,
+    matches_selector_list,
+    select_name,
+    selector_may_match,
+    to_unconditional_case_sensitivity,
+} from "./matching.cp";
+
+// ---------------------------------------------------------------------------
+// Thin Legacy Wrappers (Backward compatibility for @cap/css-what callers)
+// ---------------------------------------------------------------------------
+
+/// Legacy flat selector token kind.
+@cfg(FEATURE_LEGACY_CSS_WHAT)
 @[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum CssTokenKind {
     Tag,
@@ -21,6 +239,8 @@ pub enum CssTokenKind {
     Comma,
 }
 
+/// Legacy flat attribute selector operator kind.
+@cfg(FEATURE_LEGACY_CSS_WHAT)
 @[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub enum AttrAction {
     Exists,
@@ -33,6 +253,8 @@ pub enum AttrAction {
     Hyphen,
 }
 
+/// Legacy flat selector token struct.
+@cfg(FEATURE_LEGACY_CSS_WHAT)
 @[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct CssSelectorToken {
     kind: CssTokenKind,
@@ -42,324 +264,169 @@ pub struct CssSelectorToken {
     ignore_case: bool,
 }
 
-struct CwhWriter {
-    buf: []u8,
-    pos: usize,
-    overflow: bool,
-
-    fn writeByte(*_, b: u8) {
-        if (_.overflow) return;
-        if (_.pos >= _.buf.len) {
-            _.overflow = true;
-            return;
-        }
-        _.buf[_.pos] = b;
-        _.pos += 1;
-    }
-
-    fn putStr(*_, s: string) {
-        if (_.overflow) return;
-        if (_.pos + s.len > _.buf.len) {
-            _.overflow = true;
-            return;
-        }
-        _.pos = writeStr(s, _.buf, _.pos);
-    }
+@cfg(FEATURE_LEGACY_CSS_WHAT)
+fn legacy_tok(kind: CssTokenKind, name: string, value: string, action: AttrAction, ignore_case: bool): CssSelectorToken {
+    return CssSelectorToken{ kind: kind, name: name, value: value, action: action, ignore_case: ignore_case };
 }
 
-fn cwhIsIdentStart(c: u8): bool {
-    return isAlpha(c) || c == '_' || c == '-' || c >= 0x80;
-}
-
-fn cwhIsIdentChar(c: u8): bool {
-    return cwhIsIdentStart(c) || isDigit(c);
-}
-
-fn cwhSkipSpace(s: string, start: usize): usize {
-    let i = start;
-    while (i < s.len && isSpace(s[i])) {
-        i += 1;
-    }
-    return i;
-}
-
-fn cwhScanIdent(s: string, start: usize): usize {
-    let i = start;
-    if (i >= s.len) return start;
-    if (s[i] != '\\' && !cwhIsIdentStart(s[i])) return start;
-    while (i < s.len) {
-        if (s[i] == '\\') {
-            if (i + 1 >= s.len) return start;
-            i += 2;
-        } else if (cwhIsIdentChar(s[i])) {
-            i += 1;
-        } else {
-            break;
-        }
-    }
-    return i;
-}
-
-fn cwhIsCombinatorChar(c: u8): bool {
-    return c == '>' || c == '+' || c == '~' || c == ',';
-}
-
-fn cwhToken(kind: CssTokenKind, name: string, value: string, action: AttrAction, ignore_case: bool): CssSelectorToken {
-    return CssSelectorToken{
-        kind: kind,
-        name: name,
-        value: value,
-        action: action,
-        ignore_case: ignore_case,
-    };
-}
-
+/// Legacy zero-allocation flat selector tokenizer wrapper backed by `CssInput`.
+@cfg(FEATURE_LEGACY_CSS_WHAT)
 pub fn parseCssSelector(selector: string, out: []CssSelectorToken): i64 {
-    let i = cwhSkipSpace(selector, 0);
-    let end = selector.len;
-    while (end > i && isSpace(selector[end - 1])) {
-        end -= 1;
-    }
-    if (i >= end) return 0;
+    let input = CssInput.new(selector);
+    * = input.skip_whitespace();
+    if (input.is_exhausted()) return 0;
 
     let count: usize = 0;
     let expect_selector = true;
     let had_space = false;
 
-    while (i < end) {
-        if (isSpace(selector[i])) {
+    while (!input.is_exhausted()) {
+        if (input.skip_whitespace()) {
             had_space = true;
-            i = cwhSkipSpace(selector, i);
-            continue;
+            if (input.is_exhausted()) break;
         }
+        const ch = input.peek().?;
 
-        const ch = selector[i];
-
-        // Explicit combinators & comma
-        if (cwhIsCombinatorChar(ch)) {
-            if (expect_selector) return -1;
-            if (count >= out.len) return -1;
+        if (ch == '>' || ch == '+' || ch == '~' || ch == ',') {
+            if (expect_selector || count >= out.len) return -1;
             let k: CssTokenKind = .Comma;
-            if (ch == '>') {
-                k = .Child;
-            } else if (ch == '+') {
-                k = .Adjacent;
-            } else if (ch == '~') {
-                k = .Sibling;
-            } else {
-                k = .Comma;
-            }
-            out[count] = cwhToken(k, "", "", .Exists, false);
+            if (ch == '>') k = .Child;
+            else if (ch == '+') k = .Adjacent;
+            else if (ch == '~') k = .Sibling;
+            out[count] = legacy_tok(k, "", "", .Exists, false);
             count += 1;
-            i += 1;
+            * = input.advance();
             expect_selector = true;
             had_space = false;
             continue;
         }
 
-        // Descendant combinator if whitespace separated two compound selectors
         if (had_space && !expect_selector) {
             if (count >= out.len) return -1;
-            out[count] = cwhToken(.Descendant, "", "", .Exists, false);
+            out[count] = legacy_tok(.Descendant, "", "", .Exists, false);
             count += 1;
         }
         had_space = false;
 
         if (ch == '*') {
             if (count >= out.len) return -1;
-            out[count] = cwhToken(.Universal, "*", "", .Exists, false);
+            out[count] = legacy_tok(.Universal, "*", "", .Exists, false);
             count += 1;
-            i += 1;
+            * = input.advance();
             expect_selector = false;
             continue;
         }
 
         if (ch == '#' || ch == '.') {
-            i += 1;
-            const id_end = cwhScanIdent(selector, i);
-            if (id_end == i) return -1;
-            if (count >= out.len) return -1;
+            * = input.advance();
+            const id = input.scan_ident();
+            if (id == null || count >= out.len) return -1;
             let k: CssTokenKind = .Id;
             if (ch == '.') k = .Class;
-            out[count] = cwhToken(k, selector[i..id_end], "", .Exists, false);
+            out[count] = legacy_tok(k, id.?, "", .Exists, false);
             count += 1;
-            i = id_end;
             expect_selector = false;
             continue;
         }
 
         if (ch == '[') {
-            i += 1;
-            i = cwhSkipSpace(selector, i);
-            const name_start = i;
-            const name_end = cwhScanIdent(selector, i);
-            if (name_end == name_start) return -1;
-            const attr_name = selector[name_start..name_end];
-            i = cwhSkipSpace(selector, name_end);
-            if (i >= end) return -1;
-
-            if (selector[i] == ']') {
-                if (count >= out.len) return -1;
-                out[count] = cwhToken(.Attribute, attr_name, "", .Exists, false);
+            * = input.advance();
+            const inner = input.scan_balanced_brackets();
+            if (inner == null || count >= out.len) return -1;
+            let sub = CssInput.new(inner.?);
+            * = sub.skip_whitespace();
+            const aname = sub.scan_ident();
+            if (aname == null) return -1;
+            * = sub.skip_whitespace();
+            if (sub.is_exhausted()) {
+                out[count] = legacy_tok(.Attribute, aname.?, "", .Exists, false);
                 count += 1;
-                i += 1;
                 expect_selector = false;
                 continue;
             }
-
+            const op_c = sub.peek().?;
             let action: AttrAction = .Equals;
-            const op_c = selector[i];
             if (op_c == '=') {
-                action = .Equals;
-                i += 1;
-            } else if (i + 1 < end && selector[i + 1] == '=') {
-                if (op_c == '^') {
-                    action = .Start;
-                } else if (op_c == '$') {
-                    action = .End;
-                } else if (op_c == '*') {
-                    action = .Any;
-                } else if (op_c == '!') {
-                    action = .Not;
-                } else if (op_c == '~') {
-                    action = .Element;
-                } else if (op_c == '|') {
-                    action = .Hyphen;
-                } else {
-                    return -1;
-                }
-                i += 2;
+                * = sub.advance();
+            } else if (sub.peek_at(1) != null && sub.peek_at(1).? == '=') {
+                if (op_c == '^') action = .Start;
+                else if (op_c == '$') action = .End;
+                else if (op_c == '*') action = .Any;
+                else if (op_c == '!') action = .Not;
+                else if (op_c == '~') action = .Element;
+                else if (op_c == '|') action = .Hyphen;
+                else return -1;
+                * = sub.advance();
+                * = sub.advance();
             } else {
                 return -1;
             }
-
-            i = cwhSkipSpace(selector, i);
-            if (i >= end) return -1;
-
-            let val_slice: string = "";
-            if (selector[i] == '"' || selector[i] == '\'') {
-                const quote = selector[i];
-                i += 1;
-                const vstart = i;
-                let closed = false;
-                while (i < end) {
-                    if (selector[i] == '\\') {
-                        if (i + 1 >= end) return -1;
-                        i += 2;
-                        continue;
-                    }
-                    if (selector[i] == quote) {
-                        val_slice = selector[vstart..i];
-                        i += 1;
-                        closed = true;
-                        break;
-                    }
-                    i += 1;
-                }
-                if (!closed) return -1;
+            * = sub.skip_whitespace();
+            if (sub.is_exhausted()) return -1;
+            let val_s = "";
+            const vb = sub.peek().?;
+            if (vb == '"' || vb == '\'') {
+                const qs = sub.scan_quoted_string();
+                if (qs == null) return -1;
+                val_s = qs.?;
             } else {
-                const vstart = i;
-                while (i < end && !isSpace(selector[i]) && selector[i] != ']') {
-                    if (selector[i] == '\\') {
-                        if (i + 1 >= end) return -1;
-                        i += 2;
-                        continue;
+                const vstart = sub.pos;
+                while (!sub.is_exhausted() && !isSpace(sub.peek().?)) {
+                    if (sub.peek().? == '\\') {
+                        * = sub.advance();
+                        if (sub.is_exhausted()) return -1;
                     }
-                    i += 1;
+                    * = sub.advance();
                 }
-                if (i == vstart) return -1;
-                val_slice = selector[vstart..i];
+                if (sub.pos == vstart) return -1;
+                val_s = sub.src[vstart..sub.pos];
             }
-
-            i = cwhSkipSpace(selector, i);
+            * = sub.skip_whitespace();
             let ignore_case = false;
-            if (i < end && selector[i] != ']') {
-                const flag = selector[i];
-                if (flag == 'i' || flag == 'I') {
-                    ignore_case = true;
-                } else if (flag == 's' || flag == 'S') {
-                    ignore_case = false;
-                } else {
-                    return -1;
-                }
-                i += 1;
-                i = cwhSkipSpace(selector, i);
+            if (!sub.is_exhausted()) {
+                const fb = sub.peek().?;
+                if (fb == 'i' || fb == 'I') ignore_case = true;
+                else if (fb == 's' || fb == 'S') ignore_case = false;
+                else return -1;
+                * = sub.advance();
+                * = sub.skip_whitespace();
+                if (!sub.is_exhausted()) return -1;
             }
-
-            if (i >= end || selector[i] != ']') return -1;
-            i += 1;
-
-            if (count >= out.len) return -1;
-            out[count] = cwhToken(.Attribute, attr_name, val_slice, action, ignore_case);
+            out[count] = legacy_tok(.Attribute, aname.?, val_s, action, ignore_case);
             count += 1;
             expect_selector = false;
             continue;
         }
 
         if (ch == ':') {
+            * = input.advance();
             let is_elem = false;
-            i += 1;
-            if (i < end && selector[i] == ':') {
+            if (input.peek() != null && input.peek().? == ':') {
                 is_elem = true;
-                i += 1;
+                * = input.advance();
             }
-            const pstart = i;
-            const pend = cwhScanIdent(selector, i);
-            if (pend == pstart) return -1;
-            const pname = selector[pstart..pend];
-            i = pend;
-
-            let parg: string = "";
-            if (i < end && selector[i] == '(') {
-                i += 1;
-                const astart = i;
-                let depth: i32 = 1;
-                let in_quote: u8 = 0;
-                while (i < end && depth > 0) {
-                    const c = selector[i];
-                    if (c == '\\') {
-                        if (i + 1 >= end) return -1;
-                        i += 2;
-                        continue;
-                    }
-                    if (in_quote != 0) {
-                        if (c == in_quote) in_quote = 0;
-                    } else {
-                        if (c == '"' || c == '\'') {
-                            in_quote = c;
-                        } else if (c == '(') {
-                            depth += 1;
-                        } else if (c == ')') {
-                            depth -= 1;
-                            if (depth == 0) {
-                                parg = selector[astart..i];
-                                i += 1;
-                                break;
-                            }
-                        }
-                    }
-                    i += 1;
-                }
-                if (depth != 0) return -1;
+            const pname = input.scan_ident();
+            if (pname == null) return -1;
+            let parg = "";
+            if (input.peek() != null && input.peek().? == '(') {
+                * = input.advance();
+                const pa = input.scan_balanced_parens();
+                if (pa == null) return -1;
+                parg = pa.?;
             }
-
             if (count >= out.len) return -1;
             let k: CssTokenKind = .Pseudo;
             if (is_elem) k = .PseudoElement;
-            out[count] = cwhToken(k, pname, parg, .Exists, false);
+            out[count] = legacy_tok(k, pname.?, parg, .Exists, false);
             count += 1;
             expect_selector = false;
             continue;
         }
 
-        // Tag name
-        const tstart = i;
-        const tend = cwhScanIdent(selector, i);
-        if (tend == tstart) return -1;
-        if (count >= out.len) return -1;
-        out[count] = cwhToken(.Tag, selector[tstart..tend], "", .Exists, false);
+        const tag = input.scan_ident();
+        if (tag == null || count >= out.len) return -1;
+        out[count] = legacy_tok(.Tag, tag.?, "", .Exists, false);
         count += 1;
-        i = tend;
         expect_selector = false;
     }
 
@@ -367,80 +434,70 @@ pub fn parseCssSelector(selector: string, out: []CssSelectorToken): i64 {
     return count as i64;
 }
 
+/// Legacy zero-allocation flat selector serializer wrapper backed by `CssWriter`.
+@cfg(FEATURE_LEGACY_CSS_WHAT)
 pub fn stringifyCssSelector(tokens: []const CssSelectorToken, out: []u8): usize {
     if (tokens.len == 0) return 0;
-    let w = CwhWriter{ buf: out, pos: 0, overflow: false };
-
+    let w = CssWriter.new(out);
     let i: usize = 0;
     while (i < tokens.len) {
         const tok = tokens[i];
         if (tok.kind == .Tag) {
-            w.putStr(tok.name);
+            * = w.write_str(tok.name);
         } else if (tok.kind == .Universal) {
-            w.writeByte('*');
+            * = w.write_byte('*');
         } else if (tok.kind == .Id) {
-            w.writeByte('#');
-            w.putStr(tok.name);
+            * = w.write_byte('#');
+            * = w.write_str(tok.name);
         } else if (tok.kind == .Class) {
-            w.writeByte('.');
-            w.putStr(tok.name);
+            * = w.write_byte('.');
+            * = w.write_str(tok.name);
         } else if (tok.kind == .Attribute) {
-            w.writeByte('[');
-            w.putStr(tok.name);
+            * = w.write_byte('[');
+            * = w.write_str(tok.name);
             if (tok.action != .Exists) {
-                if (tok.action == .Equals) {
-                    w.writeByte('=');
-                } else if (tok.action == .Start) {
-                    w.putStr("^=");
-                } else if (tok.action == .End) {
-                    w.putStr("$=");
-                } else if (tok.action == .Any) {
-                    w.putStr("*=");
-                } else if (tok.action == .Not) {
-                    w.putStr("!=");
-                } else if (tok.action == .Element) {
-                    w.putStr("~=");
-                } else if (tok.action == .Hyphen) {
-                    w.putStr("|=");
-                }
-                w.writeByte('"');
-                w.putStr(tok.value);
-                w.writeByte('"');
-                if (tok.ignore_case) {
-                    w.putStr(" i");
-                }
+                if (tok.action == .Equals) * = w.write_byte('=');
+                else if (tok.action == .Start) * = w.write_str("^=");
+                else if (tok.action == .End) * = w.write_str("$=");
+                else if (tok.action == .Any) * = w.write_str("*=");
+                else if (tok.action == .Not) * = w.write_str("!=");
+                else if (tok.action == .Element) * = w.write_str("~=");
+                else if (tok.action == .Hyphen) * = w.write_str("|=");
+                * = w.write_byte('"');
+                * = w.write_str(tok.value);
+                * = w.write_byte('"');
+                if (tok.ignore_case) * = w.write_str(" i");
             }
-            w.writeByte(']');
+            * = w.write_byte(']');
         } else if (tok.kind == .Pseudo) {
-            w.writeByte(':');
-            w.putStr(tok.name);
+            * = w.write_byte(':');
+            * = w.write_str(tok.name);
             if (tok.value.len > 0) {
-                w.writeByte('(');
-                w.putStr(tok.value);
-                w.writeByte(')');
+                * = w.write_byte('(');
+                * = w.write_str(tok.value);
+                * = w.write_byte(')');
             }
         } else if (tok.kind == .PseudoElement) {
-            w.putStr("::");
-            w.putStr(tok.name);
+            * = w.write_str("::");
+            * = w.write_str(tok.name);
             if (tok.value.len > 0) {
-                w.writeByte('(');
-                w.putStr(tok.value);
-                w.writeByte(')');
+                * = w.write_byte('(');
+                * = w.write_str(tok.value);
+                * = w.write_byte(')');
             }
         } else if (tok.kind == .Descendant) {
-            w.writeByte(' ');
+            * = w.write_byte(' ');
         } else if (tok.kind == .Child) {
-            w.putStr(" > ");
+            * = w.write_str(" > ");
         } else if (tok.kind == .Adjacent) {
-            w.putStr(" + ");
+            * = w.write_str(" + ");
         } else if (tok.kind == .Sibling) {
-            w.putStr(" ~ ");
+            * = w.write_str(" ~ ");
         } else if (tok.kind == .Comma) {
-            w.putStr(", ");
+            * = w.write_str(", ");
         }
         i += 1;
     }
-
-    if (w.overflow) return 0;
-    return w.pos;
+    if (w.has_overflow()) return 0;
+    return w.len();
 }

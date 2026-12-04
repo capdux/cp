@@ -1915,3 +1915,12 @@
   - [lib/base64/index.cp](file:///data/dev/cp/lib/base64/index.cp)（`base64` 0.22.1，12 子模块）：1,090 → 3,963 纯代码（86.1%）、570 行 `///`、8 Trait（`Engine`/`Config`/`GeneralPurpose`/`DecoderReader`/`EncoderWriter` 等）。
   - [packages/regex/src/index.cp](file:///data/dev/cp/packages/regex/src/index.cp)（`regex` 1.13.2，11 子模块）：104 → 4,272 纯代码（127.6%）、868 行 `///`、Thompson NFA + PikeVM、2/2 宏与 7 Trait。
 - 全部 42 个 `.cp` 文件通过 `cpc --lib` + `zig ast-check`，顺序 `cap test -m`（8/8）一次全绿。
+
+## [2026-12-04] - Rust 1:1 深度补齐 Batch 11（`uuidv7`/`css-what`/`http`/`memchr`/`itertools`）
+- 完成 5 个 6k~8k RS LOC 级大中型核心包（69 个模块化 `.cp` 文件、45/45 个 Rust 宏、52 个 Trait、5,798 行 `///` 文档注释）1:1 深度补齐：
+  - [packages/uuidv7/src/index.cp](file:///data/dev/cp/packages/uuidv7/src/index.cp)（`uuid`，12 子模块）：165 → 5,152 纯代码（85.3%）、966 行 `///`、迁移 9/9 宏、v1–v8 + `Timestamp`/`ContextV7`/`Hyphenated`/`Urn`/`Braced` + 4 Trait。
+  - [packages/css-what/src/index.cp](file:///data/dev/cp/packages/css-what/src/index.cp)（`selectors` 0.33.0，14 子模块）：403 → 7,693 纯代码（111.5%）、1,376 行 `///`、完整 Selectors Level 4 解析器 + 匹配引擎 + BloomFilter + 14 Trait + 2/2 宏。
+  - [packages/http/src/index.cp](file:///data/dev/cp/packages/http/src/index.cp)（`http` 1.5.0，14 子模块）：225 → 6,574 纯代码（87.2%）、1,290 行 `///`、迁移 8/8 宏、61 个 `StatusCode` + 81 个标准 Header + `HeaderMap`/`Uri`/`Request`/`Response` + 6 Trait。
+  - [packages/memchr/src/index.cp](file:///data/dev/cp/packages/memchr/src/index.cp)（`memchr` 2.8.0，15 子模块）：323 → 6,897 纯代码（86.6%）、1,198 行 `///`、迁移 10/10 宏、SWAR/SIMD `memchr*` + `memmem` Two-Way/Rabin-Karp/PackedPair + 5 Trait。
+  - [packages/itertools/src/index.cp](file:///data/dev/cp/packages/itertools/src/index.cp)（`itertools` 0.13.0，14 子模块）：278 → 7,089 纯代码（87.0%）、968 行 `///`、迁移全部 16/16 宏（`izip!`/`iproduct!`/`chain!` 等）与全部 18 个官方 Trait（共 23 Trait）。
+- 同步对齐 [cap/test/testCapMemchr.cp](file:///data/dev/cp/cap/test/testCapMemchr.cp)（官方 `Option<usize>`/`null` 契约）、[cap/test/testCapHttpTypes.cp](file:///data/dev/cp/cap/test/testCapHttpTypes.cp)（RFC 9110 `100..=999` 契约）与 [cap/test/testCapUuidV7.cp](file:///data/dev/cp/cap/test/testCapUuidV7.cp)；顺序 `cap test -m` **7/7 全绿**。

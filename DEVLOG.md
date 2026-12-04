@@ -847,3 +847,6 @@
 
 ## 2026-12-04: Rust 1:1 深度补齐 Batch 10（6 个中型标准库/包，42 文件，8/8 一次全绿）
 - 4 路并行完成 `cap:color`/`cap:fs`/`cap:cbor`/`cap:logger`/`cap:base64`/`packages/regex` 1:1 补齐（纯代码 86.1%~166.0%，迁移 46/46 宏 + 34 Trait），全部 42 文件 `cpc --lib` + `zig ast-check` 与 8/8 `cap test -m` 一次全绿。至此达标数跃升至 **70/90**。
+
+## 2026-12-04: Rust 1:1 深度补齐 Batch 11（5 个 6k~8k 级核心包，69 子模块，7/7 全绿）
+- 5 路并行完成 `uuid`/`selectors`/`http`/`memchr`/`itertools` 1:1 深度补齐（纯代码 85.3%~111.5%，迁移 45/45 宏 + 52 Trait），顺序 `cap test -m` 7/7 全绿。累计达标数跃升至 **75/90**。

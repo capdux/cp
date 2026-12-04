@@ -47,14 +47,16 @@ fn main() {
         let buf: [36]u8 = undefined;
         expect_eq(formatHyphenated(orig, buf[0..36]), 36 as usize);
 
-        let parsed = UuidV7 { bytes: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] };
+        let zbuf: [16]u8 = [0; 16];
+        let parsed = UuidV7 { bytes: zbuf };
         expect_eq(parse(buf[0..36], &parsed), true);
         expect_eq(compare(orig, parsed), 0 as i32);
         expect_eq(timestampMs(parsed), 1764160000123 as u64);
     });
 
     test("3. @cap/uuid-v7 — 32-char compact hex & uppercase parsing", () => {
-        let parsed = UuidV7 { bytes: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] };
+        let zbuf: [16]u8 = [0; 16];
+        let parsed = UuidV7 { bytes: zbuf };
         expect_eq(parse("017F22E279B07CC398C4DC0C0C07398F", &parsed), true);
         expect_eq(timestampMs(parsed), 1645557742000 as u64);
         expect_eq(version(parsed), 7 as u8);
