@@ -1971,3 +1971,11 @@
   - 新增 `BuildOptions.explicit_exe` 使 `--exe` 始终强制 `build-exe`；
   - 将 `build_type_resolved` 解析提前至 `base_ext` 之前，确保扩展名与构建类型严格一致。
 - 已通过 `bash scripts/sync_cap.sh release` 发布 `ReleaseFast` 版 `/root/.cap/bin/cap`，验证 `cap build -m -f -B` 生成正常可执行 ELF 并结单通知 `capsurf_agy`。
+
+## [2026-12-05] - Phase 1：`cap deploy` 生产级加固与 Git Push 安全闭环（17/17 回归全绿）
+- 升级 [cap/src/deploy.zig](file:///data/dev/cp/cap/src/deploy.zig)：
+  - **Git 推送防泄露与分叉保护**：自动检测 `.env.local` 是否已被 Git 跟踪（`git ls-files`），若已跟踪则自动 `git rm --cached .env.local` 防泄露；推送前检测远端领先/分叉（`HEAD..@{u}` 与 `non-fast-forward`），明确报 `failed_gate="git_diverged"` 与 `git pull --rebase` 修复建议；`repos/ensure` 返回 `git_url`/`clone_url` 且本地无 `origin` 时自动绑定远端并首推。
+  - **本地极速 `cpc check --brief` 预检门禁**：打包上传前自动本地静态检查入口 `.cp`，毫秒级拦截语法/借用错误（`failed_gate="local_cpc_check"`，支持 `--no-check` 跳过）。
+  - **生产观测与定向回滚**：新增 `--status`、`--logs`、`--history` 以及 `-b/--back [version]` 定向版本回滚。
+  - **安全红线与容错升级**：支持 `.capignore` 排除规则；红线密钥扫描扩展至 AWS `AKIA...`、`github_pat_`、`sk-proj-`、`sk-ant-`、EC/OpenSSH 私钥；HTTP 请求支持 429/502/503/504 与瞬时网络错误的 3 次退避重试，并明确区分 401/403 诊断。
+- 新增永久端到端回归测试 [scripts/test_cap_deploy.py](file:///data/dev/cp/scripts/test_cap_deploy.py)（17/17 全绿）。

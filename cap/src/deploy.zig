@@ -11,17 +11,22 @@ pub const DeployMode = enum {
     preview_run, // default: upload -> 9 gates -> https://<name>.capdux.run
     promote_app, // -a / --app: promote verified .run -> https://<name>.capdux.app
     prod_direct, // -p / --prod: upload -> 9 gates -> https://<name>.capdux.app
-    rollback, // -b / --back: instant rollback of .app
+    rollback, // -b / --back [ver]: instant rollback of .app
     dry_run, // -d / --dry: local redline preflight + .tar.zst pack only
+    status, // --status: inspect live .run/.app deployment status
+    logs, // --logs: fetch recent BEAM runtime logs
+    history, // --history: list recent deployments for rollback
 };
 
 pub const DeployOptions = struct {
     mode: DeployMode = .preview_run,
     app_name: ?[]const u8 = null,
+    rollback_version: ?[]const u8 = null,
     server: []const u8 = DEFAULT_DEPLOY_SERVER,
     token_cli: ?[]const u8 = null,
     json_output: bool = false,
     auto_yes: bool = false,
+    skip_local_check: bool = false,
     show_help: bool = false,
 };
 
@@ -66,8 +71,12 @@ pub fn printUsage() void {
         \\  -n, --name <app>          App name (default: "name" in cap.json or directory name)
         \\  -a, --app                 Promote verified .run preview to https://<name>.capdux.app (needs deploy:prod)
         \\  -p, --prod                Pack + upload + 9-gate check + one-step deploy to .app (403 on default AI token)
-        \\  -b, --back                Instant rollback of .app production release to previous version
-        \\  -d, --dry                 Local redline preflight + .tar.zst pack & file list only (no upload)
+        \\  -b, --back [ver]          Instant rollback of .app production release (default: previous version)
+        \\  -d, --dry                 Local redline preflight + cpc check + .tar.zst pack & file list (no upload)
+        \\  --status                  Show live deployment status (.run / .app URLs & BEAM health)
+        \\  --logs                    Fetch recent BEAM runtime logs for this app
+        \\  --history                 List recent deployment versions (for -b/--back)
+        \\  --no-check                Skip local pre-deploy `cpc check` gate
         \\  -j, --json                AI-First structured JSON output (with failed_gate & fix_hint on error)
         \\  -s, --server <url>        Deploy server (default: https://console.capdux.app)
         \\  -t, --token <tok>         Temporary API token override (otherwise .env.local -> CAPDUX_TOKEN -> ~/.cap/cloud.json)
@@ -101,6 +110,21 @@ pub fn parseArgs(args: []const []const u8) !DeployOptions {
             opts.mode = .prod_direct;
         } else if (std.mem.eql(u8, arg, "-b") or std.mem.eql(u8, arg, "--back")) {
             opts.mode = .rollback;
+            if (i + 1 < args.len and !std.mem.startsWith(u8, args[i + 1], "-")) {
+                i += 1;
+                opts.rollback_version = args[i];
+            }
+        } else if (std.mem.startsWith(u8, arg, "--back=")) {
+            opts.mode = .rollback;
+            opts.rollback_version = arg["--back=".len..];
+        } else if (std.mem.eql(u8, arg, "--status")) {
+            opts.mode = .status;
+        } else if (std.mem.eql(u8, arg, "--logs")) {
+            opts.mode = .logs;
+        } else if (std.mem.eql(u8, arg, "--history")) {
+            opts.mode = .history;
+        } else if (std.mem.eql(u8, arg, "--no-check")) {
+            opts.skip_local_check = true;
         } else if (std.mem.eql(u8, arg, "-d") or std.mem.eql(u8, arg, "--dry") or std.mem.eql(u8, arg, "--dry-run")) {
             opts.mode = .dry_run;
         } else if (std.mem.eql(u8, arg, "-j") or std.mem.eql(u8, arg, "--json")) {
@@ -393,7 +417,39 @@ fn shouldExcludePath(rel: []const u8) bool {
     return false;
 }
 
-fn collectProjectFiles(allocator: std.mem.Allocator, rel_dir: []const u8, out: *std.ArrayList([]const u8)) !void {
+fn loadCapIgnorePatterns(allocator: std.mem.Allocator) std.ArrayList([]u8) {
+    var list: std.ArrayList([]u8) = .empty;
+    const content = readFileIfExists(allocator, ".capignore", 256 * 1024) orelse return list;
+    defer allocator.free(content);
+    var it = std.mem.splitScalar(u8, content, '\n');
+    while (it.next()) |raw| {
+        const line = std.mem.trim(u8, raw, " \t\r");
+        if (line.len == 0 or line[0] == '#') continue;
+        const dup = allocator.dupe(u8, line) catch continue;
+        list.append(allocator, dup) catch {
+            allocator.free(dup);
+            continue;
+        };
+    }
+    return list;
+}
+
+fn matchesIgnorePattern(rel: []const u8, patterns: []const []u8) bool {
+    const base = std.Io.Dir.path.basename(rel);
+    for (patterns) |pat| {
+        if (std.mem.endsWith(u8, pat, "/")) {
+            if (std.mem.startsWith(u8, rel, pat)) return true;
+        } else if (std.mem.startsWith(u8, pat, "*.")) {
+            if (std.mem.endsWith(u8, base, pat[1..])) return true;
+        } else {
+            if (std.mem.eql(u8, rel, pat) or std.mem.eql(u8, base, pat)) return true;
+            if (std.mem.startsWith(u8, rel, pat) and rel.len > pat.len and rel[pat.len] == '/') return true;
+        }
+    }
+    return false;
+}
+
+fn collectProjectFiles(allocator: std.mem.Allocator, rel_dir: []const u8, ignore_patterns: []const []u8, out: *std.ArrayList([]const u8)) !void {
     const io = main_mod.global_io;
     var dir = if (rel_dir.len == 0)
         try std.Io.Dir.openDir(.cwd(), io, ".", .{ .iterate = true })
@@ -411,14 +467,14 @@ fn collectProjectFiles(allocator: std.mem.Allocator, rel_dir: []const u8, out: *
         if (entry.kind == .directory) {
             const with_slash = try std.fmt.allocPrint(allocator, "{s}/", .{rel});
             defer allocator.free(with_slash);
-            if (shouldExcludePath(with_slash) or std.mem.eql(u8, entry.name, ".git") or std.mem.eql(u8, entry.name, ".cap")) {
+            if (shouldExcludePath(with_slash) or matchesIgnorePattern(with_slash, ignore_patterns) or std.mem.eql(u8, entry.name, ".git") or std.mem.eql(u8, entry.name, ".cap")) {
                 allocator.free(rel);
                 continue;
             }
-            try collectProjectFiles(allocator, rel, out);
+            try collectProjectFiles(allocator, rel, ignore_patterns, out);
             allocator.free(rel);
         } else if (entry.kind == .file) {
-            if (shouldExcludePath(rel)) {
+            if (shouldExcludePath(rel) or matchesIgnorePattern(rel, ignore_patterns)) {
                 allocator.free(rel);
                 continue;
             }
@@ -436,12 +492,18 @@ fn strLessThan(_: void, a: []const u8, b: []const u8) bool {
 fn scanForHardcodedSecrets(allocator: std.mem.Allocator, rel_paths: []const []const u8) ?[]const u8 {
     const markers = [_][]const u8{
         "CAPDUX_TOKEN=cap_",
+        "CAPDUX_TOKEN=tok_",
         "-----BEGIN PRIVATE KEY-----",
         "-----BEGIN RSA PRIVATE KEY-----",
+        "-----BEGIN EC PRIVATE KEY-----",
+        "-----BEGIN OPENSSH PRIVATE KEY-----",
         "ghp_",
+        "github_pat_",
+        "sk-proj-",
+        "sk-ant-",
     };
     for (rel_paths) |p| {
-        if (!std.mem.endsWith(u8, p, ".cp") and !std.mem.endsWith(u8, p, ".json")) continue;
+        if (!std.mem.endsWith(u8, p, ".cp") and !std.mem.endsWith(u8, p, ".json") and !std.mem.endsWith(u8, p, ".toml")) continue;
         const data = readFileIfExists(allocator, p, 2 * 1024 * 1024) orelse continue;
         defer allocator.free(data);
         for (markers) |m| {
@@ -449,8 +511,75 @@ fn scanForHardcodedSecrets(allocator: std.mem.Allocator, rel_paths: []const []co
                 return p;
             }
         }
+        // Detect AWS access key IDs (AKIA + 16 uppercase alphanumeric chars)
+        var pos: usize = 0;
+        while (std.mem.indexOfPos(u8, data, pos, "AKIA")) |idx| {
+            if (idx + 20 <= data.len) {
+                var all_alnum = true;
+                for (data[idx + 4 .. idx + 20]) |c| {
+                    if (!((c >= 'A' and c <= 'Z') or (c >= '0' and c <= '9'))) {
+                        all_alnum = false;
+                        break;
+                    }
+                }
+                if (all_alnum) return p;
+            }
+            pos = idx + 4;
+        }
     }
     return null;
+}
+
+fn resolveEntrypointCp(allocator: std.mem.Allocator) ?[]u8 {
+    if (readFileIfExists(allocator, "cap.json", 1024 * 1024)) |content| {
+        defer allocator.free(content);
+        if (manifest.Manifest.parse(allocator, content)) |mf_val| {
+            var mf = mf_val;
+            defer mf.deinit(allocator);
+            const cand = mf.main orelse (if (mf.build_config) |bc| bc.entry else null);
+            if (cand) |c| {
+                if (fileExistsRel(c)) return allocator.dupe(u8, c) catch null;
+            }
+        } else |_| {}
+    }
+    const fallbacks = [_][]const u8{ "src/main.cp", "main.cp", "index.cp" };
+    for (fallbacks) |fb| {
+        if (fileExistsRel(fb)) return allocator.dupe(u8, fb) catch null;
+    }
+    return null;
+}
+
+const LocalCheckResult = struct {
+    ok: bool,
+    output: []const u8,
+};
+
+fn runLocalCpcCheck(allocator: std.mem.Allocator, entry_cp: []const u8) LocalCheckResult {
+    const cpc_bin = "/data/dev/cp/cpc/target/release/cpc";
+    const bin_to_use: []const u8 = if (std.Io.Dir.statFile(.cwd(), main_mod.global_io, cpc_bin, .{}) catch null != null)
+        cpc_bin
+    else
+        "cpc";
+    const argv = [_][]const u8{
+        bin_to_use,
+        "check",
+        "--brief",
+        entry_cp,
+    };
+    const res = runCommandCapture(allocator, &argv) catch {
+        // If cpc binary is not installed in PATH, do not hard-block dry/deploy
+        return .{ .ok = true, .output = allocator.alloc(u8, 0) catch &.{} };
+    };
+    if (res.ok) {
+        allocator.free(res.stdout);
+        allocator.free(res.stderr);
+        return .{ .ok = true, .output = allocator.alloc(u8, 0) catch &.{} };
+    }
+    const combined = if (res.stderr.len > 0) res.stderr else res.stdout;
+    const dup = allocator.dupe(u8, std.mem.trim(u8, combined, " \t\r\n")) catch (allocator.alloc(u8, 0) catch &.{});
+    allocator.free(res.stdout);
+    allocator.free(res.stderr);
+    return .{ .ok = false, .output = dup };
 }
 
 fn emitJsonError(
@@ -481,6 +610,7 @@ const GitSyncResult = struct {
     auto_pushed: bool,
     git_rev: []const u8,
     gitignore_updated: bool,
+    env_untracked: bool = false,
     failed_gate: ?[]const u8 = null,
     error_msg: ?[]const u8 = null,
     fix_hint: ?[]const u8 = null,
@@ -509,6 +639,26 @@ fn runGitPreflightAndSync(allocator: std.mem.Allocator, opts: DeployOptions) !Gi
         return result;
     }
     result.is_git_repo = true;
+
+    // 0. If .env.local is already tracked in git index, immediately untrack it to prevent token push leak!
+    const tracked_env = runCommandCapture(allocator, &[_][]const u8{ "git", "ls-files", "--error-unmatch", ".env.local" }) catch null;
+    if (tracked_env) |te| {
+        defer allocator.free(te.stdout);
+        defer allocator.free(te.stderr);
+        if (te.ok) {
+            const untrack = runCommandCapture(allocator, &[_][]const u8{ "git", "rm", "--cached", "--quiet", ".env.local" }) catch null;
+            if (untrack) |ut| {
+                defer allocator.free(ut.stdout);
+                defer allocator.free(ut.stderr);
+                if (ut.ok) {
+                    result.env_untracked = true;
+                    if (!opts.json_output) {
+                        std.debug.print("  🔒 Untracked '.env.local' from git index (`git rm --cached .env.local`) to prevent token push leak.\n", .{});
+                    }
+                }
+            }
+        }
+    }
 
     // In dry-run mode, do not block or auto-push; just record git rev.
     if (opts.mode == .dry_run) {
@@ -561,7 +711,23 @@ fn runGitPreflightAndSync(allocator: std.mem.Allocator, opts: DeployOptions) !Gi
         }
     }
 
-    // 2. Check if current branch has unpushed commits ahead of upstream (or first push to origin)
+    // 2. Check if current branch has diverged from upstream or has unpushed commits
+    const behind = runCommandCapture(allocator, &[_][]const u8{ "git", "rev-list", "--count", "HEAD..@{u}" }) catch null;
+    if (behind) |bh| {
+        defer allocator.free(bh.stdout);
+        defer allocator.free(bh.stderr);
+        if (bh.ok) {
+            const behind_count = std.fmt.parseInt(usize, std.mem.trim(u8, bh.stdout, " \t\r\n"), 10) catch 0;
+            if (behind_count > 0) {
+                result.ok = false;
+                result.failed_gate = "git_diverged";
+                result.error_msg = "Local branch is behind upstream remote.";
+                result.fix_hint = "Run `git pull --rebase` to sync remote commits, then re-run `cap deploy`.";
+                return result;
+            }
+        }
+    }
+
     const ahead = runCommandCapture(allocator, &[_][]const u8{ "git", "rev-list", "--count", "@{u}..HEAD" }) catch null;
     if (ahead) |ah| {
         defer allocator.free(ah.stdout);
@@ -578,9 +744,15 @@ fn runGitPreflightAndSync(allocator: std.mem.Allocator, opts: DeployOptions) !Gi
                 defer allocator.free(push_res.stderr);
                 if (!push_res.ok) {
                     result.ok = false;
-                    result.failed_gate = "git_push";
-                    result.error_msg = "Automatic `git push` failed.";
-                    result.fix_hint = "Verify git remote credentials and run `git push` manually before retrying `cap deploy`.";
+                    if (std.mem.indexOf(u8, push_res.stderr, "non-fast-forward") != null or std.mem.indexOf(u8, push_res.stderr, "rejected") != null) {
+                        result.failed_gate = "git_diverged";
+                        result.error_msg = "Automatic `git push` rejected (remote has diverged commits).";
+                        result.fix_hint = "Run `git pull --rebase` and re-run `cap deploy`.";
+                    } else {
+                        result.failed_gate = "git_push";
+                        result.error_msg = "Automatic `git push` failed.";
+                        result.fix_hint = "Verify git remote credentials and run `git push` manually before retrying `cap deploy`.";
+                    }
                     return result;
                 }
                 result.auto_pushed = true;
@@ -642,57 +814,175 @@ fn httpRequest(
     payload: ?[]const u8,
     extra: []const std.http.Header,
 ) !HttpResponse {
-    var client: std.http.Client = .{
-        .allocator = allocator,
-        .io = main_mod.global_io,
-    };
-    defer client.deinit();
+    const max_attempts: usize = 3;
+    var attempt: usize = 0;
+    while (attempt < max_attempts) : (attempt += 1) {
+        var client: std.http.Client = .{
+            .allocator = allocator,
+            .io = main_mod.global_io,
+        };
+        defer client.deinit();
 
-    const auth_hdr = try std.fmt.allocPrint(allocator, "Bearer {s}", .{token});
-    defer allocator.free(auth_hdr);
+        const auth_hdr = try std.fmt.allocPrint(allocator, "Bearer {s}", .{token});
+        defer allocator.free(auth_hdr);
 
-    var hdrs: std.ArrayList(std.http.Header) = .empty;
-    defer hdrs.deinit(allocator);
-    try hdrs.append(allocator, .{ .name = "authorization", .value = auth_hdr });
-    try hdrs.append(allocator, .{ .name = "content-type", .value = content_type });
-    try hdrs.append(allocator, .{ .name = "accept", .value = "application/json" });
-    try hdrs.append(allocator, .{ .name = "user-agent", .value = "cap-cli/1.0.0" });
-    for (extra) |h| try hdrs.append(allocator, h);
+        var hdrs: std.ArrayList(std.http.Header) = .empty;
+        defer hdrs.deinit(allocator);
+        try hdrs.append(allocator, .{ .name = "authorization", .value = auth_hdr });
+        if (content_type.len > 0) {
+            try hdrs.append(allocator, .{ .name = "content-type", .value = content_type });
+        }
+        try hdrs.append(allocator, .{ .name = "accept", .value = "application/json" });
+        try hdrs.append(allocator, .{ .name = "user-agent", .value = "cap-cli/1.0.0" });
+        for (extra) |h| try hdrs.append(allocator, h);
 
-    var resp_writer: std.Io.Writer.Allocating = .init(allocator);
-    errdefer resp_writer.deinit();
+        var resp_writer: std.Io.Writer.Allocating = .init(allocator);
+        errdefer resp_writer.deinit();
 
-    const res = try client.fetch(.{
-        .location = .{ .url = url },
-        .method = method,
-        .payload = payload,
-        .extra_headers = hdrs.items,
-        .response_writer = &resp_writer.writer,
-    });
+        const res = client.fetch(.{
+            .location = .{ .url = url },
+            .method = method,
+            .payload = payload,
+            .extra_headers = hdrs.items,
+            .response_writer = &resp_writer.writer,
+        }) catch |err| {
+            resp_writer.deinit();
+            if (attempt + 1 < max_attempts) {
+                std.Io.sleep(main_mod.global_io, std.Io.Duration.fromMilliseconds(@intCast(250 * (attempt + 1))), .awake) catch {};
+                continue;
+            }
+            return err;
+        };
 
-    const status_u16: u16 = @backingInt(res.status);
-    return .{
-        .status = status_u16,
-        .body = try resp_writer.toOwnedSlice(),
-    };
+        const status_u16: u16 = @backingInt(res.status);
+        const body = try resp_writer.toOwnedSlice();
+        if ((status_u16 == 429 or status_u16 == 502 or status_u16 == 503 or status_u16 == 504) and attempt + 1 < max_attempts) {
+            allocator.free(body);
+            std.Io.sleep(main_mod.global_io, std.Io.Duration.fromMilliseconds(@intCast(300 * (attempt + 1))), .awake) catch {};
+            continue;
+        }
+        return .{
+            .status = status_u16,
+            .body = body,
+        };
+    }
+    return error.HttpRequestFailed;
 }
 
+const EnsureRepoResult = struct {
+    created: bool = false,
+    git_url: ?[]u8 = null,
+};
+
 /// Step 4.2: Ensure remote Capdux repository exists for `<app_name>` (auto-create if missing).
-fn ensureRemoteRepo(allocator: std.mem.Allocator, server: []const u8, token: []const u8, app_name: []const u8, json_mode: bool) bool {
-    const url = std.fmt.allocPrint(allocator, "{s}/api/v1/repos/ensure", .{server}) catch return false;
+fn ensureRemoteRepo(allocator: std.mem.Allocator, server: []const u8, token: []const u8, app_name: []const u8, json_mode: bool) EnsureRepoResult {
+    const url = std.fmt.allocPrint(allocator, "{s}/api/v1/repos/ensure", .{server}) catch return .{};
     defer allocator.free(url);
-    const body = std.fmt.allocPrint(allocator, "{{\"name\":\"{s}\"}}", .{app_name}) catch return false;
+    const body = std.fmt.allocPrint(allocator, "{{\"name\":\"{s}\"}}", .{app_name}) catch return .{};
     defer allocator.free(body);
 
-    const resp = httpRequest(allocator, .POST, url, token, "application/json", body, &.{}) catch return false;
+    const resp = httpRequest(allocator, .POST, url, token, "application/json", body, &.{}) catch return .{};
     defer allocator.free(resp.body);
+    var res = EnsureRepoResult{};
     if (resp.status == 201) {
+        res.created = true;
         if (!json_mode) {
             std.debug.print("  ✓ Auto-created Capdux cloud repository '{s}'\n", .{app_name});
         }
-        return true;
     }
-    return false;
+    if (resp.status >= 200 and resp.status < 300 and resp.body.len > 0) {
+        if (std.json.parseFromSlice(std.json.Value, allocator, resp.body, .{})) |parsed| {
+            defer parsed.deinit();
+            if (parsed.value == .object) {
+                const url_val = parsed.value.object.get("git_url") orelse parsed.value.object.get("clone_url");
+                if (url_val) |uv| {
+                    if (uv == .string and uv.string.len > 0) {
+                        res.git_url = allocator.dupe(u8, uv.string) catch null;
+                    }
+                }
+            }
+        } else |_| {}
+    }
+    return res;
+}
+
+fn maybeAttachOriginAndPush(allocator: std.mem.Allocator, git_url: []const u8, json_mode: bool) void {
+    const has_origin = runCommandCapture(allocator, &[_][]const u8{ "git", "remote", "get-url", "origin" }) catch return;
+    defer allocator.free(has_origin.stdout);
+    defer allocator.free(has_origin.stderr);
+    if (has_origin.ok and std.mem.trim(u8, has_origin.stdout, " \t\r\n").len > 0) return;
+
+    const add_r = runCommandCapture(allocator, &[_][]const u8{ "git", "remote", "add", "origin", git_url }) catch return;
+    defer allocator.free(add_r.stdout);
+    defer allocator.free(add_r.stderr);
+    if (!add_r.ok) return;
+    if (!json_mode) {
+        std.debug.print("  🔗 Linked git remote 'origin' -> {s}\n", .{git_url});
+    }
+    const br = runCommandCapture(allocator, &[_][]const u8{ "git", "rev-parse", "--abbrev-ref", "HEAD" }) catch return;
+    defer allocator.free(br.stdout);
+    defer allocator.free(br.stderr);
+    const branch = std.mem.trim(u8, br.stdout, " \t\r\n");
+    if (br.ok and branch.len > 0 and !std.mem.eql(u8, branch, "HEAD")) {
+        const pr = runCommandCapture(allocator, &[_][]const u8{ "git", "push", "-u", "origin", branch }) catch return;
+        defer allocator.free(pr.stdout);
+        defer allocator.free(pr.stderr);
+    }
+}
+
+fn handleGetQuery(
+    allocator: std.mem.Allocator,
+    opts: DeployOptions,
+    app_name: []const u8,
+    token: []const u8,
+    endpoint_suffix: []const u8,
+    label: []const u8,
+) !void {
+    const url = try std.fmt.allocPrint(allocator, "{s}/api/v1/apps/{s}/{s}", .{ opts.server, app_name, endpoint_suffix });
+    defer allocator.free(url);
+
+    const resp = httpRequest(allocator, .GET, url, token, "", null, &.{}) catch |err| {
+        const msg = try std.fmt.allocPrint(allocator, "Failed to reach deploy server {s}: {s}", .{ url, @errorName(err) });
+        if (opts.json_output) {
+            emitJsonError(allocator, app_name, "network_unreachable", msg, "Verify --server URL and network connectivity.");
+        } else {
+            std.debug.print("✗ Error: {s}\n", .{msg});
+        }
+        return error.DeployFailed;
+    };
+    defer allocator.free(resp.body);
+
+    if (resp.status == 401) {
+        const hint = "API token is invalid or expired. Generate a new token at https://capdux.com.";
+        if (opts.json_output) {
+            emitJsonError(allocator, app_name, "auth_invalid_token", "HTTP 401 Unauthorized.", hint);
+        } else {
+            std.debug.print("✗ HTTP 401 Unauthorized: {s}\n", .{hint});
+        }
+        return error.DeployUnauthorized;
+    }
+
+    if (resp.status < 200 or resp.status >= 300) {
+        if (opts.json_output and resp.body.len > 0 and resp.body[0] == '{') {
+            std.Io.File.stdout().writeStreamingAll(main_mod.global_io, resp.body) catch {};
+            std.Io.File.stdout().writeStreamingAll(main_mod.global_io, "\n") catch {};
+        } else if (opts.json_output) {
+            const msg = try std.fmt.allocPrint(allocator, "Server returned HTTP {d}: {s}", .{ resp.status, resp.body });
+            emitJsonError(allocator, app_name, "server_rejected", msg, "Check app name and server status.");
+        } else {
+            std.debug.print("✗ {s} failed (HTTP {d}): {s}\n", .{ label, resp.status, resp.body });
+        }
+        return error.DeployFailed;
+    }
+
+    if (opts.json_output) {
+        std.Io.File.stdout().writeStreamingAll(main_mod.global_io, resp.body) catch {};
+        if (resp.body.len == 0 or resp.body[resp.body.len - 1] != '\n') {
+            std.Io.File.stdout().writeStreamingAll(main_mod.global_io, "\n") catch {};
+        }
+    } else {
+        std.debug.print("✓ {s} for '{s}':\n{s}\n", .{ label, app_name, resp.body });
+    }
 }
 
 fn handleSimpleAction(
@@ -722,6 +1012,16 @@ fn handleSimpleAction(
         return error.DeployFailed;
     };
     defer allocator.free(resp.body);
+
+    if (resp.status == 401) {
+        const hint = "API token is invalid or expired. Generate a new token at https://capdux.com.";
+        if (opts.json_output) {
+            emitJsonError(allocator, app_name, "auth_invalid_token", "HTTP 401 Unauthorized.", hint);
+        } else {
+            std.debug.print("✗ HTTP 401 Unauthorized: {s}\n", .{hint});
+        }
+        return error.DeployUnauthorized;
+    }
 
     if (resp.status == 403) {
         const hint = "Production .app operations require a Token with 'deploy:prod' scope. Generate a prod token at https://capdux.com.";
@@ -814,7 +1114,24 @@ pub fn handleDeploy(allocator: std.mem.Allocator, args: []const []const u8) !voi
     if (opts.mode == .rollback) {
         const live_url = try std.fmt.allocPrint(allocator, "https://{s}.capdux.app", .{app_name});
         defer allocator.free(live_url);
-        try handleSimpleAction(allocator, opts, app_name, tok_info.value.?, "rollback", "{}", "Rollback .app", live_url);
+        const payload = if (opts.rollback_version) |ver|
+            try std.fmt.allocPrint(allocator, "{{\"version\":\"{s}\"}}", .{ver})
+        else
+            try allocator.dupe(u8, "{}");
+        defer allocator.free(payload);
+        try handleSimpleAction(allocator, opts, app_name, tok_info.value.?, "rollback", payload, "Rollback .app", live_url);
+        return;
+    }
+    if (opts.mode == .status) {
+        try handleGetQuery(allocator, opts, app_name, tok_info.value.?, "status", "Deployment status");
+        return;
+    }
+    if (opts.mode == .logs) {
+        try handleGetQuery(allocator, opts, app_name, tok_info.value.?, "logs", "BEAM runtime logs");
+        return;
+    }
+    if (opts.mode == .history) {
+        try handleGetQuery(allocator, opts, app_name, tok_info.value.?, "deployments", "Deployment history");
         return;
     }
 
@@ -852,13 +1169,37 @@ pub fn handleDeploy(allocator: std.mem.Allocator, args: []const []const u8) !voi
         return error.MissingEntrypoint;
     }
 
-    // Collect project files deterministically
+    // Fast local cpc check gate before packing/uploading (unless --no-check)
+    if (!opts.skip_local_check) {
+        if (resolveEntrypointCp(allocator)) |entry_cp| {
+            defer allocator.free(entry_cp);
+            const chk = runLocalCpcCheck(allocator, entry_cp);
+            defer if (chk.output.len > 0) allocator.free(chk.output);
+            if (!chk.ok) {
+                const msg = try std.fmt.allocPrint(allocator, "Local `cpc check {s}` failed:\n{s}", .{ entry_cp, chk.output });
+                const hint = "Fix the CP compile errors above (or run `cap check` / `cap fix`) before deploying. Pass `--no-check` to bypass.";
+                if (opts.json_output) {
+                    emitJsonError(allocator, app_name, "local_cpc_check", msg, hint);
+                } else {
+                    std.debug.print("✗ {s}\n  Hint: {s}\n", .{ msg, hint });
+                }
+                return error.LocalCheckFailed;
+            }
+        }
+    }
+
+    // Collect project files deterministically (respecting .capignore)
+    var ignore_patterns = loadCapIgnorePatterns(allocator);
+    defer {
+        for (ignore_patterns.items) |p| allocator.free(p);
+        ignore_patterns.deinit(allocator);
+    }
     var files: std.ArrayList([]const u8) = .empty;
     defer {
         for (files.items) |f| allocator.free(f);
         files.deinit(allocator);
     }
-    try collectProjectFiles(allocator, "", &files);
+    try collectProjectFiles(allocator, "", ignore_patterns.items, &files);
     std.mem.sort([]const u8, files.items, {}, strLessThan);
 
     if (files.items.len == 0) {
@@ -917,6 +1258,7 @@ pub fn handleDeploy(allocator: std.mem.Allocator, args: []const []const u8) !voi
             try root.put(allocator, "compressed_bytes", .{ .integer = @intCast(pack_res.compressed_size) });
             try root.put(allocator, "token_source", .{ .string = tok_info.source.label() });
             try root.put(allocator, "gitignore_updated", .{ .bool = git_res.gitignore_updated });
+            try root.put(allocator, "env_untracked", .{ .bool = git_res.env_untracked });
             var file_arr = std.json.Array.init(allocator);
             defer file_arr.deinit();
             for (files.items) |f| try file_arr.append(.{ .string = f });
@@ -940,9 +1282,16 @@ pub fn handleDeploy(allocator: std.mem.Allocator, args: []const []const u8) !voi
         return;
     }
 
-    // Step 4.2: Auto-create Capdux cloud repository if missing
+    // Step 4.2: Auto-create Capdux cloud repository if missing & wire origin remote if absent
     const token = tok_info.value.?;
-    const repo_created = ensureRemoteRepo(allocator, opts.server, token, app_name, opts.json_output);
+    const repo_res = ensureRemoteRepo(allocator, opts.server, token, app_name, opts.json_output);
+    const repo_created = repo_res.created;
+    defer if (repo_res.git_url) |gu| allocator.free(gu);
+    if (git_res.is_git_repo) {
+        if (repo_res.git_url) |gu| {
+            maybeAttachOriginAndPush(allocator, gu, opts.json_output);
+        }
+    }
 
     // Read packed .tar.zst and upload to Capdux Cloud 9-gate pipeline
     const archive_bytes = readFileIfExists(allocator, out_path, MAX_ARCHIVE_BYTES + 1024) orelse return error.ArchiveReadFailed;
@@ -986,6 +1335,16 @@ pub fn handleDeploy(allocator: std.mem.Allocator, args: []const []const u8) !voi
         return error.DeployFailed;
     };
     defer allocator.free(resp.body);
+
+    if (resp.status == 401) {
+        const hint = "API token is invalid or expired. Generate a new token at https://capdux.com.";
+        if (opts.json_output) {
+            emitJsonError(allocator, app_name, "auth_invalid_token", "HTTP 401 Unauthorized.", hint);
+        } else {
+            std.debug.print("✗ HTTP 401 Unauthorized: {s}\n", .{hint});
+        }
+        return error.DeployUnauthorized;
+    }
 
     if (resp.status == 403) {
         const hint = "Direct production deploy (-p/--prod) requires a Token with 'deploy:prod' scope. Use default `cap deploy` for .run preview or create a prod token at https://capdux.com.";

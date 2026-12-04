@@ -874,3 +874,7 @@
 ## 2026-12-05: 根治 `cap build -m -r` 产出 9568B 无入口异常 ELF（工单 `task-capsurf-20261205-release-bin`）
 - 排查 `capsurf` 产物 `bin_rel/test/wpt/wpt_native_cli` 发现同目录伴随生成了 `wpt_native_cli.d.cp` 且 `file` 显示为无 `_start` 入口的 shared object，进而锁定根因在 [cap/src/main.zig](file:///data/dev/cp/cap/src/main.zig) 的 `resolveBuildType`：未命中 `cap.json` `main` 路径时无条件降级为 `"build-lib"`，且 `base_ext` 先于 `resolveBuildType` 计算导致写出无扩展名异常 ELF。
 - 增加 `cpSourceHasMain()` 与 `explicit_exe` 并将 `build_type_resolved` 提前至 `base_ext` 前，验证 `cap build -m -f -B` 产出 3.7MB 正常可执行 ELF 并正常运行，已发布 `ReleaseFast` 版 `cap` 并结单。
+
+## 2026-12-05: Phase 1 — `cap deploy` 生产级加固与 Git Push 安全闭环
+- 系统梳理 `cap deploy` 与 Git push 生产级缺口，在 [cap/src/deploy.zig](file:///data/dev/cp/cap/src/deploy.zig) 中补齐 5 大能力：已跟踪 `.env.local` 自动 `git rm --cached` 防泄露、远端分叉 `git_diverged` 预检、本地 `cpc check --brief` 预检门禁（`--no-check`）、`--status`/`--logs`/`--history` + `-b [ver]` 定向回滚、`.capignore` + 扩展密钥红线 + HTTP 5xx 退避重试。
+- 建立 17 项永久回归脚本 [scripts/test_cap_deploy.py](file:///data/dev/cp/scripts/test_cap_deploy.py)，17/17 全绿通过并提交推送。
