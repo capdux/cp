@@ -13,13 +13,95 @@ import { isSpace, trim, toUpper, toLower, findByte } from "cap:ascii";
 import { bytesEq, indexOfBytes } from "cap:bin";
 import { writeStr, writeU64, writeI64 } from "cap:fmt";
 
+export {
+    TinyErrorKind,
+    SourceOffset,
+    getOffset,
+    TinyError,
+    TinyErrorDisplay,
+    makeParseError,
+    makeRenderError,
+    makeGenericError,
+    makeFormatError,
+    lookupError,
+    truthinessError,
+    unprintableError,
+    notIterableError,
+    unknownTemplateError,
+    unknownFormatterError,
+    calledTemplateError,
+    calledFormatterError,
+} from "./error.cp";
+
+export {
+    MAX_PATH_STEPS,
+    PathStepKind,
+    PathStep,
+    PathStepDeref,
+    LookupPath,
+    pathToStr,
+    InstructionKind,
+    Instruction,
+} from "./instruction.cp";
+
+export {
+    MAX_VALUE_NODES,
+    MAX_OBJECT_ENTRIES,
+    MAX_ARRAY_ITEMS,
+    VALUE_NULL_ID,
+    TinyValueKind,
+    TinyValue,
+    ObjectEntry,
+    ArrayItem,
+    ValueStore,
+    OutputWriter,
+    escape,
+    formatValue,
+    formatValueUnescaped,
+    BuiltinFormatterKind,
+    ValueFormatterTrait,
+    BuiltinFormatter,
+} from "./value.cp";
+
+export {
+    UNKNOWN_TARGET,
+    MAX_INSTRUCTIONS,
+    MAX_COMPILER_BLOCK_DEPTH,
+    CompilerBlockKind,
+    OpenBlock,
+    isKnownKeyword,
+    parseUsizeStep,
+    CompileResult,
+    TemplateCompiler,
+} from "./compiler.cp";
+
+export {
+    MAX_CONTEXT_STACK_DEPTH,
+    MAX_TEMPLATES,
+    MAX_FORMATTERS,
+    MAX_CALL_DEPTH,
+    ContextElementKind,
+    ContextElement,
+    RenderContext,
+    FormatterEntry,
+    CompiledTemplate,
+    DefaultTemplateRegistry,
+    TinyTemplate,
+} from "./template.cp";
+
+/// Maximum nesting depth for Handlebars-style `{{#if}}` / `{{#unless}}` / `{{#each}}` blocks.
 pub const MAX_BLOCK_DEPTH: usize = 16;
+/// Maximum number of scalar variables stored in `TemplateContext`.
 pub const MAX_VARS: usize = 64;
+/// Maximum number of named lists stored in `TemplateContext`.
 pub const MAX_LISTS: usize = 16;
+/// Maximum total list items across all lists in `TemplateContext`.
 pub const MAX_LIST_ITEMS: usize = 128;
+/// Byte capacity of the internal integer formatting pool in `TemplateContext`.
 pub const INT_POOL_CAPACITY: usize = 512;
 const FILTER_BUF_CAPACITY: usize = 2048;
 
+/// Error set returned by the zero-allocation single-pass `render` and `escapeHtml` APIs.
 pub err TemplateError {
     BufferTooSmall,
     UnclosedTag,

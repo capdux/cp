@@ -829,3 +829,6 @@
 
 ## 2026-12-04: Rust 1:1 深度补齐 Batch 5（`≥80%` 模块宏/Trait/`@cfg` 补齐）
 - 3 路并行完成 8 个 `≥80%` 模块（3 个包 + 5 个标准库）缺失的 24 个 Rust `macro_rules!`、21 个 `pub trait` 与 60+ `@cfg` 门控迁移，全量 `cpc --lib` + `zig ast-check` 与 6/6 `cap test -m` 一次全绿。
+
+## 2026-12-04: Rust 1:1 深度补齐 Batch 6（6 个中型 crate，31 子模块）
+- 3 路并行完成 `tinystr`/`fixedbitset`/`idna`/`tinytemplate`/`litemap`/`ipnet` 模块化 1:1 补齐（纯代码 92.8%~197.3%，迁移 12/12 宏 + 41 个 trait），全部 31 文件 `cpc --lib` + `zig ast-check` 与回归一次全绿。

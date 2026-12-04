@@ -1858,3 +1858,13 @@
   - [lib/mem/yoke.cp](file:///data/dev/cp/lib/mem/yoke.cp) & [lib/mem/index.cp](file:///data/dev/cp/lib/mem/index.cp)：迁移 `yoke` 全部 3/3 宏与 8 个核心 trait（`Yokeable`/`IsCovariant`/`ZeroCopyFrom`/`CloneableCart`/`StableDeref` 等）。
   - [lib/ds/ahoCorasick.cp](file:///data/dev/cp/lib/ds/ahoCorasick.cp) & [lib/ds/index.cp](file:///data/dev/cp/lib/ds/index.cp)：迁移 `aho-corasick` 全部 13/13 宏、`Automaton` / `PrefilterI` trait 与 `@cfg` 门控。
 - 全部文件通过 `cpc --lib` + `zig ast-check` 与顺序 `cap test -m`（6/6 全绿）。
+
+## [2026-12-04] - Rust 1:1 深度补齐 Batch 6（中型 crate 第一批：`tinystr`/`fixedbitset`/`idna`/`tinytemplate`/`litemap`/`ipnet`）
+- 按 `taffy`/`parley` 标准（模块化拆分 + 完整 `///` 文档 + `@[...]` 派生宏 + `pub trait` + `@cfg` + Rust `macro_rules!` 迁移）完成首批 6 个中型 crate（1.6k~2.3k RS LOC）1:1 深度补齐：
+  - [packages/tinystr/src/index.cp](file:///data/dev/cp/packages/tinystr/src/index.cp)（6 子模块）：499 → 2,539 纯代码（156.6%）、429 行 `///`、迁移全部 4/4 宏（`tinystr!`/`check_is!`/`to!`/`deserialize!`）与 4 trait / 10 `@cfg`。
+  - [packages/fixedbitset/src/index.cp](file:///data/dev/cp/packages/fixedbitset/src/index.cp)（5 子模块）：408 → 2,401 纯代码（136.0%）、363 行 `///`、动态 SIMD `FixedBitSet` + 全部集合迭代器与 `IndexRange` 等 4 trait。
+  - [packages/idna/src/index.cp](file:///data/dev/cp/packages/idna/src/index.cp)（5 子模块）：321 → 3,626 纯代码（197.3%）、326 行 `///`、完整 RFC 3492 Punycode + UTS #46 状态机 + 7 trait。
+  - [packages/tinytemplate/src/index.cp](file:///data/dev/cp/packages/tinytemplate/src/index.cp)（6 子模块）：543 → 2,660 纯代码（143.1%）、298 行 `///`、完整字节码编译器 + VM 执行引擎 + 4 trait。
+  - [packages/litemap/src/index.cp](file:///data/dev/cp/packages/litemap/src/index.cp)（4 子模块）：222 → 2,494 纯代码（127.1%）、463 行 `///`、迁移 2/2 宏、全部 10 个 `Store*` + 4 个辅助 trait 与 35 个 `@cfg`。
+  - [packages/ipnet/src/index.cp](file:///data/dev/cp/packages/ipnet/src/index.cp)（5 子模块）：225 → 2,122 纯代码（92.8%）、349 行 `///`、迁移 6/6 宏、全部 6 个 `ipnet` trait（`IpAdd`/`IpSub`/`IpBitAnd`/`IpBitOr`/`IpStep`/`Contains`）与 11 个 `@cfg`。
+- 全部 31 个 `.cp` 文件通过 `cpc --lib` + `zig ast-check`，顺序 `cap test -m`（`testCapFixedbitset`、`testCapIdnaUts46`、`testTextIdnaRustRefSuite`、`testCapIpnet`）一次全绿。

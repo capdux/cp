@@ -1,25 +1,235 @@
 // Source: crates.io/idna (https://github.com/servo/rust-url)
 // packages/@cap/idna-uts46/src/index.cp
 // Zero-allocation UTS #46 Internationalized Domain Names (IDNA) in pure CP.
-// Reuses @cap/icu-normalizer (normalizeNfc) and @cap/punycode (encodeLabel, decodeLabel, isAsciiOnly).
-// Clean-room MIT implementation (Rust `idna` crate / UTS #46 & RFC 3492 parity).
+// 1:1 Rust `idna-1.1.0` crate parity (UTS #46, WHATWG URL Standard, RFC 3492 Punycode)
+// while preserving 100% backward compatibility with existing `@cap/idna` exports.
 
 import { normalizeNfc } from "../../icu_normalizer/src/index.cp";
 import { encodeLabel, decodeLabel, isAsciiOnly } from "../../punycode/src/index.cp";
 import { toLowerByte, isAlnum } from "cap:ascii";
+import {
+    AsciiDenyList,
+    Hyphens,
+    DnsLength,
+    ProcessOutcome,
+    Uts46,
+} from "./uts46.cp";
 
+export {
+    BASE,
+    T_MIN,
+    T_MAX,
+    SKEW,
+    DAMP,
+    INITIAL_BIAS,
+    INITIAL_N,
+    MAX_CODE_POINT,
+    DECODER_MAX_INSERTIONS,
+    adapt,
+    checkedAddU32,
+    checkedMulU32,
+    isValidUnicodeScalar,
+    encodeUtf8Char,
+    Utf8DecodeStep,
+    decodeUtf8Next,
+    PunycodeCaller,
+    InternalCaller,
+    ExternalCaller,
+    PunycodeCodeUnit,
+    ByteCodeUnit,
+    CharCodeUnit,
+    PunycodeEncodeError,
+    PunycodeDecodeError,
+    PunycodeInsertion,
+    Decoder,
+    value_to_digit,
+    encode_into_slice,
+    decode_to_string,
+    decode,
+    encode_str,
+    encode,
+} from "./punycode.cp";
+
+export {
+    BidiClass,
+    BidiClassMask,
+    bidiClassToMask,
+    bidiClassIsLtr,
+    bidiClassIsNonspacingMark,
+    bidiClassIsEuropeanNumber,
+    bidiClassIsArabicNumber,
+    RTL_MASK,
+    FIRST_BC_MASK,
+    MIDDLE_RTL_MASK,
+    LAST_RTL_MASK,
+    MIDDLE_LTR_MASK,
+    LAST_LTR_MASK,
+    JoiningType,
+    JoiningTypeMask,
+    joiningTypeToMask,
+    joiningTypeIsTransparent,
+    LEFT_OR_DUAL_JOINING_MASK,
+    RIGHT_OR_DUAL_JOINING_MASK,
+    UnicodeIdnaData,
+    IdnaAdapter,
+} from "./adapter.cp";
+
+export {
+    PUNYCODE_DECODE_MAX_INPUT_LENGTH,
+    PUNYCODE_ENCODE_MAX_INPUT_LENGTH,
+    UTS46_DOMAIN_BUF_CAP,
+    UTS46_MAX_LABELS,
+    AsciiBitSet,
+    upperCaseMask,
+    glyphlessMask,
+    dotMask,
+    ldhMask,
+    PUNYCODE_PREFIX,
+    PUNYCODE_PREFIX_MASK,
+    hasPunycodePrefix,
+    inInclusiveRange8,
+    inInclusiveRangeChar,
+    isPassthroughAsciiLabel,
+    AsciiSplitResult,
+    splitAsciiFastPathPrefix,
+    applyAsciiDenyListToLowerCasedUnicode,
+    applyAsciiDenyListToPotentiallyUpperCaseAscii,
+    isAsciiChars,
+    PunycodeClassification,
+    classifyForPunycode,
+    AsciiDenyList,
+    ASCII_DENY_LIST_EMPTY_LO,
+    ASCII_DENY_LIST_EMPTY_HI,
+    Hyphens,
+    DnsLength,
+    ErrorPolicy,
+    ProcessingSuccess,
+    ProcessingError,
+    ProcessOutcome,
+    Uts46Sink,
+    SliceSink,
+    OutputUnicodeDecision,
+    AlwaysPunycodePolicy,
+    AlwaysUnicodePolicy,
+    verify_dns_length,
+    check_hyphens,
+    Uts46,
+} from "./uts46.cp";
+
+export {
+    DefaultValue,
+    map_transitional,
+    Config,
+    Idna,
+} from "./deprecated.cp";
+
+/// Status code: IDNA operation succeeded.
 pub const IDNA_OK: i64 = 0;
+/// Error code: input domain string is empty.
 pub const IDNA_ERR_EMPTY: i64 = -1;
+/// Error code: an empty label was encountered.
 pub const IDNA_ERR_EMPTY_LABEL: i64 = -2;
+/// Error code: a label exceeds `IDNA_MAX_LABEL_LEN` (63 bytes).
 pub const IDNA_ERR_LABEL_TOO_LONG: i64 = -3;
+/// Error code: total domain exceeds `IDNA_MAX_DOMAIN_LEN` (253 bytes).
 pub const IDNA_ERR_DOMAIN_TOO_LONG: i64 = -4;
+/// Error code: invalid hyphen placement (leading, trailing, or positions 3-4).
 pub const IDNA_ERR_INVALID_HYPHEN: i64 = -5;
+/// Error code: disallowed character in domain label.
 pub const IDNA_ERR_INVALID_CHAR: i64 = -6;
+/// Error code: malformed or invalid `xn--` Punycode label.
 pub const IDNA_ERR_INVALID_PUNYCODE: i64 = -7;
+/// Error code: caller-provided output buffer is too small.
 pub const IDNA_ERR_BUFFER_TOO_SMALL: i64 = -8;
 
+/// Maximum DNS label length in octets (RFC 1035).
 pub const IDNA_MAX_LABEL_LEN: usize = 63;
+/// Maximum DNS domain name length in octets excluding trailing root dot (RFC 1035).
 pub const IDNA_MAX_DOMAIN_LEN: usize = 253;
+
+/// Type indicating that there were errors during UTS #46 processing (`idna::Errors` parity).
+@[Copy, Clone, PartialEq, Eq, Debug, Default]
+pub struct Errors {
+    /// Internal error marker flag.
+    pub code: i64 = IDNA_ERR_INVALID_CHAR,
+
+    /// Creates a default `Errors` marker.
+    pub static fn new(): Errors {
+        return Errors{ code: IDNA_ERR_INVALID_CHAR };
+    }
+
+    /// Creates an `Errors` value carrying a specific `IDNA_ERR_*` code.
+    pub static fn fromCode(code: i64): Errors {
+        return Errors{ code: code };
+    }
+}
+
+/// Trait for formatting error descriptions (`core::fmt::Display` parity).
+pub trait ErrorDisplay {
+    /// Returns a human-readable diagnostic description of the error.
+    pub fn description(): []const u8;
+}
+
+@cfg(FEATURE_STD)
+impl ErrorDisplay for Errors {
+    pub fn description(): []const u8 {
+        return "IDNA UTS #46 processing error";
+    }
+}
+
+@cfg(!FEATURE_STD)
+impl ErrorDisplay for Errors {
+    pub fn description(): []const u8 {
+        return "IDNA UTS #46 processing error";
+    }
+}
+
+/// The WHATWG URL Standard domain-to-ASCII algorithm (`idna::domain_to_ascii_cow` parity).
+///
+/// Most applications should pass `AsciiDenyList.url()` as `ascii_deny_list` so that
+/// forbidden domain code points are also rejected.
+pub fn domain_to_ascii_cow(
+    domain: []const u8,
+    ascii_deny_list: AsciiDenyList,
+    out: []u8,
+): usize? {
+    const uts = Uts46.new();
+    return uts.to_ascii(domain, ascii_deny_list, Hyphens.Allow, DnsLength.Ignore, out);
+}
+
+/// The WHATWG URL Standard domain-to-ASCII algorithm accepting owned/borrowed bytes
+/// (`idna::domain_to_ascii_from_cow` parity).
+pub fn domain_to_ascii_from_cow(
+    domain: []const u8,
+    ascii_deny_list: AsciiDenyList,
+    out: []u8,
+): usize? {
+    return domain_to_ascii_cow(domain, ascii_deny_list, out);
+}
+
+/// The WHATWG URL Standard domain-to-ASCII algorithm with no ASCII deny list
+/// (`UseSTD3ASCIIRules=false`, `idna::domain_to_ascii` parity).
+pub fn domain_to_ascii(domain: []const u8, out: []u8): usize? {
+    return domain_to_ascii_cow(domain, AsciiDenyList.empty(), out);
+}
+
+/// The WHATWG URL Standard domain-to-ASCII algorithm with `beStrict=true`
+/// (`AsciiDenyList.std3()`, `Hyphens.Check`, `DnsLength.Verify`, `idna::domain_to_ascii_strict` parity).
+pub fn domain_to_ascii_strict(domain: []const u8, out: []u8): usize? {
+    const uts = Uts46.new();
+    return uts.to_ascii(domain, AsciiDenyList.std3(), Hyphens.Check, DnsLength.Verify, out);
+}
+
+/// The WHATWG URL Standard domain-to-Unicode algorithm with no ASCII deny list
+/// (`idna::domain_to_unicode` parity).
+pub fn domain_to_unicode(
+    domain: []const u8,
+    out: []u8,
+    written_len: *usize,
+): ProcessOutcome {
+    const uts = Uts46.new();
+    return uts.to_unicode(domain, AsciiDenyList.empty(), Hyphens.Allow, out, written_len);
+}
 
 fn idnaIsLdhLower(ch: u8): bool {
     return (ch >= ('a' as u8) && ch <= ('z' as u8))
