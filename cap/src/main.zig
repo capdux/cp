@@ -315,6 +315,8 @@ pub fn main(init: std.process.Init) !void {
         try handlePackCli(allocator, args[2..]);
     } else if (std.mem.eql(u8, cmd, "publish")) {
         try installer.handlePublish(allocator, args[2..]);
+    } else if (std.mem.eql(u8, cmd, "deploy")) {
+        try @import("deploy.zig").handleDeploy(allocator, args[2..]);
     } else if (std.mem.eql(u8, cmd, "cache")) {
         try installer.handleCache(allocator, args[2..]);
     } else if (std.mem.eql(u8, cmd, "why")) {
@@ -667,6 +669,7 @@ fn usage() void {
         \\  cap rebuild [pkg] [options]   Rebuild bin C/C++ libs (--filter <pkg>, --target=<os-arch|all>, --write-prebuilt)
         \\  cap pack [options]            Pack .tar.zst (or --npm .tgz) archives (--strip, --target=<os-arch|all>, --out=<dir>)
         \\  cap publish [options]         Publish .tgz package to npm/Verdaccio registry (--registry, --access, --tag, --otp, --dry-run)
+        \\  cap deploy [options]          Deploy CP app to Capdux Cloud (-n, -a, -p, -b, -d, -j, -s, -t, -y)
         \\  cap cache <dir|ls|clean>      Inspect or clean global ~/.cap/cache
         \\  cap why <package>             Explain why a package is installed
         \\  cap pm ls [--filter <pkg>]    List installed packages in cap_modules/

@@ -865,3 +865,8 @@
 
 ## 2026-12-04: 同步刷新 61 包 `.d.cp`、四轨参考手册与 13 份标准库文档
 - 14 批次 1:1 补齐收官后，通过 `cpc emit-types` + `gen_pkg_ref.py` + `gen_agent_lib_ref.py` + `gen_lib_catalog.py` 一键刷新全部类型声明与四轨手册，并补齐 13 份 `doc/lib/*.md` 升级说明与 `SESSION.md` 零遗漏校验。
+
+## 2026-12-04: 实现 `cap deploy` 应用发布 CLI 与全流程端到端验证
+- 设计并实现 [cap/src/deploy.zig](file:///data/dev/cp/cap/src/deploy.zig) 并接入 [cap/src/main.zig](file:///data/dev/cp/cap/src/main.zig)，复用 `cap/src/project/archive.zig` 的原生 Zstd 打包能力与 Zig 0.17 `std.http.Client`：
+  - 完整打通 Token 四级优先级、`.env.local` 自动写入 `.gitignore` 防泄露、本地红线密钥扫描、Git 工作区/未推送/首推 `-u origin <branch>`/`-y` 免交互提交推送、云端 `repos/ensure` 自动建库以及 `.run` / `-a` 晋级 / `-p` 直发（含 403 拦截）/ `-b` 回滚 / `-d` 干跑 / `-j` AI-First JSON 输出。
+- 编写本地 Mock Capdux Cloud HTTP 服务完成 11 项全流程端到端测试（`--help`、`-d -j`、自动 `.gitignore`、脏树阻断、`-y` 自动提交推送、Token 优先级与 `-n`、未推送自动 `git push`、`-p` 403 拦截与授权放行、`-a` 晋级、`-b` 回滚、本地红线密钥拦截），在 `ReleaseFast` 正式版 `cap` 上 11/11 全绿。

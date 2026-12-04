@@ -1957,3 +1957,10 @@
 - 使用 `cpc emit-types` 全量重新生成 61 个升级包的 [packages/*/src/index.d.cp](file:///data/dev/cp/packages/nalgebra/src/index.d.cp) 类型声明。
 - 运行 `scripts/gen_pkg_ref.py`、`scripts/gen_agent_lib_ref.py`、`scripts/gen_lib_catalog.py` 同步刷新 [cp_pkg_ref.md](file:///data/dev/cp/cp_pkg_ref.md)（199.8 KB）、[cp_agent_pkg_ref.md](file:///data/dev/cp/cp_agent_pkg_ref.md)（42.7 KB）、[cp_agent_lib_ref.md](file:///data/dev/cp/cp_agent_lib_ref.md)（38.8 KB）与 [doc/lib/CATALOG.md](file:///data/dev/cp/doc/lib/CATALOG.md)（215 模块）。
 - 更新 13 份升级标准库文档（[doc/lib/mime.md](file:///data/dev/cp/doc/lib/mime.md)、`sync.md`、`http.md`、`mem.md`、`ds.md`、`color.md`、`cbor.md`、`logger.md`、`base64.md`、`md.md`、`time.md`、`interchange.md`、`wasm.md`）记录 2026-12-04 Rust 1:1 深度对齐新增模块、Trait 与宏能力。
+
+## [2026-12-04] - 新增 `cap deploy` 应用发布 CLI（Capdux Cloud 9 道门禁 + Git 闭环 + 防泄露）
+- 新增 [cap/src/deploy.zig](file:///data/dev/cp/cap/src/deploy.zig) 并在 [cap/src/main.zig](file:///data/dev/cp/cap/src/main.zig) 接入 `cap deploy` 子命令与 `usage()` 帮助：
+  - 支持完整参数矩阵：默认 `.tar.zst` 打包上传至 `https://<name>.capdux.run`、`-n/--name <app>`、`-a/--app`（`.run` 晋级 `.app`）、`-p/--prod`（一步直发 `.app`，默认 AI Token 触发 403 拦截）、`-b/--back`（`.app` 秒级回滚）、`-d/--dry`（本地红线预检 + `.tar.zst` 打包清单）、`-j/--json`（AI-First 结构化 9 道门禁与 `failed_gate`/`fix_hint` 自愈输出）、`-s/--server <url>`（默认 `https://console.capdux.app`）、`-t/--token <tok>`、`-y/--yes`（AI 免交互自动 `git add + commit + push`）。
+  - Token 读取优先级：`-t/--token` → 项目 `.env.local` → 环境变量 `CAPDUX_TOKEN` → 全局 `~/.cap/cloud.json`。
+  - 安全与 Git 闭环：检测到 `.env.local` 未在 `.gitignore` 中时自动追加防泄露并从 `.tar.zst` 排除；本地红线预检扫描硬编码密钥/私钥；默认模式阻断未提交改动并提醒 `git commit`，已提交未推送（含全新仓库首次 `git push -u origin <branch>`）自动 `git push`，`-y` 模式自动 `add + commit + push`；云端未建库时自动调用 `POST /api/v1/repos/ensure` 创建代码库。
+- 通过 `bash scripts/sync_cap.sh release` 编译发布 `ReleaseFast` 版 `/root/.cap/bin/cap`，11/11 端到端集成测试全绿。
