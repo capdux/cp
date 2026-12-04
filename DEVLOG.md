@@ -878,3 +878,6 @@
 ## 2026-12-05: Phase 1 — `cap deploy` 生产级加固与 Git Push 安全闭环
 - 系统梳理 `cap deploy` 与 Git push 生产级缺口，在 [cap/src/deploy.zig](file:///data/dev/cp/cap/src/deploy.zig) 中补齐 5 大能力：已跟踪 `.env.local` 自动 `git rm --cached` 防泄露、远端分叉 `git_diverged` 预检、本地 `cpc check --brief` 预检门禁（`--no-check`）、`--status`/`--logs`/`--history` + `-b [ver]` 定向回滚、`.capignore` + 扩展密钥红线 + HTTP 5xx 退避重试。
 - 建立 17 项永久回归脚本 [scripts/test_cap_deploy.py](file:///data/dev/cp/scripts/test_cap_deploy.py)，17/17 全绿通过并提交推送。
+
+## 2026-12-05: Phase 2 — Capdux Cloud 认证 CLI (`cap login` / `cap logout` / `cap whoami`)
+- 补齐用户从网站获取 Token 到本地免配部署的完整闭环：支持全局 `0600` 权限凭据 `~/.cap/cloud.json` 与项目级 `.env.local`（自动防提交泄露），并在 [scripts/test_cap_deploy.py](file:///data/dev/cp/scripts/test_cap_deploy.py) 新增 4 项认证端到端测试（累计 21/21 全绿）。

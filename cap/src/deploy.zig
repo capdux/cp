@@ -1401,3 +1401,360 @@ pub fn handleDeploy(allocator: std.mem.Allocator, args: []const []const u8) !voi
         });
     }
 }
+
+fn maskToken(allocator: std.mem.Allocator, tok: []const u8) ![]u8 {
+    if (tok.len <= 8) return try allocator.dupe(u8, "****");
+    return try std.fmt.allocPrint(allocator, "{s}****{s}", .{ tok[0..4], tok[tok.len - 4 ..] });
+}
+
+fn getCloudJsonPath(allocator: std.mem.Allocator) ?[]u8 {
+    const home = main_mod.global_env.get("HOME") orelse main_mod.global_env.get("USERPROFILE") orelse return null;
+    return std.Io.Dir.path.join(allocator, &[_][]const u8{ home, ".cap", "cloud.json" }) catch null;
+}
+
+fn writeEnvLocalToken(allocator: std.mem.Allocator, token: []const u8) !void {
+    const existing = readFileIfExists(allocator, ".env.local", 1024 * 1024);
+    defer if (existing) |e| allocator.free(e);
+
+    var out: std.ArrayList(u8) = .empty;
+    defer out.deinit(allocator);
+    var replaced = false;
+    if (existing) |content| {
+        var it = std.mem.splitScalar(u8, content, '\n');
+        var first = true;
+        while (it.next()) |raw| {
+            const trimmed = std.mem.trim(u8, raw, " \t\r");
+            if (std.mem.startsWith(u8, trimmed, "CAPDUX_TOKEN=") or std.mem.startsWith(u8, trimmed, "export CAPDUX_TOKEN=")) {
+                if (!replaced) {
+                    if (!first) try out.append(allocator, '\n');
+                    try out.appendSlice(allocator, "CAPDUX_TOKEN=");
+                    try out.appendSlice(allocator, token);
+                    replaced = true;
+                    first = false;
+                }
+                continue;
+            }
+            if (trimmed.len == 0 and first) continue;
+            if (!first) try out.append(allocator, '\n');
+            try out.appendSlice(allocator, raw);
+            first = false;
+        }
+    }
+    if (!replaced) {
+        if (out.items.len > 0 and out.items[out.items.len - 1] != '\n') {
+            try out.append(allocator, '\n');
+        }
+        try out.appendSlice(allocator, "CAPDUX_TOKEN=");
+        try out.appendSlice(allocator, token);
+    }
+    if (out.items.len == 0 or out.items[out.items.len - 1] != '\n') {
+        try out.append(allocator, '\n');
+    }
+    const io = main_mod.global_io;
+    const f = try std.Io.Dir.createFile(.cwd(), io, ".env.local", .{ .truncate = true });
+    defer f.close(io);
+    try f.writeStreamingAll(io, out.items);
+}
+
+pub fn handleLogin(allocator: std.mem.Allocator, args: []const []const u8) !void {
+    var token_opt: ?[]const u8 = null;
+    var server: []const u8 = DEFAULT_DEPLOY_SERVER;
+    if (main_mod.global_env.get("CAPDUX_SERVER")) |srv| {
+        if (srv.len > 0) server = srv;
+    }
+    var local_mode = false;
+    var json_mode = false;
+    var no_verify = false;
+
+    var i: usize = 0;
+    while (i < args.len) : (i += 1) {
+        const arg = args[i];
+        if (std.mem.eql(u8, arg, "-h") or std.mem.eql(u8, arg, "--help")) {
+            const msg =
+                \\Usage: cap login [options] [<token>]
+                \\
+                \\Configure Capdux Cloud API token globally (~/.cap/cloud.json) or locally (./.env.local).
+                \\
+                \\Options:
+                \\  -t, --token <tok>     API token from https://capdux.com
+                \\  -s, --server <url>    Capdux Cloud server (default: https://console.capdux.app)
+                \\  --local               Save to project ./.env.local (auto-adds to .gitignore)
+                \\  --no-verify           Skip online /api/v1/auth/whoami token verification
+                \\  -j, --json            Output structured JSON
+                \\  -h, --help            Show this help message
+                \\
+            ;
+            std.Io.File.stdout().writeStreamingAll(main_mod.global_io, msg) catch {};
+            return;
+        } else if (std.mem.eql(u8, arg, "--local")) {
+            local_mode = true;
+        } else if (std.mem.eql(u8, arg, "--no-verify")) {
+            no_verify = true;
+        } else if (std.mem.eql(u8, arg, "-j") or std.mem.eql(u8, arg, "--json")) {
+            json_mode = true;
+        } else if (std.mem.eql(u8, arg, "-t") or std.mem.eql(u8, arg, "--token")) {
+            if (i + 1 >= args.len) return error.MissingTokenValue;
+            i += 1;
+            token_opt = args[i];
+        } else if (std.mem.startsWith(u8, arg, "--token=")) {
+            token_opt = arg["--token=".len..];
+        } else if (std.mem.eql(u8, arg, "-s") or std.mem.eql(u8, arg, "--server")) {
+            if (i + 1 >= args.len) return error.MissingServerValue;
+            i += 1;
+            server = args[i];
+        } else if (std.mem.startsWith(u8, arg, "--server=")) {
+            server = arg["--server=".len..];
+        } else if (!std.mem.startsWith(u8, arg, "-") and token_opt == null) {
+            token_opt = arg;
+        }
+    }
+    while (server.len > 1 and server[server.len - 1] == '/') {
+        server = server[0 .. server.len - 1];
+    }
+
+    if (token_opt == null) {
+        if (main_mod.global_env.get("CAPDUX_TOKEN")) |env_tok| {
+            if (env_tok.len > 0) token_opt = env_tok;
+        }
+    }
+    const token = token_opt orelse {
+        const msg = "Missing API token. Pass `cap login --token <tok>` (or set CAPDUX_TOKEN).";
+        const hint = "Register at https://capdux.com and generate an API token, then run `cap login -t <tok>`.";
+        if (json_mode) {
+            emitJsonError(allocator, "auth", "missing_token", msg, hint);
+        } else {
+            std.debug.print("✗ {s}\n  {s}\n", .{ msg, hint });
+        }
+        return error.MissingDeployToken;
+    };
+
+    var verified = false;
+    if (!no_verify) {
+        const whoami_url = try std.fmt.allocPrint(allocator, "{s}/api/v1/auth/whoami", .{server});
+        defer allocator.free(whoami_url);
+        const resp = httpRequest(allocator, .GET, whoami_url, token, "", null, &.{}) catch null;
+        if (resp) |r| {
+            defer allocator.free(r.body);
+            if (r.status == 401 or r.status == 403) {
+                const msg = "Token rejected by server (HTTP 401/403).";
+                const hint = "Verify your API token at https://capdux.com or pass `--no-verify` for offline setup.";
+                if (json_mode) {
+                    emitJsonError(allocator, "auth", "auth_invalid_token", msg, hint);
+                } else {
+                    std.debug.print("✗ {s}\n  {s}\n", .{ msg, hint });
+                }
+                return error.InvalidToken;
+            }
+            if (r.status >= 200 and r.status < 300) verified = true;
+        }
+    }
+
+    const masked = try maskToken(allocator, token);
+    defer allocator.free(masked);
+
+    if (local_mode) {
+        try writeEnvLocalToken(allocator, token);
+        const gi_updated = ensureEnvLocalGitignored(allocator);
+        // Untrack .env.local if already tracked
+        if (runCommandCapture(allocator, &[_][]const u8{ "git", "ls-files", "--error-unmatch", ".env.local" })) |te| {
+            defer allocator.free(te.stdout);
+            defer allocator.free(te.stderr);
+            if (te.ok) {
+                if (runCommandCapture(allocator, &[_][]const u8{ "git", "rm", "--cached", "--quiet", ".env.local" })) |ut| {
+                    allocator.free(ut.stdout);
+                    allocator.free(ut.stderr);
+                } else |_| {}
+            }
+        } else |_| {}
+
+        if (json_mode) {
+            const j = try std.fmt.allocPrint(
+                allocator,
+                "{{\n  \"ok\": true,\n  \"scope\": \"local\",\n  \"path\": \".env.local\",\n  \"token\": \"{s}\",\n  \"verified\": {s},\n  \"gitignore_updated\": {s}\n}}\n",
+                .{ masked, if (verified) "true" else "false", if (gi_updated) "true" else "false" },
+            );
+            defer allocator.free(j);
+            std.Io.File.stdout().writeStreamingAll(main_mod.global_io, j) catch {};
+        } else {
+            std.debug.print("✓ Saved Capdux token ({s}) to ./.env.local (gitignore protected)\n", .{masked});
+        }
+        return;
+    }
+
+    const cloud_path = getCloudJsonPath(allocator) orelse return error.HomeNotFound;
+    defer allocator.free(cloud_path);
+    if (std.Io.Dir.path.dirname(cloud_path)) |dir_p| {
+        std.Io.Dir.createDirPath(.cwd(), main_mod.global_io, dir_p) catch {};
+    }
+    const payload = try std.fmt.allocPrint(
+        allocator,
+        "{{\n  \"token\": \"{s}\",\n  \"server\": \"{s}\"\n}}\n",
+        .{ token, server },
+    );
+    defer allocator.free(payload);
+
+    const io = main_mod.global_io;
+    const f = try std.Io.Dir.createFileAbsolute(io, cloud_path, .{ .truncate = true });
+    defer f.close(io);
+    try f.writeStreamingAll(io, payload);
+    if (builtin.os.tag != .windows) {
+        if (runCommandCapture(allocator, &[_][]const u8{ "chmod", "600", cloud_path })) |ch| {
+            allocator.free(ch.stdout);
+            allocator.free(ch.stderr);
+        } else |_| {}
+    }
+
+    if (json_mode) {
+        const j = try std.fmt.allocPrint(
+            allocator,
+            "{{\n  \"ok\": true,\n  \"scope\": \"global\",\n  \"path\": \"{s}\",\n  \"server\": \"{s}\",\n  \"token\": \"{s}\",\n  \"verified\": {s}\n}}\n",
+            .{ cloud_path, server, masked, if (verified) "true" else "false" },
+        );
+        defer allocator.free(j);
+        std.Io.File.stdout().writeStreamingAll(main_mod.global_io, j) catch {};
+    } else {
+        std.debug.print("✓ Saved Capdux token ({s}) to {s} (mode 0600)\n", .{ masked, cloud_path });
+    }
+}
+
+pub fn handleLogout(allocator: std.mem.Allocator, args: []const []const u8) !void {
+    var local_mode = false;
+    var json_mode = false;
+    for (args) |arg| {
+        if (std.mem.eql(u8, arg, "--local")) {
+            local_mode = true;
+        } else if (std.mem.eql(u8, arg, "-j") or std.mem.eql(u8, arg, "--json")) {
+            json_mode = true;
+        } else if (std.mem.eql(u8, arg, "-h") or std.mem.eql(u8, arg, "--help")) {
+            const msg = "Usage: cap logout [--local] [--json]\nRemove stored Capdux Cloud token from ~/.cap/cloud.json (or ./.env.local with --local).\n";
+            std.Io.File.stdout().writeStreamingAll(main_mod.global_io, msg) catch {};
+            return;
+        }
+    }
+
+    var removed = false;
+    if (local_mode) {
+        if (readFileIfExists(allocator, ".env.local", 1024 * 1024)) |content| {
+            defer allocator.free(content);
+            var out: std.ArrayList(u8) = .empty;
+            defer out.deinit(allocator);
+            var it = std.mem.splitScalar(u8, content, '\n');
+            while (it.next()) |raw| {
+                const trimmed = std.mem.trim(u8, raw, " \t\r");
+                if (std.mem.startsWith(u8, trimmed, "CAPDUX_TOKEN=") or std.mem.startsWith(u8, trimmed, "export CAPDUX_TOKEN=")) {
+                    removed = true;
+                    continue;
+                }
+                if (trimmed.len == 0) continue;
+                try out.appendSlice(allocator, raw);
+                try out.append(allocator, '\n');
+            }
+            if (out.items.len == 0) {
+                std.Io.Dir.deleteFile(.cwd(), main_mod.global_io, ".env.local") catch {};
+            } else {
+                const f = try std.Io.Dir.createFile(.cwd(), main_mod.global_io, ".env.local", .{ .truncate = true });
+                defer f.close(main_mod.global_io);
+                try f.writeStreamingAll(main_mod.global_io, out.items);
+            }
+        }
+    } else if (getCloudJsonPath(allocator)) |cloud_path| {
+        defer allocator.free(cloud_path);
+        std.Io.Dir.deleteFileAbsolute(main_mod.global_io, cloud_path) catch {};
+        removed = true;
+    }
+
+    if (json_mode) {
+        const j = try std.fmt.allocPrint(
+            allocator,
+            "{{\n  \"ok\": true,\n  \"scope\": \"{s}\",\n  \"removed\": {s}\n}}\n",
+            .{ if (local_mode) "local" else "global", if (removed) "true" else "false" },
+        );
+        defer allocator.free(j);
+        std.Io.File.stdout().writeStreamingAll(main_mod.global_io, j) catch {};
+    } else {
+        std.debug.print("✓ Logged out ({s}).\n", .{if (local_mode) ".env.local" else "~/.cap/cloud.json"});
+    }
+}
+
+pub fn handleWhoami(allocator: std.mem.Allocator, args: []const []const u8) !void {
+    var opts = DeployOptions{};
+    var offline = false;
+    var i: usize = 0;
+    while (i < args.len) : (i += 1) {
+        const arg = args[i];
+        if (std.mem.eql(u8, arg, "-h") or std.mem.eql(u8, arg, "--help")) {
+            const msg = "Usage: cap whoami [-s <url>] [-t <tok>] [--offline] [-j|--json]\nShow active Capdux Cloud token source and account identity.\n";
+            std.Io.File.stdout().writeStreamingAll(main_mod.global_io, msg) catch {};
+            return;
+        } else if (std.mem.eql(u8, arg, "-j") or std.mem.eql(u8, arg, "--json")) {
+            opts.json_output = true;
+        } else if (std.mem.eql(u8, arg, "--offline")) {
+            offline = true;
+        } else if (std.mem.eql(u8, arg, "-s") or std.mem.eql(u8, arg, "--server")) {
+            if (i + 1 >= args.len) return error.MissingServerValue;
+            i += 1;
+            opts.server = args[i];
+        } else if (std.mem.eql(u8, arg, "-t") or std.mem.eql(u8, arg, "--token")) {
+            if (i + 1 >= args.len) return error.MissingTokenValue;
+            i += 1;
+            opts.token_cli = args[i];
+        }
+    }
+    while (opts.server.len > 1 and opts.server[opts.server.len - 1] == '/') {
+        opts.server = opts.server[0 .. opts.server.len - 1];
+    }
+
+    const tok = resolveToken(allocator, opts);
+    if (tok.value == null) {
+        const msg = "Not logged in (no token in .env.local, CAPDUX_TOKEN, or ~/.cap/cloud.json).";
+        const hint = "Run `cap login -t <your-token>` to authenticate.";
+        if (opts.json_output) {
+            emitJsonError(allocator, "auth", "missing_token", msg, hint);
+        } else {
+            std.debug.print("✗ {s}\n  {s}\n", .{ msg, hint });
+        }
+        return error.MissingDeployToken;
+    }
+
+    const masked = try maskToken(allocator, tok.value.?);
+    defer allocator.free(masked);
+
+    if (!offline) {
+        const url = try std.fmt.allocPrint(allocator, "{s}/api/v1/auth/whoami", .{opts.server});
+        defer allocator.free(url);
+        if (httpRequest(allocator, .GET, url, tok.value.?, "", null, &.{})) |resp| {
+            defer allocator.free(resp.body);
+            if (resp.status == 401 or resp.status == 403) {
+                if (opts.json_output) {
+                    emitJsonError(allocator, "auth", "auth_invalid_token", "Token rejected by server.", "Run `cap login -t <new-token>`.");
+                } else {
+                    std.debug.print("✗ Token ({s} from {s}) is invalid or expired.\n", .{ masked, tok.source.label() });
+                }
+                return error.DeployUnauthorized;
+            }
+            if (resp.status >= 200 and resp.status < 300) {
+                if (opts.json_output) {
+                    std.Io.File.stdout().writeStreamingAll(main_mod.global_io, resp.body) catch {};
+                    if (resp.body.len == 0 or resp.body[resp.body.len - 1] != '\n') {
+                        std.Io.File.stdout().writeStreamingAll(main_mod.global_io, "\n") catch {};
+                    }
+                } else {
+                    std.debug.print("✓ Authenticated (source={s}, token={s}):\n{s}\n", .{ tok.source.label(), masked, resp.body });
+                }
+                return;
+            }
+        } else |_| {}
+    }
+
+    if (opts.json_output) {
+        const j = try std.fmt.allocPrint(
+            allocator,
+            "{{\n  \"ok\": true,\n  \"token_source\": \"{s}\",\n  \"token\": \"{s}\",\n  \"offline\": true\n}}\n",
+            .{ tok.source.label(), masked },
+        );
+        defer allocator.free(j);
+        std.Io.File.stdout().writeStreamingAll(main_mod.global_io, j) catch {};
+    } else {
+        std.debug.print("✓ Active token: {s} (source: {s})\n", .{ masked, tok.source.label() });
+    }
+}

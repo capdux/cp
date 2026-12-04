@@ -275,7 +275,43 @@ def main():
         assert r.returncode != 0 and json.loads(r.stdout)["failed_gate"] == "secret_redline"
         print("[PASS] 17. Hardened redline secret scan caught AWS AKIA key")
 
-        print("\nALL 17/17 CAP DEPLOY REGRESSION TESTS PASSED!")
+        # 18. cap login --local (verifies online, writes .env.local, protects .gitignore)
+        auth_proj = base / "auth-proj"
+        auth_proj.mkdir()
+        fake_home = base / "fake_home"
+        fake_home.mkdir()
+        r = run_cmd(["cap", "login", "--local", "-t", "tok_local_9999", "-s", server_url, "-j"], cwd=auth_proj, env={"HOME": str(fake_home)})
+        assert r.returncode == 0, f"login --local failed: {r.stdout}\n{r.stderr}"
+        ldata = json.loads(r.stdout)
+        assert ldata["ok"] is True and ldata["scope"] == "local" and ldata["verified"] is True
+        assert "CAPDUX_TOKEN=tok_local_9999" in (auth_proj / ".env.local").read_text()
+        assert ".env.local" in (auth_proj / ".gitignore").read_text()
+        print("[PASS] 18. cap login --local (verified + .env.local + .gitignore)")
+
+        # 19. cap login (global ~/.cap/cloud.json with 0600 perms) + rejects invalid token (401)
+        r_bad = run_cmd(["cap", "login", "-t", "bad_tok", "-s", server_url, "-j"], cwd=auth_proj, env={"HOME": str(fake_home)})
+        assert r_bad.returncode != 0 and json.loads(r_bad.stdout)["failed_gate"] == "auth_invalid_token"
+        r_glob = run_cmd(["cap", "login", "-t", "tok_global_8888", "-s", server_url, "-j"], cwd=auth_proj, env={"HOME": str(fake_home)})
+        assert r_glob.returncode == 0, f"login global failed: {r_glob.stdout}\n{r_glob.stderr}"
+        cloud_file = fake_home / ".cap" / "cloud.json"
+        assert cloud_file.exists() and (cloud_file.stat().st_mode & 0o777) == 0o600
+        print("[PASS] 19. cap login global (~/.cap/cloud.json mode 0600) + 401 reject")
+
+        # 20. cap whoami (online + offline)
+        r_who = run_cmd(["cap", "whoami", "-s", server_url, "-j"], cwd=auth_proj, env={"HOME": str(fake_home)})
+        assert r_who.returncode == 0 and json.loads(r_who.stdout)["user"] == "alice"
+        r_off = run_cmd(["cap", "whoami", "--offline", "-j"], cwd=auth_proj, env={"HOME": str(fake_home)})
+        assert r_off.returncode == 0 and json.loads(r_off.stdout)["token_source"] == ".env.local"
+        print("[PASS] 20. cap whoami (online user=alice & offline token_source=.env.local)")
+
+        # 21. cap logout (--local and global)
+        assert run_cmd(["cap", "logout", "--local", "-j"], cwd=auth_proj, env={"HOME": str(fake_home)}).returncode == 0
+        assert not (auth_proj / ".env.local").exists()
+        assert run_cmd(["cap", "logout", "-j"], cwd=auth_proj, env={"HOME": str(fake_home)}).returncode == 0
+        assert not cloud_file.exists()
+        print("[PASS] 21. cap logout (--local & global credentials cleaned)")
+
+        print("\nALL 21/21 CAP DEPLOY & AUTH REGRESSION TESTS PASSED!")
     finally:
         httpd.shutdown()
         shutil.rmtree(base, ignore_errors=True)

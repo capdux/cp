@@ -1979,3 +1979,10 @@
   - **生产观测与定向回滚**：新增 `--status`、`--logs`、`--history` 以及 `-b/--back [version]` 定向版本回滚。
   - **安全红线与容错升级**：支持 `.capignore` 排除规则；红线密钥扫描扩展至 AWS `AKIA...`、`github_pat_`、`sk-proj-`、`sk-ant-`、EC/OpenSSH 私钥；HTTP 请求支持 429/502/503/504 与瞬时网络错误的 3 次退避重试，并明确区分 401/403 诊断。
 - 新增永久端到端回归测试 [scripts/test_cap_deploy.py](file:///data/dev/cp/scripts/test_cap_deploy.py)（17/17 全绿）。
+
+## [2026-12-05] - Phase 2：新增 Capdux Cloud 凭据管理命令 `cap login` / `cap logout` / `cap whoami`（21/21 回归全绿）
+- 在 [cap/src/deploy.zig](file:///data/dev/cp/cap/src/deploy.zig) 实现并向 [cap/src/main.zig](file:///data/dev/cp/cap/src/main.zig) 接入：
+  - `cap login [-t <tok>] [-s <url>] [--local] [--no-verify] [-j]`：默认在线校验 `/api/v1/auth/whoami`（401/403 拒绝落盘），全局保存至 `~/.cap/cloud.json`（自动 `chmod 600` 保护），`--local` 写入项目 `./.env.local` 并自动受 `.gitignore` + `git rm --cached` 保护。
+  - `cap logout [--local] [-j]`：清理全局 `~/.cap/cloud.json` 或本地 `.env.local` 中的 `CAPDUX_TOKEN`。
+  - `cap whoami [-s <url>] [-t <tok>] [--offline] [-j]`：展示生效 Token 来源（四级优先级）、脱敏摘要及云端账户信息。
+- 扩展 [scripts/test_cap_deploy.py](file:///data/dev/cp/scripts/test_cap_deploy.py) 至 21 项端到端回归测试，在 `ReleaseFast` 正式版 `/root/.cap/bin/cap` 上 21/21 全绿。
