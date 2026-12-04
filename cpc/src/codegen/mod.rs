@@ -729,14 +729,16 @@ impl Codegen {
                         cls.implements.push(imp.trait_name.clone());
                     }
                     for m in &imp.methods {
+                        let mut mp = m.clone();
+                        mp.is_pub = true;
                         if let Some(existing) = cls
                             .methods
                             .iter_mut()
                             .find(|cm| cm.ident.sym == m.ident.sym)
                         {
-                            *existing = m.clone();
+                            *existing = mp;
                         } else {
-                            cls.methods.push(m.clone());
+                            cls.methods.push(mp);
                         }
                     }
                 } else {
@@ -746,7 +748,9 @@ impl Codegen {
                             .copied()
                             .unwrap_or(0);
                         if cnt == 1 && !cls.methods.iter().any(|cm| cm.ident.sym == m.ident.sym) {
-                            cls.methods.push(m.clone());
+                            let mut mp = m.clone();
+                            mp.is_pub = true;
+                            cls.methods.push(mp);
                         }
                     }
                 }
@@ -1493,6 +1497,54 @@ impl Codegen {
                             "pub const {} = {}.{};",
                             esc_local, mod_var, esc_imported
                         ));
+                    }
+                }
+            }
+            // Second pass: auto-alias unimported PascalCase types from imported modules
+            // so inferred return types (e.g. `let r = v.pop();` -> `SmallPopU64`) resolve in Zig modular mode.
+            for item in &module.body {
+                if let ModuleItem::Import(imp) = item {
+                    if is_embedded_cap_submod || imp.source == "std" {
+                        continue;
+                    }
+                    let zig_source = self
+                        .modular_import_map
+                        .get(&imp.source)
+                        .cloned()
+                        .unwrap_or_else(|| {
+                            if imp.source.ends_with(".cp") {
+                                format!("{}.zig", &imp.source[..imp.source.len() - 3])
+                            } else {
+                                imp.source.clone()
+                            }
+                        });
+                    if zig_source == "std" {
+                        continue;
+                    }
+                    if let Some(mod_var) = emitted_mod_aliases.get(&zig_source).cloned() {
+                        if let Some(star_syms) = self.modular_module_exports.get(&imp.source).cloned() {
+                            for sym in star_syms {
+                                // Only auto-alias PascalCase type names (starts uppercase, has lowercase)
+                                let is_pascal = sym.chars().next().map_or(false, |c| c.is_ascii_uppercase())
+                                    && sym.chars().any(|c| c.is_ascii_lowercase());
+                                if !is_pascal {
+                                    continue;
+                                }
+                                if self.modular_local_exports.contains(&sym) {
+                                    continue;
+                                }
+                                if !self.globals.insert(sym.clone()) {
+                                    continue;
+                                }
+                                if !self.class_defs.contains_key(&sym)
+                                    && !self.ref_classes.contains(&sym)
+                                {
+                                    self.value_classes.insert(sym.clone());
+                                }
+                                let esc = Self::escape_zig_ident(&sym);
+                                self.writeln(&format!("const {0} = {1}.{0};", esc, mod_var));
+                            }
+                        }
                     }
                 }
             }

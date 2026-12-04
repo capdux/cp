@@ -928,18 +928,21 @@ pub fn compile_modular(opts: &ModularOptions) -> anyhow::Result<()> {
                             );
                             import_map.insert(imp.source.clone(), rel_str);
                         }
-                        if imp.default_specifier.is_some() {
-                            per_target_wanted.insert(target_abs.clone(), None);
-                        } else {
-                            let entry_wanted = per_target_wanted
-                                .entry(target_abs.clone())
-                                .or_insert_with(|| Some(HashSet::new()));
-                            if let Some(set) = entry_wanted {
-                                for sp in &imp.specifiers {
-                                    set.insert(sp.imported.sym.clone());
-                                }
-                            }
+                        if !star_exports.contains_key(&imp.source) {
+                            let mut star_list = Vec::new();
+                            let mut star_vis = HashSet::new();
+                            collect_transitive_exports(
+                                target_abs,
+                                &nodes,
+                                &mut star_vis,
+                                &mut star_list,
+                            );
+                            star_exports.insert(imp.source.clone(), star_list);
                         }
+                        // Load all exported type/decl metadata from the imported module so
+                        // chained field/method access on returned structs (e.g. `TinyAsciiStr4.fromStr("US").value`)
+                        // infers concrete types instead of falling back to `*anyopaque`.
+                        per_target_wanted.insert(target_abs.clone(), None);
                     } else if let Some((_, ResolvedTarget::ZigFile(zig_abs))) =
                         node.resolved_edges.iter().find(|(s, _)| s == &imp.source)
                     {

@@ -50,20 +50,19 @@ fn u32FromNeBytes(b: [4]u8): u32 {
 
 /// Unpacks a `u32` into 4 bytes in native-endian order.
 fn u32ToNeBytes(w: u32): [4]u8 {
+    let out: [4]u8 = [0, 0, 0, 0];
     if (isLittleEndian()) {
-        return [
-            (w & (0xFF as u32)) as u8,
-            ((w >> (8 as u5)) & (0xFF as u32)) as u8,
-            ((w >> (16 as u5)) & (0xFF as u32)) as u8,
-            ((w >> (24 as u5)) & (0xFF as u32)) as u8,
-        ];
+        out[0] = (w & (0xFF as u32)) as u8;
+        out[1] = ((w >> (8 as u5)) & (0xFF as u32)) as u8;
+        out[2] = ((w >> (16 as u5)) & (0xFF as u32)) as u8;
+        out[3] = ((w >> (24 as u5)) & (0xFF as u32)) as u8;
+        return out;
     }
-    return [
-        ((w >> (24 as u5)) & (0xFF as u32)) as u8,
-        ((w >> (16 as u5)) & (0xFF as u32)) as u8,
-        ((w >> (8 as u5)) & (0xFF as u32)) as u8,
-        (w & (0xFF as u32)) as u8,
-    ];
+    out[0] = ((w >> (24 as u5)) & (0xFF as u32)) as u8;
+    out[1] = ((w >> (16 as u5)) & (0xFF as u32)) as u8;
+    out[2] = ((w >> (8 as u5)) & (0xFF as u32)) as u8;
+    out[3] = (w & (0xFF as u32)) as u8;
+    return out;
 }
 
 /// Packs 8 bytes in native-endian order into a `u64`.
@@ -90,28 +89,27 @@ fn u64FromNeBytes(b: [8]u8): u64 {
 
 /// Unpacks a `u64` into 8 bytes in native-endian order.
 fn u64ToNeBytes(w: u64): [8]u8 {
+    let out: [8]u8 = [0, 0, 0, 0, 0, 0, 0, 0];
     if (isLittleEndian()) {
-        return [
-            (w & (0xFF as u64)) as u8,
-            ((w >> (8 as u6)) & (0xFF as u64)) as u8,
-            ((w >> (16 as u6)) & (0xFF as u64)) as u8,
-            ((w >> (24 as u6)) & (0xFF as u64)) as u8,
-            ((w >> (32 as u6)) & (0xFF as u64)) as u8,
-            ((w >> (40 as u6)) & (0xFF as u64)) as u8,
-            ((w >> (48 as u6)) & (0xFF as u64)) as u8,
-            ((w >> (56 as u6)) & (0xFF as u64)) as u8,
-        ];
+        out[0] = (w & (0xFF as u64)) as u8;
+        out[1] = ((w >> (8 as u6)) & (0xFF as u64)) as u8;
+        out[2] = ((w >> (16 as u6)) & (0xFF as u64)) as u8;
+        out[3] = ((w >> (24 as u6)) & (0xFF as u64)) as u8;
+        out[4] = ((w >> (32 as u6)) & (0xFF as u64)) as u8;
+        out[5] = ((w >> (40 as u6)) & (0xFF as u64)) as u8;
+        out[6] = ((w >> (48 as u6)) & (0xFF as u64)) as u8;
+        out[7] = ((w >> (56 as u6)) & (0xFF as u64)) as u8;
+        return out;
     }
-    return [
-        ((w >> (56 as u6)) & (0xFF as u64)) as u8,
-        ((w >> (48 as u6)) & (0xFF as u64)) as u8,
-        ((w >> (40 as u6)) & (0xFF as u64)) as u8,
-        ((w >> (32 as u6)) & (0xFF as u64)) as u8,
-        ((w >> (24 as u6)) & (0xFF as u64)) as u8,
-        ((w >> (16 as u6)) & (0xFF as u64)) as u8,
-        ((w >> (8 as u6)) & (0xFF as u64)) as u8,
-        (w & (0xFF as u64)) as u8,
-    ];
+    out[0] = ((w >> (56 as u6)) & (0xFF as u64)) as u8;
+    out[1] = ((w >> (48 as u6)) & (0xFF as u64)) as u8;
+    out[2] = ((w >> (40 as u6)) & (0xFF as u64)) as u8;
+    out[3] = ((w >> (32 as u6)) & (0xFF as u64)) as u8;
+    out[4] = ((w >> (24 as u6)) & (0xFF as u64)) as u8;
+    out[5] = ((w >> (16 as u6)) & (0xFF as u64)) as u8;
+    out[6] = ((w >> (8 as u6)) & (0xFF as u64)) as u8;
+    out[7] = (w & (0xFF as u64)) as u8;
+    return out;
 }
 
 /// Converts a `u32` from native endianness to little-endian byte order.

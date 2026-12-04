@@ -835,3 +835,6 @@
 
 ## 2026-12-04: Rust 1:1 深度补齐 Batch 7（5 个核心中型 crate，45 子模块）
 - 4 路并行完成 `smallvec`/`icu_normalizer`/`bytes`/`url`/`cssparser` 模块化 1:1 补齐（纯代码 88.4%~137.5%，31/31 宏迁移、34 个 trait），45/45 `cpc --lib` + `zig ast-check` 全绿；随后暂停 Batch 8，立即进入 `cpc` 编译器四大痛点专项升级（模块化返回类型自动引入、`impl Trait` 默认 `pub`、`@[Copy]` 值拷贝 & `.insert()` 链防误判、编译期 `for (comptime T in [...])` 批量 `impl` 展开）。
+
+## 2026-12-04: `cpc` 编译器四大痛点专项优化（10/10 受阻模块化测试瞬间转绿）
+- 根据 Batch 1–7 暴露出的真实编译器短板，在 `cpc/src/{modular.rs, codegen/mod.rs, codegen/types/infer_zig.rs, codegen/stmt.rs}` 完成 4 项根治性修复：① 模块化导出类型自动私有别名与完整类型元数据加载；② `impl Trait for Type` 自动 `pub`；③ 非标识符接收者（字段/链式调用）方法返回类型推导；④ `@[Copy]` 值结构体 `let x = _;` 值拷贝免误报只读借用。实机验收 10/10 历史受阻模块化测试与 5 套核心回归全绿，已发布 `cpc (release)` 并同步 `cpc_dev/src/`。

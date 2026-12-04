@@ -1877,3 +1877,14 @@
   - [packages/url/src/index.cp](file:///data/dev/cp/packages/url/src/index.cp)（10 子模块）：729 → 5,626 纯代码（137.5%）、694 行 `///`、迁移 6/6 宏、完整 WHATWG URL 解析/Host/Origin/PathSegments/Quirks、5 trait 与 11 `@cfg`。
   - [packages/cssparser/src/index.cp](file:///data/dev/cp/packages/cssparser/src/index.cp)（12 子模块）：433 → 5,934 纯代码（121.6%）、799 行 `///`、迁移 10/10 宏（含 `match_ignore_ascii_case!`/`ascii_case_insensitive_phf_map!`/`match_byte!`/`expect!`）、7 trait（`ToCss`/`DeclarationParser`/`AtRuleParser`/`QualifiedRuleParser`/`RuleBodyItemParser`/`EncodingSupport`/`FromBytes`）与 148 个 CSS Color 4 命名色。
 - 全部 45 个 `.cp` 文件通过 `cpc --lib` + `zig ast-check`，`testCapIcuNormalizer`/`testCapBytes`/`testCapBytesBuf`/`testCapBytesize`/`testCapUrlJoin`/`testCapUrlencoding` 6/6 全绿（`testCapSmallvec`/`testCapCssparser` 命中 `cpc` 模块化返回类型未自动引入痛点 ①，下一阶段立即修复 `cpc`）。
+
+## [2026-12-04] - `cpc` 编译器四大真实迁移痛点根治与 `cpc (release)` 发布
+- [cpc/src/modular.rs](file:///data/dev/cp/cpc/src/modular.rs) & [cpc/src/codegen/mod.rs](file:///data/dev/cp/cpc/src/codegen/mod.rs)：
+  1. **模块化返回类型自动引入与完整导出元数据加载**：对已导入模块自动加载其完整导出声明元数据（`per_target_wanted = None`），并在第二遍为未显式导入的 PascalCase 导出类型生成私有别名 `const T = __mod.T;`，根治 `let r = v.pop();` / `TinyAsciiStr4.fromStr("US").value` 在 `cap test -m` 下报 `undeclared identifier` 或回退 `*anyopaque` 的缺陷。
+  2. **`impl Trait for Type` 方法默认继承 `pub` 可见性**：合并 Trait 实现到目标类型时自动置 `is_pub = true`，杜绝跨模块调用 Trait 方法时因漏写 `pub` 失败。
+- [cpc/src/codegen/types/infer_zig.rs](file:///data/dev/cp/cpc/src/codegen/types/infer_zig.rs)：
+  3. **成员/链式调用方法返回类型推导**：为非裸标识符接收者（如 `_.d.insert(...).insert(...)`）补全 `infer_cp_type` + `lookup_method` 查询，避免非 `Map` 结构体 `.insert()` 误落入 `?Message` 导致错误插入 `.?`。
+- [cpc/src/codegen/stmt.rs](file:///data/dev/cp/cpc/src/codegen/stmt.rs)：
+  4. **`@[Copy]` 结构体 `let` 值拷贝识别**：对无显式借用标注的 `let next = _;` 若目标类型为 `@[Copy]` 值结构体或枚举，按物理栈拷贝处理，不再误报 `E0201` 只读借用冲突。
+- [packages/tinystr/src/int_ops.cp](file:///data/dev/cp/packages/tinystr/src/int_ops.cp)：修正 `u32ToNeBytes`/`u64ToNeBytes` 返回定长数组 `[4]u8`/`[8]u8`。
+- [GEMINI.md](file:///data/dev/cp/GEMINI.md)：追加第 36 轮 3 小时效率与 Token 审计 `### 6.37`；已同步镜像 `cpc_dev/src/` 并发布 `cpc (release)`；此前 10 套受阻模块化测试（`testCapSmallvec`/`testCapCssparser`/`testCapSemverCrate`/`testCapSemverRange`/`testCapShlex`/`testCapTinystr`/`testCapLitemap`/`testCapMatchit`/`testCapHttpDate`/`testCapAnstyleParse`）全部 **10/10 全绿**！

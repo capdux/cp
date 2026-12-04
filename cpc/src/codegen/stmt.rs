@@ -307,8 +307,44 @@ impl Codegen {
                             let mut is_var_borrow = !borrow_sources.is_empty();
                             if let Some(Type::BorrowType { .. }) = &var.ty {
                                 is_var_borrow = true;
+                            } else if var.kind == VarDeclKind::Let && !borrow_sources.is_empty() {
+                                // Owned value copy of a `@[Copy]` struct/enum (e.g. `let next = _;`)
+                                // is a physical stack copy, not a read-only borrow alias.
+                                let val_ty_opt = var
+                                    .ty
+                                    .clone()
+                                    .or_else(|| self.var_cp_types.get(&ident.sym).cloned());
+                                if let Some(mut vt) = val_ty_opt {
+                                    while let Type::BorrowType { inner, .. } = vt {
+                                        vt = *inner;
+                                    }
+                                    let is_copy_struct = match &vt {
+                                        Type::Ref(id) => {
+                                            self.enum_defs.contains_key(&id.sym)
+                                                || self.class_defs.get(&id.sym).map_or(false, |c| {
+                                                    !c.is_ref
+                                                        && c.meta.iter().any(|m| {
+                                                            m.name.sym == "Copy"
+                                                                || m.name.sym == "derive"
+                                                                    && m.args.iter().any(|a| {
+                                                                        matches!(
+                                                                            a,
+                                                                            MetaArg::Positional(
+                                                                                Expr::Ident(id2)
+                                                                            ) if id2.sym == "Copy"
+                                                                        )
+                                                                    })
+                                                        })
+                                                })
+                                        }
+                                        _ => false,
+                                    };
+                                    if is_copy_struct {
+                                        is_var_borrow = false;
+                                    }
+                                }
                             }
-                            if !borrow_sources.is_empty() {
+                            if is_var_borrow && !borrow_sources.is_empty() {
                                 self.var_borrow_sources.insert(
                                     ident.sym.clone(),
                                     (borrow_sources.clone(), is_mut_borrow),

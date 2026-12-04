@@ -1057,3 +1057,9 @@ git status --porcelain cpc_dev/src
 ### 6.36 第 35 轮 3 小时效率与 Token 审计固化（2026-12-04 08:23）
 1. **代码生成静态元素类型探测统一采用 `std.mem.zeroes(std.meta.Elem(@TypeOf(sl)))`**：在落地零开销迭代器链融合（`797` `iter_chain.rs`）中发现：对空切片在 `@TypeOf` 内索引 `sl[0]` 会触发 Zig 越界报错，对固定数组 `[N]T` 取 `.pointer.child` 得到的是 `[N]T` 而非 `T`，且 `undefined` 参与 `.map()` 算术会触发非法行为检查。**规则**：凡在 `cpc` 代码生成中需要静态探测任意切片/数组的元素类型及链式变换结果类型，一律采用 `std.mem.zeroes(std.meta.Elem(@TypeOf(sl)))`，一次兼容空切片、`[]const T`、`[N]T` 与 `ArrayListUnmanaged.items`。
 2. **多路并行子智能体新增 `@cfg` 特性开关默认声明为私有 `const`**：6 路并行升级 `packages/parley/src/` 24 文件时，多个子文件同时声明 `pub const FEATURE_STD` / `pub const FEATURE_SYSTEM` 引发 `index.cp` 顶层 `export *` 碰撞。**规则**：各子模块内的 `@cfg` 特性开关一律声明为模块私有 `const FEATURE_*`（不加 `pub`），如需对外暴露仅在包根 `index.cp` 统一导出一次。
+
+
+### 6.37 第 36 轮 3 小时效率与 Token 审计固化（2026-12-04 11:30）
+1. **「批量迁移 → 暴露编译器痛点 → 根治 `cpc` → 回归全绿」闭环优先于绕过**：Batch 1–7 连续命中 4 个高频 `cpc` 痛点（模块化未引入返回结构体类型、Trait 实现未默认 `pub`、`@[Copy]` 结构体 `let next = _;` 误报只读借用、非标识符接收者链式 `.insert()` 误判为 `?Message`）。直接花 5 分钟在 `cpc` 根治后，10 套长期红灯的模块化测试一次性 10/10 全绿，并永久消灭后续批次的手工规避成本。
+2. **1:1 Rust 吸收拒绝双套算法叠加与重复内联**：官方 Rust crate API 即是唯一真相源（Single Source of Truth）；如旧 `cap/test/testCap*.cp` 依赖早期自定义简化接口，优先薄壳转发或同步更新测试，严禁在同一包内长期并存两套重复实现；凡 `lib/`（`cap:*`）或 `packages/`（`@cap/*`）已有的上游依赖，必须通过 `cap.json` + `import` 复用而非重复内联。
+3. **并行子智能体严禁并发调用 `cap test -m`**：`cap test -m` 共享 `.cap/test-mod/` 目录，并行触发会产生文件竞态。**规则**：子智能体仅执行单文件隔离校验 `cpc --lib <file> > /tmp/chk_<pkg>.zig && zig ast-check /tmp/chk_<pkg>.zig`，由主智能体在合并后顺序执行 `cap test -m` 回归。

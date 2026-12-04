@@ -163,6 +163,24 @@ impl Codegen {
                                     return self.map_type(&ret_ty);
                                 }
                             }
+                        } else if let Some(mut oty) = self.infer_cp_type(&mem.obj) {
+                            while let Type::BorrowType { inner, .. }
+                                | Type::RawPtr { inner, .. }
+                                | Type::Shared(inner) = oty
+                            {
+                                oty = *inner;
+                            }
+                            let tname_opt = match &oty {
+                                Type::Ref(id) => Some(id.sym.as_str()),
+                                _ => None,
+                            };
+                            if let Some(tname) = tname_opt {
+                                if let Some((_, Some(ret_ty), _)) =
+                                    self.lookup_method(tname, &mem.prop.sym)
+                                {
+                                    return self.map_type(&ret_ty);
+                                }
+                            }
                         }
                         let prop = mem.prop.sym.as_str();
                         if prop == "split" && call.args.len() == 1 {
