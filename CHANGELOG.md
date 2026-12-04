@@ -1896,3 +1896,12 @@
   - [packages/unicode-segmentation/src/index.cp](file:///data/dev/cp/packages/unicode-segmentation/src/index.cp)（7 子模块）：524 → 4,932 纯代码（93.7%）、352 行 `///`、Unicode 18.0.0 UAX #29 完整字素/词/句状态机与 `UnicodeSegmentation` trait。
   - [packages/half/src/index.cp](file:///data/dev/cp/packages/half/src/index.cp)（13 子模块）：168 → 5,013 纯代码（85.2%）、956 行 `///`、迁移 8/8 宏、16 trait / 28 impl 与 43 `@cfg`，完整 IEEE 754-2008 `f16`/`bf16` 内核。
 - 全部 45 个 `.cp` 文件通过 `cpc --lib` + `zig ast-check`，顺序 `cap test -m`（`testCapLz4Block`/`testPackLz4RustRefSuite`/`testCapUnicodeSeg`/`testCapUnicodeSegmentation`/`testCapHalf`/`testCapHalfF16`）**6/6 全绿**。
+
+## [2026-12-04] - Rust 1:1 深度补齐 Batch 9（`prost`/`jsonwebtoken`/`num-traits`/`zerotrie`）与 `cpc` Trait 自转发防递归守卫
+- [cpc/src/codegen/mod.rs](file:///data/dev/cp/cpc/src/codegen/mod.rs)：合并 `impl Trait for Type` 时自动检测单语句自转发桩（`return _.foo(...);` / `_.foo(...);`），保留目标类型固有实现并置 `pub`，从编译器层面永久根治 Trait 转发无限递归；已同步 `cpc_dev/src/` 并发布 `cpc (release)`。
+- 按新架构规范（官方 Rust API 唯一内核、薄壳兼容、跨库 `import` 复用）完成 4 个核心中型 crate（37 个模块化 `.cp` 文件、86/86 个 Rust 宏与 81 个 Trait）：
+  - [packages/google-protobuf/src/index.cp](file:///data/dev/cp/packages/google-protobuf/src/index.cp)（`prost` 0.13.5，6 子模块）：203 → 3,839 纯代码（172.2%）、575 行 `///`、迁移 7/7 宏、8 trait / 30 impl 与 13 `@cfg`。
+  - [packages/jwt-decode/src/index.cp](file:///data/dev/cp/packages/jwt-decode/src/index.cp)（`jsonwebtoken`，12 子模块）：282 → 4,724 纯代码（130.1%）、817 行 `///`、复用 `cap:base64`/`cap:crypto`/`cap:json`、迁移 13/13 宏、2 trait / 24 impl（覆盖全 12 种算法）。
+  - [packages/num-traits/src/index.cp](file:///data/dev/cp/packages/num-traits/src/index.cp)（`num-traits` 0.2.19，11 子模块）：169 → 3,912 纯代码（102.0%）、776 行 `///`、迁移全部 62/62 宏、全部 56 个官方 Trait + 591 个 `impl` 与 102 `@cfg`。
+  - [packages/zerotrie/src/index.cp](file:///data/dev/cp/packages/zerotrie/src/index.cp)（`zerotrie` 0.2.4，8 子模块）：167 → 5,142 纯代码（119.2%）、1,043 行 `///`、迁移 4/4 宏、14 trait / 22 impl 与 80 `@cfg`。
+- [cap/test/testCapZerotrie.cp](file:///data/dev/cp/cap/test/testCapZerotrie.cp)：同步升级为官方 1:1 Rust `zerotrie` API 回归测试（4/4 PASS）；Batch 9 全套回归（`testCompilerProtobufRustRefSuite`/`testCapProstWire`/`testCapJwtParse`/`testCapNumTraits`/`testCapZerotrie`）**5/5 全绿**。

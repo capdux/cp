@@ -841,3 +841,6 @@
 
 ## 2026-12-04: Rust 1:1 深度补齐 Batch 8（4 个大中型核心 crate，45 子模块，6/6 全绿）
 - 启用新规（单一 1:1 Rust 内核 + 薄壳兼容 + `import` 复用标准库）4 路并行完成 `lz4_flex`/`miniz_oxide`/`unicode-segmentation`/`half`（纯代码精准落在 85.2%~109.0% 黄金区间）；顺序 `cap test -m` 捕获并秒修 `grapheme.cp` `~0` 字面量、`slice.cp` `*_` 接收者与 `leading_zeros.cp` `@cfg(FEATURE_NON_SPIRV)`，6/6 全绿。
+
+## 2026-12-04: Rust 1:1 深度补齐 Batch 9（4 个高复杂度中型 crate，37 子模块）与 `cpc` Trait 防自递归守卫
+- 4 路并行完成 `prost`/`jsonwebtoken`/`num-traits`/`zerotrie` 1:1 补齐（含 `num-traits` 全部 56 个官方 Trait + 62/62 宏，`jsonwebtoken` 直接 `import` 复用 `cap:base64`/`cap:crypto`/`cap:json`）；回归中再次命中 `impl Trait for Type` 转发桩覆盖固有方法导致递归的问题，直接在 `cpc/src/codegen/mod.rs` 根治并发布 `cpc (release)`，同步更新 `testCapZerotrie.cp` 为官方 1:1 API，5/5 全绿。

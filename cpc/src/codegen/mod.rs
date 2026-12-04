@@ -736,7 +736,29 @@ impl Codegen {
                             .iter_mut()
                             .find(|cm| cm.ident.sym == m.ident.sym)
                         {
-                            *existing = mp;
+                            // If `impl Trait for Type` contains a 1-statement self-forwarding stub
+                            // (`return _.foo(...);` or `_.foo(...);`) for a method already defined on
+                            // `Type`, keep the inherent implementation to prevent infinite recursion!
+                            let is_self_forward = m.body.body.len() == 1
+                                && match &m.body.body[0] {
+                                    Stmt::Return(ReturnStmt {
+                                        arg: Some(Expr::Call(c)),
+                                        ..
+                                    })
+                                    | Stmt::Expr(Expr::Call(c)) => match &*c.callee {
+                                        Expr::Member(mem) => {
+                                            mem.prop.sym == m.ident.sym
+                                                && matches!(&*mem.obj, Expr::Ident(id) if id.sym == "_" || id.sym == "this" || id.sym == "self")
+                                        }
+                                        _ => false,
+                                    },
+                                    _ => false,
+                                };
+                            if is_self_forward {
+                                existing.is_pub = true;
+                            } else {
+                                *existing = mp;
+                            }
                         } else {
                             cls.methods.push(mp);
                         }
