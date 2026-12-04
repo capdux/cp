@@ -1905,3 +1905,13 @@
   - [packages/num-traits/src/index.cp](file:///data/dev/cp/packages/num-traits/src/index.cp)（`num-traits` 0.2.19，11 子模块）：169 → 3,912 纯代码（102.0%）、776 行 `///`、迁移全部 62/62 宏、全部 56 个官方 Trait + 591 个 `impl` 与 102 `@cfg`。
   - [packages/zerotrie/src/index.cp](file:///data/dev/cp/packages/zerotrie/src/index.cp)（`zerotrie` 0.2.4，8 子模块）：167 → 5,142 纯代码（119.2%）、1,043 行 `///`、迁移 4/4 宏、14 trait / 22 impl 与 80 `@cfg`。
 - [cap/test/testCapZerotrie.cp](file:///data/dev/cp/cap/test/testCapZerotrie.cp)：同步升级为官方 1:1 Rust `zerotrie` API 回归测试（4/4 PASS）；Batch 9 全套回归（`testCompilerProtobufRustRefSuite`/`testCapProstWire`/`testCapJwtParse`/`testCapNumTraits`/`testCapZerotrie`）**5/5 全绿**。
+
+## [2026-12-04] - Rust 1:1 深度补齐 Batch 10（`cap:color`/`cap:fs`/`cap:cbor`/`cap:logger`/`cap:base64`/`packages/regex`）
+- 完成 6 个中型标准库与核心包（42 个 `.cp` 文件、46/46 个 Rust 宏、34 个 Trait）1:1 深度补齐：
+  - [lib/color/index.cp](file:///data/dev/cp/lib/color/index.cp)（`yansi` 1.0.1）：707 → 1,982 纯代码（166.0%）、575 行 `///`、迁移 10/10 宏与 3/3 Trait（`SetMember`/`Paint`/`HyperlinkExt`）。
+  - [lib/fs.cp](file:///data/dev/cp/lib/fs.cp)（`tempfile` 3.27.0）：105 → 1,202 纯代码（93.3%）、258 行 `///`、`NamedTempFile`/`TempDir`/`SpooledTempFile`/`Builder` 与 4 Trait。
+  - [lib/cbor/index.cp](file:///data/dev/cp/lib/cbor/index.cp)（`ciborium` 0.2.2）：1,877 → 3,216 纯代码（103.9%）、355 行 `///`、迁移 6/6 宏（含 `cbor!`）与 4 Trait。
+  - [lib/logger/index.cp](file:///data/dev/cp/lib/logger/index.cp)（`log` 0.4.29）：2,332 → 3,257 纯代码（97.9%）、323 行 `///`、迁移 28/28 宏与 8 Trait（完整 `kv/` 结构化日志）。
+  - [lib/base64/index.cp](file:///data/dev/cp/lib/base64/index.cp)（`base64` 0.22.1，12 子模块）：1,090 → 3,963 纯代码（86.1%）、570 行 `///`、8 Trait（`Engine`/`Config`/`GeneralPurpose`/`DecoderReader`/`EncoderWriter` 等）。
+  - [packages/regex/src/index.cp](file:///data/dev/cp/packages/regex/src/index.cp)（`regex` 1.13.2，11 子模块）：104 → 4,272 纯代码（127.6%）、868 行 `///`、Thompson NFA + PikeVM、2/2 宏与 7 Trait。
+- 全部 42 个 `.cp` 文件通过 `cpc --lib` + `zig ast-check`，顺序 `cap test -m`（8/8）一次全绿。

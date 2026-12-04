@@ -1,5 +1,5 @@
-// Source: cp/lib/color/index.cp (Unified Exports for cap:color)
-// Unified Public Exports for Color Science, WCAG Accessibility & Terminal ANSI Engine (cap:color & cap.color)
+// Source: cp/lib/color/index.cp (Unified Exports for cap:color + crates.io/yansi v1.0.1)
+// Unified Public Exports for Color Science, WCAG Accessibility, Terminal ANSI Codec & yansi Styling Engine (cap:color & cap.color)
 
 export {
     ColorError,
@@ -34,3 +34,42 @@ export {
 export {
     AnsiColorCodec,
 } from "./ansi.cp";
+
+export {
+    YansiError,
+    appendDecimalU8,
+    SetMember,
+    ColorVariant,
+    RgbTriple,
+    Color,
+    Attribute,
+    Quirk,
+    AttrSetIter,
+    AttrSet,
+    QuirkSetIter,
+    QuirkSet,
+    CachedBool,
+    windowsEnable,
+    windowsCacheEnable,
+    envSetOr,
+    Condition,
+    AtomicCondition,
+    disable,
+    enable,
+    whenever,
+    isEnabled,
+} from "./yansi_core.cp";
+
+export {
+    Application,
+    FormatSpec,
+    Style,
+    Paint,
+    Painted,
+    HyperlinkExt,
+    PaintedLink,
+    paint,
+    paintStr,
+    paintLink,
+    verifyPropertyExhaustiveness,
+} from "./yansi_style.cp";

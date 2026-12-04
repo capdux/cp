@@ -844,3 +844,6 @@
 
 ## 2026-12-04: Rust 1:1 深度补齐 Batch 9（4 个高复杂度中型 crate，37 子模块）与 `cpc` Trait 防自递归守卫
 - 4 路并行完成 `prost`/`jsonwebtoken`/`num-traits`/`zerotrie` 1:1 补齐（含 `num-traits` 全部 56 个官方 Trait + 62/62 宏，`jsonwebtoken` 直接 `import` 复用 `cap:base64`/`cap:crypto`/`cap:json`）；回归中再次命中 `impl Trait for Type` 转发桩覆盖固有方法导致递归的问题，直接在 `cpc/src/codegen/mod.rs` 根治并发布 `cpc (release)`，同步更新 `testCapZerotrie.cp` 为官方 1:1 API，5/5 全绿。
+
+## 2026-12-04: Rust 1:1 深度补齐 Batch 10（6 个中型标准库/包，42 文件，8/8 一次全绿）
+- 4 路并行完成 `cap:color`/`cap:fs`/`cap:cbor`/`cap:logger`/`cap:base64`/`packages/regex` 1:1 补齐（纯代码 86.1%~166.0%，迁移 46/46 宏 + 34 Trait），全部 42 文件 `cpc --lib` + `zig ast-check` 与 8/8 `cap test -m` 一次全绿。至此达标数跃升至 **70/90**。

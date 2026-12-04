@@ -1,5 +1,5 @@
-// Reference-hardened against marshallpierce/rust-base64 (MIT/Apache-2.0)
-// Source: cp/lib/base64/index.cp (Unified export entry for cap:base64 & cap.base64)
+// Source: crates.io/base64 (https://github.com/marshallpierce/rust-base64)
+// Unified export entry for cap:base64 & cap.base64 (preserving 100% of legacy exports + 1:1 rust-base64 API)
 
 export {
     Base64Variant,
@@ -42,3 +42,141 @@ export {
     StreamingBase64Encoder,
     StreamingBase64Decoder,
 } from "./streaming.cp";
+
+export {
+    ALPHABET_SIZE,
+    PAD_BYTE,
+    INVALID_VALUE,
+    ParseAlphabetErrorKind,
+    ParseAlphabetError,
+    AlphabetErr,
+    AlphabetParseResult,
+    Alphabet,
+    ALPHABET_STANDARD,
+    ALPHABET_URL_SAFE,
+    ALPHABET_CRYPT,
+    ALPHABET_BCRYPT,
+    ALPHABET_IMAP_MUTF7,
+    ALPHABET_BIN_HEX,
+    allBuiltinAlphabets,
+    verifyAlphabetSuite,
+} from "./alphabet.cp";
+
+export {
+    DecodePaddingMode,
+    DecodeErrorKind,
+    DecodeError,
+    DecodeSliceErrorKind,
+    DecodeSliceError,
+    EncodeSliceError,
+    EngineEncodeErr,
+    EngineDecodeErr,
+    DecodeMetadata,
+    DecodeOutcome,
+    Config,
+    DecodeEstimate,
+    Engine,
+    engineEncodedLen,
+    addPadding,
+    decodeSuffix,
+    completeQuadsLen,
+    NaiveConfig,
+    NaiveEstimate,
+    Naive,
+} from "./engine.cp";
+
+export {
+    encodeTable,
+    decodeTable,
+    GeneralPurposeEstimate,
+    decodeChunk8,
+    decodeChunk4,
+    decodeHelper,
+    GeneralPurposeConfig,
+    GeneralPurpose,
+    CONFIG_PAD,
+    CONFIG_NO_PAD,
+    ENGINE_STANDARD,
+    ENGINE_STANDARD_NO_PAD,
+    ENGINE_URL_SAFE,
+    ENGINE_URL_SAFE_NO_PAD,
+    ENGINE_CRYPT,
+    ENGINE_BCRYPT,
+    ENGINE_IMAP_MUTF7,
+    ENGINE_BIN_HEX,
+    verifyGeneralPurposeSuite,
+} from "./general_purpose.cp";
+
+export {
+    CHUNKED_BUF_SIZE,
+    CHUNKED_INPUT_SIZE,
+    SinkErr,
+    Sink,
+    StringSink,
+    SliceSink,
+    CountingSink,
+    ChunkedEncoder,
+    verifyChunkedEncoderSuite,
+} from "./chunked_encoder.cp";
+
+export {
+    DisplayFormatter,
+    SliceFormatter,
+    AllocFormatter,
+    FormatterSink,
+    Base64Display,
+    verifyDisplaySuite,
+} from "./display.cp";
+
+export {
+    READER_BUF_SIZE,
+    ReaderErr,
+    Base64Reader,
+    SliceReader,
+    DecoderReader,
+    verifyReadDecoderSuite,
+} from "./read_decoder.cp";
+
+export {
+    WRITER_BUF_SIZE,
+    WRITER_MAX_INPUT_LEN,
+    WriterErr,
+    Base64Writer,
+    StrConsumer,
+    SliceWriter,
+    SliceStrConsumer,
+    StringConsumer,
+    EncoderWriter,
+    EncoderStringWriter,
+    verifyWriteEncoderSuite,
+} from "./write_encoder.cp";
+
+export {
+    BASE64_STANDARD,
+    BASE64_STANDARD_NO_PAD,
+    BASE64_URL_SAFE,
+    BASE64_URL_SAFE_NO_PAD,
+    engineDecodedLenEstimate,
+    encodeWithPadding,
+    encodeEngineSlice,
+    encodeStandardSlice,
+    encodeUrlSafeSlice,
+    decodeEngineSlice,
+    decodeStandardSlice,
+    decodeUrlSafeSlice,
+    decodeEngineSliceDetailed,
+    decodeEngineSliceUnchecked,
+    encodeStandardAlloc,
+    encodeEngineAlloc,
+    encodeEngineString,
+    decodeStandardAlloc,
+    decodeEngineAlloc,
+    decodeEngineVec,
+    isValidBase64ForEngine,
+    EngineConformanceReport,
+    verifyRfc4648TestVectors,
+    verifyDifferentialGeneralPurposeVsNaive,
+    verifyPaddingModesAndTrailingBits,
+    verifyBoundariesAndOverflow,
+    verifyAllBase64Suites,
+} from "./decode_slice.cp";
