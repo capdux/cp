@@ -2843,6 +2843,7 @@ const BuildOptions = struct {
     is_beam: bool = false,
     optimize_mode: []const u8 = "ReleaseSafe",
     build_type: []const u8 = "build-exe",
+    explicit_exe: bool = false,
     out_dir_val: []const u8 = "bin",
     explicit_target: ?[]const u8 = null,
     configured_targets: [][]const u8 = &.{},
@@ -3024,9 +3025,57 @@ fn resolveModularEntryFile(allocator: std.mem.Allocator, zig_dir: []const u8, en
     return null;
 }
 
-fn resolveBuildType(allocator: std.mem.Allocator, build_type: []const u8, mf_opt: ?manifest.Manifest, filename: []const u8) ![]const u8 {
+fn cpSourceHasMain(allocator: std.mem.Allocator, filename: []const u8) bool {
+    const content = fs_shim.cwd().readFileAlloc(allocator, filename, 8 * 1024 * 1024) catch return false;
+    defer allocator.free(content);
+    var in_block_comment = false;
+    var lines = std.mem.splitScalar(u8, content, '\n');
+    while (lines.next()) |raw_line| {
+        const line = std.mem.trim(u8, raw_line, " \t\r");
+        if (in_block_comment) {
+            if (std.mem.indexOf(u8, line, "*/") != null) {
+                in_block_comment = false;
+            }
+            continue;
+        }
+        if (std.mem.startsWith(u8, line, "/*")) {
+            if (std.mem.indexOf(u8, line, "*/") == null) {
+                in_block_comment = true;
+            }
+            continue;
+        }
+        if (line.len == 0 or std.mem.startsWith(u8, line, "//")) continue;
+        var rest = line;
+        while (true) {
+            if (std.mem.startsWith(u8, rest, "pub ")) {
+                rest = std.mem.trimStart(u8, rest["pub ".len..], " \t");
+            } else if (std.mem.startsWith(u8, rest, "export ")) {
+                rest = std.mem.trimStart(u8, rest["export ".len..], " \t");
+            } else if (std.mem.startsWith(u8, rest, "async ")) {
+                rest = std.mem.trimStart(u8, rest["async ".len..], " \t");
+            } else {
+                break;
+            }
+        }
+        if (std.mem.startsWith(u8, rest, "fn ")) {
+            const after_fn = std.mem.trimStart(u8, rest["fn ".len..], " \t");
+            if (std.mem.startsWith(u8, after_fn, "main")) {
+                const after_main = std.mem.trimStart(u8, after_fn["main".len..], " \t");
+                if (after_main.len > 0 and after_main[0] == '(') {
+                    return true;
+                }
+            }
+        }
+    }
+    return false;
+}
+
+fn resolveBuildType(allocator: std.mem.Allocator, build_type: []const u8, explicit_exe: bool, mf_opt: ?manifest.Manifest, filename: []const u8) ![]const u8 {
     if (!std.mem.eql(u8, build_type, "build-exe")) {
         return build_type;
+    }
+    if (explicit_exe) {
+        return "build-exe";
     }
     if (mf_opt) |mf| {
         const main_target = mf.main orelse (if (mf.build_config) |bc| bc.entry else null);
@@ -3040,6 +3089,9 @@ fn resolveBuildType(allocator: std.mem.Allocator, build_type: []const u8, mf_opt
                 return "build-exe";
             }
         }
+    }
+    if (cpSourceHasMain(allocator, filename)) {
+        return "build-exe";
     }
     return "build-lib";
 }
@@ -3184,6 +3236,7 @@ fn buildPackage(allocator: std.mem.Allocator, args: []const []const u8) !void {
             }
         } else if (std.mem.eql(u8, arg, "--exe")) {
             opts.build_type = "build-exe";
+            opts.explicit_exe = true;
         } else if (std.mem.eql(u8, arg, "--single")) {
             opts.single = true;
         } else if (std.mem.eql(u8, arg, "--obj")) {
@@ -3342,7 +3395,19 @@ fn compileSingleFile(
         target_count = 1;
     }
 
-    const base_ext = if (std.mem.eql(u8, opts.build_type, "build-obj")) ".o" else if (opts.is_beam) ".so" else if (std.mem.eql(u8, opts.build_type, "build-lib")) ".a" else "";
+    var mf_opt: ?manifest.Manifest = null;
+    var mf_content: ?[]const u8 = null;
+    defer if (mf_content) |c| allocator.free(c);
+    if (fs_shim.cwd().readFileAlloc(allocator, "cap.json", 1024 * 1024)) |content| {
+        mf_content = content;
+        if (manifest.Manifest.parse(allocator, content)) |mf| {
+            mf_opt = mf;
+        } else |_| {}
+    } else |_| {}
+    defer if (mf_opt) |*m| m.deinit(allocator);
+
+    const build_type_resolved = try resolveBuildType(allocator, opts.build_type, opts.explicit_exe, mf_opt, filename);
+    const base_ext = if (std.mem.eql(u8, build_type_resolved, "build-obj")) ".o" else if (opts.is_beam) ".so" else if (std.mem.eql(u8, build_type_resolved, "build-lib")) ".a" else "";
     const entry_stem = std.Io.Dir.path.stem(filename);
 
     // 1. Recursive source mtime (all .cp under src/ + filename + cap.json)
@@ -3512,19 +3577,6 @@ fn compileSingleFile(
     }
 
     const zig_file = zig_file_buf.?;
-
-    var mf_opt: ?manifest.Manifest = null;
-    var mf_content: ?[]const u8 = null;
-    defer if (mf_content) |c| allocator.free(c);
-    if (fs_shim.cwd().readFileAlloc(allocator, "cap.json", 1024 * 1024)) |content| {
-        mf_content = content;
-        if (manifest.Manifest.parse(allocator, content)) |mf| {
-            mf_opt = mf;
-        } else |_| {}
-    } else |_| {}
-    defer if (mf_opt) |*m| m.deinit(allocator);
-
-    const build_type_resolved = try resolveBuildType(allocator, opts.build_type, mf_opt, filename);
 
     // Emit Type Definitions (.d.cp) only for libraries or when explicitly requested
     if (opts.emit_types or std.mem.eql(u8, build_type_resolved, "build-lib")) {

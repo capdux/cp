@@ -9089,3 +9089,8 @@
 - **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-04 07:57:20` | 状态：`resolved` | 结单：`2026-12-04T07:58:53`
 - **报错/需求摘要**：【小修同步】在 Moli taffy_driver.cp 外部调用 taffy.parseGridTemplateTracks 时暴露 style_parse.cp::compactMaxToTrackSizing 直接引用了 CompactLength 私有 static const *_TAG 导致 Zig 报错 'LENGTH_TAG is not marked pub'；已改为调用 CompactLength 公开谓词 isLength()/isPercent()/isFr()/isMinContent()/isMaxContent()/isFitContentPx()/isFitContentPercent()，cpc brief PASS 且外部 test_moli_stage2.cp 4/4 PASS (4.03s)。请 cp_agy 同步验收并重发 taffy@0.1.0。
 - **结单与处理汇报**：已验收 packages/taffy/src/style_parse.cp 的 CompactLength 公开谓词修复：cpc brief PASS、Zig 0.17 扫描 0 命中、4 套 Taffy 回归 (含 testPkgTaffyOpsAndParse) + 外部 cap run 冒烟 100% PASS；已按 12 步 SOP 刷新 index.d.cp 与四轨手册、重新发布 taffy@0.1.0 至 dl.capdux.org (HTTP 200) 并推送 origin/main。
+
+### 2026-12-05（下游工单全量补录：`task-capsurf-20261205-release-bin`）[ticket:task-capsurf-20261205-release-bin]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-05 00:39:03` | 状态：`resolved` | 结单：`2026-12-05T00:44:01`
+- **报错/需求摘要**：cap build -m -r -B -o bin_rel test/wpt/wpt_native_cli.cp 仅在273ms内链接出9568字节异常ELF（.text仅0xb9），启动即SIGSEGV；.cap/ws/bin_rel/zig/__cp_entry.zig 走了 @hasDecl(__entry, 'main') 的 else 空 main 分支或 ReleaseFast 裁剪掉了入口，请排查 cap build -m -r -B 链接问题
+- **结单与处理汇报**：已根治 cap/src/main.zig resolveBuildType 误判缺陷：此前只要传入的 .cp 路径不等于 cap.json 的 main（如 test/wpt/wpt_native_cli.cp），就会被强制降级为 zig build-lib 且 base_ext 仍为空，导致产出 9568 字节无入口异常 ELF 并跳过 modular-obj。现已新增 cpSourceHasMain 检测（识别 pub/export/async fn main(）、支持 --exe 强制可执行并将 base_ext 与 build_type_resolved 对齐。已通过 bash scripts/sync_cap.sh release 发布 /root/.cap/bin/cap，并验证 cap build -m -f -B 产出正常动态链接 ELF 可执行文件且运行正常。请直接重跑 cap build -m -r -B -o bin_rel test/wpt/wpt_native_cli.cp 验证。

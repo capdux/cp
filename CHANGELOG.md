@@ -1964,3 +1964,10 @@
   - Token 读取优先级：`-t/--token` → 项目 `.env.local` → 环境变量 `CAPDUX_TOKEN` → 全局 `~/.cap/cloud.json`。
   - 安全与 Git 闭环：检测到 `.env.local` 未在 `.gitignore` 中时自动追加防泄露并从 `.tar.zst` 排除；本地红线预检扫描硬编码密钥/私钥；默认模式阻断未提交改动并提醒 `git commit`，已提交未推送（含全新仓库首次 `git push -u origin <branch>`）自动 `git push`，`-y` 模式自动 `add + commit + push`；云端未建库时自动调用 `POST /api/v1/repos/ensure` 创建代码库。
 - 通过 `bash scripts/sync_cap.sh release` 编译发布 `ReleaseFast` 版 `/root/.cap/bin/cap`，11/11 端到端集成测试全绿。
+
+## [2026-12-05] - 热修 `cap build` 对非 `cap.json` 主入口的独立可执行 `.cp` 误判为 `build-lib`（工单 `task-capsurf-20261205-release-bin`）
+- 修复 [cap/src/main.zig](file:///data/dev/cp/cap/src/main.zig) 中 `resolveBuildType` 仅比对 `cap.json` `main`/`build.entry` 路径导致其他含 `main()` 的 `.cp`（如 `test/wpt/wpt_native_cli.cp`）被误判为 `build-lib`、且 `base_ext` 未同步更新从而产出 9,568 字节无入口异常 ELF 的缺陷：
+  - 新增 `cpSourceHasMain()` 识别顶层 `fn main(` / `pub fn main(` / `export fn main(` / `async fn main(` 入口函数；
+  - 新增 `BuildOptions.explicit_exe` 使 `--exe` 始终强制 `build-exe`；
+  - 将 `build_type_resolved` 解析提前至 `base_ext` 之前，确保扩展名与构建类型严格一致。
+- 已通过 `bash scripts/sync_cap.sh release` 发布 `ReleaseFast` 版 `/root/.cap/bin/cap`，验证 `cap build -m -f -B` 生成正常可执行 ELF 并结单通知 `capsurf_agy`。

@@ -870,3 +870,7 @@
 - 设计并实现 [cap/src/deploy.zig](file:///data/dev/cp/cap/src/deploy.zig) 并接入 [cap/src/main.zig](file:///data/dev/cp/cap/src/main.zig)，复用 `cap/src/project/archive.zig` 的原生 Zstd 打包能力与 Zig 0.17 `std.http.Client`：
   - 完整打通 Token 四级优先级、`.env.local` 自动写入 `.gitignore` 防泄露、本地红线密钥扫描、Git 工作区/未推送/首推 `-u origin <branch>`/`-y` 免交互提交推送、云端 `repos/ensure` 自动建库以及 `.run` / `-a` 晋级 / `-p` 直发（含 403 拦截）/ `-b` 回滚 / `-d` 干跑 / `-j` AI-First JSON 输出。
 - 编写本地 Mock Capdux Cloud HTTP 服务完成 11 项全流程端到端测试（`--help`、`-d -j`、自动 `.gitignore`、脏树阻断、`-y` 自动提交推送、Token 优先级与 `-n`、未推送自动 `git push`、`-p` 403 拦截与授权放行、`-a` 晋级、`-b` 回滚、本地红线密钥拦截），在 `ReleaseFast` 正式版 `cap` 上 11/11 全绿。
+
+## 2026-12-05: 根治 `cap build -m -r` 产出 9568B 无入口异常 ELF（工单 `task-capsurf-20261205-release-bin`）
+- 排查 `capsurf` 产物 `bin_rel/test/wpt/wpt_native_cli` 发现同目录伴随生成了 `wpt_native_cli.d.cp` 且 `file` 显示为无 `_start` 入口的 shared object，进而锁定根因在 [cap/src/main.zig](file:///data/dev/cp/cap/src/main.zig) 的 `resolveBuildType`：未命中 `cap.json` `main` 路径时无条件降级为 `"build-lib"`，且 `base_ext` 先于 `resolveBuildType` 计算导致写出无扩展名异常 ELF。
+- 增加 `cpSourceHasMain()` 与 `explicit_exe` 并将 `build_type_resolved` 提前至 `base_ext` 前，验证 `cap build -m -f -B` 产出 3.7MB 正常可执行 ELF 并正常运行，已发布 `ReleaseFast` 版 `cap` 并结单。
