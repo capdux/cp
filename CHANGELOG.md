@@ -1996,3 +1996,7 @@
 - 升级 [cpc/src/main.rs](file:///data/dev/cp/cpc/src/main.rs)：为 `cpc check` 与 `cpc fix` 新增递归目录遍历（自动跳过 `.git`/`.cap`/`cap_modules`/`bin`/`target`/`*.d.cp`），支持 `cpc check src/ --json` 聚合输出带精确文件路径的结构化诊断报告与多文件 `--fix` 机械自愈。
 - 升级 [cap/src/deploy.zig](file:///data/dev/cp/cap/src/deploy.zig)：`cap deploy` 本地预检优先对 `src/` 全目录执行 `cpc check --brief src`，在打包上传前毫秒级拦截任意子模块（如 `src/helper.cp`）的语法/类型/借用错误。
 - 扩展 [scripts/test_cap_deploy.py](file:///data/dev/cp/scripts/test_cap_deploy.py) 新增第 22 项全目录预检与 `cpc check --json` 回归验证，发布 `Release` 版 `cpc` 与 `ReleaseFast` 版 `cap`。
+
+## [2026-12-05] - 合并并移除冗余 `lib/pack/zstd_.cp`（净减少 1,225 行重复代码）
+- 将 [lib/pack/zstd_.cp](file:///data/dev/cp/lib/pack/zstd_.cp) 中唯一对外导出的纯 CP RFC 8878 帧编码器 `zstdCompress`（RLE/Raw 混合块 + `xxhash64Zstd` 校验）合并至 [lib/pack/zstdDecode.cp](file:///data/dev/cp/lib/pack/zstdDecode.cp)，并在 [lib/pack/index.cp](file:///data/dev/cp/lib/pack/index.cp) 统一从 `./zstdDecode.cp` 导出，随后彻底移除 `lib/pack/zstd_.cp`。
+- 同步更新 [cap/test/test_zstd_production_deep.cp](file:///data/dev/cp/cap/test/test_zstd_production_deep.cp) 直接从 `"cap:pack"` 导入 `zstdCompress`/`zstdDecompress`/`zstdInspectFrame`/`xxhash64Zstd`，三套 Zstd 回归（`testPackZstdDecode.cp`、`testPackZstdRustRefSuite.cp`、`test_zstd_production_deep.cp`）全部通过。

@@ -455,8 +455,5 @@ export {
     zstdDecompressWithDictInto,
     zstdDecompressInto,
     zstdDecompress,
+    zstdCompress,
 } from "./zstdDecode.cp";
-
-export {
-    compress as zstdCompress,
-} from "./zstd_.cp";
