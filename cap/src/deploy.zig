@@ -531,6 +531,10 @@ fn scanForHardcodedSecrets(allocator: std.mem.Allocator, rel_paths: []const []co
 }
 
 fn resolveEntrypointCp(allocator: std.mem.Allocator) ?[]u8 {
+    // Prefer whole-directory check on `src` when present so secondary modules are validated too
+    if (std.Io.Dir.statFile(.cwd(), main_mod.global_io, "src", .{})) |st| {
+        if (st.kind == .directory) return allocator.dupe(u8, "src") catch null;
+    } else |_| {}
     if (readFileIfExists(allocator, "cap.json", 1024 * 1024)) |content| {
         defer allocator.free(content);
         if (manifest.Manifest.parse(allocator, content)) |mf_val| {

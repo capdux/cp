@@ -925,6 +925,38 @@ fn collect_diagnostics(code: &str, strict: bool) -> Vec<cpc::diagnostic::Diagnos
     all_diags
 }
 
+fn collect_cp_files_recursive(dir: &std::path::Path, out: &mut Vec<PathBuf>) {
+    let entries = match fs::read_dir(dir) {
+        Ok(e) => e,
+        Err(_) => return,
+    };
+    let mut paths: Vec<PathBuf> = entries.filter_map(|e| e.ok().map(|x| x.path())).collect();
+    paths.sort();
+    for path in paths {
+        let name = path.file_name().and_then(|s| s.to_str()).unwrap_or("");
+        if path.is_dir() {
+            if matches!(
+                name,
+                ".git"
+                    | ".cap"
+                    | "cap_modules"
+                    | "node_modules"
+                    | "bin"
+                    | "temp"
+                    | "tmp"
+                    | "target"
+                    | "zig-out"
+                    | ".zig-cache"
+            ) {
+                continue;
+            }
+            collect_cp_files_recursive(&path, out);
+        } else if name.ends_with(".cp") && !name.ends_with(".d.cp") {
+            out.push(path);
+        }
+    }
+}
+
 fn run_check(
     input: &PathBuf,
     json: bool,
@@ -933,6 +965,108 @@ fn run_check(
     fix: bool,
     strict: bool,
 ) -> anyhow::Result<()> {
+    if input.is_dir() {
+        let mut files = Vec::new();
+        collect_cp_files_recursive(input, &mut files);
+        let mut all_json_diags = Vec::new();
+        let mut all_rendered = Vec::new();
+        let mut total_errors = 0usize;
+        let mut root_errors = 0usize;
+        let mut total_fixed = 0usize;
+
+        for file in &files {
+            let mut code = match fs::read_to_string(file) {
+                Ok(c) => c,
+                Err(_) => continue,
+            };
+            let mut diags = collect_diagnostics(&code, strict);
+            if fix && !diags.is_empty() {
+                let mut file_fixed = 0usize;
+                for _ in 0..3 {
+                    let (fixed_code, applied) = cpc::diagnostic::apply_fixes(&code, &diags);
+                    if applied == 0 || fixed_code == code {
+                        break;
+                    }
+                    file_fixed += applied;
+                    code = fixed_code;
+                    diags = collect_diagnostics(&code, strict);
+                    if diags.is_empty() {
+                        break;
+                    }
+                }
+                if file_fixed > 0 {
+                    fs::write(file, &code)?;
+                    total_fixed += file_fixed;
+                }
+            }
+            if !diags.is_empty() {
+                total_errors += diags.len();
+                root_errors += diags.iter().filter(|d| d.cascade_of.is_none()).count();
+                if json {
+                    for d in &diags {
+                        all_json_diags.push(d.to_diagnostic_json(Some(&code), Some(file)));
+                    }
+                } else if brief {
+                    let rep =
+                        cpc::diagnostic::build_brief_report(&diags, Some(&code), Some(file), max);
+                    all_rendered.push(cpc::diagnostic::render_brief_text(&rep, Some(file)));
+                } else {
+                    let mut seen_codes = HashSet::new();
+                    for d in diags.iter().filter(|d| d.cascade_of.is_none()) {
+                        let seen = !seen_codes.insert(d.code.clone());
+                        all_rendered.push(d.render_dedup(Some(&code), Some(file), seen));
+                    }
+                }
+            }
+        }
+
+        if total_fixed > 0 && !json {
+            eprintln!(
+                "Applied {} mechanical fix(es) across {} file(s) in {}",
+                total_fixed,
+                files.len(),
+                input.display()
+            );
+        }
+
+        if total_errors > 0 {
+            if json {
+                if let Some(limit) = max {
+                    all_json_diags.truncate(limit);
+                }
+                let report = cpc::diagnostic::DiagnosticReport {
+                    status: "error".to_string(),
+                    errors: total_errors,
+                    root_errors,
+                    diagnostics: all_json_diags,
+                };
+                println!(
+                    "{}",
+                    serde_json::to_string(&report)
+                        .unwrap_or_else(|_| "{\"status\":\"error\",\"diagnostics\":[]}".to_string())
+                );
+                std::process::exit(1);
+            } else {
+                if let Some(limit) = max {
+                    all_rendered.truncate(limit);
+                }
+                if brief {
+                    eprint!("{}", all_rendered.join("\n"));
+                    std::process::exit(1);
+                }
+                return Err(anyhow::anyhow!("{}", all_rendered.join("\n")));
+            }
+        }
+
+        if json {
+            println!("{}", cpc::diagnostic::DiagnosticReport::ok_json());
+            std::process::exit(0);
+        } else {
+            println!("Check successful ({} files)", files.len());
+            return Ok(());
+        }
+    }
+
     let mut code = match fs::read_to_string(input) {
         Ok(c) => c,
         Err(e) => {

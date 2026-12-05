@@ -311,7 +311,20 @@ def main():
         assert not cloud_file.exists()
         print("[PASS] 21. cap logout (--local & global credentials cleaned)")
 
-        print("\nALL 21/21 CAP DEPLOY & AUTH REGRESSION TESTS PASSED!")
+        # 22. Whole-directory cpc check catches syntax error in secondary module src/helper.cp
+        (proj / "src" / "aws_leak.cp").unlink(missing_ok=True)
+        (proj / "src" / "helper.cp").write_text("pub fn bad(): i32 { let x: i32 = ; }\n")
+        r_dir = run_cmd(["cap", "deploy", "-d", "-j"], cwd=proj)
+        assert r_dir.returncode != 0 and json.loads(r_dir.stdout)["failed_gate"] == "local_cpc_check"
+        r_cpc_json = run_cmd(["/data/dev/cp/cpc/target/release/cpc", "check", "--json", "src"], cwd=proj)
+        assert r_cpc_json.returncode != 0
+        cpc_rep = json.loads(r_cpc_json.stdout)
+        assert cpc_rep["status"] == "error" and cpc_rep["errors"] >= 1
+        assert any("helper.cp" in d.get("file", "") for d in cpc_rep["diagnostics"])
+        (proj / "src" / "helper.cp").unlink(missing_ok=True)
+        print("[PASS] 22. Whole-directory cpc check --json & cap deploy caught secondary src/helper.cp error")
+
+        print("\nALL 22/22 CAP DEPLOY, AUTH & CPC-DIR-CHECK REGRESSION TESTS PASSED!")
     finally:
         httpd.shutdown()
         shutil.rmtree(base, ignore_errors=True)

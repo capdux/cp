@@ -1991,3 +1991,8 @@
 - 修复 [cpc/src/codegen/actor.rs](file:///data/dev/cp/cpc/src/codegen/actor.rs) 中 `get_func_receiver_mode()` 与函数代码生成未将 `@callconv(...)` / `callconv(.c/.naked/.auto)` 视为无接收者静态方法、导致 `@root struct` 内裸函数/C ABI 回调被错误注入 `self` 参数的缺陷。
 - 清理 [cpc/Cargo.toml](file:///data/dev/cp/cpc/Cargo.toml) 中 2 个冗余依赖（`num-derive`、`num-traits`）及 `cpc/src/` 全部 93 条编译警告（含 [cpc/src/sema/safety.rs](file:///data/dev/cp/cpc/src/sema/safety.rs)、`coerce.rs`、`decl.rs`、`macros.rs` 重复不可达模式），实现 `cargo check` **0 Warning**。
 - 同步更新 [cpc/tests/golden_and_fuzz.rs](file:///data/dev/cp/cpc/tests/golden_and_fuzz.rs) 空合并短电路断言，全量 `cargo test` **47/47 PASS**；全量同步 `cpc/src` 与 `cpc/Cargo.toml` 至 `cpc_dev/` 并通过 `bash scripts/sync_cpc.sh release` 发布正式优化版 `cpc`。
+
+## [2026-12-05] - Phase 4：`cpc check` / `cpc fix` 全目录递归检查 + `cap deploy` 全项目预检联动（22/22 回归全绿）
+- 升级 [cpc/src/main.rs](file:///data/dev/cp/cpc/src/main.rs)：为 `cpc check` 与 `cpc fix` 新增递归目录遍历（自动跳过 `.git`/`.cap`/`cap_modules`/`bin`/`target`/`*.d.cp`），支持 `cpc check src/ --json` 聚合输出带精确文件路径的结构化诊断报告与多文件 `--fix` 机械自愈。
+- 升级 [cap/src/deploy.zig](file:///data/dev/cp/cap/src/deploy.zig)：`cap deploy` 本地预检优先对 `src/` 全目录执行 `cpc check --brief src`，在打包上传前毫秒级拦截任意子模块（如 `src/helper.cp`）的语法/类型/借用错误。
+- 扩展 [scripts/test_cap_deploy.py](file:///data/dev/cp/scripts/test_cap_deploy.py) 新增第 22 项全目录预检与 `cpc check --json` 回归验证，发布 `Release` 版 `cpc` 与 `ReleaseFast` 版 `cap`。

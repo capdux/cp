@@ -884,3 +884,6 @@
 
 ## 2026-12-05: Phase 3 — `cpc` 编译器 0 警告净化、`callconv` 接收者缺陷修复与 `cpc_dev` 同步
 - 运行 `cargo check` 与 `cargo test` 暴露出 95 条历史警告及 2 个失败集成测试，顺藤摸瓜修复了 `@root struct` 内无接收者 `callconv(.c/.naked)` 被误注 `self` 的真实代码生成缺陷，清零全部 95 条编译警告（0 Warning），达成 47/47 全绿并同步 `cpc_dev/` 与发布 Release 版 `cpc`。
+
+## 2026-12-05: Phase 4 — `cpc check <dir> --json` 递归目录诊断与 `cap deploy` 全项目预检联动
+- 解决此前 `cpc check` 仅接受单文件、无法直接 `cpc check src/ --json` 的短板，并让 `cap deploy` 预检覆盖整个 `src/` 目录树而非仅入口文件，同步更新 [scripts/test_cap_deploy.py](file:///data/dev/cp/scripts/test_cap_deploy.py) 至 22 项回归用例。
