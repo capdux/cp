@@ -266,7 +266,32 @@ def main():
         assert len(warm_calls[0]["body_json"]["cap_dag"]["dag"]) == 3
         print("[PASS] 5. cap deploy sent X-Cap-Frontend-Dag & triggered POST /v1/internal/deps/warm cache pre-warming!")
 
-        print("\nALL 5/5 FRONTEND DAG + RSPACK BUNDLE + DUAL-SOURCE INSTALL + DEPLOY PRE-WARM TESTS PASSED!")
+        # 6. cap add <pkg> on frontend package.json project -> writes package.json + dual-source install + mirrors to capdux.org
+        add_proj = base / "fe-add-app"
+        add_proj.mkdir()
+        (add_proj / "package.json").write_text(json.dumps({"name": "fe-add-app", "version": "1.0.0"}, indent=2))
+        r_add = run_cmd(
+            ["cap", "add", "pkg-on-capdux@^1.0.0", f"--capdux-registry={capdux_url}", f"--npm-registry={npm_url}"],
+            cwd=add_proj,
+            env={"CAP_TOKEN": "tok_capdux_test"},
+        )
+        assert r_add.returncode == 0, f"cap add failed:\n{r_add.stdout}\n{r_add.stderr}"
+        pj = json.loads((add_proj / "package.json").read_text())
+        assert pj["dependencies"]["pkg-on-capdux"] == "^1.0.0"
+        assert (add_proj / "node_modules" / "pkg-on-capdux" / "index.js").exists()
+        assert any(row[0] == "pkg-on-capdux@1.0.0" for row in json.loads((add_proj / "cap.dag.json").read_text())["dag"])
+        print("[PASS] 6. cap add <pkg> updated package.json, installed from capdux.org & generated cap.dag.json")
+
+        # 7. cap remove <pkg> on frontend package.json project -> removes from package.json, node_modules & refreshes cap.dag.json
+        r_rm = run_cmd(["cap", "remove", "pkg-on-capdux"], cwd=add_proj)
+        assert r_rm.returncode == 0, f"cap remove failed:\n{r_rm.stdout}\n{r_rm.stderr}"
+        pj2 = json.loads((add_proj / "package.json").read_text())
+        assert "pkg-on-capdux" not in pj2.get("dependencies", {})
+        assert not (add_proj / "node_modules" / "pkg-on-capdux").exists()
+        assert len(json.loads((add_proj / "cap.dag.json").read_text())["dag"]) == 0
+        print("[PASS] 7. cap remove <pkg> cleaned package.json, node_modules & refreshed cap.dag.json")
+
+        print("\nALL 7/7 FRONTEND ADD/REMOVE/INSTALL/DAG/BUNDLE/DEPLOY TESTS PASSED!")
     finally:
         capdux_srv.shutdown()
         npm_srv.shutdown()

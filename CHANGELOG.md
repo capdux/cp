@@ -2021,3 +2021,9 @@
   - `cap publish` 新增 `--bundle`/`--capdux`、`-R/--recursive`（递归发布 DAG 全部依赖）、`--dag-only`。
 - 升级 [cap/src/deploy.zig](file:///data/dev/cp/cap/src/deploy.zig)：部署前端+后端项目时自动携带 `X-Cap-Frontend-Dag` 并调用 `POST /internal/deps/warm` 触发 Capdux 服务端预热缓存全部 `cap.bundle.json`。
 - 新增永久端到端回归测试 [scripts/test_cap_frontend_dag.py](file:///data/dev/cp/scripts/test_cap_frontend_dag.py)（5/5 全绿），与 `scripts/test_cap_deploy.py`（22/22 全绿）在 `ReleaseFast` 正式版 `/root/.cap/bin/cap` 上全部通过。
+
+## [2026-12-06] - 补齐 `cap add` / `cap remove` 前端 `package.json` 双源安装与 DAG 同步
+- 升级 [cap/src/project/installer.zig](file:///data/dev/cp/cap/src/project/installer.zig) 中 `handleAdd` 与 `handleRemove`，新增 `updatePackageJsonDep()`：
+  - 在纯前端 `package.json` 项目（或 `--frontend`）下，`cap add <pkg> [-d|--dev]` 自动保留原字段更新 `package.json`，随后走 `capdux.org` 优先 → npm 回退 → 后序 DAG 自动镜像发布到 `capdux.org` 并生成 `cap.dag.json`；
+  - `cap remove <pkg>` 自动清理 `package.json`、`node_modules/<pkg>` 并刷新 `cap.dag.json`。
+- 扩展 [scripts/test_cap_frontend_dag.py](file:///data/dev/cp/scripts/test_cap_frontend_dag.py) 至 **7/7 PASS**，已发布 `ReleaseFast` 正式版 `/root/.cap/bin/cap`。

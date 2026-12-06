@@ -897,3 +897,6 @@
 
 ## 2026-12-06: 落地前端包双源安装、扁平化 `cap.dag.json`、单包 Rspack `cap.bundle.json` 与 `cap deploy` 预热缓存
 - 结合 `cappage/packages/base/src/module.js` 与 `apbma/rspack.config.js` 设计并落地全套发布期预打包方案，新增 [cap/src/project/rspack_bundle.zig](file:///data/dev/cp/cap/src/project/rspack_bundle.zig) 与 [doc/FRONTEND_DAG_BUNDLE_PROTOCOL.md](file:///data/dev/cp/doc/FRONTEND_DAG_BUNDLE_PROTOCOL.md)，向 `cappage_agy` 派发 `task-cp-20261206-cappage-deps-actor`，并建立 5 项全链路端到端回归 [scripts/test_cap_frontend_dag.py](file:///data/dev/cp/scripts/test_cap_frontend_dag.py) 验证全绿。
+
+## 2026-12-06: 补齐 `cap add` / `cap remove` 前端 `package.json` 双源模式与 `cap.dag.json` 自动同步
+- 为 `handleAdd` 与 `handleRemove` 补齐 `package.json` 读写与 `installFrontendProject` 联动，扩展 `scripts/test_cap_frontend_dag.py` 至 7/7 全绿并通过 `ReleaseFast` 构建验证。

@@ -878,20 +878,85 @@ fn parseAddSpec(allocator: std.mem.Allocator, raw_arg: []const u8) !struct { nam
     };
 }
 
+fn updatePackageJsonDep(
+    allocator: std.mem.Allocator,
+    pkg_name: []const u8,
+    ver_spec_opt: ?[]const u8,
+    is_dev: bool,
+) !bool {
+    const io = main_mod.global_io;
+    const raw = main_mod.fs_shim.cwd().readFileAlloc(allocator, "package.json", 4 * 1024 * 1024) catch return false;
+    defer allocator.free(raw);
+
+    var arena = std.heap.ArenaAllocator.init(allocator);
+    defer arena.deinit();
+    const aa = arena.allocator();
+
+    var parsed = try std.json.parseFromSlice(std.json.Value, aa, raw, .{});
+    defer parsed.deinit();
+    if (parsed.value != .object) return false;
+
+    var modified = false;
+    if (ver_spec_opt) |ver_spec| {
+        const sec_key = if (is_dev) "devDependencies" else "dependencies";
+        if (parsed.value.object.getPtr(sec_key)) |sec_val| {
+            if (sec_val.* != .object) sec_val.* = .{ .object = std.json.ObjectMap.empty };
+            try sec_val.object.put(aa, try aa.dupe(u8, pkg_name), .{ .string = try aa.dupe(u8, ver_spec) });
+        } else {
+            var new_map = std.json.ObjectMap.empty;
+            try new_map.put(aa, try aa.dupe(u8, pkg_name), .{ .string = try aa.dupe(u8, ver_spec) });
+            try parsed.value.object.put(aa, sec_key, .{ .object = new_map });
+        }
+        modified = true;
+    } else {
+        if (parsed.value.object.getPtr("dependencies")) |sec_val| {
+            if (sec_val.* == .object and sec_val.object.orderedRemove(pkg_name)) modified = true;
+        }
+        if (parsed.value.object.getPtr("devDependencies")) |sec_val| {
+            if (sec_val.* == .object and sec_val.object.orderedRemove(pkg_name)) modified = true;
+        }
+    }
+
+    if (modified) {
+        var out: std.Io.Writer.Allocating = .init(allocator);
+        defer out.deinit();
+        try std.json.Stringify.value(parsed.value, .{ .whitespace = .indent_2 }, &out.writer);
+        try out.writer.writeByte('\n');
+        const f = try std.Io.Dir.createFile(.cwd(), io, "package.json", .{ .truncate = true });
+        defer f.close(io);
+        try f.writeStreamingAll(io, out.written());
+    }
+    return modified;
+}
+
 pub fn handleAdd(allocator: std.mem.Allocator, args: []const []const u8) !void {
     if (args.len == 0) {
-        std.debug.print("Usage: cap add <pkg|@scope/pkg|file:./path> [-d|--dev] [-g|--global]\n", .{});
+        std.debug.print("Usage: cap add <pkg|@scope/pkg|file:./path> [-d|--dev] [-g|--global] [--frontend] [--capdux-registry=<url>] [--npm-registry=<url>] [--no-mirror]\n", .{});
         return;
     }
     var pkg_arg: ?[]const u8 = null;
     var is_global = false;
     var is_dev = false;
+    var frontend_mode = false;
+    var no_mirror = false;
+    var capdux_reg_override: ?[]const u8 = null;
+    var npm_reg_override: ?[]const u8 = null;
 
     for (args) |arg| {
         if (std.mem.eql(u8, arg, "-g") or std.mem.eql(u8, arg, "--global")) {
             is_global = true;
         } else if (std.mem.eql(u8, arg, "-d") or std.mem.eql(u8, arg, "--dev")) {
             is_dev = true;
+        } else if (std.mem.eql(u8, arg, "--frontend")) {
+            frontend_mode = true;
+        } else if (std.mem.eql(u8, arg, "--no-mirror")) {
+            no_mirror = true;
+        } else if (std.mem.startsWith(u8, arg, "--capdux-registry=")) {
+            capdux_reg_override = arg["--capdux-registry=".len..];
+            frontend_mode = true;
+        } else if (std.mem.startsWith(u8, arg, "--npm-registry=")) {
+            npm_reg_override = arg["--npm-registry=".len..];
+            frontend_mode = true;
         } else if (!std.mem.startsWith(u8, arg, "-")) {
             pkg_arg = arg;
         }
@@ -922,8 +987,26 @@ pub fn handleAdd(allocator: std.mem.Allocator, args: []const []const u8) !void {
         return;
     }
 
+    // Auto-detect frontend JS/TS project (package.json without cap.json, or explicit --frontend)
+    const has_cap_json = (main_mod.fs_shim.cwd().statFile("cap.json") catch null) != null;
+    const has_pkg_json = (main_mod.fs_shim.cwd().statFile("package.json") catch null) != null;
+    if (frontend_mode or (!has_cap_json and has_pkg_json)) {
+        if (!has_pkg_json) {
+            std.debug.print("Error: package.json not found for frontend `cap add`.\n", .{});
+            return error.ManifestNotFound;
+        }
+        _ = try updatePackageJsonDep(allocator, parsed.name, parsed.spec, is_dev);
+        std.debug.print("Added frontend {s}dependency: {s} -> {s}\n", .{
+            if (is_dev) "dev " else "",
+            parsed.name,
+            parsed.spec,
+        });
+        try installFrontendProject(allocator, capdux_reg_override, npm_reg_override, no_mirror);
+        return;
+    }
+
     const content = main_mod.fs_shim.cwd().readFileAlloc(allocator, "cap.json", 1024 * 1024) catch {
-        std.debug.print("Error: cap.json not found. Run `cap init` first.\n", .{});
+        std.debug.print("Error: Neither cap.json nor package.json found. Run `cap init` first.\n", .{});
         return;
     };
     defer allocator.free(content);
@@ -947,8 +1030,40 @@ pub fn handleRemove(allocator: std.mem.Allocator, args: []const []const u8) !voi
         return;
     }
     const pkg_name = args[0];
+
+    const has_cap_json = (main_mod.fs_shim.cwd().statFile("cap.json") catch null) != null;
+    const has_pkg_json = (main_mod.fs_shim.cwd().statFile("package.json") catch null) != null;
+    if (!has_cap_json and has_pkg_json) {
+        const dep_tree = @import("dep_tree.zig");
+        if (try updatePackageJsonDep(allocator, pkg_name, null, false)) {
+            const nm_path = try std.Io.Dir.path.join(allocator, &[_][]const u8{ "node_modules", pkg_name });
+            defer allocator.free(nm_path);
+            removePathAny(nm_path);
+
+            // Refresh cap.dag.json
+            if (try dep_tree.parsePackageJsonInDir(allocator, ".")) |pi_val| {
+                var pi = pi_val;
+                defer pi.deinit(allocator);
+                var udeps = std.StringHashMap([]const u8).init(allocator);
+                defer udeps.deinit();
+                var it = pi.deps.iterator();
+                while (it.next()) |e| try udeps.put(e.key_ptr.*, e.value_ptr.*);
+                var dt = try dep_tree.generateDepTreeJson(allocator, ".", pi.name, pi.version, &udeps, &pi.peer_deps);
+                defer dt.deinit(allocator);
+                const io = main_mod.global_io;
+                const f = try std.Io.Dir.createFile(.cwd(), io, "cap.dag.json", .{ .truncate = true });
+                defer f.close(io);
+                try f.writeStreamingAll(io, dt.flat_dag_json);
+            }
+            std.debug.print("Removed frontend dependency: {s} (refreshed cap.dag.json)\n", .{pkg_name});
+        } else {
+            std.debug.print("Package '{s}' not found in package.json dependencies.\n", .{pkg_name});
+        }
+        return;
+    }
+
     const content = main_mod.fs_shim.cwd().readFileAlloc(allocator, "cap.json", 1024 * 1024) catch {
-        std.debug.print("Error: cap.json not found.\n", .{});
+        std.debug.print("Error: Neither cap.json nor package.json found.\n", .{});
         return;
     };
     defer allocator.free(content);
