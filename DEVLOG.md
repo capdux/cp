@@ -900,3 +900,9 @@
 
 ## 2026-12-06: 补齐 `cap add` / `cap remove` 前端 `package.json` 双源模式与 `cap.dag.json` 自动同步
 - 为 `handleAdd` 与 `handleRemove` 补齐 `package.json` 读写与 `installFrontendProject` 联动，扩展 `scripts/test_cap_frontend_dag.py` 至 7/7 全绿并通过 `ReleaseFast` 构建验证。
+
+## 2026-12-06: `cap install` 带前端项目自动检测并安装 `@rspack/core`
+- 补齐前端打包工具链的零配置开箱体验：`cap install` 检测到前端项目时自动递归检查当前目录/上层目录/全局路径，若未安装 `@rspack/core` 则自动安装到 `~/.cap/tools` 并在 `tryRunRealRspack` 优先解析，扩展端到端回归至 8/8 全绿。
+
+## 2026-12-06: 修复 `lib/web/idb/cursor.cp` & `database.cp` 可变切片默认值 `""`（工单 `task-capsurf-20261206-idb-cursor-empty`）
+- 排查发现源码中直接对可变切片字段 `[]IDBRecord` / `[]u8` 赋空串字面量 `""`，改为模块级零长可变数组 `&empty_records` / `&empty_bytes` 后 `cap build -m -B` 与运行验证全部通过，已结单通知 `capsurf_agy`。

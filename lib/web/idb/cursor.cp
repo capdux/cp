@@ -8,8 +8,10 @@ import { IDBError, IDBCursorDirection, IDBTransactionState } from "./types.cp";
 import { IDBKey, IDBRecord, freeRecords, extractKeyFromJson, isUncloneablePayload } from "./key.cp";
 import { updateRecordByPrimaryKey, deleteRecordByPrimaryKey } from "./storage_ops.cp";
 
+let empty_records: [0]IDBRecord = [];
+
 pub struct IDBCursor {
-    pub records: []IDBRecord = "",
+    pub records: []IDBRecord = &empty_records,
     pub pos: usize = 0,
     pub direction: IDBCursorDirection = IDBCursorDirection.Next,
     pub alloc: std.mem.Allocator = std.heap.page_allocator,
@@ -245,7 +247,7 @@ pub struct IDBCursor {
     pub fn deinit(*_) {
         if (_.records.len > 0) {
             freeRecords(_.alloc, _.records);
-            _.records = "";
+            _.records = &empty_records;
         }
         _.pos = 0;
     }

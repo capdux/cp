@@ -2027,3 +2027,11 @@
   - 在纯前端 `package.json` 项目（或 `--frontend`）下，`cap add <pkg> [-d|--dev]` 自动保留原字段更新 `package.json`，随后走 `capdux.org` 优先 → npm 回退 → 后序 DAG 自动镜像发布到 `capdux.org` 并生成 `cap.dag.json`；
   - `cap remove <pkg>` 自动清理 `package.json`、`node_modules/<pkg>` 并刷新 `cap.dag.json`。
 - 扩展 [scripts/test_cap_frontend_dag.py](file:///data/dev/cp/scripts/test_cap_frontend_dag.py) 至 **7/7 PASS**，已发布 `ReleaseFast` 正式版 `/root/.cap/bin/cap`。
+
+## [2026-12-06] - `cap install` 自动检测与全局安装 `@rspack/core`
+- 在 [cap/src/project/rspack_bundle.zig](file:///data/dev/cp/cap/src/project/rspack_bundle.zig) 新增 `hasRspackAvailable()`（依次检测当前项目、向上 8 层父目录 `node_modules/@rspack/core`、`~/.cap/tools`、`~/.bun`/`~/.npm-global`、`NODE_PATH` 与系统全局目录）与 `ensureRspackInstalled()`（未安装时自动安装 `@rspack/core` 至 `~/.cap/tools`，避免污染项目 `node_modules` 并供单包 Rspack 打包直接复用）。
+- 在 [cap/src/project/installer.zig](file:///data/dev/cp/cap/src/project/installer.zig) 中接入纯前端项目与 CP+前端混合项目的 `cap install` 流程。
+- 扩展 [scripts/test_cap_frontend_dag.py](file:///data/dev/cp/scripts/test_cap_frontend_dag.py) 至 **8/8 PASS**（验证缺失自动安装与二次命中跳过），已发布 `ReleaseFast` 正式版 `/root/.cap/bin/cap`。
+
+## [2026-12-06] - 修复 `cap:web/idb` 可变切片默认值 `""` 导致的 Zig 0.17 编译错误（工单 `task-capsurf-20261206-idb-cursor-empty`）
+- 修复 [lib/web/idb/cursor.cp](file:///data/dev/cp/lib/web/idb/cursor.cp) 中 `pub records: []IDBRecord = ""`（及 `deinit` 中 `_.records = ""`）与 [lib/web/idb/database.cp](file:///data/dev/cp/lib/web/idb/database.cp) 中 `pub name/path: []u8 = ""`，改为 100% 安全的零长可变数组切片 `&empty_records` / `&empty_bytes`（无需 `unsafe` 或 `@constCast`），已通过 `cap build -m -B` 编译并运行 `repro_idb_cursor_empty.cp` 验证并结单。

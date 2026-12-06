@@ -9099,3 +9099,8 @@
 - **工单来源**：`cp_agy`（项目 `cp` / 分类 `compiler_bug`） | 创建：`2026-12-06 16:52:56` | 状态：`resolved` | 结单：`2026-12-06T16:57:52`
 - **报错/需求摘要**：协作需求(CapPage前端动态依赖加载Actor + base对齐): cap工具链正在落地前端包双源安装(capdux.org优先->npm回退->自动DAG递归发布capdux.org)、单包Rspack预打包(cap.bundle.json)与拓扑扁平DAG(cap.dag.json)及cap deploy缓存预热。请实现纯CP编写的CapPage后端Actor(由Capdux加载运行): 1) GET /v1/pages/:ref/dag 返回cap.dag.json; 2) POST /v1/deps/bundle 按missing[]从Capdux本地缓存读取cap.bundle.json(未命中回源capdux.org并回填), 合并为JSON数组并Br/Zstd/Gzip压缩下发; 3) POST /internal/deps/warm 供cap deploy预热缓存; ...(截断)
 - **结单与处理汇报**：已完成 FRONTEND_DAG_BUNDLE_PROTOCOL 全量对齐并验收通过(commit 最新 main): 1) src/actor/dep_delivery_actor.cp 纯 CP 实现 GET /v1/pages/:ref/dag、POST /v1/deps/bundle、POST /v1/internal/deps/warm（基于新版 capdux:actor 分类 API _.mem/_.kv/_.cas/_.net），经 capdux build 实测编出 898KB 原生 .cap 通过; 2) packages/base/src/dep-tree.js 新增 diffDag(capDag) O(N) 线性 Diff 与 ensureDag(); 3) packages/base/src/module.js 新增 addBundles(bundles, persistentCache) 与 hasModule()，完整支持多版本隔离 load('pkg@ver'); 4) 新增 packages/base/test/dag-bundle.test.js，全量 ...(截断)
+
+### 2026-12-06（下游工单全量补录：`task-capsurf-20261206-idb-cursor-empty`）[ticket:task-capsurf-20261206-idb-cursor-empty]
+- **工单来源**：`capsurf_agy`（项目 `capsurf` / 分类 `compiler_bug`） | 创建：`2026-12-06 17:14:50` | 状态：`resolved` | 结单：`2026-12-06T17:18:25`
+- **报错/需求摘要**：cap:web/idb/cursor.cp:71 records: []IDBRecord = [] 被 cpc 降级为 records: []IDBRecord = "" 导致编译失败 (expected type []IDBRecord, found *const [0:0]u8)
+- **结单与处理汇报**：已修复 lib/web/idb/cursor.cp（pub records: []IDBRecord = "" 及 deinit）与 lib/web/idb/database.cp（pub name/path: []u8 = ""），统一改为零长可变数组切片 &empty_records / &empty_bytes（100% 内存安全，无需 unsafe/@constCast）。已通过 cap build -m -B 编译并运行 temp/repro_idb_cursor_empty.cp 验证通过，请直接重试。

@@ -45,10 +45,13 @@ def start_mock_registry(initial_packages: dict, record_puts: list):
 
         def do_GET(self):
             path = self.path.lstrip("/")
+            # URL-decode scoped package names (%2f / %2F -> /)
+            path = path.replace("%2f", "/").replace("%2F", "/")
             if path.startswith("-/tarball/"):
                 key = path[len("-/tarball/"):]
                 for name, info in store.items():
-                    if f"{name}-{info['version']}.tgz" == key:
+                    safe_name = name.replace("/", "-")
+                    if f"{name}-{info['version']}.tgz" == key or f"{safe_name}-{info['version']}.tgz" == key:
                         self._send(200, info["tgz"], "application/octet-stream")
                         return
                 self._send(404, {"error": "tarball not found"})
@@ -67,6 +70,7 @@ def start_mock_registry(initial_packages: dict, record_puts: list):
                 shasum = hashlib.sha1(tgz).hexdigest()
                 sha512 = "sha512-" + base64.b64encode(hashlib.sha512(tgz).digest()).decode("ascii")
                 host_port = self.headers.get("Host")
+                safe_name = path.replace("/", "-")
                 meta = {
                     "name": path,
                     "dist-tags": {"latest": ver},
@@ -76,7 +80,7 @@ def start_mock_registry(initial_packages: dict, record_puts: list):
                             "version": ver,
                             "dependencies": info.get("dependencies", {}),
                             "dist": {
-                                "tarball": f"http://{host_port}/-/tarball/{path}-{ver}.tgz",
+                                "tarball": f"http://{host_port}/-/tarball/{safe_name}-{ver}.tgz",
                                 "shasum": shasum,
                                 "integrity": sha512,
                             },
@@ -173,6 +177,10 @@ def main():
         "package.json": json.dumps({"name": "pkg-from-npm", "version": "2.0.0", "main": "index.js", "dependencies": {"leaf-dep": "^0.5.0"}}),
         "index.js": "import { leaf } from 'leaf-dep';\nexport const val = leaf + 1;\n",
     })
+    rspack_core_tgz = make_tgz({
+        "package.json": json.dumps({"name": "@rspack/core", "version": "1.1.8", "main": "index.js"}),
+        "index.js": "module.exports = {};\n",
+    })
 
     capdux_puts = []
     npm_puts = []
@@ -184,6 +192,7 @@ def main():
     npm_srv, npm_port = start_mock_registry({
         "leaf-dep": {"version": "0.5.0", "tgz": leaf_dep_tgz, "dependencies": {}},
         "pkg-from-npm": {"version": "2.0.0", "tgz": pkg_from_npm_tgz, "dependencies": {"leaf-dep": "^0.5.0"}},
+        "@rspack/core": {"version": "1.1.8", "tgz": rspack_core_tgz, "dependencies": {}},
     }, npm_puts)
     deploy_srv, deploy_port = start_mock_deploy_server(deploy_reqs)
 
@@ -291,7 +300,30 @@ def main():
         assert len(json.loads((add_proj / "cap.dag.json").read_text())["dag"]) == 0
         print("[PASS] 7. cap remove <pkg> cleaned package.json, node_modules & refreshed cap.dag.json")
 
-        print("\nALL 7/7 FRONTEND ADD/REMOVE/INSTALL/DAG/BUNDLE/DEPLOY TESTS PASSED!")
+        # 8. Auto-install @rspack/core when missing in project, ancestors, and global ~/.cap/tools
+        iso_home = base / "iso_home"
+        iso_home.mkdir()
+        rspack_proj = base / "fe-rspack-auto"
+        rspack_proj.mkdir()
+        (rspack_proj / "package.json").write_text(json.dumps({"name": "fe-rspack-auto", "version": "1.0.0"}, indent=2))
+        r_rs = run_cmd(
+            ["cap", "install", f"--capdux-registry={capdux_url}", f"--npm-registry={npm_url}"],
+            cwd=rspack_proj,
+            env={"HOME": str(iso_home), "NODE_PATH": ""},
+        )
+        assert r_rs.returncode == 0, f"rspack auto-install failed:\n{r_rs.stdout}\n{r_rs.stderr}"
+        installed_rspack = iso_home / ".cap" / "tools" / "node_modules" / "@rspack" / "core" / "package.json"
+        assert installed_rspack.exists(), f"@rspack/core was not auto-installed into {installed_rspack}!\nstderr={r_rs.stderr}"
+        # Second run detects it immediately and skips auto-install
+        r_rs2 = run_cmd(
+            ["cap", "install", f"--capdux-registry={capdux_url}", f"--npm-registry={npm_url}"],
+            cwd=rspack_proj,
+            env={"HOME": str(iso_home), "NODE_PATH": ""},
+        )
+        assert r_rs2.returncode == 0 and "auto-installing" not in r_rs2.stderr
+        print("[PASS] 8. cap install auto-installed @rspack/core into ~/.cap/tools when missing (and skipped on 2nd run)")
+
+        print("\nALL 8/8 FRONTEND ADD/REMOVE/INSTALL/RSPACK-AUTO/DAG/BUNDLE/DEPLOY TESTS PASSED!")
     finally:
         capdux_srv.shutdown()
         npm_srv.shutdown()

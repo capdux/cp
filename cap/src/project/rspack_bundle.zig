@@ -1,6 +1,7 @@
 const std = @import("std");
 const main_mod = @import("../main.zig");
 const dep_tree = @import("dep_tree.zig");
+const registry = @import("registry.zig");
 
 pub const CAPDUX_ORG_REGISTRY = "https://capdux.org";
 
@@ -150,6 +151,125 @@ fn resolveEntryFile(allocator: std.mem.Allocator, pkg_dir: []const u8, pkg_main:
     return null;
 }
 
+fn pathExistsAny(path: []const u8) bool {
+    return (std.Io.Dir.statFile(.cwd(), main_mod.global_io, path, .{}) catch null) != null;
+}
+
+/// Checks if `@rspack/core` is already installed in:
+/// 1) current project or any ancestor directory `node_modules/@rspack/core`,
+/// 2) `~/.cap/tools/node_modules/@rspack/core` (cap global tool cache),
+/// 3) global npm/bun/system `node_modules` or `NODE_PATH`.
+pub fn hasRspackAvailable(allocator: std.mem.Allocator, project_dir: []const u8) bool {
+    const io = main_mod.global_io;
+    const abs_proj = if (std.Io.Dir.path.isAbsolute(project_dir))
+        allocator.dupe(u8, project_dir) catch return false
+    else
+        std.Io.Dir.realPathFileAlloc(.cwd(), io, project_dir, allocator) catch return false;
+    defer allocator.free(abs_proj);
+
+    // 1. Walk current project and ancestor directories
+    var cur: []const u8 = abs_proj;
+    var depth: usize = 0;
+    while (depth < 8) : (depth += 1) {
+        if (std.Io.Dir.path.join(allocator, &[_][]const u8{ cur, "node_modules", "@rspack", "core", "package.json" })) |cand| {
+            defer allocator.free(cand);
+            if (pathExistsAny(cand)) return true;
+        } else |_| {}
+        cur = std.Io.Dir.path.dirname(cur) orelse break;
+    }
+
+    // 2. Global ~/.cap/tools & ~/.bun & ~/.npm-global
+    if (main_mod.global_env.get("HOME")) |home| {
+        const home_cands = [_][]const []const u8{
+            &[_][]const u8{ home, ".cap", "tools", "node_modules", "@rspack", "core", "package.json" },
+            &[_][]const u8{ home, ".bun", "install", "global", "node_modules", "@rspack", "core", "package.json" },
+            &[_][]const u8{ home, ".npm-global", "lib", "node_modules", "@rspack", "core", "package.json" },
+        };
+        for (home_cands) |parts| {
+            if (std.Io.Dir.path.join(allocator, parts)) |cand| {
+                defer allocator.free(cand);
+                if (pathExistsAny(cand)) return true;
+            } else |_| {}
+        }
+    }
+
+    // 3. NODE_PATH & system global paths
+    if (main_mod.global_env.get("NODE_PATH")) |np| {
+        var it = std.mem.splitScalar(u8, np, ':');
+        while (it.next()) |dir| {
+            if (dir.len == 0) continue;
+            if (std.Io.Dir.path.join(allocator, &[_][]const u8{ dir, "@rspack", "core", "package.json" })) |cand| {
+                defer allocator.free(cand);
+                if (pathExistsAny(cand)) return true;
+            } else |_| {}
+        }
+    }
+    const sys_cands = [_][]const u8{
+        "/usr/local/lib/node_modules/@rspack/core/package.json",
+        "/usr/lib/node_modules/@rspack/core/package.json",
+    };
+    for (sys_cands) |sc| {
+        if (pathExistsAny(sc)) return true;
+    }
+    return false;
+}
+
+/// Ensures `@rspack/core` is installed when working with frontend JS/TS projects.
+/// If not found in project, ancestor dirs, or global paths, automatically installs `@rspack/core`
+/// into `~/.cap/tools` (via `cap` registry fetch when custom/local registry, or `npm`/`bun` install).
+pub fn ensureRspackInstalled(
+    allocator: std.mem.Allocator,
+    project_dir: []const u8,
+    npm_registry: []const u8,
+) bool {
+    if (hasRspackAvailable(allocator, project_dir)) return true;
+
+    const io = main_mod.global_io;
+    const home = main_mod.global_env.get("HOME") orelse "/root";
+    const tools_dir = std.Io.Dir.path.join(allocator, &[_][]const u8{ home, ".cap", "tools" }) catch return false;
+    defer allocator.free(tools_dir);
+    std.Io.Dir.createDirPath(.cwd(), io, tools_dir) catch {};
+
+    std.debug.print("  ⚡ @rspack/core not found in project/ancestors/global; auto-installing into {s}...\n", .{tools_dir});
+
+    // If using a real remote registry, prefer `npm install --prefix ~/.cap/tools` so native @rspack/binding-* optional deps install cleanly
+    const is_local_mock = std.mem.startsWith(u8, npm_registry, "http://127.0.0.1") or std.mem.startsWith(u8, npm_registry, "http://localhost");
+    if (!is_local_mock) {
+        const reg_flag = std.fmt.allocPrint(allocator, "--registry={s}", .{npm_registry}) catch null;
+        defer if (reg_flag) |rf| allocator.free(rf);
+        if (reg_flag) |rf| {
+            if (std.process.run(allocator, io, .{
+                .argv = &[_][]const u8{ "npm", "install", "--prefix", tools_dir, "--no-audit", "--no-fund", rf, "@rspack/core" },
+            })) |res| {
+                defer allocator.free(res.stdout);
+                defer allocator.free(res.stderr);
+                const ok = switch (res.term) {
+                    .exited => |c| c == 0,
+                    else => false,
+                };
+                if (ok and hasRspackAvailable(allocator, project_dir)) {
+                    std.debug.print("  ✓ Auto-installed @rspack/core into {s}\n", .{tools_dir});
+                    return true;
+                }
+            } else |_| {}
+        }
+    }
+
+    // Direct cap registry fallback (also handles local/custom registries cleanly)
+    const rspack_dest = std.Io.Dir.path.join(allocator, &[_][]const u8{ tools_dir, "node_modules", "@rspack", "core" }) catch return false;
+    defer allocator.free(rspack_dest);
+    std.Io.Dir.createDirPath(.cwd(), io, rspack_dest) catch {};
+    if (registry.fetchAndInstallFromRegistry(allocator, npm_registry, "@rspack/core", "latest", rspack_dest, "native")) |res_val| {
+        var res = res_val;
+        defer res.deinit(allocator);
+        std.debug.print("  ✓ Auto-installed @rspack/core@{s} into {s}\n", .{ res.version, rspack_dest });
+        return true;
+    } else |_| {
+        std.debug.print("  ⚠ Auto-install of @rspack/core failed; falling back to built-in JS module wrapper.\n", .{});
+        return false;
+    }
+}
+
 /// Attempts to invoke real `@rspack/core` (aligned with apbma/rspack.config.js:
 /// `chunkIds: 'named'`, `moduleIds: 'named'`, `concatenateModules: false`, `usedExports: false`,
 /// `SwcJsMinimizerRspackPlugin`, and versioned `externals`) to produce `cap.bundle.json`.
@@ -196,12 +316,22 @@ fn tryRunRealRspack(
         \\import {{ createRequire }} from 'node:module';
         \\const req = createRequire(import.meta.url);
         \\let rspack = null;
-        \\for (const cand of [
-        \\  '@rspack/core',
-        \\  path.join({f}, 'node_modules/@rspack/core'),
+        \\const homeDir = process.env.HOME || '/root';
+        \\const cands = ['@rspack/core'];
+        \\let curDir = {f};
+        \\for (let d = 0; d < 8; d++) {{
+        \\  cands.push(path.join(curDir, 'node_modules/@rspack/core'));
+        \\  const parent = path.dirname(curDir);
+        \\  if (parent === curDir) break;
+        \\  curDir = parent;
+        \\}}
+        \\cands.push(
+        \\  path.join(homeDir, '.cap/tools/node_modules/@rspack/core'),
+        \\  path.join(homeDir, '.bun/install/global/node_modules/@rspack/core'),
         \\  '/data/dev/cappage/node_modules/@rspack/core',
-        \\  '/data/dev/cappage/_ref/apbma/node_modules/@rspack/core',
-        \\]) {{
+        \\  '/data/dev/cappage/_ref/apbma/node_modules/@rspack/core'
+        \\);
+        \\for (const cand of cands) {{
         \\  try {{ rspack = req(cand); break; }} catch {{}}
         \\}}
         \\if (!rspack) process.exit(42);

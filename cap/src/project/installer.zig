@@ -708,6 +708,9 @@ fn installFrontendProject(
     std.debug.print("📦 Frontend install for {s}@{s}\n", .{ pi.name, pi.version });
     std.debug.print("   Primary : {s}\n   Fallback: {s}\n", .{ capdux_reg, npm_reg });
 
+    // Ensure @rspack/core is available (project -> ancestor dirs -> global ~/.cap/tools); auto-install if missing
+    _ = rspack_bundle.ensureRspackInstalled(allocator, ".", npm_reg);
+
     var visited = std.StringHashMap(void).init(allocator);
     defer {
         var vit = visited.keyIterator();
@@ -827,6 +830,15 @@ pub fn handleInstall(allocator: std.mem.Allocator, args: []const []const u8) !vo
     if (frontend_mode) {
         try installFrontendProject(allocator, capdux_reg_override, npm_reg_override, no_mirror);
         return;
+    }
+
+    // Hybrid CP + frontend project: if package.json also exists alongside cap.json, ensure @rspack/core is installed
+    if ((main_mod.fs_shim.cwd().statFile("package.json") catch null) != null) {
+        const rspack_bundle = @import("rspack_bundle.zig");
+        const npm_reg: []const u8 = npm_reg_override orelse
+            main_mod.global_env.get("NPM_REGISTRY") orelse
+            registry.NPM_DEFAULT_REGISTRY;
+        _ = rspack_bundle.ensureRspackInstalled(allocator, ".", npm_reg);
     }
 
     try installProject(allocator, opts);

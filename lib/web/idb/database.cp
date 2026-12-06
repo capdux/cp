@@ -157,11 +157,13 @@ pub struct IDBOpenResult {
     }
 }
 
+let empty_bytes: [0]u8 = [];
+
 pub struct IDBDatabase {
     pub db: Database,
     pub alloc: std.mem.Allocator,
-    pub name: []u8 = "",
-    pub path: []u8 = "",
+    pub name: []u8 = &empty_bytes,
+    pub path: []u8 = &empty_bytes,
     pub version: u64 = 1,
     pub upgraded: bool = false,
     pub old_version: u64 = 0,
@@ -552,11 +554,11 @@ pub struct IDBDatabase {
         _.db.close();
         if (_.name.len > 0) {
             _.alloc.free(_.name);
-            _.name = "";
+            _.name = &empty_bytes;
         }
         if (_.path.len > 0) {
             _.alloc.free(_.path);
-            _.path = "";
+            _.path = &empty_bytes;
         }
     }
 
