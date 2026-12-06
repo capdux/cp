@@ -2122,3 +2122,10 @@
 - **npm 1:1 纯 CP 迁移（9 包，均 >=80% LOC，全绿）**：
   - `uint8array-extras`（145.2%）、`html-void-elements`（340.7%）、`html-url-attributes`（217.2%）、`w3c-keyname`（202.5%）、`robust-predicates`（2,317 → 2,641 LOC，114.0%）、`string-argv`（432.7%）、`json-stringify-safe`（1,933%）、`resolve.exports`（559.0%）、`hast-util-parse-selector`（171.3%）。
 - 运行 `python3 scripts/gen_pkg_docs.py --apply` 为上述 14 个新包及前序 16 个前端 `@cap/*` 包批量生成 `src/index.d.cp`、`README.md`、`README.zh-CN.md` 与 `README_AGENT.md`（30/30 零失败），并全部注册至 [packages/registry.json](file:///data/dev/cp/packages/registry.json)。
+
+## [2026-12-07] - npm & crates.io Top 2000 迁移 Batch 2（16 个高频库，全部 >=80% LOC 1:1 迁移 + 三语文档 + 16/16 全绿）
+- **crates.io 1:1 纯 CP 迁移（8 包，均 >=80% LOC，全绿）**：
+  - `ena`（92.5%，1,593 LOC）、`json5`（98.3%，3,187 LOC）、`unit-prefix`（139.3%，776 LOC）、`simd-cesu8`（84.5%，1,407 LOC）、`lebe`（206.7%，1,195 LOC）、`chunked-transfer`（141.7%，510 LOC）、`psl-types`（131.4%，377 LOC）、`zune-inflate`（82.9%，2,494 LOC，完整 Deflate/Zlib/Gzip 解压与压缩）。
+- **npm 1:1 纯 CP 迁移（8 包，均 >=80% LOC，全绿）**：
+  - `cluster-key-slot`（108.4%）、`ohash`（142.2%）、`token-types`（172.8%）、`lower-case`（520.8%）、`destr`（579.2%）、`no-case`（673.6%）、`form-data-encoder`（166.9%）、`uc.micro`（4,212.5%）。
+- 已通过 `scripts/gen_pkg_docs.py --apply` 为全部 16 包生成 `src/index.d.cp`、`README.md`、`README.zh-CN.md`、`README_AGENT.md`（16/16 零失败）并注册至 [packages/registry.json](file:///data/dev/cp/packages/registry.json)。

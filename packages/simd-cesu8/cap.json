@@ -1,0 +1,14 @@
+{
+  "name": "simd-cesu8",
+  "ver": "1.2.0",
+  "description": "SIMD-accelerated CESU-8 and Java Modified UTF-8 (MUTF-8) encoder, decoder, and validator — 1:1 port of crates.io/simd_cesu8",
+  "main": "src/index.cp",
+  "license": "Apache-2.0 OR MIT",
+  "source": {
+    "registry": "crates.io",
+    "name": "simd_cesu8",
+    "ver": "1.2.0",
+    "repo": "https://github.com/seancroach/simd_cesu8",
+    "license": "Apache-2.0 OR MIT"
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "name": "uc.micro",
+  "ver": "3.0.0",
+  "license": "MIT",
+  "description": "Micro subset of Unicode character category matchers Any, Cc, Cf, P, S, Z (npm uc.micro 1:1 port in pure CP)",
+  "main": "src/index.cp",
+  "keywords": [
+    "unicode",
+    "categories",
+    "punctuation",
+    "symbols",
+    "control",
+    "markdown-it"
+  ],
+  "source": {
+    "registry": "npm",
+    "name": "uc.micro",
+    "version": "3.0.0",
+    "repo": "https://github.com/markdown-it/uc.micro",
+    "license": "MIT"
+  }
+}

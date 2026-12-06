@@ -1,0 +1,14 @@
+{
+  "name": "json5",
+  "ver": "1.3.8",
+  "description": "JSON5 parser, DOM, and serializer (comments, trailing commas, unquoted keys, single-quoted strings, hex numbers, Infinity/NaN, +/- signs) — 1:1 port of crates.io/json5",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "crates.io",
+    "name": "json5",
+    "ver": "1.3.8",
+    "repo": "https://github.com/callum-oakley/json5-rs",
+    "license": "MIT"
+  }
+}

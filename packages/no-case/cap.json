@@ -1,0 +1,24 @@
+{
+  "name": "no-case",
+  "ver": "4.0.0",
+  "license": "MIT",
+  "description": "Transform a string into a lower cased string with spaces between words (npm no-case 1:1 port in pure CP)",
+  "main": "src/index.cp",
+  "keywords": [
+    "case",
+    "no-case",
+    "split",
+    "camel",
+    "pascal",
+    "snake",
+    "kebab",
+    "string"
+  ],
+  "source": {
+    "registry": "npm",
+    "name": "no-case",
+    "version": "4.0.0",
+    "repo": "https://github.com/blakeembrey/change-case",
+    "license": "MIT"
+  }
+}

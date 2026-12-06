@@ -1,0 +1,35 @@
+# simd-cesu8@1.2.0 (Agent Quickref)
+
+> SIMD-accelerated CESU-8 and Java Modified UTF-8 (MUTF-8) encoder, decoder, and validator — 1:1 port of crates.io/simd_cesu8 | License: Apache-2.0 OR MIT
+> Import: `import { ... } from "simd-cesu8";` | Full types: `src/index.d.cp`
+
+## Types & Constants
+- `export enum CowKind`
+- `export enum Flavor`
+
+## Functions
+- `export fn isValidUtf8(bytes: &[]u8): bool;`
+- `export fn fallbackContainsUtf84ByteCharHeader(bytes: &[]u8): bool;`
+- `export fn fallbackContainsNullOrUtf84ByteCharHeader(bytes: &[]u8): bool;`
+- `export fn u64RepeatU8(b: u8): u64;`
+- `export fn wordContainsNullByte(word: u64): bool;`
+- `export fn wordContainsUtf84ByteCharHeader(word: u64): bool;`
+- `export fn wordContainsNullOrUtf84ByteCharHeader(word: u64): bool;`
+- `export fn loadU64Le(bytes: &[]u8, offset: usize): u64;`
+- `export fn wordScanContainsUtf84ByteCharHeader(bytes: &[]u8): bool;`
+- `export fn wordScanContainsNullOrUtf84ByteCharHeader(bytes: &[]u8): bool;`
+- `export fn simdContainsUtf84ByteCharHeader(bytes: &[]u8): bool;`
+- `export fn simdContainsNullOrUtf84ByteCharHeader(bytes: &[]u8): bool;`
+- `export fn containsUtf84ByteCharHeader(bytes: &[]u8): bool;`
+- `export fn containsNullOrUtf84ByteCharHeader(bytes: &[]u8): bool;`
+- `export fn decodeSurrogate(second: u8, third: u8): u32;`
+- `export fn encodeCodePoint4(code_point: u32): [4]u8;`
+- `export fn decodeSurrogatePair(second: u8, third: u8, fifth: u8, sixth: u8): [4]u8;`
+- `export fn toSurrogatePair(code_point: u32): [2]u16;`
+- `export fn encodeSurrogate(surrogate: u16): [3]u8;`
+- `export fn internalDecodedLen(bytes: &[]u8, options: DecodeOptions): usize?;`
+- `export fn internalDecodeInto(bytes: &[]u8, options: DecodeOptions, out: []u8): DecodeResult;`
+- `export fn internalEncodedLen(value: &[]u8, flavor: Flavor): usize;`
+- `export fn internalEncodeInto(value: &[]u8, flavor: Flavor, out: []u8): EncodeResult;`
+- `export fn decodeLossyStrict(bytes: &[]u8, out: []u8): DecodeResult;`
+- *(+19 more in `src/index.d.cp`)*

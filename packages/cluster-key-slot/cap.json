@@ -1,0 +1,23 @@
+{
+  "name": "cluster-key-slot",
+  "ver": "1.1.2",
+  "license": "Apache-2.0",
+  "description": "Calculate Redis Cluster hash slot using CRC16-XMODEM with {hashtag} extraction and multi-key validation (npm cluster-key-slot 1:1 port in pure CP)",
+  "main": "src/index.cp",
+  "keywords": [
+    "redis",
+    "cluster",
+    "key",
+    "slot",
+    "crc16",
+    "xmodem",
+    "hashtag"
+  ],
+  "source": {
+    "registry": "npm",
+    "name": "cluster-key-slot",
+    "version": "1.1.2",
+    "repo": "https://github.com/Salakar/cluster-key-slot",
+    "license": "Apache-2.0"
+  }
+}

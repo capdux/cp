@@ -948,3 +948,6 @@
 
 ## 2026-12-07: Top 2000 生态迁移 Stage 1 / Batch 1（14 包全部 `cap test -m` 全绿 + 30 包三语文档生成并推送）
 - 启用 4 路并行子智能体完成 Batch 1 全部 14 个库（3 个 crates.io 纯 CP 1:1 + 2 个 >5 万行 crates.io `@cap/*` cdylib + 9 个 npm 纯 CP 1:1），全部实测 >=80% LOC 并通过 `cap test -m`（14/14），修复 `utf8-zero` 可选切片与 Zig `error` 关键字冲突、`scrypt` `?? {}` 语法与 `json-stringify-safe` `let node` 借用，自动生成 30 套中/英/AI 三语文档与 `.d.cp` 并推送 `origin/main`。
+
+## 2026-12-07: Top 2000 生态迁移 Stage 1 / Batch 2（16 包全部 `cap test -m` 全绿 + 三语文档并推送）
+- 4 路并行完成 Batch 2 全部 16 个库（8 crates.io + 8 npm，总计 ~15,000+ 行高质量纯 CP 代码），全部 >=80% LOC 并 16/16 通过 `cap test -m`，完成 16 套中英文/AI 三语文档与 `.d.cp` 生成并推送 `origin/main`。

@@ -1,0 +1,14 @@
+{
+  "name": "zune-inflate",
+  "ver": "0.2.54",
+  "description": "A heavily optimized pure-CP Deflate, Zlib, and Gzip decompressor (DeflateDecoder, DeflateOptions, DeflateEncoder) — 1:1 port of crates.io/zune-inflate",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0 OR Zlib",
+  "source": {
+    "registry": "crates.io",
+    "name": "zune-inflate",
+    "ver": "0.2.54",
+    "repo": "https://github.com/etemesi254/zune-image/tree/main/zune-inflate",
+    "license": "MIT OR Apache-2.0 OR Zlib"
+  }
+}

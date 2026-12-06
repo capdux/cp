@@ -1,0 +1,22 @@
+{
+  "name": "destr",
+  "ver": "2.0.5",
+  "license": "MIT",
+  "description": "A faster, secure and convenient alternative for JSON.parse (npm destr 1:1 port in pure CP)",
+  "main": "src/index.cp",
+  "keywords": [
+    "json",
+    "parse",
+    "destr",
+    "safe",
+    "prototype-pollution",
+    "unjs"
+  ],
+  "source": {
+    "registry": "npm",
+    "name": "destr",
+    "version": "2.0.5",
+    "repo": "https://github.com/unjs/destr",
+    "license": "MIT"
+  }
+}

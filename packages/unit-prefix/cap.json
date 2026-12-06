@@ -1,0 +1,14 @@
+{
+  "name": "unit-prefix",
+  "ver": "0.5.2",
+  "description": "Format numbers with SI decimal and IEC binary unit prefixes (NumberPrefix::decimal, NumberPrefix::binary, Prefix, FromStr) — 1:1 port of crates.io/unit-prefix",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "crates.io",
+    "name": "unit-prefix",
+    "ver": "0.5.2",
+    "repo": "https://codeberg.org/commons-rs/unit-prefix",
+    "license": "MIT"
+  }
+}

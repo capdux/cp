@@ -1,0 +1,22 @@
+{
+  "name": "form-data-encoder",
+  "ver": "4.1.0",
+  "license": "MIT",
+  "description": "Spec-compliant RFC 7578 multipart/form-data encoder (npm form-data-encoder 1:1 port in pure CP)",
+  "main": "src/index.cp",
+  "keywords": [
+    "form-data",
+    "multipart",
+    "encoder",
+    "rfc7578",
+    "http",
+    "upload"
+  ],
+  "source": {
+    "registry": "npm",
+    "name": "form-data-encoder",
+    "version": "4.1.0",
+    "repo": "https://github.com/octet-stream/form-data-encoder",
+    "license": "MIT"
+  }
+}

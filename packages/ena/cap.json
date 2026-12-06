@@ -1,0 +1,14 @@
+{
+  "name": "ena",
+  "ver": "0.14.4",
+  "description": "Union-find (InPlaceUnificationTable, PersistentUnificationTable), SnapshotVec, UndoLogs, BitVector, and BitMatrix — 1:1 port of crates.io/ena",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "ena",
+    "ver": "0.14.4",
+    "repo": "https://github.com/rust-lang/ena",
+    "license": "MIT OR Apache-2.0"
+  }
+}

@@ -19359,6 +19359,166 @@
       "kind": "package",
       "aliases": ["hast-util-parse-selector"],
       "absorbed_at": "2026-12-07"
+    },
+    {
+      "source_registry": "crates.io",
+      "source_name": "ena",
+      "source_repo": "https://github.com/rust-lang/ena",
+      "license": "MIT",
+      "cp_target": "ena",
+      "kind": "package",
+      "aliases": ["ena"],
+      "absorbed_at": "2026-12-07"
+    },
+    {
+      "source_registry": "crates.io",
+      "source_name": "json5",
+      "source_repo": "https://github.com/callum-oakley/json5-rs",
+      "license": "MIT",
+      "cp_target": "json5",
+      "kind": "package",
+      "aliases": ["json5"],
+      "absorbed_at": "2026-12-07"
+    },
+    {
+      "source_registry": "crates.io",
+      "source_name": "unit-prefix",
+      "source_repo": "https://github.com/ogham/rust-number-prefix",
+      "license": "MIT",
+      "cp_target": "unit-prefix",
+      "kind": "package",
+      "aliases": ["unit-prefix", "number_prefix"],
+      "absorbed_at": "2026-12-07"
+    },
+    {
+      "source_registry": "crates.io",
+      "source_name": "simd_cesu8",
+      "source_repo": "https://github.com/clarfonthey/simd_cesu8",
+      "license": "MIT",
+      "cp_target": "simd-cesu8",
+      "kind": "package",
+      "aliases": ["simd_cesu8", "simd-cesu8", "cesu8"],
+      "absorbed_at": "2026-12-07"
+    },
+    {
+      "source_registry": "crates.io",
+      "source_name": "lebe",
+      "source_repo": "https://github.com/johannesvollmer/lebe",
+      "license": "BSD-3-Clause",
+      "cp_target": "lebe",
+      "kind": "package",
+      "aliases": ["lebe"],
+      "absorbed_at": "2026-12-07"
+    },
+    {
+      "source_registry": "crates.io",
+      "source_name": "chunked_transfer",
+      "source_repo": "https://github.com/frewsxcv/tiny-http",
+      "license": "MIT",
+      "cp_target": "chunked-transfer",
+      "kind": "package",
+      "aliases": ["chunked_transfer", "chunked-transfer"],
+      "absorbed_at": "2026-12-07"
+    },
+    {
+      "source_registry": "crates.io",
+      "source_name": "psl-types",
+      "source_repo": "https://github.com/addr-rs/psl-types",
+      "license": "MIT",
+      "cp_target": "psl-types",
+      "kind": "package",
+      "aliases": ["psl-types"],
+      "absorbed_at": "2026-12-07"
+    },
+    {
+      "source_registry": "crates.io",
+      "source_name": "zune-inflate",
+      "source_repo": "https://github.com/etemesi254/zune-image",
+      "license": "MIT",
+      "cp_target": "zune-inflate",
+      "kind": "package",
+      "aliases": ["zune-inflate"],
+      "absorbed_at": "2026-12-07"
+    },
+    {
+      "source_registry": "npm",
+      "source_name": "cluster-key-slot",
+      "source_repo": "https://github.com/invertase/cluster-key-slot",
+      "license": "Apache-2.0",
+      "cp_target": "cluster-key-slot",
+      "kind": "package",
+      "aliases": ["cluster-key-slot"],
+      "absorbed_at": "2026-12-07"
+    },
+    {
+      "source_registry": "npm",
+      "source_name": "ohash",
+      "source_repo": "https://github.com/unjs/ohash",
+      "license": "MIT",
+      "cp_target": "ohash",
+      "kind": "package",
+      "aliases": ["ohash"],
+      "absorbed_at": "2026-12-07"
+    },
+    {
+      "source_registry": "npm",
+      "source_name": "token-types",
+      "source_repo": "https://github.com/Borewit/token-types",
+      "license": "MIT",
+      "cp_target": "token-types",
+      "kind": "package",
+      "aliases": ["token-types"],
+      "absorbed_at": "2026-12-07"
+    },
+    {
+      "source_registry": "npm",
+      "source_name": "lower-case",
+      "source_repo": "https://github.com/blakeembrey/change-case",
+      "license": "MIT",
+      "cp_target": "lower-case",
+      "kind": "package",
+      "aliases": ["lower-case"],
+      "absorbed_at": "2026-12-07"
+    },
+    {
+      "source_registry": "npm",
+      "source_name": "destr",
+      "source_repo": "https://github.com/unjs/destr",
+      "license": "MIT",
+      "cp_target": "destr",
+      "kind": "package",
+      "aliases": ["destr"],
+      "absorbed_at": "2026-12-07"
+    },
+    {
+      "source_registry": "npm",
+      "source_name": "no-case",
+      "source_repo": "https://github.com/blakeembrey/change-case",
+      "license": "MIT",
+      "cp_target": "no-case",
+      "kind": "package",
+      "aliases": ["no-case"],
+      "absorbed_at": "2026-12-07"
+    },
+    {
+      "source_registry": "npm",
+      "source_name": "form-data-encoder",
+      "source_repo": "https://github.com/octet-stream/form-data-encoder",
+      "license": "MIT",
+      "cp_target": "form-data-encoder",
+      "kind": "package",
+      "aliases": ["form-data-encoder"],
+      "absorbed_at": "2026-12-07"
+    },
+    {
+      "source_registry": "npm",
+      "source_name": "uc.micro",
+      "source_repo": "https://github.com/markdown-it/uc.micro",
+      "license": "MIT",
+      "cp_target": "uc.micro",
+      "kind": "package",
+      "aliases": ["uc.micro"],
+      "absorbed_at": "2026-12-07"
     }
   ],
   "cap:task": {
