@@ -894,3 +894,6 @@
 ## 2026-12-06: 处理双工单（`brotli_.cp` 错误联合 + `cap publish` 前端 JS/TS `dep-tree.json`）
 - `task-capdux-20261206-pack-brotli-err-union`：统一修正 `lib/pack/brotli_.cp` 8 处 `: !BrotliError` -> `: void ! BrotliError`，通过 Zig 0.17 `build-obj` 语义检查与单测后秒级结单。
 - `task-cappage-20261206-cap-js-dep-tree`：在 [cap/src/project/dep_tree.zig](file:///data/dev/cp/cap/src/project/dep_tree.zig) 实现注释/字符串感知的 JS/TS 静态 import 扫描、兄弟工作区 + `node_modules` 递归传递依赖解析与 SHA-256 `integrity` 计算，通过 `archive.packDirToTgzWithDepTree` 将 `package/dep-tree.json` 与 `html/js/css` 一并发布，验证全部 10 个 `cappage/packages/*` 包与 Mock Registry 发布全绿。
+
+## 2026-12-06: 落地前端包双源安装、扁平化 `cap.dag.json`、单包 Rspack `cap.bundle.json` 与 `cap deploy` 预热缓存
+- 结合 `cappage/packages/base/src/module.js` 与 `apbma/rspack.config.js` 设计并落地全套发布期预打包方案，新增 [cap/src/project/rspack_bundle.zig](file:///data/dev/cp/cap/src/project/rspack_bundle.zig) 与 [doc/FRONTEND_DAG_BUNDLE_PROTOCOL.md](file:///data/dev/cp/doc/FRONTEND_DAG_BUNDLE_PROTOCOL.md)，向 `cappage_agy` 派发 `task-cp-20261206-cappage-deps-actor`，并建立 5 项全链路端到端回归 [scripts/test_cap_frontend_dag.py](file:///data/dev/cp/scripts/test_cap_frontend_dag.py) 验证全绿。

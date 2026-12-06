@@ -2,6 +2,7 @@ const std = @import("std");
 const builtin = @import("builtin");
 const main_mod = @import("main.zig");
 const archive = @import("project/archive.zig");
+const dep_tree = @import("project/dep_tree.zig");
 const manifest = @import("project/manifest.zig");
 
 pub const DEFAULT_DEPLOY_SERVER = "https://console.capdux.app";
@@ -878,6 +879,36 @@ const EnsureRepoResult = struct {
     git_url: ?[]u8 = null,
 };
 
+/// Step 12: Trigger Capdux server-side pre-warming of all frontend dependency bundles (`cap.bundle.json`)
+/// from `capdux.org` into Capdux local edge cache before runtime traffic hits.
+fn warmCapduxFrontendDeps(
+    allocator: std.mem.Allocator,
+    server: []const u8,
+    token: []const u8,
+    app_name: []const u8,
+    dag_json: []const u8,
+    json_mode: bool,
+) bool {
+    const url = std.fmt.allocPrint(allocator, "{s}/v1/internal/deps/warm", .{server}) catch return false;
+    defer allocator.free(url);
+    const body = std.fmt.allocPrint(
+        allocator,
+        "{{\"app\":\"{s}\",\"cap_dag\":{s}}}",
+        .{ app_name, std.mem.trimEnd(u8, dag_json, "\r\n") },
+    ) catch return false;
+    defer allocator.free(body);
+
+    const resp = httpRequest(allocator, .POST, url, token, "application/json", body, &.{}) catch return false;
+    defer allocator.free(resp.body);
+    if (resp.status >= 200 and resp.status < 300) {
+        if (!json_mode) {
+            std.debug.print("  🔥 Pre-warmed frontend DAG bundles on Capdux server for '{s}'\n", .{app_name});
+        }
+        return true;
+    }
+    return false;
+}
+
 /// Step 4.2: Ensure remote Capdux repository exists for `<app_name>` (auto-create if missing).
 fn ensureRemoteRepo(allocator: std.mem.Allocator, server: []const u8, token: []const u8, app_name: []const u8, json_mode: bool) EnsureRepoResult {
     const url = std.fmt.allocPrint(allocator, "{s}/api/v1/repos/ensure", .{server}) catch return .{};
@@ -1322,11 +1353,31 @@ pub fn handleDeploy(allocator: std.mem.Allocator, args: []const []const u8) !voi
         });
     }
 
+    // Detect or generate frontend `cap.dag.json` for Capdux server-side bundle pre-warming (Step 12)
+    var frontend_dag_json: ?[]u8 = readFileIfExists(allocator, "cap.dag.json", 4 * 1024 * 1024);
+    defer if (frontend_dag_json) |d| allocator.free(d);
+    if (frontend_dag_json == null and fileExistsRel("package.json")) {
+        if (dep_tree.parsePackageJsonInDir(allocator, ".") catch null) |pi_val| {
+            var pi = pi_val;
+            defer pi.deinit(allocator);
+            var udeps = std.StringHashMap([]const u8).init(allocator);
+            defer udeps.deinit();
+            var pit = pi.deps.iterator();
+            while (pit.next()) |e| udeps.put(e.key_ptr.*, e.value_ptr.*) catch {};
+            if (dep_tree.generateDepTreeJson(allocator, ".", pi.name, pi.version, &udeps, &pi.peer_deps) catch null) |dt_val| {
+                var dt = dt_val;
+                frontend_dag_json = allocator.dupe(u8, dt.flat_dag_json) catch null;
+                dt.deinit(allocator);
+            }
+        }
+    }
+
     const extra_hdrs = [_]std.http.Header{
         .{ .name = "x-cap-app", .value = app_name },
         .{ .name = "x-cap-target", .value = target_tier },
         .{ .name = "x-cap-sha256", .value = pack_res.sha256 },
         .{ .name = "x-cap-git-rev", .value = if (git_res.git_rev.len > 0) git_res.git_rev else "none" },
+        .{ .name = "x-cap-frontend-dag", .value = if (frontend_dag_json != null) "present" else "none" },
     };
 
     const resp = httpRequest(allocator, .POST, deploy_url, token, "application/zstd", archive_bytes, &extra_hdrs) catch |err| {
@@ -1373,6 +1424,11 @@ pub fn handleDeploy(allocator: std.mem.Allocator, args: []const []const u8) !voi
             std.debug.print("✗ Deploy failed (HTTP {d}): {s}\n", .{ resp.status, resp.body });
         }
         return error.DeployFailed;
+    }
+
+    // Trigger Capdux server-side pre-warming of frontend `cap.bundle.json` cache (Step 12)
+    if (frontend_dag_json) |dag_j| {
+        _ = warmCapduxFrontendDeps(allocator, opts.server, token, app_name, dag_j, opts.json_output);
     }
 
     if (opts.json_output) {

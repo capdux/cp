@@ -2008,3 +2008,16 @@
   - 支持 `cap.json` 与 `package.json` 双清单、Monorepo 兄弟工作区包与 `node_modules` 递归解析、循环依赖防护、确定性 SHA-256 `integrity` 与 `size` 计算；
   - 发布期自动将 `package/dep-tree.json` 与 `html/js/css` 产物一并打入 `.tgz`（新增 `[dir]`、`--dep-tree-only`、`--out-dep-tree=<path>`、`-j/--json`）；
   - 在 `/data/dev/cappage/packages/` 全部 10 个前端包（`base`/`cli`/`core`/`dom`/`f7`/`lib`/`log`/`preset`/`router`/`ui`）及 Mock Registry 端到端上传测试中 100% 通过。
+
+## [2026-12-06] - 前端按需动态加载全链路（`cap` 双源安装 + DAG 扁平化 `cap.dag.json` + 单包 Rspack `cap.bundle.json` + `capdux.org` 专属发布 + `cap deploy` 预热）
+- 新增协议文档 [doc/FRONTEND_DAG_BUNDLE_PROTOCOL.md](file:///data/dev/cp/doc/FRONTEND_DAG_BUNDLE_PROTOCOL.md)，并向 `cappage_agy` 下发协作工单 `task-cp-20261206-cappage-deps-actor`（CapPage 后端 CP Actor + `packages/base/src/module.js` & `dep-tree.js` 对齐）。
+- 升级 [cap/src/project/dep_tree.zig](file:///data/dev/cp/cap/src/project/dep_tree.zig)：新增后序拓扑扁平化 **`cap.dag.json`**（紧凑元组 `["pkg@ver", size, "sha256-..."]`，零重复节点、O(N) 浏览器 Diff）与 `flat_nodes` 拓扑节点列表。
+- 新增 [cap/src/project/rspack_bundle.zig](file:///data/dev/cp/cap/src/project/rspack_bundle.zig)：
+  - 自动合成 `capdux.org` 专用 **`cap.json`**（替代 `package.json`，含锁定依赖版本与 `bundle`/`dag` 字段）；
+  - 单包独立 Rspack 预打包（严格对齐 `apbma/rspack.config.js`：`chunkIds: 'named'`、`moduleIds: 'named'`、`concatenateModules: false`、`usedExports: false`、`SwcJsMinimizerRspackPlugin`、所有外部依赖 `externals` 改写为带版本 ID），输出兼容 `base/module.js` `add(ms)` 的 **`cap.bundle.json`**（含无 Node/Rspack 环境下的纯 Zig 确定性回退包装）；
+  - 实现第 7 条发布红线守卫 `isAllowedCapduxRegistry()`：携带 `cap.bundle.json`/`cap.dag.json` 的增强包严禁发布到公共 `npmjs.org` 或第三方镜像，仅限 `capdux.org`。
+- 升级 [cap/src/project/archive.zig](file:///data/dev/cp/cap/src/project/archive.zig)（`packDirToTgzWithExtras`）与 [cap/src/project/installer.zig](file:///data/dev/cp/cap/src/project/installer.zig)：
+  - `cap install` 支持前端双源回退（优先 `capdux.org` → 未命中回退 npm/镜像 → 后序拓扑遍历整棵 DAG 自动为缺失依赖生成 `cap.json` + `cap.dag.json` + `cap.bundle.json` 并镜像发布到 `capdux.org`）；
+  - `cap publish` 新增 `--bundle`/`--capdux`、`-R/--recursive`（递归发布 DAG 全部依赖）、`--dag-only`。
+- 升级 [cap/src/deploy.zig](file:///data/dev/cp/cap/src/deploy.zig)：部署前端+后端项目时自动携带 `X-Cap-Frontend-Dag` 并调用 `POST /internal/deps/warm` 触发 Capdux 服务端预热缓存全部 `cap.bundle.json`。
+- 新增永久端到端回归测试 [scripts/test_cap_frontend_dag.py](file:///data/dev/cp/scripts/test_cap_frontend_dag.py)（5/5 全绿），与 `scripts/test_cap_deploy.py`（22/22 全绿）在 `ReleaseFast` 正式版 `/root/.cap/bin/cap` 上全部通过。

@@ -592,8 +592,202 @@ pub fn installProject(allocator: std.mem.Allocator, opts: InstallOptions) !void 
     }
 }
 
+fn fetchAndExtractNpmPackage(
+    allocator: std.mem.Allocator,
+    registry_url: []const u8,
+    pkg_name: []const u8,
+    range: []const u8,
+    dest_root: []const u8,
+) !?struct { version: []u8, dir_path: []u8 } {
+    const io = main_mod.global_io;
+    const target_dir = try std.Io.Dir.path.join(allocator, &[_][]const u8{ dest_root, pkg_name });
+    errdefer allocator.free(target_dir);
+    std.Io.Dir.createDirPath(.cwd(), io, target_dir) catch {};
+
+    var res = registry.fetchAndInstallFromRegistry(allocator, registry_url, pkg_name, range, target_dir, "native") catch {
+        allocator.free(target_dir);
+        return null;
+    };
+    defer res.deinit(allocator);
+
+    return .{
+        .version = try allocator.dupe(u8, res.version),
+        .dir_path = target_dir,
+    };
+}
+
+fn installFrontendDepRecursive(
+    allocator: std.mem.Allocator,
+    pkg_name: []const u8,
+    range: []const u8,
+    capdux_reg: []const u8,
+    npm_reg: []const u8,
+    visited: *std.StringHashMap(void),
+    from_npm_dirs: *std.ArrayList([]u8),
+    from_capdux_count: *usize,
+    from_npm_count: *usize,
+) !void {
+    if (visited.contains(pkg_name)) return;
+    try visited.put(try allocator.dupe(u8, pkg_name), {});
+
+    const dep_tree = @import("dep_tree.zig");
+    var installed_dir: ?[]u8 = null;
+    var came_from_npm = false;
+
+    // 1. Priority 1: Check capdux.org FIRST
+    if (try fetchAndExtractNpmPackage(allocator, capdux_reg, pkg_name, range, "node_modules")) |res| {
+        defer allocator.free(res.version);
+        installed_dir = res.dir_path;
+        from_capdux_count.* += 1;
+        std.debug.print("  ✓ [capdux.org] {s}@{s}\n", .{ pkg_name, res.version });
+    } else if (try fetchAndExtractNpmPackage(allocator, npm_reg, pkg_name, range, "node_modules")) |res| {
+        // 2. Priority 2: Fallback to npm / npm mirror
+        defer allocator.free(res.version);
+        installed_dir = res.dir_path;
+        came_from_npm = true;
+        from_npm_count.* += 1;
+        std.debug.print("  ↓ [npm fallback] {s}@{s} (queued for capdux.org DAG mirror)\n", .{ pkg_name, res.version });
+    } else {
+        std.debug.print("  ! Warning: Package '{s}' ({s}) not found on capdux.org or {s}\n", .{ pkg_name, range, npm_reg });
+        return;
+    }
+    const dir_p = installed_dir.?;
+
+    // Recursively install transitive dependencies first (post-order!)
+    if (try dep_tree.parsePackageJsonInDir(allocator, dir_p)) |child_mf_val| {
+        var child_mf = child_mf_val;
+        defer child_mf.deinit(allocator);
+        var cit = child_mf.deps.iterator();
+        while (cit.next()) |e| {
+            try installFrontendDepRecursive(
+                allocator,
+                e.key_ptr.*,
+                e.value_ptr.*,
+                capdux_reg,
+                npm_reg,
+                visited,
+                from_npm_dirs,
+                from_capdux_count,
+                from_npm_count,
+            );
+        }
+    }
+
+    if (came_from_npm) {
+        try from_npm_dirs.append(allocator, dir_p);
+    } else {
+        allocator.free(dir_p);
+    }
+}
+
+/// Dual-source frontend installer (`capdux.org` first -> npm/mirror fallback -> post-order DAG publish to `capdux.org`).
+fn installFrontendProject(
+    allocator: std.mem.Allocator,
+    capdux_reg_override: ?[]const u8,
+    npm_reg_override: ?[]const u8,
+    no_mirror: bool,
+) !void {
+    const dep_tree = @import("dep_tree.zig");
+    const rspack_bundle = @import("rspack_bundle.zig");
+
+    var pkg_info_opt = try dep_tree.parsePackageJsonInDir(allocator, ".");
+    defer if (pkg_info_opt) |*pi| pi.deinit(allocator);
+    if (pkg_info_opt == null) {
+        std.debug.print("Error: package.json not found for frontend install.\n", .{});
+        return error.ManifestNotFound;
+    }
+    const pi = &pkg_info_opt.?;
+
+    const capdux_reg: []const u8 = capdux_reg_override orelse
+        main_mod.global_env.get("CAPDUX_REGISTRY") orelse
+        rspack_bundle.CAPDUX_ORG_REGISTRY;
+    const npm_reg: []const u8 = npm_reg_override orelse
+        main_mod.global_env.get("NPM_REGISTRY") orelse
+        registry.NPM_DEFAULT_REGISTRY;
+
+    std.debug.print("📦 Frontend install for {s}@{s}\n", .{ pi.name, pi.version });
+    std.debug.print("   Primary : {s}\n   Fallback: {s}\n", .{ capdux_reg, npm_reg });
+
+    var visited = std.StringHashMap(void).init(allocator);
+    defer {
+        var vit = visited.keyIterator();
+        while (vit.next()) |k| allocator.free(k.*);
+        visited.deinit();
+    }
+    var from_npm_dirs: std.ArrayList([]u8) = .empty;
+    defer {
+        for (from_npm_dirs.items) |d| allocator.free(d);
+        from_npm_dirs.deinit(allocator);
+    }
+    var from_capdux_count: usize = 0;
+    var from_npm_count: usize = 0;
+
+    var dit = pi.deps.iterator();
+    while (dit.next()) |e| {
+        try installFrontendDepRecursive(
+            allocator,
+            e.key_ptr.*,
+            e.value_ptr.*,
+            capdux_reg,
+            npm_reg,
+            &visited,
+            &from_npm_dirs,
+            &from_capdux_count,
+            &from_npm_count,
+        );
+    }
+
+    // Mirror all npm-fetched packages (in post-order DAG: leaves first!) to capdux.org ONLY
+    if (!no_mirror and from_npm_dirs.items.len > 0) {
+        const tok_opt = registry.resolveAuthToken(allocator, capdux_reg) catch null;
+        defer if (tok_opt) |t| allocator.free(t);
+        if (tok_opt == null) {
+            std.debug.print("  ⚠ Skipping auto-publish to {s} (set CAP_TOKEN / CAPDUX_TOKEN to enable).\n", .{capdux_reg});
+        } else {
+            var mirrored: usize = 0;
+            const pub_opts = registry.PublishOptions{ .registry = capdux_reg, .access = "public" };
+            for (from_npm_dirs.items) |dep_dir| {
+                publishFrontendPackageToCapdux(allocator, dep_dir, capdux_reg, pub_opts, tok_opt, true) catch |err| {
+                    std.debug.print("  ! Mirror publish failed for {s}: {s}\n", .{ dep_dir, @errorName(err) });
+                    continue;
+                };
+                mirrored += 1;
+            }
+            std.debug.print("  ✓ Auto-published {d}/{d} npm package(s) (with cap.json + cap.dag.json + cap.bundle.json) to {s}\n", .{
+                mirrored,
+                from_npm_dirs.items.len,
+                capdux_reg,
+            });
+        }
+    }
+
+    // Generate & save root project flattened `cap.dag.json`
+    var unified_deps = std.StringHashMap([]const u8).init(allocator);
+    defer unified_deps.deinit();
+    var it2 = pi.deps.iterator();
+    while (it2.next()) |e| try unified_deps.put(e.key_ptr.*, e.value_ptr.*);
+    var dt = try dep_tree.generateDepTreeJson(allocator, ".", pi.name, pi.version, &unified_deps, &pi.peer_deps);
+    defer dt.deinit(allocator);
+    {
+        const io = main_mod.global_io;
+        const f = try std.Io.Dir.createFile(.cwd(), io, "cap.dag.json", .{ .truncate = true });
+        defer f.close(io);
+        try f.writeStreamingAll(io, dt.flat_dag_json);
+    }
+    std.debug.print("✓ Installed {d} from capdux.org, {d} from npm; generated cap.dag.json ({d} nodes).\n", .{
+        from_capdux_count,
+        from_npm_count,
+        dt.flat_nodes.len,
+    });
+}
+
 pub fn handleInstall(allocator: std.mem.Allocator, args: []const []const u8) !void {
     var opts = InstallOptions{};
+    var frontend_mode = false;
+    var no_mirror = false;
+    var capdux_reg_override: ?[]const u8 = null;
+    var npm_reg_override: ?[]const u8 = null;
+
     for (args) |arg| {
         if (std.mem.eql(u8, arg, "--frozen-lockfile")) {
             opts.frozen_lockfile = true;
@@ -601,13 +795,40 @@ pub fn handleInstall(allocator: std.mem.Allocator, args: []const []const u8) !vo
             opts.rebuild_native = true;
         } else if (std.mem.eql(u8, arg, "--production") or std.mem.eql(u8, arg, "--prod")) {
             opts.production = true;
+        } else if (std.mem.eql(u8, arg, "--frontend")) {
+            frontend_mode = true;
+        } else if (std.mem.eql(u8, arg, "--no-mirror")) {
+            no_mirror = true;
+        } else if (std.mem.startsWith(u8, arg, "--capdux-registry=")) {
+            capdux_reg_override = arg["--capdux-registry=".len..];
+            frontend_mode = true;
+        } else if (std.mem.startsWith(u8, arg, "--npm-registry=")) {
+            npm_reg_override = arg["--npm-registry=".len..];
+            frontend_mode = true;
         } else if (std.mem.startsWith(u8, arg, "--target=")) {
             opts.target_key = arg["--target=".len..];
         } else if (std.mem.eql(u8, arg, "-h") or std.mem.eql(u8, arg, "--help")) {
-            std.debug.print("Usage: cap install [--production|--prod] [--frozen-lockfile] [--rebuild] [--target=<os-arch>]\n", .{});
+            std.debug.print(
+                "Usage: cap install [--frontend] [--capdux-registry=<url>] [--npm-registry=<url>] [--no-mirror] [--production|--prod] [--frozen-lockfile] [--rebuild] [--target=<os-arch>]\n",
+                .{},
+            );
             return;
         }
     }
+
+    // Auto-detect JS/TS frontend project when package.json exists without cap.json
+    if (!frontend_mode) {
+        const has_cap_json = (main_mod.fs_shim.cwd().statFile("cap.json") catch null) != null;
+        const has_pkg_json = (main_mod.fs_shim.cwd().statFile("package.json") catch null) != null;
+        if (!has_cap_json and has_pkg_json) {
+            frontend_mode = true;
+        }
+    }
+    if (frontend_mode) {
+        try installFrontendProject(allocator, capdux_reg_override, npm_reg_override, no_mirror);
+        return;
+    }
+
     try installProject(allocator, opts);
 }
 
@@ -1618,11 +1839,125 @@ pub fn handlePack(allocator: std.mem.Allocator, args: []const []const u8) !void 
     std.debug.print("✓ Wrote manifest: {s}\n", .{manifest_path});
 }
 
+fn packageExistsOnCapdux(allocator: std.mem.Allocator, capdux_registry: []const u8, pkg_name: []const u8, pkg_ver: []const u8) bool {
+    const io = main_mod.global_io;
+    var client: std.http.Client = .{ .allocator = allocator, .io = io };
+    defer client.deinit();
+
+    const base = std.mem.trimEnd(u8, capdux_registry, "/");
+    const url = std.fmt.allocPrint(allocator, "{s}/{s}/{s}", .{ base, pkg_name, pkg_ver }) catch return false;
+    defer allocator.free(url);
+
+    var resp_w: std.Io.Writer.Allocating = .init(allocator);
+    defer resp_w.deinit();
+    const res = client.fetch(.{
+        .location = .{ .url = url },
+        .method = .GET,
+        .response_writer = &resp_w.writer,
+    }) catch return false;
+    const st: u16 = @backingInt(res.status);
+    return st >= 200 and st < 300;
+}
+
+/// Publishes a single frontend package directory (with synthesized `cap.json`, flattened `cap.dag.json`,
+/// single-package Rspack `cap.bundle.json`, and `dep-tree.json`) exclusively to `capdux.org`.
+pub fn publishFrontendPackageToCapdux(
+    allocator: std.mem.Allocator,
+    pkg_dir: []const u8,
+    capdux_registry: []const u8,
+    opts: registry.PublishOptions,
+    token_opt: ?[]const u8,
+    skip_if_exists: bool,
+) !void {
+    const dep_tree = @import("dep_tree.zig");
+    const rspack_bundle = @import("rspack_bundle.zig");
+
+    if (!rspack_bundle.isAllowedCapduxRegistry(capdux_registry)) {
+        std.debug.print(
+            "✗ Refused: Enhanced frontend packages (with cap.json / cap.dag.json / cap.bundle.json) can ONLY be published to capdux.org, not '{s}'.\n",
+            .{capdux_registry},
+        );
+        return error.DisallowedRegistry;
+    }
+
+    var pkg_info_opt = try dep_tree.parsePackageJsonInDir(allocator, pkg_dir);
+    defer if (pkg_info_opt) |*pi| pi.deinit(allocator);
+    if (pkg_info_opt == null) return;
+    const pi = &pkg_info_opt.?;
+
+    if (skip_if_exists and !opts.dry_run and packageExistsOnCapdux(allocator, capdux_registry, pi.name, pi.version)) {
+        return;
+    }
+
+    var unified_deps = std.StringHashMap([]const u8).init(allocator);
+    defer unified_deps.deinit();
+    var unified_dev_deps = std.StringHashMap([]const u8).init(allocator);
+    defer unified_dev_deps.deinit();
+    var it = pi.deps.iterator();
+    while (it.next()) |e| try unified_deps.put(e.key_ptr.*, e.value_ptr.*);
+    var dit = pi.dev_deps.iterator();
+    while (dit.next()) |e| try unified_dev_deps.put(e.key_ptr.*, e.value_ptr.*);
+
+    var dt = try dep_tree.generateDepTreeJson(allocator, pkg_dir, pi.name, pi.version, &unified_deps, &pi.peer_deps);
+    defer dt.deinit(allocator);
+
+    var bundle = try rspack_bundle.buildSinglePackageArtifacts(
+        allocator,
+        pkg_dir,
+        pi.name,
+        pi.version,
+        pi.main,
+        pi.license,
+        pi.description,
+        dt.flat_nodes,
+        &unified_deps,
+    );
+    defer bundle.deinit(allocator);
+
+    var main_files: std.ArrayList([]const u8) = .empty;
+    defer {
+        for (main_files.items) |f| allocator.free(f);
+        main_files.deinit(allocator);
+    }
+    const skip_dirs = [_][]const u8{"prebuilt"};
+    try collectFilesRecursive(allocator, pkg_dir, "", &main_files, &skip_dirs, null);
+
+    const pkg_json_bytes = try registry.synthesizePackageJson(
+        allocator,
+        pi.name,
+        pi.version,
+        pi.main,
+        pi.license,
+        pi.description,
+        &unified_deps,
+        &unified_dev_deps,
+    );
+    defer allocator.free(pkg_json_bytes);
+
+    const extras = [_]archive.VirtualEntry{
+        .{ .rel_path = "package.json", .bytes = pkg_json_bytes },
+        .{ .rel_path = "cap.json", .bytes = bundle.cap_json },
+        .{ .rel_path = "cap.dag.json", .bytes = dt.flat_dag_json },
+        .{ .rel_path = "cap.bundle.json", .bytes = bundle.bundle_json },
+        .{ .rel_path = "dep-tree.json", .bytes = dt.json },
+    };
+    var tgz_res = try archive.packDirToTgzWithExtras(allocator, pkg_dir, main_files.items, &extras, null);
+    defer tgz_res.deinit(allocator);
+
+    if (opts.dry_run) return;
+    const tok = token_opt orelse return error.MissingAuthToken;
+    try registry.publishToRegistry(allocator, capdux_registry, pi.name, pi.version, pkg_json_bytes, &tgz_res, opts, tok);
+}
+
 pub fn handlePublish(allocator: std.mem.Allocator, args: []const []const u8) !void {
     const dep_tree = @import("dep_tree.zig");
+    const rspack_bundle = @import("rspack_bundle.zig");
     var opts = registry.PublishOptions{};
     var target_dir: []const u8 = ".";
     var dep_tree_only = false;
+    var dag_only = false;
+    var bundle_mode = false;
+    var recursive_dag = false;
     var json_out = false;
     var write_dep_tree_path: ?[]const u8 = null;
 
@@ -1661,6 +1996,13 @@ pub fn handlePublish(allocator: std.mem.Allocator, args: []const []const u8) !vo
             opts.dry_run = true;
         } else if (std.mem.eql(u8, arg, "--dep-tree-only")) {
             dep_tree_only = true;
+        } else if (std.mem.eql(u8, arg, "--dag-only")) {
+            dag_only = true;
+        } else if (std.mem.eql(u8, arg, "--bundle") or std.mem.eql(u8, arg, "--capdux")) {
+            bundle_mode = true;
+        } else if (std.mem.eql(u8, arg, "--recursive") or std.mem.eql(u8, arg, "-R")) {
+            recursive_dag = true;
+            bundle_mode = true;
         } else if (std.mem.startsWith(u8, arg, "--out-dep-tree=")) {
             write_dep_tree_path = arg["--out-dep-tree=".len..];
         } else if (std.mem.eql(u8, arg, "-j") or std.mem.eql(u8, arg, "--json")) {
@@ -1669,17 +2011,20 @@ pub fn handlePublish(allocator: std.mem.Allocator, args: []const []const u8) !vo
             const msg =
                 \\Usage: cap publish [dir] [options]
                 \\
-                \\Publish a CP or JS/TS frontend package (with auto-generated dep-tree.json) to capdux.org / npm registry.
+                \\Publish a CP or JS/TS frontend package (with cap.json, cap.dag.json & Rspack cap.bundle.json) to capdux.org.
                 \\
                 \\Options:
-                \\  --registry=<url>      Target registry URL (default: CAP_REGISTRY -> manifest -> npmjs)
+                \\  --bundle, --capdux    Build single-package Rspack cap.bundle.json + cap.dag.json + cap.json (capdux.org only)
+                \\  -R, --recursive       Recursively publish all transitive DAG dependencies to capdux.org in topological order
+                \\  --registry=<url>      Target registry URL (enhanced --bundle packages ONLY allow capdux.org)
                 \\  --access=<mode>       public | restricted
                 \\  --tag=<tag>           Dist-tag (default: latest)
                 \\  --otp=<code>          One-time password for 2FA
-                \\  --dry-run             Pack .tgz + generate dep-tree.json without uploading
-                \\  --dep-tree-only       Print generated dep-tree.json to stdout and exit
+                \\  --dry-run             Pack .tgz + generate cap.dag.json/cap.bundle.json without uploading
+                \\  --dag-only            Print flattened topological cap.dag.json to stdout and exit
+                \\  --dep-tree-only       Print nested dep-tree.json to stdout and exit
                 \\  --out-dep-tree=<path> Write generated dep-tree.json to specified path
-                \\  -j, --json            Output structured publish + dep-tree JSON
+                \\  -j, --json            Output structured publish + dag + bundle JSON
                 \\
             ;
             std.Io.File.stdout().writeStreamingAll(main_mod.global_io, msg) catch {};
@@ -1733,7 +2078,7 @@ pub fn handlePublish(allocator: std.mem.Allocator, args: []const []const u8) !vo
     const pkg_desc: ?[]const u8 = if (mf_opt) |m| m.description else pkg_info_opt.?.description;
     const mf_registry: ?[]const u8 = if (mf_opt) |m| m.registry else pkg_info_opt.?.registry;
 
-    // Build unified dependency map (cap.json + package.json) for dep-tree.json & npm manifest
+    // Build unified dependency map (cap.json + package.json)
     var unified_deps = std.StringHashMap([]const u8).init(allocator);
     defer unified_deps.deinit();
     var unified_dev_deps = std.StringHashMap([]const u8).init(allocator);
@@ -1756,7 +2101,7 @@ pub fn handlePublish(allocator: std.mem.Allocator, args: []const []const u8) !vo
         }
     }
 
-    // Generate DependencyVM protocol `dep-tree.json` (static JS/TS import/export/import() + transitive deps + SHA-256)
+    // Generate DependencyVM protocol `dep-tree.json` + flattened topological `cap.dag.json`
     var dt = try dep_tree.generateDepTreeJson(
         allocator,
         target_dir,
@@ -1777,15 +2122,25 @@ pub fn handlePublish(allocator: std.mem.Allocator, args: []const []const u8) !vo
         try f.writeStreamingAll(io, dt.json);
     }
 
+    if (dag_only) {
+        std.Io.File.stdout().writeStreamingAll(main_mod.global_io, dt.flat_dag_json) catch {};
+        return;
+    }
     if (dep_tree_only) {
         std.Io.File.stdout().writeStreamingAll(main_mod.global_io, dt.json) catch {};
         return;
     }
 
-    // Resolve target registry: --registry > CAP_REGISTRY > manifest "registry" > https://registry.npmjs.org
+    // Resolve target registry: --registry > CAPDUX_REGISTRY (when --bundle) > CAP_REGISTRY > manifest > default
     const target_registry = blk: {
         if (opts.registry) |r| {
             if (r.len > 0) break :blk try allocator.dupe(u8, std.mem.trimEnd(u8, r, "/"));
+        }
+        if (bundle_mode) {
+            if (main_mod.global_env.get("CAPDUX_REGISTRY")) |cr| {
+                if (cr.len > 0) break :blk try allocator.dupe(u8, std.mem.trimEnd(u8, cr, "/"));
+            }
+            break :blk try allocator.dupe(u8, rspack_bundle.CAPDUX_ORG_REGISTRY);
         }
         if (main_mod.global_env.get("CAP_REGISTRY")) |env_r| {
             if (env_r.len > 0) break :blk try allocator.dupe(u8, std.mem.trimEnd(u8, env_r, "/"));
@@ -1796,6 +2151,32 @@ pub fn handlePublish(allocator: std.mem.Allocator, args: []const []const u8) !vo
         break :blk try allocator.dupe(u8, registry.NPM_DEFAULT_REGISTRY);
     };
     defer allocator.free(target_registry);
+
+    // Rule #7 hard safety guard: enhanced packages (with cap.bundle.json / cap.dag.json / synthesized cap.json)
+    // MUST ONLY be published to capdux.org (never to public npmjs.org or third-party mirrors).
+    if (bundle_mode and !rspack_bundle.isAllowedCapduxRegistry(target_registry)) {
+        std.debug.print(
+            "✗ Refused: Enhanced frontend packages (--bundle / cap.dag.json / cap.bundle.json) can ONLY be published to capdux.org, not '{s}'.\n",
+            .{target_registry},
+        );
+        return error.DisallowedRegistry;
+    }
+
+    var bundle_opt: ?rspack_bundle.BundleResult = null;
+    defer if (bundle_opt) |*b| b.deinit(allocator);
+    if (bundle_mode) {
+        bundle_opt = try rspack_bundle.buildSinglePackageArtifacts(
+            allocator,
+            target_dir,
+            pkg_name,
+            pkg_version,
+            pkg_main,
+            pkg_license,
+            pkg_desc,
+            dt.flat_nodes,
+            &unified_deps,
+        );
+    }
 
     // Collect source & build files (html/js/css/etc., excluding prebuilt/ and node_modules/)
     var pb_dirs: std.ArrayList([]const u8) = .empty;
@@ -1836,12 +2217,21 @@ pub fn handlePublish(allocator: std.mem.Allocator, args: []const []const u8) !vo
     );
     defer allocator.free(pkg_json_bytes);
 
-    var tgz_res = try archive.packDirToTgzWithDepTree(
+    var extras_list: std.ArrayList(archive.VirtualEntry) = .empty;
+    defer extras_list.deinit(allocator);
+    try extras_list.append(allocator, .{ .rel_path = "package.json", .bytes = pkg_json_bytes });
+    try extras_list.append(allocator, .{ .rel_path = "dep-tree.json", .bytes = dt.json });
+    try extras_list.append(allocator, .{ .rel_path = "cap.dag.json", .bytes = dt.flat_dag_json });
+    if (bundle_opt) |b| {
+        try extras_list.append(allocator, .{ .rel_path = "cap.json", .bytes = b.cap_json });
+        try extras_list.append(allocator, .{ .rel_path = "cap.bundle.json", .bytes = b.bundle_json });
+    }
+
+    var tgz_res = try archive.packDirToTgzWithExtras(
         allocator,
         target_dir,
         main_files.items,
-        pkg_json_bytes,
-        dt.json,
+        extras_list.items,
         null,
     );
     defer tgz_res.deinit(allocator);
@@ -1849,12 +2239,14 @@ pub fn handlePublish(allocator: std.mem.Allocator, args: []const []const u8) !vo
     if (json_out) {
         const j = try std.fmt.allocPrint(
             allocator,
-            "{{\n  \"ok\": true,\n  \"package\": \"{s}\",\n  \"version\": \"{s}\",\n  \"registry\": \"{s}\",\n  \"dry_run\": {s},\n  \"file_count\": {d},\n  \"raw_size\": {d},\n  \"compressed_size\": {d},\n  \"shasum\": \"{s}\",\n  \"integrity\": \"{s}\",\n  \"dep_tree_integrity\": \"{s}\",\n  \"dep_tree_direct\": {d},\n  \"dep_tree_total\": {d},\n  \"dep_tree\": {s}\n}}\n",
+            "{{\n  \"ok\": true,\n  \"package\": \"{s}\",\n  \"version\": \"{s}\",\n  \"registry\": \"{s}\",\n  \"dry_run\": {s},\n  \"bundled\": {s},\n  \"used_rspack\": {s},\n  \"file_count\": {d},\n  \"raw_size\": {d},\n  \"compressed_size\": {d},\n  \"shasum\": \"{s}\",\n  \"integrity\": \"{s}\",\n  \"dep_tree_integrity\": \"{s}\",\n  \"dep_tree_direct\": {d},\n  \"dep_tree_total\": {d},\n  \"cap_dag\": {s},\n  \"dep_tree\": {s}\n}}\n",
             .{
                 pkg_name,
                 pkg_version,
                 target_registry,
                 if (opts.dry_run) "true" else "false",
+                if (bundle_opt != null) "true" else "false",
+                if (bundle_opt != null and bundle_opt.?.used_rspack) "true" else "false",
                 tgz_res.file_count,
                 tgz_res.raw_size,
                 tgz_res.compressed_size,
@@ -1863,6 +2255,7 @@ pub fn handlePublish(allocator: std.mem.Allocator, args: []const []const u8) !vo
                 dt.integrity,
                 dt.direct_count,
                 dt.total_count,
+                std.mem.trimEnd(u8, dt.flat_dag_json, "\r\n"),
                 std.mem.trimEnd(u8, dt.json, "\r\n"),
             },
         );
@@ -1871,14 +2264,15 @@ pub fn handlePublish(allocator: std.mem.Allocator, args: []const []const u8) !vo
     } else {
         std.debug.print("📦 Package:   {s}@{s}\n", .{ pkg_name, pkg_version });
         std.debug.print("   Registry:  {s}\n", .{target_registry});
-        std.debug.print("   Tarball:   .tgz ({d} files incl. dep-tree.json, {d} B -> {d} B)\n", .{
+        std.debug.print("   Tarball:   .tgz ({d} files incl. cap.dag.json{s}, {d} B -> {d} B)\n", .{
             tgz_res.file_count,
+            if (bundle_opt != null) " + cap.bundle.json + cap.json" else "",
             tgz_res.raw_size,
             tgz_res.compressed_size,
         });
-        std.debug.print("   dep-tree:  {d} direct, {d} total deps ({s})\n", .{
+        std.debug.print("   cap.dag:   {d} direct, {d} flattened DAG nodes ({s})\n", .{
             dt.direct_count,
-            dt.total_count,
+            dt.flat_nodes.len,
             dt.integrity,
         });
         std.debug.print("   shasum:    {s}\n", .{tgz_res.shasum});
@@ -1899,6 +2293,20 @@ pub fn handlePublish(allocator: std.mem.Allocator, args: []const []const u8) !vo
     };
     defer allocator.free(token);
 
+    // If --recursive, publish all transitive DAG dependencies to capdux.org in topological post-order FIRST!
+    if (recursive_dag) {
+        var pub_deps: usize = 0;
+        for (dt.flat_nodes) |fn_item| {
+            if (fn_item.dir_path) |dep_dir| {
+                publishFrontendPackageToCapdux(allocator, dep_dir, target_registry, opts, token, true) catch continue;
+                pub_deps += 1;
+            }
+        }
+        if (!json_out and pub_deps > 0) {
+            std.debug.print("  ✓ Synced {d} transitive DAG dependency package(s) to {s}\n", .{ pub_deps, target_registry });
+        }
+    }
+
     try registry.publishToRegistry(
         allocator,
         target_registry,
@@ -1910,9 +2318,10 @@ pub fn handlePublish(allocator: std.mem.Allocator, args: []const []const u8) !vo
         token,
     );
     if (!json_out) {
-        std.debug.print("✓ Published {s}@{s} (with dep-tree.json) to {s} (tag: {s})\n", .{
+        std.debug.print("✓ Published {s}@{s} (with cap.dag.json{s}) to {s} (tag: {s})\n", .{
             pkg_name,
             pkg_version,
+            if (bundle_opt != null) " + cap.bundle.json + cap.json" else "",
             target_registry,
             opts.tag,
         });

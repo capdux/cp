@@ -638,6 +638,104 @@ pub fn packDirToTgz(
     return packDirToTgzWithDepTree(allocator, root_dir, rel_paths, synthetic_pkg_json, null, out_path);
 }
 
+pub const VirtualEntry = struct {
+    rel_path: []const u8,
+    bytes: []const u8,
+};
+
+/// Same as `packDirToTgz`, also embedding arbitrary virtual files (e.g. `package.json`, `cap.json`, `cap.dag.json`, `cap.bundle.json`, `dep-tree.json`).
+pub fn packDirToTgzWithExtras(
+    allocator: std.mem.Allocator,
+    root_dir: []const u8,
+    rel_paths: []const []const u8,
+    extras: []const VirtualEntry,
+    out_path: ?[]const u8,
+) !TgzPackResult {
+    const sorted = try allocator.alloc([]const u8, rel_paths.len);
+    defer allocator.free(sorted);
+    @memcpy(sorted, rel_paths);
+    std.mem.sort([]const u8, sorted, {}, strLessThan);
+
+    var tar_buf: std.ArrayList(u8) = .empty;
+    defer tar_buf.deinit(allocator);
+
+    var seen_extra = try allocator.alloc(bool, extras.len);
+    defer allocator.free(seen_extra);
+    @memset(seen_extra, false);
+
+    var count: usize = 0;
+    for (sorted) |rel_raw| {
+        const norm_rel = try normalizeTarPath(allocator, rel_raw);
+        defer allocator.free(norm_rel);
+        if (norm_rel.len == 0) continue;
+
+        var overridden = false;
+        for (extras, 0..) |ex, idx| {
+            if (std.mem.eql(u8, norm_rel, ex.rel_path)) {
+                seen_extra[idx] = true;
+                overridden = true;
+                const entry_path = try std.fmt.allocPrint(allocator, "package/{s}", .{ex.rel_path});
+                defer allocator.free(entry_path);
+                try appendTarEntry(allocator, &tar_buf, entry_path, ex.bytes, 0o644);
+                count += 1;
+                break;
+            }
+        }
+        if (overridden) continue;
+
+        const full_path = if (std.mem.eql(u8, root_dir, ".") or root_dir.len == 0)
+            try allocator.dupe(u8, norm_rel)
+        else
+            try std.Io.Dir.path.join(allocator, &[_][]const u8{ root_dir, norm_rel });
+        defer allocator.free(full_path);
+
+        const file_data = try readFileBytesAny(allocator, full_path);
+        defer allocator.free(file_data);
+        const file_mode = statFileModeAny(full_path);
+
+        const entry_path = try std.fmt.allocPrint(allocator, "package/{s}", .{norm_rel});
+        defer allocator.free(entry_path);
+        try appendTarEntry(allocator, &tar_buf, entry_path, file_data, file_mode);
+        count += 1;
+    }
+
+    for (extras, 0..) |ex, idx| {
+        if (!seen_extra[idx]) {
+            const entry_path = try std.fmt.allocPrint(allocator, "package/{s}", .{ex.rel_path});
+            defer allocator.free(entry_path);
+            try appendTarEntry(allocator, &tar_buf, entry_path, ex.bytes, 0o644);
+            count += 1;
+        }
+    }
+
+    const eof_blocks: [1024]u8 = @splat(0);
+    try tar_buf.appendSlice(allocator, &eof_blocks);
+
+    const compressed = try gzipCompress(allocator, tar_buf.items, 6);
+    errdefer allocator.free(compressed);
+
+    const shasum = try computeSha1Hex(allocator, compressed);
+    errdefer allocator.free(shasum);
+    const integrity = try computeSha512Sri(allocator, compressed);
+    errdefer allocator.free(integrity);
+    const sha256_str = try computeSha256Hex(allocator, compressed);
+    errdefer allocator.free(sha256_str);
+
+    if (out_path) |op| {
+        try writeFileBytesAny(op, compressed, false);
+    }
+
+    return TgzPackResult{
+        .tgz_bytes = compressed,
+        .shasum = shasum,
+        .integrity = integrity,
+        .sha256 = sha256_str,
+        .raw_size = tar_buf.items.len,
+        .compressed_size = compressed.len,
+        .file_count = count,
+    };
+}
+
 /// Same as `packDirToTgz`, also embedding `package/dep-tree.json` when `dep_tree_json` is provided.
 pub fn packDirToTgzWithDepTree(
     allocator: std.mem.Allocator,

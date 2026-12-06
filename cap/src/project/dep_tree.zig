@@ -1,9 +1,28 @@
 const std = @import("std");
 const main_mod = @import("../main.zig");
 
-/// Standard DependencyVM protocol output (`dep-tree.json`) per DEPENDENCY_VM_PROTOCOL.md.
+pub const FlatDagNode = struct {
+    name: []u8,
+    version: []u8,
+    id: []u8, // "name@version"
+    dir_path: ?[]u8,
+    integrity: []u8,
+    size: u64,
+
+    pub fn deinit(self: *FlatDagNode, allocator: std.mem.Allocator) void {
+        allocator.free(self.name);
+        allocator.free(self.version);
+        allocator.free(self.id);
+        if (self.dir_path) |d| allocator.free(d);
+        allocator.free(self.integrity);
+    }
+};
+
+/// Standard DependencyVM protocol output (`dep-tree.json` + flattened `cap.dag.json`).
 pub const DepTreeResult = struct {
     json: []u8,
+    flat_dag_json: []u8,
+    flat_nodes: []FlatDagNode,
     integrity: []u8,
     size: u64,
     direct_count: usize,
@@ -11,6 +30,9 @@ pub const DepTreeResult = struct {
 
     pub fn deinit(self: *DepTreeResult, allocator: std.mem.Allocator) void {
         allocator.free(self.json);
+        allocator.free(self.flat_dag_json);
+        for (self.flat_nodes) |*n| n.deinit(allocator);
+        allocator.free(self.flat_nodes);
         allocator.free(self.integrity);
     }
 };
@@ -626,6 +648,8 @@ fn buildDepNodeJson(
     parent_dir: []const u8,
     ws_map: *const std.StringHashMap([]u8),
     visited: *std.StringHashMap(void),
+    seen_flat: *std.StringHashMap(void),
+    flat_out: *std.ArrayList(FlatDagNode),
     depth: usize,
     total_counter: *usize,
 ) !std.json.Value {
@@ -683,6 +707,8 @@ fn buildDepNodeJson(
                         dep_dir,
                         ws_map,
                         visited,
+                        seen_flat,
+                        flat_out,
                         depth + 1,
                         total_counter,
                     );
@@ -698,6 +724,22 @@ fn buildDepNodeJson(
         integrity_str = try aa.dupe(u8, h);
     }
 
+    // Post-order emission into flattened topological DAG (leaves first, deduplicated by name@ver)
+    const flat_id = try std.fmt.allocPrint(allocator, "{s}@{s}", .{ dep_name, resolved_ver });
+    if (!seen_flat.contains(flat_id)) {
+        try seen_flat.put(try allocator.dupe(u8, flat_id), {});
+        try flat_out.append(allocator, .{
+            .name = try allocator.dupe(u8, dep_name),
+            .version = try allocator.dupe(u8, resolved_ver),
+            .id = flat_id,
+            .dir_path = if (dep_dir_opt) |d| try allocator.dupe(u8, d) else null,
+            .integrity = try allocator.dupe(u8, integrity_str),
+            .size = byte_size,
+        });
+    } else {
+        allocator.free(flat_id);
+    }
+
     try obj.put(aa, "version", .{ .string = resolved_ver });
     if (declared_range) |r| {
         if (r.len > 0) try obj.put(aa, "range", .{ .string = try aa.dupe(u8, r) });
@@ -710,7 +752,7 @@ fn buildDepNodeJson(
     return .{ .object = obj };
 }
 
-/// Generates `dep-tree.json` for a frontend Page / Card / JS/TS package per DEPENDENCY_VM_PROTOCOL.md.
+/// Generates `dep-tree.json` + flattened topological `cap.dag.json` for a frontend Page / Card / JS/TS package.
 pub fn generateDepTreeJson(
     allocator: std.mem.Allocator,
     pkg_dir: []const u8,
@@ -761,6 +803,18 @@ pub fn generateDepTreeJson(
     }
     try visited.put(try allocator.dupe(u8, pkg_name), {});
 
+    var seen_flat = std.StringHashMap(void).init(allocator);
+    defer {
+        var sfit = seen_flat.keyIterator();
+        while (sfit.next()) |k| allocator.free(k.*);
+        seen_flat.deinit();
+    }
+    var flat_nodes: std.ArrayList(FlatDagNode) = .empty;
+    errdefer {
+        for (flat_nodes.items) |*fn_item| fn_item.deinit(allocator);
+        flat_nodes.deinit(allocator);
+    }
+
     var deps_arr = std.json.Array.init(aa);
     var total_count: usize = 0;
     var direct_count: usize = 0;
@@ -778,6 +832,8 @@ pub fn generateDepTreeJson(
             pkg_dir,
             &ws_map,
             &visited,
+            &seen_flat,
+            &flat_nodes,
             1,
             &total_count,
         );
@@ -796,8 +852,30 @@ pub fn generateDepTreeJson(
     try std.json.Stringify.value(std.json.Value{ .object = root_obj }, .{ .whitespace = .indent_2 }, &out.writer);
     try out.writer.writeByte('\n');
 
+    // Serialize compact flattened post-order topological `cap.dag.json`
+    var dag_tuples = std.json.Array.init(aa);
+    for (flat_nodes.items) |fn_item| {
+        var tup = std.json.Array.init(aa);
+        try tup.append(.{ .string = try aa.dupe(u8, fn_item.id) });
+        try tup.append(.{ .integer = @intCast(fn_item.size) });
+        try tup.append(.{ .string = try aa.dupe(u8, fn_item.integrity) });
+        try dag_tuples.append(.{ .array = tup });
+    }
+    var flat_root = std.json.ObjectMap.empty;
+    try flat_root.put(aa, "v", .{ .integer = 1 });
+    try flat_root.put(aa, "pkg", .{ .string = try std.fmt.allocPrint(aa, "{s}@{s}", .{ pkg_name, pkg_version }) });
+    try flat_root.put(aa, "h", .{ .string = try aa.dupe(u8, root_digest.integrity) });
+    try flat_root.put(aa, "dag", .{ .array = dag_tuples });
+
+    var flat_out_w: std.Io.Writer.Allocating = .init(allocator);
+    defer flat_out_w.deinit();
+    try std.json.Stringify.value(std.json.Value{ .object = flat_root }, .{}, &flat_out_w.writer);
+    try flat_out_w.writer.writeByte('\n');
+
     return .{
         .json = try out.toOwnedSlice(),
+        .flat_dag_json = try flat_out_w.toOwnedSlice(),
+        .flat_nodes = try flat_nodes.toOwnedSlice(allocator),
         .integrity = root_digest.integrity,
         .size = root_digest.size,
         .direct_count = direct_count,
