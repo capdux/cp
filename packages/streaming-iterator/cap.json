@@ -1,0 +1,16 @@
+{
+  "name": "streaming-iterator",
+  "version": "0.1.9",
+  "ver": "0.1.9",
+  "description": "Streaming iterators, double-ended/mutable streaming iterators, sources, windows_mut, and full adaptor combinators — 1:1 port of crates.io/streaming-iterator",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "streaming-iterator",
+    "ver": "0.1.9",
+    "repo": "https://github.com/sfackler/streaming-iterator",
+    "license": "MIT OR Apache-2.0"
+  }
+}

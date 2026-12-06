@@ -1,0 +1,16 @@
+{
+  "name": "dissimilar",
+  "version": "1.0.11",
+  "ver": "1.0.11",
+  "description": "Diff library with semantic cleanup, based on Google's diff-match-patch (1:1 port of crates.io/dissimilar)",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "dissimilar",
+    "ver": "1.0.11",
+    "repo": "https://github.com/dtolnay/dissimilar",
+    "license": "Apache-2.0"
+  }
+}

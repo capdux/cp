@@ -981,3 +981,11 @@
   - `deflate64`：`output_window.cp` 的 `copyTo` 改为偏移索引直接写入 `output[out_offset + j]`，消除 `let dest = out_slice;` 借用冲突。
   - `faster-hex`：`format.cp` 中 `FormatOptions.align` 字段重命名为 `alignment`，避开 Zig 保留字 `align`。
 - **结果**：16/16 全部 `cap test -m` PASS，`gen_pkg_docs.py --apply` 16/16 零失败，`sync_session_audit.py --check` 零遗漏。累计 Top 2000 已完成 **93 个包（93/93 PASS）**，CP 包生态总数达 **1,018 个**。
+
+## 2026-12-07 — Top 2000 真实下载榜生态迁移 Batch 7 执行记录
+- **批次规模**：4 路并行子智能体完成 16 个包（7 个 crates.io + 9 个 npm），其中 7A 全部 4 个（8,317 LOC）、7C 全部 4 个、`parity-scale-codec`、`is-ci`、`object-is`、`detect-node`、`simple-concat` 共 **13 个包零修改一次性通过 `cap test -m`**！
+- **验证与自愈修复**：
+  - `d3-contour`：`smoothLinear` 参数由 `ring: []Point` 改为 `ring: *Ring` 以满足可变借用要求。
+  - `err-code`：`createError` 对解包后的可选指针 `errOpt.?` 通过 `unsafe { @ptrCast(errOpt.?) }` 传递可变指针给 `assign`。
+  - `gix-date`：`parse_relative.cp` 中 `flushPending` 参数 `pending: *i64?` 改为 `pending: *(i64?)` 修正优先级。
+- **结果**：16/16 全部 `cap test -m` PASS，`gen_pkg_docs.py --apply` 16/16 零失败，`sync_session_audit.py --check` 零遗漏。累计 Top 2000 已完成 **109 个包（109/109 PASS）**，CP 包生态总数达 **1,034 个**。

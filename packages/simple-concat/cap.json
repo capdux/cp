@@ -1,0 +1,7 @@
+{
+  "name": "simple-concat",
+  "version": "1.0.1",
+  "description": "Super-minimalist version of concat-stream. Less than 15 lines! (npm simple-concat 1:1 port in pure CP)",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

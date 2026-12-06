@@ -1,0 +1,7 @@
+{
+  "name": "d3-contour",
+  "version": "4.0.3",
+  "description": "Compute contour polygons using marching squares. (npm d3-contour 1:1 port in pure CP)",
+  "entry": "src/index.cp",
+  "license": "ISC"
+}

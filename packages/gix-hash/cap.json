@@ -1,0 +1,16 @@
+{
+  "name": "gix-hash",
+  "version": "0.29.0",
+  "ver": "0.29.0",
+  "description": "Borrowed and owned git hash digests (ObjectId, oid, Kind, Prefix, ChangeId, Hasher, io) — 1:1 port of crates.io/gix-hash",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "gix-hash",
+    "ver": "0.29.0",
+    "repo": "https://github.com/GitoxideLabs/gitoxide",
+    "license": "MIT OR Apache-2.0"
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "name": "kstring",
+  "version": "2.0.5",
+  "ver": "2.0.5",
+  "description": "Key String: optimized for map keys (KString, KStringCow, KStringRef, StackString, backend) — 1:1 port of crates.io/kstring",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "kstring",
+    "ver": "2.0.5",
+    "repo": "https://github.com/cobalt-org/kstring",
+    "license": "MIT OR Apache-2.0"
+  }
+}

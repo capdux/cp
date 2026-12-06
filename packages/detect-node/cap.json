@@ -1,0 +1,7 @@
+{
+  "name": "detect-node",
+  "version": "2.1.0",
+  "description": "Detect Node.JS (as opposite to browser environment) (reliable) (npm detect-node 1:1 port in pure CP)",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

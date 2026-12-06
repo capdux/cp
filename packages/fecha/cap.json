@@ -1,0 +1,7 @@
+{
+  "name": "fecha",
+  "version": "4.2.3",
+  "description": "Lightweight date formatting and parsing (npm fecha 1:1 port in pure CP)",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

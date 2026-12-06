@@ -1,0 +1,7 @@
+{
+  "name": "err-code",
+  "version": "3.0.1",
+  "description": "Create an error with a code (npm err-code 1:1 port in pure CP)",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

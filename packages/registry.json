@@ -20311,5 +20311,181 @@
     "source": "npm/outvariant@1.4.3 (https://github.com/open-draft/outvariant, MIT) | Upstream LOC: 91 -> CP LOC: 409 (449.5%)",
     "registry": "npm",
     "upstream": "outvariant@1.4.3"
+  },
+  "dissimilar": {
+    "name": "dissimilar",
+    "version": "1.0.11",
+    "description": "Diff library with semantic cleanup, based on Google's diff-match-patch (1:1 port of crates.io/dissimilar)",
+    "path": "packages/dissimilar",
+    "entry": "src/index.cp",
+    "license": "Apache-2.0",
+    "source": "crates.io/dissimilar@1.0.11 (https://github.com/dtolnay/dissimilar, Apache-2.0) | Upstream LOC: 1300 -> CP LOC: 1797 (138.2%)",
+    "registry": "crates.io",
+    "upstream": "dissimilar@1.0.11"
+  },
+  "kstring": {
+    "name": "kstring",
+    "version": "2.0.5",
+    "description": "Key String: optimized for map keys (KString, KStringCow, KStringRef, StackString, backend) — 1:1 port of crates.io/kstring",
+    "path": "packages/kstring",
+    "entry": "src/index.cp",
+    "license": "MIT OR Apache-2.0",
+    "source": "crates.io/kstring@2.0.5 (https://github.com/cobalt-org/kstring, MIT OR Apache-2.0) | Upstream LOC: 2169 -> CP LOC: 1899 (87.6%)",
+    "registry": "crates.io",
+    "upstream": "kstring@2.0.5"
+  },
+  "gix-hash": {
+    "name": "gix-hash",
+    "version": "0.29.0",
+    "description": "Borrowed and owned git hash digests (ObjectId, oid, Kind, Prefix, ChangeId, Hasher, io) — 1:1 port of crates.io/gix-hash",
+    "path": "packages/gix-hash",
+    "entry": "src/index.cp",
+    "license": "MIT OR Apache-2.0",
+    "source": "crates.io/gix-hash@0.29.0 (https://github.com/GitoxideLabs/gitoxide, MIT OR Apache-2.0) | Upstream LOC: 1772 -> CP LOC: 1575 (88.9%)",
+    "registry": "crates.io",
+    "upstream": "gix-hash@0.29.0"
+  },
+  "streaming-iterator": {
+    "name": "streaming-iterator",
+    "version": "0.1.9",
+    "description": "Streaming iterators, double-ended/mutable streaming iterators, sources, windows_mut, and full adaptor combinators — 1:1 port of crates.io/streaming-iterator",
+    "path": "packages/streaming-iterator",
+    "entry": "src/index.cp",
+    "license": "MIT OR Apache-2.0",
+    "source": "crates.io/streaming-iterator@0.1.9 (https://github.com/sfackler/streaming-iterator, MIT OR Apache-2.0) | Upstream LOC: 3404 -> CP LOC: 3046 (89.5%)",
+    "registry": "crates.io",
+    "upstream": "streaming-iterator@0.1.9"
+  },
+  "parity-scale-codec": {
+    "name": "parity-scale-codec",
+    "version": "3.7.5",
+    "description": "SCALE - Simple Concatenating Aggregated Little Endians — 1:1 port of crates.io/parity-scale-codec",
+    "path": "packages/parity-scale-codec",
+    "entry": "src/index.cp",
+    "license": "Apache-2.0",
+    "source": "crates.io/parity-scale-codec@3.7.5 (https://github.com/paritytech/parity-scale-codec, Apache-2.0) | Upstream LOC: 3696 -> CP LOC: 3140 (85.0%)",
+    "registry": "crates.io",
+    "upstream": "parity-scale-codec@3.7.5"
+  },
+  "gix-date": {
+    "name": "gix-date",
+    "version": "0.19.0",
+    "description": "A crate of the gitoxide project parsing dates the way git does — 1:1 port of crates.io/gix-date",
+    "path": "packages/gix-date",
+    "entry": "src/index.cp",
+    "license": "MIT OR Apache-2.0",
+    "source": "crates.io/gix-date@0.19.0 (https://github.com/GitoxideLabs/gitoxide, MIT OR Apache-2.0) | Upstream LOC: 1903 -> CP LOC: 2832 (148.8%)",
+    "registry": "crates.io",
+    "upstream": "gix-date@0.19.0"
+  },
+  "is-ci": {
+    "name": "is-ci",
+    "version": "1.2.0",
+    "description": "Super lightweight CI environment checker. Just tells you if you're in CI or not without much fuss.",
+    "path": "packages/is-ci",
+    "entry": "src/index.cp",
+    "license": "ISC",
+    "source": "crates.io/is_ci@1.2.0 (https://github.com/zkat/is_ci, ISC) | Upstream LOC: 76 -> CP LOC: 163 (214.5%)",
+    "registry": "crates.io",
+    "upstream": "is_ci@1.2.0"
+  },
+  "fecha": {
+    "name": "fecha",
+    "version": "4.2.3",
+    "description": "Lightweight date formatting and parsing (npm fecha 1:1 port in pure CP)",
+    "path": "packages/fecha",
+    "entry": "src/index.cp",
+    "license": "MIT",
+    "source": "npm/fecha@4.2.3 (https://github.com/taylorhakes/fecha, MIT) | Upstream LOC: 524 -> CP LOC: 1177 (224.6%)",
+    "registry": "npm",
+    "upstream": "fecha@4.2.3"
+  },
+  "vscode-uri": {
+    "name": "vscode-uri",
+    "version": "3.2.0",
+    "description": "The URI implementation used by VS Code and its extensions (npm vscode-uri 1:1 port in pure CP)",
+    "path": "packages/vscode-uri",
+    "entry": "src/index.cp",
+    "license": "MIT",
+    "source": "npm/vscode-uri@3.2.0 (https://github.com/microsoft/vscode-uri, MIT) | Upstream LOC: 739 -> CP LOC: 1032 (139.6%)",
+    "registry": "npm",
+    "upstream": "vscode-uri@3.2.0"
+  },
+  "camel-case": {
+    "name": "camel-case",
+    "version": "5.0.0",
+    "description": "Transform into a string with the separator denoted by the next word capitalized (npm camel-case 1:1 port in pure CP)",
+    "path": "packages/camel-case",
+    "entry": "src/index.cp",
+    "license": "MIT",
+    "source": "npm/camel-case@5.0.0 (https://github.com/blakeembrey/change-case, MIT) | Upstream LOC: 15 -> CP LOC: 406 (2706.7%)",
+    "registry": "npm",
+    "upstream": "camel-case@5.0.0"
+  },
+  "unique-string": {
+    "name": "unique-string",
+    "version": "3.0.0",
+    "description": "Generate a unique random string (npm unique-string 1:1 port in pure CP)",
+    "path": "packages/unique-string",
+    "entry": "src/index.cp",
+    "license": "MIT",
+    "source": "npm/unique-string@3.0.0 (https://github.com/sindresorhus/unique-string, MIT) | Upstream LOC: 5 -> CP LOC: 111 (2220.0%)",
+    "registry": "npm",
+    "upstream": "unique-string@3.0.0"
+  },
+  "d3-contour": {
+    "name": "d3-contour",
+    "version": "4.0.3",
+    "description": "Compute contour polygons using marching squares. (npm d3-contour 1:1 port in pure CP)",
+    "path": "packages/d3-contour",
+    "entry": "src/index.cp",
+    "license": "ISC",
+    "source": "npm/d3-contour@4.0.3 (https://github.com/d3/d3-contour, ISC) | Upstream LOC: 413 -> CP LOC: 1197 (289.8%)",
+    "registry": "npm",
+    "upstream": "d3-contour@4.0.3"
+  },
+  "object-is": {
+    "name": "object-is",
+    "version": "1.1.6",
+    "description": "ES2015-compliant shim for Object.is - differentiates between -0 and +0 (npm object-is 1:1 port in pure CP)",
+    "path": "packages/object-is",
+    "entry": "src/index.cp",
+    "license": "MIT",
+    "source": "npm/object-is@1.1.6 (https://github.com/es-shims/object-is, MIT) | Upstream LOC: 61 -> CP LOC: 182 (298.4%)",
+    "registry": "npm",
+    "upstream": "object-is@1.1.6"
+  },
+  "err-code": {
+    "name": "err-code",
+    "version": "3.0.1",
+    "description": "Create an error with a code (npm err-code 1:1 port in pure CP)",
+    "path": "packages/err-code",
+    "entry": "src/index.cp",
+    "license": "MIT",
+    "source": "npm/err-code@3.0.1 (https://github.com/IndigoUnited/js-err-code, MIT) | Upstream LOC: 69 -> CP LOC: 290 (420.3%)",
+    "registry": "npm",
+    "upstream": "err-code@3.0.1"
+  },
+  "detect-node": {
+    "name": "detect-node",
+    "version": "2.1.0",
+    "description": "Detect Node.JS (as opposite to browser environment) (reliable) (npm detect-node 1:1 port in pure CP)",
+    "path": "packages/detect-node",
+    "entry": "src/index.cp",
+    "license": "MIT",
+    "source": "npm/detect-node@2.1.0 (https://github.com/iliakan/detect-node, MIT) | Upstream LOC: 6 -> CP LOC: 93 (1550.0%)",
+    "registry": "npm",
+    "upstream": "detect-node@2.1.0"
+  },
+  "simple-concat": {
+    "name": "simple-concat",
+    "version": "1.0.1",
+    "description": "Super-minimalist version of concat-stream. Less than 15 lines! (npm simple-concat 1:1 port in pure CP)",
+    "path": "packages/simple-concat",
+    "entry": "src/index.cp",
+    "license": "MIT",
+    "source": "npm/simple-concat@1.0.1 (https://github.com/feross/simple-concat, MIT) | Upstream LOC: 15 -> CP LOC: 165 (1100.0%)",
+    "registry": "npm",
+    "upstream": "simple-concat@1.0.1"
   }
 }

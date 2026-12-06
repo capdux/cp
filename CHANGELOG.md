@@ -2199,3 +2199,24 @@
   - `packages/simple-swizzle/`（`simple-swizzle@0.2.4`，482.8% LOC）+ `cap/test/testPkgSimpleSwizzle.cp`
   - `packages/outvariant/`（`outvariant@1.4.3`，449.5% LOC）+ `cap/test/testPkgOutvariant.cp`
 - **文档与注册**：运行 `python3 scripts/gen_pkg_docs.py --apply` 自动生成全部 16 套英文 `README.md`、中文 `README.zh-CN.md`、`README_AGENT.md` 与 `src/index.d.cp`，并更新 `packages/registry.json`（全库总数达 **1,018**）。
+
+## 2026-12-07 — Top 2000 真实下载榜生态迁移 Batch 7（16 个裸库，16/16 `cap test -m` PASS；生态总计 1,034 包）
+- **新增 crates.io 纯 CP 裸库（7 个）**：
+  - `packages/dissimilar/`（`dissimilar@1.0.11`，138.2% LOC / 1,797 LOC，语义化 Diff 引擎）+ `cap/test/testPkgDissimilar.cp`
+  - `packages/kstring/`（`kstring@2.0.5`，87.6% LOC / 1,899 LOC，小字符串内联优化 Key String）+ `cap/test/testPkgKstring.cp`
+  - `packages/gix-hash/`（`gix-hash@0.29.0`，88.9% LOC / 1,575 LOC，Git SHA-1/SHA-256 对象哈希）+ `cap/test/testPkgGixHash.cp`
+  - `packages/streaming-iterator/`（`streaming-iterator@0.1.9`，89.5% LOC / 3,046 LOC）+ `cap/test/testPkgStreamingIterator.cp`
+  - `packages/parity-scale-codec/`（`parity-scale-codec@3.7.5`，85.0% LOC / 3,140 LOC，SCALE 二进制编解码协议）+ `cap/test/testPkgParityScaleCodec.cp`
+  - `packages/gix-date/`（`gix-date@0.19.0`，148.8% LOC / 2,832 LOC，Git 全格式日期解析与格式化）+ `cap/test/testPkgGixDate.cp`
+  - `packages/is-ci/`（`is_ci@1.2.0`，214.5% LOC）+ `cap/test/testPkgIsCi.cp`
+- **新增 npm 纯 CP 裸库（9 个）**：
+  - `packages/fecha/`（`fecha@4.2.3`，224.6% LOC / 1,177 LOC）+ `cap/test/testPkgFecha.cp`
+  - `packages/vscode-uri/`（`vscode-uri@3.2.0`，139.6% LOC / 1,032 LOC）+ `cap/test/testPkgVscodeUri.cp`
+  - `packages/camel-case/`（`camel-case@5.0.0`）+ `cap/test/testPkgCamelCase.cp`
+  - `packages/unique-string/`（`unique-string@3.0.0`）+ `cap/test/testPkgUniqueString.cp`
+  - `packages/d3-contour/`（`d3-contour@4.0.3`，289.8% LOC / 1,197 LOC，Marching Squares 等值线与核密度估计）+ `cap/test/testPkgD3Contour.cp`
+  - `packages/object-is/`（`object-is@1.1.6`，298.4% LOC）+ `cap/test/testPkgObjectIs.cp`
+  - `packages/err-code/`（`err-code@3.0.1`，420.3% LOC）+ `cap/test/testPkgErrCode.cp`
+  - `packages/detect-node/`（`detect-node@2.1.0`）+ `cap/test/testPkgDetectNode.cp`
+  - `packages/simple-concat/`（`simple-concat@1.0.1`）+ `cap/test/testPkgSimpleConcat.cp`
+- **文档与注册**：运行 `python3 scripts/gen_pkg_docs.py --apply` 自动生成全部 16 套英文 `README.md`、中文 `README.zh-CN.md`、`README_AGENT.md` 与 `src/index.d.cp`，并更新 `packages/registry.json`（全库总数达 **1,034**）。

@@ -1,0 +1,8 @@
+{
+  "name": "parity-scale-codec",
+  "version": "3.7.5",
+  "description": "SCALE - Simple Concatenating Aggregated Little Endians — 1:1 port of crates.io/parity-scale-codec",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "Apache-2.0"
+}

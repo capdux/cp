@@ -1,0 +1,7 @@
+{
+  "name": "unique-string",
+  "version": "3.0.0",
+  "description": "Generate a unique random string (npm unique-string 1:1 port in pure CP)",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}
