@@ -1,0 +1,14 @@
+{
+  "name": "utf8-width",
+  "ver": "0.1.9",
+  "description": "Determine the width of a UTF-8 character by providing its first byte (RFC 3629) — 1:1 port of crates.io/utf8-width",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "crates.io",
+    "name": "utf8-width",
+    "ver": "0.1.9",
+    "repo": "https://github.com/magiclen/utf8-width",
+    "license": "MIT"
+  }
+}

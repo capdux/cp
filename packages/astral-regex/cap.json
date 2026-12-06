@@ -1,0 +1,14 @@
+{
+  "name": "astral-regex",
+  "ver": "2.0.0",
+  "description": "Unicode astral plane (U+10000..U+10FFFF) and UTF-16 surrogate pair detector/extractor — 1:1 port of npm/astral-regex",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "npm",
+    "name": "astral-regex",
+    "ver": "2.0.0",
+    "repo": "https://github.com/kevva/astral-regex",
+    "license": "MIT"
+  }
+}

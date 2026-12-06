@@ -1,0 +1,27 @@
+{
+  "name": "delaunator",
+  "ver": "5.1.0",
+  "license": "ISC",
+  "description": "An incredibly fast and robust library for Delaunay triangulation of 2D points (Mapbox delaunator 1:1 port in pure CP)",
+  "main": "src/index.cp",
+  "keywords": [
+    "delaunay",
+    "triangulation",
+    "computational-geometry",
+    "geometry",
+    "mesh",
+    "convex-hull",
+    "voronoi",
+    "2d"
+  ],
+  "dep": {
+    "robust-predicates": "3.0.3"
+  },
+  "source": {
+    "registry": "npm",
+    "name": "delaunator",
+    "version": "5.1.0",
+    "repo": "https://github.com/mapbox/delaunator",
+    "license": "ISC"
+  }
+}

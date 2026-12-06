@@ -1,0 +1,23 @@
+{
+  "name": "futf",
+  "version": "0.1.5",
+  "description": "Handling fragments of UTF-8: classify and decode complete, surrogate, prefix, and suffix UTF-8 codepoints at arbitrary byte offsets in pure CP (ported 1:1 from Rust futf 0.1.5)",
+  "license": "MIT OR Apache-2.0",
+  "main": "src/index.cp",
+  "keywords": [
+    "utf8",
+    "unicode",
+    "futf",
+    "surrogate",
+    "cesu8",
+    "wtf8",
+    "encoding"
+  ],
+  "source": {
+    "registry": "crates.io",
+    "name": "futf",
+    "version": "0.1.5",
+    "repo": "https://github.com/servo/futf",
+    "license": "MIT OR Apache-2.0"
+  }
+}

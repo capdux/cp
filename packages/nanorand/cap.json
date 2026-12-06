@@ -1,0 +1,14 @@
+{
+  "name": "nanorand",
+  "ver": "0.8.0",
+  "description": "Fast, zero-dependency random number generation (WyRand, Pcg64, ChaCha8/12/20, BufferedRng, Rng trait, generateRange, shuffle, fillBytes) — 1:1 port of crates.io/nanorand",
+  "main": "src/index.cp",
+  "license": "Zlib",
+  "source": {
+    "registry": "crates.io",
+    "name": "nanorand",
+    "ver": "0.8.0",
+    "repo": "https://github.com/Absolucy/nanorand-rs",
+    "license": "Zlib"
+  }
+}

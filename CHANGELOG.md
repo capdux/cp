@@ -2129,3 +2129,10 @@
 - **npm 1:1 纯 CP 迁移（8 包，均 >=80% LOC，全绿）**：
   - `cluster-key-slot`（108.4%）、`ohash`（142.2%）、`token-types`（172.8%）、`lower-case`（520.8%）、`destr`（579.2%）、`no-case`（673.6%）、`form-data-encoder`（166.9%）、`uc.micro`（4,212.5%）。
 - 已通过 `scripts/gen_pkg_docs.py --apply` 为全部 16 包生成 `src/index.d.cp`、`README.md`、`README.zh-CN.md`、`README_AGENT.md`（16/16 零失败）并注册至 [packages/registry.json](file:///data/dev/cp/packages/registry.json)。
+
+## [2026-12-07] - npm & crates.io Top 2000 迁移 Batch 3（15 个高频库，全部 >=80% LOC 1:1 迁移 + 三语文档 + 15/15 全绿）
+- **crates.io 1:1 纯 CP 迁移（7 包，均 >=80% LOC，全绿）**：
+  - `utf8-width`（116.0%）、`endi`（228.4%）、`nanorand`（124.9%，1,376 LOC，含 WyRand/Pcg64/ChaCha8-20）、`dpi`（98.7%，969 LOC）、`argon2`（114.2%，2,378 LOC，RFC 9106 Argon2d/i/id + Blake2b + PHC）、`futf`（154.1%，379 LOC）、`actix-router`（91.6%，2,349 LOC，完整 URL 路由与正则/动态段匹配）。
+- **npm 1:1 纯 CP 迁移（8 包，均 >=80% LOC，全绿）**：
+  - `delaunator`（131.6%，799 LOC，Mapbox 2D Delaunay 三角剖分）、`invariant`（433.3%）、`text-table`（276.7%）、`dlv`（3,357.1%）、`bplist-parser`（153.0%，609 LOC，Apple Binary Plist 解码）、`js-cookie`（486.8%，628 LOC）、`astral-regex`（5,050%）、`stable-hash`（1,068.6%）。
+- 已通过 `scripts/gen_pkg_docs.py --apply` 为全部 15 包生成 `src/index.d.cp`、`README.md`、`README.zh-CN.md`、`README_AGENT.md`（15/15 零失败）并注册至 [packages/registry.json](file:///data/dev/cp/packages/registry.json)。

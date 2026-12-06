@@ -1,0 +1,14 @@
+{
+  "name": "dpi",
+  "ver": "0.1.2",
+  "description": "Types for handling UI scaling and DPI (Pixel trait, LogicalPosition, PhysicalPosition, LogicalSize, PhysicalSize, Position, Size, LogicalUnit, PhysicalUnit, PixelUnit, LogicalInsets, PhysicalInsets, Insets) — 1:1 port of crates.io/dpi",
+  "main": "src/index.cp",
+  "license": "Apache-2.0 AND MIT",
+  "source": {
+    "registry": "crates.io",
+    "name": "dpi",
+    "ver": "0.1.2",
+    "repo": "https://github.com/rust-windowing/winit",
+    "license": "Apache-2.0 AND MIT"
+  }
+}

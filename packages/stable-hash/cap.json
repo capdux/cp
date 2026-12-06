@@ -1,0 +1,14 @@
+{
+  "name": "stable-hash",
+  "ver": "0.0.6",
+  "description": "Deterministic stable hash for arbitrary JS/JSON values (SWR/Vercel) — 1:1 port of npm/stable-hash",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "npm",
+    "name": "stable-hash",
+    "ver": "0.0.6",
+    "repo": "https://github.com/shuding/stable-hash",
+    "license": "MIT"
+  }
+}

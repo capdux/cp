@@ -1,0 +1,14 @@
+{
+  "name": "js-cookie",
+  "ver": "3.0.8",
+  "description": "RFC 6265 cookie parser, serializer, and jar with attributes & percent-encoding converter — 1:1 port of npm/js-cookie",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "npm",
+    "name": "js-cookie",
+    "ver": "3.0.8",
+    "repo": "https://github.com/js-cookie/js-cookie",
+    "license": "MIT"
+  }
+}

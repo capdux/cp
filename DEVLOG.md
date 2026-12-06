@@ -951,3 +951,6 @@
 
 ## 2026-12-07: Top 2000 生态迁移 Stage 1 / Batch 2（16 包全部 `cap test -m` 全绿 + 三语文档并推送）
 - 4 路并行完成 Batch 2 全部 16 个库（8 crates.io + 8 npm，总计 ~15,000+ 行高质量纯 CP 代码），全部 >=80% LOC 并 16/16 通过 `cap test -m`，完成 16 套中英文/AI 三语文档与 `.d.cp` 生成并推送 `origin/main`。
+
+## 2026-12-07: Top 2000 生态迁移 Stage 1 / Batch 3（15 包全部 `cap test -m` 全绿 + 三语文档并推送）
+- 4 路并行完成 Batch 3 全部 15 个库（7 crates.io + 8 npm，总计 ~11,500+ 行纯 CP 代码，含 RFC 9106 `argon2`、`actix-router`、`nanorand`、`delaunator`、`bplist-parser` 等），全部 >=80% LOC 并 15/15 通过 `cap test -m`，完成 15 套中英文/AI 三语文档与 `.d.cp` 生成并推送 `origin/main`（累计 45 包全部全绿）。

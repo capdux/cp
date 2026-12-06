@@ -1,0 +1,24 @@
+{
+  "name": "actix-router",
+  "version": "0.5.6",
+  "description": "Dynamic URL resource path matching and router with {param}, {param:regex}, {tail}* wildcard segments, prefix matching, Quoter percent-decoding, and PathDeserializer in pure CP (ported 1:1 from Rust actix-router 0.5.6)",
+  "license": "MIT OR Apache-2.0",
+  "main": "src/index.cp",
+  "keywords": [
+    "actix",
+    "actix-router",
+    "router",
+    "url",
+    "path",
+    "http",
+    "web",
+    "matching"
+  ],
+  "source": {
+    "registry": "crates.io",
+    "name": "actix-router",
+    "version": "0.5.6",
+    "repo": "https://github.com/actix/actix-web",
+    "license": "MIT OR Apache-2.0"
+  }
+}

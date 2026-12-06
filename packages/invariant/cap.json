@@ -1,0 +1,23 @@
+{
+  "name": "invariant",
+  "ver": "2.2.4",
+  "license": "MIT",
+  "description": "A way to provide descriptive errors in development but generic errors in production with sprintf-style %s formatting (npm invariant 1:1 port in pure CP)",
+  "main": "src/index.cp",
+  "keywords": [
+    "invariant",
+    "assert",
+    "assertion",
+    "error",
+    "format",
+    "dev",
+    "production"
+  ],
+  "source": {
+    "registry": "npm",
+    "name": "invariant",
+    "version": "2.2.4",
+    "repo": "https://github.com/zertosh/invariant",
+    "license": "MIT"
+  }
+}

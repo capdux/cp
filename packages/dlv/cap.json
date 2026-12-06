@@ -1,0 +1,25 @@
+{
+  "name": "dlv",
+  "ver": "1.1.3",
+  "license": "MIT",
+  "description": "Safely get a dot-notated path within a nested object, with ability to return a default if the full key path does not exist or the value is undefined (npm dlv 1:1 port in pure CP)",
+  "main": "src/index.cp",
+  "keywords": [
+    "dlv",
+    "delve",
+    "get",
+    "object",
+    "path",
+    "dot",
+    "nested",
+    "deep",
+    "safe"
+  ],
+  "source": {
+    "registry": "npm",
+    "name": "dlv",
+    "version": "1.1.3",
+    "repo": "https://github.com/developit/dlv",
+    "license": "MIT"
+  }
+}

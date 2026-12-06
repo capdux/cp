@@ -1,0 +1,25 @@
+{
+  "name": "argon2",
+  "version": "0.6.0",
+  "description": "Pure-CP RFC 9106 Argon2d, Argon2i, and Argon2id password hashing and key derivation with built-in RFC 7693 BLAKE2b and PHC string format (ported 1:1 from RustCrypto argon2 0.6.0)",
+  "license": "MIT OR Apache-2.0",
+  "main": "src/index.cp",
+  "keywords": [
+    "argon2",
+    "argon2id",
+    "argon2i",
+    "argon2d",
+    "password-hashing",
+    "kdf",
+    "phc",
+    "blake2b",
+    "crypto"
+  ],
+  "source": {
+    "registry": "crates.io",
+    "name": "argon2",
+    "version": "0.6.0",
+    "repo": "https://github.com/RustCrypto/password-hashes",
+    "license": "MIT OR Apache-2.0"
+  }
+}

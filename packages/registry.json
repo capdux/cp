@@ -19519,6 +19519,156 @@
       "kind": "package",
       "aliases": ["uc.micro"],
       "absorbed_at": "2026-12-07"
+    },
+    {
+      "source_registry": "crates.io",
+      "source_name": "utf8-width",
+      "source_repo": "https://github.com/magiclen/utf8-width",
+      "license": "MIT",
+      "cp_target": "utf8-width",
+      "kind": "package",
+      "aliases": ["utf8-width"],
+      "absorbed_at": "2026-12-07"
+    },
+    {
+      "source_registry": "crates.io",
+      "source_name": "endi",
+      "source_repo": "https://github.com/zeenix/endi",
+      "license": "MIT",
+      "cp_target": "endi",
+      "kind": "package",
+      "aliases": ["endi"],
+      "absorbed_at": "2026-12-07"
+    },
+    {
+      "source_registry": "crates.io",
+      "source_name": "nanorand",
+      "source_repo": "https://github.com/aspenluxxxy/nanorand-rs",
+      "license": "Zlib",
+      "cp_target": "nanorand",
+      "kind": "package",
+      "aliases": ["nanorand"],
+      "absorbed_at": "2026-12-07"
+    },
+    {
+      "source_registry": "crates.io",
+      "source_name": "dpi",
+      "source_repo": "https://github.com/rust-windowing/winit",
+      "license": "Apache-2.0",
+      "cp_target": "dpi",
+      "kind": "package",
+      "aliases": ["dpi"],
+      "absorbed_at": "2026-12-07"
+    },
+    {
+      "source_registry": "crates.io",
+      "source_name": "argon2",
+      "source_repo": "https://github.com/RustCrypto/password-hashes",
+      "license": "MIT",
+      "cp_target": "argon2",
+      "kind": "package",
+      "aliases": ["argon2"],
+      "absorbed_at": "2026-12-07"
+    },
+    {
+      "source_registry": "crates.io",
+      "source_name": "futf",
+      "source_repo": "https://github.com/servo/tendril",
+      "license": "MIT",
+      "cp_target": "futf",
+      "kind": "package",
+      "aliases": ["futf"],
+      "absorbed_at": "2026-12-07"
+    },
+    {
+      "source_registry": "crates.io",
+      "source_name": "actix-router",
+      "source_repo": "https://github.com/actix/actix-web",
+      "license": "MIT",
+      "cp_target": "actix-router",
+      "kind": "package",
+      "aliases": ["actix-router"],
+      "absorbed_at": "2026-12-07"
+    },
+    {
+      "source_registry": "npm",
+      "source_name": "delaunator",
+      "source_repo": "https://github.com/mapbox/delaunator",
+      "license": "ISC",
+      "cp_target": "delaunator",
+      "kind": "package",
+      "aliases": ["delaunator"],
+      "absorbed_at": "2026-12-07"
+    },
+    {
+      "source_registry": "npm",
+      "source_name": "invariant",
+      "source_repo": "https://github.com/zertosh/invariant",
+      "license": "MIT",
+      "cp_target": "invariant",
+      "kind": "package",
+      "aliases": ["invariant"],
+      "absorbed_at": "2026-12-07"
+    },
+    {
+      "source_registry": "npm",
+      "source_name": "text-table",
+      "source_repo": "https://github.com/substack/text-table",
+      "license": "MIT",
+      "cp_target": "text-table",
+      "kind": "package",
+      "aliases": ["text-table"],
+      "absorbed_at": "2026-12-07"
+    },
+    {
+      "source_registry": "npm",
+      "source_name": "dlv",
+      "source_repo": "https://github.com/developit/dlv",
+      "license": "MIT",
+      "cp_target": "dlv",
+      "kind": "package",
+      "aliases": ["dlv"],
+      "absorbed_at": "2026-12-07"
+    },
+    {
+      "source_registry": "npm",
+      "source_name": "bplist-parser",
+      "source_repo": "https://github.com/joeferner/node-bplist-parser",
+      "license": "MIT",
+      "cp_target": "bplist-parser",
+      "kind": "package",
+      "aliases": ["bplist-parser"],
+      "absorbed_at": "2026-12-07"
+    },
+    {
+      "source_registry": "npm",
+      "source_name": "js-cookie",
+      "source_repo": "https://github.com/js-cookie/js-cookie",
+      "license": "MIT",
+      "cp_target": "js-cookie",
+      "kind": "package",
+      "aliases": ["js-cookie"],
+      "absorbed_at": "2026-12-07"
+    },
+    {
+      "source_registry": "npm",
+      "source_name": "astral-regex",
+      "source_repo": "https://github.com/kevva/astral-regex",
+      "license": "MIT",
+      "cp_target": "astral-regex",
+      "kind": "package",
+      "aliases": ["astral-regex"],
+      "absorbed_at": "2026-12-07"
+    },
+    {
+      "source_registry": "npm",
+      "source_name": "stable-hash",
+      "source_repo": "https://github.com/shuding/stable-hash",
+      "license": "MIT",
+      "cp_target": "stable-hash",
+      "kind": "package",
+      "aliases": ["stable-hash"],
+      "absorbed_at": "2026-12-07"
     }
   ],
   "cap:task": {

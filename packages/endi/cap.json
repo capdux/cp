@@ -1,0 +1,14 @@
+{
+  "name": "endi",
+  "ver": "1.1.1",
+  "description": "A simple endian-handling library (Endian, LE, BE, NATIVE_ENDIAN, NETWORK_ENDIAN, ReadBytes, WriteBytes) — 1:1 port of crates.io/endi",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "crates.io",
+    "name": "endi",
+    "ver": "1.1.1",
+    "repo": "https://github.com/zeenix/endi",
+    "license": "MIT"
+  }
+}
