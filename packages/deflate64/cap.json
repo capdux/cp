@@ -1,0 +1,7 @@
+{
+  "name": "deflate64",
+  "version": "0.1.12",
+  "description": "Deflate64 implementation based on .NET's System.IO.Compression",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

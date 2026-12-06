@@ -972,3 +972,12 @@
   - `uuid-simd`：在 `spec.cp` 中将 `let out = a;` 替换为新构造 `V256.zero()` 拷贝，消除只读借用修改错误。
   - `yaml-rust2`：消除 `Scanner.rollIndent` 中 `mark` 参数遮蔽方法名 `mark()`，并在 `yaml.cp` 中以 `Event as YamlEvent` 导入避开内置 `Event` 标识符过滤。
 - **结果**：16/16 全部 `cap test -m` PASS，`gen_pkg_docs.py --apply` 16/16 零失败，`sync_session_audit.py --check` 零遗漏。累计 Top 2000 已完成 **77 个包（77/77 PASS）**，CP 包生态总数突破 **1,002 个**。
+
+## 2026-12-07 — Top 2000 真实下载榜生态迁移 Batch 6 执行记录
+- **批次规模**：4 路并行子智能体完成 16 个包（7 个 crates.io + 9 个 npm），其中 6C、6D、`gix-validate`、`imgref` 共 11 个包零修改一次性通过 `cap test -m`。
+- **验证与自愈修复**：
+  - `rapidhash` / `bitmaps` / `byte-slice-cast`：将 `import * as std from "zig:std";` 统一改为 `const std = @import("std");`，避免与 `cpc` 自动注入的 `const std` 重复声明。
+  - `byte-slice-cast`：将 14 组单态包装中的 `return toByteSlice(T, slice);` 改为 `return std.mem.sliceAsBytes(slice);`，避开借用检查器误将类型实参 `u8` 识别为局部变量引用。
+  - `deflate64`：`output_window.cp` 的 `copyTo` 改为偏移索引直接写入 `output[out_offset + j]`，消除 `let dest = out_slice;` 借用冲突。
+  - `faster-hex`：`format.cp` 中 `FormatOptions.align` 字段重命名为 `alignment`，避开 Zig 保留字 `align`。
+- **结果**：16/16 全部 `cap test -m` PASS，`gen_pkg_docs.py --apply` 16/16 零失败，`sync_session_audit.py --check` 零遗漏。累计 Top 2000 已完成 **93 个包（93/93 PASS）**，CP 包生态总数达 **1,018 个**。

@@ -1,0 +1,7 @@
+{
+  "name": "file-uri-to-path",
+  "version": "2.0.0",
+  "description": "Convert a file: URI to a file path (npm file-uri-to-path 1:1 port in pure CP)",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

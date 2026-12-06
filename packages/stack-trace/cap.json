@@ -1,0 +1,7 @@
+{
+  "name": "stack-trace",
+  "version": "1.0.0",
+  "description": "Get v8 stack traces as an array of CallSite objects (npm stack-trace 1:1 port in pure CP)",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

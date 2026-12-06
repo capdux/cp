@@ -1,0 +1,7 @@
+{
+  "name": "outvariant",
+  "version": "1.4.3",
+  "description": "Type-safe implementation of invariant with positionals (npm outvariant 1:1 port in pure CP)",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

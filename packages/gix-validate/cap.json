@@ -1,0 +1,8 @@
+{
+  "name": "gix-validate",
+  "version": "0.13.2",
+  "description": "Validation for various kinds of git related items (reference names, tag names, submodule names, and path components) — 1:1 port of crates.io/gix-validate",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0"
+}

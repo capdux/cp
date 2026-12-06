@@ -1,0 +1,7 @@
+{
+  "name": "imgref",
+  "version": "1.12.3",
+  "description": "A basic 2-dimensional slice for safe and convenient handling of pixel buffers with width, height & stride",
+  "entry": "src/index.cp",
+  "license": "CC0-1.0 OR Apache-2.0"
+}

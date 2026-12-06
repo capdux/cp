@@ -1,0 +1,8 @@
+{
+  "name": "rapidhash",
+  "version": "4.5.1",
+  "description": "Fast, high-quality non-cryptographic hash function (V1, V2, V3, Micro, Nano, RapidStreamHasherV3, RapidHasher fast/quality, RandomState/SeedableState/GlobalState, RapidRng) — 1:1 port of crates.io/rapidhash",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0"
+}

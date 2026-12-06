@@ -1,0 +1,8 @@
+{
+  "name": "bitmaps",
+  "version": "3.2.1",
+  "description": "Fixed-size compact bitmaps (1 to 1024 bits) with BitOps, BitsImpl metadata, double-ended Iter, and SIMD load helpers — 1:1 port of crates.io/bitmaps",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MPL-2.0+"
+}

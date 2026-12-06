@@ -1,0 +1,7 @@
+{
+  "name": "simple-swizzle",
+  "version": "0.2.4",
+  "description": "Simply swizzle your arguments (npm simple-swizzle 1:1 port in pure CP)",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

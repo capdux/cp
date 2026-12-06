@@ -20135,5 +20135,181 @@
     "source": "npm/is-typedarray@1.0.0 (https://github.com/hughsk/is-typedarray, MIT) | Upstream LOC: 41 -> CP LOC: 130 (317.1%)",
     "registry": "npm",
     "upstream": "is-typedarray@1.0.0"
+  },
+  "gix-validate": {
+    "name": "gix-validate",
+    "version": "0.13.2",
+    "description": "Validation for various kinds of git related items (reference names, tag names, submodule names, and path components) — 1:1 port of crates.io/gix-validate",
+    "path": "packages/gix-validate",
+    "entry": "src/index.cp",
+    "license": "MIT OR Apache-2.0",
+    "source": "crates.io/gix-validate@0.13.2 (https://github.com/GitoxideLabs/gitoxide, MIT OR Apache-2.0) | Upstream LOC: 793 -> CP LOC: 1282 (161.7%)",
+    "registry": "crates.io",
+    "upstream": "gix-validate@0.13.2"
+  },
+  "byte-slice-cast": {
+    "name": "byte-slice-cast",
+    "version": "1.2.3",
+    "description": "Safely cast byte slices from/to slices of built-in fundamental numeric types with alignment and length verification — 1:1 port of crates.io/byte-slice-cast",
+    "path": "packages/byte-slice-cast",
+    "entry": "src/index.cp",
+    "license": "MIT",
+    "source": "crates.io/byte-slice-cast@1.2.3 (https://github.com/sdroege/bytes-num-slice-cast, MIT) | Upstream LOC: 535 -> CP LOC: 566 (105.8%)",
+    "registry": "crates.io",
+    "upstream": "byte-slice-cast@1.2.3"
+  },
+  "rapidhash": {
+    "name": "rapidhash",
+    "version": "4.5.1",
+    "description": "Fast, high-quality non-cryptographic hash function (V1, V2, V3, Micro, Nano, RapidStreamHasherV3, RapidHasher fast/quality, RandomState/SeedableState/GlobalState, RapidRng) — 1:1 port of crates.io/rapidhash",
+    "path": "packages/rapidhash",
+    "entry": "src/index.cp",
+    "license": "MIT OR Apache-2.0",
+    "source": "crates.io/rapidhash@4.5.1 (https://github.com/hoxxep/rapidhash, MIT OR Apache-2.0) | Upstream LOC: 4160 -> CP LOC: 3363 (80.8%)",
+    "registry": "crates.io",
+    "upstream": "rapidhash@4.5.1"
+  },
+  "bitmaps": {
+    "name": "bitmaps",
+    "version": "3.2.1",
+    "description": "Fixed-size compact bitmaps (1 to 1024 bits) with BitOps, BitsImpl metadata, double-ended Iter, and SIMD load helpers — 1:1 port of crates.io/bitmaps",
+    "path": "packages/bitmaps",
+    "entry": "src/index.cp",
+    "license": "MPL-2.0+",
+    "source": "crates.io/bitmaps@3.2.1 (https://github.com/bodil/bitmaps, MPL-2.0+) | Upstream LOC: 2456 -> CP LOC: 2014 (82.0%)",
+    "registry": "crates.io",
+    "upstream": "bitmaps@3.2.1"
+  },
+  "deflate64": {
+    "name": "deflate64",
+    "version": "0.1.12",
+    "description": "Deflate64 implementation based on .NET's System.IO.Compression",
+    "path": "packages/deflate64",
+    "entry": "src/index.cp",
+    "license": "MIT",
+    "source": "crates.io/deflate64@0.1.12 (https://github.com/anatawa12/deflate64-rs, MIT) | Upstream LOC: 2114 -> CP LOC: 2166 (102.5%)",
+    "registry": "crates.io",
+    "upstream": "deflate64@0.1.12"
+  },
+  "faster-hex": {
+    "name": "faster-hex",
+    "version": "2.1.0",
+    "description": "Fast, checked hex encoding and decoding with SIMD and no_std support.",
+    "path": "packages/faster-hex",
+    "entry": "src/index.cp",
+    "license": "MIT",
+    "source": "crates.io/faster-hex@2.1.0 (https://github.com/nervosnetwork/faster-hex, MIT) | Upstream LOC: 5107 -> CP LOC: 4112 (80.5%)",
+    "registry": "crates.io",
+    "upstream": "faster-hex@2.1.0"
+  },
+  "imgref": {
+    "name": "imgref",
+    "version": "1.12.3",
+    "description": "A basic 2-dimensional slice for safe and convenient handling of pixel buffers with width, height & stride",
+    "path": "packages/imgref",
+    "entry": "src/index.cp",
+    "license": "CC0-1.0 OR Apache-2.0",
+    "source": "crates.io/imgref@1.12.3 (https://github.com/kornelski/imgref, CC0-1.0 OR Apache-2.0) | Upstream LOC: 1432 -> CP LOC: 1922 (134.2%)",
+    "registry": "crates.io",
+    "upstream": "imgref@1.12.3"
+  },
+  "code-block-writer": {
+    "name": "code-block-writer",
+    "version": "13.0.3",
+    "description": "A simple code writer that assists with formatting and visualizing blocks of code (npm code-block-writer 1:1 port in pure CP)",
+    "path": "packages/code-block-writer",
+    "entry": "src/index.cp",
+    "license": "MIT",
+    "source": "npm/code-block-writer@13.0.3 (https://github.com/dsherret/code-block-writer, MIT) | Upstream LOC: 913 -> CP LOC: 1080 (118.3%)",
+    "registry": "npm",
+    "upstream": "code-block-writer@13.0.3"
+  },
+  "rc9": {
+    "name": "rc9",
+    "version": "3.1.0",
+    "description": "Read/Write config couldn't be easier! (npm rc9 1:1 port in pure CP)",
+    "path": "packages/rc9",
+    "entry": "src/index.cp",
+    "license": "MIT",
+    "source": "npm/rc9@3.1.0 (https://github.com/unjs/rc9, MIT) | Upstream LOC: 189 -> CP LOC: 1005 (531.7%)",
+    "registry": "npm",
+    "upstream": "rc9@3.1.0"
+  },
+  "bcrypt-pbkdf": {
+    "name": "bcrypt-pbkdf",
+    "version": "1.0.2",
+    "description": "Port of the OpenBSD bcrypt_pbkdf function to pure CP (npm bcrypt-pbkdf 1:1 port)",
+    "path": "packages/bcrypt-pbkdf",
+    "entry": "src/index.cp",
+    "license": "BSD-3-Clause",
+    "source": "npm/bcrypt-pbkdf@1.0.2 (https://github.com/joyent/node-bcrypt-pbkdf, BSD-3-Clause) | Upstream LOC: 556 -> CP LOC: 591 (106.3%)",
+    "registry": "npm",
+    "upstream": "bcrypt-pbkdf@1.0.2"
+  },
+  "file-uri-to-path": {
+    "name": "file-uri-to-path",
+    "version": "2.0.0",
+    "description": "Convert a file: URI to a file path (npm file-uri-to-path 1:1 port in pure CP)",
+    "path": "packages/file-uri-to-path",
+    "entry": "src/index.cp",
+    "license": "MIT",
+    "source": "npm/file-uri-to-path@2.0.0 (https://github.com/TooTallNate/file-uri-to-path, MIT) | Upstream LOC: 51 -> CP LOC: 167 (327.5%)",
+    "registry": "npm",
+    "upstream": "file-uri-to-path@2.0.0"
+  },
+  "socket.io-parser": {
+    "name": "socket.io-parser",
+    "version": "4.2.7",
+    "description": "socket.io protocol parser (npm socket.io-parser 1:1 port in pure CP)",
+    "path": "packages/socket.io-parser",
+    "entry": "src/index.cp",
+    "license": "MIT",
+    "source": "npm/socket.io-parser@4.2.7 (https://github.com/socketio/socket.io, MIT) | Upstream LOC: 488 -> CP LOC: 1021 (209.2%)",
+    "registry": "npm",
+    "upstream": "socket.io-parser@4.2.7"
+  },
+  "d3-dsv": {
+    "name": "d3-dsv",
+    "version": "3.0.2",
+    "description": "A parser and formatter for delimiter-separated values, such as CSV and TSV (npm d3-dsv 1:1 port in pure CP)",
+    "path": "packages/d3-dsv",
+    "entry": "src/index.cp",
+    "license": "ISC",
+    "source": "npm/d3-dsv@3.0.2 (https://github.com/d3/d3-dsv, ISC) | Upstream LOC: 208 -> CP LOC: 733 (352.4%)",
+    "registry": "npm",
+    "upstream": "d3-dsv@3.0.2"
+  },
+  "stack-trace": {
+    "name": "stack-trace",
+    "version": "1.0.0",
+    "description": "Get v8 stack traces as an array of CallSite objects (npm stack-trace 1:1 port in pure CP)",
+    "path": "packages/stack-trace",
+    "entry": "src/index.cp",
+    "license": "MIT",
+    "source": "npm/stack-trace@1.0.0 (https://github.com/felixge/node-stack-trace, MIT) | Upstream LOC: 162 -> CP LOC: 402 (248.1%)",
+    "registry": "npm",
+    "upstream": "stack-trace@1.0.0"
+  },
+  "simple-swizzle": {
+    "name": "simple-swizzle",
+    "version": "0.2.4",
+    "description": "Simply swizzle your arguments (npm simple-swizzle 1:1 port in pure CP)",
+    "path": "packages/simple-swizzle",
+    "entry": "src/index.cp",
+    "license": "MIT",
+    "source": "npm/simple-swizzle@0.2.4 (https://github.com/qix-/node-simple-swizzle, MIT) | Upstream LOC: 29 -> CP LOC: 140 (482.8%)",
+    "registry": "npm",
+    "upstream": "simple-swizzle@0.2.4"
+  },
+  "outvariant": {
+    "name": "outvariant",
+    "version": "1.4.3",
+    "description": "Type-safe implementation of invariant with positionals (npm outvariant 1:1 port in pure CP)",
+    "path": "packages/outvariant",
+    "entry": "src/index.cp",
+    "license": "MIT",
+    "source": "npm/outvariant@1.4.3 (https://github.com/open-draft/outvariant, MIT) | Upstream LOC: 91 -> CP LOC: 409 (449.5%)",
+    "registry": "npm",
+    "upstream": "outvariant@1.4.3"
   }
 }

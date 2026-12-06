@@ -2178,3 +2178,24 @@
   - `packages/is-windows/`（`is-windows@1.0.2`）+ `cap/test/testPkgIsWindows.cp`
   - `packages/is-typedarray/`（`is-typedarray@1.0.0`）+ `cap/test/testPkgIsTypedarray.cp`
 - **文档与注册**：运行 `python3 scripts/gen_pkg_docs.py --apply` 自动生成全部 16 套英文 `README.md`、中文 `README.zh-CN.md`、`README_AGENT.md` 与 `src/index.d.cp`，并更新 `packages/registry.json`（全库总数达到 **1,002**）。
+
+## 2026-12-07 — Top 2000 真实下载榜生态迁移 Batch 6（16 个裸库，16/16 `cap test -m` PASS；生态总计 1,018 包）
+- **新增 crates.io 纯 CP 裸库（7 个）**：
+  - `packages/gix-validate/`（`gix-validate@0.13.2`，161.7% LOC / 1,282 LOC）+ `cap/test/testPkgGixValidate.cp`
+  - `packages/byte-slice-cast/`（`byte-slice-cast@1.2.3`，105.8% LOC）+ `cap/test/testPkgByteSliceCast.cp`
+  - `packages/rapidhash/`（`rapidhash@4.5.1`，80.8% LOC / 3,363 LOC，全套 V1/V2/V3/Micro/Nano/Stream/Rng/Collections）+ `cap/test/testPkgRapidhash.cp`
+  - `packages/bitmaps/`（`bitmaps@3.2.1`，82.0% LOC / 2,014 LOC，Bitmap1..Bitmap1024）+ `cap/test/testPkgBitmaps.cp`
+  - `packages/deflate64/`（`deflate64@0.1.12`，102.5% LOC / 2,166 LOC，完整 128KiB 滑窗 Deflate64 解压引擎）+ `cap/test/testPkgDeflate64.cp`
+  - `packages/faster-hex/`（`faster-hex@2.1.0`，80.5% LOC / 4,112 LOC，SIMD 查表与全套 Serde 编解码策略）+ `cap/test/testPkgFasterHex.cp`
+  - `packages/imgref/`（`imgref@1.12.3`，134.2% LOC / 1,922 LOC，2D 跨步像素缓冲切片）+ `cap/test/testPkgImgref.cp`
+- **新增 npm 纯 CP 裸库（9 个）**：
+  - `packages/code-block-writer/`（`code-block-writer@13.0.3`，118.3% LOC / 1,080 LOC）+ `cap/test/testPkgCodeBlockWriter.cp`
+  - `packages/rc9/`（`rc9@3.1.0`，531.7% LOC / 1,005 LOC）+ `cap/test/testPkgRc9.cp`
+  - `packages/bcrypt-pbkdf/`（`bcrypt-pbkdf@1.0.2`，106.3% LOC，Blowfish + SHA-512）+ `cap/test/testPkgBcryptPbkdf.cp`
+  - `packages/file-uri-to-path/`（`file-uri-to-path@2.0.0`，327.5% LOC）+ `cap/test/testPkgFileUriToPath.cp`
+  - `packages/socket.io-parser/`（`socket.io-parser@4.2.7`，209.2% LOC / 1,021 LOC）+ `cap/test/testPkgSocketIoParser.cp`
+  - `packages/d3-dsv/`（`d3-dsv@3.0.2`，352.4% LOC / 733 LOC，RFC 4180 CSV/TSV/DSV 解析与格式化）+ `cap/test/testPkgD3Dsv.cp`
+  - `packages/stack-trace/`（`stack-trace@1.0.0`，248.1% LOC）+ `cap/test/testPkgStackTrace.cp`
+  - `packages/simple-swizzle/`（`simple-swizzle@0.2.4`，482.8% LOC）+ `cap/test/testPkgSimpleSwizzle.cp`
+  - `packages/outvariant/`（`outvariant@1.4.3`，449.5% LOC）+ `cap/test/testPkgOutvariant.cp`
+- **文档与注册**：运行 `python3 scripts/gen_pkg_docs.py --apply` 自动生成全部 16 套英文 `README.md`、中文 `README.zh-CN.md`、`README_AGENT.md` 与 `src/index.d.cp`，并更新 `packages/registry.json`（全库总数达 **1,018**）。

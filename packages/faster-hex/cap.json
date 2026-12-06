@@ -1,0 +1,7 @@
+{
+  "name": "faster-hex",
+  "version": "2.1.0",
+  "description": "Fast, checked hex encoding and decoding with SIMD and no_std support.",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

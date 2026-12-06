@@ -1,0 +1,7 @@
+{
+  "name": "socket.io-parser",
+  "version": "4.2.7",
+  "description": "socket.io protocol parser (npm socket.io-parser 1:1 port in pure CP)",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}
