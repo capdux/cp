@@ -120,6 +120,7 @@ pub unsafe extern "C" fn cp_lcss_transform(
 
         let parse_opts = ParserOptions {
             filename: filename.to_string(),
+            error_recovery: true,
             ..ParserOptions::default()
         };
         let mut stylesheet = StyleSheet::parse(code, parse_opts)

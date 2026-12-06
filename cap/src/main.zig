@@ -365,7 +365,18 @@ pub fn main(init: std.process.Init) !void {
         if (std.mem.endsWith(u8, cmd, ".cap")) {
             try @import("capdux_proxy.zig").proxy(allocator, "run", args[1..]);
         } else if (std.mem.endsWith(u8, cmd, ".cp")) {
-            try runFile(allocator, cmd);
+            const base_name = std.Io.Dir.path.basename(cmd);
+            if (std.mem.eql(u8, base_name, "task.cp") or std.mem.eql(u8, base_name, "capfile.cp")) {
+                var task_args: std.ArrayList([]const u8) = .empty;
+                defer task_args.deinit(allocator);
+                const file_flag = try std.fmt.allocPrint(allocator, "--file={s}", .{cmd});
+                defer allocator.free(file_flag);
+                try task_args.append(allocator, file_flag);
+                for (args[2..]) |a| try task_args.append(allocator, a);
+                try @import("task.zig").handleTask(allocator, task_args.items);
+            } else {
+                try runFile(allocator, cmd);
+            }
         } else {
             const stat = fs_shim.cwd().statFile(cmd) catch null;
             if (stat != null and stat.?.kind == .directory) {

@@ -28,8 +28,8 @@ pub struct LessOutput {
     }
 }
 
-pub const DEFAULT_LESS_OPTS: []const u8 = "{\"source_map\":false}";
-pub const DEFAULT_LESS_SOURCEMAP_OPTS: []const u8 = "{\"source_map\":true}";
+pub const DEFAULT_LESS_OPTS: []const u8 = "{\"source_map\":false,\"paths\":[\"cap_modules\",\"node_modules\"]}";
+pub const DEFAULT_LESS_SOURCEMAP_OPTS: []const u8 = "{\"source_map\":true,\"paths\":[\"cap_modules\",\"node_modules\"]}";
 
 pub fn version(): []const u8 {
     let ptr: ([*]const u8)? = null;
@@ -83,7 +83,7 @@ pub fn compile(
 
     if (rc != 0) {
         if (ep := out_err_ptr) {
-            std.debug.print("[less compile error] {s}\n", .{ep[0..out_err_len]});
+            std.debug.print("[less compile error] {s}: {s}\n", .{ filename, ep[0..out_err_len] });
         }
         return LessError.CompileFailed;
     }

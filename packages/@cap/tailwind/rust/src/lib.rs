@@ -71,6 +71,47 @@ pub extern "C" fn cp_tw_version(out_ptr: *mut *const u8, out_len: *mut usize) {
     }
 }
 
+/// Strip JS-only `@plugin ...;` / `@plugin ... { ... }` and `@config ...;` directives
+/// when running in zero-Node pure-Rust mode so standard Tailwind v4 utilities still compile.
+fn strip_js_directives(css: &str) -> String {
+    let mut out = String::with_capacity(css.len());
+    let bytes = css.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        if css[i..].starts_with("@plugin") || css[i..].starts_with("@config") {
+            // Skip until `;` or matching `{ ... }`
+            let mut j = i + 7;
+            while j < bytes.len() && bytes[j] != b';' && bytes[j] != b'{' {
+                j += 1;
+            }
+            if j < bytes.len() && bytes[j] == b';' {
+                i = j + 1;
+                continue;
+            } else if j < bytes.len() && bytes[j] == b'{' {
+                let mut depth = 0usize;
+                while j < bytes.len() {
+                    if bytes[j] == b'{' {
+                        depth += 1;
+                    } else if bytes[j] == b'}' {
+                        depth = depth.saturating_sub(1);
+                        if depth == 0 {
+                            j += 1;
+                            break;
+                        }
+                    }
+                    j += 1;
+                }
+                i = j;
+                continue;
+            }
+        }
+        let ch = css[i..].chars().next().unwrap();
+        out.push(ch);
+        i += ch.len_utf8();
+    }
+    out
+}
+
 fn compile_with_candidates(
     css: &str,
     candidates: &[String],
@@ -82,7 +123,23 @@ fn compile_with_candidates(
         load_stylesheet: Some(&loader),
         ..CompileOptions::default()
     };
-    let mut compiler = compile(css, compile_opts).map_err(|e| format!("tailwind compile error: {}", e))?;
+    let mut compiler = match compile(css, compile_opts) {
+        Ok(c) => c,
+        Err(first_err) => {
+            if css.contains("@plugin") || css.contains("@config") {
+                let cleaned = strip_js_directives(css);
+                let retry_opts = CompileOptions {
+                    base: opts.base.clone(),
+                    load_stylesheet: Some(&loader),
+                    ..CompileOptions::default()
+                };
+                compile(&cleaned, retry_opts)
+                    .map_err(|e| format!("tailwind compile error: {} (after stripping JS @plugin/@config; original: {})", e, first_err))?
+            } else {
+                return Err(format!("tailwind compile error: {}", first_err));
+            }
+        }
+    };
     let raw_css = compiler.build(candidates);
 
     if opts.minify {

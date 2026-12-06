@@ -262,8 +262,9 @@ struct TransformSliceCtx {
 }
 
 fn transformSliceWorker(ctx: *TransformSliceCtx) {
-    for (*f of ctx.files) {
-        ctx.transform_fn(ctx.alloc, f) catch {
+    let i: usize = 0;
+    while (i < ctx.files.len) : (i += 1) {
+        ctx.transform_fn(ctx.alloc, &ctx.files[i]) catch {
             ctx.failed.store(true, .release);
             return;
         };
@@ -342,10 +343,16 @@ pub struct VinylPipeline {
         return pipeline;
     }
 
+    /// Number of buffered Vinyl files currently in the pipeline.
+    pub fn len(): usize {
+        return _.files.items.len;
+    }
+
     /// Transform every file sequentially in memory.
     pub fn pipe(*_, transform_fn: TransformFn): (*VinylPipeline)! {
-        for (*f of _.files.items) {
-            transform_fn(_.alloc, f)?;
+        let i: usize = 0;
+        while (i < _.files.items.len) : (i += 1) {
+            transform_fn(_.alloc, &_.files.items[i])?;
         }
         return _;
     }

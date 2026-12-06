@@ -119,7 +119,7 @@ pub fn buildStaticHttpResponse(
 /// Serves `opts.root` on `opts.host:opts.port` with SPA fallback, CORS, and no-cache headers.
 pub fn serveStatic(alloc: std.mem.Allocator, opts: ServeOptions): void! {
     const io = std.Io.Threaded.global_single_threaded.io();
-    const addr = try std.Io.Net.IpAddress.parse(opts.host, opts.port);
+    const addr = try std.Io.net.IpAddress.parse(opts.host, opts.port);
     let server = try addr.listen(io, .{ .reuse_address = true });
     defer server.deinit(io);
 

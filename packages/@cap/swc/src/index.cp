@@ -53,9 +53,9 @@ pub const DEFAULT_TS_OPTS: []const u8 =
 pub const DEFAULT_JS_OPTS: []const u8 =
     "{\"jsc\":{\"parser\":{\"syntax\":\"ecmascript\",\"jsx\":true},\"target\":\"es2022\"},\"sourceMaps\":true}";
 
-/// Default SWC minify options JSON (compress + mangle).
+/// Default SWC minify options JSON (compress + mangle + ES module support).
 pub const DEFAULT_MINIFY_OPTS: []const u8 =
-    "{\"compress\":true,\"mangle\":true,\"sourceMap\":false}";
+    "{\"compress\":true,\"mangle\":true,\"module\":true,\"sourceMap\":false}";
 
 /// Transform JS/TS/JSX/TSX source code using native Rust SWC.
 /// Thread-safe: safe to invoke concurrently from multiple OS threads (e.g. `cap:task` `pipeParallel`).

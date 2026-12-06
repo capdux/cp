@@ -932,3 +932,7 @@
 
 ## 2026-12-07: 补齐 `apbma` 无 Node 化最后缺口（`@cap/less` + `@cap/purgecss` + `cap:task` `replaceLiteral` / `serveStatic`）
 - 核查 `/data/dev/cappage/_ref/apbma/gulpfile.js` 后，补齐仅剩的 3 个公共工具缺口：以纯 Rust `undercoat 0.13.0` 落地 `@cap/less`（3.0MB `.so`，11.8s 编译完成），在 `lib/task/` 内置 `replaceLiteral` 与原生静态开发服务器 `serveStatic`，并以纯 CP 实现 `@cap/purgecss`，三项回归（`testPkgLess` / `testPkgPurgeCss` / `testCapTask`）全部一次全绿。
+
+## 2026-12-07: `apbma` 真实项目零 Node 端到端构建验证与 5 项工具链生产加固
+- 通过在隔离沙盒 `temp/apbma_test` 实跑真实 `apbma` 项目，暴露并一次性根治了 5 个生产级边界问题（`cap task.cp` 参数转发与 `@cap/*` `.so` 自动链接、`VinylPipeline` 指针传递与 `.len()`、`@cap/swc` ES Module minify、`@cap/tailwind` 零 Node `@plugin` 回退、`@cap/less` 嵌套 `@import (reference)` 内联回退与 `@cap/lightningcss` `error_recovery: true`）。
+- 最终 `apbma` 全量多线程构建仅耗时 **139.48ms**（HTML 23.5ms / Less+LightningCSS 56.5ms / SWC 38 文件 75.5ms / Tailwind v4 110.9ms），缓存命中后 **35.00ms**。

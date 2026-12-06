@@ -47,6 +47,57 @@ unsafe fn read_utf8<'a>(ptr: *const u8, len: usize) -> Result<&'a str, String> {
     std::str::from_utf8(bytes).map_err(|e| format!("invalid utf-8: {}", e))
 }
 
+fn resolve_less_import(from_file: &Path, href: &str, paths: &[PathBuf]) -> Option<PathBuf> {
+    let with_ext = if href.ends_with(".less") || href.ends_with(".css") {
+        href.to_string()
+    } else {
+        format!("{}.less", href)
+    };
+    if let Some(parent) = from_file.parent() {
+        let cand = parent.join(&with_ext);
+        if cand.is_file() {
+            return Some(cand);
+        }
+    }
+    for root in paths {
+        let cand = root.join(&with_ext);
+        if cand.is_file() {
+            return Some(cand);
+        }
+    }
+    None
+}
+
+fn inline_all_less_imports(from_file: &Path, src: &str, paths: &[PathBuf], depth: usize) -> String {
+    if depth > 10 {
+        return src.to_string();
+    }
+    let mut out = String::with_capacity(src.len() + 256);
+    for line in src.lines() {
+        let trimmed = line.trim();
+        if trimmed.starts_with("@import ") {
+            if let Some(q1) = trimmed.find(|c| c == '\'' || c == '"') {
+                let quote = trimmed.as_bytes()[q1] as char;
+                if let Some(q2_rel) = trimmed[q1 + 1..].find(quote) {
+                    let href = &trimmed[q1 + 1..q1 + 1 + q2_rel];
+                    if !href.starts_with("http://") && !href.starts_with("https://") {
+                        if let Some(resolved) = resolve_less_import(from_file, href, paths) {
+                            if let Ok(inner) = std::fs::read_to_string(&resolved) {
+                                out.push_str(&inline_all_less_imports(&resolved, &inner, paths, depth + 1));
+                                out.push('\n');
+                                continue;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        out.push_str(line);
+        out.push('\n');
+    }
+    out
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn cp_less_free(ptr: *mut u8, len: usize) {
     if ptr.is_null() || len == 0 {
@@ -122,8 +173,22 @@ pub unsafe extern "C" fn cp_less_compile(
             "input.less"
         };
 
-        let out = compile_file(Path::new(effective_name), code, &opts)
-            .map_err(|e| format!("less compile error: {}", e))?;
+        let out = match compile_file(Path::new(effective_name), code, &opts) {
+            Ok(o) => o,
+            Err(first_err) => {
+                let err_msg = format!("{}", first_err);
+                if err_msg.contains("is undefined") {
+                    // Workaround for undercoat 0.13.0: parametric mixins inside `@import (reference)`
+                    // are not hoisted to the outer mixin scope. Pre-inline referenced mixin files
+                    // with `(reference)` stripped (parametric mixins + vars emit 0 CSS).
+                    let expanded = inline_all_less_imports(Path::new(effective_name), code, &opts.paths, 0);
+                    compile_file(Path::new(effective_name), &expanded, &opts)
+                        .map_err(|e| format!("less compile error: {}", e))?
+                } else {
+                    return Err(format!("less compile error: {}", err_msg));
+                }
+            }
+        };
         Ok((out.css, out.map))
     });
 

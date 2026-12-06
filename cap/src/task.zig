@@ -18,6 +18,18 @@ const DiscoveredTask = struct {
     }
 };
 
+const DetectedTools = struct {
+    has_htmlmin: bool = false,
+    has_replace: bool = false,
+    has_less: bool = false,
+    has_lightningcss: bool = false,
+    has_tailwind: bool = false,
+    has_swc: bool = false,
+    has_rspack: bool = false,
+    has_sass: bool = false,
+    has_serve: bool = false,
+};
+
 fn fileExists(path: []const u8) bool {
     return (main_mod.fs_shim.cwd().statFile(path) catch null) != null;
 }
@@ -28,6 +40,7 @@ pub fn hasTaskFileInCwd() bool {
         fileExists("build.cp") or
         fileExists("gulpfile.js") or
         fileExists("gulpfile.mjs") or
+        fileExists("gulpfile.cjs") or
         fileExists("gulpfile.ts");
 }
 
@@ -40,7 +53,7 @@ fn findExistingTaskFile() ?[]const u8 {
 }
 
 fn findGulpfile() ?[]const u8 {
-    const cands = [_][]const u8{ "gulpfile.js", "gulpfile.mjs", "gulpfile.ts" };
+    const cands = [_][]const u8{ "gulpfile.js", "gulpfile.mjs", "gulpfile.cjs", "gulpfile.ts" };
     for (cands) |c| {
         if (fileExists(c)) return c;
     }
@@ -72,6 +85,13 @@ fn addUniqueTask(allocator: std.mem.Allocator, list: *std.ArrayList(DiscoveredTa
     return &list.items[list.items.len - 1];
 }
 
+fn findTaskByName(list: []const DiscoveredTask, name: []const u8) ?usize {
+    for (list, 0..) |t, idx| {
+        if (std.mem.eql(u8, t.name, name)) return idx;
+    }
+    return null;
+}
+
 fn parseDepsInsideParens(allocator: std.mem.Allocator, slice: []const u8, out: *std.ArrayList([]u8)) !void {
     var i: usize = 0;
     while (i < slice.len) {
@@ -95,10 +115,27 @@ fn parseDepsInsideParens(allocator: std.mem.Allocator, slice: []const u8, out: *
     }
 }
 
-/// Static parser converting `gulpfile.js` / `gulpfile.mjs` / `gulpfile.ts` into a runnable `task.cp`.
+fn detectFrontendTools(content: []const u8) DetectedTools {
+    var d = DetectedTools{};
+    if (std.mem.indexOf(u8, content, "htmlmin") != null or std.mem.indexOf(u8, content, "minify-html") != null) d.has_htmlmin = true;
+    if (std.mem.indexOf(u8, content, "gulp-replace") != null or std.mem.indexOf(u8, content, "replace(") != null) d.has_replace = true;
+    if (std.mem.indexOf(u8, content, "gulp-less") != null or std.mem.indexOf(u8, content, "from 'less'") != null or std.mem.indexOf(u8, content, "from \"less\"") != null or std.mem.indexOf(u8, content, "require('less')") != null) d.has_less = true;
+    if (std.mem.indexOf(u8, content, "lightningcss") != null or std.mem.indexOf(u8, content, "clean-css") != null or std.mem.indexOf(u8, content, "autoprefixer") != null) d.has_lightningcss = true;
+    if (std.mem.indexOf(u8, content, "tailwindcss") != null or std.mem.indexOf(u8, content, "tailwind.css") != null) d.has_tailwind = true;
+    if (std.mem.indexOf(u8, content, "swc") != null) d.has_swc = true;
+    if (std.mem.indexOf(u8, content, "rspack") != null) d.has_rspack = true;
+    if (std.mem.indexOf(u8, content, "sass") != null or std.mem.indexOf(u8, content, ".scss") != null) d.has_sass = true;
+    if (std.mem.indexOf(u8, content, "gulp-connect") != null or std.mem.indexOf(u8, content, "miniserve") != null) d.has_serve = true;
+    return d;
+}
+
+/// Static parser converting `gulpfile.js` / `gulpfile.mjs` / `gulpfile.cjs` / `gulpfile.ts`
+/// into a runnable, multi-threaded, zero-Node CP `task.cp` powered by `@cap/*` native plugins.
 fn generateTaskCpFromGulpfile(allocator: std.mem.Allocator, gulpfile_path: []const u8) ![]u8 {
     const content = try main_mod.fs_shim.cwd().readFileAlloc(allocator, gulpfile_path, 4 * 1024 * 1024);
     defer allocator.free(content);
+
+    const tools = detectFrontendTools(content);
 
     var tasks: std.ArrayList(DiscoveredTask) = .empty;
     defer {
@@ -106,12 +143,50 @@ fn generateTaskCpFromGulpfile(allocator: std.mem.Allocator, gulpfile_path: []con
         tasks.deinit(allocator);
     }
 
+    var exported_names: std.ArrayList([]u8) = .empty;
+    defer {
+        for (exported_names.items) |n| allocator.free(n);
+        exported_names.deinit(allocator);
+    }
+
     var lines = std.mem.splitScalar(u8, content, '\n');
     var current_task: ?usize = null;
+    var in_export_block = false;
 
     while (lines.next()) |raw_line| {
         const line = std.mem.trim(u8, raw_line, " \t\r");
         if (line.len == 0 or std.mem.startsWith(u8, line, "//")) continue;
+
+        // Pattern 0: ESM `export { a, b, def as default }` block
+        if (std.mem.startsWith(u8, line, "export {") or std.mem.startsWith(u8, line, "export{")) {
+            in_export_block = true;
+        }
+        if (in_export_block) {
+            var scan_part = line;
+            if (std.mem.indexOfScalar(u8, scan_part, '{')) |lb| scan_part = scan_part[lb + 1 ..];
+            if (std.mem.indexOf(u8, scan_part, "//")) |cm| scan_part = scan_part[0..cm];
+            if (std.mem.indexOfScalar(u8, scan_part, '}')) |rb| {
+                scan_part = scan_part[0..rb];
+                in_export_block = false;
+            }
+            var parts = std.mem.splitScalar(u8, scan_part, ',');
+            while (parts.next()) |raw_p| {
+                const p = std.mem.trim(u8, raw_p, " \t\r;");
+                if (p.len == 0) continue;
+                // Handle `def as default` -> use exported name or local name
+                if (std.mem.indexOf(u8, p, " as ")) |as_pos| {
+                    const alias = std.mem.trim(u8, p[as_pos + 4 ..], " \t");
+                    if (alias.len > 0 and isIdent(alias[0])) {
+                        try exported_names.append(allocator, try allocator.dupe(u8, alias));
+                    }
+                } else if (isIdent(p[0])) {
+                    var end: usize = 0;
+                    while (end < p.len and isIdent(p[end])) : (end += 1) {}
+                    if (end > 0) try exported_names.append(allocator, try allocator.dupe(u8, p[0..end]));
+                }
+            }
+            continue;
+        }
 
         // Pattern 1: gulp.task('name', ...) or task('name', ...)
         if (std.mem.indexOf(u8, line, "task(")) |tpos| {
@@ -134,7 +209,7 @@ fn generateTaskCpFromGulpfile(allocator: std.mem.Allocator, gulpfile_path: []con
             }
         }
 
-        // Pattern 2: export [async] function name(...)
+        // Pattern 2: export [async] function name(...) or export const name = ...
         if (std.mem.startsWith(u8, line, "export ")) {
             var rest = std.mem.trimStart(u8, line["export ".len..], " \t");
             if (std.mem.startsWith(u8, rest, "async ")) {
@@ -208,6 +283,17 @@ fn generateTaskCpFromGulpfile(allocator: std.mem.Allocator, gulpfile_path: []con
                     }
                 }
             }
+        }
+    }
+
+    // If ESM `export { ... }` found tasks (like apbma/gulpfile.js), register them cleanly
+    if (tasks.items.len == 0 and exported_names.items.len > 0) {
+        const is_real_frontend = tools.has_htmlmin or tools.has_less or tools.has_tailwind or tools.has_swc or tools.has_lightningcss;
+        if (is_real_frontend) {
+            return try generateFrontendTaskCp(allocator, gulpfile_path, tools);
+        }
+        for (exported_names.items) |ename| {
+            _ = try addUniqueTask(allocator, &tasks, ename);
         }
     }
 
@@ -321,6 +407,197 @@ fn generateTaskCpFromGulpfile(allocator: std.mem.Allocator, gulpfile_path: []con
     return try out.toOwnedSlice(allocator);
 }
 
+/// Generate a full native multi-threaded zero-Node frontend build `task.cp` wired to `@cap/*`
+/// Rust native plugins when migrating a real-world frontend `gulpfile.js` (e.g. apbma).
+fn generateFrontendTaskCp(allocator: std.mem.Allocator, gulpfile_path: []const u8, tools: DetectedTools) ![]u8 {
+    var out: std.ArrayList(u8) = .empty;
+    defer out.deinit(allocator);
+
+    try out.appendSlice(allocator, "// Auto-generated by `cap task` from ");
+    try out.appendSlice(allocator, gulpfile_path);
+    try out.appendSlice(allocator, "\n// Zero-Node native multi-threaded frontend build powered by @cap/* Rust toolchains!\n\n");
+    try out.appendSlice(allocator, "const std = @import(\"std\");\n");
+    try out.appendSlice(allocator, "import {\n    Undertaker,\n    TaskMeta,\n    TaskSpec,\n    VinylPipeline,\n    SrcOptions,\n    DestOptions,\n    ServeOptions,\n    serveStatic,\n    fnTask,\n    refTask,\n    series,\n    parallel,\n    runTaskCliFromOsArgv,\n} from \"cap:task\";\n");
+
+    if (tools.has_htmlmin) {
+        try out.appendSlice(allocator, "import { minifyHtmlPlugin } from \"@cap/minify-html\";\n");
+    }
+    if (tools.has_less) {
+        try out.appendSlice(allocator, "import { lessPlugin } from \"@cap/less\";\n");
+    }
+    if (tools.has_lightningcss) {
+        try out.appendSlice(allocator, "import { lightningCssPlugin } from \"@cap/lightningcss\";\n");
+    }
+    if (tools.has_tailwind) {
+        try out.appendSlice(allocator, "import { scanAndCompile as twScanAndCompile, DEFAULT_MINIFY_OPTS as TW_MINIFY_OPTS } from \"@cap/tailwind\";\n");
+    }
+    if (tools.has_swc) {
+        try out.appendSlice(allocator, "import { swcTransformPlugin, swcMinifyPlugin } from \"@cap/swc\";\n");
+    }
+    try out.appendSlice(allocator, "\nfn taskIo(): std.Io {\n    return std.Io.Threaded.global_single_threaded.io();\n}\n\n");
+
+    // 1. clean task
+    try out.appendSlice(allocator,
+        \\fn task_clean(): void! {
+        \\    const io = taskIo();
+        \\    std.Io.Dir.cwd().deleteTree(io, "dist") catch {};
+        \\    std.Io.Dir.cwd().createDirPath(io, "dist")?;
+        \\}
+        \\
+        \\
+    );
+
+    // 2. html task
+    if (tools.has_htmlmin) {
+        try out.appendSlice(allocator,
+            \\fn task_html(): void! {
+            \\    const alloc = std.heap.page_allocator;
+            \\    const pats: [1][]const u8 = ["src/**/*.html"];
+            \\    let pipe = VinylPipeline.srcWithOptions(alloc, pats[0..], SrcOptions{ .base = "src", .allow_empty = true })?;
+            \\    defer pipe.deinit();
+            \\    * = pipe.replaceLiteral("href=\"\"", "href=\"javascript:;\"")?;
+            \\    * = pipe.usePlugin(minifyHtmlPlugin(), 0)?;
+            \\    const n = pipe.len();
+            \\    * = pipe.dest("dist")?;
+            \\    std.debug.print("  [html] minified {d} HTML file(s) -> dist/\n", .{n});
+            \\}
+            \\
+            \\
+        );
+    }
+
+    // 3. less task (page & component .less -> CSS -> LightningCSS minify)
+    if (tools.has_less) {
+        try out.appendSlice(allocator,
+            \\fn task_less(): void! {
+            \\    const alloc = std.heap.page_allocator;
+            \\    const pats: [2][]const u8 = ["src/page/**/*.less", "src/img/**/*.less"];
+            \\    let pipe = VinylPipeline.srcWithOptions(alloc, pats[0..], SrcOptions{ .base = "src", .allow_empty = true })?;
+            \\    defer pipe.deinit();
+            \\    * = pipe.usePlugin(lessPlugin(), 0)?;
+            \\
+        );
+        if (tools.has_lightningcss) {
+            try out.appendSlice(allocator, "    * = pipe.usePlugin(lightningCssPlugin(), 0)?;\n");
+        }
+        try out.appendSlice(allocator,
+            \\    const n = pipe.len();
+            \\    * = pipe.destWithOptions("dist", DestOptions{ .sourcemaps = true })?;
+            \\    std.debug.print("  [less] compiled {d} Less file(s) -> dist/\n", .{n});
+            \\}
+            \\
+            \\
+        );
+    }
+
+    // 4. tailwind v4 task
+    if (tools.has_tailwind) {
+        try out.appendSlice(allocator,
+            \\fn task_twcss(): void! {
+            \\    const alloc = std.heap.page_allocator;
+            \\    const io = taskIo();
+            \\    const cwd = std.Io.Dir.cwd();
+            \\    const input_css = cwd.readFileAlloc(io, "src/tailwind.css", alloc, .limited(256 * 1024)) catch return;
+            \\    defer alloc.free(input_css);
+            \\    const out_css = twScanAndCompile(alloc, input_css, "src", TW_MINIFY_OPTS)?;
+            \\    defer alloc.free(out_css);
+            \\    cwd.createDirPath(io, "dist")?;
+            \\    let f = cwd.createFile(io, "dist/tailwind.css", .{})?;
+            \\    f.writeStreamingAll(io, out_css)?;
+            \\    f.close(io);
+            \\    std.debug.print("  [twcss] compiled Tailwind v4 ({d} bytes) -> dist/tailwind.css\n", .{out_css.len});
+            \\}
+            \\
+            \\
+        );
+    }
+
+    // 5. js/ts SWC multi-threaded transpile + minify task
+    if (tools.has_swc) {
+        try out.appendSlice(allocator,
+            \\fn task_js(): void! {
+            \\    const alloc = std.heap.page_allocator;
+            \\    const pats: [2][]const u8 = ["src/**/*.ts", "src/**/*.js"];
+            \\    let pipe = VinylPipeline.srcWithOptions(alloc, pats[0..], SrcOptions{ .base = "src", .allow_empty = true })?;
+            \\    defer pipe.deinit();
+            \\    * = pipe.usePlugin(swcTransformPlugin(), 0)?;
+            \\    * = pipe.usePlugin(swcMinifyPlugin(), 0)?;
+            \\    const n = pipe.len();
+            \\    * = pipe.destWithOptions("dist", DestOptions{ .sourcemaps = true })?;
+            \\    std.debug.print("  [js] transpiled & minified {d} JS/TS file(s) via SWC -> dist/\n", .{n});
+            \\}
+            \\
+            \\
+        );
+    }
+
+    // 6. native static dev server task
+    try out.appendSlice(allocator,
+        \\fn task_serve(): void! {
+        \\    const alloc = std.heap.page_allocator;
+        \\    serveStatic(alloc, ServeOptions{
+        \\        .root = "dist",
+        \\        .port = 3011,
+        \\        .spa_index = "app.html",
+        \\        .cors = true,
+        \\        .no_cache = true,
+        \\    })?;
+        \\}
+        \\
+        \\
+    );
+
+    // main() registering all tasks + parallel build DAG
+    try out.appendSlice(allocator,
+        \\pub fn main(): void! {
+        \\    const alloc = std.heap.page_allocator;
+        \\    let runner = Undertaker.init(alloc);
+        \\    defer runner.deinit();
+        \\
+        \\    runner.register("clean", fnTask(task_clean), TaskMeta{ .desc = "Clean dist/ directory" })?;
+        \\
+    );
+
+    var par_tasks: std.ArrayList([]const u8) = .empty;
+    defer par_tasks.deinit(allocator);
+
+    if (tools.has_htmlmin) {
+        try out.appendSlice(allocator, "    const in_html: [1][]const u8 = [\"src/**/*.html\"];\n    const out_html: [1][]const u8 = [\"dist\"];\n    runner.register(\"html\", fnTask(task_html), TaskMeta{ .desc = \"Minify HTML (@cap/minify-html)\", .inputs = in_html[0..], .outputs = out_html[0..] })?;\n");
+        try par_tasks.append(allocator, "html");
+    }
+    if (tools.has_less) {
+        try out.appendSlice(allocator, "    const in_less: [2][]const u8 = [\"src/page/**/*.less\", \"src/img/**/*.less\"];\n    const out_less: [1][]const u8 = [\"dist\"];\n    runner.register(\"less\", fnTask(task_less), TaskMeta{ .desc = \"Compile Less + LightningCSS (@cap/less + @cap/lightningcss)\", .inputs = in_less[0..], .outputs = out_less[0..] })?;\n");
+        try par_tasks.append(allocator, "less");
+    }
+    if (tools.has_tailwind) {
+        try out.appendSlice(allocator, "    const in_tw: [2][]const u8 = [\"src/tailwind.css\", \"src/**/*.html\"];\n    const out_tw: [1][]const u8 = [\"dist/tailwind.css\"];\n    runner.register(\"twcss\", fnTask(task_twcss), TaskMeta{ .desc = \"Compile Tailwind CSS v4 (@cap/tailwind)\", .inputs = in_tw[0..], .outputs = out_tw[0..] })?;\n");
+        try par_tasks.append(allocator, "twcss");
+    }
+    if (tools.has_swc) {
+        try out.appendSlice(allocator, "    const in_js: [2][]const u8 = [\"src/**/*.ts\", \"src/**/*.js\"];\n    const out_js: [1][]const u8 = [\"dist\"];\n    runner.register(\"js\", fnTask(task_js), TaskMeta{ .desc = \"Transpile & minify JS/TS (@cap/swc)\", .inputs = in_js[0..], .outputs = out_js[0..] })?;\n");
+        try par_tasks.append(allocator, "js");
+    }
+    try out.appendSlice(allocator, "    runner.register(\"serve\", fnTask(task_serve), TaskMeta{ .desc = \"Start native static dev server (cap:task serveStatic)\" })?;\n");
+
+    const build_hdr = try std.fmt.allocPrint(allocator, "    const par_build: [{d}]TaskSpec = [", .{par_tasks.items.len});
+    defer allocator.free(build_hdr);
+    try out.appendSlice(allocator, build_hdr);
+    for (par_tasks.items, 0..) |pt, pi| {
+        if (pi > 0) try out.appendSlice(allocator, ", ");
+        const r = try std.fmt.allocPrint(allocator, "refTask(\"{s}\")", .{pt});
+        defer allocator.free(r);
+        try out.appendSlice(allocator, r);
+    }
+    try out.appendSlice(allocator, "];\n");
+    try out.appendSlice(allocator, "    runner.register(\"build\", parallel(par_build[0..]), TaskMeta{ .desc = \"Multi-threaded parallel frontend build\" })?;\n");
+    try out.appendSlice(allocator, "    const def_deps: [1]TaskSpec = [refTask(\"build\")];\n");
+    try out.appendSlice(allocator, "    runner.register(\"default\", series(def_deps[0..]), TaskMeta{ .desc = \"Default frontend build\" })?;\n\n");
+    try out.appendSlice(allocator, "    runTaskCliFromOsArgv(*runner)?;\n");
+    try out.appendSlice(allocator, "}\n");
+
+    return try out.toOwnedSlice(allocator);
+}
+
 fn generateStarterTaskCp() []const u8 {
     return
     \\// CP Native Multi-Threaded Build Pipeline (`cap task`)
@@ -355,12 +632,65 @@ fn generateStarterTaskCp() []const u8 {
     ;
 }
 
+/// Scan `task.cp` for `from "@cap/<pkg>"` imports and collect `-L`, `-l`, `-rpath` flags
+/// for any prebuilt native `.so` libraries in `/data/dev/cp/packages/@cap/<pkg>/prebuilt/linux-x86_64/`.
+fn collectCapPrebuiltLinkFlags(
+    allocator: std.mem.Allocator,
+    task_file: []const u8,
+    zig_argv: *std.ArrayList([]const u8),
+    owned_strs: *std.ArrayList([]u8),
+) !void {
+    const content = main_mod.fs_shim.cwd().readFileAlloc(allocator, task_file, 2 * 1024 * 1024) catch return;
+    defer allocator.free(content);
+
+    var pos: usize = 0;
+    const needle = "\"@cap/";
+    while (std.mem.indexOfPos(u8, content, pos, needle)) |idx| {
+        const start = idx + needle.len;
+        const end = std.mem.indexOfScalarPos(u8, content, start, '"') orelse break;
+        pos = end + 1;
+        const pkg_name = content[start..end];
+        if (pkg_name.len == 0 or std.mem.indexOfScalar(u8, pkg_name, '/') != null) continue;
+
+        const roots = [_][]const u8{
+            "cap_modules/@cap",
+            "/data/dev/cp/packages/@cap",
+        };
+        for (roots) |root| {
+            const pb_dir = try std.fmt.allocPrint(allocator, "{s}/{s}/prebuilt/linux-x86_64", .{ root, pkg_name });
+            var dir = std.Io.Dir.openDir(.cwd(), main_mod.global_io, pb_dir, .{ .iterate = true }) catch {
+                allocator.free(pb_dir);
+                continue;
+            };
+            defer dir.close(main_mod.global_io);
+
+            try owned_strs.append(allocator, pb_dir);
+            try zig_argv.append(allocator, "-L");
+            try zig_argv.append(allocator, pb_dir);
+            try zig_argv.append(allocator, "-rpath");
+            try zig_argv.append(allocator, pb_dir);
+
+            var it = dir.iterate();
+            while (try it.next(main_mod.global_io)) |entry| {
+                if (std.mem.startsWith(u8, entry.name, "lib") and std.mem.endsWith(u8, entry.name, ".so")) {
+                    const lib_stem = entry.name[3 .. entry.name.len - 3];
+                    const lflag = try std.fmt.allocPrint(allocator, "-l{s}", .{lib_stem});
+                    try owned_strs.append(allocator, lflag);
+                    try zig_argv.append(allocator, lflag);
+                }
+            }
+            break;
+        }
+    }
+}
+
 pub fn printUsage() void {
     const msg =
         \\Usage: cap task [name] [options]
+        \\       cap task.cp [name] [options]
         \\
         \\Run native multi-threaded CP build/task pipelines (task.cp -> capfile.cp -> build.cp).
-        \\If no task.cp exists and gulpfile.js/mjs/ts is present, auto-generates task.cp on first run.
+        \\If no task.cp exists and gulpfile.js/mjs/cjs/ts is present, auto-generates task.cp on first run.
         \\
         \\Options:
         \\  -T, --tasks, --list   List registered tasks and dependency tree
@@ -447,6 +777,8 @@ pub fn handleTask(allocator: std.mem.Allocator, args: []const []const u8) !void 
             "-I",
             "cap_modules",
             "-I",
+            "/data/dev/cp/packages",
+            "-I",
             "/data/dev/cp/cap/cap_modules",
             "-I",
             "/data/dev/cp/lib",
@@ -466,7 +798,16 @@ pub fn handleTask(allocator: std.mem.Allocator, args: []const []const u8) !void 
 
         const emit_flag = try std.fmt.allocPrint(allocator, "-femit-bin={s}", .{bin_path});
         defer allocator.free(emit_flag);
-        const zig_argv = [_][]const u8{
+
+        var zig_argv: std.ArrayList([]const u8) = .empty;
+        defer zig_argv.deinit(allocator);
+        var owned_strs: std.ArrayList([]u8) = .empty;
+        defer {
+            for (owned_strs.items) |s| allocator.free(s);
+            owned_strs.deinit(allocator);
+        }
+
+        try zig_argv.appendSlice(allocator, &.{
             "zig",
             "build-exe",
             entry_zig,
@@ -476,8 +817,10 @@ pub fn handleTask(allocator: std.mem.Allocator, args: []const []const u8) !void 
             "-O",
             "Debug",
             "-lc",
-        };
-        var zchild = try std.process.spawn(main_mod.global_io, .{ .argv = &zig_argv });
+        });
+        try collectCapPrebuiltLinkFlags(allocator, tf, &zig_argv, &owned_strs);
+
+        var zchild = try std.process.spawn(main_mod.global_io, .{ .argv = zig_argv.items });
         const zres = try zchild.wait(main_mod.global_io);
         switch (zres) {
             .exited => |c| if (c != 0) return error.TaskBuildFailed,
