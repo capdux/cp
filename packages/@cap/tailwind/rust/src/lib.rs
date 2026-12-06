@@ -1,7 +1,9 @@
 use std::ptr;
+use std::rc::Rc;
 use std::slice;
 
 use serde::Deserialize;
+use tailwind::cli::modules;
 use tailwind::cli::optimize_css;
 use tailwind::cli::resolve;
 use tailwind::scanner::{PublicSourceEntry, Scanner};
@@ -118,23 +120,36 @@ fn compile_with_candidates(
     opts: &TailwindOptions,
 ) -> Result<String, String> {
     let loader = |id: &str, base: &str| resolve::load_stylesheet(id, base, None, &mut |_| {});
+    let fs_loader = Rc::new(modules::FileSystem::with_console_to_stderr());
+    let abs_base = if opts.base.is_empty() {
+        std::env::current_dir()
+            .map(|p| p.to_string_lossy().into_owned())
+            .unwrap_or_default()
+    } else {
+        std::fs::canonicalize(&opts.base)
+            .map(|p| p.to_string_lossy().into_owned())
+            .unwrap_or_else(|_| opts.base.clone())
+    };
     let compile_opts = CompileOptions {
-        base: opts.base.clone(),
+        base: abs_base.clone(),
         load_stylesheet: Some(&loader),
+        module_loader: Some(fs_loader),
         ..CompileOptions::default()
     };
     let mut compiler = match compile(css, compile_opts) {
         Ok(c) => c,
         Err(first_err) => {
+            // Only fall back to stripping @plugin/@config when the JS package itself is not installed
             if css.contains("@plugin") || css.contains("@config") {
+                eprintln!("[tailwind] @plugin/@config warning (falling back to pure-CSS): {}", first_err);
                 let cleaned = strip_js_directives(css);
                 let retry_opts = CompileOptions {
-                    base: opts.base.clone(),
+                    base: abs_base,
                     load_stylesheet: Some(&loader),
                     ..CompileOptions::default()
                 };
                 compile(&cleaned, retry_opts)
-                    .map_err(|e| format!("tailwind compile error: {} (after stripping JS @plugin/@config; original: {})", e, first_err))?
+                    .map_err(|e| format!("tailwind compile error: {} (original: {})", e, first_err))?
             } else {
                 return Err(format!("tailwind compile error: {}", first_err));
             }

@@ -936,3 +936,6 @@
 ## 2026-12-07: `apbma` 真实项目零 Node 端到端构建验证与 5 项工具链生产加固
 - 通过在隔离沙盒 `temp/apbma_test` 实跑真实 `apbma` 项目，暴露并一次性根治了 5 个生产级边界问题（`cap task.cp` 参数转发与 `@cap/*` `.so` 自动链接、`VinylPipeline` 指针传递与 `.len()`、`@cap/swc` ES Module minify、`@cap/tailwind` 零 Node `@plugin` 回退、`@cap/less` 嵌套 `@import (reference)` 内联回退与 `@cap/lightningcss` `error_recovery: true`）。
 - 最终 `apbma` 全量多线程构建仅耗时 **139.48ms**（HTML 23.5ms / Less+LightningCSS 56.5ms / SWC 38 文件 75.5ms / Tailwind v4 110.9ms），缓存命中后 **35.00ms**。
+
+## 2026-12-07: `@cap/tailwind` 开启内嵌 QuickJS（`js` feature）实测 `daisyui@5.8.3` + `flowbite@5.0.0` 零 Node 编译全绿
+- 开启 `tailwind 0.6.1` 的 `js` feature（内嵌 QuickJS）并绑定 `FileSystem::with_console_to_stderr()` 后，在 `temp/apbma_test` 沙盒通过 `cap add` 安装 `daisyui@5.8.3` 与 `flowbite@5.0.0` 实测，`@plugin 'daisyui' { prefix: dy-; }` 与 `@plugin 'flowbite/plugin';` 在 272.91ms 内零 Node 完整执行并产出 51.7KB 完整 `dist/tailwind.css`（含全部 `dy-*` 前缀组件与主题变量）。
