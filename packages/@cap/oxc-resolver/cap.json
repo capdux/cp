@@ -1,0 +1,22 @@
+{
+  "name": "@cap/oxc-resolver",
+  "ver": "11.25.0",
+  "description": "oxc_resolver native Rust C-ABI bindings (ESM/CJS/TypeScript/package.json exports module resolution) for CP",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "sys": {
+    "cp_oxc_resolver": {
+      "prebuilt": "prebuilt"
+    },
+    "c": {},
+    "m": {},
+    "pthread": {},
+    "dl": {}
+  },
+  "source": {
+    "registry": "crates.io",
+    "name": "oxc_resolver",
+    "repo": "https://github.com/oxc-project/oxc-resolver",
+    "license": "MIT"
+  }
+}

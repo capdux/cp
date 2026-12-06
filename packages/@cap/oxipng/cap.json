@@ -1,0 +1,22 @@
+{
+  "name": "@cap/oxipng",
+  "ver": "1.0.0",
+  "description": "oxipng native Rust C-ABI bindings (lossless PNG optimizer) & cap:task plugin for CP",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "sys": {
+    "cp_oxipng": {
+      "prebuilt": "prebuilt"
+    },
+    "c": {},
+    "m": {},
+    "pthread": {},
+    "dl": {}
+  },
+  "source": {
+    "registry": "crates.io",
+    "name": "oxipng",
+    "repo": "https://github.com/oxipng/oxipng",
+    "license": "MIT"
+  }
+}

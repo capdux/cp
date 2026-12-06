@@ -1,0 +1,27 @@
+[workspace]
+
+[package]
+name = "cp_biome"
+version = "1.0.0"
+edition = "2021"
+license = "MIT"
+description = "Thin C-ABI cdylib bridge exposing native Rust Biome JS/TS/JSON formatter to CP"
+
+[lib]
+name = "cp_biome"
+crate-type = ["cdylib"]
+
+[dependencies]
+biome_js_formatter = "0.7.3"
+biome_js_parser = "0.7.3"
+biome_js_syntax = "0.7.3"
+biome_json_formatter = "0.7.3"
+biome_json_parser = "0.7.3"
+biome_json_syntax = "0.7.3"
+biome_languages = "0.7.3"
+
+[profile.release]
+opt-level = 3
+lto = false
+codegen-units = 16
+strip = "symbols"

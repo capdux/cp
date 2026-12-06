@@ -1,0 +1,23 @@
+[workspace]
+
+[package]
+name = "cp_minify_html"
+version = "0.18.1"
+edition = "2021"
+license = "MIT"
+description = "Thin C-ABI cdylib bridge exposing minify-html (HTML + inline JS/CSS minifier) to CP"
+
+[lib]
+name = "cp_minify_html"
+crate-type = ["cdylib"]
+
+[dependencies]
+minify-html = "0.18.1"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+
+[profile.release]
+opt-level = 3
+lto = false
+codegen-units = 16
+strip = "symbols"

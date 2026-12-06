@@ -1,0 +1,22 @@
+{
+  "name": "@cap/resvg",
+  "ver": "1.0.0",
+  "description": "resvg native Rust C-ABI bindings (SVG-to-PNG renderer) & cap:task plugin for CP",
+  "main": "src/index.cp",
+  "license": "MPL-2.0",
+  "sys": {
+    "cp_resvg": {
+      "prebuilt": "prebuilt"
+    },
+    "c": {},
+    "m": {},
+    "pthread": {},
+    "dl": {}
+  },
+  "source": {
+    "registry": "crates.io",
+    "name": "resvg",
+    "repo": "https://github.com/linebender/resvg",
+    "license": "MPL-2.0"
+  }
+}

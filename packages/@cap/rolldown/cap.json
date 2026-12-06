@@ -1,0 +1,22 @@
+{
+  "name": "@cap/rolldown",
+  "ver": "1.0.0",
+  "description": "Rolldown native Rust ES/CJS bundler C-ABI bindings for CP (zero Node.js required)",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "sys": {
+    "cp_rolldown": {
+      "prebuilt": "prebuilt"
+    },
+    "c": {},
+    "m": {},
+    "pthread": {},
+    "dl": {}
+  },
+  "source": {
+    "registry": "crates.io",
+    "name": "rolldown",
+    "repo": "https://github.com/rolldown/rolldown",
+    "license": "MIT"
+  }
+}

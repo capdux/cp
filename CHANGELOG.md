@@ -2070,3 +2070,15 @@
 - **`@cap/tailwind`**（[cap.json](file:///data/dev/cp/packages/@cap/tailwind/cap.json)、[lib.rs](file:///data/dev/cp/packages/@cap/tailwind/rust/src/lib.rs)、[index.cp](file:///data/dev/cp/packages/@cap/tailwind/src/index.cp)）：封装纯 Rust Tailwind CSS v4.3.5 + `tailwindcss-oxide` 扫描器 + LightningCSS 优化器，提供 `compile()`、`scanAndCompile()` 与 `tailwindPlugin()`，已构建 `libcp_tailwind.so`（9.8MB），[testPkgTailwind.cp](file:///data/dev/cp/cap/test/testPkgTailwind.cp) 全绿。
 - **`@cap/rspack`**（[cap.json](file:///data/dev/cp/packages/@cap/rspack/cap.json)、[lib.rs](file:///data/dev/cp/packages/@cap/rspack/rust/src/lib.rs)、[index.cp](file:///data/dev/cp/packages/@cap/rspack/src/index.cp)）：基于本地 `_ref/rspack` v0.103.6 `Compiler::builder()` 进程内直调完整多模块打包、压缩与 SourceMap v3 输出，提供 `build()` 与 `bundleEntry()`，已构建 `libcp_rspack.so`（43MB），[testPkgRspack.cp](file:///data/dev/cp/cap/test/testPkgRspack.cp) 全绿。
 - 已在 [packages/registry.json](file:///data/dev/cp/packages/registry.json) 注册上述 4 个包及其主流 npm/crates 别名（`lightningcss`、`oxlint`、`tailwindcss`、`@tailwindcss/oxide`、`rspack`、`@rspack/core`）。
+
+## [2026-12-07] - 补齐剩余 8 大主流 Rust 前端工具链原生 `@cap/*` 安装包（全生态 13 件套达成）
+延续“超薄 Rust C-ABI `cdylib` + CP RAII 安全封装 + `cap:task` 多线程 `TaskPlugin`”架构，零 Node.js 依赖一次性落地剩余全部 8 个主流 Rust 前端工具链：
+- **`@cap/rolldown`**（`rolldown 1.3.2`，17MB `libcp_rolldown.so`）：Vite 下一代 Rollup 兼容打包器，支持 `bundle()` / `bundleEntry()`，[testPkgRolldown.cp](file:///data/dev/cp/cap/test/testPkgRolldown.cp) 全绿（592ms）。
+- **`@cap/biome`**（`biome 0.7.3`，4.5MB `libcp_biome.so`）：JS/TS/JSX/TSX/JSON 极速代码格式化器（Prettier 替代）+ `biomeFormatPlugin()`，[testPkgBiome.cp](file:///data/dev/cp/cap/test/testPkgBiome.cp) 全绿（599ms）。
+- **`@cap/sass`**（`grass 0.13.4`，3.3MB `libcp_sass.so`）：纯 Rust Sass/SCSS 编译器（Dart Sass 替代）+ `sassPlugin()`，[testPkgSass.cp](file:///data/dev/cp/cap/test/testPkgSass.cp) 全绿（628ms）。
+- **`@cap/mdx`**（`mdxjs 1.0.4`，5.8MB `libcp_mdx.so`）：Rust MDX → JSX/JS 编译器 + `mdxPlugin()`，[testPkgMdx.cp](file:///data/dev/cp/cap/test/testPkgMdx.cp) 全绿（624ms）。
+- **`@cap/minify-html`**（`minify-html 0.18.1`，19MB `libcp_minify_html.so`）：HTML + 内联 JS/CSS 压缩器 + `minifyHtmlPlugin()`，[testPkgMinifyHtml.cp](file:///data/dev/cp/cap/test/testPkgMinifyHtml.cp) 全绿（636ms）。
+- **`@cap/oxc-resolver`**（`oxc_resolver 11.25.0`，1.2MB `libcp_oxc_resolver.so`）：ESM/CJS/`package.json` `exports`/TS 扩展名模块解析器，[testPkgOxcResolver.cp](file:///data/dev/cp/cap/test/testPkgOxcResolver.cp) 全绿（643ms）。
+- **`@cap/oxipng`**（`oxipng 10.2.1`，1.0MB `libcp_oxipng.so`）：多线程无损 PNG 静态资源优化器 + `oxipngPlugin()`，[testPkgOxipng.cp](file:///data/dev/cp/cap/test/testPkgOxipng.cp) 全绿（625ms）。
+- **`@cap/resvg`**（`resvg 0.50.0`，3.8MB `libcp_resvg.so`）：Rust SVG 解析与 PNG 光栅化引擎 + `svgToPngPlugin()`，[testPkgResvg.cp](file:///data/dev/cp/cap/test/testPkgResvg.cp) 全绿（603ms）。
+- 已在 [packages/registry.json](file:///data/dev/cp/packages/registry.json) 注册全部 8 个包及其主流别名。

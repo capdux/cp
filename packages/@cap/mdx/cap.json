@@ -1,0 +1,22 @@
+{
+  "name": "@cap/mdx",
+  "ver": "1.0.0",
+  "description": "mdxjs-rs native Rust C-ABI bindings (MDX to JSX/JS compiler) & cap:task plugin for CP",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "sys": {
+    "cp_mdx": {
+      "prebuilt": "prebuilt"
+    },
+    "c": {},
+    "m": {},
+    "pthread": {},
+    "dl": {}
+  },
+  "source": {
+    "registry": "crates.io",
+    "name": "mdxjs",
+    "repo": "https://github.com/wooorm/mdxjs-rs",
+    "license": "MIT"
+  }
+}

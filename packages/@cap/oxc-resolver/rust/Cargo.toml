@@ -1,0 +1,21 @@
+[workspace]
+
+[package]
+name = "cp_oxc_resolver"
+version = "11.25.0"
+edition = "2021"
+license = "MIT"
+description = "Thin C-ABI cdylib bridge exposing oxc_resolver (ESM/CJS/TS/package.json exports module resolver) to CP"
+
+[lib]
+name = "cp_oxc_resolver"
+crate-type = ["cdylib"]
+
+[dependencies]
+oxc_resolver = "11.25.0"
+
+[profile.release]
+opt-level = 3
+lto = false
+codegen-units = 16
+strip = "symbols"

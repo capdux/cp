@@ -925,3 +925,7 @@
   - `@cap/tailwind`（纯 Rust `tailwind 0.6.1` / Tailwind CSS v4.3.5 + `tailwindcss-oxide` + `lightningcss`，9.8MB `.so`）；
   - `@cap/rspack`（本地 `_ref/rspack` v0.103.6 `Compiler::builder()` + `tokio` 多线程运行时，43MB `.so`，通过固定 `browserslist-data = "=0.4.0"` 与 `RUSTC_BOOTSTRAP=1` 稳定编出）。
 - 五大套件集成测试全部在 580~650ms 内一次全绿，CP 前端构建生态实现 100% 脱离 Node.js 运行时。
+
+## 2026-12-07: 4 路并行补齐剩余 8 大 Rust 前端工具链 `@cap/*`（前端 Rust 原生 13 件套全收官）
+- 启用 4 路并行子智能体在 96 核主机上同时构建 `@cap/sass` + `@cap/mdx`、`@cap/minify-html` + `@cap/oxc-resolver`、`@cap/oxipng` + `@cap/resvg`、`@cap/biome` + `@cap/rolldown`，全部在 5 分钟内完成 Release `cdylib` 编译与 `cpc check` 零错验证。
+- 主智能体串行跑通全部 8 项 `cap test -m` 集成测试（每项均 592~643ms 一次全绿），至此 CP 已拥有涵盖转译（SWC）、打包（Rspack / Rolldown）、格式化（Biome）、检查（Oxlint）、样式（LightningCSS / Tailwind v4 / Sass）、文档（MDX）、解析（Oxc-Resolver）、静态资源压缩与光栅化（Minify-HTML / Oxipng / Resvg）的完整 13 件套原生 Rust 前端工具链。

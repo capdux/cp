@@ -1,0 +1,22 @@
+{
+  "name": "@cap/sass",
+  "ver": "1.0.0",
+  "description": "Grass native Rust C-ABI bindings (Sass/SCSS compiler) & cap:task plugin for CP",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "sys": {
+    "cp_sass": {
+      "prebuilt": "prebuilt"
+    },
+    "c": {},
+    "m": {},
+    "pthread": {},
+    "dl": {}
+  },
+  "source": {
+    "registry": "crates.io",
+    "name": "grass",
+    "repo": "https://github.com/connorskees/grass",
+    "license": "MIT"
+  }
+}

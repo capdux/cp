@@ -1,0 +1,22 @@
+{
+  "name": "@cap/biome",
+  "ver": "1.0.0",
+  "description": "Biome native Rust JS/TS/JSX/TSX/JSON formatter C-ABI bindings & cap:task plugin for CP",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "sys": {
+    "cp_biome": {
+      "prebuilt": "prebuilt"
+    },
+    "c": {},
+    "m": {},
+    "pthread": {},
+    "dl": {}
+  },
+  "source": {
+    "registry": "crates.io",
+    "name": "biome_js_formatter",
+    "repo": "https://github.com/biomejs/biome",
+    "license": "MIT"
+  }
+}

@@ -19060,6 +19060,123 @@
         "@cap/rspack"
       ],
       "absorbed_at": "2026-12-07"
+    },
+    {
+      "source_registry": "crates.io",
+      "source_name": "rolldown",
+      "source_repo": "https://github.com/rolldown/rolldown",
+      "license": "MIT",
+      "cp_target": "@cap/rolldown",
+      "kind": "package",
+      "aliases": [
+        "rolldown",
+        "rollup",
+        "@cap/rolldown"
+      ],
+      "absorbed_at": "2026-12-07"
+    },
+    {
+      "source_registry": "crates.io",
+      "source_name": "biome_js_formatter",
+      "source_repo": "https://github.com/biomejs/biome",
+      "license": "MIT",
+      "cp_target": "@cap/biome",
+      "kind": "package",
+      "aliases": [
+        "biome",
+        "@biomejs/biome",
+        "prettier",
+        "@cap/biome"
+      ],
+      "absorbed_at": "2026-12-07"
+    },
+    {
+      "source_registry": "crates.io",
+      "source_name": "grass",
+      "source_repo": "https://github.com/connorskees/grass",
+      "license": "MIT",
+      "cp_target": "@cap/sass",
+      "kind": "package",
+      "aliases": [
+        "sass",
+        "scss",
+        "grass",
+        "dart-sass",
+        "@cap/sass"
+      ],
+      "absorbed_at": "2026-12-07"
+    },
+    {
+      "source_registry": "crates.io",
+      "source_name": "mdxjs",
+      "source_repo": "https://github.com/wooorm/mdxjs-rs",
+      "license": "MIT",
+      "cp_target": "@cap/mdx",
+      "kind": "package",
+      "aliases": [
+        "mdx",
+        "@mdx-js/mdx",
+        "mdxjs",
+        "@cap/mdx"
+      ],
+      "absorbed_at": "2026-12-07"
+    },
+    {
+      "source_registry": "crates.io",
+      "source_name": "minify-html",
+      "source_repo": "https://github.com/wilsonzlin/minify-html",
+      "license": "MIT",
+      "cp_target": "@cap/minify-html",
+      "kind": "package",
+      "aliases": [
+        "minify-html",
+        "html-minifier",
+        "html-minifier-terser",
+        "@cap/minify-html"
+      ],
+      "absorbed_at": "2026-12-07"
+    },
+    {
+      "source_registry": "crates.io",
+      "source_name": "oxc_resolver",
+      "source_repo": "https://github.com/oxc-project/oxc-resolver",
+      "license": "MIT",
+      "cp_target": "@cap/oxc-resolver",
+      "kind": "package",
+      "aliases": [
+        "oxc-resolver",
+        "enhanced-resolve",
+        "@cap/oxc-resolver"
+      ],
+      "absorbed_at": "2026-12-07"
+    },
+    {
+      "source_registry": "crates.io",
+      "source_name": "oxipng",
+      "source_repo": "https://github.com/oxipng/oxipng",
+      "license": "MIT",
+      "cp_target": "@cap/oxipng",
+      "kind": "package",
+      "aliases": [
+        "oxipng",
+        "imagemin-pngquant",
+        "@cap/oxipng"
+      ],
+      "absorbed_at": "2026-12-07"
+    },
+    {
+      "source_registry": "crates.io",
+      "source_name": "resvg",
+      "source_repo": "https://github.com/linebender/resvg",
+      "license": "Apache-2.0",
+      "cp_target": "@cap/resvg",
+      "kind": "package",
+      "aliases": [
+        "resvg",
+        "@resvg/resvg-js",
+        "@cap/resvg"
+      ],
+      "absorbed_at": "2026-12-07"
     }
   ],
   "cap:task": {

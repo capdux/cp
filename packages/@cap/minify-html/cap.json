@@ -1,0 +1,22 @@
+{
+  "name": "@cap/minify-html",
+  "ver": "0.18.1",
+  "description": "minify-html native Rust C-ABI bindings (HTML + inline JS/CSS minifier) & cap:task plugin for CP",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "sys": {
+    "cp_minify_html": {
+      "prebuilt": "prebuilt"
+    },
+    "c": {},
+    "m": {},
+    "pthread": {},
+    "dl": {}
+  },
+  "source": {
+    "registry": "crates.io",
+    "name": "minify-html",
+    "repo": "https://github.com/wilsonzlin/minify-html",
+    "license": "MIT"
+  }
+}
