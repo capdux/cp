@@ -323,6 +323,8 @@ pub fn main(init: std.process.Init) !void {
         try @import("deploy.zig").handleLogout(allocator, args[2..]);
     } else if (std.mem.eql(u8, cmd, "whoami")) {
         try @import("deploy.zig").handleWhoami(allocator, args[2..]);
+    } else if (std.mem.eql(u8, cmd, "task")) {
+        try @import("task.zig").handleTask(allocator, args[2..]);
     } else if (std.mem.eql(u8, cmd, "cache")) {
         try installer.handleCache(allocator, args[2..]);
     } else if (std.mem.eql(u8, cmd, "why")) {
@@ -376,8 +378,12 @@ pub fn main(init: std.process.Init) !void {
             } else {
                 const is_script = try handleRun(allocator, args[1..]);
                 if (!is_script) {
-                    std.debug.print("Unknown command, script, or directory: {s}\n", .{cmd});
-                    usage();
+                    if (@import("task.zig").hasTaskFileInCwd()) {
+                        try @import("task.zig").handleTask(allocator, args[1..]);
+                    } else {
+                        std.debug.print("Unknown command, script, or directory: {s}\n", .{cmd});
+                        usage();
+                    }
                 }
             }
         }
@@ -676,6 +682,7 @@ fn usage() void {
         \\  cap pack [options]            Pack .tar.zst (or --npm .tgz) archives (--strip, --target=<os-arch|all>, --out=<dir>)
         \\  cap publish [options]         Publish .tgz package to npm/Verdaccio registry (--registry, --access, --tag, --otp, --dry-run)
         \\  cap deploy [options]          Deploy CP app to Capdux Cloud (-n, -a, -p, -b, -d, -j, -s, -t, -y, --status, --logs)
+        \\  cap task [name] [options]     Run native multi-threaded CP build pipeline (task.cp; auto-generates from gulpfile.js)
         \\  cap login [-t <tok>] [--local] Save Capdux Cloud API token globally (~/.cap/cloud.json) or in ./.env.local
         \\  cap logout [--local]          Remove saved Capdux Cloud API token
         \\  cap whoami [-j]               Show active Capdux Cloud token source and account identity

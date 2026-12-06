@@ -18990,5 +18990,20 @@
       ],
       "absorbed_at": "2026-12-03"
     }
-  ]
+  ],
+  "cap:gulp": {
+    "kind": "stdlib",
+    "import": "cap:gulp",
+    "path": "lib/gulp/index.cp",
+    "category": "build",
+    "description": "CP native multi-threaded build & task pipeline engine (Vinyl + Bach + Undertaker + Vinyl-FS + Vite/Rolldown hooks + Bazel Action Digest cache)",
+    "aliases": [
+      "gulp",
+      "vinyl",
+      "vinyl-fs",
+      "undertaker",
+      "bach"
+    ],
+    "upstream": "gulp"
+  }
 }

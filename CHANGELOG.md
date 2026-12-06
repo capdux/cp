@@ -2035,3 +2035,15 @@
 
 ## [2026-12-06] - 修复 `cap:web/idb` 可变切片默认值 `""` 导致的 Zig 0.17 编译错误（工单 `task-capsurf-20261206-idb-cursor-empty`）
 - 修复 [lib/web/idb/cursor.cp](file:///data/dev/cp/lib/web/idb/cursor.cp) 中 `pub records: []IDBRecord = ""`（及 `deinit` 中 `_.records = ""`）与 [lib/web/idb/database.cp](file:///data/dev/cp/lib/web/idb/database.cp) 中 `pub name/path: []u8 = ""`，改为 100% 安全的零长可变数组切片 `&empty_records` / `&empty_bytes`（无需 `unsafe` 或 `@constCast`），已通过 `cap build -m -B` 编译并运行 `repro_idb_cursor_empty.cp` 验证并结单。
+
+## [2026-12-06] - 新增 CP 原生多线程构建与任务引擎 `cap:gulp`（`lib/gulp/`）与 `cap task` CLI（含 `gulpfile.js` 自动迁移）
+- 新增标准库 **`cap:gulp`**（并在 [packages/registry.json](file:///data/dev/cp/packages/registry.json) 将 `gulp`/`vinyl`/`vinyl-fs`/`undertaker`/`bach` 统一映射到 `cap:gulp`）：
+  - [lib/gulp/vinyl.cp](file:///data/dev/cp/lib/gulp/vinyl.cp)：`VinylFile` 虚拟文件对象（完整对齐 `_ref/vinyl` 3.0.1：`relative`/`dirname`/`basename`/`stem`/`extname`/`setExtname`/`clone`/`history`）。
+  - [lib/gulp/bach.cp](file:///data/dev/cp/lib/gulp/bach.cp)：`series` / `parallel` 任务组合与原生 OS 多线程执行（`std.Thread` + `--jobs` 并发限流 + 原子错误传播）。
+  - [lib/gulp/undertaker.cp](file:///data/dev/cp/lib/gulp/undertaker.cp)：`Undertaker` 任务注册表、DAG 环检测、多线程分支并行执行、Bazel/Turborepo 内容寻址动作缓存（`.cap/task-cache/<sha256>.ok`，`[HIT]`/`[MISS]`）与 `--timings` 耗时报表。
+  - [lib/gulp/vfs.cp](file:///data/dev/cp/lib/gulp/vfs.cp)：`VinylPipeline`（`src`/`pipe`/`pipeParallel` 多线程切片并行转换/`dest`）+ Vite/Rolldown 统一插件 Hook（`GulpPlugin`：`build_start`/`transform`/`generate_bundle`/`build_end`）+ Bazel 内容未变跳过写盘优化 + `globMatch`（`*`/`**`/`?`/`{a,b}`）与 `exec`。
+  - [lib/gulp/index.cp](file:///data/dev/cp/lib/gulp/index.cp)：对外统一出口与零样板 `runTaskCliFromOsArgv()`。
+- 新增 [cap/src/task.zig](file:///data/dev/cp/cap/src/task.zig) 并接入 [cap/src/main.zig](file:///data/dev/cp/cap/src/main.zig)：
+  - 支持 `cap task [name] [--tasks|-T] [--timings] [--no-cache] [--jobs=<n>] [--init] [--file=<path>]` 与 `cap <task_name>` 简写回退；
+  - 约定文件优先级 `task.cp` → `capfile.cp` → `build.cp`；首次运行若不存在 `task.cp` 但存在 `gulpfile.js`/`gulpfile.mjs`/`gulpfile.ts`，自动静态解析并生成可直接编译运行的 `task.cp`。
+- 新增回归测试 [cap/test/testCapGulp.cp](file:///data/dev/cp/cap/test/testCapGulp.cp)（PASS）与 [scripts/test_cap_task.py](file:///data/dev/cp/scripts/test_cap_task.py)（5/5 PASS），已发布 `ReleaseFast` 正式版 `/root/.cap/bin/cap`。

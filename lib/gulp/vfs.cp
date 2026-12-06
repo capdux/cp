@@ -1,0 +1,389 @@
+// Source: _ref/vinyl-fs (https://github.com/gulpjs/vinyl-fs, v4.0.2, MIT)
+// ============================================================================
+// lib/gulp/vfs.cp — High-Speed Multi-Threaded Vinyl Pipeline (src / pipe / dest)
+// Absorbs Vite/Rolldown unified Plugin Hook + Bazel no-op unchanged-file write
+// ============================================================================
+
+const std = @import("std");
+import { VinylFile } from "./vinyl.cp";
+import { resolveConcurrency } from "./bach.cp";
+
+/// Single-file transform function (used by `pipe` and multi-threaded `pipeParallel`).
+pub type TransformFn = *const fn (std.mem.Allocator, *VinylFile) anyerror!void;
+pub type LifecycleHookFn = *const fn () anyerror!void;
+pub type BundleHookFn = *const fn (std.mem.Allocator, *std.ArrayList(VinylFile)) anyerror!void;
+
+/// Vite / Rolldown-inspired unified plugin lifecycle hooks for pluggable toolchains
+/// (Less / Tailwind / SWC / Rspack / PostCSS / Minifier).
+pub struct GulpPlugin {
+    pub name: []const u8 = "anonymous",
+    pub build_start: LifecycleHookFn? = null,
+    pub transform: TransformFn? = null,
+    pub generate_bundle: BundleHookFn? = null,
+    pub build_end: LifecycleHookFn? = null,
+}
+
+/// Match a single glob pattern supporting `*`, `**`, `?`, and `{a,b}` brace alternation.
+pub fn globMatch(pattern: []const u8, text: []const u8): bool {
+    // Handle brace expansion `{a,b}` (first level)
+    if (lbrace := std.mem.indexOfScalar(u8, pattern, '{')) {
+        if (rbrace := std.mem.indexOfScalarPos(u8, pattern, lbrace + 1, '}')) {
+            const prefix = pattern[0..lbrace];
+            const inner = pattern[lbrace + 1 .. rbrace];
+            const suffix = pattern[rbrace + 1 ..];
+            let it = std.mem.splitScalar(u8, inner, ',');
+            while (alt := it.next()) {
+                let buf: [512]u8 = undefined;
+                if (prefix.len + alt.len + suffix.len <= buf.len) {
+                    @memcpy(buf[0..prefix.len], prefix);
+                    @memcpy(buf[prefix.len .. prefix.len + alt.len], alt);
+                    @memcpy(buf[prefix.len + alt.len .. prefix.len + alt.len + suffix.len], suffix);
+                    const cand = buf[0 .. prefix.len + alt.len + suffix.len];
+                    if (globMatch(cand, text)) return true;
+                }
+            }
+            return false;
+        }
+    }
+    return globMatchCore(pattern, text);
+}
+
+fn globMatchCore(pat: []const u8, txt: []const u8): bool {
+    let pi: usize = 0;
+    let ti: usize = 0;
+    let star_pi: usize? = null;
+    let star_ti: usize = 0;
+
+    while (ti < txt.len) {
+        if (pi + 1 < pat.len && pat[pi] == '*' && pat[pi + 1] == '*') {
+            // `**` matches across path separators
+            let next_pi = pi + 2;
+            if (next_pi < pat.len && pat[next_pi] == '/') next_pi += 1;
+            if (next_pi == pat.len) return true;
+            let k: usize = ti;
+            while (k <= txt.len) : (k += 1) {
+                if (globMatchCore(pat[next_pi..], txt[k..])) return true;
+            }
+            return false;
+        } else if (pi < pat.len && (pat[pi] == '?' || pat[pi] == txt[ti])) {
+            pi += 1;
+            ti += 1;
+        } else if (pi < pat.len && pat[pi] == '*') {
+            star_pi = pi;
+            star_ti = ti;
+            pi += 1;
+        } else if (sp := star_pi) {
+            if (txt[star_ti] == '/') return false;
+            star_ti += 1;
+            ti = star_ti;
+            pi = sp + 1;
+        } else {
+            return false;
+        }
+    }
+    while (pi < pat.len && (pat[pi] == '*' || pat[pi] == '/')) {
+        if (pat[pi] == '*') {
+            pi += 1;
+        } else {
+            break;
+        }
+    }
+    return pi == pat.len;
+}
+
+/// Extract static directory prefix before the first glob wildcard (`*`, `?`, `{`).
+pub fn globBaseDir(pattern: []const u8): []const u8 {
+    let first_wild: usize = pattern.len;
+    let idx: usize = 0;
+    while (idx < pattern.len) : (idx += 1) {
+        const c = pattern[idx];
+        if (c == '*' || c == '?' || c == '{' || c == '[') {
+            first_wild = idx;
+            break;
+        }
+    }
+    if (first_wild == pattern.len) {
+        if (slash := std.mem.lastIndexOfScalar(u8, pattern, '/')) {
+            return pattern[0..slash];
+        }
+        return ".";
+    }
+    const prefix = pattern[0..first_wild];
+    if (slash := std.mem.lastIndexOfScalar(u8, prefix, '/')) {
+        if (slash == 0) return ".";
+        return prefix[0..slash];
+    }
+    return ".";
+}
+
+fn getIo(): std.Io {
+    return std.Io.Threaded.global_single_threaded.io();
+}
+
+pub fn fileExists(path: []const u8): bool {
+    const st = std.Io.Dir.statFile(.cwd(), getIo(), path, .{}) catch null;
+    return st != null;
+}
+
+pub fn ensureDir(dir_path: []const u8) {
+    if (dir_path.len == 0 || std.mem.eql(u8, dir_path, ".")) return;
+    std.Io.Dir.createDirPath(.cwd(), getIo(), dir_path) catch {};
+}
+
+pub fn readFileBytes(alloc: std.mem.Allocator, path: []const u8): ([]u8)? {
+    return std.Io.Dir.readFileAlloc(.cwd(), getIo(), path, alloc, @enumFromInt(64 * 1024 * 1024)) catch null;
+}
+
+pub fn writeFileBytes(path: []const u8, data: []const u8): void! {
+    if (slash := std.mem.lastIndexOfScalar(u8, path, '/')) {
+        if (slash > 0) ensureDir(path[0..slash]);
+    }
+    const io = getIo();
+    const f = std.Io.Dir.createFile(.cwd(), io, path, .{ .truncate = true })?;
+    defer f.close(io);
+    f.writeStreamingAll(io, data)?;
+}
+
+fn walkDirCollect(
+    alloc: std.mem.Allocator,
+    root_dir: []const u8,
+    rel_dir: []const u8,
+    out: *std.ArrayList([]u8),
+): void! {
+    const io = getIo();
+    const open_path = if (rel_dir.len == 0) root_dir else std.fmt.allocPrint(alloc, "{s}/{s}", .{ root_dir, rel_dir })?;
+    defer {
+        if (rel_dir.len > 0) alloc.free(open_path);
+    }
+    let dir = std.Io.Dir.openDir(.cwd(), io, open_path, .{ .iterate = true }) catch return;
+    defer dir.close(io);
+
+    let it = dir.iterate();
+    while (entry := it.next(io) catch null) {
+        if (std.mem.eql(u8, entry.name, ".git") ||
+            std.mem.eql(u8, entry.name, ".cap") ||
+            std.mem.eql(u8, entry.name, "node_modules") ||
+            std.mem.eql(u8, entry.name, "cap_modules"))
+        {
+            continue;
+        }
+        const child_rel = if (rel_dir.len == 0)
+            alloc.dupe(u8, entry.name)?
+        else
+            std.fmt.allocPrint(alloc, "{s}/{s}", .{ rel_dir, entry.name })?;
+
+        if (entry.kind == .directory) {
+            walkDirCollect(alloc, root_dir, child_rel, out)?;
+            alloc.free(child_rel);
+        } else if (entry.kind == .file) {
+            const full_rel = if (std.mem.eql(u8, root_dir, "."))
+                child_rel
+            else
+                std.fmt.allocPrint(alloc, "{s}/{s}", .{ std.mem.trimEnd(u8, root_dir, "/"), child_rel })?;
+            if (!std.mem.eql(u8, root_dir, ".")) alloc.free(child_rel);
+            out.append(alloc, full_rel)?;
+        } else {
+            alloc.free(child_rel);
+        }
+    }
+}
+
+fn strLess(_: void, a: []u8, b: []u8): bool {
+    return std.mem.order(u8, a, b) == .lt;
+}
+
+/// Expand one or more glob patterns (supporting `!negation`) into sorted matching relative paths.
+pub fn globFiles(alloc: std.mem.Allocator, cwd: []const u8, patterns: []const []const u8): std.ArrayList([]u8)! {
+    let all_files: std.ArrayList([]u8) = .empty;
+    defer {
+        for (p of all_files.items) alloc.free(p);
+        all_files.deinit(alloc);
+    }
+    walkDirCollect(alloc, cwd, "", &all_files)?;
+
+    let matched: std.ArrayList([]u8) = .empty;
+    errdefer {
+        for (p of matched.items) alloc.free(p);
+        matched.deinit(alloc);
+    }
+
+    for (rel of all_files.items) {
+        let included = false;
+        for (raw_pat of patterns) {
+            if (raw_pat.len == 0) continue;
+            if (raw_pat[0] == '!') {
+                if (globMatch(raw_pat[1..], rel)) included = false;
+            } else {
+                const clean_pat = if (std.mem.startsWith(u8, raw_pat, "./")) raw_pat[2..] else raw_pat;
+                if (globMatch(clean_pat, rel)) included = true;
+            }
+        }
+        if (included) {
+            matched.append(alloc, alloc.dupe(u8, rel)?)?;
+        }
+    }
+    std.mem.sort([]u8, matched.items, {}, strLess);
+    return matched;
+}
+
+struct TransformSliceCtx {
+    pub alloc: std.mem.Allocator,
+    pub files: []VinylFile,
+    pub transform_fn: TransformFn,
+    pub failed: std.atomic.Value(bool),
+}
+
+fn transformSliceWorker(ctx: *TransformSliceCtx) {
+    for (*f of ctx.files) {
+        ctx.transform_fn(ctx.alloc, f) catch {
+            ctx.failed.store(true, .release);
+            return;
+        };
+    }
+}
+
+/// In-memory multi-threaded Vinyl file pipeline (`src() -> pipe() -> dest()`).
+pub struct VinylPipeline {
+    pub alloc: std.mem.Allocator,
+    pub files: std.ArrayList(VinylFile) = .empty,
+    pub written_count: usize = 0,
+    pub skipped_unchanged: usize = 0,
+
+    pub static fn init(alloc: std.mem.Allocator): VinylPipeline {
+        return VinylPipeline{
+            .alloc = alloc,
+            .files = .empty,
+            .written_count = 0,
+            .skipped_unchanged = 0,
+        };
+    }
+
+    pub fn deinit(*_) {
+        for (*f of _.files.items) f.deinit(_.alloc);
+        _.files.deinit(_.alloc);
+    }
+
+    /// Load files matching glob pattern(s) into memory as `VinylFile`s (vinyl-fs `src`).
+    pub static fn src(alloc: std.mem.Allocator, patterns: []const []const u8): VinylPipeline! {
+        let pipeline = VinylPipeline.init(alloc);
+        errdefer pipeline.deinit();
+
+        const base = if (patterns.len > 0) globBaseDir(patterns[0]) else ".";
+        let paths = globFiles(alloc, ".", patterns)?;
+        defer {
+            for (p of paths.items) alloc.free(p);
+            paths.deinit(alloc);
+        }
+
+        for (rel of paths.items) {
+            if (bytes := readFileBytes(alloc, rel)) {
+                defer alloc.free(bytes);
+                const vf = VinylFile.initOwned(alloc, ".", base, rel, bytes)?;
+                pipeline.files.append(alloc, vf)?;
+            }
+        }
+        return pipeline;
+    }
+
+    /// Transform every file sequentially in memory.
+    pub fn pipe(*_, transform_fn: TransformFn): (*VinylPipeline)! {
+        for (*f of _.files.items) {
+            transform_fn(_.alloc, f)?;
+        }
+        return _;
+    }
+
+    /// Transform files in parallel across CP native OS threads (`std.Thread`),
+    /// partitioning `files` into `jobs` contiguous slices (zero lock contention!).
+    pub fn pipeParallel(*_, transform_fn: TransformFn, max_jobs: usize): (*VinylPipeline)! {
+        const n = _.files.items.len;
+        if (n == 0) return _;
+        const jobs = @min(resolveConcurrency(max_jobs), n);
+        if (jobs <= 1) {
+            return _.pipe(transform_fn);
+        }
+
+        let ctxs = _.alloc.alloc(TransformSliceCtx, jobs)?;
+        defer _.alloc.free(ctxs);
+        let threads = _.alloc.alloc(std.Thread?, jobs)?;
+        defer _.alloc.free(threads);
+
+        const chunk = (n + jobs - 1) / jobs;
+        let w: usize = 0;
+        let active: usize = 0;
+        while (w < jobs) : (w += 1) {
+            const start = w * chunk;
+            if (start >= n) break;
+            const end = @min(start + chunk, n);
+            ctxs[w] = TransformSliceCtx{
+                .alloc = _.alloc,
+                .files = _.files.items[start..end],
+                .transform_fn = transform_fn,
+                .failed = std.atomic.Value(bool).init(false),
+            };
+            threads[w] = std.Thread.spawn(.{}, transformSliceWorker, .{ &ctxs[w] }) catch null;
+            if (threads[w] == null) transformSliceWorker(&ctxs[w]);
+            active += 1;
+        }
+
+        let any_failed = false;
+        let i: usize = 0;
+        while (i < active) : (i += 1) {
+            if (th := threads[i]) th.join();
+            if (ctxs[i].failed.load(.acquire)) any_failed = true;
+        }
+        if (any_failed) return error.ParallelTransformFailed;
+        return _;
+    }
+
+    /// Apply a Vite/Rolldown-style `GulpPlugin` (with multi-threaded `transform` hook!).
+    pub fn usePlugin(*_, plugin: GulpPlugin, max_jobs: usize): (*VinylPipeline)! {
+        if (bs := plugin.build_start) { bs()?; }
+        if (tf := plugin.transform) {
+            * = _.pipeParallel(tf, max_jobs)?;
+        }
+        if (gb := plugin.generate_bundle) { gb(_.alloc, &_.files)?; }
+        if (be := plugin.build_end) { be()?; }
+        return _;
+    }
+
+    /// Write pipeline files to `out_dir` (vinyl-fs `dest`).
+    /// Bazel-inspired optimization: compares existing destination bytes before writing —
+    /// unchanged files are skipped without bumping mtime!
+    pub fn dest(*_, out_dir: []const u8): (*VinylPipeline)! {
+        ensureDir(out_dir);
+        const clean_out = std.mem.trimEnd(u8, out_dir, "/");
+        for (f of _.files.items) {
+            const rel = f.relative();
+            if (rel.len == 0) continue;
+            const target_path = std.fmt.allocPrint(_.alloc, "{s}/{s}", .{ clean_out, rel })?;
+            defer _.alloc.free(target_path);
+
+            // Skip write if destination already has byte-identical content (preserves mtime!)
+            if (existing := readFileBytes(_.alloc, target_path)) {
+                defer _.alloc.free(existing);
+                if (std.mem.eql(u8, existing, f.contents)) {
+                    _.skipped_unchanged += 1;
+                    continue;
+                }
+            }
+            writeFileBytes(target_path, f.contents)?;
+            _.written_count += 1;
+        }
+        return _;
+    }
+}
+
+/// Run an external CLI command (e.g. Rspack / Tailwind / Less bridge) from inside a CP task.
+pub fn exec(alloc: std.mem.Allocator, argv: []const []const u8): void! {
+    const io = getIo();
+    const res = std.process.run(alloc, io, .{ .argv = argv })?;
+    defer alloc.free(res.stdout);
+    defer alloc.free(res.stderr);
+    switch (res.term) {
+        .exited => |code| {
+            if (code != 0) return error.ExecFailed;
+        },
+        else => return error.ExecFailed,
+    }
+}

@@ -906,3 +906,7 @@
 
 ## 2026-12-06: 修复 `lib/web/idb/cursor.cp` & `database.cp` 可变切片默认值 `""`（工单 `task-capsurf-20261206-idb-cursor-empty`）
 - 排查发现源码中直接对可变切片字段 `[]IDBRecord` / `[]u8` 赋空串字面量 `""`，改为模块级零长可变数组 `&empty_records` / `&empty_bytes` 后 `cap build -m -B` 与运行验证全部通过，已结单通知 `capsurf_agy`。
+
+## 2026-12-06: 落地 CP 原生多线程任务与构建引擎 `cap:gulp` + `cap task` + `gulpfile.js` 自动迁移
+- 按路线 A 将 `_ref/vinyl` + `_ref/bach` + `_ref/undertaker` + `_ref/vinyl-fs` 统一收口至 [lib/gulp/](file:///data/dev/cp/lib/gulp/index.cp)，并吸收 Vite/Rolldown 统一 `GulpPlugin` Hook 与 Bazel/Turborepo Action Digest 缓存及无变化不落盘优化，利用 `std.Thread` 实现任务级（`parallel`）与文件级（`pipeParallel`）双重原生多线程加速。
+- 在 [cap/src/task.zig](file:///data/dev/cp/cap/src/task.zig) 实现 `cap task` 与 `gulpfile.js` → `task.cp` 首次自动生成，CP 单测与 5 项端到端回归全绿。
