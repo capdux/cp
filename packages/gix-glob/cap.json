@@ -1,0 +1,7 @@
+{
+  "name": "gix-glob",
+  "version": "0.30.0",
+  "description": "A crate of the gitoxide project dealing with glob pattern matching and search lists",
+  "entry": "src/index.cp",
+  "license": "MIT OR Apache-2.0"
+}

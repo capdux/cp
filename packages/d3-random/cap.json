@@ -1,0 +1,7 @@
+{
+  "name": "d3-random",
+  "version": "3.0.2",
+  "description": "Generate random numbers from various distributions. (npm d3-random 1:1 port in pure CP)",
+  "entry": "src/index.cp",
+  "license": "ISC"
+}

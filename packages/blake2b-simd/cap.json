@@ -1,0 +1,7 @@
+{
+  "name": "blake2b-simd",
+  "version": "1.0.5",
+  "description": "A pure CP BLAKE2b and BLAKE2bp implementation with 1-way, 2-way (SSE4.1-style), and 4-way (AVX2-style) parallel SIMD compression",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

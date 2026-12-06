@@ -1,0 +1,16 @@
+{
+  "name": "avif-serialize",
+  "version": "0.8.9",
+  "ver": "0.8.9",
+  "description": "Minimal writer for AVIF header structure (MPEG/HEIF/MIAF/ISO-BMFF) — 1:1 port of crates.io/avif-serialize",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "BSD-3-Clause",
+  "source": {
+    "registry": "crates.io",
+    "name": "avif-serialize",
+    "ver": "0.8.9",
+    "repo": "https://github.com/kornelski/avif-serialize",
+    "license": "BSD-3-Clause"
+  }
+}

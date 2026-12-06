@@ -20487,5 +20487,181 @@
     "source": "npm/simple-concat@1.0.1 (https://github.com/feross/simple-concat, MIT) | Upstream LOC: 15 -> CP LOC: 165 (1100.0%)",
     "registry": "npm",
     "upstream": "simple-concat@1.0.1"
+  },
+  "avif-serialize": {
+    "name": "avif-serialize",
+    "version": "0.8.9",
+    "description": "Minimal writer for AVIF header structure (MPEG/HEIF/MIAF/ISO-BMFF) — 1:1 port of crates.io/avif-serialize",
+    "path": "packages/avif-serialize",
+    "entry": "src/index.cp",
+    "license": "BSD-3-Clause",
+    "source": "crates.io/avif-serialize@0.8.9 (https://github.com/kornelski/avif-serialize, BSD-3-Clause) | Upstream LOC: 1461 -> CP LOC: 1839 (125.9%)",
+    "registry": "crates.io",
+    "upstream": "avif-serialize@0.8.9"
+  },
+  "sqlformat": {
+    "name": "sqlformat",
+    "version": "0.5.1",
+    "description": "Formats whitespace in a SQL string to make it easier to read (Generic, PostgreSql, SQLServer dialects, placeholders, fmt:off/on) — 1:1 port of crates.io/sqlformat",
+    "path": "packages/sqlformat",
+    "entry": "src/index.cp",
+    "license": "MIT OR Apache-2.0",
+    "source": "crates.io/sqlformat@0.5.1 (https://github.com/shssoichiro/sqlformat-rs, MIT OR Apache-2.0) | Upstream LOC: 2637 -> CP LOC: 2558 (97.0%)",
+    "registry": "crates.io",
+    "upstream": "sqlformat@0.5.1"
+  },
+  "gix-actor": {
+    "name": "gix-actor",
+    "version": "0.45.0",
+    "description": "A way to identify git actors (Identity, IdentityRef, Signature, SignatureRef, decode) — 1:1 port of crates.io/gix-actor",
+    "path": "packages/gix-actor",
+    "entry": "src/index.cp",
+    "license": "MIT OR Apache-2.0",
+    "source": "crates.io/gix-actor@0.45.0 (https://github.com/GitoxideLabs/gitoxide, MIT OR Apache-2.0) | Upstream LOC: 446 -> CP LOC: 808 (181.2%)",
+    "registry": "crates.io",
+    "upstream": "gix-actor@0.45.0"
+  },
+  "dary-heap": {
+    "name": "dary-heap",
+    "version": "0.3.9",
+    "description": "A d-ary heap (DaryHeap, BinaryHeap..OctonaryHeap, PeekMut, Drain, DrainSorted, IntoIterSorted) — 1:1 port of crates.io/dary_heap",
+    "path": "packages/dary-heap",
+    "entry": "src/index.cp",
+    "license": "MIT OR Apache-2.0",
+    "source": "crates.io/dary_heap@0.3.9 (https://github.com/hanmertens/dary_heap, MIT OR Apache-2.0) | Upstream LOC: 2220 -> CP LOC: 1826 (82.3%)",
+    "registry": "crates.io",
+    "upstream": "dary_heap@0.3.9"
+  },
+  "blake2b-simd": {
+    "name": "blake2b-simd",
+    "version": "1.0.5",
+    "description": "A pure CP BLAKE2b and BLAKE2bp implementation with 1-way, 2-way (SSE4.1-style), and 4-way (AVX2-style) parallel SIMD compression",
+    "path": "packages/blake2b-simd",
+    "entry": "src/index.cp",
+    "license": "MIT",
+    "source": "crates.io/blake2b_simd@1.0.5 (https://github.com/oconnor663/blake2_simd, MIT) | Upstream LOC: 3563 -> CP LOC: 2916 (81.8%)",
+    "registry": "crates.io",
+    "upstream": "blake2b_simd@1.0.5"
+  },
+  "gix-glob": {
+    "name": "gix-glob",
+    "version": "0.30.0",
+    "description": "A crate of the gitoxide project dealing with glob pattern matching and search lists",
+    "path": "packages/gix-glob",
+    "entry": "src/index.cp",
+    "license": "MIT OR Apache-2.0",
+    "source": "crates.io/gix-glob@0.30.0 (https://github.com/GitoxideLabs/gitoxide, MIT OR Apache-2.0) | Upstream LOC: 976 -> CP LOC: 1321 (135.3%)",
+    "registry": "crates.io",
+    "upstream": "gix-glob@0.30.0"
+  },
+  "hex-conservative": {
+    "name": "hex-conservative",
+    "version": "1.3.0",
+    "description": "A hex encoding and decoding crate with a conservative MSRV and dependency policy.",
+    "path": "packages/hex-conservative",
+    "entry": "src/index.cp",
+    "license": "CC0-1.0",
+    "source": "crates.io/hex-conservative@1.3.0 (https://github.com/rust-bitcoin/hex-conservative, CC0-1.0) | Upstream LOC: 2058 -> CP LOC: 1708 (83.0%)",
+    "registry": "crates.io",
+    "upstream": "hex-conservative@1.3.0"
+  },
+  "d3-polygon": {
+    "name": "d3-polygon",
+    "version": "3.0.2",
+    "description": "Geometric operations for two-dimensional polygons. (npm d3-polygon 1:1 port in pure CP)",
+    "path": "packages/d3-polygon",
+    "entry": "src/index.cp",
+    "license": "ISC",
+    "source": "npm/d3-polygon@3.0.2 (https://github.com/d3/d3-polygon, ISC) | Upstream LOC: 136 -> CP LOC: 278 (204.4%)",
+    "registry": "npm",
+    "upstream": "d3-polygon@3.0.2"
+  },
+  "d3-random": {
+    "name": "d3-random",
+    "version": "3.0.2",
+    "description": "Generate random numbers from various distributions. (npm d3-random 1:1 port in pure CP)",
+    "path": "packages/d3-random",
+    "entry": "src/index.cp",
+    "license": "ISC",
+    "source": "npm/d3-random@3.0.2 (https://github.com/d3/d3-random, ISC) | Upstream LOC: 331 -> CP LOC: 810 (244.7%)",
+    "registry": "npm",
+    "upstream": "d3-random@3.0.2"
+  },
+  "engine.io-parser": {
+    "name": "engine.io-parser",
+    "version": "5.2.3",
+    "description": "Parser for the client for the realtime Engine. (npm engine.io-parser 1:1 port in pure CP)",
+    "path": "packages/engine.io-parser",
+    "entry": "src/index.cp",
+    "license": "MIT",
+    "source": "npm/engine.io-parser@5.2.3 (https://github.com/socketio/socket.io, MIT) | Upstream LOC: 258 -> CP LOC: 575 (222.9%)",
+    "registry": "npm",
+    "upstream": "engine.io-parser@5.2.3"
+  },
+  "redis-parser": {
+    "name": "redis-parser",
+    "version": "3.0.0",
+    "description": "The nodejs redis protocol parser. (npm redis-parser 1:1 port in pure CP)",
+    "path": "packages/redis-parser",
+    "entry": "src/index.cp",
+    "license": "MIT",
+    "source": "npm/redis-parser@3.0.0 (https://github.com/NodeRedis/node-redis-parser, MIT) | Upstream LOC: 555 -> CP LOC: 802 (144.5%)",
+    "registry": "npm",
+    "upstream": "redis-parser@3.0.0"
+  },
+  "fast-decode-uri-component": {
+    "name": "fast-decode-uri-component",
+    "version": "1.0.1",
+    "description": "Fast and safe decodeURIComponent",
+    "path": "packages/fast-decode-uri-component",
+    "entry": "src/index.cp",
+    "license": "MIT",
+    "source": "npm/fast-decode-uri-component@1.0.1 (https://github.com/delvedor/fast-decode-uri-component, MIT) | Upstream LOC: 115 -> CP LOC: 162 (140.9%)",
+    "registry": "npm",
+    "upstream": "fast-decode-uri-component@1.0.1"
+  },
+  "strip-literal": {
+    "name": "strip-literal",
+    "version": "4.0.0",
+    "description": "Strip comments and string literals from JavaScript code",
+    "path": "packages/strip-literal",
+    "entry": "src/index.cp",
+    "license": "MIT",
+    "source": "npm/strip-literal@4.0.0 (https://github.com/antfu/strip-literal, MIT) | Upstream LOC: 66 -> CP LOC: 551 (834.8%)",
+    "registry": "npm",
+    "upstream": "strip-literal@4.0.0"
+  },
+  "hookable": {
+    "name": "hookable",
+    "version": "6.1.2",
+    "description": "Awaitable hook system",
+    "path": "packages/hookable",
+    "entry": "src/index.cp",
+    "license": "MIT",
+    "source": "npm/hookable@6.1.2 (https://github.com/unjs/hookable, MIT) | Upstream LOC: 257 -> CP LOC: 888 (345.5%)",
+    "registry": "npm",
+    "upstream": "hookable@6.1.2"
+  },
+  "param-case": {
+    "name": "param-case",
+    "version": "4.0.0",
+    "description": "Transform into a lower cased string with dashes between words",
+    "path": "packages/param-case",
+    "entry": "src/index.cp",
+    "license": "MIT",
+    "source": "npm/param-case@4.0.0 (https://github.com/blakeembrey/change-case, MIT) | Upstream LOC: 5 -> CP LOC: 333 (6660.0%)",
+    "registry": "npm",
+    "upstream": "param-case@4.0.0"
+  },
+  "pascal-case": {
+    "name": "pascal-case",
+    "version": "4.0.0",
+    "description": "Transform into a string of capitalized words without separators",
+    "path": "packages/pascal-case",
+    "entry": "src/index.cp",
+    "license": "MIT",
+    "source": "npm/pascal-case@4.0.0 (https://github.com/blakeembrey/change-case, MIT) | Upstream LOC: 12 -> CP LOC: 418 (3483.3%)",
+    "registry": "npm",
+    "upstream": "pascal-case@4.0.0"
   }
 }

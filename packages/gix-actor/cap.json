@@ -1,0 +1,16 @@
+{
+  "name": "gix-actor",
+  "version": "0.45.0",
+  "ver": "0.45.0",
+  "description": "A way to identify git actors (Identity, IdentityRef, Signature, SignatureRef, decode) — 1:1 port of crates.io/gix-actor",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "gix-actor",
+    "ver": "0.45.0",
+    "repo": "https://github.com/GitoxideLabs/gitoxide",
+    "license": "MIT OR Apache-2.0"
+  }
+}

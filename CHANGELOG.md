@@ -2220,3 +2220,24 @@
   - `packages/detect-node/`（`detect-node@2.1.0`）+ `cap/test/testPkgDetectNode.cp`
   - `packages/simple-concat/`（`simple-concat@1.0.1`）+ `cap/test/testPkgSimpleConcat.cp`
 - **文档与注册**：运行 `python3 scripts/gen_pkg_docs.py --apply` 自动生成全部 16 套英文 `README.md`、中文 `README.zh-CN.md`、`README_AGENT.md` 与 `src/index.d.cp`，并更新 `packages/registry.json`（全库总数达 **1,034**）。
+
+## 2026-12-07 — Top 2000 真实下载榜生态迁移 Batch 8（16 个裸库，16/16 `cap test -m` PASS；生态总计 1,050 包）
+- **新增 crates.io 纯 CP 裸库（7 个）**：
+  - `packages/avif-serialize/`（`avif-serialize@0.8.9`，125.9% LOC / 1,839 LOC，完整 ISO-BMFF/HEIF/MIAF AVIF Box 序列化器）+ `cap/test/testPkgAvifSerialize.cp`
+  - `packages/sqlformat/`（`sqlformat@0.5.1`，97.0% LOC / 2,558 LOC，多方言 SQL 美化与格式化器）+ `cap/test/testPkgSqlformat.cp`
+  - `packages/gix-actor/`（`gix-actor@0.45.0`，181.2% LOC / 808 LOC）+ `cap/test/testPkgGixActor.cp`
+  - `packages/dary-heap/`（`dary_heap@0.3.9`，82.3% LOC / 1,826 LOC，泛型 D 叉堆）+ `cap/test/testPkgDaryHeap.cp`
+  - `packages/blake2b-simd/`（`blake2b_simd@1.0.5`，81.8% LOC / 2,916 LOC，BLAKE2b + BLAKE2bp + 多路 SIMD 并行哈希）+ `cap/test/testPkgBlake2bSimd.cp`
+  - `packages/gix-glob/`（`gix-glob@0.30.0`，135.3% LOC / 1,321 LOC，Git `.gitignore` 通配符引擎）+ `cap/test/testPkgGixGlob.cp`
+  - `packages/hex-conservative/`（`hex-conservative@1.3.0`，83.0% LOC / 1,708 LOC）+ `cap/test/testPkgHexConservative.cp`
+- **新增 npm 纯 CP 裸库（9 个）**：
+  - `packages/d3-polygon/`（`d3-polygon@3.0.2`，204.4% LOC）+ `cap/test/testPkgD3Polygon.cp`
+  - `packages/d3-random/`（`d3-random@3.0.2`，244.7% LOC / 810 LOC，17 种统计概率分布 PRNG）+ `cap/test/testPkgD3Random.cp`
+  - `packages/engine.io-parser/`（`engine.io-parser@5.2.3`，222.9% LOC）+ `cap/test/testPkgEngineIoParser.cp`
+  - `packages/redis-parser/`（`redis-parser@3.0.0`，144.5% LOC / 802 LOC，RESP2 流式解析器）+ `cap/test/testPkgRedisParser.cp`
+  - `packages/fast-decode-uri-component/`（`fast-decode-uri-component@1.0.1`，140.9% LOC）+ `cap/test/testPkgFastDecodeUriComponent.cp`
+  - `packages/strip-literal/`（`strip-literal@4.0.0`，834.8% LOC）+ `cap/test/testPkgStripLiteral.cp`
+  - `packages/hookable/`（`hookable@6.1.2`，345.5% LOC / 888 LOC）+ `cap/test/testPkgHookable.cp`
+  - `packages/param-case/`（`param-case@4.0.0`）+ `cap/test/testPkgParamCase.cp`
+  - `packages/pascal-case/`（`pascal-case@4.0.0`）+ `cap/test/testPkgPascalCase.cp`
+- **文档与注册**：运行 `python3 scripts/gen_pkg_docs.py --apply` 自动生成全部 16 套英文 `README.md`、中文 `README.zh-CN.md`、`README_AGENT.md` 与 `src/index.d.cp`，并更新 `packages/registry.json`（全库总数达 **1,050**）。

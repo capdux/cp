@@ -1,0 +1,7 @@
+{
+  "name": "hex-conservative",
+  "version": "1.3.0",
+  "description": "A hex encoding and decoding crate with a conservative MSRV and dependency policy.",
+  "entry": "src/index.cp",
+  "license": "CC0-1.0"
+}

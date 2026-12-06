@@ -1,0 +1,7 @@
+{
+  "name": "redis-parser",
+  "version": "3.0.0",
+  "description": "The nodejs redis protocol parser. (npm redis-parser 1:1 port in pure CP)",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

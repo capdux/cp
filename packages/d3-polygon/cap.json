@@ -1,0 +1,7 @@
+{
+  "name": "d3-polygon",
+  "version": "3.0.2",
+  "description": "Geometric operations for two-dimensional polygons. (npm d3-polygon 1:1 port in pure CP)",
+  "entry": "src/index.cp",
+  "license": "ISC"
+}

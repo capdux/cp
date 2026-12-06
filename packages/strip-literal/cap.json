@@ -1,0 +1,7 @@
+{
+  "name": "strip-literal",
+  "version": "4.0.0",
+  "description": "Strip comments and string literals from JavaScript code",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

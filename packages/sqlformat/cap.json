@@ -1,0 +1,16 @@
+{
+  "name": "sqlformat",
+  "version": "0.5.1",
+  "ver": "0.5.1",
+  "description": "Formats whitespace in a SQL string to make it easier to read (Generic, PostgreSql, SQLServer dialects, placeholders, fmt:off/on) — 1:1 port of crates.io/sqlformat",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "sqlformat",
+    "ver": "0.5.1",
+    "repo": "https://github.com/shssoichiro/sqlformat-rs",
+    "license": "MIT OR Apache-2.0"
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "name": "engine.io-parser",
+  "version": "5.2.3",
+  "description": "Parser for the client for the realtime Engine. (npm engine.io-parser 1:1 port in pure CP)",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

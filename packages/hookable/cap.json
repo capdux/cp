@@ -1,0 +1,7 @@
+{
+  "name": "hookable",
+  "version": "6.1.2",
+  "description": "Awaitable hook system",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

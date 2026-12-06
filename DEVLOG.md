@@ -989,3 +989,10 @@
   - `err-code`：`createError` 对解包后的可选指针 `errOpt.?` 通过 `unsafe { @ptrCast(errOpt.?) }` 传递可变指针给 `assign`。
   - `gix-date`：`parse_relative.cp` 中 `flushPending` 参数 `pending: *i64?` 改为 `pending: *(i64?)` 修正优先级。
 - **结果**：16/16 全部 `cap test -m` PASS，`gen_pkg_docs.py --apply` 16/16 零失败，`sync_session_audit.py --check` 零遗漏。累计 Top 2000 已完成 **109 个包（109/109 PASS）**，CP 包生态总数达 **1,034 个**。
+
+## 2026-12-07 — Top 2000 真实下载榜生态迁移 Batch 8 执行记录
+- **批次规模**：4 路并行子智能体完成 16 个包（7 个 crates.io + 9 个 npm），其中 **14 个包零修改一次性通过 `cap test -m`**（8C 全部 4 个、8D 全部 5 个、`avif-serialize`、`gix-actor`、`dary-heap`、`gix-glob`、`hex-conservative`）！
+- **验证与自愈修复**：
+  - `sqlformat`：`FormatOptions.inline` 重命名为 `inline_mode` 避开 Zig 保留字 `inline`。
+  - `blake2b-simd`：`many.cp` 中 `hash_many_jobs` 切片可变写入修正、`blake2bp.cp` 消除 `count` 参数遮蔽、`avx2.cp` 重命名 `i0..i3` 为 `k0..k3`（避开 Zig 位宽原语名）、`dispatch.cp` 移除多余 `u128` 导入。
+- **结果**：16/16 全部 `cap test -m` PASS，`gen_pkg_docs.py --apply` 16/16 零失败，`sync_session_audit.py --check` 零遗漏。累计 Top 2000 已完成 **125 个包（125/125 PASS）**，CP 包生态总数达 **1,050 个**。

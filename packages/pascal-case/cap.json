@@ -1,0 +1,7 @@
+{
+  "name": "pascal-case",
+  "version": "4.0.0",
+  "description": "Transform into a string of capitalized words without separators",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

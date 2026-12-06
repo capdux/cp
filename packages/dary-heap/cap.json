@@ -1,0 +1,16 @@
+{
+  "name": "dary-heap",
+  "version": "0.3.9",
+  "ver": "0.3.9",
+  "description": "A d-ary heap (DaryHeap, BinaryHeap..OctonaryHeap, PeekMut, Drain, DrainSorted, IntoIterSorted) — 1:1 port of crates.io/dary_heap",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "dary_heap",
+    "ver": "0.3.9",
+    "repo": "https://github.com/hanmertens/dary_heap",
+    "license": "MIT OR Apache-2.0"
+  }
+}

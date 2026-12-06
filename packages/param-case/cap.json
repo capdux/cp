@@ -1,0 +1,7 @@
+{
+  "name": "param-case",
+  "version": "4.0.0",
+  "description": "Transform into a lower cased string with dashes between words",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}
