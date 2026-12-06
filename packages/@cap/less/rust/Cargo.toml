@@ -1,0 +1,23 @@
+[workspace]
+
+[package]
+name = "cp_less"
+version = "1.0.0"
+edition = "2021"
+license = "MIT"
+description = "Thin C-ABI cdylib bridge exposing native Rust Less compiler (undercoat) to CP"
+
+[lib]
+name = "cp_less"
+crate-type = ["cdylib"]
+
+[dependencies]
+undercoat = "0.13.0"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+
+[profile.release]
+opt-level = 3
+lto = false
+codegen-units = 16
+strip = "symbols"

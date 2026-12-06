@@ -1,0 +1,22 @@
+{
+  "name": "@cap/less",
+  "ver": "0.13.0",
+  "description": "Less 4.x native Rust compiler (undercoat) C-ABI bindings & cap:task plugin for CP (zero Node.js)",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "sys": {
+    "cp_less": {
+      "prebuilt": "prebuilt"
+    },
+    "c": {},
+    "m": {},
+    "pthread": {},
+    "dl": {}
+  },
+  "source": {
+    "registry": "crates.io",
+    "name": "undercoat",
+    "repo": "https://github.com/gaojunran/undercoat",
+    "license": "MIT"
+  }
+}

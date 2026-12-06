@@ -350,6 +350,20 @@ pub struct VinylPipeline {
         return _;
     }
 
+    /// Replace all occurrences of `needle` with `replacement` across all buffered files
+    /// in the pipeline (drop-in replacement for `gulp-replace`).
+    pub fn replaceLiteral(*_, needle: []const u8, replacement: []const u8): (*VinylPipeline)! {
+        if (needle.len == 0) return _;
+        for (*f of _.files.items) {
+            if (!f.has_contents) continue;
+            if (std.mem.indexOf(u8, f.contents, needle) == null) continue;
+            const replaced = replaceAllBytes(_.alloc, f.contents, needle, replacement)?;
+            defer _.alloc.free(replaced);
+            f.setContents(_.alloc, replaced)?;
+        }
+        return _;
+    }
+
     /// Transform files in parallel across CP native OS threads (`std.Thread`),
     /// partitioning `files` into `jobs` contiguous slices (zero lock contention!).
     pub fn pipeParallel(*_, transform_fn: TransformFn, max_jobs: usize): (*VinylPipeline)! {
@@ -618,6 +632,30 @@ pub fn watch(
         }
     }
     return triggered;
+}
+
+/// Replace all occurrences of `needle` in `input` with `replacement` (caller owns result).
+pub fn replaceAllBytes(
+    alloc: std.mem.Allocator,
+    input: []const u8,
+    needle: []const u8,
+    replacement: []const u8,
+): ([]u8)! {
+    if (needle.len == 0) return alloc.dupe(u8, input);
+    let out: std.ArrayList(u8) = .empty;
+    errdefer out.deinit(alloc);
+    let pos: usize = 0;
+    while (pos < input.len) {
+        if (idx := std.mem.indexOfPos(u8, input, pos, needle)) {
+            out.appendSlice(alloc, input[pos..idx])?;
+            out.appendSlice(alloc, replacement)?;
+            pos = idx + needle.len;
+        } else {
+            out.appendSlice(alloc, input[pos..])?;
+            break;
+        }
+    }
+    return out.toOwnedSlice(alloc);
 }
 
 /// Run an external CLI command (e.g. Rspack / Tailwind / Less bridge) from inside a CP task.

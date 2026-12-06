@@ -1,0 +1,13 @@
+{
+  "name": "@cap/purgecss",
+  "ver": "1.0.0",
+  "description": "Fast pure-CP CSS tree-shaker (PurgeCSS replacement) & cap:task plugin for CP",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "npm",
+    "name": "purgecss",
+    "repo": "https://github.com/FullHuman/purgecss",
+    "license": "MIT"
+  }
+}

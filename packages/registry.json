@@ -19177,6 +19177,35 @@
         "@cap/resvg"
       ],
       "absorbed_at": "2026-12-07"
+    },
+    {
+      "source_registry": "crates.io",
+      "source_name": "undercoat",
+      "source_repo": "https://github.com/gaojunran/undercoat",
+      "license": "MIT",
+      "cp_target": "@cap/less",
+      "kind": "package",
+      "aliases": [
+        "less",
+        "gulp-less",
+        "undercoat",
+        "@cap/less"
+      ],
+      "absorbed_at": "2026-12-07"
+    },
+    {
+      "source_registry": "npm",
+      "source_name": "purgecss",
+      "source_repo": "https://github.com/FullHuman/purgecss",
+      "license": "MIT",
+      "cp_target": "@cap/purgecss",
+      "kind": "package",
+      "aliases": [
+        "purgecss",
+        "@fullhuman/postcss-purgecss",
+        "@cap/purgecss"
+      ],
+      "absorbed_at": "2026-12-07"
     }
   ],
   "cap:task": {

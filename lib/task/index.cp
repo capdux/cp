@@ -50,8 +50,15 @@ export {
     writeFileBytes,
     watch,
     watchIncremental,
+    replaceAllBytes,
     exec,
 } from "./vfs.cp";
+export {
+    ServeOptions,
+    mimeTypeForPath,
+    buildStaticHttpResponse,
+    serveStatic,
+} from "./serve.cp";
 
 import { Undertaker } from "./undertaker.cp";
 import { VinylPipeline } from "./vfs.cp";

@@ -929,3 +929,6 @@
 ## 2026-12-07: 4 路并行补齐剩余 8 大 Rust 前端工具链 `@cap/*`（前端 Rust 原生 13 件套全收官）
 - 启用 4 路并行子智能体在 96 核主机上同时构建 `@cap/sass` + `@cap/mdx`、`@cap/minify-html` + `@cap/oxc-resolver`、`@cap/oxipng` + `@cap/resvg`、`@cap/biome` + `@cap/rolldown`，全部在 5 分钟内完成 Release `cdylib` 编译与 `cpc check` 零错验证。
 - 主智能体串行跑通全部 8 项 `cap test -m` 集成测试（每项均 592~643ms 一次全绿），至此 CP 已拥有涵盖转译（SWC）、打包（Rspack / Rolldown）、格式化（Biome）、检查（Oxlint）、样式（LightningCSS / Tailwind v4 / Sass）、文档（MDX）、解析（Oxc-Resolver）、静态资源压缩与光栅化（Minify-HTML / Oxipng / Resvg）的完整 13 件套原生 Rust 前端工具链。
+
+## 2026-12-07: 补齐 `apbma` 无 Node 化最后缺口（`@cap/less` + `@cap/purgecss` + `cap:task` `replaceLiteral` / `serveStatic`）
+- 核查 `/data/dev/cappage/_ref/apbma/gulpfile.js` 后，补齐仅剩的 3 个公共工具缺口：以纯 Rust `undercoat 0.13.0` 落地 `@cap/less`（3.0MB `.so`，11.8s 编译完成），在 `lib/task/` 内置 `replaceLiteral` 与原生静态开发服务器 `serveStatic`，并以纯 CP 实现 `@cap/purgecss`，三项回归（`testPkgLess` / `testPkgPurgeCss` / `testCapTask`）全部一次全绿。

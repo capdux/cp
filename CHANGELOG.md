@@ -2082,3 +2082,11 @@
 - **`@cap/oxipng`**（`oxipng 10.2.1`，1.0MB `libcp_oxipng.so`）：多线程无损 PNG 静态资源优化器 + `oxipngPlugin()`，[testPkgOxipng.cp](file:///data/dev/cp/cap/test/testPkgOxipng.cp) 全绿（625ms）。
 - **`@cap/resvg`**（`resvg 0.50.0`，3.8MB `libcp_resvg.so`）：Rust SVG 解析与 PNG 光栅化引擎 + `svgToPngPlugin()`，[testPkgResvg.cp](file:///data/dev/cp/cap/test/testPkgResvg.cp) 全绿（603ms）。
 - 已在 [packages/registry.json](file:///data/dev/cp/packages/registry.json) 注册全部 8 个包及其主流别名。
+
+## [2026-12-07] - 补齐 `apbma` 无 Node 化最后 3 块拼图：`@cap/less`、`@cap/purgecss` 与 `cap:task` 内置 `replaceLiteral` / `serveStatic`
+- **`@cap/less`**（[cap.json](file:///data/dev/cp/packages/@cap/less/cap.json)、[lib.rs](file:///data/dev/cp/packages/@cap/less/rust/src/lib.rs)、[index.cp](file:///data/dev/cp/packages/@cap/less/src/index.cp)）：基于纯 Rust Less 4.1.3 编译器 `undercoat 0.13.0` 构建 `libcp_less.so`（3.0MB），支持 `paths` 导入目录、变量/嵌套/Mixin、SourceMap v3 与 `lessPlugin()`，[testPkgLess.cp](file:///data/dev/cp/cap/test/testPkgLess.cp) 全绿（566ms）。
+- **`cap:task` 内置替换与静态开发服务器**：
+  - [lib/task/vfs.cp](file:///data/dev/cp/lib/task/vfs.cp)：新增 `replaceAllBytes()` 与 `VinylPipeline.replaceLiteral()`（零依赖替代 `gulp-replace`）。
+  - [lib/task/serve.cp](file:///data/dev/cp/lib/task/serve.cp) & [lib/task/index.cp](file:///data/dev/cp/lib/task/index.cp)：新增原生 TCP HTTP/1.1 静态开发服务器 `serveStatic()` / `buildStaticHttpResponse()`（支持 SPA 回退 `spa_index`、CORS `*`、`Cache-Control: no-cache` 与常见前端 MIME 类型，零外部进程替代 `gulp-connect` / `miniserve`）。
+- **`@cap/purgecss`**（[cap.json](file:///data/dev/cp/packages/@cap/purgecss/cap.json)、[index.cp](file:///data/dev/cp/packages/@cap/purgecss/src/index.cp)）：纯 CP CSS Tree-Shaker + `purgeCssPlugin()`，支持裁剪未使用 `.class`/`#id` 并保留元素选择器、`@media`、`@keyframes`、`@font-face` 与 `safelist`，[testPkgPurgeCss.cp](file:///data/dev/cp/cap/test/testPkgPurgeCss.cp) 全绿（618ms）。
+- 已在 [packages/registry.json](file:///data/dev/cp/packages/registry.json) 注册 `@cap/less`（别名 `less`、`gulp-less`、`undercoat`）与 `@cap/purgecss`（别名 `purgecss`、`@fullhuman/postcss-purgecss`）。
