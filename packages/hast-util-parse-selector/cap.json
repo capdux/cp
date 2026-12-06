@@ -1,0 +1,16 @@
+{
+  "name": "hast-util-parse-selector",
+  "version": "4.0.0",
+  "description": "hast utility to create an element from a simple CSS selector (#id.class1.class2)",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "author": "CP Official Team",
+  "source": {
+    "ecosystem": "npm",
+    "package": "hast-util-parse-selector",
+    "version": "4.0.0",
+    "license": "MIT",
+    "repository": "https://github.com/syntax-tree/hast-util-parse-selector"
+  }
+}

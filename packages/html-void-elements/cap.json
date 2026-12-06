@@ -1,0 +1,22 @@
+{
+  "name": "html-void-elements",
+  "ver": "3.0.0",
+  "license": "MIT",
+  "description": "List of HTML void tag names (npm html-void-elements 1:1 port in pure CP)",
+  "main": "src/index.cp",
+  "keywords": [
+    "html",
+    "void",
+    "element",
+    "elements",
+    "tag",
+    "names"
+  ],
+  "source": {
+    "registry": "npm",
+    "name": "html-void-elements",
+    "version": "3.0.0",
+    "repo": "https://github.com/wooorm/html-void-elements",
+    "license": "MIT"
+  }
+}

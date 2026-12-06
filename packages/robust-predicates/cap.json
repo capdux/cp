@@ -1,0 +1,26 @@
+{
+  "name": "robust-predicates",
+  "ver": "3.0.3",
+  "license": "Unlicense",
+  "description": "Fast robust adaptive-precision geometric predicates (orient2d, orient3d, incircle, insphere) — npm robust-predicates 1:1 port in pure CP",
+  "main": "src/index.cp",
+  "keywords": [
+    "geometry",
+    "predicates",
+    "robust",
+    "shewchuk",
+    "orient2d",
+    "orient3d",
+    "incircle",
+    "insphere",
+    "delaunay",
+    "computational-geometry"
+  ],
+  "source": {
+    "registry": "npm",
+    "name": "robust-predicates",
+    "version": "3.0.3",
+    "repo": "https://github.com/mourner/robust-predicates",
+    "license": "Unlicense"
+  }
+}

@@ -2112,3 +2112,13 @@
 - 浅克隆 `oxc-project/oxc` 至 `_ref/oxc`，新增 [packages/@cap/oxfmt/rust/Cargo.toml](file:///data/dev/cp/packages/@cap/oxfmt/rust/Cargo.toml) 与 [lib.rs](file:///data/dev/cp/packages/@cap/oxfmt/rust/src/lib.rs)，封装官方 `oxc_formatter 0.81.0` 为 3.6MB `libcp_oxfmt.so`，支持全部 `.oxfmtrc.jsonc` / Prettier 核心选项（`printWidth`/`tabWidth`/`useTabs`/`semi`/`singleQuote`/`jsxSingleQuote`/`bracketSpacing`/`trailingComma`/`arrowParens`）。
 - 新增 [packages/@cap/oxfmt/cap.json](file:///data/dev/cp/packages/@cap/oxfmt/cap.json)、[_oxfmt.cp](file:///data/dev/cp/packages/@cap/oxfmt/src/_oxfmt.cp) 与 [index.cp](file:///data/dev/cp/packages/@cap/oxfmt/src/index.cp)（提供 `version()`、`format()`、`check()` 与 `cap:task` 多线程插件 `oxfmtPlugin()`），并在 [packages/registry.json](file:///data/dev/cp/packages/registry.json) 注册 `@cap/oxfmt`（别名 `oxfmt`、`oxc_formatter`）。
 - 新增集成测试 [cap/test/testPkgOxfmt.cp](file:///data/dev/cp/cap/test/testPkgOxfmt.cp)（含默认风格、单引号无分号风格、`check()` 及 4 线程 `oxfmtPlugin()` 流水线）一次全绿（615ms）。
+
+## [2026-12-07] - npm & crates.io Top 2000 迁移 Batch 1（14 个高频库，全部 >=80% LOC 1:1 迁移或 >5 万行 `@cap/*` cdylib）+ 30 个包中英文/AI 三语文档
+- 新增 [scripts/fetch_real_top2000.py](file:///data/dev/cp/scripts/fetch_real_top2000.py) 拉取 crates.io 与 npm 真实下载量 Top 2000 清单并去重对齐。
+- **crates.io 1:1 纯 CP 迁移（3 包，均 >=80% LOC，全绿）**：
+  - `utf8-zero`（565 → 948 LOC，167.8%）、`scrypt`（1,110 → 1,545 LOC，139.2%）、`typed-path`（3,322 → 2,671 LOC，80.4%）。
+- **crates.io >5 万行超大库 → `@cap/*` 原生 Rust `cdylib`（2 包，全绿）**：
+  - `@cap/sqlparser`（`sqlparser 0.55.0`，4.4MB `libcp_sqlparser.so`）、`@cap/parquet`（`parquet 54.3.1`，2.7MB `libcp_parquet.so`）。
+- **npm 1:1 纯 CP 迁移（9 包，均 >=80% LOC，全绿）**：
+  - `uint8array-extras`（145.2%）、`html-void-elements`（340.7%）、`html-url-attributes`（217.2%）、`w3c-keyname`（202.5%）、`robust-predicates`（2,317 → 2,641 LOC，114.0%）、`string-argv`（432.7%）、`json-stringify-safe`（1,933%）、`resolve.exports`（559.0%）、`hast-util-parse-selector`（171.3%）。
+- 运行 `python3 scripts/gen_pkg_docs.py --apply` 为上述 14 个新包及前序 16 个前端 `@cap/*` 包批量生成 `src/index.d.cp`、`README.md`、`README.zh-CN.md` 与 `README_AGENT.md`（30/30 零失败），并全部注册至 [packages/registry.json](file:///data/dev/cp/packages/registry.json)。

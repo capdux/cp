@@ -1,0 +1,24 @@
+{
+  "name": "uint8array-extras",
+  "ver": "1.6.0",
+  "license": "MIT",
+  "description": "Useful utilities for working with Uint8Array byte slices (npm uint8array-extras 1:1 port in pure CP)",
+  "main": "src/index.cp",
+  "keywords": [
+    "uint8array",
+    "typed-array",
+    "bytes",
+    "base64",
+    "base64url",
+    "hex",
+    "concat",
+    "compare"
+  ],
+  "source": {
+    "registry": "npm",
+    "name": "uint8array-extras",
+    "version": "1.6.0",
+    "repo": "https://github.com/sindresorhus/uint8array-extras",
+    "license": "MIT"
+  }
+}

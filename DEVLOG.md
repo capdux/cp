@@ -945,3 +945,6 @@
 
 ## 2026-12-07: 方案 A 落地官方 `@cap/oxfmt`（`_ref/oxc/crates/oxc_formatter 0.81.0` → `libcp_oxfmt.so`）
 - 浅克隆 `oxc-project/oxc` 至 `_ref/oxc`，将官方 `oxc_formatter 0.81.0` 封装为进程内无锁线程安全的 `libcp_oxfmt.so`（3.6MB），完整支持 `.oxfmtrc` 风格配置与 `cap:task` `oxfmtPlugin()`，`testPkgOxfmt.cp` 615ms 一次全绿。
+
+## 2026-12-07: Top 2000 生态迁移 Stage 1 / Batch 1（14 包全部 `cap test -m` 全绿 + 30 包三语文档生成并推送）
+- 启用 4 路并行子智能体完成 Batch 1 全部 14 个库（3 个 crates.io 纯 CP 1:1 + 2 个 >5 万行 crates.io `@cap/*` cdylib + 9 个 npm 纯 CP 1:1），全部实测 >=80% LOC 并通过 `cap test -m`（14/14），修复 `utf8-zero` 可选切片与 Zig `error` 关键字冲突、`scrypt` `?? {}` 语法与 `json-stringify-safe` `let node` 借用，自动生成 30 套中/英/AI 三语文档与 `.d.cp` 并推送 `origin/main`。

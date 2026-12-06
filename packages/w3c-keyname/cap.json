@@ -1,0 +1,22 @@
+{
+  "name": "w3c-keyname",
+  "ver": "2.2.8",
+  "license": "MIT",
+  "description": "Get a KeyboardEvent.key-style string from a key event (npm w3c-keyname 1:1 port in pure CP)",
+  "main": "src/index.cp",
+  "keywords": [
+    "keyboard",
+    "key",
+    "keyname",
+    "keycode",
+    "w3c",
+    "dom"
+  ],
+  "source": {
+    "registry": "npm",
+    "name": "w3c-keyname",
+    "version": "2.2.8",
+    "repo": "https://github.com/marijnh/w3c-keyname",
+    "license": "MIT"
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "name": "typed-path",
+  "ver": "0.13.0",
+  "description": "Typed cross-platform paths (UnixPath, WindowsPath, Utf8TypedPath): prefix & component parsing, normalization, checked joins, stripPrefix, and relative path calculation — 1:1 port of crates.io/typed-path",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "typed-path",
+    "ver": "0.13.0",
+    "repo": "https://github.com/chipsenkbeil/typed-path",
+    "license": "MIT OR Apache-2.0"
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "name": "resolve.exports",
+  "version": "2.0.4",
+  "description": "Correct, general-purpose, and configurable package.json exports, imports, and legacy resolver without file-system reliance",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "author": "CP Official Team",
+  "source": {
+    "ecosystem": "npm",
+    "package": "resolve.exports",
+    "version": "2.0.4",
+    "license": "MIT",
+    "repository": "https://github.com/lukeed/resolve.exports"
+  }
+}

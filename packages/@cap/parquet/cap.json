@@ -1,0 +1,22 @@
+{
+  "name": "@cap/parquet",
+  "ver": "54.0.0",
+  "description": "Apache Arrow Parquet native Rust C-ABI bindings for CP (inspect metadata, read JSON rows, write Parquet)",
+  "main": "src/index.cp",
+  "license": "Apache-2.0",
+  "sys": {
+    "cp_parquet": {
+      "prebuilt": "prebuilt"
+    },
+    "c": {},
+    "m": {},
+    "pthread": {},
+    "dl": {}
+  },
+  "source": {
+    "registry": "crates.io",
+    "name": "parquet",
+    "repo": "https://github.com/apache/arrow-rs",
+    "license": "Apache-2.0"
+  }
+}

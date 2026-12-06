@@ -1,0 +1,22 @@
+{
+  "name": "@cap/sqlparser",
+  "ver": "0.55.0",
+  "description": "Apache DataFusion SQLParser native Rust C-ABI bindings for CP (multi-dialect SQL parser & formatter)",
+  "main": "src/index.cp",
+  "license": "Apache-2.0",
+  "sys": {
+    "cp_sqlparser": {
+      "prebuilt": "prebuilt"
+    },
+    "c": {},
+    "m": {},
+    "pthread": {},
+    "dl": {}
+  },
+  "source": {
+    "registry": "crates.io",
+    "name": "sqlparser",
+    "repo": "https://github.com/apache/datafusion-sqlparser-rs",
+    "license": "Apache-2.0"
+  }
+}

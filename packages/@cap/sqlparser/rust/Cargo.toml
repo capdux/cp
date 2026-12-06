@@ -1,0 +1,22 @@
+[workspace]
+
+[package]
+name = "cp_sqlparser"
+version = "1.0.0"
+edition = "2021"
+license = "Apache-2.0"
+description = "Thin C-ABI cdylib bridge exposing Apache DataFusion sqlparser to CP"
+
+[lib]
+name = "cp_sqlparser"
+crate-type = ["cdylib"]
+
+[dependencies]
+sqlparser = { version = "0.55", features = ["serde"] }
+serde_json = "1.0"
+
+[profile.release]
+opt-level = 3
+lto = false
+codegen-units = 16
+strip = "symbols"

@@ -19219,6 +19219,146 @@
         "@cap/purgecss"
       ],
       "absorbed_at": "2026-12-07"
+    },
+    {
+      "source_registry": "crates.io",
+      "source_name": "utf8-zero",
+      "source_repo": "https://github.com/SimonSapin/rust-utf8",
+      "license": "MIT",
+      "cp_target": "utf8-zero",
+      "kind": "package",
+      "aliases": ["utf8-zero", "utf8"],
+      "absorbed_at": "2026-12-07"
+    },
+    {
+      "source_registry": "crates.io",
+      "source_name": "scrypt",
+      "source_repo": "https://github.com/RustCrypto/password-hashes",
+      "license": "MIT",
+      "cp_target": "scrypt",
+      "kind": "package",
+      "aliases": ["scrypt"],
+      "absorbed_at": "2026-12-07"
+    },
+    {
+      "source_registry": "crates.io",
+      "source_name": "typed-path",
+      "source_repo": "https://github.com/chipsenkbeil/typed-path",
+      "license": "MIT",
+      "cp_target": "typed-path",
+      "kind": "package",
+      "aliases": ["typed-path"],
+      "absorbed_at": "2026-12-07"
+    },
+    {
+      "source_registry": "crates.io",
+      "source_name": "sqlparser",
+      "source_repo": "https://github.com/apache/datafusion-sqlparser-rs",
+      "license": "Apache-2.0",
+      "cp_target": "@cap/sqlparser",
+      "kind": "package",
+      "aliases": ["sqlparser", "@cap/sqlparser"],
+      "absorbed_at": "2026-12-07"
+    },
+    {
+      "source_registry": "crates.io",
+      "source_name": "parquet",
+      "source_repo": "https://github.com/apache/arrow-rs",
+      "license": "Apache-2.0",
+      "cp_target": "@cap/parquet",
+      "kind": "package",
+      "aliases": ["parquet", "@cap/parquet"],
+      "absorbed_at": "2026-12-07"
+    },
+    {
+      "source_registry": "npm",
+      "source_name": "uint8array-extras",
+      "source_repo": "https://github.com/sindresorhus/uint8array-extras",
+      "license": "MIT",
+      "cp_target": "uint8array-extras",
+      "kind": "package",
+      "aliases": ["uint8array-extras"],
+      "absorbed_at": "2026-12-07"
+    },
+    {
+      "source_registry": "npm",
+      "source_name": "html-void-elements",
+      "source_repo": "https://github.com/wooorm/html-void-elements",
+      "license": "MIT",
+      "cp_target": "html-void-elements",
+      "kind": "package",
+      "aliases": ["html-void-elements"],
+      "absorbed_at": "2026-12-07"
+    },
+    {
+      "source_registry": "npm",
+      "source_name": "html-url-attributes",
+      "source_repo": "https://github.com/wooorm/html-url-attributes",
+      "license": "MIT",
+      "cp_target": "html-url-attributes",
+      "kind": "package",
+      "aliases": ["html-url-attributes"],
+      "absorbed_at": "2026-12-07"
+    },
+    {
+      "source_registry": "npm",
+      "source_name": "w3c-keyname",
+      "source_repo": "https://github.com/marijnh/w3c-keyname",
+      "license": "MIT",
+      "cp_target": "w3c-keyname",
+      "kind": "package",
+      "aliases": ["w3c-keyname"],
+      "absorbed_at": "2026-12-07"
+    },
+    {
+      "source_registry": "npm",
+      "source_name": "robust-predicates",
+      "source_repo": "https://github.com/mourner/robust-predicates",
+      "license": "Unlicense",
+      "cp_target": "robust-predicates",
+      "kind": "package",
+      "aliases": ["robust-predicates"],
+      "absorbed_at": "2026-12-07"
+    },
+    {
+      "source_registry": "npm",
+      "source_name": "string-argv",
+      "source_repo": "https://github.com/mccormicka/string-argv",
+      "license": "MIT",
+      "cp_target": "string-argv",
+      "kind": "package",
+      "aliases": ["string-argv"],
+      "absorbed_at": "2026-12-07"
+    },
+    {
+      "source_registry": "npm",
+      "source_name": "json-stringify-safe",
+      "source_repo": "https://github.com/moll/json-stringify-safe",
+      "license": "ISC",
+      "cp_target": "json-stringify-safe",
+      "kind": "package",
+      "aliases": ["json-stringify-safe"],
+      "absorbed_at": "2026-12-07"
+    },
+    {
+      "source_registry": "npm",
+      "source_name": "resolve.exports",
+      "source_repo": "https://github.com/lukeed/resolve.exports",
+      "license": "MIT",
+      "cp_target": "resolve.exports",
+      "kind": "package",
+      "aliases": ["resolve.exports"],
+      "absorbed_at": "2026-12-07"
+    },
+    {
+      "source_registry": "npm",
+      "source_name": "hast-util-parse-selector",
+      "source_repo": "https://github.com/syntax-tree/hast-util-parse-selector",
+      "license": "MIT",
+      "cp_target": "hast-util-parse-selector",
+      "kind": "package",
+      "aliases": ["hast-util-parse-selector"],
+      "absorbed_at": "2026-12-07"
     }
   ],
   "cap:task": {

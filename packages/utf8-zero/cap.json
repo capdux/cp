@@ -1,0 +1,14 @@
+{
+  "name": "utf8-zero",
+  "ver": "0.8.1",
+  "description": "Zero-copy, incremental UTF-8 decoding with error handling (decode, Incomplete, LossyDecoder, BufReadDecoder) — 1:1 port of crates.io/utf8-zero",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "utf8-zero",
+    "ver": "0.8.1",
+    "repo": "https://github.com/algesten/utf8-zero",
+    "license": "MIT OR Apache-2.0"
+  }
+}
