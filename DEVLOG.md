@@ -939,3 +939,6 @@
 
 ## 2026-12-07: `@cap/tailwind` 开启内嵌 QuickJS（`js` feature）实测 `daisyui@5.8.3` + `flowbite@5.0.0` 零 Node 编译全绿
 - 开启 `tailwind 0.6.1` 的 `js` feature（内嵌 QuickJS）并绑定 `FileSystem::with_console_to_stderr()` 后，在 `temp/apbma_test` 沙盒通过 `cap add` 安装 `daisyui@5.8.3` 与 `flowbite@5.0.0` 实测，`@plugin 'daisyui' { prefix: dy-; }` 与 `@plugin 'flowbite/plugin';` 在 272.91ms 内零 Node 完整执行并产出 51.7KB 完整 `dist/tailwind.css`（含全部 `dy-*` 前缀组件与主题变量）。
+
+## 2026-12-07: `@cap/sass` 去除 `grass 0.13.4`，统一为 `undercoat 0.13.0`（Dart Sass 1.93.2 + SourceMap v3）
+- 彻底移除老旧的 `grass 0.13.4`，将 `@cap/sass` 底层切换至 `undercoat 0.13.0`，补齐原生 SourceMap v3 能力并与 `@cap/less` 统一技术栈，`testPkgSass.cp` 一次全绿。

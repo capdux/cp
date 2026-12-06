@@ -5,14 +5,14 @@ name = "cp_sass"
 version = "1.0.0"
 edition = "2021"
 license = "MIT"
-description = "Thin C-ABI cdylib bridge exposing Grass (Sass/SCSS compiler) to CP"
+description = "Thin C-ABI cdylib bridge exposing native Rust Sass/SCSS compiler (undercoat / Dart Sass 1.93.2) to CP"
 
 [lib]
 name = "cp_sass"
 crate-type = ["cdylib"]
 
 [dependencies]
-grass = "0.13.4"
+undercoat = "0.13.0"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 

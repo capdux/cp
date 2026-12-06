@@ -1,4 +1,4 @@
-// Integration tests for @cap/sass — native Rust Grass C-ABI + cap:task multi-threaded plugin
+// Integration tests for @cap/sass — native Rust undercoat (Dart Sass 1.93.2) + SourceMap v3 + cap:task plugin
 
 const std = @import("std");
 import { test, expect } from "cap:test";
@@ -7,7 +7,7 @@ import {
     compile,
     compileFile,
     DEFAULT_OPTS,
-    COMPRESSED_OPTS,
+    SOURCEMAP_OPTS,
     sassPlugin,
 } from "@cap/sass";
 import { VinylPipeline, DestOptions } from "cap:task";
@@ -16,9 +16,9 @@ fn testIo(): std.Io {
     return std.Io.Threaded.global_single_threaded.io();
 }
 
-test("1. @cap/sass — version, SCSS variables/nesting/mixins & compressed output", () => {
+test("1. @cap/sass — version, SCSS variables/nesting/mixins & SourceMap v3", () => {
     const ver = version();
-    expect(std.mem.startsWith(u8, ver, "grass-")).toBe(true);
+    expect(std.mem.startsWith(u8, ver, "sass-undercoat-")).toBe(true);
 
     const alloc = std.heap.page_allocator;
     const scss_src =
@@ -30,20 +30,17 @@ test("1. @cap/sass — version, SCSS variables/nesting/mixins & compressed outpu
         "    .title { font-weight: bold; }\n" ++
         "}\n";
 
-    let expanded = compile(alloc, scss_src, DEFAULT_OPTS)?;
-    defer expanded.deinit(alloc);
+    let out = compile(alloc, scss_src, SOURCEMAP_OPTS)?;
+    defer out.deinit(alloc);
 
-    expect(expanded.css.len > 0).toBe(true);
-    expect(std.mem.indexOf(u8, expanded.css, "display: flex;") != null).toBe(true);
-    expect(std.mem.indexOf(u8, expanded.css, "#336699") != null).toBe(true);
-    expect(std.mem.indexOf(u8, expanded.css, ".card .title") != null).toBe(true);
-
-    let compressed = compile(alloc, scss_src, COMPRESSED_OPTS)?;
-    defer compressed.deinit(alloc);
-
-    expect(compressed.css.len > 0).toBe(true);
-    expect(compressed.css.len < expanded.css.len).toBe(true);
-    expect(std.mem.indexOf(u8, compressed.css, ".card .title{font-weight:bold}") != null).toBe(true);
+    expect(out.css.len > 0).toBe(true);
+    expect(std.mem.indexOf(u8, out.css, "display: flex;") != null).toBe(true);
+    expect(std.mem.indexOf(u8, out.css, "#336699") != null).toBe(true);
+    expect(std.mem.indexOf(u8, out.css, ".card .title") != null).toBe(true);
+    expect(out.map != null).toBe(true);
+    if (m := out.map) {
+        expect(std.mem.indexOf(u8, m, "\"version\":3") != null).toBe(true);
+    }
 });
 
 test("2. @cap/sass — compileFile with @use and load_paths", () => {
@@ -67,14 +64,15 @@ test("2. @cap/sass — compileFile with @use and load_paths", () => {
         f.close(io);
     }
 
-    const opts = "{\"compressed\":true,\"load_paths\":[\"temp/test_pkg_sass_file/partials\"]}";
+    const opts = "{\"source_map\":true,\"load_paths\":[\"temp/test_pkg_sass_file/partials\"]}";
     let out = compileFile(alloc, "temp/test_pkg_sass_file/main.scss", opts)?;
     defer out.deinit(alloc);
 
-    expect(std.mem.indexOf(u8, out.css, "body{color:#f50}") != null).toBe(true);
+    expect(std.mem.indexOf(u8, out.css, "#ff5500") != null).toBe(true);
+    expect(out.map != null).toBe(true);
 });
 
-test("3. @cap/sass + cap:task — 4-thread parallel SCSS to CSS compilation", () => {
+test("3. @cap/sass + cap:task — 4-thread parallel SCSS to CSS + SourceMap compilation", () => {
     const alloc = std.heap.page_allocator;
     const io = testIo();
     const cwd = std.Io.Dir.cwd();
@@ -101,11 +99,14 @@ test("3. @cap/sass + cap:task — 4-thread parallel SCSS to CSS compilation", ()
     defer pipe.deinit();
 
     pipe.usePlugin(sassPlugin(), 4)?;
-    const written = pipe.destWithOptions("temp/test_pkg_sass_mt/dist", DestOptions{})?;
+    const written = pipe.destWithOptions("temp/test_pkg_sass_mt/dist", DestOptions{
+        .sourcemaps = true,
+    })?;
     expect(written).toEqual(4);
 
     const out_a = cwd.readFileAlloc(io, "temp/test_pkg_sass_mt/dist/a.css", alloc, .limited(64 * 1024))?;
     defer alloc.free(out_a);
     expect(std.mem.indexOf(u8, out_a, ".wrap .inner") != null).toBe(true);
     expect(std.mem.indexOf(u8, out_a, "#123456") != null).toBe(true);
+    expect(std.mem.indexOf(u8, out_a, "sourceMappingURL=a.css.map") != null).toBe(true);
 });

@@ -1,7 +1,7 @@
 {
   "name": "@cap/sass",
-  "ver": "1.0.0",
-  "description": "Grass native Rust C-ABI bindings (Sass/SCSS compiler) & cap:task plugin for CP",
+  "ver": "0.13.0",
+  "description": "Sass/SCSS native Rust compiler (undercoat / Dart Sass 1.93.2 + SourceMap v3) C-ABI bindings & cap:task plugin for CP",
   "main": "src/index.cp",
   "license": "MIT",
   "sys": {
@@ -15,8 +15,8 @@
   },
   "source": {
     "registry": "crates.io",
-    "name": "grass",
-    "repo": "https://github.com/connorskees/grass",
+    "name": "undercoat",
+    "repo": "https://github.com/gaojunran/undercoat",
     "license": "MIT"
   }
 }

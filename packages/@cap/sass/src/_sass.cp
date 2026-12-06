@@ -1,5 +1,5 @@
 // @cap/sass — Low-level C-ABI declarations for Rust-compiled libcp_sass.so
-// License: MIT (Upstream: connorskees/grass)
+// License: MIT (Upstream: undercoat / Dart Sass 1.93.2)
 
 pub @c {
     fn cp_sass_version(out_ptr: *([*]const u8)?, out_len: *usize);
@@ -11,6 +11,8 @@ pub @c {
         opts_json_len: usize,
         out_css_ptr: *([*]u8)?,
         out_css_len: *usize,
+        out_map_ptr: *([*]u8)?,
+        out_map_len: *usize,
         out_err_ptr: *([*]u8)?,
         out_err_len: *usize
     ): i32;
@@ -22,6 +24,8 @@ pub @c {
         opts_json_len: usize,
         out_css_ptr: *([*]u8)?,
         out_css_len: *usize,
+        out_map_ptr: *([*]u8)?,
+        out_map_len: *usize,
         out_err_ptr: *([*]u8)?,
         out_err_len: *usize
     ): i32;
