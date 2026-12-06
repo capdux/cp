@@ -1,0 +1,27 @@
+[workspace]
+
+[package]
+name = "cp_oxfmt"
+version = "1.0.0"
+edition = "2024"
+license = "MIT"
+description = "Thin C-ABI cdylib bridge exposing official Oxc Formatter (oxfmt / oxc_formatter) to CP"
+
+[lib]
+name = "cp_oxfmt"
+crate-type = ["cdylib"]
+
+[dependencies]
+oxc_allocator = { path = "../../../../_ref/oxc/crates/oxc_allocator" }
+oxc_formatter = { path = "../../../../_ref/oxc/crates/oxc_formatter" }
+oxc_formatter_core = { path = "../../../../_ref/oxc/crates/oxc_formatter_core" }
+oxc_parser = { path = "../../../../_ref/oxc/crates/oxc_parser" }
+oxc_span = { path = "../../../../_ref/oxc/crates/oxc_span" }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+
+[profile.release]
+opt-level = 3
+lto = false
+codegen-units = 16
+strip = "symbols"

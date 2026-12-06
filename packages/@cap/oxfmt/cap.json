@@ -1,0 +1,22 @@
+{
+  "name": "@cap/oxfmt",
+  "ver": "0.81.0",
+  "description": "Official Oxc Formatter (oxfmt / oxc_formatter) native Rust C-ABI bindings & cap:task plugin for CP",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "sys": {
+    "cp_oxfmt": {
+      "prebuilt": "prebuilt"
+    },
+    "c": {},
+    "m": {},
+    "pthread": {},
+    "dl": {}
+  },
+  "source": {
+    "registry": "crates.io",
+    "name": "oxc_formatter",
+    "repo": "https://github.com/oxc-project/oxc",
+    "license": "MIT"
+  }
+}

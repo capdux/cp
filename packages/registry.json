@@ -19033,6 +19033,20 @@
     },
     {
       "source_registry": "crates.io",
+      "source_name": "oxc_formatter",
+      "source_repo": "https://github.com/oxc-project/oxc",
+      "license": "MIT",
+      "cp_target": "@cap/oxfmt",
+      "kind": "package",
+      "aliases": [
+        "oxfmt",
+        "oxc_formatter",
+        "@cap/oxfmt"
+      ],
+      "absorbed_at": "2026-12-07"
+    },
+    {
+      "source_registry": "crates.io",
       "source_name": "tailwind",
       "source_repo": "https://github.com/tailwindlabs/tailwindcss",
       "license": "Apache-2.0",

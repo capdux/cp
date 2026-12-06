@@ -942,3 +942,6 @@
 
 ## 2026-12-07: `@cap/sass` 去除 `grass 0.13.4`，统一为 `undercoat 0.13.0`（Dart Sass 1.93.2 + SourceMap v3）
 - 彻底移除老旧的 `grass 0.13.4`，将 `@cap/sass` 底层切换至 `undercoat 0.13.0`，补齐原生 SourceMap v3 能力并与 `@cap/less` 统一技术栈，`testPkgSass.cp` 一次全绿。
+
+## 2026-12-07: 方案 A 落地官方 `@cap/oxfmt`（`_ref/oxc/crates/oxc_formatter 0.81.0` → `libcp_oxfmt.so`）
+- 浅克隆 `oxc-project/oxc` 至 `_ref/oxc`，将官方 `oxc_formatter 0.81.0` 封装为进程内无锁线程安全的 `libcp_oxfmt.so`（3.6MB），完整支持 `.oxfmtrc` 风格配置与 `cap:task` `oxfmtPlugin()`，`testPkgOxfmt.cp` 615ms 一次全绿。
