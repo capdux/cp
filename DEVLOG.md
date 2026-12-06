@@ -913,3 +913,7 @@
 
 ## 2026-12-06: 补齐 `cap:gulp` 边界能力（`symlink`/`since`/`sourcemaps`/`watchIncremental`/`TaskHooks`）
 - 补齐 `vinyl.cp` / `vfs.cp` / `undertaker.cp` / `index.cp` 全部生产边界能力并在 `testCapGulp.cp` 中用多线程后台改文件实测 `watchIncremental`，全部回归通过。
+
+## 2026-12-06: `cap:gulp` 统一更名为 `cap:task` 并落地 `@cap/swc`（Rust cdylib C-ABI 直调 + 多线程构建插件）
+- 为使标准库命名彻底去历史包袱，将 `lib/gulp/` 重命名为 [lib/task/](file:///data/dev/cp/lib/task/index.cp)（`cap:task`），`GulpPlugin` 更名为 `TaskPlugin`，同时保留 `registry.json` 别名与 `gulpfile.js` 自动迁移。
+- 针对前端构建核心引擎 SWC，采用与 Node.js `@swc/core` 相同的“Rust 编译为原生动态库 + C-ABI 直调”策略，避免重造 80 万行轮子：在 [packages/@cap/swc/rust/src/lib.rs](file:///data/dev/cp/packages/@cap/swc/rust/src/lib.rs) 仅用 248 行封装 `_ref/swc` v61.0.0 为无锁线程安全的 `libcp_swc.so`，在 [packages/@cap/swc/src/index.cp](file:///data/dev/cp/packages/@cap/swc/src/index.cp) 封装 RAII API 与 `cap:task` `TaskPlugin`，验证 4 线程并发 TS 转译 + 压缩 + SourceMap 输出全绿。

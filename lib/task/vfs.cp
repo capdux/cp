@@ -14,8 +14,8 @@ pub type LifecycleHookFn = *const fn () anyerror!void;
 pub type BundleHookFn = *const fn (std.mem.Allocator, *std.ArrayList(VinylFile)) anyerror!void;
 
 /// Vite / Rolldown-inspired unified plugin lifecycle hooks for pluggable toolchains
-/// (Less / Tailwind / SWC / Rspack / PostCSS / Minifier).
-pub struct GulpPlugin {
+/// (SWC / Rspack / Less / Tailwind / PostCSS / Minifier).
+pub struct TaskPlugin {
     pub name: []const u8 = "anonymous",
     pub build_start: LifecycleHookFn? = null,
     pub transform: TransformFn? = null,
@@ -393,8 +393,8 @@ pub struct VinylPipeline {
         return _;
     }
 
-    /// Apply a Vite/Rolldown-style `GulpPlugin` (with multi-threaded `transform` hook!).
-    pub fn usePlugin(*_, plugin: GulpPlugin, max_jobs: usize): (*VinylPipeline)! {
+    /// Apply a Vite/Rolldown-style `TaskPlugin` (with multi-threaded `transform` hook!).
+    pub fn usePlugin(*_, plugin: TaskPlugin, max_jobs: usize): (*VinylPipeline)! {
         if (bs := plugin.build_start) { bs()?; }
         if (tf := plugin.transform) {
             * = _.pipeParallel(tf, max_jobs)?;

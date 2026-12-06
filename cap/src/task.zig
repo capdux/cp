@@ -218,7 +218,7 @@ fn generateTaskCpFromGulpfile(allocator: std.mem.Allocator, gulpfile_path: []con
     try out.appendSlice(allocator, gulpfile_path);
     try out.appendSlice(allocator, "\n// Edit freely to customize native multi-threaded CP build pipelines!\n\n");
     try out.appendSlice(allocator, "const std = @import(\"std\");\n");
-    try out.appendSlice(allocator, "import { Undertaker, TaskMeta, TaskSpec, fnTask, refTask, series, parallel, src, runTaskCliFromOsArgv } from \"cap:gulp\";\n\n");
+    try out.appendSlice(allocator, "import { Undertaker, TaskMeta, TaskSpec, fnTask, refTask, series, parallel, src, runTaskCliFromOsArgv } from \"cap:task\";\n\n");
 
     if (tasks.items.len == 0) {
         try out.appendSlice(allocator, "fn defaultTask(): void! {\n    std.debug.print(\"Running migrated default task...\\n\", .{});\n}\n\n");
@@ -325,7 +325,7 @@ fn generateStarterTaskCp() []const u8 {
     return
     \\// CP Native Multi-Threaded Build Pipeline (`cap task`)
     \\const std = @import("std");
-    \\import { Undertaker, TaskMeta, TaskSpec, fnTask, refTask, series, parallel, src, runTaskCliFromOsArgv } from "cap:gulp";
+    \\import { Undertaker, TaskMeta, TaskSpec, fnTask, refTask, series, parallel, src, runTaskCliFromOsArgv } from "cap:task";
     \\
     \\fn copyAssets(): void! {
     \\    const alloc = std.heap.page_allocator;

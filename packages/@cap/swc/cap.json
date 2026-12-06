@@ -1,0 +1,22 @@
+{
+  "name": "@cap/swc",
+  "ver": "1.0.0",
+  "description": "SWC (Speedy Web Compiler) native Rust C-ABI bindings & cap:task plugins for CP",
+  "main": "src/index.cp",
+  "license": "Apache-2.0",
+  "sys": {
+    "cp_swc": {
+      "prebuilt": "prebuilt"
+    },
+    "c": {},
+    "m": {},
+    "pthread": {},
+    "dl": {}
+  },
+  "source": {
+    "registry": "crates.io",
+    "name": "swc",
+    "repo": "https://github.com/swc-project/swc",
+    "license": "Apache-2.0"
+  }
+}

@@ -1,0 +1,23 @@
+[workspace]
+
+[package]
+name = "cp_swc"
+version = "1.0.0"
+edition = "2021"
+license = "Apache-2.0"
+description = "Thin C-ABI cdylib bridge exposing SWC transform & minify to CP"
+
+[lib]
+name = "cp_swc"
+crate-type = ["cdylib"]
+
+[dependencies]
+swc = { path = "../../../../_ref/swc/crates/swc", default-features = false, features = ["module"] }
+swc_common = { path = "../../../../_ref/swc/crates/swc_common" }
+serde_json = "1.0"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = "symbols"

@@ -1,5 +1,5 @@
 // ============================================================================
-// lib/gulp/index.cp — CP Native Build & Task Pipeline Engine (`cap:gulp`)
+// lib/task/index.cp — CP Native Multi-Threaded Build & Task Engine (`cap:task`)
 // Unifies: Vinyl + Bach (Multi-Threaded) + Undertaker (Action Digest Cache)
 //          + Vinyl-FS (Vite/Rolldown Plugin Hooks + No-Op Dest Write)
 // ============================================================================
@@ -33,7 +33,7 @@ export {
     TransformFn,
     LifecycleHookFn,
     BundleHookFn,
-    GulpPlugin,
+    TaskPlugin,
     SrcOptions,
     DestOptions,
     WatchOptions,

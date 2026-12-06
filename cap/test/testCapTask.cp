@@ -8,7 +8,7 @@ import {
     TaskMeta,
     Undertaker,
     VinylPipeline,
-    GulpPlugin,
+    TaskPlugin,
     SrcOptions,
     DestOptions,
     WatchOptions,
@@ -25,7 +25,7 @@ import {
     readFileBytes,
     fileExists,
     watchIncremental,
-} from "cap:gulp";
+} from "cap:task";
 
 let g_parallel_counter = std.atomic.Value(usize).init(0);
 let g_series_order: usize = 0;
@@ -143,7 +143,7 @@ test("cap:gulp - VinylPipeline multi-threaded pipeParallel + Plugin Hook + no-op
     defer pipe.deinit();
     expect_eq(pipe.files.items.len, 2);
 
-    const plugin = GulpPlugin{
+    const plugin = TaskPlugin{
         .name = "uppercase",
         .transform = upperTransform,
     };

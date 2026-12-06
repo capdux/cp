@@ -2053,3 +2053,12 @@
 - [lib/gulp/vfs.cp](file:///data/dev/cp/lib/gulp/vfs.cp)：新增 `SrcOptions`（`since_ms` 增量时间戳过滤、`read`、`allow_empty`、`base`、`sourcemaps` 自动加载 `.map`）、`DestOptions`（`sourcemaps` 伴随写出 `.map`、`overwrite`）、`VinylPipeline.symlink()` 软链接输出、以及 Vite 风格单文件增量监听 `watchIncremental()` 与 Gulp 风格 `watch()`。
 - [lib/gulp/undertaker.cp](file:///data/dev/cp/lib/gulp/undertaker.cp)：新增 `TaskHooks`（`on_start` / `on_stop` / `on_error` 生命周期事件钩子）。
 - [cap/test/testCapGulp.cp](file:///data/dev/cp/cap/test/testCapGulp.cp) 扩展覆盖上述全部能力并一次全绿（603ms），[scripts/test_cap_task.py](file:///data/dev/cp/scripts/test_cap_task.py) 5/5 全绿。
+
+## [2026-12-06] - 重命名 `cap:gulp` → `cap:task` 并新增 `@cap/swc`（Rust SWC C-ABI 直调 + `cap:task` 多线程插件）
+- 将内置标准库 [lib/gulp/](file:///data/dev/cp/lib/task/index.cp) 统一更名为 **`cap:task`**（`lib/task/`，`GulpPlugin` → `TaskPlugin`，测试同步更名为 [cap/test/testCapTask.cp](file:///data/dev/cp/cap/test/testCapTask.cp)），同时在 [packages/registry.json](file:///data/dev/cp/packages/registry.json) 保留 `gulp`/`vinyl`/`vinyl-fs`/`undertaker`/`bach` 别名映射与 [cap/src/task.zig](file:///data/dev/cp/cap/src/task.zig) 的 `gulpfile.js` 自动迁移支持。
+- 新增原生封装包 **`@cap/swc`**（不迁移 SWC 80 万行 Rust 源码，直接通过 C-ABI 调用 Rust 编译产物 `libcp_swc.so`）：
+  - [packages/@cap/swc/rust/Cargo.toml](file:///data/dev/cp/packages/@cap/swc/rust/Cargo.toml) & [packages/@cap/swc/rust/src/lib.rs](file:///data/dev/cp/packages/@cap/swc/rust/src/lib.rs)：248 行超薄 Rust C-ABI 桥接层（依赖 `_ref/swc/crates/swc` v61.0.0），导出 `cp_swc_version` / `cp_swc_transform` / `cp_swc_minify` / `cp_swc_free`，每次调用独立构建 `SourceMap` + `Globals`，天然无锁多线程安全，已编译发布 `packages/@cap/swc/prebuilt/linux-x86_64/libcp_swc.so`（21MB Release LTO）。
+  - [packages/@cap/swc/cap.json](file:///data/dev/cp/packages/@cap/swc/cap.json)：声明 `sys.cp_swc.prebuilt = "prebuilt"`，由 `cap` 自动链接与注入 rpath。
+  - [packages/@cap/swc/src/_swc.cp](file:///data/dev/cp/packages/@cap/swc/src/_swc.cp) & [packages/@cap/swc/src/index.cp](file:///data/dev/cp/packages/@cap/swc/src/index.cp)：安全 RAII 封装 `version` / `transform` / `minify`（自动 `defer cp_swc_free`），以及 `cap:task` 插件适配器 `swcTransformPlugin()`（`.ts/.tsx/.js/.jsx` → ES2022 JS + SourceMap）与 `swcMinifyPlugin()`。
+  - 在 [packages/registry.json](file:///data/dev/cp/packages/registry.json) 注册 `@cap/swc`（别名 `swc`、`@swc/core`）。
+- 新增集成测试 [cap/test/testPkgSwc.cp](file:///data/dev/cp/cap/test/testPkgSwc.cp)，实测 TS 转译 + SourceMap v3、生产 JS 压缩混淆、以及 4 线程并行 `VinylPipeline.usePlugin(swcTransformPlugin(), 4)` + `usePlugin(swcMinifyPlugin(), 4)` 全绿（692ms）。

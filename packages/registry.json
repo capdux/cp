@@ -18989,20 +18989,35 @@
         "fontique"
       ],
       "absorbed_at": "2026-12-03"
+    },
+    {
+      "source_registry": "crates.io",
+      "source_name": "swc",
+      "source_repo": "https://github.com/swc-project/swc",
+      "license": "Apache-2.0",
+      "cp_target": "@cap/swc",
+      "kind": "package",
+      "aliases": [
+        "swc",
+        "@swc/core",
+        "@cap/swc"
+      ],
+      "absorbed_at": "2026-12-06"
     }
   ],
-  "cap:gulp": {
+  "cap:task": {
     "kind": "stdlib",
-    "import": "cap:gulp",
-    "path": "lib/gulp/index.cp",
+    "import": "cap:task",
+    "path": "lib/task/index.cp",
     "category": "build",
-    "description": "CP native multi-threaded build & task pipeline engine (Vinyl + Bach + Undertaker + Vinyl-FS + Vite/Rolldown hooks + Bazel Action Digest cache)",
+    "description": "CP native multi-threaded build & task pipeline engine (Vinyl + Bach + Undertaker + Vinyl-FS + Vite/Rolldown TaskPlugin + Bazel Action Digest cache)",
     "aliases": [
       "gulp",
       "vinyl",
       "vinyl-fs",
       "undertaker",
-      "bach"
+      "bach",
+      "task"
     ],
     "upstream": "gulp"
   }
