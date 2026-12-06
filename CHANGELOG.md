@@ -2047,3 +2047,9 @@
   - 支持 `cap task [name] [--tasks|-T] [--timings] [--no-cache] [--jobs=<n>] [--init] [--file=<path>]` 与 `cap <task_name>` 简写回退；
   - 约定文件优先级 `task.cp` → `capfile.cp` → `build.cp`；首次运行若不存在 `task.cp` 但存在 `gulpfile.js`/`gulpfile.mjs`/`gulpfile.ts`，自动静态解析并生成可直接编译运行的 `task.cp`。
 - 新增回归测试 [cap/test/testCapGulp.cp](file:///data/dev/cp/cap/test/testCapGulp.cp)（PASS）与 [scripts/test_cap_task.py](file:///data/dev/cp/scripts/test_cap_task.py)（5/5 PASS），已发布 `ReleaseFast` 正式版 `/root/.cap/bin/cap`。
+
+## [2026-12-06] - 补齐 `cap:gulp` 全功能：`symlink` / `since` 增量 / `sourcemaps` / `watchIncremental` / 任务生命周期钩子
+- [lib/gulp/vinyl.cp](file:///data/dev/cp/lib/gulp/vinyl.cp)：新增 `setSymlink()`、`setSourceMap()`、`inspect()` 调试输出及完整资源释放。
+- [lib/gulp/vfs.cp](file:///data/dev/cp/lib/gulp/vfs.cp)：新增 `SrcOptions`（`since_ms` 增量时间戳过滤、`read`、`allow_empty`、`base`、`sourcemaps` 自动加载 `.map`）、`DestOptions`（`sourcemaps` 伴随写出 `.map`、`overwrite`）、`VinylPipeline.symlink()` 软链接输出、以及 Vite 风格单文件增量监听 `watchIncremental()` 与 Gulp 风格 `watch()`。
+- [lib/gulp/undertaker.cp](file:///data/dev/cp/lib/gulp/undertaker.cp)：新增 `TaskHooks`（`on_start` / `on_stop` / `on_error` 生命周期事件钩子）。
+- [cap/test/testCapGulp.cp](file:///data/dev/cp/cap/test/testCapGulp.cp) 扩展覆盖上述全部能力并一次全绿（603ms），[scripts/test_cap_task.py](file:///data/dev/cp/scripts/test_cap_task.py) 5/5 全绿。

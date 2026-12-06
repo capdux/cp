@@ -910,3 +910,6 @@
 ## 2026-12-06: 落地 CP 原生多线程任务与构建引擎 `cap:gulp` + `cap task` + `gulpfile.js` 自动迁移
 - 按路线 A 将 `_ref/vinyl` + `_ref/bach` + `_ref/undertaker` + `_ref/vinyl-fs` 统一收口至 [lib/gulp/](file:///data/dev/cp/lib/gulp/index.cp)，并吸收 Vite/Rolldown 统一 `GulpPlugin` Hook 与 Bazel/Turborepo Action Digest 缓存及无变化不落盘优化，利用 `std.Thread` 实现任务级（`parallel`）与文件级（`pipeParallel`）双重原生多线程加速。
 - 在 [cap/src/task.zig](file:///data/dev/cp/cap/src/task.zig) 实现 `cap task` 与 `gulpfile.js` → `task.cp` 首次自动生成，CP 单测与 5 项端到端回归全绿。
+
+## 2026-12-06: 补齐 `cap:gulp` 边界能力（`symlink`/`since`/`sourcemaps`/`watchIncremental`/`TaskHooks`）
+- 补齐 `vinyl.cp` / `vfs.cp` / `undertaker.cp` / `index.cp` 全部生产边界能力并在 `testCapGulp.cp` 中用多线程后台改文件实测 `watchIncremental`，全部回归通过。

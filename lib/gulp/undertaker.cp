@@ -29,11 +29,21 @@ pub struct TaskTimingRecord {
     pub cache_hit: bool = false,
 }
 
+pub type TaskStartHook = *const fn ([]const u8) void;
+pub type TaskStopHook = *const fn ([]const u8, f64, bool) void;
+
+pub struct TaskHooks {
+    pub on_start: TaskStartHook? = null,
+    pub on_stop: TaskStopHook? = null,
+    pub on_error: TaskStartHook? = null,
+}
+
 pub struct RunOptions {
     pub use_cache: bool = true,
     pub show_timings: bool = false,
     pub max_jobs: usize = 0, // 0 = auto CPU count
     pub cache_dir: []const u8 = ".cap/task-cache",
+    pub hooks: TaskHooks = TaskHooks{},
 }
 
 /// Core Undertaker registry & multi-threaded DAG task runner.
@@ -212,22 +222,28 @@ pub struct Undertaker {
         // Bazel/Turborepo Action Digest cache check
         if (hit_digest := _.checkActionCache(name, entry.meta)) {
             defer _.alloc.free(hit_digest);
+            if (h := _.opts.hooks.on_start) h(name);
             std.debug.print("  ⚡ [HIT]  {s} (cached {s})\n", .{ name, hit_digest[0..12] });
             _.timings.append(_.alloc, TaskTimingRecord{
                 .name = name,
                 .elapsed_ms = 0.0,
                 .cache_hit = true,
             }) catch {};
+            if (h := _.opts.hooks.on_stop) h(name, 0.0, true);
             return;
         }
 
         stack.append(_.alloc, name)?;
         defer { * = stack.pop(); }
 
+        if (h := _.opts.hooks.on_start) h(name);
         const io = std.Io.Threaded.global_single_threaded.io();
         const t0 = std.Io.Timestamp.now(io, .awake);
         std.debug.print("  ▶ [RUN]  {s}...\n", .{name});
-        _.execSpec(entry.spec, stack)?;
+        _.execSpec(entry.spec, stack) catch |e| {
+            if (h := _.opts.hooks.on_error) h(name);
+            return e;
+        };
         const t1 = std.Io.Timestamp.now(io, .awake);
         const elapsed_ns = t0.durationTo(t1).toNanoseconds();
         const elapsed_ms: f64 = @as(f64, @floatFromInt(elapsed_ns)) / 1_000_000.0;
@@ -240,6 +256,7 @@ pub struct Undertaker {
             .elapsed_ms = elapsed_ms,
             .cache_hit = false,
         }) catch {};
+        if (h := _.opts.hooks.on_stop) h(name, elapsed_ms, false);
     }
 
     fn execSpec(*_, spec: TaskSpec, stack: *std.ArrayList([]const u8)): void! {

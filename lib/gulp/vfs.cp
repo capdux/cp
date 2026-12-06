@@ -120,6 +120,34 @@ fn getIo(): std.Io {
     return std.Io.Threaded.global_single_threaded.io();
 }
 
+pub struct SrcOptions {
+    pub since_ms: i64 = 0, // skip files with mtime_ms <= since_ms (`since: lastRun(task)`)
+    pub read: bool = true,
+    pub allow_empty: bool = true,
+    pub base: ([]const u8)? = null,
+    pub sourcemaps: bool = false,
+}
+
+pub struct DestOptions {
+    pub sourcemaps: bool = false,
+    pub overwrite: bool = true,
+}
+
+pub struct WatchOptions {
+    pub interval_ms: u64 = 200,
+    pub max_cycles: usize = 0, // 0 = run forever; >0 = bounded cycles for deterministic tests
+}
+
+pub type WatchCallback = *const fn () anyerror!void;
+pub type FileChangeCallback = *const fn (std.mem.Allocator, []const u8) anyerror!void;
+
+pub fn fileMtimeMs(path: []const u8): i64 {
+    if (st := std.Io.Dir.statFile(.cwd(), getIo(), path, .{}) catch null) {
+        return @as(i64, @intCast(@divTrunc(st.mtime.nanoseconds, 1_000_000)));
+    }
+    return 0;
+}
+
 pub fn fileExists(path: []const u8): bool {
     const st = std.Io.Dir.statFile(.cwd(), getIo(), path, .{}) catch null;
     return st != null;
@@ -265,20 +293,49 @@ pub struct VinylPipeline {
 
     /// Load files matching glob pattern(s) into memory as `VinylFile`s (vinyl-fs `src`).
     pub static fn src(alloc: std.mem.Allocator, patterns: []const []const u8): VinylPipeline! {
+        return VinylPipeline.srcWithOptions(alloc, patterns, SrcOptions{});
+    }
+
+    /// Load files with `since_ms` incremental filtering, optional `read`, and automatic `.map` SourceMap loading.
+    pub static fn srcWithOptions(alloc: std.mem.Allocator, patterns: []const []const u8, opts: SrcOptions): VinylPipeline! {
         let pipeline = VinylPipeline.init(alloc);
         errdefer pipeline.deinit();
 
-        const base = if (patterns.len > 0) globBaseDir(patterns[0]) else ".";
+        const base = opts.base orelse (if (patterns.len > 0) globBaseDir(patterns[0]) else ".");
         let paths = globFiles(alloc, ".", patterns)?;
         defer {
             for (p of paths.items) alloc.free(p);
             paths.deinit(alloc);
         }
 
+        if (!opts.allow_empty && paths.items.len == 0) {
+            return error.NoMatchingFiles;
+        }
+
         for (rel of paths.items) {
-            if (bytes := readFileBytes(alloc, rel)) {
-                defer alloc.free(bytes);
-                const vf = VinylFile.initOwned(alloc, ".", base, rel, bytes)?;
+            const mtime_ms = fileMtimeMs(rel);
+            if (opts.since_ms > 0 && mtime_ms > 0 && mtime_ms <= opts.since_ms) {
+                continue;
+            }
+            if (opts.read) {
+                if (bytes := readFileBytes(alloc, rel)) {
+                    defer alloc.free(bytes);
+                    let vf = VinylFile.initOwned(alloc, ".", base, rel, bytes)?;
+                    vf.stat_mtime = @as(i128, mtime_ms) * 1_000_000;
+                    if (opts.sourcemaps) {
+                        const map_path = std.fmt.allocPrint(alloc, "{s}.map", .{rel})?;
+                        defer alloc.free(map_path);
+                        if (map_bytes := readFileBytes(alloc, map_path)) {
+                            defer alloc.free(map_bytes);
+                            vf.setSourceMap(alloc, map_bytes)?;
+                        }
+                    }
+                    pipeline.files.append(alloc, vf)?;
+                }
+            } else {
+                let vf = VinylFile.initOwned(alloc, ".", base, rel, "")?;
+                vf.has_contents = false;
+                vf.stat_mtime = @as(i128, mtime_ms) * 1_000_000;
                 pipeline.files.append(alloc, vf)?;
             }
         }
@@ -351,6 +408,11 @@ pub struct VinylPipeline {
     /// Bazel-inspired optimization: compares existing destination bytes before writing —
     /// unchanged files are skipped without bumping mtime!
     pub fn dest(*_, out_dir: []const u8): (*VinylPipeline)! {
+        return _.destWithOptions(out_dir, DestOptions{});
+    }
+
+    /// Write pipeline files with optional SourceMap `.map` sidecar emission and overwrite control.
+    pub fn destWithOptions(*_, out_dir: []const u8, opts: DestOptions): (*VinylPipeline)! {
         ensureDir(out_dir);
         const clean_out = std.mem.trimEnd(u8, out_dir, "/");
         for (f of _.files.items) {
@@ -359,19 +421,203 @@ pub struct VinylPipeline {
             const target_path = std.fmt.allocPrint(_.alloc, "{s}/{s}", .{ clean_out, rel })?;
             defer _.alloc.free(target_path);
 
+            if (!opts.overwrite && fileExists(target_path)) {
+                _.skipped_unchanged += 1;
+                continue;
+            }
+
             // Skip write if destination already has byte-identical content (preserves mtime!)
+            let skipped = false;
             if (existing := readFileBytes(_.alloc, target_path)) {
                 defer _.alloc.free(existing);
                 if (std.mem.eql(u8, existing, f.contents)) {
                     _.skipped_unchanged += 1;
-                    continue;
+                    skipped = true;
                 }
             }
-            writeFileBytes(target_path, f.contents)?;
+            if (!skipped) {
+                writeFileBytes(target_path, f.contents)?;
+                _.written_count += 1;
+            }
+
+            if (opts.sourcemaps) {
+                if (sm := f.source_map) {
+                    const map_path = std.fmt.allocPrint(_.alloc, "{s}.map", .{target_path})?;
+                    defer _.alloc.free(map_path);
+                    writeFileBytes(map_path, sm)?;
+                }
+            }
+        }
+        return _;
+    }
+
+    /// Create symbolic links in `out_dir` pointing to each `VinylFile`'s source path (or `f.symlink`).
+    pub fn symlink(*_, out_dir: []const u8): (*VinylPipeline)! {
+        const io = getIo();
+        ensureDir(out_dir);
+        const clean_out = std.mem.trimEnd(u8, out_dir, "/");
+        for (f of _.files.items) {
+            const rel = f.relative();
+            if (rel.len == 0) continue;
+            const link_path = std.fmt.allocPrint(_.alloc, "{s}/{s}", .{ clean_out, rel })?;
+            defer _.alloc.free(link_path);
+
+            if (slash := std.mem.lastIndexOfScalar(u8, link_path, '/')) {
+                if (slash > 0) ensureDir(link_path[0..slash]);
+            }
+            // Remove existing link/file before creating fresh symlink
+            std.Io.Dir.deleteFile(.cwd(), io, link_path) catch {};
+            const target = f.symlink orelse f.path;
+            const abs_target = std.Io.Dir.realPathFileAlloc(.cwd(), io, target, _.alloc) catch _.alloc.dupe(u8, target)?;
+            defer _.alloc.free(abs_target);
+            std.Io.Dir.symLink(.cwd(), io, abs_target, link_path, .{})?;
             _.written_count += 1;
         }
         return _;
     }
+}
+
+struct WatchedStamp {
+    pub path: []u8,
+    pub mtime_ns: i128,
+    pub size: u64,
+}
+
+fn findStamp(stamps: []const WatchedStamp, path: []const u8): usize? {
+    let i: usize = 0;
+    while (i < stamps.len) : (i += 1) {
+        if (std.mem.eql(u8, stamps[i].path, path)) return i;
+    }
+    return null;
+}
+
+/// Vite-style single-file incremental watcher: invokes `on_change(alloc, changed_path)`
+/// ONLY for files matching `patterns` whose mtime or byte size changed since the previous poll.
+pub fn watchIncremental(
+    alloc: std.mem.Allocator,
+    patterns: []const []const u8,
+    on_change: FileChangeCallback,
+    opts: WatchOptions,
+): usize! {
+    const io = getIo();
+    let stamps: std.ArrayList(WatchedStamp) = .empty;
+    defer {
+        for (s of stamps.items) alloc.free(s.path);
+        stamps.deinit(alloc);
+    }
+
+    // Initial baseline snapshot
+    let init_paths = globFiles(alloc, ".", patterns)?;
+    defer {
+        for (p of init_paths.items) alloc.free(p);
+        init_paths.deinit(alloc);
+    }
+    for (rel of init_paths.items) {
+        if (st := std.Io.Dir.statFile(.cwd(), io, rel, .{}) catch null) {
+            stamps.append(alloc, WatchedStamp{
+                .path = alloc.dupe(u8, rel)?,
+                .mtime_ns = st.mtime.nanoseconds,
+                .size = st.size,
+            })?;
+        }
+    }
+
+    let triggered: usize = 0;
+    let cycle: usize = 0;
+    while (opts.max_cycles == 0 || cycle < opts.max_cycles) : (cycle += 1) {
+        std.Io.sleep(io, std.Io.Duration.fromMilliseconds(@as(i64, @intCast(opts.interval_ms))), .awake) catch {};
+
+        let cur_paths = globFiles(alloc, ".", patterns)?;
+        defer {
+            for (p of cur_paths.items) alloc.free(p);
+            cur_paths.deinit(alloc);
+        }
+        for (rel of cur_paths.items) {
+            const st = std.Io.Dir.statFile(.cwd(), io, rel, .{}) catch continue;
+            if (idx := findStamp(stamps.items, rel)) {
+                if (stamps.items[idx].mtime_ns != st.mtime.nanoseconds || stamps.items[idx].size != st.size) {
+                    stamps.items[idx].mtime_ns = st.mtime.nanoseconds;
+                    stamps.items[idx].size = st.size;
+                    on_change(alloc, rel)?;
+                    triggered += 1;
+                }
+            } else {
+                stamps.append(alloc, WatchedStamp{
+                    .path = alloc.dupe(u8, rel)?,
+                    .mtime_ns = st.mtime.nanoseconds,
+                    .size = st.size,
+                })?;
+                on_change(alloc, rel)?;
+                triggered += 1;
+            }
+        }
+    }
+    return triggered;
+}
+
+/// Gulp-style watcher: runs `cb()` whenever any file matching `patterns` changes.
+pub fn watch(
+    alloc: std.mem.Allocator,
+    patterns: []const []const u8,
+    cb: WatchCallback,
+    opts: WatchOptions,
+): usize! {
+    const io = getIo();
+    let stamps: std.ArrayList(WatchedStamp) = .empty;
+    defer {
+        for (s of stamps.items) alloc.free(s.path);
+        stamps.deinit(alloc);
+    }
+
+    let init_paths = globFiles(alloc, ".", patterns)?;
+    defer {
+        for (p of init_paths.items) alloc.free(p);
+        init_paths.deinit(alloc);
+    }
+    for (rel of init_paths.items) {
+        if (st := std.Io.Dir.statFile(.cwd(), io, rel, .{}) catch null) {
+            stamps.append(alloc, WatchedStamp{
+                .path = alloc.dupe(u8, rel)?,
+                .mtime_ns = st.mtime.nanoseconds,
+                .size = st.size,
+            })?;
+        }
+    }
+
+    let triggered: usize = 0;
+    let cycle: usize = 0;
+    while (opts.max_cycles == 0 || cycle < opts.max_cycles) : (cycle += 1) {
+        std.Io.sleep(io, std.Io.Duration.fromMilliseconds(@as(i64, @intCast(opts.interval_ms))), .awake) catch {};
+
+        let cur_paths = globFiles(alloc, ".", patterns)?;
+        defer {
+            for (p of cur_paths.items) alloc.free(p);
+            cur_paths.deinit(alloc);
+        }
+        let changed = false;
+        for (rel of cur_paths.items) {
+            const st = std.Io.Dir.statFile(.cwd(), io, rel, .{}) catch continue;
+            if (idx := findStamp(stamps.items, rel)) {
+                if (stamps.items[idx].mtime_ns != st.mtime.nanoseconds || stamps.items[idx].size != st.size) {
+                    stamps.items[idx].mtime_ns = st.mtime.nanoseconds;
+                    stamps.items[idx].size = st.size;
+                    changed = true;
+                }
+            } else {
+                stamps.append(alloc, WatchedStamp{
+                    .path = alloc.dupe(u8, rel)?,
+                    .mtime_ns = st.mtime.nanoseconds,
+                    .size = st.size,
+                })?;
+                changed = true;
+            }
+        }
+        if (changed) {
+            cb()?;
+            triggered += 1;
+        }
+    }
+    return triggered;
 }
 
 /// Run an external CLI command (e.g. Rspack / Tailwind / Less bridge) from inside a CP task.

@@ -9,6 +9,10 @@ import {
     Undertaker,
     VinylPipeline,
     GulpPlugin,
+    SrcOptions,
+    DestOptions,
+    WatchOptions,
+    TaskHooks,
     fnTask,
     refTask,
     series,
@@ -19,6 +23,8 @@ import {
     ensureDir,
     writeFileBytes,
     readFileBytes,
+    fileExists,
+    watchIncremental,
 } from "cap:gulp";
 
 let g_parallel_counter = std.atomic.Value(usize).init(0);
@@ -159,6 +165,90 @@ test("cap:gulp - VinylPipeline multi-threaded pipeParallel + Plugin Hook + no-op
     * = pipe2.dest("temp/test_gulp_vfs_unit/dist") catch unreachable;
     expect_eq(pipe2.written_count, 0);
     expect_eq(pipe2.skipped_unchanged, 2);
+
+    std.Io.Dir.deleteTree(.cwd(), std.Io.Threaded.global_single_threaded.io(), root) catch {};
+}
+
+let g_hook_starts: usize = 0;
+let g_hook_stops: usize = 0;
+let g_watch_hits = std.atomic.Value(usize).init(0);
+
+fn onTaskStart(_name: []const u8) {
+    g_hook_starts += 1;
+}
+
+fn onTaskStop(_name: []const u8, _ms: f64, _hit: bool) {
+    g_hook_stops += 1;
+}
+
+fn onWatchedFileChanged(_alloc: std.mem.Allocator, _path: []const u8): void! {
+    * = g_watch_hits.fetchAdd(1, .acq_rel);
+}
+
+fn bgModifyFile(path: []const u8) {
+    const io = std.Io.Threaded.global_single_threaded.io();
+    std.Io.sleep(io, std.Io.Duration.fromMilliseconds(40), .awake) catch {};
+    writeFileBytes(path, "modified-content-v2") catch {};
+}
+
+test("cap:gulp - VinylFile inspect, sourceMap, symlink & Undertaker lifecycle hooks") {
+    const alloc = std.testing.allocator;
+    let vf = VinylFile.initOwned(alloc, ".", "src", "src/app.js", "console.log(1);") catch unreachable;
+    defer vf.deinit(alloc);
+    vf.setSourceMap(alloc, "{\"version\":3}") catch unreachable;
+    const dbg_str = vf.inspect(alloc) catch unreachable;
+    defer alloc.free(dbg_str);
+    expect_eq(std.mem.indexOf(u8, dbg_str, "app.js") != null, true);
+
+    vf.setSymlink(alloc, "/tmp/target.js") catch unreachable;
+    expect_eq(vf.isSymbolic(), true);
+
+    g_hook_starts = 0;
+    g_hook_stops = 0;
+    const palloc = std.heap.page_allocator;
+    let runner = Undertaker.init(palloc);
+    defer runner.deinit();
+    runner.opts.hooks = TaskHooks{ .on_start = onTaskStart, .on_stop = onTaskStop };
+    runner.taskFn("hooked", stepOne) catch unreachable;
+    runner.run("hooked") catch unreachable;
+    expect_eq(g_hook_starts, 1);
+    expect_eq(g_hook_stops, 1);
+}
+
+test("cap:gulp - srcWithOptions (since_ms + sourcemaps), destWithOptions (.map), symlink & watchIncremental") {
+    const alloc = std.heap.page_allocator;
+    const root = "temp/test_gulp_full_features";
+    std.Io.Dir.deleteTree(.cwd(), std.Io.Threaded.global_single_threaded.io(), root) catch {};
+    ensureDir("temp/test_gulp_full_features/src");
+    writeFileBytes("temp/test_gulp_full_features/src/main.js", "export const x = 1;") catch unreachable;
+    writeFileBytes("temp/test_gulp_full_features/src/main.js.map", "{\"version\":3,\"file\":\"main.js\"}") catch unreachable;
+
+    // 1. sourcemaps load + emit .map sidecar
+    const pats: [1][]const u8 = ["temp/test_gulp_full_features/src/*.js"];
+    let pipe = VinylPipeline.srcWithOptions(alloc, pats[0..], SrcOptions{ .sourcemaps = true }) catch unreachable;
+    defer pipe.deinit();
+    expect_eq(pipe.files.items.len, 1);
+    expect_eq(pipe.files.items[0].source_map != null, true);
+    * = pipe.destWithOptions("temp/test_gulp_full_features/dist", DestOptions{ .sourcemaps = true }) catch unreachable;
+    expect_eq(fileExists("temp/test_gulp_full_features/dist/main.js"), true);
+    expect_eq(fileExists("temp/test_gulp_full_features/dist/main.js.map"), true);
+
+    // 2. since_ms in the far future skips unchanged files
+    let pipe_since = VinylPipeline.srcWithOptions(alloc, pats[0..], SrcOptions{ .since_ms = 9999999999999 }) catch unreachable;
+    defer pipe_since.deinit();
+    expect_eq(pipe_since.files.items.len, 0);
+
+    // 3. symlink() creates real symlink in links/
+    * = pipe.symlink("temp/test_gulp_full_features/links") catch unreachable;
+    expect_eq(fileExists("temp/test_gulp_full_features/links/main.js"), true);
+
+    // 4. watchIncremental detects background file modification
+    g_watch_hits.store(0, .release);
+    const mod_thread = std.Thread.spawn(.{}, bgModifyFile, .{ "temp/test_gulp_full_features/src/main.js" }) catch unreachable;
+    const hits = watchIncremental(alloc, pats[0..], onWatchedFileChanged, WatchOptions{ .interval_ms = 30, .max_cycles = 5 }) catch unreachable;
+    mod_thread.join();
+    expect_eq(hits >= 1, true);
+    expect_eq(g_watch_hits.load(.acquire) >= 1, true);
 
     std.Io.Dir.deleteTree(.cwd(), std.Io.Threaded.global_single_threaded.io(), root) catch {};
 }

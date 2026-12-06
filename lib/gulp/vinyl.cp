@@ -19,6 +19,8 @@ pub struct VinylFile {
     pub stat_mode: u32 = 0o644,
     pub owns_contents: bool = false,
     pub owns_path: bool = false,
+    pub owns_symlink: bool = false,
+    pub owns_source_map: bool = false,
     pub history: std.ArrayList([]const u8) = .empty,
 
     /// Create a new VinylFile referencing borrowed path and optional buffer contents.
@@ -36,6 +38,8 @@ pub struct VinylFile {
             .stat_mode = 0o644,
             .owns_contents = false,
             .owns_path = false,
+            .owns_symlink = false,
+            .owns_source_map = false,
             .history = .empty,
         };
     }
@@ -155,13 +159,42 @@ pub struct VinylFile {
         _.owns_path = true;
     }
 
-    /// Deep-clone this VinylFile (including contents buffer).
+    /// Set symlink target (owned copy).
+    pub fn setSymlink(*_, alloc: std.mem.Allocator, target: []const u8): void! {
+        const dup = alloc.dupe(u8, target)?;
+        if (_.owns_symlink) {
+            if (old := _.symlink) alloc.free(old);
+        }
+        _.symlink = dup;
+        _.owns_symlink = true;
+    }
+
+    /// Attach SourceMap JSON string (owned copy).
+    pub fn setSourceMap(*_, alloc: std.mem.Allocator, map_json: []const u8): void! {
+        const dup = alloc.dupe(u8, map_json)?;
+        if (_.owns_source_map) {
+            if (old := _.source_map) alloc.free(old);
+        }
+        _.source_map = dup;
+        _.owns_source_map = true;
+    }
+
+    /// Format a human-readable Vinyl debug string (e.g. `<VinylFile "styles/app.css" 128 B>`).
+    pub fn inspect(alloc: std.mem.Allocator): []u8! {
+        const rel = _.relative();
+        if (sym := _.symlink) {
+            return std.fmt.allocPrint(alloc, "<VinylFile \"{s}\" -> \"{s}\">", .{ rel, sym });
+        }
+        return std.fmt.allocPrint(alloc, "<VinylFile \"{s}\" {d} B>", .{ rel, _.contents.len });
+    }
+
+    /// Deep-clone this VinylFile (including contents buffer, symlink & source_map).
     pub fn clone(alloc: std.mem.Allocator): VinylFile! {
         let copy = VinylFile.initOwned(alloc, _.cwd, _.base, _.path, _.contents)?;
         copy.has_contents = _.has_contents;
         copy.is_dir = _.is_dir;
-        copy.symlink = _.symlink;
-        copy.source_map = _.source_map;
+        if (sym := _.symlink) copy.setSymlink(alloc, sym)?;
+        if (sm := _.source_map) copy.setSourceMap(alloc, sm)?;
         copy.stat_mtime = _.stat_mtime;
         copy.stat_mode = _.stat_mode;
         return copy;
@@ -173,6 +206,16 @@ pub struct VinylFile {
             alloc.free(_.contents);
             _.contents = &empty_vinyl_buf;
             _.owns_contents = false;
+        }
+        if (_.owns_symlink) {
+            if (sym := _.symlink) alloc.free(sym);
+            _.symlink = null;
+            _.owns_symlink = false;
+        }
+        if (_.owns_source_map) {
+            if (sm := _.source_map) alloc.free(sm);
+            _.source_map = null;
+            _.owns_source_map = false;
         }
         for (h of _.history.items) {
             alloc.free(h);
