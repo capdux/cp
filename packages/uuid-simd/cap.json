@@ -1,0 +1,8 @@
+{
+  "name": "uuid-simd",
+  "version": "0.8.0",
+  "description": "SIMD-accelerated UUID parsing and formatting (simple, hyphenated, braced GUID, URN) — 1:1 port of crates.io/uuid-simd",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT"
+}

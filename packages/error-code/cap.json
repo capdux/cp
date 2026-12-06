@@ -1,0 +1,8 @@
+{
+  "name": "error-code",
+  "version": "3.4.0",
+  "description": "Generic errno/winapi error wrapper with extensible error categories in pure CP (ported 1:1 from Rust error-code 3.4.0)",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "BSL-1.0"
+}

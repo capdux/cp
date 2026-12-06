@@ -1,0 +1,8 @@
+{
+  "name": "ascii-canvas",
+  "version": "4.0.0",
+  "description": "Simple canvas for drawing box-drawing lines and ANSI-styled text with shifted/styled views in pure CP (ported 1:1 from Rust ascii-canvas 4.0.0)",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "Apache-2.0/MIT"
+}

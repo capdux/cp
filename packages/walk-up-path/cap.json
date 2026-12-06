@@ -1,0 +1,7 @@
+{
+  "name": "walk-up-path",
+  "version": "4.0.0",
+  "description": "Walk up a path to the root directory (npm walk-up-path 1:1 port in pure CP)",
+  "entry": "src/index.cp",
+  "license": "ISC"
+}

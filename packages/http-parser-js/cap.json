@@ -1,0 +1,7 @@
+{
+  "name": "http-parser-js",
+  "version": "0.5.10",
+  "description": "A pure JS HTTP parser for node (npm http-parser-js@0.5.10 1:1 port in pure CP)",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

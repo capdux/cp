@@ -1,0 +1,7 @@
+{
+  "name": "is-regexp",
+  "version": "3.1.0",
+  "description": "Check if a value is a regular expression (npm is-regexp@3.1.0 1:1 port in pure CP)",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

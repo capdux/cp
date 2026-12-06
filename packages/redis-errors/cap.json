@@ -1,0 +1,7 @@
+{
+  "name": "redis-errors",
+  "version": "1.2.0",
+  "description": "Redis error classes for RedisError, ParserError, ReplyError, AbortError, and InterruptError (npm redis-errors 1:1 port in pure CP)",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

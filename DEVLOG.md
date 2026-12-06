@@ -964,3 +964,11 @@
   - `rou3`：修正 5 处 `[]const T?` -> `([]const T)?`、1 处 `let node = try allocator.create(Node)` 及 9 处 `std.mem.concat` 替换为 `std.fmt.allocPrint`。
   - `basic-toml`：将 `encodeUtf8Scalar` 中 `let pos = len_out;` 改为值拷贝 `const pos: usize = len_out + 0;` 消除可变借用冲突。
 - **结果**：16/16 全部 `cap test -m` PASS，`gen_pkg_docs.py --apply` 16/16 零报错，`sync_session_audit.py --check` 零遗漏。累计 Top 2000 已完成 61 个包（61/61 PASS）。
+
+## 2026-12-07 — Top 2000 真实下载榜生态迁移 Batch 5 执行记录
+- **批次规模**：4 路并行子智能体完成 16 个包（7 个 crates.io + 9 个 npm），其中 5A 与 5C 共 8 个包零修改一次性通过 `cap test -m`。
+- **验证与自愈修复**：
+  - `http-parser-js`：避开 Zig 保留字 `resume`，重命名为 `resumeParsing`。
+  - `uuid-simd`：在 `spec.cp` 中将 `let out = a;` 替换为新构造 `V256.zero()` 拷贝，消除只读借用修改错误。
+  - `yaml-rust2`：消除 `Scanner.rollIndent` 中 `mark` 参数遮蔽方法名 `mark()`，并在 `yaml.cp` 中以 `Event as YamlEvent` 导入避开内置 `Event` 标识符过滤。
+- **结果**：16/16 全部 `cap test -m` PASS，`gen_pkg_docs.py --apply` 16/16 零失败，`sync_session_audit.py --check` 零遗漏。累计 Top 2000 已完成 **77 个包（77/77 PASS）**，CP 包生态总数突破 **1,002 个**。

@@ -2157,3 +2157,24 @@
   - `packages/mdurl/`（`mdurl@2.0.0`）+ `cap/test/testPkgMdurl.cp`
   - `packages/humanize-ms/`（`humanize-ms@1.2.1`）+ `cap/test/testPkgHumanizeMs.cp`
 - **文档与注册**：运行 `python3 scripts/gen_pkg_docs.py --apply` 自动生成全部 16 套英文 `README.md`、中文 `README.zh-CN.md`、`README_AGENT.md` 与 `src/index.d.cp`，并更新 `packages/registry.json`。
+
+## 2026-12-07 — Top 2000 真实下载榜生态迁移 Batch 5（16 个裸库，16/16 `cap test -m` PASS；CP 生态突破 1,002 个包）
+- **新增 crates.io 纯 CP 裸库（7 个）**：
+  - `packages/error-code/`（`error-code@3.4.0`，98.3% LOC）+ `cap/test/testPkgErrorCode.cp`
+  - `packages/ascii-canvas/`（`ascii-canvas@4.0.0`，150.5% LOC）+ `cap/test/testPkgAsciiCanvas.cp`
+  - `packages/data-url/`（`data-url@0.3.2`，127.7% LOC，WHATWG Fetch `data:` URL 解析与解码）+ `cap/test/testPkgDataUrl.cp`
+  - `packages/strict-num/`（`strict-num@0.2.0`，117.9% LOC）+ `cap/test/testPkgStrictNum.cp`
+  - `packages/unicode-general-category/`（`unicode-general-category@1.1.0`，105.7% LOC / 4,470 LOC，全量 4,099 项 Unicode 16.0.0 分类表）+ `cap/test/testPkgUnicodeGeneralCategory.cp`
+  - `packages/uuid-simd/`（`uuid-simd@0.8.0`，122.8% LOC / 964 LOC，SIMD swizzle + fallback UUID 解析与格式化）+ `cap/test/testPkgUuidSimd.cp`
+  - `packages/yaml-rust2/`（`yaml-rust2@0.13.2`，97.0% LOC / 5,047 LOC，完整 YAML 1.2 Scanner/22 状态 Parser/Core Schema DOM/Emitter）+ `cap/test/testPkgYamlRust2.cp`
+- **新增 npm 纯 CP 裸库（9 个）**：
+  - `packages/walk-up-path/`（`walk-up-path@4.0.0`）+ `cap/test/testPkgWalkUpPath.cp`
+  - `packages/rope-sequence/`（`rope-sequence@1.3.4`，203.9% LOC，持久化平衡 Rope 序列）+ `cap/test/testPkgRopeSequence.cp`
+  - `packages/redis-errors/`（`redis-errors@1.2.0`，200.5% LOC）+ `cap/test/testPkgRedisErrors.cp`
+  - `packages/stackframe/`（`stackframe@1.3.4`，238.5% LOC）+ `cap/test/testPkgStackframe.cp`
+  - `packages/http-parser-js/`（`http-parser-js@0.5.10`，198.5% LOC，HTTP/1.x 状态机解析器）+ `cap/test/testPkgHttpParserJs.cp`
+  - `packages/websocket-extensions/`（`websocket-extensions@0.3.0`，225.8% LOC / 1,364 LOC，RFC 6455 扩展协商管线）+ `cap/test/testPkgWebsocketExtensions.cp`
+  - `packages/is-regexp/`（`is-regexp@3.1.0`）+ `cap/test/testPkgIsRegexp.cp`
+  - `packages/is-windows/`（`is-windows@1.0.2`）+ `cap/test/testPkgIsWindows.cp`
+  - `packages/is-typedarray/`（`is-typedarray@1.0.0`）+ `cap/test/testPkgIsTypedarray.cp`
+- **文档与注册**：运行 `python3 scripts/gen_pkg_docs.py --apply` 自动生成全部 16 套英文 `README.md`、中文 `README.zh-CN.md`、`README_AGENT.md` 与 `src/index.d.cp`，并更新 `packages/registry.json`（全库总数达到 **1,002**）。

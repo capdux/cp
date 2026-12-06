@@ -1,0 +1,8 @@
+{
+  "name": "strict-num",
+  "version": "0.2.0",
+  "description": "Collection of bounded finite numeric types (FiniteF32/64, PositiveF32/64, NonZeroPositiveF32/64, NormalizedF32/64) with Ord, Hash, ApproxEq, and Serde support in pure CP (ported 1:1 from Rust strict-num 0.2.0)",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT"
+}

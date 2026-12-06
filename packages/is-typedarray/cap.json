@@ -1,0 +1,7 @@
+{
+  "name": "is-typedarray",
+  "version": "1.0.0",
+  "description": "Detect whether or not an object is a Typed Array (npm is-typedarray@1.0.0 1:1 port in pure CP)",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

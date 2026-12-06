@@ -1,0 +1,7 @@
+{
+  "name": "websocket-extensions",
+  "version": "0.3.0",
+  "description": "Generic extension manager for WebSocket connections (npm websocket-extensions@0.3.0 1:1 port in pure CP)",
+  "entry": "src/index.cp",
+  "license": "Apache-2.0"
+}

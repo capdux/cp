@@ -19959,5 +19959,181 @@
     "source": "npm/humanize-ms@2.0.0 (https://github.com/node-modules/humanize-ms, MIT) | Upstream LOC: 16 -> CP LOC: 56 (350.0%)",
     "registry": "npm",
     "upstream": "humanize-ms@2.0.0"
+  },
+  "error-code": {
+    "name": "error-code",
+    "version": "3.4.0",
+    "description": "Generic errno/winapi error wrapper with extensible error categories in pure CP (ported 1:1 from Rust error-code 3.4.0)",
+    "path": "packages/error-code",
+    "entry": "src/index.cp",
+    "license": "BSL-1.0",
+    "source": "crates.io/error-code@3.4.0 (https://github.com/DoumanAsh/error-code, BSL-1.0) | Upstream LOC: 872 -> CP LOC: 857 (98.3%)",
+    "registry": "crates.io",
+    "upstream": "error-code@3.4.0"
+  },
+  "ascii-canvas": {
+    "name": "ascii-canvas",
+    "version": "4.0.0",
+    "description": "Simple canvas for drawing box-drawing lines and ANSI-styled text with shifted/styled views in pure CP (ported 1:1 from Rust ascii-canvas 4.0.0)",
+    "path": "packages/ascii-canvas",
+    "entry": "src/index.cp",
+    "license": "Apache-2.0/MIT",
+    "source": "crates.io/ascii-canvas@4.0.0 (https://github.com/lalrpop/ascii-canvas, Apache-2.0/MIT) | Upstream LOC: 586 -> CP LOC: 882 (150.5%)",
+    "registry": "crates.io",
+    "upstream": "ascii-canvas@4.0.0"
+  },
+  "data-url": {
+    "name": "data-url",
+    "version": "0.3.2",
+    "description": "Processing of data: URLs according to WHATWG Fetch Standard with MIME parsing and forgiving base64 decoding in pure CP (ported 1:1 from Rust data-url 0.3.2)",
+    "path": "packages/data-url",
+    "entry": "src/index.cp",
+    "license": "MIT OR Apache-2.0",
+    "source": "crates.io/data-url@0.3.2 (https://github.com/servo/rust-url, MIT OR Apache-2.0) | Upstream LOC: 772 -> CP LOC: 986 (127.7%)",
+    "registry": "crates.io",
+    "upstream": "data-url@0.3.2"
+  },
+  "strict-num": {
+    "name": "strict-num",
+    "version": "0.2.0",
+    "description": "Collection of bounded finite numeric types (FiniteF32/64, PositiveF32/64, NonZeroPositiveF32/64, NormalizedF32/64) with Ord, Hash, ApproxEq, and Serde support in pure CP (ported 1:1 from Rust strict-num 0.2.0)",
+    "path": "packages/strict-num",
+    "entry": "src/index.cp",
+    "license": "MIT",
+    "source": "crates.io/strict-num@0.2.0 (https://github.com/RazrFalcon/strict-num, MIT) | Upstream LOC: 842 -> CP LOC: 993 (117.9%)",
+    "registry": "crates.io",
+    "upstream": "strict-num@0.2.0"
+  },
+  "unicode-general-category": {
+    "name": "unicode-general-category",
+    "version": "1.1.0",
+    "description": "Fast lookup of the Unicode General Category property for Unicode scalar values (Unicode 16.0.0) — 1:1 port of crates.io/unicode-general-category",
+    "path": "packages/unicode-general-category",
+    "entry": "src/index.cp",
+    "license": "Apache-2.0",
+    "source": "crates.io/unicode-general-category@1.1.0 (https://github.com/yeslogic/unicode-general-category, Apache-2.0) | Upstream LOC: 4229 -> CP LOC: 4470 (105.7%)",
+    "registry": "crates.io",
+    "upstream": "unicode-general-category@1.1.0"
+  },
+  "uuid-simd": {
+    "name": "uuid-simd",
+    "version": "0.8.0",
+    "description": "SIMD-accelerated UUID parsing and formatting (simple, hyphenated, braced GUID, URN) — 1:1 port of crates.io/uuid-simd",
+    "path": "packages/uuid-simd",
+    "entry": "src/index.cp",
+    "license": "MIT",
+    "source": "crates.io/uuid-simd@0.8.0 (https://github.com/Nugine/simd, MIT) | Upstream LOC: 785 -> CP LOC: 964 (122.8%)",
+    "registry": "crates.io",
+    "upstream": "uuid-simd@0.8.0"
+  },
+  "yaml-rust2": {
+    "name": "yaml-rust2",
+    "version": "0.13.2",
+    "description": "A fully YAML 1.2 compliant YAML scanner, event parser, DOM loader, and emitter in pure CP — 1:1 port of crates.io/yaml-rust2",
+    "path": "packages/yaml-rust2",
+    "entry": "src/index.cp",
+    "license": "MIT OR Apache-2.0",
+    "source": "crates.io/yaml-rust2@0.13.2 (https://github.com/Ethiraric/yaml-rust2, MIT OR Apache-2.0) | Upstream LOC: 5204 -> CP LOC: 5047 (97.0%)",
+    "registry": "crates.io",
+    "upstream": "yaml-rust2@0.13.2"
+  },
+  "walk-up-path": {
+    "name": "walk-up-path",
+    "version": "4.0.0",
+    "description": "Walk up a path to the root directory (npm walk-up-path 1:1 port in pure CP)",
+    "path": "packages/walk-up-path",
+    "entry": "src/index.cp",
+    "license": "ISC",
+    "source": "npm/walk-up-path@4.0.0 (https://github.com/isaacs/walk-up-path, ISC) | Upstream LOC: 14 -> CP LOC: 258 (1842.9%)",
+    "registry": "npm",
+    "upstream": "walk-up-path@4.0.0"
+  },
+  "rope-sequence": {
+    "name": "rope-sequence",
+    "version": "1.3.4",
+    "description": "A persistent sequence data structure represented as a mostly-balanced tree (npm rope-sequence 1:1 port in pure CP)",
+    "path": "packages/rope-sequence",
+    "entry": "src/index.cp",
+    "license": "MIT",
+    "source": "npm/rope-sequence@1.3.4 (https://github.com/marijnh/rope-sequence, MIT) | Upstream LOC: 207 -> CP LOC: 422 (203.9%)",
+    "registry": "npm",
+    "upstream": "rope-sequence@1.3.4"
+  },
+  "redis-errors": {
+    "name": "redis-errors",
+    "version": "1.2.0",
+    "description": "Redis error classes for RedisError, ParserError, ReplyError, AbortError, and InterruptError (npm redis-errors 1:1 port in pure CP)",
+    "path": "packages/redis-errors",
+    "entry": "src/index.cp",
+    "license": "MIT",
+    "source": "npm/redis-errors@1.2.0 (https://github.com/NodeRedis/redis-errors, MIT) | Upstream LOC: 185 -> CP LOC: 371 (200.5%)",
+    "registry": "npm",
+    "upstream": "redis-errors@1.2.0"
+  },
+  "stackframe": {
+    "name": "stackframe",
+    "version": "1.3.4",
+    "description": "JS Object representation of a stack frame (npm stackframe 1:1 port in pure CP)",
+    "path": "packages/stackframe",
+    "entry": "src/index.cp",
+    "license": "MIT",
+    "source": "npm/stackframe@1.3.4 (https://github.com/stacktracejs/stackframe, MIT) | Upstream LOC: 143 -> CP LOC: 341 (238.5%)",
+    "registry": "npm",
+    "upstream": "stackframe@1.3.4"
+  },
+  "http-parser-js": {
+    "name": "http-parser-js",
+    "version": "0.5.10",
+    "description": "A pure JS HTTP parser for node (npm http-parser-js@0.5.10 1:1 port in pure CP)",
+    "path": "packages/http-parser-js",
+    "entry": "src/index.cp",
+    "license": "MIT",
+    "source": "npm/http-parser-js@0.5.10 (https://github.com/creationix/http-parser-js, MIT) | Upstream LOC: 470 -> CP LOC: 933 (198.5%)",
+    "registry": "npm",
+    "upstream": "http-parser-js@0.5.10"
+  },
+  "websocket-extensions": {
+    "name": "websocket-extensions",
+    "version": "0.3.0",
+    "description": "Generic extension manager for WebSocket connections (npm websocket-extensions@0.3.0 1:1 port in pure CP)",
+    "path": "packages/websocket-extensions",
+    "entry": "src/index.cp",
+    "license": "Apache-2.0",
+    "source": "npm/websocket-extensions@0.3.0 (https://github.com/faye/websocket-extensions-node, Apache-2.0) | Upstream LOC: 604 -> CP LOC: 1364 (225.8%)",
+    "registry": "npm",
+    "upstream": "websocket-extensions@0.3.0"
+  },
+  "is-regexp": {
+    "name": "is-regexp",
+    "version": "3.1.0",
+    "description": "Check if a value is a regular expression (npm is-regexp@3.1.0 1:1 port in pure CP)",
+    "path": "packages/is-regexp",
+    "entry": "src/index.cp",
+    "license": "MIT",
+    "source": "npm/is-regexp@3.1.0 (https://github.com/sindresorhus/is-regexp, MIT) | Upstream LOC: 5 -> CP LOC: 150 (3000.0%)",
+    "registry": "npm",
+    "upstream": "is-regexp@3.1.0"
+  },
+  "is-windows": {
+    "name": "is-windows",
+    "version": "1.0.2",
+    "description": "Returns true if the platform is windows (npm is-windows@1.0.2 1:1 port in pure CP)",
+    "path": "packages/is-windows",
+    "entry": "src/index.cp",
+    "license": "MIT",
+    "source": "npm/is-windows@1.0.2 (https://github.com/jonschlinkert/is-windows, MIT) | Upstream LOC: 27 -> CP LOC: 65 (240.7%)",
+    "registry": "npm",
+    "upstream": "is-windows@1.0.2"
+  },
+  "is-typedarray": {
+    "name": "is-typedarray",
+    "version": "1.0.0",
+    "description": "Detect whether or not an object is a Typed Array (npm is-typedarray@1.0.0 1:1 port in pure CP)",
+    "path": "packages/is-typedarray",
+    "entry": "src/index.cp",
+    "license": "MIT",
+    "source": "npm/is-typedarray@1.0.0 (https://github.com/hughsk/is-typedarray, MIT) | Upstream LOC: 41 -> CP LOC: 130 (317.1%)",
+    "registry": "npm",
+    "upstream": "is-typedarray@1.0.0"
   }
 }

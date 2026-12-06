@@ -1,0 +1,8 @@
+{
+  "name": "data-url",
+  "version": "0.3.2",
+  "description": "Processing of data: URLs according to WHATWG Fetch Standard with MIME parsing and forgiving base64 decoding in pure CP (ported 1:1 from Rust data-url 0.3.2)",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0"
+}

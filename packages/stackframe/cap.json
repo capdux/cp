@@ -1,0 +1,7 @@
+{
+  "name": "stackframe",
+  "version": "1.3.4",
+  "description": "JS Object representation of a stack frame (npm stackframe 1:1 port in pure CP)",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}
