@@ -890,3 +890,7 @@
 
 ## 2026-12-05: 合并 `zstdCompress` 至 `lib/pack/zstdDecode.cp` 并移除冗余 `lib/pack/zstd_.cp`
 - 核查 `lib/pack/index.cp` 确认 `zstd_.cp` 仅对外导出 `compress as zstdCompress`，将其合并进 `zstdDecode.cp`（复用已有 `xxhash64Zstd`、`ZSTD_DEC_MAGIC` 与 `ZSTD_MAX_BLOCK_BYTES`）后删除 `lib/pack/zstd_.cp`，三套 Zstd 回归全部通过。
+
+## 2026-12-06: 处理双工单（`brotli_.cp` 错误联合 + `cap publish` 前端 JS/TS `dep-tree.json`）
+- `task-capdux-20261206-pack-brotli-err-union`：统一修正 `lib/pack/brotli_.cp` 8 处 `: !BrotliError` -> `: void ! BrotliError`，通过 Zig 0.17 `build-obj` 语义检查与单测后秒级结单。
+- `task-cappage-20261206-cap-js-dep-tree`：在 [cap/src/project/dep_tree.zig](file:///data/dev/cp/cap/src/project/dep_tree.zig) 实现注释/字符串感知的 JS/TS 静态 import 扫描、兄弟工作区 + `node_modules` 递归传递依赖解析与 SHA-256 `integrity` 计算，通过 `archive.packDirToTgzWithDepTree` 将 `package/dep-tree.json` 与 `html/js/css` 一并发布，验证全部 10 个 `cappage/packages/*` 包与 Mock Registry 发布全绿。

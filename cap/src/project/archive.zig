@@ -513,6 +513,8 @@ fn buildTarBuffer(
     path_prefix: ?[]const u8,
     extra_virtual_rel: ?[]const u8,
     extra_virtual_bytes: ?[]const u8,
+    extra_virtual_rel_2: ?[]const u8,
+    extra_virtual_bytes_2: ?[]const u8,
 ) !struct { tar: []u8, file_count: usize } {
     const sorted = try allocator.alloc([]const u8, rel_paths.len);
     defer allocator.free(sorted);
@@ -524,6 +526,7 @@ fn buildTarBuffer(
 
     var count: usize = 0;
     var has_extra = false;
+    var has_extra_2 = false;
 
     for (sorted) |rel_raw| {
         const norm_rel = try normalizeTarPath(allocator, rel_raw);
@@ -532,6 +535,9 @@ fn buildTarBuffer(
 
         if (extra_virtual_rel) |ev| {
             if (std.mem.eql(u8, norm_rel, ev)) has_extra = true;
+        }
+        if (extra_virtual_rel_2) |ev2| {
+            if (std.mem.eql(u8, norm_rel, ev2)) has_extra_2 = true;
         }
 
         const full_path = if (std.mem.eql(u8, root_dir, ".") or root_dir.len == 0)
@@ -568,6 +574,19 @@ fn buildTarBuffer(
             }
         }
     }
+    if (extra_virtual_rel_2) |ev2| {
+        if (!has_extra_2) {
+            if (extra_virtual_bytes_2) |ev2_bytes| {
+                const entry_path = if (path_prefix) |pfx|
+                    try std.fmt.allocPrint(allocator, "{s}{s}", .{ pfx, ev2 })
+                else
+                    try allocator.dupe(u8, ev2);
+                defer allocator.free(entry_path);
+                try appendTarEntry(allocator, &tar_buf, entry_path, ev2_bytes, 0o644);
+                count += 1;
+            }
+        }
+    }
 
     // Two 512-byte zero blocks mark end-of-archive
     const eof_blocks: [1024]u8 = @splat(0);
@@ -587,7 +606,7 @@ pub fn packDirToTarZst(
     rel_paths: []const []const u8,
     out_path: []const u8,
 ) !PackResult {
-    const built = try buildTarBuffer(allocator, root_dir, rel_paths, null, null, null);
+    const built = try buildTarBuffer(allocator, root_dir, rel_paths, null, null, null, null, null);
     defer allocator.free(built.tar);
 
     const compressed = try zstdCompress(allocator, built.tar, 6);
@@ -616,6 +635,18 @@ pub fn packDirToTgz(
     synthetic_pkg_json: ?[]const u8,
     out_path: ?[]const u8,
 ) !TgzPackResult {
+    return packDirToTgzWithDepTree(allocator, root_dir, rel_paths, synthetic_pkg_json, null, out_path);
+}
+
+/// Same as `packDirToTgz`, also embedding `package/dep-tree.json` when `dep_tree_json` is provided.
+pub fn packDirToTgzWithDepTree(
+    allocator: std.mem.Allocator,
+    root_dir: []const u8,
+    rel_paths: []const []const u8,
+    synthetic_pkg_json: ?[]const u8,
+    dep_tree_json: ?[]const u8,
+    out_path: ?[]const u8,
+) !TgzPackResult {
     const built = try buildTarBuffer(
         allocator,
         root_dir,
@@ -623,6 +654,8 @@ pub fn packDirToTgz(
         "package/",
         if (synthetic_pkg_json != null) "package.json" else null,
         synthetic_pkg_json,
+        if (dep_tree_json != null) "dep-tree.json" else null,
+        dep_tree_json,
     );
     defer allocator.free(built.tar);
 

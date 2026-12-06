@@ -2000,3 +2000,11 @@
 ## [2026-12-05] - 合并并移除冗余 `lib/pack/zstd_.cp`（净减少 1,225 行重复代码）
 - 将 [lib/pack/zstd_.cp](file:///data/dev/cp/lib/pack/zstd_.cp) 中唯一对外导出的纯 CP RFC 8878 帧编码器 `zstdCompress`（RLE/Raw 混合块 + `xxhash64Zstd` 校验）合并至 [lib/pack/zstdDecode.cp](file:///data/dev/cp/lib/pack/zstdDecode.cp)，并在 [lib/pack/index.cp](file:///data/dev/cp/lib/pack/index.cp) 统一从 `./zstdDecode.cp` 导出，随后彻底移除 `lib/pack/zstd_.cp`。
 - 同步更新 [cap/test/test_zstd_production_deep.cp](file:///data/dev/cp/cap/test/test_zstd_production_deep.cp) 直接从 `"cap:pack"` 导入 `zstdCompress`/`zstdDecompress`/`zstdInspectFrame`/`xxhash64Zstd`，三套 Zstd 回归（`testPackZstdDecode.cp`、`testPackZstdRustRefSuite.cp`、`test_zstd_production_deep.cp`）全部通过。
+
+## [2026-12-06] - 工单双结：`lib/pack/brotli_.cp` Zig 0.17 错误联合修复 + `cap publish` 前端 JS/TS `dep-tree.json` 依赖树解析
+- **工单 `task-capdux-20261206-pack-brotli-err-union`**：修复 [lib/pack/brotli_.cp](file:///data/dev/cp/lib/pack/brotli_.cp) 中全部 8 处 `: !BrotliError` 返回类型为 `: void ! BrotliError`，通过 `cpc --lib` + `zig build-obj -fno-emit-bin` 与 `cap test -m cap/test/testPackBrotliDecompress.cp` 验证并结单。
+- **工单 `task-cappage-20261206-cap-js-dep-tree`**：按 `DEPENDENCY_VM_PROTOCOL.md` 规范新增 [cap/src/project/dep_tree.zig](file:///data/dev/cp/cap/src/project/dep_tree.zig) 并升级 [cap/src/project/archive.zig](file:///data/dev/cp/cap/src/project/archive.zig) 与 [cap/src/project/installer.zig](file:///data/dev/cp/cap/src/project/installer.zig)（`cap publish`）：
+  - 支持静态解析 JS/TS/MJS/CJS/JSX/TSX 的 `import ... from`、`import '...'`、`export ... from`、动态 `import(...)` 与 `require(...)`；
+  - 支持 `cap.json` 与 `package.json` 双清单、Monorepo 兄弟工作区包与 `node_modules` 递归解析、循环依赖防护、确定性 SHA-256 `integrity` 与 `size` 计算；
+  - 发布期自动将 `package/dep-tree.json` 与 `html/js/css` 产物一并打入 `.tgz`（新增 `[dir]`、`--dep-tree-only`、`--out-dep-tree=<path>`、`-j/--json`）；
+  - 在 `/data/dev/cappage/packages/` 全部 10 个前端包（`base`/`cli`/`core`/`dom`/`f7`/`lib`/`log`/`preset`/`router`/`ui`）及 Mock Registry 端到端上传测试中 100% 通过。

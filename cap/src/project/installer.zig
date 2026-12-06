@@ -1619,7 +1619,12 @@ pub fn handlePack(allocator: std.mem.Allocator, args: []const []const u8) !void 
 }
 
 pub fn handlePublish(allocator: std.mem.Allocator, args: []const []const u8) !void {
+    const dep_tree = @import("dep_tree.zig");
     var opts = registry.PublishOptions{};
+    var target_dir: []const u8 = ".";
+    var dep_tree_only = false;
+    var json_out = false;
+    var write_dep_tree_path: ?[]const u8 = null;
 
     var i: usize = 0;
     while (i < args.len) : (i += 1) {
@@ -1654,24 +1659,130 @@ pub fn handlePublish(allocator: std.mem.Allocator, args: []const []const u8) !vo
             }
         } else if (std.mem.eql(u8, arg, "--dry-run")) {
             opts.dry_run = true;
+        } else if (std.mem.eql(u8, arg, "--dep-tree-only")) {
+            dep_tree_only = true;
+        } else if (std.mem.startsWith(u8, arg, "--out-dep-tree=")) {
+            write_dep_tree_path = arg["--out-dep-tree=".len..];
+        } else if (std.mem.eql(u8, arg, "-j") or std.mem.eql(u8, arg, "--json")) {
+            json_out = true;
         } else if (std.mem.eql(u8, arg, "-h") or std.mem.eql(u8, arg, "--help")) {
-            std.debug.print(
-                "Usage: cap publish [--registry=<url>] [--access=public|restricted] [--tag=<tag>] [--otp=<code>] [--dry-run]\n",
-                .{},
-            );
+            const msg =
+                \\Usage: cap publish [dir] [options]
+                \\
+                \\Publish a CP or JS/TS frontend package (with auto-generated dep-tree.json) to capdux.org / npm registry.
+                \\
+                \\Options:
+                \\  --registry=<url>      Target registry URL (default: CAP_REGISTRY -> manifest -> npmjs)
+                \\  --access=<mode>       public | restricted
+                \\  --tag=<tag>           Dist-tag (default: latest)
+                \\  --otp=<code>          One-time password for 2FA
+                \\  --dry-run             Pack .tgz + generate dep-tree.json without uploading
+                \\  --dep-tree-only       Print generated dep-tree.json to stdout and exit
+                \\  --out-dep-tree=<path> Write generated dep-tree.json to specified path
+                \\  -j, --json            Output structured publish + dep-tree JSON
+                \\
+            ;
+            std.Io.File.stdout().writeStreamingAll(main_mod.global_io, msg) catch {};
             return;
+        } else if (!std.mem.startsWith(u8, arg, "-")) {
+            target_dir = arg;
         }
     }
 
-    const content = main_mod.fs_shim.cwd().readFileAlloc(allocator, "cap.json", 1024 * 1024) catch {
-        std.debug.print("Error: cap.json not found in current directory.\n", .{});
-        return error.ManifestNotFound;
-    };
-    defer allocator.free(content);
-    var mf = try manifest.Manifest.parse(allocator, content);
-    defer mf.deinit(allocator);
+    // Load cap.json (preferred) or package.json (frontend Page/Card/JS/TS packages)
+    const cap_json_path = try std.Io.Dir.path.join(allocator, &[_][]const u8{ target_dir, "cap.json" });
+    defer allocator.free(cap_json_path);
 
-    // Resolve target registry: --registry > CAP_REGISTRY > cap.json "registry" > https://registry.npmjs.org
+    var mf_opt: ?manifest.Manifest = null;
+    var mf_content: ?[]u8 = null;
+    defer if (mf_opt) |*m| m.deinit(allocator);
+    defer if (mf_content) |c| allocator.free(c);
+
+    if (std.Io.Dir.path.isAbsolute(cap_json_path)) {
+        if (std.Io.Dir.openFileAbsolute(main_mod.global_io, cap_json_path, .{})) |f| {
+            defer f.close(main_mod.global_io);
+            var buf: std.ArrayList(u8) = .empty;
+            var tmp: [4096]u8 = undefined;
+            var rdr = f.reader(main_mod.global_io, &.{});
+            while (true) {
+                const n = rdr.interface.readSliceShort(&tmp) catch break;
+                if (n == 0) break;
+                buf.appendSlice(allocator, tmp[0..n]) catch break;
+            }
+            mf_content = buf.toOwnedSlice(allocator) catch null;
+        } else |_| {}
+    } else {
+        mf_content = main_mod.fs_shim.cwd().readFileAlloc(allocator, cap_json_path, 1024 * 1024) catch null;
+    }
+    if (mf_content) |c| {
+        mf_opt = try manifest.Manifest.parse(allocator, c);
+    }
+
+    var pkg_info_opt = try dep_tree.parsePackageJsonInDir(allocator, target_dir);
+    defer if (pkg_info_opt) |*pi| pi.deinit(allocator);
+
+    if (mf_opt == null and pkg_info_opt == null) {
+        std.debug.print("Error: Neither cap.json nor package.json found in '{s}'.\n", .{target_dir});
+        return error.ManifestNotFound;
+    }
+
+    const pkg_name: []const u8 = if (mf_opt) |m| m.name else pkg_info_opt.?.name;
+    const pkg_version: []const u8 = if (mf_opt) |m| m.version else pkg_info_opt.?.version;
+    const pkg_main: ?[]const u8 = if (mf_opt) |m| m.main else pkg_info_opt.?.main;
+    const pkg_license: ?[]const u8 = if (mf_opt) |m| m.license else pkg_info_opt.?.license;
+    const pkg_desc: ?[]const u8 = if (mf_opt) |m| m.description else pkg_info_opt.?.description;
+    const mf_registry: ?[]const u8 = if (mf_opt) |m| m.registry else pkg_info_opt.?.registry;
+
+    // Build unified dependency map (cap.json + package.json) for dep-tree.json & npm manifest
+    var unified_deps = std.StringHashMap([]const u8).init(allocator);
+    defer unified_deps.deinit();
+    var unified_dev_deps = std.StringHashMap([]const u8).init(allocator);
+    defer unified_dev_deps.deinit();
+
+    if (mf_opt) |*m| {
+        var it = m.dependencies.iterator();
+        while (it.next()) |e| try unified_deps.put(e.key_ptr.*, e.value_ptr.*);
+        var dit = m.dev_dependencies.iterator();
+        while (dit.next()) |e| try unified_dev_deps.put(e.key_ptr.*, e.value_ptr.*);
+    }
+    if (pkg_info_opt) |*pi| {
+        var it = pi.deps.iterator();
+        while (it.next()) |e| {
+            if (!unified_deps.contains(e.key_ptr.*)) try unified_deps.put(e.key_ptr.*, e.value_ptr.*);
+        }
+        var dit = pi.dev_deps.iterator();
+        while (dit.next()) |e| {
+            if (!unified_dev_deps.contains(e.key_ptr.*)) try unified_dev_deps.put(e.key_ptr.*, e.value_ptr.*);
+        }
+    }
+
+    // Generate DependencyVM protocol `dep-tree.json` (static JS/TS import/export/import() + transitive deps + SHA-256)
+    var dt = try dep_tree.generateDepTreeJson(
+        allocator,
+        target_dir,
+        pkg_name,
+        pkg_version,
+        &unified_deps,
+        if (pkg_info_opt) |*pi| &pi.peer_deps else null,
+    );
+    defer dt.deinit(allocator);
+
+    if (write_dep_tree_path) |out_p| {
+        const io = main_mod.global_io;
+        const f = if (std.Io.Dir.path.isAbsolute(out_p))
+            try std.Io.Dir.createFileAbsolute(io, out_p, .{ .truncate = true })
+        else
+            try std.Io.Dir.createFile(.cwd(), io, out_p, .{ .truncate = true });
+        defer f.close(io);
+        try f.writeStreamingAll(io, dt.json);
+    }
+
+    if (dep_tree_only) {
+        std.Io.File.stdout().writeStreamingAll(main_mod.global_io, dt.json) catch {};
+        return;
+    }
+
+    // Resolve target registry: --registry > CAP_REGISTRY > manifest "registry" > https://registry.npmjs.org
     const target_registry = blk: {
         if (opts.registry) |r| {
             if (r.len > 0) break :blk try allocator.dupe(u8, std.mem.trimEnd(u8, r, "/"));
@@ -1679,19 +1790,19 @@ pub fn handlePublish(allocator: std.mem.Allocator, args: []const []const u8) !vo
         if (main_mod.global_env.get("CAP_REGISTRY")) |env_r| {
             if (env_r.len > 0) break :blk try allocator.dupe(u8, std.mem.trimEnd(u8, env_r, "/"));
         }
-        if (mf.registry) |mr| {
+        if (mf_registry) |mr| {
             if (mr.len > 0) break :blk try allocator.dupe(u8, std.mem.trimEnd(u8, mr, "/"));
         }
         break :blk try allocator.dupe(u8, registry.NPM_DEFAULT_REGISTRY);
     };
     defer allocator.free(target_registry);
 
-    // Collect source files (exclude prebuilt/ so npm main tarball stays lean and portable)
+    // Collect source & build files (html/js/css/etc., excluding prebuilt/ and node_modules/)
     var pb_dirs: std.ArrayList([]const u8) = .empty;
     defer pb_dirs.deinit(allocator);
     try pb_dirs.append(allocator, "prebuilt");
-    {
-        var bit = mf.bin_dependencies.iterator();
+    if (mf_opt) |*m| {
+        var bit = m.bin_dependencies.iterator();
         while (bit.next()) |entry| {
             if (entry.value_ptr.prebuilt) |pb| {
                 var dup = false;
@@ -1711,35 +1822,71 @@ pub fn handlePublish(allocator: std.mem.Allocator, args: []const []const u8) !vo
         for (main_files.items) |f| allocator.free(f);
         main_files.deinit(allocator);
     }
-    try collectFilesRecursive(allocator, ".", "", &main_files, pb_dirs.items, null);
+    try collectFilesRecursive(allocator, target_dir, "", &main_files, pb_dirs.items, null);
 
     const pkg_json_bytes = try registry.synthesizePackageJson(
         allocator,
-        mf.name,
-        mf.version,
-        mf.main,
-        mf.license,
-        mf.description,
-        &mf.dependencies,
-        &mf.dev_dependencies,
+        pkg_name,
+        pkg_version,
+        pkg_main,
+        pkg_license,
+        pkg_desc,
+        &unified_deps,
+        &unified_dev_deps,
     );
     defer allocator.free(pkg_json_bytes);
 
-    var tgz_res = try archive.packDirToTgz(allocator, ".", main_files.items, pkg_json_bytes, null);
+    var tgz_res = try archive.packDirToTgzWithDepTree(
+        allocator,
+        target_dir,
+        main_files.items,
+        pkg_json_bytes,
+        dt.json,
+        null,
+    );
     defer tgz_res.deinit(allocator);
 
-    std.debug.print("📦 Package:   {s}@{s}\n", .{ mf.name, mf.version });
-    std.debug.print("   Registry:  {s}\n", .{target_registry});
-    std.debug.print("   Tarball:   .tgz ({d} files, {d} B -> {d} B)\n", .{
-        tgz_res.file_count,
-        tgz_res.raw_size,
-        tgz_res.compressed_size,
-    });
-    std.debug.print("   shasum:    {s}\n", .{tgz_res.shasum});
-    std.debug.print("   integrity: {s}\n", .{tgz_res.integrity});
+    if (json_out) {
+        const j = try std.fmt.allocPrint(
+            allocator,
+            "{{\n  \"ok\": true,\n  \"package\": \"{s}\",\n  \"version\": \"{s}\",\n  \"registry\": \"{s}\",\n  \"dry_run\": {s},\n  \"file_count\": {d},\n  \"raw_size\": {d},\n  \"compressed_size\": {d},\n  \"shasum\": \"{s}\",\n  \"integrity\": \"{s}\",\n  \"dep_tree_integrity\": \"{s}\",\n  \"dep_tree_direct\": {d},\n  \"dep_tree_total\": {d},\n  \"dep_tree\": {s}\n}}\n",
+            .{
+                pkg_name,
+                pkg_version,
+                target_registry,
+                if (opts.dry_run) "true" else "false",
+                tgz_res.file_count,
+                tgz_res.raw_size,
+                tgz_res.compressed_size,
+                tgz_res.shasum,
+                tgz_res.integrity,
+                dt.integrity,
+                dt.direct_count,
+                dt.total_count,
+                std.mem.trimEnd(u8, dt.json, "\r\n"),
+            },
+        );
+        defer allocator.free(j);
+        std.Io.File.stdout().writeStreamingAll(main_mod.global_io, j) catch {};
+    } else {
+        std.debug.print("📦 Package:   {s}@{s}\n", .{ pkg_name, pkg_version });
+        std.debug.print("   Registry:  {s}\n", .{target_registry});
+        std.debug.print("   Tarball:   .tgz ({d} files incl. dep-tree.json, {d} B -> {d} B)\n", .{
+            tgz_res.file_count,
+            tgz_res.raw_size,
+            tgz_res.compressed_size,
+        });
+        std.debug.print("   dep-tree:  {d} direct, {d} total deps ({s})\n", .{
+            dt.direct_count,
+            dt.total_count,
+            dt.integrity,
+        });
+        std.debug.print("   shasum:    {s}\n", .{tgz_res.shasum});
+        std.debug.print("   integrity: {s}\n", .{tgz_res.integrity});
+    }
 
     if (opts.dry_run) {
-        std.debug.print("✓ Dry-run complete (no network request sent).\n", .{});
+        if (!json_out) std.debug.print("✓ Dry-run complete (no network request sent).\n", .{});
         return;
     }
 
@@ -1755,17 +1902,19 @@ pub fn handlePublish(allocator: std.mem.Allocator, args: []const []const u8) !vo
     try registry.publishToRegistry(
         allocator,
         target_registry,
-        mf.name,
-        mf.version,
+        pkg_name,
+        pkg_version,
         pkg_json_bytes,
         &tgz_res,
         opts,
         token,
     );
-    std.debug.print("✓ Published {s}@{s} to {s} (tag: {s})\n", .{
-        mf.name,
-        mf.version,
-        target_registry,
-        opts.tag,
-    });
+    if (!json_out) {
+        std.debug.print("✓ Published {s}@{s} (with dep-tree.json) to {s} (tag: {s})\n", .{
+            pkg_name,
+            pkg_version,
+            target_registry,
+            opts.tag,
+        });
+    }
 }

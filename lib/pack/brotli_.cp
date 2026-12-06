@@ -93,7 +93,7 @@ struct BitReader {
         return slice;
     }
 
-    fn skipBytes(*_, len: usize): !BrotliError {
+    fn skipBytes(*_, len: usize): void ! BrotliError {
         if (len > _.data.len - _.byte_pos) {
             return BrotliError.UnexpectedEof;
         }
@@ -118,7 +118,7 @@ struct BitWriter {
         _.buf.deinit(alloc);
     }
 
-    fn writeBit(*_, alloc: std.mem.Allocator, bit: u32): !BrotliError {
+    fn writeBit(*_, alloc: std.mem.Allocator, bit: u32): void ! BrotliError {
         if ((bit & 1) != 0) {
             _.cur_byte |= ((1 as u8) << (_.bit_count as u3));
         }
@@ -131,7 +131,7 @@ struct BitWriter {
         }
     }
 
-    fn writeBits(*_, alloc: std.mem.Allocator, val: u32, n: u6): !BrotliError {
+    fn writeBits(*_, alloc: std.mem.Allocator, val: u32, n: u6): void ! BrotliError {
         let i: u6 = 0;
         while (i < n) : (i += 1) {
             const bit = (val >> (i as u5)) & 1;
@@ -139,7 +139,7 @@ struct BitWriter {
         }
     }
 
-    fn alignToByte(*_, alloc: std.mem.Allocator): !BrotliError {
+    fn alignToByte(*_, alloc: std.mem.Allocator): void ! BrotliError {
         if (_.bit_count != 0) {
             _.buf.append(alloc, _.cur_byte) catch return BrotliError.OutOfMemory;
             _.cur_byte = 0;
@@ -147,7 +147,7 @@ struct BitWriter {
         }
     }
 
-    fn writeRawBytes(*_, alloc: std.mem.Allocator, bytes: []const u8): !BrotliError {
+    fn writeRawBytes(*_, alloc: std.mem.Allocator, bytes: []const u8): void ! BrotliError {
         _.buf.appendSlice(alloc, bytes) catch return BrotliError.OutOfMemory;
     }
 
@@ -190,7 +190,7 @@ fn decodeWindowBits(br: *BitReader): BrotliHeader ! BrotliError {
     };
 }
 
-fn encodeWindowBits(bw: *BitWriter, alloc: std.mem.Allocator, window_bits: u8): !BrotliError {
+fn encodeWindowBits(bw: *BitWriter, alloc: std.mem.Allocator, window_bits: u8): void ! BrotliError {
     if (window_bits < MIN_WINDOW_BITS || window_bits > MAX_WINDOW_BITS) {
         return BrotliError.InvalidWindowBits;
     }
@@ -585,7 +585,7 @@ fn decodeBlockType(
     br: *BitReader,
     cur_type: *usize,
     prev_type: *usize,
-): !BrotliError {
+): void ! BrotliError {
     const sym = type_tree.decode(br)? as usize;
     let next_type: usize = 0;
     if (sym == 0) {
@@ -742,7 +742,7 @@ fn decodeCompressedMetaBlock(
     max_window_size: usize,
     dist_rb: *[4]usize,
     dist_rb_idx: *usize,
-): !BrotliError {
+): void ! BrotliError {
     const start_out_len = out.items.len;
     const target_out_len = start_out_len + mlen;
 
