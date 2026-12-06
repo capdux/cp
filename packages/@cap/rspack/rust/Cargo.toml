@@ -1,0 +1,28 @@
+[workspace]
+
+[package]
+name = "cp_rspack"
+version = "1.0.0"
+edition = "2021"
+license = "MIT"
+description = "Thin C-ABI cdylib bridge exposing native Rust Rspack bundler to CP"
+
+[lib]
+name = "cp_rspack"
+crate-type = ["cdylib"]
+
+[dependencies]
+rspack = { path = "../../../../_ref/rspack/crates/rspack" }
+rspack_core = { path = "../../../../_ref/rspack/crates/rspack_core" }
+rspack_paths = { path = "../../../../_ref/rspack/crates/rspack_paths" }
+rspack_tasks = { path = "../../../../_ref/rspack/crates/rspack_tasks" }
+tokio = { version = "1", features = ["rt-multi-thread"] }
+browserslist-data = "=0.4.0"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+
+[profile.release]
+opt-level = 3
+lto = false
+codegen-units = 16
+strip = "symbols"

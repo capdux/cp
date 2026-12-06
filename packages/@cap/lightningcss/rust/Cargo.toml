@@ -1,0 +1,24 @@
+[workspace]
+
+[package]
+name = "cp_lightningcss"
+version = "1.0.0"
+edition = "2021"
+license = "MPL-2.0"
+description = "Thin C-ABI cdylib bridge exposing LightningCSS transform, minify & bundle to CP"
+
+[lib]
+name = "cp_lightningcss"
+crate-type = ["cdylib"]
+
+[dependencies]
+lightningcss = { version = "1.0.0-alpha.72", features = ["bundler", "sourcemap", "browserslist"] }
+parcel_sourcemap = "2.1"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = "symbols"

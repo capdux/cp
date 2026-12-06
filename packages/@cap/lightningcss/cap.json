@@ -1,0 +1,22 @@
+{
+  "name": "@cap/lightningcss",
+  "ver": "1.0.0",
+  "description": "LightningCSS native Rust C-ABI bindings (CSS parser, transformer, bundler, minifier) & cap:task plugin for CP",
+  "main": "src/index.cp",
+  "license": "MPL-2.0",
+  "sys": {
+    "cp_lightningcss": {
+      "prebuilt": "prebuilt"
+    },
+    "c": {},
+    "m": {},
+    "pthread": {},
+    "dl": {}
+  },
+  "source": {
+    "registry": "crates.io",
+    "name": "lightningcss",
+    "repo": "https://github.com/parcel-bundler/lightningcss",
+    "license": "MPL-2.0"
+  }
+}

@@ -1,0 +1,23 @@
+[workspace]
+
+[package]
+name = "cp_oxlint"
+version = "1.0.0"
+edition = "2021"
+license = "MIT"
+description = "Thin C-ABI cdylib bridge exposing Oxc-powered JS/TS/JSX/TSX linter (Oxlint) to CP"
+
+[lib]
+name = "cp_oxlint"
+crate-type = ["cdylib"]
+
+[dependencies]
+oxc = { version = "0.161.0", features = ["semantic", "ast_visit", "cfg"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = "symbols"

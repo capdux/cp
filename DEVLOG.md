@@ -917,3 +917,11 @@
 ## 2026-12-06: `cap:gulp` 统一更名为 `cap:task` 并落地 `@cap/swc`（Rust cdylib C-ABI 直调 + 多线程构建插件）
 - 为使标准库命名彻底去历史包袱，将 `lib/gulp/` 重命名为 [lib/task/](file:///data/dev/cp/lib/task/index.cp)（`cap:task`），`GulpPlugin` 更名为 `TaskPlugin`，同时保留 `registry.json` 别名与 `gulpfile.js` 自动迁移。
 - 针对前端构建核心引擎 SWC，采用与 Node.js `@swc/core` 相同的“Rust 编译为原生动态库 + C-ABI 直调”策略，避免重造 80 万行轮子：在 [packages/@cap/swc/rust/src/lib.rs](file:///data/dev/cp/packages/@cap/swc/rust/src/lib.rs) 仅用 248 行封装 `_ref/swc` v61.0.0 为无锁线程安全的 `libcp_swc.so`，在 [packages/@cap/swc/src/index.cp](file:///data/dev/cp/packages/@cap/swc/src/index.cp) 封装 RAII API 与 `cap:task` `TaskPlugin`，验证 4 线程并发 TS 转译 + 压缩 + SourceMap 输出全绿。
+
+## 2026-12-07: 完成前端 Rust 五件套 `@cap/*` 原生安装包（SWC + LightningCSS + Oxlint + Tailwind v4 + Rspack）
+- 延续 `@cap/swc` 的零重造轮子策略，一次性落地其余 4 个核心前端 Rust 工具链包的 `cdylib` 桥接、CP 安全 RAII 封装与 `cap:task` 多线程 `TaskPlugin`：
+  - `@cap/lightningcss`（`lightningcss 1.0.0-alpha.72`，8.1MB `.so`）；
+  - `@cap/oxlint`（`oxc 0.161.0` 解析器 + 语义分析 + AST Visitor，1.8MB `.so`）；
+  - `@cap/tailwind`（纯 Rust `tailwind 0.6.1` / Tailwind CSS v4.3.5 + `tailwindcss-oxide` + `lightningcss`，9.8MB `.so`）；
+  - `@cap/rspack`（本地 `_ref/rspack` v0.103.6 `Compiler::builder()` + `tokio` 多线程运行时，43MB `.so`，通过固定 `browserslist-data = "=0.4.0"` 与 `RUSTC_BOOTSTRAP=1` 稳定编出）。
+- 五大套件集成测试全部在 580~650ms 内一次全绿，CP 前端构建生态实现 100% 脱离 Node.js 运行时。

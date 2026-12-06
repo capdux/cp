@@ -1,0 +1,22 @@
+{
+  "name": "@cap/oxlint",
+  "ver": "1.0.0",
+  "description": "Oxlint (Oxc Rust parser + semantic + AST linter) native C-ABI bindings & cap:task plugin for CP",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "sys": {
+    "cp_oxlint": {
+      "prebuilt": "prebuilt"
+    },
+    "c": {},
+    "m": {},
+    "pthread": {},
+    "dl": {}
+  },
+  "source": {
+    "registry": "crates.io",
+    "name": "oxc",
+    "repo": "https://github.com/oxc-project/oxc",
+    "license": "MIT"
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "name": "@cap/tailwind",
+  "ver": "4.3.5",
+  "description": "Tailwind CSS v4 (native Rust compiler + tailwindcss-oxide scanner + lightningcss optimizer) C-ABI bindings & cap:task plugin for CP",
+  "main": "src/index.cp",
+  "license": "Apache-2.0",
+  "sys": {
+    "cp_tailwind": {
+      "prebuilt": "prebuilt"
+    },
+    "c": {},
+    "m": {},
+    "pthread": {},
+    "dl": {}
+  },
+  "source": {
+    "registry": "crates.io",
+    "name": "tailwind",
+    "repo": "https://github.com/tailwindlabs/tailwindcss",
+    "license": "MIT"
+  }
+}

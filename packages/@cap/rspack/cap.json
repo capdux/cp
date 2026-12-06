@@ -1,0 +1,22 @@
+{
+  "name": "@cap/rspack",
+  "ver": "1.0.0",
+  "description": "Rspack native Rust bundler C-ABI bindings & cap:task integration for CP (zero Node.js required)",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "sys": {
+    "cp_rspack": {
+      "prebuilt": "prebuilt"
+    },
+    "c": {},
+    "m": {},
+    "pthread": {},
+    "dl": {}
+  },
+  "source": {
+    "registry": "crates.io",
+    "name": "rspack",
+    "repo": "https://github.com/web-infra-dev/rspack",
+    "license": "MIT"
+  }
+}

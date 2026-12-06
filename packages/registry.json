@@ -19003,6 +19003,63 @@
         "@cap/swc"
       ],
       "absorbed_at": "2026-12-06"
+    },
+    {
+      "source_registry": "crates.io",
+      "source_name": "lightningcss",
+      "source_repo": "https://github.com/parcel-bundler/lightningcss",
+      "license": "MPL-2.0",
+      "cp_target": "@cap/lightningcss",
+      "kind": "package",
+      "aliases": [
+        "lightningcss",
+        "@cap/lightningcss"
+      ],
+      "absorbed_at": "2026-12-07"
+    },
+    {
+      "source_registry": "crates.io",
+      "source_name": "oxc",
+      "source_repo": "https://github.com/oxc-project/oxc",
+      "license": "MIT",
+      "cp_target": "@cap/oxlint",
+      "kind": "package",
+      "aliases": [
+        "oxlint",
+        "oxc",
+        "@cap/oxlint"
+      ],
+      "absorbed_at": "2026-12-07"
+    },
+    {
+      "source_registry": "crates.io",
+      "source_name": "tailwind",
+      "source_repo": "https://github.com/tailwindlabs/tailwindcss",
+      "license": "Apache-2.0",
+      "cp_target": "@cap/tailwind",
+      "kind": "package",
+      "aliases": [
+        "tailwindcss",
+        "tailwind",
+        "@tailwindcss/cli",
+        "@tailwindcss/oxide",
+        "@cap/tailwind"
+      ],
+      "absorbed_at": "2026-12-07"
+    },
+    {
+      "source_registry": "crates.io",
+      "source_name": "rspack",
+      "source_repo": "https://github.com/web-infra-dev/rspack",
+      "license": "MIT",
+      "cp_target": "@cap/rspack",
+      "kind": "package",
+      "aliases": [
+        "rspack",
+        "@rspack/core",
+        "@cap/rspack"
+      ],
+      "absorbed_at": "2026-12-07"
     }
   ],
   "cap:task": {

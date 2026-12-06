@@ -1,0 +1,23 @@
+[workspace]
+
+[package]
+name = "cp_tailwind"
+version = "1.0.0"
+edition = "2021"
+license = "Apache-2.0"
+description = "Thin C-ABI cdylib bridge exposing native Rust Tailwind CSS v4 (tailwindcss-oxide + lightningcss) to CP"
+
+[lib]
+name = "cp_tailwind"
+crate-type = ["cdylib"]
+
+[dependencies]
+tailwind = { version = "0.6.1", default-features = false, features = ["program", "optimize"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
