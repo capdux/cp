@@ -1,0 +1,23 @@
+{
+  "name": "dot-case",
+  "ver": "4.0.0",
+  "license": "MIT",
+  "description": "Transform into a lower case string with a period between words (npm dot-case 1:1 port in pure CP)",
+  "main": "src/index.cp",
+  "keywords": [
+    "dot",
+    "case",
+    "period",
+    "full",
+    "stop",
+    "convert",
+    "transform"
+  ],
+  "source": {
+    "registry": "npm",
+    "name": "dot-case",
+    "version": "4.0.0",
+    "repo": "https://github.com/blakeembrey/change-case",
+    "license": "MIT"
+  }
+}

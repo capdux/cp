@@ -1,0 +1,21 @@
+{
+  "name": "humanize-ms",
+  "ver": "2.0.0",
+  "license": "MIT",
+  "description": "Transform human-readable duration strings into milliseconds (npm humanize-ms 1:1 port in pure CP)",
+  "main": "src/index.cp",
+  "keywords": [
+    "ms",
+    "humanize",
+    "time",
+    "duration",
+    "milliseconds"
+  ],
+  "source": {
+    "registry": "npm",
+    "name": "humanize-ms",
+    "version": "2.0.0",
+    "repo": "https://github.com/node-modules/humanize-ms",
+    "license": "MIT"
+  }
+}

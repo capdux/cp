@@ -1,0 +1,14 @@
+{
+  "name": "qoi",
+  "ver": "0.4.1",
+  "description": "Fast pure-CP encoder and decoder for the QOI (Quite Okay Image) format — 1:1 port of crates.io/qoi",
+  "main": "src/index.cp",
+  "license": "MIT/Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "qoi",
+    "ver": "0.4.1",
+    "repo": "https://github.com/aldanor/qoi-rust",
+    "license": "MIT/Apache-2.0"
+  }
+}

@@ -2136,3 +2136,24 @@
 - **npm 1:1 纯 CP 迁移（8 包，均 >=80% LOC，全绿）**：
   - `delaunator`（131.6%，799 LOC，Mapbox 2D Delaunay 三角剖分）、`invariant`（433.3%）、`text-table`（276.7%）、`dlv`（3,357.1%）、`bplist-parser`（153.0%，609 LOC，Apple Binary Plist 解码）、`js-cookie`（486.8%，628 LOC）、`astral-regex`（5,050%）、`stable-hash`（1,068.6%）。
 - 已通过 `scripts/gen_pkg_docs.py --apply` 为全部 15 包生成 `src/index.d.cp`、`README.md`、`README.zh-CN.md`、`README_AGENT.md`（15/15 零失败）并注册至 [packages/registry.json](file:///data/dev/cp/packages/registry.json)。
+
+## 2026-12-07 — Top 2000 真实下载榜生态迁移 Batch 4（16 个裸库，16/16 `cap test -m` PASS）
+- **新增 crates.io 纯 CP 裸库（7 个）**：
+  - `packages/uncased/`（`uncased@0.9.10`，93.4% LOC）+ `cap/test/testPkgUncased.cp`
+  - `packages/unic-char-range/`（`unic-char-range@0.9.0`，93.8% LOC）+ `cap/test/testPkgUnicCharRange.cp`
+  - `packages/qoi/`（`qoi@0.4.1`，107.7% LOC，完整 QOI 编解码器）+ `cap/test/testPkgQoi.cp`
+  - `packages/flagset/`（`flagset@0.4.7`，87.7% LOC）+ `cap/test/testPkgFlagset.cp`
+  - `packages/num-format/`（`num-format@0.4.4`，81.3% LOC / 7,962 LOC，含全量 542 CLDR Locales + 876 BCP-47 别名，14 模块）+ `cap/test/testPkgNumFormat.cp`
+  - `packages/basic-toml/`（`basic-toml@0.1.10`，84.5% LOC / 2,764 LOC，完整 TOML v0.5.0 Lexer/Deserializer/Serializer）+ `cap/test/testPkgBasicToml.cp`
+  - `packages/core-maths/`（`core_maths@0.1.1`，129.6% LOC / 1,583 LOC，纯 CP IEEE 754 超越函数库）+ `cap/test/testPkgCoreMaths.cp`
+- **新增 npm 纯 CP 裸库（9 个）**：
+  - `packages/dot-case/`（`dot-case@4.0.0`）+ `cap/test/testPkgDotCase.cp`
+  - `packages/streamsearch/`（`streamsearch@1.1.0`，115.0% LOC，Streaming Boyer-Moore-Horspool）+ `cap/test/testPkgStreamsearch.cp`
+  - `packages/rou3/`（`rou3@1.0.0`，176.1% LOC / 3,945 LOC，完整 Radix-Tree HTTP 路由器与正则约束）+ `cap/test/testPkgRou3.cp`
+  - `packages/component-emitter/`（`component-emitter@2.0.0`，237.7% LOC）+ `cap/test/testPkgComponentEmitter.cp`
+  - `packages/vfile-location/`（`vfile-location@5.0.3`）+ `cap/test/testPkgVfileLocation.cp`
+  - `packages/camelcase-css/`（`camelcase-css@2.0.1`）+ `cap/test/testPkgCamelcaseCss.cp`
+  - `packages/web-namespaces/`（`web-namespaces@2.0.1`）+ `cap/test/testPkgWebNamespaces.cp`
+  - `packages/mdurl/`（`mdurl@2.0.0`）+ `cap/test/testPkgMdurl.cp`
+  - `packages/humanize-ms/`（`humanize-ms@1.2.1`）+ `cap/test/testPkgHumanizeMs.cp`
+- **文档与注册**：运行 `python3 scripts/gen_pkg_docs.py --apply` 自动生成全部 16 套英文 `README.md`、中文 `README.zh-CN.md`、`README_AGENT.md` 与 `src/index.d.cp`，并更新 `packages/registry.json`。

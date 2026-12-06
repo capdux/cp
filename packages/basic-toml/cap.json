@@ -1,0 +1,14 @@
+{
+  "name": "basic-toml",
+  "ver": "0.1.10",
+  "description": "Minimal pure-CP TOML v0.5.0 parser and serializer (tables, arrays, inline tables, strings, integers, floats, booleans, comments, fromStr, toString) — 1:1 port of crates.io/basic-toml",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "basic-toml",
+    "ver": "0.1.10",
+    "repo": "https://github.com/dtolnay/basic-toml",
+    "license": "MIT OR Apache-2.0"
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "name": "web-namespaces",
+  "ver": "2.0.1",
+  "license": "MIT",
+  "description": "Map of W3C HTML, SVG, MathML, XML, XMLNS, and XLink web namespaces (npm web-namespaces 1:1 port in pure CP)",
+  "main": "src/index.cp",
+  "keywords": [
+    "web",
+    "namespace",
+    "namespaces",
+    "html",
+    "svg",
+    "mathml",
+    "xml",
+    "xmlns",
+    "xlink",
+    "w3c"
+  ],
+  "source": {
+    "registry": "npm",
+    "name": "web-namespaces",
+    "version": "2.0.1",
+    "repo": "https://github.com/wooorm/web-namespaces",
+    "license": "MIT"
+  }
+}

@@ -19227,7 +19227,10 @@
       "license": "MIT",
       "cp_target": "utf8-zero",
       "kind": "package",
-      "aliases": ["utf8-zero", "utf8"],
+      "aliases": [
+        "utf8-zero",
+        "utf8"
+      ],
       "absorbed_at": "2026-12-07"
     },
     {
@@ -19237,7 +19240,9 @@
       "license": "MIT",
       "cp_target": "scrypt",
       "kind": "package",
-      "aliases": ["scrypt"],
+      "aliases": [
+        "scrypt"
+      ],
       "absorbed_at": "2026-12-07"
     },
     {
@@ -19247,7 +19252,9 @@
       "license": "MIT",
       "cp_target": "typed-path",
       "kind": "package",
-      "aliases": ["typed-path"],
+      "aliases": [
+        "typed-path"
+      ],
       "absorbed_at": "2026-12-07"
     },
     {
@@ -19257,7 +19264,10 @@
       "license": "Apache-2.0",
       "cp_target": "@cap/sqlparser",
       "kind": "package",
-      "aliases": ["sqlparser", "@cap/sqlparser"],
+      "aliases": [
+        "sqlparser",
+        "@cap/sqlparser"
+      ],
       "absorbed_at": "2026-12-07"
     },
     {
@@ -19267,7 +19277,10 @@
       "license": "Apache-2.0",
       "cp_target": "@cap/parquet",
       "kind": "package",
-      "aliases": ["parquet", "@cap/parquet"],
+      "aliases": [
+        "parquet",
+        "@cap/parquet"
+      ],
       "absorbed_at": "2026-12-07"
     },
     {
@@ -19277,7 +19290,9 @@
       "license": "MIT",
       "cp_target": "uint8array-extras",
       "kind": "package",
-      "aliases": ["uint8array-extras"],
+      "aliases": [
+        "uint8array-extras"
+      ],
       "absorbed_at": "2026-12-07"
     },
     {
@@ -19287,7 +19302,9 @@
       "license": "MIT",
       "cp_target": "html-void-elements",
       "kind": "package",
-      "aliases": ["html-void-elements"],
+      "aliases": [
+        "html-void-elements"
+      ],
       "absorbed_at": "2026-12-07"
     },
     {
@@ -19297,7 +19314,9 @@
       "license": "MIT",
       "cp_target": "html-url-attributes",
       "kind": "package",
-      "aliases": ["html-url-attributes"],
+      "aliases": [
+        "html-url-attributes"
+      ],
       "absorbed_at": "2026-12-07"
     },
     {
@@ -19307,7 +19326,9 @@
       "license": "MIT",
       "cp_target": "w3c-keyname",
       "kind": "package",
-      "aliases": ["w3c-keyname"],
+      "aliases": [
+        "w3c-keyname"
+      ],
       "absorbed_at": "2026-12-07"
     },
     {
@@ -19317,7 +19338,9 @@
       "license": "Unlicense",
       "cp_target": "robust-predicates",
       "kind": "package",
-      "aliases": ["robust-predicates"],
+      "aliases": [
+        "robust-predicates"
+      ],
       "absorbed_at": "2026-12-07"
     },
     {
@@ -19327,7 +19350,9 @@
       "license": "MIT",
       "cp_target": "string-argv",
       "kind": "package",
-      "aliases": ["string-argv"],
+      "aliases": [
+        "string-argv"
+      ],
       "absorbed_at": "2026-12-07"
     },
     {
@@ -19337,7 +19362,9 @@
       "license": "ISC",
       "cp_target": "json-stringify-safe",
       "kind": "package",
-      "aliases": ["json-stringify-safe"],
+      "aliases": [
+        "json-stringify-safe"
+      ],
       "absorbed_at": "2026-12-07"
     },
     {
@@ -19347,7 +19374,9 @@
       "license": "MIT",
       "cp_target": "resolve.exports",
       "kind": "package",
-      "aliases": ["resolve.exports"],
+      "aliases": [
+        "resolve.exports"
+      ],
       "absorbed_at": "2026-12-07"
     },
     {
@@ -19357,7 +19386,9 @@
       "license": "MIT",
       "cp_target": "hast-util-parse-selector",
       "kind": "package",
-      "aliases": ["hast-util-parse-selector"],
+      "aliases": [
+        "hast-util-parse-selector"
+      ],
       "absorbed_at": "2026-12-07"
     },
     {
@@ -19367,7 +19398,9 @@
       "license": "MIT",
       "cp_target": "ena",
       "kind": "package",
-      "aliases": ["ena"],
+      "aliases": [
+        "ena"
+      ],
       "absorbed_at": "2026-12-07"
     },
     {
@@ -19377,7 +19410,9 @@
       "license": "MIT",
       "cp_target": "json5",
       "kind": "package",
-      "aliases": ["json5"],
+      "aliases": [
+        "json5"
+      ],
       "absorbed_at": "2026-12-07"
     },
     {
@@ -19387,7 +19422,10 @@
       "license": "MIT",
       "cp_target": "unit-prefix",
       "kind": "package",
-      "aliases": ["unit-prefix", "number_prefix"],
+      "aliases": [
+        "unit-prefix",
+        "number_prefix"
+      ],
       "absorbed_at": "2026-12-07"
     },
     {
@@ -19397,7 +19435,11 @@
       "license": "MIT",
       "cp_target": "simd-cesu8",
       "kind": "package",
-      "aliases": ["simd_cesu8", "simd-cesu8", "cesu8"],
+      "aliases": [
+        "simd_cesu8",
+        "simd-cesu8",
+        "cesu8"
+      ],
       "absorbed_at": "2026-12-07"
     },
     {
@@ -19407,7 +19449,9 @@
       "license": "BSD-3-Clause",
       "cp_target": "lebe",
       "kind": "package",
-      "aliases": ["lebe"],
+      "aliases": [
+        "lebe"
+      ],
       "absorbed_at": "2026-12-07"
     },
     {
@@ -19417,7 +19461,10 @@
       "license": "MIT",
       "cp_target": "chunked-transfer",
       "kind": "package",
-      "aliases": ["chunked_transfer", "chunked-transfer"],
+      "aliases": [
+        "chunked_transfer",
+        "chunked-transfer"
+      ],
       "absorbed_at": "2026-12-07"
     },
     {
@@ -19427,7 +19474,9 @@
       "license": "MIT",
       "cp_target": "psl-types",
       "kind": "package",
-      "aliases": ["psl-types"],
+      "aliases": [
+        "psl-types"
+      ],
       "absorbed_at": "2026-12-07"
     },
     {
@@ -19437,7 +19486,9 @@
       "license": "MIT",
       "cp_target": "zune-inflate",
       "kind": "package",
-      "aliases": ["zune-inflate"],
+      "aliases": [
+        "zune-inflate"
+      ],
       "absorbed_at": "2026-12-07"
     },
     {
@@ -19447,7 +19498,9 @@
       "license": "Apache-2.0",
       "cp_target": "cluster-key-slot",
       "kind": "package",
-      "aliases": ["cluster-key-slot"],
+      "aliases": [
+        "cluster-key-slot"
+      ],
       "absorbed_at": "2026-12-07"
     },
     {
@@ -19457,7 +19510,9 @@
       "license": "MIT",
       "cp_target": "ohash",
       "kind": "package",
-      "aliases": ["ohash"],
+      "aliases": [
+        "ohash"
+      ],
       "absorbed_at": "2026-12-07"
     },
     {
@@ -19467,7 +19522,9 @@
       "license": "MIT",
       "cp_target": "token-types",
       "kind": "package",
-      "aliases": ["token-types"],
+      "aliases": [
+        "token-types"
+      ],
       "absorbed_at": "2026-12-07"
     },
     {
@@ -19477,7 +19534,9 @@
       "license": "MIT",
       "cp_target": "lower-case",
       "kind": "package",
-      "aliases": ["lower-case"],
+      "aliases": [
+        "lower-case"
+      ],
       "absorbed_at": "2026-12-07"
     },
     {
@@ -19487,7 +19546,9 @@
       "license": "MIT",
       "cp_target": "destr",
       "kind": "package",
-      "aliases": ["destr"],
+      "aliases": [
+        "destr"
+      ],
       "absorbed_at": "2026-12-07"
     },
     {
@@ -19497,7 +19558,9 @@
       "license": "MIT",
       "cp_target": "no-case",
       "kind": "package",
-      "aliases": ["no-case"],
+      "aliases": [
+        "no-case"
+      ],
       "absorbed_at": "2026-12-07"
     },
     {
@@ -19507,7 +19570,9 @@
       "license": "MIT",
       "cp_target": "form-data-encoder",
       "kind": "package",
-      "aliases": ["form-data-encoder"],
+      "aliases": [
+        "form-data-encoder"
+      ],
       "absorbed_at": "2026-12-07"
     },
     {
@@ -19517,7 +19582,9 @@
       "license": "MIT",
       "cp_target": "uc.micro",
       "kind": "package",
-      "aliases": ["uc.micro"],
+      "aliases": [
+        "uc.micro"
+      ],
       "absorbed_at": "2026-12-07"
     },
     {
@@ -19527,7 +19594,9 @@
       "license": "MIT",
       "cp_target": "utf8-width",
       "kind": "package",
-      "aliases": ["utf8-width"],
+      "aliases": [
+        "utf8-width"
+      ],
       "absorbed_at": "2026-12-07"
     },
     {
@@ -19537,7 +19606,9 @@
       "license": "MIT",
       "cp_target": "endi",
       "kind": "package",
-      "aliases": ["endi"],
+      "aliases": [
+        "endi"
+      ],
       "absorbed_at": "2026-12-07"
     },
     {
@@ -19547,7 +19618,9 @@
       "license": "Zlib",
       "cp_target": "nanorand",
       "kind": "package",
-      "aliases": ["nanorand"],
+      "aliases": [
+        "nanorand"
+      ],
       "absorbed_at": "2026-12-07"
     },
     {
@@ -19557,7 +19630,9 @@
       "license": "Apache-2.0",
       "cp_target": "dpi",
       "kind": "package",
-      "aliases": ["dpi"],
+      "aliases": [
+        "dpi"
+      ],
       "absorbed_at": "2026-12-07"
     },
     {
@@ -19567,7 +19642,9 @@
       "license": "MIT",
       "cp_target": "argon2",
       "kind": "package",
-      "aliases": ["argon2"],
+      "aliases": [
+        "argon2"
+      ],
       "absorbed_at": "2026-12-07"
     },
     {
@@ -19577,7 +19654,9 @@
       "license": "MIT",
       "cp_target": "futf",
       "kind": "package",
-      "aliases": ["futf"],
+      "aliases": [
+        "futf"
+      ],
       "absorbed_at": "2026-12-07"
     },
     {
@@ -19587,7 +19666,9 @@
       "license": "MIT",
       "cp_target": "actix-router",
       "kind": "package",
-      "aliases": ["actix-router"],
+      "aliases": [
+        "actix-router"
+      ],
       "absorbed_at": "2026-12-07"
     },
     {
@@ -19597,7 +19678,9 @@
       "license": "ISC",
       "cp_target": "delaunator",
       "kind": "package",
-      "aliases": ["delaunator"],
+      "aliases": [
+        "delaunator"
+      ],
       "absorbed_at": "2026-12-07"
     },
     {
@@ -19607,7 +19690,9 @@
       "license": "MIT",
       "cp_target": "invariant",
       "kind": "package",
-      "aliases": ["invariant"],
+      "aliases": [
+        "invariant"
+      ],
       "absorbed_at": "2026-12-07"
     },
     {
@@ -19617,7 +19702,9 @@
       "license": "MIT",
       "cp_target": "text-table",
       "kind": "package",
-      "aliases": ["text-table"],
+      "aliases": [
+        "text-table"
+      ],
       "absorbed_at": "2026-12-07"
     },
     {
@@ -19627,7 +19714,9 @@
       "license": "MIT",
       "cp_target": "dlv",
       "kind": "package",
-      "aliases": ["dlv"],
+      "aliases": [
+        "dlv"
+      ],
       "absorbed_at": "2026-12-07"
     },
     {
@@ -19637,7 +19726,9 @@
       "license": "MIT",
       "cp_target": "bplist-parser",
       "kind": "package",
-      "aliases": ["bplist-parser"],
+      "aliases": [
+        "bplist-parser"
+      ],
       "absorbed_at": "2026-12-07"
     },
     {
@@ -19647,7 +19738,9 @@
       "license": "MIT",
       "cp_target": "js-cookie",
       "kind": "package",
-      "aliases": ["js-cookie"],
+      "aliases": [
+        "js-cookie"
+      ],
       "absorbed_at": "2026-12-07"
     },
     {
@@ -19657,7 +19750,9 @@
       "license": "MIT",
       "cp_target": "astral-regex",
       "kind": "package",
-      "aliases": ["astral-regex"],
+      "aliases": [
+        "astral-regex"
+      ],
       "absorbed_at": "2026-12-07"
     },
     {
@@ -19667,7 +19762,9 @@
       "license": "MIT",
       "cp_target": "stable-hash",
       "kind": "package",
-      "aliases": ["stable-hash"],
+      "aliases": [
+        "stable-hash"
+      ],
       "absorbed_at": "2026-12-07"
     }
   ],
@@ -19686,5 +19783,181 @@
       "task"
     ],
     "upstream": "gulp"
+  },
+  "uncased": {
+    "name": "uncased",
+    "version": "0.1.0",
+    "description": "Case-preserving, ASCII case-insensitive string types (UncasedStr, Uncased, AsUncased) — 1:1 port of crates.io/uncased",
+    "path": "packages/uncased",
+    "entry": "src/index.cp",
+    "license": "MIT OR Apache-2.0",
+    "source": "crates.io/uncased@0.9.10 (https://github.com/SergioBenitez/uncased, MIT OR Apache-2.0) | Upstream LOC: 700 -> CP LOC: 654 (93.4%)",
+    "registry": "crates.io",
+    "upstream": "uncased@0.9.10"
+  },
+  "unic-char-range": {
+    "name": "unic-char-range",
+    "version": "0.1.0",
+    "description": "UNIC — Unicode Character Tools — Character Range (CharRange, CharIter, surrogate-skipping step) — 1:1 port of crates.io/unic-char-range",
+    "path": "packages/unic-char-range",
+    "entry": "src/index.cp",
+    "license": "MIT/Apache-2.0",
+    "source": "crates.io/unic-char-range@0.9.0 (https://github.com/open-i18n/rust-unic/, MIT/Apache-2.0) | Upstream LOC: 689 -> CP LOC: 646 (93.8%)",
+    "registry": "crates.io",
+    "upstream": "unic-char-range@0.9.0"
+  },
+  "qoi": {
+    "name": "qoi",
+    "version": "0.1.0",
+    "description": "Fast pure-CP encoder and decoder for the QOI (Quite Okay Image) format — 1:1 port of crates.io/qoi",
+    "path": "packages/qoi",
+    "entry": "src/index.cp",
+    "license": "MIT/Apache-2.0",
+    "source": "crates.io/qoi@0.4.1 (https://github.com/aldanor/qoi-rust, MIT/Apache-2.0) | Upstream LOC: 1323 -> CP LOC: 1425 (107.7%)",
+    "registry": "crates.io",
+    "upstream": "qoi@0.4.1"
+  },
+  "flagset": {
+    "name": "flagset",
+    "version": "0.1.0",
+    "description": "Type-safe, zero-dependency bit-flag sets (FlagSet, FlagSet8/16/32/64, FlagSchema, FlagSetIter, InvalidBits) — 1:1 port of crates.io/flagset",
+    "path": "packages/flagset",
+    "entry": "src/index.cp",
+    "license": "Apache-2.0",
+    "source": "crates.io/flagset@0.4.7 (https://github.com/enarx/flagset, Apache-2.0) | Upstream LOC: 1350 -> CP LOC: 1184 (87.7%)",
+    "registry": "crates.io",
+    "upstream": "flagset@0.4.7"
+  },
+  "num-format": {
+    "name": "num-format",
+    "version": "0.1.0",
+    "description": "Locale-aware integer formatting in pure CP with all 542 CLDR locales (Locale, CustomFormat, CustomFormatBuilder, Grouping, Buffer, writeFormattedInt, toFormattedString for u8..u128/i8..i128) — 1:1 port of crates.io/num-format",
+    "path": "packages/num-format",
+    "entry": "src/index.cp",
+    "license": "MIT/Apache-2.0",
+    "source": "crates.io/num-format@0.4.4 (https://github.com/bcmyers/num-format, MIT/Apache-2.0) | Upstream LOC: 9793 -> CP LOC: 7962 (81.3%)",
+    "registry": "crates.io",
+    "upstream": "num-format@0.4.4"
+  },
+  "basic-toml": {
+    "name": "basic-toml",
+    "version": "0.1.0",
+    "description": "Minimal pure-CP TOML v0.5.0 parser and serializer (tables, arrays, inline tables, strings, integers, floats, booleans, comments, fromStr, toString) — 1:1 port of crates.io/basic-toml",
+    "path": "packages/basic-toml",
+    "entry": "src/index.cp",
+    "license": "MIT OR Apache-2.0",
+    "source": "crates.io/basic-toml@0.1.10 (https://github.com/dtolnay/basic-toml, MIT OR Apache-2.0) | Upstream LOC: 3270 -> CP LOC: 2764 (84.5%)",
+    "registry": "crates.io",
+    "upstream": "basic-toml@0.1.10"
+  },
+  "core-maths": {
+    "name": "core-maths",
+    "version": "0.1.0",
+    "description": "Extension trait CoreFloat and pure-CP f32/f64 math functions (floor, ceil, round, trunc, fract, sqrt, cbrt, hypot, exp, exp2, ln, log2, log10, powf, powi, sin, cos, tan, asin, acos, atan, atan2, sinh, cosh, tanh, asinh, acosh, atanh) — 1:1 port of crates.io/core_maths",
+    "path": "packages/core-maths",
+    "entry": "src/index.cp",
+    "license": "MIT",
+    "source": "crates.io/core_maths@0.1.1 (https://github.com/robertbastian/core_maths, MIT) | Upstream LOC: 1221 -> CP LOC: 1583 (129.6%)",
+    "registry": "crates.io",
+    "upstream": "core_maths@0.1.1"
+  },
+  "dot-case": {
+    "name": "dot-case",
+    "version": "0.1.0",
+    "description": "Transform into a lower case string with a period between words (npm dot-case 1:1 port in pure CP)",
+    "path": "packages/dot-case",
+    "entry": "src/index.cp",
+    "license": "MIT",
+    "source": "npm/dot-case@4.0.0 (https://github.com/blakeembrey/change-case, MIT) | Upstream LOC: 6 -> CP LOC: 333 (5550.0%)",
+    "registry": "npm",
+    "upstream": "dot-case@4.0.0"
+  },
+  "streamsearch": {
+    "name": "streamsearch",
+    "version": "0.1.0",
+    "description": "Streaming Boyer-Moore-Horspool searching (npm streamsearch 1:1 port in pure CP)",
+    "path": "packages/streamsearch",
+    "entry": "src/index.cp",
+    "license": "MIT",
+    "source": "npm/streamsearch@1.1.0 (https://github.com/mscdex/streamsearch, MIT) | Upstream LOC: 267 -> CP LOC: 307 (115.0%)",
+    "registry": "npm",
+    "upstream": "streamsearch@1.1.0"
+  },
+  "rou3": {
+    "name": "rou3",
+    "version": "0.1.0",
+    "description": "Lightweight and fast radix-tree HTTP router (npm rou3 1:1 port in pure CP)",
+    "path": "packages/rou3",
+    "entry": "src/index.cp",
+    "license": "MIT",
+    "source": "npm/rou3@1.0.0 (https://github.com/h3js/rou3, MIT) | Upstream LOC: 2240 -> CP LOC: 3945 (176.1%)",
+    "registry": "npm",
+    "upstream": "rou3@1.0.0"
+  },
+  "component-emitter": {
+    "name": "component-emitter",
+    "version": "0.1.0",
+    "description": "Event emitter (npm component-emitter 1:1 port in pure CP)",
+    "path": "packages/component-emitter",
+    "entry": "src/index.cp",
+    "license": "MIT",
+    "source": "npm/component-emitter@2.0.0 (https://github.com/sindresorhus/component-emitter, MIT) | Upstream LOC: 106 -> CP LOC: 252 (237.7%)",
+    "registry": "npm",
+    "upstream": "component-emitter@2.0.0"
+  },
+  "vfile-location": {
+    "name": "vfile-location",
+    "version": "0.1.0",
+    "description": "Convert between byte offsets and 1-based line/column positions in a document (npm vfile-location 1:1 port in pure CP)",
+    "path": "packages/vfile-location",
+    "entry": "src/index.cp",
+    "license": "MIT",
+    "source": "npm/vfile-location@5.0.4 (https://github.com/vfile/vfile-location, MIT) | Upstream LOC: 116 -> CP LOC: 199 (171.6%)",
+    "registry": "npm",
+    "upstream": "vfile-location@5.0.4"
+  },
+  "camelcase-css": {
+    "name": "camelcase-css",
+    "version": "0.1.0",
+    "description": "Convert a kebab-cased CSS property into a camelCased DOM property (npm camelcase-css 1:1 port in pure CP)",
+    "path": "packages/camelcase-css",
+    "entry": "src/index.cp",
+    "license": "MIT",
+    "source": "npm/camelcase-css@2.0.1 (https://github.com/stevenvachon/camelcase-css, MIT) | Upstream LOC: 30 -> CP LOC: 145 (483.3%)",
+    "registry": "npm",
+    "upstream": "camelcase-css@2.0.1"
+  },
+  "web-namespaces": {
+    "name": "web-namespaces",
+    "version": "0.1.0",
+    "description": "Map of W3C HTML, SVG, MathML, XML, XMLNS, and XLink web namespaces (npm web-namespaces 1:1 port in pure CP)",
+    "path": "packages/web-namespaces",
+    "entry": "src/index.cp",
+    "license": "MIT",
+    "source": "npm/web-namespaces@2.0.1 (https://github.com/wooorm/web-namespaces, MIT) | Upstream LOC: 13 -> CP LOC: 76 (584.6%)",
+    "registry": "npm",
+    "upstream": "web-namespaces@2.0.1"
+  },
+  "mdurl": {
+    "name": "mdurl",
+    "version": "0.1.0",
+    "description": "URL utilities for markdown-it: percent encode, decode, parse, and format (npm mdurl 1:1 port in pure CP)",
+    "path": "packages/mdurl",
+    "entry": "src/index.cp",
+    "license": "MIT",
+    "source": "npm/mdurl@2.1.0 (https://github.com/markdown-it/mdurl, MIT) | Upstream LOC: 541 -> CP LOC: 835 (154.3%)",
+    "registry": "npm",
+    "upstream": "mdurl@2.1.0"
+  },
+  "humanize-ms": {
+    "name": "humanize-ms",
+    "version": "0.1.0",
+    "description": "Transform human-readable duration strings into milliseconds (npm humanize-ms 1:1 port in pure CP)",
+    "path": "packages/humanize-ms",
+    "entry": "src/index.cp",
+    "license": "MIT",
+    "source": "npm/humanize-ms@2.0.0 (https://github.com/node-modules/humanize-ms, MIT) | Upstream LOC: 16 -> CP LOC: 56 (350.0%)",
+    "registry": "npm",
+    "upstream": "humanize-ms@2.0.0"
   }
 }

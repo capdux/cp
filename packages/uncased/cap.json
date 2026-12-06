@@ -1,0 +1,14 @@
+{
+  "name": "uncased",
+  "ver": "0.9.10",
+  "description": "Case-preserving, ASCII case-insensitive string types (UncasedStr, Uncased, AsUncased) — 1:1 port of crates.io/uncased",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "uncased",
+    "ver": "0.9.10",
+    "repo": "https://github.com/SergioBenitez/uncased",
+    "license": "MIT OR Apache-2.0"
+  }
+}

@@ -954,3 +954,13 @@
 
 ## 2026-12-07: Top 2000 生态迁移 Stage 1 / Batch 3（15 包全部 `cap test -m` 全绿 + 三语文档并推送）
 - 4 路并行完成 Batch 3 全部 15 个库（7 crates.io + 8 npm，总计 ~11,500+ 行纯 CP 代码，含 RFC 9106 `argon2`、`actix-router`、`nanorand`、`delaunator`、`bplist-parser` 等），全部 >=80% LOC 并 15/15 通过 `cap test -m`，完成 15 套中英文/AI 三语文档与 `.d.cp` 生成并推送 `origin/main`（累计 45 包全部全绿）。
+
+## 2026-12-07 — Top 2000 真实下载榜生态迁移 Batch 4 执行记录
+- **批次规模**：4 路并行子智能体完成 16 个高下载量包（7 个 crates.io + 9 个 npm），总计新增超 21,000 行纯 CP 代码，全部 >=80% 上游非测试代码行比且首行完整标注 `// Source:` 来源与许可证。
+- **验证与自愈修复**：
+  - `camelcase-css`：提取 `const out_len = camelCaseCssBuf(property, buf).len;` 消除 `buf`/`written` 借用冲突。
+  - `qoi`：消除 `Header.encodeMaxLen` 与模块级同名函数歧义，并消除 `Decoder.tryNew`/`withChannels` 参数与方法名遮蔽。
+  - `streamsearch`：消除 `init` 参数 `needle` 遮蔽并补充 `@as(usize/i64, @intCast(...))` 显式目标类型。
+  - `rou3`：修正 5 处 `[]const T?` -> `([]const T)?`、1 处 `let node = try allocator.create(Node)` 及 9 处 `std.mem.concat` 替换为 `std.fmt.allocPrint`。
+  - `basic-toml`：将 `encodeUtf8Scalar` 中 `let pos = len_out;` 改为值拷贝 `const pos: usize = len_out + 0;` 消除可变借用冲突。
+- **结果**：16/16 全部 `cap test -m` PASS，`gen_pkg_docs.py --apply` 16/16 零报错，`sync_session_audit.py --check` 零遗漏。累计 Top 2000 已完成 61 个包（61/61 PASS）。

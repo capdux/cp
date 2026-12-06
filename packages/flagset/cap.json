@@ -1,0 +1,14 @@
+{
+  "name": "flagset",
+  "ver": "0.4.7",
+  "description": "Type-safe, zero-dependency bit-flag sets (FlagSet, FlagSet8/16/32/64, FlagSchema, FlagSetIter, InvalidBits) — 1:1 port of crates.io/flagset",
+  "main": "src/index.cp",
+  "license": "Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "flagset",
+    "ver": "0.4.7",
+    "repo": "https://github.com/enarx/flagset",
+    "license": "Apache-2.0"
+  }
+}

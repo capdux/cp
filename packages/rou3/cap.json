@@ -1,0 +1,24 @@
+{
+  "name": "rou3",
+  "ver": "1.0.0",
+  "license": "MIT",
+  "description": "Lightweight and fast radix-tree HTTP router (npm rou3 1:1 port in pure CP)",
+  "main": "src/index.cp",
+  "keywords": [
+    "router",
+    "http",
+    "radix",
+    "trie",
+    "rou3",
+    "unjs",
+    "nitro",
+    "h3"
+  ],
+  "source": {
+    "registry": "npm",
+    "name": "rou3",
+    "version": "1.0.0",
+    "repo": "https://github.com/h3js/rou3",
+    "license": "MIT"
+  }
+}

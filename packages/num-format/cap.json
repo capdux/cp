@@ -1,0 +1,14 @@
+{
+  "name": "num-format",
+  "ver": "0.4.4",
+  "description": "Locale-aware integer formatting in pure CP with all 542 CLDR locales (Locale, CustomFormat, CustomFormatBuilder, Grouping, Buffer, writeFormattedInt, toFormattedString for u8..u128/i8..i128) — 1:1 port of crates.io/num-format",
+  "main": "src/index.cp",
+  "license": "MIT/Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "num-format",
+    "ver": "0.4.4",
+    "repo": "https://github.com/bcmyers/num-format",
+    "license": "MIT/Apache-2.0"
+  }
+}

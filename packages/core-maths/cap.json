@@ -1,0 +1,14 @@
+{
+  "name": "core-maths",
+  "ver": "0.1.1",
+  "description": "Extension trait CoreFloat and pure-CP f32/f64 math functions (floor, ceil, round, trunc, fract, sqrt, cbrt, hypot, exp, exp2, ln, log2, log10, powf, powi, sin, cos, tan, asin, acos, atan, atan2, sinh, cosh, tanh, asinh, acosh, atanh) — 1:1 port of crates.io/core_maths",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "crates.io",
+    "name": "core_maths",
+    "ver": "0.1.1",
+    "repo": "https://github.com/robertbastian/core_maths",
+    "license": "MIT"
+  }
+}

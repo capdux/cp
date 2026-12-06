@@ -1,0 +1,22 @@
+{
+  "name": "camelcase-css",
+  "ver": "2.0.1",
+  "license": "MIT",
+  "description": "Convert a kebab-cased CSS property into a camelCased DOM property (npm camelcase-css 1:1 port in pure CP)",
+  "main": "src/index.cp",
+  "keywords": [
+    "css",
+    "camelcase",
+    "property",
+    "dom",
+    "style",
+    "kebab-case"
+  ],
+  "source": {
+    "registry": "npm",
+    "name": "camelcase-css",
+    "version": "2.0.1",
+    "repo": "https://github.com/stevenvachon/camelcase-css",
+    "license": "MIT"
+  }
+}

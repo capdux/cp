@@ -1,0 +1,23 @@
+{
+  "name": "vfile-location",
+  "ver": "5.0.4",
+  "license": "MIT",
+  "description": "Convert between byte offsets and 1-based line/column positions in a document (npm vfile-location 1:1 port in pure CP)",
+  "main": "src/index.cp",
+  "keywords": [
+    "vfile",
+    "location",
+    "line",
+    "column",
+    "offset",
+    "point",
+    "position"
+  ],
+  "source": {
+    "registry": "npm",
+    "name": "vfile-location",
+    "version": "5.0.4",
+    "repo": "https://github.com/vfile/vfile-location",
+    "license": "MIT"
+  }
+}
