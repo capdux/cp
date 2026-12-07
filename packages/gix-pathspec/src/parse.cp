@@ -13,7 +13,6 @@ import {
 import { Pattern } from "./pattern.cp";
 
 /// Take `input` literally without parsing any magic keywords.
-/// Sets `search_mode = SearchMode.Literal` and applies `default_signature`.
 pub fn fromLiteral(
     allocator: std.mem.Allocator,
     input: []const u8,
@@ -75,11 +74,8 @@ pub fn parsePattern(
 }
 
 fn isUnimplementedShortKeyword(b: u8) -> bool {
-    const chars = "\"#%&'-',;<=>@_`~";
-    for (c of chars) {
-        if (c == b) {
-            return true;
-        }
+    for (c of "\"#%&'-',;<=>@_`~") {
+        if (c == b) return true;
     }
     return false;
 }
@@ -112,13 +108,9 @@ fn parseLongKeywords(
     cursor: *usize,
 ) -> PathspecError!void {
     const end_rel = std.mem.indexOfScalar(u8, input[cursor.*..], ')') orelse return PathspecError.MissingClosingParen;
-    const end = cursor.* + end_rel;
-    const kw_slice = input[cursor.*..end];
-    cursor.* = end + 1;
-
-    if (kw_slice.len == 0) {
-        return;
-    }
+    const kw_slice = input[cursor.* .. cursor.* + end_rel];
+    cursor.* += end_rel + 1;
+    if (kw_slice.len == 0) return;
 
     // Mirrors strcspn_escaped() in Git's pathspec.c
     let i: usize = 0;
@@ -142,10 +134,7 @@ fn applyLongKeyword(
     p: *Pattern,
     keyword: []const u8,
 ) -> PathspecError!void {
-    // Git skips empty keywords: `:(top,)`, `:(,top)`, `:(top,,icase)`
-    if (keyword.len == 0 or std.mem.eql(u8, keyword, "attr")) {
-        return;
-    }
+    if (keyword.len == 0 or std.mem.eql(u8, keyword, "attr")) return;
     if (std.mem.eql(u8, keyword, "top")) {
         p.signature.insert(MagicSignature.TOP);
         return;
@@ -159,26 +148,18 @@ fn applyLongKeyword(
         return;
     }
     if (std.mem.eql(u8, keyword, "literal")) {
-        if (p.search_mode == SearchMode.PathAwareGlob) {
-            return PathspecError.ConflictingLiteralAndGlob;
-        }
+        if (p.search_mode == SearchMode.PathAwareGlob) return PathspecError.ConflictingLiteralAndGlob;
         p.search_mode = SearchMode.Literal;
         return;
     }
     if (std.mem.eql(u8, keyword, "glob")) {
-        if (p.search_mode == SearchMode.Literal) {
-            return PathspecError.ConflictingLiteralAndGlob;
-        }
+        if (p.search_mode == SearchMode.Literal) return PathspecError.ConflictingLiteralAndGlob;
         p.search_mode = SearchMode.PathAwareGlob;
         return;
     }
-    const attr_prefix = "attr:";
-    if (std.mem.startsWith(u8, keyword, attr_prefix)) {
-        if (p.attributes.items.len != 0) {
-            return PathspecError.DuplicateAttrSpec;
-        }
-        const parsed_attrs = try parseAttributes(allocator, keyword[attr_prefix.len..]);
-        p.attributes = parsed_attrs;
+    if (std.mem.startsWith(u8, keyword, "attr:")) {
+        if (p.attributes.items.len != 0) return PathspecError.DuplicateAttrSpec;
+        p.attributes = try parseAttributes(allocator, keyword[5..]);
     } else {
         return PathspecError.InvalidKeyword;
     }
@@ -189,9 +170,7 @@ pub fn parseAttributes(
     allocator: std.mem.Allocator,
     input: []const u8,
 ) -> PathspecError!std.ArrayList(AttrAssignment) {
-    if (input.len == 0) {
-        return PathspecError.EmptyAttributeSpec;
-    }
+    if (input.len == 0) return PathspecError.EmptyAttributeSpec;
 
     let list: std.ArrayList(AttrAssignment) = .empty;
     errdefer {
@@ -204,9 +183,7 @@ pub fn parseAttributes(
 
     let it = std.mem.splitScalar(u8, input, ' ');
     while (attr := it.next()) {
-        if (attr.len == 0) {
-            continue;
-        }
+        if (attr.len == 0) continue;
         let name_slice: []const u8 = attr;
         let state = AttrState { .Set = {} };
         if (attr[0] == '!') {
@@ -217,8 +194,7 @@ pub fn parseAttributes(
             state = AttrState { .Unset = {} };
         } else if (eq_pos := std.mem.indexOfScalar(u8, attr, '=')) {
             name_slice = attr[0..eq_pos];
-            const raw_val = attr[eq_pos + 1 ..];
-            const unescaped = try unescapeAndCheckAttrValue(allocator, raw_val);
+            const unescaped = try unescapeAndCheckAttrValue(allocator, attr[eq_pos + 1 ..]);
             state = AttrState { .Value = unescaped };
         }
 
@@ -251,14 +227,10 @@ fn unescapeAndCheckAttrValue(allocator: std.mem.Allocator, value: []const u8) ->
         let b = value[idx];
         if (b == '\\') {
             idx += 1;
-            if (idx >= value.len) {
-                return PathspecError.TrailingEscapeInAttrValue;
-            }
+            if (idx >= value.len) return PathspecError.TrailingEscapeInAttrValue;
             b = value[idx];
         }
-        if (!isValidAttrValue(b)) {
-            return PathspecError.InvalidAttributeValue;
-        }
+        if (!isValidAttrValue(b)) return PathspecError.InvalidAttributeValue;
         out.append(allocator, b) catch return PathspecError.OutOfMemory;
     }
     return out.toOwnedSlice(allocator) catch return PathspecError.OutOfMemory;
@@ -270,13 +242,9 @@ pub fn isValidAttrValue(byte: u8) -> bool {
 }
 
 fn isValidAttrName(name: []const u8) -> bool {
-    if (name.len == 0 or name[0] == '-') {
-        return false;
-    }
+    if (name.len == 0 or name[0] == '-') return false;
     for (b of name) {
-        if (!(std.ascii.isAlphanumeric(b) or b == '-' or b == '_' or b == '.')) {
-            return false;
-        }
+        if (!(std.ascii.isAlphanumeric(b) or b == '-' or b == '_' or b == '.')) return false;
     }
     return true;
 }

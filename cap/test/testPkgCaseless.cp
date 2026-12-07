@@ -8,7 +8,7 @@ test("caseless: set, has, get, clobber=false, swap, del", () => {
     let c = caseless(alloc);
     defer c.deinit();
 
-    const prev1 = try c.setDefault("Content-Type", "text/plain");
+    const prev1 = try c.set("Content-Type", "text/plain", true);
     expect(prev1 == null).toBe(true);
 
     const has_ct = c.has("content-type");
