@@ -1,0 +1,21 @@
+{
+  "name": "unic-ucd-ident",
+  "ver": "0.9.0",
+  "description": "UNIC — UCD — Identifier Properties (XID_Start, XID_Continue, ID_Start, ID_Continue, Pattern_Syntax, Pattern_White_Space)",
+  "main": "src/index.cp",
+  "license": "MIT/Apache-2.0",
+  "dependencies": {
+    "unic-char-property": "0.9.0",
+    "unic-char-range": "0.9.0",
+    "unic-ucd-version": "0.9.0",
+    "unicode-id": "0.3.7",
+    "unicode-xid": "0.2.6"
+  },
+  "source": {
+    "registry": "crates.io",
+    "name": "unic-ucd-ident",
+    "ver": "0.9.0",
+    "repo": "https://github.com/open-i18n/rust-unic/",
+    "license": "MIT/Apache-2.0"
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "name": "utf8-byte-length",
+  "ver": "1.0.5",
+  "license": "(WTFPL OR MIT)",
+  "description": "Get utf8 byte length of string",
+  "main": "src/index.cp",
+  "keywords": [
+    "utf8",
+    "byte-length",
+    "unicode",
+    "string"
+  ],
+  "source": {
+    "registry": "npm",
+    "name": "utf8-byte-length",
+    "version": "1.0.5",
+    "repo": "https://github.com/parshap/utf8-byte-length",
+    "license": "(WTFPL OR MIT)"
+  }
+}

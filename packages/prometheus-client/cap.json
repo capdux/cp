@@ -1,0 +1,15 @@
+{
+  "name": "prometheus-client",
+  "ver": "0.26.0",
+  "description": "Official OpenMetrics & Prometheus client library: Counter, Gauge, Histogram, NativeHistogram, Info, StateSet, Summary, Exemplar, Family, Registry, OpenMetrics & Prometheus Text/Protobuf encoders — pure CP port of crates.io/prometheus-client",
+  "main": "src/index.cp",
+  "license": "Apache-2.0 OR MIT",
+  "dependencies": {},
+  "source": {
+    "registry": "crates.io",
+    "name": "prometheus-client",
+    "ver": "0.26.0",
+    "repo": "https://github.com/prometheus/client_rust",
+    "license": "Apache-2.0 OR MIT"
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "name": "swap-case",
+  "ver": "3.0.3",
+  "license": "MIT",
+  "description": "Transform a string by swapping every character from upper to lower case, or lower to upper case.",
+  "main": "src/index.cp",
+  "keywords": [
+    "swap",
+    "case",
+    "swap-case",
+    "change-case",
+    "string"
+  ],
+  "source": {
+    "registry": "npm",
+    "name": "swap-case",
+    "version": "3.0.3",
+    "repo": "https://github.com/blakeembrey/change-case",
+    "license": "MIT"
+  }
+}

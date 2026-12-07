@@ -1,0 +1,20 @@
+{
+  "name": "path-root",
+  "ver": "0.1.1",
+  "license": "MIT",
+  "description": "Get the root of a posix or windows filepath.",
+  "main": "src/index.cp",
+  "keywords": [
+    "path",
+    "root",
+    "posix",
+    "windows"
+  ],
+  "source": {
+    "registry": "npm",
+    "name": "path-root",
+    "version": "0.1.1",
+    "repo": "https://github.com/jonschlinkert/path-root",
+    "license": "MIT"
+  }
+}

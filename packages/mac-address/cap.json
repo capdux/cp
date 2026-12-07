@@ -1,0 +1,15 @@
+{
+  "name": "mac-address",
+  "ver": "1.2.2",
+  "description": "Cross-platform MAC address retrieval, parsing, formatting, and interface iteration — pure CP port of crates.io/mac_address",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "dependencies": {},
+  "source": {
+    "registry": "crates.io",
+    "name": "mac_address",
+    "ver": "1.2.2",
+    "repo": "https://github.com/repnop/mac_address",
+    "license": "MIT OR Apache-2.0"
+  }
+}

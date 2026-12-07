@@ -1,0 +1,21 @@
+{
+  "name": "arr-union",
+  "ver": "3.1.0",
+  "license": "MIT",
+  "description": "Combines a list of arrays, returning a single array with unique values, using strict equality for comparisons.",
+  "main": "src/index.cp",
+  "keywords": [
+    "arr",
+    "array",
+    "union",
+    "unique",
+    "merge"
+  ],
+  "source": {
+    "registry": "npm",
+    "name": "arr-union",
+    "version": "3.1.0",
+    "repo": "https://github.com/jonschlinkert/arr-union",
+    "license": "MIT"
+  }
+}

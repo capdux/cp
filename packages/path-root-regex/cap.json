@@ -1,0 +1,21 @@
+{
+  "name": "path-root-regex",
+  "ver": "0.1.2",
+  "license": "MIT",
+  "description": "Regular expression for getting the root of a posix or windows filepath.",
+  "main": "src/index.cp",
+  "keywords": [
+    "path",
+    "root",
+    "regex",
+    "posix",
+    "windows"
+  ],
+  "source": {
+    "registry": "npm",
+    "name": "path-root-regex",
+    "version": "0.1.2",
+    "repo": "https://github.com/regexhq/path-root-regex",
+    "license": "MIT"
+  }
+}

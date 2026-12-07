@@ -1,0 +1,15 @@
+{
+  "name": "fontdb",
+  "ver": "0.24.0",
+  "description": "Simple, in-memory font database with CSS Fonts Level 4 query matching and embedded TrueType/OpenType metadata parser — pure CP port of crates.io/fontdb",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "dependencies": {},
+  "source": {
+    "registry": "crates.io",
+    "name": "fontdb",
+    "ver": "0.24.0",
+    "repo": "https://github.com/RazrFalcon/fontdb",
+    "license": "MIT"
+  }
+}

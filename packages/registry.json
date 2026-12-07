@@ -25073,5 +25073,105 @@
     "upstream_loc": 53,
     "cp_loc": 55,
     "description": "Truncate string to given length in bytes without splitting multi-byte UTF-8 sequences (npm truncate-utf8-bytes 1:1 port in pure CP)"
+  },
+  "prometheus-client": {
+    "name": "prometheus-client",
+    "version": "0.1.0",
+    "path": "packages/prometheus-client",
+    "source": "crates.io/prometheus-client@0.26.0",
+    "license": "Apache-2.0 OR MIT",
+    "upstream_loc": 6786,
+    "cp_loc": 5489,
+    "description": "Official OpenMetrics & Prometheus client library: Counter, Gauge, Histogram, NativeHistogram, Info, StateSet, Summary, Exemplar, Family, Registry, OpenMetrics & Prometheus Text/Protobuf encoders — pure CP port of crates.io/prometheus-client"
+  },
+  "unic-ucd-ident": {
+    "name": "unic-ucd-ident",
+    "version": "0.1.0",
+    "path": "packages/unic-ucd-ident",
+    "source": "crates.io/unic-ucd-ident@0.9.0",
+    "license": "MIT/Apache-2.0",
+    "upstream_loc": 203,
+    "cp_loc": 224,
+    "description": "UNIC — UCD — Identifier Properties (XID_Start, XID_Continue, ID_Start, ID_Continue, Pattern_Syntax, Pattern_White_Space)"
+  },
+  "mac-address": {
+    "name": "mac-address",
+    "version": "0.1.0",
+    "path": "packages/mac-address",
+    "source": "crates.io/mac_address@1.2.2",
+    "license": "MIT OR Apache-2.0",
+    "upstream_loc": 629,
+    "cp_loc": 702,
+    "description": "Cross-platform MAC address retrieval, parsing, formatting, and interface iteration — pure CP port of crates.io/mac_address"
+  },
+  "rlp": {
+    "name": "rlp",
+    "version": "0.1.0",
+    "path": "packages/rlp",
+    "source": "crates.io/rlp@0.6.1",
+    "license": "MIT OR Apache-2.0",
+    "upstream_loc": 1295,
+    "cp_loc": 1148,
+    "description": "Ethereum Recursive Length Prefix (RLP) binary encoder and decoder — pure CP port of crates.io/rlp"
+  },
+  "fontdb": {
+    "name": "fontdb",
+    "version": "0.1.0",
+    "path": "packages/fontdb",
+    "source": "crates.io/fontdb@0.24.0",
+    "license": "MIT",
+    "upstream_loc": 2857,
+    "cp_loc": 2334,
+    "description": "Simple, in-memory font database with CSS Fonts Level 4 query matching and embedded TrueType/OpenType metadata parser — pure CP port of crates.io/fontdb"
+  },
+  "arr-union": {
+    "name": "arr-union",
+    "version": "0.1.0",
+    "path": "packages/arr-union",
+    "source": "npm/arr-union@3.1.0",
+    "license": "MIT",
+    "upstream_loc": 29,
+    "cp_loc": 29,
+    "description": "Combines a list of arrays, returning a single array with unique values, using strict equality for comparisons."
+  },
+  "swap-case": {
+    "name": "swap-case",
+    "version": "0.1.0",
+    "path": "packages/swap-case",
+    "source": "npm/swap-case@3.0.3",
+    "license": "MIT",
+    "upstream_loc": 8,
+    "cp_loc": 9,
+    "description": "Transform a string by swapping every character from upper to lower case, or lower to upper case."
+  },
+  "path-root-regex": {
+    "name": "path-root-regex",
+    "version": "0.1.0",
+    "path": "packages/path-root-regex",
+    "source": "npm/path-root-regex@0.1.2",
+    "license": "MIT",
+    "upstream_loc": 13,
+    "cp_loc": 13,
+    "description": "Regular expression for getting the root of a posix or windows filepath."
+  },
+  "path-root": {
+    "name": "path-root",
+    "version": "0.1.0",
+    "path": "packages/path-root",
+    "source": "npm/path-root@0.1.1",
+    "license": "MIT",
+    "upstream_loc": 21,
+    "cp_loc": 21,
+    "description": "Get the root of a posix or windows filepath."
+  },
+  "utf8-byte-length": {
+    "name": "utf8-byte-length",
+    "version": "0.1.0",
+    "path": "packages/utf8-byte-length",
+    "source": "npm/utf8-byte-length@1.0.5",
+    "license": "(WTFPL OR MIT)",
+    "upstream_loc": 55,
+    "cp_loc": 55,
+    "description": "Get utf8 byte length of string"
   }
 }
