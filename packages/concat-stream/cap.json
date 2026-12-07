@@ -1,0 +1,7 @@
+{
+  "name": "concat-stream",
+  "version": "2.0.0",
+  "description": "Writable stream that concatenates strings, byte buffers, uint8arrays, arrays, or objects into a single result",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

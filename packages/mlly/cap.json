@@ -1,0 +1,7 @@
+{
+  "name": "mlly",
+  "version": "1.8.2",
+  "description": "Missing ECMAScript module utilities: ESM/CJS syntax detection, static/dynamic import & export analysis, package exports/imports resolution, and specifier utilities",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

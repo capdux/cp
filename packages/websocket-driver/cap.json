@@ -1,0 +1,7 @@
+{
+  "name": "websocket-driver",
+  "version": "0.8.3",
+  "description": "Complete RFC 6455 (HyBi-13) and Hixie-75/76 WebSocket protocol handler with pluggable I/O, HTTP handshake, and proxy tunneling",
+  "entry": "src/index.cp",
+  "license": "Apache-2.0"
+}

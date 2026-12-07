@@ -1,0 +1,7 @@
+{
+  "name": "rechoir",
+  "version": "1.0.0",
+  "description": "Prepare a runtime environment to require files with different extensions. (npm rechoir 1:1 port in pure CP)",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

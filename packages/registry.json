@@ -23673,5 +23673,105 @@
     "upstream_loc": 348,
     "cp_loc": 368,
     "description": "Unicode UAX #29 grapheme cluster splitter, iterator, and counter in pure CP"
+  },
+  "mlly": {
+    "name": "mlly",
+    "version": "1.8.2",
+    "path": "packages/mlly",
+    "source": "npm/mlly@1.8.2",
+    "license": "MIT",
+    "upstream_loc": 2708,
+    "cp_loc": 2424,
+    "description": "Missing ECMAScript module utilities: ESM/CJS syntax detection, static/dynamic import & export analysis, package exports/imports resolution, and specifier utilities"
+  },
+  "concat-stream": {
+    "name": "concat-stream",
+    "version": "2.0.0",
+    "path": "packages/concat-stream",
+    "source": "npm/concat-stream@2.0.0",
+    "license": "MIT",
+    "upstream_loc": 144,
+    "cp_loc": 159,
+    "description": "Writable stream that concatenates strings, byte buffers, uint8arrays, arrays, or objects into a single result"
+  },
+  "websocket-driver": {
+    "name": "websocket-driver",
+    "version": "0.8.3",
+    "path": "packages/websocket-driver",
+    "source": "npm/websocket-driver@0.8.3",
+    "license": "Apache-2.0",
+    "upstream_loc": 1822,
+    "cp_loc": 1715,
+    "description": "Complete RFC 6455 (HyBi-13) and Hixie-75/76 WebSocket protocol handler with pluggable I/O, HTTP handshake, and proxy tunneling"
+  },
+  "d3-hierarchy": {
+    "name": "d3-hierarchy",
+    "version": "3.1.3",
+    "path": "packages/d3-hierarchy",
+    "source": "npm/d3-hierarchy@3.1.3",
+    "license": "ISC",
+    "upstream_loc": 1385,
+    "cp_loc": 1448,
+    "description": "2D layout algorithms for visualizing hierarchical data: hierarchy, stratify, cluster, tree, pack, partition, and treemap"
+  },
+  "joycon": {
+    "name": "joycon",
+    "version": "3.1.1",
+    "path": "packages/joycon",
+    "source": "npm/joycon@3.1.1",
+    "license": "MIT",
+    "upstream_loc": 286,
+    "cp_loc": 304,
+    "description": "Load config files upward from a working directory with caching, custom loaders, and package.json key support"
+  },
+  "fd-slicer": {
+    "name": "fd-slicer",
+    "version": "1.1.0",
+    "path": "packages/fd-slicer",
+    "source": "npm/fd-slicer@1.1.0",
+    "license": "MIT",
+    "upstream_loc": 296,
+    "cp_loc": 330,
+    "description": "Safely create multiple ReadStream or WriteStream objects from the same file descriptor. (npm fd-slicer 1:1 port in pure CP)"
+  },
+  "is-reference": {
+    "name": "is-reference",
+    "version": "3.0.3",
+    "path": "packages/is-reference",
+    "source": "npm/is-reference@3.0.3",
+    "license": "MIT",
+    "upstream_loc": 51,
+    "cp_loc": 52,
+    "description": "Determine whether an AST node is a reference. (npm is-reference 1:1 port in pure CP)"
+  },
+  "d3-force": {
+    "name": "d3-force",
+    "version": "3.0.1",
+    "path": "packages/d3-force",
+    "source": "npm/d3-force@3.0.1",
+    "license": "ISC",
+    "upstream_loc": 680,
+    "cp_loc": 726,
+    "description": "Force-directed graph layout using velocity Verlet integration. (npm d3-force 1:1 port in pure CP)"
+  },
+  "rechoir": {
+    "name": "rechoir",
+    "version": "1.0.0",
+    "path": "packages/rechoir",
+    "source": "npm/rechoir@1.0.0",
+    "license": "MIT",
+    "upstream_loc": 139,
+    "cp_loc": 141,
+    "description": "Prepare a runtime environment to require files with different extensions. (npm rechoir 1:1 port in pure CP)"
+  },
+  "traverse": {
+    "name": "traverse",
+    "version": "0.6.14",
+    "path": "packages/traverse",
+    "source": "npm/traverse@0.6.14",
+    "license": "MIT",
+    "upstream_loc": 559,
+    "cp_loc": 612,
+    "description": "Traverse and transform objects by visiting every node on a recursive walk. (npm traverse 1:1 port in pure CP)"
   }
 }

@@ -1,0 +1,7 @@
+{
+  "name": "d3-force",
+  "version": "3.0.1",
+  "description": "Force-directed graph layout using velocity Verlet integration. (npm d3-force 1:1 port in pure CP)",
+  "entry": "src/index.cp",
+  "license": "ISC"
+}
