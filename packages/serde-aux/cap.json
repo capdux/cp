@@ -1,0 +1,14 @@
+{
+  "name": "serde-aux",
+  "ver": "4.7.0",
+  "description": "Serde field & container deserialization helpers (deserializeNumberFromString, deserializeBoolFromAnything, deserializeStringFromNumber, deserializeDefaultFromNull, StringOrVecToVec, serdeIntrospect) — 1:1 port of crates.io/serde-aux",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "crates.io",
+    "name": "serde-aux",
+    "ver": "4.7.0",
+    "repo": "https://github.com/iddm/serde-aux",
+    "license": "MIT"
+  }
+}

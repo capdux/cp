@@ -1,0 +1,7 @@
+{
+  "name": "nonzero-ext",
+  "version": "0.3.0",
+  "description": "Extensions, generic traits, and compile-time checked constructors for non-zero integer types (migrated from crates.io/nonzero_ext@0.3.0)",
+  "license": "Apache-2.0",
+  "main": "src/index.cp"
+}

@@ -1,0 +1,7 @@
+{
+  "name": "take-mut",
+  "version": "0.2.2",
+  "description": "Take a T from a mutable pointer temporarily, transform or recover it, with scoped multi-hole tracking (migrated from crates.io/take_mut@0.2.2)",
+  "license": "MIT",
+  "main": "src/index.cp"
+}

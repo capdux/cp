@@ -1,0 +1,14 @@
+{
+  "name": "reborrow",
+  "ver": "0.5.5",
+  "description": "Emulate explicit reborrowing for generalized reference types (Ref, RefMut, OptRef, OptRefMut, SliceRef, SliceRefMut, Reborrow, ReborrowMut, IntoConst, Coerce) — 1:1 port of crates.io/reborrow",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "crates.io",
+    "name": "reborrow",
+    "ver": "0.5.5",
+    "repo": "https://github.com/sarah-ek/reborrow/",
+    "license": "MIT"
+  }
+}

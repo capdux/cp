@@ -26573,5 +26573,105 @@
     "upstream_loc": 700,
     "cp_loc": 755,
     "description": "String case & inflection transformations (camelCase, PascalCase, snake_case, kebab-case, Train-Case, CONSTANT_CASE, Title Case, sentence case, ordinalize/deordinalize) — 1:1 port of crates.io/inflections"
+  },
+  "emath": {
+    "name": "emath",
+    "version": "0.38.0",
+    "path": "packages/emath",
+    "source": "crates.io/emath@0.38.0",
+    "license": "MIT OR Apache-2.0",
+    "upstream_loc": 5179,
+    "cp_loc": 4284,
+    "description": "2D math library (Vec2, Pos2, Rect, Rot2, TSTransform, Align, GuiRounding, etc.) migrated from crates.io/emath@0.38.0"
+  },
+  "reborrow": {
+    "name": "reborrow",
+    "version": "0.5.5",
+    "path": "packages/reborrow",
+    "source": "crates.io/reborrow@0.5.5",
+    "license": "MIT",
+    "upstream_loc": 291,
+    "cp_loc": 296,
+    "description": "Traits and helpers for reborrowing mutable and shared references migrated from crates.io/reborrow@0.5.5"
+  },
+  "alloy-rlp": {
+    "name": "alloy-rlp",
+    "version": "0.3.17",
+    "path": "packages/alloy-rlp",
+    "source": "crates.io/alloy-rlp@0.3.17",
+    "license": "MIT OR Apache-2.0",
+    "upstream_loc": 1145,
+    "cp_loc": 1094,
+    "description": "Ethereum Recursive Length Prefix (RLP) encoder and decoder migrated from crates.io/alloy-rlp@0.3.17"
+  },
+  "async-object-pool": {
+    "name": "async-object-pool",
+    "version": "0.2.0",
+    "path": "packages/async-object-pool",
+    "source": "crates.io/async-object-pool@0.2.0",
+    "license": "MIT",
+    "upstream_loc": 47,
+    "cp_loc": 53,
+    "description": "Lightweight generic object pool migrated from crates.io/async-object-pool@0.2.0"
+  },
+  "serde-aux": {
+    "name": "serde-aux",
+    "version": "4.7.0",
+    "path": "packages/serde-aux",
+    "source": "crates.io/serde-aux@4.7.0",
+    "license": "MIT",
+    "upstream_loc": 1789,
+    "cp_loc": 1578,
+    "description": "Serde auxiliary field and container deserialization helpers migrated from crates.io/serde-aux@4.7.0"
+  },
+  "hex-literal": {
+    "name": "hex-literal",
+    "version": "1.1.0",
+    "path": "packages/hex-literal",
+    "source": "crates.io/hex-literal@1.1.0",
+    "license": "MIT OR Apache-2.0",
+    "upstream_loc": 89,
+    "cp_loc": 93,
+    "description": "Compile-time and runtime hexadecimal literal decoder into byte arrays migrated from crates.io/hex-literal@1.1.0"
+  },
+  "take-mut": {
+    "name": "take-mut",
+    "version": "0.2.2",
+    "path": "packages/take-mut",
+    "source": "crates.io/take_mut@0.2.2",
+    "license": "MIT",
+    "upstream_loc": 217,
+    "cp_loc": 206,
+    "description": "Temporary ownership extraction from mutable pointers with recovery and scoped multi-hole tracking migrated from crates.io/take_mut@0.2.2"
+  },
+  "nonzero-ext": {
+    "name": "nonzero-ext",
+    "version": "0.3.0",
+    "path": "packages/nonzero-ext",
+    "source": "crates.io/nonzero_ext@0.3.0",
+    "license": "Apache-2.0",
+    "upstream_loc": 344,
+    "cp_loc": 320,
+    "description": "Generic non-zero integer types, NonZeroAble helpers, and compile-time checked constructors migrated from crates.io/nonzero_ext@0.3.0"
+  },
+  "collection-literals": {
+    "name": "collection-literals",
+    "version": "1.0.3",
+    "path": "packages/collection-literals",
+    "source": "crates.io/collection_literals@1.0.3",
+    "license": "MIT",
+    "upstream_loc": 133,
+    "cp_loc": 145,
+    "description": "Ergonomic literal-style constructors for hash maps, hash sets, ordered maps/sets, and lists migrated from crates.io/collection_literals@1.0.3"
+  },
+  "cty": {
+    "name": "cty",
+    "version": "0.2.2",
+    "path": "packages/cty",
+    "source": "crates.io/cty@0.2.2",
+    "license": "MIT OR Apache-2.0",
+    "upstream_loc": 136,
+    "cp_loc": 123,
+    "description": "Portable C ABI type aliases for FFI/bindgen migrated from crates.io/cty@0.2.2"
   }
 }

@@ -1,0 +1,7 @@
+{
+  "name": "cty",
+  "version": "0.2.2",
+  "description": "Portable type aliases to C ABI primitive types (c_char, c_int, c_long, size_t, c_void, etc.) for FFI/bindgen (migrated from crates.io/cty@0.2.2)",
+  "license": "MIT OR Apache-2.0",
+  "main": "src/index.cp"
+}

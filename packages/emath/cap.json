@@ -1,0 +1,14 @@
+{
+  "name": "emath",
+  "ver": "0.38.0",
+  "description": "Minimal 2D geometry, UI math, transforms, easing, and history library (Vec2, Pos2, Rect, Rangef, Rot2, TSTransform, RectTransform, Align, Align2, RectAlign, Easing, History, Numeric, GuiRounding, smart_aim) — 1:1 port of crates.io/emath",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "emath",
+    "ver": "0.38.0",
+    "repo": "https://github.com/emilk/egui/tree/main/crates/emath",
+    "license": "MIT OR Apache-2.0"
+  }
+}

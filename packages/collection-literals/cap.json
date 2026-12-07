@@ -1,0 +1,7 @@
+{
+  "name": "collection-literals",
+  "version": "1.0.3",
+  "description": "Ergonomic collection literal constructors for HashMap, HashSet, StringHashMap, OrderedMap, OrderedSet, and ArrayList (migrated from crates.io/collection_literals@1.0.3)",
+  "license": "MIT",
+  "main": "src/index.cp"
+}
