@@ -1,0 +1,7 @@
+{
+  "name": "copy-anything",
+  "version": "4.1.5",
+  "description": "Deep clone utility for structured values with circular reference handling, prop filtering, and nonenumerable options",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

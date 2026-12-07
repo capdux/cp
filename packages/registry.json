@@ -24073,5 +24073,105 @@
     "upstream_loc": 2934,
     "cp_loc": 2791,
     "description": "Fastify radix-tree HTTP router supporting static, parametric, optional, multi-parametric, pattern, wildcard, and constrained routes"
+  },
+  "send-wrapper": {
+    "name": "send-wrapper",
+    "version": "0.6.0",
+    "path": "packages/send-wrapper",
+    "source": "crates.io/send_wrapper@0.6.0",
+    "license": "MIT/Apache-2.0",
+    "upstream_loc": 350,
+    "cp_loc": 391,
+    "description": "Thread-ID checked SendWrapper(T) for moving non-Send types across threads safely — 1:1 port of crates.io/send_wrapper"
+  },
+  "gix-lock": {
+    "name": "gix-lock",
+    "version": "27.0.0",
+    "path": "packages/gix-lock",
+    "source": "crates.io/gix-lock@27.0.0",
+    "license": "MIT OR Apache-2.0",
+    "upstream_loc": 494,
+    "cp_loc": 571,
+    "description": "Git-compatible atomic lockfiles: acquire with backoff, write, commit, rollback, and marker locks — 1:1 port of crates.io/gix-lock"
+  },
+  "fixed-hash": {
+    "name": "fixed-hash",
+    "version": "0.8.0",
+    "path": "packages/fixed-hash",
+    "source": "crates.io/fixed-hash@0.8.0",
+    "license": "MIT OR Apache-2.0",
+    "upstream_loc": 846,
+    "cp_loc": 734,
+    "description": "Fixed-size hash byte arrays H32/H64/H128/H160/H256/H512 with hex, bitwise, cmp, byteorder, zero, and random — 1:1 port of crates.io/fixed-hash"
+  },
+  "enum-map": {
+    "name": "enum-map",
+    "version": "3.1.0",
+    "path": "packages/enum-map",
+    "source": "crates.io/enum-map@3.1.0",
+    "license": "MIT OR Apache-2.0",
+    "upstream_loc": 1408,
+    "cp_loc": 1187,
+    "description": "Compact array-backed EnumMap<K, V> keyed by finite enum variants with double-ended iterators and JSON/byte codecs — 1:1 port of crates.io/enum-map"
+  },
+  "gix-config-value": {
+    "name": "gix-config-value",
+    "version": "0.21.2",
+    "path": "packages/gix-config-value",
+    "source": "crates.io/gix-config-value@0.21.2",
+    "license": "MIT OR Apache-2.0",
+    "upstream_loc": 1107,
+    "cp_loc": 1310,
+    "description": "Git-config value parsers for Boolean, Integer (with k/m/g suffixes), Color (names, ANSI, RGB, attributes), and Path interpolation — 1:1 port of crates.io/gix-config-value"
+  },
+  "strict-event-emitter": {
+    "name": "strict-event-emitter",
+    "version": "0.5.1",
+    "path": "packages/strict-event-emitter",
+    "source": "npm/strict-event-emitter@0.5.1",
+    "license": "MIT",
+    "upstream_loc": 171,
+    "cp_loc": 195,
+    "description": "Type-safe EventEmitter with listener management, maxListeners leak warning, prependListener, once, and emit"
+  },
+  "ob1": {
+    "name": "ob1",
+    "version": "0.88.1",
+    "path": "packages/ob1",
+    "source": "npm/ob1@0.88.1",
+    "license": "MIT",
+    "upstream_loc": 41,
+    "cp_loc": 47,
+    "description": "Type-safe zero-based and one-based integer offset arithmetic (Meta/Metro ob1)"
+  },
+  "find-root": {
+    "name": "find-root",
+    "version": "1.1.0",
+    "path": "packages/find-root",
+    "source": "npm/find-root@1.1.0",
+    "license": "MIT",
+    "upstream_loc": 31,
+    "cp_loc": 36,
+    "description": "Find the closest package directory by walking up parent directories"
+  },
+  "html-to-text": {
+    "name": "html-to-text",
+    "version": "10.0.1",
+    "path": "packages/html-to-text",
+    "source": "npm/html-to-text@10.0.1",
+    "license": "MIT",
+    "upstream_loc": 2172,
+    "cp_loc": 2301,
+    "description": "Configurable HTML-to-plain-text converter with block, inline, list, table, and wordwrap formatters"
+  },
+  "copy-anything": {
+    "name": "copy-anything",
+    "version": "4.1.5",
+    "path": "packages/copy-anything",
+    "source": "npm/copy-anything@4.1.5",
+    "license": "MIT",
+    "upstream_loc": 126,
+    "cp_loc": 142,
+    "description": "Deep clone utility for structured values with circular reference handling, prop filtering, and nonenumerable options"
   }
 }

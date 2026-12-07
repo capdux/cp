@@ -1,0 +1,19 @@
+{
+  "name": "gix-config-value",
+  "version": "0.21.2",
+  "ver": "0.21.2",
+  "description": "Git-config value parsers for Boolean, Integer (with k/m/g suffixes), Color (names, ANSI, RGB, attributes), and Path interpolation — 1:1 port of crates.io/gix-config-value",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "dep": {
+    "gix-path": "workspace:*"
+  },
+  "source": {
+    "registry": "crates.io",
+    "name": "gix-config-value",
+    "ver": "0.21.2",
+    "repo": "https://github.com/GitoxideLabs/gitoxide",
+    "license": "MIT OR Apache-2.0"
+  }
+}

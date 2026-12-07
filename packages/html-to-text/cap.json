@@ -1,0 +1,7 @@
+{
+  "name": "html-to-text",
+  "version": "10.0.1",
+  "description": "Configurable HTML-to-plain-text converter with block, inline, list, table, and wordwrap formatters",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

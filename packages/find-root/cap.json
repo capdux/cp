@@ -1,0 +1,7 @@
+{
+  "name": "find-root",
+  "version": "1.1.0",
+  "description": "Find the closest package directory by walking up parent directories",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

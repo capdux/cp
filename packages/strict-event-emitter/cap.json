@@ -1,0 +1,7 @@
+{
+  "name": "strict-event-emitter",
+  "version": "0.5.1",
+  "description": "Type-safe EventEmitter with listener management, maxListeners leak warning, prependListener, once, and emit",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

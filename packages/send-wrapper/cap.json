@@ -1,0 +1,16 @@
+{
+  "name": "send-wrapper",
+  "version": "0.6.0",
+  "ver": "0.6.0",
+  "description": "Thread-ID checked SendWrapper(T) for moving non-Send types across threads safely — 1:1 port of crates.io/send_wrapper",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT/Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "send_wrapper",
+    "ver": "0.6.0",
+    "repo": "https://github.com/thk1/send_wrapper",
+    "license": "MIT/Apache-2.0"
+  }
+}

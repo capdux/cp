@@ -1,0 +1,16 @@
+{
+  "name": "enum-map",
+  "version": "3.1.0",
+  "ver": "3.1.0",
+  "description": "Compact array-backed EnumMap<K, V> keyed by finite enum variants with double-ended iterators and JSON/byte codecs — 1:1 port of crates.io/enum-map",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "enum-map",
+    "ver": "3.1.0",
+    "repo": "https://codeberg.org/sugar700/enum-map",
+    "license": "MIT OR Apache-2.0"
+  }
+}

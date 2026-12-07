@@ -1,0 +1,7 @@
+{
+  "name": "ob1",
+  "version": "0.88.1",
+  "description": "Type-safe zero-based and one-based integer offset arithmetic (Meta/Metro ob1)",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}
