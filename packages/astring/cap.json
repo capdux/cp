@@ -1,0 +1,14 @@
+{
+  "name": "astring",
+  "ver": "1.9.0",
+  "license": "MIT",
+  "description": "Fast ESTree JavaScript AST code generator with indent, lineEnd, comments, operator precedence, and sourceMap hooks for CP (clean-room parity with npm astring)",
+  "main": "src/index.cp",
+  "source": {
+    "registry": "npm",
+    "name": "astring",
+    "version": "1.9.0",
+    "repo": "https://github.com/davidbonnet/astring",
+    "license": "MIT"
+  }
+}

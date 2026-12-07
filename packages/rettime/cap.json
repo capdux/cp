@@ -1,0 +1,14 @@
+{
+  "name": "rettime",
+  "ver": "0.11.13",
+  "license": "MIT",
+  "description": "Typed EventEmitter with LensList ordering, wildcard listeners, earlyOn/earlyOnce, AbortSignal cancellation, lifecycle hooks, and generator-style emission for CP (clean-room parity with npm rettime)",
+  "main": "src/index.cp",
+  "source": {
+    "registry": "npm",
+    "name": "rettime",
+    "version": "0.11.13",
+    "repo": "https://github.com/kettanaito/rettime",
+    "license": "MIT"
+  }
+}

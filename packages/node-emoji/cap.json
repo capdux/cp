@@ -1,0 +1,14 @@
+{
+  "name": "node-emoji",
+  "ver": "2.2.0",
+  "license": "MIT",
+  "description": "Friendly emoji lookups and parsing utilities (:shortcode: <-> Unicode emoji: get, which, has, find, emojify, unemojify, strip, replace, search, random)",
+  "main": "src/index.cp",
+  "source": {
+    "registry": "npm",
+    "name": "node-emoji",
+    "version": "2.2.0",
+    "repo": "https://github.com/omnidan/node-emoji",
+    "license": "MIT"
+  }
+}

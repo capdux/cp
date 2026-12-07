@@ -24273,5 +24273,105 @@
     "upstream_loc": 425,
     "cp_loc": 449,
     "description": "Unpack multibyte binary values from buffers and streams declaratively"
+  },
+  "linebreak": {
+    "name": "linebreak",
+    "version": "2.2.0",
+    "path": "packages/linebreak",
+    "source": "npm/linebreak@2.2.0",
+    "license": "MIT",
+    "upstream_loc": 611,
+    "cp_loc": 681,
+    "description": "Unicode UAX #14 Line Breaking Algorithm with LineBreaker, pair table, and contextual rules"
+  },
+  "encoding": {
+    "name": "encoding",
+    "version": "0.1.14",
+    "path": "packages/encoding",
+    "source": "npm/encoding@0.1.14",
+    "license": "MIT",
+    "upstream_loc": 83,
+    "cp_loc": 90,
+    "description": "Character encoding converter wrapper with charset normalization backed by iconv-lite"
+  },
+  "emojis-list": {
+    "name": "emojis-list",
+    "version": "3.0.0",
+    "path": "packages/emojis-list",
+    "source": "npm/emojis-list@3.0.0",
+    "license": "MIT",
+    "upstream_loc": 3076,
+    "cp_loc": 3119,
+    "description": "Complete list of 3075 standard Unicode emoji sequences with lookup utilities"
+  },
+  "crelt": {
+    "name": "crelt",
+    "version": "1.0.7",
+    "path": "packages/crelt",
+    "source": "npm/crelt@1.0.7",
+    "license": "MIT",
+    "upstream_loc": 28,
+    "cp_loc": 31,
+    "description": "Compact declarative DOM/HTML element node builder"
+  },
+  "bs-logger": {
+    "name": "bs-logger",
+    "version": "0.2.6",
+    "path": "packages/bs-logger",
+    "source": "npm/bs-logger@0.2.6",
+    "license": "MIT",
+    "upstream_loc": 632,
+    "cp_loc": 655,
+    "description": "Lightweight structured logger with LogLevels, LogContexts, targets, formatters, and testing mock"
+  },
+  "registry-auth-token": {
+    "name": "registry-auth-token",
+    "version": "0.1.0",
+    "path": "packages/registry-auth-token",
+    "source": "npm/registry-auth-token@5.1.1",
+    "license": "MIT",
+    "upstream_loc": 164,
+    "cp_loc": 191,
+    "description": "Get the auth token set for an npm registry from .npmrc configuration (Basic/Bearer/legacy auth, recursive path lookup, registryUrl resolver)"
+  },
+  "colors": {
+    "name": "colors",
+    "version": "0.1.0",
+    "path": "packages/colors",
+    "source": "npm/colors@1.4.0",
+    "license": "MIT",
+    "upstream_loc": 831,
+    "cp_loc": 776,
+    "description": "ANSI terminal colors, styles, custom themes, and rainbow/zebra/america/trap/random/zalgo text effects for CP (clean-room parity with npm colors)"
+  },
+  "rettime": {
+    "name": "rettime",
+    "version": "0.1.0",
+    "path": "packages/rettime",
+    "source": "npm/rettime@0.11.13",
+    "license": "MIT",
+    "upstream_loc": 1016,
+    "cp_loc": 916,
+    "description": "Typed EventEmitter with LensList ordering, wildcard listeners, earlyOn/earlyOnce, AbortSignal cancellation, lifecycle hooks, and generator-style emission for CP (clean-room parity with npm rettime)"
+  },
+  "node-emoji": {
+    "name": "node-emoji",
+    "version": "0.1.0",
+    "path": "packages/node-emoji",
+    "source": "npm/node-emoji@2.2.0",
+    "license": "MIT",
+    "upstream_loc": 174,
+    "cp_loc": 198,
+    "description": "Friendly emoji lookups and parsing utilities (:shortcode: <-> Unicode emoji: get, which, has, find, emojify, unemojify, strip, replace, search, random)"
+  },
+  "astring": {
+    "name": "astring",
+    "version": "0.1.0",
+    "path": "packages/astring",
+    "source": "npm/astring@1.9.0",
+    "license": "MIT",
+    "upstream_loc": 1225,
+    "cp_loc": 1232,
+    "description": "Fast ESTree JavaScript AST code generator with indent, lineEnd, comments, operator precedence, and sourceMap hooks for CP (clean-room parity with npm astring)"
   }
 }

@@ -1,0 +1,7 @@
+{
+  "name": "bs-logger",
+  "version": "0.2.6",
+  "description": "Lightweight structured logger with LogLevels, LogContexts, targets, formatters, and testing mock",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

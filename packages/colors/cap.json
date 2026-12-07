@@ -1,0 +1,14 @@
+{
+  "name": "colors",
+  "ver": "1.4.0",
+  "license": "MIT",
+  "description": "ANSI terminal colors, styles, custom themes, and rainbow/zebra/america/trap/random/zalgo text effects for CP (clean-room parity with npm colors)",
+  "main": "src/index.cp",
+  "source": {
+    "registry": "npm",
+    "name": "colors",
+    "version": "1.4.0",
+    "repo": "https://github.com/Marak/colors.js",
+    "license": "MIT"
+  }
+}

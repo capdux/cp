@@ -1,0 +1,7 @@
+{
+  "name": "emojis-list",
+  "version": "3.0.0",
+  "description": "Complete list of 3075 standard Unicode emoji sequences with lookup utilities",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

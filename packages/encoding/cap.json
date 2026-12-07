@@ -1,0 +1,7 @@
+{
+  "name": "encoding",
+  "version": "0.1.14",
+  "description": "Character encoding converter wrapper with charset normalization backed by iconv-lite",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

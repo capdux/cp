@@ -1,0 +1,7 @@
+{
+  "name": "linebreak",
+  "version": "2.2.0",
+  "description": "Unicode UAX #14 Line Breaking Algorithm with LineBreaker, pair table, and contextual rules",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

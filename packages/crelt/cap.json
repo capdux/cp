@@ -1,0 +1,7 @@
+{
+  "name": "crelt",
+  "version": "1.0.7",
+  "description": "Compact declarative DOM/HTML element node builder",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

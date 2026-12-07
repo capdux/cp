@@ -1,0 +1,84 @@
+// Type definitions for CP
+
+import { AnsiColor, hasAnsi, stripAnsi } from "cap:ansi";
+import { StyleId, wrapStyle, stripColorsAlloc } from "./styles.cp";
+import { america as mapAmerica, rainbow as mapRainbow, randomColor as mapRandom, trap as mapTrap, zalgo as mapZalgo, zebra as mapZebra, ZalgoOptions } from "./maps.cp";
+import { ThemeRegistry, ThemeRule, applyNamedStyle } from "./themes.cp";
+export class Colors {
+    enabled: bool,
+    themes: ThemeRegistry,
+    fn init(alloc: std.mem.Allocator, enabled: bool): Colors;
+    fn deinit(_: auto);
+    fn enable(_: auto);
+    fn disable(_: auto);
+    fn setTheme(_: auto, rules: &[]ThemeRule): !void;
+    fn stylize(alloc: std.mem.Allocator, text: &[]u8, style_name: &[]u8): ![]u8;
+    fn strip(alloc: std.mem.Allocator, text: &[]u8): ![]u8;
+    fn stripColors(alloc: std.mem.Allocator, text: &[]u8): ![]u8;
+    fn style(alloc: std.mem.Allocator, text: &[]u8, id: StyleId): ![]u8;
+    fn reset(alloc: std.mem.Allocator, text: &[]u8): ![]u8;
+    fn bold(alloc: std.mem.Allocator, text: &[]u8): ![]u8;
+    fn dim(alloc: std.mem.Allocator, text: &[]u8): ![]u8;
+    fn italic(alloc: std.mem.Allocator, text: &[]u8): ![]u8;
+    fn underline(alloc: std.mem.Allocator, text: &[]u8): ![]u8;
+    fn inverse(alloc: std.mem.Allocator, text: &[]u8): ![]u8;
+    fn hidden(alloc: std.mem.Allocator, text: &[]u8): ![]u8;
+    fn strikethrough(alloc: std.mem.Allocator, text: &[]u8): ![]u8;
+    fn black(alloc: std.mem.Allocator, text: &[]u8): ![]u8;
+    fn red(alloc: std.mem.Allocator, text: &[]u8): ![]u8;
+    fn green(alloc: std.mem.Allocator, text: &[]u8): ![]u8;
+    fn yellow(alloc: std.mem.Allocator, text: &[]u8): ![]u8;
+    fn blue(alloc: std.mem.Allocator, text: &[]u8): ![]u8;
+    fn magenta(alloc: std.mem.Allocator, text: &[]u8): ![]u8;
+    fn cyan(alloc: std.mem.Allocator, text: &[]u8): ![]u8;
+    fn white(alloc: std.mem.Allocator, text: &[]u8): ![]u8;
+    fn gray(alloc: std.mem.Allocator, text: &[]u8): ![]u8;
+    fn grey(alloc: std.mem.Allocator, text: &[]u8): ![]u8;
+    fn brightRed(alloc: std.mem.Allocator, text: &[]u8): ![]u8;
+    fn brightGreen(alloc: std.mem.Allocator, text: &[]u8): ![]u8;
+    fn brightYellow(alloc: std.mem.Allocator, text: &[]u8): ![]u8;
+    fn brightBlue(alloc: std.mem.Allocator, text: &[]u8): ![]u8;
+    fn brightMagenta(alloc: std.mem.Allocator, text: &[]u8): ![]u8;
+    fn brightCyan(alloc: std.mem.Allocator, text: &[]u8): ![]u8;
+    fn brightWhite(alloc: std.mem.Allocator, text: &[]u8): ![]u8;
+    fn bgBlack(alloc: std.mem.Allocator, text: &[]u8): ![]u8;
+    fn bgRed(alloc: std.mem.Allocator, text: &[]u8): ![]u8;
+    fn bgGreen(alloc: std.mem.Allocator, text: &[]u8): ![]u8;
+    fn bgYellow(alloc: std.mem.Allocator, text: &[]u8): ![]u8;
+    fn bgBlue(alloc: std.mem.Allocator, text: &[]u8): ![]u8;
+    fn bgMagenta(alloc: std.mem.Allocator, text: &[]u8): ![]u8;
+    fn bgCyan(alloc: std.mem.Allocator, text: &[]u8): ![]u8;
+    fn bgWhite(alloc: std.mem.Allocator, text: &[]u8): ![]u8;
+    fn bgGray(alloc: std.mem.Allocator, text: &[]u8): ![]u8;
+    fn bgGrey(alloc: std.mem.Allocator, text: &[]u8): ![]u8;
+    fn rainbowText(alloc: std.mem.Allocator, text: &[]u8): ![]u8;
+    fn zebraText(alloc: std.mem.Allocator, text: &[]u8): ![]u8;
+    fn americaText(alloc: std.mem.Allocator, text: &[]u8): ![]u8;
+    fn randomText(alloc: std.mem.Allocator, text: &[]u8, seed: u64): ![]u8;
+    fn trapText(alloc: std.mem.Allocator, text: &[]u8, seed: u64): ![]u8;
+    fn zalgoText(alloc: std.mem.Allocator, text: &[]u8, opts: ZalgoOptions): ![]u8;
+}
+
+export fn strip(alloc: std.mem.Allocator, text: &[]u8): ![]u8;
+export fn stripColors(alloc: std.mem.Allocator, text: &[]u8): ![]u8;
+export fn stylize(alloc: std.mem.Allocator, text: &[]u8, style_name: &[]u8): ![]u8;
+export fn red(alloc: std.mem.Allocator, text: &[]u8): ![]u8;
+export fn green(alloc: std.mem.Allocator, text: &[]u8): ![]u8;
+export fn yellow(alloc: std.mem.Allocator, text: &[]u8): ![]u8;
+export fn blue(alloc: std.mem.Allocator, text: &[]u8): ![]u8;
+export fn magenta(alloc: std.mem.Allocator, text: &[]u8): ![]u8;
+export fn cyan(alloc: std.mem.Allocator, text: &[]u8): ![]u8;
+export fn white(alloc: std.mem.Allocator, text: &[]u8): ![]u8;
+export fn gray(alloc: std.mem.Allocator, text: &[]u8): ![]u8;
+export fn bold(alloc: std.mem.Allocator, text: &[]u8): ![]u8;
+export fn dim(alloc: std.mem.Allocator, text: &[]u8): ![]u8;
+export fn italic(alloc: std.mem.Allocator, text: &[]u8): ![]u8;
+export fn underline(alloc: std.mem.Allocator, text: &[]u8): ![]u8;
+export fn inverse(alloc: std.mem.Allocator, text: &[]u8): ![]u8;
+export fn strikethrough(alloc: std.mem.Allocator, text: &[]u8): ![]u8;
+export fn bgRed(alloc: std.mem.Allocator, text: &[]u8): ![]u8;
+export fn bgGreen(alloc: std.mem.Allocator, text: &[]u8): ![]u8;
+export fn bgBlue(alloc: std.mem.Allocator, text: &[]u8): ![]u8;
+export fn hasColors(text: &[]u8): bool;
+export fn stripInto(src: &[]u8, dst: []u8): usize;
+export fn colorFromAnsi(c: AnsiColor): StyleId;
