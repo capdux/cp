@@ -1,4 +1,4 @@
-// Source: crates.io/imgref@1.12.3 (https://github.com/kornelski/imgref, CC0-1.0 OR Apache-2.0) | Upstream LOC: 1432 -> CP LOC: 1922 (134.2%)
+// Source: crates.io/imgref@1.12.3 (https://github.com/kornelski/imgref, CC0-1.0 OR Apache-2.0) | Upstream LOC: 1432 -> CP LOC: 1464 (102.2%)
 //
 // In graphics code it's very common to pass `width` and `height` along with a buffer of pixels,
 // all as separate arguments. This package provides lightweight 2D image structs (`Img`, `ImgRef`,

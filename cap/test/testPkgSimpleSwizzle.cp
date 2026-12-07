@@ -1,90 +1,57 @@
 // Tests for simple-swizzle (npm simple-swizzle@0.2.4 1:1 port)
-
 const std = @import("std");
 import { test, expect } from "cap:test";
-import {
-    SwizzleValue,
-    SwizzleArg,
-    isArrayish,
-    swizzle,
-    wrap,
-} from "../../packages/simple-swizzle/src/index.cp";
+import { SwizzleArg, isArrayish, swizzle, wrap } from "../../packages/simple-swizzle/src/index.cp";
 
-fn sumInts(values: []const SwizzleValue): i64 {
+fn sumInts(values: []const i64): i64 {
     let total: i64 = 0;
-    for (v of values) {
-        switch (v) {
-            .int => |n| {
-                total += n;
-            },
-            else => {},
-        }
-    }
+    for (v of values) total += v;
     return total;
 }
 
 test("1. simple-swizzle — swizzle scalars and arrayish slices", () => {
     let alloc = std.testing.allocator;
-    let nested1: [2]SwizzleValue = .{
-        SwizzleValue{ .int = 2 },
-        SwizzleValue{ .int = 3 },
-    };
-    let nested2: [2]SwizzleValue = .{
-        SwizzleValue{ .str = "a" },
-        SwizzleValue{ .str = "b" },
-    };
-    let args: [4]SwizzleArg = .{
-        SwizzleArg.fromInt(1),
-        SwizzleArg.fromSlice(nested1[0..]),
-        SwizzleArg.fromBool(true),
-        SwizzleArg.fromSlice(nested2[0..]),
+    const Arg = SwizzleArg(std.json.Value);
+    let nested1: [2]std.json.Value = .{ .{ .integer = 2 }, .{ .integer = 3 } };
+    let nested2: [2]std.json.Value = .{ .{ .string = "a" }, .{ .string = "b" } };
+    let args: [4]Arg = .{
+        .{ .scalar = .{ .integer = 1 } },
+        .{ .arrayish = nested1[0..] },
+        .{ .scalar = .{ .bool = true } },
+        .{ .arrayish = nested2[0..] },
     };
 
-    expect(isArrayish(args[0])).toBe(false);
-    expect(isArrayish(args[1])).toBe(true);
+    expect(isArrayish(std.json.Value, args[0])).toBe(false);
+    expect(isArrayish(std.json.Value, args[1])).toBe(true);
 
-    let out = try swizzle(alloc, args[0..]);
+    let out = try swizzle(std.json.Value, alloc, args[0..]);
     defer alloc.free(out);
-
     expect(out.len).toBe(6);
-    expect(out[0].eql(SwizzleValue{ .int = 1 })).toBe(true);
-    expect(out[1].eql(SwizzleValue{ .int = 2 })).toBe(true);
-    expect(out[2].eql(SwizzleValue{ .int = 3 })).toBe(true);
-    expect(out[3].eql(SwizzleValue{ .boolean = true })).toBe(true);
-    expect(out[4].eql(SwizzleValue{ .str = "a" })).toBe(true);
-    expect(out[5].eql(SwizzleValue{ .str = "b" })).toBe(true);
+    expect(out[0].integer).toBe(1);
+    expect(out[1].integer).toBe(2);
+    expect(out[2].integer).toBe(3);
+    expect(out[3].bool).toBe(true);
+    expect(std.mem.eql(u8, out[4].string, "a")).toBe(true);
+    expect(std.mem.eql(u8, out[5].string, "b")).toBe(true);
 });
 
 test("2. simple-swizzle — empty inputs and empty arrayish slices", () => {
     let alloc = std.testing.allocator;
-    let dummy: [1]SwizzleValue = .{SwizzleValue{ .null_val = {} }};
-    let empty_vals: []const SwizzleValue = dummy[0..0];
-    let args: [2]SwizzleArg = .{
-        SwizzleArg.fromSlice(empty_vals),
-        SwizzleArg.fromNull(),
-    };
-
-    let out = try swizzle(alloc, args[0..]);
+    const Arg = SwizzleArg(i64);
+    let dummy: [1]i64 = .{0};
+    let empty_vals: []const i64 = dummy[0..0];
+    let args: [2]Arg = .{ .{ .arrayish = empty_vals }, .{ .scalar = 9 } };
+    let out = try swizzle(i64, alloc, args[0..]);
     defer alloc.free(out);
-
     expect(out.len).toBe(1);
-    expect(out[0].eql(SwizzleValue{ .null_val = {} })).toBe(true);
+    expect(out[0]).toBe(9);
 });
 
 test("3. simple-swizzle — wrap(fn) automatically swizzles arguments", () => {
     let alloc = std.testing.allocator;
-    let wrapped = wrap(i64, sumInts);
-
-    let pair: [2]SwizzleValue = .{
-        SwizzleValue{ .int = 10 },
-        SwizzleValue{ .int = 20 },
-    };
-    let args: [3]SwizzleArg = .{
-        SwizzleArg.fromInt(5),
-        SwizzleArg.fromSlice(pair[0..]),
-        SwizzleArg.fromInt(7),
-    };
-
-    let total = try wrapped.call(alloc, args[0..]);
-    expect(total).toBe(42);
+    const Arg = SwizzleArg(i64);
+    let wrapped = wrap(i64, i64, sumInts);
+    let pair: [2]i64 = .{ 10, 20 };
+    let args: [3]Arg = .{ .{ .scalar = 5 }, .{ .arrayish = pair[0..] }, .{ .scalar = 7 } };
+    expect(try wrapped.call(alloc, args[0..])).toBe(42);
 });

@@ -1,140 +1,34 @@
-// Source: npm/simple-swizzle@0.2.4 (https://github.com/qix-/node-simple-swizzle, MIT) | Upstream LOC: 29 -> CP LOC: 140 (482.8%)
-
+// Source: npm/simple-swizzle@0.2.4 (https://github.com/qix-/node-simple-swizzle, MIT) | Upstream LOC: 29 -> CP LOC: 34 (117.2%)
 const std = @import("std");
 
-/// Scalar value carried inside a swizzled argument list.
-pub const SwizzleValue = union(enum) {
-    int: i64,
-    float: f64,
-    boolean: bool,
-    str: []const u8,
-    null_val: void,
+pub fn SwizzleArg(comptime T: type): type { return union(enum) { scalar: T, arrayish: []const T }; }
+pub fn isArrayish(comptime T: type, arg: SwizzleArg(T)): bool { return arg == .arrayish; }
 
-    /// Compares two `SwizzleValue` instances for equality.
-    pub fn eql(other: SwizzleValue): bool {
-        return switch (_) {
-            .int => |a| switch (other) {
-                .int => |b| a == b,
-                else => false,
-            },
-            .float => |a| switch (other) {
-                .float => |b| a == b,
-                else => false,
-            },
-            .boolean => |a| switch (other) {
-                .boolean => |b| a == b,
-                else => false,
-            },
-            .str => |a| switch (other) {
-                .str => |b| std.mem.eql(u8, a, b),
-                else => false,
-            },
-            .null_val => switch (other) {
-                .null_val => true,
-                else => false,
-            },
-        };
-    }
-};
-
-/// An argument passed to `swizzle`: either a single scalar value or an array-like
-/// slice of scalar values (1:1 mirror of `is-arrayish` discrimination in `simple-swizzle`).
-pub const SwizzleArg = union(enum) {
-    scalar: SwizzleValue,
-    arrayish: []const SwizzleValue,
-
-    /// Convenience constructor for an integer scalar argument.
-    pub static fn fromInt(v: i64): SwizzleArg {
-        return SwizzleArg{ .scalar = SwizzleValue{ .int = v } };
-    }
-
-    /// Convenience constructor for a floating-point scalar argument.
-    pub static fn fromFloat(v: f64): SwizzleArg {
-        return SwizzleArg{ .scalar = SwizzleValue{ .float = v } };
-    }
-
-    /// Convenience constructor for a boolean scalar argument.
-    pub static fn fromBool(v: bool): SwizzleArg {
-        return SwizzleArg{ .scalar = SwizzleValue{ .boolean = v } };
-    }
-
-    /// Convenience constructor for a string scalar argument.
-    pub static fn fromStr(v: []const u8): SwizzleArg {
-        return SwizzleArg{ .scalar = SwizzleValue{ .str = v } };
-    }
-
-    /// Convenience constructor for a null scalar argument.
-    pub static fn fromNull(): SwizzleArg {
-        return SwizzleArg{ .scalar = SwizzleValue{ .null_val = {} } };
-    }
-
-    /// Convenience constructor for an array-like argument.
-    pub static fn fromSlice(items: []const SwizzleValue): SwizzleArg {
-        return SwizzleArg{ .arrayish = items };
-    }
-};
-
-/// Returns `true` if `arg` is array-like (mirror of `is-arrayish` check in `simple-swizzle`).
-pub fn isArrayish(arg: SwizzleArg): bool {
-    return switch (arg) {
-        .arrayish => true,
-        .scalar => false,
-    };
-}
-
-/// Flattens a slice of `SwizzleArg` one level deep, expanding any array-like argument
-/// into the output slice while keeping scalar arguments intact.
-/// Caller owns the returned slice and must free it with `allocator.free`.
-pub fn swizzle(allocator: std.mem.Allocator, args: []const SwizzleArg): ![]SwizzleValue {
-    let total_len: usize = 0;
-    for (arg of args) {
-        switch (arg) {
-            .arrayish => |items| {
-                total_len += items.len;
-            },
-            .scalar => {
-                total_len += 1;
-            },
-        }
-    }
-
-    let results = try allocator.alloc(SwizzleValue, total_len);
+pub fn swizzle(comptime T: type, allocator: std.mem.Allocator, args: []const SwizzleArg(T)): ![]T {
+    let total: usize = 0;
+    for (arg of args) total += switch (arg) { .arrayish => |items| items.len, .scalar => 1 };
+    let out = try allocator.alloc(T, total);
     let idx: usize = 0;
     for (arg of args) {
-        if (isArrayish(arg)) {
-            const items = arg.arrayish;
-            for (item of items) {
-                results[idx] = item;
-                idx += 1;
-            }
-        } else {
-            results[idx] = arg.scalar;
-            idx += 1;
+        switch (arg) {
+            .arrayish => |items| { @memcpy(out[idx .. idx + items.len], items); idx += items.len; },
+            .scalar => |v| { out[idx] = v; idx += 1; },
         }
     }
-    return results;
+    return out;
 }
 
-/// Generic wrapper returned by `wrap` (1:1 mirror of `swizzle.wrap(fn)`).
-/// Invoking `.call(allocator, args)` swizzles `args`, passes the flattened slice
-/// to the wrapped function, and frees the temporary swizzled buffer automatically.
-pub fn Wrapped(comptime Ret: type): type {
+pub fn Wrapped(comptime T: type, comptime Ret: type): type {
     return struct {
-        pub handler: *const fn ([]const SwizzleValue): Ret,
-
-        /// Swizzles `args` and invokes the wrapped function with the flattened slice.
-        pub fn call(allocator: std.mem.Allocator, args: []const SwizzleArg): !Ret {
-            let swizzled = try swizzle(allocator, args);
-            defer allocator.free(swizzled);
-            return _.handler(swizzled);
+        pub handler: *const fn ([]const T): Ret,
+        pub fn call(allocator: std.mem.Allocator, args: []const SwizzleArg(T)): !Ret {
+            let flat = try swizzle(T, allocator, args);
+            defer allocator.free(flat);
+            return _.handler(flat);
         }
     };
 }
 
-/// Wraps a function that accepts a flat `[]const SwizzleValue` so it can be called
-/// with arbitrary mixed scalar/arrayish `[]const SwizzleArg` inputs (1:1 mirror of `swizzle.wrap`).
-pub fn wrap(comptime Ret: type, handler: *const fn ([]const SwizzleValue): Ret): Wrapped(Ret) {
-    return Wrapped(Ret){
-        .handler = handler,
-    };
+pub fn wrap(comptime T: type, comptime Ret: type, handler: *const fn ([]const T): Ret): Wrapped(T, Ret) {
+    return Wrapped(T, Ret){ .handler = handler };
 }

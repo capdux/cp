@@ -1,124 +1,25 @@
-// Source: crates.io/data-url@0.3.2 (https://github.com/servo/rust-url, MIT OR Apache-2.0) | Upstream LOC: 772 -> CP LOC: 986 (127.7%)
-//
-// Processing of `data:` URLs according to the WHATWG Fetch Standard
-// (https://fetch.spec.whatwg.org/#data-urls), including WHATWG MIME Sniffing
-// Standard parsing/serialization and WHATWG forgiving-base64 decoding.
-//
-// 1:1 port of Rust `data-url` v0.3.2 (`lib.rs`, `forgiving_base64.rs`, `mime.rs`).
-
+// Source: crates.io/data-url@0.3.2 (https://github.com/servo/rust-url, MIT OR Apache-2.0) | Upstream LOC: 772 -> CP LOC: 814 (105.4%)
 const std = @import("std");
 
-// ============================================================================
-// String / Byte Utilities
-// ============================================================================
+pub fn sliceEq(a: []const u8, b: []const u8): bool { return std.mem.eql(u8, a, b); }
+pub fn toAsciiLowerByte(b: u8): u8 { return std.ascii.toLower(b); }
+pub fn eqIgnoreAsciiCaseByte(a: u8, b: u8): bool { return std.ascii.toLower(a) == std.ascii.toLower(b); }
+pub fn toAsciiLowerAlloc(allocator: std.mem.Allocator, s: []const u8): ![]u8 { return std.ascii.allocLowerString(allocator, s); }
+pub fn hexDigitValue(b: u8): u8? { return std.fmt.charToDigit(b, 16) catch null; }
 
-/// Returns `true` if two byte slices are equal.
-pub fn sliceEq(a: []const u8, b: []const u8): bool {
-    if (a.len != b.len) {
-        return false;
-    }
-    let i: usize = 0;
-    while (i < a.len) {
-        if (a[i] != b[i]) {
-            return false;
-        }
-        i += 1;
-    }
-    return true;
-}
-
-/// Converts an ASCII uppercase byte to lowercase; leaves other bytes unchanged.
-pub fn toAsciiLowerByte(b: u8): u8 {
-    if (b >= 'A' && b <= 'Z') {
-        return b + 32;
-    }
-    return b;
-}
-
-/// Case-insensitive ASCII byte equality.
-pub fn eqIgnoreAsciiCaseByte(a: u8, b: u8): bool {
-    return toAsciiLowerByte(a) == toAsciiLowerByte(b);
-}
-
-/// Allocates a lowercased ASCII copy of `s`.
-pub fn toAsciiLowerAlloc(allocator: std.mem.Allocator, s: []const u8): ![]u8 {
-    let out = try allocator.alloc(u8, s.len);
-    let i: usize = 0;
-    while (i < s.len) {
-        out[i] = toAsciiLowerByte(s[i]);
-        i += 1;
-    }
-    return out;
-}
-
-/// Decodes a single ASCII hex digit (`0-9`, `a-f`, `A-F`), or returns `null`.
-pub fn hexDigitValue(b: u8): u8? {
-    if (b >= '0' && b <= '9') {
-        return b - '0';
-    }
-    if (b >= 'a' && b <= 'f') {
-        return b - 'a' + 10;
-    }
-    if (b >= 'A' && b <= 'F') {
-        return b - 'A' + 10;
-    }
-    return null;
-}
-
-/// Uppercase hexadecimal digits for percent-encoding.
-const HEX_UPPER: [16]u8 = [
-    '0', '1', '2', '3', '4', '5', '6', '7',
-    '8', '9', 'A', 'B', 'C', 'D', 'E', 'F',
-];
-
-/// Appends `%XX` uppercase percent-encoding of `byte` to `out`.
+const HEX_UPPER: [16]u8 = [ '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'A', 'B', 'C', 'D', 'E', 'F' ];
 pub fn percentEncodeByte(allocator: std.mem.Allocator, byte: u8, out: *std.ArrayListUnmanaged(u8)): !void {
-    try out.append(allocator, '%');
-    const hi: usize = @as(usize, byte >> 4);
-    const lo: usize = @as(usize, byte & 0x0F);
-    try out.append(allocator, HEX_UPPER[hi]);
-    try out.append(allocator, HEX_UPPER[lo]);
+    try out.appendSlice(allocator, &[3]u8{ '%', HEX_UPPER[@as(usize, byte >> 4)], HEX_UPPER[@as(usize, byte & 0x0F)] });
 }
 
-// ============================================================================
-// Forgiving Base64 (`forgiving_base64.rs`)
-// https://infra.spec.whatwg.org/#forgiving-base64-decode
-// ============================================================================
-
-/// Error kind for invalid forgiving-base64 input (`InvalidBase64Details`).
-pub enum InvalidBase64Kind {
-    UnexpectedSymbol,
-    AlphabetSymbolAfterPadding,
-    LoneAlphabetSymbol,
-    Padding,
-}
-
-/// Detailed base64 decoding error mirroring `forgiving_base64::InvalidBase64`.
+pub enum InvalidBase64Kind { UnexpectedSymbol, AlphabetSymbolAfterPadding, LoneAlphabetSymbol, Padding }
 pub struct InvalidBase64 {
     pub kind: InvalidBase64Kind,
     pub code_point: u8,
-
-    /// Creates an `UnexpectedSymbol` error for the given byte.
-    pub static fn unexpectedSymbol(cp: u8): InvalidBase64 {
-        return InvalidBase64 { kind: .UnexpectedSymbol, code_point: cp };
-    }
-
-    /// Creates an `AlphabetSymbolAfterPadding` error.
-    pub static fn alphabetSymbolAfterPadding(): InvalidBase64 {
-        return InvalidBase64 { kind: .AlphabetSymbolAfterPadding, code_point: 0 };
-    }
-
-    /// Creates a `LoneAlphabetSymbol` error.
-    pub static fn loneAlphabetSymbol(): InvalidBase64 {
-        return InvalidBase64 { kind: .LoneAlphabetSymbol, code_point: 0 };
-    }
-
-    /// Creates a `Padding` error.
-    pub static fn padding(): InvalidBase64 {
-        return InvalidBase64 { kind: .Padding, code_point: 0 };
-    }
-
-    /// Formats a human-readable description matching upstream `Display`.
+    pub static fn unexpectedSymbol(cp: u8): InvalidBase64 { return InvalidBase64 { kind: .UnexpectedSymbol, code_point: cp }; }
+    pub static fn alphabetSymbolAfterPadding(): InvalidBase64 { return InvalidBase64 { kind: .AlphabetSymbolAfterPadding, code_point: 0 }; }
+    pub static fn loneAlphabetSymbol(): InvalidBase64 { return InvalidBase64 { kind: .LoneAlphabetSymbol, code_point: 0 }; }
+    pub static fn padding(): InvalidBase64 { return InvalidBase64 { kind: .Padding, code_point: 0 }; }
     pub fn toString(allocator: std.mem.Allocator): ![]u8 {
         return switch (_.kind) {
             .UnexpectedSymbol => try std.fmt.allocPrint(allocator, "symbol with codepoint {d} not expected", .{_.code_point}),
@@ -128,15 +29,7 @@ pub struct InvalidBase64 {
         };
     }
 }
-
-/// Error set for forgiving base64 decoding.
-pub const Base64Error = error{
-    UnexpectedSymbol,
-    AlphabetSymbolAfterPadding,
-    LoneAlphabetSymbol,
-    Padding,
-    OutOfMemory,
-};
+pub const Base64Error = error{ UnexpectedSymbol, AlphabetSymbolAfterPadding, LoneAlphabetSymbol, Padding, OutOfMemory };
 
 /// RFC 4648 Table 1 base64 decode lookup table (-1 for non-alphabet bytes).
 pub const BASE64_DECODE_TABLE: [256]i8 = [
@@ -296,99 +189,34 @@ pub const IS_HTTP_TOKEN: [256]bool = [
     false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false,
 ];
 
-/// Returns `true` if `b` is HTTP whitespace (`' '`, `'\t'`, `'\n'`, `'\r'`).
-pub fn isHttpWhitespace(b: u8): bool {
-    return b == ' ' || b == '\t' || b == '\n' || b == '\r';
-}
-
-/// Returns `true` if every byte in `s` is an HTTP token code point.
+pub fn isHttpWhitespace(b: u8): bool { return b == ' ' || b == '\t' || b == '\n' || b == '\r'; }
 pub fn onlyHttpTokenCodePoints(s: []const u8): bool {
-    let i: usize = 0;
-    while (i < s.len) {
-        if (!IS_HTTP_TOKEN[@as(usize, s[i])]) {
-            return false;
-        }
-        i += 1;
-    }
+    for (b of s) { if (!IS_HTTP_TOKEN[@as(usize, b)]) return false; }
     return true;
 }
-
-/// Returns `true` if every codepoint in `s` is an HTTP quoted-string token code point
-/// (`'\t'`, `0x20..=0x7E`, or `0x80..=0xFF`).
 pub fn validMimeValue(s: []const u8): bool {
     let i: usize = 0;
     while (i < s.len) {
         const seq_len = std.unicode.utf8ByteSequenceLength(s[i]) catch return false;
-        if (i + seq_len > s.len) {
-            return false;
-        }
+        if (i + seq_len > s.len) return false;
         const cp = std.unicode.utf8Decode(s[i..i + seq_len]) catch return false;
-        const ok = (cp == '\t') || (cp >= 0x20 && cp <= 0x7E) || (cp >= 0x80 && cp <= 0xFF);
-        if (!ok) {
-            return false;
-        }
+        if (cp != '\t' && !(cp >= 0x20 && cp <= 0x7E) && !(cp >= 0x80 && cp <= 0xFF)) return false;
         i += seq_len;
     }
     return true;
 }
+fn trimStartHttpWhitespace(s: []const u8): []const u8 { return std.mem.trimStart(u8, s, " \t\n\r"); }
+fn trimEndHttpWhitespace(s: []const u8): []const u8 { return std.mem.trimEnd(u8, s, " \t\n\r"); }
+fn trimHttpWhitespace(s: []const u8): []const u8 { return std.mem.trim(u8, s, " \t\n\r"); }
 
-/// Trims leading HTTP whitespace bytes.
-fn trimStartHttpWhitespace(s: []const u8): []const u8 {
-    let start: usize = 0;
-    while (start < s.len && isHttpWhitespace(s[start])) {
-        start += 1;
-    }
-    return s[start..];
-}
-
-/// Trims trailing HTTP whitespace bytes.
-fn trimEndHttpWhitespace(s: []const u8): []const u8 {
-    let end = s.len;
-    while (end > 0 && isHttpWhitespace(s[end - 1])) {
-        end -= 1;
-    }
-    return s[0..end];
-}
-
-/// Trims leading and trailing HTTP whitespace bytes.
-fn trimHttpWhitespace(s: []const u8): []const u8 {
-    return trimEndHttpWhitespace(trimStartHttpWhitespace(s));
-}
-
-/// Splits `s` at the first occurrence of `sep`.
-struct Split2Result {
-    first: []const u8,
-    rest: ([]const u8)?,
-}
-
+struct Split2Result { first: []const u8, rest: ([]const u8)? }
 fn split2(s: []const u8, sep: u8): Split2Result {
-    let i: usize = 0;
-    while (i < s.len) {
-        if (s[i] == sep) {
-            return Split2Result {
-                first: s[0..i],
-                rest: s[i + 1..],
-            };
-        }
-        i += 1;
-    }
-    return Split2Result {
-        first: s,
-        rest: null,
-    };
+    if (i := std.mem.indexOfScalar(u8, s, sep)) return Split2Result { first: s[0..i], rest: s[i + 1..] };
+    return Split2Result { first: s, rest: null };
 }
 
-/// A `(name, value)` MIME parameter pair.
-pub struct MimeParam {
-    pub name: []u8,
-    pub value: []u8,
-}
-
-/// Error set for MIME parsing (`MimeParsingError`).
-pub const MimeParsingError = error{
-    InvalidMimeType,
-    OutOfMemory,
-};
+pub struct MimeParam { pub name: []u8, pub value: []u8 }
+pub const MimeParsingError = error{ InvalidMimeType, OutOfMemory };
 
 /// WHATWG MIME type representation (`mime::Mime`).
 pub struct Mime {
