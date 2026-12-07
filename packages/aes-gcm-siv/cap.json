@@ -1,0 +1,7 @@
+{
+  "name": "aes-gcm-siv",
+  "version": "0.12.1",
+  "description": "AES-GCM-SIV (RFC 8452) misuse-resistant authenticated encryption cipher",
+  "entry": "src/index.cp",
+  "license": "MIT OR Apache-2.0"
+}

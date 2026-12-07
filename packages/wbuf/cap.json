@@ -1,0 +1,7 @@
+{
+  "name": "wbuf",
+  "version": "1.7.3",
+  "description": "Write buffer",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

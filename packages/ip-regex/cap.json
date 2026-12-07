@@ -1,0 +1,7 @@
+{
+  "name": "ip-regex",
+  "version": "5.0.0",
+  "description": "Regular expression for matching IP addresses",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

@@ -1,0 +1,7 @@
+{
+  "name": "time-span",
+  "version": "5.1.0",
+  "description": "Measure the time a process takes",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

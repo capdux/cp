@@ -22873,5 +22873,105 @@
     "upstream_loc": 109,
     "cp_loc": 108,
     "description": "Dot-notation deep property getter with escape support"
+  },
+  "cranelift-bitset": {
+    "name": "cranelift-bitset",
+    "version": "0.138.1",
+    "path": "packages/cranelift-bitset",
+    "source": "crates.io/cranelift-bitset@0.138.1",
+    "license": "Apache-2.0",
+    "upstream_loc": 1239,
+    "cp_loc": 1246,
+    "description": "Compact scalar and compound bitsets from Cranelift"
+  },
+  "safetensors": {
+    "name": "safetensors",
+    "version": "0.8.0",
+    "path": "packages/safetensors",
+    "source": "crates.io/safetensors@0.8.0",
+    "license": "Apache-2.0",
+    "upstream_loc": 1412,
+    "cp_loc": 1372,
+    "description": "HuggingFace SafeTensors zero-copy tensor serialization format"
+  },
+  "primal-check": {
+    "name": "primal-check",
+    "version": "0.3.4",
+    "path": "packages/primal-check",
+    "source": "crates.io/primal-check@0.3.4",
+    "license": "MIT/Apache-2.0",
+    "upstream_loc": 208,
+    "cp_loc": 219,
+    "description": "Fast deterministic Miller-Rabin primality testing for u64"
+  },
+  "fuzzy-matcher": {
+    "name": "fuzzy-matcher",
+    "version": "0.3.7",
+    "path": "packages/fuzzy-matcher",
+    "source": "crates.io/fuzzy-matcher@0.3.7",
+    "license": "MIT",
+    "upstream_loc": 1710,
+    "cp_loc": 1475,
+    "description": "Skim and Clangd fuzzy string matching algorithms"
+  },
+  "aes-gcm-siv": {
+    "name": "aes-gcm-siv",
+    "version": "0.12.1",
+    "path": "packages/aes-gcm-siv",
+    "source": "crates.io/aes-gcm-siv@0.12.1",
+    "license": "MIT/Apache-2.0",
+    "upstream_loc": 370,
+    "cp_loc": 389,
+    "description": "RFC 8452 nonce-misuse-resistant AES-GCM-SIV AEAD cipher"
+  },
+  "base64id": {
+    "name": "base64id",
+    "version": "2.0.0",
+    "path": "packages/base64id",
+    "source": "npm/base64id@2.0.0",
+    "license": "MIT",
+    "upstream_loc": 103,
+    "cp_loc": 100,
+    "description": "URL-safe random Base64 ID generator"
+  },
+  "wbuf": {
+    "name": "wbuf",
+    "version": "1.7.3",
+    "path": "packages/wbuf",
+    "source": "npm/wbuf@1.7.3",
+    "license": "MIT",
+    "upstream_loc": 425,
+    "cp_loc": 467,
+    "description": "Write buffer for binary protocol serializers"
+  },
+  "time-span": {
+    "name": "time-span",
+    "version": "5.1.0",
+    "path": "packages/time-span",
+    "source": "npm/time-span@5.1.0",
+    "license": "MIT",
+    "upstream_loc": 23,
+    "cp_loc": 27,
+    "description": "High-resolution elapsed time measurement"
+  },
+  "ip-regex": {
+    "name": "ip-regex",
+    "version": "5.0.0",
+    "path": "packages/ip-regex",
+    "source": "npm/ip-regex@5.0.0",
+    "license": "MIT",
+    "upstream_loc": 36,
+    "cp_loc": 42,
+    "description": "IPv4 and IPv6 address matcher and extractor"
+  },
+  "has-unicode": {
+    "name": "has-unicode",
+    "version": "2.0.1",
+    "path": "packages/has-unicode",
+    "source": "npm/has-unicode@2.0.1",
+    "license": "ISC",
+    "upstream_loc": 16,
+    "cp_loc": 17,
+    "description": "Detect whether OS locale supports Unicode"
   }
 }

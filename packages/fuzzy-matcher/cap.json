@@ -1,0 +1,7 @@
+{
+  "name": "fuzzy-matcher",
+  "version": "0.3.7",
+  "description": "Fuzzy matching algorithms (Skim V1/V2 affine-gap DP and Clangd DP)",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

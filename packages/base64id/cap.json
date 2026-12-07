@@ -1,0 +1,7 @@
+{
+  "name": "base64id",
+  "version": "2.0.0",
+  "description": "Generates a base64 id",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

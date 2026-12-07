@@ -1,0 +1,7 @@
+{
+  "name": "cranelift-bitset",
+  "version": "0.138.1",
+  "description": "Scalar and dynamically-sized compound bitsets for Cranelift",
+  "entry": "src/index.cp",
+  "license": "Apache-2.0 WITH LLVM-exception"
+}

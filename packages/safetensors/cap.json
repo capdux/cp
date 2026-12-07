@@ -1,0 +1,7 @@
+{
+  "name": "safetensors",
+  "version": "0.8.0",
+  "description": "Fast, safe zero-copy serialization format for ML tensors with lazy slicing",
+  "entry": "src/index.cp",
+  "license": "Apache-2.0"
+}

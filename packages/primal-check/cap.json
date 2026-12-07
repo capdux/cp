@@ -1,0 +1,7 @@
+{
+  "name": "primal-check",
+  "version": "0.3.4",
+  "description": "Fast deterministic primality and perfect/prime power checks for u64 integers",
+  "entry": "src/index.cp",
+  "license": "MIT OR Apache-2.0"
+}
