@@ -1,0 +1,2 @@
+// Source: npm/strict-uri-encode@2.0.0 (https://github.com/kevva/strict-uri-encode, MIT) | Upstream LOC: 2 -> CP LOC: 2 (100.0%)
+const std = @import("std"); import { PercentEncoding } from "cap:url"; pub fn strictUriEncodeToBuf(str: []const u8, out: []u8): usize { return PercentEncoding.encodeComponentToBuf(str, out); } pub fn strictUriEncode(alloc: std.mem.Allocator, str: []const u8): ![]u8 { const buf = try alloc.alloc(u8, str.len * 3); errdefer alloc.free(buf); const n = PercentEncoding.encodeComponentToBuf(str, buf); return alloc.realloc(buf, n); }

@@ -1,0 +1,15 @@
+{
+  "name": "map-cache",
+  "ver": "0.2.2",
+  "license": "MIT",
+  "description": "Basic cache object for storing key-value pairs (pure CP 1:1 port of npm map-cache).",
+  "main": "src/index.cp",
+  "dependencies": {},
+  "source": {
+    "registry": "npm",
+    "name": "map-cache",
+    "version": "0.2.2",
+    "repo": "https://github.com/jonschlinkert/map-cache",
+    "license": "MIT"
+  }
+}

@@ -22173,5 +22173,105 @@
     "upstream_loc": 17,
     "cp_loc": 20,
     "description": "Cross-platform trailing path separator remover"
+  },
+  "lzma-rs": {
+    "name": "lzma-rs",
+    "version": "0.3.0",
+    "path": "packages/lzma-rs",
+    "source": "crates.io/lzma-rs@0.3.0",
+    "license": "MIT",
+    "upstream_loc": 3362,
+    "cp_loc": 2876,
+    "description": "Pure LZMA, LZMA2, and XZ compressor and decompressor"
+  },
+  "y4m": {
+    "name": "y4m",
+    "version": "0.8.0",
+    "path": "packages/y4m",
+    "source": "crates.io/y4m@0.8.0",
+    "license": "MIT",
+    "upstream_loc": 675,
+    "cp_loc": 733,
+    "description": "YUV4MPEG2 (.y4m) video container encoder and decoder"
+  },
+  "type-map": {
+    "name": "type-map",
+    "version": "0.5.1",
+    "path": "packages/type-map",
+    "source": "crates.io/type-map@0.5.1",
+    "license": "MIT/Apache-2.0",
+    "upstream_loc": 402,
+    "cp_loc": 450,
+    "description": "Type-indexed heterogeneous map with concurrent variant"
+  },
+  "env-home": {
+    "name": "env-home",
+    "version": "0.1.0",
+    "path": "packages/env-home",
+    "source": "crates.io/env_home@0.1.0",
+    "license": "MIT/Apache-2.0",
+    "upstream_loc": 62,
+    "cp_loc": 73,
+    "description": "Cross-platform home directory resolution from environment"
+  },
+  "tempdir": {
+    "name": "tempdir",
+    "version": "0.3.7",
+    "path": "packages/tempdir",
+    "source": "crates.io/tempdir@0.3.7",
+    "license": "MIT/Apache-2.0",
+    "upstream_loc": 360,
+    "cp_loc": 303,
+    "description": "RAII temporary directory creation and automatic cleanup"
+  },
+  "camelize": {
+    "name": "camelize",
+    "version": "1.0.1",
+    "path": "packages/camelize",
+    "source": "npm/camelize@1.0.1",
+    "license": "MIT",
+    "upstream_loc": 61,
+    "cp_loc": 64,
+    "description": "Recursively transform object keys to camelCase"
+  },
+  "fault": {
+    "name": "fault",
+    "version": "2.0.1",
+    "path": "packages/fault",
+    "source": "npm/fault@2.0.1",
+    "license": "MIT",
+    "upstream_loc": 41,
+    "cp_loc": 46,
+    "description": "Formatted Error constructors with printf-style interpolation"
+  },
+  "map-cache": {
+    "name": "map-cache",
+    "version": "0.2.2",
+    "path": "packages/map-cache",
+    "source": "npm/map-cache@0.2.2",
+    "license": "MIT",
+    "upstream_loc": 100,
+    "cp_loc": 93,
+    "description": "Simple key-value MapCache"
+  },
+  "relateurl": {
+    "name": "relateurl",
+    "version": "0.2.7",
+    "path": "packages/relateurl",
+    "source": "npm/relateurl@0.2.7",
+    "license": "MIT",
+    "upstream_loc": 1161,
+    "cp_loc": 1078,
+    "description": "Minify URLs by converting them from absolute to relative"
+  },
+  "strict-uri-encode": {
+    "name": "strict-uri-encode",
+    "version": "2.0.0",
+    "path": "packages/strict-uri-encode",
+    "source": "npm/strict-uri-encode@2.0.0",
+    "license": "MIT",
+    "upstream_loc": 2,
+    "cp_loc": 2,
+    "description": "Stricter RFC 3986 URI component encoder"
   }
 }

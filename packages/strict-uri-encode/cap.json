@@ -1,0 +1,15 @@
+{
+  "name": "strict-uri-encode",
+  "ver": "2.0.0",
+  "license": "MIT",
+  "description": "A stricter URI encode adhering to RFC 3986 (pure CP 1:1 port of npm strict-uri-encode).",
+  "main": "src/index.cp",
+  "dependencies": {},
+  "source": {
+    "registry": "npm",
+    "name": "strict-uri-encode",
+    "version": "2.0.0",
+    "repo": "https://github.com/kevva/strict-uri-encode",
+    "license": "MIT"
+  }
+}

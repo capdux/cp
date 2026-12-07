@@ -1,0 +1,7 @@
+{
+  "name": "y4m",
+  "version": "0.8.0",
+  "description": "YUV4MPEG2 (.y4m) encoder and decoder — 1:1 port of crates.io/y4m",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

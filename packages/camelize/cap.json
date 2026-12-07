@@ -1,0 +1,15 @@
+{
+  "name": "camelize",
+  "ver": "1.0.1",
+  "license": "MIT",
+  "description": "Recursively transform key strings to camel-case (pure CP 1:1 port of npm camelize).",
+  "main": "src/index.cp",
+  "dependencies": {},
+  "source": {
+    "registry": "npm",
+    "name": "camelize",
+    "version": "1.0.1",
+    "repo": "https://github.com/ljharb/camelize",
+    "license": "MIT"
+  }
+}

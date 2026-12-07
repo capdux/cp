@@ -1,0 +1,15 @@
+{
+  "name": "fault",
+  "ver": "2.0.1",
+  "license": "MIT",
+  "description": "Create formatted errors with printf-like placeholders (pure CP 1:1 port of npm fault).",
+  "main": "src/index.cp",
+  "dependencies": {},
+  "source": {
+    "registry": "npm",
+    "name": "fault",
+    "version": "2.0.1",
+    "repo": "https://github.com/wooorm/fault",
+    "license": "MIT"
+  }
+}

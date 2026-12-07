@@ -1,0 +1,27 @@
+[English](./README.md) | [简体中文](./README.zh-CN.md) | [AI 智能体速查](./README_AGENT.md)
+
+# y4m
+
+> 版本：`0.8.0` | 许可证：`MIT` | 类型声明：[src/index.d.cp](./src/index.d.cp)
+
+YUV4MPEG2 (.y4m) encoder and decoder — 1:1 port of crates.io/y4m
+
+## 安装与导入
+
+```bash
+cap add y4m
+```
+
+```cp
+import { errorDescription } from "y4m";
+```
+
+## 核心导出 API
+
+- `export enum ParseError`
+- `export enum Colorspace`
+- `export fn errorDescription(e: Error): &[]u8;`
+- `export fn parseBytes(buf: &[]u8): usize ! Error;`
+- `export fn getPlaneSizes(width: usize, height: usize, colorspace: Colorspace): PlaneSizes;`
+- `export fn decode(allocator: std.mem.Allocator, data: &[]u8): Decoder ! Error;`
+- `export fn encode(allocator: std.mem.Allocator, width: usize, height: usize, framerate: Ratio): EncoderBuilder;`

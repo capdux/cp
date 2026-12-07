@@ -1,0 +1,7 @@
+{
+  "name": "type-map",
+  "version": "0.5.1",
+  "description": "A typesafe store which can store one value of each type — 1:1 port of crates.io/type-map",
+  "entry": "src/index.cp",
+  "license": "MIT/Apache-2.0"
+}

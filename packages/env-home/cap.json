@@ -1,0 +1,7 @@
+{
+  "name": "env-home",
+  "version": "0.1.0",
+  "description": "Determine the current user home directory via environment variables — 1:1 port of crates.io/env_home",
+  "entry": "src/index.cp",
+  "license": "MIT OR Apache-2.0"
+}

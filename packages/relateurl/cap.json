@@ -1,0 +1,15 @@
+{
+  "name": "relateurl",
+  "ver": "0.2.7",
+  "license": "MIT",
+  "description": "Minify URLs by converting them from absolute to relative (pure CP 1:1 port of npm relateurl).",
+  "main": "src/index.cp",
+  "dependencies": {},
+  "source": {
+    "registry": "npm",
+    "name": "relateurl",
+    "version": "0.2.7",
+    "repo": "https://github.com/stevenvachon/relateurl",
+    "license": "MIT"
+  }
+}

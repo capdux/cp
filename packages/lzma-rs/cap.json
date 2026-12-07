@@ -1,0 +1,7 @@
+{
+  "name": "lzma-rs",
+  "version": "0.3.0",
+  "description": "Pure CP codecs for LZMA, LZMA2, and XZ — 1:1 port of crates.io/lzma-rs",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}
