@@ -1,0 +1,16 @@
+{
+  "name": "gix-sec",
+  "version": "0.17.0",
+  "ver": "0.17.0",
+  "description": "Shared security and trust model for gitoxide (Trust, Permission, ReadWrite, Identity, Credentials) — 1:1 port of crates.io/gix-sec",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "gix-sec",
+    "ver": "0.17.0",
+    "repo": "https://github.com/GitoxideLabs/gitoxide",
+    "license": "MIT OR Apache-2.0"
+  }
+}

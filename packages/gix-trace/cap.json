@@ -1,0 +1,16 @@
+{
+  "name": "gix-trace",
+  "version": "0.3.2",
+  "ver": "0.3.2",
+  "description": "Lightweight tracing spans, coarse/detail levels, CPU/wall timing, and forest tree pretty-printer for gitoxide — 1:1 port of crates.io/gix-trace",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "gix-trace",
+    "ver": "0.3.2",
+    "repo": "https://github.com/GitoxideLabs/gitoxide",
+    "license": "MIT OR Apache-2.0"
+  }
+}

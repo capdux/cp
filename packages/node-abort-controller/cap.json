@@ -1,0 +1,7 @@
+{
+  "name": "node-abort-controller",
+  "version": "3.1.1",
+  "description": "WHATWG AbortController and AbortSignal implementation",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

@@ -1,0 +1,19 @@
+{
+  "name": "fslock",
+  "version": "0.2.1",
+  "ver": "0.2.1",
+  "description": "Cross-platform advisory file locking (LockFile open/lock/try_lock/unlock/owns_lock/lock_with_pid) — 1:1 port of crates.io/fslock",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "dependencies": {
+    "fd-lock": "*"
+  },
+  "source": {
+    "registry": "crates.io",
+    "name": "fslock",
+    "ver": "0.2.1",
+    "repo": "https://github.com/brunoczim/fslock",
+    "license": "MIT"
+  }
+}

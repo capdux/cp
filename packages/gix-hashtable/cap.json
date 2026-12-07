@@ -1,0 +1,19 @@
+{
+  "name": "gix-hashtable",
+  "version": "0.19.0",
+  "ver": "0.19.0",
+  "description": "Fast pre-hashed git ObjectId HashMap, HashSet, Hasher, and sharded sync ObjectIdMap — 1:1 port of crates.io/gix-hashtable",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "dependencies": {
+    "gix-hash": "*"
+  },
+  "source": {
+    "registry": "crates.io",
+    "name": "gix-hashtable",
+    "ver": "0.19.0",
+    "repo": "https://github.com/GitoxideLabs/gitoxide",
+    "license": "MIT OR Apache-2.0"
+  }
+}

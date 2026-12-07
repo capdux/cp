@@ -1,0 +1,7 @@
+{
+  "name": "clone-deep",
+  "version": "4.0.1",
+  "description": "Recursively (deep) clone JSON and structured values",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

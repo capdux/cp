@@ -1,0 +1,16 @@
+{
+  "name": "keyboard-types",
+  "version": "0.8.3",
+  "ver": "0.8.3",
+  "description": "W3C UI Events KeyboardEvent, Key, NamedKey, Code, Modifiers, Location, CompositionEvent, ShortcutMatcher, and WebDriver key input — 1:1 port of crates.io/keyboard-types",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "keyboard-types",
+    "ver": "0.8.3",
+    "repo": "https://github.com/rust-windowing/keyboard-types",
+    "license": "MIT OR Apache-2.0"
+  }
+}

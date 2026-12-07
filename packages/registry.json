@@ -24173,5 +24173,105 @@
     "upstream_loc": 126,
     "cp_loc": 142,
     "description": "Deep clone utility for structured values with circular reference handling, prop filtering, and nonenumerable options"
+  },
+  "gix-sec": {
+    "name": "gix-sec",
+    "version": "0.17.0",
+    "path": "packages/gix-sec",
+    "source": "crates.io/gix-sec@0.17.0",
+    "license": "MIT OR Apache-2.0",
+    "upstream_loc": 474,
+    "cp_loc": 504,
+    "description": "Shared security and trust model for gitoxide (Trust, Permission, ReadWrite, Identity, Credentials) — 1:1 port of crates.io/gix-sec"
+  },
+  "fslock": {
+    "name": "fslock",
+    "version": "0.2.1",
+    "path": "packages/fslock",
+    "source": "crates.io/fslock@0.2.1",
+    "license": "MIT",
+    "upstream_loc": 1603,
+    "cp_loc": 1384,
+    "description": "Cross-platform advisory file locking (LockFile open/lock/try_lock/unlock/owns_lock/lock_with_pid) — 1:1 port of crates.io/fslock"
+  },
+  "gix-trace": {
+    "name": "gix-trace",
+    "version": "0.3.2",
+    "path": "packages/gix-trace",
+    "source": "crates.io/gix-trace@0.3.2",
+    "license": "MIT OR Apache-2.0",
+    "upstream_loc": 2972,
+    "cp_loc": 2548,
+    "description": "Lightweight tracing spans, coarse/detail levels, CPU/wall timing, and forest tree pretty-printer for gitoxide — 1:1 port of crates.io/gix-trace"
+  },
+  "keyboard-types": {
+    "name": "keyboard-types",
+    "version": "0.8.3",
+    "path": "packages/keyboard-types",
+    "source": "crates.io/keyboard-types@0.8.3",
+    "license": "MIT OR Apache-2.0",
+    "upstream_loc": 3475,
+    "cp_loc": 2823,
+    "description": "W3C UI Events KeyboardEvent, Key, NamedKey, Code, Modifiers, Location, CompositionEvent, ShortcutMatcher, and WebDriver key input — 1:1 port of crates.io/keyboard-types"
+  },
+  "gix-hashtable": {
+    "name": "gix-hashtable",
+    "version": "0.19.0",
+    "path": "packages/gix-hashtable",
+    "source": "crates.io/gix-hashtable@0.19.0",
+    "license": "MIT OR Apache-2.0",
+    "upstream_loc": 112,
+    "cp_loc": 124,
+    "description": "Fast pre-hashed git ObjectId HashMap, HashSet, Hasher, and sharded sync ObjectIdMap — 1:1 port of crates.io/gix-hashtable"
+  },
+  "global-modules": {
+    "name": "global-modules",
+    "version": "2.0.0",
+    "path": "packages/global-modules",
+    "source": "npm/global-modules@2.0.0",
+    "license": "MIT",
+    "upstream_loc": 29,
+    "cp_loc": 30,
+    "description": "The directory used by npm for globally installed packages"
+  },
+  "node-abort-controller": {
+    "name": "node-abort-controller",
+    "version": "3.1.1",
+    "path": "packages/node-abort-controller",
+    "source": "npm/node-abort-controller@3.1.1",
+    "license": "MIT",
+    "upstream_loc": 89,
+    "cp_loc": 84,
+    "description": "WHATWG AbortController and AbortSignal implementation"
+  },
+  "shallow-clone": {
+    "name": "shallow-clone",
+    "version": "3.0.1",
+    "path": "packages/shallow-clone",
+    "source": "npm/shallow-clone@3.0.1",
+    "license": "MIT",
+    "upstream_loc": 83,
+    "cp_loc": 82,
+    "description": "Creates a shallow clone of any JSON or structured value"
+  },
+  "clone-deep": {
+    "name": "clone-deep",
+    "version": "4.0.1",
+    "path": "packages/clone-deep",
+    "source": "npm/clone-deep@4.0.1",
+    "license": "MIT",
+    "upstream_loc": 49,
+    "cp_loc": 54,
+    "description": "Recursively (deep) clone JSON and structured values"
+  },
+  "binary": {
+    "name": "binary",
+    "version": "0.3.0",
+    "path": "packages/binary",
+    "source": "npm/binary@0.3.0",
+    "license": "MIT",
+    "upstream_loc": 425,
+    "cp_loc": 449,
+    "description": "Unpack multibyte binary values from buffers and streams declaratively"
   }
 }

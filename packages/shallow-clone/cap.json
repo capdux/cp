@@ -1,0 +1,7 @@
+{
+  "name": "shallow-clone",
+  "version": "3.0.1",
+  "description": "Creates a shallow clone of any JSON or structured value",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

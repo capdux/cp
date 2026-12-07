@@ -1,0 +1,7 @@
+{
+  "name": "binary",
+  "version": "0.3.0",
+  "description": "Unpack multibyte binary values from buffers and streams declaratively",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}
