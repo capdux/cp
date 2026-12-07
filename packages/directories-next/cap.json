@@ -1,0 +1,14 @@
+{
+  "name": "directories-next",
+  "ver": "2.0.0",
+  "description": "Platform-specific standard directory paths (BaseDirs, UserDirs, ProjectDirs) for Linux/XDG, macOS, Windows, and WASM — 1:1 port of crates.io/directories-next",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "directories-next",
+    "ver": "2.0.0",
+    "repo": "https://github.com/xdg-rs/dirs/tree/master/directories",
+    "license": "MIT OR Apache-2.0"
+  }
+}

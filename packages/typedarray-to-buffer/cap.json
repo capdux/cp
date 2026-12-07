@@ -1,0 +1,7 @@
+{
+  "name": "typedarray-to-buffer",
+  "version": "4.0.0",
+  "description": "Convert a typed array to a Buffer without a copy (npm typedarray-to-buffer 1:1 port in pure CP)",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

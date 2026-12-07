@@ -1,0 +1,7 @@
+{
+  "name": "is-node-process",
+  "version": "1.2.0",
+  "description": "Reliably determines if the code is running in Node.js (npm is-node-process 1:1 port in pure CP)",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

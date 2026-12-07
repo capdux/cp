@@ -1,0 +1,7 @@
+{
+  "name": "load-tsconfig",
+  "version": "0.2.5",
+  "description": "Load tsconfig.json with JSONC stripping and extends resolution (npm load-tsconfig 1:1 port in pure CP)",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

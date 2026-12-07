@@ -1,0 +1,14 @@
+{
+  "name": "serde-fmt",
+  "ver": "1.1.0",
+  "description": "Lightweight Debug/Display formatter for structured and serializable values — 1:1 port of crates.io/serde_fmt",
+  "main": "src/index.cp",
+  "license": "Apache-2.0 OR MIT",
+  "source": {
+    "registry": "crates.io",
+    "name": "serde_fmt",
+    "ver": "1.1.0",
+    "repo": "https://github.com/KodrAus/serde_fmt.git",
+    "license": "Apache-2.0 OR MIT"
+  }
+}

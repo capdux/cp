@@ -1,0 +1,14 @@
+{
+  "name": "graphql-parser",
+  "ver": "0.4.1",
+  "description": "Complete GraphQL query and schema definition language (SDL) tokenizer, parser, AST, pretty-printer, and minifier — 1:1 port of crates.io/graphql-parser",
+  "main": "src/index.cp",
+  "license": "MIT/Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "graphql-parser",
+    "ver": "0.4.1",
+    "repo": "https://github.com/graphql-rust/graphql-parser",
+    "license": "MIT/Apache-2.0"
+  }
+}

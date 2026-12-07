@@ -25773,5 +25773,105 @@
     "upstream_loc": 27,
     "cp_loc": 27,
     "description": "Determine if an object is a Stream, Readable, Writable, or Duplex"
+  },
+  "r2d2": {
+    "name": "r2d2",
+    "version": "0.1.0",
+    "path": "packages/r2d2",
+    "source": "crates.io/r2d2@0.8.10",
+    "license": "MIT/Apache-2.0",
+    "upstream_loc": 1149,
+    "cp_loc": 971,
+    "description": "A generic, thread-safe connection pool (Pool, Builder, PooledConnection, State, Config, Extensions, HandleEvent) — 1:1 port of crates.io/r2d2"
+  },
+  "serde-fmt": {
+    "name": "serde-fmt",
+    "version": "0.1.0",
+    "path": "packages/serde-fmt",
+    "source": "crates.io/serde_fmt@1.1.0",
+    "license": "Apache-2.0 OR MIT",
+    "upstream_loc": 502,
+    "cp_loc": 584,
+    "description": "Lightweight Debug/Display formatter for structured and serializable values — 1:1 port of crates.io/serde_fmt"
+  },
+  "graphql-parser": {
+    "name": "graphql-parser",
+    "version": "0.1.0",
+    "path": "packages/graphql-parser",
+    "source": "crates.io/graphql-parser@0.4.1",
+    "license": "MIT/Apache-2.0",
+    "upstream_loc": 3911,
+    "cp_loc": 3289,
+    "description": "Complete GraphQL query and schema definition language (SDL) tokenizer, parser, AST, pretty-printer, and minifier — 1:1 port of crates.io/graphql-parser"
+  },
+  "const-str": {
+    "name": "const-str",
+    "version": "0.1.0",
+    "path": "packages/const-str",
+    "source": "crates.io/const-str@1.1.0",
+    "license": "MIT",
+    "upstream_loc": 5513,
+    "cp_loc": 4454,
+    "description": "Compile-time and runtime string, byte, UTF-8/UTF-16, case-conversion, split, replace, hex, parse, net IP/SocketAddr, and format utilities — 1:1 port of crates.io/const-str"
+  },
+  "directories-next": {
+    "name": "directories-next",
+    "version": "0.1.0",
+    "path": "packages/directories-next",
+    "source": "crates.io/directories-next@2.0.0",
+    "license": "MIT OR Apache-2.0",
+    "upstream_loc": 724,
+    "cp_loc": 758,
+    "description": "Platform-specific standard directory paths (BaseDirs, UserDirs, ProjectDirs) for Linux/XDG, macOS, Windows, and WASM — 1:1 port of crates.io/directories-next"
+  },
+  "is-node-process": {
+    "name": "is-node-process",
+    "version": "1.2.0",
+    "path": "packages/is-node-process",
+    "source": "npm/is-node-process@1.2.0",
+    "license": "MIT",
+    "upstream_loc": 18,
+    "cp_loc": 19,
+    "description": "Reliably determines if the code is running in Node.js (npm is-node-process 1:1 port in pure CP)"
+  },
+  "exit": {
+    "name": "exit",
+    "version": "0.1.2",
+    "path": "packages/exit",
+    "source": "npm/exit@0.1.2",
+    "license": "MIT",
+    "upstream_loc": 41,
+    "cp_loc": 42,
+    "description": "A replacement for process.exit that ensures stdio are fully drained before exiting (npm exit 1:1 port in pure CP)"
+  },
+  "typedarray-to-buffer": {
+    "name": "typedarray-to-buffer",
+    "version": "4.0.0",
+    "path": "packages/typedarray-to-buffer",
+    "source": "npm/typedarray-to-buffer@4.0.0",
+    "license": "MIT",
+    "upstream_loc": 18,
+    "cp_loc": 18,
+    "description": "Convert a typed array to a Buffer without a copy (npm typedarray-to-buffer 1:1 port in pure CP)"
+  },
+  "load-tsconfig": {
+    "name": "load-tsconfig",
+    "version": "0.2.5",
+    "path": "packages/load-tsconfig",
+    "source": "npm/load-tsconfig@0.2.5",
+    "license": "MIT",
+    "upstream_loc": 179,
+    "cp_loc": 193,
+    "description": "Load tsconfig.json with JSONC stripping and extends resolution (npm load-tsconfig 1:1 port in pure CP)"
+  },
+  "hpack.js": {
+    "name": "hpack.js",
+    "version": "2.1.6",
+    "path": "packages/hpack.js",
+    "source": "npm/hpack.js@2.1.6",
+    "license": "MIT",
+    "upstream_loc": 1513,
+    "cp_loc": 1626,
+    "description": "RFC 7541 HTTP/2 HPACK header compression encoder, decoder, static & dynamic table, and Huffman codec (npm hpack.js 1:1 port in pure CP)"
   }
 }

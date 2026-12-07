@@ -1,0 +1,7 @@
+{
+  "name": "hpack.js",
+  "version": "2.1.6",
+  "description": "RFC 7541 HTTP/2 HPACK header compression encoder, decoder, static & dynamic table, and Huffman codec (npm hpack.js 1:1 port in pure CP)",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

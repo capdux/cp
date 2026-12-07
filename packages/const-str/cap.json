@@ -1,0 +1,14 @@
+{
+  "name": "const-str",
+  "ver": "1.1.0",
+  "description": "Compile-time and runtime string, byte, UTF-8/UTF-16, case-conversion, split, replace, hex, parse, net IP/SocketAddr, and format utilities — 1:1 port of crates.io/const-str",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "crates.io",
+    "name": "const-str",
+    "ver": "1.1.0",
+    "repo": "https://github.com/Nugine/const-str",
+    "license": "MIT"
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "name": "r2d2",
+  "ver": "0.8.10",
+  "description": "A generic, thread-safe connection pool (Pool, Builder, PooledConnection, State, Config, Extensions, HandleEvent) — 1:1 port of crates.io/r2d2",
+  "main": "src/index.cp",
+  "license": "MIT/Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "r2d2",
+    "ver": "0.8.10",
+    "repo": "https://github.com/sfackler/r2d2",
+    "license": "MIT/Apache-2.0"
+  }
+}
