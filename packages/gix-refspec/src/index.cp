@@ -1,4 +1,4 @@
-// Source: crates.io/gix-refspec@0.48.0 (https://github.com/GitoxideLabs/gitoxide, MIT OR Apache-2.0) | Upstream LOC: 1337 -> CP LOC: 2049 (153.3%)
+// Source: crates.io/gix-refspec@0.48.0 (https://github.com/GitoxideLabs/gitoxide, MIT OR Apache-2.0) | Upstream LOC: 1337 -> CP LOC: 1377 (103.0%)
 //
 // Parse git ref-specs, represent them as structured instructions, expand remote prefixes,
 // and match/validate groups of refspecs with glob capture and negation support.

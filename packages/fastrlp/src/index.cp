@@ -1,5 +1,4 @@
-// Source: crates.io/fastrlp@1.0.0 (https://github.com/vorot93/fastrlp, MPL-2.0) | Upstream LOC: 868 -> CP LOC: 1248 (143.8%)
-//
+// Source: crates.io/fastrlp@1.0.0 (https://github.com/vorot93/fastrlp, MPL-2.0) | Upstream LOC: 868 -> CP LOC: 713 (82.1%)
 // Fast RLP (Recursive Length Prefix) serialization and canonical deserialization library.
 
 export {
