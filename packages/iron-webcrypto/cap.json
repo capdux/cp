@@ -1,0 +1,14 @@
+{
+  "name": "iron-webcrypto",
+  "ver": "2.0.0",
+  "license": "MIT",
+  "description": "Iron v2 authenticated encrypted cookie/token seal & unseal (PBKDF2-SHA1 + AES-256-CBC / AES-128-CTR + HMAC-SHA256 + base64url, reuses cap:crypto & cap:base64)",
+  "main": "src/index.cp",
+  "source": {
+    "registry": "npm",
+    "name": "iron-webcrypto",
+    "version": "2.0.0",
+    "repo": "https://github.com/brc-dd/iron-webcrypto",
+    "license": "MIT"
+  }
+}

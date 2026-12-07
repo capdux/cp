@@ -1,0 +1,14 @@
+{
+  "name": "is-what",
+  "ver": "5.5.7",
+  "description": "JS type check functions for runtime and JSON values (isString, isNumber, isPlainObject, isEmptyObject, etc.)",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "npm",
+    "name": "is-what",
+    "version": "5.5.7",
+    "repo": "https://github.com/mesqueeb/is-what",
+    "license": "MIT"
+  }
+}

@@ -24473,5 +24473,105 @@
     "upstream_loc": 24,
     "cp_loc": 27,
     "description": "Read and parse a JSON file with UTF-8 BOM stripping"
+  },
+  "domexception": {
+    "name": "domexception",
+    "version": "0.1.0",
+    "path": "packages/domexception",
+    "source": "npm/domexception@4.0.0",
+    "license": "MIT",
+    "upstream_loc": 524,
+    "cp_loc": 608,
+    "description": "An implementation of the WHATWG DOMException class with legacy error codes and WebIDL wrappers"
+  },
+  "is-what": {
+    "name": "is-what",
+    "version": "0.1.0",
+    "path": "packages/is-what",
+    "source": "npm/is-what@5.5.7",
+    "license": "MIT",
+    "upstream_loc": 356,
+    "cp_loc": 418,
+    "description": "JS type check functions for runtime and JSON values (isString, isNumber, isPlainObject, isEmptyObject, etc.)"
+  },
+  "text-segmentation": {
+    "name": "text-segmentation",
+    "version": "0.1.0",
+    "path": "packages/text-segmentation",
+    "source": "npm/text-segmentation@1.0.3",
+    "license": "MIT",
+    "upstream_loc": 233,
+    "cp_loc": 252,
+    "description": "Unicode Text Segmentation (UAX #29) grapheme, word, and sentence breaker built on unicode-segmentation"
+  },
+  "gzip-size": {
+    "name": "gzip-size",
+    "version": "0.1.0",
+    "path": "packages/gzip-size",
+    "source": "npm/gzip-size@7.0.0",
+    "license": "MIT",
+    "upstream_loc": 65,
+    "cp_loc": 71,
+    "description": "Get the gzipped size of a string, byte slice, or file (reusing cap:zlib and cap:fs)"
+  },
+  "recharts-scale": {
+    "name": "recharts-scale",
+    "version": "0.1.0",
+    "path": "packages/recharts-scale",
+    "source": "npm/recharts-scale@0.4.5",
+    "license": "MIT",
+    "upstream_loc": 463,
+    "cp_loc": 455,
+    "description": "Wilkinson extended nice-number tick scale generator (getNiceTickValues, getTickValues, getTickValuesFixedDomain)"
+  },
+  "xml": {
+    "name": "xml",
+    "version": "0.1.0",
+    "path": "packages/xml",
+    "source": "npm/xml@1.0.1",
+    "license": "MIT",
+    "upstream_loc": 300,
+    "cp_loc": 334,
+    "description": "Fast declarative XML serializer and builder with attributes, CDATA, XML declaration, indentation, and entity escaping"
+  },
+  "pkg-up": {
+    "name": "pkg-up",
+    "version": "0.1.0",
+    "path": "packages/pkg-up",
+    "source": "npm/pkg-up@5.0.0",
+    "license": "MIT",
+    "upstream_loc": 9,
+    "cp_loc": 9,
+    "description": "Find the closest package.json file by walking up parent directories (reuses find-up)"
+  },
+  "registry-url": {
+    "name": "registry-url",
+    "version": "0.1.0",
+    "path": "packages/registry-url",
+    "source": "npm/registry-url@7.2.0",
+    "license": "MIT",
+    "upstream_loc": 28,
+    "cp_loc": 32,
+    "description": "Get the set npm registry URL for a package scope from .npmrc or environment variables (reuses cap:ini)"
+  },
+  "style-mod": {
+    "name": "style-mod",
+    "version": "0.1.0",
+    "path": "packages/style-mod",
+    "source": "npm/style-mod@4.1.5",
+    "license": "MIT",
+    "upstream_loc": 202,
+    "cp_loc": 223,
+    "description": "Scoped CSS rule generator with selector prefixing, & nesting expansion, @media/@keyframes handling, and stylesheet mount model"
+  },
+  "iron-webcrypto": {
+    "name": "iron-webcrypto",
+    "version": "0.1.0",
+    "path": "packages/iron-webcrypto",
+    "source": "npm/iron-webcrypto@2.0.0",
+    "license": "MIT",
+    "upstream_loc": 219,
+    "cp_loc": 254,
+    "description": "Iron v2 authenticated encrypted cookie/token seal & unseal (PBKDF2-SHA1 + AES-256-CBC / AES-128-CTR + HMAC-SHA256 + base64url, reuses cap:crypto & cap:base64)"
   }
 }

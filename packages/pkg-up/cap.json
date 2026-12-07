@@ -1,0 +1,17 @@
+{
+  "name": "pkg-up",
+  "ver": "5.0.0",
+  "license": "MIT",
+  "description": "Find the closest package.json file by walking up parent directories (reuses find-up)",
+  "main": "src/index.cp",
+  "dependencies": {
+    "find-up": "1.0.0"
+  },
+  "source": {
+    "registry": "npm",
+    "name": "pkg-up",
+    "version": "5.0.0",
+    "repo": "https://github.com/sindresorhus/pkg-up",
+    "license": "MIT"
+  }
+}

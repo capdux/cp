@@ -1,0 +1,14 @@
+{
+  "name": "recharts-scale",
+  "ver": "0.4.5",
+  "description": "Wilkinson extended nice-number tick scale generator (getNiceTickValues, getTickValues, getTickValuesFixedDomain)",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "npm",
+    "name": "recharts-scale",
+    "version": "0.4.5",
+    "repo": "https://github.com/recharts/recharts-scale",
+    "license": "MIT"
+  }
+}

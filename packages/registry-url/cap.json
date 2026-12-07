@@ -1,0 +1,14 @@
+{
+  "name": "registry-url",
+  "ver": "7.2.0",
+  "license": "MIT",
+  "description": "Get the set npm registry URL for a package scope from .npmrc or environment variables (reuses cap:ini)",
+  "main": "src/index.cp",
+  "source": {
+    "registry": "npm",
+    "name": "registry-url",
+    "version": "7.2.0",
+    "repo": "https://github.com/sindresorhus/registry-url",
+    "license": "MIT"
+  }
+}

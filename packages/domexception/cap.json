@@ -1,0 +1,14 @@
+{
+  "name": "domexception",
+  "ver": "4.0.0",
+  "description": "An implementation of the WHATWG DOMException class with legacy error codes and WebIDL wrappers",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "npm",
+    "name": "domexception",
+    "version": "4.0.0",
+    "repo": "https://github.com/jsdom/domexception",
+    "license": "MIT"
+  }
+}

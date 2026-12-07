@@ -1,0 +1,14 @@
+{
+  "name": "xml",
+  "ver": "1.0.1",
+  "license": "MIT",
+  "description": "Fast declarative XML serializer and builder with attributes, CDATA, XML declaration, indentation, and entity escaping",
+  "main": "src/index.cp",
+  "source": {
+    "registry": "npm",
+    "name": "xml",
+    "version": "1.0.1",
+    "repo": "https://github.com/dylang/node-xml",
+    "license": "MIT"
+  }
+}

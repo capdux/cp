@@ -1,0 +1,14 @@
+{
+  "name": "gzip-size",
+  "ver": "7.0.0",
+  "description": "Get the gzipped size of a string, byte slice, or file (reusing cap:zlib and cap:fs)",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "npm",
+    "name": "gzip-size",
+    "version": "7.0.0",
+    "repo": "https://github.com/sindresorhus/gzip-size",
+    "license": "MIT"
+  }
+}

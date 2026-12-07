@@ -1,0 +1,32 @@
+// Source: npm/registry-url@7.2.0 (https://github.com/sindresorhus/registry-url, MIT) | Upstream LOC: 28 -> CP LOC: 32 (114.3%)
+const std = @import("std");
+import { IniDoc } from "cap:ini";
+pub const DEFAULT_URL: []const u8 = "https://registry.npmjs.org/";
+fn normalize(alloc: std.mem.Allocator, url: []const u8): ![]u8 {
+    if (url.len > 0 && url[url.len - 1] == '/') return try alloc.dupe(u8, url);
+    return try std.mem.concat(alloc, u8, &.{ url, "/" });
+}
+pub fn registryUrl(
+    alloc: std.mem.Allocator,
+    scope: ([]const u8)?,
+    npmrc_content: ([]const u8)?,
+    npm_config_registry: ([]const u8)?,
+    npm_config_registry_upper: ([]const u8)?,
+): ![]u8 {
+    const env_reg = npm_config_registry orelse npm_config_registry_upper;
+    if (env_reg != null && (scope == null || scope.?.len == 0)) return try normalize(alloc, env_reg.?);
+    const content = npmrc_content orelse return try normalize(alloc, env_reg orelse DEFAULT_URL);
+    let doc = try IniDoc.parse(alloc, content, .{});
+    defer doc.deinit();
+    let scoped_url: ([]const u8)? = null;
+    let base_url: ([]const u8)? = null;
+    const scope_key = if (scope != null && scope.?.len > 0) try std.mem.concat(alloc, u8, &.{ scope.?, ":registry" }) else null;
+    defer if (k := scope_key) alloc.free(k);
+    for (line of doc.lines.items) {
+        if (line.kind != .pair) continue;
+        const k = std.mem.trim(u8, line.key, " \t");
+        const v = std.mem.trim(u8, line.value, " \t\"'");
+        if (scope_key != null && std.mem.eql(u8, k, scope_key.?)) scoped_url = v else if (std.mem.eql(u8, k, "registry")) base_url = v;
+    }
+    return try normalize(alloc, scoped_url orelse env_reg orelse base_url orelse DEFAULT_URL);
+}

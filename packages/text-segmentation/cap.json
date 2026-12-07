@@ -1,0 +1,17 @@
+{
+  "name": "text-segmentation",
+  "ver": "1.0.3",
+  "description": "Unicode Text Segmentation (UAX #29) grapheme, word, and sentence breaker built on unicode-segmentation",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "dependencies": {
+    "unicode-segmentation": "1.0.0"
+  },
+  "source": {
+    "registry": "npm",
+    "name": "text-segmentation",
+    "version": "1.0.3",
+    "repo": "https://github.com/niklasvh/text-segmentation",
+    "license": "MIT"
+  }
+}

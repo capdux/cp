@@ -1,0 +1,14 @@
+{
+  "name": "style-mod",
+  "ver": "4.1.5",
+  "license": "MIT",
+  "description": "Scoped CSS rule generator with selector prefixing, & nesting expansion, @media/@keyframes handling, and stylesheet mount model",
+  "main": "src/index.cp",
+  "source": {
+    "registry": "npm",
+    "name": "style-mod",
+    "version": "4.1.5",
+    "repo": "https://code.haverbeke.berlin/marijn/style-mod",
+    "license": "MIT"
+  }
+}
