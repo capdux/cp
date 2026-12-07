@@ -1,0 +1,8 @@
+{
+  "name": "expand-template",
+  "version": "2.0.3",
+  "description": "Expand placeholders in a template string",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "(MIT OR WTFPL)"
+}

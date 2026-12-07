@@ -21015,5 +21015,181 @@
     "source": "npm/npm-normalize-package-bin@6.0.0 (https://github.com/npm/npm-normalize-package-bin, ISC) | Upstream LOC: 64 -> CP LOC: 355 (554.7%)",
     "registry": "npm",
     "upstream": "npm-normalize-package-bin@6.0.0"
+  },
+  "gix-quote": {
+    "name": "gix-quote",
+    "version": "0.10.2",
+    "description": "A crate of the gitoxide project dealing with various quotations used by git",
+    "path": "packages/gix-quote",
+    "entry": "src/index.cp",
+    "license": "MIT OR Apache-2.0",
+    "source": "crates.io/gix-quote@0.10.2 (https://github.com/GitoxideLabs/gitoxide, MIT OR Apache-2.0) | Upstream LOC: 199 -> CP LOC: 565 (283.9%)",
+    "registry": "crates.io",
+    "upstream": "gix-quote@0.10.2"
+  },
+  "fastrlp": {
+    "name": "fastrlp",
+    "version": "1.0.0",
+    "description": "Fast RLP serialization library",
+    "path": "packages/fastrlp",
+    "entry": "src/index.cp",
+    "license": "MPL-2.0",
+    "source": "crates.io/fastrlp@1.0.0 (https://github.com/vorot93/fastrlp, MPL-2.0) | Upstream LOC: 868 -> CP LOC: 1248 (143.8%)",
+    "registry": "crates.io",
+    "upstream": "fastrlp@1.0.0"
+  },
+  "maybe-owned": {
+    "name": "maybe-owned",
+    "version": "0.3.4",
+    "description": "provides a `MaybeOwned` (and `MaybeOwnedMut`) type similar to std's `Cow` but it implements `From<T>` and `From<&'a T>` and does not require `ToOwned`",
+    "path": "packages/maybe-owned",
+    "entry": "src/index.cp",
+    "license": "MIT OR Apache-2.0",
+    "source": "crates.io/maybe-owned@0.3.4 (https://github.com/rustonaut/maybe-owned, MIT OR Apache-2.0) | Upstream LOC: 622 -> CP LOC: 784 (126.0%)",
+    "registry": "crates.io",
+    "upstream": "maybe-owned@0.3.4"
+  },
+  "gix-refspec": {
+    "name": "gix-refspec",
+    "version": "0.48.0",
+    "description": "A crate of the gitoxide project for parsing and representing refspecs",
+    "path": "packages/gix-refspec",
+    "entry": "src/index.cp",
+    "license": "MIT OR Apache-2.0",
+    "source": "crates.io/gix-refspec@0.48.0 (https://github.com/GitoxideLabs/gitoxide, MIT OR Apache-2.0) | Upstream LOC: 1337 -> CP LOC: 2049 (153.3%)",
+    "registry": "crates.io",
+    "upstream": "gix-refspec@0.48.0"
+  },
+  "cassowary": {
+    "name": "cassowary",
+    "version": "0.3.0",
+    "description": "Incremental linear constraint solver implementing the Cassowary algorithm — 1:1 pure-CP port of crates.io/cassowary",
+    "path": "packages/cassowary",
+    "entry": "src/index.cp",
+    "license": "MIT OR Apache-2.0",
+    "source": "crates.io/cassowary@0.3.0 (https://github.com/dylanede/cassowary-rs, MIT / Apache-2.0) | Upstream LOC: 1968 -> CP LOC: 2190 (111.3%)",
+    "registry": "crates.io",
+    "upstream": "cassowary@0.3.0"
+  },
+  "libflate": {
+    "name": "libflate",
+    "version": "2.3.2",
+    "description": "Pure-CP implementation of DEFLATE, ZLIB, and GZIP compression/decompression with blocking and non-blocking decoders — 1:1 port of crates.io/libflate",
+    "path": "packages/libflate",
+    "entry": "src/index.cp",
+    "license": "MIT",
+    "source": "crates.io/libflate@2.3.2 (https://github.com/sile/libflate, MIT) | Upstream LOC: 4647 -> CP LOC: 4966 (106.9%)",
+    "registry": "crates.io",
+    "upstream": "libflate@2.3.2"
+  },
+  "rand-jitter": {
+    "name": "rand-jitter",
+    "version": "0.6.1",
+    "description": "Non-physical true random number generator based on CPU execution and memory access timing jitter — 1:1 pure-CP port of crates.io/rand_jitter",
+    "path": "packages/rand-jitter",
+    "entry": "src/index.cp",
+    "license": "MIT OR Apache-2.0",
+    "source": "crates.io/rand_jitter@0.6.1 (https://github.com/rust-random/rngs, MIT OR Apache-2.0) | Upstream LOC: 865 -> CP LOC: 926 (107.1%)",
+    "registry": "crates.io",
+    "upstream": "rand_jitter@0.6.1"
+  },
+  "globrex": {
+    "name": "globrex",
+    "version": "0.1.2",
+    "description": "Glob to regular expression with support for extended globs, globstar and path segments",
+    "path": "packages/globrex",
+    "entry": "src/index.cp",
+    "license": "MIT",
+    "source": "npm/globrex@0.1.2 (https://github.com/terkelg/globrex, MIT) | Upstream LOC: 271 -> CP LOC: 476 (175.6%)",
+    "registry": "npm",
+    "upstream": "globrex@0.1.2"
+  },
+  "devalue": {
+    "name": "devalue",
+    "version": "6.0.4",
+    "description": "Gets the job done when JSON.stringify can't — cyclical references, Dates, RegExps, Maps, Sets, BigInts, TypedArrays, sparse arrays, and more",
+    "path": "packages/devalue",
+    "entry": "src/index.cp",
+    "license": "MIT",
+    "source": "npm/devalue@6.0.4 (https://github.com/sveltejs/devalue, MIT) | Upstream LOC: 2045 -> CP LOC: 3324 (162.5%)",
+    "registry": "npm",
+    "upstream": "devalue@6.0.4"
+  },
+  "forwarded-parse": {
+    "name": "forwarded-parse",
+    "version": "2.2.0",
+    "description": "Parse the HTTP Forwarded header field (RFC 7239)",
+    "path": "packages/forwarded-parse",
+    "entry": "src/index.cp",
+    "license": "MIT",
+    "source": "npm/forwarded-parse@2.2.0 (https://github.com/lpinca/forwarded-parse, MIT) | Upstream LOC: 258 -> CP LOC: 412 (159.7%)",
+    "registry": "npm",
+    "upstream": "forwarded-parse@2.2.0"
+  },
+  "js-base64": {
+    "name": "js-base64",
+    "version": "3.9.8",
+    "description": "Yet another Base64 transcoder (RFC 4648 standard and URL-safe Base64)",
+    "path": "packages/js-base64",
+    "entry": "src/index.cp",
+    "license": "BSD-3-Clause",
+    "source": "npm/js-base64@3.9.8 (https://github.com/dankogai/js-base64, BSD-3-Clause) | Upstream LOC: 282 -> CP LOC: 403 (142.9%)",
+    "registry": "npm",
+    "upstream": "js-base64@3.9.8"
+  },
+  "points-on-curve": {
+    "name": "points-on-curve",
+    "version": "1.0.1",
+    "description": "Estimate points on a bezier curve or a set of connected bezier curves",
+    "path": "packages/points-on-curve",
+    "entry": "src/index.cp",
+    "license": "MIT",
+    "source": "npm/points-on-curve@1.0.1 (https://github.com/pshihn/bezier-points, MIT) | Upstream LOC: 179 -> CP LOC: 316 (176.5%)",
+    "registry": "npm",
+    "upstream": "points-on-curve@1.0.1"
+  },
+  "append-field": {
+    "name": "append-field",
+    "version": "2.0.0",
+    "description": "A W3C HTML JSON forms spec compliant field appender for form-urlencoded and multipart/form-data parsers.",
+    "path": "packages/append-field",
+    "entry": "src/index.cp",
+    "license": "MIT",
+    "source": "npm/append-field@2.0.0 (https://github.com/LinusU/node-append-field, MIT) | Upstream LOC: 130 -> CP LOC: 384 (295.4%)",
+    "registry": "npm",
+    "upstream": "append-field@2.0.0"
+  },
+  "expand-template": {
+    "name": "expand-template",
+    "version": "2.0.3",
+    "description": "Expand placeholders in a template string",
+    "path": "packages/expand-template",
+    "entry": "src/index.cp",
+    "license": "(MIT OR WTFPL)",
+    "source": "npm/expand-template@2.0.3 (https://github.com/ralphtheninja/expand-template, MIT OR WTFPL) | Upstream LOC: 26 -> CP LOC: 142 (546.2%)",
+    "registry": "npm",
+    "upstream": "expand-template@2.0.3"
+  },
+  "decode-uri-component": {
+    "name": "decode-uri-component",
+    "version": "0.5.1",
+    "description": "A better decodeURIComponent",
+    "path": "packages/decode-uri-component",
+    "entry": "src/index.cp",
+    "license": "MIT",
+    "source": "npm/decode-uri-component@0.5.1 (https://github.com/SamVerschueren/decode-uri-component, MIT) | Upstream LOC: 151 -> CP LOC: 295 (195.4%)",
+    "registry": "npm",
+    "upstream": "decode-uri-component@0.5.1"
+  },
+  "github-from-package": {
+    "name": "github-from-package",
+    "version": "0.0.0",
+    "description": "return the github url from a package.json file",
+    "path": "packages/github-from-package",
+    "entry": "src/index.cp",
+    "license": "MIT",
+    "source": "npm/github-from-package@0.0.0 (https://github.com/substack/github-from-package, MIT) | Upstream LOC: 17 -> CP LOC: 159 (935.3%)",
+    "registry": "npm",
+    "upstream": "github-from-package@0.0.0"
   }
 }

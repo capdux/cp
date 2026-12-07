@@ -1,0 +1,7 @@
+{
+  "name": "fastrlp",
+  "version": "1.0.0",
+  "description": "Fast RLP serialization library",
+  "entry": "src/index.cp",
+  "license": "MPL-2.0"
+}

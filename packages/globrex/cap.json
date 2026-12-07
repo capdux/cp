@@ -1,0 +1,7 @@
+{
+  "name": "globrex",
+  "version": "0.1.2",
+  "description": "Glob to regular expression with support for extended globs, globstar and path segments",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

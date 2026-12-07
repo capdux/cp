@@ -1,0 +1,7 @@
+{
+  "name": "js-base64",
+  "version": "3.9.8",
+  "description": "Yet another Base64 transcoder (RFC 4648 standard and URL-safe Base64)",
+  "entry": "src/index.cp",
+  "license": "BSD-3-Clause"
+}

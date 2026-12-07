@@ -1,0 +1,8 @@
+{
+  "name": "rand-jitter",
+  "version": "0.6.1",
+  "description": "Non-physical true random number generator based on CPU execution and memory access timing jitter — 1:1 pure-CP port of crates.io/rand_jitter",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0"
+}

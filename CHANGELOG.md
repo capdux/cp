@@ -2283,3 +2283,24 @@
   - `packages/fn.name/`（`fn.name@1.1.0`，466.7% LOC）+ `cap/test/testPkgFnName.cp`
   - `packages/npm-normalize-package-bin/`（`npm-normalize-package-bin@6.0.0`，554.7% LOC）+ `cap/test/testPkgNpmNormalizePackageBin.cp`
 - **文档与注册**：运行 `python3 scripts/gen_pkg_docs.py --apply` 自动生成全部 16 套英文 `README.md`、中文 `README.zh-CN.md`、`README_AGENT.md` 与 `src/index.d.cp`，并更新 `packages/registry.json`（全库总数达 **1,082**）。
+
+## 2026-12-07 — Top 2000 真实下载榜生态迁移 Batch 11（16 个裸库，16/16 `cap test -m` PASS；生态总计 1,098 包）
+- **新增 crates.io 纯 CP 裸库（7 个）**：
+  - `packages/gix-quote/`（`gix-quote@0.10.2`，283.9% LOC）+ `cap/test/testPkgGixQuote.cp`
+  - `packages/fastrlp/`（`fastrlp@1.0.0`，143.8% LOC / 1,248 LOC，以太坊 RLP 二进制编解码）+ `cap/test/testPkgFastrlp.cp`
+  - `packages/maybe-owned/`（`maybe-owned@0.3.4`，126.0% LOC）+ `cap/test/testPkgMaybeOwned.cp`
+  - `packages/gix-refspec/`（`gix-refspec@0.48.0`，153.3% LOC / 2,049 LOC，Git RefSpec 解析与匹配组）+ `cap/test/testPkgGixRefspec.cp`
+  - `packages/cassowary/`（`cassowary@0.3.0`，111.3% LOC / 2,190 LOC，增量主/对偶单纯形线性约束求解器）+ `cap/test/testPkgCassowary.cp`
+  - `packages/libflate/`（`libflate@2.3.2`，106.9% LOC / 4,966 LOC，12 模块完整 DEFLATE/ZLIB/GZIP 编解码与非阻塞流解压）+ `cap/test/testPkgLibflate.cp`
+  - `packages/rand-jitter/`（`rand_jitter@0.6.1`，107.1% LOC / 926 LOC，Jitterentropy 2.1.0 时序抖动熵源）+ `cap/test/testPkgRandJitter.cp`
+- **新增 npm 纯 CP 裸库（9 个）**：
+  - `packages/globrex/`（`globrex@0.1.2`，175.6% LOC）+ `cap/test/testPkgGlobrex.cp`
+  - `packages/devalue/`（`devalue@6.0.4`，162.5% LOC / 3,324 LOC，10 模块完整循环引用/Map/Set/Date/TypedArray 序列化与反序列化）+ `cap/test/testPkgDevalue.cp`
+  - `packages/forwarded-parse/`（`forwarded-parse@2.2.0`，159.7% LOC）+ `cap/test/testPkgForwardedParse.cp`
+  - `packages/js-base64/`（`js-base64@3.9.8`，142.9% LOC）+ `cap/test/testPkgJsBase64.cp`
+  - `packages/points-on-curve/`（`points-on-curve@1.0.1`，176.5% LOC，Bézier 曲线自适应细分与 RDP 简化）+ `cap/test/testPkgPointsOnCurve.cp`
+  - `packages/append-field/`（`append-field@2.0.0`，295.4% LOC）+ `cap/test/testPkgAppendField.cp`
+  - `packages/expand-template/`（`expand-template@2.0.3`，546.2% LOC）+ `cap/test/testPkgExpandTemplate.cp`
+  - `packages/decode-uri-component/`（`decode-uri-component@0.5.1`，195.4% LOC）+ `cap/test/testPkgDecodeUriComponent.cp`
+  - `packages/github-from-package/`（`github-from-package@0.0.0`，935.3% LOC）+ `cap/test/testPkgGithubFromPackage.cp`
+- **文档与注册**：运行 `python3 scripts/gen_pkg_docs.py --apply` 自动生成全部 16 套英文 `README.md`、中文 `README.zh-CN.md`、`README_AGENT.md` 与 `src/index.d.cp`，并更新 `packages/registry.json`（全库总数达 **1,098**）。

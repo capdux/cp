@@ -1,0 +1,8 @@
+{
+  "name": "github-from-package",
+  "version": "0.0.0",
+  "description": "return the github url from a package.json file",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT"
+}

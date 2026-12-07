@@ -1,0 +1,7 @@
+{
+  "name": "gix-refspec",
+  "version": "0.48.0",
+  "description": "A crate of the gitoxide project for parsing and representing refspecs",
+  "entry": "src/index.cp",
+  "license": "MIT OR Apache-2.0"
+}

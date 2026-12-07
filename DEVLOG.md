@@ -1013,3 +1013,13 @@
   - `gix-url`：2 处 `&[_][]const u8{...}` 改为固定数组切片 `&parts`。
   - `font-types`：5 处 `@as(f32, @floatCast(...))` 简化为 `(...) as f32`，并消除 `raw.cp`/`geometry.cp` 4 处参数名遮蔽方法名。
 - **结果**：16/16 全部 `cap test -m` PASS，`gen_pkg_docs.py --apply` 16/16 零失败，`sync_session_audit.py --check` 零遗漏。累计 Top 2000 已完成 **157 个包（157/157 PASS）**，CP 包生态总数达 **1,082 个**。
+
+## 2026-12-07 — Top 2000 真实下载榜生态迁移 Batch 11 执行记录
+- **批次规模**：4 路并行子智能体完成 16 个包（7 个 crates.io + 9 个 npm），其中 11 个包零修改一次性通过 `cap test -m`（含 4,966 LOC / 12 模块的 `libflate` 与 926 LOC 的 `rand-jitter`）。
+- **验证与自愈修复**：
+  - `js-base64`：重命名 `u24` -> `word24` 避开 Zig 位宽原语名。
+  - `devalue`：`value.cp`/`parse.cp` 2 处 `const ptr` -> `let ptr`，并将 `hydrated.items[uIdx]` 赋值后通过槽位访问，同时区分 `arrVal`/`denseArrVal` 消除移动检查冲突。
+  - `maybe-owned`：`serde_impls.cp` 返回类型改用 `MaybeOwned(@TypeOf(val))`。
+  - `gix-refspec`：`match_group.cp` 消除只读借用拷贝 `deinit()`，`spec.cp` 消除 `source` 捕获变量遮蔽方法名 `source()`。
+  - `cassowary`：`operators.cp` 22 处只读形参复制改为构造新 `Expression` 字面量，`solver.cp` 1 处 `const info_ptr` -> `let info_ptr`。
+- **结果**：16/16 全部 `cap test -m` PASS，`gen_pkg_docs.py --apply` 16/16 零失败，`sync_session_audit.py --check` 零遗漏。累计 Top 2000 已完成 **173 个包（173/173 PASS）**，CP 包生态总数达 **1,098 个**。

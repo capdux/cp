@@ -1,0 +1,7 @@
+{
+  "name": "maybe-owned",
+  "version": "0.3.4",
+  "description": "provides a `MaybeOwned` (and `MaybeOwnedMut`) type similar to std's `Cow` but it implements `From<T>` and `From<&'a T>` and does not require `ToOwned`",
+  "entry": "src/index.cp",
+  "license": "MIT OR Apache-2.0"
+}

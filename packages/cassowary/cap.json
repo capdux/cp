@@ -1,0 +1,8 @@
+{
+  "name": "cassowary",
+  "version": "0.3.0",
+  "description": "Incremental linear constraint solver implementing the Cassowary algorithm — 1:1 pure-CP port of crates.io/cassowary",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0"
+}

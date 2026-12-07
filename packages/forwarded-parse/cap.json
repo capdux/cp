@@ -1,0 +1,7 @@
+{
+  "name": "forwarded-parse",
+  "version": "2.2.0",
+  "description": "Parse the HTTP Forwarded header field (RFC 7239)",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

@@ -1,0 +1,8 @@
+{
+  "name": "points-on-curve",
+  "version": "1.0.1",
+  "description": "Estimate points on a bezier curve or a set of connected bezier curves",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT"
+}

@@ -1,0 +1,7 @@
+{
+  "name": "devalue",
+  "version": "6.0.4",
+  "description": "Gets the job done when JSON.stringify can't — cyclical references, Dates, RegExps, Maps, Sets, BigInts, TypedArrays, sparse arrays, and more",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

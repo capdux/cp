@@ -1,0 +1,8 @@
+{
+  "name": "libflate",
+  "version": "2.3.2",
+  "description": "Pure-CP implementation of DEFLATE, ZLIB, and GZIP compression/decompression with blocking and non-blocking decoders — 1:1 port of crates.io/libflate",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT"
+}
