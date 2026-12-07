@@ -1,0 +1,7 @@
+{
+  "name": "temp-dir",
+  "version": "3.0.0",
+  "description": "Get the real path of the system temp directory",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

@@ -1,0 +1,7 @@
+{
+  "name": "libflate-lz77",
+  "version": "2.3.0",
+  "description": "LZ77 encoder and decoder for libflate — 1:1 port of crates.io/libflate_lz77",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

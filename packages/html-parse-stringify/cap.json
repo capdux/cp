@@ -1,0 +1,7 @@
+{
+  "name": "html-parse-stringify",
+  "version": "4.0.1",
+  "description": "Parses well-formed HTML (meaning all tags closed) into an AST and back. quickly.",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

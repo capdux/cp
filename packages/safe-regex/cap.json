@@ -1,0 +1,7 @@
+{
+  "name": "safe-regex",
+  "version": "2.1.1",
+  "description": "Detect potentially catastrophic exponential-time regular expressions via star-height and repetition heuristics",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

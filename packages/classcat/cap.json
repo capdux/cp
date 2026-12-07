@@ -1,0 +1,7 @@
+{
+  "name": "classcat",
+  "version": "5.0.5",
+  "description": "Build a class attribute string quickly.",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

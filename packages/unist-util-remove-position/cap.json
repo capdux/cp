@@ -1,0 +1,7 @@
+{
+  "name": "unist-util-remove-position",
+  "version": "5.0.0",
+  "description": "unist utility to remove positional info from a syntax tree",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

@@ -2345,3 +2345,29 @@
   - `packages/to-buffer/`（`to-buffer@1.2.2`）+ `cap/test/testPkgToBuffer.cp`
   - `packages/throttleit/`（`throttleit@3.0.0`）+ `cap/test/testPkgThrottleit.cp`
 - **文档与注册**：运行 `python3 scripts/gen_pkg_docs.py --apply` 自动生成全部 15 套英文 `README.md`、中文 `README.zh-CN.md`、`README_AGENT.md` 与 `src/index.d.cp`，并更新 `packages/registry.json`（全库总数达 **1,129**）。
+
+## 2026-12-07 — Top 2000 真实下载榜生态迁移 Batch 14（21 个裸库，21/21 `cap test -m` PASS；生态总计 1,150 包）
+- **新增 crates.io 纯 CP 裸库（6 个）**：
+  - `packages/thread-id/`（`thread-id@5.1.0`，108.7% LOC）+ `cap/test/testPkgThreadId.cp`
+  - `packages/array-init/`（`array-init@2.1.0`，101.1% LOC）+ `cap/test/testPkgArrayInit.cp`
+  - `packages/libflate-lz77/`（`libflate_lz77@2.3.0`，99.4% LOC）+ `cap/test/testPkgLibflateLz77.cp`
+  - `packages/supports-hyperlinks/`（`supports-hyperlinks@3.2.0`，194.0% LOC）+ `cap/test/testPkgSupportsHyperlinks.cp`
+  - `packages/gix-pathspec/`（`gix-pathspec@0.23.0`，142.1% LOC / 1,738 LOC，Git 魔术路径规范解析与匹配）+ `cap/test/testPkgGixPathspec.cp`
+  - `packages/terminfo/`（`terminfo@0.9.0`，133.4% LOC / 3,634 LOC，10 模块完整 ncurses/terminfo 二进制数据库解析与参数化展开）+ `cap/test/testPkgTerminfo.cp`
+- **新增 npm 纯 CP 裸库（15 个）**：
+  - `packages/abab/`（`abab@2.0.6`，WHATWG `atob`/`btoa`）+ `cap/test/testPkgAbab.cp`
+  - `packages/caseless/`（`caseless@0.12.0`）+ `cap/test/testPkgCaseless.cp`
+  - `packages/html-parse-stringify/`（`html-parse-stringify@4.0.1`，871 LOC）+ `cap/test/testPkgHtmlParseStringify.cp`
+  - `packages/assert-plus/`（`assert-plus@1.0.0`，534 LOC）+ `cap/test/testPkgAssertPlus.cp`
+  - `packages/temp-dir/`（`temp-dir@3.0.0`）+ `cap/test/testPkgTempDir.cp`
+  - `packages/hash-base/`（`hash-base@3.1.2`）+ `cap/test/testPkgHashBase.cp`
+  - `packages/safe-regex/`（`safe-regex@2.1.1`，442 LOC）+ `cap/test/testPkgSafeRegex.cp`
+  - `packages/unist-util-remove-position/`（`unist-util-remove-position@5.0.0`）+ `cap/test/testPkgUnistUtilRemovePosition.cp`
+  - `packages/symbol-observable/`（`symbol-observable@4.0.0`）+ `cap/test/testPkgSymbolObservable.cp`
+  - `packages/generate-function/`（`generate-function@2.3.1`，483 LOC）+ `cap/test/testPkgGenerateFunction.cp`
+  - `packages/object-treeify/`（`object-treeify@5.0.1`）+ `cap/test/testPkgObjectTreeify.cp`
+  - `packages/classcat/`（`classcat@5.0.5`）+ `cap/test/testPkgClasscat.cp`
+  - `packages/limiter/`（`limiter@4.1.0`，477 LOC，TokenBucket & RateLimiter）+ `cap/test/testPkgLimiter.cp`
+  - `packages/json-parse-better-errors/`（`json-parse-better-errors@1.0.2`）+ `cap/test/testPkgJsonParseBetterErrors.cp`
+  - `packages/filter-obj/`（`filter-obj@6.1.0`）+ `cap/test/testPkgFilterObj.cp`
+- **文档与注册**：运行 `python3 scripts/gen_pkg_docs.py --apply` 自动生成全部 21 套英文 `README.md`、中文 `README.zh-CN.md`、`README_AGENT.md` 与 `src/index.d.cp`，并更新 `packages/registry.json`（全库总数达到 **1,150**）。

@@ -1,0 +1,7 @@
+{
+  "name": "json-parse-better-errors",
+  "version": "1.0.2",
+  "description": "JSON.parse with context information on error",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

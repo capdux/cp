@@ -1,0 +1,7 @@
+{
+  "name": "caseless",
+  "version": "0.12.0",
+  "description": "Caseless object set/get/has, very useful when working with HTTP headers.",
+  "entry": "src/index.cp",
+  "license": "Apache-2.0"
+}

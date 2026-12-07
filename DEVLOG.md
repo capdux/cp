@@ -1038,3 +1038,12 @@
   - `jsonparse`：1 处 `const ptr` -> `let ptr`。
   - `sized-chunks`：`common.cp` 重命名 `u1`/`u2` -> `up1`/`up2` 避开 Zig 位宽原语名。
 - **结果**：15/15 全部 `cap test -m` PASS，`sync_session_audit.py --check` 零遗漏。累计 Top 2000 已完成 **204 个包（204/204 PASS）**，CP 包生态总数达 **1,129 个**。
+
+## 2026-12-07 — Top 2000 真实下载榜生态迁移 Batch 14 执行记录
+- **批次规模**：双路流水线并行交付 21 个包（6 个 crates.io + 15 个 npm），其中 **17 个包零修改一次性通过 `cap test -m`**（含全部 10 个 Batch 15/16 NPM 包及 `thread-id`/`array-init`/`libflate-lz77`/`supports-hyperlinks`）！
+- **验证与自愈修复**：
+  - `html-parse-stringify`：3 处 `const node` -> `let node`。
+  - `assert-plus`：顶层 `pub fn string` 重命名为 `assertString` 避开内置 `const string = []const u8;`。
+  - `gix-pathspec`：`search.cp` 消除只读形参复制、`parse.cp` 消除尾部不可达返回、测试改用显式 `[2]Pattern`。
+  - `terminfo`：`expand.cp` 可选上下文指针传递修正、`database.cp` 释放值时使用可变指针转换。
+- **结果**：21/21 全部 `cap test -m` PASS，`gen_pkg_docs.py --apply` 零失败，`sync_session_audit.py --check` 零遗漏。累计 Top 2000 已完成 **225 个包（225/225 PASS）**，CP 包生态总数达到 **1,150 个**。

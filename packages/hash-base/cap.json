@@ -1,0 +1,7 @@
+{
+  "name": "hash-base",
+  "version": "3.1.2",
+  "description": "Abstract base class for hash-streams with block buffering and 128-bit bit-length tracking",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

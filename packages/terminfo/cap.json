@@ -1,0 +1,7 @@
+{
+  "name": "terminfo",
+  "version": "0.9.0",
+  "description": "Terminal information database, compiled/source parsers, and capability string expansion — 1:1 port of crates.io/terminfo",
+  "entry": "src/index.cp",
+  "license": "WTFPL"
+}

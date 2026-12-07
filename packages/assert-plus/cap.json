@@ -1,0 +1,7 @@
+{
+  "name": "assert-plus",
+  "version": "1.0.0",
+  "description": "Extra assertions on top of node's assert module",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

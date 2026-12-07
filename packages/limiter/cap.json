@@ -1,0 +1,7 @@
+{
+  "name": "limiter",
+  "version": "4.1.0",
+  "description": "A generic rate limiter for the web and node.js. Useful for API clients, web crawling, or other tasks that need to be throttled",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

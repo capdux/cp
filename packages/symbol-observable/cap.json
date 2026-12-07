@@ -1,0 +1,7 @@
+{
+  "name": "symbol-observable",
+  "version": "4.0.0",
+  "description": "Symbol.observable ponyfill and canonical observable symbol descriptor",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

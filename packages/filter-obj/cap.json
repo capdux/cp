@@ -1,0 +1,7 @@
+{
+  "name": "filter-obj",
+  "version": "6.1.0",
+  "description": "Filter object keys and values into a new object",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}
