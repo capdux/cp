@@ -1,0 +1,22 @@
+{
+  "name": "get-value",
+  "version": "4.1.0",
+  "description": "Safely retrieve nested properties from JSON object/array trees using dot-notation paths in pure CP (1:1 port of jonschlinkert/get-value)",
+  "license": "MIT",
+  "main": "src/index.cp",
+  "keywords": [
+    "get",
+    "get-value",
+    "dot",
+    "nested",
+    "property",
+    "object"
+  ],
+  "source": {
+    "registry": "npm",
+    "name": "get-value",
+    "version": "4.1.0",
+    "repo": "https://github.com/jonschlinkert/get-value",
+    "license": "MIT"
+  }
+}

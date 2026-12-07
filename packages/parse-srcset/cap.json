@@ -1,0 +1,21 @@
+{
+  "name": "parse-srcset",
+  "version": "1.0.2",
+  "description": "WHATWG HTML srcset attribute parser in pure CP (1:1 port of albell/parse-srcset)",
+  "license": "MIT",
+  "main": "src/index.cp",
+  "keywords": [
+    "srcset",
+    "html",
+    "whatwg",
+    "parser",
+    "responsive-images"
+  ],
+  "source": {
+    "registry": "npm",
+    "name": "parse-srcset",
+    "version": "1.0.2",
+    "repo": "https://github.com/albell/parse-srcset",
+    "license": "MIT"
+  }
+}

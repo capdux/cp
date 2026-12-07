@@ -1,0 +1,21 @@
+{
+  "name": "html-tags",
+  "version": "5.1.0",
+  "description": "List of standard HTML tags and void HTML tags in pure CP (1:1 port of sindresorhus/html-tags)",
+  "license": "MIT",
+  "main": "src/index.cp",
+  "keywords": [
+    "html",
+    "tags",
+    "elements",
+    "void",
+    "list"
+  ],
+  "source": {
+    "registry": "npm",
+    "name": "html-tags",
+    "version": "5.1.0",
+    "repo": "https://github.com/sindresorhus/html-tags",
+    "license": "MIT"
+  }
+}

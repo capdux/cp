@@ -1,0 +1,7 @@
+{
+  "name": "micromap",
+  "version": "0.3.0",
+  "description": "Fast, fixed-capacity, stack-allocated Map and Set with linear search, full Entry API, and set algebra iterators",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

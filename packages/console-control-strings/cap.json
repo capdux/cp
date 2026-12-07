@@ -1,0 +1,21 @@
+{
+  "name": "console-control-strings",
+  "version": "1.1.0",
+  "description": "Cross-platform ANSI console control strings in pure CP (1:1 port of iarna/console-control-strings)",
+  "license": "ISC",
+  "main": "src/index.cp",
+  "keywords": [
+    "ansi",
+    "console",
+    "terminal",
+    "control",
+    "escape"
+  ],
+  "source": {
+    "registry": "npm",
+    "name": "console-control-strings",
+    "version": "1.1.0",
+    "repo": "https://github.com/iarna/console-control-strings",
+    "license": "ISC"
+  }
+}

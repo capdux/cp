@@ -1,0 +1,7 @@
+{
+  "name": "retain-mut",
+  "version": "0.1.9",
+  "description": "Provides retainMut operations for ArrayList, slices, RingDeque, and BoundedDeque passing mutable element pointers to predicates",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

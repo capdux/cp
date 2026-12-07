@@ -1,0 +1,7 @@
+{
+  "name": "transpose",
+  "version": "0.2.3",
+  "description": "Utility for transposing multi-dimensional data stored as a flat row-major slice, both out-of-place and in-place",
+  "entry": "src/index.cp",
+  "license": "MIT OR Apache-2.0"
+}

@@ -1,0 +1,7 @@
+{
+  "name": "similar-asserts",
+  "version": "2.0.0",
+  "description": "Enhanced assertion diffing using similar and ANSI styling with structured Debug and Serde-style formatting",
+  "entry": "src/index.cp",
+  "license": "Apache-2.0"
+}

@@ -1,0 +1,7 @@
+{
+  "name": "inlinable-string",
+  "version": "0.1.15",
+  "description": "Small-string optimization (SSO) UTF-8 string storing up to 30 bytes inline on 64-bit platforms and spilling transparently to the heap",
+  "entry": "src/index.cp",
+  "license": "Apache-2.0/MIT"
+}
