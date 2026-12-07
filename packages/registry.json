@@ -25873,5 +25873,105 @@
     "upstream_loc": 1513,
     "cp_loc": 1626,
     "description": "RFC 7541 HTTP/2 HPACK header compression encoder, decoder, static & dynamic table, and Huffman codec (npm hpack.js 1:1 port in pure CP)"
+  },
+  "gix-credentials": {
+    "name": "gix-credentials",
+    "version": "0.43.0",
+    "path": "packages/gix-credentials",
+    "source": "crates.io/gix-credentials@0.43.0",
+    "license": "MIT OR Apache-2.0",
+    "upstream_loc": 1401,
+    "cp_loc": 1362,
+    "description": "Git credential helper protocol implementation: Context, Action, Outcome, Program, Cascade, and wire serialization"
+  },
+  "core-affinity": {
+    "name": "core-affinity",
+    "version": "0.8.3",
+    "path": "packages/core-affinity",
+    "source": "crates.io/core_affinity@0.8.3",
+    "license": "MIT/Apache-2.0",
+    "upstream_loc": 495,
+    "cp_loc": 559,
+    "description": "Manages CPU core affinities for threads across Linux, macOS, Windows, FreeBSD, and NetBSD"
+  },
+  "asynchronous-codec": {
+    "name": "asynchronous-codec",
+    "version": "0.7.0",
+    "path": "packages/asynchronous-codec",
+    "source": "crates.io/asynchronous-codec@0.7.0",
+    "license": "MIT",
+    "upstream_loc": 1515,
+    "cp_loc": 1270,
+    "description": "Framing codecs (LinesCodec, BytesCodec, LengthCodec, JsonCodec, CborCodec) and Framed/FramedRead/FramedWrite transports"
+  },
+  "sourcemap": {
+    "name": "sourcemap",
+    "version": "9.3.2",
+    "path": "packages/sourcemap",
+    "source": "crates.io/sourcemap@9.3.2",
+    "license": "BSD-3-Clause",
+    "upstream_loc": 4481,
+    "cp_loc": 3621,
+    "description": "Sentry SourceMap v3 library: VLQ codec, token lookup, SourceMapBuilder, SourceMapIndex, Hermes scopes, RAM bundles, and data URL support"
+  },
+  "interpolator": {
+    "name": "interpolator",
+    "version": "0.5.0",
+    "path": "packages/interpolator",
+    "source": "crates.io/interpolator@0.5.0",
+    "license": "MIT OR Apache-2.0",
+    "upstream_loc": 3704,
+    "cp_loc": 3004,
+    "description": "Runtime format string interpolator supporting named/positional arguments, std::fmt format specs, and :i list iteration"
+  },
+  "buffer-indexof-polyfill": {
+    "name": "buffer-indexof-polyfill",
+    "version": "1.0.2",
+    "path": "packages/buffer-indexof-polyfill",
+    "source": "npm/buffer-indexof-polyfill@1.0.2",
+    "license": "MIT",
+    "upstream_loc": 81,
+    "cp_loc": 87,
+    "description": "Buffer.indexOf and Buffer.lastIndexOf byte/subslice search polyfill in pure CP"
+  },
+  "configstore": {
+    "name": "configstore",
+    "version": "8.0.0",
+    "path": "packages/configstore",
+    "source": "npm/configstore@8.0.0",
+    "license": "BSD-2-Clause",
+    "upstream_loc": 128,
+    "cp_loc": 144,
+    "description": "Easily load and persist JSON config without thinking about where and how (npm/configstore 1:1 port in pure CP)"
+  },
+  "simple-plist": {
+    "name": "simple-plist",
+    "version": "1.3.1",
+    "path": "packages/simple-plist",
+    "source": "npm/simple-plist@1.3.1",
+    "license": "MIT",
+    "upstream_loc": 286,
+    "cp_loc": 338,
+    "description": "Apple XML and binary (.plist) reader and writer in pure CP (npm/simple-plist 1:1 port)"
+  },
+  "birpc": {
+    "name": "birpc",
+    "version": "4.2.0",
+    "path": "packages/birpc",
+    "source": "npm/birpc@4.2.0",
+    "license": "MIT",
+    "upstream_loc": 269,
+    "cp_loc": 292,
+    "description": "Message-based bidirectional RPC protocol in pure CP (npm/birpc 1:1 port)"
+  },
+  "address": {
+    "name": "address",
+    "version": "2.0.3",
+    "path": "packages/address",
+    "source": "npm/address@2.0.3",
+    "license": "MIT",
+    "upstream_loc": 333,
+    "cp_loc": 389,
+    "description": "Get current machine IPv4, IPv6, MAC address, and /etc/resolv.conf DNS servers in pure CP (npm/address 1:1 port)"
   }
 }

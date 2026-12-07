@@ -1,0 +1,14 @@
+{
+  "name": "birpc",
+  "version": "4.2.0",
+  "description": "Message-based bidirectional RPC protocol in pure CP (npm/birpc 1:1 port)",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "npm",
+    "name": "birpc",
+    "version": "4.2.0",
+    "repo": "https://github.com/antfu-collective/birpc",
+    "license": "MIT"
+  }
+}

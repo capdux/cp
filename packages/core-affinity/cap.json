@@ -1,0 +1,7 @@
+{
+  "name": "core-affinity",
+  "version": "0.8.3",
+  "description": "Manages CPU core affinities for threads across Linux, macOS, Windows, FreeBSD, and NetBSD",
+  "entry": "src/index.cp",
+  "license": "MIT/Apache-2.0"
+}

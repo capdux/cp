@@ -1,0 +1,14 @@
+{
+  "name": "buffer-indexof-polyfill",
+  "version": "1.0.2",
+  "description": "Buffer.indexOf and Buffer.lastIndexOf byte/subslice search polyfill in pure CP",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "npm",
+    "name": "buffer-indexof-polyfill",
+    "version": "1.0.2",
+    "repo": "https://github.com/sarosia/buffer-indexof-polyfill",
+    "license": "MIT"
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "name": "asynchronous-codec",
+  "version": "0.7.0",
+  "description": "Framing codecs (LinesCodec, BytesCodec, LengthCodec, JsonCodec, CborCodec) and Framed/FramedRead/FramedWrite transports",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

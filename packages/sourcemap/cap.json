@@ -1,0 +1,7 @@
+{
+  "name": "sourcemap",
+  "version": "9.3.2",
+  "description": "Sentry SourceMap v3 library: VLQ codec, token lookup, SourceMapBuilder, SourceMapIndex, Hermes scopes, RAM bundles, and data URL support",
+  "entry": "src/index.cp",
+  "license": "BSD-3-Clause"
+}

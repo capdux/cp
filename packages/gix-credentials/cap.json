@@ -1,0 +1,7 @@
+{
+  "name": "gix-credentials",
+  "version": "0.43.0",
+  "description": "Git credential helper protocol implementation: Context, Action, Outcome, Program, Cascade, and wire serialization",
+  "entry": "src/index.cp",
+  "license": "MIT OR Apache-2.0"
+}

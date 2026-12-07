@@ -1,0 +1,14 @@
+{
+  "name": "configstore",
+  "version": "8.0.0",
+  "description": "Easily load and persist JSON config without thinking about where and how (npm/configstore 1:1 port in pure CP)",
+  "main": "src/index.cp",
+  "license": "BSD-2-Clause",
+  "source": {
+    "registry": "npm",
+    "name": "configstore",
+    "version": "8.0.0",
+    "repo": "https://github.com/sindresorhus/configstore",
+    "license": "BSD-2-Clause"
+  }
+}

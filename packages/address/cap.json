@@ -1,0 +1,14 @@
+{
+  "name": "address",
+  "version": "2.0.3",
+  "description": "Get current machine IPv4, IPv6, MAC address, and /etc/resolv.conf DNS servers in pure CP (npm/address 1:1 port)",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "npm",
+    "name": "address",
+    "version": "2.0.3",
+    "repo": "https://github.com/node-modules/address",
+    "license": "MIT"
+  }
+}
