@@ -1,0 +1,7 @@
+{
+  "name": "lodash.defaults",
+  "version": "4.2.0",
+  "description": "The lodash method _.defaults exported as a module (assigns own and inherited enumerable string keyed properties for undefined destination slots).",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

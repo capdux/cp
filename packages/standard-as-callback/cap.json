@@ -1,0 +1,7 @@
+{
+  "name": "standard-as-callback",
+  "version": "2.1.0",
+  "description": "Bridge Result/Promise-style outcomes to Node-style (err, value) callbacks with spread and error normalization (migrated from npm/standard-as-callback@2.1.0)",
+  "license": "MIT",
+  "main": "src/index.cp"
+}

@@ -1,0 +1,7 @@
+{
+  "name": "defer-to-connect",
+  "version": "2.0.1",
+  "description": "Invoke connect, secureConnect, and close callbacks safely on net/TLS sockets (migrated from npm/defer-to-connect@2.0.1)",
+  "license": "MIT",
+  "main": "src/index.cp"
+}

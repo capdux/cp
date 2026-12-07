@@ -1,0 +1,7 @@
+{
+  "name": "parse5-parser-stream",
+  "version": "8.1.1",
+  "description": "Streaming HTML parser with fragment mode, character flushing, and script pause/resume documentWrite support (migrated from npm/parse5-parser-stream@8.1.1)",
+  "license": "MIT",
+  "main": "src/index.cp"
+}

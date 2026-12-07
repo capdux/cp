@@ -1,0 +1,7 @@
+{
+  "name": "universal-user-agent",
+  "version": "7.0.3",
+  "description": "Get a user agent string in both browser and Node/CP environments.",
+  "entry": "src/index.cp",
+  "license": "ISC"
+}

@@ -1,0 +1,7 @@
+{
+  "name": "lodash.memoize",
+  "version": "4.1.2",
+  "description": "The lodash method _.memoize exported as a module (Hash, ListCache, MapCache, pluggable CacheStore, resolver support, and typed Memoizer).",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

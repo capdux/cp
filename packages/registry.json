@@ -26773,5 +26773,105 @@
     "upstream_loc": 452,
     "cp_loc": 377,
     "description": "Comparison, range, float, slice, and debug assertions with detailed diagnostics migrated from crates.io/more-asserts@0.3.1"
+  },
+  "universal-user-agent": {
+    "name": "universal-user-agent",
+    "version": "7.0.3",
+    "path": "packages/universal-user-agent",
+    "source": "npm/universal-user-agent@7.0.3",
+    "license": "ISC",
+    "upstream_loc": 13,
+    "cp_loc": 14,
+    "description": "Get universal user-agent string across runtimes/platforms migrated from npm/universal-user-agent@7.0.3"
+  },
+  "lodash.defaults": {
+    "name": "lodash.defaults",
+    "version": "4.2.0",
+    "path": "packages/lodash.defaults",
+    "source": "npm/lodash.defaults@4.2.0",
+    "license": "MIT",
+    "upstream_loc": 668,
+    "cp_loc": 691,
+    "description": "Assigns own and inherited enumerable default properties for undefined destination keys migrated from npm/lodash.defaults@4.2.0"
+  },
+  "duplexer2": {
+    "name": "duplexer2",
+    "version": "0.1.4",
+    "path": "packages/duplexer2",
+    "source": "npm/duplexer2@0.1.4",
+    "license": "BSD-3-Clause",
+    "upstream_loc": 76,
+    "cp_loc": 84,
+    "description": "Combines a writable stream and a readable stream into a single duplex stream migrated from npm/duplexer2@0.1.4"
+  },
+  "read-cache": {
+    "name": "read-cache",
+    "version": "1.0.2",
+    "path": "packages/read-cache",
+    "source": "npm/read-cache@1.0.2",
+    "license": "MIT",
+    "upstream_loc": 99,
+    "cp_loc": 100,
+    "description": "Reads and caches the entire contents of files until mtime changes migrated from npm/read-cache@1.0.2"
+  },
+  "lodash.memoize": {
+    "name": "lodash.memoize",
+    "version": "4.1.2",
+    "path": "packages/lodash.memoize",
+    "source": "npm/lodash.memoize@4.1.2",
+    "license": "MIT",
+    "upstream_loc": 676,
+    "cp_loc": 706,
+    "description": "Memoizes function results with customizable MapCache/Hash/ListCache resolver migrated from npm/lodash.memoize@4.1.2"
+  },
+  "standard-as-callback": {
+    "name": "standard-as-callback",
+    "version": "2.1.0",
+    "path": "packages/standard-as-callback",
+    "source": "npm/standard-as-callback@2.1.0",
+    "license": "MIT",
+    "upstream_loc": 66,
+    "cp_loc": 72,
+    "description": "Bridge Result/Promise outcomes to Node-style (err, value) callbacks migrated from npm/standard-as-callback@2.1.0"
+  },
+  "defer-to-connect": {
+    "name": "defer-to-connect",
+    "version": "2.0.1",
+    "path": "packages/defer-to-connect",
+    "source": "npm/defer-to-connect@2.0.1",
+    "license": "MIT",
+    "upstream_loc": 47,
+    "cp_loc": 56,
+    "description": "Safely invoke connect, secureConnect, and close callbacks on net/TLS sockets migrated from npm/defer-to-connect@2.0.1"
+  },
+  "opener": {
+    "name": "opener",
+    "version": "1.5.2",
+    "path": "packages/opener",
+    "source": "npm/opener@1.5.2",
+    "license": "WTFPL OR MIT",
+    "upstream_loc": 76,
+    "cp_loc": 81,
+    "description": "Cross-platform command builder to open files and URLs via OS default app migrated from npm/opener@1.5.2"
+  },
+  "clone-response": {
+    "name": "clone-response",
+    "version": "2.0.0",
+    "path": "packages/clone-response",
+    "source": "npm/clone-response@2.0.0",
+    "license": "MIT",
+    "upstream_loc": 14,
+    "cp_loc": 15,
+    "description": "Clone an HTTP ResponseLike stream preserving status, headers, url, and body migrated from npm/clone-response@2.0.0"
+  },
+  "parse5-parser-stream": {
+    "name": "parse5-parser-stream",
+    "version": "8.1.1",
+    "path": "packages/parse5-parser-stream",
+    "source": "npm/parse5-parser-stream@8.1.1",
+    "license": "MIT",
+    "upstream_loc": 106,
+    "cp_loc": 124,
+    "description": "Streaming HTML parser with fragment mode, flushCharacters, and script pause/resume migrated from npm/parse5-parser-stream@8.1.1"
   }
 }

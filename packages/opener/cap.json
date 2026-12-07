@@ -1,0 +1,7 @@
+{
+  "name": "opener",
+  "version": "1.5.2",
+  "description": "Cross-platform command builder to open files and URLs using the OS default application (migrated from npm/opener@1.5.2)",
+  "license": "WTFPL OR MIT",
+  "main": "src/index.cp"
+}

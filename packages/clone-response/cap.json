@@ -1,0 +1,7 @@
+{
+  "name": "clone-response",
+  "version": "2.0.0",
+  "description": "Clone an HTTP response object/stream preserving status, headers, url, and body (migrated from npm/clone-response@2.0.0)",
+  "license": "MIT",
+  "main": "src/index.cp"
+}
