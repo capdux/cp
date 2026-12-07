@@ -1,0 +1,22 @@
+{
+  "name": "has-ansi",
+  "ver": "6.0.2",
+  "license": "MIT",
+  "description": "Check if a string has ANSI escape codes (npm has-ansi 1:1 port in pure CP)",
+  "main": "src/index.cp",
+  "keywords": [
+    "ansi",
+    "styles",
+    "color",
+    "terminal",
+    "escape",
+    "has-ansi"
+  ],
+  "source": {
+    "registry": "npm",
+    "name": "has-ansi",
+    "version": "6.0.2",
+    "repo": "https://github.com/chalk/has-ansi",
+    "license": "MIT"
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "name": "minimalistic-crypto-utils",
+  "version": "1.0.1",
+  "description": "Minimalistic tools for JS crypto modules",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

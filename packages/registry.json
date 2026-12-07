@@ -24973,5 +24973,105 @@
     "upstream_loc": 47,
     "cp_loc": 46,
     "description": "POSIX and Windows absolute, relative, and UNC path checker in pure CP (port of jonschlinkert/is-absolute)"
+  },
+  "stable-hash-x": {
+    "name": "stable-hash-x",
+    "version": "0.2.0",
+    "path": "packages/stable-hash-x",
+    "source": "npm/stable-hash-x@0.2.0",
+    "license": "MIT",
+    "upstream_loc": 43,
+    "cp_loc": 45,
+    "description": "A fork of stable-hash with ESM and TypeScript support."
+  },
+  "boolean": {
+    "name": "boolean",
+    "version": "3.2.0",
+    "path": "packages/boolean",
+    "source": "npm/boolean@3.2.0",
+    "license": "MIT",
+    "upstream_loc": 41,
+    "cp_loc": 42,
+    "description": "boolean converts lots of things to boolean."
+  },
+  "minimalistic-crypto-utils": {
+    "name": "minimalistic-crypto-utils",
+    "version": "1.0.1",
+    "path": "packages/minimalistic-crypto-utils",
+    "source": "npm/minimalistic-crypto-utils@1.0.1",
+    "license": "MIT",
+    "upstream_loc": 58,
+    "cp_loc": 59,
+    "description": "Minimalistic tools for JS crypto modules"
+  },
+  "unc-path-regex": {
+    "name": "unc-path-regex",
+    "version": "0.1.2",
+    "path": "packages/unc-path-regex",
+    "source": "npm/unc-path-regex@0.1.2",
+    "license": "MIT",
+    "upstream_loc": 5,
+    "cp_loc": 5,
+    "description": "Regular expression for testing if a file path is a windows UNC file path."
+  },
+  "is-unc-path": {
+    "name": "is-unc-path",
+    "version": "1.0.0",
+    "path": "packages/is-unc-path",
+    "source": "npm/is-unc-path@1.0.0",
+    "license": "MIT",
+    "upstream_loc": 10,
+    "cp_loc": 10,
+    "description": "Returns true if a filepath is a windows UNC file path."
+  },
+  "has-ansi": {
+    "name": "has-ansi",
+    "version": "0.1.0",
+    "path": "packages/has-ansi",
+    "source": "npm/has-ansi@6.0.2",
+    "license": "MIT",
+    "upstream_loc": 7,
+    "cp_loc": 7,
+    "description": "Check if a string has ANSI escape codes (npm has-ansi 1:1 port in pure CP)"
+  },
+  "path-case": {
+    "name": "path-case",
+    "version": "0.1.0",
+    "path": "packages/path-case",
+    "source": "npm/path-case@4.0.0",
+    "license": "MIT",
+    "upstream_loc": 5,
+    "cp_loc": 6,
+    "description": "Transform into a lower case string with slashes between words (npm path-case 1:1 port in pure CP)"
+  },
+  "header-case": {
+    "name": "header-case",
+    "version": "0.1.0",
+    "path": "packages/header-case",
+    "source": "npm/header-case@3.0.0",
+    "license": "MIT",
+    "upstream_loc": 8,
+    "cp_loc": 9,
+    "description": "Transform into a dash separated string of capitalized words (npm header-case 1:1 port in pure CP)"
+  },
+  "filename-reserved-regex": {
+    "name": "filename-reserved-regex",
+    "version": "0.1.0",
+    "path": "packages/filename-reserved-regex",
+    "source": "npm/filename-reserved-regex@4.1.0",
+    "license": "MIT",
+    "upstream_loc": 9,
+    "cp_loc": 10,
+    "description": "Regular expression and matchers for reserved filename characters and Windows device names (npm filename-reserved-regex 1:1 port in pure CP)"
+  },
+  "truncate-utf8-bytes": {
+    "name": "truncate-utf8-bytes",
+    "version": "0.1.0",
+    "path": "packages/truncate-utf8-bytes",
+    "source": "npm/truncate-utf8-bytes@1.0.2",
+    "license": "WTFPL",
+    "upstream_loc": 53,
+    "cp_loc": 55,
+    "description": "Truncate string to given length in bytes without splitting multi-byte UTF-8 sequences (npm truncate-utf8-bytes 1:1 port in pure CP)"
   }
 }

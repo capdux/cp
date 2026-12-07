@@ -1,0 +1,22 @@
+{
+  "name": "filename-reserved-regex",
+  "ver": "4.1.0",
+  "license": "MIT",
+  "description": "Regular expression and matchers for reserved filename characters and Windows device names (npm filename-reserved-regex 1:1 port in pure CP)",
+  "main": "src/index.cp",
+  "keywords": [
+    "filename",
+    "reserved",
+    "regex",
+    "windows",
+    "posix",
+    "sanitize"
+  ],
+  "source": {
+    "registry": "npm",
+    "name": "filename-reserved-regex",
+    "version": "4.1.0",
+    "repo": "https://github.com/sindresorhus/filename-reserved-regex",
+    "license": "MIT"
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "name": "stable-hash-x",
+  "version": "0.2.0",
+  "description": "A fork of stable-hash with ESM and TypeScript support.",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

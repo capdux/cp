@@ -1,0 +1,22 @@
+{
+  "name": "header-case",
+  "ver": "3.0.0",
+  "license": "MIT",
+  "description": "Transform into a dash separated string of capitalized words (npm header-case 1:1 port in pure CP)",
+  "main": "src/index.cp",
+  "keywords": [
+    "header",
+    "case",
+    "header-case",
+    "change-case",
+    "http",
+    "string"
+  ],
+  "source": {
+    "registry": "npm",
+    "name": "header-case",
+    "version": "3.0.0",
+    "repo": "https://github.com/blakeembrey/change-case",
+    "license": "MIT"
+  }
+}

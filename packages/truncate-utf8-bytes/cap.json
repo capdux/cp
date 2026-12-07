@@ -1,0 +1,21 @@
+{
+  "name": "truncate-utf8-bytes",
+  "ver": "1.0.2",
+  "license": "WTFPL",
+  "description": "Truncate string to given length in bytes without splitting multi-byte UTF-8 sequences (npm truncate-utf8-bytes 1:1 port in pure CP)",
+  "main": "src/index.cp",
+  "keywords": [
+    "truncate",
+    "utf8",
+    "bytes",
+    "string",
+    "unicode"
+  ],
+  "source": {
+    "registry": "npm",
+    "name": "truncate-utf8-bytes",
+    "version": "1.0.2",
+    "repo": "https://github.com/parshap/truncate-utf8-bytes",
+    "license": "WTFPL"
+  }
+}

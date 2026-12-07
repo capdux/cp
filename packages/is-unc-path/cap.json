@@ -1,0 +1,7 @@
+{
+  "name": "is-unc-path",
+  "version": "1.0.0",
+  "description": "Returns true if a filepath is a windows UNC file path.",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}
