@@ -1,18 +1,8 @@
-// Source: crates.io/supports-hyperlinks@3.2.0 (https://github.com/zkat/supports-hyperlinks, Apache-2.0) | Upstream LOC: 67 -> CP LOC: 130 (194.0%)
-
-//! Detects whether a terminal supports rendering hyperlinks (OSC 8).
-//!
-//! 1:1 port of `crates.io/supports-hyperlinks@3.2.0`.
-
+// Source: crates.io/supports-hyperlinks@3.2.0 (https://github.com/zkat/supports-hyperlinks, Apache-2.0) | Upstream LOC: 67 -> CP LOC: 70 (104.5%)
 const std = @import("std");
 
-/// Possible stream sources.
-pub enum Stream {
-    Stdout,
-    Stderr,
-}
+pub enum Stream { Stdout, Stderr }
 
-/// Snapshot of environment variables inspected by `supportsHyperlinksWithEnv`.
 pub struct HyperlinkEnv {
     pub force_hyperlink: ([]const u8)? = null,
     pub domterm: ([]const u8)? = null,
@@ -23,7 +13,6 @@ pub struct HyperlinkEnv {
     pub wt_session: ([]const u8)? = null,
     pub konsole_version: ([]const u8)? = null,
 
-    /// Reads all relevant environment variables from the current process environment.
     pub static fn fromProcess() -> HyperlinkEnv {
         return HyperlinkEnv {
             force_hyperlink: getEnv("FORCE_HYPERLINK"),
@@ -39,92 +28,43 @@ pub struct HyperlinkEnv {
 }
 
 fn getEnv(name: [*:0]const u8) -> ([]const u8)? {
-    if (ptr := std.c.getenv(name)) {
-        return std.mem.span(ptr);
-    }
+    if (ptr := std.c.getenv(name)) return std.mem.span(ptr);
     return null;
 }
 
-/// Returns `true` if the given environment snapshot indicates terminal hyperlink support.
+fn inList(val: []const u8, items: []const []const u8) -> bool {
+    for (item of items) {
+        if (std.mem.eql(u8, val, item)) return true;
+    }
+    return false;
+}
+
 pub fn supportsHyperlinksWithEnv(env: HyperlinkEnv) -> bool {
-    // Hyperlinks can be forced through this env var.
-    if (arg := env.force_hyperlink) {
-        const trimmed = std.mem.trim(u8, arg, " \t\r\n");
-        return !std.mem.eql(u8, trimmed, "0");
+    if (arg := env.force_hyperlink) return !std.mem.eql(u8, std.mem.trim(u8, arg, " \t\r\n"), "0");
+    if (env.domterm != null) return true;
+    if (v := env.vte_version) {
+        if ((std.fmt.parseInt(u32, std.mem.trim(u8, v, " \t\r\n"), 10) catch 0) >= 5000) return true;
     }
-
-    if (env.domterm != null) {
-        // DomTerm
-        return true;
+    if (p := env.term_program) {
+        const progs: [7][]const u8 = ["Hyper", "iTerm.app", "terminology", "WezTerm", "vscode", "ghostty", "zed"];
+        if (inList(p, &progs)) return true;
     }
-
-    if (version_str := env.vte_version) {
-        // VTE-based terminals above v0.50 (Gnome Terminal, Guake, ROXTerm, etc)
-        const parsed = std.fmt.parseInt(u32, std.mem.trim(u8, version_str, " \t\r\n"), 10) catch 0;
-        if (parsed >= 5000) {
-            return true;
-        }
+    if (t := env.term) {
+        const terms: [3][]const u8 = ["xterm-kitty", "alacritty", "alacritty-direct"];
+        if (inList(t, &terms)) return true;
     }
-
-    if (program := env.term_program) {
-        if (std.mem.eql(u8, program, "Hyper") or
-            std.mem.eql(u8, program, "iTerm.app") or
-            std.mem.eql(u8, program, "terminology") or
-            std.mem.eql(u8, program, "WezTerm") or
-            std.mem.eql(u8, program, "vscode") or
-            std.mem.eql(u8, program, "ghostty") or
-            std.mem.eql(u8, program, "zed"))
-        {
-            return true;
-        }
+    if (c := env.colorterm) {
+        if (std.mem.eql(u8, c, "xfce4-terminal")) return true;
     }
-
-    if (term := env.term) {
-        if (std.mem.eql(u8, term, "xterm-kitty") or
-            std.mem.eql(u8, term, "alacritty") or
-            std.mem.eql(u8, term, "alacritty-direct"))
-        {
-            return true;
-        }
-    }
-
-    if (colorterm := env.colorterm) {
-        if (std.mem.eql(u8, colorterm, "xfce4-terminal")) {
-            return true;
-        }
-    }
-
-    // Windows Terminal and Konsole
     return env.wt_session != null or env.konsole_version != null;
 }
 
-/// Returns `true` if the current terminal, detected through various environment
-/// variables, is known to support hyperlink rendering.
-pub fn supports_hyperlinks() -> bool {
-    return supportsHyperlinksWithEnv(HyperlinkEnv.fromProcess());
-}
+pub fn supports_hyperlinks() -> bool { return supportsHyperlinksWithEnv(HyperlinkEnv.fromProcess()); }
+pub fn supportsHyperlinks() -> bool { return supports_hyperlinks(); }
+pub fn onWithEnv(env: HyperlinkEnv, is_tty: bool) -> bool { return (env.force_hyperlink != null or is_tty) and supportsHyperlinksWithEnv(env); }
 
-/// CamelCase alias for `supports_hyperlinks()`.
-pub fn supportsHyperlinks() -> bool {
-    return supports_hyperlinks();
-}
-
-fn isATty(stream: Stream) -> bool {
-    const fd: c_int = switch (stream) {
-        .Stdout => 1,
-        .Stderr => 2,
-    };
-    return std.c.isatty(fd) != 0;
-}
-
-/// Testable version of `on()` accepting an explicit environment and TTY flag.
-pub fn onWithEnv(env: HyperlinkEnv, is_tty: bool) -> bool {
-    return (env.force_hyperlink != null or is_tty) and supportsHyperlinksWithEnv(env);
-}
-
-/// Returns `true` if `stream` is a TTY, and the current terminal
-/// `supports_hyperlinks`.
 pub fn on(stream: Stream) -> bool {
     const env = HyperlinkEnv.fromProcess();
-    return (env.force_hyperlink != null or isATty(stream)) and supportsHyperlinksWithEnv(env);
+    const fd: c_int = if (stream == .Stdout) 1 else 2;
+    return (env.force_hyperlink != null or std.c.isatty(fd) != 0) and supportsHyperlinksWithEnv(env);
 }
