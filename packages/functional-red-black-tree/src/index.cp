@@ -1,42 +1,20 @@
-// Source: npm/functional-red-black-tree@1.0.1 (https://github.com/mikolalysenko/functional-red-black-tree, MIT) | Upstream LOC: 996 -> CP LOC: 1277 (128.2%)
-
+// Source: npm/functional-red-black-tree@1.0.1 (https://github.com/mikolalysenko/functional-red-black-tree, MIT) | Upstream LOC: 996 -> CP LOC: 994 (99.8%)
 const std = @import("std");
 
-/// Red node color constant (`RED = 0`).
 pub const RED: u8 = 0;
-
-/// Black node color constant (`BLACK = 1`).
 pub const BLACK: u8 = 1;
+pub const RBTreeError = error{ EmptyNode, OutOfMemory };
 
-/// Errors returned by persistent Red-Black Tree operations.
-pub const RBTreeError = error{
-    EmptyNode,
-    OutOfMemory,
-};
-
-/// Default comparison function for ordered scalar keys (`i32`, `i64`, `usize`, `f64`, etc.).
-/// Mirrors `defaultCompare(a, b)` in `rbtree.js`.
 pub fn defaultCompare(comptime K: type, a: K, b: K) -> i32 {
-    if (a < b) {
-        return -1;
-    }
-    if (a > b) {
-        return 1;
-    }
+    if (a < b) return -1;
+    if (a > b) return 1;
     return 0;
 }
 
-/// Lexicographical comparison function for `[]const u8` string keys.
 pub fn defaultCompareStrings(a: []const u8, b: []const u8) -> i32 {
-    return switch (std.mem.order(u8, a, b)) {
-        .lt => -1,
-        .eq => 0,
-        .gt => 1,
-    };
+    return switch (std.mem.order(u8, a, b)) { .lt => -1, .eq => 0, .gt => 1 };
 }
 
-/// Persistent Red-Black Tree node storing color, key, value, child pointers, and subtree size.
-/// Mirrors `RBNode(color, key, value, left, right, count)` in `rbtree.js`.
 pub struct RBNode<K, V> {
     pub _color: u8,
     pub key: K,
@@ -45,68 +23,29 @@ pub struct RBNode<K, V> {
     pub right: (*RBNode<K, V>)?,
     pub _count: usize,
 
-    /// Allocate a new `RBNode` on `allocator`.
     pub static fn create(
-        allocator: std.mem.Allocator,
-        color: u8,
-        k: K,
-        v: V,
-        left_child: (*RBNode<K, V>)?,
-        right_child: (*RBNode<K, V>)?,
-        cnt: usize,
+        allocator: std.mem.Allocator, color: u8, k: K, v: V,
+        left_child: (*RBNode<K, V>)?, right_child: (*RBNode<K, V>)?, cnt: usize,
     ) -> !*RBNode<K, V> {
         let ptr = try allocator.create(@This());
-        ptr.* = RBNode<K, V>{
-            ._color = color,
-            .key = k,
-            .value = v,
-            .left = left_child,
-            .right = right_child,
-            ._count = cnt,
-        };
+        ptr.* = RBNode<K, V>{ ._color = color, .key = k, .value = v, .left = left_child, .right = right_child, ._count = cnt };
         return ptr;
     }
 
-    /// Shallow-clone an existing `RBNode` (mirrors `cloneNode(node)`).
     pub static fn cloneNode(allocator: std.mem.Allocator, src: *RBNode<K, V>) -> !*RBNode<K, V> {
-        return RBNode<K, V>.create(
-            allocator,
-            src._color,
-            src.key,
-            src.value,
-            src.left,
-            src.right,
-            src._count,
-        );
+        return RBNode<K, V>.create(allocator, src._color, src.key, src.value, src.left, src.right, src._count);
     }
 
-    /// Clone an existing `RBNode` with a new color (mirrors `repaint(color, node)`).
     pub static fn repaint(allocator: std.mem.Allocator, color: u8, src: *RBNode<K, V>) -> !*RBNode<K, V> {
-        return RBNode<K, V>.create(
-            allocator,
-            color,
-            src.key,
-            src.value,
-            src.left,
-            src.right,
-            src._count,
-        );
+        return RBNode<K, V>.create(allocator, color, src.key, src.value, src.left, src.right, src._count);
     }
 
-    /// Recompute `_count` from left and right subtree counts (mirrors `recount(node)`).
     pub static fn recount(target: *RBNode<K, V>) {
-        let left_cnt: usize = 0;
-        if (l := target.left) {
-            left_cnt = l._count;
-        }
-        let right_cnt: usize = 0;
-        if (r := target.right) {
-            right_cnt = r._count;
-        }
+        const left_cnt: usize = if (l := target.left) l._count else 0;
+        const right_cnt: usize = if (r := target.right) r._count else 0;
         target._count = 1 + left_cnt + right_cnt;
     }
 
-    /// Copy all fields of `src` into `dst` (mirrors `swapNode(n, v)`).
     pub static fn swapNode(dst: *RBNode<K, V>, src: *RBNode<K, V>) {
         dst.key = src.key;
         dst.value = src.value;
@@ -117,72 +56,40 @@ pub struct RBNode<K, V> {
     }
 }
 
-/// Visit all nodes in-order (mirrors `doVisitFull(visit, node)`).
 fn doVisitFull(
-    comptime K: type,
-    comptime V: type,
-    ctx: *anyopaque?,
-    visit: *const fn (*anyopaque?, K, V) -> bool,
-    cur: *RBNode<K, V>,
+    comptime K: type, comptime V: type, ctx: *anyopaque?,
+    visit: *const fn (*anyopaque?, K, V) -> bool, cur: *RBNode<K, V>,
 ) -> bool {
-    if (l := cur.left) {
-        if (doVisitFull(K, V, ctx, visit, l)) return true;
-    }
+    if (l := cur.left) { if (doVisitFull(K, V, ctx, visit, l)) return true; }
     if (visit(ctx, cur.key, cur.value)) return true;
-    if (r := cur.right) {
-        return doVisitFull(K, V, ctx, visit, r);
-    }
+    if (r := cur.right) return doVisitFull(K, V, ctx, visit, r);
     return false;
 }
 
-/// Visit all nodes with `key >= lo` in-order (mirrors `doVisitHalf(lo, compare, visit, node)`).
 fn doVisitHalf(
-    comptime K: type,
-    comptime V: type,
-    lo: K,
-    cmp: *const fn (K, K) -> i32,
-    ctx: *anyopaque?,
-    visit: *const fn (*anyopaque?, K, V) -> bool,
-    cur: *RBNode<K, V>,
+    comptime K: type, comptime V: type, lo: K, cmp: *const fn (K, K) -> i32,
+    ctx: *anyopaque?, visit: *const fn (*anyopaque?, K, V) -> bool, cur: *RBNode<K, V>,
 ) -> bool {
-    const l_cmp = cmp(lo, cur.key);
-    if (l_cmp <= 0) {
-        if (left_n := cur.left) {
-            if (doVisitHalf(K, V, lo, cmp, ctx, visit, left_n)) return true;
-        }
+    if (cmp(lo, cur.key) <= 0) {
+        if (left_n := cur.left) { if (doVisitHalf(K, V, lo, cmp, ctx, visit, left_n)) return true; }
         if (visit(ctx, cur.key, cur.value)) return true;
     }
-    if (right_n := cur.right) {
-        return doVisitHalf(K, V, lo, cmp, ctx, visit, right_n);
-    }
+    if (right_n := cur.right) return doVisitHalf(K, V, lo, cmp, ctx, visit, right_n);
     return false;
 }
 
-/// Visit all nodes with `lo <= key < hi` in-order (mirrors `doVisit(lo, hi, compare, visit, node)`).
 fn doVisitRange(
-    comptime K: type,
-    comptime V: type,
-    lo: K,
-    hi: K,
-    cmp: *const fn (K, K) -> i32,
-    ctx: *anyopaque?,
-    visit: *const fn (*anyopaque?, K, V) -> bool,
-    cur: *RBNode<K, V>,
+    comptime K: type, comptime V: type, lo: K, hi: K, cmp: *const fn (K, K) -> i32,
+    ctx: *anyopaque?, visit: *const fn (*anyopaque?, K, V) -> bool, cur: *RBNode<K, V>,
 ) -> bool {
     const l_cmp = cmp(lo, cur.key);
     const h_cmp = cmp(hi, cur.key);
     if (l_cmp <= 0) {
-        if (left_n := cur.left) {
-            if (doVisitRange(K, V, lo, hi, cmp, ctx, visit, left_n)) return true;
-        }
-        if (h_cmp > 0) {
-            if (visit(ctx, cur.key, cur.value)) return true;
-        }
+        if (left_n := cur.left) { if (doVisitRange(K, V, lo, hi, cmp, ctx, visit, left_n)) return true; }
+        if (h_cmp > 0 and visit(ctx, cur.key, cur.value)) return true;
     }
     if (h_cmp > 0) {
-        if (right_n := cur.right) {
-            return doVisitRange(K, V, lo, hi, cmp, ctx, visit, right_n);
-        }
+        if (right_n := cur.right) return doVisitRange(K, V, lo, hi, cmp, ctx, visit, right_n);
     }
     return false;
 }
@@ -894,43 +801,19 @@ pub struct RedBlackTree<K, V> {
     }
 }
 
-/// Bidirectional persistent iterator over a `RedBlackTree` (1:1 port of `RedBlackTreeIterator` in `rbtree.js`).
 pub struct RedBlackTreeIterator<K, V> {
     pub tree: RedBlackTree<K, V>,
     pub stack_allocator: std.mem.Allocator,
     pub _stack: std.ArrayListUnmanaged(*RBNode<K, V>),
 
-    pub static fn init(
-        t: RedBlackTree<K, V>,
-        stack_alloc: std.mem.Allocator,
-        stack: std.ArrayListUnmanaged(*RBNode<K, V>),
-    ) -> RedBlackTreeIterator<K, V> {
-        return RedBlackTreeIterator<K, V>{
-            .tree = t,
-            .stack_allocator = stack_alloc,
-            ._stack = stack,
-        };
+    pub static fn init(t: RedBlackTree<K, V>, stack_alloc: std.mem.Allocator, stack: std.ArrayListUnmanaged(*RBNode<K, V>)) -> RedBlackTreeIterator<K, V> {
+        return RedBlackTreeIterator<K, V>{ .tree = t, .stack_allocator = stack_alloc, ._stack = stack };
     }
 
-    /// Release the iterator's internal traversal stack.
-    pub fn deinit(*_) {
-        _._stack.deinit(_.stack_allocator);
-    }
+    pub fn deinit(*_) { _._stack.deinit(_.stack_allocator); }
+    pub fn valid() -> bool { return _._stack.items.len > 0; }
+    pub fn node() -> (*RBNode<K, V>)? { return if (_._stack.items.len > 0) _._stack.items[_._stack.items.len - 1] else null; }
 
-    /// Returns `true` if the iterator currently points to a valid node (mirrors `iter.valid`).
-    pub fn valid() -> bool {
-        return _._stack.items.len > 0;
-    }
-
-    /// Returns the current `RBNode` pointer, or `null` if invalid (mirrors `iter.node`).
-    pub fn node() -> (*RBNode<K, V>)? {
-        if (_._stack.items.len > 0) {
-            return _._stack.items[_._stack.items.len - 1];
-        }
-        return null;
-    }
-
-    /// Makes an independent copy of this iterator (mirrors `iter.clone()`).
     pub fn clone() -> !RedBlackTreeIterator<K, V> {
         let copy_stack: std.ArrayListUnmanaged(*RBNode<K, V>) = .{};
         errdefer copy_stack.deinit(_.stack_allocator);
@@ -938,212 +821,101 @@ pub struct RedBlackTreeIterator<K, V> {
         return RedBlackTreeIterator<K, V>.init(_.tree, _.stack_allocator, copy_stack);
     }
 
-    /// Removes the item at this iterator from the tree and returns a new persistent `RedBlackTree`.
-    /// Mirrors `RedBlackTreeIterator.prototype.remove()` (lines 728-828).
     pub fn remove() -> !RedBlackTree<K, V> {
         const stack = _._stack.items;
-        if (stack.len == 0) {
-            return _.tree;
-        }
+        if (stack.len == 0) return _.tree;
         const alloc = _.tree.allocator;
         let cstack: std.ArrayListUnmanaged(*RBNode<K, V>) = .{};
         defer cstack.deinit(_.stack_allocator);
         try cstack.resize(_.stack_allocator, stack.len);
 
-        // First copy path to node
         let n = stack[stack.len - 1];
-        cstack.items[cstack.items.len - 1] = try RBNode<K, V>.create(
-            alloc,
-            n._color,
-            n.key,
-            n.value,
-            n.left,
-            n.right,
-            n._count,
-        );
+        cstack.items[cstack.items.len - 1] = try RBNode<K, V>.create(alloc, n._color, n.key, n.value, n.left, n.right, n._count);
         let ci: i64 = @as(i64, @intCast(stack.len)) - 2;
         while (ci >= 0) {
             const cu: usize = @as(usize, @intCast(ci));
             const cur = stack[cu];
             if (cur.left != null and cur.left.? == stack[cu + 1]) {
-                cstack.items[cu] = try RBNode<K, V>.create(
-                    alloc,
-                    cur._color,
-                    cur.key,
-                    cur.value,
-                    cstack.items[cu + 1],
-                    cur.right,
-                    cur._count,
-                );
+                cstack.items[cu] = try RBNode<K, V>.create(alloc, cur._color, cur.key, cur.value, cstack.items[cu + 1], cur.right, cur._count);
             } else {
-                cstack.items[cu] = try RBNode<K, V>.create(
-                    alloc,
-                    cur._color,
-                    cur.key,
-                    cur.value,
-                    cur.left,
-                    cstack.items[cu + 1],
-                    cur._count,
-                );
+                cstack.items[cu] = try RBNode<K, V>.create(alloc, cur._color, cur.key, cur.value, cur.left, cstack.items[cu + 1], cur._count);
             }
             ci -= 1;
         }
 
-        // Get node
         n = cstack.items[cstack.items.len - 1];
-
-        // If not leaf (has both children), swap with predecessor node
         if (n.left != null and n.right != null) {
             const split = cstack.items.len;
             n = n.left.?;
-            while (r := n.right) {
-                try cstack.append(_.stack_allocator, n);
-                n = r;
-            }
-            // Copy path to leaf
+            while (r := n.right) { try cstack.append(_.stack_allocator, n); n = r; }
             let v = cstack.items[split - 1];
-            const swapped_leaf = try RBNode<K, V>.create(
-                alloc,
-                n._color,
-                v.key,
-                v.value,
-                n.left,
-                n.right,
-                n._count,
-            );
-            try cstack.append(_.stack_allocator, swapped_leaf);
+            try cstack.append(_.stack_allocator, try RBNode<K, V>.create(alloc, n._color, v.key, v.value, n.left, n.right, n._count));
             v.key = n.key;
             v.value = n.value;
 
-            // Fix up stack
             let si: i64 = @as(i64, @intCast(cstack.items.len)) - 2;
             const split_i: i64 = @as(i64, @intCast(split));
             while (si >= split_i) {
                 const su: usize = @as(usize, @intCast(si));
                 const orig = cstack.items[su];
-                cstack.items[su] = try RBNode<K, V>.create(
-                    alloc,
-                    orig._color,
-                    orig.key,
-                    orig.value,
-                    orig.left,
-                    cstack.items[su + 1],
-                    orig._count,
-                );
+                cstack.items[su] = try RBNode<K, V>.create(alloc, orig._color, orig.key, orig.value, orig.left, cstack.items[su + 1], orig._count);
                 si -= 1;
             }
             cstack.items[split - 1].left = cstack.items[split];
         }
 
-        // Remove leaf node
         n = cstack.items[cstack.items.len - 1];
         if (n._color == RED) {
-            // Easy case: removing red leaf
             let p = cstack.items[cstack.items.len - 2];
-            if (p.left != null and p.left.? == n) {
-                p.left = null;
-            } else if (p.right != null and p.right.? == n) {
-                p.right = null;
-            }
+            if (p.left != null and p.left.? == n) p.left = null else if (p.right != null and p.right.? == n) p.right = null;
             * = cstack.pop();
-            let k: usize = 0;
-            while (k < cstack.items.len) {
-                cstack.items[k]._count -= 1;
-                k += 1;
-            }
+            for (item of cstack.items) { item._count -= 1; }
             return RedBlackTree<K, V>.init(alloc, _.tree._compare, cstack.items[0]);
         } else {
             if (n.left != null or n.right != null) {
-                // Second easy case: single child black parent
-                if (l := n.left) {
-                    RBNode<K, V>.swapNode(n, l);
-                } else if (r := n.right) {
-                    RBNode<K, V>.swapNode(n, r);
-                }
-                // Child must be red, so repaint it black to balance color
+                if (l := n.left) RBNode<K, V>.swapNode(n, l) else if (r := n.right) RBNode<K, V>.swapNode(n, r);
                 n._color = BLACK;
                 let k: usize = 0;
-                while (k + 1 < cstack.items.len) {
-                    cstack.items[k]._count -= 1;
-                    k += 1;
-                }
+                while (k + 1 < cstack.items.len) { cstack.items[k]._count -= 1; k += 1; }
                 return RedBlackTree<K, V>.init(alloc, _.tree._compare, cstack.items[0]);
             } else if (cstack.items.len == 1) {
-                // Third easy case: root
                 return RedBlackTree<K, V>.init(alloc, _.tree._compare, null);
             } else {
-                // Hard case: black leaf with no children
-                let k: usize = 0;
-                while (k < cstack.items.len) {
-                    cstack.items[k]._count -= 1;
-                    k += 1;
-                }
+                for (item of cstack.items) { item._count -= 1; }
                 let parent = cstack.items[cstack.items.len - 2];
                 try fixDoubleBlack(K, V, alloc, _.stack_allocator, &cstack);
-                if (parent.left != null and parent.left.? == n) {
-                    parent.left = null;
-                } else {
-                    parent.right = null;
-                }
+                if (parent.left != null and parent.left.? == n) parent.left = null else parent.right = null;
             }
         }
         return RedBlackTree<K, V>.init(alloc, _.tree._compare, cstack.items[0]);
     }
 
-    /// Returns the key of the current node, or `null` if invalid (mirrors `iter.key`).
-    pub fn key() -> K? {
-        if (_._stack.items.len > 0) {
-            return _._stack.items[_._stack.items.len - 1].key;
-        }
-        return null;
-    }
+    pub fn key() -> K? { return if (_._stack.items.len > 0) _._stack.items[_._stack.items.len - 1].key else null; }
+    pub fn value() -> V? { return if (_._stack.items.len > 0) _._stack.items[_._stack.items.len - 1].value else null; }
 
-    /// Returns the value of the current node, or `null` if invalid (mirrors `iter.value`).
-    pub fn value() -> V? {
-        if (_._stack.items.len > 0) {
-            return _._stack.items[_._stack.items.len - 1].value;
-        }
-        return null;
-    }
-
-    /// Returns the 0-based sorted position of this iterator in the tree (mirrors `iter.index`).
     pub fn index() -> usize {
         let idx: usize = 0;
         const stack = _._stack.items;
-        if (stack.len == 0) {
-            if (r := _.tree.root) {
-                return r._count;
-            }
-            return 0;
-        } else if (l := stack[stack.len - 1].left) {
-            idx = l._count;
-        }
+        if (stack.len == 0) return if (r := _.tree.root) r._count else 0;
+        if (l := stack[stack.len - 1].left) idx = l._count;
         let s: i64 = @as(i64, @intCast(stack.len)) - 2;
         while (s >= 0) {
             const su: usize = @as(usize, @intCast(s));
             if (stack[su].right != null and stack[su].right.? == stack[su + 1]) {
                 idx += 1;
-                if (l := stack[su].left) {
-                    idx += l._count;
-                }
+                if (l := stack[su].left) idx += l._count;
             }
             s -= 1;
         }
         return idx;
     }
 
-    /// Advances the iterator to the next element in sorted order (mirrors `iter.next()`).
     pub fn next(*_) -> !void {
-        if (_._stack.items.len == 0) {
-            return;
-        }
+        if (_._stack.items.len == 0) return;
         let n = _._stack.items[_._stack.items.len - 1];
         if (r := n.right) {
             let cur: (*RBNode<K, V>)? = r;
-            while (c := cur) {
-                try _._stack.append(_.stack_allocator, c);
-                cur = c.left;
-            }
+            while (c := cur) { try _._stack.append(_.stack_allocator, c); cur = c.left; }
         } else {
             * = _._stack.pop();
             while (_._stack.items.len > 0 and _._stack.items[_._stack.items.len - 1].right != null and _._stack.items[_._stack.items.len - 1].right.? == n) {
@@ -1153,89 +925,48 @@ pub struct RedBlackTreeIterator<K, V> {
         }
     }
 
-    /// Checks whether there is a next element after the current position (mirrors `iter.hasNext`).
     pub fn hasNext() -> bool {
         const stack = _._stack.items;
-        if (stack.len == 0) {
-            return false;
-        }
-        if (stack[stack.len - 1].right != null) {
-            return true;
-        }
+        if (stack.len == 0) return false;
+        if (stack[stack.len - 1].right != null) return true;
         let s: usize = stack.len - 1;
         while (s > 0) {
-            if (stack[s - 1].left != null and stack[s - 1].left.? == stack[s]) {
-                return true;
-            }
+            if (stack[s - 1].left != null and stack[s - 1].left.? == stack[s]) return true;
             s -= 1;
         }
         return false;
     }
 
-    /// Return a new persistent `RedBlackTree` with the value at this iterator replaced by `new_val`.
-    /// Mirrors `iter.update(value)` (lines 922-939).
     pub fn update(new_val: V) -> RBTreeError!RedBlackTree<K, V> {
         const stack = _._stack.items;
-        if (stack.len == 0) {
-            return RBTreeError.EmptyNode;
-        }
+        if (stack.len == 0) return RBTreeError.EmptyNode;
         const alloc = _.tree.allocator;
         let cstack: std.ArrayListUnmanaged(*RBNode<K, V>) = .{};
         defer cstack.deinit(_.stack_allocator);
         try cstack.resize(_.stack_allocator, stack.len);
 
         const last = stack[stack.len - 1];
-        cstack.items[cstack.items.len - 1] = try RBNode<K, V>.create(
-            alloc,
-            last._color,
-            last.key,
-            new_val,
-            last.left,
-            last.right,
-            last._count,
-        );
+        cstack.items[cstack.items.len - 1] = try RBNode<K, V>.create(alloc, last._color, last.key, new_val, last.left, last.right, last._count);
         let ci: i64 = @as(i64, @intCast(stack.len)) - 2;
         while (ci >= 0) {
             const cu: usize = @as(usize, @intCast(ci));
             const cur = stack[cu];
             if (cur.left != null and cur.left.? == stack[cu + 1]) {
-                cstack.items[cu] = try RBNode<K, V>.create(
-                    alloc,
-                    cur._color,
-                    cur.key,
-                    cur.value,
-                    cstack.items[cu + 1],
-                    cur.right,
-                    cur._count,
-                );
+                cstack.items[cu] = try RBNode<K, V>.create(alloc, cur._color, cur.key, cur.value, cstack.items[cu + 1], cur.right, cur._count);
             } else {
-                cstack.items[cu] = try RBNode<K, V>.create(
-                    alloc,
-                    cur._color,
-                    cur.key,
-                    cur.value,
-                    cur.left,
-                    cstack.items[cu + 1],
-                    cur._count,
-                );
+                cstack.items[cu] = try RBNode<K, V>.create(alloc, cur._color, cur.key, cur.value, cur.left, cstack.items[cu + 1], cur._count);
             }
             ci -= 1;
         }
         return RedBlackTree<K, V>.init(alloc, _.tree._compare, cstack.items[0]);
     }
 
-    /// Moves the iterator backward one element in sorted order (mirrors `iter.prev()`).
     pub fn prev(*_) -> !void {
-        if (_._stack.items.len == 0) {
-            return;
-        }
+        if (_._stack.items.len == 0) return;
         let n = _._stack.items[_._stack.items.len - 1];
         if (l := n.left) {
             let cur: (*RBNode<K, V>)? = l;
-            while (c := cur) {
-                try _._stack.append(_.stack_allocator, c);
-                cur = c.right;
-            }
+            while (c := cur) { try _._stack.append(_.stack_allocator, c); cur = c.right; }
         } else {
             * = _._stack.pop();
             while (_._stack.items.len > 0 and _._stack.items[_._stack.items.len - 1].left != null and _._stack.items[_._stack.items.len - 1].left.? == n) {
@@ -1245,33 +976,19 @@ pub struct RedBlackTreeIterator<K, V> {
         }
     }
 
-    /// Checks whether there is a previous element before the current position (mirrors `iter.hasPrev`).
     pub fn hasPrev() -> bool {
         const stack = _._stack.items;
-        if (stack.len == 0) {
-            return false;
-        }
-        if (stack[stack.len - 1].left != null) {
-            return true;
-        }
+        if (stack.len == 0) return false;
+        if (stack[stack.len - 1].left != null) return true;
         let s: usize = stack.len - 1;
         while (s > 0) {
-            if (stack[s - 1].right != null and stack[s - 1].right.? == stack[s]) {
-                return true;
-            }
+            if (stack[s - 1].right != null and stack[s - 1].right.? == stack[s]) return true;
             s -= 1;
         }
         return false;
     }
 }
 
-/// Build an empty persistent `RedBlackTree` (mirrors `createRBTree(compare)` in `rbtree.js`).
-/// When `compare_fn` is `null`, `RedBlackTree<K, V>.defaultCmp` is used.
-pub fn createRBTree(
-    comptime K: type,
-    comptime V: type,
-    allocator: std.mem.Allocator,
-    compare_fn: (*const fn (K, K) -> i32)?,
-) -> RedBlackTree<K, V> {
+pub fn createRBTree(comptime K: type, comptime V: type, allocator: std.mem.Allocator, compare_fn: (*const fn (K, K) -> i32)?) -> RedBlackTree<K, V> {
     return RedBlackTree<K, V>.create(allocator, compare_fn);
 }

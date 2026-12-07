@@ -4,9 +4,7 @@ import { test, expect } from "cap:test";
 import {
     StepType,
     PathStep,
-    ValueKind,
-    FieldValue,
-    valueType,
+    deinitValue,
     parsePath,
     setValue,
     appendField,
@@ -51,57 +49,57 @@ test("append-field: parsePath handles simple, nested, indexed, append, and malfo
 
 test("append-field: appendField scalar, duplicate promotion, nested objects and arrays", () => {
     const alloc = std.heap.page_allocator;
-    let store = FieldValue.initObject();
-    defer store.deinit(alloc);
+    let store = std.json.Value{ .object = std.json.ObjectMap.init(alloc) };
+    defer deinitValue(alloc, &store);
 
     try appendField(alloc, &store, "name", "alice");
-    const name_val = store.getObject("name").?;
-    expect(valueType(name_val) == ValueKind.scalar).toBe(true);
-    expect(strEq(name_val.scalar, "alice")).toBe(true);
+    const name_val = store.object.getPtr("name").?;
+    expect(name_val.* == .string).toBe(true);
+    expect(strEq(name_val.string, "alice")).toBe(true);
 
     // Duplicate scalar promotes to array
     try appendField(alloc, &store, "name", "bob");
-    const name_arr = store.getObject("name").?;
-    expect(valueType(name_arr) == ValueKind.array).toBe(true);
+    const name_arr = store.object.getPtr("name").?;
+    expect(name_arr.* == .array).toBe(true);
     expect(name_arr.array.items.len == 2).toBe(true);
-    expect(strEq(name_arr.array.items[0].scalar, "alice")).toBe(true);
-    expect(strEq(name_arr.array.items[1].scalar, "bob")).toBe(true);
+    expect(strEq(name_arr.array.items[0].string, "alice")).toBe(true);
+    expect(strEq(name_arr.array.items[1].string, "bob")).toBe(true);
 
     // Append syntax `tags[]`
     try appendField(alloc, &store, "tags[]", "cp");
     try appendField(alloc, &store, "tags[]", "zig");
-    const tags = store.getObject("tags").?;
+    const tags = store.object.getPtr("tags").?;
     expect(tags.array.items.len == 2).toBe(true);
-    expect(strEq(tags.array.items[0].scalar, "cp")).toBe(true);
-    expect(strEq(tags.array.items[1].scalar, "zig")).toBe(true);
+    expect(strEq(tags.array.items[0].string, "cp")).toBe(true);
+    expect(strEq(tags.array.items[1].string, "zig")).toBe(true);
 
     // Nested object and array index
     try appendField(alloc, &store, "user[scores][1]", "42");
-    const user = store.getObject("user").?;
-    const scores = user.getObject("scores").?;
+    const user = store.object.getPtr("user").?;
+    const scores = user.object.getPtr("scores").?;
     expect(scores.array.items.len == 2).toBe(true);
-    expect(valueType(&scores.array.items[0]) == ValueKind.undef).toBe(true);
-    expect(strEq(scores.array.items[1].scalar, "42")).toBe(true);
+    expect(scores.array.items[0] == .null).toBe(true);
+    expect(strEq(scores.array.items[1].string, "42")).toBe(true);
 });
 
 test("append-field: scalar-to-object and array-to-object coercion", () => {
     const alloc = std.heap.page_allocator;
-    let store = FieldValue.initObject();
-    defer store.deinit(alloc);
+    let store = std.json.Value{ .object = std.json.ObjectMap.init(alloc) };
+    defer deinitValue(alloc, &store);
 
     // Scalar coerced to object with "" key
     try appendField(alloc, &store, "a", "root");
     try appendField(alloc, &store, "a[b]", "child");
-    const a_obj = store.getObject("a").?;
-    expect(valueType(a_obj) == ValueKind.object).toBe(true);
-    expect(strEq(a_obj.getObject("").?.scalar, "root")).toBe(true);
-    expect(strEq(a_obj.getObject("b").?.scalar, "child")).toBe(true);
+    const a_obj = store.object.getPtr("a").?;
+    expect(a_obj.* == .object).toBe(true);
+    expect(strEq(a_obj.object.getPtr("").?.string, "root")).toBe(true);
+    expect(strEq(a_obj.object.getPtr("b").?.string, "child")).toBe(true);
 
     // Array coerced to object when accessed with non-digit key
     try appendField(alloc, &store, "mix[0]", "zero");
     try appendField(alloc, &store, "mix[key]", "val");
-    const mix_obj = store.getObject("mix").?;
-    expect(valueType(mix_obj) == ValueKind.object).toBe(true);
-    expect(strEq(mix_obj.getObject("0").?.scalar, "zero")).toBe(true);
-    expect(strEq(mix_obj.getObject("key").?.scalar, "val")).toBe(true);
+    const mix_obj = store.object.getPtr("mix").?;
+    expect(mix_obj.* == .object).toBe(true);
+    expect(strEq(mix_obj.object.getPtr("0").?.string, "zero")).toBe(true);
+    expect(strEq(mix_obj.object.getPtr("key").?.string, "val")).toBe(true);
 });

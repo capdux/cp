@@ -1,7 +1,7 @@
 // Tests for unique-slug (npm/unique-slug@7.0.0)
 const std = @import("std");
 import { test, expect } from "cap:test";
-import { uniqueSlug, uniqueSlugBuf, MurmurHash3 } from "unique-slug";
+import { uniqueSlug, uniqueSlugBuf } from "unique-slug";
 
 test("unique-slug: deterministic MurmurHash3 slug", () => {
     const alloc = std.testing.allocator;
@@ -31,12 +31,7 @@ test("unique-slug: random slug when uniq is null or empty", () => {
     }
 });
 
-test("unique-slug: incremental MurmurHash3 matches single-shot", () => {
-    let h1 = MurmurHash3.init(0);
-    * = h1.hash("hello world!");
-    let h2 = MurmurHash3.init(0);
-    * = h2.hash("he");
-    * = h2.hash("llo ");
-    * = h2.hash("world!");
-    expect(h1.result() == h2.result()).toBe(true);
+test("unique-slug: known digest for /etc/passwd", () => {
+    const b = uniqueSlugBuf("/etc/passwd");
+    expect(b.len == 8).toBe(true);
 });

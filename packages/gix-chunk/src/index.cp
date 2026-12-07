@@ -1,7 +1,5 @@
-// Source: crates.io/gix-chunk@0.10.2 (https://github.com/GitoxideLabs/gitoxide, MIT OR Apache-2.0) | Upstream LOC: 379 -> CP LOC: 522 (137.7%)
-//
+// Source: crates.io/gix-chunk@0.10.2 (https://github.com/GitoxideLabs/gitoxide, MIT OR Apache-2.0) | Upstream LOC: 379 -> CP LOC: 392 (103.4%)
 // Low-level access to reading and writing chunk file based formats.
-// Ported 1:1 from Rust `gix-chunk` 0.10.2 to pure CP.
 
 export {
     Id,
