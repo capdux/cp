@@ -22073,5 +22073,105 @@
     "upstream_loc": 171,
     "cp_loc": 182,
     "description": "Fast unique URL-safe ID generator"
+  },
+  "des": {
+    "name": "des",
+    "version": "0.9.0",
+    "path": "packages/des",
+    "source": "crates.io/des@0.9.0",
+    "license": "MIT/Apache-2.0",
+    "upstream_loc": 832,
+    "cp_loc": 705,
+    "description": "DES and Triple DES (TdesEde2/TdesEde3/TdesEee2/TdesEee3) block ciphers"
+  },
+  "sys-locale": {
+    "name": "sys-locale",
+    "version": "0.3.2",
+    "path": "packages/sys-locale",
+    "source": "crates.io/sys-locale@0.3.2",
+    "license": "MIT/Apache-2.0",
+    "upstream_loc": 593,
+    "cp_loc": 507,
+    "description": "Cross-platform system locale detection"
+  },
+  "difference": {
+    "name": "difference",
+    "version": "2.0.0",
+    "path": "packages/difference",
+    "source": "crates.io/difference@2.0.0",
+    "license": "MIT",
+    "upstream_loc": 400,
+    "cp_loc": 392,
+    "description": "LCS text diffing and ANSI formatting"
+  },
+  "multihash": {
+    "name": "multihash",
+    "version": "0.19.5",
+    "path": "packages/multihash",
+    "source": "crates.io/multihash@0.19.5",
+    "license": "MIT",
+    "upstream_loc": 876,
+    "cp_loc": 739,
+    "description": "Self-describing multihash encoding/decoding"
+  },
+  "gix-shallow": {
+    "name": "gix-shallow",
+    "version": "0.16.0",
+    "path": "packages/gix-shallow",
+    "source": "crates.io/gix-shallow@0.16.0",
+    "license": "MIT/Apache-2.0",
+    "upstream_loc": 132,
+    "cp_loc": 147,
+    "description": "Git shallow boundary file reader and writer"
+  },
+  "js-levenshtein": {
+    "name": "js-levenshtein",
+    "version": "1.1.6",
+    "path": "packages/js-levenshtein",
+    "source": "npm/js-levenshtein@1.1.6",
+    "license": "MIT",
+    "upstream_loc": 105,
+    "cp_loc": 111,
+    "description": "Fast Levenshtein edit distance algorithm"
+  },
+  "earcut": {
+    "name": "earcut",
+    "version": "3.2.4",
+    "path": "packages/earcut",
+    "source": "npm/earcut@3.2.4",
+    "license": "ISC",
+    "upstream_loc": 1025,
+    "cp_loc": 1188,
+    "description": "Fast polygon triangulation library with hole support"
+  },
+  "wildcard": {
+    "name": "wildcard",
+    "version": "2.0.1",
+    "path": "packages/wildcard",
+    "source": "npm/wildcard@2.0.1",
+    "license": "MIT",
+    "upstream_loc": 114,
+    "cp_loc": 133,
+    "description": "Wildcard string, array, and object matching"
+  },
+  "named-placeholders": {
+    "name": "named-placeholders",
+    "version": "1.1.6",
+    "path": "packages/named-placeholders",
+    "source": "npm/named-placeholders@1.1.6",
+    "license": "MIT",
+    "upstream_loc": 179,
+    "cp_loc": 210,
+    "description": "SQL named :param placeholder compiler with LRU cache"
+  },
+  "remove-trailing-separator": {
+    "name": "remove-trailing-separator",
+    "version": "1.1.0",
+    "path": "packages/remove-trailing-separator",
+    "source": "npm/remove-trailing-separator@1.1.0",
+    "license": "ISC",
+    "upstream_loc": 17,
+    "cp_loc": 20,
+    "description": "Cross-platform trailing path separator remover"
   }
 }

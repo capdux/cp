@@ -1,0 +1,16 @@
+{
+  "name": "gix-shallow",
+  "version": "0.16.0",
+  "ver": "0.16.0",
+  "description": "Handle Git shallow boundary files (read, write, Update) — 1:1 port of crates.io/gix-shallow",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "gix-shallow",
+    "ver": "0.16.0",
+    "repo": "https://github.com/GitoxideLabs/gitoxide",
+    "license": "MIT OR Apache-2.0"
+  }
+}

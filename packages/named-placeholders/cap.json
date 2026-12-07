@@ -1,0 +1,14 @@
+{
+  "name": "named-placeholders",
+  "ver": "1.1.6",
+  "description": "Compile named SQL placeholders (:name) to positional (?) or numbered ($1) parameters",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "npm",
+    "name": "named-placeholders",
+    "version": "1.1.6",
+    "repo": "https://github.com/mysqljs/named-placeholders",
+    "license": "MIT"
+  }
+}

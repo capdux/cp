@@ -1,0 +1,14 @@
+{
+  "name": "wildcard",
+  "ver": "2.0.1",
+  "description": "Very simple wildcard matching for strings, arrays, and key-value maps",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "npm",
+    "name": "wildcard",
+    "version": "2.0.1",
+    "repo": "https://github.com/DamonOehlman/wildcard",
+    "license": "MIT"
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "name": "earcut",
+  "ver": "3.2.4",
+  "description": "Fast polygon triangulation library with holes, z-order hashing, block-bbox hole bridging, and Delaunay refinement",
+  "main": "src/index.cp",
+  "license": "ISC",
+  "source": {
+    "registry": "npm",
+    "name": "earcut",
+    "version": "3.2.4",
+    "repo": "https://github.com/mapbox/earcut",
+    "license": "ISC"
+  }
+}

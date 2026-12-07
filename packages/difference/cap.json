@@ -1,0 +1,16 @@
+{
+  "name": "difference",
+  "version": "2.0.0",
+  "ver": "2.0.0",
+  "description": "Text diffing and assertion library using LCS (Changeset, Difference, lcs, merge, ANSI display) — 1:1 port of crates.io/difference",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "crates.io",
+    "name": "difference",
+    "ver": "2.0.0",
+    "repo": "https://github.com/johannhof/difference.rs",
+    "license": "MIT"
+  }
+}

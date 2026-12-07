@@ -1,0 +1,14 @@
+{
+  "name": "remove-trailing-separator",
+  "ver": "1.1.0",
+  "description": "Removes separators from the end of the string",
+  "main": "src/index.cp",
+  "license": "ISC",
+  "source": {
+    "registry": "npm",
+    "name": "remove-trailing-separator",
+    "version": "1.1.0",
+    "repo": "https://github.com/darsain/remove-trailing-separator",
+    "license": "ISC"
+  }
+}

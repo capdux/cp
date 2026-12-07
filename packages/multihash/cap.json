@@ -1,0 +1,16 @@
+{
+  "name": "multihash",
+  "version": "0.19.5",
+  "ver": "0.19.5",
+  "description": "Self-describing hash digest format (Multihash, varint framing, no_std_io, SCALE & serde codecs, arbitrary generator) — 1:1 port of crates.io/multihash",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "crates.io",
+    "name": "multihash",
+    "ver": "0.19.5",
+    "repo": "https://github.com/multiformats/rust-multihash",
+    "license": "MIT"
+  }
+}

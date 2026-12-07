@@ -1,0 +1,14 @@
+{
+  "name": "js-levenshtein",
+  "ver": "1.1.6",
+  "description": "Fast Levenshtein distance calculation (4-column unrolled Myers/Wagner-Fischer)",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "npm",
+    "name": "js-levenshtein",
+    "version": "1.1.6",
+    "repo": "https://github.com/gustf/js-levenshtein",
+    "license": "MIT"
+  }
+}

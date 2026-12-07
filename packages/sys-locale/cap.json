@@ -1,0 +1,16 @@
+{
+  "name": "sys-locale",
+  "version": "0.3.2",
+  "ver": "0.3.2",
+  "description": "Obtain the current system or application BCP 47 locale(s) across Unix, Apple, Windows, Android — 1:1 port of crates.io/sys-locale",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "sys-locale",
+    "ver": "0.3.2",
+    "repo": "https://github.com/1Password/sys-locale",
+    "license": "MIT OR Apache-2.0"
+  }
+}
