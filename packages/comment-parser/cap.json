@@ -1,0 +1,7 @@
+{
+  "name": "comment-parser",
+  "version": "1.4.11",
+  "description": "Generic JSDoc-like block comment parser, stringifier, inspector, and transforms",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

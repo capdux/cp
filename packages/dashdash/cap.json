@@ -1,0 +1,7 @@
+{
+  "name": "dashdash",
+  "version": "2.0.0",
+  "description": "Light, featureful and explicit CLI option parsing library with help formatting and bash completion",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

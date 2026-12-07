@@ -1,0 +1,7 @@
+{
+  "name": "nkeys",
+  "version": "0.6.0",
+  "description": "NATS NKey Ed25519 signing and X25519 Curve keypair library with Base32 + CRC16-XMODEM encoding",
+  "entry": "src/index.cp",
+  "license": "Apache-2.0"
+}

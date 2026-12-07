@@ -1,0 +1,7 @@
+{
+  "name": "by-address",
+  "version": "1.2.1",
+  "description": "Wrapper types for comparing, ordering, and hashing pointers by address rather than value",
+  "entry": "src/index.cp",
+  "license": "MIT OR Apache-2.0"
+}

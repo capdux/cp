@@ -1,0 +1,7 @@
+{
+  "name": "tempy",
+  "version": "3.2.0",
+  "description": "Get a random temporary file or directory path",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

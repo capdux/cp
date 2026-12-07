@@ -24773,5 +24773,105 @@
     "upstream_loc": 455,
     "cp_loc": 501,
     "description": "Convert glob patterns to regular expression strings with brace expansion, character classes, and extglob support"
+  },
+  "is-wsl": {
+    "name": "is-wsl",
+    "version": "0.4.0",
+    "path": "packages/is-wsl",
+    "source": "crates.io/is-wsl@0.4.0",
+    "license": "MIT",
+    "upstream_loc": 65,
+    "cp_loc": 71,
+    "description": "Detect if the process is running inside Windows Subsystem for Linux (WSL)"
+  },
+  "gix-packetline": {
+    "name": "gix-packetline",
+    "version": "0.24.2",
+    "path": "packages/gix-packetline",
+    "source": "crates.io/gix-packetline@0.24.2",
+    "license": "MIT OR Apache-2.0",
+    "upstream_loc": 2050,
+    "cp_loc": 1795,
+    "description": "Git pkt-line wire protocol encoder, decoder, sideband demultiplexer, and streaming peekable iterator"
+  },
+  "is-docker": {
+    "name": "is-docker",
+    "version": "0.2.0",
+    "path": "packages/is-docker",
+    "source": "crates.io/is-docker@0.2.0",
+    "license": "MIT",
+    "upstream_loc": 23,
+    "cp_loc": 27,
+    "description": "Check if the process is running inside a Docker container"
+  },
+  "by-address": {
+    "name": "by-address",
+    "version": "1.2.1",
+    "path": "packages/by-address",
+    "source": "crates.io/by_address@1.2.1",
+    "license": "MIT OR Apache-2.0",
+    "upstream_loc": 369,
+    "cp_loc": 394,
+    "description": "Wrapper types for comparing, ordering, and hashing pointers by address rather than value"
+  },
+  "nkeys": {
+    "name": "nkeys",
+    "version": "0.6.0",
+    "path": "packages/nkeys",
+    "source": "crates.io/nkeys@0.6.0",
+    "license": "Apache-2.0",
+    "upstream_loc": 1035,
+    "cp_loc": 876,
+    "description": "NATS NKey Ed25519 signing and X25519 Curve keypair library with Base32 + CRC16-XMODEM encoding"
+  },
+  "jsprim": {
+    "name": "jsprim",
+    "version": "2.0.2",
+    "path": "packages/jsprim",
+    "source": "npm/jsprim@2.0.2",
+    "license": "MIT",
+    "upstream_loc": 735,
+    "cp_loc": 719,
+    "description": "Utilities for primitive types (deepCopy, deepEqual, isEmpty, hasKey, pluck, flattenObject, parseInteger, rfc1123, iso8601, hrtime)"
+  },
+  "dashdash": {
+    "name": "dashdash",
+    "version": "2.0.0",
+    "path": "packages/dashdash",
+    "source": "npm/dashdash@2.0.0",
+    "license": "MIT",
+    "upstream_loc": 1123,
+    "cp_loc": 1108,
+    "description": "Light, featureful and explicit CLI option parsing library with help formatting and bash completion"
+  },
+  "tempy": {
+    "name": "tempy",
+    "version": "3.2.0",
+    "path": "packages/tempy",
+    "source": "npm/tempy@3.2.0",
+    "license": "MIT",
+    "upstream_loc": 116,
+    "cp_loc": 134,
+    "description": "Get a random temporary file or directory path"
+  },
+  "aws-sign2": {
+    "name": "aws-sign2",
+    "version": "0.7.0",
+    "path": "packages/aws-sign2",
+    "source": "npm/aws-sign2@0.7.0",
+    "license": "Apache-2.0",
+    "upstream_loc": 212,
+    "cp_loc": 224,
+    "description": "AWS S3 v2 request signing (HMAC-SHA1, canonicalizeHeaders, canonicalizeResource, stringToSign)"
+  },
+  "comment-parser": {
+    "name": "comment-parser",
+    "version": "1.4.11",
+    "path": "packages/comment-parser",
+    "source": "npm/comment-parser@1.4.11",
+    "license": "MIT",
+    "upstream_loc": 1134,
+    "cp_loc": 1103,
+    "description": "Generic JSDoc-like block comment parser, stringifier, inspector, and transforms"
   }
 }
