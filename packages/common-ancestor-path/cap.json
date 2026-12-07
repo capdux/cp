@@ -1,0 +1,15 @@
+{
+  "name": "common-ancestor-path",
+  "ver": "2.0.0",
+  "license": "BlueOak-1.0.0",
+  "description": "Find the common ancestor of 2 or more paths on Windows or Unix (pure CP 1:1 port of npm common-ancestor-path).",
+  "main": "src/index.cp",
+  "dependencies": {},
+  "source": {
+    "registry": "npm",
+    "name": "common-ancestor-path",
+    "version": "2.0.0",
+    "repo": "https://github.com/isaacs/common-ancestor-path",
+    "license": "BlueOak-1.0.0"
+  }
+}

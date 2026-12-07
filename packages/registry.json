@@ -22273,5 +22273,105 @@
     "upstream_loc": 2,
     "cp_loc": 2,
     "description": "Stricter RFC 3986 URI component encoder"
+  },
+  "common-ancestor-path": {
+    "name": "common-ancestor-path",
+    "version": "2.0.0",
+    "path": "packages/common-ancestor-path",
+    "source": "npm/common-ancestor-path@2.0.0",
+    "license": "BlueOak-1.0.0",
+    "upstream_loc": 15,
+    "cp_loc": 18,
+    "description": "Find the common ancestor of two or more filesystem paths"
+  },
+  "css-color-keywords": {
+    "name": "css-color-keywords",
+    "version": "1.0.0",
+    "path": "packages/css-color-keywords",
+    "source": "npm/css-color-keywords@1.0.0",
+    "license": "ISC",
+    "upstream_loc": 151,
+    "cp_loc": 179,
+    "description": "Map of CSS named color keywords to hex values"
+  },
+  "matcher": {
+    "name": "matcher",
+    "version": "7.0.0",
+    "path": "packages/matcher",
+    "source": "npm/matcher@7.0.0",
+    "license": "MIT",
+    "upstream_loc": 221,
+    "cp_loc": 251,
+    "description": "Simple wildcard string matcher with negation support"
+  },
+  "split-on-first": {
+    "name": "split-on-first",
+    "version": "4.0.0",
+    "path": "packages/split-on-first",
+    "source": "npm/split-on-first@4.0.0",
+    "license": "MIT",
+    "upstream_loc": 38,
+    "cp_loc": 39,
+    "description": "Split a string on the first occurrence of a separator or regex"
+  },
+  "jsep": {
+    "name": "jsep",
+    "version": "1.6.0",
+    "path": "packages/jsep",
+    "source": "npm/jsep@1.6.0",
+    "license": "MIT",
+    "upstream_loc": 1128,
+    "cp_loc": 1232,
+    "description": "JavaScript expression parser with configurable operators and plugins"
+  },
+  "svg-pathdata": {
+    "name": "svg-pathdata",
+    "version": "9.0.0",
+    "path": "packages/svg-pathdata",
+    "source": "npm/svg-pathdata@9.0.0",
+    "license": "MIT",
+    "upstream_loc": 2120,
+    "cp_loc": 1814,
+    "description": "SVG path d-attribute parser, transformer, and encoder"
+  },
+  "muggle-string": {
+    "name": "muggle-string",
+    "version": "1.0.6",
+    "path": "packages/muggle-string",
+    "source": "npm/muggle-string@1.0.6",
+    "license": "MIT",
+    "upstream_loc": 1300,
+    "cp_loc": 1551,
+    "description": "Lightweight string segment builder for source-mapped code generation"
+  },
+  "marky": {
+    "name": "marky",
+    "version": "1.3.0",
+    "path": "packages/marky",
+    "source": "npm/marky@1.3.0",
+    "license": "Apache-2.0",
+    "upstream_loc": 121,
+    "cp_loc": 120,
+    "description": "High-resolution performance mark and stop timer"
+  },
+  "parse-passwd": {
+    "name": "parse-passwd",
+    "version": "1.0.0",
+    "path": "packages/parse-passwd",
+    "source": "npm/parse-passwd@1.0.0",
+    "license": "MIT",
+    "upstream_loc": 56,
+    "cp_loc": 56,
+    "description": "Parse /etc/passwd files into structured user records"
+  },
+  "unist-util-position-from-estree": {
+    "name": "unist-util-position-from-estree",
+    "version": "2.0.0",
+    "path": "packages/unist-util-position-from-estree",
+    "source": "npm/unist-util-position-from-estree@2.0.0",
+    "license": "MIT",
+    "upstream_loc": 78,
+    "cp_loc": 87,
+    "description": "Convert ESTree source locations to unist Position objects"
   }
 }

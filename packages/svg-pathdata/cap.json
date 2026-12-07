@@ -1,0 +1,14 @@
+{
+  "name": "svg-pathdata",
+  "ver": "9.0.0",
+  "description": "Manipulate SVG path data (parse, encode, transform, bounds, shapes)",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "npm",
+    "name": "svg-pathdata",
+    "version": "9.0.0",
+    "repo": "https://github.com/nfroidure/svg-pathdata",
+    "license": "MIT"
+  }
+}

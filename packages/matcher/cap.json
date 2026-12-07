@@ -1,0 +1,15 @@
+{
+  "name": "matcher",
+  "ver": "7.0.0",
+  "license": "MIT",
+  "description": "Simple wildcard matching (pure CP 1:1 port of npm matcher).",
+  "main": "src/index.cp",
+  "dependencies": {},
+  "source": {
+    "registry": "npm",
+    "name": "matcher",
+    "version": "7.0.0",
+    "repo": "https://github.com/sindresorhus/matcher",
+    "license": "MIT"
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "name": "unist-util-position-from-estree",
+  "ver": "2.0.0",
+  "description": "unist utility to get a unist position from an estree node",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "npm",
+    "name": "unist-util-position-from-estree",
+    "version": "2.0.0",
+    "repo": "https://github.com/syntax-tree/unist-util-position-from-estree",
+    "license": "MIT"
+  }
+}

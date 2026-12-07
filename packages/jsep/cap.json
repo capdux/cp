@@ -1,0 +1,15 @@
+{
+  "name": "jsep",
+  "ver": "1.6.0",
+  "license": "MIT",
+  "description": "Tiny JavaScript expression parser (pure CP 1:1 port of npm jsep).",
+  "main": "src/index.cp",
+  "dependencies": {},
+  "source": {
+    "registry": "npm",
+    "name": "jsep",
+    "version": "1.6.0",
+    "repo": "https://github.com/EricSmekens/jsep",
+    "license": "MIT"
+  }
+}

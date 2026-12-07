@@ -1,0 +1,14 @@
+{
+  "name": "marky",
+  "ver": "1.3.0",
+  "description": "High-resolution JavaScript timer based on performance.mark() and measure()",
+  "main": "src/index.cp",
+  "license": "Apache-2.0",
+  "source": {
+    "registry": "npm",
+    "name": "marky",
+    "version": "1.3.0",
+    "repo": "https://github.com/nolanlawson/marky",
+    "license": "Apache-2.0"
+  }
+}

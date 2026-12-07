@@ -1,0 +1,14 @@
+{
+  "name": "muggle-string",
+  "ver": "1.0.6",
+  "description": "High-performance source rewriting and v3 source map generation",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "npm",
+    "name": "muggle-string",
+    "version": "1.0.6",
+    "repo": "https://github.com/johnsoncodehk/muggle-string",
+    "license": "MIT"
+  }
+}

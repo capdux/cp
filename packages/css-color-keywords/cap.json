@@ -1,0 +1,15 @@
+{
+  "name": "css-color-keywords",
+  "ver": "1.0.0",
+  "license": "ISC",
+  "description": "A dictionary of CSS color keywords and their hex values (pure CP 1:1 port of npm css-color-keywords).",
+  "main": "src/index.cp",
+  "dependencies": {},
+  "source": {
+    "registry": "npm",
+    "name": "css-color-keywords",
+    "version": "1.0.0",
+    "repo": "https://github.com/sonicdoe/css-color-keywords",
+    "license": "ISC"
+  }
+}

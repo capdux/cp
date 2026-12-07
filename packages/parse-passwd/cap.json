@@ -1,0 +1,14 @@
+{
+  "name": "parse-passwd",
+  "ver": "1.0.0",
+  "description": "Parse a passwd file into a list of user objects",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "npm",
+    "name": "parse-passwd",
+    "version": "1.0.0",
+    "repo": "https://github.com/doowb/parse-passwd",
+    "license": "MIT"
+  }
+}
