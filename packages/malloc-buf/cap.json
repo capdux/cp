@@ -1,0 +1,7 @@
+{
+  "name": "malloc-buf",
+  "version": "1.0.0",
+  "description": "Structs for handling malloc'd memory passed to CP — 1:1 port of crates.io/malloc_buf",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

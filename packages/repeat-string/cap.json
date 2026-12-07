@@ -1,0 +1,7 @@
+{
+  "name": "repeat-string",
+  "version": "1.6.1",
+  "description": "Repeat the given string n times. Fastest implementation for repeating a string.",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

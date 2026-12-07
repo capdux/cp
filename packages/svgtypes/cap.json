@@ -1,0 +1,7 @@
+{
+  "name": "svgtypes",
+  "version": "0.16.2",
+  "description": "SVG types parser (color, length, angle, path, transform, viewBox, filter, paint, font) — 1:1 port of crates.io/svgtypes",
+  "entry": "src/index.cp",
+  "license": "Apache-2.0 OR MIT"
+}

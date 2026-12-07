@@ -21873,5 +21873,105 @@
     "source": "npm/os-tmpdir@2.0.0 (https://github.com/sindresorhus/os-tmpdir, MIT) | Upstream LOC: 25 -> CP LOC: 80 (320.0%)",
     "registry": "npm",
     "upstream": "os-tmpdir@2.0.0"
+  },
+  "num-modular": {
+    "name": "num-modular",
+    "version": "0.7.0",
+    "path": "packages/num-modular",
+    "source": "crates.io/num-modular@0.7.0",
+    "license": "Apache-2.0",
+    "upstream_loc": 4668,
+    "cp_loc": 3916,
+    "description": "Modular arithmetic, Barrett & Montgomery reduction"
+  },
+  "pulldown-cmark-escape": {
+    "name": "pulldown-cmark-escape",
+    "version": "0.11.0",
+    "path": "packages/pulldown-cmark-escape",
+    "source": "crates.io/pulldown-cmark-escape@0.11.0",
+    "license": "MIT",
+    "upstream_loc": 405,
+    "cp_loc": 354,
+    "description": "HTML/href/XML escaping for pulldown-cmark"
+  },
+  "nb": {
+    "name": "nb",
+    "version": "1.1.0",
+    "path": "packages/nb",
+    "source": "crates.io/nb@1.1.0",
+    "license": "MIT/Apache-2.0",
+    "upstream_loc": 283,
+    "cp_loc": 273,
+    "description": "Minimal non-blocking I/O layer and block! helper"
+  },
+  "svgtypes": {
+    "name": "svgtypes",
+    "version": "0.16.2",
+    "path": "packages/svgtypes",
+    "source": "crates.io/svgtypes@0.16.2",
+    "license": "MIT/Apache-2.0",
+    "upstream_loc": 4379,
+    "cp_loc": 3563,
+    "description": "SVG types parser (path, color, transform, length, paint, font)"
+  },
+  "gzip-header": {
+    "name": "gzip-header",
+    "version": "1.1.0",
+    "path": "packages/gzip-header",
+    "source": "crates.io/gzip-header@1.1.0",
+    "license": "MIT/Apache-2.0",
+    "upstream_loc": 714,
+    "cp_loc": 727,
+    "description": "RFC 1952 GZIP header encoder and decoder"
+  },
+  "malloc-buf": {
+    "name": "malloc-buf",
+    "version": "1.0.0",
+    "path": "packages/malloc-buf",
+    "source": "crates.io/malloc_buf@1.0.0",
+    "license": "MIT",
+    "upstream_loc": 107,
+    "cp_loc": 128,
+    "description": "Safe RAII wrappers for malloc-allocated values, slices, and C strings"
+  },
+  "quickselect": {
+    "name": "quickselect",
+    "version": "3.0.0",
+    "path": "packages/quickselect",
+    "source": "npm/quickselect@3.0.0",
+    "license": "ISC",
+    "upstream_loc": 74,
+    "cp_loc": 86,
+    "description": "Fast Floyd-Rivest partial selection algorithm"
+  },
+  "svg-parser": {
+    "name": "svg-parser",
+    "version": "2.1.0",
+    "path": "packages/svg-parser",
+    "source": "npm/svg-parser@2.1.0",
+    "license": "MIT",
+    "upstream_loc": 239,
+    "cp_loc": 282,
+    "description": "Parse SVG markup into HAST-compatible AST"
+  },
+  "encoding-sniffer": {
+    "name": "encoding-sniffer",
+    "version": "1.0.2",
+    "path": "packages/encoding-sniffer",
+    "source": "npm/encoding-sniffer@1.0.2",
+    "license": "MIT",
+    "upstream_loc": 1237,
+    "cp_loc": 1397,
+    "description": "WHATWG HTML encoding prescan sniffer and decoder"
+  },
+  "repeat-string": {
+    "name": "repeat-string",
+    "version": "1.6.1",
+    "path": "packages/repeat-string",
+    "source": "npm/repeat-string@1.6.1",
+    "license": "MIT",
+    "upstream_loc": 70,
+    "cp_loc": 82,
+    "description": "Fast cached string repetition"
   }
 }

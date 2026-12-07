@@ -1,0 +1,7 @@
+{
+  "name": "gzip-header",
+  "version": "1.1.0",
+  "description": "Decode and encode gzip headers with a CRC-32 reader wrapper — 1:1 port of crates.io/gzip-header",
+  "entry": "src/index.cp",
+  "license": "MIT OR Apache-2.0"
+}

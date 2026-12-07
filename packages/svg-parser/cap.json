@@ -1,0 +1,7 @@
+{
+  "name": "svg-parser",
+  "version": "2.1.0",
+  "description": "Create a JSON-friendly object from an SVG string.",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

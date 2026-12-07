@@ -1,0 +1,7 @@
+{
+  "name": "nb",
+  "version": "1.1.0",
+  "description": "Minimal and reusable non-blocking I/O layer — 1:1 port of crates.io/nb",
+  "entry": "src/index.cp",
+  "license": "MIT OR Apache-2.0"
+}

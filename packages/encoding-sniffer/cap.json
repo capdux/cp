@@ -1,0 +1,7 @@
+{
+  "name": "encoding-sniffer",
+  "version": "1.0.2",
+  "description": "Implementation of the HTML encoding sniffer algorithm (WHATWG), with stream support.",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

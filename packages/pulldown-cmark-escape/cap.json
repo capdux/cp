@@ -1,0 +1,7 @@
+{
+  "name": "pulldown-cmark-escape",
+  "version": "0.11.0",
+  "description": "An escape library for HTML created in the pulldown-cmark project — 1:1 port of crates.io/pulldown-cmark-escape",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

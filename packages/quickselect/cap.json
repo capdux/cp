@@ -1,0 +1,7 @@
+{
+  "name": "quickselect",
+  "version": "3.0.0",
+  "description": "A tiny and fast selection algorithm in JavaScript (Floyd-Rivest selection).",
+  "entry": "src/index.cp",
+  "license": "ISC"
+}

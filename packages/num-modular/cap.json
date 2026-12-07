@@ -1,0 +1,7 @@
+{
+  "name": "num-modular",
+  "version": "0.7.0",
+  "description": "Efficient integer division and modular arithmetic (Montgomery, Barrett, Mersenne, Proth, Solinas, Legendre/Jacobi/Kronecker) — 1:1 port of crates.io/num-modular",
+  "entry": "src/index.cp",
+  "license": "MIT OR Apache-2.0"
+}
