@@ -1,0 +1,7 @@
+{
+  "name": "serde-ignored",
+  "version": "0.1.14",
+  "description": "Find out about keys that are ignored when deserializing data with path tracking",
+  "entry": "src/index.cp",
+  "license": "MIT OR Apache-2.0"
+}

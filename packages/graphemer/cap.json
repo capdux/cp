@@ -1,0 +1,14 @@
+{
+  "name": "graphemer",
+  "version": "1.4.0",
+  "description": "Unicode UAX #29 grapheme cluster splitter, iterator, and counter in pure CP",
+  "license": "MIT",
+  "main": "src/index.cp",
+  "source": {
+    "registry": "npm",
+    "name": "graphemer",
+    "version": "1.4.0",
+    "repo": "https://github.com/flmnt/graphemer",
+    "license": "MIT"
+  }
+}

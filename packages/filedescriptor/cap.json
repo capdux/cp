@@ -1,0 +1,7 @@
+{
+  "name": "filedescriptor",
+  "version": "0.8.3",
+  "description": "Portable file descriptor wrapper with dup, dup2, cloexec, non-blocking, pipe, socketpair, and poll",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

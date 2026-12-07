@@ -1,0 +1,14 @@
+{
+  "name": "at-least-node",
+  "version": "1.0.0",
+  "description": "Sniff the Node.js / runtime version against a minimum semver requirement in pure CP",
+  "license": "ISC",
+  "main": "src/index.cp",
+  "source": {
+    "registry": "npm",
+    "name": "at-least-node",
+    "version": "1.0.0",
+    "repo": "https://github.com/RyanZim/at-least-node",
+    "license": "ISC"
+  }
+}

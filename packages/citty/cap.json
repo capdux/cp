@@ -1,0 +1,14 @@
+{
+  "name": "citty",
+  "version": "0.2.2",
+  "description": "Elegant CLI command/arg definition, parser, usage renderer, and runner in pure CP (UnJS citty)",
+  "license": "MIT",
+  "main": "src/index.cp",
+  "source": {
+    "registry": "npm",
+    "name": "citty",
+    "version": "0.2.2",
+    "repo": "https://github.com/unjs/citty",
+    "license": "MIT"
+  }
+}

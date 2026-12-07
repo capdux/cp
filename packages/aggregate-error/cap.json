@@ -1,0 +1,14 @@
+{
+  "name": "aggregate-error",
+  "version": "5.1.0",
+  "description": "Create an error from multiple errors with cleaned, indented stack traces in pure CP",
+  "license": "MIT",
+  "main": "src/index.cp",
+  "source": {
+    "registry": "npm",
+    "name": "aggregate-error",
+    "version": "5.1.0",
+    "repo": "https://github.com/sindresorhus/aggregate-error",
+    "license": "MIT"
+  }
+}

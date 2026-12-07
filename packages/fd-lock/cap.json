@@ -1,0 +1,7 @@
+{
+  "name": "fd-lock",
+  "version": "4.0.4",
+  "description": "Cross-platform advisory reader-writer file locks (flock / fcntl / LockFileEx)",
+  "entry": "src/index.cp",
+  "license": "MIT OR Apache-2.0"
+}

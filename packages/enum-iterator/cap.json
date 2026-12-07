@@ -1,0 +1,7 @@
+{
+  "name": "enum-iterator",
+  "version": "2.3.0",
+  "description": "Bidirectional finite sequence and cardinality iterator over enums, structs, arrays, optionals, and primitives",
+  "entry": "src/index.cp",
+  "license": "0BSD"
+}

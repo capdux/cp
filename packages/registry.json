@@ -23573,5 +23573,105 @@
     "upstream_loc": 89,
     "cp_loc": 104,
     "description": "Promise-aware debounce and throttling state machine (perfect-debounce 1:1 port in pure CP)"
+  },
+  "filedescriptor": {
+    "name": "filedescriptor",
+    "version": "0.8.3",
+    "path": "packages/filedescriptor",
+    "source": "crates.io/filedescriptor@0.8.3",
+    "license": "MIT",
+    "upstream_loc": 1550,
+    "cp_loc": 1260,
+    "description": "Portable file descriptor wrapper with dup, dup2, cloexec, non-blocking, pipe, socketpair, and poll"
+  },
+  "smartstring": {
+    "name": "smartstring",
+    "version": "2.0.0",
+    "path": "packages/smartstring",
+    "source": "crates.io/smartstring@2.0.0",
+    "license": "MPL-2.0+",
+    "upstream_loc": 2098,
+    "cp_loc": 1758,
+    "description": "Compact inline-optimized UTF-8 string with Small String Optimization (Compact and LazyCompact modes)"
+  },
+  "fd-lock": {
+    "name": "fd-lock",
+    "version": "4.0.4",
+    "path": "packages/fd-lock",
+    "source": "crates.io/fd-lock@4.0.4",
+    "license": "MIT OR Apache-2.0",
+    "upstream_loc": 742,
+    "cp_loc": 759,
+    "description": "Cross-platform advisory reader-writer file locks (flock / fcntl / LockFileEx)"
+  },
+  "serde-ignored": {
+    "name": "serde-ignored",
+    "version": "0.1.14",
+    "path": "packages/serde-ignored",
+    "source": "crates.io/serde_ignored@0.1.14",
+    "license": "MIT OR Apache-2.0",
+    "upstream_loc": 1444,
+    "cp_loc": 1243,
+    "description": "Find out about keys that are ignored when deserializing data with path tracking"
+  },
+  "enum-iterator": {
+    "name": "enum-iterator",
+    "version": "2.3.0",
+    "path": "packages/enum-iterator",
+    "source": "crates.io/enum-iterator@2.3.0",
+    "license": "0BSD",
+    "upstream_loc": 801,
+    "cp_loc": 892,
+    "description": "Bidirectional finite sequence and cardinality iterator over enums, structs, arrays, optionals, and primitives"
+  },
+  "citty": {
+    "name": "citty",
+    "version": "0.2.2",
+    "path": "packages/citty",
+    "source": "npm/citty@0.2.2",
+    "license": "MIT",
+    "upstream_loc": 425,
+    "cp_loc": 450,
+    "description": "Elegant CLI command/arg definition, parser, usage renderer, and runner in pure CP (UnJS citty)"
+  },
+  "aggregate-error": {
+    "name": "aggregate-error",
+    "version": "5.1.0",
+    "path": "packages/aggregate-error",
+    "source": "npm/aggregate-error@5.1.0",
+    "license": "MIT",
+    "upstream_loc": 47,
+    "cp_loc": 54,
+    "description": "Create an error from multiple errors with cleaned, indented stack traces in pure CP"
+  },
+  "at-least-node": {
+    "name": "at-least-node",
+    "version": "1.0.0",
+    "path": "packages/at-least-node",
+    "source": "npm/at-least-node@1.0.0",
+    "license": "ISC",
+    "upstream_loc": 5,
+    "cp_loc": 5,
+    "description": "Sniff the Node.js / runtime version against a minimum semver requirement in pure CP"
+  },
+  "asn1": {
+    "name": "asn1",
+    "version": "0.2.6",
+    "path": "packages/asn1",
+    "source": "npm/asn1@0.2.6",
+    "license": "MIT",
+    "upstream_loc": 675,
+    "cp_loc": 661,
+    "description": "ASN.1 BER reader and writer in pure CP (clean-room MIT port of npm asn1)"
+  },
+  "graphemer": {
+    "name": "graphemer",
+    "version": "1.4.0",
+    "path": "packages/graphemer",
+    "source": "npm/graphemer@1.4.0",
+    "license": "MIT",
+    "upstream_loc": 348,
+    "cp_loc": 368,
+    "description": "Unicode UAX #29 grapheme cluster splitter, iterator, and counter in pure CP"
   }
 }

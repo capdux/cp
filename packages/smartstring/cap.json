@@ -1,0 +1,7 @@
+{
+  "name": "smartstring",
+  "version": "2.0.0",
+  "description": "Compact inline-optimized UTF-8 string with Small String Optimization (Compact and LazyCompact modes)",
+  "entry": "src/index.cp",
+  "license": "MPL-2.0+"
+}
