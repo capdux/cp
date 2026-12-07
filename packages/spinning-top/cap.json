@@ -1,0 +1,7 @@
+{
+  "name": "spinning-top",
+  "version": "0.4.0",
+  "description": "Simple atomic spinlocks (Mutex and RwLock with upgradable guards and exponential backoff) using std.atomic",
+  "entry": "src/index.cp",
+  "license": "MIT OR Apache-2.0"
+}

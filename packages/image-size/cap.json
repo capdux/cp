@@ -1,0 +1,7 @@
+{
+  "name": "image-size",
+  "version": "2.3.0",
+  "description": "Zero-decode image dimension detector for PNG, JPEG, GIF, WebP, BMP, TIFF, BigTIFF, SVG, ICO, CUR, ICNS, PSD, DDS, KTX, PNM, TGA, JP2, J2C, JXR, JXL, HEIF/AVIF. (npm image-size 1:1 port in pure CP)",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

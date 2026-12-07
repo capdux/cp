@@ -1,0 +1,7 @@
+{
+  "name": "cadence",
+  "version": "1.8.0",
+  "description": "Extensible StatsD / DogStatsD metrics client, wire protocol builder, and pluggable sink ecosystem",
+  "entry": "src/index.cp",
+  "license": "Apache-2.0/MIT"
+}

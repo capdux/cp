@@ -1,0 +1,7 @@
+{
+  "name": "rust-embed-utils",
+  "version": "8.14.0",
+  "description": "Utilities for rust-embed: embedded file metadata, SHA-256 hashing, MIME lookup, and glob path matching",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

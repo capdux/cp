@@ -1,0 +1,7 @@
+{
+  "name": "pvutils",
+  "version": "2.0.0",
+  "description": "PKI/ASN.1 byte, hex, base64, UTC date, two's complement and buffer utilities. (npm pvutils 1:1 port in pure CP)",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

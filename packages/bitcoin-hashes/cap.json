@@ -1,0 +1,7 @@
+{
+  "name": "bitcoin-hashes",
+  "version": "1.2.0",
+  "description": "Bitcoin cryptographic hash types and streaming engines: SHA256, SHA256d, SHA256t, SHA512, SHA512/256, SHA384, SHA3-256, SHA1, RIPEMD160, HASH160, HMAC, HKDF, SipHash24, MuHash3072",
+  "entry": "src/index.cp",
+  "license": "CC0-1.0"
+}

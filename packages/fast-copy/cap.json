@@ -1,0 +1,7 @@
+{
+  "name": "fast-copy",
+  "version": "4.3.4",
+  "description": "A blazing fast deep object copier supporting circular references, maxDepth, strict property descriptors, and rich JS/JSON value types. (npm fast-copy 1:1 port in pure CP)",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

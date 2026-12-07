@@ -1,0 +1,7 @@
+{
+  "name": "stringify-object",
+  "version": "7.0.0",
+  "description": "Stringify an object/array like JSON.stringify just without all the double-quotes. (npm stringify-object 1:1 port in pure CP)",
+  "entry": "src/index.cp",
+  "license": "BSD-2-Clause"
+}

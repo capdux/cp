@@ -1,0 +1,7 @@
+{
+  "name": "local-channel",
+  "version": "0.1.7",
+  "description": "Non-thread-safe multi-producer, single-consumer (MPSC) FIFO channel with local waker support",
+  "entry": "src/index.cp",
+  "license": "MIT OR Apache-2.0"
+}
