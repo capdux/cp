@@ -1,0 +1,22 @@
+{
+  "name": "is-absolute",
+  "version": "1.0.0",
+  "description": "POSIX and Windows absolute, relative, and UNC path checker in pure CP (port of jonschlinkert/is-absolute)",
+  "license": "MIT",
+  "main": "src/index.cp",
+  "keywords": [
+    "path",
+    "absolute",
+    "relative",
+    "unc",
+    "posix",
+    "win32"
+  ],
+  "source": {
+    "registry": "npm",
+    "name": "is-absolute",
+    "version": "1.0.0",
+    "repo": "https://github.com/jonschlinkert/is-absolute",
+    "license": "MIT"
+  }
+}

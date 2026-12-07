@@ -1,0 +1,22 @@
+{
+  "name": "convert-hrtime",
+  "version": "5.0.0",
+  "description": "Convert nanosecond hrtime duration into seconds, milliseconds, and nanoseconds (port of sindresorhus/convert-hrtime)",
+  "license": "MIT",
+  "main": "src/index.cp",
+  "keywords": [
+    "hrtime",
+    "time",
+    "nanoseconds",
+    "milliseconds",
+    "seconds",
+    "benchmark"
+  ],
+  "source": {
+    "registry": "npm",
+    "name": "convert-hrtime",
+    "version": "5.0.0",
+    "repo": "https://github.com/sindresorhus/convert-hrtime",
+    "license": "MIT"
+  }
+}

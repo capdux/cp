@@ -1,0 +1,22 @@
+{
+  "name": "has-value",
+  "version": "2.0.2",
+  "description": "Returns true if a nested property value exists on an object, false if empty (1:1 port of jonschlinkert/has-value)",
+  "license": "MIT",
+  "main": "src/index.cp",
+  "keywords": [
+    "has",
+    "has-value",
+    "dot",
+    "nested",
+    "property",
+    "object"
+  ],
+  "source": {
+    "registry": "npm",
+    "name": "has-value",
+    "version": "2.0.2",
+    "repo": "https://github.com/jonschlinkert/has-value",
+    "license": "MIT"
+  }
+}

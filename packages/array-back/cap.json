@@ -1,0 +1,21 @@
+{
+  "name": "array-back",
+  "version": "6.2.3",
+  "description": "Normalize scalar, optional, or slice input into an owned array in pure CP (port of 75lb/array-back)",
+  "license": "MIT",
+  "main": "src/index.cp",
+  "keywords": [
+    "array",
+    "arrayify",
+    "normalize",
+    "slice",
+    "optional"
+  ],
+  "source": {
+    "registry": "npm",
+    "name": "array-back",
+    "version": "6.2.3",
+    "repo": "https://github.com/75lb/array-back",
+    "license": "MIT"
+  }
+}

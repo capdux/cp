@@ -1,0 +1,21 @@
+{
+  "name": "tiny-warning",
+  "version": "1.0.3",
+  "description": "Lightweight warning helper for CP (port of alexreardon/tiny-warning)",
+  "license": "MIT",
+  "main": "src/index.cp",
+  "keywords": [
+    "warning",
+    "invariant",
+    "dev",
+    "debug",
+    "assert"
+  ],
+  "source": {
+    "registry": "npm",
+    "name": "tiny-warning",
+    "version": "1.0.3",
+    "repo": "https://github.com/alexreardon/tiny-warning",
+    "license": "MIT"
+  }
+}

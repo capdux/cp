@@ -1,0 +1,22 @@
+{
+  "name": "async-mutex",
+  "version": "0.5.0",
+  "description": "Mutex, weighted priority Semaphore, tryAcquire, and timeout guard state machine in pure CP (1:1 port of DirtyHairy/async-mutex)",
+  "license": "MIT",
+  "main": "src/index.cp",
+  "keywords": [
+    "mutex",
+    "semaphore",
+    "lock",
+    "async",
+    "concurrency",
+    "queue"
+  ],
+  "source": {
+    "registry": "npm",
+    "name": "async-mutex",
+    "version": "0.5.0",
+    "repo": "https://github.com/DirtyHairy/async-mutex",
+    "license": "MIT"
+  }
+}

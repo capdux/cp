@@ -24873,5 +24873,105 @@
     "upstream_loc": 1134,
     "cp_loc": 1103,
     "description": "Generic JSDoc-like block comment parser, stringifier, inspector, and transforms"
+  },
+  "jsc-safe-url": {
+    "name": "jsc-safe-url",
+    "version": "0.2.4",
+    "path": "packages/jsc-safe-url",
+    "source": "npm/jsc-safe-url@0.2.4",
+    "license": "0BSD",
+    "upstream_loc": 96,
+    "cp_loc": 97,
+    "description": "Convert between normal URLs and JavaScriptCore-safe query-free URLs in pure CP (1:1 port of robhogan/jsc-safe-url)"
+  },
+  "has-value": {
+    "name": "has-value",
+    "version": "2.0.2",
+    "path": "packages/has-value",
+    "source": "npm/has-value@2.0.2",
+    "license": "MIT",
+    "upstream_loc": 22,
+    "cp_loc": 24,
+    "description": "Returns true if a nested property value exists on an object, false if empty (1:1 port of jonschlinkert/has-value)"
+  },
+  "p-defer": {
+    "name": "p-defer",
+    "version": "4.0.1",
+    "path": "packages/p-defer",
+    "source": "npm/p-defer@4.0.1",
+    "license": "MIT",
+    "upstream_loc": 10,
+    "cp_loc": 12,
+    "description": "Create a deferred state container in pure CP (1:1 port of sindresorhus/p-defer)"
+  },
+  "eventemitter2": {
+    "name": "eventemitter2",
+    "version": "6.4.9",
+    "path": "packages/eventemitter2",
+    "source": "npm/eventemitter2@6.4.9",
+    "license": "MIT",
+    "upstream_loc": 1630,
+    "cp_loc": 1536,
+    "description": "Wildcard and delimiter-namespaced EventEmitter with TTL listeners, waitFor, emitAsync, and TargetObserver in pure CP (1:1 port of hij1nx/EventEmitter2)"
+  },
+  "async-mutex": {
+    "name": "async-mutex",
+    "version": "0.5.0",
+    "path": "packages/async-mutex",
+    "source": "npm/async-mutex@0.5.0",
+    "license": "MIT",
+    "upstream_loc": 336,
+    "cp_loc": 338,
+    "description": "Mutex, weighted priority Semaphore, tryAcquire, and timeout guard state machine in pure CP (1:1 port of DirtyHairy/async-mutex)"
+  },
+  "wide-align": {
+    "name": "wide-align",
+    "version": "1.1.5",
+    "path": "packages/wide-align",
+    "source": "npm/wide-align@1.1.5",
+    "license": "ISC",
+    "upstream_loc": 65,
+    "cp_loc": 67,
+    "description": "Unicode display-width aware left/center/right string alignment in pure CP (port of iarna/wide-align)"
+  },
+  "convert-hrtime": {
+    "name": "convert-hrtime",
+    "version": "5.0.0",
+    "path": "packages/convert-hrtime",
+    "source": "npm/convert-hrtime@5.0.0",
+    "license": "MIT",
+    "upstream_loc": 12,
+    "cp_loc": 13,
+    "description": "Convert nanosecond hrtime duration into seconds, milliseconds, and nanoseconds (port of sindresorhus/convert-hrtime)"
+  },
+  "tiny-warning": {
+    "name": "tiny-warning",
+    "version": "1.0.3",
+    "path": "packages/tiny-warning",
+    "source": "npm/tiny-warning@1.0.3",
+    "license": "MIT",
+    "upstream_loc": 30,
+    "cp_loc": 30,
+    "description": "Lightweight warning helper for CP (port of alexreardon/tiny-warning)"
+  },
+  "array-back": {
+    "name": "array-back",
+    "version": "6.2.3",
+    "path": "packages/array-back",
+    "source": "npm/array-back@6.2.3",
+    "license": "MIT",
+    "upstream_loc": 58,
+    "cp_loc": 57,
+    "description": "Normalize scalar, optional, or slice input into an owned array in pure CP (port of 75lb/array-back)"
+  },
+  "is-absolute": {
+    "name": "is-absolute",
+    "version": "1.0.0",
+    "path": "packages/is-absolute",
+    "source": "npm/is-absolute@1.0.0",
+    "license": "MIT",
+    "upstream_loc": 47,
+    "cp_loc": 46,
+    "description": "POSIX and Windows absolute, relative, and UNC path checker in pure CP (port of jonschlinkert/is-absolute)"
   }
 }

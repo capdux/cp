@@ -1,0 +1,23 @@
+{
+  "name": "eventemitter2",
+  "version": "6.4.9",
+  "description": "Wildcard and delimiter-namespaced EventEmitter with TTL listeners, waitFor, emitAsync, and TargetObserver in pure CP (1:1 port of hij1nx/EventEmitter2)",
+  "license": "MIT",
+  "main": "src/index.cp",
+  "keywords": [
+    "event",
+    "events",
+    "emitter",
+    "eventemitter",
+    "eventemitter2",
+    "wildcard",
+    "namespace"
+  ],
+  "source": {
+    "registry": "npm",
+    "name": "eventemitter2",
+    "version": "6.4.9",
+    "repo": "https://github.com/hij1nx/EventEmitter2",
+    "license": "MIT"
+  }
+}

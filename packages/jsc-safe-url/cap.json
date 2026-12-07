@@ -1,0 +1,21 @@
+{
+  "name": "jsc-safe-url",
+  "version": "0.2.4",
+  "description": "Convert between normal URLs and JavaScriptCore-safe query-free URLs in pure CP (1:1 port of robhogan/jsc-safe-url)",
+  "license": "0BSD",
+  "main": "src/index.cp",
+  "keywords": [
+    "jsc",
+    "url",
+    "react-native",
+    "metro",
+    "query-string"
+  ],
+  "source": {
+    "registry": "npm",
+    "name": "jsc-safe-url",
+    "version": "0.2.4",
+    "repo": "https://github.com/robhogan/jsc-safe-url",
+    "license": "0BSD"
+  }
+}

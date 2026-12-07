@@ -1,0 +1,22 @@
+{
+  "name": "p-defer",
+  "version": "4.0.1",
+  "description": "Create a deferred state container in pure CP (1:1 port of sindresorhus/p-defer)",
+  "license": "MIT",
+  "main": "src/index.cp",
+  "keywords": [
+    "promise",
+    "defer",
+    "deferred",
+    "async",
+    "resolve",
+    "reject"
+  ],
+  "source": {
+    "registry": "npm",
+    "name": "p-defer",
+    "version": "4.0.1",
+    "repo": "https://github.com/sindresorhus/p-defer",
+    "license": "MIT"
+  }
+}

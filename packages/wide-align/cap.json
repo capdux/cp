@@ -1,0 +1,25 @@
+{
+  "name": "wide-align",
+  "version": "1.1.5",
+  "description": "Unicode display-width aware left/center/right string alignment in pure CP (port of iarna/wide-align)",
+  "license": "ISC",
+  "main": "src/index.cp",
+  "keywords": [
+    "align",
+    "wide",
+    "unicode",
+    "cjk",
+    "string-width",
+    "padding"
+  ],
+  "dependencies": {
+    "string-width": "1.0.0"
+  },
+  "source": {
+    "registry": "npm",
+    "name": "wide-align",
+    "version": "1.1.5",
+    "repo": "https://github.com/iarna/wide-align",
+    "license": "ISC"
+  }
+}
