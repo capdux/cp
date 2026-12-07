@@ -1,0 +1,24 @@
+{
+  "name": "psl",
+  "ver": "1.15.0",
+  "license": "MIT",
+  "description": "Domain name parser based on the Public Suffix List (psl 1:1 port in pure CP)",
+  "main": "src/index.cp",
+  "keywords": [
+    "publicsuffix",
+    "publicsuffixlist",
+    "psl",
+    "domain",
+    "tld"
+  ],
+  "dep": {
+    "punycode": "workspace:*"
+  },
+  "source": {
+    "registry": "npm",
+    "name": "psl",
+    "version": "1.15.0",
+    "repo": "https://github.com/lupomontero/psl",
+    "license": "MIT"
+  }
+}

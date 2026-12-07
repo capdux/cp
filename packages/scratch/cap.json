@@ -1,0 +1,14 @@
+{
+  "name": "scratch",
+  "ver": "1.0.9",
+  "description": "Compile-time / build-time temporary scratch directory shareable by multiple packages — 1:1 port of crates.io/scratch",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "scratch",
+    "ver": "1.0.9",
+    "repo": "https://github.com/dtolnay/scratch",
+    "license": "MIT OR Apache-2.0"
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "name": "url-parse",
+  "ver": "1.5.10",
+  "license": "MIT",
+  "description": "Small footprint URL parser that works seamlessly across Node.js and browser environments (url-parse 1:1 port in pure CP)",
+  "main": "src/index.cp",
+  "keywords": [
+    "url",
+    "parse",
+    "parser",
+    "querystring",
+    "uri"
+  ],
+  "dep": {
+    "requires-port": "workspace:*",
+    "querystringify": "workspace:*"
+  },
+  "source": {
+    "registry": "npm",
+    "name": "url-parse",
+    "version": "1.5.10",
+    "repo": "https://github.com/unshiftio/url-parse",
+    "license": "MIT"
+  }
+}

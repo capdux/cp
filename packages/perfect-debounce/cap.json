@@ -1,0 +1,21 @@
+{
+  "name": "perfect-debounce",
+  "ver": "2.1.0",
+  "license": "MIT",
+  "description": "Promise-aware debounce and throttling state machine (perfect-debounce 1:1 port in pure CP)",
+  "main": "src/index.cp",
+  "keywords": [
+    "debounce",
+    "throttle",
+    "promise",
+    "async",
+    "timer"
+  ],
+  "source": {
+    "registry": "npm",
+    "name": "perfect-debounce",
+    "version": "2.1.0",
+    "repo": "https://github.com/unjs/perfect-debounce",
+    "license": "MIT"
+  }
+}

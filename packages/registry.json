@@ -23473,5 +23473,105 @@
     "upstream_loc": 630,
     "cp_loc": 745,
     "description": "Compute the Voronoi diagram and Delaunay triangulation of 2D points (d3-delaunay 1:1 port in pure CP)"
+  },
+  "unic-ucd-version": {
+    "name": "unic-ucd-version",
+    "version": "0.1.0",
+    "path": "packages/unic-ucd-version",
+    "source": "crates.io/unic-ucd-version@0.9.0",
+    "license": "MIT/Apache-2.0",
+    "upstream_loc": 68,
+    "cp_loc": 70,
+    "description": "UNIC — UCD — Version (Unicode Character Database version constant) — 1:1 port of crates.io/unic-ucd-version"
+  },
+  "annotate-snippets": {
+    "name": "annotate-snippets",
+    "version": "0.1.0",
+    "path": "packages/annotate-snippets",
+    "source": "crates.io/annotate-snippets@0.12.18",
+    "license": "MIT OR Apache-2.0",
+    "upstream_loc": 6018,
+    "cp_loc": 6610,
+    "description": "Format diagnostic reports, including highlighting snippets of text — 1:1 port of crates.io/annotate-snippets@0.12.18 in pure CP"
+  },
+  "referencing": {
+    "name": "referencing",
+    "version": "0.1.0",
+    "path": "packages/referencing",
+    "source": "crates.io/referencing@0.64.1",
+    "license": "MIT",
+    "upstream_loc": 6301,
+    "cp_loc": 7301,
+    "description": "An implementation-agnostic JSON Schema reference resolution library — 1:1 port of crates.io/referencing@0.64.1"
+  },
+  "scratch": {
+    "name": "scratch",
+    "version": "0.1.0",
+    "path": "packages/scratch",
+    "source": "crates.io/scratch@1.0.9",
+    "license": "MIT OR Apache-2.0",
+    "upstream_loc": 123,
+    "cp_loc": 130,
+    "description": "Compile-time / build-time temporary scratch directory shareable by multiple packages — 1:1 port of crates.io/scratch"
+  },
+  "iovec": {
+    "name": "iovec",
+    "version": "0.1.0",
+    "path": "packages/iovec",
+    "source": "crates.io/iovec@0.1.4",
+    "license": "MIT/Apache-2.0",
+    "upstream_loc": 415,
+    "cp_loc": 468,
+    "description": "Portable scatter/gather vectored I/O byte slice wrapper (POSIX iovec / Windows WSABUF / WASM) — 1:1 port of crates.io/iovec"
+  },
+  "url-parse": {
+    "name": "url-parse",
+    "version": "0.1.0",
+    "path": "packages/url-parse",
+    "source": "npm/url-parse@1.5.10",
+    "license": "MIT",
+    "upstream_loc": 589,
+    "cp_loc": 640,
+    "description": "Small footprint URL parser that works seamlessly across Node.js and browser environments (url-parse 1:1 port in pure CP)"
+  },
+  "psl": {
+    "name": "psl",
+    "version": "0.1.0",
+    "path": "packages/psl",
+    "source": "npm/psl@1.15.0",
+    "license": "MIT",
+    "upstream_loc": 247,
+    "cp_loc": 259,
+    "description": "Domain name parser based on the Public Suffix List (psl 1:1 port in pure CP)"
+  },
+  "msgpackr": {
+    "name": "msgpackr",
+    "version": "0.1.0",
+    "path": "packages/msgpackr",
+    "source": "npm/msgpackr@2.1.4",
+    "license": "MIT",
+    "upstream_loc": 3476,
+    "cp_loc": 2975,
+    "description": "Ultra-fast MessagePack implementation with extensions for records, timestamps, streaming, and structured cloning (msgpackr 1:1 port in pure CP)"
+  },
+  "before-after-hook": {
+    "name": "before-after-hook",
+    "version": "0.1.0",
+    "path": "packages/before-after-hook",
+    "source": "npm/before-after-hook@4.0.0",
+    "license": "Apache-2.0",
+    "upstream_loc": 137,
+    "cp_loc": 147,
+    "description": "Before/after/wrap/error lifecycle hooks (before-after-hook 1:1 port in pure CP)"
+  },
+  "perfect-debounce": {
+    "name": "perfect-debounce",
+    "version": "0.1.0",
+    "path": "packages/perfect-debounce",
+    "source": "npm/perfect-debounce@2.1.0",
+    "license": "MIT",
+    "upstream_loc": 89,
+    "cp_loc": 104,
+    "description": "Promise-aware debounce and throttling state machine (perfect-debounce 1:1 port in pure CP)"
   }
 }

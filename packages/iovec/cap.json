@@ -1,0 +1,14 @@
+{
+  "name": "iovec",
+  "ver": "0.1.4",
+  "description": "Portable scatter/gather vectored I/O byte slice wrapper (POSIX iovec / Windows WSABUF / WASM) — 1:1 port of crates.io/iovec",
+  "main": "src/index.cp",
+  "license": "MIT/Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "iovec",
+    "ver": "0.1.4",
+    "repo": "https://github.com/carllerche/iovec",
+    "license": "MIT/Apache-2.0"
+  }
+}

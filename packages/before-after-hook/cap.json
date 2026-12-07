@@ -1,0 +1,22 @@
+{
+  "name": "before-after-hook",
+  "ver": "4.0.0",
+  "license": "Apache-2.0",
+  "description": "Before/after/wrap/error lifecycle hooks (before-after-hook 1:1 port in pure CP)",
+  "main": "src/index.cp",
+  "keywords": [
+    "hook",
+    "hooks",
+    "before",
+    "after",
+    "wrap",
+    "lifecycle"
+  ],
+  "source": {
+    "registry": "npm",
+    "name": "before-after-hook",
+    "version": "4.0.0",
+    "repo": "https://github.com/gr2m/before-after-hook",
+    "license": "Apache-2.0"
+  }
+}

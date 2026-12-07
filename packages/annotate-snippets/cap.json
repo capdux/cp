@@ -1,0 +1,25 @@
+{
+  "name": "annotate-snippets",
+  "ver": "0.12.18",
+  "license": "MIT OR Apache-2.0",
+  "description": "Format diagnostic reports, including highlighting snippets of text — 1:1 port of crates.io/annotate-snippets@0.12.18 in pure CP",
+  "main": "src/index.cp",
+  "keywords": [
+    "diagnostics",
+    "snippets",
+    "compiler",
+    "cli",
+    "error-reporting",
+    "ansi"
+  ],
+  "dependencies": {
+    "unicode-width": "1.0.0"
+  },
+  "source": {
+    "registry": "crates.io",
+    "name": "annotate-snippets",
+    "version": "0.12.18",
+    "repo": "https://github.com/rust-lang/annotate-snippets-rs",
+    "license": "MIT OR Apache-2.0"
+  }
+}
