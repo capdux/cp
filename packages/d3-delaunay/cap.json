@@ -1,0 +1,24 @@
+{
+  "name": "d3-delaunay",
+  "ver": "6.0.6",
+  "license": "ISC",
+  "description": "Compute the Voronoi diagram and Delaunay triangulation of 2D points (d3-delaunay 1:1 port in pure CP)",
+  "main": "src/index.cp",
+  "keywords": [
+    "voronoi",
+    "delaunay",
+    "geometry",
+    "triangulation",
+    "d3"
+  ],
+  "dep": {
+    "delaunator": "5.1.0"
+  },
+  "source": {
+    "registry": "npm",
+    "name": "d3-delaunay",
+    "version": "6.0.6",
+    "repo": "https://github.com/d3/d3-delaunay",
+    "license": "ISC"
+  }
+}

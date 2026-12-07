@@ -1,0 +1,25 @@
+{
+  "name": "linkify-it",
+  "ver": "6.1.0",
+  "license": "MIT",
+  "description": "Links recognition library with full Unicode support (linkify-it 1:1 port in pure CP)",
+  "main": "src/index.cp",
+  "keywords": [
+    "linkify",
+    "linkifier",
+    "autolink",
+    "autolinker",
+    "url",
+    "email"
+  ],
+  "dep": {
+    "uc.micro": "3.0.0"
+  },
+  "source": {
+    "registry": "npm",
+    "name": "linkify-it",
+    "version": "6.1.0",
+    "repo": "https://github.com/markdown-it/linkify-it",
+    "license": "MIT"
+  }
+}

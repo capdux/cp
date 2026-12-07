@@ -23373,5 +23373,105 @@
     "upstream_loc": 1178,
     "cp_loc": 1171,
     "description": "TweetNaCl XSalsa20-Poly1305, X25519, Ed25519, and SHA-512 cryptography"
+  },
+  "aliasable": {
+    "name": "aliasable",
+    "version": "0.1.0",
+    "path": "packages/aliasable",
+    "source": "crates.io/aliasable@0.1.3",
+    "license": "MIT",
+    "upstream_loc": 552,
+    "cp_loc": 600,
+    "description": "Basic aliasable (non-Unique) pointer, Box, Vec, and String types — 1:1 port of crates.io/aliasable"
+  },
+  "serdect": {
+    "name": "serdect",
+    "version": "0.1.0",
+    "path": "packages/serdect",
+    "source": "crates.io/serdect@0.4.3",
+    "license": "Apache-2.0 OR MIT",
+    "upstream_loc": 593,
+    "cp_loc": 574,
+    "description": "Constant-time hex/binary serialization helpers for arrays and slices (reusing base16ct) — 1:1 port of crates.io/serdect"
+  },
+  "tiny-skia-path": {
+    "name": "tiny-skia-path",
+    "version": "0.1.0",
+    "path": "packages/tiny-skia-path",
+    "source": "crates.io/tiny-skia-path@0.12.0",
+    "license": "BSD-3-Clause",
+    "upstream_loc": 6628,
+    "cp_loc": 5564,
+    "description": "A tiny-skia Bezier path implementation (Path, PathBuilder, Transform, Rect, Size, PathGeometry, StrokeDash, PathStroker) — 1:1 port of crates.io/tiny-skia-path"
+  },
+  "unic-char-property": {
+    "name": "unic-char-property",
+    "version": "0.1.0",
+    "path": "packages/unic-char-property",
+    "source": "crates.io/unic-char-property@0.9.0",
+    "license": "MIT/Apache-2.0",
+    "upstream_loc": 641,
+    "cp_loc": 672,
+    "description": "UNIC — Unicode Character Tools — Character Property taxonomy, contracts, CharDataTable, and comptime property builders — 1:1 port of crates.io/unic-char-property"
+  },
+  "unic-common": {
+    "name": "unic-common",
+    "version": "0.1.0",
+    "path": "packages/unic-common",
+    "source": "crates.io/unic-common@0.9.0",
+    "license": "MIT/Apache-2.0",
+    "upstream_loc": 110,
+    "cp_loc": 112,
+    "description": "UNIC — Common Utilities (UnicodeVersion, package metadata) — 1:1 port of crates.io/unic-common"
+  },
+  "hastscript": {
+    "name": "hastscript",
+    "version": "0.1.0",
+    "path": "packages/hastscript",
+    "source": "npm/hastscript@9.0.3",
+    "license": "MIT",
+    "upstream_loc": 538,
+    "cp_loc": 555,
+    "description": "hast utility to create HTML and SVG virtual trees (hastscript 1:1 port in pure CP)"
+  },
+  "linkify-it": {
+    "name": "linkify-it",
+    "version": "0.1.0",
+    "path": "packages/linkify-it",
+    "source": "npm/linkify-it@6.1.0",
+    "license": "MIT",
+    "upstream_loc": 537,
+    "cp_loc": 554,
+    "description": "Links recognition library with full Unicode support (linkify-it 1:1 port in pure CP)"
+  },
+  "cssom": {
+    "name": "cssom",
+    "version": "0.1.0",
+    "path": "packages/cssom",
+    "source": "npm/cssom@0.5.0",
+    "license": "MIT",
+    "upstream_loc": 2063,
+    "cp_loc": 1767,
+    "description": "CSS Object Model implementation and CSS parser (cssom 1:1 port in pure CP)"
+  },
+  "spdx-correct": {
+    "name": "spdx-correct",
+    "version": "0.1.0",
+    "path": "packages/spdx-correct",
+    "source": "npm/spdx-correct@4.0.0",
+    "license": "Apache-2.0",
+    "upstream_loc": 386,
+    "cp_loc": 411,
+    "description": "Correct invalid SPDX license expressions (spdx-correct 1:1 port in pure CP)"
+  },
+  "d3-delaunay": {
+    "name": "d3-delaunay",
+    "version": "0.1.0",
+    "path": "packages/d3-delaunay",
+    "source": "npm/d3-delaunay@6.0.6",
+    "license": "ISC",
+    "upstream_loc": 630,
+    "cp_loc": 745,
+    "description": "Compute the Voronoi diagram and Delaunay triangulation of 2D points (d3-delaunay 1:1 port in pure CP)"
   }
 }

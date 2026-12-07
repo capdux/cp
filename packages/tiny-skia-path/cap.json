@@ -1,0 +1,14 @@
+{
+  "name": "tiny-skia-path",
+  "ver": "0.12.0",
+  "description": "A tiny-skia Bezier path implementation (Path, PathBuilder, Transform, Rect, Size, PathGeometry, StrokeDash, PathStroker) — 1:1 port of crates.io/tiny-skia-path",
+  "main": "src/index.cp",
+  "license": "BSD-3-Clause",
+  "source": {
+    "registry": "crates.io",
+    "name": "tiny-skia-path",
+    "ver": "0.12.0",
+    "repo": "https://github.com/linebender/tiny-skia/tree/master/path",
+    "license": "BSD-3-Clause"
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "name": "cssom",
+  "ver": "0.5.0",
+  "license": "MIT",
+  "description": "CSS Object Model implementation and CSS parser (cssom 1:1 port in pure CP)",
+  "main": "src/index.cp",
+  "keywords": [
+    "css",
+    "cssom",
+    "parser",
+    "stylesheet",
+    "ast"
+  ],
+  "source": {
+    "registry": "npm",
+    "name": "cssom",
+    "version": "0.5.0",
+    "repo": "https://github.com/NV/CSSOM",
+    "license": "MIT"
+  }
+}

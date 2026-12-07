@@ -1,0 +1,29 @@
+{
+  "name": "hastscript",
+  "ver": "9.0.3",
+  "license": "MIT",
+  "description": "hast utility to create HTML and SVG virtual trees (hastscript 1:1 port in pure CP)",
+  "main": "src/index.cp",
+  "keywords": [
+    "dom",
+    "dsl",
+    "hast",
+    "html",
+    "svg",
+    "hyperscript",
+    "rehype",
+    "vdom"
+  ],
+  "dep": {
+    "hast-util-parse-selector": "4.0.0",
+    "property-information": "6.5.0",
+    "space-separated-tokens": "2.0.0"
+  },
+  "source": {
+    "registry": "npm",
+    "name": "hastscript",
+    "version": "9.0.3",
+    "repo": "https://github.com/syntax-tree/hastscript",
+    "license": "MIT"
+  }
+}

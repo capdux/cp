@@ -1,0 +1,14 @@
+{
+  "name": "serdect",
+  "ver": "0.4.3",
+  "description": "Constant-time hex/binary serialization helpers for arrays and slices (reusing base16ct) — 1:1 port of crates.io/serdect",
+  "main": "src/index.cp",
+  "license": "Apache-2.0 OR MIT",
+  "source": {
+    "registry": "crates.io",
+    "name": "serdect",
+    "ver": "0.4.3",
+    "repo": "https://github.com/RustCrypto/formats",
+    "license": "Apache-2.0 OR MIT"
+  }
+}
