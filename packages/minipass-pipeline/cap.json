@@ -1,0 +1,7 @@
+{
+  "name": "minipass-pipeline",
+  "version": "3.0.1",
+  "description": "Create a pipeline of streams using Minipass",
+  "entry": "src/index.cp",
+  "license": "BlueOak-1.0.0"
+}

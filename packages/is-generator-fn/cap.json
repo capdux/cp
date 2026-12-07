@@ -1,0 +1,7 @@
+{
+  "name": "is-generator-fn",
+  "version": "3.0.0",
+  "description": "Check if something is a generator function",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

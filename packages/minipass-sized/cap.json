@@ -1,0 +1,7 @@
+{
+  "name": "minipass-sized",
+  "version": "2.0.0",
+  "description": "A Minipass stream that raises an error if you get a different number of bytes than expected",
+  "entry": "src/index.cp",
+  "license": "ISC"
+}

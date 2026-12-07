@@ -1,0 +1,7 @@
+{
+  "name": "randexp",
+  "version": "0.7.0",
+  "description": "Create random strings that match a given regular expression.",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

@@ -1,0 +1,7 @@
+{
+  "name": "css-in-js-utils",
+  "version": "3.1.0",
+  "description": "Utility functions for CSS in JS solutions",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

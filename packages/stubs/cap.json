@@ -1,0 +1,7 @@
+{
+  "name": "stubs",
+  "version": "3.0.0",
+  "description": "Stub methods on objects",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

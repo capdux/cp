@@ -1,0 +1,7 @@
+{
+  "name": "minipass-collect",
+  "version": "2.0.1",
+  "description": "A Minipass stream that collects all data into a single chunk",
+  "entry": "src/index.cp",
+  "license": "ISC"
+}

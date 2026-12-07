@@ -1,0 +1,7 @@
+{
+  "name": "minipass-flush",
+  "version": "2.0.1",
+  "description": "A Minipass stream that calls a flush function before emitting end",
+  "entry": "src/index.cp",
+  "license": "BlueOak-1.0.0"
+}
