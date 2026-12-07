@@ -1,4 +1,4 @@
-// Source: crates.io/dissimilar@1.0.11 (https://github.com/dtolnay/dissimilar, Apache-2.0) | Upstream LOC: 1300 -> CP LOC: 1797 (138.2%)
+// Source: crates.io/dissimilar@1.0.11 (https://github.com/dtolnay/dissimilar, Apache-2.0) | Upstream LOC: 1300 -> CP LOC: 1413 (108.7%)
 //
 // Diff library with semantic cleanup, based on Google's diff-match-patch.
 //

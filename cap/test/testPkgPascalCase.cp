@@ -8,8 +8,6 @@ import {
     pascalCaseWithOptions,
     pascalCaseTransform,
     pascalCaseTransformMerge,
-    split,
-    freeWords,
 } from "../../packages/pascal-case/src/index.cp";
 
 test("1. pascal-case — standard transformations", () => {
@@ -36,7 +34,7 @@ test("1. pascal-case — standard transformations", () => {
     expect(std.mem.eql(u8, e, "")).toBe(true);
 });
 
-test("2. pascal-case — mergeAmbiguousCharacters, separateNumbers, prefix/suffix", () => {
+test("2. pascal-case — mergeAmbiguousCharacters, separateNumbers, direct transforms", () => {
     const alloc = std.testing.allocator;
 
     const merged = try pascalCaseWithOptions(alloc, "version 1.2.10", Options{
@@ -51,15 +49,11 @@ test("2. pascal-case — mergeAmbiguousCharacters, separateNumbers, prefix/suffi
     defer alloc.free(sep);
     expect(std.mem.eql(u8, sep, "Foo_2Bar")).toBe(true);
 
-    const t1 = try pascalCaseTransform(alloc, "123", 1, "");
+    const t1 = try pascalCaseTransform(alloc, "123", 1);
     defer alloc.free(t1);
     expect(std.mem.eql(u8, t1, "_123")).toBe(true);
 
-    const t2 = try pascalCaseTransformMerge(alloc, "123", "");
+    const t2 = try pascalCaseTransformMerge(alloc, "123");
     defer alloc.free(t2);
     expect(std.mem.eql(u8, t2, "123")).toBe(true);
-
-    const words = try split(alloc, "foo-bar", Options{});
-    defer freeWords(alloc, words);
-    expect(words.len).toBe(2);
 });

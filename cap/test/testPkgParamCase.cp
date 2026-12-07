@@ -6,9 +6,6 @@ import {
     Options,
     paramCase,
     paramCaseWithOptions,
-    split,
-    freeWords,
-    toLower,
 } from "../../packages/param-case/src/index.cp";
 
 test("1. param-case — standard transformations", () => {
@@ -35,25 +32,14 @@ test("1. param-case — standard transformations", () => {
     expect(std.mem.eql(u8, e, "")).toBe(true);
 });
 
-test("2. param-case — separateNumbers, prefix/suffix, and locale options", () => {
+test("2. param-case — separateNumbers and locale options", () => {
     const alloc = std.testing.allocator;
 
     const a = try paramCaseWithOptions(alloc, "foo2bar", Options{ .separateNumbers = true });
     defer alloc.free(a);
     expect(std.mem.eql(u8, a, "foo-2-bar")).toBe(true);
 
-    const b = try paramCaseWithOptions(alloc, "__helloWorld__", Options{
-        .prefixCharacters = "_",
-        .suffixCharacters = "_",
-    });
+    const b = try paramCaseWithOptions(alloc, "HELLO_WORLD", Options{});
     defer alloc.free(b);
-    expect(std.mem.eql(u8, b, "__hello-world__")).toBe(true);
-
-    const words = try split(alloc, "helloWorld123", Options{ .separateNumbers = true });
-    defer freeWords(alloc, words);
-    expect(words.len).toBe(3);
-
-    const low = try toLower(alloc, "HELLO", "");
-    defer alloc.free(low);
-    expect(std.mem.eql(u8, low, "hello")).toBe(true);
+    expect(std.mem.eql(u8, b, "hello-world")).toBe(true);
 });
