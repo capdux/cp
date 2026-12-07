@@ -27273,5 +27273,105 @@
     "upstream_loc": 214,
     "cp_loc": 194,
     "description": "N-API native addon build version detection and target selection utilities migrated from npm/napi-build-utils@2.0.0"
+  },
+  "procfs": {
+    "name": "procfs",
+    "version": "0.18.0",
+    "path": "packages/procfs",
+    "source": "crates.io/procfs@0.18.0",
+    "license": "MIT OR Apache-2.0",
+    "upstream_loc": 3273,
+    "cp_loc": 3133,
+    "description": "Linux /proc filesystem parser (cpuinfo, meminfo, stat, mounts, net, process) migrated from crates.io/procfs@0.18.0"
+  },
+  "miette": {
+    "name": "miette",
+    "version": "7.6.0",
+    "path": "packages/miette",
+    "source": "crates.io/miette@7.6.0",
+    "license": "Apache-2.0",
+    "upstream_loc": 8529,
+    "cp_loc": 7303,
+    "description": "Fancy diagnostic reporting library with source spans, labels, themes, and graphical renderer migrated from crates.io/miette@7.6.0"
+  },
+  "dialoguer": {
+    "name": "dialoguer",
+    "version": "0.12.1",
+    "path": "packages/dialoguer",
+    "source": "crates.io/dialoguer@0.12.1",
+    "license": "MIT",
+    "upstream_loc": 4265,
+    "cp_loc": 5067,
+    "description": "Interactive CLI prompt library (Input, Confirm, Select, MultiSelect, FuzzySelect, Password, Themes) migrated from crates.io/dialoguer@0.12.1"
+  },
+  "cfb": {
+    "name": "cfb",
+    "version": "0.17.0",
+    "path": "packages/cfb",
+    "source": "crates.io/cfb@0.17.0",
+    "license": "MIT",
+    "upstream_loc": 6451,
+    "cp_loc": 6812,
+    "description": "Microsoft Compound File Binary (CFB/OLE2) reader and writer migrated from crates.io/cfb@0.17.0"
+  },
+  "cargo-toml": {
+    "name": "cargo-toml",
+    "version": "1.0.1",
+    "path": "packages/cargo-toml",
+    "source": "crates.io/cargo_toml@1.0.1",
+    "license": "Apache-2.0 OR MIT",
+    "upstream_loc": 3180,
+    "cp_loc": 3209,
+    "description": "Cargo.toml manifest parser and schema model migrated from crates.io/cargo_toml@1.0.1"
+  },
+  "help-me": {
+    "name": "help-me",
+    "version": "5.0.0",
+    "path": "packages/help-me",
+    "source": "npm/help-me@5.0.0",
+    "license": "MIT",
+    "upstream_loc": 134,
+    "cp_loc": 159,
+    "description": "CLI help text loader and command dispatcher migrated from npm/help-me@5.0.0"
+  },
+  "lodash.union": {
+    "name": "lodash.union",
+    "version": "4.6.0",
+    "path": "packages/lodash.union",
+    "source": "npm/lodash.union@4.6.0",
+    "license": "MIT",
+    "upstream_loc": 1181,
+    "cp_loc": 1122,
+    "description": "Computes unique union across arrays with Hash/SetCache/MapCache and typed fast paths migrated from npm/lodash.union@4.6.0"
+  },
+  "lodash.difference": {
+    "name": "lodash.difference",
+    "version": "4.5.0",
+    "path": "packages/lodash.difference",
+    "source": "npm/lodash.difference@4.5.0",
+    "license": "MIT",
+    "upstream_loc": 1170,
+    "cp_loc": 1088,
+    "description": "Computes array difference with SameValueZero SetCache/MapCache and typed fast paths migrated from npm/lodash.difference@4.5.0"
+  },
+  "lodash.isfunction": {
+    "name": "lodash.isfunction",
+    "version": "3.0.9",
+    "path": "packages/lodash.isfunction",
+    "source": "npm/lodash.isfunction@3.0.9",
+    "license": "MIT",
+    "upstream_loc": 155,
+    "cp_loc": 174,
+    "description": "Checks if a value is classified as a Function object migrated from npm/lodash.isfunction@3.0.9"
+  },
+  "global-directory": {
+    "name": "global-directory",
+    "version": "5.0.0",
+    "path": "packages/global-directory",
+    "source": "npm/global-directory@5.0.0",
+    "license": "MIT",
+    "upstream_loc": 208,
+    "cp_loc": 242,
+    "description": "Resolves global npm/yarn packages and binaries directories migrated from npm/global-directory@5.0.0"
   }
 }

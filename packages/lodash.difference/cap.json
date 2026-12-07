@@ -1,0 +1,7 @@
+{
+  "name": "lodash.difference",
+  "version": "4.5.0",
+  "description": "The lodash method _.difference exported as a module (SameValueZero array difference with Hash, ListCache, MapCache, SetCache, baseFlatten, and typed fast paths).",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

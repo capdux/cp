@@ -1,0 +1,8 @@
+{
+  "name": "procfs",
+  "version": "0.18.0",
+  "description": "Linux /proc filesystem interface and parsers in pure CP — 1:1 port of crates.io/procfs",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0"
+}

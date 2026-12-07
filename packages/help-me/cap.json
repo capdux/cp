@@ -1,0 +1,7 @@
+{
+  "name": "help-me",
+  "version": "5.0.0",
+  "description": "Help command for CLI applications, partner of minimist and commist",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

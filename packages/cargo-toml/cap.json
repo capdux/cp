@@ -1,0 +1,8 @@
+{
+  "name": "cargo-toml",
+  "version": "1.0.1",
+  "description": "Cargo.toml manifest parser, auto-discovery, workspace inheritance, and feature resolver in pure CP — 1:1 port of crates.io/cargo_toml",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "Apache-2.0 OR MIT"
+}

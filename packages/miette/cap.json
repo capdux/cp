@@ -1,0 +1,8 @@
+{
+  "name": "miette",
+  "version": "7.6.0",
+  "description": "Fancy diagnostic reporting library and protocol in pure CP — 1:1 port of crates.io/miette",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "Apache-2.0"
+}

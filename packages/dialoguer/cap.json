@@ -1,0 +1,8 @@
+{
+  "name": "dialoguer",
+  "version": "0.12.1",
+  "description": "Interactive command line prompts and dialogs (Confirm, Input, Password, Select, MultiSelect, FuzzySelect, Sort, Editor, Themes, History, Completion) in pure CP — 1:1 port of crates.io/dialoguer",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT"
+}

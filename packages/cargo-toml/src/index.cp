@@ -1,0 +1,107 @@
+// Source: crates.io/cargo_toml@1.0.1 (https://gitlab.com/lib.rs/cargo_toml, Apache-2.0 OR MIT) | Upstream LOC: 3180 -> CP LOC: 3209 (100.9%)
+// Pure CP 1:1 port of crates.io/cargo_toml for parsing Cargo.toml manifests,
+// workspace inheritance, filesystem auto-discovery, and Cargo feature resolution.
+
+export {
+    CargoTomlError,
+    ErrorKind,
+    Error,
+    CargoError,
+} from "./error.cp";
+
+export {
+    InheritableState,
+    Inheritable,
+    checkWorkspaceInheritedTable,
+    inheritOwnedString,
+    maybeInheritOwnedString,
+} from "./inheritable.cp";
+
+export {
+    StringList,
+    MapEntry,
+    OrderedMap,
+    RawValueKind,
+    RawValue,
+    RawValueMap,
+    Edition,
+    Resolver,
+    PublishKind,
+    Publish,
+    OptionalFileKind,
+    OptionalFile,
+    DebugSetting,
+    StripSetting,
+    LtoSetting,
+    PanicStrategy,
+    Profile,
+    Profiles,
+    MaintenanceStatus,
+    Maintenance,
+    Badge,
+    Badges,
+    LintLevel,
+    Lint,
+    LintSet,
+    LintGroups,
+    Lints,
+    Product,
+    InheritedDependencyDetail,
+    DependencyDetail,
+    DependencyKind,
+    Dependency,
+    DepsSet,
+    depsSetHasInherited,
+    Target,
+    TargetDepsSet,
+    FeatureSet,
+    PatchSet,
+    PackageTemplate,
+    Workspace,
+    Package,
+    Manifest,
+} from "./types.cp";
+
+export {
+    WorkspaceRawResult,
+    FileNameSet,
+    FsFilesystem,
+    Filesystem,
+    MemoryFileEntry,
+    MemoryFilesystem,
+    AbstractFilesystemKind,
+    AbstractFilesystem,
+    trimRelPath,
+    joinPath,
+    parentPath,
+    fileNameOf,
+} from "./afs.cp";
+
+export {
+    parseManifest,
+    fromStr,
+    fromSlice,
+    fromPath,
+    fromPathWithMetadata,
+    inheritWorkspace,
+    completeFromAbstractFilesystem,
+    completeFromPath,
+    completeFromPathAndWorkspace,
+} from "./parser.cp";
+
+export {
+    MAX_ITEMS,
+    DepKind,
+    TargetKey,
+    DepFeature,
+    DepAction,
+    Action,
+    EnabledDepRecord,
+    RecursiveEnables,
+    Feature,
+    FeatureDepTarget,
+    FeatureDependency,
+    HiddenFeatureRedirect,
+    ResolvedFeatures,
+    FeatureResolver,
+} from "./features.cp";
