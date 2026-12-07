@@ -1,0 +1,7 @@
+{
+  "name": "lodash.isequal",
+  "version": "4.5.0",
+  "description": "The lodash method _.isEqual exported as a module (deep structural equality across primitives, arrays, objects, Maps, Sets, Dates, RegExps, Errors, TypedArrays, Symbols, and cyclic references).",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

@@ -1,0 +1,7 @@
+{
+  "name": "lodash.uniq",
+  "version": "4.5.0",
+  "description": "The lodash method _.uniq exported as a module (SameValueZero deduplication with Hash, ListCache, MapCache, SetCache, and typed fast paths).",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

@@ -1,0 +1,7 @@
+{
+  "name": "is-bun-module",
+  "version": "2.0.0",
+  "description": "Check whether a module name is a built-in Bun module or Bun-implemented Node.js module for a given Bun version (migrated from npm/is-bun-module@2.0.0)",
+  "license": "MIT",
+  "main": "src/index.cp"
+}

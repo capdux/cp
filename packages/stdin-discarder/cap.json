@@ -1,0 +1,7 @@
+{
+  "name": "stdin-discarder",
+  "version": "0.3.2",
+  "description": "Reference-counted stdin input discarder that preserves Ctrl+C (ETX) SIGINT handling (migrated from npm/stdin-discarder@0.3.2)",
+  "license": "MIT",
+  "main": "src/index.cp"
+}

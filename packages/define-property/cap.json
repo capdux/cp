@@ -1,0 +1,7 @@
+{
+  "name": "define-property",
+  "version": "2.0.2",
+  "description": "Define a non-enumerable property on an object. Uses Reflect.defineProperty / Object.defineProperty semantics.",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

@@ -1,0 +1,7 @@
+{
+  "name": "through2",
+  "version": "5.0.13",
+  "description": "Tiny utilities for inserting transformation logic into Node.js stream and Web Streams pipelines (transform, objectTransform, transformer, through2/web)",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

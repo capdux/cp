@@ -1,0 +1,7 @@
+{
+  "name": "find-cache-dir",
+  "version": "6.0.0",
+  "description": "Finds the common standard cache directory (node_modules/.cache/<name>) respecting CACHE_DIR, files common path prefix, pkg-dir, and writability.",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

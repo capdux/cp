@@ -1,0 +1,7 @@
+{
+  "name": "better-scoped-tls",
+  "version": "2.0.0",
+  "description": "Scoped thread-local storage with descriptive diagnostics when accessed outside set() (migrated from crates.io/better_scoped_tls@2.0.0)",
+  "license": "Apache-2.0",
+  "main": "src/index.cp"
+}

@@ -26673,5 +26673,105 @@
     "upstream_loc": 136,
     "cp_loc": 123,
     "description": "Portable C ABI type aliases for FFI/bindgen migrated from crates.io/cty@0.2.2"
+  },
+  "through2": {
+    "name": "through2",
+    "version": "5.0.13",
+    "path": "packages/through2",
+    "source": "npm/through2@5.0.13",
+    "license": "MIT",
+    "upstream_loc": 534,
+    "cp_loc": 558,
+    "description": "Node-style and Web Transform stream wrapper migrated from npm/through2@5.0.13"
+  },
+  "lodash.uniq": {
+    "name": "lodash.uniq",
+    "version": "4.5.0",
+    "path": "packages/lodash.uniq",
+    "source": "npm/lodash.uniq@4.5.0",
+    "license": "MIT",
+    "upstream_loc": 896,
+    "cp_loc": 818,
+    "description": "Deduplication helpers (SameValueZero eq, SetCache/MapCache/ListCache, uniq/uniqBy/uniqWith) migrated from npm/lodash.uniq@4.5.0"
+  },
+  "find-cache-dir": {
+    "name": "find-cache-dir",
+    "version": "6.0.0",
+    "path": "packages/find-cache-dir",
+    "source": "npm/find-cache-dir@6.0.0",
+    "license": "MIT",
+    "upstream_loc": 66,
+    "cp_loc": 79,
+    "description": "Finds the common standard cache directory (node_modules/.cache/<name>) migrated from npm/find-cache-dir@6.0.0"
+  },
+  "lodash.isequal": {
+    "name": "lodash.isequal",
+    "version": "4.5.0",
+    "path": "packages/lodash.isequal",
+    "source": "npm/lodash.isequal@4.5.0",
+    "license": "MIT",
+    "upstream_loc": 1848,
+    "cp_loc": 1663,
+    "description": "Deep structural equality comparison supporting circular refs, collections, and typed arrays migrated from npm/lodash.isequal@4.5.0"
+  },
+  "define-property": {
+    "name": "define-property",
+    "version": "2.0.2",
+    "path": "packages/define-property",
+    "source": "npm/define-property@2.0.2",
+    "license": "MIT",
+    "upstream_loc": 38,
+    "cp_loc": 44,
+    "description": "Define non-enumerable or descriptor-based properties on objects migrated from npm/define-property@2.0.2"
+  },
+  "better-scoped-tls": {
+    "name": "better-scoped-tls",
+    "version": "2.0.0",
+    "path": "packages/better-scoped-tls",
+    "source": "crates.io/better_scoped_tls@2.0.0",
+    "license": "Apache-2.0",
+    "upstream_loc": 83,
+    "cp_loc": 85,
+    "description": "Scoped thread-local storage with descriptive unset diagnostics migrated from crates.io/better_scoped_tls@2.0.0"
+  },
+  "stdin-discarder": {
+    "name": "stdin-discarder",
+    "version": "0.3.2",
+    "path": "packages/stdin-discarder",
+    "source": "npm/stdin-discarder@0.3.2",
+    "license": "MIT",
+    "upstream_loc": 84,
+    "cp_loc": 91,
+    "description": "Reference-counted stdin input discarder preserving Ctrl+C (ETX) SIGINT migrated from npm/stdin-discarder@0.3.2"
+  },
+  "create-require": {
+    "name": "create-require",
+    "version": "1.1.1",
+    "path": "packages/create-require",
+    "source": "npm/create-require@1.1.1",
+    "license": "MIT",
+    "upstream_loc": 49,
+    "cp_loc": 58,
+    "description": "Normalized createRequire filename resolution and node_modules lookup path builder migrated from npm/create-require@1.1.1"
+  },
+  "is-bun-module": {
+    "name": "is-bun-module",
+    "version": "2.0.0",
+    "path": "packages/is-bun-module",
+    "source": "npm/is-bun-module@2.0.0",
+    "license": "MIT",
+    "upstream_loc": 296,
+    "cp_loc": 256,
+    "description": "Check Bun built-in and Bun-implemented Node.js modules with semver range verification migrated from npm/is-bun-module@2.0.0"
+  },
+  "more-asserts": {
+    "name": "more-asserts",
+    "version": "0.3.1",
+    "path": "packages/more-asserts",
+    "source": "crates.io/more-asserts@0.3.1",
+    "license": "Unlicense OR MIT OR Apache-2.0 OR CC0-1.0",
+    "upstream_loc": 452,
+    "cp_loc": 377,
+    "description": "Comparison, range, float, slice, and debug assertions with detailed diagnostics migrated from crates.io/more-asserts@0.3.1"
   }
 }
