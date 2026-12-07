@@ -3,7 +3,6 @@ const std = @import("std");
 import { test, expect } from "cap:test";
 import {
     IcssMode,
-    CssNodeKind,
     CssRaws,
     StringMap,
     ImportsMap,
@@ -20,35 +19,35 @@ fn strEq(a: []const u8, b: []const u8): bool {
 }
 
 test("icss-utils: replaceValueSymbols replaces tokens and preserves surrounding syntax", () => {
-    const alloc = std.heap.page_allocator;
-    let reps = StringMap.init();
-    defer reps.deinit(alloc);
-    try reps.put(alloc, "blue", "#0000ff");
-    try reps.put(alloc, "$primary", "red");
+    let arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+    defer arena.deinit();
+    const alloc = arena.allocator();
+
+    let reps = StringMap.init(alloc);
+    try reps.put("blue", "#0000ff");
+    try reps.put("$primary", "red");
 
     const r1 = try replaceValueSymbols(alloc, "1px solid blue", &reps);
-    defer alloc.free(r1);
     expect(strEq(r1, "1px solid #0000ff")).toBe(true);
 
     const r2 = try replaceValueSymbols(alloc, "color: $primary; border: blue", &reps);
-    defer alloc.free(r2);
     expect(strEq(r2, "color: red; border: #0000ff")).toBe(true);
 });
 
 test("icss-utils: replaceSymbols walks decls, rules, and at-rules", () => {
-    const alloc = std.heap.page_allocator;
-    let reps = StringMap.init();
-    defer reps.deinit(alloc);
-    try reps.put(alloc, "foo", "bar_123");
-    try reps.put(alloc, "bp", "(min-width: 600px)");
+    let arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+    defer arena.deinit();
+    const alloc = arena.allocator();
+
+    let reps = StringMap.init(alloc);
+    try reps.put("foo", "bar_123");
+    try reps.put("bp", "(min-width: 600px)");
 
     let root = CssRoot.init();
-    defer root.deinit(alloc);
-
-    let r = try CssNode.rule(alloc, ".foo", CssRaws{});
-    try r.append(alloc, try CssNode.decl(alloc, "composes", "foo", CssRaws{}));
+    let r = CssNode.rule(".foo", CssRaws{});
+    try r.append(alloc, CssNode.decl("composes", "foo", CssRaws{}));
     try root.append(alloc, r);
-    try root.append(alloc, try CssNode.atRule(alloc, "media", "bp", CssRaws{}));
+    try root.append(alloc, CssNode.atRule("media", "bp", CssRaws{}));
 
     try replaceSymbols(alloc, &root, &reps);
     expect(strEq(root.nodes.items[0].selector.?, ".bar_123")).toBe(true);
@@ -57,43 +56,33 @@ test("icss-utils: replaceSymbols walks decls, rules, and at-rules", () => {
 });
 
 test("icss-utils: extractICSS and createICSSRules round-trip in rule and at-rule modes", () => {
-    const alloc = std.heap.page_allocator;
+    let arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+    defer arena.deinit();
+    const alloc = arena.allocator();
 
-    let imports = ImportsMap.init();
-    defer imports.deinit(alloc);
-    const g = try imports.getOrCreate(alloc, "./colors.css");
-    try g.put(alloc, "i__blue", "blue");
+    let imports = ImportsMap.init(alloc);
+    let aliases = StringMap.init(alloc);
+    try aliases.put("i__blue", "blue");
+    try imports.put("./colors.css", aliases);
 
-    let exports_map = StringMap.init();
-    defer exports_map.deinit(alloc);
-    try exports_map.put(alloc, "title", "title_abc");
+    let exports_map = StringMap.init(alloc);
+    try exports_map.put("title", "title_abc");
 
-    let created = try createICSSRules(alloc, &imports, &exports_map, IcssMode.Rule);
-    defer {
-        let idx: usize = 0;
-        while (idx < created.items.len) {
-            created.items[idx].deinit(alloc);
-            idx += 1;
-        }
-        created.deinit(alloc);
-    }
+    const created = try createICSSRules(alloc, &imports, &exports_map, IcssMode.Rule);
     expect(created.items.len == 2).toBe(true);
     expect(strEq(created.items[0].selector.?, ":import('./colors.css')")).toBe(true);
     expect(strEq(created.items[1].selector.?, ":export")).toBe(true);
 
-    // Build root and extract with remove_rules = true
     let root = CssRoot.init();
-    defer root.deinit(alloc);
-    let imp_at = try CssNode.atRule(alloc, "icss-import", "'./theme.css'", CssRaws{});
-    try imp_at.append(alloc, try CssNode.decl(alloc, "a", "b", CssRaws{}));
+    let imp_at = CssNode.atRule("icss-import", "'./theme.css'", CssRaws{});
+    try imp_at.append(alloc, CssNode.decl("a", "b", CssRaws{}));
     try root.append(alloc, imp_at);
 
-    let exp_at = try CssNode.atRule(alloc, "icss-export", null, CssRaws{});
-    try exp_at.append(alloc, try CssNode.decl(alloc, "x", "y", CssRaws{}));
+    let exp_at = CssNode.atRule("icss-export", null, CssRaws{});
+    try exp_at.append(alloc, CssNode.decl("x", "y", CssRaws{}));
     try root.append(alloc, exp_at);
 
     let extracted = try extractICSS(alloc, &root, true, IcssMode.Auto);
-    defer extracted.deinit(alloc);
     expect(root.nodes.items.len == 0).toBe(true);
     expect(extracted.icssImports.count() == 1).toBe(true);
     expect(strEq(extracted.icssImports.get("./theme.css").?.get("a").?, "b")).toBe(true);

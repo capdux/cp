@@ -1,4 +1,4 @@
-// Source: crates.io/retry-policies@0.5.2 (https://github.com/TrueLayer/retry-policies, MIT OR Apache-2.0) | Upstream LOC: 408 -> CP LOC: 618 (151.5%)
+// Source: crates.io/retry-policies@0.5.2 (https://github.com/TrueLayer/retry-policies, MIT OR Apache-2.0) | Upstream LOC: 408 -> CP LOC: 385 (94.4%)
 //
 // A collection of plug-and-play retry policies.
 //

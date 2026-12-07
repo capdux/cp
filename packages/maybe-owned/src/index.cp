@@ -1,4 +1,4 @@
-// Source: crates.io/maybe-owned@0.3.4 (https://github.com/rustonaut/maybe-owned, MIT OR Apache-2.0) | Upstream LOC: 622 -> CP LOC: 784 (126.0%)
+// Source: crates.io/maybe-owned@0.3.4 (https://github.com/rustonaut/maybe-owned, MIT OR Apache-2.0) | Upstream LOC: 622 -> CP LOC: 592 (95.2%)
 //
 // Provides `MaybeOwned<T>` and `MaybeOwnedMut<T>` types similar to `std::borrow::Cow`,
 // supporting owned or borrowed values without requiring `ToOwned`, plus full transitive
