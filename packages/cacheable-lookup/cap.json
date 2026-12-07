@@ -1,0 +1,7 @@
+{
+  "name": "cacheable-lookup",
+  "version": "7.0.0",
+  "description": "A cacheable dns.lookup(...) that respects TTL.",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

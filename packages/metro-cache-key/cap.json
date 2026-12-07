@@ -1,0 +1,7 @@
+{
+  "name": "metro-cache-key",
+  "version": "0.88.1",
+  "description": "Compute deterministic MD5 cache keys across an ordered list of files reusing cap:fs and cap:crypto (migrated from npm/metro-cache-key@0.88.1)",
+  "license": "MIT",
+  "main": "src/index.cp"
+}

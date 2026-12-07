@@ -1,0 +1,7 @@
+{
+  "name": "tunnel",
+  "version": "0.0.6",
+  "description": "Node HTTP/HTTPS Agents for tunneling proxies.",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

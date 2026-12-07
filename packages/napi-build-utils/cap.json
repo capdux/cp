@@ -1,0 +1,7 @@
+{
+  "name": "napi-build-utils",
+  "version": "2.0.0",
+  "description": "Utilities for N-API native addon build version detection, package support checks, and best target selection (migrated from npm/napi-build-utils@2.0.0)",
+  "license": "MIT",
+  "main": "src/index.cp"
+}

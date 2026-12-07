@@ -1,0 +1,7 @@
+{
+  "name": "connect",
+  "version": "3.7.0",
+  "description": "Extensible HTTP middleware dispatcher framework with route prefix mounting, URL stripping, and error middleware (migrated from npm/connect@3.7.0)",
+  "license": "MIT",
+  "main": "src/index.cp"
+}

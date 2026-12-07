@@ -27173,5 +27173,105 @@
     "upstream_loc": 80,
     "cp_loc": 93,
     "description": "Universal WebCrypto-compatible API (getRandomValues, randomUUID, subtle digest/HMAC) reusing cap:crypto migrated from npm/uncrypto@0.1.3"
+  },
+  "cacheable-request": {
+    "name": "cacheable-request",
+    "version": "13.0.19",
+    "path": "packages/cacheable-request",
+    "source": "npm/cacheable-request@13.0.19",
+    "license": "MIT",
+    "upstream_loc": 368,
+    "cp_loc": 339,
+    "description": "RFC 7234 HTTP caching wrapper with ETag/Last-Modified revalidation migrated from npm/cacheable-request@13.0.19"
+  },
+  "cacheable-lookup": {
+    "name": "cacheable-lookup",
+    "version": "7.0.0",
+    "path": "packages/cacheable-lookup",
+    "source": "npm/cacheable-lookup@7.0.0",
+    "license": "MIT",
+    "upstream_loc": 452,
+    "cp_loc": 458,
+    "description": "Cacheable DNS lookup with TTL management and fallback resolution migrated from npm/cacheable-lookup@7.0.0"
+  },
+  "tunnel": {
+    "name": "tunnel",
+    "version": "0.0.6",
+    "path": "packages/tunnel",
+    "source": "npm/tunnel@0.0.6",
+    "license": "MIT",
+    "upstream_loc": 265,
+    "cp_loc": 311,
+    "description": "HTTP/HTTPS CONNECT proxy tunneling agent with Basic Proxy-Authorization migrated from npm/tunnel@0.0.6"
+  },
+  "duplexer": {
+    "name": "duplexer",
+    "version": "0.1.2",
+    "path": "packages/duplexer",
+    "source": "npm/duplexer@0.1.2",
+    "license": "MIT",
+    "upstream_loc": 87,
+    "cp_loc": 88,
+    "description": "Creates a duplex stream from separate writable and readable streams migrated from npm/duplexer@0.1.2"
+  },
+  "fs-monkey": {
+    "name": "fs-monkey",
+    "version": "1.1.0",
+    "path": "packages/fs-monkey",
+    "source": "npm/fs-monkey@1.1.0",
+    "license": "Unlicense",
+    "upstream_loc": 346,
+    "cp_loc": 327,
+    "description": "Filesystem monkey-patching and virtual volume routing utilities migrated from npm/fs-monkey@1.1.0"
+  },
+  "fd-package-json": {
+    "name": "fd-package-json",
+    "version": "2.0.0",
+    "path": "packages/fd-package-json",
+    "source": "npm/fd-package-json@2.0.0",
+    "license": "MIT",
+    "upstream_loc": 102,
+    "cp_loc": 91,
+    "description": "Walk up directories to locate and parse the nearest package.json migrated from npm/fd-package-json@2.0.0"
+  },
+  "lodash.isnil": {
+    "name": "lodash.isnil",
+    "version": "4.0.0",
+    "path": "packages/lodash.isnil",
+    "source": "npm/lodash.isnil@4.0.0",
+    "license": "MIT",
+    "upstream_loc": 33,
+    "cp_loc": 35,
+    "description": "Checks if a value is null or undefined migrated from npm/lodash.isnil@4.0.0"
+  },
+  "metro-cache-key": {
+    "name": "metro-cache-key",
+    "version": "0.88.1",
+    "path": "packages/metro-cache-key",
+    "source": "npm/metro-cache-key@0.88.1",
+    "license": "MIT",
+    "upstream_loc": 20,
+    "cp_loc": 19,
+    "description": "Compute deterministic MD5 cache keys across an ordered list of files migrated from npm/metro-cache-key@0.88.1"
+  },
+  "connect": {
+    "name": "connect",
+    "version": "3.7.0",
+    "path": "packages/connect",
+    "source": "npm/connect@3.7.0",
+    "license": "MIT",
+    "upstream_loc": 279,
+    "cp_loc": 225,
+    "description": "Extensible HTTP middleware dispatcher with route prefix mounting and error handlers migrated from npm/connect@3.7.0"
+  },
+  "napi-build-utils": {
+    "name": "napi-build-utils",
+    "version": "2.0.0",
+    "path": "packages/napi-build-utils",
+    "source": "npm/napi-build-utils@2.0.0",
+    "license": "MIT",
+    "upstream_loc": 214,
+    "cp_loc": 194,
+    "description": "N-API native addon build version detection and target selection utilities migrated from npm/napi-build-utils@2.0.0"
   }
 }

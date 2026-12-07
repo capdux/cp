@@ -1,0 +1,7 @@
+{
+  "name": "lodash.isnil",
+  "version": "4.0.0",
+  "description": "Checks if a value is null or undefined (migrated from npm/lodash.isnil@4.0.0)",
+  "license": "MIT",
+  "main": "src/index.cp"
+}

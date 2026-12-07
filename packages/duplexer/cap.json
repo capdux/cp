@@ -1,0 +1,7 @@
+{
+  "name": "duplexer",
+  "version": "0.1.2",
+  "description": "Creates a duplex stream from separate writable and readable streams.",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}
