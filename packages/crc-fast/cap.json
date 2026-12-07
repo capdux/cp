@@ -1,0 +1,8 @@
+{
+  "name": "crc-fast",
+  "version": "1.10.0",
+  "description": "Fast generic CRC-16, CRC-32, and CRC-64 checksum calculator with 16-lane lookup tables, GF(2) combine, streaming Digest, and custom parameters in pure CP — 1:1 port of crates.io/crc-fast",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0"
+}

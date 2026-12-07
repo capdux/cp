@@ -1,0 +1,8 @@
+{
+  "name": "protobuf-support",
+  "version": "3.7.2",
+  "description": "Supporting code for protobuf (lexer, tokenizer, text format escaping, JSON field naming, topological sort) in pure CP — 1:1 port of crates.io/protobuf-support",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT"
+}

@@ -1,0 +1,7 @@
+{
+  "name": "loader-runner",
+  "version": "4.3.2",
+  "description": "Runs (webpack) loaders with pitching, normal execution, identifier parsing, and dependency tracking (migrated from npm/loader-runner@4.3.2)",
+  "license": "MIT",
+  "main": "src/index.cp"
+}

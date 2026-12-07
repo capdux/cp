@@ -1,0 +1,8 @@
+{
+  "name": "ar-archive-writer",
+  "version": "0.5.5",
+  "description": "Write Unix/BSD/Darwin/COFF/AIX-Big ar archives and Windows COFF import libraries in pure CP — 1:1 port of crates.io/ar_archive_writer",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "Apache-2.0 WITH LLVM-exception"
+}

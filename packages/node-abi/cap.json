@@ -1,0 +1,7 @@
+{
+  "name": "node-abi",
+  "version": "4.43.0",
+  "description": "Get the Node ABI for a given target and runtime, and vice versa (migrated from npm/node-abi@4.43.0)",
+  "license": "MIT",
+  "main": "src/index.cp"
+}

@@ -1,0 +1,7 @@
+{
+  "name": "atomically",
+  "version": "2.1.1",
+  "description": "Atomically write files with retries, temp file management, and per-path scheduling (migrated from npm/atomically@2.1.1)",
+  "license": "MIT",
+  "main": "src/index.cp"
+}

@@ -1,0 +1,7 @@
+{
+  "name": "lodash.groupby",
+  "version": "4.6.0",
+  "description": "The lodash method _.groupBy exported as a module (supports function, property path, matchesProperty, and partial-object matches iteratees across arrays and objects).",
+  "license": "MIT",
+  "main": "src/index.cp"
+}

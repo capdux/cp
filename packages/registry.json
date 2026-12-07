@@ -26973,5 +26973,105 @@
     "upstream_loc": 155,
     "cp_loc": 156,
     "description": "Read and write files or stdio streams cleanly reusing cap:fs migrated from npm/rw@1.3.3"
+  },
+  "loader-runner": {
+    "name": "loader-runner",
+    "version": "4.3.2",
+    "path": "packages/loader-runner",
+    "source": "npm/loader-runner@4.3.2",
+    "license": "MIT",
+    "upstream_loc": 629,
+    "cp_loc": 677,
+    "description": "Webpack-style pitching and normal loader execution pipeline migrated from npm/loader-runner@4.3.2"
+  },
+  "node-abi": {
+    "name": "node-abi",
+    "version": "4.43.0",
+    "path": "packages/node-abi",
+    "source": "npm/node-abi@4.43.0",
+    "license": "MIT",
+    "upstream_loc": 193,
+    "cp_loc": 230,
+    "description": "Node.js and Electron ABI version registry and lookup helpers migrated from npm/node-abi@4.43.0"
+  },
+  "lodash.clonedeep": {
+    "name": "lodash.clonedeep",
+    "version": "4.5.0",
+    "path": "packages/lodash.clonedeep",
+    "source": "npm/lodash.clonedeep@4.5.0",
+    "license": "MIT",
+    "upstream_loc": 1748,
+    "cp_loc": 1601,
+    "description": "Deep recursive cloning for JS values, collections, typed arrays, and circular refs migrated from npm/lodash.clonedeep@4.5.0"
+  },
+  "lodash.groupby": {
+    "name": "lodash.groupby",
+    "version": "4.6.0",
+    "path": "packages/lodash.groupby",
+    "source": "npm/lodash.groupby@4.6.0",
+    "license": "MIT",
+    "upstream_loc": 2369,
+    "cp_loc": 1992,
+    "description": "Collection grouping by iteratee/property/matches shorthand migrated from npm/lodash.groupby@4.6.0"
+  },
+  "atomically": {
+    "name": "atomically",
+    "version": "2.1.1",
+    "path": "packages/atomically",
+    "source": "npm/atomically@2.1.1",
+    "license": "MIT",
+    "upstream_loc": 339,
+    "cp_loc": 352,
+    "description": "Atomic file writes with temp-file staging and write scheduling migrated from npm/atomically@2.1.1"
+  },
+  "protobuf-support": {
+    "name": "protobuf-support",
+    "version": "3.7.2",
+    "path": "packages/protobuf-support",
+    "source": "crates.io/protobuf-support@3.7.2",
+    "license": "MIT",
+    "upstream_loc": 1346,
+    "cp_loc": 1439,
+    "description": "Protobuf text-format lexer, JSON name converter, and literal parsers migrated from crates.io/protobuf-support@3.7.2"
+  },
+  "crc-fast": {
+    "name": "crc-fast",
+    "version": "1.10.0",
+    "path": "packages/crc-fast",
+    "source": "crates.io/crc-fast@1.10.0",
+    "license": "MIT OR Apache-2.0",
+    "upstream_loc": 63293,
+    "cp_loc": 51438,
+    "description": "High-speed slicing-by-16 CRC-16/CRC-32/CRC-64 checksums with GF(2) combine and 50 standards migrated from crates.io/crc-fast@1.10.0"
+  },
+  "assert-matches": {
+    "name": "assert-matches",
+    "version": "1.5.0",
+    "path": "packages/assert-matches",
+    "source": "crates.io/assert_matches@1.5.0",
+    "license": "MIT/Apache-2.0",
+    "upstream_loc": 146,
+    "cp_loc": 151,
+    "description": "Pattern-matching assertion helpers with rich mismatch diagnostics migrated from crates.io/assert_matches@1.5.0"
+  },
+  "os-info": {
+    "name": "os-info",
+    "version": "3.15.0",
+    "path": "packages/os-info",
+    "source": "crates.io/os_info@3.15.0",
+    "license": "MIT",
+    "upstream_loc": 2149,
+    "cp_loc": 1786,
+    "description": "Cross-platform OS type, version, bitness, edition, codename, and architecture detection migrated from crates.io/os_info@3.15.0"
+  },
+  "ar-archive-writer": {
+    "name": "ar-archive-writer",
+    "version": "0.5.5",
+    "path": "packages/ar-archive-writer",
+    "source": "crates.io/ar_archive_writer@0.5.5",
+    "license": "Apache-2.0 WITH LLVM-exception",
+    "upstream_loc": 2860,
+    "cp_loc": 2424,
+    "description": "GNU, BSD, Darwin, COFF, and AIX Big archive (.a/.lib) writer migrated from crates.io/ar_archive_writer@0.5.5"
   }
 }
