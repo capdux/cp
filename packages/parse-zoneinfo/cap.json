@@ -1,0 +1,21 @@
+{
+  "name": "parse-zoneinfo",
+  "ver": "0.5.0",
+  "desc": "Parser for IANA tzdata zoneinfo text files, table builder, hierarchy structure, and UTC transition calculator in pure CP",
+  "license": "MIT",
+  "main": "src/index.cp",
+  "keywords": [
+    "zoneinfo",
+    "tzdata",
+    "iana",
+    "timezone",
+    "parser",
+    "transitions"
+  ],
+  "source": {
+    "registry": "crates.io",
+    "name": "parse-zoneinfo",
+    "repo": "https://github.com/chronotope/chrono-tz",
+    "license": "MIT"
+  }
+}

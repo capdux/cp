@@ -1,0 +1,21 @@
+{
+  "name": "beef",
+  "ver": "0.5.2",
+  "desc": "Faster, more compact 3-word (Wide) and 2-word (Lean) Cow implementation in pure CP",
+  "license": "MIT OR Apache-2.0",
+  "main": "src/index.cp",
+  "keywords": [
+    "cow",
+    "beef",
+    "zero-copy",
+    "compact",
+    "lean",
+    "smart-pointer"
+  ],
+  "source": {
+    "registry": "crates.io",
+    "name": "beef",
+    "repo": "https://github.com/maciejhirsz/beef",
+    "license": "MIT OR Apache-2.0"
+  }
+}

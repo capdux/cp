@@ -1,0 +1,25 @@
+{
+  "name": "hashery",
+  "ver": "3.0.6",
+  "license": "MIT",
+  "description": "Fast, extensible hashing with FIFO caching, fuzzy provider lookup, WebCrypto (SHA-256/384/512), CRC32, DJB2, FNV-1, and MurmurHash3 (npm hashery 1:1 port in pure CP)",
+  "main": "src/index.cp",
+  "keywords": [
+    "hash",
+    "hashery",
+    "sha256",
+    "sha512",
+    "crc32",
+    "djb2",
+    "fnv1",
+    "murmur",
+    "cache"
+  ],
+  "source": {
+    "registry": "npm",
+    "name": "hashery",
+    "version": "3.0.6",
+    "repo": "https://github.com/jaredwray/hashery",
+    "license": "MIT"
+  }
+}

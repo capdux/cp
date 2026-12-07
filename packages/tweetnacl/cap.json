@@ -1,0 +1,27 @@
+{
+  "name": "tweetnacl",
+  "ver": "1.0.3",
+  "license": "Unlicense",
+  "description": "Port of TweetNaCl cryptographic library (XSalsa20-Poly1305 secretbox, Curve25519 box & scalarMult, Ed25519 sign, SHA-512 hash, constant-time verify) (npm tweetnacl 1:1 port in pure CP)",
+  "main": "src/index.cp",
+  "keywords": [
+    "crypto",
+    "cryptography",
+    "curve25519",
+    "ed25519",
+    "encrypt",
+    "hash",
+    "nacl",
+    "poly1305",
+    "salsa20",
+    "signatures",
+    "tweetnacl"
+  ],
+  "source": {
+    "registry": "npm",
+    "name": "tweetnacl",
+    "version": "1.0.3",
+    "repo": "https://github.com/dchest/tweetnacl-js",
+    "license": "Unlicense"
+  }
+}

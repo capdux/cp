@@ -1,0 +1,20 @@
+{
+  "name": "tmpl",
+  "ver": "1.0.5",
+  "license": "BSD-3-Clause",
+  "description": "JavaScript micro-templating function ({key} interpolation) (npm tmpl 1:1 port in pure CP)",
+  "main": "src/index.cp",
+  "keywords": [
+    "template",
+    "tmpl",
+    "interpolate",
+    "string"
+  ],
+  "source": {
+    "registry": "npm",
+    "name": "tmpl",
+    "version": "1.0.5",
+    "repo": "https://github.com/daaku/nodejs-tmpl",
+    "license": "BSD-3-Clause"
+  }
+}

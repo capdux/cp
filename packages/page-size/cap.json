@@ -1,0 +1,21 @@
+{
+  "name": "page-size",
+  "ver": "0.6.0",
+  "desc": "Cross-platform cached retrieval of system memory page size and allocation granularity in pure CP",
+  "license": "MIT/Apache-2.0",
+  "main": "src/index.cp",
+  "keywords": [
+    "page-size",
+    "memory",
+    "allocator",
+    "granularity",
+    "sysconf",
+    "os"
+  ],
+  "source": {
+    "registry": "crates.io",
+    "name": "page_size",
+    "repo": "https://github.com/Elzair/page_size_rs",
+    "license": "MIT/Apache-2.0"
+  }
+}

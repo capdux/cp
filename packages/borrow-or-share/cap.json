@@ -1,0 +1,21 @@
+{
+  "name": "borrow-or-share",
+  "ver": "0.2.4",
+  "desc": "Traits and generic containers for either borrowing or sharing data in pure CP",
+  "license": "MIT-0",
+  "main": "src/index.cp",
+  "keywords": [
+    "borrow",
+    "share",
+    "lifetime",
+    "cow",
+    "zero-copy",
+    "reference"
+  ],
+  "source": {
+    "registry": "crates.io",
+    "name": "borrow-or-share",
+    "repo": "https://github.com/yescallop/borrow-or-share",
+    "license": "MIT-0"
+  }
+}

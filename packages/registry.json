@@ -23273,5 +23273,105 @@
     "upstream_loc": 440,
     "cp_loc": 502,
     "description": "Batched and cached data-loading utility for GraphQL and services"
+  },
+  "parse-zoneinfo": {
+    "name": "parse-zoneinfo",
+    "version": "0.5.0",
+    "path": "packages/parse-zoneinfo",
+    "source": "crates.io/parse-zoneinfo@0.5.0",
+    "license": "MIT",
+    "upstream_loc": 2354,
+    "cp_loc": 2150,
+    "description": "IANA tzdata / zoneinfo text file parser and UTC transition builder"
+  },
+  "page-size": {
+    "name": "page-size",
+    "version": "0.6.0",
+    "path": "packages/page-size",
+    "source": "crates.io/page_size@0.6.0",
+    "license": "MIT/Apache-2.0",
+    "upstream_loc": 196,
+    "cp_loc": 202,
+    "description": "Lock-free cached OS memory page size and allocation granularity query"
+  },
+  "serde-cbor": {
+    "name": "serde-cbor",
+    "version": "0.11.2",
+    "path": "packages/serde-cbor",
+    "source": "crates.io/serde_cbor@0.11.2",
+    "license": "MIT/Apache-2.0",
+    "upstream_loc": 4587,
+    "cp_loc": 3797,
+    "description": "RFC 7049/8949 CBOR binary encoder, decoder, canonicalizer, and diagnostic notation"
+  },
+  "borrow-or-share": {
+    "name": "borrow-or-share",
+    "version": "0.2.4",
+    "path": "packages/borrow-or-share",
+    "source": "crates.io/borrow-or-share@0.2.4",
+    "license": "MIT-0",
+    "upstream_loc": 312,
+    "cp_loc": 337,
+    "description": "Lifetime-polymorphic borrow-or-share string and slice wrapper"
+  },
+  "beef": {
+    "name": "beef",
+    "version": "0.5.2",
+    "path": "packages/beef",
+    "source": "crates.io/beef@0.5.2",
+    "license": "MIT/Apache-2.0",
+    "upstream_loc": 993,
+    "cp_loc": 847,
+    "description": "Compact 2-word Lean and 3-word Wide Cow pointer types"
+  },
+  "ts-interface-checker": {
+    "name": "ts-interface-checker",
+    "version": "1.0.2",
+    "path": "packages/ts-interface-checker",
+    "source": "npm/ts-interface-checker@1.0.2",
+    "license": "Apache-2.0",
+    "upstream_loc": 1179,
+    "cp_loc": 1391,
+    "description": "Runtime TypeScript interface and type schema validator"
+  },
+  "tmpl": {
+    "name": "tmpl",
+    "version": "1.0.5",
+    "path": "packages/tmpl",
+    "source": "npm/tmpl@1.0.5",
+    "license": "BSD-3-Clause",
+    "upstream_loc": 17,
+    "cp_loc": 20,
+    "description": "Minimal {var} template string interpolator"
+  },
+  "hashery": {
+    "name": "hashery",
+    "version": "3.0.6",
+    "path": "packages/hashery",
+    "source": "npm/hashery@3.0.6",
+    "license": "MIT",
+    "upstream_loc": 921,
+    "cp_loc": 935,
+    "description": "Multi-algorithm cryptographic and non-cryptographic hasher with cache"
+  },
+  "strtok3": {
+    "name": "strtok3",
+    "version": "10.8.0",
+    "path": "packages/strtok3",
+    "source": "npm/strtok3@10.8.0",
+    "license": "MIT",
+    "upstream_loc": 1413,
+    "cp_loc": 1341,
+    "description": "Streaming binary tokenizer and buffer reader built on token-types"
+  },
+  "tweetnacl": {
+    "name": "tweetnacl",
+    "version": "1.0.3",
+    "path": "packages/tweetnacl",
+    "source": "npm/tweetnacl@1.0.3",
+    "license": "Unlicense",
+    "upstream_loc": 1178,
+    "cp_loc": 1171,
+    "description": "TweetNaCl XSalsa20-Poly1305, X25519, Ed25519, and SHA-512 cryptography"
   }
 }

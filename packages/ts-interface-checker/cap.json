@@ -1,0 +1,23 @@
+{
+  "name": "ts-interface-checker",
+  "ver": "1.0.2",
+  "license": "Apache-2.0",
+  "description": "Runtime library to validate data against TypeScript interfaces, unions, intersections, tuples, enums, and literals (npm ts-interface-checker 1:1 port in pure CP)",
+  "main": "src/index.cp",
+  "keywords": [
+    "typescript",
+    "interface",
+    "checker",
+    "validator",
+    "runtime",
+    "schema",
+    "json"
+  ],
+  "source": {
+    "registry": "npm",
+    "name": "ts-interface-checker",
+    "version": "1.0.2",
+    "repo": "https://github.com/gristlabs/ts-interface-checker",
+    "license": "Apache-2.0"
+  }
+}

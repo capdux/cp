@@ -1,0 +1,25 @@
+{
+  "name": "serde-cbor",
+  "ver": "0.11.2",
+  "desc": "RFC 7049 / RFC 8949 CBOR serializer, deserializer, dynamic Value, packed encoding, tags, and streaming decoder in pure CP",
+  "license": "MIT/Apache-2.0",
+  "main": "src/index.cp",
+  "keywords": [
+    "cbor",
+    "serde",
+    "serialization",
+    "rfc7049",
+    "rfc8949",
+    "binary",
+    "encoding"
+  ],
+  "dependencies": {
+    "half": "workspace:*"
+  },
+  "source": {
+    "registry": "crates.io",
+    "name": "serde_cbor",
+    "repo": "https://github.com/pyfisch/cbor",
+    "license": "MIT/Apache-2.0"
+  }
+}

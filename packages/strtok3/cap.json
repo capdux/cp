@@ -1,0 +1,23 @@
+{
+  "name": "strtok3",
+  "ver": "10.8.0",
+  "license": "MIT",
+  "description": "Streaming & random-access binary tokenizer (BufferTokenizer, FileTokenizer, BlobTokenizer, ReadStreamTokenizer, TokenizerView, TokenWriter) backed by token-types (npm strtok3 1:1 port in pure CP)",
+  "main": "src/index.cp",
+  "keywords": [
+    "tokenizer",
+    "stream",
+    "binary",
+    "buffer",
+    "file",
+    "strtok3",
+    "token-types"
+  ],
+  "source": {
+    "registry": "npm",
+    "name": "strtok3",
+    "version": "10.8.0",
+    "repo": "https://github.com/Borewit/strtok3",
+    "license": "MIT"
+  }
+}
