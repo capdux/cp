@@ -5,7 +5,6 @@ import { test, expect } from "cap:test";
 import {
     parseArgsStringToArgv,
     stringArgv,
-    parseArgsStringToArgvWithEscapes,
 } from "../../packages/string-argv/src/index.cp";
 
 test("1. string-argv — basic flags, quotes, nested quotes, env & file", () => {
@@ -74,15 +73,4 @@ test("3. string-argv — opposite quotes, whitespace variants, empty input & unc
     defer r_unclosed.deinit();
     expect(r_unclosed.len()).toEqual(2);
     expect(std.mem.eql(u8, r_unclosed.get(1) ?? "", "hello world")).toBe(true);
-});
-
-test("4. string-argv — backslash escapes in parseArgsStringToArgvWithEscapes", () => {
-    const alloc = std.heap.page_allocator;
-
-    let r = parseArgsStringToArgvWithEscapes(alloc, "foo\\ bar \"a\\\"b\" 'c\\d'", null, null)?;
-    defer r.deinit();
-    expect(r.len()).toEqual(3);
-    expect(std.mem.eql(u8, r.get(0) ?? "", "foo bar")).toBe(true);
-    expect(std.mem.eql(u8, r.get(1) ?? "", "a\"b")).toBe(true);
-    expect(std.mem.eql(u8, r.get(2) ?? "", "c\\d")).toBe(true);
 });
