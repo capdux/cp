@@ -1,0 +1,24 @@
+{
+  "name": "is-relative",
+  "version": "1.0.0",
+  "description": "Returns true if the path appears to be relative (port of jonschlinkert/is-relative)",
+  "license": "MIT",
+  "main": "src/index.cp",
+  "keywords": [
+    "path",
+    "relative",
+    "filepath",
+    "posix",
+    "win32"
+  ],
+  "dependencies": {
+    "is-absolute": "1.0.0"
+  },
+  "source": {
+    "registry": "npm",
+    "name": "is-relative",
+    "version": "1.0.0",
+    "repo": "https://github.com/jonschlinkert/is-relative",
+    "license": "MIT"
+  }
+}

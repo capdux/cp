@@ -1,0 +1,22 @@
+{
+  "name": "async-sema",
+  "ver": "3.1.1",
+  "license": "MIT",
+  "description": "Counting Semaphore and RateLimit token-bucket concurrency controller with power-of-two ring-buffer deque.",
+  "main": "src/index.cp",
+  "keywords": [
+    "async",
+    "semaphore",
+    "sema",
+    "ratelimit",
+    "concurrency",
+    "throttle"
+  ],
+  "source": {
+    "registry": "npm",
+    "name": "async-sema",
+    "version": "3.1.1",
+    "repo": "https://github.com/vercel/async-sema",
+    "license": "MIT"
+  }
+}

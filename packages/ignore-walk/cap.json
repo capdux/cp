@@ -1,0 +1,25 @@
+{
+  "name": "ignore-walk",
+  "version": "9.0.1",
+  "description": "Walk a directory tree respecting hierarchical .gitignore/.npmignore/.ignore rules (port of npm/ignore-walk)",
+  "license": "ISC",
+  "main": "src/index.cp",
+  "keywords": [
+    "ignore",
+    "walk",
+    "gitignore",
+    "npmignore",
+    "glob",
+    "fs"
+  ],
+  "dependencies": {
+    "minimatch": "1.0.0"
+  },
+  "source": {
+    "registry": "npm",
+    "name": "ignore-walk",
+    "version": "9.0.1",
+    "repo": "https://github.com/npm/ignore-walk",
+    "license": "ISC"
+  }
+}

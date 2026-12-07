@@ -1,0 +1,20 @@
+{
+  "name": "errno",
+  "version": "1.0.0",
+  "description": "libuv/POSIX errno lookup tables and custom error helpers (port of rvagg/node-errno)",
+  "license": "MIT",
+  "main": "src/index.cp",
+  "keywords": [
+    "errors",
+    "errno",
+    "libuv",
+    "posix"
+  ],
+  "source": {
+    "registry": "npm",
+    "name": "errno",
+    "version": "1.0.0",
+    "repo": "https://github.com/rvagg/node-errno",
+    "license": "MIT"
+  }
+}

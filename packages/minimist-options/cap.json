@@ -1,0 +1,22 @@
+{
+  "name": "minimist-options",
+  "ver": "4.1.0",
+  "license": "MIT",
+  "description": "Ergonomic option schema normalizer for minimist (string, boolean, number, array, alias, default, stopEarly, arguments).",
+  "main": "src/index.cp",
+  "keywords": [
+    "minimist",
+    "options",
+    "cli",
+    "args",
+    "argv",
+    "flags"
+  ],
+  "source": {
+    "registry": "npm",
+    "name": "minimist-options",
+    "version": "4.1.0",
+    "repo": "https://github.com/vadimdemedes/minimist-options",
+    "license": "MIT"
+  }
+}

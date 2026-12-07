@@ -25173,5 +25173,105 @@
     "upstream_loc": 55,
     "cp_loc": 55,
     "description": "Get utf8 byte length of string"
+  },
+  "ripemd160": {
+    "name": "ripemd160",
+    "version": "0.1.0",
+    "path": "packages/ripemd160",
+    "source": "npm/ripemd160@2.0.3",
+    "license": "MIT",
+    "upstream_loc": 167,
+    "cp_loc": 194,
+    "description": "Streaming RIPEMD-160 cryptographic hash API compatible with npm ripemd160 / hash-base."
+  },
+  "strip-bom-string": {
+    "name": "strip-bom-string",
+    "version": "0.1.0",
+    "path": "packages/strip-bom-string",
+    "source": "npm/strip-bom-string@1.0.0",
+    "license": "MIT",
+    "upstream_loc": 15,
+    "cp_loc": 15,
+    "description": "Strip a UTF-8 byte order mark (BOM) from a string."
+  },
+  "markdown-extensions": {
+    "name": "markdown-extensions",
+    "version": "0.1.0",
+    "path": "packages/markdown-extensions",
+    "source": "npm/markdown-extensions@2.0.0",
+    "license": "MIT",
+    "upstream_loc": 14,
+    "cp_loc": 14,
+    "description": "List of Markdown file extensions and lookup helpers."
+  },
+  "async-sema": {
+    "name": "async-sema",
+    "version": "0.1.0",
+    "path": "packages/async-sema",
+    "source": "npm/async-sema@3.1.1",
+    "license": "MIT",
+    "upstream_loc": 163,
+    "cp_loc": 185,
+    "description": "Counting Semaphore and RateLimit token-bucket concurrency controller with power-of-two ring-buffer deque."
+  },
+  "minimist-options": {
+    "name": "minimist-options",
+    "version": "0.1.0",
+    "path": "packages/minimist-options",
+    "source": "npm/minimist-options@4.1.0",
+    "license": "MIT",
+    "upstream_loc": 117,
+    "cp_loc": 136,
+    "description": "Ergonomic option schema normalizer for minimist (string, boolean, number, array, alias, default, stopEarly, arguments)."
+  },
+  "ignore-walk": {
+    "name": "ignore-walk",
+    "version": "9.0.1",
+    "path": "packages/ignore-walk",
+    "source": "npm/ignore-walk@9.0.1",
+    "license": "ISC",
+    "upstream_loc": 310,
+    "cp_loc": 342,
+    "description": "Walk a directory tree respecting hierarchical .gitignore/.npmignore/.ignore rules (port of npm/ignore-walk)"
+  },
+  "is-relative": {
+    "name": "is-relative",
+    "version": "1.0.0",
+    "path": "packages/is-relative",
+    "source": "npm/is-relative@1.0.0",
+    "license": "MIT",
+    "upstream_loc": 12,
+    "cp_loc": 12,
+    "description": "Returns true if the path appears to be relative (port of jonschlinkert/is-relative)"
+  },
+  "errno": {
+    "name": "errno",
+    "version": "1.0.0",
+    "path": "packages/errno",
+    "source": "npm/errno@1.0.0",
+    "license": "MIT",
+    "upstream_loc": 392,
+    "cp_loc": 416,
+    "description": "libuv/POSIX errno lookup tables and custom error helpers (port of rvagg/node-errno)"
+  },
+  "brorand": {
+    "name": "brorand",
+    "version": "1.1.0",
+    "path": "packages/brorand",
+    "source": "npm/brorand@1.1.0",
+    "license": "MIT",
+    "upstream_loc": 65,
+    "cp_loc": 64,
+    "description": "Cryptographically secure random byte generator (port of indutny/brorand)"
+  },
+  "create-hash": {
+    "name": "create-hash",
+    "version": "1.2.0",
+    "path": "packages/create-hash",
+    "source": "npm/create-hash@1.2.0",
+    "license": "MIT",
+    "upstream_loc": 36,
+    "cp_loc": 41,
+    "description": "Node crypto.createHash compatible factory supporting md5, sha1, sha224, sha256, sha384, sha512, rmd160 (port of crypto-browserify/createHash)"
   }
 }

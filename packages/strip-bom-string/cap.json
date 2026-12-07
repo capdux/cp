@@ -1,0 +1,25 @@
+{
+  "name": "strip-bom-string",
+  "ver": "1.0.0",
+  "license": "MIT",
+  "description": "Strip a UTF-8 byte order mark (BOM) from a string.",
+  "main": "src/index.cp",
+  "dependencies": {
+    "strip-bom": "*"
+  },
+  "keywords": [
+    "bom",
+    "strip",
+    "strip-bom",
+    "strip-bom-string",
+    "utf8",
+    "string"
+  ],
+  "source": {
+    "registry": "npm",
+    "name": "strip-bom-string",
+    "version": "1.0.0",
+    "repo": "https://github.com/jonschlinkert/strip-bom-string",
+    "license": "MIT"
+  }
+}

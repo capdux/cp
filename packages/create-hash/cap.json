@@ -1,0 +1,29 @@
+{
+  "name": "create-hash",
+  "version": "1.2.0",
+  "description": "Node crypto.createHash compatible factory supporting md5, sha1, sha224, sha256, sha384, sha512, rmd160 (port of crypto-browserify/createHash)",
+  "license": "MIT",
+  "main": "src/index.cp",
+  "keywords": [
+    "crypto",
+    "hash",
+    "md5",
+    "sha1",
+    "sha224",
+    "sha256",
+    "sha384",
+    "sha512",
+    "ripemd160"
+  ],
+  "dependencies": {
+    "ripemd160": "2.0.3",
+    "sha.js": "2.4.12"
+  },
+  "source": {
+    "registry": "npm",
+    "name": "create-hash",
+    "version": "1.2.0",
+    "repo": "https://github.com/crypto-browserify/createHash",
+    "license": "MIT"
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "name": "ripemd160",
+  "ver": "2.0.3",
+  "license": "MIT",
+  "description": "Streaming RIPEMD-160 cryptographic hash API compatible with npm ripemd160 / hash-base.",
+  "main": "src/index.cp",
+  "dependencies": {
+    "ripemd": "*"
+  },
+  "keywords": [
+    "ripemd160",
+    "ripemd",
+    "hash",
+    "crypto",
+    "digest"
+  ],
+  "source": {
+    "registry": "npm",
+    "name": "ripemd160",
+    "version": "2.0.3",
+    "repo": "https://github.com/crypto-browserify/ripemd160",
+    "license": "MIT"
+  }
+}

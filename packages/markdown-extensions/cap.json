@@ -1,0 +1,21 @@
+{
+  "name": "markdown-extensions",
+  "ver": "2.0.0",
+  "license": "MIT",
+  "description": "List of Markdown file extensions and lookup helpers.",
+  "main": "src/index.cp",
+  "keywords": [
+    "markdown",
+    "md",
+    "extensions",
+    "file",
+    "list"
+  ],
+  "source": {
+    "registry": "npm",
+    "name": "markdown-extensions",
+    "version": "2.0.0",
+    "repo": "https://github.com/sindresorhus/markdown-extensions",
+    "license": "MIT"
+  }
+}

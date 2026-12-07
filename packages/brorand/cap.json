@@ -1,0 +1,20 @@
+{
+  "name": "brorand",
+  "version": "1.1.0",
+  "description": "Cryptographically secure random byte generator (port of indutny/brorand)",
+  "license": "MIT",
+  "main": "src/index.cp",
+  "keywords": [
+    "random",
+    "crypto",
+    "csprng",
+    "bytes"
+  ],
+  "source": {
+    "registry": "npm",
+    "name": "brorand",
+    "version": "1.1.0",
+    "repo": "https://github.com/indutny/brorand",
+    "license": "MIT"
+  }
+}
