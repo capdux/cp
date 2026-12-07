@@ -1,0 +1,7 @@
+{
+  "name": "khroma",
+  "version": "2.1.0",
+  "description": "Color parser, converter, and transformer (Hex, RGB/RGBA, HSL/HSLA, CSS keywords, lighten/darken/saturate/mix/invert/contrast/luminance)",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

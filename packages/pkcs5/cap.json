@@ -1,0 +1,17 @@
+{
+  "name": "pkcs5",
+  "ver": "0.8.1",
+  "description": "Pure-CP implementation of PKCS#5 (RFC 8018): PBES1/PBES2, PBKDF2, scrypt, AES-CBC/AES-GCM encryption & ASN.1 DER parameter codecs — 1:1 port of crates.io/pkcs5 reusing cap:crypto and scrypt",
+  "main": "src/index.cp",
+  "license": "Apache-2.0 OR MIT",
+  "dependencies": {
+    "scrypt": "0.12.0"
+  },
+  "source": {
+    "registry": "crates.io",
+    "name": "pkcs5",
+    "ver": "0.8.1",
+    "repo": "https://github.com/RustCrypto/formats",
+    "license": "Apache-2.0 OR MIT"
+  }
+}

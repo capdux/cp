@@ -1,0 +1,14 @@
+{
+  "name": "utf8-ranges",
+  "ver": "1.0.5",
+  "description": "Convert ranges of Unicode scalar values to equivalent ranges of UTF-8 bytes (Utf8Range, Utf8Sequence, Utf8Sequences) — 1:1 port of crates.io/utf8-ranges",
+  "main": "src/index.cp",
+  "license": "Unlicense/MIT",
+  "source": {
+    "registry": "crates.io",
+    "name": "utf8-ranges",
+    "ver": "1.0.5",
+    "repo": "https://github.com/BurntSushi/utf8-ranges",
+    "license": "Unlicense/MIT"
+  }
+}

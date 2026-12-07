@@ -24373,5 +24373,105 @@
     "upstream_loc": 1225,
     "cp_loc": 1232,
     "description": "Fast ESTree JavaScript AST code generator with indent, lineEnd, comments, operator precedence, and sourceMap hooks for CP (clean-room parity with npm astring)"
+  },
+  "utf8-ranges": {
+    "name": "utf8-ranges",
+    "version": "0.1.0",
+    "path": "packages/utf8-ranges",
+    "source": "crates.io/utf8-ranges@1.0.5",
+    "license": "Unlicense/MIT",
+    "upstream_loc": 475,
+    "cp_loc": 473,
+    "description": "Convert ranges of Unicode scalar values to equivalent ranges of UTF-8 bytes (Utf8Range, Utf8Sequence, Utf8Sequences) — 1:1 port of crates.io/utf8-ranges"
+  },
+  "pkcs5": {
+    "name": "pkcs5",
+    "version": "0.1.0",
+    "path": "packages/pkcs5",
+    "source": "crates.io/pkcs5@0.8.1",
+    "license": "Apache-2.0 OR MIT",
+    "upstream_loc": 2077,
+    "cp_loc": 2049,
+    "description": "Pure-CP implementation of PKCS#5 (RFC 8018): PBES1/PBES2, PBKDF2, scrypt, AES-CBC/AES-GCM encryption & ASN.1 DER parameter codecs — 1:1 port of crates.io/pkcs5 reusing cap:crypto and scrypt"
+  },
+  "uname": {
+    "name": "uname",
+    "version": "0.1.0",
+    "path": "packages/uname",
+    "source": "crates.io/uname@0.1.1",
+    "license": "MIT/Apache-2.0",
+    "upstream_loc": 50,
+    "cp_loc": 54,
+    "description": "POSIX uname(2) system information wrapper (sysname, nodename, release, version, machine) — 1:1 port of crates.io/uname reusing cap:sys"
+  },
+  "rstar": {
+    "name": "rstar",
+    "version": "0.1.0",
+    "path": "packages/rstar",
+    "source": "crates.io/rstar@0.14.0",
+    "license": "MIT OR Apache-2.0",
+    "upstream_loc": 5189,
+    "cp_loc": 4191,
+    "description": "R*-tree spatial data structure in pure CP: Point2/3, AABB2/3, Line/Rectangle/GeomWithData/CachedEnvelope, RTree2/3 insert/remove/bulkLoad/locate/k-NN/dual-tree intersection — 1:1 port of crates.io/rstar"
+  },
+  "enumset": {
+    "name": "enumset",
+    "version": "0.1.0",
+    "path": "packages/enumset",
+    "source": "crates.io/enumset@1.1.15",
+    "license": "MIT/Apache-2.0",
+    "upstream_loc": 2810,
+    "cp_loc": 2367,
+    "description": "Compact bitset-backed EnumSet(T), MixedEnumSet(T), PrimitiveRepr, and ArrayRepr with double-ended iteration and full set algebra — 1:1 port of crates.io/enumset"
+  },
+  "local-pkg": {
+    "name": "local-pkg",
+    "version": "2.0.0",
+    "path": "packages/local-pkg",
+    "source": "npm/local-pkg@2.0.0",
+    "license": "MIT",
+    "upstream_loc": 175,
+    "cp_loc": 209,
+    "description": "Resolve local installed package directories and package.json metadata"
+  },
+  "throat": {
+    "name": "throat",
+    "version": "6.0.2",
+    "path": "packages/throat",
+    "source": "npm/throat@6.0.2",
+    "license": "MIT",
+    "upstream_loc": 145,
+    "cp_loc": 150,
+    "description": "Concurrency limiter and bounded-slot FIFO semaphore scheduler"
+  },
+  "sha.js": {
+    "name": "sha.js",
+    "version": "2.4.12",
+    "path": "packages/sha.js",
+    "source": "npm/sha.js@2.4.12",
+    "license": "(MIT AND BSD-3-Clause)",
+    "upstream_loc": 1045,
+    "cp_loc": 983,
+    "description": "Streaming SHA-0, SHA-1, SHA-224, SHA-256, SHA-384, and SHA-512 hash algorithms"
+  },
+  "khroma": {
+    "name": "khroma",
+    "version": "2.1.0",
+    "path": "packages/khroma",
+    "source": "npm/khroma@2.1.0",
+    "license": "MIT",
+    "upstream_loc": 1719,
+    "cp_loc": 1429,
+    "description": "Color parser, converter, and transformer (Hex, RGB/RGBA, HSL/HSLA, CSS keywords, lighten/darken/saturate/mix/invert/contrast/luminance)"
+  },
+  "load-json-file": {
+    "name": "load-json-file",
+    "version": "7.0.1",
+    "path": "packages/load-json-file",
+    "source": "npm/load-json-file@7.0.1",
+    "license": "MIT",
+    "upstream_loc": 24,
+    "cp_loc": 27,
+    "description": "Read and parse a JSON file with UTF-8 BOM stripping"
   }
 }

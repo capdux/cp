@@ -1,0 +1,14 @@
+{
+  "name": "enumset",
+  "ver": "1.1.15",
+  "description": "Compact bitset-backed EnumSet(T), MixedEnumSet(T), PrimitiveRepr, and ArrayRepr with double-ended iteration and full set algebra — 1:1 port of crates.io/enumset",
+  "main": "src/index.cp",
+  "license": "MIT/Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "enumset",
+    "ver": "1.1.15",
+    "repo": "https://github.com/Lymia/enumset",
+    "license": "MIT/Apache-2.0"
+  }
+}

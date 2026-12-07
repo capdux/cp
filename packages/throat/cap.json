@@ -1,0 +1,7 @@
+{
+  "name": "throat",
+  "version": "6.0.2",
+  "description": "Concurrency limiter and bounded-slot FIFO semaphore scheduler",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

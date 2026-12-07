@@ -1,0 +1,14 @@
+{
+  "name": "rstar",
+  "ver": "0.14.0",
+  "description": "R*-tree spatial data structure in pure CP: Point2/3, AABB2/3, Line/Rectangle/GeomWithData/CachedEnvelope, RTree2/3 insert/remove/bulkLoad/locate/k-NN/dual-tree intersection — 1:1 port of crates.io/rstar",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "rstar",
+    "ver": "0.14.0",
+    "repo": "https://github.com/georust/rstar",
+    "license": "MIT OR Apache-2.0"
+  }
+}

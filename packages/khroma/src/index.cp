@@ -1,0 +1,120 @@
+// Source: npm/khroma@2.1.0 (https://github.com/fabiospampinato/khroma, MIT) | Upstream LOC: 1719 -> CP LOC: 1429 (83.1%)
+// Pure CP port of khroma: color parser, converter, and transformer
+
+export {
+    KeywordEntry,
+    KEYWORDS,
+    lookupKeywordHex,
+    lookupHexKeyword,
+    keywordCount,
+    isKeyword,
+} from "./keywords.cp";
+
+export {
+    MAX_R,
+    MAX_G,
+    MAX_B,
+    MAX_H,
+    MAX_S,
+    MAX_L,
+    MAX_A,
+    EPSILON,
+    clamp,
+    round10,
+    roundInt,
+    roundByte,
+    clampR,
+    clampG,
+    clampB,
+    clampH,
+    clampS,
+    clampL,
+    clampA,
+    toLinear,
+    hue2rgb,
+    RgbTriple,
+    HslTriple,
+    hsl2rgbAll,
+    rgb2hslAll,
+    hexNibble,
+    byteToHexPair,
+    parseAngleDeg,
+    parsePercentOrScalar,
+} from "./utils.cp";
+
+export {
+    ChannelSpace,
+    ChannelKind,
+    ChannelPatch,
+    Channels,
+} from "./channels.cp";
+
+export {
+    ColorFormat,
+    ParsedColor,
+    parseHex,
+    stringifyHex,
+    parseRgb,
+    stringifyRgba,
+    parseHsl,
+    stringifyHsla,
+    parseKeyword,
+    stringifyKeyword,
+    parseColorWithFormat,
+    parseColor,
+    stringifyByFormat,
+    isValidColor,
+} from "./parser.cp";
+
+export {
+    // Create
+    hex,
+    rgb,
+    rgba,
+    hsl,
+    hsla,
+    // Convert
+    toKeyword,
+    toHex,
+    toRgba,
+    toHsla,
+    // Get channel
+    channel,
+    red,
+    green,
+    blue,
+    hue,
+    saturation,
+    lightness,
+    alpha,
+    opacity,
+    // Get more
+    contrast,
+    wcagContrast,
+    luminance,
+    isDark,
+    isLight,
+    isTransparent,
+    isValid,
+    // Edit channel
+    adjustChannel,
+    saturate,
+    desaturate,
+    lighten,
+    darken,
+    opacify,
+    fadeIn,
+    transparentize,
+    fadeOut,
+    fade,
+    complement,
+    grayscale,
+    // Edit more
+    adjust,
+    change,
+    scale,
+    mixChannels,
+    mix,
+    invert,
+    Color,
+} from "./methods.cp";

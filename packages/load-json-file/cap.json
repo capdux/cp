@@ -1,0 +1,7 @@
+{
+  "name": "load-json-file",
+  "version": "7.0.1",
+  "description": "Read and parse a JSON file with UTF-8 BOM stripping",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

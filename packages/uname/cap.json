@@ -1,0 +1,14 @@
+{
+  "name": "uname",
+  "ver": "0.1.1",
+  "description": "POSIX uname(2) system information wrapper (sysname, nodename, release, version, machine) — 1:1 port of crates.io/uname reusing cap:sys",
+  "main": "src/index.cp",
+  "license": "MIT/Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "uname",
+    "ver": "0.1.1",
+    "repo": "https://github.com/icorderi/rust-uname",
+    "license": "MIT/Apache-2.0"
+  }
+}

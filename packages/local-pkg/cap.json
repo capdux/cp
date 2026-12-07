@@ -1,0 +1,7 @@
+{
+  "name": "local-pkg",
+  "version": "2.0.0",
+  "description": "Resolve local installed package directories and package.json metadata",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}
