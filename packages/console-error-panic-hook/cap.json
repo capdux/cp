@@ -1,0 +1,7 @@
+{
+  "name": "console-error-panic-hook",
+  "version": "0.1.7",
+  "description": "Panic hook that formats panic location, message, and stack trace to console/stderr with atomic setOnce guard (migrated from crates.io/console_error_panic_hook@0.1.7)",
+  "license": "Apache-2.0/MIT",
+  "main": "src/index.cp"
+}

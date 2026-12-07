@@ -1,0 +1,7 @@
+{
+  "name": "uncrypto",
+  "version": "0.1.3",
+  "description": "Universal WebCrypto-compatible API (getRandomValues, randomUUID, subtle digest/HMAC) reusing built-in cap:crypto (migrated from npm/uncrypto@0.1.3)",
+  "license": "MIT",
+  "main": "src/index.cp"
+}

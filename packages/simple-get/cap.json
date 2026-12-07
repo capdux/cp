@@ -1,0 +1,7 @@
+{
+  "name": "simple-get",
+  "version": "4.0.1",
+  "description": "Lightweight HTTP request option normalizer, redirect policy engine, and method helpers (migrated from npm/simple-get@4.0.1)",
+  "license": "MIT",
+  "main": "src/index.cp"
+}

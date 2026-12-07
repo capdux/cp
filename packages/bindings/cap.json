@@ -1,0 +1,7 @@
+{
+  "name": "bindings",
+  "version": "1.5.0",
+  "description": "Helper module for loading a native module's .node addon file across standard node-gyp, node-pre-gyp, and compiled build paths.",
+  "license": "MIT",
+  "main": "src/index.cp"
+}

@@ -1,0 +1,7 @@
+{
+  "name": "stream-events",
+  "version": "1.0.5",
+  "description": "Attach one-shot reading and writing lifecycle events to a stream's _read and _write callthrough hooks.",
+  "license": "MIT",
+  "main": "src/index.cp"
+}

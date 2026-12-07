@@ -1,0 +1,7 @@
+{
+  "name": "stubborn-fs",
+  "version": "2.0.0",
+  "description": "Resilient filesystem wrappers with retriable error classification and change-error tolerance (migrated from npm/stubborn-fs@2.0.0)",
+  "license": "MIT",
+  "main": "src/index.cp"
+}

@@ -1,0 +1,7 @@
+{
+  "name": "pumpify",
+  "version": "2.0.1",
+  "description": "Combine an ordered pipeline of transform streams into a single duplex stream with cork/uncork and destroy propagation (migrated from npm/pumpify@2.0.1)",
+  "license": "MIT",
+  "main": "src/index.cp"
+}

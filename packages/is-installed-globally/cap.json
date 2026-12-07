@@ -1,0 +1,7 @@
+{
+  "name": "is-installed-globally",
+  "version": "1.0.1",
+  "description": "Check if a package directory is installed globally under npm, yarn, or nvm global paths.",
+  "license": "MIT",
+  "main": "src/index.cp"
+}

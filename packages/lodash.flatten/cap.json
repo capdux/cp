@@ -1,0 +1,7 @@
+{
+  "name": "lodash.flatten",
+  "version": "4.4.0",
+  "description": "The lodash method _.flatten exported as a module (baseFlatten, isFlattenable, array-like predicates, and typed slice fast paths).",
+  "license": "MIT",
+  "main": "src/index.cp"
+}

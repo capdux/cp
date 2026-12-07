@@ -1,0 +1,7 @@
+{
+  "name": "quansync",
+  "version": "1.0.0",
+  "description": "Write functions that work in both sync and async modes via dual-mode quansync generators and thenable unwrapping.",
+  "license": "MIT",
+  "main": "src/index.cp"
+}
