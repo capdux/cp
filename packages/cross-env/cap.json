@@ -1,0 +1,7 @@
+{
+  "name": "cross-env",
+  "version": "10.1.0",
+  "description": "Run scripts that set and use environment variables across platforms (npm cross-env 1:1 port in pure CP)",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

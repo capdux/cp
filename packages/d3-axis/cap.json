@@ -1,0 +1,7 @@
+{
+  "name": "d3-axis",
+  "version": "3.0.1",
+  "description": "Displays human-readable reference marks for scales (axisTop, axisRight, axisBottom, axisLeft)",
+  "entry": "src/index.cp",
+  "license": "ISC"
+}

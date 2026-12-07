@@ -1,0 +1,7 @@
+{
+  "name": "crypto-random-string",
+  "version": "6.0.0",
+  "description": "Generate a cryptographically strong random string (npm crypto-random-string 1:1 port in pure CP)",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

@@ -1,0 +1,10 @@
+{
+  "name": "safe-regex2",
+  "version": "5.1.2",
+  "description": "Detect potentially catastrophic exponential-time regular expressions (reuses safe-regex star-height analyzer)",
+  "entry": "src/index.cp",
+  "license": "MIT",
+  "dependencies": {
+    "safe-regex": "2.1.1"
+  }
+}

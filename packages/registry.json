@@ -23873,5 +23873,105 @@
     "upstream_loc": 1358,
     "cp_loc": 1371,
     "description": "Zero-decode image dimension detector for PNG, JPEG, GIF, WebP, BMP, TIFF, BigTIFF, SVG, ICO, CUR, ICNS, PSD, DDS, KTX, PNM, TGA, JP2, J2C, JXR, JXL, HEIF/AVIF. (npm image-size 1:1 port in pure CP)"
+  },
+  "crypto-random-string": {
+    "name": "crypto-random-string",
+    "version": "6.0.0",
+    "path": "packages/crypto-random-string",
+    "source": "npm/crypto-random-string@6.0.0",
+    "license": "MIT",
+    "upstream_loc": 104,
+    "cp_loc": 124,
+    "description": "Generate a cryptographically strong random string (npm crypto-random-string 1:1 port in pure CP)"
+  },
+  "logform": {
+    "name": "logform",
+    "version": "2.7.0",
+    "path": "packages/logform",
+    "source": "npm/logform@2.7.0",
+    "license": "MIT",
+    "upstream_loc": 966,
+    "cp_loc": 886,
+    "description": "An mutable object-based log format designed for chaining & objectMode streams (npm logform 1:1 port in pure CP)"
+  },
+  "cross-env": {
+    "name": "cross-env",
+    "version": "10.1.0",
+    "path": "packages/cross-env",
+    "source": "npm/cross-env@10.1.0",
+    "license": "MIT",
+    "upstream_loc": 208,
+    "cp_loc": 243,
+    "description": "Run scripts that set and use environment variables across platforms (npm cross-env 1:1 port in pure CP)"
+  },
+  "deepmerge-ts": {
+    "name": "deepmerge-ts",
+    "version": "8.0.2",
+    "path": "packages/deepmerge-ts",
+    "source": "npm/deepmerge-ts@8.0.2",
+    "license": "BSD-3-Clause",
+    "upstream_loc": 1783,
+    "cp_loc": 1809,
+    "description": "Deeply merge 2 or more objects respecting type information, metadata, cyclic refs, custom strategies, and in-place merging (npm deepmerge-ts 1:1 port in pure CP)"
+  },
+  "regex-recursion": {
+    "name": "regex-recursion",
+    "version": "6.0.2",
+    "path": "packages/regex-recursion",
+    "source": "npm/regex-recursion@6.0.2",
+    "license": "MIT",
+    "upstream_loc": 365,
+    "cp_loc": 395,
+    "description": "Support recursion in regular expressions via bounded-depth expansion (npm regex-recursion 1:1 port in pure CP)"
+  },
+  "triple-beam": {
+    "name": "triple-beam",
+    "version": "1.4.1",
+    "path": "packages/triple-beam",
+    "source": "npm/triple-beam@1.4.1",
+    "license": "MIT",
+    "upstream_loc": 194,
+    "cp_loc": 192,
+    "description": "Definitions of levels and shared symbols for winston and logform"
+  },
+  "d3-axis": {
+    "name": "d3-axis",
+    "version": "3.0.1",
+    "path": "packages/d3-axis",
+    "source": "npm/d3-axis@3.0.1",
+    "license": "ISC",
+    "upstream_loc": 179,
+    "cp_loc": 204,
+    "description": "Displays human-readable reference marks for scales (axisTop, axisRight, axisBottom, axisLeft)"
+  },
+  "safe-regex2": {
+    "name": "safe-regex2",
+    "version": "5.1.2",
+    "path": "packages/safe-regex2",
+    "source": "npm/safe-regex2@5.1.2",
+    "license": "MIT",
+    "upstream_loc": 76,
+    "cp_loc": 82,
+    "description": "Detect potentially catastrophic exponential-time regular expressions (reuses safe-regex star-height analyzer)"
+  },
+  "proto-list": {
+    "name": "proto-list",
+    "version": "1.2.4",
+    "path": "packages/proto-list",
+    "source": "npm/proto-list@1.2.4",
+    "license": "ISC",
+    "upstream_loc": 88,
+    "cp_loc": 105,
+    "description": "A list of objects bound by prototype-chain lookup semantics"
+  },
+  "d3-chord": {
+    "name": "d3-chord",
+    "version": "3.0.2",
+    "path": "packages/d3-chord",
+    "source": "npm/d3-chord@3.0.2",
+    "license": "ISC",
+    "upstream_loc": 272,
+    "cp_loc": 294,
+    "description": "Visualize relationships or network flow with circular chord diagrams and SVG ribbon paths"
   }
 }

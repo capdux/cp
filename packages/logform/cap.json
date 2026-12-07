@@ -1,0 +1,11 @@
+{
+  "name": "logform",
+  "version": "2.7.0",
+  "description": "An mutable object-based log format designed for chaining & objectMode streams (npm logform 1:1 port in pure CP)",
+  "entry": "src/index.cp",
+  "license": "MIT",
+  "dependencies": {
+    "ms": "1.0.0",
+    "strip-ansi": "1.0.0"
+  }
+}

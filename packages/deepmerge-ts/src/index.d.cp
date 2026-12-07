@@ -1,0 +1,7 @@
+// Type definitions for CP
+
+import { DEFAULT_MAX_DEPTH, MergeError, ObjectType, MergeAction, ValueKind, RecordEntry, MapEntry, MergeValue, getObjectType, isRecord, objectHasProperty, getKeysOfObject, getKeysOfObjects, getKeys, emptyLike, valuesEqual, cloneValue, deinitValue, fromJsonString, toJsonString } from "./value.cp";
+import { MergeInfo, MetaDataAncestor, MetaData, MetaDataUpdaterFn, FilterValuesFn, CustomMergeFn, CustomMergeCircularFn, CustomMergeIntoFn, MergeStrategy, MergeOptions, defaultMetaDataUpdater, defaultMetaDataUpdaterFast, defaultFilterValues, applyFilterValues, updateMeta, shouldFallbackToDefault, getMetaDataHierarchy, getCyclicReferenceDepth, getCyclicDepths } from "./meta.cp";
+import { defaultMergeArrays, defaultMergeSets, defaultMergeOthers, defaultMergeRecords, defaultMergeMaps, defaultMergeCircularReferences, mergeUnknowns, mergeRecords, mergeArrays, mergeSets, mergeMaps, mergeCircularReferences, mergeOthers, Deepmerger, deepmergeCustom, deepmerge } from "./merge.cp";
+import { defaultMergeArraysInto, defaultMergeSetsInto, defaultMergeOthersInto, defaultMergeRecordsInto, defaultMergeMapsInto, mergeUnknownsInto, DeepmergerInto, deepmergeIntoCustom, deepmergeInto } from "./merge_into.cp";
+import { mergeUnknownsFast, mergeUnknownsIntoFast, FastDeepmerger, FastDeepmergerInto, deepmergeFastUnsafeCustom, deepmergeFastUnsafe, deepmergeIntoFastUnsafeCustom, deepmergeIntoFastUnsafe } from "./fast.cp";

@@ -1,0 +1,7 @@
+{
+  "name": "deepmerge-ts",
+  "version": "8.0.2",
+  "description": "Deeply merge 2 or more objects respecting type information, metadata, cyclic refs, custom strategies, and in-place merging (npm deepmerge-ts 1:1 port in pure CP)",
+  "entry": "src/index.cp",
+  "license": "BSD-3-Clause"
+}

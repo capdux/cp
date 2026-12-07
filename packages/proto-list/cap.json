@@ -1,0 +1,7 @@
+{
+  "name": "proto-list",
+  "version": "1.2.4",
+  "description": "A list of objects bound by prototype-chain lookup semantics",
+  "entry": "src/index.cp",
+  "license": "ISC"
+}

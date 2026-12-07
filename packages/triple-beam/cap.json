@@ -1,0 +1,7 @@
+{
+  "name": "triple-beam",
+  "version": "1.4.1",
+  "description": "Definitions of levels and shared symbols for winston and logform",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

@@ -1,0 +1,7 @@
+{
+  "name": "d3-chord",
+  "version": "3.0.2",
+  "description": "Visualize relationships or network flow with circular chord diagrams and SVG ribbon paths",
+  "entry": "src/index.cp",
+  "license": "ISC"
+}
