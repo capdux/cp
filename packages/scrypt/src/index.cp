@@ -1,4 +1,4 @@
-// Source: crates.io/scrypt@0.12.0 (https://github.com/RustCrypto/password-hashes, MIT OR Apache-2.0) | Upstream LOC: 1110 -> CP LOC: 1293 (116.5%)
+// Source: crates.io/scrypt@0.12.0 (https://github.com/RustCrypto/password-hashes, MIT OR Apache-2.0) | Upstream LOC: 1110 -> CP LOC: 1290 (116.2%)
 //
 // Scrypt password-based key derivation function (RFC 7914) and password hash
 // string codecs (PHC `$scrypt$` and Modular Crypt Format `$7$`).

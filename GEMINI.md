@@ -992,6 +992,7 @@ git status --porcelain cpc_dev/src
 3. **外部包名冒烟（必跑）**：对每个新增/大改生态包，额外执行 1 条通过包名导入（`import { ... } from "<pkg>"`）的 `cap run` 端到端冒烟，覆盖核心执行路径，拦截 modular `_ext/` 模式下的 `class`/指针/类型转换/流式收窄隐藏差异；
 4. **动态原生库运行期往返（必跑）**：若改动 `lib/cap.json` 或 `packages/**/cap.json` 的 `sys` 原生库，除 `-shared` 链接通过外，必须运行 1 条真实输入/输出往返 `cap run`（验证运行期函数表初始化无告警）；
 5. **1:1 生态迁移代码量双红线门禁（`80% ~ 120%`，MANDATORY）**：从 `npm` 或 `crates.io` 迁移 TS/JS/RS 项目到 CP 时，必须严格 1:1 对齐源码结构、宏/常量、注释与 trait；**迁移后 CP 非测试代码行数低于上游非测试行数的 `80%` 或高于 `120%`，均属不正常，必须重新审核解决**——低于 `80%` 说明存在功能/分支/错误/注释缺漏，高于 `120%` 说明存在冗余胶水、过度展开或自行发挥注水；真正 1:1 迁移的代码量偏差不得超过 `±20%`（特大型 >5 万行项目如 SWC/SQLParser 等纳入 `@cap/*` 原生 Rust `cdylib` 桥接除外）。且每批次按 **10 个包** 交付并以标准表格逐一列明上游 LOC、CP LOC 与行比 %。
+6. **内置库优先复用铁律（`lib/` > `packages/` > `std`）**：迁移或整改生态包时，凡涉及密码学、哈希/HMAC/KDF、压缩、JSON、正则、编码、网络等基础能力，**必须优先复用 CP 自身 `lib/`（`cap:*`，如 `cap:crypto`、`cap:compress`、`cap:json`、`cap:regex`、`cap:encoding` 等）的高性能内置实现**及仓库 `packages/` 已有依赖包；仅当 `lib/` 中不存在对应能力时，才退回使用 `std`（Zig 标准库）。
 
 ### Step 4：生态包三语文档与 `.d.cp` 类型声明生成
 - 运行 `python3 scripts/gen_pkg_docs.py --apply`（或定向生成），确保每个生态包目录均具备完整 4 件套：
