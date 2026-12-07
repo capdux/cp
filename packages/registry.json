@@ -25273,5 +25273,105 @@
     "upstream_loc": 36,
     "cp_loc": 41,
     "description": "Node crypto.createHash compatible factory supporting md5, sha1, sha224, sha256, sha384, sha512, rmd160 (port of crypto-browserify/createHash)"
+  },
+  "scheduled-thread-pool": {
+    "name": "scheduled-thread-pool",
+    "version": "0.1.0",
+    "path": "packages/scheduled-thread-pool",
+    "source": "crates.io/scheduled-thread-pool@0.2.8",
+    "license": "MIT/Apache-2.0",
+    "upstream_loc": 525,
+    "cp_loc": 603,
+    "description": "Scheduled thread pool supporting immediate, delayed, fixed-rate, dynamic-rate, fixed-delay, and dynamic-delay job execution with cancellation — pure CP port of crates.io/scheduled-thread-pool"
+  },
+  "monostate": {
+    "name": "monostate",
+    "version": "0.1.0",
+    "path": "packages/monostate",
+    "source": "crates.io/monostate@1.0.3",
+    "license": "MIT OR Apache-2.0",
+    "upstream_loc": 2412,
+    "cp_loc": 1961,
+    "description": "Zero-sized singleton typed constant markers (MustBe, MustBeBool, MustBeChar, MustBeInt, MustBeU8..U128, MustBeI8..I128, MustBeStr) with JSON/serde validation, formatting, ordering, and hashing — pure CP port of crates.io/monostate"
+  },
+  "serde-big-array": {
+    "name": "serde-big-array",
+    "version": "0.1.0",
+    "path": "packages/serde-big-array",
+    "source": "crates.io/serde-big-array@0.5.1",
+    "license": "MIT OR Apache-2.0",
+    "upstream_loc": 277,
+    "cp_loc": 311,
+    "description": "Fixed-size big array [N]T serialization/deserialization & Array(N, T) wrapper for CP — pure CP port of crates.io/serde-big-array"
+  },
+  "urlpattern": {
+    "name": "urlpattern",
+    "version": "0.1.0",
+    "path": "packages/urlpattern",
+    "source": "crates.io/urlpattern@0.6.0",
+    "license": "MIT",
+    "upstream_loc": 3134,
+    "cp_loc": 3208,
+    "description": "WHATWG URLPattern parser, compiler, test & exec matching across protocol/username/password/hostname/port/pathname/search/hash — pure CP port of crates.io/urlpattern (denoland/rust-urlpattern)"
+  },
+  "netlink-packet-core": {
+    "name": "netlink-packet-core",
+    "version": "0.1.0",
+    "path": "packages/netlink-packet-core",
+    "source": "crates.io/netlink-packet-core@0.9.0",
+    "license": "MIT",
+    "upstream_loc": 2220,
+    "cp_loc": 2154,
+    "description": "Linux Netlink binary packet codec: NetlinkHeader, NetlinkBuffer, NetlinkMessage, NetlinkPayload, ErrorMessage, DoneMessage, NlaBuffer, EthernetProtocol, and NLM_F_* flags — pure CP port of crates.io/netlink-packet-core"
+  },
+  "unbzip2-stream": {
+    "name": "unbzip2-stream",
+    "version": "0.1.0",
+    "path": "packages/unbzip2-stream",
+    "source": "npm/unbzip2-stream@1.4.3",
+    "license": "MIT",
+    "upstream_loc": 497,
+    "cp_loc": 578,
+    "description": "Streaming BZip2 decompressor in pure CP (BitIterator, BWT inverse transform, Huffman tables, MTF/RLE, CRC-32 verification) — pure CP port of npm/unbzip2-stream"
+  },
+  "touch": {
+    "name": "touch",
+    "version": "0.1.0",
+    "path": "packages/touch",
+    "source": "npm/touch@3.1.1",
+    "license": "ISC",
+    "upstream_loc": 336,
+    "cp_loc": 398,
+    "description": "POSIX touch(1) implementation in pure CP (touch, touchSync, ftouch, ftouchSync, force, nocreate, time, ref, CLI parser) — pure CP port of npm/touch"
+  },
+  "generic-pool": {
+    "name": "generic-pool",
+    "version": "0.1.0",
+    "path": "packages/generic-pool",
+    "source": "npm/generic-pool@3.9.0",
+    "license": "MIT",
+    "upstream_loc": 1617,
+    "cp_loc": 1449,
+    "description": "Generic resource pool with min/max capacity, acquire/release/destroy, priority queue, FIFO/LIFO, validation, and idle eviction — pure CP port of npm/generic-pool"
+  },
+  "crypt": {
+    "name": "crypt",
+    "version": "0.1.0",
+    "path": "packages/crypt",
+    "source": "npm/crypt@0.0.2",
+    "license": "BSD-3-Clause",
+    "upstream_loc": 96,
+    "cp_loc": 96,
+    "description": "Utility functions for hashing and cryptography (rotl, rotr, endian, bytesToWords, wordsToBytes, bytesToHex, hexToBytes, bytesToBase64, base64ToBytes) — pure CP port of npm/crypt"
+  },
+  "charenc": {
+    "name": "charenc",
+    "version": "0.1.0",
+    "path": "packages/charenc",
+    "source": "npm/charenc@0.0.2",
+    "license": "BSD-3-Clause",
+    "upstream_loc": 33,
+    "cp_loc": 39,
+    "description": "Character encoding utilities for converting between UTF-8 / Latin-1 binary strings and byte arrays — pure CP port of npm/charenc"
   }
 }

@@ -1,0 +1,14 @@
+{
+  "name": "crypt",
+  "ver": "0.0.2",
+  "description": "Utility functions for hashing and cryptography (rotl, rotr, endian, bytesToWords, wordsToBytes, bytesToHex, hexToBytes, bytesToBase64, base64ToBytes) — pure CP port of npm/crypt",
+  "main": "src/index.cp",
+  "license": "BSD-3-Clause",
+  "source": {
+    "registry": "npm",
+    "name": "crypt",
+    "ver": "0.0.2",
+    "repo": "https://github.com/pvorb/node-crypt",
+    "license": "BSD-3-Clause"
+  }
+}

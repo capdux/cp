@@ -1,0 +1,15 @@
+{
+  "name": "serde-big-array",
+  "ver": "0.5.1",
+  "description": "Fixed-size big array [N]T serialization/deserialization & Array(N, T) wrapper for CP — pure CP port of crates.io/serde-big-array",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "dependencies": {},
+  "source": {
+    "registry": "crates.io",
+    "name": "serde-big-array",
+    "ver": "0.5.1",
+    "repo": "https://github.com/est31/serde-big-array",
+    "license": "MIT OR Apache-2.0"
+  }
+}

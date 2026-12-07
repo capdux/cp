@@ -1,0 +1,14 @@
+{
+  "name": "charenc",
+  "ver": "0.0.2",
+  "description": "Character encoding utilities for converting between UTF-8 / Latin-1 binary strings and byte arrays — pure CP port of npm/charenc",
+  "main": "src/index.cp",
+  "license": "BSD-3-Clause",
+  "source": {
+    "registry": "npm",
+    "name": "charenc",
+    "ver": "0.0.2",
+    "repo": "https://github.com/pvorb/node-charenc",
+    "license": "BSD-3-Clause"
+  }
+}

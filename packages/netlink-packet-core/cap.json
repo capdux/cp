@@ -1,0 +1,15 @@
+{
+  "name": "netlink-packet-core",
+  "ver": "0.9.0",
+  "description": "Linux Netlink binary packet codec: NetlinkHeader, NetlinkBuffer, NetlinkMessage, NetlinkPayload, ErrorMessage, DoneMessage, NlaBuffer, EthernetProtocol, and NLM_F_* flags — pure CP port of crates.io/netlink-packet-core",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "dependencies": {},
+  "source": {
+    "registry": "crates.io",
+    "name": "netlink-packet-core",
+    "ver": "0.9.0",
+    "repo": "https://github.com/rust-netlink/netlink-packet-core",
+    "license": "MIT"
+  }
+}

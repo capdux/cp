@@ -1,0 +1,15 @@
+{
+  "name": "monostate",
+  "ver": "1.0.3",
+  "description": "Zero-sized singleton typed constant markers (MustBe, MustBeBool, MustBeChar, MustBeInt, MustBeU8..U128, MustBeI8..I128, MustBeStr) with JSON/serde validation, formatting, ordering, and hashing — pure CP port of crates.io/monostate",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "dependencies": {},
+  "source": {
+    "registry": "crates.io",
+    "name": "monostate",
+    "ver": "1.0.3",
+    "repo": "https://github.com/dtolnay/monostate",
+    "license": "MIT OR Apache-2.0"
+  }
+}

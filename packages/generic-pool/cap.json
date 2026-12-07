@@ -1,0 +1,14 @@
+{
+  "name": "generic-pool",
+  "ver": "3.9.0",
+  "description": "Generic resource pool with min/max capacity, acquire/release/destroy, priority queue, FIFO/LIFO, validation, and idle eviction — pure CP port of npm/generic-pool",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "npm",
+    "name": "generic-pool",
+    "ver": "3.9.0",
+    "repo": "https://github.com/coopernurse/node-pool",
+    "license": "MIT"
+  }
+}

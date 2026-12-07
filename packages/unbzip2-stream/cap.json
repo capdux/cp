@@ -1,0 +1,14 @@
+{
+  "name": "unbzip2-stream",
+  "ver": "1.4.3",
+  "description": "Streaming BZip2 decompressor in pure CP (BitIterator, BWT inverse transform, Huffman tables, MTF/RLE, CRC-32 verification) — pure CP port of npm/unbzip2-stream",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "npm",
+    "name": "unbzip2-stream",
+    "ver": "1.4.3",
+    "repo": "https://github.com/regular/unbzip2-stream",
+    "license": "MIT"
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "name": "touch",
+  "ver": "3.1.1",
+  "description": "POSIX touch(1) implementation in pure CP (touch, touchSync, ftouch, ftouchSync, force, nocreate, time, ref, CLI parser) — pure CP port of npm/touch",
+  "main": "src/index.cp",
+  "license": "ISC",
+  "source": {
+    "registry": "npm",
+    "name": "touch",
+    "ver": "3.1.1",
+    "repo": "https://github.com/isaacs/node-touch",
+    "license": "ISC"
+  }
+}
