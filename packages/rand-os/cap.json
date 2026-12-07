@@ -1,0 +1,14 @@
+{
+  "name": "rand-os",
+  "version": "0.2.2",
+  "description": "Interface to the random number generator of the operating system (OsRng)",
+  "entry": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "rand_os",
+    "ver": "0.2.2",
+    "repo": "https://github.com/rust-random/rand",
+    "license": "MIT OR Apache-2.0"
+  }
+}

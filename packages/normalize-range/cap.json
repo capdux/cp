@@ -1,0 +1,14 @@
+{
+  "name": "normalize-range",
+  "ver": "0.1.2",
+  "license": "MIT",
+  "description": "Wrap, limit, test, validate, and format numbers against bounded numeric ranges",
+  "main": "src/index.cp",
+  "source": {
+    "registry": "npm",
+    "name": "normalize-range",
+    "version": "0.1.2",
+    "repo": "https://github.com/jamestalmage/normalize-range",
+    "license": "MIT"
+  }
+}

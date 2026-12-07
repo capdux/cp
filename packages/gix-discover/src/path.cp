@@ -1,0 +1,206 @@
+// Path helpers for inspecting `.git` files, `commondir` files, and classifying repository paths.
+// Ported 1:1 from `gix-discover/src/path.rs`.
+
+const std = @import("std");
+import { fileName, parentDir, isAbsolute } from "gix-path";
+import { joinPath } from "gix-fs";
+import {
+    DOT_GIT_DIR,
+    MODULES,
+    MAX_GITFILE_SIZE,
+    DiscoverError,
+    PathBufResult,
+    trimAsciiEnd,
+    parseGitdir,
+} from "./parse.cp";
+
+/// The kind of repository inferred exclusively from its `git_dir` path components.
+/// Mirrors `gix_discover::path::RepositoryKind`.
+export enum RepositoryKind {
+    /// Resides in `.git/modules/`.
+    Submodule,
+    /// Resides in `.git/worktrees/`.
+    LinkedWorktree,
+    /// Named `.git`.
+    Common,
+}
+
+/// Optional path-reading result distinguishing missing file (`missing`) from error (`err`).
+export union OptionalPathResult {
+    found: []u8,
+    missing: void,
+    err: DiscoverError,
+}
+
+/// Read a regular file with a 64 KiB safety cap.
+export fn readRegularFileWithLimit(alloc: std.mem.Allocator, path_str: []const u8): PathBufResult {
+    const fd = std.posix.open(path_str, .{ .ACCMODE = .RDONLY }, 0) catch |e| {
+        if (e == error.FileNotFound || e == error.NotDir) {
+            return PathBufResult { err: DiscoverError.NotFound };
+        }
+        return PathBufResult { err: DiscoverError.IoError };
+    };
+    defer std.posix.close(fd);
+
+    const st = std.posix.fstat(fd) catch return PathBufResult { err: DiscoverError.IoError };
+    if (st.size < 0 || @as(usize, @intCast(st.size)) > MAX_GITFILE_SIZE) {
+        return PathBufResult { err: DiscoverError.FileTooLarge };
+    }
+
+    let out: std.ArrayList(u8) = .empty;
+    errdefer out.deinit(alloc);
+
+    let buf: [4096]u8 = undefined;
+    while (true) {
+        const n = std.posix.read(fd, &buf) catch return PathBufResult { err: DiscoverError.IoError };
+        if (n == 0) break;
+        if (out.items.len + n > MAX_GITFILE_SIZE) {
+            out.deinit(alloc);
+            return PathBufResult { err: DiscoverError.FileTooLarge };
+        }
+        out.appendSlice(alloc, buf[0..n]) catch {
+            out.deinit(alloc);
+            return PathBufResult { err: DiscoverError.OutOfMemory };
+        };
+    }
+
+    const owned = out.toOwnedSlice(alloc) catch {
+        out.deinit(alloc);
+        return PathBufResult { err: DiscoverError.OutOfMemory };
+    };
+    return PathBufResult { ok: owned };
+}
+
+/// Read a plain path file, returning `.missing` if not found, trimming trailing whitespace.
+fn readPlainFileContent(alloc: std.mem.Allocator, path_str: []const u8): OptionalPathResult {
+    const bytes = switch (readRegularFileWithLimit(alloc, path_str)) {
+        .ok => |b| b,
+        .err => |e| {
+            if (e == DiscoverError.NotFound) return OptionalPathResult { missing: {} };
+            return OptionalPathResult { err: e };
+        },
+    };
+    defer alloc.free(bytes);
+
+    const trimmed = trimAsciiEnd(bytes);
+    if (trimmed.len == 0) {
+        return OptionalPathResult { err: DiscoverError.EmptyPathFile };
+    }
+    if (!std.unicode.utf8ValidateSlice(trimmed)) {
+        return OptionalPathResult { err: DiscoverError.InvalidGitdirFormat };
+    }
+    const dup = alloc.dupe(u8, trimmed) catch return OptionalPathResult { err: DiscoverError.OutOfMemory };
+    return OptionalPathResult { found: dup };
+}
+
+/// Guess the kind of repository by looking at its `git_dir` path components.
+/// Mirrors `gix_discover::path::repository_kind`.
+export fn repositoryKind(git_dir: []const u8): RepositoryKind? {
+    if (base := fileName(git_dir)) {
+        if (std.mem.eql(u8, base, DOT_GIT_DIR)) {
+            return RepositoryKind.Common;
+        }
+    }
+
+    // Walk components in reverse, skipping the final component, until we hit `.git`.
+    let cur: ([]const u8)? = parentDir(git_dir);
+    let last_comp: ([]const u8)? = null;
+    let found_dot_git = false;
+
+    while (p := cur) {
+        if (name := fileName(p)) {
+            if (std.mem.eql(u8, name, DOT_GIT_DIR)) {
+                found_dot_git = true;
+                break;
+            }
+            last_comp = name;
+        }
+        cur = parentDir(p);
+    }
+
+    if (!found_dot_git) return null;
+    const comp = last_comp orelse return null;
+    if (std.mem.eql(u8, comp, MODULES)) return RepositoryKind.Submodule;
+    if (std.mem.eql(u8, comp, "worktrees")) return RepositoryKind.LinkedWorktree;
+    return null;
+}
+
+/// Read a plain path from a file that contains it as its only content, trimming trailing whitespace.
+/// Mirrors `gix_discover::path::from_plain_file`.
+export fn fromPlainFile(alloc: std.mem.Allocator, path_str: []const u8): OptionalPathResult {
+    return readPlainFileContent(alloc, path_str);
+}
+
+/// Read a plain path from `path_str`, resolving relative paths against `path_str`'s parent directory.
+/// Mirrors `gix_discover::path::from_plain_file_relative_to_file`.
+export fn fromPlainFileRelativeToFile(alloc: std.mem.Allocator, path_str: []const u8): OptionalPathResult {
+    const plain = switch (readPlainFileContent(alloc, path_str)) {
+        .found => |p| p,
+        .missing => return OptionalPathResult { missing: {} },
+        .err => |e| return OptionalPathResult { err: e },
+    };
+
+    if (isAbsolute(plain)) {
+        return OptionalPathResult { found: plain };
+    }
+    defer alloc.free(plain);
+
+    const parent = parentDir(path_str) orelse return OptionalPathResult { err: DiscoverError.IoError };
+    if (parent.len == 0) {
+        const dup = alloc.dupe(u8, plain) catch return OptionalPathResult { err: DiscoverError.OutOfMemory };
+        return OptionalPathResult { found: dup };
+    }
+    const joined = joinPath(alloc, parent, plain) orelse return OptionalPathResult { err: DiscoverError.OutOfMemory };
+    return OptionalPathResult { found: joined };
+}
+
+/// Read a typical `gitdir: <path>` file from disk and resolve relative targets against the file's parent.
+/// Mirrors `gix_discover::path::from_gitdir_file`.
+export fn fromGitdirFile(alloc: std.mem.Allocator, path_str: []const u8): PathBufResult {
+    const buf = switch (readRegularFileWithLimit(alloc, path_str)) {
+        .ok => |b| b,
+        .err => |e| return PathBufResult { err: e },
+    };
+    defer alloc.free(buf);
+
+    const gitdir = switch (parseGitdir(alloc, buf)) {
+        .ok => |g| g,
+        .err => |e| return PathBufResult { err: e },
+    };
+    if (isAbsolute(gitdir)) {
+        return PathBufResult { ok: gitdir };
+    }
+
+    if (parent := parentDir(path_str)) {
+        if (parent.len > 0) {
+            defer alloc.free(gitdir);
+            const joined = joinPath(alloc, parent, gitdir) orelse {
+                return PathBufResult { err: DiscoverError.OutOfMemory };
+            };
+            return PathBufResult { ok: joined };
+        }
+    }
+    return PathBufResult { ok: gitdir };
+}
+
+/// Conditionally strip a trailing `.git` component if present.
+/// Mirrors `gix_discover::path::without_dot_git_dir`.
+export fn withoutDotGitDir(alloc: std.mem.Allocator, path_str: []const u8): ([]u8)? {
+    if (base := fileName(path_str)) {
+        if (std.mem.eql(u8, base, DOT_GIT_DIR)) {
+            if (parent := parentDir(path_str)) {
+                return alloc.dupe(u8, parent) catch null;
+            }
+            return alloc.dupe(u8, "") catch null;
+        }
+    }
+    return alloc.dupe(u8, path_str) catch null;
+}
+
+/// Join `base` and `rel`, returning `rel` directly if `rel` is already absolute.
+export fn joinOrAbs(alloc: std.mem.Allocator, base: []const u8, rel: []const u8): ([]u8)? {
+    if (isAbsolute(rel) || base.len == 0) {
+        return alloc.dupe(u8, rel) catch null;
+    }
+    return joinPath(alloc, base, rel);
+}

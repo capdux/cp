@@ -1,0 +1,14 @@
+{
+  "name": "verror",
+  "ver": "1.10.1",
+  "license": "MIT",
+  "description": "Joyent structured and chained errors (VError, WError, SError, MultiError) with sprintf formatting, info merging, findCauseByName, and fullStack",
+  "main": "src/index.cp",
+  "source": {
+    "registry": "npm",
+    "name": "verror",
+    "version": "1.10.1",
+    "repo": "https://github.com/joyent/node-verror",
+    "license": "MIT"
+  }
+}

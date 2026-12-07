@@ -1,0 +1,14 @@
+{
+  "name": "gix-discover",
+  "version": "0.58.0",
+  "description": "Find git repositories upwards from a starting directory, classify .git layouts, parse gitdir files, and enforce ceiling/trust rules",
+  "entry": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "gix-discover",
+    "ver": "0.58.0",
+    "repo": "https://github.com/GitoxideLabs/gitoxide",
+    "license": "MIT OR Apache-2.0"
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "name": "gix-commitgraph",
+  "version": "0.43.0",
+  "description": "Read, verify, and traverse git commit graphs (1:1 port of crates.io/gix-commitgraph)",
+  "entry": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "gix-commitgraph",
+    "ver": "0.43.0",
+    "repo": "https://github.com/GitoxideLabs/gitoxide",
+    "license": "MIT OR Apache-2.0"
+  }
+}

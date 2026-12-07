@@ -1,0 +1,14 @@
+{
+  "name": "md5",
+  "ver": "2.3.0",
+  "license": "BSD-3-Clause",
+  "description": "MD5 hex, bytes, and binary string hashing for strings and buffers backed by cap:crypto",
+  "main": "src/index.cp",
+  "source": {
+    "registry": "npm",
+    "name": "md5",
+    "version": "2.3.0",
+    "repo": "https://github.com/pvorb/node-md5",
+    "license": "BSD-3-Clause"
+  }
+}

@@ -24573,5 +24573,105 @@
     "upstream_loc": 219,
     "cp_loc": 254,
     "description": "Iron v2 authenticated encrypted cookie/token seal & unseal (PBKDF2-SHA1 + AES-256-CBC / AES-128-CTR + HMAC-SHA256 + base64url, reuses cap:crypto & cap:base64)"
+  },
+  "gix-revwalk": {
+    "name": "gix-revwalk",
+    "version": "0.39.0",
+    "path": "packages/gix-revwalk",
+    "source": "crates.io/gix-revwalk@0.39.0",
+    "license": "MIT OR Apache-2.0",
+    "upstream_loc": 782,
+    "cp_loc": 797,
+    "description": "Utility types for traversing the git commit-graph: PriorityQueue, Graph, LazyCommit, Commit (1:1 port of crates.io/gix-revwalk)"
+  },
+  "gix-discover": {
+    "name": "gix-discover",
+    "version": "0.58.0",
+    "path": "packages/gix-discover",
+    "source": "crates.io/gix-discover@0.58.0",
+    "license": "MIT OR Apache-2.0",
+    "upstream_loc": 1326,
+    "cp_loc": 1417,
+    "description": "Find git repositories upwards from a starting directory, classify .git layouts, parse gitdir files, and enforce ceiling/trust rules"
+  },
+  "gix-commitgraph": {
+    "name": "gix-commitgraph",
+    "version": "0.43.0",
+    "path": "packages/gix-commitgraph",
+    "source": "crates.io/gix-commitgraph@0.43.0",
+    "license": "MIT OR Apache-2.0",
+    "upstream_loc": 1470,
+    "cp_loc": 1742,
+    "description": "Read, verify, and traverse git commit graphs (1:1 port of crates.io/gix-commitgraph)"
+  },
+  "rand-os": {
+    "name": "rand-os",
+    "version": "0.2.2",
+    "path": "packages/rand-os",
+    "source": "crates.io/rand_os@0.2.2",
+    "license": "MIT OR Apache-2.0",
+    "upstream_loc": 93,
+    "cp_loc": 109,
+    "description": "Interface to the random number generator of the operating system (OsRng)"
+  },
+  "ab-glyph": {
+    "name": "ab-glyph",
+    "version": "0.2.32",
+    "path": "packages/ab-glyph",
+    "source": "crates.io/ab_glyph@0.2.32",
+    "license": "Apache-2.0",
+    "upstream_loc": 1931,
+    "cp_loc": 1794,
+    "description": "API for loading, scaling, positioning and rasterizing OpenType font glyphs (1:1 port of crates.io/ab_glyph)"
+  },
+  "md5": {
+    "name": "md5",
+    "version": "0.1.0",
+    "path": "packages/md5",
+    "source": "npm/md5@2.3.0",
+    "license": "BSD-3-Clause",
+    "upstream_loc": 160,
+    "cp_loc": 171,
+    "description": "MD5 hex, bytes, and binary string hashing for strings and buffers backed by cap:crypto"
+  },
+  "iterare": {
+    "name": "iterare",
+    "version": "0.1.0",
+    "path": "packages/iterare",
+    "source": "npm/iterare@1.2.1",
+    "license": "ISC",
+    "upstream_loc": 378,
+    "cp_loc": 448,
+    "description": "Lazy composable iterator adapters (map, filter, take, drop, takeWhile, dropWhile, slice, zip, enumerate, flatten, reduce, find, some, every, toArray)"
+  },
+  "normalize-range": {
+    "name": "normalize-range",
+    "version": "0.1.0",
+    "path": "packages/normalize-range",
+    "source": "npm/normalize-range@0.1.2",
+    "license": "MIT",
+    "upstream_loc": 54,
+    "cp_loc": 56,
+    "description": "Wrap, limit, test, validate, and format numbers against bounded numeric ranges"
+  },
+  "verror": {
+    "name": "verror",
+    "version": "0.1.0",
+    "path": "packages/verror",
+    "source": "npm/verror@1.10.1",
+    "license": "MIT",
+    "upstream_loc": 451,
+    "cp_loc": 467,
+    "description": "Joyent structured and chained errors (VError, WError, SError, MultiError) with sprintf formatting, info merging, findCauseByName, and fullStack"
+  },
+  "tree-dump": {
+    "name": "tree-dump",
+    "version": "0.1.0",
+    "path": "packages/tree-dump",
+    "source": "npm/tree-dump@1.1.0",
+    "license": "Apache-2.0",
+    "upstream_loc": 47,
+    "cp_loc": 55,
+    "description": "Unicode box-drawing hierarchical tree, binary tree, and indented JSON formatter"
   }
 }

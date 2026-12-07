@@ -1,0 +1,14 @@
+{
+  "name": "tree-dump",
+  "ver": "1.1.0",
+  "license": "Apache-2.0",
+  "description": "Unicode box-drawing hierarchical tree, binary tree, and indented JSON formatter",
+  "main": "src/index.cp",
+  "source": {
+    "registry": "npm",
+    "name": "tree-dump",
+    "version": "1.1.0",
+    "repo": "https://github.com/streamich/tree-dump",
+    "license": "Apache-2.0"
+  }
+}

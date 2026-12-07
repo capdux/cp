@@ -1,0 +1,14 @@
+{
+  "name": "ab-glyph",
+  "version": "0.2.32",
+  "description": "API for loading, scaling, positioning and rasterizing OpenType font glyphs (1:1 port of crates.io/ab_glyph)",
+  "entry": "src/index.cp",
+  "license": "Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "ab_glyph",
+    "ver": "0.2.32",
+    "repo": "https://github.com/alexheretic/ab-glyph",
+    "license": "Apache-2.0"
+  }
+}

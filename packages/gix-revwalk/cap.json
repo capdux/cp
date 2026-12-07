@@ -1,0 +1,14 @@
+{
+  "name": "gix-revwalk",
+  "version": "0.39.0",
+  "description": "Utility types for traversing the git commit-graph: PriorityQueue, Graph, LazyCommit, Commit (1:1 port of crates.io/gix-revwalk)",
+  "entry": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "gix-revwalk",
+    "ver": "0.39.0",
+    "repo": "https://github.com/GitoxideLabs/gitoxide",
+    "license": "MIT OR Apache-2.0"
+  }
+}

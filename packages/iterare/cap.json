@@ -1,0 +1,14 @@
+{
+  "name": "iterare",
+  "ver": "1.2.1",
+  "license": "ISC",
+  "description": "Lazy composable iterator adapters (map, filter, take, drop, takeWhile, dropWhile, slice, zip, enumerate, flatten, reduce, find, some, every, toArray)",
+  "main": "src/index.cp",
+  "source": {
+    "registry": "npm",
+    "name": "iterare",
+    "version": "1.2.1",
+    "repo": "https://github.com/felixfbecker/iterare",
+    "license": "ISC"
+  }
+}
