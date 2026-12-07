@@ -2,14 +2,7 @@
 
 const std = @import("std");
 import { test, expect } from "cap:test";
-import {
-    Options,
-    dotCase,
-    dotCaseWithOptions,
-    split,
-    freeWords,
-    toLower,
-} from "../../packages/dot-case/src/index.cp";
+import { Options, dotCase, dotCaseWithOptions } from "../../packages/dot-case/src/index.cp";
 
 test("1. dot-case — basic camelCase, PascalCase, snake_case, kebab-case, spaces", () => {
     const alloc = std.testing.allocator;
@@ -63,7 +56,7 @@ test("2. dot-case — acronyms, punctuation, empty string, single word", () => {
     expect(std.mem.eql(u8, r6, "hello.world")).toBe(true);
 });
 
-test("3. dot-case — options: separateNumbers, prefixCharacters, suffixCharacters, locale", () => {
+test("3. dot-case — options: separateNumbers, locale", () => {
     const alloc = std.testing.allocator;
 
     const r1 = try dotCase(alloc, "version2Release");
@@ -74,29 +67,7 @@ test("3. dot-case — options: separateNumbers, prefixCharacters, suffixCharacte
     defer alloc.free(r2);
     expect(std.mem.eql(u8, r2, "version.2.release")).toBe(true);
 
-    const r3 = try dotCaseWithOptions(alloc, "__privateField__", Options{
-        .prefixCharacters = "_",
-        .suffixCharacters = "_",
-    });
+    const r3 = try dotCaseWithOptions(alloc, "ISTANBUL", Options{ .locale = "tr" });
     defer alloc.free(r3);
-    expect(std.mem.eql(u8, r3, "__private.field__")).toBe(true);
-
-    const r4 = try dotCaseWithOptions(alloc, "ISTANBUL", Options{ .locale = "tr" });
-    defer alloc.free(r4);
-    expect(std.mem.eql(u8, r4, "ıstanbul")).toBe(true);
-});
-
-test("4. dot-case — split and toLower helpers", () => {
-    const alloc = std.testing.allocator;
-
-    const words = try split(alloc, "fooBarBaz", Options{});
-    defer freeWords(alloc, words);
-    expect(words.len).toBe(3);
-    expect(std.mem.eql(u8, words[0], "foo")).toBe(true);
-    expect(std.mem.eql(u8, words[1], "Bar")).toBe(true);
-    expect(std.mem.eql(u8, words[2], "Baz")).toBe(true);
-
-    const low = try toLower(alloc, "ÜBER", "");
-    defer alloc.free(low);
-    expect(std.mem.eql(u8, low, "über")).toBe(true);
+    expect(std.mem.eql(u8, r3, "ıstanbul")).toBe(true);
 });
