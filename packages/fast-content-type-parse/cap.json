@@ -1,0 +1,7 @@
+{
+  "name": "fast-content-type-parse",
+  "version": "4.0.1",
+  "description": "Parse HTTP Content-Type header according to RFC 9110",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

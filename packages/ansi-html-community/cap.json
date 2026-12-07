@@ -1,0 +1,7 @@
+{
+  "name": "ansi-html-community",
+  "version": "0.0.8",
+  "description": "An elegant lib that converts ANSI escape coded text to HTML",
+  "entry": "src/index.cp",
+  "license": "Apache-2.0"
+}

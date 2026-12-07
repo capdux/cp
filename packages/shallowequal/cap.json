@@ -1,0 +1,14 @@
+{
+  "name": "shallowequal",
+  "ver": "1.1.0",
+  "description": "Like lodash isEqualWith but for shallow equal.",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "npm",
+    "name": "shallowequal",
+    "version": "1.1.0",
+    "repo": "https://github.com/dashed/shallowequal",
+    "license": "MIT"
+  }
+}

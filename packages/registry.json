@@ -22473,5 +22473,105 @@
     "upstream_loc": 239,
     "cp_loc": 262,
     "description": "Deterministic chaos control plane for compiler testing"
+  },
+  "is-retry-allowed": {
+    "name": "is-retry-allowed",
+    "version": "3.0.0",
+    "path": "packages/is-retry-allowed",
+    "source": "npm/is-retry-allowed@3.0.0",
+    "license": "MIT",
+    "upstream_loc": 39,
+    "cp_loc": 44,
+    "description": "Check if a network error code is safe to retry"
+  },
+  "shallowequal": {
+    "name": "shallowequal",
+    "version": "1.1.0",
+    "path": "packages/shallowequal",
+    "source": "npm/shallowequal@1.1.0",
+    "license": "MIT",
+    "upstream_loc": 46,
+    "cp_loc": 52,
+    "description": "Shallow equality comparison for objects and primitives"
+  },
+  "potpack": {
+    "name": "potpack",
+    "version": "2.1.0",
+    "path": "packages/potpack",
+    "source": "npm/potpack@2.1.0",
+    "license": "ISC",
+    "upstream_loc": 117,
+    "cp_loc": 118,
+    "description": "Tiny fast 2D rectangle bin packing algorithm"
+  },
+  "stackblur-canvas": {
+    "name": "stackblur-canvas",
+    "version": "3.0.1",
+    "path": "packages/stackblur-canvas",
+    "source": "npm/stackblur-canvas@3.0.1",
+    "license": "MIT",
+    "upstream_loc": 716,
+    "cp_loc": 808,
+    "description": "Fast almost-Gaussian StackBlur RGBA/RGB image blur"
+  },
+  "are-we-there-yet": {
+    "name": "are-we-there-yet",
+    "version": "4.0.2",
+    "path": "packages/are-we-there-yet",
+    "source": "npm/are-we-there-yet@4.0.2",
+    "license": "ISC",
+    "upstream_loc": 205,
+    "cp_loc": 238,
+    "description": "Hierarchical progress tracker for streams and tasks"
+  },
+  "fast-content-type-parse": {
+    "name": "fast-content-type-parse",
+    "version": "4.0.1",
+    "path": "packages/fast-content-type-parse",
+    "source": "npm/fast-content-type-parse@4.0.1",
+    "license": "MIT",
+    "upstream_loc": 316,
+    "cp_loc": 336,
+    "description": "Fast RFC 7231 HTTP Content-Type header parser"
+  },
+  "tinyqueue": {
+    "name": "tinyqueue",
+    "version": "3.0.0",
+    "path": "packages/tinyqueue",
+    "source": "npm/tinyqueue@3.0.0",
+    "license": "ISC",
+    "upstream_loc": 71,
+    "cp_loc": 79,
+    "description": "Tiny fast binary heap priority queue"
+  },
+  "hyphenate-style-name": {
+    "name": "hyphenate-style-name",
+    "version": "1.1.0",
+    "path": "packages/hyphenate-style-name",
+    "source": "npm/hyphenate-style-name@1.1.0",
+    "license": "BSD-3-Clause",
+    "upstream_loc": 19,
+    "cp_loc": 21,
+    "description": "Convert camelCase CSS property names to kebab-case"
+  },
+  "ansi-html-community": {
+    "name": "ansi-html-community",
+    "version": "0.0.8",
+    "path": "packages/ansi-html-community",
+    "source": "npm/ansi-html-community@0.0.8",
+    "license": "Apache-2.0",
+    "upstream_loc": 176,
+    "cp_loc": 194,
+    "description": "Convert ANSI escape sequences into HTML spans"
+  },
+  "getenv": {
+    "name": "getenv",
+    "version": "2.0.0",
+    "path": "packages/getenv",
+    "source": "npm/getenv@2.0.0",
+    "license": "MIT",
+    "upstream_loc": 151,
+    "cp_loc": 174,
+    "description": "Typed environment variable parser (string, int, float, bool, array, url)"
   }
 }

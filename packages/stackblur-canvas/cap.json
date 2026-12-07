@@ -1,0 +1,14 @@
+{
+  "name": "stackblur-canvas",
+  "ver": "3.0.1",
+  "description": "Fast and almost Gaussian blur by Mario Klingemann",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "npm",
+    "name": "stackblur-canvas",
+    "version": "3.0.1",
+    "repo": "https://github.com/flozz/StackBlur",
+    "license": "MIT"
+  }
+}

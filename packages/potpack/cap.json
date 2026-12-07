@@ -1,0 +1,14 @@
+{
+  "name": "potpack",
+  "ver": "2.1.0",
+  "description": "A tiny JavaScript library for packing 2D rectangles into a near-square container (useful for generating CSS sprites and WebGL textures)",
+  "main": "src/index.cp",
+  "license": "ISC",
+  "source": {
+    "registry": "npm",
+    "name": "potpack",
+    "version": "2.1.0",
+    "repo": "https://github.com/mapbox/potpack",
+    "license": "ISC"
+  }
+}

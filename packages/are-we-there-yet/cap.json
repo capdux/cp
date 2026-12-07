@@ -1,0 +1,14 @@
+{
+  "name": "are-we-there-yet",
+  "ver": "4.0.2",
+  "description": "Keep track of the overall completion of many disparate processes",
+  "main": "src/index.cp",
+  "license": "ISC",
+  "source": {
+    "registry": "npm",
+    "name": "are-we-there-yet",
+    "version": "4.0.2",
+    "repo": "https://github.com/npm/are-we-there-yet",
+    "license": "ISC"
+  }
+}

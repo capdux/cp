@@ -1,0 +1,14 @@
+{
+  "name": "is-retry-allowed",
+  "ver": "3.0.0",
+  "description": "Is retry allowed for Error?",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "npm",
+    "name": "is-retry-allowed",
+    "version": "3.0.0",
+    "repo": "https://github.com/sindresorhus/is-retry-allowed",
+    "license": "MIT"
+  }
+}

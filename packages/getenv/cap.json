@@ -1,0 +1,7 @@
+{
+  "name": "getenv",
+  "version": "2.0.0",
+  "description": "Get and typecast environment variables",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

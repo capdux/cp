@@ -1,0 +1,7 @@
+{
+  "name": "tinyqueue",
+  "version": "3.0.0",
+  "description": "The smallest and simplest priority queue (binary min-heap)",
+  "entry": "src/index.cp",
+  "license": "ISC"
+}
