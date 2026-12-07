@@ -1,0 +1,7 @@
+{
+  "name": "serde-nanos",
+  "version": "0.1.4",
+  "description": "Wrapper to process duration and timestamps as nanoseconds",
+  "entry": "src/index.cp",
+  "license": "MIT OR Apache-2.0"
+}

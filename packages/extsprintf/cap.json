@@ -1,0 +1,7 @@
+{
+  "name": "extsprintf",
+  "version": "1.4.1",
+  "description": "extended POSIX-style sprintf",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

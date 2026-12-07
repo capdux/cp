@@ -1,0 +1,7 @@
+{
+  "name": "gix-ignore",
+  "version": "0.25.0",
+  "description": "A crate of the gitoxide project dealing .gitignore files",
+  "entry": "src/index.cp",
+  "license": "MIT OR Apache-2.0"
+}

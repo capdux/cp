@@ -21367,5 +21367,170 @@
     "source": "npm/builtin-modules@5.5.0 (https://github.com/sindresorhus/builtin-modules, MIT) | Upstream LOC: 138 -> CP LOC: 158 (114.5%)",
     "registry": "npm",
     "upstream": "builtin-modules@5.5.0"
+  },
+  "base-x": {
+    "name": "base-x",
+    "version": "0.3.0",
+    "description": "Encode/decode any base",
+    "path": "packages/base-x",
+    "entry": "src/index.cp",
+    "license": "MIT",
+    "source": "crates.io/base-x@0.3.0 (https://github.com/OrKoN/base-x-rs, MIT) | Upstream LOC: 476 -> CP LOC: 622 (130.7%)",
+    "registry": "crates.io",
+    "upstream": "base-x@0.3.0"
+  },
+  "nuid": {
+    "name": "nuid",
+    "version": "0.7.0",
+    "description": "A highly performant unique identifier generator.",
+    "path": "packages/nuid",
+    "entry": "src/index.cp",
+    "license": "Apache-2.0",
+    "source": "crates.io/nuid@0.7.0 (https://github.com/casualjim/rs-nuid.git, Apache-2.0) | Upstream LOC: 155 -> CP LOC: 181 (116.8%)",
+    "registry": "crates.io",
+    "upstream": "nuid@0.7.0"
+  },
+  "cursor-icon": {
+    "name": "cursor-icon",
+    "version": "1.2.0",
+    "description": "Cross platform cursor icon type",
+    "path": "packages/cursor-icon",
+    "entry": "src/index.cp",
+    "license": "MIT OR Apache-2.0 OR Zlib",
+    "source": "crates.io/cursor-icon@1.2.0 (https://github.com/rust-windowing/cursor-icon, MIT OR Apache-2.0 OR Zlib) | Upstream LOC: 460 -> CP LOC: 402 (87.4%)",
+    "registry": "crates.io",
+    "upstream": "cursor-icon@1.2.0"
+  },
+  "sized-chunks": {
+    "name": "sized-chunks",
+    "version": "0.7.0",
+    "description": "Efficient sized chunk datatypes",
+    "path": "packages/sized-chunks",
+    "entry": "src/index.cp",
+    "license": "MPL-2.0+",
+    "source": "crates.io/sized-chunks@0.7.0 (https://github.com/bodil/sized-chunks, MPL-2.0+) | Upstream LOC: 4930 -> CP LOC: 4061 (82.4%)",
+    "registry": "crates.io",
+    "upstream": "sized-chunks@0.7.0"
+  },
+  "gix-ignore": {
+    "name": "gix-ignore",
+    "version": "0.25.0",
+    "description": "A crate of the gitoxide project dealing .gitignore files",
+    "path": "packages/gix-ignore",
+    "entry": "src/index.cp",
+    "license": "MIT OR Apache-2.0",
+    "source": "crates.io/gix-ignore@0.25.0 (https://github.com/GitoxideLabs/gitoxide, MIT OR Apache-2.0) | Upstream LOC: 380 -> CP LOC: 452 (118.9%)",
+    "registry": "crates.io",
+    "upstream": "gix-ignore@0.25.0"
+  },
+  "serde-nanos": {
+    "name": "serde-nanos",
+    "version": "0.1.4",
+    "description": "Wrapper to process duration and timestamps as nanoseconds",
+    "path": "packages/serde-nanos",
+    "entry": "src/index.cp",
+    "license": "MIT OR Apache-2.0",
+    "source": "crates.io/serde_nanos@0.1.4 (https://github.com/caspervonb/serde_nanos, MIT OR Apache-2.0) | Upstream LOC: 385 -> CP LOC: 465 (120.8%)",
+    "registry": "crates.io",
+    "upstream": "serde_nanos@0.1.4"
+  },
+  "extsprintf": {
+    "name": "extsprintf",
+    "version": "1.4.1",
+    "description": "extended POSIX-style sprintf",
+    "path": "packages/extsprintf",
+    "entry": "src/index.cp",
+    "license": "MIT",
+    "source": "npm/extsprintf@1.4.1 (https://github.com/davepacheco/node-extsprintf, MIT) | Upstream LOC: 225 -> CP LOC: 448 (199.1%)",
+    "registry": "npm",
+    "upstream": "extsprintf@1.4.1"
+  },
+  "hachure-fill": {
+    "name": "hachure-fill",
+    "version": "0.5.2",
+    "description": "Fill a polygon with lines",
+    "path": "packages/hachure-fill",
+    "entry": "src/index.cp",
+    "license": "MIT",
+    "source": "npm/hachure-fill@0.5.2 (https://github.com/pshihn/hachure-fill, MIT) | Upstream LOC: 146 -> CP LOC: 287 (196.6%)",
+    "registry": "npm",
+    "upstream": "hachure-fill@0.5.2"
+  },
+  "jsonparse": {
+    "name": "jsonparse",
+    "version": "1.3.1",
+    "description": "This is a pure-js JSON streaming parser for node.js",
+    "path": "packages/jsonparse",
+    "entry": "src/index.cp",
+    "license": "MIT",
+    "source": "npm/jsonparse@1.3.1 (https://github.com/creationix/jsonparse, MIT) | Upstream LOC: 413 -> CP LOC: 799 (193.5%)",
+    "registry": "npm",
+    "upstream": "jsonparse@1.3.1"
+  },
+  "is-property": {
+    "name": "is-property",
+    "version": "1.0.2",
+    "description": "Tests if a JSON property can be accessed using . syntax",
+    "path": "packages/is-property",
+    "entry": "src/index.cp",
+    "license": "MIT",
+    "source": "npm/is-property@1.0.2 (https://github.com/mikolalysenko/is-property, MIT) | Upstream LOC: 5 -> CP LOC: 237 (4740.0%)",
+    "registry": "npm",
+    "upstream": "is-property@1.0.2"
+  },
+  "is-url": {
+    "name": "is-url",
+    "version": "1.2.4",
+    "description": "Check whether a string is a URL.",
+    "path": "packages/is-url",
+    "entry": "src/index.cp",
+    "license": "MIT",
+    "source": "npm/is-url@1.2.4 (https://github.com/segmentio/is-url, MIT) | Upstream LOC: 47 -> CP LOC: 130 (276.6%)",
+    "registry": "npm",
+    "upstream": "is-url@1.2.4"
+  },
+  "nullthrows": {
+    "name": "nullthrows",
+    "version": "1.1.1",
+    "description": "Assert that an optional value is non-null, returning the unwrapped value or an error",
+    "path": "packages/nullthrows",
+    "entry": "src/index.cp",
+    "license": "MIT",
+    "source": "npm/nullthrows@1.1.1 (https://github.com/zertosh/nullthrows, MIT) | Upstream LOC: 20 -> CP LOC: 52 (260.0%)",
+    "registry": "npm",
+    "upstream": "nullthrows@1.1.1"
+  },
+  "is-network-error": {
+    "name": "is-network-error",
+    "version": "1.3.2",
+    "description": "Check if a value is a fetch network error across Chrome, Firefox, Safari, Node/Undici, Bun, Deno, and Cloudflare Workers",
+    "path": "packages/is-network-error",
+    "entry": "src/index.cp",
+    "license": "MIT",
+    "source": "npm/is-network-error@1.3.2 (https://github.com/sindresorhus/is-network-error, MIT) | Upstream LOC: 73 -> CP LOC: 96 (131.5%)",
+    "registry": "npm",
+    "upstream": "is-network-error@1.3.2"
+  },
+  "to-buffer": {
+    "name": "to-buffer",
+    "version": "1.2.2",
+    "description": "Convert a string, byte slice, numeric array, or view into an owned byte buffer with encoding support",
+    "path": "packages/to-buffer",
+    "entry": "src/index.cp",
+    "license": "MIT",
+    "source": "npm/to-buffer@1.2.2 (https://github.com/browserify/to-buffer, MIT) | Upstream LOC: 109 -> CP LOC: 145 (133.0%)",
+    "registry": "npm",
+    "upstream": "to-buffer@1.2.2"
+  },
+  "throttleit": {
+    "name": "throttleit",
+    "version": "3.0.0",
+    "description": "Throttle a function with leading & trailing window scheduling (1:1 port of sindresorhus/throttleit@3.0.0)",
+    "path": "packages/throttleit",
+    "entry": "src/index.cp",
+    "license": "MIT",
+    "source": "npm/throttleit@3.0.0 (https://github.com/sindresorhus/throttleit, MIT) | Upstream LOC: 65 -> CP LOC: 105 (161.5%)",
+    "registry": "npm",
+    "upstream": "throttleit@3.0.0"
   }
 }

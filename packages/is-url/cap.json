@@ -1,0 +1,7 @@
+{
+  "name": "is-url",
+  "version": "1.2.4",
+  "description": "Check whether a string is a URL.",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

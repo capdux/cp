@@ -1,0 +1,7 @@
+{
+  "name": "throttleit",
+  "version": "3.0.0",
+  "description": "Throttle a function with leading & trailing window scheduling (1:1 port of sindresorhus/throttleit@3.0.0)",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

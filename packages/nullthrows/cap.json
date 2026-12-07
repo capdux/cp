@@ -1,0 +1,7 @@
+{
+  "name": "nullthrows",
+  "version": "1.1.1",
+  "description": "Assert that an optional value is non-null, returning the unwrapped value or an error",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

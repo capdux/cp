@@ -1,0 +1,7 @@
+{
+  "name": "cursor-icon",
+  "version": "1.2.0",
+  "description": "Cross platform cursor icon type",
+  "entry": "src/index.cp",
+  "license": "MIT OR Apache-2.0 OR Zlib"
+}

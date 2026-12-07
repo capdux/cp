@@ -2325,3 +2325,23 @@
   - `packages/xdg-basedir/`（`xdg-basedir@5.1.0`，133.3% LOC）+ `cap/test/testPkgXdgBasedir.cp`
   - `packages/builtin-modules/`（`builtin-modules@5.5.0`，114.5% LOC，全量 119 个内置模块清单）+ `cap/test/testPkgBuiltinModules.cp`
 - **文档与注册**：运行 `python3 scripts/gen_pkg_docs.py --apply` 自动生成全部 16 套英文 `README.md`、中文 `README.zh-CN.md`、`README_AGENT.md` 与 `src/index.d.cp`，并更新 `packages/registry.json`（全库总数突破 **1,114**）。
+
+## 2026-12-07 — Top 2000 真实下载榜生态迁移 Batch 13（15 个裸库，15/15 `cap test -m` PASS；生态总计 1,129 包）
+- **新增 crates.io 纯 CP 裸库（6 个）**：
+  - `packages/base-x/`（`base-x@0.3.0`，130.7% LOC / 622 LOC，任意进制编解码）+ `cap/test/testPkgBaseX.cp`
+  - `packages/nuid/`（`nuid@0.7.0`，116.8% LOC，NATS 22 字符 Base62 唯一 ID）+ `cap/test/testPkgNuid.cp`
+  - `packages/cursor-icon/`（`cursor-icon@1.2.0`，87.4% LOC / 402 LOC）+ `cap/test/testPkgCursorIcon.cp`
+  - `packages/sized-chunks/`（`sized-chunks@0.7.0`，82.4% LOC / 4,061 LOC，10 模块 Chunk/InlineArray/SparseChunk/RingBuffer）+ `cap/test/testPkgSizedChunks.cp`
+  - `packages/gix-ignore/`（`gix-ignore@0.25.0`，118.9% LOC / 452 LOC）+ `cap/test/testPkgGixIgnore.cp`
+  - `packages/serde-nanos/`（`serde_nanos@0.1.4`，120.8% LOC / 465 LOC）+ `cap/test/testPkgSerdeNanos.cp`
+- **新增 npm 纯 CP 裸库（9 个）**：
+  - `packages/extsprintf/`（`extsprintf@1.4.1`，199.1% LOC / 448 LOC）+ `cap/test/testPkgExtsprintf.cp`
+  - `packages/hachure-fill/`（`hachure-fill@0.5.2`，196.6% LOC）+ `cap/test/testPkgHachureFill.cp`
+  - `packages/jsonparse/`（`jsonparse@1.3.1`，193.7% LOC / 800 LOC，流式增量 JSON 状态机解析器）+ `cap/test/testPkgJsonparse.cp`
+  - `packages/is-property/`（`is-property@1.0.2`）+ `cap/test/testPkgIsProperty.cp`
+  - `packages/is-url/`（`is-url@1.2.4`）+ `cap/test/testPkgIsUrl.cp`
+  - `packages/nullthrows/`（`nullthrows@1.1.1`）+ `cap/test/testPkgNullthrows.cp`
+  - `packages/is-network-error/`（`is-network-error@1.3.2`）+ `cap/test/testPkgIsNetworkError.cp`
+  - `packages/to-buffer/`（`to-buffer@1.2.2`）+ `cap/test/testPkgToBuffer.cp`
+  - `packages/throttleit/`（`throttleit@3.0.0`）+ `cap/test/testPkgThrottleit.cp`
+- **文档与注册**：运行 `python3 scripts/gen_pkg_docs.py --apply` 自动生成全部 15 套英文 `README.md`、中文 `README.zh-CN.md`、`README_AGENT.md` 与 `src/index.d.cp`，并更新 `packages/registry.json`（全库总数达 **1,129**）。

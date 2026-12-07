@@ -1030,3 +1030,11 @@
   - `compare-versions`：将 `CompareOperator.fromString` 提取为顶层 `parseCompareOperator` 函数（保留静态方法委托）消除枚举静态方法 `try` 类型推断误报。
   - `tls-codec`：`tls_vec.cp` 1 处 `const raw_bytes` -> `let raw_bytes`，`varint.cp` 2 处编译期移位常量改为十六进制字面量。
 - **结果**：16/16 全部 `cap test -m` PASS，`gen_pkg_docs.py --apply` 16/16 零失败，`sync_session_audit.py --check` 零遗漏。累计 Top 2000 已完成 **189 个包（189/189 PASS）**，CP 包生态总数突破 **1,114 个**。
+
+## 2026-12-07 — Top 2000 真实下载榜生态迁移 Batch 13 执行记录
+- **批次规模**：双路子智能体 + 主智能体流水线并行完成 15 个包（6 个 crates.io + 9 个 npm），主智能体同步完成 `nullthrows`/`is-network-error`/`to-buffer`/`throttleit` 4 包并零修改一次通过，同时流水线提前完成 Batch 14 NPM 全部 5 包验证。
+- **验证与自愈修复**：
+  - `hachure-fill`：`rotatePoints`/`rotateLines` 2 处只读切片原地旋转改用可变切片视图。
+  - `jsonparse`：1 处 `const ptr` -> `let ptr`。
+  - `sized-chunks`：`common.cp` 重命名 `u1`/`u2` -> `up1`/`up2` 避开 Zig 位宽原语名。
+- **结果**：15/15 全部 `cap test -m` PASS，`sync_session_audit.py --check` 零遗漏。累计 Top 2000 已完成 **204 个包（204/204 PASS）**，CP 包生态总数达 **1,129 个**。

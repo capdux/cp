@@ -1,0 +1,7 @@
+{
+  "name": "is-network-error",
+  "version": "1.3.2",
+  "description": "Check if a value is a fetch network error across Chrome, Firefox, Safari, Node/Undici, Bun, Deno, and Cloudflare Workers",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

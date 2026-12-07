@@ -1,0 +1,7 @@
+{
+  "name": "sized-chunks",
+  "version": "0.7.0",
+  "description": "Efficient sized chunk datatypes",
+  "entry": "src/index.cp",
+  "license": "MPL-2.0+"
+}

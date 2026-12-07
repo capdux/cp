@@ -1,0 +1,7 @@
+{
+  "name": "to-buffer",
+  "version": "1.2.2",
+  "description": "Convert a string, byte slice, numeric array, or view into an owned byte buffer with encoding support",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

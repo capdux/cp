@@ -1,0 +1,7 @@
+{
+  "name": "hachure-fill",
+  "version": "0.5.2",
+  "description": "Fill a polygon with lines",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

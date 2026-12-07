@@ -1,0 +1,7 @@
+{
+  "name": "jsonparse",
+  "version": "1.3.1",
+  "description": "This is a pure-js JSON streaming parser for node.js",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}
