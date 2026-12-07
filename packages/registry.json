@@ -25373,5 +25373,105 @@
     "upstream_loc": 33,
     "cp_loc": 39,
     "description": "Character encoding utilities for converting between UTF-8 / Latin-1 binary strings and byte arrays — pure CP port of npm/charenc"
+  },
+  "spm-precompiled": {
+    "name": "spm-precompiled",
+    "version": "0.1.0",
+    "path": "packages/spm-precompiled",
+    "source": "crates.io/spm_precompiled@0.1.4",
+    "license": "Apache-2.0",
+    "upstream_loc": 227,
+    "cp_loc": 256,
+    "description": "SentencePiece precompiled double-array trie Unicode normalizer (Precompiled, DoubleArray, transform, normalizeString) — 1:1 port of crates.io/spm_precompiled"
+  },
+  "serde-plain": {
+    "name": "serde-plain",
+    "version": "0.1.0",
+    "path": "packages/serde-plain",
+    "source": "crates.io/serde_plain@1.0.2",
+    "license": "MIT/Apache-2.0",
+    "upstream_loc": 743,
+    "cp_loc": 760,
+    "description": "Plain text serializer and deserializer for primitives, enums, optionals, and newtypes (toString, fromStr, Serializer, Deserializer, Error) — 1:1 port of crates.io/serde_plain"
+  },
+  "serialize-to-javascript": {
+    "name": "serialize-to-javascript",
+    "version": "0.1.0",
+    "path": "packages/serialize-to-javascript",
+    "source": "crates.io/serialize-to-javascript@0.1.2",
+    "license": "MIT OR Apache-2.0",
+    "upstream_loc": 293,
+    "cp_loc": 340,
+    "description": "XSS-safe JavaScript literal serializer and template renderer (Serialized, Options, RawValue, serialize, raw, jsonEscape, renderTemplate) — 1:1 port of crates.io/serialize-to-javascript"
+  },
+  "expect-test": {
+    "name": "expect-test",
+    "version": "0.1.0",
+    "path": "packages/expect-test",
+    "source": "crates.io/expect-test@1.5.1",
+    "license": "MIT OR Apache-2.0",
+    "upstream_loc": 730,
+    "cp_loc": 844,
+    "description": "Minimalistic snapshot testing library (Expect, ExpectFile, assertEq, assertDebugEq, trimIndent, indentText, Patchwork, diff) — 1:1 port of crates.io/expect-test"
+  },
+  "rdrand": {
+    "name": "rdrand",
+    "version": "0.1.0",
+    "path": "packages/rdrand",
+    "source": "crates.io/rdrand@0.9.0",
+    "license": "ISC",
+    "upstream_loc": 751,
+    "cp_loc": 770,
+    "description": "RdRand and RdSeed hardware RNG wrappers with portable cap:crypto fillRandom fallback (RdRand, RdSeed, ErrorCode, CpuFeatures) — 1:1 port of crates.io/rdrand"
+  },
+  "p-cancelable": {
+    "name": "p-cancelable",
+    "version": "5.0.0",
+    "path": "packages/p-cancelable",
+    "source": "npm/p-cancelable@5.0.0",
+    "license": "MIT",
+    "upstream_loc": 156,
+    "cp_loc": 176,
+    "description": "Create a promise that can be canceled — pure CP port of sindresorhus/p-cancelable"
+  },
+  "p-finally": {
+    "name": "p-finally",
+    "version": "3.0.0",
+    "path": "packages/p-finally",
+    "source": "npm/p-finally@3.0.0",
+    "license": "MIT",
+    "upstream_loc": 15,
+    "cp_loc": 17,
+    "description": "Cleanup combinator helper for result/error paths — pure CP port of sindresorhus/p-finally"
+  },
+  "promise-retry": {
+    "name": "promise-retry",
+    "version": "2.0.1",
+    "path": "packages/promise-retry",
+    "source": "npm/promise-retry@2.0.1",
+    "license": "MIT",
+    "upstream_loc": 52,
+    "cp_loc": 56,
+    "description": "Retries a function that returns a result/error with exponential backoff — pure CP port of IndigoUnited/node-promise-retry"
+  },
+  "hash.js": {
+    "name": "hash.js",
+    "version": "1.1.7",
+    "path": "packages/hash.js",
+    "source": "npm/hash.js@1.1.7",
+    "license": "MIT",
+    "upstream_loc": 1208,
+    "cp_loc": 1442,
+    "description": "SHA-1, SHA-224, SHA-256, SHA-384, SHA-512, RIPEMD-160 and HMAC streaming hash library — pure CP port of indutny/hash.js"
+  },
+  "des.js": {
+    "name": "des.js",
+    "version": "1.1.0",
+    "path": "packages/des.js",
+    "source": "npm/des.js@1.1.0",
+    "license": "MIT",
+    "upstream_loc": 674,
+    "cp_loc": 698,
+    "description": "DES, 3DES-EDE and CBC block cipher modes — pure CP port of indutny/des.js reusing packages/des"
   }
 }

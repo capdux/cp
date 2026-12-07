@@ -1,0 +1,14 @@
+{
+  "name": "serde-plain",
+  "ver": "1.0.2",
+  "description": "Plain text serializer and deserializer for primitives, enums, optionals, and newtypes (toString, fromStr, Serializer, Deserializer, Error) — 1:1 port of crates.io/serde_plain",
+  "main": "src/index.cp",
+  "license": "MIT/Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "serde_plain",
+    "ver": "1.0.2",
+    "repo": "https://github.com/mitsuhiko/serde-plain",
+    "license": "MIT/Apache-2.0"
+  }
+}

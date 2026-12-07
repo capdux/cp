@@ -1,0 +1,14 @@
+{
+  "name": "serialize-to-javascript",
+  "ver": "0.1.2",
+  "description": "XSS-safe JavaScript literal serializer and template renderer (Serialized, Options, RawValue, serialize, raw, jsonEscape, renderTemplate) — 1:1 port of crates.io/serialize-to-javascript",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "serialize-to-javascript",
+    "ver": "0.1.2",
+    "repo": "https://github.com/chippers/serialize-to-javascript",
+    "license": "MIT OR Apache-2.0"
+  }
+}

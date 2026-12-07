@@ -1,0 +1,25 @@
+{
+  "name": "promise-retry",
+  "version": "2.0.1",
+  "description": "Retries a function that returns a result/error with exponential backoff — pure CP port of IndigoUnited/node-promise-retry",
+  "license": "MIT",
+  "main": "src/index.cp",
+  "entry": "src/index.cp",
+  "keywords": [
+    "retry",
+    "promise",
+    "backoff",
+    "exponential",
+    "async"
+  ],
+  "dependencies": {
+    "p-retry": "1.0.0"
+  },
+  "source": {
+    "registry": "npm",
+    "name": "promise-retry",
+    "version": "2.0.1",
+    "repo": "https://github.com/IndigoUnited/node-promise-retry",
+    "license": "MIT"
+  }
+}

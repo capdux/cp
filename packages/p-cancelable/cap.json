@@ -1,0 +1,23 @@
+{
+  "name": "p-cancelable",
+  "version": "5.0.0",
+  "description": "Create a promise that can be canceled — pure CP port of sindresorhus/p-cancelable",
+  "license": "MIT",
+  "main": "src/index.cp",
+  "entry": "src/index.cp",
+  "keywords": [
+    "promise",
+    "cancelable",
+    "cancel",
+    "abort",
+    "async",
+    "state-machine"
+  ],
+  "source": {
+    "registry": "npm",
+    "name": "p-cancelable",
+    "version": "5.0.0",
+    "repo": "https://github.com/sindresorhus/p-cancelable",
+    "license": "MIT"
+  }
+}

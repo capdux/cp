@@ -1,0 +1,26 @@
+{
+  "name": "des.js",
+  "version": "1.1.0",
+  "description": "DES, 3DES-EDE and CBC block cipher modes — pure CP port of indutny/des.js reusing packages/des",
+  "license": "MIT",
+  "main": "src/index.cp",
+  "entry": "src/index.cp",
+  "keywords": [
+    "des",
+    "3des",
+    "ede",
+    "cbc",
+    "cipher",
+    "crypto"
+  ],
+  "dependencies": {
+    "des": "0.9.0"
+  },
+  "source": {
+    "registry": "npm",
+    "name": "des.js",
+    "version": "1.1.0",
+    "repo": "https://github.com/indutny/des.js",
+    "license": "MIT"
+  }
+}

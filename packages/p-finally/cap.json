@@ -1,0 +1,22 @@
+{
+  "name": "p-finally",
+  "version": "3.0.0",
+  "description": "Cleanup combinator helper for result/error paths — pure CP port of sindresorhus/p-finally",
+  "license": "MIT",
+  "main": "src/index.cp",
+  "entry": "src/index.cp",
+  "keywords": [
+    "promise",
+    "finally",
+    "cleanup",
+    "handler",
+    "async"
+  ],
+  "source": {
+    "registry": "npm",
+    "name": "p-finally",
+    "version": "3.0.0",
+    "repo": "https://github.com/sindresorhus/p-finally",
+    "license": "MIT"
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "name": "spm-precompiled",
+  "ver": "0.1.4",
+  "description": "SentencePiece precompiled double-array trie Unicode normalizer (Precompiled, DoubleArray, transform, normalizeString) — 1:1 port of crates.io/spm_precompiled",
+  "main": "src/index.cp",
+  "license": "Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "spm_precompiled",
+    "ver": "0.1.4",
+    "repo": "https://github.com/huggingface/spm_precompiled",
+    "license": "Apache-2.0"
+  }
+}

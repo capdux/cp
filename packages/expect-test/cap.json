@@ -1,0 +1,14 @@
+{
+  "name": "expect-test",
+  "ver": "1.5.1",
+  "description": "Minimalistic snapshot testing library (Expect, ExpectFile, assertEq, assertDebugEq, trimIndent, indentText, Patchwork, diff) — 1:1 port of crates.io/expect-test",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "expect-test",
+    "ver": "1.5.1",
+    "repo": "https://github.com/rust-analyzer/expect-test",
+    "license": "MIT OR Apache-2.0"
+  }
+}

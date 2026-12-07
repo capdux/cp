@@ -1,0 +1,14 @@
+{
+  "name": "rdrand",
+  "ver": "0.9.0",
+  "description": "RdRand and RdSeed hardware RNG wrappers with portable cap:crypto fillRandom fallback (RdRand, RdSeed, ErrorCode, CpuFeatures) — 1:1 port of crates.io/rdrand",
+  "main": "src/index.cp",
+  "license": "ISC",
+  "source": {
+    "registry": "crates.io",
+    "name": "rdrand",
+    "ver": "0.9.0",
+    "repo": "https://github.com/nagisa/rust_rdrand/",
+    "license": "ISC"
+  }
+}
