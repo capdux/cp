@@ -22973,5 +22973,105 @@
     "upstream_loc": 16,
     "cp_loc": 17,
     "description": "Detect whether OS locale supports Unicode"
+  },
+  "merlin": {
+    "name": "merlin",
+    "version": "3.0.0",
+    "path": "packages/merlin",
+    "source": "crates.io/merlin@3.0.0",
+    "license": "MIT",
+    "upstream_loc": 587,
+    "cp_loc": 501,
+    "description": "STROBE/Keccak composable zero-knowledge proof transcripts"
+  },
+  "ego-tree": {
+    "name": "ego-tree",
+    "version": "0.11.1",
+    "path": "packages/ego-tree",
+    "source": "crates.io/ego-tree@0.11.1",
+    "license": "ISC",
+    "upstream_loc": 1906,
+    "cp_loc": 1781,
+    "description": "Vec-backed arena DOM tree with node references and traversal iterators"
+  },
+  "unicode-id": {
+    "name": "unicode-id",
+    "version": "0.3.7",
+    "path": "packages/unicode-id",
+    "source": "crates.io/unicode-id@0.3.7",
+    "license": "MIT/Apache-2.0",
+    "upstream_loc": 1648,
+    "cp_loc": 1659,
+    "description": "UAX #31 Unicode identifier property lookup tables"
+  },
+  "eventsource-stream": {
+    "name": "eventsource-stream",
+    "version": "0.2.3",
+    "path": "packages/eventsource-stream",
+    "source": "crates.io/eventsource-stream@0.2.3",
+    "license": "MIT/Apache-2.0",
+    "upstream_loc": 580,
+    "cp_loc": 600,
+    "description": "EventSource / Server-Sent Events streaming parser"
+  },
+  "peg-runtime": {
+    "name": "peg-runtime",
+    "version": "0.8.6",
+    "path": "packages/peg-runtime",
+    "source": "crates.io/peg-runtime@0.8.6",
+    "license": "MIT",
+    "upstream_loc": 337,
+    "cp_loc": 397,
+    "description": "Runtime traits and ParseError types for PEG parsers"
+  },
+  "protocol-buffers-schema": {
+    "name": "protocol-buffers-schema",
+    "version": "3.6.1",
+    "path": "packages/protocol-buffers-schema",
+    "source": "npm/protocol-buffers-schema@3.6.1",
+    "license": "MIT",
+    "upstream_loc": 1037,
+    "cp_loc": 1238,
+    "description": "Protocol Buffers v2/v3 .proto schema tokenizer, parser, and stringifier"
+  },
+  "hmac-drbg": {
+    "name": "hmac-drbg",
+    "version": "1.0.1",
+    "path": "packages/hmac-drbg",
+    "source": "npm/hmac-drbg@1.0.1",
+    "license": "MIT",
+    "upstream_loc": 113,
+    "cp_loc": 125,
+    "description": "NIST SP 800-90A HMAC-DRBG deterministic random bit generator"
+  },
+  "constant-case": {
+    "name": "constant-case",
+    "version": "4.0.0",
+    "path": "packages/constant-case",
+    "source": "npm/constant-case@4.0.0",
+    "license": "MIT",
+    "upstream_loc": 5,
+    "cp_loc": 6,
+    "description": "Transform strings into CONSTANT_CASE"
+  },
+  "sentence-case": {
+    "name": "sentence-case",
+    "version": "4.0.0",
+    "path": "packages/sentence-case",
+    "source": "npm/sentence-case@4.0.0",
+    "license": "MIT",
+    "upstream_loc": 12,
+    "cp_loc": 12,
+    "description": "Transform strings into Sentence case"
+  },
+  "remove-accents": {
+    "name": "remove-accents",
+    "version": "0.5.0",
+    "path": "packages/remove-accents",
+    "source": "npm/remove-accents@0.5.0",
+    "license": "MIT",
+    "upstream_loc": 481,
+    "cp_loc": 518,
+    "description": "Strip Unicode diacritics and accents from strings"
   }
 }

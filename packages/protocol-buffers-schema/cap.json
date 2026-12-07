@@ -1,0 +1,7 @@
+{
+  "name": "protocol-buffers-schema",
+  "version": "3.6.1",
+  "description": "Protocol buffers schema parser and stringifier",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

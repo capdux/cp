@@ -1,0 +1,7 @@
+{
+  "name": "peg-runtime",
+  "version": "0.8.6",
+  "description": "Support types for rust-peg parsers",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

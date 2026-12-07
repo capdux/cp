@@ -1,0 +1,7 @@
+{
+  "name": "merlin",
+  "version": "3.0.0",
+  "description": "Composable proof transcripts for public-coin arguments of knowledge",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

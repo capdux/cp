@@ -1,0 +1,7 @@
+{
+  "name": "remove-accents",
+  "version": "0.5.0",
+  "description": "Remove accents/diacritics from strings",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

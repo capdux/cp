@@ -1,0 +1,7 @@
+{
+  "name": "eventsource-stream",
+  "version": "0.2.3",
+  "description": "A basic building block for building an Eventsource from a stream of bytes",
+  "entry": "src/index.cp",
+  "license": "MIT OR Apache-2.0"
+}

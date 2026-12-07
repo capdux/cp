@@ -1,0 +1,7 @@
+{
+  "name": "constant-case",
+  "version": "4.0.0",
+  "description": "Transform into a upper case string with an underscore between words",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

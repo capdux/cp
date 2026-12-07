@@ -1,0 +1,7 @@
+{
+  "name": "hmac-drbg",
+  "version": "1.0.1",
+  "description": "Deterministic random bit generator (HMAC-DRBG, NIST SP 800-90A) in pure CP",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}
