@@ -1,7 +1,8 @@
-// Source: npm/vscode-uri@3.2.0 (https://github.com/microsoft/vscode-uri, MIT) | Upstream LOC: 739 -> CP LOC: 1032 (139.6%)
+// Source: npm/vscode-uri@3.2.0 (https://github.com/microsoft/vscode-uri, MIT) | Upstream LOC: 739 -> CP LOC: 840 (113.7%)
 
 const std = @import("std");
 const builtin = @import("builtin");
+import { PosixPath, joinPosix, resolvePosix } from "cap:path";
 
 /// Platform detection flag mirroring `platform.ts` (`isWindows`).
 pub const isWindows: bool = builtin.os.tag == .windows;
@@ -786,210 +787,21 @@ pub struct URI {
     }
 }
 
-// --- POSIX Path helpers for Utils (mirrors Node's path.posix) ---
+// --- URI path utility namespace (mirrors Utils in vscode-uri, backed by cap:path) ---
 
-/// Normalize a POSIX path: collapses `//`, resolves `.` and `..`, preserves trailing `/`.
-pub fn posixNormalize(allocator: std.mem.Allocator, input: []const u8) -> ![]u8 {
-    if (input.len == 0) {
-        return allocator.dupe(u8, ".");
-    }
-    const is_abs = input[0] == '/';
-    const trailing_slash = input[input.len - 1] == '/';
-
-    let segs: std.ArrayListUnmanaged([]const u8) = .{};
-    defer segs.deinit(allocator);
-
-    let i: usize = 0;
-    while (i < input.len) {
-        while (i < input.len && input[i] == '/') {
-            i += 1;
-        }
-        if (i >= input.len) {
-            break;
-        }
-        const start = i;
-        while (i < input.len && input[i] != '/') {
-            i += 1;
-        }
-        const seg = input[start..i];
-        if (std.mem.eql(u8, seg, ".")) {
-            continue;
-        }
-        if (std.mem.eql(u8, seg, "..")) {
-            if (segs.items.len > 0 && !std.mem.eql(u8, segs.items[segs.items.len - 1], "..")) {
-                * = segs.pop();
-            } else if (!is_abs) {
-                try segs.append(allocator, "..");
-            }
-        } else {
-            try segs.append(allocator, seg);
-        }
-    }
-
-    let out: std.ArrayListUnmanaged(u8) = .{};
-    errdefer out.deinit(allocator);
-
-    if (is_abs) {
-        try out.append(allocator, '/');
-    }
-    let k: usize = 0;
-    while (k < segs.items.len) {
-        if (k > 0) {
-            try out.append(allocator, '/');
-        }
-        try out.appendSlice(allocator, segs.items[k]);
-        k += 1;
-    }
-    if (out.items.len == 0) {
-        if (trailing_slash) {
-            try out.appendSlice(allocator, "./");
-        } else {
-            try out.append(allocator, '.');
-        }
-    } else if (trailing_slash && out.items[out.items.len - 1] != '/') {
-        try out.append(allocator, '/');
-    }
-
-    return try out.toOwnedSlice(allocator);
-}
-
-/// Join POSIX path segments and normalize (mirrors `path.posix.join`).
-pub fn posixJoin(allocator: std.mem.Allocator, base: []const u8, parts: []const []const u8) -> ![]u8 {
-    let joined: std.ArrayListUnmanaged(u8) = .{};
-    defer joined.deinit(allocator);
-
-    if (base.len > 0) {
-        try joined.appendSlice(allocator, base);
-    }
-    let i: usize = 0;
-    while (i < parts.len) {
-        if (parts[i].len > 0) {
-            if (joined.items.len > 0) {
-                try joined.append(allocator, '/');
-            }
-            try joined.appendSlice(allocator, parts[i]);
-        }
-        i += 1;
-    }
-    if (joined.items.len == 0) {
-        return allocator.dupe(u8, ".");
-    }
-    return posixNormalize(allocator, joined.items);
-}
-
-/// Resolve POSIX path segments against an absolute `base` (mirrors `path.posix.resolve`).
-pub fn posixResolve(allocator: std.mem.Allocator, base: []const u8, parts: []const []const u8) -> ![]u8 {
-    let acc: std.ArrayListUnmanaged(u8) = .{};
-    defer acc.deinit(allocator);
-
-    try acc.appendSlice(allocator, base);
-    let i: usize = 0;
-    while (i < parts.len) {
-        const p = parts[i];
-        if (p.len == 0) {
-            i += 1;
-            continue;
-        }
-        if (p[0] == '/') {
-            acc.clearRetainingCapacity();
-            try acc.appendSlice(allocator, p);
-        } else {
-            if (acc.items.len > 0 && acc.items[acc.items.len - 1] != '/') {
-                try acc.append(allocator, '/');
-            }
-            try acc.appendSlice(allocator, p);
-        }
-        i += 1;
-    }
-
-    const norm = try posixNormalize(allocator, acc.items);
-    if (norm.len > 1 && norm[norm.len - 1] == '/') {
-        defer allocator.free(norm);
-        return allocator.dupe(u8, norm[0 .. norm.len - 1]);
-    }
-    return norm;
-}
-
-/// Return the POSIX directory name of `input` (mirrors `path.posix.dirname`).
-pub fn posixDirname(input: []const u8) -> []const u8 {
-    if (input.len == 0) {
-        return ".";
-    }
-    let end = input.len;
-    while (end > 1 && input[end - 1] == '/') {
-        end -= 1;
-    }
-    if (end == 1 && input[0] == '/') {
-        return "/";
-    }
-    let idx = end;
-    while (idx > 0 && input[idx - 1] != '/') {
-        idx -= 1;
-    }
-    if (idx == 0) {
-        return ".";
-    }
-    while (idx > 1 && input[idx - 1] == '/') {
-        idx -= 1;
-    }
-    return input[0..idx];
-}
-
-/// Return the POSIX base name of `input` (mirrors `path.posix.basename`).
-pub fn posixBasename(input: []const u8) -> []const u8 {
-    if (input.len == 0) {
-        return "";
-    }
-    let end = input.len;
-    while (end > 0 && input[end - 1] == '/') {
-        end -= 1;
-    }
-    if (end == 0) {
-        return "";
-    }
-    let start = end;
-    while (start > 0 && input[start - 1] != '/') {
-        start -= 1;
-    }
-    return input[start..end];
-}
-
-/// Return the POSIX extension name of `input` (mirrors `path.posix.extname`).
-pub fn posixExtname(input: []const u8) -> []const u8 {
-    const base = posixBasename(input);
-    if (base.len <= 1) {
-        return "";
-    }
-    let i = base.len;
-    while (i > 0) {
-        i -= 1;
-        if (base[i] == '.') {
-            if (i == 0) {
-                return "";
-            }
-            return base[i..];
-        }
-    }
-    return "";
-}
-
-/// URI path utility namespace (mirrors `Utils` in `vscode-uri/lib/umd/utils.js`).
 pub struct Utils {
-    /// Joins one or more input paths to the path of `uri` (mirrors `Utils.joinPath`).
     pub static fn joinPath(uri: URI, paths: []const []const u8) -> !URI {
-        const joined = try posixJoin(uri.allocator, uri.path, paths);
-        defer uri.allocator.free(joined);
-        return uri.with(UriChange{ .path = joined });
+        let segs: std.ArrayListUnmanaged([]const u8) = .{};
+        defer segs.deinit(uri.allocator);
+        try segs.append(uri.allocator, uri.path);
+        try segs.appendSlice(uri.allocator, paths);
+        let buf: [4096]u8 = undefined;
+        return uri.with(UriChange{ .path = joinPosix(segs.items, &buf) });
     }
 
-    /// Resolves one or more paths against the path of `uri` (mirrors `Utils.resolvePath`).
     pub static fn resolvePath(uri: URI, paths: []const []const u8) -> !URI {
         let base_owned: ([]u8)? = null;
-        defer {
-            if (bo := base_owned) {
-                uri.allocator.free(bo);
-            }
-        }
+        defer if (bo := base_owned) uri.allocator.free(bo);
         let base_path: []const u8 = uri.path;
         let slash_added = false;
         if (base_path.len == 0 || base_path[0] != '/') {
@@ -998,35 +810,31 @@ pub struct Utils {
             base_path = prefixed;
             slash_added = true;
         }
-        const resolved = try posixResolve(uri.allocator, base_path, paths);
-        defer uri.allocator.free(resolved);
-
-        let final_path: []const u8 = resolved;
+        let segs: std.ArrayListUnmanaged([]const u8) = .{};
+        defer segs.deinit(uri.allocator);
+        try segs.append(uri.allocator, base_path);
+        try segs.appendSlice(uri.allocator, paths);
+        let buf: [4096]u8 = undefined;
+        let resolved = resolvePosix(segs.items, &buf);
         if (slash_added && resolved.len > 0 && resolved[0] == '/' && uri.authority.len == 0) {
-            final_path = resolved[1..];
+            resolved = resolved[1..];
         }
-        return uri.with(UriChange{ .path = final_path });
+        return uri.with(UriChange{ .path = resolved });
     }
 
-    /// Returns a URI where the path is the directory name of `uri` (mirrors `Utils.dirname`).
     pub static fn dirname(uri: URI) -> !URI {
-        if (uri.path.len == 0 || std.mem.eql(u8, uri.path, "/")) {
-            return uri.with(UriChange{});
-        }
-        let dir = posixDirname(uri.path);
-        if (dir.len == 1 && dir[0] == '.') {
-            dir = "";
-        }
+        if (uri.path.len == 0 || std.mem.eql(u8, uri.path, "/")) return uri.with(UriChange{});
+        let dir = PosixPath.dirname(uri.path);
+        if (dir.len == 1 && dir[0] == '.') dir = "";
         return uri.with(UriChange{ .path = dir });
     }
 
-    /// Returns the last segment of the path of `uri` (mirrors `Utils.basename`).
     pub static fn basename(uri: URI) -> []const u8 {
-        return posixBasename(uri.path);
+        const b = PosixPath.basename(uri.path, null);
+        return if (b.len == 1 && b[0] == '/') "" else b;
     }
 
-    /// Returns the extension name of the path of `uri` (mirrors `Utils.extname`).
     pub static fn extname(uri: URI) -> []const u8 {
-        return posixExtname(uri.path);
+        return PosixPath.extname(uri.path);
     }
 }

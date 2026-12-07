@@ -5,7 +5,6 @@ import { test, expect } from "cap:test";
 import {
     IsoDate,
     AutoValue,
-    pad,
     formatYear,
     formatDate,
     dsvFormat,
