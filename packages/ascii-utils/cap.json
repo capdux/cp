@@ -1,0 +1,14 @@
+{
+  "name": "ascii-utils",
+  "ver": "0.9.3",
+  "description": "ASCII character classification, control-character table, and printable validation utilities (1:1 port of crates.io/ascii_utils, backed by cap:ascii)",
+  "main": "src/index.cp",
+  "license": "MPL-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "ascii_utils",
+    "ver": "0.9.3",
+    "repo": "https://github.com/tredoe/ascii_utils",
+    "license": "MPL-2.0"
+  }
+}

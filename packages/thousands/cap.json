@@ -1,0 +1,14 @@
+{
+  "name": "thousands",
+  "ver": "0.2.0",
+  "description": "Numeric thousands separator formatter (Separable, Policies, SeparatorPolicy, comma/dot/space/underscore/hex/Indian grouping) — 1:1 port of crates.io/thousands",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "thousands",
+    "ver": "0.2.0",
+    "repo": "https://github.com/tov/thousands-rs",
+    "license": "MIT/Apache-2.0"
+  }
+}

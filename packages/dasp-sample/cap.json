@@ -1,0 +1,14 @@
+{
+  "name": "dasp-sample",
+  "ver": "0.11.0",
+  "description": "Digital audio PCM sample conversion & math across i8/u8/i16/u16/I24/U24/i32/u32/I48/U48/i64/u64/f32/f64 (Sample, FromSample, ToSample, equilibrium, amplify, addAmp, mulAmp) — 1:1 port of crates.io/dasp_sample",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "dasp_sample",
+    "ver": "0.11.0",
+    "repo": "https://github.com/rustaudio/sample.git",
+    "license": "MIT OR Apache-2.0"
+  }
+}

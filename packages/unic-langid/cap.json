@@ -1,0 +1,14 @@
+{
+  "name": "unic-langid",
+  "ver": "0.9.6",
+  "description": "Unicode Language Identifier (BCP 47 / UTS #35) parser, canonicalizer, matcher, and character direction detector (LanguageIdentifier, Language, Script, Region, Variant) — 1:1 port of crates.io/unic-langid",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "unic-langid",
+    "ver": "0.9.6",
+    "repo": "https://github.com/zbraniecki/unic-locale",
+    "license": "MIT OR Apache-2.0"
+  }
+}

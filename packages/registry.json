@@ -26473,5 +26473,105 @@
     "upstream_loc": 2297,
     "cp_loc": 1867,
     "description": "Lock-free concurrent append-only Vec with bucketed power-of-two storage — 1:1 port of crates.io/boxcar"
+  },
+  "hmac-sha256": {
+    "name": "hmac-sha256",
+    "version": "0.1.0",
+    "path": "packages/hmac-sha256",
+    "source": "crates.io/hmac-sha256@1.1.15",
+    "license": "ISC",
+    "upstream_loc": 921,
+    "cp_loc": 796,
+    "description": "Self-contained SHA-256, HMAC-SHA256, and HKDF-SHA256 streaming & one-shot API (1:1 port of crates.io/hmac-sha256, backed by cap:crypto)"
+  },
+  "thousands": {
+    "name": "thousands",
+    "version": "0.1.0",
+    "path": "packages/thousands",
+    "source": "crates.io/thousands@0.2.0",
+    "license": "MIT OR Apache-2.0",
+    "upstream_loc": 399,
+    "cp_loc": 420,
+    "description": "Numeric thousands separator formatter (Separable, Policies, SeparatorPolicy, comma/dot/space/underscore/hex/Indian grouping) — 1:1 port of crates.io/thousands"
+  },
+  "ascii-utils": {
+    "name": "ascii-utils",
+    "version": "0.1.0",
+    "path": "packages/ascii-utils",
+    "source": "crates.io/ascii_utils@0.9.3",
+    "license": "MPL-2.0",
+    "upstream_loc": 385,
+    "cp_loc": 376,
+    "description": "ASCII character classification, control-character table, and printable validation utilities (1:1 port of crates.io/ascii_utils, backed by cap:ascii)"
+  },
+  "fast-chemail": {
+    "name": "fast-chemail",
+    "version": "0.1.0",
+    "path": "packages/fast-chemail",
+    "source": "crates.io/fast_chemail@0.9.6",
+    "license": "MPL-2.0",
+    "upstream_loc": 294,
+    "cp_loc": 257,
+    "description": "Fast RFC 5321/5322/3696/1034 email address validator (isValidEmail, parseEmail, ParseError) — 1:1 port of crates.io/fast_chemail"
+  },
+  "float-next-after": {
+    "name": "float-next-after",
+    "version": "0.1.0",
+    "path": "packages/float-next-after",
+    "source": "crates.io/float_next_after@2.0.0",
+    "license": "MIT",
+    "upstream_loc": 184,
+    "cp_loc": 192,
+    "description": "IEEE 754 next_after for f32 and f64 — next representable floating-point value toward target (1:1 port of crates.io/float_next_after)"
+  },
+  "unic-langid": {
+    "name": "unic-langid",
+    "version": "0.1.0",
+    "path": "packages/unic-langid",
+    "source": "crates.io/unic-langid@0.9.6",
+    "license": "MIT OR Apache-2.0",
+    "upstream_loc": 1013,
+    "cp_loc": 987,
+    "description": "Unicode Language Identifier (BCP 47 / UTS #35) parser, canonicalizer, matcher, and character direction detector (LanguageIdentifier, Language, Script, Region, Variant) — 1:1 port of crates.io/unic-langid"
+  },
+  "multiaddr": {
+    "name": "multiaddr",
+    "version": "0.1.0",
+    "path": "packages/multiaddr",
+    "source": "crates.io/multiaddr@0.19.1",
+    "license": "MIT",
+    "upstream_loc": 1671,
+    "cp_loc": 1666,
+    "description": "libp2p/IPFS self-describing network Multiaddr binary & string codec (Protocol, Multiaddr, Onion3Addr, PeerId, ip4/ip6/tcp/udp/dns/p2p/http/ws/quic/tls/noise/unix/memory/fromUrl) — 1:1 port of crates.io/multiaddr"
+  },
+  "ecolor": {
+    "name": "ecolor",
+    "version": "0.1.0",
+    "path": "packages/ecolor",
+    "source": "crates.io/ecolor@0.38.0",
+    "license": "MIT OR Apache-2.0",
+    "upstream_loc": 1575,
+    "cp_loc": 1338,
+    "description": "egui sRGB/Linear RGBA/HSVA/Hex color & gamma blending math (Color32, Rgba, Hsva, HsvaGamma, HexColor, hexColor) — 1:1 port of crates.io/ecolor"
+  },
+  "dasp-sample": {
+    "name": "dasp-sample",
+    "version": "0.1.0",
+    "path": "packages/dasp-sample",
+    "source": "crates.io/dasp_sample@0.11.0",
+    "license": "MIT OR Apache-2.0",
+    "upstream_loc": 1334,
+    "cp_loc": 1106,
+    "description": "Digital audio PCM sample conversion & math across i8/u8/i16/u16/I24/U24/i32/u32/I48/U48/i64/u64/f32/f64 (Sample, FromSample, ToSample, equilibrium, amplify, addAmp, mulAmp) — 1:1 port of crates.io/dasp_sample"
+  },
+  "inflections": {
+    "name": "inflections",
+    "version": "0.1.0",
+    "path": "packages/inflections",
+    "source": "crates.io/inflections@1.1.1",
+    "license": "MIT",
+    "upstream_loc": 700,
+    "cp_loc": 755,
+    "description": "String case & inflection transformations (camelCase, PascalCase, snake_case, kebab-case, Train-Case, CONSTANT_CASE, Title Case, sentence case, ordinalize/deordinalize) — 1:1 port of crates.io/inflections"
   }
 }

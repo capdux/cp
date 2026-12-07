@@ -1,0 +1,14 @@
+{
+  "name": "fast-chemail",
+  "ver": "0.9.6",
+  "description": "Fast RFC 5321/5322/3696/1034 email address validator (isValidEmail, parseEmail, ParseError) — 1:1 port of crates.io/fast_chemail",
+  "main": "src/index.cp",
+  "license": "MPL-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "fast_chemail",
+    "ver": "0.9.6",
+    "repo": "https://gitlab.com/fast_chemail/fast_chemail-rs",
+    "license": "MPL-2.0"
+  }
+}

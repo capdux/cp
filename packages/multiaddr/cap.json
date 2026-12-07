@@ -1,0 +1,14 @@
+{
+  "name": "multiaddr",
+  "ver": "0.19.1",
+  "description": "libp2p/IPFS self-describing network Multiaddr binary & string codec (Protocol, Multiaddr, Onion3Addr, PeerId, ip4/ip6/tcp/udp/dns/p2p/http/ws/quic/tls/noise/unix/memory/fromUrl) — 1:1 port of crates.io/multiaddr",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "crates.io",
+    "name": "multiaddr",
+    "ver": "0.19.1",
+    "repo": "https://github.com/multiformats/rust-multiaddr",
+    "license": "MIT"
+  }
+}

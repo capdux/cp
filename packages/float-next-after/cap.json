@@ -1,0 +1,14 @@
+{
+  "name": "float-next-after",
+  "ver": "2.0.0",
+  "description": "IEEE 754 next_after for f32 and f64 — next representable floating-point value toward target (1:1 port of crates.io/float_next_after)",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "crates.io",
+    "name": "float_next_after",
+    "ver": "2.0.0",
+    "repo": "https://gitlab.com/bronsonbdevost/next_afterf",
+    "license": "MIT"
+  }
+}

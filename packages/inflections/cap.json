@@ -1,0 +1,14 @@
+{
+  "name": "inflections",
+  "ver": "1.1.1",
+  "description": "String case & inflection transformations (camelCase, PascalCase, snake_case, kebab-case, Train-Case, CONSTANT_CASE, Title Case, sentence case, ordinalize/deordinalize) — 1:1 port of crates.io/inflections",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "crates.io",
+    "name": "inflections",
+    "ver": "1.1.1",
+    "repo": "https://docs.rs/inflections",
+    "license": "MIT"
+  }
+}
