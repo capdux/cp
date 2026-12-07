@@ -1,0 +1,7 @@
+{
+  "name": "field-offset",
+  "version": "0.3.6",
+  "description": "Safe pointer-to-member implementation for type-safe struct field offsets and pointer/reference projection",
+  "entry": "src/index.cp",
+  "license": "MIT OR Apache-2.0"
+}

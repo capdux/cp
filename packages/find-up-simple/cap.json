@@ -1,0 +1,7 @@
+{
+  "name": "find-up-simple",
+  "version": "1.0.1",
+  "description": "Find a file or directory by walking up parent directories",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

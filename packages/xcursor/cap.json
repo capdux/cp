@@ -1,0 +1,7 @@
+{
+  "name": "xcursor",
+  "version": "0.3.12",
+  "description": "X11 cursor binary file format parser (header, TOC, image chunks, comment chunks) and cursor theme path resolver",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

@@ -1,0 +1,7 @@
+{
+  "name": "symlink",
+  "version": "0.1.0",
+  "description": "Small cross-platform library for creating and removing file and directory symlinks",
+  "entry": "src/index.cp",
+  "license": "MIT/Apache-2.0"
+}

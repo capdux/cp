@@ -1,0 +1,73 @@
+// Source: npm/find-up-simple@1.0.1 (https://github.com/sindresorhus/find-up-simple, MIT) | Upstream LOC: 62 -> CP LOC: 73 (117.7%)
+const std = @import("std");
+import { startsWith, strEq } from "cap:ascii";
+
+pub enum EntryType { file, directory }
+
+pub struct FindUpOptions {
+    pub cwd: ([]const u8)? = null,
+    pub entry_type: EntryType = .file,
+    pub stop_at: ([]const u8)? = null,
+}
+
+pub fn toPath(url_or_path: []const u8): []const u8 {
+    if (startsWith(url_or_path, "file://")) return url_or_path[7..];
+    return url_or_path;
+}
+
+fn pathRoot(directory: []const u8): []const u8 {
+    if (directory.len >= 3 && directory[1] == ':' && (directory[2] == '/' || directory[2] == '\\')) {
+        return directory[0..3];
+    }
+    return "/";
+}
+
+fn matchesEntry(file_path: []const u8, entry_type: EntryType): bool {
+    const stat = std.fs.cwd().statFile(file_path) catch return false;
+    return switch (entry_type) {
+        .file => stat.kind == .file,
+        .directory => stat.kind == .directory,
+    };
+}
+
+pub fn findUpSync(alloc: std.mem.Allocator, name: []const u8, opts: FindUpOptions): !([]u8)? {
+    let directory: []u8 = undefined;
+    if (c := opts.cwd) {
+        const p1: [1][]const u8 = [toPath(c)];
+        directory = try std.fs.path.resolve(alloc, &p1);
+    } else {
+        directory = try std.fs.cwd().realpathAlloc(alloc, ".");
+    }
+    defer alloc.free(directory);
+
+    const root = pathRoot(directory);
+    const stop_raw = if (s := opts.stop_at) toPath(s) else root;
+    const sp: [2][]const u8 = [directory, stop_raw];
+    const stop_at = try std.fs.path.resolve(alloc, &sp);
+    defer alloc.free(stop_at);
+
+    const is_abs = std.fs.path.isAbsolute(name);
+    while (directory.len > 0) {
+        let candidate: []u8 = undefined;
+        if (is_abs) {
+            candidate = try alloc.dupe(u8, name);
+        } else {
+            const jp: [2][]const u8 = [directory, name];
+            candidate = try std.fs.path.join(alloc, &jp);
+        }
+        if (matchesEntry(candidate, opts.entry_type)) return candidate;
+        alloc.free(candidate);
+
+        if (strEq(directory, stop_at) || strEq(directory, root)) break;
+        const parent = std.fs.path.dirname(directory) orelse break;
+        if (strEq(parent, directory)) break;
+        const next_dir = try alloc.dupe(u8, parent);
+        alloc.free(directory);
+        directory = next_dir;
+    }
+    return null;
+}
+
+pub fn findUp(alloc: std.mem.Allocator, name: []const u8, opts: FindUpOptions): !([]u8)? {
+    return try findUpSync(alloc, name, opts);
+}

@@ -1,0 +1,7 @@
+{
+  "name": "aligned",
+  "version": "0.4.3",
+  "description": "A newtype with static alignment of at least A bytes (A1, A2, A4, A8, A16, A32, A64 and Aligned(A, T))",
+  "entry": "src/index.cp",
+  "license": "MIT OR Apache-2.0"
+}

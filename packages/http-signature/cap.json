@@ -1,0 +1,7 @@
+{
+  "name": "http-signature",
+  "version": "1.4.0",
+  "description": "Joyent HTTP Signature header parser, signer, and HMAC/signature verifier",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

@@ -1,0 +1,7 @@
+{
+  "name": "global-dirs",
+  "version": "4.0.0",
+  "description": "Get the directory of globally installed packages and binaries for npm and yarn",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

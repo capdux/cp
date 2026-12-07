@@ -1,0 +1,7 @@
+{
+  "name": "fern",
+  "version": "0.7.1",
+  "description": "Simple, efficient, composable logging with Dispatch, Output, level filtering, formatter callbacks, colored levels, syslog, and date-based rotation",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

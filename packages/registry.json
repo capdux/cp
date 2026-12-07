@@ -24673,5 +24673,105 @@
     "upstream_loc": 47,
     "cp_loc": 55,
     "description": "Unicode box-drawing hierarchical tree, binary tree, and indented JSON formatter"
+  },
+  "field-offset": {
+    "name": "field-offset",
+    "version": "0.3.6",
+    "path": "packages/field-offset",
+    "source": "crates.io/field-offset@0.3.6",
+    "license": "MIT OR Apache-2.0",
+    "upstream_loc": 373,
+    "cp_loc": 368,
+    "description": "Safe pointer-to-member implementation for type-safe struct field offsets and pointer/reference projection"
+  },
+  "symlink": {
+    "name": "symlink",
+    "version": "0.1.0",
+    "path": "packages/symlink",
+    "source": "crates.io/symlink@0.1.0",
+    "license": "MIT/Apache-2.0",
+    "upstream_loc": 354,
+    "cp_loc": 349,
+    "description": "Small cross-platform library for creating and removing file and directory symlinks"
+  },
+  "fern": {
+    "name": "fern",
+    "version": "0.7.1",
+    "path": "packages/fern",
+    "source": "crates.io/fern@0.7.1",
+    "license": "MIT",
+    "upstream_loc": 3632,
+    "cp_loc": 2995,
+    "description": "Simple, efficient, composable logging with Dispatch, Output, level filtering, formatter callbacks, colored levels, syslog, and date-based rotation"
+  },
+  "xcursor": {
+    "name": "xcursor",
+    "version": "0.3.12",
+    "path": "packages/xcursor",
+    "source": "crates.io/xcursor@0.3.12",
+    "license": "MIT",
+    "upstream_loc": 597,
+    "cp_loc": 675,
+    "description": "X11 cursor binary file format parser (header, TOC, image chunks, comment chunks) and cursor theme path resolver"
+  },
+  "aligned": {
+    "name": "aligned",
+    "version": "0.4.3",
+    "path": "packages/aligned",
+    "source": "crates.io/aligned@0.4.3",
+    "license": "MIT OR Apache-2.0",
+    "upstream_loc": 459,
+    "cp_loc": 533,
+    "description": "A newtype with static alignment of at least A bytes (A1, A2, A4, A8, A16, A32, A64 and Aligned(A, T))"
+  },
+  "global-dirs": {
+    "name": "global-dirs",
+    "version": "4.0.0",
+    "path": "packages/global-dirs",
+    "source": "npm/global-dirs@4.0.0",
+    "license": "MIT",
+    "upstream_loc": 121,
+    "cp_loc": 137,
+    "description": "Get the directory of globally installed packages and binaries for npm and yarn"
+  },
+  "find-up-simple": {
+    "name": "find-up-simple",
+    "version": "1.0.1",
+    "path": "packages/find-up-simple",
+    "source": "npm/find-up-simple@1.0.1",
+    "license": "MIT",
+    "upstream_loc": 62,
+    "cp_loc": 73,
+    "description": "Find a file or directory by walking up parent directories"
+  },
+  "http-signature": {
+    "name": "http-signature",
+    "version": "1.4.0",
+    "path": "packages/http-signature",
+    "source": "npm/http-signature@1.4.0",
+    "license": "MIT",
+    "upstream_loc": 1096,
+    "cp_loc": 1067,
+    "description": "Joyent HTTP Signature header parser, signer, and HMAC/signature verifier"
+  },
+  "aproba": {
+    "name": "aproba",
+    "version": "2.1.0",
+    "path": "packages/aproba",
+    "source": "npm/aproba@2.1.0",
+    "license": "ISC",
+    "upstream_loc": 105,
+    "cp_loc": 123,
+    "description": "A ridiculously light-weight argument validator"
+  },
+  "glob-to-regex.js": {
+    "name": "glob-to-regex.js",
+    "version": "1.3.1",
+    "path": "packages/glob-to-regex.js",
+    "source": "npm/glob-to-regex.js@1.3.1",
+    "license": "Apache-2.0",
+    "upstream_loc": 455,
+    "cp_loc": 501,
+    "description": "Convert glob patterns to regular expression strings with brace expansion, character classes, and extglob support"
   }
 }
