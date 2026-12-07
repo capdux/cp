@@ -21973,5 +21973,105 @@
     "upstream_loc": 70,
     "cp_loc": 82,
     "description": "Fast cached string repetition"
+  },
+  "ico": {
+    "name": "ico",
+    "version": "0.6.0",
+    "path": "packages/ico",
+    "source": "crates.io/ico@0.6.0",
+    "license": "MIT",
+    "upstream_loc": 1304,
+    "cp_loc": 1205,
+    "description": "ICO and CUR image container encoder/decoder"
+  },
+  "unicode-id-start": {
+    "name": "unicode-id-start",
+    "version": "1.5.0",
+    "path": "packages/unicode-id-start",
+    "source": "crates.io/unicode-id-start@1.5.0",
+    "license": "MIT/Apache-2.0",
+    "upstream_loc": 969,
+    "cp_loc": 853,
+    "description": "Unicode UAX #31 ID_Start / ID_Continue lookup tables"
+  },
+  "unicode-normalization-alignments": {
+    "name": "unicode-normalization-alignments",
+    "version": "0.1.12",
+    "path": "packages/unicode-normalization-alignments",
+    "source": "crates.io/unicode-normalization-alignments@0.1.12",
+    "license": "MIT/Apache-2.0",
+    "upstream_loc": 23816,
+    "cp_loc": 24368,
+    "description": "Unicode NFC/NFD/NFKC/NFKD normalization with character alignment deltas"
+  },
+  "rtoolbox": {
+    "name": "rtoolbox",
+    "version": "0.0.6",
+    "path": "packages/rtoolbox",
+    "source": "crates.io/rtoolbox@0.0.6",
+    "license": "Apache-2.0",
+    "upstream_loc": 416,
+    "cp_loc": 442,
+    "description": "Terminal TTY helpers and zeroizing SafeString/SafeVec"
+  },
+  "supports-unicode": {
+    "name": "supports-unicode",
+    "version": "3.0.0",
+    "path": "packages/supports-unicode",
+    "source": "crates.io/supports-unicode@3.0.0",
+    "license": "Apache-2.0",
+    "upstream_loc": 52,
+    "cp_loc": 56,
+    "description": "Detect whether terminal streams support Unicode"
+  },
+  "dependency-graph": {
+    "name": "dependency-graph",
+    "version": "1.0.0",
+    "path": "packages/dependency-graph",
+    "source": "npm/dependency-graph@1.0.0",
+    "license": "MIT",
+    "upstream_loc": 364,
+    "cp_loc": 392,
+    "description": "Simple directed acyclic dependency graph with cycle detection"
+  },
+  "lru-memoizer": {
+    "name": "lru-memoizer",
+    "version": "3.0.0",
+    "path": "packages/lru-memoizer",
+    "source": "npm/lru-memoizer@3.0.0",
+    "license": "MIT",
+    "upstream_loc": 231,
+    "cp_loc": 260,
+    "description": "Memoize functions with an LRU cache"
+  },
+  "obuf": {
+    "name": "obuf",
+    "version": "1.1.2",
+    "path": "packages/obuf",
+    "source": "npm/obuf@1.1.2",
+    "license": "MIT",
+    "upstream_loc": 396,
+    "cp_loc": 432,
+    "description": "Offset buffer for streaming binary protocol parsers"
+  },
+  "graphql-tag": {
+    "name": "graphql-tag",
+    "version": "2.12.7",
+    "path": "packages/graphql-tag",
+    "source": "npm/graphql-tag@2.12.7",
+    "license": "MIT",
+    "upstream_loc": 372,
+    "cp_loc": 420,
+    "description": "GraphQL template literal parser with fragment deduplication and caching"
+  },
+  "hyperdyperid": {
+    "name": "hyperdyperid",
+    "version": "1.2.0",
+    "path": "packages/hyperdyperid",
+    "source": "npm/hyperdyperid@1.2.0",
+    "license": "MIT",
+    "upstream_loc": 171,
+    "cp_loc": 182,
+    "description": "Fast unique URL-safe ID generator"
   }
 }

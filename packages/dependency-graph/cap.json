@@ -1,0 +1,7 @@
+{
+  "name": "dependency-graph",
+  "version": "1.0.0",
+  "description": "Simple dependency graph with topological sort and cycle detection.",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

@@ -1,0 +1,7 @@
+{
+  "name": "ico",
+  "version": "0.6.0",
+  "description": "A library for encoding and decoding ICO and CUR image files (BMP and PNG entries).",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

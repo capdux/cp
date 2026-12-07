@@ -1,0 +1,7 @@
+{
+  "name": "supports-unicode",
+  "version": "3.0.0",
+  "description": "Detects whether a terminal supports unicode.",
+  "entry": "src/index.cp",
+  "license": "Apache-2.0"
+}

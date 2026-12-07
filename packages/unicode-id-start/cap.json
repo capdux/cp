@@ -1,0 +1,7 @@
+{
+  "name": "unicode-id-start",
+  "version": "1.5.0",
+  "description": "Determine whether characters have the ID_Start or ID_Continue properties according to Unicode Standard Annex #31.",
+  "entry": "src/index.cp",
+  "license": "(MIT OR Apache-2.0) AND Unicode-3.0"
+}

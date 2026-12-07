@@ -1,0 +1,10 @@
+{
+  "name": "lru-memoizer",
+  "version": "3.0.0",
+  "description": "Memoize sync and async functions with an LRU cache, per-item TTL, and in-flight coalescing.",
+  "entry": "src/index.cp",
+  "license": "MIT",
+  "dependencies": {
+    "lru-cache": "^1.0.0"
+  }
+}

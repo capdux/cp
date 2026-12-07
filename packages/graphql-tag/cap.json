@@ -1,0 +1,10 @@
+{
+  "name": "graphql-tag",
+  "version": "2.12.7",
+  "description": "GraphQL query template tag with document caching, fragment deduplication, and loader query extraction.",
+  "entry": "src/index.cp",
+  "license": "MIT",
+  "dependencies": {
+    "graphql": "^1.0.0"
+  }
+}

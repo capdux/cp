@@ -1,0 +1,7 @@
+{
+  "name": "unicode-normalization-alignments",
+  "version": "0.1.12",
+  "description": "Unicode character composition and decomposition (NFC, NFD, NFKC, NFKD, Stream-Safe) with character alignment tracking.",
+  "entry": "src/index.cp",
+  "license": "MIT/Apache-2.0"
+}

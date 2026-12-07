@@ -1,0 +1,7 @@
+{
+  "name": "hyperdyperid",
+  "version": "1.2.0",
+  "description": "Fast xorshift32-based random ID and base-36 string generators.",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}
