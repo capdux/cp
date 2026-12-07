@@ -1,0 +1,7 @@
+{
+  "name": "global-prefix",
+  "version": "4.0.0",
+  "description": "Get the npm global path prefix from env, .npmrc config, npm binary, or platform defaults",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

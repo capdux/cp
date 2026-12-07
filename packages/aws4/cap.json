@@ -1,0 +1,7 @@
+{
+  "name": "aws4",
+  "version": "1.13.2",
+  "description": "AWS Signature Version 4 HTTP request signer with canonical request, string-to-sign, HMAC-SHA256 signing key LRU cache, Authorization header, and presigned query",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

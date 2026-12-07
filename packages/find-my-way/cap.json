@@ -1,0 +1,7 @@
+{
+  "name": "find-my-way",
+  "version": "9.10.2",
+  "description": "Fastify radix-tree HTTP router supporting static, parametric, optional, multi-parametric, pattern, wildcard, and constrained routes",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

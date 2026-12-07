@@ -1,0 +1,7 @@
+{
+  "name": "headers-polyfill",
+  "version": "5.0.1",
+  "description": "WHATWG Fetch Headers polyfill with append/delete/get/has/set/getSetCookie/raw/entries/keys/values and header transformers",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

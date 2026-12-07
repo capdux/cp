@@ -1,0 +1,16 @@
+{
+  "name": "gix-fs",
+  "version": "1.0.0",
+  "ver": "1.0.0",
+  "description": "Gitoxide filesystem utilities: capabilities, dir create/remove, read_dir, walkdir, snapshot, stack, symlink, permissions — 1:1 port of crates.io/gix-fs",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "gix-fs",
+    "ver": "1.0.0",
+    "repo": "https://github.com/GitoxideLabs/gitoxide",
+    "license": "MIT OR Apache-2.0"
+  }
+}

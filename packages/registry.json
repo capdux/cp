@@ -23973,5 +23973,105 @@
     "upstream_loc": 272,
     "cp_loc": 294,
     "description": "Visualize relationships or network flow with circular chord diagrams and SVG ribbon paths"
+  },
+  "gix-fs": {
+    "name": "gix-fs",
+    "version": "1.0.0",
+    "path": "packages/gix-fs",
+    "source": "crates.io/gix-fs@1.0.0",
+    "license": "MIT OR Apache-2.0",
+    "upstream_loc": 1901,
+    "cp_loc": 1559,
+    "description": "Gitoxide filesystem utilities: capabilities, dir create/remove, read_dir, walkdir, snapshot, stack, symlink, permissions — 1:1 port of crates.io/gix-fs"
+  },
+  "nodrop": {
+    "name": "nodrop",
+    "version": "0.1.14",
+    "path": "packages/nodrop",
+    "source": "crates.io/nodrop@0.1.14",
+    "license": "MIT/Apache-2.0",
+    "upstream_loc": 126,
+    "cp_loc": 137,
+    "description": "A wrapper type to inhibit drop (destructor) with Flagged and Union variants — 1:1 port of crates.io/nodrop"
+  },
+  "gix-path": {
+    "name": "gix-path",
+    "version": "0.14.2",
+    "path": "packages/gix-path",
+    "source": "crates.io/gix-path@0.14.2",
+    "license": "MIT OR Apache-2.0",
+    "upstream_loc": 2086,
+    "cp_loc": 1679,
+    "description": "Gitoxide git-compatible path conversion, normalization, realpath, relative_path, and env discovery utilities — 1:1 port of crates.io/gix-path"
+  },
+  "gix-utils": {
+    "name": "gix-utils",
+    "version": "0.5.3",
+    "path": "packages/gix-utils",
+    "source": "crates.io/gix-utils@0.5.3",
+    "license": "MIT OR Apache-2.0",
+    "upstream_loc": 1377,
+    "cp_loc": 1210,
+    "description": "Utilities shared by gitoxide crates: backoff, btoi, buffers, cache, decode, interrupt, io pipe, iter, progress, rng, str — 1:1 port of crates.io/gix-utils"
+  },
+  "dotenv": {
+    "name": "dotenv",
+    "version": "0.15.0",
+    "path": "packages/dotenv",
+    "source": "crates.io/dotenv@0.15.0",
+    "license": "MIT",
+    "upstream_loc": 645,
+    "cp_loc": 653,
+    "description": "A dotenv implementation for CP: .env parser, escape handling, variable substitution, and env loader — 1:1 port of crates.io/dotenv"
+  },
+  "global-prefix": {
+    "name": "global-prefix",
+    "version": "4.0.0",
+    "path": "packages/global-prefix",
+    "source": "npm/global-prefix@4.0.0",
+    "license": "MIT",
+    "upstream_loc": 85,
+    "cp_loc": 92,
+    "description": "Get the npm global path prefix from env, .npmrc config, npm binary, or platform defaults"
+  },
+  "loglevel": {
+    "name": "loglevel",
+    "version": "1.9.2",
+    "path": "packages/loglevel",
+    "source": "npm/loglevel@1.9.2",
+    "license": "MIT",
+    "upstream_loc": 357,
+    "cp_loc": 366,
+    "description": "Minimal lightweight logging library with levels (trace/debug/info/warn/error/silent), named loggers, persistence, and custom methodFactory"
+  },
+  "headers-polyfill": {
+    "name": "headers-polyfill",
+    "version": "5.0.1",
+    "path": "packages/headers-polyfill",
+    "source": "npm/headers-polyfill@5.0.1",
+    "license": "MIT",
+    "upstream_loc": 512,
+    "cp_loc": 513,
+    "description": "WHATWG Fetch Headers polyfill with append/delete/get/has/set/getSetCookie/raw/entries/keys/values and header transformers"
+  },
+  "aws4": {
+    "name": "aws4",
+    "version": "1.13.2",
+    "path": "packages/aws4",
+    "source": "npm/aws4@1.13.2",
+    "license": "MIT",
+    "upstream_loc": 479,
+    "cp_loc": 566,
+    "description": "AWS Signature Version 4 HTTP request signer with canonical request, string-to-sign, HMAC-SHA256 signing key LRU cache, Authorization header, and presigned query"
+  },
+  "find-my-way": {
+    "name": "find-my-way",
+    "version": "9.10.2",
+    "path": "packages/find-my-way",
+    "source": "npm/find-my-way@9.10.2",
+    "license": "MIT",
+    "upstream_loc": 2934,
+    "cp_loc": 2791,
+    "description": "Fastify radix-tree HTTP router supporting static, parametric, optional, multi-parametric, pattern, wildcard, and constrained routes"
   }
 }

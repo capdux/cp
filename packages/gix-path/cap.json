@@ -1,0 +1,16 @@
+{
+  "name": "gix-path",
+  "version": "0.14.2",
+  "ver": "0.14.2",
+  "description": "Gitoxide git-compatible path conversion, normalization, realpath, relative_path, and env discovery utilities — 1:1 port of crates.io/gix-path",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "gix-path",
+    "ver": "0.14.2",
+    "repo": "https://github.com/GitoxideLabs/gitoxide",
+    "license": "MIT OR Apache-2.0"
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "name": "gix-utils",
+  "version": "0.5.3",
+  "ver": "0.5.3",
+  "description": "Utilities shared by gitoxide crates: backoff, btoi, buffers, cache, decode, interrupt, io pipe, iter, progress, rng, str — 1:1 port of crates.io/gix-utils",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "gix-utils",
+    "ver": "0.5.3",
+    "repo": "https://github.com/GitoxideLabs/gitoxide",
+    "license": "MIT OR Apache-2.0"
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "name": "dotenv",
+  "version": "0.15.0",
+  "ver": "0.15.0",
+  "description": "A dotenv implementation for CP: .env parser, escape handling, variable substitution, and env loader — 1:1 port of crates.io/dotenv",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "crates.io",
+    "name": "dotenv",
+    "ver": "0.15.0",
+    "repo": "https://github.com/dotenv-rs/dotenv",
+    "license": "MIT"
+  }
+}
