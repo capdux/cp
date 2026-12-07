@@ -1,0 +1,7 @@
+{
+  "name": "arcstr",
+  "version": "1.2.0",
+  "description": "A better reference-counted string type with zero-cost static literals and Substr slices",
+  "entry": "src/index.cp",
+  "license": "Apache-2.0 OR MIT OR Zlib"
+}

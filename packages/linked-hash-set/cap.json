@@ -1,0 +1,15 @@
+{
+  "name": "linked-hash-set",
+  "ver": "0.1.6",
+  "license": "Apache-2.0",
+  "description": "HashSet with insertion ordering (pure CP 1:1 port of crates.io/linked_hash_set).",
+  "main": "src/index.cp",
+  "dependencies": {},
+  "source": {
+    "registry": "crates.io",
+    "name": "linked_hash_set",
+    "version": "0.1.6",
+    "repo": "https://github.com/alexheretic/linked-hash-set",
+    "license": "Apache-2.0"
+  }
+}

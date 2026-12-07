@@ -1,0 +1,7 @@
+{
+  "name": "cranelift-control",
+  "version": "0.138.1",
+  "description": "White-box fuzz testing framework (chaos mode ControlPlane) for Cranelift",
+  "entry": "src/index.cp",
+  "license": "Apache-2.0 WITH LLVM-exception"
+}

@@ -22373,5 +22373,105 @@
     "upstream_loc": 78,
     "cp_loc": 87,
     "description": "Convert ESTree source locations to unist Position objects"
+  },
+  "byte-unit": {
+    "name": "byte-unit",
+    "version": "5.2.6",
+    "path": "packages/byte-unit",
+    "source": "crates.io/byte-unit@5.2.6",
+    "license": "MIT",
+    "upstream_loc": 5565,
+    "cp_loc": 4512,
+    "description": "Human-readable byte and bit unit parser, converter, and formatter"
+  },
+  "simplecss": {
+    "name": "simplecss",
+    "version": "0.2.2",
+    "path": "packages/simplecss",
+    "source": "crates.io/simplecss@0.2.2",
+    "license": "MIT/Apache-2.0",
+    "upstream_loc": 1518,
+    "cp_loc": 1583,
+    "description": "Zero-allocation CSS 2.1 parser and selector matcher"
+  },
+  "linked-hash-set": {
+    "name": "linked-hash-set",
+    "version": "0.1.6",
+    "path": "packages/linked-hash-set",
+    "source": "crates.io/linked_hash_set@0.1.6",
+    "license": "Apache-2.0",
+    "upstream_loc": 1503,
+    "cp_loc": 1279,
+    "description": "Insertion-ordered doubly-linked hash set with O(1) operations"
+  },
+  "unreachable": {
+    "name": "unreachable",
+    "version": "1.0.0",
+    "path": "packages/unreachable",
+    "source": "crates.io/unreachable@1.0.0",
+    "license": "MIT/Apache-2.0",
+    "upstream_loc": 77,
+    "cp_loc": 77,
+    "description": "Unchecked unreachable optimization hints"
+  },
+  "fake-simd": {
+    "name": "fake-simd",
+    "version": "0.1.2",
+    "path": "packages/fake-simd",
+    "source": "crates.io/fake-simd@0.1.2",
+    "license": "MIT/Apache-2.0",
+    "upstream_loc": 108,
+    "cp_loc": 125,
+    "description": "Portable scalar SIMD vector emulation (u32x4, u64x2, u64x4)"
+  },
+  "hexf-parse": {
+    "name": "hexf-parse",
+    "version": "0.2.1",
+    "path": "packages/hexf-parse",
+    "source": "crates.io/hexf-parse@0.2.1",
+    "license": "CC0-1.0",
+    "upstream_loc": 285,
+    "cp_loc": 315,
+    "description": "Exact C99 hexadecimal floating-point literal parser for f32/f64"
+  },
+  "unicode-bidi-mirroring": {
+    "name": "unicode-bidi-mirroring",
+    "version": "0.4.0",
+    "path": "packages/unicode-bidi-mirroring",
+    "source": "crates.io/unicode-bidi-mirroring@0.4.0",
+    "license": "MIT/Apache-2.0",
+    "upstream_loc": 394,
+    "cp_loc": 446,
+    "description": "Unicode 16.0 Bidi_Mirroring_Glyph lookup table"
+  },
+  "arcstr": {
+    "name": "arcstr",
+    "version": "1.2.0",
+    "path": "packages/arcstr",
+    "source": "crates.io/arcstr@1.2.0",
+    "license": "MIT/Apache-2.0",
+    "upstream_loc": 2625,
+    "cp_loc": 2297,
+    "description": "Atomic reference-counted immutable string with zero-cost literals and Substr"
+  },
+  "platforms": {
+    "name": "platforms",
+    "version": "4.4.1",
+    "path": "packages/platforms",
+    "source": "crates.io/platforms@4.4.1",
+    "license": "MIT/Apache-2.0",
+    "upstream_loc": 5412,
+    "cp_loc": 5007,
+    "description": "Rust target triple registry (346 platforms, Tier/OS/Arch/Env/PlatformReq)"
+  },
+  "cranelift-control": {
+    "name": "cranelift-control",
+    "version": "0.138.1",
+    "path": "packages/cranelift-control",
+    "source": "crates.io/cranelift-control@0.138.1",
+    "license": "Apache-2.0",
+    "upstream_loc": 239,
+    "cp_loc": 262,
+    "description": "Deterministic chaos control plane for compiler testing"
   }
 }

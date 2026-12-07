@@ -1,0 +1,7 @@
+{
+  "name": "unicode-bidi-mirroring",
+  "version": "0.4.0",
+  "description": "Unicode Bidi Mirroring property detection (Unicode 16.0.0)",
+  "entry": "src/index.cp",
+  "license": "MIT/Apache-2.0"
+}

@@ -1,0 +1,7 @@
+{
+  "name": "platforms",
+  "version": "4.4.1",
+  "description": "Rust platform registry with target triples, architectures, OSes, environments, tiers, and glob requirements",
+  "entry": "src/index.cp",
+  "license": "Apache-2.0 OR MIT"
+}

@@ -1,0 +1,15 @@
+{
+  "name": "fake-simd",
+  "ver": "0.1.2",
+  "license": "MIT OR Apache-2.0",
+  "description": "A crate that provides fake SIMD types (u32x4, u64x2) for RustCrypto (pure CP 1:1 port of crates.io/fake-simd).",
+  "main": "src/index.cp",
+  "dependencies": {},
+  "source": {
+    "registry": "crates.io",
+    "name": "fake-simd",
+    "version": "0.1.2",
+    "repo": "https://github.com/RustCrypto/utils",
+    "license": "MIT/Apache-2.0"
+  }
+}

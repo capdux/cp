@@ -1,0 +1,15 @@
+{
+  "name": "unreachable",
+  "ver": "1.0.0",
+  "license": "MIT OR Apache-2.0",
+  "description": "An unreachable code optimization hint and unchecked unwrap helpers for optionals and results (pure CP 1:1 port of crates.io/unreachable).",
+  "main": "src/index.cp",
+  "dependencies": {},
+  "source": {
+    "registry": "crates.io",
+    "name": "unreachable",
+    "version": "1.0.0",
+    "repo": "https://github.com/reem/rust-unreachable.git",
+    "license": "MIT / Apache-2.0"
+  }
+}

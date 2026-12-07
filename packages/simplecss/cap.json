@@ -1,0 +1,15 @@
+{
+  "name": "simplecss",
+  "ver": "0.2.2",
+  "license": "Apache-2.0 OR MIT",
+  "description": "A simple CSS 2 parser and selector (pure CP 1:1 port of crates.io/simplecss).",
+  "main": "src/index.cp",
+  "dependencies": {},
+  "source": {
+    "registry": "crates.io",
+    "name": "simplecss",
+    "version": "0.2.2",
+    "repo": "https://github.com/linebender/simplecss",
+    "license": "Apache-2.0 OR MIT"
+  }
+}

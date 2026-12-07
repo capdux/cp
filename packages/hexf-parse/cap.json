@@ -1,0 +1,7 @@
+{
+  "name": "hexf-parse",
+  "version": "0.2.1",
+  "description": "Parses hexadecimal float literals (f32 and f64)",
+  "entry": "src/index.cp",
+  "license": "CC0-1.0"
+}
