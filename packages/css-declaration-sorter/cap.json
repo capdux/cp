@@ -1,0 +1,7 @@
+{
+  "name": "css-declaration-sorter",
+  "version": "7.4.0",
+  "description": "Sort CSS declarations fast and automatically in a certain order (alphabetical, smacss, concentric-css, frakto) with shorthand override safety (npm css-declaration-sorter 1:1 port in pure CP)",
+  "entry": "src/index.cp",
+  "license": "ISC"
+}

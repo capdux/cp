@@ -1,0 +1,7 @@
+{
+  "name": "p-event",
+  "version": "8.0.2",
+  "description": "Promisify an event by waiting for it to be emitted with filter, rejection events, multiArgs, timeout, abort signal, and iterator limit (npm p-event 1:1 port in pure CP)",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

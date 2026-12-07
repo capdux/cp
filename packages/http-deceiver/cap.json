@@ -1,0 +1,7 @@
+{
+  "name": "http-deceiver",
+  "version": "1.2.7",
+  "description": "HTTP/1.1 request & response header/chunk packet emitter and parser deceiver",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

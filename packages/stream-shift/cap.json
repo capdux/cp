@@ -1,0 +1,7 @@
+{
+  "name": "stream-shift",
+  "version": "1.0.3",
+  "description": "Returns the next buffer/object in a stream's readable queue (npm stream-shift 1:1 port in pure CP)",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

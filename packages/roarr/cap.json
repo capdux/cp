@@ -1,0 +1,7 @@
+{
+  "name": "roarr",
+  "version": "7.21.7",
+  "description": "The perfect JSON structured logger for Node.js, browser, and CP",
+  "entry": "src/index.cp",
+  "license": "BSD-3-Clause"
+}

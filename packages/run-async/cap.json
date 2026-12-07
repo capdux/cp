@@ -1,0 +1,7 @@
+{
+  "name": "run-async",
+  "version": "4.0.6",
+  "description": "Utility method to run a function either synchronously or asynchronously using a callback or deferred result (npm run-async 1:1 port in pure CP)",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

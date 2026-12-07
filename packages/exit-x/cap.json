@@ -1,0 +1,10 @@
+{
+  "name": "exit-x",
+  "version": "0.2.2",
+  "description": "A replacement for process.exit that ensures stdio are fully drained before exiting (npm exit-x 1:1 port in pure CP)",
+  "entry": "src/index.cp",
+  "license": "MIT",
+  "dependencies": {
+    "exit": "^0.1.2"
+  }
+}

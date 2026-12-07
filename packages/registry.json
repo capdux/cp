@@ -25973,5 +25973,105 @@
     "upstream_loc": 333,
     "cp_loc": 389,
     "description": "Get current machine IPv4, IPv6, MAC address, and /etc/resolv.conf DNS servers in pure CP (npm/address 1:1 port)"
+  },
+  "bare-url": {
+    "name": "bare-url",
+    "version": "2.7.0",
+    "path": "packages/bare-url",
+    "source": "npm/bare-url@2.7.0",
+    "license": "Apache-2.0",
+    "upstream_loc": 1084,
+    "cp_loc": 1039,
+    "description": "WHATWG URL and URLSearchParams implementation for Bare / CP"
+  },
+  "responselike": {
+    "name": "responselike",
+    "version": "4.0.2",
+    "path": "packages/responselike",
+    "source": "npm/responselike@4.0.2",
+    "license": "MIT",
+    "upstream_loc": 49,
+    "cp_loc": 55,
+    "description": "A response-like object for mocking an HTTP response stream"
+  },
+  "bare-os": {
+    "name": "bare-os",
+    "version": "3.9.4",
+    "path": "packages/bare-os",
+    "source": "npm/bare-os@3.9.4",
+    "license": "Apache-2.0",
+    "upstream_loc": 304,
+    "cp_loc": 301,
+    "description": "Low-level operating system utilities for Bare / CP"
+  },
+  "http-deceiver": {
+    "name": "http-deceiver",
+    "version": "1.2.7",
+    "path": "packages/http-deceiver",
+    "source": "npm/http-deceiver@1.2.7",
+    "license": "MIT",
+    "upstream_loc": 250,
+    "cp_loc": 278,
+    "description": "HTTP/1.1 request & response header/chunk packet emitter and parser deceiver"
+  },
+  "roarr": {
+    "name": "roarr",
+    "version": "7.21.7",
+    "path": "packages/roarr",
+    "source": "npm/roarr@7.21.7",
+    "license": "BSD-3-Clause",
+    "upstream_loc": 889,
+    "cp_loc": 888,
+    "description": "The perfect JSON structured logger for Node.js, browser, and CP"
+  },
+  "stream-shift": {
+    "name": "stream-shift",
+    "version": "1.0.3",
+    "path": "packages/stream-shift",
+    "source": "npm/stream-shift@1.0.3",
+    "license": "MIT",
+    "upstream_loc": 21,
+    "cp_loc": 25,
+    "description": "Returns the next buffer/object in a stream's readable queue (npm stream-shift 1:1 port in pure CP)"
+  },
+  "run-async": {
+    "name": "run-async",
+    "version": "4.0.6",
+    "path": "packages/run-async",
+    "source": "npm/run-async@4.0.6",
+    "license": "MIT",
+    "upstream_loc": 131,
+    "cp_loc": 152,
+    "description": "Utility method to run a function either synchronously or asynchronously using a callback or deferred result (npm run-async 1:1 port in pure CP)"
+  },
+  "exit-x": {
+    "name": "exit-x",
+    "version": "0.2.2",
+    "path": "packages/exit-x",
+    "source": "npm/exit-x@0.2.2",
+    "license": "MIT",
+    "upstream_loc": 41,
+    "cp_loc": 48,
+    "description": "A replacement for process.exit that ensures stdio are fully drained before exiting (npm exit-x 1:1 port in pure CP)"
+  },
+  "css-declaration-sorter": {
+    "name": "css-declaration-sorter",
+    "version": "7.4.0",
+    "path": "packages/css-declaration-sorter",
+    "source": "npm/css-declaration-sorter@7.4.0",
+    "license": "ISC",
+    "upstream_loc": 2625,
+    "cp_loc": 2710,
+    "description": "Sort CSS declarations fast and automatically in a certain order (alphabetical, smacss, concentric-css, frakto) with shorthand override safety (npm css-declaration-sorter 1:1 port in pure CP)"
+  },
+  "p-event": {
+    "name": "p-event",
+    "version": "8.0.2",
+    "path": "packages/p-event",
+    "source": "npm/p-event@8.0.2",
+    "license": "MIT",
+    "upstream_loc": 431,
+    "cp_loc": 503,
+    "description": "Promisify an event by waiting for it to be emitted with filter, rejection events, multiArgs, timeout, abort signal, and iterator limit (npm p-event 1:1 port in pure CP)"
   }
 }

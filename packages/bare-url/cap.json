@@ -1,0 +1,7 @@
+{
+  "name": "bare-url",
+  "version": "2.7.0",
+  "description": "WHATWG URL and URLSearchParams implementation for Bare / CP",
+  "entry": "src/index.cp",
+  "license": "Apache-2.0"
+}

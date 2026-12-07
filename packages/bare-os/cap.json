@@ -1,0 +1,7 @@
+{
+  "name": "bare-os",
+  "version": "3.9.4",
+  "description": "Low-level operating system utilities for Bare / CP",
+  "entry": "src/index.cp",
+  "license": "Apache-2.0"
+}

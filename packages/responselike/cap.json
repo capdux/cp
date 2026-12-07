@@ -1,0 +1,7 @@
+{
+  "name": "responselike",
+  "version": "4.0.2",
+  "description": "A response-like object for mocking an HTTP response stream",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}
