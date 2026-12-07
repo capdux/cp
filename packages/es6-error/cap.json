@@ -1,0 +1,7 @@
+{
+  "name": "es6-error",
+  "version": "4.1.1",
+  "description": "Easily extendable ES6 Error base class preserving name, message, and stack",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

@@ -1,0 +1,7 @@
+{
+  "name": "anser",
+  "version": "2.3.6",
+  "description": "A low level parser for ANSI sequences (HTML, JSON, text, 256-color palette, truecolor, linkify, escapeForHtml).",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

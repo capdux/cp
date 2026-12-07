@@ -21763,5 +21763,115 @@
     "source": "npm/filter-obj@6.1.0 (https://github.com/sindresorhus/filter-obj, MIT) | Upstream LOC: 47 -> CP LOC: 170 (361.7%)",
     "registry": "npm",
     "upstream": "filter-obj@6.1.0"
+  },
+  "anser": {
+    "name": "anser",
+    "version": "2.3.6",
+    "description": "A low level parser for ANSI sequences (HTML, JSON, text, 256-color palette, truecolor, linkify, escapeForHtml).",
+    "path": "packages/anser",
+    "entry": "src/index.cp",
+    "license": "MIT",
+    "source": "npm/anser@2.3.6 (https://github.com/IonicaBizau/anser, MIT) | Upstream LOC: 634 -> CP LOC: 876 (138.2%)",
+    "registry": "npm",
+    "upstream": "anser@2.3.6"
+  },
+  "array-timsort": {
+    "name": "array-timsort",
+    "version": "1.0.3",
+    "description": "Fast array sorting implementing Python's Timsort algorithm with original-index permutation tracking.",
+    "path": "packages/array-timsort",
+    "entry": "src/index.cp",
+    "license": "MIT",
+    "source": "npm/array-timsort@1.0.3 (https://github.com/kaelzhang/node-array-timsort, MIT) | Upstream LOC: 1080 -> CP LOC: 1181 (109.4%)",
+    "registry": "npm",
+    "upstream": "array-timsort@1.0.3"
+  },
+  "dset": {
+    "name": "dset",
+    "version": "3.1.4",
+    "description": "A tiny utility for safely writing deep Object values, with dset/merge support and prototype pollution protection.",
+    "path": "packages/dset",
+    "entry": "src/index.cp",
+    "license": "MIT",
+    "source": "npm/dset@3.1.4 (https://github.com/lukeed/dset, MIT) | Upstream LOC: 35 -> CP LOC: 362 (1034.3%)",
+    "registry": "npm",
+    "upstream": "dset@3.1.4"
+  },
+  "void-elements": {
+    "name": "void-elements",
+    "version": "3.1.0",
+    "description": "Array and lookup table of void elements defined by the HTML specification.",
+    "path": "packages/void-elements",
+    "entry": "src/index.cp",
+    "license": "MIT",
+    "source": "npm/void-elements@3.1.0 (https://github.com/pugjs/void-elements, MIT) | Upstream LOC: 21 -> CP LOC: 89 (423.8%)",
+    "registry": "npm",
+    "upstream": "void-elements@3.1.0"
+  },
+  "uid": {
+    "name": "uid",
+    "version": "2.0.2",
+    "description": "A tiny and fast utility to randomize unique IDs of fixed length (default, secure, and single modes).",
+    "path": "packages/uid",
+    "entry": "src/index.cp",
+    "license": "MIT",
+    "source": "npm/uid@2.0.2 (https://github.com/lukeed/uid, MIT) | Upstream LOC: 39 -> CP LOC: 225 (576.9%)",
+    "registry": "npm",
+    "upstream": "uid@2.0.2"
+  },
+  "color-support": {
+    "name": "color-support",
+    "version": "1.1.3",
+    "description": "A module which will endeavor to guess your terminal's level of color support.",
+    "path": "packages/color-support",
+    "entry": "src/index.cp",
+    "license": "ISC",
+    "source": "npm/color-support@1.1.3 (https://github.com/isaacs/color-support, ISC) | Upstream LOC: 134 -> CP LOC: 236 (176.1%)",
+    "registry": "npm",
+    "upstream": "color-support@1.1.3"
+  },
+  "is-module": {
+    "name": "is-module",
+    "version": "1.0.0",
+    "description": "Check if a JavaScript source string contains ES6 module import/export syntax",
+    "path": "packages/is-module",
+    "entry": "src/index.cp",
+    "license": "MIT",
+    "source": "npm/is-module@1.0.0 (https://github.com/component/is-module, MIT) | Upstream LOC: 11 -> CP LOC: 95 (863.6%)",
+    "registry": "npm",
+    "upstream": "is-module@1.0.0"
+  },
+  "es6-error": {
+    "name": "es6-error",
+    "version": "4.1.1",
+    "description": "Easily extendable ES6 Error base class preserving name, message, and stack",
+    "path": "packages/es6-error",
+    "entry": "src/index.cp",
+    "license": "MIT",
+    "source": "npm/es6-error@4.1.1 (https://github.com/bjyoungblood/es6-error, MIT) | Upstream LOC: 152 -> CP LOC: 130 (85.5%)",
+    "registry": "npm",
+    "upstream": "es6-error@4.1.1"
+  },
+  "warning": {
+    "name": "warning",
+    "version": "4.0.3",
+    "description": "A mirror of Facebook's Warning (formatted development-mode warning logger)",
+    "path": "packages/warning",
+    "entry": "src/index.cp",
+    "license": "MIT",
+    "source": "npm/warning@4.0.3 (https://github.com/BerkeleyTrue/warning, MIT) | Upstream LOC: 62 -> CP LOC: 92 (148.4%)",
+    "registry": "npm",
+    "upstream": "warning@4.0.3"
+  },
+  "os-tmpdir": {
+    "name": "os-tmpdir",
+    "version": "2.0.0",
+    "description": "Node.js os.tmpdir() cross-platform temporary directory resolver (POSIX & Windows)",
+    "path": "packages/os-tmpdir",
+    "entry": "src/index.cp",
+    "license": "MIT",
+    "source": "npm/os-tmpdir@2.0.0 (https://github.com/sindresorhus/os-tmpdir, MIT) | Upstream LOC: 25 -> CP LOC: 80 (320.0%)",
+    "registry": "npm",
+    "upstream": "os-tmpdir@2.0.0"
   }
 }

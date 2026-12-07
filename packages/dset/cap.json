@@ -1,0 +1,7 @@
+{
+  "name": "dset",
+  "version": "3.1.4",
+  "description": "A tiny utility for safely writing deep Object values, with dset/merge support and prototype pollution protection.",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

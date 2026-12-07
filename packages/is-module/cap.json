@@ -1,0 +1,7 @@
+{
+  "name": "is-module",
+  "version": "1.0.0",
+  "description": "Check if a JavaScript source string contains ES6 module import/export syntax",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

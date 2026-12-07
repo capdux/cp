@@ -1,0 +1,7 @@
+{
+  "name": "warning",
+  "version": "4.0.3",
+  "description": "A mirror of Facebook's Warning (formatted development-mode warning logger)",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

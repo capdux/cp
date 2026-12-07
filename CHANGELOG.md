@@ -2371,3 +2371,17 @@
   - `packages/json-parse-better-errors/`（`json-parse-better-errors@1.0.2`）+ `cap/test/testPkgJsonParseBetterErrors.cp`
   - `packages/filter-obj/`（`filter-obj@6.1.0`）+ `cap/test/testPkgFilterObj.cp`
 - **文档与注册**：运行 `python3 scripts/gen_pkg_docs.py --apply` 自动生成全部 21 套英文 `README.md`、中文 `README.zh-CN.md`、`README_AGENT.md` 与 `src/index.d.cp`，并更新 `packages/registry.json`（全库总数达到 **1,150**）。
+
+## 2026-12-07 — Top 2000 真实下载榜生态迁移 Batch 15（10 个裸库，10/10 `cap test -m` PASS；生态总计 1,160 包）
+- **新增 npm 纯 CP 裸库（10 个）**：
+  - `packages/anser/`（`anser@2.3.6`，138.2% LOC / 876 LOC）+ `cap/test/testPkgAnser.cp`
+  - `packages/array-timsort/`（`array-timsort@1.0.3`，109.4% LOC / 1,181 LOC，完整 TimSort 稳定排序）+ `cap/test/testPkgArrayTimsort.cp`
+  - `packages/dset/`（`dset@3.1.4`，1028.6% LOC / 360 LOC）+ `cap/test/testPkgDset.cp`
+  - `packages/void-elements/`（`void-elements@3.1.0`）+ `cap/test/testPkgVoidElements.cp`
+  - `packages/uid/`（`uid@2.0.2`）+ `cap/test/testPkgUid.cp`
+  - `packages/color-support/`（`color-support@1.1.3`，176.1% LOC）+ `cap/test/testPkgColorSupport.cp`
+  - `packages/is-module/`（`is-module@1.0.0`）+ `cap/test/testPkgIsModule.cp`
+  - `packages/es6-error/`（`es6-error@4.1.1`，85.5% LOC）+ `cap/test/testPkgEs6Error.cp`
+  - `packages/warning/`（`warning@4.0.3`，148.4% LOC）+ `cap/test/testPkgWarning.cp`
+  - `packages/os-tmpdir/`（`os-tmpdir@2.0.0`，320.0% LOC）+ `cap/test/testPkgOsTmpdir.cp`
+- **文档与注册**：运行 `python3 scripts/gen_pkg_docs.py --apply` 自动生成全部 10 套英文 `README.md`、中文 `README.zh-CN.md`、`README_AGENT.md` 与 `src/index.d.cp`，并更新 `packages/registry.json`（全库总数达 **1,160**）。

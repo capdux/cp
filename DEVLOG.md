@@ -1047,3 +1047,8 @@
   - `gix-pathspec`：`search.cp` 消除只读形参复制、`parse.cp` 消除尾部不可达返回、测试改用显式 `[2]Pattern`。
   - `terminfo`：`expand.cp` 可选上下文指针传递修正、`database.cp` 释放值时使用可变指针转换。
 - **结果**：21/21 全部 `cap test -m` PASS，`gen_pkg_docs.py --apply` 零失败，`sync_session_audit.py --check` 零遗漏。累计 Top 2000 已完成 **225 个包（225/225 PASS）**，CP 包生态总数达到 **1,150 个**。
+
+## 2026-12-07 — Top 2000 真实下载榜生态迁移 Batch 15 执行记录（标准 10 包批次）
+- **批次规模**：严格按每批 10 个包交付（`anser`, `array-timsort`, `dset`, `void-elements`, `uid`, `color-support`, `is-module`, `es6-error`, `warning`, `os-tmpdir`），其中 9/10 零修改一次通过 `cap test -m`。
+- **验证与自愈修复**：`dset` 的 `merge()` 改为直接操作 `a.array_val`/`b.array_val`/`a.object_val`/`b.object_val` 消除只读借用修改错误。
+- **结果**：10/10 全部 `cap test -m` PASS，`sync_session_audit.py --check` 零遗漏。累计 Top 2000 已完成 **235 个包（235/235 PASS）**，CP 包生态总数达 **1,160 个**。

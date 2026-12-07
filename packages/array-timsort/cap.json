@@ -1,0 +1,7 @@
+{
+  "name": "array-timsort",
+  "version": "1.0.3",
+  "description": "Fast array sorting implementing Python's Timsort algorithm with original-index permutation tracking.",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

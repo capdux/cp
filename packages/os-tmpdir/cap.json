@@ -1,0 +1,7 @@
+{
+  "name": "os-tmpdir",
+  "version": "2.0.0",
+  "description": "Node.js os.tmpdir() cross-platform temporary directory resolver (POSIX & Windows)",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}
