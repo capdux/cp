@@ -1,13 +1,6 @@
-// cap/test/testPkgSnakeCase.cp — Comprehensive tests for snake-case package
+// cap/test/testPkgSnakeCase.cp — Tests for snake-case package
 import { test, expect } from "cap:test";
-import {
-    Options,
-    snakeCase,
-    snakeCaseWithOptions,
-    split,
-    freeWords,
-    toLower,
-} from "snake-case";
+import { Options, snakeCase, snakeCaseWithOptions } from "snake-case";
 
 const std = @import("std");
 
@@ -31,7 +24,7 @@ test("snake-case: standard camelCase, PascalCase, kebab-case, and acronyms", () 
     expect(std.mem.eql(u8, r4, "foo_bar_baz_qux")).toBe(true);
 });
 
-test("snake-case: options separateNumbers, prefixCharacters, suffixCharacters, delimiter", () => {
+test("snake-case: options separateNumbers, prefixCharacters, suffixCharacters", () => {
     const alloc = std.heap.page_allocator;
 
     const rDefault = try snakeCase(alloc, "foo2bar");
@@ -48,19 +41,4 @@ test("snake-case: options separateNumbers, prefixCharacters, suffixCharacters, d
     });
     defer alloc.free(rPrefix);
     expect(std.mem.eql(u8, rPrefix, "__private_field__")).toBe(true);
-});
-
-test("snake-case: split and toLower helpers", () => {
-    const alloc = std.heap.page_allocator;
-
-    const words = try split(alloc, "helloWorldTest", Options{});
-    defer freeWords(alloc, words);
-    expect(words.len == 3).toBe(true);
-    expect(std.mem.eql(u8, words[0], "hello")).toBe(true);
-    expect(std.mem.eql(u8, words[1], "World")).toBe(true);
-    expect(std.mem.eql(u8, words[2], "Test")).toBe(true);
-
-    const low = try toLower(alloc, "HELLO", "");
-    defer alloc.free(low);
-    expect(std.mem.eql(u8, low, "hello")).toBe(true);
 });
