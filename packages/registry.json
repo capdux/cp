@@ -26373,5 +26373,105 @@
     "upstream_loc": 115,
     "cp_loc": 124,
     "description": "Meta Flow Enums runtime: Mirrored, cast, isValid, members, getName"
+  },
+  "imara-diff": {
+    "name": "imara-diff",
+    "version": "0.2.0",
+    "path": "packages/imara-diff",
+    "source": "crates.io/imara-diff@0.2.0",
+    "license": "Apache-2.0",
+    "upstream_loc": 2933,
+    "cp_loc": 2603,
+    "description": "High-performance Myers and Histogram diff engine with interning, postprocessing, and unified diff builder"
+  },
+  "uluru": {
+    "name": "uluru",
+    "version": "3.1.0",
+    "path": "packages/uluru",
+    "source": "crates.io/uluru@3.1.0",
+    "license": "MPL-2.0",
+    "upstream_loc": 310,
+    "cp_loc": 353,
+    "description": "Servo's fixed-capacity zero-allocation inline LRU cache"
+  },
+  "pnet-base": {
+    "name": "pnet-base",
+    "version": "0.35.0",
+    "path": "packages/pnet-base",
+    "source": "crates.io/pnet_base@0.35.0",
+    "license": "MIT OR Apache-2.0",
+    "upstream_loc": 248,
+    "cp_loc": 250,
+    "description": "Fundamental types and MAC address utilities for libpnet"
+  },
+  "maxminddb": {
+    "name": "maxminddb",
+    "version": "0.33.0",
+    "path": "packages/maxminddb",
+    "source": "crates.io/maxminddb@0.33.0",
+    "license": "ISC",
+    "upstream_loc": 5001,
+    "cp_loc": 4083,
+    "description": "MaxMind GeoIP2 (.mmdb) binary search tree reader, data section decoder, CIDR iterator, and GeoIP2 models"
+  },
+  "io-close": {
+    "name": "io-close",
+    "version": "0.3.7",
+    "path": "packages/io-close",
+    "source": "crates.io/io-close@0.3.7",
+    "license": "MIT OR Apache-2.0",
+    "upstream_loc": 250,
+    "cp_loc": 290,
+    "description": "Explicit error-preserving handle close utilities for I/O writers"
+  },
+  "countme": {
+    "name": "countme",
+    "version": "3.0.1",
+    "path": "packages/countme",
+    "source": "crates.io/countme@3.0.1",
+    "license": "MIT OR Apache-2.0",
+    "upstream_loc": 368,
+    "cp_loc": 424,
+    "description": "Low-overhead live, total, and max-live allocation counter — 1:1 port of crates.io/countme"
+  },
+  "cidr": {
+    "name": "cidr",
+    "version": "0.3.2",
+    "path": "packages/cidr",
+    "source": "crates.io/cidr@0.3.2",
+    "license": "MIT",
+    "upstream_loc": 4582,
+    "cp_loc": 3674,
+    "description": "IPv4/IPv6 CIDR, Inet, AnyIpCidr, InetPair, address/subnet iterators, and short-form parsers — 1:1 port of crates.io/cidr"
+  },
+  "num-order": {
+    "name": "num-order",
+    "version": "1.2.0",
+    "path": "packages/num-order",
+    "source": "crates.io/num-order@1.2.0",
+    "license": "Apache-2.0",
+    "upstream_loc": 1563,
+    "cp_loc": 1327,
+    "description": "Numerically consistent cross-type Eq, Ord, and Hash across signed/unsigned ints, floats, rationals, and complex numbers — 1:1 port of crates.io/num-order"
+  },
+  "az": {
+    "name": "az",
+    "version": "1.3.0",
+    "path": "packages/az",
+    "source": "crates.io/az@1.3.0",
+    "license": "MIT/Apache-2.0",
+    "upstream_loc": 2093,
+    "cp_loc": 1785,
+    "description": "Explicit numeric casts (cast, checked, saturating, wrapping, overflowing, round/ceil/floor/trunc) — 1:1 port of crates.io/az"
+  },
+  "boxcar": {
+    "name": "boxcar",
+    "version": "0.2.14",
+    "path": "packages/boxcar",
+    "source": "crates.io/boxcar@0.2.14",
+    "license": "MIT",
+    "upstream_loc": 2297,
+    "cp_loc": 1867,
+    "description": "Lock-free concurrent append-only Vec with bucketed power-of-two storage — 1:1 port of crates.io/boxcar"
   }
 }

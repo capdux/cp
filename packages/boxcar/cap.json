@@ -1,0 +1,7 @@
+{
+  "name": "boxcar",
+  "version": "0.2.14",
+  "description": "Lock-free concurrent append-only Vec with bucketed power-of-two storage — 1:1 port of crates.io/boxcar",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

@@ -1,0 +1,7 @@
+{
+  "name": "io-close",
+  "version": "0.3.7",
+  "description": "Explicit error-preserving handle close utilities for I/O writers",
+  "entry": "src/index.cp",
+  "license": "MIT OR Apache-2.0"
+}

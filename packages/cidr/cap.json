@@ -1,0 +1,7 @@
+{
+  "name": "cidr",
+  "version": "0.3.2",
+  "description": "IPv4/IPv6 CIDR, Inet, AnyIpCidr, InetPair, address/subnet iterators, and short-form parsers — 1:1 port of crates.io/cidr",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

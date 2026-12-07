@@ -1,0 +1,7 @@
+{
+  "name": "imara-diff",
+  "version": "0.2.0",
+  "description": "High-performance Myers and Histogram diff engine with interning, postprocessing, and unified diff builder",
+  "entry": "src/index.cp",
+  "license": "Apache-2.0"
+}

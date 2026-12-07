@@ -1,0 +1,7 @@
+{
+  "name": "num-order",
+  "version": "1.2.0",
+  "description": "Numerically consistent cross-type Eq, Ord, and Hash across signed/unsigned ints, floats, rationals, and complex numbers — 1:1 port of crates.io/num-order",
+  "entry": "src/index.cp",
+  "license": "Apache-2.0"
+}

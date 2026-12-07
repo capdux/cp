@@ -1,0 +1,7 @@
+{
+  "name": "uluru",
+  "version": "3.1.0",
+  "description": "Servo's fixed-capacity zero-allocation inline LRU cache",
+  "entry": "src/index.cp",
+  "license": "MPL-2.0"
+}

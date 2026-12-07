@@ -1,0 +1,7 @@
+{
+  "name": "maxminddb",
+  "version": "0.33.0",
+  "description": "MaxMind GeoIP2 (.mmdb) binary search tree reader, data section decoder, CIDR iterator, and GeoIP2 models",
+  "entry": "src/index.cp",
+  "license": "ISC"
+}

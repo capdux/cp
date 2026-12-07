@@ -1,0 +1,7 @@
+{
+  "name": "countme",
+  "version": "3.0.1",
+  "description": "Low-overhead live, total, and max-live allocation counter — 1:1 port of crates.io/countme",
+  "entry": "src/index.cp",
+  "license": "MIT OR Apache-2.0"
+}

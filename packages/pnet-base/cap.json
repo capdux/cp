@@ -1,0 +1,7 @@
+{
+  "name": "pnet-base",
+  "version": "0.35.0",
+  "description": "Fundamental types and MAC address utilities for libpnet",
+  "entry": "src/index.cp",
+  "license": "MIT OR Apache-2.0"
+}
