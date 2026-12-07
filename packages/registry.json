@@ -26173,5 +26173,105 @@
     "upstream_loc": 235,
     "cp_loc": 264,
     "description": "Create random strings that match a given regular expression."
+  },
+  "oneshot": {
+    "name": "oneshot",
+    "version": "0.2.1",
+    "path": "packages/oneshot",
+    "source": "crates.io/oneshot@0.2.1",
+    "license": "MIT OR Apache-2.0",
+    "upstream_loc": 2094,
+    "cp_loc": 1800,
+    "description": "Single-use SPSC oneshot channel with lock-free atomic state machine, Futex parking, and timeout/async support in pure CP (crates.io/oneshot 1:1 port)"
+  },
+  "ethnum": {
+    "name": "ethnum",
+    "version": "1.5.3",
+    "path": "packages/ethnum",
+    "source": "crates.io/ethnum@1.5.3",
+    "license": "MIT OR Apache-2.0",
+    "upstream_loc": 8913,
+    "cp_loc": 7156,
+    "description": "256-bit unsigned (U256) and signed (I256) integer arithmetic, native 2x128-bit intrinsics, formatting, parsing, and Ethereum serde codecs in pure CP (crates.io/ethnum 1:1 port)"
+  },
+  "rmpv": {
+    "name": "rmpv",
+    "version": "1.3.1",
+    "path": "packages/rmpv",
+    "source": "crates.io/rmpv@1.3.1",
+    "license": "MIT",
+    "upstream_loc": 4500,
+    "cp_loc": 3937,
+    "description": "MessagePack dynamic Value and zero-copy ValueRef encoder/decoder with ext and timestamp support in pure CP (crates.io/rmpv 1:1 port)"
+  },
+  "kasuari": {
+    "name": "kasuari",
+    "version": "0.4.13",
+    "path": "packages/kasuari",
+    "source": "crates.io/kasuari@0.4.13",
+    "license": "MIT OR Apache-2.0",
+    "upstream_loc": 2601,
+    "cp_loc": 2202,
+    "description": "Cassowary incremental linear constraint solving algorithm in pure CP (crates.io/kasuari 1:1 port)"
+  },
+  "sha256": {
+    "name": "sha256",
+    "version": "1.6.0",
+    "path": "packages/sha256",
+    "source": "crates.io/sha256@1.6.0",
+    "license": "MIT OR Apache-2.0",
+    "upstream_loc": 364,
+    "cp_loc": 356,
+    "description": "Ergonomic SHA-256 digest and try_digest utilities for strings, bytes, codepoints, streams, and files in pure CP (crates.io/sha256 1:1 port)"
+  },
+  "jsbn": {
+    "name": "jsbn",
+    "version": "1.1.0",
+    "path": "packages/jsbn",
+    "source": "npm/jsbn@1.1.0",
+    "license": "MIT",
+    "upstream_loc": 1361,
+    "cp_loc": 1106,
+    "description": "Arbitrary-precision BigInteger arithmetic library (RSA, modular exponentiation, primality)"
+  },
+  "css-line-break": {
+    "name": "css-line-break",
+    "version": "2.1.0",
+    "path": "packages/css-line-break",
+    "source": "npm/css-line-break@2.1.0",
+    "license": "MIT",
+    "upstream_loc": 640,
+    "cp_loc": 695,
+    "description": "CSS Text Level 3 and UAX #14 Unicode Line Breaking Algorithm iterator"
+  },
+  "to-fast-properties": {
+    "name": "to-fast-properties",
+    "version": "4.0.0",
+    "path": "packages/to-fast-properties",
+    "source": "npm/to-fast-properties@4.0.0",
+    "license": "MIT",
+    "upstream_loc": 31,
+    "cp_loc": 34,
+    "description": "Force fast-mode property layout normalization on objects and maps"
+  },
+  "jsdoc-type-pratt-parser": {
+    "name": "jsdoc-type-pratt-parser",
+    "version": "9.5.1",
+    "path": "packages/jsdoc-type-pratt-parser",
+    "source": "npm/jsdoc-type-pratt-parser@9.5.1",
+    "license": "MIT",
+    "upstream_loc": 3170,
+    "cp_loc": 2710,
+    "description": "Pratt parser for JSDoc, Closure, and TypeScript type expressions with AST traversal and stringification"
+  },
+  "ssf": {
+    "name": "ssf",
+    "version": "0.11.2",
+    "path": "packages/ssf",
+    "source": "npm/ssf@0.11.2",
+    "license": "Apache-2.0",
+    "upstream_loc": 966,
+    "cp_loc": 1142,
+    "description": "Format data using Excel/Spreadsheet Number Format (SSF) rules"
   }
 }

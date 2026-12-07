@@ -1,0 +1,14 @@
+{
+  "name": "sha256",
+  "version": "1.6.0",
+  "description": "Ergonomic SHA-256 digest and try_digest utilities for strings, bytes, codepoints, streams, and files in pure CP (crates.io/sha256 1:1 port)",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "sha256",
+    "version": "1.6.0",
+    "repo": "https://github.com/baoyachi/sha256-rs",
+    "license": "MIT OR Apache-2.0"
+  }
+}

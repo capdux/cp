@@ -1,0 +1,7 @@
+{
+  "name": "jsdoc-type-pratt-parser",
+  "version": "9.5.1",
+  "description": "Pratt parser for JSDoc, Closure, and TypeScript type expressions with AST traversal and stringification",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

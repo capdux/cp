@@ -1,0 +1,14 @@
+{
+  "name": "kasuari",
+  "version": "0.4.13",
+  "description": "Cassowary incremental linear constraint solving algorithm in pure CP (crates.io/kasuari 1:1 port)",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "kasuari",
+    "version": "0.4.13",
+    "repo": "https://github.com/ratatui/kasuari",
+    "license": "MIT OR Apache-2.0"
+  }
+}

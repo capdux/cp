@@ -1,0 +1,14 @@
+{
+  "name": "rmpv",
+  "version": "1.3.1",
+  "description": "MessagePack dynamic Value and zero-copy ValueRef encoder/decoder with ext and timestamp support in pure CP (crates.io/rmpv 1:1 port)",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "crates.io",
+    "name": "rmpv",
+    "version": "1.3.1",
+    "repo": "https://github.com/3Hren/msgpack-rust",
+    "license": "MIT"
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "name": "oneshot",
+  "version": "0.2.1",
+  "description": "Single-use SPSC oneshot channel with lock-free atomic state machine, Futex parking, and timeout/async support in pure CP (crates.io/oneshot 1:1 port)",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "oneshot",
+    "version": "0.2.1",
+    "repo": "https://github.com/faern/oneshot",
+    "license": "MIT OR Apache-2.0"
+  }
+}

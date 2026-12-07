@@ -1,0 +1,7 @@
+{
+  "name": "to-fast-properties",
+  "version": "4.0.0",
+  "description": "Force fast-mode property layout normalization on objects and maps",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

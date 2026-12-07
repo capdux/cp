@@ -1,0 +1,7 @@
+{
+  "name": "ssf",
+  "version": "0.11.2",
+  "description": "Format data using Excel/Spreadsheet Number Format (SSF) rules",
+  "entry": "src/index.cp",
+  "license": "Apache-2.0"
+}
