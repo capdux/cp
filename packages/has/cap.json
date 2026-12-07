@@ -1,0 +1,7 @@
+{
+  "name": "has",
+  "version": "1.0.4",
+  "description": "Object.prototype.hasOwnProperty.call shortcut",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

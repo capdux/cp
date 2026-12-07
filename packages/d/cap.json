@@ -1,0 +1,7 @@
+{
+  "name": "d",
+  "version": "1.0.2",
+  "description": "Property descriptor factory",
+  "entry": "src/index.cp",
+  "license": "ISC"
+}

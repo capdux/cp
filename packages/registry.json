@@ -25673,5 +25673,105 @@
     "upstream_loc": 110,
     "cp_loc": 127,
     "description": "printf-like string formatting (%s, %d, %i, %f, %j, %o, %b, %c, %x, %X, %%) with precision and extra args"
+  },
+  "is-descriptor": {
+    "name": "is-descriptor",
+    "version": "3.1.2",
+    "path": "packages/is-descriptor",
+    "source": "npm/is-descriptor@3.1.2",
+    "license": "MIT",
+    "upstream_loc": 75,
+    "cp_loc": 76,
+    "description": "Returns true if a value has the characteristics of a valid JavaScript descriptor"
+  },
+  "dezalgo": {
+    "name": "dezalgo",
+    "version": "1.0.4",
+    "path": "packages/dezalgo",
+    "source": "npm/dezalgo@1.0.4",
+    "license": "ISC",
+    "upstream_loc": 22,
+    "cp_loc": 26,
+    "description": "Contain async insanity so that the dark pony lord doesn't eat souls"
+  },
+  "has": {
+    "name": "has",
+    "version": "1.0.4",
+    "path": "packages/has",
+    "source": "npm/has@1.0.4",
+    "license": "MIT",
+    "upstream_loc": 8,
+    "cp_loc": 9,
+    "description": "Object.prototype.hasOwnProperty.call shortcut"
+  },
+  "is-nan": {
+    "name": "is-nan",
+    "version": "1.3.2",
+    "path": "packages/is-nan",
+    "source": "npm/is-nan@1.3.2",
+    "license": "MIT",
+    "upstream_loc": 56,
+    "cp_loc": 57,
+    "description": "ES6-compliant shim for Number.isNaN - the global isNaN returns false positives"
+  },
+  "d": {
+    "name": "d",
+    "version": "1.0.2",
+    "path": "packages/d",
+    "source": "npm/d@1.0.2",
+    "license": "ISC",
+    "upstream_loc": 210,
+    "cp_loc": 238,
+    "description": "Property descriptor factory"
+  },
+  "queue": {
+    "name": "queue",
+    "version": "7.0.0",
+    "path": "packages/queue",
+    "source": "npm/queue@7.0.0",
+    "license": "MIT",
+    "upstream_loc": 206,
+    "cp_loc": 236,
+    "description": "Asynchronous function queue with bounded concurrency, timeout, and array-like API"
+  },
+  "async-lock": {
+    "name": "async-lock",
+    "version": "1.5.0",
+    "path": "packages/async-lock",
+    "source": "npm/async-lock@1.5.0",
+    "license": "MIT",
+    "upstream_loc": 323,
+    "cp_loc": 336,
+    "description": "Lock on asynchronous code for keyed mutual exclusion with timeout, maxPending, maxExecutionTime, and domainReentrant"
+  },
+  "auto-bind": {
+    "name": "auto-bind",
+    "version": "5.0.1",
+    "path": "packages/auto-bind",
+    "source": "npm/auto-bind@5.0.1",
+    "license": "MIT",
+    "upstream_loc": 69,
+    "cp_loc": 75,
+    "description": "Automatically bind methods to their class instance with include/exclude filtering"
+  },
+  "assert": {
+    "name": "assert",
+    "version": "2.1.0",
+    "path": "packages/assert",
+    "source": "npm/assert@2.1.0",
+    "license": "MIT",
+    "upstream_loc": 1777,
+    "cp_loc": 1563,
+    "description": "The Node.js assert module and AssertionError with deep/strict equality, diff formatting, match, throws, and CallTracker"
+  },
+  "isstream": {
+    "name": "isstream",
+    "version": "0.1.2",
+    "path": "packages/isstream",
+    "source": "npm/isstream@0.1.2",
+    "license": "MIT",
+    "upstream_loc": 27,
+    "cp_loc": 27,
+    "description": "Determine if an object is a Stream, Readable, Writable, or Duplex"
   }
 }

@@ -1,0 +1,7 @@
+{
+  "name": "queue",
+  "version": "7.0.0",
+  "description": "Asynchronous function queue with bounded concurrency, timeout, and array-like API",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

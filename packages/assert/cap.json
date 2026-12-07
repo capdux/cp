@@ -1,0 +1,7 @@
+{
+  "name": "assert",
+  "version": "2.1.0",
+  "description": "The Node.js assert module and AssertionError with deep/strict equality, diff formatting, match, throws, and CallTracker",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

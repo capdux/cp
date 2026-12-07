@@ -1,0 +1,7 @@
+{
+  "name": "dezalgo",
+  "version": "1.0.4",
+  "description": "Contain async insanity so that the dark pony lord doesn't eat souls",
+  "entry": "src/index.cp",
+  "license": "ISC"
+}

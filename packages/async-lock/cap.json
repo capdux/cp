@@ -1,0 +1,7 @@
+{
+  "name": "async-lock",
+  "version": "1.5.0",
+  "description": "Lock on asynchronous code for keyed mutual exclusion with timeout, maxPending, maxExecutionTime, and domainReentrant",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}
