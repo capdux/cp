@@ -1,0 +1,7 @@
+{
+  "name": "jsonify",
+  "version": "0.0.1",
+  "description": "JSON parse and stringify with reviver, replacer, custom indent, and Crockford escaping",
+  "entry": "src/index.cp",
+  "license": "Public Domain"
+}

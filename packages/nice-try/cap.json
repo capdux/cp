@@ -1,0 +1,7 @@
+{
+  "name": "nice-try",
+  "version": "5.0.0",
+  "description": "Tries to execute a function and discards any error that occurs",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

@@ -1,0 +1,14 @@
+{
+  "name": "ambient-authority",
+  "version": "0.0.2",
+  "description": "Capability-oriented AmbientAuthority token and ambient_authority() constructor (1:1 port of crates.io/ambient-authority)",
+  "entry": "src/index.cp",
+  "license": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
+  "source": {
+    "registry": "crates.io",
+    "name": "ambient-authority",
+    "ver": "0.0.2",
+    "repo": "https://github.com/sunfishcode/ambient-authority",
+    "license": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT"
+  }
+}

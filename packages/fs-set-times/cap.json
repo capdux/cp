@@ -1,0 +1,14 @@
+{
+  "name": "fs-set-times",
+  "version": "0.20.4",
+  "description": "Cross-platform file and symlink timestamp setter: SystemTimeSpec, set_times, set_symlink_times, set_file_times (1:1 port of crates.io/fs-set-times)",
+  "entry": "src/index.cp",
+  "license": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
+  "source": {
+    "registry": "crates.io",
+    "name": "fs-set-times",
+    "ver": "0.20.4",
+    "repo": "https://github.com/bytecodealliance/fs-set-times",
+    "license": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT"
+  }
+}

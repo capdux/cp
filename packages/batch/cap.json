@@ -1,0 +1,7 @@
+{
+  "name": "batch",
+  "version": "0.6.1",
+  "description": "Simple async/concurrent batch runner with configurable concurrency, progress tracking, and error collection",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

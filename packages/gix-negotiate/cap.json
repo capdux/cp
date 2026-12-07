@@ -1,0 +1,14 @@
+{
+  "name": "gix-negotiate",
+  "version": "0.39.0",
+  "description": "Git fetch pack negotiation algorithms: Consecutive, Skipping, Noop, Algorithm, Action, Negotiator (1:1 port of crates.io/gix-negotiate)",
+  "entry": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "gix-negotiate",
+    "ver": "0.39.0",
+    "repo": "https://github.com/GitoxideLabs/gitoxide",
+    "license": "MIT OR Apache-2.0"
+  }
+}

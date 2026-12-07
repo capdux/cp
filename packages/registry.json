@@ -25473,5 +25473,105 @@
     "upstream_loc": 674,
     "cp_loc": 698,
     "description": "DES, 3DES-EDE and CBC block cipher modes — pure CP port of indutny/des.js reusing packages/des"
+  },
+  "serde-xml-rs": {
+    "name": "serde-xml-rs",
+    "version": "0.8.2",
+    "path": "packages/serde-xml-rs",
+    "source": "crates.io/serde-xml-rs@0.8.2",
+    "license": "MIT",
+    "upstream_loc": 2779,
+    "cp_loc": 2392,
+    "description": "XML serializer and deserializer over structured values: from_str, to_string, SerdeXmlError, EventReader, EventWriter (1:1 port of crates.io/serde-xml-rs)"
+  },
+  "rancor": {
+    "name": "rancor",
+    "version": "0.1.3",
+    "path": "packages/rancor",
+    "source": "crates.io/rancor@0.1.3",
+    "license": "MIT",
+    "upstream_loc": 989,
+    "cp_loc": 908,
+    "description": "Zero-cost scalable error handling for rkyv: Failure, Panic, BoxedError, Strategy, Source, Trace (1:1 port of crates.io/rancor)"
+  },
+  "fs-set-times": {
+    "name": "fs-set-times",
+    "version": "0.20.4",
+    "path": "packages/fs-set-times",
+    "source": "crates.io/fs-set-times@0.20.4",
+    "license": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
+    "upstream_loc": 327,
+    "cp_loc": 372,
+    "description": "Cross-platform file and symlink timestamp setter: SystemTimeSpec, set_times, set_symlink_times, set_file_times (1:1 port of crates.io/fs-set-times)"
+  },
+  "gix-negotiate": {
+    "name": "gix-negotiate",
+    "version": "0.39.0",
+    "path": "packages/gix-negotiate",
+    "source": "crates.io/gix-negotiate@0.39.0",
+    "license": "MIT OR Apache-2.0",
+    "upstream_loc": 517,
+    "cp_loc": 569,
+    "description": "Git fetch pack negotiation algorithms: Consecutive, Skipping, Noop, Algorithm, Action, Negotiator (1:1 port of crates.io/gix-negotiate)"
+  },
+  "ambient-authority": {
+    "name": "ambient-authority",
+    "version": "0.0.2",
+    "path": "packages/ambient-authority",
+    "source": "crates.io/ambient-authority@0.0.2",
+    "license": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
+    "upstream_loc": 63,
+    "cp_loc": 63,
+    "description": "Capability-oriented AmbientAuthority token and ambient_authority() constructor (1:1 port of crates.io/ambient-authority)"
+  },
+  "thunky": {
+    "name": "thunky",
+    "version": "1.1.0",
+    "path": "packages/thunky",
+    "source": "npm/thunky@1.1.0",
+    "license": "MIT",
+    "upstream_loc": 75,
+    "cp_loc": 79,
+    "description": "Delay the evaluation of a paramless function and cache the result with error-retry"
+  },
+  "batch": {
+    "name": "batch",
+    "version": "0.6.1",
+    "path": "packages/batch",
+    "source": "npm/batch@0.6.1",
+    "license": "MIT",
+    "upstream_loc": 173,
+    "cp_loc": 197,
+    "description": "Simple async/concurrent batch runner with configurable concurrency, progress tracking, and error collection"
+  },
+  "jsonify": {
+    "name": "jsonify",
+    "version": "0.0.1",
+    "path": "packages/jsonify",
+    "source": "npm/jsonify@0.0.1",
+    "license": "Public Domain",
+    "upstream_loc": 416,
+    "cp_loc": 445,
+    "description": "JSON parse and stringify with reviver, replacer, custom indent, and Crockford escaping"
+  },
+  "nice-try": {
+    "name": "nice-try",
+    "version": "5.0.0",
+    "path": "packages/nice-try",
+    "source": "npm/nice-try@5.0.0",
+    "license": "MIT",
+    "upstream_loc": 25,
+    "cp_loc": 27,
+    "description": "Tries to execute a function and discards any error that occurs"
+  },
+  "pretty-error": {
+    "name": "pretty-error",
+    "version": "4.0.0",
+    "path": "packages/pretty-error",
+    "source": "npm/pretty-error@4.0.0",
+    "license": "MIT",
+    "upstream_loc": 865,
+    "cp_loc": 884,
+    "description": "See node.js / stack-trace errors with less clutter, ANSI colors, skip/alias/filter rules"
   }
 }

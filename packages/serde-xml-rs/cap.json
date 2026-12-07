@@ -1,0 +1,14 @@
+{
+  "name": "serde-xml-rs",
+  "version": "0.8.2",
+  "description": "XML serializer and deserializer over structured values: from_str, to_string, SerdeXmlError, EventReader, EventWriter (1:1 port of crates.io/serde-xml-rs)",
+  "entry": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "crates.io",
+    "name": "serde-xml-rs",
+    "ver": "0.8.2",
+    "repo": "https://github.com/RReverser/serde-xml-rs",
+    "license": "MIT"
+  }
+}

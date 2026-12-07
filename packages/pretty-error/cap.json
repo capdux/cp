@@ -1,0 +1,7 @@
+{
+  "name": "pretty-error",
+  "version": "4.0.0",
+  "description": "See node.js / stack-trace errors with less clutter, ANSI colors, skip/alias/filter rules",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}
