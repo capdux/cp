@@ -1,0 +1,7 @@
+{
+  "name": "bytestring",
+  "version": "1.6.1",
+  "description": "UTF-8 encoded read-only string using Bytes as storage — 1:1 port of crates.io/bytestring",
+  "entry": "src/index.cp",
+  "license": "MIT OR Apache-2.0"
+}

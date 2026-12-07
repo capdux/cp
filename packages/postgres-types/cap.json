@@ -1,0 +1,7 @@
+{
+  "name": "postgres-types",
+  "version": "0.2.15",
+  "description": "Conversions between CP/Rust and PostgreSQL types — 1:1 port of crates.io/postgres-types",
+  "entry": "src/index.cp",
+  "license": "MIT OR Apache-2.0"
+}

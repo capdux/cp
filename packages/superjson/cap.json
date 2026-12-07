@@ -1,0 +1,7 @@
+{
+  "name": "superjson",
+  "version": "2.2.7",
+  "description": "Safely serialize JavaScript expressions to a superset of JSON, which includes Dates, BigInts, Maps, Sets, RegExps, Errors, URLs, TypedArrays, and more",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

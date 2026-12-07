@@ -1,0 +1,7 @@
+{
+  "name": "node-html-parser",
+  "version": "9.0.15",
+  "description": "A very fast HTML parser, generating a simplified DOM, with basic element query support",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

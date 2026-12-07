@@ -1,0 +1,7 @@
+{
+  "name": "bson",
+  "version": "7.3.4",
+  "description": "A BSON parser and serializer with full MongoDB BSON 1.1 types, ObjectId, Long, Decimal128, Binary/UUID/Vector, on-demand element parsing, and Extended JSON v2 (EJSON)",
+  "entry": "src/index.cp",
+  "license": "Apache-2.0"
+}

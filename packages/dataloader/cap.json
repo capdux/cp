@@ -1,0 +1,7 @@
+{
+  "name": "dataloader",
+  "version": "2.2.3",
+  "description": "DataLoader is a generic utility for batching and caching data fetches as part of an application's data fetching layer",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

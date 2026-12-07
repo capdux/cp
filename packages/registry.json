@@ -23173,5 +23173,105 @@
     "upstream_loc": 28,
     "cp_loc": 29,
     "description": "Test whether one filesystem path is inside another"
+  },
+  "postgres-protocol": {
+    "name": "postgres-protocol",
+    "version": "0.6.13",
+    "path": "packages/postgres-protocol",
+    "source": "crates.io/postgres-protocol@0.6.13",
+    "license": "MIT/Apache-2.0",
+    "upstream_loc": 3104,
+    "cp_loc": 2549,
+    "description": "PostgreSQL v3.0 wire protocol message codec and SCRAM-SHA-256 auth"
+  },
+  "postgres-types": {
+    "name": "postgres-types",
+    "version": "0.2.15",
+    "path": "packages/postgres-types",
+    "source": "crates.io/postgres-types@0.2.15",
+    "license": "MIT/Apache-2.0",
+    "upstream_loc": 4495,
+    "cp_loc": 3722,
+    "description": "PostgreSQL 185 built-in OIDs and binary/text FromSql/ToSql codecs"
+  },
+  "globwalk": {
+    "name": "globwalk",
+    "version": "0.9.1",
+    "path": "packages/globwalk",
+    "source": "crates.io/globwalk@0.9.1",
+    "license": "MIT",
+    "upstream_loc": 478,
+    "cp_loc": 522,
+    "description": "Glob-based recursive filesystem directory walker"
+  },
+  "fax": {
+    "name": "fax",
+    "version": "0.3.0",
+    "path": "packages/fax",
+    "source": "crates.io/fax@0.3.0",
+    "license": "MIT",
+    "upstream_loc": 2652,
+    "cp_loc": 2528,
+    "description": "CCITT T.4/T.6 Group 3 and Group 4 TIFF fax decoder and encoder"
+  },
+  "bytestring": {
+    "name": "bytestring",
+    "version": "1.6.1",
+    "path": "packages/bytestring",
+    "source": "crates.io/bytestring@1.6.1",
+    "license": "MIT/Apache-2.0",
+    "upstream_loc": 735,
+    "cp_loc": 765,
+    "description": "Zero-copy UTF-8 string backed by reference-counted Bytes"
+  },
+  "superjson": {
+    "name": "superjson",
+    "version": "2.2.7",
+    "path": "packages/superjson",
+    "source": "npm/superjson@2.2.7",
+    "license": "MIT",
+    "upstream_loc": 1162,
+    "cp_loc": 1357,
+    "description": "Safe JSON serializer with Date, RegExp, Set, Map, BigInt, and referential equality"
+  },
+  "bson": {
+    "name": "bson",
+    "version": "7.3.4",
+    "path": "packages/bson",
+    "source": "npm/bson@7.3.4",
+    "license": "Apache-2.0",
+    "upstream_loc": 8615,
+    "cp_loc": 6919,
+    "description": "Official MongoDB BSON binary serializer, deserializer, and EJSON"
+  },
+  "node-html-parser": {
+    "name": "node-html-parser",
+    "version": "9.0.15",
+    "path": "packages/node-html-parser",
+    "source": "npm/node-html-parser@9.0.15",
+    "license": "MIT",
+    "upstream_loc": 1760,
+    "cp_loc": 1687,
+    "description": "Fast HTML parser generating a queryable DOM tree"
+  },
+  "jsonpath-plus": {
+    "name": "jsonpath-plus",
+    "version": "11.3.0",
+    "path": "packages/jsonpath-plus",
+    "source": "npm/jsonpath-plus@11.3.0",
+    "license": "MIT",
+    "upstream_loc": 2422,
+    "cp_loc": 2023,
+    "description": "JSONPath Plus query engine for JSON documents"
+  },
+  "dataloader": {
+    "name": "dataloader",
+    "version": "2.2.3",
+    "path": "packages/dataloader",
+    "source": "npm/dataloader@2.2.3",
+    "license": "MIT",
+    "upstream_loc": 440,
+    "cp_loc": 502,
+    "description": "Batched and cached data-loading utility for GraphQL and services"
   }
 }

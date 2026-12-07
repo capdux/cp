@@ -1,0 +1,7 @@
+{
+  "name": "fax",
+  "version": "0.3.0",
+  "description": "CCITT Group 3 and Group 4 fax encoder/decoder — 1:1 port of crates.io/fax",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

@@ -1,0 +1,7 @@
+{
+  "name": "globwalk",
+  "version": "0.9.1",
+  "description": "Recursively find files in a directory using gitignore-style globs — 1:1 port of crates.io/globwalk",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

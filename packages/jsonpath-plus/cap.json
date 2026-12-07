@@ -1,0 +1,7 @@
+{
+  "name": "jsonpath-plus",
+  "version": "11.3.0",
+  "description": "Analyse, transform, and selectively extract data from JSON documents using JSONPath with extended operators, safe script evaluation, and JSON Pointer conversion",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}
