@@ -1,0 +1,7 @@
+{
+  "name": "unique-slug",
+  "version": "7.0.0",
+  "description": "Generate a unique character string suitible for use in files and URLs (MurmurHash3 / random 8-hex slug)",
+  "entry": "src/index.cp",
+  "license": "ISC"
+}

@@ -1,0 +1,7 @@
+{
+  "name": "builtin-modules",
+  "version": "5.5.0",
+  "description": "List of the Node.js builtin modules (1:1 port of sindresorhus/builtin-modules@5.5.0)",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

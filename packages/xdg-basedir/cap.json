@@ -1,0 +1,7 @@
+{
+  "name": "xdg-basedir",
+  "version": "5.1.0",
+  "description": "Get XDG Base Directory paths (xdgData, xdgConfig, xdgState, xdgCache, xdgRuntime, xdgDataDirectories, xdgConfigDirectories)",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

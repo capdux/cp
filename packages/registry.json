@@ -21191,5 +21191,181 @@
     "source": "npm/github-from-package@0.0.0 (https://github.com/substack/github-from-package, MIT) | Upstream LOC: 17 -> CP LOC: 159 (935.3%)",
     "registry": "npm",
     "upstream": "github-from-package@0.0.0"
+  },
+  "imagesize": {
+    "name": "imagesize",
+    "version": "0.15.0",
+    "description": "Quickly probe the dimensions and format of images without loading the entire file into memory",
+    "path": "packages/imagesize",
+    "entry": "src/index.cp",
+    "license": "MIT",
+    "source": "crates.io/imagesize@0.15.0 (https://github.com/Roughsketch/imagesize, MIT) | Upstream LOC: 2734 -> CP LOC: 3029 (110.8%)",
+    "registry": "crates.io",
+    "upstream": "imagesize@0.15.0"
+  },
+  "gix-chunk": {
+    "name": "gix-chunk",
+    "version": "0.10.2",
+    "description": "A crate of the gitoxide project dealing with git's chunk file format",
+    "path": "packages/gix-chunk",
+    "entry": "src/index.cp",
+    "license": "MIT OR Apache-2.0",
+    "source": "crates.io/gix-chunk@0.10.2 (https://github.com/GitoxideLabs/gitoxide, MIT OR Apache-2.0) | Upstream LOC: 379 -> CP LOC: 522 (137.7%)",
+    "registry": "crates.io",
+    "upstream": "gix-chunk@0.10.2"
+  },
+  "str-stack": {
+    "name": "str-stack",
+    "version": "0.1.1",
+    "description": "A string allocation library for allocating many small strings and destroying them together",
+    "path": "packages/str-stack",
+    "entry": "src/index.cp",
+    "license": "MIT/Apache-2.0",
+    "source": "crates.io/str_stack@0.1.1 (https://github.com/Stebalien/str_stack, MIT/Apache-2.0) | Upstream LOC: 347 -> CP LOC: 343 (98.8%)",
+    "registry": "crates.io",
+    "upstream": "str_stack@0.1.1"
+  },
+  "byte-tools": {
+    "name": "byte-tools",
+    "version": "0.3.1",
+    "description": "Bytes related utility functions (1:1 port of crates.io/byte-tools)",
+    "path": "packages/byte-tools",
+    "entry": "src/index.cp",
+    "license": "MIT OR Apache-2.0",
+    "source": "crates.io/byte-tools@0.3.1 (https://github.com/RustCrypto/utils, MIT OR Apache-2.0) | Upstream LOC: 29 -> CP LOC: 47 (162%)",
+    "registry": "crates.io",
+    "upstream": "byte-tools@0.3.1"
+  },
+  "strength-reduce": {
+    "name": "strength-reduce",
+    "version": "0.2.4",
+    "description": "Strength-reduced integer division and modulo via multiplication and shifts",
+    "path": "packages/strength-reduce",
+    "entry": "src/index.cp",
+    "license": "MIT OR Apache-2.0",
+    "source": "crates.io/strength_reduce@0.2.4 (http://github.com/ejmahler/strength_reduce, MIT OR Apache-2.0) | Upstream LOC: 1005 -> CP LOC: 926 (92.1%)",
+    "registry": "crates.io",
+    "upstream": "strength_reduce@0.2.4"
+  },
+  "tls-codec": {
+    "name": "tls-codec",
+    "version": "0.5.0",
+    "description": "TLS and QUIC variable-length serialization and deserialization codec (RFC 8446 / RFC 9000 / MLS)",
+    "path": "packages/tls-codec",
+    "entry": "src/index.cp",
+    "license": "Apache-2.0 OR MIT",
+    "source": "crates.io/tls_codec@0.5.0 (https://github.com/RustCrypto/formats, Apache-2.0 OR MIT) | Upstream LOC: 3318 -> CP LOC: 2917 (87.9%)",
+    "registry": "crates.io",
+    "upstream": "tls_codec@0.5.0"
+  },
+  "gix-bitmap": {
+    "name": "gix-bitmap",
+    "version": "0.6.2",
+    "description": "A crate of the gitoxide project dedicated implementing the standard git bitmap format",
+    "path": "packages/gix-bitmap",
+    "entry": "src/index.cp",
+    "license": "MIT OR Apache-2.0",
+    "source": "crates.io/gix-bitmap@0.6.2 (https://github.com/GitoxideLabs/gitoxide, MIT OR Apache-2.0) | Upstream LOC: 216 -> CP LOC: 353 (163.4%)",
+    "registry": "crates.io",
+    "upstream": "gix-bitmap@0.6.2"
+  },
+  "functional-red-black-tree": {
+    "name": "functional-red-black-tree",
+    "version": "1.0.1",
+    "description": "A fully persistent balanced binary search tree (npm functional-red-black-tree@1.0.1 1:1 port in pure CP)",
+    "path": "packages/functional-red-black-tree",
+    "entry": "src/index.cp",
+    "license": "MIT",
+    "source": "npm/functional-red-black-tree@1.0.1 (https://github.com/mikolalysenko/functional-red-black-tree, MIT) | Upstream LOC: 996 -> CP LOC: 1277 (128.2%)",
+    "registry": "npm",
+    "upstream": "functional-red-black-tree@1.0.1"
+  },
+  "vscode-languageserver-textdocument": {
+    "name": "vscode-languageserver-textdocument",
+    "version": "1.0.16",
+    "description": "A simple text document implementation for LSP servers (npm vscode-languageserver-textdocument@1.0.16 1:1 port in pure CP)",
+    "path": "packages/vscode-languageserver-textdocument",
+    "entry": "src/index.cp",
+    "license": "MIT",
+    "source": "npm/vscode-languageserver-textdocument@1.0.16 (https://github.com/Microsoft/vscode-languageserver-node, MIT) | Upstream LOC: 298 -> CP LOC: 522 (175.2%)",
+    "registry": "npm",
+    "upstream": "vscode-languageserver-textdocument@1.0.16"
+  },
+  "compare-versions": {
+    "name": "compare-versions",
+    "version": "6.1.1",
+    "description": "Compare semver version strings to find greater, equal or lesser (npm compare-versions@6.1.1 1:1 port in pure CP)",
+    "path": "packages/compare-versions",
+    "entry": "src/index.cp",
+    "license": "MIT",
+    "source": "npm/compare-versions@6.1.1 (https://github.com/omichelsen/compare-versions, MIT) | Upstream LOC: 245 -> CP LOC: 523 (213.5%)",
+    "registry": "npm",
+    "upstream": "compare-versions@6.1.1"
+  },
+  "index-to-position": {
+    "name": "index-to-position",
+    "version": "1.2.0",
+    "description": "Convert a string index to its line and column position",
+    "path": "packages/index-to-position",
+    "entry": "src/index.cp",
+    "license": "MIT",
+    "source": "npm/index-to-position@1.2.0 (https://github.com/sindresorhus/index-to-position, MIT) | Upstream LOC: 33 -> CP LOC: 97 (293.9%)",
+    "registry": "npm",
+    "upstream": "index-to-position@1.2.0"
+  },
+  "upath": {
+    "name": "upath",
+    "version": "3.0.8",
+    "description": "A drop-in replacement / proxy to Node.js path, replacing \\ with / for all results & adding file extension functions (npm upath@3.0.8 1:1 port in pure CP)",
+    "path": "packages/upath",
+    "entry": "src/index.cp",
+    "license": "MIT",
+    "source": "npm/upath@3.0.8 (https://github.com/anodynos/upath, MIT) | Upstream LOC: 169 -> CP LOC: 650 (384.6%)",
+    "registry": "npm",
+    "upstream": "upath@3.0.8"
+  },
+  "unique-slug": {
+    "name": "unique-slug",
+    "version": "7.0.0",
+    "description": "Generate a unique character string suitible for use in files and URLs (MurmurHash3 / random 8-hex slug)",
+    "path": "packages/unique-slug",
+    "entry": "src/index.cp",
+    "license": "ISC",
+    "source": "npm/unique-slug@7.0.0 (https://github.com/npm/unique-slug, ISC) | Upstream LOC: 11 -> CP LOC: 120 (1090.9%)",
+    "registry": "npm",
+    "upstream": "unique-slug@7.0.0"
+  },
+  "unique-filename": {
+    "name": "unique-filename",
+    "version": "6.0.0",
+    "description": "Generate a unique filename for use in temporary directories or caches",
+    "path": "packages/unique-filename",
+    "entry": "src/index.cp",
+    "license": "ISC",
+    "source": "npm/unique-filename@6.0.0 (https://github.com/npm/unique-filename, ISC) | Upstream LOC: 7 -> CP LOC: 52 (742.9%)",
+    "registry": "npm",
+    "upstream": "unique-filename@6.0.0"
+  },
+  "xdg-basedir": {
+    "name": "xdg-basedir",
+    "version": "5.1.0",
+    "description": "Get XDG Base Directory paths (xdgData, xdgConfig, xdgState, xdgCache, xdgRuntime, xdgDataDirectories, xdgConfigDirectories)",
+    "path": "packages/xdg-basedir",
+    "entry": "src/index.cp",
+    "license": "MIT",
+    "source": "npm/xdg-basedir@5.1.0 (https://github.com/sindresorhus/xdg-basedir, MIT) | Upstream LOC: 120 -> CP LOC: 160 (133.3%)",
+    "registry": "npm",
+    "upstream": "xdg-basedir@5.1.0"
+  },
+  "builtin-modules": {
+    "name": "builtin-modules",
+    "version": "5.5.0",
+    "description": "List of the Node.js builtin modules (1:1 port of sindresorhus/builtin-modules@5.5.0)",
+    "path": "packages/builtin-modules",
+    "entry": "src/index.cp",
+    "license": "MIT",
+    "source": "npm/builtin-modules@5.5.0 (https://github.com/sindresorhus/builtin-modules, MIT) | Upstream LOC: 138 -> CP LOC: 158 (114.5%)",
+    "registry": "npm",
+    "upstream": "builtin-modules@5.5.0"
   }
 }

@@ -1,0 +1,7 @@
+{
+  "name": "index-to-position",
+  "version": "1.2.0",
+  "description": "Convert a string index to its line and column position",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

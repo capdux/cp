@@ -1,0 +1,7 @@
+{
+  "name": "str-stack",
+  "version": "0.1.1",
+  "description": "A string allocation library for allocating many small strings and destroying them together",
+  "entry": "src/index.cp",
+  "license": "MIT/Apache-2.0"
+}

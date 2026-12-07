@@ -2304,3 +2304,24 @@
   - `packages/decode-uri-component/`（`decode-uri-component@0.5.1`，195.4% LOC）+ `cap/test/testPkgDecodeUriComponent.cp`
   - `packages/github-from-package/`（`github-from-package@0.0.0`，935.3% LOC）+ `cap/test/testPkgGithubFromPackage.cp`
 - **文档与注册**：运行 `python3 scripts/gen_pkg_docs.py --apply` 自动生成全部 16 套英文 `README.md`、中文 `README.zh-CN.md`、`README_AGENT.md` 与 `src/index.d.cp`，并更新 `packages/registry.json`（全库总数达 **1,098**）。
+
+## 2026-12-07 — Top 2000 真实下载榜生态迁移 Batch 12（16 个裸库，16/16 `cap test -m` PASS；生态总计 1,114 包）
+- **新增 crates.io 纯 CP 裸库（7 个）**：
+  - `packages/imagesize/`（`imagesize@0.15.0`，110.8% LOC / 3,029 LOC，25+ 图像格式零解码尺寸探测）+ `cap/test/testPkgImagesize.cp`
+  - `packages/gix-chunk/`（`gix-chunk@0.10.2`，137.7% LOC / 522 LOC）+ `cap/test/testPkgGixChunk.cp`
+  - `packages/str-stack/`（`str_stack@0.1.1`，98.8% LOC）+ `cap/test/testPkgStrStack.cp`
+  - `packages/byte-tools/`（`byte-tools@0.3.1`）+ `cap/test/testPkgByteTools.cp`
+  - `packages/strength-reduce/`（`strength_reduce@0.2.4`，92.1% LOC / 926 LOC，乘法逆元高速整数除余）+ `cap/test/testPkgStrengthReduce.cp`
+  - `packages/tls-codec/`（`tls_codec@0.5.0`，87.9% LOC / 2,917 LOC，RFC 8446 TLS 线协议编解码）+ `cap/test/testPkgTlsCodec.cp`
+  - `packages/gix-bitmap/`（`gix-bitmap@0.6.2`，163.4% LOC，Git EWAH 压缩位图）+ `cap/test/testPkgGixBitmap.cp`
+- **新增 npm 纯 CP 裸库（9 个）**：
+  - `packages/functional-red-black-tree/`（`functional-red-black-tree@1.0.1`，128.2% LOC / 1,277 LOC，持久化不可变红黑树）+ `cap/test/testPkgFunctionalRedBlackTree.cp`
+  - `packages/vscode-languageserver-textdocument/`（`vscode-languageserver-textdocument@1.0.16`，175.2% LOC / 522 LOC）+ `cap/test/testPkgVscodeLanguageserverTextdocument.cp`
+  - `packages/compare-versions/`（`compare-versions@6.1.1`，213.5% LOC / 523 LOC，完整 SemVer 比较与范围匹配）+ `cap/test/testPkgCompareVersions.cp`
+  - `packages/index-to-position/`（`index-to-position`）+ `cap/test/testPkgIndexToPosition.cp`
+  - `packages/upath/`（`upath@3.0.8`，384.6% LOC / 650 LOC）+ `cap/test/testPkgUpath.cp`
+  - `packages/unique-slug/`（`unique-slug@7.0.0`，MurmurHash3 8 位十六进制 Slug）+ `cap/test/testPkgUniqueSlug.cp`
+  - `packages/unique-filename/`（`unique-filename@6.0.0`）+ `cap/test/testPkgUniqueFilename.cp`
+  - `packages/xdg-basedir/`（`xdg-basedir@5.1.0`，133.3% LOC）+ `cap/test/testPkgXdgBasedir.cp`
+  - `packages/builtin-modules/`（`builtin-modules@5.5.0`，114.5% LOC，全量 119 个内置模块清单）+ `cap/test/testPkgBuiltinModules.cp`
+- **文档与注册**：运行 `python3 scripts/gen_pkg_docs.py --apply` 自动生成全部 16 套英文 `README.md`、中文 `README.zh-CN.md`、`README_AGENT.md` 与 `src/index.d.cp`，并更新 `packages/registry.json`（全库总数突破 **1,114**）。

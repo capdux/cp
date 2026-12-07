@@ -1,0 +1,7 @@
+{
+  "name": "functional-red-black-tree",
+  "version": "1.0.1",
+  "description": "A fully persistent balanced binary search tree (npm functional-red-black-tree@1.0.1 1:1 port in pure CP)",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

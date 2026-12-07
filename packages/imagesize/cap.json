@@ -1,0 +1,7 @@
+{
+  "name": "imagesize",
+  "version": "0.15.0",
+  "description": "Quickly probe the dimensions and format of images without loading the entire file into memory",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

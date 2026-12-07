@@ -1,0 +1,7 @@
+{
+  "name": "strength-reduce",
+  "version": "0.2.4",
+  "description": "Strength-reduced integer division and modulo via multiplication and shifts",
+  "entry": "src/index.cp",
+  "license": "MIT OR Apache-2.0"
+}

@@ -1,0 +1,7 @@
+{
+  "name": "gix-chunk",
+  "version": "0.10.2",
+  "description": "A crate of the gitoxide project dealing with git's chunk file format",
+  "entry": "src/index.cp",
+  "license": "MIT OR Apache-2.0"
+}

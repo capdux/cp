@@ -1,0 +1,7 @@
+{
+  "name": "unique-filename",
+  "version": "6.0.0",
+  "description": "Generate a unique filename for use in temporary directories or caches",
+  "entry": "src/index.cp",
+  "license": "ISC"
+}

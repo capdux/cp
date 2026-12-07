@@ -1,0 +1,7 @@
+{
+  "name": "tls-codec",
+  "version": "0.5.0",
+  "description": "TLS and QUIC variable-length serialization and deserialization codec (RFC 8446 / RFC 9000 / MLS)",
+  "entry": "src/index.cp",
+  "license": "Apache-2.0 OR MIT"
+}

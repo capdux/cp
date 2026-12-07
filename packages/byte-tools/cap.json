@@ -1,0 +1,8 @@
+{
+  "name": "byte-tools",
+  "version": "0.3.1",
+  "description": "Bytes related utility functions (1:1 port of crates.io/byte-tools)",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0"
+}

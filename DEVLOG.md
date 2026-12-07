@@ -1023,3 +1023,10 @@
   - `gix-refspec`：`match_group.cp` 消除只读借用拷贝 `deinit()`，`spec.cp` 消除 `source` 捕获变量遮蔽方法名 `source()`。
   - `cassowary`：`operators.cp` 22 处只读形参复制改为构造新 `Expression` 字面量，`solver.cp` 1 处 `const info_ptr` -> `let info_ptr`。
 - **结果**：16/16 全部 `cap test -m` PASS，`gen_pkg_docs.py --apply` 16/16 零失败，`sync_session_audit.py --check` 零遗漏。累计 Top 2000 已完成 **173 个包（173/173 PASS）**，CP 包生态总数达 **1,098 个**。
+
+## 2026-12-07 — Top 2000 真实下载榜生态迁移 Batch 12 执行记录
+- **批次规模**：看门狗重启后严格按 2 路子智能体 + 主智能体并行模式完成 Batch 12 全部 16 个包（7 个 crates.io + 9 个 npm），主智能体同步完成 `unique-slug`/`unique-filename`/`xdg-basedir`/`builtin-modules` 迁移并提前拉起 Batch 13 NPM 保持双路满载并行。
+- **验证与自愈修复**：
+  - `compare-versions`：将 `CompareOperator.fromString` 提取为顶层 `parseCompareOperator` 函数（保留静态方法委托）消除枚举静态方法 `try` 类型推断误报。
+  - `tls-codec`：`tls_vec.cp` 1 处 `const raw_bytes` -> `let raw_bytes`，`varint.cp` 2 处编译期移位常量改为十六进制字面量。
+- **结果**：16/16 全部 `cap test -m` PASS，`gen_pkg_docs.py --apply` 16/16 零失败，`sync_session_audit.py --check` 零遗漏。累计 Top 2000 已完成 **189 个包（189/189 PASS）**，CP 包生态总数突破 **1,114 个**。
