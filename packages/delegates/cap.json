@@ -1,0 +1,7 @@
+{
+  "name": "delegates",
+  "version": "1.0.0",
+  "description": "Property and method delegation builder (method, access, getter, setter, fluent)",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

@@ -1,0 +1,7 @@
+{
+  "name": "prr",
+  "version": "1.0.1",
+  "description": "A better Object.defineProperty() descriptor configuration builder",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

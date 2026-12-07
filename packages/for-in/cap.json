@@ -1,0 +1,7 @@
+{
+  "name": "for-in",
+  "version": "1.0.2",
+  "description": "Iterate over the own enumerable properties of an object with early-stop callback",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

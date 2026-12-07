@@ -1,0 +1,7 @@
+{
+  "name": "randombytes",
+  "version": "2.1.0",
+  "description": "CSPRNG random byte generator with max-bytes validation and chunked generation",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

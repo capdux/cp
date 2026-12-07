@@ -1,0 +1,7 @@
+{
+  "name": "format",
+  "version": "1.0.1",
+  "description": "printf-like string formatting (%s, %d, %i, %f, %j, %o, %b, %c, %x, %X, %%) with precision and extra args",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

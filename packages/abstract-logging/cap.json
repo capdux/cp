@@ -1,0 +1,7 @@
+{
+  "name": "abstract-logging",
+  "version": "2.0.1",
+  "description": "No-op structured logger interface (fatal, error, warn, info, debug, trace, child, levels)",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

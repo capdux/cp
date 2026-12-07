@@ -1,0 +1,7 @@
+{
+  "name": "dom-converter",
+  "version": "0.2.0",
+  "description": "Converts bare objects and arrays into a DOM node tree and markup",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}
