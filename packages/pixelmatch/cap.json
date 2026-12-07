@@ -1,0 +1,7 @@
+{
+  "name": "pixelmatch",
+  "version": "8.0.0",
+  "description": "The smallest, simplest and fastest pixel-level image comparison library",
+  "entry": "src/index.cp",
+  "license": "ISC"
+}

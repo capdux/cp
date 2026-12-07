@@ -1,0 +1,7 @@
+{
+  "name": "vtparse",
+  "version": "0.7.0",
+  "description": "DEC ANSI / ECMA-48 virtual terminal escape sequence parser state machine with UTF-8 support",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

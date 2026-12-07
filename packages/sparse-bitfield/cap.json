@@ -1,0 +1,7 @@
+{
+  "name": "sparse-bitfield",
+  "version": "3.0.3",
+  "description": "Bitfield implementation that allocates a series of 1kb buffers instead of one big buffer",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

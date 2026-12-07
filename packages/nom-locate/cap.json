@@ -1,0 +1,7 @@
+{
+  "name": "nom-locate",
+  "version": "5.0.0",
+  "description": "Special input span type tracking byte offset, line number, column, and extra metadata for parsers",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

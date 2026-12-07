@@ -1,0 +1,7 @@
+{
+  "name": "lab",
+  "version": "0.11.0",
+  "description": "Tools for converting RGB colors to CIE L*a*b* and LCh color spaces with portable 8-lane SIMD acceleration",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

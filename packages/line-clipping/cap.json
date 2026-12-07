@@ -1,0 +1,7 @@
+{
+  "name": "line-clipping",
+  "version": "0.3.8",
+  "description": "2D line and polygon clipping algorithms (Cohen-Sutherland and Sutherland-Hodgman)",
+  "entry": "src/index.cp",
+  "license": "MIT OR Apache-2.0"
+}

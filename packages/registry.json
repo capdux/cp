@@ -23073,5 +23073,105 @@
     "upstream_loc": 481,
     "cp_loc": 518,
     "description": "Strip Unicode diacritics and accents from strings"
+  },
+  "float-ord": {
+    "name": "float-ord",
+    "version": "0.3.2",
+    "path": "packages/float-ord",
+    "source": "crates.io/float-ord@0.3.2",
+    "license": "MIT/Apache-2.0",
+    "upstream_loc": 75,
+    "cp_loc": 81,
+    "description": "Total ordering and hashing wrapper for f32 and f64"
+  },
+  "lab": {
+    "name": "lab",
+    "version": "0.11.0",
+    "path": "packages/lab",
+    "source": "crates.io/lab@0.11.0",
+    "license": "MIT",
+    "upstream_loc": 1302,
+    "cp_loc": 1084,
+    "description": "RGB to CIE L*a*b* and LCh color space conversion with 8-lane SIMD"
+  },
+  "vtparse": {
+    "name": "vtparse",
+    "version": "0.7.0",
+    "path": "packages/vtparse",
+    "source": "crates.io/vtparse@0.7.0",
+    "license": "MIT",
+    "upstream_loc": 1144,
+    "cp_loc": 1054,
+    "description": "Paul Williams VT100/ANSI terminal escape sequence state machine parser"
+  },
+  "line-clipping": {
+    "name": "line-clipping",
+    "version": "0.3.8",
+    "path": "packages/line-clipping",
+    "source": "crates.io/line-clipping@0.3.8",
+    "license": "MIT",
+    "upstream_loc": 510,
+    "cp_loc": 446,
+    "description": "Cohen-Sutherland and Sutherland-Hodgman 2D line and polygon clipping"
+  },
+  "nom-locate": {
+    "name": "nom-locate",
+    "version": "5.0.0",
+    "path": "packages/nom-locate",
+    "source": "crates.io/nom_locate@5.0.0",
+    "license": "MIT",
+    "upstream_loc": 770,
+    "cp_loc": 722,
+    "description": "Line and column tracking LocatedSpan input type for parsers"
+  },
+  "pixelmatch": {
+    "name": "pixelmatch",
+    "version": "8.0.0",
+    "path": "packages/pixelmatch",
+    "source": "npm/pixelmatch@8.0.0",
+    "license": "ISC",
+    "upstream_loc": 605,
+    "cp_loc": 662,
+    "description": "Fast OKLab/HyAB perceptual pixel-level image comparison"
+  },
+  "sanitize-filename": {
+    "name": "sanitize-filename",
+    "version": "1.6.5",
+    "path": "packages/sanitize-filename",
+    "source": "npm/sanitize-filename@1.6.5",
+    "license": "ISC",
+    "upstream_loc": 76,
+    "cp_loc": 87,
+    "description": "Cross-platform safe filename sanitizer"
+  },
+  "toposort": {
+    "name": "toposort",
+    "version": "2.0.2",
+    "path": "packages/toposort",
+    "source": "npm/toposort@2.0.2",
+    "license": "MIT",
+    "upstream_loc": 98,
+    "cp_loc": 108,
+    "description": "Topological sort for directed acyclic graphs with cycle detection"
+  },
+  "sparse-bitfield": {
+    "name": "sparse-bitfield",
+    "version": "3.0.3",
+    "path": "packages/sparse-bitfield",
+    "source": "npm/sparse-bitfield@3.0.3",
+    "license": "MIT",
+    "upstream_loc": 95,
+    "cp_loc": 112,
+    "description": "Paged sparse bitfield implementation"
+  },
+  "path-is-inside": {
+    "name": "path-is-inside",
+    "version": "1.0.2",
+    "path": "packages/path-is-inside",
+    "source": "npm/path-is-inside@1.0.2",
+    "license": "MIT",
+    "upstream_loc": 28,
+    "cp_loc": 29,
+    "description": "Test whether one filesystem path is inside another"
   }
 }

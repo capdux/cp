@@ -1,0 +1,7 @@
+{
+  "name": "path-is-inside",
+  "version": "1.0.2",
+  "description": "Tests whether one path is inside another path",
+  "entry": "src/index.cp",
+  "license": "WTFPL OR MIT"
+}

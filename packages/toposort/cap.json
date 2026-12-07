@@ -1,0 +1,7 @@
+{
+  "name": "toposort",
+  "version": "2.0.2",
+  "description": "Topological sort of directed acyclic graphs (like dependency lists)",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}
