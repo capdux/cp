@@ -1,0 +1,7 @@
+{
+  "name": "gix-prompt",
+  "version": "0.19.2",
+  "description": "Git-style terminal prompting with GIT_ASKPASS, SSH_ASKPASS, GIT_TERMINAL_PROMPT, and Unix TTY echo suppression",
+  "entry": "src/index.cp",
+  "license": "MIT OR Apache-2.0"
+}

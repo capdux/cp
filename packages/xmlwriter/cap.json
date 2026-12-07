@@ -1,0 +1,7 @@
+{
+  "name": "xmlwriter",
+  "version": "0.1.0",
+  "description": "A simple, streaming, partially-validating XML writer with configurable indentation, quoting, and auto-closing elements",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

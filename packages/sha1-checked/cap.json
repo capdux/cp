@@ -1,0 +1,7 @@
+{
+  "name": "sha1-checked",
+  "version": "0.10.0",
+  "description": "SHA-1 hash function with collision detection and mitigation (Marc Stevens' SHA-1DC / UBC check + disturbance vectors)",
+  "entry": "src/index.cp",
+  "license": "MIT OR Apache-2.0"
+}

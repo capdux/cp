@@ -1,0 +1,7 @@
+{
+  "name": "is-executable",
+  "version": "1.0.6",
+  "description": "Check if a path is an executable file — 1:1 port of crates.io/is_executable",
+  "entry": "src/index.cp",
+  "license": "MIT OR Apache-2.0"
+}

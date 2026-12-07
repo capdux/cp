@@ -1,0 +1,7 @@
+{
+  "name": "cookie-factory",
+  "version": "0.3.3",
+  "description": "Nom-inspired composable binary serialization library with endian byte serializers, combinators, sequences, multi-item lists, and back-to-the-buffer reservation",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

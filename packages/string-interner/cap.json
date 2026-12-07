@@ -1,0 +1,7 @@
+{
+  "name": "string-interner",
+  "version": "0.20.0",
+  "description": "High-performance string interner with StringBackend, BufferBackend, and BucketBackend — 1:1 port of crates.io/string-interner",
+  "entry": "src/index.cp",
+  "license": "MIT/Apache-2.0"
+}

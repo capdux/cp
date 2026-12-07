@@ -22573,5 +22573,105 @@
     "upstream_loc": 151,
     "cp_loc": 174,
     "description": "Typed environment variable parser (string, int, float, bool, array, url)"
+  },
+  "unicode-ccc": {
+    "name": "unicode-ccc",
+    "version": "0.4.0",
+    "path": "packages/unicode-ccc",
+    "source": "crates.io/unicode-ccc@0.4.0",
+    "license": "MIT/Apache-2.0",
+    "upstream_loc": 500,
+    "cp_loc": 496,
+    "description": "Unicode 16.0 Canonical_Combining_Class lookup table"
+  },
+  "is-executable": {
+    "name": "is-executable",
+    "version": "1.0.6",
+    "path": "packages/is-executable",
+    "source": "crates.io/is_executable@1.0.6",
+    "license": "MIT/Apache-2.0",
+    "upstream_loc": 136,
+    "cp_loc": 137,
+    "description": "Cross-platform executable file permission check"
+  },
+  "string-interner": {
+    "name": "string-interner",
+    "version": "0.20.0",
+    "path": "packages/string-interner",
+    "source": "crates.io/string-interner@0.20.0",
+    "license": "MIT/Apache-2.0",
+    "upstream_loc": 1814,
+    "cp_loc": 1481,
+    "description": "High-performance string interner with String/Buffer/Bucket backends"
+  },
+  "sse-stream": {
+    "name": "sse-stream",
+    "version": "0.3.0",
+    "path": "packages/sse-stream",
+    "source": "crates.io/sse-stream@0.3.0",
+    "license": "MIT/Apache-2.0",
+    "upstream_loc": 1217,
+    "cp_loc": 1431,
+    "description": "WHATWG Server-Sent Events incremental streaming parser and encoder"
+  },
+  "utf-types": {
+    "name": "utf-types",
+    "version": "1.0.0",
+    "path": "packages/utf-types",
+    "source": "crates.io/utf_types@1.0.0",
+    "license": "MIT/Apache-2.0",
+    "upstream_loc": 2250,
+    "cp_loc": 1842,
+    "description": "Typed UTF-8 and UTF-16 code unit/sequence validators and decoders"
+  },
+  "xmlwriter": {
+    "name": "xmlwriter",
+    "version": "0.1.0",
+    "path": "packages/xmlwriter",
+    "source": "crates.io/xmlwriter@0.1.0",
+    "license": "MIT",
+    "upstream_loc": 608,
+    "cp_loc": 518,
+    "description": "Simple streaming XML writer with indentation and attribute escaping"
+  },
+  "xdg-home": {
+    "name": "xdg-home",
+    "version": "1.3.0",
+    "path": "packages/xdg-home",
+    "source": "crates.io/xdg-home@1.3.0",
+    "license": "MIT",
+    "upstream_loc": 97,
+    "cp_loc": 102,
+    "description": "Cross-platform user home directory lookup with POSIX getpwuid_r fallback"
+  },
+  "cookie-factory": {
+    "name": "cookie-factory",
+    "version": "0.3.3",
+    "path": "packages/cookie-factory",
+    "source": "crates.io/cookie-factory@0.3.3",
+    "license": "MIT",
+    "upstream_loc": 2262,
+    "cp_loc": 1879,
+    "description": "Nom-style binary and text serializer combinators"
+  },
+  "sha1-checked": {
+    "name": "sha1-checked",
+    "version": "0.10.0",
+    "path": "packages/sha1-checked",
+    "source": "crates.io/sha1-checked@0.10.0",
+    "license": "MIT/Apache-2.0",
+    "upstream_loc": 2331,
+    "cp_loc": 1907,
+    "description": "SHA-1 with Marc Stevens SHA-1DC collision detection and mitigation"
+  },
+  "gix-prompt": {
+    "name": "gix-prompt",
+    "version": "0.19.2",
+    "path": "packages/gix-prompt",
+    "source": "crates.io/gix-prompt@0.19.2",
+    "license": "MIT/Apache-2.0",
+    "upstream_loc": 282,
+    "cp_loc": 296,
+    "description": "Git terminal credential prompt with askpass and /dev/tty termios support"
   }
 }
