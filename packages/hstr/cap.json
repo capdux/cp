@@ -1,0 +1,14 @@
+{
+  "name": "hstr",
+  "ver": "5.1.1",
+  "description": "High-performance interned string Atom, Wtf8Atom, and AtomStore with inline SSO (up to 7 bytes), WTF-8 support, and O(1) equality",
+  "main": "src/index.cp",
+  "license": "Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "hstr",
+    "version": "5.1.1",
+    "repo": "https://github.com/swc-project/swc.git",
+    "license": "Apache-2.0"
+  }
+}

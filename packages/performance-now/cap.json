@@ -1,0 +1,7 @@
+{
+  "name": "performance-now",
+  "version": "2.1.0",
+  "description": "Implements performance.now (based on cap:perf monotonic nanosecond clock)",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

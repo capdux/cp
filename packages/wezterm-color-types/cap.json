@@ -1,0 +1,17 @@
+{
+  "name": "wezterm-color-types",
+  "ver": "0.3.0",
+  "description": "WezTerm color types (SrgbaPixel, SrgbaTuple, LinearRgba) with sRGB/linear/HSLA/Lab conversions, CSS & X11 color parsing, contrast ratio, and CIEDE2000 Delta E",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "dependencies": {
+    "deltae": "^0.3.2"
+  },
+  "source": {
+    "registry": "crates.io",
+    "name": "wezterm-color-types",
+    "version": "0.3.0",
+    "repo": "https://github.com/wez/wezterm",
+    "license": "MIT"
+  }
+}

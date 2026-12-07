@@ -1,0 +1,14 @@
+{
+  "name": "uriparse",
+  "ver": "0.6.4",
+  "description": "Strict RFC 3986 URI, URIReference, RelativeReference, Authority, Path, Query, Fragment, and Scheme parser, builder, normalizer, and reference resolver for CP",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "crates.io",
+    "name": "uriparse",
+    "version": "0.6.4",
+    "repo": "https://github.com/sgodwincs/uriparse-rs",
+    "license": "MIT"
+  }
+}

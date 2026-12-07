@@ -1,0 +1,7 @@
+{
+  "name": "mkdirp-classic",
+  "version": "0.5.3",
+  "description": "Mirror of mkdirp 0.5.x — recursively mkdir, like mkdir -p",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

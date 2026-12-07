@@ -26873,5 +26873,105 @@
     "upstream_loc": 106,
     "cp_loc": 124,
     "description": "Streaming HTML parser with fragment mode, flushCharacters, and script pause/resume migrated from npm/parse5-parser-stream@8.1.1"
+  },
+  "soketto": {
+    "name": "soketto",
+    "version": "0.8.1",
+    "path": "packages/soketto",
+    "source": "crates.io/soketto@0.8.1",
+    "license": "Apache-2.0 OR MIT",
+    "upstream_loc": 3083,
+    "cp_loc": 2505,
+    "description": "RFC 6455 WebSocket handshake, framing, masking, and extension protocol migrated from crates.io/soketto@0.8.1"
+  },
+  "fst": {
+    "name": "fst",
+    "version": "0.4.7",
+    "path": "packages/fst",
+    "source": "crates.io/fst@0.4.7",
+    "license": "Unlicense/MIT",
+    "upstream_loc": 7832,
+    "cp_loc": 6321,
+    "description": "Finite state transducers (Set, Map, Builder, Automaton, Streamer, SetOp) migrated from crates.io/fst@0.4.7"
+  },
+  "uriparse": {
+    "name": "uriparse",
+    "version": "0.6.4",
+    "path": "packages/uriparse",
+    "source": "crates.io/uriparse@0.6.4",
+    "license": "MIT",
+    "upstream_loc": 10104,
+    "cp_loc": 8110,
+    "description": "RFC 3986 URI, relative reference, authority, path, query, and fragment parser migrated from crates.io/uriparse@0.6.4"
+  },
+  "wezterm-color-types": {
+    "name": "wezterm-color-types",
+    "version": "0.3.0",
+    "path": "packages/wezterm-color-types",
+    "source": "crates.io/wezterm-color-types@0.3.0",
+    "license": "MIT",
+    "upstream_loc": 895,
+    "cp_loc": 1035,
+    "description": "sRGB, LinearRGBA, HSVA, HSLA, CIELAB, and CIEDE2000 color types migrated from crates.io/wezterm-color-types@0.3.0"
+  },
+  "hstr": {
+    "name": "hstr",
+    "version": "5.1.1",
+    "path": "packages/hstr",
+    "source": "crates.io/hstr@5.1.1",
+    "license": "Apache-2.0",
+    "upstream_loc": 2725,
+    "cp_loc": 2265,
+    "description": "High-performance interned string atom (Atom/Wtf8Atom) table migrated from crates.io/hstr@5.1.1"
+  },
+  "mkdirp-classic": {
+    "name": "mkdirp-classic",
+    "version": "0.5.3",
+    "path": "packages/mkdirp-classic",
+    "source": "npm/mkdirp-classic@0.5.3",
+    "license": "MIT",
+    "upstream_loc": 98,
+    "cp_loc": 101,
+    "description": "Recursive directory creation reusing cap:path and cap:fs migrated from npm/mkdirp-classic@0.5.3"
+  },
+  "interpret": {
+    "name": "interpret",
+    "version": "3.1.1",
+    "path": "packages/interpret",
+    "source": "npm/interpret@3.1.1",
+    "license": "MIT",
+    "upstream_loc": 544,
+    "cp_loc": 563,
+    "description": "Dictionary of file extensions and associated module loaders migrated from npm/interpret@3.1.1"
+  },
+  "performance-now": {
+    "name": "performance-now",
+    "version": "2.1.0",
+    "path": "packages/performance-now",
+    "source": "npm/performance-now@2.1.0",
+    "license": "MIT",
+    "upstream_loc": 36,
+    "cp_loc": 36,
+    "description": "High-resolution monotonic sub-millisecond timer reusing cap:perf migrated from npm/performance-now@2.1.0"
+  },
+  "yoctocolors-cjs": {
+    "name": "yoctocolors-cjs",
+    "version": "2.1.3",
+    "path": "packages/yoctocolors-cjs",
+    "source": "npm/yoctocolors-cjs@2.1.3",
+    "license": "MIT",
+    "upstream_loc": 98,
+    "cp_loc": 98,
+    "description": "Tiny fast ANSI terminal color formatter migrated from npm/yoctocolors-cjs@2.1.3"
+  },
+  "rw": {
+    "name": "rw",
+    "version": "1.3.3",
+    "path": "packages/rw",
+    "source": "npm/rw@1.3.3",
+    "license": "BSD-3-Clause",
+    "upstream_loc": 155,
+    "cp_loc": 156,
+    "description": "Read and write files or stdio streams cleanly reusing cap:fs migrated from npm/rw@1.3.3"
   }
 }

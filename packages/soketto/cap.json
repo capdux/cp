@@ -1,0 +1,14 @@
+{
+  "name": "soketto",
+  "ver": "0.8.1",
+  "description": "RFC 6455 WebSocket handshake, framing codec, masking, permessage-deflate negotiation, and sender/receiver state machines for CP",
+  "main": "src/index.cp",
+  "license": "Apache-2.0 OR MIT",
+  "source": {
+    "registry": "crates.io",
+    "name": "soketto",
+    "version": "0.8.1",
+    "repo": "https://github.com/paritytech/soketto",
+    "license": "Apache-2.0 OR MIT"
+  }
+}

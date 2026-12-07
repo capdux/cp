@@ -1,0 +1,14 @@
+{
+  "name": "fst",
+  "ver": "0.4.7",
+  "description": "Finite State Transducer Set & Map builder, compact binary FST v3 format with CRC32C checksum, prefix/range/Levenshtein automaton search, and multi-FST set/map operations",
+  "main": "src/index.cp",
+  "license": "Unlicense OR MIT",
+  "source": {
+    "registry": "crates.io",
+    "name": "fst",
+    "version": "0.4.7",
+    "repo": "https://github.com/BurntSushi/fst",
+    "license": "Unlicense/MIT"
+  }
+}
