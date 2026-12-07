@@ -20839,5 +20839,181 @@
     "source": "npm/one-time@1.0.0 (https://github.com/3rd-Eden/one-time, MIT) | Upstream LOC: 85 -> CP LOC: 210 (247.1%)",
     "registry": "npm",
     "upstream": "one-time@1.0.0"
+  },
+  "safemem": {
+    "name": "safemem",
+    "version": "0.3.3",
+    "description": "Safe wrappers for memory-accessing functions, like std::ptr::copy().",
+    "path": "packages/safemem",
+    "entry": "src/index.cp",
+    "license": "MIT OR Apache-2.0",
+    "source": "crates.io/safemem@0.3.3 (https://github.com/abonander/safemem, MIT/Apache-2.0) | Upstream LOC: 99 -> CP LOC: 131 (132.3%)",
+    "registry": "crates.io",
+    "upstream": "safemem@0.3.3"
+  },
+  "clru": {
+    "name": "clru",
+    "version": "0.6.3",
+    "description": "An LRU cache implementation with constant time operations and weighted semantic",
+    "path": "packages/clru",
+    "entry": "src/index.cp",
+    "license": "MIT",
+    "source": "crates.io/clru@0.6.3 (https://github.com/marmeladema/clru-rs, MIT) | Upstream LOC: 1631 -> CP LOC: 1611 (98.8%)",
+    "registry": "crates.io",
+    "upstream": "clru@0.6.3"
+  },
+  "retry-policies": {
+    "name": "retry-policies",
+    "version": "0.5.2",
+    "description": "A collection of plug-and-play retry policies.",
+    "path": "packages/retry-policies",
+    "entry": "src/index.cp",
+    "license": "MIT OR Apache-2.0",
+    "source": "crates.io/retry-policies@0.5.2 (https://github.com/TrueLayer/retry-policies, MIT OR Apache-2.0) | Upstream LOC: 408 -> CP LOC: 618 (151.5%)",
+    "registry": "crates.io",
+    "upstream": "retry-policies@0.5.2"
+  },
+  "ab-glyph-rasterizer": {
+    "name": "ab-glyph-rasterizer",
+    "version": "0.1.10",
+    "description": "Coverage rasterization for lines, quadratic & cubic beziers",
+    "path": "packages/ab-glyph-rasterizer",
+    "entry": "src/index.cp",
+    "license": "Apache-2.0",
+    "source": "crates.io/ab_glyph_rasterizer@0.1.10 (https://github.com/alexheretic/ab-glyph, Apache-2.0) | Upstream LOC: 545 -> CP LOC: 518 (95.0%)",
+    "registry": "crates.io",
+    "upstream": "ab_glyph_rasterizer@0.1.10"
+  },
+  "rand-isaac": {
+    "name": "rand-isaac",
+    "version": "0.5.1",
+    "description": "ISAAC and ISAAC-64 random number generators — 1:1 pure-CP port of crates.io/rand_isaac",
+    "path": "packages/rand-isaac",
+    "entry": "src/index.cp",
+    "license": "MIT OR Apache-2.0",
+    "source": "crates.io/rand_isaac@0.5.1 (https://github.com/rust-random/rngs, MIT OR Apache-2.0) | Upstream LOC: 1067 -> CP LOC: 1240 (116.2%)",
+    "registry": "crates.io",
+    "upstream": "rand_isaac@0.5.1"
+  },
+  "gix-url": {
+    "name": "gix-url",
+    "version": "0.41.0",
+    "description": "Parsing and serialization of Git URLs (standard URLs, SCP-like SSH, remote-helpers, file URLs, local paths) — 1:1 pure-CP port of crates.io/gix-url",
+    "path": "packages/gix-url",
+    "entry": "src/index.cp",
+    "license": "MIT OR Apache-2.0",
+    "source": "crates.io/gix-url@0.41.0 (https://github.com/GitoxideLabs/gitoxide, MIT OR Apache-2.0) | Upstream LOC: 1947 -> CP LOC: 2031 (104.3%)",
+    "registry": "crates.io",
+    "upstream": "gix-url@0.41.0"
+  },
+  "font-types": {
+    "name": "font-types",
+    "version": "0.12.7",
+    "description": "Common scalar data types used in OpenType/TrueType font files (Fixed, F2Dot14, Tag, GlyphId, NameId, Offsets, Versions, Geometry) — 1:1 pure-CP port of crates.io/font-types",
+    "path": "packages/font-types",
+    "entry": "src/index.cp",
+    "license": "MIT OR Apache-2.0",
+    "source": "crates.io/font-types@0.12.7 (https://github.com/googlefonts/fontations, MIT OR Apache-2.0) | Upstream LOC: 2829 -> CP LOC: 2745 (97.0%)",
+    "registry": "crates.io",
+    "upstream": "font-types@0.12.7"
+  },
+  "parseley": {
+    "name": "parseley",
+    "version": "0.13.1",
+    "description": "CSS selectors parser, serializer, normalizer, and specificity comparator — 1:1 port of npm/parseley",
+    "path": "packages/parseley",
+    "entry": "src/index.cp",
+    "license": "MIT",
+    "source": "npm/parseley@0.13.1 (https://github.com/mxxii/parseley.git, MIT) | Upstream LOC: 404 -> CP LOC: 1662 (411.4%)",
+    "registry": "npm",
+    "upstream": "parseley@0.13.1"
+  },
+  "leac": {
+    "name": "leac",
+    "version": "0.7.0",
+    "description": "Lexer / tokenizer — 1:1 port of npm/leac",
+    "path": "packages/leac",
+    "entry": "src/index.cp",
+    "license": "MIT",
+    "source": "npm/leac@0.7.0 (https://github.com/mxxii/leac.git, MIT) | Upstream LOC: 131 -> CP LOC: 670 (511.5%)",
+    "registry": "npm",
+    "upstream": "leac@0.7.0"
+  },
+  "buffers": {
+    "name": "buffers",
+    "version": "0.1.1",
+    "description": "Treat a collection of Buffers as a single contiguous partially mutable Buffer — 1:1 port of npm/buffers",
+    "path": "packages/buffers",
+    "entry": "src/index.cp",
+    "license": "MIT",
+    "source": "npm/buffers@0.1.1 (http://github.com/substack/node-buffers.git, MIT) | Upstream LOC: 269 -> CP LOC: 406 (150.9%)",
+    "registry": "npm",
+    "upstream": "buffers@0.1.1"
+  },
+  "terminal-link": {
+    "name": "terminal-link",
+    "version": "5.0.0",
+    "description": "Create clickable links in the terminal — 1:1 port of npm/terminal-link",
+    "path": "packages/terminal-link",
+    "entry": "src/index.cp",
+    "license": "MIT",
+    "source": "npm/terminal-link@5.0.0 (https://github.com/sindresorhus/terminal-link, MIT) | Upstream LOC: 27 -> CP LOC: 226 (837.0%)",
+    "registry": "npm",
+    "upstream": "terminal-link@5.0.0"
+  },
+  "selderee": {
+    "name": "selderee",
+    "version": "0.12.0",
+    "description": "Selectors decision tree - choose matching selectors, fast",
+    "path": "packages/selderee",
+    "entry": "src/index.cp",
+    "license": "MIT",
+    "source": "npm/selderee@0.12.0 (https://github.com/mxxii/selderee, MIT) | Upstream LOC: 447 -> CP LOC: 1850 (413.9%)",
+    "registry": "npm",
+    "upstream": "selderee@0.12.0"
+  },
+  "stream-buffers": {
+    "name": "stream-buffers",
+    "version": "3.0.3",
+    "description": "Buffer-backed Streams for reading and writing.",
+    "path": "packages/stream-buffers",
+    "entry": "src/index.cp",
+    "license": "Unlicense",
+    "source": "npm/stream-buffers@3.0.3 (https://github.com/samcday/node-stream-buffer, Unlicense) | Upstream LOC: 199 -> CP LOC: 448 (225.1%)",
+    "registry": "npm",
+    "upstream": "stream-buffers@3.0.3"
+  },
+  "icss-utils": {
+    "name": "icss-utils",
+    "version": "5.1.0",
+    "description": "ICSS utils for postcss ast",
+    "path": "packages/icss-utils",
+    "entry": "src/index.cp",
+    "license": "ISC",
+    "source": "npm/icss-utils@5.1.0 (https://github.com/css-modules/icss-utils, ISC) | Upstream LOC: 194 -> CP LOC: 742 (382.5%)",
+    "registry": "npm",
+    "upstream": "icss-utils@5.1.0"
+  },
+  "fn.name": {
+    "name": "fn.name",
+    "version": "1.1.0",
+    "description": "Extract names from functions",
+    "path": "packages/fn.name",
+    "entry": "src/index.cp",
+    "license": "MIT",
+    "source": "npm/fn.name@1.1.0 (https://github.com/3rd-Eden/fn.name, MIT) | Upstream LOC: 42 -> CP LOC: 196 (466.7%)",
+    "registry": "npm",
+    "upstream": "fn.name@1.1.0"
+  },
+  "npm-normalize-package-bin": {
+    "name": "npm-normalize-package-bin",
+    "version": "6.0.0",
+    "description": "Turn any flavor of allowable package.json bin into a normalized object",
+    "path": "packages/npm-normalize-package-bin",
+    "entry": "src/index.cp",
+    "license": "ISC",
+    "source": "npm/npm-normalize-package-bin@6.0.0 (https://github.com/npm/npm-normalize-package-bin, ISC) | Upstream LOC: 64 -> CP LOC: 355 (554.7%)",
+    "registry": "npm",
+    "upstream": "npm-normalize-package-bin@6.0.0"
   }
 }

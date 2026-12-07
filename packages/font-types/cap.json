@@ -1,0 +1,8 @@
+{
+  "name": "font-types",
+  "version": "0.12.7",
+  "description": "Common scalar data types used in OpenType/TrueType font files (Fixed, F2Dot14, Tag, GlyphId, NameId, Offsets, Versions, Geometry) — 1:1 pure-CP port of crates.io/font-types",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0"
+}

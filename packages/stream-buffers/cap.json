@@ -1,0 +1,8 @@
+{
+  "name": "stream-buffers",
+  "version": "3.0.3",
+  "description": "Buffer-backed Streams for reading and writing.",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "Unlicense"
+}

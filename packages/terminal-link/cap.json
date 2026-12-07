@@ -1,0 +1,7 @@
+{
+  "name": "terminal-link",
+  "version": "5.0.0",
+  "description": "Create clickable links in the terminal — 1:1 port of npm/terminal-link",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

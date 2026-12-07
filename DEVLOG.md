@@ -1002,3 +1002,14 @@
 - **验证与自愈修复**：
   - `cranelift-entity`：仅修正 `map.cp` 与 `list.cp` 中 6 处 `const` -> `let` 可变指针/切片绑定即全量通过。
 - **结果**：16/16 全部 `cap test -m` PASS，`gen_pkg_docs.py --apply` 16/16 零失败，`sync_session_audit.py --check` 零遗漏。累计 Top 2000 已完成 **141 个包（141/141 PASS）**，CP 包生态总数达 **1,066 个**。
+
+## 2026-12-07 — Top 2000 真实下载榜生态迁移 Batch 10 执行记录
+- **批次规模**：4 路并行子智能体完成 16 个包（7 个 crates.io + 9 个 npm），共 10 个包零修改一次性通过 `cap test -m`。
+- **验证与自愈修复**：
+  - `parseley`：1 处 `const left_ptr` -> `let left_ptr`。
+  - `selderee`：`selector_parser.cp` 中 `dupe` `attr_name` 解除 `pos` 借用冲突，`treeify.cp` 改 `while` 循环遍历切片。
+  - `fn.name`：直接返回 `fn_meta.source.?[...]` 避免局部绑定返回切片引用。
+  - `clru`：`cache.cp` 改用 `&_.storage.get(idx).?.value` 直接返回并引入 `DefaultKeyOps<K>` 使用 `switch (@typeInfo(K))` 支持泛型 `hash`/`eql`。
+  - `gix-url`：2 处 `&[_][]const u8{...}` 改为固定数组切片 `&parts`。
+  - `font-types`：5 处 `@as(f32, @floatCast(...))` 简化为 `(...) as f32`，并消除 `raw.cp`/`geometry.cp` 4 处参数名遮蔽方法名。
+- **结果**：16/16 全部 `cap test -m` PASS，`gen_pkg_docs.py --apply` 16/16 零失败，`sync_session_audit.py --check` 零遗漏。累计 Top 2000 已完成 **157 个包（157/157 PASS）**，CP 包生态总数达 **1,082 个**。

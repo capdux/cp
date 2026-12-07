@@ -2262,3 +2262,24 @@
   - `packages/text-hex/`（`text-hex@1.0.0`，291.7% LOC）+ `cap/test/testPkgTextHex.cp`
   - `packages/one-time/`（`one-time@1.0.0`，247.1% LOC）+ `cap/test/testPkgOneTime.cp`
 - **文档与注册**：运行 `python3 scripts/gen_pkg_docs.py --apply` 自动生成全部 16 套英文 `README.md`、中文 `README.zh-CN.md`、`README_AGENT.md` 与 `src/index.d.cp`，并更新 `packages/registry.json`（全库总数达 **1,066**）。
+
+## 2026-12-07 — Top 2000 真实下载榜生态迁移 Batch 10（16 个裸库，16/16 `cap test -m` PASS；生态总计 1,082 包）
+- **新增 crates.io 纯 CP 裸库（7 个）**：
+  - `packages/safemem/`（`safemem@0.3.3`，132.3% LOC）+ `cap/test/testPkgSafemem.cp`
+  - `packages/clru/`（`clru@0.6.3`，98.8% LOC / 1,611 LOC，O(1) 加权 LRU 缓存）+ `cap/test/testPkgClru.cp`
+  - `packages/retry-policies/`（`retry-policies@0.5.2`，151.5% LOC / 618 LOC）+ `cap/test/testPkgRetryPolicies.cp`
+  - `packages/ab-glyph-rasterizer/`（`ab_glyph_rasterizer@0.1.10`，95.0% LOC，解析覆盖率 Bézier 曲线光栅化器）+ `cap/test/testPkgAbGlyphRasterizer.cp`
+  - `packages/rand-isaac/`（`rand_isaac@0.5.1`，116.2% LOC / 1,240 LOC，ISAAC / ISAAC-64 密码学 PRNG）+ `cap/test/testPkgRandIsaac.cp`
+  - `packages/gix-url/`（`gix-url@0.41.0`，104.3% LOC / 2,031 LOC，完整 Git URL 解析与序列化）+ `cap/test/testPkgGixUrl.cp`
+  - `packages/font-types/`（`font-types@0.12.7`，97.0% LOC / 2,745 LOC，OpenType/TrueType 标量与仿射矩阵类型）+ `cap/test/testPkgFontTypes.cp`
+- **新增 npm 纯 CP 裸库（9 个）**：
+  - `packages/parseley/`（`parseley@0.13.1`，411.4% LOC / 1,662 LOC，CSS 选择器 AST 解析与特异性计算）+ `cap/test/testPkgParseley.cp`
+  - `packages/leac/`（`leac@0.7.0`，511.5% LOC / 670 LOC）+ `cap/test/testPkgLeac.cp`
+  - `packages/buffers/`（`buffers@0.1.1`，150.9% LOC）+ `cap/test/testPkgBuffers.cp`
+  - `packages/terminal-link/`（`terminal-link@5.0.0`，837.0% LOC）+ `cap/test/testPkgTerminalLink.cp`
+  - `packages/selderee/`（`selderee@0.12.0`，413.9% LOC / 1,850 LOC，CSS 选择器决策树编译器与匹配器）+ `cap/test/testPkgSelderee.cp`
+  - `packages/stream-buffers/`（`stream-buffers@3.0.3`，225.1% LOC）+ `cap/test/testPkgStreamBuffers.cp`
+  - `packages/icss-utils/`（`icss-utils@5.1.0`，382.5% LOC / 742 LOC）+ `cap/test/testPkgIcssUtils.cp`
+  - `packages/fn.name/`（`fn.name@1.1.0`，466.7% LOC）+ `cap/test/testPkgFnName.cp`
+  - `packages/npm-normalize-package-bin/`（`npm-normalize-package-bin@6.0.0`，554.7% LOC）+ `cap/test/testPkgNpmNormalizePackageBin.cp`
+- **文档与注册**：运行 `python3 scripts/gen_pkg_docs.py --apply` 自动生成全部 16 套英文 `README.md`、中文 `README.zh-CN.md`、`README_AGENT.md` 与 `src/index.d.cp`，并更新 `packages/registry.json`（全库总数达 **1,082**）。

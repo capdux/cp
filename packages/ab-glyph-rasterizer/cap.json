@@ -1,0 +1,7 @@
+{
+  "name": "ab-glyph-rasterizer",
+  "version": "0.1.10",
+  "description": "Coverage rasterization for lines, quadratic & cubic beziers",
+  "entry": "src/index.cp",
+  "license": "Apache-2.0"
+}

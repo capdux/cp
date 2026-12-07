@@ -1,0 +1,8 @@
+{
+  "name": "gix-url",
+  "version": "0.41.0",
+  "description": "Parsing and serialization of Git URLs (standard URLs, SCP-like SSH, remote-helpers, file URLs, local paths) — 1:1 pure-CP port of crates.io/gix-url",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0"
+}

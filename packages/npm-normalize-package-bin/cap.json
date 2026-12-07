@@ -1,0 +1,8 @@
+{
+  "name": "npm-normalize-package-bin",
+  "version": "6.0.0",
+  "description": "Turn any flavor of allowable package.json bin into a normalized object",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "ISC"
+}

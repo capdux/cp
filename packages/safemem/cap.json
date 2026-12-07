@@ -1,0 +1,7 @@
+{
+  "name": "safemem",
+  "version": "0.3.3",
+  "description": "Safe wrappers for memory-accessing functions, like std::ptr::copy().",
+  "entry": "src/index.cp",
+  "license": "MIT OR Apache-2.0"
+}

@@ -1,0 +1,7 @@
+{
+  "name": "parseley",
+  "version": "0.13.1",
+  "description": "CSS selectors parser, serializer, normalizer, and specificity comparator — 1:1 port of npm/parseley",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

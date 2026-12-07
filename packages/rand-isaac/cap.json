@@ -1,0 +1,8 @@
+{
+  "name": "rand-isaac",
+  "version": "0.5.1",
+  "description": "ISAAC and ISAAC-64 random number generators — 1:1 pure-CP port of crates.io/rand_isaac",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0"
+}

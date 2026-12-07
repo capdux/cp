@@ -1,0 +1,7 @@
+{
+  "name": "retry-policies",
+  "version": "0.5.2",
+  "description": "A collection of plug-and-play retry policies.",
+  "entry": "src/index.cp",
+  "license": "MIT OR Apache-2.0"
+}
