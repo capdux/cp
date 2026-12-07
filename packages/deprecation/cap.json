@@ -1,0 +1,7 @@
+{
+  "name": "deprecation",
+  "version": "2.3.1",
+  "description": "Error class for deprecations",
+  "entry": "src/index.cp",
+  "license": "ISC"
+}

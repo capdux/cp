@@ -1,0 +1,7 @@
+{
+  "name": "escape-goat",
+  "version": "4.0.0",
+  "description": "Escape a string for use in HTML or the inverse",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

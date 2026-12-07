@@ -1,0 +1,7 @@
+{
+  "name": "collapse-white-space",
+  "version": "2.1.0",
+  "description": "Replace multiple white-space characters with a single space",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

@@ -1,0 +1,7 @@
+{
+  "name": "has-values",
+  "version": "2.0.1",
+  "description": "Returns true if any values exist, false if empty",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

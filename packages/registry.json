@@ -22673,5 +22673,105 @@
     "upstream_loc": 282,
     "cp_loc": 296,
     "description": "Git terminal credential prompt with askpass and /dev/tty termios support"
+  },
+  "upper-case": {
+    "name": "upper-case",
+    "version": "3.0.0",
+    "path": "packages/upper-case",
+    "source": "npm/upper-case@3.0.0",
+    "license": "MIT",
+    "upstream_loc": 43,
+    "cp_loc": 44,
+    "description": "Unicode and locale-aware uppercase converter"
+  },
+  "sort-keys": {
+    "name": "sort-keys",
+    "version": "6.0.1",
+    "path": "packages/sort-keys",
+    "source": "npm/sort-keys@6.0.1",
+    "license": "MIT",
+    "upstream_loc": 177,
+    "cp_loc": 202,
+    "description": "Recursively sort object keys in std.json.Value trees"
+  },
+  "deprecation": {
+    "name": "deprecation",
+    "version": "2.3.1",
+    "path": "packages/deprecation",
+    "source": "npm/deprecation@2.3.1",
+    "license": "ISC",
+    "upstream_loc": 13,
+    "cp_loc": 13,
+    "description": "Structured Deprecation error type"
+  },
+  "collapse-white-space": {
+    "name": "collapse-white-space",
+    "version": "2.1.0",
+    "path": "packages/collapse-white-space",
+    "source": "npm/collapse-white-space@2.1.0",
+    "license": "MIT",
+    "upstream_loc": 86,
+    "cp_loc": 86,
+    "description": "Collapse runs of whitespace into single spaces"
+  },
+  "jju": {
+    "name": "jju",
+    "version": "1.4.0",
+    "path": "packages/jju",
+    "source": "npm/jju@1.4.0",
+    "license": "MIT",
+    "upstream_loc": 1853,
+    "cp_loc": 2063,
+    "description": "JSON5/CJSON/JSON parser, style analyzer, and comment-preserving updater"
+  },
+  "escape-goat": {
+    "name": "escape-goat",
+    "version": "4.0.0",
+    "path": "packages/escape-goat",
+    "source": "npm/escape-goat@4.0.0",
+    "license": "MIT",
+    "upstream_loc": 39,
+    "cp_loc": 46,
+    "description": "HTML entity escape and unescape utilities"
+  },
+  "attr-accept": {
+    "name": "attr-accept",
+    "version": "4.0.1",
+    "path": "packages/attr-accept",
+    "source": "npm/attr-accept@4.0.1",
+    "license": "MIT",
+    "upstream_loc": 50,
+    "cp_loc": 57,
+    "description": "HTML5 input accept attribute MIME type and extension matcher"
+  },
+  "set-value": {
+    "name": "set-value",
+    "version": "4.1.0",
+    "path": "packages/set-value",
+    "source": "npm/set-value@4.1.0",
+    "license": "MIT",
+    "upstream_loc": 169,
+    "cp_loc": 201,
+    "description": "Dot-notation deep property setter with escape support and prototype guard"
+  },
+  "has-values": {
+    "name": "has-values",
+    "version": "2.0.1",
+    "path": "packages/has-values",
+    "source": "npm/has-values@2.0.1",
+    "license": "MIT",
+    "upstream_loc": 49,
+    "cp_loc": 53,
+    "description": "Check whether any value is non-empty"
+  },
+  "moo": {
+    "name": "moo",
+    "version": "0.5.3",
+    "path": "packages/moo",
+    "source": "npm/moo@0.5.3",
+    "license": "BSD-3-Clause",
+    "upstream_loc": 645,
+    "cp_loc": 675,
+    "description": "Fast stateful tokenizer and lexer generator"
   }
 }

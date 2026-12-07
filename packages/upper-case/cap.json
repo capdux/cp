@@ -1,0 +1,7 @@
+{
+  "name": "upper-case",
+  "version": "3.0.0",
+  "description": "Transform into upper case string",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

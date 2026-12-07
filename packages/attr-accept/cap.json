@@ -1,0 +1,7 @@
+{
+  "name": "attr-accept",
+  "version": "4.0.1",
+  "description": "JavaScript implementation of HTML5 input accept attribute",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

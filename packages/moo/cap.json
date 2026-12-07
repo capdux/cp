@@ -1,0 +1,7 @@
+{
+  "name": "moo",
+  "version": "0.5.3",
+  "description": "Highly-optimised tokenizer/lexer generator",
+  "entry": "src/index.cp",
+  "license": "BSD-3-Clause"
+}

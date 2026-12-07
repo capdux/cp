@@ -1,0 +1,7 @@
+{
+  "name": "set-value",
+  "version": "4.1.0",
+  "description": "Create nested values and any intermediaries using dot notation ('a.b.c') paths",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}
