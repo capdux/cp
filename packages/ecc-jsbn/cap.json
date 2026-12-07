@@ -1,0 +1,7 @@
+{
+  "name": "ecc-jsbn",
+  "version": "0.2.0",
+  "description": "Elliptic Curve Cryptography over jsbn BigInteger: secp128r1/secp160r1/secp192r1/secp224r1/secp256r1, ECPointFp, ECDH",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

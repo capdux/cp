@@ -26273,5 +26273,105 @@
     "upstream_loc": 966,
     "cp_loc": 1142,
     "description": "Format data using Excel/Spreadsheet Number Format (SSF) rules"
+  },
+  "local-ip-address": {
+    "name": "local-ip-address",
+    "version": "0.1.0",
+    "path": "packages/local-ip-address",
+    "source": "crates.io/local-ip-address@0.6.15",
+    "license": "MIT OR Apache-2.0",
+    "upstream_loc": 1382,
+    "cp_loc": 1227,
+    "description": "Retrieve local machine IPv4/IPv6 addresses, broadcast IP, and network interface tables via Linux Netlink (RTNETLINK) and procfs for CP"
+  },
+  "deltae": {
+    "name": "deltae",
+    "version": "0.1.0",
+    "path": "packages/deltae",
+    "source": "crates.io/deltae@0.3.2",
+    "license": "MIT",
+    "upstream_loc": 1213,
+    "cp_loc": 1090,
+    "description": "CIE76, CIE94 (Graphics & Textiles), CIEDE2000, and CMC(l:c) perceptual color difference (Delta E) calculator with CIE Lab, Lch, and XYZ conversions for CP"
+  },
+  "multibase": {
+    "name": "multibase",
+    "version": "0.1.0",
+    "path": "packages/multibase",
+    "source": "crates.io/multibase@0.9.3",
+    "license": "MIT",
+    "upstream_loc": 490,
+    "cp_loc": 485,
+    "description": "IPFS/IPLD self-describing multibase encoder and decoder (Base2/8/10/16/32/36/45/58/64/Identity) for CP"
+  },
+  "unicode-vo": {
+    "name": "unicode-vo",
+    "version": "0.1.0",
+    "path": "packages/unicode-vo",
+    "source": "crates.io/unicode-vo@0.1.0",
+    "license": "MIT/Apache-2.0",
+    "upstream_loc": 275,
+    "cp_loc": 275,
+    "description": "Unicode UAX #50 Vertical_Orientation property lookup table and char_orientation for CP"
+  },
+  "twoway": {
+    "name": "twoway",
+    "version": "0.1.0",
+    "path": "packages/twoway",
+    "source": "crates.io/twoway@0.2.2",
+    "license": "MIT/Apache-2.0",
+    "upstream_loc": 1635,
+    "cp_loc": 1375,
+    "description": "Fast O(n) time / O(1) space Two-Way substring & byte-slice search (find_bytes, rfind_bytes, find_str, rfind_str, SIMD fast-path, BMH, StrSearcher) for CP"
+  },
+  "yaml-ast-parser": {
+    "name": "yaml-ast-parser",
+    "version": "0.0.43",
+    "path": "packages/yaml-ast-parser",
+    "source": "npm/yaml-ast-parser@0.0.43",
+    "license": "Apache-2.0",
+    "upstream_loc": 4460,
+    "cp_loc": 3617,
+    "description": "YAML 1.2 AST parser with source offsets, scalar/mapping/sequence/anchor/alias nodes, scalar inference, and dumper"
+  },
+  "caniuse-api": {
+    "name": "caniuse-api",
+    "version": "4.0.0",
+    "path": "packages/caniuse-api",
+    "source": "npm/caniuse-api@4.0.0",
+    "license": "MIT",
+    "upstream_loc": 133,
+    "cp_loc": 151,
+    "description": "Browser feature support query engine: isSupported, getSupport, find, setBrowserScope, getLatestStableBrowsers"
+  },
+  "ecc-jsbn": {
+    "name": "ecc-jsbn",
+    "version": "0.2.0",
+    "path": "packages/ecc-jsbn",
+    "source": "npm/ecc-jsbn@0.2.0",
+    "license": "MIT",
+    "upstream_loc": 861,
+    "cp_loc": 994,
+    "description": "Elliptic Curve Cryptography over jsbn BigInteger: secp128r1/secp160r1/secp192r1/secp224r1/secp256r1, ECPointFp, ECDH"
+  },
+  "stylehacks": {
+    "name": "stylehacks",
+    "version": "9.0.8",
+    "path": "packages/stylehacks",
+    "source": "npm/stylehacks@9.0.8",
+    "license": "MIT",
+    "upstream_loc": 998,
+    "cp_loc": 818,
+    "description": "CSS browser hack detector for IE/Firefox/Safari/Opera selector, property, value, and media query hacks"
+  },
+  "flow-enums-runtime": {
+    "name": "flow-enums-runtime",
+    "version": "0.0.6",
+    "path": "packages/flow-enums-runtime",
+    "source": "npm/flow-enums-runtime@0.0.6",
+    "license": "MIT",
+    "upstream_loc": 115,
+    "cp_loc": 124,
+    "description": "Meta Flow Enums runtime: Mirrored, cast, isValid, members, getName"
   }
 }

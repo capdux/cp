@@ -1,0 +1,7 @@
+{
+  "name": "flow-enums-runtime",
+  "version": "0.0.6",
+  "description": "Meta Flow Enums runtime: Mirrored, cast, isValid, members, getName",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

@@ -1,0 +1,14 @@
+{
+  "name": "unicode-vo",
+  "ver": "0.1.0",
+  "description": "Unicode UAX #50 Vertical_Orientation property lookup table and char_orientation for CP",
+  "main": "src/index.cp",
+  "license": "MIT/Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "unicode-vo",
+    "version": "0.1.0",
+    "repo": "https://github.com/RazrFalcon/unicode-vo",
+    "license": "MIT/Apache-2.0"
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "name": "stylehacks",
+  "version": "9.0.8",
+  "description": "CSS browser hack detector for IE/Firefox/Safari/Opera selector, property, value, and media query hacks",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

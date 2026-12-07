@@ -1,0 +1,14 @@
+{
+  "name": "multibase",
+  "ver": "0.9.3",
+  "description": "IPFS/IPLD self-describing multibase encoder and decoder (Base2/8/10/16/32/36/45/58/64/Identity) for CP",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "crates.io",
+    "name": "multibase",
+    "version": "0.9.3",
+    "repo": "https://github.com/multiformats/rust-multibase",
+    "license": "MIT"
+  }
+}

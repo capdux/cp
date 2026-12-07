@@ -1,0 +1,14 @@
+{
+  "name": "deltae",
+  "ver": "0.3.2",
+  "description": "CIE76, CIE94 (Graphics & Textiles), CIEDE2000, and CMC(l:c) perceptual color difference (Delta E) calculator with CIE Lab, Lch, and XYZ conversions for CP",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "crates.io",
+    "name": "deltae",
+    "version": "0.3.2",
+    "repo": "https://gitlab.com/ryanobeirne/deltae.git",
+    "license": "MIT"
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "name": "local-ip-address",
+  "ver": "0.6.15",
+  "description": "Retrieve local machine IPv4/IPv6 addresses, broadcast IP, and network interface tables via Linux Netlink (RTNETLINK) and procfs for CP",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "local-ip-address",
+    "version": "0.6.15",
+    "repo": "https://github.com/LeoBorai/local-ip-address",
+    "license": "MIT OR Apache-2.0"
+  }
+}

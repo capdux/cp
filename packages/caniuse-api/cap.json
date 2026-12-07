@@ -1,0 +1,7 @@
+{
+  "name": "caniuse-api",
+  "version": "4.0.0",
+  "description": "Browser feature support query engine: isSupported, getSupport, find, setBrowserScope, getLatestStableBrowsers",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

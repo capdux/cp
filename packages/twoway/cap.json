@@ -1,0 +1,14 @@
+{
+  "name": "twoway",
+  "ver": "0.2.2",
+  "description": "Fast O(n) time / O(1) space Two-Way substring & byte-slice search (find_bytes, rfind_bytes, find_str, rfind_str, SIMD fast-path, BMH, StrSearcher) for CP",
+  "main": "src/index.cp",
+  "license": "MIT/Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "twoway",
+    "version": "0.2.2",
+    "repo": "https://github.com/bluss/twoway",
+    "license": "MIT/Apache-2.0"
+  }
+}

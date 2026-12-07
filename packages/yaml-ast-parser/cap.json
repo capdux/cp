@@ -1,0 +1,7 @@
+{
+  "name": "yaml-ast-parser",
+  "version": "0.0.43",
+  "description": "YAML 1.2 AST parser with source offsets, scalar/mapping/sequence/anchor/alias nodes, scalar inference, and dumper",
+  "entry": "src/index.cp",
+  "license": "Apache-2.0"
+}
