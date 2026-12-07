@@ -1,13 +1,11 @@
-// Source: npm/anser@2.3.6 (https://github.com/IonicaBizau/anser, MIT) | Upstream LOC: 634 -> CP LOC: 876 (138.2%)
+// Source: npm/anser@2.3.6 (https://github.com/IonicaBizau/anser, MIT) | Upstream LOC: 634 -> CP LOC: 753 (118.8%)
 // Originally written by @drudru (https://github.com/drudru/ansi_up), MIT, 2011.
 const std = @import("std");
-
 /// An entry in the 16-color standard/bright ANSI color table.
 pub struct AnsiColorEntry {
     pub color: []const u8,
     pub class_name: []const u8,
 }
-
 /// Standard (row 0) and bright (row 1) ANSI color definitions matching `anser@2.3.6`.
 pub const ANSI_COLORS: [2][8]AnsiColorEntry = [
     [
@@ -31,48 +29,28 @@ pub const ANSI_COLORS: [2][8]AnsiColorEntry = [
         AnsiColorEntry { color: "255, 255, 255", class_name: "ansi-bright-white" },
     ],
 ];
-
 /// Options passed to `ansiToHtml`, `ansiToJson`, and `Anser` processing methods.
 pub struct AnserOptions {
-    /// If `true`, return structured `AnserJsonEntry` chunks.
     pub json: bool = false,
-    /// If `true`, emit CSS classes (`ansi-*-fg/bg`) instead of inline `style="..."`.
     pub use_classes: bool = false,
-    /// If `true`, filter out empty chunks when returning JSON output.
     pub remove_empty: bool = false,
-    /// Set automatically to `true` when the input contains a carriage return `\r`.
     pub clearLine: bool = false,
 }
-
 /// Structured representation of a parsed ANSI chunk (mirrors `AnserJsonEntry`).
 pub struct AnserJsonEntry {
-    /// The text content of this chunk.
     pub content: []u8,
-    /// Foreground color (RGB string or CSS class name), or `null`.
     pub fg: ([]u8)? = null,
-    /// Background color (RGB string or CSS class name), or `null`.
     pub bg: ([]u8)? = null,
-    /// Foreground RGB string when 24-bit truecolor is used with `use_classes: true`.
     pub fg_truecolor: ([]u8)? = null,
-    /// Background RGB string when 24-bit truecolor is used with `use_classes: true`.
     pub bg_truecolor: ([]u8)? = null,
-    /// `true` if the `reverse` SGR decoration inverted foreground and background.
     pub isInverted: bool = false,
-    /// `true` if a carriage return `\r` was detected in the input.
     pub clearLine: bool = false,
-    /// The most recently added decoration name, or `null`.
     pub decoration: ([]const u8)? = null,
-    /// All active decoration names (`bold`, `dim`, `italic`, `underline`, `blink`, `reverse`, `hidden`, `strikethrough`).
     pub decorations: std.ArrayListUnmanaged([]const u8) = .{},
-    /// `true` if ANSI colors or decorations were applied to this chunk.
     pub was_processed: bool = false,
-
-    /// Return `true` if `content` is empty.
     pub fn isEmpty(): bool {
         return _.content.len == 0;
     }
-
-    /// Free all owned buffers inside this entry.
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         alloc.free(_.content);
         if (s := _.fg) alloc.free(s);
@@ -82,7 +60,6 @@ pub struct AnserJsonEntry {
         _.decorations.deinit(alloc);
     }
 }
-
 /// Free a slice of `AnserJsonEntry` values returned by `ansiToJson`.
 pub fn freeJsonEntries(alloc: std.mem.Allocator, entries: []AnserJsonEntry) {
     let i: usize = 0;
@@ -92,7 +69,6 @@ pub fn freeJsonEntries(alloc: std.mem.Allocator, entries: []AnserJsonEntry) {
     }
     alloc.free(entries);
 }
-
 /// Replace an optional owned string field, freeing any previous value.
 fn setOptString(alloc: std.mem.Allocator, slot: *(([]u8)?), value: ([]const u8)?): !void {
     if (old := slot.*) {
@@ -103,12 +79,10 @@ fn setOptString(alloc: std.mem.Allocator, slot: *(([]u8)?), value: ([]const u8)?
         slot.* = try alloc.dupe(u8, v);
     }
 }
-
 /// Escape `&`, `<`, `>`, and `"` for HTML output (internal implementation).
 fn escapeForHtmlImpl(alloc: std.mem.Allocator, txt: []const u8): ![]u8 {
     let out: std.ArrayListUnmanaged(u8) = .{};
     errdefer out.deinit(alloc);
-
     for (c of txt) {
         switch (c) {
             '&' => try out.appendSlice(alloc, "&amp;"),
@@ -118,15 +92,12 @@ fn escapeForHtmlImpl(alloc: std.mem.Allocator, txt: []const u8): ![]u8 {
             else => try out.append(alloc, c),
         }
     }
-
     return try out.toOwnedSlice(alloc);
 }
-
 /// Return `true` if `c` is an ASCII hexadecimal digit `[0-9A-Fa-f]`.
 fn isHexDigit(c: u8): bool {
     return (c >= '0' && c <= '9') || (c >= 'A' && c <= 'F') || (c >= 'a' && c <= 'f');
 }
-
 /// Return `true` if `c` is allowed in the RFC 3986 linkify character class:
 /// `[A-Za-z0-9#;/?:@=+$',_.!~*()[\]-]`
 fn isLinkChar(c: u8): bool {
@@ -138,13 +109,11 @@ fn isLinkChar(c: u8): bool {
         else => false,
     };
 }
-
 /// Replace `http://` and `https://` URLs with `<a href="...">...</a>` tags
 /// matching upstream `linkRegex` (internal implementation).
 fn linkifyImpl(alloc: std.mem.Allocator, txt: []const u8): ![]u8 {
     let out: std.ArrayListUnmanaged(u8) = .{};
     errdefer out.deinit(alloc);
-
     let i: usize = 0;
     while (i < txt.len) {
         let prefix_len: usize = 0;
@@ -153,7 +122,6 @@ fn linkifyImpl(alloc: std.mem.Allocator, txt: []const u8): ![]u8 {
         } else if (i + 8 <= txt.len && std.mem.eql(u8, txt[i .. i + 8], "https://")) {
             prefix_len = 8;
         }
-
         if (prefix_len > 0) {
             let j: usize = i + prefix_len;
             while (j < txt.len) {
@@ -167,7 +135,6 @@ fn linkifyImpl(alloc: std.mem.Allocator, txt: []const u8): ![]u8 {
                     break;
                 }
             }
-
             if (j > i + prefix_len) {
                 const url = txt[i..j];
                 try out.appendSlice(alloc, "<a href=\"");
@@ -179,14 +146,11 @@ fn linkifyImpl(alloc: std.mem.Allocator, txt: []const u8): ![]u8 {
                 continue;
             }
         }
-
         try out.append(alloc, txt[i]);
         i += 1;
     }
-
     return try out.toOwnedSlice(alloc);
 }
-
 /// Parsed CSI sequence components corresponding to the four capture groups of
 /// `/^([!\x3c-\x3f]*)([\d;]*)([\x20-\x2c]*[\x40-\x7e])([\s\S]*)/m`.
 struct CsiMatch {
@@ -195,11 +159,9 @@ struct CsiMatch {
     cmd: []const u8,
     rest: []const u8,
 }
-
 /// Match a CSI command at the start of `text` (after `ESC [` has been stripped).
 fn matchCsi(text: []const u8): CsiMatch? {
     let pos: usize = 0;
-
     // Group 1: [!\x3c-\x3f]*
     const g1_start = pos;
     while (pos < text.len) {
@@ -211,7 +173,6 @@ fn matchCsi(text: []const u8): CsiMatch? {
         }
     }
     const g1_end = pos;
-
     // Group 2: [\d;]*
     const g2_start = pos;
     while (pos < text.len) {
@@ -223,7 +184,6 @@ fn matchCsi(text: []const u8): CsiMatch? {
         }
     }
     const g2_end = pos;
-
     // Group 3: [\x20-\x2c]*[\x40-\x7e]
     const g3_start = pos;
     while (pos < text.len) {
@@ -239,7 +199,6 @@ fn matchCsi(text: []const u8): CsiMatch? {
     if (final_byte < 0x40 || final_byte > 0x7e) return null;
     pos += 1;
     const g3_end = pos;
-
     return CsiMatch {
         prefix: text[g1_start..g1_end],
         params: text[g2_start..g2_end],
@@ -247,7 +206,6 @@ fn matchCsi(text: []const u8): CsiMatch? {
         rest: text[pos..],
     };
 }
-
 /// Parse a base-10 integer prefix like JavaScript `parseInt(str)`, returning `null` if NaN.
 fn jsParseInt(s: []const u8): i32? {
     let i: usize = 0;
@@ -271,7 +229,6 @@ fn jsParseInt(s: []const u8): i32? {
     if (i == start) return null;
     return if (neg) -val else val;
 }
-
 /// The `Anser` stateful ANSI escape sequence parser and converter.
 pub struct Anser {
     pub fg: ([]u8)? = null,
@@ -282,44 +239,30 @@ pub struct Anser {
     pub decorations: std.ArrayListUnmanaged([]const u8) = .{},
     pub palette_initialized: bool = false,
     pub palette_colors: [256](([]u8)?) = std.mem.zeroes([256](([]u8)?)),
-
-    /// Create a new `Anser` parser instance.
     pub static fn init(): Anser {
         return Anser {};
     }
-
-    /// Escape `&`, `<`, `>`, and `"` for HTML output.
     pub static fn escapeForHtml(alloc: std.mem.Allocator, txt: []const u8): ![]u8 {
         return try escapeForHtmlImpl(alloc, txt);
     }
-
-    /// Replace URLs in `txt` with HTML `<a>` anchor tags.
     pub static fn linkify(alloc: std.mem.Allocator, txt: []const u8): ![]u8 {
         return try linkifyImpl(alloc, txt);
     }
-
-    /// Convert ANSI-encoded text into HTML `<span>` markup.
     pub static fn ansiToHtml(alloc: std.mem.Allocator, txt: []const u8, options: AnserOptions): ![]u8 {
         let parser = Anser.init();
         defer parser.deinit(alloc);
         return try parser.toHtml(alloc, txt, options);
     }
-
-    /// Convert ANSI-encoded text into an array of structured `AnserJsonEntry` chunks.
     pub static fn ansiToJson(alloc: std.mem.Allocator, txt: []const u8, options: AnserOptions): ![]AnserJsonEntry {
         let parser = Anser.init();
         defer parser.deinit(alloc);
         return try parser.toJson(alloc, txt, options);
     }
-
-    /// Strip ANSI escape sequences and return plain text.
     pub static fn ansiToText(alloc: std.mem.Allocator, txt: []const u8): ![]u8 {
         let parser = Anser.init();
         defer parser.deinit(alloc);
         return try parser.toText(alloc, txt);
     }
-
-    /// Free all internal state owned by this `Anser` instance.
     pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (s := _.fg) alloc.free(s);
         if (s := _.bg) alloc.free(s);
@@ -338,14 +281,9 @@ pub struct Anser {
             _.palette_initialized = false;
         }
     }
-
-    /// Initialize the 256-color xterm palette (indices 0..15 system colors,
-    /// 16..231 6x6x6 RGB cube, 232..255 grayscale ramp).
     pub fn setupPalette(*_, alloc: std.mem.Allocator): !void {
         if (_.palette_initialized) return;
-
         let idx: usize = 0;
-
         // Index 0..15: System colors
         let i: usize = 0;
         while (i < 2) {
@@ -357,7 +295,6 @@ pub struct Anser {
             }
             i += 1;
         }
-
         // Index 16..231: RGB 6x6x6
         const levels: [6]u8 = [0, 95, 135, 175, 215, 255];
         let r: usize = 0;
@@ -378,7 +315,6 @@ pub struct Anser {
             }
             r += 1;
         }
-
         // Index 232..255: Grayscale
         let level: u16 = 8;
         let k: usize = 0;
@@ -392,11 +328,8 @@ pub struct Anser {
             level += 10;
             k += 1;
         }
-
         _.palette_initialized = true;
     }
-
-    /// Remove the first occurrence of `decoration` from active decorations.
     pub fn removeDecoration(*_, decoration: []const u8) {
         let i: usize = 0;
         while (i < _.decorations.items.len) {
@@ -407,8 +340,6 @@ pub struct Anser {
             i += 1;
         }
     }
-
-    /// Convert ANSI input into HTML output on this parser instance.
     pub fn toHtml(*_, alloc: std.mem.Allocator, txt: []const u8, options: AnserOptions): ![]u8 {
         const opts = AnserOptions {
             json: false,
@@ -418,8 +349,6 @@ pub struct Anser {
         };
         return try _.processText(alloc, txt, opts, true);
     }
-
-    /// Convert ANSI input into structured `AnserJsonEntry` chunks on this parser instance.
     pub fn toJson(*_, alloc: std.mem.Allocator, txt: []const u8, options: AnserOptions): ![]AnserJsonEntry {
         const opts = AnserOptions {
             json: true,
@@ -429,8 +358,6 @@ pub struct Anser {
         };
         return try _.processJson(alloc, txt, opts, true);
     }
-
-    /// Convert ANSI input into plain text (stripping ANSI escape sequences).
     pub fn toText(*_, alloc: std.mem.Allocator, txt: []const u8): ![]u8 {
         const opts = AnserOptions {
             json: false,
@@ -440,26 +367,19 @@ pub struct Anser {
         };
         return try _.processText(alloc, txt, opts, false);
     }
-
-    /// Process input text into a concatenated string (HTML when `markup` is true, plain text when false).
     fn processText(*_, alloc: std.mem.Allocator, txt: []const u8, options: AnserOptions, markup: bool): ![]u8 {
         let out: std.ArrayListUnmanaged(u8) = .{};
         errdefer out.deinit(alloc);
-
         let it = std.mem.splitSequence(u8, txt, "\x1b[");
         const first_chunk = it.next() orelse "";
         try out.appendSlice(alloc, first_chunk);
-
         while (chunk := it.next()) {
             const rendered = try _.processChunkHtml(alloc, chunk, options, markup);
             defer alloc.free(rendered);
             try out.appendSlice(alloc, rendered);
         }
-
         return try out.toOwnedSlice(alloc);
     }
-
-    /// Process input text into an array of `AnserJsonEntry` chunks.
     fn processJson(*_, alloc: std.mem.Allocator, txt: []const u8, options: AnserOptions, markup: bool): ![]AnserJsonEntry {
         let entries: std.ArrayListUnmanaged(AnserJsonEntry) = .{};
         errdefer {
@@ -470,10 +390,8 @@ pub struct Anser {
             }
             entries.deinit(alloc);
         }
-
         let it = std.mem.splitSequence(u8, txt, "\x1b[");
         const first_chunk = it.next() orelse "";
-
         let first = AnserJsonEntry {
             content: try alloc.dupe(u8, first_chunk),
             clearLine: options.clearLine,
@@ -483,7 +401,6 @@ pub struct Anser {
         } else {
             first.deinit(alloc);
         }
-
         while (chunk := it.next()) {
             let entry = try _.processChunkJson(alloc, chunk, options, markup);
             try applyReverseDecoration(alloc, &entry, options.use_classes);
@@ -493,36 +410,27 @@ pub struct Anser {
                 entry.deinit(alloc);
             }
         }
-
         return try entries.toOwnedSlice(alloc);
     }
-
-    /// Process a single CSI-prefixed chunk into an `AnserJsonEntry`.
     pub fn processChunkJson(*_, alloc: std.mem.Allocator, text: []const u8, options: AnserOptions, markup: bool): !AnserJsonEntry {
         const use_classes = options.use_classes;
-
         let result = AnserJsonEntry {
             content: try alloc.dupe(u8, text),
             clearLine: options.clearLine,
         };
         errdefer result.deinit(alloc);
-
         const maybe_match = matchCsi(text);
         if (maybe_match == null) return result;
         const m = maybe_match.?;
-
         alloc.free(result.content);
         result.content = try alloc.dupe(u8, m.rest);
-
         // We currently support only "SGR" (Select Graphic Rendition).
         if (m.prefix.len != 0 || !std.mem.eql(u8, m.cmd, "m")) {
             return result;
         }
-
         if (!markup) {
             return result;
         }
-
         // Split SGR numeric parameters on ';'
         let nums: std.ArrayListUnmanaged([]const u8) = .{};
         defer nums.deinit(alloc);
@@ -530,13 +438,11 @@ pub struct Anser {
         while (part := num_it.next()) {
             try nums.append(alloc, part);
         }
-
         let idx: usize = 0;
         while (idx < nums.items.len) {
             const num_str = nums.items[idx];
             idx += 1;
             const parsed = jsParseInt(num_str);
-
             if (parsed == null || parsed.? == 0) {
                 try setOptString(alloc, &_.fg, null);
                 try setOptString(alloc, &_.bg, null);
@@ -668,11 +574,9 @@ pub struct Anser {
                 }
             }
         }
-
         if (_.fg == null && _.bg == null && _.decorations.items.len == 0) {
             return result;
         }
-
         if (s := _.fg) result.fg = try alloc.dupe(u8, s);
         if (s := _.bg) result.bg = try alloc.dupe(u8, s);
         if (s := _.fg_truecolor) result.fg_truecolor = try alloc.dupe(u8, s);
@@ -686,47 +590,37 @@ pub struct Anser {
         result.was_processed = true;
         return result;
     }
-
-    /// Process a single chunk into an HTML `<span>` (or raw text if unprocessed).
     pub fn processChunkHtml(*_, alloc: std.mem.Allocator, text: []const u8, options: AnserOptions, markup: bool): ![]u8 {
         let jsonChunk = try _.processChunkJson(alloc, text, options, markup);
         defer jsonChunk.deinit(alloc);
-
         const use_classes = options.use_classes;
         try applyReverseDecoration(alloc, &jsonChunk, use_classes);
-
         if (jsonChunk.isEmpty()) {
             return try alloc.dupe(u8, "");
         }
         if (!jsonChunk.was_processed) {
             return try alloc.dupe(u8, jsonChunk.content);
         }
-
         let colors: std.ArrayListUnmanaged([]u8) = .{};
         defer {
             for (c of colors.items) alloc.free(c);
             colors.deinit(alloc);
         }
-
         let decs: std.ArrayListUnmanaged([]u8) = .{};
         defer {
             for (d of decs.items) alloc.free(d);
             decs.deinit(alloc);
         }
-
         let text_decs: std.ArrayListUnmanaged([]const u8) = .{};
         defer text_decs.deinit(alloc);
-
         let data_attrs: std.ArrayListUnmanaged([]u8) = .{};
         defer {
             for (a of data_attrs.items) alloc.free(a);
             data_attrs.deinit(alloc);
         }
-
         if (jsonChunk.isInverted) {
             try data_attrs.append(alloc, try alloc.dupe(u8, "data-ansi-is-inverted=\"true\""));
         }
-
         if (fg := jsonChunk.fg) {
             if (use_classes) {
                 try colors.append(alloc, try std.fmt.allocPrint(alloc, "{s}-fg", .{fg}));
@@ -739,7 +633,6 @@ pub struct Anser {
                 try colors.append(alloc, try std.fmt.allocPrint(alloc, "color:rgb({s})", .{fg}));
             }
         }
-
         if (bg := jsonChunk.bg) {
             if (use_classes) {
                 try colors.append(alloc, try std.fmt.allocPrint(alloc, "{s}-bg", .{bg}));
@@ -752,7 +645,6 @@ pub struct Anser {
                 try colors.append(alloc, try std.fmt.allocPrint(alloc, "background-color:rgb({s})", .{bg}));
             }
         }
-
         for (d of jsonChunk.decorations.items) {
             if (use_classes) {
                 try decs.append(alloc, try std.fmt.allocPrint(alloc, "ansi-{s}", .{d}));
@@ -770,7 +662,6 @@ pub struct Anser {
                 try text_decs.append(alloc, d);
             }
         }
-
         if (text_decs.items.len > 0) {
             let td_buf: std.ArrayListUnmanaged(u8) = .{};
             defer td_buf.deinit(alloc);
@@ -783,16 +674,13 @@ pub struct Anser {
             }
             try decs.append(alloc, try td_buf.toOwnedSlice(alloc));
         }
-
         let out: std.ArrayListUnmanaged(u8) = .{};
         errdefer out.deinit(alloc);
-
         if (use_classes) {
             try out.appendSlice(alloc, "<span class=\"");
         } else {
             try out.appendSlice(alloc, "<span style=\"");
         }
-
         const sep: u8 = if (use_classes) ' ' else ';';
         let first_item = true;
         for (c of colors.items) {
@@ -806,20 +694,16 @@ pub struct Anser {
             first_item = false;
         }
         try out.append(alloc, '"');
-
         for (attr of data_attrs.items) {
             try out.append(alloc, ' ');
             try out.appendSlice(alloc, attr);
         }
-
         try out.append(alloc, '>');
         try out.appendSlice(alloc, jsonChunk.content);
         try out.appendSlice(alloc, "</span>");
-
         return try out.toOwnedSlice(alloc);
     }
 }
-
 /// Apply the SGR `reverse` decoration by swapping `fg`/`bg` (and truecolor fields)
 /// and removing `"reverse"` from `decorations`.
 fn applyReverseDecoration(alloc: std.mem.Allocator, entry: *AnserJsonEntry, use_classes: bool): !void {
@@ -837,11 +721,9 @@ fn applyReverseDecoration(alloc: std.mem.Allocator, entry: *AnserJsonEntry, use_
             const tmp_fg = entry.fg;
             entry.fg = entry.bg;
             entry.bg = tmp_fg;
-
             const tmp_fg_tc = entry.fg_truecolor;
             entry.fg_truecolor = entry.bg_truecolor;
             entry.bg_truecolor = tmp_fg_tc;
-
             entry.isInverted = true;
             * = entry.decorations.orderedRemove(i);
         } else {
@@ -849,27 +731,22 @@ fn applyReverseDecoration(alloc: std.mem.Allocator, entry: *AnserJsonEntry, use_
         }
     }
 }
-
 /// Top-level convenience function mirroring `Anser.escapeForHtml(txt)`.
 pub fn escapeForHtml(alloc: std.mem.Allocator, txt: []const u8): ![]u8 {
     return try escapeForHtmlImpl(alloc, txt);
 }
-
 /// Top-level convenience function mirroring `Anser.linkify(txt)`.
 pub fn linkify(alloc: std.mem.Allocator, txt: []const u8): ![]u8 {
     return try linkifyImpl(alloc, txt);
 }
-
 /// Top-level convenience function mirroring `Anser.ansiToHtml(txt, options)`.
 pub fn ansiToHtml(alloc: std.mem.Allocator, txt: []const u8, options: AnserOptions): ![]u8 {
     return try Anser.ansiToHtml(alloc, txt, options);
 }
-
 /// Top-level convenience function mirroring `Anser.ansiToJson(txt, options)`.
 pub fn ansiToJson(alloc: std.mem.Allocator, txt: []const u8, options: AnserOptions): ![]AnserJsonEntry {
     return try Anser.ansiToJson(alloc, txt, options);
 }
-
 /// Top-level convenience function mirroring `Anser.ansiToText(txt)`.
 pub fn ansiToText(alloc: std.mem.Allocator, txt: []const u8): ![]u8 {
     return try Anser.ansiToText(alloc, txt);

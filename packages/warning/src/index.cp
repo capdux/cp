@@ -1,4 +1,4 @@
-// Source: npm/warning@4.0.3 (https://github.com/BerkeleyTrue/warning, MIT) | Upstream LOC: 62 -> CP LOC: 92 (148.4%)
+// Source: npm/warning@4.0.3 (https://github.com/BerkeleyTrue/warning, MIT) | Upstream LOC: 62 -> CP LOC: 68 (109.7%)
 
 const std = @import("std");
 

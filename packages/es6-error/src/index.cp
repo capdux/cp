@@ -1,4 +1,4 @@
-// Source: npm/es6-error@4.1.1 (https://github.com/bjyoungblood/es6-error, MIT) | Upstream LOC: 152 -> CP LOC: 130 (85.5%)
+// Source: npm/es6-error@4.1.1 (https://github.com/bjyoungblood/es6-error, MIT) | Upstream LOC: 152 -> CP LOC: 135 (88.8%)
 
 const std = @import("std");
 
@@ -74,6 +74,26 @@ pub struct ExtendableError {
         return false;
     }
 
+    /// Return the depth of the `.cause` chain (0 if no cause is attached).
+    pub fn causeDepth(): usize {
+        let depth: usize = 0;
+        let cur = _.cause;
+        while (c := cur) {
+            depth += 1;
+            cur = c.cause;
+        }
+        return depth;
+    }
+
+    /// Return the root cause error at the bottom of the `.cause` chain (or `null` if none).
+    pub fn rootCause(): (*const ExtendableError)? {
+        let cur = _.cause orelse return null;
+        while (next := cur.cause) {
+            cur = next;
+        }
+        return cur;
+    }
+
     /// Format as `"<name>: <message>"` or `"<name>"` if message is empty (mirrors `Error.prototype.toString()`).
     pub fn toString(allocator: std.mem.Allocator): ![]u8 {
         if (_.message.len == 0) {
@@ -90,6 +110,24 @@ pub struct ExtendableError {
             return std.fmt.allocPrint(allocator, "{s}\n{s}", .{ head, st });
         }
         return head;
+    }
+
+    /// Format the full error chain including all nested `Caused by:` entries.
+    pub fn formatChain(allocator: std.mem.Allocator): ![]u8 {
+        let out: std.ArrayListUnmanaged(u8) = .empty;
+        errdefer out.deinit(allocator);
+        const first = try _.formatWithStack(allocator);
+        defer allocator.free(first);
+        try out.appendSlice(allocator, first);
+        let cur = _.cause;
+        while (c := cur) {
+            const part = try c.formatWithStack(allocator);
+            defer allocator.free(part);
+            try out.appendSlice(allocator, "\nCaused by: ");
+            try out.appendSlice(allocator, part);
+            cur = c.cause;
+        }
+        return out.toOwnedSlice(allocator);
     }
 }
 
