@@ -1,0 +1,8 @@
+{
+  "name": "cranelift-entity",
+  "version": "0.138.1",
+  "description": "Data structures using densely numbered entity references as mapping keys (PrimaryMap, SecondaryMap, SparseMap, EntitySet, EntityList, ListPool, PackedOption, BoxedSlice) — 1:1 port of crates.io/cranelift-entity",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "Apache-2.0 WITH LLVM-exception"
+}

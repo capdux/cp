@@ -1,0 +1,7 @@
+{
+  "name": "loop9",
+  "version": "0.1.5",
+  "description": "Tiny helper function to visit every pixel in an image together with its 8 neighboring pixels, duplicating pixels on the edges",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

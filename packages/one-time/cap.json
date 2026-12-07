@@ -1,0 +1,7 @@
+{
+  "name": "one-time",
+  "version": "1.0.0",
+  "description": "Run the supplied function exactly one time (once) — 1:1 port of npm/one-time",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

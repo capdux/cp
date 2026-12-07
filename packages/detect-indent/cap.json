@@ -1,0 +1,7 @@
+{
+  "name": "detect-indent",
+  "version": "7.0.2",
+  "description": "Detect the indentation of code",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

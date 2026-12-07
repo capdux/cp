@@ -1,0 +1,7 @@
+{
+  "name": "enabled",
+  "version": "2.0.0",
+  "description": "Check if a certain debug flag is enabled — 1:1 port of npm/enabled",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

@@ -1,0 +1,8 @@
+{
+  "name": "cranelift-bforest",
+  "version": "0.138.1",
+  "description": "A forest of B+-trees sharing a single node pool (MapForest, Map, MapCursor, MapCursorMut, MapIter, MapIntoIter, MapRange, SetForest, Set, SetCursor, SetIter) — 1:1 port of crates.io/cranelift-bforest",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "Apache-2.0 WITH LLVM-exception"
+}

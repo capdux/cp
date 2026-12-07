@@ -2241,3 +2241,24 @@
   - `packages/param-case/`（`param-case@4.0.0`）+ `cap/test/testPkgParamCase.cp`
   - `packages/pascal-case/`（`pascal-case@4.0.0`）+ `cap/test/testPkgPascalCase.cp`
 - **文档与注册**：运行 `python3 scripts/gen_pkg_docs.py --apply` 自动生成全部 16 套英文 `README.md`、中文 `README.zh-CN.md`、`README_AGENT.md` 与 `src/index.d.cp`，并更新 `packages/registry.json`（全库总数达 **1,050**）。
+
+## 2026-12-07 — Top 2000 真实下载榜生态迁移 Batch 9（16 个裸库，16/16 `cap test -m` PASS；生态总计 1,066 包）
+- **新增 crates.io 纯 CP 裸库（7 个）**：
+  - `packages/blowfish/`（`blowfish@0.10.0`，140.4% LOC / 619 LOC，Blowfish BE/LE + bcrypt `saltedExpandKey`）+ `cap/test/testPkgBlowfish.cp`
+  - `packages/unicode-bom/`（`unicode-bom@2.0.3`，101.0% LOC）+ `cap/test/testPkgUnicodeBom.cp`
+  - `packages/loop9/`（`loop9@0.1.5`，218.6% LOC）+ `cap/test/testPkgLoop9.cp`
+  - `packages/nonempty/`（`nonempty@0.12.0`，98.9% LOC / 1,129 LOC）+ `cap/test/testPkgNonempty.cp`
+  - `packages/cranelift-entity/`（`cranelift-entity@0.138.1`，102.6% LOC / 2,689 LOC，PrimaryMap/SecondaryMap/EntitySet/ListPool/PackedOption）+ `cap/test/testPkgCraneliftEntity.cp`
+  - `packages/ryu-js/`（`ryu-js@1.0.4`，84.8% LOC / 3,384 LOC，18 模块完整 ECMAScript Ryu 浮点格式化与解析）+ `cap/test/testPkgRyuJs.cp`
+  - `packages/cranelift-bforest/`（`cranelift-bforest@0.138.1`，90.0% LOC / 2,445 LOC，紧凑 B+ 树森林）+ `cap/test/testPkgCraneliftBforest.cp`
+- **新增 npm 纯 CP 裸库（9 个）**：
+  - `packages/detect-indent/`（`detect-indent@7.0.2`，196.3% LOC）+ `cap/test/testPkgDetectIndent.cp`
+  - `packages/fast-querystring/`（`fast-querystring@1.1.2`，160.8% LOC）+ `cap/test/testPkgFastQuerystring.cp`
+  - `packages/netmask/`（`netmask@2.1.2`，198.6% LOC / 882 LOC，完整 IPv4 CIDR 子网掩码计算）+ `cap/test/testPkgNetmask.cp`
+  - `packages/snake-case/`（`snake-case@4.0.0`）+ `cap/test/testPkgSnakeCase.cp`
+  - `packages/common-tags/`（`common-tags@1.8.2`，160.6% LOC / 999 LOC，16 种内置模板标签 + 8 种变换器）+ `cap/test/testPkgCommonTags.cp`
+  - `packages/kuler/`（`kuler@2.0.0`，129.7% LOC）+ `cap/test/testPkgKuler.cp`
+  - `packages/enabled/`（`enabled@2.0.0`，267.6% LOC）+ `cap/test/testPkgEnabled.cp`
+  - `packages/text-hex/`（`text-hex@1.0.0`，291.7% LOC）+ `cap/test/testPkgTextHex.cp`
+  - `packages/one-time/`（`one-time@1.0.0`，247.1% LOC）+ `cap/test/testPkgOneTime.cp`
+- **文档与注册**：运行 `python3 scripts/gen_pkg_docs.py --apply` 自动生成全部 16 套英文 `README.md`、中文 `README.zh-CN.md`、`README_AGENT.md` 与 `src/index.d.cp`，并更新 `packages/registry.json`（全库总数达 **1,066**）。

@@ -996,3 +996,9 @@
   - `sqlformat`：`FormatOptions.inline` 重命名为 `inline_mode` 避开 Zig 保留字 `inline`。
   - `blake2b-simd`：`many.cp` 中 `hash_many_jobs` 切片可变写入修正、`blake2bp.cp` 消除 `count` 参数遮蔽、`avx2.cp` 重命名 `i0..i3` 为 `k0..k3`（避开 Zig 位宽原语名）、`dispatch.cp` 移除多余 `u128` 导入。
 - **结果**：16/16 全部 `cap test -m` PASS，`gen_pkg_docs.py --apply` 16/16 零失败，`sync_session_audit.py --check` 零遗漏。累计 Top 2000 已完成 **125 个包（125/125 PASS）**，CP 包生态总数达 **1,050 个**。
+
+## 2026-12-07 — Top 2000 真实下载榜生态迁移 Batch 9 执行记录
+- **批次规模**：4 路并行子智能体完成 16 个包（7 个 crates.io + 9 个 npm），其中 **15 个包零修改一次性通过 `cap test -m`**（含 3,384 LOC / 18 模块的 `ryu-js` 与 2,445 LOC 的 `cranelift-bforest`）！
+- **验证与自愈修复**：
+  - `cranelift-entity`：仅修正 `map.cp` 与 `list.cp` 中 6 处 `const` -> `let` 可变指针/切片绑定即全量通过。
+- **结果**：16/16 全部 `cap test -m` PASS，`gen_pkg_docs.py --apply` 16/16 零失败，`sync_session_audit.py --check` 零遗漏。累计 Top 2000 已完成 **141 个包（141/141 PASS）**，CP 包生态总数达 **1,066 个**。

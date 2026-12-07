@@ -1,0 +1,8 @@
+{
+  "name": "ryu-js",
+  "version": "1.0.4",
+  "description": "Fast ECMAScript-compliant floating-point to decimal string conversion (Ryū algorithm, Buffer, format64, format32, format64ToFixed, s2d, s2f) — 1:1 port of crates.io/ryu-js",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "Apache-2.0 OR BSL-1.0"
+}

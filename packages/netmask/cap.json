@@ -1,0 +1,7 @@
+{
+  "name": "netmask",
+  "version": "2.1.2",
+  "description": "Parse and lookup IP network blocks",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

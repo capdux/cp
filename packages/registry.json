@@ -20663,5 +20663,181 @@
     "source": "npm/pascal-case@4.0.0 (https://github.com/blakeembrey/change-case, MIT) | Upstream LOC: 12 -> CP LOC: 418 (3483.3%)",
     "registry": "npm",
     "upstream": "pascal-case@4.0.0"
+  },
+  "blowfish": {
+    "name": "blowfish",
+    "version": "0.10.0",
+    "description": "Blowfish block cipher (big-endian, little-endian, and bcrypt salted key expansion)",
+    "path": "packages/blowfish",
+    "entry": "src/index.cp",
+    "license": "MIT OR Apache-2.0",
+    "source": "crates.io/blowfish@0.10.0 (https://github.com/RustCrypto/block-ciphers, MIT OR Apache-2.0) | Upstream LOC: 441 -> CP LOC: 619 (140.4%)",
+    "registry": "crates.io",
+    "upstream": "blowfish@0.10.0"
+  },
+  "unicode-bom": {
+    "name": "unicode-bom",
+    "version": "2.0.3",
+    "description": "Unicode byte-order mark detection for files and byte arrays",
+    "path": "packages/unicode-bom",
+    "entry": "src/index.cp",
+    "license": "Apache-2.0",
+    "source": "crates.io/unicode-bom@2.0.3 (https://gitlab.com/philbooth/unicode-bom, Apache-2.0) | Upstream LOC: 309 -> CP LOC: 312 (101.0%)",
+    "registry": "crates.io",
+    "upstream": "unicode-bom@2.0.3"
+  },
+  "loop9": {
+    "name": "loop9",
+    "version": "0.1.5",
+    "description": "Tiny helper function to visit every pixel in an image together with its 8 neighboring pixels, duplicating pixels on the edges",
+    "path": "packages/loop9",
+    "entry": "src/index.cp",
+    "license": "MIT",
+    "source": "crates.io/loop9@0.1.5 (https://gitlab.com/kornelski/loop9.git, MIT) | Upstream LOC: 118 -> CP LOC: 258 (218.6%)",
+    "registry": "crates.io",
+    "upstream": "loop9@0.1.5"
+  },
+  "nonempty": {
+    "name": "nonempty",
+    "version": "0.12.0",
+    "description": "Correct by construction non-empty vector",
+    "path": "packages/nonempty",
+    "entry": "src/index.cp",
+    "license": "MIT",
+    "source": "crates.io/nonempty@0.12.0 (https://github.com/cloudhead/nonempty, MIT) | Upstream LOC: 1141 -> CP LOC: 1129 (98.9%)",
+    "registry": "crates.io",
+    "upstream": "nonempty@0.12.0"
+  },
+  "cranelift-entity": {
+    "name": "cranelift-entity",
+    "version": "0.138.1",
+    "description": "Data structures using densely numbered entity references as mapping keys (PrimaryMap, SecondaryMap, SparseMap, EntitySet, EntityList, ListPool, PackedOption, BoxedSlice) — 1:1 port of crates.io/cranelift-entity",
+    "path": "packages/cranelift-entity",
+    "entry": "src/index.cp",
+    "license": "Apache-2.0 WITH LLVM-exception",
+    "source": "crates.io/cranelift-entity@0.138.1 (https://github.com/bytecodealliance/wasmtime, Apache-2.0 WITH LLVM-exception) | Upstream LOC: 2621 -> CP LOC: 2689 (102.6%)",
+    "registry": "crates.io",
+    "upstream": "cranelift-entity@0.138.1"
+  },
+  "ryu-js": {
+    "name": "ryu-js",
+    "version": "1.0.4",
+    "description": "Fast ECMAScript-compliant floating-point to decimal string conversion (Ryū algorithm, Buffer, format64, format32, format64ToFixed, s2d, s2f) — 1:1 port of crates.io/ryu-js",
+    "path": "packages/ryu-js",
+    "entry": "src/index.cp",
+    "license": "Apache-2.0 OR BSL-1.0",
+    "source": "crates.io/ryu-js@1.0.4 (https://github.com/boa-dev/ryu-js, Apache-2.0 OR BSL-1.0) | Upstream LOC: 3992 -> CP LOC: 3384 (84.8%)",
+    "registry": "crates.io",
+    "upstream": "ryu-js@1.0.4"
+  },
+  "cranelift-bforest": {
+    "name": "cranelift-bforest",
+    "version": "0.138.1",
+    "description": "A forest of B+-trees sharing a single node pool (MapForest, Map, MapCursor, MapCursorMut, MapIter, MapIntoIter, MapRange, SetForest, Set, SetCursor, SetIter) — 1:1 port of crates.io/cranelift-bforest",
+    "path": "packages/cranelift-bforest",
+    "entry": "src/index.cp",
+    "license": "Apache-2.0 WITH LLVM-exception",
+    "source": "crates.io/cranelift-bforest@0.138.1 (https://github.com/bytecodealliance/wasmtime, Apache-2.0 WITH LLVM-exception) | Upstream LOC: 2716 -> CP LOC: 2445 (90.0%)",
+    "registry": "crates.io",
+    "upstream": "cranelift-bforest@0.138.1"
+  },
+  "detect-indent": {
+    "name": "detect-indent",
+    "version": "7.0.2",
+    "description": "Detect the indentation of code",
+    "path": "packages/detect-indent",
+    "entry": "src/index.cp",
+    "license": "MIT",
+    "source": "npm/detect-indent@7.0.2 (https://github.com/sindresorhus/detect-indent, MIT) | Upstream LOC: 163 -> CP LOC: 320 (196.3%)",
+    "registry": "npm",
+    "upstream": "detect-indent@7.0.2"
+  },
+  "fast-querystring": {
+    "name": "fast-querystring",
+    "version": "1.1.2",
+    "description": "A fast alternative to legacy querystring module",
+    "path": "packages/fast-querystring",
+    "entry": "src/index.cp",
+    "license": "MIT",
+    "source": "npm/fast-querystring@1.1.2 (https://github.com/anonrig/fast-querystring, MIT) | Upstream LOC: 311 -> CP LOC: 500 (160.8%)",
+    "registry": "npm",
+    "upstream": "fast-querystring@1.1.2"
+  },
+  "netmask": {
+    "name": "netmask",
+    "version": "2.1.2",
+    "description": "Parse and lookup IP network blocks",
+    "path": "packages/netmask",
+    "entry": "src/index.cp",
+    "license": "MIT",
+    "source": "npm/netmask@2.1.2 (https://github.com/rs/node-netmask, MIT) | Upstream LOC: 444 -> CP LOC: 882 (198.6%)",
+    "registry": "npm",
+    "upstream": "netmask@2.1.2"
+  },
+  "snake-case": {
+    "name": "snake-case",
+    "version": "4.0.0",
+    "description": "Transform into a lower case string with underscores between words",
+    "path": "packages/snake-case",
+    "entry": "src/index.cp",
+    "license": "MIT",
+    "source": "npm/snake-case@4.0.0 (https://github.com/blakeembrey/change-case, MIT) | Upstream LOC: 5 -> CP LOC: 333 (6660.0%)",
+    "registry": "npm",
+    "upstream": "snake-case@4.0.0"
+  },
+  "common-tags": {
+    "name": "common-tags",
+    "version": "1.8.2",
+    "description": "A few common utility template tags for ES2015 — 1:1 port of npm/common-tags",
+    "path": "packages/common-tags",
+    "entry": "src/index.cp",
+    "license": "MIT",
+    "source": "npm/common-tags@1.8.2 (https://github.com/zspecza/common-tags, MIT) | Upstream LOC: 622 -> CP LOC: 999 (160.6%)",
+    "registry": "npm",
+    "upstream": "common-tags@1.8.2"
+  },
+  "kuler": {
+    "name": "kuler",
+    "version": "2.0.0",
+    "description": "Color your terminal using CSS/hex color codes — 1:1 port of npm/kuler",
+    "path": "packages/kuler",
+    "entry": "src/index.cp",
+    "license": "MIT",
+    "source": "npm/kuler@2.0.0 (https://github.com/3rd-Eden/kuler, MIT) | Upstream LOC: 118 -> CP LOC: 153 (129.7%)",
+    "registry": "npm",
+    "upstream": "kuler@2.0.0"
+  },
+  "enabled": {
+    "name": "enabled",
+    "version": "2.0.0",
+    "description": "Check if a certain debug flag is enabled — 1:1 port of npm/enabled",
+    "path": "packages/enabled",
+    "entry": "src/index.cp",
+    "license": "MIT",
+    "source": "npm/enabled@2.0.0 (https://github.com/3rd-Eden/enabled, MIT) | Upstream LOC: 34 -> CP LOC: 91 (267.6%)",
+    "registry": "npm",
+    "upstream": "enabled@2.0.0"
+  },
+  "text-hex": {
+    "name": "text-hex",
+    "version": "1.0.0",
+    "description": "Generate a hex color from the given text — 1:1 port of npm/text-hex",
+    "path": "packages/text-hex",
+    "entry": "src/index.cp",
+    "license": "MIT",
+    "source": "npm/text-hex@1.0.0 (https://github.com/3rd-Eden/text-hex, MIT) | Upstream LOC: 24 -> CP LOC: 70 (291.7%)",
+    "registry": "npm",
+    "upstream": "text-hex@1.0.0"
+  },
+  "one-time": {
+    "name": "one-time",
+    "version": "1.0.0",
+    "description": "Run the supplied function exactly one time (once) — 1:1 port of npm/one-time",
+    "path": "packages/one-time",
+    "entry": "src/index.cp",
+    "license": "MIT",
+    "source": "npm/one-time@1.0.0 (https://github.com/3rd-Eden/one-time, MIT) | Upstream LOC: 85 -> CP LOC: 210 (247.1%)",
+    "registry": "npm",
+    "upstream": "one-time@1.0.0"
   }
 }

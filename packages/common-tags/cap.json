@@ -1,0 +1,7 @@
+{
+  "name": "common-tags",
+  "version": "1.8.2",
+  "description": "A few common utility template tags for ES2015 — 1:1 port of npm/common-tags",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

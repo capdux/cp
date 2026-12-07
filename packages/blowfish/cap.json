@@ -1,0 +1,7 @@
+{
+  "name": "blowfish",
+  "version": "0.10.0",
+  "description": "Blowfish block cipher (big-endian, little-endian, and bcrypt salted key expansion)",
+  "entry": "src/index.cp",
+  "license": "MIT OR Apache-2.0"
+}

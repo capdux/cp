@@ -1,0 +1,7 @@
+{
+  "name": "fast-querystring",
+  "version": "1.1.2",
+  "description": "A fast alternative to legacy querystring module",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

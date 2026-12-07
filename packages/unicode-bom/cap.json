@@ -1,0 +1,7 @@
+{
+  "name": "unicode-bom",
+  "version": "2.0.3",
+  "description": "Unicode byte-order mark detection for files and byte arrays",
+  "entry": "src/index.cp",
+  "license": "Apache-2.0"
+}
