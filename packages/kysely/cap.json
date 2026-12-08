@@ -1,0 +1,7 @@
+{
+  "name": "kysely",
+  "version": "0.29.9",
+  "description": "Type-safe SQL query builder for CP (npm kysely@0.29.9 pure-CP port)",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

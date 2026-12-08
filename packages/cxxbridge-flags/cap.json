@@ -1,0 +1,14 @@
+{
+  "name": "cxxbridge-flags",
+  "version": "1.0.205",
+  "description": "Compiler configuration of the cxx crate (1:1 port of crates.io/cxxbridge-flags)",
+  "entry": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "cxxbridge-flags",
+    "ver": "1.0.205",
+    "repo": "https://github.com/dtolnay/cxx",
+    "license": "MIT OR Apache-2.0"
+  }
+}

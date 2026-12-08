@@ -1,0 +1,7 @@
+{
+  "name": "vscode-languageserver-protocol",
+  "version": "3.18.7",
+  "description": "VS Code Language Server Protocol 3.18 message definitions, types, and JSON-RPC framing (npm vscode-languageserver-protocol@3.18.7 pure-CP port)",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

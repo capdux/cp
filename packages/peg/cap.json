@@ -1,0 +1,14 @@
+{
+  "name": "peg",
+  "version": "0.8.6",
+  "description": "Parsing Expression Grammar (PEG) parser engine and runtime re-exports in pure CP (1:1 port of crates.io/peg)",
+  "entry": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "crates.io",
+    "name": "peg",
+    "ver": "0.8.6",
+    "repo": "https://github.com/kevinmehall/rust-peg",
+    "license": "MIT"
+  }
+}

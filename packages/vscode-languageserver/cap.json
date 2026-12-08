@@ -1,0 +1,7 @@
+{
+  "name": "vscode-languageserver",
+  "version": "11.0.2",
+  "description": "VS Code Language Server implementation for CP (npm vscode-languageserver@11.0.2 pure-CP port)",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

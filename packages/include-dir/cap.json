@@ -1,0 +1,14 @@
+{
+  "name": "include-dir",
+  "version": "0.7.4",
+  "description": "Embed and query the contents of a directory tree in pure CP (1:1 port of crates.io/include_dir)",
+  "entry": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "crates.io",
+    "name": "include_dir",
+    "ver": "0.7.4",
+    "repo": "https://github.com/Michael-F-Bryan/include_dir",
+    "license": "MIT"
+  }
+}

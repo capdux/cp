@@ -1,0 +1,14 @@
+{
+  "name": "unty",
+  "version": "0.0.5",
+  "description": "Explicitly type and downcast generic values at compile time in CP (1:1 port of crates.io/unty)",
+  "entry": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "unty",
+    "ver": "0.0.5",
+    "repo": "https://github.com/bincode-org/unty",
+    "license": "MIT OR Apache-2.0"
+  }
+}

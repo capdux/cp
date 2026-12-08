@@ -3,7 +3,7 @@
   "description": "Global deduplication & mapping registry for CP stdlib (cap:*) and @cap/* packages absorbed from npm and crates.io.",
   "capdux_registry_url": "https://registry.capdux.org/v1/registry.json",
   "github_raw_url": "https://raw.githubusercontent.com/capdux/cp/main/packages/registry.json",
-  "updated_at": "2026-12-08T12:53:24Z",
+  "updated_at": "2026-12-08T13:07:48Z",
   "entries": [
     {
       "source_registry": "npm",
@@ -29313,5 +29313,65 @@
     "description": "All-in-One Cross-Platform Keyring for CP (1:1 port of crates.io/keyring)",
     "path": "packages/keyring",
     "entry": "packages/keyring/src/index.cp"
+  },
+  "msw": {
+    "version": "3.0.10",
+    "description": "Seamless REST/GraphQL/WebSocket/SSE API mocking library for browser and Node (npm msw@3.0.10 pure-CP port)",
+    "path": "packages/msw",
+    "entry": "packages/msw/src/index.cp"
+  },
+  "vscode-languageserver-protocol": {
+    "version": "3.18.7",
+    "description": "VS Code Language Server Protocol 3.18 message definitions, types, and JSON-RPC framing (npm vscode-languageserver-protocol@3.18.7 pure-CP port)",
+    "path": "packages/vscode-languageserver-protocol",
+    "entry": "packages/vscode-languageserver-protocol/src/index.cp"
+  },
+  "kysely": {
+    "version": "0.29.9",
+    "description": "Type-safe SQL query builder for CP (npm kysely@0.29.9 pure-CP port)",
+    "path": "packages/kysely",
+    "entry": "packages/kysely/src/index.cp"
+  },
+  "date-fns-jalali": {
+    "version": "4.4.0-2",
+    "description": "Modern Jalali (Persian/Solar Hijri) date utility library (npm date-fns-jalali@4.4.0-2 pure-CP port)",
+    "path": "packages/date-fns-jalali",
+    "entry": "packages/date-fns-jalali/src/index.cp"
+  },
+  "vscode-languageserver": {
+    "version": "11.0.2",
+    "description": "VS Code Language Server implementation for CP (npm vscode-languageserver@11.0.2 pure-CP port)",
+    "path": "packages/vscode-languageserver",
+    "entry": "packages/vscode-languageserver/src/index.cp"
+  },
+  "cxxbridge-flags": {
+    "version": "1.0.205",
+    "description": "Compiler configuration of the cxx crate (1:1 port of crates.io/cxxbridge-flags)",
+    "path": "packages/cxxbridge-flags",
+    "entry": "packages/cxxbridge-flags/src/index.cp"
+  },
+  "include-dir": {
+    "version": "0.7.4",
+    "description": "Embed and query the contents of a directory tree in pure CP (1:1 port of crates.io/include_dir)",
+    "path": "packages/include-dir",
+    "entry": "packages/include-dir/src/index.cp"
+  },
+  "peg": {
+    "version": "0.8.6",
+    "description": "Parsing Expression Grammar (PEG) parser engine and runtime re-exports in pure CP (1:1 port of crates.io/peg)",
+    "path": "packages/peg",
+    "entry": "packages/peg/src/index.cp"
+  },
+  "as-slice": {
+    "version": "0.2.1",
+    "description": "Generic AsSlice and AsMutSlice slice view adapters for arrays, slices, and pointers in CP (1:1 port of crates.io/as-slice)",
+    "path": "packages/as-slice",
+    "entry": "packages/as-slice/src/index.cp"
+  },
+  "unty": {
+    "version": "0.0.5",
+    "description": "Explicitly type and downcast generic values at compile time in CP (1:1 port of crates.io/unty)",
+    "path": "packages/unty",
+    "entry": "packages/unty/src/index.cp"
   }
 }

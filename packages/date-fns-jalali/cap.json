@@ -1,0 +1,7 @@
+{
+  "name": "date-fns-jalali",
+  "version": "4.4.0-2",
+  "description": "Modern Jalali (Persian/Solar Hijri) date utility library (npm date-fns-jalali@4.4.0-2 pure-CP port)",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

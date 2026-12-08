@@ -1,0 +1,14 @@
+{
+  "name": "as-slice",
+  "version": "0.2.1",
+  "description": "Generic AsSlice and AsMutSlice slice view adapters for arrays, slices, and pointers in CP (1:1 port of crates.io/as-slice)",
+  "entry": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "as-slice",
+    "ver": "0.2.1",
+    "repo": "https://github.com/japaric/as-slice",
+    "license": "MIT OR Apache-2.0"
+  }
+}
