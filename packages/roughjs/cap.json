@@ -1,0 +1,7 @@
+{
+  "name": "roughjs",
+  "version": "4.6.6",
+  "description": "Sketchy hand-drawn graphics generator with deterministic PRNG, hachure/cross-hatch/zigzag/dashed/dots fillers, SVG path parser, RoughGenerator, and RoughSVG",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

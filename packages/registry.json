@@ -28173,5 +28173,65 @@
     "upstream_loc": 3319,
     "cp_loc": 2698,
     "description": "HashiCorp Yamux stream multiplexer with 12-byte framing and BDP flow control migrated from crates.io/yamux@0.14.1"
+  },
+  "csso": {
+    "version": "5.0.5",
+    "description": "CSS minifier with structural optimizations: CSS AST parser/generator, color/number/dimension/shorthand replacement, specificity engine, and 8-pass restructuring",
+    "path": "packages/csso",
+    "entry": "packages/csso/src/index.cp"
+  },
+  "intl-messageformat": {
+    "version": "12.2.1",
+    "description": "ICU MessageFormat compiler and formatter with number, date, time, plural, selectordinal, select, XML tags, and FormatError diagnostics",
+    "path": "packages/intl-messageformat",
+    "entry": "packages/intl-messageformat/src/index.cp"
+  },
+  "fast-json-stringify": {
+    "version": "7.4.1",
+    "description": "JSON Schema Draft-07 compiled fast JSON serializer with coercion, ISO date-time formatting, $ref resolver, combinators, validator, projection planner, and standalone codegen",
+    "path": "packages/fast-json-stringify",
+    "entry": "packages/fast-json-stringify/src/index.cp"
+  },
+  "roughjs": {
+    "version": "4.6.6",
+    "description": "Sketchy hand-drawn graphics generator with deterministic PRNG, hachure/cross-hatch/zigzag/dashed/dots fillers, SVG path parser, RoughGenerator, and RoughSVG",
+    "path": "packages/roughjs",
+    "entry": "packages/roughjs/src/index.cp"
+  },
+  "stream-json": {
+    "version": "3.9.0",
+    "description": "Incremental streaming JSON/JSONC/JSONL tokenizer, assembler, disassembler, stringer, path filters (pick/filter/ignore/replace), streamers (array/object/values), and RFC 8259 verifier",
+    "path": "packages/stream-json",
+    "entry": "packages/stream-json/src/index.cp"
+  },
+  "linkifyjs": {
+    "version": "4.4.0",
+    "description": "Find URLs and email addresses in plain text with IANA TLD validation, balanced punctuation handling, and HTML link rendering",
+    "path": "packages/linkifyjs",
+    "entry": "packages/linkifyjs/src/index.cp"
+  },
+  "oniguruma-parser": {
+    "version": "0.12.2",
+    "description": "Parser, tokenizer, AST generator, traverser, and optimizer for Oniguruma regular expressions",
+    "path": "packages/oniguruma-parser",
+    "entry": "packages/oniguruma-parser/src/index.cp"
+  },
+  "oniguruma-to-es": {
+    "version": "4.3.6",
+    "description": "Convert Oniguruma regular expressions to native JavaScript / ECMAScript RegExp patterns and flags",
+    "path": "packages/oniguruma-to-es",
+    "entry": "packages/oniguruma-to-es/src/index.cp"
+  },
+  "remeda": {
+    "version": "2.62.4",
+    "description": "Type-safe functional utility library for arrays, strings, numbers, sorting, binary search, objects, and predicates",
+    "path": "packages/remeda",
+    "entry": "packages/remeda/src/index.cp"
+  },
+  "codepage": {
+    "version": "1.15.0",
+    "description": "Pure CP character encoding / codepage conversion library (114 authentic SheetJS SBCS tables, UTF-7/8/16/32, and CJK DBCS support)",
+    "path": "packages/codepage",
+    "entry": "packages/codepage/src/index.cp"
   }
 }

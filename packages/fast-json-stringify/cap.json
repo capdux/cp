@@ -1,0 +1,7 @@
+{
+  "name": "fast-json-stringify",
+  "version": "7.4.1",
+  "description": "JSON Schema Draft-07 compiled fast JSON serializer with coercion, ISO date-time formatting, $ref resolver, combinators, validator, projection planner, and standalone codegen",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

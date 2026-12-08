@@ -1,0 +1,7 @@
+{
+  "name": "stream-json",
+  "version": "3.9.0",
+  "description": "Incremental streaming JSON/JSONC/JSONL tokenizer, assembler, disassembler, stringer, path filters (pick/filter/ignore/replace), streamers (array/object/values), and RFC 8259 verifier",
+  "entry": "src/index.cp",
+  "license": "BSD-3-Clause"
+}

@@ -1,0 +1,7 @@
+{
+  "name": "intl-messageformat",
+  "version": "12.2.1",
+  "description": "ICU MessageFormat compiler and formatter with number, date, time, plural, selectordinal, select, XML tags, and FormatError diagnostics",
+  "entry": "src/index.cp",
+  "license": "BSD-3-Clause"
+}

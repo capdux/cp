@@ -1,0 +1,7 @@
+{
+  "name": "csso",
+  "version": "5.0.5",
+  "description": "CSS minifier with structural optimizations: CSS AST parser/generator, color/number/dimension/shorthand replacement, specificity engine, and 8-pass restructuring",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

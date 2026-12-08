@@ -1,0 +1,7 @@
+{
+  "name": "oniguruma-parser",
+  "version": "0.12.2",
+  "description": "Parser, tokenizer, AST generator, traverser, and optimizer for Oniguruma regular expressions",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

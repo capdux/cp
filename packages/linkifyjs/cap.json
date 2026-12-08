@@ -1,0 +1,7 @@
+{
+  "name": "linkifyjs",
+  "version": "4.4.0",
+  "description": "Find URLs and email addresses in plain text with IANA TLD validation, balanced punctuation handling, and HTML link rendering",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

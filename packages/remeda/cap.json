@@ -1,0 +1,7 @@
+{
+  "name": "remeda",
+  "version": "2.62.4",
+  "description": "Type-safe functional utility library for arrays, strings, numbers, sorting, binary search, objects, and predicates",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

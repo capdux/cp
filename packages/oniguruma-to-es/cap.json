@@ -1,0 +1,7 @@
+{
+  "name": "oniguruma-to-es",
+  "version": "4.3.6",
+  "description": "Convert Oniguruma regular expressions to native JavaScript / ECMAScript RegExp patterns and flags",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}
