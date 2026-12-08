@@ -1,0 +1,16 @@
+{
+  "name": "lsp-types",
+  "version": "0.97.0",
+  "ver": "0.97.0",
+  "description": "Types for interaction with a language server, using VSCode's Language Server Protocol (1:1 pure CP port of crates.io/lsp-types@0.97.0)",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "crates.io",
+    "name": "lsp-types",
+    "ver": "0.97.0",
+    "repo": "https://github.com/gluon-lang/lsp-types",
+    "license": "MIT"
+  }
+}

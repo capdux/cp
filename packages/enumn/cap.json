@@ -1,0 +1,7 @@
+{
+  "name": "enumn",
+  "version": "0.1.14",
+  "description": "Convert primitive integers into unit enum variants via safe discriminant lookup and #[derive(N)] codegen (migrated from crates.io/enumn)",
+  "entry": "src/index.cp",
+  "license": "MIT OR Apache-2.0"
+}

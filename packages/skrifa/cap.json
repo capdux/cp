@@ -1,0 +1,8 @@
+{
+  "name": "skrifa",
+  "version": "0.50.0",
+  "description": "Metadata reader, glyph metrics, variation space, color glyph painter (COLRv0/COLRv1), bitmap strikes, and TrueType/CFF/CFF2/VARC/autohint outline scaler — 100% pure-CP port of crates.io/skrifa@0.50.0",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0"
+}

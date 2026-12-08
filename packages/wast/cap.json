@@ -1,0 +1,15 @@
+{
+  "name": "wast",
+  "version": "264.0.0",
+  "description": "WebAssembly text format (WAT/WAST) lexer, parser, name resolver, and binary encoder for Core Modules and Component Model (1:1 port of crates.io/wast)",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
+  "source": {
+    "registry": "crates.io",
+    "name": "wast",
+    "ver": "264.0.0",
+    "repo": "https://github.com/bytecodealliance/wasm-tools/tree/main/crates/wast",
+    "license": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT"
+  }
+}

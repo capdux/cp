@@ -1,0 +1,28 @@
+[English](./README.md) | [简体中文](./README.zh-CN.md) | [AI 智能体速查](./README_AGENT.md)
+
+# quote-use
+
+> 版本：`0.9.0` | 许可证：`MIT` | 类型声明：[src/index.d.cp](./src/index.d.cp)
+
+Rewrite quoted Rust token streams with # use imports and core/std prelude qualification (migrated from crates.io/quote-use)
+
+## 安装与导入
+
+```bash
+cap add quote-use
+```
+
+```cp
+import { parseUseDirective } from "quote-use";
+```
+
+## 核心导出 API
+
+- `export enum PreludeMode`
+- `export fn parseUseDirective(line: &[]u8): UseImport?;`
+- `export fn expandQuoteUse(allocator: std.mem.Allocator, input: &[]u8, initial_prelude: PreludeMode): ![]u8;`
+- `export fn qualifyIdentifiers(allocator: std.mem.Allocator, body: &[]u8, user_imports: &[]UseImport, prelude: PreludeMode): ![]u8;`
+- `export fn lookupImport(ident: &[]u8, user_imports: &[]UseImport, prelude: PreludeMode): (&[]u8)?;`
+- `export fn trailingSegment(p: &[]u8): &[]u8;`
+- `export fn isIdentStart(ch: u8): bool;`
+- `export fn isIdentCont(ch: u8): bool;`

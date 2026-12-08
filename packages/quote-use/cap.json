@@ -1,0 +1,7 @@
+{
+  "name": "quote-use",
+  "version": "0.9.0",
+  "description": "Rewrite quoted Rust token streams with # use imports and core/std prelude qualification (migrated from crates.io/quote-use)",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

@@ -1,0 +1,8 @@
+{
+  "name": "protobuf-parse",
+  "version": "3.7.2",
+  "description": "Pure CP parser and typechecker for Protocol Buffers (.proto) files (proto2/proto3) producing FileDescriptorProto / FileDescriptorSet — 1:1 port of crates.io/protobuf-parse",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT"
+}

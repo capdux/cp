@@ -1,0 +1,7 @@
+{
+  "name": "inherent",
+  "version": "1.0.14",
+  "description": "Attribute macro expander making trait impl methods callable inherently on Self without importing the trait (migrated from crates.io/inherent)",
+  "entry": "src/index.cp",
+  "license": "MIT OR Apache-2.0"
+}

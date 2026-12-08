@@ -3,7 +3,7 @@
   "description": "Global deduplication & mapping registry for CP stdlib (cap:*) and @cap/* packages absorbed from npm and crates.io.",
   "capdux_registry_url": "https://registry.capdux.org/v1/registry.json",
   "github_raw_url": "https://raw.githubusercontent.com/capdux/cp/main/packages/registry.json",
-  "updated_at": "2026-12-08T16:04:48Z",
+  "updated_at": "2026-12-08T16:34:44Z",
   "entries": [
     {
       "source_registry": "npm",
@@ -29913,5 +29913,65 @@
     "description": "Parse Rust attribute arguments into typed structs (Flag, NameValue, NameArgs, Name, ToTokens delimiter groups) (migrated from crates.io/structmeta)",
     "path": "packages/structmeta",
     "entry": "packages/structmeta/src/index.cp"
+  },
+  "read-fonts": {
+    "version": "0.47.0",
+    "description": "Zero-copy OpenType/TrueType/PostScript/AAT font table reader, FontRef, TableProvider, IntSet/BitSet, CFF/CFF2/Type1/CharString evaluator, TrueType bytecode decoder, and high-level font model — 100% pure-CP port of crates.io/read-fonts@0.47.0",
+    "path": "packages/read-fonts",
+    "entry": "packages/read-fonts/src/index.cp"
+  },
+  "skrifa": {
+    "version": "0.50.0",
+    "description": "Metadata reader, glyph metrics, variation space, color glyph painter (COLRv0/COLRv1), bitmap strikes, and TrueType/CFF/CFF2/VARC/autohint outline scaler — 100% pure-CP port of crates.io/skrifa@0.50.0",
+    "path": "packages/skrifa",
+    "entry": "packages/skrifa/src/index.cp"
+  },
+  "wast": {
+    "version": "264.0.0",
+    "description": "WebAssembly text format (WAT/WAST) lexer, parser, name resolver, and binary encoder for Core Modules and Component Model (1:1 port of crates.io/wast)",
+    "path": "packages/wast",
+    "entry": "packages/wast/src/index.cp"
+  },
+  "lsp-types": {
+    "version": "0.97.0",
+    "description": "Types for interaction with a language server, using VSCode's Language Server Protocol (1:1 pure CP port of crates.io/lsp-types@0.97.0)",
+    "path": "packages/lsp-types",
+    "entry": "packages/lsp-types/src/index.cp"
+  },
+  "protobuf-parse": {
+    "version": "3.7.2",
+    "description": "Pure CP parser and typechecker for Protocol Buffers (.proto) files (proto2/proto3) producing FileDescriptorProto / FileDescriptorSet — 1:1 port of crates.io/protobuf-parse",
+    "path": "packages/protobuf-parse",
+    "entry": "packages/protobuf-parse/src/index.cp"
+  },
+  "from-variant": {
+    "version": "4.0.0",
+    "description": "Derive From<T> implementations for single-field tuple enum variants with #[from_variant(ignore)] support (migrated from crates.io/from_variant)",
+    "path": "packages/from-variant",
+    "entry": "packages/from-variant/src/index.cp"
+  },
+  "enumn": {
+    "version": "0.1.14",
+    "description": "Convert primitive integers into unit enum variants via safe discriminant lookup and #[derive(N)] codegen (migrated from crates.io/enumn)",
+    "path": "packages/enumn",
+    "entry": "packages/enumn/src/index.cp"
+  },
+  "sealed": {
+    "version": "0.7.0",
+    "description": "Sealed trait pattern attribute expander (#[sealed], #[sealed(erase)], #[sealed(pub(crate))]) (migrated from crates.io/sealed)",
+    "path": "packages/sealed",
+    "entry": "packages/sealed/src/index.cp"
+  },
+  "quote-use": {
+    "version": "0.9.0",
+    "description": "Rewrite quoted Rust token streams with # use imports and core/std prelude qualification (migrated from crates.io/quote-use)",
+    "path": "packages/quote-use",
+    "entry": "packages/quote-use/src/index.cp"
+  },
+  "inherent": {
+    "version": "1.0.14",
+    "description": "Attribute macro expander making trait impl methods callable inherently on Self without importing the trait (migrated from crates.io/inherent)",
+    "path": "packages/inherent",
+    "entry": "packages/inherent/src/index.cp"
   }
 }

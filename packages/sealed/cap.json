@@ -1,0 +1,7 @@
+{
+  "name": "sealed",
+  "version": "0.7.0",
+  "description": "Sealed trait pattern attribute expander (#[sealed], #[sealed(erase)], #[sealed(pub(crate))]) (migrated from crates.io/sealed)",
+  "entry": "src/index.cp",
+  "license": "MIT OR Apache-2.0"
+}

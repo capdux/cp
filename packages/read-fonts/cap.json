@@ -1,0 +1,8 @@
+{
+  "name": "read-fonts",
+  "version": "0.47.0",
+  "description": "Zero-copy OpenType/TrueType/PostScript/AAT font table reader, FontRef, TableProvider, IntSet/BitSet, CFF/CFF2/Type1/CharString evaluator, TrueType bytecode decoder, and high-level font model — 100% pure-CP port of crates.io/read-fonts@0.47.0",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0"
+}

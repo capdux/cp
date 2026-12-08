@@ -1,0 +1,7 @@
+{
+  "name": "from-variant",
+  "version": "4.0.0",
+  "description": "Derive From<T> implementations for single-field tuple enum variants with #[from_variant(ignore)] support (migrated from crates.io/from_variant)",
+  "entry": "src/index.cp",
+  "license": "Apache-2.0"
+}
