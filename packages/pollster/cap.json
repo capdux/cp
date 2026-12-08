@@ -1,0 +1,16 @@
+{
+  "name": "pollster",
+  "version": "1.0.3",
+  "ver": "1.0.3",
+  "description": "Synchronously block the thread until a future completes (1:1 port of crates.io/pollster)",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "pollster",
+    "ver": "1.0.3",
+    "repo": "https://github.com/zesterer/pollster",
+    "license": "MIT OR Apache-2.0"
+  }
+}

@@ -39,7 +39,7 @@ pub fn containsByte(haystack: []const u8, needle: u8): bool {
 }
 
 pub fn firstWildcardPos(pat: []const u8): usize? {
-    for (i of 0..pat.len) if (isGlobChar(pat[i])) return i;
+    for (i of 0..pat.len) if (isGlobChar(pat[i])) return @as(usize, @intCast(i));
     return null;
 }
 

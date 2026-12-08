@@ -1,0 +1,7 @@
+{
+  "name": "buildcheck",
+  "version": "0.0.7",
+  "description": "Build environment checking (a la autoconf) for C/C++ toolchains and Visual Studio detection",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

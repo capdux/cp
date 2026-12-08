@@ -1,0 +1,7 @@
+{
+  "name": "chrome-launcher",
+  "version": "1.2.3",
+  "description": "Launch latest Chrome with the DevTools protocol port open",
+  "entry": "src/index.cp",
+  "license": "Apache-2.0"
+}

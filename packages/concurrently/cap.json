@@ -1,0 +1,7 @@
+{
+  "name": "concurrently",
+  "version": "10.1.0",
+  "description": "Run commands concurrently with prefixing, coloring, wildcards, flow control, and timings",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

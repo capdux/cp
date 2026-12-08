@@ -1,0 +1,16 @@
+{
+  "name": "gix-command",
+  "version": "0.12.2",
+  "ver": "0.12.2",
+  "description": "A crate of the gitoxide project dealing with launching commands with git-specific capabilities (1:1 port of crates.io/gix-command)",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "gix-command",
+    "ver": "0.12.2",
+    "repo": "https://github.com/GitoxideLabs/gitoxide",
+    "license": "MIT OR Apache-2.0"
+  }
+}

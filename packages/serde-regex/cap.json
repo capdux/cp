@@ -1,0 +1,16 @@
+{
+  "name": "serde-regex",
+  "version": "1.2.0",
+  "ver": "1.2.0",
+  "description": "A serde wrapper that (de)serializes regexes as strings (1:1 port of crates.io/serde_regex)",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "serde_regex",
+    "ver": "1.2.0",
+    "repo": "https://github.com/tailhook/serde-regex",
+    "license": "MIT OR Apache-2.0"
+  }
+}

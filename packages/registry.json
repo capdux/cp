@@ -28713,5 +28713,65 @@
     "description": "Collection of caches, LRU/TTL maps, locks, reactive values, PRNG, hashing, and timing queues (npm/thingies@2.6.1)",
     "path": "packages/thingies",
     "entry": "packages/thingies/src/index.cp"
+  },
+  "vergen": {
+    "version": "10.1.0",
+    "description": "Generate build-time cargo:rustc-env instructions for Build, Cargo, Rustc, and Sysinfo metadata (1:1 port of crates.io/vergen)",
+    "path": "packages/vergen",
+    "entry": "packages/vergen/src/index.cp"
+  },
+  "gix-attributes": {
+    "version": "0.38.0",
+    "description": "A crate of the gitoxide project dealing with .gitattributes files (1:1 port of crates.io/gix-attributes)",
+    "path": "packages/gix-attributes",
+    "entry": "packages/gix-attributes/src/index.cp"
+  },
+  "gix-command": {
+    "version": "0.12.2",
+    "description": "A crate of the gitoxide project dealing with launching commands with git-specific capabilities (1:1 port of crates.io/gix-command)",
+    "path": "packages/gix-command",
+    "entry": "packages/gix-command/src/index.cp"
+  },
+  "pollster": {
+    "version": "1.0.3",
+    "description": "Synchronously block the thread until a future completes (1:1 port of crates.io/pollster)",
+    "path": "packages/pollster",
+    "entry": "packages/pollster/src/index.cp"
+  },
+  "serde-regex": {
+    "version": "1.2.0",
+    "description": "A serde wrapper that (de)serializes regexes as strings (1:1 port of crates.io/serde_regex)",
+    "path": "packages/serde-regex",
+    "entry": "packages/serde-regex/src/index.cp"
+  },
+  "concurrently": {
+    "version": "10.1.0",
+    "description": "Run commands concurrently with prefixing, coloring, wildcards, flow control, and timings",
+    "path": "packages/concurrently",
+    "entry": "packages/concurrently/src/index.cp"
+  },
+  "oauth4webapi": {
+    "version": "3.8.9",
+    "description": "OpenID Certified OAuth 2 / OpenID Connect client library for CP",
+    "path": "packages/oauth4webapi",
+    "entry": "packages/oauth4webapi/src/index.cp"
+  },
+  "chrome-launcher": {
+    "version": "1.2.3",
+    "description": "Launch latest Chrome with the DevTools protocol port open",
+    "path": "packages/chrome-launcher",
+    "entry": "packages/chrome-launcher/src/index.cp"
+  },
+  "buildcheck": {
+    "version": "0.0.7",
+    "description": "Build environment checking (a la autoconf) for C/C++ toolchains and Visual Studio detection",
+    "path": "packages/buildcheck",
+    "entry": "packages/buildcheck/src/index.cp"
+  },
+  "openapi3-ts": {
+    "version": "4.6.2",
+    "description": "TypeScript/CP model and builder DSL for OpenAPI 3.0, 3.1, and 3.2 specifications",
+    "path": "packages/openapi3-ts",
+    "entry": "packages/openapi3-ts/src/index.cp"
   }
 }
