@@ -1,0 +1,7 @@
+{
+  "name": "metro-cache",
+  "version": "0.88.1",
+  "description": "Metro bundler multi-tier cache with FileStore, AutoCleanFileStore, HttpStore, HttpGetStore, and stableHash",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

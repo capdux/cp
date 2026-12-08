@@ -1,0 +1,16 @@
+{
+  "name": "gix-submodule",
+  "version": "0.37.0",
+  "ver": "0.37.0",
+  "description": "Primitives for describing git submodules (.gitmodules parsing, overrides, active state, validation) — pure CP port of crates.io/gix-submodule",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "gix-submodule",
+    "ver": "0.37.0",
+    "repo": "https://github.com/GitoxideLabs/gitoxide",
+    "license": "MIT OR Apache-2.0"
+  }
+}

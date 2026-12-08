@@ -1,0 +1,16 @@
+{
+  "name": "docker-credential",
+  "version": "1.4.0",
+  "ver": "1.4.0",
+  "description": "Retrieve Docker/Podman registry credentials from config.json, auth.json, and credential helpers — pure CP port of crates.io/docker_credential",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "docker_credential",
+    "ver": "1.4.0",
+    "repo": "https://github.com/keirlawson/docker_credential",
+    "license": "MIT OR Apache-2.0"
+  }
+}

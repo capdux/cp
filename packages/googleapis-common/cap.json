@@ -1,0 +1,7 @@
+{
+  "name": "googleapis-common",
+  "version": "9.4.0",
+  "description": "Shared core library for Google APIs Node.js clients: URI transcoding, Discovery, Endpoint, APIRequest, AuthPlus & HTTP/2 session pooling",
+  "entry": "src/index.cp",
+  "license": "Apache-2.0"
+}

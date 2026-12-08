@@ -28773,5 +28773,65 @@
     "description": "TypeScript/CP model and builder DSL for OpenAPI 3.0, 3.1, and 3.2 specifications",
     "path": "packages/openapi3-ts",
     "entry": "packages/openapi3-ts/src/index.cp"
+  },
+  "docker-credential": {
+    "version": "1.4.0",
+    "description": "Retrieve Docker/Podman registry credentials from config.json, auth.json, and credential helpers — pure CP port of crates.io/docker_credential",
+    "path": "packages/docker-credential",
+    "entry": "packages/docker-credential/src/index.cp"
+  },
+  "gix-worktree": {
+    "version": "0.60.0",
+    "description": "Git worktree utilities: lock, add/prepare, remove, sparse-checkout cone & pattern matching, and directory/attribute/ignore cache stack — pure CP port of crates.io/gix-worktree",
+    "path": "packages/gix-worktree",
+    "entry": "packages/gix-worktree/src/index.cp"
+  },
+  "gix-filter": {
+    "version": "0.37.0",
+    "description": "Git filter pipelines: ident ($Id$), EOL/CRLF conversion with safecrlf, working-tree-encoding, and clean/smudge/long-running process v2 drivers — pure CP port of crates.io/gix-filter",
+    "path": "packages/gix-filter",
+    "entry": "packages/gix-filter/src/index.cp"
+  },
+  "gix-submodule": {
+    "version": "0.37.0",
+    "description": "Primitives for describing git submodules (.gitmodules parsing, overrides, active state, validation) — pure CP port of crates.io/gix-submodule",
+    "path": "packages/gix-submodule",
+    "entry": "packages/gix-submodule/src/index.cp"
+  },
+  "color-spantrace": {
+    "version": "0.3.0",
+    "description": "A library for colorizing SpanTrace objects in the style of color-backtrace — pure CP port of crates.io/color-spantrace",
+    "path": "packages/color-spantrace",
+    "entry": "packages/color-spantrace/src/index.cp"
+  },
+  "metro-cache": {
+    "version": "0.88.1",
+    "description": "Metro bundler multi-tier cache with FileStore, AutoCleanFileStore, HttpStore, HttpGetStore, and stableHash",
+    "path": "packages/metro-cache",
+    "entry": "packages/metro-cache/src/index.cp"
+  },
+  "openid-client": {
+    "version": "6.9.1",
+    "description": "OpenID Certified Relying Party (RP, Client) implementation for CP built on oauth4webapi",
+    "path": "packages/openid-client",
+    "entry": "packages/openid-client/src/index.cp"
+  },
+  "googleapis-common": {
+    "version": "9.4.0",
+    "description": "Shared core library for Google APIs Node.js clients: URI transcoding, Discovery, Endpoint, APIRequest, AuthPlus & HTTP/2 session pooling",
+    "path": "packages/googleapis-common",
+    "entry": "packages/googleapis-common/src/index.cp"
+  },
+  "html-minifier-terser": {
+    "version": "7.2.0",
+    "description": "Highly configurable, well-tested HTML5 minifier in pure CP",
+    "path": "packages/html-minifier-terser",
+    "entry": "packages/html-minifier-terser/src/index.cp"
+  },
+  "class-transformer": {
+    "version": "0.5.1",
+    "description": "Decorator-driven plain-object <-> class-instance transformation, versioning, groups & serialization in pure CP",
+    "path": "packages/class-transformer",
+    "entry": "packages/class-transformer/src/index.cp"
   }
 }

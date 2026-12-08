@@ -1,0 +1,16 @@
+{
+  "name": "gix-filter",
+  "version": "0.37.0",
+  "ver": "0.37.0",
+  "description": "Git filter pipelines: ident ($Id$), EOL/CRLF conversion with safecrlf, working-tree-encoding, and clean/smudge/long-running process v2 drivers — pure CP port of crates.io/gix-filter",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "gix-filter",
+    "ver": "0.37.0",
+    "repo": "https://github.com/GitoxideLabs/gitoxide",
+    "license": "MIT OR Apache-2.0"
+  }
+}

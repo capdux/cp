@@ -1,0 +1,7 @@
+{
+  "name": "class-transformer",
+  "version": "0.5.1",
+  "description": "Decorator-driven plain-object <-> class-instance transformation, versioning, groups & serialization in pure CP",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

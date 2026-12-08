@@ -1,0 +1,16 @@
+{
+  "name": "color-spantrace",
+  "version": "0.3.0",
+  "ver": "0.3.0",
+  "description": "A library for colorizing SpanTrace objects in the style of color-backtrace — pure CP port of crates.io/color-spantrace",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "color-spantrace",
+    "ver": "0.3.0",
+    "repo": "https://github.com/eyre-rs/eyre",
+    "license": "MIT OR Apache-2.0"
+  }
+}
