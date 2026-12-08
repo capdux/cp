@@ -1,0 +1,7 @@
+{
+  "name": "simba",
+  "version": "0.10.2",
+  "description": "SIMD algebra for Rust",
+  "entry": "src/index.cp",
+  "license": "Apache-2.0"
+}

@@ -1,0 +1,7 @@
+{
+  "name": "exr",
+  "version": "1.74.3",
+  "description": "Read and write OpenEXR files without any unsafe code",
+  "entry": "src/index.cp",
+  "license": "BSD-3-Clause"
+}

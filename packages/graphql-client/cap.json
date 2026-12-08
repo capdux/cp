@@ -1,0 +1,7 @@
+{
+  "name": "graphql-client",
+  "version": "0.16.1",
+  "description": "Typed GraphQL query builder, response parser, error location/path types, and JSON wire codec (migrated from crates.io/graphql_client)",
+  "entry": "src/index.cp",
+  "license": "Apache-2.0 OR MIT"
+}

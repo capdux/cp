@@ -1,0 +1,14 @@
+{
+  "name": "mimalloc",
+  "version": "0.1.52",
+  "description": "High-performance Mimalloc-style GlobalAlloc interface, aligned allocation, and heap stats in pure CP (1:1 port of crates.io/mimalloc)",
+  "entry": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "crates.io",
+    "name": "mimalloc",
+    "ver": "0.1.52",
+    "repo": "https://github.com/purpleprotocol/mimalloc_rust",
+    "license": "MIT"
+  }
+}

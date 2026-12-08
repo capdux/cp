@@ -1,0 +1,7 @@
+{
+  "name": "lexical",
+  "version": "7.0.5",
+  "description": "High-performance number-to-string and string-to-number conversion facade with configurable NumberFormat and options (migrated from crates.io/lexical)",
+  "entry": "src/index.cp",
+  "license": "MIT OR Apache-2.0"
+}

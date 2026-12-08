@@ -1,0 +1,14 @@
+{
+  "name": "multiversion-no-op",
+  "version": "1.0.0",
+  "description": "No-op multiversion target dispatcher stub in pure CP (1:1 port of crates.io/multiversion_no_op)",
+  "entry": "src/index.cp",
+  "license": "Apache-2.0 OR MIT",
+  "source": {
+    "registry": "crates.io",
+    "name": "multiversion_no_op",
+    "ver": "1.0.0",
+    "repo": "https://github.com/hsivonen/multiversion_no_op",
+    "license": "Apache-2.0 OR MIT"
+  }
+}

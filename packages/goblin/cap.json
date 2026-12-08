@@ -1,0 +1,7 @@
+{
+  "name": "goblin",
+  "version": "0.10.7",
+  "description": "An impish, cross-platform, ELF, Mach-o, and PE binary parsing and loading crate",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

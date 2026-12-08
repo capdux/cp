@@ -1,0 +1,14 @@
+{
+  "name": "dlib",
+  "version": "0.5.3",
+  "description": "Dynamic C shared library loader (dlopen/dlsym/dlclose) and symbol resolver in pure CP (1:1 port of crates.io/dlib)",
+  "entry": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "crates.io",
+    "name": "dlib",
+    "ver": "0.5.3",
+    "repo": "https://github.com/elinorbgr/dlib",
+    "license": "MIT"
+  }
+}

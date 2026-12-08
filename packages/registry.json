@@ -3,7 +3,7 @@
   "description": "Global deduplication & mapping registry for CP stdlib (cap:*) and @cap/* packages absorbed from npm and crates.io.",
   "capdux_registry_url": "https://registry.capdux.org/v1/registry.json",
   "github_raw_url": "https://raw.githubusercontent.com/capdux/cp/main/packages/registry.json",
-  "updated_at": "2026-12-08T14:56:16Z",
+  "updated_at": "2026-12-08T15:08:24Z",
   "entries": [
     {
       "source_registry": "npm",
@@ -29733,5 +29733,65 @@
     "description": "Cross-platform system information (OS, CPU, memory, load average, disk, hostname, boottime) in pure CP (1:1 port of crates.io/sys-info)",
     "path": "packages/sys-info",
     "entry": "packages/sys-info/src/index.cp"
+  },
+  "exr": {
+    "version": "1.74.3",
+    "description": "Read and write OpenEXR files without any unsafe code",
+    "path": "packages/exr",
+    "entry": "packages/exr/src/index.cp"
+  },
+  "goblin": {
+    "version": "0.10.7",
+    "description": "An impish, cross-platform, ELF, Mach-o, and PE binary parsing and loading crate",
+    "path": "packages/goblin",
+    "entry": "packages/goblin/src/index.cp"
+  },
+  "simba": {
+    "version": "0.10.2",
+    "description": "SIMD algebra for Rust",
+    "path": "packages/simba",
+    "entry": "packages/simba/src/index.cp"
+  },
+  "tiny-skia": {
+    "version": "0.12.0",
+    "description": "A tiny Skia subset ported to Rust",
+    "path": "packages/tiny-skia",
+    "entry": "packages/tiny-skia/src/index.cp"
+  },
+  "im": {
+    "version": "15.1.0",
+    "description": "Immutable collection datatypes (the fast but not thread safe version)",
+    "path": "packages/im",
+    "entry": "packages/im/src/index.cp"
+  },
+  "multiversion-no-op": {
+    "version": "1.0.0",
+    "description": "No-op multiversion target dispatcher stub in pure CP (1:1 port of crates.io/multiversion_no_op)",
+    "path": "packages/multiversion-no-op",
+    "entry": "packages/multiversion-no-op/src/index.cp"
+  },
+  "mimalloc": {
+    "version": "0.1.52",
+    "description": "High-performance Mimalloc-style GlobalAlloc interface, aligned allocation, and heap stats in pure CP (1:1 port of crates.io/mimalloc)",
+    "path": "packages/mimalloc",
+    "entry": "packages/mimalloc/src/index.cp"
+  },
+  "dlib": {
+    "version": "0.5.3",
+    "description": "Dynamic C shared library loader (dlopen/dlsym/dlclose) and symbol resolver in pure CP (1:1 port of crates.io/dlib)",
+    "path": "packages/dlib",
+    "entry": "packages/dlib/src/index.cp"
+  },
+  "graphql-client": {
+    "version": "0.16.1",
+    "description": "Typed GraphQL query builder, response parser, error location/path types, and JSON wire codec (migrated from crates.io/graphql_client)",
+    "path": "packages/graphql-client",
+    "entry": "packages/graphql-client/src/index.cp"
+  },
+  "lexical": {
+    "version": "7.0.5",
+    "description": "High-performance number-to-string and string-to-number conversion facade with configurable NumberFormat and options (migrated from crates.io/lexical)",
+    "path": "packages/lexical",
+    "entry": "packages/lexical/src/index.cp"
   }
 }
