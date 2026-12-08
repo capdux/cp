@@ -1,0 +1,7 @@
+{
+  "name": "raf",
+  "version": "3.4.1",
+  "description": "requestAnimationFrame / cancelAnimationFrame 60fps scheduler reusing packages/performance-now (migrated from npm/raf@3.4.1)",
+  "license": "MIT",
+  "main": "src/index.cp"
+}

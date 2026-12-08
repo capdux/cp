@@ -1,0 +1,7 @@
+{
+  "name": "pidtree",
+  "version": "1.0.0",
+  "description": "Get all children of a pid",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

@@ -1,0 +1,7 @@
+{
+  "name": "proxy-agent",
+  "version": "8.0.3",
+  "description": "Protocol-aware HTTP/HTTPS/SOCKS/PAC proxy agent dispatcher with bounded LRU agent cache (migrated from npm/proxy-agent@8.0.3)",
+  "license": "MIT",
+  "main": "src/index.cp"
+}

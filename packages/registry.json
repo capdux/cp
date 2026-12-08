@@ -27373,5 +27373,105 @@
     "upstream_loc": 208,
     "cp_loc": 242,
     "description": "Resolves global npm/yarn packages and binaries directories migrated from npm/global-directory@5.0.0"
+  },
+  "launch-editor": {
+    "name": "launch-editor",
+    "version": "2.14.2",
+    "path": "packages/launch-editor",
+    "source": "npm/launch-editor@2.14.2",
+    "license": "MIT",
+    "upstream_loc": 541,
+    "cp_loc": 595,
+    "description": "Open a file at a specific line/column in the user editor across macOS/Linux/Windows migrated from npm/launch-editor@2.14.2"
+  },
+  "extract-zip": {
+    "name": "extract-zip",
+    "version": "2.0.1",
+    "path": "packages/extract-zip",
+    "source": "npm/extract-zip@2.0.1",
+    "license": "BSD-2-Clause",
+    "upstream_loc": 192,
+    "cp_loc": 208,
+    "description": "Unzip archive extractor with path traversal validation and directory creation migrated from npm/extract-zip@2.0.1"
+  },
+  "pidtree": {
+    "name": "pidtree",
+    "version": "1.0.0",
+    "path": "packages/pidtree",
+    "source": "npm/pidtree@1.0.0",
+    "license": "MIT",
+    "upstream_loc": 519,
+    "cp_loc": 480,
+    "description": "Cross-platform process tree inspector returning child PIDs and PPID mappings migrated from npm/pidtree@1.0.0"
+  },
+  "external-editor": {
+    "name": "external-editor",
+    "version": "3.1.0",
+    "path": "packages/external-editor",
+    "source": "npm/external-editor@3.1.0",
+    "license": "MIT",
+    "upstream_loc": 349,
+    "cp_loc": 370,
+    "description": "Edit strings in the user external editor via temp files with cleanup and error types migrated from npm/external-editor@3.1.0"
+  },
+  "get-port-please": {
+    "name": "get-port-please",
+    "version": "3.2.0",
+    "path": "packages/get-port-please",
+    "source": "npm/get-port-please@3.2.0",
+    "license": "MIT",
+    "upstream_loc": 430,
+    "cp_loc": 446,
+    "description": "Find an available TCP port with range scanning, host binding, and fallback strategies migrated from npm/get-port-please@3.2.0"
+  },
+  "raf": {
+    "name": "raf",
+    "version": "3.4.1",
+    "path": "packages/raf",
+    "source": "npm/raf@3.4.1",
+    "license": "MIT",
+    "upstream_loc": 81,
+    "cp_loc": 84,
+    "description": "60fps requestAnimationFrame / cancelAnimationFrame scheduler reusing packages/performance-now migrated from npm/raf@3.4.1"
+  },
+  "lighthouse-logger": {
+    "name": "lighthouse-logger",
+    "version": "2.0.2",
+    "path": "packages/lighthouse-logger",
+    "source": "npm/lighthouse-logger@2.0.2",
+    "license": "Apache-2.0",
+    "upstream_loc": 287,
+    "cp_loc": 254,
+    "description": "Structured Lighthouse logger with level filtering, status/warning events, ANSI helpers, and timing marks migrated from npm/lighthouse-logger@2.0.2"
+  },
+  "proxy-agent": {
+    "name": "proxy-agent",
+    "version": "8.0.3",
+    "path": "packages/proxy-agent",
+    "source": "npm/proxy-agent@8.0.3",
+    "license": "MIT",
+    "upstream_loc": 108,
+    "cp_loc": 112,
+    "description": "Protocol-aware HTTP/HTTPS/SOCKS/PAC proxy agent dispatcher with bounded LRU cache migrated from npm/proxy-agent@8.0.3"
+  },
+  "pac-proxy-agent": {
+    "name": "pac-proxy-agent",
+    "version": "9.1.1",
+    "path": "packages/pac-proxy-agent",
+    "source": "npm/pac-proxy-agent@9.1.1",
+    "license": "MIT",
+    "upstream_loc": 230,
+    "cp_loc": 193,
+    "description": "PAC proxy directive parser, credential sanitizer, SHA-1 script hash cache, and fallback routing migrated from npm/pac-proxy-agent@9.1.1"
+  },
+  "handle-thing": {
+    "name": "handle-thing",
+    "version": "2.0.1",
+    "path": "packages/handle-thing",
+    "source": "npm/handle-thing@2.0.1",
+    "license": "MIT",
+    "upstream_loc": 311,
+    "cp_loc": 263,
+    "description": "Libuv-style stream handle wrapper with pending request queue, readStart/readStop, writeBuffer, and shutdown migrated from npm/handle-thing@2.0.1"
   }
 }

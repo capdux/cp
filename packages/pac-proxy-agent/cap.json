@@ -1,0 +1,7 @@
+{
+  "name": "pac-proxy-agent",
+  "version": "9.1.1",
+  "description": "PAC (Proxy Auto-Config) proxy directive parser, credential sanitizer, SHA-1 script hash cache, and fallback routing (migrated from npm/pac-proxy-agent@9.1.1)",
+  "license": "MIT",
+  "main": "src/index.cp"
+}

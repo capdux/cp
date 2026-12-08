@@ -1,0 +1,7 @@
+{
+  "name": "extract-zip",
+  "version": "2.0.1",
+  "description": "Unzip written in pure CP with safe path extraction and mode handling",
+  "entry": "src/index.cp",
+  "license": "BSD-2-Clause"
+}

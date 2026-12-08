@@ -1,0 +1,7 @@
+{
+  "name": "get-port-please",
+  "version": "3.2.0",
+  "description": "Get an available TCP port to listen",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}
