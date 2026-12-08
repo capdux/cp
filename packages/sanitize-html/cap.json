@@ -1,0 +1,7 @@
+{
+  "name": "sanitize-html",
+  "version": "2.18.2",
+  "description": "Clean up user-submitted HTML, preserving allowlisted elements, attributes, URL schemes, classes, and CSS styles",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

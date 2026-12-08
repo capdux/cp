@@ -1,0 +1,14 @@
+{
+  "name": "libtest-mimic",
+  "version": "0.8.2",
+  "description": "Write your own tests and benchmarks that look and behave like built-in libtest (1:1 port of crates.io/libtest-mimic)",
+  "entry": "src/index.cp",
+  "license": "MIT/Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "libtest-mimic",
+    "ver": "0.8.2",
+    "repo": "https://github.com/LukasKalbertodt/libtest-mimic",
+    "license": "MIT/Apache-2.0"
+  }
+}

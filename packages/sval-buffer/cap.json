@@ -1,0 +1,14 @@
+{
+  "name": "sval-buffer",
+  "version": "2.22.0",
+  "description": "Value and fragment buffering support for sval with compact binary skip-list encoding (1:1 port of crates.io/sval_buffer)",
+  "entry": "src/index.cp",
+  "license": "Apache-2.0 OR MIT",
+  "source": {
+    "registry": "crates.io",
+    "name": "sval_buffer",
+    "ver": "2.22.0",
+    "repo": "https://github.com/sval-rs/sval",
+    "license": "Apache-2.0 OR MIT"
+  }
+}

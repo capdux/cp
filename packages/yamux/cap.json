@@ -1,0 +1,14 @@
+{
+  "name": "yamux",
+  "version": "0.14.1",
+  "description": "Yamux stream multiplexer over reliable ordered connections with BDP auto-tuning flow control and RTT measurement (1:1 port of crates.io/yamux)",
+  "entry": "src/index.cp",
+  "license": "Apache-2.0 OR MIT",
+  "source": {
+    "registry": "crates.io",
+    "name": "yamux",
+    "ver": "0.14.1",
+    "repo": "https://github.com/paritytech/yamux",
+    "license": "Apache-2.0 OR MIT"
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "name": "gix-traverse",
+  "version": "0.65.0",
+  "description": "Commit graph (Simple, Topo) and tree (breadthfirst, depthfirst, Recorder) traversal algorithms for Git (1:1 port of crates.io/gix-traverse)",
+  "entry": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "gix-traverse",
+    "ver": "0.65.0",
+    "repo": "https://github.com/GitoxideLabs/gitoxide",
+    "license": "MIT OR Apache-2.0"
+  }
+}

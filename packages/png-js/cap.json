@@ -1,0 +1,7 @@
+{
+  "name": "png-js",
+  "version": "3.0.0",
+  "description": "A PNG and APNG decoder in CP with chunk parsing, Adam7 interlacing, palette/transparency decoding, and RGBA compositing",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

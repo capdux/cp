@@ -28073,5 +28073,105 @@
     "upstream_loc": 1013,
     "cp_loc": 890,
     "description": "DNS hostname and reverse address lookup wrapping getaddrinfo/getnameinfo migrated from crates.io/dns-lookup@4.0.2"
+  },
+  "brotli": {
+    "name": "brotli",
+    "version": "2.2.0",
+    "path": "packages/brotli",
+    "source": "npm/brotli@2.2.0",
+    "license": "MIT",
+    "upstream_loc": 1869,
+    "cp_loc": 1685,
+    "description": "Brotli compression and decompression reusing lib/pack/brotli migrated from npm/brotli@2.2.0"
+  },
+  "xpath": {
+    "name": "xpath",
+    "version": "0.1.0",
+    "path": "packages/xpath",
+    "source": "npm/xpath@0.1.0",
+    "license": "MIT",
+    "upstream_loc": 5208,
+    "cp_loc": 4194,
+    "description": "XPath 1.0 parser, AST, axes evaluator, and function library reusing cap:xml migrated from npm/xpath@0.1.0"
+  },
+  "png-js": {
+    "name": "png-js",
+    "version": "3.0.0",
+    "path": "packages/png-js",
+    "source": "npm/png-js@3.0.0",
+    "license": "MIT",
+    "upstream_loc": 584,
+    "cp_loc": 696,
+    "description": "PNG image decoder supporting palette, grayscale, alpha, and zlib chunks reusing cap:deflate migrated from npm/png-js@3.0.0"
+  },
+  "xmlbuilder2": {
+    "name": "xmlbuilder2",
+    "version": "4.1.0",
+    "path": "packages/xmlbuilder2",
+    "source": "npm/xmlbuilder2@4.1.0",
+    "license": "MIT",
+    "upstream_loc": 5394,
+    "cp_loc": 4378,
+    "description": "XML builder, DOM serializer, and object/JSON converter reusing cap:xml migrated from npm/xmlbuilder2@4.1.0"
+  },
+  "sanitize-html": {
+    "name": "sanitize-html",
+    "version": "2.18.2",
+    "path": "packages/sanitize-html",
+    "source": "npm/sanitize-html@2.18.2",
+    "license": "MIT",
+    "upstream_loc": 1322,
+    "cp_loc": 1419,
+    "description": "Configurable HTML sanitizer with allowed tags, attributes, schemes, and srcset filtering migrated from npm/sanitize-html@2.18.2"
+  },
+  "gix-traverse": {
+    "name": "gix-traverse",
+    "version": "0.65.0",
+    "path": "packages/gix-traverse",
+    "source": "crates.io/gix-traverse@0.65.0",
+    "license": "MIT OR Apache-2.0",
+    "upstream_loc": 2125,
+    "cp_loc": 2209,
+    "description": "Git commit graph (BFS, Topo, DateOrder) and tree traversal algorithms migrated from crates.io/gix-traverse@0.65.0"
+  },
+  "gix-diff": {
+    "name": "gix-diff",
+    "version": "0.71.0",
+    "path": "packages/gix-diff",
+    "source": "crates.io/gix-diff@0.71.0",
+    "license": "MIT OR Apache-2.0",
+    "upstream_loc": 5675,
+    "cp_loc": 4585,
+    "description": "Git blob, tree, and index diff engine with rename detection and unified patch rendering migrated from crates.io/gix-diff@0.71.0"
+  },
+  "sval-buffer": {
+    "name": "sval-buffer",
+    "version": "2.22.0",
+    "path": "packages/sval-buffer",
+    "source": "crates.io/sval_buffer@2.22.0",
+    "license": "Apache-2.0 OR MIT",
+    "upstream_loc": 3948,
+    "cp_loc": 3191,
+    "description": "Zero-copy and owned value buffering for sval structured streams migrated from crates.io/sval_buffer@2.22.0"
+  },
+  "libtest-mimic": {
+    "name": "libtest-mimic",
+    "version": "0.8.2",
+    "path": "packages/libtest-mimic",
+    "source": "crates.io/libtest-mimic@0.8.2",
+    "license": "MIT/Apache-2.0",
+    "upstream_loc": 1205,
+    "cp_loc": 1388,
+    "description": "Custom test harness compatible with cargo test CLI arguments and output formatters migrated from crates.io/libtest-mimic@0.8.2"
+  },
+  "yamux": {
+    "name": "yamux",
+    "version": "0.14.1",
+    "path": "packages/yamux",
+    "source": "crates.io/yamux@0.14.1",
+    "license": "Apache-2.0 OR MIT",
+    "upstream_loc": 3319,
+    "cp_loc": 2698,
+    "description": "HashiCorp Yamux stream multiplexer with 12-byte framing and BDP flow control migrated from crates.io/yamux@0.14.1"
   }
 }

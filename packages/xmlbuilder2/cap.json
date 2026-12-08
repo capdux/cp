@@ -1,0 +1,7 @@
+{
+  "name": "xmlbuilder2",
+  "version": "4.1.0",
+  "description": "An XML builder, parser, and multi-format converter (XML/JSON/YAML/Object/Streaming CB) in pure CP",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

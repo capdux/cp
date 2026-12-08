@@ -1,0 +1,7 @@
+{
+  "name": "brotli",
+  "version": "2.2.0",
+  "description": "A pure CP port of devongovett/brotli.js — RFC 7932 Brotli compressor and decompressor with full Huffman, context modeling, and 121 dictionary transforms",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

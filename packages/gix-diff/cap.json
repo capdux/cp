@@ -1,0 +1,14 @@
+{
+  "name": "gix-diff",
+  "version": "0.71.0",
+  "description": "Git diffing algorithms: blob unified diff, tree-to-tree diff, index diff, and Git diffcore-delta rename/copy rewrite tracking (1:1 port of crates.io/gix-diff)",
+  "entry": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "gix-diff",
+    "ver": "0.71.0",
+    "repo": "https://github.com/GitoxideLabs/gitoxide",
+    "license": "MIT OR Apache-2.0"
+  }
+}
