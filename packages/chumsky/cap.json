@@ -1,0 +1,14 @@
+{
+  "name": "chumsky",
+  "ver": "0.14.2",
+  "description": "Ergonomic, zero-copy parser combinator library with rich error recovery, Pratt precedence parsing, recursive grammars, text/binary/regex parsers, and Packrat memoization — 1:1 port of crates.io/chumsky",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "crates.io",
+    "name": "chumsky",
+    "ver": "0.14.2",
+    "repo": "https://codeberg.org/zesterer/chumsky",
+    "license": "MIT"
+  }
+}

@@ -3,7 +3,7 @@
   "description": "Global deduplication & mapping registry for CP stdlib (cap:*) and @cap/* packages absorbed from npm and crates.io.",
   "capdux_registry_url": "https://registry.capdux.org/v1/registry.json",
   "github_raw_url": "https://raw.githubusercontent.com/capdux/cp/main/packages/registry.json",
-  "updated_at": "2026-12-03",
+  "updated_at": "2026-12-08T12:53:24Z",
   "entries": [
     {
       "source_registry": "npm",
@@ -29253,5 +29253,65 @@
     "description": "Fast Compound Spring Embedder (fCoSE) layout algorithm for Cytoscape.js with spectral initialization, constraints, and CoSE refinement in pure CP",
     "path": "packages/cytoscape-fcose",
     "entry": "packages/cytoscape-fcose/src/index.cp"
+  },
+  "httpmock": {
+    "version": "0.9.0",
+    "description": "HTTP mocking library for testing HTTP-based services with expressive When/Then fluent API, request matchers, diff/mismatch diagnostics, proxy/forwarding rules, record/playback, YAML static mocks, and TLS configuration — 1:1 port of crates.io/httpmock",
+    "path": "packages/httpmock",
+    "entry": "packages/httpmock/src/index.cp"
+  },
+  "async-tungstenite": {
+    "version": "0.35.0",
+    "description": "Async WebSocket streams, handshakes, byte adapters, and runtime/TLS integrations (WebSocketStream, ClientHandshake, ServerHandshake, MidHandshake, AllowStd, ByteReader, ByteWriter, StreamSwitcher, MaybeTlsStream, Tokio/async-std/smol/gio/TLS adapters) — 1:1 port of crates.io/async-tungstenite",
+    "path": "packages/async-tungstenite",
+    "entry": "packages/async-tungstenite/src/index.cp"
+  },
+  "epaint": {
+    "version": "0.38.0",
+    "description": "Minimal 2D graphics library for turning 2D shapes and text into textured triangles (Mesh, Shape, Tessellator, Fonts, Galley, TextureAtlas, TextureManager, CornerRadius, Margin, Stroke, Shadow) — 1:1 port of crates.io/epaint",
+    "path": "packages/epaint",
+    "entry": "packages/epaint/src/index.cp"
+  },
+  "chumsky": {
+    "version": "0.14.2",
+    "description": "Ergonomic, zero-copy parser combinator library with rich error recovery, Pratt precedence parsing, recursive grammars, text/binary/regex parsers, and Packrat memoization — 1:1 port of crates.io/chumsky",
+    "path": "packages/chumsky",
+    "entry": "packages/chumsky/src/index.cp"
+  },
+  "yup-oauth2": {
+    "version": "12.1.2",
+    "description": "OAuth 2.0 client library for Google and standard OAuth2 services (Installed, Device, Service Account JWT, Impersonation, Authorized User, ADC, External Account / STS, Refresh, Token Storage) — 1:1 port of crates.io/yup-oauth2",
+    "path": "packages/yup-oauth2",
+    "entry": "packages/yup-oauth2/src/index.cp"
+  },
+  "node-gyp-build-optional-packages": {
+    "version": "5.2.2",
+    "description": "Prebuild binary resolver with optional platform package fallback (npm/node-gyp-build-optional-packages@5.2.2)",
+    "path": "packages/node-gyp-build-optional-packages",
+    "entry": "packages/node-gyp-build-optional-packages/src/index.cp"
+  },
+  "console-log": {
+    "version": "1.1.0",
+    "description": "Logger adapter formatting records for web/console output with optional CSS styling (crates.io/console_log@1.1.0)",
+    "path": "packages/console-log",
+    "entry": "packages/console-log/src/index.cp"
+  },
+  "graphql-introspection-query": {
+    "version": "0.3.0",
+    "description": "GraphQL introspection response schema types and JSON parser (crates.io/graphql-introspection-query@0.3.0)",
+    "path": "packages/graphql-introspection-query",
+    "entry": "packages/graphql-introspection-query/src/index.cp"
+  },
+  "value-bag-serde1": {
+    "version": "1.14.1",
+    "description": "Implementation detail for value-bag re-exporting serde1 ecosystem modules (1:1 port of crates.io/value-bag-serde1)",
+    "path": "packages/value-bag-serde1",
+    "entry": "packages/value-bag-serde1/src/index.cp"
+  },
+  "keyring": {
+    "version": "4.2.0",
+    "description": "All-in-One Cross-Platform Keyring for CP (1:1 port of crates.io/keyring)",
+    "path": "packages/keyring",
+    "entry": "packages/keyring/src/index.cp"
   }
 }

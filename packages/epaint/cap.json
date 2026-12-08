@@ -1,0 +1,18 @@
+{
+  "name": "epaint",
+  "ver": "0.38.0",
+  "description": "Minimal 2D graphics library for turning 2D shapes and text into textured triangles (Mesh, Shape, Tessellator, Fonts, Galley, TextureAtlas, TextureManager, CornerRadius, Margin, Stroke, Shadow) — 1:1 port of crates.io/epaint",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "dep": {
+    "emath": "workspace:*",
+    "ecolor": "workspace:*"
+  },
+  "source": {
+    "registry": "crates.io",
+    "name": "epaint",
+    "ver": "0.38.0",
+    "repo": "https://github.com/emilk/egui/tree/main/crates/epaint",
+    "license": "MIT OR Apache-2.0"
+  }
+}

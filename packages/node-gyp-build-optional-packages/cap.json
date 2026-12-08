@@ -1,0 +1,7 @@
+{
+  "name": "node-gyp-build-optional-packages",
+  "version": "5.2.2",
+  "description": "Prebuild binary resolver with optional platform package fallback (npm/node-gyp-build-optional-packages@5.2.2)",
+  "license": "MIT",
+  "main": "src/index.cp"
+}

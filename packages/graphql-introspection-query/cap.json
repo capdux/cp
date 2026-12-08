@@ -1,0 +1,7 @@
+{
+  "name": "graphql-introspection-query",
+  "version": "0.3.0",
+  "description": "GraphQL introspection response schema types and JSON parser (crates.io/graphql-introspection-query@0.3.0)",
+  "license": "MIT OR Apache-2.0",
+  "main": "src/index.cp"
+}

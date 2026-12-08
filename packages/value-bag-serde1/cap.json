@@ -1,0 +1,14 @@
+{
+  "name": "value-bag-serde1",
+  "version": "1.14.1",
+  "description": "Implementation detail for value-bag re-exporting serde1 ecosystem modules (1:1 port of crates.io/value-bag-serde1)",
+  "entry": "src/index.cp",
+  "license": "Apache-2.0 OR MIT",
+  "source": {
+    "registry": "crates.io",
+    "name": "value-bag-serde1",
+    "ver": "1.14.1",
+    "repo": "https://crates.io/crates/value-bag-serde1",
+    "license": "Apache-2.0 OR MIT"
+  }
+}

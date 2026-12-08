@@ -1,0 +1,14 @@
+{
+  "name": "keyring",
+  "version": "4.2.0",
+  "description": "All-in-One Cross-Platform Keyring for CP (1:1 port of crates.io/keyring)",
+  "entry": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "keyring",
+    "ver": "4.2.0",
+    "repo": "https://github.com/open-source-cooperative/keyring-rs",
+    "license": "MIT OR Apache-2.0"
+  }
+}
