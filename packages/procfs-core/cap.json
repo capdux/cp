@@ -1,0 +1,8 @@
+{
+  "name": "procfs-core",
+  "version": "0.18.0",
+  "description": "Core data structures and parsers for Linux /proc filesystem — pure CP port of crates.io/procfs-core",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0"
+}

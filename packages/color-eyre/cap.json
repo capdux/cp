@@ -1,0 +1,8 @@
+{
+  "name": "color-eyre",
+  "version": "0.6.5",
+  "description": "Error report handler for panics and eyre errors with colorful backtraces, source snippets, and custom sections — pure CP port of crates.io/color-eyre",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0"
+}

@@ -1,0 +1,8 @@
+{
+  "name": "ruzstd",
+  "version": "0.9.1",
+  "description": "Pure CP implementation of Zstandard (RFC 8878) compression and decompression — port of crates.io/ruzstd",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT"
+}

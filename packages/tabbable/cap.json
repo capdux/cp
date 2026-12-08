@@ -1,0 +1,7 @@
+{
+  "name": "tabbable",
+  "version": "6.5.3",
+  "description": "Find all tabbable and focusable DOM elements (CP port of focus-trap/tabbable)",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

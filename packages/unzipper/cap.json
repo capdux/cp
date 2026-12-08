@@ -1,0 +1,7 @@
+{
+  "name": "unzipper",
+  "version": "0.12.5",
+  "description": "Streaming & random-access ZIP archive parser, ZipCrypto decryptor, and extractor (CP port of ZJONSSON/node-unzipper)",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

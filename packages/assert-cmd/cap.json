@@ -1,0 +1,8 @@
+{
+  "name": "assert-cmd",
+  "version": "2.2.2",
+  "description": "Test CLI Applications — pure CP port of crates.io/assert_cmd",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0"
+}

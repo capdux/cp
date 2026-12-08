@@ -1,0 +1,11 @@
+{
+  "name": "symbolic-demangle",
+  "version": "13.9.0",
+  "description": "Demangling support for C++ (Itanium & MSVC), Rust (legacy & v0), Swift, and ObjC symbols — pure CP port of crates.io/symbolic-demangle",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "dep": {
+    "symbolic-common": "workspace:*"
+  }
+}

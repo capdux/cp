@@ -1,0 +1,7 @@
+{
+  "name": "seroval",
+  "version": "1.9.0",
+  "description": "Stringify and binary-serialize JS values with cycles, TypedArrays, Maps, Sets, Errors, Streams, and cross-context references (CP port of lxsmnsyc/seroval)",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}
