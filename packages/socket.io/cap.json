@@ -1,0 +1,19 @@
+{
+  "name": "socket.io",
+  "version": "4.8.4",
+  "description": "Socket.IO v4 server: Server, Namespace, ParentNamespace, Socket, Client, BroadcastOperator, RemoteSocket, StrictEventEmitter, Connection State Recovery, and uWS adapter helpers.",
+  "license": "MIT",
+  "main": "src/index.cp",
+  "dep": {
+    "socket.io-parser": "workspace:*",
+    "socket.io-adapter": "workspace:*",
+    "engine.io": "workspace:*"
+  },
+  "source": {
+    "registry": "npm",
+    "name": "socket.io",
+    "version": "4.8.4",
+    "repo": "https://github.com/socketio/socket.io",
+    "license": "MIT"
+  }
+}

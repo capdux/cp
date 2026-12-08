@@ -1,0 +1,14 @@
+{
+  "name": "value-bag-sval2",
+  "version": "1.14.1",
+  "description": "Implementation detail for value-bag re-exporting sval2 ecosystem crates (1:1 port of crates.io/value-bag-sval2)",
+  "entry": "src/index.cp",
+  "license": "Apache-2.0 OR MIT",
+  "source": {
+    "registry": "crates.io",
+    "name": "value-bag-sval2",
+    "ver": "1.14.1",
+    "repo": "https://crates.io/crates/value-bag-sval2",
+    "license": "Apache-2.0 OR MIT"
+  }
+}

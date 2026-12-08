@@ -29073,5 +29073,65 @@
     "description": "Parse and display moments in any timezone — pure CP port of moment-timezone with base60 pack/unpack, Zone transitions, country/link registry, guessing, and utils",
     "path": "packages/moment-timezone",
     "entry": "packages/moment-timezone/src/index.cp"
+  },
+  "value-bag-sval2": {
+    "version": "1.14.1",
+    "description": "Implementation detail for value-bag re-exporting sval2 ecosystem crates (1:1 port of crates.io/value-bag-sval2)",
+    "path": "packages/value-bag-sval2",
+    "entry": "packages/value-bag-sval2/src/index.cp"
+  },
+  "attohttpc": {
+    "version": "0.32.0",
+    "description": "Small, lightweight synchronous HTTP/1.1 client with multipart, chunked transfer, proxy, redirect, and session support (1:1 port of crates.io/attohttpc)",
+    "path": "packages/attohttpc",
+    "entry": "packages/attohttpc/src/index.cp"
+  },
+  "scraper": {
+    "version": "0.29.0",
+    "description": "HTML parsing and querying with CSS selectors (1:1 port of crates.io/scraper)",
+    "path": "packages/scraper",
+    "entry": "packages/scraper/src/index.cp"
+  },
+  "lzma-rust2": {
+    "version": "0.26.0",
+    "description": "Pure-CP LZMA, LZMA2, MicroLZMA, XZ, LZIP, Delta, BCJ (8 architectures), and BCJ2 compression/decompression library (1:1 port of crates.io/lzma-rust2)",
+    "path": "packages/lzma-rust2",
+    "entry": "packages/lzma-rust2/src/index.cp"
+  },
+  "quick-protobuf": {
+    "version": "0.8.1",
+    "description": "Fast, low-allocation Protocol Buffers reader/writer and size computation (1:1 port of crates.io/quick-protobuf)",
+    "path": "packages/quick-protobuf",
+    "entry": "packages/quick-protobuf/src/index.cp"
+  },
+  "unenv": {
+    "version": "1.10.0",
+    "description": "Universal JavaScript/Node.js runtime polyfills, mocks, and environment presets (nodeless, node, deno, cloudflare, vercel, netlify) with Buffer, EventEmitter, HTTP, OS, Stream, Process, AsyncHooks, FS, Net, Path, Crypto, Util, and URL shims.",
+    "path": "packages/unenv",
+    "entry": "packages/unenv/src/index.cp"
+  },
+  "nodemailer": {
+    "version": "10.6.4",
+    "description": "Full-featured email library migrated from nodemailer@10.6.4: RFC 5322 address parser, MIME tree/composer, RFC 2047/2231/2045 codecs, Punycode, DKIM signing, RFC 5321 SMTP client & connection pool, XOAUTH2, Fetch/Cookies, JSON/Stream/Sendmail/SES transports, and well-known services & MIME tables.",
+    "path": "packages/nodemailer",
+    "entry": "packages/nodemailer/src/index.cp"
+  },
+  "socket.io": {
+    "version": "4.8.4",
+    "description": "Socket.IO v4 server: Server, Namespace, ParentNamespace, Socket, Client, BroadcastOperator, RemoteSocket, StrictEventEmitter, Connection State Recovery, and uWS adapter helpers.",
+    "path": "packages/socket.io",
+    "entry": "packages/socket.io/src/index.cp"
+  },
+  "engine.io": {
+    "version": "6.6.13",
+    "description": "Engine.IO v4 (and v3 compatible) server: BaseServer, Server, uServer, Socket heartbeat/upgrade state machine, Polling/JSONP/WebSocket/WebTransport/uWS transports, Base64Id, and legacy v3 parser.",
+    "path": "packages/engine.io",
+    "entry": "packages/engine.io/src/index.cp"
+  },
+  "engine.io-client": {
+    "version": "6.6.8",
+    "description": "Engine.IO v4 client: transport abstraction, HTTP long-polling (XHR/Fetch), WebSocket, WebTransport, URI/QS/CookieJar utilities, and Socket upgrade/heartbeat state machine.",
+    "path": "packages/engine.io-client",
+    "entry": "packages/engine.io-client/src/index.cp"
   }
 }

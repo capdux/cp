@@ -1,0 +1,14 @@
+{
+  "name": "attohttpc",
+  "version": "0.32.0",
+  "description": "Small, lightweight synchronous HTTP/1.1 client with multipart, chunked transfer, proxy, redirect, and session support (1:1 port of crates.io/attohttpc)",
+  "entry": "src/index.cp",
+  "license": "MPL-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "attohttpc",
+    "ver": "0.32.0",
+    "repo": "https://github.com/sbstp/attohttpc",
+    "license": "MPL-2.0"
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "name": "quick-protobuf",
+  "version": "0.8.1",
+  "description": "Fast, low-allocation Protocol Buffers reader/writer and size computation (1:1 port of crates.io/quick-protobuf)",
+  "entry": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "crates.io",
+    "name": "quick-protobuf",
+    "ver": "0.8.1",
+    "repo": "https://github.com/tafia/quick-protobuf",
+    "license": "MIT"
+  }
+}

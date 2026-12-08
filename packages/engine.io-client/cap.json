@@ -1,0 +1,17 @@
+{
+  "name": "engine.io-client",
+  "version": "6.6.8",
+  "description": "Engine.IO v4 client: transport abstraction, HTTP long-polling (XHR/Fetch), WebSocket, WebTransport, URI/QS/CookieJar utilities, and Socket upgrade/heartbeat state machine.",
+  "license": "MIT",
+  "main": "src/index.cp",
+  "dep": {
+    "engine.io-parser": "workspace:*"
+  },
+  "source": {
+    "registry": "npm",
+    "name": "engine.io-client",
+    "version": "6.6.8",
+    "repo": "https://github.com/socketio/socket.io",
+    "license": "MIT"
+  }
+}

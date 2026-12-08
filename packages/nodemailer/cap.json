@@ -1,0 +1,14 @@
+{
+  "name": "nodemailer",
+  "version": "10.6.4",
+  "description": "Full-featured email library migrated from nodemailer@10.6.4: RFC 5322 address parser, MIME tree/composer, RFC 2047/2231/2045 codecs, Punycode, DKIM signing, RFC 5321 SMTP client & connection pool, XOAUTH2, Fetch/Cookies, JSON/Stream/Sendmail/SES transports, and well-known services & MIME tables.",
+  "license": "MIT-0",
+  "main": "src/index.cp",
+  "source": {
+    "registry": "npm",
+    "name": "nodemailer",
+    "version": "10.6.4",
+    "repo": "https://github.com/nodemailer/nodemailer",
+    "license": "MIT-0"
+  }
+}

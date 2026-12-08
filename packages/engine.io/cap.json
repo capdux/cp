@@ -1,0 +1,17 @@
+{
+  "name": "engine.io",
+  "version": "6.6.13",
+  "description": "Engine.IO v4 (and v3 compatible) server: BaseServer, Server, uServer, Socket heartbeat/upgrade state machine, Polling/JSONP/WebSocket/WebTransport/uWS transports, Base64Id, and legacy v3 parser.",
+  "license": "MIT",
+  "main": "src/index.cp",
+  "dep": {
+    "engine.io-parser": "workspace:*"
+  },
+  "source": {
+    "registry": "npm",
+    "name": "engine.io",
+    "version": "6.6.13",
+    "repo": "https://github.com/socketio/socket.io",
+    "license": "MIT"
+  }
+}

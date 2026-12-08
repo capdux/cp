@@ -1,0 +1,14 @@
+{
+  "name": "lzma-rust2",
+  "version": "0.26.0",
+  "description": "Pure-CP LZMA, LZMA2, MicroLZMA, XZ, LZIP, Delta, BCJ (8 architectures), and BCJ2 compression/decompression library (1:1 port of crates.io/lzma-rust2)",
+  "entry": "src/index.cp",
+  "license": "Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "lzma-rust2",
+    "ver": "0.26.0",
+    "repo": "https://github.com/hasenbanck/lzma-rust2/",
+    "license": "Apache-2.0"
+  }
+}

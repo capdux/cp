@@ -1,0 +1,14 @@
+{
+  "name": "unenv",
+  "version": "1.10.0",
+  "description": "Universal JavaScript/Node.js runtime polyfills, mocks, and environment presets (nodeless, node, deno, cloudflare, vercel, netlify) with Buffer, EventEmitter, HTTP, OS, Stream, Process, AsyncHooks, FS, Net, Path, Crypto, Util, and URL shims.",
+  "license": "MIT",
+  "main": "src/index.cp",
+  "source": {
+    "registry": "npm",
+    "name": "unenv",
+    "version": "1.10.0",
+    "repo": "https://github.com/unjs/unenv",
+    "license": "MIT"
+  }
+}
