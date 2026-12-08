@@ -1,0 +1,16 @@
+{
+  "name": "rayon-cond",
+  "version": "0.4.0",
+  "ver": "0.4.0",
+  "description": "Experimental iterator wrapper that is conditionally parallel or serial with a unified Rayon/Iterator API — 1:1 pure CP port of crates.io/rayon-cond",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "Apache-2.0/MIT",
+  "source": {
+    "registry": "crates.io",
+    "name": "rayon-cond",
+    "ver": "0.4.0",
+    "repo": "https://github.com/cuviper/rayon-cond",
+    "license": "Apache-2.0/MIT"
+  }
+}

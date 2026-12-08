@@ -1,0 +1,28 @@
+{
+  "name": "elliptic",
+  "version": "6.6.1",
+  "description": "Fast elliptic-curve cryptography in pure CP (ECDSA, ECDH, EdDSA, secp256k1, NIST P-192/P-224/P-256/P-384/P-521, Curve25519, Ed25519)",
+  "license": "MIT",
+  "main": "src/index.cp",
+  "entry": "src/index.cp",
+  "keywords": [
+    "ec",
+    "elliptic",
+    "ecdsa",
+    "ecdh",
+    "eddsa",
+    "ed25519",
+    "curve25519",
+    "x25519",
+    "secp256k1",
+    "p256",
+    "crypto"
+  ],
+  "source": {
+    "registry": "npm",
+    "name": "elliptic",
+    "version": "6.6.1",
+    "repo": "https://github.com/indutny/elliptic",
+    "license": "MIT"
+  }
+}

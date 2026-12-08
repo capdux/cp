@@ -1,0 +1,7 @@
+{
+  "name": "mnemonist",
+  "version": "0.40.8",
+  "description": "Curated collection of data structures for CP (migrated from npm/mnemonist@0.40.8)",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

@@ -28953,5 +28953,65 @@
     "description": "Pure CP port of Color.js — 50+ color spaces, chromatic adaptation, 9 deltaE metrics, 6 contrast algorithms, CSS Color 4 parsing & serialization, gamut mapping, and perceptual interpolation",
     "path": "packages/colorjs.io",
     "entry": "packages/colorjs.io/src/index.cp"
+  },
+  "rayon-cond": {
+    "version": "0.4.0",
+    "description": "Experimental iterator wrapper that is conditionally parallel or serial with a unified Rayon/Iterator API — 1:1 pure CP port of crates.io/rayon-cond",
+    "path": "packages/rayon-cond",
+    "entry": "packages/rayon-cond/src/index.cp"
+  },
+  "figment": {
+    "version": "0.10.19",
+    "description": "A configuration library so con-free, it's unreal: hierarchical, provenance-tracked configuration combining files (TOML, JSON, YAML), environment variables, and serialized values with profiles, merge/join/admerge/adjoin coalescing, magic types, and Jail sandboxing — 1:1 port of crates.io/figment",
+    "path": "packages/figment",
+    "entry": "packages/figment/src/index.cp"
+  },
+  "minijinja": {
+    "version": "3.1.0",
+    "description": "A powerful but minimal dependency template engine for CP based on Jinja2 — 1:1 port of crates.io/minijinja@3.1.0",
+    "path": "packages/minijinja",
+    "entry": "packages/minijinja/src/index.cp"
+  },
+  "esaxx-rs": {
+    "version": "0.1.10",
+    "description": "Enhanced suffix array (SA-IS + Kasai/Karkkainen PLCP + suffix tree) for frequent substring extraction — 1:1 pure CP port of crates.io/esaxx-rs",
+    "path": "packages/esaxx-rs",
+    "entry": "packages/esaxx-rs/src/index.cp"
+  },
+  "bb8": {
+    "version": "0.9.1",
+    "description": "Full-featured generic connection pool with FIFO/LIFO queue strategies, idle/lifetime reaping, health validation, connection customization, and atomic statistics — 1:1 pure CP port of crates.io/bb8",
+    "path": "packages/bb8",
+    "entry": "packages/bb8/src/index.cp"
+  },
+  "mnemonist": {
+    "version": "0.40.8",
+    "description": "Curated collection of data structures for CP (migrated from npm/mnemonist@0.40.8)",
+    "path": "packages/mnemonist",
+    "entry": "packages/mnemonist/src/index.cp"
+  },
+  "chevrotain": {
+    "version": "13.2.0",
+    "description": "Parser Building Toolkit for CP (migrated from npm/chevrotain@13.2.0)",
+    "path": "packages/chevrotain",
+    "entry": "packages/chevrotain/src/index.cp"
+  },
+  "type": {
+    "version": "2.7.3",
+    "description": "Runtime value validation and coercion utilities in pure CP (migrated from npm/type@2.7.3)",
+    "path": "packages/type",
+    "entry": "packages/type/src/index.cp"
+  },
+  "class-validator": {
+    "version": "0.15.1",
+    "description": "Decorator-based property validation for classes and objects in pure CP (migrated from npm/class-validator@0.15.1)",
+    "path": "packages/class-validator",
+    "entry": "packages/class-validator/src/index.cp"
+  },
+  "elliptic": {
+    "version": "6.6.1",
+    "description": "Fast elliptic-curve cryptography in pure CP (ECDSA, ECDH, EdDSA, secp256k1, NIST P-192/P-224/P-256/P-384/P-521, Curve25519, Ed25519)",
+    "path": "packages/elliptic",
+    "entry": "packages/elliptic/src/index.cp"
   }
 }

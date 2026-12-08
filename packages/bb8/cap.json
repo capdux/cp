@@ -1,0 +1,16 @@
+{
+  "name": "bb8",
+  "version": "0.9.1",
+  "ver": "0.9.1",
+  "description": "Full-featured generic connection pool with FIFO/LIFO queue strategies, idle/lifetime reaping, health validation, connection customization, and atomic statistics — 1:1 pure CP port of crates.io/bb8",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "crates.io",
+    "name": "bb8",
+    "ver": "0.9.1",
+    "repo": "https://github.com/djc/bb8",
+    "license": "MIT"
+  }
+}

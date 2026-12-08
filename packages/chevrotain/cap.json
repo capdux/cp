@@ -1,0 +1,7 @@
+{
+  "name": "chevrotain",
+  "version": "13.2.0",
+  "description": "Parser Building Toolkit for CP (migrated from npm/chevrotain@13.2.0)",
+  "entry": "src/index.cp",
+  "license": "Apache-2.0"
+}

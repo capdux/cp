@@ -1,0 +1,16 @@
+{
+  "name": "figment",
+  "version": "0.10.19",
+  "ver": "0.10.19",
+  "description": "A configuration library so con-free, it's unreal: hierarchical, provenance-tracked configuration combining files (TOML, JSON, YAML), environment variables, and serialized values with profiles, merge/join/admerge/adjoin coalescing, magic types, and Jail sandboxing — 1:1 port of crates.io/figment",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "figment",
+    "ver": "0.10.19",
+    "repo": "https://github.com/SergioBenitez/Figment",
+    "license": "MIT OR Apache-2.0"
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "name": "type",
+  "version": "2.7.3",
+  "description": "Runtime value validation and coercion utilities in pure CP (migrated from npm/type@2.7.3)",
+  "entry": "src/index.cp",
+  "license": "ISC"
+}

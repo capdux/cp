@@ -1,0 +1,16 @@
+{
+  "name": "esaxx-rs",
+  "version": "0.1.10",
+  "ver": "0.1.10",
+  "description": "Enhanced suffix array (SA-IS + Kasai/Karkkainen PLCP + suffix tree) for frequent substring extraction — 1:1 pure CP port of crates.io/esaxx-rs",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "esaxx-rs",
+    "ver": "0.1.10",
+    "repo": "https://github.com/Narsil/esaxx-rs",
+    "license": "Apache-2.0"
+  }
+}
