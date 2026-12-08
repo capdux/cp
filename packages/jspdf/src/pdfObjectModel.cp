@@ -1,0 +1,233 @@
+// Pure CP PDF Object Model (PdfDict, PdfArray, PdfIndirectRef, PdfStream) and PDF binary structure validator/inspector.
+const std = @import("std");
+import { JsPdfError } from "./types.cp";
+import { pdfEscape, bytesToHex } from "./utils.cp";
+
+/// PDF indirect object reference (`N G R`).
+pub struct PdfIndirectRef {
+    obj_num: u32,
+    gen_num: u16 = 0,
+
+    pub fn format(alloc: std.mem.Allocator): ![]u8 {
+        return std.fmt.allocPrint(alloc, "{d} {d} R", .{ _.obj_num, _.gen_num });
+    }
+}
+
+/// Key-value entry inside a `PdfDictBuilder`.
+pub struct PdfDictEntry {
+    key: []u8,
+    value: []u8,
+
+    pub fn deinit(*_, alloc: std.mem.Allocator) {
+        if (_.key.len > 0) alloc.free(_.key);
+        if (_.value.len > 0) alloc.free(_.value);
+    }
+}
+
+/// Structured builder for PDF dictionaries (`<< /Key Value ... >>`).
+pub struct PdfDictBuilder {
+    entries: std.ArrayListUnmanaged(PdfDictEntry) = std.ArrayListUnmanaged(PdfDictEntry).empty,
+
+    pub static fn init(): PdfDictBuilder {
+        return .{};
+    }
+
+    pub fn deinit(*_, alloc: std.mem.Allocator) {
+        let i: usize = 0;
+        while (i < _.entries.items.len) {
+            _.entries.items[i].deinit(alloc);
+            i += 1;
+        }
+        _.entries.deinit(alloc);
+    }
+
+    pub fn putRaw(*_, alloc: std.mem.Allocator, key: []const u8, raw_val: []const u8): !void {
+        const k_copy = try alloc.dupe(u8, key);
+        errdefer alloc.free(k_copy);
+        const v_copy = try alloc.dupe(u8, raw_val);
+        try _.entries.append(alloc, .{ .key = k_copy, .value = v_copy });
+    }
+
+    pub fn putName(*_, alloc: std.mem.Allocator, key: []const u8, name: []const u8): !void {
+        const val = try std.fmt.allocPrint(alloc, "/{s}", .{name});
+        defer alloc.free(val);
+        try _.putRaw(alloc, key, val);
+    }
+
+    pub fn putString(*_, alloc: std.mem.Allocator, key: []const u8, text: []const u8): !void {
+        const esc = try pdfEscape(alloc, text);
+        defer alloc.free(esc);
+        const val = try std.fmt.allocPrint(alloc, "({s})", .{esc});
+        defer alloc.free(val);
+        try _.putRaw(alloc, key, val);
+    }
+
+    pub fn putHexString(*_, alloc: std.mem.Allocator, key: []const u8, bytes: []const u8): !void {
+        const hex = try bytesToHex(alloc, bytes);
+        defer alloc.free(hex);
+        const val = try std.fmt.allocPrint(alloc, "<{s}>", .{hex});
+        defer alloc.free(val);
+        try _.putRaw(alloc, key, val);
+    }
+
+    pub fn putInt(*_, alloc: std.mem.Allocator, key: []const u8, num: i64): !void {
+        const val = try std.fmt.allocPrint(alloc, "{d}", .{num});
+        defer alloc.free(val);
+        try _.putRaw(alloc, key, val);
+    }
+
+    pub fn putFloat(*_, alloc: std.mem.Allocator, key: []const u8, num: f64): !void {
+        const val = try std.fmt.allocPrint(alloc, "{d:.3}", .{num});
+        defer alloc.free(val);
+        try _.putRaw(alloc, key, val);
+    }
+
+    pub fn putBool(*_, alloc: std.mem.Allocator, key: []const u8, b: bool): !void {
+        try _.putRaw(alloc, key, if (b) "true" else "false");
+    }
+
+    pub fn putRef(*_, alloc: std.mem.Allocator, key: []const u8, iref: PdfIndirectRef): !void {
+        const val = try iref.format(alloc);
+        defer alloc.free(val);
+        try _.putRaw(alloc, key, val);
+    }
+
+    pub fn serialize(alloc: std.mem.Allocator): ![]u8 {
+        let out = std.ArrayListUnmanaged(u8).empty;
+        errdefer out.deinit(alloc);
+        try out.appendSlice(alloc, "<<");
+        for (e of _.entries.items) {
+            try out.appendSlice(alloc, " /");
+            try out.appendSlice(alloc, e.key);
+            try out.append(alloc, ' ');
+            try out.appendSlice(alloc, e.value);
+        }
+        try out.appendSlice(alloc, " >>");
+        return out.toOwnedSlice(alloc);
+    }
+}
+
+/// Structured builder for PDF arrays (`[ v1 v2 ... ]`).
+pub struct PdfArrayBuilder {
+    items: std.ArrayListUnmanaged([]u8) = std.ArrayListUnmanaged([]u8).empty,
+
+    pub static fn init(): PdfArrayBuilder {
+        return .{};
+    }
+
+    pub fn deinit(*_, alloc: std.mem.Allocator) {
+        for (s of _.items.items) alloc.free(s);
+        _.items.deinit(alloc);
+    }
+
+    pub fn pushRaw(*_, alloc: std.mem.Allocator, raw: []const u8): !void {
+        try _.items.append(alloc, try alloc.dupe(u8, raw));
+    }
+
+    pub fn pushFloat(*_, alloc: std.mem.Allocator, num: f64): !void {
+        try _.items.append(alloc, try std.fmt.allocPrint(alloc, "{d:.3}", .{num}));
+    }
+
+    pub fn pushInt(*_, alloc: std.mem.Allocator, num: i64): !void {
+        try _.items.append(alloc, try std.fmt.allocPrint(alloc, "{d}", .{num}));
+    }
+
+    pub fn pushRef(*_, alloc: std.mem.Allocator, iref: PdfIndirectRef): !void {
+        try _.items.append(alloc, try iref.format(alloc));
+    }
+
+    pub fn serialize(alloc: std.mem.Allocator): ![]u8 {
+        let out = std.ArrayListUnmanaged(u8).empty;
+        errdefer out.deinit(alloc);
+        try out.append(alloc, '[');
+        let i: usize = 0;
+        while (i < _.items.items.len) {
+            if (i > 0) try out.append(alloc, ' ');
+            try out.appendSlice(alloc, _.items.items[i]);
+            i += 1;
+        }
+        try out.append(alloc, ']');
+        return out.toOwnedSlice(alloc);
+    }
+}
+
+/// Structural validation summary returned by `validatePdfStructure`.
+pub struct PdfValidationReport {
+    is_valid: bool = false,
+    version_major: u8 = 0,
+    version_minor: u8 = 0,
+    object_count: usize = 0,
+    page_count: usize = 0,
+    has_xref: bool = false,
+    has_trailer: bool = false,
+    has_eof: bool = false,
+    has_catalog: bool = false,
+    has_encrypt: bool = false,
+    has_acroform: bool = false,
+    has_outlines: bool = false,
+    xref_offset: usize = 0,
+}
+
+/// Inspect and validate a generated PDF binary buffer (checks header, indirect objects, xref offset, trailer, %%EOF).
+pub fn validatePdfStructure(pdf_bytes: []const u8): PdfValidationReport {
+    let rep = PdfValidationReport{};
+    if (pdf_bytes.len < 20) return rep;
+    if (!std.mem.startsWith(u8, pdf_bytes, "%PDF-")) return rep;
+
+    if (pdf_bytes.len >= 8 and pdf_bytes[5] >= '0' and pdf_bytes[5] <= '9' and
+        pdf_bytes[6] == '.' and pdf_bytes[7] >= '0' and pdf_bytes[7] <= '9')
+    {
+        rep.version_major = pdf_bytes[5] - '0';
+        rep.version_minor = pdf_bytes[7] - '0';
+    }
+
+    rep.has_eof = std.mem.lastIndexOf(u8, pdf_bytes, "%%EOF") != null;
+    rep.has_trailer = std.mem.lastIndexOf(u8, pdf_bytes, "trailer") != null;
+    rep.has_catalog = std.mem.indexOf(u8, pdf_bytes, "/Type /Catalog") != null;
+    rep.has_encrypt = std.mem.indexOf(u8, pdf_bytes, "/Encrypt ") != null;
+    rep.has_acroform = std.mem.indexOf(u8, pdf_bytes, "/AcroForm ") != null;
+    rep.has_outlines = std.mem.indexOf(u8, pdf_bytes, "/Outlines ") != null;
+
+    if (sx := std.mem.lastIndexOf(u8, pdf_bytes, "startxref")) {
+        const after = std.mem.trim(u8, pdf_bytes[sx + 9 ..], " \t\r\n");
+        let end: usize = 0;
+        while (end < after.len and after[end] >= '0' and after[end] <= '9') {
+            end += 1;
+        }
+        if (end > 0) {
+            const off = std.fmt.parseInt(usize, after[0..end], 10) catch 0;
+            rep.xref_offset = off;
+            if (off + 4 <= pdf_bytes.len and std.mem.eql(u8, pdf_bytes[off .. off + 4], "xref")) {
+                rep.has_xref = true;
+            }
+        }
+    }
+
+    // Count indirect objects (" 0 obj") and Page objects ("/Type /Page ")
+    let pos: usize = 0;
+    while (pos < pdf_bytes.len) {
+        if (found := std.mem.indexOfPos(u8, pdf_bytes, pos, " 0 obj")) {
+            rep.object_count += 1;
+            pos = found + 6;
+        } else {
+            break;
+        }
+    }
+    pos = 0;
+    while (pos < pdf_bytes.len) {
+        if (found := std.mem.indexOfPos(u8, pdf_bytes, pos, "/Type /Page ")) {
+            rep.page_count += 1;
+            pos = found + 12;
+        } else {
+            break;
+        }
+    }
+
+    rep.is_valid = rep.version_major == 1 and
+        rep.has_xref and
+        rep.has_trailer and
+        rep.has_eof and
+        rep.has_catalog and
+        rep.object_count > 0;
+    return rep;
+}

@@ -1,0 +1,14 @@
+{
+  "name": "sys-info",
+  "version": "0.9.1",
+  "description": "Cross-platform system information (OS, CPU, memory, load average, disk, hostname, boottime) in pure CP (1:1 port of crates.io/sys-info)",
+  "entry": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "crates.io",
+    "name": "sys-info",
+    "ver": "0.9.1",
+    "repo": "https://github.com/FillZpp/sys-info-rs",
+    "license": "MIT"
+  }
+}

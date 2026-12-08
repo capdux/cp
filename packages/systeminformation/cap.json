@@ -1,0 +1,16 @@
+{
+  "name": "systeminformation",
+  "version": "5.33.32",
+  "ver": "5.33.32",
+  "description": "System and OS information library (1:1 port of npm/systeminformation)",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "npm",
+    "name": "systeminformation",
+    "ver": "5.33.32",
+    "repo": "https://github.com/sebhildebrandt/systeminformation",
+    "license": "MIT"
+  }
+}

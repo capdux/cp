@@ -1,0 +1,14 @@
+{
+  "name": "dispatch",
+  "version": "0.2.0",
+  "description": "Grand Central Dispatch (Queue, Group, Semaphore, Once, Priority, Barrier) runtime in pure CP (1:1 port of crates.io/dispatch)",
+  "entry": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "crates.io",
+    "name": "dispatch",
+    "ver": "0.2.0",
+    "repo": "http://github.com/SSheldon/rust-dispatch",
+    "license": "MIT"
+  }
+}

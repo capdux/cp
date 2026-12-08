@@ -3,7 +3,7 @@
   "description": "Global deduplication & mapping registry for CP stdlib (cap:*) and @cap/* packages absorbed from npm and crates.io.",
   "capdux_registry_url": "https://registry.capdux.org/v1/registry.json",
   "github_raw_url": "https://raw.githubusercontent.com/capdux/cp/main/packages/registry.json",
-  "updated_at": "2026-12-08T14:26:33Z",
+  "updated_at": "2026-12-08T14:56:16Z",
   "entries": [
     {
       "source_registry": "npm",
@@ -29673,5 +29673,65 @@
     "description": "no_std compatibility prelude and core/alloc module re-exports in pure CP (1:1 port of crates.io/no-std-compat)",
     "path": "packages/no-std-compat",
     "entry": "packages/no-std-compat/src/index.cp"
+  },
+  "cytoscape": {
+    "version": "3.35.0",
+    "description": "Graph theory (network) library for visualisation and analysis (pure CP port of npm/cytoscape@3.35.0)",
+    "path": "packages/cytoscape",
+    "entry": "packages/cytoscape/src/index.cp"
+  },
+  "systeminformation": {
+    "version": "5.33.32",
+    "description": "System and OS information library (1:1 port of npm/systeminformation)",
+    "path": "packages/systeminformation",
+    "entry": "packages/systeminformation/src/index.cp"
+  },
+  "jspdf": {
+    "version": "4.2.1",
+    "description": "Pure CP PDF document generation library (1:1 port of npm/jspdf@4.2.1)",
+    "path": "packages/jspdf",
+    "entry": "packages/jspdf/src/index.cp"
+  },
+  "html2canvas": {
+    "version": "1.4.1",
+    "description": "Screenshots with JavaScript - HTML/CSS parser, layout engine, stacking context and software canvas renderer (1:1 port of npm/html2canvas@1.4.1)",
+    "path": "packages/html2canvas",
+    "entry": "packages/html2canvas/src/index.cp"
+  },
+  "radix-ui": {
+    "version": "1.8.4",
+    "description": "Unified Radix UI accessible headless primitive registry and state machines (1:1 port of npm/radix-ui)",
+    "path": "packages/radix-ui",
+    "entry": "packages/radix-ui/src/index.cp"
+  },
+  "errno-dragonfly": {
+    "version": "0.1.2",
+    "description": "Thread-local errno location helper (DragonFly/POSIX C ABI) in pure CP (1:1 port of crates.io/errno-dragonfly)",
+    "path": "packages/errno-dragonfly",
+    "entry": "packages/errno-dragonfly/src/index.cp"
+  },
+  "core2": {
+    "version": "0.0.0",
+    "description": "no_std I/O traits and utilities re-exporting no-std-io2 in pure CP (1:1 port of crates.io/core2)",
+    "path": "packages/core2",
+    "entry": "packages/core2/src/index.cp"
+  },
+  "linkme": {
+    "version": "0.3.38",
+    "description": "Safe cross-crate distributed slice registration (`DistributedSlice`) in pure CP (1:1 port of crates.io/linkme)",
+    "path": "packages/linkme",
+    "entry": "packages/linkme/src/index.cp"
+  },
+  "dispatch": {
+    "version": "0.2.0",
+    "description": "Grand Central Dispatch (Queue, Group, Semaphore, Once, Priority, Barrier) runtime in pure CP (1:1 port of crates.io/dispatch)",
+    "path": "packages/dispatch",
+    "entry": "packages/dispatch/src/index.cp"
+  },
+  "sys-info": {
+    "version": "0.9.1",
+    "description": "Cross-platform system information (OS, CPU, memory, load average, disk, hostname, boottime) in pure CP (1:1 port of crates.io/sys-info)",
+    "path": "packages/sys-info",
+    "entry": "packages/sys-info/src/index.cp"
   }
 }

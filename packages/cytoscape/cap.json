@@ -1,0 +1,16 @@
+{
+  "name": "cytoscape",
+  "version": "3.35.0",
+  "ver": "3.35.0",
+  "description": "Graph theory (network) library for visualisation and analysis (pure CP port of npm/cytoscape@3.35.0)",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "npm",
+    "name": "cytoscape",
+    "ver": "3.35.0",
+    "repo": "https://github.com/cytoscape/cytoscape.js",
+    "license": "MIT"
+  }
+}

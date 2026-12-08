@@ -1,0 +1,14 @@
+{
+  "name": "errno-dragonfly",
+  "version": "0.1.2",
+  "description": "Thread-local errno location helper (DragonFly/POSIX C ABI) in pure CP (1:1 port of crates.io/errno-dragonfly)",
+  "entry": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "crates.io",
+    "name": "errno-dragonfly",
+    "ver": "0.1.2",
+    "repo": "https://github.com/mneumann/errno-dragonfly-rs",
+    "license": "MIT"
+  }
+}

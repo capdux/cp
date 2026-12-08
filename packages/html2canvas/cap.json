@@ -1,0 +1,16 @@
+{
+  "name": "html2canvas",
+  "version": "1.4.1",
+  "ver": "1.4.1",
+  "description": "Screenshots with JavaScript - HTML/CSS parser, layout engine, stacking context and software canvas renderer (1:1 port of npm/html2canvas@1.4.1)",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "npm",
+    "name": "html2canvas",
+    "ver": "1.4.1",
+    "repo": "https://github.com/niklasvh/html2canvas",
+    "license": "MIT"
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "name": "linkme",
+  "version": "0.3.38",
+  "description": "Safe cross-crate distributed slice registration (`DistributedSlice`) in pure CP (1:1 port of crates.io/linkme)",
+  "entry": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "linkme",
+    "ver": "0.3.38",
+    "repo": "https://github.com/dtolnay/linkme",
+    "license": "MIT OR Apache-2.0"
+  }
+}
