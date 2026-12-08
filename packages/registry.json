@@ -28593,5 +28593,65 @@
     "description": "The Lodash method _.mergeWith exported as a module (deep recursive object/array/buffer/typed-array merge with customizer callback, circular reference Stack tracking, and prototype-pollution safeGet guard).",
     "path": "packages/lodash.mergewith",
     "entry": "packages/lodash.mergewith/src/index.cp"
+  },
+  "bollard": {
+    "version": "0.22.0",
+    "description": "Asynchronous Docker Engine API and BuildKit gRPC client library — 1:1 port of crates.io/bollard",
+    "path": "packages/bollard",
+    "entry": "packages/bollard/src/index.cp"
+  },
+  "miow": {
+    "version": "0.6.1",
+    "description": "Zero-overhead I/O Completion Ports (IOCP), Overlapped I/O, Named Pipes, and async TCP/UDP socket extensions — 1:1 port of crates.io/miow",
+    "path": "packages/miow",
+    "entry": "packages/miow/src/index.cp"
+  },
+  "sentry": {
+    "version": "0.49.6",
+    "description": "Sentry SDK for capturing events, transactions, sessions, envelopes, rate-limiting, and multi-backend HTTP transports — 1:1 port of crates.io/sentry",
+    "path": "packages/sentry",
+    "entry": "packages/sentry/src/index.cp"
+  },
+  "utoipa": {
+    "version": "6.0.0",
+    "description": "Auto-generated OpenAPI 3.1/3.2 documentation models, builders, traits, and JSON serialization — 1:1 port of crates.io/utoipa",
+    "path": "packages/utoipa",
+    "entry": "packages/utoipa/src/index.cp"
+  },
+  "inferno": {
+    "version": "0.12.8",
+    "description": "Port of parts of the flamegraph toolkit to pure CP — stack collapsers, differential folded stacks, color palettes, and interactive SVG flamegraph generator (1:1 port of crates.io/inferno)",
+    "path": "packages/inferno",
+    "entry": "packages/inferno/src/index.cp"
+  },
+  "http2-wrapper": {
+    "version": "2.2.4",
+    "description": "HTTP2 requests using the familiar HTTP API with Agent session pooling, ALPN auto-negotiation, and H1/H2 proxies (CP port of szmarczak/http2-wrapper)",
+    "path": "packages/http2-wrapper",
+    "entry": "packages/http2-wrapper/src/index.cp"
+  },
+  "seroval-plugins": {
+    "version": "1.9.0",
+    "description": "Web API serialization plugins for seroval (AbortSignal, Blob, CustomEvent, DOMException, Event, File, FormData, Headers, ImageData, ReadableStream, Request, Response, URL, URLSearchParams)",
+    "path": "packages/seroval-plugins",
+    "entry": "packages/seroval-plugins/src/index.cp"
+  },
+  "srvx": {
+    "version": "1.0.8",
+    "description": "Universal Server with multi-runtime adapters (Node, Bun, Deno, Cloudflare, Bunny, AWS Lambda, Service Worker), static middleware, body limits, trust-proxy, mTLS, tracing, and CLI (CP port of h3js/srvx)",
+    "path": "packages/srvx",
+    "entry": "packages/srvx/src/index.cp"
+  },
+  "formatly": {
+    "version": "0.12.3",
+    "description": "Formats files with whatever formatter your project is already using (CP port of JoshuaKGoldberg/formatly)",
+    "path": "packages/formatly",
+    "entry": "packages/formatly/src/index.cp"
+  },
+  "jwks-rsa": {
+    "version": "4.1.0",
+    "description": "Library to retrieve signing keys from a JWKS (JSON Web Key Set) endpoint (CP port of auth0/node-jwks-rsa)",
+    "path": "packages/jwks-rsa",
+    "entry": "packages/jwks-rsa/src/index.cp"
   }
 }

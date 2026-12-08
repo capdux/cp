@@ -1,0 +1,7 @@
+{
+  "name": "http2-wrapper",
+  "version": "2.2.4",
+  "description": "HTTP2 requests using the familiar HTTP API with Agent session pooling, ALPN auto-negotiation, and H1/H2 proxies (CP port of szmarczak/http2-wrapper)",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

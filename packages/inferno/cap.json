@@ -1,0 +1,16 @@
+{
+  "name": "inferno",
+  "version": "0.12.8",
+  "ver": "0.12.8",
+  "description": "Port of parts of the flamegraph toolkit to pure CP — stack collapsers, differential folded stacks, color palettes, and interactive SVG flamegraph generator (1:1 port of crates.io/inferno)",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "CDDL-1.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "inferno",
+    "ver": "0.12.8",
+    "repo": "https://github.com/jonhoo/inferno.git",
+    "license": "CDDL-1.0"
+  }
+}

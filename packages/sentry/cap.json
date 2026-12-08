@@ -1,0 +1,16 @@
+{
+  "name": "sentry",
+  "version": "0.49.6",
+  "ver": "0.49.6",
+  "description": "Sentry SDK for capturing events, transactions, sessions, envelopes, rate-limiting, and multi-backend HTTP transports — 1:1 port of crates.io/sentry",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "crates.io",
+    "name": "sentry",
+    "ver": "0.49.6",
+    "repo": "https://github.com/getsentry/sentry-rust",
+    "license": "MIT"
+  }
+}

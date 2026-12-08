@@ -1,0 +1,16 @@
+{
+  "name": "miow",
+  "version": "0.6.1",
+  "ver": "0.6.1",
+  "description": "Zero-overhead I/O Completion Ports (IOCP), Overlapped I/O, Named Pipes, and async TCP/UDP socket extensions — 1:1 port of crates.io/miow",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "miow",
+    "ver": "0.6.1",
+    "repo": "https://github.com/yoshuawuyts/miow",
+    "license": "MIT OR Apache-2.0"
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "name": "seroval-plugins",
+  "version": "1.9.0",
+  "description": "Web API serialization plugins for seroval (AbortSignal, Blob, CustomEvent, DOMException, Event, File, FormData, Headers, ImageData, ReadableStream, Request, Response, URL, URLSearchParams)",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

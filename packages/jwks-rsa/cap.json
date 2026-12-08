@@ -1,0 +1,7 @@
+{
+  "name": "jwks-rsa",
+  "version": "4.1.0",
+  "description": "Library to retrieve signing keys from a JWKS (JSON Web Key Set) endpoint (CP port of auth0/node-jwks-rsa)",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

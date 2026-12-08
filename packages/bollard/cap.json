@@ -1,0 +1,16 @@
+{
+  "name": "bollard",
+  "version": "0.22.0",
+  "ver": "0.22.0",
+  "description": "Asynchronous Docker Engine API and BuildKit gRPC client library — 1:1 port of crates.io/bollard",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "bollard",
+    "ver": "0.22.0",
+    "repo": "https://github.com/fussybeaver/bollard",
+    "license": "Apache-2.0"
+  }
+}

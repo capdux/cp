@@ -1,0 +1,67 @@
+// Source: npm/seroval-plugins@1.9.0 (https://github.com/lxsmnsyc/seroval, MIT) | Upstream LOC: 1084 -> CP LOC: 1191 (109.9%)
+export {
+    SerovalPluginError,
+    TAG_ABORT_SIGNAL,
+    TAG_ABORT_CONTROLLER_FACTORY,
+    TAG_BLOB,
+    TAG_CUSTOM_EVENT,
+    TAG_DOM_EXCEPTION,
+    TAG_EVENT,
+    TAG_FILE,
+    TAG_FORM_DATA,
+    TAG_FORM_DATA_FACTORY,
+    TAG_HEADERS,
+    TAG_IMAGE_DATA,
+    TAG_READABLE_STREAM_FACTORY,
+    TAG_READABLE_STREAM,
+    TAG_REQUEST,
+    TAG_RESPONSE,
+    TAG_URL,
+    TAG_URL_SEARCH_PARAMS,
+    WebPluginKind,
+    WebPluginDescriptor,
+    ALL_WEB_PLUGINS,
+    findWebPluginByTag,
+    findWebPluginByKind,
+    registerWebPlugin,
+    registerAllWebPlugins,
+} from "./tags.cp";
+
+export {
+    WebURL,
+    WebURLSearchParams,
+    WebHeaderPair,
+    WebHeaders,
+    WebDOMException,
+    WebEvent,
+    WebCustomEvent,
+    WebAbortSignal,
+    WebBlob,
+    WebFile,
+    WebFormDataEntry,
+    WebFormData,
+    WebImageData,
+    WebReadableStream,
+    WebRequest,
+    WebResponse,
+} from "./types.cp";
+
+export {
+    encodeURL, decodeURL, serializeURL,
+    encodeURLSearchParams, decodeURLSearchParams, serializeURLSearchParams,
+    encodeHeaders, decodeHeaders, serializeHeaders,
+    encodeDOMException, decodeDOMException, serializeDOMException,
+    encodeEvent, decodeEvent, serializeEvent,
+    encodeCustomEvent, decodeCustomEvent, serializeCustomEvent,
+    encodeAbortSignal, decodeAbortSignal, serializeAbortSignal,
+} from "./web_core.cp";
+
+export {
+    encodeBlob, decodeBlob, serializeBlob,
+    encodeFile, decodeFile, serializeFile,
+    encodeFormData, decodeFormData, serializeFormData,
+    encodeImageData, decodeImageData, serializeImageData,
+    encodeReadableStream, decodeReadableStream,
+    encodeRequest, decodeRequest, serializeRequest,
+    encodeResponse, decodeResponse, serializeResponse,
+} from "./web_binary.cp";
