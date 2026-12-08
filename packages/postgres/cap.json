@@ -1,0 +1,25 @@
+{
+  "name": "postgres",
+  "version": "4.2.0",
+  "description": "Fastest full-featured PostgreSQL client (wire v3, SCRAM-SHA-256, SQL template builder, type codecs, pipelined connection pool, LISTEN/NOTIFY & logical replication) in pure CP",
+  "license": "Unlicense",
+  "main": "src/index.cp",
+  "entry": "src/index.cp",
+  "keywords": [
+    "postgres",
+    "postgresql",
+    "sql",
+    "database",
+    "pg",
+    "scram",
+    "wire-protocol",
+    "pool"
+  ],
+  "source": {
+    "registry": "npm",
+    "name": "postgres",
+    "version": "4.2.0",
+    "repo": "https://github.com/porsager/postgres",
+    "license": "Unlicense"
+  }
+}

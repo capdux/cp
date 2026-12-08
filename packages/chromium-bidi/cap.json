@@ -1,0 +1,23 @@
+{
+  "name": "chromium-bidi",
+  "version": "161.0.8208-0",
+  "description": "WebDriver BiDi protocol mapper and CDP bridge for Chromium (session, browsingContext, script, network, input, storage, log, emulation, browser, bluetooth, webExtension, permissions, ACL) in pure CP",
+  "license": "Apache-2.0",
+  "main": "src/index.cp",
+  "entry": "src/index.cp",
+  "keywords": [
+    "chromium-bidi",
+    "webdriver-bidi",
+    "bidi",
+    "cdp",
+    "chromium",
+    "browser-automation"
+  ],
+  "source": {
+    "registry": "npm",
+    "name": "chromium-bidi",
+    "version": "161.0.8208-0",
+    "repo": "https://github.com/GoogleChromeLabs/chromium-bidi",
+    "license": "Apache-2.0"
+  }
+}

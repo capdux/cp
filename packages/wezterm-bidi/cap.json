@@ -1,0 +1,14 @@
+{
+  "name": "wezterm-bidi",
+  "version": "0.2.3",
+  "description": "Unicode Bidirectional Algorithm (UAX #9) with full DerivedBidiClass & BidiBrackets tables (1:1 port of crates.io/wezterm-bidi)",
+  "entry": "src/index.cp",
+  "license": "MIT AND Unicode-DFS-2016",
+  "source": {
+    "registry": "crates.io",
+    "name": "wezterm-bidi",
+    "ver": "0.2.3",
+    "repo": "https://github.com/wez/wezterm",
+    "license": "MIT AND Unicode-DFS-2016"
+  }
+}

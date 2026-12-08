@@ -1,0 +1,26 @@
+{
+  "name": "google-gax",
+  "version": "6.18.0",
+  "description": "Google API Extensions for Node.js (gRPC/REST call settings, retries, PathTemplate, HTTP transcoding, pagination, bundling, LRO, streaming, resumable uploads, observability, IAM/Locations) in pure CP",
+  "license": "Apache-2.0",
+  "main": "src/index.cp",
+  "entry": "src/index.cp",
+  "keywords": [
+    "google-gax",
+    "gax",
+    "grpc",
+    "google-cloud",
+    "path-template",
+    "transcoding",
+    "lro",
+    "resumable-upload",
+    "observability"
+  ],
+  "source": {
+    "registry": "npm",
+    "name": "google-gax",
+    "version": "6.18.0",
+    "repo": "https://github.com/googleapis/google-cloud-node",
+    "license": "Apache-2.0"
+  }
+}

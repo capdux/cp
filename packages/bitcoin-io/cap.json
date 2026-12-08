@@ -1,0 +1,14 @@
+{
+  "name": "bitcoin-io",
+  "version": "0.6.0",
+  "description": "no_std-compatible I/O traits, Cursor, Take, Sink, bridging adapters, and hashing writers (1:1 port of crates.io/bitcoin-io)",
+  "entry": "src/index.cp",
+  "license": "CC0-1.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "bitcoin-io",
+    "ver": "0.6.0",
+    "repo": "https://github.com/rust-bitcoin/rust-bitcoin",
+    "license": "CC0-1.0"
+  }
+}

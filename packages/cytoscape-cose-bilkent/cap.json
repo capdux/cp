@@ -1,0 +1,26 @@
+{
+  "name": "cytoscape-cose-bilkent",
+  "version": "4.1.0",
+  "description": "CoSE-Bilkent compound spring embedder layout extension for Cytoscape.js in pure CP",
+  "license": "MIT",
+  "main": "src/index.cp",
+  "entry": "src/index.cp",
+  "keywords": [
+    "cytoscape",
+    "cose-bilkent",
+    "layout",
+    "graph",
+    "compound-graph",
+    "force-directed"
+  ],
+  "dep": {
+    "layout-base": "workspace:*"
+  },
+  "source": {
+    "registry": "npm",
+    "name": "cytoscape-cose-bilkent",
+    "version": "4.1.0",
+    "repo": "https://github.com/cytoscape/cytoscape.js-cose-bilkent",
+    "license": "MIT"
+  }
+}

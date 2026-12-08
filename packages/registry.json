@@ -29133,5 +29133,65 @@
     "description": "Engine.IO v4 client: transport abstraction, HTTP long-polling (XHR/Fetch), WebSocket, WebTransport, URI/QS/CookieJar utilities, and Socket upgrade/heartbeat state machine.",
     "path": "packages/engine.io-client",
     "entry": "packages/engine.io-client/src/index.cp"
+  },
+  "bitcoin-io": {
+    "version": "0.6.0",
+    "description": "no_std-compatible I/O traits, Cursor, Take, Sink, bridging adapters, and hashing writers (1:1 port of crates.io/bitcoin-io)",
+    "path": "packages/bitcoin-io",
+    "entry": "packages/bitcoin-io/src/index.cp"
+  },
+  "no-std-net": {
+    "version": "0.6.0",
+    "description": "IPv4, IPv6, and SocketAddr types, RFC 5952 formatter, parser, and binary/text codec (1:1 port of crates.io/no-std-net)",
+    "path": "packages/no-std-net",
+    "entry": "packages/no-std-net/src/index.cp"
+  },
+  "wezterm-dynamic": {
+    "version": "0.2.1",
+    "description": "Dynamic Lua/JSON/TOML-compatible Value representation with FromDynamic/ToDynamic conversions (1:1 port of crates.io/wezterm-dynamic)",
+    "path": "packages/wezterm-dynamic",
+    "entry": "packages/wezterm-dynamic/src/index.cp"
+  },
+  "wezterm-bidi": {
+    "version": "0.2.3",
+    "description": "Unicode Bidirectional Algorithm (UAX #9) with full DerivedBidiClass & BidiBrackets tables (1:1 port of crates.io/wezterm-bidi)",
+    "path": "packages/wezterm-bidi",
+    "entry": "packages/wezterm-bidi/src/index.cp"
+  },
+  "wezterm-blob-leases": {
+    "version": "0.1.1",
+    "description": "Content-addressed blob storage and lease management (1:1 port of crates.io/wezterm-blob-leases)",
+    "path": "packages/wezterm-blob-leases",
+    "entry": "packages/wezterm-blob-leases/src/index.cp"
+  },
+  "node-gyp": {
+    "version": "13.1.0",
+    "description": "Node.js native addon build tool (configure, build, install, Python/VS toolchain discovery, config.gypi) in pure CP",
+    "path": "packages/node-gyp",
+    "entry": "packages/node-gyp/src/index.cp"
+  },
+  "google-gax": {
+    "version": "6.18.0",
+    "description": "Google API Extensions for Node.js (gRPC/REST call settings, retries, PathTemplate, HTTP transcoding, pagination, bundling, LRO, streaming, resumable uploads, observability, IAM/Locations) in pure CP",
+    "path": "packages/google-gax",
+    "entry": "packages/google-gax/src/index.cp"
+  },
+  "postgres": {
+    "version": "4.2.0",
+    "description": "Fastest full-featured PostgreSQL client (wire v3, SCRAM-SHA-256, SQL template builder, type codecs, pipelined connection pool, LISTEN/NOTIFY & logical replication) in pure CP",
+    "path": "packages/postgres",
+    "entry": "packages/postgres/src/index.cp"
+  },
+  "chromium-bidi": {
+    "version": "161.0.8208-0",
+    "description": "WebDriver BiDi protocol mapper and CDP bridge for Chromium (session, browsingContext, script, network, input, storage, log, emulation, browser, bluetooth, webExtension, permissions, ACL) in pure CP",
+    "path": "packages/chromium-bidi",
+    "entry": "packages/chromium-bidi/src/index.cp"
+  },
+  "cytoscape-cose-bilkent": {
+    "version": "4.1.0",
+    "description": "CoSE-Bilkent compound spring embedder layout extension for Cytoscape.js in pure CP",
+    "path": "packages/cytoscape-cose-bilkent",
+    "entry": "packages/cytoscape-cose-bilkent/src/index.cp"
   }
 }

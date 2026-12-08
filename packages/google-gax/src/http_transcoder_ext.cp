@@ -1,0 +1,161 @@
+// packages/google-gax/src/http_transcoder_ext.cp
+// Extended AIP-127 HTTP/JSON Transcoding, additionalBindings selection, REST Fallback request/response
+// builder, and Retry-After header parsing (`fallbackRest.js`, `fallbackServiceStub.js`, `transcoding.js`).
+
+const std = @import("std");
+import { trim, eqIgnoreCase } from "cap:ascii";
+import { KeyValueParam, HttpMethod, HttpRule, TranscodedRequest, transcodeRequest, httpMethodStr, percentEncode } from "./routing_header.cp";
+import { Status, statusFromHttpCode } from "./status.cp";
+
+/// Multi-binding `google.api.HttpRule` matcher supporting primary + `additionalBindings`.
+pub class HttpRuleMatcher {
+    pub rules: std.ArrayListUnmanaged(HttpRule);
+
+    pub static fn init(): HttpRuleMatcher {
+        return HttpRuleMatcher{ rules: .{} };
+    }
+
+    pub fn deinit(*_, alloc: std.mem.Allocator) {
+        _.rules.deinit(alloc);
+    }
+
+    pub fn addRule(*_, alloc: std.mem.Allocator, rule: HttpRule): void! {
+        try _.rules.append(alloc, rule);
+    }
+
+    /// Try each rule in order and return the first successful transcoded HTTP request.
+    pub fn matchFirst(alloc: std.mem.Allocator, fields: []const KeyValueParam): TranscodedRequest?! {
+        let i: usize = 0;
+        while (i < _.rules.items.len) {
+            if (res := try transcodeRequest(alloc, _.rules.items[i], fields)) {
+                return res;
+            }
+            i += 1;
+        }
+        return null;
+    }
+}
+
+/// Complete REST Fallback HTTP request envelope (`src/fallbackRest.js`).
+pub struct FallbackHttpRequest {
+    pub method: string = "GET";
+    pub fullUrl: []u8 = "";
+    pub contentType: string = "application/json";
+    pub bodyJson: []u8 = "";
+
+    pub fn deinit(*_, alloc: std.mem.Allocator) {
+        if (_.fullUrl.len > 0) alloc.free(_.fullUrl);
+        if (_.bodyJson.len > 0) alloc.free(_.bodyJson);
+    }
+}
+
+/// Build a full REST fallback HTTP request from base URL, `HttpRule`, and RPC request fields.
+pub fn buildFallbackRestRequest(
+    alloc: std.mem.Allocator,
+    baseEndpoint: string,
+    rule: HttpRule,
+    fields: []const KeyValueParam,
+    rawBodyJson: string,
+): FallbackHttpRequest?! {
+    let tr = (try transcodeRequest(alloc, rule, fields)) orelse return null;
+    defer tr.deinit(alloc);
+
+    let urlBuf: std.ArrayListUnmanaged(u8) = .{};
+    errdefer urlBuf.deinit(alloc);
+    try urlBuf.appendSlice(alloc, "https://");
+    try urlBuf.appendSlice(alloc, baseEndpoint);
+    if (tr.url.len > 0 && tr.url[0] != '/') try urlBuf.append(alloc, '/');
+    try urlBuf.appendSlice(alloc, tr.url);
+    if (tr.queryString.len > 0) {
+        try urlBuf.append(alloc, '?');
+        try urlBuf.appendSlice(alloc, tr.queryString);
+    }
+
+    const bodyCopy = if (rule.body.len > 0 && rawBodyJson.len > 0)
+        try alloc.dupe(u8, rawBodyJson)
+    else
+        try alloc.dupe(u8, "");
+
+    return FallbackHttpRequest{
+        method: httpMethodStr(tr.httpMethod),
+        fullUrl: try urlBuf.toOwnedSlice(alloc),
+        contentType: "application/json",
+        bodyJson: bodyCopy,
+    };
+}
+
+/// Parse HTTP `Retry-After` header (integer seconds) into milliseconds.
+pub fn parseRetryAfterMs(headerVal: string): u64? {
+    const s = trim(headerVal);
+    if (s.len == 0) return null;
+    if (secs := std.fmt.parseInt(u64, s, 10) catch null) {
+        return secs * 1000;
+    }
+    return null;
+}
+
+/// Encode a flat list of key-value parameters as a JSON object string (escaping quotes & backslashes).
+pub fn encodeFieldsAsJsonObject(alloc: std.mem.Allocator, fields: []const KeyValueParam): []u8! {
+    let out: std.ArrayListUnmanaged(u8) = .{};
+    errdefer out.deinit(alloc);
+    try out.append(alloc, '{');
+    let i: usize = 0;
+    while (i < fields.len) {
+        if (i > 0) try out.append(alloc, ',');
+        try appendJsonEscapedStr(alloc, &out, fields[i].key);
+        try out.append(alloc, ':');
+        try appendJsonEscapedStr(alloc, &out, fields[i].value);
+        i += 1;
+    }
+    try out.append(alloc, '}');
+    return out.toOwnedSlice(alloc);
+}
+
+fn appendJsonEscapedStr(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), s: string): void! {
+    try out.append(alloc, '"');
+    let i: usize = 0;
+    while (i < s.len) {
+        const ch = s[i];
+        switch (ch) {
+            '"' => try out.appendSlice(alloc, "\\\""),
+            '\\' => try out.appendSlice(alloc, "\\\\"),
+            '\n' => try out.appendSlice(alloc, "\\n"),
+            '\r' => try out.appendSlice(alloc, "\\r"),
+            '\t' => try out.appendSlice(alloc, "\\t"),
+            else => try out.append(alloc, ch),
+        }
+        i += 1;
+    }
+    try out.append(alloc, '"');
+}
+
+/// Decoded REST Fallback HTTP response summary (`fallbackRest.js`).
+pub struct FallbackHttpResponse {
+    pub httpStatus: u16 = 200;
+    pub grpcStatus: Status = Status.OK;
+    pub isOk: bool = true;
+    pub body: string = "";
+    pub retryAfterMs: u64? = null;
+}
+
+/// Classify a REST Fallback HTTP response into gRPC status + retry-after metadata.
+pub fn interpretFallbackResponse(httpStatus: u16, body: string, retryAfterHeader: string): FallbackHttpResponse {
+    const st = statusFromHttpCode(httpStatus);
+    return FallbackHttpResponse{
+        httpStatus: httpStatus,
+        grpcStatus: st,
+        isOk: st == Status.OK,
+        body: body,
+        retryAfterMs: parseRetryAfterMs(retryAfterHeader),
+    };
+}
+
+/// Build `alt=json` or `alt=media` query suffix for Google REST discovery/fallback endpoints.
+pub fn appendQueryParam(alloc: std.mem.Allocator, url: string, key: string, value: string): []u8! {
+    const ek = try percentEncode(alloc, key);
+    defer alloc.free(ek);
+    const ev = try percentEncode(alloc, value);
+    defer alloc.free(ev);
+    const sep: u8 = if (std.mem.indexOfScalar(u8, url, '?') != null) '&' else '?';
+    return std.fmt.allocPrint(alloc, "{s}{c}{s}={s}", .{ url, sep, ek, ev });
+}

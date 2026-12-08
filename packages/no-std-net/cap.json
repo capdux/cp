@@ -1,0 +1,14 @@
+{
+  "name": "no-std-net",
+  "version": "0.6.0",
+  "description": "IPv4, IPv6, and SocketAddr types, RFC 5952 formatter, parser, and binary/text codec (1:1 port of crates.io/no-std-net)",
+  "entry": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "crates.io",
+    "name": "no-std-net",
+    "ver": "0.6.0",
+    "repo": "https://github.com/dunmatt/no-std-net",
+    "license": "MIT"
+  }
+}

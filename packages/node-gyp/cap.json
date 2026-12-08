@@ -1,0 +1,25 @@
+{
+  "name": "node-gyp",
+  "version": "13.1.0",
+  "description": "Node.js native addon build tool (configure, build, install, Python/VS toolchain discovery, config.gypi) in pure CP",
+  "license": "MIT",
+  "main": "src/index.cp",
+  "entry": "src/index.cp",
+  "keywords": [
+    "node-gyp",
+    "gyp",
+    "native",
+    "addon",
+    "build",
+    "toolchain",
+    "visualstudio",
+    "python"
+  ],
+  "source": {
+    "registry": "npm",
+    "name": "node-gyp",
+    "version": "13.1.0",
+    "repo": "https://github.com/nodejs/node-gyp",
+    "license": "MIT"
+  }
+}

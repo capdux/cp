@@ -1,0 +1,14 @@
+{
+  "name": "wezterm-dynamic",
+  "version": "0.2.1",
+  "description": "Dynamic Lua/JSON/TOML-compatible Value representation with FromDynamic/ToDynamic conversions (1:1 port of crates.io/wezterm-dynamic)",
+  "entry": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "crates.io",
+    "name": "wezterm-dynamic",
+    "ver": "0.2.1",
+    "repo": "https://github.com/wezterm/wezterm",
+    "license": "MIT"
+  }
+}

@@ -1,0 +1,165 @@
+// packages/wezterm-bidi/src/bidi_brackets.cp
+// Unicode BidiBrackets.txt paired bracket lookup table
+
+pub enum BracketType {
+    Open,
+    Close,
+
+    fn eql(other: BracketType): bool {
+        return @intFromEnum(_) == @intFromEnum(other);
+    }
+}
+
+pub struct BracketEntry {
+    codepoint: u32,
+    paired: u32,
+    kind: BracketType,
+}
+
+pub const BIDI_BRACKETS: [128]BracketEntry = [
+    BracketEntry { codepoint: 0x28, paired: 0x29, kind: BracketType.Open },
+    BracketEntry { codepoint: 0x29, paired: 0x28, kind: BracketType.Close },
+    BracketEntry { codepoint: 0x5b, paired: 0x5d, kind: BracketType.Open },
+    BracketEntry { codepoint: 0x5d, paired: 0x5b, kind: BracketType.Close },
+    BracketEntry { codepoint: 0x7b, paired: 0x7d, kind: BracketType.Open },
+    BracketEntry { codepoint: 0x7d, paired: 0x7b, kind: BracketType.Close },
+    BracketEntry { codepoint: 0xf3a, paired: 0xf3b, kind: BracketType.Open },
+    BracketEntry { codepoint: 0xf3b, paired: 0xf3a, kind: BracketType.Close },
+    BracketEntry { codepoint: 0xf3c, paired: 0xf3d, kind: BracketType.Open },
+    BracketEntry { codepoint: 0xf3d, paired: 0xf3c, kind: BracketType.Close },
+    BracketEntry { codepoint: 0x169b, paired: 0x169c, kind: BracketType.Open },
+    BracketEntry { codepoint: 0x169c, paired: 0x169b, kind: BracketType.Close },
+    BracketEntry { codepoint: 0x2045, paired: 0x2046, kind: BracketType.Open },
+    BracketEntry { codepoint: 0x2046, paired: 0x2045, kind: BracketType.Close },
+    BracketEntry { codepoint: 0x207d, paired: 0x207e, kind: BracketType.Open },
+    BracketEntry { codepoint: 0x207e, paired: 0x207d, kind: BracketType.Close },
+    BracketEntry { codepoint: 0x208d, paired: 0x208e, kind: BracketType.Open },
+    BracketEntry { codepoint: 0x208e, paired: 0x208d, kind: BracketType.Close },
+    BracketEntry { codepoint: 0x2308, paired: 0x2309, kind: BracketType.Open },
+    BracketEntry { codepoint: 0x2309, paired: 0x2308, kind: BracketType.Close },
+    BracketEntry { codepoint: 0x230a, paired: 0x230b, kind: BracketType.Open },
+    BracketEntry { codepoint: 0x230b, paired: 0x230a, kind: BracketType.Close },
+    BracketEntry { codepoint: 0x2329, paired: 0x232a, kind: BracketType.Open },
+    BracketEntry { codepoint: 0x232a, paired: 0x2329, kind: BracketType.Close },
+    BracketEntry { codepoint: 0x2768, paired: 0x2769, kind: BracketType.Open },
+    BracketEntry { codepoint: 0x2769, paired: 0x2768, kind: BracketType.Close },
+    BracketEntry { codepoint: 0x276a, paired: 0x276b, kind: BracketType.Open },
+    BracketEntry { codepoint: 0x276b, paired: 0x276a, kind: BracketType.Close },
+    BracketEntry { codepoint: 0x276c, paired: 0x276d, kind: BracketType.Open },
+    BracketEntry { codepoint: 0x276d, paired: 0x276c, kind: BracketType.Close },
+    BracketEntry { codepoint: 0x276e, paired: 0x276f, kind: BracketType.Open },
+    BracketEntry { codepoint: 0x276f, paired: 0x276e, kind: BracketType.Close },
+    BracketEntry { codepoint: 0x2770, paired: 0x2771, kind: BracketType.Open },
+    BracketEntry { codepoint: 0x2771, paired: 0x2770, kind: BracketType.Close },
+    BracketEntry { codepoint: 0x2772, paired: 0x2773, kind: BracketType.Open },
+    BracketEntry { codepoint: 0x2773, paired: 0x2772, kind: BracketType.Close },
+    BracketEntry { codepoint: 0x2774, paired: 0x2775, kind: BracketType.Open },
+    BracketEntry { codepoint: 0x2775, paired: 0x2774, kind: BracketType.Close },
+    BracketEntry { codepoint: 0x27c5, paired: 0x27c6, kind: BracketType.Open },
+    BracketEntry { codepoint: 0x27c6, paired: 0x27c5, kind: BracketType.Close },
+    BracketEntry { codepoint: 0x27e6, paired: 0x27e7, kind: BracketType.Open },
+    BracketEntry { codepoint: 0x27e7, paired: 0x27e6, kind: BracketType.Close },
+    BracketEntry { codepoint: 0x27e8, paired: 0x27e9, kind: BracketType.Open },
+    BracketEntry { codepoint: 0x27e9, paired: 0x27e8, kind: BracketType.Close },
+    BracketEntry { codepoint: 0x27ea, paired: 0x27eb, kind: BracketType.Open },
+    BracketEntry { codepoint: 0x27eb, paired: 0x27ea, kind: BracketType.Close },
+    BracketEntry { codepoint: 0x27ec, paired: 0x27ed, kind: BracketType.Open },
+    BracketEntry { codepoint: 0x27ed, paired: 0x27ec, kind: BracketType.Close },
+    BracketEntry { codepoint: 0x27ee, paired: 0x27ef, kind: BracketType.Open },
+    BracketEntry { codepoint: 0x27ef, paired: 0x27ee, kind: BracketType.Close },
+    BracketEntry { codepoint: 0x2983, paired: 0x2984, kind: BracketType.Open },
+    BracketEntry { codepoint: 0x2984, paired: 0x2983, kind: BracketType.Close },
+    BracketEntry { codepoint: 0x2985, paired: 0x2986, kind: BracketType.Open },
+    BracketEntry { codepoint: 0x2986, paired: 0x2985, kind: BracketType.Close },
+    BracketEntry { codepoint: 0x2987, paired: 0x2988, kind: BracketType.Open },
+    BracketEntry { codepoint: 0x2988, paired: 0x2987, kind: BracketType.Close },
+    BracketEntry { codepoint: 0x2989, paired: 0x298a, kind: BracketType.Open },
+    BracketEntry { codepoint: 0x298a, paired: 0x2989, kind: BracketType.Close },
+    BracketEntry { codepoint: 0x298b, paired: 0x298c, kind: BracketType.Open },
+    BracketEntry { codepoint: 0x298c, paired: 0x298b, kind: BracketType.Close },
+    BracketEntry { codepoint: 0x298d, paired: 0x2990, kind: BracketType.Open },
+    BracketEntry { codepoint: 0x298e, paired: 0x298f, kind: BracketType.Close },
+    BracketEntry { codepoint: 0x298f, paired: 0x298e, kind: BracketType.Open },
+    BracketEntry { codepoint: 0x2990, paired: 0x298d, kind: BracketType.Close },
+    BracketEntry { codepoint: 0x2991, paired: 0x2992, kind: BracketType.Open },
+    BracketEntry { codepoint: 0x2992, paired: 0x2991, kind: BracketType.Close },
+    BracketEntry { codepoint: 0x2993, paired: 0x2994, kind: BracketType.Open },
+    BracketEntry { codepoint: 0x2994, paired: 0x2993, kind: BracketType.Close },
+    BracketEntry { codepoint: 0x2995, paired: 0x2996, kind: BracketType.Open },
+    BracketEntry { codepoint: 0x2996, paired: 0x2995, kind: BracketType.Close },
+    BracketEntry { codepoint: 0x2997, paired: 0x2998, kind: BracketType.Open },
+    BracketEntry { codepoint: 0x2998, paired: 0x2997, kind: BracketType.Close },
+    BracketEntry { codepoint: 0x29d8, paired: 0x29d9, kind: BracketType.Open },
+    BracketEntry { codepoint: 0x29d9, paired: 0x29d8, kind: BracketType.Close },
+    BracketEntry { codepoint: 0x29da, paired: 0x29db, kind: BracketType.Open },
+    BracketEntry { codepoint: 0x29db, paired: 0x29da, kind: BracketType.Close },
+    BracketEntry { codepoint: 0x29fc, paired: 0x29fd, kind: BracketType.Open },
+    BracketEntry { codepoint: 0x29fd, paired: 0x29fc, kind: BracketType.Close },
+    BracketEntry { codepoint: 0x2e22, paired: 0x2e23, kind: BracketType.Open },
+    BracketEntry { codepoint: 0x2e23, paired: 0x2e22, kind: BracketType.Close },
+    BracketEntry { codepoint: 0x2e24, paired: 0x2e25, kind: BracketType.Open },
+    BracketEntry { codepoint: 0x2e25, paired: 0x2e24, kind: BracketType.Close },
+    BracketEntry { codepoint: 0x2e26, paired: 0x2e27, kind: BracketType.Open },
+    BracketEntry { codepoint: 0x2e27, paired: 0x2e26, kind: BracketType.Close },
+    BracketEntry { codepoint: 0x2e28, paired: 0x2e29, kind: BracketType.Open },
+    BracketEntry { codepoint: 0x2e29, paired: 0x2e28, kind: BracketType.Close },
+    BracketEntry { codepoint: 0x2e55, paired: 0x2e56, kind: BracketType.Open },
+    BracketEntry { codepoint: 0x2e56, paired: 0x2e55, kind: BracketType.Close },
+    BracketEntry { codepoint: 0x2e57, paired: 0x2e58, kind: BracketType.Open },
+    BracketEntry { codepoint: 0x2e58, paired: 0x2e57, kind: BracketType.Close },
+    BracketEntry { codepoint: 0x2e59, paired: 0x2e5a, kind: BracketType.Open },
+    BracketEntry { codepoint: 0x2e5a, paired: 0x2e59, kind: BracketType.Close },
+    BracketEntry { codepoint: 0x2e5b, paired: 0x2e5c, kind: BracketType.Open },
+    BracketEntry { codepoint: 0x2e5c, paired: 0x2e5b, kind: BracketType.Close },
+    BracketEntry { codepoint: 0x3008, paired: 0x3009, kind: BracketType.Open },
+    BracketEntry { codepoint: 0x3009, paired: 0x3008, kind: BracketType.Close },
+    BracketEntry { codepoint: 0x300a, paired: 0x300b, kind: BracketType.Open },
+    BracketEntry { codepoint: 0x300b, paired: 0x300a, kind: BracketType.Close },
+    BracketEntry { codepoint: 0x300c, paired: 0x300d, kind: BracketType.Open },
+    BracketEntry { codepoint: 0x300d, paired: 0x300c, kind: BracketType.Close },
+    BracketEntry { codepoint: 0x300e, paired: 0x300f, kind: BracketType.Open },
+    BracketEntry { codepoint: 0x300f, paired: 0x300e, kind: BracketType.Close },
+    BracketEntry { codepoint: 0x3010, paired: 0x3011, kind: BracketType.Open },
+    BracketEntry { codepoint: 0x3011, paired: 0x3010, kind: BracketType.Close },
+    BracketEntry { codepoint: 0x3014, paired: 0x3015, kind: BracketType.Open },
+    BracketEntry { codepoint: 0x3015, paired: 0x3014, kind: BracketType.Close },
+    BracketEntry { codepoint: 0x3016, paired: 0x3017, kind: BracketType.Open },
+    BracketEntry { codepoint: 0x3017, paired: 0x3016, kind: BracketType.Close },
+    BracketEntry { codepoint: 0x3018, paired: 0x3019, kind: BracketType.Open },
+    BracketEntry { codepoint: 0x3019, paired: 0x3018, kind: BracketType.Close },
+    BracketEntry { codepoint: 0x301a, paired: 0x301b, kind: BracketType.Open },
+    BracketEntry { codepoint: 0x301b, paired: 0x301a, kind: BracketType.Close },
+    BracketEntry { codepoint: 0xfe59, paired: 0xfe5a, kind: BracketType.Open },
+    BracketEntry { codepoint: 0xfe5a, paired: 0xfe59, kind: BracketType.Close },
+    BracketEntry { codepoint: 0xfe5b, paired: 0xfe5c, kind: BracketType.Open },
+    BracketEntry { codepoint: 0xfe5c, paired: 0xfe5b, kind: BracketType.Close },
+    BracketEntry { codepoint: 0xfe5d, paired: 0xfe5e, kind: BracketType.Open },
+    BracketEntry { codepoint: 0xfe5e, paired: 0xfe5d, kind: BracketType.Close },
+    BracketEntry { codepoint: 0xff08, paired: 0xff09, kind: BracketType.Open },
+    BracketEntry { codepoint: 0xff09, paired: 0xff08, kind: BracketType.Close },
+    BracketEntry { codepoint: 0xff3b, paired: 0xff3d, kind: BracketType.Open },
+    BracketEntry { codepoint: 0xff3d, paired: 0xff3b, kind: BracketType.Close },
+    BracketEntry { codepoint: 0xff5b, paired: 0xff5d, kind: BracketType.Open },
+    BracketEntry { codepoint: 0xff5d, paired: 0xff5b, kind: BracketType.Close },
+    BracketEntry { codepoint: 0xff5f, paired: 0xff60, kind: BracketType.Open },
+    BracketEntry { codepoint: 0xff60, paired: 0xff5f, kind: BracketType.Close },
+    BracketEntry { codepoint: 0xff62, paired: 0xff63, kind: BracketType.Open },
+    BracketEntry { codepoint: 0xff63, paired: 0xff62, kind: BracketType.Close },
+];
+
+/// Binary-searches the Unicode BidiBrackets table for codepoint `cp`.
+pub fn lookupBracket(cp: u32): BracketEntry? {
+    let lo: usize = 0;
+    let hi: usize = BIDI_BRACKETS.len;
+    while (lo < hi) {
+        const mid = lo + (hi - lo) / 2;
+        const entry = BIDI_BRACKETS[mid];
+        if (entry.codepoint == cp) return entry;
+        if (entry.codepoint < cp) {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    return null;
+}

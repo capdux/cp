@@ -1,0 +1,14 @@
+{
+  "name": "wezterm-blob-leases",
+  "version": "0.1.1",
+  "description": "Content-addressed blob storage and lease management (1:1 port of crates.io/wezterm-blob-leases)",
+  "entry": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "crates.io",
+    "name": "wezterm-blob-leases",
+    "ver": "0.1.1",
+    "repo": "https://github.com/wezterm/wezterm",
+    "license": "MIT"
+  }
+}
