@@ -1,0 +1,7 @@
+{
+  "name": "asn1.js",
+  "version": "5.4.1",
+  "description": "ASN.1 DER & PEM encoder, decoder, reporter, buffer, and declarative schema engine",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

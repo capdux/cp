@@ -28833,5 +28833,65 @@
     "description": "Decorator-driven plain-object <-> class-instance transformation, versioning, groups & serialization in pure CP",
     "path": "packages/class-transformer",
     "entry": "packages/class-transformer/src/index.cp"
+  },
+  "gix-odb": {
+    "version": "0.88.0",
+    "description": "Git object database implementation: loose object store, alternates resolver, in-memory overlay proxy, hashing sink, pack/object LRU cache, pack index/MIDX slot lookup with prefix disambiguation, and dynamic store/handle",
+    "path": "packages/gix-odb",
+    "entry": "packages/gix-odb/src/index.cp"
+  },
+  "gix-index": {
+    "version": "0.59.0",
+    "description": "Git index (DIRC V2/V3/V4) binary decoder, encoder, in-memory State, File wrapper, stat metadata, and TREE/LINK/REUC/UNTR/FSMN/EOIE/IEOT/sdir extensions",
+    "path": "packages/gix-index",
+    "entry": "packages/gix-index/src/index.cp"
+  },
+  "failure": {
+    "version": "0.1.8",
+    "description": "Ergonomic error handling library with Fail trait, Error, SmallError, Context, Backtrace, Compat, ResultExt, SyncFailure, and cause chain iteration",
+    "path": "packages/failure",
+    "entry": "packages/failure/src/index.cp"
+  },
+  "tabled": {
+    "version": "0.22.0",
+    "description": "An easy to use library for pretty print tables of structs and slices with full support for styles, alignments, padding, margins, ANSI colors, width/height wrapping & truncation, spans, merges, rotations, panels, shadows, highlights, and multiple table renderers — 1:1 port of crates.io/tabled",
+    "path": "packages/tabled",
+    "entry": "packages/tabled/src/index.cp"
+  },
+  "cached": {
+    "version": "4.2.0",
+    "description": "High-performance caching structures, LRU/TTL/Expiring/Sharded stores, single-flight claim coalescing, compression framing, disk persistence, Redis RESP codec, and memoization helpers",
+    "path": "packages/cached",
+    "entry": "packages/cached/src/index.cp"
+  },
+  "asn1.js": {
+    "version": "5.4.1",
+    "description": "ASN.1 DER & PEM encoder, decoder, reporter, buffer, and declarative schema engine",
+    "path": "packages/asn1.js",
+    "entry": "packages/asn1.js/src/index.cp"
+  },
+  "metro-source-map": {
+    "version": "0.88.1",
+    "description": "Metro bundler SourceMap v3 generator, BundleBuilder, LineIndexedMappings, Mappings/Sections Consumer, composeSourceMaps, and function map generator",
+    "path": "packages/metro-source-map",
+    "entry": "packages/metro-source-map/src/index.cp"
+  },
+  "metro-symbolicate": {
+    "version": "0.88.1",
+    "description": "Metro bundler stack trace, profiler map, attribution, Chrome trace, and heap snapshot symbolicator",
+    "path": "packages/metro-symbolicate",
+    "entry": "packages/metro-symbolicate/src/index.cp"
+  },
+  "metro-config": {
+    "version": "0.88.1",
+    "description": "Metro bundler configuration loader, defaults, exclusion list, and config merger",
+    "path": "packages/metro-config",
+    "entry": "packages/metro-config/src/index.cp"
+  },
+  "metro-minify-terser": {
+    "version": "0.88.1",
+    "description": "Metro bundler minifier adapter powered by terser with source map composition",
+    "path": "packages/metro-minify-terser",
+    "entry": "packages/metro-minify-terser/src/index.cp"
   }
 }

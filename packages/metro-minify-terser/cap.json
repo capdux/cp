@@ -1,0 +1,7 @@
+{
+  "name": "metro-minify-terser",
+  "version": "0.88.1",
+  "description": "Metro bundler minifier adapter powered by terser with source map composition",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

@@ -282,39 +282,39 @@ pub fn BordersConfig(comptime T: type): type {
         pub fn insertBorder(*_, alloc: std.mem.Allocator, pos: Position, border: Border(T)): !void {
             if (c := border.top) {
                 try _.cells.horizontal.put(alloc, pos, c);
-                try _.layout.horizontals.put(alloc, pos.row, {});
+                try _.layout.horizontals.put(alloc, pos.row, std.mem.zeroes(void));
             }
             if (c := border.bottom) {
                 try _.cells.horizontal.put(alloc, pos.add(1, 0), c);
-                try _.layout.horizontals.put(alloc, pos.row + 1, {});
+                try _.layout.horizontals.put(alloc, pos.row + 1, std.mem.zeroes(void));
             }
             if (c := border.left) {
                 try _.cells.vertical.put(alloc, pos, c);
-                try _.layout.verticals.put(alloc, pos.col, {});
+                try _.layout.verticals.put(alloc, pos.col, std.mem.zeroes(void));
             }
             if (c := border.right) {
                 try _.cells.vertical.put(alloc, pos.add(0, 1), c);
-                try _.layout.verticals.put(alloc, pos.col + 1, {});
+                try _.layout.verticals.put(alloc, pos.col + 1, std.mem.zeroes(void));
             }
             if (c := border.left_top_corner) {
                 try _.cells.intersection.put(alloc, pos, c);
-                try _.layout.horizontals.put(alloc, pos.row, {});
-                try _.layout.verticals.put(alloc, pos.col, {});
+                try _.layout.horizontals.put(alloc, pos.row, std.mem.zeroes(void));
+                try _.layout.verticals.put(alloc, pos.col, std.mem.zeroes(void));
             }
             if (c := border.right_top_corner) {
                 try _.cells.intersection.put(alloc, pos.add(0, 1), c);
-                try _.layout.horizontals.put(alloc, pos.row, {});
-                try _.layout.verticals.put(alloc, pos.col + 1, {});
+                try _.layout.horizontals.put(alloc, pos.row, std.mem.zeroes(void));
+                try _.layout.verticals.put(alloc, pos.col + 1, std.mem.zeroes(void));
             }
             if (c := border.left_bottom_corner) {
                 try _.cells.intersection.put(alloc, pos.add(1, 0), c);
-                try _.layout.horizontals.put(alloc, pos.row + 1, {});
-                try _.layout.verticals.put(alloc, pos.col, {});
+                try _.layout.horizontals.put(alloc, pos.row + 1, std.mem.zeroes(void));
+                try _.layout.verticals.put(alloc, pos.col, std.mem.zeroes(void));
             }
             if (c := border.right_bottom_corner) {
                 try _.cells.intersection.put(alloc, pos.add(1, 1), c);
-                try _.layout.horizontals.put(alloc, pos.row + 1, {});
-                try _.layout.verticals.put(alloc, pos.col + 1, {});
+                try _.layout.horizontals.put(alloc, pos.row + 1, std.mem.zeroes(void));
+                try _.layout.verticals.put(alloc, pos.col + 1, std.mem.zeroes(void));
             }
         }
 
@@ -366,7 +366,7 @@ pub fn BordersConfig(comptime T: type): type {
                 _.layout.right = true;
             }
             try _.horizontals.put(alloc, row, line);
-            try _.layout.horizontals.put(alloc, row, {});
+            try _.layout.horizontals.put(alloc, row, std.mem.zeroes(void));
         }
 
         pub fn getHorizontalLine(row: usize): HorizontalLine(T)? {
@@ -377,7 +377,7 @@ pub fn BordersConfig(comptime T: type): type {
             * = _.horizontals.remove(row);
             * = _.layout.horizontals.remove(row);
             if (_.hasHorizontal(row, count_rows)) {
-                _.layout.horizontals.put(alloc, row, {}) catch {};
+                _.layout.horizontals.put(alloc, row, std.mem.zeroes(void)) catch {};
             }
         }
 
@@ -390,7 +390,7 @@ pub fn BordersConfig(comptime T: type): type {
                 _.layout.bottom = true;
             }
             try _.verticals.put(alloc, column, line);
-            try _.layout.verticals.put(alloc, column, {});
+            try _.layout.verticals.put(alloc, column, std.mem.zeroes(void));
         }
 
         pub fn getVerticalLine(column: usize): VerticalLine(T)? {
@@ -401,7 +401,7 @@ pub fn BordersConfig(comptime T: type): type {
             * = _.verticals.remove(col);
             * = _.layout.verticals.remove(col);
             if (_.hasVertical(col, count_columns)) {
-                _.layout.verticals.put(alloc, col, {}) catch {};
+                _.layout.verticals.put(alloc, col, std.mem.zeroes(void)) catch {};
             }
         }
 
@@ -840,7 +840,7 @@ pub struct SpannedConfig {
 
     pub fn setHorizontalChar(*_, alloc: std.mem.Allocator, pos: Position, offset: Offset, c: u21): !void {
         try _.horizontal_chars.put(alloc, PosOffsetKey.init(pos, offset), c);
-        try _.horizontal_chars_pos.put(alloc, pos, {});
+        try _.horizontal_chars_pos.put(alloc, pos, std.mem.zeroes(void));
     }
 
     pub fn lookupHorizontalChar(pos: Position, offset: usize, end: usize): u21? {
@@ -875,7 +875,7 @@ pub struct SpannedConfig {
 
     pub fn setVerticalChar(*_, alloc: std.mem.Allocator, pos: Position, offset: Offset, c: u21): !void {
         try _.vertical_chars.put(alloc, PosOffsetKey.init(pos, offset), c);
-        try _.vertical_chars_pos.put(alloc, pos, {});
+        try _.vertical_chars_pos.put(alloc, pos, std.mem.zeroes(void));
     }
 
     pub fn lookupVerticalChar(pos: Position, offset: usize, end: usize): u21? {

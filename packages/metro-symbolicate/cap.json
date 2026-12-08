@@ -1,0 +1,7 @@
+{
+  "name": "metro-symbolicate",
+  "version": "0.88.1",
+  "description": "Metro bundler stack trace, profiler map, attribution, Chrome trace, and heap snapshot symbolicator",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

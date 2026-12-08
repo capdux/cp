@@ -1,0 +1,16 @@
+{
+  "name": "cached",
+  "version": "4.2.0",
+  "ver": "4.2.0",
+  "description": "High-performance caching structures, LRU/TTL/Expiring/Sharded stores, single-flight claim coalescing, compression framing, disk persistence, Redis RESP codec, and memoization helpers",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "crates.io",
+    "name": "cached",
+    "ver": "4.2.0",
+    "repo": "https://github.com/jaemk/cached",
+    "license": "MIT"
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "name": "gix-index",
+  "version": "0.59.0",
+  "ver": "0.59.0",
+  "description": "Git index (DIRC V2/V3/V4) binary decoder, encoder, in-memory State, File wrapper, stat metadata, and TREE/LINK/REUC/UNTR/FSMN/EOIE/IEOT/sdir extensions",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "gix-index",
+    "ver": "0.59.0",
+    "repo": "https://github.com/GitoxideLabs/gitoxide",
+    "license": "MIT OR Apache-2.0"
+  }
+}

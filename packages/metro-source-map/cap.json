@@ -1,0 +1,7 @@
+{
+  "name": "metro-source-map",
+  "version": "0.88.1",
+  "description": "Metro bundler SourceMap v3 generator, BundleBuilder, LineIndexedMappings, Mappings/Sections Consumer, composeSourceMaps, and function map generator",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

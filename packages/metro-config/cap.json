@@ -1,0 +1,7 @@
+{
+  "name": "metro-config",
+  "version": "0.88.1",
+  "description": "Metro bundler configuration loader, defaults, exclusion list, and config merger",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

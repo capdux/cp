@@ -1,0 +1,19 @@
+{
+  "name": "tabled",
+  "version": "0.22.0",
+  "ver": "0.22.0",
+  "description": "An easy to use library for pretty print tables of structs and slices with full support for styles, alignments, padding, margins, ANSI colors, width/height wrapping & truncation, spans, merges, rotations, panels, shadows, highlights, and multiple table renderers — 1:1 port of crates.io/tabled",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "dep": {
+    "papergrid": "0.18.0"
+  },
+  "source": {
+    "registry": "crates.io",
+    "name": "tabled",
+    "ver": "0.22.0",
+    "repo": "https://github.com/zhiburt/tabled",
+    "license": "MIT"
+  }
+}

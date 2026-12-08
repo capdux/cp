@@ -1,0 +1,16 @@
+{
+  "name": "gix-odb",
+  "version": "0.88.0",
+  "ver": "0.88.0",
+  "description": "Git object database implementation: loose object store, alternates resolver, in-memory overlay proxy, hashing sink, pack/object LRU cache, pack index/MIDX slot lookup with prefix disambiguation, and dynamic store/handle",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "gix-odb",
+    "ver": "0.88.0",
+    "repo": "https://github.com/GitoxideLabs/gitoxide",
+    "license": "MIT OR Apache-2.0"
+  }
+}
