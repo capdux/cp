@@ -1,0 +1,16 @@
+{
+  "name": "shared-child",
+  "version": "1.1.2",
+  "ver": "1.1.2",
+  "description": "A library for awaiting and killing child processes from multiple threads (1:1 port of crates.io/shared_child)",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "crates.io",
+    "name": "shared_child",
+    "ver": "1.1.2",
+    "repo": "https://github.com/oconnor663/shared_child.rs",
+    "license": "MIT"
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "name": "metrics-exporter-prometheus",
+  "version": "0.19.0",
+  "ver": "0.19.0",
+  "description": "Prometheus metrics recorder, text & protobuf exposition renderer, native histograms, HTTP scrape handler, and push gateway exporter (1:1 port of crates.io/metrics-exporter-prometheus)",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT AND Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "metrics-exporter-prometheus",
+    "ver": "0.19.0",
+    "repo": "https://github.com/metrics-rs/metrics",
+    "license": "MIT AND Apache-2.0"
+  }
+}

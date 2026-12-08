@@ -1,0 +1,16 @@
+{
+  "name": "encoding-rs-io",
+  "version": "0.1.8",
+  "ver": "0.1.8",
+  "description": "Streaming transcoding to UTF-8 with BOM sniffing and replacement handling (1:1 port of crates.io/encoding_rs_io)",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "encoding_rs_io",
+    "ver": "0.1.8",
+    "repo": "https://github.com/BurntSushi/encoding_rs_io",
+    "license": "MIT OR Apache-2.0"
+  }
+}

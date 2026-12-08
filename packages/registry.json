@@ -28653,5 +28653,65 @@
     "description": "Library to retrieve signing keys from a JWKS (JSON Web Key Set) endpoint (CP port of auth0/node-jwks-rsa)",
     "path": "packages/jwks-rsa",
     "entry": "packages/jwks-rsa/src/index.cp"
+  },
+  "v-frame": {
+    "version": "0.7.0",
+    "description": "Video frame, plane, geometry, SIMD-aligned pixel storage, and chroma subsampling abstractions (1:1 port of crates.io/v_frame)",
+    "path": "packages/v-frame",
+    "entry": "packages/v-frame/src/index.cp"
+  },
+  "encoding-rs-io": {
+    "version": "0.1.8",
+    "description": "Streaming transcoding to UTF-8 with BOM sniffing and replacement handling (1:1 port of crates.io/encoding_rs_io)",
+    "path": "packages/encoding-rs-io",
+    "entry": "packages/encoding-rs-io/src/index.cp"
+  },
+  "mockito": {
+    "version": "1.7.2",
+    "description": "HTTP mocking library for generating and delivering HTTP mocks with matchers, assertions, diffs, and pooled servers (1:1 port of crates.io/mockito)",
+    "path": "packages/mockito",
+    "entry": "packages/mockito/src/index.cp"
+  },
+  "metrics-exporter-prometheus": {
+    "version": "0.19.0",
+    "description": "Prometheus metrics recorder, text & protobuf exposition renderer, native histograms, HTTP scrape handler, and push gateway exporter (1:1 port of crates.io/metrics-exporter-prometheus)",
+    "path": "packages/metrics-exporter-prometheus",
+    "entry": "packages/metrics-exporter-prometheus/src/index.cp"
+  },
+  "shared-child": {
+    "version": "1.1.2",
+    "description": "A library for awaiting and killing child processes from multiple threads (1:1 port of crates.io/shared_child)",
+    "path": "packages/shared-child",
+    "entry": "packages/shared-child/src/index.cp"
+  },
+  "metro-runtime": {
+    "version": "0.88.1",
+    "description": "Metro module loader runtime, segment registry, topological HMR updater, EventEmitter3, and HMRClient (npm/metro-runtime@0.88.1)",
+    "path": "packages/metro-runtime",
+    "entry": "packages/metro-runtime/src/index.cp"
+  },
+  "prebuild-install": {
+    "version": "7.1.3",
+    "description": "Prebuilt native binary URL resolver, cache manager, proxy config, and installer planner (npm/prebuild-install@7.1.3)",
+    "path": "packages/prebuild-install",
+    "entry": "packages/prebuild-install/src/index.cp"
+  },
+  "fstream": {
+    "version": "1.0.12",
+    "description": "Advanced filesystem streaming readers, writers, directory walkers, link handlers, and proxy streams (npm/fstream@1.0.12)",
+    "path": "packages/fstream",
+    "entry": "packages/fstream/src/index.cp"
+  },
+  "blake3-wasm": {
+    "version": "3.0.0",
+    "description": "BLAKE3 hashing, keyed MAC, and key derivation with streaming API (npm/blake3-wasm@3.0.0)",
+    "path": "packages/blake3-wasm",
+    "entry": "packages/blake3-wasm/src/index.cp"
+  },
+  "thingies": {
+    "version": "2.6.1",
+    "description": "Collection of caches, LRU/TTL maps, locks, reactive values, PRNG, hashing, and timing queues (npm/thingies@2.6.1)",
+    "path": "packages/thingies",
+    "entry": "packages/thingies/src/index.cp"
   }
 }

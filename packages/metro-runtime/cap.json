@@ -1,0 +1,7 @@
+{
+  "name": "metro-runtime",
+  "version": "0.88.1",
+  "description": "Metro module loader runtime, segment registry, topological HMR updater, EventEmitter3, and HMRClient (npm/metro-runtime@0.88.1)",
+  "license": "MIT",
+  "main": "src/index.cp"
+}

@@ -1,0 +1,7 @@
+{
+  "name": "fstream",
+  "version": "1.0.12",
+  "description": "Advanced filesystem streaming readers, writers, directory walkers, link handlers, and proxy streams (npm/fstream@1.0.12)",
+  "license": "ISC",
+  "main": "src/index.cp"
+}

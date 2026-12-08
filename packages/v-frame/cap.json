@@ -1,0 +1,16 @@
+{
+  "name": "v-frame",
+  "version": "0.7.0",
+  "ver": "0.7.0",
+  "description": "Video frame, plane, geometry, SIMD-aligned pixel storage, and chroma subsampling abstractions (1:1 port of crates.io/v_frame)",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "BSD-2-Clause",
+  "source": {
+    "registry": "crates.io",
+    "name": "v_frame",
+    "ver": "0.7.0",
+    "repo": "https://github.com/rust-av/v_frame",
+    "license": "BSD-2-Clause"
+  }
+}

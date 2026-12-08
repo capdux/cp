@@ -1,0 +1,16 @@
+{
+  "name": "mockito",
+  "version": "1.7.2",
+  "ver": "1.7.2",
+  "description": "HTTP mocking library for generating and delivering HTTP mocks with matchers, assertions, diffs, and pooled servers (1:1 port of crates.io/mockito)",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "crates.io",
+    "name": "mockito",
+    "ver": "1.7.2",
+    "repo": "https://github.com/lipanski/mockito",
+    "license": "MIT"
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "name": "prebuild-install",
+  "version": "7.1.3",
+  "description": "Prebuilt native binary URL resolver, cache manager, proxy config, and installer planner (npm/prebuild-install@7.1.3)",
+  "license": "MIT",
+  "main": "src/index.cp"
+}

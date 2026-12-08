@@ -1,0 +1,7 @@
+{
+  "name": "thingies",
+  "version": "2.6.1",
+  "description": "Collection of caches, LRU/TTL maps, locks, reactive values, PRNG, hashing, and timing queues (npm/thingies@2.6.1)",
+  "license": "MIT",
+  "main": "src/index.cp"
+}
