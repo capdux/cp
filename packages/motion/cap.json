@@ -1,0 +1,16 @@
+{
+  "name": "motion",
+  "version": "15.0.2",
+  "ver": "15.0.2",
+  "description": "A simple and powerful animation library for DOM, React, Three.js, and WebGPU (1:1 port of npm/motion)",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "npm",
+    "name": "motion",
+    "ver": "15.0.2",
+    "repo": "https://github.com/motiondivision/motion",
+    "license": "MIT"
+  }
+}

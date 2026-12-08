@@ -1,0 +1,7 @@
+{
+  "name": "profiling-procmacros",
+  "version": "1.0.18",
+  "description": "Function and impl-block profiling instrumentation attribute expander (#[function], #[all_functions], #[skip]) for Puffin, Tracy, Optick, Superluminal, and Tracing (migrated from crates.io/profiling-procmacros)",
+  "entry": "src/index.cp",
+  "license": "MIT OR Apache-2.0"
+}

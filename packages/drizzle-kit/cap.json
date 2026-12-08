@@ -1,0 +1,16 @@
+{
+  "name": "drizzle-kit",
+  "version": "0.31.11",
+  "ver": "0.31.11",
+  "description": "Drizzle ORM schema migration, snapshot diffing, DDL generation, introspection, and studio toolkit (1:1 port of npm/drizzle-kit)",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "npm",
+    "name": "drizzle-kit",
+    "ver": "0.31.11",
+    "repo": "https://github.com/drizzle-team/drizzle-orm",
+    "license": "MIT"
+  }
+}

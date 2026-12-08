@@ -1,0 +1,7 @@
+{
+  "name": "structmeta",
+  "version": "0.4.0",
+  "description": "Parse Rust attribute arguments into typed structs (Flag, NameValue, NameArgs, Name, ToTokens delimiter groups) (migrated from crates.io/structmeta)",
+  "entry": "src/index.cp",
+  "license": "MIT OR Apache-2.0"
+}

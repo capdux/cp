@@ -1,0 +1,7 @@
+{
+  "name": "getset",
+  "version": "0.1.7",
+  "description": "Code generator for struct getters, copy getters, clone getters, mutable getters, setters, and builder with-setters (migrated from crates.io/getset)",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

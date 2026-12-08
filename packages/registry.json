@@ -3,7 +3,7 @@
   "description": "Global deduplication & mapping registry for CP stdlib (cap:*) and @cap/* packages absorbed from npm and crates.io.",
   "capdux_registry_url": "https://registry.capdux.org/v1/registry.json",
   "github_raw_url": "https://raw.githubusercontent.com/capdux/cp/main/packages/registry.json",
-  "updated_at": "2026-12-08T15:24:50Z",
+  "updated_at": "2026-12-08T16:04:48Z",
   "entries": [
     {
       "source_registry": "npm",
@@ -29853,5 +29853,65 @@
     "description": "Format-template Display/FromStr parser and formatter with case-style conversion and FromStrRegex type inference (migrated from crates.io/parse-display)",
     "path": "packages/parse-display",
     "entry": "packages/parse-display/src/index.cp"
+  },
+  "ai": {
+    "version": "7.1.1",
+    "description": "The AI Toolkit for TypeScript (1:1 pure CP port of npm/ai@7.1.1)",
+    "path": "packages/ai",
+    "entry": "packages/ai/src/index.cp"
+  },
+  "ts-morph": {
+    "version": "28.0.0",
+    "description": "TypeScript compiler wrapper for static analysis and code manipulation (1:1 port of npm/ts-morph)",
+    "path": "packages/ts-morph",
+    "entry": "packages/ts-morph/src/index.cp"
+  },
+  "drizzle-kit": {
+    "version": "0.31.11",
+    "description": "Drizzle ORM schema migration, snapshot diffing, DDL generation, introspection, and studio toolkit (1:1 port of npm/drizzle-kit)",
+    "path": "packages/drizzle-kit",
+    "entry": "packages/drizzle-kit/src/index.cp"
+  },
+  "motion": {
+    "version": "15.0.2",
+    "description": "A simple and powerful animation library for DOM, React, Three.js, and WebGPU (1:1 port of npm/motion)",
+    "path": "packages/motion",
+    "entry": "packages/motion/src/index.cp"
+  },
+  "npm": {
+    "version": "12.2.3",
+    "description": "A package manager for JavaScript (100% pure CP port of npm/npm@12.2.3)",
+    "path": "packages/npm",
+    "entry": "packages/npm/src/index.cp"
+  },
+  "test-case": {
+    "version": "3.4.1",
+    "description": "Parametrized test case and Cartesian test matrix runner & generator (migrated from crates.io/test-case)",
+    "path": "packages/test-case",
+    "entry": "packages/test-case/src/index.cp"
+  },
+  "profiling-procmacros": {
+    "version": "1.0.18",
+    "description": "Function and impl-block profiling instrumentation attribute expander (#[function], #[all_functions], #[skip]) for Puffin, Tracy, Optick, Superluminal, and Tracing (migrated from crates.io/profiling-procmacros)",
+    "path": "packages/profiling-procmacros",
+    "entry": "packages/profiling-procmacros/src/index.cp"
+  },
+  "macro-rules-attribute": {
+    "version": "0.2.3",
+    "description": "Use declarative macro_rules! macros as #[apply(...)] attributes and #[derive(...)] helpers (migrated from crates.io/macro_rules_attribute)",
+    "path": "packages/macro-rules-attribute",
+    "entry": "packages/macro-rules-attribute/src/index.cp"
+  },
+  "getset": {
+    "version": "0.1.7",
+    "description": "Code generator for struct getters, copy getters, clone getters, mutable getters, setters, and builder with-setters (migrated from crates.io/getset)",
+    "path": "packages/getset",
+    "entry": "packages/getset/src/index.cp"
+  },
+  "structmeta": {
+    "version": "0.4.0",
+    "description": "Parse Rust attribute arguments into typed structs (Flag, NameValue, NameArgs, Name, ToTokens delimiter groups) (migrated from crates.io/structmeta)",
+    "path": "packages/structmeta",
+    "entry": "packages/structmeta/src/index.cp"
   }
 }

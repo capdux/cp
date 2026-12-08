@@ -1,0 +1,16 @@
+{
+  "name": "ai",
+  "version": "7.1.1",
+  "ver": "7.1.1",
+  "description": "The AI Toolkit for TypeScript (1:1 pure CP port of npm/ai@7.1.1)",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "Apache-2.0",
+  "source": {
+    "registry": "npm",
+    "name": "ai",
+    "ver": "7.1.1",
+    "repo": "https://github.com/vercel/ai",
+    "license": "Apache-2.0"
+  }
+}

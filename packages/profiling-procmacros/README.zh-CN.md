@@ -1,0 +1,26 @@
+[English](./README.md) | [简体中文](./README.zh-CN.md) | [AI 智能体速查](./README_AGENT.md)
+
+# profiling-procmacros
+
+> 版本：`1.0.18` | 许可证：`MIT OR Apache-2.0` | 类型声明：[src/index.d.cp](./src/index.d.cp)
+
+Function and impl-block profiling instrumentation attribute expander (#[function], #[all_functions], #[skip]) for Puffin, Tracy, Optick, Superluminal, and Tracing (migrated from crates.io/profiling-procmacros)
+
+## 安装与导入
+
+```bash
+cap add profiling-procmacros
+```
+
+```cp
+import { wrapBody } from "profiling-procmacros";
+```
+
+## 核心导出 API
+
+- `export enum ProfilerBackend`
+- `export fn wrapBody(allocator: std.mem.Allocator, backend: ProfilerBackend, body: &[]u8, instrumented_name: &[]u8): ![]u8;`
+- `export fn expandFunction(allocator: std.mem.Allocator, backend: ProfilerBackend, fn_name: &[]u8, signature: &[]u8, body: &[]u8): ![]u8;`
+- `export fn expandSkip(allocator: std.mem.Allocator, item_src: &[]u8): ![]u8;`
+- `export fn expandAllFunctions(allocator: std.mem.Allocator, backend: ProfilerBackend, struct_name: &[]u8, methods: &[]ImplMethod): ![]u8;`
+- `export fn isProfilingSkipAttr(attr_path: &[]u8): bool;`

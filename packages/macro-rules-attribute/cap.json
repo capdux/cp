@@ -1,0 +1,7 @@
+{
+  "name": "macro-rules-attribute",
+  "version": "0.2.3",
+  "description": "Use declarative macro_rules! macros as #[apply(...)] attributes and #[derive(...)] helpers (migrated from crates.io/macro_rules_attribute)",
+  "entry": "src/index.cp",
+  "license": "Apache-2.0 OR MIT OR Zlib"
+}

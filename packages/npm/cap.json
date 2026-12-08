@@ -1,0 +1,16 @@
+{
+  "name": "npm",
+  "version": "12.2.3",
+  "ver": "12.2.3",
+  "description": "A package manager for JavaScript (100% pure CP port of npm/npm@12.2.3)",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "Artistic-2.0",
+  "source": {
+    "registry": "npm",
+    "name": "npm",
+    "ver": "12.2.3",
+    "repo": "https://github.com/npm/cli",
+    "license": "Artistic-2.0"
+  }
+}

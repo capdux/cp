@@ -1,0 +1,7 @@
+{
+  "name": "test-case",
+  "version": "3.4.1",
+  "description": "Parametrized test case and Cartesian test matrix runner & generator (migrated from crates.io/test-case)",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}
