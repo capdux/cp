@@ -28533,5 +28533,65 @@
     "description": "Cross-platform WebSocket abstraction with Peers, Hooks, Pub/Sub, Sync drivers (BroadcastChannel/Redis/PgSQL/Cluster), WebSocket Proxy, SSE fallback, and runtime adapters",
     "path": "packages/crossws",
     "entry": "packages/crossws/src/index.cp"
+  },
+  "gix-features": {
+    "version": "0.50.0",
+    "description": "Foundational capabilities for gitoxide crates: cache debug, CRC32, LEB64, fs WalkDir, interrupt, io pipe, parallel, progress, threading — 1:1 port of crates.io/gix-features",
+    "path": "packages/gix-features",
+    "entry": "packages/gix-features/src/index.cp"
+  },
+  "owned-ttf-parser": {
+    "version": "0.25.1",
+    "description": "Extends ttf_parser with an owned version of Face (OwnedFace) and PreParsedSubtables — 1:1 port of crates.io/owned_ttf_parser",
+    "path": "packages/owned-ttf-parser",
+    "entry": "packages/owned-ttf-parser/src/index.cp"
+  },
+  "av1-grain": {
+    "version": "0.5.0",
+    "description": "Helpers for generating, parsing, estimating, and diff-solving AV1 film grain data — 1:1 port of crates.io/av1-grain",
+    "path": "packages/av1-grain",
+    "entry": "packages/av1-grain/src/index.cp"
+  },
+  "ravif": {
+    "version": "0.13.0",
+    "description": "High-level AVIF image encoder with dirty-alpha cleaning, YCbCr/GBR color conversion, and ISO-BMFF muxing — 1:1 port of crates.io/ravif",
+    "path": "packages/ravif",
+    "entry": "packages/ravif/src/index.cp"
+  },
+  "webbrowser": {
+    "version": "1.2.8",
+    "description": "Cross-platform library to open URLs and local files in web browsers with consistent behavior — 1:1 port of crates.io/webbrowser",
+    "path": "packages/webbrowser",
+    "entry": "packages/webbrowser/src/index.cp"
+  },
+  "lodash.sortby": {
+    "version": "4.7.0",
+    "description": "The lodash method _.sortBy exported as a module (stable multi-criteria sorting with function, property path, matchesProperty, and partial-object matches iteratees).",
+    "path": "packages/lodash.sortby",
+    "entry": "packages/lodash.sortby/src/index.cp"
+  },
+  "light-my-request": {
+    "version": "7.0.0",
+    "description": "Fake HTTP injection library for testing Node/Fastify-style HTTP dispatchers without opening network sockets (fluent Chain builder, bindInject, RFC 6265 cookies, multipart FormData, URL/query parsing, and options validator).",
+    "path": "packages/light-my-request",
+    "entry": "packages/light-my-request/src/index.cp"
+  },
+  "socket.io-adapter": {
+    "version": "2.5.9",
+    "description": "Default Socket.IO in-memory Adapter, SessionAwareAdapter (connection state recovery), ClusterAdapter, ClusterAdapterWithHeartbeat, and Yeast ID generator.",
+    "path": "packages/socket.io-adapter",
+    "entry": "packages/socket.io-adapter/src/index.cp"
+  },
+  "pprof-format": {
+    "version": "2.4.1",
+    "description": "Zero-dependency protobuf encoder/decoder for Google pprof Profile and OpenTelemetry Profiles (OTLP) formats, including StringTable deduplication and varint/fixed64 wire codec.",
+    "path": "packages/pprof-format",
+    "entry": "packages/pprof-format/src/index.cp"
+  },
+  "lodash.mergewith": {
+    "version": "4.6.2",
+    "description": "The Lodash method _.mergeWith exported as a module (deep recursive object/array/buffer/typed-array merge with customizer callback, circular reference Stack tracking, and prototype-pollution safeGet guard).",
+    "path": "packages/lodash.mergewith",
+    "entry": "packages/lodash.mergewith/src/index.cp"
   }
 }

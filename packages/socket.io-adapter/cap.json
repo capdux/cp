@@ -1,0 +1,14 @@
+{
+  "name": "socket.io-adapter",
+  "version": "2.5.9",
+  "description": "Default Socket.IO in-memory Adapter, SessionAwareAdapter (connection state recovery), ClusterAdapter, ClusterAdapterWithHeartbeat, and Yeast ID generator.",
+  "license": "MIT",
+  "main": "src/index.cp",
+  "source": {
+    "registry": "npm",
+    "name": "socket.io-adapter",
+    "version": "2.5.9",
+    "repo": "https://github.com/socketio/socket.io",
+    "license": "MIT"
+  }
+}

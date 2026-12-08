@@ -1,0 +1,16 @@
+{
+  "name": "ravif",
+  "version": "0.13.0",
+  "ver": "0.13.0",
+  "description": "High-level AVIF image encoder with dirty-alpha cleaning, YCbCr/GBR color conversion, and ISO-BMFF muxing — 1:1 port of crates.io/ravif",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "BSD-3-Clause",
+  "source": {
+    "registry": "crates.io",
+    "name": "ravif",
+    "ver": "0.13.0",
+    "repo": "https://github.com/kornelski/cavif-rs",
+    "license": "BSD-3-Clause"
+  }
+}

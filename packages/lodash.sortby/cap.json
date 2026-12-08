@@ -1,0 +1,14 @@
+{
+  "name": "lodash.sortby",
+  "version": "4.7.0",
+  "description": "The lodash method _.sortBy exported as a module (stable multi-criteria sorting with function, property path, matchesProperty, and partial-object matches iteratees).",
+  "license": "MIT",
+  "main": "src/index.cp",
+  "source": {
+    "registry": "npm",
+    "name": "lodash.sortby",
+    "version": "4.7.0",
+    "repo": "https://github.com/lodash/lodash",
+    "license": "MIT"
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "name": "webbrowser",
+  "version": "1.2.8",
+  "ver": "1.2.8",
+  "description": "Cross-platform library to open URLs and local files in web browsers with consistent behavior — 1:1 port of crates.io/webbrowser",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "webbrowser",
+    "ver": "1.2.8",
+    "repo": "https://github.com/amodm/webbrowser-rs",
+    "license": "MIT OR Apache-2.0"
+  }
+}

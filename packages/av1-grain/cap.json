@@ -1,0 +1,16 @@
+{
+  "name": "av1-grain",
+  "version": "0.5.0",
+  "ver": "0.5.0",
+  "description": "Helpers for generating, parsing, estimating, and diff-solving AV1 film grain data — 1:1 port of crates.io/av1-grain",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "BSD-2-Clause",
+  "source": {
+    "registry": "crates.io",
+    "name": "av1-grain",
+    "ver": "0.5.0",
+    "repo": "https://github.com/rust-av/av1-grain",
+    "license": "BSD-2-Clause"
+  }
+}

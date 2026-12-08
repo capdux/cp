@@ -1,0 +1,14 @@
+{
+  "name": "lodash.mergewith",
+  "version": "4.6.2",
+  "description": "The Lodash method _.mergeWith exported as a module (deep recursive object/array/buffer/typed-array merge with customizer callback, circular reference Stack tracking, and prototype-pollution safeGet guard).",
+  "license": "MIT",
+  "main": "src/index.cp",
+  "source": {
+    "registry": "npm",
+    "name": "lodash.mergewith",
+    "version": "4.6.2",
+    "repo": "https://github.com/lodash/lodash",
+    "license": "MIT"
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "name": "pprof-format",
+  "version": "2.4.1",
+  "description": "Zero-dependency protobuf encoder/decoder for Google pprof Profile and OpenTelemetry Profiles (OTLP) formats, including StringTable deduplication and varint/fixed64 wire codec.",
+  "license": "MIT",
+  "main": "src/index.cp",
+  "source": {
+    "registry": "npm",
+    "name": "pprof-format",
+    "version": "2.4.1",
+    "repo": "https://github.com/DataDog/pprof-format",
+    "license": "MIT"
+  }
+}

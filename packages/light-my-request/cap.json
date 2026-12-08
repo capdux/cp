@@ -1,0 +1,14 @@
+{
+  "name": "light-my-request",
+  "version": "7.0.0",
+  "description": "Fake HTTP injection library for testing Node/Fastify-style HTTP dispatchers without opening network sockets (fluent Chain builder, bindInject, RFC 6265 cookies, multipart FormData, URL/query parsing, and options validator).",
+  "license": "BSD-3-Clause",
+  "main": "src/index.cp",
+  "source": {
+    "registry": "npm",
+    "name": "light-my-request",
+    "version": "7.0.0",
+    "repo": "https://github.com/fastify/light-my-request",
+    "license": "BSD-3-Clause"
+  }
+}

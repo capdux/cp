@@ -1,0 +1,43 @@
+// Source: npm/socket.io-adapter@2.5.9 (https://github.com/socketio/socket.io, MIT) | Upstream LOC: 1171 -> CP LOC: 1376 (117.5%)
+export {
+    YEAST_ALPHABET,
+    YEAST_BASE,
+    yeastCharValue,
+    yeastEncode,
+    yeastDecode,
+    YeastGenerator,
+} from "./yeast.cp";
+export {
+    SocketId,
+    PrivateSessionId,
+    Room,
+    BroadcastFlags,
+    BroadcastOptions,
+    Packet,
+    AdapterEventKind,
+    AdapterEvent,
+    DeliveredPacket,
+    SocketHandle,
+    SessionToPersist,
+    RestoredSession,
+    PersistedPacket,
+    AckCallbackFn,
+    Adapter,
+    SessionAwareAdapter,
+} from "./in_memory_adapter.cp";
+export {
+    ServerId,
+    Offset,
+    MessageType,
+    ClusterAdapterOptions,
+    EncodedBroadcastOpts,
+    ClusterMessage,
+    RemoteSocketInfo,
+    ClusterResponse,
+    PublishMessageFn,
+    PublishResponseFn,
+    ClusterTransport,
+    PendingClusterRequest,
+    ClusterAdapter,
+    ClusterAdapterWithHeartbeat,
+} from "./cluster_adapter.cp";
