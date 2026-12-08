@@ -1,0 +1,7 @@
+{
+  "name": "tsconfck",
+  "version": "3.1.6",
+  "description": "Utility to find and parse tsconfig.json files with JSONC conversion, extends chains, ${configDir}, references, and caching",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

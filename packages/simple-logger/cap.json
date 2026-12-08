@@ -1,0 +1,14 @@
+{
+  "name": "simple-logger",
+  "version": "5.2.0",
+  "description": "A logger that prints all messages with a simple, readable output format (1:1 port of crates.io/simple_logger)",
+  "entry": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "crates.io",
+    "name": "simple_logger",
+    "ver": "5.2.0",
+    "repo": "https://github.com/borntyping/rust-simple_logger",
+    "license": "MIT"
+  }
+}

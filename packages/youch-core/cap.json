@@ -1,0 +1,7 @@
+{
+  "name": "youch-core",
+  "version": "0.3.3",
+  "description": "Headless error parser that parses stack traces and reads source file chunks around error frames",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

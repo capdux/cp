@@ -1,0 +1,14 @@
+{
+  "name": "fontconfig-parser",
+  "version": "0.5.9",
+  "description": "Fontconfig XML configuration file parser in pure CP (1:1 port of crates.io/fontconfig-parser)",
+  "entry": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "crates.io",
+    "name": "fontconfig-parser",
+    "ver": "0.5.9",
+    "repo": "https://github.com/Riey/fontconfig-parser",
+    "license": "MIT"
+  }
+}

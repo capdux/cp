@@ -1,0 +1,14 @@
+{
+  "name": "archery",
+  "version": "1.2.3",
+  "description": "Abstract over the atomicity of reference-counting pointers (RcK, ArcK, ArcTK) via SharedPointer<T, P> (1:1 port of crates.io/archery)",
+  "entry": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "crates.io",
+    "name": "archery",
+    "ver": "1.2.3",
+    "repo": "https://github.com/orium/archery",
+    "license": "MIT"
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "name": "http-serde",
+  "version": "2.1.1",
+  "description": "Serialize and deserialize types from the http package (HeaderMap, StatusCode, Method, Uri, Authority, Version, and Option wrappers) (1:1 port of crates.io/http-serde)",
+  "entry": "src/index.cp",
+  "license": "Apache-2.0 OR MIT",
+  "source": {
+    "registry": "crates.io",
+    "name": "http-serde",
+    "ver": "2.1.1",
+    "repo": "https://gitlab.com/kornelski/http-serde",
+    "license": "Apache-2.0 OR MIT"
+  }
+}

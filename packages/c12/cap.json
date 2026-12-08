@@ -1,0 +1,7 @@
+{
+  "name": "c12",
+  "version": "4.0.0-rc.4",
+  "description": "Smart Config Loader with layered extends, .env interpolation, rc files, env overrides, and watching",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

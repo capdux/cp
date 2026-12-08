@@ -1,0 +1,14 @@
+{
+  "name": "pretty-env-logger",
+  "version": "0.6.0",
+  "description": "A logger configured via an environment variable with colored log levels and aligned module targets (1:1 port of crates.io/pretty_env_logger)",
+  "entry": "src/index.cp",
+  "license": "MIT/Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "pretty_env_logger",
+    "ver": "0.6.0",
+    "repo": "https://github.com/seanmonstar/pretty-env-logger",
+    "license": "MIT/Apache-2.0"
+  }
+}

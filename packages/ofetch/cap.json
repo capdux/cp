@@ -1,0 +1,7 @@
+{
+  "name": "ofetch",
+  "version": "1.5.1",
+  "description": "A better fetch API with automatic JSON parsing, baseURL/query resolution, hooks, and retries",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

@@ -27773,5 +27773,105 @@
     "upstream_loc": 243,
     "cp_loc": 225,
     "description": "Fluent and imperative nested conditional guard chains migrated from crates.io/if_chain@1.0.3"
+  },
+  "youch-core": {
+    "name": "youch-core",
+    "version": "0.3.3",
+    "path": "packages/youch-core",
+    "source": "npm/youch-core@0.3.3",
+    "license": "MIT",
+    "upstream_loc": 316,
+    "cp_loc": 364,
+    "description": "Error parser extracting stack frames, source snippets, and cause chains migrated from npm/youch-core@0.3.3"
+  },
+  "c12": {
+    "name": "c12",
+    "version": "4.0.0-rc.4",
+    "path": "packages/c12",
+    "source": "npm/c12@4.0.0-rc.4",
+    "license": "MIT",
+    "upstream_loc": 813,
+    "cp_loc": 853,
+    "description": "Smart configuration loader with dotenv parsing, env overrides, and layer merging migrated from npm/c12@4.0.0-rc.4"
+  },
+  "tsconfck": {
+    "name": "tsconfck",
+    "version": "3.1.6",
+    "path": "packages/tsconfck",
+    "source": "npm/tsconfck@3.1.6",
+    "license": "MIT",
+    "upstream_loc": 1599,
+    "cp_loc": 1364,
+    "description": "Fast tsconfig.json finder, JSONC-to-JSON converter, and extends resolver migrated from npm/tsconfck@3.1.6"
+  },
+  "ofetch": {
+    "name": "ofetch",
+    "version": "1.5.1",
+    "path": "packages/ofetch",
+    "source": "npm/ofetch@1.5.1",
+    "license": "MIT",
+    "upstream_loc": 408,
+    "cp_loc": 446,
+    "description": "Better fetch API with auto-JSON parsing, query merging, retry policy, and FetchError migrated from npm/ofetch@1.5.1"
+  },
+  "nypm": {
+    "name": "nypm",
+    "version": "0.6.12",
+    "path": "packages/nypm",
+    "source": "npm/nypm@0.6.12",
+    "license": "MIT",
+    "upstream_loc": 534,
+    "cp_loc": 625,
+    "description": "Unified Node.js package manager detector and CLI command builder (npm/yarn/pnpm/bun/deno) migrated from npm/nypm@0.6.12"
+  },
+  "simple-logger": {
+    "name": "simple-logger",
+    "version": "5.2.0",
+    "path": "packages/simple-logger",
+    "source": "crates.io/simple_logger@5.2.0",
+    "license": "MIT",
+    "upstream_loc": 578,
+    "cp_loc": 621,
+    "description": "Simple configurable logger with ANSI colors, module level filtering, and timestamps migrated from crates.io/simple_logger@5.2.0"
+  },
+  "archery": {
+    "name": "archery",
+    "version": "1.2.3",
+    "path": "packages/archery",
+    "source": "crates.io/archery@1.2.3",
+    "license": "MIT",
+    "upstream_loc": 1219,
+    "cp_loc": 1039,
+    "description": "Abstracted reference-counted pointer kinds (Rc, Arc, ArcT, SharedPointer) migrated from crates.io/archery@1.2.3"
+  },
+  "fontconfig-parser": {
+    "name": "fontconfig-parser",
+    "version": "0.5.9",
+    "path": "packages/fontconfig-parser",
+    "source": "crates.io/fontconfig-parser@0.5.9",
+    "license": "MIT",
+    "upstream_loc": 1638,
+    "cp_loc": 1911,
+    "description": "Fontconfig XML configuration parser reusing cap:xml migrated from crates.io/fontconfig-parser@0.5.9"
+  },
+  "http-serde": {
+    "name": "http-serde",
+    "version": "2.1.1",
+    "path": "packages/http-serde",
+    "source": "crates.io/http-serde@2.1.1",
+    "license": "Apache-2.0 OR MIT",
+    "upstream_loc": 569,
+    "cp_loc": 646,
+    "description": "Serialization and deserialization helpers for HTTP Method, StatusCode, Uri, and HeaderMap migrated from crates.io/http-serde@2.1.1"
+  },
+  "pretty-env-logger": {
+    "name": "pretty-env-logger",
+    "version": "0.6.0",
+    "path": "packages/pretty-env-logger",
+    "source": "crates.io/pretty_env_logger@0.6.0",
+    "license": "MIT/Apache-2.0",
+    "upstream_loc": 233,
+    "cp_loc": 270,
+    "description": "Visually pretty colorized env_logger formatter with module width alignment migrated from crates.io/pretty_env_logger@0.6.0"
   }
 }

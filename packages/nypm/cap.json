@@ -1,0 +1,7 @@
+{
+  "name": "nypm",
+  "version": "0.6.12",
+  "description": "Unified Package Manager for Node.js — auto-detect npm, yarn, pnpm, bun, deno, aube, nub, upm and build commands",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}
