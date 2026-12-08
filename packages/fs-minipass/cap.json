@@ -1,0 +1,7 @@
+{
+  "name": "fs-minipass",
+  "version": "3.0.3",
+  "description": "Minipass-based ReadStream, ReadStreamSync, WriteStream, and WriteStreamSync filesystem streams",
+  "entry": "src/index.cp",
+  "license": "ISC"
+}

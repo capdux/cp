@@ -1,0 +1,17 @@
+{
+  "name": "snow",
+  "version": "0.10.3",
+  "ver": "0.10.3",
+  "description": "Pure CP implementation of the Noise Protocol Framework (HandshakeState, TransportState, StatelessTransportState, Builder, all 15 patterns, PSK/fallback modifiers, X25519, ChaChaPoly, AESGCM, SHA256/512, BLAKE2s/2b) — 1:1 port of crates.io/snow",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "Apache-2.0 OR MIT",
+  "dep": {},
+  "source": {
+    "registry": "crates.io",
+    "name": "snow",
+    "ver": "0.10.3",
+    "repo": "https://github.com/mcginty/snow",
+    "license": "Apache-2.0 OR MIT"
+  }
+}

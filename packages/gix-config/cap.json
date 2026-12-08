@@ -1,0 +1,22 @@
+{
+  "name": "gix-config",
+  "version": "0.63.0",
+  "ver": "0.63.0",
+  "description": "High-performance git-config file parser, reader, writer, formatter, and conditional include resolver — 1:1 port of crates.io/gix-config",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "dep": {
+    "gix-config-value": "workspace:*",
+    "gix-sec": "workspace:*",
+    "gix-path": "workspace:*",
+    "gix-glob": "workspace:*"
+  },
+  "source": {
+    "registry": "crates.io",
+    "name": "gix-config",
+    "ver": "0.63.0",
+    "repo": "https://github.com/GitoxideLabs/gitoxide",
+    "license": "MIT OR Apache-2.0"
+  }
+}

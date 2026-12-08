@@ -1,0 +1,21 @@
+{
+  "name": "gix-ref",
+  "version": "0.70.0",
+  "ver": "0.70.0",
+  "description": "Handle Git references stored in loose and packed formats, reflogs, namespaces, and atomic transactions — 1:1 port of crates.io/gix-ref",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "dep": {
+    "gix-hash": "workspace:*",
+    "gix-object": "workspace:*",
+    "gix-actor": "workspace:*"
+  },
+  "source": {
+    "registry": "crates.io",
+    "name": "gix-ref",
+    "ver": "0.70.0",
+    "repo": "https://github.com/GitoxideLabs/gitoxide",
+    "license": "MIT OR Apache-2.0"
+  }
+}

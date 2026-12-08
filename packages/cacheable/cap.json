@@ -1,0 +1,7 @@
+{
+  "name": "cacheable",
+  "version": "2.5.0",
+  "description": "High-performance two-tier (primary/secondary) LRU+TTL caching library with shorthand TTLs, stats, cache tags, hooks, sync events, hashing, and getOrSet/wrap",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

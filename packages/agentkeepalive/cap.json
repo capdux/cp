@@ -1,0 +1,7 @@
+{
+  "name": "agentkeepalive",
+  "version": "4.6.0",
+  "description": "HTTP/HTTPS keep-alive connection pool agent with freeSocketTimeout, socketActiveTTL, TLS session cache, and status telemetry",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

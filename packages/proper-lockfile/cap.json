@@ -1,0 +1,7 @@
+{
+  "name": "proper-lockfile",
+  "version": "4.1.2",
+  "description": "Inter-process and inter-machine atomic lockfile using mkdir, mtime precision probing, staleness detection, and heartbeat updates",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

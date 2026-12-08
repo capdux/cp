@@ -1,0 +1,7 @@
+{
+  "name": "proto3-json-serializer",
+  "version": "4.2.0",
+  "description": "Proto3 canonical JSON serializer and deserializer supporting Well-Known Types (Any, Timestamp, Duration, FieldMask, Struct, Value, ListValue, Wrappers), enums, bytes, maps, and repeated fields",
+  "entry": "src/index.cp",
+  "license": "Apache-2.0"
+}

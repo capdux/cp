@@ -1,0 +1,23 @@
+{
+  "name": "gix-revision",
+  "version": "0.53.0",
+  "ver": "0.53.0",
+  "description": "Interact with git revisions by parsing rev-specs, computing merge bases, ancestry, ahead/behind counts, and git-describe formatting — 1:1 port of crates.io/gix-revision",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "dep": {
+    "gix-hash": "workspace:*",
+    "gix-object": "workspace:*",
+    "gix-date": "workspace:*",
+    "gix-revwalk": "workspace:*",
+    "gix-commitgraph": "workspace:*"
+  },
+  "source": {
+    "registry": "crates.io",
+    "name": "gix-revision",
+    "ver": "0.53.0",
+    "repo": "https://github.com/GitoxideLabs/gitoxide",
+    "license": "MIT OR Apache-2.0"
+  }
+}
