@@ -1,0 +1,7 @@
+{
+  "name": "avvio",
+  "version": "10.0.0",
+  "description": "Asynchronous plugin loading with dependency ordering, encapsulation, lifecycle hooks, and TimeTree profiling",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

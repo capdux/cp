@@ -1,0 +1,16 @@
+{
+  "name": "gix-tempfile",
+  "version": "27.0.0",
+  "ver": "27.0.0",
+  "description": "Git-style registered temporary files removed on drop or termination signals — pure CP port of crates.io/gix-tempfile",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "gix-tempfile",
+    "ver": "27.0.0",
+    "repo": "https://github.com/GitoxideLabs/gitoxide",
+    "license": "MIT OR Apache-2.0"
+  }
+}

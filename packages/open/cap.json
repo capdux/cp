@@ -1,0 +1,16 @@
+{
+  "name": "open",
+  "version": "5.4.5",
+  "ver": "5.4.5",
+  "description": "Open a path or URL using the system default or specified application across Unix, WSL, macOS, Windows, Haiku, Redox, and iOS — pure CP port of crates.io/open",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "crates.io",
+    "name": "open",
+    "ver": "5.4.5",
+    "repo": "https://github.com/Byron/open-rs",
+    "license": "MIT"
+  }
+}

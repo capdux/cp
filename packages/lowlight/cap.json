@@ -1,0 +1,7 @@
+{
+  "name": "lowlight",
+  "version": "3.3.0",
+  "description": "Virtual syntax highlighting for virtual DOMs and non-HTML things (HAST AST emitter over highlight.js)",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

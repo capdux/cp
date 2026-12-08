@@ -27573,5 +27573,105 @@
     "upstream_loc": 101,
     "cp_loc": 121,
     "description": "Protocol-sniffing stream multiplexer routing sockets by leading byte signatures migrated from npm/select-hose@2.0.0"
+  },
+  "avvio": {
+    "name": "avvio",
+    "version": "10.0.0",
+    "path": "packages/avvio",
+    "source": "npm/avvio@10.0.0",
+    "license": "MIT",
+    "upstream_loc": 1446,
+    "cp_loc": 1232,
+    "description": "Asynchronous plugin DAG loader with encapsulation, after barriers, ready/onClose hooks, and TimeTree profiling migrated from npm/avvio@10.0.0"
+  },
+  "selfsigned": {
+    "name": "selfsigned",
+    "version": "5.5.0",
+    "path": "packages/selfsigned",
+    "source": "npm/selfsigned@5.5.0",
+    "license": "MIT",
+    "upstream_loc": 644,
+    "cp_loc": 721,
+    "description": "Self-signed X.509 v3 DER/PEM certificate, ECDSA P-256 keypair, and PKCS#7 bundle generator migrated from npm/selfsigned@5.5.0"
+  },
+  "lowlight": {
+    "name": "lowlight",
+    "version": "3.3.0",
+    "path": "packages/lowlight",
+    "source": "npm/lowlight@3.3.0",
+    "license": "MIT",
+    "upstream_loc": 896,
+    "cp_loc": 923,
+    "description": "Virtual syntax highlighting producing HAST trees with auto-detection and language registry migrated from npm/lowlight@3.3.0"
+  },
+  "renderkid": {
+    "name": "renderkid",
+    "version": "3.0.0",
+    "path": "packages/renderkid",
+    "source": "npm/renderkid@3.0.0",
+    "license": "MIT",
+    "upstream_loc": 3382,
+    "cp_loc": 2761,
+    "description": "HTML/CSS console layout engine with ANSI painter, specificity cascade, and box decorators migrated from npm/renderkid@3.0.0"
+  },
+  "emojilib": {
+    "name": "emojilib",
+    "version": "4.0.3",
+    "path": "packages/emojilib",
+    "source": "npm/emojilib@4.0.3",
+    "license": "MIT",
+    "upstream_loc": 19242,
+    "cp_loc": 17634,
+    "description": "Complete 1,914-emoji and 15,412-keyword searchable emoji library migrated from npm/emojilib@4.0.3"
+  },
+  "tiny-http": {
+    "name": "tiny-http",
+    "version": "0.12.0",
+    "path": "packages/tiny-http",
+    "source": "crates.io/tiny_http@0.12.0",
+    "license": "MIT OR Apache-2.0",
+    "upstream_loc": 3567,
+    "cp_loc": 2861,
+    "description": "Zero-dependency HTTP/1.1 server library with chunked encoding, keep-alive, pipelining, and RFC 7231 headers migrated from crates.io/tiny_http@0.12.0"
+  },
+  "open": {
+    "name": "open",
+    "version": "5.4.5",
+    "path": "packages/open",
+    "source": "crates.io/open@5.4.5",
+    "license": "MIT",
+    "upstream_loc": 1439,
+    "cp_loc": 1189,
+    "description": "Cross-platform path and URL opener with option-injection protection and WSL/Unix/macOS/Windows launchers migrated from crates.io/open@5.4.5"
+  },
+  "cpubits": {
+    "name": "cpubits",
+    "version": "0.1.1",
+    "path": "packages/cpubits",
+    "source": "crates.io/cpubits@0.1.1",
+    "license": "MIT OR Apache-2.0",
+    "upstream_loc": 398,
+    "cp_loc": 422,
+    "description": "Compile-time and runtime CPU word-size detection and architecture width dispatch migrated from crates.io/cpubits@0.1.1"
+  },
+  "rpassword": {
+    "name": "rpassword",
+    "version": "7.5.5",
+    "path": "packages/rpassword",
+    "source": "crates.io/rpassword@7.5.5",
+    "license": "Apache-2.0",
+    "upstream_loc": 1357,
+    "cp_loc": 1218,
+    "description": "Secure terminal password reader with raw termios mode, masking feedback, and secureZero wiping migrated from crates.io/rpassword@7.5.5"
+  },
+  "gix-tempfile": {
+    "name": "gix-tempfile",
+    "version": "27.0.0",
+    "path": "packages/gix-tempfile",
+    "source": "crates.io/gix-tempfile@27.0.0",
+    "license": "MIT OR Apache-2.0",
+    "upstream_loc": 1061,
+    "cp_loc": 1251,
+    "description": "Signal-safe and fork-safe temporary file manager with automatic cleanup and atomic persist migrated from crates.io/gix-tempfile@27.0.0"
   }
 }

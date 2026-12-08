@@ -1,0 +1,16 @@
+{
+  "name": "cpubits",
+  "version": "0.1.1",
+  "ver": "0.1.1",
+  "description": "Compile-time and runtime CPU word-size detection and heuristic 64-bit promotion (16/32/64-bit) — pure CP port of crates.io/cpubits",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "cpubits",
+    "ver": "0.1.1",
+    "repo": "https://github.com/RustCrypto/utils",
+    "license": "MIT OR Apache-2.0"
+  }
+}

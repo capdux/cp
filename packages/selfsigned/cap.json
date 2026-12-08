@@ -1,0 +1,7 @@
+{
+  "name": "selfsigned",
+  "version": "5.5.0",
+  "description": "Generate self-signed X.509 certificates, ECDSA key pairs, SHA-1 fingerprints, and PKCS#7 bundles",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

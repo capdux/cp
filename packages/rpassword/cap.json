@@ -1,0 +1,16 @@
+{
+  "name": "rpassword",
+  "version": "7.5.5",
+  "ver": "7.5.5",
+  "description": "Cross-platform console password reading with raw TTY echo suppression, masking feedback, and secure zeroing — pure CP port of crates.io/rpassword",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "rpassword",
+    "ver": "7.5.5",
+    "repo": "https://github.com/conradkleinespel/rpassword",
+    "license": "Apache-2.0"
+  }
+}

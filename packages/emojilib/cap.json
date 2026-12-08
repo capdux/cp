@@ -1,0 +1,7 @@
+{
+  "name": "emojilib",
+  "version": "4.0.3",
+  "description": "Emoji keyword library mapping 1,914 Unicode emojis to English search keywords",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

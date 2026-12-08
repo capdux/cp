@@ -1,0 +1,7 @@
+{
+  "name": "renderkid",
+  "version": "3.0.0",
+  "description": "Console HTML/CSS layout engine with ANSI color painting, block/inline box model, bullets, and word wrapping",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}
