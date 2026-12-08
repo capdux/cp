@@ -1,0 +1,7 @@
+{
+  "name": "const-fn",
+  "version": "0.4.12",
+  "description": "Conditional const-fn attribute parser and expander supporting compiler version, nightly, cfg(...), and feature gates (migrated from crates.io/const_fn)",
+  "entry": "src/index.cp",
+  "license": "Apache-2.0 OR MIT"
+}

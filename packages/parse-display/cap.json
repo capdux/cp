@@ -1,0 +1,7 @@
+{
+  "name": "parse-display",
+  "version": "0.11.0",
+  "description": "Format-template Display/FromStr parser and formatter with case-style conversion and FromStrRegex type inference (migrated from crates.io/parse-display)",
+  "entry": "src/index.cp",
+  "license": "MIT OR Apache-2.0"
+}

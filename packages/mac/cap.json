@@ -1,0 +1,7 @@
+{
+  "name": "mac",
+  "version": "0.1.1",
+  "description": "Collection of ubiquitous control-flow, pattern-matching, conditional-formatting, inspection, cfg, memory-address, and test utility helpers (migrated from crates.io/mac)",
+  "entry": "src/index.cp",
+  "license": "MIT OR Apache-2.0"
+}

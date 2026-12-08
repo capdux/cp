@@ -1,0 +1,7 @@
+{
+  "name": "munge",
+  "version": "0.4.7",
+  "description": "Safe field destructuring and restructuring for MaybeUninit, Cell, UnsafeCell, ManuallyDrop, tuples, and arrays (migrated from crates.io/munge)",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

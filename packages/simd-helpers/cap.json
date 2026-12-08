@@ -1,0 +1,7 @@
+{
+  "name": "simd-helpers",
+  "version": "0.1.1",
+  "description": "Helpers for compact SIMD dispatch: cold_for_target_arch and cold_for_target_feature cfg_attr expansion (migrated from crates.io/simd_helpers)",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

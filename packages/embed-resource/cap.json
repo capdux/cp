@@ -1,0 +1,7 @@
+{
+  "name": "embed-resource",
+  "version": "3.0.12",
+  "description": "Build-script library for compiling and linking Windows .rc resource files across MSVC RC.EXE, LLVM-RC, and GNU/LLVM windres (migrated from crates.io/embed-resource)",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

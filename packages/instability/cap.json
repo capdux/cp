@@ -1,0 +1,7 @@
+{
+  "name": "instability",
+  "version": "0.3.14",
+  "description": "API stability attribute expansion and documentation generator (#[unstable], #[stable]) for public items (migrated from crates.io/instability)",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

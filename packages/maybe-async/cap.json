@@ -1,0 +1,7 @@
+{
+  "name": "maybe-async",
+  "version": "0.2.11",
+  "description": "Unify sync and async implementations by stripping async/await keywords, unwrapping AFIT Future return types, and gating sync_impl/async_impl/test attributes (migrated from crates.io/maybe-async)",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

@@ -3,7 +3,7 @@
   "description": "Global deduplication & mapping registry for CP stdlib (cap:*) and @cap/* packages absorbed from npm and crates.io.",
   "capdux_registry_url": "https://registry.capdux.org/v1/registry.json",
   "github_raw_url": "https://raw.githubusercontent.com/capdux/cp/main/packages/registry.json",
-  "updated_at": "2026-12-08T15:08:24Z",
+  "updated_at": "2026-12-08T15:24:50Z",
   "entries": [
     {
       "source_registry": "npm",
@@ -29793,5 +29793,65 @@
     "description": "High-performance number-to-string and string-to-number conversion facade with configurable NumberFormat and options (migrated from crates.io/lexical)",
     "path": "packages/lexical",
     "entry": "packages/lexical/src/index.cp"
+  },
+  "mac": {
+    "version": "0.1.1",
+    "description": "Collection of ubiquitous control-flow, pattern-matching, conditional-formatting, inspection, cfg, memory-address, and test utility helpers (migrated from crates.io/mac)",
+    "path": "packages/mac",
+    "entry": "packages/mac/src/index.cp"
+  },
+  "embed-resource": {
+    "version": "3.0.12",
+    "description": "Build-script library for compiling and linking Windows .rc resource files across MSVC RC.EXE, LLVM-RC, and GNU/LLVM windres (migrated from crates.io/embed-resource)",
+    "path": "packages/embed-resource",
+    "entry": "packages/embed-resource/src/index.cp"
+  },
+  "link-cplusplus": {
+    "version": "1.0.12",
+    "description": "Link libstdc++ or libc++ automatically or by explicit configuration on behalf of C++ library dependencies (migrated from crates.io/link-cplusplus)",
+    "path": "packages/link-cplusplus",
+    "entry": "packages/link-cplusplus/src/index.cp"
+  },
+  "munge": {
+    "version": "0.4.7",
+    "description": "Safe field destructuring and restructuring for MaybeUninit, Cell, UnsafeCell, ManuallyDrop, tuples, and arrays (migrated from crates.io/munge)",
+    "path": "packages/munge",
+    "entry": "packages/munge/src/index.cp"
+  },
+  "instability": {
+    "version": "0.3.14",
+    "description": "API stability attribute expansion and documentation generator (#[unstable], #[stable]) for public items (migrated from crates.io/instability)",
+    "path": "packages/instability",
+    "entry": "packages/instability/src/index.cp"
+  },
+  "simd-helpers": {
+    "version": "0.1.1",
+    "description": "Helpers for compact SIMD dispatch: cold_for_target_arch and cold_for_target_feature cfg_attr expansion (migrated from crates.io/simd_helpers)",
+    "path": "packages/simd-helpers",
+    "entry": "packages/simd-helpers/src/index.cp"
+  },
+  "const-fn": {
+    "version": "0.4.12",
+    "description": "Conditional const-fn attribute parser and expander supporting compiler version, nightly, cfg(...), and feature gates (migrated from crates.io/const_fn)",
+    "path": "packages/const-fn",
+    "entry": "packages/const-fn/src/index.cp"
+  },
+  "maybe-async": {
+    "version": "0.2.11",
+    "description": "Unify sync and async implementations by stripping async/await keywords, unwrapping AFIT Future return types, and gating sync_impl/async_impl/test attributes (migrated from crates.io/maybe-async)",
+    "path": "packages/maybe-async",
+    "entry": "packages/maybe-async/src/index.cp"
+  },
+  "window-vibrancy": {
+    "version": "0.8.1",
+    "description": "Cross-platform window vibrancy, blur, acrylic, Mica, Tabbed, and macOS Liquid Glass effect descriptors and platform dispatchers (migrated from crates.io/window-vibrancy)",
+    "path": "packages/window-vibrancy",
+    "entry": "packages/window-vibrancy/src/index.cp"
+  },
+  "parse-display": {
+    "version": "0.11.0",
+    "description": "Format-template Display/FromStr parser and formatter with case-style conversion and FromStrRegex type inference (migrated from crates.io/parse-display)",
+    "path": "packages/parse-display",
+    "entry": "packages/parse-display/src/index.cp"
   }
 }

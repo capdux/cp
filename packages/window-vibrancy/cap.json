@@ -1,0 +1,7 @@
+{
+  "name": "window-vibrancy",
+  "version": "0.8.1",
+  "description": "Cross-platform window vibrancy, blur, acrylic, Mica, Tabbed, and macOS Liquid Glass effect descriptors and platform dispatchers (migrated from crates.io/window-vibrancy)",
+  "entry": "src/index.cp",
+  "license": "Apache-2.0 OR MIT"
+}

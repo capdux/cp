@@ -1,0 +1,7 @@
+{
+  "name": "link-cplusplus",
+  "version": "1.0.12",
+  "description": "Link libstdc++ or libc++ automatically or by explicit configuration on behalf of C++ library dependencies (migrated from crates.io/link-cplusplus)",
+  "entry": "src/index.cp",
+  "license": "MIT OR Apache-2.0"
+}
