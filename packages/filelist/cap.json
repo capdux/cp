@@ -1,0 +1,7 @@
+{
+  "name": "filelist",
+  "version": "2.0.2",
+  "description": "Lazy-evaluated list of files based on glob include and exclude rules (npm/filelist@2.0.2)",
+  "license": "Apache-2.0",
+  "main": "src/index.cp"
+}

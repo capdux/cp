@@ -1,0 +1,7 @@
+{
+  "name": "collect-v8-coverage",
+  "version": "1.0.3",
+  "description": "Collect V8 precise code coverage via inspector session (npm/collect-v8-coverage@1.0.3)",
+  "license": "MIT",
+  "main": "src/index.cp"
+}

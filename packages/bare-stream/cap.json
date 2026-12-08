@@ -1,0 +1,7 @@
+{
+  "name": "bare-stream",
+  "version": "2.13.4",
+  "description": "Streaming primitives for Bare: Readable, Writable, Duplex, duplexPair, Transform, PassThrough, pipeline, and WHATWG Web Streams",
+  "entry": "src/index.cp",
+  "license": "Apache-2.0"
+}

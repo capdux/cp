@@ -1,0 +1,7 @@
+{
+  "name": "promise",
+  "version": "8.3.0",
+  "description": "Promises/A+ core, ES6 combinators (all/allSettled/race/any/finally/done), synchronous inspection, and unhandled rejection tracking",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

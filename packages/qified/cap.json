@@ -1,0 +1,7 @@
+{
+  "name": "qified",
+  "version": "0.13.3",
+  "description": "Lightweight message and task queue abstraction with hooks and in-memory providers (npm/qified@0.13.3)",
+  "license": "MIT",
+  "main": "src/index.cp"
+}

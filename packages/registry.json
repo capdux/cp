@@ -28293,5 +28293,65 @@
     "description": "HTTP/HTTPS keep-alive connection pool agent with freeSocketTimeout, socketActiveTTL, TLS session cache, and status telemetry",
     "path": "packages/agentkeepalive",
     "entry": "packages/agentkeepalive/src/index.cp"
+  },
+  "collect-v8-coverage": {
+    "version": "1.0.3",
+    "description": "Collect V8 precise code coverage via inspector session (npm/collect-v8-coverage@1.0.3)",
+    "path": "packages/collect-v8-coverage",
+    "entry": "packages/collect-v8-coverage/src/index.cp"
+  },
+  "v8-compile-cache-lib": {
+    "version": "3.0.1",
+    "description": "FileSystemBlobStore and NativeCompileCache for V8 bytecode caching (npm/v8-compile-cache-lib@3.0.1)",
+    "path": "packages/v8-compile-cache-lib",
+    "entry": "packages/v8-compile-cache-lib/src/index.cp"
+  },
+  "qified": {
+    "version": "0.13.3",
+    "description": "Lightweight message and task queue abstraction with hooks and in-memory providers (npm/qified@0.13.3)",
+    "path": "packages/qified",
+    "entry": "packages/qified/src/index.cp"
+  },
+  "parse5-htmlparser2-tree-adapter": {
+    "version": "8.0.2",
+    "description": "htmlparser2 tree adapter for parse5 HTML parser (npm/parse5-htmlparser2-tree-adapter@8.0.2)",
+    "path": "packages/parse5-htmlparser2-tree-adapter",
+    "entry": "packages/parse5-htmlparser2-tree-adapter/src/index.cp"
+  },
+  "filelist": {
+    "version": "2.0.2",
+    "description": "Lazy-evaluated list of files based on glob include and exclude rules (npm/filelist@2.0.2)",
+    "path": "packages/filelist",
+    "entry": "packages/filelist/src/index.cp"
+  },
+  "bare-stream": {
+    "version": "2.13.4",
+    "description": "Streaming primitives for Bare: Readable, Writable, Duplex, duplexPair, Transform, PassThrough, pipeline, and WHATWG Web Streams",
+    "path": "packages/bare-stream",
+    "entry": "packages/bare-stream/src/index.cp"
+  },
+  "dom-helpers": {
+    "version": "6.0.1",
+    "description": "Tiny modular DOM manipulation, class/style/attribute, traversal, geometry, scroll, event, and CSS transition helpers",
+    "path": "packages/dom-helpers",
+    "entry": "packages/dom-helpers/src/index.cp"
+  },
+  "promise": {
+    "version": "8.3.0",
+    "description": "Promises/A+ core, ES6 combinators (all/allSettled/race/any/finally/done), synchronous inspection, and unhandled rejection tracking",
+    "path": "packages/promise",
+    "entry": "packages/promise/src/index.cp"
+  },
+  "faye-websocket": {
+    "version": "0.12.0",
+    "description": "Standards-compliant WebSocket server, client, and Server-Sent Events (EventSource) built on websocket-driver",
+    "path": "packages/faye-websocket",
+    "entry": "packages/faye-websocket/src/index.cp"
+  },
+  "typedarray": {
+    "version": "0.0.7",
+    "description": "TypedArray (ArrayBuffer, Int8..Float64Array, Uint8ClampedArray, DataView) polyfill in pure CP",
+    "path": "packages/typedarray",
+    "entry": "packages/typedarray/src/index.cp"
   }
 }

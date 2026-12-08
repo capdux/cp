@@ -1,0 +1,7 @@
+{
+  "name": "v8-compile-cache-lib",
+  "version": "3.0.1",
+  "description": "FileSystemBlobStore and NativeCompileCache for V8 bytecode caching (npm/v8-compile-cache-lib@3.0.1)",
+  "license": "MIT",
+  "main": "src/index.cp"
+}

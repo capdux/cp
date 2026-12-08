@@ -1,0 +1,7 @@
+{
+  "name": "faye-websocket",
+  "version": "0.12.0",
+  "description": "Standards-compliant WebSocket server, client, and Server-Sent Events (EventSource) built on websocket-driver",
+  "entry": "src/index.cp",
+  "license": "Apache-2.0"
+}

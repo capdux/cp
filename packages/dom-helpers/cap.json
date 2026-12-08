@@ -1,0 +1,7 @@
+{
+  "name": "dom-helpers",
+  "version": "6.0.1",
+  "description": "Tiny modular DOM manipulation, class/style/attribute, traversal, geometry, scroll, event, and CSS transition helpers",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

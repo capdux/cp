@@ -1,0 +1,7 @@
+{
+  "name": "typedarray",
+  "version": "0.0.7",
+  "description": "TypedArray (ArrayBuffer, Int8..Float64Array, Uint8ClampedArray, DataView) polyfill in pure CP",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}
