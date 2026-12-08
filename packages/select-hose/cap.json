@@ -1,0 +1,7 @@
+{
+  "name": "select-hose",
+  "version": "2.0.0",
+  "description": "Select protocol handler by inspecting initial bytes on a socket stream",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

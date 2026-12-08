@@ -1,0 +1,8 @@
+{
+  "name": "slog",
+  "version": "2.8.2",
+  "description": "Structured, extensible, composable logging framework — pure CP port of crates.io/slog",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MPL-2.0 OR MIT OR Apache-2.0"
+}

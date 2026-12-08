@@ -1,0 +1,8 @@
+{
+  "name": "local-waker",
+  "version": "0.1.5",
+  "description": "Thread-local task wakeup synchronization primitive — pure CP port of crates.io/local-waker",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0"
+}

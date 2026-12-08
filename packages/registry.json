@@ -27473,5 +27473,105 @@
     "upstream_loc": 311,
     "cp_loc": 263,
     "description": "Libuv-style stream handle wrapper with pending request queue, readStart/readStop, writeBuffer, and shutdown migrated from npm/handle-thing@2.0.1"
+  },
+  "symbolic-common": {
+    "name": "symbolic-common",
+    "version": "13.9.0",
+    "path": "packages/symbolic-common",
+    "source": "crates.io/symbolic-common@13.9.0",
+    "license": "MIT",
+    "upstream_loc": 2596,
+    "cp_loc": 2114,
+    "description": "Common debugging, symbolication, arch, DebugId, ByteView, and SourceLink types migrated from crates.io/symbolic-common@13.9.0"
+  },
+  "fs4": {
+    "name": "fs4",
+    "version": "1.1.1",
+    "path": "packages/fs4",
+    "source": "crates.io/fs4@1.1.1",
+    "license": "MIT OR Apache-2.0",
+    "upstream_loc": 1817,
+    "cp_loc": 1555,
+    "description": "Cross-platform file locking, fallocate, and filesystem space statistics migrated from crates.io/fs4@1.1.1"
+  },
+  "slog": {
+    "name": "slog",
+    "version": "2.8.2",
+    "path": "packages/slog",
+    "source": "crates.io/slog@2.8.2",
+    "license": "MPL-2.0 OR MIT OR Apache-2.0",
+    "upstream_loc": 4592,
+    "cp_loc": 3779,
+    "description": "Structured, composable, extensible logging framework with drains and serializers migrated from crates.io/slog@2.8.2"
+  },
+  "quickcheck": {
+    "name": "quickcheck",
+    "version": "1.1.0",
+    "path": "packages/quickcheck",
+    "source": "crates.io/quickcheck@1.1.0",
+    "license": "Unlicense OR MIT",
+    "upstream_loc": 1797,
+    "cp_loc": 1989,
+    "description": "Property-based testing framework with Xoshiro256++ Gen and minimal counterexample shrinking migrated from crates.io/quickcheck@1.1.0"
+  },
+  "local-waker": {
+    "name": "local-waker",
+    "version": "0.1.5",
+    "path": "packages/local-waker",
+    "source": "crates.io/local-waker@0.1.5",
+    "license": "MIT OR Apache-2.0",
+    "upstream_loc": 89,
+    "cp_loc": 101,
+    "description": "Single-threaded LocalWaker and vtable Waker synchronization primitive migrated from crates.io/local-waker@0.1.5"
+  },
+  "lodash.get": {
+    "name": "lodash.get",
+    "version": "4.4.2",
+    "path": "packages/lodash.get",
+    "source": "npm/lodash.get@4.4.2",
+    "license": "MIT",
+    "upstream_loc": 931,
+    "cp_loc": 877,
+    "description": "Safely retrieves nested object values along string or array property paths migrated from npm/lodash.get@4.4.2"
+  },
+  "lodash.isarguments": {
+    "name": "lodash.isarguments",
+    "version": "3.1.0",
+    "path": "packages/lodash.isarguments",
+    "source": "npm/lodash.isarguments@3.1.0",
+    "license": "MIT",
+    "upstream_loc": 229,
+    "cp_loc": 237,
+    "description": "Checks if a value is classified as an Arguments object migrated from npm/lodash.isarguments@3.1.0"
+  },
+  "lodash.snakecase": {
+    "name": "lodash.snakecase",
+    "version": "4.1.1",
+    "path": "packages/lodash.snakecase",
+    "source": "npm/lodash.snakecase@4.1.1",
+    "license": "MIT",
+    "upstream_loc": 435,
+    "cp_loc": 403,
+    "description": "Converts strings to snake_case with Unicode word splitting and diacritic deburring migrated from npm/lodash.snakecase@4.1.1"
+  },
+  "lodash.truncate": {
+    "name": "lodash.truncate",
+    "version": "4.4.2",
+    "path": "packages/lodash.truncate",
+    "source": "npm/lodash.truncate@4.4.2",
+    "license": "MIT",
+    "upstream_loc": 632,
+    "cp_loc": 602,
+    "description": "Truncates strings to a maximum length with custom omission and separator support migrated from npm/lodash.truncate@4.4.2"
+  },
+  "select-hose": {
+    "name": "select-hose",
+    "version": "2.0.0",
+    "path": "packages/select-hose",
+    "source": "npm/select-hose@2.0.0",
+    "license": "MIT",
+    "upstream_loc": 101,
+    "cp_loc": 121,
+    "description": "Protocol-sniffing stream multiplexer routing sockets by leading byte signatures migrated from npm/select-hose@2.0.0"
   }
 }

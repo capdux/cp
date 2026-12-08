@@ -1,0 +1,7 @@
+{
+  "name": "lodash.isarguments",
+  "version": "3.1.0",
+  "description": "The lodash method _.isArguments exported as a module",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

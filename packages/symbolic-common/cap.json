@@ -1,0 +1,8 @@
+{
+  "name": "symbolic-common",
+  "version": "13.9.0",
+  "description": "Common types, path utilities, instruction heuristics, ByteView, SelfCell, and SourceLink mappings — pure CP port of crates.io/symbolic-common",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT"
+}

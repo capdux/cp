@@ -1,0 +1,7 @@
+{
+  "name": "lodash.get",
+  "version": "4.4.2",
+  "description": "The lodash method _.get exported as a module",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}
