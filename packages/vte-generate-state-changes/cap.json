@@ -1,0 +1,14 @@
+{
+  "name": "vte-generate-state-changes",
+  "version": "0.2.0",
+  "description": "VT500 state transition table generator and DSL parser in pure CP (1:1 port of crates.io/vte_generate_state_changes)",
+  "entry": "src/index.cp",
+  "license": "Apache-2.0 OR MIT",
+  "source": {
+    "registry": "crates.io",
+    "name": "vte_generate_state_changes",
+    "ver": "0.2.0",
+    "repo": "https://github.com/alacritty/vte",
+    "license": "Apache-2.0 OR MIT"
+  }
+}

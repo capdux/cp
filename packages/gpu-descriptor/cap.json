@@ -1,0 +1,14 @@
+{
+  "name": "gpu-descriptor",
+  "version": "0.3.2",
+  "description": "Vulkan-style pooled GPU descriptor set allocator in pure CP (1:1 port of crates.io/gpu-descriptor)",
+  "entry": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "gpu-descriptor",
+    "ver": "0.3.2",
+    "repo": "https://github.com/zakarumych/gpu-descriptor",
+    "license": "MIT OR Apache-2.0"
+  }
+}

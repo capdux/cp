@@ -1,0 +1,14 @@
+{
+  "name": "pear",
+  "ver": "0.3.0",
+  "description": "Fast, ergonomic parser combinator library with Cursor/Text/TextFile inputs, mark/rewind backtracking, Expected/ParseError diagnostics, TreeDebugger, primitive parsers, and combinators — pure CP port of crates.io/pear",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "pear",
+    "ver": "0.3.0",
+    "repo": "https://github.com/SergioBenitez/Pear",
+    "license": "MIT OR Apache-2.0"
+  }
+}

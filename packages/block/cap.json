@@ -1,0 +1,14 @@
+{
+  "name": "block",
+  "version": "0.1.6",
+  "description": "Apple C Blocks ABI runtime representation (Block, ConcreteBlock, RcBlock) in pure CP (1:1 port of crates.io/block)",
+  "entry": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "crates.io",
+    "name": "block",
+    "ver": "0.1.6",
+    "repo": "http://github.com/SSheldon/rust-block",
+    "license": "MIT"
+  }
+}

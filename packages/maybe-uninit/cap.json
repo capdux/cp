@@ -1,0 +1,14 @@
+{
+  "name": "maybe-uninit",
+  "version": "2.0.0",
+  "description": "Explicitly uninitialized memory wrapper MaybeUninit(T) and slice/array helpers in pure CP (1:1 port of crates.io/maybe-uninit)",
+  "entry": "src/index.cp",
+  "license": "Apache-2.0 OR MIT",
+  "source": {
+    "registry": "crates.io",
+    "name": "maybe-uninit",
+    "ver": "2.0.0",
+    "repo": "https://github.com/est31/maybe-uninit",
+    "license": "Apache-2.0 OR MIT"
+  }
+}

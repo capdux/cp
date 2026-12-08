@@ -1,0 +1,14 @@
+{
+  "name": "seccompiler",
+  "ver": "0.5.0",
+  "description": "Linux seccomp-BPF policy compiler supporting TargetArch (x86_64, aarch64, riscv64), full Linux 6.12 syscall tables, 32/64-bit SeccompCondition/SeccompRule/SeccompFilter cBPF codegen, JSON policy frontend, binary serialization, and cBPF VM evaluator — pure CP port of crates.io/seccompiler",
+  "main": "src/index.cp",
+  "license": "Apache-2.0 OR BSD-3-Clause",
+  "source": {
+    "registry": "crates.io",
+    "name": "seccompiler",
+    "ver": "0.5.0",
+    "repo": "https://github.com/rust-vmm/seccompiler",
+    "license": "Apache-2.0 OR BSD-3-Clause"
+  }
+}

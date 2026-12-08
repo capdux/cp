@@ -3,7 +3,7 @@
   "description": "Global deduplication & mapping registry for CP stdlib (cap:*) and @cap/* packages absorbed from npm and crates.io.",
   "capdux_registry_url": "https://registry.capdux.org/v1/registry.json",
   "github_raw_url": "https://raw.githubusercontent.com/capdux/cp/main/packages/registry.json",
-  "updated_at": "2026-12-08T13:31:11Z",
+  "updated_at": "2026-12-08T13:49:41Z",
   "entries": [
     {
       "source_registry": "npm",
@@ -29493,5 +29493,65 @@
     "description": "WebAssembly Text Format (WAT) detector, lexer, parser, and binary encoder in pure CP (1:1 port of crates.io/wat)",
     "path": "packages/wat",
     "entry": "packages/wat/src/index.cp"
+  },
+  "serde-test": {
+    "version": "1.0.177",
+    "description": "Token-based serialization and deserialization testing framework (Token, Serializer, Deserializer, Readable/Compact Configure, assertTokens/assertSerTokens/assertDeTokens) — pure CP port of crates.io/serde_test",
+    "path": "packages/serde-test",
+    "entry": "packages/serde-test/src/index.cp"
+  },
+  "pear": {
+    "version": "0.3.0",
+    "description": "Fast, ergonomic parser combinator library with Cursor/Text/TextFile inputs, mark/rewind backtracking, Expected/ParseError diagnostics, TreeDebugger, primitive parsers, and combinators — pure CP port of crates.io/pear",
+    "path": "packages/pear",
+    "entry": "packages/pear/src/index.cp"
+  },
+  "signatory": {
+    "version": "0.27.1",
+    "description": "Multi-provider cryptographic signing library with Ed25519 and ECDSA (NIST P-256, P-384, secp256k1) KeyRings, PKCS#8 key loading, KeyHandle/KeyName/KeyInfo, and FsKeyStore — pure CP port of crates.io/signatory",
+    "path": "packages/signatory",
+    "entry": "packages/signatory/src/index.cp"
+  },
+  "pprof": {
+    "version": "0.15.0",
+    "description": "CPU profiler with set-associative HashCounter/Collector, UnresolvedFrames/Frames, PerfMap resolver, FramePointer unwinder, Timer, ReportBuilder, Flamegraph SVG/folded output, Criterion integration, and Google pprof protobuf export reusing packages/pprof-format — pure CP port of crates.io/pprof",
+    "path": "packages/pprof",
+    "entry": "packages/pprof/src/index.cp"
+  },
+  "seccompiler": {
+    "version": "0.5.0",
+    "description": "Linux seccomp-BPF policy compiler supporting TargetArch (x86_64, aarch64, riscv64), full Linux 6.12 syscall tables, 32/64-bit SeccompCondition/SeccompRule/SeccompFilter cBPF codegen, JSON policy frontend, binary serialization, and cBPF VM evaluator — pure CP port of crates.io/seccompiler",
+    "path": "packages/seccompiler",
+    "entry": "packages/seccompiler/src/index.cp"
+  },
+  "recursive": {
+    "version": "0.1.1",
+    "description": "Stack-safe recursive execution helpers and atomic stack-size thresholds in pure CP (1:1 port of crates.io/recursive)",
+    "path": "packages/recursive",
+    "entry": "packages/recursive/src/index.cp"
+  },
+  "block": {
+    "version": "0.1.6",
+    "description": "Apple C Blocks ABI runtime representation (Block, ConcreteBlock, RcBlock) in pure CP (1:1 port of crates.io/block)",
+    "path": "packages/block",
+    "entry": "packages/block/src/index.cp"
+  },
+  "maybe-uninit": {
+    "version": "2.0.0",
+    "description": "Explicitly uninitialized memory wrapper MaybeUninit(T) and slice/array helpers in pure CP (1:1 port of crates.io/maybe-uninit)",
+    "path": "packages/maybe-uninit",
+    "entry": "packages/maybe-uninit/src/index.cp"
+  },
+  "gpu-descriptor": {
+    "version": "0.3.2",
+    "description": "Vulkan-style pooled GPU descriptor set allocator in pure CP (1:1 port of crates.io/gpu-descriptor)",
+    "path": "packages/gpu-descriptor",
+    "entry": "packages/gpu-descriptor/src/index.cp"
+  },
+  "vte-generate-state-changes": {
+    "version": "0.2.0",
+    "description": "VT500 state transition table generator and DSL parser in pure CP (1:1 port of crates.io/vte_generate_state_changes)",
+    "path": "packages/vte-generate-state-changes",
+    "entry": "packages/vte-generate-state-changes/src/index.cp"
   }
 }

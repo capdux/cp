@@ -1,0 +1,14 @@
+{
+  "name": "pprof",
+  "ver": "0.15.0",
+  "description": "CPU profiler with set-associative HashCounter/Collector, UnresolvedFrames/Frames, PerfMap resolver, FramePointer unwinder, Timer, ReportBuilder, Flamegraph SVG/folded output, Criterion integration, and Google pprof protobuf export reusing packages/pprof-format — pure CP port of crates.io/pprof",
+  "main": "src/index.cp",
+  "license": "Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "pprof",
+    "ver": "0.15.0",
+    "repo": "https://github.com/tikv/pprof-rs",
+    "license": "Apache-2.0"
+  }
+}

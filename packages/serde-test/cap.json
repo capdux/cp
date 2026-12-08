@@ -1,0 +1,14 @@
+{
+  "name": "serde-test",
+  "ver": "1.0.177",
+  "description": "Token-based serialization and deserialization testing framework (Token, Serializer, Deserializer, Readable/Compact Configure, assertTokens/assertSerTokens/assertDeTokens) — pure CP port of crates.io/serde_test",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "serde_test",
+    "ver": "1.0.177",
+    "repo": "https://github.com/serde-rs/test",
+    "license": "MIT OR Apache-2.0"
+  }
+}

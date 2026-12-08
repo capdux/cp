@@ -1,0 +1,14 @@
+{
+  "name": "recursive",
+  "version": "0.1.1",
+  "description": "Stack-safe recursive execution helpers and atomic stack-size thresholds in pure CP (1:1 port of crates.io/recursive)",
+  "entry": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "crates.io",
+    "name": "recursive",
+    "ver": "0.1.1",
+    "repo": "https://github.com/orlp/recursive",
+    "license": "MIT"
+  }
+}
