@@ -1,0 +1,7 @@
+{
+  "name": "prosemirror-model",
+  "version": "1.25.13",
+  "description": "ProseMirror's document model: Schema, Node, Fragment, Mark, ResolvedPos, Slice, ContentMatch, DOMParser, DOMSerializer",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

@@ -1,0 +1,236 @@
+// Source: npm/clean-css@5.3.3 (https://github.com/clean-css/clean-css, MIT) | Upstream LOC: 12476 -> CP LOC: 10566 (84.7%)
+
+export {
+    MARKER_ASTERISK,
+    MARKER_AT,
+    MARKER_BACK_SLASH,
+    MARKER_CARRIAGE_RETURN,
+    MARKER_CLOSE_CURLY,
+    MARKER_CLOSE_ROUND,
+    MARKER_CLOSE_SQUARE,
+    MARKER_COLON,
+    MARKER_COMMA,
+    MARKER_DOUBLE_QUOTE,
+    MARKER_EXCLAMATION,
+    MARKER_FORWARD_SLASH,
+    MARKER_INTERNAL_PREFIX,
+    MARKER_NEW_LINE,
+    MARKER_OPEN_CURLY,
+    MARKER_OPEN_ROUND,
+    MARKER_OPEN_SQUARE,
+    MARKER_SEMICOLON,
+    MARKER_SINGLE_QUOTE,
+    MARKER_SPACE,
+    MARKER_TAB,
+    MARKER_UNDERSCORE,
+    TokenKind,
+    tokenKindName,
+    SourceMeta,
+    CssToken,
+    deinitTokenList,
+    cloneTokenList,
+    HackKind,
+    isWhitespaceByte,
+    isNewLineByte,
+    hasProtocol,
+    isHttpResource,
+    isHttpsResource,
+    isRemoteResource,
+    isDataUriResource,
+    isImportRule,
+    matchDataUri,
+    naturalCompare,
+    standardCompare,
+    splitRespectingQuotes,
+    splitTopLevel,
+    splitWhitespaceTopLevel,
+    joinStrings,
+    parseFloatStrict,
+    formatFloatPrecision,
+    stripQuotes,
+    extractVendorPrefix,
+    hasVendorPrefix,
+    stripVendorPrefix,
+} from "./utils.cp";
+
+export {
+    CompatibilityColors,
+    CompatibilityCustomUnits,
+    CompatibilityProperties,
+    CompatibilitySelectors,
+    CompatibilityUnits,
+    Compatibility,
+    FormatBreaks,
+    FormatSpaces,
+    FormatOptions,
+    PRECISION_OFF,
+    RoundingPrecision,
+    SelectorsSortingMethod,
+    SpecialCommentsMode,
+    Level1Options,
+    Level2Options,
+    OptimizationLevels,
+    InlinePolicy,
+    CleanCssOptions,
+    MinifyStats,
+    MinifyOutput,
+    CleanCssContext,
+} from "./options.cp";
+
+export {
+    TokenizerCursor,
+    tokenize,
+    isStandaloneAtRule,
+    isNestedBlockRule,
+    isPageMarginBox,
+    isAtRuleBlock,
+    extractAtRuleKeyword,
+} from "./tokenizer.cp";
+
+export {
+    RebaseConfig,
+    ImportSpec,
+    extractImportUrlAndMedia,
+    restoreImport,
+    normalizePath,
+    isAbsolutePath,
+    joinPosixPath,
+    cleanPosixPath,
+    relativePosixPath,
+    rewriteUrl,
+    rebaseUri,
+    rebaseTokens,
+    isAllowedResource,
+    SourceMapEntry,
+    InputSourceMapTracker,
+    readSources,
+    readSourcesMultiple,
+} from "./reader.cp";
+
+export {
+    Validator,
+    NumericParts,
+    parseNumericPart,
+    NAMED_COLORS,
+    isKnownNamedColor,
+} from "./validator.cp";
+
+export {
+    BreakUpStrategy,
+    RestoreStrategy,
+    OverrideStrategy,
+    PropertyDescriptor,
+    lookupPropertyConfig,
+    isShorthandProperty,
+    findParentShorthand,
+    isUnderstandable,
+} from "./configuration.cp";
+
+export {
+    WrappedProperty,
+    deinitWrappedList,
+    wrapForOptimizing,
+    wrapSingle,
+    restoreFromOptimizing,
+    canOverrideValue,
+    breakUpShorthand,
+    restoreShorthandValues,
+} from "./property_ops.cp";
+
+export {
+    ColorNameHex,
+    CSS_COLOR_TABLE,
+    shortenRgbChannels,
+    shortenHslChannels,
+    shortenHexAtom,
+    optimizeColorValue,
+    optimizeWhitespaceValue,
+    optimizeFractionValue,
+    optimizePrecisionValue,
+    optimizeZeroValue,
+    optimizeTimeValue,
+    optimizeDegreesValue,
+    optimizeShorterLengthUnit,
+    optimizeUrlValue,
+    optimizeTextQuotesValue,
+    optimizeSingleValue,
+    optimizeLevel1Property,
+    collapseFourValuesInPlace,
+} from "./level1_values.cp";
+
+export {
+    level0Optimize,
+    level1Optimize,
+    tidyAtRule,
+    tidyBlockScope,
+    tidyRuleScopes,
+    tidySingleSelector,
+    sortRuleScopes,
+    compactUnusedTokens,
+} from "./level1.cp";
+
+export {
+    hasInherit,
+    hasUnset,
+    hasSameValues,
+    isComponentOf,
+    isMergeableShorthand,
+    overridesNonComponentShorthand,
+    populateComponents,
+    overrideProperties,
+    mergeIntoShorthands,
+    optimizeLevel2Properties,
+} from "./level2_props.cp";
+
+export {
+    Specificity,
+    calculateSpecificity,
+    specificitiesOverlap,
+    rulesOverlap,
+    isMergeableSelector,
+    areScopesMergeable,
+    propertiesConflict,
+    canReorderRules,
+    mergeAdjacentRules,
+    removeDuplicateRules,
+    mergeNonAdjacentBySelector,
+    mergeNonAdjacentByBody,
+    reduceNonAdjacentRules,
+    mergeMediaQueries,
+    removeDuplicateFontAtRules,
+    removeDuplicateMediaQueries,
+    removeUnusedAtRules,
+    level2Optimize,
+} from "./level2.cp";
+
+export {
+    tidyRuleDuplicates,
+    restoreWithComponents,
+    propertySignature,
+    restructureRules,
+} from "./restructure.cp";
+
+export {
+    PluginDescriptor,
+    PluginRegistry,
+    VLQ_BASE64_CHARS,
+    encodeVlqValue,
+    VlqDecodeResult,
+    decodeVlqValue,
+    SourceMapping,
+    SourceMapBuilder,
+    BatchInput,
+    BatchOutputEntry,
+    BatchOutput,
+} from "./plugins.cp";
+
+export {
+    WriterState,
+    serializeStyles,
+    serializeSourceMap,
+} from "./writer.cp";
+
+export {
+    CleanCSS,
+    minifyCss,
+} from "./clean.cp";

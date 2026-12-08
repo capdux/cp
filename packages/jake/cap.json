@@ -1,0 +1,10 @@
+{
+  "name": "jake",
+  "version": "13.0.3",
+  "description": "JavaScript build tool (Make/Rake-style) in pure CP: tasks, file/directory tasks, pattern rules, namespaces, FileList integration, PackageTask, PublishTask, TestTask, CLI arg parser",
+  "entry": "src/index.cp",
+  "license": "Apache-2.0",
+  "dep": {
+    "filelist": "workspace:*"
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "name": "prosemirror-transform",
+  "version": "1.12.8",
+  "description": "ProseMirror document transformations: Transform, Step, StepMap, Mapping, ReplaceStep, MarkStep, AttrStep, structure helpers",
+  "entry": "src/index.cp",
+  "license": "MIT",
+  "dep": {
+    "prosemirror-model": "workspace:*"
+  }
+}

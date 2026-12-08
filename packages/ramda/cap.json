@@ -1,0 +1,7 @@
+{
+  "name": "ramda",
+  "version": "0.32.0",
+  "description": "Practical functional programming library for CP: Math, Logic, Relation, String, List, Object, Function, Type, Lenses, and Transducers",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

@@ -1,0 +1,7 @@
+{
+  "name": "colorjs.io",
+  "version": "0.7.1",
+  "description": "Pure CP port of Color.js — 50+ color spaces, chromatic adaptation, 9 deltaE metrics, 6 contrast algorithms, CSS Color 4 parsing & serialization, gamut mapping, and perceptual interpolation",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

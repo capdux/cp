@@ -1,0 +1,10 @@
+{
+  "name": "h3",
+  "version": "2.0.8",
+  "description": "Minimal, high-performance HTTP framework: H3 app, RadixRouter, H3Event, cookies, body parsers, CORS, cache, proxy, sessions, SSE, and route rules",
+  "entry": "src/index.cp",
+  "license": "MIT",
+  "dep": {
+    "srvx": "workspace:*"
+  }
+}

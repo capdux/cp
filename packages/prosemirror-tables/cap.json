@@ -1,0 +1,11 @@
+{
+  "name": "prosemirror-tables",
+  "version": "1.8.5",
+  "description": "Table schema, TableMap, CellSelection, table repair (fixTables), column/row/cell editing commands, and copy/paste for ProseMirror",
+  "entry": "src/index.cp",
+  "license": "MIT",
+  "dep": {
+    "prosemirror-model": "workspace:*",
+    "prosemirror-transform": "workspace:*"
+  }
+}

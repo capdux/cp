@@ -1,0 +1,14 @@
+{
+  "name": "clean-css",
+  "version": "5.3.3",
+  "description": "Fast and efficient CSS optimizer — full CP port of npm clean-css@5.3.3",
+  "entry": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "npm",
+    "name": "clean-css",
+    "version": "5.3.3",
+    "repo": "https://github.com/clean-css/clean-css",
+    "license": "MIT"
+  }
+}

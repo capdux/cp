@@ -28893,5 +28893,65 @@
     "description": "Metro bundler minifier adapter powered by terser with source map composition",
     "path": "packages/metro-minify-terser",
     "entry": "packages/metro-minify-terser/src/index.cp"
+  },
+  "prosemirror-model": {
+    "version": "1.25.13",
+    "description": "ProseMirror's document model: Schema, Node, Fragment, Mark, ResolvedPos, Slice, ContentMatch, DOMParser, DOMSerializer",
+    "path": "packages/prosemirror-model",
+    "entry": "packages/prosemirror-model/src/index.cp"
+  },
+  "prosemirror-transform": {
+    "version": "1.12.8",
+    "description": "ProseMirror document transformations: Transform, Step, StepMap, Mapping, ReplaceStep, MarkStep, AttrStep, structure helpers",
+    "path": "packages/prosemirror-transform",
+    "entry": "packages/prosemirror-transform/src/index.cp"
+  },
+  "h3": {
+    "version": "2.0.8",
+    "description": "Minimal, high-performance HTTP framework: H3 app, RadixRouter, H3Event, cookies, body parsers, CORS, cache, proxy, sessions, SSE, and route rules",
+    "path": "packages/h3",
+    "entry": "packages/h3/src/index.cp"
+  },
+  "jake": {
+    "version": "13.0.3",
+    "description": "JavaScript build tool (Make/Rake-style) in pure CP: tasks, file/directory tasks, pattern rules, namespaces, FileList integration, PackageTask, PublishTask, TestTask, CLI arg parser",
+    "path": "packages/jake",
+    "entry": "packages/jake/src/index.cp"
+  },
+  "prosemirror-tables": {
+    "version": "1.8.5",
+    "description": "Table schema, TableMap, CellSelection, table repair (fixTables), column/row/cell editing commands, and copy/paste for ProseMirror",
+    "path": "packages/prosemirror-tables",
+    "entry": "packages/prosemirror-tables/src/index.cp"
+  },
+  "clean-css": {
+    "version": "5.3.3",
+    "description": "Fast and efficient CSS optimizer — full CP port of npm clean-css@5.3.3",
+    "path": "packages/clean-css",
+    "entry": "packages/clean-css/src/index.cp"
+  },
+  "js-beautify": {
+    "version": "2.0.3",
+    "description": "Beautifier for JavaScript, CSS, and HTML with unpackers in pure CP",
+    "path": "packages/js-beautify",
+    "entry": "packages/js-beautify/src/index.cp"
+  },
+  "yup": {
+    "version": "1.7.1",
+    "description": "Dead simple Object schema validation in pure CP (migrated from npm/yup@1.7.1)",
+    "path": "packages/yup",
+    "entry": "packages/yup/src/index.cp"
+  },
+  "ramda": {
+    "version": "0.32.0",
+    "description": "Practical functional programming library for CP: Math, Logic, Relation, String, List, Object, Function, Type, Lenses, and Transducers",
+    "path": "packages/ramda",
+    "entry": "packages/ramda/src/index.cp"
+  },
+  "colorjs.io": {
+    "version": "0.7.1",
+    "description": "Pure CP port of Color.js — 50+ color spaces, chromatic adaptation, 9 deltaE metrics, 6 contrast algorithms, CSS Color 4 parsing & serialization, gamut mapping, and perceptual interpolation",
+    "path": "packages/colorjs.io",
+    "entry": "packages/colorjs.io/src/index.cp"
   }
 }

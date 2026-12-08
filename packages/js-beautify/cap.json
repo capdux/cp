@@ -1,0 +1,7 @@
+{
+  "name": "js-beautify",
+  "version": "2.0.3",
+  "description": "Beautifier for JavaScript, CSS, and HTML with unpackers in pure CP",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}
