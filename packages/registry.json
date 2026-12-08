@@ -3,7 +3,7 @@
   "description": "Global deduplication & mapping registry for CP stdlib (cap:*) and @cap/* packages absorbed from npm and crates.io.",
   "capdux_registry_url": "https://registry.capdux.org/v1/registry.json",
   "github_raw_url": "https://raw.githubusercontent.com/capdux/cp/main/packages/registry.json",
-  "updated_at": "2026-12-08T13:20:47Z",
+  "updated_at": "2026-12-08T13:31:11Z",
   "entries": [
     {
       "source_registry": "npm",
@@ -29433,5 +29433,65 @@
     "description": "Scoped stack buffer allocation (withAlloca / withAllocaZeroed / alloca) in pure CP (1:1 port of crates.io/alloca)",
     "path": "packages/alloca",
     "entry": "packages/alloca/src/index.cp"
+  },
+  "d3": {
+    "version": "7.9.2",
+    "description": "Data-Driven Documents umbrella bundle re-exporting migrated d3-* modules",
+    "path": "packages/d3",
+    "entry": "packages/d3/src/index.cp"
+  },
+  "swr": {
+    "version": "2.5.1",
+    "description": "Stale-While-Revalidate data fetching cache, deduping, optimistic mutation, infinite pagination, and ref-counted subscriptions",
+    "path": "packages/swr",
+    "entry": "packages/swr/src/index.cp"
+  },
+  "prosemirror-view": {
+    "version": "1.44.2",
+    "description": "ProseMirror editor view, incremental ViewDesc DOM reconciliation, decorations, coordinates, selection sync, clipboard, and input/IME handling",
+    "path": "packages/prosemirror-view",
+    "entry": "packages/prosemirror-view/src/index.cp"
+  },
+  "cmdk": {
+    "version": "1.1.1",
+    "description": "Fast, composable, unstyled command menu state machine with fuzzy command-score ranking, group sorting, and vim/keyboard navigation",
+    "path": "packages/cmdk",
+    "entry": "packages/cmdk/src/index.cp"
+  },
+  "input-otp": {
+    "version": "1.5.0",
+    "description": "One-time password input state machine, caret/selection mirroring, slot renderer, paste transformer, and PWM badge layout engine",
+    "path": "packages/input-otp",
+    "entry": "packages/input-otp/src/index.cp"
+  },
+  "gpu-descriptor-types": {
+    "version": "0.2.0",
+    "description": "Core types and device abstraction for gpu-descriptor in pure CP (1:1 port of crates.io/gpu-descriptor-types)",
+    "path": "packages/gpu-descriptor-types",
+    "entry": "packages/gpu-descriptor-types/src/index.cp"
+  },
+  "as-raw-xcb-connection": {
+    "version": "1.0.1",
+    "description": "Opaque xcb_connection_t pointer wrapper and ValidConnection interoperability in pure CP (1:1 port of crates.io/as-raw-xcb-connection)",
+    "path": "packages/as-raw-xcb-connection",
+    "entry": "packages/as-raw-xcb-connection/src/index.cp"
+  },
+  "atomic-polyfill": {
+    "version": "1.0.3",
+    "description": "Portable atomic polyfill types (AtomicBool, AtomicInt, AtomicPtr, Ordering, fence) in pure CP (1:1 port of crates.io/atomic-polyfill)",
+    "path": "packages/atomic-polyfill",
+    "entry": "packages/atomic-polyfill/src/index.cp"
+  },
+  "impl-serde": {
+    "version": "0.5.0",
+    "description": "Hex serde serialization and deserialization for fixed-size uint and byte arrays in pure CP (1:1 port of crates.io/impl-serde)",
+    "path": "packages/impl-serde",
+    "entry": "packages/impl-serde/src/index.cp"
+  },
+  "wat": {
+    "version": "1.264.0",
+    "description": "WebAssembly Text Format (WAT) detector, lexer, parser, and binary encoder in pure CP (1:1 port of crates.io/wat)",
+    "path": "packages/wat",
+    "entry": "packages/wat/src/index.cp"
   }
 }

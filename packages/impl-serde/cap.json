@@ -1,0 +1,14 @@
+{
+  "name": "impl-serde",
+  "version": "0.5.0",
+  "description": "Hex serde serialization and deserialization for fixed-size uint and byte arrays in pure CP (1:1 port of crates.io/impl-serde)",
+  "entry": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "impl-serde",
+    "ver": "0.5.0",
+    "repo": "https://github.com/paritytech/parity-common",
+    "license": "MIT OR Apache-2.0"
+  }
+}

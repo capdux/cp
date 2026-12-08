@@ -1,0 +1,14 @@
+{
+  "name": "cmdk",
+  "ver": "1.1.1",
+  "license": "MIT",
+  "description": "Fast, composable, unstyled command menu state machine with fuzzy command-score ranking, group sorting, and vim/keyboard navigation",
+  "main": "src/index.cp",
+  "source": {
+    "registry": "npm",
+    "name": "cmdk",
+    "version": "1.1.1",
+    "repo": "https://github.com/pacocoursey/cmdk",
+    "license": "MIT"
+  }
+}

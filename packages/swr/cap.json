@@ -1,0 +1,14 @@
+{
+  "name": "swr",
+  "ver": "2.5.1",
+  "license": "MIT",
+  "description": "Stale-While-Revalidate data fetching cache, deduping, optimistic mutation, infinite pagination, and ref-counted subscriptions",
+  "main": "src/index.cp",
+  "source": {
+    "registry": "npm",
+    "name": "swr",
+    "version": "2.5.1",
+    "repo": "https://github.com/vercel/swr",
+    "license": "MIT"
+  }
+}

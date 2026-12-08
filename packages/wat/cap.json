@@ -1,0 +1,14 @@
+{
+  "name": "wat",
+  "version": "1.264.0",
+  "description": "WebAssembly Text Format (WAT) detector, lexer, parser, and binary encoder in pure CP (1:1 port of crates.io/wat)",
+  "entry": "src/index.cp",
+  "license": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
+  "source": {
+    "registry": "crates.io",
+    "name": "wat",
+    "ver": "1.264.0",
+    "repo": "https://github.com/bytecodealliance/wasm-tools/tree/main/crates/wat",
+    "license": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT"
+  }
+}

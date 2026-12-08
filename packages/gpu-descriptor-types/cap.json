@@ -1,0 +1,14 @@
+{
+  "name": "gpu-descriptor-types",
+  "version": "0.2.0",
+  "description": "Core types and device abstraction for gpu-descriptor in pure CP (1:1 port of crates.io/gpu-descriptor-types)",
+  "entry": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "gpu-descriptor-types",
+    "ver": "0.2.0",
+    "repo": "https://github.com/zakarumych/gpu-descriptor",
+    "license": "MIT OR Apache-2.0"
+  }
+}

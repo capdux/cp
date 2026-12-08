@@ -1,0 +1,14 @@
+{
+  "name": "prosemirror-view",
+  "ver": "1.44.2",
+  "license": "MIT",
+  "description": "ProseMirror editor view, incremental ViewDesc DOM reconciliation, decorations, coordinates, selection sync, clipboard, and input/IME handling",
+  "main": "src/index.cp",
+  "source": {
+    "registry": "npm",
+    "name": "prosemirror-view",
+    "version": "1.44.2",
+    "repo": "https://code.haverbeke.berlin/prosemirror/prosemirror-view",
+    "license": "MIT"
+  }
+}

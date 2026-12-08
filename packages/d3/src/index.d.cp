@@ -1,0 +1,22 @@
+// Type definitions for CP
+
+import {  } from "d3-array";
+import {  } from "d3-axis";
+import {  } from "d3-chord";
+import {  } from "d3-contour";
+import {  } from "d3-delaunay";
+import {  } from "d3-dsv";
+import {  } from "d3-ease";
+import {  } from "d3-fetch";
+import {  } from "d3-force";
+import {  } from "d3-format";
+import {  } from "d3-hierarchy";
+import {  } from "d3-interpolate";
+import {  } from "d3-path";
+import {  } from "d3-polygon";
+import {  } from "d3-random";
+import {  } from "d3-scale";
+import {  } from "d3-shape";
+import {  } from "d3-time";
+import {  } from "d3-time-format";
+export fn hasModule(name: &[]u8): bool;

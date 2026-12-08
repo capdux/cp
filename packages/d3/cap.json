@@ -1,0 +1,14 @@
+{
+  "name": "d3",
+  "ver": "7.9.2",
+  "license": "ISC",
+  "description": "Data-Driven Documents umbrella bundle re-exporting migrated d3-* modules",
+  "main": "src/index.cp",
+  "source": {
+    "registry": "npm",
+    "name": "d3",
+    "version": "7.9.2",
+    "repo": "https://github.com/d3/d3",
+    "license": "ISC"
+  }
+}

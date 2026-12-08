@@ -1,0 +1,14 @@
+{
+  "name": "atomic-polyfill",
+  "version": "1.0.3",
+  "description": "Portable atomic polyfill types (AtomicBool, AtomicInt, AtomicPtr, Ordering, fence) in pure CP (1:1 port of crates.io/atomic-polyfill)",
+  "entry": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "atomic-polyfill",
+    "ver": "1.0.3",
+    "repo": "https://github.com/embassy-rs/atomic-polyfill",
+    "license": "MIT OR Apache-2.0"
+  }
+}

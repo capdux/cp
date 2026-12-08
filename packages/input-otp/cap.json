@@ -1,0 +1,14 @@
+{
+  "name": "input-otp",
+  "ver": "1.5.0",
+  "license": "MIT",
+  "description": "One-time password input state machine, caret/selection mirroring, slot renderer, paste transformer, and PWM badge layout engine",
+  "main": "src/index.cp",
+  "source": {
+    "registry": "npm",
+    "name": "input-otp",
+    "version": "1.5.0",
+    "repo": "https://github.com/guilhermerodz/input-otp",
+    "license": "MIT"
+  }
+}

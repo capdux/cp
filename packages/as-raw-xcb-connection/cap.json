@@ -1,0 +1,14 @@
+{
+  "name": "as-raw-xcb-connection",
+  "version": "1.0.1",
+  "description": "Opaque xcb_connection_t pointer wrapper and ValidConnection interoperability in pure CP (1:1 port of crates.io/as-raw-xcb-connection)",
+  "entry": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "as-raw-xcb-connection",
+    "ver": "1.0.1",
+    "repo": "https://github.com/psychon/as-raw-xcb-connection",
+    "license": "MIT OR Apache-2.0"
+  }
+}
