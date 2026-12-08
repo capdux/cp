@@ -28353,5 +28353,65 @@
     "description": "TypedArray (ArrayBuffer, Int8..Float64Array, Uint8ClampedArray, DataView) polyfill in pure CP",
     "path": "packages/typedarray",
     "entry": "packages/typedarray/src/index.cp"
+  },
+  "assert-cmd": {
+    "version": "2.2.2",
+    "description": "Test CLI Applications — pure CP port of crates.io/assert_cmd",
+    "path": "packages/assert-cmd",
+    "entry": "packages/assert-cmd/src/index.cp"
+  },
+  "procfs-core": {
+    "version": "0.18.0",
+    "description": "Core data structures and parsers for Linux /proc filesystem — pure CP port of crates.io/procfs-core",
+    "path": "packages/procfs-core",
+    "entry": "packages/procfs-core/src/index.cp"
+  },
+  "ruzstd": {
+    "version": "0.9.1",
+    "description": "Pure CP implementation of Zstandard (RFC 8878) compression and decompression — port of crates.io/ruzstd",
+    "path": "packages/ruzstd",
+    "entry": "packages/ruzstd/src/index.cp"
+  },
+  "symbolic-demangle": {
+    "version": "13.9.0",
+    "description": "Demangling support for C++ (Itanium & MSVC), Rust (legacy & v0), Swift, and ObjC symbols — pure CP port of crates.io/symbolic-demangle",
+    "path": "packages/symbolic-demangle",
+    "entry": "packages/symbolic-demangle/src/index.cp"
+  },
+  "color-eyre": {
+    "version": "0.6.5",
+    "description": "Error report handler for panics and eyre errors with colorful backtraces, source snippets, and custom sections — pure CP port of crates.io/color-eyre",
+    "path": "packages/color-eyre",
+    "entry": "packages/color-eyre/src/index.cp"
+  },
+  "util": {
+    "version": "0.12.5",
+    "description": "Node.js util module (format, inspect, debuglog, deprecate, types) in pure CP",
+    "path": "packages/util",
+    "entry": "packages/util/src/index.cp"
+  },
+  "unzipper": {
+    "version": "0.12.5",
+    "description": "Streaming & random-access ZIP archive parser, ZipCrypto decryptor, and extractor (CP port of ZJONSSON/node-unzipper)",
+    "path": "packages/unzipper",
+    "entry": "packages/unzipper/src/index.cp"
+  },
+  "seroval": {
+    "version": "1.9.0",
+    "description": "Stringify and binary-serialize JS values with cycles, TypedArrays, Maps, Sets, Errors, Streams, and cross-context references (CP port of lxsmnsyc/seroval)",
+    "path": "packages/seroval",
+    "entry": "packages/seroval/src/index.cp"
+  },
+  "tabbable": {
+    "version": "6.5.3",
+    "description": "Find all tabbable and focusable DOM elements (CP port of focus-trap/tabbable)",
+    "path": "packages/tabbable",
+    "entry": "packages/tabbable/src/index.cp"
+  },
+  "giget": {
+    "version": "3.3.1",
+    "description": "Download templates and git repositories with pleasure (CP port of unjs/giget)",
+    "path": "packages/giget",
+    "entry": "packages/giget/src/index.cp"
   }
 }
