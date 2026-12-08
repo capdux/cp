@@ -29193,5 +29193,65 @@
     "description": "CoSE-Bilkent compound spring embedder layout extension for Cytoscape.js in pure CP",
     "path": "packages/cytoscape-cose-bilkent",
     "entry": "packages/cytoscape-cose-bilkent/src/index.cp"
+  },
+  "async-graphql-value": {
+    "version": "7.2.1",
+    "description": "GraphQL Value, ConstValue, Name, Number, Variables, Extensions, JSON codec, and typed serializer/deserializer — pure CP port of crates.io/async-graphql-value",
+    "path": "packages/async-graphql-value",
+    "entry": "packages/async-graphql-value/src/index.cp"
+  },
+  "async-graphql-parser": {
+    "version": "7.2.1",
+    "description": "GraphQL query (executable document) and schema (service document) lexer, AST, and parser — pure CP port of crates.io/async-graphql-parser",
+    "path": "packages/async-graphql-parser",
+    "entry": "packages/async-graphql-parser/src/index.cp"
+  },
+  "dom-query": {
+    "version": "0.30.0",
+    "description": "HTML DOM parsing, tree manipulation, CSS selector querying, MiniSelector, validation, HTML serialization, and HTML-to-Markdown conversion — pure CP port of crates.io/dom_query",
+    "path": "packages/dom-query",
+    "entry": "packages/dom-query/src/index.cp"
+  },
+  "wezterm-input-types": {
+    "version": "0.1.0",
+    "description": "WezTerm input types: KeyCode, PhysKeyCode, Modifiers, MouseEvent, RawKeyEvent, KeyEvent, Kitty keyboard protocol encoder, WindowDecorations, and UIKeyCapRendering — pure CP port of crates.io/wezterm-input-types",
+    "path": "packages/wezterm-input-types",
+    "entry": "packages/wezterm-input-types/src/index.cp"
+  },
+  "gix-worktree-state": {
+    "version": "0.38.0",
+    "description": "Git worktree checkout state machine: index-to-worktree checkout with delayed symlinks, executable bit adjustment, collision tracking, filter pipeline & delayed filter streams — pure CP port of crates.io/gix-worktree-state",
+    "path": "packages/gix-worktree-state",
+    "entry": "packages/gix-worktree-state/src/index.cp"
+  },
+  "metro-transform-plugins": {
+    "version": "0.88.1",
+    "description": "Metro bundler AST transform plugins: constant folding, inline platform/DEV, import/export lowering, inline requires, normalizePseudoGlobals, addParamsToDefineCall",
+    "path": "packages/metro-transform-plugins",
+    "entry": "packages/metro-transform-plugins/src/index.cp"
+  },
+  "metro-transform-worker": {
+    "version": "0.88.1",
+    "description": "Metro bundler JS/JSON/Asset transform worker with dependency collection, wrapping, minification, source maps, and cache key generation",
+    "path": "packages/metro-transform-worker",
+    "entry": "packages/metro-transform-worker/src/index.cp"
+  },
+  "metro-file-map": {
+    "version": "0.88.1",
+    "description": "Metro bundler hierarchical file system map (TreeFS), Haste/Mock/Dependency plugins, Node/Watchman crawlers, disk cache manager, and file watchers in pure CP",
+    "path": "packages/metro-file-map",
+    "entry": "packages/metro-file-map/src/index.cp"
+  },
+  "embla-carousel": {
+    "version": "8.6.0",
+    "description": "Lightweight carousel library with fluid motion, spring physics, loop, drag-free momentum, snap alignment, and event emitter in pure CP",
+    "path": "packages/embla-carousel",
+    "entry": "packages/embla-carousel/src/index.cp"
+  },
+  "cytoscape-fcose": {
+    "version": "2.2.0",
+    "description": "Fast Compound Spring Embedder (fCoSE) layout algorithm for Cytoscape.js with spectral initialization, constraints, and CoSE refinement in pure CP",
+    "path": "packages/cytoscape-fcose",
+    "entry": "packages/cytoscape-fcose/src/index.cp"
   }
 }

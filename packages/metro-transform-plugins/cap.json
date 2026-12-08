@@ -1,0 +1,23 @@
+{
+  "name": "metro-transform-plugins",
+  "version": "0.88.1",
+  "description": "Metro bundler AST transform plugins: constant folding, inline platform/DEV, import/export lowering, inline requires, normalizePseudoGlobals, addParamsToDefineCall",
+  "license": "MIT",
+  "main": "src/index.cp",
+  "entry": "src/index.cp",
+  "keywords": [
+    "metro",
+    "transform",
+    "plugins",
+    "babel",
+    "inline-requires",
+    "constant-folding"
+  ],
+  "source": {
+    "registry": "npm",
+    "name": "metro-transform-plugins",
+    "version": "0.88.1",
+    "repo": "https://github.com/react/metro",
+    "license": "MIT"
+  }
+}

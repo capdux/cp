@@ -1,0 +1,27 @@
+{
+  "name": "cytoscape-fcose",
+  "version": "2.2.0",
+  "description": "Fast Compound Spring Embedder (fCoSE) layout algorithm for Cytoscape.js with spectral initialization, constraints, and CoSE refinement in pure CP",
+  "license": "MIT",
+  "main": "src/index.cp",
+  "entry": "src/index.cp",
+  "keywords": [
+    "cytoscape",
+    "fcose",
+    "layout",
+    "graph",
+    "spectral",
+    "force-directed",
+    "compound-graph"
+  ],
+  "dep": {
+    "layout-base": "workspace:*"
+  },
+  "source": {
+    "registry": "npm",
+    "name": "cytoscape-fcose",
+    "version": "2.2.0",
+    "repo": "https://github.com/iVis-at-Bilkent/cytoscape.js-fcose",
+    "license": "MIT"
+  }
+}

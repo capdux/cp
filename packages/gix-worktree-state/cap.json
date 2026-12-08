@@ -1,0 +1,16 @@
+{
+  "name": "gix-worktree-state",
+  "version": "0.38.0",
+  "ver": "0.38.0",
+  "description": "Git worktree checkout state machine: index-to-worktree checkout with delayed symlinks, executable bit adjustment, collision tracking, filter pipeline & delayed filter streams — pure CP port of crates.io/gix-worktree-state",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "gix-worktree-state",
+    "ver": "0.38.0",
+    "repo": "https://github.com/GitoxideLabs/gitoxide",
+    "license": "MIT OR Apache-2.0"
+  }
+}

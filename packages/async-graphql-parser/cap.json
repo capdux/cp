@@ -1,0 +1,19 @@
+{
+  "name": "async-graphql-parser",
+  "version": "7.2.1",
+  "ver": "7.2.1",
+  "description": "GraphQL query (executable document) and schema (service document) lexer, AST, and parser — pure CP port of crates.io/async-graphql-parser",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "dependencies": {
+    "async-graphql-value": "^7.2.1"
+  },
+  "source": {
+    "registry": "crates.io",
+    "name": "async-graphql-parser",
+    "ver": "7.2.1",
+    "repo": "https://github.com/async-graphql/async-graphql",
+    "license": "MIT OR Apache-2.0"
+  }
+}

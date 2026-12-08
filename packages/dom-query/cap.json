@@ -1,0 +1,16 @@
+{
+  "name": "dom-query",
+  "version": "0.30.0",
+  "ver": "0.30.0",
+  "description": "HTML DOM parsing, tree manipulation, CSS selector querying, MiniSelector, validation, HTML serialization, and HTML-to-Markdown conversion — pure CP port of crates.io/dom_query",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "crates.io",
+    "name": "dom_query",
+    "ver": "0.30.0",
+    "repo": "https://github.com/niklak/dom_query",
+    "license": "MIT"
+  }
+}

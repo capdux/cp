@@ -1,0 +1,19 @@
+// Source: npm/metro-file-map@0.88.1 (https://github.com/react/metro, MIT) | Upstream LOC: 6583 -> CP LOC: 5347 (81.2%)
+export { VERSION, GENERIC_PLATFORM, NATIVE_PLATFORM, DEPENDENCY_DELIM, META_ID, META_MTIME, META_SIZE, META_VISITED, META_DEPENDENCIES, META_SHA1, META_SYMLINK, MODULE_TYPE_MODULE, MODULE_TYPE_PACKAGE, FileMapError, SymlinkKind, FileMetaData, ChangeEventType, RawFileChange, FileEntry, FileSystemDelta, WORKER_EXCLUSION_LIST, isExcludedFromWorker, hasAllowedExtension } from "./constants.cp";
+export { normalizePathSeparatorsToPosix, normalizePathSeparatorsToSystem, compareStrings, sortStrings, binarySearchStrings, cleanPosixPath, dirnamePosix, basenamePosix, RootPathUtils, CacheKeyConfig, computeRootRelativeCacheKey } from "./pathUtils.cp";
+export { MAX_SYMLINK_DEPTH, LookupKind, LookupResult, MatchFilesOptions, TreeFSStats, matchGlob, TreeFS } from "./treeFs.cp";
+export { LinkFileType, LinkStats, getLinkStats, HierarchicalLookupResult, hierarchicalLookup, ContextMatchOptions, matchFilesWithContext, applyDeltaToTreeFS, exportTreeEntries, findFilesBySha1, findSymlinksTargeting, resolveCaseInsensitivePath, DirectorySummary, computeDirectorySummary, findFilesByExtensions, renameFileInTreeFS } from "./treeFsExtra.cp";
+export { FileProcessorOptions, ProcessedFileResult, extractHasteIdFromContent, computeContentSha1, extractDependenciesPacked, FileProcessor, FileSystemChangeAggregator, PluginChangeSummary, getPluginChanges } from "./fileProcessor.cp";
+export { getPlatformExtension, HasteConflictKind, HasteConflict, DuplicateHasteCandidatesInfo, formatDuplicateHasteError, formatHasteConflictsError, PlatformModuleEntry, HasteModuleRecord, HastePluginOptions, HastePlugin } from "./hastePlugin.cp";
+export { DetailedConflictKind, DetailedHasteConflict, HasteValidationReport, computeDetailedHasteConflicts, formatValidationReport, findHasteModulesByPrefix, getAllHastePackages, getPlatformsForModule, exportHasteMapJson } from "./hasteConflicts.cp";
+export { MOCKS_DIR_SEGMENT, MOCKS_DIR_PREFIX, getMockName, DuplicateMockEntry, MockPluginOptions, MockPlugin } from "./mockPlugin.cp";
+export { extractDependencies, unpackDependencies, DependencyPlugin, FileDataPlugin } from "./dependencyPlugin.cp";
+export { CacheClockEntry, CacheSnapshot, DiskCacheManagerOptions, serializeSnapshot, deserializeSnapshot, DiskCacheManager, NoopCacheManager } from "./cacheManager.cp";
+export { CrawlOptions, CrawlStats, CrawlResult, isPathIgnored, nodeCrawl, WatchmanCapabilityRequirement, WatchmanCapabilityReport, checkWatchmanCapabilities, WatchmanQueryPlanInput, WatchmanQueryPlan, planWatchmanQuery, WatchmanFileRecord, WatchmanResponse, processWatchmanResponse } from "./crawlers.cp";
+export { EVENT_ALL, EVENT_ADD, EVENT_CHANGE, EVENT_DELETE, WatcherBackend, WatcherOptions, RecrawlWarning, isFileIncludedByWatcher, HealthCheckResult, FallbackWatcher, EventQueueWatcher, Watcher } from "./watchers.cp";
+export { buildWatchProjectCommand, buildClockCommand, buildVersionCommand, buildUnsubscribeCommand, WatchmanProjectRoot, WatchmanRootTable, WatchmanSubscription, runSentinelHealthCheck } from "./watchmanClient.cp";
+export { ChangeBatchRecord, ChangeStream, DependencyGraphIndex } from "./changeStream.cp";
+export { StringBucket, ExtensionStat, ExtensionIndex, BasenameIndex, DuplicateContentGroup, Sha1Index, DirectoryIndex } from "./fileIndex.cp";
+export { CacheIntegrityReport, verifyCacheIntegrity, SymlinkIssueKind, SymlinkIssue, SymlinkAuditReport, auditSymlinks, PlatformCoverageEntry, PlatformCoverageReport, analyzePlatformCoverage, FileMapDiagnosticsSummary, collectFileMapDiagnostics, formatDiagnosticsSummary } from "./diagnostics.cp";
+export { AssetVariant, AssetResolutionResult, parseAssetScale, resolveAssetVariants, ResolveModuleOptions, ResolvedModule, resolveModule } from "./resolverBridge.cp";
+export { FileMapOptions, FileMapBuildStats, FileMapChangeEvent, FileMap } from "./fileMap.cp";

@@ -1,0 +1,16 @@
+{
+  "name": "async-graphql-value",
+  "version": "7.2.1",
+  "ver": "7.2.1",
+  "description": "GraphQL Value, ConstValue, Name, Number, Variables, Extensions, JSON codec, and typed serializer/deserializer — pure CP port of crates.io/async-graphql-value",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "async-graphql-value",
+    "ver": "7.2.1",
+    "repo": "https://github.com/async-graphql/async-graphql",
+    "license": "MIT OR Apache-2.0"
+  }
+}

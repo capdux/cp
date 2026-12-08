@@ -1,0 +1,29 @@
+{
+  "name": "metro-transform-worker",
+  "version": "0.88.1",
+  "description": "Metro bundler JS/JSON/Asset transform worker with dependency collection, wrapping, minification, source maps, and cache key generation",
+  "license": "MIT",
+  "main": "src/index.cp",
+  "entry": "src/index.cp",
+  "keywords": [
+    "metro",
+    "transform",
+    "worker",
+    "bundler",
+    "sourcemap",
+    "minifier"
+  ],
+  "dep": {
+    "metro-cache": "workspace:*",
+    "metro-minify-terser": "workspace:*",
+    "metro-source-map": "workspace:*",
+    "metro-transform-plugins": "workspace:*"
+  },
+  "source": {
+    "registry": "npm",
+    "name": "metro-transform-worker",
+    "version": "0.88.1",
+    "repo": "https://github.com/react/metro",
+    "license": "MIT"
+  }
+}

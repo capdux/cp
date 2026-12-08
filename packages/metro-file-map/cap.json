@@ -1,0 +1,24 @@
+{
+  "name": "metro-file-map",
+  "version": "0.88.1",
+  "description": "Metro bundler hierarchical file system map (TreeFS), Haste/Mock/Dependency plugins, Node/Watchman crawlers, disk cache manager, and file watchers in pure CP",
+  "license": "MIT",
+  "main": "src/index.cp",
+  "entry": "src/index.cp",
+  "keywords": [
+    "metro",
+    "file-map",
+    "haste",
+    "treefs",
+    "crawler",
+    "watcher",
+    "watchman"
+  ],
+  "source": {
+    "registry": "npm",
+    "name": "metro-file-map",
+    "version": "0.88.1",
+    "repo": "https://github.com/react/metro",
+    "license": "MIT"
+  }
+}

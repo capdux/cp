@@ -1,0 +1,24 @@
+{
+  "name": "embla-carousel",
+  "version": "8.6.0",
+  "description": "Lightweight carousel library with fluid motion, spring physics, loop, drag-free momentum, snap alignment, and event emitter in pure CP",
+  "license": "MIT",
+  "main": "src/index.cp",
+  "entry": "src/index.cp",
+  "keywords": [
+    "carousel",
+    "slider",
+    "embla",
+    "embla-carousel",
+    "physics",
+    "scroll",
+    "loop"
+  ],
+  "source": {
+    "registry": "npm",
+    "name": "embla-carousel",
+    "version": "8.6.0",
+    "repo": "https://github.com/davidjerleke/embla-carousel",
+    "license": "MIT"
+  }
+}
