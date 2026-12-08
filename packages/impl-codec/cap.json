@@ -1,0 +1,14 @@
+{
+  "name": "impl-codec",
+  "version": "0.7.1",
+  "description": "Parity SCALE codec serialization support for fixed-width uint and fixed hash types in CP (1:1 port of crates.io/impl-codec)",
+  "entry": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "impl-codec",
+    "ver": "0.7.1",
+    "repo": "https://github.com/paritytech/parity-common",
+    "license": "MIT OR Apache-2.0"
+  }
+}

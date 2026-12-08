@@ -1,0 +1,14 @@
+{
+  "name": "no-std-io2",
+  "ver": "0.9.4",
+  "description": "no_std-compatible core::io primitives (Error, ErrorKind, Cursor, BufReader, BufWriter, LineWriter, Chain, Take, Bytes, Lines, Split, Empty, Repeat, Sink, copy) — pure CP port of crates.io/no_std_io2",
+  "main": "src/index.cp",
+  "license": "Apache-2.0 OR MIT",
+  "source": {
+    "registry": "crates.io",
+    "name": "no_std_io2",
+    "ver": "0.9.4",
+    "repo": "https://github.com/wcampbell0x2a/no-std-io2",
+    "license": "Apache-2.0 OR MIT"
+  }
+}

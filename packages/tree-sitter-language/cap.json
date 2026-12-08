@@ -1,0 +1,14 @@
+{
+  "name": "tree-sitter-language",
+  "version": "0.1.9",
+  "description": "The Tree-sitter LanguageFn type for grammar crates in pure CP (1:1 port of crates.io/tree-sitter-language)",
+  "entry": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "crates.io",
+    "name": "tree-sitter-language",
+    "ver": "0.1.9",
+    "repo": "https://github.com/tree-sitter/tree-sitter",
+    "license": "MIT"
+  }
+}

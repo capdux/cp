@@ -1,0 +1,14 @@
+{
+  "name": "rust-embed",
+  "version": "8.14.0",
+  "description": "Embedded binary assets directory with metadata, SHA-256 hash, and filename iteration in pure CP (1:1 port of crates.io/rust-embed)",
+  "entry": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "crates.io",
+    "name": "rust-embed",
+    "ver": "8.14.0",
+    "repo": "https://pyrossh.dev/repos/rust-embed",
+    "license": "MIT"
+  }
+}

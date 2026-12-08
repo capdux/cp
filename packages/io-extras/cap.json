@@ -1,0 +1,14 @@
+{
+  "name": "io-extras",
+  "ver": "0.19.1",
+  "description": "File/socket grip abstractions, RawReadable/RawWriteable, BorrowedReadable/BorrowedWriteable, OwnedReadable/OwnedWriteable, ReadHalf/WriteHalf, and Windows HandleOrSocket — pure CP port of crates.io/io-extras",
+  "main": "src/index.cp",
+  "license": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
+  "source": {
+    "registry": "crates.io",
+    "name": "io-extras",
+    "ver": "0.19.1",
+    "repo": "https://github.com/sunfishcode/io-extras",
+    "license": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT"
+  }
+}

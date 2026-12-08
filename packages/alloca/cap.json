@@ -1,0 +1,14 @@
+{
+  "name": "alloca",
+  "version": "0.4.0",
+  "description": "Scoped stack buffer allocation (withAlloca / withAllocaZeroed / alloca) in pure CP (1:1 port of crates.io/alloca)",
+  "entry": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "crates.io",
+    "name": "alloca",
+    "ver": "0.4.0",
+    "repo": "https://github.com/playXE/alloca-rs",
+    "license": "MIT"
+  }
+}

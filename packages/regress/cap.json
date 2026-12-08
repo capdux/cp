@@ -1,0 +1,14 @@
+{
+  "name": "regress",
+  "ver": "0.12.0",
+  "description": "ECMAScript (JavaScript) regular expression engine in pure CP with full Unicode 16 property tables, case folding, lookaround, named captures, and backreferences — pure CP port of crates.io/regress",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "regress",
+    "ver": "0.12.0",
+    "repo": "https://github.com/ridiculousfish/regress",
+    "license": "MIT OR Apache-2.0"
+  }
+}

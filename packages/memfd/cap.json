@@ -1,0 +1,14 @@
+{
+  "name": "memfd",
+  "version": "0.6.6",
+  "description": "Linux memfd_create and file sealing library in pure CP (1:1 port of crates.io/memfd)",
+  "entry": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "memfd",
+    "ver": "0.6.6",
+    "repo": "https://github.com/lucab/memfd-rs",
+    "license": "MIT OR Apache-2.0"
+  }
+}

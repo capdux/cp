@@ -1,0 +1,14 @@
+{
+  "name": "presser",
+  "ver": "0.3.1",
+  "description": "Utilities to safely copy typed data and slices into raw, possibly-uninitialized aligned memory slabs — 1:1 pure CP port of crates.io/presser",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "presser",
+    "ver": "0.3.1",
+    "repo": "https://github.com/EmbarkStudios/presser",
+    "license": "MIT OR Apache-2.0"
+  }
+}

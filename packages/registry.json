@@ -3,7 +3,7 @@
   "description": "Global deduplication & mapping registry for CP stdlib (cap:*) and @cap/* packages absorbed from npm and crates.io.",
   "capdux_registry_url": "https://registry.capdux.org/v1/registry.json",
   "github_raw_url": "https://raw.githubusercontent.com/capdux/cp/main/packages/registry.json",
-  "updated_at": "2026-12-08T13:07:48Z",
+  "updated_at": "2026-12-08T13:20:47Z",
   "entries": [
     {
       "source_registry": "npm",
@@ -29373,5 +29373,65 @@
     "description": "Explicitly type and downcast generic values at compile time in CP (1:1 port of crates.io/unty)",
     "path": "packages/unty",
     "entry": "packages/unty/src/index.cp"
+  },
+  "presser": {
+    "version": "0.3.1",
+    "description": "Utilities to safely copy typed data and slices into raw, possibly-uninitialized aligned memory slabs — 1:1 pure CP port of crates.io/presser",
+    "path": "packages/presser",
+    "entry": "packages/presser/src/index.cp"
+  },
+  "io-extras": {
+    "version": "0.19.1",
+    "description": "File/socket grip abstractions, RawReadable/RawWriteable, BorrowedReadable/BorrowedWriteable, OwnedReadable/OwnedWriteable, ReadHalf/WriteHalf, and Windows HandleOrSocket — pure CP port of crates.io/io-extras",
+    "path": "packages/io-extras",
+    "entry": "packages/io-extras/src/index.cp"
+  },
+  "no-std-io2": {
+    "version": "0.9.4",
+    "description": "no_std-compatible core::io primitives (Error, ErrorKind, Cursor, BufReader, BufWriter, LineWriter, Chain, Take, Bytes, Lines, Split, Empty, Repeat, Sink, copy) — pure CP port of crates.io/no_std_io2",
+    "path": "packages/no-std-io2",
+    "entry": "packages/no-std-io2/src/index.cp"
+  },
+  "regress": {
+    "version": "0.12.0",
+    "description": "ECMAScript (JavaScript) regular expression engine in pure CP with full Unicode 16 property tables, case folding, lookaround, named captures, and backreferences — pure CP port of crates.io/regress",
+    "path": "packages/regress",
+    "entry": "packages/regress/src/index.cp"
+  },
+  "askama-parser": {
+    "version": "0.16.1",
+    "description": "Full Askama Jinja-style template & Rust-expression AST parser (Syntax, Span, literals, patterns, expressions, template nodes, whitespace control) — pure CP port of crates.io/askama_parser",
+    "path": "packages/askama-parser",
+    "entry": "packages/askama-parser/src/index.cp"
+  },
+  "impl-codec": {
+    "version": "0.7.1",
+    "description": "Parity SCALE codec serialization support for fixed-width uint and fixed hash types in CP (1:1 port of crates.io/impl-codec)",
+    "path": "packages/impl-codec",
+    "entry": "packages/impl-codec/src/index.cp"
+  },
+  "rust-embed": {
+    "version": "8.14.0",
+    "description": "Embedded binary assets directory with metadata, SHA-256 hash, and filename iteration in pure CP (1:1 port of crates.io/rust-embed)",
+    "path": "packages/rust-embed",
+    "entry": "packages/rust-embed/src/index.cp"
+  },
+  "memfd": {
+    "version": "0.6.6",
+    "description": "Linux memfd_create and file sealing library in pure CP (1:1 port of crates.io/memfd)",
+    "path": "packages/memfd",
+    "entry": "packages/memfd/src/index.cp"
+  },
+  "tree-sitter-language": {
+    "version": "0.1.9",
+    "description": "The Tree-sitter LanguageFn type for grammar crates in pure CP (1:1 port of crates.io/tree-sitter-language)",
+    "path": "packages/tree-sitter-language",
+    "entry": "packages/tree-sitter-language/src/index.cp"
+  },
+  "alloca": {
+    "version": "0.4.0",
+    "description": "Scoped stack buffer allocation (withAlloca / withAllocaZeroed / alloca) in pure CP (1:1 port of crates.io/alloca)",
+    "path": "packages/alloca",
+    "entry": "packages/alloca/src/index.cp"
   }
 }
