@@ -1,0 +1,8 @@
+{
+  "name": "net2",
+  "version": "0.2.39",
+  "description": "Extensions to standard networking types with fine-grained TCP/UDP builders and POSIX socket options — pure CP port of crates.io/net2",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT/Apache-2.0"
+}

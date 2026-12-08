@@ -1,0 +1,8 @@
+{
+  "name": "hyperlocal",
+  "version": "0.9.1",
+  "description": "HTTP client and server bindings for Unix domain sockets — pure CP port of crates.io/hyperlocal",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT"
+}

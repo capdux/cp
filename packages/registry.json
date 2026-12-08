@@ -28473,5 +28473,65 @@
     "description": "Query selectors and selector normalizer piercing Shadow DOM roots (npm/query-selector-shadow-dom@1.0.1)",
     "path": "packages/query-selector-shadow-dom",
     "entry": "packages/query-selector-shadow-dom/src/index.cp"
+  },
+  "hyperlocal": {
+    "version": "0.9.1",
+    "description": "HTTP client and server bindings for Unix domain sockets — pure CP port of crates.io/hyperlocal",
+    "path": "packages/hyperlocal",
+    "entry": "packages/hyperlocal/src/index.cp"
+  },
+  "built": {
+    "version": "0.9.0",
+    "description": "Provides a crate with information from the time it was built (CI, env, git, dependencies, RFC 2822 build time) — pure CP port of crates.io/built",
+    "path": "packages/built",
+    "entry": "packages/built/src/index.cp"
+  },
+  "error-chain": {
+    "version": "0.12.4",
+    "description": "Consistent, ergonomic chained error handling with backtraces, cause iteration, DisplayChain, and quick_main — pure CP port of crates.io/error-chain",
+    "path": "packages/error-chain",
+    "entry": "packages/error-chain/src/index.cp"
+  },
+  "net2": {
+    "version": "0.2.39",
+    "description": "Extensions to standard networking types with fine-grained TCP/UDP builders and POSIX socket options — pure CP port of crates.io/net2",
+    "path": "packages/net2",
+    "entry": "packages/net2/src/index.cp"
+  },
+  "async-fs": {
+    "version": "2.3.0",
+    "description": "Async-ergonomic filesystem primitives (File, OpenOptions, DirBuilder, ReadDir, Metadata, canonicalize, copy, walk) — pure CP port of crates.io/async-fs",
+    "path": "packages/async-fs",
+    "entry": "packages/async-fs/src/index.cp"
+  },
+  "prosemirror-commands": {
+    "version": "1.0.0",
+    "description": "ProseMirror basic editing commands (delete, join, split, lift, wrap, setBlockType, toggleMark, chainCommands, base keymaps)",
+    "path": "packages/prosemirror-commands",
+    "entry": "packages/prosemirror-commands/src/index.cp"
+  },
+  "prosemirror-state": {
+    "version": "1.0.0",
+    "description": "ProseMirror editor state, persistent transactions, text/node/all selections, bookmarks, and keyed plugin architecture",
+    "path": "packages/prosemirror-state",
+    "entry": "packages/prosemirror-state/src/index.cp"
+  },
+  "prosemirror-changeset": {
+    "version": "1.0.0",
+    "description": "ProseMirror changeset computation, Myers token diffing, span merging, and word-boundary change simplification",
+    "path": "packages/prosemirror-changeset",
+    "entry": "packages/prosemirror-changeset/src/index.cp"
+  },
+  "idb": {
+    "version": "1.0.0",
+    "description": "IndexedDB wrapper with typed transactions, object stores, indexes, cursors, shortcut methods, and openDB/deleteDB lifecycle",
+    "path": "packages/idb",
+    "entry": "packages/idb/src/index.cp"
+  },
+  "crossws": {
+    "version": "1.0.0",
+    "description": "Cross-platform WebSocket abstraction with Peers, Hooks, Pub/Sub, Sync drivers (BroadcastChannel/Redis/PgSQL/Cluster), WebSocket Proxy, SSE fallback, and runtime adapters",
+    "path": "packages/crossws",
+    "entry": "packages/crossws/src/index.cp"
   }
 }

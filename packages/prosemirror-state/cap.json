@@ -1,0 +1,14 @@
+{
+  "name": "prosemirror-state",
+  "ver": "1.4.4",
+  "license": "MIT",
+  "description": "ProseMirror editor state, persistent transactions, text/node/all selections, bookmarks, and keyed plugin architecture",
+  "main": "src/index.cp",
+  "source": {
+    "registry": "npm",
+    "name": "prosemirror-state",
+    "version": "1.4.4",
+    "repo": "https://github.com/prosemirror/prosemirror-state",
+    "license": "MIT"
+  }
+}

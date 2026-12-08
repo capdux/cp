@@ -1,0 +1,8 @@
+{
+  "name": "async-fs",
+  "version": "2.3.0",
+  "description": "Async-ergonomic filesystem primitives (File, OpenOptions, DirBuilder, ReadDir, Metadata, canonicalize, copy, walk) — pure CP port of crates.io/async-fs",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "Apache-2.0 OR MIT"
+}

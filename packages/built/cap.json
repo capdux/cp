@@ -1,0 +1,8 @@
+{
+  "name": "built",
+  "version": "0.9.0",
+  "description": "Provides a crate with information from the time it was built (CI, env, git, dependencies, RFC 2822 build time) — pure CP port of crates.io/built",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT"
+}

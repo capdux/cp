@@ -1,0 +1,14 @@
+{
+  "name": "prosemirror-commands",
+  "ver": "1.7.2",
+  "license": "MIT",
+  "description": "ProseMirror basic editing commands (delete, join, split, lift, wrap, setBlockType, toggleMark, chainCommands, base keymaps)",
+  "main": "src/index.cp",
+  "source": {
+    "registry": "npm",
+    "name": "prosemirror-commands",
+    "version": "1.7.2",
+    "repo": "https://code.haverbeke.berlin/prosemirror/prosemirror-commands",
+    "license": "MIT"
+  }
+}

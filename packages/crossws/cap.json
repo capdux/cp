@@ -1,0 +1,14 @@
+{
+  "name": "crossws",
+  "ver": "0.4.17",
+  "license": "MIT",
+  "description": "Cross-platform WebSocket abstraction with Peers, Hooks, Pub/Sub, Sync drivers (BroadcastChannel/Redis/PgSQL/Cluster), WebSocket Proxy, SSE fallback, and runtime adapters",
+  "main": "src/index.cp",
+  "source": {
+    "registry": "npm",
+    "name": "crossws",
+    "version": "0.4.17",
+    "repo": "https://github.com/h3js/crossws",
+    "license": "MIT"
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "name": "prosemirror-changeset",
+  "ver": "2.4.7",
+  "license": "MIT",
+  "description": "ProseMirror changeset computation, Myers token diffing, span merging, and word-boundary change simplification",
+  "main": "src/index.cp",
+  "source": {
+    "registry": "npm",
+    "name": "prosemirror-changeset",
+    "version": "2.4.7",
+    "repo": "https://code.haverbeke.berlin/prosemirror/prosemirror-changeset",
+    "license": "MIT"
+  }
+}

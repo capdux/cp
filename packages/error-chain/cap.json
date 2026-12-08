@@ -1,0 +1,8 @@
+{
+  "name": "error-chain",
+  "version": "0.12.4",
+  "description": "Consistent, ergonomic chained error handling with backtraces, cause iteration, DisplayChain, and quick_main — pure CP port of crates.io/error-chain",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT/Apache-2.0"
+}

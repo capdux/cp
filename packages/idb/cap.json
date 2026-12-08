@@ -1,0 +1,14 @@
+{
+  "name": "idb",
+  "ver": "8.0.4",
+  "license": "ISC",
+  "description": "IndexedDB wrapper with typed transactions, object stores, indexes, cursors, shortcut methods, and openDB/deleteDB lifecycle",
+  "main": "src/index.cp",
+  "source": {
+    "registry": "npm",
+    "name": "idb",
+    "version": "8.0.4",
+    "repo": "https://github.com/jakearchibald/idb",
+    "license": "ISC"
+  }
+}
