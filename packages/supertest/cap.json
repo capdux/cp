@@ -1,0 +1,7 @@
+{
+  "name": "supertest",
+  "version": "7.3.2",
+  "description": "SuperAgent-driven HTTP assertion and testing library for CP with fluent expect() chains, cookie assertions, and stateful TestAgent",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

@@ -1,0 +1,7 @@
+{
+  "name": "basic-ftp",
+  "version": "6.2.6",
+  "description": "FTP and FTPS client for CP: control response parser, Unix/DOS/MLSD directory listing parsers, passive mode negotiation, progress tracking, and high-level FTP client",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

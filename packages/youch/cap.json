@@ -1,0 +1,7 @@
+{
+  "name": "youch",
+  "version": "4.1.1",
+  "description": "Pretty error reporting for Node.js and CP (HTML, ANSI, JSON) built on youch-core",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

@@ -1,0 +1,7 @@
+{
+  "name": "graphql-ws",
+  "version": "6.5.0",
+  "description": "Coherent, zero-dependency GraphQL over WebSocket Protocol (graphql-transport-ws) client, server, message codec, and runtime adapters for CP",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

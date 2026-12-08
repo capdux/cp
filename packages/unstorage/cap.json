@@ -1,0 +1,7 @@
+{
+  "name": "unstorage",
+  "version": "2.0.0-beta.0",
+  "description": "Universal key-value storage layer with mountable drivers, HTTP server handler, snapshots, and tracing",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

@@ -1,0 +1,7 @@
+{
+  "name": "fast-csv",
+  "version": "5.0.8",
+  "description": "CSV parser and formatter facade backed by cap:csv and cap:fs",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

@@ -27873,5 +27873,105 @@
     "upstream_loc": 233,
     "cp_loc": 270,
     "description": "Visually pretty colorized env_logger formatter with module width alignment migrated from crates.io/pretty_env_logger@0.6.0"
+  },
+  "youch": {
+    "name": "youch",
+    "version": "4.1.1",
+    "path": "packages/youch",
+    "source": "npm/youch@4.1.1",
+    "license": "MIT",
+    "upstream_loc": 803,
+    "cp_loc": 922,
+    "description": "Pretty HTML and ANSI terminal error reporter with stack frames and source snippets migrated from npm/youch@4.1.1"
+  },
+  "adm-zip": {
+    "name": "adm-zip",
+    "version": "0.6.1",
+    "path": "packages/adm-zip",
+    "source": "npm/adm-zip@0.6.1",
+    "license": "MIT",
+    "upstream_loc": 3526,
+    "cp_loc": 2870,
+    "description": "Pure CP ZIP archive reader, writer, entry manager, and extractor migrated from npm/adm-zip@0.6.1"
+  },
+  "fast-csv": {
+    "name": "fast-csv",
+    "version": "5.0.8",
+    "path": "packages/fast-csv",
+    "source": "npm/fast-csv@5.0.8",
+    "license": "MIT",
+    "upstream_loc": 19,
+    "cp_loc": 22,
+    "description": "Fast CSV parsing and formatting facade migrated from npm/fast-csv@5.0.8"
+  },
+  "unstorage": {
+    "name": "unstorage",
+    "version": "2.0.0-beta.0",
+    "path": "packages/unstorage",
+    "source": "npm/unstorage@2.0.0-beta.0",
+    "license": "MIT",
+    "upstream_loc": 3764,
+    "cp_loc": 3338,
+    "description": "Unified key-value storage layer with mountable drivers, LRU, overlay, HTTP server, and tracing migrated from npm/unstorage@2.0.0-beta.0"
+  },
+  "file-selector": {
+    "name": "file-selector",
+    "version": "5.0.3",
+    "path": "packages/file-selector",
+    "source": "npm/file-selector@5.0.3",
+    "license": "MIT",
+    "upstream_loc": 1605,
+    "cp_loc": 1607,
+    "description": "Cross-platform file and directory entry selector with MIME type resolution migrated from npm/file-selector@5.0.3"
+  },
+  "basic-ftp": {
+    "name": "basic-ftp",
+    "version": "6.2.6",
+    "path": "packages/basic-ftp",
+    "source": "npm/basic-ftp@6.2.6",
+    "license": "MIT",
+    "upstream_loc": 2618,
+    "cp_loc": 2186,
+    "description": "FTP/FTPS client protocol, Unix/DOS/MLSD directory parsers, PASV/EPSV negotiation, and transfer watchdog migrated from npm/basic-ftp@6.2.6"
+  },
+  "supertest": {
+    "name": "supertest",
+    "version": "7.3.2",
+    "path": "packages/supertest",
+    "source": "npm/supertest@7.3.2",
+    "license": "MIT",
+    "upstream_loc": 1333,
+    "cp_loc": 1209,
+    "description": "Super-agent driven HTTP assertion testing library with fluent Test builder and persistent CookieJar migrated from npm/supertest@7.3.2"
+  },
+  "needle": {
+    "name": "needle",
+    "version": "3.5.0",
+    "path": "packages/needle",
+    "source": "npm/needle@3.5.0",
+    "license": "MIT",
+    "upstream_loc": 1508,
+    "cp_loc": 1280,
+    "description": "Nimble HTTP client with Basic/Digest auth, multipart/form-data, cookie jar, and redirect resolver migrated from npm/needle@3.5.0"
+  },
+  "jpeg-js": {
+    "name": "jpeg-js",
+    "version": "0.4.4",
+    "path": "packages/jpeg-js",
+    "source": "npm/jpeg-js@0.4.4",
+    "license": "BSD-3-Clause",
+    "upstream_loc": 1972,
+    "cp_loc": 1663,
+    "description": "Pure CP baseline JFIF JPEG encoder and decoder with 2D FDCT/IDCT and Huffman tables migrated from npm/jpeg-js@0.4.4"
+  },
+  "graphql-ws": {
+    "name": "graphql-ws",
+    "version": "6.5.0",
+    "path": "packages/graphql-ws",
+    "source": "npm/graphql-ws@6.5.0",
+    "license": "MIT",
+    "upstream_loc": 1604,
+    "cp_loc": 1306,
+    "description": "Coherent graphql-transport-ws WebSocket client, server state machine, and subscription multiplexer migrated from npm/graphql-ws@6.5.0"
   }
 }

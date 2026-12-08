@@ -1,0 +1,7 @@
+{
+  "name": "file-selector",
+  "version": "5.0.3",
+  "description": "HTML5 drag-and-drop, clipboard, input, and File System Access API file selector with MIME type resolution",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

@@ -1,0 +1,7 @@
+{
+  "name": "needle",
+  "version": "3.5.0",
+  "description": "Nimble, streamable HTTP client for CP supporting Basic/Digest auth, RFC 6265 cookies, querystring & multipart encoding, charset decoding, redirects, and content-type parsers",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

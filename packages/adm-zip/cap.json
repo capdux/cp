@@ -1,0 +1,7 @@
+{
+  "name": "adm-zip",
+  "version": "0.6.1",
+  "description": "Pure CP implementation of ZIP archive creation, manipulation, encryption, and extraction",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}
