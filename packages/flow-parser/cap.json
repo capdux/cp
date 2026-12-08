@@ -1,0 +1,7 @@
+{
+  "name": "flow-parser",
+  "version": "0.346.0",
+  "description": "JavaScript and Flow parser with ESTree AST, visitor keys, traverser, transforms, binary AST deserializer, and Babel plugin",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

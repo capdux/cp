@@ -1,0 +1,7 @@
+{
+  "name": "metro",
+  "version": "0.88.1",
+  "description": "The JavaScript bundler for React Native",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

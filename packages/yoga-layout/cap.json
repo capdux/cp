@@ -1,0 +1,7 @@
+{
+  "name": "yoga-layout",
+  "version": "3.2.1",
+  "description": "Cross-platform Flexbox layout engine ported from Meta Yoga to pure CP",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

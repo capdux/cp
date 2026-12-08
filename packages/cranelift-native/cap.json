@@ -1,0 +1,14 @@
+{
+  "name": "cranelift-native",
+  "version": "0.138.1",
+  "description": "Host ISA autodetection and Cranelift target flag builder in pure CP (1:1 port of crates.io/cranelift-native)",
+  "entry": "src/index.cp",
+  "license": "Apache-2.0 WITH LLVM-exception",
+  "source": {
+    "registry": "crates.io",
+    "name": "cranelift-native",
+    "ver": "0.138.1",
+    "repo": "https://github.com/bytecodealliance/wasmtime",
+    "license": "Apache-2.0 WITH LLVM-exception"
+  }
+}

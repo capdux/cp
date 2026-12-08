@@ -1,0 +1,14 @@
+{
+  "name": "fsevents",
+  "version": "2.3.3",
+  "description": "macOS FSEvents flag decoder, event classifier, and watcher handle API in pure CP (1:1 port of npm/fsevents)",
+  "entry": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "npm",
+    "name": "fsevents",
+    "ver": "2.3.3",
+    "repo": "https://github.com/fsevents/fsevents",
+    "license": "MIT"
+  }
+}

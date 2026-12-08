@@ -1,0 +1,7 @@
+{
+  "name": "fontkit",
+  "version": "3.0.0",
+  "description": "Advanced font engine for TrueType, OpenType, WOFF, WOFF2, TTC, and DFont with OpenType/AAT shaping, variations, and subsetting",
+  "entry": "src/index.cp",
+  "license": "MIT"
+}

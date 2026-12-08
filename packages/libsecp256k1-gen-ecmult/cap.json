@@ -1,0 +1,14 @@
+{
+  "name": "libsecp256k1-gen-ecmult",
+  "version": "0.3.0",
+  "description": "Precomputed secp256k1 ECMult table codegen formatter in pure CP (1:1 port of crates.io/libsecp256k1-gen-ecmult)",
+  "entry": "src/index.cp",
+  "license": "Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "libsecp256k1-gen-ecmult",
+    "ver": "0.3.0",
+    "repo": "https://github.com/paritytech/libsecp256k1",
+    "license": "Apache-2.0"
+  }
+}

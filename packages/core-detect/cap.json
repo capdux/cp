@@ -1,0 +1,14 @@
+{
+  "name": "core-detect",
+  "version": "1.0.0",
+  "description": "Runtime CPU feature detection and atomic bitset cache (x86/x86_64 CPUID + aarch64) in pure CP (1:1 port of crates.io/core_detect)",
+  "entry": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "core_detect",
+    "ver": "1.0.0",
+    "repo": "https://github.com/thomcc/core_detect",
+    "license": "MIT OR Apache-2.0"
+  }
+}

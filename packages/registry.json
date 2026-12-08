@@ -3,7 +3,7 @@
   "description": "Global deduplication & mapping registry for CP stdlib (cap:*) and @cap/* packages absorbed from npm and crates.io.",
   "capdux_registry_url": "https://registry.capdux.org/v1/registry.json",
   "github_raw_url": "https://raw.githubusercontent.com/capdux/cp/main/packages/registry.json",
-  "updated_at": "2026-12-08T13:49:41Z",
+  "updated_at": "2026-12-08T14:02:59Z",
   "entries": [
     {
       "source_registry": "npm",
@@ -29553,5 +29553,65 @@
     "description": "VT500 state transition table generator and DSL parser in pure CP (1:1 port of crates.io/vte_generate_state_changes)",
     "path": "packages/vte-generate-state-changes",
     "entry": "packages/vte-generate-state-changes/src/index.cp"
+  },
+  "katex": {
+    "version": "0.19.1",
+    "description": "Fast math typesetting library for TeX to HTML and MathML rendering",
+    "path": "packages/katex",
+    "entry": "packages/katex/src/index.cp"
+  },
+  "fontkit": {
+    "version": "3.0.0",
+    "description": "Advanced font engine for TrueType, OpenType, WOFF, WOFF2, TTC, and DFont with OpenType/AAT shaping, variations, and subsetting",
+    "path": "packages/fontkit",
+    "entry": "packages/fontkit/src/index.cp"
+  },
+  "flow-parser": {
+    "version": "0.346.0",
+    "description": "JavaScript and Flow parser with ESTree AST, visitor keys, traverser, transforms, binary AST deserializer, and Babel plugin",
+    "path": "packages/flow-parser",
+    "entry": "packages/flow-parser/src/index.cp"
+  },
+  "metro": {
+    "version": "0.88.1",
+    "description": "The JavaScript bundler for React Native",
+    "path": "packages/metro",
+    "entry": "packages/metro/src/index.cp"
+  },
+  "yoga-layout": {
+    "version": "3.2.1",
+    "description": "Cross-platform Flexbox layout engine ported from Meta Yoga to pure CP",
+    "path": "packages/yoga-layout",
+    "entry": "packages/yoga-layout/src/index.cp"
+  },
+  "fsevents": {
+    "version": "2.3.3",
+    "description": "macOS FSEvents flag decoder, event classifier, and watcher handle API in pure CP (1:1 port of npm/fsevents)",
+    "path": "packages/fsevents",
+    "entry": "packages/fsevents/src/index.cp"
+  },
+  "libsecp256k1-gen-ecmult": {
+    "version": "0.3.0",
+    "description": "Precomputed secp256k1 ECMult table codegen formatter in pure CP (1:1 port of crates.io/libsecp256k1-gen-ecmult)",
+    "path": "packages/libsecp256k1-gen-ecmult",
+    "entry": "packages/libsecp256k1-gen-ecmult/src/index.cp"
+  },
+  "libsecp256k1-gen-genmult": {
+    "version": "0.3.0",
+    "description": "Precomputed secp256k1 ECMultGen 2D table codegen formatter in pure CP (1:1 port of crates.io/libsecp256k1-gen-genmult)",
+    "path": "packages/libsecp256k1-gen-genmult",
+    "entry": "packages/libsecp256k1-gen-genmult/src/index.cp"
+  },
+  "core-detect": {
+    "version": "1.0.0",
+    "description": "Runtime CPU feature detection and atomic bitset cache (x86/x86_64 CPUID + aarch64) in pure CP (1:1 port of crates.io/core_detect)",
+    "path": "packages/core-detect",
+    "entry": "packages/core-detect/src/index.cp"
+  },
+  "cranelift-native": {
+    "version": "0.138.1",
+    "description": "Host ISA autodetection and Cranelift target flag builder in pure CP (1:1 port of crates.io/cranelift-native)",
+    "path": "packages/cranelift-native",
+    "entry": "packages/cranelift-native/src/index.cp"
   }
 }
