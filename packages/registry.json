@@ -29013,5 +29013,65 @@
     "description": "Fast elliptic-curve cryptography in pure CP (ECDSA, ECDH, EdDSA, secp256k1, NIST P-192/P-224/P-256/P-384/P-521, Curve25519, Ed25519)",
     "path": "packages/elliptic",
     "entry": "packages/elliptic/src/index.cp"
+  },
+  "duct": {
+    "version": "1.1.2",
+    "description": "A library for running child processes, pipelines, I/O redirections, and concurrent waiting/killing (1:1 port of crates.io/duct)",
+    "path": "packages/duct",
+    "entry": "packages/duct/src/index.cp"
+  },
+  "async-net": {
+    "version": "2.0.0",
+    "description": "Async networking primitives for TCP/UDP/Unix domain sockets and address resolution (1:1 port of crates.io/async-net)",
+    "path": "packages/async-net",
+    "entry": "packages/async-net/src/index.cp"
+  },
+  "sval-serde": {
+    "version": "2.22.0",
+    "description": "Bidirectional bridge between sval::Value and serde::Serialize (1:1 port of crates.io/sval_serde)",
+    "path": "packages/sval-serde",
+    "entry": "packages/sval-serde/src/index.cp"
+  },
+  "wasmprinter": {
+    "version": "0.264.0",
+    "description": "WebAssembly binary (Core Module & Component Model) to WAT text format disassembler and printer (1:1 port of crates.io/wasmprinter)",
+    "path": "packages/wasmprinter",
+    "entry": "packages/wasmprinter/src/index.cp"
+  },
+  "deflate": {
+    "version": "1.0.0",
+    "description": "Pure-CP RFC 1951/1950/1952 DEFLATE, Zlib, and Gzip encoder with LZ77, RLE, Fixed/Dynamic/Stored blocks (1:1 port of crates.io/deflate)",
+    "path": "packages/deflate",
+    "entry": "packages/deflate/src/index.cp"
+  },
+  "layout-base": {
+    "version": "2.0.1",
+    "description": "Basic graph layout model, compound graph manager, force-directed layout engine, geometry, matrix/SVD, and sequence alignment utilities in pure CP",
+    "path": "packages/layout-base",
+    "entry": "packages/layout-base/src/index.cp"
+  },
+  "memfs": {
+    "version": "4.80.1",
+    "description": "In-memory POSIX filesystem in pure CP (Volume, Superblock, Node, Link, File, Stats, Dirent, Dir, ReadStream, WriteStream, FSWatcher, StatWatcher, FsPromises, JSON serialization)",
+    "path": "packages/memfs",
+    "entry": "packages/memfs/src/index.cp"
+  },
+  "svgo": {
+    "version": "4.1.0",
+    "description": "SVG Optimizer in pure CP (XAST parser/stringifier, SVG path & transform optimizers, CSS style engine, 50+ builtin optimization plugins)",
+    "path": "packages/svgo",
+    "entry": "packages/svgo/src/index.cp"
+  },
+  "asn1js": {
+    "version": "4.1.0",
+    "description": "ASN.1 BER/DER encoder, decoder, and schema validator in pure CP",
+    "path": "packages/asn1js",
+    "entry": "packages/asn1js/src/index.cp"
+  },
+  "moment-timezone": {
+    "version": "0.6.6",
+    "description": "Parse and display moments in any timezone — pure CP port of moment-timezone with base60 pack/unpack, Zone transitions, country/link registry, guessing, and utils",
+    "path": "packages/moment-timezone",
+    "entry": "packages/moment-timezone/src/index.cp"
   }
 }

@@ -1,0 +1,183 @@
+// cap/test/testPkgDeflate.cp — Tests for deflate package
+import {
+    Compression,
+    CompressionOptions,
+    SpecialOptions,
+    DeflateEncoder,
+    ZlibEncoder,
+    GzipEncoder,
+    GzipHeader,
+    parseGzipHeader,
+    deflateBytes,
+    deflateBytesConf,
+    deflateBytesZlib,
+    deflateBytesZlibConf,
+    deflateBytesGzip,
+    deflateBytesGzipConf,
+    deflateBytesGzipWithHeader,
+    compressDataStored,
+    compressDataFixed,
+    inflateBytes,
+    inflateBytesZlib,
+    inflateBytesGzip,
+    inspectDeflateStream,
+    inspectZlibStream,
+    inspectGzipStream,
+    validateKraftInequality,
+    genHuffmanLengths,
+    Adler32Checksum,
+    Crc32Checksum,
+    reverseBits,
+    reverseBitsFast,
+} from "../../packages/deflate/src/index.cp";
+import { decompressDeflate, decompressZlib, decompressGzip } from "cap:deflate";
+
+const std = @import("std");
+
+fn assertTrue(cond: bool) {
+    if (!cond) @panic("assertion failed");
+}
+
+pub fn main(): !void {
+    const alloc = std.heap.page_allocator;
+
+    // 1. Bit reversal & checksums
+    {
+        assertTrue(reverseBits(0b10110, 5) == 0b01101);
+        assertTrue(reverseBitsFast(0b10110, 5) == 0b01101);
+        assertTrue(reverseBits(0b11001010, 8) == reverseBitsFast(0b11001010, 8));
+
+        let adl = Adler32Checksum.init();
+        adl.update("Wikipedia");
+        assertTrue(adl.currentHash() == 0x11E60398);
+        assertTrue(Adler32Checksum.oneShot("Wikipedia") == 0x11E60398);
+
+        let crc = Crc32Checksum.init();
+        crc.update("123456789");
+        assertTrue(crc.currentHash() == 0xCBF43926);
+        assertTrue(Crc32Checksum.oneShot("123456789") == 0xCBF43926);
+    }
+
+    // 2. Stored & Fixed blocks roundtrip + cross-verify with cap:deflate
+    {
+        const msg = "Hello, RFC 1951 DEFLATE! Hello, RFC 1951 DEFLATE! Hello, RFC 1951 DEFLATE!";
+        const stored = try compressDataStored(alloc, msg);
+        defer alloc.free(stored);
+        const out_s = try inflateBytes(alloc, stored);
+        defer alloc.free(out_s);
+        assertTrue(std.mem.eql(u8, out_s, msg));
+
+        const fixed = try compressDataFixed(alloc, msg);
+        defer alloc.free(fixed);
+        assertTrue(fixed.len < msg.len);
+        const out_f = try inflateBytes(alloc, fixed);
+        defer alloc.free(out_f);
+        assertTrue(std.mem.eql(u8, out_f, msg));
+
+        const cap_out = try decompressDeflate(alloc, fixed);
+        defer alloc.free(cap_out);
+        assertTrue(std.mem.eql(u8, cap_out, msg));
+    }
+
+    // 3. Dynamic DEFLATE / Zlib / Gzip across Fast, Default, High, RLE, HuffmanOnly
+    {
+        let payload_list = std.ArrayListUnmanaged(u8).empty;
+        defer payload_list.deinit(alloc);
+        let k: usize = 0;
+        while (k < 40) {
+            try payload_list.appendSlice(alloc, "The quick brown fox jumps over the lazy dog. AAAAAAAAAAAAAAAA 0123456789!\n");
+            k += 1;
+        }
+        const payload = payload_list.items;
+
+        const modes: [5]CompressionOptions = [
+            CompressionOptions.fast(),
+            CompressionOptions.default(),
+            CompressionOptions.high(),
+            CompressionOptions.rle(),
+            CompressionOptions.huffmanOnly(),
+        ];
+        for (opt of modes) {
+            const raw = try deflateBytesConf(alloc, payload, opt);
+            defer alloc.free(raw);
+            const dec_raw = try inflateBytes(alloc, raw);
+            defer alloc.free(dec_raw);
+            assertTrue(std.mem.eql(u8, dec_raw, payload));
+
+            const cap_raw = try decompressDeflate(alloc, raw);
+            defer alloc.free(cap_raw);
+            assertTrue(std.mem.eql(u8, cap_raw, payload));
+        }
+
+        // Zlib one-shot + cap:deflate cross-verification + inspection
+        const z = try deflateBytesZlib(alloc, payload);
+        defer alloc.free(z);
+        assertTrue(z.len < payload.len / 4);
+        const z_dec = try inflateBytesZlib(alloc, z);
+        defer alloc.free(z_dec);
+        assertTrue(std.mem.eql(u8, z_dec, payload));
+        const z_cap = try decompressZlib(alloc, z);
+        defer alloc.free(z_cap);
+        assertTrue(std.mem.eql(u8, z_cap, payload));
+
+        const z_stats = try inspectZlibStream(z);
+        assertTrue(z_stats.total_blocks >= 1 and z_stats.total_output_bytes == payload.len);
+        assertTrue(z_stats.compressionRatio() < 0.25);
+
+        // Gzip one-shot + custom header (filename + comment + FHCRC) + cap:deflate cross-check
+        const gz = try deflateBytesGzip(alloc, payload);
+        defer alloc.free(gz);
+        const gz_dec = try inflateBytesGzip(alloc, gz);
+        defer alloc.free(gz_dec);
+        assertTrue(std.mem.eql(u8, gz_dec, payload));
+        const gz_cap = try decompressGzip(alloc, gz);
+        defer alloc.free(gz_cap);
+        assertTrue(std.mem.eql(u8, gz_cap, payload));
+
+        let hdr = GzipHeader.default();
+        hdr.filename = "sample.txt";
+        hdr.comment = "generated by cp deflate";
+        hdr.include_hcrc = true;
+        hdr.mtime = 1700000000;
+        const gz_custom = try deflateBytesGzipWithHeader(alloc, payload, hdr, CompressionOptions.default());
+        defer alloc.free(gz_custom);
+        const parsed = try parseGzipHeader(gz_custom);
+        assertTrue(parsed.header.mtime == 1700000000);
+        assertTrue(parsed.header.filename != null and std.mem.eql(u8, parsed.header.filename.?, "sample.txt"));
+        assertTrue(parsed.header.comment != null and std.mem.eql(u8, parsed.header.comment.?, "generated by cp deflate"));
+        const gz_custom_dec = try inflateBytesGzip(alloc, gz_custom);
+        defer alloc.free(gz_custom_dec);
+        assertTrue(std.mem.eql(u8, gz_custom_dec, payload));
+        const gz_stats = try inspectGzipStream(gz_custom);
+        assertTrue(gz_stats.total_output_bytes == payload.len);
+    }
+
+    // 4. Streaming ZlibEncoder & DeflateEncoder with chunked writes + flush
+    {
+        let enc = try ZlibEncoder.init(alloc, Compression.Default);
+        defer enc.deinit();
+        try enc.writeAll("chunk-one-");
+        try enc.flush();
+        try enc.writeAll("chunk-two-");
+        try enc.writeAll("chunk-three!");
+        const out = try enc.finish();
+        defer alloc.free(out);
+        const dec_buf = try inflateBytesZlib(alloc, out);
+        defer alloc.free(dec_buf);
+        assertTrue(std.mem.eql(u8, dec_buf, "chunk-one-chunk-two-chunk-three!"));
+    }
+
+    // 5. Empty input & Kraft inequality validation
+    {
+        const empty_z = try deflateBytesZlib(alloc, "");
+        defer alloc.free(empty_z);
+        const empty_dec = try inflateBytesZlib(alloc, empty_z);
+        defer alloc.free(empty_dec);
+        assertTrue(empty_dec.len == 0);
+
+        const freqs: [6]u16 = [1, 1, 2, 3, 5, 8];
+        let lens: [6]u8 = [0, 0, 0, 0, 0, 0];
+        genHuffmanLengths(freqs[0..], 4, lens[0..]);
+        assertTrue(validateKraftInequality(lens[0..], 4));
+    }
+}

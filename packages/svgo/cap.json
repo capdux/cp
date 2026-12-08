@@ -1,0 +1,26 @@
+{
+  "name": "svgo",
+  "version": "4.1.0",
+  "description": "SVG Optimizer in pure CP (XAST parser/stringifier, SVG path & transform optimizers, CSS style engine, 50+ builtin optimization plugins)",
+  "license": "MIT",
+  "main": "src/index.cp",
+  "entry": "src/index.cp",
+  "keywords": [
+    "svg",
+    "svgo",
+    "optimize",
+    "minify",
+    "xast",
+    "path",
+    "transform",
+    "xml",
+    "vector"
+  ],
+  "source": {
+    "registry": "npm",
+    "name": "svgo",
+    "version": "4.1.0",
+    "repo": "https://github.com/svg/svgo",
+    "license": "MIT"
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "name": "deflate",
+  "version": "1.0.0",
+  "description": "Pure-CP RFC 1951/1950/1952 DEFLATE, Zlib, and Gzip encoder with LZ77, RLE, Fixed/Dynamic/Stored blocks (1:1 port of crates.io/deflate)",
+  "entry": "src/index.cp",
+  "license": "MIT/Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "deflate",
+    "ver": "1.0.0",
+    "repo": "https://github.com/image-rs/deflate-rs",
+    "license": "MIT/Apache-2.0"
+  }
+}

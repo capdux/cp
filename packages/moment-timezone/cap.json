@@ -1,0 +1,25 @@
+{
+  "name": "moment-timezone",
+  "version": "0.6.6",
+  "description": "Parse and display moments in any timezone — pure CP port of moment-timezone with base60 pack/unpack, Zone transitions, country/link registry, guessing, and utils",
+  "license": "MIT",
+  "main": "src/index.cp",
+  "entry": "src/index.cp",
+  "keywords": [
+    "moment",
+    "timezone",
+    "tz",
+    "iana",
+    "dst",
+    "date",
+    "time",
+    "base60"
+  ],
+  "source": {
+    "registry": "npm",
+    "name": "moment-timezone",
+    "version": "0.6.6",
+    "repo": "https://github.com/moment/moment-timezone",
+    "license": "MIT"
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "name": "wasmprinter",
+  "version": "0.264.0",
+  "description": "WebAssembly binary (Core Module & Component Model) to WAT text format disassembler and printer (1:1 port of crates.io/wasmprinter)",
+  "entry": "src/index.cp",
+  "license": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
+  "source": {
+    "registry": "crates.io",
+    "name": "wasmprinter",
+    "ver": "0.264.0",
+    "repo": "https://github.com/bytecodealliance/wasm-tools/tree/main/crates/wasmprinter",
+    "license": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT"
+  }
+}

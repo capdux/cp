@@ -1,0 +1,25 @@
+{
+  "name": "memfs",
+  "version": "4.80.1",
+  "description": "In-memory POSIX filesystem in pure CP (Volume, Superblock, Node, Link, File, Stats, Dirent, Dir, ReadStream, WriteStream, FSWatcher, StatWatcher, FsPromises, JSON serialization)",
+  "license": "Apache-2.0",
+  "main": "src/index.cp",
+  "entry": "src/index.cp",
+  "keywords": [
+    "memfs",
+    "fs",
+    "filesystem",
+    "in-memory",
+    "posix",
+    "virtual-fs",
+    "volume",
+    "mock-fs"
+  ],
+  "source": {
+    "registry": "npm",
+    "name": "memfs",
+    "version": "4.80.1",
+    "repo": "https://github.com/streamich/memfs",
+    "license": "Apache-2.0"
+  }
+}

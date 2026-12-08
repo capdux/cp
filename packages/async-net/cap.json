@@ -1,0 +1,14 @@
+{
+  "name": "async-net",
+  "version": "2.0.0",
+  "description": "Async networking primitives for TCP/UDP/Unix domain sockets and address resolution (1:1 port of crates.io/async-net)",
+  "entry": "src/index.cp",
+  "license": "Apache-2.0 OR MIT",
+  "source": {
+    "registry": "crates.io",
+    "name": "async-net",
+    "ver": "2.0.0",
+    "repo": "https://github.com/smol-rs/async-net",
+    "license": "Apache-2.0 OR MIT"
+  }
+}

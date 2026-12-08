@@ -1,0 +1,26 @@
+{
+  "name": "asn1js",
+  "version": "4.1.0",
+  "description": "ASN.1 BER/DER encoder, decoder, and schema validator in pure CP",
+  "license": "BSD-3-Clause",
+  "main": "src/index.cp",
+  "entry": "src/index.cp",
+  "keywords": [
+    "asn1",
+    "asn1js",
+    "ber",
+    "der",
+    "x509",
+    "pki",
+    "oid",
+    "schema",
+    "crypto"
+  ],
+  "source": {
+    "registry": "npm",
+    "name": "asn1js",
+    "version": "4.1.0",
+    "repo": "https://github.com/PeculiarVentures/ASN1.js",
+    "license": "BSD-3-Clause"
+  }
+}
