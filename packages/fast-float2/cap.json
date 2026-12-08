@@ -1,0 +1,14 @@
+{
+  "name": "fast-float2",
+  "version": "0.2.4",
+  "description": "Super-fast Eisel-Lemire decimal float parser from ASCII strings/bytes into f32 and f64 with exact fallback (1:1 port of crates.io/fast-float2)",
+  "entry": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "fast-float2",
+    "ver": "0.2.4",
+    "repo": "https://github.com/Alexhuszagh/fast-float-rust",
+    "license": "MIT OR Apache-2.0"
+  }
+}

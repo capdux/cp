@@ -1,0 +1,17 @@
+{
+  "name": "sval-fmt",
+  "version": "2.22.0",
+  "description": "Debug-style formatting and TokenWrite streaming for sval values (1:1 port of crates.io/sval_fmt)",
+  "entry": "src/index.cp",
+  "license": "Apache-2.0 OR MIT",
+  "dependencies": {
+    "sval": "^2.22.0"
+  },
+  "source": {
+    "registry": "crates.io",
+    "name": "sval_fmt",
+    "ver": "2.22.0",
+    "repo": "https://github.com/sval-rs/sval",
+    "license": "Apache-2.0 OR MIT"
+  }
+}

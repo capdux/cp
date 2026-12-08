@@ -1,0 +1,14 @@
+{
+  "name": "if-addrs",
+  "version": "0.16.0",
+  "description": "Return IP, netmask, prefix length, broadcast, MAC address, operational status, and change notifications for all network interfaces (1:1 port of crates.io/if-addrs)",
+  "entry": "src/index.cp",
+  "license": "MIT OR BSD-3-Clause",
+  "source": {
+    "registry": "crates.io",
+    "name": "if-addrs",
+    "ver": "0.16.0",
+    "repo": "https://github.com/messense/if-addrs",
+    "license": "MIT OR BSD-3-Clause"
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "name": "http-types",
+  "version": "2.12.0",
+  "description": "Common types for HTTP operations: Request, Response, StatusCode, Method, Version, Headers, Mime, Body, Auth, Cache, Conditional, Content, Transfer, Proxies, Security, Trace, Upgrade (1:1 port of crates.io/http-types)",
+  "entry": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "dependencies": {},
+  "source": {
+    "registry": "crates.io",
+    "name": "http-types",
+    "ver": "2.12.0",
+    "repo": "https://github.com/http-rs/http-types",
+    "license": "MIT OR Apache-2.0"
+  }
+}

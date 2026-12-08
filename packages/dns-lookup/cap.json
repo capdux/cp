@@ -1,0 +1,14 @@
+{
+  "name": "dns-lookup",
+  "version": "4.0.2",
+  "description": "Native DNS lookup wrapper for libc getaddrinfo, getnameinfo, gethostname, lookup_host, and lookup_addr (1:1 port of crates.io/dns-lookup)",
+  "entry": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "dns-lookup",
+    "ver": "4.0.2",
+    "repo": "https://github.com/keeperofdakeys/dns-lookup/",
+    "license": "MIT OR Apache-2.0"
+  }
+}

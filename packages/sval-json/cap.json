@@ -1,0 +1,17 @@
+{
+  "name": "sval-json",
+  "version": "2.22.0",
+  "description": "Serde-compatible JSON serialization for sval streaming values with JSON_VALUE, JSON_TEXT, and JSON_NUMBER tags (1:1 port of crates.io/sval_json)",
+  "entry": "src/index.cp",
+  "license": "Apache-2.0 OR MIT",
+  "dependencies": {
+    "sval": "^2.22.0"
+  },
+  "source": {
+    "registry": "crates.io",
+    "name": "sval_json",
+    "ver": "2.22.0",
+    "repo": "https://github.com/sval-rs/sval",
+    "license": "Apache-2.0 OR MIT"
+  }
+}

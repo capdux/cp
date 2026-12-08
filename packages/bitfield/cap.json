@@ -1,0 +1,14 @@
+{
+  "name": "bitfield",
+  "version": "0.21.0",
+  "description": "Zero-overhead scalar and LSB0/MSB0 byte-slice bitfield manipulation with signed/unsigned bit ranges and masks (1:1 port of crates.io/bitfield)",
+  "entry": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "bitfield",
+    "ver": "0.21.0",
+    "repo": "https://github.com/dzamlo/rust-bitfield",
+    "license": "MIT OR Apache-2.0"
+  }
+}

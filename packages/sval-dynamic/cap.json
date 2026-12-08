@@ -1,0 +1,17 @@
+{
+  "name": "sval-dynamic",
+  "version": "2.22.0",
+  "description": "Object-safe type-erased wrappers for sval::Stream and sval::Value (1:1 port of crates.io/sval_dynamic)",
+  "entry": "src/index.cp",
+  "license": "Apache-2.0 OR MIT",
+  "dependencies": {
+    "sval": "^2.22.0"
+  },
+  "source": {
+    "registry": "crates.io",
+    "name": "sval_dynamic",
+    "ver": "2.22.0",
+    "repo": "https://github.com/sval-rs/sval",
+    "license": "Apache-2.0 OR MIT"
+  }
+}

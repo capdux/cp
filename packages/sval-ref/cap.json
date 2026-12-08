@@ -1,0 +1,17 @@
+{
+  "name": "sval-ref",
+  "version": "2.22.0",
+  "description": "A variant of sval::Value for types that store borrowed references internally (1:1 port of crates.io/sval_ref)",
+  "entry": "src/index.cp",
+  "license": "Apache-2.0 OR MIT",
+  "dependencies": {
+    "sval": "^2.22.0"
+  },
+  "source": {
+    "registry": "crates.io",
+    "name": "sval_ref",
+    "ver": "2.22.0",
+    "repo": "https://github.com/sval-rs/sval",
+    "license": "Apache-2.0 OR MIT"
+  }
+}

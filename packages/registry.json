@@ -27973,5 +27973,105 @@
     "upstream_loc": 1604,
     "cp_loc": 1306,
     "description": "Coherent graphql-transport-ws WebSocket client, server state machine, and subscription multiplexer migrated from npm/graphql-ws@6.5.0"
+  },
+  "http-types": {
+    "name": "http-types",
+    "version": "2.12.0",
+    "path": "packages/http-types",
+    "source": "crates.io/http-types@2.12.0",
+    "license": "MIT OR Apache-2.0",
+    "upstream_loc": 14902,
+    "cp_loc": 12089,
+    "description": "Common HTTP types, headers, cookies, CORS, CSP, Range, Structured Headers, and HTTP/1.1 wire codec migrated from crates.io/http-types@2.12.0"
+  },
+  "sval": {
+    "name": "sval",
+    "version": "2.22.0",
+    "path": "packages/sval",
+    "source": "crates.io/sval@2.22.0",
+    "license": "Apache-2.0 OR MIT",
+    "upstream_loc": 4452,
+    "cp_loc": 3668,
+    "description": "No-std structured streaming serialization framework migrated from crates.io/sval@2.22.0"
+  },
+  "sval-json": {
+    "name": "sval-json",
+    "version": "2.22.0",
+    "path": "packages/sval-json",
+    "source": "crates.io/sval_json@2.22.0",
+    "license": "Apache-2.0 OR MIT",
+    "upstream_loc": 1066,
+    "cp_loc": 950,
+    "description": "JSON streaming serializer built on sval migrated from crates.io/sval_json@2.22.0"
+  },
+  "sval-fmt": {
+    "name": "sval-fmt",
+    "version": "2.22.0",
+    "path": "packages/sval-fmt",
+    "source": "crates.io/sval_fmt@2.22.0",
+    "license": "Apache-2.0 OR MIT",
+    "upstream_loc": 1338,
+    "cp_loc": 1481,
+    "description": "Debug/Display formatting bridge built on sval migrated from crates.io/sval_fmt@2.22.0"
+  },
+  "fast-float2": {
+    "name": "fast-float2",
+    "version": "0.2.4",
+    "path": "packages/fast-float2",
+    "source": "crates.io/fast-float2@0.2.4",
+    "license": "MIT OR Apache-2.0",
+    "upstream_loc": 2168,
+    "cp_loc": 2244,
+    "description": "Fast Eisel-Lemire decimal string to IEEE-754 floating-point parser migrated from crates.io/fast-float2@0.2.4"
+  },
+  "sval-dynamic": {
+    "name": "sval-dynamic",
+    "version": "2.22.0",
+    "path": "packages/sval-dynamic",
+    "source": "crates.io/sval_dynamic@2.22.0",
+    "license": "Apache-2.0 OR MIT",
+    "upstream_loc": 953,
+    "cp_loc": 1055,
+    "description": "Zero-allocation object-safe dynamic vtable erasure for sval streams and values migrated from crates.io/sval_dynamic@2.22.0"
+  },
+  "sval-ref": {
+    "name": "sval-ref",
+    "version": "2.22.0",
+    "path": "packages/sval-ref",
+    "source": "crates.io/sval_ref@2.22.0",
+    "license": "Apache-2.0 OR MIT",
+    "upstream_loc": 464,
+    "cp_loc": 446,
+    "description": "Borrowed-lifetime ValueRef streaming helpers for sval migrated from crates.io/sval_ref@2.22.0"
+  },
+  "bitfield": {
+    "name": "bitfield",
+    "version": "0.21.0",
+    "path": "packages/bitfield",
+    "source": "crates.io/bitfield@0.21.0",
+    "license": "MIT OR Apache-2.0",
+    "upstream_loc": 615,
+    "cp_loc": 671,
+    "description": "Scalar and LSB0/MSB0 byte-slice bitfield accessors with sign extension migrated from crates.io/bitfield@0.21.0"
+  },
+  "if-addrs": {
+    "name": "if-addrs",
+    "version": "0.16.0",
+    "path": "packages/if-addrs",
+    "source": "crates.io/if-addrs@0.16.0",
+    "license": "MIT OR BSD-3-Clause",
+    "upstream_loc": 2098,
+    "cp_loc": 1958,
+    "description": "Network interface discovery via Linux Netlink RTM_GETLINK/RTM_GETADDR with MAC and change notifications migrated from crates.io/if-addrs@0.16.0"
+  },
+  "dns-lookup": {
+    "name": "dns-lookup",
+    "version": "4.0.2",
+    "path": "packages/dns-lookup",
+    "source": "crates.io/dns-lookup@4.0.2",
+    "license": "MIT OR Apache-2.0",
+    "upstream_loc": 1013,
+    "cp_loc": 890,
+    "description": "DNS hostname and reverse address lookup wrapping getaddrinfo/getnameinfo migrated from crates.io/dns-lookup@4.0.2"
   }
 }
