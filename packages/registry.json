@@ -3,7 +3,7 @@
   "description": "Global deduplication & mapping registry for CP stdlib (cap:*) and @cap/* packages absorbed from npm and crates.io.",
   "capdux_registry_url": "https://registry.capdux.org/v1/registry.json",
   "github_raw_url": "https://raw.githubusercontent.com/capdux/cp/main/packages/registry.json",
-  "updated_at": "2026-12-08T14:02:59Z",
+  "updated_at": "2026-12-08T14:26:33Z",
   "entries": [
     {
       "source_registry": "npm",
@@ -29613,5 +29613,65 @@
     "description": "Host ISA autodetection and Cranelift target flag builder in pure CP (1:1 port of crates.io/cranelift-native)",
     "path": "packages/cranelift-native",
     "entry": "packages/cranelift-native/src/index.cp"
+  },
+  "kqueue": {
+    "version": "1.2.1",
+    "description": "High-level kqueue(2) event notification watcher interface (1:1 port of crates.io/kqueue)",
+    "path": "packages/kqueue",
+    "entry": "packages/kqueue/src/index.cp"
+  },
+  "findshlibs": {
+    "version": "0.10.2",
+    "description": "Find the set of shared libraries currently loaded in this process with a cross-platform API (1:1 port of crates.io/findshlibs)",
+    "path": "packages/findshlibs",
+    "entry": "packages/findshlibs/src/index.cp"
+  },
+  "memmap": {
+    "version": "0.7.0",
+    "description": "Cross-platform memory-mapped file and anonymous I/O buffers (1:1 port of crates.io/memmap)",
+    "path": "packages/memmap",
+    "entry": "packages/memmap/src/index.cp"
+  },
+  "av-scenechange": {
+    "version": "0.25.0",
+    "description": "Fast and accurate video scene change detector based on rav1e (1:1 port of crates.io/av-scenechange)",
+    "path": "packages/av-scenechange",
+    "entry": "packages/av-scenechange/src/index.cp"
+  },
+  "astral-tokio-tar": {
+    "version": "0.7.1",
+    "description": "Async-capable streaming POSIX UStar / GNU / PAX TAR archive reader and writer (1:1 port of crates.io/astral-tokio-tar)",
+    "path": "packages/astral-tokio-tar",
+    "entry": "packages/astral-tokio-tar/src/index.cp"
+  },
+  "test-log": {
+    "version": "0.2.21",
+    "description": "Test runner logging & tracing initialization wrapper in pure CP (1:1 port of crates.io/test-log)",
+    "path": "packages/test-log",
+    "entry": "packages/test-log/src/index.cp"
+  },
+  "chrono-tz-build": {
+    "version": "0.5.0",
+    "description": "IANA timezone database parser and static timezone table code generator in pure CP (1:1 port of crates.io/chrono-tz-build)",
+    "path": "packages/chrono-tz-build",
+    "entry": "packages/chrono-tz-build/src/index.cp"
+  },
+  "lazy-regex": {
+    "version": "3.6.2",
+    "description": "Lazy-compiled cached regular expression helpers (isMatch, find, replace, replaceAll, remove, split, switch) in pure CP (1:1 port of crates.io/lazy-regex)",
+    "path": "packages/lazy-regex",
+    "entry": "packages/lazy-regex/src/index.cp"
+  },
+  "sea-query-binder": {
+    "version": "0.7.0",
+    "description": "SQLx parameter binder for SeaQuery (PostgreSQL, MySQL, SQLite, Any) in pure CP (1:1 port of crates.io/sea-query-binder)",
+    "path": "packages/sea-query-binder",
+    "entry": "packages/sea-query-binder/src/index.cp"
+  },
+  "no-std-compat": {
+    "version": "0.4.1",
+    "description": "no_std compatibility prelude and core/alloc module re-exports in pure CP (1:1 port of crates.io/no-std-compat)",
+    "path": "packages/no-std-compat",
+    "entry": "packages/no-std-compat/src/index.cp"
   }
 }

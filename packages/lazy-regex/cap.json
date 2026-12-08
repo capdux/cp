@@ -1,0 +1,14 @@
+{
+  "name": "lazy-regex",
+  "version": "3.6.2",
+  "description": "Lazy-compiled cached regular expression helpers (isMatch, find, replace, replaceAll, remove, split, switch) in pure CP (1:1 port of crates.io/lazy-regex)",
+  "entry": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "crates.io",
+    "name": "lazy-regex",
+    "ver": "3.6.2",
+    "repo": "https://github.com/Canop/lazy-regex",
+    "license": "MIT"
+  }
+}

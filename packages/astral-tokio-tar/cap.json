@@ -1,0 +1,16 @@
+{
+  "name": "astral-tokio-tar",
+  "version": "0.7.1",
+  "ver": "0.7.1",
+  "description": "Async-capable streaming POSIX UStar / GNU / PAX TAR archive reader and writer (1:1 port of crates.io/astral-tokio-tar)",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "astral-tokio-tar",
+    "ver": "0.7.1",
+    "repo": "https://github.com/astral-sh/tokio-tar",
+    "license": "MIT OR Apache-2.0"
+  }
+}

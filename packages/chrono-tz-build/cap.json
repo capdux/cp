@@ -1,0 +1,14 @@
+{
+  "name": "chrono-tz-build",
+  "version": "0.5.0",
+  "description": "IANA timezone database parser and static timezone table code generator in pure CP (1:1 port of crates.io/chrono-tz-build)",
+  "entry": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "chrono-tz-build",
+    "ver": "0.5.0",
+    "repo": "https://github.com/chronotope/chrono-tz",
+    "license": "MIT OR Apache-2.0"
+  }
+}

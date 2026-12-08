@@ -1,0 +1,14 @@
+{
+  "name": "test-log",
+  "version": "0.2.21",
+  "description": "Test runner logging & tracing initialization wrapper in pure CP (1:1 port of crates.io/test-log)",
+  "entry": "src/index.cp",
+  "license": "Apache-2.0 OR MIT",
+  "source": {
+    "registry": "crates.io",
+    "name": "test-log",
+    "ver": "0.2.21",
+    "repo": "https://github.com/d-e-s-o/test-log",
+    "license": "Apache-2.0 OR MIT"
+  }
+}

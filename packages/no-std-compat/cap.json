@@ -1,0 +1,14 @@
+{
+  "name": "no-std-compat",
+  "version": "0.4.1",
+  "description": "no_std compatibility prelude and core/alloc module re-exports in pure CP (1:1 port of crates.io/no-std-compat)",
+  "entry": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "crates.io",
+    "name": "no-std-compat",
+    "ver": "0.4.1",
+    "repo": "https://gitlab.com/jD91mZM2/no-std-compat",
+    "license": "MIT"
+  }
+}

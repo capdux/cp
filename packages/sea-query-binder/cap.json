@@ -1,0 +1,14 @@
+{
+  "name": "sea-query-binder",
+  "version": "0.7.0",
+  "description": "SQLx parameter binder for SeaQuery (PostgreSQL, MySQL, SQLite, Any) in pure CP (1:1 port of crates.io/sea-query-binder)",
+  "entry": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "sea-query-binder",
+    "ver": "0.7.0",
+    "repo": "https://github.com/SeaQL/sea-query",
+    "license": "MIT OR Apache-2.0"
+  }
+}

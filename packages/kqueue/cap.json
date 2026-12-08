@@ -1,0 +1,16 @@
+{
+  "name": "kqueue",
+  "version": "1.2.1",
+  "ver": "1.2.1",
+  "description": "High-level kqueue(2) event notification watcher interface (1:1 port of crates.io/kqueue)",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "crates.io",
+    "name": "kqueue",
+    "ver": "1.2.1",
+    "repo": "https://gitlab.com/rust-kqueue/rust-kqueue",
+    "license": "MIT"
+  }
+}

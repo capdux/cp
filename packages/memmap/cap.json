@@ -1,0 +1,16 @@
+{
+  "name": "memmap",
+  "version": "0.7.0",
+  "ver": "0.7.0",
+  "description": "Cross-platform memory-mapped file and anonymous I/O buffers (1:1 port of crates.io/memmap)",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT/Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "memmap",
+    "ver": "0.7.0",
+    "repo": "https://github.com/danburkert/memmap-rs",
+    "license": "MIT/Apache-2.0"
+  }
+}

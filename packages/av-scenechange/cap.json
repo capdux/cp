@@ -1,0 +1,19 @@
+{
+  "name": "av-scenechange",
+  "version": "0.25.0",
+  "ver": "0.25.0",
+  "description": "Fast and accurate video scene change detector based on rav1e (1:1 port of crates.io/av-scenechange)",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT AND BSD-2-Clause AND ISC",
+  "dependencies": {
+    "v-frame": "0.7.0"
+  },
+  "source": {
+    "registry": "crates.io",
+    "name": "av-scenechange",
+    "ver": "0.25.0",
+    "repo": "https://github.com/rust-av/av-scenechange",
+    "license": "MIT AND BSD-2-Clause AND ISC"
+  }
+}

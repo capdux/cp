@@ -1,0 +1,16 @@
+{
+  "name": "findshlibs",
+  "version": "0.10.2",
+  "ver": "0.10.2",
+  "description": "Find the set of shared libraries currently loaded in this process with a cross-platform API (1:1 port of crates.io/findshlibs)",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "findshlibs",
+    "ver": "0.10.2",
+    "repo": "https://github.com/gimli-rs/findshlibs",
+    "license": "MIT OR Apache-2.0"
+  }
+}
