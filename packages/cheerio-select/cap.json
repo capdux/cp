@@ -1,0 +1,17 @@
+{
+  "name": "cheerio-select",
+  "ver": "2.1.0",
+  "description": "CSS selector engine supporting jQuery positional pseudo-selectors (:first, :last, :eq, :gt, :lt, :even, :odd, :not)",
+  "main": "src/index.cp",
+  "license": "BSD-2-Clause",
+  "dependencies": {
+    "css-select": "1.0.0"
+  },
+  "source": {
+    "registry": "npm",
+    "name": "cheerio-select",
+    "version": "2.1.0",
+    "repo": "https://github.com/cheeriojs/cheerio-select",
+    "license": "BSD-2-Clause"
+  }
+}

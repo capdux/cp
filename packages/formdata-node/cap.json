@@ -1,0 +1,14 @@
+{
+  "name": "formdata-node",
+  "ver": "6.0.3",
+  "description": "Spec-compliant FormData, Blob, File, and fileFromPath implementation for CP",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "npm",
+    "name": "formdata-node",
+    "version": "6.0.3",
+    "repo": "https://github.com/octet-stream/form-data",
+    "license": "MIT"
+  }
+}

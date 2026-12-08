@@ -1,0 +1,16 @@
+{
+  "name": "termios",
+  "version": "0.3.3",
+  "ver": "0.3.3",
+  "description": "Safe bindings for the POSIX termios API across Unix operating systems",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "crates.io",
+    "name": "termios",
+    "ver": "0.3.3",
+    "repo": "https://github.com/dcuddeback/termios-rs",
+    "license": "MIT"
+  }
+}

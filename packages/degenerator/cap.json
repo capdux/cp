@@ -1,0 +1,14 @@
+{
+  "name": "degenerator",
+  "ver": "7.0.2",
+  "description": "Compiles sync JavaScript functions into async functions with automatic async/await injection",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "npm",
+    "name": "degenerator",
+    "version": "7.0.2",
+    "repo": "https://github.com/TooTallNate/proxy-agents",
+    "license": "MIT"
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "name": "maybe-rayon",
+  "version": "0.1.1",
+  "ver": "0.1.1",
+  "description": "Either acts as rayon or creates a single-threaded facade with ThreadPool, Scope, join, and parallel iterator/slice adapters",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "crates.io",
+    "name": "maybe-rayon",
+    "ver": "0.1.1",
+    "repo": "https://github.com/shssoichiro/maybe-rayon",
+    "license": "MIT"
+  }
+}

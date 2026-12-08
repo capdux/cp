@@ -27673,5 +27673,105 @@
     "upstream_loc": 1061,
     "cp_loc": 1251,
     "description": "Signal-safe and fork-safe temporary file manager with automatic cleanup and atomic persist migrated from crates.io/gix-tempfile@27.0.0"
+  },
+  "formdata-node": {
+    "name": "formdata-node",
+    "version": "6.0.3",
+    "path": "packages/formdata-node",
+    "source": "npm/formdata-node@6.0.3",
+    "license": "MIT",
+    "upstream_loc": 970,
+    "cp_loc": 859,
+    "description": "Spec-compliant FormData, Blob, File, and fileFromPath implementation migrated from npm/formdata-node@6.0.3"
+  },
+  "get-uri": {
+    "name": "get-uri",
+    "version": "8.0.2",
+    "path": "packages/get-uri",
+    "source": "npm/get-uri@8.0.2",
+    "license": "MIT",
+    "upstream_loc": 445,
+    "cp_loc": 451,
+    "description": "Unified URI stream/buffer fetcher supporting data:, file:, http:, https:, and ftp: schemes migrated from npm/get-uri@8.0.2"
+  },
+  "pac-resolver": {
+    "name": "pac-resolver",
+    "version": "9.0.2",
+    "path": "packages/pac-resolver",
+    "source": "npm/pac-resolver@9.0.2",
+    "license": "MIT",
+    "upstream_loc": 654,
+    "cp_loc": 562,
+    "description": "Proxy Auto-Config (PAC) runtime with dnsDomainIs, shExpMatch, isInNet, and timeRange helpers migrated from npm/pac-resolver@9.0.2"
+  },
+  "degenerator": {
+    "name": "degenerator",
+    "version": "7.0.2",
+    "path": "packages/degenerator",
+    "source": "npm/degenerator@7.0.2",
+    "license": "MIT",
+    "upstream_loc": 290,
+    "cp_loc": 324,
+    "description": "JavaScript sync-to-async AST/source transformer for PAC and sandboxed functions migrated from npm/degenerator@7.0.2"
+  },
+  "cheerio-select": {
+    "name": "cheerio-select",
+    "version": "2.1.0",
+    "path": "packages/cheerio-select",
+    "source": "npm/cheerio-select@2.1.0",
+    "license": "BSD-2-Clause",
+    "upstream_loc": 305,
+    "cp_loc": 362,
+    "description": "CSS selector engine with jQuery pseudo-selectors (:first, :last, :eq, :contains, :has) migrated from npm/cheerio-select@2.1.0"
+  },
+  "termios": {
+    "name": "termios",
+    "version": "0.3.3",
+    "path": "packages/termios",
+    "source": "crates.io/termios@0.3.3",
+    "license": "MIT",
+    "upstream_loc": 2076,
+    "cp_loc": 2124,
+    "description": "POSIX termios terminal I/O control with 9-OS constant tables and Linux ioctl bindings migrated from crates.io/termios@0.3.3"
+  },
+  "gix-object": {
+    "name": "gix-object",
+    "version": "0.67.0",
+    "path": "packages/gix-object",
+    "source": "crates.io/gix-object@0.67.0",
+    "license": "MIT OR Apache-2.0",
+    "upstream_loc": 5924,
+    "cp_loc": 4824,
+    "description": "Git object codec, streaming iterators, TreeEditor, commit trailers, and signature extraction migrated from crates.io/gix-object@0.67.0"
+  },
+  "maybe-rayon": {
+    "name": "maybe-rayon",
+    "version": "0.1.1",
+    "path": "packages/maybe-rayon",
+    "source": "crates.io/maybe-rayon@0.1.1",
+    "license": "MIT",
+    "upstream_loc": 144,
+    "cp_loc": 163,
+    "description": "Single-threaded Rayon-compatible parallel iterator and thread pool facade migrated from crates.io/maybe-rayon@0.1.1"
+  },
+  "prodash": {
+    "name": "prodash",
+    "version": "31.0.1",
+    "path": "packages/prodash",
+    "source": "crates.io/prodash@31.0.1",
+    "license": "MIT",
+    "upstream_loc": 5049,
+    "cp_loc": 4252,
+    "description": "Hierarchical terminal progress dashboard with ring-buffer messages, throughput, line and TUI renderers migrated from crates.io/prodash@31.0.1"
+  },
+  "if-chain": {
+    "name": "if-chain",
+    "version": "1.0.3",
+    "path": "packages/if-chain",
+    "source": "crates.io/if_chain@1.0.3",
+    "license": "MIT/Apache-2.0",
+    "upstream_loc": 243,
+    "cp_loc": 225,
+    "description": "Fluent and imperative nested conditional guard chains migrated from crates.io/if_chain@1.0.3"
   }
 }

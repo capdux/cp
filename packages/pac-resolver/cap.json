@@ -1,0 +1,17 @@
+{
+  "name": "pac-resolver",
+  "ver": "9.0.2",
+  "description": "Generates a PAC (Proxy Auto-Config) resolver with all standard PAC helper functions",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "dependencies": {
+    "degenerator": "7.0.2"
+  },
+  "source": {
+    "registry": "npm",
+    "name": "pac-resolver",
+    "version": "9.0.2",
+    "repo": "https://github.com/TooTallNate/proxy-agents",
+    "license": "MIT"
+  }
+}

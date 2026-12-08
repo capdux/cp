@@ -1,0 +1,17 @@
+{
+  "name": "get-uri",
+  "ver": "8.0.2",
+  "description": "Returns a readable payload/stream from a URI string supporting data:, file:, ftp:, http:, and https: protocols with caching",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "dependencies": {
+    "data-uri-to-buffer": "1.0.0"
+  },
+  "source": {
+    "registry": "npm",
+    "name": "get-uri",
+    "version": "8.0.2",
+    "repo": "https://github.com/TooTallNate/proxy-agents",
+    "license": "MIT"
+  }
+}

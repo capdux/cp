@@ -1,0 +1,16 @@
+{
+  "name": "prodash",
+  "version": "31.0.1",
+  "ver": "31.0.1",
+  "description": "A dashboard for visualizing progress of asynchronous and possibly blocking tasks with hierarchical progress trees, units, throughput, line and TUI renderers",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "crates.io",
+    "name": "prodash",
+    "ver": "31.0.1",
+    "repo": "https://github.com/GitoxideLabs/prodash",
+    "license": "MIT"
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "name": "gix-object",
+  "version": "0.67.0",
+  "ver": "0.67.0",
+  "description": "Immutable and mutable git objects (Blob, Tree, Commit, Tag) with zero-copy parsers, trailers, TreeEditor, signature extraction, and ODB traits",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "gix-object",
+    "ver": "0.67.0",
+    "repo": "https://github.com/GitoxideLabs/gitoxide",
+    "license": "MIT OR Apache-2.0"
+  }
+}

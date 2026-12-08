@@ -1,0 +1,16 @@
+{
+  "name": "if-chain",
+  "version": "1.0.3",
+  "ver": "1.0.3",
+  "description": "Structured conditional and optional-binding chain combinators mirroring Rust's if_chain! macro",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT/Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "if_chain",
+    "ver": "1.0.3",
+    "repo": "https://github.com/lambda-fairy/if_chain",
+    "license": "MIT/Apache-2.0"
+  }
+}
