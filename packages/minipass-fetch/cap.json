@@ -1,0 +1,14 @@
+{
+  "name": "minipass-fetch",
+  "ver": "6.0.1",
+  "license": "MIT",
+  "description": "Minipass-based Fetch API implementation with Headers, Request, Response, Body, Blob, data: URI decoding, redirect handling, and FetchError/AbortError",
+  "main": "src/index.cp",
+  "source": {
+    "registry": "npm",
+    "name": "minipass-fetch",
+    "version": "6.0.1",
+    "repo": "https://github.com/npm/minipass-fetch",
+    "license": "MIT"
+  }
+}

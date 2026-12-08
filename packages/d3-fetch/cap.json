@@ -1,0 +1,7 @@
+{
+  "name": "d3-fetch",
+  "version": "3.0.2",
+  "description": "Convenient parsing on top of Fetch for text, JSON, CSV, TSV, DSV, XML, HTML, SVG, Blob, and ArrayBuffer (npm/d3-fetch@3.0.2)",
+  "license": "ISC",
+  "main": "src/index.cp"
+}

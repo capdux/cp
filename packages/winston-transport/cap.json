@@ -1,0 +1,7 @@
+{
+  "name": "winston-transport",
+  "version": "4.9.0",
+  "description": "Base TransportStream and LegacyTransportStream for winston loggers (npm/winston-transport@4.9.0)",
+  "license": "MIT",
+  "main": "src/index.cp"
+}

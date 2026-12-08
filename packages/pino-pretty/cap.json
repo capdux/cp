@@ -1,0 +1,14 @@
+{
+  "name": "pino-pretty",
+  "ver": "13.2.0",
+  "license": "MIT",
+  "description": "Prettifier for Pino NDJSON logs with ANSI colorization, timestamp formatting, custom levels, key filtering, single-line mode, and error stack formatting",
+  "main": "src/index.cp",
+  "source": {
+    "registry": "npm",
+    "name": "pino-pretty",
+    "version": "13.2.0",
+    "repo": "https://github.com/pinojs/pino-pretty",
+    "license": "MIT"
+  }
+}

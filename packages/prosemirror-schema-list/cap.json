@@ -1,0 +1,14 @@
+{
+  "name": "prosemirror-schema-list",
+  "ver": "1.6.1",
+  "license": "MIT",
+  "description": "ProseMirror list node specs (ordered_list, bullet_list, list_item) and list manipulation commands (wrap, split, lift, sink)",
+  "main": "src/index.cp",
+  "source": {
+    "registry": "npm",
+    "name": "prosemirror-schema-list",
+    "version": "1.6.1",
+    "repo": "https://code.haverbeke.berlin/prosemirror/prosemirror-schema-list",
+    "license": "MIT"
+  }
+}

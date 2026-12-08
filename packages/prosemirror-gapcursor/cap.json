@@ -1,0 +1,14 @@
+{
+  "name": "prosemirror-gapcursor",
+  "ver": "1.4.1",
+  "license": "MIT",
+  "description": "ProseMirror gap cursor selection, validity/search algorithms, bookmarking, and key/click/composition plugin handlers",
+  "main": "src/index.cp",
+  "source": {
+    "registry": "npm",
+    "name": "prosemirror-gapcursor",
+    "version": "1.4.1",
+    "repo": "https://github.com/prosemirror/prosemirror-gapcursor",
+    "license": "MIT"
+  }
+}

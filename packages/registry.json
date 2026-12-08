@@ -28413,5 +28413,65 @@
     "description": "Download templates and git repositories with pleasure (CP port of unjs/giget)",
     "path": "packages/giget",
     "entry": "packages/giget/src/index.cp"
+  },
+  "prosemirror-dropcursor": {
+    "version": "1.0.0",
+    "description": "ProseMirror drop cursor plugin computing block/inline drop overlay geometry and drag lifecycle state",
+    "path": "packages/prosemirror-dropcursor",
+    "entry": "packages/prosemirror-dropcursor/src/index.cp"
+  },
+  "prosemirror-schema-list": {
+    "version": "1.0.0",
+    "description": "ProseMirror list node specs (ordered_list, bullet_list, list_item) and list manipulation commands (wrap, split, lift, sink)",
+    "path": "packages/prosemirror-schema-list",
+    "entry": "packages/prosemirror-schema-list/src/index.cp"
+  },
+  "prosemirror-gapcursor": {
+    "version": "1.0.0",
+    "description": "ProseMirror gap cursor selection, validity/search algorithms, bookmarking, and key/click/composition plugin handlers",
+    "path": "packages/prosemirror-gapcursor",
+    "entry": "packages/prosemirror-gapcursor/src/index.cp"
+  },
+  "pino-pretty": {
+    "version": "1.0.0",
+    "description": "Prettifier for Pino NDJSON logs with ANSI colorization, timestamp formatting, custom levels, key filtering, single-line mode, and error stack formatting",
+    "path": "packages/pino-pretty",
+    "entry": "packages/pino-pretty/src/index.cp"
+  },
+  "minipass-fetch": {
+    "version": "1.0.0",
+    "description": "Minipass-based Fetch API implementation with Headers, Request, Response, Body, Blob, data: URI decoding, redirect handling, and FetchError/AbortError",
+    "path": "packages/minipass-fetch",
+    "entry": "packages/minipass-fetch/src/index.cp"
+  },
+  "winston-transport": {
+    "version": "4.9.0",
+    "description": "Base TransportStream and LegacyTransportStream for winston loggers (npm/winston-transport@4.9.0)",
+    "path": "packages/winston-transport",
+    "entry": "packages/winston-transport/src/index.cp"
+  },
+  "d3-fetch": {
+    "version": "3.0.2",
+    "description": "Convenient parsing on top of Fetch for text, JSON, CSV, TSV, DSV, XML, HTML, SVG, Blob, and ArrayBuffer (npm/d3-fetch@3.0.2)",
+    "path": "packages/d3-fetch",
+    "entry": "packages/d3-fetch/src/index.cp"
+  },
+  "lodash.isundefined": {
+    "version": "3.0.1",
+    "description": "The lodash method _.isUndefined exported as a module (npm/lodash.isundefined@3.0.1)",
+    "path": "packages/lodash.isundefined",
+    "entry": "packages/lodash.isundefined/src/index.cp"
+  },
+  "ajv-draft-04": {
+    "version": "1.0.0",
+    "description": "Ajv JSON Schema Draft-04 validator with id schemaId and boolean exclusiveMinimum/exclusiveMaximum (npm/ajv-draft-04@1.0.0)",
+    "path": "packages/ajv-draft-04",
+    "entry": "packages/ajv-draft-04/src/index.cp"
+  },
+  "query-selector-shadow-dom": {
+    "version": "1.0.1",
+    "description": "Query selectors and selector normalizer piercing Shadow DOM roots (npm/query-selector-shadow-dom@1.0.1)",
+    "path": "packages/query-selector-shadow-dom",
+    "entry": "packages/query-selector-shadow-dom/src/index.cp"
   }
 }

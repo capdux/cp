@@ -1,0 +1,14 @@
+{
+  "name": "prosemirror-dropcursor",
+  "ver": "1.8.4",
+  "license": "MIT",
+  "description": "ProseMirror drop cursor plugin computing block/inline drop overlay geometry and drag lifecycle state",
+  "main": "src/index.cp",
+  "source": {
+    "registry": "npm",
+    "name": "prosemirror-dropcursor",
+    "version": "1.8.4",
+    "repo": "https://code.haverbeke.berlin/prosemirror/prosemirror-dropcursor",
+    "license": "MIT"
+  }
+}

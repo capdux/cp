@@ -1,0 +1,7 @@
+{
+  "name": "ajv-draft-04",
+  "version": "1.0.0",
+  "description": "Ajv JSON Schema Draft-04 validator with id schemaId and boolean exclusiveMinimum/exclusiveMaximum (npm/ajv-draft-04@1.0.0)",
+  "license": "MIT",
+  "main": "src/index.cp"
+}

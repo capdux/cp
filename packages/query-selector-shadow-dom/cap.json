@@ -1,0 +1,7 @@
+{
+  "name": "query-selector-shadow-dom",
+  "version": "1.0.1",
+  "description": "Query selectors and selector normalizer piercing Shadow DOM roots (npm/query-selector-shadow-dom@1.0.1)",
+  "license": "MIT",
+  "main": "src/index.cp"
+}

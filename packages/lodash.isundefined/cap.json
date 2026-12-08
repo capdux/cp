@@ -1,0 +1,7 @@
+{
+  "name": "lodash.isundefined",
+  "version": "3.0.1",
+  "description": "The lodash method _.isUndefined exported as a module (npm/lodash.isundefined@3.0.1)",
+  "license": "MIT",
+  "main": "src/index.cp"
+}
