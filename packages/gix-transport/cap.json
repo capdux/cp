@@ -1,0 +1,16 @@
+{
+  "name": "gix-transport",
+  "version": "0.63.0",
+  "ver": "0.63.0",
+  "description": "Git transport layer implementation abstracting over protocol V0/V1/V2 across git daemon, local file, SSH, and smart HTTP transports",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "gix-transport",
+    "ver": "0.63.0",
+    "repo": "https://github.com/GitoxideLabs/gitoxide",
+    "license": "MIT OR Apache-2.0"
+  }
+}

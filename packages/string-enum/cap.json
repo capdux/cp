@@ -1,0 +1,7 @@
+{
+  "name": "string-enum",
+  "version": "2.0.0",
+  "description": "Derive as_str(), FromStr, Display, Debug, and serde Serialize/Deserialize for string-backed enums with alias support (migrated from crates.io/string_enum)",
+  "entry": "src/index.cp",
+  "license": "Apache-2.0"
+}

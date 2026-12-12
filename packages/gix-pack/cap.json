@@ -1,0 +1,16 @@
+{
+  "name": "gix-pack",
+  "version": "0.78.0",
+  "ver": "0.78.0",
+  "description": "Git packfile (.pack), pack index (.idx v1/v2), multi-pack-index (MIDX), delta codec, delta tree traversal, LRU object/decode caches, streaming pack I/O, pack generation, and Bundle abstraction",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "gix-pack",
+    "ver": "0.78.0",
+    "repo": "https://github.com/GitoxideLabs/gitoxide",
+    "license": "MIT OR Apache-2.0"
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "name": "gix-protocol",
+  "version": "0.69.0",
+  "ver": "0.69.0",
+  "description": "Git wire protocol V1/V2 implementation: handshake, ref advertisement parsing, ls-refs, fetch arguments/responses, refmap, negotiation primitives, and remote progress parser",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "gix-protocol",
+    "ver": "0.69.0",
+    "repo": "https://github.com/GitoxideLabs/gitoxide",
+    "license": "MIT OR Apache-2.0"
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "name": "derive-new",
+  "version": "0.7.0",
+  "description": "#[derive(new)] constructor generator for structs and enums with #[new(default|into|into_iter|value|visibility)] (CP port of crates.io/derive-new)",
+  "license": "MIT",
+  "main": "src/index.cp"
+}

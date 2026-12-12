@@ -1,0 +1,7 @@
+{
+  "name": "smart-default",
+  "version": "0.7.1",
+  "description": "Custom derive for SmartDefault generating impl Default with #[default = ...] field and enum variant attributes (CP port of crates.io/smart-default)",
+  "license": "MIT",
+  "main": "src/index.cp"
+}

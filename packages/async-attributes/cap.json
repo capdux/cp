@@ -1,0 +1,7 @@
+{
+  "name": "async-attributes",
+  "version": "1.1.2",
+  "description": "Async Rust attribute polyfills (#[async_std::main], #[async_std::test], #[async_std::bench]) code generator (migrated from crates.io/async-attributes)",
+  "entry": "src/index.cp",
+  "license": "MIT OR Apache-2.0"
+}

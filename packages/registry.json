@@ -29973,5 +29973,15 @@
     "description": "Attribute macro expander making trait impl methods callable inherently on Self without importing the trait (migrated from crates.io/inherent)",
     "path": "packages/inherent",
     "entry": "packages/inherent/src/index.cp"
-  }
+  },
+  "trust-dns-proto": "packages/trust-dns-proto/src/index.cp",
+  "trust-dns-resolver": "packages/trust-dns-resolver/src/index.cp",
+  "gix-pack": "packages/gix-pack/src/index.cp",
+  "gix-transport": "packages/gix-transport/src/index.cp",
+  "gix-protocol": "packages/gix-protocol/src/index.cp",
+  "async-attributes": "packages/async-attributes/src/index.cp",
+  "string-enum": "packages/string-enum/src/index.cp",
+  "smart-default": "packages/smart-default/src/index.cp",
+  "match-token": "packages/match-token/src/index.cp",
+  "derive-new": "packages/derive-new/src/index.cp"
 }

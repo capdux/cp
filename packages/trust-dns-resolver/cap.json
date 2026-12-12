@@ -1,0 +1,16 @@
+{
+  "name": "trust-dns-resolver",
+  "version": "0.23.2",
+  "ver": "0.23.2",
+  "description": "Trust-DNS stub resolver in pure CP: /etc/hosts & /etc/resolv.conf parsing, positive/negative TTL-clamped DNS LRU cache, SRTT-ranked NameServerPool with UDP/TCP failover, CNAME chasing, ndots search-domain expansion, dual-stack IP strategies, typed lookups, and DNSSEC validation hooks",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "trust-dns-resolver",
+    "ver": "0.23.2",
+    "repo": "https://github.com/bluejekyll/trust-dns",
+    "license": "MIT OR Apache-2.0"
+  }
+}

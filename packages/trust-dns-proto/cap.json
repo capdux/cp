@@ -1,0 +1,16 @@
+{
+  "name": "trust-dns-proto",
+  "version": "0.23.2",
+  "ver": "0.23.2",
+  "description": "Trust-DNS protocol library in pure CP: RFC 1035 wire & master-file codecs, full RR/DNSSEC/TSIG/NSEC/NSEC3 verification, Message/EDNS0/RFC 2136 Dynamic Update/NOTIFY/AXFR/IXFR, request multiplexer, caching & stub resolver, and UDP/TCP/DoT/DoH/DoQ/DoH3/mDNS transports",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "trust-dns-proto",
+    "ver": "0.23.2",
+    "repo": "https://github.com/bluejekyll/trust-dns",
+    "license": "MIT OR Apache-2.0"
+  }
+}
