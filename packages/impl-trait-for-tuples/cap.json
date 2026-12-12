@@ -1,0 +1,7 @@
+{
+  "name": "impl-trait-for-tuples",
+  "version": "0.2.3",
+  "description": "Attribute macro engine to implement traits for tuples in full-automatic and semi-automatic modes (CP port of crates.io/impl-trait-for-tuples)",
+  "license": "Apache-2.0/MIT",
+  "main": "src/index.cp"
+}

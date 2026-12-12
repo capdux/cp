@@ -1,0 +1,16 @@
+{
+  "name": "cranelift-frontend",
+  "version": "0.138.1",
+  "ver": "0.138.1",
+  "description": "Cranelift IR frontend library: FunctionBuilder, Braun et al. SSA construction with block sealing, Switch lowering (binary search + jump tables), Variable, and GC safepoint liveness & spilling",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "Apache-2.0 WITH LLVM-exception",
+  "source": {
+    "registry": "crates.io",
+    "name": "cranelift-frontend",
+    "ver": "0.138.1",
+    "repo": "https://github.com/bytecodealliance/wasmtime",
+    "license": "Apache-2.0 WITH LLVM-exception"
+  }
+}

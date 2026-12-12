@@ -1,0 +1,16 @@
+{
+  "name": "cranelift-isle",
+  "version": "0.138.1",
+  "ver": "0.138.1",
+  "description": "ISLE: Instruction Selection and Lowering Expressions — full compiler pipeline (lexer, parser, AST, semantic analysis, overlap & recursion checking, decision-tree trie, serializer, Rust codegen, and S-expression printer)",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "Apache-2.0 WITH LLVM-exception",
+  "source": {
+    "registry": "crates.io",
+    "name": "cranelift-isle",
+    "ver": "0.138.1",
+    "repo": "https://github.com/bytecodealliance/wasmtime/tree/main/cranelift/isle",
+    "license": "Apache-2.0 WITH LLVM-exception"
+  }
+}

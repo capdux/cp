@@ -1065,3 +1065,9 @@ git status --porcelain cpc_dev/src
 1. **「批量迁移 → 暴露编译器痛点 → 根治 `cpc` → 回归全绿」闭环优先于绕过**：Batch 1–7 连续命中 4 个高频 `cpc` 痛点（模块化未引入返回结构体类型、Trait 实现未默认 `pub`、`@[Copy]` 结构体 `let next = _;` 误报只读借用、非标识符接收者链式 `.insert()` 误判为 `?Message`）。直接花 5 分钟在 `cpc` 根治后，10 套长期红灯的模块化测试一次性 10/10 全绿，并永久消灭后续批次的手工规避成本。
 2. **1:1 Rust 吸收拒绝双套算法叠加与重复内联**：官方 Rust crate API 即是唯一真相源（Single Source of Truth）；如旧 `cap/test/testCap*.cp` 依赖早期自定义简化接口，优先薄壳转发或同步更新测试，严禁在同一包内长期并存两套重复实现；凡 `lib/`（`cap:*`）或 `packages/`（`@cap/*`）已有的上游依赖，必须通过 `cap.json` + `import` 复用而非重复内联。
 3. **并行子智能体严禁并发调用 `cap test -m`**：`cap test -m` 共享 `.cap/test-mod/` 目录，并行触发会产生文件竞态。**规则**：子智能体仅执行单文件隔离校验 `cpc --lib <file> > /tmp/chk_<pkg>.zig && zig ast-check /tmp/chk_<pkg>.zig`，由主智能体在合并后顺序执行 `cap test -m` 回归。
+
+
+### 6.38 第 37 轮 3 小时效率与 Token 审计固化（2026-12-13 09:40）
+1. **严禁子智能体嵌套派生孙智能体 + 重启防双写清理**：子智能体内部递归调用 `invoke_subagent` 会导致内存倍增触发看门狗重启，且残留旧子智能体与新派发子智能体会并发争抢同一 `packages/<pkg>/` 目录。**规则**：派发子智能体时一律禁止嵌套 `invoke_subagent`；重启恢复后先 `manage_subagents(Action="list")` 并 `kill` 任何重复在跑旧句柄，再启动 2 路平级子智能体。
+2. **三线并行隔离实测规范（`cap run` + `systemd-run --scope`）**：主智能体与 2 个子智能体并发验收包测试时，统一使用 `systemd-run --scope --slice=agy.slice -p MemoryMax=16G -p TasksMax=128 cap run cap/test/testPkg<Name>.cp`（隔离落盘至 `.cap/run-mod/<path>/`，零 `.cap/test-mod/` 竞态且有 16G 内存上限护栏）。
+3. **CP/Zig 0.17 一次编过速查（减少试错轮次）**：只读实例方法省略 `_`（防 E0123）；可选解包前先 `const opt = try expr; if (x := opt)`；避免使用 `meta` 作为局部变量名；Zig 0.17 使用 `std.mem.trimStart`（替代 `trimLeft`）；错误断言统一用 `try std.testing.expectError(Err, res)`。

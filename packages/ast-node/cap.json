@@ -1,0 +1,7 @@
+{
+  "name": "ast-node",
+  "version": "8.0.0",
+  "description": "SWC AST node derive and attribute macro expanders (Spanned, DeserializeEnum, Encode, Decode, ast_node, ast_serde) (CP port of crates.io/ast_node)",
+  "license": "Apache-2.0",
+  "main": "src/index.cp"
+}

@@ -1,0 +1,14 @@
+{
+  "name": "naga",
+  "version": "31.0.1",
+  "description": "Shader translation and validation infrastructure (WGSL, GLSL, SPIR-V, HLSL, MSL) — 1:1 port of crates.io/naga@31.0.1",
+  "entry": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "naga",
+    "ver": "31.0.1",
+    "repo": "https://github.com/gfx-rs/wgpu",
+    "license": "MIT OR Apache-2.0"
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "name": "web-atoms",
+  "version": "0.3.0",
+  "description": "HTML5/SVG/MathML/XML namespace atoms, C1 replacements, and complete 2,231-entry named character references table (CP port of crates.io/web_atoms)",
+  "license": "MIT OR Apache-2.0",
+  "main": "src/index.cp"
+}

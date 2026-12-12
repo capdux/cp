@@ -29983,5 +29983,15 @@
   "string-enum": "packages/string-enum/src/index.cp",
   "smart-default": "packages/smart-default/src/index.cp",
   "match-token": "packages/match-token/src/index.cp",
-  "derive-new": "packages/derive-new/src/index.cp"
+  "derive-new": "packages/derive-new/src/index.cp",
+  "gix": "packages/gix/src/index.cp",
+  "naga": "packages/naga/src/index.cp",
+  "regalloc2": "packages/regalloc2/src/index.cp",
+  "cranelift-frontend": "packages/cranelift-frontend/src/index.cp",
+  "cranelift-isle": "packages/cranelift-isle/src/index.cp",
+  "derive-getters": "packages/derive-getters/src/index.cp",
+  "impl-trait-for-tuples": "packages/impl-trait-for-tuples/src/index.cp",
+  "ast-node": "packages/ast-node/src/index.cp",
+  "web-atoms": "packages/web-atoms/src/index.cp",
+  "delegate": "packages/delegate/src/index.cp"
 }

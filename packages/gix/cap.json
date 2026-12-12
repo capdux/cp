@@ -1,0 +1,16 @@
+{
+  "name": "gix",
+  "version": "0.91.0",
+  "ver": "0.91.0",
+  "description": "High-level pure-CP Git implementation (Repository, Config, Open/Discover/Init, Objects, Trees, References, HEAD, Commits, Revisions, Remotes, Clone, Status, Worktrees, Submodules, Dirwalk) — 1:1 port of crates.io/gix@0.91.0",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "gix",
+    "ver": "0.91.0",
+    "repo": "https://github.com/GitoxideLabs/gitoxide",
+    "license": "MIT OR Apache-2.0"
+  }
+}

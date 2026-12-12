@@ -1,0 +1,7 @@
+{
+  "name": "delegate",
+  "version": "0.13.5",
+  "description": "Method, field, trait UFCS, associated const, async, and enum match delegation macro engine (CP port of crates.io/delegate)",
+  "license": "MIT OR Apache-2.0",
+  "main": "src/index.cp"
+}

@@ -1,0 +1,7 @@
+{
+  "name": "derive-getters",
+  "version": "0.5.0",
+  "description": "Simple boilerplate #[derive(Getters)] and #[derive(Dissolve)] generator (CP port of crates.io/derive-getters)",
+  "license": "MIT",
+  "main": "src/index.cp"
+}

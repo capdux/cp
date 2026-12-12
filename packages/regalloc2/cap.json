@@ -1,0 +1,16 @@
+{
+  "name": "regalloc2",
+  "version": "0.15.4",
+  "ver": "0.15.4",
+  "description": "Backtracking (Ion) and single-pass (Fastalloc) SSA register allocator with parallel move resolution, dominator tree, SSA validator, and symbolic allocation checker",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "Apache-2.0 WITH LLVM-exception",
+  "source": {
+    "registry": "crates.io",
+    "name": "regalloc2",
+    "ver": "0.15.4",
+    "repo": "https://github.com/bytecodealliance/regalloc2",
+    "license": "Apache-2.0 WITH LLVM-exception"
+  }
+}
