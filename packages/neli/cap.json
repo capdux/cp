@@ -1,0 +1,15 @@
+{
+  "name": "neli",
+  "ver": "0.7.5",
+  "description": "Type-safe Netlink library for Linux: Nlmsghdr, Genlmsghdr, RTNetlink (Ifinfomsg/Ifaddrmsg/Rtmsg/Ndmsg/Tcmsg), Process Connector, NL80211 constants, Nlattr/Rtattr, NlSocket, and NlRouter — pure CP port of crates.io/neli",
+  "main": "src/index.cp",
+  "license": "BSD-3-Clause",
+  "dependencies": {},
+  "source": {
+    "registry": "crates.io",
+    "name": "neli",
+    "ver": "0.7.5",
+    "repo": "https://github.com/jbaublitz/neli",
+    "license": "BSD-3-Clause"
+  }
+}

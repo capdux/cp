@@ -1,0 +1,17 @@
+{
+  "name": "netlink-proto",
+  "ver": "0.14.1",
+  "description": "Asynchronous Netlink protocol state machine, framed datagram codec, connection handle, and socket abstraction — pure CP port of crates.io/netlink-proto",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "dependencies": {
+    "netlink-packet-core": "workspace:*"
+  },
+  "source": {
+    "registry": "crates.io",
+    "name": "netlink-proto",
+    "ver": "0.14.1",
+    "repo": "https://github.com/rust-netlink/netlink-proto",
+    "license": "MIT"
+  }
+}

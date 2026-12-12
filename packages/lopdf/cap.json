@@ -1,0 +1,14 @@
+{
+  "name": "lopdf",
+  "ver": "0.48.0",
+  "description": "Pure CP library for PDF document manipulation (Object/Dictionary/Stream, Parser, Writer, Xref, Flate/ASCII85/ASCIIHex/PNG Predictor filters, ToUnicode CMap, Adobe Glyph List, PDF Encodings, RC4/Permissions Encryption, Outlines/TOC, Text Extraction) — port of crates.io/lopdf",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "crates.io",
+    "name": "lopdf",
+    "ver": "0.48.0",
+    "repo": "https://github.com/J-F-Liu/lopdf.git",
+    "license": "MIT"
+  }
+}

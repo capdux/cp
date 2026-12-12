@@ -1,0 +1,14 @@
+{
+  "name": "async-nats",
+  "ver": "0.53.0",
+  "description": "Complete pure-CP NATS client, wire protocol, JetStream (Streams, Pull/Push Consumers, Key-Value Store, Object Store), and Micro Services framework — port of crates.io/async-nats",
+  "main": "src/index.cp",
+  "license": "Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "async-nats",
+    "ver": "0.53.0",
+    "repo": "https://github.com/nats-io/nats.rs",
+    "license": "Apache-2.0"
+  }
+}

@@ -30003,5 +30003,15 @@
   "sea-bae": "packages/sea-bae/src/index.cp",
   "jiff-tzdb-platform": "packages/jiff-tzdb-platform/src/index.cp",
   "derive-utils": "packages/derive-utils/src/index.cp",
-  "ouroboros": "packages/ouroboros/src/index.cp"
+  "ouroboros": "packages/ouroboros/src/index.cp",
+  "async-nats": "packages/async-nats/src/index.cp",
+  "tokenizers": "packages/tokenizers/src/index.cp",
+  "alloy-primitives": "packages/alloy-primitives/src/index.cp",
+  "lopdf": "packages/lopdf/src/index.cp",
+  "async-graphql": "packages/async-graphql/src/index.cp",
+  "netlink-packet-route": "packages/netlink-packet-route/src/index.cp",
+  "netlink-proto": "packages/netlink-proto/src/index.cp",
+  "neli": "packages/neli/src/index.cp",
+  "cap-primitives": "packages/cap-primitives/src/index.cp",
+  "cap-std": "packages/cap-std/src/index.cp"
 }

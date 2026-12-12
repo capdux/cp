@@ -1,0 +1,14 @@
+{
+  "name": "async-graphql",
+  "ver": "7.2.1",
+  "description": "Full-featured GraphQL server library in pure CP: Lexer/Parser, Dynamic Schema & Query Execution Engine, Type Registry & SDL Exporter, Validation Rules, Complexity/Depth Limits, Introspection, DataLoader, Relay Connections, HTTP & graphql-transport-ws WebSocket protocol, Validators, and Apollo Federation — port of crates.io/async-graphql",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "async-graphql",
+    "ver": "7.2.1",
+    "repo": "https://github.com/async-graphql/async-graphql",
+    "license": "MIT OR Apache-2.0"
+  }
+}

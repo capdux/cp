@@ -1,0 +1,14 @@
+{
+  "name": "alloy-primitives",
+  "ver": "1.7.3",
+  "description": "Ethereum & EVM primitive types (U256, I256, FixedBytes, Address, Bloom, Bytes, Signature, Log, Keccak256, Units, TxKind, Sealed, Maps) — 1:1 pure CP port of crates.io/alloy-primitives",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "alloy-primitives",
+    "ver": "1.7.3",
+    "repo": "https://github.com/alloy-rs/core",
+    "license": "MIT OR Apache-2.0"
+  }
+}

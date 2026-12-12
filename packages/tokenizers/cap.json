@@ -1,0 +1,14 @@
+{
+  "name": "tokenizers",
+  "ver": "0.23.2",
+  "description": "Fast State-of-the-Art Tokenizers (BPE, WordPiece, WordLevel, Unigram/SentencePiece, Normalizers, PreTokenizers, PostProcessors, Decoders, Padding/Truncation, Trainers) — pure CP port of crates.io/tokenizers",
+  "main": "src/index.cp",
+  "license": "Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "tokenizers",
+    "ver": "0.23.2",
+    "repo": "https://github.com/huggingface/tokenizers",
+    "license": "Apache-2.0"
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "name": "cap-primitives",
+  "ver": "4.0.3",
+  "description": "Capability-based filesystem, network pool, clock, path sandbox, POSIX open-beneath, and Windows compatibility primitives — pure CP port of crates.io/cap-primitives",
+  "main": "src/index.cp",
+  "license": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
+  "dependencies": {},
+  "source": {
+    "registry": "crates.io",
+    "name": "cap-primitives",
+    "ver": "4.0.3",
+    "repo": "https://github.com/bytecodealliance/cap-std",
+    "license": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT"
+  }
+}

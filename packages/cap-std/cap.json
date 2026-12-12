@@ -1,0 +1,17 @@
+{
+  "name": "cap-std",
+  "ver": "4.0.3",
+  "description": "Capability-based version of the standard library: Dir, File, Utf8Dir, Utf8File, Pool, TcpListener, TcpStream, UdpSocket, UnixStream/Listener/Datagram, and Clocks — pure CP port of crates.io/cap-std",
+  "main": "src/index.cp",
+  "license": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
+  "dependencies": {
+    "cap-primitives": "workspace:*"
+  },
+  "source": {
+    "registry": "crates.io",
+    "name": "cap-std",
+    "ver": "4.0.3",
+    "repo": "https://github.com/bytecodealliance/cap-std",
+    "license": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT"
+  }
+}

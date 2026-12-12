@@ -1,0 +1,17 @@
+{
+  "name": "netlink-packet-route",
+  "ver": "0.34.0",
+  "description": "Linux RTNetlink binary packet codec: RouteNetlinkMessage, LinkMessage (with Bridge/Bond/Vlan/Vxlan/VF/AfSpec/Stats64), AddressMessage, AddrLabelMessage, RouteMessage, RuleMessage, NeighbourMessage, NeighbourTableMessage, PrefixMessage, NsidMessage, StatsMessage, and TcMessage — pure CP port of crates.io/netlink-packet-route",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "dependencies": {
+    "netlink-packet-core": "workspace:*"
+  },
+  "source": {
+    "registry": "crates.io",
+    "name": "netlink-packet-route",
+    "ver": "0.34.0",
+    "repo": "https://github.com/rust-netlink/netlink-packet-route",
+    "license": "MIT"
+  }
+}
