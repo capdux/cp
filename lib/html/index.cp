@@ -23,3 +23,12 @@ export {
     parseSrcset,
     HtmlAssetScanner,
 } from "./assetScanner.cp";
+
+// === Nodeless Frontend Build Suite: HTML Minifier ===
+export {
+    HtmlMinifyOptions,
+    HtmlMinifyStats,
+    HtmlMinifyResult,
+    minifyHtml,
+    minifyHtmlWithStats,
+} from "./minify.cp";

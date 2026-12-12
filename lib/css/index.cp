@@ -745,3 +745,36 @@ export {
     CssLengthPctPair,
     CssCornerRadii,
 } from "./size2d.cp";
+
+// === Nodeless Frontend Build Suite (Less, PurgeCSS, Tailwind On-Demand Generator) ===
+export {
+    LessError,
+    LessImportResolver,
+    LessCompileOptions,
+    LessVar,
+    LessMixinParam,
+    LessMixin,
+    LessContext,
+    compileLess,
+    stripLessComments,
+    combineSelectors,
+    minifyCssOutput,
+} from "./less.cp";
+
+export {
+    CssPurgeOptions,
+    UsedSymbols,
+    PurgeResult,
+    purgeCss,
+    purgeCssFromSources,
+    isSelectorUsed,
+} from "./purge.cp";
+
+export {
+    TailwindGenOptions,
+    TailwindGenResult,
+    compileTailwindFromSources,
+    scanTailwindClasses,
+    generateTailwindCss,
+    resolveUtilityDecl,
+} from "./tailwindGen.cp";

@@ -993,3 +993,10 @@ export {
     isPurePropertyAccess,
     isPureGlobalCall,
 } from "./knownGlobals.cp";
+
+// === Nodeless Frontend Build Suite: cap.bundle.json Named Module Dictionary ===
+export {
+    CapBundleModuleEntry,
+    CapBundleManifest,
+    computeShortHash,
+} from "./bundleManifest.cp";
