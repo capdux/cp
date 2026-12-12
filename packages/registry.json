@@ -29993,5 +29993,15 @@
   "impl-trait-for-tuples": "packages/impl-trait-for-tuples/src/index.cp",
   "ast-node": "packages/ast-node/src/index.cp",
   "web-atoms": "packages/web-atoms/src/index.cp",
-  "delegate": "packages/delegate/src/index.cp"
+  "delegate": "packages/delegate/src/index.cp",
+  "lalrpop": "packages/lalrpop/src/index.cp",
+  "ark-ec": "packages/ark-ec/src/index.cp",
+  "ark-poly": "packages/ark-poly/src/index.cp",
+  "ark-bn254": "packages/ark-bn254/src/index.cp",
+  "p521": "packages/p521/src/index.cp",
+  "interpolate-name": "packages/interpolate-name/src/index.cp",
+  "sea-bae": "packages/sea-bae/src/index.cp",
+  "jiff-tzdb-platform": "packages/jiff-tzdb-platform/src/index.cp",
+  "derive-utils": "packages/derive-utils/src/index.cp",
+  "ouroboros": "packages/ouroboros/src/index.cp"
 }

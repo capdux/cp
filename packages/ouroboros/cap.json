@@ -1,0 +1,7 @@
+{
+  "name": "ouroboros",
+  "version": "0.18.5",
+  "description": "Safe self-referencing struct runtime (AliasableBox, SelfCell) and #[self_referencing] borrow-graph validator & API generator (CP port of crates.io/ouroboros)",
+  "license": "MIT OR Apache-2.0",
+  "main": "src/index.cp"
+}

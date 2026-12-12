@@ -1,0 +1,16 @@
+{
+  "name": "ark-ec",
+  "version": "0.6.0",
+  "ver": "0.6.0",
+  "description": "Pure CP elliptic curve cryptography library (ark-ec@0.6.0): Short Weierstrass, Twisted Edwards, Double-Odd models, Pippenger/GLV/wNAF scalar multiplication, RFC 9380 hash-to-curve (SWU/WB/Elligator2), and BN/BLS12/BW6/MNT4/MNT6 pairings",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "ark-ec",
+    "ver": "0.6.0",
+    "repo": "https://github.com/arkworks-rs/algebra",
+    "license": "MIT OR Apache-2.0"
+  }
+}

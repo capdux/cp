@@ -1,0 +1,7 @@
+{
+  "name": "jiff-tzdb-platform",
+  "version": "1.0.0",
+  "description": "Platform-conditional bundled IANA Time Zone Database wrapper for Jiff (CP port of crates.io/jiff-tzdb-platform)",
+  "license": "Unlicense OR MIT",
+  "main": "src/index.cp"
+}

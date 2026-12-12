@@ -1,0 +1,7 @@
+{
+  "name": "derive-utils",
+  "version": "0.16.0",
+  "description": "Procedural macro helper for deriving traits on enums by delegating to variants (CP port of crates.io/derive_utils)",
+  "license": "Apache-2.0 OR MIT",
+  "main": "src/index.cp"
+}

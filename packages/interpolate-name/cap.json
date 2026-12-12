@@ -1,0 +1,7 @@
+{
+  "name": "interpolate-name",
+  "version": "0.2.4",
+  "description": "Procedural macro expanders for #[interpolate_name] and #[interpolate_test] (CP port of crates.io/interpolate_name)",
+  "license": "MIT",
+  "main": "src/index.cp"
+}

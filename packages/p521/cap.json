@@ -1,0 +1,16 @@
+{
+  "name": "p521",
+  "version": "0.14.1",
+  "ver": "0.14.1",
+  "description": "Pure CP implementation of the NIST P-521 (secp521r1) elliptic curve: 64-bit & 32-bit fiat-crypto prime field arithmetic, Montgomery scalar field, complete projective curve arithmetic, precomputed basepoint tables, SEC1 codec, ECDH, ECDSA (SHA-512 & RFC 6979), hash-to-curve (RFC 9380 SSWU), and NIST test vectors",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "Apache-2.0 OR MIT",
+  "source": {
+    "registry": "crates.io",
+    "name": "p521",
+    "ver": "0.14.1",
+    "repo": "https://github.com/RustCrypto/elliptic-curves",
+    "license": "Apache-2.0 OR MIT"
+  }
+}

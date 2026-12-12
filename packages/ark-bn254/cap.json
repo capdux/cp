@@ -1,0 +1,19 @@
+{
+  "name": "ark-bn254",
+  "version": "0.6.0",
+  "ver": "0.6.0",
+  "description": "Pure CP implementation of the BN254 (alt_bn128) pairing-friendly elliptic curve (Fq, Fr, Fq2, Fq6, Fq12, G1, G2, GLV endomorphisms, fast G2 subgroup check, and optimal Ate pairing)",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "dep": {
+    "ark-ec": "workspace:*"
+  },
+  "source": {
+    "registry": "crates.io",
+    "name": "ark-bn254",
+    "ver": "0.6.0",
+    "repo": "https://github.com/arkworks-rs/algebra",
+    "license": "MIT OR Apache-2.0"
+  }
+}

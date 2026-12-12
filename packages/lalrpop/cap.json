@@ -1,0 +1,16 @@
+{
+  "name": "lalrpop",
+  "version": "0.23.2",
+  "ver": "0.23.2",
+  "description": "Pure CP implementation of LALRPOP (lalrpop@0.23.2): LR(1)/LALR(1) & Lane-Table parser generator with .lalrpop lexer/parser, NFA/DFA regex lexer generator, macro/EBNF/precedence normalization, conflict counterexample tracer, table-driven & recursive-ascent codegen, and live LR(1) runtime",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "Apache-2.0 OR MIT",
+  "source": {
+    "registry": "crates.io",
+    "name": "lalrpop",
+    "ver": "0.23.2",
+    "repo": "https://github.com/lalrpop/lalrpop",
+    "license": "Apache-2.0 OR MIT"
+  }
+}

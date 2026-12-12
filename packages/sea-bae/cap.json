@@ -1,0 +1,7 @@
+{
+  "name": "sea-bae",
+  "version": "0.2.2",
+  "description": "#[derive(FromAttributes)] attribute parser codegen and runtime key-value/switch parser (CP port of crates.io/sea-bae)",
+  "license": "MIT",
+  "main": "src/index.cp"
+}

@@ -1,0 +1,19 @@
+{
+  "name": "ark-poly",
+  "version": "0.6.0",
+  "ver": "0.6.0",
+  "description": "Pure CP polynomial arithmetic & FFT library (ark-poly@0.6.0): Radix-2, Mixed-Radix & General Evaluation Domains, FFT/IFFT/coset FFT, Dense & Sparse Univariate polynomials, Evaluations, Multivariate Sparse polynomials, and Dense & Sparse Multilinear Extensions",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "dep": {
+    "ark-ec": "workspace:*"
+  },
+  "source": {
+    "registry": "crates.io",
+    "name": "ark-poly",
+    "ver": "0.6.0",
+    "repo": "https://github.com/arkworks-rs/algebra",
+    "license": "MIT OR Apache-2.0"
+  }
+}
