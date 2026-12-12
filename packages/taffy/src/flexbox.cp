@@ -110,6 +110,8 @@ struct FlexItem {
     content_flex_fraction: f32 = 0.0;
     // The position of the bottom edge of this item
     baseline: f32 = 0.0;
+    // Whether `baseline` came from an intrinsic child baseline (vs synthesized from pre-stretch cross size)
+    has_intrinsic_baseline: bool = false;
     // A temporary value for the main offset
     //
     // Offset is the relative position from the item's natural flow position based on
@@ -2775,6 +2777,7 @@ pub fn computeFlexboxLayout(
             // The size that this item wants to be
             // The size that this item wants to be, plus any padding and border
             const item_h_for_bl = if (is_row) cross_sz else items[k].target_main_size;
+            items[k].has_intrinsic_baseline = (measured_baseline != null && items[k].overflow_y == .Visible);
             const item_bl = flexChildFirstBaseline(measured_baseline, item_h_for_bl, items[k].overflow_y);
             items[k].baseline = item_bl;
 
@@ -2854,7 +2857,8 @@ pub fn computeFlexboxLayout(
     if (input.run_mode == .ComputeSize) {
         // Propagate first baseline even during ComputeSize so outer baseline alignment works accurately
         let est_bl: f32? = null;
-        if (item_count > 0 && style.overflow.y == .Visible) {
+        const container_suppresses_bl_est = style.contain.suppressesBaseline() || style.overflow.y != .Visible;
+        if (item_count > 0 && !container_suppresses_bl_est) {
             if (is_row) {
                 const first_line_idx: usize = if (is_wrap_reverse && line_count > 0) (line_count - 1) else 0;
                 if (lines[first_line_idx].has_baseline) {
@@ -2871,10 +2875,50 @@ pub fn computeFlexboxLayout(
                     est_bl = border.top + padding.top + lines[first_line_idx].max_baseline;
                 } else {
                     const fi = lines[first_line_idx].start_idx;
-                    est_bl = border.top + padding.top + items[fi].margin_cross_start + items[fi].baseline;
+                    if (!items[fi].contain.suppressesBaseline()) {
+                        // Account for align-content: stretch on line cross size and align-self: stretch on item cross size
+                        // so empty stretched children synthesize baseline from their stretched border-box height (not 0.0).
+                        const ac_est: AlignContent = style.align_content orelse .Stretch;
+                        const free_cross_est = container_inner_cross - total_lines_cross;
+                        let first_line_cross = lines[first_line_idx].cross_size;
+                        if (ac_est == .Stretch && free_cross_est > 0.0 && line_count > 0) {
+                            first_line_cross += free_cross_est / (line_count as f32);
+                        }
+                        let item_cross = items[fi].target_cross_size;
+                        if (items[fi].align_self == .Stretch
+                            && items[fi].explicit_cross == null
+                            && items[fi].aspect_ratio == null
+                            && !items[fi].is_replaced
+                            && !items[fi].margin_cross_start_auto
+                            && !items[fi].margin_cross_end_auto)
+                        {
+                            const stretched = f32Max(
+                                items[fi].pb_cross,
+                                first_line_cross - items[fi].margin_cross_start - items[fi].margin_cross_end
+                            );
+                            item_cross = f32Max(items[fi].pb_cross, f32Clamp(stretched, items[fi].min_cross, items[fi].max_cross));
+                        }
+                        const eff_bl = if (items[fi].has_intrinsic_baseline) items[fi].baseline else item_cross;
+                        const free_item_cross = first_line_cross - item_cross - items[fi].margin_cross_start - items[fi].margin_cross_end;
+                        let align_off: f32 = 0.0;
+                        if (items[fi].margin_cross_start_auto && items[fi].margin_cross_end_auto) {
+                            align_off = f32Max(0.0, free_item_cross) * 0.5;
+                        } else if (items[fi].margin_cross_start_auto) {
+                            align_off = f32Max(0.0, free_item_cross);
+                        } else if (!items[fi].margin_cross_end_auto) {
+                            align_off = switch (items[fi].align_self) {
+                                .Center => free_item_cross * 0.5,
+                                .FlexEnd, .End => free_item_cross,
+                                else => 0.0,
+                            };
+                        }
+                        est_bl = border.top + padding.top + align_off + items[fi].margin_cross_start + eff_bl;
+                    }
                 }
             } else {
-                est_bl = border.top + padding.top + items[0].margin_main_start + items[0].baseline;
+                if (!items[0].contain.suppressesBaseline()) {
+                    est_bl = border.top + padding.top + items[0].margin_main_start + items[0].baseline;
+                }
             }
         }
         return LayoutOutput{
