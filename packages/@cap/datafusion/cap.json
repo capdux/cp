@@ -1,0 +1,23 @@
+{
+  "name": "@cap/datafusion",
+  "ver": "56.0.0",
+  "description": "Apache DataFusion native Rust Arrow SQL query planner and execution engine C-ABI bindings for CP",
+  "main": "src/index.cp",
+  "license": "Apache-2.0",
+  "sys": {
+    "cp_datafusion": {
+      "prebuilt": "prebuilt"
+    },
+    "c": {},
+    "m": {},
+    "pthread": {},
+    "dl": {}
+  },
+  "source": {
+    "registry": "crates.io",
+    "name": "datafusion",
+    "version": "56.0.0",
+    "repo": "https://github.com/apache/datafusion",
+    "license": "Apache-2.0"
+  }
+}

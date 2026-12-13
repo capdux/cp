@@ -1,0 +1,23 @@
+{
+  "name": "@cap/rustybuzz",
+  "ver": "1.0.0",
+  "description": "rustybuzz native Rust HarfBuzz-compatible OpenType text shaping engine C-ABI bindings for CP",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "sys": {
+    "cp_rustybuzz": {
+      "prebuilt": "prebuilt"
+    },
+    "c": {},
+    "m": {},
+    "pthread": {},
+    "dl": {}
+  },
+  "source": {
+    "registry": "crates.io",
+    "name": "rustybuzz",
+    "version": "0.20.1",
+    "repo": "https://github.com/harfbuzz/rustybuzz",
+    "license": "MIT"
+  }
+}

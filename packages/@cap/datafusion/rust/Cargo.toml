@@ -1,0 +1,22 @@
+[workspace]
+
+[package]
+name = "cp_datafusion"
+version = "56.0.0"
+edition = "2021"
+license = "Apache-2.0"
+description = "Thin C-ABI cdylib bridge exposing native Rust Apache DataFusion SQL query planner and Arrow execution engine to CP"
+
+[lib]
+name = "cp_datafusion"
+crate-type = ["cdylib"]
+
+[dependencies]
+datafusion = { version = "56.0.0", default-features = false, features = ["sql", "string_expressions", "math_expressions"] }
+tokio = { version = "1", features = ["rt"] }
+
+[profile.release]
+opt-level = 3
+lto = false
+codegen-units = 16
+strip = "symbols"

@@ -1,0 +1,22 @@
+[workspace]
+
+[package]
+name = "cp_diesel"
+version = "2.4.1"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Thin C-ABI cdylib bridge exposing native Rust Diesel ORM (SQLite connection, typed DSL query builder, debug_query, sql_query) to CP"
+
+[lib]
+name = "cp_diesel"
+crate-type = ["cdylib"]
+
+[dependencies]
+diesel = { version = "2.4.1", features = ["sqlite", "returning_clauses_for_sqlite_3_35"] }
+libsqlite3-sys = { version = "*", features = ["bundled"] }
+
+[profile.release]
+opt-level = 3
+lto = false
+codegen-units = 16
+strip = "symbols"

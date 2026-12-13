@@ -1,0 +1,23 @@
+{
+  "name": "@cap/blst",
+  "ver": "1.0.0",
+  "description": "blst native Rust BLS12-381 signature & pairing library C-ABI bindings for CP",
+  "main": "src/index.cp",
+  "license": "Apache-2.0",
+  "sys": {
+    "cp_blst": {
+      "prebuilt": "prebuilt"
+    },
+    "c": {},
+    "m": {},
+    "pthread": {},
+    "dl": {}
+  },
+  "source": {
+    "registry": "crates.io",
+    "name": "blst",
+    "version": "0.3.17",
+    "repo": "https://github.com/supranational/blst",
+    "license": "Apache-2.0"
+  }
+}

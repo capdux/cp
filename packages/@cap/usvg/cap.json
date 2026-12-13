@@ -1,0 +1,23 @@
+{
+  "name": "@cap/usvg",
+  "ver": "1.0.0",
+  "description": "usvg native Rust SVG parser & simplifier C-ABI bindings for CP",
+  "main": "src/index.cp",
+  "license": "Apache-2.0 OR MIT",
+  "sys": {
+    "cp_usvg": {
+      "prebuilt": "prebuilt"
+    },
+    "c": {},
+    "m": {},
+    "pthread": {},
+    "dl": {}
+  },
+  "source": {
+    "registry": "crates.io",
+    "name": "usvg",
+    "version": "0.51.0",
+    "repo": "https://github.com/linebender/resvg",
+    "license": "Apache-2.0 OR MIT"
+  }
+}

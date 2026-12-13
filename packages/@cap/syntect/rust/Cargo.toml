@@ -1,0 +1,21 @@
+[workspace]
+
+[package]
+name = "cp_syntect"
+version = "1.0.0"
+edition = "2021"
+license = "MIT"
+description = "Thin C-ABI cdylib bridge exposing native Rust syntect TextMate syntax highlighter to CP"
+
+[lib]
+name = "cp_syntect"
+crate-type = ["cdylib"]
+
+[dependencies]
+syntect = { version = "5.3.0", default-features = false, features = ["default-fancy"] }
+
+[profile.release]
+opt-level = 3
+lto = false
+codegen-units = 16
+strip = "symbols"

@@ -30447,5 +30447,77 @@
     "main": "src/index.cp",
     "license": "Unicode-3.0",
     "kind": "native-cdylib"
+  },
+  "@cap/usvg": {
+    "version": "0.51.0",
+    "description": "usvg native Rust SVG parser & simplifier C-ABI bindings for CP",
+    "path": "packages/@cap/usvg",
+    "main": "src/index.cp",
+    "license": "Apache-2.0 OR MIT",
+    "kind": "native-cdylib"
+  },
+  "@cap/syntect": {
+    "version": "5.3.0",
+    "description": "syntect native Rust TextMate syntax highlighting engine C-ABI bindings for CP",
+    "path": "packages/@cap/syntect",
+    "main": "src/index.cp",
+    "license": "MIT",
+    "kind": "native-cdylib"
+  },
+  "@cap/rustybuzz": {
+    "version": "0.20.1",
+    "description": "rustybuzz native Rust HarfBuzz-compatible OpenType text shaping engine C-ABI bindings for CP",
+    "path": "packages/@cap/rustybuzz",
+    "main": "src/index.cp",
+    "license": "MIT",
+    "kind": "native-cdylib"
+  },
+  "@cap/sea-query": {
+    "version": "1.0.2",
+    "description": "sea-query native Rust dynamic SQL query builder (MySQL/Postgres/SQLite) C-ABI bindings for CP",
+    "path": "packages/@cap/sea-query",
+    "main": "src/index.cp",
+    "license": "MIT OR Apache-2.0",
+    "kind": "native-cdylib"
+  },
+  "@cap/xml5ever": {
+    "version": "0.40.0",
+    "description": "xml5ever native Rust Servo XML5 streaming parser C-ABI bindings for CP",
+    "path": "packages/@cap/xml5ever",
+    "main": "src/index.cp",
+    "license": "MIT OR Apache-2.0",
+    "kind": "native-cdylib"
+  },
+  "@cap/blst": {
+    "version": "0.3.17",
+    "description": "blst native Rust BLS12-381 signature & pairing library C-ABI bindings for CP",
+    "path": "packages/@cap/blst",
+    "main": "src/index.cp",
+    "license": "Apache-2.0",
+    "kind": "native-cdylib"
+  },
+  "@cap/diesel": {
+    "version": "2.4.1",
+    "description": "Diesel ORM native Rust C-ABI bindings (bundled SQLite connection, typed DSL query builder, debug_query, sql_query) for CP",
+    "path": "packages/@cap/diesel",
+    "main": "src/index.cp",
+    "license": "MIT OR Apache-2.0",
+    "kind": "native-cdylib"
+  },
+  "@cap/wasmtime": {
+    "version": "51.0.1",
+    "description": "Wasmtime native Rust WebAssembly JIT runtime C-ABI bindings (Engine, Module, WAT/WASM compilation, exported function execution) for CP",
+    "path": "packages/@cap/wasmtime",
+    "main": "src/index.cp",
+    "license": "Apache-2.0 WITH LLVM-exception",
+    "kind": "native-cdylib"
+  },
+  "@cap/datafusion": {
+    "version": "56.0.0",
+    "description": "Apache DataFusion native Rust Arrow SQL query planner and execution engine C-ABI bindings for CP",
+    "path": "packages/@cap/datafusion",
+    "main": "src/index.cp",
+    "license": "Apache-2.0",
+    "kind": "native-cdylib"
   }
 }

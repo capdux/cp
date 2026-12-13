@@ -1,0 +1,23 @@
+{
+  "name": "@cap/wasmtime",
+  "ver": "51.0.1",
+  "description": "Wasmtime native Rust WebAssembly JIT runtime C-ABI bindings (Engine, Module, WAT/WASM compilation, exported function execution) for CP",
+  "main": "src/index.cp",
+  "license": "Apache-2.0 WITH LLVM-exception",
+  "sys": {
+    "cp_wasmtime": {
+      "prebuilt": "prebuilt"
+    },
+    "c": {},
+    "m": {},
+    "pthread": {},
+    "dl": {}
+  },
+  "source": {
+    "registry": "crates.io",
+    "name": "wasmtime",
+    "version": "51.0.1",
+    "repo": "https://github.com/bytecodealliance/wasmtime",
+    "license": "Apache-2.0 WITH LLVM-exception"
+  }
+}

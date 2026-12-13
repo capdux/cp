@@ -1,0 +1,23 @@
+{
+  "name": "@cap/xml5ever",
+  "ver": "1.0.0",
+  "description": "xml5ever native Rust Servo XML5 streaming parser C-ABI bindings for CP",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "sys": {
+    "cp_xml5ever": {
+      "prebuilt": "prebuilt"
+    },
+    "c": {},
+    "m": {},
+    "pthread": {},
+    "dl": {}
+  },
+  "source": {
+    "registry": "crates.io",
+    "name": "xml5ever",
+    "version": "0.40.0",
+    "repo": "https://github.com/servo/html5ever",
+    "license": "MIT OR Apache-2.0"
+  }
+}

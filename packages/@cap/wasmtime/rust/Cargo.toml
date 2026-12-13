@@ -1,0 +1,21 @@
+[workspace]
+
+[package]
+name = "cp_wasmtime"
+version = "51.0.1"
+edition = "2021"
+license = "Apache-2.0 WITH LLVM-exception"
+description = "Thin C-ABI cdylib bridge exposing native Rust Wasmtime WebAssembly JIT runtime (Engine, Module, WAT/WASM compilation, typed execution) to CP"
+
+[lib]
+name = "cp_wasmtime"
+crate-type = ["cdylib"]
+
+[dependencies]
+wasmtime = { version = "51.0.1", default-features = false, features = ["cranelift", "wat", "runtime", "std"] }
+
+[profile.release]
+opt-level = 3
+lto = false
+codegen-units = 16
+strip = "symbols"

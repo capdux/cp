@@ -1,0 +1,23 @@
+{
+  "name": "@cap/sea-query",
+  "ver": "1.0.0",
+  "description": "sea-query native Rust dynamic SQL query builder (MySQL/Postgres/SQLite) C-ABI bindings for CP",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "sys": {
+    "cp_sea_query": {
+      "prebuilt": "prebuilt"
+    },
+    "c": {},
+    "m": {},
+    "pthread": {},
+    "dl": {}
+  },
+  "source": {
+    "registry": "crates.io",
+    "name": "sea-query",
+    "version": "1.0.2",
+    "repo": "https://github.com/SeaQL/sea-query",
+    "license": "MIT OR Apache-2.0"
+  }
+}

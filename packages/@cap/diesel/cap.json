@@ -1,0 +1,23 @@
+{
+  "name": "@cap/diesel",
+  "ver": "2.4.1",
+  "description": "Diesel ORM native Rust C-ABI bindings (bundled SQLite connection, typed DSL query builder, debug_query, sql_query) for CP",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "sys": {
+    "cp_diesel": {
+      "prebuilt": "prebuilt"
+    },
+    "c": {},
+    "m": {},
+    "pthread": {},
+    "dl": {}
+  },
+  "source": {
+    "registry": "crates.io",
+    "name": "diesel",
+    "version": "2.4.1",
+    "repo": "https://github.com/diesel-rs/diesel",
+    "license": "MIT OR Apache-2.0"
+  }
+}

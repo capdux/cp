@@ -1,0 +1,21 @@
+[workspace]
+
+[package]
+name = "cp_rustybuzz"
+version = "1.0.0"
+edition = "2021"
+license = "MIT"
+description = "Thin C-ABI cdylib bridge exposing native Rust rustybuzz OpenType text shaping engine to CP"
+
+[lib]
+name = "cp_rustybuzz"
+crate-type = ["cdylib"]
+
+[dependencies]
+rustybuzz = "0.20.1"
+
+[profile.release]
+opt-level = 3
+lto = false
+codegen-units = 16
+strip = "symbols"

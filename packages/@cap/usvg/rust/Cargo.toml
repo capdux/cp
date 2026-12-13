@@ -1,0 +1,21 @@
+[workspace]
+
+[package]
+name = "cp_usvg"
+version = "1.0.0"
+edition = "2021"
+license = "Apache-2.0 OR MIT"
+description = "Thin C-ABI cdylib bridge exposing native Rust usvg SVG parser & simplifier to CP"
+
+[lib]
+name = "cp_usvg"
+crate-type = ["cdylib"]
+
+[dependencies]
+usvg = { version = "0.51.0", default-features = false, features = ["writer"] }
+
+[profile.release]
+opt-level = 3
+lto = false
+codegen-units = 16
+strip = "symbols"
