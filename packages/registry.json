@@ -34772,6 +34772,20 @@
         "@cap/yyjson"
       ],
       "absorbed_at": "2026-12-13"
+    },
+    {
+      "source_registry": "c",
+      "source_name": "ffmpeg",
+      "source_repo": "https://github.com/FFmpeg/FFmpeg",
+      "license": "LGPL-2.1-or-later",
+      "cp_target": "@cap/ffmpeg",
+      "kind": "native-c-prebuilt",
+      "aliases": [
+        "ffmpeg",
+        "libav",
+        "@cap/ffmpeg"
+      ],
+      "absorbed_at": "2026-12-13"
     }
   ],
   "cap:task": {

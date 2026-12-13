@@ -1,0 +1,42 @@
+{
+  "name": "@cap/ffmpeg",
+  "ver": "7.1.1",
+  "description": "FFmpeg 7.1.1 (LGPL-2.1-or-later) slimmed shared libraries (libavformat/libavcodec/libavutil/libswscale/libswresample/libavfilter) + CP RAII bindings for media probing, video frame extraction, video encoding, audio decoding/resampling, and remuxing",
+  "main": "src/index.cp",
+  "license": "LGPL-2.1-or-later",
+  "license_notice": "Built with --enable-shared --disable-gpl --disable-nonfree (pure LGPL-2.1-or-later). Dynamically linked; when redistributing, retain FFmpeg LGPL license text and allow replacing libav*.so.",
+  "sys": {
+    "cp_ffmpeg": {
+      "prebuilt": "prebuilt"
+    },
+    "avformat": {
+      "prebuilt": "prebuilt"
+    },
+    "avcodec": {
+      "prebuilt": "prebuilt"
+    },
+    "avfilter": {
+      "prebuilt": "prebuilt"
+    },
+    "swscale": {
+      "prebuilt": "prebuilt"
+    },
+    "swresample": {
+      "prebuilt": "prebuilt"
+    },
+    "avutil": {
+      "prebuilt": "prebuilt"
+    },
+    "c": {},
+    "m": {},
+    "pthread": {},
+    "dl": {}
+  },
+  "source": {
+    "registry": "c",
+    "name": "ffmpeg",
+    "version": "7.1.1",
+    "repo": "https://github.com/FFmpeg/FFmpeg",
+    "license": "LGPL-2.1-or-later"
+  }
+}

@@ -3183,6 +3183,10 @@ fn buildPackage(allocator: std.mem.Allocator, args: []const []const u8) !void {
     } else |_| {}
     defer if (mf_opt) |*m| m.deinit(allocator);
 
+    if (mf_content) |mc| {
+        @import("task.zig").scanManifestLicenseNotices(allocator, mc);
+    }
+
     if (mf_opt) |*mf| {
         mf.verifyLockfile(lk) catch |e| {
             std.debug.print("Error: Lockfile mismatch with cap.json. Run `cap install` to update.\n", .{});

@@ -632,6 +632,93 @@ fn generateStarterTaskCp() []const u8 {
     ;
 }
 
+fn containsAsciiIgnoreCase(haystack: []const u8, needle: []const u8) bool {
+    if (needle.len == 0 or haystack.len < needle.len) return false;
+    var i: usize = 0;
+    while (i + needle.len <= haystack.len) : (i += 1) {
+        var matched = true;
+        var j: usize = 0;
+        while (j < needle.len) : (j += 1) {
+            if (std.ascii.toUpper(haystack[i + j]) != std.ascii.toUpper(needle[j])) {
+                matched = false;
+                break;
+            }
+        }
+        if (matched) return true;
+    }
+    return false;
+}
+
+/// Inspect `{pkg_dir}/cap.json` and print a `[cap license]` notice when the package
+/// uses a copyleft license (LGPL/GPL/AGPL) or declares an explicit `license_notice`.
+pub fn emitPackageLicenseNotice(
+    allocator: std.mem.Allocator,
+    pkg_dir: []const u8,
+    pkg_display: []const u8,
+) void {
+    const manifest_path = std.fmt.allocPrint(allocator, "{s}/cap.json", .{pkg_dir}) catch return;
+    defer allocator.free(manifest_path);
+    const raw = main_mod.fs_shim.cwd().readFileAlloc(allocator, manifest_path, 512 * 1024) catch return;
+    defer allocator.free(raw);
+
+    var parsed = std.json.parseFromSlice(std.json.Value, allocator, raw, .{}) catch return;
+    defer parsed.deinit();
+    if (parsed.value != .object) return;
+    const obj = parsed.value.object;
+
+    const license = if (obj.get("license")) |v| (if (v == .string) v.string else "") else "";
+    const explicit_notice = if (obj.get("license_notice")) |v| (if (v == .string) v.string else "") else "";
+
+    const is_lgpl = containsAsciiIgnoreCase(license, "LGPL");
+    const is_agpl = containsAsciiIgnoreCase(license, "AGPL");
+    const is_gpl = !is_lgpl and !is_agpl and containsAsciiIgnoreCase(license, "GPL");
+
+    if (explicit_notice.len > 0) {
+        std.debug.print("[cap license] {s} ({s}): {s}\n", .{ pkg_display, if (license.len > 0) license else "custom", explicit_notice });
+    } else if (is_lgpl) {
+        std.debug.print("[cap license] {s} ({s}): dynamically linked LGPL library; retain license text and allow replacing shared .so when redistributing.\n", .{ pkg_display, license });
+    } else if (is_agpl) {
+        std.debug.print("[cap license] {s} ({s}): AGPL copyleft dependency; review network/redistribution source-disclosure obligations.\n", .{ pkg_display, license });
+    } else if (is_gpl) {
+        std.debug.print("[cap license] {s} ({s}): GPL copyleft dependency; review redistribution license compatibility.\n", .{ pkg_display, license });
+    }
+}
+
+/// Scan a project's `cap.json` dependencies for `@cap/*` or local packages with copyleft licenses.
+pub fn scanManifestLicenseNotices(allocator: std.mem.Allocator, manifest_content: []const u8) void {
+    var parsed = std.json.parseFromSlice(std.json.Value, allocator, manifest_content, .{}) catch return;
+    defer parsed.deinit();
+    if (parsed.value != .object) return;
+    const obj = parsed.value.object;
+
+    const dep_keys = [_][]const u8{ "deps", "dependencies" };
+    for (dep_keys) |dk| {
+        if (obj.get(dk)) |dv| {
+            if (dv != .object) continue;
+            var it = dv.object.iterator();
+            while (it.next()) |entry| {
+                const dep_name = entry.key_ptr.*;
+                const roots = [_][]const u8{ "cap_modules", "/data/dev/cp/packages" };
+                for (roots) |root| {
+                    const pdir = std.fmt.allocPrint(allocator, "{s}/{s}", .{ root, dep_name }) catch continue;
+                    defer allocator.free(pdir);
+                    const cpath = std.fmt.allocPrint(allocator, "{s}/cap.json", .{pdir}) catch continue;
+                    defer allocator.free(cpath);
+                    if (main_mod.fs_shim.cwd().readFileAlloc(allocator, cpath, 16)) |probe| {
+                        allocator.free(probe);
+                        emitPackageLicenseNotice(allocator, pdir, dep_name);
+                        break;
+                    } else |_| {
+                        // Also try emitting directly if file was larger than 16 bytes (FileTooBig)
+                        emitPackageLicenseNotice(allocator, pdir, dep_name);
+                        break;
+                    }
+                }
+            }
+        }
+    }
+}
+
 /// Scan `task.cp` for `from "@cap/<pkg>"` imports and collect `-L`, `-l`, `-rpath` flags
 /// for any prebuilt native `.so` libraries in `/data/dev/cp/packages/@cap/<pkg>/prebuilt/linux-x86_64/`.
 pub fn collectCapPrebuiltLinkFlags(
@@ -643,6 +730,9 @@ pub fn collectCapPrebuiltLinkFlags(
     const content = main_mod.fs_shim.cwd().readFileAlloc(allocator, task_file, 2 * 1024 * 1024) catch return;
     defer allocator.free(content);
 
+    var seen_pkgs: std.ArrayList([]const u8) = .empty;
+    defer seen_pkgs.deinit(allocator);
+
     var pos: usize = 0;
     const needle = "@cap/";
     while (std.mem.indexOfPos(u8, content, pos, needle)) |idx| {
@@ -652,6 +742,16 @@ pub fn collectCapPrebuiltLinkFlags(
         pos = end + 1;
         const pkg_name = content[start..end];
         if (pkg_name.len == 0) continue;
+
+        var already_seen = false;
+        for (seen_pkgs.items) |sp| {
+            if (std.mem.eql(u8, sp, pkg_name)) {
+                already_seen = true;
+                break;
+            }
+        }
+        if (already_seen) continue;
+        try seen_pkgs.append(allocator, pkg_name);
 
         const roots = [_][]const u8{
             "cap_modules/@cap",
@@ -664,6 +764,12 @@ pub fn collectCapPrebuiltLinkFlags(
                 continue;
             };
             defer dir.close(main_mod.global_io);
+
+            const pkg_dir = try std.fmt.allocPrint(allocator, "{s}/{s}", .{ root, pkg_name });
+            defer allocator.free(pkg_dir);
+            const pkg_disp = try std.fmt.allocPrint(allocator, "@cap/{s}", .{pkg_name});
+            defer allocator.free(pkg_disp);
+            emitPackageLicenseNotice(allocator, pkg_dir, pkg_disp);
 
             try owned_strs.append(allocator, pb_dir);
             try zig_argv.append(allocator, "-L");
