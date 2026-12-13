@@ -378,7 +378,9 @@ impl<'a> Parser<'a> {
         let ret_ty = if self.peek() == Some(&Token::Colon) || self.peek() == Some(&Token::Arrow) {
             self.bump()?;
             self.parse_type()?
-        } else if self.peek().map(Self::is_type_start).unwrap_or(false) {
+        } else if self.peek().map(Self::is_type_start).unwrap_or(false)
+            || self.peek() == Some(&Token::LParen)
+        {
             self.parse_type()?
         } else {
             Type::Void
