@@ -1,5 +1,7 @@
 // Origin: Pure-CP Stdlib (Zero-Alloc LZW Compressor & Decompressor) | Created: 2026-11-21
 
+const std = @import("std");
+
 pub const LZW_MAX_BITS: u8 = 12;
 pub const LZW_TABLE_SIZE: usize = 4096;
 pub const LZW_MIN_CODE_BITS: u8 = 2;
@@ -16,6 +18,25 @@ const NO_PREV: u16 = 0xFFFF;
 pub enum LzwBitOrder: u8 {
     lsb = 0,
     msb = 1,
+
+    pub const LsbFirst: LzwBitOrder = LzwBitOrder.lsb;
+    pub const MsbFirst: LzwBitOrder = LzwBitOrder.msb;
+}
+
+/// Error set for allocating LZW helpers (`compress`, `decompress`, `decompressWithMaxSize`).
+pub err LzwError {
+    InvalidConfig,
+    InvalidData,
+    TruncatedInput,
+    OutputTooLarge,
+    OutOfMemory,
+}
+
+/// Configuration for allocating LZW helpers (`compress`, `decompress`, `decompressWithMaxSize`).
+pub struct LzwConfig {
+    min_code_size: u8 = 8,
+    bit_order: LzwBitOrder = LzwBitOrder.lsb,
+    max_code_size: u8 = 12,
 }
 
 struct LzwBitWriter {
@@ -380,4 +401,89 @@ pub fn lzwCompressTiff(src: []const u8, dst: *[]u8): usize? {
 /// Convenience wrapper for TIFF/PDF-style LZW decompression (MSB-first, 8-bit literals).
 pub fn lzwDecompressTiff(src: []const u8, dst: *[]u8): usize? {
     return lzwDecompress(src, dst, 8, LzwBitOrder.msb);
+}
+
+/// Allocating LZW compression helper (used by `cap:gif` and higher-level codecs).
+/// Caller owns the returned slice (`allocator.free(...)`).
+pub fn compress(allocator: std.mem.Allocator, src: []const u8, cfg: LzwConfig): []u8 ! LzwError {
+    if (cfg.min_code_size < LZW_MIN_CODE_BITS || cfg.min_code_size > LZW_MAX_INITIAL_BITS || cfg.max_code_size > LZW_MAX_BITS) {
+        return LzwError.InvalidConfig;
+    }
+    let cap: usize = src.len * 2 + 64;
+    if (cap < 256) {
+        cap = 256;
+    }
+    while (true) {
+        let buf = allocator.alloc(u8, cap) catch return LzwError.OutOfMemory;
+        let written_opt = lzwCompress(src, &buf, cfg.min_code_size, cfg.bit_order);
+        if (written := written_opt) {
+            const out = allocator.dupe(u8, buf[0..written]) catch {
+                allocator.free(buf);
+                return LzwError.OutOfMemory;
+            };
+            allocator.free(buf);
+            return out;
+        }
+        allocator.free(buf);
+        if (cap > (1 << 29)) {
+            return LzwError.OutputTooLarge;
+        }
+        cap *= 2;
+    }
+}
+
+/// Allocating LZW decompression helper with a strict maximum output byte cap.
+/// Caller owns the returned slice (`allocator.free(...)`).
+pub fn decompressWithMaxSize(allocator: std.mem.Allocator, src: []const u8, cfg: LzwConfig, max_size: usize): []u8 ! LzwError {
+    if (cfg.min_code_size < LZW_MIN_CODE_BITS || cfg.min_code_size > LZW_MAX_INITIAL_BITS || cfg.max_code_size > LZW_MAX_BITS) {
+        return LzwError.InvalidConfig;
+    }
+    if (src.len == 0) {
+        return LzwError.TruncatedInput;
+    }
+    let cap: usize = max_size;
+    if (max_size > 4 * 1024 * 1024) {
+        cap = src.len * 4 + 256;
+        if (cap > max_size) {
+            cap = max_size;
+        }
+    }
+    while (true) {
+        let buf = allocator.alloc(u8, cap) catch return LzwError.OutOfMemory;
+        let written_opt = lzwDecompress(src, &buf, cfg.min_code_size, cfg.bit_order);
+        if (written := written_opt) {
+            if (written > max_size) {
+                allocator.free(buf);
+                return LzwError.OutputTooLarge;
+            }
+            const out = allocator.dupe(u8, buf[0..written]) catch {
+                allocator.free(buf);
+                return LzwError.OutOfMemory;
+            };
+            allocator.free(buf);
+            return out;
+        }
+        allocator.free(buf);
+        if (cap >= max_size) {
+            // Distinguish OutputTooLarge from InvalidData by probing with +1 byte if safe
+            if (max_size < (1 << 28)) {
+                let probe_buf = allocator.alloc(u8, max_size + 1) catch return LzwError.OutOfMemory;
+                defer allocator.free(probe_buf);
+                if (lzwDecompress(src, &probe_buf, cfg.min_code_size, cfg.bit_order) != null) {
+                    return LzwError.OutputTooLarge;
+                }
+            }
+            return LzwError.InvalidData;
+        }
+        let next_cap = cap * 2;
+        if (next_cap > max_size || next_cap < cap) {
+            next_cap = max_size;
+        }
+        cap = next_cap;
+    }
+}
+
+/// Allocating LZW decompression helper with default 64 MiB safety limit.
+pub fn decompress(allocator: std.mem.Allocator, src: []const u8, cfg: LzwConfig): []u8 ! LzwError {
+    return decompressWithMaxSize(allocator, src, cfg, 64 * 1024 * 1024);
 }
