@@ -616,7 +616,10 @@ fn scanTimeMathArg(expr: []const u8): bool {
             }
             continue;
         }
-        if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_' || c == '-') {
+        const is_signed_num_start = (c == '-' || c == '+')
+            && ((i + 1 < expr.len && expr[i + 1] >= '0' && expr[i + 1] <= '9')
+                || (i + 2 < expr.len && expr[i + 1] == '.' && expr[i + 2] >= '0' && expr[i + 2] <= '9'));
+        if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_' || (c == '-' && !is_signed_num_start)) {
             const ident_start = i;
             while (i < expr.len && isTimeIdentChar(expr[i])) {
                 i += 1;
@@ -638,8 +641,9 @@ fn scanTimeMathArg(expr: []const u8): bool {
             continue;
         }
         const prev_ok = i == 0 || (!isTimeIdentChar(expr[i - 1]) && expr[i - 1] != '.');
-        const is_num_start = (c >= '0' && c <= '9') || (c == '.' && i + 1 < expr.len && expr[i + 1] >= '0' && expr[i + 1] <= '9');
+        const is_num_start = is_signed_num_start || (c >= '0' && c <= '9') || (c == '.' && i + 1 < expr.len && expr[i + 1] >= '0' && expr[i + 1] <= '9');
         if (prev_ok && is_num_start) {
+            if (c == '-' || c == '+') { i += 1; }
             while (i < expr.len && expr[i] >= '0' && expr[i] <= '9') { i += 1; }
             if (i < expr.len && expr[i] == '.') {
                 i += 1;

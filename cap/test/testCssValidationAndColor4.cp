@@ -238,6 +238,12 @@ test("css validation: transform, rotate, scale and time-list", () => {
     expect_eq(isValidCssTimeListValue("auto", false, true), true);
     expect_eq(isValidCssTimeListValue("auto", false, false), false);
     expect_eq(isValidCssTimeListValue("10px", false, false), false);
+    // WPT signs-abs-computed.html: signed negative time inside math functions
+    expect_eq(isValidCssTimeListValue("abs(-1s)", true, false), true);
+    expect_eq(isValidCssTimeListValue("abs(-1ms)", true, false), true);
+    expect_eq(isValidCssTimeListValue("abs(-.5s)", true, false), true);
+    expect_eq(isValidCssTimeListValue("calc(-1s + 2s)", false, false), true);
+    expect_eq(isValidCssTimeListValue("abs(-1px)", true, false), false);
 });
 
 // ============================================================================
