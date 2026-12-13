@@ -1,0 +1,14 @@
+{
+  "name": "generator",
+  "ver": "0.8.13",
+  "description": "Stackful generator and coroutine runtime library (Generator, LocalGenerator, Gn, Scope, ContextStack, Stack, RegContext) — 1:1 port of crates.io/generator",
+  "main": "src/index.cp",
+  "license": "MIT/Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "generator",
+    "ver": "0.8.13",
+    "repo": "https://github.com/Xudong-Huang/generator-rs.git",
+    "license": "MIT/Apache-2.0"
+  }
+}

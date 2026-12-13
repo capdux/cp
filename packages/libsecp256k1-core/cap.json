@@ -1,0 +1,14 @@
+{
+  "name": "libsecp256k1-core",
+  "ver": "0.3.0",
+  "description": "Core secp256k1 finite field (10x26), scalar (8x32), affine/jacobian group arithmetic, ECMult/ECMultGen tables, DER codec, ECDSA & ECDH primitives in pure CP — 1:1 port of crates.io/libsecp256k1-core",
+  "main": "src/index.cp",
+  "license": "Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "libsecp256k1-core",
+    "ver": "0.3.0",
+    "repo": "https://github.com/paritytech/libsecp256k1",
+    "license": "Apache-2.0"
+  }
+}

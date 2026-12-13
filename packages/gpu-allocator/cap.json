@@ -1,0 +1,14 @@
+{
+  "name": "gpu-allocator",
+  "ver": "0.28.0",
+  "description": "GPU memory allocator in pure CP with FreeList & Dedicated sub-allocators, Vulkan, Direct3D 12, and Metal memory pool managers, and Visualizer breakdown — port of crates.io/gpu-allocator",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "gpu-allocator",
+    "ver": "0.28.0",
+    "repo": "https://github.com/Traverse-Research/gpu-allocator",
+    "license": "MIT OR Apache-2.0"
+  }
+}

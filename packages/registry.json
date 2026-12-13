@@ -30013,5 +30013,15 @@
   "netlink-proto": "packages/netlink-proto/src/index.cp",
   "neli": "packages/neli/src/index.cp",
   "cap-primitives": "packages/cap-primitives/src/index.cp",
-  "cap-std": "packages/cap-std/src/index.cp"
+  "cap-std": "packages/cap-std/src/index.cp",
+  "libsecp256k1": "packages/libsecp256k1/src/index.cp",
+  "libsecp256k1-core": "packages/libsecp256k1-core/src/index.cp",
+  "gpu-allocator": "packages/gpu-allocator/src/index.cp",
+  "pulp": "packages/pulp/src/index.cp",
+  "opentelemetry-api": "packages/opentelemetry-api/src/index.cp",
+  "jiff-tzdb": "packages/jiff-tzdb/src/index.cp",
+  "generator": "packages/generator/src/index.cp",
+  "derive-where": "packages/derive-where/src/index.cp",
+  "cxx": "packages/cxx/src/index.cp",
+  "onig": "packages/onig/src/index.cp"
 }

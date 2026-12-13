@@ -1,0 +1,14 @@
+{
+  "name": "opentelemetry-api",
+  "ver": "0.20.0",
+  "description": "OpenTelemetry API in pure CP: Trace (TraceId, SpanId, TraceState, SpanContext, Span, Tracer), Metrics (Counter, UpDownCounter, Histogram, Gauge, Meter), Logs (Severity, LogRecord, Logger), Baggage, Context, W3C Propagation, OrderMap, and Global Registry — port of crates.io/opentelemetry_api",
+  "main": "src/index.cp",
+  "license": "Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "opentelemetry_api",
+    "ver": "0.20.0",
+    "repo": "https://github.com/open-telemetry/opentelemetry-rust",
+    "license": "Apache-2.0"
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "name": "libsecp256k1",
+  "ver": "0.7.2",
+  "description": "Pure CP secp256k1 ECDSA signing (RFC 6979), verification, public key recovery, key tweaking, DER codec, and ECDH — 1:1 port of crates.io/libsecp256k1",
+  "main": "src/index.cp",
+  "license": "Apache-2.0",
+  "dep": {
+    "libsecp256k1-core": "workspace:*"
+  },
+  "source": {
+    "registry": "crates.io",
+    "name": "libsecp256k1",
+    "ver": "0.7.2",
+    "repo": "https://github.com/paritytech/libsecp256k1",
+    "license": "Apache-2.0"
+  }
+}

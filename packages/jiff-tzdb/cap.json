@@ -1,0 +1,14 @@
+{
+  "name": "jiff-tzdb",
+  "ver": "1.0.0",
+  "description": "Bundled IANA Time Zone Database (TZif binary data and lookup index) — 1:1 port of crates.io/jiff-tzdb",
+  "main": "src/index.cp",
+  "license": "Unlicense OR MIT",
+  "source": {
+    "registry": "crates.io",
+    "name": "jiff-tzdb",
+    "ver": "1.0.0",
+    "repo": "https://github.com/BurntSushi/jiff",
+    "license": "Unlicense OR MIT"
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "name": "cxx",
+  "ver": "1.0.206",
+  "description": "Safe interop runtime between CP/Rust and C++ (CxxString, CxxVector, UniquePtr, SharedPtr, WeakPtr, CxxException, ExternType, RustSlice/RustStr/RustString/RustVec) — 1:1 port of crates.io/cxx",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "cxx",
+    "ver": "1.0.206",
+    "repo": "https://github.com/dtolnay/cxx",
+    "license": "MIT OR Apache-2.0"
+  }
+}

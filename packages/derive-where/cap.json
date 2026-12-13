@@ -1,0 +1,14 @@
+{
+  "name": "derive-where",
+  "ver": "1.7.0",
+  "description": "Custom derive engine with fine-grained where-clause bounds, skip groups, incomparable variants, Zeroize, and Serde support — 1:1 port of crates.io/derive-where",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "derive-where",
+    "ver": "1.7.0",
+    "repo": "https://github.com/ModProg/derive-where",
+    "license": "MIT OR Apache-2.0"
+  }
+}

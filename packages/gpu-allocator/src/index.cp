@@ -1,0 +1,117 @@
+// Source: crates.io/gpu-allocator@0.28.0 (https://github.com/Traverse-Research/gpu-allocator, MIT OR Apache-2.0) | Upstream LOC: 4987 -> CP LOC: 4069 (81.6%)
+// Memory allocator for Vulkan, Direct3D 12, and Metal in pure CP.
+
+export { GpuAllocError, AllocationErrorKind } from "./result.cp";
+export {
+    DEFAULT_DEVICE_MEMBLOCK_SIZE,
+    DEFAULT_HOST_MEMBLOCK_SIZE,
+    MB,
+    KB,
+    MemoryLocation,
+    AllocationType,
+    AllocatorDebugSettings,
+    AllocationSizes,
+    AllocationReport,
+    MemoryBlockReport,
+    AllocatorReport,
+    SubAllocationResult,
+    isPowerOfTwo,
+    alignDown,
+    alignUp,
+    isOnSamePage,
+    hasGranularityConflict,
+    formatByteSize,
+} from "./types.cp";
+export { DEDICATED_CHUNK_ID, DedicatedBlockAllocator } from "./dedicated_block_allocator.cp";
+export { NO_CHUNK, MemoryChunk, FreeListStats, FreeListAllocator } from "./free_list_allocator.cp";
+export {
+    VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
+    VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT,
+    VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+    VK_MEMORY_PROPERTY_HOST_CACHED_BIT,
+    VK_MEMORY_PROPERTY_LAZILY_ALLOCATED_BIT,
+    VK_MEMORY_PROPERTY_PROTECTED_BIT,
+    VK_MEMORY_HEAP_DEVICE_LOCAL_BIT,
+    VK_MEMORY_HEAP_MULTI_INSTANCE_BIT,
+    VkMemoryType,
+    VkMemoryHeap,
+    VkPhysicalDeviceMemoryProperties,
+    VkMemoryRequirements,
+    VkAllocationScheme,
+    VkAllocationCreateDesc,
+    VkAllocatorCreateDesc,
+    VkAllocation,
+    VkMemoryBlock,
+    VkMemoryTypePool,
+    VkAllocator,
+} from "./vulkan.cp";
+export {
+    D3D12_DEFAULT_RESOURCE_PLACEMENT_ALIGNMENT,
+    D3D12_DEFAULT_MSAA_RESOURCE_PLACEMENT_ALIGNMENT,
+    D3D12_SMALL_RESOURCE_PLACEMENT_ALIGNMENT,
+    ResourceCategory,
+    D3D12HeapTier,
+    D3D12HeapType,
+    ID3D12DeviceVersion,
+    D3D12AllocationCreateDesc,
+    D3D12AllocatorCreateDesc,
+    D3D12CommittedStats,
+    D3D12Allocation,
+    D3D12MemoryBlock,
+    D3D12MemoryPool,
+    D3D12Allocator,
+} from "./d3d12.cp";
+export {
+    MTL_DEFAULT_ALIGNMENT,
+    MTL_PAGE_SIZE,
+    MTLStorageMode,
+    MTLCPUCacheMode,
+    MTLHazardTrackingMode,
+    MTLSizeAndAlign,
+    MetalResourceKind,
+    MetalAllocationCreateDesc,
+    MetalAllocatorCreateDesc,
+    MetalCommittedStats,
+    MetalAllocation,
+    MetalMemoryBlock,
+    MetalMemoryPool,
+    MetalAllocator,
+} from "./metal.cp";
+export {
+    Color32,
+    defaultColorFree,
+    defaultColorLinear,
+    defaultColorNonLinear,
+    ColorScheme,
+    ChunkBarSegment,
+    MemoryBlockLayout,
+    AllocatorVisualizer,
+} from "./visualizer.cp";
+export {
+    BlockWindowKey,
+    PoolBreakdownRow,
+    VkAllocatorVisualizer,
+    D3D12AllocatorVisualizer,
+    MetalAllocatorVisualizer,
+} from "./backend_visualizers.cp";
+export {
+    AllocationSortKey,
+    AllocationFilter,
+    compareAllocationReports,
+    queryAllocationReports,
+    ChunkInspectorSummary,
+    inspectChunks,
+    serializeReportJson,
+    topLargestAllocations,
+    TypeByteTotals,
+    summarizeByAllocationType,
+    validateNoOverlaps,
+    isBlockOverThreshold,
+} from "./report_inspector.cp";
+export {
+    DefragMove,
+    DefragPlan,
+    DefragConfig,
+    planBlockDefragmentation,
+    estimateCompactionSavings,
+} from "./defrag.cp";
