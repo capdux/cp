@@ -385,7 +385,7 @@ impl Codegen {
                 let prev_ok = i == 0
                     || (!bytes[i - 1].is_ascii_alphanumeric()
                         && bytes[i - 1] != b'_'
-                        && bytes[i - 1] != b'.');
+                        && (bytes[i - 1] != b'.' || (i >= 2 && bytes[i - 2] == b'.')));
                 let next_ok =
                     i + m == n || (!bytes[i + m].is_ascii_alphanumeric() && bytes[i + m] != b'_');
                 if prev_ok && next_ok {
