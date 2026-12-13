@@ -1,0 +1,14 @@
+{
+  "name": "xdg-portable",
+  "version": "10.6.0",
+  "description": "Cross-platform XDG Base Directory Specification paths for Linux, macOS, and Windows",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "npm",
+    "name": "xdg-portable",
+    "version": "10.6.0",
+    "repo": "https://github.com/rivy/js.xdg-portable",
+    "license": "MIT"
+  }
+}

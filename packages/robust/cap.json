@@ -1,0 +1,16 @@
+{
+  "name": "robust",
+  "version": "1.2.0",
+  "ver": "1.2.0",
+  "description": "Jonathan Richard Shewchuk's adaptive-precision floating-point predicates for computational geometry (orient2d, orient3d, incircle, insphere) — 1:1 pure CP port of crates.io/robust",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "robust",
+    "ver": "1.2.0",
+    "repo": "https://github.com/georust/robust",
+    "license": "MIT OR Apache-2.0"
+  }
+}

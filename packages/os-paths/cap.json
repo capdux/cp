@@ -1,0 +1,14 @@
+{
+  "name": "os-paths",
+  "version": "7.4.0",
+  "description": "Cross-platform OS standard directory paths (home and temp)",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "npm",
+    "name": "os-paths",
+    "version": "7.4.0",
+    "repo": "https://github.com/rivy/js.os-paths",
+    "license": "MIT"
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "name": "polycool",
+  "version": "0.4.0",
+  "ver": "0.4.0",
+  "description": "Numerical polynomial root-finding (Quadratic, Cubic, Quartic, Quintic..Degree-9 & PolyDyn via Yuksel's robust Newton-bisection algorithm) — 1:1 pure CP port of crates.io/polycool",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "polycool",
+    "ver": "0.4.0",
+    "repo": "https://github.com/linebender/kurbo",
+    "license": "MIT OR Apache-2.0"
+  }
+}

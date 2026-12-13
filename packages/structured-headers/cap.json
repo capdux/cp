@@ -1,0 +1,14 @@
+{
+  "name": "structured-headers",
+  "version": "2.1.1",
+  "description": "RFC 8941 / RFC 9651 HTTP Structured Field Values parser and serializer",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "npm",
+    "name": "structured-headers",
+    "version": "2.1.1",
+    "repo": "https://github.com/evert/structured-header",
+    "license": "MIT"
+  }
+}

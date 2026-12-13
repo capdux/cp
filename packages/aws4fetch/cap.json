@@ -1,0 +1,14 @@
+{
+  "name": "aws4fetch",
+  "version": "1.0.20",
+  "description": "AWS Signature Version 4 (SigV4) request signer and presigned URL generator",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "npm",
+    "name": "aws4fetch",
+    "version": "1.0.20",
+    "repo": "https://github.com/mhart/aws4fetch",
+    "license": "MIT"
+  }
+}

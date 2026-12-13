@@ -30519,5 +30519,75 @@
     "main": "src/index.cp",
     "license": "Apache-2.0",
     "kind": "native-cdylib"
+  },
+  "askama_escape": {
+    "version": "0.16.1",
+    "description": "HTML and text escaping extracted from Askama — 1:1 pure CP port of crates.io/askama_escape",
+    "path": "packages/askama_escape",
+    "main": "src/index.cp",
+    "license": "MIT OR Apache-2.0"
+  },
+  "robust": {
+    "version": "1.2.0",
+    "description": "Jonathan Richard Shewchuk's adaptive-precision floating-point predicates for computational geometry (orient2d, orient3d, incircle, insphere) — 1:1 pure CP port of crates.io/robust",
+    "path": "packages/robust",
+    "main": "src/index.cp",
+    "license": "MIT OR Apache-2.0"
+  },
+  "polycool": {
+    "version": "0.4.0",
+    "description": "Numerical polynomial root-finding (Quadratic, Cubic, Quartic, Quintic..Degree-9 & PolyDyn via Yuksel's robust Newton-bisection algorithm) — 1:1 pure CP port of crates.io/polycool",
+    "path": "packages/polycool",
+    "main": "src/index.cp",
+    "license": "MIT OR Apache-2.0"
+  },
+  "htmlescape": {
+    "version": "0.3.1",
+    "description": "HTML entity encoding (minimal & attribute) and decoding (252 named + decimal/hex entities) — 1:1 pure CP port of crates.io/htmlescape",
+    "path": "packages/htmlescape",
+    "main": "src/index.cp",
+    "license": "Apache-2.0 OR MIT OR MPL-2.0"
+  },
+  "escape8259": {
+    "version": "0.5.4",
+    "description": "RFC 8259 compliant JSON string escaping and unescaping — 1:1 pure CP port of crates.io/escape8259",
+    "path": "packages/escape8259",
+    "main": "src/index.cp",
+    "license": "MIT"
+  },
+  "os-paths": {
+    "version": "7.4.0",
+    "description": "Cross-platform OS standard directory paths (home and temp)",
+    "path": "packages/os-paths",
+    "main": "src/index.cp",
+    "license": "MIT"
+  },
+  "xdg-portable": {
+    "version": "10.6.0",
+    "description": "Cross-platform XDG Base Directory Specification paths for Linux, macOS, and Windows",
+    "path": "packages/xdg-portable",
+    "main": "src/index.cp",
+    "license": "MIT"
+  },
+  "aws4fetch": {
+    "version": "1.0.20",
+    "description": "AWS Signature Version 4 (SigV4) request signer and presigned URL generator",
+    "path": "packages/aws4fetch",
+    "main": "src/index.cp",
+    "license": "MIT"
+  },
+  "structured-headers": {
+    "version": "2.1.1",
+    "description": "RFC 8941 / RFC 9651 HTTP Structured Field Values parser and serializer",
+    "path": "packages/structured-headers",
+    "main": "src/index.cp",
+    "license": "MIT"
+  },
+  "flru": {
+    "version": "1.0.2",
+    "description": "A tiny (215B) and fast Least Recently Used (LRU) cache",
+    "path": "packages/flru",
+    "main": "src/index.cp",
+    "license": "MIT"
   }
 }

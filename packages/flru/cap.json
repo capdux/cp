@@ -1,0 +1,14 @@
+{
+  "name": "flru",
+  "version": "1.0.2",
+  "description": "A tiny (215B) and fast Least Recently Used (LRU) cache",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "npm",
+    "name": "flru",
+    "version": "1.0.2",
+    "repo": "https://github.com/lukeed/flru",
+    "license": "MIT"
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "name": "escape8259",
+  "version": "0.5.4",
+  "ver": "0.5.4",
+  "description": "RFC 8259 compliant JSON string escaping and unescaping — 1:1 pure CP port of crates.io/escape8259",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "crates.io",
+    "name": "escape8259",
+    "ver": "0.5.4",
+    "repo": "https://github.com/ericseppanen/escape8259",
+    "license": "MIT"
+  }
+}

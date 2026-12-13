@@ -1,0 +1,16 @@
+{
+  "name": "askama_escape",
+  "version": "0.16.1",
+  "ver": "0.16.1",
+  "description": "HTML and text escaping extracted from Askama — 1:1 pure CP port of crates.io/askama_escape",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "askama_escape",
+    "ver": "0.16.1",
+    "repo": "https://github.com/askama-rs/askama",
+    "license": "MIT OR Apache-2.0"
+  }
+}
