@@ -1,31 +1,136 @@
 use crate::ast::*;
-// use std::fmt::Write;
+use crate::parser::Parser;
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
 
 pub struct DcpEmitter {
     output: String,
+    visited: HashSet<PathBuf>,
 }
 
 impl DcpEmitter {
     pub fn new() -> Self {
         Self {
             output: String::new(),
+            visited: HashSet::new(),
         }
     }
 
     pub fn emit_module(&mut self, module: &Module) -> String {
+        self.emit_module_with_base(module, None)
+    }
+
+    pub fn emit_module_with_base(&mut self, module: &Module, base_dir: Option<&Path>) -> String {
         self.output.push_str("// Type definitions for CP\n\n");
+        self.emit_module_items(module, base_dir, None);
+        self.output.clone()
+    }
+
+    fn emit_module_items(
+        &mut self,
+        module: &Module,
+        base_dir: Option<&Path>,
+        filter: Option<&HashSet<String>>,
+    ) {
         for item in &module.body {
             match item {
                 ModuleItem::Decl(decl) => {
+                    if let Some(allowed) = filter {
+                        if let Some(name) = decl_name(decl) {
+                            if !allowed.contains(name) {
+                                continue;
+                            }
+                        } else {
+                            continue;
+                        }
+                    }
                     self.emit_decl(decl);
                 }
                 ModuleItem::Import(imp) => {
-                    self.emit_import(imp);
+                    if filter.is_none() {
+                        self.emit_import(imp);
+                    }
+                }
+                ModuleItem::Export(exp) => {
+                    self.emit_export(exp, base_dir, filter);
                 }
                 _ => {}
             }
         }
-        self.output.clone()
+    }
+
+    fn emit_export(
+        &mut self,
+        exp: &ExportStmt,
+        base_dir: Option<&Path>,
+        parent_filter: Option<&HashSet<String>>,
+    ) {
+        if let Some(ref src) = exp.source {
+            if (src.starts_with("./") || src.starts_with("../")) && base_dir.is_some() {
+                let dir = base_dir.unwrap();
+                let mut candidate = dir.join(src);
+                if !candidate.exists() && candidate.extension().is_none() {
+                    candidate.set_extension("cp");
+                }
+                if let Ok(canon) = std::fs::canonicalize(&candidate) {
+                    if !self.visited.contains(&canon) {
+                        self.visited.insert(canon.clone());
+                        if let Ok(code) = std::fs::read_to_string(&canon) {
+                            let mut parser = Parser::new(&code);
+                            if let Ok(child_mod) = parser.parse_module() {
+                                let child_filter: Option<HashSet<String>> = if exp.specifiers.is_empty() {
+                                    parent_filter.cloned()
+                                } else {
+                                    let mut set = HashSet::new();
+                                    for sp in &exp.specifiers {
+                                        if let Some(pf) = parent_filter {
+                                            if !pf.contains(&sp.exported.sym) {
+                                                continue;
+                                            }
+                                        }
+                                        set.insert(sp.local.sym.clone());
+                                    }
+                                    Some(set)
+                                };
+                                self.emit_module_items(
+                                    &child_mod,
+                                    canon.parent(),
+                                    child_filter.as_ref(),
+                                );
+                                return;
+                            }
+                        }
+                    } else {
+                        return;
+                    }
+                }
+            }
+        }
+
+        // Fallback: preserve re-export syntax verbatim
+        if exp.specifiers.is_empty() {
+            if let Some(ref src) = exp.source {
+                self.output.push_str(&format!("export * from \"{}\";\n", src));
+            }
+        } else {
+            self.output.push_str("export { ");
+            for (i, sp) in exp.specifiers.iter().enumerate() {
+                if sp.local.sym != sp.exported.sym {
+                    self.output
+                        .push_str(&format!("{} as {}", sp.local.sym, sp.exported.sym));
+                } else {
+                    self.output.push_str(&sp.exported.sym);
+                }
+                if i + 1 < exp.specifiers.len() {
+                    self.output.push_str(", ");
+                }
+            }
+            if let Some(ref src) = exp.source {
+                self.output.push_str(&format!(" }} from \"{}\";\n", src));
+            } else {
+                self.output.push_str(" };\n");
+            }
+        }
     }
 
     fn emit_import(&mut self, imp: &ImportStmt) {
@@ -362,5 +467,18 @@ impl DcpEmitter {
                 )
             }
         }
+    }
+}
+
+fn decl_name(decl: &Decl) -> Option<&str> {
+    match decl {
+        Decl::Func(f) => Some(f.ident.sym.as_str()),
+        Decl::Class(c) => Some(c.ident.sym.as_str()),
+        Decl::Trait(t) => Some(t.ident.sym.as_str()),
+        Decl::Interface(i) => Some(i.ident.sym.as_str()),
+        Decl::Enum(e) => Some(e.ident.sym.as_str()),
+        Decl::ErrorSet(e) => Some(e.ident.sym.as_str()),
+        Decl::TypeAlias(ta) => Some(ta.ident.sym.as_str()),
+        _ => None,
     }
 }

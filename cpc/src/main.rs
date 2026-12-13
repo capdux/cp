@@ -723,7 +723,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
                     .parse_module()
                     .map_err(|e| anyhow::anyhow!("Parse Error in {:?}: {}", input, e))?;
                 let mut emitter = cpc::dcp::DcpEmitter::new();
-                let type_defs = emitter.emit_module(&module);
+                let type_defs = emitter.emit_module_with_base(&module, input.parent());
 
                 let out_path = output.unwrap_or_else(|| input.with_extension("d.cp"));
                 if let Some(parent) = out_path.parent() {

@@ -783,7 +783,7 @@ fn tool_cpc_emit_types(path: &Path) -> (String, bool) {
     match parser.parse_module() {
         Ok(module) => {
             let mut emitter = DcpEmitter::new();
-            let dcp = emitter.emit_module(&module);
+            let dcp = emitter.emit_module_with_base(&module, path.parent());
             (dcp, false)
         }
         Err(e) => (format!("Parse error in '{}': {}", path.display(), e), true),
