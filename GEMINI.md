@@ -1108,3 +1108,8 @@ git status --porcelain cpc_dev/src
 > 过去 3 小时产出：**全量 31 个 `@cap` Rust `cdylib`（307.7→158.6 MB，-48.5%）+ 8 个 C/C++ `.a`（8.77→1.54 MB，-82.4%）无损瘦身 + LGPL-2.1+ `@cap/ffmpeg`（15 MB）& `cap` 自动 License 合规提示 + 38 个 C/C++ `@cap/*` 补登注册表 + 2,132 个新吸收包 & 2,575 条上游映射 100% 发布至 `capdux.org`（0 失败）+ 1 项 `capsurf_agy` `cap:lzw`/`cap:gif` 热修**。
 1. **96 核宿主机 + `TasksMax=128` 护栏下 Rust 批量编译必加 `CARGO_BUILD_JOBS=8` + `RAYON_NUM_THREADS=4`**：避免默认 `-j 96` 拉起过多 `rustc`/`rust-lld` 线程撞满 `TasksMax=128` 导致 `ld` abort。
 2. **Cloudflare R2/D1 全量发布铁律**：全局限速 ≤ **3.2 req/s**（低于 Cloudflare 1,200 req/5min 429 阈值），D1 单条 SQL 绑定参数严格 **≤ 80**（低于 D1 100-param 400 上限），并结合 `packages`/`package_versions` 差集实现 R2 断点跳过，确保千级包零失败一次发布。
+
+
+### 6.43 第 42 轮 3 小时效率与 Token 审计固化（2026-12-14 00:40）
+> 过去 3 小时产出（按需响应期，0 子智能体、0 重启、极低 Token 消耗）：完成 2 项 `capdux_agy` P0 跨 AGY 工单零返工闭环（`602f3ccc2` 修复 `lib/crypto/tlsServer.cp` FD 泄漏与 PQ TLS 1.3 SNI 截断；`b70935ba5` 修复 `cpc/src/parser/types.rs` 函数指针括号返回类型误降级为 `void`）。
+1. **TLS/OpenSSL FFI 封装防御基线**：OpenSSL `SSL_set_fd` 默认 `BIO_NOCLOSE`，`close()` 必须在 `SSL_free` 后显式 `std.c.close(fd)` 并置 `fd = -1` 保证幂等；TLS ClientHello `MSG_PEEK` 缓冲一律 ≥ **8192B** 以完整容纳后量子 X25519MLKEM768 握手包。
