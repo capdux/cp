@@ -1,0 +1,14 @@
+{
+  "name": "msgpackr-extract",
+  "version": "3.0.7",
+  "description": "Fast native MessagePack string block extractor and UTF-8/ASCII scanner (ported from npm/msgpackr-extract@3.0.7)",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "npm",
+    "name": "msgpackr-extract",
+    "version": "3.0.7",
+    "repo": "https://github.com/kriszyp/msgpackr-extract",
+    "license": "MIT"
+  }
+}

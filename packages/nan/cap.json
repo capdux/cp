@@ -1,0 +1,14 @@
+{
+  "name": "nan",
+  "version": "2.30.0",
+  "description": "Native Abstractions for Node.js \u2014 V8 handles, persistent/weak refs, converters, AsyncWorker, ObjectWrap, Buffers, TypedArrays & ABI matrix (ported from npm/nan@2.30.0)",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "npm",
+    "name": "nan",
+    "version": "2.30.0",
+    "repo": "https://github.com/nodejs/nan",
+    "license": "MIT"
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "name": "get-own-enumerable-property-symbols",
+  "version": "4.0.0",
+  "description": "Return an object's own enumerable symbol properties (ported from npm/get-own-enumerable-property-symbols@4.0.0)",
+  "main": "src/index.cp",
+  "license": "ISC",
+  "source": {
+    "registry": "npm",
+    "name": "get-own-enumerable-property-symbols",
+    "version": "4.0.0",
+    "repo": "https://github.com/mightyiam/get-own-enumerable-property-symbols",
+    "license": "ISC"
+  }
+}

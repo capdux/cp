@@ -1,0 +1,16 @@
+{
+  "name": "webview2-com",
+  "version": "0.39.1",
+  "ver": "0.39.1",
+  "description": "Microsoft Edge WebView2 COM bindings, PWSTR UTF-16 wrappers, EnvironmentOptions1..8, CustomSchemeRegistration, COM callbacks, and UI message pump — 1:1 port of crates.io/webview2-com",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "crates.io",
+    "name": "webview2-com",
+    "ver": "0.39.1",
+    "repo": "https://github.com/wravery/webview2-rs",
+    "license": "MIT"
+  }
+}

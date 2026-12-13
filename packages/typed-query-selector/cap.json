@@ -1,0 +1,14 @@
+{
+  "name": "typed-query-selector",
+  "version": "2.12.4",
+  "description": "Typed CSS querySelector / querySelectorAll selector parser and DOM element interface resolver (ported from npm/typed-query-selector@2.12.4)",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "npm",
+    "name": "typed-query-selector",
+    "version": "2.12.4",
+    "repo": "https://github.com/g-plane/typed-query-selector",
+    "license": "MIT"
+  }
+}

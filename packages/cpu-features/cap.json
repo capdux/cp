@@ -1,0 +1,14 @@
+{
+  "name": "cpu-features",
+  "version": "0.0.10",
+  "description": "Cross-architecture CPU feature, cache, microarchitecture, and ISA capability detection (ported from npm/cpu-features@0.0.10 & google/cpu_features)",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "npm",
+    "name": "cpu-features",
+    "version": "0.0.10",
+    "repo": "https://github.com/mscdex/cpu-features",
+    "license": "MIT"
+  }
+}

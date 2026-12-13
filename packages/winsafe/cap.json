@@ -1,0 +1,16 @@
+{
+  "name": "winsafe",
+  "version": "0.0.29",
+  "ver": "0.0.29",
+  "description": "Safe, strongly-typed Win32 API and native GUI library covering kernel, user, gdi, comctl, ole, oleaut, shell, advapi, uxtheme, dwm, dxgi, mf, and gui subsystems — 1:1 port of crates.io/winsafe",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "crates.io",
+    "name": "winsafe",
+    "ver": "0.0.29",
+    "repo": "https://github.com/rodrigocfd/winsafe",
+    "license": "MIT"
+  }
+}

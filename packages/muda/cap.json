@@ -1,0 +1,16 @@
+{
+  "name": "muda",
+  "version": "0.22.2",
+  "ver": "0.22.2",
+  "description": "Cross-platform native menu bar and context menu library with keyboard accelerators, predefined items, icons, snapshots, and Windows/macOS/iOS/GTK3/GTK4 backends — 1:1 port of crates.io/muda",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "Apache-2.0 OR MIT",
+  "source": {
+    "registry": "crates.io",
+    "name": "muda",
+    "ver": "0.22.2",
+    "repo": "https://github.com/tauri-apps/muda",
+    "license": "Apache-2.0 OR MIT"
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "name": "use-isomorphic-layout-effect",
+  "version": "1.2.1",
+  "description": "useLayoutEffect that does not warn during server-side rendering (ported from npm/use-isomorphic-layout-effect@1.2.1)",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "npm",
+    "name": "use-isomorphic-layout-effect",
+    "version": "1.2.1",
+    "repo": "https://github.com/Andarist/use-isomorphic-layout-effect",
+    "license": "MIT"
+  }
+}

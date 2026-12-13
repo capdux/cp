@@ -30303,5 +30303,75 @@
     "path": "packages/rmcp",
     "main": "src/index.cp",
     "license": "Apache-2.0"
+  },
+  "server-only": {
+    "version": "0.0.1",
+    "description": "Marker module to prevent importing server-only modules in client components (ported from npm/server-only@0.0.1)",
+    "path": "packages/server-only",
+    "main": "src/index.cp",
+    "license": "MIT"
+  },
+  "get-own-enumerable-property-symbols": {
+    "version": "4.0.0",
+    "description": "Return an object's own enumerable symbol properties (ported from npm/get-own-enumerable-property-symbols@4.0.0)",
+    "path": "packages/get-own-enumerable-property-symbols",
+    "main": "src/index.cp",
+    "license": "ISC"
+  },
+  "use-isomorphic-layout-effect": {
+    "version": "1.2.1",
+    "description": "useLayoutEffect that does not warn during server-side rendering (ported from npm/use-isomorphic-layout-effect@1.2.1)",
+    "path": "packages/use-isomorphic-layout-effect",
+    "main": "src/index.cp",
+    "license": "MIT"
+  },
+  "typed-query-selector": {
+    "version": "2.12.4",
+    "description": "Typed CSS querySelector / querySelectorAll selector parser and DOM element interface resolver (ported from npm/typed-query-selector@2.12.4)",
+    "path": "packages/typed-query-selector",
+    "main": "src/index.cp",
+    "license": "MIT"
+  },
+  "msgpackr-extract": {
+    "version": "3.0.7",
+    "description": "Fast native MessagePack string block extractor and UTF-8/ASCII scanner (ported from npm/msgpackr-extract@3.0.7)",
+    "path": "packages/msgpackr-extract",
+    "main": "src/index.cp",
+    "license": "MIT"
+  },
+  "cpu-features": {
+    "version": "0.0.10",
+    "description": "Cross-architecture CPU feature, cache, microarchitecture, and ISA capability detection (ported from npm/cpu-features@0.0.10 & google/cpu_features)",
+    "path": "packages/cpu-features",
+    "main": "src/index.cp",
+    "license": "MIT"
+  },
+  "nan": {
+    "version": "2.30.0",
+    "description": "Native Abstractions for Node.js — V8 handles, persistent/weak refs, converters, AsyncWorker, ObjectWrap, Buffers, TypedArrays & ABI matrix (ported from npm/nan@2.30.0)",
+    "path": "packages/nan",
+    "main": "src/index.cp",
+    "license": "MIT"
+  },
+  "winsafe": {
+    "version": "0.0.29",
+    "description": "Safe, strongly-typed Win32 API and native GUI library covering kernel, user, gdi, comctl, ole, oleaut, shell, advapi, uxtheme, dwm, dxgi, mf, and gui subsystems — 1:1 port of crates.io/winsafe",
+    "path": "packages/winsafe",
+    "main": "src/index.cp",
+    "license": "MIT"
+  },
+  "webview2-com": {
+    "version": "0.39.1",
+    "description": "Microsoft Edge WebView2 COM bindings, PWSTR UTF-16 wrappers, EnvironmentOptions1..8, CustomSchemeRegistration, COM callbacks, and UI message pump — 1:1 port of crates.io/webview2-com",
+    "path": "packages/webview2-com",
+    "main": "src/index.cp",
+    "license": "MIT"
+  },
+  "muda": {
+    "version": "0.22.2",
+    "description": "Cross-platform native menu bar and context menu library with keyboard accelerators, predefined items, icons, snapshots, and Windows/macOS/iOS/GTK3/GTK4 backends — 1:1 port of crates.io/muda",
+    "path": "packages/muda",
+    "main": "src/index.cp",
+    "license": "Apache-2.0 OR MIT"
   }
 }
