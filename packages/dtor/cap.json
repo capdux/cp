@@ -1,0 +1,7 @@
+{
+  "name": "dtor",
+  "version": "1.0.7",
+  "description": "Global, no_std-compatible destructors for all platforms that run after main (ported from crates.io/dtor@1.0.7)",
+  "main": "src/index.cp",
+  "license": "Apache-2.0 OR MIT"
+}

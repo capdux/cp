@@ -1,0 +1,7 @@
+{
+  "name": "portable-pty",
+  "version": "0.9.0",
+  "description": "Cross platform pty interface: PtySize, CommandBuilder, UnixPtySystem, ConPtySystem, and SerialTty (ported from crates.io/portable-pty@0.9.0)",
+  "main": "src/index.cp",
+  "license": "MIT"
+}

@@ -1,0 +1,14 @@
+{
+  "name": "bon",
+  "ver": "3.10.3",
+  "description": "Next-generation compile-time checked builder runtime, type-state tracker, cfg evaluator, and ergonomic collection constructors — 1:1 port of crates.io/bon",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "bon",
+    "ver": "3.10.3",
+    "repo": "https://github.com/elastio/bon",
+    "license": "MIT OR Apache-2.0"
+  }
+}

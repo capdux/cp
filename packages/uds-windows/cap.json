@@ -1,0 +1,7 @@
+{
+  "name": "uds-windows",
+  "version": "1.2.1",
+  "description": "Unix Domain Sockets (AF_UNIX) for Windows: SocketAddr, UnixStream, UnixListener, Incoming, and Overlapped I/O extensions (ported from crates.io/uds_windows@1.2.1)",
+  "main": "src/index.cp",
+  "license": "MIT"
+}

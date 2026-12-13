@@ -30093,5 +30093,75 @@
     "path": "packages/typetag",
     "main": "src/index.cp",
     "license": "MIT OR Apache-2.0"
+  },
+  "trybuild": {
+    "version": "0.1.0",
+    "description": "Test harness for ui tests of compiler diagnostics with stderr normalization, diff rendering, manifest generation, and glob expansion — 1:1 port of crates.io/trybuild",
+    "path": "packages/trybuild",
+    "main": "src/index.cp",
+    "license": "MIT OR Apache-2.0"
+  },
+  "bon": {
+    "version": "0.1.0",
+    "description": "Next-generation compile-time checked builder runtime, type-state tracker, cfg evaluator, and ergonomic collection constructors — 1:1 port of crates.io/bon",
+    "path": "packages/bon",
+    "main": "src/index.cp",
+    "license": "MIT OR Apache-2.0"
+  },
+  "loom": {
+    "version": "0.1.0",
+    "description": "Permutation testing and C11 memory-model concurrency checker with DPOR vector clocks, atomics, locks, UnsafeCell race detection, and deterministic scheduling — 1:1 port of crates.io/loom",
+    "path": "packages/loom",
+    "main": "src/index.cp",
+    "license": "MIT"
+  },
+  "io-uring": {
+    "version": "0.1.0",
+    "description": "Low-level Linux io_uring submission/completion ring interface, 65 typed opcode builders, Probe/Restriction registration, Submitter, and multi-arch kernel ABI definitions — 1:1 port of crates.io/io-uring",
+    "path": "packages/io-uring",
+    "main": "src/index.cp",
+    "license": "MIT OR Apache-2.0"
+  },
+  "utoipa-gen": {
+    "version": "0.1.0",
+    "description": "OpenAPI 3.0/3.1 schema, parameter, response, path, and document generator with serde rules, validation constraints, XML metadata, and Axum/Actix/Rocket route extractors — 1:1 port of crates.io/utoipa-gen",
+    "path": "packages/utoipa-gen",
+    "main": "src/index.cp",
+    "license": "MIT OR Apache-2.0"
+  },
+  "uds-windows": {
+    "version": "1.2.1",
+    "description": "Unix Domain Sockets (AF_UNIX) for Windows: SocketAddr, UnixStream, UnixListener, Incoming, and Overlapped I/O extensions (ported from crates.io/uds_windows@1.2.1)",
+    "path": "packages/uds-windows",
+    "main": "src/index.cp",
+    "license": "MIT"
+  },
+  "serde-tokenstream": {
+    "version": "0.3.0",
+    "description": "A serde deserializer for proc_macro::TokenStreams: TokenDe, OrderedMap, TokenStreamWrapper, ParseWrapper, and spanned diagnostics (ported from crates.io/serde_tokenstream@0.3.0)",
+    "path": "packages/serde-tokenstream",
+    "main": "src/index.cp",
+    "license": "Apache-2.0"
+  },
+  "dtor": {
+    "version": "1.0.7",
+    "description": "Global, no_std-compatible destructors for all platforms that run after main (ported from crates.io/dtor@1.0.7)",
+    "path": "packages/dtor",
+    "main": "src/index.cp",
+    "license": "Apache-2.0 OR MIT"
+  },
+  "clipboard-win": {
+    "version": "5.5.0",
+    "description": "Windows clipboard interaction library: CF_UNICODETEXT, CF_HTML, CF_HDROP, CF_DIB/BMP, custom formats, and change monitor (ported from crates.io/clipboard-win@5.5.0)",
+    "path": "packages/clipboard-win",
+    "main": "src/index.cp",
+    "license": "BSL-1.0"
+  },
+  "portable-pty": {
+    "version": "0.9.0",
+    "description": "Cross platform pty interface: PtySize, CommandBuilder, UnixPtySystem, ConPtySystem, and SerialTty (ported from crates.io/portable-pty@0.9.0)",
+    "path": "packages/portable-pty",
+    "main": "src/index.cp",
+    "license": "MIT"
   }
 }

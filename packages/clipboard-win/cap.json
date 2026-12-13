@@ -1,0 +1,7 @@
+{
+  "name": "clipboard-win",
+  "version": "5.5.0",
+  "description": "Windows clipboard interaction library: CF_UNICODETEXT, CF_HTML, CF_HDROP, CF_DIB/BMP, custom formats, and change monitor (ported from crates.io/clipboard-win@5.5.0)",
+  "main": "src/index.cp",
+  "license": "BSL-1.0"
+}

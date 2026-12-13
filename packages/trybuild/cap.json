@@ -1,0 +1,14 @@
+{
+  "name": "trybuild",
+  "ver": "1.0.127",
+  "description": "Test harness for ui tests of compiler diagnostics with stderr normalization, diff rendering, manifest generation, and glob expansion — 1:1 port of crates.io/trybuild",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "trybuild",
+    "ver": "1.0.127",
+    "repo": "https://github.com/dtolnay/trybuild",
+    "license": "MIT OR Apache-2.0"
+  }
+}
