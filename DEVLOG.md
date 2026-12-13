@@ -1052,3 +1052,12 @@
 - **批次规模**：严格按每批 10 个包交付（`anser`, `array-timsort`, `dset`, `void-elements`, `uid`, `color-support`, `is-module`, `es6-error`, `warning`, `os-tmpdir`），其中 9/10 零修改一次通过 `cap test -m`。
 - **验证与自愈修复**：`dset` 的 `merge()` 改为直接操作 `a.array_val`/`b.array_val`/`a.object_val`/`b.object_val` 消除只读借用修改错误。
 - **结果**：10/10 全部 `cap test -m` PASS，`sync_session_audit.py --check` 零遗漏。累计 Top 2000 已完成 **235 个包（235/235 PASS）**，CP 包生态总数达 **1,160 个**。
+
+## 2026-12-13 — Top 1001–2000 真实下载榜全面收官（922/922 = 100.0% COMPLETE）与下一阶段推导
+- **执行成果**：
+  - 通过主智能体 + 2 路平级子智能体三线并发流水线 + `systemd-run --scope --slice=agy.slice -p MemoryMax=16G -p TasksMax=128` 内存隔离护栏，连续稳定交付 Batch 114–120，最终实现 `top2000_classification_report.json` 全部 **922 / 922（100.0%）** 目标库零遗漏闭环（`npm.A` 457/457、`crates.A` 452/452、`crates.B` 13/13），`packages/registry.json` 顶层注册包总数突破 **1,239 个**。
+- **关键工程突破**：
+  - 在 `cap/src/task.zig` 与 `cap/src/main.zig` 统一打通 `collectCapPrebuiltLinkFlags`，使 `cap run` 无需手动传链接参数即可直接编译运行全部 `@cap/*` Class B 原生 Rust `cdylib` 巨型库（包括 13MB 的 `wasmtime@51.0.1` 与 114MB 的 `datafusion@56.0.0`，单次链接运行仅 ~600ms）。
+- **自主推导下一阶段规划**：
+  1. **全仓文档与 AI 速查索引补齐**：批量运行 `scripts/gen_pkg_docs.py --apply` 补齐全部新迁入包的 `README.md` / `README.zh-CN.md` / `README_AGENT.md` / `src/index.d.cp`，同步刷新 `cp_agent_lib_ref.md`。
+  2. **启动 Top 2001–3000 生态扩展**：采集真实下载榜 Top 2001–3000（`crates.io` + `npm`），与现有 1,239 包及 `lib/` 去重分类生成 `temp/top3000_classification_report.json`，无缝开启 Batch 121 持续演进。

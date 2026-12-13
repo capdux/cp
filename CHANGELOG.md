@@ -2385,3 +2385,13 @@
   - `packages/warning/`（`warning@4.0.3`，148.4% LOC）+ `cap/test/testPkgWarning.cp`
   - `packages/os-tmpdir/`（`os-tmpdir@2.0.0`，320.0% LOC）+ `cap/test/testPkgOsTmpdir.cp`
 - **文档与注册**：运行 `python3 scripts/gen_pkg_docs.py --apply` 自动生成全部 10 套英文 `README.md`、中文 `README.zh-CN.md`、`README_AGENT.md` 与 `src/index.d.cp`，并更新 `packages/registry.json`（全库总数达 **1,160**）。
+
+## 2026-12-13 — Top 1001–2000 真实下载榜生态迁移全面收官（Batch 114–120，922/922 = 100.0% 达成；顶层注册包达 1,239 个）
+- **Class A 纯 CP 生态包 100% 收官（`npm.A` 457/457 + `crates.A` 452/452 = 909/909）**：
+  - 全部通过 80.0%~120.0% 真实上游 LOC 对等校验（`wc -l` 与 Python `raw.count(b"\n")` 双重一致，单文件 `< 2,500` 行，精确 Line 1 溯源头、`cap.json` 及隔离 `systemd-run ... cap run` 端到端单测 PASS）。
+  - 本阶段新增 Batch 114（`e025bfc88`）、Batch 115（`caea825b2`）、Batch 116（`2607a588d`）、Batch 117（`78367ac2a`）、Batch 118（`1873ca8a0`，`npm.A` 100% 收官）、Batch 119（`c86a32748`，`crates.A` 100% 收官）。
+- **Class B 原生 Rust `cdylib` 巨型引擎 100% 收官（`crates.B` 13/13 = 100.0%）**：
+  - 落地 `packages/@cap/{icu-locale,icu-locale-data,icu-segmenter,icu-segmenter-data,usvg,syntect,rustybuzz,sea-query,xml5ever,blst,diesel,wasmtime,datafusion}/`（Commit `c86a32748` & `5793dd541`），含 `rust/Cargo.toml`、`rust/src/lib.rs`、`src/_*.cp`、`src/index.cp`、`cap.json`、`prebuilt/linux-x86_64/libcp_*.so` 及 `cap/test/testCap*.cp` 13/13 全绿。
+- **工具链增强**：
+  - `cap/src/main.zig` & `cap/src/task.zig`：新增 `cap run -- <args...>` 参数透传（`c668e3b24`，解决 `cappage_agy` 工单）以及 `cap run` 对 `@cap/<pkg>/prebuilt/linux-x86_64/lib*.so` 的自动 `-L / -rpath / -l` 链接支持。
+  - `GEMINI.md`：固化第 38 轮 3 小时效率与 Token 审计铁律。
