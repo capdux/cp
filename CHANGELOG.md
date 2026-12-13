@@ -2395,3 +2395,19 @@
 - **工具链增强**：
   - `cap/src/main.zig` & `cap/src/task.zig`：新增 `cap run -- <args...>` 参数透传（`c668e3b24`，解决 `cappage_agy` 工单）以及 `cap run` 对 `@cap/<pkg>/prebuilt/linux-x86_64/lib*.so` 的自动 `-L / -rpath / -l` 链接支持。
   - `GEMINI.md`：固化第 38 轮 3 小时效率与 Token 审计铁律。
+
+## 2026-12-13 — 多媒体原生生态闭环（`@cap/symphonia` & `@cap/ffmpeg`）、全量动态库无损瘦身与 `cap` License 合规提示
+- **新增 `@cap/symphonia` 极轻量纯音频解码包**（`2c09ca2d6`、`4c0f6d1e4`）：
+  - 基于 `crates.io/symphonia@0.5.5`（MPL-2.0），采用 `opt-level="z"` + `lto="fat"` + `panic="abort"` + `strip="symbols"` 产出 **1.68 MB** `libcp_symphonia.so`（支持 MP3/AAC/FLAC/Vorbis/ALAC/PCM/ADPCM 与 MP4/MKV/OGG/WAV/AIFF/CAF），零 `anyopaque` RAII 封装，端到端 `cap/test/testCapSymphonia.cp` 全绿。
+- **新增 `@cap/ffmpeg` 无损瘦身版 LGPL-2.1+ 多媒体引擎**（`9ac0d98c5`）：
+  - 以 `--enable-shared --enable-small --disable-gpl --disable-nonfree --disable-debug --disable-doc --disable-programs` 构建 FFmpeg 7.1.1 六大核心动态库 + 23 KB C 垫片 `libcp_ffmpeg.so`（全量仅 **15 MB**），提供 `version`/`probeFile`/`encodeFramesRgba`/`extractFrameRgba`/`decodeAudioF32`/`remuxFile` RAII API，端到端 `cap/test/testCapFfmpeg.cp` 全绿。
+- **`cap` 构建器自动 License 合规提示**（`9ac0d98c5`）：
+  - 修改 `cap/src/task.zig` 与 `cap/src/main.zig` 并部署 `/root/.cap/bin/cap`：`cap build` / `cap run` / `cap task` 链接到 `LGPL`/`GPL`/`AGPL` 或声明了 `license_notice` 的依赖包时自动输出 `[cap license]` 合规提示。
+- **全量 `@cap/*` 动态库与静态库无损瘦身 + 规则固化**（`c908ddd54`）：
+  - 在 `GEMINI.md` 固化「Class B 原生 Rust `cdylib` 无损功能瘦身铁律」（分级 `lto`、`opt-level="z"`、`catch_unwind` 安全判据下 `panic="abort"`、`--gc-sections --as-needed`）。
+  - 31/31 个 Rust `cdylib` 总体积由 **~307.7 MB → 158.60 MB**（净省 ~149.1 MB，**-48.5%**；其中 `datafusion` 118.58 MB → 35.87 MB `-69.7%`、`sqlparser` `-64.1%`、`biome` `-47.9%`、`rspack` 44.66 MB → 25.04 MB `-43.9%`）。
+  - 8 个残留 DWARF 调试段的 C/C++ `.a` 静态库经 `strip`/`llvm-strip --strip-debug` 由 **8.77 MB → 1.54 MB**（**-82.4%**）。
+- **注册表与跨 AGY 协作热修**：
+  - `packages/registry.json` 补齐 38 个早期 C/C++ `@cap/*` 包（`opencv`/`duckdb`/`llama`/`onnx`/`whisper`/`miniaudio` 等）及 `@cap/symphonia`、`@cap/ffmpeg`，总映射条目达 **2,576 条**（`f5018fec9`、`9ac0d98c5`）。
+  - `cpc/src/brief.rs`（`10639221f`）：`cpc brief` 改为使用系统临时文件执行 `zig ast-check`，永不覆盖已有 `<stem>.zig`（结单 `task-capdux-20261213-tls-dyn-opts-stub`）。
+  - `lib/lzw/{lzw,index}.cp`（`642072934`）：补齐导出 `LzwConfig`、`LzwError`、`LzwBitOrder.LsbFirst/MsbFirst`、`compress`、`decompressWithMaxSize` 修复 `cap:gif` 构建（结单 `task-capsurf-20261213-stdlib-gif-lzwconfig`）。

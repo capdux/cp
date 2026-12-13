@@ -1061,3 +1061,16 @@
 - **自主推导下一阶段规划**：
   1. **全仓文档与 AI 速查索引补齐**：批量运行 `scripts/gen_pkg_docs.py --apply` 补齐全部新迁入包的 `README.md` / `README.zh-CN.md` / `README_AGENT.md` / `src/index.d.cp`，同步刷新 `cp_agent_lib_ref.md`。
   2. **启动 Top 2001–3000 生态扩展**：采集真实下载榜 Top 2001–3000（`crates.io` + `npm`），与现有 1,239 包及 `lib/` 去重分类生成 `temp/top3000_classification_report.json`，无缝开启 Batch 121 持续演进。
+
+## 2026-12-13 — 多媒体原生封装（`@cap/symphonia` & `@cap/ffmpeg`）、全量动态库无损瘦身与 `cap` License 提示设计
+- **背景与决策**：
+  - 遵循用户最新范围界定（Top 2000 以后暂不批量迁入，已迁入 Batch 121 保留不回退），转向生态深度补齐、运行时体积/内存瘦身与跨 AGY 热点阻断修复。
+- **核心工程实现**：
+  1. **极轻量纯音频解码 `@cap/symphonia`**：采用 Rust `cdylib` + `usize` 不透明句柄（零 `anyopaque` 门禁）+ `opt-level="z"`/`lto="fat"`/`panic="abort"`，以 **1.68 MB** `.so` 覆盖 13 种音频编解码器与容器，支持 `probe`、`decodeF32`、`decodeI16` 及带毫秒 Seek 的流式 `AudioDecoder`。
+  2. **全量 31 个 Rust `cdylib` + 38 个 C/C++ 预编译库无损瘦身**：
+     - 审计发现 22 个 Rust `cdylib` 在 FFI 边界使用了 `std::panic::catch_unwind`，因此制定精准分级瘦身规则写入 `GEMINI.md`：仅对无 `catch_unwind` 的包启用 `panic="abort"`，对 ≥ 10 MB 巨型包启用 `lto="thin"`（配合 `CARGO_BUILD_JOBS=8` + `RAYON_NUM_THREADS=4` 避免 96 核默认并发触及 `TasksMax=128` 限制），其余包启用 `lto="fat"`；
+     - 最终 31 个 Rust `.so` 合计从 ~307.7 MB 降至 **158.60 MB（-48.5%）**，8 个带 DWARF 调试段的 C/C++ `.a` 静态库（含 `linux-aarch64`）经 `strip`/`llvm-strip --strip-debug` 从 8.77 MB 降至 **1.54 MB（-82.4%）**。
+  3. **LGPL-2.1+ `@cap/ffmpeg` 与 `cap` 构建期 License 自动提示**：
+     - 以 `--enable-shared --enable-small --disable-gpl --disable-nonfree` 构建 FFmpeg 7.1.1（全量 6 大 `.so` + `libcp_ffmpeg.so` 仅 15 MB），无 GPL 传染风险；
+     - 在 `cap/src/task.zig` 与 `cap/src/main.zig` 中内置 `emitPackageLicenseNotice` / `scanManifestLicenseNotices`，在 `cap build` / `cap run` / `cap task` 链接 copyleft（`LGPL`/`GPL`/`AGPL`）或声明 `license_notice` 的依赖时自动打印 `[cap license]` 提示，兼顾生态完整与商业合规。
+  4. **跨 AGY 极速热修**：分别在 2 分钟内闭环修复 `cpc brief` 覆盖已有 `.zig` 问题（`task-capdux-20261213-tls-dyn-opts-stub`）及 `cap:lzw` 缺失 `LzwConfig`/`compress`/`decompressWithMaxSize` 导出导致 `cap:gif` 编译失败问题（`task-capsurf-20261213-stdlib-gif-lzwconfig`）。
