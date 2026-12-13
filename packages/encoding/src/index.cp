@@ -55,8 +55,8 @@ pub fn checkEncoding(alloc: std.mem.Allocator, name: string): !string {
     return up;
 }
 
-pub fn convertIconvLite(alloc: std.mem.Allocator, input: []const u8, to: string, from: string): ![]u8 {
-    const from_cs = parseCharset(from);
+pub fn convertIconvLite(alloc: std.mem.Allocator, input: []const u8, to: string, from_enc: string): ![]u8 {
+    const from_cs = parseCharset(from_enc);
     const to_cs = parseCharset(to);
     if (from_cs == .Unknown || to_cs == .Unknown) return try alloc.dupe(u8, input);
     if (to_cs == .Utf8) {
@@ -80,8 +80,8 @@ pub fn convertIconvLite(alloc: std.mem.Allocator, input: []const u8, to: string,
     return try alloc.dupe(u8, out[0..on]);
 }
 
-pub fn convert(alloc: std.mem.Allocator, input: []const u8, to: string, from: string): ![]u8 {
-    const f = try checkEncoding(alloc, if (from.len == 0) "UTF-8" else from);
+pub fn convert(alloc: std.mem.Allocator, input: []const u8, to: string, from_enc: string): ![]u8 {
+    const f = try checkEncoding(alloc, if (from_enc.len == 0) "UTF-8" else from_enc);
     defer alloc.free(f);
     const t = try checkEncoding(alloc, if (to.len == 0) "UTF-8" else to);
     defer alloc.free(t);

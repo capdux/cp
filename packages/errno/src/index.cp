@@ -395,7 +395,7 @@ pub fn createFilesystemError(
     code_name: ([]const u8)?,
     path: ([]const u8)?,
     fallback_msg: []const u8,
-): CustomError! {
+): !CustomError {
     const base_desc = description(err_num) ?? fallback_msg;
     let msg: []const u8 = base_desc;
     if (p := path) {

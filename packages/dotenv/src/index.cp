@@ -63,7 +63,7 @@ pub fn fromRead(alloc: std.mem.Allocator, content: string): Iter {
 /// Loads `filename` from `start_dir` or its parent directories in sequence.
 pub fn fromFilenameIn(alloc: std.mem.Allocator, start_dir: string, filename: string): FindPathResult {
     let finder = Finder.new();
-    _ = finder.filename(filename);
+    * = finder.filename(filename);
     let res = finder.findIn(alloc, start_dir);
     if (!res.isOk()) {
         const e = res.err;
