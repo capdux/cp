@@ -34269,6 +34269,509 @@
         "@cap/symphonia"
       ],
       "absorbed_at": "2026-12-13"
+    },
+    {
+      "source_registry": "c",
+      "source_name": "cmark",
+      "source_repo": "https://github.com/commonmark/cmark",
+      "license": "BSD-2-Clause",
+      "cp_target": "@cap/cmark",
+      "kind": "native-c-prebuilt",
+      "aliases": [
+        "cmark",
+        "@cap/cmark"
+      ],
+      "absorbed_at": "2026-12-13"
+    },
+    {
+      "source_registry": "c",
+      "source_name": "curl",
+      "source_repo": "https://github.com/curl/curl",
+      "license": "curl",
+      "cp_target": "@cap/curl",
+      "kind": "native-c-prebuilt",
+      "aliases": [
+        "curl",
+        "@cap/curl"
+      ],
+      "absorbed_at": "2026-12-13"
+    },
+    {
+      "source_registry": "c",
+      "source_name": "dav1d",
+      "source_repo": "https://code.videolan.org/videolan/dav1d",
+      "license": "BSD-2-Clause",
+      "cp_target": "@cap/dav1d",
+      "kind": "native-c-prebuilt",
+      "aliases": [
+        "dav1d",
+        "@cap/dav1d"
+      ],
+      "absorbed_at": "2026-12-13"
+    },
+    {
+      "source_registry": "c",
+      "source_name": "dr_libs",
+      "source_repo": "https://github.com/mackron/dr_libs",
+      "license": "MIT-0",
+      "cp_target": "@cap/dr_libs",
+      "kind": "native-c-prebuilt",
+      "aliases": [
+        "dr_libs",
+        "@cap/dr_libs"
+      ],
+      "absorbed_at": "2026-12-13"
+    },
+    {
+      "source_registry": "c++",
+      "source_name": "duckdb",
+      "source_repo": "https://github.com/duckdb/duckdb",
+      "license": "MIT",
+      "cp_target": "@cap/duckdb",
+      "kind": "native-c-prebuilt",
+      "aliases": [
+        "duckdb",
+        "@cap/duckdb"
+      ],
+      "absorbed_at": "2026-12-13"
+    },
+    {
+      "source_registry": "c",
+      "source_name": "libexpat",
+      "source_repo": "https://github.com/libexpat/libexpat",
+      "license": "MIT",
+      "cp_target": "@cap/expat",
+      "kind": "native-c-prebuilt",
+      "aliases": [
+        "libexpat",
+        "expat",
+        "@cap/expat"
+      ],
+      "absorbed_at": "2026-12-13"
+    },
+    {
+      "source_registry": "c",
+      "source_name": "flac",
+      "source_repo": "https://github.com/xiph/flac",
+      "license": "BSD-3-Clause",
+      "cp_target": "@cap/flac",
+      "kind": "native-c-prebuilt",
+      "aliases": [
+        "flac",
+        "@cap/flac"
+      ],
+      "absorbed_at": "2026-12-13"
+    },
+    {
+      "source_registry": "c",
+      "source_name": "freetype",
+      "source_repo": "https://gitlab.freedesktop.org/freetype/freetype",
+      "license": "FTL",
+      "cp_target": "@cap/freetype",
+      "kind": "native-c-prebuilt",
+      "aliases": [
+        "freetype",
+        "@cap/freetype"
+      ],
+      "absorbed_at": "2026-12-13"
+    },
+    {
+      "source_registry": "c++",
+      "source_name": "harfbuzz",
+      "source_repo": "https://github.com/harfbuzz/harfbuzz",
+      "license": "MIT",
+      "cp_target": "@cap/harfbuzz",
+      "kind": "native-c-prebuilt",
+      "aliases": [
+        "harfbuzz",
+        "@cap/harfbuzz"
+      ],
+      "absorbed_at": "2026-12-13"
+    },
+    {
+      "source_registry": "c",
+      "source_name": "libavif",
+      "source_repo": "https://github.com/AOMediaCodec/libavif",
+      "license": "BSD-2-Clause",
+      "cp_target": "@cap/libavif",
+      "kind": "native-c-prebuilt",
+      "aliases": [
+        "libavif",
+        "@cap/libavif"
+      ],
+      "absorbed_at": "2026-12-13"
+    },
+    {
+      "source_registry": "c",
+      "source_name": "libsrtp",
+      "source_repo": "https://github.com/cisco/libsrtp",
+      "license": "BSD-3-Clause",
+      "cp_target": "@cap/libsrtp",
+      "kind": "native-c-prebuilt",
+      "aliases": [
+        "libsrtp",
+        "@cap/libsrtp"
+      ],
+      "absorbed_at": "2026-12-13"
+    },
+    {
+      "source_registry": "c",
+      "source_name": "libvpx",
+      "source_repo": "https://github.com/webmproject/libvpx",
+      "license": "BSD-3-Clause",
+      "cp_target": "@cap/libvpx",
+      "kind": "native-c-prebuilt",
+      "aliases": [
+        "libvpx",
+        "@cap/libvpx"
+      ],
+      "absorbed_at": "2026-12-13"
+    },
+    {
+      "source_registry": "c++",
+      "source_name": "libyuv",
+      "source_repo": "https://chromium.googlesource.com/libyuv/libyuv",
+      "license": "BSD-3-Clause",
+      "cp_target": "@cap/libyuv",
+      "kind": "native-c-prebuilt",
+      "aliases": [
+        "libyuv",
+        "@cap/libyuv"
+      ],
+      "absorbed_at": "2026-12-13"
+    },
+    {
+      "source_registry": "c++",
+      "source_name": "llama.cpp",
+      "source_repo": "https://github.com/ggml-org/llama.cpp",
+      "license": "MIT",
+      "cp_target": "@cap/llama",
+      "kind": "native-c-prebuilt",
+      "aliases": [
+        "llama.cpp",
+        "llama",
+        "@cap/llama"
+      ],
+      "absorbed_at": "2026-12-13"
+    },
+    {
+      "source_registry": "c",
+      "source_name": "lmdb",
+      "source_repo": "https://git.openldap.org/openldap/openldap",
+      "license": "OLDAP-2.8",
+      "cp_target": "@cap/lmdb",
+      "kind": "native-c-prebuilt",
+      "aliases": [
+        "lmdb",
+        "@cap/lmdb"
+      ],
+      "absorbed_at": "2026-12-13"
+    },
+    {
+      "source_registry": "c",
+      "source_name": "lz4",
+      "source_repo": "https://github.com/lz4/lz4",
+      "license": "BSD-2-Clause",
+      "cp_target": "@cap/lz4",
+      "kind": "native-c-prebuilt",
+      "aliases": [
+        "lz4",
+        "@cap/lz4"
+      ],
+      "absorbed_at": "2026-12-13"
+    },
+    {
+      "source_registry": "c",
+      "source_name": "mbedtls",
+      "source_repo": "https://github.com/Mbed-TLS/mbedtls",
+      "license": "Apache-2.0",
+      "cp_target": "@cap/mbedtls",
+      "kind": "native-c-prebuilt",
+      "aliases": [
+        "mbedtls",
+        "@cap/mbedtls"
+      ],
+      "absorbed_at": "2026-12-13"
+    },
+    {
+      "source_registry": "c",
+      "source_name": "miniaudio",
+      "source_repo": "https://github.com/mackron/miniaudio",
+      "license": "MIT-0",
+      "cp_target": "@cap/miniaudio",
+      "kind": "native-c-prebuilt",
+      "aliases": [
+        "miniaudio",
+        "@cap/miniaudio"
+      ],
+      "absorbed_at": "2026-12-13"
+    },
+    {
+      "source_registry": "c",
+      "source_name": "ogg",
+      "source_repo": "https://github.com/xiph/ogg",
+      "license": "BSD-3-Clause",
+      "cp_target": "@cap/ogg",
+      "kind": "native-c-prebuilt",
+      "aliases": [
+        "ogg",
+        "@cap/ogg"
+      ],
+      "absorbed_at": "2026-12-13"
+    },
+    {
+      "source_registry": "c++",
+      "source_name": "onnxruntime",
+      "source_repo": "https://github.com/microsoft/onnxruntime",
+      "license": "MIT",
+      "cp_target": "@cap/onnx",
+      "kind": "native-c-prebuilt",
+      "aliases": [
+        "onnxruntime",
+        "onnx",
+        "@cap/onnx"
+      ],
+      "absorbed_at": "2026-12-13"
+    },
+    {
+      "source_registry": "c",
+      "source_name": "OpenBLAS",
+      "source_repo": "https://github.com/OpenMathLib/OpenBLAS",
+      "license": "BSD-3-Clause",
+      "cp_target": "@cap/openblas",
+      "kind": "native-c-prebuilt",
+      "aliases": [
+        "OpenBLAS",
+        "openblas",
+        "@cap/openblas"
+      ],
+      "absorbed_at": "2026-12-13"
+    },
+    {
+      "source_registry": "c++",
+      "source_name": "opencv",
+      "source_repo": "https://github.com/opencv/opencv",
+      "license": "Apache-2.0",
+      "cp_target": "@cap/opencv",
+      "kind": "native-c-prebuilt",
+      "aliases": [
+        "opencv",
+        "@cap/opencv"
+      ],
+      "absorbed_at": "2026-12-13"
+    },
+    {
+      "source_registry": "c",
+      "source_name": "opus",
+      "source_repo": "https://github.com/xiph/opus",
+      "license": "BSD-3-Clause",
+      "cp_target": "@cap/opus",
+      "kind": "native-c-prebuilt",
+      "aliases": [
+        "opus",
+        "@cap/opus"
+      ],
+      "absorbed_at": "2026-12-13"
+    },
+    {
+      "source_registry": "c++",
+      "source_name": "pdfium",
+      "source_repo": "https://pdfium.googlesource.com/pdfium",
+      "license": "Apache-2.0",
+      "cp_target": "@cap/pdfium",
+      "kind": "native-c-prebuilt",
+      "aliases": [
+        "pdfium",
+        "@cap/pdfium"
+      ],
+      "absorbed_at": "2026-12-13"
+    },
+    {
+      "source_registry": "c",
+      "source_name": "picohttpparser",
+      "source_repo": "https://github.com/h2o/picohttpparser",
+      "license": "MIT",
+      "cp_target": "@cap/picohttp",
+      "kind": "native-c-prebuilt",
+      "aliases": [
+        "picohttpparser",
+        "picohttp",
+        "@cap/picohttp"
+      ],
+      "absorbed_at": "2026-12-13"
+    },
+    {
+      "source_registry": "c",
+      "source_name": "rnnoise",
+      "source_repo": "https://github.com/xiph/rnnoise",
+      "license": "BSD-3-Clause",
+      "cp_target": "@cap/rnnoise",
+      "kind": "native-c-prebuilt",
+      "aliases": [
+        "rnnoise",
+        "@cap/rnnoise"
+      ],
+      "absorbed_at": "2026-12-13"
+    },
+    {
+      "source_registry": "c",
+      "source_name": "SDL",
+      "source_repo": "https://github.com/libsdl-org/SDL",
+      "license": "Zlib",
+      "cp_target": "@cap/sdl3",
+      "kind": "native-c-prebuilt",
+      "aliases": [
+        "SDL",
+        "sdl3",
+        "@cap/sdl3"
+      ],
+      "absorbed_at": "2026-12-13"
+    },
+    {
+      "source_registry": "c++",
+      "source_name": "snappy",
+      "source_repo": "https://github.com/google/snappy",
+      "license": "BSD-3-Clause",
+      "cp_target": "@cap/snappy",
+      "kind": "native-c-prebuilt",
+      "aliases": [
+        "snappy",
+        "@cap/snappy"
+      ],
+      "absorbed_at": "2026-12-13"
+    },
+    {
+      "source_registry": "c",
+      "source_name": "libsodium",
+      "source_repo": "https://github.com/jedisct1/libsodium",
+      "license": "ISC",
+      "cp_target": "@cap/sodium",
+      "kind": "native-c-prebuilt",
+      "aliases": [
+        "libsodium",
+        "sodium",
+        "@cap/sodium"
+      ],
+      "absorbed_at": "2026-12-13"
+    },
+    {
+      "source_registry": "c",
+      "source_name": "speexdsp",
+      "source_repo": "https://github.com/xiph/speexdsp",
+      "license": "BSD-3-Clause",
+      "cp_target": "@cap/speexdsp",
+      "kind": "native-c-prebuilt",
+      "aliases": [
+        "speexdsp",
+        "@cap/speexdsp"
+      ],
+      "absorbed_at": "2026-12-13"
+    },
+    {
+      "source_registry": "c",
+      "source_name": "stb",
+      "source_repo": "https://github.com/nothings/stb",
+      "license": "MIT",
+      "cp_target": "@cap/stb",
+      "kind": "native-c-prebuilt",
+      "aliases": [
+        "stb",
+        "@cap/stb"
+      ],
+      "absorbed_at": "2026-12-13"
+    },
+    {
+      "source_registry": "c",
+      "source_name": "tree-sitter",
+      "source_repo": "https://github.com/tree-sitter/tree-sitter",
+      "license": "MIT",
+      "cp_target": "@cap/treesitter",
+      "kind": "native-c-prebuilt",
+      "aliases": [
+        "tree-sitter",
+        "treesitter",
+        "@cap/treesitter"
+      ],
+      "absorbed_at": "2026-12-13"
+    },
+    {
+      "source_registry": "c++",
+      "source_name": "usearch",
+      "source_repo": "https://github.com/unum-cloud/usearch",
+      "license": "Apache-2.0",
+      "cp_target": "@cap/usearch",
+      "kind": "native-c-prebuilt",
+      "aliases": [
+        "usearch",
+        "@cap/usearch"
+      ],
+      "absorbed_at": "2026-12-13"
+    },
+    {
+      "source_registry": "c",
+      "source_name": "usrsctp",
+      "source_repo": "https://github.com/sctplab/usrsctp",
+      "license": "BSD-3-Clause",
+      "cp_target": "@cap/usrsctp",
+      "kind": "native-c-prebuilt",
+      "aliases": [
+        "usrsctp",
+        "@cap/usrsctp"
+      ],
+      "absorbed_at": "2026-12-13"
+    },
+    {
+      "source_registry": "c",
+      "source_name": "utf8proc",
+      "source_repo": "https://github.com/JuliaStrings/utf8proc",
+      "license": "MIT",
+      "cp_target": "@cap/utf8proc",
+      "kind": "native-c-prebuilt",
+      "aliases": [
+        "utf8proc",
+        "@cap/utf8proc"
+      ],
+      "absorbed_at": "2026-12-13"
+    },
+    {
+      "source_registry": "c",
+      "source_name": "vorbis",
+      "source_repo": "https://github.com/xiph/vorbis",
+      "license": "BSD-3-Clause",
+      "cp_target": "@cap/vorbis",
+      "kind": "native-c-prebuilt",
+      "aliases": [
+        "vorbis",
+        "@cap/vorbis"
+      ],
+      "absorbed_at": "2026-12-13"
+    },
+    {
+      "source_registry": "c++",
+      "source_name": "whisper.cpp",
+      "source_repo": "https://github.com/ggml-org/whisper.cpp",
+      "license": "MIT",
+      "cp_target": "@cap/whisper",
+      "kind": "native-c-prebuilt",
+      "aliases": [
+        "whisper.cpp",
+        "whisper",
+        "@cap/whisper"
+      ],
+      "absorbed_at": "2026-12-13"
+    },
+    {
+      "source_registry": "c",
+      "source_name": "yyjson",
+      "source_repo": "https://github.com/ibireme/yyjson",
+      "license": "MIT",
+      "cp_target": "@cap/yyjson",
+      "kind": "native-c-prebuilt",
+      "aliases": [
+        "yyjson",
+        "@cap/yyjson"
+      ],
+      "absorbed_at": "2026-12-13"
     }
   ],
   "cap:task": {
