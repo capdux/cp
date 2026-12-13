@@ -1084,7 +1084,15 @@ git status --porcelain cpc_dev/src
 
 ### 6.40 第 39 轮 3 小时效率与 Token 审计固化（2026-12-13 15:40）
 > 过去 3 小时产出：**Batch 116–121 共 59 包（双平台 Top 1001–2000 达 922/922 = 100.0% 收官，含 13 个 Class B 原生 Rust `cdylib`）+ 全仓 2,219 包 100% 4 件套文档与 2,536 条 `registry.json` 映射统一 + `cpc emit-types` 桶展开与 `cap run` 预编译 `.so` 自动链接 + 3 项 `capsurf_agy` WPT 热修零返工结单**。
-1. **Class B 原生 Rust `cdylib` 极速落地范式**：统一在 `packages/@cap/<slug>/rust/Cargo.toml` 顶部加 `[workspace]`、`crate-type = ["cdylib"]`、`lto = false`、`strip = "symbols"`；产物拷贝至 `prebuilt/linux-x86_64/libcp_<snake>.so` 后立即 `rm -rf rust/target` 释放磁盘；测试文件直接 `import { ... } from "@cap/<slug>"`，由 `cap run` 自动注入 `-L / -rpath / -l` 并在 ~600ms 内完成链接实跑。
+1. **Class B 原生 Rust `cdylib` 极速落地与无损功能瘦身铁律**：
+   - 统一在 `packages/@cap/<slug>/rust/Cargo.toml` 顶部加 `[workspace]`、`crate-type = ["cdylib"]`；
+   - **无损功能瘦身配置（强制执行，降低磁盘体积与运行时常驻内存 RSS）**：
+     - `[profile.release]` 统一开启：`opt-level = "z"`、`codegen-units = 1`、`strip = "symbols"`；
+     - **LTO 分级防 OOM**：中小型包（原 `.so` < 10 MB）使用 `lto = "fat"`；超大型包（原 `.so` ≥ 10 MB，如 `datafusion`/`rspack`/`swc`/`rolldown`/`wasmtime`/`minify-html`/`tailwind`）使用 `lto = "thin"`，避免链接阶段触发 16G 内存上限；
+     - **`panic = "abort"` 安全判据**：若 `rust/src/` 未使用 `std::panic::catch_unwind`，必须开启 `panic = "abort"`（彻底移除 `.eh_frame` 与栈展开运行时）；若依赖 `catch_unwind` 拦截 FFI 边界 panic，则保留默认 `unwind` 保证容错无损；
+     - **链接器裁剪**：构建时统一附加 `RUSTFLAGS="-C link-arg=-Wl,--gc-sections -C link-arg=-Wl,--as-needed"`，并在依赖声明中优先 `default-features = false` 显式按需启用特性；
+     - **C/C++ 预编译 `.so`**：发布前统一执行 `strip --strip-unneeded`（不破坏动态导出符号表）；
+   - 产物拷贝至 `prebuilt/linux-x86_64/libcp_<snake>.so` 后立即 `rm -rf rust/target` 释放磁盘；测试文件直接 `import { ... } from "@cap/<slug>"`，由 `cap run` 自动注入 `-L / -rpath / -l` 并在 ~600ms 内完成链接实跑。
 2. **注册表双轨同步与零空壳策略**：新增包登记 `packages/registry.json` 时，同步写入顶层 key 与 `entries`（`source_registry` + `source_name` + `cp_target` + `aliases`），确保 `cap search` / `cap fix` 立即生效；已有实现默认用 `entries` 逻辑映射替代物理空壳目录，仅对高频 API 形状差异大的顶流库保留轻量适配薄壳。
 3. **跨 AGY 热点 Bug 2 分钟极速闭环**：处理 `capsurf_agy` WPT 工单时，先 `ack` + `rg` 精准定位根因行并检查关联单测（如 `testCssMathFunc.cp`），单轮修复并同步补齐 WPT 回归用例，`cap test -m` / `cap run` 验绿后立即 `resolve` 并推送，平均结单耗时 < 2 分钟、零返工。
 
@@ -1092,5 +1100,5 @@ git status --porcelain cpc_dev/src
 ### 6.41 第 40 轮 3 小时效率与 Token 审计固化（2026-12-13 18:40）
 > 过去 3 小时产出（Top 2000 已收官进入按需响应期，0 子智能体、0 看门狗重启、极低 Token 消耗）：**1 项跨 AGY 编译器热修**（`10639221f`，修复 `cpc brief` 覆盖已有 `.zig` 产物，结单 `task-capdux-20261213-tls-dyn-opts-stub`）+ **1 个极轻量原生 Rust `cdylib` 音频包 `@cap/symphonia`**（`2c09ca2d6`，2.0 MB `.so`、WAV/MP3/流式 Seek 全绿、4 件套文档与 `registry.json` 2,537 条同步）。
 1. **原生 FFI 句柄一律用 `usize` 替代 `(*anyopaque)?`**：Rust `cdylib` 中 `Box::into_raw(...) as usize`（`0` 表空句柄），CP `_*.cp` 与 `index.cp` 全程使用 `usize`，一次性满足 `cpc brief` 零 `anyopaque` 门禁（`anyopaque: 0`），省去二轮返工。
-2. **极轻量 `cdylib` 体积优化配置**：在独立功能型 Rust `cdylib`（如 `@cap/symphonia`）中采用 `opt-level = "s"` + `lto = "thin"` + `codegen-units = 1` + `strip = "symbols"`，6 秒内产出 ~2 MB 极简动态库，兼顾编译速度与分发体积。
+2. **极轻量 `cdylib` 体积优化配置**：详见 §6.40「Class B 原生 Rust `cdylib` 无损功能瘦身铁律」（`opt-level = "z"` + 分级 `lto` + 按需 `panic = "abort"` + `strip = "symbols"` + `--gc-sections --as-needed`）。
 3. **`cpc brief` 与 `cpc --lib` 产物完全隔离**：`cpc brief` 已固化将 `is_brief_mode` 临时产物写入 `std::env::temp_dir()/cpc_brief_<pid>_<idx>.zig` 并在 `zig ast-check` 后删除，永不覆盖同目录已有 `<stem>.zig`，可安全与 `cpc --lib` / `zig build` 混跑。

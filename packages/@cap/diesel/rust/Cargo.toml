@@ -16,7 +16,8 @@ diesel = { version = "2.4.1", features = ["sqlite", "returning_clauses_for_sqlit
 libsqlite3-sys = { version = "*", features = ["bundled"] }
 
 [profile.release]
-opt-level = 3
-lto = false
-codegen-units = 16
+opt-level = "z"
+lto = "fat"
+codegen-units = 1
+panic = "abort"
 strip = "symbols"
