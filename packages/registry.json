@@ -34256,6 +34256,19 @@
         "flru"
       ],
       "absorbed_at": "2026-12-13"
+    },
+    {
+      "source_registry": "crates.io",
+      "source_name": "symphonia",
+      "source_repo": "https://github.com/pdeljanov/Symphonia",
+      "license": "MPL-2.0",
+      "cp_target": "@cap/symphonia",
+      "kind": "native-cdylib",
+      "aliases": [
+        "symphonia",
+        "@cap/symphonia"
+      ],
+      "absorbed_at": "2026-12-13"
     }
   ],
   "cap:task": {

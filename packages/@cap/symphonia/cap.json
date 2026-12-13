@@ -1,0 +1,23 @@
+{
+  "name": "@cap/symphonia",
+  "ver": "1.0.0",
+  "description": "Lightweight native Rust Symphonia audio demuxer & decoder (MP3/AAC/FLAC/Vorbis/ALAC/WAV/OGG/MP4/MKV -> PCM f32/i16) C-ABI bindings for CP",
+  "main": "src/index.cp",
+  "license": "MPL-2.0",
+  "sys": {
+    "cp_symphonia": {
+      "prebuilt": "prebuilt"
+    },
+    "c": {},
+    "m": {},
+    "pthread": {},
+    "dl": {}
+  },
+  "source": {
+    "registry": "crates.io",
+    "name": "symphonia",
+    "version": "0.5.5",
+    "repo": "https://github.com/pdeljanov/Symphonia",
+    "license": "MPL-2.0"
+  }
+}
