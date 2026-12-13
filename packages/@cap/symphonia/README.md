@@ -2,7 +2,7 @@
 
 Lightweight native Rust **Symphonia** (`v0.5.5`, MPL-2.0) audio demuxer & decoder bindings for CP.
 
-Supports probing, one-shot PCM decoding (`f32` / `i16`), and streaming packet-by-packet decoding with millisecond seeking across **MP3 / MP2 / MP1, AAC, FLAC, Vorbis, ALAC, PCM, ADPCM** and containers **MP4 / M4A, MKV / WebM, OGG, WAV, AIFF, CAF** — backed by a compact ~2.0 MB prebuilt `libcp_symphonia.so` with zero C dependencies.
+Supports probing, one-shot PCM decoding (`f32` / `i16`), and streaming packet-by-packet decoding with millisecond seeking across **MP3 / MP2 / MP1, AAC, FLAC, Vorbis, ALAC, PCM, ADPCM** and containers **MP4 / M4A, MKV / WebM, OGG, WAV, AIFF, CAF** — backed by a compact ~1.7 MB prebuilt `libcp_symphonia.so` with zero C dependencies.
 
 ## Quick Start
 

@@ -2,7 +2,7 @@
 
 基于原生 Rust **Symphonia**（`v0.5.5`，MPL-2.0）封装的极轻量 CP 音频解复用与解码库。
 
-内置约 2.0 MB 预编译 `libcp_symphonia.so`（零 C 依赖），支持 **MP3 / MP2 / MP1、AAC、FLAC、Vorbis、ALAC、PCM、ADPCM** 编解码器与 **MP4 / M4A、MKV / WebM、OGG、WAV、AIFF、CAF** 容器，提供元数据探测、一次性 `f32`/`i16` PCM 解码以及带毫秒级 Seek 的流式解码器。
+内置约 1.7 MB 预编译 `libcp_symphonia.so`（零 C 依赖），支持 **MP3 / MP2 / MP1、AAC、FLAC、Vorbis、ALAC、PCM、ADPCM** 编解码器与 **MP4 / M4A、MKV / WebM、OGG、WAV、AIFF、CAF** 容器，提供元数据探测、一次性 `f32`/`i16` PCM 解码以及带毫秒级 Seek 的流式解码器。
 
 ## 快速上手
 
