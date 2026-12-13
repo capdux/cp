@@ -266,17 +266,20 @@ pub fn cssMathRem(dividend: f64, divisor: f64): f64! {
     return if (r == 0.0) 0.0 else r;
 }
 
-/// W3C CSS `sign(x)`：返回 `-1`、`0` 或 `1`（NaN 透传 NaN）
+/// W3C CSS `sign(x)`：返回 `-1`、`±0` 或 `1`（NaN 透传 NaN，负零保留 `-0.0` 符号位，CSS Values 4 §10.6）
 pub fn cssMathSign(x: f64): f64 {
     if (std.math.isNan(x)) return x;
     if (x > 0.0) return 1.0;
     if (x < 0.0) return -1.0;
-    return 0.0;
+    return x;
 }
 
 /// W3C CSS `clamp(min, val, max)`：严格等价于 `max(min, min(val, max))`
-/// 当 `min > max` 时规范要求 `min` 胜出。
+/// 当 `min > max` 时规范要求 `min` 胜出；任一参数为 NaN 返回 NaN。
 pub fn cssMathClamp(min_v: f64, val: f64, max_v: f64): f64 {
+    if (std.math.isNan(min_v) || std.math.isNan(val) || std.math.isNan(max_v)) {
+        return std.math.nan(f64);
+    }
     const inner = if (val < max_v) val else max_v;
     return if (min_v > inner) min_v else inner;
 }
@@ -375,9 +378,8 @@ struct MathExprParser {
             } else if (ch == '/') {
                 _.pos += 1;
                 const rhs = _.parseUnary()?;
-                if (rhs == 0.0) {
-                    return err.DivisionByZero;
-                }
+                // CSS Values 4 §10.9: division by zero yields IEEE 754 +/-inf (or NaN for 0/0),
+                // preserving -0.0 sign bit (e.g. 1 / sign(-0) == -inf).
                 acc /= rhs;
             } else {
                 break;

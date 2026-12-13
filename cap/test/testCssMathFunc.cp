@@ -122,7 +122,16 @@ test("cssMathFunc: domain, arity, division-by-zero and malformed expression guar
     expectError(evalCssMathExpr("tau"), CssMathFuncError.UnknownConstant);
     expectError(evalCssMathExpr("clamp(1, 2)"), CssMathFuncError.InvalidArity);
     expectError(evalCssMathExpr("round(bogus, 1, 2)"), CssMathFuncError.InvalidRoundingStrategy);
-    expectError(evalCssMathExpr("10 / 0"), CssMathFuncError.DivisionByZero);
+    // CSS Values 4 §10.6 & §10.9 (WPT signs-abs-computed.html):
+    // sign(-0.0) preserves -0.0 signbit; division by zero yields IEEE 754 +/-inf / NaN.
+    expect(std.math.isPositiveInf(evalCssMathExpr("10 / 0")?)).toBe(true);
+    expect(std.math.isNegativeInf(evalCssMathExpr("1 / -0")?)).toBe(true);
+    expect(std.math.isNan(evalCssMathExpr("0 / 0")?)).toBe(true);
+    expect(std.math.signbit(cssMathSign(-0.0))).toBe(true);
+    expect(!std.math.signbit(cssMathSign(0.0))).toBe(true);
+    expect(std.math.isNegativeInf(evalCssMathExpr("calc(1 / sign(-0))")?)).toBe(true);
+    expect(approxEq(evalCssMathExpr("clamp(-1, calc(1 / sign(calc(sign(-0)))), 1)")?, -1.0, 1e-9)).toBe(true);
+    expect(approxEq(evalCssMathExpr("clamp(-1, calc(1 / sign(0)), 1)")?, 1.0, 1e-9)).toBe(true);
     expectError(evalCssMathExpr("mod(5, 0)"), CssMathFuncError.DivisionByZero);
     expectError(evalCssMathExpr("round(up, 5, 0)"), CssMathFuncError.DivisionByZero);
     expectError(evalCssMathExpr("sqrt(-4)"), CssMathFuncError.DomainError);
