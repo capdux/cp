@@ -1,0 +1,7 @@
+{
+  "name": "khronos-api",
+  "version": "3.1.0",
+  "description": "Khronos OpenGL/EGL/WGL/GLX/ANGLE/WebGL specification registry descriptors (CP port of crates.io/khronos_api)",
+  "license": "Apache-2.0",
+  "main": "src/index.cp"
+}

@@ -1,0 +1,7 @@
+{
+  "name": "test-case-core",
+  "version": "3.4.1",
+  "description": "Core parser, complex expectation DSL, test-matrix Cartesian product, and Rust test renderer for test-case (CP port of crates.io/test-case-core)",
+  "license": "MIT",
+  "main": "src/index.cp"
+}

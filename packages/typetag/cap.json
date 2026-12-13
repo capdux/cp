@@ -1,0 +1,8 @@
+{
+  "name": "typetag",
+  "version": "0.2.23",
+  "description": "Polymorphic trait-object tagged serialization and deserialization (externally, internally, adjacently tagged) in pure CP — 1:1 port of crates.io/typetag",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0"
+}

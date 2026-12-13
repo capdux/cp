@@ -1,0 +1,8 @@
+{
+  "name": "finl-unicode",
+  "version": "1.5.1",
+  "description": "Fast O(1) multistage-table Unicode General Categories and UAX #29 Extended Grapheme Cluster segmentation in pure CP — 1:1 port of crates.io/finl_unicode",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "(MIT OR Apache-2.0) AND Unicode-DFS-2016"
+}

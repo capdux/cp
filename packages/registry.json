@@ -30023,5 +30023,75 @@
   "generator": "packages/generator/src/index.cp",
   "derive-where": "packages/derive-where/src/index.cp",
   "cxx": "packages/cxx/src/index.cp",
-  "onig": "packages/onig/src/index.cp"
+  "onig": "packages/onig/src/index.cp",
+  "khronos-api": {
+    "version": "3.1.0",
+    "description": "Khronos OpenGL/EGL/WGL/GLX/ANGLE/WebGL specification registry descriptors (CP port of crates.io/khronos_api)",
+    "path": "packages/khronos-api",
+    "main": "src/index.cp",
+    "license": "Apache-2.0"
+  },
+  "ipconfig": {
+    "version": "0.3.5",
+    "description": "Network adapter IP/DNS/gateway/prefix inspection and computer DNS settings (CP port of crates.io/ipconfig)",
+    "path": "packages/ipconfig",
+    "main": "src/index.cp",
+    "license": "MIT OR Apache-2.0"
+  },
+  "futures-rustls": {
+    "version": "0.26.0",
+    "description": "Asynchronous TLS/SSL streams for futures using Rustls (Client/Server TlsStream, Connector, Acceptor, LazyConfigAcceptor) (CP port of crates.io/futures-rustls)",
+    "path": "packages/futures-rustls",
+    "main": "src/index.cp",
+    "license": "MIT/Apache-2.0"
+  },
+  "test-case-core": {
+    "version": "3.4.1",
+    "description": "Core parser, complex expectation DSL, test-matrix Cartesian product, and Rust test renderer for test-case (CP port of crates.io/test-case-core)",
+    "path": "packages/test-case-core",
+    "main": "src/index.cp",
+    "license": "MIT"
+  },
+  "dlopen2": {
+    "version": "0.9.0",
+    "description": "Dynamic link library loading with raw, symbor, and wrapper APIs (CP port of crates.io/dlopen2)",
+    "path": "packages/dlopen2",
+    "main": "src/index.cp",
+    "license": "MIT"
+  },
+  "askama": {
+    "version": "0.16.1",
+    "description": "Type-safe Jinja2-compatible template runtime, HTML/JSON/URL escapers, filters, and template engine in pure CP — 1:1 port of crates.io/askama",
+    "path": "packages/askama",
+    "main": "src/index.cp",
+    "license": "MIT OR Apache-2.0"
+  },
+  "virtue": {
+    "version": "0.0.19",
+    "description": "A sinless derive-macro token parser and code generator in pure CP — 1:1 port of crates.io/virtue",
+    "path": "packages/virtue",
+    "main": "src/index.cp",
+    "license": "MIT"
+  },
+  "konst": {
+    "version": "0.4.3",
+    "description": "Const equivalents of std functions: cmp, parsing, string, slice, array, range, iter, option, result, nonzero, and CStr in pure CP — 1:1 port of crates.io/konst",
+    "path": "packages/konst",
+    "main": "src/index.cp",
+    "license": "Zlib"
+  },
+  "finl-unicode": {
+    "version": "1.5.1",
+    "description": "Fast O(1) multistage-table Unicode General Categories and UAX #29 Extended Grapheme Cluster segmentation in pure CP — 1:1 port of crates.io/finl_unicode",
+    "path": "packages/finl-unicode",
+    "main": "src/index.cp",
+    "license": "(MIT OR Apache-2.0) AND Unicode-DFS-2016"
+  },
+  "typetag": {
+    "version": "0.2.23",
+    "description": "Polymorphic trait-object tagged serialization and deserialization (externally, internally, adjacently tagged) in pure CP — 1:1 port of crates.io/typetag",
+    "path": "packages/typetag",
+    "main": "src/index.cp",
+    "license": "MIT OR Apache-2.0"
+  }
 }

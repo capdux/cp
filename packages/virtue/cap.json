@@ -1,0 +1,8 @@
+{
+  "name": "virtue",
+  "version": "0.0.19",
+  "description": "A sinless derive-macro token parser and code generator in pure CP — 1:1 port of crates.io/virtue",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT"
+}

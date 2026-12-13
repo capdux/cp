@@ -1,0 +1,7 @@
+{
+  "name": "dlopen2",
+  "version": "0.9.0",
+  "description": "Dynamic link library loading with raw, symbor, and wrapper APIs (CP port of crates.io/dlopen2)",
+  "license": "MIT",
+  "main": "src/index.cp"
+}

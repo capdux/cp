@@ -1,0 +1,8 @@
+{
+  "name": "konst",
+  "version": "0.4.3",
+  "description": "Const equivalents of std functions: cmp, parsing, string, slice, array, range, iter, option, result, nonzero, and CStr in pure CP — 1:1 port of crates.io/konst",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "Zlib"
+}

@@ -1,0 +1,7 @@
+{
+  "name": "ipconfig",
+  "version": "0.3.5",
+  "description": "Network adapter IP/DNS/gateway/prefix inspection and computer DNS settings (CP port of crates.io/ipconfig)",
+  "license": "MIT OR Apache-2.0",
+  "main": "src/index.cp"
+}

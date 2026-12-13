@@ -1,0 +1,8 @@
+{
+  "name": "askama",
+  "version": "0.16.1",
+  "description": "Type-safe Jinja2-compatible template runtime, HTML/JSON/URL escapers, filters, and template engine in pure CP — 1:1 port of crates.io/askama",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0"
+}
