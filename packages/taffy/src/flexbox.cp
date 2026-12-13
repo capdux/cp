@@ -147,6 +147,10 @@ struct FlexLine {
     max_baseline_to_bottom: f32 = 0.0;
     has_baseline: bool = false;
     baseline_item_count: usize = 0;
+    max_last_baseline: f32 = 0.0;
+    max_last_baseline_to_bottom: f32 = 0.0;
+    has_last_baseline: bool = false;
+    last_baseline_item_count: usize = 0;
 }
 
 // Values that can be cached during the flexbox algorithm
@@ -1428,6 +1432,22 @@ fn alignFlexItemAlongCrossAxis(
             }
             return 0.0;
         }
+        .LastBaseline => {
+            if (consts.is_row) {
+                const item_bl = item.baseline;
+                if (consts.is_wrap_reverse) {
+                    // In a wrap-reverse container cross-end is the top of the line.
+                    return (line.max_last_baseline - item_bl) - item.margin_cross_start;
+                }
+                // In normal flow the last-baseline sharing group aligns toward the cross-end (bottom) edge.
+                return line.cross_size - line.max_last_baseline_to_bottom - item_bl - item.margin_cross_start;
+            }
+            const lbl_col_rev = consts.is_cross_rtl && !consts.is_wrap;
+            if (consts.is_wrap_reverse != lbl_col_rev) {
+                return 0.0;
+            }
+            return free_space;
+        }
     }
 }
 
@@ -1556,7 +1576,7 @@ fn flexOofMainEdge(jc: JustifyContent, main_is_rtl: bool, main_axis_flex_start_r
 fn flexOofCrossEdge(align_val: AlignItems, cross_is_rtl: bool, cross_axis_flex_start_reversed: bool): AxisStaticEdge {
     switch (align_val) {
         .Start, .Baseline => return if (cross_is_rtl) .End else .Start,
-        .End => return if (cross_is_rtl) .Start else .End,
+        .End, .LastBaseline => return if (cross_is_rtl) .Start else .End,
         .Stretch, .FlexStart => return if (cross_axis_flex_start_reversed) .End else .Start,
         .FlexEnd => return if (cross_axis_flex_start_reversed) .Start else .End,
         .Center => return .Center,
@@ -2661,20 +2681,24 @@ pub fn computeFlexboxLayout(
         let max_ascent: f32 = 0.0;
         let max_descent: f32 = 0.0;
         let baseline_count: usize = 0;
+        let max_last_ascent: f32 = 0.0;
+        let max_last_descent: f32 = 0.0;
+        let last_baseline_count: usize = 0;
 
         let k: usize = start_i;
         while (k < end_i) {
             let cross_sz: f32 = 0.0;
             let measured_baseline: f32? = null;
-            // Returns true if the item participates in baseline alignment: it has `align-self: baseline`
-            // and neither of its cross-axis margins are `auto`.
-            // See <https://www.w3.org/TR/css-flexbox-1/#baseline-participation>
-            const participates_baseline = is_row
-                && items[k].align_self == .Baseline
-                && !items[k].margin_cross_start_auto
-                && !items[k].margin_cross_end_auto;
+            // Returns true if the item participates in first- or last-baseline alignment:
+            // it has `align-self: baseline` or `align-self: last baseline` and neither of its
+            // cross-axis margins are `auto`. First-baseline and last-baseline form two SEPARATE
+            // baseline sharing groups (CSS Box Alignment 3 §9.1 / Flexbox §9.4).
+            const no_auto_cross_margins = !items[k].margin_cross_start_auto && !items[k].margin_cross_end_auto;
+            const participates_baseline = is_row && items[k].align_self == .Baseline && no_auto_cross_margins;
+            const participates_last_baseline = is_row && items[k].align_self == .LastBaseline && no_auto_cross_margins;
             // Only calculate baselines for children participating in baseline alignment
             const needs_baseline_probe = participates_baseline
+                || participates_last_baseline
                 || (li == 0 && k == start_i && store.nodes[items[k].node as usize].children_len > 0);
             if (ec := items[k].explicit_cross) {
                 cross_sz = f32Max(items[k].pb_cross, f32Clamp(ec, items[k].min_cross, items[k].max_cross));
@@ -2792,6 +2816,16 @@ pub fn computeFlexboxLayout(
                 if (descent > max_descent) {
                     max_descent = descent;
                 }
+            } else if (participates_last_baseline) {
+                last_baseline_count += 1;
+                const last_ascent = items[k].margin_cross_start + item_bl;
+                const last_descent = outer_cross - last_ascent;
+                if (last_ascent > max_last_ascent) {
+                    max_last_ascent = last_ascent;
+                }
+                if (last_descent > max_last_descent) {
+                    max_last_descent = last_descent;
+                }
             } else if (outer_cross > line_cross) {
                 line_cross = outer_cross;
             }
@@ -2806,6 +2840,16 @@ pub fn computeFlexboxLayout(
             const baseline_line_h = max_ascent + max_descent;
             if (baseline_line_h > line_cross) {
                 line_cross = baseline_line_h;
+            }
+        }
+        lines[li].last_baseline_item_count = last_baseline_count;
+        if (last_baseline_count > 0) {
+            lines[li].has_last_baseline = true;
+            lines[li].max_last_baseline = max_last_ascent;
+            lines[li].max_last_baseline_to_bottom = max_last_descent;
+            const last_baseline_line_h = max_last_ascent + max_last_descent;
+            if (last_baseline_line_h > line_cross) {
+                line_cross = last_baseline_line_h;
             }
         }
 

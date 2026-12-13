@@ -2559,29 +2559,33 @@ fn computeTrackOffsetsWithAlignment(
         // Compute offsets. Tracks are stored in logical order; when the axis is reversed (RTL)
         // physical offsets are assigned right-to-left by iterating the tracks in reverse.
         const free = ci - total_used;
-        if (free > 0.0 && active_count > 0) {
+        if (active_count > 0) {
             switch (align_mode) {
                 .End, .FlexEnd => start_offset = free,
                 .Center => start_offset = free * 0.5,
                 .SpaceBetween => {
-                    if (active_count > 1) {
+                    if (free > 0.0 && active_count > 1) {
                         const sb_cnt: usize = active_count - 1;
                         extra_gap = free / (sb_cnt as f32);
                     }
                 }
                 .SpaceAround => {
-                    const step = free / (active_count as f32);
-                    // If every track is collapsed then no track receives the alignment offset below, but the
-                    // grid's lines should still be aligned within the container (e.g. at the inline-start edge
-                    // for RTL), so apply the offset to the origin instead.
-                    start_offset = step * 0.5;
-                    extra_gap = step;
+                    if (free > 0.0) {
+                        const step = free / (active_count as f32);
+                        // If every track is collapsed then no track receives the alignment offset below, but the
+                        // grid's lines should still be aligned within the container (e.g. at the inline-start edge
+                        // for RTL), so apply the offset to the origin instead.
+                        start_offset = step * 0.5;
+                        extra_gap = step;
+                    }
                 }
                 .SpaceEvenly => {
-                    const se_cnt: usize = active_count + 1;
-                    const step = free / (se_cnt as f32);
-                    start_offset = step;
-                    extra_gap = step;
+                    if (free > 0.0) {
+                        const se_cnt: usize = active_count + 1;
+                        const step = free / (se_cnt as f32);
+                        start_offset = step;
+                        extra_gap = step;
+                    }
                 }
                 else => {}
             }
@@ -2800,7 +2804,7 @@ fn alignAndPositionItem(
                     x += free_x;
                 }
             }
-            .End, .FlexEnd => {
+            .End, .FlexEnd, .LastBaseline => {
                 if (!is_rtl) {
                     x += free_x;
                 }
@@ -2827,7 +2831,7 @@ fn alignAndPositionItem(
         // have the container's content box as their containing block in the stacking axis.
         // Align and size a grid item along a single axis
         switch (item.align_self) {
-            .End, .FlexEnd => y += free_y,
+            .End, .FlexEnd, .LastBaseline => y += free_y,
             .Center => y += free_y * 0.5,
             .Baseline => {
                 if (row_has_bl) {
@@ -4431,7 +4435,12 @@ pub fn computeGridLayout(
     // This step expands tracks that have an auto max track sizing function by dividing any remaining positive, definite free space equally amongst them.
     // 11.6 Maximise Tracks
     // Distributes free space (if any) to tracks with FINITE growth limits, up to their limits.
-    const row_avail_for_sizing = if (ih := inner_h) AvailableSpace.definite(ih) else input.avail_height;
+    const row_avail_for_sizing = if (ih := inner_h)
+        AvailableSpace.definite(ih)
+    else if (input.avail_height.isMinContent())
+        AvailableSpace.maxContent()
+    else
+        input.avail_height;
     const row_min_inner: f32? = if (mnh := min_s.height) f32Max(0.0, mnh - inset_h) else null;
     const row_content_align = style.align_content orelse .Start;
     // Run track sizing algorithm for Inline axis

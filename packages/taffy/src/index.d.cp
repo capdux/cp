@@ -346,6 +346,7 @@ export enum AlignItems {
     FlexEnd,
     Center,
     Baseline,
+    LastBaseline,
     Stretch
 }
 
@@ -357,6 +358,7 @@ export enum AlignSelf {
     FlexEnd,
     Center,
     Baseline,
+    LastBaseline,
     Stretch
 }
 
@@ -1714,6 +1716,10 @@ export class FlexLine {
     max_baseline_to_bottom: f32,
     has_baseline: bool,
     baseline_item_count: usize,
+    max_last_baseline: f32,
+    max_last_baseline_to_bottom: f32,
+    has_last_baseline: bool,
+    last_baseline_item_count: usize,
 }
 
 export class FlexAlgoConstants {

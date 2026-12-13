@@ -118,6 +118,12 @@ pub enum BorderCollapse {
     Collapse,
 }
 
+@[Copy, Clone, PartialEq, Eq, Debug, Hash]
+pub enum CaptionSide {
+    Top,
+    Bottom,
+}
+
 // Specifies whether size styles for this node are assigned to the node's "content box" or "border box"
 //
 // - The "content box" is the node's inner size excluding padding, border and margin
@@ -554,6 +560,8 @@ pub enum AlignItems {
     Center,
     // Items are aligned such as their baselines align.
     Baseline,
+    // Items are aligned such as their last baselines align.
+    LastBaseline,
     // Stretch to fill the container.
     Stretch,
 }
@@ -574,6 +582,7 @@ pub enum AlignSelf {
     FlexEnd,
     Center,
     Baseline,
+    LastBaseline,
     Stretch,
 }
 
@@ -1250,6 +1259,7 @@ pub struct Style {
     align_self: AlignSelf = .Auto;
     // How should content contained within this item be aligned in the cross/block axis
     align_content: AlignContent? = null;
+    align_content_unsafe: bool = false;
     // How this node's children should be aligned in the inline axis
     justify_items: AlignItems? = null;
     // How this node should be aligned in the inline axis
@@ -1303,6 +1313,7 @@ pub struct Style {
     direction: Direction = .Ltr;
     table_layout: TableLayout = .Auto;
     border_collapse: BorderCollapse = .Separate;
+    caption_side: CaptionSide = .Top;
     border_spacing_h: f32 = 0.0;
     border_spacing_v: f32 = 0.0;
     colspan: u16 = 1;
@@ -1502,6 +1513,7 @@ pub fn resolveAlignSelf(self_align: AlignSelf, parent_align: AlignItems?, defaul
         .FlexEnd => return .FlexEnd,
         .Center => return .Center,
         .Baseline => return .Baseline,
+        .LastBaseline => return .LastBaseline,
         .Stretch => return .Stretch,
     }
 }

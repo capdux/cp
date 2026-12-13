@@ -1398,6 +1398,20 @@ pub fn parseAlignItemsWithSafetyFromParser(parser: *CssParser): ParsedAlignItems
     if (asciiEqIgnoreCase(first, "center")) {
         return ParsedAlignItems{ keyword: .Center, safety: .Default };
     }
+    if (asciiEqIgnoreCase(first, "first")) {
+        const second = parser.expectIdent()?;
+        if (asciiEqIgnoreCase(second, "baseline")) {
+            return ParsedAlignItems{ keyword: .Baseline, safety: .Default };
+        }
+        return CssParseError.UnexpectedToken;
+    }
+    if (asciiEqIgnoreCase(first, "last")) {
+        const second = parser.expectIdent()?;
+        if (asciiEqIgnoreCase(second, "baseline")) {
+            return ParsedAlignItems{ keyword: .LastBaseline, safety: .Default };
+        }
+        return CssParseError.UnexpectedToken;
+    }
     if (asciiEqIgnoreCase(first, "baseline")) {
         return ParsedAlignItems{ keyword: .Baseline, safety: .Default };
     }
@@ -1429,6 +1443,7 @@ fn alignItemsToSelf(item: AlignItems): AlignSelf {
         .FlexEnd => return .FlexEnd,
         .Center => return .Center,
         .Baseline => return .Baseline,
+        .LastBaseline => return .LastBaseline,
         .Stretch => return .Stretch,
     }
 }

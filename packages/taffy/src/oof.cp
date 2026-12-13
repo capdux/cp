@@ -214,7 +214,7 @@ pub enum OofAlignment {
             .Auto => return .Normal,
             .Stretch => return .Stretch,
             .Center => return .Center,
-            .End, .FlexEnd => return .End,
+            .End, .FlexEnd, .LastBaseline => return .End,
             .Start, .FlexStart, .Baseline => return .Start,
         }
     }
@@ -223,7 +223,7 @@ pub enum OofAlignment {
         switch (alignment) {
             .Stretch => return .Stretch,
             .Center => return .Center,
-            .End, .FlexEnd => return .End,
+            .End, .FlexEnd, .LastBaseline => return .End,
             .Start, .FlexStart, .Baseline => return .Start,
         }
     }
