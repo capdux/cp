@@ -1,0 +1,16 @@
+{
+  "name": "rav1e",
+  "version": "0.8.1",
+  "ver": "0.8.1",
+  "description": "The fastest and safest AV1 video encoder: EncoderConfig, Context, Frame/Plane, Intra Prediction, Forward/Inverse DCT/ADST Transforms, Quantization, Motion Estimation, Daala Entropy Coder, OBU Framing, CDEF/Deblock/LRF, Rate Control — 1:1 port of crates.io/rav1e",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "BSD-2-Clause",
+  "source": {
+    "registry": "crates.io",
+    "name": "rav1e",
+    "ver": "0.8.1",
+    "repo": "https://github.com/xiph/rav1e/",
+    "license": "BSD-2-Clause"
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "name": "typify",
+  "version": "0.11.0",
+  "ver": "0.11.0",
+  "description": "Convert JSON Schema documents into strongly-typed definitions via TypeSpace and import_types — 1:1 port of crates.io/typify",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "typify",
+    "ver": "0.11.0",
+    "repo": "https://github.com/oxidecomputer/typify",
+    "license": "Apache-2.0"
+  }
+}

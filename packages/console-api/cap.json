@@ -1,0 +1,15 @@
+{
+  "name": "console-api",
+  "version": "0.9.0",
+  "ver": "0.9.0",
+  "description": "Protobuf wire types and gRPC service definitions for Tokio Console (common, tasks, resources, async_ops, instrument, trace) — 1:1 port of crates.io/console-api",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "crates.io",
+    "name": "console-api",
+    "ver": "0.9.0",
+    "repo": "https://github.com/tokio-rs/console/",
+    "license": "MIT"
+  }
+}

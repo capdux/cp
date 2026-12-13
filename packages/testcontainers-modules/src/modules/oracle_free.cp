@@ -1,0 +1,102 @@
+// Dedicated 1:1 module wrapper for testcontainers-modules/oracle_free (gvenzl/oracle-free:23-slim-faststart).
+
+const std = @import("std");
+import {
+    ContainerPort, WaitFor, Mount, ContainerRequest, Healthcheck, ReuseDirective,
+} from "../../../testcontainers/src/index.cp";
+
+pub struct OracleFreeMod {
+    tag: []const u8 = "23-slim-faststart",
+    primary_port: u16 = 1521,
+    secondary_port: u16 = 0,
+    data_volume: ([]const u8)? = null,
+    network: ([]const u8)? = null,
+    reuse: ReuseDirective = .Never,
+    startup_timeout_ms: u64 = 60_000,
+    custom_env_key: ([]const u8)? = null,
+    custom_env_val: ([]const u8)? = null,
+
+    pub static fn init(): OracleFreeMod {
+        return OracleFreeMod{};
+    }
+
+    pub static fn imageName(): []const u8 {
+        return "gvenzl/oracle-free";
+    }
+
+    pub static fn defaultTag(): []const u8 {
+        return "23-slim-faststart";
+    }
+
+    pub static fn defaultPort(): u16 {
+        return 1521;
+    }
+
+    pub static fn defaultDataDir(): []const u8 {
+        return "/opt/oracle/oradata";
+    }
+
+    pub fn withTag(*_, tag: []const u8): *OracleFreeMod {
+        _.tag = tag;
+        return _;
+    }
+
+    pub fn withDataVolume(*_, vol_name: []const u8): *OracleFreeMod {
+        _.data_volume = vol_name;
+        return _;
+    }
+
+    pub fn withNetwork(*_, net: []const u8): *OracleFreeMod {
+        _.network = net;
+        return _;
+    }
+
+    pub fn withReuse(*_, reuse: ReuseDirective): *OracleFreeMod {
+        _.reuse = reuse;
+        return _;
+    }
+
+    pub fn withStartupTimeoutMs(*_, ms: u64): *OracleFreeMod {
+        _.startup_timeout_ms = ms;
+        return _;
+    }
+
+    pub fn withExtraEnv(*_, key: []const u8, val: []const u8): *OracleFreeMod {
+        _.custom_env_key = key;
+        _.custom_env_val = val;
+        return _;
+    }
+
+    pub fn toRequest(alloc: std.mem.Allocator): ContainerRequest! {
+        let req = ContainerRequest.init(alloc, "gvenzl/oracle-free", _.tag)?;
+        errdefer req.deinit(alloc);
+        req.addExposedPort(alloc, ContainerPort.tcp(_.primary_port))?;
+        req.addEnvVar(alloc, "ORACLE_PASSWORD", "oracle")?;
+        if (k := _.custom_env_key) {
+            if (v := _.custom_env_val) {
+                req.addEnvVar(alloc, k, v)?;
+            }
+        }
+        if (vol := _.data_volume) {
+            req.addMount(alloc, Mount.volumeMount(alloc, vol, "/opt/oracle/oradata")?)?;
+        }
+        if (net := _.network) {
+            req.setNetwork(alloc, net)?;
+        }
+        * = req.withReuse(_.reuse).withStartupTimeoutMs(_.startup_timeout_ms);
+        req.addWaitFor(alloc, WaitFor.messageOnStdout(alloc, "DATABASE IS READY TO USE!")?)?;
+        return req;
+    }
+
+    pub fn endpointUri(alloc: std.mem.Allocator, host: []const u8, mapped_port: u16): ([]u8)! {
+        return std.fmt.allocPrint(alloc, "oracle://{s}:{d}", .{ host, mapped_port });
+    }
+
+    pub fn composeServiceYaml(alloc: std.mem.Allocator, service_name: []const u8): ([]u8)! {
+        return std.fmt.allocPrint(
+            alloc,
+            "  {s}:\n    image: gvenzl/oracle-free:{s}\n    ports:\n      - \"1521:1521\"\n",
+            .{ service_name, _.tag },
+        );
+    }
+}

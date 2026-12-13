@@ -1,0 +1,15 @@
+{
+  "name": "testcontainers-modules",
+  "version": "0.15.0",
+  "ver": "0.15.0",
+  "description": "Community container modules for testcontainers (Postgres, MySQL, MariaDB, Redis, Valkey, Kafka, RabbitMQ, NATS, Pulsar, Mongo, Neo4j, LocalStack, MinIO, K3s, Gitea, OpenLDAP, Vault, Anvil, and 35+ more) — 1:1 port of crates.io/testcontainers-modules",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "crates.io",
+    "name": "testcontainers-modules",
+    "ver": "0.15.0",
+    "repo": "https://github.com/testcontainers/testcontainers-rs-modules-community",
+    "license": "MIT"
+  }
+}

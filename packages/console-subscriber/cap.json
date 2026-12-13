@@ -1,0 +1,15 @@
+{
+  "name": "console-subscriber",
+  "version": "0.5.0",
+  "ver": "0.5.0",
+  "description": "Tokio Console tracing subscriber, aggregator, stats recorder, visitors, and server builder — 1:1 port of crates.io/console-subscriber",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "crates.io",
+    "name": "console-subscriber",
+    "ver": "0.5.0",
+    "repo": "https://github.com/tokio-rs/console/",
+    "license": "MIT"
+  }
+}

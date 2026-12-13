@@ -1,0 +1,15 @@
+{
+  "name": "hickory-net",
+  "version": "0.26.4",
+  "ver": "0.26.4",
+  "description": "Hickory DNS networking library: UDP, TCP, DoT (TLS), DoH (HTTP/2 & HTTP/3), DoQ (QUIC), mDNS, DNSSEC/NSEC3 validation, multiplexer, and DNS client — 1:1 port of crates.io/hickory-net",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "hickory-net",
+    "ver": "0.26.4",
+    "repo": "https://github.com/hickory-dns/hickory-dns",
+    "license": "MIT OR Apache-2.0"
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "name": "compiler-builtins",
+  "version": "0.1.160",
+  "ver": "0.1.160",
+  "description": "Compiler intrinsics (compiler-rt & libm): 128-bit integer ops, IEEE-754 soft-float arithmetic, memory primitives, and elementary/special math functions — 1:1 port of crates.io/compiler_builtins",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT AND Apache-2.0 WITH LLVM-exception AND (MIT OR Apache-2.0)",
+  "source": {
+    "registry": "crates.io",
+    "name": "compiler_builtins",
+    "ver": "0.1.160",
+    "repo": "https://github.com/rust-lang/compiler-builtins",
+    "license": "MIT AND Apache-2.0 WITH LLVM-exception AND (MIT OR Apache-2.0)"
+  }
+}

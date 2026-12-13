@@ -30233,5 +30233,75 @@
     "path": "packages/standback",
     "main": "src/index.cp",
     "license": "MIT OR Apache-2.0"
+  },
+  "console-api": {
+    "version": "0.9.0",
+    "description": "Protobuf wire types and gRPC service definitions for Tokio Console (common, tasks, resources, async_ops, instrument, trace) — 1:1 port of crates.io/console-api",
+    "path": "packages/console-api",
+    "main": "src/index.cp",
+    "license": "MIT"
+  },
+  "console-subscriber": {
+    "version": "0.5.0",
+    "description": "Tokio Console tracing subscriber, aggregator, stats recorder, visitors, and server builder — 1:1 port of crates.io/console-subscriber",
+    "path": "packages/console-subscriber",
+    "main": "src/index.cp",
+    "license": "MIT"
+  },
+  "testcontainers": {
+    "version": "0.29.2",
+    "description": "Docker container lifecycle, wait strategies, mounts, networks, tar copy, buildables, compose, and watchdog runner for integration testing — 1:1 port of crates.io/testcontainers",
+    "path": "packages/testcontainers",
+    "main": "src/index.cp",
+    "license": "MIT OR Apache-2.0"
+  },
+  "testcontainers-modules": {
+    "version": "0.15.0",
+    "description": "Community container modules for testcontainers (Postgres, MySQL, MariaDB, Redis, Valkey, Kafka, RabbitMQ, NATS, Pulsar, Mongo, Neo4j, LocalStack, MinIO, K3s, Gitea, OpenLDAP, Vault, Anvil, and 35+ more) — 1:1 port of crates.io/testcontainers-modules",
+    "path": "packages/testcontainers-modules",
+    "main": "src/index.cp",
+    "license": "MIT"
+  },
+  "hickory-net": {
+    "version": "0.26.4",
+    "description": "Hickory DNS networking library: UDP, TCP, DoT (TLS), DoH (HTTP/2 & HTTP/3), DoQ (QUIC), mDNS, DNSSEC/NSEC3 validation, multiplexer, and DNS client — 1:1 port of crates.io/hickory-net",
+    "path": "packages/hickory-net",
+    "main": "src/index.cp",
+    "license": "MIT OR Apache-2.0"
+  },
+  "rocksdb": {
+    "version": "0.25.0",
+    "description": "Rust wrapper for Facebook's RocksDB embeddable persistent key-value store (LSM engine, ColumnFamilies, WriteBatch, Iterators, Snapshots, Checkpoints, Backups, Transactions) — 1:1 port of crates.io/rocksdb",
+    "path": "packages/rocksdb",
+    "main": "src/index.cp",
+    "license": "Apache-2.0"
+  },
+  "rav1e": {
+    "version": "0.8.1",
+    "description": "The fastest and safest AV1 video encoder: EncoderConfig, Context, Frame/Plane, Intra Prediction, Forward/Inverse DCT/ADST Transforms, Quantization, Motion Estimation, Daala Entropy Coder, OBU Framing, CDEF/Deblock/LRF, Rate Control — 1:1 port of crates.io/rav1e",
+    "path": "packages/rav1e",
+    "main": "src/index.cp",
+    "license": "BSD-2-Clause"
+  },
+  "compiler-builtins": {
+    "version": "0.1.160",
+    "description": "Compiler intrinsics (compiler-rt & libm): 128-bit integer ops, IEEE-754 soft-float arithmetic, memory primitives, and elementary/special math functions — 1:1 port of crates.io/compiler_builtins",
+    "path": "packages/compiler-builtins",
+    "main": "src/index.cp",
+    "license": "MIT AND Apache-2.0 WITH LLVM-exception AND (MIT OR Apache-2.0)"
+  },
+  "typify": {
+    "version": "0.11.0",
+    "description": "Convert JSON Schema documents into strongly-typed definitions via TypeSpace and import_types — 1:1 port of crates.io/typify",
+    "path": "packages/typify",
+    "main": "src/index.cp",
+    "license": "Apache-2.0"
+  },
+  "rmcp": {
+    "version": "3.13.0",
+    "description": "Official Rust SDK for the Model Context Protocol (MCP): JSON-RPC 2.0, Tools/Resources/Prompts/Sampling/Elicitation/Skills, OAuth 2.1/PKCE, Streamable HTTP/SSE, Session & Task Manager — 1:1 port of crates.io/rmcp",
+    "path": "packages/rmcp",
+    "main": "src/index.cp",
+    "license": "Apache-2.0"
   }
 }

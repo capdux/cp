@@ -1,0 +1,16 @@
+{
+  "name": "rmcp",
+  "version": "3.13.0",
+  "ver": "3.13.0",
+  "description": "Official Rust SDK for the Model Context Protocol (MCP): JSON-RPC 2.0, Tools/Resources/Prompts/Sampling/Elicitation/Skills, OAuth 2.1/PKCE, Streamable HTTP/SSE, Session & Task Manager — 1:1 port of crates.io/rmcp",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "rmcp",
+    "ver": "3.13.0",
+    "repo": "https://github.com/modelcontextprotocol/rust-sdk/",
+    "license": "Apache-2.0"
+  }
+}
