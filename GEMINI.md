@@ -1080,3 +1080,10 @@ git status --porcelain cpc_dev/src
    - **借用与值拷贝**：只读值方法内严禁 `let copy = _; copy.field = ...`（E0201，直接构造结构体字面量）；获取可变借用 `let slot = _.slotMut(...)` 前先完成对 `_.other_field` 的标量修改（防 E0202）；
    - **Zig 0.17 语法**：固定数组常量用 `[]const u8` / `std.mem.zeroes([N]T)` / `switch` 查表替代 `.{ 1, 2, ... }` 元组字面量（防 E0207）；`try` 结果取字段或下标前先 `const tmp = try expr;`；位移量显式 `const sh: u6 = @intCast(x);`；函数指针参数不带后缀 `?`；`allocator.dupeZ` 改用 `allocator.allocSentinel(u8, s.len, 0)` + `@memcpy`。
 2. **首轮即达 80% LOC 达标线**：写纯 CP 包前直接按 `upstream_loc * 0.81` 规划完整子模块清单与每文件行数预算，一次性落盘后即过 `80.0%~120.0%` 校验，避免先写精简版再二次扩容。
+
+
+### 6.40 第 39 轮 3 小时效率与 Token 审计固化（2026-12-13 15:40）
+> 过去 3 小时产出：**Batch 116–121 共 59 包（双平台 Top 1001–2000 达 922/922 = 100.0% 收官，含 13 个 Class B 原生 Rust `cdylib`）+ 全仓 2,219 包 100% 4 件套文档与 2,536 条 `registry.json` 映射统一 + `cpc emit-types` 桶展开与 `cap run` 预编译 `.so` 自动链接 + 3 项 `capsurf_agy` WPT 热修零返工结单**。
+1. **Class B 原生 Rust `cdylib` 极速落地范式**：统一在 `packages/@cap/<slug>/rust/Cargo.toml` 顶部加 `[workspace]`、`crate-type = ["cdylib"]`、`lto = false`、`strip = "symbols"`；产物拷贝至 `prebuilt/linux-x86_64/libcp_<snake>.so` 后立即 `rm -rf rust/target` 释放磁盘；测试文件直接 `import { ... } from "@cap/<slug>"`，由 `cap run` 自动注入 `-L / -rpath / -l` 并在 ~600ms 内完成链接实跑。
+2. **注册表双轨同步与零空壳策略**：新增包登记 `packages/registry.json` 时，同步写入顶层 key 与 `entries`（`source_registry` + `source_name` + `cp_target` + `aliases`），确保 `cap search` / `cap fix` 立即生效；已有实现默认用 `entries` 逻辑映射替代物理空壳目录，仅对高频 API 形状差异大的顶流库保留轻量适配薄壳。
+3. **跨 AGY 热点 Bug 2 分钟极速闭环**：处理 `capsurf_agy` WPT 工单时，先 `ack` + `rg` 精准定位根因行并检查关联单测（如 `testCssMathFunc.cp`），单轮修复并同步补齐 WPT 回归用例，`cap test -m` / `cap run` 验绿后立即 `resolve` 并推送，平均结单耗时 < 2 分钟、零返工。
