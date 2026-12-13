@@ -884,7 +884,9 @@ pub struct TlsConn {
     static fn acceptFd(store: *TlsCertStore, fd: std.posix.socket_t): TlsConn! {
         tlsEnsureApiLoaded()?;
 
-        let peek_buf: [512]u8 = [0; 512];
+        // 8192B peek buffer accommodates modern TLS 1.3 post-quantum ClientHellos
+        // (e.g. X25519MLKEM768 key_share > 1200B + extensions/session tickets) without truncating SNI.
+        let peek_buf: [8192]u8 = [0; 8192];
         const pn = unsafe { recv(@intCast(fd), @ptrCast(&peek_buf[0]), peek_buf.len, MSG_PEEK_FLAG) };
         if (pn <= 0) return error.NotTlsClientHello;
         const pn_u: usize = @intCast(pn);
@@ -972,6 +974,11 @@ pub struct TlsConn {
                 f_free(ssl);
             }
             _.ssl = null;
+        }
+        // OpenSSL SSL_set_fd() uses BIO_NOCLOSE, so SSL_free() does not close the TCP socket FD.
+        if (_.fd >= 0) {
+            * = std.c.close(@intCast(_.fd));
+            _.fd = -1;
         }
     }
 }
