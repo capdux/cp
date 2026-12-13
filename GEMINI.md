@@ -1102,3 +1102,9 @@ git status --porcelain cpc_dev/src
 1. **原生 FFI 句柄一律用 `usize` 替代 `(*anyopaque)?`**：Rust `cdylib` 中 `Box::into_raw(...) as usize`（`0` 表空句柄），CP `_*.cp` 与 `index.cp` 全程使用 `usize`，一次性满足 `cpc brief` 零 `anyopaque` 门禁（`anyopaque: 0`），省去二轮返工。
 2. **极轻量 `cdylib` 体积优化配置**：详见 §6.40「Class B 原生 Rust `cdylib` 无损功能瘦身铁律」（`opt-level = "z"` + 分级 `lto` + 按需 `panic = "abort"` + `strip = "symbols"` + `--gc-sections --as-needed`）。
 3. **`cpc brief` 与 `cpc --lib` 产物完全隔离**：`cpc brief` 已固化将 `is_brief_mode` 临时产物写入 `std::env::temp_dir()/cpc_brief_<pid>_<idx>.zig` 并在 `zig ast-check` 后删除，永不覆盖同目录已有 `<stem>.zig`，可安全与 `cpc --lib` / `zig build` 混跑。
+
+
+### 6.42 第 41 轮 3 小时效率与 Token 审计固化（2026-12-13 21:40）
+> 过去 3 小时产出：**全量 31 个 `@cap` Rust `cdylib`（307.7→158.6 MB，-48.5%）+ 8 个 C/C++ `.a`（8.77→1.54 MB，-82.4%）无损瘦身 + LGPL-2.1+ `@cap/ffmpeg`（15 MB）& `cap` 自动 License 合规提示 + 38 个 C/C++ `@cap/*` 补登注册表 + 2,132 个新吸收包 & 2,575 条上游映射 100% 发布至 `capdux.org`（0 失败）+ 1 项 `capsurf_agy` `cap:lzw`/`cap:gif` 热修**。
+1. **96 核宿主机 + `TasksMax=128` 护栏下 Rust 批量编译必加 `CARGO_BUILD_JOBS=8` + `RAYON_NUM_THREADS=4`**：避免默认 `-j 96` 拉起过多 `rustc`/`rust-lld` 线程撞满 `TasksMax=128` 导致 `ld` abort。
+2. **Cloudflare R2/D1 全量发布铁律**：全局限速 ≤ **3.2 req/s**（低于 Cloudflare 1,200 req/5min 429 阈值），D1 单条 SQL 绑定参数严格 **≤ 80**（低于 D1 100-param 400 上限），并结合 `packages`/`package_versions` 差集实现 R2 断点跳过，确保千级包零失败一次发布。
