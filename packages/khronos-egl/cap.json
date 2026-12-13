@@ -1,0 +1,7 @@
+{
+  "name": "khronos-egl",
+  "version": "6.0.0",
+  "description": "EGL 1.0 - 1.5 bindings: constants, handles, config matching/sorting, Instance, extensions, and DynamicInstance (ported from crates.io/khronos-egl@6.0.0)",
+  "main": "src/index.cp",
+  "license": "MIT/Apache-2.0"
+}

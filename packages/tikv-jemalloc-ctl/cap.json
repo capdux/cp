@@ -1,0 +1,7 @@
+{
+  "name": "tikv-jemalloc-ctl",
+  "version": "0.8.0",
+  "description": "Safe wrapper over jemalloc's control and introspection APIs: mallctl, MIBs, epoch, stats, stats_print, opt, arenas, profiling, and thread counters (ported from crates.io/tikv-jemalloc-ctl@0.8.0)",
+  "main": "src/index.cp",
+  "license": "MIT/Apache-2.0"
+}

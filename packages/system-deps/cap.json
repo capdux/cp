@@ -1,0 +1,16 @@
+{
+  "name": "system-deps",
+  "version": "10.0.0",
+  "ver": "10.0.0",
+  "description": "Discover and configure system dependencies from Cargo.toml metadata using pkg-config, environment overrides, and build-internal fallbacks — 1:1 port of crates.io/system-deps",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "system-deps",
+    "ver": "10.0.0",
+    "repo": "https://github.com/gdesmott/system-deps",
+    "license": "MIT OR Apache-2.0"
+  }
+}

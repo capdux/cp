@@ -1,0 +1,16 @@
+{
+  "name": "bollard-buildkit-proto",
+  "version": "0.10.0",
+  "ver": "0.10.0",
+  "description": "BuildKit LLB, Control, Frontend, FileSync, Secrets, SSHForward, Upload, and gRPC Health protobuf & service definitions — 1:1 port of crates.io/bollard-buildkit-proto",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "bollard-buildkit-proto",
+    "ver": "0.10.0",
+    "repo": "https://github.com/fussybeaver/bollard",
+    "license": "Apache-2.0"
+  }
+}

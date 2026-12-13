@@ -1,0 +1,7 @@
+{
+  "name": "impl-more",
+  "version": "0.3.11",
+  "description": "Concise, declarative trait implementation macros: AsRef, AsMut, Deref, DerefMut, From, Display, core::fmt, Error, FromStr, and Iterator (ported from crates.io/impl-more@0.3.11)",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0"
+}

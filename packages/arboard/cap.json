@@ -1,0 +1,7 @@
+{
+  "name": "arboard",
+  "version": "3.7.0",
+  "description": "Cross-platform OS clipboard library for text, HTML, RGBA images, and file lists across Linux (X11/Wayland), macOS, and Windows (ported from crates.io/arboard@3.7.0)",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0"
+}

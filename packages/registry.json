@@ -3,7 +3,7 @@
   "description": "Global deduplication & mapping registry for CP stdlib (cap:*) and @cap/* packages absorbed from npm and crates.io.",
   "capdux_registry_url": "https://registry.capdux.org/v1/registry.json",
   "github_raw_url": "https://raw.githubusercontent.com/capdux/cp/main/packages/registry.json",
-  "updated_at": "2026-12-08T16:34:44Z",
+  "updated_at": "2026-12-13",
   "entries": [
     {
       "source_registry": "npm",
@@ -30163,5 +30163,75 @@
     "path": "packages/portable-pty",
     "main": "src/index.cp",
     "license": "MIT"
+  },
+  "system-deps": {
+    "version": "10.0.0",
+    "description": "Discover and configure system dependencies from Cargo.toml metadata using pkg-config, environment overrides, and build-internal fallbacks — 1:1 port of crates.io/system-deps",
+    "path": "packages/system-deps",
+    "main": "src/index.cp",
+    "license": "MIT OR Apache-2.0"
+  },
+  "cxx-build": {
+    "version": "1.0.206",
+    "description": "C++ code generator and Cargo build-script integration for `#[cxx::bridge]` FFI modules — 1:1 port of crates.io/cxx-build",
+    "path": "packages/cxx-build",
+    "main": "src/index.cp",
+    "license": "MIT OR Apache-2.0"
+  },
+  "cxxbridge-cmd": {
+    "version": "1.0.206",
+    "description": "C++ code generator CLI (`cxxbridge`) for integrating `#[cxx::bridge]` into non-Cargo build systems (CMake, Bazel, Buck, Meson) — 1:1 port of crates.io/cxxbridge-cmd",
+    "path": "packages/cxxbridge-cmd",
+    "main": "src/index.cp",
+    "license": "MIT OR Apache-2.0"
+  },
+  "bollard-stubs": {
+    "version": "1.41.0",
+    "description": "Docker Engine API v1.41 OpenAPI model stubs (184 structs, 30 enums, JSON field descriptors & serde codecs) — 1:1 port of crates.io/bollard-stubs",
+    "path": "packages/bollard-stubs",
+    "main": "src/index.cp",
+    "license": "Apache-2.0"
+  },
+  "bollard-buildkit-proto": {
+    "version": "0.10.0",
+    "description": "BuildKit LLB, Control, Frontend, FileSync, Secrets, SSHForward, Upload, and gRPC Health protobuf & service definitions — 1:1 port of crates.io/bollard-buildkit-proto",
+    "path": "packages/bollard-buildkit-proto",
+    "main": "src/index.cp",
+    "license": "Apache-2.0"
+  },
+  "khronos-egl": {
+    "version": "6.0.0",
+    "description": "EGL 1.0 - 1.5 bindings: constants, handles, config matching/sorting, Instance, extensions, and DynamicInstance (ported from crates.io/khronos-egl@6.0.0)",
+    "path": "packages/khronos-egl",
+    "main": "src/index.cp",
+    "license": "MIT/Apache-2.0"
+  },
+  "tikv-jemalloc-ctl": {
+    "version": "0.8.0",
+    "description": "Safe wrapper over jemalloc's control and introspection APIs: mallctl, MIBs, epoch, stats, stats_print, opt, arenas, profiling, and thread counters (ported from crates.io/tikv-jemalloc-ctl@0.8.0)",
+    "path": "packages/tikv-jemalloc-ctl",
+    "main": "src/index.cp",
+    "license": "MIT/Apache-2.0"
+  },
+  "impl-more": {
+    "version": "0.3.11",
+    "description": "Concise, declarative trait implementation macros: AsRef, AsMut, Deref, DerefMut, From, Display, core::fmt, Error, FromStr, and Iterator (ported from crates.io/impl-more@0.3.11)",
+    "path": "packages/impl-more",
+    "main": "src/index.cp",
+    "license": "MIT OR Apache-2.0"
+  },
+  "arboard": {
+    "version": "3.7.0",
+    "description": "Cross-platform OS clipboard library for text, HTML, RGBA images, and file lists across Linux (X11/Wayland), macOS, and Windows (ported from crates.io/arboard@3.7.0)",
+    "path": "packages/arboard",
+    "main": "src/index.cp",
+    "license": "MIT OR Apache-2.0"
+  },
+  "standback": {
+    "version": "0.4.4",
+    "description": "Rust 1.37 - 1.60 standard library backports: memchr, pattern search, select_nth_unstable, int/float/Duration/slice/str/Option/ControlFlow (ported from crates.io/standback@0.4.4)",
+    "path": "packages/standback",
+    "main": "src/index.cp",
+    "license": "MIT OR Apache-2.0"
   }
 }

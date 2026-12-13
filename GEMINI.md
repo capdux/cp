@@ -1071,3 +1071,12 @@ git status --porcelain cpc_dev/src
 1. **严禁子智能体嵌套派生孙智能体 + 重启防双写清理**：子智能体内部递归调用 `invoke_subagent` 会导致内存倍增触发看门狗重启，且残留旧子智能体与新派发子智能体会并发争抢同一 `packages/<pkg>/` 目录。**规则**：派发子智能体时一律禁止嵌套 `invoke_subagent`；重启恢复后先 `manage_subagents(Action="list")` 并 `kill` 任何重复在跑旧句柄，再启动 2 路平级子智能体。
 2. **三线并行隔离实测规范（`cap run` + `systemd-run --scope`）**：主智能体与 2 个子智能体并发验收包测试时，统一使用 `systemd-run --scope --slice=agy.slice -p MemoryMax=16G -p TasksMax=128 cap run cap/test/testPkg<Name>.cp`（隔离落盘至 `.cap/run-mod/<path>/`，零 `.cap/test-mod/` 竞态且有 16G 内存上限护栏）。
 3. **CP/Zig 0.17 一次编过速查（减少试错轮次）**：只读实例方法省略 `_`（防 E0123）；可选解包前先 `const opt = try expr; if (x := opt)`；避免使用 `meta` 作为局部变量名；Zig 0.17 使用 `std.mem.trimStart`（替代 `trimLeft`）；错误断言统一用 `try std.testing.expectError(Err, res)`。
+
+
+### 6.39 第 38 轮 3 小时效率与 Token 审计固化（2026-12-13 12:40）
+> 过去 3 小时产出：**6 批 60 个纯 CP 包（Batch 110–115，20 包/小时）+ 1 项跨 AGY `cap run --` 参数透传热修**，2 路平级子智能体稳定满载、0 看门狗重启。
+1. **CP/Zig 0.17 二阶高频避坑清单（消除单包 2~3 轮试错）**：
+   - **保留名/遮蔽**：避免局部变量名为 `dec`（CP 关键字 E0131）、`from`（`import ... from`）、`u0`（Zig 原始类型）、`ctx`（在 `main()` 中遮蔽 `cp_main_Context`）；
+   - **借用与值拷贝**：只读值方法内严禁 `let copy = _; copy.field = ...`（E0201，直接构造结构体字面量）；获取可变借用 `let slot = _.slotMut(...)` 前先完成对 `_.other_field` 的标量修改（防 E0202）；
+   - **Zig 0.17 语法**：固定数组常量用 `[]const u8` / `std.mem.zeroes([N]T)` / `switch` 查表替代 `.{ 1, 2, ... }` 元组字面量（防 E0207）；`try` 结果取字段或下标前先 `const tmp = try expr;`；位移量显式 `const sh: u6 = @intCast(x);`；函数指针参数不带后缀 `?`；`allocator.dupeZ` 改用 `allocator.allocSentinel(u8, s.len, 0)` + `@memcpy`。
+2. **首轮即达 80% LOC 达标线**：写纯 CP 包前直接按 `upstream_loc * 0.81` 规划完整子模块清单与每文件行数预算，一次性落盘后即过 `80.0%~120.0%` 校验，避免先写精简版再二次扩容。

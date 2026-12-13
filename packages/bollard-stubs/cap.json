@@ -1,0 +1,16 @@
+{
+  "name": "bollard-stubs",
+  "version": "1.41.0",
+  "ver": "1.41.0",
+  "description": "Docker Engine API v1.41 OpenAPI model stubs (184 structs, 30 enums, JSON field descriptors & serde codecs) — 1:1 port of crates.io/bollard-stubs",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "bollard-stubs",
+    "ver": "1.41.0",
+    "repo": "https://github.com/fussybeaver/bollard",
+    "license": "Apache-2.0"
+  }
+}
