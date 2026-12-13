@@ -748,6 +748,7 @@ const RunOptions = struct {
     force_rebuild: bool = false,
     watch: bool = false,
     single: bool = false,
+    pass_args: []const []const u8 = &.{},
 };
 
 fn handleRun(allocator: std.mem.Allocator, args: []const []const u8) !bool {
@@ -763,10 +764,15 @@ fn handleRun(allocator: std.mem.Allocator, args: []const []const u8) !bool {
     var run_opts = RunOptions{};
     var target_opt: ?[]const u8 = null;
 
-    for (args) |arg| {
-        if (std.mem.eql(u8, arg, "-h") or std.mem.eql(u8, arg, "--help")) {
+    var arg_idx: usize = 0;
+    while (arg_idx < args.len) : (arg_idx += 1) {
+        const arg = args[arg_idx];
+        if (std.mem.eql(u8, arg, "--")) {
+            run_opts.pass_args = args[arg_idx + 1 ..];
+            break;
+        } else if (std.mem.eql(u8, arg, "-h") or std.mem.eql(u8, arg, "--help")) {
             std.debug.print(
-                \\Usage: cap run [--watch|-w] [options] <file.cp|script>
+                \\Usage: cap run [--watch|-w] [options] <file.cp|script> [-- <args...>]
                 \\
                 \\Options:
                 \\  -w, --watch         Watch .cp files for changes and auto-rebuild/restart
@@ -774,6 +780,7 @@ fn handleRun(allocator: std.mem.Allocator, args: []const []const u8) !bool {
                 \\  --parallel-obj      Enable parallel per-module .o caching & incremental linking (implies -m)
                 \\  -B, --force         Force rebuild even if targets are up to date
                 \\  --single            Statically link all native C/C++ bin deps into a single binary
+                \\  -- <args...>        Forward all remaining arguments verbatim to the executed binary/script
                 \\
             , .{});
             return true;
@@ -819,12 +826,16 @@ fn handleRun(allocator: std.mem.Allocator, args: []const []const u8) !bool {
         var count: usize = 0;
         var it_count = std.mem.tokenizeAny(u8, script_cmd, " ");
         while (it_count.next()) |_| count += 1;
-        var cmd_list = try allocator.alloc([]const u8, count);
+        var cmd_list = try allocator.alloc([]const u8, count + run_opts.pass_args.len);
         defer allocator.free(cmd_list);
         var it = std.mem.tokenizeAny(u8, script_cmd, " ");
         var i: usize = 0;
         while (it.next()) |token| {
             cmd_list[i] = token;
+            i += 1;
+        }
+        for (run_opts.pass_args) |pa| {
+            cmd_list[i] = pa;
             i += 1;
         }
         var child = try std.process.spawn(global_io, .{ .argv = cmd_list });
@@ -2236,7 +2247,7 @@ fn appendLinkArgs(
     }
 }
 
-fn spawnRunBinaryChild(allocator: std.mem.Allocator, run_path: []const u8, mf_opt: ?manifest.Manifest, scan_file: ?[]const u8) !std.process.Child {
+fn spawnRunBinaryChild(allocator: std.mem.Allocator, run_path: []const u8, mf_opt: ?manifest.Manifest, scan_file: ?[]const u8, pass_args: []const []const u8) !std.process.Child {
     var runtime_set = native.NativeLinkSet.init();
     defer runtime_set.deinit(allocator);
     const host_key = native.hostTargetKey();
@@ -2275,6 +2286,13 @@ fn spawnRunBinaryChild(allocator: std.mem.Allocator, run_path: []const u8, mf_op
     }
 
     std.debug.print("Executing: {s}...\n", .{run_path});
+    var run_argv: std.ArrayList([]const u8) = .empty;
+    defer run_argv.deinit(allocator);
+    try run_argv.append(allocator, run_path);
+    for (pass_args) |pa| {
+        try run_argv.append(allocator, pa);
+    }
+
     if (runtime_set.runtime_lib_dirs.items.len > 0) {
         var env_map = try global_env.clone(allocator);
         defer env_map.deinit();
@@ -2292,14 +2310,14 @@ fn spawnRunBinaryChild(allocator: std.mem.Allocator, run_path: []const u8, mf_op
             }
         }
         try env_map.put(env_key, joined.items);
-        return try std.process.spawn(global_io, .{ .argv = &[_][]const u8{run_path}, .environ_map = &env_map });
+        return try std.process.spawn(global_io, .{ .argv = run_argv.items, .environ_map = &env_map });
     }
 
-    return try std.process.spawn(global_io, .{ .argv = &[_][]const u8{run_path} });
+    return try std.process.spawn(global_io, .{ .argv = run_argv.items });
 }
 
-fn spawnRunBinary(allocator: std.mem.Allocator, run_path: []const u8, mf_opt: ?manifest.Manifest, scan_file: ?[]const u8) !void {
-    var run_child = try spawnRunBinaryChild(allocator, run_path, mf_opt, scan_file);
+fn spawnRunBinary(allocator: std.mem.Allocator, run_path: []const u8, mf_opt: ?manifest.Manifest, scan_file: ?[]const u8, pass_args: []const []const u8) !void {
+    var run_child = try spawnRunBinaryChild(allocator, run_path, mf_opt, scan_file, pass_args);
     const run_res = try run_child.wait(global_io);
     switch (run_res) {
         .exited => |code| if (code != 0) return error.RunFailed,
@@ -2470,7 +2488,7 @@ fn launchWatchedChild(
         } else |_| {}
         defer if (mf_opt) |*m| m.deinit(allocator);
 
-        return spawnRunBinaryChild(allocator, compiled.run_path, mf_opt, compiled.scan_file) catch |err| {
+        return spawnRunBinaryChild(allocator, compiled.run_path, mf_opt, compiled.scan_file, opts.pass_args) catch |err| {
             if (is_initial) {
                 std.debug.print("[watch] Failed to launch process: {}\n", .{err});
             } else {
@@ -2559,7 +2577,7 @@ fn runFileWithOpts(allocator: std.mem.Allocator, filename: []const u8, opts: Run
         } else |_| {}
     } else |_| {}
     defer if (mf_opt) |*m| m.deinit(allocator);
-    try spawnRunBinary(allocator, compiled.run_path, mf_opt, compiled.scan_file);
+    try spawnRunBinary(allocator, compiled.run_path, mf_opt, compiled.scan_file, opts.pass_args);
 }
 
 fn compileRunBinary(allocator: std.mem.Allocator, filename: []const u8, opts: RunOptions) !CompiledRunTarget {
