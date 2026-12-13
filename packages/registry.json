@@ -30373,5 +30373,79 @@
     "path": "packages/muda",
     "main": "src/index.cp",
     "license": "Apache-2.0 OR MIT"
+  },
+  "tray-icon": {
+    "version": "0.28.0",
+    "description": "Cross-platform desktop system tray icon library for Windows (Shell_NotifyIconW), macOS (NSStatusItem), and Linux (GTK AppIndicator + KSNI D-Bus) — 1:1 port of crates.io/tray-icon",
+    "path": "packages/tray-icon",
+    "main": "src/index.cp",
+    "license": "MIT OR Apache-2.0"
+  },
+  "rfd": {
+    "version": "0.18.0",
+    "description": "Rusty File Dialogs: cross-platform native file open/save/folder & message dialogs for Windows (Common Item Dialog), macOS (NSOpenPanel/NSSavePanel/NSAlert), Linux (XDG Desktop Portal, GTK3, GTK4, Zenity), and Web/WASM — 1:1 port of crates.io/rfd",
+    "path": "packages/rfd",
+    "main": "src/index.cp",
+    "license": "MIT"
+  },
+  "xkeysym": {
+    "version": "0.2.1",
+    "description": "X11 keyboard symbol (keysym) constants, name lookup, Unicode conversion, case folding and X11 GetKeyboardMapping lookup — 1:1 port of crates.io/xkeysym",
+    "path": "packages/xkeysym",
+    "main": "src/index.cp",
+    "license": "MIT OR Apache-2.0 OR Zlib"
+  },
+  "spirv": {
+    "version": "0.4.0+sdk-1.4.341.0",
+    "description": "SPIR-V 1.6.4 binary header constants, operand bitflags, enumerations, extended instruction sets and opcodes — 1:1 port of crates.io/spirv",
+    "path": "packages/spirv",
+    "main": "src/index.cp",
+    "license": "Apache-2.0"
+  },
+  "numpy": {
+    "version": "0.30.0",
+    "description": "NumPy N-dimensional array, ABI descriptors, DType system, runtime borrow checking, Datetime64/Timedelta64, FixedString/FixedUnicode, sum products/einsum, and BitGenerator/PCG64/SFC64/MT19937 random engine — 1:1 pure CP port of crates.io/numpy",
+    "path": "packages/numpy",
+    "main": "src/index.cp",
+    "license": "BSD-2-Clause"
+  },
+  "soup3": {
+    "version": "0.9.0",
+    "description": "HTTP client/server library (libsoup 3.x): HTTP/1.1 messages, headers, multipart, cookies & jar, Basic/Digest/NTLM auth, HSTS enforcer, cache, logger, content sniffer, server router, and RFC 6455 WebSocket — 1:1 pure CP port of crates.io/soup3",
+    "path": "packages/soup3",
+    "main": "src/index.cp",
+    "license": "MIT"
+  },
+  "@cap/icu-locale": {
+    "version": "2.4.0",
+    "description": "ICU4X icu_locale native Rust C-ABI bindings (BCP-47 canonicalization, maximize/minimize likely subtags) for CP",
+    "path": "packages/@cap/icu-locale",
+    "main": "src/index.cp",
+    "license": "Unicode-3.0",
+    "kind": "native-cdylib"
+  },
+  "@cap/icu-locale-data": {
+    "version": "2.4.0",
+    "description": "ICU4X icu_locale_data native Rust C-ABI bindings (compiled CLDR likely-subtags, aliases & fallback data) for CP",
+    "path": "packages/@cap/icu-locale-data",
+    "main": "src/index.cp",
+    "license": "Unicode-3.0",
+    "kind": "native-cdylib"
+  },
+  "@cap/icu-segmenter": {
+    "version": "2.4.0",
+    "description": "ICU4X icu_segmenter native Rust C-ABI bindings (UAX #29 grapheme/word/sentence & UAX #14 line breaking) for CP",
+    "path": "packages/@cap/icu-segmenter",
+    "main": "src/index.cp",
+    "license": "Unicode-3.0",
+    "kind": "native-cdylib"
+  },
+  "@cap/icu-segmenter-data": {
+    "version": "2.4.0",
+    "description": "ICU4X icu_segmenter_data native Rust C-ABI bindings (compiled UAX #29/#14 & LSTM/dictionary segmentation data) for CP",
+    "path": "packages/@cap/icu-segmenter-data",
+    "main": "src/index.cp",
+    "license": "Unicode-3.0",
+    "kind": "native-cdylib"
   }
 }

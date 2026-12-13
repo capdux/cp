@@ -1,0 +1,21 @@
+[workspace]
+
+[package]
+name = "cp_icu_locale_data"
+version = "2.4.0"
+edition = "2021"
+license = "Unicode-3.0"
+description = "Thin C-ABI cdylib bridge exposing native Rust ICU4X icu_locale_data compiled CLDR locale data to CP"
+
+[lib]
+name = "cp_icu_locale_data"
+crate-type = ["cdylib"]
+
+[dependencies]
+icu_locale_data = "2.4.0"
+
+[profile.release]
+opt-level = 3
+lto = false
+codegen-units = 16
+strip = "symbols"

@@ -634,7 +634,7 @@ fn generateStarterTaskCp() []const u8 {
 
 /// Scan `task.cp` for `from "@cap/<pkg>"` imports and collect `-L`, `-l`, `-rpath` flags
 /// for any prebuilt native `.so` libraries in `/data/dev/cp/packages/@cap/<pkg>/prebuilt/linux-x86_64/`.
-fn collectCapPrebuiltLinkFlags(
+pub fn collectCapPrebuiltLinkFlags(
     allocator: std.mem.Allocator,
     task_file: []const u8,
     zig_argv: *std.ArrayList([]const u8),
@@ -644,13 +644,14 @@ fn collectCapPrebuiltLinkFlags(
     defer allocator.free(content);
 
     var pos: usize = 0;
-    const needle = "\"@cap/";
+    const needle = "@cap/";
     while (std.mem.indexOfPos(u8, content, pos, needle)) |idx| {
         const start = idx + needle.len;
-        const end = std.mem.indexOfScalarPos(u8, content, start, '"') orelse break;
+        var end = start;
+        while (end < content.len and content[end] != '"' and content[end] != '\'' and content[end] != '/') : (end += 1) {}
         pos = end + 1;
         const pkg_name = content[start..end];
-        if (pkg_name.len == 0 or std.mem.indexOfScalar(u8, pkg_name, '/') != null) continue;
+        if (pkg_name.len == 0) continue;
 
         const roots = [_][]const u8{
             "cap_modules/@cap",

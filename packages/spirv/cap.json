@@ -1,0 +1,16 @@
+{
+  "name": "spirv",
+  "version": "0.4.0+sdk-1.4.341.0",
+  "ver": "0.4.0+sdk-1.4.341.0",
+  "description": "SPIR-V 1.6.4 binary header constants, operand bitflags, enumerations, extended instruction sets and opcodes \u2014 1:1 port of crates.io/spirv",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "Apache-2.0",
+  "source": {
+    "registry": "crates.io",
+    "name": "spirv",
+    "ver": "0.4.0+sdk-1.4.341.0",
+    "repo": "https://github.com/gfx-rs/rspirv",
+    "license": "Apache-2.0"
+  }
+}

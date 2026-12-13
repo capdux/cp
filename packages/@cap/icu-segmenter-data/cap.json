@@ -1,0 +1,23 @@
+{
+  "name": "@cap/icu-segmenter-data",
+  "ver": "2.4.0",
+  "description": "ICU4X icu_segmenter_data native Rust C-ABI bindings (compiled UAX #29/#14 & LSTM/dictionary segmentation data) for CP",
+  "main": "src/index.cp",
+  "license": "Unicode-3.0",
+  "sys": {
+    "cp_icu_segmenter_data": {
+      "prebuilt": "prebuilt"
+    },
+    "c": {},
+    "m": {},
+    "pthread": {},
+    "dl": {}
+  },
+  "source": {
+    "registry": "crates.io",
+    "name": "icu_segmenter_data",
+    "version": "2.4.0",
+    "repo": "https://github.com/unicode-org/icu4x",
+    "license": "Unicode-3.0"
+  }
+}

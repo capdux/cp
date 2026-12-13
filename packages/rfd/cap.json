@@ -1,0 +1,16 @@
+{
+  "name": "rfd",
+  "version": "0.18.0",
+  "ver": "0.18.0",
+  "description": "Rusty File Dialogs: cross-platform native file open/save/folder & message dialogs for Windows (Common Item Dialog), macOS (NSOpenPanel/NSSavePanel/NSAlert), Linux (XDG Desktop Portal, GTK3, GTK4, Zenity), and Web/WASM — 1:1 port of crates.io/rfd",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "crates.io",
+    "name": "rfd",
+    "ver": "0.18.0",
+    "repo": "https://github.com/PolyMeilex/rfd",
+    "license": "MIT"
+  }
+}

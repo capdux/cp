@@ -1,0 +1,23 @@
+{
+  "name": "@cap/icu-locale",
+  "ver": "2.4.0",
+  "description": "ICU4X icu_locale native Rust C-ABI bindings (BCP-47 canonicalization, maximize/minimize likely subtags) for CP",
+  "main": "src/index.cp",
+  "license": "Unicode-3.0",
+  "sys": {
+    "cp_icu_locale": {
+      "prebuilt": "prebuilt"
+    },
+    "c": {},
+    "m": {},
+    "pthread": {},
+    "dl": {}
+  },
+  "source": {
+    "registry": "crates.io",
+    "name": "icu_locale",
+    "version": "2.4.0",
+    "repo": "https://github.com/unicode-org/icu4x",
+    "license": "Unicode-3.0"
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "name": "numpy",
+  "version": "0.30.0",
+  "ver": "0.30.0",
+  "description": "NumPy N-dimensional array, ABI descriptors, DType system, runtime borrow checking, Datetime64/Timedelta64, FixedString/FixedUnicode, sum products/einsum, and BitGenerator/PCG64/SFC64/MT19937 random engine — 1:1 pure CP port of crates.io/numpy",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "BSD-2-Clause",
+  "source": {
+    "registry": "crates.io",
+    "name": "numpy",
+    "ver": "0.30.0",
+    "repo": "https://github.com/PyO3/rust-numpy",
+    "license": "BSD-2-Clause"
+  }
+}

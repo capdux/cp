@@ -2835,6 +2835,21 @@ fn compileRunBinary(allocator: std.mem.Allocator, filename: []const u8, opts: Ru
         }
     }
 
+    var prebuilt_argv: std.ArrayList([]const u8) = .empty;
+    defer prebuilt_argv.deinit(allocator);
+    var prebuilt_owned: std.ArrayList([]u8) = .empty;
+    defer {
+        for (prebuilt_owned.items) |s| allocator.free(s);
+        prebuilt_owned.deinit(allocator);
+    }
+    @import("task.zig").collectCapPrebuiltLinkFlags(allocator, filename, &prebuilt_argv, &prebuilt_owned) catch {};
+    for (prebuilt_argv.items) |arg| {
+        if (build_argc < build_args_buf.len) {
+            build_args_buf[build_argc] = arg;
+            build_argc += 1;
+        }
+    }
+
     const pre_obj_argc = build_argc;
     if (par_obj_res.active) {
         for (par_obj_res.obj_paths.items) |obj_p| {

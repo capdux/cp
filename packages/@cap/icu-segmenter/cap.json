@@ -1,0 +1,23 @@
+{
+  "name": "@cap/icu-segmenter",
+  "ver": "2.4.0",
+  "description": "ICU4X icu_segmenter native Rust C-ABI bindings (UAX #29 grapheme/word/sentence & UAX #14 line breaking) for CP",
+  "main": "src/index.cp",
+  "license": "Unicode-3.0",
+  "sys": {
+    "cp_icu_segmenter": {
+      "prebuilt": "prebuilt"
+    },
+    "c": {},
+    "m": {},
+    "pthread": {},
+    "dl": {}
+  },
+  "source": {
+    "registry": "crates.io",
+    "name": "icu_segmenter",
+    "version": "2.4.0",
+    "repo": "https://github.com/unicode-org/icu4x",
+    "license": "Unicode-3.0"
+  }
+}

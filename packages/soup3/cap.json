@@ -1,0 +1,16 @@
+{
+  "name": "soup3",
+  "version": "0.9.0",
+  "ver": "0.9.0",
+  "description": "HTTP client/server library (libsoup 3.x): HTTP/1.1 messages, headers, multipart, cookies & jar, Basic/Digest/NTLM auth, HSTS enforcer, cache, logger, content sniffer, server router, and RFC 6455 WebSocket — 1:1 pure CP port of crates.io/soup3",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "crates.io",
+    "name": "soup3",
+    "ver": "0.9.0",
+    "repo": "https://gitlab.gnome.org/World/Rust/soup3-rs",
+    "license": "MIT"
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "name": "xkeysym",
+  "version": "0.2.1",
+  "ver": "0.2.1",
+  "description": "X11 keyboard symbol (keysym) constants, name lookup, Unicode conversion, case folding and X11 GetKeyboardMapping lookup \u2014 1:1 port of crates.io/xkeysym",
+  "entry": "src/index.cp",
+  "main": "src/index.cp",
+  "license": "MIT OR Apache-2.0 OR Zlib",
+  "source": {
+    "registry": "crates.io",
+    "name": "xkeysym",
+    "ver": "0.2.1",
+    "repo": "https://github.com/notgull/xkeysym",
+    "license": "MIT OR Apache-2.0 OR Zlib"
+  }
+}
