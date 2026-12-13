@@ -370,7 +370,7 @@ pub fn run_brief(opts: &BriefOptions) -> anyhow::Result<bool> {
     let zig_bin = resolve_zig_bin(opts.zig.as_deref());
     let mut any_failed = false;
 
-    for cp_arg in &opts.files {
+    for (file_idx, cp_arg) in opts.files.iter().enumerate() {
         let raw = cp_arg.to_string_lossy();
         let stem = raw.strip_suffix(".cp").unwrap_or(&raw);
         let cp = PathBuf::from(format!("{}.cp", stem));
@@ -393,6 +393,15 @@ pub fn run_brief(opts: &BriefOptions) -> anyhow::Result<bool> {
         };
         let src_lines: Vec<&str> = code.lines().collect();
         let zig_existed = zig.exists();
+        // Never overwrite an existing `<stem>.zig` (e.g. real `cpc --lib` output) with
+        // `is_brief_mode` stubbed code. Write to a unique temp file unless `--keep-zig`
+        // was explicitly requested and `<stem>.zig` does not already exist.
+        let use_temp_zig = !opts.keep_zig || zig_existed;
+        let check_zig = if use_temp_zig {
+            std::env::temp_dir().join(format!("cpc_brief_{}_{}.zig", std::process::id(), file_idx))
+        } else {
+            zig.clone()
+        };
 
         // Step 1: Full syntax & semantic check via internal diagnostic engine
         let mut parser = CPParser::new(&code);
@@ -463,26 +472,22 @@ pub fn run_brief(opts: &BriefOptions) -> anyhow::Result<bool> {
                     });
                 }
                 Ok(zig_code) => {
-                    let mut need_write = true;
-                    if let Ok(existing) = fs::read_to_string(&zig) {
-                        if existing == zig_code {
-                            need_write = false;
-                        }
-                    }
-                    if need_write {
-                        if let Err(e) = fs::write(&zig, &zig_code) {
-                            status = "FAIL(codegen)";
-                            errs.push(BriefErr {
-                                code: "E_IO".to_string(),
-                                msg: format!("failed to write {}: {}", zig.display(), e),
-                                line: 0,
-                                suggestion: String::new(),
-                            });
-                        }
+                    if let Err(e) = fs::write(&check_zig, &zig_code) {
+                        status = "FAIL(codegen)";
+                        errs.push(BriefErr {
+                            code: "E_IO".to_string(),
+                            msg: format!("failed to write {}: {}", check_zig.display(), e),
+                            line: 0,
+                            suggestion: String::new(),
+                        });
                     }
 
                     if status == "PASS" {
-                        match Command::new(&zig_bin).arg("ast-check").arg(&zig).output() {
+                        match Command::new(&zig_bin)
+                            .arg("ast-check")
+                            .arg(&check_zig)
+                            .output()
+                        {
                             Err(e) => {
                                 status = "FAIL(ast-check)";
                                 ast_check_lines.push(format!(
@@ -495,11 +500,14 @@ pub fn run_brief(opts: &BriefOptions) -> anyhow::Result<bool> {
                             Ok(out) => {
                                 if !out.status.success() {
                                     status = "FAIL(ast-check)";
+                                    let tmp_str = check_zig.to_string_lossy();
+                                    let zig_str = zig.to_string_lossy();
                                     let combined = format!(
                                         "{}\n{}",
                                         String::from_utf8_lossy(&out.stderr),
                                         String::from_utf8_lossy(&out.stdout)
-                                    );
+                                    )
+                                    .replace(tmp_str.as_ref(), zig_str.as_ref());
                                     let matched: Vec<String> = combined
                                         .lines()
                                         .filter(|l| is_zig_ast_error_line(l))
@@ -528,13 +536,9 @@ pub fn run_brief(opts: &BriefOptions) -> anyhow::Result<bool> {
             }
         }
 
-        // Cleanup newly created .zig / .zig.map unless --keep-zig
-        let map_path = PathBuf::from(format!("{}.zig.map", stem));
-        if map_path.exists() {
-            let _ = fs::remove_file(&map_path);
-        }
-        if !opts.keep_zig && !zig_existed && zig.exists() {
-            let _ = fs::remove_file(&zig);
+        // Cleanup temporary ast-check file (never touch pre-existing `<stem>.zig`)
+        if use_temp_zig && check_zig.exists() {
+            let _ = fs::remove_file(&check_zig);
         }
 
         // Step 4: Print compact summary
