@@ -1,23 +1,31 @@
 // Source: quickjs-ng/quickjs (MIT)
 // @cap/quickjs — Safe RAII CP wrapper over slimmed QuickJS-NG ES2023/ES2024 JavaScript engine
+// Supports built-in filesystem ESM loader (./, ../, node_modules), virtual modules, and custom loader/transpiler callbacks.
 
 const std = @import("std");
 import {
+    ModuleLoaderFn,
     cp_qjs_version,
+    cp_qjs_alloc,
     cp_qjs_free_str,
     cp_qjs_new,
     cp_qjs_free,
     cp_qjs_set_timeout_ms,
     cp_qjs_run_gc,
+    cp_qjs_add_virtual_module,
+    cp_qjs_set_module_loader,
     cp_qjs_set_global_str,
     cp_qjs_eval,
 } from "./_quickjs.cp";
+
+pub type ModuleLoaderCallback = ModuleLoaderFn;
 
 pub err QuickJsError {
     InitFailed,
     EvalFailed,
     InvalidHandle,
     SetGlobalFailed,
+    VirtualModuleFailed,
     OutOfMemory,
 }
 
@@ -27,7 +35,7 @@ fn toCString(alloc: std.mem.Allocator, s: []const u8): ([:0]u8)! {
     return buf;
 }
 
-/// Returns QuickJS-NG engine version string (e.g. "0.12.1").
+/// Returns QuickJS-NG engine version string (e.g. "0.18.0").
 pub fn version(): []const u8 {
     let ptr: ([*]const u8)? = null;
     let len: usize = 0;
@@ -38,7 +46,22 @@ pub fn version(): []const u8 {
     return "quickjs-ng";
 }
 
+/// Allocate a C-heap buffer owned by `@cap/quickjs` for returning transpiled JS source
+/// from a custom `ModuleLoaderCallback`. The runtime frees it automatically after compilation.
+pub fn allocModuleBuffer(src: []const u8): ([*]u8)? {
+    let ptr: ([*]u8)? = null;
+    unsafe { ptr = cp_qjs_alloc(src.len); }
+    if (p := ptr) {
+        if (src.len > 0) {
+            @memcpy(p[0..src.len], src);
+        }
+        return p;
+    }
+    return null;
+}
+
 /// Isolated JavaScript runtime + context (RAII). Call `deinit()` when finished.
+/// Automatically enables filesystem ESM resolution (`./`, `../`, `node_modules/package.json`).
 pub struct JsEngine {
     handle: usize,
 
@@ -63,6 +86,29 @@ pub struct JsEngine {
     pub fn runGc() {
         if (_.handle != 0) {
             unsafe { cp_qjs_run_gc(_.handle); }
+        }
+    }
+
+    /// Register an in-memory virtual ES module (e.g. `"node:test"`, `"node:assert"`).
+    /// Re-registering the same `name` overwrites the previous module source.
+    pub fn addVirtualModule(alloc: std.mem.Allocator, name: []const u8, code: []const u8): void! {
+        if (_.handle == 0) {
+            return QuickJsError.InvalidHandle;
+        }
+        let cname = toCString(alloc, name)?;
+        defer alloc.free(cname);
+        let rc: i32 = 0;
+        unsafe { rc = cp_qjs_add_virtual_module(_.handle, cname.ptr, code.ptr, code.len); }
+        if (rc != 0) {
+            return QuickJsError.VirtualModuleFailed;
+        }
+    }
+
+    /// Register an optional custom ESM loader / transpiler callback (e.g. transpiling `.ts`/`.tsx` via `@cap/swc`).
+    /// Resolution order: 1) virtual modules -> 2) custom callback (return 0 + `allocModuleBuffer` to override, non-zero to fallback) -> 3) filesystem.
+    pub fn setModuleLoader(cb: ModuleLoaderCallback?, userdata: usize) {
+        if (_.handle != 0) {
+            unsafe { cp_qjs_set_module_loader(_.handle, cb, userdata); }
         }
     }
 
@@ -134,7 +180,8 @@ pub struct JsEngine {
         return _.evalInternal(alloc, code, filename, 0, 0);
     }
 
-    /// Evaluate an ES module and drain pending microtasks.
+    /// Evaluate an ES module (resolving relative `./`, `../`, virtual modules, and custom loader callbacks)
+    /// and drain pending microtasks. Rejected module promises return `QuickJsError.EvalFailed`.
     pub fn evalModule(alloc: std.mem.Allocator, code: []const u8, filename: []const u8): ([]u8)! {
         return _.evalInternal(alloc, code, filename, 1, 0);
     }
