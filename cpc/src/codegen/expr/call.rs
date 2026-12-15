@@ -750,7 +750,13 @@ impl Codegen {
                     } else if prop == "toString" && call.args.is_empty() {
                         let obj = self.generate_expr(&mem.obj);
                         if let Some(Type::Ref(id)) = self.infer_cp_type(&mem.obj) {
-                            if self.enum_defs.contains_key(&id.sym) {
+                            if let Some(ed) = self.enum_defs.get(&id.sym) {
+                                let has_custom_to_string =
+                                    ed.methods.iter().any(|m| m.ident.sym == "toString")
+                                        || ed.extra_zig.iter().any(|z| z.contains("fn toString("));
+                                if has_custom_to_string {
+                                    return format!("{}.toString()", obj);
+                                }
                                 return format!("@tagName({})", obj);
                             }
                         }
@@ -1308,7 +1314,13 @@ impl Codegen {
                     if (ident.sym == "string" || ident.sym == "String") && call.args.len() == 1 {
                         let arg_code = self.generate_expr(&call.args[0]);
                         if let Some(Type::Ref(id)) = self.infer_cp_type(&call.args[0]) {
-                            if self.enum_defs.contains_key(&id.sym) {
+                            if let Some(ed) = self.enum_defs.get(&id.sym) {
+                                let has_custom_to_string =
+                                    ed.methods.iter().any(|m| m.ident.sym == "toString")
+                                        || ed.extra_zig.iter().any(|z| z.contains("fn toString("));
+                                if has_custom_to_string {
+                                    return format!("{}.toString()", arg_code);
+                                }
                                 return format!("@tagName({})", arg_code);
                             }
                         }
