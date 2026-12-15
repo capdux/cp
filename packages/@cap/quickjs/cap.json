@@ -1,7 +1,7 @@
 {
   "name": "@cap/quickjs",
   "ver": "0.18.0",
-  "description": "Lightweight QuickJS-NG pure-C ES2023/ES2024 JavaScript engine shared library (libqjs.so + libcp_quickjs.so) with safe RAII CP bindings, Promise/ESM support, JSON bridge, and memory/timeout sandboxing",
+  "description": "QuickJS-NG 0.18.0 pure-C ES2023/ES2024 JS engine (743 KB .so, ESM loader, Promise/JSON, timeout sandbox)",
   "main": "src/index.cp",
   "license": "MIT",
   "sys": {

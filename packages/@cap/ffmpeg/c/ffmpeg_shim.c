@@ -167,8 +167,14 @@ int32_t cp_ffmpeg_extract_frame_rgba(
         set_err(out_err, out_err_cap, "avcodec_alloc_context3 failed");
         return -1;
     }
-    if ((rc = avcodec_parameters_to_context(dec, st->codecpar)) < 0 ||
-        (rc = avcodec_open2(dec, codec, NULL)) < 0) {
+    if ((rc = avcodec_parameters_to_context(dec, st->codecpar)) < 0) {
+        avcodec_free_context(&dec);
+        avformat_close_input(&fmt);
+        set_av_err(out_err, out_err_cap, "open video decoder", rc);
+        return -1;
+    }
+    dec->thread_count = 1;
+    if ((rc = avcodec_open2(dec, codec, NULL)) < 0) {
         avcodec_free_context(&dec);
         avformat_close_input(&fmt);
         set_av_err(out_err, out_err_cap, "open video decoder", rc);
@@ -218,7 +224,7 @@ int32_t cp_ffmpeg_extract_frame_rgba(
             struct SwsContext *sws = sws_getContext(
                 w, h, (enum AVPixelFormat)frame->format,
                 w, h, AV_PIX_FMT_RGBA,
-                SWS_BILINEAR, NULL, NULL, NULL
+                SWS_BILINEAR | SWS_ACCURATE_RND | SWS_BITEXACT, NULL, NULL, NULL
             );
             if (!sws) {
                 free(rgba);
@@ -295,6 +301,7 @@ int32_t cp_ffmpeg_encode_frames_rgba(
     enc->pix_fmt = AV_PIX_FMT_YUV420P;
     enc->bit_rate = 400000;
     enc->gop_size = 10;
+    enc->thread_count = 1;
     if (fmt->oformat->flags & AVFMT_GLOBALHEADER) {
         enc->flags |= AV_CODEC_FLAG_GLOBAL_HEADER;
     }
@@ -330,21 +337,56 @@ int32_t cp_ffmpeg_encode_frames_rgba(
     }
 
     AVFrame *yuv = av_frame_alloc();
+    if (!yuv) {
+        if (!(fmt->oformat->flags & AVFMT_NOFILE)) avio_closep(&fmt->pb);
+        avcodec_free_context(&enc);
+        avformat_free_context(fmt);
+        set_err(out_err, out_err_cap, "av_frame_alloc failed");
+        return -1;
+    }
     yuv->format = enc->pix_fmt;
     yuv->width = width;
     yuv->height = height;
-    av_frame_get_buffer(yuv, 0);
+    if ((rc = av_frame_get_buffer(yuv, 0)) < 0) {
+        av_frame_free(&yuv);
+        if (!(fmt->oformat->flags & AVFMT_NOFILE)) avio_closep(&fmt->pb);
+        avcodec_free_context(&enc);
+        avformat_free_context(fmt);
+        set_av_err(out_err, out_err_cap, "av_frame_get_buffer", rc);
+        return -1;
+    }
 
     AVPacket *pkt = av_packet_alloc();
+    // Use SWS_ACCURATE_RND | SWS_BITEXACT to avoid non-deterministic chroma corruption
+    // in libswscale's unrounded SIMD bilinear fast-path when converting RGBA -> YUV420P.
     struct SwsContext *sws = sws_getContext(
         width, height, AV_PIX_FMT_RGBA,
         width, height, AV_PIX_FMT_YUV420P,
-        SWS_BILINEAR, NULL, NULL, NULL
+        SWS_BILINEAR | SWS_ACCURATE_RND | SWS_BITEXACT, NULL, NULL, NULL
     );
+    if (!pkt || !sws) {
+        if (sws) sws_freeContext(sws);
+        if (pkt) av_packet_free(&pkt);
+        av_frame_free(&yuv);
+        if (!(fmt->oformat->flags & AVFMT_NOFILE)) avio_closep(&fmt->pb);
+        avcodec_free_context(&enc);
+        avformat_free_context(fmt);
+        set_err(out_err, out_err_cap, "sws_getContext or av_packet_alloc failed");
+        return -1;
+    }
 
     size_t frame_stride = (size_t)width * (size_t)height * 4;
     for (uint32_t i = 0; i < num_frames; i++) {
-        av_frame_make_writable(yuv);
+        if ((rc = av_frame_make_writable(yuv)) < 0) {
+            sws_freeContext(sws);
+            av_packet_free(&pkt);
+            av_frame_free(&yuv);
+            if (!(fmt->oformat->flags & AVFMT_NOFILE)) avio_closep(&fmt->pb);
+            avcodec_free_context(&enc);
+            avformat_free_context(fmt);
+            set_av_err(out_err, out_err_cap, "av_frame_make_writable", rc);
+            return -1;
+        }
         const uint8_t *src_data[4] = { rgba_frames + (size_t)i * frame_stride, NULL, NULL, NULL };
         int src_linesize[4] = { width * 4, 0, 0, 0 };
         sws_scale(sws, src_data, src_linesize, 0, height, yuv->data, yuv->linesize);

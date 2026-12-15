@@ -445,6 +445,7 @@ uintptr_t cp_qjs_new(size_t memory_limit_bytes, size_t max_stack_bytes) {
     }
     eng->rt = rt;
     eng->ctx = ctx;
+    JS_SetContextOpaque(ctx, eng);
     JS_SetInterruptHandler(rt, cp_qjs_interrupt_handler, eng);
     JS_SetModuleLoaderFunc(rt, cp_qjs_module_normalize, cp_qjs_module_loader, eng);
     return (uintptr_t)eng;
@@ -538,6 +539,54 @@ int32_t cp_qjs_set_global_str(
     JSValue global = JS_GetGlobalObject(eng->ctx);
     JSValue js_val = JS_NewStringLen(eng->ctx, val ? (const char *)val : "", val_len);
     int rc = JS_SetPropertyStr(eng->ctx, global, key, js_val);
+    JS_FreeValue(eng->ctx, global);
+    return rc >= 0 ? 0 : -1;
+}
+
+static JSValue js_cap_read_file_sync(JSContext *ctx, JSValue this_val, int argc, JSValue *argv) {
+    (void)this_val;
+    if (argc < 1) return JS_NULL;
+    const char *path = JS_ToCString(ctx, argv[0]);
+    if (!path) return JS_EXCEPTION;
+    if (!file_exists_regular(path)) {
+        JS_FreeCString(ctx, path);
+        return JS_NULL;
+    }
+
+    CpQjsEngine *eng = (CpQjsEngine *)JS_GetContextOpaque(ctx);
+    if (eng && eng->custom_loader) {
+        uint8_t *cb_buf = NULL;
+        size_t cb_len = 0;
+        int32_t rc = eng->custom_loader(
+            eng->custom_userdata,
+            (const uint8_t *)path,
+            strlen(path),
+            &cb_buf,
+            &cb_len
+        );
+        if (rc == 0 && cb_buf) {
+            JS_FreeCString(ctx, path);
+            JSValue res = JS_NewStringLen(ctx, (const char *)cb_buf, cb_len);
+            free(cb_buf);
+            return res;
+        }
+    }
+
+    size_t len = 0;
+    char *buf = read_file_all(path, &len);
+    JS_FreeCString(ctx, path);
+    if (!buf) return JS_NULL;
+    JSValue res = JS_NewStringLen(ctx, buf, len);
+    free(buf);
+    return res;
+}
+
+int32_t cp_qjs_enable_fs_read(uintptr_t handle) {
+    if (!handle) return -1;
+    CpQjsEngine *eng = (CpQjsEngine *)handle;
+    JSValue global = JS_GetGlobalObject(eng->ctx);
+    JSValue fn = JS_NewCFunction(eng->ctx, js_cap_read_file_sync, "__cap_read_file_sync", 1);
+    int rc = JS_SetPropertyStr(eng->ctx, global, "__cap_read_file_sync", fn);
     JS_FreeValue(eng->ctx, global);
     return rc >= 0 ? 0 : -1;
 }

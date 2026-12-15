@@ -32,8 +32,8 @@ cap from -rs ./my-rs-project
 1. [Browser & Automation（浏览器自动化 / CDP / DOM / 爬虫）](#1-browser-automation) — **24** 个包
 2. [AI, LLM, MCP & Agent（AI / LLM / MCP / Token / 向量与智能体）](#2-ai-llm-mcp-agent) — **73** 个包
 3. [Crypto, Hashing & Security（密码学 / 哈希 / JWT / 签名 / 安全编码）](#3-crypto-hashing-security) — **315** 个包
-4. [Web, HTTP, URL & Network（Web / HTTP / URL / DNS / 网络协议与云服务）](#4-web-http-url-network) — **643** 个包
-5. [JSON, YAML, XML, TOML & Parsers（JSON / YAML / XML / TOML / CSV / 语法解析）](#5-json-yaml-xml-toml-parsers) — **315** 个包
+4. [Web, HTTP, URL & Network（Web / HTTP / URL / DNS / 网络协议与云服务）](#4-web-http-url-network) — **642** 个包
+5. [JSON, YAML, XML, TOML & Parsers（JSON / YAML / XML / TOML / CSV / 语法解析）](#5-json-yaml-xml-toml-parsers) — **316** 个包
 6. [Compression, Archive & Binary Encoding（压缩 / 归档 / 二进制编解码）](#6-compression-archive-binary-encoding) — **105** 个包
 7. [CLI, Terminal, TUI & Logging（命令行 / 终端样式 / TUI / 日志）](#7-cli-terminal-tui-logging) — **145** 个包
 8. [Date, Time & Scheduling（日期时间 / 时区 / 定时与 Cron 调度）](#8-date-time-scheduling) — **63** 个包
@@ -477,7 +477,7 @@ cap from -rs ./my-rs-project
 
 ## 4. Web, HTTP, URL & Network
 
-> Web / HTTP / URL / DNS / 网络协议与云服务（共 643 个包）
+> Web / HTTP / URL / DNS / 网络协议与云服务（共 642 个包）
 
 | 包名 (`cap add`) | 来源生态 | 别名 | 简介 | 核心导出符号 |
 | :--- | :--- | :--- | :--- | :--- |
@@ -487,7 +487,6 @@ cap from -rs ./my-rs-project
 | `@cap/libsrtp` | c:libsrtp | `libsrtp` | Cisco libsrtp2 2.6.0 SRTP/SRTCP encrypted media transport native C binding | `cp_srtp_init`, `cp_srtp_shutdown`, `cp_srtp_version`, `cp_srtp_create_aes128_sha1`, `cp_srtp_protect` |
 | `@cap/oxc-resolver` | crates.io:oxc_resolver | `enhanced-resolve`, `oxc-resolver` | oxc_resolver native Rust C-ABI bindings (ESM/CJS/TypeScript/package.json exports module r… | `version`, `resolve` |
 | `@cap/picohttp` | c:picohttpparser | `picohttp`, `picohttpparser` | - | `phr_header`, `phr_chunked_decoder`, `phr_parse_request`, `phr_parse_response`, `phr_decode_chunked` |
-| `@cap/quickjs` | c:quickjs-ng | `qjs`, `quickjs`, `quickjs-ng` | Lightweight QuickJS-NG pure-C ES2023/ES2024 JavaScript engine shared library (libqjs.so +… | `toCString`, `version`, `JsEngine`, `init`, `setTimeoutMs` |
 | `@cap/usrsctp` | c:usrsctp | `usrsctp` | Portable userland SCTP stack (usrsctp 0.9.5.0) for WebRTC DataChannel in CP | `cp_usrsctp_init`, `cp_usrsctp_finish`, `cp_usrsctp_socket_create`, `cp_usrsctp_socket_close`, `cp_usrsctp_socket_create_and_close` |
 | `@web/a2a` | cp-native | - | Official Google Agent-to-Agent (A2A) protocol Agent Card & JSON-RPC 2.0 task plugin for c… | `A2aConfig`, `A2aTaskState`, `A2aTaskEntry`, `a2aBytesEql`, `a2aWriteByte` |
 | `@web/audit` | cp-native | - | Official enterprise compliance write-operation audit log plugin with 32-slot ring buffer… | `AuditConfig`, `AuditRecord`, `AudRingSlot`, `audAsciiLower`, `audAsciiEqlIgnoreCase` |
@@ -1127,7 +1126,7 @@ cap from -rs ./my-rs-project
 
 ## 5. JSON, YAML, XML, TOML & Parsers
 
-> JSON / YAML / XML / TOML / CSV / 语法解析（共 315 个包）
+> JSON / YAML / XML / TOML / CSV / 语法解析（共 316 个包）
 
 | 包名 (`cap add`) | 来源生态 | 别名 | 简介 | 核心导出符号 |
 | :--- | :--- | :--- | :--- | :--- |
@@ -1139,6 +1138,7 @@ cap from -rs ./my-rs-project
 | `@cap/miniaudio` | c:miniaudio | `miniaudio` | Cross-platform audio playback, capture, decoding (WAV/FLAC/MP3) and PCM resampling (minia… | `cp_ma_version_string`, `cp_ma_decoder_from_memory`, `cp_ma_free`, `cp_ma_resampler_create`, `cp_ma_resampler_process` |
 | `@cap/parquet` | crates.io:parquet | `parquet` | Apache Arrow Parquet native Rust C-ABI bindings for CP (inspect metadata, read JSON rows… | `version`, `inspectFile`, `readRowsJson`, `writeSampleFile` |
 | `@cap/purgecss` | npm:purgecss | `@fullhuman/postcss-purgecss`, `purgecss` | Fast pure-CP CSS tree-shaker (PurgeCSS replacement) & cap:task plugin | `PurgeOptions`, `isIdentChar`, `isCssIdentChar`, `collectContentTokens`, `isSingleSelectorUsed` |
+| `@cap/quickjs` | c:quickjs-ng | `qjs`, `quickjs`, `quickjs-ng` | QuickJS-NG 0.18.0 pure-C ES2023/ES2024 JS engine (743 KB .so, ESM loader, Promise/JSON, t… | `toCString`, `version`, `allocModuleBuffer`, `JsEngine`, `init` |
 | `@cap/sass` | crates.io:undercoat | `dart-sass`, `sass`, `scss` | Sass/SCSS native Rust compiler (undercoat / Dart Sass 1.93.2 + SourceMap v3) C-ABI bindin… | `SassOutput`, `deinit`, `version`, `compile`, `compileFile` |
 | `@cap/sqlparser` | crates.io:sqlparser | `sqlparser` | Apache DataFusion SQLParser native Rust C-ABI bindings for CP (multi-dialect SQL parser &… | `version`, `parseSql`, `formatSql`, `validateSql` |
 | `@cap/xml5ever` | crates.io:xml5ever | `xml5ever` | xml5ever native Rust Servo XML5 streaming parser C-ABI bindings | `version`, `tokenize`, `extractText` |
@@ -1719,7 +1719,7 @@ cap from -rs ./my-rs-project
 | :--- | :--- | :--- | :--- | :--- |
 | `@cap/speexdsp` | c:speexdsp | `speexdsp` | Xiph SpeexDSP 1.2.1 real-time acoustic echo cancellation (AEC), noise suppression, AGC, a… | `speex_echo_state_init`, `speex_echo_state_destroy`, `speex_echo_cancellation`, `speex_echo_state_reset`, `speex_echo_ctl` |
 | `@cap/treesitter` | c:tree-sitter | `tree-sitter`, `treesitter` | Tree-sitter incremental parsing library (v0.25.10) native C runtime | `TSNode`, `ts_parser_new`, `ts_parser_delete`, `ts_parser_set_language`, `ts_parser_parse_string` |
-| `@cap/wamr` | c:wasm-micro-runtime | `iwasm`, `wamr`, `wasm-micro-runtime` | Lightweight WebAssembly Micro Runtime (WAMR 2.4.3) pure-C shared library (Fast Interprete… | `cstrLen`, `toCString`, `version`, `WasmModule`, `load` |
+| `@cap/wamr` | c:wasm-micro-runtime | `iwasm`, `wamr`, `wasm-micro-runtime` | WAMR 2.4.3 pure-C WebAssembly runtime (584 KB .so, GC+SIMD+AOT+WASI+wasm_c_api) with safe… | `cstrLen`, `toCString`, `version`, `WasmModule`, `load` |
 | `@cap/wasmtime` | crates.io:wasmtime | `wasmtime` | Wasmtime native Rust WebAssembly JIT runtime C-ABI bindings (Engine, Module, WAT/WASM com… | `version`, `WasmModule`, `deinit`, `exports`, `WasmEngine` |
 | `array-timsort` | npm:array-timsort | - | Fast array sorting implementing Python's Timsort algorithm with original-index permutatio… | `log10`, `alphabeticalCompare`, `alphabeticalCompareStr`, `numericCompare`, `minRunLength` |
 | `avvio` | npm:avvio | - | Asynchronous plugin loading with dependency ordering, encapsulation, lifecycle hooks, and… | `ExposeOptions`, `BootOptions`, `EventKind`, `ReadyEntry`, `CloseEntry` |

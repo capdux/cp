@@ -74,6 +74,7 @@ const QjsApi = struct {
     cp_qjs_set_timeout_ms: *const fn (usize, u64) callconv(.c) void,
     cp_qjs_add_virtual_module: *const fn (usize, [*:0]const u8, [*]const u8, usize) callconv(.c) i32,
     cp_qjs_set_module_loader: *const fn (usize, ?ModuleLoaderFn, usize) callconv(.c) void,
+    cp_qjs_enable_fs_read: ?*const fn (usize) callconv(.c) i32,
     cp_qjs_eval: *const fn (
         usize,
         [*]const u8,
@@ -142,6 +143,7 @@ fn ensureQjs(allocator: std.mem.Allocator) JsTestError!*QjsApi {
         .cp_qjs_set_timeout_ms = lib.lookup(*const fn (usize, u64) callconv(.c) void, "cp_qjs_set_timeout_ms") orelse return JsTestError.QuickJsNotFound,
         .cp_qjs_add_virtual_module = lib.lookup(*const fn (usize, [*:0]const u8, [*]const u8, usize) callconv(.c) i32, "cp_qjs_add_virtual_module") orelse return JsTestError.QuickJsNotFound,
         .cp_qjs_set_module_loader = lib.lookup(*const fn (usize, ?ModuleLoaderFn, usize) callconv(.c) void, "cp_qjs_set_module_loader") orelse return JsTestError.QuickJsNotFound,
+        .cp_qjs_enable_fs_read = lib.lookup(*const fn (usize) callconv(.c) i32, "cp_qjs_enable_fs_read"),
         .cp_qjs_eval = lib.lookup(*const fn (usize, [*]const u8, usize, [*:0]const u8, i32, i32, *?[*]u8, *usize, *?[*]u8, *usize) callconv(.c) i32, "cp_qjs_eval") orelse return JsTestError.QuickJsNotFound,
     };
     g_qjs = api;
@@ -412,25 +414,76 @@ const WINTERCG_GLOBALS_JS =
     \\  }
     \\  if (typeof g.setTimeout === 'undefined') {
     \\    let nextId = 1;
+    \\    let nextSeq = 1;
     \\    const timers = new Map();
-    \\    g.setTimeout = function(fn, _ms, ...args) {
+    \\    function normalizeDelay(ms) {
+    \\      const n = Number(ms);
+    \\      if (!Number.isFinite(n) || n < 0) return 0;
+    \\      return n;
+    \\    }
+    \\    function scheduleTimer(fn, ms, isInterval, args) {
     \\      const id = nextId++;
-    \\      const entry = { cancelled: false, fn, args };
-    \\      timers.set(id, entry);
-    \\      Promise.resolve().then(() => {
-    \\        if (!entry.cancelled) {
-    \\          timers.delete(id);
-    \\          if (typeof entry.fn === 'function') entry.fn(...entry.args);
-    \\        }
+    \\      const delay = normalizeDelay(ms);
+    \\      const now = Date.now();
+    \\      timers.set(id, {
+    \\        id,
+    \\        seq: nextSeq++,
+    \\        fn,
+    \\        args,
+    \\        delay,
+    \\        isInterval,
+    \\        due: now + delay,
+    \\        cancelled: false,
     \\      });
     \\      return id;
+    \\    }
+    \\    g.setTimeout = function(fn, ms, ...args) {
+    \\      return scheduleTimer(fn, ms, false, args);
     \\    };
     \\    g.clearTimeout = function(id) {
     \\      const e = timers.get(id);
     \\      if (e) { e.cancelled = true; timers.delete(id); }
     \\    };
-    \\    g.setInterval = g.setTimeout;
+    \\    g.setInterval = function(fn, ms, ...args) {
+    \\      return scheduleTimer(fn, ms, true, args);
+    \\    };
     \\    g.clearInterval = g.clearTimeout;
+    \\    g.__cap_timers_step = function() {
+    \\      const now = Date.now();
+    \\      let earliest = null;
+    \\      let nextDue = Infinity;
+    \\      for (const entry of timers.values()) {
+    \\        if (entry.cancelled) continue;
+    \\        if (entry.due <= now) {
+    \\          if (!earliest || entry.due < earliest.due || (entry.due === earliest.due && entry.seq < earliest.seq)) {
+    \\            earliest = entry;
+    \\          }
+    \\        } else if (entry.due < nextDue) {
+    \\          nextDue = entry.due;
+    \\        }
+    \\      }
+    \\      if (earliest) {
+    \\        if (earliest.isInterval) {
+    \\          const step = earliest.delay > 0 ? earliest.delay : 1;
+    \\          const rescheduled = earliest.due + step;
+    \\          earliest.due = rescheduled > now ? rescheduled : now + step;
+    \\          earliest.seq = nextSeq++;
+    \\        } else {
+    \\          timers.delete(earliest.id);
+    \\        }
+    \\        if (typeof earliest.fn === 'function') {
+    \\          earliest.fn(...earliest.args);
+    \\        }
+    \\        return 0;
+    \\      }
+    \\      if (nextDue === Infinity) return -1;
+    \\      const wait = nextDue - now;
+    \\      return wait > 0 ? Math.ceil(wait) : 0;
+    \\    };
+    \\    g.__cap_timers_clear_all = function() {
+    \\      for (const e of timers.values()) e.cancelled = true;
+    \\      timers.clear();
+    \\    };
     \\  }
     \\  if (typeof g.URLSearchParams === 'undefined') {
     \\    class URLSearchParams {
@@ -727,10 +780,155 @@ const WINTERCG_GLOBALS_JS =
     \\})(globalThis);
 ;
 
-const DRAIN_TESTS_MODULE_JS =
-    \\if (typeof globalThis.__cap_run_tests === 'function') {
-    \\  await globalThis.__cap_run_tests();
-    \\}
+const CJS_REQUIRE_SHIM_JS =
+    \\(function(g) {
+    \\  const cache = g.__cap_cjs_cache || (g.__cap_cjs_cache = Object.create(null));
+    \\  function normalizePath(p) {
+    \\    const isAbs = p.startsWith('/');
+    \\    const parts = p.split('/');
+    \\    const stack = [];
+    \\    for (let i = 0; i < parts.length; i++) {
+    \\      const seg = parts[i];
+    \\      if (!seg || seg === '.') continue;
+    \\      if (seg === '..') {
+    \\        if (stack.length > 0 && stack[stack.length - 1] !== '..') stack.pop();
+    \\        else if (!isAbs) stack.push('..');
+    \\      } else {
+    \\        stack.push(seg);
+    \\      }
+    \\    }
+    \\    const joined = stack.join('/');
+    \\    if (isAbs) return '/' + joined;
+    \\    return joined || '.';
+    \\  }
+    \\  function dirname(p) {
+    \\    const norm = normalizePath(p);
+    \\    const idx = norm.lastIndexOf('/');
+    \\    if (idx < 0) return '.';
+    \\    if (idx === 0) return '/';
+    \\    return norm.slice(0, idx);
+    \\  }
+    \\  function joinPath(dir, rel) {
+    \\    if (rel.startsWith('/')) return normalizePath(rel);
+    \\    return normalizePath(dir + '/' + rel);
+    \\  }
+    \\  const PROBE_SUFFIXES = [
+    \\    '', '.cjs', '.js', '.json', '.cts', '.ts',
+    \\    '/index.cjs', '/index.js', '/index.json', '/index.cts', '/index.ts',
+    \\  ];
+    \\  function resolveFile(fromFile, id) {
+    \\    const base = joinPath(dirname(fromFile), id);
+    \\    const readSync = g.__cap_read_file_sync;
+    \\    for (let i = 0; i < PROBE_SUFFIXES.length; i++) {
+    \\      const cand = normalizePath(base + PROBE_SUFFIXES[i]);
+    \\      if (Object.prototype.hasOwnProperty.call(cache, cand)) {
+    \\        return { path: cand, src: null, cached: true };
+    \\      }
+    \\      if (typeof readSync === 'function') {
+    \\        const src = readSync(cand);
+    \\        if (src !== null && src !== undefined) {
+    \\          return { path: cand, src, cached: false };
+    \\        }
+    \\      }
+    \\    }
+    \\    return null;
+    \\  }
+    \\  function makeRequire(fromFile) {
+    \\    const req = function require(id) {
+    \\      if (g.__cap_cjs_modules && Object.prototype.hasOwnProperty.call(g.__cap_cjs_modules, id)) {
+    \\        return g.__cap_cjs_modules[id];
+    \\      }
+    \\      if (id.startsWith('./') || id.startsWith('../') || id.startsWith('/') || id === '.' || id === '..') {
+    \\        const hit = resolveFile(fromFile, id);
+    \\        if (!hit) {
+    \\          throw new Error("Cannot find module '" + id + "' from '" + fromFile + "'");
+    \\        }
+    \\        if (hit.cached) {
+    \\          return cache[hit.path].exports;
+    \\        }
+    \\        if (hit.path.endsWith('.json')) {
+    \\          const data = JSON.parse(hit.src);
+    \\          const mod = { id: hit.path, filename: hit.path, exports: data, loaded: true };
+    \\          cache[hit.path] = mod;
+    \\          return mod.exports;
+    \\        }
+    \\        const mod = { id: hit.path, filename: hit.path, exports: {}, loaded: false };
+    \\        cache[hit.path] = mod;
+    \\        const childRequire = makeRequire(hit.path);
+    \\        const body = hit.src.startsWith('#!') ? hit.src.replace(/^#![^\n]*\n?/, '') : hit.src;
+    \\        try {
+    \\          const fn = new Function('exports', 'require', 'module', '__filename', '__dirname', body + '\n//# sourceURL=' + hit.path);
+    \\          fn.call(mod.exports, mod.exports, childRequire, mod, hit.path, dirname(hit.path));
+    \\          mod.loaded = true;
+    \\        } catch (err) {
+    \\          delete cache[hit.path];
+    \\          throw err;
+    \\        }
+    \\        return mod.exports;
+    \\      }
+    \\      throw new Error("cap test CJS require() does not support bare module '" + id + "' (supported: node:assert, node:assert/strict, assert, node:test, and relative/absolute paths)");
+    \\    };
+    \\    req.cache = cache;
+    \\    req.resolve = function(id) {
+    \\      if (g.__cap_cjs_modules && Object.prototype.hasOwnProperty.call(g.__cap_cjs_modules, id)) {
+    \\        return id;
+    \\      }
+    \\      if (id.startsWith('./') || id.startsWith('../') || id.startsWith('/') || id === '.' || id === '..') {
+    \\        const hit = resolveFile(fromFile, id);
+    \\        if (hit) return hit.path;
+    \\      }
+    \\      throw new Error("Cannot resolve module '" + id + "' from '" + fromFile + "'");
+    \\    };
+    \\    return req;
+    \\  }
+    \\  g.__cap_cjs_normalize = normalizePath;
+    \\  g.__cap_cjs_dirname = dirname;
+    \\  g.__cap_make_require = makeRequire;
+    \\})(globalThis);
+;
+
+const START_TESTS_JS =
+    \\(function(g) {
+    \\  if (typeof g.__cap_run_tests === 'function' && g.__cap_test_queue && g.__cap_test_queue.length > 0) {
+    \\    g.__cap_tests_state = 'running';
+    \\    g.__cap_tests_error = null;
+    \\    Promise.resolve().then(() => g.__cap_run_tests()).then(
+    \\      () => { g.__cap_tests_state = 'done'; },
+    \\      (err) => { g.__cap_tests_state = 'error'; g.__cap_tests_error = err; }
+    \\    );
+    \\  } else {
+    \\    g.__cap_tests_state = 'none';
+    \\  }
+    \\})(globalThis);
+;
+
+const EVENT_LOOP_TICK_JS =
+    \\(function(g) {
+    \\  if (g.__cap_tests_state === 'error') {
+    \\    if (typeof g.__cap_timers_clear_all === 'function') g.__cap_timers_clear_all();
+    \\    throw g.__cap_tests_error || new Error('Test failed');
+    \\  }
+    \\  if (g.__cap_tests_state === 'done') {
+    \\    if (typeof g.__cap_timers_clear_all === 'function') g.__cap_timers_clear_all();
+    \\    return 'done';
+    \\  }
+    \\  const wait = typeof g.__cap_timers_step === 'function' ? g.__cap_timers_step() : -1;
+    \\  if (g.__cap_tests_state === 'error') {
+    \\    if (typeof g.__cap_timers_clear_all === 'function') g.__cap_timers_clear_all();
+    \\    throw g.__cap_tests_error || new Error('Test failed');
+    \\  }
+    \\  if (g.__cap_tests_state === 'done') {
+    \\    if (typeof g.__cap_timers_clear_all === 'function') g.__cap_timers_clear_all();
+    \\    return 'done';
+    \\  }
+    \\  if (wait < 0) {
+    \\    if (g.__cap_tests_state === 'running') {
+    \\      throw new Error('Test runner deadlocked: async test did not settle and no pending timers remain');
+    \\    }
+    \\    return 'done';
+    \\  }
+    \\  return String(wait);
+    \\})(globalThis);
 ;
 
 fn parseTimeoutMs(timeout_opt: ?[]const u8) u64 {
@@ -788,6 +986,50 @@ fn evalQjs(
     }
 }
 
+const TickResult = union(enum) {
+    done,
+    wait_ms: u64,
+};
+
+fn evalQjsTick(
+    qjs: *QjsApi,
+    handle: usize,
+) JsTestError!TickResult {
+    var val_ptr: ?[*]u8 = null;
+    var val_len: usize = 0;
+    var err_ptr: ?[*]u8 = null;
+    var err_len: usize = 0;
+
+    const rc = qjs.cp_qjs_eval(
+        handle,
+        EVENT_LOOP_TICK_JS.ptr,
+        EVENT_LOOP_TICK_JS.len,
+        "<cap_event_loop_tick>",
+        0,
+        0,
+        &val_ptr,
+        &val_len,
+        &err_ptr,
+        &err_len,
+    );
+    defer {
+        if (val_ptr) |vp| qjs.cp_qjs_free_str(@intFromPtr(vp));
+        if (err_ptr) |ep| qjs.cp_qjs_free_str(@intFromPtr(ep));
+    }
+
+    if (rc != 0) {
+        if (err_ptr) |ep| {
+            std.debug.print("\n[cap test][js] {s}\n", .{ep[0..err_len]});
+        }
+        return JsTestError.TestExecutionFailed;
+    }
+
+    const res_str = if (val_ptr) |vp| vp[0..val_len] else "done";
+    if (std.mem.eql(u8, res_str, "done")) return .done;
+    const ms = std.fmt.parseInt(u64, res_str, 10) catch 0;
+    return .{ .wait_ms = ms };
+}
+
 pub fn runFrontendTestSingleFile(
     allocator: std.mem.Allocator,
     filename: []const u8,
@@ -815,7 +1057,8 @@ pub fn runFrontendTestSingleFile(
     if (handle == 0) return JsTestError.QuickJsInitFailed;
     defer qjs.cp_qjs_free(handle);
 
-    qjs.cp_qjs_set_timeout_ms(handle, parseTimeoutMs(timeout_opt));
+    const timeout_ms = parseTimeoutMs(timeout_opt);
+    qjs.cp_qjs_set_timeout_ms(handle, timeout_ms);
 
     // Inject lightweight WinterCG globals (URL, AbortController, setTimeout, performance, Headers, Response, Request, TextEncoder/Decoder, atob/btoa, crypto, structuredClone)
     try evalQjs(allocator, qjs, handle, WINTERCG_GLOBALS_JS, "<cap_wintercg_globals>", 0);
@@ -830,6 +1073,9 @@ pub fn runFrontendTestSingleFile(
     qjs.cp_qjs_set_module_loader(handle, &swcModuleLoaderCb, 0);
 
     if (isCommonJsFile(filename)) {
+        if (qjs.cp_qjs_enable_fs_read) |enable_fs| {
+            _ = enable_fs(handle);
+        }
         // Preload assert & node:test into globalThis so CJS require('node:assert') / require('node:test') work
         const preload_js =
             \\import assert from 'node:assert';
@@ -842,20 +1088,21 @@ pub fn runFrontendTestSingleFile(
             \\};
         ;
         try evalQjs(allocator, qjs, handle, preload_js, "<cap_cjs_preload>", 1);
+        try evalQjs(allocator, qjs, handle, CJS_REQUIRE_SHIM_JS, "<cap_cjs_require>", 0);
 
         const wrapped = std.fmt.allocPrint(
             allocator,
             \\(function() {{
-            \\  const module = {{ exports: {{}} }};
+            \\  const __filename = globalThis.__cap_cjs_normalize({f});
+            \\  const __dirname = globalThis.__cap_cjs_dirname(__filename);
+            \\  const module = {{ id: __filename, filename: __filename, exports: {{}}, loaded: false }};
             \\  const exports = module.exports;
-            \\  const __filename = {f};
-            \\  const require = function(id) {{
-            \\    if (globalThis.__cap_cjs_modules && Object.prototype.hasOwnProperty.call(globalThis.__cap_cjs_modules, id)) {{
-            \\      return globalThis.__cap_cjs_modules[id];
-            \\    }}
-            \\    throw new Error('cap test CJS require() does not yet support module: ' + id + ' (use ESM import or .mjs/.ts)');
-            \\  }};
+            \\  globalThis.__cap_cjs_cache[__filename] = module;
+            \\  const require = globalThis.__cap_make_require(__filename);
+            \\  (function(exports, require, module, __filename, __dirname) {{
             \\{s}
+            \\  }}).call(module.exports, exports, require, module, __filename, __dirname);
+            \\  module.loaded = true;
             \\}})();
         ,
             .{ std.json.fmt(filename, .{}), exec_src },
@@ -867,6 +1114,29 @@ pub fn runFrontendTestSingleFile(
         try evalQjs(allocator, qjs, handle, exec_src, filename, 1);
     }
 
-    // Drain any queued `node:test` test()/it()/describe() callbacks
-    try evalQjs(allocator, qjs, handle, DRAIN_TESTS_MODULE_JS, "<cap_test_drain>", 1);
+    // Start any queued `node:test` test()/it()/describe() callbacks and drive timer/microtask loop
+    try evalQjs(allocator, qjs, handle, START_TESTS_JS, "<cap_test_start>", 0);
+
+    const loop_start = std.Io.Timestamp.now(main_mod.global_io, .awake);
+    while (true) {
+        const tick = try evalQjsTick(qjs, handle);
+        switch (tick) {
+            .done => break,
+            .wait_ms => |wait_ms| {
+                const elapsed_raw = loop_start.durationTo(std.Io.Timestamp.now(main_mod.global_io, .awake)).toMilliseconds();
+                const elapsed_ms: u64 = if (elapsed_raw > 0) @intCast(elapsed_raw) else 0;
+                if (timeout_ms > 0 and elapsed_ms >= timeout_ms) {
+                    std.debug.print("\n[cap test][js] Test timed out after {d}ms waiting for timers\n", .{timeout_ms});
+                    return JsTestError.TestExecutionFailed;
+                }
+                if (wait_ms > 0) {
+                    const remaining_ms = if (timeout_ms > 0) timeout_ms - elapsed_ms else wait_ms;
+                    const sleep_ms = @min(wait_ms, @min(remaining_ms, 50));
+                    if (sleep_ms > 0) {
+                        std.Io.sleep(main_mod.global_io, std.Io.Duration.fromMilliseconds(@intCast(sleep_ms)), .awake) catch {};
+                    }
+                }
+            },
+        }
+    }
 }
