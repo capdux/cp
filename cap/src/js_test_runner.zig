@@ -401,6 +401,332 @@ const NODE_TEST_SHIM_JS =
     \\export default test;
 ;
 
+const WINTERCG_GLOBALS_JS =
+    \\(function(g) {
+    \\  const t0 = Date.now();
+    \\  if (typeof g.performance === 'undefined') {
+    \\    g.performance = { timeOrigin: t0, now() { return Date.now() - t0; } };
+    \\  }
+    \\  if (typeof g.queueMicrotask === 'undefined') {
+    \\    g.queueMicrotask = (fn) => Promise.resolve().then(fn);
+    \\  }
+    \\  if (typeof g.setTimeout === 'undefined') {
+    \\    let nextId = 1;
+    \\    const timers = new Map();
+    \\    g.setTimeout = function(fn, _ms, ...args) {
+    \\      const id = nextId++;
+    \\      const entry = { cancelled: false, fn, args };
+    \\      timers.set(id, entry);
+    \\      Promise.resolve().then(() => {
+    \\        if (!entry.cancelled) {
+    \\          timers.delete(id);
+    \\          if (typeof entry.fn === 'function') entry.fn(...entry.args);
+    \\        }
+    \\      });
+    \\      return id;
+    \\    };
+    \\    g.clearTimeout = function(id) {
+    \\      const e = timers.get(id);
+    \\      if (e) { e.cancelled = true; timers.delete(id); }
+    \\    };
+    \\    g.setInterval = g.setTimeout;
+    \\    g.clearInterval = g.clearTimeout;
+    \\  }
+    \\  if (typeof g.URLSearchParams === 'undefined') {
+    \\    class URLSearchParams {
+    \\      constructor(init) {
+    \\        this._entries = [];
+    \\        if (typeof init === 'string') {
+    \\          const s = init.startsWith('?') ? init.slice(1) : init;
+    \\          if (s) {
+    \\            for (const part of s.split('&')) {
+    \\              const idx = part.indexOf('=');
+    \\              const k = decodeURIComponent((idx >= 0 ? part.slice(0, idx) : part).replace(/\+/g, ' '));
+    \\              const v = decodeURIComponent((idx >= 0 ? part.slice(idx + 1) : '').replace(/\+/g, ' '));
+    \\              this._entries.push([k, v]);
+    \\            }
+    \\          }
+    \\        } else if (init && typeof init[Symbol.iterator] === 'function') {
+    \\          for (const [k, v] of init) this._entries.push([String(k), String(v)]);
+    \\        } else if (init && typeof init === 'object') {
+    \\          for (const k of Object.keys(init)) this._entries.push([String(k), String(init[k])]);
+    \\        }
+    \\      }
+    \\      append(k, v) { this._entries.push([String(k), String(v)]); }
+    \\      delete(k) { this._entries = this._entries.filter(([ek]) => ek !== String(k)); }
+    \\      get(k) { const f = this._entries.find(([ek]) => ek === String(k)); return f ? f[1] : null; }
+    \\      getAll(k) { return this._entries.filter(([ek]) => ek === String(k)).map(([, v]) => v); }
+    \\      has(k) { return this._entries.some(([ek]) => ek === String(k)); }
+    \\      set(k, v) {
+    \\        const ks = String(k), vs = String(v);
+    \\        let replaced = false;
+    \\        const out = [];
+    \\        for (const pair of this._entries) {
+    \\          if (pair[0] === ks) { if (!replaced) { out.push([ks, vs]); replaced = true; } }
+    \\          else out.push(pair);
+    \\        }
+    \\        if (!replaced) out.push([ks, vs]);
+    \\        this._entries = out;
+    \\      }
+    \\      entries() { return this._entries[Symbol.iterator](); }
+    \\      keys() { return this._entries.map(([k]) => k)[Symbol.iterator](); }
+    \\      values() { return this._entries.map(([, v]) => v)[Symbol.iterator](); }
+    \\      forEach(cb, thisArg) { for (const [k, v] of this._entries) cb.call(thisArg, v, k, this); }
+    \\      [Symbol.iterator]() { return this.entries(); }
+    \\      toString() { return this._entries.map(([k, v]) => encodeURIComponent(k) + '=' + encodeURIComponent(v)).join('&'); }
+    \\    }
+    \\    g.URLSearchParams = URLSearchParams;
+    \\  }
+    \\  if (typeof g.URL === 'undefined') {
+    \\    class URL {
+    \\      constructor(input, base) {
+    \\        let raw = String(input);
+    \\        if (base !== undefined) {
+    \\          const b = base instanceof URL ? base : new URL(String(base));
+    \\          if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(raw)) {
+    \\            // absolute
+    \\          } else if (raw.startsWith('//')) {
+    \\            raw = b.protocol + raw;
+    \\          } else if (raw.startsWith('/')) {
+    \\            raw = b.origin + raw;
+    \\          } else if (raw.startsWith('?')) {
+    \\            raw = b.origin + b.pathname + raw;
+    \\          } else if (raw.startsWith('#')) {
+    \\            raw = b.origin + b.pathname + b.search + raw;
+    \\          } else {
+    \\            const dir = b.pathname.replace(/\/[^/]*$/, '/');
+    \\            raw = b.origin + dir + raw;
+    \\          }
+    \\        }
+    \\        const m = /^([a-zA-Z][a-zA-Z0-9+.-]*:)\/\/([^\/:?#]+)(?::(\d+))?([^?#]*)(\?[^#]*)?(#.*)?$/.exec(raw);
+    \\        if (!m) throw new TypeError('Invalid URL: ' + raw);
+    \\        this.protocol = m[1].toLowerCase();
+    \\        this.hostname = m[2];
+    \\        this.port = m[3] || '';
+    \\        this.host = this.port ? (this.hostname + ':' + this.port) : this.hostname;
+    \\        this.origin = this.protocol + '//' + this.host;
+    \\        const segs = (m[4] || '/').split('/');
+    \\        const norm = [];
+    \\        for (const s of segs) {
+    \\          if (s === '.' || s === '') continue;
+    \\          if (s === '..') norm.pop();
+    \\          else norm.push(s);
+    \\        }
+    \\        this.pathname = '/' + norm.join('/') + ((m[4] && m[4].length > 1 && m[4].endsWith('/')) ? '/' : '');
+    \\        this.search = m[5] || '';
+    \\        this.hash = m[6] || '';
+    \\        this.searchParams = new g.URLSearchParams(this.search);
+    \\      }
+    \\      get href() {
+    \\        const qs = this.searchParams.toString();
+    \\        const s = qs ? ('?' + qs) : '';
+    \\        return this.origin + this.pathname + s + this.hash;
+    \\      }
+    \\      toString() { return this.href; }
+    \\      toJSON() { return this.href; }
+    \\    }
+    \\    g.URL = URL;
+    \\  }
+    \\  if (typeof g.AbortSignal === 'undefined') {
+    \\    class AbortSignal {
+    \\      constructor() {
+    \\        this.aborted = false;
+    \\        this.reason = undefined;
+    \\        this.onabort = null;
+    \\        this._listeners = [];
+    \\      }
+    \\      addEventListener(type, fn) { if (type === 'abort' && typeof fn === 'function') this._listeners.push(fn); }
+    \\      removeEventListener(type, fn) { if (type === 'abort') this._listeners = this._listeners.filter(f => f !== fn); }
+    \\      throwIfAborted() { if (this.aborted) throw this.reason; }
+    \\      _abort(reason) {
+    \\        if (this.aborted) return;
+    \\        this.aborted = true;
+    \\        this.reason = reason !== undefined ? reason : Object.assign(new Error('The operation was aborted.'), { name: 'AbortError' });
+    \\        const ev = { type: 'abort', target: this };
+    \\        if (typeof this.onabort === 'function') this.onabort(ev);
+    \\        for (const fn of this._listeners.slice()) fn(ev);
+    \\      }
+    \\      static abort(reason) { const s = new AbortSignal(); s._abort(reason); return s; }
+    \\      static timeout(ms) { const s = new AbortSignal(); g.setTimeout(() => s._abort(Object.assign(new Error('TimeoutError'), { name: 'TimeoutError' })), ms); return s; }
+    \\    }
+    \\    class AbortController {
+    \\      constructor() { this.signal = new AbortSignal(); }
+    \\      abort(reason) { this.signal._abort(reason); }
+    \\    }
+    \\    g.AbortSignal = AbortSignal;
+    \\    g.AbortController = AbortController;
+    \\  }
+    \\  if (typeof g.Headers === 'undefined') {
+    \\    class Headers {
+    \\      constructor(init) {
+    \\        this._map = new Map();
+    \\        if (init instanceof Headers) {
+    \\          for (const [k, v] of init.entries()) this._map.set(k, v);
+    \\        } else if (Array.isArray(init)) {
+    \\          for (const [k, v] of init) this.append(k, v);
+    \\        } else if (init && typeof init === 'object') {
+    \\          for (const k of Object.keys(init)) this.set(k, init[k]);
+    \\        }
+    \\      }
+    \\      get(k) { const v = this._map.get(String(k).toLowerCase()); return v === undefined ? null : v; }
+    \\      set(k, v) { this._map.set(String(k).toLowerCase(), String(v)); }
+    \\      append(k, v) {
+    \\        const lk = String(k).toLowerCase(), prev = this._map.get(lk);
+    \\        this._map.set(lk, prev === undefined ? String(v) : (prev + ', ' + String(v)));
+    \\      }
+    \\      has(k) { return this._map.has(String(k).toLowerCase()); }
+    \\      delete(k) { this._map.delete(String(k).toLowerCase()); }
+    \\      entries() { return this._map.entries(); }
+    \\      keys() { return this._map.keys(); }
+    \\      values() { return this._map.values(); }
+    \\      forEach(cb, thisArg) { this._map.forEach((v, k) => cb.call(thisArg, v, k, this)); }
+    \\      [Symbol.iterator]() { return this._map.entries(); }
+    \\    }
+    \\    g.Headers = Headers;
+    \\  }
+    \\  if (typeof g.TextEncoder === 'undefined') {
+    \\    class TextEncoder {
+    \\      encode(str = '') {
+    \\        const s = String(str), out = [];
+    \\        for (let i = 0; i < s.length; i++) {
+    \\          let cp = s.codePointAt(i);
+    \\          if (cp > 0xffff) i++;
+    \\          if (cp < 0x80) out.push(cp);
+    \\          else if (cp < 0x800) out.push(0xc0 | (cp >> 6), 0x80 | (cp & 0x3f));
+    \\          else if (cp < 0x10000) out.push(0xe0 | (cp >> 12), 0x80 | ((cp >> 6) & 0x3f), 0x80 | (cp & 0x3f));
+    \\          else out.push(0xf0 | (cp >> 18), 0x80 | ((cp >> 12) & 0x3f), 0x80 | ((cp >> 6) & 0x3f), 0x80 | (cp & 0x3f));
+    \\        }
+    \\        return new Uint8Array(out);
+    \\      }
+    \\    }
+    \\    class TextDecoder {
+    \\      decode(buf) {
+    \\        if (!buf) return '';
+    \\        const b = buf instanceof Uint8Array ? buf : new Uint8Array(buf.buffer ? buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) : buf);
+    \\        let out = '';
+    \\        for (let i = 0; i < b.length; ) {
+    \\          const c = b[i++];
+    \\          if (c < 0x80) out += String.fromCharCode(c);
+    \\          else if (c < 0xe0) out += String.fromCharCode(((c & 0x1f) << 6) | (b[i++] & 0x3f));
+    \\          else if (c < 0xf0) out += String.fromCharCode(((c & 0x0f) << 12) | ((b[i++] & 0x3f) << 6) | (b[i++] & 0x3f));
+    \\          else {
+    \\            const cp = ((c & 0x07) << 18) | ((b[i++] & 0x3f) << 12) | ((b[i++] & 0x3f) << 6) | (b[i++] & 0x3f);
+    \\            out += String.fromCodePoint(cp);
+    \\          }
+    \\        }
+    \\        return out;
+    \\      }
+    \\    }
+    \\    g.TextEncoder = TextEncoder;
+    \\    g.TextDecoder = TextDecoder;
+    \\  }
+    \\  if (typeof g.Response === 'undefined') {
+    \\    class Response {
+    \\      constructor(body = null, init = {}) {
+    \\        this._body = body;
+    \\        this.status = init.status !== undefined ? Number(init.status) : 200;
+    \\        this.statusText = init.statusText !== undefined ? String(init.statusText) : (this.status === 200 ? 'OK' : '');
+    \\        this.ok = this.status >= 200 && this.status < 300;
+    \\        this.headers = new g.Headers(init.headers);
+    \\        this.url = init.url || '';
+    \\        this.type = 'default';
+    \\        this.redirected = false;
+    \\        this.bodyUsed = false;
+    \\      }
+    \\      async text() {
+    \\        this.bodyUsed = true;
+    \\        if (this._body === null || this._body === undefined) return '';
+    \\        if (typeof this._body === 'string') return this._body;
+    \\        if (this._body instanceof Uint8Array || this._body instanceof ArrayBuffer) return new g.TextDecoder().decode(this._body);
+    \\        return String(this._body);
+    \\      }
+    \\      async json() { return JSON.parse(await this.text()); }
+    \\      async arrayBuffer() {
+    \\        this.bodyUsed = true;
+    \\        if (this._body instanceof ArrayBuffer) return this._body.slice(0);
+    \\        if (this._body instanceof Uint8Array) return this._body.buffer.slice(this._body.byteOffset, this._body.byteOffset + this._body.byteLength);
+    \\        return new g.TextEncoder().encode(this._body == null ? '' : String(this._body)).buffer;
+    \\      }
+    \\      clone() {
+    \\        const r = new Response(this._body, { status: this.status, statusText: this.statusText, headers: this.headers, url: this.url });
+    \\        r.type = this.type;
+    \\        r.redirected = this.redirected;
+    \\        return r;
+    \\      }
+    \\      static json(data, init = {}) {
+    \\        const headers = new g.Headers(init.headers);
+    \\        if (!headers.has('content-type')) headers.set('content-type', 'application/json');
+    \\        return new Response(JSON.stringify(data), Object.assign({}, init, { headers }));
+    \\      }
+    \\      static redirect(url, status = 302) {
+    \\        return new Response(null, { status, headers: { location: String(url) } });
+    \\      }
+    \\      static error() {
+    \\        const r = new Response(null, { status: 0 });
+    \\        r.type = 'error';
+    \\        return r;
+    \\      }
+    \\    }
+    \\    g.Response = Response;
+    \\  }
+    \\  if (typeof g.Request === 'undefined') {
+    \\    class Request {
+    \\      constructor(input, init = {}) {
+    \\        const isReq = input instanceof Request;
+    \\        this.url = isReq ? input.url : String(input);
+    \\        this.method = (init.method || (isReq ? input.method : 'GET')).toUpperCase();
+    \\        this.headers = new g.Headers(init.headers || (isReq ? input.headers : undefined));
+    \\        this._body = init.body !== undefined ? init.body : (isReq ? input._body : null);
+    \\        this.signal = init.signal || (isReq ? input.signal : new g.AbortSignal());
+    \\      }
+    \\      async text() { return this._body == null ? '' : String(this._body); }
+    \\      async json() { return JSON.parse(await this.text()); }
+    \\      clone() { return new Request(this); }
+    \\    }
+    \\    g.Request = Request;
+    \\  }
+    \\  if (typeof g.structuredClone === 'undefined') {
+    \\    g.structuredClone = (v) => JSON.parse(JSON.stringify(v));
+    \\  }
+    \\  if (typeof g.atob === 'undefined') {
+    \\    const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+    \\    g.btoa = (s) => {
+    \\      s = String(s); let out = '';
+    \\      for (let i = 0; i < s.length; i += 3) {
+    \\        const a = s.charCodeAt(i), b = i + 1 < s.length ? s.charCodeAt(i + 1) : 0, c = i + 2 < s.length ? s.charCodeAt(i + 2) : 0;
+    \\        out += B64[a >> 2] + B64[((a & 3) << 4) | (b >> 4)] + (i + 1 < s.length ? B64[((b & 15) << 2) | (c >> 6)] : '=') + (i + 2 < s.length ? B64[c & 63] : '=');
+    \\      }
+    \\      return out;
+    \\    };
+    \\    g.atob = (s) => {
+    \\      s = String(s).replace(/=+$/, ''); let out = '';
+    \\      for (let i = 0; i < s.length; i += 4) {
+    \\        const n = (B64.indexOf(s[i]) << 18) | (B64.indexOf(s[i + 1]) << 12) | ((i + 2 < s.length ? B64.indexOf(s[i + 2]) : 0) << 6) | (i + 3 < s.length ? B64.indexOf(s[i + 3]) : 0);
+    \\        out += String.fromCharCode((n >> 16) & 255);
+    \\        if (i + 2 < s.length) out += String.fromCharCode((n >> 8) & 255);
+    \\        if (i + 3 < s.length) out += String.fromCharCode(n & 255);
+    \\      }
+    \\      return out;
+    \\    };
+    \\  }
+    \\  if (typeof g.crypto === 'undefined') {
+    \\    g.crypto = {
+    \\      getRandomValues(arr) {
+    \\        for (let i = 0; i < arr.length; i++) arr[i] = Math.floor(Math.random() * 256);
+    \\        return arr;
+    \\      },
+    \\      randomUUID() {
+    \\        const hex = (n) => Math.floor(Math.random() * n).toString(16);
+    \\        return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+    \\          const r = Math.floor(Math.random() * 16);
+    \\          return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16);
+    \\        });
+    \\      },
+    \\    };
+    \\  }
+    \\})(globalThis);
+;
+
 const DRAIN_TESTS_MODULE_JS =
     \\if (typeof globalThis.__cap_run_tests === 'function') {
     \\  await globalThis.__cap_run_tests();
@@ -490,6 +816,9 @@ pub fn runFrontendTestSingleFile(
     defer qjs.cp_qjs_free(handle);
 
     qjs.cp_qjs_set_timeout_ms(handle, parseTimeoutMs(timeout_opt));
+
+    // Inject lightweight WinterCG globals (URL, AbortController, setTimeout, performance, Headers, Response, Request, TextEncoder/Decoder, atob/btoa, crypto, structuredClone)
+    try evalQjs(allocator, qjs, handle, WINTERCG_GLOBALS_JS, "<cap_wintercg_globals>", 0);
 
     // Register virtual shims
     _ = qjs.cp_qjs_add_virtual_module(handle, "node:assert", ASSERT_SHIM_JS.ptr, ASSERT_SHIM_JS.len);
