@@ -563,7 +563,18 @@ int32_t cp_qjs_eval(
 
     int flags = is_module ? JS_EVAL_TYPE_MODULE : JS_EVAL_TYPE_GLOBAL;
     const char *fname = (filename && filename[0]) ? filename : "<eval>";
-    JSValue val = JS_Eval(eng->ctx, (const char *)code, code_len, fname, flags);
+    /* QuickJS JS_Eval strictly requires input[input_len] == '\0'. */
+    char *code_z = (char *)malloc(code_len + 1);
+    if (!code_z) {
+        eng->deadline_ms = 0;
+        write_err("out of memory", out_err_ptr, out_err_len);
+        return -1;
+    }
+    if (code_len > 0) memcpy(code_z, code, code_len);
+    code_z[code_len] = '\0';
+
+    JSValue val = JS_Eval(eng->ctx, code_z, code_len, fname, flags);
+    free(code_z);
     if (JS_IsException(val)) {
         eng->deadline_ms = 0;
         capture_exception(eng->ctx, out_err_ptr, out_err_len);

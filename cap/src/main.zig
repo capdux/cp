@@ -4334,6 +4334,7 @@ fn handleInit(allocator: std.mem.Allocator, args: []const []const u8) !void {
 pub const FuzzOptions = struct {
     is_fuzz: bool = false,
     is_modular: bool = false,
+    parallel_obj: bool = false,
     filter: ?[]const u8 = null,
     timeout: ?[]const u8 = null,
     jobs: ?[]const u8 = null,
@@ -4359,6 +4360,8 @@ fn handleTestWithFuzz(allocator: std.mem.Allocator, args: []const []const u8, de
             fuzz_opts.is_fuzz = true;
         } else if (std.mem.eql(u8, arg, "-m") or std.mem.eql(u8, arg, "--modular")) {
             fuzz_opts.is_modular = true;
+        } else if (std.mem.eql(u8, arg, "-o") or std.mem.eql(u8, arg, "--obj")) {
+            fuzz_opts.parallel_obj = true;
         } else if (std.mem.eql(u8, arg, "--filter") or std.mem.eql(u8, arg, "-k")) {
             if (i + 1 < args.len) {
                 i += 1;
@@ -4431,7 +4434,7 @@ fn handleTestWithFuzz(allocator: std.mem.Allocator, args: []const []const u8, de
 
     if (stat.kind == .directory) {
         try collectTestFiles(allocator, test_target, &test_files);
-    } else if (std.mem.endsWith(u8, test_target, ".cp")) {
+    } else if (std.mem.endsWith(u8, test_target, ".cp") or @import("js_test_runner.zig").isFrontendExtension(test_target)) {
         try test_files.append(allocator, try allocator.dupe(u8, test_target));
     }
 
@@ -4483,8 +4486,11 @@ fn handleTestWithFuzz(allocator: std.mem.Allocator, args: []const []const u8, de
             std.debug.print("  ▶ Running {s} ... ", .{tfile});
         }
 
-        const run_res = if (fuzz_opts.is_fuzz)
+        const is_frontend = @import("js_test_runner.zig").isFrontendExtension(tfile);
+        const run_res: anyerror!void = if (fuzz_opts.is_fuzz)
             runFuzzSingleFile(allocator, tfile, fuzz_opts)
+        else if (is_frontend)
+            @import("js_test_runner.zig").runFrontendTestSingleFile(allocator, tfile, fuzz_opts.timeout)
         else
             runTestSingleFile(allocator, tfile, fuzz_opts.is_modular);
 
@@ -4496,7 +4502,7 @@ fn handleTestWithFuzz(allocator: std.mem.Allocator, args: []const []const u8, de
         } else |err| {
             failed_count += 1;
             std.debug.print("✗ FAILED ({s})\n", .{@errorName(err)});
-            if (err == error.TestExecutionFailed) {
+            if (err == error.TestExecutionFailed and !is_frontend) {
                 std.debug.print("    ↳ Tip: run `cap demangle` to decode Zig stack traces back to original CP lines.\n", .{});
             }
         }
@@ -4525,13 +4531,25 @@ fn collectTestFiles(allocator: std.mem.Allocator, dir_path: []const u8, list: *s
     while (try it.next(global_io)) |entry| {
         const child_path = try std.Io.Dir.path.join(allocator, &[_][]const u8{ dir_path, entry.name });
         if (entry.kind == .directory) {
-            if (std.mem.eql(u8, entry.name, "fixtures") or std.mem.eql(u8, entry.name, ".cap") or std.mem.eql(u8, entry.name, "temp")) {
+            if (std.mem.eql(u8, entry.name, "fixtures") or
+                std.mem.eql(u8, entry.name, ".cap") or
+                std.mem.eql(u8, entry.name, "temp") or
+                std.mem.eql(u8, entry.name, "node_modules") or
+                std.mem.eql(u8, entry.name, "cap_modules") or
+                std.mem.eql(u8, entry.name, "dist") or
+                std.mem.eql(u8, entry.name, "build") or
+                std.mem.eql(u8, entry.name, "bin") or
+                std.mem.eql(u8, entry.name, ".git"))
+            {
                 allocator.free(child_path);
                 continue;
             }
             try collectTestFiles(allocator, child_path, list);
             allocator.free(child_path);
-        } else if (entry.kind == .file and std.mem.endsWith(u8, entry.name, ".cp") and !std.mem.endsWith(u8, entry.name, ".d.cp")) {
+        } else if (entry.kind == .file and
+            ((std.mem.endsWith(u8, entry.name, ".cp") and !std.mem.endsWith(u8, entry.name, ".d.cp")) or
+                @import("js_test_runner.zig").isFrontendTestFileName(entry.name)))
+        {
             try list.append(allocator, child_path);
         } else {
             allocator.free(child_path);
