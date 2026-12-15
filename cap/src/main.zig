@@ -1284,6 +1284,19 @@ fn addArg(args_buf: [][]const u8, argc: *usize, arg: []const u8) void {
     }
 }
 
+fn addArgPair(args_buf: [][]const u8, argc: *usize, flag: []const u8, val: []const u8) void {
+    var i: usize = 0;
+    while (i + 1 < argc.*) : (i += 1) {
+        if (std.mem.eql(u8, args_buf[i], flag) and std.mem.eql(u8, args_buf[i + 1], val)) return;
+    }
+    if (argc.* + 2 <= args_buf.len) {
+        args_buf[argc.*] = flag;
+        argc.* += 1;
+        args_buf[argc.*] = val;
+        argc.* += 1;
+    }
+}
+
 fn hasArg(args: []const []const u8, target: []const u8) bool {
     for (args) |a| {
         if (std.mem.eql(u8, a, target)) return true;
@@ -1532,6 +1545,28 @@ fn scanCpImportsFallback(allocator: std.mem.Allocator, cp_path: []const u8, used
 ///    references and original `.cp` `import ... from "<pkg>"` statements.
 /// Never blindly links unused packages in `cap_modules/`.
 fn scanUsedPackagesFromFile(allocator: std.mem.Allocator, file_path: []const u8, used_pkgs: *std.StringHashMap(void)) void {
+    // 0. Modular build manifest pass: read `.cp_modular_manifest.txt` in the same directory as `file_path`
+    //    This captures ALL transitively imported packages (including scoped `@cap/*`) across the entire module graph.
+    if (std.Io.Dir.path.dirname(file_path)) |dir_path| {
+        if (std.fmt.allocPrint(allocator, "{s}/.cp_modular_manifest.txt", .{dir_path}) catch null) |manifest_path| {
+            defer allocator.free(manifest_path);
+            if (fs_shim.cwd().readFileAlloc(allocator, manifest_path, 512 * 1024) catch null) |mcontent| {
+                defer allocator.free(mcontent);
+                var mlines = std.mem.splitScalar(u8, mcontent, '\n');
+                while (mlines.next()) |mline| {
+                    const mtrimmed = std.mem.trim(u8, mline, " \t\r");
+                    if (std.mem.startsWith(u8, mtrimmed, "usedPkg=")) {
+                        const raw_pkg = mtrimmed["usedPkg=".len..];
+                        if (raw_pkg.len == 0 or std.mem.startsWith(u8, raw_pkg, "cap:")) continue;
+                        const pkg = extractPkgNameFromSlice(raw_pkg);
+                        addUsedPkg(allocator, used_pkgs, pkg);
+                    }
+                }
+                if (used_pkgs.count() > 0) return;
+            }
+        }
+    }
+
     const content = fs_shim.cwd().readFileAlloc(allocator, file_path, 4 * 1024 * 1024) catch return;
     defer allocator.free(content);
 
@@ -2007,8 +2042,7 @@ fn appendLinkArgs(
                         allocated_libs[allocated_libs_len.*] = rdir_dup;
                         allocated_libs_len.* += 1;
                     }
-                    addArg(args_buf, argc, "-rpath");
-                    addArg(args_buf, argc, rdir_dup);
+                    addArgPair(args_buf, argc, "-rpath", rdir_dup);
                 }
             }
         }
@@ -2205,6 +2239,16 @@ fn appendLinkArgs(
             if (runtime_files_out) |rf| {
                 for (native_deps.runtime_lib_files.items) |rfile| {
                     native.NativeLinkSet.appendUnique(rf, allocator, try allocator.dupe(u8, rfile));
+                }
+            }
+            if (!is_windows) {
+                for (native_deps.runtime_lib_dirs.items) |rdir| {
+                    const rdir_dup = try allocator.dupe(u8, rdir);
+                    if (allocated_libs_len.* < allocated_libs.len) {
+                        allocated_libs[allocated_libs_len.*] = rdir_dup;
+                        allocated_libs_len.* += 1;
+                    }
+                    addArgPair(args_buf, argc, "-rpath", rdir_dup);
                 }
             }
             if (native_deps.has_cpp) {
@@ -4615,8 +4659,7 @@ fn runTestSingleFile(allocator: std.mem.Allocator, filename: []const u8, is_modu
         test_runtime_files.deinit(allocator);
     }
 
-    const link_scan_file = if (is_modular) filename else zig_file;
-    try appendLinkArgs(allocator, &build_args_buf, &build_argc, &allocated_libs, &allocated_libs_len, mf_opt, "native", "ReleaseSafe", link_scan_file, ".cap/zig-cache", false, &test_runtime_files);
+    try appendLinkArgs(allocator, &build_args_buf, &build_argc, &allocated_libs, &allocated_libs_len, mf_opt, "native", "ReleaseSafe", zig_file, ".cap/zig-cache", false, &test_runtime_files);
     scanZigFileForLinkPragmas(allocator, zig_file, &build_args_buf, &build_argc, &allocated_libs, &allocated_libs_len);
     if (is_modular) {
         scanModularManifestForLinkPragmas(allocator, test_mod_dir, &build_args_buf, &build_argc, &allocated_libs, &allocated_libs_len);

@@ -1111,12 +1111,26 @@ pub fn verifyAndResolveSysLib(
 
     const pb_dir_name = if (sys_dep.prebuilt) |pb| (if (pb.len > 0) pb else "prebuilt") else "prebuilt";
     {
-        const dyn_dir = try std.Io.Dir.path.join(allocator, &[_][]const u8{ pkg_dir, pb_dir_name, target_key });
+        const dyn_dir = if (std.Io.Dir.path.isAbsolute(pb_dir_name))
+            try std.Io.Dir.path.join(allocator, &[_][]const u8{ pb_dir_name, target_key })
+        else
+            try std.Io.Dir.path.join(allocator, &[_][]const u8{ pkg_dir, pb_dir_name, target_key });
         if (try tryMatchBundledDynLibInDir(allocator, dyn_dir, lib_name, raw_opt, ext)) |matched_file| {
             hit_dir = dyn_dir;
             hit_file = matched_file;
         } else {
             allocator.free(dyn_dir);
+            // Also check `pb_dir_name` directly (e.g. when user specifies a target-specific prebuilt path directly)
+            const direct_dir = if (std.Io.Dir.path.isAbsolute(pb_dir_name))
+                try allocator.dupe(u8, pb_dir_name)
+            else
+                try std.Io.Dir.path.join(allocator, &[_][]const u8{ pkg_dir, pb_dir_name });
+            if (try tryMatchBundledDynLibInDir(allocator, direct_dir, lib_name, raw_opt, ext)) |matched_file2| {
+                hit_dir = direct_dir;
+                hit_file = matched_file2;
+            } else {
+                allocator.free(direct_dir);
+            }
         }
     }
 
