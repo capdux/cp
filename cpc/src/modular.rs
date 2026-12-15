@@ -474,7 +474,11 @@ fn compute_module_inc_hash(
     opts: &ModularOptions,
 ) -> String {
     let mut h: u64 = 0xcbf29ce484222325;
-    fnv1a_update(&mut h, b"cpc-modular-v2:");
+    if is_entry {
+        fnv1a_update(&mut h, b"cpc-modular-v3:");
+    } else {
+        fnv1a_update(&mut h, b"cpc-modular-v2:");
+    }
     fnv1a_update(&mut h, env!("CARGO_PKG_VERSION").as_bytes());
     fnv1a_update(
         &mut h,

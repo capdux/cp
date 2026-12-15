@@ -8,7 +8,7 @@ import {
     formatJson,
     biomeFormatPlugin,
 } from "@cap/biome";
-import { VinylPipeline } from "cap:task";
+import { src } from "cap:task";
 
 fn testIo(): std.Io {
     return std.Io.Threaded.global_single_threaded.io();
@@ -72,12 +72,12 @@ test("3. @cap/biome + cap:task — 4-thread parallel JS/TS/JSON formatting", () 
         f.close(io);
     }
 
-    let pipe = VinylPipeline.src(alloc, "temp/test_pkg_biome_mt/src", "*")?;
+    let pipe = src(alloc, "temp/test_pkg_biome_mt/src/*")?;
     defer pipe.deinit();
 
-    pipe.usePlugin(biomeFormatPlugin(), 4)?;
-    const written = pipe.dest("temp/test_pkg_biome_mt/dist")?;
-    expect(written).toEqual(4);
+    * = pipe.usePlugin(biomeFormatPlugin(), 4)?;
+    * = pipe.dest("temp/test_pkg_biome_mt/dist")?;
+    expect(pipe.written_count).toEqual(4);
 
     const out_a = cwd.readFileAlloc(io, "temp/test_pkg_biome_mt/dist/a.ts", alloc, .limited(64 * 1024))?;
     defer alloc.free(out_a);

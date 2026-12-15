@@ -675,7 +675,7 @@ fn usage() void {
         \\  cap fmt [--check] [--stdout] [path...] Format CP source files (default: .)
         \\  cap lint [--dead] [path...]   Run syntax, borrow, 4-gate audit or --dead unused symbol check
         \\  cap from <-ts|-rs> <dir> [--test] Migrate TypeScript or Rust project & deps to CP + migrate.md
-        \\  cap test [dir] [options]      Run test suite (default: test/) (--filter/-k <pat>, -m, --fuzz)
+        \\  cap test [dir|file] [options] Run CP & JS/TS test suite (.cp, .js/.mjs/.cjs/.ts/.mts/.cts/.jsx/.tsx)
         \\  cap fuzz [target] [options]   Fuzz test target using LLVM libFuzzer + ASan
         \\  cap bench <file.cp>           Run microsecond benchmark (ReleaseFast)
         \\  cap demangle [trace_file]     Demangle Zig stack traces to original CP lines
@@ -706,7 +706,12 @@ fn usage() void {
         \\
         \\Test Options:
         \\  --filter, -k <pattern>        Only run test files whose path contains <pattern>
-        \\  -m, --modular                 Share modular Zig cache (.cap/test-mod/) across tests
+        \\  -m, --modular                 Share modular Zig cache (.cap/test-mod/) across CP tests
+        \\  -o, --obj                     Enable parallel per-module .o cache & incremental link
+        \\  --timeout <sec>               Set per-file timeout (frontend JS/TS) or per-input timeout (fuzz) in seconds
+        \\  --bail, -x                    Stop running remaining test files immediately on first failure
+        \\  Frontend JS/TS Support:       Native QuickJS + SWC runner for .js/.mjs/.cjs/.ts/.mts/.cts/.jsx/.tsx
+        \\                                (auto-discovers *.test.*, *.spec.*, *_test.*, test_*.*)
         \\
         \\Fuzz Options:
         \\  --fuzz                        Enable LLVM libFuzzer mode with AddressSanitizer
@@ -4335,11 +4340,89 @@ pub const FuzzOptions = struct {
     is_fuzz: bool = false,
     is_modular: bool = false,
     parallel_obj: bool = false,
+    bail: bool = false,
+    json_output: bool = false,
     filter: ?[]const u8 = null,
     timeout: ?[]const u8 = null,
     jobs: ?[]const u8 = null,
     repro: ?[]const u8 = null,
 };
+
+const TestJsonResult = struct {
+    file: []const u8,
+    passed: bool,
+    duration_ms: i64,
+    err_name: ?[]const u8 = null,
+};
+
+fn appendJsonString(allocator: std.mem.Allocator, out: *std.ArrayList(u8), s: []const u8) !void {
+    try out.append(allocator, '"');
+    for (s) |c| {
+        switch (c) {
+            '"' => try out.appendSlice(allocator, "\\\""),
+            '\\' => try out.appendSlice(allocator, "\\\\"),
+            '\n' => try out.appendSlice(allocator, "\\n"),
+            '\r' => try out.appendSlice(allocator, "\\r"),
+            '\t' => try out.appendSlice(allocator, "\\t"),
+            0x08 => try out.appendSlice(allocator, "\\b"),
+            0x0c => try out.appendSlice(allocator, "\\f"),
+            else => {
+                if (c < 0x20) {
+                    const hex = "0123456789abcdef";
+                    try out.appendSlice(allocator, &[_]u8{ '\\', 'u', '0', '0', hex[c >> 4], hex[c & 0x0f] });
+                } else {
+                    try out.append(allocator, c);
+                }
+            },
+        }
+    }
+    try out.append(allocator, '"');
+}
+
+fn writeTestJsonReport(
+    allocator: std.mem.Allocator,
+    passed_count: usize,
+    failed_count: usize,
+    total_count: usize,
+    total_time: i64,
+    results: []const TestJsonResult,
+) !void {
+    var out: std.ArrayList(u8) = .empty;
+    defer out.deinit(allocator);
+
+    var num_buf: [64]u8 = undefined;
+    try out.appendSlice(allocator, "{\"passed\":");
+    try out.appendSlice(allocator, std.fmt.bufPrint(&num_buf, "{d}", .{passed_count}) catch unreachable);
+    try out.appendSlice(allocator, ",\"failed\":");
+    try out.appendSlice(allocator, std.fmt.bufPrint(&num_buf, "{d}", .{failed_count}) catch unreachable);
+    try out.appendSlice(allocator, ",\"total\":");
+    try out.appendSlice(allocator, std.fmt.bufPrint(&num_buf, "{d}", .{total_count}) catch unreachable);
+    try out.appendSlice(allocator, ",\"duration_ms\":");
+    try out.appendSlice(allocator, std.fmt.bufPrint(&num_buf, "{d}", .{total_time}) catch unreachable);
+    try out.appendSlice(allocator, ",\"tests\":[");
+
+    for (results, 0..) |r, idx| {
+        if (idx > 0) try out.append(allocator, ',');
+        try out.appendSlice(allocator, "{\"file\":");
+        try appendJsonString(allocator, &out, r.file);
+        try out.appendSlice(allocator, ",\"status\":");
+        if (r.passed) {
+            try out.appendSlice(allocator, "\"passed\"");
+        } else {
+            try out.appendSlice(allocator, "\"failed\"");
+        }
+        try out.appendSlice(allocator, ",\"duration_ms\":");
+        try out.appendSlice(allocator, std.fmt.bufPrint(&num_buf, "{d}", .{r.duration_ms}) catch unreachable);
+        if (r.err_name) |err_str| {
+            try out.appendSlice(allocator, ",\"error\":");
+            try appendJsonString(allocator, &out, err_str);
+        }
+        try out.append(allocator, '}');
+    }
+
+    try out.appendSlice(allocator, "]}\n");
+    try std.Io.File.stdout().writeStreamingAll(global_io, out.items);
+}
 
 fn handleTest(allocator: std.mem.Allocator, args: []const []const u8) !void {
     try handleTestWithFuzz(allocator, args, false);
@@ -4356,12 +4439,41 @@ fn handleTestWithFuzz(allocator: std.mem.Allocator, args: []const []const u8, de
     var i: usize = 0;
     while (i < args.len) : (i += 1) {
         const arg = args[i];
-        if (std.mem.eql(u8, arg, "--fuzz")) {
+        if (std.mem.eql(u8, arg, "-h") or std.mem.eql(u8, arg, "--help")) {
+            std.debug.print(
+                \\Usage: cap test [dir|file] [options]
+                \\
+                \\Run CP (.cp) and native frontend JS/TS test suites.
+                \\Default directory: test/
+                \\
+                \\Supported Frontend Extensions (QuickJS + SWC with .cap/js-cache/):
+                \\  .js, .mjs, .cjs, .ts, .mts, .cts, .jsx, .tsx
+                \\  Auto-discovered filenames: *.test.*, *.spec.*, *_test.*, test_*.*
+                \\
+                \\Options:
+                \\  -k, --filter <pattern>    Only run test files whose path contains <pattern>
+                \\  -m, --modular             Share modular Zig cache (.cap/test-mod/) across CP tests
+                \\  -o, --obj                 Enable parallel per-module .o cache & incremental link
+                \\  --timeout <sec>           Set per-file timeout (frontend JS/TS) or per-input timeout (fuzz) in seconds
+                \\  -x, --bail                Stop running remaining test files immediately on first failure
+                \\  --json                    Emit machine-readable JSON test report to stdout
+                \\  --fuzz                    Enable LLVM libFuzzer mode with AddressSanitizer
+                \\  --jobs <n>                Number of parallel fuzzer workers
+                \\  --repro <crash_file.bin>  Reproduce crash using saved input artifact
+                \\  -h, --help                Show this help message
+                \\
+            , .{});
+            return;
+        } else if (std.mem.eql(u8, arg, "--fuzz")) {
             fuzz_opts.is_fuzz = true;
         } else if (std.mem.eql(u8, arg, "-m") or std.mem.eql(u8, arg, "--modular")) {
             fuzz_opts.is_modular = true;
         } else if (std.mem.eql(u8, arg, "-o") or std.mem.eql(u8, arg, "--obj")) {
             fuzz_opts.parallel_obj = true;
+        } else if (std.mem.eql(u8, arg, "--bail") or std.mem.eql(u8, arg, "-x")) {
+            fuzz_opts.bail = true;
+        } else if (std.mem.eql(u8, arg, "--json")) {
+            fuzz_opts.json_output = true;
         } else if (std.mem.eql(u8, arg, "--filter") or std.mem.eql(u8, arg, "-k")) {
             if (i + 1 < args.len) {
                 i += 1;
@@ -4399,30 +4511,36 @@ fn handleTestWithFuzz(allocator: std.mem.Allocator, args: []const []const u8, de
         }
     }
 
-    if (fuzz_opts.is_fuzz) {
-        std.debug.print(
-            \\  ██████╗      ██╗     ██████╗ 
-            \\ ██╔════╝     ████╗    ██╔══██╗   CAP libFuzzer Engine v0.1.0
-            \\ ██║         ██╔═██╗   ██████╔╝   Fast & Native Coverage-Guided Fuzzing
-            \\ ██║        ██╔╝ ╚██╗  ██╔═══╝    [ AddressSanitizer • Mutation Loop • Reproducer ]
-            \\ ╚██████╗  ██╔╝   ╚██╗ ██║        CAP : Concurrent Application Plus
-            \\  ╚═════╝  ╚═╝     ╚═╝ ╚═╝
-            \\
-        , .{});
-    } else {
-        std.debug.print(
-            \\  ██████╗      ██╗     ██████╗ 
-            \\ ██╔════╝     ████╗    ██╔══██╗   CAP Test Runner v0.1.0
-            \\ ██║         ██╔═██╗   ██████╔╝   Fast & Native CP Testing Engine
-            \\ ██║        ██╔╝ ╚██╗  ██╔═══╝    [ Test Discovery • Parallel • Debug Mode ]
-            \\ ╚██████╗  ██╔╝   ╚██╗ ██║        CAP : Concurrent Application Plus
-            \\  ╚═════╝  ╚═╝     ╚═╝ ╚═╝
-            \\
-        , .{});
+    if (!fuzz_opts.json_output) {
+        if (fuzz_opts.is_fuzz) {
+            std.debug.print(
+                \\  ██████╗      ██╗     ██████╗ 
+                \\ ██╔════╝     ████╗    ██╔══██╗   CAP libFuzzer Engine v0.1.0
+                \\ ██║         ██╔═██╗   ██████╔╝   Fast & Native Coverage-Guided Fuzzing
+                \\ ██║        ██╔╝ ╚██╗  ██╔═══╝    [ AddressSanitizer • Mutation Loop • Reproducer ]
+                \\ ╚██████╗  ██╔╝   ╚██╗ ██║        CAP : Concurrent Application Plus
+                \\  ╚═════╝  ╚═╝     ╚═╝ ╚═╝
+                \\
+            , .{});
+        } else {
+            std.debug.print(
+                \\  ██████╗      ██╗     ██████╗ 
+                \\ ██╔════╝     ████╗    ██╔══██╗   CAP Test Runner v0.1.0
+                \\ ██║         ██╔═██╗   ██████╔╝   Fast & Native CP Testing Engine
+                \\ ██║        ██╔╝ ╚██╗  ██╔═══╝    [ Test Discovery • Parallel • Debug Mode ]
+                \\ ╚██████╗  ██╔╝   ╚██╗ ██║        CAP : Concurrent Application Plus
+                \\  ╚═════╝  ╚═╝     ╚═╝ ╚═╝
+                \\
+            , .{});
+        }
     }
 
     const stat = fs_shim.cwd().statFile(test_target) catch {
-        std.debug.print("Error: Test target '{s}' not found.\n", .{test_target});
+        if (fuzz_opts.json_output) {
+            try writeTestJsonReport(allocator, 0, 0, 0, 0, &.{});
+        } else {
+            std.debug.print("Error: Test target '{s}' not found.\n", .{test_target});
+        }
         return;
     };
 
@@ -4434,6 +4552,11 @@ fn handleTestWithFuzz(allocator: std.mem.Allocator, args: []const []const u8, de
 
     if (stat.kind == .directory) {
         try collectTestFiles(allocator, test_target, &test_files);
+        std.mem.sort([]const u8, test_files.items, {}, struct {
+            fn lessThan(_: void, a: []const u8, b: []const u8) bool {
+                return std.mem.order(u8, a, b) == .lt;
+            }
+        }.lessThan);
     } else if (std.mem.endsWith(u8, test_target, ".cp") or @import("js_test_runner.zig").isFrontendExtension(test_target)) {
         try test_files.append(allocator, try allocator.dupe(u8, test_target));
     }
@@ -4455,7 +4578,9 @@ fn handleTestWithFuzz(allocator: std.mem.Allocator, args: []const []const u8, de
     }
 
     if (test_files.items.len == 0) {
-        if (fuzz_opts.filter) |pat| {
+        if (fuzz_opts.json_output) {
+            try writeTestJsonReport(allocator, 0, 0, 0, 0, &.{});
+        } else if (fuzz_opts.filter) |pat| {
             std.debug.print("No test files matched filter '{s}' in '{s}' (scanned {d} file(s)).\n", .{ pat, test_target, discovered_total });
         } else {
             std.debug.print("No test files found in '{s}'.\n", .{test_target});
@@ -4463,27 +4588,33 @@ fn handleTestWithFuzz(allocator: std.mem.Allocator, args: []const []const u8, de
         return;
     }
 
-    if (fuzz_opts.filter) |pat| {
-        std.debug.print("Filter: '{s}' ({d}/{d} matched)\n", .{ pat, test_files.items.len, discovered_total });
-    }
-    if (fuzz_opts.is_fuzz) {
-        std.debug.print("Discovered {d} fuzz target(s). Running with LLVM libFuzzer + ASan...\n\n", .{test_files.items.len});
-    } else if (fuzz_opts.is_modular) {
-        std.debug.print("Discovered {d} test file(s). Running in Debug mode (modular .cap/test-mod/)...\n\n", .{test_files.items.len});
-    } else {
-        std.debug.print("Discovered {d} test file(s). Running in Debug mode...\n\n", .{test_files.items.len});
+    if (!fuzz_opts.json_output) {
+        if (fuzz_opts.filter) |pat| {
+            std.debug.print("Filter: '{s}' ({d}/{d} matched)\n", .{ pat, test_files.items.len, discovered_total });
+        }
+        if (fuzz_opts.is_fuzz) {
+            std.debug.print("Discovered {d} fuzz target(s). Running with LLVM libFuzzer + ASan...\n\n", .{test_files.items.len});
+        } else if (fuzz_opts.is_modular) {
+            std.debug.print("Discovered {d} test file(s). Running in Debug mode (modular .cap/test-mod/)...\n\n", .{test_files.items.len});
+        } else {
+            std.debug.print("Discovered {d} test file(s). Running in Debug mode...\n\n", .{test_files.items.len});
+        }
     }
 
     var passed_count: usize = 0;
     var failed_count: usize = 0;
+    var json_results: std.ArrayList(TestJsonResult) = .empty;
+    defer json_results.deinit(allocator);
     const start_ts = std.Io.Timestamp.now(global_io, .awake);
 
     for (test_files.items) |tfile| {
         const file_start = std.Io.Timestamp.now(global_io, .awake);
-        if (fuzz_opts.is_fuzz) {
-            std.debug.print("  ▶ [libFuzzer] Fuzzing {s} ...\n", .{tfile});
-        } else {
-            std.debug.print("  ▶ Running {s} ... ", .{tfile});
+        if (!fuzz_opts.json_output) {
+            if (fuzz_opts.is_fuzz) {
+                std.debug.print("  ▶ [libFuzzer] Fuzzing {s} ...\n", .{tfile});
+            } else {
+                std.debug.print("  ▶ Running {s} ... ", .{tfile});
+            }
         }
 
         const is_frontend = @import("js_test_runner.zig").isFrontendExtension(tfile);
@@ -4498,28 +4629,55 @@ fn handleTestWithFuzz(allocator: std.mem.Allocator, args: []const []const u8, de
 
         if (run_res) |_| {
             passed_count += 1;
-            std.debug.print("✓ PASSED ({d}ms)\n", .{duration});
+            if (fuzz_opts.json_output) {
+                try json_results.append(allocator, .{
+                    .file = tfile,
+                    .passed = true,
+                    .duration_ms = duration,
+                });
+            } else {
+                std.debug.print("✓ PASSED ({d}ms)\n", .{duration});
+            }
         } else |err| {
             failed_count += 1;
-            std.debug.print("✗ FAILED ({s})\n", .{@errorName(err)});
-            if (err == error.TestExecutionFailed and !is_frontend) {
-                std.debug.print("    ↳ Tip: run `cap demangle` to decode Zig stack traces back to original CP lines.\n", .{});
+            if (fuzz_opts.json_output) {
+                try json_results.append(allocator, .{
+                    .file = tfile,
+                    .passed = false,
+                    .duration_ms = duration,
+                    .err_name = @errorName(err),
+                });
+            } else {
+                std.debug.print("✗ FAILED ({s})\n", .{@errorName(err)});
+                if (err == error.TestExecutionFailed and !is_frontend) {
+                    std.debug.print("    ↳ Tip: run `cap demangle` to decode Zig stack traces back to original CP lines.\n", .{});
+                }
+            }
+            if (fuzz_opts.bail) {
+                if (!fuzz_opts.json_output) {
+                    std.debug.print("  ⚡ --bail triggered: stopping remaining test(s).\n", .{});
+                }
+                break;
             }
         }
     }
 
     const total_time = start_ts.durationTo(std.Io.Timestamp.now(global_io, .awake)).toMilliseconds();
-    std.debug.print("\n--------------------------------------------------\n", .{});
-    const label: []const u8 = if (fuzz_opts.is_fuzz) "Fuzzing" else "Tests";
-    if (fuzz_opts.filter) |pat| {
-        std.debug.print("Filter: \"{s}\" ({d}/{d} matched)\n", .{ pat, test_files.items.len, discovered_total });
+    if (fuzz_opts.json_output) {
+        try writeTestJsonReport(allocator, passed_count, failed_count, test_files.items.len, total_time, json_results.items);
+    } else {
+        std.debug.print("\n--------------------------------------------------\n", .{});
+        const label: []const u8 = if (fuzz_opts.is_fuzz) "Fuzzing" else "Tests";
+        if (fuzz_opts.filter) |pat| {
+            std.debug.print("Filter: \"{s}\" ({d}/{d} matched)\n", .{ pat, test_files.items.len, discovered_total });
+        }
+        std.debug.print("{s}:  {d} passed, {d} failed, {d} total\n", .{ label, passed_count, failed_count, test_files.items.len });
+        std.debug.print("Time:   {d}ms\n", .{total_time});
+        if (failed_count > 0) {
+            std.debug.print("Hint:   Run `cap demangle` to decode crash/panic stack traces to CP lines.\n", .{});
+        }
+        std.debug.print("--------------------------------------------------\n", .{});
     }
-    std.debug.print("{s}:  {d} passed, {d} failed, {d} total\n", .{ label, passed_count, failed_count, test_files.items.len });
-    std.debug.print("Time:   {d}ms\n", .{total_time});
-    if (failed_count > 0) {
-        std.debug.print("Hint:   Run `cap demangle` to decode crash/panic stack traces to CP lines.\n", .{});
-    }
-    std.debug.print("--------------------------------------------------\n", .{});
 
     if (failed_count > 0) return error.TestsFailed;
 }
@@ -4646,7 +4804,7 @@ fn runTestSingleFile(allocator: std.mem.Allocator, filename: []const u8, is_modu
     } else |_| {}
     defer if (mf_opt) |*m| m.deinit(allocator);
 
-    var build_args_buf: [100][]const u8 = undefined;
+    var build_args_buf: [256][]const u8 = undefined;
     var build_argc: usize = 0;
     build_args_buf[build_argc] = "zig";
     build_argc += 1;
@@ -4681,6 +4839,21 @@ fn runTestSingleFile(allocator: std.mem.Allocator, filename: []const u8, is_modu
     scanZigFileForLinkPragmas(allocator, zig_file, &build_args_buf, &build_argc, &allocated_libs, &allocated_libs_len);
     if (is_modular) {
         scanModularManifestForLinkPragmas(allocator, test_mod_dir, &build_args_buf, &build_argc, &allocated_libs, &allocated_libs_len);
+    }
+
+    var prebuilt_argv: std.ArrayList([]const u8) = .empty;
+    defer prebuilt_argv.deinit(allocator);
+    var prebuilt_owned: std.ArrayList([]u8) = .empty;
+    defer {
+        for (prebuilt_owned.items) |s| allocator.free(s);
+        prebuilt_owned.deinit(allocator);
+    }
+    @import("task.zig").collectCapPrebuiltLinkFlags(allocator, filename, &prebuilt_argv, &prebuilt_owned) catch {};
+    for (prebuilt_argv.items) |arg| {
+        if (build_argc < build_args_buf.len) {
+            build_args_buf[build_argc] = arg;
+            build_argc += 1;
+        }
     }
 
     var build_child = try std.process.spawn(global_io, .{ .argv = build_args_buf[0..build_argc] });

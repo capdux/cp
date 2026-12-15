@@ -8,6 +8,9 @@
     "cp_rspack": {
       "prebuilt": "prebuilt"
     },
+    "cp_rspack_napi_stub": {
+      "prebuilt": "prebuilt"
+    },
     "c": {},
     "m": {},
     "pthread": {},

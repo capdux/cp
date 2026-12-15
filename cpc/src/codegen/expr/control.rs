@@ -598,55 +598,93 @@ impl Codegen {
                     }
                 }
 
-                if let ArrowBody::Block(b) = &*arrow.body {
-                    lambda_gen.extract_local_vars_to_str(b, &mut lambda_output);
-                }
-                writeln!(lambda_output, "}};").unwrap();
-                writeln!(
-                    lambda_output,
-                    "pub fn {}(ptr: *anyopaque) anyerror!void {{",
-                    lambda_name
-                )
-                .unwrap();
-                writeln!(
-                    lambda_output,
-                    "    const ctx: *{} = @ptrCast(@alignCast(ptr)); while (true) {{ switch (ctx.pc) {{",
-                    ctx_name
-                )
-                .unwrap();
-                lambda_gen.indent_level = 2;
-                match &*arrow.body {
-                    ArrowBody::Expr(e) => {
-                        let is_assign_expr =
-                            matches!(e, Expr::Bin(b) if matches!(b.op, BinaryOp::Assign));
-                        let ec = lambda_gen.generate_expr(e);
-                        if is_assign_expr {
-                            lambda_gen.write_to_case(&format!(
-                                "{}; const __ret_val = {{}}; if (ctx._parent) |p| {{ const base: *BaseContext = @ptrCast(@alignCast(p)); base.await_result = cp_message_from(__ret_val); schedule(ctx._parent_fn.?, p); }} return;",
-                                ec
-                            ));
-                        } else {
-                            lambda_gen.write_to_case(&format!(
-                                "const __ret_val = {}; if (ctx._parent) |p| {{ const base: *BaseContext = @ptrCast(@alignCast(p)); base.await_result = cp_message_from(__ret_val); schedule(ctx._parent_fn.?, p); }} return;",
-                                ec
-                            ));
-                        }
-                    }
-                    ArrowBody::Block(b) => {
+                let is_sync_block_lambda = !self.is_beam_mode
+                    && captured.is_empty()
+                    && arrow.params.is_empty()
+                    && matches!(&*arrow.body, ArrowBody::Block(b) if !lambda_gen.block_needs_state_machine(b));
+
+                if is_sync_block_lambda {
+                    writeln!(lambda_output, "}};").unwrap();
+                    writeln!(
+                        lambda_output,
+                        "pub fn {}(ptr: *anyopaque) anyerror!void {{",
+                        lambda_name
+                    )
+                    .unwrap();
+                    writeln!(
+                        lambda_output,
+                        "    const ctx: *{} = @ptrCast(@alignCast(ptr));\n    _ = &ctx;",
+                        ctx_name
+                    )
+                    .unwrap();
+                    lambda_gen.is_state_machine = false;
+                    lambda_gen.current_fn_is_async = false;
+                    lambda_gen.indent_level = 1;
+                    if let ArrowBody::Block(b) = &*arrow.body {
                         for s in &b.body {
                             lambda_gen.generate_stmt(s);
                         }
+                        lambda_output.push_str(&lambda_gen.current_case_content);
+                        if !matches!(b.body.last(), Some(Stmt::Return(_))) {
+                            writeln!(
+                                lambda_output,
+                                "    if (ctx._parent) |p| {{ schedule(ctx._parent_fn.?, p); }}\n    return;"
+                            )
+                            .unwrap();
+                        }
                     }
+                    writeln!(lambda_output, "}}\n").unwrap();
+                } else {
+                    if let ArrowBody::Block(b) = &*arrow.body {
+                        lambda_gen.extract_local_vars_to_str(b, &mut lambda_output);
+                    }
+                    writeln!(lambda_output, "}};").unwrap();
+                    writeln!(
+                        lambda_output,
+                        "pub fn {}(ptr: *anyopaque) anyerror!void {{",
+                        lambda_name
+                    )
+                    .unwrap();
+                    writeln!(
+                        lambda_output,
+                        "    const ctx: *{} = @ptrCast(@alignCast(ptr)); while (true) {{ switch (ctx.pc) {{",
+                        ctx_name
+                    )
+                    .unwrap();
+                    lambda_gen.indent_level = 2;
+                    match &*arrow.body {
+                        ArrowBody::Expr(e) => {
+                            let is_assign_expr =
+                                matches!(e, Expr::Bin(b) if matches!(b.op, BinaryOp::Assign));
+                            let ec = lambda_gen.generate_expr(e);
+                            if is_assign_expr {
+                                lambda_gen.write_to_case(&format!(
+                                    "{}; const __ret_val = {{}}; if (ctx._parent) |p| {{ const base: *BaseContext = @ptrCast(@alignCast(p)); base.await_result = cp_message_from(__ret_val); schedule(ctx._parent_fn.?, p); }} return;",
+                                    ec
+                                ));
+                            } else {
+                                lambda_gen.write_to_case(&format!(
+                                    "const __ret_val = {}; if (ctx._parent) |p| {{ const base: *BaseContext = @ptrCast(@alignCast(p)); base.await_result = cp_message_from(__ret_val); schedule(ctx._parent_fn.?, p); }} return;",
+                                    ec
+                                ));
+                            }
+                        }
+                        ArrowBody::Block(b) => {
+                            for s in &b.body {
+                                lambda_gen.generate_stmt(s);
+                            }
+                        }
+                    }
+                    lambda_gen.emit_current_case();
+                    for case in &lambda_gen.cases {
+                        lambda_output.push_str(case);
+                    }
+                    writeln!(
+                        lambda_output,
+                        "        else => unreachable,\n    }} }} }}\n"
+                    )
+                    .unwrap();
                 }
-                lambda_gen.emit_current_case();
-                for case in &lambda_gen.cases {
-                    lambda_output.push_str(case);
-                }
-                writeln!(
-                    lambda_output,
-                    "        else => unreachable,\n    }} }} }}\n"
-                )
-                .unwrap();
                 self.lambda_counter = lambda_gen.lambda_counter;
                 self.lambda_funcs.extend(lambda_gen.lambda_funcs);
                 for (k, v) in lambda_gen.captured_vars {

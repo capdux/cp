@@ -20,3 +20,7 @@
   - 修复 `packages/@cap/ffmpeg/c/ffmpeg_shim.c` 在 FFmpeg 7.1.1 `libswscale.so.8` 下仅传 `SWS_BILINEAR` 触发 SIMD 色度转换偶发损坏的问题，补齐 `SWS_BILINEAR | SWS_ACCURATE_RND | SWS_BITEXACT`、单线程确定性编解码（`thread_count = 1`）与完整分配/可写校验，重编 `libcp_ffmpeg.so` 后 `testCapFfmpeg.cp` 连续 **10/10 PASS**（`center_rgb=(219,39,59)` 完全确定）。
 - **四线文档冷热归档与人/AI 手册全量同步**：
   - 修复 `scripts/archive_hot_logs.py` 3 处排序/切分缺陷并完成无损归档（`SESSION.md` 9112→13 行、`CHANGELOG.md` 2440→17 行、`DEVLOG.md` 1089→5 行，`sync_session_audit.py --check` 遗漏数为 0）；刷新 `cp_lib_ref.md`、`cp_agent_lib_ref.md`、`cp_pkg_ref.md`、`cp_agent_pkg_ref.md`。
+- **`cap test` 工程化增强与 `cpc` 模块化顶层 `test(...)` 假绿根治**：
+  - `cap/src/main.zig`：新增 `--bail`/`-x` 快速失败、`--json` 机器可读 AI/CI 报告输出、确定性字典序发现排序与 `cap test --help` 前端测试说明；修复 `runTestSingleFile` 漏调 `collectCapPrebuiltLinkFlags` 导致工作区 `packages/@cap/*` 在 `cap test -m` 下漏链接问题（`testCapBlst`/`testCapUsvg`/`testCapQuickjs` 全部 `cap test -m` PASS）。
+  - 新增永久前端测试回归套件 `cap/test/testCapFrontendRunner.cp`（覆盖 ESM、CJS 相对 `require` + `.json` + 循环引用、TS/TSX + `.cap/js-cache/`、WinterCG 全局、真实 `setInterval`、`--bail`/`-x`、`--json` 及 `--help`）。
+  - `cpc/src/codegen/{mod.rs,expr/control.rs}` & `cpc/src/modular.rs`（同步 `cpc_dev/src/`，已部署 Release 版）：修复 `--emit-dir` 模块化模式静默丢弃顶层 `test("...", () => { ... })` 导致 0 断言假绿的严重 Bug，并为无捕获同步箭头回调走直线代码生成路径；同步修正 `testPkgSwc.cp` / `testPkgBiome.cp` 陈旧 3 参 `VinylPipeline.src` 调用，补齐 `@cap/rspack` 脱离 Node 时的 `libcp_rspack_napi_stub.so`，五大核心套件（`Swc`/`Biome`/`Rspack`/`Rolldown`/`Sqlparser`）真实断言 10/10 全绿，10 大瘦身原生 Rust `cdylib` 引擎全量回归 10/10 PASS。

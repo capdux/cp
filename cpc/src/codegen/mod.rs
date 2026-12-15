@@ -493,8 +493,62 @@ impl Codegen {
         if let Some(ref inc_hash) = self.modular_inc_hash.clone() {
             self.writeln(&format!("// @cp_inc_hash:{}", inc_hash));
         }
-        let features = ModuleFeatures::scan(module, self.is_lib_mode);
+        let mut features = ModuleFeatures::scan(module, self.is_lib_mode);
         self.has_imported_ptr = features.has_imported_ptr;
+
+        let has_explicit_main = module
+            .body
+            .iter()
+            .any(|item| matches!(item, ModuleItem::Decl(Decl::Func(f)) if f.ident.sym == "main"));
+        let synth_main: Option<Function> = if !self.is_lib_mode
+            && !self.is_fuzz_mode
+            && !self.is_beam_mode
+            && (!self.modular_mode || self.modular_is_entry)
+            && !has_explicit_main
+        {
+            let top_level_exec_stmts: Vec<Stmt> = module
+                .body
+                .iter()
+                .filter_map(|item| match item {
+                    ModuleItem::Stmt(s) => match s {
+                        Stmt::Var(_)
+                        | Stmt::ComptimeBlock(_)
+                        | Stmt::Fuzz(_)
+                        | Stmt::Func(_)
+                        | Stmt::Expr(Expr::Zig(_))
+                        | Stmt::Expr(Expr::Lit(_)) => None,
+                        _ => Some(s.clone()),
+                    },
+                    _ => None,
+                })
+                .collect();
+            if top_level_exec_stmts.is_empty() {
+                None
+            } else {
+                features.needs_actors = true;
+                Some(Function {
+                    span: module.span,
+                    ident: Ident {
+                        span: module.span,
+                        sym: "main".to_string(),
+                    },
+                    generic_params: Vec::new(),
+                    params: Vec::new(),
+                    return_type: None,
+                    body: BlockStmt {
+                        span: module.span,
+                        body: top_level_exec_stmts,
+                    },
+                    is_async: false,
+                    is_static: false,
+                    is_unsafe: false,
+                    meta: Vec::new(),
+                    is_pub: true,
+                })
+            }
+        } else {
+            None
+        };
 
         if self.modular_mode {
             for item in &module.body {
@@ -524,6 +578,11 @@ impl Codegen {
         let mut class_order = Vec::new();
         let mut impl_decls = Vec::new();
         let mut has_single_thread_meta = false;
+        if let Some(ref sm) = synth_main {
+            self.modular_imported_symbols.remove("main");
+            self.globals.insert("main".to_string());
+            self.fn_sigs.insert("main".to_string(), sm.clone());
+        }
         for item in &module.body {
             if let ModuleItem::Decl(Decl::Func(f)) = item {
                 self.modular_imported_symbols.remove(&f.ident.sym);
@@ -1862,6 +1921,9 @@ impl Codegen {
                 ModuleItem::Import(_) => {}
                 _ => {}
             }
+        }
+        if let Some(ref sm) = synth_main {
+            self.generate_function(sm);
         }
 
         for f in &self.lambda_funcs {
