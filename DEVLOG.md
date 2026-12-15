@@ -1074,3 +1074,10 @@
      - 以 `--enable-shared --enable-small --disable-gpl --disable-nonfree` 构建 FFmpeg 7.1.1（全量 6 大 `.so` + `libcp_ffmpeg.so` 仅 15 MB），无 GPL 传染风险；
      - 在 `cap/src/task.zig` 与 `cap/src/main.zig` 中内置 `emitPackageLicenseNotice` / `scanManifestLicenseNotices`，在 `cap build` / `cap run` / `cap task` 链接 copyleft（`LGPL`/`GPL`/`AGPL`）或声明 `license_notice` 的依赖时自动打印 `[cap license]` 提示，兼顾生态完整与商业合规。
   4. **跨 AGY 极速热修**：分别在 2 分钟内闭环修复 `cpc brief` 覆盖已有 `.zig` 问题（`task-capdux-20261213-tls-dyn-opts-stub`）及 `cap:lzw` 缺失 `LzwConfig`/`compress`/`decompressWithMaxSize` 导出导致 `cap:gif` 编译失败问题（`task-capsurf-20261213-stdlib-gif-lzwconfig`）。
+
+## 2026-12-15 — `@cap/wamr` 500 KB 纯 C 封装、CP → WASM 极简输出目标与 5 项跨 AGY 热修
+- **`@cap/wamr` 架构决策（纯 C Fast Interpreter + AOT + SIMD + Multi-Module + WASI）**：
+  - 实测 WAMR `2.4.3` 若开启 Fast JIT 会强制禁用 SIMD 与 Multi-Module，并引入 AsmJit C++（`libstdc++`）及后台编译线程（在严格 `TasksMax` 环境下触发 `create orcjit compile thread failed`）；切换为纯 C `FAST_INTERP + AOT + SIMD + MULTI_MODULE + WASI` 后，不仅 100% 贴合 CapSurf 浏览器 WebAssembly 规范与 Capdux 边缘高密度沙箱需求，更将全量体积压缩至 **500 KB**（`libiwasm.so` 483 KB + `libcp_wamr.so` 15 KB，比 `@cap/wasmtime` 小 15 倍）。
+- **CP → WASM 极简 CLI 设计**：
+  - 复用 Zig 0.17 内置 LLVM WASM 后端，在 `cap/src/main.zig` 中实现 `tryHandleWasmBuild`，提供 `cap build app.cp --wasm`（WASI）与 `cap build mod.cp --wasm=lib`（freestanding 导出模块）极简参数，默认 `-OReleaseSmall`，实测纯 CP `add`/`fib` 编译产出仅 **167 字节**，并在 `@cap/wamr` 中完成全链路自举执行验证。
+- **人/AI 双轨文档刷新**：补齐 `cp_lib_ref.md`（人版），并通过 `scripts/gen_agent_lib_ref.py` 与 `scripts/gen_pkg_ref.py` 全量刷新 `cp_agent_lib_ref.md` 与 `cp_agent_pkg_ref.md`（AI 版）。

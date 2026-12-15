@@ -2411,3 +2411,16 @@
   - `packages/registry.json` 补齐 38 个早期 C/C++ `@cap/*` 包（`opencv`/`duckdb`/`llama`/`onnx`/`whisper`/`miniaudio` 等）及 `@cap/symphonia`、`@cap/ffmpeg`，总映射条目达 **2,576 条**（`f5018fec9`、`9ac0d98c5`）。
   - `cpc/src/brief.rs`（`10639221f`）：`cpc brief` 改为使用系统临时文件执行 `zig ast-check`，永不覆盖已有 `<stem>.zig`（结单 `task-capdux-20261213-tls-dyn-opts-stub`）。
   - `lib/lzw/{lzw,index}.cp`（`642072934`）：补齐导出 `LzwConfig`、`LzwError`、`LzwBitOrder.LsbFirst/MsbFirst`、`compress`、`decompressWithMaxSize` 修复 `cap:gif` 构建（结单 `task-capsurf-20261213-stdlib-gif-lzwconfig`）。
+
+## 2026-12-15 — `@cap/wamr` 500 KB 纯 C WebAssembly 运行时、CP 极简 `--wasm` 编译目标与跨 AGY 热修
+- **新增 `@cap/wamr` 极轻量 WebAssembly 运行时**（`9dd3ddd45`）：
+  - 基于 WAMR `2.4.3`（Apache-2.0 WITH LLVM-exception）编译纯 C 无损瘦身版 `libiwasm.so.2.4.3`（483 KB）+ `libcp_wamr.so`（15 KB）= **500 KB**（Fast Interpreter + AOT + SIMD + Multi-Module + WASI + Bulk Memory + Ref Types，零 C++ 依赖、零后台编译线程），配套 CP RAII 封装、`cap/test/testCapWamr.cp`、中英文/AI 4 件套文档并登记 `packages/registry.json`（2,577 条）。
+- **新增 CP → WASM 极简构建目标**（`9dd3ddd45`）：
+  - `cap/src/main.zig` 支持 `cap build app.cp --wasm`（`wasm32-wasi`）与 `cap build mod.cp --wasm=lib` / `--wasm-lib`（`wasm32-freestanding -fno-entry -rdynamic`），默认 `-OReleaseSmall` 并部署 `/root/.cap/bin/cap`；已跑通 **CP 源码 → `.wasm`（167B / 120B）→ `@cap/wamr` 加载执行**全链路自举闭环。
+- **跨 AGY 协作热修**：
+  - `lib/crypto/tlsServer.cp`（`602f3ccc2`）：修复 `TlsConn.close()` TCP FD 泄漏与 `acceptFd` 8192B `MSG_PEEK` 后量子 TLS 1.3 SNI 截断（结单 `task-capdux-20261213-tls-fd-sni`）。
+  - `cpc/src/parser/types.rs`（`b70935ba5`）：修复函数指针括号返回类型 `([*]const u8!)?` 误降级为 `void`（结单 `task-capdux-20261213-fn-opt-multi-ptr`）。
+  - `cpc/src/codegen/actor.rs`（`b829f04e0`）：修复 `code_contains_word` 将切片 `..` 后变量误判为 `.field` 导致多余 `_ = end_offset;`（结单 `task-bun-20261214-end-offset-discard`）。
+  - `lib/url/{_pattern/matcher,pattern}.cp`（`cb402d182`）：修复 `URLPattern` 空正则组拒绝、`execInit` `baseURL` 门控与惰性量词（结单 `task-capsurf-20261214-urlpattern-3bugs`）。
+  - `cpc/src/codegen/{expr/call,runtime_emit}.rs`（`b40da3064`）：修复带自定义 `toString()` 枚举调用 `.toString()` / `cp_string_from()` 时未优先调用自定义方法的问题（结单 `task-bun-20261215-enum-tostring`）。
+- **全量文档与人/AI 双轨手册同步**：更新 `cp_lib_ref.md`（人版）、刷新 `cp_agent_lib_ref.md` 与 `cp_agent_pkg_ref.md`（AI 版）。
