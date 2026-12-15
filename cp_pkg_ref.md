@@ -1,6 +1,6 @@
 # CP 可安装包完整参考手册 (`cp_pkg_ref.md`)
 
-> 更新日期：2026-12-15 | 收录可安装包：**2222** 个（本地 `packages/` 实装：**2222** 个，含 `registry.json` 总映射 **2577** 条，其中内置 `cap:*` 标准库映射 233 条请查阅 `cp_lib_ref.md` / `cp_agent_lib_ref.md`）
+> 更新日期：2026-12-16 | 收录可安装包：**2223** 个（本地 `packages/` 实装：**2223** 个，含 `registry.json` 总映射 **2578** 条，其中内置 `cap:*` 标准库映射 233 条请查阅 `cp_lib_ref.md` / `cp_agent_lib_ref.md`）
 >
 > 本文档由 `python3 scripts/gen_pkg_ref.py` 自动生成，面向人类程序员提供完整分类检索；AI Agent 请直接阅读极简版 `cp_agent_pkg_ref.md`（< 45KB 单次可读）。
 
@@ -32,7 +32,7 @@ cap from -rs ./my-rs-project
 1. [Browser & Automation（浏览器自动化 / CDP / DOM / 爬虫）](#1-browser-automation) — **24** 个包
 2. [AI, LLM, MCP & Agent（AI / LLM / MCP / Token / 向量与智能体）](#2-ai-llm-mcp-agent) — **73** 个包
 3. [Crypto, Hashing & Security（密码学 / 哈希 / JWT / 签名 / 安全编码）](#3-crypto-hashing-security) — **315** 个包
-4. [Web, HTTP, URL & Network（Web / HTTP / URL / DNS / 网络协议与云服务）](#4-web-http-url-network) — **642** 个包
+4. [Web, HTTP, URL & Network（Web / HTTP / URL / DNS / 网络协议与云服务）](#4-web-http-url-network) — **643** 个包
 5. [JSON, YAML, XML, TOML & Parsers（JSON / YAML / XML / TOML / CSV / 语法解析）](#5-json-yaml-xml-toml-parsers) — **315** 个包
 6. [Compression, Archive & Binary Encoding（压缩 / 归档 / 二进制编解码）](#6-compression-archive-binary-encoding) — **105** 个包
 7. [CLI, Terminal, TUI & Logging（命令行 / 终端样式 / TUI / 日志）](#7-cli-terminal-tui-logging) — **145** 个包
@@ -477,7 +477,7 @@ cap from -rs ./my-rs-project
 
 ## 4. Web, HTTP, URL & Network
 
-> Web / HTTP / URL / DNS / 网络协议与云服务（共 642 个包）
+> Web / HTTP / URL / DNS / 网络协议与云服务（共 643 个包）
 
 | 包名 (`cap add`) | 来源生态 | 别名 | 简介 | 核心导出符号 |
 | :--- | :--- | :--- | :--- | :--- |
@@ -487,6 +487,7 @@ cap from -rs ./my-rs-project
 | `@cap/libsrtp` | c:libsrtp | `libsrtp` | Cisco libsrtp2 2.6.0 SRTP/SRTCP encrypted media transport native C binding | `cp_srtp_init`, `cp_srtp_shutdown`, `cp_srtp_version`, `cp_srtp_create_aes128_sha1`, `cp_srtp_protect` |
 | `@cap/oxc-resolver` | crates.io:oxc_resolver | `enhanced-resolve`, `oxc-resolver` | oxc_resolver native Rust C-ABI bindings (ESM/CJS/TypeScript/package.json exports module r… | `version`, `resolve` |
 | `@cap/picohttp` | c:picohttpparser | `picohttp`, `picohttpparser` | - | `phr_header`, `phr_chunked_decoder`, `phr_parse_request`, `phr_parse_response`, `phr_decode_chunked` |
+| `@cap/quickjs` | c:quickjs-ng | `qjs`, `quickjs`, `quickjs-ng` | Lightweight QuickJS-NG pure-C ES2023/ES2024 JavaScript engine shared library (libqjs.so +… | `toCString`, `version`, `JsEngine`, `init`, `setTimeoutMs` |
 | `@cap/usrsctp` | c:usrsctp | `usrsctp` | Portable userland SCTP stack (usrsctp 0.9.5.0) for WebRTC DataChannel in CP | `cp_usrsctp_init`, `cp_usrsctp_finish`, `cp_usrsctp_socket_create`, `cp_usrsctp_socket_close`, `cp_usrsctp_socket_create_and_close` |
 | `@web/a2a` | cp-native | - | Official Google Agent-to-Agent (A2A) protocol Agent Card & JSON-RPC 2.0 task plugin for c… | `A2aConfig`, `A2aTaskState`, `A2aTaskEntry`, `a2aBytesEql`, `a2aWriteByte` |
 | `@web/audit` | cp-native | - | Official enterprise compliance write-operation audit log plugin with 32-slot ring buffer… | `AuditConfig`, `AuditRecord`, `AudRingSlot`, `audAsciiLower`, `audAsciiEqlIgnoreCase` |
@@ -1718,7 +1719,7 @@ cap from -rs ./my-rs-project
 | :--- | :--- | :--- | :--- | :--- |
 | `@cap/speexdsp` | c:speexdsp | `speexdsp` | Xiph SpeexDSP 1.2.1 real-time acoustic echo cancellation (AEC), noise suppression, AGC, a… | `speex_echo_state_init`, `speex_echo_state_destroy`, `speex_echo_cancellation`, `speex_echo_state_reset`, `speex_echo_ctl` |
 | `@cap/treesitter` | c:tree-sitter | `tree-sitter`, `treesitter` | Tree-sitter incremental parsing library (v0.25.10) native C runtime | `TSNode`, `ts_parser_new`, `ts_parser_delete`, `ts_parser_set_language`, `ts_parser_parse_string` |
-| `@cap/wamr` | c:wasm-micro-runtime | `iwasm`, `wamr`, `wasm-micro-runtime` | Lightweight WebAssembly Micro Runtime (WAMR) shared library (Fast Interpreter + Fast JIT… | `cstrLen`, `toCString`, `version`, `WasmModule`, `load` |
+| `@cap/wamr` | c:wasm-micro-runtime | `iwasm`, `wamr`, `wasm-micro-runtime` | Lightweight WebAssembly Micro Runtime (WAMR 2.4.3) pure-C shared library (Fast Interprete… | `cstrLen`, `toCString`, `version`, `WasmModule`, `load` |
 | `@cap/wasmtime` | crates.io:wasmtime | `wasmtime` | Wasmtime native Rust WebAssembly JIT runtime C-ABI bindings (Engine, Module, WAT/WASM com… | `version`, `WasmModule`, `deinit`, `exports`, `WasmEngine` |
 | `array-timsort` | npm:array-timsort | - | Fast array sorting implementing Python's Timsort algorithm with original-index permutatio… | `log10`, `alphabeticalCompare`, `alphabeticalCompareStr`, `numericCompare`, `minRunLength` |
 | `avvio` | npm:avvio | - | Asynchronous plugin loading with dependency ordering, encapsulation, lifecycle hooks, and… | `ExposeOptions`, `BootOptions`, `EventKind`, `ReadyEntry`, `CloseEntry` |

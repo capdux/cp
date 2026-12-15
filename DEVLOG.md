@@ -1081,3 +1081,6 @@
 - **CP → WASM 极简 CLI 设计**：
   - 复用 Zig 0.17 内置 LLVM WASM 后端，在 `cap/src/main.zig` 中实现 `tryHandleWasmBuild`，提供 `cap build app.cp --wasm`（WASI）与 `cap build mod.cp --wasm=lib`（freestanding 导出模块）极简参数，默认 `-OReleaseSmall`，实测纯 CP `add`/`fib` 编译产出仅 **167 字节**，并在 `@cap/wamr` 中完成全链路自举执行验证。
 - **人/AI 双轨文档刷新**：补齐 `cp_lib_ref.md`（人版），并通过 `scripts/gen_agent_lib_ref.py` 与 `scripts/gen_pkg_ref.py` 全量刷新 `cp_agent_lib_ref.md` 与 `cp_agent_pkg_ref.md`（AI 版）。
+
+## 2026-12-16 — `@cap/quickjs`（736 KB 纯 C）封装与全生态共享 JS 引擎落地
+- **背景与决策**：此前 `capsurf` 通过私有 `vendor/quickjs/build/libqjs.a` + `cap/src/main.zig` 硬编码兜底路径链接 QuickJS，`cappage` 等下游无法直接复用。正式将其封装为 `@cap/quickjs`（MIT，736 KB 纯 C `.so`），同时满足 CapSurf（通过 `libqjs.so` 原生 `JS_*` 符号深度绑定 DOM/WebIDL）与 CapPage/Capdux（通过 `JsEngine` 高层 CP RAII 接口无 Node 执行前端 JS/ESM/Promise 测试与沙箱脚本）。

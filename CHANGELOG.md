@@ -2424,3 +2424,10 @@
   - `lib/url/{_pattern/matcher,pattern}.cp`（`cb402d182`）：修复 `URLPattern` 空正则组拒绝、`execInit` `baseURL` 门控与惰性量词（结单 `task-capsurf-20261214-urlpattern-3bugs`）。
   - `cpc/src/codegen/{expr/call,runtime_emit}.rs`（`b40da3064`）：修复带自定义 `toString()` 枚举调用 `.toString()` / `cp_string_from()` 时未优先调用自定义方法的问题（结单 `task-bun-20261215-enum-tostring`）。
 - **全量文档与人/AI 双轨手册同步**：更新 `cp_lib_ref.md`（人版）、刷新 `cp_agent_lib_ref.md` 与 `cp_agent_pkg_ref.md`（AI 版）。
+
+## 2026-12-16 — 新增 736 KB 纯 C `@cap/quickjs`（QuickJS-NG 0.18.0）与 `@cap/wamr` CapSurf 对齐
+- **新增 `@cap/quickjs` 极轻量纯 C JavaScript 引擎**：
+  - 从 `/data/dev/capsurf/vendor/quickjs` 只读源码外编译无损瘦身版 `libqjs.so.0.18.0`（720 KB，完整动态导出原生 `JS_*` C API）+ `libcp_quickjs.so`（15 KB）= **736 KB**（MIT，零 C++ 依赖）；
+  - 封装零 `anyopaque` CP RAII `JsEngine`（支持脚本/ESM 执行、`Promise` 微任务自动排空、`evalJson`、`setGlobalString`、内存/栈上限与 `setTimeoutMs` 死循环中断），端到端 `cap/test/testCapQuickjs.cp` 全绿，同步 4 件套文档、人/AI 双轨手册并登记 `packages/registry.json`（2,578 条）。
+- **`@cap/wamr` 对齐 CapSurf WPT `/wasm/core/`**（`22ff8d0ba`）：开启 `WAMR_BUILD_GC=1`、`WAMR_DISABLE_STACK_HW_BOUND_CHECK=1`（编译期根治 8MB 栈 `PROT_NONE` 空洞）、`WAMR_BUILD_MULTI_MODULE=0`（防 `malloc_consolidate` 堆破坏），验证全部 `wasm_c_api` 跨模块链接符号导出（584 KB）。
+- **跨 AGY 热修**：`packages/taffy/src/grid.cp`（`c28044346`）修复 `grid-template-areas` 超出显式轨道数时的数组越界 panic（结单 `task-capsurf-20261215-taffy-grid-areas-oob`）。

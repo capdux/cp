@@ -34801,6 +34801,21 @@
         "@cap/wamr"
       ],
       "absorbed_at": "2026-12-15"
+    },
+    {
+      "source_registry": "c",
+      "source_name": "quickjs-ng",
+      "source_repo": "https://github.com/quickjs-ng/quickjs",
+      "license": "MIT",
+      "cp_target": "@cap/quickjs",
+      "kind": "native-c-prebuilt",
+      "aliases": [
+        "quickjs",
+        "quickjs-ng",
+        "qjs",
+        "@cap/quickjs"
+      ],
+      "absorbed_at": "2026-12-16"
     }
   ],
   "cap:task": {

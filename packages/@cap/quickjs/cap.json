@@ -1,0 +1,26 @@
+{
+  "name": "@cap/quickjs",
+  "ver": "0.18.0",
+  "description": "Lightweight QuickJS-NG pure-C ES2023/ES2024 JavaScript engine shared library (libqjs.so + libcp_quickjs.so) with safe RAII CP bindings, Promise/ESM support, JSON bridge, and memory/timeout sandboxing",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "sys": {
+    "cp_quickjs": {
+      "prebuilt": "prebuilt"
+    },
+    "qjs": {
+      "prebuilt": "prebuilt"
+    },
+    "c": {},
+    "m": {},
+    "pthread": {},
+    "dl": {}
+  },
+  "source": {
+    "registry": "c",
+    "name": "quickjs-ng",
+    "version": "0.18.0",
+    "repo": "https://github.com/quickjs-ng/quickjs",
+    "license": "MIT"
+  }
+}
