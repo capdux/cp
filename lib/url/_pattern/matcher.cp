@@ -268,6 +268,7 @@ fn parsePartSeq(
                     const close_p = findMatchingParen(pattern, i) ?? return false;
                     kind = PartKind.Regexp;
                     regex_val = pattern[i + 1 .. close_p];
+                    if (regex_val.len == 0) return false;
                     has_regexp.* = true;
                     i = close_p + 1;
                 }
@@ -292,6 +293,7 @@ fn parsePartSeq(
             if (c == '(') {
                 const close_p = findMatchingParen(pattern, i) ?? return false;
                 const regex_val = pattern[i + 1 .. close_p];
+                if (regex_val.len == 0) return false;
                 i = close_p + 1;
 
                 const prefix = if (allow_groups) stealImplicitPrefix(out_parts, out_count, delimiter) else "";
@@ -500,14 +502,22 @@ struct RegexQuant {
     min_rep: usize,
     max_rep: usize,
     next_idx: usize,
+    lazy: bool = false,
+}
+
+fn finishRegexQuant(pat: string, min_rep: usize, max_rep: usize, next_idx: usize): RegexQuant {
+    if (next_idx < pat.len && pat[next_idx] == '?') {
+        return RegexQuant{ min_rep: min_rep, max_rep: max_rep, next_idx: next_idx + 1, lazy: true };
+    }
+    return RegexQuant{ min_rep: min_rep, max_rep: max_rep, next_idx: next_idx, lazy: false };
 }
 
 fn parseRegexQuant(pat: string, pos: usize): RegexQuant {
     if (pos >= pat.len) return RegexQuant{ min_rep: 1, max_rep: 1, next_idx: pos };
     const c = pat[pos];
-    if (c == '?') return RegexQuant{ min_rep: 0, max_rep: 1, next_idx: pos + 1 };
-    if (c == '*') return RegexQuant{ min_rep: 0, max_rep: 1024, next_idx: pos + 1 };
-    if (c == '+') return RegexQuant{ min_rep: 1, max_rep: 1024, next_idx: pos + 1 };
+    if (c == '?') return finishRegexQuant(pat, 0, 1, pos + 1);
+    if (c == '*') return finishRegexQuant(pat, 0, 1024, pos + 1);
+    if (c == '+') return finishRegexQuant(pat, 1, 1024, pos + 1);
     if (c == '{') {
         let i = pos + 1;
         let min_v: usize = 0;
@@ -517,12 +527,12 @@ fn parseRegexQuant(pat: string, pos: usize): RegexQuant {
             has_min = true;
         }
         if (has_min && i < pat.len && pat[i] == '}') {
-            return RegexQuant{ min_rep: min_v, max_rep: min_v, next_idx: i + 1 };
+            return finishRegexQuant(pat, min_v, min_v, i + 1);
         }
         if (has_min && i < pat.len && pat[i] == ',') {
             i += 1;
             if (i < pat.len && pat[i] == '}') {
-                return RegexQuant{ min_rep: min_v, max_rep: 1024, next_idx: i + 1 };
+                return finishRegexQuant(pat, min_v, 1024, i + 1);
             }
             let max_v: usize = 0;
             let has_max = false;
@@ -531,7 +541,7 @@ fn parseRegexQuant(pat: string, pos: usize): RegexQuant {
                 has_max = true;
             }
             if (has_max && i < pat.len && pat[i] == '}') {
-                return RegexQuant{ min_rep: min_v, max_rep: max_v, next_idx: i + 1 };
+                return finishRegexQuant(pat, min_v, max_v, i + 1);
             }
         }
     }
@@ -612,20 +622,27 @@ fn runRegexSeq(pat: string, p_pos: usize, ctx: *RegexCtx, inp_pos: usize) {
             max_reached += 1;
             positions[max_reached] = cur;
         }
-        // Greedy: try longest match first down to min_rep
         if (max_reached >= q.min_rep) {
-            let rep = max_reached;
-            while (true) {
-                runRegexSeq(pat, next_p, ctx, positions[rep]);
-                if (rep == q.min_rep) break;
-                rep -= 1;
+            if (q.lazy) {
+                let rep = q.min_rep;
+                while (rep <= max_reached) : (rep += 1) {
+                    runRegexSeq(pat, next_p, ctx, positions[rep]);
+                }
+            } else {
+                // Greedy: try longest match first down to min_rep
+                let rep = max_reached;
+                while (true) {
+                    runRegexSeq(pat, next_p, ctx, positions[rep]);
+                    if (rep == q.min_rep) break;
+                    rep -= 1;
+                }
             }
         }
         return;
     }
 
     // Group atom `(...)` with quantifier
-    runRegexGroupRep(group_inner, pat, next_p, q.min_rep, q.max_rep, 0, ctx, inp_pos);
+    runRegexGroupRep(group_inner, pat, next_p, q.min_rep, q.max_rep, 0, q.lazy, ctx, inp_pos);
 }
 
 fn runRegexGroupRep(
@@ -635,10 +652,15 @@ fn runRegexGroupRep(
     min_rep: usize,
     max_rep: usize,
     cur_rep: usize,
+    lazy: bool,
     ctx: *RegexCtx,
     inp_pos: usize,
 ) {
     if (ctx.steps >= MAX_REGEX_STEPS) return;
+
+    if (lazy && cur_rep >= min_rep) {
+        runRegexSeq(outer_pat, next_p, ctx, inp_pos);
+    }
 
     if (cur_rep < max_rep) {
         let sub_ctx = RegexCtx{
@@ -656,11 +678,11 @@ fn runRegexGroupRep(
             const nxt = sub_ctx.ends[k];
             // Guard against zero-length infinite loop
             if (nxt == inp_pos && cur_rep >= min_rep) continue;
-            runRegexGroupRep(inner, outer_pat, next_p, min_rep, max_rep, cur_rep + 1, ctx, nxt);
+            runRegexGroupRep(inner, outer_pat, next_p, min_rep, max_rep, cur_rep + 1, lazy, ctx, nxt);
         }
     }
 
-    if (cur_rep >= min_rep) {
+    if (!lazy && cur_rep >= min_rep) {
         runRegexSeq(outer_pat, next_p, ctx, inp_pos);
     }
 }

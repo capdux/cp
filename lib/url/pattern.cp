@@ -270,18 +270,27 @@ pub struct URLPattern {
             if (!base.ok) return null;
         }
 
-        const proto = if (init.protocol != null) stripTrailingColon(init.protocol.?) else base.protocol;
-        const user = if (init.username != null) init.username.? else base.username;
-        const pass = if (init.password != null) init.password.? else base.password;
-        const host = if (init.hostname != null) init.hostname.? else base.hostname;
-        let port = if (init.port != null) init.port.? else base.port;
+        const has_proto = init.protocol != null;
+        const has_user = init.username != null;
+        const has_pass = init.password != null;
+        const has_host = init.hostname != null;
+        const has_port = init.port != null;
+        const has_path = init.pathname != null;
+        const has_search = init.search != null;
+        const has_hash = init.hash != null;
+
+        const proto = if (has_proto) stripTrailingColon(init.protocol.?) else base.protocol;
+        const user = if (has_user) init.username.? else if (!has_proto) base.username else "";
+        const pass = if (has_pass) init.password.? else if (!has_proto) base.password else "";
+        const host = if (has_host) init.hostname.? else if (!has_proto) base.hostname else "";
+        let port = if (has_port) init.port.? else if (!has_proto && !has_host) base.port else "";
         const def_port = defaultPortForProtocol(proto);
         if (def_port.len > 0 && upEq(port, def_port)) {
             port = "";
         }
-        const path = if (init.pathname != null) init.pathname.? else base.pathname;
-        const search = if (init.search != null) stripLeadingQuestion(init.search.?) else base.search;
-        const hash = if (init.hash != null) stripLeadingHash(init.hash.?) else base.hash;
+        const path = if (has_path) init.pathname.? else if (!has_proto && !has_host && !has_port) base.pathname else "";
+        const search = if (has_search) stripLeadingQuestion(init.search.?) else if (!has_proto && !has_host && !has_port && !has_path) base.search else "";
+        const hash = if (has_hash) stripLeadingHash(init.hash.?) else if (!has_proto && !has_host && !has_port && !has_path && !has_search) base.hash else "";
 
         return _.execComponents(ParsedUrlComponents{
             protocol: proto,
