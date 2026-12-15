@@ -1,7 +1,7 @@
 {
   "name": "@cap/wamr",
   "ver": "2.4.3",
-  "description": "Lightweight WebAssembly Micro Runtime (WAMR) shared library (Fast Interpreter + Fast JIT + AOT + WASI + SIMD) with safe RAII CP bindings",
+  "description": "Lightweight WebAssembly Micro Runtime (WAMR 2.4.3) pure-C shared library (Fast Interpreter + SIMD + WasmGC + AOT + WASI + wasm_c_api, stack guard disabled, 584 KB) with safe RAII CP bindings",
   "main": "src/index.cp",
   "license": "Apache-2.0 WITH LLVM-exception",
   "sys": {

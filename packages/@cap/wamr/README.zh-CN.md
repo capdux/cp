@@ -1,8 +1,8 @@
 # `@cap/wamr`
 
-极轻量 **WebAssembly Micro Runtime (WAMR `2.4.3`)** 纯 C 动态库（`libiwasm.so` 483 KB + `libcp_wamr.so` 15 KB，全量仅 **500 KB**，已 `strip`，零 C++ 依赖）及安全 RAII CP 封装。
+极轻量 **WebAssembly Micro Runtime (WAMR `2.4.3`)** 纯 C 动态库（`libiwasm.so` 568 KB + `libcp_wamr.so` 15 KB，全量仅 **584 KB**，已 `strip`，零 C++ 依赖）及安全 RAII CP 封装。
 
-内置 **Fast Interpreter** + **AOT** + **SIMD** + **Multi-Module** + **WASI** + **Bulk Memory** + **Reference Types**，专为 CapSurf 浏览器 WebAssembly 引擎与 Capdux 高密度微秒级边缘沙箱打造。
+内置 **Fast Interpreter** + **SIMD** + **WasmGC（`WAMR_BUILD_GC=1`，支持 `anyref`/`eqref`）** + **AOT** + **WASI** + **Bulk Memory** + **Reference Types** + 完整 **`wasm_c_api`** 跨模块 `importObject` 导出；并编译期开启 **`WAMR_DISABLE_STACK_HW_BOUND_CHECK=1`**（彻底根治 8MB 主线程栈 `PROT_NONE` 保护页空洞）与 **`WAMR_BUILD_MULTI_MODULE=0`**（避免 `malloc_consolidate` 堆破坏），与 CapSurf WPT `/wasm/core/` 与 Capdux 边缘沙箱 100% 对齐。
 
 ## 快速上手
 

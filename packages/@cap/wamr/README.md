@@ -1,8 +1,8 @@
 # `@cap/wamr`
 
-Lightweight **WebAssembly Micro Runtime (WAMR `2.4.3`)** pure-C shared library (`libiwasm.so` 483 KB + `libcp_wamr.so` 15 KB, **~500 KB total**, stripped, zero C++ deps) with safe RAII CP bindings.
+Lightweight **WebAssembly Micro Runtime (WAMR `2.4.3`)** pure-C shared library (`libiwasm.so` 568 KB + `libcp_wamr.so` 15 KB, **~584 KB total**, stripped, zero C++ deps) with safe RAII CP bindings.
 
-Compiled with **Fast Interpreter** + **AOT** + **SIMD** + **Multi-Module** + **WASI** + **Bulk Memory** + **Reference Types** — ideal for CapSurf browser WebAssembly execution and Capdux high-density edge sandboxes.
+Compiled with **Fast Interpreter** + **SIMD** + **WasmGC (`WAMR_BUILD_GC=1`, `anyref`/`eqref`)** + **AOT** + **WASI** + **Bulk Memory** + **Reference Types** + full **`wasm_c_api`** cross-module `importObject` exports, with **`WAMR_DISABLE_STACK_HW_BOUND_CHECK=1`** (no 8 MB `PROT_NONE` host-stack guard hole) and **`WAMR_BUILD_MULTI_MODULE=0`** (heap-safe) — 100% aligned with CapSurf WPT `/wasm/core/` and Capdux high-density edge sandboxes.
 
 ## Quick Start
 
