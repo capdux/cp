@@ -1,0 +1,26 @@
+{
+  "name": "@cap/wamr",
+  "ver": "2.4.3",
+  "description": "Lightweight WebAssembly Micro Runtime (WAMR) shared library (Fast Interpreter + Fast JIT + AOT + WASI + SIMD) with safe RAII CP bindings",
+  "main": "src/index.cp",
+  "license": "Apache-2.0 WITH LLVM-exception",
+  "sys": {
+    "cp_wamr": {
+      "prebuilt": "prebuilt"
+    },
+    "iwasm": {
+      "prebuilt": "prebuilt"
+    },
+    "c": {},
+    "m": {},
+    "pthread": {},
+    "dl": {}
+  },
+  "source": {
+    "registry": "c",
+    "name": "wasm-micro-runtime",
+    "version": "2.4.3",
+    "repo": "https://github.com/bytecodealliance/wasm-micro-runtime",
+    "license": "Apache-2.0 WITH LLVM-exception"
+  }
+}

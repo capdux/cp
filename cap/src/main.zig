@@ -730,7 +730,9 @@ fn usage() void {
         \\  --low                         Low-resource serial mode (disable parallel .o worker pool under -m)
         \\  --emit-types                  Emit .d.cp type definitions even when building executables
         \\  --timings                     Print per-stage build timings breakdown in ms
-        \\  -t, --target=<triple>         Cross-compile for specific target triple
+        \\  -t, --target=<triple>         Cross-compile for specific target triple (shorthand: wasm, wasm-lib)
+        \\  --wasm                        Compile CP to WASI WebAssembly (.wasm, default ReleaseSmall)
+        \\  --wasm=lib, --wasm-lib        Compile CP exports to freestanding WebAssembly module (.wasm, no WASI)
         \\  -b, --beam                    Build dynamic library (.so) for BEAM/Nest runtime
         \\  -c, --cap                     Build Capdux container (.cap) via external capdux runtime
         \\  --exe                         Produce standalone executable (default)
@@ -3156,12 +3158,149 @@ fn resolveBuildType(allocator: std.mem.Allocator, build_type: []const u8, explic
     return "build-lib";
 }
 
+fn tryHandleWasmBuild(allocator: std.mem.Allocator, args: []const []const u8) !bool {
+    var is_wasm = false;
+    var is_freestanding = false;
+    var opt_flag: []const u8 = "-OReleaseSmall";
+    var explicit_out: ?[]const u8 = null;
+    var src_file: ?[]const u8 = null;
+
+    var i: usize = 0;
+    while (i < args.len) : (i += 1) {
+        const arg = args[i];
+        if (std.mem.eql(u8, arg, "--wasm") or std.mem.eql(u8, arg, "--wasm=wasi")) {
+            is_wasm = true;
+        } else if (std.mem.eql(u8, arg, "--wasm=lib") or std.mem.eql(u8, arg, "--wasm-lib") or std.mem.eql(u8, arg, "--wasm=bare")) {
+            is_wasm = true;
+            is_freestanding = true;
+        } else if (std.mem.startsWith(u8, arg, "--target=")) {
+            const t = arg["--target=".len..];
+            if (std.mem.eql(u8, t, "wasm") or std.mem.eql(u8, t, "wasi") or std.mem.eql(u8, t, "wasm32-wasi")) {
+                is_wasm = true;
+            } else if (std.mem.eql(u8, t, "wasm-lib") or std.mem.eql(u8, t, "wasm-bare") or std.mem.eql(u8, t, "wasm32-freestanding")) {
+                is_wasm = true;
+                is_freestanding = true;
+            }
+        } else if (std.mem.eql(u8, arg, "-t") and i + 1 < args.len) {
+            i += 1;
+            const t = args[i];
+            if (std.mem.eql(u8, t, "wasm") or std.mem.eql(u8, t, "wasi") or std.mem.eql(u8, t, "wasm32-wasi")) {
+                is_wasm = true;
+            } else if (std.mem.eql(u8, t, "wasm-lib") or std.mem.eql(u8, t, "wasm-bare") or std.mem.eql(u8, t, "wasm32-freestanding")) {
+                is_wasm = true;
+                is_freestanding = true;
+            }
+        } else if (std.mem.eql(u8, arg, "-f") or std.mem.eql(u8, arg, "--fast")) {
+            opt_flag = "-OReleaseFast";
+        } else if (std.mem.eql(u8, arg, "-s") or std.mem.eql(u8, arg, "--small")) {
+            opt_flag = "-OReleaseSmall";
+        } else if (std.mem.eql(u8, arg, "--safe")) {
+            opt_flag = "-OReleaseSafe";
+        } else if (std.mem.eql(u8, arg, "-d") or std.mem.eql(u8, arg, "--debug")) {
+            opt_flag = "-ODebug";
+        } else if (std.mem.eql(u8, arg, "-o") and i + 1 < args.len) {
+            i += 1;
+            explicit_out = args[i];
+        } else if (std.mem.startsWith(u8, arg, "--out=")) {
+            explicit_out = arg["--out=".len..];
+        } else if (std.mem.startsWith(u8, arg, "--out-dir=")) {
+            explicit_out = arg["--out-dir=".len..];
+        } else if (!std.mem.startsWith(u8, arg, "-") and src_file == null) {
+            src_file = arg;
+        }
+    }
+
+    if (!is_wasm) return false;
+
+    const entry_cp = src_file orelse blk: {
+        if (fs_shim.cwd().statFile("src/main.cp") catch null != null) break :blk "src/main.cp";
+        if (fs_shim.cwd().statFile("src/index.cp") catch null != null) break :blk "src/index.cp";
+        std.debug.print("Error: no .cp entry file specified for --wasm build.\n", .{});
+        return error.NoEntryFile;
+    };
+
+    const stem = std.Io.Dir.path.stem(entry_cp);
+    const out_wasm = if (explicit_out) |eo| blk: {
+        if (std.mem.endsWith(u8, eo, ".wasm")) {
+            break :blk try allocator.dupe(u8, eo);
+        }
+        try fs_shim.cwd().createDirPath(global_io, eo);
+        break :blk try std.fmt.allocPrint(allocator, "{s}/{s}.wasm", .{ eo, stem });
+    } else blk: {
+        try fs_shim.cwd().createDirPath(global_io, "bin");
+        break :blk try std.fmt.allocPrint(allocator, "bin/{s}.wasm", .{stem});
+    };
+    defer allocator.free(out_wasm);
+
+    if (std.Io.Dir.path.dirname(out_wasm)) |parent| {
+        if (parent.len > 0) try fs_shim.cwd().createDirPath(global_io, parent);
+    }
+
+    const wasm_work_dir = ".cap/wasm";
+    try fs_shim.cwd().createDirPath(global_io, wasm_work_dir);
+    const tmp_zig = try std.fmt.allocPrint(allocator, "{s}/{s}.zig", .{ wasm_work_dir, stem });
+    defer allocator.free(tmp_zig);
+
+    const cpc_bin = try resolveCpcBinary(allocator);
+    defer allocator.free(cpc_bin);
+
+    const zig_target = if (is_freestanding) "wasm32-freestanding" else "wasm32-wasi";
+    std.debug.print("Compiling {s} -> {s} (target={s}, {s})...\n", .{ entry_cp, out_wasm, zig_target, opt_flag });
+
+    // 1. Transpile CP -> Zig via `cpc --lib`
+    const cpc_res = try std.process.run(allocator, global_io, .{
+        .argv = &[_][]const u8{ cpc_bin, "--lib", entry_cp, "-o", tmp_zig },
+    });
+    defer allocator.free(cpc_res.stdout);
+    defer allocator.free(cpc_res.stderr);
+    if (cpc_res.term != .exited or cpc_res.term.exited != 0) {
+        if (cpc_res.stderr.len > 0) std.debug.print("{s}\n", .{cpc_res.stderr});
+        if (cpc_res.stdout.len > 0) std.debug.print("{s}\n", .{cpc_res.stdout});
+        return error.CompileFailed;
+    }
+
+    // 2. Compile Zig -> .wasm via `zig build-exe`
+    const emit_flag = try std.fmt.allocPrint(allocator, "-femit-bin={s}", .{out_wasm});
+    defer allocator.free(emit_flag);
+
+    var zig_argv: std.ArrayList([]const u8) = .empty;
+    defer zig_argv.deinit(allocator);
+    try zig_argv.appendSlice(allocator, &[_][]const u8{
+        "zig",     "build-exe",
+        "-target", zig_target,
+        opt_flag,
+    });
+    if (is_freestanding) {
+        try zig_argv.appendSlice(allocator, &[_][]const u8{ "-fno-entry", "-rdynamic" });
+    }
+    try zig_argv.appendSlice(allocator, &[_][]const u8{ tmp_zig, emit_flag });
+
+    const zig_res = try std.process.run(allocator, global_io, .{
+        .argv = zig_argv.items,
+    });
+    defer allocator.free(zig_res.stdout);
+    defer allocator.free(zig_res.stderr);
+    if (zig_res.term != .exited or zig_res.term.exited != 0) {
+        if (zig_res.stderr.len > 0) std.debug.print("{s}\n", .{zig_res.stderr});
+        return error.BuildFailed;
+    }
+
+    const st = fs_shim.cwd().statFile(out_wasm) catch null;
+    if (st) |info| {
+        std.debug.print("✓ Built WASM: {s} ({d} bytes)\n", .{ out_wasm, info.size });
+    } else {
+        std.debug.print("✓ Built WASM: {s}\n", .{out_wasm});
+    }
+    return true;
+}
+
 fn buildPackage(allocator: std.mem.Allocator, args: []const []const u8) !void {
     const capdux_proxy = @import("capdux_proxy.zig");
     if (capdux_proxy.hasCapBuildFlag(args) or capdux_proxy.isCapduxManifestInCwd(allocator)) {
         try capdux_proxy.proxy(allocator, "build", args);
         return;
     }
+    if (try tryHandleWasmBuild(allocator, args)) return;
 
     // 1. Verify lockfile
     const lock_content = fs_shim.cwd().readFileAlloc(allocator, "cap.lock", 1024 * 1024) catch {

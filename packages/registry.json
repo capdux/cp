@@ -34786,6 +34786,21 @@
         "@cap/ffmpeg"
       ],
       "absorbed_at": "2026-12-13"
+    },
+    {
+      "source_registry": "c",
+      "source_name": "wasm-micro-runtime",
+      "source_repo": "https://github.com/bytecodealliance/wasm-micro-runtime",
+      "license": "Apache-2.0 WITH LLVM-exception",
+      "cp_target": "@cap/wamr",
+      "kind": "native-c-prebuilt",
+      "aliases": [
+        "wamr",
+        "wasm-micro-runtime",
+        "iwasm",
+        "@cap/wamr"
+      ],
+      "absorbed_at": "2026-12-15"
     }
   ],
   "cap:task": {
