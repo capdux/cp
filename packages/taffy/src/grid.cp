@@ -3785,7 +3785,7 @@ pub fn computeGridLayout(
 
     let ci_t: usize = 0;
     while (ci_t < num_cols) {
-        if (ci_t < explicit_cols) {
+        if (ci_t < exp_col_tracks.tracks.len) {
             col_tracks[ci_t] = exp_col_tracks.tracks[ci_t];
         } else {
             // Extract track counts from previous step (auto-placement can expand the number of tracks)
@@ -3799,7 +3799,7 @@ pub fn computeGridLayout(
 
     let ri_t: usize = 0;
     while (ri_t < num_rows) {
-        if (ri_t < explicit_rows) {
+        if (ri_t < exp_row_tracks.tracks.len) {
             row_tracks[ri_t] = exp_row_tracks.tracks[ri_t];
         } else {
             row_tracks[ri_t] = initGridTrack(style.grid_auto_rows, inner_h, false);
@@ -5514,7 +5514,7 @@ pub fn computeDetailedGridInfo(
 
     let t: usize = 0;
     while (t < num_cols) {
-        if (t < exp_col_tracks.len) {
+        if (t < exp_col_tracks.tracks.len) {
             col_tracks[t] = exp_col_tracks.tracks[t];
         } else {
             col_tracks[t] = initGridTrack(style.grid_auto_columns, inner_w, false);
@@ -5523,7 +5523,7 @@ pub fn computeDetailedGridInfo(
     }
     t = 0;
     while (t < num_rows) {
-        if (t < exp_row_tracks.len) {
+        if (t < exp_row_tracks.tracks.len) {
             row_tracks[t] = exp_row_tracks.tracks[t];
         } else {
             row_tracks[t] = initGridTrack(style.grid_auto_rows, inner_h, false);
