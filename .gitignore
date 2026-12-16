@@ -73,3 +73,7 @@ TASK_QUEUE.jsonl
 # Python bytecode caches
 __pycache__/
 *.pyc
+
+# Local-only session logs (retained locally, never pushed to GitHub)
+SESSION.md
+SESSION_H.md
