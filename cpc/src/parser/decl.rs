@@ -683,20 +683,27 @@ impl<'a> Parser<'a> {
                     if let Pattern::Ident(ident) = &v.pat {
                         if let Some(Expr::Zig(z)) = &v.init {
                             let trimmed = z.code.trim();
-                            if trimmed.starts_with("fn ") || trimmed.starts_with("fn(") {
-                                let mut sub_parser = Parser::new(trimmed);
+                            let fn_part = trimmed
+                                .strip_prefix("*const")
+                                .or_else(|| trimmed.strip_prefix('*'))
+                                .map(str::trim_start)
+                                .unwrap_or(trimmed);
+                            if fn_part.starts_with("fn ") || fn_part.starts_with("fn(") {
+                                let mut sub_parser = Parser::new(fn_part);
                                 if let Ok(target_ty) = sub_parser.parse_fn_type_sig(false) {
-                                    return Ok(vec![ModuleItem::Decl(Decl::TypeAlias(
-                                        TypeAliasDecl {
-                                            span: Span {
-                                                start: v.span.start,
-                                                end: v.span.end,
+                                    if sub_parser.peek().is_none() {
+                                        return Ok(vec![ModuleItem::Decl(Decl::TypeAlias(
+                                            TypeAliasDecl {
+                                                span: Span {
+                                                    start: v.span.start,
+                                                    end: v.span.end,
+                                                },
+                                                ident: ident.clone(),
+                                                target_ty,
+                                                is_pub: v.is_pub,
                                             },
-                                            ident: ident.clone(),
-                                            target_ty,
-                                            is_pub: v.is_pub,
-                                        },
-                                    ))]);
+                                        ))]);
+                                    }
                                 }
                             }
                         }

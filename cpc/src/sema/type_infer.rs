@@ -716,13 +716,23 @@ impl Analyzer {
                     }
                 }
                 let mut callee_ty = self.infer_type(&call.callee)?;
-                if let Type::Ref(id) = &callee_ty {
-                    if let Some(target) = self.type_aliases.get(&id.sym).cloned() {
-                        callee_ty = target;
+                let mut alias_depth = 0;
+                while alias_depth < 16 {
+                    alias_depth += 1;
+                    match callee_ty {
+                        Type::Ref(ref id) => {
+                            if let Some(target) = self.type_aliases.get(&id.sym).cloned() {
+                                callee_ty = target;
+                                continue;
+                            }
+                            break;
+                        }
+                        Type::RawPtr { inner, .. } | Type::BorrowType { inner, .. } => {
+                            callee_ty = *inner;
+                            continue;
+                        }
+                        _ => break,
                     }
-                }
-                while let Type::RawPtr { inner, .. } | Type::BorrowType { inner, .. } = &callee_ty {
-                    callee_ty = *inner.clone();
                 }
                 match callee_ty {
                     Type::Fn(params, ret) => {

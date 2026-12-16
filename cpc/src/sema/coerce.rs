@@ -568,6 +568,20 @@ impl Analyzer {
                 return true;
             }
         }
+        if matches!(target, Type::Fn(_, _) | Type::CFn(_, _)) {
+            if let Type::BorrowType {
+                inner: s_inner,
+                is_mut: false,
+                ..
+            } = src
+            {
+                if matches!(&**s_inner, Type::Fn(_, _) | Type::CFn(_, _))
+                    && self.can_coerce(target, s_inner, init_expr)
+                {
+                    return true;
+                }
+            }
+        }
 
         if let Type::Ref(id) = target {
             if matches!(

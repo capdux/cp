@@ -275,7 +275,7 @@ impl<'a> Parser<'a> {
         Ok(ty)
     }
 
-    pub(super) fn parse_fn_type_sig(&mut self, is_c: bool) -> ParseResult<Type> {
+    pub(crate) fn parse_fn_type_sig(&mut self, is_c: bool) -> ParseResult<Type> {
         self.expect(Token::Fn)?;
         self.parse_fn_type_sig_body(is_c)
     }

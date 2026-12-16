@@ -1600,6 +1600,23 @@ impl Analyzer {
     pub(super) fn extract_const_type_alias(&self, init: &Expr) -> Option<Type> {
         match init {
             Expr::TypeVal { ty, .. } => Some(ty.clone()),
+            Expr::Zig(z) => {
+                let trimmed = z.code.trim();
+                let fn_part = trimmed
+                    .strip_prefix("*const")
+                    .or_else(|| trimmed.strip_prefix('*'))
+                    .map(str::trim_start)
+                    .unwrap_or(trimmed);
+                if fn_part.starts_with("fn ") || fn_part.starts_with("fn(") {
+                    let mut sub_parser = crate::parser::Parser::new(fn_part);
+                    if let Ok(target_ty) = sub_parser.parse_fn_type_sig(false) {
+                        if sub_parser.peek().is_none() {
+                            return Some(target_ty);
+                        }
+                    }
+                }
+                None
+            }
             Expr::Ident(id) => match id.sym.as_str() {
                 "u8" => Some(Type::U8),
                 "i8" => Some(Type::I8),
