@@ -30,3 +30,8 @@
   - `cap/src/main.zig` & `cap/src/js_test_runner.zig`：实现 `cap test --jobs <N>` 多线程并行前端测试引擎（主线程预热 `g_qjs`/`g_swc`、每线程独立 `Arena` 与 QuickJS 实例、原子重命名写 `.cap/js-cache/`、100% 确定性原序输出与 `--json` 兼容），CapPage `packages/core/test`（8 文件）由 `218ms` 提速至 `74ms`（**~3.0x**）。
   - `cap/src/task.zig`：修复 `collectCapPrebuiltLinkFlags` 漏链接 `prebuilt/linux-x86_64/lib*.a` 静态垫片与 C++ 垫片缺失 `-lstdc++` 的缺陷（覆盖 DuckDB、OpenCV 等 37 个 C/C++ `@cap/*` 包）。
   - 新增 `cap/test/testCapDuckdb.cp`（2/2 PASS）与 `cap/test/testCapOpencv.cp`（5/5 PASS），并修复全部剩余 8 个陈旧 `testPkg*.cp` 套件（`LightningCss`/`Less`/`Mdx`/`MinifyHtml`/`Oxfmt`/`Oxlint`/`Sass`/`Tailwind`），全仓原生 `.so` `testPkg*.cp` 真实断言 **100% 全绿**。
+- **跨 AGY 优化与编译器/C++ 引擎测试补齐**（结单 `task-capdux-20261216-tls-pending-poll-unwatch`）：
+  - `lib/crypto/tlsServer.cp`：通过 `dlsym` 加载 `SSL_pending` 并在 `TlsConn` 暴露 `pub fn pending(): usize`，支持 HTTP/1.1 Keep-Alive 归还 TLS fd 到 EventLoop 前探测 OpenSSL 内部读缓冲剩余字节；
+  - `lib/event/filePoll.cp`：`PollEngine.poll()` 引入 `in_poll` + 延迟 `compactRemoved()` 机制，回调内调用 `unwatch()`/`unregister()` 不再提前 swap-remove 导致跳过被换入槽位的当轮 `revents`；
+  - `cpc/src/codegen/runtime_emit.rs`（同步 `cpc_dev/src/`，已发布 Release `cpc`）：`cp_eq` 补齐跨 `.error_set`（如 `anyerror == MyError.Variant`）比较分支；
+  - 新增 4 套零外部夹具 C/C++ 原生引擎回归测试：`testCapCurl.cp`（3/3）、`testCapOpenblas.cp`（5/5）、`testCapDav1d.cp`（3/3）、`testCapPdfium.cp`（2/2），全部 `cap test -m` PASS。

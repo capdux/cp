@@ -76,6 +76,7 @@ const FnSslNew = *const fn (OpaquePtr) callconv(.c) OpaquePtrOpt;
 const FnSslSetFd = *const fn (OpaquePtr, c_int) callconv(.c) c_int;
 const FnSslAccept = *const fn (OpaquePtr) callconv(.c) c_int;
 const FnSslRead = *const fn (OpaquePtr, OpaquePtr, c_int) callconv(.c) c_int;
+const FnSslPending = *const fn (OpaquePtr) callconv(.c) c_int;
 const FnSslWrite = *const fn (OpaquePtr, ConstOpaquePtr, c_int) callconv(.c) c_int;
 const FnSslShutdown = *const fn (OpaquePtr) callconv(.c) c_int;
 const FnSslFree = *const fn (OpaquePtr) callconv(.c) void;
@@ -113,6 +114,7 @@ type FnSslNewOpt = FnSslNew?;
 type FnSslSetFdOpt = FnSslSetFd?;
 type FnSslAcceptOpt = FnSslAccept?;
 type FnSslReadOpt = FnSslRead?;
+type FnSslPendingOpt = FnSslPending?;
 type FnSslWriteOpt = FnSslWrite?;
 type FnSslShutdownOpt = FnSslShutdown?;
 type FnSslFreeOpt = FnSslFree?;
@@ -155,6 +157,7 @@ struct OpenSslApi {
     ssl_set_fd: FnSslSetFdOpt = null,
     ssl_accept: FnSslAcceptOpt = null,
     ssl_read: FnSslReadOpt = null,
+    ssl_pending: FnSslPendingOpt = null,
     ssl_write: FnSslWriteOpt = null,
     ssl_shutdown: FnSslShutdownOpt = null,
     ssl_free: FnSslFreeOpt = null,
@@ -239,6 +242,7 @@ fn tlsEnsureApiLoaded()! {
     g_ssl_api.ssl_set_fd = tlsLoadSym(FnSslSetFd, ssl_h, "SSL_set_fd");
     g_ssl_api.ssl_accept = tlsLoadSym(FnSslAccept, ssl_h, "SSL_accept");
     g_ssl_api.ssl_read = tlsLoadSym(FnSslRead, ssl_h, "SSL_read");
+    g_ssl_api.ssl_pending = tlsLoadSym(FnSslPending, ssl_h, "SSL_pending");
     g_ssl_api.ssl_write = tlsLoadSym(FnSslWrite, ssl_h, "SSL_write");
     g_ssl_api.ssl_shutdown = tlsLoadSym(FnSslShutdown, ssl_h, "SSL_shutdown");
     g_ssl_api.ssl_free = tlsLoadSym(FnSslFree, ssl_h, "SSL_free");
@@ -932,6 +936,18 @@ pub struct TlsConn {
 
     fn sni(): []const u8 {
         return _.sni_buf[0.._.sni_len];
+    }
+
+    /// Returns the number of buffered, already-decrypted bytes waiting in OpenSSL's internal read buffer
+    /// (via `SSL_pending`). Useful before returning a keep-alive TLS fd to an EventLoop.
+    pub fn pending(): usize {
+        if (_.ssl == null) return 0;
+        if (g_ssl_api.ssl_pending == null) return 0;
+        const ssl = _.ssl.?;
+        const f_pending = g_ssl_api.ssl_pending.?;
+        const rc = f_pending(ssl);
+        if (rc <= 0) return 0;
+        return @intCast(rc);
     }
 
     fn read(*_, buf: []u8): usize! {

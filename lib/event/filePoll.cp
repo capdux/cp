@@ -18,6 +18,7 @@ pub struct FilePollRegistration {
     pub events: u32 = 0;
     pub callback: PollCallback = undefined;
     pub ctx: *!? = null;
+    pub removed: bool = false;
 }
 
 pub class PollEngine {
@@ -25,27 +26,37 @@ pub class PollEngine {
     poll_fds: []std.os.linux.pollfd = [];
     capacity: usize = 0;
     len: usize = 0;
+    in_poll: bool = false;
+    has_pending_unwatch: bool = false;
 
     pub static fn init(): *PollEngine {
         let pe = std.heap.page_allocator.create(PollEngine) catch unreachable;
         pe.capacity = 32;
         pe.len = 0;
+        pe.in_poll = false;
+        pe.has_pending_unwatch = false;
         pe.regs = std.heap.page_allocator.alloc(FilePollRegistration, 32) catch unreachable;
         pe.poll_fds = std.heap.page_allocator.alloc(std.os.linux.pollfd, 32) catch unreachable;
         return pe;
     }
 
     pub fn count(): usize {
-        return _.len;
+        if (!_.has_pending_unwatch) return _.len;
+        let active: usize = 0;
+        for (i of 0.._.len) {
+            if (!_.regs[i].removed) active += 1;
+        }
+        return active;
     }
 
     pub fn register(*_, fd: i32, events: u32, cb: PollCallback, ctx: *!?): bool {
-        // If already registered, update
+        // If already registered, update (also revives a deferred-unwatched slot in the same poll round)
         for (i of 0.._.len) {
             if (_.regs[i].fd == fd) {
                 _.regs[i].events = events;
                 _.regs[i].callback = cb;
                 _.regs[i].ctx = ctx;
+                _.regs[i].removed = false;
                 let z_events: i16 = 0;
                 if ((events & PollEvents.Readable) != 0) z_events |= std.os.linux.POLL.IN;
                 if ((events & PollEvents.Writable) != 0) z_events |= std.os.linux.POLL.OUT;
@@ -75,6 +86,7 @@ pub class PollEngine {
         _.regs[idx].events = events;
         _.regs[idx].callback = cb;
         _.regs[idx].ctx = ctx;
+        _.regs[idx].removed = false;
 
         let z_events: i16 = 0;
         if ((events & PollEvents.Readable) != 0) z_events |= std.os.linux.POLL.IN;
@@ -90,6 +102,13 @@ pub class PollEngine {
         if (_.len == 0) return false;
         for (i of 0.._.len) {
             if (_.regs[i].fd == fd) {
+                if (_.in_poll) {
+                    if (_.regs[i].removed) return false;
+                    _.regs[i].removed = true;
+                    _.poll_fds[i].revents = 0;
+                    _.has_pending_unwatch = true;
+                    return true;
+                }
                 _.len -= 1;
                 if (i < _.len) {
                     _.regs[i] = _.regs[_.len];
@@ -101,11 +120,29 @@ pub class PollEngine {
         return false;
     }
 
+    fn compactRemoved(*_) {
+        if (!_.has_pending_unwatch) return;
+        let i: usize = 0;
+        while (i < _.len) {
+            if (_.regs[i].removed) {
+                _.len -= 1;
+                if (i < _.len) {
+                    _.regs[i] = _.regs[_.len];
+                    _.poll_fds[i] = _.poll_fds[_.len];
+                }
+            } else {
+                i += 1;
+            }
+        }
+        _.has_pending_unwatch = false;
+    }
+
     pub fn poll(*_, timeout_ms: i32): usize {
         if (_.len == 0) return 0;
 
-        let slice = _.poll_fds[0.._.len];
-        for (i of 0.._.len) {
+        const poll_len = _.len;
+        let slice = _.poll_fds[0..poll_len];
+        for (i of 0..poll_len) {
             slice[i].revents = 0;
         }
 
@@ -113,20 +150,28 @@ pub class PollEngine {
         const ready_count: usize = if (@as(isize, @bitCast(rc)) < 0) 0 else rc;
         if (ready_count == 0) return 0;
 
+        _.in_poll = true;
+        defer {
+            _.in_poll = false;
+            _.compactRemoved();
+        }
+
         let dispatched: usize = 0;
         let i: usize = 0;
-        while (i < _.len) {
-            const revents = _.poll_fds[i].revents;
-            if (revents != 0) {
-                let flags: u32 = 0;
-                if ((revents & std.os.linux.POLL.IN) != 0) flags |= PollEvents.Readable;
-                if ((revents & std.os.linux.POLL.OUT) != 0) flags |= PollEvents.Writable;
-                if ((revents & std.os.linux.POLL.ERR) != 0) flags |= PollEvents.Error;
-                if ((revents & std.os.linux.POLL.HUP) != 0) flags |= PollEvents.Hup;
+        while (i < poll_len) {
+            if (!_.regs[i].removed) {
+                const revents = _.poll_fds[i].revents;
+                if (revents != 0) {
+                    let flags: u32 = 0;
+                    if ((revents & std.os.linux.POLL.IN) != 0) flags |= PollEvents.Readable;
+                    if ((revents & std.os.linux.POLL.OUT) != 0) flags |= PollEvents.Writable;
+                    if ((revents & std.os.linux.POLL.ERR) != 0) flags |= PollEvents.Error;
+                    if ((revents & std.os.linux.POLL.HUP) != 0) flags |= PollEvents.Hup;
 
-                const reg = _.regs[i];
-                reg.callback(reg.fd, flags, reg.ctx);
-                dispatched += 1;
+                    const reg = _.regs[i];
+                    reg.callback(reg.fd, flags, reg.ctx);
+                    dispatched += 1;
+                }
             }
             i += 1;
         }
