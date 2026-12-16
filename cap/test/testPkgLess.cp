@@ -9,7 +9,7 @@ import {
     DEFAULT_LESS_SOURCEMAP_OPTS,
     lessPlugin,
 } from "@cap/less";
-import { VinylPipeline, DestOptions } from "cap:task";
+import { src, DestOptions } from "cap:task";
 
 fn testIo(): std.Io {
     return std.Io.Threaded.global_single_threaded.io();
@@ -61,18 +61,21 @@ test("2. @cap/less + cap:task — 4-thread parallel .less -> .css + .css.map", (
         f.close(io);
     }
 
-    let pipe = VinylPipeline.src(alloc, "temp/test_pkg_less_mt/src", "*.less")?;
+    let pipe = src(alloc, "temp/test_pkg_less_mt/src/*.less")?;
     defer pipe.deinit();
 
-    pipe.usePlugin(lessPlugin(), 4)?;
-    const written = pipe.destWithOptions("temp/test_pkg_less_mt/dist", DestOptions{
+    * = pipe.usePlugin(lessPlugin(), 4)?;
+    * = pipe.destWithOptions("temp/test_pkg_less_mt/dist", DestOptions{
         .sourcemaps = true,
     })?;
-    expect(written).toEqual(4);
+    expect(pipe.written_count).toEqual(4);
 
     const css0 = cwd.readFileAlloc(io, "temp/test_pkg_less_mt/dist/p0.css", alloc, .limited(64 * 1024))?;
     defer alloc.free(css0);
     expect(std.mem.indexOf(u8, css0, ".page .title") != null).toBe(true);
     expect(std.mem.indexOf(u8, css0, "#123456") != null).toBe(true);
-    expect(std.mem.indexOf(u8, css0, "sourceMappingURL=p0.css.map") != null).toBe(true);
+
+    const map0 = cwd.readFileAlloc(io, "temp/test_pkg_less_mt/dist/p0.css.map", alloc, .limited(64 * 1024))?;
+    defer alloc.free(map0);
+    expect(std.mem.indexOf(u8, map0, "\"version\":3") != null).toBe(true);
 });

@@ -10,7 +10,7 @@ import {
     SINGLE_QUOTE_NO_SEMI_OPTS,
     oxfmtPlugin,
 } from "@cap/oxfmt";
-import { VinylPipeline } from "cap:task";
+import { src } from "cap:task";
 
 fn testIo(): std.Io {
     return std.Io.Threaded.global_single_threaded.io();
@@ -62,12 +62,12 @@ test("2. @cap/oxfmt + cap:task — 4-thread parallel TS formatting pipeline", ()
         f.close(io);
     }
 
-    let pipe = VinylPipeline.src(alloc, "temp/test_pkg_oxfmt_mt/src", "*.ts")?;
+    let pipe = src(alloc, "temp/test_pkg_oxfmt_mt/src/*.ts")?;
     defer pipe.deinit();
 
-    pipe.usePlugin(oxfmtPlugin(), 4)?;
-    const written = pipe.dest("temp/test_pkg_oxfmt_mt/dist")?;
-    expect(written).toEqual(4);
+    * = pipe.usePlugin(oxfmtPlugin(), 4)?;
+    * = pipe.dest("temp/test_pkg_oxfmt_mt/dist")?;
+    expect(pipe.written_count).toEqual(4);
 
     const out_a = cwd.readFileAlloc(io, "temp/test_pkg_oxfmt_mt/dist/a.ts", alloc, .limited(64 * 1024))?;
     defer alloc.free(out_a);

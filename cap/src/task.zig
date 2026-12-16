@@ -777,14 +777,46 @@ pub fn collectCapPrebuiltLinkFlags(
             try zig_argv.append(allocator, "-rpath");
             try zig_argv.append(allocator, pb_dir);
 
+            var static_archives: std.ArrayList([]u8) = .empty;
+            defer static_archives.deinit(allocator);
+            var shared_flags: std.ArrayList([]u8) = .empty;
+            defer shared_flags.deinit(allocator);
+
             var it = dir.iterate();
             while (try it.next(main_mod.global_io)) |entry| {
-                if (std.mem.startsWith(u8, entry.name, "lib") and std.mem.endsWith(u8, entry.name, ".so")) {
+                if (std.mem.startsWith(u8, entry.name, "lib") and std.mem.endsWith(u8, entry.name, ".a")) {
+                    const a_path = try std.fmt.allocPrint(allocator, "{s}/{s}", .{ pb_dir, entry.name });
+                    try owned_strs.append(allocator, a_path);
+                    try static_archives.append(allocator, a_path);
+                } else if (std.mem.startsWith(u8, entry.name, "lib") and std.mem.endsWith(u8, entry.name, ".so")) {
                     const lib_stem = entry.name[3 .. entry.name.len - 3];
                     const lflag = try std.fmt.allocPrint(allocator, "-l{s}", .{lib_stem});
                     try owned_strs.append(allocator, lflag);
-                    try zig_argv.append(allocator, lflag);
+                    try shared_flags.append(allocator, lflag);
                 }
+            }
+            // Append static shims (.a) before shared libs (-l) so ELF linkers resolve shim -> .so symbols
+            for (static_archives.items) |a_path| {
+                try zig_argv.append(allocator, a_path);
+            }
+            for (shared_flags.items) |lflag| {
+                try zig_argv.append(allocator, lflag);
+            }
+            // If package has C++ shim sources in c/, link libstdc++
+            if (static_archives.items.len > 0) {
+                const c_dir_path = try std.fmt.allocPrint(allocator, "{s}/c", .{pkg_dir});
+                defer allocator.free(c_dir_path);
+                if (std.Io.Dir.openDir(.cwd(), main_mod.global_io, c_dir_path, .{ .iterate = true })) |cdir_val| {
+                    var cdir = cdir_val;
+                    defer cdir.close(main_mod.global_io);
+                    var cit = cdir.iterate();
+                    while (try cit.next(main_mod.global_io)) |centry| {
+                        if (std.mem.endsWith(u8, centry.name, ".cpp") or std.mem.endsWith(u8, centry.name, ".cc") or std.mem.endsWith(u8, centry.name, ".cxx")) {
+                            try zig_argv.append(allocator, "-lstdc++");
+                            break;
+                        }
+                    }
+                } else |_| {}
             }
             break;
         }

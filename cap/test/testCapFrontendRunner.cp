@@ -366,6 +366,43 @@ fn main(): !void {
         expect(!hasSubstring(res.stderr, "CAP Test Runner"));
     }
 
+    // Run `cap test --jobs 4 --json` inside TMP_ROOT and assert parallel execution + deterministic ordering
+    {
+        const argv: [5][]const u8 = .{ "/root/.cap/bin/cap", "test", "--jobs", "4", "--json" };
+        const res = std.process.run(alloc, io, .{
+            .argv = &argv,
+            .cwd = .{ .path = TMP_ROOT },
+        })?;
+        defer alloc.free(res.stdout);
+        defer alloc.free(res.stderr);
+
+        const code = exitCodeOf(res.term);
+        if (code != 0) {
+            std.debug.print("cap test --jobs 4 --json failed (code={d}):\nSTDOUT:\n{s}\nSTDERR:\n{s}\n", .{ code, res.stdout, res.stderr });
+        }
+        expect_eq(code, 0);
+        const parsed = std.json.parseFromSlice(std.json.Value, alloc, res.stdout, .{})?;
+        defer parsed.deinit();
+        expect(hasSubstring(res.stdout, "\"passed\":6,\"failed\":0,\"total\":6"));
+        expect(hasSubstring(res.stdout, "\"duration_ms\":"));
+        expect(hasSubstring(res.stdout, "\"tests\":["));
+        expect(!hasSubstring(res.stderr, "CAP Test Runner"));
+
+        // Verify deterministic ordering of all 6 test files in JSON output
+        const idx1 = std.mem.indexOf(u8, res.stdout, "01_esm.test.js") orelse 999999;
+        const idx2 = std.mem.indexOf(u8, res.stdout, "02_cjs.test.cjs") orelse 999999;
+        const idx3 = std.mem.indexOf(u8, res.stdout, "03_ts.test.ts") orelse 999999;
+        const idx4 = std.mem.indexOf(u8, res.stdout, "04_tsx.test.tsx") orelse 999999;
+        const idx5 = std.mem.indexOf(u8, res.stdout, "05_wintercg.test.js") orelse 999999;
+        const idx6 = std.mem.indexOf(u8, res.stdout, "06_timers.test.js") orelse 999999;
+        expect(idx1 < idx2);
+        expect(idx2 < idx3);
+        expect(idx3 < idx4);
+        expect(idx4 < idx5);
+        expect(idx5 < idx6);
+        expect(idx6 < 999999);
+    }
+
     // Verify `cap test --help` documents frontend extensions, --bail, and --json
     {
         const argv: [3][]const u8 = .{ "/root/.cap/bin/cap", "test", "--help" };
@@ -382,5 +419,5 @@ fn main(): !void {
         expect(hasSubstring(res.stderr, ".tsx"));
     }
 
-    std.debug.print("PASS: testCapFrontendRunner (ESM + CJS + TS/TSX + .cap/js-cache + WinterCG + Timers + --bail/-x + --json + --help)\n", .{});
+    std.debug.print("PASS: testCapFrontendRunner (ESM + CJS + TS/TSX + .cap/js-cache + WinterCG + Timers + --bail/-x + --json + --jobs 4 + --help)\n", .{});
 }

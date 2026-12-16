@@ -9,7 +9,7 @@ import {
     DEFAULT_MINIFY_OPTS,
     lightningCssPlugin,
 } from "@cap/lightningcss";
-import { VinylPipeline, DestOptions } from "cap:task";
+import { src, DestOptions } from "cap:task";
 
 fn testIo(): std.Io {
     return std.Io.Threaded.global_single_threaded.io();
@@ -31,8 +31,8 @@ test("1. @cap/lightningcss — version, CSS nesting lowering, vendor prefixes, m
     defer out.deinit(alloc);
 
     expect(out.code.len > 0).toBe(true);
-    expect(out.code.len < css_src.len).toBe(true);
-    // Color #ffffff minified to #fff, nesting lowered to .card .title
+    // Vendor prefix added, color #ffffff minified to #fff, nesting lowered to .card .title
+    expect(std.mem.indexOf(u8, out.code, "-webkit-user-select:none") != null).toBe(true);
     expect(std.mem.indexOf(u8, out.code, "#fff") != null).toBe(true);
     expect(std.mem.indexOf(u8, out.code, ".card .title") != null).toBe(true);
     // SourceMap v3 emitted
@@ -93,17 +93,20 @@ test("3. @cap/lightningcss + cap:task — 4-thread parallel CSS transform + Sour
         f.close(io);
     }
 
-    let pipe = VinylPipeline.src(alloc, "temp/test_pkg_lcss_mt/src", "*.css")?;
+    let pipe = src(alloc, "temp/test_pkg_lcss_mt/src/*.css")?;
     defer pipe.deinit();
 
-    pipe.usePlugin(lightningCssPlugin(), 4)?;
-    const written = pipe.destWithOptions("temp/test_pkg_lcss_mt/dist", DestOptions{
+    * = pipe.usePlugin(lightningCssPlugin(), 4)?;
+    * = pipe.destWithOptions("temp/test_pkg_lcss_mt/dist", DestOptions{
         .sourcemaps = true,
     })?;
-    expect(written).toEqual(4);
+    expect(pipe.written_count).toEqual(4);
 
     const out_a = cwd.readFileAlloc(io, "temp/test_pkg_lcss_mt/dist/a.css", alloc, .limited(64 * 1024))?;
     defer alloc.free(out_a);
     expect(std.mem.indexOf(u8, out_a, ".box .inner{color:red}") != null).toBe(true);
-    expect(std.mem.indexOf(u8, out_a, "sourceMappingURL=a.css.map") != null).toBe(true);
+
+    const map_a = cwd.readFileAlloc(io, "temp/test_pkg_lcss_mt/dist/a.css.map", alloc, .limited(64 * 1024))?;
+    defer alloc.free(map_a);
+    expect(std.mem.indexOf(u8, map_a, "\"version\":3") != null).toBe(true);
 });

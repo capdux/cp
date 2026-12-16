@@ -10,7 +10,7 @@ import {
     DEFAULT_DEV_OPTS,
     tailwindPlugin,
 } from "@cap/tailwind";
-import { VinylPipeline } from "cap:task";
+import { src } from "cap:task";
 
 fn testIo(): std.Io {
     return std.Io.Threaded.global_single_threaded.io();
@@ -80,12 +80,12 @@ test("3. @cap/tailwind + cap:task — VinylPipeline.usePlugin(tailwindPlugin(), 
         f.close(io);
     }
 
-    let pipe = VinylPipeline.src(alloc, "temp/test_pkg_tw_task/src", "*.css")?;
+    let pipe = src(alloc, "temp/test_pkg_tw_task/src/*.css")?;
     defer pipe.deinit();
 
-    pipe.usePlugin(tailwindPlugin(), 2)?;
-    const written = pipe.dest("temp/test_pkg_tw_task/dist")?;
-    expect(written).toEqual(1);
+    * = pipe.usePlugin(tailwindPlugin(), 2)?;
+    * = pipe.dest("temp/test_pkg_tw_task/dist")?;
+    expect(pipe.written_count).toEqual(1);
 
     const out_css = cwd.readFileAlloc(io, "temp/test_pkg_tw_task/dist/app.css", alloc, .limited(256 * 1024))?;
     defer alloc.free(out_css);

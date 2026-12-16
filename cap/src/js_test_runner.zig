@@ -31,7 +31,7 @@ pub fn isFrontendTestFileName(name: []const u8) bool {
         std.mem.startsWith(u8, stem, "test_");
 }
 
-fn needsSwcTranspile(path: []const u8) bool {
+pub fn needsSwcTranspile(path: []const u8) bool {
     return std.mem.endsWith(u8, path, ".ts") or
         std.mem.endsWith(u8, path, ".mts") or
         std.mem.endsWith(u8, path, ".cts") or
@@ -165,6 +165,16 @@ fn ensureSwc(allocator: std.mem.Allocator) JsTestError!*SwcApi {
     return &g_swc.?;
 }
 
+/// Pre-initialize QuickJS (and SWC if any test file needs transpilation) on the
+/// main thread before spawning parallel worker threads so workers never race on
+/// lazy global initialization.
+pub fn warmUpEngines(allocator: std.mem.Allocator, has_ts: bool) JsTestError!void {
+    _ = try ensureQjs(allocator);
+    if (has_ts) {
+        _ = try ensureSwc(allocator);
+    }
+}
+
 // ---------------------------------------------------------------------------
 // SWC Transpile + .cap/js-cache/ content-hash incremental cache
 // ---------------------------------------------------------------------------
@@ -225,12 +235,27 @@ fn transpileWithSwcCached(allocator: std.mem.Allocator, filename: []const u8, so
     const code_slice = if (out_code) |p| p[0..out_code_len] else "";
     const duped = allocator.dupe(u8, code_slice) catch return JsTestError.OutOfMemory;
 
-    // 3. Best-effort write to .cap/js-cache/
+    // 3. Best-effort atomic write to .cap/js-cache/ (safe under parallel --jobs workers)
     main_mod.fs_shim.cwd().createDirPath(main_mod.global_io, ".cap/js-cache") catch {};
-    if (main_mod.fs_shim.cwd().createFile(cache_path, .{})) |f| {
-        defer f.close(main_mod.global_io);
-        f.writeStreamingAll(main_mod.global_io, duped) catch {};
-    } else |_| {}
+    const tid = std.Thread.getCurrentId();
+    const tmp_cache_path = std.fmt.allocPrint(allocator, ".cap/js-cache/{x:0>16}.tmp.{d}", .{ hash, tid }) catch null;
+    if (tmp_cache_path) |tp| {
+        defer allocator.free(tp);
+        if (main_mod.fs_shim.cwd().createFile(tp, .{})) |f| {
+            const write_ok = blk: {
+                defer f.close(main_mod.global_io);
+                f.writeStreamingAll(main_mod.global_io, duped) catch break :blk false;
+                break :blk true;
+            };
+            if (write_ok) {
+                main_mod.fs_shim.cwd().rename(tp, cache_path) catch {
+                    main_mod.fs_shim.cwd().deleteFile(tp) catch {};
+                };
+            } else {
+                main_mod.fs_shim.cwd().deleteFile(tp) catch {};
+            }
+        } else |_| {}
+    }
 
     return duped;
 }

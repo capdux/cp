@@ -8,3 +8,8 @@
 - **十大瘦身原生引擎巡检与 `cpc`/`cap test -m` 双重深层 Bug 根治**：
   - 10 大瘦身 Rust `cdylib` 引擎（`wasmtime`/`datafusion`/`diesel`/`blst`/`usvg`/`rustybuzz`/`syntect`/`sea-query`/`xml5ever`/`icu-segmenter`）全量 `cap run -m` 10/10 PASS，零瘦身回退；
   - 巡检同时挖出并根治两处深层工具链 Bug：① `cpc --emit-dir` 对顶层 `test(...)` 无显式 `main()` 的文件静默丢弃顶层语句生成空 `main()`（升级 `cpc-modular-v3` 入口缓存并合成 `cp_main` + 同步箭头函数直出）；② `cap test -m` 漏调 `collectCapPrebuiltLinkFlags`。同步为 `cap test` 补齐 `--bail`/`-x`、`--json` 及永久回归套件 `testCapFrontendRunner.cp`。
+- **`@cap/wamr` 对齐 WPT `wasm/core/gc` & `bulk-memory` 3 处上游解释器修复**（`05cea95d9`）：
+  - 在不改动只读 `/data/dev/capsurf/` 前提下拷贝源码补丁，修复 `array.new_data`、`array.fill` 与 `table.init` 被动元素段 GC 引用对象共享，以原始 WASM 字节码验证 `ref.eq == 1` 与 classic/fast 双解释器零警告编译全绿，产出 572 KB `libiwasm.so.2.4.3` 与可复现补丁 `wamr_gc_3bugs.patch`。
+- **`cap test --jobs <N>` 并行提速 3.0x、C/C++ 静态垫片链接修复与全量 `testPkg*` 真实断言收官**：
+  - 为 `cap test` 前端测试落地无锁任务窃取 + 每线程独立 QuickJS 实例的 `--jobs <N>` 并行执行，CapPage `packages/core/test` 由 `218ms` 降至 `74ms`；
+  - 补齐 `testCapDuckdb.cp` 与 `testCapOpencv.cp` 覆盖时捕获 `cap/src/task.zig` 漏链接 `lib*.a` 静态垫片与 `-lstdc++` 问题，修复后两大 C/C++ 引擎 `cap test -m` 开箱即过；同时完成全部剩余 10 个 `testPkg*.cp` 扫尾（23/23 真实断言全绿）。

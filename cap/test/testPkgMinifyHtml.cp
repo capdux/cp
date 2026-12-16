@@ -8,7 +8,7 @@ import {
     DEFAULT_MINIFY_OPTS,
     minifyHtmlPlugin,
 } from "@cap/minify-html";
-import { VinylPipeline } from "cap:task";
+import { src } from "cap:task";
 
 fn testIo(): std.Io {
     return std.Io.Threaded.global_single_threaded.io();
@@ -78,12 +78,12 @@ test("2. @cap/minify-html + cap:task — 4-thread parallel HTML minification", (
         f.close(io);
     }
 
-    let pipe = VinylPipeline.src(alloc, "temp/test_pkg_mhtml_mt/src", "*.htm*")?;
+    let pipe = src(alloc, "temp/test_pkg_mhtml_mt/src/*.htm*")?;
     defer pipe.deinit();
 
-    pipe.usePlugin(minifyHtmlPlugin(), 4)?;
-    const written = pipe.dest("temp/test_pkg_mhtml_mt/dist")?;
-    expect(written).toEqual(4);
+    * = pipe.usePlugin(minifyHtmlPlugin(), 4)?;
+    * = pipe.dest("temp/test_pkg_mhtml_mt/dist")?;
+    expect(pipe.written_count).toEqual(4);
 
     const out_a = cwd.readFileAlloc(io, "temp/test_pkg_mhtml_mt/dist/a.html", alloc, .limited(64 * 1024))?;
     defer alloc.free(out_a);

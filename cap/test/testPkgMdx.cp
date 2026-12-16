@@ -9,7 +9,7 @@ import {
     JSX_OPTS,
     mdxPlugin,
 } from "@cap/mdx";
-import { VinylPipeline, DestOptions } from "cap:task";
+import { src, DestOptions } from "cap:task";
 
 fn testIo(): std.Io {
     return std.Io.Threaded.global_single_threaded.io();
@@ -37,7 +37,7 @@ test("1. @cap/mdx — version, MDX heading + JSX component compilation", () => {
     defer jsx_out.deinit(alloc);
 
     expect(jsx_out.code.len > 0).toBe(true);
-    expect(std.mem.indexOf(u8, jsx_out.code, "<h1>") != null).toBe(true);
+    expect(std.mem.indexOf(u8, jsx_out.code, "<_components.h1>") != null).toBe(true);
     expect(std.mem.indexOf(u8, jsx_out.code, "<Card") != null).toBe(true);
 });
 
@@ -64,16 +64,16 @@ test("2. @cap/mdx + cap:task — 4-thread parallel MDX to JSX compilation", () =
         f.close(io);
     }
 
-    let pipe = VinylPipeline.src(alloc, "temp/test_pkg_mdx_mt/src", "*.mdx")?;
+    let pipe = src(alloc, "temp/test_pkg_mdx_mt/src/*.mdx")?;
     defer pipe.deinit();
 
-    pipe.usePlugin(mdxPlugin(), 4)?;
-    const written = pipe.destWithOptions("temp/test_pkg_mdx_mt/dist", DestOptions{})?;
-    expect(written).toEqual(4);
+    * = pipe.usePlugin(mdxPlugin(), 4)?;
+    * = pipe.destWithOptions("temp/test_pkg_mdx_mt/dist", DestOptions{})?;
+    expect(pipe.written_count).toEqual(4);
 
     const out_a = cwd.readFileAlloc(io, "temp/test_pkg_mdx_mt/dist/a.jsx", alloc, .limited(64 * 1024))?;
     defer alloc.free(out_a);
-    expect(std.mem.indexOf(u8, out_a, "<h1>") != null).toBe(true);
+    expect(std.mem.indexOf(u8, out_a, "<_components.h1>") != null).toBe(true);
     expect(std.mem.indexOf(u8, out_a, "Doc Page") != null).toBe(true);
     expect(std.mem.indexOf(u8, out_a, "<Badge") != null).toBe(true);
 });

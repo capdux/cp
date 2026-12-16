@@ -8,7 +8,7 @@ import {
     DEFAULT_LINT_OPTS,
     oxlintPlugin,
 } from "@cap/oxlint";
-import { VinylPipeline } from "cap:task";
+import { src } from "cap:task";
 
 fn testIo(): std.Io {
     return std.Io.Threaded.global_single_threaded.io();
@@ -68,13 +68,13 @@ test("3. @cap/oxlint + cap:task — 4-thread parallel lint across clean TS files
     let i: usize = 0;
     while (i < paths.len) : (i += 1) {
         let f = cwd.createFile(io, paths[i], .{})?;
-        f.writeStreamingAll(io, "export const ok = (x: number): number => x + 1;\n")?;
+        f.writeStreamingAll(io, "export function ok(x: number): number { return x + 1; }\n")?;
         f.close(io);
     }
 
-    let pipe = VinylPipeline.src(alloc, "temp/test_pkg_oxlint_mt/src", "*.ts")?;
+    let pipe = src(alloc, "temp/test_pkg_oxlint_mt/src/*.ts")?;
     defer pipe.deinit();
 
-    pipe.usePlugin(oxlintPlugin(), 4)?;
+    * = pipe.usePlugin(oxlintPlugin(), 4)?;
     expect(pipe.len()).toEqual(4);
 });

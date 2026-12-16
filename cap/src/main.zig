@@ -4458,7 +4458,7 @@ fn handleTestWithFuzz(allocator: std.mem.Allocator, args: []const []const u8, de
                 \\  -x, --bail                Stop running remaining test files immediately on first failure
                 \\  --json                    Emit machine-readable JSON test report to stdout
                 \\  --fuzz                    Enable LLVM libFuzzer mode with AddressSanitizer
-                \\  --jobs <n>                Number of parallel fuzzer workers
+                \\  --jobs <n>                Number of parallel workers (frontend JS/TS tests or fuzzer)
                 \\  --repro <crash_file.bin>  Reproduce crash using saved input artifact
                 \\  -h, --help                Show this help message
                 \\
@@ -4588,12 +4588,35 @@ fn handleTestWithFuzz(allocator: std.mem.Allocator, args: []const []const u8, de
         return;
     }
 
+    const js_runner = @import("js_test_runner.zig");
+    const parsed_jobs: usize = if (fuzz_opts.jobs) |j_str|
+        std.fmt.parseInt(usize, j_str, 10) catch 1
+    else
+        1;
+    const clamped_jobs: usize = @min(@max(parsed_jobs, 1), 16);
+    const jobs_count: usize = @min(clamped_jobs, test_files.items.len);
+
+    var all_frontend = true;
+    var any_needs_swc = false;
+    for (test_files.items) |tfile| {
+        if (!js_runner.isFrontendExtension(tfile)) {
+            all_frontend = false;
+            break;
+        }
+        if (js_runner.needsSwcTranspile(tfile)) {
+            any_needs_swc = true;
+        }
+    }
+    const use_parallel_frontend = !fuzz_opts.is_fuzz and !fuzz_opts.bail and jobs_count > 1 and all_frontend;
+
     if (!fuzz_opts.json_output) {
         if (fuzz_opts.filter) |pat| {
             std.debug.print("Filter: '{s}' ({d}/{d} matched)\n", .{ pat, test_files.items.len, discovered_total });
         }
         if (fuzz_opts.is_fuzz) {
             std.debug.print("Discovered {d} fuzz target(s). Running with LLVM libFuzzer + ASan...\n\n", .{test_files.items.len});
+        } else if (use_parallel_frontend) {
+            std.debug.print("Discovered {d} test file(s). Running in parallel ({d} workers)...\n\n", .{ test_files.items.len, jobs_count });
         } else if (fuzz_opts.is_modular) {
             std.debug.print("Discovered {d} test file(s). Running in Debug mode (modular .cap/test-mod/)...\n\n", .{test_files.items.len});
         } else {
@@ -4607,57 +4630,152 @@ fn handleTestWithFuzz(allocator: std.mem.Allocator, args: []const []const u8, de
     defer json_results.deinit(allocator);
     const start_ts = std.Io.Timestamp.now(global_io, .awake);
 
-    for (test_files.items) |tfile| {
-        const file_start = std.Io.Timestamp.now(global_io, .awake);
-        if (!fuzz_opts.json_output) {
-            if (fuzz_opts.is_fuzz) {
-                std.debug.print("  ▶ [libFuzzer] Fuzzing {s} ...\n", .{tfile});
+    if (use_parallel_frontend) {
+        try js_runner.warmUpEngines(allocator, any_needs_swc);
+
+        const FrontendWorkerResult = struct {
+            passed: bool = false,
+            err_name: ?[]const u8 = null,
+            duration_ms: i64 = 0,
+        };
+        const FrontendWorkerCtx = struct {
+            files: []const []const u8,
+            timeout: ?[]const u8,
+            results: []FrontendWorkerResult,
+            next_idx: *std.atomic.Value(usize),
+        };
+        const WorkerFn = struct {
+            fn run(ctx: *const FrontendWorkerCtx) void {
+                var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+                defer arena.deinit();
+                while (true) {
+                    const idx = ctx.next_idx.fetchAdd(1, .monotonic);
+                    if (idx >= ctx.files.len) break;
+                    const tfile = ctx.files[idx];
+                    const file_start = std.Io.Timestamp.now(global_io, .awake);
+                    const run_res = js_runner.runFrontendTestSingleFile(arena.allocator(), tfile, ctx.timeout);
+                    const duration = file_start.durationTo(std.Io.Timestamp.now(global_io, .awake)).toMilliseconds();
+                    if (run_res) |_| {
+                        ctx.results[idx] = .{
+                            .passed = true,
+                            .err_name = null,
+                            .duration_ms = duration,
+                        };
+                    } else |err| {
+                        ctx.results[idx] = .{
+                            .passed = false,
+                            .err_name = @errorName(err),
+                            .duration_ms = duration,
+                        };
+                    }
+                    _ = arena.reset(.retain_capacity);
+                }
+            }
+        };
+
+        const results = try allocator.alloc(FrontendWorkerResult, test_files.items.len);
+        defer allocator.free(results);
+        @memset(results, .{});
+
+        var next_idx = std.atomic.Value(usize).init(0);
+        const ctx = FrontendWorkerCtx{
+            .files = test_files.items,
+            .timeout = fuzz_opts.timeout,
+            .results = results,
+            .next_idx = &next_idx,
+        };
+
+        var threads: [16]?std.Thread = @splat(null);
+        for (0..jobs_count) |w| {
+            threads[w] = std.Thread.spawn(.{}, WorkerFn.run, .{&ctx}) catch null;
+        }
+        for (0..jobs_count) |w| {
+            if (threads[w]) |t| t.join();
+        }
+        // Drain any remaining items if any thread spawn failed
+        WorkerFn.run(&ctx);
+
+        for (test_files.items, 0..) |tfile, idx| {
+            const r = results[idx];
+            if (r.passed) {
+                passed_count += 1;
+                if (fuzz_opts.json_output) {
+                    try json_results.append(allocator, .{
+                        .file = tfile,
+                        .passed = true,
+                        .duration_ms = r.duration_ms,
+                    });
+                } else {
+                    std.debug.print("  ▶ Running {s} ... ✓ PASSED ({d}ms)\n", .{ tfile, r.duration_ms });
+                }
             } else {
-                std.debug.print("  ▶ Running {s} ... ", .{tfile});
+                failed_count += 1;
+                const err_str = r.err_name orelse "TestExecutionFailed";
+                if (fuzz_opts.json_output) {
+                    try json_results.append(allocator, .{
+                        .file = tfile,
+                        .passed = false,
+                        .duration_ms = r.duration_ms,
+                        .err_name = err_str,
+                    });
+                } else {
+                    std.debug.print("  ▶ Running {s} ... ✗ FAILED ({s})\n", .{ tfile, err_str });
+                }
             }
         }
-
-        const is_frontend = @import("js_test_runner.zig").isFrontendExtension(tfile);
-        const run_res: anyerror!void = if (fuzz_opts.is_fuzz)
-            runFuzzSingleFile(allocator, tfile, fuzz_opts)
-        else if (is_frontend)
-            @import("js_test_runner.zig").runFrontendTestSingleFile(allocator, tfile, fuzz_opts.timeout)
-        else
-            runTestSingleFile(allocator, tfile, fuzz_opts.is_modular);
-
-        const duration = file_start.durationTo(std.Io.Timestamp.now(global_io, .awake)).toMilliseconds();
-
-        if (run_res) |_| {
-            passed_count += 1;
-            if (fuzz_opts.json_output) {
-                try json_results.append(allocator, .{
-                    .file = tfile,
-                    .passed = true,
-                    .duration_ms = duration,
-                });
-            } else {
-                std.debug.print("✓ PASSED ({d}ms)\n", .{duration});
-            }
-        } else |err| {
-            failed_count += 1;
-            if (fuzz_opts.json_output) {
-                try json_results.append(allocator, .{
-                    .file = tfile,
-                    .passed = false,
-                    .duration_ms = duration,
-                    .err_name = @errorName(err),
-                });
-            } else {
-                std.debug.print("✗ FAILED ({s})\n", .{@errorName(err)});
-                if (err == error.TestExecutionFailed and !is_frontend) {
-                    std.debug.print("    ↳ Tip: run `cap demangle` to decode Zig stack traces back to original CP lines.\n", .{});
+    } else {
+        for (test_files.items) |tfile| {
+            const file_start = std.Io.Timestamp.now(global_io, .awake);
+            if (!fuzz_opts.json_output) {
+                if (fuzz_opts.is_fuzz) {
+                    std.debug.print("  ▶ [libFuzzer] Fuzzing {s} ...\n", .{tfile});
+                } else {
+                    std.debug.print("  ▶ Running {s} ... ", .{tfile});
                 }
             }
-            if (fuzz_opts.bail) {
-                if (!fuzz_opts.json_output) {
-                    std.debug.print("  ⚡ --bail triggered: stopping remaining test(s).\n", .{});
+
+            const is_frontend = js_runner.isFrontendExtension(tfile);
+            const run_res: anyerror!void = if (fuzz_opts.is_fuzz)
+                runFuzzSingleFile(allocator, tfile, fuzz_opts)
+            else if (is_frontend)
+                js_runner.runFrontendTestSingleFile(allocator, tfile, fuzz_opts.timeout)
+            else
+                runTestSingleFile(allocator, tfile, fuzz_opts.is_modular);
+
+            const duration = file_start.durationTo(std.Io.Timestamp.now(global_io, .awake)).toMilliseconds();
+
+            if (run_res) |_| {
+                passed_count += 1;
+                if (fuzz_opts.json_output) {
+                    try json_results.append(allocator, .{
+                        .file = tfile,
+                        .passed = true,
+                        .duration_ms = duration,
+                    });
+                } else {
+                    std.debug.print("✓ PASSED ({d}ms)\n", .{duration});
                 }
-                break;
+            } else |err| {
+                failed_count += 1;
+                if (fuzz_opts.json_output) {
+                    try json_results.append(allocator, .{
+                        .file = tfile,
+                        .passed = false,
+                        .duration_ms = duration,
+                        .err_name = @errorName(err),
+                    });
+                } else {
+                    std.debug.print("✗ FAILED ({s})\n", .{@errorName(err)});
+                    if (err == error.TestExecutionFailed and !is_frontend) {
+                        std.debug.print("    ↳ Tip: run `cap demangle` to decode Zig stack traces back to original CP lines.\n", .{});
+                    }
+                }
+                if (fuzz_opts.bail) {
+                    if (!fuzz_opts.json_output) {
+                        std.debug.print("  ⚡ --bail triggered: stopping remaining test(s).\n", .{});
+                    }
+                    break;
+                }
             }
         }
     }

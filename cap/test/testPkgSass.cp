@@ -10,7 +10,7 @@ import {
     SOURCEMAP_OPTS,
     sassPlugin,
 } from "@cap/sass";
-import { VinylPipeline, DestOptions } from "cap:task";
+import { src, DestOptions } from "cap:task";
 
 fn testIo(): std.Io {
     return std.Io.Threaded.global_single_threaded.io();
@@ -95,18 +95,21 @@ test("3. @cap/sass + cap:task — 4-thread parallel SCSS to CSS + SourceMap comp
         f.close(io);
     }
 
-    let pipe = VinylPipeline.src(alloc, "temp/test_pkg_sass_mt/src", "*.scss")?;
+    let pipe = src(alloc, "temp/test_pkg_sass_mt/src/*.scss")?;
     defer pipe.deinit();
 
-    pipe.usePlugin(sassPlugin(), 4)?;
-    const written = pipe.destWithOptions("temp/test_pkg_sass_mt/dist", DestOptions{
+    * = pipe.usePlugin(sassPlugin(), 4)?;
+    * = pipe.destWithOptions("temp/test_pkg_sass_mt/dist", DestOptions{
         .sourcemaps = true,
     })?;
-    expect(written).toEqual(4);
+    expect(pipe.written_count).toEqual(4);
 
     const out_a = cwd.readFileAlloc(io, "temp/test_pkg_sass_mt/dist/a.css", alloc, .limited(64 * 1024))?;
     defer alloc.free(out_a);
     expect(std.mem.indexOf(u8, out_a, ".wrap .inner") != null).toBe(true);
     expect(std.mem.indexOf(u8, out_a, "#123456") != null).toBe(true);
-    expect(std.mem.indexOf(u8, out_a, "sourceMappingURL=a.css.map") != null).toBe(true);
+
+    const map_a = cwd.readFileAlloc(io, "temp/test_pkg_sass_mt/dist/a.css.map", alloc, .limited(64 * 1024))?;
+    defer alloc.free(map_a);
+    expect(std.mem.indexOf(u8, map_a, "\"version\":3") != null).toBe(true);
 });
