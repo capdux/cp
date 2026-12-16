@@ -40,3 +40,7 @@
   - 新增 `lib/agent/builtinTools.cp`（6 大带 32 KB 输出硬上限核心工具：`readFile`/`writeFile`/`applyPatch`/`grepSearch`/`execShell` + 32 槽可扩展 `ToolRegistry`）；
   - 新增 `lib/agent/compressedStore.cp` 与 `lib/agent/agentRuntime.cp`（基于纯血 CP RFC 8878 Zstd 实现跨 Linux/macOS/Windows 用户态温压缩池 `ZstdWarmPool`、普通用户本地 `LocalSqliteSessionStore`、托管 Capdux 零内存休眠 `ExternalStoreHooks` 与全局共享只读 Prompt/Schema 的 `AgentRuntime`），并统一挂载至 `lib/agent/index.cp`；
   - 新增端到端测试与 1,000 并发压测 `cap/test/testAgentRuntimeE2E.cp`：4/4 PASS（1,000 并发温态 Agent 仅占 **686 KB**，平均 **702 B/Agent**；Capdux 托管模式休眠后热池占 **0 B**）。
+- **OpenClaw 全部 P0–P2 缺口依赖 100% 纯血 CP 补齐**（`801a0c214`、`6b90b191c`、`5515968dc` 及本提交，结单 `task-capclaw-20261217-p1-p2-deps`）：
+  - `cap:agent` 补齐 Google Gemini SSE 流式协议与 `lib/agent/profiles.cp`（6/6 PASS）；
+  - 新增 `@cap/telegram`（4/4 PASS）与 `@cap/proxyline`（4/4 PASS）；
+  - 新增 `cap:mdns`（`lib/mdns/index.cp`，RFC 6762/6763 mDNS/DNS-SD 报文编解码 + 压缩环防护 + 局域网服务注册表，5/5 PASS）、`@cap/acp`（Agent Client Protocol JSON-RPC 2.0 桥接，4/4 PASS）、`@cap/web-push`（RFC 8291/8292 VAPID & RFC 8030，5/5 PASS）及 `@cap/edge-tts`（Edge Neural TTS SSML、`Sec-MS-GEC` SHA-256 与二进制音频帧零拷贝解析，5/5 PASS）。

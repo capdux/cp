@@ -1,0 +1,13 @@
+{
+  "name": "@cap/web-push",
+  "ver": "1.0.0",
+  "description": "Pure-CP RFC 8291/8292 Web Push & VAPID protocol library: subscription JSON parsing, origin extraction, VAPID JWT/Authorization header builders, RFC 8030 push request headers, and payload size validation (replaces web-push)",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "npm",
+    "name": "web-push",
+    "version": "3.6.7",
+    "license": "MIT"
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "name": "@cap/edge-tts",
+  "ver": "1.0.0",
+  "description": "Pure-CP Microsoft Edge Neural TTS WebSocket protocol library: XML escaping, SSML builder, speech.config/ssml wire framing, Sec-MS-GEC SHA-256 token generator, and zero-copy binary audio frame parser (replaces node-edge-tts)",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "npm",
+    "name": "node-edge-tts",
+    "version": "1.2.12",
+    "license": "MIT"
+  }
+}

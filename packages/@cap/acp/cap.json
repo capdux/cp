@@ -1,0 +1,13 @@
+{
+  "name": "@cap/acp",
+  "ver": "1.0.0",
+  "description": "Pure-CP Agent Client Protocol (ACP) JSON-RPC 2.0 wire codec and session lifecycle bridge (replaces @agentclientprotocol/sdk)",
+  "main": "src/index.cp",
+  "license": "Apache-2.0",
+  "source": {
+    "registry": "npm",
+    "name": "@agentclientprotocol/sdk",
+    "version": "2.1.0",
+    "license": "Apache-2.0"
+  }
+}

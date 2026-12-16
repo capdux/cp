@@ -1,0 +1,6 @@
+# `@cap/acp` (Agent Quick Reference)
+
+- **Origin**: Replaces `@agentclientprotocol/sdk@2.1.0` (`Apache-2.0`); 100% pure CP, zero C/FFI deps, zero `anyopaque`.
+- **Import**: `import { ACP_JSONRPC_VERSION, ACP_DEFAULT_PROTOCOL_VERSION, ACP_ERR_METHOD_NOT_FOUND, ACP_ERR_SESSION_NOT_FOUND, AcpError, AcpMethod, AcpMessageKind, AcpFrame, acpMethodFromString, acpMethodToString, parseAcpFrame, encodeAcpRequest, encodeAcpResponse, encodeAcpError, encodeAcpNotification, AcpSessionBridge } from "@cap/acp";`
+- **Codec**: `parseAcpFrame(json): AcpFrame!` (zero-copy slices; enforces `"jsonrpc":"2.0"`, rejects malformed JSON/trailing bytes); `encodeAcpRequest(alloc, id, method, params_json)`, `encodeAcpResponse(alloc, id, result_json)`, `encodeAcpError(alloc, id, code, message)` (full RFC 8259 escaping), `encodeAcpNotification(alloc, method, params_json)`. Caller frees returned `[]u8`.
+- **Session Bridge**: `AcpSessionBridge.init()` (64 inline session slots, zero heap leaks) -> `protocolVersion()`, `isInitialized()`, `activeSessionCount()`, `createSession(cwd)`, `cancelSession(session_id)`, `isCancelled(session_id)`, `closeSession(session_id)`, `hasSession(session_id)`, `handleFrame(alloc, json)` (dispatches `initialize`, `session/new`, `session/cancel`, `session/prompt`, and returns JSON-RPC error `-32601` / `-32001` on unknown methods/sessions).
