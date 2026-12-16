@@ -11514,3 +11514,22 @@ Subagent 2 吸收 `cap:http_cookie_match`，对 IPv4/IPv6 字面量强制仅精�
 - **CP → WASM 极简 CLI 设计**：
   - 复用 Zig 0.17 内置 LLVM WASM 后端，在 `cap/src/main.zig` 中实现 `tryHandleWasmBuild`，提供 `cap build app.cp --wasm`（WASI）与 `cap build mod.cp --wasm=lib`（freestanding 导出模块）极简参数，默认 `-OReleaseSmall`，实测纯 CP `add`/`fib` 编译产出仅 **167 字节**，并在 `@cap/wamr` 中完成全链路自举执行验证。
 - **人/AI 双轨文档刷新**：补齐 `cp_lib_ref.md`（人版），并通过 `scripts/gen_agent_lib_ref.py` 与 `scripts/gen_pkg_ref.py` 全量刷新 `cp_agent_lib_ref.md` 与 `cp_agent_pkg_ref.md`（AI 版）。
+
+## 2026-12-16 — `@cap/quickjs`（736 KB 纯 C）封装与全生态共享 JS 引擎落地
+- **背景与决策**：此前 `capsurf` 通过私有 `vendor/quickjs/build/libqjs.a` + `cap/src/main.zig` 硬编码兜底路径链接 QuickJS，`cappage` 等下游无法直接复用。正式将其封装为 `@cap/quickjs`（MIT，736 KB 纯 C `.so`），同时满足 CapSurf（通过 `libqjs.so` 原生 `JS_*` 符号深度绑定 DOM/WebIDL）与 CapPage/Capdux（通过 `JsEngine` 高层 CP RAII 接口无 Node 执行前端 JS/ESM/Promise 测试与沙箱脚本）。
+- **零 Node 前端测试引擎下沉进 `cap test`（`d0be51bc9`、`5a4d1f80f`、`ea942eff0`、`653abdc80`）**：
+  - 首先响应 `cappage_agy` 两张工单，补齐 `@cap/quickjs` 的 `JS_SetModuleLoaderFunc`（相对路径 + 扩展名探测 + `node_modules` + 虚拟模块 + 自定义转译回调）并修复 `cap` 在 `-m` 模块化模式下未读取 `.cp_modular_manifest.txt` 中 `usedPkg=` 及 `addArg("-rpath")` 误去重问题；
+  - 进一步将前端测试引擎直接下沉至 `cap/src/js_test_runner.zig`：通过 `std.DynLib` 懒加载 `libcp_quickjs.so` + `libcp_swc.so`（不增加 `cap` 二进制体积），内置 `node:test`、`node:assert` 与 WinterCG 全局对象，升级真实时间顺序事件循环（`setTimeout`/`setInterval` + 微任务检查点）与沙箱隔离的 CJS 相对 `require()`（支持 `.cjs`/`.js`/`.json`/`.cts`/`.ts` 及循环引用缓存），并以 Wyhash 内容哈希缓存 SWC 转译结果至 `.cap/js-cache/`。实测 CapPage **20/20 前端套件 100% 零 Node 通过**（内存降至 4~7 MB、单文件提速 8~10x）。
+- **四大原生引擎全量回归与 `@cap/ffmpeg` 色度 SIMD 缺陷根治**：
+  - 在 `systemd-run --scope --slice=agy.slice -p MemoryMax=16G -p TasksMax=128` 护栏下回归 `testCapQuickjs`/`testCapWamr`/`testCapSymphonia`/`testCapFfmpeg`，捕获 FFmpeg 7.1.1 `libswscale.so.8` 未指定 `SWS_ACCURATE_RND | SWS_BITEXACT` 时的非确定性色度损坏，修复后 10/10 连续确定性通过。
+- **十大瘦身原生引擎巡检与 `cpc`/`cap test -m` 双重深层 Bug 根治**：
+  - 10 大瘦身 Rust `cdylib` 引擎（`wasmtime`/`datafusion`/`diesel`/`blst`/`usvg`/`rustybuzz`/`syntect`/`sea-query`/`xml5ever`/`icu-segmenter`）全量 `cap run -m` 10/10 PASS，零瘦身回退；
+  - 巡检同时挖出并根治两处深层工具链 Bug：① `cpc --emit-dir` 对顶层 `test(...)` 无显式 `main()` 的文件静默丢弃顶层语句生成空 `main()`（升级 `cpc-modular-v3` 入口缓存并合成 `cp_main` + 同步箭头函数直出）；② `cap test -m` 漏调 `collectCapPrebuiltLinkFlags`。同步为 `cap test` 补齐 `--bail`/`-x`、`--json` 及永久回归套件 `testCapFrontendRunner.cp`。
+- **`@cap/wamr` 对齐 WPT `wasm/core/gc` & `bulk-memory` 3 处上游解释器修复**（`05cea95d9`）：
+  - 在不改动只读 `/data/dev/capsurf/` 前提下拷贝源码补丁，修复 `array.new_data`、`array.fill` 与 `table.init` 被动元素段 GC 引用对象共享，以原始 WASM 字节码验证 `ref.eq == 1` 与 classic/fast 双解释器零警告编译全绿，产出 572 KB `libiwasm.so.2.4.3` 与可复现补丁 `wamr_gc_3bugs.patch`。
+- **`cap test --jobs <N>` 并行提速 3.0x、C/C++ 静态垫片链接修复与全量 `testPkg*` 真实断言收官**：
+  - 为 `cap test` 前端测试落地无锁任务窃取 + 每线程独立 QuickJS 实例的 `--jobs <N>` 并行执行，CapPage `packages/core/test` 由 `218ms` 降至 `74ms`；
+  - 补齐 `testCapDuckdb.cp` 与 `testCapOpencv.cp` 覆盖时捕获 `cap/src/task.zig` 漏链接 `lib*.a` 静态垫片与 `-lstdc++` 问题，修复后两大 C/C++ 引擎 `cap test -m` 开箱即过；同时完成全部剩余 10 个 `testPkg*.cp` 扫尾（23/23 真实断言全绿）。
+- **`cap:agent` 实弹闭环与跨平台双模式（本地独立 + 托管 Capdux）超低内存架构**：
+  - 确定 Open-Core 分工：`cap:agent`（开源纯 CP 标准库，21K+ 行）负责无状态认知内核、流式 LLM、内置工具与跨平台用户态 Zstd 温压缩池；`capdux`（闭源多租户容器）继续独占 `Actor`/`WebActor` 0B 休眠、BEAM 缓存 + SQLite 落盘与 3 节点 HA 复制；
+  - 针对大模型等待占 95%+ 墙钟时间的瓶颈，落地 L0 全局共享只读 Prompt/Schema（0B 增量）→ L1 毫秒级活跃热区 → L2 跨平台用户态 Zstd 温压缩池 → L3 本地 SQLite / Capdux `ExternalStoreHooks` 四级分层，实测 1,000 并发温态 Agent 仅占 **686 KB（702 B/Agent）**。
