@@ -1,0 +1,13 @@
+{
+  "name": "@cap/proxyline",
+  "ver": "1.0.0",
+  "description": "Pure-CP zero-trust LLM egress allowlist, edge secret placeholder injection, RFC 9110 HTTP CONNECT tunneling, and CapClaw User-Edge Relay wire protocol (replaces @openclaw/proxyline)",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "npm",
+    "name": "@openclaw/proxyline",
+    "version": "0.4.3",
+    "license": "MIT"
+  }
+}
