@@ -1,0 +1,13 @@
+{
+  "name": "@cap/telegram",
+  "ver": "1.0.0",
+  "description": "Pure-CP Telegram Bot API client, zero-copy webhook Update parser, constant-time secret verification, and per-chat + global token-bucket rate limiter (replaces grammy + @grammyjs/transformer-throttler)",
+  "main": "src/index.cp",
+  "license": "MIT",
+  "source": {
+    "registry": "npm",
+    "name": "grammy",
+    "version": "1.48.0",
+    "license": "MIT"
+  }
+}

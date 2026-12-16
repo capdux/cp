@@ -1,0 +1,7 @@
+# `@cap/telegram` (Agent Quick Reference)
+
+- **Origin**: Replaces `grammy@1.48.0` + `@grammyjs/transformer-throttler` (`MIT`); 100% pure CP, zero C/FFI deps.
+- **Import**: `import { TelegramError, TelegramParseMode, TelegramUpdate, validateBotToken, verifyWebhookSecret, parseWebhookUpdate, TelegramRateLimiter, buildSendMessageJson, buildGetUpdatesUrl, TelegramBotClient } from "@cap/telegram";`
+- **Webhook**: `verifyWebhookSecret(header_val, expected_secret)` (constant-time, fail-closed on empty secret); `parseWebhookUpdate(json): TelegramUpdate!` (zero-copy slices for `message`, `edited_message`, `callback_query`; rejects invalid JSON or missing `update_id` with `TelegramError.InvalidJson`).
+- **Rate Limiter**: `TelegramRateLimiter.init()` (30 req/s global + 1 req/s per-chat, 128-slot inline LRU table, zero heap alloc) or `initCustom(global_burst, global_window_ms, chat_burst, chat_window_ms)`; `tryAcquire(chat_id, now_ms)` / `acquireOrError(chat_id, now_ms)` / `retryAfterMs(chat_id, now_ms)` / `reset()`.
+- **Builders & Client**: `buildSendMessageJson(alloc, chat_id, text, parse_mode, reply_to_msg_id)` (full RFC 8259 JSON escaping + UTF-8 passthrough); `buildGetUpdatesUrl(alloc, token, offset, timeout_sec)`; `TelegramBotClient.init(token)` -> `buildApiUrl(alloc, method)`, `canSendNow(chat_id, now_ms)`, `retryAfterMs(chat_id, now_ms)`, `buildSendMessage(...)`, `buildGetUpdates(...)`. Caller frees returned `[]u8` slices.
