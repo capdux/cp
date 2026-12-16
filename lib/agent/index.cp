@@ -316,6 +316,7 @@ export {
     LlmStreamStats,
     parseOpenAiSseData,
     parseAnthropicSseData,
+    parseGeminiSseData,
     LlmDeltaParser,
 } from "./llmStream.cp";
 
@@ -607,3 +608,14 @@ export {
     AgentSession,
     AgentRuntime,
 } from "./agentRuntime.cp";
+
+export {
+    AGENT_PROFILE_MIN_TOKENS,
+    AGENT_PROFILE_MAX_TOKENS,
+    AGENT_PROFILE_MAX_TEMPERATURE_X100,
+    AgentProfileError,
+    AgentProfile,
+    parseAgentProfileJson,
+    validateAgentProfile,
+    mergeWorkspaceMarkdown,
+} from "./profiles.cp";

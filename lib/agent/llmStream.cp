@@ -1,6 +1,6 @@
-// Origin: Pure-CP Stdlib (Unified LLM Streaming SSE Delta Parser for OpenAI & Anthropic) | Created: 2026-11-22
-// Zero-heap-allocation unified LLM streaming delta parser supporting OpenAI Chat Completions SSE
-// and Anthropic Messages SSE protocols over caller-provided scratch buffers.
+// Origin: Pure-CP Stdlib (Unified LLM Streaming SSE Delta Parser for OpenAI, Anthropic & Gemini) | Created: 2026-11-22
+// Zero-heap-allocation unified LLM streaming delta parser supporting OpenAI Chat Completions SSE,
+// Anthropic Messages SSE, and Google Gemini GenerateContent SSE protocols over caller-provided scratch buffers.
 
 const MAX_JSON_DEPTH: usize = 64;
 
@@ -8,6 +8,7 @@ const MAX_JSON_DEPTH: usize = 64;
 pub enum LlmProviderWire {
     OpenAi,
     Anthropic,
+    Gemini,
 }
 
 /// Semantic kind of a parsed LLM streaming delta event.
@@ -286,6 +287,15 @@ fn writeBufByte(out_buf: []u8, cursor: *usize, truncated: *bool, b: u8) {
     }
     out_buf[cursor.*] = b;
     cursor.* += 1;
+}
+
+fn writeBufSlice(out_buf: []u8, cursor: *usize, truncated: *bool, s: string): string {
+    const start = cursor.*;
+    let i: usize = 0;
+    while (i < s.len) : (i += 1) {
+        writeBufByte(out_buf, cursor, truncated, s[i]);
+    }
+    return out_buf[start..cursor.*] as string;
 }
 
 /// Decodes a raw JSON string literal `"..."` into `out_buf` starting at `cursor.*`.
@@ -693,6 +703,171 @@ pub fn parseAnthropicSseData(event_type: string, data: string, out_buf: []u8): L
 }
 
 // ============================================================================
+// Google Gemini GenerateContent SSE Data Parser
+// ============================================================================
+
+/// Parses a single Google Gemini `streamGenerateContent?alt=sse` `data:` payload into a unified `LlmDeltaEvent`.
+/// Handles `candidates[0].content.parts[].text`, `functionCall` (`{name, args}`), `finishReason`,
+/// and `usageMetadata` (`{promptTokenCount, candidatesTokenCount}`).
+/// Returns `null` on malformed JSON or invalid escape sequences.
+pub fn parseGeminiSseData(data: string, out_buf: []u8): LlmDeltaEvent? {
+    const payload = stripSseDataPrefix(data);
+    if (payload.len == 0) {
+        return LlmDeltaEvent{ kind: LlmDeltaKind.Ignore };
+    }
+    if (strEq(payload, "[DONE]")) {
+        return LlmDeltaEvent{ kind: LlmDeltaKind.Done };
+    }
+    if (!validateJsonObjectBalanced(payload)) {
+        return null;
+    }
+
+    let ev = LlmDeltaEvent{};
+    let cursor: usize = 0;
+    let truncated = false;
+    let has_usage = false;
+
+    // 1. Parse optional top-level usageMetadata object
+    if (usage_raw := findObjectFieldRaw(payload, "usageMetadata")) {
+        if (!strEq(usage_raw, "null") && usage_raw.len >= 2 && usage_raw[0] == '{') {
+            if (pt_raw := findObjectFieldRaw(usage_raw, "promptTokenCount")) {
+                if (v := parseJsonU64(pt_raw)) {
+                    ev.input_tokens = v;
+                    has_usage = true;
+                }
+            }
+            if (ct_raw := findObjectFieldRaw(usage_raw, "candidatesTokenCount")) {
+                if (v := parseJsonU64(ct_raw)) {
+                    ev.output_tokens = v;
+                    has_usage = true;
+                }
+            }
+        }
+    }
+
+    // 2. Parse candidates[0] if present
+    if (cands_raw := findObjectFieldRaw(payload, "candidates")) {
+        if (cand0 := firstArrayElementRaw(cands_raw)) {
+            if (fr_raw := findObjectFieldRaw(cand0, "finishReason")) {
+                if (!strEq(fr_raw, "null")) {
+                    const fr = decodeJsonStringInto(fr_raw, out_buf, *cursor, *truncated) ?? return null;
+                    ev.finish_reason = fr;
+                }
+            }
+
+            if (content_raw := findObjectFieldRaw(cand0, "content")) {
+                if (!strEq(content_raw, "null") && content_raw.len >= 2 && content_raw[0] == '{') {
+                    if (parts_raw := findObjectFieldRaw(content_raw, "parts")) {
+                        const pt = trimWs(parts_raw);
+                        if (pt.len >= 2 && pt[0] == '[' && pt[pt.len - 1] == ']') {
+                            let i: usize = 1;
+                            const end = pt.len - 1;
+                            const text_start = cursor;
+                            let saw_text = false;
+                            let saw_thought = false;
+                            let part_idx: u32 = 0;
+
+                            while (i < end) {
+                                while (i < end && (isJsonWs(pt[i]) || pt[i] == ',')) : (i += 1) {}
+                                if (i >= end) break;
+                                const elem_end = skipJsonValueEnd(pt, i) ?? return null;
+                                const part_obj = trimWs(pt[i..elem_end]);
+                                i = elem_end;
+
+                                if (part_obj.len >= 2 && part_obj[0] == '{') {
+                                    // 2a. functionCall { name, args }
+                                    if (fc_raw := findObjectFieldRaw(part_obj, "functionCall")) {
+                                        if (!strEq(fc_raw, "null") && fc_raw.len >= 2 && fc_raw[0] == '{') {
+                                            ev.tool_index = part_idx;
+                                            if (name_raw := findObjectFieldRaw(fc_raw, "name")) {
+                                                if (!strEq(name_raw, "null")) {
+                                                    ev.tool_name = decodeJsonStringInto(name_raw, out_buf, *cursor, *truncated) ?? return null;
+                                                }
+                                            }
+                                            if (args_raw := findObjectFieldRaw(fc_raw, "args")) {
+                                                if (!strEq(args_raw, "null")) {
+                                                    if (args_raw.len >= 2 && args_raw[0] == '"' && args_raw[args_raw.len - 1] == '"') {
+                                                        ev.text = decodeJsonStringInto(args_raw, out_buf, *cursor, *truncated) ?? return null;
+                                                    } else {
+                                                        ev.text = writeBufSlice(out_buf, *cursor, *truncated, args_raw);
+                                                    }
+                                                }
+                                            }
+                                            ev.kind = LlmDeltaKind.ToolCallStart;
+                                            ev.truncated = truncated;
+                                            return ev;
+                                        }
+                                    }
+
+                                    // 2b. text part (supports optional `"thought": true` reasoning parts)
+                                    if (txt_raw := findObjectFieldRaw(part_obj, "text")) {
+                                        if (!strEq(txt_raw, "null")) {
+                                            let is_thought = false;
+                                            if (th_raw := findObjectFieldRaw(part_obj, "thought")) {
+                                                if (strEq(th_raw, "true")) {
+                                                    is_thought = true;
+                                                }
+                                            }
+                                            const decoded = decodeJsonStringInto(txt_raw, out_buf, *cursor, *truncated) ?? return null;
+                                            if (decoded.len > 0 || truncated) {
+                                                if (is_thought && !saw_text) {
+                                                    saw_thought = true;
+                                                } else {
+                                                    saw_text = true;
+                                                    saw_thought = false;
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                                part_idx = satAddU32(part_idx, 1);
+                            }
+
+                            if (saw_text) {
+                                ev.kind = LlmDeltaKind.TextDelta;
+                                ev.text = out_buf[text_start..cursor] as string;
+                                ev.truncated = truncated;
+                                return ev;
+                            }
+                            if (saw_thought) {
+                                ev.kind = LlmDeltaKind.ReasoningDelta;
+                                ev.text = out_buf[text_start..cursor] as string;
+                                ev.truncated = truncated;
+                                return ev;
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (has_usage) {
+                ev.kind = LlmDeltaKind.Usage;
+                ev.truncated = truncated;
+                return ev;
+            }
+            if (ev.finish_reason.len > 0) {
+                ev.kind = LlmDeltaKind.Done;
+                ev.truncated = truncated;
+                return ev;
+            }
+            ev.kind = LlmDeltaKind.Ignore;
+            ev.truncated = truncated;
+            return ev;
+        }
+    }
+
+    if (has_usage) {
+        ev.kind = LlmDeltaKind.Usage;
+        ev.truncated = truncated;
+        return ev;
+    }
+
+    ev.kind = LlmDeltaKind.Ignore;
+    ev.truncated = truncated;
+    return ev;
+}
+
+// ============================================================================
 // Stateful Unified LLM Delta Parser & Stream Statistics Accumulator
 // ============================================================================
 
@@ -731,6 +906,7 @@ pub struct LlmDeltaParser {
         const parsed_opt: LlmDeltaEvent? = switch (_.provider) {
             LlmProviderWire.OpenAi => parseOpenAiSseData(data, out_buf),
             LlmProviderWire.Anthropic => parseAnthropicSseData(event_type, data, out_buf),
+            LlmProviderWire.Gemini => parseGeminiSseData(data, out_buf),
         };
 
         if (ev := parsed_opt) {

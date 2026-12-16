@@ -6,7 +6,9 @@ import { test } from "cap:test";
 import { mkdir, remove, rmdir } from "cap:fs";
 import {
     LlmProviderKind,
+    LlmDeltaKind,
     LlmRequestConfig,
+    parseGeminiSseData,
     buildProviderRequestJson,
     parseSseStreamBytes,
     ToolRegistry,
@@ -18,6 +20,11 @@ import {
     ExternalStoreHooks,
     AgentRole,
     AgentRuntime,
+    AgentProfile,
+    AgentProfileError,
+    parseAgentProfileJson,
+    validateAgentProfile,
+    mergeWorkspaceMarkdown,
 } from "cap:agent";
 
 // Mock Capdux Actor KV store for Mode B verification (0B idle RAM in AgentRuntime)
@@ -215,4 +222,141 @@ test("4. 1,000-Concurrent-Agent Zstd Warm Pool Benchmark (compression ratio + RA
     );
     // 1,000 warm Zstd-compressed agents must easily stay well under 2 MB (< 2 KB/agent)!
     std.debug.assert(total_compressed < 2 * 1024 * 1024);
+});
+
+test("5. httpLlm + llmStream: Google Gemini request builder & SSE text/functionCall/usageMetadata parser", () => {
+    let alloc = std.heap.page_allocator;
+    let cfg = LlmRequestConfig{
+        base_url: "https://generativelanguage.googleapis.com/v1beta",
+        api_key: "AIza-test-key",
+        model: "gemini-2.5-pro",
+        max_tokens: 2048,
+        temperature_x100: 35,
+        timeout_ms: 15000,
+        provider: LlmProviderKind.Gemini,
+    };
+    let req_json = buildProviderRequestJson(
+        alloc,
+        cfg,
+        "[{\"role\":\"user\",\"parts\":[{\"text\":\"hello\"}]}]",
+        ""
+    ) catch unreachable;
+    defer alloc.free(req_json);
+    std.debug.assert(std.mem.indexOf(u8, req_json, "\"contents\":[") != null);
+    std.debug.assert(std.mem.indexOf(u8, req_json, "\"generationConfig\":{\"maxOutputTokens\":2048,\"temperature\":0.35}") != null);
+
+    // Direct parseGeminiSseData check for functionCall
+    let scratch: [512]u8 = [0; 512];
+    const fc_chunk = "data: {\"candidates\":[{\"content\":{\"parts\":[{\"functionCall\":{\"name\":\"read_file\",\"args\":{\"path\":\"lib/agent/profiles.cp\"}}}]}}]}";
+    const fc_ev = parseGeminiSseData(fc_chunk, scratch[0..]) orelse unreachable;
+    std.debug.assert(fc_ev.kind == LlmDeltaKind.ToolCallStart);
+    std.debug.assert(std.mem.eql(u8, fc_ev.tool_name, "read_file"));
+    std.debug.assert(std.mem.indexOf(u8, fc_ev.text, "profiles.cp") != null);
+
+    // Full Gemini SSE stream via parseSseStreamBytes
+    const gemini_sse =
+        "data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"Hello \"}]}}]}\n\n" ++
+        "data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"Gemini!\"}]}}]}\n\n" ++
+        "data: {\"candidates\":[{\"content\":{\"parts\":[{\"functionCall\":{\"name\":\"grep_search\",\"args\":{\"pattern\":\"AgentProfile\"}}}]}}]}\n\n" ++
+        "data: {\"candidates\":[{\"finishReason\":\"STOP\"}],\"usageMetadata\":{\"promptTokenCount\":42,\"candidatesTokenCount\":19}}\n\n";
+    let out_text: [256]u8 = [0; 256];
+    let out_tools: [512]u8 = [0; 512];
+    g_delta_chunks = 0;
+    let res = parseSseStreamBytes(LlmProviderKind.Gemini, gemini_sse, onTestDelta, 0, out_text[0..], out_tools[0..]) catch unreachable;
+    std.debug.assert(std.mem.eql(u8, out_text[0..res.text_len], "Hello Gemini!"));
+    std.debug.assert(res.tool_call_count == 1);
+    std.debug.assert(std.mem.indexOf(u8, out_tools[0..res.tool_calls_len], "\"name\":\"grep_search\"") != null);
+    std.debug.assert(std.mem.indexOf(u8, out_tools[0..res.tool_calls_len], "AgentProfile") != null);
+    std.debug.assert(res.prompt_tokens == 42);
+    std.debug.assert(res.completion_tokens == 19);
+    std.debug.assert(g_delta_chunks == 3);
+});
+
+test("6. profiles: AgentProfile JSON parsing, validation & workspace markdown merger", () => {
+    let alloc = std.heap.page_allocator;
+    const raw_json =
+        "{" ++
+        "\"id\":\"coder-pro\"," ++
+        "\"name\":\"CP Systems Coder\"," ++
+        "\"model\":\"gemini-2.5-pro\"," ++
+        "\"provider\":\"gemini\"," ++
+        "\"system_prompt\":\"Be concise.\\nPrefer zero-copy.\"," ++
+        "\"max_tokens\":8192," ++
+        "\"temperature_x100\":45," ++
+        "\"egress_mode\":\"allowlist\"," ++
+        "\"allowed_tools\":[\"read_file\",\"apply_patch\"]," ++
+        "\"denied_tools\":[\"exec_shell\"]," ++
+        "\"sandbox_enabled\":true" ++
+        "}";
+
+    let prof = parseAgentProfileJson(alloc, raw_json) catch unreachable;
+    defer prof.deinit(alloc);
+
+    std.debug.assert(std.mem.eql(u8, prof.id, "coder-pro"));
+    std.debug.assert(std.mem.eql(u8, prof.name, "CP Systems Coder"));
+    std.debug.assert(std.mem.eql(u8, prof.model, "gemini-2.5-pro"));
+    std.debug.assert(std.mem.eql(u8, prof.provider, "gemini"));
+    std.debug.assert(std.mem.indexOf(u8, prof.system_prompt, "Prefer zero-copy.") != null);
+    std.debug.assert(prof.max_tokens == 8192);
+    std.debug.assert(prof.temperature_x100 == 45);
+    std.debug.assert(std.mem.eql(u8, prof.egress_mode, "allowlist"));
+    std.debug.assert(prof.allowed_tools.len == 2);
+    std.debug.assert(std.mem.eql(u8, prof.allowed_tools[0], "read_file"));
+    std.debug.assert(std.mem.eql(u8, prof.allowed_tools[1], "apply_patch"));
+    std.debug.assert(prof.denied_tools.len == 1);
+    std.debug.assert(std.mem.eql(u8, prof.denied_tools[0], "exec_shell"));
+    std.debug.assert(prof.sandbox_enabled);
+    validateAgentProfile(prof) catch unreachable;
+
+    // Validation rejection cases: empty id, empty model, out-of-range temperature/tokens
+    const bad_id = AgentProfile{ id: "   ", model: "gemini-2.5-pro" };
+    let saw_empty_id = false;
+    validateAgentProfile(bad_id) catch |e| {
+        if (e == AgentProfileError.EmptyId) saw_empty_id = true;
+    };
+    std.debug.assert(saw_empty_id);
+
+    const bad_model = AgentProfile{ id: "a1", model: "" };
+    let saw_empty_model = false;
+    validateAgentProfile(bad_model) catch |e| {
+        if (e == AgentProfileError.EmptyModel) saw_empty_model = true;
+    };
+    std.debug.assert(saw_empty_model);
+
+    const bad_temp = AgentProfile{ id: "a1", model: "m1", temperature_x100: 250 };
+    let saw_bad_temp = false;
+    validateAgentProfile(bad_temp) catch |e| {
+        if (e == AgentProfileError.InvalidTemperature) saw_bad_temp = true;
+    };
+    std.debug.assert(saw_bad_temp);
+
+    const bad_tok = AgentProfile{ id: "a1", model: "m1", max_tokens: 0 };
+    let saw_bad_tok = false;
+    validateAgentProfile(bad_tok) catch |e| {
+        if (e == AgentProfileError.InvalidMaxTokens) saw_bad_tok = true;
+    };
+    std.debug.assert(saw_bad_tok);
+
+    // Float temperature support + defaults
+    let float_prof = parseAgentProfileJson(alloc, "{\"id\":\"f1\",\"model\":\"m1\",\"temperature\":0.65}") catch unreachable;
+    defer float_prof.deinit(alloc);
+    std.debug.assert(float_prof.temperature_x100 == 65);
+    std.debug.assert(std.mem.eql(u8, float_prof.egress_mode, "restricted"));
+    validateAgentProfile(float_prof) catch unreachable;
+
+    // Workspace markdown merger (skips empty sections cleanly)
+    let merged = mergeWorkspaceMarkdown(
+        alloc,
+        "  You are calm and thorough.  ",
+        "User prefers concise answers.",
+        "   \n\t  ",
+        "- read_file\n- apply_patch"
+    ) catch unreachable;
+    defer alloc.free(merged);
+
+    const expected =
+        "# SOUL\n\nYou are calm and thorough.\n\n---\n\n" ++
+        "# USER\n\nUser prefers concise answers.\n\n---\n\n" ++
+        "# SKILLS\n\n- read_file\n- apply_patch";
+    std.debug.assert(std.mem.eql(u8, merged, expected));
 });

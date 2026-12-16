@@ -1,4 +1,4 @@
-// Origin: Pure-CP Stdlib (Streaming HTTP/HTTPS LLM Client for OpenAI/Anthropic/DeepSeek/Ollama) | Created: 2026-12-16
+// Origin: Pure-CP Stdlib (Streaming HTTP/HTTPS LLM Client for OpenAI/Anthropic/DeepSeek/Ollama/Gemini) | Created: 2026-12-16
 // Incremental streaming HTTP/1.1 + TLS 1.2/1.3 (via cap:crypto TlsDynSession) LLM client.
 // Streams response chunks through a fixed 16 KB read buffer directly into `sse.cp` and `llmStream.cp`
 // without ever buffering the entire raw SSE stream in RAM.
@@ -35,6 +35,7 @@ pub enum LlmProviderKind: u8 {
     Anthropic,
     DeepSeek,
     Ollama,
+    Gemini,
 }
 
 /// Request configuration for streaming chat completions.
@@ -62,10 +63,11 @@ pub struct LlmTurnResult {
     pub truncated: bool = false;
 }
 
-/// Maps `LlmProviderKind` to its underlying SSE wire protocol (`OpenAi` vs `Anthropic`).
+/// Maps `LlmProviderKind` to its underlying SSE wire protocol (`OpenAi`, `Anthropic`, or `Gemini`).
 pub fn providerWire(provider: LlmProviderKind): LlmProviderWire {
     return switch (provider) {
         LlmProviderKind.Anthropic => LlmProviderWire.Anthropic,
+        LlmProviderKind.Gemini => LlmProviderWire.Gemini,
         LlmProviderKind.OpenAiCompat => LlmProviderWire.OpenAi,
         LlmProviderKind.DeepSeek => LlmProviderWire.OpenAi,
         LlmProviderKind.Ollama => LlmProviderWire.OpenAi,
@@ -186,6 +188,24 @@ pub fn buildProviderRequestJson(
     const temp_frac: u16 = cfg.temperature_x100 % 100;
 
     let num_buf: [64]u8 = undefined;
+
+    if (cfg.provider == LlmProviderKind.Gemini) {
+        try body.appendSlice(alloc, "{\"contents\":");
+        try body.appendSlice(alloc, effective_msgs);
+        try body.appendSlice(alloc, ",\"generationConfig\":{\"maxOutputTokens\":");
+        const max_tok_s = std.fmt.bufPrint(&num_buf, "{d}", .{cfg.max_tokens}) catch return HttpLlmError.OutOfMemory;
+        try body.appendSlice(alloc, max_tok_s);
+        try body.appendSlice(alloc, ",\"temperature\":");
+        const temp_s = std.fmt.bufPrint(&num_buf, "{d}.{d:0>2}", .{ temp_whole, temp_frac }) catch return HttpLlmError.OutOfMemory;
+        try body.appendSlice(alloc, temp_s);
+        try body.append(alloc, '}');
+        if (hasNonEmptyToolsJson(tools_json)) {
+            try body.appendSlice(alloc, ",\"tools\":");
+            try body.appendSlice(alloc, trimAscii(tools_json));
+        }
+        try body.append(alloc, '}');
+        return body.toOwnedSlice(alloc);
+    }
 
     try body.appendSlice(alloc, "{\"model\":\"");
     try appendJsonEscaped(alloc, *body, cfg.model);
@@ -582,9 +602,35 @@ fn parseBaseUrl(url: string): ParsedEndpoint! {
     return ep;
 }
 
-fn resolveEndpointPath(base_path: string, provider: LlmProviderKind, out_buf: []u8): string! {
-    if (std.mem.endsWith(u8, base_path, "/chat/completions") || std.mem.endsWith(u8, base_path, "/messages")) {
+fn resolveEndpointPath(base_path: string, provider: LlmProviderKind, model: string, out_buf: []u8): string! {
+    if (std.mem.endsWith(u8, base_path, "/chat/completions") ||
+        std.mem.endsWith(u8, base_path, "/messages") ||
+        std.mem.indexOf(u8, base_path, ":streamGenerateContent") != null ||
+        std.mem.indexOf(u8, base_path, ":generateContent") != null)
+    {
         return base_path;
+    }
+    if (provider == LlmProviderKind.Gemini) {
+        const prefix: string = if (std.mem.endsWith(u8, base_path, "/v1beta") || std.mem.endsWith(u8, base_path, "/v1"))
+            "/models/"
+        else
+            "/v1beta/models/";
+        const tail: string = ":streamGenerateContent?alt=sse";
+        const total = base_path.len + prefix.len + model.len + tail.len;
+        if (total > out_buf.len) return HttpLlmError.InvalidUrl;
+        let off: usize = 0;
+        if (base_path.len > 0) {
+            @memcpy(out_buf[off .. off + base_path.len], base_path);
+            off += base_path.len;
+        }
+        @memcpy(out_buf[off .. off + prefix.len], prefix);
+        off += prefix.len;
+        if (model.len > 0) {
+            @memcpy(out_buf[off .. off + model.len], model);
+            off += model.len;
+        }
+        @memcpy(out_buf[off .. off + tail.len], tail);
+        return out_buf[0..total];
     }
     const suffix: string = switch (provider) {
         LlmProviderKind.Anthropic => if (std.mem.endsWith(u8, base_path, "/v1")) "/messages" else "/v1/messages",
@@ -726,7 +772,7 @@ pub fn streamChatCompletion(
 ): LlmTurnResult! {
     const ep = try parseBaseUrl(cfg.base_url);
     let path_buf: [1024]u8 = undefined;
-    const req_path = try resolveEndpointPath(ep.base_path, cfg.provider, path_buf[0..]);
+    const req_path = try resolveEndpointPath(ep.base_path, cfg.provider, cfg.model, path_buf[0..]);
 
     const body_json = try buildProviderRequestJson(alloc, cfg, messages_json, tools_json);
     defer alloc.free(body_json);
@@ -750,6 +796,12 @@ pub fn streamChatCompletion(
         try req_hdrs.appendSlice(alloc, "anthropic-version: 2023-06-01\r\n");
         if (cfg.api_key.len > 0) {
             try req_hdrs.appendSlice(alloc, "x-api-key: ");
+            try req_hdrs.appendSlice(alloc, cfg.api_key);
+            try req_hdrs.appendSlice(alloc, "\r\n");
+        }
+    } else if (cfg.provider == LlmProviderKind.Gemini) {
+        if (cfg.api_key.len > 0) {
+            try req_hdrs.appendSlice(alloc, "x-goog-api-key: ");
             try req_hdrs.appendSlice(alloc, cfg.api_key);
             try req_hdrs.appendSlice(alloc, "\r\n");
         }
