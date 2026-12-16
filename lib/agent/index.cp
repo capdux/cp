@@ -550,3 +550,60 @@ export {
     evaluateTraceBatch,
     TraceSuiteAccumulator,
 } from "./traceEval.cp";
+
+export {
+    HTTP_LLM_READ_BUF_SIZE,
+    HTTP_LLM_HEADER_BUF_SIZE,
+    HttpLlmError,
+    LlmProviderKind,
+    LlmRequestConfig,
+    LlmDeltaCallback,
+    LlmTurnResult,
+    providerWire,
+    buildProviderRequestJson,
+    parseSseStreamBytes,
+    streamChatCompletion,
+} from "./httpLlm.cp";
+
+export {
+    DEFAULT_MAX_TOOL_OUTPUT_BYTES,
+    DEFAULT_MAX_GREP_MATCHES,
+    DEFAULT_SHELL_TIMEOUT_MS,
+    MAX_PATCH_FILE_BYTES,
+    MAX_GREP_DEPTH,
+    MAX_CUSTOM_TOOLS,
+    ToolError,
+    ShellExecResult,
+    CustomToolHandler,
+    ToolRegistry,
+    toolReadFile,
+    toolWriteFile,
+    toolApplyPatch,
+    toolGrepSearch,
+    toolExecShell,
+} from "./builtinTools.cp";
+
+export {
+    WARM_POOL_DEFAULT_LEVEL,
+    WARM_POOL_DEFAULT_MAX_DECOMPRESSED,
+    CompressedStoreError,
+    SessionStorageMode,
+    SessionBlobMeta,
+    WarmPoolEntry,
+    ZstdWarmPool,
+    LocalSqliteSessionStore,
+    ExternalStorePutFn,
+    ExternalStoreGetFn,
+    ExternalStoreDelFn,
+    ExternalStoreHooks,
+} from "./compressedStore.cp";
+
+export {
+    AGENT_SESSION_MAGIC,
+    AGENT_SESSION_VERSION,
+    AgentRuntimeError,
+    AgentRole,
+    AgentMessage,
+    AgentSession,
+    AgentRuntime,
+} from "./agentRuntime.cp";

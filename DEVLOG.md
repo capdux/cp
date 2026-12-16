@@ -13,3 +13,6 @@
 - **`cap test --jobs <N>` 并行提速 3.0x、C/C++ 静态垫片链接修复与全量 `testPkg*` 真实断言收官**：
   - 为 `cap test` 前端测试落地无锁任务窃取 + 每线程独立 QuickJS 实例的 `--jobs <N>` 并行执行，CapPage `packages/core/test` 由 `218ms` 降至 `74ms`；
   - 补齐 `testCapDuckdb.cp` 与 `testCapOpencv.cp` 覆盖时捕获 `cap/src/task.zig` 漏链接 `lib*.a` 静态垫片与 `-lstdc++` 问题，修复后两大 C/C++ 引擎 `cap test -m` 开箱即过；同时完成全部剩余 10 个 `testPkg*.cp` 扫尾（23/23 真实断言全绿）。
+- **`cap:agent` 实弹闭环与跨平台双模式（本地独立 + 托管 Capdux）超低内存架构**：
+  - 确定 Open-Core 分工：`cap:agent`（开源纯 CP 标准库，21K+ 行）负责无状态认知内核、流式 LLM、内置工具与跨平台用户态 Zstd 温压缩池；`capdux`（闭源多租户容器）继续独占 `Actor`/`WebActor` 0B 休眠、BEAM 缓存 + SQLite 落盘与 3 节点 HA 复制；
+  - 针对大模型等待占 95%+ 墙钟时间的瓶颈，落地 L0 全局共享只读 Prompt/Schema（0B 增量）→ L1 毫秒级活跃热区 → L2 跨平台用户态 Zstd 温压缩池 → L3 本地 SQLite / Capdux `ExternalStoreHooks` 四级分层，实测 1,000 并发温态 Agent 仅占 **686 KB（702 B/Agent）**。

@@ -35,3 +35,8 @@
   - `lib/event/filePoll.cp`：`PollEngine.poll()` 引入 `in_poll` + 延迟 `compactRemoved()` 机制，回调内调用 `unwatch()`/`unregister()` 不再提前 swap-remove 导致跳过被换入槽位的当轮 `revents`；
   - `cpc/src/codegen/runtime_emit.rs`（同步 `cpc_dev/src/`，已发布 Release `cpc`）：`cp_eq` 补齐跨 `.error_set`（如 `anyerror == MyError.Variant`）比较分支；
   - 新增 4 套零外部夹具 C/C++ 原生引擎回归测试：`testCapCurl.cp`（3/3）、`testCapOpenblas.cp`（5/5）、`testCapDav1d.cp`（3/3）、`testCapPdfium.cp`（2/2），全部 `cap test -m` PASS。
+- **`cap:agent` 实弹闭环与双模式超低内存运行时落地**（作为 OpenClaw / Codex / OpenCode / DeepSeek Harness 统一开源公共底座）：
+  - 新增 `lib/agent/httpLlm.cp`（16 KB 固定缓冲流式 HTTP/HTTPS SSE 客户端，支持 OpenAI / Anthropic / DeepSeek / Ollama 增量回调与零堆 chunked 解码）；
+  - 新增 `lib/agent/builtinTools.cp`（6 大带 32 KB 输出硬上限核心工具：`readFile`/`writeFile`/`applyPatch`/`grepSearch`/`execShell` + 32 槽可扩展 `ToolRegistry`）；
+  - 新增 `lib/agent/compressedStore.cp` 与 `lib/agent/agentRuntime.cp`（基于纯血 CP RFC 8878 Zstd 实现跨 Linux/macOS/Windows 用户态温压缩池 `ZstdWarmPool`、普通用户本地 `LocalSqliteSessionStore`、托管 Capdux 零内存休眠 `ExternalStoreHooks` 与全局共享只读 Prompt/Schema 的 `AgentRuntime`），并统一挂载至 `lib/agent/index.cp`；
+  - 新增端到端测试与 1,000 并发压测 `cap/test/testAgentRuntimeE2E.cp`：4/4 PASS（1,000 并发温态 Agent 仅占 **686 KB**，平均 **702 B/Agent**；Capdux 托管模式休眠后热池占 **0 B**）。
