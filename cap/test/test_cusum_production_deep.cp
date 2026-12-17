@@ -37,7 +37,7 @@ test("1. Stationary zero-mean series triggers zero false alarms across all detec
 
     let cps: [8]ChangePoint = std.mem.zeroes([8]ChangePoint);
     let cps_s: []ChangePoint = cps[0..];
-    const found = scanCusum(series[0..], 0.0, 0.5, 4.0, &cps_s) ?? unreachable;
+    const found = scanCusum(series[0..], 0.0, 0.5, 4.0, cps_s) ?? unreachable;
     expect_eq(found, 0);
 });
 
@@ -82,7 +82,7 @@ test("2. Positive and negative mean step shifts detected within a few samples by
     // Batch scanCusum matches streaming detection and records pre-reset statistic
     let cps: [16]ChangePoint = std.mem.zeroes([16]ChangePoint);
     let cps_s: []ChangePoint = cps[0..];
-    const n_cp = scanCusum(series[0..], 0.0, 0.5, 4.0, &cps_s) ?? unreachable;
+    const n_cp = scanCusum(series[0..], 0.0, 0.5, 4.0, cps_s) ?? unreachable;
     expect_eq(n_cp >= 2, true);
     expect_eq(cps[0].index, 21);
     expect_eq(cps[0].direction == ShiftDirection.Positive, true);
@@ -211,8 +211,8 @@ test("6. Defensive guards: invalid thresholds/lambdas and NaN resilience", () =>
     expect_eq(det.count, 0);
 
     // scanCusum rejects NaN in series
-    const bad_series = [0.0, nan_f, 1.0];
+    const bad_series: [3]f64 = [0.0, nan_f, 1.0];
     let cps: [4]ChangePoint = std.mem.zeroes([4]ChangePoint);
     let cps_s: []ChangePoint = cps[0..];
-    expect_eq(scanCusum(bad_series[0..], 0.0, 0.5, 4.0, &cps_s) == null, true);
+    expect_eq(scanCusum(bad_series[0..], 0.0, 0.5, 4.0, cps_s) == null, true);
 });

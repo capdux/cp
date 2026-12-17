@@ -277,7 +277,7 @@ pub fn BreadcrumbRing(comptime CAP: usize): type {
             return _.items[pos];
         }
 
-        pub fn iterFromOldest(): BreadcrumbIter(CAP) {
+        pub fn iterFromOldest(_: *const Self): BreadcrumbIter(CAP) {
             const Iter = BreadcrumbIter(CAP);
             return Iter{
                 .ring = _,

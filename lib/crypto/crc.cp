@@ -121,8 +121,8 @@ fn makeCrc32Slice4Table(poly_rev: u32): [4][256]u32 {
     return tbl;
 }
 
-const CRC32_IEEE_TABLE4: [4][256]u32 = makeCrc32Slice4Table(0xEDB88320);
-const CRC32C_ISCSI_TABLE4: [4][256]u32 = makeCrc32Slice4Table(0x82F63B78);
+const crc32_ieee_table4: [4][256]u32 = makeCrc32Slice4Table(0xEDB88320);
+const crc32c_iscsi_table4: [4][256]u32 = makeCrc32Slice4Table(0x82F63B78);
 
 fn crc32UpdateSlice4(init_state: u32, data: []const u8, tbl: *const [4][256]u32): u32 {
     let c: u32 = init_state;
@@ -158,9 +158,9 @@ pub const Crc32Stream = struct {
 
     pub fn update(*_, data: []const u8) {
         if (_.is_iscsi) {
-            _.state = crc32UpdateSlice4(_.state, data, &CRC32C_ISCSI_TABLE4);
+            _.state = crc32UpdateSlice4(_.state, data, &crc32c_iscsi_table4);
         } else {
-            _.state = crc32UpdateSlice4(_.state, data, &CRC32_IEEE_TABLE4);
+            _.state = crc32UpdateSlice4(_.state, data, &crc32_ieee_table4);
         }
     }
 

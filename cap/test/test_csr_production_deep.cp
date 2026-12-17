@@ -133,7 +133,7 @@ fn buildCsr(
     return final_der;
 }
 
-test("csr: complete Ed25519 PKCS#10 DER CSR parsing & cri_raw_der extraction") {
+test("csr: complete Ed25519 PKCS#10 DER CSR parsing & cri_raw_der extraction", () => {
     let subj = DerBuf {};
     appendRdn(*subj, OID_C, "US");
     appendRdn(*subj, OID_O, "Example Corp");
@@ -158,9 +158,9 @@ test("csr: complete Ed25519 PKCS#10 DER CSR parsing & cri_raw_der extraction") {
     } else {
         expect_eq(true, false);
     }
-}
+});
 
-test("csr: Subject CN/O/OU/C/L/ST multi-RDN iteration & shortcut lookups") {
+test("csr: Subject CN/O/OU/C/L/ST multi-RDN iteration & shortcut lookups", () => {
     let subj = DerBuf {};
     appendRdn(*subj, OID_C, "CN");
     appendRdn(*subj, OID_ST, "Beijing");
@@ -191,9 +191,9 @@ test("csr: Subject CN/O/OU/C/L/ST multi-RDN iteration & shortcut lookups") {
     } else {
         expect_eq(true, false);
     }
-}
+});
 
-test("csr: extensionRequest + SAN (multiple dNSName, URI & IPv4 iPAddress)") {
+test("csr: extensionRequest + SAN (multiple dNSName, URI & IPv4 iPAddress)", () => {
     let subj = DerBuf {};
     appendRdn(*subj, OID_CN, "api.example.com");
 
@@ -252,9 +252,9 @@ test("csr: extensionRequest + SAN (multiple dNSName, URI & IPv4 iPAddress)") {
     } else {
         expect_eq(true, false);
     }
-}
+});
 
-test("csr: minimal CSR with empty [0] attributes (no extensions)") {
+test("csr: minimal CSR with empty [0] attributes (no extensions)", () => {
     let subj = DerBuf {};
     appendRdn(*subj, OID_CN, "minimal.local");
 
@@ -276,9 +276,9 @@ test("csr: minimal CSR with empty [0] attributes (no extensions)") {
     } else {
         expect_eq(true, false);
     }
-}
+});
 
-test("csr: version!=0, non-zero BIT STRING unused_bits, trailing garbage & truncated DER guards") {
+test("csr: version!=0, non-zero BIT STRING unused_bits, trailing garbage & truncated DER guards", () => {
     let subj = DerBuf {};
     appendRdn(*subj, OID_CN, "test.local");
     let pk: [16]u8 = [0x01; 16];
@@ -303,4 +303,4 @@ test("csr: version!=0, non-zero BIT STRING unused_bits, trailing garbage & trunc
 
     // 5. Truncated DER
     expect_eq(isCsrDer(valid.slice()[0..12]), false);
-}
+});

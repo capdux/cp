@@ -46,7 +46,7 @@ fn formatKey(buf: []u8, prefix: string, num: usize): []const u8 {
     return buf[0..pos];
 }
 
-test("cap:cuckoo - zero false negatives (2000 items) & false positive rate < 0.5% (10000 probes)") {
+test("cap:cuckoo - zero false negatives (2000 items) & false positive rate < 0.5% (10000 probes)", () => {
     const alloc = std.heap.page_allocator;
     let cf = CuckooFilter.init(alloc, 4096) catch unreachable;
     defer cf.deinit();
@@ -76,9 +76,9 @@ test("cap:cuckoo - zero false negatives (2000 items) & false positive rate < 0.5
         }
     }
     expect_eq(fp_count < 50, true);
-}
+});
 
-test("cap:cuckoo - native delete & insertUnique reliability under load") {
+test("cap:cuckoo - native delete & insertUnique reliability under load", () => {
     const alloc = std.heap.page_allocator;
     let cf = CuckooFilter.init(alloc, 2048) catch unreachable;
     defer cf.deinit();
@@ -120,9 +120,9 @@ test("cap:cuckoo - native delete & insertUnique reliability under load") {
     // Deleting non-existent item returns false and does not alter len
     expect_eq(cf.delete("never-inserted-key"), false);
     expect_eq(cf.len(), 600);
-}
+});
 
-test("cap:cuckoo - eviction relocation, rollback-safe FilterFull & recovery after delete") {
+test("cap:cuckoo - eviction relocation, rollback-safe FilterFull & recovery after delete", () => {
     const alloc = std.heap.page_allocator;
     // 16 slots = 4 buckets * 4 slots
     let cf = CuckooFilter.init(alloc, 16) catch unreachable;
@@ -161,29 +161,31 @@ test("cap:cuckoo - eviction relocation, rollback-safe FilterFull & recovery afte
 
     // Delete two items to free slots and verify insert succeeds again
     const del0 = formatKey(&key_buf, "small:", 0);
-    const del1 = formatKey(&key_buf, "small:", 1);
     expect_eq(cf.delete(del0), true);
+    const del1 = formatKey(&key_buf, "small:", 1);
     expect_eq(cf.delete(del1), true);
     expect_eq(cf.len(), inserted_count - 2);
 
     cf.insert("recovered-key-alpha") catch unreachable;
     expect_eq(cf.contains("recovered-key-alpha"), true);
     expect_eq(cf.len(), inserted_count - 1);
-}
+});
 
-test("cap:cuckoo - stats, loadFactor, clear, InvalidCapacity & std.testing.allocator leak check") {
+test("cap:cuckoo - stats, loadFactor, clear, InvalidCapacity & std.testing.allocator leak check", () => {
     const t_alloc = std.testing.allocator;
 
     // Zero capacity must return InvalidCapacity
     let invalid_caught = false;
-    let bad = CuckooFilter.init(t_alloc, 0) catch |e| blk: {
+    let bad_ok = true;
+    * = CuckooFilter.init(t_alloc, 0) catch |e| blk: {
         if (e == CuckooError.InvalidCapacity) {
             invalid_caught = true;
         }
-        break :blk null;
+        bad_ok = false;
+        break :blk @as(CuckooFilter, undefined);
     };
     expect_eq(invalid_caught, true);
-    expect_eq(bad == null, true);
+    expect_eq(bad_ok, false);
 
     let cf = CuckooFilter.init(t_alloc, 24) catch unreachable;
     defer cf.deinit();
@@ -214,9 +216,9 @@ test("cap:cuckoo - stats, loadFactor, clear, InvalidCapacity & std.testing.alloc
 
     cf.insert("reused") catch unreachable;
     expect_eq(cf.contains("reused"), true);
-}
+});
 
-test("cap.cuckoo - dynamic mounting via import cap from \"cap\"") {
+test("cap.cuckoo - dynamic mounting via import cap from \"cap\"", () => {
     const alloc = std.testing.allocator;
     let cf = cap.ds.CuckooFilter.init(alloc, 32) catch unreachable;
     defer cf.deinit();
@@ -230,4 +232,4 @@ test("cap.cuckoo - dynamic mounting via import cap from \"cap\"") {
     expect_eq(cf.delete("route:/api/v1/chat"), true);
     expect_eq(cf.contains("route:/api/v1/chat"), false);
     expect_eq(cf.len(), 1);
-}
+});

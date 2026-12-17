@@ -448,3 +448,8 @@
 
 - **思路**：将纯 CP 零 FFI 的 `@cap/agent-gateway`、`@cap/oauth-vault`、`@cap/agent-egress-relay`、`@cap/agent-scheduler` 与 `@cap/usage-ledger` 五大核心包在单一 `DebugAllocator` 下完整串联，实弹验收多租户入站验签/限流/DLQ、租户 OAuth 凭证隔离、BYO-Edge ChaCha20-Poly1305 `"CRLY"` 隧道与 3-strike 故障切换、Cron 心跳与 Zstd 休眠唤醒、Token 计费与预算拦截闭环。
 - **验证**：`cap test -m cap/test/testCapMultiTenantAgentE2E.cp` **4/4 PASS**（1030ms，DLQ Zstd **20.22x**、Relay Audit **4.35x**、Scheduler 休眠 **8.32x**，全程 **0 bytes leaked**），零组件边界缺陷，已提交推送。
+
+## 2026-12-18 (Batch 58b) — C-tail CLI/Crypto/CRDT/Cron/CSV/Cypher (42/42) 深度套件全绿
+
+- **思路**：清扫 C 域全部非 CSS 剩余 42 个深度套件，首跑即达 **37/42 PASS（88.1%）**；仅修复 3 个标准库文件（`lib/obs/crashRing.cp` 显式 `*const Self`、`lib/crypto/crc.cp` 私有查找表命名、`lib/math/cusum.cp` `[]ChangePoint` 可变切片）与 3 个测试文件（`csr`/`cuckoo`/`cusum`）即达成全绿。
+- **验证**：42 个深度套件联合跑测 **42/42 PASS**（33.3s），已提交推送。

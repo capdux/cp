@@ -360,7 +360,7 @@ pub fn scanCusum(
     target_mean: f64,
     drift_k: f64,
     threshold_h: f64,
-    out_points: *[]ChangePoint,
+    out_points: []ChangePoint,
 ): usize? {
     let det = CusumDetector.init(target_mean, drift_k, threshold_h) ?? return null;
     det.reset_on_alarm = false;
@@ -375,8 +375,8 @@ pub fn scanCusum(
         const dir = det.update(x);
         if (dir != ShiftDirection.None) {
             const stat_val = if (dir == ShiftDirection.Positive) det.positiveStat() else det.negativeStat();
-            if (written < out_points.*.len) {
-                out_points.*[written] = ChangePoint {
+            if (written < out_points.len) {
+                out_points[written] = ChangePoint {
                     index: i,
                     direction: dir,
                     stat: stat_val,

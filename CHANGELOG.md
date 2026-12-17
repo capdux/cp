@@ -447,3 +447,6 @@
 
 ### 新增 (Added — 2026-12-18 Batch 60a)
 - `cap/test/testCapMultiTenantAgentE2E.cp`：新增多租户 Agent 平台 5 大纯 CP 零 FFI 核心包全链路端到端集成验收测试（串联 `@cap/agent-gateway` + `@cap/oauth-vault` + `@cap/agent-egress-relay` + `@cap/agent-scheduler` + `@cap/usage-ledger`，4/4 场景 1030ms PASS，DLQ Zstd **20.22x** / Relay Audit **4.35x** / Scheduler 休眠 **8.32x**，`DebugAllocator` **0 bytes leaked**）。
+
+### 修改 (Changed — 2026-12-18 Batch 58b)
+- `lib/obs/crashRing.cp`、`lib/crypto/crc.cp`、`lib/math/cusum.cp` 与 `cap/test/test_{csr,cuckoo,cusum}_production_deep.cp`：修复 `BreadcrumbRing.iterFromOldest` 指针接收者、`crc.cp` 查找表命名、`cusum.cp` 可变切片参数 `[]ChangePoint` 与 3 个测试套件对齐，C 域非 CSS 剩余深度矩阵 **42/42 PASS**（首跑 37/42 = 88.1%，33.3s）。
