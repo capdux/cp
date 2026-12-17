@@ -213,9 +213,9 @@ fn writeStmtExecutePayloadInto(
         return MySqlStmtExecuteError.TooManyParams;
     }
 
-    w.writeU8(MYSQL_COM_STMT_EXECUTE_CMD) catch return MySqlStmtExecuteError.BufferTooSmall;
+    w.writeByte(MYSQL_COM_STMT_EXECUTE_CMD) catch return MySqlStmtExecuteError.BufferTooSmall;
     w.writeU32(req.statement_id) catch return MySqlStmtExecuteError.BufferTooSmall;
-    w.writeU8(req.flags) catch return MySqlStmtExecuteError.BufferTooSmall;
+    w.writeByte(req.flags) catch return MySqlStmtExecuteError.BufferTooSmall;
     w.writeU32(req.iteration_count) catch return MySqlStmtExecuteError.BufferTooSmall;
 
     if (params.len == 0) {
@@ -238,15 +238,15 @@ fn writeStmtExecutePayloadInto(
 
     // 2. new_params_bind_flag (1B) + 可选参数类型列表 (2B * N)
     const bind_byte: u8 = if (req.new_params_bind_flag) 1 else 0;
-    w.writeU8(bind_byte) catch return MySqlStmtExecuteError.BufferTooSmall;
+    w.writeByte(bind_byte) catch return MySqlStmtExecuteError.BufferTooSmall;
     if (req.new_params_bind_flag) {
         let ti: usize = 0;
         while (ti < params.len) {
             const p = params[ti];
             const type_byte: u8 = if (p.is_null) (MySqlExecFieldType.Null as u8) else (p.field_type as u8);
             const flag_byte: u8 = if (p.is_unsigned) MYSQL_PARAM_UNSIGNED_FLAG else 0;
-            w.writeU8(type_byte) catch return MySqlStmtExecuteError.BufferTooSmall;
-            w.writeU8(flag_byte) catch return MySqlStmtExecuteError.BufferTooSmall;
+            w.writeByte(type_byte) catch return MySqlStmtExecuteError.BufferTooSmall;
+            w.writeByte(flag_byte) catch return MySqlStmtExecuteError.BufferTooSmall;
             ti += 1;
         }
     }
@@ -262,7 +262,7 @@ fn writeStmtExecutePayloadInto(
         switch (p.field_type) {
             MySqlExecFieldType.Tiny => {
                 const b: u8 = if (p.is_unsigned) ((p.uint_val & 0xff) as u8) else ((p.int_val & 0xff) as u8);
-                w.writeU8(b) catch return MySqlStmtExecuteError.BufferTooSmall;
+                w.writeByte(b) catch return MySqlStmtExecuteError.BufferTooSmall;
             },
             MySqlExecFieldType.Short => {
                 const v: u16 = if (p.is_unsigned) ((p.uint_val & 0xffff) as u16) else ((p.int_val & 0xffff) as u16);
@@ -328,14 +328,14 @@ pub fn decodeMySqlStmtExecutePayload(payload: []const u8, param_count: usize): M
         return MySqlStmtExecuteError.TooManyParams;
     }
     let r = MySqlWireReader.init(payload);
-    const cmd = r.readU8() catch return MySqlStmtExecuteError.TruncatedPayload;
+    const cmd = r.readByte() catch return MySqlStmtExecuteError.TruncatedPayload;
     if (cmd != MYSQL_COM_STMT_EXECUTE_CMD) {
         return MySqlStmtExecuteError.InvalidCommandByte;
     }
 
     let out = MySqlStmtExecuteDecoded{
         statement_id: r.readU32() catch return MySqlStmtExecuteError.TruncatedPayload,
-        flags: r.readU8() catch return MySqlStmtExecuteError.TruncatedPayload,
+        flags: r.readByte() catch return MySqlStmtExecuteError.TruncatedPayload,
         iteration_count: r.readU32() catch return MySqlStmtExecuteError.TruncatedPayload,
         param_count: param_count,
     };
@@ -355,7 +355,7 @@ pub fn decodeMySqlStmtExecutePayload(payload: []const u8, param_count: usize): M
         bi += 1;
     }
 
-    const bind_flag = r.readU8() catch return MySqlStmtExecuteError.TruncatedPayload;
+    const bind_flag = r.readByte() catch return MySqlStmtExecuteError.TruncatedPayload;
     if (bind_flag != 0 && bind_flag != 1) {
         return MySqlStmtExecuteError.InvalidBindFlag;
     }
@@ -367,8 +367,8 @@ pub fn decodeMySqlStmtExecutePayload(payload: []const u8, param_count: usize): M
     // 读取参数类型与无符号标志
     let ti: usize = 0;
     while (ti < param_count) {
-        const type_b = r.readU8() catch return MySqlStmtExecuteError.TruncatedPayload;
-        const flag_b = r.readU8() catch return MySqlStmtExecuteError.TruncatedPayload;
+        const type_b = r.readByte() catch return MySqlStmtExecuteError.TruncatedPayload;
+        const flag_b = r.readByte() catch return MySqlStmtExecuteError.TruncatedPayload;
         const ft = MySqlExecFieldType.fromByte(type_b)?;
         const is_null = mysqlIsNullBitmapSet(out.null_bitmap[0..bitmap_len], ti) || ft == MySqlExecFieldType.Null;
         out.params[ti] = MySqlExecParam{
@@ -390,7 +390,7 @@ pub fn decodeMySqlStmtExecutePayload(payload: []const u8, param_count: usize): M
         const uns = out.params[vi].is_unsigned;
         switch (ft) {
             MySqlExecFieldType.Tiny => {
-                const raw = r.readU8() catch return MySqlStmtExecuteError.TruncatedPayload;
+                const raw = r.readByte() catch return MySqlStmtExecuteError.TruncatedPayload;
                 if (uns) {
                     out.params[vi].uint_val = raw as u64;
                 } else {

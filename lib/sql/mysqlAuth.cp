@@ -102,7 +102,7 @@ pub fn encodeMySqlAuthSwitchRequest(
     * = w.writeByte(MYSQL_AUTH_SWITCH_HEADER) catch {
         return err.BufferTooSmall;
     };
-    * = w.writeCString(plugin_name) catch {
+    * = w.writeZ(plugin_name) catch {
         return err.BufferTooSmall;
     };
     if (plugin_data.len > 0) {

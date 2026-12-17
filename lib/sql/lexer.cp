@@ -2,7 +2,7 @@
 
 const std = @import("std");
 
-pub enum SqlError {
+pub error SqlError {
     UnterminatedString,
     UnterminatedComment,
     InvalidCharacter,

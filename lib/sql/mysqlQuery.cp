@@ -185,7 +185,7 @@ pub fn encodeMySqlQueryWithAttrs(
             null_flags[i] = params[i].kind == MySqlQueryParamKind.null_val;
             i += 1;
         }
-        * = w.writeNullBitmap(null_flags[0..params.len]) catch {
+        * = w.writeNullBitmap(null_flags[0..params.len], 0) catch {
             return err.BufferTooSmall;
         };
 

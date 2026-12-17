@@ -1,7 +1,7 @@
 // cap/test/test_sql_mysql_stmt_control_production_deep.cp
 // Deep production tests for cap:sql MySQL Command Header, COM_STMT_PREPARE_OK & ResultSetHeader Codec (mysql_stmt_control.cp)
 
-import { test, expect_eq, expect_true, expect_false } from "cap:test";
+import { test, expect_eq, expect_true } from "cap:test";
 import {
     MYSQL_STMT_PREPARE_OK_STATUS,
     MYSQL_STMT_PREPARE_OK_MIN_LEN,
@@ -27,14 +27,14 @@ test("mysql_stmt_control: MySqlWireCmd 31-command lookup and classification", ()
     const c_prep = MySqlWireCmd.fromByte(0x16) catch { expect_true(false); return; };
     expect_eq(c_prep.toByte(), 0x16);
     expect_true(c_prep.isPreparedCommand());
-    expect_false(c_prep.isConnectionControl());
+    expect_true(!c_prep.isConnectionControl());
 
     const c_exec = MySqlWireCmd.fromByte(0x17) catch { expect_true(false); return; };
     expect_true(c_exec.isPreparedCommand());
 
     const c_ping = MySqlWireCmd.fromByte(0x0e) catch { expect_true(false); return; };
     expect_true(c_ping.isConnectionControl());
-    expect_false(c_ping.isPreparedCommand());
+    expect_true(!c_ping.isPreparedCommand());
 
     const c_reset = MySqlWireCmd.fromByte(0x1f) catch { expect_true(false); return; };
     expect_true(c_reset.isConnectionControl());
@@ -55,7 +55,7 @@ test("mysql_stmt_control: MySqlWirePacketHeader 24-bit LE roundtrip & continuati
     expect_eq(raw[1], 0x34);
     expect_eq(raw[2], 0x12);
     expect_eq(raw[3], 7);
-    expect_false(hdr.isContinuationChunk());
+    expect_true(!hdr.isContinuationChunk());
 
     const parsed = MySqlWirePacketHeader.decode(raw[0..]);
     expect_true(parsed != null);
@@ -109,7 +109,7 @@ test("mysql_stmt_control: COM_STMT_PREPARE_OK 12B standard & 10B legacy roundtri
     expect_eq(dec10.num_columns, 1);
     expect_eq(dec10.num_params, 0);
     expect_eq(dec10.warning_count, 0);
-    expect_false(dec10.has_warning_count);
+    expect_true(!dec10.has_warning_count);
 });
 
 test("mysql_stmt_control: ResultSetHeader standard & optional metadata flag roundtrip", () => {
@@ -133,7 +133,7 @@ test("mysql_stmt_control: ResultSetHeader standard & optional metadata flag roun
     const r2 = decodeMySqlResultSetHeader(w2) catch { expect_true(false); return; };
     expect_eq(r2.sequence_id, 3);
     expect_eq(r2.field_count, 300);
-    expect_false(r2.metadata_follows);
+    expect_true(!r2.metadata_follows);
 });
 
 test("mysql_stmt_control: simple commands & statement_id commands roundtrip", () => {

@@ -19,7 +19,7 @@ import {
 } from "cap:net";
 import cap from "cap";
 
-test("1. NatsEncoder All Client Commands & NatsParser Full Protocol Coverage") {
+test("1. NatsEncoder All Client Commands & NatsParser Full Protocol Coverage", () => {
     const alloc = std.testing.allocator;
 
     const conn_cmd = NatsEncoder.encodeConnect(alloc, "{\"verbose\":false,\"pedantic\":false}") catch unreachable;
@@ -108,16 +108,16 @@ test("1. NatsEncoder All Client Commands & NatsParser Full Protocol Coverage") {
         expect_eq(true, false);
     }
 
-    expect_eq(parser.nextOp() catch unreachable == null, true);
-}
+    expect_eq((parser.nextOp() catch unreachable) == null, true);
+});
 
-test("2. 1..7 Byte Arbitrary Chunk Half-Packet & Sticky-Packet Stream Parsing") {
+test("2. 1..7 Byte Arbitrary Chunk Half-Packet & Sticky-Packet Stream Parsing", () => {
     const alloc = std.testing.allocator;
 
     const stream =
         "INFO {\"server_id\":\"NATS1\",\"max_payload\":1048576}\r\n" ++
         "MSG bin.topic 7 reply.bin 6\r\nAB\r\n\x00Z\r\n" ++
-        "HMSG hdr.topic 8 31 36\r\nNATS/1.0\r\nX-Env: prod\r\n\r\nhello\r\n" ++
+        "HMSG hdr.topic 8 25 30\r\nNATS/1.0\r\nX-Env: prod\r\n\r\nhello\r\n" ++
         "PING\r\n" ++
         "+OK\r\n" ++
         "-ERR 'Authorization Violation'\r\n";
@@ -199,13 +199,13 @@ test("2. 1..7 Byte Arbitrary Chunk Half-Packet & Sticky-Packet Stream Parsing") 
         expect_eq(op_count, 6 as usize);
         expect_eq(parser.bufferedLen(), 0 as usize);
     }
-}
+});
 
-test("3. NATS/1.0 Multi-Value Headers & Case-Insensitive Header Lookup") {
+test("3. NATS/1.0 Multi-Value Headers & Case-Insensitive Header Lookup", () => {
     const alloc = std.testing.allocator;
 
     const raw_hmsg =
-        "HMSG audit.log 42 inbox.1 66 70\r\n" ++
+        "HMSG audit.log 42 inbox.1 63 67\r\n" ++
         "NATS/1.0\r\n" ++
         "X-Tag: alpha\r\n" ++
         "X-Tag: beta\r\n" ++
@@ -247,9 +247,9 @@ test("3. NATS/1.0 Multi-Value Headers & Case-Insensitive Header Lookup") {
     } else {
         expect_eq(true, false);
     }
-}
+});
 
-test("4. Security Guards: InvalidSubject, CommandInjection, InvalidNatsHeaders & PayloadTooLarge") {
+test("4. Security Guards: InvalidSubject, CommandInjection, InvalidNatsHeaders & PayloadTooLarge", () => {
     const alloc = std.testing.allocator;
 
     // 4.1 InvalidSubject (whitespace in subject)
@@ -297,9 +297,9 @@ test("4. Security Guards: InvalidSubject, CommandInjection, InvalidNatsHeaders &
         null
     };
     expect_eq(hit_too_large, true);
-}
+});
 
-test("5. Dynamic `cap.nats` Namespace Mounting & Zero-Leak Round-Trip") {
+test("5. Dynamic `cap.nats` Namespace Mounting & Zero-Leak Round-Trip", () => {
     const alloc = std.testing.allocator;
 
     let hdrs: [1]cap.net.NatsHeader = [
@@ -331,4 +331,4 @@ test("5. Dynamic `cap.nats` Namespace Mounting & Zero-Leak Round-Trip") {
     } else {
         expect_eq(true, false);
     }
-}
+});

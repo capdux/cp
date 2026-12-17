@@ -244,7 +244,7 @@ fn parseNatsHeaders(alloc: std.mem.Allocator, raw: []const u8): ([]const NatsHea
         return err.InvalidNatsHeaders;
     }
 
-    let list: std.ArrayListUnmanaged(NatsHeader) = .{};
+    let list: std.ArrayListUnmanaged(NatsHeader) = .empty;
     errdefer deinitHeadersSlice(alloc, &list);
 
     let pos: usize = first_crlf + 2;
@@ -296,7 +296,7 @@ fn parseNatsHeaders(alloc: std.mem.Allocator, raw: []const u8): ([]const NatsHea
 pub struct NatsEncoder {
     pub static fn encodeConnect(alloc: std.mem.Allocator, json_opts: []const u8): ([]u8)! {
         if (hasCrLf(json_opts)) return err.CommandInjection;
-        let out: std.ArrayListUnmanaged(u8) = .{};
+        let out: std.ArrayListUnmanaged(u8) = .empty;
         errdefer out.deinit(alloc);
 
         appendSlice(alloc, &out, "CONNECT ")?;
@@ -316,7 +316,7 @@ pub struct NatsEncoder {
             validateToken(rt)?;
         }
 
-        let out: std.ArrayListUnmanaged(u8) = .{};
+        let out: std.ArrayListUnmanaged(u8) = .empty;
         errdefer out.deinit(alloc);
 
         appendSlice(alloc, &out, "PUB ")?;
@@ -345,7 +345,7 @@ pub struct NatsEncoder {
             validateToken(rt)?;
         }
 
-        let hdr_buf: std.ArrayListUnmanaged(u8) = .{};
+        let hdr_buf: std.ArrayListUnmanaged(u8) = .empty;
         defer hdr_buf.deinit(alloc);
 
         appendSlice(alloc, &hdr_buf, "NATS/1.0\r\n")?;
@@ -362,7 +362,7 @@ pub struct NatsEncoder {
         const hdr_len = hdr_buf.items.len;
         const total_len = hdr_len + payload.len;
 
-        let out: std.ArrayListUnmanaged(u8) = .{};
+        let out: std.ArrayListUnmanaged(u8) = .empty;
         errdefer out.deinit(alloc);
 
         appendSlice(alloc, &out, "HPUB ")?;
@@ -394,7 +394,7 @@ pub struct NatsEncoder {
         }
         validateToken(sid)?;
 
-        let out: std.ArrayListUnmanaged(u8) = .{};
+        let out: std.ArrayListUnmanaged(u8) = .empty;
         errdefer out.deinit(alloc);
 
         appendSlice(alloc, &out, "SUB ")?;
@@ -416,7 +416,7 @@ pub struct NatsEncoder {
     ): ([]u8)! {
         validateToken(sid)?;
 
-        let out: std.ArrayListUnmanaged(u8) = .{};
+        let out: std.ArrayListUnmanaged(u8) = .empty;
         errdefer out.deinit(alloc);
 
         appendSlice(alloc, &out, "UNSUB ")?;
@@ -445,14 +445,14 @@ pub struct NatsEncoder {
 pub struct NatsParser {
     alloc: std.mem.Allocator,
     max_payload_bytes: usize = DEFAULT_MAX_PAYLOAD_BYTES,
-    buf: std.ArrayListUnmanaged(u8) = .{},
+    buf: std.ArrayListUnmanaged(u8) = .empty,
     pos: usize = 0,
 
     pub static fn init(alloc: std.mem.Allocator, max_payload_bytes: usize): NatsParser {
         return NatsParser{
             alloc: alloc,
             max_payload_bytes: max_payload_bytes,
-            buf: .{},
+            buf: .empty,
             pos: 0,
         };
     }

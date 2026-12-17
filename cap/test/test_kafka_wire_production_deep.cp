@@ -40,7 +40,7 @@ fn expectFrameTooLarge(framer: *KafkaStreamFramer): bool {
     return false;
 }
 
-test("kafka_wire primitives: zigzag varint, compact string/array & tagged fields") {
+test("kafka_wire primitives: zigzag varint, compact string/array & tagged fields", () => {
     const alloc = std.testing.allocator;
     let w = KafkaWriter.init(alloc);
     defer w.deinit();
@@ -79,9 +79,9 @@ test("kafka_wire primitives: zigzag varint, compact string/array & tagged fields
     expect_eq((r.readCompactArrayLen()?) orelse 0, 3);
     r.skipTaggedFields()?;
     expect_eq(r.remaining(), 0);
-}
+});
 
-test("kafka_wire protocol: RequestHeader/ResponseHeader, ApiVersions v3 & Metadata v9") {
+test("kafka_wire protocol: RequestHeader/ResponseHeader, ApiVersions v3 & Metadata v9", () => {
     const alloc = std.testing.allocator;
 
     let w1 = KafkaWriter.init(alloc);
@@ -199,9 +199,9 @@ test("kafka_wire protocol: RequestHeader/ResponseHeader, ApiVersions v3 & Metada
     expect_eq(std.mem.eql(u8, dec_m_resp.brokers[0].host, "broker-1.local"), true);
     expect_eq(dec_m_resp.topics.len, 1);
     expect_eq(dec_m_resp.topics[0].partitions[0].leader_id, 1);
-}
+});
 
-test("kafka_wire RecordBatch v2 multi-record roundtrip & CRC32C tamper detection") {
+test("kafka_wire RecordBatch v2 multi-record roundtrip & CRC32C tamper detection", () => {
     const alloc = std.testing.allocator;
     const h1: [2]RecordHeader = [
         RecordHeader{ .key = "trace", .value = "t-001" },
@@ -257,9 +257,9 @@ test("kafka_wire RecordBatch v2 multi-record roundtrip & CRC32C tamper detection
 
     encoded[encoded.len - 1] ^= 0xff;
     expect_eq(expectCrcMismatch(alloc, encoded), true);
-}
+});
 
-test("kafka_wire KafkaStreamFramer 1..7 byte chunking & max_frame_bytes guard") {
+test("kafka_wire KafkaStreamFramer 1..7 byte chunking & max_frame_bytes guard", () => {
     const alloc = std.testing.allocator;
     const f1 = KafkaStreamFramer.framePayload(alloc, "frame-one-payload")?;
     defer alloc.free(f1);
@@ -302,9 +302,9 @@ test("kafka_wire KafkaStreamFramer 1..7 byte chunking & max_frame_bytes guard") 
     defer small_framer.deinit();
     small_framer.push(f1)?;
     expect_eq(expectFrameTooLarge(&small_framer), true);
-}
+});
 
-test("kafka_wire cap.kafka_wire dynamic mount & zero-leak allocator") {
+test("kafka_wire cap.kafka_wire dynamic mount & zero-leak allocator", () => {
     const alloc = std.testing.allocator;
     let w = cap.net.KafkaWriter.init(alloc);
     defer w.deinit();
@@ -313,4 +313,4 @@ test("kafka_wire cap.kafka_wire dynamic mount & zero-leak allocator") {
     let r = cap.net.KafkaReader.init(w.items());
     const s = r.readCompactString()?;
     expect_eq(std.mem.eql(u8, s orelse "", "cap-mount-ok"), true);
-}
+});

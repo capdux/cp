@@ -35,7 +35,7 @@ fn strEq(a: []const u8, b: []const u8): bool {
     return true;
 }
 
-test("sql mysql_stmt_execute: zero-parameter framed packet round-trip") {
+test("sql mysql_stmt_execute: zero-parameter framed packet round-trip", () => {
     const req = MySqlStmtExecuteRequest{
         statement_id: 0x01020304,
         flags: MYSQL_CURSOR_TYPE_READ_ONLY,
@@ -62,9 +62,9 @@ test("sql mysql_stmt_execute: zero-parameter framed packet round-trip") {
     expect(decoded.flags == MYSQL_CURSOR_TYPE_READ_ONLY);
     expect(decoded.iteration_count == 1);
     expect(decoded.param_count == 0);
-}
+});
 
-test("sql mysql_stmt_execute: signed & unsigned integer binary round-trip") {
+test("sql mysql_stmt_execute: signed & unsigned integer binary round-trip", () => {
     const req = MySqlStmtExecuteRequest{
         statement_id: 77,
         flags: MYSQL_CURSOR_TYPE_NO_CURSOR,
@@ -103,9 +103,9 @@ test("sql mysql_stmt_execute: signed & unsigned integer binary round-trip") {
     expect(decoded.params[5].uint_val == 4_000_000_000 && decoded.params[5].is_unsigned);
     expect(decoded.params[6].int_val == -9_000_000_000_000 && !decoded.params[6].is_unsigned);
     expect(decoded.params[7].uint_val == 18_000_000_000_000_000_000 && decoded.params[7].is_unsigned);
-}
+});
 
-test("sql mysql_stmt_execute: float/double & length-encoded string/blob/json/decimal round-trip") {
+test("sql mysql_stmt_execute: float/double & length-encoded string/blob/json/decimal round-trip", () => {
     const req = MySqlStmtExecuteRequest{ statement_id: 9, iteration_count: 1, new_params_bind_flag: true };
     const bin_data: [4]u8 = [0x00, 0xff, 0x10, 0x00];
     const params: [7]MySqlExecParam = [
@@ -134,9 +134,9 @@ test("sql mysql_stmt_execute: float/double & length-encoded string/blob/json/dec
     expect(strEq(decoded.params[4].bytes_val, bin_data[0..]));
     expect(strEq(decoded.params[5].bytes_val, "{\"ok\":true}"));
     expect(strEq(decoded.params[6].bytes_val, "999999999999.12345"));
-}
+});
 
-test("sql mysql_stmt_execute: multi-byte NULL bitmap packing & unpacking") {
+test("sql mysql_stmt_execute: multi-byte NULL bitmap packing & unpacking", () => {
     expect(mysqlNullBitmapLen(0) == 0);
     expect(mysqlNullBitmapLen(1) == 1);
     expect(mysqlNullBitmapLen(8) == 1);
@@ -182,9 +182,9 @@ test("sql mysql_stmt_execute: multi-byte NULL bitmap packing & unpacking") {
     expect(decoded.isParamNull(7));
     expect(decoded.isParamNull(8));
     expect(decoded.isParamNull(9));
-}
+});
 
-test("sql mysql_stmt_execute: new_params_bind_flag = false omits type headers") {
+test("sql mysql_stmt_execute: new_params_bind_flag = false omits type headers", () => {
     const req = MySqlStmtExecuteRequest{
         statement_id: 12,
         iteration_count: 1,
@@ -207,9 +207,9 @@ test("sql mysql_stmt_execute: new_params_bind_flag = false omits type headers") 
     let missing_meta = false;
     * = decodeMySqlStmtExecutePayload(payload[0..n], 2) catch { missing_meta = true; };
     expect(missing_meta);
-}
+});
 
-test("sql mysql_stmt_execute: malformed wire input & capacity guards") {
+test("sql mysql_stmt_execute: malformed wire input & capacity guards", () => {
     // 1. Invalid command byte (0x03 = COM_QUERY instead of 0x17)
     const bad_cmd: [10]u8 = [0x03, 1, 0, 0, 0, 0, 1, 0, 0, 0];
     let e1 = false;
@@ -252,9 +252,9 @@ test("sql mysql_stmt_execute: malformed wire input & capacity guards") {
     let e7 = false;
     * = decodeMySqlStmtExecutePayload(bad_cmd[0..], MYSQL_STMT_MAX_PARAMS + 1) catch { e7 = true; };
     expect(e7);
-}
+});
 
-test("sql mysql_stmt_execute: MySqlExecFieldType classification & unsigned flag constant") {
+test("sql mysql_stmt_execute: MySqlExecFieldType classification & unsigned flag constant", () => {
     expect(MYSQL_PARAM_UNSIGNED_FLAG == 0x80);
     expect(MySqlExecFieldType.Tiny.isBinaryFixedWidth());
     expect(MySqlExecFieldType.Short.isBinaryFixedWidth());
@@ -270,4 +270,4 @@ test("sql mysql_stmt_execute: MySqlExecFieldType classification & unsigned flag 
 
     const ft = MySqlExecFieldType.fromByte(0xf5) catch { expect(false); return; };
     expect(ft == MySqlExecFieldType.Json);
-}
+});

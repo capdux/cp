@@ -10,7 +10,7 @@ import {
     escapeLikePattern,
 } from "cap:sql";
 
-test("sql_escape: ANSI and MySQL identifier quoting with internal quote doubling and NUL rejection") {
+test("sql_escape: ANSI and MySQL identifier quoting with internal quote doubling and NUL rejection", () => {
     let buf: [128]u8 = [0; 128];
 
     const a1 = escapeAnsiIdent("users", buf[0..]).?;
@@ -30,9 +30,9 @@ test("sql_escape: ANSI and MySQL identifier quoting with internal quote doubling
     expect_eq(escapeAnsiIdent("bad\x00col", buf[0..]) == null, true);
     expect_eq(escapeMysqlIdent("", buf[0..]) == null, true);
     expect_eq(escapeMysqlIdent("bad\x00tbl", buf[0..]) == null, true);
-}
+});
 
-test("sql_escape: escapeQualifiedAnsiIdent schema.table splitting and empty-segment guards") {
+test("sql_escape: escapeQualifiedAnsiIdent schema.table splitting and empty-segment guards", () => {
     let buf: [128]u8 = [0; 128];
 
     const q1 = escapeQualifiedAnsiIdent("public.users", buf[0..]).?;
@@ -50,26 +50,26 @@ test("sql_escape: escapeQualifiedAnsiIdent schema.table splitting and empty-segm
     expect_eq(escapeQualifiedAnsiIdent("public.", buf[0..]) == null, true);
     expect_eq(escapeQualifiedAnsiIdent("public..users", buf[0..]) == null, true);
     expect_eq(escapeQualifiedAnsiIdent("public.us\x00ers", buf[0..]) == null, true);
-}
+});
 
-test("sql_escape: escapeSqlStringAnsi single-quote doubling and NUL guard") {
+test("sql_escape: escapeSqlStringAnsi single-quote doubling and NUL guard", () => {
     let buf: [128]u8 = [0; 128];
 
     expect_eq(std.mem.eql(u8, escapeSqlStringAnsi("", buf[0..]).?, "''"), true);
     expect_eq(std.mem.eql(u8, escapeSqlStringAnsi("O'Reilly", buf[0..]).?, "'O''Reilly'"), true);
     expect_eq(std.mem.eql(u8, escapeSqlStringAnsi("''", buf[0..]).?, "''''''"), true);
     expect_eq(escapeSqlStringAnsi("abc\x00def", buf[0..]) == null, true);
-}
+});
 
-test("sql_escape: escapeSqlStringMysql escapes quotes, backslashes, newlines, NUL and Ctrl+Z") {
+test("sql_escape: escapeSqlStringMysql escapes quotes, backslashes, newlines, NUL and Ctrl+Z", () => {
     let buf: [128]u8 = [0; 128];
 
     const raw = "a'b\"c\\d\ne\rf\x00g\x1Ah";
     const escaped = escapeSqlStringMysql(raw, buf[0..]).?;
     expect_eq(std.mem.eql(u8, escaped, "'a\\'b\\\"c\\\\d\\ne\\rf\\0g\\Zh'"), true);
-}
+});
 
-test("sql_escape: escapeLikePattern wildcards and small output buffer guards") {
+test("sql_escape: escapeLikePattern wildcards and small output buffer guards", () => {
     let buf: [128]u8 = [0; 128];
 
     const p1 = escapeLikePattern("100%_pure\\match", '\\', buf[0..]).?;
@@ -87,4 +87,4 @@ test("sql_escape: escapeLikePattern wildcards and small output buffer guards") {
     expect_eq(escapeSqlStringAnsi("hello", tiny[0..]) == null, true);
     expect_eq(escapeSqlStringMysql("a'b'c", tiny[0..]) == null, true);
     expect_eq(escapeLikePattern("a%b%c", '\\', tiny[0..]) == null, true);
-}
+});

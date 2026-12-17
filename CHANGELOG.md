@@ -269,3 +269,6 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 38a)
 - `cpc/src/{parser/primary.rs,codegen/actor.rs,codegen/decl_class.rs,codegen/expr/error_flow.rs}`（已同步 `cpc_dev` 并原子部署 Release `cpc`）：`Token::Own` 仅在后接合法所有权操作数时按 `Expr::Move` 解析（放行 `own.field`/`own[i]`/`own(x)`）；`generate_function_decorated` 与 `generate_class_inner` 严格保存/恢复 `current_class_name`，并仅在同名且泛型实参匹配时才将泛型结构体字面量替换为 `@This()`。
+
+### 修改 (Changed — 2026-12-18 Batch 39b)
+- `lib/net/nats.cp`、`lib/sql/{ast,lexer,mysqlAuth,mysqlExec,mysqlQuery,mysqlStmt}.cp` 与 10 个 `test_{bson,kafka_wire,nats,sql_ast,sql_escape,sql_params,sql_splitter,sql_mysql*}_production_deep.cp`：修复 `nats` Zig 0.17 `ArrayListUnmanaged.empty`、`sql/ast` `deinit` 指针接收者、`SqlError` 错误集、`mysqlAuth/Exec/Query/Stmt` 线协议读写方法与参数，SQL/MySQL/Kafka/NATS/BSON 深度矩阵 **19/19 PASS**（原 8/19）。

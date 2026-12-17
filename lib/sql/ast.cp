@@ -24,7 +24,7 @@ pub struct SqlExpr {
     pub right: (*SqlExpr)?,
     pub args: []*SqlExpr,
 
-    pub fn deinit(alloc: std.mem.Allocator) {
+    pub fn deinit(*_, alloc: std.mem.Allocator) {
         if (l := _.left) {
             l.deinit(alloc);
         }

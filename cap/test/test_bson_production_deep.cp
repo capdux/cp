@@ -25,10 +25,11 @@ import {
 } from "cap:binfmt";
 import cap from "cap";
 
-test("1. All BSON 1.1 Scalar Types Encode/Decode Round-Trip") {
+test("1. All BSON 1.1 Scalar Types Encode/Decode Round-Trip", () => {
     const alloc = std.testing.allocator;
 
-    const oid = ObjectId.generate(1700000000, [0x11, 0x22, 0x33, 0x44, 0x55], 0x010203);
+    const machine1: [5]u8 = [0x11, 0x22, 0x33, 0x44, 0x55];
+    const oid = ObjectId.generate(1700000000, machine1, 0x010203);
     const bin_payload = "\xDE\xAD\xBE\xEF\x00\x01";
 
     let fields: [10]BsonField = [
@@ -74,13 +75,14 @@ test("1. All BSON 1.1 Scalar Types Encode/Decode Round-Trip") {
     const oid_dec = decodeDocument(alloc, oid_enc) catch unreachable;
     defer deinitDocument(alloc, oid_dec);
     expect_eq(eqlFields(&oid_fields, oid_dec), true);
-}
+});
 
-test("2. ObjectId 24-Char Hex Encode/Decode, Timestamp Extraction & InvalidObjectId Guard") {
+test("2. ObjectId 24-Char Hex Encode/Decode, Timestamp Extraction & InvalidObjectId Guard", () => {
     const alloc = std.testing.allocator;
 
     const ts: u32 = 1732100000;
-    const oid = ObjectId.generate(ts, [0xAA, 0xBB, 0xCC, 0xDD, 0xEE], 0x123456);
+    const machine2: [5]u8 = [0xAA, 0xBB, 0xCC, 0xDD, 0xEE];
+    const oid = ObjectId.generate(ts, machine2, 0x123456);
     expect_eq(oid.timestampSec(), ts);
 
     const hex = oid.toHex(alloc) catch unreachable;
@@ -112,9 +114,9 @@ test("2. ObjectId 24-Char Hex Encode/Decode, Timestamp Extraction & InvalidObjec
         ObjectId{}
     };
     expect_eq(hit_bad_char, true);
-}
+});
 
-test("3. Nested Document & Array ('0', '1', ...) Complete Round-Trip") {
+test("3. Nested Document & Array ('0', '1', ...) Complete Round-Trip", () => {
     const alloc = std.testing.allocator;
 
     let arr_items: [3]BsonValue = [
@@ -160,9 +162,9 @@ test("3. Nested Document & Array ('0', '1', ...) Complete Round-Trip") {
     } else {
         expect_eq(true, false);
     }
-}
+});
 
-test("4. Malformed Input Guards & 65-Level MaxDepthExceeded Protection") {
+test("4. Malformed Input Guards & 65-Level MaxDepthExceeded Protection", () => {
     const alloc = std.testing.allocator;
     let empty_fields: [0]BsonField = [];
 
@@ -253,9 +255,9 @@ test("4. Malformed Input Guards & 65-Level MaxDepthExceeded Protection") {
     // Confirm decodeDocumentWithMaxDepth(..., 65) succeeds on the exact same 65-level payload!
     const ok_depth = decodeDocumentWithMaxDepth(alloc, deep_buf.items, 65) catch unreachable;
     deinitDocument(alloc, ok_depth);
-}
+});
 
-test("5. Dynamic `cap.bson` Namespace Mounting & Zero-Leak Round-Trip") {
+test("5. Dynamic `cap.bson` Namespace Mounting & Zero-Leak Round-Trip", () => {
     const alloc = std.testing.allocator;
 
     const oid = cap.binfmt.ObjectId.fromHex("656f6a656374696430303031") catch unreachable;
@@ -272,4 +274,4 @@ test("5. Dynamic `cap.bson` Namespace Mounting & Zero-Leak Round-Trip") {
     defer cap.binfmt.deinitDocument(alloc, decoded);
 
     expect_eq(cap.binfmt.eqlFields(&fields, decoded), true);
-}
+});

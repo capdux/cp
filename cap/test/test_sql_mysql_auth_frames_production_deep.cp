@@ -1,7 +1,7 @@
 // cap/test/test_sql_mysql_auth_frames_production_deep.cp
 // Deep production tests for cap:sql MySQL AuthSwitch, SSLRequest & LocalInfileRequest Codec (mysql_auth_frames.cp)
 
-import { test, expect_eq, expect_true, expect_false } from "cap:test";
+import { test, expect_eq, expect_true } from "cap:test";
 import {
     MYSQL_AUTH_SWITCH_HEADER,
     MYSQL_LOCAL_INFILE_HEADER,
@@ -117,14 +117,14 @@ test("mysql_auth_frames: LOCAL_INFILE_Request roundtrip & path traversal guard",
     };
     const abs_req = decodeMySqlLocalInfileRequest(abs_wire) catch { expect_true(false); return; };
     expect_eq(abs_req.filename, "/etc/passwd");
-    expect_false(abs_req.isSafeRelativeFilename());
+    expect_true(!abs_req.isSafeRelativeFilename());
 
     const trav_wire = encodeMySqlLocalInfileRequest(buf[0..], 1, "uploads/../../secret.key") catch {
         expect_true(false);
         return;
     };
     const trav_req = decodeMySqlLocalInfileRequest(trav_wire) catch { expect_true(false); return; };
-    expect_false(trav_req.isSafeRelativeFilename());
+    expect_true(!trav_req.isSafeRelativeFilename());
 });
 
 test("mysql_auth_frames: SSLRequest & AuthSwitch missing capability/terminator guards", () => {

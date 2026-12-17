@@ -141,12 +141,12 @@ pub struct MySqlWirePacketHeader {
     }
 
     fn encode(): [4]u8 {
-        return [
-            @intCast(_.length & 0xff),
-            @intCast((_.length >> 8) & 0xff),
-            @intCast((_.length >> 16) & 0xff),
-            _.sequence_id,
-        ];
+        let out: [4]u8 = [0; 4];
+        out[0] = @intCast(_.length & 0xff);
+        out[1] = @intCast((_.length >> 8) & 0xff);
+        out[2] = @intCast((_.length >> 16) & 0xff);
+        out[3] = _.sequence_id;
+        return out;
     }
 
     /// 当载荷长度达到 `0xFFFFFF` (16 MiB - 1) 时，MySQL 协议要求后续紧跟下一个分片包

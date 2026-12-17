@@ -243,3 +243,8 @@
 
 - **思路**：在 `parser/primary.rs` 拆分 `Token::Own` 与 `Token::Move`，避免 `own.field` 被吞为所有权前缀；定位并根治 `generate_function_decorated`/`generate_class_inner` 未保存/恢复 `current_class_name` 导致异名泛型结构体字面量被误替换为 `@This(){}` 的缺陷。
 - **验证**：Release `cpc` 原子部署生效，`testCpcOwnIdentAndGenericStructLit.cp` (2/2) + `test_static_hashmap` (6/6) + `test_ais` (5/5) + `test_own_keyword` 全绿，已提交推送。
+
+## 2026-12-18 (Batch 39b) — SQL/MySQL/Kafka/NATS/BSON (19/19) 深度套件全绿
+
+- **思路**：清扫 SQL/MySQL 线协议/Kafka/NATS/BSON 共 19 个深度套件（原 8/19 → **19/19 PASS**），修复 `lib/net/nats.cp` 与 `lib/sql/{ast,lexer,mysqlAuth,mysqlExec,mysqlQuery,mysqlStmt}.cp` 7 个标准库文件与 10 个测试套件。
+- **验证**：19 个深度套件联合跑测 **19/19 PASS**（13.36s），已提交推送。
