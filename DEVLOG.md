@@ -33,3 +33,8 @@
 
 - **思路**：通过 `testCapCodeStackE2E.cp` 端到端验证 7 大纯 CP 编程智能体模块组合无冲突且单 `DebugAllocator` 零泄漏；同步交付 `@cap/browser-use` 衔接 `cap:harness` 与 CapSurf 无头浏览器。
 - **验证**：`cap test -m cap/test/testCapCodeStackE2E.cp cap/test/testCapBrowserUse.cp` **8/8 PASS**（1.76s），已注册并提交推送。
+
+## 2026-12-18 (Batch 7) — `@cap/deep-research` 与 `@cap/oauth-vault`
+
+- **思路**：补齐 `cap:harness` 三大预设的最后一块专业适配包（`@cap/deep-research`），同时交付面向 CapClaw / CapCode 用户自有大模型登录的多租户加密金库 `@cap/oauth-vault`（RFC 7636 S256 + RFC 8628 + ChaCha20Poly1305 + `secureZero`）。
+- **验证**：`cap test -m cap/test/testCapDeepResearch.cp cap/test/testCapOAuthVault.cp` **10/10 PASS**（1.80s），均通过 `DebugAllocator` 零泄漏校验，已注册并提交推送。

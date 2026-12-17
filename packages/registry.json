@@ -35013,6 +35013,29 @@
         "@cap/browser-use"
       ],
       "summary": "Pure-CP Browser-Use Agent observation/action loop adapter bridging cap:harness and CapSurf/cap:cdp with DOM element indexing and anti-loop state fingerprinting"
+    },
+    {
+      "npm": "deep-research-agent",
+      "cap": "@cap/deep-research",
+      "kind": "package",
+      "aliases": [
+        "deep-research",
+        "citation-verifier",
+        "@cap/deep-research"
+      ],
+      "summary": "Pure-CP DeepResearch query decomposition, URL-normalized evidence store, hallucination-catching citation verifier, and cap:harness FanOutBatch bridge"
+    },
+    {
+      "npm": "oauth4webapi",
+      "cap": "@cap/oauth-vault",
+      "kind": "package",
+      "aliases": [
+        "oauth-vault",
+        "pkce-vault",
+        "oauth2-pkce",
+        "@cap/oauth-vault"
+      ],
+      "summary": "Pure-CP multi-tenant OAuth 2.0 + PKCE (RFC 7636 S256) + Device Code (RFC 8628) + HKDF/ChaCha20Poly1305 encrypted token vault with secureZero RAII"
     }
   ],
   "cap:task": {

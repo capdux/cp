@@ -1,0 +1,7 @@
+{
+  "name": "@cap/deep-research",
+  "ver": "1.0.0",
+  "description": "Pure-CP DeepResearch / Long-Horizon Synthesis & Citation Verifier bridging cap:harness (initDeepResearch, FanOutBatch, HarnessRunner)",
+  "main": "src/index.cp",
+  "license": "Apache-2.0"
+}

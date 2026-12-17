@@ -1,6 +1,6 @@
 # CP 可安装包完整参考手册 (`cp_pkg_ref.md`)
 
-> 更新日期：2026-12-18 | 收录可安装包：**2235** 个（本地 `packages/` 实装：**2235** 个，含 `registry.json` 总映射 **2592** 条，其中内置 `cap:*` 标准库映射 235 条请查阅 `cp_lib_ref.md` / `cp_agent_lib_ref.md`）
+> 更新日期：2026-12-18 | 收录可安装包：**2237** 个（本地 `packages/` 实装：**2237** 个，含 `registry.json` 总映射 **2594** 条，其中内置 `cap:*` 标准库映射 235 条请查阅 `cp_lib_ref.md` / `cp_agent_lib_ref.md`）
 >
 > 本文档由 `python3 scripts/gen_pkg_ref.py` 自动生成，面向人类程序员提供完整分类检索；AI Agent 请直接阅读极简版 `cp_agent_pkg_ref.md`（< 45KB 单次可读）。
 
@@ -32,12 +32,12 @@ cap from -rs ./my-rs-project
 1. [Browser & Automation（浏览器自动化 / CDP / DOM / 爬虫）](#1-browser-automation) — **25** 个包
 2. [AI, LLM, MCP & Agent（AI / LLM / MCP / Token / 向量与智能体）](#2-ai-llm-mcp-agent) — **75** 个包
 3. [Crypto, Hashing & Security（密码学 / 哈希 / JWT / 签名 / 安全编码）](#3-crypto-hashing-security) — **315** 个包
-4. [Web, HTTP, URL & Network（Web / HTTP / URL / DNS / 网络协议与云服务）](#4-web-http-url-network) — **644** 个包
+4. [Web, HTTP, URL & Network（Web / HTTP / URL / DNS / 网络协议与云服务）](#4-web-http-url-network) — **645** 个包
 5. [JSON, YAML, XML, TOML & Parsers（JSON / YAML / XML / TOML / CSV / 语法解析）](#5-json-yaml-xml-toml-parsers) — **316** 个包
 6. [Compression, Archive & Binary Encoding（压缩 / 归档 / 二进制编解码）](#6-compression-archive-binary-encoding) — **105** 个包
 7. [CLI, Terminal, TUI & Logging（命令行 / 终端样式 / TUI / 日志）](#7-cli-terminal-tui-logging) — **147** 个包
 8. [Date, Time & Scheduling（日期时间 / 时区 / 定时与 Cron 调度）](#8-date-time-scheduling) — **65** 个包
-9. [Async, Concurrency & Data Structures（异步调度 / 并发原语 / 缓存与数据结构）](#9-async-concurrency-data-structures) — **177** 个包
+9. [Async, Concurrency & Data Structures（异步调度 / 并发原语 / 缓存与数据结构）](#9-async-concurrency-data-structures) — **178** 个包
 10. [Database, Storage & Media（数据库 / 文件存储 / 音视频与图像处理）](#10-database-storage-media) — **135** 个包
 11. [Testing, Validation & Diagnostics（测试 / 断言 / Schema 校验 / 诊断与错误处理）](#11-testing-validation-diagnostics) — **95** 个包
 12. [Text, Math & General Utilities（文本处理 / 数学计算 / 通用工具）](#12-text-math-general-utilities) — **136** 个包
@@ -480,7 +480,7 @@ cap from -rs ./my-rs-project
 
 ## 4. Web, HTTP, URL & Network
 
-> Web / HTTP / URL / DNS / 网络协议与云服务（共 644 个包）
+> Web / HTTP / URL / DNS / 网络协议与云服务（共 645 个包）
 
 | 包名 (`cap add`) | 来源生态 | 别名 | 简介 | 核心导出符号 |
 | :--- | :--- | :--- | :--- | :--- |
@@ -488,6 +488,7 @@ cap from -rs ./my-rs-project
 | `@aws-sdk/util-arn-parser` | npm:@aws-sdk/util-arn-parser, crates.io:aws-arn | `arn-parser` | Zero-heap AWS ARN (Amazon Resource Name) parser, formatter, partition validator, resource… | `Arn`, `bytesEq`, `isValidPartition`, `parseArn`, `appendSlice` |
 | `@cap/curl` | c:curl | `curl` | libcurl (v8.23.0) multiprotocol network transfer library (HTTP/FTP/Proxy/Multipart) for C… | `cp_curl_version`, `cp_curl_global_init`, `cp_curl_global_cleanup`, `cp_curl_http_get`, `cp_curl_free` |
 | `@cap/libsrtp` | c:libsrtp | `libsrtp` | Cisco libsrtp2 2.6.0 SRTP/SRTCP encrypted media transport native C binding | `cp_srtp_init`, `cp_srtp_shutdown`, `cp_srtp_version`, `cp_srtp_create_aes128_sha1`, `cp_srtp_protect` |
+| `@cap/oauth-vault` | cp-native | - | Pure-CP multi-tenant OAuth 2.0 + PKCE (RFC 7636 S256) + Device Code Flow (RFC 8628) + Cha… | `std`, `PKCE_MIN_VERIFIER_LEN`, `PKCE_MAX_VERIFIER_LEN`, `PKCE_DEFAULT_VERIFIER_BYTES`, `PKCE_S256_CHALLENGE_LEN` |
 | `@cap/oxc-resolver` | crates.io:oxc_resolver | `enhanced-resolve`, `oxc-resolver` | oxc_resolver native Rust C-ABI bindings (ESM/CJS/TypeScript/package.json exports module r… | `version`, `resolve` |
 | `@cap/picohttp` | c:picohttpparser | `picohttp`, `picohttpparser` | - | `phr_header`, `phr_chunked_decoder`, `phr_parse_request`, `phr_parse_response`, `phr_decode_chunked` |
 | `@cap/proxyline` | npm:@openclaw/proxyline | `proxyline` | Pure-CP zero-trust LLM egress allowlist, edge secret placeholder injection, RFC 9110 HTTP… | `asciiLower`, `asciiEqlIgnoreCase`, `isAlphaNum`, `isValidHostnameSyntax`, `isNumericOrIpLiteral` |
@@ -1792,10 +1793,11 @@ cap from -rs ./my-rs-project
 
 ## 9. Async, Concurrency & Data Structures
 
-> 异步调度 / 并发原语 / 缓存与数据结构（共 177 个包）
+> 异步调度 / 并发原语 / 缓存与数据结构（共 178 个包）
 
 | 包名 (`cap add`) | 来源生态 | 别名 | 简介 | 核心导出符号 |
 | :--- | :--- | :--- | :--- | :--- |
+| `@cap/deep-research` | cp-native | - | Pure-CP DeepResearch / Long-Horizon Synthesis & Citation Verifier bridging cap:harness (i… | `std`, `DEEP_RESEARCH_VERSION`, `FNV1A_OFFSET_BASIS`, `FNV1A_PRIME`, `DEFAULT_SUBTASK_TIMEOUT_MS` |
 | `@cap/icu-segmenter` | crates.io:icu_segmenter | `icu-segmenter`, `icu_segmenter` | ICU4X icu_segmenter native Rust C-ABI bindings (UAX #29 grapheme/word/sentence & UAX #14… | `version`, `graphemeBreaks`, `wordBreaks`, `sentenceBreaks`, `lineBreaks` |
 | `abbrev` | npm:abbrev | - | Zero-heap unique unambiguous prefix abbreviation generator and resolver for CP (clean-roo… | `AbbrevEntry`, `abvStrEq`, `abvStrLt`, `abvHasPrefix`, `abvLcp` |
 | `arcstr` | crates.io:arcstr | - | A better reference-counted string type with zero-cost static literals and Substr slices | - |

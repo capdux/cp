@@ -52,3 +52,10 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 6)
 - `packages/registry.json`、`cp_agent_lib_ref.md`、`cp_pkg_ref.md`、`cp_agent_pkg_ref.md`：注册 `@cap/browser-use` 并刷新索引（2,592 条映射，2,235 可安装包）。
+
+### 新增 (Added — 2026-12-18 Batch 7)
+- `packages/@cap/deep-research/{cap.json,src/index.cp}`、`cap/test/testCapDeepResearch.cp`：新增纯 CP 深度研究与引用核验包 `@cap/deep-research`（1,182 行，子查询分解与 `cap:harness` `FanOutBatch` 桥接、URL 规范化去重、可信度排序、幻觉引用拦截与参考文献生成，5/5 PASS，零泄漏 RAII）。
+- `packages/@cap/oauth-vault/{cap.json,src/index.cp}`、`cap/test/testCapOAuthVault.cp`：新增纯 CP 多租户 OAuth 2.0 + PKCE (RFC 7636 S256) + Device Code (RFC 8628) + `HKDF-SHA256` / `ChaCha20Poly1305` 加密 Token 金库 `@cap/oauth-vault`（1,355 行，租户密钥/AAD 隔离、4 大主流 LLM OAuth 预设与 `secureZero` 析构清零，5/5 PASS，零泄漏 RAII）。
+
+### 修改 (Changed — 2026-12-18 Batch 7)
+- `packages/registry.json`、`cp_agent_lib_ref.md`、`cp_pkg_ref.md`、`cp_agent_pkg_ref.md`：注册 `@cap/deep-research` 与 `@cap/oauth-vault` 并刷新索引（2,594 条映射，2,237 可安装包）。
