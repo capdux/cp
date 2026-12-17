@@ -409,6 +409,14 @@ impl<'a> Parser<'a> {
                         .chars()
                         .next()
                         .map_or(false, |c| c.is_uppercase());
+                    if self.peek() == Some(&Token::Less) {
+                        if let Some(generic_expr) =
+                            self.try_parse_member_generic_args(&left, &prop, is_prop_type_like)?
+                        {
+                            left = generic_expr;
+                            continue;
+                        }
+                    }
                     let is_enum_variant_init = if let Expr::Ident(ref obj_id) = left {
                         obj_id
                             .sym
@@ -1449,6 +1457,14 @@ impl<'a> Parser<'a> {
                         .chars()
                         .next()
                         .map_or(false, |c| c.is_uppercase());
+                    if self.peek() == Some(&Token::Less) {
+                        if let Some(generic_expr) =
+                            self.try_parse_member_generic_args(&left, &prop, is_prop_type_like)?
+                        {
+                            left = generic_expr;
+                            continue;
+                        }
+                    }
                     let is_enum_variant_init = if let Expr::Ident(ref obj_id) = left {
                         obj_id
                             .sym
@@ -2004,6 +2020,197 @@ impl<'a> Parser<'a> {
             | BinaryOp::Mod
             | BinaryOp::WrappingMul
             | BinaryOp::SaturatingMul => 12,
+        }
+    }
+
+    fn is_plausible_lowercase_generic_arg(expr: &Expr) -> bool {
+        match expr {
+            Expr::TypeVal { ty, .. } => match ty {
+                Type::Ref(id) => id
+                    .sym
+                    .trim_start_matches('_')
+                    .chars()
+                    .next()
+                    .map_or(false, |c| c.is_uppercase()),
+                _ => true,
+            },
+            _ => true,
+        }
+    }
+
+    fn try_parse_member_generic_args(
+        &mut self,
+        left: &Expr,
+        prop: &Ident,
+        is_prop_type_like: bool,
+    ) -> ParseResult<Option<Expr>> {
+        if self.peek() != Some(&Token::Less) {
+            return Ok(None);
+        }
+        let checkpoint = self.lexer.clone();
+        let p1 = self.peeked.clone();
+        let p2 = self.peeked2.clone();
+        let prev_end = self.prev_token_end;
+        let saved_errors_len = self.errors.len();
+
+        let restore = |this: &mut Self| {
+            this.lexer = checkpoint;
+            this.peeked = p1;
+            this.peeked2 = p2;
+            this.prev_token_end = prev_end;
+            this.errors.truncate(saved_errors_len);
+        };
+
+        let lt_start = match self.bump() {
+            Ok((_, sp)) => sp.start,
+            Err(_) => {
+                restore(self);
+                return Ok(None);
+            }
+        };
+
+        let mut type_arg_exprs = Vec::new();
+        let mut gt_end = 0usize;
+        let mut closed = false;
+        while self.peek().is_some() {
+            if self.peek() == Some(&Token::Greater) {
+                if let Ok((_, sp)) = self.bump() {
+                    gt_end = sp.end;
+                    closed = true;
+                }
+                break;
+            }
+            let arg_start = self.peek_span().start;
+            let parsed_arg = if matches!(self.peek(), Some(Token::IntLiteral(_))) {
+                self.parse_primary_expr().ok()
+            } else {
+                self.parse_type().ok().map(|ty| Expr::TypeVal {
+                    span: Span {
+                        start: arg_start,
+                        end: self.prev_token_end,
+                    },
+                    ty,
+                })
+            };
+            let Some(arg_expr) = parsed_arg else {
+                restore(self);
+                return Ok(None);
+            };
+            type_arg_exprs.push(arg_expr);
+            if self.peek() == Some(&Token::Comma) {
+                let _ = self.bump();
+            } else if self.peek() == Some(&Token::Greater) {
+                if let Ok((_, sp)) = self.bump() {
+                    gt_end = sp.end;
+                    closed = true;
+                }
+                break;
+            } else {
+                restore(self);
+                return Ok(None);
+            }
+        }
+
+        if !closed || type_arg_exprs.is_empty() {
+            restore(self);
+            return Ok(None);
+        }
+
+        let next_tok = self.peek().cloned();
+        let member_start = left_span(left).start;
+        let make_member = || {
+            Expr::Member(MemberExpr {
+                span: Span {
+                    start: member_start,
+                    end: prop.span.end,
+                },
+                obj: Box::new(left.clone()),
+                prop: prop.clone(),
+            })
+        };
+
+        match next_tok {
+            Some(Token::Dot) if is_prop_type_like => Ok(Some(Expr::Call(CallExpr {
+                span: Span {
+                    start: member_start,
+                    end: gt_end,
+                },
+                callee: Box::new(make_member()),
+                args: type_arg_exprs,
+                is_comptime: false,
+            }))),
+            Some(Token::LParen)
+                if is_prop_type_like
+                    || type_arg_exprs
+                        .iter()
+                        .all(Self::is_plausible_lowercase_generic_arg) =>
+            {
+                self.bump()?; // consume '('
+                let mut args = type_arg_exprs;
+                while self.peek() != Some(&Token::RParen) && self.peek().is_some() {
+                    args.push(self.parse_expr()?);
+                    if self.peek() == Some(&Token::Comma) {
+                        self.bump()?;
+                    }
+                }
+                let end = self.expect(Token::RParen)?.end;
+                Ok(Some(Expr::Call(CallExpr {
+                    span: Span {
+                        start: member_start,
+                        end,
+                    },
+                    callee: Box::new(make_member()),
+                    args,
+                    is_comptime: false,
+                })))
+            }
+            Some(Token::LBrace) if is_prop_type_like => {
+                self.bump()?; // consume '{'
+                let mut fields = Vec::new();
+                while self.peek() != Some(&Token::RBrace) && self.peek().is_some() {
+                    if self.peek() == Some(&Token::Dot) {
+                        self.bump()?;
+                    }
+                    let key = self.parse_ident()?;
+                    if self.peek() == Some(&Token::Colon) || self.peek() == Some(&Token::Assign) {
+                        self.bump()?;
+                    } else {
+                        self.expect(Token::Colon)?;
+                    }
+                    let val = self.parse_expr()?;
+                    fields.push(EnumInitField { key, val });
+                    if self.peek() == Some(&Token::Comma) {
+                        self.bump()?;
+                    }
+                }
+                let end = self.expect(Token::RBrace)?.end;
+                let left_str = expr_to_member_str(left).unwrap_or_else(|| "Unknown".to_string());
+                let raw_generic = &self.input[lt_start..gt_end];
+                let full_ty_sym = format!("{}.{}{}", left_str, prop.sym, raw_generic);
+                Ok(Some(Expr::EnumInit(EnumInitExpr {
+                    span: Span {
+                        start: member_start,
+                        end,
+                    },
+                    enum_name: Ident {
+                        span: Span {
+                            start: member_start,
+                            end: gt_end,
+                        },
+                        sym: full_ty_sym,
+                    },
+                    variant_name: Ident {
+                        span: prop.span,
+                        sym: String::new(),
+                    },
+                    fields: Some(fields),
+                    tuple_args: None,
+                })))
+            }
+            _ => {
+                restore(self);
+                Ok(None)
+            }
         }
     }
 }

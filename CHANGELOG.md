@@ -284,3 +284,9 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 41b)
 - `lib/codec/{ksuid,nanoid,snowflake}.cp`、`lib/db/sketch.cp`、`lib/ds/bitset_.cp`、`lib/gossip/{node,types,wire}.cp`、`lib/time/hlc.cp` 与 18 个 `test_{crdt_pn,cuid2,gossip,hlc,ksuid,nanoid,snowflake,bitset*,disjoint_set,dsu,fenwick,histogram,hll,hyperloglog,segtree,sketch,tdigest}_production_deep.cp`：完成 `snowflake` Zig 0.17 `std.atomic.Mutex`/`clock_gettime` 迁移、`ksuid`/`gossip` `static` 补齐、`nanoid` `pub` 常量、`bitset_`/`sketch` 类型对齐与 `hlc` 切片签名，Distributed/ID/Probabilistic/DS 深度矩阵 **28/28 PASS**（原 10/28）。
+
+### 新增 (Added — 2026-12-18 Batch 40a)
+- `cap/test/testCpcCallArgFixedArrayAndMemberGeneric.cp`：新增 `cpc` 函数/静态/实例方法实参 `[a, b, ...]` 对 `[N]T` 定长数组降级与链式成员泛型 `cap.ds.SkipList<i64>.initWithSeed(...)` 尖括号解析永久回归测试（2/2 PASS）。
+
+### 修改 (Changed — 2026-12-18 Batch 40a)
+- `cpc/src/{codegen/expr/call.rs,parser/expr.rs}`（已同步 `cpc_dev` 并原子部署 Release `cpc`）：`call.rs` 全部实参降级统一经由 `generate_expr_for_param` 支持 `[N]T`/`([N]T)?`/元组字面量直接传参；`parser/expr.rs` 新增可回溯 `try_parse_member_generic_args` 支持 `mod.Type<T>.method(...)` / `mod.Type<T>{...}` 且零影响常规 `<` 比较。

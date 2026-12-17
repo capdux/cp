@@ -263,3 +263,8 @@
 
 - **思路**：清扫 CRDT/Gossip/HLC/Supervisor/CUID/KSUID/NanoID/Snowflake/ULID 与 BitSet/DSU/Fenwick/Histogram/HLL/LFU/SegTree/Sketch/TDigest/Treap 共 28 个深度套件（原 10/28 → **28/28 PASS**），修复 9 个标准库文件（含 `snowflake` Zig 0.17 迁移与 `gossip`/`ksuid` `static` 补齐）与 18 个测试套件。
 - **验证**：28 个深度套件联合跑测 **28/28 PASS**（19.78s），已提交推送。
+
+## 2026-12-18 (Batch 40a) — `cpc` 函数实参 `[N]T` 降级 & 链式成员泛型 `mod.Type<T>` 解析修复
+
+- **思路**：在 `codegen/expr/call.rs` 引入 `generate_expr_for_param`，使函数/静态方法/实例方法调用实参 `[1, 2, 3]` 也能按目标参数 `[N]T`/元组直接降级；在 `parser/expr.rs` 实现完整可回溯的 `try_parse_member_generic_args`，原生打通 `cap.ds.SkipList<i64>.init(...)` 链式泛型调用。
+- **验证**：Release `cpc` 原子部署生效，`testCpcCallArgFixedArrayAndMemberGeneric.cp` (2/2) + `test_skiplist` (5/5) + `test_bson` (5/5) 全绿，已提交推送。

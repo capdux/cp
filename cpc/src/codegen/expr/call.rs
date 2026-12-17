@@ -1254,6 +1254,18 @@ impl Codegen {
                                 for (idx, arg) in call.args.iter().enumerate() {
                                     let mut arg_is_move_param = false;
                                     let old_box = self.expected_box_trait.clone();
+                                    let old_array_elem = self.expected_array_elem_type.clone();
+                                    let old_fixed_array = self.expected_fixed_array;
+                                    self.expected_fixed_array = false;
+                                    let param_ty_opt = non_recv_params.get(idx).map(|p| &p.ty);
+                                    if let Some(param_ty) = param_ty_opt {
+                                        if let Some(el) = Self::fixed_or_vec_elem_type(param_ty) {
+                                            self.expected_array_elem_type = Some(el);
+                                            if matches!(param_ty, Type::FixedArray(_, _)) {
+                                                self.expected_fixed_array = true;
+                                            }
+                                        }
+                                    }
                                     if idx < non_recv_params.len() {
                                         let param = &non_recv_params[idx];
                                         if let Type::BoxDyn(tr_id) = &param.ty {
@@ -1326,7 +1338,8 @@ impl Codegen {
                                             }
                                         }
                                     }
-                                    let mut gen_arg = self.generate_expr(arg);
+                                    let mut gen_arg =
+                                        self.generate_expr_for_param(arg, param_ty_opt);
                                     if idx < non_recv_params.len() {
                                         gen_arg = self.maybe_box_jsval(
                                             arg,
@@ -1337,6 +1350,8 @@ impl Codegen {
                                     if gen_arg.starts_with("lambda_") {
                                         gen_arg = format!("@ptrCast(@constCast(&{}))", gen_arg);
                                     }
+                                    self.expected_array_elem_type = old_array_elem;
+                                    self.expected_fixed_array = old_fixed_array;
                                     self.expected_box_trait = old_box;
                                     if arg_is_move_param {
                                         if let Expr::Ident(arg_id) = arg {
@@ -1574,6 +1589,18 @@ impl Codegen {
                                 for (idx, arg) in call.args.iter().enumerate() {
                                     let mut arg_is_move_param = false;
                                     let old_box = self.expected_box_trait.clone();
+                                    let old_array_elem = self.expected_array_elem_type.clone();
+                                    let old_fixed_array = self.expected_fixed_array;
+                                    self.expected_fixed_array = false;
+                                    let param_ty_opt = non_recv_params.get(idx).map(|p| &p.ty);
+                                    if let Some(param_ty) = param_ty_opt {
+                                        if let Some(el) = Self::fixed_or_vec_elem_type(param_ty) {
+                                            self.expected_array_elem_type = Some(el);
+                                            if matches!(param_ty, Type::FixedArray(_, _)) {
+                                                self.expected_fixed_array = true;
+                                            }
+                                        }
+                                    }
                                     if idx < non_recv_params.len() {
                                         let param = &non_recv_params[idx];
                                         if let Type::BoxDyn(tr_id) = &param.ty {
@@ -1590,7 +1617,8 @@ impl Codegen {
                                             }
                                         }
                                     }
-                                    let mut gen_arg = self.generate_expr(arg);
+                                    let mut gen_arg =
+                                        self.generate_expr_for_param(arg, param_ty_opt);
                                     if idx < non_recv_params.len() {
                                         gen_arg = self.maybe_box_jsval(
                                             arg,
@@ -1601,6 +1629,8 @@ impl Codegen {
                                     if gen_arg.starts_with("lambda_") {
                                         gen_arg = format!("@ptrCast(@constCast(&{}))", gen_arg);
                                     }
+                                    self.expected_array_elem_type = old_array_elem;
+                                    self.expected_fixed_array = old_fixed_array;
                                     self.expected_box_trait = old_box;
                                     if arg_is_move_param {
                                         if let Expr::Ident(arg_id) = arg {
@@ -2059,8 +2089,22 @@ impl Codegen {
                             }
                         }
                     }
-                    let param = fn_sig_opt.as_ref().and_then(|sig| sig.params.get(idx));
-                    let mut gen_arg = self.generate_expr(arg);
+                    let param = fn_sig_opt
+                        .as_ref()
+                        .and_then(|sig| sig.params.get(idx))
+                        .or_else(|| method_params_opt.as_ref().and_then(|ps| ps.get(idx)));
+                    if let Some(p) = param {
+                        if let Some(el) = Self::fixed_or_vec_elem_type(&p.ty) {
+                            self.expected_array_elem_type = Some(el);
+                            if matches!(&p.ty, Type::FixedArray(_, _)) {
+                                self.expected_fixed_array = true;
+                            }
+                        }
+                        if let Type::BoxDyn(tr_id) = &p.ty {
+                            self.expected_box_trait = Some(tr_id.sym.clone());
+                        }
+                    }
+                    let mut gen_arg = self.generate_expr_for_param(arg, param.map(|p| &p.ty));
                     // Zig std.mem.sort / std.sort.* accept `.{}` or `{}` context;
                     // normalize bare empty object literal `{}` passed as sort context to `{}` (void) when Zig expects void,
                     // or `.{}` when called with std.sort.pdq/insertion/block/heap.
@@ -2165,5 +2209,17 @@ impl Codegen {
             }
             _ => unreachable!(),
         }
+    }
+
+    fn generate_expr_for_param(&mut self, arg: &Expr, param_ty: Option<&Type>) -> String {
+        if let Some(ty) = param_ty {
+            if let Some(fixed) = self.generate_expr_with_expected_fixed_array(arg, ty) {
+                return fixed;
+            }
+            if let Some(tup) = self.generate_expr_with_expected_tuple(arg, ty) {
+                return tup;
+            }
+        }
+        self.generate_expr(arg)
     }
 }
