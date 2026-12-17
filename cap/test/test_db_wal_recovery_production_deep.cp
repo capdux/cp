@@ -267,9 +267,23 @@ fn testEmptyStreamAndZeroPayload()! {
     expect_eq(writer.frameCount(), 1);
 }
 
-test("db.wal_recovery: multi-frame Put/Delete/Commit/Checkpoint roundtrip & IEEE CRC32", testMultiFrameRoundtripAndCrc32);
-test("db.wal_recovery: torn-tail crash recovery (partial payload & partial header)", testTornTailRecovery);
-test("db.wal_recovery: single-bit flip CRC32 corruption interception", testSingleBitFlipCrcInterception);
-test("db.wal_recovery: non-monotonic LSN interception (writer & scanner)", testNonMonotonicLsnInterception);
-test("db.wal_recovery: atomic small-buffer rejection & out_frames truncation guard", testAtomicSmallBufferAndViewTruncation);
-test("db.wal_recovery: empty stream, zero-length payloads & writer reset reuse", testEmptyStreamAndZeroPayload);
+fn main() {
+    test("db.wal_recovery: multi-frame Put/Delete/Commit/Checkpoint roundtrip & IEEE CRC32", () => {
+        testMultiFrameRoundtripAndCrc32()?;
+    });
+    test("db.wal_recovery: torn-tail crash recovery (partial payload & partial header)", () => {
+        testTornTailRecovery()?;
+    });
+    test("db.wal_recovery: single-bit flip CRC32 corruption interception", () => {
+        testSingleBitFlipCrcInterception()?;
+    });
+    test("db.wal_recovery: non-monotonic LSN interception (writer & scanner)", () => {
+        testNonMonotonicLsnInterception()?;
+    });
+    test("db.wal_recovery: atomic small-buffer rejection & out_frames truncation guard", () => {
+        testAtomicSmallBufferAndViewTruncation()?;
+    });
+    test("db.wal_recovery: empty stream, zero-length payloads & writer reset reuse", () => {
+        testEmptyStreamAndZeroPayload()?;
+    });
+}

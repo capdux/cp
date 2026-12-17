@@ -135,3 +135,10 @@
 ### 修改 (Changed — 2026-12-18 Batch 20)
 - `cpc/src/codegen/{actor.rs,expr/control.rs,expr/ops.rs,types/infer_cp.rs,runtime_emit.rs}`（已同步 `cpc_dev` 并原子部署 Release `cpc`）：CPS 尾声捕获 `|p|` 改 `|__cp_parent|` 消除变量遮蔽、`@Vector` `!=` 走原生向量比较、`cp_cast_int` 支持浮点操作数 `@intFromFloat`。
 - `lib/ds/{augInterval,ringhash,trie_radix_}.cp`、`lib/text/codeOutline.cp`、`lib/db/{index,bloomCuckoo,roaring}.cp` 与 15 个 `test_{obs,text,ds,bloom,ring,lru,trie}_*_production_deep.cp`：修复 `lib/db` 原始 `@import("./*.cp")`、`bloomCuckoo`/`roaring` Zig 0.17 适配与 4 个 DS/Text 缺陷，Obs/Text/DS 深度套件 **27/27 PASS**（原 12/27）。
+
+### 新增 (Added — 2026-12-18 Batch 21)
+- `cap/test/testCpcSyncTestFnAndPtrEq.cp`：新增 `cpc` 同步 `test("...", syncFn)` 与 `[*]const u8` 指针 `cp_eq` 永久回归测试（3/3 PASS）。
+
+### 修改 (Changed — 2026-12-18 Batch 21)
+- `cpc/src/codegen/{expr/call.rs,runtime_emit.rs}`（已同步 `cpc_dev` 并原子部署 Release `cpc`）：修复同步 `test("...", syncFn)` 误生成 `syncFn_Context` 与 `cp_eq`/`cp_neq` 多指针 `[*]u8` 比较报错。
+- `lib/db/{lsm,lsmSstable,wal,index}.cp`、`lib/ds/roaring.cp` 与 16 个 `test_{db,bptree,lsm,roaring,wal,redis,mysql}_*_production_deep.cp`：修复 `lsm.cp` 悬空栈指针 Bug、`lsmSstable.cp` Zig 0.17 CRC32 迁移、`wal.cp` comptime 分支配额与 `roaring.cp` 局部变量遮蔽，DB/KV/Redis/MySQL/Storage 深度套件 **22/22 PASS**（原 5/22）。

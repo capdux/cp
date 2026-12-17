@@ -1796,10 +1796,21 @@ impl Codegen {
                     } else {
                         &call.args[1]
                     };
+                    let is_sync_named_fn = if let Expr::Ident(id) = lambda_arg {
+                        id.sym != "main" && self.fn_sigs.get(&id.sym).map_or(false, |f| !f.is_async)
+                    } else {
+                        false
+                    };
                     let lambda = self.generate_expr(lambda_arg);
                     let rt_tot = self.rt_sym("__cap_test_total");
                     let rt_pas = self.rt_sym("__cap_test_passed");
                     let rt_fai = self.rt_sym("__cap_test_failed");
+                    if is_sync_named_fn {
+                        return format!(
+                            "(blk: {{ {2} += 1; const __start_fails = {4}; @import(\"std\").debug.print(\"\\n▶ RUN   {{s}}\\n\", .{{{0}}}); const __test_res = {1}(); if (comptime @typeInfo(@TypeOf(__test_res)) == .error_union) {{ if (__test_res) |_| {{}} else |e| {{ if (@as(anyerror, e) != error.TestFailed) {{ @import(\"std\").debug.print(\"❌ Panic: {{any}}\\n\", .{{e}}); {4} += 1; }} }} }} if ({4} == __start_fails) {{ @import(\"std\").debug.print(\"✔ PASS  {{s}}\\n\", .{{{0}}}); {3} += 1; }} else {{ @import(\"std\").debug.print(\"❌ FAIL  {{s}}\\n\", .{{{0}}}); }} break :blk {{}}; }})",
+                            name, lambda, rt_tot, rt_pas, rt_fai
+                        );
+                    }
                     let rt_nid = self.rt_sym("current_node_id");
                     let rt_lid = self.rt_sym("next_local_id");
                     return format!("(blk: {{ {3} += 1; const __start_fails = {5}; @import(\"std\").debug.print(\"\\n▶ RUN   {{s}}\\n\", .{{{0}}}); var _test_arena = std.heap.ArenaAllocator.init(std.heap.page_allocator); defer _test_arena.deinit(); var test_ctx: {1}_Context = undefined; test_ctx.pc = 0; test_ctx._self = PID{{ .node_id = {6}, .local_id = {7} }}; {7} += 1; test_ctx._parent = null; test_ctx._parent_fn = null; test_ctx.arena = &_test_arena; test_ctx.received_msg = null; test_ctx.received_sender = null; test_ctx.await_result = null; {2}(&test_ctx) catch |e| {{ if (e != error.TestFailed) {{ @import(\"std\").debug.print(\"❌ Panic: {{any}}\\n\", .{{e}}); {5} += 1; }} }}; if ({5} == __start_fails) {{ @import(\"std\").debug.print(\"✔ PASS  {{s}}\\n\", .{{{0}}}); {4} += 1; }} else {{ @import(\"std\").debug.print(\"❌ FAIL  {{s}}\\n\", .{{{0}}}); }} break :blk {{}}; }})", name, lambda, lambda, rt_tot, rt_pas, rt_fai, rt_nid, rt_lid);

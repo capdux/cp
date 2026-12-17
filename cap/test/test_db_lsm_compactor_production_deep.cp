@@ -272,10 +272,26 @@ fn testBoundaryAndCapacityGuards()! {
     expect_eq(planner.add_sst(SstFileMeta.init(999, 2, 10, "a", "b", 0) ?? return error.BadMeta), true);
 }
 
-test("db lsm_compactor: byte-order closed-interval key range overlap boundaries", testKeyRangeOverlapBoundaries);
-test("db lsm_compactor: L0 file-count trigger, overlap cluster expansion & L1 fanout", testL0ClusterExpansionAndL1Fanout);
-test("db lsm_compactor: L1 -> L2 size overflow & overlapping fanout selection", testL1ToL2SizeOverflowSelection);
-test("db lsm_compactor: zero-write-amplification trivial_move fast path", testTrivialMoveFastPath);
-test("db lsm_compactor: high-tombstone reclamation trigger", testTombstoneReclaimTrigger);
-test("db lsm_compactor: being_compacted concurrency conflict avoidance", testBeingCompactedConflictAvoidance);
-test("db lsm_compactor: invalid config, bottom-level immobility & 128-slot capacity guards", testBoundaryAndCapacityGuards);
+fn main() {
+    test("db lsm_compactor: byte-order closed-interval key range overlap boundaries", () => {
+        testKeyRangeOverlapBoundaries()?;
+    });
+    test("db lsm_compactor: L0 file-count trigger, overlap cluster expansion & L1 fanout", () => {
+        testL0ClusterExpansionAndL1Fanout()?;
+    });
+    test("db lsm_compactor: L1 -> L2 size overflow & overlapping fanout selection", () => {
+        testL1ToL2SizeOverflowSelection()?;
+    });
+    test("db lsm_compactor: zero-write-amplification trivial_move fast path", () => {
+        testTrivialMoveFastPath()?;
+    });
+    test("db lsm_compactor: high-tombstone reclamation trigger", () => {
+        testTombstoneReclaimTrigger()?;
+    });
+    test("db lsm_compactor: being_compacted concurrency conflict avoidance", () => {
+        testBeingCompactedConflictAvoidance()?;
+    });
+    test("db lsm_compactor: invalid config, bottom-level immobility & 128-slot capacity guards", () => {
+        testBoundaryAndCapacityGuards()?;
+    });
+}

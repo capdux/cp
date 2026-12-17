@@ -378,15 +378,15 @@ const Container = struct {
                 words: [],
             };
         } else {
-            let words = alloc.alloc(u64, BITSET_WORDS) catch return RoaringError.OutOfMemory;
-            @memcpy(words, _.words);
+            let cloned_words = alloc.alloc(u64, BITSET_WORDS) catch return RoaringError.OutOfMemory;
+            @memcpy(cloned_words, _.words);
             return Container{
                 key: _.key,
                 kind: ContainerKind.Bitset,
                 card: _.card,
                 items: [],
                 cap: 0,
-                words: words,
+                words: cloned_words,
             };
         }
     }

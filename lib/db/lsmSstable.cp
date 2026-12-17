@@ -39,7 +39,7 @@ pub struct SstGetResult {
 }
 
 fn computeBlockCrc(payload: []const u8, block_type: u8): u32 {
-    let hasher = std.hash.crc.Crc32Iscsi.init();
+    let hasher = std.hash.Crc32.init();
     hasher.update(payload);
     const t: [1]u8 = .{block_type};
     hasher.update(&t);
@@ -191,7 +191,7 @@ pub struct SstReader {
     bloom_slice: []const u8,
     index_slice: []const u8,
 
-    static fn verifyBlockSlice(data: []const u8, handle: BlockHandle): SstError![]const u8 {
+    static fn verifyBlockSlice(data: []const u8, handle: BlockHandle): ![]const u8 {
         const off: usize = @as(usize, @intCast(handle.offset));
         const sz: usize = @as(usize, @intCast(handle.size));
         if (off > data.len or sz + BLOCK_TRAILER_SIZE > data.len - off) {
@@ -207,7 +207,7 @@ pub struct SstReader {
         return payload;
     }
 
-    pub static fn init(alloc: std.mem.Allocator, data: []const u8): SstError!SstReader {
+    pub static fn init(alloc: std.mem.Allocator, data: []const u8): !SstReader {
         if (data.len < SST_FOOTER_SIZE) {
             return SstError.InvalidFooter;
         }
@@ -477,7 +477,7 @@ pub struct SstMergeIter {
     }
 
     pub fn deinit(*_) {
-        for (c of _.cursors) {
+        for (*c of _.cursors) {
             c.deinit();
         }
         _.alloc.free(_.cursors);
@@ -552,14 +552,14 @@ pub struct SstMergeIter {
     }
 
     pub fn seekToFirst(*_): !bool {
-        for (c of _.cursors) {
+        for (*c of _.cursors) {
             try c.seekToFirst();
         }
         return try _.advanceToNextVisible();
     }
 
     pub fn seek(*_, target: []const u8): !bool {
-        for (c of _.cursors) {
+        for (*c of _.cursors) {
             try c.seek(target);
         }
         return try _.advanceToNextVisible();

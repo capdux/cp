@@ -6,7 +6,7 @@ import {
     SstError,
     BlockBuilder,
     BlockReader,
-    BloomFilter,
+    LsmBloomFilter as BloomFilter,
     buildBloomFilter,
     mayContain,
     SstOptions,
@@ -15,7 +15,7 @@ import {
     SstMergeIter,
 } from "cap:db";
 
-test("lsm_sst: BlockBuilder/BlockReader prefix compression, restart seek and sequential scan") {
+fn testCase1()! {
     const alloc = std.testing.allocator;
     let builder = BlockBuilder.init(alloc, 4);
     defer builder.deinit();
@@ -65,7 +65,7 @@ test("lsm_sst: BlockBuilder/BlockReader prefix compression, restart seek and seq
     expect_eq(count, @as(usize, 50));
 }
 
-test("lsm_sst: BloomFilter zero false negatives and low false positive rate") {
+fn testCase2()! {
     const alloc = std.testing.allocator;
     let keys_storage = std.ArrayList([]u8).empty;
     defer {
@@ -112,7 +112,7 @@ test("lsm_sst: BloomFilter zero false negatives and low false positive rate") {
     try std.testing.expect(mayContain(f2, "gamma"));
 }
 
-test("lsm_sst: SstBuilder -> SstReader multi-block get, rangeScan and UnsortedKeys guard") {
+fn testCase3()! {
     const alloc = std.testing.allocator;
     let builder = SstBuilder.init(alloc, SstOptions{
         .block_size = 256,
@@ -143,12 +143,18 @@ test("lsm_sst: SstBuilder -> SstReader multi-block get, rangeScan and UnsortedKe
     expect_eq(reader.entry_count, @as(u64, 120));
 
     // Point lookups across multiple data blocks
-    const g0 = (try reader.get("k_0000")).?;
-    try std.testing.expect(!g0.is_tombstone);
-    try std.testing.expect(std.mem.eql(u8, g0.value, "payload_value_0000_padding"));
+    const g0_opt = try reader.get("k_0000");
+    try std.testing.expect(g0_opt != null);
+    if (g0 := g0_opt) {
+        try std.testing.expect(!g0.is_tombstone);
+        try std.testing.expect(std.mem.eql(u8, g0.value, "payload_value_0000_padding"));
+    }
 
-    const g77 = (try reader.get("k_0077")).?;
-    try std.testing.expect(std.mem.eql(u8, g77.value, "payload_value_0077_padding"));
+    const g77_opt = try reader.get("k_0077");
+    try std.testing.expect(g77_opt != null);
+    if (g77 := g77_opt) {
+        try std.testing.expect(std.mem.eql(u8, g77.value, "payload_value_0077_padding"));
+    }
 
     const g_miss = try reader.get("k_9999");
     try std.testing.expect(g_miss == null);
@@ -167,7 +173,7 @@ test("lsm_sst: SstBuilder -> SstReader multi-block get, rangeScan and UnsortedKe
     try std.testing.expect(std.mem.eql(u8, scanned[9].key, "k_0034"));
 }
 
-test("lsm_sst: SstMergeIter multi-level override, tombstone deletion and corruption detection") {
+fn testCase4()! {
     const alloc = std.testing.allocator;
 
     // Older SSTable (L1)
@@ -232,7 +238,7 @@ test("lsm_sst: SstMergeIter multi-level override, tombstone deletion and corrupt
     try std.testing.expectError(SstError.InvalidFooter, SstReader.init(alloc, corrupted_magic));
 }
 
-test("lsm_sst: cap.lsm_sst dynamic mount and zero memory leaks") {
+fn testCase5()! {
     const alloc = std.testing.allocator;
     let builder = cap.db.LsmSstBuilder.init(alloc, cap.db.SstOptions{});
     defer builder.deinit();
@@ -244,6 +250,27 @@ test("lsm_sst: cap.lsm_sst dynamic mount and zero memory leaks") {
     let reader = try cap.db.LsmSstReader.init(alloc, bytes);
     defer reader.deinit();
 
-    const got = (try reader.get("mount_key")).?;
-    try std.testing.expect(std.mem.eql(u8, got.value, "mount_val"));
+    const got_opt = try reader.get("mount_key");
+    try std.testing.expect(got_opt != null);
+    if (got := got_opt) {
+        try std.testing.expect(std.mem.eql(u8, got.value, "mount_val"));
+    }
+}
+
+fn main() {
+    test("lsm_sst: BlockBuilder/BlockReader prefix compression, restart seek and sequential scan", () => {
+        testCase1()?;
+    });
+    test("lsm_sst: BloomFilter zero false negatives and low false positive rate", () => {
+        testCase2()?;
+    });
+    test("lsm_sst: SstBuilder -> SstReader multi-block get, rangeScan and UnsortedKeys guard", () => {
+        testCase3()?;
+    });
+    test("lsm_sst: SstMergeIter multi-level override, tombstone deletion and corruption detection", () => {
+        testCase4()?;
+    });
+    test("lsm_sst: cap.lsm_sst dynamic mount and zero memory leaks", () => {
+        testCase5()?;
+    });
 }

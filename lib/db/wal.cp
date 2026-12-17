@@ -43,6 +43,7 @@ fn recordTypeFromU8(v: u8): WalRecordType ! WalError {
 }
 
 fn makeCrc32cTable(): [256]u32 {
+    @setEvalBranchQuota(10000);
     let table: [256]u32 = [0; 256];
     let i: usize = 0;
     while (i < 256) : (i += 1) {
@@ -145,13 +146,13 @@ struct ByteBuf {
         _.len = 0;
     }
 
-    fn ensureCapacity(*_, needed: usize): ! WalError {
+    fn ensureCapacity(*_, needed: usize): void ! WalError {
         if (needed <= _.data.len) {
             return;
         }
         let new_cap: usize = if (_.data.len == 0) 128 else _.data.len;
         while (new_cap < needed) {
-            if (new_cap > (usize.max / 2)) {
+            if (new_cap > (std.math.maxInt(usize) / 2)) {
                 new_cap = needed;
                 break;
             }
@@ -167,7 +168,7 @@ struct ByteBuf {
         _.data = new_buf;
     }
 
-    fn appendSlice(*_, s: []const u8): ! WalError {
+    fn appendSlice(*_, s: []const u8): void ! WalError {
         if (s.len == 0) {
             return;
         }
@@ -214,7 +215,7 @@ struct RecordVec {
         _.len = 0;
     }
 
-    fn push(*_, rec: WalRecord): ! WalError {
+    fn push(*_, rec: WalRecord): void ! WalError {
         if (_.len == _.items.len) {
             let new_cap: usize = if (_.items.len == 0) 16 else _.items.len * 2;
             const new_items = _.alloc.alloc(WalRecord, new_cap) catch return WalError.OutOfMemory;
@@ -372,7 +373,7 @@ pub struct WalLog {
         return _.last_lsn;
     }
 
-    pub fn compactBefore(*_, alloc: std.mem.Allocator, min_lsn: u64): ! WalError {
+    pub fn compactBefore(*_, alloc: std.mem.Allocator, min_lsn: u64): void ! WalError {
         const raw = _.buf.slice();
         if (raw.len == 0) {
             return;

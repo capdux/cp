@@ -607,7 +607,7 @@ export {
 } from "./lsmBlock.cp";
 
 export {
-    BloomFilter,
+    BloomFilter as LsmBloomFilter,
     buildBloomFilter,
     mayContain,
 } from "./lsmBloom.cp";

@@ -577,7 +577,7 @@ pub struct LsmEngine {
         const pos = searchMemTable(_.memtable.items, key);
         if (pos.found) {
             let entry = *_.memtable.items[pos.idx];
-            const new_val = if (value.len > 0)
+            const new_val: []u8 = if (value.len > 0)
                 _.alloc.dupe(u8, value) catch return LsmError.OutOfMemory
             else
                 &.{};
@@ -592,7 +592,7 @@ pub struct LsmEngine {
         } else {
             const new_key = _.alloc.dupe(u8, key) catch return LsmError.OutOfMemory;
             errdefer _.alloc.free(new_key);
-            const new_val = if (value.len > 0)
+            const new_val: []u8 = if (value.len > 0)
                 _.alloc.dupe(u8, value) catch return LsmError.OutOfMemory
             else
                 &.{};
@@ -735,13 +735,15 @@ pub struct LsmEngine {
         }
 
         // 2. L0 SSTables
-        for (sst of _.l0_ssts.items) {
+        let l0_i: usize = 0;
+        while (l0_i < _.l0_ssts.items.len) : (l0_i += 1) {
+            const sst = &_.l0_ssts.items[l0_i];
             if (sst.len() == 0) continue;
             if (std.mem.order(u8, sst.maxKey(), start_key) == .lt) continue;
             if (std.mem.order(u8, sst.minKey(), end_key) == .gt) continue;
             let c = MergeCursor{
                 source_kind: 1,
-                sst_ptr: &sst,
+                sst_ptr: sst,
                 sst_offset: sst.findStartOffsetForRange(start_key),
                 sst_end_offset: sst.index_offset,
             };
@@ -752,13 +754,15 @@ pub struct LsmEngine {
         }
 
         // 3. L1 SSTables
-        for (sst of _.l1_ssts.items) {
+        let l1_i: usize = 0;
+        while (l1_i < _.l1_ssts.items.len) : (l1_i += 1) {
+            const sst = &_.l1_ssts.items[l1_i];
             if (sst.len() == 0) continue;
             if (std.mem.order(u8, sst.maxKey(), start_key) == .lt) continue;
             if (std.mem.order(u8, sst.minKey(), end_key) == .gt) continue;
             let c = MergeCursor{
                 source_kind: 1,
-                sst_ptr: &sst,
+                sst_ptr: sst,
                 sst_offset: sst.findStartOffsetForRange(start_key),
                 sst_end_offset: sst.index_offset,
             };
@@ -803,7 +807,7 @@ pub struct LsmEngine {
                         best_tombstone = c.cur_tombstone;
                         has_best = true;
                     }
-                    advanceCursor(c, _.memtable.items, end_key);
+                    advanceCursor(&c, _.memtable.items, end_key);
                 }
             }
 
@@ -832,7 +836,7 @@ pub struct LsmEngine {
             if (sst.len() == 0) continue;
             let c = MergeCursor{
                 source_kind: 1,
-                sst_ptr: sst,
+                sst_ptr: &sst,
                 sst_offset: 4,
                 sst_end_offset: sst.index_offset,
             };
@@ -846,7 +850,7 @@ pub struct LsmEngine {
             if (sst.len() == 0) continue;
             let c = MergeCursor{
                 source_kind: 1,
-                sst_ptr: sst,
+                sst_ptr: &sst,
                 sst_offset: 4,
                 sst_end_offset: sst.index_offset,
             };
@@ -891,7 +895,7 @@ pub struct LsmEngine {
                         best_tombstone = c.cur_tombstone;
                         has_best = true;
                     }
-                    advanceCursor(c, _.memtable.items, null);
+                    advanceCursor(&c, _.memtable.items, null);
                 }
             }
 

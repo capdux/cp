@@ -246,10 +246,26 @@ fn testInvalidCapacityAndSentinelGuards()! {
 // Suite Registration
 // ============================================================================
 
-test("db page_buffer_pool: fetch, hit, pin reference counting & unpin underflow guard", testFetchHitPinAndUnpinUnderflow);
-test("db page_buffer_pool: CLOCK second-chance spares re-accessed hot page and evicts cold page", testClockSecondChanceEviction);
-test("db page_buffer_pool: dirty page eviction accurately reports evicted_page_id and dirty flag", testDirtyPageEvictionReporting);
-test("db page_buffer_pool: all-pinned pool returns all_pinned=true without corrupting in-flight pages", testAllPinnedPoolRefusesEviction);
-test("db page_buffer_pool: batched flush_dirty_pages clears only written frames without losing pages", testBatchedFlushDirtyPages);
-test("db page_buffer_pool: invalidate_page blocks pinned pages and frees unpinned frames for reuse", testInvalidatePageSafetyAndReuse);
-test("db page_buffer_pool: rejects invalid capacity (0, >128) and BUFFER_POOL_INVALID_PAGE sentinel", testInvalidCapacityAndSentinelGuards);
+fn main() {
+    test("db page_buffer_pool: fetch, hit, pin reference counting & unpin underflow guard", () => {
+        testFetchHitPinAndUnpinUnderflow()?;
+    });
+    test("db page_buffer_pool: CLOCK second-chance spares re-accessed hot page and evicts cold page", () => {
+        testClockSecondChanceEviction()?;
+    });
+    test("db page_buffer_pool: dirty page eviction accurately reports evicted_page_id and dirty flag", () => {
+        testDirtyPageEvictionReporting()?;
+    });
+    test("db page_buffer_pool: all-pinned pool returns all_pinned=true without corrupting in-flight pages", () => {
+        testAllPinnedPoolRefusesEviction()?;
+    });
+    test("db page_buffer_pool: batched flush_dirty_pages clears only written frames without losing pages", () => {
+        testBatchedFlushDirtyPages()?;
+    });
+    test("db page_buffer_pool: invalidate_page blocks pinned pages and frees unpinned frames for reuse", () => {
+        testInvalidatePageSafetyAndReuse()?;
+    });
+    test("db page_buffer_pool: rejects invalid capacity (0, >128) and BUFFER_POOL_INVALID_PAGE sentinel", () => {
+        testInvalidCapacityAndSentinelGuards()?;
+    });
+}

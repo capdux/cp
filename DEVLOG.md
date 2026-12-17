@@ -103,3 +103,8 @@
 
 - **思路**：从编译器源头根治 CPS `|p|` 遮蔽、SIMD `@Vector !=` 标量化与 `cp_cast_int` 浮点崩溃三项高频缺陷；同步清扫 Obs/Text/DS 27 个深度套件并顺手修复 `lib/db/{index,bloomCuckoo,roaring}.cp`。
 - **验证**：Release `cpc` 原子部署生效，`testCpcVectorAndParentShadow.cp` **4/4 PASS**，Obs/Text/DS 深度矩阵 **27/27 PASS**，已提交推送。
+
+## 2026-12-18 (Batch 21) — `cpc` 同步 `test(fn)` + 多指针比较修复 & DB/KV/Redis/MySQL (22/22) 全绿
+
+- **思路**：根治 `cpc` 同步 `test("...", syncFn)` 误发 `_Context` 与多指针 `cp_eq` 报错；同步清扫 DB/KV/Redis/MySQL/Storage 22 个深度套件并修复 `lsm.cp` 悬空指针等 5 个标准库真实缺陷。
+- **验证**：Release `cpc` 原子部署生效，`testCpcSyncTestFnAndPtrEq.cp` **3/3 PASS**，DB/KV/Redis/MySQL/Storage 深度矩阵 **22/22 PASS**，已提交推送。

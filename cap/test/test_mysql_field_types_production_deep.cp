@@ -64,11 +64,11 @@ test("2. ColumnFlags 16-bit bitfield bidirectional toInt/fromInt round-trip", ()
         unsigned: true,
         auto_increment: true,
     };
-    const packed = pk_auto.toInt();
+    const packed_flags = pk_auto.toInt();
     // 0x0001 | 0x0002 | 0x0020 | 0x0200 = 0x0223
-    expect_eq(packed, u16(0x0223));
+    expect_eq(packed_flags, u16(0x0223));
 
-    const unpacked = ColumnFlags.fromInt(packed);
+    const unpacked = ColumnFlags.fromInt(packed_flags);
     expect_eq(unpacked.not_null, true);
     expect_eq(unpacked.pri_key, true);
     expect_eq(unpacked.unsigned, true);

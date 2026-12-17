@@ -16,14 +16,14 @@ import {
     parseRedirectError,
 } from "cap:db";
 
-test("redis_cluster crc16 official vector, hash tag edge cases and keySlot") {
-    try expect_eq(@as(u16, 16384), REDIS_CLUSTER_SLOTS);
-    try expect_eq(@as(u16, 0x31C3), crc16Ccitt("123456789"));
+fn testCase1()! {
+    expect_eq(@as(u16, 16384), REDIS_CLUSTER_SLOTS);
+    expect_eq(@as(u16, 0x31C3), crc16Ccitt("123456789"));
 
     // Standard hash tag
     try std.testing.expectEqualStrings("bar", extractHashTag("foo{bar}"));
     try std.testing.expectEqualStrings("bar", extractHashTag("baz{bar}"));
-    try expect_eq(keySlot("foo{bar}"), keySlot("baz{bar}"));
+    expect_eq(keySlot("foo{bar}"), keySlot("baz{bar}"));
 
     // Edge cases: empty {}, multiple {a}{b}, nested {{a}, unclosed {abc
     try std.testing.expectEqualStrings("foo{}bar", extractHashTag("foo{}bar"));
@@ -32,7 +32,7 @@ test("redis_cluster crc16 official vector, hash tag edge cases and keySlot") {
     try std.testing.expectEqualStrings("abc{def", extractHashTag("abc{def"));
 }
 
-test("redis_cluster topology 3-master full coverage, O(1) routing and bounds check") {
+fn testCase2()! {
     let topo = ClusterTopology.init(std.testing.allocator);
     defer topo.deinit();
 
@@ -47,7 +47,7 @@ test("redis_cluster topology 3-master full coverage, O(1) routing and bounds che
 
     try topo.addSlotRange(10923, 16383, n3, &empty_replicas);
     try std.testing.expect(topo.isFullCoverage());
-    try expect_eq(@as(u32, 16384), topo.coveredSlots());
+    expect_eq(@as(u32, 16384), topo.coveredSlots());
 
     const r0 = try topo.routeSlot(0);
     const r1 = try topo.routeSlot(5461);
@@ -68,46 +68,53 @@ test("redis_cluster topology 3-master full coverage, O(1) routing and bounds che
     try std.testing.expectError(ClusterError.InvalidSlotRange, topo.addSlotRange(0, 16384, n1, &empty_replicas));
 }
 
-test("redis_cluster parseRedirectError (MOVED/ASK/IPv6/ClusterErrors) and applyMovedRedirect") {
+fn testCase3()! {
     const moved = try parseRedirectError("-MOVED 3999 127.0.0.1:7001\r\n");
-    try expect_eq(RedirectKind.Moved, moved.kind);
-    try expect_eq(@as(u16, 3999), moved.slot);
+    expect_eq(RedirectKind.Moved, moved.kind);
+    expect_eq(@as(u16, 3999), moved.slot);
     try std.testing.expect(moved.endpoint != null);
-    try std.testing.expectEqualStrings("127.0.0.1", moved.endpoint.?.host);
-    try expect_eq(@as(u16, 7001), moved.endpoint.?.port);
+    if (moved_ep := moved.endpoint) {
+        try std.testing.expectEqualStrings("127.0.0.1", moved_ep.host);
+        expect_eq(@as(u16, 7001), moved_ep.port);
+    }
 
     const ask_v6 = try parseRedirectError("ASK 12182 [::1]:7002");
-    try expect_eq(RedirectKind.Ask, ask_v6.kind);
-    try expect_eq(@as(u16, 12182), ask_v6.slot);
-    try std.testing.expectEqualStrings("::1", ask_v6.endpoint.?.host);
-    try expect_eq(@as(u16, 7002), ask_v6.endpoint.?.port);
+    expect_eq(RedirectKind.Ask, ask_v6.kind);
+    expect_eq(@as(u16, 12182), ask_v6.slot);
+    try std.testing.expect(ask_v6.endpoint != null);
+    if (ask_ep := ask_v6.endpoint) {
+        try std.testing.expectEqualStrings("::1", ask_ep.host);
+        expect_eq(@as(u16, 7002), ask_ep.port);
+    }
 
     const down = try parseRedirectError("-CLUSTERDOWN The cluster is down");
-    try expect_eq(RedirectKind.ClusterDown, down.kind);
+    expect_eq(RedirectKind.ClusterDown, down.kind);
     const try_again = try parseRedirectError("TRYAGAIN Multiple keys request during rehashing");
-    try expect_eq(RedirectKind.TryAgain, try_again.kind);
+    expect_eq(RedirectKind.TryAgain, try_again.kind);
     const cross = try parseRedirectError("CROSSSLOT Keys in request don't hash to the same slot");
-    try expect_eq(RedirectKind.CrossSlot, cross.kind);
+    expect_eq(RedirectKind.CrossSlot, cross.kind);
 
     // Hot-update routing table via applyMovedRedirect
     let topo = ClusterTopology.init(std.testing.allocator);
     defer topo.deinit();
     const empty_replicas: [0]NodeEndpoint = [];
     try topo.addSlotRange(0, 16383, NodeEndpoint.init("127.0.0.1", 7001), &empty_replicas);
-    try topo.applyMovedRedirect(ask_v6.slot, ask_v6.endpoint.?.host, ask_v6.endpoint.?.port);
+    if (ask_ep := ask_v6.endpoint) {
+        try topo.applyMovedRedirect(ask_v6.slot, ask_ep.host, ask_ep.port);
+    }
     const updated = try topo.routeSlot(12182);
     try std.testing.expectEqualStrings("::1", updated.host);
-    try expect_eq(@as(u16, 7002), updated.port);
+    expect_eq(@as(u16, 7002), updated.port);
 }
 
-test("redis_cluster ensureSameSlot multi-key consistency") {
+fn testCase4()! {
     const same_keys: [3][]const u8 = [
         "user:{42}:name",
         "user:{42}:email",
         "{42}",
     ];
     const slot = try ensureSameSlot(&same_keys);
-    try expect_eq(keySlot("{42}"), slot);
+    expect_eq(keySlot("{42}"), slot);
 
     const cross_keys: [2][]const u8 = [
         "user:{42}:name",
@@ -116,9 +123,9 @@ test("redis_cluster ensureSameSlot multi-key consistency") {
     try std.testing.expectError(error.CrossSlot, ensureSameSlot(&cross_keys));
 }
 
-test("redis_cluster cap.redis_cluster dynamic mount and zero-leak check") {
+fn testCase5()! {
     const slot = cap.db.keySlot("session:{abc}:token");
-    try expect_eq(keySlot("session:{abc}:token"), slot);
+    expect_eq(keySlot("session:{abc}:token"), slot);
 
     let topo = cap.db.ClusterTopology.init(std.testing.allocator);
     defer topo.deinit();
@@ -126,5 +133,23 @@ test("redis_cluster cap.redis_cluster dynamic mount and zero-leak check") {
     try topo.addSlotRange(0, 16383, cap.db.NodeEndpoint.init("127.0.0.1", 6379), &empty_replicas);
     const ep = try topo.routeKey("session:{abc}:token");
     try std.testing.expectEqualStrings("127.0.0.1", ep.host);
-    try expect_eq(@as(u16, 6379), ep.port);
+    expect_eq(@as(u16, 6379), ep.port);
+}
+
+fn main() {
+    test("redis_cluster crc16 official vector, hash tag edge cases and keySlot", () => {
+        testCase1()?;
+    });
+    test("redis_cluster topology 3-master full coverage, O(1) routing and bounds check", () => {
+        testCase2()?;
+    });
+    test("redis_cluster parseRedirectError (MOVED/ASK/IPv6/ClusterErrors) and applyMovedRedirect", () => {
+        testCase3()?;
+    });
+    test("redis_cluster ensureSameSlot multi-key consistency", () => {
+        testCase4()?;
+    });
+    test("redis_cluster cap.redis_cluster dynamic mount and zero-leak check", () => {
+        testCase5()?;
+    });
 }
