@@ -31,24 +31,24 @@ fn sliceEq(a: []const u8, b: []const u8): bool {
 
 /// 辅助：在栈缓冲区内按 BER 确定长度写入 TLV（支持 len < 65536）
 fn appendTlv(buf: *[]u8, pos: *usize, tag: u8, val: []const u8) {
-    buf.*[pos.*] = tag;
+    buf[pos.*] = tag;
     pos.* += 1;
     if (val.len < 128) {
-        buf.*[pos.*] = val.len as u8;
+        buf[pos.*] = val.len as u8;
         pos.* += 1;
     } else if (val.len < 256) {
-        buf.*[pos.*] = 0x81;
-        buf.*[pos.* + 1] = val.len as u8;
+        buf[pos.*] = 0x81;
+        buf[pos.* + 1] = val.len as u8;
         pos.* += 2;
     } else {
-        buf.*[pos.*] = 0x82;
-        buf.*[pos.* + 1] = ((val.len >> 8) & 0xFF) as u8;
-        buf.*[pos.* + 2] = (val.len & 0xFF) as u8;
+        buf[pos.*] = 0x82;
+        buf[pos.* + 1] = ((val.len >> 8) & 0xFF) as u8;
+        buf[pos.* + 2] = (val.len & 0xFF) as u8;
         pos.* += 3;
     }
     let i: usize = 0;
     while (i < val.len) {
-        buf.*[pos.*] = val[i];
+        buf[pos.*] = val[i];
         pos.* += 1;
         i += 1;
     }
@@ -102,47 +102,47 @@ test("1. SNMP v2c GetRequest & multi-type GetResponse (OctetString, TimeTicks, C
     // VB1: sysDescr.0 (1.3.6.1.2.1.1.1.0) -> OCTET STRING "CP-Router"
     const oid_sys_descr: [8]u8 = [0x2B, 0x06, 0x01, 0x02, 0x01, 0x01, 0x01, 0x00];
     let tpos: usize = 0;
-    appendTlv(*tmp, *tpos, 0x06, oid_sys_descr[0..8]);
-    appendTlv(*tmp, *tpos, 0x04, "CP-Router");
-    appendTlv(*vbl, *vbl_pos, 0x30, tmp[0..tpos]);
+    appendTlv(tmp, *tpos, 0x06, oid_sys_descr[0..8]);
+    appendTlv(tmp, *tpos, 0x04, "CP-Router");
+    appendTlv(vbl, *vbl_pos, 0x30, tmp[0..tpos]);
 
     // VB2: sysUpTime.0 (1.3.6.1.2.1.1.3.0) -> TimeTicks 0x00BC614E (12345678)
     const oid_uptime: [8]u8 = [0x2B, 0x06, 0x01, 0x02, 0x01, 0x01, 0x03, 0x00];
     const ticks_val: [4]u8 = [0x00, 0xBC, 0x61, 0x4E];
     tpos = 0;
-    appendTlv(*tmp, *tpos, 0x06, oid_uptime[0..8]);
-    appendTlv(*tmp, *tpos, 0x43, ticks_val[0..4]);
-    appendTlv(*vbl, *vbl_pos, 0x30, tmp[0..tpos]);
+    appendTlv(tmp, *tpos, 0x06, oid_uptime[0..8]);
+    appendTlv(tmp, *tpos, 0x43, ticks_val[0..4]);
+    appendTlv(vbl, *vbl_pos, 0x30, tmp[0..tpos]);
 
     // VB3: ifHCInOctets.1 (1.3.6.1.2.1.31.1.1.1.6.1) -> Counter64 (9 字节带前导 0x00: 0x8000000102030405)
     const oid_hc_in: [11]u8 = [0x2B, 0x06, 0x01, 0x02, 0x01, 31, 1, 1, 1, 6, 1];
     const c64_val: [9]u8 = [0x00, 0x80, 0x00, 0x00, 0x01, 0x02, 0x03, 0x04, 0x05];
     tpos = 0;
-    appendTlv(*tmp, *tpos, 0x06, oid_hc_in[0..11]);
-    appendTlv(*tmp, *tpos, 0x46, c64_val[0..9]);
-    appendTlv(*vbl, *vbl_pos, 0x30, tmp[0..tpos]);
+    appendTlv(tmp, *tpos, 0x06, oid_hc_in[0..11]);
+    appendTlv(tmp, *tpos, 0x46, c64_val[0..9]);
+    appendTlv(vbl, *vbl_pos, 0x30, tmp[0..tpos]);
 
     // VB4: ipAdEntAddr -> IpAddress 10.20.30.40
     const oid_ip: [9]u8 = [0x2B, 0x06, 0x01, 0x02, 0x01, 4, 20, 1, 1];
     const ip_val: [4]u8 = [10, 20, 30, 40];
     tpos = 0;
-    appendTlv(*tmp, *tpos, 0x06, oid_ip[0..9]);
-    appendTlv(*tmp, *tpos, 0x40, ip_val[0..4]);
-    appendTlv(*vbl, *vbl_pos, 0x30, tmp[0..tpos]);
+    appendTlv(tmp, *tpos, 0x06, oid_ip[0..9]);
+    appendTlv(tmp, *tpos, 0x40, ip_val[0..4]);
+    appendTlv(vbl, *vbl_pos, 0x30, tmp[0..tpos]);
 
     // VB5: endOfMibView (0x82, len=0)
     const empty_bytes: [0]u8 = [];
     tpos = 0;
-    appendTlv(*tmp, *tpos, 0x06, oid_sys_descr[0..8]);
-    appendTlv(*tmp, *tpos, 0x82, empty_bytes[0..0]);
-    appendTlv(*vbl, *vbl_pos, 0x30, tmp[0..tpos]);
+    appendTlv(tmp, *tpos, 0x06, oid_sys_descr[0..8]);
+    appendTlv(tmp, *tpos, 0x82, empty_bytes[0..0]);
+    appendTlv(vbl, *vbl_pos, 0x30, tmp[0..tpos]);
 
     // VB6: INTEGER -42 (0xD6)
     const neg_val: [1]u8 = [0xD6];
     tpos = 0;
-    appendTlv(*tmp, *tpos, 0x06, oid_sys_descr[0..8]);
-    appendTlv(*tmp, *tpos, 0x02, neg_val[0..1]);
-    appendTlv(*vbl, *vbl_pos, 0x30, tmp[0..tpos]);
+    appendTlv(tmp, *tpos, 0x06, oid_sys_descr[0..8]);
+    appendTlv(tmp, *tpos, 0x02, neg_val[0..1]);
+    appendTlv(vbl, *vbl_pos, 0x30, tmp[0..tpos]);
 
     // 组装 PDU (0xA2 GetResponse)
     let pdu_buf: [320]u8 = [0; 320];
@@ -150,24 +150,24 @@ test("1. SNMP v2c GetRequest & multi-type GetResponse (OctetString, TimeTicks, C
     let pdu_pos: usize = 0;
     const req_id_raw: [2]u8 = [0x03, 0xE9];
     const zero_raw: [1]u8 = [0x00];
-    appendTlv(*pdu, *pdu_pos, 0x02, req_id_raw[0..2]);
-    appendTlv(*pdu, *pdu_pos, 0x02, zero_raw[0..1]);
-    appendTlv(*pdu, *pdu_pos, 0x02, zero_raw[0..1]);
-    appendTlv(*pdu, *pdu_pos, 0x30, vbl[0..vbl_pos]);
+    appendTlv(pdu, *pdu_pos, 0x02, req_id_raw[0..2]);
+    appendTlv(pdu, *pdu_pos, 0x02, zero_raw[0..1]);
+    appendTlv(pdu, *pdu_pos, 0x02, zero_raw[0..1]);
+    appendTlv(pdu, *pdu_pos, 0x30, vbl[0..vbl_pos]);
 
     // 组装外层报文
     let msg_body_buf: [360]u8 = [0; 360];
     let msg_body: []u8 = msg_body_buf[0..360];
     let mb_pos: usize = 0;
     const ver_v2c: [1]u8 = [0x01];
-    appendTlv(*msg_body, *mb_pos, 0x02, ver_v2c[0..1]);
-    appendTlv(*msg_body, *mb_pos, 0x04, "public");
-    appendTlv(*msg_body, *mb_pos, 0xA2, pdu[0..pdu_pos]);
+    appendTlv(msg_body, *mb_pos, 0x02, ver_v2c[0..1]);
+    appendTlv(msg_body, *mb_pos, 0x04, "public");
+    appendTlv(msg_body, *mb_pos, 0xA2, pdu[0..pdu_pos]);
 
     let pkt_buf: [400]u8 = [0; 400];
     let pkt: []u8 = pkt_buf[0..400];
     let pkt_pos: usize = 0;
-    appendTlv(*pkt, *pkt_pos, 0x30, msg_body[0..mb_pos]);
+    appendTlv(pkt, *pkt_pos, 0x30, msg_body[0..mb_pos]);
 
     const resp = parseSnmpMessage(pkt[0..pkt_pos]) ?? unreachable;
     expect_eq(resp.version, SNMP_V2C);
@@ -180,7 +180,7 @@ test("1. SNMP v2c GetRequest & multi-type GetResponse (OctetString, TimeTicks, C
 
     // VB1
     const vb1 = it.next() ?? unreachable;
-    const n1 = formatSnmpOid(vb1.oid_bytes, *oid_out) ?? unreachable;
+    const n1 = formatSnmpOid(vb1.oid_bytes, oid_out) ?? unreachable;
     expect_eq(sliceEq(oid_out[0..n1], "1.3.6.1.2.1.1.1.0"), true);
     const s1 = vb1.asOctetString() ?? unreachable;
     expect_eq(sliceEq(s1, "CP-Router"), true);
@@ -232,37 +232,37 @@ test("2. SNMP v1 Trap PDU (0xA4) with enterprise OID, agent_addr, generic/specif
     let vb_inner_buf: [32]u8 = [0; 32];
     let vb_inner: []u8 = vb_inner_buf[0..32];
     let vi_pos: usize = 0;
-    appendTlv(*vb_inner, *vi_pos, 0x06, vb_oid[0..8]);
-    appendTlv(*vb_inner, *vi_pos, 0x42, gauge_raw[0..1]);
+    appendTlv(vb_inner, *vi_pos, 0x06, vb_oid[0..8]);
+    appendTlv(vb_inner, *vi_pos, 0x42, gauge_raw[0..1]);
 
     let vbl_buf: [48]u8 = [0; 48];
     let vbl: []u8 = vbl_buf[0..48];
     let vbl_pos: usize = 0;
-    appendTlv(*vbl, *vbl_pos, 0x30, vb_inner[0..vi_pos]);
+    appendTlv(vbl, *vbl_pos, 0x30, vb_inner[0..vi_pos]);
 
     // Trap PDU body
     let pdu_buf: [128]u8 = [0; 128];
     let pdu: []u8 = pdu_buf[0..128];
     let pdu_pos: usize = 0;
-    appendTlv(*pdu, *pdu_pos, 0x06, ent_oid[0..10]);
-    appendTlv(*pdu, *pdu_pos, 0x40, agent_ip[0..4]);
-    appendTlv(*pdu, *pdu_pos, 0x02, gen_trap[0..1]);
-    appendTlv(*pdu, *pdu_pos, 0x02, spec_trap[0..1]);
-    appendTlv(*pdu, *pdu_pos, 0x43, ts_raw[0..3]);
-    appendTlv(*pdu, *pdu_pos, 0x30, vbl[0..vbl_pos]);
+    appendTlv(pdu, *pdu_pos, 0x06, ent_oid[0..10]);
+    appendTlv(pdu, *pdu_pos, 0x40, agent_ip[0..4]);
+    appendTlv(pdu, *pdu_pos, 0x02, gen_trap[0..1]);
+    appendTlv(pdu, *pdu_pos, 0x02, spec_trap[0..1]);
+    appendTlv(pdu, *pdu_pos, 0x43, ts_raw[0..3]);
+    appendTlv(pdu, *pdu_pos, 0x30, vbl[0..vbl_pos]);
 
     let body_buf: [160]u8 = [0; 160];
     let body: []u8 = body_buf[0..160];
     let bpos: usize = 0;
     const ver_v1: [1]u8 = [0x00];
-    appendTlv(*body, *bpos, 0x02, ver_v1[0..1]);
-    appendTlv(*body, *bpos, 0x04, "trapcomm");
-    appendTlv(*body, *bpos, 0xA4, pdu[0..pdu_pos]);
+    appendTlv(body, *bpos, 0x02, ver_v1[0..1]);
+    appendTlv(body, *bpos, 0x04, "trapcomm");
+    appendTlv(body, *bpos, 0xA4, pdu[0..pdu_pos]);
 
     let pkt_buf: [180]u8 = [0; 180];
     let pkt: []u8 = pkt_buf[0..180];
     let pkt_pos: usize = 0;
-    appendTlv(*pkt, *pkt_pos, 0x30, body[0..bpos]);
+    appendTlv(pkt, *pkt_pos, 0x30, body[0..bpos]);
 
     const trap = parseSnmpMessage(pkt[0..pkt_pos]) ?? unreachable;
     expect_eq(trap.version, SNMP_V1);
@@ -278,7 +278,7 @@ test("2. SNMP v1 Trap PDU (0xA4) with enterprise OID, agent_addr, generic/specif
 
     let oid_buf: [64]u8 = [0; 64];
     let oid_slice: []u8 = oid_buf[0..64];
-    const ent_len = formatSnmpOid(trap.enterprise_oid, *oid_slice) ?? unreachable;
+    const ent_len = formatSnmpOid(trap.enterprise_oid, oid_slice) ?? unreachable;
     expect_eq(sliceEq(oid_slice[0..ent_len], "1.3.6.1.4.1.8072.3.2.10"), true);
 
     let it = trap.varbinds();
@@ -332,34 +332,34 @@ test("4. formatSnmpOid: classic MIB-2 OIDs, joint-iso-itu-t large first subid, a
 
     // sysDescr.0 = 1.3.6.1.2.1.1.1.0
     const sys_descr: [8]u8 = [0x2B, 0x06, 0x01, 0x02, 0x01, 0x01, 0x01, 0x00];
-    const n1 = formatSnmpOid(sys_descr[0..8], *out) ?? unreachable;
+    const n1 = formatSnmpOid(sys_descr[0..8], out) ?? unreachable;
     expect_eq(sliceEq(out[0..n1], "1.3.6.1.2.1.1.1.0"), true);
 
     // 0.0
     const zero_oid: [1]u8 = [0x00];
-    const n2 = formatSnmpOid(zero_oid[0..1], *out) ?? unreachable;
+    const n2 = formatSnmpOid(zero_oid[0..1], out) ?? unreachable;
     expect_eq(sliceEq(out[0..n2], "0.0"), true);
 
     // 2.999.3 -> first_subid = 80 + 999 = 1079 = (8 << 7) | 55 = [0x88, 0x37]
     const large_arc2: [3]u8 = [0x88, 0x37, 0x03];
-    const n3 = formatSnmpOid(large_arc2[0..3], *out) ?? unreachable;
+    const n3 = formatSnmpOid(large_arc2[0..3], out) ?? unreachable;
     expect_eq(sliceEq(out[0..n3], "2.999.3"), true);
 
     // 非法输入：空切片
     const empty_oid: [0]u8 = [];
-    expect_eq(formatSnmpOid(empty_oid[0..0], *out) == null, true);
+    expect_eq(formatSnmpOid(empty_oid[0..0], out) == null, true);
 
     // 非法输入：截断的 VLQ（末尾字节高位置 1）
     const trunc_oid: [3]u8 = [0x2B, 0x06, 0x81];
-    expect_eq(formatSnmpOid(trunc_oid[0..3], *out) == null, true);
+    expect_eq(formatSnmpOid(trunc_oid[0..3], out) == null, true);
 
     // 非法输入：非最小编码（子标识首字节为 0x80）
     const non_min_oid: [3]u8 = [0x2B, 0x80, 0x01];
-    expect_eq(formatSnmpOid(non_min_oid[0..3], *out) == null, true);
+    expect_eq(formatSnmpOid(non_min_oid[0..3], out) == null, true);
 
     // 输出缓冲区过短（sysDescr.0 需要 17 字节，仅提供 10 字节）
     let small_slice: []u8 = out_buf[0..10];
-    expect_eq(formatSnmpOid(sys_descr[0..8], *small_slice) == null, true);
+    expect_eq(formatSnmpOid(sys_descr[0..8], small_slice) == null, true);
 });
 
 test("5. Long-form BER length encoding (>127 bytes payload) & SNMPv2-Trap (0xA7)", () => {
@@ -369,36 +369,36 @@ test("5. Long-form BER length encoding (>127 bytes payload) & SNMPv2-Trap (0xA7)
     let vb_inner_buf: [200]u8 = [0; 200];
     let vb_inner: []u8 = vb_inner_buf[0..200];
     let vi_pos: usize = 0;
-    appendTlv(*vb_inner, *vi_pos, 0x06, oid_sys_descr[0..8]);
-    appendTlv(*vb_inner, *vi_pos, 0x04, payload[0..140]);
+    appendTlv(vb_inner, *vi_pos, 0x06, oid_sys_descr[0..8]);
+    appendTlv(vb_inner, *vi_pos, 0x04, payload[0..140]);
 
     let vbl_buf: [220]u8 = [0; 220];
     let vbl: []u8 = vbl_buf[0..220];
     let vbl_pos: usize = 0;
-    appendTlv(*vbl, *vbl_pos, 0x30, vb_inner[0..vi_pos]);
+    appendTlv(vbl, *vbl_pos, 0x30, vb_inner[0..vi_pos]);
 
     let pdu_buf: [260]u8 = [0; 260];
     let pdu: []u8 = pdu_buf[0..260];
     let pdu_pos: usize = 0;
     const req_id: [1]u8 = [7];
     const zero: [1]u8 = [0];
-    appendTlv(*pdu, *pdu_pos, 0x02, req_id[0..1]);
-    appendTlv(*pdu, *pdu_pos, 0x02, zero[0..1]);
-    appendTlv(*pdu, *pdu_pos, 0x02, zero[0..1]);
-    appendTlv(*pdu, *pdu_pos, 0x30, vbl[0..vbl_pos]);
+    appendTlv(pdu, *pdu_pos, 0x02, req_id[0..1]);
+    appendTlv(pdu, *pdu_pos, 0x02, zero[0..1]);
+    appendTlv(pdu, *pdu_pos, 0x02, zero[0..1]);
+    appendTlv(pdu, *pdu_pos, 0x30, vbl[0..vbl_pos]);
 
     let body_buf: [300]u8 = [0; 300];
     let body: []u8 = body_buf[0..300];
     let bpos: usize = 0;
     const v2c: [1]u8 = [1];
-    appendTlv(*body, *bpos, 0x02, v2c[0..1]);
-    appendTlv(*body, *bpos, 0x04, "notify");
-    appendTlv(*body, *bpos, 0xA7, pdu[0..pdu_pos]); // SNMPv2-Trap
+    appendTlv(body, *bpos, 0x02, v2c[0..1]);
+    appendTlv(body, *bpos, 0x04, "notify");
+    appendTlv(body, *bpos, 0xA7, pdu[0..pdu_pos]); // SNMPv2-Trap
 
     let pkt_buf: [320]u8 = [0; 320];
     let pkt: []u8 = pkt_buf[0..320];
     let pkt_pos: usize = 0;
-    appendTlv(*pkt, *pkt_pos, 0x30, body[0..bpos]);
+    appendTlv(pkt, *pkt_pos, 0x30, body[0..bpos]);
 
     const msg = parseSnmpMessage(pkt[0..pkt_pos]) ?? unreachable;
     expect_eq(msg.version, SNMP_V2C);

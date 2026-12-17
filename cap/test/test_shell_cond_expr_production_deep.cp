@@ -44,9 +44,9 @@ test("shell cond_expr: unary string tests (-z/-n/bare) & binary string compariso
     expect_eq(CondExprEvaluator.evalBinary(.str_lt, "alpha", "beta") catch unreachable, true);
     expect_eq(CondExprEvaluator.evalBinary(.str_gt, "zeta", "beta") catch unreachable, true);
 
-    const bare_true = ["nonempty"];
+    const bare_true: [1][]const u8 = ["nonempty"];
     expect_eq(CondExprEvaluator.evalTokens(bare_true[0..], null) catch unreachable, true);
-    const bare_false = [""];
+    const bare_false: [1][]const u8 = [""];
     expect_eq(CondExprEvaluator.evalTokens(bare_false[0..], null) catch unreachable, false);
     expect_eq(condToExitCode(true), 0);
     expect_eq(condToExitCode(false), 1);
@@ -55,38 +55,38 @@ test("shell cond_expr: unary string tests (-z/-n/bare) & binary string compariso
 test("shell cond_expr: file tests (-e/-f/-d/-c/-L/-s/-r/-w/-x) & empty-path safety guard", fn() {
     const stat_cb = mockStat;
 
-    const t_reg = ["-f", "/app/main.cp"];
+    const t_reg: [2][]const u8 = ["-f", "/app/main.cp"];
     expect_eq(CondExprEvaluator.evalTokens(t_reg[0..], stat_cb) catch unreachable, true);
 
-    const t_dir = ["-d", "/app/src"];
+    const t_dir: [2][]const u8 = ["-d", "/app/src"];
     expect_eq(CondExprEvaluator.evalTokens(t_dir[0..], stat_cb) catch unreachable, true);
 
-    const t_not_dir = ["-d", "/app/main.cp"];
+    const t_not_dir: [2][]const u8 = ["-d", "/app/main.cp"];
     expect_eq(CondExprEvaluator.evalTokens(t_not_dir[0..], stat_cb) catch unreachable, false);
 
-    const t_chr = ["-c", "/dev/null"];
+    const t_chr: [2][]const u8 = ["-c", "/dev/null"];
     expect_eq(CondExprEvaluator.evalTokens(t_chr[0..], stat_cb) catch unreachable, true);
 
-    const t_lnk = ["-L", "/app/latest"];
+    const t_lnk: [2][]const u8 = ["-L", "/app/latest"];
     expect_eq(CondExprEvaluator.evalTokens(t_lnk[0..], stat_cb) catch unreachable, true);
 
-    const t_nonempty = ["-s", "/app/main.cp"];
+    const t_nonempty: [2][]const u8 = ["-s", "/app/main.cp"];
     expect_eq(CondExprEvaluator.evalTokens(t_nonempty[0..], stat_cb) catch unreachable, true);
 
-    const t_zero_size = ["-s", "/app/empty.txt"];
+    const t_zero_size: [2][]const u8 = ["-s", "/app/empty.txt"];
     expect_eq(CondExprEvaluator.evalTokens(t_zero_size[0..], stat_cb) catch unreachable, false);
 
-    const t_exec = ["-x", "/app/run.sh"];
+    const t_exec: [2][]const u8 = ["-x", "/app/run.sh"];
     expect_eq(CondExprEvaluator.evalTokens(t_exec[0..], stat_cb) catch unreachable, true);
 
-    const t_ro_w = ["-w", "/app/empty.txt"];
+    const t_ro_w: [2][]const u8 = ["-w", "/app/empty.txt"];
     expect_eq(CondExprEvaluator.evalTokens(t_ro_w[0..], stat_cb) catch unreachable, false);
 
     // Bun CondExpr.cp contract: empty path MUST return false even for file tests
-    const t_empty_path = ["-f", ""];
+    const t_empty_path: [2][]const u8 = ["-f", ""];
     expect_eq(CondExprEvaluator.evalTokens(t_empty_path[0..], stat_cb) catch unreachable, false);
 
-    const t_missing = ["-e", "/does/not/exist"];
+    const t_missing: [2][]const u8 = ["-e", "/does/not/exist"];
     expect_eq(CondExprEvaluator.evalTokens(t_missing[0..], stat_cb) catch unreachable, false);
 });
 
@@ -114,19 +114,19 @@ test("shell cond_expr: logical precedence (|| < && < !) and parenthesized groupi
     const stat_cb = mockStat;
 
     // `false && false || true` => `(false && false) || true` => true
-    const prec1 = ["a", "==", "b", "&&", "1", "-eq", "2", "||", "3", "-eq", "3"];
+    const prec1: [11][]const u8 = ["a", "==", "b", "&&", "1", "-eq", "2", "||", "3", "-eq", "3"];
     expect_eq(CondExprEvaluator.evalTokens(prec1[0..], stat_cb) catch unreachable, true);
 
     // `true || false && false` => `true || (false && false)` => true
-    const prec2 = ["1", "-eq", "1", "||", "2", "-eq", "3", "&&", "4", "-eq", "5"];
+    const prec2: [11][]const u8 = ["1", "-eq", "1", "||", "2", "-eq", "3", "&&", "4", "-eq", "5"];
     expect_eq(CondExprEvaluator.evalTokens(prec2[0..], stat_cb) catch unreachable, true);
 
     // Parentheses override precedence: `(true || false) && false` => false
-    const grouped = ["(", "1", "-eq", "1", "||", "2", "-eq", "3", ")", "&&", "!", "-f", "/app/main.cp"];
+    const grouped: [13][]const u8 = ["(", "1", "-eq", "1", "||", "2", "-eq", "3", ")", "&&", "!", "-f", "/app/main.cp"];
     expect_eq(CondExprEvaluator.evalTokens(grouped[0..], stat_cb) catch unreachable, false);
 
     // Double negation: `! ! -d /app/src` => true
-    const dneg = ["!", "!", "-d", "/app/src"];
+    const dneg: [4][]const u8 = ["!", "!", "-d", "/app/src"];
     expect_eq(CondExprEvaluator.evalTokens(dneg[0..], stat_cb) catch unreachable, true);
 });
 
@@ -155,31 +155,31 @@ test("shell cond_expr: malformed expressions, unbalanced parens & recursion dept
     expect_eq(empty_err, true);
 
     // Missing operand after unary `-z`
-    const miss_unary = ["-z"];
+    const miss_unary: [1][]const u8 = ["-z"];
     let miss_u_err = false;
     * = CondExprEvaluator.evalTokens(miss_unary[0..], null) catch { miss_u_err = true; };
     expect_eq(miss_u_err, true);
 
     // Missing RHS after binary `==`
-    const miss_bin = ["foo", "=="];
+    const miss_bin: [2][]const u8 = ["foo", "=="];
     let miss_b_err = false;
     * = CondExprEvaluator.evalTokens(miss_bin[0..], null) catch { miss_b_err = true; };
     expect_eq(miss_b_err, true);
 
     // Unbalanced parentheses
-    const unbal = ["(", "a", "==", "a"];
+    const unbal: [4][]const u8 = ["(", "a", "==", "a"];
     let unbal_err = false;
     * = CondExprEvaluator.evalTokens(unbal[0..], null) catch { unbal_err = true; };
     expect_eq(unbal_err, true);
 
     // Trailing unexpected token
-    const trail = ["a", "==", "a", "extra"];
+    const trail: [4][]const u8 = ["a", "==", "a", "extra"];
     let trail_err = false;
     * = CondExprEvaluator.evalTokens(trail[0..], null) catch { trail_err = true; };
     expect_eq(trail_err, true);
 
     // Excessively nested `!` triggers ExpressionTooDeep cleanly
-    const deep_nots = [
+    const deep_nots: [35][]const u8 = [
         "!", "!", "!", "!", "!", "!", "!", "!", "!", "!",
         "!", "!", "!", "!", "!", "!", "!", "!", "!", "!",
         "!", "!", "!", "!", "!", "!", "!", "!", "!", "!",

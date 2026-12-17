@@ -14,18 +14,18 @@ test("shell echo: basic arguments, empty args, and -n / -e / -E flag precedence"
     const empty: [0]string = [];
     expect_eq(formatEchoArgs(empty[0..], buf[0..]) catch unreachable, "\n");
 
-    const basic = ["hello", "world"];
+    const basic: [2][]const u8 = ["hello", "world"];
     expect_eq(formatEchoArgs(basic[0..], buf[0..]) catch unreachable, "hello world\n");
 
-    const no_nl = ["-n", "hello", "world"];
+    const no_nl: [3][]const u8 = ["-n", "hello", "world"];
     expect_eq(formatEchoArgs(no_nl[0..], buf[0..]) catch unreachable, "hello world");
 
     // Combined flags `-ne` and later `-E` overriding `-e`
-    const override_E = ["-ne", "-E", "a\\nb"];
+    const override_E: [3][]const u8 = ["-ne", "-E", "a\\nb"];
     expect_eq(formatEchoArgs(override_E[0..], buf[0..]) catch unreachable, "a\\nb");
 
     // `-E` then `-e` enables escapes
-    const override_e = ["-E", "-ne", "a\\nb"];
+    const override_e: [3][]const u8 = ["-E", "-ne", "a\\nb"];
     expect_eq(formatEchoArgs(override_e[0..], buf[0..]) catch unreachable, "a\nb");
 });
 
@@ -33,15 +33,15 @@ test("shell echo: invalid flag stops option parsing & preserves literal argument
     let buf: [128]u8 = undefined;
 
     // `-z` is not a valid echo flag -> printed literally, and subsequent `-n` is also literal
-    const bad_flag = ["-z", "-n", "hi"];
+    const bad_flag: [3][]const u8 = ["-z", "-n", "hi"];
     expect_eq(formatEchoArgs(bad_flag[0..], buf[0..]) catch unreachable, "-z -n hi\n");
 
     // `-ne1` has invalid char '1' -> entire token treated as plain argument
-    const mixed = ["-ne1", "foo"];
+    const mixed: [2][]const u8 = ["-ne1", "foo"];
     expect_eq(formatEchoArgs(mixed[0..], buf[0..]) catch unreachable, "-ne1 foo\n");
 
     // Bare `-` is not a flag
-    const bare_dash = ["-"];
+    const bare_dash: [1][]const u8 = ["-"];
     expect_eq(formatEchoArgs(bare_dash[0..], buf[0..]) catch unreachable, "-\n");
 
     const opts = EchoOptions.parseFlags(bad_flag[0..]);
@@ -89,18 +89,18 @@ test("shell echo: octal (\\0NNN), hex (\\xHH), invalid \\x fallback & unknown es
 
 test("shell echo: \\c stops output immediately and suppresses trailing newline & remaining args", fn() {
     let buf: [64]u8 = undefined;
-    const args = ["-e", "first\\cignored", "second"];
+    const args: [3][]const u8 = ["-e", "first\\cignored", "second"];
     const out = formatEchoArgs(args[0..], buf[0..]) catch unreachable;
     expect_eq(out, "first");
 
-    const args2 = ["-e", "one", "two\\c", "three"];
+    const args2: [4][]const u8 = ["-e", "one", "two\\c", "three"];
     const out2 = formatEchoArgs(args2[0..], buf[0..]) catch unreachable;
     expect_eq(out2, "one two");
 });
 
 test("shell echo: BufferTooSmall guard on formatter and escape expander", fn() {
     let tiny: [3]u8 = undefined;
-    const args = ["hello"];
+    const args: [1][]const u8 = ["hello"];
     let fmt_oob = false;
     * = formatEchoArgs(args[0..], tiny[0..]) catch { fmt_oob = true; };
     expect_eq(fmt_oob, true);

@@ -47,33 +47,33 @@ pub const SipHashStream = struct {
     pub static fn init(key: [16]u8, c_rounds: u8, d_rounds: u8, is_128: bool): SipHashStream {
         const k0 = std.mem.readInt(u64, key[0..8], .little);
         const k1 = std.mem.readInt(u64, key[8..16], .little);
-        let v2 = V2_INIT ^ k0;
+        let v1 = V1_INIT ^ k1;
         if (is_128) {
-            v2 ^= 0xee;
+            v1 ^= 0xee;
         }
         return SipHashStream{
             .v0 = V0_INIT ^ k0,
-            .v1 = V1_INIT ^ k1,
-            .v2 = v2,
+            .v1 = v1,
+            .v2 = V2_INIT ^ k0,
             .v3 = V3_INIT ^ k1,
             .c_rounds = c_rounds,
             .d_rounds = d_rounds,
             .is_128 = is_128,
             .total_len = 0,
-            .buf = [ 0, 0, 0, 0, 0, 0, 0, 0 ],
+            .buf = [0 as u8; 8],
             .buf_len = 0,
         };
     }
 
-    pub fn init24(key: [16]u8): SipHashStream {
+    pub static fn init24(key: [16]u8): SipHashStream {
         return SipHashStream.init(key, 2, 4, false);
     }
 
-    pub fn init13(key: [16]u8): SipHashStream {
+    pub static fn init13(key: [16]u8): SipHashStream {
         return SipHashStream.init(key, 1, 3, false);
     }
 
-    pub fn init24_128(key: [16]u8): SipHashStream {
+    pub static fn init24_128(key: [16]u8): SipHashStream {
         return SipHashStream.init(key, 2, 4, true);
     }
 
@@ -102,7 +102,7 @@ pub const SipHashStream = struct {
             }
         }
         while (pos + 8 <= data.len) : (pos += 8) {
-            const m = std.mem.readInt(u64, data[pos .. pos + 8], .little);
+            const m = std.mem.readInt(u64, data[pos..][0..8], .little);
             _.compressBlock(m);
         }
         if (pos < data.len) {

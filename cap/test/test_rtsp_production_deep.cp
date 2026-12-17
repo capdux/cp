@@ -23,46 +23,40 @@ import {
 } from "cap:net";
 import cap from "cap";
 
-test("1. RtspBuilder OPTIONS/DESCRIBE/SETUP/PLAY/TEARDOWN & SDP Response Round-Trip") {
+test("1. RtspBuilder OPTIONS/DESCRIBE/SETUP/PLAY/TEARDOWN & SDP Response Round-Trip", () => {
     const alloc = std.testing.allocator;
 
     let builder = RtspBuilder.init(alloc);
     defer builder.deinit();
 
-    // Request 1: OPTIONS (auto CSeq=1)
     * = builder.request(.Options, "rtsp://example.com/media.mp4") catch unreachable;
     * = builder.header("User-Agent", "CP-RTSP/1.0") catch unreachable;
     const req1_bytes = builder.buildBytes() catch unreachable;
     defer alloc.free(req1_bytes);
 
-    // Request 2: DESCRIBE (auto CSeq=2)
     * = builder.request(.Describe, "rtsp://example.com/media.mp4") catch unreachable;
     * = builder.header("Accept", "application/sdp") catch unreachable;
     const req2_bytes = builder.buildBytes() catch unreachable;
     defer alloc.free(req2_bytes);
 
-    // Request 3: SETUP (auto CSeq=3)
     * = builder.request(.Setup, "rtsp://example.com/media.mp4/trackID=0") catch unreachable;
     * = builder.header("Transport", "RTP/AVP/TCP;unicast;interleaved=0-1") catch unreachable;
     const req3_bytes = builder.buildBytes() catch unreachable;
     defer alloc.free(req3_bytes);
 
-    // Request 4: PLAY (auto CSeq=4)
     * = builder.request(.Play, "rtsp://example.com/media.mp4") catch unreachable;
     * = builder.session("98765432") catch unreachable;
     const req4_bytes = builder.buildBytes() catch unreachable;
     defer alloc.free(req4_bytes);
 
-    // Request 5: TEARDOWN (auto CSeq=5)
     * = builder.request(.Teardown, "rtsp://example.com/media.mp4") catch unreachable;
     * = builder.session("98765432") catch unreachable;
     const req5_bytes = builder.buildBytes() catch unreachable;
     defer alloc.free(req5_bytes);
 
-    // Response with SDP body & auto Content-Length
     const sdp = "v=0\r\no=- 0 0 IN IP4 127.0.0.1\r\ns=Live\r\nm=video 0 RTP/AVP 96\r\n";
     * = builder.response(200, "OK") catch unreachable;
-    * = builder.cseq(2) catch unreachable;
+    * = builder.cseq(2);
     * = builder.header("Content-Type", "application/sdp") catch unreachable;
     * = builder.header("Content-Base", "rtsp://example.com/media.mp4/") catch unreachable;
     * = builder.header("Session", "98765432;timeout=60") catch unreachable;
@@ -80,7 +74,6 @@ test("1. RtspBuilder OPTIONS/DESCRIBE/SETUP/PLAY/TEARDOWN & SDP Response Round-T
     parser.feed(req5_bytes) catch unreachable;
     parser.feed(resp_bytes) catch unreachable;
 
-    // Verify OPTIONS CSeq=1
     if (item1 := parser.nextFrame() catch unreachable) {
         defer item1.deinit(alloc);
         switch (item1) {
@@ -94,7 +87,6 @@ test("1. RtspBuilder OPTIONS/DESCRIBE/SETUP/PLAY/TEARDOWN & SDP Response Round-T
         unreachable;
     }
 
-    // Verify DESCRIBE CSeq=2
     if (item2 := parser.nextFrame() catch unreachable) {
         defer item2.deinit(alloc);
         switch (item2) {
@@ -111,7 +103,6 @@ test("1. RtspBuilder OPTIONS/DESCRIBE/SETUP/PLAY/TEARDOWN & SDP Response Round-T
         unreachable;
     }
 
-    // Verify SETUP CSeq=3, PLAY CSeq=4, TEARDOWN CSeq=5
     if (item3 := parser.nextFrame() catch unreachable) {
         defer item3.deinit(alloc);
         switch (item3) {
@@ -143,7 +134,6 @@ test("1. RtspBuilder OPTIONS/DESCRIBE/SETUP/PLAY/TEARDOWN & SDP Response Round-T
         unreachable;
     }
 
-    // Verify 200 OK SDP Response
     if (item6 := parser.nextFrame() catch unreachable) {
         defer item6.deinit(alloc);
         switch (item6) {
@@ -158,9 +148,9 @@ test("1. RtspBuilder OPTIONS/DESCRIBE/SETUP/PLAY/TEARDOWN & SDP Response Round-T
     } else {
         unreachable;
     }
-}
+});
 
-test("2. parseTransportHeader & formatTransportHeader Round-Trip") {
+test("2. parseTransportHeader & formatTransportHeader Round-Trip", () => {
     const alloc = std.testing.allocator;
 
     const raw_tcp = "RTP/AVP/TCP;unicast;interleaved=0-1;ssrc=deadbeef";
@@ -193,9 +183,9 @@ test("2. parseTransportHeader & formatTransportHeader Round-Trip") {
     const fmt_udp = formatTransportHeader(alloc, spec_udp) catch unreachable;
     defer alloc.free(fmt_udp);
     expect_eq(std.mem.eql(u8, fmt_udp, raw_udp), true);
-}
+});
 
-test("3. RtspStreamParser Mixed Text Messages & '$' Interleaved Frames Across 1..7 Byte Chunks") {
+test("3. RtspStreamParser Mixed Text Messages & '$' Interleaved Frames Across 1..7 Byte Chunks", () => {
     const alloc = std.testing.allocator;
 
     const rtp_payload = "\x80\x60\x00\x01\x00\x00\x00\xa0\xde\xad\xbe\xefHELLO_RTP";
@@ -209,7 +199,7 @@ test("3. RtspStreamParser Mixed Text Messages & '$' Interleaved Frames Across 1.
     let builder = RtspBuilder.init(alloc);
     defer builder.deinit();
     * = builder.response(200, "OK") catch unreachable;
-    * = builder.cseq(7) catch unreachable;
+    * = builder.cseq(7);
     * = builder.setBody("v=0\r\n") catch unreachable;
     const msg_wire = builder.buildBytes() catch unreachable;
     defer alloc.free(msg_wire);
@@ -224,7 +214,6 @@ test("3. RtspStreamParser Mixed Text Messages & '$' Interleaved Frames Across 1.
     let parser = RtspStreamParser.init(alloc, 65536);
     defer parser.deinit();
 
-    // Feed in varying 1..7 byte chunks
     let pos: usize = 0;
     let step: usize = 1;
     let decoded_count: usize = 0;
@@ -271,12 +260,11 @@ test("3. RtspStreamParser Mixed Text Messages & '$' Interleaved Frames Across 1.
     expect_eq(rtp_count, 2 as usize);
     expect_eq(rtcp_count, 1 as usize);
     expect_eq(msg_count, 1 as usize);
-}
+});
 
-test("4. Security & Malformed Guards: InvalidVersion, HeaderInjection, InvalidContentLength, PayloadTooLarge") {
+test("4. Security & Malformed Guards: InvalidVersion, HeaderInjection, InvalidContentLength, PayloadTooLarge", () => {
     const alloc = std.testing.allocator;
 
-    // 4a. InvalidVersion: RTSP/2.5
     {
         let p = RtspStreamParser.init(alloc, 4096);
         defer p.deinit();
@@ -289,7 +277,6 @@ test("4. Security & Malformed Guards: InvalidVersion, HeaderInjection, InvalidCo
         expect_eq(got_err, true);
     }
 
-    // 4b. HeaderInjection via RtspBuilder
     {
         let b = RtspBuilder.init(alloc);
         defer b.deinit();
@@ -302,7 +289,6 @@ test("4. Security & Malformed Guards: InvalidVersion, HeaderInjection, InvalidCo
         expect_eq(got_inj, true);
     }
 
-    // 4c. InvalidContentLength
     {
         let p = RtspStreamParser.init(alloc, 4096);
         defer p.deinit();
@@ -315,7 +301,6 @@ test("4. Security & Malformed Guards: InvalidVersion, HeaderInjection, InvalidCo
         expect_eq(got_cl_err, true);
     }
 
-    // 4d. PayloadTooLarge on interleaved '$' frame
     {
         let p = RtspStreamParser.init(alloc, 16);
         defer p.deinit();
@@ -329,9 +314,9 @@ test("4. Security & Malformed Guards: InvalidVersion, HeaderInjection, InvalidCo
         };
         expect_eq(got_too_large, true);
     }
-}
+});
 
-test("5. Dynamic Lazy Namespace Mounting (cap.rtsp) & Zero Memory Leaks") {
+test("5. Dynamic Lazy Namespace Mounting (cap.rtsp) & Zero Memory Leaks", () => {
     const alloc = std.testing.allocator;
 
     const rtsp = cap.net;
@@ -363,4 +348,4 @@ test("5. Dynamic Lazy Namespace Mounting (cap.rtsp) & Zero Memory Leaks") {
     } else {
         unreachable;
     }
-}
+});

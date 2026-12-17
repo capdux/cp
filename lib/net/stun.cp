@@ -79,25 +79,25 @@ pub enum StunAddr {
 }
 
 /// Decoded `XOR-MAPPED-ADDRESS` attribute (RFC 5389 Section 15.2).
-pub class XorMappedAddress {
+pub struct XorMappedAddress {
     pub addr: StunAddr,
     pub port: u16,
 }
 
 /// Decoded `ERROR-CODE` attribute (RFC 5389 Section 15.6).
-pub class StunErrorCode {
+pub struct StunErrorCode {
     pub code: u16,
     pub reason: []const u8,
 }
 
 /// A single STUN TLV attribute (zero-copy slice into the parsed wire buffer).
-pub class StunAttribute {
+pub struct StunAttribute {
     pub attr_type: u16,
     pub value: []const u8,
 }
 
 /// Decoded STUN wire message owning its attribute metadata slice.
-pub class StunMessage {
+pub struct StunMessage {
     pub msg_class: StunClass,
     pub method: u16,
     pub transaction_id: [12]u8,
@@ -200,7 +200,7 @@ fn constantTimeEqual20(a: []const u8, b: []const u8): bool {
 }
 
 /// Builder for constructing RFC 5389 / RFC 8489 STUN wire messages.
-pub class StunBuilder {
+pub struct StunBuilder {
     allocator: std.mem.Allocator,
     msg_class: StunClass,
     method: u16,

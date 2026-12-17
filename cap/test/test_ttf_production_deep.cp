@@ -15,24 +15,24 @@ import {
     calcSfntChecksum,
 } from "cap:gfx";
 
-fn putU16BE(buf: *[]u8, off: usize, v: u16) {
+fn putU16BE(buf: []u8, off: usize, v: u16) {
     buf[off] = ((v >> 8) & 0xFF) as u8;
     buf[off + 1] = (v & 0xFF) as u8;
 }
 
-fn putI16BE(buf: *[]u8, off: usize, v: i16) {
+fn putI16BE(buf: []u8, off: usize, v: i16) {
     const u: u16 = if (v < 0) ((v as i32) + 65536) as u16 else (v as u16);
     putU16BE(buf, off, u);
 }
 
-fn putU32BE(buf: *[]u8, off: usize, v: u32) {
+fn putU32BE(buf: []u8, off: usize, v: u32) {
     buf[off] = ((v >> 24) & 0xFF) as u8;
     buf[off + 1] = ((v >> 16) & 0xFF) as u8;
     buf[off + 2] = ((v >> 8) & 0xFF) as u8;
     buf[off + 3] = (v & 0xFF) as u8;
 }
 
-fn putTag(buf: *[]u8, off: usize, t: []const u8) {
+fn putTag(buf: []u8, off: usize, t: []const u8) {
     buf[off] = t[0];
     buf[off + 1] = t[1];
     buf[off + 2] = t[2];
@@ -40,7 +40,7 @@ fn putTag(buf: *[]u8, off: usize, t: []const u8) {
 }
 
 /// Build a valid minimal TrueType SFNT buffer (12 header + 2*16 dir + 56 padded head + 8 padded maxp = 108 bytes)
-fn buildMinimalTtf(out: *[]u8) {
+fn buildMinimalTtf(out: []u8) {
     let i: usize = 0;
     while (i < out.len) {
         out[i] = 0;
@@ -88,7 +88,7 @@ fn buildMinimalTtf(out: *[]u8) {
 test("1. parseSfntHeader recognizes TrueType, OpenType CFF (OTTO), Apple true, and rejects bad/truncated headers", () => {
     let raw: [108]u8 = undefined;
     let s = raw[0..108];
-    buildMinimalTtf(*s);
+    buildMinimalTtf(s);
 
     const h_ttf = parseSfntHeader(s) ?? unreachable;
     expect_eq(h_ttf.flavor == SfntFlavor.truetype, true);
@@ -99,21 +99,21 @@ test("1. parseSfntHeader recognizes TrueType, OpenType CFF (OTTO), Apple true, a
     // OpenType CFF ("OTTO")
     let otf: [12]u8 = undefined;
     let s_otf = otf[0..12];
-    putU32BE(*s_otf, 0, 0x4F54544F);
-    putU16BE(*s_otf, 4, 0);
-    putU16BE(*s_otf, 6, 0);
-    putU16BE(*s_otf, 8, 0);
-    putU16BE(*s_otf, 10, 0);
+    putU32BE(s_otf, 0, 0x4F54544F);
+    putU16BE(s_otf, 4, 0);
+    putU16BE(s_otf, 6, 0);
+    putU16BE(s_otf, 8, 0);
+    putU16BE(s_otf, 10, 0);
     const h_otf = parseSfntHeader(s_otf) ?? unreachable;
     expect_eq(h_otf.flavor == SfntFlavor.cff, true);
 
     // Apple "true"
-    putU32BE(*s_otf, 0, 0x74727565);
+    putU32BE(s_otf, 0, 0x74727565);
     const h_apple = parseSfntHeader(s_otf) ?? unreachable;
     expect_eq(h_apple.flavor == SfntFlavor.apple_true, true);
 
     // Unknown magic & truncated directory
-    putU32BE(*s_otf, 0, 0x12345678);
+    putU32BE(s_otf, 0, 0x12345678);
     expect_eq(parseSfntHeader(s_otf) == null, true);
     expect_eq(parseSfntHeader(s[0..20]) == null, true); // declares 2 tables (needs 44 bytes)
 });
@@ -121,7 +121,7 @@ test("1. parseSfntHeader recognizes TrueType, OpenType CFF (OTTO), Apple true, a
 test("2. SfntTableIter and findSfntTable enumerate records and verify zero-copy slices & checksums", () => {
     let raw: [108]u8 = undefined;
     let s = raw[0..108];
-    buildMinimalTtf(*s);
+    buildMinimalTtf(s);
 
     let it = SfntTableIter.init(s);
     const r0 = it.next() ?? unreachable;
@@ -150,7 +150,7 @@ test("2. SfntTableIter and findSfntTable enumerate records and verify zero-copy 
 test("3. parseTtfHead and parseTtfNumGlyphs decode signed bbox metrics and glyph count", () => {
     let raw: [108]u8 = undefined;
     let s = raw[0..108];
-    buildMinimalTtf(*s);
+    buildMinimalTtf(s);
 
     const hm = parseTtfHead(s) ?? unreachable;
     expect_eq(hm.units_per_em, 2048);
@@ -167,10 +167,10 @@ test("3. parseTtfHead and parseTtfNumGlyphs decode signed bbox metrics and glyph
 test("4. parseTtfHead rejects corrupted magicNumber and SfntTableRecord.slice guards against overflow/OOB", () => {
     let raw: [108]u8 = undefined;
     let s = raw[0..108];
-    buildMinimalTtf(*s);
+    buildMinimalTtf(s);
 
     // Corrupt head magicNumber
-    putU32BE(*s, 44 + 12, 0xDEADBEEF);
+    putU32BE(s, 44 + 12, 0xDEADBEEF);
     expect_eq(parseTtfHead(s) == null, true);
 
     // Out-of-bounds offset + length overflow protection

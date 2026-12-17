@@ -1,7 +1,7 @@
 // cap/test/test_shell_yes_stream_production_deep.cp
 // 深度生产级回归测试：cap:shell `yes` 8KiB 块倍增生成器与协同让出状态机 (lib/shell/yes_stream.cp)
 
-import { test } from "cap:test";
+import { test, expect_true } from "cap:test";
 import {
     YES_BUFSIZ,
     YES_HALF_BUFSIZ,
@@ -14,7 +14,7 @@ import {
     YesStreamState,
 } from "cap:shell";
 
-test("shell_yes: default no-args generates full 8KiB slab of 'y\\n'") {
+fn test_case_1(): void! {
     const empty: [0]([]const u8) = [];
     const line_len = computeYesLineLen(empty[0..])?;
     if (line_len != 2) return err.ExpectedDefaultLineLen2;
@@ -34,8 +34,11 @@ test("shell_yes: default no-args generates full 8KiB slab of 'y\\n'") {
         return err.DefaultPatternMismatch;
     }
 }
+test("shell_yes: default no-args generates full 8KiB slab of 'y\\n'", () => {
+    test_case_1() catch { expect_true(false); };
+});
 
-test("shell_yes: multi-arg space join & whole-line alignment without splitting") {
+fn test_case_2(): void! {
     const args: [3]([]const u8) = ["alpha", "beta", "gamma"];
     // "alpha beta gamma\n" => 5 + 1 + 4 + 1 + 5 + 1 = 17 bytes
     const line_len = computeYesLineLen(args[0..])?;
@@ -56,8 +59,11 @@ test("shell_yes: multi-arg space join & whole-line alignment without splitting")
         return err.LastLineContentMismatch;
     }
 }
+test("shell_yes: multi-arg space join & whole-line alignment without splitting", () => {
+    test_case_2() catch { expect_true(false); };
+});
 
-test("shell_yes: single line > HALF_BUFSIZ emits exactly 1 copy without doubling") {
+fn test_case_3(): void! {
     let big: [5000]u8 = ['z'; 5000];
     const args: [1]([]const u8) = [big[0..]];
     // line_len = 5001 > 4096 (YES_HALF_BUFSIZ)
@@ -72,8 +78,11 @@ test("shell_yes: single line > HALF_BUFSIZ emits exactly 1 copy without doubling
         return err.BigLineContentMismatch;
     }
 }
+test("shell_yes: single line > HALF_BUFSIZ emits exactly 1 copy without doubling", () => {
+    test_case_3() catch { expect_true(false); };
+});
 
-test("shell_yes: cooperative yield every 4 chunks (32KiB) & event-loop resume") {
+fn test_case_4(): void! {
     const empty: [0]([]const u8) = [];
     let ys = YesStreamState.init(empty[0..])?;
 
@@ -108,8 +117,11 @@ test("shell_yes: cooperative yield every 4 chunks (32KiB) & event-loop resume") 
         return err.SecondTickCountersMismatch;
     }
 }
+test("shell_yes: cooperative yield every 4 chunks (32KiB) & event-loop resume", () => {
+    test_case_4() catch { expect_true(false); };
+});
 
-test("shell_yes: EPIPE graceful completion vs fatal write error exit code") {
+fn test_case_5(): void! {
     const empty: [0]([]const u8) = [];
     let ys_pipe = YesStreamState.init(empty[0..])?;
     * = ys_pipe.nextStep();
@@ -127,8 +139,11 @@ test("shell_yes: EPIPE graceful completion vs fatal write error exit code") {
     }
     if (ys_err.nextStep() != YesTickAction.WriteError) return err.FailedStateMustReturnWriteError;
 }
+test("shell_yes: EPIPE graceful completion vs fatal write error exit code", () => {
+    test_case_5() catch { expect_true(false); };
+});
 
-test("shell_yes: small external buffer fill & BufferTooSmall / LineTooLong boundaries") {
+fn test_case_6(): void! {
     const args: [1]([]const u8) = ["ok"]; // "ok\n" = 3 bytes
     let small: [10]u8 = [0; 10];
     // 10 / 3 = 3 copies = 9 bytes
@@ -156,3 +171,6 @@ test("shell_yes: small external buffer fill & BufferTooSmall / LineTooLong bound
     };
     if (!line_too_long) return err.ExpectedLineTooLong;
 }
+test("shell_yes: small external buffer fill & BufferTooSmall / LineTooLong boundaries", () => {
+    test_case_6() catch { expect_true(false); };
+});

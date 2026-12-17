@@ -1,7 +1,7 @@
 // cap/test/test_shell_if_state_production_deep.cp
 // 深度生产级回归测试：cap:shell POSIX `if / elif / else` 控制流状态机 (lib/shell/if_state.cp)
 
-import { test } from "cap:test";
+import { test, expect_true } from "cap:test";
 import {
     SHELL_IF_MAX_ELSE_PARTS,
     IfBranchPhase,
@@ -9,7 +9,7 @@ import {
     ShellIfStateMachine,
 } from "cap:shell";
 
-test("shell_if_state: multi-stmt cond uses last exit code & returns then exit code") {
+fn test_case_1(): void! {
     let sm = ShellIfStateMachine.init();
     // if cmd10; cmd11; then cmd20; cmd21; fi
     * = sm.addCondStmt(10)?;
@@ -48,8 +48,11 @@ test("shell_if_state: multi-stmt cond uses last exit code & returns then exit co
         return err.ExpectedCompletedExit7;
     }
 }
+test("shell_if_state: multi-stmt cond uses last exit code & returns then exit code", () => {
+    test_case_1() catch { expect_true(false); };
+});
 
-test("shell_if_state: false condition with no else returns POSIX exit code 0") {
+fn test_case_2(): void! {
     let sm = ShellIfStateMachine.init();
     * = sm.addCondStmt(100)?;
     * = sm.addThenStmt(200)?;
@@ -65,8 +68,11 @@ test("shell_if_state: false condition with no else returns POSIX exit code 0") {
     }
     if (sm.executedStmtCount() != 1) return err.ThenMustNotRun;
 }
+test("shell_if_state: false condition with no else returns POSIX exit code 0", () => {
+    test_case_2() catch { expect_true(false); };
+});
 
-test("shell_if_state: simple if-else branch dispatch (else_parts len == 1)") {
+fn test_case_3(): void! {
     let sm = ShellIfStateMachine.init();
     * = sm.addCondStmt(1)?;
     * = sm.addThenStmt(2)?;
@@ -88,8 +94,11 @@ test("shell_if_state: simple if-else branch dispatch (else_parts len == 1)") {
     const done = sm.nextStep()?;
     if (done.kind != IfStepKind.Completed || done.exit_code != 19) return err.ElseExitCodeMismatch;
 }
+test("shell_if_state: simple if-else branch dispatch (else_parts len == 1)", () => {
+    test_case_3() catch { expect_true(false); };
+});
 
-test("shell_if_state: chained elif-elif-else hitting second elif") {
+fn test_case_4(): void! {
     let sm = ShellIfStateMachine.init();
     * = sm.addCondStmt(1)?;
     * = sm.addThenStmt(2)?;
@@ -124,8 +133,11 @@ test("shell_if_state: chained elif-elif-else hitting second elif") {
         return err.Elif2DoneMismatch;
     }
 }
+test("shell_if_state: chained elif-elif-else hitting second elif", () => {
+    test_case_4() catch { expect_true(false); };
+});
 
-test("shell_if_state: chained elif falling through to trailing else vs no-else exit 0") {
+fn test_case_5(): void! {
     // 场景 A: if + elif + else，所有条件失败 -> 执行 else(30)
     let sm_a = ShellIfStateMachine.init();
     * = sm_a.addCondStmt(1)?;
@@ -156,8 +168,11 @@ test("shell_if_state: chained elif falling through to trailing else vs no-else e
         return err.ElifNoElseFallthroughMustExitZero;
     }
 }
+test("shell_if_state: chained elif falling through to trailing else vs no-else exit 0", () => {
+    test_case_5() catch { expect_true(false); };
+});
 
-test("shell_if_state: protocol guards (StmtStillPending, NotAwaitingStmt, AlreadyStarted, bounds)") {
+fn test_case_6(): void! {
     let sm = ShellIfStateMachine.init();
     * = sm.addCondStmt(1)?;
 
@@ -200,3 +215,6 @@ test("shell_if_state: protocol guards (StmtStillPending, NotAwaitingStmt, Alread
     };
     if (!parts_overflow) return err.ExpectedTooManyElseParts;
 }
+test("shell_if_state: protocol guards (StmtStillPending, NotAwaitingStmt, AlreadyStarted, bounds)", () => {
+    test_case_6() catch { expect_true(false); };
+});

@@ -255,22 +255,22 @@ fn runTest5(): !void {
     expect_eq(out.len > 0, true);
 }
 
-test("cap:sdp Test 1: WebRTC Offer/Answer parse & format round-trip") {
+test("cap:sdp Test 1: WebRTC Offer/Answer parse & format round-trip", () => {
     runTest1() catch unreachable;
-}
+});
 
-test("cap:sdp Test 2: rtpmaps() codec extraction & direction() detection") {
+test("cap:sdp Test 2: rtpmaps() codec extraction & direction() detection", () => {
     runTest2() catch unreachable;
-}
+});
 
-test("cap:sdp Test 3: ICE candidates() parsing & CRLF/LF compatibility") {
+test("cap:sdp Test 3: ICE candidates() parsing & CRLF/LF compatibility", () => {
     runTest3() catch unreachable;
-}
+});
 
-test("cap:sdp Test 4: RFC 8866 error validation (InvalidVersion, MissingOrigin/SessionName, InvalidPort/MediaLine)") {
+test("cap:sdp Test 4: RFC 8866 error validation (InvalidVersion, MissingOrigin/SessionName, InvalidPort/MediaLine)", () => {
     runTest4() catch unreachable;
-}
+});
 
-test("cap:sdp Test 5: Dynamic cap.sdp mount & std.testing.allocator zero-leak verification") {
+test("cap:sdp Test 5: Dynamic cap.sdp mount & std.testing.allocator zero-leak verification", () => {
     runTest5() catch unreachable;
-}
+});

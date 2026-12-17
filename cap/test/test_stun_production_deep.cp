@@ -53,7 +53,8 @@ fn runTest1(): !void {
     // 2. Binding Success Response with IPv4 XOR-MAPPED-ADDRESS
     let resp4_builder = StunBuilder.init(alloc, StunClass.SuccessResponse, StunMethod.Binding as u16, tid);
     defer resp4_builder.deinit();
-    resp4_builder.addXorMappedAddress(StunAddr{ ipv4: [192, 0, 2, 1] }, 32853)?;
+    const ipv4_a: [4]u8 = [192, 0, 2, 1];
+    resp4_builder.addXorMappedAddress(StunAddr{ ipv4: ipv4_a }, 32853)?;
     const resp4_wire = resp4_builder.finish(alloc)?;
     defer alloc.free(resp4_wire);
 
@@ -112,7 +113,8 @@ fn runTest2(): !void {
     let builder = StunBuilder.init(alloc, StunClass.Request, StunMethod.Binding as u16, tid);
     defer builder.deinit();
     builder.addAttribute(AttrType.Username as u16, "ufrag1:ufrag2")?;
-    builder.addXorMappedAddress(StunAddr{ ipv4: [203, 0, 113, 9] }, 4433)?;
+    const ipv4_b: [4]u8 = [203, 0, 113, 9];
+    builder.addXorMappedAddress(StunAddr{ ipv4: ipv4_b }, 4433)?;
 
     const wire = builder.finishWithIntegrity(alloc, key, true)?;
     defer alloc.free(wire);
@@ -298,22 +300,22 @@ fn runTest5(): !void {
     expect_eq(std.mem.eql(u8, u.value, "dyn-mount"), true);
 }
 
-test("cap:stun Test 1: Binding Request & Success Response (IPv4/IPv6 XOR-MAPPED-ADDRESS)") {
+test("cap:stun Test 1: Binding Request & Success Response (IPv4/IPv6 XOR-MAPPED-ADDRESS)", () => {
     runTest1() catch unreachable;
-}
+});
 
-test("cap:stun Test 2: MESSAGE-INTEGRITY (HMAC-SHA1) & FINGERPRINT (CRC32 ^ 0x5354554e) verification & tampering") {
+test("cap:stun Test 2: MESSAGE-INTEGRITY (HMAC-SHA1) & FINGERPRINT (CRC32 ^ 0x5354554e) verification & tampering", () => {
     runTest2() catch unreachable;
-}
+});
 
-test("cap:stun Test 3: Error Response (ERROR-CODE 300..699) & 4-byte unaligned attribute padding") {
+test("cap:stun Test 3: Error Response (ERROR-CODE 300..699) & 4-byte unaligned attribute padding", () => {
     runTest3() catch unreachable;
-}
+});
 
-test("cap:stun Test 4: Header top-2-bits, Magic Cookie, length alignment & TruncatedAttribute rejection") {
+test("cap:stun Test 4: Header top-2-bits, Magic Cookie, length alignment & TruncatedAttribute rejection", () => {
     runTest4() catch unreachable;
-}
+});
 
-test("cap:stun Test 5: Dynamic cap.stun mount & zero memory leak") {
+test("cap:stun Test 5: Dynamic cap.stun mount & zero memory leak", () => {
     runTest5() catch unreachable;
-}
+});

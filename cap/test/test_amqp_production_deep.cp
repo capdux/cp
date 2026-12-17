@@ -33,14 +33,13 @@ import {
 } from "cap:net";
 import cap from "cap";
 
-test("1. Method (Basic.Publish), ContentHeader, Body & Heartbeat Frame Round-Trip") {
+test("1. Method (Basic.Publish), ContentHeader, Body & Heartbeat Frame Round-Trip", () => {
     const alloc = std.testing.allocator;
 
     expect_eq(PROTOCOL_HEADER.len, 8 as usize);
     expect_eq(std.mem.eql(u8, PROTOCOL_HEADER, "AMQP\x00\x00\x09\x01"), true);
     expect_eq(FRAME_END, 0xCE as u8);
 
-    // Basic.Publish: class_id = 60, method_id = 40
     const publish_args = "\x00\x00\x06events\x07user.up\x00";
     const method_wire = encodeMethodFrame(alloc, 1, 60, 40, publish_args) catch unreachable;
     defer alloc.free(method_wire);
@@ -68,7 +67,6 @@ test("1. Method (Basic.Publish), ContentHeader, Body & Heartbeat Frame Round-Tri
     decoder.feed(body_wire) catch unreachable;
     decoder.feed(hb_wire) catch unreachable;
 
-    // Frame 1: Method
     if (f1 := decoder.nextFrame() catch unreachable) {
         defer f1.deinit(alloc);
         expect_eq(f1.frame_type == .Method, true);
@@ -81,7 +79,6 @@ test("1. Method (Basic.Publish), ContentHeader, Body & Heartbeat Frame Round-Tri
         expect_eq(true, false);
     }
 
-    // Frame 2: ContentHeader
     if (f2 := decoder.nextFrame() catch unreachable) {
         defer f2.deinit(alloc);
         expect_eq(f2.frame_type == .Header, true);
@@ -100,7 +97,6 @@ test("1. Method (Basic.Publish), ContentHeader, Body & Heartbeat Frame Round-Tri
         expect_eq(true, false);
     }
 
-    // Frame 3: Body
     if (f3 := decoder.nextFrame() catch unreachable) {
         defer f3.deinit(alloc);
         expect_eq(f3.frame_type == .Body, true);
@@ -110,7 +106,6 @@ test("1. Method (Basic.Publish), ContentHeader, Body & Heartbeat Frame Round-Tri
         expect_eq(true, false);
     }
 
-    // Frame 4: Heartbeat
     if (f4 := decoder.nextFrame() catch unreachable) {
         defer f4.deinit(alloc);
         expect_eq(f4.frame_type == .Heartbeat, true);
@@ -121,9 +116,9 @@ test("1. Method (Basic.Publish), ContentHeader, Body & Heartbeat Frame Round-Tri
     }
 
     expect_eq((decoder.nextFrame() catch unreachable) == null, true);
-}
+});
 
-test("2. Nested FieldTable & AmqpValue All Types Encode/Decode Round-Trip") {
+test("2. Nested FieldTable & AmqpValue All Types Encode/Decode Round-Trip", () => {
     const alloc = std.testing.allocator;
 
     let nested_tbl: [2]AmqpField = [
@@ -164,9 +159,9 @@ test("2. Nested FieldTable & AmqpValue All Types Encode/Decode Round-Trip") {
         expect_eq(true, false);
     }
     expect_eq(getField(decoded, "nonexistent") == null, true);
-}
+});
 
-test("3. AmqpStreamDecoder 1..5 Byte Arbitrary Half-Packet & Sticky-Packet Framing") {
+test("3. AmqpStreamDecoder 1..5 Byte Arbitrary Half-Packet & Sticky-Packet Framing", () => {
     const alloc = std.testing.allocator;
 
     const f1_wire = encodeMethodFrame(alloc, 3, 10, 10, "conn-start") catch unreachable;
@@ -176,7 +171,7 @@ test("3. AmqpStreamDecoder 1..5 Byte Arbitrary Half-Packet & Sticky-Packet Frami
     const f3_wire = encodeHeartbeat(alloc) catch unreachable;
     defer alloc.free(f3_wire);
 
-    let combined: std.ArrayListUnmanaged(u8) = .{};
+    let combined: std.ArrayListUnmanaged(u8) = .empty;
     defer combined.deinit(alloc);
     combined.appendSlice(alloc, f1_wire) catch unreachable;
     combined.appendSlice(alloc, f2_wire) catch unreachable;
@@ -216,12 +211,11 @@ test("3. AmqpStreamDecoder 1..5 Byte Arbitrary Half-Packet & Sticky-Packet Frami
         }
     }
     expect_eq(decoded_count, 3 as usize);
-}
+});
 
-test("4. Malformed Frame & Security Guards (InvalidFrameEnd, FrameTooLarge, InvalidFrameType, InvalidChannel, MaxDepthExceeded)") {
+test("4. Malformed Frame & Security Guards (InvalidFrameEnd, FrameTooLarge, InvalidFrameType, InvalidChannel, MaxDepthExceeded)", () => {
     const alloc = std.testing.allocator;
 
-    // 4.1 InvalidChannel on Heartbeat with non-zero channel
     let hit_invalid_channel = false;
     const dummy_bytes = encodeFrame(alloc, .Heartbeat, 2, "") catch |e| {
         if (e == err.InvalidChannel) hit_invalid_channel = true;
@@ -230,7 +224,6 @@ test("4. Malformed Frame & Security Guards (InvalidFrameEnd, FrameTooLarge, Inva
     * = dummy_bytes;
     expect_eq(hit_invalid_channel, true);
 
-    // 4.2 InvalidFrameEnd (corrupted 0xCE trailer)
     let bad_end = encodeFrame(alloc, .Body, 1, "abc") catch unreachable;
     defer alloc.free(bad_end);
     bad_end[bad_end.len - 1] = 0xCF;
@@ -245,7 +238,6 @@ test("4. Malformed Frame & Security Guards (InvalidFrameEnd, FrameTooLarge, Inva
     };
     expect_eq(hit_bad_end, true);
 
-    // 4.3 FrameTooLarge
     const big_wire = encodeFrame(alloc, .Body, 1, "0123456789ABCDEF") catch unreachable;
     defer alloc.free(big_wire);
     let dec2 = AmqpStreamDecoder.init(alloc, 8);
@@ -258,7 +250,6 @@ test("4. Malformed Frame & Security Guards (InvalidFrameEnd, FrameTooLarge, Inva
     };
     expect_eq(hit_too_large, true);
 
-    // 4.4 InvalidFrameType
     let bad_type = encodeFrame(alloc, .Body, 1, "xy") catch unreachable;
     defer alloc.free(bad_type);
     bad_type[0] = 99;
@@ -272,11 +263,8 @@ test("4. Malformed Frame & Security Guards (InvalidFrameEnd, FrameTooLarge, Inva
     };
     expect_eq(hit_bad_type, true);
 
-    // 4.5 MaxDepthExceeded (> 32 nested FieldTables)
-    // Innermost empty FieldTable: [0,0,0,0] (4 bytes)
-    // Each wrapper FieldTable: [len:4 BE][shortstr "a": 1,'a'][tag 'F'][inner...] -> +7 bytes per level
     const levels: usize = AMQP_MAX_DEPTH + 1;
-    let deep_buf: std.ArrayListUnmanaged(u8) = .{};
+    let deep_buf: std.ArrayListUnmanaged(u8) = .empty;
     defer deep_buf.deinit(alloc);
 
     let total_payload: usize = (4 as usize) + levels * (7 as usize);
@@ -301,9 +289,9 @@ test("4. Malformed Frame & Security Guards (InvalidFrameEnd, FrameTooLarge, Inva
         &empty_out
     };
     expect_eq(hit_max_depth, true);
-}
+});
 
-test("5. Dynamic `cap.amqp` Namespace Mounting & Zero-Leak Round-Trip") {
+test("5. Dynamic `cap.amqp` Namespace Mounting & Zero-Leak Round-Trip", () => {
     const alloc = std.testing.allocator;
 
     let headers: [1]cap.net.AmqpField = [
@@ -326,4 +314,4 @@ test("5. Dynamic `cap.amqp` Namespace Mounting & Zero-Leak Round-Trip") {
     } else {
         expect_eq(true, false);
     }
-}
+});

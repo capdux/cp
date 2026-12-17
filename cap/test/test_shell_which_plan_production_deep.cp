@@ -37,7 +37,7 @@ fn mockWinProbe(path: []const u8): bool {
         bytesEq(path, "D:\\proj\\script.cmd");
 }
 
-test("which_plan: PathEnvIter POSIX ':' & Windows ';' splitting with empty-segment '.' normalization") {
+test("which_plan: PathEnvIter POSIX ':' & Windows ';' splitting with empty-segment '.' normalization", fn()! {
     // POSIX: 头部空段、中间空段、尾部空段均等价于 "."
     let it = PathEnvIter.init(":/usr/bin::/bin:", WhichPlatform.Posix);
     if (!bytesEq(it.next().?, ".")) return err.PosixLeadingEmptyFailed;
@@ -56,9 +56,9 @@ test("which_plan: PathEnvIter POSIX ':' & Windows ';' splitting with empty-segme
     if (!bytesEq(it_win.next().?, "C:\\Windows")) return err.WinSeg0Failed;
     if (!bytesEq(it_win.next().?, "C:\\Tools")) return err.WinSeg1Failed;
     if (it_win.next() != null) return err.WinExpectedEnd;
-}
+});
 
-test("which_plan: PATH lookup priority, cwd empty-segment resolution & direct path bypass") {
+test("which_plan: PATH lookup priority, cwd empty-segment resolution & direct path bypass", fn()! {
     const path_env = "/usr/local/bin::/usr/bin";
 
     // 1. 常规 PATH 查找命中
@@ -81,18 +81,18 @@ test("which_plan: PATH lookup priority, cwd empty-segment resolution & direct pa
     // 5. 未命中返回 found == false
     const r_miss = resolveWhichSingle("nonexistent", path_env, "/workspace", WhichPlatform.Posix, mockPosixProbe)?;
     if (r_miss.found || r_miss.path().len != 0) return err.ExpectedNotFound;
-}
+});
 
-test("which_plan: Windows PATH & drive-letter direct path resolution") {
+test("which_plan: Windows PATH & drive-letter direct path resolution", fn()! {
     const r_win = resolveWhichSingle("bun.exe", "C:\\Windows;C:\\Tools", "D:\\proj", WhichPlatform.Windows, mockWinProbe)?;
     if (!r_win.found || !bytesEq(r_win.path(), "C:\\Tools\\bun.exe")) return err.WinPathLookupFailed;
 
     if (!isDirectCommandPath("D:\\proj\\script.cmd", WhichPlatform.Windows)) return err.WinDirectDetectFailed;
     const r_abs = resolveWhichSingle("D:\\proj\\script.cmd", "", "C:\\", WhichPlatform.Windows, mockWinProbe)?;
     if (!r_abs.found || !bytesEq(r_abs.path(), "D:\\proj\\script.cmd")) return err.WinDirectLookupFailed;
-}
+});
 
-test("which_plan: multi-arg plan parsing, flags (-a/-s/--), & Bun exit code contract") {
+test("which_plan: multi-arg plan parsing, flags (-a/-s/--), & Bun exit code contract", fn()! {
     const path_env = "/usr/local/bin:/usr/bin";
 
     // 1. 零参数按 Bun which.cp 返回退出码 1
@@ -114,9 +114,9 @@ test("which_plan: multi-arg plan parsing, flags (-a/-s/--), & Bun exit code cont
     const p_partial = WhichPlan.parse(partial_args[0..])?;
     const rc_partial = evaluateWhichExitCode(p_partial, path_env, "/workspace", WhichPlatform.Posix, mockPosixProbe)?;
     if (rc_partial != 1) return err.PartialMissingShouldExit1;
-}
+});
 
-test("which_plan: joinDirAndCommand trailing slash normalization & not-found formatting") {
+test("which_plan: joinDirAndCommand trailing slash normalization & not-found formatting", fn()! {
     let buf: [128]u8 = [0; 128];
 
     const n1 = joinDirAndCommand("/usr/bin///", "git", WhichPlatform.Posix, buf[0..])?;
@@ -127,9 +127,9 @@ test("which_plan: joinDirAndCommand trailing slash normalization & not-found for
 
     const n3 = formatWhichNotFound("foobar", buf[0..])?;
     if (!bytesEq(buf[0..n3], "foobar not found\n")) return err.NotFoundFmtMismatch;
-}
+});
 
-test("which_plan: malformed command names rejected (empty, NUL, newline)") {
+test("which_plan: malformed command names rejected (empty, NUL, newline)", fn()! {
     const bad_cmds: [3]([]const u8) = ["", "bad\x00cmd", "bad\ncmd"];
     let i: usize = 0;
     while (i < bad_cmds.len) {
@@ -140,9 +140,9 @@ test("which_plan: malformed command names rejected (empty, NUL, newline)") {
         if (!caught) return err.ExpectedInvalidCommand;
         i += 1;
     }
-}
+});
 
-test("which_plan: TooManyArgs & BufferTooSmall boundary guards") {
+test("which_plan: TooManyArgs & BufferTooSmall boundary guards", fn()! {
     if (SHELL_WHICH_MAX_ARGS != 32) return err.UnexpectedMaxArgs;
     let many: [33]([]const u8) = ["bun"; 33];
     let caught_many = false;
@@ -163,4 +163,4 @@ test("which_plan: TooManyArgs & BufferTooSmall boundary guards") {
         caught_fmt = true;
     };
     if (!caught_fmt) return err.ExpectedFmtBufferTooSmall;
-}
+});

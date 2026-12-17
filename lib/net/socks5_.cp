@@ -306,7 +306,8 @@ pub fn decodeGreeting(bytes: []const u8): []const u8 ! Socks5Error {
 
 /// Encodes a SOCKS5 server method selection: [VER=0x05, METHOD].
 pub fn encodeMethodChoice(method: AuthMethod): [2]u8 {
-    return [SOCKS_VERSION, method as u8];
+    const out: [2]u8 = [SOCKS_VERSION, method as u8];
+    return out;
 }
 
 /// Decodes a SOCKS5 server method selection.
@@ -382,7 +383,8 @@ pub fn decodeUserPassAuth(bytes: []const u8): UserPassCredentials ! Socks5Error 
 
 /// Encodes an RFC 1929 authentication status response: [VER=0x01, STATUS].
 pub fn encodeAuthStatus(status: u8): [2]u8 {
-    return [USERPASS_AUTH_VERSION, status];
+    const out: [2]u8 = [USERPASS_AUTH_VERSION, status];
+    return out;
 }
 
 /// Decodes an RFC 1929 authentication status response and returns the status byte.

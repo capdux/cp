@@ -37,7 +37,7 @@ pub struct MqttStreamDecoder {
         _.read_pos = 0;
     }
 
-    pub fn feed(*_, chunk: []const u8): MqttError!void {
+    pub fn feed(*_, chunk: []const u8): void ! MqttError {
         if (_.read_pos > 0) {
             _.compact();
         }
@@ -47,7 +47,7 @@ pub struct MqttStreamDecoder {
         try _.buf.appendSlice(_.alloc, chunk);
     }
 
-    pub fn nextPacket(*_): MqttError!MqttPacket? {
+    pub fn nextPacket(*_): (MqttPacket?) ! MqttError {
         const available = _.buf.items[_.read_pos..];
         if (available.len < 2) {
             return null;

@@ -347,7 +347,7 @@ fn encodeFieldTableInto(alloc: std.mem.Allocator, list: *std.ArrayListUnmanaged(
 }
 
 pub fn encodeFieldTable(alloc: std.mem.Allocator, fields: []const AmqpField): ([]u8)! {
-    let list: std.ArrayListUnmanaged(u8) = .{};
+    let list: std.ArrayListUnmanaged(u8) = .empty;
     errdefer list.deinit(alloc);
     encodeFieldTableInto(alloc, &list, fields, 0)?;
     return list.toOwnedSlice(alloc) catch return err.OutOfMemory;
@@ -401,7 +401,7 @@ fn decodeValueAt(alloc: std.mem.Allocator, data: []const u8, offset: *usize, dep
             offset.* += 4;
             if (offset.* + arr_len > data.len) return err.UnexpectedEof;
             const end_pos = offset.* + arr_len;
-            let items: std.ArrayListUnmanaged(AmqpValue) = .{};
+            let items: std.ArrayListUnmanaged(AmqpValue) = .empty;
             errdefer {
                 let k: usize = 0;
                 while (k < items.items.len) : (k += 1) {
@@ -437,7 +437,7 @@ fn decodeFieldTableAt(alloc: std.mem.Allocator, data: []const u8, offset: *usize
     if (offset.* + table_len > data.len) return err.UnexpectedEof;
     const end_pos = offset.* + table_len;
 
-    let fields: std.ArrayListUnmanaged(AmqpField) = .{};
+    let fields: std.ArrayListUnmanaged(AmqpField) = .empty;
     errdefer {
         let k: usize = 0;
         while (k < fields.items.len) : (k += 1) {
@@ -577,7 +577,7 @@ pub fn encodeContentHeader(
     content_type: ([]const u8)?,
     headers: []const AmqpField,
 ): ([]u8)! {
-    let list: std.ArrayListUnmanaged(u8) = .{};
+    let list: std.ArrayListUnmanaged(u8) = .empty;
     defer list.deinit(alloc);
 
     writeU16BE(alloc, &list, class_id)?;
@@ -647,13 +647,13 @@ pub fn encodeHeartbeat(alloc: std.mem.Allocator): ([]u8)! {
 pub struct AmqpStreamDecoder {
     alloc: std.mem.Allocator,
     max_frame_size: usize = DEFAULT_MAX_FRAME_SIZE,
-    buf: std.ArrayListUnmanaged(u8) = .{},
+    buf: std.ArrayListUnmanaged(u8) = .empty,
 
     pub static fn init(alloc: std.mem.Allocator, max_frame_size: usize): AmqpStreamDecoder {
         return AmqpStreamDecoder{
             alloc: alloc,
             max_frame_size: max_frame_size,
-            buf: .{},
+            buf: .empty,
         };
     }
 

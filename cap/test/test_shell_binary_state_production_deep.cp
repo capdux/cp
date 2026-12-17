@@ -1,7 +1,7 @@
 // cap/test/test_shell_binary_state_production_deep.cp
 // 深度生产级回归测试：cap:shell POSIX `&&` / `||` 短路二元逻辑链状态机 (lib/shell/binary_state.cp)
 
-import { test } from "cap:test";
+import { test, expect_true } from "cap:test";
 import {
     SHELL_BINARY_MAX_TERMS,
     BinaryLogicOp,
@@ -10,7 +10,7 @@ import {
     ShellBinaryStateMachine,
 } from "cap:shell";
 
-test("shell_binary_state: pure short-circuit predicate truth table") {
+fn test_case_1(): void! {
     if (shouldShortCircuitBinary(BinaryLogicOp.And, 0)) return err.AndZeroMustNotSkip;
     if (!shouldShortCircuitBinary(BinaryLogicOp.And, 1)) return err.AndNonZeroMustSkip;
     if (!shouldShortCircuitBinary(BinaryLogicOp.And, 127)) return err.And127MustSkip;
@@ -18,8 +18,11 @@ test("shell_binary_state: pure short-circuit predicate truth table") {
     if (shouldShortCircuitBinary(BinaryLogicOp.Or, 1)) return err.OrNonZeroMustNotSkip;
     if (shouldShortCircuitBinary(BinaryLogicOp.None, 99)) return err.NoneMustNeverSkip;
 }
+test("shell_binary_state: pure short-circuit predicate truth table", () => {
+    test_case_1() catch { expect_true(false); };
+});
 
-test("shell_binary_state: POSIX equal-precedence left-associative AND-OR chain") {
+fn test_case_2(): void! {
     // false(10) && skip(20) || recover(30) && finish(40) || skip(50)
     let bm = ShellBinaryStateMachine.init();
     * = bm.setFirstTerm(10, false)?;
@@ -54,8 +57,11 @@ test("shell_binary_state: POSIX equal-precedence left-associative AND-OR chain")
         return err.ChainDoneSummaryMismatch;
     }
 }
+test("shell_binary_state: POSIX equal-precedence left-associative AND-OR chain", () => {
+    test_case_2() catch { expect_true(false); };
+});
 
-test("shell_binary_state: pure && failure propagates exact non-zero exit code") {
+fn test_case_3(): void! {
     let bm = ShellBinaryStateMachine.init();
     * = bm.setFirstTerm(1, false)?;
     * = bm.pushTerm(BinaryLogicOp.And, 2, false)?;
@@ -73,8 +79,11 @@ test("shell_binary_state: pure && failure propagates exact non-zero exit code") 
         return err.AndFailureExitPropagationMismatch;
     }
 }
+test("shell_binary_state: pure && failure propagates exact non-zero exit code", () => {
+    test_case_3() catch { expect_true(false); };
+});
 
-test("shell_binary_state: pure || fallback chain executes until first zero exit") {
+fn test_case_4(): void! {
     let bm = ShellBinaryStateMachine.init();
     * = bm.setFirstTerm(100, false)?;
     * = bm.pushTerm(BinaryLogicOp.Or, 200, false)?;
@@ -93,8 +102,11 @@ test("shell_binary_state: pure || fallback chain executes until first zero exit"
         return err.OrFallbackMismatch;
     }
 }
+test("shell_binary_state: pure || fallback chain executes until first zero exit", () => {
+    test_case_4() catch { expect_true(false); };
+});
 
-test("shell_binary_state: empty child nodes resolve to exit code 0 (Bun makeChild == null)") {
+fn test_case_5(): void! {
     let bm = ShellBinaryStateMachine.init();
     // empty_left && real_right(77) && empty_tail
     * = bm.setFirstTerm(0, true)?;
@@ -112,8 +124,11 @@ test("shell_binary_state: empty child nodes resolve to exit code 0 (Bun makeChil
         return err.EmptyTailCompletionMismatch;
     }
 }
+test("shell_binary_state: empty child nodes resolve to exit code 0 (Bun makeChild == null)", () => {
+    test_case_5() catch { expect_true(false); };
+});
 
-test("shell_binary_state: protocol guards & fixed-capacity 32-term bound") {
+fn test_case_6(): void! {
     let empty_bm = ShellBinaryStateMachine.init();
     let empty_err = false;
     * = empty_bm.nextStep() catch { empty_err = true; };
@@ -164,3 +179,6 @@ test("shell_binary_state: protocol guards & fixed-capacity 32-term bound") {
     };
     if (!overflow) return err.TooManyTermsMustFail;
 }
+test("shell_binary_state: protocol guards & fixed-capacity 32-term bound", () => {
+    test_case_6() catch { expect_true(false); };
+});

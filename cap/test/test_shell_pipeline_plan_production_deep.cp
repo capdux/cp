@@ -1,7 +1,7 @@
 // cap/test/test_shell_pipeline_plan_production_deep.cp
 // 深度生产级回归测试：cap:shell 管道拓扑规划器与执行状态机 (lib/shell/pipeline_plan.cp)
 
-import { test } from "cap:test";
+import { test, expect_true } from "cap:test";
 import {
     SHELL_PIPELINE_MAX_STAGES,
     SHELL_PIPELINE_NO_PIPE,
@@ -23,13 +23,13 @@ fn bytesEq(a: []const u8, b: []const u8): bool {
     return true;
 }
 
-test("pipeline_plan: 3-stage pipeline wires 2 pipes and ignores Assigns items") {
+fn test_case_1(): void! {
     let pp = ShellPipelinePlanner.init(false, PipeExitPolicy.LastStage);
     // Assigns 在管道中不产生可运行阶段
     if (pp.addItem(PipeStageKind.Assigns, "FOO=1")?) { return err.AssignsShouldBeIgnored; }
-    if (!pp.addItem(PipeStageKind.Cmd, "echo")?) { return err.Stage0AddFailed; }
-    if (!pp.addItem(PipeStageKind.If, "if-block")?) { return err.Stage1AddFailed; }
-    if (!pp.addItem(PipeStageKind.Subshell, "subshell")?) { return err.Stage2AddFailed; }
+    if (!(pp.addItem(PipeStageKind.Cmd, "echo")?)) { return err.Stage0AddFailed; }
+    if (!(pp.addItem(PipeStageKind.If, "if-block")?)) { return err.Stage1AddFailed; }
+    if (!(pp.addItem(PipeStageKind.Subshell, "subshell")?)) { return err.Stage2AddFailed; }
     pp.finalizeWiring();
 
     if (pp.stage_count != 3 || pp.pipe_count != 2 || pp.ignored_assign_count != 1) {
@@ -78,8 +78,11 @@ test("pipeline_plan: 3-stage pipeline wires 2 pipes and ignores Assigns items") 
         return err.SubshellDeinitContractMismatch;
     }
 }
+test("pipeline_plan: 3-stage pipeline wires 2 pipes and ignores Assigns items", () => {
+    test_case_1() catch { expect_true(false); };
+});
 
-test("pipeline_plan: out-of-order completion under POSIX LastStage policy") {
+fn test_case_2(): void! {
     let pp = ShellPipelinePlanner.init(false, PipeExitPolicy.LastStage);
     * = pp.addItem(PipeStageKind.Cmd, "false")?;
     * = pp.addItem(PipeStageKind.Cmd, "cat")?;
@@ -104,8 +107,11 @@ test("pipeline_plan: out-of-order completion under POSIX LastStage policy") {
         return err.LastStageExitCodeMismatch;
     }
 }
+test("pipeline_plan: out-of-order completion under POSIX LastStage policy", () => {
+    test_case_2() catch { expect_true(false); };
+});
 
-test("pipeline_plan: Pipefail policy selects rightmost non-zero exit code") {
+fn test_case_3(): void! {
     let pp = ShellPipelinePlanner.init(false, PipeExitPolicy.Pipefail);
     * = pp.addItem(PipeStageKind.Cmd, "cmd0")?;
     * = pp.addItem(PipeStageKind.Cmd, "cmd1")?;
@@ -121,8 +127,11 @@ test("pipeline_plan: Pipefail policy selects rightmost non-zero exit code") {
         return err.PipefailRightmostNonZeroMismatch;
     }
 }
+test("pipeline_plan: Pipefail policy selects rightmost non-zero exit code", () => {
+    test_case_3() catch { expect_true(false); };
+});
 
-test("pipeline_plan: negated pipeline flips zero and non-zero exit codes") {
+fn test_case_4(): void! {
     let pp = ShellPipelinePlanner.init(true, PipeExitPolicy.LastStage);
     * = pp.addItem(PipeStageKind.Cmd, "echo")?;
     * = pp.addItem(PipeStageKind.Cmd, "grep")?;
@@ -144,8 +153,11 @@ test("pipeline_plan: negated pipeline flips zero and non-zero exit codes") {
         return err.NegatedZeroShouldBeOne;
     }
 }
+test("pipeline_plan: negated pipeline flips zero and non-zero exit codes", () => {
+    test_case_4() catch { expect_true(false); };
+});
 
-test("pipeline_plan: empty and single-stage pipelines allocate zero pipes") {
+fn test_case_5(): void! {
     let empty_pp = ShellPipelinePlanner.init(false, PipeExitPolicy.LastStage);
     * = empty_pp.addItem(PipeStageKind.Assigns, "A=1")?;
     empty_pp.finalizeWiring();
@@ -166,8 +178,11 @@ test("pipeline_plan: empty and single-stage pipelines allocate zero pipes") {
         return err.SingleStageShouldInheritStdio;
     }
 }
+test("pipeline_plan: empty and single-stage pipelines allocate zero pipes", () => {
+    test_case_5() catch { expect_true(false); };
+});
 
-test("pipeline_plan: abort cleanup computes exact unowned pipe FD ranges") {
+fn test_case_6(): void! {
     // 4 阶段 -> 3 条管道: pipe[0], pipe[1], pipe[2]
     let pp = ShellPipelinePlanner.init(false, PipeExitPolicy.LastStage);
     * = pp.addItem(PipeStageKind.Cmd, "c0")?;
@@ -191,8 +206,11 @@ test("pipeline_plan: abort cleanup computes exact unowned pipe FD ranges") {
         return err.AbortLastStageShouldBeEmpty;
     }
 }
+test("pipeline_plan: abort cleanup computes exact unowned pipe FD ranges", () => {
+    test_case_6() catch { expect_true(false); };
+});
 
-test("pipeline_plan: topology formatting and write-error transition") {
+fn test_case_7(): void! {
     let pp = ShellPipelinePlanner.init(true, PipeExitPolicy.Pipefail);
     * = pp.addItem(PipeStageKind.Cmd, "cat")?;
     * = pp.addItem(PipeStageKind.Cmd, "grep")?;
@@ -210,8 +228,11 @@ test("pipeline_plan: topology formatting and write-error transition") {
         return err.WriteErrorStateMismatch;
     }
 }
+test("pipeline_plan: topology formatting and write-error transition", () => {
+    test_case_7() catch { expect_true(false); };
+});
 
-test("pipeline_plan: malformed transitions, capacity overflow and tiny buffer guards") {
+fn test_case_8(): void! {
     let pp = ShellPipelinePlanner.init(false, PipeExitPolicy.LastStage);
     * = pp.addItem(PipeStageKind.Cmd, "a")?;
     * = pp.addItem(PipeStageKind.Cmd, "b")?;
@@ -270,3 +291,6 @@ test("pipeline_plan: malformed transitions, capacity overflow and tiny buffer gu
     };
     if (!buf_small) { return err.BufferTooSmallNotRejected; }
 }
+test("pipeline_plan: malformed transitions, capacity overflow and tiny buffer guards", () => {
+    test_case_8() catch { expect_true(false); };
+});

@@ -371,11 +371,11 @@ pub struct RmPlan {
 
     /// 对单个待删除目标执行完整安全预检（`.`/`..` 拦截、`--preserve-root` 根目录防线、目录标志检查与缺失静默策略）
     fn validateTarget(cwd: []const u8, target: []const u8, kind: RmPathKind): RmTargetDecision! {
-        if (isRmDotOrDotDotTarget(target)) {
-            return ShellRmError.RefusingToRemoveDotOrDotDot;
-        }
         if (_.opts.preserve_root && isRmRootPath(cwd, target)) {
             return ShellRmError.RefusingToRemoveRoot;
+        }
+        if (isRmDotOrDotDotTarget(target)) {
+            return ShellRmError.RefusingToRemoveDotOrDotDot;
         }
         if (kind == RmPathKind.Missing) {
             if (_.opts.force) {

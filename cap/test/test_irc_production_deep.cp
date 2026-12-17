@@ -33,7 +33,10 @@ import {
 } from "cap:net";
 
 fn expectBytesEq(actual: []const u8, expected: []const u8) {
-    expect_eq(std.mem.eql(u8, actual, expected), true);
+    if (!std.mem.eql(u8, actual, expected)) {
+        std.debug.print("\n    ❌ expectBytesEq Failed!\n    Expected: {s}\n    Got:      {s}\n", .{ expected, actual });
+        unreachable;
+    }
 }
 
 test("1. Standard PRIVMSG, JOIN, PING parsing with CRLF/LF/empty trailing/IPv6 param", () => {

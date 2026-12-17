@@ -183,11 +183,11 @@ pub fn resolveCdTarget(
 pub fn formatCdError(err_kind: ShellCdError, target_path: []const u8, out: []u8): usize! {
     let pos = appendBytes(out, 0, "cd: ")?;
     switch (err_kind) {
-        .TooManyArguments => return appendBytes(out, pos, "too many arguments\n"),
-        .EmptyHome => return appendBytes(out, pos, "HOME not set\n"),
-        .NoPreviousDir => return appendBytes(out, pos, "OLDPWD not set\n"),
-        .PathTooLong => return appendBytes(out, pos, "file name too long\n"),
-        .BufferTooSmall => {
+        ShellCdError.TooManyArguments => return appendBytes(out, pos, "too many arguments\n"),
+        ShellCdError.EmptyHome => return appendBytes(out, pos, "HOME not set\n"),
+        ShellCdError.NoPreviousDir => return appendBytes(out, pos, "OLDPWD not set\n"),
+        ShellCdError.PathTooLong => return appendBytes(out, pos, "file name too long\n"),
+        ShellCdError.BufferTooSmall => {
             if (target_path.len > 0) {
                 pos = appendBytes(out, pos, "not a directory: ")?;
                 pos = appendBytes(out, pos, target_path)?;

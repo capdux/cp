@@ -176,12 +176,12 @@ fn writeDecimalU64(out: *[]u8, pos: *usize, val: u64): bool {
             count += 1;
         }
     }
-    if (out.*.len - pos.* < count) {
+    if (out.len - pos.* < count) {
         return false;
     }
     let i: usize = 0;
     while (i < count) {
-        out.*[pos.*] = digits[count - 1 - i];
+        out[pos.*] = digits[count - 1 - i];
         pos.* += 1;
         i += 1;
     }
@@ -235,10 +235,10 @@ pub fn formatSnmpOid(oid_bytes: []const u8, out: *[]u8): usize? {
     if (!writeDecimalU64(out, *pos, arc0)) {
         return null;
     }
-    if (pos >= out.*.len) {
+    if (pos >= out.len) {
         return null;
     }
-    out.*[pos] = 46; // '.'
+    out[pos] = 46; // '.'
     pos += 1;
     if (!writeDecimalU64(out, *pos, arc1)) {
         return null;
@@ -267,10 +267,10 @@ pub fn formatSnmpOid(oid_bytes: []const u8, out: *[]u8): usize? {
         if (!sub_done) {
             return null;
         }
-        if (pos >= out.*.len) {
+        if (pos >= out.len) {
             return null;
         }
-        out.*[pos] = 46; // '.'
+        out[pos] = 46; // '.'
         pos += 1;
         if (!writeDecimalU64(out, *pos, subid)) {
             return null;

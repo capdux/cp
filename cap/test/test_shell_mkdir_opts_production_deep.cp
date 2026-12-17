@@ -9,7 +9,7 @@ import {
 } from "cap:shell";
 
 test("shell mkdir_opts: short flags, combined clusters, and -m mode attachment", fn() {
-    const a1 = ["-pv", "dir1", "dir2"];
+    const a1: [3][]const u8 = ["-pv", "dir1", "dir2"];
     const o1 = MkdirOpts.parse(a1[0..]) catch unreachable;
     expect_eq(o1.parents, true);
     expect_eq(o1.verbose, true);
@@ -18,28 +18,28 @@ test("shell mkdir_opts: short flags, combined clusters, and -m mode attachment",
     expect_eq(o1.paths_start, @as(usize, 1));
 
     // Attached mode in cluster `-pm750`
-    const a2 = ["-pm750", "out"];
+    const a2: [2][]const u8 = ["-pm750", "out"];
     const o2 = MkdirOpts.parse(a2[0..]) catch unreachable;
     expect_eq(o2.parents, true);
     expect_eq(o2.effectiveMode(), @as(u32, 0o750));
     expect_eq(o2.paths_start, @as(usize, 1));
 
     // Separate mode argument `-m 0755`
-    const a3 = ["-m", "0755", "target"];
+    const a3: [3][]const u8 = ["-m", "0755", "target"];
     const o3 = MkdirOpts.parse(a3[0..]) catch unreachable;
     expect_eq(o3.effectiveMode(), @as(u32, 0o755));
     expect_eq(o3.paths_start, @as(usize, 2));
 });
 
 test("shell mkdir_opts: long flags and -- option terminator", fn() {
-    const a1 = ["--parents", "--verbose", "--mode=0700", "a/b/c"];
+    const a1: [4][]const u8 = ["--parents", "--verbose", "--mode=0700", "a/b/c"];
     const o1 = MkdirOpts.parse(a1[0..]) catch unreachable;
     expect_eq(o1.parents, true);
     expect_eq(o1.verbose, true);
     expect_eq(o1.effectiveMode(), @as(u32, 0o700));
     expect_eq(o1.paths_start, @as(usize, 3));
 
-    const a2 = ["--mode", "1777", "--", "-dash-dir"];
+    const a2: [4][]const u8 = ["--mode", "1777", "--", "-dash-dir"];
     const o2 = MkdirOpts.parse(a2[0..]) catch unreachable;
     expect_eq(o2.effectiveMode(), @as(u32, 0o1777));
     expect_eq(o2.paths_start, @as(usize, 3));
@@ -52,7 +52,7 @@ test("shell mkdir_opts: parseOctalMode valid bounds and malformed rejections", f
     expect_eq(parseOctalMode("0755") catch unreachable, @as(u32, 0o755));
     expect_eq(parseOctalMode("7777") catch unreachable, @as(u32, 0o7777));
 
-    const bad_inputs = ["", "888", "0900", "12345", "rwx"];
+    const bad_inputs: [5][]const u8 = ["", "888", "0900", "12345", "rwx"];
     let i: usize = 0;
     while (i < bad_inputs.len) {
         let is_bad = false;
@@ -74,7 +74,7 @@ test("shell mkdir_opts: missing operand, missing mode value, and illegal options
     };
     expect_eq(miss_op, true);
 
-    const flags_only = ["-p", "-v"];
+    const flags_only: [2][]const u8 = ["-p", "-v"];
     let miss_op2 = false;
     * = MkdirOpts.parse(flags_only[0..]) catch |e| {
         miss_op2 = (e == MkdirParseError.MissingOperand);
@@ -82,7 +82,7 @@ test("shell mkdir_opts: missing operand, missing mode value, and illegal options
     };
     expect_eq(miss_op2, true);
 
-    const no_mode_val = ["-m"];
+    const no_mode_val: [1][]const u8 = ["-m"];
     let miss_mode = false;
     * = MkdirOpts.parse(no_mode_val[0..]) catch |e| {
         miss_mode = (e == MkdirParseError.MissingModeValue);
@@ -90,7 +90,7 @@ test("shell mkdir_opts: missing operand, missing mode value, and illegal options
     };
     expect_eq(miss_mode, true);
 
-    const bad_short = ["-pz", "dir"];
+    const bad_short: [2][]const u8 = ["-pz", "dir"];
     let bad_opt = false;
     * = MkdirOpts.parse(bad_short[0..]) catch |e| {
         bad_opt = (e == MkdirParseError.IllegalOption);
@@ -98,7 +98,7 @@ test("shell mkdir_opts: missing operand, missing mode value, and illegal options
     };
     expect_eq(bad_opt, true);
 
-    const bad_long = ["--unknown", "dir"];
+    const bad_long: [2][]const u8 = ["--unknown", "dir"];
     let bad_opt2 = false;
     * = MkdirOpts.parse(bad_long[0..]) catch |e| {
         bad_opt2 = (e == MkdirParseError.IllegalOption);

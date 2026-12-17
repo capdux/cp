@@ -1,7 +1,7 @@
 // Source: cp/lib/mqtt/types.cp (MQTT v3.1.1 / v5.0 Core Types & Error Definitions)
 const std = @import("std");
 
-pub const MqttError = error{
+pub err MqttError {
     MalformedVarInt,
     IncompletePacket,
     PacketTooLarge,
@@ -16,13 +16,13 @@ pub const MqttError = error{
     UnexpectedPacketId,
     UnsupportedVersion,
     OutOfMemory,
-};
+}
 
 pub const MqttVersion = enum(u8) {
     v3_1_1 = 4,
     v5_0 = 5,
 
-    pub static fn fromU8(val: u8): MqttError!MqttVersion {
+    pub static fn fromU8(val: u8): MqttVersion ! MqttError {
         if (val == 4) {
             return MqttVersion.v3_1_1;
         }
@@ -38,7 +38,7 @@ pub const QoS = enum(u8) {
     at_least_once = 1,
     exactly_once = 2,
 
-    pub static fn fromU8(val: u8): MqttError!QoS {
+    pub static fn fromU8(val: u8): QoS ! MqttError {
         if (val == 0) {
             return QoS.at_most_once;
         }
@@ -69,7 +69,7 @@ pub const PacketType = enum(u8) {
     disconnect = 14,
     auth = 15,
 
-    pub static fn fromU8(val: u8): MqttError!PacketType {
+    pub static fn fromU8(val: u8): PacketType ! MqttError {
         return switch (val) {
             1 => PacketType.connect,
             2 => PacketType.connack,
@@ -104,8 +104,8 @@ pub struct ConnectPacket {
     clean_session: bool,
     keep_alive: u16,
     will: WillMessage?,
-    username: []const u8?,
-    password: []const u8?,
+    username: ([]const u8)?,
+    password: ([]const u8)?,
 }
 
 pub struct ConnackPacket {

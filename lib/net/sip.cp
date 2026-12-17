@@ -407,7 +407,7 @@ pub fn parse(allocator: std.mem.Allocator, raw_bytes: []const u8): SipMessage ! 
         }
 
         const colon = std.mem.indexOfScalar(u8, line, ':') orelse return SipError.MalformedHeader;
-        const raw_name = std.mem.trimRight(u8, line[0..colon], " \t");
+        const raw_name = std.mem.trimEnd(u8, line[0..colon], " \t");
         if (raw_name.len == 0 || hasWhitespace(raw_name)) {
             return SipError.MalformedHeader;
         }

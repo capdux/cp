@@ -47,7 +47,7 @@ pub struct MkdirOpts {
     }
 
     /// 解析 `mkdir` 命令行参数切片（不含命令名本身）
-    static fn parse(args: []const string): MkdirOpts! {
+    static fn parse(args: []const []const u8): MkdirOpts! {
         let opts = MkdirOpts{
             mode: null,
             parents: false,

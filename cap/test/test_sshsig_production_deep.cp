@@ -115,7 +115,7 @@ fn buildSampleSshsig(
     wb.writeSshString(sg.slice());
 }
 
-test("sshsig: ssh-ed25519 + git namespace + sha512 binary SSHSIG parsing") {
+test("sshsig: ssh-ed25519 + git namespace + sha512 binary SSHSIG parsing", () => {
     let pub_key: [32]u8 = [0x42; 32];
     let raw_sig: [64]u8 = [0xAB; 64];
 
@@ -148,9 +148,9 @@ test("sshsig: ssh-ed25519 + git namespace + sha512 binary SSHSIG parsing") {
     } else {
         expect_eq(true, false);
     }
-}
+});
 
-test("sshsig: PEM Armor Base64 decode + parseSshsigBinary end-to-end") {
+test("sshsig: PEM Armor Base64 decode + parseSshsigBinary end-to-end", () => {
     let pub_key: [32]u8 = [0x11; 32];
     let raw_sig: [64]u8 = [0xCD; 64];
 
@@ -170,12 +170,10 @@ test("sshsig: PEM Armor Base64 decode + parseSshsigBinary end-to-end") {
     let b64_buf: [512]u8 = [0; 512];
     const b64_len = base64Encode(wb.slice(), b64_buf[0..512]);
 
-    // Assemble PEM armored text with leading whitespace and CRLF line breaks
     let pem = WireBuilder {};
     pem.writeBytes("  \r\n");
     pem.writeBytes(SSHSIG_ARMOR_BEGIN);
     pem.writeBytes("\r\n");
-    // Wrap Base64 at 64 chars per line
     let off: usize = 0;
     while (off < b64_len) {
         const end = if (off + 64 < b64_len) off + 64 else b64_len;
@@ -203,26 +201,21 @@ test("sshsig: PEM Armor Base64 decode + parseSshsigBinary end-to-end") {
     } else {
         expect_eq(true, false);
     }
-}
+});
 
-test("sshsig: buildSshsigSignedData byte-exact preimage framing") {
+test("sshsig: buildSshsigSignedData byte-exact preimage framing", () => {
     const digest = "\x01\x02\x03\x04";
     let out: [128]u8 = [0; 128];
 
     if (n := buildSshsigSignedData("git", "", "sha512", digest, out[0..128])) {
-        // Expected: 6 ("SSHSIG") + (4+3) ("git") + (4+0) ("") + (4+6) ("sha512") + (4+4) (digest) = 35
         expect_eq(n, 35);
         expect_eq(strEq(out[0..6], "SSHSIG"), true);
-        // string("git") -> 00 00 00 03 "git"
         expect_eq(out[9], 3);
         expect_eq(strEq(out[10..13], "git"), true);
-        // string("") -> 00 00 00 00
         expect_eq(out[13], 0);
         expect_eq(out[16], 0);
-        // string("sha512") -> 00 00 00 06 "sha512"
         expect_eq(out[20], 6);
         expect_eq(strEq(out[21..27], "sha512"), true);
-        // string(digest) -> 00 00 00 04 \x01\x02\x03\x04
         expect_eq(out[30], 4);
         expect_eq(out[31], 0x01);
         expect_eq(out[34], 0x04);
@@ -230,14 +223,13 @@ test("sshsig: buildSshsigSignedData byte-exact preimage framing") {
         expect_eq(true, false);
     }
 
-    // Empty namespace rejected
     if (n := buildSshsigSignedData("", "", "sha512", digest, out[0..128])) {
         * = n;
         expect_eq(true, false);
     }
-}
+});
 
-test("sshsig: sha256 + file namespace + ecdsa-sha2-nistp256 binary SSHSIG") {
+test("sshsig: sha256 + file namespace + ecdsa-sha2-nistp256 binary SSHSIG", () => {
     let pub_mat: [16]u8 = [0x55; 16];
     let raw_sig: [48]u8 = [0x77; 48];
 
@@ -263,16 +255,14 @@ test("sshsig: sha256 + file namespace + ecdsa-sha2-nistp256 binary SSHSIG") {
     } else {
         expect_eq(true, false);
     }
-}
+});
 
-test("sshsig: wrong magic, version!=1, empty namespace, trailing garbage & bad Base64 guards") {
+test("sshsig: wrong magic, version!=1, empty namespace, trailing garbage & bad Base64 guards", () => {
     let pub_k: [8]u8 = [0x01; 8];
     let sig_b: [8]u8 = [0x02; 8];
 
-    // 1. Wrong magic
     expect_eq(isSshsigBinary("BADSIG\x00\x00\x00\x01"), false);
 
-    // 2. Version != 1
     let bad_ver = WireBuilder {};
     buildSampleSshsig(*bad_ver, 2, "ssh-ed25519", pub_k[0..8], "git", "", "sha512", "ssh-ed25519", sig_b[0..8]);
     expect_eq(isSshsigBinary(bad_ver.slice()), false);
@@ -281,7 +271,6 @@ test("sshsig: wrong magic, version!=1, empty namespace, trailing garbage & bad B
         expect_eq(true, false);
     }
 
-    // 3. Empty namespace
     let empty_ns = WireBuilder {};
     buildSampleSshsig(*empty_ns, 1, "ssh-ed25519", pub_k[0..8], "", "", "sha512", "ssh-ed25519", sig_b[0..8]);
     if (s := parseSshsigBinary(empty_ns.slice())) {
@@ -289,7 +278,6 @@ test("sshsig: wrong magic, version!=1, empty namespace, trailing garbage & bad B
         expect_eq(true, false);
     }
 
-    // 4. Trailing garbage byte after signature_blob
     let trailing = WireBuilder {};
     buildSampleSshsig(*trailing, 1, "ssh-ed25519", pub_k[0..8], "git", "", "sha512", "ssh-ed25519", sig_b[0..8]);
     trailing.writeBytes("\xFF");
@@ -298,7 +286,6 @@ test("sshsig: wrong magic, version!=1, empty namespace, trailing garbage & bad B
         expect_eq(true, false);
     }
 
-    // 5. Malformed Base64 inside PEM armor
     let out: [64]u8 = [0; 64];
     const bad_b64 = "-----BEGIN SSH SIGNATURE-----\n!!!!\n-----END SSH SIGNATURE-----\n";
     if (n := decodeSshsigArmor(bad_b64, out[0..64])) {
@@ -310,4 +297,4 @@ test("sshsig: wrong magic, version!=1, empty namespace, trailing garbage & bad B
         * = n;
         expect_eq(true, false);
     }
-}
+});

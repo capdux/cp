@@ -271,7 +271,7 @@ pub fn condToExitCode(result: bool): u8 {
 
 /// 内部递归下降求值上下文
 struct TokenCursor {
-    tokens: []const string,
+    tokens: []const []const u8,
     pos: usize,
     stat_fn: CondStatFn?,
 
@@ -446,7 +446,7 @@ pub struct CondExprEvaluator {
     }
 
     /// 对已分词的条件表达式 token 列表执行递归下降求值（不含外层 `[[` / `]]`）
-    static fn evalTokens(tokens: []const string, stat_fn: CondStatFn?): bool! {
+    static fn evalTokens(tokens: []const []const u8, stat_fn: CondStatFn?): bool! {
         if (tokens.len == 0) {
             return err.EmptyExpression;
         }

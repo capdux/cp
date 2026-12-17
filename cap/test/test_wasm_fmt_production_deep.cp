@@ -1,5 +1,5 @@
 // Source: cp/cap/test/test_wasm_fmt_production_deep.cp (Deep production tests for cap:wasm_fmt)
-import { test, expect_eq } from "cap:test";
+import { test, expect_eq, expect_true } from "cap:test";
 import cap from "cap";
 import {
     WasmError,
@@ -26,7 +26,7 @@ import {
 
 const std = @import("std");
 
-test("wasm_fmt leb128 u32/i32 boundary and overflow") {
+fn test_case_1(): void! {
     const alloc = std.testing.allocator;
 
     let buf: std.ArrayList(u8) = .empty;
@@ -79,8 +79,11 @@ test("wasm_fmt leb128 u32/i32 boundary and overflow") {
     };
     expect_eq(s_overflow, true);
 }
+test("wasm_fmt leb128 u32/i32 boundary and overflow", () => {
+    test_case_1() catch { expect_true(false); };
+});
 
-test("wasm_fmt encodeWasm and parseWasm full module roundtrip") {
+fn test_case_2(): void! {
     const alloc = std.testing.allocator;
 
     const p0: [2]ValType = .{ .I32, .I32 };
@@ -153,18 +156,21 @@ test("wasm_fmt encodeWasm and parseWasm full module roundtrip") {
     expect_eq(parsed.functions[0], @as(u32, 0));
     expect_eq(parsed.memories.len, @as(usize, 1));
     expect_eq(parsed.memories[0].limits.min, @as(u32, 1));
-    expect_eq(parsed.memories[0].limits.max.?, @as(u32, 4));
+    expect_eq(parsed.memories[0].limits.max ?? unreachable, @as(u32, 4));
     expect_eq(parsed.globals.len, @as(usize, 1));
     expect_eq(parsed.globals[0].mutable, true);
     expect_eq(parsed.exports.len, @as(usize, 2));
-    expect_eq(parsed.start.?, @as(u32, 0));
+    expect_eq(parsed.start ?? unreachable, @as(u32, 0));
     expect_eq(parsed.codes.len, @as(usize, 1));
     expect_eq(std.mem.eql(u8, parsed.codes[0], body), true);
     expect_eq(parsed.custom_sections.len, @as(usize, 1));
     expect_eq(std.mem.eql(u8, parsed.custom_sections[0].name, "meta"), true);
 }
+test("wasm_fmt encodeWasm and parseWasm full module roundtrip", () => {
+    test_case_2() catch { expect_true(false); };
+});
 
-test("wasm_fmt findExport, findExportFuncType, findCustomSection, addCustomSection") {
+fn test_case_3(): void! {
     const alloc = std.testing.allocator;
 
     const p0: [2]ValType = .{ .I32, .I64 };
@@ -196,19 +202,22 @@ test("wasm_fmt findExport, findExportFuncType, findCustomSection, addCustomSecti
     let parsed = try parseWasm(alloc, with_custom);
     defer parsed.deinit(alloc);
 
-    const exp = findExport(parsed, "calc").?;
+    const exp = findExport(parsed, "calc") ?? unreachable;
     expect_eq(exp.index, @as(u32, 0));
 
-    const sig = findExportFuncType(parsed, "calc").?;
+    const sig = findExportFuncType(parsed, "calc") ?? unreachable;
     expect_eq(sig.params.len, @as(usize, 2));
     expect_eq(sig.params[1].toByte(), ValType.I64.toByte());
     expect_eq(sig.results[0].toByte(), ValType.F64.toByte());
 
-    const cs = findCustomSection(parsed, "name").?;
+    const cs = findCustomSection(parsed, "name") ?? unreachable;
     expect_eq(std.mem.eql(u8, cs.data, payload), true);
 }
+test("wasm_fmt findExport, findExportFuncType, findCustomSection, addCustomSection", () => {
+    test_case_3() catch { expect_true(false); };
+});
 
-test("wasm_fmt rejects invalid magic, version, section order, duplicate, and bounds") {
+fn test_case_4(): void! {
     const alloc = std.testing.allocator;
 
     // 1. Invalid magic
@@ -261,8 +270,11 @@ test("wasm_fmt rejects invalid magic, version, section order, duplicate, and bou
     };
     expect_eq(got_eof, true);
 }
+test("wasm_fmt rejects invalid magic, version, section order, duplicate, and bounds", () => {
+    test_case_4() catch { expect_true(false); };
+});
 
-test("wasm_fmt cap.wasm_fmt dynamic mount and zero leaks") {
+fn test_case_5(): void! {
     const alloc = std.testing.allocator;
 
     const exports: [1]WasmExport = .{
@@ -282,7 +294,10 @@ test("wasm_fmt cap.wasm_fmt dynamic mount and zero leaks") {
     let decoded = try cap.binfmt.parseWasm(alloc, encoded);
     defer decoded.deinit(alloc);
 
-    const found = cap.binfmt.findExport(decoded, "mem").?;
+    const found = cap.binfmt.findExport(decoded, "mem") ?? unreachable;
     expect_eq(found.index, @as(u32, 0));
     expect_eq(decoded.memories[0].limits.min, @as(u32, 2));
 }
+test("wasm_fmt cap.wasm_fmt dynamic mount and zero leaks", () => {
+    test_case_5() catch { expect_true(false); };
+});

@@ -229,7 +229,7 @@ pub fn formatSeq(allocator: std.mem.Allocator, opts: SeqOptions): []u8! {
         return err.StepLimitExceeded;
     }
 
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(allocator);
 
     let pad_width: usize = 0;

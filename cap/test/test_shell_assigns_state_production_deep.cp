@@ -1,7 +1,7 @@
 // cap/test/test_shell_assigns_state_production_deep.cp
 // 深度生产级回归测试：cap:shell POSIX 环境变量赋值展开与作用域提交状态机 (lib/shell/assigns_state.cp)
 
-import { test } from "cap:test";
+import { test, expect_true } from "cap:test";
 import {
     SHELL_ASSIGNS_MAX_ITEMS,
     AssignScopeCtx,
@@ -12,7 +12,7 @@ import {
     ShellAssignsStateMachine,
 } from "cap:shell";
 
-test("shell_assigns_state: label validation & multi-word space join") {
+fn test_case_1(): void! {
     if (!isValidAssignLabel("FOO")) return err.FooMustBeValid;
     if (!isValidAssignLabel("_BAR_2")) return err.UnderscoreMustBeValid;
     if (isValidAssignLabel("")) return err.EmptyMustBeInvalid;
@@ -40,8 +40,11 @@ test("shell_assigns_state: label validation & multi-word space join") {
     };
     if (!too_small) return err.TinyBufMustFail;
 }
+test("shell_assigns_state: label validation & multi-word space join", () => {
+    test_case_1() catch { expect_true(false); };
+});
 
-test("shell_assigns_state: left-to-right expansion, multi-word merge & last-write-wins") {
+fn test_case_2(): void! {
     let am = ShellAssignsStateMachine.init(AssignScopeCtx.Exported, false);
     * = am.addAssignLabel("A")?;
     * = am.addAssignLabel("B")?;
@@ -82,8 +85,11 @@ test("shell_assigns_state: left-to-right expansion, multi-word merge & last-writ
         return err.MissingCommittedB;
     }
 }
+test("shell_assigns_state: left-to-right expansion, multi-word merge & last-write-wins", () => {
+    test_case_2() catch { expect_true(false); };
+});
 
-test("shell_assigns_state: pipeline no-op skip for Shell/Exported vs active Cmd prefix") {
+fn test_case_3(): void! {
     if (!canSkipPipelineAssigns(true, AssignScopeCtx.Shell)) return err.PipelineShellShouldSkip;
     if (!canSkipPipelineAssigns(true, AssignScopeCtx.Exported)) return err.PipelineExportShouldSkip;
     if (canSkipPipelineAssigns(true, AssignScopeCtx.Cmd)) return err.PipelineCmdPrefixMustNotSkip;
@@ -105,8 +111,11 @@ test("shell_assigns_state: pipeline no-op skip for Shell/Exported vs active Cmd 
         return err.PipelineCmdPrefixMustRun;
     }
 }
+test("shell_assigns_state: pipeline no-op skip for Shell/Exported vs active Cmd prefix", () => {
+    test_case_3() catch { expect_true(false); };
+});
 
-test("shell_assigns_state: expansion failure aborts remaining assigns with exit code 1") {
+fn test_case_4(): void! {
     let am = ShellAssignsStateMachine.init(AssignScopeCtx.Shell, false);
     * = am.addAssignLabel("FIRST")?;
     * = am.addAssignLabel("BROKEN")?;
@@ -129,8 +138,11 @@ test("shell_assigns_state: expansion failure aborts remaining assigns with exit 
         return err.NeverMustNotCommit;
     }
 }
+test("shell_assigns_state: expansion failure aborts remaining assigns with exit code 1", () => {
+    test_case_4() catch { expect_true(false); };
+});
 
-test("shell_assigns_state: empty expansion words commit empty string value") {
+fn test_case_5(): void! {
     let am = ShellAssignsStateMachine.init(AssignScopeCtx.Shell, false);
     * = am.addAssignLabel("EMPTY_VAR")?;
     * = am.nextStep()?;
@@ -144,8 +156,11 @@ test("shell_assigns_state: empty expansion words commit empty string value") {
         return err.MissingEmptyVar;
     }
 }
+test("shell_assigns_state: empty expansion words commit empty string value", () => {
+    test_case_5() catch { expect_true(false); };
+});
 
-test("shell_assigns_state: protocol guards & 16-item capacity limit") {
+fn test_case_6(): void! {
     let am = ShellAssignsStateMachine.init(AssignScopeCtx.Shell, false);
 
     // 非法变量名拦截
@@ -187,3 +202,6 @@ test("shell_assigns_state: protocol guards & 16-item capacity limit") {
     * = am.nextStep() catch { pending = true; };
     if (!pending) return err.PendingExpansionMustFail;
 }
+test("shell_assigns_state: protocol guards & 16-item capacity limit", () => {
+    test_case_6() catch { expect_true(false); };
+});

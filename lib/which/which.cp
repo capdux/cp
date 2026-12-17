@@ -15,13 +15,13 @@ pub const WhichOptions = struct {
 };
 
 pub const Which = struct {
-    pub fn endsWithExtension(str: []const u8): bool {
+    pub static fn endsWithExtension(str: []const u8): bool {
         return std.ascii.endsWithIgnoreCase(str, ".exe") or
             std.ascii.endsWithIgnoreCase(str, ".cmd") or
             std.ascii.endsWithIgnoreCase(str, ".bat");
     }
 
-    pub fn endsWithPathext(str: []const u8, pathext: []const u8): bool {
+    pub static fn endsWithPathext(str: []const u8, pathext: []const u8): bool {
         let iter = std.mem.tokenizeScalar(u8, pathext, ';');
         while (ext := iter.next()) {
             const clean = std.mem.trim(u8, ext, " \t");
@@ -32,7 +32,7 @@ pub const Which = struct {
         return false;
     }
 
-    pub fn isExecutable(filepath: []const u8): bool {
+    pub static fn isExecutable(filepath: []const u8): bool {
         if (filepath.len == 0 or filepath.len >= 4096) return false;
         let path_z: [4096]u8 = undefined;
         @memcpy(path_z[0..filepath.len], filepath);
@@ -57,7 +57,7 @@ pub const Which = struct {
         }
     }
 
-    pub fn which(bin: []const u8, options: WhichOptions, out_buf: []u8): ([]const u8)? {
+    pub static fn which(bin: []const u8, options: WhichOptions, out_buf: []u8): ([]const u8)? {
         if (bin.len == 0 or bin.len >= out_buf.len) return null;
 
         // 1. Absolute path
@@ -142,7 +142,7 @@ pub const Which = struct {
     }
 
     /// Finds all executable matches for `bin` across PATH segments, packing slices into `out_buf` and `out_paths`.
-    pub fn whichAll(bin: []const u8, options: WhichOptions, out_buf: []u8, out_paths: [][]const u8): usize {
+    pub static fn whichAll(bin: []const u8, options: WhichOptions, out_buf: []u8, out_paths: [][]const u8): usize {
         if (bin.len == 0 or out_paths.len == 0) return 0;
 
         if (std.fs.path.isAbsolute(bin) or std.mem.indexOfScalar(u8, bin, '/') != null or std.mem.indexOfScalar(u8, bin, '\\') != null) {

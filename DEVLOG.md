@@ -138,3 +138,8 @@
 
 - **思路**：根治 `cpc` 误将结构体 `.indexOf()` 拦截为 `cp_index_of` 与 `@Vector` 类型别名 `==`/`!=` 标量化两项缺陷；清扫 `pool`/`queue`/`slab_pool`（3/3 全绿）。
 - **验证**：Release `cpc` 原子部署生效，`testCpcIndexOfAndVecAliasEq.cp` **3/3 PASS** + `pool`/`queue`/`slab_pool` **3/3 PASS**，已提交推送。
+
+## 2026-12-18 (Batch 28) — Lock/Pool (6/6) + Shell/WASM/PDF/Font (30/30) + Wire Protocols (23/23) = 59 深度套件全绿
+
+- **思路**：三路深度回归清扫全线告捷（原 12/59 → **59/59 PASS**），其中在 `lib/crypto/siphash.cp` 捕获并修复了真实的 SipHash-128 密码学规范初始化 Bug（`v1 ^= 0xee`），并在 `lib/which/which.cp` 补齐 `static` 解封 `cap:shell` 资产测试。
+- **验证**：Lock/Pool **6/6 PASS** + Shell/WASM/PDF/Font **30/30 PASS** + Wire Protocols **23/23 PASS** = **59/59 PASS**，已提交推送。

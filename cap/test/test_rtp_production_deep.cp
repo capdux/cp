@@ -264,22 +264,22 @@ fn runTest5(): !void {
     expect_eq(cap.net.seqDiff(556, out.seq), 1 as i32);
 }
 
-test("cap:rtp Test 1: RtpPacket basic, CSRC, Header Extension & Padding encode/decode roundtrip") {
+test("cap:rtp Test 1: RtpPacket basic, CSRC, Header Extension & Padding encode/decode roundtrip", () => {
     runTest1() catch unreachable;
-}
+});
 
-test("cap:rtp Test 2: RtcpSenderReport & RtcpBye 32-bit word length encode/decode roundtrip") {
+test("cap:rtp Test 2: RtcpSenderReport & RtcpBye 32-bit word length encode/decode roundtrip", () => {
     runTest2() catch unreachable;
-}
+});
 
-test("cap:rtp Test 3: JitterBuffer out-of-order, u16 wrap-around, dedup & skipMissing loss stats") {
+test("cap:rtp Test 3: JitterBuffer out-of-order, u16 wrap-around, dedup & skipMissing loss stats", () => {
     runTest3() catch unreachable;
-}
+});
 
-test("cap:rtp Test 4: InvalidVersion, TruncatedPacket (header/CSRC) & InvalidPadding (0 / overflow) rejection") {
+test("cap:rtp Test 4: InvalidVersion, TruncatedPacket (header/CSRC) & InvalidPadding (0 / overflow) rejection", () => {
     runTest4() catch unreachable;
-}
+});
 
-test("cap:rtp Test 5: Dynamic cap.rtp mount & std.testing.allocator zero memory leak") {
+test("cap:rtp Test 5: Dynamic cap.rtp mount & std.testing.allocator zero memory leak", () => {
     runTest5() catch unreachable;
-}
+});

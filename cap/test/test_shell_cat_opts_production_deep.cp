@@ -21,7 +21,7 @@ fn bytesEq(a: []const u8, b: []const u8): bool {
     return true;
 }
 
-test("cat_opts: default stdin, explicit '-', '--' sentinel & bundled/long flags") {
+test("cat_opts: default stdin, explicit '-', '--' sentinel & bundled/long flags", fn()! {
     // 1. 无参数默认读取 stdin 且走 passthrough 快速路径
     const empty_args: [0]([]const u8) = [];
     const p_empty = CatPlan.parse(empty_args[0..])?;
@@ -43,9 +43,9 @@ test("cat_opts: default stdin, explicit '-', '--' sentinel & bundled/long flags"
     if (ins[1].kind != .Stdin || !bytesEq(ins[1].path, "-")) return err.Input1Mismatch;
     if (ins[2].kind != .File || !bytesEq(ins[2].path, "-dash.txt")) return err.Input2Mismatch;
     if (!plan.readsStdin()) return err.ExpectedReadsStdin;
-}
+});
 
-test("cat_opts: -b overrides -n precedence & composite flags -e, -t, -A") {
+test("cat_opts: -b overrides -n precedence & composite flags -e, -t, -A", fn()! {
     const args_bn: [2]([]const u8) = ["-n", "-b"];
     const p_bn = CatPlan.parse(args_bn[0..])?;
     if (!p_bn.opts.effectiveNumberNonblank()) return err.ExpectedNumberNonblank;
@@ -68,9 +68,9 @@ test("cat_opts: -b overrides -n precedence & composite flags -e, -t, -A") {
     if (!p_t.opts.show_nonprinting || !p_t.opts.show_tabs || p_t.opts.show_ends) {
         return err.ShortTCompositeFailed;
     }
-}
+});
 
-test("cat_opts: strict Bun compatibility mode flags unsupported vs illegal options") {
+test("cat_opts: strict Bun compatibility mode flags unsupported vs illegal options", fn()! {
     // Bun 当前 builtin/cat.cp 对 -b/-e/-n/-s/-t/-u/-v 返回 UnsupportedOption，其余返回 IllegalOption
     const args_unsup: [1]([]const u8) = ["-n"];
     let caught_unsup = false;
@@ -90,9 +90,9 @@ test("cat_opts: strict Bun compatibility mode flags unsupported vs illegal optio
     const args_ok: [2]([]const u8) = ["foo.txt", "bar.txt"];
     const p_ok = CatPlan.parseWithMode(args_ok[0..], true)?;
     if (p_ok.inputsSlice().len != 2 || p_ok.readsStdin()) return err.StrictFilesParseFailed;
-}
+});
 
-test("cat_opts: line numbering (-n vs -b) & blank squeezing (-s) formatting") {
+test("cat_opts: line numbering (-n vs -b) & blank squeezing (-s) formatting", fn()! {
     let out: [256]u8 = [0; 256];
 
     // 1. -n -s：压缩连续空行为 1 行，全部行编号
@@ -106,9 +106,9 @@ test("cat_opts: line numbering (-n vs -b) & blank squeezing (-s) formatting") {
     const n2 = formatCatBytes(opts_bse, "first\n\n\nsecond\n", out[0..])?;
     const expected_bse = "     1\tfirst$\n$\n     2\tsecond$\n";
     if (!bytesEq(out[0..n2], expected_bse)) return err.FormatBseMismatch;
-}
+});
 
-test("cat_opts: -v -T -E non-printing caret/meta notation & passthrough round-trip") {
+test("cat_opts: -v -T -E non-printing caret/meta notation & passthrough round-trip", fn()! {
     let out: [128]u8 = [0; 128];
 
     // 1. 构造含 NUL(0x00), SOH(0x01), TAB(0x09), DEL(0x7F), 0x80(M-^@), 0xE1(M-a), 0xFF(M-^?) 的输入
@@ -122,9 +122,9 @@ test("cat_opts: -v -T -E non-printing caret/meta notation & passthrough round-tr
     const opts_raw = CatOpts{};
     const n_raw = formatCatBytes(opts_raw, raw[0..], out[0..])?;
     if (!bytesEq(out[0..n_raw], raw[0..])) return err.PassthroughRoundTripFailed;
-}
+});
 
-test("cat_opts: streaming cross-chunk state continuity & reset") {
+test("cat_opts: streaming cross-chunk state continuity & reset", fn()! {
     const opts = CatOpts{ number_all: true, squeeze_blank: true, show_ends: true };
     let fmt = CatLineFormatter.init(opts);
     let out: [256]u8 = [0; 256];
@@ -144,9 +144,9 @@ test("cat_opts: streaming cross-chunk state continuity & reset") {
     const n_reset = fmt.formatChunk("\nok\n", out[0..])?;
     const expected_reset = "     1\t$\n     2\tok$\n";
     if (!bytesEq(out[0..n_reset], expected_reset)) return err.ResetStateFailed;
-}
+});
 
-test("cat_opts: malformed options, TooManyInputs & BufferTooSmall boundary guards") {
+test("cat_opts: malformed options, TooManyInputs & BufferTooSmall boundary guards", fn()! {
     // 1. 非法短选项与长选项拒绝
     const bad_short: [1]([]const u8) = ["-q"];
     let caught_short = false;
@@ -184,4 +184,4 @@ test("cat_opts: malformed options, TooManyInputs & BufferTooSmall boundary guard
         caught_small_fmt = true;
     };
     if (!caught_small_fmt) return err.ExpectedSmallBufFormatted;
-}
+});

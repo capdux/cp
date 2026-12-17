@@ -44,7 +44,7 @@ fn expectDnErr(alloc: std.mem.Allocator, dn: []const u8, expected: anyerror): ! 
     expect_eq(true, false);
 }
 
-test("1. Compound boolean filter tree parsing & formatFilter canonical roundtrip") {
+test("1. Compound boolean filter tree parsing & formatFilter canonical roundtrip", () => {
     const alloc = std.testing.allocator;
     const expr = "(&(|(a=1)(b=*x*y))(!(c>=10))(mail=*))";
 
@@ -61,23 +61,22 @@ test("1. Compound boolean filter tree parsing & formatFilter canonical roundtrip
     const formatted2 = formatFilter(alloc, f2) catch unreachable;
     defer alloc.free(formatted2);
     expectStrEq(formatted2, expr) catch unreachable;
-}
+});
 
-test("2. matchesEntry case-insensitive multi-value, substring & escaped literal match") {
+test("2. matchesEntry case-insensitive multi-value, substring & escaped literal match", () => {
     const alloc = std.testing.allocator;
 
-    const cn_vals = [ "Alice Smith", "asmith" ];
-    const mail_vals = [ "alice.dev@cp-lang.org" ];
-    const age_vals = [ "9" ];
-    const secret_vals = [ "a*b(c)\\d" ];
-    const alice_attrs = [
-        LdapAttr{ name: "CN", values: &cn_vals },
-        LdapAttr{ name: "Mail", values: &mail_vals },
-        LdapAttr{ name: "Age", values: &age_vals },
-        LdapAttr{ name: "Secret", values: &secret_vals },
+    const cn_vals: []const []const u8 = [ "Alice Smith", "asmith" ];
+    const mail_vals: []const []const u8 = [ "alice.dev@cp-lang.org" ];
+    const age_vals: []const []const u8 = [ "9" ];
+    const secret_vals: []const []const u8 = [ "a*b(c)\\d" ];
+    const alice_attrs: [4]LdapAttr = [
+        LdapAttr{ name: "CN", values: cn_vals },
+        LdapAttr{ name: "Mail", values: mail_vals },
+        LdapAttr{ name: "Age", values: age_vals },
+        LdapAttr{ name: "Secret", values: secret_vals },
     ];
 
-    // Substring initial + any + final (case-insensitive)
     let f_sub = parseFilter(alloc, "(mail=ALICE*DEV*ORG)") catch unreachable;
     defer f_sub.deinit(alloc);
     expectTrue(matchesEntry(f_sub, &alice_attrs)) catch unreachable;
@@ -86,18 +85,16 @@ test("2. matchesEntry case-insensitive multi-value, substring & escaped literal 
     defer f_sub_miss.deinit(alloc);
     expect_eq(matchesEntry(f_sub_miss, &alice_attrs), false);
 
-    // Escaped literal \2a (*), \28 ((), \29 ()), \5c (\)
     let f_esc = parseFilter(alloc, "(secret=a\\2ab\\28c\\29\\5cd)") catch unreachable;
     defer f_esc.deinit(alloc);
     expectTrue(matchesEntry(f_esc, &alice_attrs)) catch unreachable;
 
-    // Compound boolean + numeric ge/le + present
     let f_comp = parseFilter(alloc, "(&(|(cn=bob)(cn=ASMITH))(!(age>=10))(age<=9)(mail=*))") catch unreachable;
     defer f_comp.deinit(alloc);
     expectTrue(matchesEntry(f_comp, &alice_attrs)) catch unreachable;
-}
+});
 
-test("3. escapeFilterValue injection defense & RFC 4514 parseDn with escaped commas/specials") {
+test("3. escapeFilterValue injection defense & RFC 4514 parseDn with escaped commas/specials", () => {
     const alloc = std.testing.allocator;
 
     const raw_injection = "admin)(|(uid=*\\\x00)";
@@ -105,7 +102,6 @@ test("3. escapeFilterValue injection defense & RFC 4514 parseDn with escaped com
     defer alloc.free(escaped);
     expectStrEq(escaped, "admin\\29\\28|\\28uid=\\2a\\5c\\00\\29") catch unreachable;
 
-    // Ensure escaped value parses safely as a single literal eq filter
     let filter_expr_buf: std.ArrayList(u8) = .empty;
     defer filter_expr_buf.deinit(alloc);
     filter_expr_buf.appendSlice(alloc, "(uid=") catch unreachable;
@@ -114,13 +110,12 @@ test("3. escapeFilterValue injection defense & RFC 4514 parseDn with escaped com
 
     let f_safe = parseFilter(alloc, filter_expr_buf.items) catch unreachable;
     defer f_safe.deinit(alloc);
-    const safe_vals = [ raw_injection ];
-    const safe_attrs = [
-        LdapAttr{ name: "uid", values: &safe_vals },
+    const safe_vals: []const []const u8 = [ raw_injection ];
+    const safe_attrs: [1]LdapAttr = [
+        LdapAttr{ name: "uid", values: safe_vals },
     ];
     expectTrue(matchesEntry(f_safe, &safe_attrs)) catch unreachable;
 
-    // RFC 4514 DN with escaped comma, hex space \20, and multiple RDNs
     const dn_comps = parseDn(alloc, "cn=Alice\\, Bob\\20Jr., ou=Core\\+Dev, dc=cp, dc=org") catch unreachable;
     defer freeDn(alloc, dn_comps);
     expect_eq(dn_comps.len, 4);
@@ -132,9 +127,9 @@ test("3. escapeFilterValue injection defense & RFC 4514 parseDn with escaped com
     expectStrEq(dn_comps[2].rdn_value, "cp") catch unreachable;
     expectStrEq(dn_comps[3].rdn_attr, "dc") catch unreachable;
     expectStrEq(dn_comps[3].rdn_value, "org") catch unreachable;
-}
+});
 
-test("4. Malformed inputs: UnbalancedParens, InvalidEscape, MaxDepthExceeded(65), InvalidDn") {
+test("4. Malformed inputs: UnbalancedParens, InvalidEscape, MaxDepthExceeded(65), InvalidDn", () => {
     const alloc = std.testing.allocator;
 
     expectFilterErr(alloc, "(&(a=1)(b=2)", LdapError.UnbalancedParens) catch unreachable;
@@ -142,7 +137,6 @@ test("4. Malformed inputs: UnbalancedParens, InvalidEscape, MaxDepthExceeded(65)
     expectFilterErr(alloc, "(cn=foo\\zzbar)", LdapError.InvalidEscape) catch unreachable;
     expectFilterErr(alloc, "(cn=foo\\)", LdapError.InvalidEscape) catch unreachable;
 
-    // 65-level deep nesting should trigger MaxDepthExceeded (default max_depth = 64)
     let deep_buf: std.ArrayList(u8) = .empty;
     defer deep_buf.deinit(alloc);
     let d: usize = 0;
@@ -156,7 +150,6 @@ test("4. Malformed inputs: UnbalancedParens, InvalidEscape, MaxDepthExceeded(65)
     }
     expectFilterErr(alloc, deep_buf.items, LdapError.MaxDepthExceeded) catch unreachable;
 
-    // 64-level deep nesting (63 '(!' + 1 leaf) should succeed
     let ok_buf: std.ArrayList(u8) = .empty;
     defer ok_buf.deinit(alloc);
     d = 0;
@@ -171,14 +164,13 @@ test("4. Malformed inputs: UnbalancedParens, InvalidEscape, MaxDepthExceeded(65)
     let f_ok = parseFilterWithMaxDepth(alloc, ok_buf.items, 64) catch unreachable;
     f_ok.deinit(alloc);
 
-    // Malformed DNs
     expectDnErr(alloc, "cn=Alice,", LdapError.InvalidDn) catch unreachable;
     expectDnErr(alloc, "invalid_rdn,dc=org", LdapError.InvalidDn) catch unreachable;
     expectDnErr(alloc, "cn=,dc=org", LdapError.InvalidDn) catch unreachable;
     expectDnErr(alloc, "cn=Alice\\q,dc=org", LdapError.InvalidDn) catch unreachable;
-}
+});
 
-test("5. cap.ldap dynamic mount & std.testing.allocator zero memory leak") {
+test("5. cap.ldap dynamic mount & std.testing.allocator zero memory leak", () => {
     const alloc = std.testing.allocator;
 
     let f = cap.net.parseFilter(alloc, "(|(uid=root)(uid=admin*))") catch unreachable;
@@ -192,4 +184,4 @@ test("5. cap.ldap dynamic mount & std.testing.allocator zero memory leak") {
     defer cap.net.freeDn(alloc, dn);
     expect_eq(dn.len, 3);
     expectStrEq(dn[0].rdn_value, "admin") catch unreachable;
-}
+});

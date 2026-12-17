@@ -74,9 +74,10 @@ fn runTest2(): !void {
     const alloc = std.testing.allocator;
 
     // 1. IPv4 Request & Reply round-trip
+    const ip_v4_1: [4]u8 = [192, 168, 1, 10];
     const req_v4 = SocksRequest{
         cmd: SocksCommand.Connect,
-        addr: SocksAddr.ipv4([192, 168, 1, 10]),
+        addr: SocksAddr.ipv4(ip_v4_1),
         port: 8080,
     };
     const wire_req_v4 = encodeRequest(alloc, req_v4)?;
@@ -169,9 +170,10 @@ fn runTest3(): !void {
     const alloc = std.testing.allocator;
 
     // UDP Associate SocksUdpPacket round-trip (IPv4 & Domain)
+    const ip_dns: [4]u8 = [8, 8, 8, 8];
     const pkt_v4 = SocksUdpPacket{
         frag: 0x00,
-        addr: SocksAddr.ipv4([8, 8, 8, 8]),
+        addr: SocksAddr.ipv4(ip_dns),
         port: 53,
         payload: "dns-query-payload",
     };
@@ -224,7 +226,8 @@ fn runTest4(): !void {
     const bad_atyp_bytes: [10]u8 = [0x05, 0x01, 0x00, 0x09, 1, 2, 3, 4, 0, 80];
     * = decodeRequest(&bad_atyp_bytes) catch e => err_atyp: {
         bad_atyp = (e == Socks5Error.InvalidAddressType);
-        break :err_atyp SocksRequest{ cmd: SocksCommand.Connect, addr: SocksAddr.ipv4([0, 0, 0, 0]), port: 0 };
+        const zero_ip: [4]u8 = [0, 0, 0, 0];
+        break :err_atyp SocksRequest{ cmd: SocksCommand.Connect, addr: SocksAddr.ipv4(zero_ip), port: 0 };
     };
     expect_eq(bad_atyp, true);
 
@@ -246,7 +249,8 @@ fn runTest4(): !void {
     const trunc_bytes: [8]u8 = [0x05, 0x01, 0x00, 0x01, 127, 0, 0, 1];
     * = decodeRequest(&trunc_bytes) catch e => err_eof: {
         bad_eof = (e == Socks5Error.UnexpectedEof);
-        break :err_eof SocksRequest{ cmd: SocksCommand.Connect, addr: SocksAddr.ipv4([0, 0, 0, 0]), port: 0 };
+        const zero_ip2: [4]u8 = [0, 0, 0, 0];
+        break :err_eof SocksRequest{ cmd: SocksCommand.Connect, addr: SocksAddr.ipv4(zero_ip2), port: 0 };
     };
     expect_eq(bad_eof, true);
 
@@ -255,7 +259,8 @@ fn runTest4(): !void {
     const trail_bytes: [11]u8 = [0x05, 0x01, 0x00, 0x01, 127, 0, 0, 1, 0x00, 0x50, 0xFF];
     * = decodeRequest(&trail_bytes) catch e => err_trail: {
         bad_trail = (e == Socks5Error.TrailingBytes);
-        break :err_trail SocksRequest{ cmd: SocksCommand.Connect, addr: SocksAddr.ipv4([0, 0, 0, 0]), port: 0 };
+        const zero_ip3: [4]u8 = [0, 0, 0, 0];
+        break :err_trail SocksRequest{ cmd: SocksCommand.Connect, addr: SocksAddr.ipv4(zero_ip3), port: 0 };
     };
     expect_eq(bad_trail, true);
 }
@@ -282,9 +287,10 @@ fn runTest5(): !void {
     expect_eq(parsed.cmd == SocksCommand.UdpAssociate, true);
     expect_eq(parsed.port, 1080 as u16);
 
+    const lo_ip: [4]u8 = [127, 0, 0, 1];
     const rep = SocksReply{
         reply: ReplyCode.Succeeded,
-        addr: SocksAddr.ipv4([127, 0, 0, 1]),
+        addr: SocksAddr.ipv4(lo_ip),
         port: 1080,
     };
     const rwire = encodeReply(alloc, rep)?;
@@ -293,22 +299,22 @@ fn runTest5(): !void {
     expect_eq(rparsed.reply == ReplyCode.Succeeded, true);
 }
 
-test("cap:socks5 Greeting/MethodChoice and RFC 1929 UserPassAuth round-trip") {
+test("cap:socks5 Greeting/MethodChoice and RFC 1929 UserPassAuth round-trip", () => {
     runTest1() catch unreachable;
-}
+});
 
-test("cap:socks5 Request and Reply IPv4/Domain/IPv6 round-trip") {
+test("cap:socks5 Request and Reply IPv4/Domain/IPv6 round-trip", () => {
     runTest2() catch unreachable;
-}
+});
 
-test("cap:socks5 RFC 1928 UDP Associate SocksUdpPacket round-trip") {
+test("cap:socks5 RFC 1928 UDP Associate SocksUdpPacket round-trip", () => {
     runTest3() catch unreachable;
-}
+});
 
-test("cap:socks5 strict validation: InvalidVersion, InvalidAddressType, DomainTooLong, UnexpectedEof, TrailingBytes") {
+test("cap:socks5 strict validation: InvalidVersion, InvalidAddressType, DomainTooLong, UnexpectedEof, TrailingBytes", () => {
     runTest4() catch unreachable;
-}
+});
 
-test("cap.socks5 dynamic mount and std.testing.allocator zero-leak verification") {
+test("cap.socks5 dynamic mount and std.testing.allocator zero-leak verification", () => {
     runTest5() catch unreachable;
-}
+});

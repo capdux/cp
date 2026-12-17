@@ -19,7 +19,7 @@ pub err RtpError {
 }
 
 /// RTP Header Extension (RFC 3550 Section 5.3.1).
-pub class RtpExtension {
+pub struct RtpExtension {
     pub profile: u16,
     pub data: []const u8,
 }
@@ -27,7 +27,7 @@ pub class RtpExtension {
 /// Decoded or constructible RFC 3550 RTP Packet.
 /// Note: `decode()` allocates `csrcs` when `cc > 0`; `extension.data` and `payload`
 /// are zero-copy slices into the source wire buffer. Call `deinit(allocator)` to free `csrcs`.
-pub class RtpPacket {
+pub struct RtpPacket {
     pub version: u8 = 2,
     pub padding: bool = false,
     pub marker: bool = false,
@@ -231,7 +231,7 @@ pub enum RtcpType: u8 {
 }
 
 /// RTCP Sender Report (PT=200, RFC 3550 Section 6.4.1).
-pub class RtcpSenderReport {
+pub struct RtcpSenderReport {
     pub ssrc: u32,
     pub ntp_msw: u32,
     pub ntp_lsw: u32,
@@ -285,7 +285,7 @@ pub class RtcpSenderReport {
 }
 
 /// RTCP BYE Packet (PT=203, RFC 3550 Section 6.6).
-pub class RtcpBye {
+pub struct RtcpBye {
     pub ssrc_list: []u32 = [],
     pub reason: ([]const u8)? = null,
 
@@ -404,7 +404,7 @@ pub fn seqDiff(a: u16, b: u16): i32 {
 
 /// A single buffered RTP frame emitted by `JitterBuffer.popNext()`.
 /// Call `deinit(allocator)` to release the owned `payload` slice.
-pub class JitterItem {
+pub struct JitterItem {
     pub seq: u16,
     pub timestamp: u32,
     pub payload: []const u8,
@@ -418,7 +418,7 @@ pub class JitterItem {
 }
 
 /// Snapshot of `JitterBuffer` reordering, drop, and loss counters.
-pub class JitterStats {
+pub struct JitterStats {
     pub buffered: usize = 0,
     pub emitted: u64 = 0,
     pub duplicates: u64 = 0,
@@ -428,7 +428,7 @@ pub class JitterStats {
 
 /// Sequence-number-aware RTP jitter buffer supporting 16-bit wrap-around reordering,
 /// deduplication, late-packet dropping, and missing-packet skip accounting.
-pub class JitterBuffer {
+pub struct JitterBuffer {
     allocator: std.mem.Allocator,
     max_capacity: usize,
     initialized: bool = false,

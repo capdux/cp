@@ -1,7 +1,7 @@
 // cap/test/test_shell_script_state_production_deep.cp
 // 深度生产级回归测试：cap:shell 顶层脚本与语句序列状态机 (lib/shell/script_state.cp)
 
-import { test } from "cap:test";
+import { test, expect_true } from "cap:test";
 import {
     SHELL_SCRIPT_MAX_EXPRS,
     ScriptHostKind,
@@ -11,15 +11,18 @@ import {
     ShellScriptStateMachine,
 } from "cap:shell";
 
-test("shell_script_state: empty script completes immediately with exit code 0") {
+fn test_case_1(): void! {
     let sc = ShellScriptStateMachine.init(ScriptHostKind.TopLevel, false);
     const res = sc.nextStep()?;
     if (res.kind != ScriptStepKind.Completed || res.exit_code != 0 || !sc.isDone() || sc.executedCount() != 0) {
         return err.EmptyScriptMustCompleteZero;
     }
 }
+test("shell_script_state: empty script completes immediately with exit code 0", () => {
+    test_case_1() catch { expect_true(false); };
+});
 
-test("shell_script_state: nothrow sequential execution returns last statement exit code") {
+fn test_case_2(): void! {
     let sc = ShellScriptStateMachine.init(ScriptHostKind.TopLevel, false);
     * = sc.pushExpr(ShellExprKind.Assign, 10, false)?;
     * = sc.pushExpr(ShellExprKind.Cmd, 20, false)?;
@@ -49,8 +52,11 @@ test("shell_script_state: nothrow sequential execution returns last statement ex
         return err.SequentialDoneMismatch;
     }
 }
+test("shell_script_state: nothrow sequential execution returns last statement exit code", () => {
+    test_case_2() catch { expect_true(false); };
+});
 
-test("shell_script_state: errexit (.throws) aborts on non-zero exit & skips remaining stmts") {
+fn test_case_3(): void! {
     let sc = ShellScriptStateMachine.init(ScriptHostKind.TopLevel, true);
     * = sc.pushExpr(ShellExprKind.Cmd, 1, false)?;
     * = sc.pushExpr(ShellExprKind.Cmd, 2, false)?;
@@ -70,8 +76,11 @@ test("shell_script_state: errexit (.throws) aborts on non-zero exit & skips rema
         return err.Stmt3MustBeSkipped;
     }
 }
+test("shell_script_state: errexit (.throws) aborts on non-zero exit & skips remaining stmts", () => {
+    test_case_3() catch { expect_true(false); };
+});
 
-test("shell_script_state: errexit exemption allows guarded conditional expressions to fail safely") {
+fn test_case_4(): void! {
     let sc = ShellScriptStateMachine.init(ScriptHostKind.CommandSubstitution, true);
     // exempt_from_errexit = true 的语句即使返回非 0 也不触发提前中止
     * = sc.pushExpr(ShellExprKind.If, 100, true)?;
@@ -90,8 +99,11 @@ test("shell_script_state: errexit exemption allows guarded conditional expressio
         return err.ExemptFlowCompletionMismatch;
     }
 }
+test("shell_script_state: errexit exemption allows guarded conditional expressions to fail safely", () => {
+    test_case_4() catch { expect_true(false); };
+});
 
-test("shell_script_state: host environment propagation rules (TopLevel vs Subshell/CmdSubst)") {
+fn test_case_5(): void! {
     if (!scriptPropagatesEnvToParent(ScriptHostKind.TopLevel)) return err.TopLevelMustPropagate;
     if (scriptPropagatesEnvToParent(ScriptHostKind.Subshell)) return err.SubshellMustIsolate;
     if (scriptPropagatesEnvToParent(ScriptHostKind.CommandSubstitution)) return err.CmdSubstMustIsolate;
@@ -101,8 +113,11 @@ test("shell_script_state: host environment propagation rules (TopLevel vs Subshe
         return err.HostGettersMismatch;
     }
 }
+test("shell_script_state: host environment propagation rules (TopLevel vs Subshell/CmdSubst)", () => {
+    test_case_5() catch { expect_true(false); };
+});
 
-test("shell_script_state: protocol guards & 64-expression capacity bound") {
+fn test_case_6(): void! {
     let sc = ShellScriptStateMachine.init(ScriptHostKind.TopLevel, false);
 
     // 未执行语句时调用 onExprDone 必须拦截
@@ -139,3 +154,6 @@ test("shell_script_state: protocol guards & 64-expression capacity bound") {
     };
     if (!started) return err.ExpectedAlreadyStarted;
 }
+test("shell_script_state: protocol guards & 64-expression capacity bound", () => {
+    test_case_6() catch { expect_true(false); };
+});

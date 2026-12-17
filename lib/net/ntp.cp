@@ -54,8 +54,8 @@ pub struct NtpTimestamp {
 
     /// Converts Unix epoch milliseconds to an NTP 64-bit timestamp.
     static fn fromUnixMs(ms: i64): NtpTimestamp {
-        let sec_i64 = ms / 1000;
-        let rem_ms = ms % 1000;
+        let sec_i64 = @divTrunc(ms, 1000);
+        let rem_ms = @rem(ms, 1000);
         if (rem_ms < 0) {
             rem_ms += 1000;
             sec_i64 -= 1;
@@ -218,7 +218,7 @@ pub fn calcOffsetNs(t1: NtpTimestamp, t2: NtpTimestamp, t3: NtpTimestamp, t4: Nt
     const ns2 = t2.toUnixNs();
     const ns3 = t3.toUnixNs();
     const ns4 = t4.toUnixNs();
-    return ((ns2 - ns1) + (ns3 - ns4)) / 2;
+    return @divTrunc((ns2 - ns1) + (ns3 - ns4), 2);
 }
 
 /// RFC 5905 round-trip delay delta = (T4 - T1) - (T3 - T2) in nanoseconds.

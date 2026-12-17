@@ -2,7 +2,7 @@
 const std = @import("std");
 import { MqttError } from "./types.cp";
 
-pub fn validateTopicName(topic: []const u8): MqttError!void {
+pub fn validateTopicName(topic: []const u8): void ! MqttError {
     if (topic.len == 0 or topic.len > 65535) {
         return MqttError.InvalidTopicName;
     }
@@ -19,7 +19,7 @@ pub fn validateTopicName(topic: []const u8): MqttError!void {
     }
 }
 
-pub fn validateTopicFilter(filter: []const u8): MqttError!void {
+pub fn validateTopicFilter(filter: []const u8): void ! MqttError {
     if (filter.len == 0 or filter.len > 65535) {
         return MqttError.InvalidTopicFilter;
     }

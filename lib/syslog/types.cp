@@ -195,7 +195,7 @@ pub struct SdParam {
 
 pub struct SdElement {
     id: []const u8 = "",
-    params: []SdParam = &[],
+    params: []SdParam = [],
 
     pub static fn init(id: []const u8, params: []SdParam): SdElement {
         return SdElement{ id: id, params: params };
@@ -231,7 +231,7 @@ pub struct SyslogMessage {
     app_name: ([]const u8)? = null,
     proc_id: ([]const u8)? = null,
     msg_id: ([]const u8)? = null,
-    structured_data: []SdElement = &[],
+    structured_data: []SdElement = [],
     message: []const u8 = "",
     is_rfc5424: bool = true,
     allocator: std.mem.Allocator? = null,

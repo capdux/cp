@@ -28,7 +28,7 @@ fn runTest1(): !void {
         "CSeq: 314159 INVITE\r\n" ++
         "Contact: <sip:alice@pc33.atlanta.example.com>\r\n" ++
         "Content-Type: application/sdp\r\n" ++
-        "Content-Length: 42\r\n" ++
+        "Content-Length: 43\r\n" ++
         "\r\n" ++
         "v=0\r\no=alice 2890844526 2890844526 IN IP4\r\n";
 
@@ -51,7 +51,7 @@ fn runTest1(): !void {
     expect_eq(std.mem.eql(u8, msg.viaTop() orelse unreachable, "SIP/2.0/UDP pc33.atlanta.example.com;branch=z9hG4bK776asdhds"), true);
     expect_eq(std.mem.eql(u8, msg.callId() orelse unreachable, "a84b4c76e66710@pc33.atlanta.example.com"), true);
     expect_eq(std.mem.eql(u8, msg.cseq() orelse unreachable, "314159 INVITE"), true);
-    expect_eq(msg.body.len, 42 as usize);
+    expect_eq(msg.body.len, 43 as usize);
 
     const formatted = msg.format(alloc)?;
     defer alloc.free(formatted);
@@ -208,22 +208,22 @@ fn runTest5(): !void {
     expect_eq(std.mem.eql(u8, msg.header("Content-Length") orelse unreachable, "0"), true);
 }
 
-test("cap:sip Test 1: INVITE request with multiple Via & SDP body parse/format round-trip") {
+test("cap:sip Test 1: INVITE request with multiple Via & SDP body parse/format round-trip", () => {
     runTest1() catch unreachable;
-}
+});
 
-test("cap:sip Test 2: 200 OK / 180 Ringing responses & RFC 3261 compact headers mapping") {
+test("cap:sip Test 2: 200 OK / 180 Ringing responses & RFC 3261 compact headers mapping", () => {
     runTest2() catch unreachable;
-}
+});
 
-test("cap:sip Test 3: SipBuilder REGISTER request & multi-line folded header parsing") {
+test("cap:sip Test 3: SipBuilder REGISTER request & multi-line folded header parsing", () => {
     runTest3() catch unreachable;
-}
+});
 
-test("cap:sip Test 4: InvalidVersion, TruncatedBody, InvalidContentLength & HeaderInjection") {
+test("cap:sip Test 4: InvalidVersion, TruncatedBody, InvalidContentLength & HeaderInjection", () => {
     runTest4() catch unreachable;
-}
+});
 
-test("cap:sip Test 5: Dynamic cap.sip mount & std.testing.allocator zero-leak verification") {
+test("cap:sip Test 5: Dynamic cap.sip mount & std.testing.allocator zero-leak verification", () => {
     runTest5() catch unreachable;
-}
+});

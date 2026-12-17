@@ -26,7 +26,7 @@ pub struct VarIntResult {
     bytes_read: usize,
 }
 
-pub fn encodeVarByteInt(value: usize, out: *[4]u8): MqttError!usize {
+pub fn encodeVarByteInt(value: usize, out: *[4]u8): usize ! MqttError {
     if (value > MAX_VAR_INT) {
         return MqttError.MalformedVarInt;
     }
@@ -47,7 +47,7 @@ pub fn encodeVarByteInt(value: usize, out: *[4]u8): MqttError!usize {
     return i;
 }
 
-pub fn decodeVarByteInt(data: []const u8): MqttError!VarIntResult {
+pub fn decodeVarByteInt(data: []const u8): VarIntResult ! MqttError {
     if (data.len == 0) {
         return MqttError.IncompletePacket;
     }
@@ -75,7 +75,7 @@ pub fn decodeVarByteInt(data: []const u8): MqttError!VarIntResult {
     return MqttError.MalformedVarInt;
 }
 
-pub fn validateMqttUtf8(s: []const u8): MqttError!void {
+pub fn validateMqttUtf8(s: []const u8): void ! MqttError {
     if (s.len > 65535) {
         return MqttError.InvalidUtf8;
     }
@@ -91,18 +91,18 @@ pub fn validateMqttUtf8(s: []const u8): MqttError!void {
     }
 }
 
-fn appendU16(alloc: std.mem.Allocator, buf: *std.ArrayList(u8), val: u16): MqttError!void {
+fn appendU16(alloc: std.mem.Allocator, buf: *std.ArrayList(u8), val: u16): void ! MqttError {
     try buf.append(alloc, @intCast((val >> 8) & 0xFF));
     try buf.append(alloc, @intCast(val & 0xFF));
 }
 
-fn appendMqttString(alloc: std.mem.Allocator, buf: *std.ArrayList(u8), s: []const u8): MqttError!void {
+fn appendMqttString(alloc: std.mem.Allocator, buf: *std.ArrayList(u8), s: []const u8): void ! MqttError {
     try validateMqttUtf8(s);
     try appendU16(alloc, buf, @intCast(s.len));
     try buf.appendSlice(alloc, s);
 }
 
-fn appendBinaryData(alloc: std.mem.Allocator, buf: *std.ArrayList(u8), data: []const u8): MqttError!void {
+fn appendBinaryData(alloc: std.mem.Allocator, buf: *std.ArrayList(u8), data: []const u8): void ! MqttError {
     if (data.len > 65535) {
         return MqttError.MalformedPacket;
     }
@@ -110,7 +110,7 @@ fn appendBinaryData(alloc: std.mem.Allocator, buf: *std.ArrayList(u8), data: []c
     try buf.appendSlice(alloc, data);
 }
 
-fn readU16(data: []const u8, offset: *usize): MqttError!u16 {
+fn readU16(data: []const u8, offset: *usize): u16 ! MqttError {
     if (offset.* + 2 > data.len) {
         return MqttError.MalformedPacket;
     }
@@ -120,7 +120,7 @@ fn readU16(data: []const u8, offset: *usize): MqttError!u16 {
     return (hi << 8) | lo;
 }
 
-fn readMqttString(data: []const u8, offset: *usize): MqttError![]const u8 {
+fn readMqttString(data: []const u8, offset: *usize): ([]const u8) ! MqttError {
     const len = try readU16(data, offset);
     if (offset.* + len > data.len) {
         return MqttError.MalformedPacket;
@@ -131,7 +131,7 @@ fn readMqttString(data: []const u8, offset: *usize): MqttError![]const u8 {
     return s;
 }
 
-fn readBinaryData(data: []const u8, offset: *usize): MqttError![]const u8 {
+fn readBinaryData(data: []const u8, offset: *usize): ([]const u8) ! MqttError {
     const len = try readU16(data, offset);
     if (offset.* + len > data.len) {
         return MqttError.MalformedPacket;
@@ -141,7 +141,7 @@ fn readBinaryData(data: []const u8, offset: *usize): MqttError![]const u8 {
     return s;
 }
 
-pub fn encodePacket(alloc: std.mem.Allocator, packet: MqttPacket): MqttError![]u8 {
+pub fn encodePacket(alloc: std.mem.Allocator, packet: MqttPacket): ([]u8) ! MqttError {
     let body = std.ArrayList(u8).empty;
     defer body.deinit(alloc);
 
@@ -307,7 +307,7 @@ pub fn encodePacket(alloc: std.mem.Allocator, packet: MqttPacket): MqttError![]u
     return try out.toOwnedSlice(alloc);
 }
 
-pub fn decodePacket(alloc: std.mem.Allocator, data: []const u8): MqttError!MqttPacket {
+pub fn decodePacket(alloc: std.mem.Allocator, data: []const u8): MqttPacket ! MqttError {
     if (data.len < 2) {
         return MqttError.IncompletePacket;
     }

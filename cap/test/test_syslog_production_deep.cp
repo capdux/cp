@@ -29,10 +29,12 @@ fn expectParseError(alloc: std.mem.Allocator, raw: []const u8, expected: SyslogE
         msg => {
             let mut_msg = msg;
             mut_msg.deinit();
-            expect_eq(true, false);
+            std.debug.panic("expected parse error {any} for {s}, but succeeded", .{ expected, raw });
         },
         err(e) => {
-            expect_eq(e == expected, true);
+            if (e != expected) {
+                std.debug.panic("expected parse error {any} for {s}, got {any}", .{ expected, raw, e });
+            }
         },
     }
 }

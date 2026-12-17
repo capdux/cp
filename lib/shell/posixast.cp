@@ -1,12 +1,7 @@
 // Source: cp/lib/shell_parser/ast.cp (pure CP POSIX shell command & pipeline AST parser)
 const std = @import("std");
 const Allocator = std.mem.Allocator;
-const lexer = @import("./posixlexer.cp");
-const ShellError = lexer.ShellError;
-const TokenKind = lexer.TokenKind;
-const ShellToken = lexer.ShellToken;
-const tokenize = lexer.tokenize;
-const deinitTokens = lexer.deinitTokens;
+import { ShellError, TokenKind, ShellToken, tokenize, deinitTokens } from "./posixlexer";
 
 pub const RedirectKind = enum {
     Out,
@@ -152,7 +147,7 @@ fn isListSeparator(kind: TokenKind): bool {
 
 type Str = []const u8;
 
-fn parseSimpleCommand(alloc: Allocator, tokens: []const ShellToken, idx: *usize): ShellError!SimpleCommand {
+fn parseSimpleCommand(alloc: Allocator, tokens: []const ShellToken, idx: *usize): SimpleCommand! {
     let assignments = std.ArrayList(Assignment).empty;
     errdefer {
         for (*a of assignments.items) {
@@ -250,7 +245,7 @@ fn parseSimpleCommand(alloc: Allocator, tokens: []const ShellToken, idx: *usize)
     };
 }
 
-pub fn parseScript(alloc: Allocator, input: []const u8): ShellError!ShellScript {
+pub fn parseScript(alloc: Allocator, input: []const u8): ShellScript! {
     const tokens = try tokenize(alloc, input);
     defer deinitTokens(alloc, tokens);
 

@@ -15,7 +15,8 @@ struct ResettableWorkItem {
     }
 }
 
-test("acquire/recycle reuse hit rate and physical address reuse") {
+fn main() {
+    test("acquire/recycle reuse hit rate and physical address reuse", () => {
     const alloc = std.testing.allocator;
     let pool = ObjectPool<u64>.init(alloc, 8);
 
@@ -45,13 +46,13 @@ test("acquire/recycle reuse hit rate and physical address reuse") {
     expect_eq(pool.hits(), @as(usize, 19));
     expect_eq(pool.hitRatePermille(), @as(u32, 950));
     expect_eq(pool.count(), @as(usize, 1));
-}
+    });
 
-test("max_count cap overflow frees excess nodes immediately without caching") {
+    test("max_count cap overflow frees excess nodes immediately without caching", () => {
     const alloc = std.testing.allocator;
     let pool = ObjectPool<u32>.init(alloc, 3);
 
-    let nodes: [5](*PoolNode<u32>!)? = [null; 5];
+    let nodes: [5](*PoolNode(u32)!)? = [null; 5];
     let i: usize = 0;
     while (i < 5) {
         nodes[i] = pool.acquireWith((i as u32) + 1) catch unreachable;
@@ -72,13 +73,13 @@ test("max_count cap overflow frees excess nodes immediately without caching") {
     expect_eq(pool.count(), @as(usize, 3));
     expect_eq(pool.isFull(), true);
     expect_eq(pool.freed(), @as(usize, 2));
-}
+    });
 
-test("Unbounded mode (max_count == 0) caches all recycled nodes and cleans up via ~init()") {
+    test("Unbounded mode (max_count == 0) caches all recycled nodes and cleans up via ~init()", () => {
     const alloc = std.testing.allocator;
     let pool = ObjectPool<u64>.initUnbounded(alloc);
 
-    let nodes: [32](*PoolNode<u64>!)? = [null; 32];
+    let nodes: [32](*PoolNode(u64)!)? = [null; 32];
     let i: usize = 0;
     while (i < 32) {
         nodes[i] = pool.acquireWith(i as u64) catch unreachable;
@@ -98,9 +99,9 @@ test("Unbounded mode (max_count == 0) caches all recycled nodes and cleans up vi
     expect_eq(pool.count(), @as(usize, 32));
     expect_eq(pool.freed(), @as(usize, 0));
     // 离开作用域自动触发 ~init() 释放全部 32 个节点，std.testing.allocator 验证零泄漏
-}
+    });
 
-test("Custom struct auto-reset hook on reuse") {
+    test("Custom struct auto-reset hook on reuse", () => {
     const alloc = std.testing.allocator;
     let pool = ObjectPool<ResettableWorkItem>.init(alloc, 4);
 
@@ -126,9 +127,9 @@ test("Custom struct auto-reset hook on reuse") {
         expect_eq(n3.data.reset_calls, @as(u32, 2));
     }
     pool.recycle(n3);
-}
+    });
 
-test("acquireIfCached, acquireWith and explicit destroy behavior") {
+    test("acquireIfCached, acquireWith and explicit destroy behavior", () => {
     const alloc = std.testing.allocator;
     let pool = ObjectPool<i32>.init(alloc, 4);
 
@@ -149,15 +150,15 @@ test("acquireIfCached, acquireWith and explicit destroy behavior") {
 
     expect_eq(pool.isEmpty(), true);
     expect_eq(pool.freed(), @as(usize, 1));
-}
+    });
 
-test("Idempotent clear and ~init() zero-leak lifecycle") {
+    test("Idempotent clear and ~init() zero-leak lifecycle", () => {
     const alloc = std.testing.allocator;
     let pool = ObjectPool<u64>.init(alloc, 10);
 
     let round: usize = 0;
     while (round < 3) {
-        let batch: [6](*PoolNode<u64>!)? = [null; 6];
+        let batch: [6](*PoolNode(u64)!)? = [null; 6];
         let i: usize = 0;
         while (i < 6) {
             batch[i] = pool.acquireWith((round * 10 + i) as u64) catch unreachable;
@@ -179,4 +180,5 @@ test("Idempotent clear and ~init() zero-leak lifecycle") {
     }
 
     expect_eq(pool.allocated(), pool.freed());
+    });
 }

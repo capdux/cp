@@ -17,7 +17,7 @@ pub struct EchoOptions {
     /// 按 GNU/Bash/Bun `echo` 语义解析前导组合标志（`-n`, `-e`, `-E`）
     /// - 仅包含 `n`/`e`/`E` 的 `-...` 参数视为有效标志；`-e` 与 `-E` 后者覆盖前者
     /// - 遇到 `-`、空串、非 `-` 开头或含其他字符（如 `-z` / `-ne1` / `--`）即停止标志扫描
-    static fn parseFlags(args: []const string): EchoOptions {
+    static fn parseFlags(args: []const []const u8): EchoOptions {
         let opts = EchoOptions{
             no_newline: false,
             escape_sequences: false,
@@ -170,7 +170,7 @@ pub fn expandEchoEscapes(input: string, buf: []u8): EchoEscapeResult! {
 }
 
 /// 按 GNU/Bash/Bun `echo` 完整语义格式化参数切片到调用方缓冲区 `buf`
-pub fn formatEchoArgs(args: []const string, buf: []u8): string! {
+pub fn formatEchoArgs(args: []const []const u8, buf: []u8): string! {
     const opts = EchoOptions.parseFlags(args);
     const body = args[opts.args_start..];
 

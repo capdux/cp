@@ -86,10 +86,10 @@ fn runTest2(): !void {
 
     // Feed in awkward small chunks splitting across lines
     parser.feed(wire[0..17])?;
-    expect_eq((parser.nextResponse()?) == null, true);
+    expect_eq((parser.nextResponse() catch unreachable) == null, true);
 
     parser.feed(wire[17..65])?;
-    let r1 = (parser.nextResponse()?).?;
+    let r1 = (parser.nextResponse() catch unreachable).?;
     defer r1.deinit(alloc);
     switch (r1) {
         .untagged_status u => {
@@ -110,7 +110,7 @@ fn runTest2(): !void {
     parser.feed(wire[65..])?;
 
     // * 42 EXISTS
-    let r2 = (parser.nextResponse()?).?;
+    let r2 = (parser.nextResponse() catch unreachable).?;
     defer r2.deinit(alloc);
     switch (r2) {
         .untagged_data d => {
@@ -123,7 +123,7 @@ fn runTest2(): !void {
     }
 
     // * SEARCH 1 5 42 108
-    let r3 = (parser.nextResponse()?).?;
+    let r3 = (parser.nextResponse() catch unreachable).?;
     defer r3.deinit(alloc);
     switch (r3) {
         .untagged_data d => {
@@ -140,7 +140,7 @@ fn runTest2(): !void {
     }
 
     // + Ready for additional command text
-    let r4 = (parser.nextResponse()?).?;
+    let r4 = (parser.nextResponse() catch unreachable).?;
     defer r4.deinit(alloc);
     switch (r4) {
         .continuation c => {
@@ -150,7 +150,7 @@ fn runTest2(): !void {
     }
 
     // A0001 OK [READ-WRITE] SELECT completed
-    let r5 = (parser.nextResponse()?).?;
+    let r5 = (parser.nextResponse() catch unreachable).?;
     defer r5.deinit(alloc);
     switch (r5) {
         .tagged t => {
@@ -162,7 +162,7 @@ fn runTest2(): !void {
         else => expect_eq(true, false),
     }
 
-    expect_eq((parser.nextResponse()?) == null, true);
+    expect_eq((parser.nextResponse() catch unreachable) == null, true);
 }
 
 fn runTest3(): !void {
@@ -187,12 +187,12 @@ fn runTest3(): !void {
         if (end > wire.len) end = wire.len;
         parser.feed(wire[pos..end])?;
         if (end < wire.len) {
-            expect_eq((parser.nextResponse()?) == null, true);
+            expect_eq((parser.nextResponse() catch unreachable) == null, true);
         }
         pos = end;
     }
 
-    let resp = (parser.nextResponse()?).?;
+    let resp = (parser.nextResponse() catch unreachable).?;
     defer resp.deinit(alloc);
     switch (resp) {
         .untagged_data d => {
@@ -277,7 +277,7 @@ fn runTest5(): !void {
     defer parser.deinit();
     parser.feed("* CAPABILITY IMAP4rev1 IDLE\r\nA0001 OK logged in\r\n")?;
 
-    let r1 = (parser.nextResponse()?).?;
+    let r1 = (parser.nextResponse() catch unreachable).?;
     defer r1.deinit(alloc);
     switch (r1) {
         .untagged_data d => {
@@ -290,7 +290,7 @@ fn runTest5(): !void {
         else => expect_eq(true, false),
     }
 
-    let r2 = (parser.nextResponse()?).?;
+    let r2 = (parser.nextResponse() catch unreachable).?;
     defer r2.deinit(alloc);
     switch (r2) {
         .tagged t => {
@@ -301,37 +301,37 @@ fn runTest5(): !void {
     }
 }
 
-test("cap:imap 1 - ImapCommandCodec monotonic tags, quoting, and commands") {
+test("cap:imap 1 - ImapCommandCodec monotonic tags, quoting, and commands", () => {
     runTest1() catch |e| {
         std.debug.print("test1 error: {any}\n", .{e});
         expect_eq(true, false);
     };
-}
+});
 
-test("cap:imap 2 - ImapStreamParser chunked untagged status, EXISTS, SEARCH, continuation, tagged") {
+test("cap:imap 2 - ImapStreamParser chunked untagged status, EXISTS, SEARCH, continuation, tagged", () => {
     runTest2() catch |e| {
         std.debug.print("test2 error: {any}\n", .{e});
         expect_eq(true, false);
     };
-}
+});
 
-test("cap:imap 3 - multi-literal {N}/{N+} with embedded CRLF across chunks and parseFetchFlags") {
+test("cap:imap 3 - multi-literal {N}/{N+} with embedded CRLF across chunks and parseFetchFlags", () => {
     runTest3() catch |e| {
         std.debug.print("test3 error: {any}\n", .{e});
         expect_eq(true, false);
     };
-}
+});
 
-test("cap:imap 4 - CommandInjection, TruncatedLiteral, InvalidResponse, InvalidTag guards") {
+test("cap:imap 4 - CommandInjection, TruncatedLiteral, InvalidResponse, InvalidTag guards", () => {
     runTest4() catch |e| {
         std.debug.print("test4 error: {any}\n", .{e});
         expect_eq(true, false);
     };
-}
+});
 
-test("cap:imap 5 - cap.imap dynamic mount and std.testing.allocator zero-leak") {
+test("cap:imap 5 - cap.imap dynamic mount and std.testing.allocator zero-leak", () => {
     runTest5() catch |e| {
         std.debug.print("test5 error: {any}\n", .{e});
         expect_eq(true, false);
     };
-}
+});

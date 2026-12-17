@@ -30,7 +30,7 @@ fn runTest1(): !void {
     expect_eq(rep1.isPermanentError(), false);
 
     // 2. Multi-line EHLO reply
-    let rep2 = parseReply(alloc, "250-PIPELINING\r\n250 8BITMIME\r\n250 AUTH PLAIN LOGIN\r\n")?;
+    let rep2 = parseReply(alloc, "250-PIPELINING\r\n250-8BITMIME\r\n250 AUTH PLAIN LOGIN\r\n")?;
     defer rep2.deinit(alloc);
     expect_eq(rep2.code, 250 as u16);
     expect_eq(rep2.lines.len, 3 as usize);
@@ -234,37 +234,37 @@ fn runTest5(): !void {
     expect_eq(std.mem.eql(u8, back, mail), true);
 }
 
-test("cap:smtp 1 - single/multi-line reply parsing, enhanced codes, and command codec") {
+test("cap:smtp 1 - single/multi-line reply parsing, enhanced codes, and command codec", () => {
     runTest1() catch |e| {
         std.debug.print("test1 error: {any}\n", .{e});
         expect_eq(true, false);
     };
-}
+});
 
-test("cap:smtp 2 - RFC 5321 dotStuff and dotUnstuff round-trip") {
+test("cap:smtp 2 - RFC 5321 dotStuff and dotUnstuff round-trip", () => {
     runTest2() catch |e| {
         std.debug.print("test2 error: {any}\n", .{e});
         expect_eq(true, false);
     };
-}
+});
 
-test("cap:smtp 3 - MailBuilder UTF-8 RFC 2047 subject, alternative + mixed + Base64 attachment") {
+test("cap:smtp 3 - MailBuilder UTF-8 RFC 2047 subject, alternative + mixed + Base64 attachment", () => {
     runTest3() catch |e| {
         std.debug.print("test3 error: {any}\n", .{e});
         expect_eq(true, false);
     };
-}
+});
 
-test("cap:smtp 4 - HeaderInjection, InvalidAddress, InvalidReply, TruncatedLine guards") {
+test("cap:smtp 4 - HeaderInjection, InvalidAddress, InvalidReply, TruncatedLine guards", () => {
     runTest4() catch |e| {
         std.debug.print("test4 error: {any}\n", .{e});
         expect_eq(true, false);
     };
-}
+});
 
-test("cap:smtp 5 - cap.smtp dynamic mount and std.testing.allocator zero-leak") {
+test("cap:smtp 5 - cap.smtp dynamic mount and std.testing.allocator zero-leak", () => {
     runTest5() catch |e| {
         std.debug.print("test5 error: {any}\n", .{e});
         expect_eq(true, false);
     };
-}
+});

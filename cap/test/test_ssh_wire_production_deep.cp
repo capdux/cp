@@ -19,7 +19,7 @@ import {
     verifySshSigEd25519,
 } from "cap:net";
 
-test("RFC 4251 SshWriter/SshReader mpint and truncation guards") {
+fn runTest1(): !void {
     const alloc = std.testing.allocator;
     let w = SshWriter.init(alloc);
     defer w.deinit();
@@ -27,16 +27,12 @@ test("RFC 4251 SshWriter/SshReader mpint and truncation guards") {
     try w.writeU32(0x12345678);
     try w.writeString("ssh-ed25519");
 
-    // mpint: zero -> empty
     try w.writeMpint("\x00\x00");
 
-    // mpint: positive with MSB 0x80 -> prefixed with 0x00
     try w.writeMpint("\x80\x01");
 
-    // mpint: negative two's complement with redundant 0xff
     try w.writeSignedMpint("\xff\xff\x80");
 
-    // name-list
     let names_list = std.ArrayList(TestNameSlice).empty;
     defer names_list.deinit(alloc);
     try names_list.append(alloc, "curve25519-sha256");
@@ -61,9 +57,8 @@ test("RFC 4251 SshWriter/SshReader mpint and truncation guards") {
     expect_eq(m1[2], 0x01);
 
     const m2 = try r.readMpint();
-    expect_eq(m2.len, 2);
-    expect_eq(m2[0], 0xff);
-    expect_eq(m2[1], 0x80);
+    expect_eq(m2.len, 1);
+    expect_eq(m2[0], 0x80);
 
     const parsed_names = try r.readNameList(alloc);
     defer alloc.free(parsed_names);
@@ -72,7 +67,6 @@ test("RFC 4251 SshWriter/SshReader mpint and truncation guards") {
     expect_eq(std.mem.eql(u8, parsed_names[1], "ecdh-sha2-nistp256"), true);
     expect_eq(r.remaining(), 0);
 
-    // Truncated input guard
     let r_trunc = SshReader.init(wire[0..2]);
     let got_eof = false;
     * = r_trunc.readU32() catch |e| {
@@ -83,10 +77,9 @@ test("RFC 4251 SshWriter/SshReader mpint and truncation guards") {
     expect_eq(got_eof, true);
 }
 
-test("OpenSSH public key line & SHA256 fingerprint for Ed25519 and ECDSA-P256") {
+fn runTest2(): !void {
     const alloc = std.testing.allocator;
 
-    // 1. Ed25519
     const seed: [32]u8 = @splat(0x42);
     const kp = std.crypto.sign.Ed25519.KeyPair.generateDeterministic(seed) catch unreachable;
     const ed_blob = try buildEd25519PublicKeyBlob(alloc, kp.public_key.toBytes());
@@ -115,7 +108,6 @@ test("OpenSSH public key line & SHA256 fingerprint for Ed25519 and ECDSA-P256") 
     expect_eq(std.mem.startsWith(u8, fp_ed, "SHA256:"), true);
     expect_eq(std.mem.indexOfScalar(u8, fp_ed, '=') == null, true);
 
-    // 2. ECDSA P-256
     const p256_seed: [32]u8 = @splat(0x19);
     const p256_kp = std.crypto.sign.ecdsa.EcdsaP256Sha256.KeyPair.generateDeterministic(p256_seed) catch unreachable;
     const sec1 = p256_kp.public_key.toUncompressedSec1();
@@ -137,7 +129,7 @@ test("OpenSSH public key line & SHA256 fingerprint for Ed25519 and ECDSA-P256") 
     expect_eq(std.mem.eql(u8, parsed_p256.comment, "bob@cp"), true);
 }
 
-test("openssh-key-v1 private key roundtrip & checkint/magic guards") {
+fn runTest3(): !void {
     const alloc = std.testing.allocator;
     const seed: [32]u8 = @splat(0x7a);
     const kp = std.crypto.sign.Ed25519.KeyPair.generateDeterministic(seed) catch unreachable;
@@ -153,7 +145,6 @@ test("openssh-key-v1 private key roundtrip & checkint/magic guards") {
     expect_eq(std.mem.eql(u8, &parsed.ed25519_secret, &secret_64), true);
     expect_eq(std.mem.eql(u8, parsed.comment, "deploy@cp"), true);
 
-    // Invalid magic guard
     const bad_magic_pem =
         "-----BEGIN OPENSSH PRIVATE KEY-----\n" ++
         "YmFkLW1hZ2ljLXYxAAAA\n" ++
@@ -166,7 +157,6 @@ test("openssh-key-v1 private key roundtrip & checkint/magic guards") {
     };
     expect_eq(got_bad_magic, true);
 
-    // Checkint mismatch guard: construct raw payload with checkint1 != checkint2
     const pub_blob = try buildEd25519PublicKeyBlob(alloc, kp.public_key.toBytes());
     defer alloc.free(pub_blob);
     let pw = SshWriter.init(alloc);
@@ -208,7 +198,7 @@ test("openssh-key-v1 private key roundtrip & checkint/magic guards") {
     expect_eq(got_checkint, true);
 }
 
-test("SSHSIG Ed25519 sign & verify & namespace/tamper guards") {
+fn runTest4(): !void {
     const alloc = std.testing.allocator;
     const seed: [32]u8 = @splat(0x9c);
     const kp = std.crypto.sign.Ed25519.KeyPair.generateDeterministic(seed) catch unreachable;
@@ -222,7 +212,6 @@ test("SSHSIG Ed25519 sign & verify & namespace/tamper guards") {
     expect_eq(std.mem.startsWith(u8, sig_pem, "-----BEGIN SSH SIGNATURE-----"), true);
     try verifySshSigEd25519(alloc, pub_32, "git", msg, sig_pem);
 
-    // Wrong namespace guard
     let got_ns_err = false;
     verifySshSigEd25519(alloc, pub_32, "file", msg, sig_pem) catch |e| {
         if (e == SshError.InvalidNamespace) {
@@ -231,7 +220,6 @@ test("SSHSIG Ed25519 sign & verify & namespace/tamper guards") {
     };
     expect_eq(got_ns_err, true);
 
-    // Tampered message guard
     let got_sig_err = false;
     verifySshSigEd25519(alloc, pub_32, "git", "tampered-payload", sig_pem) catch |e| {
         if (e == SshError.InvalidSignature) {
@@ -241,7 +229,7 @@ test("SSHSIG Ed25519 sign & verify & namespace/tamper guards") {
     expect_eq(got_sig_err, true);
 }
 
-test("cap.ssh_wire dynamic mount & std.testing.allocator zero leak") {
+fn runTest5(): !void {
     const alloc = std.testing.allocator;
     let w = cap.net.SshWriter.init(alloc);
     defer w.deinit();
@@ -258,3 +246,24 @@ test("cap.ssh_wire dynamic mount & std.testing.allocator zero leak") {
     expect_eq(num, 42);
     expect_eq(r.remaining(), 0);
 }
+
+test("RFC 4251 SshWriter/SshReader mpint and truncation guards", () => {
+    runTest1() catch unreachable;
+});
+
+test("OpenSSH public key line & SHA256 fingerprint for Ed25519 and ECDSA-P256", () => {
+    runTest2() catch unreachable;
+});
+
+test("openssh-key-v1 private key roundtrip & checkint/magic guards", () => {
+    runTest3() catch unreachable;
+});
+
+test("SSHSIG Ed25519 sign & verify & namespace/tamper guards", () => {
+    runTest4() catch unreachable;
+});
+
+test("cap.ssh_wire dynamic mount & std.testing.allocator zero leak", () => {
+    runTest5() catch unreachable;
+});
+

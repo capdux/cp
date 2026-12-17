@@ -42,15 +42,15 @@ fn dummyPhase(_ctx: *LinearCtx, _pid: u32): PipelinePhase {
 
 test("shell trampoline: linear continuation chain without recursion", fn() {
     let tramp = ShellTrampoline.init();
-    let ctx = LinearCtx{};
+    let t_ctx = LinearCtx{};
 
-    const res = tramp.run(LinearCtx, &ctx, ShellYield.forNode(.script, 0), linearStep, dummyPhase) catch unreachable;
+    const res = tramp.run(LinearCtx, &t_ctx, ShellYield.forNode(.script, 0), linearStep, dummyPhase) catch unreachable;
     expect_eq(res.final_yield.isDone(), true);
     expect_eq(res.steps_executed, @as(u64, 6));
     expect_eq(res.pipelines_drained, @as(u32, 0));
     expect_eq(res.max_pipeline_depth, @as(usize, 0));
-    expect_eq(ctx.trace_len, @as(usize, 6));
-    expect_eq(ctx.io_total_written, @as(usize, 128));
+    expect_eq(t_ctx.trace_len, @as(usize, 6));
+    expect_eq(t_ctx.io_total_written, @as(usize, 128));
     expect_eq(tramp.reentry_depth, @as(u32, 0));
 });
 
@@ -93,12 +93,12 @@ fn singlePipeStep(ctx: *PipelineCtx, y: ShellYield): ShellYield {
 
 test("shell trampoline: pipeline starting_cmds suspension and drainPipelines resume", fn() {
     let tramp = ShellTrampoline.init();
-    let ctx = PipelineCtx{};
+    let t_ctx = PipelineCtx{};
 
-    const res = tramp.run(PipelineCtx, &ctx, ShellYield.forNode(.pipeline, 1), singlePipeStep, singlePipePhase) catch unreachable;
+    const res = tramp.run(PipelineCtx, &t_ctx, ShellYield.forNode(.pipeline, 1), singlePipeStep, singlePipePhase) catch unreachable;
     expect_eq(res.final_yield.isDone(), true);
-    expect_eq(ctx.p1_cmds_started, @as(u32, 2));
-    expect_eq(ctx.p1_finished, true);
+    expect_eq(t_ctx.p1_cmds_started, @as(u32, 2));
+    expect_eq(t_ctx.p1_finished, true);
     expect_eq(res.pipelines_drained, @as(u32, 1));
     expect_eq(res.max_pipeline_depth, @as(usize, 1));
 });
@@ -143,14 +143,14 @@ fn nestedPipeStep(ctx: *NestedPipeCtx, y: ShellYield): ShellYield {
 
 test("shell trampoline: nested pipeline stack depth tracking and ordered removal", fn() {
     let tramp = ShellTrampoline.init();
-    let ctx = NestedPipeCtx{};
+    let t_ctx = NestedPipeCtx{};
 
-    const res = tramp.run(NestedPipeCtx, &ctx, ShellYield.forNode(.pipeline, 1), nestedPipeStep, nestedPipePhase) catch unreachable;
+    const res = tramp.run(NestedPipeCtx, &t_ctx, ShellYield.forNode(.pipeline, 1), nestedPipeStep, nestedPipePhase) catch unreachable;
     expect_eq(res.final_yield.isDone(), true);
     expect_eq(res.max_pipeline_depth, @as(usize, 2));
     expect_eq(res.pipelines_drained, @as(u32, 2));
-    expect_eq(ctx.p1_step_calls, @as(u32, 2));
-    expect_eq(ctx.p2_step_calls, @as(u32, 2));
+    expect_eq(t_ctx.p1_step_calls, @as(u32, 2));
+    expect_eq(t_ctx.p2_step_calls, @as(u32, 2));
 });
 
 struct SuspendCtx {
@@ -169,9 +169,9 @@ fn suspendStep(_ctx: *SuspendCtx, y: ShellYield): ShellYield {
 
 test("shell trampoline: running pipeline pops cleanly on suspended yield", fn() {
     let tramp = ShellTrampoline.init();
-    let ctx = SuspendCtx{};
+    let t_ctx = SuspendCtx{};
 
-    const res = tramp.run(SuspendCtx, &ctx, ShellYield.forNode(.pipeline, 7), suspendStep, suspendPhase) catch unreachable;
+    const res = tramp.run(SuspendCtx, &t_ctx, ShellYield.forNode(.pipeline, 7), suspendStep, suspendPhase) catch unreachable;
     expect_eq(res.final_yield.kind == .suspended, true);
     expect_eq(res.final_yield.isTerminal(), true);
     expect_eq(res.final_yield.isDone(), false);
@@ -234,10 +234,10 @@ fn loopPhase(_ctx: *LoopCtx, _pid: u32): PipelinePhase {
 
 test("shell trampoline: step budget guard and reentry depth guard with RAII recovery", fn() {
     let tramp = ShellTrampoline.initWithLimits(MAX_TRAMPOLINE_REENTRY, 50);
-    let ctx = LoopCtx{};
+    let t_ctx = LoopCtx{};
 
     let step_err = false;
-    * = tramp.run(LoopCtx, &ctx, ShellYield.forNode(.cmd, 0), infiniteStep, loopPhase) catch |e| {
+    * = tramp.run(LoopCtx, &t_ctx, ShellYield.forNode(.cmd, 0), infiniteStep, loopPhase) catch |e| {
         step_err = (e == TrampolineError.StepLimitExceeded);
         TrampolineResult{
             final_yield: ShellYield.failed(-1),
@@ -247,14 +247,14 @@ test("shell trampoline: step budget guard and reentry depth guard with RAII reco
         }
     };
     expect_eq(step_err, true);
-    expect_eq(ctx.ticks, @as(u64, 50));
+    expect_eq(t_ctx.ticks, @as(u64, 50));
     // RAII ReentryGuard must have restored reentry_depth to 0 on error return
     expect_eq(tramp.reentry_depth, @as(u32, 0));
 
     // Exceeding max_reentry must be rejected immediately
     tramp.reentry_depth = MAX_TRAMPOLINE_REENTRY + 1;
     let reentry_err = false;
-    * = tramp.run(LoopCtx, &ctx, ShellYield.done(), infiniteStep, loopPhase) catch |e| {
+    * = tramp.run(LoopCtx, &t_ctx, ShellYield.done(), infiniteStep, loopPhase) catch |e| {
         reentry_err = (e == TrampolineError.ReentryDepthExceeded);
         TrampolineResult{
             final_yield: ShellYield.failed(-2),

@@ -102,7 +102,7 @@ pub class MediaSection {
             const pt_str = trimmed[0..sp];
             const pt = std.fmt.parseInt(u8, pt_str, 10) catch continue;
 
-            const rest = std.mem.trimLeft(u8, trimmed[sp + 1 ..], " \t");
+            const rest = std.mem.trimStart(u8, trimmed[sp + 1 ..], " \t");
             const slash1 = std.mem.indexOfScalar(u8, rest, '/') orelse continue;
             const codec_name = rest[0..slash1];
             const after_name = rest[slash1 + 1 ..];
@@ -435,48 +435,47 @@ pub class SdpSession {
         let out: std.ArrayList(u8) = .empty;
         errdefer out.deinit(allocator);
 
-        let writer = out.writer(allocator);
-        writer.print("v={d}\r\n", .{_.version}) catch return SdpError.OutOfMemory;
-        writer.print("o={s}\r\n", .{_.origin}) catch return SdpError.OutOfMemory;
-        writer.print("s={s}\r\n", .{_.session_name}) catch return SdpError.OutOfMemory;
+        out.print(allocator, "v={d}\r\n", .{_.version}) catch return SdpError.OutOfMemory;
+        out.print(allocator, "o={s}\r\n", .{_.origin}) catch return SdpError.OutOfMemory;
+        out.print(allocator, "s={s}\r\n", .{_.session_name}) catch return SdpError.OutOfMemory;
         if (conn := _.connection) {
-            writer.print("c={s}\r\n", .{conn}) catch return SdpError.OutOfMemory;
+            out.print(allocator, "c={s}\r\n", .{conn}) catch return SdpError.OutOfMemory;
         }
         if (_.timing.len > 0) {
-            writer.print("t={s}\r\n", .{_.timing}) catch return SdpError.OutOfMemory;
+            out.print(allocator, "t={s}\r\n", .{_.timing}) catch return SdpError.OutOfMemory;
         }
 
         let i: usize = 0;
         while (i < _.attributes.len) : (i += 1) {
             const attr = _.attributes[i];
             if (v := attr.value) {
-                writer.print("a={s}:{s}\r\n", .{ attr.key, v }) catch return SdpError.OutOfMemory;
+                out.print(allocator, "a={s}:{s}\r\n", .{ attr.key, v }) catch return SdpError.OutOfMemory;
             } else {
-                writer.print("a={s}\r\n", .{attr.key}) catch return SdpError.OutOfMemory;
+                out.print(allocator, "a={s}\r\n", .{attr.key}) catch return SdpError.OutOfMemory;
             }
         }
 
         let mi: usize = 0;
         while (mi < _.media.len) : (mi += 1) {
             const m = _.media[mi];
-            writer.print("m={s} {d} {s}", .{ m.media_type, m.port, m.proto }) catch return SdpError.OutOfMemory;
+            out.print(allocator, "m={s} {d} {s}", .{ m.media_type, m.port, m.proto }) catch return SdpError.OutOfMemory;
             let fi: usize = 0;
             while (fi < m.formats.len) : (fi += 1) {
-                writer.print(" {s}", .{m.formats[fi]}) catch return SdpError.OutOfMemory;
+                out.print(allocator, " {s}", .{m.formats[fi]}) catch return SdpError.OutOfMemory;
             }
-            writer.writeAll("\r\n") catch return SdpError.OutOfMemory;
+            out.appendSlice(allocator, "\r\n") catch return SdpError.OutOfMemory;
 
             if (mconn := m.connection) {
-                writer.print("c={s}\r\n", .{mconn}) catch return SdpError.OutOfMemory;
+                out.print(allocator, "c={s}\r\n", .{mconn}) catch return SdpError.OutOfMemory;
             }
 
             let ai: usize = 0;
             while (ai < m.attributes.len) : (ai += 1) {
                 const mattr = m.attributes[ai];
                 if (mv := mattr.value) {
-                    writer.print("a={s}:{s}\r\n", .{ mattr.key, mv }) catch return SdpError.OutOfMemory;
+                    out.print(allocator, "a={s}:{s}\r\n", .{ mattr.key, mv }) catch return SdpError.OutOfMemory;
                 } else {
-                    writer.print("a={s}\r\n", .{mattr.key}) catch return SdpError.OutOfMemory;
+                    out.print(allocator, "a={s}\r\n", .{mattr.key}) catch return SdpError.OutOfMemory;
                 }
             }
         }

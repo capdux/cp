@@ -86,8 +86,7 @@ const ChanCtx = struct {
 fn chanSender(ch: *BoundedChannel(u64)) {
     let i: u64 = 1;
     while (i <= 500) {
-        const res = ch.send(i);
-        if (res == .err) unreachable;
+        ch.send(i) catch unreachable;
         i += 1;
     }
 }
@@ -172,7 +171,7 @@ fn runTest3(): bool {
     const alloc = if (builtin.is_test) std.testing.allocator else gpa.allocator();
 
     {
-        let ch = BoundedChannel(u64).init(alloc, 8).ok;
+        let ch = BoundedChannel(u64).init(alloc, 8) catch return false;
         defer ch.deinit();
 
         let ctx = ChanCtx{
@@ -231,32 +230,35 @@ fn runTest4(): bool {
     const alloc = if (builtin.is_test) std.testing.allocator else gpa.allocator();
 
     {
-        let ch = BoundedChannel(u32).init(alloc, 2).ok;
+        let ch = BoundedChannel(u32).init(alloc, 2) catch return false;
         defer ch.deinit();
 
-        if (ch.trySend(100) == .err) return false;
-        if (ch.trySend(200) == .err) return false;
+        ch.trySend(100) catch return false;
+        ch.trySend(200) catch return false;
 
         let got_full = false;
-        const full_res = ch.trySend(300);
-        if (full_res == .err and full_res.err == ChannelError.QueueFull) {
-            got_full = true;
-        }
+        ch.trySend(300) catch |e| {
+            if (e == ChannelError.QueueFull) {
+                got_full = true;
+            }
+        };
         if (!got_full) return false;
 
         ch.close();
         let got_closed_try = false;
-        const closed_try_res = ch.trySend(400);
-        if (closed_try_res == .err and closed_try_res.err == ChannelError.ChannelClosed) {
-            got_closed_try = true;
-        }
+        ch.trySend(400) catch |e| {
+            if (e == ChannelError.ChannelClosed) {
+                got_closed_try = true;
+            }
+        };
         if (!got_closed_try) return false;
 
         let got_closed_send = false;
-        const closed_send_res = ch.send(500);
-        if (closed_send_res == .err and closed_send_res.err == ChannelError.ChannelClosed) {
-            got_closed_send = true;
-        }
+        ch.send(500) catch |e| {
+            if (e == ChannelError.ChannelClosed) {
+                got_closed_send = true;
+            }
+        };
         if (!got_closed_send) return false;
 
         if (ch.recv().? != 100) return false;
@@ -283,9 +285,9 @@ fn runTest5(): bool {
     const alloc = if (builtin.is_test) std.testing.allocator else gpa.allocator();
 
     {
-        let ch = cap.ds.BoundedChannel(u64).init(alloc, 16).ok;
+        let ch = cap.ds.BoundedChannel(u64).init(alloc, 16) catch return false;
         defer ch.deinit();
-        if (ch.trySend(123) == .err) return false;
+        ch.trySend(123) catch return false;
         if (ch.len() != 1) return false;
         if (ch.tryRecv().? != 123) return false;
         if (ch.tryRecv() != null) return false;

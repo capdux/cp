@@ -24,7 +24,7 @@ fn bytesEq(a: []const u8, b: []const u8): bool {
     return true;
 }
 
-test("ls_opts: default '.', bundled short flags, long flags & '--' sentinel") {
+test("ls_opts: default '.', bundled short flags, long flags & '--' sentinel", fn()! {
     const empty: [0]([]const u8) = [];
     const p_def = LsPlan.parse(empty[0..])?;
     if (p_def.pathsSlice().len != 1 || !bytesEq(p_def.pathsSlice()[0], ".")) {
@@ -50,9 +50,9 @@ test("ls_opts: default '.', bundled short flags, long flags & '--' sentinel") {
     if (p1.opts.long_listing || !p1.opts.one_per_line || !p1.opts.show_all || p1.opts.sort_key != LsSortKey.None) {
         return err.OverridePrecedenceFailed;
     }
-}
+});
 
-test("ls_opts: hidden dotfile, '.'/'..' & backup '~' filtering rules") {
+test("ls_opts: hidden dotfile, '.'/'..' & backup '~' filtering rules", fn()! {
     const o_default = LsOpts{};
     if (o_default.shouldIncludeName(".") || o_default.shouldIncludeName("..") ||
         o_default.shouldIncludeName(".env") || !o_default.shouldIncludeName("main.cp"))
@@ -75,9 +75,9 @@ test("ls_opts: hidden dotfile, '.'/'..' & backup '~' filtering rules") {
     {
         return err.AllAndBackupFilterFailed;
     }
-}
+});
 
-test("ls_opts: POSIX 10-char mode string formatting including special bits") {
+test("ls_opts: POSIX 10-char mode string formatting including special bits", fn()! {
     let buf: [16]u8 = [0; 16];
 
     const n1 = formatLsMode(LsEntryKind.Directory, 0o755, buf[0..])?;
@@ -95,9 +95,9 @@ test("ls_opts: POSIX 10-char mode string formatting including special bits") {
 
     const n5 = formatLsMode(LsEntryKind.File, 0o7644, buf[0..])?;
     if (!bytesEq(buf[0..n5], "-rwSr-Sr-T")) return err.SpecialNoExecBitsMismatch;
-}
+});
 
-test("ls_opts: integer human-readable size formatting & classify indicators") {
+test("ls_opts: integer human-readable size formatting & classify indicators", fn()! {
     let buf: [16]u8 = [0; 16];
 
     const n0 = formatLsHumanSize(0, buf[0..])?;
@@ -128,9 +128,9 @@ test("ls_opts: integer human-readable size formatting & classify indicators") {
     if (e_dir.indicatorChar(o_p).? != '/' || e_bin.indicatorChar(o_p) != null) {
         return err.SlashIndicatorFailed;
     }
-}
+});
 
-test("ls_opts: in-place sorting by Name, Size (-S), Mtime (-t), reverse (-r) & dirs-first") {
+test("ls_opts: in-place sorting by Name, Size (-S), Mtime (-t), reverse (-r) & dirs-first", fn()! {
     let items: [4]LsEntryMeta = [
         LsEntryMeta{ name: "z.txt", kind: LsEntryKind.File, size: 100, mtime_sec: 1000 },
         LsEntryMeta{ name: "alpha", kind: LsEntryKind.Directory, size: 4096, mtime_sec: 500 },
@@ -159,9 +159,9 @@ test("ls_opts: in-place sorting by Name, Size (-S), Mtime (-t), reverse (-r) & d
     {
         return err.MtimeReverseSortFailed;
     }
-}
+});
 
-test("ls_opts: unsorted (-U/-f) preserves original order round-trip") {
+test("ls_opts: unsorted (-U/-f) preserves original order round-trip", fn()! {
     let items: [3]LsEntryMeta = [
         LsEntryMeta{ name: "c", size: 1 },
         LsEntryMeta{ name: "a", size: 99 },
@@ -171,9 +171,9 @@ test("ls_opts: unsorted (-U/-f) preserves original order round-trip") {
     if (!bytesEq(items[0].name, "c") || !bytesEq(items[1].name, "a") || !bytesEq(items[2].name, "b")) {
         return err.UnsortedModifiedOrder;
     }
-}
+});
 
-test("ls_opts: malformed options, TooManyPaths & BufferTooSmall boundary guards") {
+test("ls_opts: malformed options, TooManyPaths & BufferTooSmall boundary guards", fn()! {
     const bad_short: [1]([]const u8) = ["-Z"];
     let caught_short = false;
     * = LsPlan.parse(bad_short[0..]) catch {
@@ -209,4 +209,4 @@ test("ls_opts: malformed options, TooManyPaths & BufferTooSmall boundary guards"
         caught_sz_buf = true;
     };
     if (!caught_sz_buf) return err.ExpectedSizeBufferTooSmall;
-}
+});

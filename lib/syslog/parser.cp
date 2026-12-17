@@ -369,19 +369,19 @@ pub fn parseRfc5424(alloc: std.mem.Allocator, raw: []const u8): SyslogMessage ! 
     pos += 1;
 
     // Allocate header fields with errdefer protection
-    let timestamp = dupOptSlice(alloc, ts_tok)?;
+    let timestamp = dupOptSlice(alloc, ts_tok) catch |e| return e;
     errdefer if (ts := timestamp) alloc.free(ts);
 
-    let hostname = dupOptSlice(alloc, host_tok)?;
+    let hostname = dupOptSlice(alloc, host_tok) catch |e| return e;
     errdefer if (h := hostname) alloc.free(h);
 
-    let app_name = dupOptSlice(alloc, app_tok)?;
+    let app_name = dupOptSlice(alloc, app_tok) catch |e| return e;
     errdefer if (a := app_name) alloc.free(a);
 
-    let proc_id = dupOptSlice(alloc, proc_tok)?;
+    let proc_id = dupOptSlice(alloc, proc_tok) catch |e| return e;
     errdefer if (p := proc_id) alloc.free(p);
 
-    let msg_id = dupOptSlice(alloc, msgid_tok)?;
+    let msg_id = dupOptSlice(alloc, msgid_tok) catch |e| return e;
     errdefer if (m := msg_id) alloc.free(m);
 
     // STRUCTURED-DATA
@@ -561,7 +561,7 @@ pub fn parseRfc3164(alloc: std.mem.Allocator, raw: []const u8): SyslogMessage ! 
         app_name: app_name,
         proc_id: proc_id,
         msg_id: null,
-        structured_data: &[],
+        structured_data: [],
         message: message,
         is_rfc5424: false,
         allocator: alloc,

@@ -13,7 +13,7 @@ import {
     StreamingMedian,
 } from "cap:time";
 
-test("1. IndexedMinHeap out-of-order push, peek/pop strict ordering, negative priorities and multi-round stress") {
+fn testIndexedMinHeapOrderingAndStress(): !void {
     const alloc = std.testing.allocator;
     let pq = IndexedMinHeap<i64>.init(alloc);
     defer pq.deinit();
@@ -66,7 +66,7 @@ test("1. IndexedMinHeap out-of-order push, peek/pop strict ordering, negative pr
     expect_eq(pq.containsHandle(h3), false);
 }
 
-test("2. IndexedMinHeap updatePriority sift-up/down, removeByHandle and InvalidHandle ABA protection") {
+fn testIndexedMinHeapUpdateRemoveAba(): !void {
     const alloc = std.testing.allocator;
     let pq = IndexedMinHeap<i32>.init(alloc);
     defer pq.deinit();
@@ -136,7 +136,7 @@ test("2. IndexedMinHeap updatePriority sift-up/down, removeByHandle and InvalidH
     expect_eq(pq.isEmpty(), true);
 }
 
-test("3. BoundedTopK 1200-item streaming top-5 descending output and InvalidCapacity guard") {
+fn testBoundedTopK(): !void {
     const alloc = std.testing.allocator;
 
     // InvalidCapacity when k == 0
@@ -185,7 +185,7 @@ test("3. BoundedTopK 1200-item streaming top-5 descending output and InvalidCapa
     expect_eq(partial[1].value, 1);
 }
 
-test("4. StreamingMedian odd/even, out-of-order & negative values and EmptyQueue guard") {
+fn testStreamingMedian(): !void {
     const alloc = std.testing.allocator;
     let sm = StreamingMedian.init(alloc);
     defer sm.deinit();
@@ -227,10 +227,10 @@ test("4. StreamingMedian odd/even, out-of-order & negative values and EmptyQueue
     expect_eq(err_after_clear, true);
 }
 
-test("5. Dynamic cap.pqueue namespace mount and std.testing.allocator zero-leak verification") {
+fn testCapPQueueDynamicMount(): !void {
     const alloc = std.testing.allocator;
 
-    let pq = cap.time.IndexedMinHeap<i32>.init(alloc);
+    let pq = cap.time.IndexedMinHeap(i32).init(alloc);
     defer pq.deinit();
     const h1 = pq.push(20, 200)?;
     const h2 = pq.push(10, 100)?;
@@ -238,7 +238,7 @@ test("5. Dynamic cap.pqueue namespace mount and std.testing.allocator zero-leak 
     expect_eq(pq.pop().?.value, 100 * 2); // h1 with prio 5
     expect_eq(pq.pop().?.handle, h2);
 
-    let topk = cap.time.BoundedTopK<i32>.init(alloc, 2)?;
+    let topk = cap.time.BoundedTopK(i32).init(alloc, 2)?;
     defer topk.deinit();
     topk.push(1.0, 10)?;
     topk.push(9.0, 90)?;
@@ -254,4 +254,22 @@ test("5. Dynamic cap.pqueue namespace mount and std.testing.allocator zero-leak 
     sm.push(100.0)?;
     sm.push(200.0)?;
     expect_eq(sm.median()?, 150.0);
+}
+
+fn main() {
+    test("1. IndexedMinHeap out-of-order push, peek/pop strict ordering, negative priorities and multi-round stress", () => {
+        testIndexedMinHeapOrderingAndStress()?;
+    });
+    test("2. IndexedMinHeap updatePriority sift-up/down, removeByHandle and InvalidHandle ABA protection", () => {
+        testIndexedMinHeapUpdateRemoveAba()?;
+    });
+    test("3. BoundedTopK 1200-item streaming top-5 descending output and InvalidCapacity guard", () => {
+        testBoundedTopK()?;
+    });
+    test("4. StreamingMedian odd/even, out-of-order & negative values and EmptyQueue guard", () => {
+        testStreamingMedian()?;
+    });
+    test("5. Dynamic cap.pqueue namespace mount and std.testing.allocator zero-leak verification", () => {
+        testCapPQueueDynamicMount()?;
+    });
 }

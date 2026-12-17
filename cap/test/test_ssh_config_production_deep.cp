@@ -8,22 +8,20 @@ import {
     getSshOption,
 } from "cap:ssh";
 
-test("ssh_config: matchHostPatterns wildcards and ! negation veto rule") {
+test("ssh_config: matchHostPatterns wildcards and ! negation veto rule", () => {
     expect_eq(matchHostPatterns("*", "anything"), true);
     expect_eq(matchHostPatterns("prod-* staging-?", "prod-web-1"), true);
     expect_eq(matchHostPatterns("prod-* staging-?", "staging-a"), true);
     expect_eq(matchHostPatterns("prod-* staging-?", "staging-ab"), false);
 
-    // 否定模式一票否决（无论出现在通配前还是后）
     expect_eq(matchHostPatterns("*.example.com !bastion.example.com", "app.example.com"), true);
     expect_eq(matchHostPatterns("*.example.com !bastion.example.com", "bastion.example.com"), false);
     expect_eq(matchHostPatterns("!bastion.example.com *.example.com", "bastion.example.com"), false);
-    // 仅有否定模式而无肯定模式匹配，按 ssh_config(5) 不匹配
     expect_eq(matchHostPatterns("!bastion.example.com", "app.example.com"), false);
     expect_eq(matchHostPatterns("*", ""), false);
-}
+});
 
-test("ssh_config: resolveSshConfig first-obtained-value-wins with Host * fallback") {
+test("ssh_config: resolveSshConfig first-obtained-value-wins with Host * fallback", () => {
     const content =
         "\xEF\xBB\xBF" ++
         "# Production cluster\n" ++
@@ -41,7 +39,6 @@ test("ssh_config: resolveSshConfig first-obtained-value-wins with Host * fallbac
         "  ForwardAgent no\n" ++
         "  StrictHostKeyChecking accept-new\n";
 
-    // prod-api 命中首块，后续 Host * 仅补全未设置字段（StrictHostKeyChecking）
     const c_api = resolveSshConfig(content, "prod-api");
     expect_eq(std.mem.eql(u8, c_api.hostname.?, "10.0.1.50"), true);
     expect_eq(std.mem.eql(u8, c_api.user.?, "deploy"), true);
@@ -51,16 +48,15 @@ test("ssh_config: resolveSshConfig first-obtained-value-wins with Host * fallbac
     expect_eq(c_api.forward_agent.?, true);
     expect_eq(std.mem.eql(u8, c_api.strict_host_key_checking.?, "accept-new"), true);
 
-    // prod-bastion 被 !prod-bastion 否决，落入 Host * 全局回退
     const c_bastion = resolveSshConfig(content, "prod-bastion");
     expect_eq(c_bastion.hostname == null, true);
     expect_eq(std.mem.eql(u8, c_bastion.user.?, "ubuntu"), true);
     expect_eq(c_bastion.port.?, 22);
     expect_eq(c_bastion.forward_agent.?, false);
     expect_eq(std.mem.eql(u8, c_bastion.strict_host_key_checking.?, "accept-new"), true);
-}
+});
 
-test("ssh_config: getSshOption custom options, case-insensitivity and Key=Value syntax") {
+test("ssh_config: getSshOption custom options, case-insensitivity and Key=Value syntax", () => {
     const content =
         "ServerAliveInterval 60\n" ++
         "Host db-*\n" ++
@@ -69,14 +65,13 @@ test("ssh_config: getSshOption custom options, case-insensitivity and Key=Value 
         "Host *\n" ++
         "  Compression no\n";
 
-    // 全局前置 ServerAliveInterval 60 先出现，优先生效
     expect_eq(std.mem.eql(u8, getSshOption(content, "db-primary", "serveraliveinterval").?, "60"), true);
     expect_eq(std.mem.eql(u8, getSshOption(content, "db-primary", "COMPRESSION").?, "yes"), true);
     expect_eq(std.mem.eql(u8, getSshOption(content, "web-1", "compression").?, "no"), true);
     expect_eq(getSshOption(content, "web-1", "UnknownOption") == null, true);
-}
+});
 
-test("ssh_config: Match all block and CRLF line endings") {
+test("ssh_config: Match all block and CRLF line endings", () => {
     const content =
         "Match all\r\n" ++
         "  User global_user\r\n" ++
@@ -85,9 +80,9 @@ test("ssh_config: Match all block and CRLF line endings") {
     const c = resolveSshConfig(content, "any-host");
     expect_eq(std.mem.eql(u8, c.user.?, "global_user"), true);
     expect_eq(c.port.?, 2200);
-}
+});
 
-test("ssh_config: invalid port and invalid boolean values safely ignored") {
+test("ssh_config: invalid port and invalid boolean values safely ignored", () => {
     const content =
         "Host test\n" ++
         "  Port 99999\n" ++
@@ -98,4 +93,4 @@ test("ssh_config: invalid port and invalid boolean values safely ignored") {
     const c = resolveSshConfig(content, "test");
     expect_eq(c.port.?, 2222);
     expect_eq(c.forward_agent.?, false);
-}
+});

@@ -1,7 +1,7 @@
 // cap/test/test_shell_exit_export_production_deep.cp
 // Deep production tests for cap:shell POSIX exit code & export declaration codec (exit_export.cp)
 
-import { test, expect_eq, expect_true, expect_false } from "cap:test";
+import { test, expect_eq, expect_true } from "cap:test";
 import {
     SHELL_EXIT_SUCCESS,
     SHELL_EXIT_GENERAL_ERROR,
@@ -65,8 +65,8 @@ test("shell.exit_export: parseExitArgs 0/1/many arguments and signal exit codes"
     // SIGINT (2) -> 130, SIGTERM (15) -> 143
     expect_eq(exitCodeFromSignal(2), 130);
     expect_eq(exitCodeFromSignal(15), 143);
-    expect_false(isSignalExitCode(128));
-    expect_false(isSignalExitCode(0));
+    expect_true(!isSignalExitCode(128));
+    expect_true(!isSignalExitCode(0));
 
     let too_many = false;
     * = parseExitArgs(two[0..], 0) catch { too_many = true; };
@@ -79,12 +79,12 @@ test("shell.exit_export: isValidShellIdentifier POSIX rules", () => {
     expect_true(isValidShellIdentifier("a"));
     expect_true(isValidShellIdentifier("foo_bar_99"));
 
-    expect_false(isValidShellIdentifier(""));
-    expect_false(isValidShellIdentifier("1ABC"));
-    expect_false(isValidShellIdentifier("FOO-BAR"));
-    expect_false(isValidShellIdentifier("FOO.BAR"));
-    expect_false(isValidShellIdentifier("FOO=BAR"));
-    expect_false(isValidShellIdentifier(" A"));
+    expect_true(!isValidShellIdentifier(""));
+    expect_true(!isValidShellIdentifier("1ABC"));
+    expect_true(!isValidShellIdentifier("FOO-BAR"));
+    expect_true(!isValidShellIdentifier("FOO.BAR"));
+    expect_true(!isValidShellIdentifier("FOO=BAR"));
+    expect_true(!isValidShellIdentifier(" A"));
 });
 
 test("shell.exit_export: parseExportArg assignment, empty value & mark-only forms", () => {
@@ -109,7 +109,7 @@ test("shell.exit_export: parseExportArg assignment, empty value & mark-only form
     const e4 = parseExportArg("EXISTING_VAR") catch { expect_true(false); return; };
     expect_eq(e4.name, "EXISTING_VAR");
     expect_eq(e4.value, "");
-    expect_false(e4.has_value);
+    expect_true(!e4.has_value);
 });
 
 test("shell.exit_export: formatExportLine and malformed input error guards", () => {

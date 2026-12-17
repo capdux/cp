@@ -125,7 +125,6 @@ fn testLeaseTtlPreemptionAndMonotonicFencing(): !void {
         if (e == LockError.LockBusy) {
             busy = true;
         }
-        tok1
     };
     expect_eq(busy, true);
 
@@ -160,7 +159,6 @@ fn testLeaseRenewReleaseAndSplitBrainGuard(): !void {
         if (e == LockError.NotOwner) {
             wrong_owner_renew = true;
         }
-        tok1
     };
     expect_eq(wrong_owner_renew, true);
 
@@ -188,7 +186,6 @@ fn testLeaseRenewReleaseAndSplitBrainGuard(): !void {
         if (e == LockError.NotOwner || e == LockError.LeaseExpired) {
             stale_renew = true;
         }
-        tok2
     };
     expect_eq(stale_renew, true);
 }
