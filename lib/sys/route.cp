@@ -77,7 +77,12 @@ pub fn parseHexIpv4Le(hex8: []const u8): ([4]u8)? {
     const b1 = parseHexByte(hex8[2], hex8[3]) ?? return null;
     const b2 = parseHexByte(hex8[4], hex8[5]) ?? return null;
     const b3 = parseHexByte(hex8[6], hex8[7]) ?? return null;
-    return [b3, b2, b1, b0];
+    let out: [4]u8 = [0; 4];
+    out[0] = b3;
+    out[1] = b2;
+    out[2] = b1;
+    out[3] = b0;
+    return out;
 }
 
 @[Copy, Clone, PartialEq, Eq, Debug, Hash]

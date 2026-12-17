@@ -216,7 +216,7 @@ pub struct FlightRecorder {
         if (_.live_events == 0 || _.used_bytes < FLIGHT_LOG_RECORD_HEADER_SIZE) return false;
         let hdr_arr: [FLIGHT_LOG_RECORD_HEADER_SIZE]u8 = [0; FLIGHT_LOG_RECORD_HEADER_SIZE];
         let hdr_s: []u8 = hdr_arr[0..];
-        _.ringReadBytes(_.read_pos, *hdr_s);
+        _.ringReadBytes(_.read_pos, hdr_s);
         const plen: usize = readU16Le(hdr_arr[0..], 20) as usize;
         const rec_size: usize = FLIGHT_LOG_RECORD_HEADER_SIZE + plen;
         if (rec_size > _.used_bytes) return false;
@@ -253,12 +253,12 @@ pub struct FlightRecorder {
 
         let hdr_arr: [FLIGHT_LOG_RECORD_HEADER_SIZE]u8 = [0; FLIGHT_LOG_RECORD_HEADER_SIZE];
         let hdr_s: []u8 = hdr_arr[0..];
-        writeU64Le(*hdr_s, 0, _.next_seq_id);
-        writeU64Le(*hdr_s, 8, timestamp_ns);
-        writeU16Le(*hdr_s, 16, event_kind);
+        writeU64Le(hdr_s, 0, _.next_seq_id);
+        writeU64Le(hdr_s, 8, timestamp_ns);
+        writeU16Le(hdr_s, 16, event_kind);
         hdr_arr[18] = severity;
         hdr_arr[19] = 0;
-        writeU16Le(*hdr_s, 20, payload.len as u16);
+        writeU16Le(hdr_s, 20, payload.len as u16);
 
         _.ringWriteBytes(hdr_arr[0..]);
         if (payload.len > 0) {
@@ -316,7 +316,7 @@ pub struct FlightRecorder {
         while (idx < _.live_events) : (idx += 1) {
             let hdr_arr: [FLIGHT_LOG_RECORD_HEADER_SIZE]u8 = [0; FLIGHT_LOG_RECORD_HEADER_SIZE];
             let hdr_s: []u8 = hdr_arr[0..];
-            _.ringReadBytes(scan_pos, *hdr_s);
+            _.ringReadBytes(scan_pos, hdr_s);
             const seq: u64 = readU64Le(hdr_arr[0..], 0);
             const plen: usize = readU16Le(hdr_arr[0..], 20) as usize;
             if (seq > after_seq_id) {
@@ -344,7 +344,7 @@ pub struct FlightRecorder {
         while (idx < _.live_events && written < limit) : (idx += 1) {
             let hdr_arr: [FLIGHT_LOG_RECORD_HEADER_SIZE]u8 = [0; FLIGHT_LOG_RECORD_HEADER_SIZE];
             let hdr_s: []u8 = hdr_arr[0..];
-            _.ringReadBytes(scan_pos, *hdr_s);
+            _.ringReadBytes(scan_pos, hdr_s);
             const seq: u64 = readU64Le(hdr_arr[0..], 0);
             const ts: u64 = readU64Le(hdr_arr[0..], 8);
             const kind: u16 = readU16Le(hdr_arr[0..], 16);
@@ -363,7 +363,7 @@ pub struct FlightRecorder {
                     };
                     if (plen > 0 && plen <= FLIGHT_LOG_MAX_PAYLOAD) {
                         let p_s: []u8 = ev.payload[0..plen];
-                        _.ringReadBytes((scan_pos + FLIGHT_LOG_RECORD_HEADER_SIZE) & RING_MASK, *p_s);
+                        _.ringReadBytes((scan_pos + FLIGHT_LOG_RECORD_HEADER_SIZE) & RING_MASK, p_s);
                     }
                     out_events[written] = ev;
                     written += 1;
@@ -393,7 +393,7 @@ pub struct FlightRecorder {
 
         if (_.used_bytes > 0) {
             let body_s: []u8 = out_buf[FLIGHT_LOG_DUMP_HEADER_SIZE .. FLIGHT_LOG_DUMP_HEADER_SIZE + _.used_bytes];
-            _.ringReadBytes(_.read_pos, *body_s);
+            _.ringReadBytes(_.read_pos, body_s);
         }
 
         const crc_off: usize = FLIGHT_LOG_DUMP_HEADER_SIZE + _.used_bytes;

@@ -66,20 +66,20 @@ fn cellDisplayWidth(s: []const u8): usize {
         // Decode UTF-8 multi-byte codepoint
         if ((b & 0xE0) == 0xC0 && i + 1 < s.len) {
             const cp: u32 = (((b & 0x1F) as u32) << 6) | ((s[i + 1] & 0x3F) as u32);
-            width += if (isWideCodepoint(cp)) 2 else 1;
+            if (isWideCodepoint(cp)) { width += 2; } else { width += 1; }
             i += 2;
         } else if ((b & 0xF0) == 0xE0 && i + 2 < s.len) {
             const cp: u32 = (((b & 0x0F) as u32) << 12) |
                 (((s[i + 1] & 0x3F) as u32) << 6) |
                 ((s[i + 2] & 0x3F) as u32);
-            width += if (isWideCodepoint(cp)) 2 else 1;
+            if (isWideCodepoint(cp)) { width += 2; } else { width += 1; }
             i += 3;
         } else if ((b & 0xF8) == 0xF0 && i + 3 < s.len) {
             const cp: u32 = (((b & 0x07) as u32) << 18) |
                 (((s[i + 1] & 0x3F) as u32) << 12) |
                 (((s[i + 2] & 0x3F) as u32) << 6) |
                 ((s[i + 3] & 0x3F) as u32);
-            width += if (isWideCodepoint(cp)) 2 else 1;
+            if (isWideCodepoint(cp)) { width += 2; } else { width += 1; }
             i += 4;
         } else {
             width += 1;

@@ -44,7 +44,7 @@ fn runTest1(): !void {
     const second_nl_rel = std.mem.indexOfScalar(u8, encoded[body_start..], '\n').?;
     expect_eq(second_nl_rel, 64 as usize);
 
-    const parsed_single = parseFirst(alloc, encoded)?;
+    const parsed_single = parseFirst(alloc, encoded) catch |e| return e;
     expect_eq(parsed_single != null, true);
     let first_blk = parsed_single.?;
     defer first_blk.deinit(alloc);
@@ -221,22 +221,22 @@ fn runTest5(): !void {
     expect_eq(no_blocks.len, 0 as usize);
 }
 
-test("cap:pem single/multi-block chain parse, comments, CRLF & 64-col wrapping") {
+test("cap:pem single/multi-block chain parse, comments, CRLF & 64-col wrapping", () => {
     runTest1() catch unreachable;
-}
+});
 
-test("cap:pem RFC 1421 Proc-Type/DEK-Info headers encodeWithHeaders & parse") {
+test("cap:pem RFC 1421 Proc-Type/DEK-Info headers encodeWithHeaders & parse", () => {
     runTest2() catch unreachable;
-}
+});
 
-test("cap:pem error interception: MismatchedEndLabel, MissingEndMarker, InvalidBase64, EmptyPayload") {
+test("cap:pem error interception: MismatchedEndLabel, MissingEndMarker, InvalidBase64, EmptyPayload", () => {
     runTest3() catch unreachable;
-}
+});
 
-test("cap:pem InvalidLabel & TooManyBlocks resource exhaustion guard") {
+test("cap:pem InvalidLabel & TooManyBlocks resource exhaustion guard", () => {
     runTest4() catch unreachable;
-}
+});
 
-test("cap.pem dynamic mount & std.testing.allocator zero-leak verification") {
+test("cap.pem dynamic mount & std.testing.allocator zero-leak verification", () => {
     runTest5() catch unreachable;
-}
+});

@@ -27,14 +27,14 @@ fn containsIgnoreCase(haystack: []const u8, needle: []const u8): bool {
     return false;
 }
 
-export enum ColorLevel {
+pub enum ColorLevel {
     none,
     basic16,
     ansi256,
     truecolor,
 }
 
-export struct ColorEnv {
+pub struct ColorEnv {
     is_tty: bool,
     no_color: ([]const u8)?,
     force_color: ([]const u8)?,
@@ -63,7 +63,7 @@ export struct ColorEnv {
 }
 
 /// Parse `FORCE_COLOR` value ("0"/"false" -> none, "1"/"true"/"" -> basic16, "2" -> ansi256, "3" -> truecolor).
-export fn parseForceColor(val: []const u8): ColorLevel? {
+pub fn parseForceColor(val: []const u8): ColorLevel? {
     if (val.len == 0) return ColorLevel.basic16;
     if (eqIgnoreCase(val, "0") || eqIgnoreCase(val, "false")) return ColorLevel.none;
     if (eqIgnoreCase(val, "1") || eqIgnoreCase(val, "true")) return ColorLevel.basic16;
@@ -73,7 +73,7 @@ export fn parseForceColor(val: []const u8): ColorLevel? {
 }
 
 /// Detect terminal color support level following no-color.org, force-color.org, CLICOLOR, and Bun conventions.
-export fn detectColorLevel(env: ColorEnv): ColorLevel {
+pub fn detectColorLevel(env: ColorEnv): ColorLevel {
     // 1. FORCE_COLOR takes precedence when explicitly set
     if (fc := env.force_color) {
         if (lvl := parseForceColor(fc)) {
@@ -160,10 +160,10 @@ export fn detectColorLevel(env: ColorEnv): ColorLevel {
     return ColorLevel.none;
 }
 
-export fn supportsColor(env: ColorEnv): bool {
+pub fn supportsColor(env: ColorEnv): bool {
     return detectColorLevel(env) != ColorLevel.none;
 }
 
-export fn supportsTruecolor(env: ColorEnv): bool {
+pub fn supportsTruecolor(env: ColorEnv): bool {
     return detectColorLevel(env) == ColorLevel.truecolor;
 }

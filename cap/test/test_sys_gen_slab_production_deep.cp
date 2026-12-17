@@ -138,7 +138,7 @@ test("gen_slab: clear invalidates all historical handles and restores full capac
     while (k < 6) : (k += 1) {
         const fresh = pool.alloc(@intCast(500 + k)) ?? return;
         expect_eq(fresh.generation > old_handles[fresh.index as usize].generation, true);
-        expect_eq(pool.get(fresh) ?? 0, @intCast(500 + k));
+        expect_eq(pool.get(fresh) ?? 0, (500 + k) as u64);
     }
     expect_eq(pool.stats().live_count, 6);
 });

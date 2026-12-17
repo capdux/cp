@@ -68,19 +68,19 @@ test("cli pm_view: PmViewSpec parsing, scoped %2F URL encoding, and invalid guar
     expect(strEql(scoped.version, "^18.2.0"));
 
     let url_buf: [128]u8 = [0; 128];
-    const u1 = plain.buildRegistryUrl("https://registry.npmjs.org///", url_buf[0..])?;
-    expect(strEql(url_buf[0..u1], "https://registry.npmjs.org/react"));
+    const url1 = plain.buildRegistryUrl("https://registry.npmjs.org///", url_buf[0..])?;
+    expect(strEql(url_buf[0..url1], "https://registry.npmjs.org/react"));
 
-    const u2 = scoped.buildRegistryUrl("https://registry.npmjs.org/", url_buf[0..])?;
-    expect(strEql(url_buf[0..u2], "https://registry.npmjs.org/@types%2Freact"));
+    const url2 = scoped.buildRegistryUrl("https://registry.npmjs.org/", url_buf[0..])?;
+    expect(strEql(url_buf[0..url2], "https://registry.npmjs.org/@types%2Freact"));
 
     // Invalid specs rejected
     let rejected: usize = 0;
-    if (_ := PmViewSpec.parse("react@")) {} else { rejected += 1; }
-    if (_ := PmViewSpec.parse("@scope")) {} else { rejected += 1; }
-    if (_ := PmViewSpec.parse("@scope/")) {} else { rejected += 1; }
-    if (_ := PmViewSpec.parse("@/pkg")) {} else { rejected += 1; }
-    if (_ := cur1.buildRegistryUrl("https://registry.npmjs.org", url_buf[0..])) {} else { rejected += 1; }
+    if ((PmViewSpec.parse("react@") catch null) == null) { rejected += 1; }
+    if ((PmViewSpec.parse("@scope") catch null) == null) { rejected += 1; }
+    if ((PmViewSpec.parse("@scope/") catch null) == null) { rejected += 1; }
+    if ((PmViewSpec.parse("@/pkg") catch null) == null) { rejected += 1; }
+    if ((cur1.buildRegistryUrl("https://registry.npmjs.org", url_buf[0..]) catch null) == null) { rejected += 1; }
     expect_eq(rejected, 5);
 });
 
@@ -116,14 +116,14 @@ test("cli pm_view: PmPropertyPath dot and bracket index parsing with invalid gua
 
     // Invalid paths rejected
     let rejected: usize = 0;
-    if (_ := PmPropertyPath.parse("")) {} else { rejected += 1; }
-    if (_ := PmPropertyPath.parse(".leading")) {} else { rejected += 1; }
-    if (_ := PmPropertyPath.parse("trailing.")) {} else { rejected += 1; }
-    if (_ := PmPropertyPath.parse("a..b")) {} else { rejected += 1; }
-    if (_ := PmPropertyPath.parse("a[]")) {} else { rejected += 1; }
-    if (_ := PmPropertyPath.parse("a[abc]")) {} else { rejected += 1; }
-    if (_ := PmPropertyPath.parse("a[0")) {} else { rejected += 1; }
-    if (_ := PmPropertyPath.parse("a]")) {} else { rejected += 1; }
+    if ((PmPropertyPath.parse("") catch null) == null) { rejected += 1; }
+    if ((PmPropertyPath.parse(".leading") catch null) == null) { rejected += 1; }
+    if ((PmPropertyPath.parse("trailing.") catch null) == null) { rejected += 1; }
+    if ((PmPropertyPath.parse("a..b") catch null) == null) { rejected += 1; }
+    if ((PmPropertyPath.parse("a[]") catch null) == null) { rejected += 1; }
+    if ((PmPropertyPath.parse("a[abc]") catch null) == null) { rejected += 1; }
+    if ((PmPropertyPath.parse("a[0") catch null) == null) { rejected += 1; }
+    if ((PmPropertyPath.parse("a]") catch null) == null) { rejected += 1; }
     expect_eq(rejected, 8);
 });
 
@@ -217,9 +217,9 @@ test("cli pm_view: BufferTooSmall guards across all formatters", fn()! {
 
     let tiny: [8]u8 = [0; 8];
     let errs: usize = 0;
-    if (_ := spec.buildRegistryUrl("https://registry.npmjs.org", tiny[0..])) {} else { errs += 1; }
-    if (_ := summary.formatCard(tiny[0..])) {} else { errs += 1; }
-    if (_ := formatRecentVersionsHint(vers[0..], tiny[0..])) {} else { errs += 1; }
-    if (_ := formatPmViewJsonError("err", "pkg@1", null, tiny[0..])) {} else { errs += 1; }
+    if ((spec.buildRegistryUrl("https://registry.npmjs.org", tiny[0..]) catch null) == null) { errs += 1; }
+    if ((summary.formatCard(tiny[0..]) catch null) == null) { errs += 1; }
+    if ((formatRecentVersionsHint(vers[0..], tiny[0..]) catch null) == null) { errs += 1; }
+    if ((formatPmViewJsonError("err", "pkg@1", null, tiny[0..]) catch null) == null) { errs += 1; }
     expect_eq(errs, 4);
 });

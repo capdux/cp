@@ -158,3 +158,7 @@
 - `cpc/src/codegen/runtime_emit.rs`（已同步 `cpc_dev` 并原子部署 Release `cpc`）：`cp_eq` 新增编译期 `.error_union == .error_set` 双向解包比较支持。
 - `lib/codec/base64url.cp`、`lib/csrf/token.cp`、`lib/text/hexDump.cp`、`cap/test/test_csrf_production_deep.cp`：完成 Zig 0.17 `trimEnd`/`Io.Clock`/`Io.random`/`u5` 移位迁移，3/3（15/15 子测）全绿（Encoding/HTML/XML/MD/Web 深度矩阵 **17/17 PASS**）。
 - `lib/finance/ledger.cp`、`lib/semver/sort.cp`、`lib/time/uuidV7.cp` 与 7 个 `test_{glob,ledger,semver,ulid,uuid}_*_production_deep.cp`：修复 `Ledger.createAccount` 错误联合返回、`Uuid` 5 个静态构造函数缺失 `static` 与 `semver/sort` 导出签名，Finance/Science/Semver/UUID/Regex 深度矩阵 **15/15 PASS**（原 7/15）。
+
+### 修改 (Changed — 2026-12-18 Batch 25)
+- `lib/ansi/sgr.cp`、`lib/cli/{color,tableRender}.cp`、`lib/sys/{route,flightLog}.cp` 与 16 个 `test_{ansi,cli,os,proc,sys}_*_production_deep.cp`：修复 `sgr.cp` `first` 指针、`cli/color.cp` 非 C-ABI 导出、`tableRender.cp` `comptime_int`、`route.cp` 定长数组返回与 `flightLog.cp` 切片双取址，CLI/OS/Proc/Sys/ANSI 深度矩阵 **43/43 PASS**（原 23/43）。
+- `lib/cbor/tag.cp` 与 6 个 `test_{bencode,cbor,msgpack,pem}_*_production_deep.cp`：Codec/Proto/CBOR/GraphQL/CSV 深度矩阵 **13/15 PASS**（原 8/15），剩余 2 项（`der` & `msgpack_rpc`）转入 Batch 26 清零。

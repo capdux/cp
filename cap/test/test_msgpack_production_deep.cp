@@ -33,7 +33,7 @@ fn expectEncodedBytesEq(alloc: std.mem.Allocator, val: MsgValue, expected: []con
     expect_eq(decoded.eql(val), true);
 }
 
-test("1. Scalars Minimal Compact Encoding & Lossless Round-Trip") {
+fn runTest1(): !void {
     const alloc = std.testing.allocator;
 
     // nil & bool
@@ -94,7 +94,11 @@ test("1. Scalars Minimal Compact Encoding & Lossless Round-Trip") {
     expect_eq(std.mem.eql(u8, dec_bin16.asBin().?, big_bin[0..300]), true);
 }
 
-test("2. Nested Array/Map & FixExt/Ext8/16 Extension Types") {
+test("1. Scalars Minimal Compact Encoding & Lossless Round-Trip", () => {
+    runTest1() catch unreachable;
+});
+
+test("2. Nested Array/Map & FixExt/Ext8/16 Extension Types", () => {
     const alloc = std.testing.allocator;
 
     // Build nested structure using MsgPackWriter + encodeValue
@@ -145,9 +149,9 @@ test("2. Nested Array/Map & FixExt/Ext8/16 Extension Types") {
     const e8 = decoded.get("ext8").?.asExt().?;
     expect_eq(e8.ext_type, -42 as i8);
     expect_eq(std.mem.eql(u8, e8.data, ext8_buf[0..5]), true);
-}
+});
 
-test("3. Security Guards: UnexpectedEof, 0xC1 InvalidFormatTag & TrailingBytes") {
+test("3. Security Guards: UnexpectedEof, 0xC1 InvalidFormatTag & TrailingBytes", () => {
     const alloc = std.testing.allocator;
 
     // 1. Empty input -> UnexpectedEof
@@ -184,9 +188,9 @@ test("3. Security Guards: UnexpectedEof, 0xC1 InvalidFormatTag & TrailingBytes")
         if (e == @as(anyerror, err.TrailingBytes)) trail1 = true;
     };
     expect_eq(trail1, true);
-}
+});
 
-test("4. Resource Exhaustion Protection: MaxDepthExceeded (64-Layer & Custom)") {
+test("4. Resource Exhaustion Protection: MaxDepthExceeded (64-Layer & Custom)", () => {
     const alloc = std.testing.allocator;
     expect_eq(DEFAULT_MAX_DEPTH, 64 as usize);
 
@@ -212,9 +216,9 @@ test("4. Resource Exhaustion Protection: MaxDepthExceeded (64-Layer & Custom)") 
         if (e == @as(anyerror, err.MaxDepthExceeded)) hit_custom = true;
     };
     expect_eq(hit_custom, true);
-}
+});
 
-test("5. Dynamic Lazy Namespace Mounting via `cap.msgpack` & Zero-Leak Verification") {
+test("5. Dynamic Lazy Namespace Mounting via `cap.msgpack` & Zero-Leak Verification", () => {
     const alloc = std.testing.allocator;
 
     let entries: [3]cap.binfmt.MsgMapEntry = [
@@ -234,4 +238,4 @@ test("5. Dynamic Lazy Namespace Mounting via `cap.msgpack` & Zero-Leak Verificat
     expect_eq(std.mem.eql(u8, decoded.get("engine").?.asStr().?, "cp-msgpack"), true);
     expect_eq(decoded.get("ready").?.asBool().?, true);
     expect_eq(decoded.get("offset").?.asInt().?, -99 as i64);
-}
+});

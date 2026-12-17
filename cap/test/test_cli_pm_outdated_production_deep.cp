@@ -1,7 +1,7 @@
 // cap/test/test_cli_pm_outdated_production_deep.cp
 // 深度生产级回归测试：cap:cli 依赖过期分析、Catalog 分组与对齐表格引擎 (lib/cli/pm_outdated.cp)
 
-import { test } from "cap:test";
+import { test, expect } from "cap:test";
 import {
     PM_OUTDATED_MAX_PATTERNS,
     PmOutdatedDepKind,
@@ -44,7 +44,7 @@ fn containsStr(haystack: []const u8, needle: []const u8): bool {
     return false;
 }
 
-test("pm_outdated: semver parsing, prerelease ordering and upgrade classification") {
+fn _case_1(): !void {
     const v1 = PmOutdatedSemver.parse("v1.2.3")?;
     const v1_patch = PmOutdatedSemver.parse("1.2.4+build.99")?;
     const v1_minor = PmOutdatedSemver.parse("1.3.0")?;
@@ -74,8 +74,11 @@ test("pm_outdated: semver parsing, prerelease ordering and upgrade classificatio
         return err.MajorKindMismatch;
     }
 }
+test("pm_outdated: semver parsing, prerelease ordering and upgrade classification", fn() {
+    _case_1() catch { expect(false); return; };
+});
 
-test("pm_outdated: glob matcher and positive/negated filter combinations") {
+fn _case_2(): !void {
     if (!matchOutdatedGlob("eslint*", "eslint-plugin-security")) { return err.PrefixGlobFailed; }
     if (!matchOutdatedGlob("@types/*", "@types/bun")) { return err.ScopeGlobFailed; }
     if (matchOutdatedGlob("@types/*", "typescript")) { return err.ScopeGlobFalsePositive; }
@@ -97,8 +100,11 @@ test("pm_outdated: glob matcher and positive/negated filter combinations") {
     if (mixed.matches("eslint-plugin-sonarjs")) { return err.MixedShouldExcludePlugin; }
     if (mixed.matches("prettier")) { return err.MixedShouldExcludeUnmatched; }
 }
+test("pm_outdated: glob matcher and positive/negated filter combinations", fn() {
+    _case_2() catch { expect(false); return; };
+});
 
-test("pm_outdated: entry display names, upgrade kinds and catalog workspace labels") {
+fn _case_3(): !void {
     const e_dev = PmOutdatedEntry{
         package_name: "eslint",
         dep_kind: PmOutdatedDepKind.Dev,
@@ -134,8 +140,11 @@ test("pm_outdated: entry display names, upgrade kinds and catalog workspace labe
     const def_wn = e_def.formatWorkspaceLabel(buf[0..])?;
     if (!bytesEq(buf[0..def_wn], "catalog (@test/web)")) { return err.DefaultCatalogLabelMismatch; }
 }
+test("pm_outdated: entry display names, upgrade kinds and catalog workspace labels", fn() {
+    _case_3() catch { expect(false); return; };
+});
 
-test("pm_outdated: table skips up-to-date entries and groups shared catalog across workspaces") {
+fn _case_4(): !void {
     let tbl = PmOutdatedTable.init();
     const empty_filter = PmOutdatedFilter.init();
 
@@ -184,8 +193,11 @@ test("pm_outdated: table skips up-to-date entries and groups shared catalog acro
         return err.GroupedCatalogLabelMismatch;
     }
 }
+test("pm_outdated: table skips up-to-date entries and groups shared catalog across workspaces", fn() {
+    _case_4() catch { expect(false); return; };
+});
 
-test("pm_outdated: deterministic sorting puts normal deps before dev/peer/optional") {
+fn _case_5(): !void {
     let tbl = PmOutdatedTable.init();
     const f = PmOutdatedFilter.init();
 
@@ -229,8 +241,11 @@ test("pm_outdated: deterministic sorting puts normal deps before dev/peer/option
         return err.DeterministicSortOrderMismatch;
     }
 }
+test("pm_outdated: deterministic sorting puts normal deps before dev/peer/optional", fn() {
+    _case_5() catch { expect(false); return; };
+});
 
-test("pm_outdated: markdown table rendering with and without workspace column") {
+fn _case_6(): !void {
     let tbl = PmOutdatedTable.init();
     const f = PmOutdatedFilter.init();
 
@@ -273,15 +288,21 @@ test("pm_outdated: markdown table rendering with and without workspace column") 
         return err.FiveColTableMismatch;
     }
 }
+test("pm_outdated: markdown table rendering with and without workspace column", fn() {
+    _case_6() catch { expect(false); return; };
+});
 
-test("pm_outdated: empty table renders zero bytes cleanly") {
+fn _case_7(): !void {
     const tbl = PmOutdatedTable.init();
     let buf: [64]u8 = [0; 64];
     const n = tbl.formatMarkdownTable(buf[0..], true)?;
     if (n != 0) { return err.EmptyTableShouldBeZero; }
 }
+test("pm_outdated: empty table renders zero bytes cleanly", fn() {
+    _case_7() catch { expect(false); return; };
+});
 
-test("pm_outdated: malformed semver, empty name, capacity and buffer guards") {
+fn _case_8(): !void {
     // 非法 Semver 格式拒绝
     let bad_ver_1 = false;
     const v_dummy = PmOutdatedSemver.parse("1.2") catch blk: {
@@ -348,3 +369,6 @@ test("pm_outdated: malformed semver, empty name, capacity and buffer guards") {
     };
     if (!buf_small) { return err.BufferTooSmallNotRejected; }
 }
+test("pm_outdated: malformed semver, empty name, capacity and buffer guards", fn() {
+    _case_8() catch { expect(false); return; };
+});

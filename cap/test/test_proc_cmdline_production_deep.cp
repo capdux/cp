@@ -11,7 +11,7 @@ import {
     formatCmdlineDisplay,
 } from "cap:sys";
 
-test("proc_cmdline: NulArgIter handles trailing NUL, missing trailing NUL and empty middle args") {
+test("proc_cmdline: NulArgIter handles trailing NUL, missing trailing NUL and empty middle args", fn() {
     const with_nul = "/usr/bin/cap\x00--flag\x00\x00file.cp\x00";
     expect_eq(countArgs(with_nul), 4);
     expect_eq(std.mem.eql(u8, argAt(with_nul, 0).?, "/usr/bin/cap"), true);
@@ -28,9 +28,9 @@ test("proc_cmdline: NulArgIter handles trailing NUL, missing trailing NUL and em
     // 空缓冲
     expect_eq(countArgs(""), 0);
     expect_eq(argAt("", 0) == null, true);
-}
+});
 
-test("proc_cmdline: ProcEnvIter parses key=value with embedded '=' and skips malformed items") {
+test("proc_cmdline: ProcEnvIter parses key=value with embedded '=' and skips malformed items", fn()! {
     const env_buf =
         "PATH=/usr/bin:/bin\x00" ++
         "MALFORMED_NO_EQ\x00" ++
@@ -53,18 +53,18 @@ test("proc_cmdline: ProcEnvIter parses key=value with embedded '=' and skips mal
     expect_eq(e3.value.len, 0);
 
     expect_eq(it.next() == null, true);
-}
+});
 
-test("proc_cmdline: findProcEnv exact match and POSIX first-match semantics") {
+test("proc_cmdline: findProcEnv exact match and POSIX first-match semantics", fn() {
     const env_buf = "FOO=first\x00FOO_BAR=other\x00FOO=second\x00";
 
     expect_eq(std.mem.eql(u8, findProcEnv(env_buf, "FOO").?, "first"), true);
     expect_eq(std.mem.eql(u8, findProcEnv(env_buf, "FOO_BAR").?, "other"), true);
     expect_eq(findProcEnv(env_buf, "MISSING") == null, true);
     expect_eq(findProcEnv(env_buf, "") == null, true);
-}
+});
 
-test("proc_cmdline: formatCmdlineDisplay quotes spaces, quotes, empty args and shell metachars") {
+test("proc_cmdline: formatCmdlineDisplay quotes spaces, quotes, empty args and shell metachars", fn()! {
     const cmd = "/bin/sh\x00-c\x00echo 'it's $HOME'\x00\x00plain_arg\x00";
     let out: [256]u8 = [0; 256];
 
@@ -78,12 +78,12 @@ test("proc_cmdline: formatCmdlineDisplay quotes spaces, quotes, empty args and s
     const simple = "cap\x00build\x00--release\x00src/main.cp\x00";
     const disp2 = formatCmdlineDisplay(simple, out[0..]).?;
     expect_eq(std.mem.eql(u8, disp2, "cap build --release src/main.cp"), true);
-}
+});
 
-test("proc_cmdline: empty display and small output buffer overflow guard") {
+test("proc_cmdline: empty display and small output buffer overflow guard", fn() {
     let out: [64]u8 = [0; 64];
     expect_eq(formatCmdlineDisplay("", out[0..]).?.len, 0);
 
     let tiny: [5]u8 = [0; 5];
     expect_eq(formatCmdlineDisplay("cap\x00build\x00", tiny[0..]) == null, true);
-}
+});

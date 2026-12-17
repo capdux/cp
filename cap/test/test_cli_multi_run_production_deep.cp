@@ -33,7 +33,7 @@ fn strEq(a: []const u8, b: []const u8): bool {
     return true;
 }
 
-test("cli multi_run: 6-color palette cycling & Foreman prefix padding") {
+test("cli multi_run: 6-color palette cycling & Foreman prefix padding", fn() {
     expect(MULTI_RUN_PALETTE_LEN == 6);
     expect(strEq(multiRunPaletteColor(0), "\x1b[36m")); // cyan
     expect(strEq(multiRunPaletteColor(1), "\x1b[33m")); // yellow
@@ -46,9 +46,9 @@ test("cli multi_run: 6-color palette cycling & Foreman prefix padding") {
 
     const n2 = formatMultiRunPrefix("api", 5, 1, true, buf[0..]) catch { expect(false); return; };
     expect(strEq(buf[0..n2], "\x1b[33mapi  \x1b[0m | "));
-}
+});
 
-test("cli multi_run: MultiRunLineBuffer streaming partial chunks & EOF flush") {
+test("cli multi_run: MultiRunLineBuffer streaming partial chunks & EOF flush", fn() {
     let lb = MultiRunLineBuffer.init();
     let out: [256]u8 = [0; 256];
 
@@ -70,9 +70,9 @@ test("cli multi_run: MultiRunLineBuffer streaming partial chunks & EOF flush") {
     // Second flush is a clean no-op
     const n4 = lb.flushRemaining("web", 5, 0, false, out[0..]) catch { expect(false); return; };
     expect(n4 == 0);
-}
+});
 
-test("cli multi_run: formatMultiRunExitStatus duration & failure formats") {
+test("cli multi_run: formatMultiRunExitStatus duration & failure formats", fn() {
     let buf: [128]u8 = [0; 128];
 
     const t_done = MultiRunTask{ label: "a", status: MultiRunStatus.Exited, exit_code: 0, duration_ns: 0 };
@@ -94,9 +94,9 @@ test("cli multi_run: formatMultiRunExitStatus duration & failure formats") {
     const t_sig = MultiRunTask{ label: "a", status: MultiRunStatus.Signaled, signal_code: 15 };
     const n4 = formatMultiRunExitStatus(t_sig, 3, false, buf[0..]) catch { expect(false); return; };
     expect(strEq(buf[0..n4], "a   | Signaled: 15\n"));
-}
+});
 
-test("cli multi_run: two-tier cascade skips GroupChain on failure while advancing NextGroup") {
+test("cli multi_run: two-tier cascade skips GroupChain on failure while advancing NextGroup", fn() {
     // Group A: pre_a -> main_a -> post_a (GroupChain)
     // Group B: main_b depends on post_a via NextGroup (--sequential --no-exit-on-error)
     let sched = MultiRunScheduler.init(true);
@@ -131,9 +131,9 @@ test("cli multi_run: two-tier cascade skips GroupChain on failure while advancin
     sched.markExited(main_b, 0, 50_000_000) catch { expect(false); return; };
     expect(sched.isDone());
     expect(sched.finalizeExitCode() == 1);
-}
+});
 
-test("cli multi_run: fail-fast default aborts pending tasks & signal exit code") {
+test("cli multi_run: fail-fast default aborts pending tasks & signal exit code", fn() {
     let sched = MultiRunScheduler.init(false);
     const t0 = sched.addTask("lint") catch { expect(false); return; };
     const t1 = sched.addTask("test") catch { expect(false); return; };
@@ -151,9 +151,9 @@ test("cli multi_run: fail-fast default aborts pending tasks & signal exit code")
     s2.markStarted(sig_t) catch { expect(false); return; };
     s2.markSignaled(sig_t, 15) catch { expect(false); return; };
     expect(s2.finalizeExitCode() == 143);
-}
+});
 
-test("cli multi_run: happy-path parallel & sequential completion round-trip") {
+test("cli multi_run: happy-path parallel & sequential completion round-trip", fn() {
     let sched = MultiRunScheduler.init(false);
     const a = sched.addTask("build:js") catch { expect(false); return; };
     const b = sched.addTask("build:css") catch { expect(false); return; };
@@ -176,9 +176,9 @@ test("cli multi_run: happy-path parallel & sequential completion round-trip") {
 
     expect(sched.isDone());
     expect(sched.finalizeExitCode() == 0);
-}
+});
 
-test("cli multi_run: malformed inputs & capacity boundary guards") {
+test("cli multi_run: malformed inputs & capacity boundary guards", fn() {
     let sched = MultiRunScheduler.init(false);
 
     // Empty label rejected
@@ -215,4 +215,4 @@ test("cli multi_run: malformed inputs & capacity boundary guards") {
     let e5 = false;
     * = lb.feedChunk(big_line[0..], "x", 1, 0, false, out[0..]) catch { e5 = true; };
     expect(e5);
-}
+});

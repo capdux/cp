@@ -30,7 +30,7 @@ fn strEq(a: []const u8, b: []const u8): bool {
     return true;
 }
 
-test("cli test_scanner: default test suffixes, extensions & exact-path arg detection") {
+test("cli test_scanner: default test suffixes, extensions & exact-path arg detection", fn() {
     expect(isTestSupportedExtension(".ts"));
     expect(isTestSupportedExtension(".TSX"));
     expect(isTestSupportedExtension(".cp"));
@@ -58,9 +58,9 @@ test("cli test_scanner: default test suffixes, extensions & exact-path arg detec
     expect(!isExactTestPathArg("utils"));
     expect(!isExactTestPathArg("src/utils"));
     expect(!isExactTestPathArg(""));
-}
+});
 
-test("cli test_scanner: hidden/node_modules/custom directory exclusions & ** vs * pruning") {
+test("cli test_scanner: hidden/node_modules/custom directory exclusions & ** vs * pruning", fn() {
     let sc = TestFileScanner.init();
     sc.addExclusionDir("dist") catch { expect(false); return; };
     sc.addPathIgnorePattern("vendor/**") catch { expect(false); return; };
@@ -82,9 +82,9 @@ test("cli test_scanner: hidden/node_modules/custom directory exclusions & ** vs 
     // ...but files directly inside `fixtures/*` are still ignored
     expect(!sc.shouldIncludeFile("/repo/fixtures/a.test.ts", "fixtures/a.test.ts", true));
     expect(sc.shouldIncludeFile("/repo/fixtures/deep/a.test.ts", "fixtures/deep/a.test.ts", true));
-}
+});
 
-test("cli test_scanner: positional substring & absolute prefix filters") {
+test("cli test_scanner: positional substring & absolute prefix filters", fn() {
     let sc = TestFileScanner.init();
     sc.addFilter("utils") catch { expect(false); return; };
     sc.addFilter("/repo/core/") catch { expect(false); return; };
@@ -95,18 +95,18 @@ test("cli test_scanner: positional substring & absolute prefix filters") {
     expect(!sc.shouldIncludeFile("/repo/src/ui/btn.test.ts", "src/ui/btn.test.ts", true));
     // Non-test file rejected even if filter matches
     expect(!sc.shouldIncludeFile("/repo/src/utils/helper.ts", "src/utils/helper.ts", true));
-}
+});
 
-test("cli test_scanner: path_ignore_patterns overrides filter match") {
+test("cli test_scanner: path_ignore_patterns overrides filter match", fn() {
     let sc = TestFileScanner.init();
     sc.addFilter("api") catch { expect(false); return; };
     sc.addPathIgnorePattern("**/legacy/**") catch { expect(false); return; };
 
     expect(sc.shouldIncludeFile("/repo/src/api/auth.test.ts", "src/api/auth.test.ts", true));
     expect(!sc.shouldIncludeFile("/repo/src/legacy/api/old.test.ts", "src/legacy/api/old.test.ts", true));
-}
+});
 
-test("cli test_scanner: describe-chain test name formatting (-t / --test-name-pattern)") {
+test("cli test_scanner: describe-chain test name formatting (-t / --test-name-pattern)", fn() {
     const labels: [2]([]const u8) = ["Math", "operations"];
     let buf: [64]u8 = [0; 64];
     const n1 = formatScopedTestName(labels[0..], "should add correctly", buf[0..]) catch { expect(false); return; };
@@ -123,9 +123,9 @@ test("cli test_scanner: describe-chain test name formatting (-t / --test-name-pa
         got_small = true;
     };
     expect(got_small);
-}
+});
 
-test("cli test_scanner: malformed empty patterns & capacity limit guards") {
+test("cli test_scanner: malformed empty patterns & capacity limit guards", fn() {
     let sc = TestFileScanner.init();
 
     let e1 = false;
@@ -165,4 +165,4 @@ test("cli test_scanner: malformed empty patterns & capacity limit guards") {
         overflow = true;
     };
     expect(overflow);
-}
+});

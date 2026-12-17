@@ -27,7 +27,7 @@ fn expectEncodedEq(alloc: std.mem.Allocator, val: CborValue, expected: []const u
     expect_eq(std.mem.eql(u8, encoded, expected), true);
 }
 
-test("1. RFC 8949 Major Type 0..7 Standard Vectors Round-Trip") {
+test("1. RFC 8949 Major Type 0..7 Standard Vectors Round-Trip", () => {
     const alloc = std.testing.allocator;
 
     // Major 0: Unsigned integer boundaries
@@ -101,9 +101,9 @@ test("1. RFC 8949 Major Type 0..7 Standard Vectors Round-Trip") {
     defer d_f64.deinit(alloc);
     expect_eq(d_f64.eql(CborValue.makeFloat(1.1)), true);
     expectEncodedEq(alloc, CborValue.makeFloat(1.1), "\xFB\x3F\xF1\x99\x99\x99\x99\x99\x9A") catch unreachable;
-}
+});
 
-test("2. Nested Array/Map & Semantic Tag Encode/Decode Round-Trip") {
+test("2. Nested Array/Map & Semantic Tag Encode/Decode Round-Trip", () => {
     const alloc = std.testing.allocator;
 
     let inner_arr: [3]CborValue = [
@@ -127,9 +127,9 @@ test("2. Nested Array/Map & Semantic Tag Encode/Decode Round-Trip") {
     defer decoded.deinit(alloc);
 
     expect_eq(decoded.eql(doc), true);
-}
+});
 
-test("3. encodeCanonical Deterministic Map Key Ordering (RFC 8949 Section 4.2)") {
+test("3. encodeCanonical Deterministic Map Key Ordering (RFC 8949 Section 4.2)", () => {
     const alloc = std.testing.allocator;
 
     // Mixed keys in unsorted order:
@@ -179,9 +179,9 @@ test("3. encodeCanonical Deterministic Map Key Ordering (RFC 8949 Section 4.2)")
         },
         else => expect_eq(true, false),
     }
-}
+});
 
-test("4. Malformed Input Guards: AI 28, TrailingBytes, UnexpectedEof, InvalidUtf8 & MaxDepthExceeded") {
+test("4. Malformed Input Guards: AI 28, TrailingBytes, UnexpectedEof, InvalidUtf8 & MaxDepthExceeded", () => {
     const alloc = std.testing.allocator;
 
     // 1. Invalid Additional Info 28 (0x1C)
@@ -263,9 +263,9 @@ test("4. Malformed Input Guards: AI 28, TrailingBytes, UnexpectedEof, InvalidUtf
     };
     r_depth.deinit(alloc);
     expect_eq(hit_depth, true);
-}
+});
 
-test("5. Dynamic `cap.cbor` Namespace Mounting & Zero-Leak Round-Trip") {
+test("5. Dynamic `cap.cbor` Namespace Mounting & Zero-Leak Round-Trip", () => {
     const alloc = std.testing.allocator;
 
     let entries: [2]CborMapEntry = [
@@ -291,4 +291,4 @@ test("5. Dynamic `cap.cbor` Namespace Mounting & Zero-Leak Round-Trip") {
         },
         else => expect_eq(true, false),
     }
-}
+});

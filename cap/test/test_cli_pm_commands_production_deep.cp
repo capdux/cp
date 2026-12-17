@@ -1,7 +1,7 @@
 // cap/test/test_cli_pm_commands_production_deep.cp
 // Deep production tests for cap:cli Yarn v1/v2 Command Classifier & PM Progress Labels (pm_commands.cp)
 
-import { test, expect_eq, expect_true, expect_false } from "cap:test";
+import { test, expect_eq, expect_true } from "cap:test";
 import {
     YarnCommandEra,
     PmStage,
@@ -25,7 +25,7 @@ test("cli.pm_commands: Yarn v1-only, v2-only, shared & unknown command classific
     // v2-only commands
     expect_true(yarnCommandEra("dlx") == YarnCommandEra.v2_only);
     expect_true(yarnCommandEra("dlx").supportsV2());
-    expect_false(yarnCommandEra("dlx").supportsV1());
+    expect_true(!yarnCommandEra("dlx").supportsV1());
     expect_true(yarnCommandEra("dedupe") == YarnCommandEra.v2_only);
     expect_true(yarnCommandEra("patch") == YarnCommandEra.v2_only);
     expect_true(yarnCommandEra("up") == YarnCommandEra.v2_only);
@@ -33,16 +33,16 @@ test("cli.pm_commands: Yarn v1-only, v2-only, shared & unknown command classific
     // v1-only commands (including camelCase aliases from Bun list-of-yarn-commands.cp)
     expect_true(yarnCommandEra("autoclean") == YarnCommandEra.v1_only);
     expect_true(yarnCommandEra("autoclean").supportsV1());
-    expect_false(yarnCommandEra("autoclean").supportsV2());
+    expect_true(!yarnCommandEra("autoclean").supportsV2());
     expect_true(yarnCommandEra("upgrade-interactive") == YarnCommandEra.v1_only);
     expect_true(yarnCommandEra("upgradeInteractive") == YarnCommandEra.v1_only);
     expect_true(yarnCommandEra("generate-lock-entry") == YarnCommandEra.v1_only);
     expect_true(yarnCommandEra("generateLockEntry") == YarnCommandEra.v1_only);
 
     // Unknown & empty
-    expect_false(isYarnCommand(""));
-    expect_false(isYarnCommand("unknown-subcmd"));
-    expect_false(yarnCommandEra("ADD").isKnown());
+    expect_true(!isYarnCommand(""));
+    expect_true(!isYarnCommand("unknown-subcmd"));
+    expect_true(!yarnCommandEra("ADD").isKnown());
 });
 
 test("cli.pm_commands: mapYarnToCapSubcommand routing table", () => {

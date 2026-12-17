@@ -50,7 +50,7 @@ fn testBasicRecordAndOrderedReplay()! {
 
     let out: [8]FlightEvent = [FlightEvent{}; 8];
     let out_s: []FlightEvent = out[0..];
-    const n = rec.snapshotEvents(0, 0, *out_s);
+    const n = rec.snapshotEvents(0, 0, out_s);
     expect_eq(n, 3);
 
     expect_eq(out[0].seq_id, 1);
@@ -96,7 +96,7 @@ fn testRingWrapAroundAndExactDroppedCount()! {
     // Replay all surviving events and verify unbroken seq_id & zero payload corruption
     let out: [80]FlightEvent = [FlightEvent{}; 80];
     let out_s: []FlightEvent = out[0..];
-    const n = rec.snapshotEvents(0, 0, *out_s);
+    const n = rec.snapshotEvents(0, 0, out_s);
     expect_eq(n, st.live_events);
 
     const first_expected_seq: u64 = st.dropped_count + 1;
@@ -126,26 +126,26 @@ fn testIncrementalAndRecentNSnapshots()! {
     let out_s: []FlightEvent = out[0..];
 
     // Incremental after_seq_id = 6 -> [7, 8, 9, 10]
-    const n1 = rec.snapshotEvents(6, 0, *out_s);
+    const n1 = rec.snapshotEvents(6, 0, out_s);
     expect_eq(n1, 4);
     expect_eq(out[0].seq_id, 7);
     expect_eq(out[3].seq_id, 10);
 
     // Recent 3 -> [8, 9, 10]
-    const n2 = rec.snapshotEvents(0, 3, *out_s);
+    const n2 = rec.snapshotEvents(0, 3, out_s);
     expect_eq(n2, 3);
     expect_eq(out[0].seq_id, 8);
     expect_eq(out[1].seq_id, 9);
     expect_eq(out[2].seq_id, 10);
 
     // Combined after_seq_id = 5, max_recent = 2 -> [9, 10]
-    const n3 = rec.snapshotEvents(5, 2, *out_s);
+    const n3 = rec.snapshotEvents(5, 2, out_s);
     expect_eq(n3, 2);
     expect_eq(out[0].seq_id, 9);
     expect_eq(out[1].seq_id, 10);
 
     // Beyond latest seq_id -> 0
-    expect_eq(rec.snapshotEvents(10, 0, *out_s), 0);
+    expect_eq(rec.snapshotEvents(10, 0, out_s), 0);
 }
 
 // ============================================================================
@@ -188,7 +188,7 @@ fn testBinaryDumpExportVerifyAndOfflineParse()! {
 
     let dump_buf: [9000]u8 = [0; 9000];
     let dump_s: []u8 = dump_buf[0..];
-    const dump_len = rec.exportBinaryDump(*dump_s) ?? 0;
+    const dump_len = rec.exportBinaryDump(dump_s) ?? 0;
     expect_eq(dump_len > FLIGHT_LOG_DUMP_HEADER_SIZE + FLIGHT_LOG_DUMP_TRAILER_SIZE, true);
 
     const meta: FlightDumpMeta = verifyBinaryDump(dump_buf[0..dump_len]);
@@ -200,12 +200,12 @@ fn testBinaryDumpExportVerifyAndOfflineParse()! {
 
     let parsed: [80]FlightEvent = [FlightEvent{}; 80];
     let parsed_s: []FlightEvent = parsed[0..];
-    const n_parsed = parseBinaryDump(dump_buf[0..dump_len], *parsed_s) ?? 0;
+    const n_parsed = parseBinaryDump(dump_buf[0..dump_len], parsed_s) ?? 0;
     expect_eq(n_parsed, rec.stats().live_events);
 
     let online: [80]FlightEvent = [FlightEvent{}; 80];
     let online_s: []FlightEvent = online[0..];
-    const n_online = rec.snapshotEvents(0, 0, *online_s);
+    const n_online = rec.snapshotEvents(0, 0, online_s);
     expect_eq(n_parsed, n_online);
 
     let k: usize = 0;
@@ -226,7 +226,7 @@ fn testBinaryDumpCorruptionGuards()! {
 
     let dump_buf: [256]u8 = [0; 256];
     let dump_s: []u8 = dump_buf[0..];
-    const dump_len = rec.exportBinaryDump(*dump_s) ?? 0;
+    const dump_len = rec.exportBinaryDump(dump_s) ?? 0;
     expect_eq(verifyBinaryDump(dump_buf[0..dump_len]).status == FlightDumpStatus.ok, true);
 
     // 1) Flip 1 bit in body -> checksum_mismatch & parseBinaryDump returns null
@@ -234,7 +234,7 @@ fn testBinaryDumpCorruptionGuards()! {
     expect_eq(verifyBinaryDump(dump_buf[0..dump_len]).status == FlightDumpStatus.checksum_mismatch, true);
     let evs: [4]FlightEvent = [FlightEvent{}; 4];
     let evs_s: []FlightEvent = evs[0..];
-    expect_eq(parseBinaryDump(dump_buf[0..dump_len], *evs_s) == null, true);
+    expect_eq(parseBinaryDump(dump_buf[0..dump_len], evs_s) == null, true);
     dump_buf[FLIGHT_LOG_DUMP_HEADER_SIZE + 1] = dump_buf[FLIGHT_LOG_DUMP_HEADER_SIZE + 1] ^ 0x01;
 
     // 2) Truncated dump -> truncated
@@ -261,15 +261,15 @@ fn testOversizedPayloadAndEmptyGuards()! {
     // Empty recorder snapshot & empty dump
     let evs: [4]FlightEvent = [FlightEvent{}; 4];
     let evs_s: []FlightEvent = evs[0..];
-    expect_eq(rec.snapshotEvents(0, 0, *evs_s), 0);
+    expect_eq(rec.snapshotEvents(0, 0, evs_s), 0);
 
     let tiny_dump: [16]u8 = [0; 16];
     let tiny_s: []u8 = tiny_dump[0..];
-    expect_eq(rec.exportBinaryDump(*tiny_s) == null, true);
+    expect_eq(rec.exportBinaryDump(tiny_s) == null, true);
 
     let ok_empty_dump: [64]u8 = [0; 64];
     let ok_empty_s: []u8 = ok_empty_dump[0..];
-    const elen = rec.exportBinaryDump(*ok_empty_s) ?? 0;
+    const elen = rec.exportBinaryDump(ok_empty_s) ?? 0;
     expect_eq(elen, FLIGHT_LOG_DUMP_HEADER_SIZE + FLIGHT_LOG_DUMP_TRAILER_SIZE);
     expect_eq(verifyBinaryDump(ok_empty_dump[0..elen]).status == FlightDumpStatus.ok, true);
 
@@ -281,7 +281,7 @@ fn testOversizedPayloadAndEmptyGuards()! {
     // Exact 256B payload succeeds
     const exact256: [256]u8 = [0x55; 256];
     expect_eq(rec.recordEvent(2, 1, 0, exact256[0..]) == FlightRecordStatus.ok, true);
-    expect_eq(rec.snapshotEvents(0, 0, *evs_s), 1);
+    expect_eq(rec.snapshotEvents(0, 0, evs_s), 1);
     expect_eq(evs[0].payload_len, 256);
 
     expect_eq(FLIGHT_LOG_RING_BYTES, 8192);
@@ -308,7 +308,7 @@ fn testClearPreservesMonotonicSeqId()! {
     * = rec.recordEvent(4, 1, 0, "after_clear");
     let evs: [4]FlightEvent = [FlightEvent{}; 4];
     let evs_s: []FlightEvent = evs[0..];
-    expect_eq(rec.snapshotEvents(0, 0, *evs_s), 1);
+    expect_eq(rec.snapshotEvents(0, 0, evs_s), 1);
     expect_eq(evs[0].seq_id, 4);
     expect_eq(bytesEq(evs[0].payloadSlice(), "after_clear"), true);
 }

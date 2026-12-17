@@ -123,3 +123,8 @@
 
 - **思路**：在 `cpc` 的 `cp_eq` 补齐 `.error_union == .error_set` 原生支持，清零 Encoding/HTML/XML/Web 最后 3 项（17/17），并清扫加固 Finance/Science/Semver/UUID/Regex 15 套件（补齐 `lib/time/uuidV7.cp` `static` 声明达成 15/15 全绿）。
 - **验证**：Release `cpc` 原子部署生效，Encoding/HTML/XML/Web **17/17 PASS** + Finance/Science/Semver/UUID/Regex **15/15 PASS**，已提交推送。
+
+## 2026-12-18 (Batch 25) — CLI/OS/Proc/Sys/ANSI (43/43) 全绿 & Codec/Proto/CBOR/CSV (13/15)
+
+- **思路**：两路并行子智能体清扫 58 个 CLI/OS/Sys/ANSI 与 Codec/Proto/CBOR/GraphQL/CSV 深度套件，累计 56/58 PASS（CLI/OS/Sys/ANSI 43/43 全绿），剩余 `test_der` 与 `test_msgpack_rpc`（含 `cpc` `[@sizeOf(T)]u8` 与 void `{}` 缺陷）切入 Batch 26。
+- **验证**：CLI/OS/Proc/Sys/ANSI **43/43 PASS** + Codec/Proto/CBOR/GraphQL/CSV **13/15 PASS**，已提交推送。

@@ -7,33 +7,33 @@ import {
 } from "cap:sys";
 
 test("1. parseProcUptime decodes integer, 1-digit, 2-digit, 3-digit, and 4+-digit fractional seconds to ms", () => {
-    const u1 = parseProcUptime("12345.67 45678.90\n") ?? unreachable;
-    expect_eq(u1.uptime_ms, 12345670);
-    expect_eq(u1.idle_ms, 45678900);
-    expect_eq(u1.uptimeSeconds(), 12345);
-    expect_eq(u1.idleSeconds(), 45678);
+    const up1 = parseProcUptime("12345.67 45678.90\n") ?? unreachable;
+    expect_eq(up1.uptime_ms, 12345670);
+    expect_eq(up1.idle_ms, 45678900);
+    expect_eq(up1.uptimeSeconds(), 12345);
+    expect_eq(up1.idleSeconds(), 45678);
 
-    const u2 = parseProcUptime("  100 200.5\r\n") ?? unreachable;
-    expect_eq(u2.uptime_ms, 100000);
-    expect_eq(u2.idle_ms, 200500);
+    const up2 = parseProcUptime("  100 200.5\r\n") ?? unreachable;
+    expect_eq(up2.uptime_ms, 100000);
+    expect_eq(up2.idle_ms, 200500);
 
-    const u3 = parseProcUptime("0.123999 0.0051") ?? unreachable;
-    expect_eq(u3.uptime_ms, 123);
-    expect_eq(u3.idle_ms, 5);
+    const up3 = parseProcUptime("0.123999 0.0051") ?? unreachable;
+    expect_eq(up3.uptime_ms, 123);
+    expect_eq(up3.idle_ms, 5);
 });
 
 test("2. idleRatioPermille computes multi-core idle ratio in [0, 1000] safely without overflow", () => {
     // 4 cores, uptime 1000s, idle 3000s => 750 permille (75.0%)
-    const u1 = parseProcUptime("1000.00 3000.00\n") ?? unreachable;
-    expect_eq(u1.idleRatioPermille(4), 750);
-    expect_eq(u1.idleRatioPermille(8), 375);
+    const up1 = parseProcUptime("1000.00 3000.00\n") ?? unreachable;
+    expect_eq(up1.idleRatioPermille(4), 750);
+    expect_eq(up1.idleRatioPermille(8), 375);
 
     // Clamped to 1000 when idle slightly exceeds uptime * cpu_count
-    const u2 = parseProcUptime("100.00 405.50\n") ?? unreachable;
-    expect_eq(u2.idleRatioPermille(4), 1000);
+    const up2 = parseProcUptime("100.00 405.50\n") ?? unreachable;
+    expect_eq(up2.idleRatioPermille(4), 1000);
 
     // Guard zero cpu_count and zero uptime
-    expect_eq(u1.idleRatioPermille(0), 0);
+    expect_eq(up1.idleRatioPermille(0), 0);
     const u_zero = parseProcUptime("0.00 0.00\n") ?? unreachable;
     expect_eq(u_zero.idleRatioPermille(4), 0);
 });

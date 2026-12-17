@@ -1,7 +1,7 @@
 // cap/test/test_cli_pm_audit_production_deep.cp
 // 深度生产级回归测试：cap:cli 包安全漏洞审计引擎 (lib/cli/pm_audit.cp)
 
-import { test } from "cap:test";
+import { test, expect } from "cap:test";
 import {
     PM_AUDIT_MAX_IGNORE,
     PM_AUDIT_MAX_VERSIONS_PER_PKG,
@@ -44,7 +44,7 @@ fn containsStr(haystack: []const u8, needle: []const u8): bool {
     return false;
 }
 
-test("pm_audit: severity parsing, round-trip and threshold ordering") {
+fn _case_1(): !void {
     const s_low = PmAuditSeverity.parse("LOW")?;
     const s_mod = PmAuditSeverity.parse("Moderate")?;
     const s_hi = PmAuditSeverity.parse("high")?;
@@ -64,8 +64,11 @@ test("pm_audit: severity parsing, round-trip and threshold ordering") {
     };
     * = rejected;
 }
+test("pm_audit: severity parsing, round-trip and threshold ordering", fn() {
+    _case_1() catch { expect(false); return; };
+});
 
-test("pm_audit: severity strict rejection and parseOrDefault fallback") {
+fn _case_2(): !void {
     let invalid_caught = false;
     const fallback = PmAuditSeverity.parse("info") catch blk: {
         invalid_caught = true;
@@ -88,8 +91,11 @@ test("pm_audit: severity strict rejection and parseOrDefault fallback") {
     if (PmAuditSeverity.Moderate.meetsThreshold(PmAuditSeverity.High)) { return err.ThresholdModHigh; }
     if (PmAuditSeverity.Low.meetsThreshold(PmAuditSeverity.Moderate)) { return err.ThresholdLowMod; }
 }
+test("pm_audit: severity strict rejection and parseOrDefault fallback", fn() {
+    _case_2() catch { expect(false); return; };
+});
 
-test("pm_audit: filter audit-level threshold and CVE/URL ignore suppression") {
+fn _case_3(): !void {
     let f = PmAuditFilter.init();
     f.min_level = PmAuditSeverity.Moderate;
     * = f.addIgnore("CVE-2022-25883")?;
@@ -114,19 +120,26 @@ test("pm_audit: filter audit-level threshold and CVE/URL ignore suppression") {
         return err.ValidHighShouldBeIncluded;
     }
 }
+test("pm_audit: filter audit-level threshold and CVE/URL ignore suppression", fn() {
+    _case_3() catch { expect(false); return; };
+});
 
-test("pm_audit: request builder filters prod/registry, deduplicates versions and escapes JSON") {
+fn _case_4(): !void {
     let req = PmAuditRequestBuilder.init(true);
     // 生产包 + 默认源（含重复版本与多版本）
-    if (!req.addPackage("lodash", "4.17.20", true, true)?) { return err.ProdDefaultShouldInclude; }
-    if (!req.addPackage("lodash", "4.17.20", true, true)?) { return err.DupVersionShouldReturnTrue; }
-    if (!req.addPackage("lodash", "4.17.19", true, true)?) { return err.SecondVersionShouldInclude; }
+    const a1 = req.addPackage("lodash", "4.17.20", true, true)?;
+    if (!a1) { return err.ProdDefaultShouldInclude; }
+    const a2 = req.addPackage("lodash", "4.17.20", true, true)?;
+    if (!a2) { return err.DupVersionShouldReturnTrue; }
+    const a3 = req.addPackage("lodash", "4.17.19", true, true)?;
+    if (!a3) { return err.SecondVersionShouldInclude; }
     // 开发依赖在 prod_only=true 下跳过
     if (req.addPackage("vitest", "1.0.0", false, true)?) { return err.DevDepShouldSkip; }
     // 私有 Registry 包跳过
     if (req.addPackage("@corp/internal", "2.0.0", true, false)?) { return err.PrivateRegistryShouldSkip; }
     // 含特殊引号字符的包名用于验证 RFC 8259 转义
-    if (!req.addPackage("weird\"pkg\\x", "1.0.0", true, true)?) { return err.EscapedPkgShouldInclude; }
+    const a4 = req.addPackage("weird\"pkg\\x", "1.0.0", true, true)?;
+    if (!a4) { return err.EscapedPkgShouldInclude; }
 
     if (req.skipped_dev_count != 1 || req.skipped_non_default_count != 1 || req.package_count != 2) {
         return err.SkipCountsMismatch;
@@ -139,8 +152,11 @@ test("pm_audit: request builder filters prod/registry, deduplicates versions and
         return err.BulkJsonPayloadMismatch;
     }
 }
+test("pm_audit: request builder filters prod/registry, deduplicates versions and escapes JSON", fn() {
+    _case_4() catch { expect(false); return; };
+});
 
-test("pm_audit: clean report summary and exit code 0") {
+fn _case_5(): !void {
     let report = PmAuditReport.init();
     let filter = PmAuditFilter.init();
     filter.min_level = PmAuditSeverity.High;
@@ -169,8 +185,11 @@ test("pm_audit: clean report summary and exit code 0") {
         return err.CleanReportMismatch;
     }
 }
+test("pm_audit: clean report summary and exit code 0", fn() {
+    _case_5() catch { expect(false); return; };
+});
 
-test("pm_audit: multi-severity aggregation, full report formatting and exit code 1") {
+fn _case_6(): !void {
     let report = PmAuditReport.init();
     const filter = PmAuditFilter.init();
 
@@ -222,8 +241,11 @@ test("pm_audit: multi-severity aggregation, full report formatting and exit code
         return err.FullReportContentMismatch;
     }
 }
+test("pm_audit: multi-severity aggregation, full report formatting and exit code 1", fn() {
+    _case_6() catch { expect(false); return; };
+});
 
-test("pm_audit: dependency chain tracing handles transitive paths and cycles safely") {
+fn _case_7(): !void {
     let g = PmAuditDepGraph.init();
     * = g.addEdge("my-app", "express")?;
     * = g.addEdge("express", "body-parser")?;
@@ -247,8 +269,11 @@ test("pm_audit: dependency chain tracing handles transitive paths and cycles saf
     const cyc_depth = cyc.findDependentChain("pkg-b", chain[0..]);
     if (cyc_depth != 2) { return err.CycleChainDidNotTerminate; }
 }
+test("pm_audit: dependency chain tracing handles transitive paths and cycles safely", fn() {
+    _case_7() catch { expect(false); return; };
+});
 
-test("pm_audit: malformed input and buffer/capacity boundary guards") {
+fn _case_8(): !void {
     let req = PmAuditRequestBuilder.init(false);
 
     // 空包名与空版本拒绝
@@ -305,3 +330,6 @@ test("pm_audit: malformed input and buffer/capacity boundary guards") {
     };
     if (!ignore_overflow) { return err.IgnoreOverflowNotRejected; }
 }
+test("pm_audit: malformed input and buffer/capacity boundary guards", fn() {
+    _case_8() catch { expect(false); return; };
+});

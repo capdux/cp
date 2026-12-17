@@ -20,16 +20,16 @@ fn eqBytes(a: []const u8, b: []const u8): bool {
     return true;
 }
 
-test("cli pm_pkg: subcommand parsing and keyword mapping") {
+test("cli pm_pkg: subcommand parsing and keyword mapping", fn() {
     if (c := PmPkgSubCommand.fromString("get")) { expect(c == .get && eqBytes(c.asKeyword(), "get")); } else { expect(false); }
     if (c := PmPkgSubCommand.fromString("set")) { expect(c == .set && eqBytes(c.asKeyword(), "set")); } else { expect(false); }
     if (c := PmPkgSubCommand.fromString("delete")) { expect(c == .delete && eqBytes(c.asKeyword(), "delete")); } else { expect(false); }
     if (c := PmPkgSubCommand.fromString("fix")) { expect(c == .fix && eqBytes(c.asKeyword(), "fix")); } else { expect(false); }
     expect(PmPkgSubCommand.fromString("unknown") == null);
     expect(PmPkgSubCommand.fromString("") == null);
-}
+});
 
-test("cli pm_pkg: dot, numeric index, bracket and quoted key path parsing") {
+test("cli pm_pkg: dot, numeric index, bracket and quoted key path parsing", fn()! {
     const p1 = PmPkgKeyPath.parse("scripts.build")?;
     expect(p1.count() == 2);
     if (s0 := p1.get(0)) { expect(s0.kind == .property && eqBytes(s0.key, "scripts")); } else { expect(false); }
@@ -59,9 +59,9 @@ test("cli pm_pkg: dot, numeric index, bracket and quoted key path parsing") {
     expect(p6.count() == 4);
     if (s2 := p6.get(2)) { expect(s2.kind == .array_index && s2.index == 12); } else { expect(false); }
     expect(p6.get(4) == null);
-}
+});
 
-test("cli pm_pkg: assignment parsing with embedded equals and special bracket keys") {
+test("cli pm_pkg: assignment parsing with embedded equals and special bracket keys", fn()! {
     const a1 = PmPkgAssignment.parse("scripts.test=jest")?;
     expect(eqBytes(a1.key, "scripts.test"));
     expect(eqBytes(a1.value, "jest"));
@@ -77,9 +77,9 @@ test("cli pm_pkg: assignment parsing with embedded equals and special bracket ke
     const a3 = PmPkgAssignment.parse("description=")?;
     expect(eqBytes(a3.key, "description"));
     expect(a3.value.len == 0);
-}
+});
 
-test("cli pm_pkg: value classification in raw and --json modes") {
+test("cli pm_pkg: value classification in raw and --json modes", fn() {
     expect((classifyPmPkgValue("true", false)?) == .raw_string);
     expect((classifyPmPkgValue("anything goes", false)?) == .raw_string);
 
@@ -99,9 +99,9 @@ test("cli pm_pkg: value classification in raw and --json modes") {
     * = classifyPmPkgValue("1.", true) catch { bad_json += 1; .raw_string; };
     * = classifyPmPkgValue("tru", true) catch { bad_json += 1; .raw_string; };
     expect(bad_json == 4);
-}
+});
 
-test("cli pm_pkg: malformed paths and assignment guards") {
+test("cli pm_pkg: malformed paths and assignment guards", fn()! {
     let rejected: usize = 0;
 
     * = PmPkgKeyPath.parse("") catch { rejected += 1; PmPkgKeyPath.empty(); };
@@ -119,9 +119,9 @@ test("cli pm_pkg: malformed paths and assignment guards") {
     * = PmPkgAssignment.parse("=missing-key") catch { rejected += 1; PmPkgAssignment.parse("a=b")?; };
 
     expect(rejected == 12);
-}
+});
 
-test("cli pm_pkg: formatCanonical round-trip idempotency and buffer guard") {
+test("cli pm_pkg: formatCanonical round-trip idempotency and buffer guard", fn()! {
     const p1 = PmPkgKeyPath.parse("exports[\"./sub.mod\"].targets[0].scripts[test:watch]")?;
     let buf: [128]u8 = [0; 128];
     const n1 = p1.formatCanonical(buf[0..])?;
@@ -142,4 +142,4 @@ test("cli pm_pkg: formatCanonical round-trip idempotency and buffer guard") {
     };
     * = small_res;
     expect(false);
-}
+});

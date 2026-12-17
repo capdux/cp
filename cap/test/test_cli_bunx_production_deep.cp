@@ -32,7 +32,7 @@ fn strEq(a: []const u8, b: []const u8): bool {
     return true;
 }
 
-test("cli bunx: BunxOptions.parse flag ordering & passthrough semantics") {
+test("cli bunx: BunxOptions.parse flag ordering & passthrough semantics", fn() {
     // --bun before target is consumed by bunx; trailing flags are passed through
     const argv1: [6]([]const u8) = ["bunx", "--bun", "--no-install", "cowsay", "--foo", "bar"];
     const o1 = BunxOptions.parse(argv1[0..], true) catch {
@@ -62,9 +62,9 @@ test("cli bunx: BunxOptions.parse flag ordering & passthrough semantics") {
     const p2 = o2.passthroughSlice(argv2[0..]);
     expect(p2.len == 1);
     expect(strEq(p2[0], "--bun"));
-}
+});
 
-test("cli bunx: --package / -p forms & version/revision flags") {
+test("cli bunx: --package / -p forms & version/revision flags", fn() {
     const a1: [5]([]const u8) = ["bunx", "-p", "renovate", "renovate-config-validator", "--strict"];
     const o1 = BunxOptions.parse(a1[0..], true) catch { expect(false); return; };
     expect(strEq(o1.package_name, "renovate"));
@@ -103,9 +103,9 @@ test("cli bunx: --package / -p forms & version/revision flags") {
     const ar: [2]([]const u8) = ["bunx", "--revision"];
     const orv = BunxOptions.parse(ar[0..], true) catch { expect(false); return; };
     expect(orv.show_revision);
-}
+});
 
-test("cli bunx: BunxOptions.parse malformed argument error guards") {
+test("cli bunx: BunxOptions.parse malformed argument error guards", fn() {
     // Missing value after --package
     const a1: [2]([]const u8) = ["bunx", "--package"];
     let e1 = false;
@@ -129,9 +129,9 @@ test("cli bunx: BunxOptions.parse malformed argument error guards") {
     let e4 = false;
     * = BunxOptions.parse(a4[0..], true) catch { e4 = true; };
     expect(e4);
-}
+});
 
-test("cli bunx: formatBunxCreatePackageName scoped & unscoped templates") {
+test("cli bunx: formatBunxCreatePackageName scoped & unscoped templates", fn() {
     let buf: [64]u8 = [0; 64];
 
     const n0 = formatBunxCreatePackageName("", buf[0..]) catch { expect(false); return; };
@@ -160,9 +160,9 @@ test("cli bunx: formatBunxCreatePackageName scoped & unscoped templates") {
     let small_err = false;
     * = formatBunxCreatePackageName("vite", tiny[0..]) catch { small_err = true; };
     expect(small_err);
-}
+});
 
-test("cli bunx: parseBunxPackageSpec, default bin & bin path basename") {
+test("cli bunx: parseBunxPackageSpec, default bin & bin path basename", fn() {
     const s1 = parseBunxPackageSpec("cowsay@1.5.0") catch { expect(false); return; };
     expect(!s1.is_scoped);
     expect(strEq(s1.package_name, "cowsay"));
@@ -199,9 +199,9 @@ test("cli bunx: parseBunxPackageSpec, default bin & bin path basename") {
     expect(strEq(extractBinBasename("dist/bin/my-cli.js"), "my-cli.js"));
     expect(strEq(extractBinBasename("dist\\bin\\tool.cmd"), "tool.cmd"));
     expect(strEq(extractBinBasename("cli.js"), "cli.js"));
-}
+});
 
-test("cli bunx: 24h cache TTL boundary & safe cache directory naming") {
+test("cli bunx: 24h cache TTL boundary & safe cache directory naming", fn() {
     expect(BUNX_CACHE_TTL_SECS == 86400);
     // Exact 24h boundary: 86400 is still fresh, 86401 is stale
     expect(!isBunxCacheStale(1_000_000, 1_000_000 + 86400));
@@ -221,9 +221,9 @@ test("cli bunx: 24h cache TTL boundary & safe cache directory naming") {
     let ctrl_err = false;
     * = formatBunxCacheDirName(0, "pkg\nname", buf[0..]) catch { ctrl_err = true; };
     expect(ctrl_err);
-}
+});
 
-test("cli bunx: shebang runtime resolution & --bun override") {
+test("cli bunx: shebang runtime resolution & --bun override", fn() {
     // Respects #!/usr/bin/env node by default
     expect(resolveBunxShebangRuntime("#!/usr/bin/env node\nconsole.log(1);", false) == BunxRuntimeChoice.Node);
     expect(resolveBunxShebangRuntime("#!/usr/bin/env -S node --harmony\n", false) == BunxRuntimeChoice.Node);
@@ -241,9 +241,9 @@ test("cli bunx: shebang runtime resolution & --bun override") {
     expect(resolveBunxShebangRuntime("#!/bin/sh\necho hi", false) == BunxRuntimeChoice.Shebang);
     expect(resolveBunxShebangRuntime("#!/usr/bin/env python3\nprint(1)", false) == BunxRuntimeChoice.Shebang);
     expect(resolveBunxShebangRuntime("#!/bin/sh\necho hi", true) == BunxRuntimeChoice.Bun);
-}
+});
 
-test("cli bunx: end-to-end command resolution round-trip") {
+test("cli bunx: end-to-end command resolution round-trip", fn() {
     const argv: [6]([]const u8) = ["bunx", "--verbose", "--bun", "@biomejs/biome@1.9.4", "check", "./src"];
     const opts = BunxOptions.parse(argv[0..], true) catch { expect(false); return; };
     expect(opts.verbose_install);
@@ -268,4 +268,4 @@ test("cli bunx: end-to-end command resolution round-trip") {
     expect(pass.len == 2);
     expect(strEq(pass[0], "check"));
     expect(strEq(pass[1], "./src"));
-}
+});

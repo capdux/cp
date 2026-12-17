@@ -15,7 +15,7 @@ import {
     RpcStreamDecoder,
 } from "cap:web";
 
-test("1. MessagePack-RPC Request, Response and Notification roundtrip") {
+fn runTest1(): !void {
     const alloc = std.testing.allocator;
     let params: [2]RpcValue = [ RpcValue{ .str_val = "hello" }, RpcValue{ .int_val = -42 } ];
     const req = RpcMessage{ .request = RpcRequest{ .msgid = 1001, .method = "math.add", .params = &params } };
@@ -43,7 +43,7 @@ test("1. MessagePack-RPC Request, Response and Notification roundtrip") {
     expect_eq(dec_resp.message.response.result.map_val[0].value.bool_val, true);
 }
 
-test("2. RpcStreamDecoder 1..5 byte chunked half-packet and sticky-packet decoding") {
+fn runTest2(): !void {
     const alloc = std.testing.allocator;
     let p1: [1]RpcValue = [ RpcValue{ .uint_val = 7 } ];
     const m1 = try encodeRpcMessage(alloc, RpcMessage{ .notification = RpcNotification{ .method = "ping", .params = &p1 } });
@@ -75,7 +75,7 @@ test("2. RpcStreamDecoder 1..5 byte chunked half-packet and sticky-packet decodi
     expect_eq(count, 2);
 }
 
-test("3. Binary, Float64 and nested Array/Map RpcValue roundtrip") {
+fn runTest3(): !void {
     const alloc = std.testing.allocator;
     let bin: [4]u8 = [ 0xDE, 0xAD, 0xBE, 0xEF ];
     let arr: [2]RpcValue = [ RpcValue{ .bin_val = &bin }, RpcValue{ .float_val = 3.125 } ];
@@ -89,7 +89,7 @@ test("3. Binary, Float64 and nested Array/Map RpcValue roundtrip") {
     expect_eq(out.message.request.params[0].array_val[1].float_val, 3.125);
 }
 
-test("4. Malformed frame, invalid msg_type and MessageTooLarge protection") {
+fn runTest4(): !void {
     const alloc = std.testing.allocator;
     // Unknown msg_type 99
     let bad_type: [4]u8 = [ 0x93, 0x63, 0xA1, 'a' ];
@@ -106,7 +106,7 @@ test("4. Malformed frame, invalid msg_type and MessageTooLarge protection") {
     try std.testing.expectError(RpcError.MessageTooLarge, framer.feed(&too_big));
 }
 
-test("5. Dynamic cap.msgpack_rpc namespace and zero-leak check") {
+fn runTest5(): !void {
     const alloc = std.testing.allocator;
     let p: [1]cap.web.RpcValue = [ cap.web.RpcValue{ .bool_val = true } ];
     const raw = try cap.web.encodeRpcMessage(alloc, cap.web.RpcMessage{
@@ -117,3 +117,23 @@ test("5. Dynamic cap.msgpack_rpc namespace and zero-leak check") {
     defer decoded.message.deinit(alloc);
     try std.testing.expectEqualStrings("ready", decoded.message.notification.method);
 }
+
+test("1. MessagePack-RPC Request, Response and Notification roundtrip", () => {
+    runTest1() catch unreachable;
+});
+
+test("2. RpcStreamDecoder 1..5 byte chunked half-packet and sticky-packet decoding", () => {
+    runTest2() catch unreachable;
+});
+
+test("3. Binary, Float64 and nested Array/Map RpcValue roundtrip", () => {
+    runTest3() catch unreachable;
+});
+
+test("4. Malformed frame, invalid msg_type and MessageTooLarge protection", () => {
+    runTest4() catch unreachable;
+});
+
+test("5. Dynamic cap.msgpack_rpc namespace and zero-leak check", () => {
+    runTest5() catch unreachable;
+});

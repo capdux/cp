@@ -1,7 +1,7 @@
 // cap/test/test_cli_pm_trusted_production_deep.cp
 // 深度生产级回归测试：cap:cli 生命周期脚本信任与 trustedDependencies 供应链防护引擎 (lib/cli/pm_trusted.cp)
 
-import { test } from "cap:test";
+import { test, expect } from "cap:test";
 import {
     PM_TRUST_MAX_ALLOWLIST,
     PmDepSourceKind,
@@ -43,7 +43,7 @@ fn containsStr(haystack: []const u8, needle: []const u8): bool {
     return false;
 }
 
-test("pm_trusted: spec parsing supports plain, scoped and version-pinned entries") {
+fn _case_1(): !void {
     const s1 = PmTrustSpec.parse("esbuild")?;
     if (!bytesEq(s1.name, "esbuild") || s1.version.len != 0) { return err.PlainSpecMismatch; }
     if (!s1.matches("esbuild", "0.24.0") || s1.matches("sharp", "0.33.0")) { return err.PlainSpecMatchFailed; }
@@ -58,8 +58,11 @@ test("pm_trusted: spec parsing supports plain, scoped and version-pinned entries
         return err.VersionPinnedMatchFailed;
     }
 }
+test("pm_trusted: spec parsing supports plain, scoped and version-pinned entries", fn() {
+    _case_1() catch { expect(false); return; };
+});
 
-test("pm_trusted: default trust allows npm registry but blocks non-registry spoofing") {
+fn _case_2(): !void {
     let pol = PmTrustPolicy.initWithBuiltins(false);
 
     // npm 来源的 esbuild 命中默认白名单 -> AllowedDefault
@@ -84,8 +87,11 @@ test("pm_trusted: default trust allows npm registry but blocks non-registry spoo
         return err.ExplicitTrustShouldAllowGit;
     }
 }
+test("pm_trusted: default trust allows npm registry but blocks non-registry spoofing", fn() {
+    _case_2() catch { expect(false); return; };
+});
 
-test("pm_trusted: --ignore-scripts overrides both explicit and default allowlists") {
+fn _case_3(): !void {
     let pol = PmTrustPolicy.initWithBuiltins(true);
     * = pol.addExplicitTrust("node-sass")?;
 
@@ -101,8 +107,11 @@ test("pm_trusted: --ignore-scripts overrides both explicit and default allowlist
         return err.NoScriptsDecisionMismatch;
     }
 }
+test("pm_trusted: --ignore-scripts overrides both explicit and default allowlists", fn() {
+    _case_3() catch { expect(false); return; };
+});
 
-test("pm_trusted: lifecycle phase parsing and bitmask round-trip") {
+fn _case_4(): !void {
     if (PmLifecyclePhase.parse("postinstall") == null) { return err.ParsePostinstallFailed; }
     if (PmLifecyclePhase.parse("preinstall") == null) { return err.ParsePreinstallFailed; }
     if (PmLifecyclePhase.parse("build") != null) { return err.NonLifecycleShouldBeNull; }
@@ -116,8 +125,11 @@ test("pm_trusted: lifecycle phase parsing and bitmask round-trip") {
         return err.ScriptMaskMismatch;
     }
 }
+test("pm_trusted: lifecycle phase parsing and bitmask round-trip", fn() {
+    _case_4() catch { expect(false); return; };
+});
 
-test("pm_trusted: sorting explicit allowlist and JSON array serialization") {
+fn _case_5(): !void {
     let pol = PmTrustPolicy.init(false);
     * = pol.addExplicitTrust("node-sass")?;
     * = pol.addExplicitTrust("@swc/core")?;
@@ -132,8 +144,11 @@ test("pm_trusted: sorting explicit allowlist and JSON array serialization") {
         return err.SortedJsonArrayMismatch;
     }
 }
+test("pm_trusted: sorting explicit allowlist and JSON array serialization", fn() {
+    _case_5() catch { expect(false); return; };
+});
 
-test("pm_trusted: formatUntrustedReport handles zero and multiple blocked dependencies") {
+fn _case_6(): !void {
     let pol = PmTrustPolicy.initWithBuiltins(false);
 
     let p_ok = PmLifecyclePackage{ name: "esbuild", version: "0.24.0", source: PmDepSourceKind.NpmRegistry };
@@ -166,8 +181,11 @@ test("pm_trusted: formatUntrustedReport handles zero and multiple blocked depend
         return err.MixedUntrustedReportMismatch;
     }
 }
+test("pm_trusted: formatUntrustedReport handles zero and multiple blocked dependencies", fn() {
+    _case_6() catch { expect(false); return; };
+});
 
-test("pm_trusted: empty input, capacity overflow and tiny buffer guards") {
+fn _case_7(): !void {
     let pol = PmTrustPolicy.init(false);
 
     // 空包名拒绝
@@ -208,3 +226,6 @@ test("pm_trusted: empty input, capacity overflow and tiny buffer guards") {
     };
     if (!buf_small) { return err.BufferTooSmallNotRejected; }
 }
+test("pm_trusted: empty input, capacity overflow and tiny buffer guards", fn() {
+    _case_7() catch { expect(false); return; };
+});

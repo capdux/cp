@@ -36,7 +36,7 @@ fn strEq(a: []const u8, b: []const u8): bool {
     return true;
 }
 
-test("cli filter_run: topological dependency ordering & pre/main/post lifecycle chaining") {
+test("cli filter_run: topological dependency ordering & pre/main/post lifecycle chaining", fn() {
     let g = FilterRunGraph.init(FilterRunMode.Topological, true);
     const core_pre = g.addScript("@ws/core", "prebuild", "rm -rf dist", FilterScriptPhase.Pre) catch {
         expect(false);
@@ -106,9 +106,9 @@ test("cli filter_run: topological dependency ordering & pre/main/post lifecycle 
     expect(g.isDone());
     expect(g.completedCount() == 4);
     expect(g.finalizeExitCode() == 0);
-}
+});
 
-test("cli filter_run: cycle detection & cycle-break fallback preserving lifecycle order") {
+test("cli filter_run: cycle detection & cycle-break fallback preserving lifecycle order", fn() {
     // 3-node cross-package cycle: pkg-a -> pkg-b -> pkg-c -> pkg-a
     let g = FilterRunGraph.init(FilterRunMode.Topological, true);
     const a_pre = g.addScript("pkg-a", "pretest", "echo pre", FilterScriptPhase.Pre) catch { expect(false); return; };
@@ -142,9 +142,9 @@ test("cli filter_run: cycle detection & cycle-break fallback preserving lifecycl
     const self_cycle = g_self.resolveDependencies() catch { expect(false); return; };
     expect(self_cycle);
     expect(g_self.nodes[s0].remaining_deps == 0);
-}
+});
 
-test("cli filter_run: parallel vs sequential execution mode gating") {
+test("cli filter_run: parallel vs sequential execution mode gating", fn() {
     // Parallel mode ignores cross-package dependencies
     let gp = FilterRunGraph.init(FilterRunMode.Parallel, true);
     const p0 = gp.addScript("pkg-a", "build", "echo a", FilterScriptPhase.Main) catch { expect(false); return; };
@@ -182,9 +182,9 @@ test("cli filter_run: parallel vs sequential execution mode gating") {
     gs.markStarted(s2) catch { expect(false); return; };
     gs.markExited(s2, 0, 10_000_000) catch { expect(false); return; };
     expect(gs.isDone());
-}
+});
 
-test("cli filter_run: exit_on_error abort vs no-exit-on-error & signal exit codes") {
+test("cli filter_run: exit_on_error abort vs no-exit-on-error & signal exit codes", fn() {
     // 1. exit_on_error = true: non-zero exit aborts all pending scripts
     let g1 = FilterRunGraph.init(FilterRunMode.Topological, true);
     const a = g1.addScript("a", "test", "fail", FilterScriptPhase.Main) catch { expect(false); return; };
@@ -227,9 +227,9 @@ test("cli filter_run: exit_on_error abort vs no-exit-on-error & signal exit code
     g4.markStarted(e) catch { expect(false); return; };
     g4.markErrored(e) catch { expect(false); return; };
     expect(g4.finalizeExitCode() == 1);
-}
+});
 
-test("cli filter_run: elideScriptOutput exact boundary & trailing newline semantics") {
+test("cli filter_run: elideScriptOutput exact boundary & trailing newline semantics", fn() {
     // Empty input
     const r0 = elideScriptOutput("", 10);
     expect(strEq(r0.content, ""));
@@ -263,9 +263,9 @@ test("cli filter_run: elideScriptOutput exact boundary & trailing newline semant
     const r6 = elideScriptOutput("solo", 1);
     expect(strEq(r6.content, "solo"));
     expect(r6.elided_count == 0);
-}
+});
 
-test("cli filter_run: lifecycle name, duration, status line & output block formatting") {
+test("cli filter_run: lifecycle name, duration, status line & output block formatting", fn() {
     let buf: [512]u8 = [0; 512];
 
     const n_pre = formatLifecycleScriptName("build", FilterScriptPhase.Pre, buf[0..]) catch { expect(false); return; };
@@ -323,9 +323,9 @@ test("cli filter_run: lifecycle name, duration, status line & output block forma
         "│ step 4\n" ++
         "└─ Done in 150 ms\n";
     expect(strEq(buf[0..bn2], expected_full));
-}
+});
 
-test("cli filter_run: malformed input & capacity boundary guards") {
+test("cli filter_run: malformed input & capacity boundary guards", fn() {
     let g = FilterRunGraph.init(FilterRunMode.Topological, true);
 
     // Empty script name rejected
@@ -387,9 +387,9 @@ test("cli filter_run: malformed input & capacity boundary guards") {
     expect(cap_err);
     expect(FILTER_RUN_MAX_EDGES == 256);
     expect(FILTER_RUN_DEFAULT_ELIDE_LINES == 10);
-}
+});
 
-test("cli filter_run: diamond monorepo DAG round-trip simulation") {
+test("cli filter_run: diamond monorepo DAG round-trip simulation", fn() {
     // shared -> {api, web} -> e2e
     let g = FilterRunGraph.init(FilterRunMode.Topological, true);
     const shared = g.addScript("@mono/shared", "build", "tsc -p shared", FilterScriptPhase.Main) catch { expect(false); return; };
@@ -435,4 +435,4 @@ test("cli filter_run: diamond monorepo DAG round-trip simulation") {
     expect(g.isDone());
     expect(g.completedCount() == 4);
     expect(g.finalizeExitCode() == 0);
-}
+});

@@ -29,7 +29,7 @@ fn strEq(a: []const u8, b: []const u8): bool {
     return true;
 }
 
-test("cli filter_arg: package name glob & match_all semantics") {
+test("cli filter_arg: package name glob & match_all semantics", fn() {
     const pats1: [1]([]const u8) = ["pkg-*"];
     const fs1 = FilterSet.fromPatterns(pats1[0..], "/repo") catch {
         expect(false);
@@ -64,9 +64,9 @@ test("cli filter_arg: package name glob & match_all semantics") {
     expect(fs3.matches("/repo/anywhere", "named-pkg"));
     expect(fs3.matches("/repo/bar", ""));
     expect(!fs3.matches("/repo/baz", ""));
-}
+});
 
-test("cli filter_arg: path patterns with cwd normalization & windows separators") {
+test("cli filter_arg: path patterns with cwd normalization & windows separators", fn() {
     let buf: [128]u8 = [0; 128];
     const n1 = normalizeFilterPath("/repo/apps/web", "../../packages//ui/", buf[0..]) catch {
         expect(false);
@@ -93,9 +93,9 @@ test("cli filter_arg: path patterns with cwd normalization & windows separators"
     expect(fs.matches("/repo/apps/web/admin", "admin"));
     expect(fs.matches("/repo\\packages\\cli\\", "cli"));
     expect(!fs.matches("/repo/tools/lint", "lint"));
-}
+});
 
-test("cli filter_arg: negation filters (!pkg-c, !./) and combined rules") {
+test("cli filter_arg: negation filters (!pkg-c, !./) and combined rules", fn() {
     // Pure negation: `--filter '!pkg-c'` selects everything except `pkg-c`
     const pats1: [1]([]const u8) = ["!pkg-c"];
     const fs1 = FilterSet.fromPatterns(pats1[0..], "/repo") catch {
@@ -136,9 +136,9 @@ test("cli filter_arg: negation filters (!pkg-c, !./) and combined rules") {
         expect(false);
     }
     expect(fs2.count() == 2);
-}
+});
 
-test("cli filter_arg: workspace package.json pattern & skipped dir guard") {
+test("cli filter_arg: workspace package.json pattern & skipped dir guard", fn() {
     expect(isFilterSkippedDir("."));
     expect(isFilterSkippedDir("node_modules"));
     expect(isFilterSkippedDir(".git"));
@@ -181,9 +181,9 @@ test("cli filter_arg: workspace package.json pattern & skipped dir guard") {
         small_err = true;
     };
     expect(small_err);
-}
+});
 
-test("cli filter_arg: iterative glob edge cases & pathological multi-star defense") {
+test("cli filter_arg: iterative glob edge cases & pathological multi-star defense", fn() {
     // Zero-depth, single-depth, multi-depth `**`
     expect(matchFilterGlob("**/package.json", "package.json"));
     expect(matchFilterGlob("**/package.json", "a/package.json"));
@@ -207,9 +207,9 @@ test("cli filter_arg: iterative glob edge cases & pathological multi-star defens
     expect(!matchFilterGlob("********************z", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"));
     expect(!matchFilterGlob("**/**/**/**/**/target", "a/b/c/d/e/f/g/h/i/j/k/l/m/n/miss"));
     expect(matchFilterGlob("**/**/**/**/**/target", "a/b/c/d/e/f/g/h/target"));
-}
+});
 
-test("cli filter_arg: malformed inputs, capacity limits & error handling") {
+test("cli filter_arg: malformed inputs, capacity limits & error handling", fn() {
     let fs = FilterSet.init();
 
     // Empty pattern & bare negation rejected
@@ -254,9 +254,9 @@ test("cli filter_arg: malformed inputs, capacity limits & error handling") {
         got_small = true;
     };
     expect(got_small);
-}
+});
 
-test("cli filter_arg: Foreman-style script prefix formatting & round-trip") {
+test("cli filter_arg: Foreman-style script prefix formatting & round-trip", fn() {
     let buf: [64]u8 = [0; 64];
 
     // Named package
@@ -288,9 +288,9 @@ test("cli filter_arg: Foreman-style script prefix formatting & round-trip") {
         small_err = true;
     };
     expect(small_err);
-}
+});
 
-test("cli filter_arg: matchesPath standalone & path traversal clamping") {
+test("cli filter_arg: matchesPath standalone & path traversal clamping", fn() {
     // Absolute path traversal above root clamps safely to `/`
     let buf: [64]u8 = [0; 64];
     const n = normalizeFilterPath("/repo", "../../../../etc/passwd", buf[0..]) catch {
@@ -309,4 +309,4 @@ test("cli filter_arg: matchesPath standalone & path traversal clamping") {
     expect(!fs.matchesPath("/repo/packages/deprecated"));
     expect(!fs.matchesPath("/repo/packages/deprecated/old"));
     expect(!fs.matchesPath("/repo/apps/web"));
-}
+});

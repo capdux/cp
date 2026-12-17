@@ -106,28 +106,27 @@ pub struct SgrStyle {
         out[w + 1] = '[';
         w += 2;
 
-        let first = true;
         if (_.bold) {
-            w = appendCode(out, w, &first, 1) orelse return null;
+            w = appendCode(out, w, 1) orelse return null;
         }
         if (_.dim) {
-            w = appendCode(out, w, &first, 2) orelse return null;
+            w = appendCode(out, w, 2) orelse return null;
         }
         if (_.italic) {
-            w = appendCode(out, w, &first, 3) orelse return null;
+            w = appendCode(out, w, 3) orelse return null;
         }
         if (_.underline) {
-            w = appendCode(out, w, &first, 4) orelse return null;
+            w = appendCode(out, w, 4) orelse return null;
         }
         if (_.inverse) {
-            w = appendCode(out, w, &first, 7) orelse return null;
+            w = appendCode(out, w, 7) orelse return null;
         }
         if (_.strikethrough) {
-            w = appendCode(out, w, &first, 9) orelse return null;
+            w = appendCode(out, w, 9) orelse return null;
         }
 
-        w = appendColor(out, w, &first, _.fg, false) orelse return null;
-        w = appendColor(out, w, &first, _.bg, true) orelse return null;
+        w = appendColor(out, w, _.fg, false) orelse return null;
+        w = appendColor(out, w, _.bg, true) orelse return null;
 
         if (w >= out.len) return null;
         out[w] = 'm';
@@ -157,15 +156,13 @@ fn writeU8Decimal(out: []u8, offset: usize, val: u8): usize? {
     return w + 1;
 }
 
-/// Append a single SGR numeric code with leading `;` separator when not first.
-fn appendCode(out: []u8, offset: usize, first: *bool, code: u8): usize? {
+/// Append a single SGR numeric code with leading `;` separator when not first (offset > 2).
+fn appendCode(out: []u8, offset: usize, code: u8): usize? {
     let w = offset;
-    if (!first) {
+    if (w > 2) {
         if (w >= out.len) return null;
         out[w] = ';';
         w += 1;
-    } else {
-        first = false;
     }
     return writeU8Decimal(out, w, code);
 }
@@ -192,25 +189,25 @@ fn normalizeAnsi16Code(code: u8, is_bg: bool): u8 {
 }
 
 /// Append SGR color codes for `color` (foreground when `is_bg == false`, background when `true`).
-fn appendColor(out: []u8, offset: usize, first: *bool, color: SgrColor, is_bg: bool): usize? {
+fn appendColor(out: []u8, offset: usize, color: SgrColor, is_bg: bool): usize? {
     if (color.kind == SgrColorKind.none) return offset;
     let w = offset;
     if (color.kind == SgrColorKind.ansi16) {
         const sgr_code = normalizeAnsi16Code(color.code, is_bg);
-        return appendCode(out, w, first, sgr_code);
+        return appendCode(out, w, sgr_code);
     }
     const base_code: u8 = if (is_bg) 48 else 38;
     if (color.kind == SgrColorKind.ansi256) {
-        w = appendCode(out, w, first, base_code) orelse return null;
-        w = appendCode(out, w, first, 5) orelse return null;
-        return appendCode(out, w, first, color.code);
+        w = appendCode(out, w, base_code) orelse return null;
+        w = appendCode(out, w, 5) orelse return null;
+        return appendCode(out, w, color.code);
     }
     // SgrColorKind.rgb
-    w = appendCode(out, w, first, base_code) orelse return null;
-    w = appendCode(out, w, first, 2) orelse return null;
-    w = appendCode(out, w, first, color.r) orelse return null;
-    w = appendCode(out, w, first, color.g) orelse return null;
-    return appendCode(out, w, first, color.b);
+    w = appendCode(out, w, base_code) orelse return null;
+    w = appendCode(out, w, 2) orelse return null;
+    w = appendCode(out, w, color.r) orelse return null;
+    w = appendCode(out, w, color.g) orelse return null;
+    return appendCode(out, w, color.b);
 }
 
 /// Copy `src` into `dst` starting at `offset`.

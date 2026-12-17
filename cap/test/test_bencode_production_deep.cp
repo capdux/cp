@@ -23,7 +23,7 @@ import {
 } from "cap:bencode";
 import cap from "cap";
 
-fn expectDecodeError(alloc: std.mem.Allocator, payload: []const u8, expected: BencodeError) {
+fn expectDecodeError(alloc: std.mem.Allocator, payload: []const u8, expected: BencodeError): !void {
     switch (decode(alloc, payload)) {
         val => {
             let mut_val = val;
@@ -36,7 +36,7 @@ fn expectDecodeError(alloc: std.mem.Allocator, payload: []const u8, expected: Be
     }
 }
 
-test("bencode: BEP-3 round-trip, accessors, equals and clone", () => {
+fn runTest1(): !void {
     const alloc = std.testing.allocator;
 
     // Integers: positive, zero, negative
@@ -80,33 +80,33 @@ test("bencode: BEP-3 round-trip, accessors, equals and clone", () => {
     const reencoded = encode(alloc, cloned)?;
     defer alloc.free(reencoded);
     expect_eq(std.mem.eql(u8, reencoded, payload), true);
-});
+}
 
-test("bencode: strict BEP-3 error guards and resource limits", () => {
+fn runTest2(): !void {
     const alloc = std.testing.allocator;
 
     // Leading zeros
-    expectDecodeError(alloc, "i03e", BencodeError.LeadingZero);
-    expectDecodeError(alloc, "i-03e", BencodeError.LeadingZero);
-    expectDecodeError(alloc, "02:ab", BencodeError.LeadingZero);
+    expectDecodeError(alloc, "i03e", BencodeError.LeadingZero)?;
+    expectDecodeError(alloc, "i-03e", BencodeError.LeadingZero)?;
+    expectDecodeError(alloc, "02:ab", BencodeError.LeadingZero)?;
 
     // Negative zero & empty integer
-    expectDecodeError(alloc, "i-0e", BencodeError.NegativeZero);
-    expectDecodeError(alloc, "ie", BencodeError.InvalidInteger);
-    expectDecodeError(alloc, "i-e", BencodeError.InvalidInteger);
+    expectDecodeError(alloc, "i-0e", BencodeError.NegativeZero)?;
+    expectDecodeError(alloc, "ie", BencodeError.InvalidInteger)?;
+    expectDecodeError(alloc, "i-e", BencodeError.InvalidInteger)?;
 
     // Negative string length / invalid syntax
-    expectDecodeError(alloc, "-3:abc", BencodeError.InvalidSyntax);
-    expectDecodeError(alloc, "d1:ai1e1:be", BencodeError.UnexpectedEof);
-    expectDecodeError(alloc, "5:ab", BencodeError.UnexpectedEof);
-    expectDecodeError(alloc, "", BencodeError.UnexpectedEof);
+    expectDecodeError(alloc, "-3:abc", BencodeError.InvalidSyntax)?;
+    expectDecodeError(alloc, "d1:ai1e1:be", BencodeError.InvalidSyntax)?;
+    expectDecodeError(alloc, "5:ab", BencodeError.UnexpectedEof)?;
+    expectDecodeError(alloc, "", BencodeError.UnexpectedEof)?;
 
     // Unordered & duplicate dict keys
-    expectDecodeError(alloc, "d1:bi1e1:ai2ee", BencodeError.UnorderedDictKeys);
-    expectDecodeError(alloc, "d1:ai1e1:ai2ee", BencodeError.DuplicateDictKey);
+    expectDecodeError(alloc, "d1:bi1e1:ai2ee", BencodeError.UnorderedDictKeys)?;
+    expectDecodeError(alloc, "d1:ai1e1:ai2ee", BencodeError.DuplicateDictKey)?;
 
     // Trailing bytes
-    expectDecodeError(alloc, "i42egarb", BencodeError.TrailingBytes);
+    expectDecodeError(alloc, "i42egarb", BencodeError.TrailingBytes)?;
 
     // Depth bomb: 64 allowed, 65 rejected
     let ok_buf: [130]u8 = undefined;
@@ -124,7 +124,7 @@ test("bencode: strict BEP-3 error guards and resource limits", () => {
         bad_buf[i] = 'l';
         bad_buf[65 + i] = 'e';
     }
-    expectDecodeError(alloc, bad_buf[0..130], BencodeError.MaxDepthExceeded);
+    expectDecodeError(alloc, bad_buf[0..130], BencodeError.MaxDepthExceeded)?;
 
     // Item limit
     switch (decodeWithLimits(alloc, "li1ei2ei3ee", BENCODE_MAX_DEPTH, 3)) {
@@ -137,9 +137,9 @@ test("bencode: strict BEP-3 error guards and resource limits", () => {
             expect_eq(e == BencodeError.MaxSizeExceeded, true);
         },
     }
-});
+}
 
-test("bencode: canonical dictionary key sorting on encode", () => {
+fn runTest3(): !void {
     const alloc = std.testing.allocator;
 
     let inner_list: [2]BencodeValue = [
@@ -157,9 +157,9 @@ test("bencode: canonical dictionary key sorting on encode", () => {
 
     const expected_canonical = "d5:alphali-7e3:x\x00ye3:mid10:cp-bencode4:zetai100ee";
     expect_eq(std.mem.eql(u8, encoded, expected_canonical), true);
-});
+}
 
-test("bencode: zero-copy extractRawSection and computeInfoHashSha1", () => {
+fn runTest4(): !void {
     const info_raw = "d6:lengthi1024e4:name8:test.bin12:piece lengthi512e6:pieces40:01234567890123456789abcdefghijabcdefghije";
     const torrent_bytes = "d8:announce23:http://tracker.test/ann4:info" ++ info_raw ++ "e";
 
@@ -176,12 +176,15 @@ test("bencode: zero-copy extractRawSection and computeInfoHashSha1", () => {
     expect_eq(std.mem.eql(u8, &hex, &expected_hex), true);
 
     switch (extractRawSection(torrent_bytes, "nonexistent")) {
-        * => expect_eq(true, false),
+        val => {
+            * = val;
+            expect_eq(true, false);
+        },
         err(e) => expect_eq(e == BencodeError.KeyNotFound, true),
     }
-});
+}
 
-test("bencode: dynamic cap.bencode namespace mounting and zero-leak check", () => {
+fn runTest5(): !void {
     const alloc = std.testing.allocator;
     expect_eq(cap.bencode.BENCODE_MAX_DEPTH, 64 as usize);
 
@@ -193,4 +196,24 @@ test("bencode: dynamic cap.bencode namespace mounting and zero-leak check", () =
     const encoded = cap.bencode.encode(alloc, val)?;
     defer alloc.free(encoded);
     expect_eq(std.mem.eql(u8, encoded, "d3:cap7:bencode3:veri1ee"), true);
+}
+
+test("bencode: BEP-3 round-trip, accessors, equals and clone", () => {
+    runTest1() catch unreachable;
+});
+
+test("bencode: strict BEP-3 error guards and resource limits", () => {
+    runTest2() catch unreachable;
+});
+
+test("bencode: canonical dictionary key sorting on encode", () => {
+    runTest3() catch unreachable;
+});
+
+test("bencode: zero-copy extractRawSection and computeInfoHashSha1", () => {
+    runTest4() catch unreachable;
+});
+
+test("bencode: dynamic cap.bencode namespace mounting and zero-leak check", () => {
+    runTest5() catch unreachable;
 });

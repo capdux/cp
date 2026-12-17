@@ -24,15 +24,15 @@ fn eqBytes(a: []const u8, b: []const u8): bool {
     return true;
 }
 
-test("cli pm_version: argument parsing across all 9 version strategies") {
-    expect((parsePmVersionArg("patch")?).version_type == .patch);
-    expect((parsePmVersionArg("minor")?).version_type == .minor);
-    expect((parsePmVersionArg("major")?).version_type == .major);
-    expect((parsePmVersionArg("prepatch")?).version_type == .prepatch);
-    expect((parsePmVersionArg("preminor")?).version_type == .preminor);
-    expect((parsePmVersionArg("premajor")?).version_type == .premajor);
-    expect((parsePmVersionArg("prerelease")?).version_type == .prerelease);
-    expect((parsePmVersionArg("from-git")?).version_type == .from_git);
+test("cli pm_version: argument parsing across all 9 version strategies", fn()! {
+    const a_patch = parsePmVersionArg("patch")?; expect(a_patch.version_type == .patch);
+    const a_minor = parsePmVersionArg("minor")?; expect(a_minor.version_type == .minor);
+    const a_major = parsePmVersionArg("major")?; expect(a_major.version_type == .major);
+    const a_prepatch = parsePmVersionArg("prepatch")?; expect(a_prepatch.version_type == .prepatch);
+    const a_preminor = parsePmVersionArg("preminor")?; expect(a_preminor.version_type == .preminor);
+    const a_premajor = parsePmVersionArg("premajor")?; expect(a_premajor.version_type == .premajor);
+    const a_prerelease = parsePmVersionArg("prerelease")?; expect(a_prerelease.version_type == .prerelease);
+    const a_fromgit = parsePmVersionArg("from-git")?; expect(a_fromgit.version_type == .from_git);
     expect(eqBytes(PmVersionType.from_git.asKeyword(), "from-git"));
 
     const spec1 = parsePmVersionArg("v2.4.6-rc.1+build.42")?;
@@ -42,9 +42,9 @@ test("cli pm_version: argument parsing across all 9 version strategies") {
     const spec2 = parsePmVersionArg("=1.0.0")?;
     expect(spec2.version_type == .specific);
     expect(eqBytes(spec2.specific_version, "1.0.0"));
-}
+});
 
-test("cli pm_version: patch, minor, major and prepatch/preminor/premajor bumps") {
+test("cli pm_version: patch, minor, major and prepatch/preminor/premajor bumps", fn()! {
     const opts = PmVersionOptions.defaults();
     let buf: [64]u8 = [0; 64];
 
@@ -64,9 +64,9 @@ test("cli pm_version: patch, minor, major and prepatch/preminor/premajor bumps")
 
     // 未指定 --preid 时继承已有预发布首段标识符
     expect(eqBytes(buf[0..computeNextPmVersion("1.2.3-alpha.5", parsePmVersionArg("preminor")?, opts, buf[0..])?], "1.3.0-alpha.0"));
-}
+});
 
-test("cli pm_version: prerelease full transition matrix") {
+test("cli pm_version: prerelease full transition matrix", fn()! {
     const pre_arg = parsePmVersionArg("prerelease")?;
     const opts = PmVersionOptions.defaults();
     let beta_opts = PmVersionOptions.defaults();
@@ -82,9 +82,9 @@ test("cli pm_version: prerelease full transition matrix") {
     expect(eqBytes(buf[0..computeNextPmVersion("1.0.1-alpha.3", pre_arg, opts, buf[0..])?], "1.0.1-alpha.4"));
     expect(eqBytes(buf[0..computeNextPmVersion("1.0.1-alpha", pre_arg, opts, buf[0..])?], "1.0.1-alpha.1"));
     expect(eqBytes(buf[0..computeNextPmVersion("1.0.1-alpha.2", pre_arg, beta_opts, buf[0..])?], "1.0.1-beta.3"));
-}
+});
 
-test("cli pm_version: specific version, allow-same-version guard and git tag normalization") {
+test("cli pm_version: specific version, allow-same-version guard and git tag normalization", fn()! {
     let opts = PmVersionOptions.defaults();
     let buf: [64]u8 = [0; 64];
 
@@ -107,9 +107,9 @@ test("cli pm_version: specific version, allow-same-version guard and git tag nor
     let fg_err: usize = 0;
     * = computeNextPmVersion("1.0.0", parsePmVersionArg("from-git")?, opts, buf[0..]) catch { fg_err += 1; 0; };
     expect(fg_err == 1);
-}
+});
 
-test("cli pm_version: commit message %s substitution, git tag formatting and buffer guard") {
+test("cli pm_version: commit message %s substitution, git tag formatting and buffer guard", fn() {
     let buf: [128]u8 = [0; 128];
 
     // 空模板默认 v<version>
@@ -132,9 +132,9 @@ test("cli pm_version: commit message %s substitution, git tag formatting and buf
     };
     * = small_res;
     expect(false);
-}
+});
 
-test("cli pm_version: malformed input guards, overflow guard and semver round-trip") {
+test("cli pm_version: malformed input guards, overflow guard and semver round-trip", fn()! {
     let rejected: usize = 0;
     let buf: [64]u8 = [0; 64];
     const opts = PmVersionOptions.defaults();
@@ -164,4 +164,4 @@ test("cli pm_version: malformed input guards, overflow guard and semver round-tr
     const v2 = PmSemver.parse(buf[0..n1])?;
     expect(v1.eqlCoreAndPre(v2));
     expect(eqBytes(v1.build, v2.build));
-}
+});
