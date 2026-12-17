@@ -361,6 +361,17 @@ impl Codegen {
             Expr::Member(member) => {
                 let is_call_callee = self.in_call_callee;
                 self.in_call_callee = false;
+                if member.prop.sym == "allocator" {
+                    if let Expr::Member(inner) = &*member.obj {
+                        if inner.prop.sym == "testing" {
+                            if let Expr::Ident(id) = &*inner.obj {
+                                if id.sym == "std" {
+                                    return "(if (@import(\"builtin\").is_test) std.testing.allocator else std.heap.page_allocator)".to_string();
+                                }
+                            }
+                        }
+                    }
+                }
                 if let Expr::Ident(id) = &*member.obj {
                     if id.sym == "error"
                         && member

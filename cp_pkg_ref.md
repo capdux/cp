@@ -1,6 +1,6 @@
 # CP 可安装包完整参考手册 (`cp_pkg_ref.md`)
 
-> 更新日期：2026-12-18 | 收录可安装包：**2242** 个（本地 `packages/` 实装：**2242** 个，含 `registry.json` 总映射 **2599** 条，其中内置 `cap:*` 标准库映射 235 条请查阅 `cp_lib_ref.md` / `cp_agent_lib_ref.md`）
+> 更新日期：2026-12-18 | 收录可安装包：**2243** 个（本地 `packages/` 实装：**2243** 个，含 `registry.json` 总映射 **2600** 条，其中内置 `cap:*` 标准库映射 235 条请查阅 `cp_lib_ref.md` / `cp_agent_lib_ref.md`）
 >
 > 本文档由 `python3 scripts/gen_pkg_ref.py` 自动生成，面向人类程序员提供完整分类检索；AI Agent 请直接阅读极简版 `cp_agent_pkg_ref.md`（< 45KB 单次可读）。
 
@@ -33,7 +33,7 @@ cap from -rs ./my-rs-project
 2. [AI, LLM, MCP & Agent（AI / LLM / MCP / Token / 向量与智能体）](#2-ai-llm-mcp-agent) — **79** 个包
 3. [Crypto, Hashing & Security（密码学 / 哈希 / JWT / 签名 / 安全编码）](#3-crypto-hashing-security) — **316** 个包
 4. [Web, HTTP, URL & Network（Web / HTTP / URL / DNS / 网络协议与云服务）](#4-web-http-url-network) — **645** 个包
-5. [JSON, YAML, XML, TOML & Parsers（JSON / YAML / XML / TOML / CSV / 语法解析）](#5-json-yaml-xml-toml-parsers) — **316** 个包
+5. [JSON, YAML, XML, TOML & Parsers（JSON / YAML / XML / TOML / CSV / 语法解析）](#5-json-yaml-xml-toml-parsers) — **317** 个包
 6. [Compression, Archive & Binary Encoding（压缩 / 归档 / 二进制编解码）](#6-compression-archive-binary-encoding) — **105** 个包
 7. [CLI, Terminal, TUI & Logging（命令行 / 终端样式 / TUI / 日志）](#7-cli-terminal-tui-logging) — **147** 个包
 8. [Date, Time & Scheduling（日期时间 / 时区 / 定时与 Cron 调度）](#8-date-time-scheduling) — **65** 个包
@@ -1137,7 +1137,7 @@ cap from -rs ./my-rs-project
 
 ## 5. JSON, YAML, XML, TOML & Parsers
 
-> JSON / YAML / XML / TOML / CSV / 语法解析（共 316 个包）
+> JSON / YAML / XML / TOML / CSV / 语法解析（共 317 个包）
 
 | 包名 (`cap add`) | 来源生态 | 别名 | 简介 | 核心导出符号 |
 | :--- | :--- | :--- | :--- | :--- |
@@ -1152,6 +1152,7 @@ cap from -rs ./my-rs-project
 | `@cap/quickjs` | c:quickjs-ng | `qjs`, `quickjs`, `quickjs-ng` | QuickJS-NG 0.18.0 pure-C ES2023/ES2024 JS engine (743 KB .so, ESM loader, Promise/JSON, t… | `toCString`, `version`, `allocModuleBuffer`, `JsEngine`, `init` |
 | `@cap/sass` | crates.io:undercoat | `dart-sass`, `sass`, `scss` | Sass/SCSS native Rust compiler (undercoat / Dart Sass 1.93.2 + SourceMap v3) C-ABI bindin… | `SassOutput`, `deinit`, `version`, `compile`, `compileFile` |
 | `@cap/sqlparser` | crates.io:sqlparser | `sqlparser` | Apache DataFusion SQLParser native Rust C-ABI bindings for CP (multi-dialect SQL parser &… | `version`, `parseSql`, `formatSql`, `validateSql` |
+| `@cap/tool-exec` | cp-native | - | Pure-CP guarded LLM tool execution dispatcher unifying @cap/json-schema validation, @cap… | `std`, `builtin`, `DEFAULT_MAX_OUTPUT_BYTES`, `DEFAULT_SCHEMA_ERROR_MAX_CHARS`, `ToolExecKind` |
 | `@cap/xml5ever` | crates.io:xml5ever | `xml5ever` | xml5ever native Rust Servo XML5 streaming parser C-ABI bindings | `version`, `tokenize`, `extractText` |
 | `@cap/yyjson` | c:yyjson | `yyjson` | High performance JSON library (yyjson v0.10.0) native C binding | `cp_yyjson_read`, `cp_yyjson_doc_free`, `cp_yyjson_doc_get_root`, `cp_yyjson_doc_get_read_size`, `cp_yyjson_doc_get_val_count` |
 | `ab-glyph-rasterizer` | crates.io:ab_glyph_rasterizer | `ab_glyph_rasterizer` | Coverage rasterization for lines, quadratic & cubic beziers | `FloatExt`, `floor`, `ceil`, `sqrt`, `abs` |

@@ -80,3 +80,11 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 10)
 - `packages/registry.json`、`cp_agent_lib_ref.md`、`cp_pkg_ref.md`、`cp_agent_pkg_ref.md`：注册 `@cap/tiktoken-lite` 并刷新索引（2,599 条映射，2,242 可安装包）。
+
+### 新增 (Added — 2026-12-18 Batch 11)
+- `packages/@cap/tool-exec/{cap.json,src/index.cp}`、`cap/test/testCapToolExec.cp`：新增纯 CP 受保护 LLM 工具调度器 `@cap/tool-exec`（753 行，串联 `@cap/json-schema` 参数校验、`@cap/sandbox-policy` 安全审批/路径守卫、UTF-8 中间截断输出上限与 `ToolCallTrace` 追踪，5/5 PASS，零泄漏 RAII）。
+
+### 修改 (Changed — 2026-12-18 Batch 11)
+- `cpc/src/codegen/expr/{control.rs,ops.rs}`（已同步 `cpc_dev` 并发布 Release `cpc`）：将 `std.testing.allocator` 编译期自动兼容为 `(if (@import("builtin").is_test) std.testing.allocator else std.heap.page_allocator)`，一次性解封 `cap/test/` 下 **714 个**测试文件。
+- `lib/test_runner/expect.cp`：补齐 `Expectation.toBeTrue()` / `toBeFalse()` 断言（解封 25 个深度测试，`test_pg_extended_query_production_deep.cp` 2/2 PASS）。
+- `packages/registry.json`、`cp_agent_lib_ref.md`、`cp_pkg_ref.md`、`cp_agent_pkg_ref.md`：注册 `@cap/tool-exec` 并刷新索引（突破 **2,600 条**映射，2,243 可安装包）。

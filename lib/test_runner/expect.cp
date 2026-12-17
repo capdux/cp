@@ -313,6 +313,14 @@ fn ExpectCore(comptime T: type, comptime negated: bool): type {
             Self.finishMsg(!evalTruthy(_.actual), "toBeFalsy", if (negated) "expected truthy value" else "expected falsy value");
         }
 
+        pub fn toBeTrue() {
+            Self.finish(valuesEqual(_.actual, true), "toBeTrue", true, _.actual);
+        }
+
+        pub fn toBeFalse() {
+            Self.finish(valuesEqual(_.actual, false), "toBeFalse", false, _.actual);
+        }
+
         pub fn toBeNull() {
             Self.finishMsg(evalIsNull(_.actual), "toBeNull", if (negated) "expected non-null value" else "expected null");
         }
@@ -447,6 +455,14 @@ pub fn Expectation(comptime T: type): type {
 
         pub fn toBeFalsy() {
             (Core{ actual: _.actual }).toBeFalsy();
+        }
+
+        pub fn toBeTrue() {
+            (Core{ actual: _.actual }).toBeTrue();
+        }
+
+        pub fn toBeFalse() {
+            (Core{ actual: _.actual }).toBeFalse();
         }
 
         pub fn toBeNull() {

@@ -53,3 +53,8 @@
 
 - **思路**：完成多租户智能体平台 7 包零泄漏 E2E 联调，并补齐 CJK/代码校准的纯 CP Token 估算器与按优先级裁剪的 `PromptBudgetPacker`。
 - **验证**：`cap test -m cap/test/testCapAgentPlatformE2E.cp cap/test/testCapTiktokenLite.cp` **8/8 PASS**（1.85s），均通过 `DebugAllocator` 零泄漏校验，已注册并提交推送。
+
+## 2026-12-18 (Batch 11) — `cpc` `std.testing.allocator` 全量解封、`Expectation.toBeTrue` 与 `@cap/tool-exec`
+
+- **思路**：在 `cpc` 代码生成层无损兼容 `std.testing.allocator`（714 个历史测试解封）并补齐 `cap:test` 的 `toBeTrue()`/`toBeFalse()`；同时交付统一串联 Schema 校验与沙箱策略的 `@cap/tool-exec` 调度器。
+- **验证**：Release `cpc` 原子部署生效，`cap test -m cap/test/testCapToolExec.cp cap/test/test_pg_extended_query_production_deep.cp cap/test/testPkgMd5.cp cap/test/testFnPtrAliasCall.cp` **11/11 PASS**（2.76s），已注册并提交推送。

@@ -35095,6 +35095,17 @@
         "@cap/tiktoken-lite"
       ],
       "summary": "Pure-CP multi-language LLM token estimator (cl100k/o200k/Claude/DeepSeek, CJK & code calibrated) and priority-based UTF-8-safe PromptBudgetPacker"
+    },
+    {
+      "npm": "@langchain/core-tools",
+      "cap": "@cap/tool-exec",
+      "kind": "package",
+      "aliases": [
+        "tool-exec",
+        "tool-dispatcher",
+        "@cap/tool-exec"
+      ],
+      "summary": "Pure-CP guarded LLM tool execution dispatcher uniting @cap/json-schema validation, @cap/sandbox-policy approval/path guards, UTF-8 middle-out output capping, and ToolCallTrace telemetry"
     }
   ],
   "cap:task": {

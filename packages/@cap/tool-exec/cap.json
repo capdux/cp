@@ -1,0 +1,7 @@
+{
+  "name": "@cap/tool-exec",
+  "ver": "1.0.0",
+  "description": "Pure-CP guarded LLM tool execution dispatcher unifying @cap/json-schema validation, @cap/sandbox-policy guard, UTF-8-safe output capping, and ToolCallTrace telemetry",
+  "main": "src/index.cp",
+  "license": "Apache-2.0"
+}

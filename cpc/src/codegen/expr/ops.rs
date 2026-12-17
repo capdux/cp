@@ -1147,6 +1147,17 @@ impl Codegen {
                 crate::ast::Lit::Undefined => "undefined".to_string(),
             },
             Expr::Member(mem) => {
+                if mem.prop.sym == "allocator" {
+                    if let Expr::Member(inner) = &*mem.obj {
+                        if inner.prop.sym == "testing" {
+                            if let Expr::Ident(id) = &*inner.obj {
+                                if id.sym == "std" {
+                                    return "(if (@import(\"builtin\").is_test) std.testing.allocator else std.heap.page_allocator)".to_string();
+                                }
+                            }
+                        }
+                    }
+                }
                 format!("{}.{}", self.expr_to_zig_pure(&mem.obj), mem.prop.sym)
             }
             Expr::Bin(bin) => {
