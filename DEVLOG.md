@@ -373,3 +373,8 @@
 
 - **思路**：补全 `parser/decl.rs` 中 `stmt_derefs_ident`/`expr_derefs_ident` 的全部 AST 变体遍历，防止 `pos: *usize` 被错误降级为 `_cp_pos: usize` 值拷贝；新增 `BinaryOp::Repeat` 将 `"0" ** 8` 降级为兼容 Zig 0.17 的 `comptime blk` 重复表达式。
 - **验证**：Release `cpc` 原子部署生效，`testCpcScalarMutPtrAndRepeatOp.cp` (2/2) + `test_pkg_cache_dirs` (6/6) + `test_libarchive` (5/5) 全绿，已提交推送。
+
+## 2026-12-18 (Batch 52a) — `cpc` 可变切片索引字段写 & 命名空间限定标签联合构造修复
+
+- **思路**：在 `borrow.rs` 区分可变切片 `Type::Array` 与只读切片 `BorrowType(Array, false)` 放行 `nodes[i].cost = v`；在 `call.rs` 与 `modular.rs` 支持 `cap.finance.FactValue.Str("prod")` 等命名空间限定变体构造器直接发射 Zig 标签联合字面量。
+- **验证**：Release `cpc` 原子部署生效，`testCpcMutSliceFieldAndQualifiedUnionCtor.cp` (2/2) + `test_rrt` (6/6) + `test_rule` (5/5) 全绿，已提交推送。

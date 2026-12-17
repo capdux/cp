@@ -879,6 +879,50 @@ impl Codegen {
                 }
 
                 if let Expr::Member(mem) = &*call.callee {
+                    if let Expr::Member(outer_mem) = &*mem.obj {
+                        let enum_name = &outer_mem.prop.sym;
+                        let variant_name = &mem.prop.sym;
+                        if let Some(ed) = self.enum_defs.get(enum_name) {
+                            let is_method = ed.methods.iter().any(|m| m.ident.sym == *variant_name)
+                                || ed
+                                    .extra_zig
+                                    .iter()
+                                    .any(|z| z.contains(&format!("fn {}(", variant_name)));
+                            let is_variant =
+                                ed.variants.iter().any(|v| v.ident.sym == *variant_name);
+                            if is_variant && !is_method {
+                                let obj_code = self.generate_expr(&mem.obj);
+                                let arg_code = if !call.args.is_empty() {
+                                    self.generate_expr(&call.args[0])
+                                } else {
+                                    "{}".to_string()
+                                };
+                                return format!(
+                                    "{}{{ .{} = {} }}",
+                                    obj_code, variant_name, arg_code
+                                );
+                            }
+                        } else if let Some(cd) = self.class_defs.get(enum_name) {
+                            if cd.is_union {
+                                let is_method =
+                                    cd.methods.iter().any(|m| m.ident.sym == *variant_name);
+                                let is_variant =
+                                    cd.fields.iter().any(|f| f.ident.sym == *variant_name);
+                                if is_variant && !is_method {
+                                    let obj_code = self.generate_expr(&mem.obj);
+                                    let arg_code = if !call.args.is_empty() {
+                                        self.generate_expr(&call.args[0])
+                                    } else {
+                                        "{}".to_string()
+                                    };
+                                    return format!(
+                                        "{}{{ .{} = {} }}",
+                                        obj_code, variant_name, arg_code
+                                    );
+                                }
+                            }
+                        }
+                    }
                     if let Expr::Ident(id) = &*mem.obj {
                         if (id.sym == "string" || id.sym == "String")
                             && mem.prop.sym == "from"

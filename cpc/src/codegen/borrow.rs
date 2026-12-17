@@ -1117,6 +1117,7 @@ impl Codegen {
                                         | Type::CPtr(_)
                                         | Type::SentinelPtr(_, _)
                                         | Type::BorrowType { is_mut: true, .. }
+                                        | Type::Array(_)
                                         | Type::Auto
                                 )
                             } else {
@@ -1136,7 +1137,9 @@ impl Codegen {
                 if let Some(m_ty) = self.infer_cp_type(target_expr) {
                     if matches!(
                         m_ty,
-                        Type::BorrowType { is_mut: true, .. } | Type::RawPtr { .. }
+                        Type::BorrowType { is_mut: true, .. }
+                            | Type::RawPtr { .. }
+                            | Type::Array(_)
                     ) {
                         return;
                     }
@@ -1197,7 +1200,12 @@ impl Codegen {
                                 if let Some(param_ty) = self.var_cp_types.get(&root) {
                                     matches!(
                                         param_ty,
-                                        Type::RawPtr { .. } | Type::BorrowType { is_mut: true, .. }
+                                        Type::RawPtr { .. }
+                                            | Type::ManyRawPtr(_)
+                                            | Type::CPtr(_)
+                                            | Type::SentinelPtr(_, _)
+                                            | Type::BorrowType { is_mut: true, .. }
+                                            | Type::Array(_)
                                     )
                                 } else {
                                     false

@@ -1133,6 +1133,7 @@ pub fn compile_modular(opts: &ModularOptions) -> anyhow::Result<()> {
             }
         }
 
+        let mut cap_ns_env = ImportedEnv::default();
         if node.scan.uses_cap_hub {
             let cap_index_rel = PathBuf::from("_lib/_cap/index.zig");
             let rel_str = compute_zig_import_rel(&node.rel_zig_path, &cap_index_rel);
@@ -1140,6 +1141,19 @@ pub fn compile_modular(opts: &ModularOptions) -> anyhow::Result<()> {
                 .entry("cap".to_string())
                 .or_insert_with(|| rel_str.clone());
             import_map.entry("cap:core".to_string()).or_insert(rel_str);
+            let mut cap_ns_visited = HashSet::new();
+            for ns in &node.scan.cap_hub_members {
+                if let Some(sub_abs) = mounted_cap_ns.get(ns) {
+                    collect_exported_env_from_module(
+                        sub_abs,
+                        None,
+                        &nodes,
+                        &mut parsed_modules,
+                        &mut cap_ns_visited,
+                        &mut cap_ns_env,
+                    )?;
+                }
+            }
         }
 
         for (target_abs, wanted_opt) in &per_target_wanted {
@@ -1217,6 +1231,23 @@ pub fn compile_modular(opts: &ModularOptions) -> anyhow::Result<()> {
                 codegen.is_parallel_runtime = true;
             }
             populate_codegen_from_env(&mut codegen, &imported_env);
+            for decl in &cap_ns_env.decls {
+                match decl {
+                    Decl::Enum(e) => {
+                        codegen
+                            .enum_defs
+                            .entry(e.ident.sym.clone())
+                            .or_insert_with(|| e.clone());
+                    }
+                    Decl::Class(c) if c.is_union => {
+                        codegen
+                            .class_defs
+                            .entry(c.ident.sym.clone())
+                            .or_insert_with(|| c.clone());
+                    }
+                    _ => {}
+                }
+            }
             codegen.source_dir = node_abs_clone.parent().map(|p| p.to_path_buf());
             if let Some(ref c) = code_str {
                 codegen.init_source(Some(&node_abs_clone.display().to_string()), Some(c));

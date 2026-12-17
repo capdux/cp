@@ -386,3 +386,9 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 51a)
 - `cpc/src/{ast.rs,parser/{decl.rs,expr.rs},sema/type_infer.rs,codegen/{actor.rs,types/infer_cp.rs,expr/ops.rs}}`（已同步 `cpc_dev` 并原子部署 Release `cpc`）：补全 `stmt_derefs_ident`/`expr_derefs_ident` 覆盖全部 AST 变体并在 `actor.rs` 将 `RawPtr` 移出 `needs_mut_copy`；新增 `BinaryOp::Repeat`（不改动 `lexer.rs`，零影响 `**T` 指针类型）并降级为兼容 Zig 0.17 的 `comptime blk` 重复表达式。
+
+### 新增 (Added — 2026-12-18 Batch 52a)
+- `cap/test/testCpcMutSliceFieldAndQualifiedUnionCtor.cp`：新增 `cpc` 可变切片形参 `nodes: []Node` 索引字段赋值 `nodes[i].cost = v` 放行（保留 `[]const Node` `E0201` 拦截）与命名空间限定标签联合变体构造 `cap.finance.FactValue.Str("prod")` 永久回归测试（2/2 PASS）。
+
+### 修改 (Changed — 2026-12-18 Batch 52a)
+- `cpc/src/{codegen/borrow.rs,codegen/expr/call.rs,modular.rs}`（已同步 `cpc_dev` 并原子部署 Release `cpc`）：`check_mutation_allowed` 将可变切片 `Type::Array(_)` 加入可写目标白名单；`Expr::Call` 支持 `ns.Enum.Variant(arg)` 发射 `ns.Enum{ .Variant = arg }`，并在 `modular.rs` 为 `cap` 动态枢纽补齐枚举/联合定义注册。
