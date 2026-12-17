@@ -795,6 +795,9 @@ fn populate_codegen_from_env(codegen: &mut Codegen, env: &ImportedEnv) {
                 codegen
                     .error_sets
                     .insert(es.ident.sym.clone(), es.variants.clone());
+                if !es.unions.is_empty() || es.variants.is_empty() {
+                    codegen.open_error_sets.insert(es.ident.sym.clone());
+                }
             }
             Decl::Trait(t) => {
                 codegen.modular_imported_symbols.insert(t.ident.sym.clone());
@@ -822,11 +825,15 @@ fn populate_codegen_from_env(codegen: &mut Codegen, env: &ImportedEnv) {
                 codegen.global_var_types.insert(id.sym.clone(), ty.clone());
             }
             if v.kind == VarDeclKind::Const {
+                if let Some(init) = &v.init {
+                    codegen.record_std_or_testing_alias(&id.sym, init);
+                }
                 if let Some(Expr::Zig(z)) = &v.init {
                     let trimmed = z.code.trim_start();
                     if let Some(rest) = trimmed.strip_prefix("error") {
                         if rest.starts_with('{') || rest.starts_with(char::is_whitespace) {
                             codegen.error_sets.insert(id.sym.clone(), Vec::new());
+                            codegen.open_error_sets.insert(id.sym.clone());
                         }
                     }
                 }
@@ -851,6 +858,9 @@ fn populate_codegen_from_env(codegen: &mut Codegen, env: &ImportedEnv) {
             .error_sets
             .entry(es.ident.sym.clone())
             .or_insert_with(|| es.variants.clone());
+        if !es.unions.is_empty() || es.variants.is_empty() {
+            codegen.open_error_sets.insert(es.ident.sym.clone());
+        }
     }
 }
 

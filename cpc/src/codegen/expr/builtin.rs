@@ -759,6 +759,9 @@ impl Codegen {
                                     h_gen.value_classes = self.value_classes.clone();
                                     h_gen.enum_defs = self.enum_defs.clone();
                                     h_gen.error_sets = self.error_sets.clone();
+                                    h_gen.open_error_sets = self.open_error_sets.clone();
+                                    h_gen.std_aliases = self.std_aliases.clone();
+                                    h_gen.testing_aliases = self.testing_aliases.clone();
                                     h_gen.fn_sigs = self.fn_sigs.clone();
                                     h_gen.trait_defs = self.trait_defs.clone();
                                     h_gen.var_cp_types = self.var_cp_types.clone();

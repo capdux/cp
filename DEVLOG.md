@@ -458,3 +458,8 @@
 
 - **思路**：全量清扫全部 60 个 `test_css*_production_deep.cp` 套件，首跑即达 **59/60 PASS（98.3%）**，仅 `cssmodules` 存在旧式 `*[]u8` 切片指针写法，同步修复 `lib/css/cssModules.cp`、`lib/cssmodules/cssmodules.cp` 与 `test_cssmodules_production_deep.cp` 即达成全绿。
 - **验证**：60 个深度套件联合跑测 **60/60 PASS**（47.0s），已提交推送。
+
+## 2026-12-18 (Batch 61a) — `cpc` 错误集 `switch` `else =>` 分支保留 & `testing.allocator` 链式别名替换
+
+- **思路**：在 `Codegen` 引入 `open_error_sets` 标记带 `||` 合并、空变体或 `@zig` 定义的开放错误集，并在 `pattern.rs` 的 `is_exhaustive_enum` 中排除空集、开放集与带 `if` 守卫分支，彻底防止 `else => e` 被误删；引入 `std_aliases`/`testing_aliases` 在 `expr/{control,ops}.rs` 统一替换 `testing.allocator`/`zstd.testing.allocator` 链式别名，并在 `stmt.rs` 自动发射 `_ = <alias>;` 消除 Zig `unused local constant`。
+- **验证**：`cpc/src` 与 `cpc_dev/src` `diff -rq` 零差异，Release `cpc` 原子部署生效，`testCpcErrorSwitchElseAndTestingAlias.cp` (3/3) + 2 个既有 `testCpc*` 回归套件全绿，已提交推送。

@@ -290,6 +290,12 @@ impl Codegen {
         let saved_void_maps = self.void_value_zig_maps.clone();
         let saved_type_params = self.type_param_names.clone();
         let saved_class_name = self.current_class_name.clone();
+        let saved_std_aliases = self.std_aliases.clone();
+        let saved_testing_aliases = self.testing_aliases.clone();
+        for p in &func.params {
+            self.std_aliases.remove(&p.ident.sym);
+            self.testing_aliases.remove(&p.ident.sym);
+        }
 
         if active_decs.is_empty() {
             self.generate_function_logic(func, class_name);
@@ -298,6 +304,8 @@ impl Codegen {
             self.void_value_zig_maps = saved_void_maps;
             self.type_param_names = saved_type_params;
             self.current_class_name = saved_class_name;
+            self.std_aliases = saved_std_aliases;
+            self.testing_aliases = saved_testing_aliases;
             return;
         }
 
@@ -369,6 +377,8 @@ impl Codegen {
         self.void_value_zig_maps = saved_void_maps;
         self.type_param_names = saved_type_params;
         self.current_class_name = saved_class_name;
+        self.std_aliases = saved_std_aliases;
+        self.testing_aliases = saved_testing_aliases;
     }
 
     pub(crate) fn generate_function(&mut self, func: &Function) {

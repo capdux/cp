@@ -482,16 +482,8 @@ impl Codegen {
             Expr::Member(member) => {
                 let is_call_callee = self.in_call_callee;
                 self.in_call_callee = false;
-                if member.prop.sym == "allocator" {
-                    if let Expr::Member(inner) = &*member.obj {
-                        if inner.prop.sym == "testing" {
-                            if let Expr::Ident(id) = &*inner.obj {
-                                if id.sym == "std" {
-                                    return "(if (@import(\"builtin\").is_test) std.testing.allocator else std.heap.page_allocator)".to_string();
-                                }
-                            }
-                        }
-                    }
+                if self.is_testing_allocator_member(member) {
+                    return "(if (@import(\"builtin\").is_test) std.testing.allocator else std.heap.page_allocator)".to_string();
                 }
                 if let Expr::Ident(id) = &*member.obj {
                     if id.sym == "error"
@@ -628,6 +620,9 @@ impl Codegen {
                 lambda_gen.value_classes = self.value_classes.clone();
                 lambda_gen.enum_defs = self.enum_defs.clone();
                 lambda_gen.error_sets = self.error_sets.clone();
+                lambda_gen.open_error_sets = self.open_error_sets.clone();
+                lambda_gen.std_aliases = self.std_aliases.clone();
+                lambda_gen.testing_aliases = self.testing_aliases.clone();
                 lambda_gen.fn_sigs = self.fn_sigs.clone();
                 lambda_gen.trait_defs = self.trait_defs.clone();
                 lambda_gen.var_cp_types = self.var_cp_types.clone();

@@ -453,3 +453,9 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 59b)
 - `lib/css/cssModules.cp`、`lib/cssmodules/cssmodules.cp` 与 `cap/test/test_cssmodules_production_deep.cp`：将输出可变切片参数统一为 `[]u8`/`[]CssModuleRef` 并移除多余解引用与切片取址，CSS 引擎深度测试矩阵 **60/60 PASS**（首跑 59/60 = 98.3%，47.0s）。
+
+### 新增 (Added — 2026-12-18 Batch 61a)
+- `cap/test/testCpcErrorSwitchElseAndTestingAlias.cp`：新增 `cpc` 合并错误集 `switch (e)` `else =>` 分支保留与 `std.testing.allocator` 链式别名自动替换永久回归测试（3/3 PASS）。
+
+### 修改 (Changed — 2026-12-18 Batch 61a)
+- `cpc/src/{codegen/{mod.rs,pattern.rs,stmt.rs,actor.rs,decl_class.rs,expr/{builtin.rs,control.rs,ops.rs}},modular.rs}`（已同步 `cpc_dev` 并原子部署 Release `cpc`）：新增 `open_error_sets` 追踪带 `||` 合并/空变体/`@zig` 错误集并在 `is_exhaustive_enum` 排除守卫分支，根治 `switch (e) { ..., else => e }` 吞掉 `else` 分支；新增 `std_aliases`/`testing_aliases` 统一支持 `testing.allocator`/`zstd.testing.allocator` 链式别名自动替换并自动抑制 Zig `unused local constant`。

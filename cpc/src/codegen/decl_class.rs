@@ -124,6 +124,9 @@ impl Codegen {
         sub.trait_defs = self.trait_defs.clone();
         sub.enum_defs = self.enum_defs.clone();
         sub.error_sets = self.error_sets.clone();
+        sub.open_error_sets = self.open_error_sets.clone();
+        sub.std_aliases = self.std_aliases.clone();
+        sub.testing_aliases = self.testing_aliases.clone();
         sub.type_aliases = self.type_aliases.clone();
         sub.dec_defs = self.dec_defs.clone();
         sub.anon_obj_structs = self.anon_obj_structs.clone();

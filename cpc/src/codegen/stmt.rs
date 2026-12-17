@@ -263,6 +263,7 @@ impl Codegen {
                     match &var.pat {
                         Pattern::Ident(ident) => {
                             self.moved_vars.remove(&ident.sym);
+                            self.record_std_or_testing_alias(&ident.sym, init);
                             if matches!(var.kind, crate::ast::VarDeclKind::Const) {
                                 self.const_vars.insert(ident.sym.clone());
                                 if let Expr::Builtin(call) = init {
@@ -715,6 +716,10 @@ impl Codegen {
                                 let zig_var_name = self.resolve_local_zig_name(&ident.sym);
                                 if !emit_zig_const {
                                     self.write_to_case(&format!("_ = &{};", zig_var_name));
+                                } else if self.std_aliases.contains(&ident.sym)
+                                    || self.testing_aliases.contains(&ident.sym)
+                                {
+                                    self.write_to_case(&format!("_ = {};", zig_var_name));
                                 } else if !is_type_ns && !var.is_comptime {
                                     let is_used = self.last_use_map.contains_key(&ident.sym);
                                     if !is_used {

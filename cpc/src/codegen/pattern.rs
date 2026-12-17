@@ -1564,14 +1564,17 @@ impl Codegen {
 
             let is_exhaustive_enum = if let Some(Type::Ref(id)) = &disc_cp_ty {
                 if let Some(en) = self.enum_defs.get(&id.sym) {
-                    let is_pure = en
-                        .variants
-                        .iter()
-                        .all(|v| v.fields.is_none() && v.from_err.is_none());
+                    let is_pure = !en.variants.is_empty()
+                        && en
+                            .variants
+                            .iter()
+                            .all(|v| v.fields.is_none() && v.from_err.is_none());
                     if is_pure {
                         let mut covered_variants = std::collections::HashSet::new();
                         for arm in &m.arms {
-                            Self::collect_pat_variants(&arm.pat, &mut covered_variants);
+                            if arm.guard.is_none() {
+                                Self::collect_pat_variants(&arm.pat, &mut covered_variants);
+                            }
                         }
                         en.variants
                             .iter()
@@ -1580,11 +1583,17 @@ impl Codegen {
                         false
                     }
                 } else if let Some(es) = self.error_sets.get(&id.sym) {
-                    let mut covered_variants = std::collections::HashSet::new();
-                    for arm in &m.arms {
-                        Self::collect_pat_variants(&arm.pat, &mut covered_variants);
+                    if es.is_empty() || self.open_error_sets.contains(&id.sym) {
+                        false
+                    } else {
+                        let mut covered_variants = std::collections::HashSet::new();
+                        for arm in &m.arms {
+                            if arm.guard.is_none() {
+                                Self::collect_pat_variants(&arm.pat, &mut covered_variants);
+                            }
+                        }
+                        es.iter().all(|v| covered_variants.contains(&v.sym))
                     }
-                    es.iter().all(|v| covered_variants.contains(&v.sym))
                 } else {
                     false
                 }

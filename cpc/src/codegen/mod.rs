@@ -143,6 +143,9 @@ pub struct Codegen {
     pub trait_defs: HashMap<String, TraitDecl>,
     pub enum_defs: HashMap<String, EnumDecl>,
     pub error_sets: HashMap<String, Vec<Ident>>,
+    pub open_error_sets: HashSet<String>,
+    pub std_aliases: HashSet<String>,
+    pub testing_aliases: HashSet<String>,
     pub anon_err_sets: Vec<(String, Vec<String>)>,
     pub union_err_sets: Vec<(String, Vec<String>)>,
     pub in_try_region: bool,
@@ -263,6 +266,9 @@ impl Codegen {
             trait_defs: HashMap::new(),
             enum_defs: HashMap::new(),
             error_sets: HashMap::new(),
+            open_error_sets: HashSet::new(),
+            std_aliases: HashSet::new(),
+            testing_aliases: HashSet::new(),
             anon_err_sets: Vec::new(),
             union_err_sets: Vec::new(),
             in_try_region: false,
@@ -334,6 +340,66 @@ impl Codegen {
             emitted_extern_fns: HashSet::new(),
             emitted_top_consts: HashMap::new(),
         }
+    }
+
+    pub(crate) fn is_std_ident(&self, name: &str) -> bool {
+        name == "std" || self.std_aliases.contains(name)
+    }
+
+    pub(crate) fn is_at_import_std(expr: &Expr) -> bool {
+        if let Expr::Builtin(call) = expr {
+            if call.name == "@import" && call.args.len() == 1 {
+                if let Expr::Lit(crate::ast::Lit::Str(s)) = &call.args[0] {
+                    return s == "std";
+                }
+            }
+        }
+        false
+    }
+
+    pub(crate) fn is_std_testing_expr(&self, expr: &Expr) -> bool {
+        match expr {
+            Expr::Ident(id) => self.testing_aliases.contains(&id.sym),
+            Expr::Member(mem) if mem.prop.sym == "testing" => {
+                if let Expr::Ident(id) = &*mem.obj {
+                    self.is_std_ident(&id.sym)
+                } else {
+                    Self::is_at_import_std(&mem.obj)
+                }
+            }
+            _ => false,
+        }
+    }
+
+    pub(crate) fn is_testing_allocator_member(&self, mem: &crate::ast::MemberExpr) -> bool {
+        mem.prop.sym == "allocator" && self.is_std_testing_expr(&mem.obj)
+    }
+
+    pub(crate) fn record_std_or_testing_alias(&mut self, name: &str, init: &Expr) {
+        if Self::is_at_import_std(init) {
+            self.std_aliases.insert(name.to_string());
+            self.testing_aliases.remove(name);
+            return;
+        }
+        if let Expr::Ident(id) = init {
+            if self.is_std_ident(&id.sym) {
+                self.std_aliases.insert(name.to_string());
+                self.testing_aliases.remove(name);
+                return;
+            }
+            if self.testing_aliases.contains(&id.sym) {
+                self.testing_aliases.insert(name.to_string());
+                self.std_aliases.remove(name);
+                return;
+            }
+        }
+        if self.is_std_testing_expr(init) {
+            self.testing_aliases.insert(name.to_string());
+            self.std_aliases.remove(name);
+            return;
+        }
+        self.std_aliases.remove(name);
+        self.testing_aliases.remove(name);
     }
 
     pub(crate) fn rt_sym(&self, name: &str) -> String {
@@ -813,6 +879,11 @@ impl Codegen {
                 self.globals.insert(es.ident.sym.clone());
                 self.error_sets
                     .insert(es.ident.sym.clone(), es.variants.clone());
+                if !es.unions.is_empty() || es.variants.is_empty() {
+                    self.open_error_sets.insert(es.ident.sym.clone());
+                } else {
+                    self.open_error_sets.remove(&es.ident.sym);
+                }
             }
             if let ModuleItem::Decl(Decl::Trait(t)) = item {
                 self.modular_imported_symbols.remove(&t.ident.sym);
@@ -844,11 +915,15 @@ impl Codegen {
                         self.var_cp_types.insert(id.sym.clone(), t.clone());
                     }
                     if v.kind == VarDeclKind::Const {
+                        if let Some(init) = &v.init {
+                            self.record_std_or_testing_alias(&id.sym, init);
+                        }
                         if let Some(Expr::Zig(z)) = &v.init {
                             let trimmed = z.code.trim_start();
                             if let Some(rest) = trimmed.strip_prefix("error") {
                                 if rest.starts_with('{') || rest.starts_with(char::is_whitespace) {
                                     self.error_sets.insert(id.sym.clone(), Vec::new());
+                                    self.open_error_sets.insert(id.sym.clone());
                                 }
                             }
                         } else if let Some(Expr::Builtin(call)) = &v.init {
@@ -891,6 +966,9 @@ impl Codegen {
                                 );
                             } else if let Some(es) = self.error_sets.get(&cid.sym).cloned() {
                                 self.error_sets.insert(id.sym.clone(), es);
+                                if self.open_error_sets.contains(&cid.sym) {
+                                    self.open_error_sets.insert(id.sym.clone());
+                                }
                             }
                         }
                     }
@@ -945,6 +1023,9 @@ impl Codegen {
                     if s.local.sym != s.imported.sym {
                         if let Some(es) = self.error_sets.get(&s.imported.sym).cloned() {
                             self.error_sets.entry(s.local.sym.clone()).or_insert(es);
+                        }
+                        if self.open_error_sets.contains(&s.imported.sym) {
+                            self.open_error_sets.insert(s.local.sym.clone());
                         }
                         if let Some(ta) = self.type_aliases.get(&s.imported.sym).cloned() {
                             self.type_aliases.entry(s.local.sym.clone()).or_insert(ta);
