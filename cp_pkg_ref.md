@@ -1,6 +1,6 @@
 # CP 可安装包完整参考手册 (`cp_pkg_ref.md`)
 
-> 更新日期：2026-12-18 | 收录可安装包：**2229** 个（本地 `packages/` 实装：**2229** 个，含 `registry.json` 总映射 **2586** 条，其中内置 `cap:*` 标准库映射 235 条请查阅 `cp_lib_ref.md` / `cp_agent_lib_ref.md`）
+> 更新日期：2026-12-18 | 收录可安装包：**2231** 个（本地 `packages/` 实装：**2231** 个，含 `registry.json` 总映射 **2588** 条，其中内置 `cap:*` 标准库映射 235 条请查阅 `cp_lib_ref.md` / `cp_agent_lib_ref.md`）
 >
 > 本文档由 `python3 scripts/gen_pkg_ref.py` 自动生成，面向人类程序员提供完整分类检索；AI Agent 请直接阅读极简版 `cp_agent_pkg_ref.md`（< 45KB 单次可读）。
 
@@ -35,10 +35,10 @@ cap from -rs ./my-rs-project
 4. [Web, HTTP, URL & Network（Web / HTTP / URL / DNS / 网络协议与云服务）](#4-web-http-url-network) — **643** 个包
 5. [JSON, YAML, XML, TOML & Parsers（JSON / YAML / XML / TOML / CSV / 语法解析）](#5-json-yaml-xml-toml-parsers) — **316** 个包
 6. [Compression, Archive & Binary Encoding（压缩 / 归档 / 二进制编解码）](#6-compression-archive-binary-encoding) — **105** 个包
-7. [CLI, Terminal, TUI & Logging（命令行 / 终端样式 / TUI / 日志）](#7-cli-terminal-tui-logging) — **145** 个包
+7. [CLI, Terminal, TUI & Logging（命令行 / 终端样式 / TUI / 日志）](#7-cli-terminal-tui-logging) — **146** 个包
 8. [Date, Time & Scheduling（日期时间 / 时区 / 定时与 Cron 调度）](#8-date-time-scheduling) — **65** 个包
 9. [Async, Concurrency & Data Structures（异步调度 / 并发原语 / 缓存与数据结构）](#9-async-concurrency-data-structures) — **177** 个包
-10. [Database, Storage & Media（数据库 / 文件存储 / 音视频与图像处理）](#10-database-storage-media) — **134** 个包
+10. [Database, Storage & Media（数据库 / 文件存储 / 音视频与图像处理）](#10-database-storage-media) — **135** 个包
 11. [Testing, Validation & Diagnostics（测试 / 断言 / Schema 校验 / 诊断与错误处理）](#11-testing-validation-diagnostics) — **95** 个包
 12. [Text, Math & General Utilities（文本处理 / 数学计算 / 通用工具）](#12-text-math-general-utilities) — **136** 个包
 
@@ -1563,13 +1563,14 @@ cap from -rs ./my-rs-project
 
 ## 7. CLI, Terminal, TUI & Logging
 
-> 命令行 / 终端样式 / TUI / 日志（共 145 个包）
+> 命令行 / 终端样式 / TUI / 日志（共 146 个包）
 
 | 包名 (`cap add`) | 来源生态 | 别名 | 简介 | 核心导出符号 |
 | :--- | :--- | :--- | :--- | :--- |
 | `@cap/diesel` | crates.io:diesel | `diesel` | Diesel ORM native Rust C-ABI bindings (bundled SQLite connection, typed DSL query builder… | `version`, `debugKvSelectSql`, `SqliteConnection`, `openMemory`, `close` |
 | `@cap/openblas` | c:OpenBLAS | `OpenBLAS`, `openblas` | OpenBLAS (v0.3.29) high-performance BLAS matrix computation (SGEMM/DGEMM/SDOT/DDOT) for C… | `cblas_sgemm`, `cblas_dgemm`, `cblas_sdot`, `cblas_ddot`, `openblas_get_config` |
 | `@cap/opencv` | c++:opencv | `opencv` | OpenCV (v4.10.0) core + imgproc computer vision library for CP via prebuilt dynamic libra… | `cp_cv_version`, `cp_cv_gaussian_blur_u8`, `cp_cv_canny_u8`, `cp_cv_resize_u8`, `version` |
+| `@cap/patch` | cp-native | - | Pure-CP Codex-style apply_patch engine with V4A patch parser, unified diff support, multi… | `std`, `PatchLineKind`, `PatchLine`, `PatchHunk`, `PatchOpKind` |
 | `@cap/rustybuzz` | crates.io:rustybuzz | `rustybuzz` | rustybuzz native Rust HarfBuzz-compatible OpenType text shaping engine C-ABI bindings | `ShapeMetrics`, `version`, `shapeTsv`, `measure` |
 | `@opentelemetry/core` | npm:@opentelemetry/core | `opentelemetry-baggage` | Zero-allocation W3C Baggage (OpenTelemetry) HTTP header parser, percent-codec, and serial… | `BaggageMember`, `isSpace`, `isTchar`, `isValidKey`, `trimSlice` |
 | `abstract-logging` | npm:abstract-logging | - | No-op structured logger interface (fatal, error, warn, info, debug, trace, child, levels) | `LogLevel`, `noop`, `AbstractLogger`, `fatal`, `err` |
@@ -1971,7 +1972,7 @@ cap from -rs ./my-rs-project
 
 ## 10. Database, Storage & Media
 
-> 数据库 / 文件存储 / 音视频与图像处理（共 134 个包）
+> 数据库 / 文件存储 / 音视频与图像处理（共 135 个包）
 
 | 包名 (`cap add`) | 来源生态 | 别名 | 简介 | 核心导出符号 |
 | :--- | :--- | :--- | :--- | :--- |
@@ -1992,6 +1993,7 @@ cap from -rs ./my-rs-project
 | `@cap/oxipng` | crates.io:oxipng | `imagemin-pngquant`, `oxipng` | oxipng native Rust C-ABI bindings (lossless PNG optimizer) & cap:task plugin | `version`, `optimize`, `oxipngVinyl`, `oxipngPlugin` |
 | `@cap/pdfium` | c++:pdfium | `pdfium` | Google PDFium PDF rendering & text extraction engine (prebuilt dynamic library) | `FPDF_InitLibrary`, `FPDF_DestroyLibrary`, `FPDF_LoadMemDocument`, `FPDF_CloseDocument`, `FPDF_GetPageCount` |
 | `@cap/resvg` | crates.io:resvg | `@resvg/resvg-js`, `resvg` | resvg native Rust C-ABI bindings (SVG-to-PNG renderer) & cap:task plugin | `version`, `renderPng`, `svgToPngVinyl`, `svgToPngPlugin` |
+| `@cap/sandbox-policy` | cp-native | - | Pure-CP Codex-style command & workspace sandbox/approval policy engine for multi-tenant c… | `std`, `ApprovalMode`, `SandboxMode`, `CommandRisk`, `PolicyAction` |
 | `@cap/sdl3` | c:SDL | `SDL`, `sdl3` | SDL3 (v3.2.8) cross-platform window, audio, input & GPU abstraction for CP via prebuilt d… | `cp_sdl_version`, `cp_sdl_revision`, `cp_sdl_cpu_count`, `cp_sdl_system_ram`, `cp_sdl_init_headless` |
 | `@cap/sea-query` | crates.io:sea-query | `sea-query` | sea-query native Rust dynamic SQL query builder (MySQL/Postgres/SQLite) C-ABI bindings | `Dialect`, `dialectCode`, `version`, `buildSelect`, `buildInsert` |
 | `@cap/stb` | c:stb | `stb` | Single-header image decoding (PNG/JPG/BMP/TGA/GIF), PNG encoding and SIMD image resizing… | `cp_stbi_load_from_memory`, `cp_stbi_image_free`, `cp_stbi_write_png_to_mem`, `cp_stbiw_free`, `cp_stbir_resize_rgba8` |

@@ -13,3 +13,8 @@
 
 - **思路**：在 `cap:harness` Phase 1 状态机基础上落地可执行 `HarnessRunner` 与 `ZstdWarmPool` 0B 休眠闭环，同时补齐面向 CapCode / CapClaw 编程工作流的零依赖 `@cap/repomap` 符号索引与 Token 预算裁剪渲染。
 - **验证**：`cap test -m cap/test/testCapHarness.cp cap/test/testCapHarnessE2E.cp cap/test/testCapRepomap.cp` 联合跑测 **17/17 PASS**（2.58s），`DebugAllocator` 零泄漏校验通过，已提交推送。
+
+## 2026-12-18 (Batch 3) — `@cap/patch` 与 `@cap/sandbox-policy`（Codex 核心模块纯 CP 化）
+
+- **思路**：按“OpenCode 主干 + Codex 独立核心模块 + Aider RepoMap”路线，将 Codex 最核心的高成功率 V4A `apply_patch` 与多租户 Shell/工作区沙箱审批策略机沉淀为独立纯 CP `@cap/*` 包，供 CapCode 与 CapClaw 零拷贝复用。
+- **验证**：`cap test -m cap/test/testCapPatch.cp cap/test/testCapSandboxPolicy.cp` 联合跑测 **12/12 PASS**（1.475s），均通过 `DebugAllocator` 零泄漏 RAII 校验，已注册并提交推送。

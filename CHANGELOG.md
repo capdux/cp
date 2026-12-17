@@ -23,3 +23,10 @@
 ### 修改 (Changed — 2026-12-18 Batch 2)
 - `lib/harness/index.cp`、`doc/lib/harness.md`：重导出并文档化 Phase 2 `HarnessRunner` 与 `ToolRegistryBridge`。
 - `packages/registry.json`、`cp_agent_lib_ref.md`、`cp_pkg_ref.md`、`cp_agent_pkg_ref.md`：注册 `@cap/repomap` 与 `cap:harness` 并刷新全量索引（2,586 条映射，2,229 可安装包）。
+
+### 新增 (Added — 2026-12-18 Batch 3)
+- `packages/@cap/patch/{cap.json,src/index.cp}`、`cap/test/testCapPatch.cp`：新增纯 CP Codex 风格 V4A `apply_patch` 与 Unified Diff 引擎 `@cap/patch`（1,364 行，3 级模糊上下文匹配、路径越界拦截、原子事务预检与零泄漏 RAII，7/7 PASS）。
+- `packages/@cap/sandbox-policy/{cap.json,src/index.cp}`、`cap/test/testCapSandboxPolicy.cp`：新增纯 CP 多租户命令与工作区沙箱审批策略引擎 `@cap/sandbox-policy`（1,686 行，`SandboxMode` × `ApprovalMode` 矩阵、Shell 词法风险分类、租户级白/黑名单与零泄漏 RAII，5/5 PASS）。
+
+### 修改 (Changed — 2026-12-18 Batch 3)
+- `packages/registry.json`、`cp_agent_lib_ref.md`、`cp_pkg_ref.md`、`cp_agent_pkg_ref.md`：注册 `@cap/patch` 与 `@cap/sandbox-policy` 并刷新索引（2,588 条映射，2,231 可安装包）。

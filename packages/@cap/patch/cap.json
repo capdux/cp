@@ -1,0 +1,7 @@
+{
+  "name": "@cap/patch",
+  "ver": "1.0.0",
+  "description": "Pure-CP Codex-style apply_patch engine with V4A patch parser, unified diff support, multi-tier fuzzy hunk matcher, and atomic multi-file transaction apply",
+  "main": "src/index.cp",
+  "license": "Apache-2.0"
+}

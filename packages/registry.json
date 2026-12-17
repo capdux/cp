@@ -34946,6 +34946,29 @@
       ],
       "doc": "doc/lib/harness.md",
       "summary": "Pure-CP L1 agent orchestration stdlib: Plan-Execute-Critique-Verify StateGraph, Zstd 0B-hibernation checkpoints, Fan-Out/Handoff, Loop/Budget guards, and DeepResearch/CodingLoop/BrowserUse presets"
+    },
+    {
+      "npm": "codex-apply-patch",
+      "cap": "@cap/patch",
+      "kind": "package",
+      "aliases": [
+        "apply-patch",
+        "v4a-patch",
+        "unified-diff",
+        "@cap/patch"
+      ],
+      "summary": "Pure-CP Codex V4A apply_patch & unified diff engine with 3-tier fuzzy matching, path-traversal guard, and atomic multi-file transactions"
+    },
+    {
+      "npm": "codex-sandbox-policy",
+      "cap": "@cap/sandbox-policy",
+      "kind": "package",
+      "aliases": [
+        "sandbox-policy",
+        "command-guard",
+        "@cap/sandbox-policy"
+      ],
+      "summary": "Pure-CP Codex-style command & workspace sandbox/approval policy engine for multi-tenant coding agents"
     }
   ],
   "cap:task": {

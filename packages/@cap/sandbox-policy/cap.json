@@ -1,0 +1,7 @@
+{
+  "name": "@cap/sandbox-policy",
+  "ver": "1.0.0",
+  "description": "Pure-CP Codex-style command & workspace sandbox/approval policy engine for multi-tenant coding agents (CapCode & CapClaw)",
+  "main": "src/index.cp",
+  "license": "Apache-2.0"
+}
