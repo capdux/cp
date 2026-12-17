@@ -1017,9 +1017,28 @@ impl Codegen {
                 return;
             }
             let has_c_export_meta = func.meta.iter().any(|m| m.name.sym == "c_export");
+            let has_export_meta = func.meta.iter().any(|m| m.name.sym == "export");
+            let is_c_abi_sig = class_name.is_none()
+                && func.generic_params.is_empty()
+                && !func.is_async
+                && inline_kw.is_empty()
+                && zig_name != "main"
+                && zig_name != "cp_main"
+                && !params_str.contains("[]")
+                && !params_str.contains("comptime ")
+                && !params_str.contains(": type")
+                && !params_str.contains("anytype")
+                && !params_str.contains("Allocator")
+                && !params_str.contains("u21")
+                && !params_str.contains("u24")
+                && !zig_ret_ty.contains("[]")
+                && !zig_ret_ty.contains('!')
+                && !zig_ret_ty.contains("type")
+                && !zig_ret_ty.contains("u21")
+                && !zig_ret_ty.contains("u24")
+                && !zig_ret_ty.contains("Allocator");
             let is_c_export = has_c_export_meta
-                || (func.meta.iter().any(|m| m.name.sym == "export")
-                    && (is_c || has_callconv_meta));
+                || (has_export_meta && (is_c || has_callconv_meta || is_c_abi_sig));
             let export_kw = if is_c_export { "export " } else { "" };
             self.current_func_name = Some(func.ident.sym.clone());
             self.record_source_location(func.span);
