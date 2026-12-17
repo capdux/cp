@@ -478,3 +478,8 @@
 
 - **思路**：清扫 X/Y/Z 域全部 24 个深度套件，首跑 **19/24 PASS（79.2%）**；修复 `lib/ds/zset.cp` `unlinkNode` 尾节点 `0 - 1` 真实无符号下溢、`lib/sys/xfs.cp` 与 `lib/pack/xz.cp` 可变切片参数 `[]u8` 及 5 个测试文件对齐，零断言弱化。
 - **验证**：24 个深度套件联合跑测 **24/24 PASS**（16.7s），已提交推送。
+
+## 2026-12-18 (Batch 63a) — `cpc` 移位 `@intCast(s)` 推导 & `export fn` 非 C-ABI 枚举自动回退 `pub fn`
+
+- **思路**：在 `ops.rs` 中对 `BinaryOp::Shl`/`Shr` 的单参数 `@intCast(inner)` RHS 直接透传 `inner` 给已自带 `Log2Int` 截断的 `cp_shl`/`cp_shr`，彻底消除 Zig `unable to infer result type of @intCast`；在 `actor.rs` 新增递归 `is_c_abi_type`，校验 `export fn` 的全部形参与返回类型，对普通无整数 backing type 枚举/非 extern 结构体自动回退 `pub fn`，同时严格保留纯 C 标量与整数枚举的 `pub export fn`。
+- **验证**：`cpc/src` 与 `cpc_dev/src` `diff -rq` 零差异，Release `cpc` 原子部署生效，`testCpcShiftIntCastAndExportEnumFn.cp` (2/2) + 2 个既有 `testCpc*` 回归套件全绿，已提交推送。

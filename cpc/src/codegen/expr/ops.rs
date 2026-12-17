@@ -535,6 +535,23 @@ impl Codegen {
                     } else {
                         self.generate_expr(&bin.right)
                     }
+                } else if matches!(bin.op, BinaryOp::Shl | BinaryOp::Shr) {
+                    let mut shift_rhs: &Expr = &*bin.right;
+                    loop {
+                        match shift_rhs {
+                            Expr::Builtin(b) if b.name == "@intCast" && b.args.len() == 1 => {
+                                shift_rhs = &b.args[0];
+                            }
+                            Expr::Call(c)
+                                if matches!(&*c.callee, Expr::Ident(id) if id.sym == "@intCast")
+                                    && c.args.len() == 1 =>
+                            {
+                                shift_rhs = &c.args[0];
+                            }
+                            _ => break,
+                        }
+                    }
+                    self.generate_expr(shift_rhs)
                 } else if is_numeric_bin_op
                     && Self::is_untyped_numeric_lit(&bin.left).is_none()
                     && l_ty.as_ref().is_some_and(|t| {

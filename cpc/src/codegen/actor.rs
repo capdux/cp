@@ -1038,7 +1038,12 @@ impl Codegen {
                 && !zig_ret_ty.contains("type")
                 && !zig_ret_ty.contains("u21")
                 && !zig_ret_ty.contains("u24")
-                && !zig_ret_ty.contains("Allocator");
+                && !zig_ret_ty.contains("Allocator")
+                && func.params.iter().all(|p| self.is_c_abi_type(&p.ty, 0))
+                && func
+                    .return_type
+                    .as_ref()
+                    .map_or(true, |rt| self.is_c_abi_type(rt, 0));
             let is_c_export = has_c_export_meta
                 || (has_export_meta && (is_c || has_callconv_meta || is_c_abi_sig));
             let export_kw = if is_c_export { "export " } else { "" };
@@ -2922,6 +2927,119 @@ impl Codegen {
             }
             Expr::Arrow(_) => false,
             _ => false,
+        }
+    }
+
+    pub(crate) fn is_c_abi_type(&self, ty: &Type, depth: usize) -> bool {
+        if depth > 8 {
+            return false;
+        }
+        match ty {
+            Type::U8
+            | Type::I8
+            | Type::U16
+            | Type::I16
+            | Type::I32
+            | Type::U32
+            | Type::I64
+            | Type::U64
+            | Type::I128
+            | Type::U128
+            | Type::ISize
+            | Type::USize
+            | Type::F32
+            | Type::F64
+            | Type::Bool
+            | Type::Void
+            | Type::RawPtr { .. }
+            | Type::ManyRawPtr(_)
+            | Type::CPtr(_)
+            | Type::SentinelPtr(_, _)
+            | Type::CStr
+            | Type::CFn(_, _) => true,
+            Type::BorrowType { inner, .. } => !matches!(
+                &**inner,
+                Type::String | Type::Array(_) | Type::SentinelSlice(_, _)
+            ),
+            Type::Optional(inner) => match &**inner {
+                Type::RawPtr { .. }
+                | Type::ManyRawPtr(_)
+                | Type::CPtr(_)
+                | Type::SentinelPtr(_, _)
+                | Type::CStr
+                | Type::CFn(_, _) => true,
+                Type::BorrowType { inner: b_inner, .. } => !matches!(
+                    &**b_inner,
+                    Type::String | Type::Array(_) | Type::SentinelSlice(_, _)
+                ),
+                _ => false,
+            },
+            Type::Aligned { inner, .. } => self.is_c_abi_type(inner, depth + 1),
+            Type::Ref(id) => {
+                let sym = id.sym.as_str();
+                if let Some(ta) = self.type_aliases.get(sym) {
+                    return self.is_c_abi_type(&ta.target_ty, depth + 1);
+                }
+                let enum_opt = self.enum_defs.get(sym).or_else(|| {
+                    sym.rsplit('.')
+                        .next()
+                        .and_then(|leaf| self.enum_defs.get(leaf))
+                });
+                if let Some(en) = enum_opt {
+                    let has_payloads = en.variants.iter().any(|v| {
+                        v.fields.is_some() || v.tuple_type.is_some() || v.from_err.is_some()
+                    });
+                    if has_payloads {
+                        return false;
+                    }
+                    if let Some(tag) = &en.tag_type {
+                        return self.is_c_abi_type(tag, depth + 1);
+                    }
+                    return en.variants.iter().any(|v| v.value.is_some());
+                }
+                let class_opt = self.class_defs.get(sym).or_else(|| {
+                    sym.rsplit('.')
+                        .next()
+                        .and_then(|leaf| self.class_defs.get(leaf))
+                });
+                if let Some(cls) = class_opt {
+                    let is_c_layout = cls
+                        .meta
+                        .iter()
+                        .any(|m| matches!(m.name.sym.as_str(), "extern" | "c" | "fix" | "packed"));
+                    return is_c_layout;
+                }
+                if matches!(sym, "u21" | "u24" | "anytype" | "type" | "Allocator") {
+                    return false;
+                }
+                // Reject arbitrary-bitwidth Zig integer types (e.g., u1..u7, u12, i5) as non-C-ABI
+                if (sym.starts_with('u') || sym.starts_with('i')) && sym.len() > 1 {
+                    if let Ok(bits) = sym[1..].parse::<u32>() {
+                        return matches!(bits, 8 | 16 | 32 | 64 | 128);
+                    }
+                }
+                true
+            }
+            Type::Array(_)
+            | Type::FixedArray(_, _)
+            | Type::Map(_, _)
+            | Type::Dict(_, _)
+            | Type::Set(_)
+            | Type::Tuple(_)
+            | Type::Object(_)
+            | Type::String
+            | Type::Any
+            | Type::ErrorUnion(_)
+            | Type::ResultType { .. }
+            | Type::SentinelSlice(_, _)
+            | Type::Shared(_)
+            | Type::BoxDyn(_)
+            | Type::BareDyn(_)
+            | Type::PID
+            | Type::Fn(_, _)
+            | Type::Auto
+            | Type::Unknown
+            | Type::Conditional(_, _, _) => false,
         }
     }
 }

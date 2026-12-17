@@ -471,3 +471,9 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 61b)
 - `lib/ds/zset.cp`、`lib/sys/xfs.cp`、`lib/pack/xz.cp` 与 `cap/test/test_{xdr,xfs,xz,zfs,zset}_production_deep.cp`：修复 `SortedSet.unlinkNode` 尾节点删除 `span == 0` 无符号下溢 bug、`xfs`/`xz` 可变切片参数 `[]u8` 与 5 个测试对齐，X/Y/Z 域全套深度矩阵 **24/24 PASS**（首跑 19/24 = 79.2%，16.7s）。
+
+### 新增 (Added — 2026-12-18 Batch 63a)
+- `cap/test/testCpcShiftIntCastAndExportEnumFn.cp`：新增 `cpc` 移位运算 RHS 裸 `@intCast(s)` 推导（`<<`/`>>`/`<<=`/`>>=`）与 `export fn` 非 C-ABI 普通枚举参数/返回值自动回退 `pub fn`（同时保留 C-ABI 标量/整数枚举 `pub export fn`）永久回归测试（2/2 PASS）。
+
+### 修改 (Changed — 2026-12-18 Batch 63a)
+- `cpc/src/codegen/{expr/ops.rs,actor.rs}`（已同步 `cpc_dev` 并原子部署 Release `cpc`）：`ops.rs` 在移位运算 RHS 剥离单参数 `@intCast(inner)` 交由 `cp_shl`/`cp_shr` 内部统一推导移位宽度；`actor.rs` 新增 `is_c_abi_type` 检查全部形参与返回类型，对普通无整数 backing type 枚举、payload 枚举及非 extern 结构体自动回退 `pub fn`，避免触发 Zig `x86_64_sysv` C ABI 报错。
