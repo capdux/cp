@@ -34980,6 +34980,28 @@
         "@cap/lsp-client"
       ],
       "summary": "Pure-CP LSP 3.17 JSON-RPC incremental Content-Length framing, document sync builders, and token-budgeted LLM diagnostics store"
+    },
+    {
+      "npm": "@opencode/session-tree",
+      "cap": "@cap/session-tree",
+      "kind": "package",
+      "aliases": [
+        "session-tree",
+        "context-compaction",
+        "@cap/session-tree"
+      ],
+      "summary": "Pure-CP OpenCode-style branching session DAG, token-budgeted context compaction, and Zstd 0B-hibernation snapshot codec"
+    },
+    {
+      "npm": "@modelcontextprotocol/sdk",
+      "cap": "@cap/mcp-client",
+      "kind": "package",
+      "aliases": [
+        "mcp-client",
+        "mcp-sdk",
+        "@cap/mcp-client"
+      ],
+      "summary": "Pure-CP Model Context Protocol (MCP 2025-03-26) JSON-RPC 2.0 client, stdio/SSE framing, and multi-server OpenAI flat tool catalog"
     }
   ],
   "cap:task": {

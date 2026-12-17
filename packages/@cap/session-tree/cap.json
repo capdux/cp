@@ -1,0 +1,7 @@
+{
+  "name": "@cap/session-tree",
+  "ver": "1.0.0",
+  "description": "Pure-CP OpenCode-style branching session DAG, token-budgeted context compaction engine, and Zstd 0B-hibernation snapshot codec",
+  "main": "src/index.cp",
+  "license": "Apache-2.0"
+}

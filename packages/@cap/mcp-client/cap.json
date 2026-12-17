@@ -1,0 +1,7 @@
+{
+  "name": "@cap/mcp-client",
+  "ver": "1.0.0",
+  "description": "Pure-CP Model Context Protocol (MCP 2024-11-05 / 2025-03-26) JSON-RPC 2.0 client, transport framing, and tool catalog engine",
+  "main": "src/index.cp",
+  "license": "Apache-2.0"
+}

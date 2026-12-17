@@ -38,3 +38,10 @@
 ### 修改 (Changed — 2026-12-18 Batch 4)
 - `lib/agent/httpLlm.cp`、`lib/agent/index.cp`、`doc/lib/agent.md`：新增 `LlmProviderKind.OpenAIResponses`、`/v1/responses` 请求构建与全量 SSE 解析（支持 `instructions`、`reasoning.effort`、`previous_response_id` 与 ChatGPT OAuth Bearer Token）。
 - `packages/registry.json`、`cp_agent_lib_ref.md`、`cp_pkg_ref.md`、`cp_agent_pkg_ref.md`：注册 `@cap/lsp-client` 并刷新索引（2,589 条映射，2,232 可安装包）。
+
+### 新增 (Added — 2026-12-18 Batch 5)
+- `packages/@cap/session-tree/{cap.json,src/index.cp}`、`cap/test/testCapSessionTree.cp`：新增纯 CP OpenCode 风格分支会话 DAG、Token 预算上下文折叠压缩与 Zstd 0B 休眠快照包 `@cap/session-tree`（1,270 行，Zstd 快照 12.85x，5/5 PASS，零泄漏 RAII）。
+- `packages/@cap/mcp-client/{cap.json,src/index.cp}`、`cap/test/testCapMcpClient.cp`：新增纯 CP MCP `2025-03-26` JSON-RPC 2.0 客户端与多服务器工具目录包 `@cap/mcp-client`（1,520 行，Stdio + Streamable HTTP/SSE 帧解析与 OpenAI 扁平工具 Schema 导出，5/5 PASS，零泄漏 RAII）。
+
+### 修改 (Changed — 2026-12-18 Batch 5)
+- `packages/registry.json`、`cp_agent_lib_ref.md`、`cp_pkg_ref.md`、`cp_agent_pkg_ref.md`：注册 `@cap/session-tree` 与 `@cap/mcp-client` 并刷新索引（2,591 条映射，2,234 可安装包）。
