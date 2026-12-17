@@ -444,3 +444,6 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 57b)
 - `lib/shell/brace.cp`、`lib/text/charsetLabel.cp`、`lib/obs/clf.cp`、`lib/ds/bplusSlottedPage.cp`、`lib/pkg/catalog.cp`、`lib/codec/code128.cp`、`lib/cel/eval.cp`、`lib/cli/compileTarget.cp`、`lib/hash/maglev.cp`、`lib/cose/{mac0,sign1}.cp`、`lib/col/index.cp` 与 17 个 `test_{bplus_tree,capnp,catalog,cef,cel,cif,circ_buf,code128,codeowners,collections,command_tag,compile_target,consistent_hash,consistent_jump,consistent_maglev,cose,coverage_options}_production_deep.cp`：修复 `lib/cel/eval.cp` 悬空指针与错误分支、`lib/cose/{mac0,sign1}.cp` 可选切片优先级、`lib/ds/bplusSlottedPage.cp` Zig 0.17 `CRC-32/ISCSI`、`lib/hash/maglev.cp` struct 导出与 `lib/col/index.cp` 缺失 re-export，B-tail/C 领域深度矩阵 **40/40 PASS**（原 20/40，31.9s）。
+
+### 新增 (Added — 2026-12-18 Batch 60a)
+- `cap/test/testCapMultiTenantAgentE2E.cp`：新增多租户 Agent 平台 5 大纯 CP 零 FFI 核心包全链路端到端集成验收测试（串联 `@cap/agent-gateway` + `@cap/oauth-vault` + `@cap/agent-egress-relay` + `@cap/agent-scheduler` + `@cap/usage-ledger`，4/4 场景 1030ms PASS，DLQ Zstd **20.22x** / Relay Audit **4.35x** / Scheduler 休眠 **8.32x**，`DebugAllocator` **0 bytes leaked**）。
