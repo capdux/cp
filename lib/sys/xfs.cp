@@ -53,15 +53,15 @@ fn readU64Be(buf: []const u8, off: usize): u64 {
     return (hi << 32) | lo;
 }
 
-fn writeU64Be(out: *[]u8, off: usize, v: u64) {
-    out.*[off + 0] = ((v >> 56) & 0xFF) as u8;
-    out.*[off + 1] = ((v >> 48) & 0xFF) as u8;
-    out.*[off + 2] = ((v >> 40) & 0xFF) as u8;
-    out.*[off + 3] = ((v >> 32) & 0xFF) as u8;
-    out.*[off + 4] = ((v >> 24) & 0xFF) as u8;
-    out.*[off + 5] = ((v >> 16) & 0xFF) as u8;
-    out.*[off + 6] = ((v >> 8) & 0xFF) as u8;
-    out.*[off + 7] = (v & 0xFF) as u8;
+fn writeU64Be(out: []u8, off: usize, v: u64) {
+    out[off + 0] = ((v >> 56) & 0xFF) as u8;
+    out[off + 1] = ((v >> 48) & 0xFF) as u8;
+    out[off + 2] = ((v >> 40) & 0xFF) as u8;
+    out[off + 3] = ((v >> 32) & 0xFF) as u8;
+    out[off + 4] = ((v >> 24) & 0xFF) as u8;
+    out[off + 5] = ((v >> 16) & 0xFF) as u8;
+    out[off + 6] = ((v >> 8) & 0xFF) as u8;
+    out[off + 7] = (v & 0xFF) as u8;
 }
 
 fn copy12(src: []const u8, off: usize): [12]u8 {
@@ -362,8 +362,8 @@ pub fn decodeXfsBmbtRec(rec16: []const u8): XfsBmbtRec? {
 
 /// Encodes an `XfsBmbtRec` into a 16-byte big-endian packed BMBT extent record.
 /// Returns `16` on success, or `null` if `out` is too small or any bitfield overflows.
-pub fn encodeXfsBmbtRec(rec: XfsBmbtRec, out: *[]u8): usize? {
-    if (out.*.len < XFS_BMBT_REC_SIZE) {
+pub fn encodeXfsBmbtRec(rec: XfsBmbtRec, out: []u8): usize? {
+    if (out.len < XFS_BMBT_REC_SIZE) {
         return null;
     }
     if (rec.startoff > 0x003FFFFFFFFFFFFF || rec.startblock > 0x000FFFFFFFFFFFFF || rec.blockcount > 0x1FFFFF) {

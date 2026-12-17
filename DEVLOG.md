@@ -473,3 +473,8 @@
 
 - **思路**：在 `pattern.rs` 抽取 `is_switch_arm_tail_value_expr` / `generate_switch_expr_arm_body`，使值上下文 `switch` 的多语句块分支通过唯一标注块 `blk_sw_arm_N` 正常返回尾部表达式值；在 `stmt.rs` 与 `call.rs` 统一 `if/while (*cap := opt)` 的逻辑元素类型记录并抽取 `try_emit_mut_capture_as_ptr`，覆盖参数、结构体字段、`VarDecl`、赋值与 `return` 五处期待指针位置，同时修正赋值处的 borrow/move 判定。
 - **验证**：`cpc/src` 与 `cpc_dev/src` `diff -rq` 零差异，Release `cpc` 原子部署生效，`testCpcSwitchBlockValAndMutIfPtr.cp` (3/3) + 2 个既有 `testCpc*` 回归套件全绿，已提交推送。
+
+## 2026-12-18 (Batch 61b) — X/Y/Z Domain Full Matrix (X25519/X509/XDR/XFS/XLSX/XML/XZ/YAML/ZFS/ZSet/Zstd) (24/24) 深度套件全绿
+
+- **思路**：清扫 X/Y/Z 域全部 24 个深度套件，首跑 **19/24 PASS（79.2%）**；修复 `lib/ds/zset.cp` `unlinkNode` 尾节点 `0 - 1` 真实无符号下溢、`lib/sys/xfs.cp` 与 `lib/pack/xz.cp` 可变切片参数 `[]u8` 及 5 个测试文件对齐，零断言弱化。
+- **验证**：24 个深度套件联合跑测 **24/24 PASS**（16.7s），已提交推送。

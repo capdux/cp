@@ -7,7 +7,7 @@
 //   4. unionInto (Sum / Min / Max) aggregation strategies & clean memory deallocation
 //   5. `import cap from "cap"; cap.zset` dynamic mounting
 
-const std = @import("std");
+import std from "std";
 import { test, expect_eq } from "cap:test";
 import cap from "cap";
 import {
@@ -17,7 +17,7 @@ import {
     SortedSet,
 } from "cap:ds";
 
-test("cap:zset - zadd, zincrby, tie-breaking, NaN guard & update re-sort") {
+test("cap:zset - zadd, zincrby, tie-breaking, NaN guard & update re-sort", () => {
     const alloc = std.testing.allocator;
     let zs = SortedSet.init(alloc);
     defer zs.deinit();
@@ -69,9 +69,9 @@ test("cap:zset - zadd, zincrby, tie-breaking, NaN guard & update re-sort") {
         if (e == ZSetError.InvalidScore) nan_incr_caught = true;
     };
     expect_eq(nan_incr_caught, true);
-}
+});
 
-test("cap:zset - zrank/zrevrank span & zrange/zrevrange negative slicing") {
+test("cap:zset - zrank/zrevrank span & zrange/zrevrange negative slicing", () => {
     const alloc = std.testing.allocator;
     let zs = SortedSet.init(alloc);
     defer zs.deinit();
@@ -79,7 +79,7 @@ test("cap:zset - zrank/zrevrank span & zrange/zrevrange negative slicing") {
     const members = ["m0", "m1", "m2", "m3", "m4", "m5"];
     const scores = [50.0, 10.0, 40.0, 20.0, 60.0, 30.0];
     for (i of 0..members.len) {
-        let * = zs.zadd(members[i], scores[i]) catch unreachable;
+        * = zs.zadd(members[i], scores[i]) catch unreachable;
     }
 
     // Sorted order: m1(10), m3(20), m5(30), m2(40), m0(50), m4(60)
@@ -129,20 +129,21 @@ test("cap:zset - zrank/zrevrank span & zrange/zrevrange negative slicing") {
     expect_eq(zs.zcard(), 5);
     expect_eq(zs.zrank("m2").?, 2);
     expect_eq(zs.zrank("m4").?, 4);
-}
+});
 
-test("cap:zset - 500-entry zrangeByScore, zcount, zremRangeByScore & zpopMin/zpopMax") {
+test("cap:zset - 500-entry zrangeByScore, zcount, zremRangeByScore & zpopMin/zpopMax", () => {
     const alloc = std.testing.allocator;
     let zs = SortedSet.init(alloc);
     defer zs.deinit();
 
     // Insert 500 items with shuffled pseudo-random scores in [0, 499]
     let i: usize = 0;
-    while (i < 500) : (i += 1) {
+    while (i < 500) {
         const perm = (i * 137 + 29) % 500;
         const name = std.fmt.allocPrint(alloc, "item_{d:0>3}", .{perm}) catch unreachable;
         defer alloc.free(name);
         expect_eq(zs.zadd(name, perm as f64) catch unreachable, true);
+        i += 1;
     }
     expect_eq(zs.zcard(), 500);
 
@@ -184,20 +185,20 @@ test("cap:zset - 500-entry zrangeByScore, zcount, zremRangeByScore & zpopMin/zpo
     expect_eq(zs.zcard(), 380);
     expect_eq(zs.zrank("item_010").?, 0);
     expect_eq(zs.zrevrank("item_489").?, 0);
-}
+});
 
-test("cap:zset - unionInto (Sum / Min / Max) & clean memory release") {
+test("cap:zset - unionInto (Sum / Min / Max) & clean memory release", () => {
     const alloc = std.testing.allocator;
     let a = SortedSet.init(alloc);
     defer a.deinit();
     let b = SortedSet.init(alloc);
     defer b.deinit();
 
-    let * = a.zadd("alice", 10.0) catch unreachable;
-    let * = a.zadd("bob", 20.0) catch unreachable;
+    * = a.zadd("alice", 10.0) catch unreachable;
+    * = a.zadd("bob", 20.0) catch unreachable;
 
-    let * = b.zadd("bob", 5.0) catch unreachable;
-    let * = b.zadd("carol", 30.0) catch unreachable;
+    * = b.zadd("bob", 5.0) catch unreachable;
+    * = b.zadd("carol", 30.0) catch unreachable;
 
     const inputs: [2]*SortedSet = [&a, &b];
 
@@ -220,9 +221,9 @@ test("cap:zset - unionInto (Sum / Min / Max) & clean memory release") {
     defer u_max.deinit();
     expect_eq(u_max.zscore("bob").?, 20.0);
     expect_eq(u_max.zrank("bob").?, 1);
-}
+});
 
-test("cap.zset - dynamic mounting via import cap from \"cap\"") {
+test("cap.zset - dynamic mounting via import cap from \"cap\"", () => {
     const alloc = std.testing.allocator;
     let zs = cap.ds.SortedSet.init(alloc);
     defer zs.deinit();
@@ -238,4 +239,4 @@ test("cap.zset - dynamic mounting via import cap from \"cap\"") {
     expect_eq(popped.len, 1);
     expect_eq(std.mem.eql(u8, popped[0].member, "task_a"), true);
     expect_eq(popped[0].score, 100.0);
-}
+});

@@ -68,7 +68,7 @@ test("1. XZ 7-bit VLI 1B..9B encode/decode round-trip and >9B / 64-bit overflow 
     let out: []u8 = buf[0..];
 
     // 1 byte: 0 and 127
-    if (n := encodeXzVli(0, *out)) {
+    if (n := encodeXzVli(0, out)) {
         expect_eq(n, 1 as usize);
         if (r := decodeXzVli(buf[0..n])) {
             expect_eq(r.value, 0 as u64);
@@ -80,7 +80,7 @@ test("1. XZ 7-bit VLI 1B..9B encode/decode round-trip and >9B / 64-bit overflow 
         expect_eq(true, false);
     }
 
-    if (n := encodeXzVli(127, *out)) {
+    if (n := encodeXzVli(127, out)) {
         expect_eq(n, 1 as usize);
         if (r := decodeXzVli(buf[0..n])) {
             expect_eq(r.value, 127 as u64);
@@ -92,7 +92,7 @@ test("1. XZ 7-bit VLI 1B..9B encode/decode round-trip and >9B / 64-bit overflow 
     }
 
     // 2 bytes: 128 and 16383
-    if (n := encodeXzVli(16383, *out)) {
+    if (n := encodeXzVli(16383, out)) {
         expect_eq(n, 2 as usize);
         if (r := decodeXzVli(buf[0..n])) {
             expect_eq(r.value, 16383 as u64);
@@ -106,7 +106,7 @@ test("1. XZ 7-bit VLI 1B..9B encode/decode round-trip and >9B / 64-bit overflow 
 
     // 9 bytes: max 63-bit integer 0x7FFFFFFFFFFFFFFF
     const max63: u64 = 0x7FFFFFFFFFFFFFFF;
-    if (n := encodeXzVli(max63, *out)) {
+    if (n := encodeXzVli(max63, out)) {
         expect_eq(n, 9 as usize);
         if (r := decodeXzVli(buf[0..n])) {
             expect_eq(r.value, max63);
@@ -119,7 +119,7 @@ test("1. XZ 7-bit VLI 1B..9B encode/decode round-trip and >9B / 64-bit overflow 
     }
 
     // Value > 63-bit must fail encode
-    if (_ := encodeXzVli(0x8000000000000000, *out)) {
+    if (_ := encodeXzVli(0x8000000000000000, out)) {
         expect_eq(true, false);
     } else {
         expect_eq(true, true);

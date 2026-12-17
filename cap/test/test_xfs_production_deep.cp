@@ -189,7 +189,7 @@ test("3. 128-bit BMBT Extent Record encode/decode round-trip across 64-bit bound
 
     let buf_arr: [16]u8 = std.mem.zeroes([16]u8);
     let out_slice: []u8 = buf_arr[0..];
-    if (written := encodeXfsBmbtRec(rec_a, *out_slice)) {
+    if (written := encodeXfsBmbtRec(rec_a, out_slice)) {
         expect_eq(written, XFS_BMBT_REC_SIZE);
     } else {
         expect_eq(true, false);
@@ -211,7 +211,7 @@ test("3. 128-bit BMBT Extent Record encode/decode round-trip across 64-bit bound
         startblock: 0x000FFFFFFFFFFFFF,
         blockcount: 0x1FFFFF,
     };
-    if (written := encodeXfsBmbtRec(rec_b, *out_slice)) {
+    if (written := encodeXfsBmbtRec(rec_b, out_slice)) {
         expect_eq(written, 16 as usize);
     } else {
         expect_eq(true, false);
@@ -232,7 +232,7 @@ test("3. 128-bit BMBT Extent Record encode/decode round-trip across 64-bit bound
         startblock: 0,
         blockcount: 1,
     };
-    if (_ := encodeXfsBmbtRec(bad_rec, *out_slice)) {
+    if (_ := encodeXfsBmbtRec(bad_rec, out_slice)) {
         expect_eq(true, false);
     } else {
         expect_eq(true, true);
@@ -240,7 +240,7 @@ test("3. 128-bit BMBT Extent Record encode/decode round-trip across 64-bit bound
 
     let short_arr: [15]u8 = std.mem.zeroes([15]u8);
     let short_slice: []u8 = short_arr[0..];
-    if (_ := encodeXfsBmbtRec(rec_a, *short_slice)) {
+    if (_ := encodeXfsBmbtRec(rec_a, short_slice)) {
         expect_eq(true, false);
     } else {
         expect_eq(true, true);

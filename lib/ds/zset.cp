@@ -241,7 +241,7 @@ pub struct SortedSet {
         while (i < _.level) : (i += 1) {
             const u = update[i];
             if (_.nodes.items[u].levels[i].forward == x) {
-                _.nodes.items[u].levels[i].span += _.nodes.items[x].levels[i].span - 1;
+                _.nodes.items[u].levels[i].span = (_.nodes.items[u].levels[i].span + _.nodes.items[x].levels[i].span) - 1;
                 _.nodes.items[u].levels[i].forward = _.nodes.items[x].levels[i].forward;
             } else {
                 _.nodes.items[u].levels[i].span -= 1;

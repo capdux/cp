@@ -85,22 +85,22 @@ pub fn decodeXzVli(data: []const u8): XzVliResult? {
 
 /// Encodes a 63-bit unsigned integer into XZ 7-bit VLI format.
 /// Returns number of bytes written (1..9), or `null` if `val > 0x7FFFFFFFFFFFFFFF` or `out` is too small.
-pub fn encodeXzVli(val: u64, out: *[]u8): usize? {
+pub fn encodeXzVli(val: u64, out: []u8): usize? {
     if (val > 0x7FFFFFFFFFFFFFFF) {
         return null;
     }
     let rem = val;
     let i: usize = 0;
     while (true) {
-        if (i >= out.*.len) {
+        if (i >= out.len) {
             return null;
         }
         if (rem >= 0x80) {
-            out.*[i] = ((rem & 0x7F) as u8) | 0x80;
+            out[i] = ((rem & 0x7F) as u8) | 0x80;
             rem >>= 7;
             i += 1;
         } else {
-            out.*[i] = (rem & 0x7F) as u8;
+            out[i] = (rem & 0x7F) as u8;
             return i + 1;
         }
     }

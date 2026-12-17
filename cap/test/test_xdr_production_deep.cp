@@ -10,7 +10,7 @@ import {
     XdrWriter,
 } from "cap:binfmt";
 
-fn expectBytesEq(actual: []const u8, expected: []const u8) {
+fn expectBytesEq(actual: []const u8, expected: []const u8): !void {
     expect_eq(std.mem.eql(u8, actual, expected), true);
 }
 
@@ -73,7 +73,7 @@ test("2. Opaque and string 4-byte alignment padding for lengths 0, 1, 2, 3, 4, 5
 
         let r = XdrReader.init(wire);
         const decoded = r.readString() ?? unreachable;
-        expectBytesEq(decoded, samples[idx]);
+        expectBytesEq(decoded, samples[idx])?;
         expect_eq(r.isEof(), true);
         idx += 1;
     }
@@ -86,7 +86,7 @@ test("2. Opaque and string 4-byte alignment padding for lengths 0, 1, 2, 3, 4, 5
     expect_eq(fbuf[3], 0 as u8);
 
     let fr = XdrReader.init(fw.written());
-    expectBytesEq(fr.readFixedOpaque(3) ?? unreachable, "xyz");
+    expectBytesEq(fr.readFixedOpaque(3) ?? unreachable, "xyz")?;
     expect_eq(fr.isEof(), true);
 });
 
@@ -117,12 +117,12 @@ test("3. Nested ONC RPC Call message streaming encode/decode round-trip", () => 
     expect_eq(r.readU32() ?? 0, 3 as u32);
     expect_eq(r.readU32() ?? 0, 1 as u32);
     expect_eq(r.readU32() ?? 0, 1 as u32);
-    expectBytesEq(r.readOpaque() ?? unreachable, "cred-bytes");
+    expectBytesEq(r.readOpaque() ?? unreachable, "cred-bytes")?;
     expect_eq(r.readU32() ?? 9, 0 as u32);
-    expectBytesEq(r.readOpaque() ?? unreachable, "");
+    expectBytesEq(r.readOpaque() ?? unreachable, "")?;
     expect_eq(r.readArrayLen() ?? 0, 2 as u32);
-    expectBytesEq(r.readString() ?? unreachable, "/export/data");
-    expectBytesEq(r.readString() ?? unreachable, "file.bin");
+    expectBytesEq(r.readString() ?? unreachable, "/export/data")?;
+    expectBytesEq(r.readString() ?? unreachable, "file.bin")?;
     expect_eq(r.isEof(), true);
 });
 

@@ -468,3 +468,6 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 62a)
 - `cpc/src/codegen/{pattern.rs,expr/call.rs,stmt.rs}`（已同步 `cpc_dev` 并原子部署 Release `cpc`）：`pattern.rs` 新增 `generate_switch_expr_arm_body` 为值位置 `switch` 多语句块自动发射 `blk_sw_arm_N: { ... break :blk_sw_arm_N <tail>; }`；`stmt.rs` 与 `call.rs` 统一 `if/while (*cap := ...)` 的 `var_cp_types` 记录并在参数/字段/声明/赋值/返回五处免误解引用及防误标 moved。
+
+### 修改 (Changed — 2026-12-18 Batch 61b)
+- `lib/ds/zset.cp`、`lib/sys/xfs.cp`、`lib/pack/xz.cp` 与 `cap/test/test_{xdr,xfs,xz,zfs,zset}_production_deep.cp`：修复 `SortedSet.unlinkNode` 尾节点删除 `span == 0` 无符号下溢 bug、`xfs`/`xz` 可变切片参数 `[]u8` 与 5 个测试对齐，X/Y/Z 域全套深度矩阵 **24/24 PASS**（首跑 19/24 = 79.2%，16.7s）。

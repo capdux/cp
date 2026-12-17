@@ -108,7 +108,11 @@ fn buildUberblock(is_be: bool, version: u64, txg: u64): [1024]u8 {
         ((3 as u64) << 16) |                    // psize = (3+1)*512 = 2048
         7;                                      // lsize = (7+1)*512 = 4096
     putU64Endian(ub[0..], 40 + 48, prop, is_be);
-    putU64Endian(ub[0..], 40 + 72, txg - 1, is_be); // phys_birth_txg
+    let phys_birth: u64 = 0;
+    if (txg > 0) {
+        phys_birth = txg - 1;
+    }
+    putU64Endian(ub[0..], 40 + 72, phys_birth, is_be); // phys_birth_txg
     putU64Endian(ub[0..], 40 + 80, txg, is_be);     // logical_birth_txg
     putU64Endian(ub[0..], 40 + 88, 64, is_be);      // fill_count
     putU64Endian(ub[0..], 40 + 96, 0x1111, is_be);  // cksum[0]
