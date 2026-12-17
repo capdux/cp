@@ -1152,6 +1152,8 @@ impl Codegen {
             }
         }
 
+        let mut emitted_top_decls: HashSet<String> = self.globals.clone();
+
         self.globals.insert("Math".to_string());
         self.globals.insert("Map".to_string());
         self.globals.insert("Dict".to_string());
@@ -1164,7 +1166,6 @@ impl Codegen {
         self.globals.insert("BTreeSet".to_string());
         self.globals.insert("PID".to_string());
         self.globals.insert("Message".to_string());
-        self.globals.insert("Mailbox".to_string());
         self.globals.insert("Error".to_string());
         self.globals.insert("Box".to_string());
         self.globals.insert("print".to_string());
@@ -1253,6 +1254,10 @@ impl Codegen {
                             .iter()
                             .any(|sp| sp.local.sym == name || sp.local.sym == escaped)
                 }
+                ModuleItem::Export(exp) => exp
+                    .specifiers
+                    .iter()
+                    .any(|sp| sp.exported.sym == name || sp.exported.sym == escaped),
                 ModuleItem::Stmt(Stmt::Expr(Expr::Zig(z))) => {
                     z.code.contains(&zig_eq) || z.code.contains(&zig_col)
                 }
@@ -1348,7 +1353,7 @@ impl Codegen {
         if !self.modular_mode {
             self.emit_early_preludes(&features, has_top_err_decl, has_top_error_decl);
         } else {
-            self.emit_modular_runtime_aliases(
+            let emitted_rt_aliases = self.emit_modular_runtime_aliases(
                 &features,
                 &has_top_decl,
                 has_top_err_decl,
@@ -1360,6 +1365,9 @@ impl Codegen {
                 declares_class("PID"),
                 declares_class("Message"),
             );
+            for name in emitted_rt_aliases {
+                emitted_top_decls.insert(name.to_string());
+            }
         }
         // --- Top-Level C-FFI / Zig Escapes ---
         for item in &module.body {
@@ -1586,9 +1594,10 @@ impl Codegen {
                         if exp.specifiers.is_empty() {
                             if let Some(star_syms) = self.modular_module_exports.get(src).cloned() {
                                 for sym in star_syms {
-                                    if !self.globals.insert(sym.clone()) {
+                                    if !emitted_top_decls.insert(sym.clone()) {
                                         continue;
                                     }
+                                    self.globals.insert(sym.clone());
                                     if !self.class_defs.contains_key(&sym)
                                         && !self.ref_classes.contains(&sym)
                                     {
@@ -1603,9 +1612,10 @@ impl Codegen {
                             }
                         } else {
                             for s in &exp.specifiers {
-                                if !self.globals.insert(s.exported.sym.clone()) {
+                                if !emitted_top_decls.insert(s.exported.sym.clone()) {
                                     continue;
                                 }
+                                self.globals.insert(s.exported.sym.clone());
                                 if !self.class_defs.contains_key(&s.exported.sym)
                                     && !self.ref_classes.contains(&s.exported.sym)
                                 {
@@ -1622,9 +1632,10 @@ impl Codegen {
                     } else {
                         for s in &exp.specifiers {
                             if s.exported.sym != s.local.sym {
-                                if !self.globals.insert(s.exported.sym.clone()) {
+                                if !emitted_top_decls.insert(s.exported.sym.clone()) {
                                     continue;
                                 }
+                                self.globals.insert(s.exported.sym.clone());
                                 if !self.class_defs.contains_key(&s.exported.sym)
                                     && !self.ref_classes.contains(&s.exported.sym)
                                 {
@@ -1651,16 +1662,18 @@ impl Codegen {
                                 "@import(\"./index.zig\")".to_string()
                             };
                             if let Some(def) = &imp.default_specifier {
-                                if self.globals.insert(def.sym.clone()) {
+                                if emitted_top_decls.insert(def.sym.clone()) {
+                                    self.globals.insert(def.sym.clone());
                                     self.value_classes.insert(def.sym.clone());
                                     let esc = Self::escape_zig_ident(&def.sym);
                                     self.writeln(&format!("pub const {} = {};", esc, hub_expr));
                                 }
                             }
                             for s in &imp.specifiers {
-                                if !self.globals.insert(s.local.sym.clone()) {
+                                if !emitted_top_decls.insert(s.local.sym.clone()) {
                                     continue;
                                 }
+                                self.globals.insert(s.local.sym.clone());
                                 self.value_classes.insert(s.local.sym.clone());
                                 let esc_local = Self::escape_zig_ident(&s.local.sym);
                                 let esc_imported = Self::escape_zig_ident(&s.imported.sym);
@@ -1694,7 +1707,8 @@ impl Codegen {
                         if def.sym == "std" && zig_source == "std" {
                             continue;
                         }
-                        if self.globals.insert(def.sym.clone()) {
+                        if emitted_top_decls.insert(def.sym.clone()) {
+                            self.globals.insert(def.sym.clone());
                             self.value_classes.insert(def.sym.clone());
                             let esc = Self::escape_zig_ident(&def.sym);
                             self.writeln(&format!("pub const {0} = {1};", esc, mod_var));
@@ -1704,9 +1718,10 @@ impl Codegen {
                         if s.local.sym == "std" && zig_source == "std" {
                             continue;
                         }
-                        if !self.globals.insert(s.local.sym.clone()) {
+                        if !emitted_top_decls.insert(s.local.sym.clone()) {
                             continue;
                         }
+                        self.globals.insert(s.local.sym.clone());
                         self.modular_imported_symbols.insert(s.local.sym.clone());
                         if s.local.sym != s.imported.sym {
                             if let Some(cd) = self.class_defs.get(&s.imported.sym).cloned() {
@@ -1766,9 +1781,10 @@ impl Codegen {
                                 if self.modular_local_exports.contains(&sym) {
                                     continue;
                                 }
-                                if !self.globals.insert(sym.clone()) {
+                                if !emitted_top_decls.insert(sym.clone()) {
                                     continue;
                                 }
+                                self.globals.insert(sym.clone());
                                 if !self.class_defs.contains_key(&sym)
                                     && !self.ref_classes.contains(&sym)
                                 {

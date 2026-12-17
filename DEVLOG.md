@@ -338,3 +338,8 @@
 
 - **思路**：清扫 35 个 M/N 领域深度套件（原 12/35 → **35/35 PASS**），捕获并修复 **Minisign 公钥二进制算法标识 `"Ed"`（0x45 0x64）规范 Bug** 与 **Mermaid `stateDiagram-v2` 描述引号 Bug**，完成 17 个标准库文件与 18 个测试套件加固。
 - **验证**：35 个深度套件联合跑测 **35/35 PASS**（30.8s），已提交推送。
+
+## 2026-12-18 (Batch 48a) — `cpc` Lambda `__cp_raw_ptr` 卫生 & 模块化 `Mailbox` 重导出修复
+
+- **思路**：在 `control.rs` 将 Lambda 包装器参数 `ptr: *anyopaque` 更名为 `__cp_raw_ptr` 消除 `test("...", () => { if (ptr := ...) })` 遮蔽冲突；在 `mod.rs`/`runtime_emit.rs` 引入 `emitted_top_decls` 按实际发射集合去重并移除残留的 `Mailbox` 预置名，恢复用户显式导入/重导出 `Mailbox`。
+- **验证**：Release `cpc` 原子部署生效，`testCpcLambdaPtrHygieneAndMailboxImport.cp` (3/3) + `test_mail_address` (2/2) 全绿，已提交推送。

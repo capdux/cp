@@ -353,3 +353,9 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 48b)
 - `lib/crypto/{minisign,murmur3}.cp`、`lib/db/mvccStore.cp`、`lib/devops/migrate.cp`、`lib/graph/{maxflow,mst}.cp`、`lib/iot/mdns.cp`、`lib/mail/{address,index}.cp`、`lib/math/{markov,nelder,newton}.cp`、`lib/ml/{mds,naivebayes}.cp`、`lib/net/nbns.cp`、`lib/science/mol2.cp`、`lib/text/mermaid.cp` 与 18 个 `test_{mail_address,makefile_parse,marc,maxflow,md_links,mds,migrate,minisign,mpeg,mseed,mst,murmur3,mvcc,naivebayes,ndjson,nelder,newton,nfa_regex}_production_deep.cp`：修复 **Minisign 二进制算法头 `"Ed"` 规范 Bug**、**Mermaid `stateDiagram-v2` 引号规范**、`ndjson` Zig 0.17 `ObjectMap` 迁移与 17 个标准库文件，M/N 领域深度矩阵 **35/35 PASS**（原 12/35）。
+
+### 新增 (Added — 2026-12-18 Batch 48a)
+- `cap/test/testCpcLambdaPtrHygieneAndMailboxImport.cp`：新增 `cpc` 同步/异步 Lambda 包装器参数 `__cp_raw_ptr` 防遮蔽与模块化 `import { Mailbox } from "cap:mail"` 直通导入永久回归测试（3/3 PASS）。
+
+### 修改 (Changed — 2026-12-18 Batch 48a)
+- `cpc/src/codegen/{expr/control.rs,runtime_emit.rs,mod.rs}`（已同步 `cpc_dev` 并原子部署 Release `cpc`）：将 Lambda 包装器内部形参 `ptr: *anyopaque` 更名为 `__cp_raw_ptr: *anyopaque`；`emit_modular_runtime_aliases` 返回实际发射的运行时别名集合并改用 `emitted_top_decls` 去重，根治 `Mailbox` 等用户符号在模块化重导出/导入时被静默丢弃。

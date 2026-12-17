@@ -1365,7 +1365,7 @@ impl Codegen {
         declares_join: bool,
         declares_pid: bool,
         declares_message: bool,
-    ) {
+    ) -> std::collections::HashSet<&'static str> {
         let mut emitted: std::collections::HashSet<&'static str> = std::collections::HashSet::new();
         let mut emit_alias = |cg: &mut Codegen, name: &'static str, is_pub: bool| {
             if !emitted.insert(name) {
@@ -1674,6 +1674,7 @@ impl Codegen {
                 emit_alias(self, "__cp_split_at_mut", false);
             }
         }
+        emitted
     }
 
     pub(crate) fn emit_regex_prelude(&mut self) {

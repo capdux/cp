@@ -624,13 +624,13 @@ impl Codegen {
                     writeln!(lambda_output, "}};").unwrap();
                     writeln!(
                         lambda_output,
-                        "pub fn {}(ptr: *anyopaque) anyerror!void {{",
+                        "pub fn {}(__cp_raw_ptr: *anyopaque) anyerror!void {{",
                         lambda_name
                     )
                     .unwrap();
                     writeln!(
                         lambda_output,
-                        "    const __cp_lambda_ctx: *{} = @ptrCast(@alignCast(ptr));\n    _ = &__cp_lambda_ctx;",
+                        "    const __cp_lambda_ctx: *{} = @ptrCast(@alignCast(__cp_raw_ptr));\n    _ = &__cp_lambda_ctx;",
                         ctx_name
                     )
                     .unwrap();
@@ -658,13 +658,13 @@ impl Codegen {
                     writeln!(lambda_output, "}};").unwrap();
                     writeln!(
                         lambda_output,
-                        "pub fn {}(ptr: *anyopaque) anyerror!void {{",
+                        "pub fn {}(__cp_raw_ptr: *anyopaque) anyerror!void {{",
                         lambda_name
                     )
                     .unwrap();
                     writeln!(
                         lambda_output,
-                        "    const ctx: *{} = @ptrCast(@alignCast(ptr)); while (true) {{ switch (ctx.pc) {{",
+                        "    const ctx: *{} = @ptrCast(@alignCast(__cp_raw_ptr)); while (true) {{ switch (ctx.pc) {{",
                         ctx_name
                     )
                     .unwrap();
