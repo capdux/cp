@@ -939,6 +939,46 @@ impl Codegen {
                     target_ty.clone()
                 };
                 let target_zig_ty = self.map_type(&resolved_ty);
+                fn unwrap_aligned(mut ty: &Type) -> &Type {
+                    while let Type::Aligned { inner, .. } = ty {
+                        ty = inner;
+                    }
+                    ty
+                }
+                fn is_int_ty(ty: &Type) -> bool {
+                    match ty {
+                        Type::U8
+                        | Type::I8
+                        | Type::U16
+                        | Type::I16
+                        | Type::I32
+                        | Type::U32
+                        | Type::I64
+                        | Type::U64
+                        | Type::U128
+                        | Type::I128
+                        | Type::ISize
+                        | Type::USize => true,
+                        Type::Ref(id) => {
+                            matches!(
+                                id.sym.as_str(),
+                                "c_int"
+                                    | "c_uint"
+                                    | "c_short"
+                                    | "c_ushort"
+                                    | "c_long"
+                                    | "c_ulong"
+                                    | "c_char"
+                                    | "c_uchar"
+                            ) || ((id.sym.starts_with('u') || id.sym.starts_with('i'))
+                                && id.sym.len() > 1
+                                && id.sym[1..].chars().all(|c| c.is_ascii_digit()))
+                        }
+                        _ => false,
+                    }
+                }
+                let resolved_ty_base = unwrap_aligned(&resolved_ty);
+                let is_target_int = is_int_ty(resolved_ty_base);
                 match &**expr {
                     Expr::Borrow(inner, _) => {
                         let inner_code = self.generate_expr(inner);
@@ -955,7 +995,18 @@ impl Codegen {
                             let t = target_zig_ty.trim();
                             t.starts_with("[]") || t.starts_with("[:")
                         };
-                        if target_is_slice {
+                        if is_target_int {
+                            let ptr_expr = if is_class_ref {
+                                inner_code
+                            } else {
+                                format!("&({})", inner_code)
+                            };
+                            if target_zig_ty == "usize" {
+                                format!("@intFromPtr({})", ptr_expr)
+                            } else {
+                                format!("cp_cast_int({}, @intFromPtr({}))", target_zig_ty, ptr_expr)
+                            }
+                        } else if target_is_slice {
                             format!("@as({}, &({}))", target_zig_ty, inner_code)
                         } else if is_class_ref
                             && matches!(resolved_ty, Type::RawPtr { depth: 1, .. })
@@ -975,46 +1026,7 @@ impl Codegen {
                         let inner_code = self.generate_expr(expr);
                         let src_ty = self.infer_cp_type(expr);
                         let is_src_float = matches!(src_ty, Some(Type::F32 | Type::F64));
-                        fn unwrap_aligned(mut ty: &Type) -> &Type {
-                            while let Type::Aligned { inner, .. } = ty {
-                                ty = inner;
-                            }
-                            ty
-                        }
-                        fn is_int_ty(ty: &Type) -> bool {
-                            match ty {
-                                Type::U8
-                                | Type::I8
-                                | Type::U16
-                                | Type::I16
-                                | Type::I32
-                                | Type::U32
-                                | Type::I64
-                                | Type::U64
-                                | Type::U128
-                                | Type::I128
-                                | Type::ISize
-                                | Type::USize => true,
-                                Type::Ref(id) => {
-                                    matches!(
-                                        id.sym.as_str(),
-                                        "c_int"
-                                            | "c_uint"
-                                            | "c_short"
-                                            | "c_ushort"
-                                            | "c_long"
-                                            | "c_ulong"
-                                            | "c_char"
-                                            | "c_uchar"
-                                    ) || ((id.sym.starts_with('u') || id.sym.starts_with('i'))
-                                        && id.sym.len() > 1
-                                        && id.sym[1..].chars().all(|c| c.is_ascii_digit()))
-                                }
-                                _ => false,
-                            }
-                        }
                         let src_ty_base = src_ty.as_ref().map(unwrap_aligned);
-                        let resolved_ty_base = unwrap_aligned(&resolved_ty);
                         let is_src_int = src_ty_base.map_or(false, is_int_ty);
                         let is_src_ptr = matches!(
                             src_ty_base,
@@ -1024,10 +1036,15 @@ impl Codegen {
                                     | Type::CPtr(_)
                                     | Type::SentinelPtr(_, _)
                                     | Type::CStr
-                                    | Type::BorrowType { .. }
                             )
+                        ) || matches!(
+                            src_ty_base,
+                            Some(Type::BorrowType { inner, .. })
+                                if !matches!(
+                                    unwrap_aligned(inner),
+                                    Type::Array(_) | Type::String | Type::SentinelSlice(_, _)
+                                )
                         );
-                        let is_target_int = is_int_ty(resolved_ty_base);
                         let is_target_float = matches!(resolved_ty_base, Type::F32 | Type::F64)
                             || matches!(
                                 resolved_ty_base,
@@ -1102,12 +1119,12 @@ impl Codegen {
                                 format!("@as({}, {})", target_zig_ty, inner_code)
                             } else if self.is_comptime {
                                 format!(
-                                    "(if (@typeInfo(@TypeOf({0})) == .@\"enum\") cp_cast_int({1}, @intFromEnum({0})) else cp_cast_int({1}, {0}))",
+                                    "(if (@typeInfo(@TypeOf({0})) == .@\"enum\") cp_cast_int({1}, @intFromEnum({0})) else if (@typeInfo(@TypeOf({0})) == .pointer and @typeInfo(@TypeOf({0})).pointer.size != .slice) cp_cast_int({1}, @intFromPtr({0})) else cp_cast_int({1}, {0}))",
                                     inner_code, target_zig_ty
                                 )
                             } else {
                                 format!(
-                                    "(if (comptime @typeInfo(@TypeOf({0})) == .@\"enum\") cp_cast_int({1}, @intFromEnum({0})) else cp_cast_int({1}, {0}))",
+                                    "(if (comptime @typeInfo(@TypeOf({0})) == .@\"enum\") cp_cast_int({1}, @intFromEnum({0})) else if (comptime @typeInfo(@TypeOf({0})) == .pointer and @typeInfo(@TypeOf({0})).pointer.size != .slice) cp_cast_int({1}, @intFromPtr({0})) else cp_cast_int({1}, {0}))",
                                     inner_code, target_zig_ty
                                 )
                             }

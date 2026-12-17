@@ -1979,6 +1979,8 @@ impl<'a> Parser<'a> {
             Some(Token::Star) => {
                 if self.peek_next() == Some(&Token::Star) {
                     Some(BinaryOp::Repeat)
+                } else if self.peek_next() == Some(&Token::Assign) {
+                    None
                 } else {
                     Some(BinaryOp::Mul)
                 }

@@ -398,3 +398,8 @@
 
 - **思路**：在 `modular.rs` 为显式命名导入 `import { orig as local }` 在批量导出收集后独立重命名并覆盖同名条目，根治 `cap:graph` 等多出口模块别名冲突；在 `ops.rs` 与 `inline fn cp_eq` 补齐 Zig 类型比较快路径支持编译期裁剪 `@compileError`。
 - **验证**：Release `cpc` 原子部署生效，`testCpcImportAliasAndComptimeTypeEq.cp` (2/2) + `test_scc` (6/6) + `test_skip_list` (5/5) 全绿，已提交推送。
+
+## 2026-12-18 (Batch 55a) — `cpc` 指针转整型 `(&x) as usize` & `switch` 后 `* =` 丢弃赋值修复
+
+- **思路**：在 `ops.rs` 的 `Expr::Cast` 为 `Expr::Borrow` 及非切片指针转整型发射 `@intFromPtr`（并补充未知类型指针的编译期 `@typeInfo` 回退）；在 `parser/expr.rs` 与 `parser/stmt.rs` 阻止 `* =` 触发二元乘法并使语句级 `switch`/`match` 在 `}` 后自然结束。
+- **验证**：Release `cpc` 原子部署生效，`testCpcPtrAsUsizeAndSwitchDiscard.cp` (2/2) + `test_tagged_ptr` (6/6) + `test_test_runner_coordinator` (6/6) 全绿，已提交推送。

@@ -122,6 +122,14 @@ impl<'a> Parser<'a> {
             Some(Token::While) => Ok(Stmt::While(self.parse_while_stmt()?)),
             Some(Token::For) => Ok(Stmt::For(self.parse_for_stmt()?)),
             Some(Token::If) => Ok(Stmt::If(self.parse_if_stmt()?)),
+            Some(Token::Switch) | Some(Token::Match) => {
+                self.bump()?;
+                let match_expr = self.parse_match_expr()?;
+                if self.peek() == Some(&Token::Semicolon) {
+                    self.bump()?;
+                }
+                Ok(Stmt::Expr(Expr::Match(Box::new(match_expr))))
+            }
             Some(Token::Return) => Ok(Stmt::Return(self.parse_return_stmt()?)),
             Some(Token::Break) => {
                 let start = self.bump()?.1.start;

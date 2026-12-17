@@ -411,3 +411,9 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 54a)
 - `cpc/src/{modular.rs,codegen/expr/ops.rs,codegen/runtime_emit.rs}`（已同步 `cpc_dev` 并原子部署 Release `cpc`）：`modular.rs` 显式命名导入别名先清理同名批量导出再绑定原符号签名，根治 `import { a as b }` 被源模块未导入的 `b` 覆盖；`ops.rs` 与 `inline fn cp_eq` 对类型比较原生发射 `==`/`!=`，打通 Zig 编译期 `@compileError` 分支裁剪。
+
+### 新增 (Added — 2026-12-18 Batch 55a)
+- `cap/test/testCpcPtrAsUsizeAndSwitchDiscard.cp`：新增 `cpc` 指针转整型 `(&x) as usize` / `ptr as usize` / `(&x) as u64` 与 `switch`/`match` 语句后紧接丢弃赋值 `* = expr;` 永久回归测试（2/2 PASS）。
+
+### 修改 (Changed — 2026-12-18 Batch 55a)
+- `cpc/src/{codegen/expr/ops.rs,parser/expr.rs,parser/stmt.rs}`（已同步 `cpc_dev` 并原子部署 Release `cpc`）：`Expr::Cast` 对 `Expr::Borrow` 及指针转整型发射 `@intFromPtr`（非 `usize` 自动走 `cp_cast_int`）；`peek_op` 禁止将 `* =` 识别为二元乘法并在 `parse_stmt_inner` 将语句级 `switch`/`match` 于 `}` 后立即收束。
