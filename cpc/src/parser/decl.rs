@@ -1457,13 +1457,32 @@ impl<'a> Parser<'a> {
                         .map_or(false, |a| Self::stmt_derefs_ident(a, target))
             }
             Stmt::While(w) => {
-                Self::expr_derefs_ident(&w.test, target) || Self::stmt_derefs_ident(&w.body, target)
+                Self::expr_derefs_ident(&w.test, target)
+                    || w.continue_expr
+                        .as_ref()
+                        .map_or(false, |c| Self::expr_derefs_ident(c, target))
+                    || Self::stmt_derefs_ident(&w.body, target)
             }
-            Stmt::For(f) => Self::stmt_derefs_ident(&f.body, target),
-            Stmt::Match(m) => m
-                .arms
-                .iter()
-                .any(|a| Self::stmt_derefs_ident(&a.body, target)),
+            Stmt::For(f) => {
+                Self::expr_derefs_ident(&f.expr, target) || Self::stmt_derefs_ident(&f.body, target)
+            }
+            Stmt::Match(m) => {
+                Self::expr_derefs_ident(&m.disc, target)
+                    || m.arms
+                        .iter()
+                        .any(|a| Self::stmt_derefs_ident(&a.body, target))
+            }
+            Stmt::Defer(s) | Stmt::ErrDefer(s) => Self::stmt_derefs_ident(s, target),
+            Stmt::TryCatch {
+                try_block,
+                catch_body,
+                ..
+            } => {
+                Self::block_derefs_ident(try_block, target)
+                    || catch_body
+                        .as_ref()
+                        .map_or(false, |c| Self::stmt_derefs_ident(c, target))
+            }
             _ => false,
         }
     }
@@ -1486,10 +1505,91 @@ impl<'a> Parser<'a> {
                 Self::expr_derefs_ident(&c.callee, target)
                     || c.args.iter().any(|a| Self::expr_derefs_ident(a, target))
             }
+            Expr::Builtin(b) => b.args.iter().any(|a| Self::expr_derefs_ident(a, target)),
             Expr::Member(m) | Expr::OptMember(m) => Self::expr_derefs_ident(&m.obj, target),
             Expr::Index { obj, index } => {
                 Self::expr_derefs_ident(obj, target) || Self::expr_derefs_ident(index, target)
             }
+            Expr::Slice(s) => {
+                Self::expr_derefs_ident(&s.obj, target)
+                    || s.start
+                        .as_ref()
+                        .map_or(false, |e| Self::expr_derefs_ident(e, target))
+                    || s.end
+                        .as_ref()
+                        .map_or(false, |e| Self::expr_derefs_ident(e, target))
+            }
+            Expr::Question(e)
+            | Expr::ErrWrap(e)
+            | Expr::BoxNew(e)
+            | Expr::Await(e)
+            | Expr::Move(e)
+            | Expr::Borrow(e, _)
+            | Expr::Unwrap(e)
+            | Expr::BitNot(e)
+            | Expr::Neg(e)
+            | Expr::ComptimeExpr(e)
+            | Expr::ReflectOf { expr: e, .. }
+            | Expr::Cast { expr: e, .. }
+            | Expr::Downcast { obj: e, .. } => Self::expr_derefs_ident(e, target),
+            Expr::QuestionFallback { expr, fallback, .. } => {
+                Self::expr_derefs_ident(expr, target) || Self::expr_derefs_ident(fallback, target)
+            }
+            Expr::NullCoalesce { left, right } => {
+                Self::expr_derefs_ident(left, target) || Self::expr_derefs_ident(right, target)
+            }
+            Expr::Catch { expr, body, .. } => {
+                Self::expr_derefs_ident(expr, target) || Self::stmt_derefs_ident(body, target)
+            }
+            Expr::Array(elems) => elems.iter().any(|e| Self::expr_derefs_ident(e, target)),
+            Expr::ArrayRepeat(val, count) => {
+                Self::expr_derefs_ident(val, target) || Self::expr_derefs_ident(count, target)
+            }
+            Expr::Object(fields)
+            | Expr::Dict(fields)
+            | Expr::ComptimeMap {
+                entries: fields, ..
+            } => fields
+                .iter()
+                .any(|f| Self::expr_derefs_ident(&f.val, target)),
+            Expr::Range { start, end, .. } => {
+                Self::expr_derefs_ident(start, target) || Self::expr_derefs_ident(end, target)
+            }
+            Expr::If {
+                test, cons, alt, ..
+            } => {
+                Self::expr_derefs_ident(test, target)
+                    || Self::expr_derefs_ident(cons, target)
+                    || alt
+                        .as_ref()
+                        .map_or(false, |a| Self::expr_derefs_ident(a, target))
+            }
+            Expr::Match(m) => {
+                Self::expr_derefs_ident(&m.disc, target)
+                    || m.arms
+                        .iter()
+                        .any(|a| Self::stmt_derefs_ident(&a.body, target))
+            }
+            Expr::While { stmt, else_expr } => {
+                Self::stmt_derefs_ident(&Stmt::While((**stmt).clone()), target)
+                    || else_expr
+                        .as_ref()
+                        .map_or(false, |e| Self::expr_derefs_ident(e, target))
+            }
+            Expr::Return(_, opt) | Expr::Break(_, opt) | Expr::LabeledBreak(_, _, opt) => opt
+                .as_ref()
+                .map_or(false, |e| Self::expr_derefs_ident(e, target)),
+            Expr::EnumInit(ei) => {
+                ei.fields.as_ref().map_or(false, |fs| {
+                    fs.iter().any(|f| Self::expr_derefs_ident(&f.val, target))
+                }) || ei.tuple_args.as_ref().map_or(false, |args| {
+                    args.iter().any(|a| Self::expr_derefs_ident(a, target))
+                })
+            }
+            Expr::Template(t) => t
+                .expressions
+                .iter()
+                .any(|e| Self::expr_derefs_ident(e, target)),
             Expr::LabeledBlock { block, .. }
             | Expr::Unsafe(block)
             | Expr::Arena(block)

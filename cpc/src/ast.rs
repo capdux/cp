@@ -700,6 +700,7 @@ pub enum BinaryOp {
     SaturatingMul,
     SaturatingShl,
     Concat,
+    Repeat,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

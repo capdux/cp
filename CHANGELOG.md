@@ -380,3 +380,9 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 51b)
 - `lib/http/router.cp`、`lib/ds/rope_.cp`、`lib/net/rip.cp`、`lib/graph/rrt.cp`、`lib/codec/roman.cp` 与 18 个 `test_{radix,reed_solomon,resolver_path_name,rfc3339_time,rip,robots_txt,roman,rope,rope_text,rrt,rtcp,rtf,rule,s3_*,safetensors,sat}_production_deep.cp`：修复 `http/router.cp` `addRoute` 所有权移动解封冷缓存、`RopeError` 错误集、`rip`/`rrt` 切片签名与 Reed-Solomon/Roman/S3/RTF 测试向量，R/S 领域深度矩阵 **35/35 PASS**（原 16/35）。
+
+### 新增 (Added — 2026-12-18 Batch 51a)
+- `cap/test/testCpcScalarMutPtrAndRepeatOp.cp`：新增 `cpc` 标量可变借用形参（`pos: *usize` / `x: *i32`）不误退化为值拷贝及 `**` 字符串/数组重复运算符（`"0" ** 8`）永久回归测试（2/2 PASS）。
+
+### 修改 (Changed — 2026-12-18 Batch 51a)
+- `cpc/src/{ast.rs,parser/{decl.rs,expr.rs},sema/type_infer.rs,codegen/{actor.rs,types/infer_cp.rs,expr/ops.rs}}`（已同步 `cpc_dev` 并原子部署 Release `cpc`）：补全 `stmt_derefs_ident`/`expr_derefs_ident` 覆盖全部 AST 变体并在 `actor.rs` 将 `RawPtr` 移出 `needs_mut_copy`；新增 `BinaryOp::Repeat`（不改动 `lexer.rs`，零影响 `**T` 指针类型）并降级为兼容 Zig 0.17 的 `comptime blk` 重复表达式。

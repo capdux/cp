@@ -368,3 +368,8 @@
 
 - **思路**：清扫 35 个 R/S 领域深度套件（原 16/35 → **35/35 PASS**），修复 `lib/http/router.cp` `addRoute` use-after-move（解除 `cap:http` 冷缓存阻断）、`lib/ds/rope_.cp` 错误集、`lib/net/rip.cp` 与 `lib/graph/rrt.cp` 等 5 个标准库文件及 18 个测试套件。
 - **验证**：35 个深度套件联合跑测 **35/35 PASS**（32.5s），已提交推送。
+
+## 2026-12-18 (Batch 51a) — `cpc` 标量 `*T` 可变借用形参 & Zig 0.17 `**` 重复运算符修复
+
+- **思路**：补全 `parser/decl.rs` 中 `stmt_derefs_ident`/`expr_derefs_ident` 的全部 AST 变体遍历，防止 `pos: *usize` 被错误降级为 `_cp_pos: usize` 值拷贝；新增 `BinaryOp::Repeat` 将 `"0" ** 8` 降级为兼容 Zig 0.17 的 `comptime blk` 重复表达式。
+- **验证**：Release `cpc` 原子部署生效，`testCpcScalarMutPtrAndRepeatOp.cp` (2/2) + `test_pkg_cache_dirs` (6/6) + `test_libarchive` (5/5) 全绿，已提交推送。

@@ -1140,6 +1140,9 @@ impl<'a> Parser<'a> {
                 break;
             }
             self.bump()?;
+            if op == BinaryOp::Repeat {
+                self.bump()?;
+            }
             let is_pipe = op == BinaryOp::Pipe;
             if is_pipe {
                 self.in_pipeline_rhs += 1;
@@ -1973,7 +1976,13 @@ impl<'a> Parser<'a> {
             Some(Token::Plus) => Some(BinaryOp::Add),
             Some(Token::PlusPlus) => Some(BinaryOp::Concat),
             Some(Token::Minus) => Some(BinaryOp::Sub),
-            Some(Token::Star) => Some(BinaryOp::Mul),
+            Some(Token::Star) => {
+                if self.peek_next() == Some(&Token::Star) {
+                    Some(BinaryOp::Repeat)
+                } else {
+                    Some(BinaryOp::Mul)
+                }
+            }
             Some(Token::WrappingAdd) => Some(BinaryOp::WrappingAdd),
             Some(Token::WrappingSub) => Some(BinaryOp::WrappingSub),
             Some(Token::WrappingMul) => Some(BinaryOp::WrappingMul),
@@ -2027,7 +2036,8 @@ impl<'a> Parser<'a> {
             | BinaryOp::Div
             | BinaryOp::Mod
             | BinaryOp::WrappingMul
-            | BinaryOp::SaturatingMul => 12,
+            | BinaryOp::SaturatingMul
+            | BinaryOp::Repeat => 12,
         }
     }
 

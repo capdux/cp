@@ -840,7 +840,10 @@ impl Codegen {
                     && p.ident.sym != "this"
                     && p.ident.sym != "_"
                     && p.ident.sym != "self"
-                    && !matches!(p.ty, Type::BorrowType { is_mut: true, .. });
+                    && !matches!(
+                        p.ty,
+                        Type::BorrowType { is_mut: true, .. } | Type::RawPtr { .. }
+                    );
                 let emit_name = if needs_mut_copy {
                     mutable_copy_params.push(p.ident.sym.clone());
                     format!("_cp_{}", p.ident.sym)

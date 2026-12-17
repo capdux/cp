@@ -1098,6 +1098,9 @@ impl Codegen {
                     }
                     return self.infer_cp_type_with_mock(&transformed, &next_mocks);
                 }
+                if bin.op == BinaryOp::Repeat {
+                    return self.infer_cp_type_with_mock(&bin.left, mock_types);
+                }
                 if bin.op == BinaryOp::Add {
                     let l_ty = self.infer_cp_type_with_mock(&bin.left, mock_types);
                     let r_ty = self.infer_cp_type_with_mock(&bin.right, mock_types);

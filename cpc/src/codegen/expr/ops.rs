@@ -866,6 +866,12 @@ impl Codegen {
                             format!("{} = {}", l, r)
                         }
                     }
+                    BinaryOp::Repeat => {
+                        format!(
+                            "(comptime blk: {{ const _src = {0}; const _n: usize = {1}; const _info = @typeInfo(@TypeOf(_src)); if (_info == .pointer and _info.pointer.size == .one and @typeInfo(_info.pointer.child) == .array) {{ const _arr = _src.*; const _ai = @typeInfo(_info.pointer.child).array; const _tot = _ai.len * _n; if (_ai.sentinel_ptr) |_sp| {{ const _s = @as(*const _ai.child, @ptrCast(@alignCast(_sp))).*; var _out: [_tot : _s]_ai.child = undefined; for (0.._n) |_i| {{ @memcpy(_out[_i * _ai.len .. (_i + 1) * _ai.len], _arr[0.._ai.len]); }} _out[_tot] = _s; const _res = _out; break :blk &_res; }} else {{ var _out: [_tot]_ai.child = undefined; for (0.._n) |_i| {{ @memcpy(_out[_i * _ai.len .. (_i + 1) * _ai.len], _arr[0.._ai.len]); }} const _res = _out; break :blk &_res; }} }} else if (_info == .pointer and _info.pointer.size == .slice) {{ const _E = _info.pointer.child; const _tot = _src.len * _n; var _out: [_tot]_E = undefined; for (0.._n) |_i| {{ @memcpy(_out[_i * _src.len .. (_i + 1) * _src.len], _src); }} const _res = _out; break :blk &_res; }} else {{ const _ai = _info.array; const _tot = _ai.len * _n; var _out: [_tot]_ai.child = undefined; for (0.._n) |_i| {{ @memcpy(_out[_i * _ai.len .. (_i + 1) * _ai.len], _src[0.._ai.len]); }} break :blk _out; }} }})",
+                            l, r
+                        )
+                    }
                     _ => {
                         let op = match bin.op {
                             BinaryOp::Sub => "-",

@@ -353,6 +353,24 @@ impl Analyzer {
                     } else {
                         Ok(right)
                     }
+                } else if bin.op == BinaryOp::Repeat {
+                    if left == Type::String {
+                        Ok(Type::String)
+                    } else if let Type::FixedArray(elem, ArraySize::Literal(base_len)) = &left {
+                        if let Expr::Lit(Lit::Int(n)) = &*bin.right {
+                            if let Ok(cnt) = usize::try_from(*n) {
+                                return Ok(Type::FixedArray(
+                                    elem.clone(),
+                                    ArraySize::Literal(base_len.saturating_mul(cnt)),
+                                ));
+                            }
+                        }
+                        Ok(left)
+                    } else if left != Type::Unknown {
+                        Ok(left)
+                    } else {
+                        Ok(Type::Unknown)
+                    }
                 } else if matches!(
                     bin.op,
                     BinaryOp::Shl | BinaryOp::Shr | BinaryOp::SaturatingShl
