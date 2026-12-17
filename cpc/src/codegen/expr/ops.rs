@@ -438,6 +438,23 @@ impl Codegen {
                     let code = self.generate_expr(&bin.right);
                     self.narrowed_null_vars = old_narrowed;
                     code
+                } else if bin.op == BinaryOp::Assign {
+                    let lhs_target_ty = self.infer_cp_type(&bin.left);
+                    if let Some(ref target_ty) = lhs_target_ty {
+                        if let Some(code) =
+                            self.generate_expr_with_expected_fixed_array(&bin.right, target_ty)
+                        {
+                            code
+                        } else if let Some(code) =
+                            self.generate_expr_with_expected_tuple(&bin.right, target_ty)
+                        {
+                            code
+                        } else {
+                            self.generate_expr(&bin.right)
+                        }
+                    } else {
+                        self.generate_expr(&bin.right)
+                    }
                 } else {
                     self.generate_expr(&bin.right)
                 };

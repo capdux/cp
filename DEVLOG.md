@@ -208,3 +208,8 @@
 
 - **思路**：清扫 27 个压缩与密码学核心深度套件（原 11/27 → **27/27 PASS**），修复 9 个标准库文件（含 Argon2 Zig 0.17 `std.crypto.pwhash.argon2` 迁移、Blake3、Brotli、BWT、LZO、LZH、PASETO、Zlib）与 14 个测试套件。
 - **验证**：27 个深度套件联合跑测 **27/27 PASS**（22.5s），已提交推送。
+
+## 2026-12-18 (Batch 35a) — `cpc` 区间循环 `usize` 推断 & 定长数组 `[N]T` 赋值降级修复
+
+- **思路**：在 `Stmt::For` 区间循环引入 `infer_range_loop_type(start, end)`，当边界为 `usize`/`u64` 等整数类型时自动匹配循环变量类型与 `var_cp_types` 注册；同时将 `generate_expr_with_expected_fixed_array`/`tuple` 扩展至语句与表达式赋值路径。
+- **验证**：Release `cpc` 原子部署生效，`testCpcRangeLoopUsizeAndFixedArrayAssign.cp` (5/5) + `test_quadtree` (5/5) + `test_linalg` (5/5) 全绿，已提交推送。

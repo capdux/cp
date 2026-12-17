@@ -236,3 +236,9 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 35b)
 - `lib/binfmt/lzh.cp`、`lib/crypto/{argon2_,blake3_}.cp`、`lib/pack/{brotli_,bwt,index,lzo}.cp`、`lib/paseto/types.cp`、`lib/zlib/codec.cp` 与 14 个 `test_{argon2,blake3,bwt,chacha20,crc,deflate,lzo,lzss,lzw,paseto,scrypt,snappy,totp_hotp,zlib}_production_deep.cp`：完成 Argon2 Zig 0.17 `pwhash.argon2` 迁移与 `fromPhcId` `static` 补齐、Blake3 指针传参、Brotli/PASETO `comptime_int` 显式类型、`zlib` `cap:deflate` 模块导入及 BWT/Deflate 测试向量修正，Compression & Cryptography 深度矩阵 **27/27 PASS**（原 11/27）。
+
+### 新增 (Added — 2026-12-18 Batch 35a)
+- `cap/test/testCpcRangeLoopUsizeAndFixedArrayAssign.cp`：新增 `cpc` 区间循环 `for (i of start..end)` 边界类型推断（`usize` 等）与定长数组 `[N]T` 字段/变量赋值 `[e0, ...]` 永久回归测试（5/5 PASS）。
+
+### 修改 (Changed — 2026-12-18 Batch 35a)
+- `cpc/src/codegen/{stmt.rs,expr/ops.rs}`（已同步 `cpc_dev` 并原子部署 Release `cpc`）：`for (i of start..end)` / `..=` 自动按边界推断整数类型（`usize`/`u64`/`i64`/`u32` 等）替代硬编码 `i32`；在语句级与表达式级赋值中引入 `generate_expr_with_expected_fixed_array`/`tuple`，使 `node.children = [a, b, c, d]` 发射原生定长数组。

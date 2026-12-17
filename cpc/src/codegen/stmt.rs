@@ -1375,11 +1375,28 @@ impl Codegen {
                         self.expected_box_trait = expected_box;
                     }
                     let lhs_target_ty = if let Expr::Ident(lhs_id) = &*bin.left {
-                        self.var_cp_types.get(&lhs_id.sym).cloned()
+                        self.var_cp_types
+                            .get(&lhs_id.sym)
+                            .cloned()
+                            .or_else(|| self.infer_cp_type(&bin.left))
                     } else {
-                        None
+                        self.infer_cp_type(&bin.left)
                     };
-                    let r_raw = self.generate_expr(&bin.right);
+                    let r_raw = if let Some(ref target_ty) = lhs_target_ty {
+                        if let Some(code) =
+                            self.generate_expr_with_expected_fixed_array(&bin.right, target_ty)
+                        {
+                            code
+                        } else if let Some(code) =
+                            self.generate_expr_with_expected_tuple(&bin.right, target_ty)
+                        {
+                            code
+                        } else {
+                            self.generate_expr(&bin.right)
+                        }
+                    } else {
+                        self.generate_expr(&bin.right)
+                    };
                     let r = self.maybe_box_jsval(&bin.right, r_raw, lhs_target_ty.as_ref());
                     self.expected_box_trait = old_box;
                     if let Expr::Ident(lhs_id) = &*bin.left {
@@ -2129,15 +2146,20 @@ impl Codegen {
                     let old_range_cp_types = self.var_cp_types.clone();
                     let old_range_scope_depth = self.var_scope_depth.clone();
                     let old_range_const_vars = self.const_vars.clone();
+                    let loop_cp_ty = self.infer_range_loop_type(start, end);
+                    let loop_zig_ty = self.map_type(&loop_cp_ty);
                     if let Pattern::Ident(id) = &f.pat {
                         self.var_scope_depth
                             .insert(id.sym.clone(), self.current_scope_depth);
-                        self.locals.insert(id.sym.clone(), "i32".to_string());
+                        self.locals.insert(id.sym.clone(), loop_zig_ty.clone());
                         self.block_locals.insert(id.sym.clone());
-                        self.var_cp_types.insert(id.sym.clone(), Type::I32);
+                        self.var_cp_types.insert(id.sym.clone(), loop_cp_ty);
                         self.write_to_case("{");
                         self.indent();
-                        self.write_to_case(&format!("var {}: i32 = {};", id.sym, start_code));
+                        self.write_to_case(&format!(
+                            "var {}: {} = {};",
+                            id.sym, loop_zig_ty, start_code
+                        ));
                         self.write_to_case(&format!("_ = &{};", id.sym));
                         self.write_to_case(&format!("const __end_{} = {};", tmp_id, end_code));
                         self.write_to_case(&format!(
@@ -3462,5 +3484,55 @@ impl Codegen {
             }
             _ => None,
         }
+    }
+
+    fn is_plain_int_literal(expr: &Expr) -> bool {
+        match expr {
+            Expr::Lit(Lit::Int(_)) => true,
+            Expr::Neg(inner) => Self::is_plain_int_literal(inner),
+            _ => false,
+        }
+    }
+
+    fn unwrap_range_int_type(&self, ty: &Type) -> Option<Type> {
+        match ty {
+            Type::USize
+            | Type::ISize
+            | Type::U64
+            | Type::I64
+            | Type::U32
+            | Type::I32
+            | Type::U16
+            | Type::I16
+            | Type::U8
+            | Type::I8
+            | Type::U128
+            | Type::I128 => Some(ty.clone()),
+            Type::BorrowType { inner, .. } => self.unwrap_range_int_type(inner),
+            Type::Ref(id) => self
+                .type_aliases
+                .get(&id.sym)
+                .and_then(|ta| self.unwrap_range_int_type(&ta.target_ty)),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn infer_range_loop_type(&self, start: &Expr, end: &Expr) -> Type {
+        let end_ty = if Self::is_plain_int_literal(end) {
+            None
+        } else {
+            self.infer_cp_type(end)
+                .and_then(|t| self.unwrap_range_int_type(&t))
+        };
+        if let Some(t) = end_ty {
+            return t;
+        }
+        let start_ty = if Self::is_plain_int_literal(start) {
+            None
+        } else {
+            self.infer_cp_type(start)
+                .and_then(|t| self.unwrap_range_int_type(&t))
+        };
+        start_ty.unwrap_or(Type::I32)
     }
 }
