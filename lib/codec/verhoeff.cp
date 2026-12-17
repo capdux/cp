@@ -115,16 +115,16 @@ pub fn isValidVerhoeff(digits_with_check: []const u8): bool {
 /// Copies `digits` into `out` and appends its Verhoeff check digit.
 /// Returns written length (`digits.len + 1`), or `null` on invalid input or short buffer.
 pub fn verhoeffAppend(digits: []const u8, out: *[]u8): usize? {
-    if (out.*.len < digits.len + 1) {
+    if (out.len < digits.len + 1) {
         return null;
     }
     if (cd := verhoeffCheckDigit(digits)) {
         let i: usize = 0;
         while (i < digits.len) {
-            out.*[i] = digits[i];
+            out[i] = digits[i];
             i += 1;
         }
-        out.*[digits.len] = cd;
+        out[digits.len] = cd;
         return digits.len + 1;
     }
     return null;
@@ -177,16 +177,16 @@ pub fn isValidDamm(digits_with_check: []const u8): bool {
 /// Copies `digits` into `out` and appends its Damm check digit.
 /// Returns written length (`digits.len + 1`), or `null` on invalid input or short buffer.
 pub fn dammAppend(digits: []const u8, out: *[]u8): usize? {
-    if (out.*.len < digits.len + 1) {
+    if (out.len < digits.len + 1) {
         return null;
     }
     if (cd := dammCheckDigit(digits)) {
         let i: usize = 0;
         while (i < digits.len) {
-            out.*[i] = digits[i];
+            out[i] = digits[i];
             i += 1;
         }
-        out.*[digits.len] = cd;
+        out[digits.len] = cd;
         return digits.len + 1;
     }
     return null;

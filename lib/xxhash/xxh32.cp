@@ -10,7 +10,8 @@ fn rotl32(x: u32, r: u5): u32 {
     if (r == 0) {
         return x;
     }
-    return (x << r) | (x >> @intCast(32 - @as(u32, r)));
+    const shift: u5 = @intCast(32 - @as(u32, r));
+    return (x << r) | (x >> shift);
 }
 
 fn readU32LE(buf: []const u8, offset: usize): u32 {

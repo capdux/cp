@@ -21,10 +21,10 @@ import {
 } from "cap:time";
 
 fn expectNear(actual: f64, expected: f64, tol: f64) {
-    expect_eq(@abs(actual - expected) <= tol, true);
+    std.testing.expect(@abs(actual - expected) <= tol) catch unreachable;
 }
 
-test("cap:tween - EaseKind endpoints, monotonicity, and Back/Bounce/Elastic traits") {
+test("cap:tween - EaseKind endpoints, monotonicity, and Back/Bounce/Elastic traits", () => {
     const tol: f64 = 0.000000001;
 
     const all_kinds = [
@@ -110,8 +110,8 @@ test("cap:tween - EaseKind endpoints, monotonicity, and Back/Bounce/Elastic trai
     expect_eq(Easing.sample(EaseKind.InBack, 0.25) < 0.0, true);
     expect_eq(Easing.sample(EaseKind.OutBack, 0.75) > 1.0, true);
 
-    // OutElastic overshoots above 1.0 near t = 0.2..0.3
-    expect_eq(Easing.sample(EaseKind.OutElastic, 0.25) > 1.0, true);
+    // OutElastic overshoots above 1.0 near t = 0.15 (sin(pi/2) = +1.0)
+    expect_eq(Easing.sample(EaseKind.OutElastic, 0.15) > 1.0, true);
 
     // OutBounce hits 1.0 at bounce peaks and dips in between, staying within [0, 1]
     const b1 = Easing.sample(EaseKind.OutBounce, 1.0 / 2.75);
@@ -128,9 +128,9 @@ test("cap:tween - EaseKind endpoints, monotonicity, and Back/Bounce/Elastic trai
     expectNear(Easing.smoothstep(10.0, 20.0, 10.0), 0.0, tol);
     expectNear(Easing.smoothstep(10.0, 20.0, 15.0), 0.5, tol);
     expectNear(Easing.smoothstep(10.0, 20.0, 20.0), 1.0, tol);
-}
+});
 
-test("cap:tween - Tween forward, yoyo, repeat_count, and InvalidDuration") {
+test("cap:tween - Tween forward, yoyo, repeat_count, and InvalidDuration", () => {
     const tol: f64 = 0.000000001;
 
     // InvalidDuration guard
@@ -166,9 +166,9 @@ test("cap:tween - Tween forward, yoyo, repeat_count, and InvalidDuration") {
     // Completes pass 1 -> finishes at 0.0
     expectNear(yoyo_tw.update(100.0), 0.0, tol);
     expect_eq(yoyo_tw.isFinished(), true);
-}
+});
 
-test("cap:tween - KeyframeTrack piecewise easing, clamping, and error guards") {
+test("cap:tween - KeyframeTrack piecewise easing, clamping, and error guards", () => {
     const tol: f64 = 0.000000001;
     const alloc = std.testing.allocator;
 
@@ -204,9 +204,9 @@ test("cap:tween - KeyframeTrack piecewise easing, clamping, and error guards") {
 
     // Segment 1 [3.0, 5.0] InQuad: at t=4.0 (local_t=0.5, eased=0.25) -> 50 + 100*0.25 = 75.0
     expectNear(track.evaluate(4.0) catch unreachable, 75.0, tol);
-}
+});
 
-test("cap:tween - SpringDamper underdamped, critically damped, large dt stability & params guard") {
+test("cap:tween - SpringDamper underdamped, critically damped, large dt stability & params guard", () => {
     const tol: f64 = 0.001;
 
     // InvalidSpringParams guards
@@ -246,9 +246,9 @@ test("cap:tween - SpringDamper underdamped, critically damped, large dt stabilit
     expect_eq(std.math.isFinite(big_dt.value()), true);
     expect_eq(std.math.isFinite(big_dt.velocity()), true);
     expectNear(big_dt.value(), 50.0, 0.01);
-}
+});
 
-test("cap:tween - import cap from 'cap'; cap.tween dynamic lazy mounting") {
+test("cap:tween - import cap from 'cap'; cap.tween dynamic lazy mounting", () => {
     const tol: f64 = 0.000000001;
 
     const eased = cap.time.Easing.lerpEased(0.0, 200.0, 0.5, cap.time.EaseKind.OutQuad);
@@ -257,4 +257,4 @@ test("cap:tween - import cap from 'cap'; cap.tween dynamic lazy mounting") {
     let tw = cap.time.Tween.init(100.0, cap.time.EaseKind.Linear, false, 0) catch unreachable;
     expectNear(tw.update(50.0), 0.5, tol);
     expect_eq(tw.isFinished(), false);
-}
+});

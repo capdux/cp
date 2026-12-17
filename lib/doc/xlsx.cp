@@ -790,7 +790,7 @@ fn decodeExcelEscapesInPlace(buf: []u8, start: usize, end: usize): usize {
     let has_esc: bool = false;
     let scan: usize = 0;
     while (scan < slice.len) {
-        const off = Simd.findByte(slice[scan..], '_') ?? break;
+        const off = Simd.indexOfByte(slice[scan..], '_') ?? break;
         const pos = scan + off;
         if (pos + 6 < slice.len && slice[pos + 1] == 'x' && slice[pos + 6] == '_') {
             has_esc = true;
@@ -1856,7 +1856,7 @@ pub fn parseMergedCellsXml(sheet_xml: []const u8, out_ranges: []XlsxRangeRef): u
 
     while (i < sheet_xml.len) {
         if (sheet_xml[i] != '<') {
-            const off = Simd.findByte(sheet_xml[i..], '<') ?? break;
+            const off = Simd.indexOfByte(sheet_xml[i..], '<') ?? break;
             i += off;
         }
         if (i + 1 >= sheet_xml.len) break;

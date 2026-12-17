@@ -19,7 +19,7 @@ fn strEq(a: []const u8, b: []const u8): bool {
     return true;
 }
 
-test("1. WatIter: comments, nested (; ;), $id, strings, hex/float/underscore numbers & keywords") {
+test("1. WatIter: comments, nested (; ;), $id, strings, hex/float/underscore numbers & keywords", () => {
     const src =
         "\xEF\xBB\xBF;; line comment\n" ++
         "(; outer (; inner ;) block ;)\n" ++
@@ -51,9 +51,9 @@ test("1. WatIter: comments, nested (; ;), $id, strings, hex/float/underscore num
     }
     expect_eq(num_count, @as(usize, 4));
     expect_eq(str_count, @as(usize, 1));
-}
+});
 
-test("2. WatExportIter: standalone (export ...) declarations for func, memory, table & global") {
+test("2. WatExportIter: standalone (export ...) declarations for func, memory, table & global", () => {
     const wat =
         "(module\n" ++
         "  (func $add (param i32 i32) (result i32) (i32.add (local.get 0) (local.get 1)))\n" ++
@@ -91,9 +91,9 @@ test("2. WatExportIter: standalone (export ...) declarations for func, memory, t
     expect_eq(strEq(e3.target, "$g"), true);
 
     expect_eq(it.next() == null, true);
-}
+});
 
-test("3. WatExportIter: inline exports (named, anonymous indexed & multiple aliases)") {
+test("3. WatExportIter: inline exports (named, anonymous indexed & multiple aliases)", () => {
     const wat =
         "(module\n" ++
         "  (func $mul (export \"mul\") (export \"multiply\") (param i32 i32) (result i32)\n" ++
@@ -127,17 +127,17 @@ test("3. WatExportIter: inline exports (named, anonymous indexed & multiple alia
     expect_eq(strEq(e3.target, "0"), true);
 
     expect_eq(it.next() == null, true);
-}
+});
 
-test("4. Empty module and module with comments only") {
+test("4. Empty module and module with comments only", () => {
     expect_eq(validateWatStructure("(module)"), true);
     expect_eq(validateWatStructure(";; comment\n(module (; nested (; comment ;) ;))"), true);
 
     let it = WatExportIter.init("(module (func $internal (nop)))");
     expect_eq(it.next() == null, true);
-}
+});
 
-test("5. Malformed WAT rejection: non-module root, unbalanced parens, unclosed comments/strings & deep nesting") {
+test("5. Malformed WAT rejection: non-module root, unbalanced parens, unclosed comments/strings & deep nesting", () => {
     expect_eq(validateWatStructure(""), false);
     expect_eq(validateWatStructure("(func)"), false);
     expect_eq(validateWatStructure("(module"), false);
@@ -168,4 +168,4 @@ test("5. Malformed WAT rejection: non-module root, unbalanced parens, unclosed c
         pos += 1;
     }
     expect_eq(validateWatStructure(deep[0..pos]), false);
-}
+});

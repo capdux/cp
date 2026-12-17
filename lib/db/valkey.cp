@@ -202,7 +202,7 @@ pub enum RespValue {
     }
 
     /// Returns the underlying string slice for string-like variants.
-    pub fn asStr(): []const u8? {
+    pub fn asStr(): ([]const u8)? {
         return switch (_) {
             .SimpleString s => s,
             .SimpleError s => s,
@@ -763,13 +763,13 @@ pub struct RespStreamParser {
 
 fn appendInt(out: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, val: i64): void ! ProtocolError {
     let tmp: [32]u8 = undefined;
-    const s = std.fmt.bufPrint(&tmp, "{d}", [val]) catch return ProtocolError.OutOfMemory;
+    const s = std.fmt.bufPrint(&tmp, "{d}", .{val}) catch return ProtocolError.OutOfMemory;
     out.appendSlice(alloc, s) catch return ProtocolError.OutOfMemory;
 }
 
 fn appendUsize(out: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, val: usize): void ! ProtocolError {
     let tmp: [32]u8 = undefined;
-    const s = std.fmt.bufPrint(&tmp, "{d}", [val]) catch return ProtocolError.OutOfMemory;
+    const s = std.fmt.bufPrint(&tmp, "{d}", .{val}) catch return ProtocolError.OutOfMemory;
     out.appendSlice(alloc, s) catch return ProtocolError.OutOfMemory;
 }
 
@@ -787,7 +787,7 @@ fn appendDouble(out: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, val:
         return;
     }
     let tmp: [64]u8 = undefined;
-    const s = std.fmt.bufPrint(&tmp, "{d}", [val]) catch return ProtocolError.OutOfMemory;
+    const s = std.fmt.bufPrint(&tmp, "{d}", .{val}) catch return ProtocolError.OutOfMemory;
     out.appendSlice(alloc, s) catch return ProtocolError.OutOfMemory;
 }
 

@@ -25,9 +25,9 @@ import {
     verifyVrrp3ChecksumIpv6,
 } from "cap:net";
 
-fn writeBeU16(buf: *[]u8, off: usize, v: u16) {
-    buf.*[off] = ((v >> 8) & 0xFF) as u8;
-    buf.*[off + 1] = (v & 0xFF) as u8;
+fn writeBeU16(buf: []u8, off: usize, v: u16) {
+    buf[off] = ((v >> 8) & 0xFF) as u8;
+    buf[off + 1] = (v & 0xFF) as u8;
 }
 
 test("1. VRRPv2 (RFC 3768) Advertisement with 2 IPv4 VIPs, Simple Auth & checksum verification", () => {
@@ -57,7 +57,7 @@ test("1. VRRPv2 (RFC 3768) Advertisement with 2 IPv4 VIPs, Simple Auth & checksu
     s[20] = 50;  s[21] = 107; s[22] = 101; s[23] = 121;
 
     const csum: u16 = vrrp2Checksum(s[0..24]);
-    writeBeU16(*s, 6, csum);
+    writeBeU16(s, 6, csum);
 
     expect_eq(isVrrp(s[0..24]), true);
     expect_eq(verifyVrrp2Checksum(s[0..24]), true);
@@ -108,7 +108,7 @@ test("2. VRRPv3 over IPv4 (RFC 5798): 12-bit centisecond Max Adver Int & IPv4 ps
     s[8] = 10; s[9] = 0; s[10] = 1; s[11] = 254;
 
     const csum: u16 = vrrp3ChecksumIpv4(src_ip, dst_ip, s[0..12]);
-    writeBeU16(*s, 6, csum);
+    writeBeU16(s, 6, csum);
 
     expect_eq(verifyVrrp3ChecksumIpv4(src_ip, dst_ip, s[0..12]), true);
     // 伪首部源 IP 变动必须校验失败
@@ -147,7 +147,7 @@ test("3. VRRPv3 over IPv6 (RFC 5798): 2 IPv6 VIPs, Priority 0 shutdown & 40B IPv
     s[24] = 0x20; s[25] = 0x01; s[26] = 0x0d; s[27] = 0xb8; s[39] = 0x01;
 
     const csum: u16 = vrrp3ChecksumIpv6(src6, dst6, s[0..40]);
-    writeBeU16(*s, 6, csum);
+    writeBeU16(s, 6, csum);
 
     expect_eq(verifyVrrp3ChecksumIpv6(src6, dst6, s[0..40]), true);
 

@@ -22,11 +22,11 @@ fn fillPattern(buf: []u8) {
     }
 }
 
-test("xxh32 and xxh64 official test vectors and gradient lengths") {
+test("xxh32 and xxh64 official test vectors and gradient lengths", () => {
     expect_eq(xxh32("", 0), @as(u32, 0x02CC5D05));
     expect_eq(xxh32("", 0x9E3779B1), @as(u32, 0x36B78AE7));
     expect_eq(xxh64("", 0), @as(u64, 0xEF46DB3751D8E999));
-    expect_eq(xxh64("", 0x9E3779B185EBCA87), @as(u64, 0xAC75FDA2929B17EF));
+    expect_eq(xxh64("", 0x9E3779B1), @as(u64, 0xAC75FDA2929B17EF));
 
     expect_eq(xxh32("a", 0), @as(u32, 0x550D7456));
     expect_eq(xxh64("a", 0), @as(u64, 0xD24EC4F1A98C6E5B));
@@ -37,9 +37,9 @@ test("xxh32 and xxh64 official test vectors and gradient lengths") {
     const h64_full = xxh64(buf[0..256], 0x123456789ABCDEF0);
     expect_eq(h32_full != xxh32(buf[0..255], 0x12345678), true);
     expect_eq(h64_full != xxh64(buf[0..255], 0x123456789ABCDEF0), true);
-}
+});
 
-test("Xxh32Stream and Xxh64Stream 1..7 byte chunked streaming bit-exact match") {
+test("Xxh32Stream and Xxh64Stream 1..7 byte chunked streaming bit-exact match", () => {
     let data: [257]u8 = [0; 257];
     fillPattern(data[0..257]);
 
@@ -74,9 +74,9 @@ test("Xxh32Stream and Xxh64Stream 1..7 byte chunked streaming bit-exact match") 
 
         chunk_size += 1;
     }
-}
+});
 
-test("xxh3_64 and xxh3_128 all 7 length branches and avalanche") {
+test("xxh3_64 and xxh3_128 all 7 length branches and avalanche", () => {
     expect_eq(XXH3_DEFAULT_SECRET.len, @as(usize, 192));
     expect_eq(xxh3_64(""), @as(u64, 0x2D06800538D394C2));
 
@@ -106,9 +106,9 @@ test("xxh3_64 and xxh3_128 all 7 length branches and avalanche") {
         }
         idx += 1;
     }
-}
+});
 
-test("xxh3_64WithSeed and xxh3_128WithSeed seed independence") {
+test("xxh3_64WithSeed and xxh3_128WithSeed seed independence", () => {
     let buf: [300]u8 = [0; 300];
     fillPattern(buf[0..300]);
 
@@ -136,9 +136,9 @@ test("xxh3_64WithSeed and xxh3_128WithSeed seed independence") {
 
         idx += 1;
     }
-}
+});
 
-test("cap.xxhash dynamic mount and zero-heap-allocation verification") {
+test("cap.xxhash dynamic mount and zero-heap-allocation verification", () => {
     let buf: [320]u8 = [0; 320];
     fillPattern(buf[0..320]);
 
@@ -156,4 +156,4 @@ test("cap.xxhash dynamic mount and zero-heap-allocation verification") {
     s64.update(buf[0..111]);
     s64.update(buf[111..320]);
     expect_eq(s64.digest(), xxh64(buf[0..320], 9));
-}
+});

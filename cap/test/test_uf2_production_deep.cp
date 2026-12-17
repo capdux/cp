@@ -80,7 +80,7 @@ test("1. RP2040 multi-block 256B flash page encode, iterate round-trip, and zero
 
 test("2. summarizeUf2 verifies contiguous vs non-contiguous flash address ranges", () => {
     let contig: [1024]u8 = std.mem.zeroes([1024]u8);
-    const p = [0x42; 256];
+    const p: [256]u8 = [0x42; 256];
     expect_eq(encodeUf2Block(UF2_FLAG_FAMILY_ID_PRESENT, 0x10000000, 0, 2, UF2_FAMILY_RP2040, p[0..], contig[0..512]), true);
     expect_eq(encodeUf2Block(UF2_FLAG_FAMILY_ID_PRESENT, 0x10000100, 1, 2, UF2_FAMILY_RP2040, p[0..], contig[512..1024]), true);
 
@@ -127,14 +127,14 @@ test("3. Flag helpers for Family ID, NotMainFlash, and FileContainer modes", () 
 
 test("4. Encode boundary validation for max payload 476B, oversized payload, and invalid block indices", () => {
     let out: [512]u8 = std.mem.zeroes([512]u8);
-    const max_p = [0x55; 476];
+    const max_p: [476]u8 = [0x55; 476];
     expect_eq(encodeUf2Block(0, 0x08000000, 0, 1, 0, max_p[0..], out[0..]), true);
     const parsed = parseUf2Block(out[0..]) ?? unreachable;
     expect_eq(parsed.payload_size, UF2_MAX_PAYLOAD as u32);
     expect_eq(parsed.payload[475], 0x55);
 
     // Payload > 476 -> reject
-    const too_big = [0x11; 477];
+    const too_big: [477]u8 = [0x11; 477];
     expect_eq(encodeUf2Block(0, 0, 0, 1, 0, too_big[0..], out[0..]), false);
 
     // Output buffer < 512 -> reject

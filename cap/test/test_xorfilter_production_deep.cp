@@ -46,7 +46,7 @@ fn formatKey(buf: []u8, prefix: string, num: usize): []const u8 {
     return buf[0..pos];
 }
 
-test("cap:xorfilter - Xor8Filter large batch (duplicates & empty), 0 FN, FPR < 1.0%, < 11 bits/key") {
+test("cap:xorfilter - Xor8Filter large batch (duplicates & empty), 0 FN, FPR < 1.0%, < 11 bits/key", () => {
     const alloc = std.testing.allocator;
 
     // Empty boundary
@@ -103,9 +103,9 @@ test("cap:xorfilter - Xor8Filter large batch (duplicates & empty), 0 FN, FPR < 1
         }
     }
     expect_eq(fp_count < 100, true);
-}
+});
 
-test("cap:xorfilter - Xor16Filter ultra-low FPR (<= 2 hits / 10000 probes) & zero false negatives") {
+test("cap:xorfilter - Xor16Filter ultra-low FPR (<= 2 hits / 10000 probes) & zero false negatives", () => {
     const alloc = std.testing.allocator;
     const count: usize = 3000;
 
@@ -142,9 +142,9 @@ test("cap:xorfilter - Xor16Filter ultra-low FPR (<= 2 hits / 10000 probes) & zer
         }
     }
     expect_eq(fp_count <= 2, true);
-}
+});
 
-test("cap:xorfilter - serialize / deserialize roundtrip & malformed data interception") {
+test("cap:xorfilter - serialize / deserialize roundtrip & malformed data interception", () => {
     const alloc = std.testing.allocator;
 
     const keys: [5]string = [
@@ -196,30 +196,24 @@ test("cap:xorfilter - serialize / deserialize roundtrip & malformed data interce
 
     // Truncated header
     let caught_short = false;
-    let short_res = Xor8Filter.deserialize(alloc, blob8[0..16]) catch |e| blk: {
+    * = Xor8Filter.deserialize(alloc, blob8[0..16]) catch e => {
         if (e == XorFilterError.InvalidSerializedData) caught_short = true;
-        break :blk null;
     };
     expect_eq(caught_short, true);
-    expect_eq(short_res == null, true);
 
     // Truncated payload
     let caught_trunc = false;
-    let trunc_res = Xor8Filter.deserialize(alloc, blob8[0..(blob8.len - 1)]) catch |e| blk: {
+    * = Xor8Filter.deserialize(alloc, blob8[0..(blob8.len - 1)]) catch e => {
         if (e == XorFilterError.InvalidSerializedData) caught_trunc = true;
-        break :blk null;
     };
     expect_eq(caught_trunc, true);
-    expect_eq(trunc_res == null, true);
 
     // Bad magic (feed Xor8 blob to Xor16 deserializer)
     let caught_magic = false;
-    let magic_res = Xor16Filter.deserialize(alloc, blob8) catch |e| blk: {
+    * = Xor16Filter.deserialize(alloc, blob8) catch e => {
         if (e == XorFilterError.InvalidSerializedData) caught_magic = true;
-        break :blk null;
     };
     expect_eq(caught_magic, true);
-    expect_eq(magic_res == null, true);
 
     // Bad version
     let bad_ver = alloc.alloc(u8, blob8.len) catch unreachable;
@@ -227,15 +221,13 @@ test("cap:xorfilter - serialize / deserialize roundtrip & malformed data interce
     @memcpy(bad_ver, blob8);
     bad_ver[4] = 99;
     let caught_ver = false;
-    let ver_res = Xor8Filter.deserialize(alloc, bad_ver) catch |e| blk: {
+    * = Xor8Filter.deserialize(alloc, bad_ver) catch e => {
         if (e == XorFilterError.InvalidSerializedData) caught_ver = true;
-        break :blk null;
     };
     expect_eq(caught_ver, true);
-    expect_eq(ver_res == null, true);
-}
+});
 
-test("cap:xorfilter - buildHashes / containsHash raw 64-bit hash stream interface") {
+test("cap:xorfilter - buildHashes / containsHash raw 64-bit hash stream interface", () => {
     const alloc = std.testing.allocator;
 
     // Empty hash slice
@@ -281,9 +273,9 @@ test("cap:xorfilter - buildHashes / containsHash raw 64-bit hash stream interfac
         }
     }
     expect_eq(fp16 <= 1, true);
-}
+});
 
-test("cap.xorfilter - dynamic mounting via import cap from \"cap\" & zero-leak check") {
+test("cap.xorfilter - dynamic mounting via import cap from \"cap\" & zero-leak check", () => {
     const alloc = std.testing.allocator;
     const routes: [4]string = [
         "route:/v1/chat",
@@ -309,4 +301,4 @@ test("cap.xorfilter - dynamic mounting via import cap from \"cap\" & zero-leak c
     expect_eq(f16.len(), 4);
     expect_eq(f16.contains("route:/v1/embed"), true);
     expect_eq(f16.contains("route:/v1/unknown"), false);
-}
+});

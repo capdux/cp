@@ -21,19 +21,19 @@ import {
     parseXcfLayerHeader,
 } from "cap:image";
 
-fn putU32BE(buf: *[]u8, off: usize, v: u32) {
+fn putU32BE(buf: []u8, off: usize, v: u32) {
     buf[off] = ((v >> 24) & 0xFF) as u8;
     buf[off + 1] = ((v >> 16) & 0xFF) as u8;
     buf[off + 2] = ((v >> 8) & 0xFF) as u8;
     buf[off + 3] = (v & 0xFF) as u8;
 }
 
-fn putU64BE(buf: *[]u8, off: usize, v: u64) {
+fn putU64BE(buf: []u8, off: usize, v: u64) {
     putU32BE(buf, off, ((v >> 32) & 0xFFFFFFFF) as u32);
     putU32BE(buf, off + 4, (v & 0xFFFFFFFF) as u32);
 }
 
-fn copyBytes(dst: *[]u8, off: usize, src: []const u8) {
+fn copyBytes(dst: []u8, off: usize, src: []const u8) {
     let i: usize = 0;
     while (i < src.len) {
         dst[off + i] = src[i];
@@ -45,11 +45,11 @@ test("1. parseXcfHeader decodes v000 'file\\0' (32-bit) and v011+ (64-bit + prec
     // v0 header (26 bytes): "gimp xcf file\0" + 1920x1080 + RGB(0)
     let v0: [26]u8 = [0; 26];
     let b0 = v0[0..26];
-    copyBytes(*b0, 0, "gimp xcf file");
+    copyBytes(b0, 0, "gimp xcf file");
     b0[13] = 0;
-    putU32BE(*b0, 14, 1920);
-    putU32BE(*b0, 18, 1080);
-    putU32BE(*b0, 22, 0);
+    putU32BE(b0, 14, 1920);
+    putU32BE(b0, 18, 1080);
+    putU32BE(b0, 22, 0);
 
     expect_eq(isXcf(b0), true);
     const h0 = parseXcfHeader(b0) ?? unreachable;
@@ -64,12 +64,12 @@ test("1. parseXcfHeader decodes v000 'file\\0' (32-bit) and v011+ (64-bit + prec
     // v12 header (30 bytes): "gimp xcf v012\0" + 512x256 + Grayscale(1) + float_linear(600)
     let v12: [30]u8 = [0; 30];
     let b12 = v12[0..30];
-    copyBytes(*b12, 0, "gimp xcf v012");
+    copyBytes(b12, 0, "gimp xcf v012");
     b12[13] = 0;
-    putU32BE(*b12, 14, 512);
-    putU32BE(*b12, 18, 256);
-    putU32BE(*b12, 22, 1);
-    putU32BE(*b12, 26, 600);
+    putU32BE(b12, 14, 512);
+    putU32BE(b12, 18, 256);
+    putU32BE(b12, 22, 1);
+    putU32BE(b12, 26, 600);
 
     const h12 = parseXcfHeader(b12) ?? unreachable;
     expect_eq(h12.version, 12);
@@ -84,27 +84,27 @@ test("2. XcfPropIter iterates PROP_COMPRESSION, PROP_RESOLUTION, and stops at PR
     // = 26 + 9 + 16 + 8 = 59 bytes
     let buf: [64]u8 = [0; 64];
     let b = buf[0..64];
-    copyBytes(*b, 0, "gimp xcf file");
+    copyBytes(b, 0, "gimp xcf file");
     b[13] = 0;
-    putU32BE(*b, 14, 64);
-    putU32BE(*b, 18, 64);
-    putU32BE(*b, 22, 0);
+    putU32BE(b, 14, 64);
+    putU32BE(b, 18, 64);
+    putU32BE(b, 22, 0);
 
     let pos: usize = 26;
     // PROP_COMPRESSION (17), size = 1, value = 1 (RLE)
-    putU32BE(*b, pos, PROP_COMPRESSION);
-    putU32BE(*b, pos + 4, 1);
+    putU32BE(b, pos, PROP_COMPRESSION);
+    putU32BE(b, pos + 4, 1);
     b[pos + 8] = 1;
     pos += 9;
 
     // PROP_RESOLUTION (19), size = 8
-    putU32BE(*b, pos, PROP_RESOLUTION);
-    putU32BE(*b, pos + 4, 8);
+    putU32BE(b, pos, PROP_RESOLUTION);
+    putU32BE(b, pos + 4, 8);
     pos += 16;
 
     // PROP_END (0), size = 0
-    putU32BE(*b, pos, PROP_END);
-    putU32BE(*b, pos + 4, 0);
+    putU32BE(b, pos, PROP_END);
+    putU32BE(b, pos + 4, 0);
     pos += 8;
 
     const hdr = parseXcfHeader(b) ?? unreachable;
@@ -128,33 +128,33 @@ test("3. 32-bit XcfPointerIter and parseXcfLayerHeader extract layer dimensions 
     // Layer 1 at 120: 100x100, type=1 (RGBA), name="Overlay\0" (8B)
     let buf: [160]u8 = [0; 160];
     let b = buf[0..160];
-    copyBytes(*b, 0, "gimp xcf file");
+    copyBytes(b, 0, "gimp xcf file");
     b[13] = 0;
-    putU32BE(*b, 14, 640);
-    putU32BE(*b, 18, 480);
-    putU32BE(*b, 22, 0);
+    putU32BE(b, 14, 640);
+    putU32BE(b, 18, 480);
+    putU32BE(b, 22, 0);
     // PROP_END at 26..34
-    putU32BE(*b, 26, PROP_END);
-    putU32BE(*b, 30, 0);
+    putU32BE(b, 26, PROP_END);
+    putU32BE(b, 30, 0);
     // Layer pointer list at 34..46
-    putU32BE(*b, 34, 80);
-    putU32BE(*b, 38, 120);
-    putU32BE(*b, 42, 0);
+    putU32BE(b, 34, 80);
+    putU32BE(b, 38, 120);
+    putU32BE(b, 42, 0);
 
     // Layer 0 at 80
-    putU32BE(*b, 80, 640);
-    putU32BE(*b, 84, 480);
-    putU32BE(*b, 88, 1);
-    putU32BE(*b, 92, 11);
-    copyBytes(*b, 96, "Background");
+    putU32BE(b, 80, 640);
+    putU32BE(b, 84, 480);
+    putU32BE(b, 88, 1);
+    putU32BE(b, 92, 11);
+    copyBytes(b, 96, "Background");
     b[106] = 0;
 
     // Layer 1 at 120
-    putU32BE(*b, 120, 100);
-    putU32BE(*b, 124, 100);
-    putU32BE(*b, 128, 1);
-    putU32BE(*b, 132, 8);
-    copyBytes(*b, 136, "Overlay");
+    putU32BE(b, 120, 100);
+    putU32BE(b, 124, 100);
+    putU32BE(b, 128, 1);
+    putU32BE(b, 132, 8);
+    copyBytes(b, 136, "Overlay");
     b[143] = 0;
 
     const hdr = parseXcfHeader(b) ?? unreachable;
@@ -185,25 +185,25 @@ test("3. 32-bit XcfPointerIter and parseXcfLayerHeader extract layer dimensions 
 test("4. 64-bit XcfPointerIter handles v011+ 8-byte layer offsets accurately", () => {
     let buf: [128]u8 = [0; 128];
     let b = buf[0..128];
-    copyBytes(*b, 0, "gimp xcf v011");
+    copyBytes(b, 0, "gimp xcf v011");
     b[13] = 0;
-    putU32BE(*b, 14, 32);
-    putU32BE(*b, 18, 32);
-    putU32BE(*b, 22, 0);
-    putU32BE(*b, 26, 150); // u8_non_linear
+    putU32BE(b, 14, 32);
+    putU32BE(b, 18, 32);
+    putU32BE(b, 22, 0);
+    putU32BE(b, 26, 150); // u8_non_linear
     // PROP_END at 30..38
-    putU32BE(*b, 30, PROP_END);
-    putU32BE(*b, 34, 0);
+    putU32BE(b, 30, PROP_END);
+    putU32BE(b, 34, 0);
     // 64-bit layer list at 38..54: [80, 0]
-    putU64BE(*b, 38, 80);
-    putU64BE(*b, 46, 0);
+    putU64BE(b, 38, 80);
+    putU64BE(b, 46, 0);
 
     // Layer at 80
-    putU32BE(*b, 80, 32);
-    putU32BE(*b, 84, 32);
-    putU32BE(*b, 88, 0);
-    putU32BE(*b, 92, 4);
-    copyBytes(*b, 96, "Top");
+    putU32BE(b, 80, 32);
+    putU32BE(b, 84, 32);
+    putU32BE(b, 88, 0);
+    putU32BE(b, 92, 4);
+    copyBytes(b, 96, "Top");
     b[99] = 0;
 
     const hdr = parseXcfHeader(b) ?? unreachable;
@@ -224,40 +224,40 @@ test("5. bad magic, invalid version tags, out-of-bounds properties and layer off
     let bad: [32]u8 = [0; 32];
     let b = bad[0..32];
     // Wrong magic
-    copyBytes(*b, 0, "NOT_XCF_FILE!");
+    copyBytes(b, 0, "NOT_XCF_FILE!");
     expect_eq(isXcf(b), false);
 
     // Unsupported version v099
-    copyBytes(*b, 0, "gimp xcf v099");
+    copyBytes(b, 0, "gimp xcf v099");
     b[13] = 0;
     expect_eq(isXcf(b), false);
 
     // Missing NUL terminator at byte 13
-    copyBytes(*b, 0, "gimp xcf fileX");
+    copyBytes(b, 0, "gimp xcf fileX");
     expect_eq(isXcf(b), false);
 
     // Out-of-bounds property payload size
-    copyBytes(*b, 0, "gimp xcf file");
+    copyBytes(b, 0, "gimp xcf file");
     b[13] = 0;
-    putU32BE(*b, 26, PROP_PARASITES_TEST_ID);
+    putU32BE(b, 26, PROP_PARASITES_TEST_ID);
     let prop_buf: [40]u8 = [0; 40];
     let pb = prop_buf[0..40];
-    putU32BE(*pb, 0, PROP_COMPRESSION);
-    putU32BE(*pb, 4, 9999); // exceeds buffer
+    putU32BE(pb, 0, PROP_COMPRESSION);
+    putU32BE(pb, 4, 9999); // exceeds buffer
     let pit = XcfPropIter.init(pb, 0);
     expect_eq(pit.next() == null, true);
 
     // Out-of-bounds layer pointer (> data.len)
     let ptr_buf: [8]u8 = [0; 8];
     let ptb = ptr_buf[0..8];
-    putU32BE(*ptb, 0, 5000);
+    putU32BE(ptb, 0, 5000);
     let lit = XcfPointerIter.init(ptb, 0, false);
     expect_eq(lit.next() == null, true);
 
     // Out-of-bounds layer name length
     let lbuf: [20]u8 = [0; 20];
     let lb = lbuf[0..20];
-    putU32BE(*lb, 12, 500);
+    putU32BE(lb, 12, 500);
     expect_eq(parseXcfLayerHeader(lb, 0, false) == null, true);
 });
 

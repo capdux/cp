@@ -15,7 +15,7 @@ import {
     decodeSegment,
 } from "cap:codec";
 
-test("0..255 fast lookup table matches slow path and roundtrips exactly") {
+test("0..255 fast lookup table matches slow path and roundtrips exactly", () => {
     expect_eq(MAX_VLQ_BYTES, @as(usize, 7));
     expect_eq(ZERO.slice(), "A");
 
@@ -46,9 +46,9 @@ test("0..255 fast lookup table matches slow path and roundtrips exactly") {
         }
         v += 1;
     }
-}
+});
 
-test("Large positive, negative and i32 extreme boundary roundtrips") {
+test("Large positive, negative and i32 extreme boundary roundtrips", () => {
     const samples: [12]i32 = [
         -1,
         -16,
@@ -75,9 +75,9 @@ test("Large positive, negative and i32 extreme boundary roundtrips") {
         expect_eq(decoded.next, enc.len as usize);
         i += 1;
     }
-}
+});
 
-test("Multi-field SourceMap mapping segment continuous decode") {
+test("Multi-field SourceMap mapping segment continuous decode", () => {
     // "AAAA" -> [0, 0, 0, 0]
     let out4: [4]i32 = [0; 4];
     const c1 = decodeSegment("AAAA", out4[0..4]) catch unreachable;
@@ -108,9 +108,9 @@ test("Multi-field SourceMap mapping segment continuous decode") {
         expect_eq(dec5[j], fields5[j]);
         j += 1;
     }
-}
+});
 
-test("Invalid Base64 chars, truncated continuation, out-of-bounds and overflow guards") {
+test("Invalid Base64 chars, truncated continuation, out-of-bounds and overflow guards", () => {
     // 1. 越界起点与空输入 -> OutOfBounds
     const e_empty = switch (decodeChecked("", 0)) {
         err.OutOfBounds => true,
@@ -165,9 +165,9 @@ test("Invalid Base64 chars, truncated continuation, out-of-bounds and overflow g
         else => false,
     };
     expect_eq(e_ovf, true);
-}
+});
 
-test("Buffer writing encodeInto, encodeSliceInto and BufferTooSmall guard") {
+test("Buffer writing encodeInto, encodeSliceInto and BufferTooSmall guard", () => {
     let small: [1]u8 = [0; 1];
 
     // 单字节值 0 ("A") 可成功写入 1 字节缓冲
@@ -198,9 +198,9 @@ test("Buffer writing encodeInto, encodeSliceInto and BufferTooSmall guard") {
         else => false,
     };
     expect_eq(dec_too_small, true);
-}
+});
 
-test("SourceMap v3 multi-segment mapping line delta accumulation") {
+test("SourceMap v3 multi-segment mapping line delta accumulation", () => {
     // 模拟一行 SourceMap 映射：3 个逗号分隔段，每段 4 个增量字段
     const deltas: [3][4]i32 = [
         [0, 0, 0, 0],
@@ -243,4 +243,4 @@ test("SourceMap v3 multi-segment mapping line delta accumulation") {
     expect_eq(gen_col, @as(i32, 10));
     expect_eq(src_line, @as(i32, 1));
     expect_eq(src_col, @as(i32, 0));
-}
+});

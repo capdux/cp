@@ -96,7 +96,7 @@ struct CrateBuilder {
     }
 }
 
-fn testUsdcBootstrapAndSixSections() {
+test("1. .usdc v0.8.0 88B Bootstrap & 6 Core TOC Sections + findUsdcSection", () => {
     let b = CrateBuilder {};
     // 88-byte Bootstrap header: PXR-USDC + v0.8.0 + toc_offset placeholder + 64B reserved
     b.writeBytes(USDC_MAGIC);
@@ -165,9 +165,9 @@ fn testUsdcBootstrapAndSixSections() {
     expect_eq(std.mem.eql(u8, specs.payload, "SPEC_DATA"), true);
 
     expect_eq(findUsdcSection(data, boot, "NONEXISTENT") == null, true);
-}
+});
 
-fn testUsdaHeaderMetadataParsing() {
+test("2. .usda 1.0 Stage Metadata Header (defaultPrim, upAxis, metersPerUnit)", () => {
     const usda =
         "\xEF\xBB\xBF#usda 1.0\n" ++
         "(\n" ++
@@ -198,9 +198,9 @@ fn testUsdaHeaderMetadataParsing() {
     expect_eq(std.mem.eql(u8, mhdr.version, "1.0"), true);
     expect_eq(mhdr.default_prim.len, 0);
     expect_eq(mhdr.has_meters_per_unit, false);
-}
+});
 
-fn testUsdzPrimaryAssetDetection() {
+test("3. .usdz Uncompressed ZIP Primary Asset Detection & Compression Guard", () => {
     // Valid USDZ: ZIP Local File Header (PK\x03\x04), compression=0 (Store), first file "scene.usdc"
     let z = CrateBuilder {};
     z.writeBytes("PK\x03\x04");
@@ -239,9 +239,9 @@ fn testUsdzPrimaryAssetDetection() {
     z_txt.writeU16Le(0);
     z_txt.writeBytes("readme.txt");
     expect_eq(isUsdz(z_txt.slice()), false);
-}
+});
 
-fn testUsdcEmptyTocV010() {
+test("4. .usdc v0.10.0 Empty TOC (section_count == 0) Boundary", () => {
     let b = CrateBuilder {};
     b.writeBytes(USDC_MAGIC);
     b.buf[b.len] = 0;
@@ -260,9 +260,9 @@ fn testUsdcEmptyTocV010() {
 
     let it = UsdcSectionIter.init(b.slice(), boot);
     expect_eq(it.next() == null, true);
-}
+});
 
-fn testMalformedUsdGuards() {
+test("5. Bad Magic, Overflow toc_offset/section_count & Truncated USD Guards", () => {
     // Unknown format / bad magic / truncated
     expect_eq(detectUsdFormat("") == UsdFormat.unknown, true);
     expect_eq(detectUsdFormat("PXR-USDC") == UsdFormat.unknown, true); // < 88 bytes
@@ -301,24 +301,4 @@ fn testMalformedUsdGuards() {
     // Unclosed .usda stage metadata block
     expect_eq(parseUsdaHeader("#usda 1.0 (\n defaultPrim = \"A\"") == null, true);
     expect_eq(parseUsdaHeader("#usda ") == null, true);
-}
-
-test("1. .usdc v0.8.0 88B Bootstrap & 6 Core TOC Sections + findUsdcSection", () => {
-    testUsdcBootstrapAndSixSections();
-});
-
-test("2. .usda 1.0 Stage Metadata Header (defaultPrim, upAxis, metersPerUnit)", () => {
-    testUsdaHeaderMetadataParsing();
-});
-
-test("3. .usdz Uncompressed ZIP Primary Asset Detection & Compression Guard", () => {
-    testUsdzPrimaryAssetDetection();
-});
-
-test("4. .usdc v0.10.0 Empty TOC (section_count == 0) Boundary", () => {
-    testUsdcEmptyTocV010();
-});
-
-test("5. Bad Magic, Overflow toc_offset/section_count & Truncated USD Guards", () => {
-    testMalformedUsdGuards();
 });

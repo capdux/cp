@@ -37,7 +37,7 @@ fn strEq(a: []const u8, b: []const u8): bool {
     return true;
 }
 
-test("warc: Common Crawl multi-record stream (warcinfo + request + response + conversion)") {
+test("warc: Common Crawl multi-record stream (warcinfo + request + response + conversion)", () => {
     const info_body = "software: CommonCrawl/1.0\r\n"; // 27 bytes
     const req_body = "GET / HTTP/1.1\r\nHost: example.com\r\n\r\n"; // 37 bytes
     // Response payload contains embedded \r\n\r\n and binary bytes (56 bytes total)
@@ -133,9 +133,9 @@ test("warc: Common Crawl multi-record stream (warcinfo + request + response + co
     } else {
         expect_eq(true, false);
     }
-}
+});
 
-test("warc: case-insensitive findWarcHeader and WarcFieldIter") {
+test("warc: case-insensitive findWarcHeader and WarcFieldIter", () => {
     const hdrs =
         "WARC-Type: metadata\r\n" ++
         "WARC-Identified-Payload-Type: application/pdf\r\n" ++
@@ -165,9 +165,9 @@ test("warc: case-insensitive findWarcHeader and WarcFieldIter") {
         count += 1;
     }
     expect_eq(count, 3);
-}
+});
 
-test("warc: WarcRecordType complete mapping & case-insensitivity") {
+test("warc: WarcRecordType complete mapping & case-insensitivity", () => {
     expect_eq(warcRecordTypeFromSlice("warcinfo") == WarcRecordType.warcinfo, true);
     expect_eq(warcRecordTypeFromSlice("RESPONSE") == WarcRecordType.response, true);
     expect_eq(warcRecordTypeFromSlice("Resource") == WarcRecordType.resource, true);
@@ -177,9 +177,9 @@ test("warc: WarcRecordType complete mapping & case-insensitivity") {
     expect_eq(warcRecordTypeFromSlice("conversion") == WarcRecordType.conversion, true);
     expect_eq(warcRecordTypeFromSlice("continuation") == WarcRecordType.continuation, true);
     expect_eq(warcRecordTypeFromSlice("custom") == WarcRecordType.unknown, true);
-}
+});
 
-test("warc: LF-only (\\n and \\n\\n) stream compatibility") {
+test("warc: LF-only (\\n and \\n\\n) stream compatibility", () => {
     const lf_warc =
         "WARC/1.1\n" ++
         "WARC-Type: resource\n" ++
@@ -202,9 +202,9 @@ test("warc: LF-only (\\n and \\n\\n) stream compatibility") {
     } else {
         expect_eq(true, false);
     }
-}
+});
 
-test("warc: wrong version, missing Content-Length, truncated payload & overflow guards") {
+test("warc: wrong version, missing Content-Length, truncated payload & overflow guards", () => {
     // 1. Wrong version header
     const bad_ver = "WARC/2.0\r\nWARC-Type: response\r\nContent-Length: 0\r\n\r\n\r\n\r\n";
     expect_eq(isWarc(bad_ver), false);
@@ -256,4 +256,4 @@ test("warc: wrong version, missing Content-Length, truncated payload & overflow 
         expect_eq(true, false);
     }
     expect_eq(it3.had_error, true);
-}
+});

@@ -403,3 +403,8 @@
 
 - **思路**：在 `ops.rs` 的 `Expr::Cast` 为 `Expr::Borrow` 及非切片指针转整型发射 `@intFromPtr`（并补充未知类型指针的编译期 `@typeInfo` 回退）；在 `parser/expr.rs` 与 `parser/stmt.rs` 阻止 `* =` 触发二元乘法并使语句级 `switch`/`match` 在 `}` 后自然结束。
 - **验证**：Release `cpc` 原子部署生效，`testCpcPtrAsUsizeAndSwitchDiscard.cp` (2/2) + `test_tagged_ptr` (6/6) + `test_test_runner_coordinator` (6/6) 全绿，已提交推送。
+
+## 2026-12-18 (Batch 54b) — T/U/V/W/X Domain (Valkey/WOFF2/WS/XLSX/XPath/XXHash/WyHash) (40/40) 深度套件全绿
+
+- **思路**：清扫 40 个 T/U/V/W/X 领域深度套件（原 22/40 → **40/40 PASS**），完成 9 个标准库文件修复（含 `lib/wyhash/core.cp` 升级 Zig 0.17 `std.hash.Wyhash` final4、`lib/doc/xlsx.cp`、`lib/db/valkey.cp`、`lib/xxhash/{xxh3,xxh32,xxh64}.cp`）与 18 个测试套件对齐。
+- **验证**：40 个深度套件联合跑测 **40/40 PASS**（31.1s），已提交推送。

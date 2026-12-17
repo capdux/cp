@@ -47,7 +47,7 @@ test("1. Verhoeff D5 standard vectors ('236'->'3', '12345'->'1') + 100% single-d
     // Append and exhaustively test all single-digit mutations & all adjacent transpositions.
     let buf: [16]u8 = std.mem.zeroes([16]u8);
     let out: []u8 = buf[0..];
-    if (n := verhoeffAppend("9876543210", *out)) {
+    if (n := verhoeffAppend("9876543210", out)) {
         expect_eq(n, 11 as usize);
         expect_eq(isValidVerhoeff(buf[0..n]), true);
 
@@ -96,7 +96,7 @@ test("2. Damm quasigroup standard vector ('572'->'4') + 100% single-digit & adja
 
     let buf: [16]u8 = std.mem.zeroes([16]u8);
     let out: []u8 = buf[0..];
-    if (n := dammAppend("3141592653", *out)) {
+    if (n := dammAppend("3141592653", out)) {
         expect_eq(n, 11 as usize);
         expect_eq(isValidDamm(buf[0..n]), true);
 
@@ -258,23 +258,23 @@ test("5. Malformed input guards: empty, single-char, non-digits, invalid symbols
     // Short output buffers rejected by verhoeffAppend / dammAppend.
     let small: [3]u8 = std.mem.zeroes([3]u8);
     let small_slice: []u8 = small[0..];
-    if (_ := verhoeffAppend("236", *small_slice)) {
+    if (_ := verhoeffAppend("236", small_slice)) {
         expect_eq(true, false);
     }
-    if (_ := dammAppend("572", *small_slice)) {
+    if (_ := dammAppend("572", small_slice)) {
         expect_eq(true, false);
     }
 
     // Exact-size buffer succeeds.
     let exact: [4]u8 = std.mem.zeroes([4]u8);
     let exact_slice: []u8 = exact[0..];
-    if (vn := verhoeffAppend("236", *exact_slice)) {
+    if (vn := verhoeffAppend("236", exact_slice)) {
         expect_eq(vn, 4 as usize);
         expect_eq(slicesEq(exact[0..4], "2363"), true);
     } else {
         expect_eq(true, false);
     }
-    if (dn := dammAppend("572", *exact_slice)) {
+    if (dn := dammAppend("572", exact_slice)) {
         expect_eq(dn, 4 as usize);
         expect_eq(slicesEq(exact[0..4], "5724"), true);
     } else {

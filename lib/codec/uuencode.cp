@@ -62,12 +62,12 @@ fn xxDecodeChar(ch: u8): u8? {
 }
 
 fn appendBytes(dst: *[]u8, pos: *usize, s: []const u8): bool {
-    if (dst.*.len - pos.* < s.len) {
+    if (dst.len - pos.* < s.len) {
         return false;
     }
     let i: usize = 0;
     while (i < s.len) {
-        dst.*[pos.* + i] = s[i];
+        dst[pos.* + i] = s[i];
         i += 1;
     }
     pos.* += s.len;
@@ -75,10 +75,10 @@ fn appendBytes(dst: *[]u8, pos: *usize, s: []const u8): bool {
 }
 
 fn appendByte(dst: *[]u8, pos: *usize, b: u8): bool {
-    if (pos.* >= dst.*.len) {
+    if (pos.* >= dst.len) {
         return false;
     }
-    dst.*[pos.*] = b;
+    dst[pos.*] = b;
     pos.* += 1;
     return true;
 }
@@ -92,12 +92,12 @@ fn writeOctalMode(dst: *[]u8, pos: *usize, mode: u16): bool {
         m >>= 3;
         n += 1;
     }
-    if (dst.*.len - pos.* < n) {
+    if (dst.len - pos.* < n) {
         return false;
     }
     let i: usize = 0;
     while (i < n) {
-        dst.*[pos.* + i] = tmp[n - 1 - i];
+        dst[pos.* + i] = tmp[n - 1 - i];
         i += 1;
     }
     pos.* += n;
@@ -239,7 +239,7 @@ fn decodeLineImpl(line: []const u8, dst: *[]u8, out_pos: *usize, is_xx: bool): u
     if (line.len < needed_chars) {
         return null;
     }
-    if (dst.*.len - out_pos.* < line_bytes) {
+    if (dst.len - out_pos.* < line_bytes) {
         return null;
     }
 
@@ -267,16 +267,16 @@ fn decodeLineImpl(line: []const u8, dst: *[]u8, out_pos: *usize, is_xx: bool): u
         const b1 = ((v1 & 0x0F) << 4) | (v2 >> 2);
         const b2 = ((v2 & 0x03) << 6) | v3;
 
-        dst.*[out_pos.*] = b0;
+        dst[out_pos.*] = b0;
         out_pos.* += 1;
         produced += 1;
         if (produced < line_bytes) {
-            dst.*[out_pos.*] = b1;
+            dst[out_pos.*] = b1;
             out_pos.* += 1;
             produced += 1;
         }
         if (produced < line_bytes) {
-            dst.*[out_pos.*] = b2;
+            dst[out_pos.*] = b2;
             out_pos.* += 1;
             produced += 1;
         }

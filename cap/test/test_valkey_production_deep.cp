@@ -33,20 +33,20 @@ fn expectRoundTrip(alloc: std.mem.Allocator, val: RespValue, resp3: bool) {
     const res = parseOne(alloc, wire) catch unreachable;
     defer res.value.deinit(alloc);
 
-    expect_eq(res.consumed, wire.len);
-    expect_eq(res.value.eql(val), true);
+    std.testing.expectEqual(res.consumed, wire.len) catch unreachable;
+    std.testing.expect(res.value.eql(val)) catch unreachable;
 }
 
 fn expectParseErr(alloc: std.mem.Allocator, wire: []const u8, limits: RespLimits, expected: ProtocolError) {
     const res = parseOneWithLimits(alloc, wire, limits) catch |e| {
-        expect_eq(e == expected, true);
+        std.testing.expect(e == expected) catch unreachable;
         return;
     };
     res.value.deinit(alloc);
     unreachable;
 }
 
-test("1. RESP2 & RESP3 All-Types Lossless Round-Trip Encode/Decode") {
+test("1. RESP2 & RESP3 All-Types Lossless Round-Trip Encode/Decode", () => {
     const alloc = std.testing.allocator;
 
     // Scalar types
@@ -112,9 +112,9 @@ test("1. RESP2 & RESP3 All-Types Lossless Round-Trip Encode/Decode") {
     const resp2_bool_wire = encodeValue(alloc, RespValue{ Boolean: true }, false) catch unreachable;
     defer alloc.free(resp2_bool_wire);
     expect_eq(std.mem.eql(u8, resp2_bool_wire, ":1\r\n"), true);
-}
+});
 
-test("2. RespStreamParser 1..7 Byte Half-Packet & Sticky-Packet Streaming") {
+test("2. RespStreamParser 1..7 Byte Half-Packet & Sticky-Packet Streaming", () => {
     const alloc = std.testing.allocator;
 
     // Build a sticky stream of 6 heterogeneous frames
@@ -183,9 +183,9 @@ test("2. RespStreamParser 1..7 Byte Half-Packet & Sticky-Packet Streaming") {
     expectParseErr(alloc, "$5\r\nhel", RespLimits{}, ProtocolError.Incomplete);
     expectParseErr(alloc, "@invalid\r\n", RespLimits{}, ProtocolError.InvalidTypeByte);
     expectParseErr(alloc, "#x\r\n", RespLimits{}, ProtocolError.InvalidBoolean);
-}
+});
 
-test("3. Nested Map/Set/Push, Attribute Skipping & Depth/Length Guards") {
+test("3. Nested Map/Set/Push, Attribute Skipping & Depth/Length Guards", () => {
     const alloc = std.testing.allocator;
 
     // Nested RESP3 Map -> { "nums": ~[1, 2], "push": >["sub", "ch"] }
@@ -236,9 +236,9 @@ test("3. Nested Map/Set/Push, Attribute Skipping & Depth/Length Guards") {
 
     // Collection length guard
     expectParseErr(alloc, "*100\r\n", tight_limits, ProtocolError.CollectionTooLarge);
-}
+});
 
-test("4. Command Encoding & Inline Command Parsing") {
+test("4. Command Encoding & Inline Command Parsing", () => {
     const alloc = std.testing.allocator;
 
     let cmd_args: [3][]const u8 = ["SET", "user:1", "alice\r\nbob"];
@@ -272,7 +272,7 @@ test("4. Command Encoding & Inline Command Parsing") {
 
     // Feed 3 bytes at a time
     parser.feed(inline_wire[0..3]) catch unreachable;
-    expect_eq(parser.next() catch unreachable == null, true);
+    expect_eq((parser.next() catch unreachable) == null, true);
     parser.feed(inline_wire[3..]) catch unreachable;
 
     if (inl_val := parser.next() catch unreachable) {
@@ -288,9 +288,9 @@ test("4. Command Encoding & Inline Command Parsing") {
     } else {
         unreachable;
     }
-}
+});
 
-test("5. Dynamic Namespace Mounting (cap.valkey) & Zero Memory Leaks") {
+test("5. Dynamic Namespace Mounting (cap.valkey) & Zero Memory Leaks", () => {
     const alloc = std.testing.allocator;
 
     let cmd_args: [2][]const u8 = ["GET", "session:42"];
@@ -330,5 +330,5 @@ test("5. Dynamic Namespace Mounting (cap.valkey) & Zero Memory Leaks") {
         unreachable;
     }
 
-    expect_eq(parser.next() catch unreachable == null, true);
-}
+    expect_eq((parser.next() catch unreachable) == null, true);
+});

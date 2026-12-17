@@ -355,7 +355,7 @@ pub struct KeyframeTrack {
     }
 
     /// Appends a keyframe. Enforces strictly increasing `time`, returning `InvalidKeyframeOrder` otherwise.
-    fn addKeyframe(*_, time: f64, value: f64, ease: EaseKind): ! TweenError {
+    fn addKeyframe(*_, time: f64, value: f64, ease: EaseKind): void ! TweenError {
         if (!std.math.isFinite(time) || !std.math.isFinite(value)) {
             return TweenError.InvalidKeyframeOrder;
         }

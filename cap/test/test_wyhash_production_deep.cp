@@ -17,7 +17,7 @@ import {
 
 const std = @import("std");
 
-test("1. Wyhash 0..256 byte gradient determinism, avalanche & std.hash.Wyhash parity") {
+test("1. Wyhash 0..256 byte gradient determinism, avalanche & std.hash.Wyhash parity", () => {
     let data: [u8; 256] = [0; 256];
     let i: usize = 0;
     while (i < 256) {
@@ -48,9 +48,9 @@ test("1. Wyhash 0..256 byte gradient determinism, avalanche & std.hash.Wyhash pa
     let diff = ha ^ hb;
     let popcnt = @popCount(diff);
     std.testing.expect(popcnt >= 16) catch unreachable;
-}
+});
 
-test("2. WyhashStream arbitrary 1..7 byte chunking matches one-shot wyhash bit-for-bit") {
+test("2. WyhashStream arbitrary 1..7 byte chunking matches one-shot wyhash bit-for-bit", () => {
     let payload: [u8; 197] = [0; 197];
     let idx: usize = 0;
     while (idx < 197) {
@@ -84,9 +84,9 @@ test("2. WyhashStream arbitrary 1..7 byte chunking matches one-shot wyhash bit-f
     s2.update("");
     s2.update(full[33..197]);
     expect_eq(s2.final(), expected);
-}
+});
 
-test("3. WyRand deterministic sequence, Lemire unbiased nextRange, nextF64 & fillBytes") {
+test("3. WyRand deterministic sequence, Lemire unbiased nextRange, nextF64 & fillBytes", () => {
     let r1 = WyRand.init(20261120);
     let r2 = WyRand.init(20261120);
     let k: usize = 0;
@@ -132,9 +132,9 @@ test("3. WyRand deterministic sequence, Lemire unbiased nextRange, nextF64 & fil
         bi += 1;
     }
     std.testing.expect(non_zero > 10) catch unreachable;
-}
+});
 
-test("4. wyhash64, wyhashFinal4, hashString, hashInt & combineHashes collision resistance") {
+test("4. wyhash64, wyhashFinal4, hashString, hashInt & combineHashes collision resistance", () => {
     let h_ab = wyhash64(1, 2);
     let h_ba = wyhash64(2, 1);
     std.testing.expect(h_ab != h_ba) catch unreachable;
@@ -153,9 +153,9 @@ test("4. wyhash64, wyhashFinal4, hashString, hashInt & combineHashes collision r
     let c1 = combineHashes(hs1, hi1);
     let c2 = combineHashes(hi1, hs1);
     std.testing.expect(c1 != c2) catch unreachable;
-}
+});
 
-test("5. cap.wyhash dynamic namespace mount and zero heap allocation") {
+test("5. cap.wyhash dynamic namespace mount and zero heap allocation", () => {
     let msg: string = "cap-wyhash-zero-alloc-check";
     let h_direct = wyhash(777, msg);
     let h_cap = cap.wyhash.wyhash(777, msg);
@@ -166,4 +166,4 @@ test("5. cap.wyhash dynamic namespace mount and zero heap allocation") {
     expect_eq(rng_cap.nextU32(), rng_direct.nextU32());
     expect_eq(cap.wyhash.hashString(msg), hashString(msg));
     expect_eq(cap.wyhash.WyhashStateless.hash(777, msg), h_direct);
-}
+});

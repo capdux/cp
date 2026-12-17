@@ -417,3 +417,6 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 55a)
 - `cpc/src/{codegen/expr/ops.rs,parser/expr.rs,parser/stmt.rs}`（已同步 `cpc_dev` 并原子部署 Release `cpc`）：`Expr::Cast` 对 `Expr::Borrow` 及指针转整型发射 `@intFromPtr`（非 `usize` 自动走 `cp_cast_int`）；`peek_op` 禁止将 `* =` 识别为二元乘法并在 `parse_stmt_inner` 将语句级 `switch`/`match` 于 `}` 后立即收束。
+
+### 修改 (Changed — 2026-12-18 Batch 54b)
+- `lib/doc/xlsx.cp`、`lib/time/tween.cp`、`lib/db/valkey.cp`、`lib/codec/{uuencode,verhoeff}.cp`、`lib/wyhash/core.cp`、`lib/xxhash/{xxh3,xxh32,xxh64}.cp` 与 18 个 `test_{tween,uf2,union_interval,usd,uuencode,valkey,varint_leb128,vcd,verhoeff,vlq,vrrp,warc,wat,wyhash,xcf,xlsx,xorfilter,xxhash}_production_deep.cp`：修复 `xlsx` `Simd.indexOfByte`、`wyhash` 升级对齐 Zig 0.17 `std.hash.Wyhash`（final4）、`valkey` `([]const u8)?` 与 Zig 0.17 格式化元组、`xxhash` 移位定型与 `tween`/`uuencode`/`verhoeff`，T/U/V/W/X 领域深度矩阵 **40/40 PASS**（原 22/40）。

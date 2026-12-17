@@ -28,7 +28,7 @@ fn approxEq(a: f64, b: f64): bool {
     return @abs(a - b) < 0.000001;
 }
 
-fn testCellRefAndColNameCodec() {
+test("1. A1/Z10/AA1/XFD1048576 Bidirectional CellRef & Column Name Codec", () => {
     // A1 -> (0, 0)
     const a1 = parseCellRef("A1").?;
     expect_eq(a1.col, 0);
@@ -79,9 +79,9 @@ fn testCellRefAndColNameCodec() {
     let tiny: [2]u8 = [0; 2];
     expect_eq(formatColName(16383, tiny[0..]) == null, true);
     expect_eq(formatColName(16384, buf[0..]) == null, true);
-}
+});
 
-fn testWorkbookSheetIteration() {
+test("2. xl/workbook.xml Multi-Sheet & Hidden/VeryHidden State Iteration", () => {
     const wb_xml =
         "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>" ++
         "<workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" " ++
@@ -122,9 +122,9 @@ fn testWorkbookSheetIteration() {
     expect_eq(s3.is_hidden, false);
 
     expect_eq(it.next() == null, true);
-}
+});
 
-fn testSharedStringsAndRichTextUnescape() {
+test("3. xl/sharedStrings.xml Plain/Rich-Text Concatenation & Entity Unescaping", () => {
     const sst_xml =
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>" ++
         "<sst xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" count=\"4\" uniqueCount=\"4\">" ++
@@ -162,9 +162,9 @@ fn testSharedStringsAndRichTextUnescape() {
     expect_eq(n3, 0);
 
     expect_eq(it.next() == null, true);
-}
+});
 
-fn testWorksheetCellStreaming() {
+test("4. xl/worksheets/sheet1.xml Streaming Cell Iteration & Type Helpers", () => {
     const sheet_xml =
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>" ++
         "<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">" ++
@@ -251,9 +251,9 @@ fn testWorksheetCellStreaming() {
     expect_eq(approxEq(c8.asF64().?, 246.9), true);
 
     expect_eq(it.next() == null, true);
-}
+});
 
-fn testInvalidRefAndMalformedXmlResilience() {
+test("5. Invalid CellRef Bounds, Non-XML & Truncated XML Resilience", () => {
     // Out-of-bounds & malformed A1 references
     expect_eq(parseCellRef("") == null, true);
     expect_eq(parseCellRef("A") == null, true);
@@ -284,24 +284,4 @@ fn testInvalidRefAndMalformedXmlResilience() {
 
     let c_trunc = XlsxCellIter.init("<worksheet><sheetData><row><c r=\"A1\"><v>1");
     expect_eq(c_trunc.next() == null, true);
-}
-
-test("1. A1/Z10/AA1/XFD1048576 Bidirectional CellRef & Column Name Codec", () => {
-    testCellRefAndColNameCodec();
-});
-
-test("2. xl/workbook.xml Multi-Sheet & Hidden/VeryHidden State Iteration", () => {
-    testWorkbookSheetIteration();
-});
-
-test("3. xl/sharedStrings.xml Plain/Rich-Text Concatenation & Entity Unescaping", () => {
-    testSharedStringsAndRichTextUnescape();
-});
-
-test("4. xl/worksheets/sheet1.xml Streaming Cell Iteration & Type Helpers", () => {
-    testWorksheetCellStreaming();
-});
-
-test("5. Invalid CellRef Bounds, Non-XML & Truncated XML Resilience", () => {
-    testInvalidRefAndMalformedXmlResilience();
 });

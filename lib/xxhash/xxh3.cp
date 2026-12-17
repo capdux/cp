@@ -46,14 +46,16 @@ fn rotl64(x: u64, r: u6): u64 {
     if (r == 0) {
         return x;
     }
-    return (x << r) | (x >> @intCast(64 - @as(u64, r)));
+    const shift: u6 = @intCast(64 - @as(u64, r));
+    return (x << r) | (x >> shift);
 }
 
 fn rotr64(x: u64, r: u6): u64 {
     if (r == 0) {
         return x;
     }
-    return (x >> r) | (x << @intCast(64 - @as(u64, r)));
+    const shift: u6 = @intCast(64 - @as(u64, r));
+    return (x >> r) | (x << shift);
 }
 
 fn bswap32(x: u32): u32 {

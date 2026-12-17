@@ -26,32 +26,32 @@ fn sliceEq(a: []const u8, b: []const u8): bool {
 }
 
 const SAMPLE_VCD: []const u8 =
-    "$date\n  Nov 22 2026\n$end\n" +
-    "$version\n  Verilator 5.024\n$end\n" +
-    "$timescale 10ns $end\n" +
-    "$scope module top $end\n" +
-    "  $var wire 1 ! clk $end\n" +
-    "  $var reg 8 \" data [7:0] $end\n" +
-    "  $scope module alu $end\n" +
-    "    $var real 64 # voltage $end\n" +
-    "    $var integer 32 $ count $end\n" +
-    "  $upscope $end\n" +
-    "$upscope $end\n" +
-    "$enddefinitions $end\n" +
-    "$dumpvars\n" +
-    "0!\n" +
-    "b00000000 \"\n" +
-    "r3.30 #\n" +
-    "$end\n" +
-    "#10\n" +
-    "1!\n" +
-    "b10101100 \"\n" +
-    "#25\n" +
-    "x!\n" +
-    "z!\n" +
-    "r1.25e-3 #\n" +
-    "$dumpoff\n" +
-    "$dumpon\n" +
+    "$date\n  Nov 22 2026\n$end\n" ++
+    "$version\n  Verilator 5.024\n$end\n" ++
+    "$timescale 10ns $end\n" ++
+    "$scope module top $end\n" ++
+    "  $var wire 1 ! clk $end\n" ++
+    "  $var reg 8 \" data [7:0] $end\n" ++
+    "  $scope module alu $end\n" ++
+    "    $var real 64 # voltage $end\n" ++
+    "    $var integer 32 $ count $end\n" ++
+    "  $upscope $end\n" ++
+    "$upscope $end\n" ++
+    "$enddefinitions $end\n" ++
+    "$dumpvars\n" ++
+    "0!\n" ++
+    "b00000000 \"\n" ++
+    "r3.30 #\n" ++
+    "$end\n" ++
+    "#10\n" ++
+    "1!\n" ++
+    "b10101100 \"\n" ++
+    "#25\n" ++
+    "x!\n" ++
+    "z!\n" ++
+    "r1.25e-3 #\n" ++
+    "$dumpoff\n" ++
+    "$dumpon\n" ++
     "$dumpall\n";
 
 test("1. parses Verilator/Icarus VCD header with date, version, timescale, nested scopes, and body_offset", () => {
