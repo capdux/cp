@@ -22,7 +22,7 @@ import {
     Ledger,
 } from "cap:finance";
 
-test("cap:ledger - full business cycle, accounting equation & verifyTrialBalance") {
+test("cap:ledger - full business cycle, accounting equation & verifyTrialBalance", () => {
     const alloc = std.testing.allocator;
     let ledger = Ledger.init(alloc);
     defer ledger.deinit();
@@ -35,7 +35,7 @@ test("cap:ledger - full business cycle, accounting equation & verifyTrialBalance
     ledger.createAccount("exp", "GPU Server Expense", AccountType.Expense, usd, false) catch unreachable;
 
     // 1. Capital injection: Debit Cash 100_000, Credit Equity 100_000
-    const l1 = [
+    const l1: [2]JournalLine = [
         JournalLine{ account_id: "cash", side: EntrySide.Debit, amount: 100_000 },
         JournalLine{ account_id: "equity", side: EntrySide.Credit, amount: 100_000 },
     ];
@@ -43,7 +43,7 @@ test("cap:ledger - full business cycle, accounting equation & verifyTrialBalance
     expect_eq(tx1, 1);
 
     // 2. Purchase servers: Debit Expense 35_000, Credit Cash 20_000 & Credit AP 15_000
-    const l2 = [
+    const l2: [3]JournalLine = [
         JournalLine{ account_id: "exp", side: EntrySide.Debit, amount: 35_000 },
         JournalLine{ account_id: "cash", side: EntrySide.Credit, amount: 20_000 },
         JournalLine{ account_id: "ap", side: EntrySide.Credit, amount: 15_000 },
@@ -52,7 +52,7 @@ test("cap:ledger - full business cycle, accounting equation & verifyTrialBalance
     expect_eq(tx2, 2);
 
     // 3. Collect customer service fee: Debit Cash 60_000, Credit Revenue 60_000
-    const l3 = [
+    const l3: [2]JournalLine = [
         JournalLine{ account_id: "cash", side: EntrySide.Debit, amount: 60_000 },
         JournalLine{ account_id: "rev", side: EntrySide.Credit, amount: 60_000 },
     ];
@@ -72,9 +72,9 @@ test("cap:ledger - full business cycle, accounting equation & verifyTrialBalance
     expect_eq(tb.total_debits, 195_000);
     expect_eq(tb.total_credits, 195_000);
     expect_eq(tb.assets_eq_liab_equity_plus_net_income, true);
-}
+});
 
-test("cap:ledger - strict constraints & 100% atomic rollback on failure") {
+test("cap:ledger - strict constraints & 100% atomic rollback on failure", () => {
     const alloc = std.testing.allocator;
     let ledger = Ledger.init(alloc);
     defer ledger.deinit();
@@ -94,14 +94,14 @@ test("cap:ledger - strict constraints & 100% atomic rollback on failure") {
     expect_eq(dup_err, true);
 
     // Seed 5_000 USD
-    const seed = [
+    const seed: [2]JournalLine = [
         JournalLine{ account_id: "cash_usd", side: EntrySide.Debit, amount: 5_000 },
         JournalLine{ account_id: "equity_usd", side: EntrySide.Credit, amount: 5_000 },
     ];
     * = ledger.post(100, "seed", "Seed", &seed) catch unreachable;
 
     // 1. UnbalancedEntry
-    const unbal = [
+    const unbal: [2]JournalLine = [
         JournalLine{ account_id: "exp_usd", side: EntrySide.Debit, amount: 1_000 },
         JournalLine{ account_id: "cash_usd", side: EntrySide.Credit, amount: 900 },
     ];
@@ -112,7 +112,7 @@ test("cap:ledger - strict constraints & 100% atomic rollback on failure") {
     expect_eq(unbal_err, true);
 
     // 2. CurrencyMismatch
-    const fx = [
+    const fx: [2]JournalLine = [
         JournalLine{ account_id: "cash_eur", side: EntrySide.Debit, amount: 1_000 },
         JournalLine{ account_id: "cash_usd", side: EntrySide.Credit, amount: 1_000 },
     ];
@@ -123,7 +123,7 @@ test("cap:ledger - strict constraints & 100% atomic rollback on failure") {
     expect_eq(fx_err, true);
 
     // 3. InvalidAmount (<= 0)
-    const zero_amt = [
+    const zero_amt: [2]JournalLine = [
         JournalLine{ account_id: "exp_usd", side: EntrySide.Debit, amount: 0 },
         JournalLine{ account_id: "cash_usd", side: EntrySide.Credit, amount: 0 },
     ];
@@ -134,7 +134,7 @@ test("cap:ledger - strict constraints & 100% atomic rollback on failure") {
     expect_eq(amt_err, true);
 
     // 4. InsufficientFunds (attempting to spend 6_000 when cash_usd == 5_000)
-    const overdraft = [
+    const overdraft: [2]JournalLine = [
         JournalLine{ account_id: "exp_usd", side: EntrySide.Debit, amount: 6_000 },
         JournalLine{ account_id: "cash_usd", side: EntrySide.Credit, amount: 6_000 },
     ];
@@ -152,9 +152,9 @@ test("cap:ledger - strict constraints & 100% atomic rollback on failure") {
     expect_eq(tb.balanced, true);
     expect_eq(tb.total_debits, 5_000);
     expect_eq(tb.assets_eq_liab_equity_plus_net_income, true);
-}
+});
 
-test("cap:ledger - idempotency_key deduplication, reverseTransaction & AlreadyReversed") {
+test("cap:ledger - idempotency_key deduplication, reverseTransaction & AlreadyReversed", () => {
     const alloc = std.testing.allocator;
     let ledger = Ledger.init(alloc);
     defer ledger.deinit();
@@ -163,7 +163,7 @@ test("cap:ledger - idempotency_key deduplication, reverseTransaction & AlreadyRe
     ledger.createAccount("cash", "Cash", AccountType.Asset, usd, false) catch unreachable;
     ledger.createAccount("rev", "Revenue", AccountType.Revenue, usd, false) catch unreachable;
 
-    const sale = [
+    const sale: [2]JournalLine = [
         JournalLine{ account_id: "cash", side: EntrySide.Debit, amount: 25_000 },
         JournalLine{ account_id: "rev", side: EntrySide.Credit, amount: 25_000 },
     ];
@@ -175,7 +175,7 @@ test("cap:ledger - idempotency_key deduplication, reverseTransaction & AlreadyRe
     expect_eq(ledger.balanceOf("cash") catch unreachable, 25_000);
 
     // Reusing same idempotency_key with different payload returns DuplicateIdempotencyKey
-    const different_sale = [
+    const different_sale: [2]JournalLine = [
         JournalLine{ account_id: "cash", side: EntrySide.Debit, amount: 99_999 },
         JournalLine{ account_id: "rev", side: EntrySide.Credit, amount: 99_999 },
     ];
@@ -205,9 +205,9 @@ test("cap:ledger - idempotency_key deduplication, reverseTransaction & AlreadyRe
     const tb = ledger.verifyTrialBalance(usd);
     expect_eq(tb.balanced, true);
     expect_eq(tb.assets_eq_liab_equity_plus_net_income, true);
-}
+});
 
-test("cap:ledger - statementForAccount running balance & zero memory leaks") {
+test("cap:ledger - statementForAccount running balance & zero memory leaks", () => {
     const alloc = std.testing.allocator;
     let ledger = Ledger.init(alloc);
     defer ledger.deinit();
@@ -217,13 +217,13 @@ test("cap:ledger - statementForAccount running balance & zero memory leaks") {
     ledger.createAccount("equity", "Equity", AccountType.Equity, usd, false) catch unreachable;
     ledger.createAccount("exp", "Expense", AccountType.Expense, usd, false) catch unreachable;
 
-    const l1 = [
+    const l1: [2]JournalLine = [
         JournalLine{ account_id: "cash", side: EntrySide.Debit, amount: 10_000 },
         JournalLine{ account_id: "equity", side: EntrySide.Credit, amount: 10_000 },
     ];
     const tx1 = ledger.post(100, "k1", "Deposit", &l1) catch unreachable;
 
-    const l2 = [
+    const l2: [2]JournalLine = [
         JournalLine{ account_id: "exp", side: EntrySide.Debit, amount: 3_000 },
         JournalLine{ account_id: "cash", side: EntrySide.Credit, amount: 3_000 },
     ];
@@ -247,9 +247,9 @@ test("cap:ledger - statementForAccount running balance & zero memory leaks") {
     expect_eq(stmt[2].tx_id, rev_tx2);
     expect_eq(stmt[2].side == EntrySide.Debit, true);
     expect_eq(stmt[2].running_balance, 10_000);
-}
+});
 
-test("cap:ledger - dynamic mount via import cap from 'cap'; cap.ledger") {
+test("cap:ledger - dynamic mount via import cap from 'cap'; cap.ledger", () => {
     const alloc = std.testing.allocator;
     let ledger = cap.finance.Ledger.init(alloc);
     defer ledger.deinit();
@@ -258,7 +258,7 @@ test("cap:ledger - dynamic mount via import cap from 'cap'; cap.ledger") {
     ledger.createAccount("wallet", "Agent Wallet", cap.finance.AccountType.Asset, jpy, false) catch unreachable;
     ledger.createAccount("tokens", "Token Revenue", cap.finance.AccountType.Revenue, jpy, false) catch unreachable;
 
-    const lines = [
+    const lines: [2]cap.finance.JournalLine = [
         cap.finance.JournalLine{ account_id: "wallet", side: cap.finance.EntrySide.Debit, amount: 50_000 },
         cap.finance.JournalLine{ account_id: "tokens", side: cap.finance.EntrySide.Credit, amount: 50_000 },
     ];
@@ -269,4 +269,4 @@ test("cap:ledger - dynamic mount via import cap from 'cap'; cap.ledger") {
     const tb = ledger.verifyTrialBalance(jpy);
     expect_eq(tb.balanced, true);
     expect_eq(tb.assets_eq_liab_equity_plus_net_income, true);
-}
+});

@@ -54,6 +54,6 @@ pub fn encodeUrlPadded(alloc: std.mem.Allocator, data: []const u8): ![]u8 {
 }
 
 pub fn decodeUrlAuto(alloc: std.mem.Allocator, encoded: []const u8): ![]u8 {
-    const stripped = std.mem.trimRight(u8, encoded, "=");
+    const stripped = std.mem.trimEnd(u8, encoded, "=");
     return decodeUrlNoPad(alloc, stripped);
 }

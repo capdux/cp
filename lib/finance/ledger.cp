@@ -169,7 +169,7 @@ pub struct Ledger {
         account_type: AccountType,
         currency: [3]u8,
         allow_negative: bool,
-    ): !LedgerError {
+    ): void ! LedgerError {
         if (_.account_index.contains(id)) {
             return LedgerError.DuplicateAccount;
         }

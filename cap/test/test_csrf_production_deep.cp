@@ -175,7 +175,7 @@ test("csrf rejects invalid length, non-Base64URL characters, and expired TTL tok
     expect_eq(bad_b64_rejected, true);
 
     // Expired timestamp check
-    const now_ms: u64 = @intCast(std.time.milliTimestamp());
+    const now_ms: u64 = @intCast(std.Io.Clock.real.now(std.Io.Threaded.global_single_threaded.io()).toMilliseconds());
     const old_ts = if (now_ms > 20_000) now_ms - 20_000 else 0;
     const old_token = signTokenAt(alloc, secret, session_id, old_ts) catch unreachable;
     defer alloc.free(old_token);

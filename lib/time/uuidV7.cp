@@ -48,7 +48,7 @@ pub const Uuid = struct {
         return 0;
     }
 
-    pub fn v4(): Uuid {
+    pub static fn v4(): Uuid {
         let b: [16]u8 = undefined;
         let threaded = std.Io.Threaded.init(std.heap.page_allocator, .{});
         defer threaded.deinit();
@@ -58,7 +58,7 @@ pub const Uuid = struct {
         return Uuid{ .bytes = b };
     }
 
-    pub fn v7At(unix_ms: u64): Uuid {
+    pub static fn v7At(unix_ms: u64): Uuid {
         let b: [16]u8 = undefined;
         let threaded = std.Io.Threaded.init(std.heap.page_allocator, .{});
         defer threaded.deinit();
@@ -75,7 +75,7 @@ pub const Uuid = struct {
         return Uuid{ .bytes = b };
     }
 
-    pub fn v7(): Uuid {
+    pub static fn v7(): Uuid {
         let threaded = std.Io.Threaded.init(std.heap.page_allocator, .{});
         defer threaded.deinit();
         const ms_raw = std.Io.Clock.real.now(threaded.io()).toMilliseconds();
@@ -94,7 +94,7 @@ pub const Uuid = struct {
         return ts;
     }
 
-    pub fn v5(namespace: Uuid, name: []const u8): Uuid {
+    pub static fn v5(namespace: Uuid, name: []const u8): Uuid {
         let h = Sha1.init(.{});
         h.update(&namespace.bytes);
         h.update(name);
@@ -126,7 +126,7 @@ pub const Uuid = struct {
         return out;
     }
 
-    pub fn parse(s: []const u8): UuidError!Uuid {
+    pub static fn parse(s: []const u8): UuidError!Uuid {
         if (s.len != 36) { return UuidError.InvalidLength; }
         if (s[8] != '-' or s[13] != '-' or s[18] != '-' or s[23] != '-') {
             return UuidError.InvalidFormat;

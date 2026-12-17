@@ -27,7 +27,7 @@ fn computeTokenMac(secret: []const u8, ts_bytes: *const [TIMESTAMP_LEN]u8, nonce
 }
 
 fn currentTimestampMs(): u64 {
-    const ms = std.time.milliTimestamp();
+    const ms = std.Io.Clock.real.now(std.Io.Threaded.global_single_threaded.io()).toMilliseconds();
     if (ms < 0) {
         return 0;
     }
@@ -35,13 +35,13 @@ fn currentTimestampMs(): u64 {
 }
 
 pub fn generateSecret(out_buf: *[SECRET_LEN]u8): []u8 {
-    std.crypto.random.bytes(out_buf);
+    std.Io.Threaded.global_single_threaded.io().random(out_buf);
     return out_buf[0..SECRET_LEN];
 }
 
 pub fn generateSecretAlloc(alloc: std.mem.Allocator): ![]u8 {
     const buf = alloc.alloc(u8, SECRET_LEN) catch return CsrfError.OutOfMemory;
-    std.crypto.random.bytes(buf);
+    std.Io.Threaded.global_single_threaded.io().random(buf);
     return buf;
 }
 
@@ -54,7 +54,7 @@ pub fn signTokenAt(alloc: std.mem.Allocator, secret: []const u8, session_id: []c
     std.mem.writeInt(u64, &ts_bytes, timestamp_ms, .big);
 
     let nonce: [NONCE_LEN]u8 = [0; NONCE_LEN];
-    std.crypto.random.bytes(&nonce);
+    std.Io.Threaded.global_single_threaded.io().random(&nonce);
 
     const mac = computeTokenMac(secret, &ts_bytes, &nonce, session_id);
 
@@ -125,7 +125,7 @@ pub fn maskToken(alloc: std.mem.Allocator, raw_token: []const u8): ![]u8 {
     }
 
     let pad: [MASK_PAD_LEN]u8 = [0; MASK_PAD_LEN];
-    std.crypto.random.bytes(&pad);
+    std.Io.Threaded.global_single_threaded.io().random(&pad);
 
     const combined_len = MASK_PAD_LEN + raw_token.len;
     let combined = alloc.alloc(u8, combined_len) catch return CsrfError.OutOfMemory;

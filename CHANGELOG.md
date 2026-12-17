@@ -153,3 +153,8 @@
 ### 修改 (Changed — 2026-12-18 Batch 23)
 - `lib/geohash/geohash.cp`、`lib/lzw/lzw.cp`、`lib/mediaquery/mediaquery.cp`、`lib/png/png.cp`、`cap/test/test_{gif,png}_production_deep.cp`：修复 Geohash 极点夹紧传播算法 Bug、`lzw` 双取址、`mediaquery` 切片解引用与 `png` 错误联合返回，4/4（21/21 子测）全绿（Time/Math/Geo/Image/Media 深度矩阵 **25/25 PASS**）。
 - `cap/test/test_{base32,base64,base64url,cors_policy,csrf,html_asset_scanner,web_sse_broker}_production_deep.cp`：Encoding/HTML/XML/MD/Web 深度套件 **14/17 PASS**（原 9/17），剩余 3 项 Zig 0.17 适配与 `cp_eq` `.error_union == .error_set` 支持转入 Batch 24。
+
+### 修改 (Changed — 2026-12-18 Batch 24)
+- `cpc/src/codegen/runtime_emit.rs`（已同步 `cpc_dev` 并原子部署 Release `cpc`）：`cp_eq` 新增编译期 `.error_union == .error_set` 双向解包比较支持。
+- `lib/codec/base64url.cp`、`lib/csrf/token.cp`、`lib/text/hexDump.cp`、`cap/test/test_csrf_production_deep.cp`：完成 Zig 0.17 `trimEnd`/`Io.Clock`/`Io.random`/`u5` 移位迁移，3/3（15/15 子测）全绿（Encoding/HTML/XML/MD/Web 深度矩阵 **17/17 PASS**）。
+- `lib/finance/ledger.cp`、`lib/semver/sort.cp`、`lib/time/uuidV7.cp` 与 7 个 `test_{glob,ledger,semver,ulid,uuid}_*_production_deep.cp`：修复 `Ledger.createAccount` 错误联合返回、`Uuid` 5 个静态构造函数缺失 `static` 与 `semver/sort` 导出签名，Finance/Science/Semver/UUID/Regex 深度矩阵 **15/15 PASS**（原 7/15）。

@@ -19,7 +19,7 @@ import {
     IgnoreMatcher,
 } from "cap:text";
 
-test("cap:globset - GlobMatcher *, **, ?, char classes, escapes, and a/**/b") {
+test("cap:globset - GlobMatcher *, **, ?, char classes, escapes, and a/**/b", () => {
     const alloc = std.testing.allocator;
     const opts = GlobOptions{};
 
@@ -68,9 +68,9 @@ test("cap:globset - GlobMatcher *, **, ?, char classes, escapes, and a/**/b") {
     }) catch unreachable;
     defer m6.deinit();
     expect_eq(m6.matches("src/a/b/c.cp"), true);
-}
+});
 
-test("cap:globset - GlobSet nested brace expansion {ts,tsx,{c,h}} and matchesWhich") {
+test("cap:globset - GlobSet nested brace expansion {ts,tsx,{c,h}} and matchesWhich", () => {
     const alloc = std.testing.allocator;
     let builder = GlobSetBuilder.init(alloc);
     defer builder.deinit();
@@ -110,9 +110,9 @@ test("cap:globset - GlobSet nested brace expansion {ts,tsx,{c,h}} and matchesWhi
     const hits3 = set.matchesWhich(alloc, "unknown.bin") catch unreachable;
     defer alloc.free(hits3);
     expect_eq(hits3.len, 0);
-}
+});
 
-test("cap:globset - IgnoreMatcher .gitignore comments, ! negation, trailing /, root /") {
+test("cap:globset - IgnoreMatcher .gitignore comments, ! negation, trailing /, root /", () => {
     const alloc = std.testing.allocator;
     let ig = IgnoreMatcher.init(alloc);
     defer ig.deinit();
@@ -149,45 +149,57 @@ test("cap:globset - IgnoreMatcher .gitignore comments, ! negation, trailing /, r
     // Pattern with internal / is also root-anchored
     expect_eq(ig.isIgnored("docs/draft.tmp", false), true);
     expect_eq(ig.isIgnored("sub/docs/draft.tmp", false), false);
-}
+});
 
-test("cap:globset - GlobError validation (UnclosedBracket, UnclosedBrace, EmptyPattern) & case_insensitive") {
+test("cap:globset - GlobError validation (UnclosedBracket, UnclosedBrace, EmptyPattern) & case_insensitive", () => {
     const alloc = std.testing.allocator;
     const opts = GlobOptions{};
 
     // EmptyPattern
     let got_empty = false;
-    const r_empty: GlobMatcher? = GlobMatcher.compile(alloc, "", opts) catch |e| blk: {
-        got_empty = (e == GlobError.EmptyPattern);
-        break :blk null;
-    };
-    expect_eq(r_empty == null, true);
+    switch (GlobMatcher.compile(alloc, "", opts)) {
+        val => {
+            expect_eq(true, false);
+        },
+        err(e) => {
+            got_empty = (e == GlobError.EmptyPattern);
+        },
+    }
     expect_eq(got_empty, true);
 
     // UnclosedBracket
     let got_bracket = false;
-    const r_bracket: GlobMatcher? = GlobMatcher.compile(alloc, "src/[a-z.cp", opts) catch |e| blk: {
-        got_bracket = (e == GlobError.UnclosedBracket);
-        break :blk null;
-    };
-    expect_eq(r_bracket == null, true);
+    switch (GlobMatcher.compile(alloc, "src/[a-z.cp", opts)) {
+        val => {
+            expect_eq(true, false);
+        },
+        err(e) => {
+            got_bracket = (e == GlobError.UnclosedBracket);
+        },
+    }
     expect_eq(got_bracket, true);
 
     // InvalidPattern (reversed range & trailing \)
     let got_invalid_range = false;
-    const r_range: GlobMatcher? = GlobMatcher.compile(alloc, "[z-a]", opts) catch |e| blk: {
-        got_invalid_range = (e == GlobError.InvalidPattern);
-        break :blk null;
-    };
-    expect_eq(r_range == null, true);
+    switch (GlobMatcher.compile(alloc, "[z-a]", opts)) {
+        val => {
+            expect_eq(true, false);
+        },
+        err(e) => {
+            got_invalid_range = (e == GlobError.InvalidPattern);
+        },
+    }
     expect_eq(got_invalid_range, true);
 
     let got_trailing_bs = false;
-    const r_bs: GlobMatcher? = GlobMatcher.compile(alloc, "abc\\", opts) catch |e| blk: {
-        got_trailing_bs = (e == GlobError.InvalidPattern);
-        break :blk null;
-    };
-    expect_eq(r_bs == null, true);
+    switch (GlobMatcher.compile(alloc, "abc\\", opts)) {
+        val => {
+            expect_eq(true, false);
+        },
+        err(e) => {
+            got_trailing_bs = (e == GlobError.InvalidPattern);
+        },
+    }
     expect_eq(got_trailing_bs, true);
 
     // UnclosedBrace in GlobSetBuilder
@@ -214,9 +226,9 @@ test("cap:globset - GlobError validation (UnclosedBracket, UnclosedBrace, EmptyP
     expect_eq(ci.matches("src/alpha.cp"), true);
     expect_eq(ci.matches("SRC/BETA.CP"), true);
     expect_eq(ci.matches("src/zeta.cp"), false);
-}
+});
 
-test("cap:globset - cap.globset dynamic mounting & std.testing.allocator zero-leak") {
+test("cap:globset - cap.globset dynamic mounting & std.testing.allocator zero-leak", () => {
     const alloc = std.testing.allocator;
 
     let m = cap.text.GlobMatcher.compile(alloc, "lib/*/index.cp", cap.text.GlobOptions{}) catch unreachable;
@@ -236,4 +248,4 @@ test("cap:globset - cap.globset dynamic mounting & std.testing.allocator zero-le
     defer ig.deinit();
     ig.addRule("*.o") catch unreachable;
     expect_eq(ig.isIgnored("out/main.o", false), true);
-}
+});

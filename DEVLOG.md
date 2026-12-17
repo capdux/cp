@@ -118,3 +118,8 @@
 
 - **思路**：清零 Batch 22 剩余 4 个标准库缺陷（含 Geohash 极点夹紧传播算法 Bug）达成 25/25 全绿；同步清扫 Encoding/HTML/XML/MD/Web 17 个深度套件并提炼 3 处 Zig 0.17 迁移与 `cp_eq` `.error_union` 比较优化转入 Batch 24。
 - **验证**：`test_{geohash,gif,mediaquery,png}_production_deep.cp` **4/4（21/21 子测）PASS**，Encoding/HTML/XML/MD/Web **14/17 PASS**，已提交推送。
+
+## 2026-12-18 (Batch 24) — `cp_eq` 错误联合比较 & Encoding/Web (17/17) + Finance/Science/UUID/Semver (15/15) 全绿
+
+- **思路**：在 `cpc` 的 `cp_eq` 补齐 `.error_union == .error_set` 原生支持，清零 Encoding/HTML/XML/Web 最后 3 项（17/17），并清扫加固 Finance/Science/Semver/UUID/Regex 15 套件（补齐 `lib/time/uuidV7.cp` `static` 声明达成 15/15 全绿）。
+- **验证**：Release `cpc` 原子部署生效，Encoding/HTML/XML/Web **17/17 PASS** + Finance/Science/Semver/UUID/Regex **15/15 PASS**，已提交推送。

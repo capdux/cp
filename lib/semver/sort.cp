@@ -3,14 +3,14 @@
 const U64_MAX: u64 = 0xFFFF_FFFF_FFFF_FFFF;
 
 /// SemVer 2.0.0 优先级比较结果
-export enum SemverOrder {
+pub enum SemverOrder {
     less,
     equal,
     greater,
 }
 
 /// 零拷贝解析后的 SemVer 2.0.0 版本结构
-export struct ParsedSemver {
+pub struct ParsedSemver {
     major: u64;
     minor: u64;
     patch: u64;
@@ -101,7 +101,7 @@ fn findByte(s: []const u8, needle: u8): usize? {
 }
 
 /// 严格按 SemVer 2.0.0 规范解析版本字符串（拒绝前导零、空标识符与非法字符）
-export fn parseSemverStrict(s: []const u8): ParsedSemver? {
+pub fn parseSemverStrict(s: []const u8): ParsedSemver? {
     if (s.len == 0) {
         return null;
     }
@@ -154,7 +154,7 @@ fn isSpace(c: u8): bool {
 }
 
 /// 宽松解析 SemVer（允许首尾空白与可选单个 `v`/`V` 前缀，核心仍遵守 SemVer 2.0.0）
-export fn parseSemverLoose(s: []const u8): ParsedSemver? {
+pub fn parseSemverLoose(s: []const u8): ParsedSemver? {
     let start: usize = 0;
     let end: usize = s.len;
     while (start < end && isSpace(s[start])) {
@@ -250,7 +250,7 @@ fn comparePrerelease(a: []const u8, b: []const u8): SemverOrder {
 }
 
 /// 按 SemVer 2.0.0 §11 比较两个已解析版本（忽略 +build 元数据）
-export fn compareSemver(a: ParsedSemver, b: ParsedSemver): SemverOrder {
+pub fn compareSemver(a: ParsedSemver, b: ParsedSemver): SemverOrder {
     const c_maj = compareU64(a.major, b.major);
     if (c_maj != SemverOrder.equal) return c_maj;
 
@@ -264,7 +264,7 @@ export fn compareSemver(a: ParsedSemver, b: ParsedSemver): SemverOrder {
 }
 
 /// 解析并比较两个 SemVer 2.0.0 字符串；任一非法返回 null
-export fn compareSemverStr(a: []const u8, b: []const u8): SemverOrder? {
+pub fn compareSemverStr(a: []const u8, b: []const u8): SemverOrder? {
     const pa = parseSemverStrict(a) ?? return null;
     const pb = parseSemverStrict(b) ?? return null;
     return compareSemver(pa, pb);
@@ -300,17 +300,17 @@ fn sortSemverInPlace(versions: [][]const u8, descending: bool): bool {
 }
 
 /// 原地稳定升序排列 SemVer 字符串切片；遇非法版本返回 false
-export fn sortSemverAsc(versions: [][]const u8): bool {
+pub fn sortSemverAsc(versions: [][]const u8): bool {
     return sortSemverInPlace(versions, false);
 }
 
 /// 原地稳定降序排列 SemVer 字符串切片；遇非法版本返回 false
-export fn sortSemverDesc(versions: [][]const u8): bool {
+pub fn sortSemverDesc(versions: [][]const u8): bool {
     return sortSemverInPlace(versions, true);
 }
 
 /// 查找最大版本下标；空切片或包含非法版本返回 null
-export fn maxSemverIndex(versions: []const []const u8): usize? {
+pub fn maxSemverIndex(versions: []const []const u8): usize? {
     if (versions.len == 0) {
         return null;
     }
@@ -329,7 +329,7 @@ export fn maxSemverIndex(versions: []const []const u8): usize? {
 }
 
 /// 查找最小版本下标；空切片或包含非法版本返回 null
-export fn minSemverIndex(versions: []const []const u8): usize? {
+pub fn minSemverIndex(versions: []const []const u8): usize? {
     if (versions.len == 0) {
         return null;
     }

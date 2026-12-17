@@ -11,7 +11,7 @@ import {
     bumpVersion,
 } from "cap:semver";
 
-test("semver_bump: bumpMajor, bumpMinor and bumpPatch with prerelease promotion") {
+test("semver_bump: bumpMajor, bumpMinor and bumpPatch with prerelease promotion", () => {
     let buf: [64]u8 = [0; 64];
 
     // bumpMajor
@@ -28,9 +28,9 @@ test("semver_bump: bumpMajor, bumpMinor and bumpPatch with prerelease promotion"
     // bumpPatch
     expect_eq(std.mem.eql(u8, bumpPatch("1.2.3", buf[0..]).?, "1.2.4"), true);
     expect_eq(std.mem.eql(u8, bumpPatch("1.2.4-alpha.1", buf[0..]).?, "1.2.4"), true);
-}
+});
 
-test("semver_bump: bumpPrerelease with same preid, switched preid and empty preid") {
+test("semver_bump: bumpPrerelease with same preid, switched preid and empty preid", () => {
     let buf: [64]u8 = [0; 64];
 
     expect_eq(std.mem.eql(u8, bumpPrerelease("1.2.3", "alpha", buf[0..]).?, "1.2.4-alpha.0"), true);
@@ -44,9 +44,9 @@ test("semver_bump: bumpPrerelease with same preid, switched preid and empty prei
     expect_eq(std.mem.eql(u8, bumpPrerelease("1.2.4-0", "", buf[0..]).?, "1.2.4-1"), true);
     expect_eq(std.mem.eql(u8, bumpPrerelease("1.2.4-rc.2", "", buf[0..]).?, "1.2.4-rc.3"), true);
     expect_eq(std.mem.eql(u8, bumpPrerelease("1.2.4-rc", "", buf[0..]).?, "1.2.4-rc.0"), true);
-}
+});
 
-test("semver_bump: stripPrereleaseAndBuild and unified bumpVersion dispatch") {
+test("semver_bump: stripPrereleaseAndBuild and unified bumpVersion dispatch", () => {
     let buf: [64]u8 = [0; 64];
 
     expect_eq(std.mem.eql(u8, stripPrereleaseAndBuild("1.2.3-rc.1+sha.abc", buf[0..]).?, "1.2.3"), true);
@@ -58,9 +58,9 @@ test("semver_bump: stripPrereleaseAndBuild and unified bumpVersion dispatch") {
     expect_eq(std.mem.eql(u8, bumpVersion("1.2.3", .prerelease, "rc", buf[0..]).?, "1.2.4-rc.0"), true);
     expect_eq(std.mem.eql(u8, bumpVersion("1.2.4-rc.0+exp", .release, "", buf[0..]).?, "1.2.4"), true);
     expect_eq(std.mem.eql(u8, BumpKind.prerelease.asStr(), "prerelease"), true);
-}
+});
 
-test("semver_bump: strict SemVer 2.0.0 validation rejects malformed versions and preids") {
+test("semver_bump: strict SemVer 2.0.0 validation rejects malformed versions and preids", () => {
     let buf: [64]u8 = [0; 64];
 
     expect_eq(bumpPatch("", buf[0..]) == null, true);
@@ -72,13 +72,13 @@ test("semver_bump: strict SemVer 2.0.0 validation rejects malformed versions and
     expect_eq(bumpPatch("1.2.3+", buf[0..]) == null, true);
     expect_eq(bumpPatch("1.2.3-alpha.01", buf[0..]) == null, true);
     expect_eq(bumpPrerelease("1.2.3", "bad/preid", buf[0..]) == null, true);
-}
+});
 
-test("semver_bump: small output buffer overflow guards") {
+test("semver_bump: small output buffer overflow guards", () => {
     let tiny: [3]u8 = [0; 3];
     expect_eq(bumpMajor("1.2.3", tiny[0..]) == null, true);
     expect_eq(bumpMinor("1.2.3", tiny[0..]) == null, true);
     expect_eq(bumpPatch("1.2.3", tiny[0..]) == null, true);
     expect_eq(bumpPrerelease("1.2.3", "alpha", tiny[0..]) == null, true);
     expect_eq(stripPrereleaseAndBuild("1.2.3-alpha", tiny[0..]) == null, true);
-}
+});

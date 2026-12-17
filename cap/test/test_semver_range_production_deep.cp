@@ -3,8 +3,8 @@
 import { test, expect_eq } from "cap:test";
 import { SemverVersion, ParsedSemverRange as SemverRange } from "cap:semver";
 
-test("SemverVersion parsing (prerelease/build) and Semver 2.0 total ordering") {
-    const v_full = SemverVersion.parse("v1.2.3-beta.11+build.42") catch unreachable;
+test("SemverVersion parsing (prerelease/build) and Semver 2.0 total ordering", () => {
+    const v_full: SemverVersion = SemverVersion.parse("v1.2.3-beta.11+build.42") catch unreachable;
     expect_eq(v_full.major, @as(u64, 1));
     expect_eq(v_full.minor, @as(u64, 2));
     expect_eq(v_full.patch, @as(u64, 3));
@@ -14,8 +14,8 @@ test("SemverVersion parsing (prerelease/build) and Semver 2.0 total ordering") {
     expect_eq(v_full.build, "build.42");
 
     // 构建元数据不影响优先级相等性
-    const b1 = SemverVersion.parse("1.0.0+001") catch unreachable;
-    const b2 = SemverVersion.parse("1.0.0+20130313144700") catch unreachable;
+    const b1: SemverVersion = SemverVersion.parse("1.0.0+001") catch unreachable;
+    const b2: SemverVersion = SemverVersion.parse("1.0.0+20130313144700") catch unreachable;
     expect_eq(b1.eql(b2), true);
 
     // Semver 2.0 规范标准优先级链
@@ -31,16 +31,16 @@ test("SemverVersion parsing (prerelease/build) and Semver 2.0 total ordering") {
     ];
     let i: usize = 0;
     while (i + 1 < chain.len) {
-        const va = SemverVersion.parse(chain[i]) catch unreachable;
-        const vb = SemverVersion.parse(chain[i + 1]) catch unreachable;
+        const va: SemverVersion = SemverVersion.parse(chain[i]) catch unreachable;
+        const vb: SemverVersion = SemverVersion.parse(chain[i + 1]) catch unreachable;
         expect_eq(va.lt(vb), true);
         expect_eq(vb.gt(va), true);
         expect_eq(va.eql(vb), false);
         i += 1;
     }
-}
+});
 
-test("Standard comparators =, >, >=, <, <= and compound AND constraints") {
+test("Standard comparators =, >, >=, <, <= and compound AND constraints", () => {
     const r_eq = SemverRange.parse("=1.2.3") catch unreachable;
     expect_eq(r_eq.satisfiesStr("1.2.3"), true);
     expect_eq(r_eq.satisfiesStr("1.2.4"), false);
@@ -56,9 +56,9 @@ test("Standard comparators =, >, >=, <, <= and compound AND constraints") {
     expect_eq(r_open.satisfiesStr("1.0.1"), true);
     expect_eq(r_open.satisfiesStr("1.5.0"), true);
     expect_eq(r_open.satisfiesStr("1.5.1"), false);
-}
+});
 
-test("Caret (^) including 0.x / 0.0.x edge cases and Tilde (~) ranges") {
+test("Caret (^) including 0.x / 0.0.x edge cases and Tilde (~) ranges", () => {
     // ^1.2.3 -> >=1.2.3 <2.0.0
     const c1 = SemverRange.parse("^1.2.3") catch unreachable;
     expect_eq(c1.satisfiesStr("1.2.2"), false);
@@ -89,9 +89,9 @@ test("Caret (^) including 0.x / 0.0.x edge cases and Tilde (~) ranges") {
     expect_eq(t2.satisfiesStr("1.0.0"), true);
     expect_eq(t2.satisfiesStr("1.9.0"), true);
     expect_eq(t2.satisfiesStr("2.0.0"), false);
-}
+});
 
-test("Hyphen ranges (1.2.3 - 2.3.4), wildcards (1.x, 1.2.*, *) and prerelease guard") {
+test("Hyphen ranges (1.2.3 - 2.3.4), wildcards (1.x, 1.2.*, *) and prerelease guard", () => {
     const h1 = SemverRange.parse("1.2.3 - 2.3.4") catch unreachable;
     expect_eq(h1.satisfiesStr("1.2.2"), false);
     expect_eq(h1.satisfiesStr("1.2.3"), true);
@@ -119,9 +119,9 @@ test("Hyphen ranges (1.2.3 - 2.3.4), wildcards (1.x, 1.2.*, *) and prerelease gu
     expect_eq(w_patch.satisfiesStr("1.2.0"), true);
     expect_eq(w_patch.satisfiesStr("1.2.99"), true);
     expect_eq(w_patch.satisfiesStr("1.3.0"), false);
-}
+});
 
-test("Logical OR (||) multi-group matching and maxSatisfying / minSatisfying selection") {
+test("Logical OR (||) multi-group matching and maxSatisfying / minSatisfying selection", () => {
     const r = SemverRange.parse("^1.2.0 || >=3.0.0 <3.2.0 || 4.0.0-alpha.1") catch unreachable;
     expect_eq(r.groupCount(), @as(usize, 3));
 
@@ -143,9 +143,9 @@ test("Logical OR (||) multi-group matching and maxSatisfying / minSatisfying sel
     // 显式 prerelease 分组仅匹配同 (4,0,0) 且满足比较器的 prerelease
     expect_eq(r.satisfiesStr("4.0.0-alpha.1"), true);
     expect_eq(r.satisfiesStr("3.1.0-beta.1"), false);
-}
+});
 
-test("Malformed version and range syntax error guards") {
+test("Malformed version and range syntax error guards", () => {
     // 非法 SemverVersion
     expect_eq(switch (SemverVersion.parse("")) { err.EmptyInput => true, else => false }, true);
     expect_eq(switch (SemverVersion.parse("1.2")) { err.InvalidVersion => true, else => false }, true);
@@ -160,4 +160,4 @@ test("Malformed version and range syntax error guards") {
     expect_eq(switch (SemverRange.parse("^1.0.0 ||")) { err.InvalidRange => true, else => false }, true);
     expect_eq(switch (SemverRange.parse(">=")) { err.InvalidComparator => true, else => false }, true);
     expect_eq(switch (SemverRange.parse("^abc")) { err.InvalidVersion => true, else => false }, true);
-}
+});

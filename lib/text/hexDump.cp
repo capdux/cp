@@ -103,7 +103,7 @@ export fn formatHexDumpLine(bytes: []const u8, base_offset: usize, out: []u8): (
     let shift: u6 = 28;
     let d: usize = 0;
     while (d < 8) {
-        const nib: usize = usize((off32 >> @intCast(shift)) & 0xF);
+        const nib: usize = usize((off32 >> @as(u5, @intCast(shift))) & 0xF);
         out[pos] = HEX_LOWER[nib];
         pos += 1;
         if (shift >= 4) {
