@@ -263,10 +263,10 @@ fn evalNode(ctx: *EvalCtx, expr: *const CelExpr): CelError!CelValue {
         },
         .has_field => |h| {
             const exists = evalHasField(ctx, h.target, h.field) catch |e| {
-                return switch (e) {
-                    error.KeyNotFound, error.UndeclaredIdentifier, error.TypeMismatch => CelValue{ .bool_val = false },
-                    else => e,
-                };
+                if (e == error.KeyNotFound || e == error.UndeclaredIdentifier || e == error.TypeMismatch) {
+                    return CelValue{ .bool_val = false };
+                }
+                return e;
             };
             return CelValue{ .bool_val = exists };
         },
@@ -307,7 +307,7 @@ fn evalBinary(alloc: std.mem.Allocator, op: CelBinaryOp, lv: *const CelValue, rv
             switch (rv.*) {
                 .list_val => |items| {
                     for (it of items) {
-                        if (lv.equals(it)) {
+                        if (lv.equals(&it)) {
                             return CelValue{ .bool_val = true };
                         }
                     }
@@ -625,11 +625,11 @@ fn evalCall(ctx: *EvalCtx, target_opt: (*const CelExpr)?, name: []const u8, args
 
     if (std.mem.eql(u8, name, "contains") or std.mem.eql(u8, name, "startsWith") or std.mem.eql(u8, name, "endsWith") or std.mem.eql(u8, name, "matches")) {
         const pair = try resolveBinaryMethodArgs(tgt_opt, eval_args.items);
-        const s = switch (pair.recv.*) {
+        const s = switch (pair.recv) {
             .string_val => |sv| sv,
             else => return error.TypeMismatch,
         };
-        const pat = switch (pair.arg.*) {
+        const pat = switch (pair.arg) {
             .string_val => |pv| pv,
             else => return error.TypeMismatch,
         };
@@ -724,21 +724,21 @@ fn evalCall(ctx: *EvalCtx, target_opt: (*const CelExpr)?, name: []const u8, args
 }
 
 struct BinaryMethodPair {
-    recv: *const CelValue,
-    arg: *const CelValue,
+    recv: CelValue,
+    arg: CelValue,
 }
 
 fn resolveBinaryMethodArgs(tgt_opt: CelValue?, args: []const CelValue): CelError!BinaryMethodPair {
-    if (*tv := tgt_opt) {
+    if (tv := tgt_opt) {
         if (args.len != 1) {
             return error.InvalidArgument;
         }
-        return BinaryMethodPair{ .recv = tv, .arg = &args[0] };
+        return BinaryMethodPair{ .recv = tv, .arg = args[0] };
     }
     if (args.len != 2) {
         return error.InvalidArgument;
     }
-    return BinaryMethodPair{ .recv = &args[0], .arg = &args[1] };
+    return BinaryMethodPair{ .recv = args[0], .arg = args[1] };
 }
 
 fn evalMacro(ctx: *EvalCtx, kind: CelMacroKind, target_expr: *const CelExpr, iter_var: []const u8, body: *const CelExpr): CelError!CelValue {

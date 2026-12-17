@@ -20,7 +20,7 @@ import {
     verifyMac0Hs256,
 } from "cap:cose";
 
-test("COSE_Key OKP/EC2/Symmetric CBOR Map roundtrip and invalid/missing coord rejection") {
+test("COSE_Key OKP/EC2/Symmetric CBOR Map roundtrip and invalid/missing coord rejection", () => {
     const alloc = std.testing.allocator;
 
     // 1. OKP Ed25519
@@ -106,11 +106,11 @@ test("COSE_Key OKP/EC2/Symmetric CBOR Map roundtrip and invalid/missing coord re
         }
     };
     expect_eq(got_len_err, true);
-}
+});
 
-test("COSE_Sign1 EdDSA (alg=-8) sign and verify with external_aad and Tag 18") {
+test("COSE_Sign1 EdDSA (alg=-8) sign and verify with external_aad and Tag 18", () => {
     const alloc = std.testing.allocator;
-    const kp = std.crypto.sign.Ed25519.KeyPair.generate();
+    const kp = try std.crypto.sign.Ed25519.KeyPair.generateDeterministic([@as(u8, 0x42); 32]);
     const seed = kp.secret_key.seed();
     const pub_bytes = kp.public_key.toBytes();
 
@@ -142,12 +142,12 @@ test("COSE_Sign1 EdDSA (alg=-8) sign and verify with external_aad and Tag 18") {
         }
     };
     expect_eq(aad_failed, true);
-}
+});
 
-test("COSE_Sign1 ES256 (alg=-7) sign/verify and payload/protected/AAD tamper detection") {
+test("COSE_Sign1 ES256 (alg=-7) sign/verify and payload/protected/AAD tamper detection", () => {
     const alloc = std.testing.allocator;
     const EcdsaP256 = std.crypto.sign.ecdsa.EcdsaP256Sha256;
-    const kp = EcdsaP256.KeyPair.generate();
+    const kp = try EcdsaP256.KeyPair.generateDeterministic([@as(u8, 0x55); 32]);
     const sec1 = kp.public_key.toUncompressedSec1();
     let x: [32]u8 = undefined;
     let y: [32]u8 = undefined;
@@ -191,9 +191,9 @@ test("COSE_Sign1 ES256 (alg=-7) sign/verify and payload/protected/AAD tamper det
         prot_err = true;
     };
     expect_eq(prot_err, true);
-}
+});
 
-test("COSE_Mac0 HS256 (alg=5) constant-time MAC verify and tamper rejection") {
+test("COSE_Mac0 HS256 (alg=5) constant-time MAC verify and tamper rejection", () => {
     const alloc = std.testing.allocator;
     const key = "super-secret-iot-hmac-key-32byte";
     const payload = "firmware-ota-manifest-v1";
@@ -224,11 +224,11 @@ test("COSE_Mac0 HS256 (alg=5) constant-time MAC verify and tamper rejection") {
         if (e == CoseError.InvalidMac) tamper_err = true;
     };
     expect_eq(tamper_err, true);
-}
+});
 
-test("cap.cose dynamic mount and std.testing.allocator zero-leak verification") {
+test("cap.cose dynamic mount and std.testing.allocator zero-leak verification", () => {
     const alloc = std.testing.allocator;
-    const kp = std.crypto.sign.Ed25519.KeyPair.generate();
+    const kp = try std.crypto.sign.Ed25519.KeyPair.generateDeterministic([@as(u8, 0x42); 32]);
     const payload = "cap-cose-mount-check";
 
     const signed = try cap.cose.sign1Ed25519(alloc, kp.secret_key.seed(), payload, "", null, true);
@@ -248,4 +248,4 @@ test("cap.cose dynamic mount and std.testing.allocator zero-leak verification") 
     let decoded = try cap.cose.decodeCoseKey(alloc, encoded);
     defer decoded.deinit(alloc);
     expect_eq(decoded.alg.?, 5);
-}
+});

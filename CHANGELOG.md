@@ -435,3 +435,12 @@
 
 ### 新增 (Added — 2026-12-18 Batch 58a)
 - `packages/@cap/agent-egress-relay/{cap.json,src/index.cp,README.md,README_zh.md}`、`cap/test/testCapAgentEgressRelay.cp`（已注册至 `packages/registry.json`）：新增 100% 纯 CP 零 FFI 多租户 BYO-Edge 防封号大模型出口中继与路由包 `@cap/agent-egress-relay`（983 行：ChaCha20-Poly1305 AEAD `"CRLY"` 隧道帧封解包、严格租户路由隔离、EWMA 延迟观测与 3 次连续失败熔断器、边缘节点故障切换链、Zstd `"CRA1"` 审计日志实测 **3.85x** 压缩率、`DebugAllocator` 零泄漏 **5/5 PASS**）。
+
+### 新增 (Added — 2026-12-18 Batch 59a)
+- `cap/test/testCpcConstRefAndCatchFallback.cp`：新增 `cpc` 表达式位置 `&ALL_CAPS_CONST` 取地址（同时保护 `&HTTP`/`&Point` 类型上下文）与 `catch` fallback 零 `cp_val` 强转永久回归测试（2/2 PASS）。
+
+### 修改 (Changed — 2026-12-18 Batch 59a)
+- `cpc/src/codegen/{mod.rs,expr/ops.rs,expr/error_flow.rs}`（已同步 `cpc_dev` 并原子部署 Release `cpc`）：新增 `is_all_caps_const_ident` 并在顶层 `const` 收集、`Expr::Borrow` 与 `is_type_expr` 中区分显式类型表与全大写值常量，根治 `&DEFAULT_STOPWORDS`/`&MAX_LEN` 被误转译为 `*const CONST`；移除 `Expr::Catch` 三处多余 `cp_val(...)` 包装并对齐解包后 `payload_cp_ty`，让 Zig Peer Type Resolution 自然统一 `comptime_int`/`comptime_float`/可变切片 fallback。
+
+### 修改 (Changed — 2026-12-18 Batch 57b)
+- `lib/shell/brace.cp`、`lib/text/charsetLabel.cp`、`lib/obs/clf.cp`、`lib/ds/bplusSlottedPage.cp`、`lib/pkg/catalog.cp`、`lib/codec/code128.cp`、`lib/cel/eval.cp`、`lib/cli/compileTarget.cp`、`lib/hash/maglev.cp`、`lib/cose/{mac0,sign1}.cp`、`lib/col/index.cp` 与 17 个 `test_{bplus_tree,capnp,catalog,cef,cel,cif,circ_buf,code128,codeowners,collections,command_tag,compile_target,consistent_hash,consistent_jump,consistent_maglev,cose,coverage_options}_production_deep.cp`：修复 `lib/cel/eval.cp` 悬空指针与错误分支、`lib/cose/{mac0,sign1}.cp` 可选切片优先级、`lib/ds/bplusSlottedPage.cp` Zig 0.17 `CRC-32/ISCSI`、`lib/hash/maglev.cp` struct 导出与 `lib/col/index.cp` 缺失 re-export，B-tail/C 领域深度矩阵 **40/40 PASS**（原 20/40，31.9s）。

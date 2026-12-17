@@ -9,7 +9,7 @@ import {
     isOwnedBy,
 } from "cap:git";
 
-test("codeowners: CodeownersIter skips comments, GitLab sections, tracks line_no and escaped spaces") {
+test("codeowners: CodeownersIter skips comments, GitLab sections, tracks line_no and escaped spaces", () => {
     const content =
         "\xEF\xBB\xBF" ++
         "# global comment\n" ++
@@ -31,18 +31,18 @@ test("codeowners: CodeownersIter skips comments, GitLab sections, tracks line_no
     expect_eq(std.mem.eql(u8, r2.owners_raw, "@docs-team"), true);
 
     expect_eq(it.next() == null, true);
-}
+});
 
-test("codeowners: OwnerIter splits users, teams and emails and stops at #") {
+test("codeowners: OwnerIter splits users, teams and emails and stops at #", () => {
     let it = OwnerIter.init("  @alice   @org/runtime-team  dev@example.com # trailing note @ignored");
 
     expect_eq(std.mem.eql(u8, it.next().?, "@alice"), true);
     expect_eq(std.mem.eql(u8, it.next().?, "@org/runtime-team"), true);
     expect_eq(std.mem.eql(u8, it.next().?, "dev@example.com"), true);
     expect_eq(it.next() == null, true);
-}
+});
 
-test("codeowners: GitHub last-match-wins resolution across *, *.cp, /docs/, docs/* and apps/**") {
+test("codeowners: GitHub last-match-wins resolution across *, *.cp, /docs/, docs/* and apps/**", () => {
     const co =
         "* @org/default\n" ++
         "*.cp @cp-maintainers\n" ++
@@ -69,9 +69,9 @@ test("codeowners: GitHub last-match-wins resolution across *, *.cp, /docs/, docs
 
     // 转义空格路径匹配
     expect_eq(std.mem.eql(u8, resolveOwners(co, "my dir/file.txt").?, "@space-owner"), true);
-}
+});
 
-test("codeowners: unowned clearing rule resets previous ownership to null") {
+test("codeowners: unowned clearing rule resets previous ownership to null", () => {
     const co =
         "* @org/core\n" ++
         "generated/**\n";
@@ -79,9 +79,9 @@ test("codeowners: unowned clearing rule resets previous ownership to null") {
     expect_eq(std.mem.eql(u8, resolveOwners(co, "src/main.cp").?, "@org/core"), true);
     expect_eq(resolveOwners(co, "generated/schema.cp") == null, true);
     expect_eq(isOwnedBy(co, "generated/schema.cp", "@org/core"), false);
-}
+});
 
-test("codeowners: isOwnedBy case-insensitive matching and empty path guards") {
+test("codeowners: isOwnedBy case-insensitive matching and empty path guards", () => {
     const co =
         "lib/*.cp @Alice @Org/StdLib security@example.com\n";
 
@@ -91,4 +91,4 @@ test("codeowners: isOwnedBy case-insensitive matching and empty path guards") {
     expect_eq(isOwnedBy(co, "lib/hash.cp", "@bob"), false);
     expect_eq(isOwnedBy(co, "lib/hash.cp", ""), false);
     expect_eq(resolveOwners(co, "") == null, true);
-}
+});

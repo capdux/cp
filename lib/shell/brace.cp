@@ -47,7 +47,7 @@ fn writePaddedInt(out: []u8, pos: *usize, val: i64, pad_width: usize): bool {
     } else {
         while (v > 0) {
             tmp[n] = @as(u8, '0') + @as(u8, v % 10);
-            v /= 10;
+            v = @divTrunc(v, 10);
             n += 1;
         }
     }

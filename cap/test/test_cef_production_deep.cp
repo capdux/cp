@@ -35,7 +35,7 @@ fn strEq(a: []const u8, b: []const u8): bool {
     return true;
 }
 
-test("cef: complete CEF:0 event with Syslog prefix") {
+test("cef: complete CEF:0 event with Syslog prefix", () => {
     const line = "Sep 19 08:26:10 host CEF:0|Security|threatmanager|1.0|100|worm successfully stopped|10|src=10.0.0.1 dst=2.1.2.2 spt=1232\r\n";
 
     expect_eq(strEq(CEF_PREFIX, "CEF:"), true);
@@ -65,9 +65,9 @@ test("cef: complete CEF:0 event with Syslog prefix") {
     } else {
         expect_eq(true, false);
     }
-}
+});
 
-test("cef: escaped pipes (\\|) and escaped backslashes (\\\\ and \\\\|) in header fields") {
+test("cef: escaped pipes (\\|) and escaped backslashes (\\\\ and \\\\|) in header fields", () => {
     // Vendor ends with escaped backslash `\\`, followed by real delimiter `|`!
     // Name contains escaped pipe `\|` and escaped backslash `\\`.
     const line = "CEF:1|Acme\\\\|Guard\\|Pro|2.5|SIG-9|Path C:\\\\bin\\|Alert|High|act=blocked";
@@ -94,9 +94,9 @@ test("cef: escaped pipes (\\|) and escaped backslashes (\\\\ and \\\\|) in heade
     } else {
         expect_eq(true, false);
     }
-}
+});
 
-test("cef: Extension multi-space values, embedded URL '=', and escape sequences") {
+test("cef: Extension multi-space values, embedded URL '=', and escape sequences", () => {
     const ext = "msg=User login failed from office src=10.0.0.1 cs1=a\\=b\\nline2\\r\\\\end request=https://ex.com?k=1";
 
     let it = CefExtIter.init(ext);
@@ -130,9 +130,9 @@ test("cef: Extension multi-space values, embedded URL '=', and escape sequences"
     } else {
         expect_eq(true, false);
     }
-}
+});
 
-test("cef: severityLevel() numeric and textual severity mapping") {
+test("cef: severityLevel() numeric and textual severity mapping", () => {
     const e0 = CefEvent { severity_raw: "0" };
     const e7 = CefEvent { severity_raw: "7" };
     const e10 = CefEvent { severity_raw: "10" };
@@ -150,9 +150,9 @@ test("cef: severityLevel() numeric and textual severity mapping") {
     expect_eq(e_high.severityLevel(), 8);
     expect_eq(e_vh.severityLevel(), 10);
     expect_eq(e_unk.severityLevel(), 0);
-}
+});
 
-test("cef: formatCefHeader roundtrip & malformed line / invalid version guards") {
+test("cef: formatCefHeader roundtrip & malformed line / invalid version guards", () => {
     let buf: [256]u8 = [0; 256];
     if (n := formatCefHeader(0, "Acme|Corp", "Net\\Guard", "3.1", "404", "Rule | Check", "Very-High", buf[0..256])) {
         const encoded = buf[0..n];
@@ -198,4 +198,4 @@ test("cef: formatCefHeader roundtrip & malformed line / invalid version guards")
 
     // Invalid non-numeric CEF version
     expect_eq(isCef("CEF:X|Vendor|Product|1.0|100|Name|5|src=1.1.1.1"), false);
-}
+});

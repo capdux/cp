@@ -433,6 +433,14 @@ impl Codegen {
         }
     }
 
+    pub fn is_all_caps_const_ident(name: &str) -> bool {
+        name.len() >= 2
+            && name.chars().any(|c| c.is_ascii_uppercase())
+            && name
+                .chars()
+                .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_')
+    }
+
     pub fn is_zig_primitive_ident(name: &str) -> bool {
         if let Some(rest) = name.strip_prefix('u').or_else(|| name.strip_prefix('i')) {
             if !rest.is_empty()
@@ -886,17 +894,43 @@ impl Codegen {
                             }
                         }
                     }
-                    if !v.is_extern
-                        && v.kind == VarDeclKind::Const
-                        && (id
-                            .sym
-                            .chars()
-                            .next()
-                            .map_or(false, |c| c.is_ascii_uppercase())
-                            || v.init
-                                .as_ref()
-                                .map_or(false, crate::resolver::is_at_import_cap_hub))
+                    let is_const_type_like = if v
+                        .init
+                        .as_ref()
+                        .map_or(false, crate::resolver::is_at_import_cap_hub)
                     {
+                        true
+                    } else if !id
+                        .sym
+                        .chars()
+                        .next()
+                        .map_or(false, |c| c.is_ascii_uppercase())
+                    {
+                        false
+                    } else if let Some(t) = &v.ty {
+                        matches!(t, Type::Ref(tid) if tid.sym == "type")
+                    } else if let Some(init) = &v.init {
+                        !Self::is_all_caps_const_ident(&id.sym)
+                            && !matches!(
+                                init,
+                                Expr::Lit(_)
+                                    | Expr::Array(_)
+                                    | Expr::ArrayRepeat(_, _)
+                                    | Expr::Object(_)
+                                    | Expr::Dict(_)
+                                    | Expr::EnumInit(_)
+                                    | Expr::Template(_)
+                                    | Expr::Bin(_)
+                                    | Expr::Borrow(_, _)
+                                    | Expr::Cast { .. }
+                                    | Expr::Move(_)
+                                    | Expr::Index { .. }
+                                    | Expr::Slice(_)
+                            )
+                    } else {
+                        false
+                    };
+                    if !v.is_extern && v.kind == VarDeclKind::Const && is_const_type_like {
                         self.value_classes.insert(id.sym.clone());
                     }
                 }

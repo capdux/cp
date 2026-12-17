@@ -261,7 +261,7 @@ export fn isUtf8Compatible(label: []const u8): bool {
 }
 
 /// 判断字符集是否为 ASCII 超集（UTF-16LE / UTF-16BE 返回 false，其余返回 true）
-export fn isAsciiSuperset(kind: CharsetKind): bool {
+pub fn isAsciiSuperset(kind: CharsetKind): bool {
     return switch (kind) {
         .utf16le, .utf16be => false,
         else => true,

@@ -433,3 +433,13 @@
 
 - **思路**：针对上万租户共享单台 Capdux 服务器直连大模型易触发封 IP/封号的核心痛点，交付 `@cap/agent-egress-relay`（983 行纯 CP、零 FFI、`~init()`/`deinit()` RAII），实现 ChaCha20-Poly1305 AEAD `"CRLY"` 隧道帧加密与防重放、严格租户出口隔离、EWMA 延迟打分与 3-strike 熔断/故障切换链，以及基于 `cap:pack` Zstd 的 `"CRA1"` 审计日志压缩（实测 **3.85x**）。
 - **验证**：`testCapAgentEgressRelay.cp` **5/5 PASS**（902ms，`DebugAllocator` 零内存泄漏），已注册至 `packages/registry.json` 并提交推送。
+
+## 2026-12-18 (Batch 59a) — `cpc` `&ALL_CAPS_CONST` 表达式取地址 & `catch` fallback 零 `cp_val` 强转修复
+
+- **思路**：在 `codegen/mod.rs`、`ops.rs` 与 `error_flow.rs` 中引入 `is_all_caps_const_ident` 并区分显式类型表与全大写值常量，根治 `&DEFAULT_STOPWORDS`/`&MAX_LEN` 在表达式位置被误当成类型表达式 `*const CONST` 的问题（同时完整保护 `struct HTTP` 等真实全大写类型上下文）；在 `Expr::Catch` 移除三处多余的 `cp_val(...)` 包装并将目标元组/定长数组期望类型修正为解包后的 `payload_cp_ty`，消除 `catch 0` / `catch k` / `[]u8` fallback 触发的 Zig 0.17 类型不匹配与 const 丢弃报错。
+- **验证**：`cpc/src` 与 `cpc_dev/src` `diff -rq` 零差异，Release `cpc` 原子部署生效，`testCpcConstRefAndCatchFallback.cp` (2/2) + 2 个既有 `testCpc*` 回归套件全绿，已提交推送。
+
+## 2026-12-18 (Batch 57b) — B-tail / C Domain (BPlusTree/Capnp/CEL/COSE/ConsistentHash/Maglev/Code128) (40/40) 深度套件全绿
+
+- **思路**：清扫 40 个 B-tail + C 领域深度套件（原 20/40 → **40/40 PASS**），完成 12 个标准库文件修复（含 `lib/cel/eval.cp` 悬空指针与 `BinaryMethodPair` 值语义重构、`lib/cose/{mac0,sign1}.cp` `([]const u8)?` 优先级、`lib/ds/bplusSlottedPage.cp` Zig 0.17 `CRC-32/ISCSI`、`lib/hash/maglev.cp` `export struct` 与 `lib/col/index.cp` 补全导出）及 17 个测试套件对齐。
+- **验证**：40 个深度套件联合跑测 **40/40 PASS**（31.9s），已提交推送。

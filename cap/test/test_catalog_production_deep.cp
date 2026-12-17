@@ -29,10 +29,10 @@ test("1. Protocol parsing, validation & formatting (catalog: vs catalog:<group>)
 
     let buf: [32]u8 = [0; 32];
     let out: []u8 = buf[0..];
-    if (f1 := formatCatalogRef("", *out)) {
+    if (f1 := formatCatalogRef("", out)) {
         expect_eq(std.mem.eql(u8, f1, "catalog:"), true);
     } else { expect_eq(true, false); }
-    if (f2 := formatCatalogRef("react18", *out)) {
+    if (f2 := formatCatalogRef("react18", out)) {
         expect_eq(std.mem.eql(u8, f2, "catalog:react18"), true);
     } else { expect_eq(true, false); }
 
@@ -95,7 +95,7 @@ test("3. Deterministic sortEntries & formatLockfileSection canonical JSON output
 
     let json_b: [256]u8 = [0; 256];
     let json_s: []u8 = json_b[0..];
-    if (section := map.formatLockfileSection(*json_s)) {
+    if (section := map.formatLockfileSection(json_s)) {
         const expected = "{\"catalog\":{\"axios\":\"^1.7.0\",\"zod\":\"^3.23.0\"},\"catalogs\":{\"build\":{\"esbuild\":\"0.24.0\"},\"testing\":{\"jest\":\"30.0.0\",\"vitest\":\"^2.0.0\"}}}";
         expect_eq(std.mem.eql(u8, section, expected), true);
     } else {
@@ -136,6 +136,6 @@ test("5. Boundary defense: duplicates, nested catalog refs, invalid names, capac
     // Short output buffers
     let tiny_b: [4]u8 = [0; 4];
     let tiny: []u8 = tiny_b[0..];
-    expect_eq(formatCatalogRef("testing", *tiny) == null, true);
-    expect_eq(map.formatLockfileSection(*tiny) == null, true);
+    expect_eq(formatCatalogRef("testing", tiny) == null, true);
+    expect_eq(map.formatLockfileSection(tiny) == null, true);
 });

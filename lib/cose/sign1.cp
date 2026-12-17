@@ -167,7 +167,7 @@ pub fn sign1Ed25519(
     secret_seed: [32]u8,
     payload: []const u8,
     external_aad: []const u8,
-    kid: []const u8?,
+    kid: ([]const u8)?,
     with_tag: bool,
 ): CoseError![]u8 {
     const prot_header = CoseHeader{ .alg = CoseAlgorithm.EdDSA.toInt(), .kid = kid };
@@ -224,7 +224,7 @@ pub fn sign1Es256(
     secret_key: [32]u8,
     payload: []const u8,
     external_aad: []const u8,
-    kid: []const u8?,
+    kid: ([]const u8)?,
     with_tag: bool,
 ): CoseError![]u8 {
     const prot_header = CoseHeader{ .alg = CoseAlgorithm.ES256.toInt(), .kid = kid };

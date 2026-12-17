@@ -89,18 +89,18 @@ pub fn formatCatalogRef(catalog_name: []const u8, out: *[]u8): ([]const u8)? {
         return null;
     }
     const need = CATALOG_PREFIX.len + catalog_name.len;
-    if (out.*.len < need) return null;
+    if (out.len < need) return null;
     let i: usize = 0;
     while (i < CATALOG_PREFIX.len) {
-        out.*[i] = CATALOG_PREFIX[i];
+        out[i] = CATALOG_PREFIX[i];
         i += 1;
     }
     let j: usize = 0;
     while (j < catalog_name.len) {
-        out.*[CATALOG_PREFIX.len + j] = catalog_name[j];
+        out[CATALOG_PREFIX.len + j] = catalog_name[j];
         j += 1;
     }
-    return out.*[0..need];
+    return out[0..need];
 }
 
 fn cmpBytes(a: []const u8, b: []const u8): i32 {
@@ -123,10 +123,10 @@ fn entryLessThan(a: CatalogEntry, b: CatalogEntry): bool {
 }
 
 fn appendStr(out: *[]u8, pos: *usize, s: []const u8): bool {
-    if (pos.* + s.len > out.*.len) return false;
+    if (pos.* + s.len > out.len) return false;
     let i: usize = 0;
     while (i < s.len) {
-        out.*[pos.* + i] = s[i];
+        out[pos.* + i] = s[i];
         i += 1;
     }
     pos.* += s.len;
@@ -374,6 +374,6 @@ pub struct CatalogMap {
         }
 
         if (!appendStr(out, *pos, "}")) return null;
-        return out.*[0..pos];
+        return out[0..pos];
     }
 }

@@ -10,7 +10,7 @@ import {
     MaglevRouter,
 } from "cap:hash";
 
-test "maglev 3-backend O(1) lookup balance (>25% each)" {
+test("maglev 3-backend O(1) lookup balance (>25% each)", () => {
     let router = try MaglevRouter.init(std.testing.allocator, 997);
     defer router.deinit();
 
@@ -18,8 +18,8 @@ test "maglev 3-backend O(1) lookup balance (>25% each)" {
     try router.addBackend("node-b", 1);
     try router.addBackend("node-c", 1);
 
-    try expect_eq(router.backendCount(), 3);
-    try expect_eq(router.tableSize(), 997);
+    expect_eq(router.backendCount(), 3);
+    expect_eq(router.tableSize(), 997);
 
     let count_a: usize = 0;
     let count_b: usize = 0;
@@ -38,13 +38,13 @@ test "maglev 3-backend O(1) lookup balance (>25% each)" {
         }
     }
 
-    try expect_eq(count_a + count_b + count_c, 3000);
-    try expect_eq(count_a > 750, true);
-    try expect_eq(count_b > 750, true);
-    try expect_eq(count_c > 750, true);
-}
+    expect_eq(count_a + count_b + count_c, 3000);
+    expect_eq(count_a > 750, true);
+    expect_eq(count_b > 750, true);
+    expect_eq(count_c > 750, true);
+});
 
-test "maglev weighted routing 2:1 ratio verification" {
+test("maglev weighted routing 2:1 ratio verification", () => {
     let router = try MaglevRouter.init(std.testing.allocator, DEFAULT_TABLE_SIZE);
     defer router.deinit();
 
@@ -65,14 +65,14 @@ test "maglev weighted routing 2:1 ratio verification" {
         }
     }
 
-    try expect_eq(heavy_count + light_count, 3000);
+    expect_eq(heavy_count + light_count, 3000);
     // Expected ~2000 heavy vs ~1000 light (ratio ~2.0)
-    try expect_eq(heavy_count > 1800, true);
-    try expect_eq(light_count > 850, true);
-    try expect_eq(heavy_count > light_count, true);
-}
+    expect_eq(heavy_count > 1800, true);
+    expect_eq(light_count > 850, true);
+    expect_eq(heavy_count > light_count, true);
+});
 
-test "maglev minimal key disruption on backend add and remove" {
+test("maglev minimal key disruption on backend add and remove", () => {
     let router = try MaglevRouter.init(std.testing.allocator, 997);
     defer router.deinit();
 
@@ -101,7 +101,7 @@ test "maglev minimal key disruption on backend add and remove" {
             moved_on_add += 1;
         }
     }
-    try expect_eq(moved_on_add < 400, true);
+    expect_eq(moved_on_add < 400, true);
 
     // Remove 4th backend: should restore 100% of original mappings
     try router.removeBackend("srv-4");
@@ -113,10 +113,10 @@ test "maglev minimal key disruption on backend add and remove" {
             diff_after_restore += 1;
         }
     }
-    try expect_eq(diff_after_restore, 0);
-}
+    expect_eq(diff_after_restore, 0);
+});
 
-test "maglev error handling: empty, non-prime, duplicate, not found" {
+test("maglev error handling: empty, non-prime, duplicate, not found", () => {
     try std.testing.expectError(
         MaglevError.InvalidTableSize,
         MaglevRouter.init(std.testing.allocator, 100),
@@ -133,14 +133,14 @@ test "maglev error handling: empty, non-prime, duplicate, not found" {
     try std.testing.expectError(MaglevError.BackendNotFound, router.removeBackend("non-existent"));
 
     try router.removeBackend("alpha");
-    try expect_eq(router.backendCount(), 0);
+    expect_eq(router.backendCount(), 0);
     try std.testing.expectError(MaglevError.EmptyBackends, router.lookup("k1"));
-}
+});
 
-test "maglev cap.consistent_maglev dynamic mount and zero-leak check" {
-    let router = try cap.consistent_maglev.MaglevRouter.init(
+test("maglev cap.consistent_maglev dynamic mount and zero-leak check", () => {
+    let router = try cap.hash.MaglevRouter.init(
         std.testing.allocator,
-        cap.consistent_maglev.DEFAULT_TABLE_SIZE,
+        cap.hash.DEFAULT_TABLE_SIZE,
     );
     defer router.deinit();
 
@@ -150,5 +150,5 @@ test "maglev cap.consistent_maglev dynamic mount and zero-leak check" {
 
     const target = try router.lookup("dynamic-mount-key");
     const is_valid = std.mem.eql(u8, target, "dyn-1") || std.mem.eql(u8, target, "dyn-2");
-    try expect_eq(is_valid, true);
-}
+    expect_eq(is_valid, true);
+});

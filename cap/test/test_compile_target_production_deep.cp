@@ -8,7 +8,7 @@ import {
     CompileTarget,
 } from "cap:cli";
 
-test("compile_target: platform aliases, prefixes and canonical formatting") {
+test("compile_target: platform aliases, prefixes and canonical formatting", () => {
     let buf: [64]u8 = [0; 64];
 
     const t1 = CompileTarget.parse("bun-macos-aarch64").?;
@@ -44,9 +44,9 @@ test("compile_target: platform aliases, prefixes and canonical formatting") {
     expect_eq(t5.os == .windows, true);
     expect_eq(t5.arch == .x86, true);
     expect_eq(t5.isSupported(), true);
-}
+});
 
-test("compile_target: Zig triple generation across all supported OS/Arch/Libc") {
+test("compile_target: Zig triple generation across all supported OS/Arch/Libc", () => {
     let buf: [64]u8 = [0; 64];
 
     const linux_musl = CompileTarget.parse("linux-x64-musl-baseline").?;
@@ -72,9 +72,9 @@ test("compile_target: Zig triple generation across all supported OS/Arch/Libc") 
     const wasm_t = CompileTarget.parse("wasm32-wasi").?;
     expect_eq(wasm_t.isSupported(), true);
     expect_eq(std.mem.eql(u8, wasm_t.toZigTriple(buf[0..]).?, "wasm32-wasi"), true);
-}
+});
 
-test("compile_target: isSupported validation matrix rejects invalid combinations") {
+test("compile_target: isSupported validation matrix rejects invalid combinations", () => {
     // darwin-musl / darwin-glibc 均非法
     const darwin_musl = CompileTarget.parse("darwin-x64-musl").?;
     expect_eq(darwin_musl.isSupported(), false);
@@ -99,9 +99,9 @@ test("compile_target: isSupported validation matrix rejects invalid combinations
     // wasm + x64 架构不匹配非法
     const wasm_x64 = CompileTarget.parse("wasm-x64").?;
     expect_eq(wasm_x64.isSupported(), false);
-}
+});
 
-test("compile_target: exeSuffix and equality") {
+test("compile_target: exeSuffix and equality", () => {
     const win = CompileTarget.parse("windows-x64").?;
     const linux = CompileTarget.parse("linux-x64").?;
     const mac = CompileTarget.parse("darwin-arm64").?;
@@ -112,9 +112,9 @@ test("compile_target: exeSuffix and equality") {
     expect_eq(std.mem.eql(u8, mac.exeSuffix(), ""), true);
     expect_eq(mac.eql(mac_alias), true);
     expect_eq(mac.eql(linux), false);
-}
+});
 
-test("compile_target: malformed inputs and small output buffer guards") {
+test("compile_target: malformed inputs and small output buffer guards", () => {
     expect_eq(CompileTarget.parse("") == null, true);
     expect_eq(CompileTarget.parse("   ") == null, true);
     expect_eq(CompileTarget.parse("bun-") == null, true);
@@ -131,4 +131,4 @@ test("compile_target: malformed inputs and small output buffer guards") {
     let tiny: [4]u8 = [0; 4];
     expect_eq(t.toCanonical(tiny[0..]) == null, true);
     expect_eq(t.toZigTriple(tiny[0..]) == null, true);
-}
+});

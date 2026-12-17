@@ -83,7 +83,7 @@ test("capnp struct scalars, XOR defaults, Text/Data and nested pointers", () => 
 
     let mr = try MessageReader.initDefault(alloc, bytes);
     defer mr.deinit();
-    const r = try mr.getRoot();
+    let r = try mr.getRoot();
 
     expect_eq(r.readBool(0), true);
     expect_eq(r.readBool(1), false);
@@ -102,7 +102,7 @@ test("capnp struct scalars, XOR defaults, Text/Data and nested pointers", () => 
 
     const c_opt = try r.readStruct(2);
     expect_eq(c_opt != null, true);
-    const c = c_opt.?;
+    let c = c_opt.?;
     expect_eq(c.readU32(0), @as(u32, 777));
     expect_eq(std.mem.eql(u8, try c.readText(0), "nested-child"), true);
 });
@@ -145,7 +145,7 @@ test("capnp lists Bit, FourBytes, Pointer, and Composite roundtrip", () => {
 
     let mr = try MessageReader.initDefault(alloc, bytes);
     defer mr.deinit();
-    const r = try mr.getRoot();
+    let r = try mr.getRoot();
 
     const r_bits = (try r.readList(0)).?;
     expect_eq(r_bits.len(), @as(u32, 10));
@@ -159,16 +159,16 @@ test("capnp lists Bit, FourBytes, Pointer, and Composite roundtrip", () => {
     expect_eq(try r_u32s.getU32(1), @as(u32, 200));
     expect_eq(try r_u32s.getU32(2), @as(u32, 300));
 
-    const r_texts = (try r.readList(2)).?;
+    let r_texts = (try r.readList(2)).?;
     expect_eq(std.mem.eql(u8, try r_texts.getText(0), "alpha"), true);
     expect_eq(std.mem.eql(u8, try r_texts.getText(1), "beta"), true);
 
-    const r_comp = (try r.readList(3)).?;
+    let r_comp = (try r.readList(3)).?;
     expect_eq(r_comp.len(), @as(u32, 2));
-    const re0 = try r_comp.getStruct(0);
+    let re0 = try r_comp.getStruct(0);
     expect_eq(re0.readU32(0), @as(u32, 11));
     expect_eq(std.mem.eql(u8, try re0.readText(0), "first"), true);
-    const re1 = try r_comp.getStruct(1);
+    let re1 = try r_comp.getStruct(1);
     expect_eq(re1.readU32(0), @as(u32, 22));
     expect_eq(std.mem.eql(u8, try re1.readText(0), "second"), true);
 });
@@ -190,7 +190,7 @@ test("capnp Far Pointer cross-segment, cycle TraversalLimit, and out-of-bounds s
 
     let mr = try MessageReader.initDefault(alloc, bytes);
     defer mr.deinit();
-    const r = try mr.getRoot();
+    let r = try mr.getRoot();
     expect_eq(r.readU32(0), @as(u32, 10));
     const fc = (try r.readStruct(0)).?;
     expect_eq(fc.readU32(0), @as(u32, 9876));
@@ -236,7 +236,7 @@ test("capnp Far Pointer cross-segment, cycle TraversalLimit, and out-of-bounds s
 
     let mr_bad = try MessageReader.initDefault(alloc, &bad_far);
     defer mr_bad.deinit();
-    const r_bad = try mr_bad.getRoot();
+    let r_bad = try mr_bad.getRoot();
     let got_bad_far = false;
     while (true) {
         * = r_bad.readStruct(0) catch |e| {
@@ -264,7 +264,7 @@ test("cap.capnp dynamic namespace mount and zero-leak check", () => {
 
     let mr = try cap.capnp.MessageReader.initDefault(alloc, bytes);
     defer mr.deinit();
-    const r = try mr.getRoot();
+    let r = try mr.getRoot();
     expect_eq(r.readU64(0), @as(u64, 0x1122_3344_5566_7788));
     expect_eq(std.mem.eql(u8, try r.readText(0), "via-cap-namespace"), true);
 });

@@ -254,18 +254,20 @@ pub struct CompileTarget {
             return false;
         }
 
+        if (_.os == .linux) {
+            const arch_ok = (_.arch == .x64 || _.arch == .arm64 || _.arch == .x86);
+            const libc_ok = switch (_.libc) {
+                .default => true,
+                .glibc => true,
+                .musl => true,
+                .android => (_.arch == .arm64 || _.arch == .x64),
+                .msvc => false,
+            };
+            return arch_ok && libc_ok;
+        }
+
         return switch (_.os) {
-            .linux => {
-                const arch_ok = (_.arch == .x64 || _.arch == .arm64 || _.arch == .x86);
-                const libc_ok = switch (_.libc) {
-                    .default => true,
-                    .glibc => true,
-                    .musl => true,
-                    .android => (_.arch == .arm64 || _.arch == .x64),
-                    .msvc => false,
-                };
-                arch_ok && libc_ok;
-            },
+            .linux => false,
             .darwin => (_.arch == .x64 || _.arch == .arm64) && _.libc == .default,
             .windows => (_.arch == .x64 || _.arch == .arm64 || _.arch == .x86) && (_.libc == .default || _.libc == .msvc),
             .freebsd => (_.arch == .x64 || _.arch == .arm64) && _.libc == .default,

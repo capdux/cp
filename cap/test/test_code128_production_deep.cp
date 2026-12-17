@@ -111,7 +111,7 @@ test("2. Code 128B ('Wikipedia' Mod-103 == 88, 'Hello-128!') and Code 128C ('202
     let out: []u8 = out_arr[0..];
 
     // Standard ISO/Wikipedia vector: "Wikipedia" -> Start B (104), 9 data syms, Checksum 88, Stop 106.
-    if (n := encodeCode128B("Wikipedia", *syms)) {
+    if (n := encodeCode128B("Wikipedia", syms)) {
         expect_eq(n, 12 as usize);
         expect_eq(sym_arr[0], CODE128_START_B);
         expect_eq(sym_arr[10], 88 as u8);
@@ -123,7 +123,7 @@ test("2. Code 128B ('Wikipedia' Mod-103 == 88, 'Hello-128!') and Code 128C ('202
             expect_eq(true, false);
         }
 
-        if (dlen := decodeCode128Symbols(sym_arr[0..n], *out)) {
+        if (dlen := decodeCode128Symbols(sym_arr[0..n], out)) {
             expect_eq(slicesEq(out_arr[0..dlen], "Wikipedia"), true);
         } else {
             expect_eq(true, false);
@@ -133,8 +133,8 @@ test("2. Code 128B ('Wikipedia' Mod-103 == 88, 'Hello-128!') and Code 128C ('202
     }
 
     // "Hello-128!" round-trip in Code 128B.
-    if (n2 := encodeCode128B("Hello-128!", *syms)) {
-        if (dlen2 := decodeCode128Symbols(sym_arr[0..n2], *out)) {
+    if (n2 := encodeCode128B("Hello-128!", syms)) {
+        if (dlen2 := decodeCode128Symbols(sym_arr[0..n2], out)) {
             expect_eq(slicesEq(out_arr[0..dlen2], "Hello-128!"), true);
         } else {
             expect_eq(true, false);
@@ -144,7 +144,7 @@ test("2. Code 128B ('Wikipedia' Mod-103 == 88, 'Hello-128!') and Code 128C ('202
     }
 
     // Code 128C numeric compression: 12 digits -> 6 data symbols + 3 framing = 9 symbols.
-    if (nc := encodeCode128C("202611220915", *syms)) {
+    if (nc := encodeCode128C("202611220915", syms)) {
         expect_eq(nc, 9 as usize);
         expect_eq(sym_arr[0], CODE128_START_C);
         expect_eq(sym_arr[1], 20 as u8);
@@ -152,7 +152,7 @@ test("2. Code 128B ('Wikipedia' Mod-103 == 88, 'Hello-128!') and Code 128C ('202
         expect_eq(sym_arr[6], 15 as u8);
         expect_eq(sym_arr[8], CODE128_STOP);
 
-        if (dlen_c := decodeCode128Symbols(sym_arr[0..nc], *out)) {
+        if (dlen_c := decodeCode128Symbols(sym_arr[0..nc], out)) {
             expect_eq(slicesEq(out_arr[0..dlen_c], "202611220915"), true);
         } else {
             expect_eq(true, false);
@@ -171,11 +171,11 @@ test("3. encodeCode128Auto B/C mixed switching is shorter than pure Code 128B an
     let out_arr: [64]u8 = std.mem.zeroes([64]u8);
     let out: []u8 = out_arr[0..];
 
-    if (nb := encodeCode128B(mixed, *syms_b)) {
-        if (na := encodeCode128Auto(mixed, *syms_auto)) {
+    if (nb := encodeCode128B(mixed, syms_b)) {
+        if (na := encodeCode128Auto(mixed, syms_auto)) {
             // Pure B = 19 + 3 = 22 symbols; Auto switches to C for 12 digits -> 18 symbols.
             expect_eq(na < nb, true);
-            if (dlen := decodeCode128Symbols(syms_auto_arr[0..na], *out)) {
+            if (dlen := decodeCode128Symbols(syms_auto_arr[0..na], out)) {
                 expect_eq(slicesEq(out_arr[0..dlen], mixed), true);
             } else {
                 expect_eq(true, false);
@@ -189,13 +189,13 @@ test("3. encodeCode128Auto B/C mixed switching is shorter than pure Code 128B an
 
     // Odd-length digit run inside mixed string (5 digits) + leading digits.
     const odd_mix: []const u8 = "987654321-SKU12345Z";
-    if (na2 := encodeCode128Auto(odd_mix, *syms_auto)) {
-        if (nb2 := encodeCode128B(odd_mix, *syms_b)) {
+    if (na2 := encodeCode128Auto(odd_mix, syms_auto)) {
+        if (nb2 := encodeCode128B(odd_mix, syms_b)) {
             expect_eq(na2 < nb2, true);
         } else {
             expect_eq(true, false);
         }
-        if (dlen2 := decodeCode128Symbols(syms_auto_arr[0..na2], *out)) {
+        if (dlen2 := decodeCode128Symbols(syms_auto_arr[0..na2], out)) {
             expect_eq(slicesEq(out_arr[0..dlen2], odd_mix), true);
         } else {
             expect_eq(true, false);
@@ -214,11 +214,11 @@ test("4. Full pipeline renderCode128Modules -> decodeCode128Modules round-trip a
     let out_arr: [64]u8 = std.mem.zeroes([64]u8);
     let out: []u8 = out_arr[0..];
 
-    if (sn := encodeCode128Auto(msg, *syms)) {
-        if (mn := renderCode128Modules(sym_arr[0..sn], *mods)) {
+    if (sn := encodeCode128Auto(msg, syms)) {
+        if (mn := renderCode128Modules(sym_arr[0..sn], mods)) {
             expect_eq(mn, (sn - 1) * CODE128_MOD_PER_SYMBOL + CODE128_STOP_MODULES);
 
-            if (dlen := decodeCode128Modules(mod_arr[0..mn], *out)) {
+            if (dlen := decodeCode128Modules(mod_arr[0..mn], out)) {
                 expect_eq(slicesEq(out_arr[0..dlen], msg), true);
             } else {
                 expect_eq(true, false);
@@ -243,8 +243,8 @@ test("4. Full pipeline renderCode128Modules -> decodeCode128Modules round-trip a
     ];
     if (chk := code128Checksum(a_syms[0..6])) {
         a_syms[6] = chk;
-        if (mn_a := renderCode128Modules(a_syms[0..8], *mods)) {
-            if (dlen_a := decodeCode128Modules(mod_arr[0..mn_a], *out)) {
+        if (mn_a := renderCode128Modules(a_syms[0..8], mods)) {
+            if (dlen_a := decodeCode128Modules(mod_arr[0..mn_a], out)) {
                 expect_eq(slicesEq(out_arr[0..dlen_a], "AaB"), true);
             } else {
                 expect_eq(true, false);
@@ -266,29 +266,29 @@ test("5. Malformed input guards: bad Mod-103, odd-length Code C, invalid chars, 
     let out: []u8 = out_arr[0..];
 
     // 1) Odd-length and non-digit Code 128C rejected.
-    if (_ := encodeCode128C("12345", *syms)) {
+    if (_ := encodeCode128C("12345", syms)) {
         expect_eq(true, false);
     }
-    if (_ := encodeCode128C("12AB", *syms)) {
+    if (_ := encodeCode128C("12AB", syms)) {
         expect_eq(true, false);
     }
 
     // 2) Control character (< 0x20) or high byte (> 0x7F) rejected by Code 128B and Auto.
-    if (_ := encodeCode128B("BAD\nCHAR", *syms)) {
+    if (_ := encodeCode128B("BAD\nCHAR", syms)) {
         expect_eq(true, false);
     }
-    if (_ := encodeCode128Auto("BAD\x80BYTE", *syms)) {
+    if (_ := encodeCode128Auto("BAD\x80BYTE", syms)) {
         expect_eq(true, false);
     }
 
     // 3) Bad Mod-103 checksum rejected by both decodeCode128Symbols and decodeCode128Modules.
-    if (sn := encodeCode128B("TEST", *syms)) {
+    if (sn := encodeCode128B("TEST", syms)) {
         sym_arr[sn - 2] = (sym_arr[sn - 2] + 1) % 103;
-        if (_ := decodeCode128Symbols(sym_arr[0..sn], *out)) {
+        if (_ := decodeCode128Symbols(sym_arr[0..sn], out)) {
             expect_eq(true, false);
         }
-        if (mn := renderCode128Modules(sym_arr[0..sn], *mods)) {
-            if (_ := decodeCode128Modules(mod_arr[0..mn], *out)) {
+        if (mn := renderCode128Modules(sym_arr[0..sn], mods)) {
+            if (_ := decodeCode128Modules(mod_arr[0..mn], out)) {
                 expect_eq(true, false);
             }
         } else {
@@ -299,24 +299,24 @@ test("5. Malformed input guards: bad Mod-103, odd-length Code C, invalid chars, 
     }
 
     // 4) Single-bit module corruption, non-binary module byte, and truncated module stream rejected.
-    if (sn2 := encodeCode128B("VALID", *syms)) {
-        if (mn2 := renderCode128Modules(sym_arr[0..sn2], *mods)) {
+    if (sn2 := encodeCode128B("VALID", syms)) {
+        if (mn2 := renderCode128Modules(sym_arr[0..sn2], mods)) {
             // Flip 1 module bit -> invalid pattern or checksum mismatch.
             mod_arr[15] = mod_arr[15] ^ 1;
-            if (_ := decodeCode128Modules(mod_arr[0..mn2], *out)) {
+            if (_ := decodeCode128Modules(mod_arr[0..mn2], out)) {
                 expect_eq(true, false);
             }
             mod_arr[15] = mod_arr[15] ^ 1;
 
             // Non-binary byte (2) rejected.
             mod_arr[0] = 2;
-            if (_ := decodeCode128Modules(mod_arr[0..mn2], *out)) {
+            if (_ := decodeCode128Modules(mod_arr[0..mn2], out)) {
                 expect_eq(true, false);
             }
             mod_arr[0] = 1;
 
             // Truncated stream rejected.
-            if (_ := decodeCode128Modules(mod_arr[0..(mn2 - 1)], *out)) {
+            if (_ := decodeCode128Modules(mod_arr[0..(mn2 - 1)], out)) {
                 expect_eq(true, false);
             }
         } else {

@@ -99,11 +99,11 @@ pub fn code128Checksum(symbols: []const u8): u8? {
 /// Returns number of symbols written, or `null` on unsupported byte or insufficient `out_symbols`.
 pub fn encodeCode128B(text: []const u8, out_symbols: *[]u8): usize? {
     const needed: usize = text.len + 3;
-    if (out_symbols.*.len < needed) {
+    if (out_symbols.len < needed) {
         return null;
     }
 
-    out_symbols.*[0] = CODE128_START_B;
+    out_symbols[0] = CODE128_START_B;
     let sum: u64 = CODE128_START_B as u64;
     let i: usize = 0;
     while (i < text.len) {
@@ -112,13 +112,13 @@ pub fn encodeCode128B(text: []const u8, out_symbols: *[]u8): usize? {
             return null;
         }
         const sym: u8 = ch - 32;
-        out_symbols.*[i + 1] = sym;
+        out_symbols[i + 1] = sym;
         sum += ((i + 1) as u64) * (sym as u64);
         i += 1;
     }
 
-    out_symbols.*[text.len + 1] = (sum % 103) as u8;
-    out_symbols.*[text.len + 2] = CODE128_STOP;
+    out_symbols[text.len + 1] = (sum % 103) as u8;
+    out_symbols[text.len + 2] = CODE128_STOP;
     return needed;
 }
 
@@ -130,11 +130,11 @@ pub fn encodeCode128C(digits: []const u8, out_symbols: *[]u8): usize? {
     }
     const pairs: usize = digits.len / 2;
     const needed: usize = pairs + 3;
-    if (out_symbols.*.len < needed) {
+    if (out_symbols.len < needed) {
         return null;
     }
 
-    out_symbols.*[0] = CODE128_START_C;
+    out_symbols[0] = CODE128_START_C;
     let sum: u64 = CODE128_START_C as u64;
     let i: usize = 0;
     while (i < pairs) {
@@ -144,13 +144,13 @@ pub fn encodeCode128C(digits: []const u8, out_symbols: *[]u8): usize? {
             return null;
         }
         const sym: u8 = (d0 - '0') * 10 + (d1 - '0');
-        out_symbols.*[i + 1] = sym;
+        out_symbols[i + 1] = sym;
         sum += ((i + 1) as u64) * (sym as u64);
         i += 1;
     }
 
-    out_symbols.*[pairs + 1] = (sum % 103) as u8;
-    out_symbols.*[pairs + 2] = CODE128_STOP;
+    out_symbols[pairs + 1] = (sum % 103) as u8;
+    out_symbols[pairs + 2] = CODE128_STOP;
     return needed;
 }
 
@@ -167,7 +167,7 @@ pub fn encodeCode128Auto(text: []const u8, out_symbols: *[]u8): usize? {
         v += 1;
     }
 
-    if (out_symbols.*.len < 3) {
+    if (out_symbols.len < 3) {
         return null;
     }
 
@@ -178,17 +178,17 @@ pub fn encodeCode128Auto(text: []const u8, out_symbols: *[]u8): usize? {
 
     if ((lead_digits >= 4 && (lead_digits & 1) == 0) || (text.len == 2 && lead_digits == 2)) {
         charset = CHARSET_C;
-        out_symbols.*[0] = CODE128_START_C;
+        out_symbols[0] = CODE128_START_C;
         out_pos = 1;
     } else if (lead_digits >= 4) {
         // Odd run >= 5 at start: emit Start C for even prefix, or Start B for 1 digit then Code C.
         // Using Start C directly for floor(lead_digits / 2) pairs is always <= Start B + 1 + Code C.
         charset = CHARSET_C;
-        out_symbols.*[0] = CODE128_START_C;
+        out_symbols[0] = CODE128_START_C;
         out_pos = 1;
     } else {
         charset = CHARSET_B;
-        out_symbols.*[0] = CODE128_START_B;
+        out_symbols[0] = CODE128_START_B;
         out_pos = 1;
     }
 
@@ -196,18 +196,18 @@ pub fn encodeCode128Auto(text: []const u8, out_symbols: *[]u8): usize? {
         if (charset == CHARSET_C) {
             const dlen: usize = countDigits(text, pos);
             if (dlen >= 2) {
-                if (out_pos + 3 > out_symbols.*.len) {
+                if (out_pos + 3 > out_symbols.len) {
                     return null;
                 }
                 const sym: u8 = (text[pos] - '0') * 10 + (text[pos + 1] - '0');
-                out_symbols.*[out_pos] = sym;
+                out_symbols[out_pos] = sym;
                 out_pos += 1;
                 pos += 2;
             } else {
-                if (out_pos + 3 > out_symbols.*.len) {
+                if (out_pos + 3 > out_symbols.len) {
                     return null;
                 }
-                out_symbols.*[out_pos] = CODE128_CODE_B;
+                out_symbols[out_pos] = CODE128_CODE_B;
                 out_pos += 1;
                 charset = CHARSET_B;
             }
@@ -216,36 +216,36 @@ pub fn encodeCode128Auto(text: []const u8, out_symbols: *[]u8): usize? {
             if (dlen >= 4) {
                 if ((dlen & 1) == 1) {
                     // Emit 1 digit in Code B so the remaining even digit run compresses cleanly in Code C.
-                    if (out_pos + 3 > out_symbols.*.len) {
+                    if (out_pos + 3 > out_symbols.len) {
                         return null;
                     }
-                    out_symbols.*[out_pos] = text[pos] - 32;
+                    out_symbols[out_pos] = text[pos] - 32;
                     out_pos += 1;
                     pos += 1;
                 }
-                if (out_pos + 3 > out_symbols.*.len) {
+                if (out_pos + 3 > out_symbols.len) {
                     return null;
                 }
-                out_symbols.*[out_pos] = CODE128_CODE_C;
+                out_symbols[out_pos] = CODE128_CODE_C;
                 out_pos += 1;
                 charset = CHARSET_C;
             } else {
-                if (out_pos + 3 > out_symbols.*.len) {
+                if (out_pos + 3 > out_symbols.len) {
                     return null;
                 }
-                out_symbols.*[out_pos] = text[pos] - 32;
+                out_symbols[out_pos] = text[pos] - 32;
                 out_pos += 1;
                 pos += 1;
             }
         }
     }
 
-    if (out_pos + 2 > out_symbols.*.len) {
+    if (out_pos + 2 > out_symbols.len) {
         return null;
     }
-    if (chk := code128Checksum(out_symbols.*[0..out_pos])) {
-        out_symbols.*[out_pos] = chk;
-        out_symbols.*[out_pos + 1] = CODE128_STOP;
+    if (chk := code128Checksum(out_symbols[0..out_pos])) {
+        out_symbols[out_pos] = chk;
+        out_symbols[out_pos + 1] = CODE128_STOP;
         return out_pos + 2;
     }
     return null;
@@ -262,7 +262,7 @@ pub fn renderCode128Modules(symbols: []const u8, out_modules: *[]u8): usize? {
     }
 
     const total: usize = (symbols.len - 1) * CODE128_MOD_PER_SYMBOL + CODE128_STOP_MODULES;
-    if (out_modules.*.len < total) {
+    if (out_modules.len < total) {
         return null;
     }
 
@@ -277,7 +277,7 @@ pub fn renderCode128Modules(symbols: []const u8, out_modules: *[]u8): usize? {
         let b: usize = 0;
         while (b < CODE128_MOD_PER_SYMBOL) {
             const shift: u4 = (10 - b) as u4;
-            out_modules.*[out_idx] = ((pat >> shift) & 1) as u8;
+            out_modules[out_idx] = ((pat >> shift) & 1) as u8;
             out_idx += 1;
             b += 1;
         }
@@ -288,7 +288,7 @@ pub fn renderCode128Modules(symbols: []const u8, out_modules: *[]u8): usize? {
     let sb: usize = 0;
     while (sb < CODE128_STOP_MODULES) {
         const shift: u4 = (12 - sb) as u4;
-        out_modules.*[out_idx] = ((stop_pat >> shift) & 1) as u8;
+        out_modules[out_idx] = ((stop_pat >> shift) & 1) as u8;
         out_idx += 1;
         sb += 1;
     }
@@ -328,13 +328,13 @@ fn decodeSingleSymbol(
             // FNC1..FNC4 control symbols produce no printable output.
             return true;
         }
-        if (out_pos.* >= out_text.*.len) {
+        if (out_pos.* >= out_text.len) {
             return false;
         }
         if (sym <= 63) {
-            out_text.*[out_pos.*] = sym + 32;
+            out_text[out_pos.*] = sym + 32;
         } else {
-            out_text.*[out_pos.*] = sym - 64;
+            out_text[out_pos.*] = sym - 64;
         }
         out_pos.* += 1;
         if (shift_once.*) {
@@ -363,10 +363,10 @@ fn decodeSingleSymbol(
         if (sym == CODE128_CODE_B || sym == CODE128_FNC1 || sym == 97 || sym == 96) {
             return true;
         }
-        if (out_pos.* >= out_text.*.len) {
+        if (out_pos.* >= out_text.len) {
             return false;
         }
-        out_text.*[out_pos.*] = sym + 32;
+        out_text[out_pos.*] = sym + 32;
         out_pos.* += 1;
         if (shift_once.*) {
             charset.* = CHARSET_A;
@@ -392,11 +392,11 @@ fn decodeSingleSymbol(
     if (sym > 99) {
         return false;
     }
-    if (out_pos.* + 2 > out_text.*.len) {
+    if (out_pos.* + 2 > out_text.len) {
         return false;
     }
-    out_text.*[out_pos.*] = ('0' as u8) + (sym / 10);
-    out_text.*[out_pos.* + 1] = ('0' as u8) + (sym % 10);
+    out_text[out_pos.*] = ('0' as u8) + (sym / 10);
+    out_text[out_pos.* + 1] = ('0' as u8) + (sym % 10);
     out_pos.* += 2;
     return true;
 }

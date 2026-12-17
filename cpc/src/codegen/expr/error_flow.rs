@@ -72,18 +72,31 @@ impl Codegen {
                 if is_local_val {
                     return false;
                 }
-                self.type_aliases.contains_key(&id.sym)
+                let is_explicit_type = self.type_aliases.contains_key(&id.sym)
                     || self.class_defs.contains_key(&id.sym)
                     || self.enum_defs.contains_key(&id.sym)
                     || self.trait_defs.contains_key(&id.sym)
-                    || self.value_classes.contains(&id.sym)
-                    || self.type_namespace_vars.contains(&id.sym)
-                    || (self.in_type_expr_ctx
-                        && id
-                            .sym
-                            .chars()
-                            .next()
-                            .map_or(false, |c| c.is_ascii_uppercase()))
+                    || self.type_namespace_vars.contains(&id.sym);
+                let is_value_class_type = self.value_classes.contains(&id.sym)
+                    && !Self::is_all_caps_const_ident(&id.sym)
+                    && id
+                        .sym
+                        .chars()
+                        .next()
+                        .map_or(false, |c| c.is_ascii_uppercase());
+                if is_explicit_type || is_value_class_type {
+                    return true;
+                }
+                if self.globals.contains(&id.sym) {
+                    return false;
+                }
+                self.in_type_expr_ctx
+                    && id
+                        .sym
+                        .chars()
+                        .next()
+                        .map_or(false, |c| c.is_ascii_uppercase())
+                    && !Self::is_all_caps_const_ident(&id.sym)
             }
             Expr::Borrow(inner, _) => self.is_type_expr(inner),
             Expr::Question(inner) => self.is_type_expr(inner),
@@ -93,7 +106,8 @@ impl Codegen {
                     .sym
                     .chars()
                     .next()
-                    .map_or(false, |c| c.is_ascii_uppercase());
+                    .map_or(false, |c| c.is_ascii_uppercase())
+                    && !Self::is_all_caps_const_ident(&mem.prop.sym);
                 prop_upper
                     && (self.in_type_expr_ctx
                         || self.is_type_expr(&mem.obj)
@@ -434,11 +448,12 @@ impl Codegen {
                     }
                 }
 
-                let target_payload_ty = match &inner_ty {
-                    Some(Type::ErrorUnion(t)) => Some(self.map_type(t)),
-                    Some(Type::ResultType { ok, .. }) => Some(self.map_type(ok)),
+                let payload_cp_ty = match &inner_ty {
+                    Some(Type::ErrorUnion(t)) => Some(t.as_ref()),
+                    Some(Type::ResultType { ok, .. }) => Some(ok.as_ref()),
                     _ => None,
                 };
+                let target_payload_ty = payload_cp_ty.map(|t| self.map_type(t));
                 let target_payload_in_scope = target_payload_ty
                     .as_deref()
                     .map(|t| self.is_zig_type_ident_in_scope(t))
@@ -479,7 +494,7 @@ impl Codegen {
                             self.current_case_content = saved;
                             code
                         } else {
-                            let ec = if let Some(inner_t) = inner_ty.as_ref() {
+                            let ec = if let Some(inner_t) = payload_cp_ty {
                                 if let Some(tuple_lit) =
                                     self.generate_expr_with_expected_tuple(e, inner_t)
                                 {
@@ -515,10 +530,8 @@ impl Codegen {
                                 } else {
                                     format!("break :{} {};", blk_label, ec)
                                 }
-                            } else if self.is_lib_mode || matches!(e, Expr::Lit(_)) {
-                                format!("break :{} {};", blk_label, ec)
                             } else {
-                                format!("break :{} cp_val({});", blk_label, ec)
+                                format!("break :{} {};", blk_label, ec)
                             }
                         }
                     }
@@ -560,20 +573,29 @@ impl Codegen {
                                                     blk_label, ty_str, default_val
                                                 ));
                                             }
-                                        } else if self.is_lib_mode {
-                                            self.write_to_case(&format!(
-                                                "break :{} {{}};",
-                                                blk_label
-                                            ));
                                         } else {
                                             self.write_to_case(&format!(
-                                                "break :{} cp_val({{}});",
+                                                "break :{} {{}};",
                                                 blk_label
                                             ));
                                         }
                                         continue;
                                     }
-                                    let ec = self.generate_expr(e);
+                                    let ec = if let Some(inner_t) = payload_cp_ty {
+                                        if let Some(tuple_lit) =
+                                            self.generate_expr_with_expected_tuple(e, inner_t)
+                                        {
+                                            tuple_lit
+                                        } else if let Some(arr_lit) =
+                                            self.generate_expr_with_expected_fixed_array(e, inner_t)
+                                        {
+                                            arr_lit
+                                        } else {
+                                            self.generate_expr(e)
+                                        }
+                                    } else {
+                                        self.generate_expr(e)
+                                    };
                                     if ec == "unreachable"
                                         || ec.starts_with("@panic")
                                         || ec.starts_with("@compileError")
@@ -604,14 +626,9 @@ impl Codegen {
                                                 blk_label, ec
                                             ));
                                         }
-                                    } else if self.is_lib_mode {
-                                        self.write_to_case(&format!(
-                                            "break :{} {};",
-                                            blk_label, ec
-                                        ));
                                     } else {
                                         self.write_to_case(&format!(
-                                            "break :{} cp_val({});",
+                                            "break :{} {};",
                                             blk_label, ec
                                         ));
                                     }

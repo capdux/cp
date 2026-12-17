@@ -13,7 +13,7 @@ import {
     MAX_PAYLOAD_SIZE,
 } from "cap:ds";
 
-test("bplus_tree: 500 disordered inserts, multi-level splits, overwrite updates, invariants") {
+test("bplus_tree: 500 disordered inserts, multi-level splits, overwrite updates, invariants", () => {
     const alloc = std.testing.allocator;
     let tree = try BPlusTree.init(alloc, 4);
     defer tree.deinit();
@@ -30,7 +30,7 @@ test("bplus_tree: 500 disordered inserts, multi-level splits, overwrite updates,
         i += 1;
     }
 
-    try expect_eq(tree.len(), 500);
+    expect_eq(tree.len(), 500);
     try std.testing.expect(tree.height() >= 4);
     try tree.validateInvariants();
 
@@ -43,16 +43,16 @@ test("bplus_tree: 500 disordered inserts, multi-level splits, overwrite updates,
         j += 1;
     }
 
-    try expect_eq(tree.len(), 500);
+    expect_eq(tree.len(), 500);
     try tree.validateInvariants();
 
     const got = tree.get("k_0120").?;
     try std.testing.expectEqualStrings("upd_0120", got);
     const untouched = tree.get("k_0123").?;
     try std.testing.expectEqualStrings("v_0123", untouched);
-}
+});
 
-test("bplus_tree: random and reverse removes trigger borrow, merge, and root shrink") {
+test("bplus_tree: random and reverse removes trigger borrow, merge, and root shrink", () => {
     const alloc = std.testing.allocator;
     let tree = try BPlusTree.init(alloc, 4);
     defer tree.deinit();
@@ -101,14 +101,14 @@ test("bplus_tree: random and reverse removes trigger borrow, merge, and root shr
         }
     }
 
-    try expect_eq(tree.len(), 0);
-    try expect_eq(tree.height(), 0);
+    expect_eq(tree.len(), 0);
+    expect_eq(tree.height(), 0);
     try std.testing.expect(tree.first() == null);
     try std.testing.expect(tree.last() == null);
     try tree.validateInvariants();
-}
+});
 
-test("bplus_tree: rangeScan closed, half-open, full scan, first and last") {
+test("bplus_tree: rangeScan closed, half-open, full scan, first and last", () => {
     const alloc = std.testing.allocator;
     let tree = try BPlusTree.init(alloc, 6);
     defer tree.deinit();
@@ -130,43 +130,43 @@ test("bplus_tree: rangeScan closed, half-open, full scan, first and last") {
     // Closed range [key_020, key_035] -> 16 items
     const closed = try tree.rangeScan(alloc, "key_020", "key_035");
     defer alloc.free(closed);
-    try expect_eq(closed.len, 16);
+    expect_eq(closed.len, 16);
     try std.testing.expectEqualStrings("key_020", closed[0].key);
     try std.testing.expectEqualStrings("key_035", closed[15].key);
 
     // Half-open range [key_020, key_035) -> 15 items
     const half_open = try tree.rangeScanEx(alloc, "key_020", "key_035", false);
     defer alloc.free(half_open);
-    try expect_eq(half_open.len, 15);
+    expect_eq(half_open.len, 15);
     try std.testing.expectEqualStrings("key_034", half_open[14].key);
 
     // Full scan
     const full = try tree.rangeScan(alloc, null, null);
     defer alloc.free(full);
-    try expect_eq(full.len, 100);
+    expect_eq(full.len, 100);
     let idx: usize = 0;
     while (idx < full.len) {
         const expected = try std.fmt.bufPrint(&k_buf, "key_{d:0>3}", .{idx});
         try std.testing.expectEqualStrings(expected, full[idx].key);
         idx += 1;
     }
-}
+});
 
-test("slotted_page: 4KB insert, get, delete, compact, encode/decode and CRC32C tamper") {
+test("slotted_page: 4KB insert, get, delete, compact, encode/decode and CRC32C tamper", () => {
     let page = SlottedPage.init();
     const s0 = try page.insertCell("alpha-record-0001");
     const s1 = try page.insertCell("beta-record-0002-longer-payload");
     const s2 = try page.insertCell("gamma-record-0003");
-    try expect_eq(s0, 0);
-    try expect_eq(s1, 1);
-    try expect_eq(s2, 2);
-    try expect_eq(page.activeCount(), 3);
+    expect_eq(s0, 0);
+    expect_eq(s1, 1);
+    expect_eq(s2, 2);
+    expect_eq(page.activeCount(), 3);
 
     try std.testing.expectEqualStrings("beta-record-0002-longer-payload", try page.getCell(s1));
 
     // Delete middle cell and verify SlotDeleted
     try page.deleteCell(s1);
-    try expect_eq(page.activeCount(), 2);
+    expect_eq(page.activeCount(), 2);
     try std.testing.expectError(BPlusError.SlotDeleted, page.getCell(s1));
 
     const space_before = page.freeSpace();
@@ -196,11 +196,11 @@ test("slotted_page: 4KB insert, get, delete, compact, encode/decode and CRC32C t
     * = try full_page.insertCell(&big_buf);
     try std.testing.expectError(BPlusError.PageFull, full_page.insertCell(&big_buf));
     try std.testing.expect(MAX_PAYLOAD_SIZE > 4000);
-}
+});
 
-test("bplus_tree: cap.bplus_tree dynamic mount and zero-leak check") {
+test("bplus_tree: cap.bplus_tree dynamic mount and zero-leak check", () => {
     const alloc = std.testing.allocator;
-    let tree = try cap.bplus_tree.BPlusTree.init(alloc, 64);
+    let tree = try cap.ds.SlottedBPlusTree.init(alloc, 64);
     defer tree.deinit();
 
     let k_buf: [16]u8 = std.mem.zeroes([16]u8);
@@ -221,8 +221,8 @@ test("bplus_tree: cap.bplus_tree dynamic mount and zero-leak check") {
         j += 1;
     }
 
-    try expect_eq(tree.len(), 100);
+    expect_eq(tree.len(), 100);
     try tree.validateInvariants();
     try std.testing.expectEqualStrings("dyn_0001", tree.first().?.key);
     try std.testing.expectEqualStrings("dyn_0199", tree.last().?.key);
-}
+});

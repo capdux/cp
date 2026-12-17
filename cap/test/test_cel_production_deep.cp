@@ -67,7 +67,7 @@ fn makeRequestEnv(alloc: std.mem.Allocator, role: []const u8, tier: i64, method:
     return env;
 }
 
-test("IAM/RBAC policy evaluation with nested map, in, short-circuit, and ternary") {
+test("IAM/RBAC policy evaluation with nested map, in, short-circuit, and ternary", () => {
     const alloc = std.testing.allocator;
     let env = try makeRequestEnv(alloc, "admin", 3, "POST");
     defer env.deinit(alloc);
@@ -84,9 +84,9 @@ test("IAM/RBAC policy evaluation with nested map, in, short-circuit, and ternary
     defer expr_short.deinit(alloc);
     const short_res = try evalBool(alloc, expr_short, &env);
     expect_eq(short_res, false);
-}
+});
 
-test("String methods, has(x.y), and list/map literals") {
+test("String methods, has(x.y), and list/map literals", () => {
     const alloc = std.testing.allocator;
     let env = try makeRequestEnv(alloc, "admin", 1, "GET");
     defer env.deinit(alloc);
@@ -102,9 +102,9 @@ test("String methods, has(x.y), and list/map literals") {
     const expr_lit = try compileCel(alloc, "[10, 20, 30][1] == 20 && {'k': 'v', 'n': 42}['n'] == 42 && int('123') == 123 && string(42) == '42'");
     defer expr_lit.deinit(alloc);
     expect_eq(try evalBool(alloc, expr_lit, &env), true);
-}
+});
 
-test("List comprehension macros: all, exists, exists_one, filter, map") {
+test("List comprehension macros: all, exists, exists_one, filter, map", () => {
     const alloc = std.testing.allocator;
     let env = CelEnv.init();
     defer env.deinit(alloc);
@@ -119,9 +119,9 @@ test("List comprehension macros: all, exists, exists_one, filter, map") {
     const expr_macros = try compileCel(alloc, "nums.all(x, x > 0) && nums.exists(x, x == 7) && nums.exists_one(x, x % 2 == 1) && size(nums.filter(x, x >= 4)) == 3 && nums.map(x, x * 2)[2] == 12");
     defer expr_macros.deinit(alloc);
     expect_eq(try evalBool(alloc, expr_macros, &env), true);
-}
+});
 
-test("Sandbox security: division by zero, type mismatch, oob, overflow, max_depth, max_steps") {
+test("Sandbox security: division by zero, type mismatch, oob, overflow, max_depth, max_steps", () => {
     const alloc = std.testing.allocator;
     let env = CelEnv.init();
     defer env.deinit(alloc);
@@ -153,9 +153,9 @@ test("Sandbox security: division by zero, type mismatch, oob, overflow, max_dept
     const e_cost = try compileCel(alloc, "[1, 2, 3, 4, 5].all(x, x > 0)");
     defer e_cost.deinit(alloc);
     try std.testing.expectError(error.CostLimitExceeded, evalBoolWithOptions(alloc, e_cost, &env, CelEvalOptions{ .max_steps = 5 }));
-}
+});
 
-test("cap.cel dynamic mount and std.testing.allocator zero-leak check") {
+test("cap.cel dynamic mount and std.testing.allocator zero-leak check", () => {
     const alloc = std.testing.allocator;
     let env = cap.cel.CelEnv.init();
     defer env.deinit(alloc);
@@ -166,4 +166,4 @@ test("cap.cel dynamic mount and std.testing.allocator zero-leak check") {
 
     const ok = try cap.cel.evalBool(alloc, expr, &env);
     expect_eq(ok, true);
-}
+});

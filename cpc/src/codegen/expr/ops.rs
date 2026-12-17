@@ -157,23 +157,31 @@ impl Codegen {
                         || self.var_cp_types.contains_key(&i.sym)
                         || (self.current_fn_params.contains(&i.sym)
                             && !self.type_param_names.contains(&i.sym));
-                    let is_known_type = self.class_defs.contains_key(&i.sym)
-                        || self.value_classes.contains(&i.sym)
+                    let is_explicit_type = self.class_defs.contains_key(&i.sym)
                         || self.enum_defs.contains_key(&i.sym)
                         || self.trait_defs.contains_key(&i.sym)
                         || self.type_aliases.contains_key(&i.sym)
                         || self.type_namespace_vars.contains(&i.sym);
+                    let is_known_type = is_explicit_type
+                        || (self.value_classes.contains(&i.sym)
+                            && !Self::is_all_caps_const_ident(&i.sym)
+                            && i.sym
+                                .chars()
+                                .next()
+                                .map_or(false, |c| c.is_ascii_uppercase()));
                     let is_known_value_binding =
                         is_local_or_param || (self.globals.contains(&i.sym) && !is_known_type);
                     if (!is_known_value_binding && is_known_type)
                         || ((self.in_type_expr_ctx || self.in_container_const)
-                            && !is_local_or_param
+                            && !is_known_value_binding
                             && (Self::is_zig_primitive_ident(&i.sym)
                                 || i.sym == "string"
-                                || i.sym
+                                || (i
+                                    .sym
                                     .chars()
                                     .next()
-                                    .map_or(false, |c| c.is_ascii_uppercase())))
+                                    .map_or(false, |c| c.is_ascii_uppercase())
+                                    && !Self::is_all_caps_const_ident(&i.sym))))
                     {
                         return if *is_mut {
                             format!("*{}", i.sym)
@@ -222,27 +230,33 @@ impl Codegen {
                             || self.var_cp_types.contains_key(&id.sym)
                             || (self.current_fn_params.contains(&id.sym)
                                 && !self.type_param_names.contains(&id.sym));
-                        let is_known_type = self.type_param_names.contains(&id.sym)
+                        let is_explicit_type = self.type_param_names.contains(&id.sym)
                             || self.class_defs.contains_key(&id.sym)
-                            || self.value_classes.contains(&id.sym)
                             || self.enum_defs.contains_key(&id.sym)
                             || self.type_aliases.contains_key(&id.sym)
                             || self.trait_defs.contains_key(&id.sym)
                             || self.type_namespace_vars.contains(&id.sym);
-                        let is_val = is_local_or_param
-                            || (self.globals.contains(&id.sym)
-                                && !is_known_type
-                                && !(self.in_type_expr_ctx || self.in_container_const));
+                        let is_known_type = is_explicit_type
+                            || (self.value_classes.contains(&id.sym)
+                                && !Self::is_all_caps_const_ident(&id.sym)
+                                && id
+                                    .sym
+                                    .chars()
+                                    .next()
+                                    .map_or(false, |c| c.is_ascii_uppercase()));
+                        let is_val =
+                            is_local_or_param || (self.globals.contains(&id.sym) && !is_known_type);
                         !is_val
                             && (is_known_type
                                 || ((self.in_type_expr_ctx || self.in_container_const)
                                     && (Self::is_zig_primitive_ident(&id.sym)
                                         || id.sym == "string"
-                                        || id
+                                        || (id
                                             .sym
                                             .chars()
                                             .next()
-                                            .map_or(false, |c| c.is_ascii_uppercase()))))
+                                            .map_or(false, |c| c.is_ascii_uppercase())
+                                            && !Self::is_all_caps_const_ident(&id.sym)))))
                     }
                     Expr::Member(mem) => {
                         (self.in_type_expr_ctx || self.in_container_const || *is_mut)
@@ -252,6 +266,7 @@ impl Codegen {
                                 .chars()
                                 .next()
                                 .map_or(false, |c| c.is_ascii_uppercase())
+                            && !Self::is_all_caps_const_ident(&mem.prop.sym)
                     }
                     Expr::Borrow(_, _) | Expr::Call(_)
                         if self.in_type_expr_ctx || self.in_container_const =>

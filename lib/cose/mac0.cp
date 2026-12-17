@@ -97,7 +97,7 @@ pub fn mac0Hs256(
     key: []const u8,
     payload: []const u8,
     external_aad: []const u8,
-    kid: []const u8?,
+    kid: ([]const u8)?,
     with_tag: bool,
 ): CoseError![]u8 {
     if (key.len == 0) return CoseError.InvalidKeyLength;

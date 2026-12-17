@@ -32,3 +32,11 @@ export * from "./priorityQueue.cp";
 export * from "./leb128.cp";
 export * from "./treap.cp";
 export * from "./enumSet.cp";
+export {
+    CollectionError,
+    BitSet,
+    BoundedDeque,
+    RingDeque,
+    SmallVec,
+    BinaryHeap,
+} from "../collections/index.cp";

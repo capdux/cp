@@ -65,7 +65,7 @@ fn hash2(data: []const u8) -> u64 {
     return mix64(h ^ @as(u64, data.len));
 }
 
-export class MaglevRouter {
+export struct MaglevRouter {
     alloc: std.mem.Allocator,
     table_size: usize,
     backends: std.ArrayList(Backend),

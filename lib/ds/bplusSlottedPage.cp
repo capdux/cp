@@ -176,7 +176,7 @@ pub struct SlottedPage {
     }
 
     pub fn computeChecksum(): u32 {
-        return std.hash.crc.Crc32Iscsi.hash(_.data[0 .. PAGE_SIZE - PAGE_FOOTER_SIZE]);
+        return std.hash.crc.@"CRC-32/ISCSI".hash(_.data[0 .. PAGE_SIZE - PAGE_FOOTER_SIZE]);
     }
 
     pub fn updateChecksum(*_) {

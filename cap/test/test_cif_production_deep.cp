@@ -38,7 +38,7 @@ fn strEq(a: []const u8, b: []const u8): bool {
     return true;
 }
 
-test("cif: standard crystal CIF (data_quartz, cell params, quoted space group, loop_ atoms)") {
+test("cif: standard crystal CIF (data_quartz, cell params, quoted space group, loop_ atoms)", () => {
     const doc =
         "# Quartz crystal structure (IUCr CIF 1.1)\n" ++
         "data_quartz\n" ++
@@ -122,9 +122,9 @@ test("cif: standard crystal CIF (data_quartz, cell params, quoted space group, l
     } else {
         expect_eq(true, false);
     }
-}
+});
 
-test("cif: mmCIF (PDBx) _entry.id and _atom_site.* multi-column loop_ with colIndex") {
+test("cif: mmCIF (PDBx) _entry.id and _atom_site.* multi-column loop_ with colIndex", () => {
     const mmcif =
         "DATA_1CRN\n" ++
         "_entry.id 1CRN\n" ++
@@ -179,9 +179,9 @@ test("cif: mmCIF (PDBx) _entry.id and _atom_site.* multi-column loop_ with colIn
     } else {
         expect_eq(true, false);
     }
-}
+});
 
-test("cif: column-0 semicolon multiline ;...; text field & embedded quotes in strings") {
+test("cif: column-0 semicolon multiline ;...; text field & embedded quotes in strings", () => {
     const doc =
         "data_text\n" ++
         "_struct.title\n" ++
@@ -209,9 +209,9 @@ test("cif: column-0 semicolon multiline ;...; text field & embedded quotes in st
     } else {
         expect_eq(true, false);
     }
-}
+});
 
-test("cif: '.' missing and '?' unknown sentinels vs quoted '.' and '?' literals") {
+test("cif: '.' missing and '?' unknown sentinels vs quoted '.' and '?' literals", () => {
     const doc =
         "data_sentinels\n" ++
         "_a.missing .\n" ++
@@ -239,9 +239,9 @@ test("cif: '.' missing and '?' unknown sentinels vs quoted '.' and '?' literals"
     }
     expect_eq(idx, 4);
     expect_eq(pairs.hasError(), false);
-}
+});
 
-test("cif: non-CIF text, unterminated ;...; multiline block & incomplete loop_ row guards") {
+test("cif: non-CIF text, unterminated ;...; multiline block & incomplete loop_ row guards", () => {
     // 1. Non-CIF text
     expect_eq(isCif("# just a comment\nhello world\n"), false);
     if (s := summarizeCif("not a cif file")) {
@@ -286,4 +286,4 @@ test("cif: non-CIF text, unterminated ;...; multiline block & incomplete loop_ r
         expect_eq(true, false);
     }
     expect_eq(loops.hasError(), true);
-}
+});

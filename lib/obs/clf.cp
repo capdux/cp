@@ -209,7 +209,7 @@ pub fn parseClfLine(raw_line: []const u8): ClfEntry? {
     }
 
     // 6. 自动拆分 request_line 为 method / path / protocol
-    const empty = line[0..0];
+    const empty: []const u8 = line[0..0];
     let method = empty;
     let path = empty;
     let protocol = empty;
