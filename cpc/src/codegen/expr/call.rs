@@ -2325,15 +2325,51 @@ impl Codegen {
         }
     }
 
-    fn is_pointer_or_borrow_type(ty: &Type) -> bool {
+    pub(crate) fn is_pointer_or_borrow_type_resolved(&self, ty: &Type) -> bool {
         match ty {
             Type::BorrowType { .. } | Type::RawPtr { .. } | Type::ManyRawPtr(_) | Type::CPtr(_) => {
                 true
             }
-            Type::Optional(inner) => Self::is_pointer_or_borrow_type(inner),
-            Type::Aligned { inner, .. } => Self::is_pointer_or_borrow_type(inner),
+            Type::Optional(inner) | Type::Aligned { inner, .. } => {
+                self.is_pointer_or_borrow_type_resolved(inner)
+            }
+            Type::Ref(id) => {
+                if let Some(ta) = self.type_aliases.get(&id.sym) {
+                    if !matches!(&ta.target_ty, Type::Ref(tid) if tid.sym == id.sym) {
+                        return self.is_pointer_or_borrow_type_resolved(&ta.target_ty);
+                    }
+                }
+                false
+            }
             _ => false,
         }
+    }
+
+    pub(crate) fn try_emit_mut_capture_as_ptr(
+        &self,
+        expr: &Expr,
+        expected_ty: &Type,
+    ) -> Option<String> {
+        if let Expr::Ident(id) = expr {
+            if self.mut_borrow_loop_vars.contains(&id.sym)
+                && self.is_pointer_or_borrow_type_resolved(expected_ty)
+                && !self
+                    .var_cp_types
+                    .get(&id.sym)
+                    .is_some_and(|t| self.is_pointer_or_borrow_type_resolved(t))
+            {
+                let esc = self.resolve_local_zig_name(&id.sym);
+                if self.locals.contains_key(&id.sym)
+                    && self.is_state_machine
+                    && !self.inline_closure_params.contains(&id.sym)
+                    && !self.block_locals.contains(&id.sym)
+                {
+                    return Some(format!("ctx.{}", esc));
+                }
+                return Some(esc);
+            }
+        }
+        None
     }
 
     fn generate_expr_for_param(&mut self, arg: &Expr, param_ty: Option<&Type>) -> String {
@@ -2342,24 +2378,8 @@ impl Codegen {
             {
                 return "{}".to_string();
             }
-            if let Expr::Ident(id) = arg {
-                if self.mut_borrow_loop_vars.contains(&id.sym)
-                    && Self::is_pointer_or_borrow_type(ty)
-                    && !self
-                        .var_cp_types
-                        .get(&id.sym)
-                        .is_some_and(Self::is_pointer_or_borrow_type)
-                {
-                    let esc = self.resolve_local_zig_name(&id.sym);
-                    if self.locals.contains_key(&id.sym)
-                        && self.is_state_machine
-                        && !self.inline_closure_params.contains(&id.sym)
-                        && !self.block_locals.contains(&id.sym)
-                    {
-                        return format!("ctx.{}", esc);
-                    }
-                    return esc;
-                }
+            if let Some(ptr_code) = self.try_emit_mut_capture_as_ptr(arg, ty) {
+                return ptr_code;
             }
             if let Some(fixed) = self.generate_expr_with_expected_fixed_array(arg, ty) {
                 return fixed;

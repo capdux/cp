@@ -462,3 +462,9 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 60b)
 - `lib/codec/dct.cp`、`lib/math/dtw.cp`、`lib/ml/{dedup,dtree}.cp` 与 10 个 `test_{dct,deb,decimal_fp,dedup,dijkstra,dls,dockerfile_parse,dtree,dtw,duration_parse}_production_deep.cp`：修复 `dct`/`dtw`/`dtree` 可变切片多余 `.*` 解引用、`dedup.cp` `for (*bucket of buckets)` 双重解引用与 10 个测试套件对齐，D 域全套深度矩阵 **57/57 PASS**（首跑 47/57 = 82.5%，50.7s）。
+
+### 新增 (Added — 2026-12-18 Batch 62a)
+- `cap/test/testCpcSwitchBlockValAndMutIfPtr.cp`：新增 `cpc` `switch` 多语句块分支尾部表达式返回值与 `if (*p := opt)` 可变指针捕获传参/字段初始化/赋值/返回永久回归测试（3/3 PASS）。
+
+### 修改 (Changed — 2026-12-18 Batch 62a)
+- `cpc/src/codegen/{pattern.rs,expr/call.rs,stmt.rs}`（已同步 `cpc_dev` 并原子部署 Release `cpc`）：`pattern.rs` 新增 `generate_switch_expr_arm_body` 为值位置 `switch` 多语句块自动发射 `blk_sw_arm_N: { ... break :blk_sw_arm_N <tail>; }`；`stmt.rs` 与 `call.rs` 统一 `if/while (*cap := ...)` 的 `var_cp_types` 记录并在参数/字段/声明/赋值/返回五处免误解引用及防误标 moved。

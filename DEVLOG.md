@@ -468,3 +468,8 @@
 
 - **思路**：清扫全部 57 个 D 域深度套件，首跑即达 **47/57 PASS（82.46%）**；修复 4 个标准库文件（`lib/codec/dct.cp`、`lib/math/dtw.cp`、`lib/ml/dtree.cp` 可变切片多余 `.*` 解引用及 `lib/ml/dedup.cp` `for (*bucket)` 双重解引用）与 10 个测试套件对齐，零断言弱化。
 - **验证**：57 个深度套件联合跑测 **57/57 PASS**（50.7s），已提交推送。
+
+## 2026-12-18 (Batch 62a) — `cpc` `switch` 多语句块分支返回值 & `if (*p := opt)` 指针位置免误解引用修复
+
+- **思路**：在 `pattern.rs` 抽取 `is_switch_arm_tail_value_expr` / `generate_switch_expr_arm_body`，使值上下文 `switch` 的多语句块分支通过唯一标注块 `blk_sw_arm_N` 正常返回尾部表达式值；在 `stmt.rs` 与 `call.rs` 统一 `if/while (*cap := opt)` 的逻辑元素类型记录并抽取 `try_emit_mut_capture_as_ptr`，覆盖参数、结构体字段、`VarDecl`、赋值与 `return` 五处期待指针位置，同时修正赋值处的 borrow/move 判定。
+- **验证**：`cpc/src` 与 `cpc_dev/src` `diff -rq` 零差异，Release `cpc` 原子部署生效，`testCpcSwitchBlockValAndMutIfPtr.cp` (3/3) + 2 个既有 `testCpc*` 回归套件全绿，已提交推送。

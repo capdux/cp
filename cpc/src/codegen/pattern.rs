@@ -1450,6 +1450,107 @@ impl Codegen {
         }
     }
 
+    fn is_switch_arm_tail_value_expr(e: &Expr) -> bool {
+        match e {
+            Expr::Bin(bin) if bin.op == BinaryOp::Assign => false,
+            Expr::Bin(bin)
+                if bin.op == BinaryOp::LogicalOr
+                    && matches!(
+                        &*bin.right,
+                        Expr::Continue(_) | Expr::Break(_, _) | Expr::Return(_, _)
+                    ) =>
+            {
+                false
+            }
+            Expr::LabeledBreak(_, _, _)
+            | Expr::LabeledContinue(_, _)
+            | Expr::Break(_, _)
+            | Expr::Continue(_)
+            | Expr::Return(_, _)
+            | Expr::Zig(_) => false,
+            _ => true,
+        }
+    }
+
+    fn generate_switch_expr_arm_body(&mut self, body: &Stmt) -> String {
+        match body {
+            Stmt::Expr(e) => self.generate_expr(e),
+            Stmt::Block(b) | Stmt::UnsafeBlock(b) => {
+                if b.body.len() == 1 {
+                    if let Stmt::Expr(e) = &b.body[0] {
+                        if Self::is_switch_arm_tail_value_expr(e) {
+                            return self.generate_expr(e);
+                        }
+                    }
+                }
+                let has_tail_val = matches!(
+                    b.body.last(),
+                    Some(Stmt::Expr(e)) if Self::is_switch_arm_tail_value_expr(e)
+                );
+                let saved_scope = if !self.is_state_machine {
+                    Some((
+                        self.locals.clone(),
+                        self.var_cp_types.clone(),
+                        self.var_scope_depth.clone(),
+                        self.const_vars.clone(),
+                        self.block_locals.clone(),
+                        self.local_renames.clone(),
+                    ))
+                } else {
+                    None
+                };
+                self.current_scope_depth += 1;
+                let saved = self.current_case_content.clone();
+                self.current_case_content.clear();
+                let res = if has_tail_val {
+                    let blk_id = self.tmp_counter;
+                    self.tmp_counter += 1;
+                    let blk_lbl = format!("blk_sw_arm_{}", blk_id);
+                    let len = b.body.len();
+                    for (idx, s) in b.body.iter().enumerate() {
+                        if idx + 1 == len {
+                            if let Stmt::Expr(tail_e) = s {
+                                let ec = self.generate_expr(tail_e);
+                                self.write_to_case(&format!("break :{} {};", blk_lbl, ec));
+                            }
+                        } else {
+                            self.generate_stmt(s);
+                        }
+                    }
+                    let s_str = self.current_case_content.trim().to_string();
+                    format!("{}: {{\n{}\n}}", blk_lbl, s_str)
+                } else {
+                    for s in &b.body {
+                        self.generate_stmt(s);
+                    }
+                    let s_str = self.current_case_content.trim().to_string();
+                    format!("{{\n{}\n}}", s_str)
+                };
+                self.current_case_content = saved;
+                self.current_scope_depth -= 1;
+                if let Some((l, v, d, c, bl, lr)) = saved_scope {
+                    self.moved_vars
+                        .retain(|k| k == "this" || k == "_" || l.contains_key(k));
+                    self.locals = l;
+                    self.var_cp_types = v;
+                    self.var_scope_depth = d;
+                    self.const_vars = c;
+                    self.block_locals = bl;
+                    self.local_renames = lr;
+                }
+                res
+            }
+            _ => {
+                let saved = self.current_case_content.clone();
+                self.current_case_content.clear();
+                self.generate_stmt(body);
+                let s_str = self.current_case_content.trim().to_string();
+                self.current_case_content = saved;
+                format!("{{\n{}\n}}", s_str)
+            }
+        }
+    }
+
     pub(crate) fn generate_switch(&mut self, m: &MatchExpr, is_expr: bool) -> String {
         let disc_cp_ty = self.infer_cp_type(&m.disc);
         self.check_switch_exhaustiveness(m, disc_cp_ty.as_ref());
@@ -1483,31 +1584,7 @@ impl Codegen {
             for arm in &m.arms {
                 let cond = self.format_type_switch_cond(&arm.pat, &disc_code);
                 let body_str = if is_expr {
-                    match &*arm.body {
-                        Stmt::Expr(e) => self.generate_expr(e),
-                        Stmt::Block(b) if b.body.len() == 1 => {
-                            if let Stmt::Expr(e) = &b.body[0] {
-                                self.generate_expr(e)
-                            } else {
-                                let saved = self.current_case_content.clone();
-                                self.current_case_content.clear();
-                                for s in &b.body {
-                                    self.generate_stmt(s);
-                                }
-                                let s_str = self.current_case_content.trim().to_string();
-                                self.current_case_content = saved;
-                                format!("{{\n{}\n}}", s_str)
-                            }
-                        }
-                        _ => {
-                            let saved = self.current_case_content.clone();
-                            self.current_case_content.clear();
-                            self.generate_stmt(&arm.body);
-                            let s_str = self.current_case_content.trim().to_string();
-                            self.current_case_content = saved;
-                            format!("{{\n{}\n}}", s_str)
-                        }
-                    }
+                    self.generate_switch_expr_arm_body(&arm.body)
                 } else {
                     let saved = self.current_case_content.clone();
                     self.current_case_content.clear();
@@ -1744,31 +1821,7 @@ impl Codegen {
                 }
 
                 let body_str = if is_expr {
-                    match &*arm.body {
-                        Stmt::Expr(e) => self.generate_expr(e),
-                        Stmt::Block(b) if b.body.len() == 1 => {
-                            if let Stmt::Expr(e) = &b.body[0] {
-                                self.generate_expr(e)
-                            } else {
-                                let saved = self.current_case_content.clone();
-                                self.current_case_content.clear();
-                                for s in &b.body {
-                                    self.generate_stmt(s);
-                                }
-                                let s_str = self.current_case_content.trim().to_string();
-                                self.current_case_content = saved;
-                                format!("{{\n{}\n}}", s_str)
-                            }
-                        }
-                        _ => {
-                            let saved = self.current_case_content.clone();
-                            self.current_case_content.clear();
-                            self.generate_stmt(&arm.body);
-                            let s_str = self.current_case_content.trim().to_string();
-                            self.current_case_content = saved;
-                            format!("{{\n{}\n}}", s_str)
-                        }
-                    }
+                    self.generate_switch_expr_arm_body(&arm.body)
                 } else {
                     let saved = self.current_case_content.clone();
                     self.current_case_content.clear();

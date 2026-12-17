@@ -191,7 +191,9 @@ impl Codegen {
                         }
                     } else {
                         let raw_code = if let Some(vty) = var.ty.clone() {
-                            if let Some(tuple_lit) =
+                            if let Some(ptr_code) = self.try_emit_mut_capture_as_ptr(init, &vty) {
+                                ptr_code
+                            } else if let Some(tuple_lit) =
                                 self.generate_expr_with_expected_tuple(init, &vty)
                             {
                                 tuple_lit
@@ -1455,7 +1457,11 @@ impl Codegen {
                         self.infer_cp_type(&bin.left)
                     };
                     let r_raw = if let Some(ref target_ty) = lhs_target_ty {
-                        if let Some(code) =
+                        if let Some(ptr_code) =
+                            self.try_emit_mut_capture_as_ptr(&bin.right, target_ty)
+                        {
+                            ptr_code
+                        } else if let Some(code) =
                             self.generate_expr_with_expected_fixed_array(&bin.right, target_ty)
                         {
                             code
@@ -1552,6 +1558,7 @@ impl Codegen {
                     if !matches!(&*bin.left, Expr::Ident(lid) if lid.sym == "_") {
                         if let Expr::Ident(id) = &*bin.right {
                             let is_id_borrow = self.var_borrow_sources.contains_key(&id.sym)
+                                || self.mut_borrow_loop_vars.contains(&id.sym)
                                 || (self.current_fn_params.contains(&id.sym)
                                     && !self.move_fn_params.contains(&id.sym));
                             if !is_id_borrow && self.locals.contains_key(&id.sym) {
@@ -1877,7 +1884,10 @@ impl Codegen {
                                 "if ({}) |{}{}| {{",
                                 test, ptr_prefix, cap_zig
                             ));
-                            let test_cp_ty = self.infer_cp_type(&i.test);
+                            let test_cp_ty = self.infer_cp_type(&i.test).map(|t| match t {
+                                Type::BorrowType { inner, .. } => *inner,
+                                other => other,
+                            });
                             let unwrapped_ty = match &test_cp_ty {
                                 Some(Type::Optional(inner)) => (**inner).clone(),
                                 Some(Type::ErrorUnion(inner)) => (**inner).clone(),
@@ -1885,17 +1895,16 @@ impl Codegen {
                                 Some(other) => other.clone(),
                                 None => Type::Any,
                             };
-                            let final_ty = if i.is_ptr_capture {
-                                Type::BorrowType {
+                            let zig_ty = if i.is_ptr_capture {
+                                self.map_type(&Type::BorrowType {
                                     is_mut: true,
                                     inner: Box::new(unwrapped_ty.clone()),
                                     lifetimes: vec![],
-                                }
+                                })
                             } else {
-                                unwrapped_ty.clone()
+                                self.map_type(&unwrapped_ty)
                             };
-                            let zig_ty = self.map_type(&final_ty);
-                            let prev_cp = self.var_cp_types.insert(cap.sym.clone(), final_ty);
+                            let prev_cp = self.var_cp_types.insert(cap.sym.clone(), unwrapped_ty);
                             let prev_l = self.locals.insert(cap.sym.clone(), zig_ty);
                             (prev_l, prev_cp, was_mut, prev_rename)
                         } else {
@@ -2086,7 +2095,10 @@ impl Codegen {
                             "{}{}while ({}) |{}{}|{} {{",
                             lbl_prefix, inline_prefix, test, ptr_prefix, cap_zig, cont_suffix
                         ));
-                        let test_cp_ty = self.infer_cp_type(&w.test);
+                        let test_cp_ty = self.infer_cp_type(&w.test).map(|t| match t {
+                            Type::BorrowType { inner, .. } => *inner,
+                            other => other,
+                        });
                         let unwrapped_ty = match &test_cp_ty {
                             Some(Type::Optional(inner)) => (**inner).clone(),
                             Some(Type::ErrorUnion(inner)) => (**inner).clone(),
@@ -2094,17 +2106,16 @@ impl Codegen {
                             Some(other) => other.clone(),
                             None => Type::Any,
                         };
-                        let final_ty = if w.is_ptr_capture {
-                            Type::BorrowType {
+                        let zig_ty = if w.is_ptr_capture {
+                            self.map_type(&Type::BorrowType {
                                 is_mut: true,
                                 inner: Box::new(unwrapped_ty.clone()),
                                 lifetimes: vec![],
-                            }
+                            })
                         } else {
-                            unwrapped_ty.clone()
+                            self.map_type(&unwrapped_ty)
                         };
-                        let zig_ty = self.map_type(&final_ty);
-                        let prev_cp = self.var_cp_types.insert(cap.sym.clone(), final_ty);
+                        let prev_cp = self.var_cp_types.insert(cap.sym.clone(), unwrapped_ty);
                         let prev_l = self.locals.insert(cap.sym.clone(), zig_ty);
                         (prev_l, prev_cp, was_mut, prev_rename)
                     } else {
@@ -3046,7 +3057,11 @@ impl Codegen {
                                         self.expected_box_trait = Some(tr_id.sym.clone());
                                     }
                                 }
-                                let e = if let Some(tuple_lit) =
+                                let e = if let Some(ptr_code) =
+                                    self.try_emit_mut_capture_as_ptr(arg, &fn_ok)
+                                {
+                                    ptr_code
+                                } else if let Some(tuple_lit) =
                                     self.generate_expr_with_expected_tuple(arg, &fn_ok)
                                 {
                                     tuple_lit
@@ -3072,13 +3087,23 @@ impl Codegen {
                             self.expected_box_trait = Some(tr_id.sym.clone());
                         }
                     }
-                    let e_raw = if let Some(ret_ty) = self.current_fn_ret_ty.clone() {
-                        if let Some(tuple_lit) =
-                            self.generate_expr_with_expected_tuple(arg, &ret_ty)
+                    let ret_target = match &self.current_fn_ret_ty {
+                        Some(Type::ErrorUnion(inner)) => Some((**inner).clone()),
+                        Some(Type::ResultType { ok, .. }) => Some((**ok).clone()),
+                        other => other.clone(),
+                    };
+                    let e_raw = if let Some(ref ret_ty) = self.current_fn_ret_ty.clone() {
+                        if let Some(ptr_code) = ret_target
+                            .as_ref()
+                            .and_then(|rt| self.try_emit_mut_capture_as_ptr(arg, rt))
+                        {
+                            ptr_code
+                        } else if let Some(tuple_lit) =
+                            self.generate_expr_with_expected_tuple(arg, ret_ty)
                         {
                             tuple_lit
                         } else if let Some(arr_lit) =
-                            self.generate_expr_with_expected_fixed_array(arg, &ret_ty)
+                            self.generate_expr_with_expected_fixed_array(arg, ret_ty)
                         {
                             arr_lit
                         } else {
@@ -3086,11 +3111,6 @@ impl Codegen {
                         }
                     } else {
                         self.generate_expr(arg)
-                    };
-                    let ret_target = match &self.current_fn_ret_ty {
-                        Some(Type::ErrorUnion(inner)) => Some((**inner).clone()),
-                        Some(Type::ResultType { ok, .. }) => Some((**ok).clone()),
-                        other => other.clone(),
                     };
                     let e = self.maybe_box_jsval(arg, e_raw, ret_target.as_ref());
                     self.expected_box_trait = old_box;
@@ -3709,6 +3729,9 @@ impl Codegen {
             && matches!(expr, Expr::Object(fields) if fields.is_empty())
         {
             return "{}".to_string();
+        }
+        if let Some(ptr_code) = self.try_emit_mut_capture_as_ptr(expr, field_ty) {
+            return ptr_code;
         }
         if let Some(fixed) = self.generate_expr_with_expected_fixed_array(expr, field_ty) {
             return fixed;
