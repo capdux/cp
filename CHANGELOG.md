@@ -95,3 +95,10 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 12)
 - `packages/registry.json`、`cp_agent_lib_ref.md`、`cp_pkg_ref.md`、`cp_agent_pkg_ref.md`：注册 `@cap/prompt-kit` 与 `@cap/agent-eval` 并刷新索引（2,602 条映射，2,245 可安装包）。
+
+### 新增 (Added — 2026-12-18 Batch 13)
+- `packages/@cap/agent-trace/{cap.json,src/index.cp}`、`cap/test/testCapAgentTrace.cp`：新增纯 CP OpenTelemetry GenAI Semantic Conventions (`gen_ai.*`) 链路追踪与 OTLP/JSON 导出包 `@cap/agent-trace`（929 行，W3C `traceparent`、敏感密钥自动脱敏与零泄漏 RAII，5/5 PASS）。
+
+### 修改 (Changed — 2026-12-18 Batch 13)
+- `cap/test/{test_sri,test_css_primitives,test_h2_frame,test_route_params}_production_deep.cp`：消除 Zig 原生类型与变量名冲突（`test_sri_production_deep.cp` 已 3/3 PASS），并精准定位 12/15 深度测试共性根因（`cpc` 模块化代码生成误将 CP ES-module `export` 发为 Zig C-ABI `pub export`）。
+- `packages/registry.json`、`cp_agent_lib_ref.md`、`cp_pkg_ref.md`、`cp_agent_pkg_ref.md`：注册 `@cap/agent-trace` 并刷新索引（2,603 条映射，2,246 可安装包）。

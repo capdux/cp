@@ -5,16 +5,16 @@ test("sri: compute, format, parse, and verify roundtrip for sha256/sha384/sha512
     const payload = "hello cp subresource integrity";
     let buf: [128]u8 = undefined;
 
-    const i256 = Integrity.compute(.sha256, payload) catch unreachable;
-    const s256 = i256.format(buf[0..]) catch unreachable;
+    const sri256 = Integrity.compute(.sha256, payload) catch unreachable;
+    const s256 = sri256.format(buf[0..]) catch unreachable;
     const p256 = Integrity.parse(s256) catch unreachable;
     expect(p256.tag == .sha256).toBeTrue();
-    expect(p256.eql(i256)).toBeTrue();
+    expect(p256.eql(sri256)).toBeTrue();
     expect(p256.verify(payload)).toBeTrue();
     expect(p256.verify("tampered")).toBeFalse();
 
-    const i512 = Integrity.compute(.sha512, payload) catch unreachable;
-    const s512 = i512.format(buf[0..]) catch unreachable;
+    const sri512 = Integrity.compute(.sha512, payload) catch unreachable;
+    const s512 = sri512.format(buf[0..]) catch unreachable;
     const p512 = Integrity.parse(s512) catch unreachable;
     expect(p512.tag == .sha512).toBeTrue();
     expect(p512.verify(payload)).toBeTrue();
@@ -46,10 +46,10 @@ test("sri: multi-token strongest algorithm selection, ?options, and sha1 hex", (
     // Multi-token header: sha256 + sha512 -> selects strongest (sha512)
     let b256: [128]u8 = undefined;
     let b512: [128]u8 = undefined;
-    const i256 = Integrity.compute(.sha256, "abc") catch unreachable;
-    const i512 = Integrity.compute(.sha512, "abc") catch unreachable;
-    const s256 = i256.format(b256[0..]) catch unreachable;
-    const s512 = i512.format(b512[0..]) catch unreachable;
+    const sri256 = Integrity.compute(.sha256, "abc") catch unreachable;
+    const sri512 = Integrity.compute(.sha512, "abc") catch unreachable;
+    const s256 = sri256.format(b256[0..]) catch unreachable;
+    const s512 = sri512.format(b512[0..]) catch unreachable;
 
     let combined: [256]u8 = undefined;
     @memcpy(combined[0..s256.len], s256);

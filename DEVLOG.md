@@ -63,3 +63,8 @@
 
 - **思路**：补齐面向多智能体工程的 Prompt/Skill 模板管理（防 XML 越界注入）与离线轨迹回归评测打分（`pass@k` + CI 评分卡）。
 - **验证**：`cap test -m cap/test/testCapPromptKit.cp cap/test/testCapAgentEval.cp` **10/10 PASS**（1.49s），均通过 `DebugAllocator` 零泄漏校验，已注册并提交推送。
+
+## 2026-12-18 (Batch 13) — `@cap/agent-trace` 与 25 深度测试清扫根因定位
+
+- **思路**：交付 OpenTelemetry GenAI 链路追踪包 `@cap/agent-trace`，并通过批量清扫 25 个 `toBeTrue` 深度测试，精准定位出 `cpc` 误将普通 ES `export fn`/`export const` 转译为 Zig C-ABI `pub export` 的共性编译器根因（影响 12/15 失败文件），下一批次直接从根上修复 `cpc`。
+- **验证**：`cap test -m cap/test/testCapAgentTrace.cp cap/test/test_sri_production_deep.cp` **8/8 PASS**（1.39s），已注册并提交推送。

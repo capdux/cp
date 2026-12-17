@@ -35130,6 +35130,18 @@
         "@cap/agent-eval"
       ],
       "summary": "Pure-CP offline Agent trajectory evaluator, declarative assertion grader, unbiased pass@k, P50/P95 latency, and CI Markdown/JSON scorecards"
+    },
+    {
+      "npm": "@opentelemetry/semantic-conventions-genai",
+      "cap": "@cap/agent-trace",
+      "kind": "package",
+      "aliases": [
+        "agent-trace",
+        "otel-genai",
+        "genai-trace",
+        "@cap/agent-trace"
+      ],
+      "summary": "Pure-CP OpenTelemetry GenAI Semantic Conventions (gen_ai.*) trace recorder, W3C traceparent propagator, secret redactor, and OTLP/HTTP JSON exporter"
     }
   ],
   "cap:task": {

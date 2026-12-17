@@ -50,10 +50,10 @@ test("route_params: parseURLPath standard paths, root, query, and source maps", 
 });
 
 test("route_params: parseURLPath edge cases (dot in dir, empty)", () => {
-    const p = parseURLPath("/v1.2/items");
-    expect(p.extname).toBe("");
-    expect(p.first_segment).toBe("v1.2");
-    expect(p.path).toBe("v1.2/items");
+    const parsed = parseURLPath("/v1.2/items");
+    expect(parsed.extname).toBe("");
+    expect(parsed.first_segment).toBe("v1.2");
+    expect(parsed.path).toBe("v1.2/items");
 
     const empty = parseURLPath("");
     expect(empty.path).toBe("");

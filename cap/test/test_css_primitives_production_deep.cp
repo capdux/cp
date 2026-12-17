@@ -8,14 +8,14 @@ import {
 } from "cap:css";
 
 test("css_primitives: Percentage and NumberOrPercentage parse, math, and toCss", () => {
-    const p = Percentage.parse("75%").?;
-    expect(p.v).toBe(0.75);
-    expect(p.asPercent()).toBe(75.0);
-    expect(p.add(Percentage.fromPercent(25.0)).v).toBe(1.0);
+    const pct = Percentage.parse("75%").?;
+    expect(pct.v).toBe(0.75);
+    expect(pct.asPercent()).toBe(75.0);
+    expect(pct.add(Percentage.fromPercent(25.0)).v).toBe(1.0);
     expect(Percentage.parse("50px") == null).toBeTrue();
 
     let buf: [32]u8 = undefined;
-    expect(p.toCss(buf[0..])).toBe("75%");
+    expect(pct.toCss(buf[0..])).toBe("75%");
 
     const np1 = NumberOrPercentage.parse("0.5").?;
     expect(np1.kind == .number).toBeTrue();

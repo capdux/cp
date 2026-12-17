@@ -1,0 +1,7 @@
+{
+  "name": "@cap/agent-trace",
+  "ver": "1.0.0",
+  "description": "Pure-CP OpenTelemetry GenAI Semantic Conventions (gen_ai.*) trace recorder, W3C traceparent propagator, secret redactor, and OTLP/JSON exporter for multi-tenant Agents",
+  "main": "src/index.cp",
+  "license": "Apache-2.0"
+}

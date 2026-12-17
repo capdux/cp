@@ -84,10 +84,10 @@ test("h2_frame: SettingsUnit 6-byte and StreamPriority 5-byte roundtrip", () => 
 
 test("h2_frame: short buffers and UInt31WithReserved boundary checks", () => {
     const short4: [4]u8 = [0x80, 0x00, 0x00, 0x05];
-    const u31 = UInt31WithReserved.decodeBe(short4[0..]) catch unreachable;
-    expect(u31.reserved).toBeTrue();
-    expect(u31.value).toBe(5);
-    expect(u31.toU32()).toBe(0x80000005);
+    const v31 = UInt31WithReserved.decodeBe(short4[0..]) catch unreachable;
+    expect(v31.reserved).toBeTrue();
+    expect(v31.value).toBe(5);
+    expect(v31.toU32()).toBe(0x80000005);
 
     const tiny: [3]u8 = [1, 2, 3];
     const r_hdr = FrameHeader.decode(tiny[0..]) catch null;
