@@ -692,6 +692,18 @@ impl Codegen {
                 }
                 class_order.push(c.ident.sym.clone());
                 self.class_defs.insert(c.ident.sym.clone(), c.clone());
+                fn register_nested_class_defs(
+                    class_defs: &mut std::collections::HashMap<String, Class>,
+                    prefix: &str,
+                    nested: &[Class],
+                ) {
+                    for nc in nested {
+                        let qname = format!("{}.{}", prefix, nc.ident.sym);
+                        class_defs.insert(qname.clone(), nc.clone());
+                        register_nested_class_defs(class_defs, &qname, &nc.nested_classes);
+                    }
+                }
+                register_nested_class_defs(&mut self.class_defs, &c.ident.sym, &c.nested_classes);
             }
             if let ModuleItem::Decl(Decl::Enum(e)) = item {
                 self.modular_imported_symbols.remove(&e.ident.sym);

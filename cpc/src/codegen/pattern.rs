@@ -1320,6 +1320,134 @@ impl Codegen {
         }
     }
 
+    fn collect_covered_uint_values(
+        pat: &Pattern,
+        max_val: u64,
+        covered: &mut std::collections::HashSet<u64>,
+    ) {
+        match pat {
+            Pattern::Lit(Lit::Int(v)) => {
+                if *v >= 0 && (*v as u64) <= max_val {
+                    covered.insert(*v as u64);
+                }
+            }
+            Pattern::Expr(e) => {
+                if let Expr::Lit(Lit::Int(v)) = &**e {
+                    if *v >= 0 && (*v as u64) <= max_val {
+                        covered.insert(*v as u64);
+                    }
+                }
+            }
+            Pattern::Range {
+                start: crate::ast::RangeBound::Int(s),
+                end: crate::ast::RangeBound::Int(e),
+                inclusive,
+            } => {
+                let end_incl = if *inclusive { *e } else { e.saturating_sub(1) };
+                if *s <= end_incl && end_incl >= 0 {
+                    let lo = (*s).max(0) as u64;
+                    let hi = (end_incl as u64).min(max_val);
+                    for v in lo..=hi {
+                        covered.insert(v);
+                    }
+                }
+            }
+            Pattern::Or(pats) => {
+                for p in pats {
+                    Self::collect_covered_uint_values(p, max_val, covered);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn collect_covered_bool_values(pat: &Pattern, has_true: &mut bool, has_false: &mut bool) {
+        match pat {
+            Pattern::Lit(Lit::Bool(b)) => {
+                if *b {
+                    *has_true = true;
+                } else {
+                    *has_false = true;
+                }
+            }
+            Pattern::Expr(e) => {
+                if let Expr::Lit(Lit::Bool(b)) = &**e {
+                    if *b {
+                        *has_true = true;
+                    } else {
+                        *has_false = true;
+                    }
+                }
+            }
+            Pattern::Or(pats) => {
+                for p in pats {
+                    Self::collect_covered_bool_values(p, has_true, has_false);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn is_exhaustive_small_int_or_bool(m: &MatchExpr, disc_cp_ty: Option<&Type>) -> bool {
+        let mut ty = match disc_cp_ty {
+            Some(t) => t,
+            None => return false,
+        };
+        while let Type::BorrowType { inner, .. } | Type::Aligned { inner, .. } = ty {
+            ty = inner;
+        }
+        match ty {
+            Type::Bool => {
+                let mut has_true = false;
+                let mut has_false = false;
+                for arm in &m.arms {
+                    if arm.guard.is_none() {
+                        Self::collect_covered_bool_values(&arm.pat, &mut has_true, &mut has_false);
+                    }
+                }
+                has_true && has_false
+            }
+            Type::Ref(id) if id.sym == "bool" => {
+                let mut has_true = false;
+                let mut has_false = false;
+                for arm in &m.arms {
+                    if arm.guard.is_none() {
+                        Self::collect_covered_bool_values(&arm.pat, &mut has_true, &mut has_false);
+                    }
+                }
+                has_true && has_false
+            }
+            Type::U8 => {
+                let total = 1usize << 8;
+                let max_val = (total - 1) as u64;
+                let mut covered = std::collections::HashSet::new();
+                for arm in &m.arms {
+                    if arm.guard.is_none() {
+                        Self::collect_covered_uint_values(&arm.pat, max_val, &mut covered);
+                    }
+                }
+                covered.len() == total
+            }
+            Type::Ref(id) if id.sym.starts_with('u') => {
+                if let Ok(bits) = id.sym[1..].parse::<u32>() {
+                    if (1..=8).contains(&bits) {
+                        let total = 1usize << bits;
+                        let max_val = (total - 1) as u64;
+                        let mut covered = std::collections::HashSet::new();
+                        for arm in &m.arms {
+                            if arm.guard.is_none() {
+                                Self::collect_covered_uint_values(&arm.pat, max_val, &mut covered);
+                            }
+                        }
+                        return covered.len() == total;
+                    }
+                }
+                false
+            }
+            _ => false,
+        }
+    }
+
     pub(crate) fn generate_switch(&mut self, m: &MatchExpr, is_expr: bool) -> String {
         let disc_cp_ty = self.infer_cp_type(&m.disc);
         self.check_switch_exhaustiveness(m, disc_cp_ty.as_ref());
@@ -1462,8 +1590,11 @@ impl Codegen {
                 false
             };
 
+            let is_exhaustive_small_int_or_bool =
+                Self::is_exhaustive_small_int_or_bool(m, disc_cp_ty.as_ref());
+
             for arm in &m.arms {
-                if is_exhaustive_enum
+                if (is_exhaustive_enum || is_exhaustive_small_int_or_bool)
                     && (matches!(arm.pat, Pattern::Wildcard)
                         || matches!(&arm.pat, Pattern::Ident(id) if id.sym == "_" || id.sym == "else"))
                 {
@@ -1646,7 +1777,11 @@ impl Codegen {
                     matches!(a.pat, Pattern::Enum(_))
                         || matches!(&a.pat, Pattern::Or(pats) if pats.iter().all(|p| matches!(p, Pattern::Enum(_))))
                 });
-            if !has_else && !is_exhaustive_enum && !all_arms_are_enums {
+            if !has_else
+                && !is_exhaustive_enum
+                && !is_exhaustive_small_int_or_bool
+                && !all_arms_are_enums
+            {
                 arms_code.push_str("else => unreachable,\n");
             }
             if is_expr {

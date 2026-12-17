@@ -253,3 +253,8 @@
 
 - **思路**：清扫 31 个文本/配置/模板/分词器/RAG 切片深度套件（原 24/31 → **31/31 PASS**），修复 `fuzzy`/`textdecode`/`textstream` 3 个标准库文件与 7 个测试套件。
 - **验证**：31 个深度套件联合跑测 **31/31 PASS**（23.9s），已提交推送。
+
+## 2026-12-18 (Batch 39a) — `cpc` 完备 `switch` (`u1`..`u8`/`bool`) & 嵌套 `struct` 字段生成修复
+
+- **思路**：在 `codegen/pattern.rs` 增加 `is_exhaustive_small_int_or_bool` 统计 `u1`..`u8` 与 `bool` 覆盖分支避免 Zig 0.17 `unreachable else prong`；移除 `parser/container.rs` 对嵌套容器的错误 `is_static = true` 覆盖，使 `Outer.Inner` 正常生成结构体字段而非 `pub var` 全局变量。
+- **验证**：Release `cpc` 原子部署生效，`testCpcExhaustiveSwitchAndNestedStruct.cp` (3/3) + `test_webauthn` (5/5) + `test_wkt` (5/5) 全绿，已提交推送。

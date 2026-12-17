@@ -275,3 +275,9 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 40b)
 - `lib/ds/fuzzy.cp`、`lib/textdecode/textdecode.cp`、`lib/textstream/textstream.cp` 与 7 个 `test_{dotenv_escape,dotenv_parse,fuzzy,kdl,structured_headers,textdecode,textstream}_production_deep.cp`：修复 `fuzzy.cp` 可选错误联合解包、`textdecode`/`textstream` 可变切片解引用与 7 个测试套件，Text/Config/Template/Tokenizer/RAG-Chunker 深度矩阵 **31/31 PASS**（原 24/31）。
+
+### 新增 (Added — 2026-12-18 Batch 39a)
+- `cap/test/testCpcExhaustiveSwitchAndNestedStruct.cp`：新增 `cpc` 小位宽无符号整型（`u1`..`u8`）/`bool` 完备 `switch` 免发 `else => unreachable,` 与嵌套 `struct` 正常字段生成永久回归测试（3/3 PASS）。
+
+### 修改 (Changed — 2026-12-18 Batch 39a)
+- `cpc/src/{parser/container.rs,codegen/pattern.rs,codegen/decl_class.rs,codegen/mod.rs}`（已同步 `cpc_dev` 并原子部署 Release `cpc`）：`generate_switch` 检测 `u1`..`u8`/`bool` 完备覆盖后省略 `else => unreachable,`；移除 `parser/container.rs` 嵌套 `struct` 强制 `is_static = true` 覆盖并在 `decl_class.rs`/`mod.rs` 完整发射与注册嵌套容器。

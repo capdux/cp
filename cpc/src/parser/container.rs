@@ -202,23 +202,33 @@ impl<'a> Parser<'a> {
         if self.peek() == Some(&Token::Static) {
             if !matches!(
                 self.peek_next(),
-                Some(Token::Fn) | Some(Token::Async) | Some(Token::Colon)
+                Some(Token::Fn)
+                    | Some(Token::Async)
+                    | Some(Token::Colon)
+                    | Some(Token::Struct)
+                    | Some(Token::Union)
+                    | Some(Token::Class)
+                    | Some(Token::Ref)
             ) && !matches!(self.peek_next(), Some(Token::Ident(id)) if id == "inline" || id == "extern" || id == "noinline")
             {
                 self.bump()?;
                 is_field_static = true;
             }
         }
-        if self.peek_next() != Some(&Token::Colon)
+        let is_nested_container = (self.peek_next() != Some(&Token::Colon)
             && matches!(
                 self.peek(),
                 Some(Token::Struct | Token::Union | Token::Class)
-            )
-        {
+            ))
+            || (matches!(self.peek(), Some(Token::Static | Token::Ref))
+                && matches!(
+                    self.peek_next(),
+                    Some(Token::Struct | Token::Union | Token::Class)
+                ));
+        if is_nested_container {
             let mut nested = self.parse_class()?;
             nested.meta.extend(meta_list);
             nested.is_pub = member_is_pub;
-            nested.is_static = true;
             acc.nested_classes.push(nested);
             return Ok(());
         }

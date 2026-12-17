@@ -428,12 +428,10 @@ impl Codegen {
             } else {
                 "pub "
             };
-            writeln!(
-                self.output,
+            self.writeln(&format!(
                 "{}const {} = {} {{",
                 cls_pub_prefix, class.ident.sym, struct_kind
-            )
-            .unwrap();
+            ));
         }
         self.indent();
         if let Some(m) = class.meta.iter().find(|m| m.name.sym == "align") {
@@ -613,9 +611,9 @@ impl Codegen {
                     default_init
                 ));
             }
-            for nc in &class.nested_classes {
-                self.generate_class_inner(nc, false);
-            }
+        }
+        for nc in &class.nested_classes {
+            self.generate_class_inner(nc, false);
         }
         if needs_trait_infra {
             self.writeln(&format!(
