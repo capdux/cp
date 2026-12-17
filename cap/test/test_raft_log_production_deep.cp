@@ -4,7 +4,7 @@ import { test, expect_eq } from "cap:test";
 import { RaftLog, RaftLogError, LogEntryInput } from "cap:db";
 import cap from "cap";
 
-test "raft_log: 1-based append and termAt/entryAt queries" {
+fn runTest1(): !void {
     let log = RaftLog.init(std.testing.allocator);
     defer log.deinit();
 
@@ -13,10 +13,10 @@ test "raft_log: 1-based append and termAt/entryAt queries" {
     expect_eq(log.lastTerm(), @as(u64, 0));
     expect_eq(try log.termAt(0), @as(u64, 0));
 
-    const i1 = try log.append(1, "cmd-1");
-    const i2 = try log.append(2, "cmd-2");
-    expect_eq(i1, @as(u64, 1));
-    expect_eq(i2, @as(u64, 2));
+    const idx1 = try log.append(1, "cmd-1");
+    const idx2 = try log.append(2, "cmd-2");
+    expect_eq(idx1, @as(u64, 1));
+    expect_eq(idx2, @as(u64, 2));
     expect_eq(log.lastIndex(), @as(u64, 2));
     expect_eq(log.lastTerm(), @as(u64, 2));
     expect_eq(try log.termAt(1), @as(u64, 1));
@@ -31,7 +31,7 @@ test "raft_log: 1-based append and termAt/entryAt queries" {
     expect_eq(oob == RaftLogError.OutOfBounds, true);
 }
 
-test "raft_log: appendIfMatch consistency check and conflict truncation" {
+fn runTest2(): !void {
     let log = RaftLog.init(std.testing.allocator);
     defer log.deinit();
 
@@ -42,17 +42,17 @@ test "raft_log: appendIfMatch consistency check and conflict truncation" {
     const mismatch_entries = [
         LogEntryInput { term: 2, data: "b3" },
     ];
-    const ok_bad_term = try log.appendIfMatch(2, 99, &mismatch_entries);
+    const ok_bad_term = try log.appendIfMatch(2, 99, mismatch_entries);
     expect_eq(ok_bad_term, false);
 
-    const ok_bad_idx = try log.appendIfMatch(10, 1, &mismatch_entries);
+    const ok_bad_idx = try log.appendIfMatch(10, 1, mismatch_entries);
     expect_eq(ok_bad_idx, false);
 
     const override_entries = [
         LogEntryInput { term: 2, data: "new-3" },
         LogEntryInput { term: 3, data: "new-4" },
     ];
-    const ok_good = try log.appendIfMatch(2, 1, &override_entries);
+    const ok_good = try log.appendIfMatch(2, 1, override_entries);
     expect_eq(ok_good, true);
     expect_eq(log.lastIndex(), @as(u64, 4));
     expect_eq(log.lastTerm(), @as(u64, 3));
@@ -64,7 +64,7 @@ test "raft_log: appendIfMatch consistency check and conflict truncation" {
     expect_eq(std.mem.eql(u8, e4.data, "new-4"), true);
 }
 
-test "raft_log: commitTo and appliedTo monotonic advance and rollback rejection" {
+fn runTest3(): !void {
     let log = RaftLog.init(std.testing.allocator);
     defer log.deinit();
 
@@ -90,7 +90,7 @@ test "raft_log: commitTo and appliedTo monotonic advance and rollback rejection"
     expect_eq(rollback_apply == RaftLogError.InvalidCommitIndex, true);
 }
 
-test "raft_log: compactTo prefix truncation and snapshot metadata retention" {
+fn runTest4(): !void {
     let log = RaftLog.init(std.testing.allocator);
     defer log.deinit();
 
@@ -123,7 +123,7 @@ test "raft_log: compactTo prefix truncation and snapshot metadata retention" {
     expect_eq(uncommit_compact == RaftLogError.InvalidCommitIndex, true);
 }
 
-test "raft_log: cap.raft_log dynamic mount and isUpToDate comparison" {
+fn runTest5(): !void {
     let log = cap.db.RaftLog.init(std.testing.allocator);
     defer log.deinit();
 
@@ -136,3 +136,23 @@ test "raft_log: cap.raft_log dynamic mount and isUpToDate comparison" {
     expect_eq(log.isUpToDate(2, 3), true);
     expect_eq(log.isUpToDate(2, 1), false);
 }
+
+test("raft_log: 1-based append and termAt/entryAt queries", () => {
+    runTest1() catch unreachable;
+});
+
+test("raft_log: appendIfMatch consistency check and conflict truncation", () => {
+    runTest2() catch unreachable;
+});
+
+test("raft_log: commitTo and appliedTo monotonic advance and rollback rejection", () => {
+    runTest3() catch unreachable;
+});
+
+test("raft_log: compactTo prefix truncation and snapshot metadata retention", () => {
+    runTest4() catch unreachable;
+});
+
+test("raft_log: cap.raft_log dynamic mount and isUpToDate comparison", () => {
+    runTest5() catch unreachable;
+});

@@ -168,3 +168,8 @@
 
 - **思路**：在 `Stmt::Return` / `VarDecl` / `Catch` 引入目标元组期望类型传播，将 `[a, b]` 降级为 Zig 元组 `.{ a, b }` 而非 `cp_array_lit`；同时引入 `cp_cast_float` 运行时编译期分派（整数走 `@floatFromInt`、浮点走 `@floatCast`）并放开 `u<N>`/`i<N>`（`u21`/`u24` 等）函数式转型。
 - **验证**：Release `cpc` 原子部署生效，`testCpcTupleReturnAndPrimCast.cp` **3/3 PASS**，已提交推送。
+
+## 2026-12-18 (Batch 31b) — Cache/Raft/Metrics/PromQL & Prompt AI (31/31) 深度套件全绿
+
+- **思路**：清扫 15 个 Cache/LRU/Raft/Metrics/PromQL/Logger/Pipeline/SkipList 套件与 16 个 `prompt_*` AI 工程套件（原 22/31 → **31/31 PASS**），修复 7 个标准库缺陷（`logger/kv` trait 冲突、`ml/logreg` 可变切片解引用、`raft/types`、`sys/pipeline`、`time/prometheus`、`time/promql`）。
+- **验证**：31 个深度套件联合跑测 **31/31 PASS**（25.3s），已提交推送。

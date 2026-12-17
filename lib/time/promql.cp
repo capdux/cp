@@ -134,8 +134,9 @@ export struct BinaryExpr {
         alloc.destroy(_.lhs);
         _.rhs.deinit(alloc);
         alloc.destroy(_.rhs);
-        if (m := &_.matching) {
-            m.deinit(alloc);
+        if (m := _.matching) {
+            let mut_m = m;
+            mut_m.deinit(alloc);
         }
     }
 }
@@ -179,7 +180,7 @@ export struct ParenExpr {
     }
 }
 
-export union Expr {
+export union(enum) Expr {
     NumberLiteral: f64,
     StringLiteral: []const u8,
     Vector: VectorSelector,
@@ -669,8 +670,9 @@ struct Parser {
 
             let matching = _.parseVectorMatching()?;
             errdefer {
-                if (m := &matching) {
-                    m.deinit(_.alloc);
+                if (m := matching) {
+                    let mut_m = m;
+                    mut_m.deinit(_.alloc);
                 }
             }
 

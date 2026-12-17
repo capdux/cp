@@ -203,3 +203,6 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 31a)
 - `cpc/src/codegen/{stmt.rs,prelude.rs,runtime_emit.rs,expr/error_flow.rs,expr/ops.rs,expr/call.rs,types/infer_cp.rs}`（已同步 `cpc_dev` 并原子部署 Release `cpc`）：新增 `unwrap_target_tuple` 使 `[a, b]` 在元组/可选/错误联合目标类型下发射 Zig 元组 `.{ a, b }`；新增 `cp_cast_float` 与 `u<N>`/`i<N>`（`1<=N<=128`）函数式原语转型支持。
+
+### 修改 (Changed — 2026-12-18 Batch 31b)
+- `lib/logger/{kv,index}.cp`、`lib/ml/logreg.cp`、`lib/raft/types.cp`、`lib/sys/pipeline.cp`、`lib/time/{prometheus,promql}.cp` 与 8 个 `test_{logreg,prompt_guardrail_scanner,pipeline,prometheus,promql,raft,raft_log,skiplist}_production_deep.cp`：修复 `logger` trait 命名冲突、`logreg` 多余解引用、`raft/types` 值接收者、`pipeline` 错误联合签名、`prometheus` struct 值返回与 `promql` tagged union，Cache/Raft/Metrics/PromQL & Prompt AI 深度矩阵 **31/31 PASS**（原 22/31）。

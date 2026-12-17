@@ -142,7 +142,7 @@ pub fn logLossBinary(probs: []const f64, y: []const f64): f64? {
 /// Returns `false` on empty input, insufficient output buffer, or non-finite logits.
 pub fn softmax(logits: []const f64, probs_out: *[]f64): bool {
     const n = logits.len;
-    if (n == 0 || probs_out.*.len < n) {
+    if (n == 0 || probs_out.len < n) {
         return false;
     }
     let max_v = logits[0];
@@ -165,7 +165,7 @@ pub fn softmax(logits: []const f64, probs_out: *[]f64): bool {
     let j: usize = 0;
     while (j < n) {
         const e = @exp(logits[j] - max_v);
-        probs_out.*[j] = e;
+        probs_out[j] = e;
         sum_e += e;
         j += 1;
     }
@@ -175,7 +175,7 @@ pub fn softmax(logits: []const f64, probs_out: *[]f64): bool {
 
     let k: usize = 0;
     while (k < n) {
-        probs_out.*[k] = probs_out.*[k] / sum_e;
+        probs_out[k] = probs_out[k] / sum_e;
         k += 1;
     }
     return true;
@@ -239,7 +239,7 @@ pub fn fitBinary(
     if (x.len / n_samples < n_features || y.len < n_samples) {
         return null;
     }
-    if (w_out.*.len < n_features || grad_scratch.*.len < n_features) {
+    if (w_out.len < n_features || grad_scratch.len < n_features) {
         return null;
     }
 
@@ -263,8 +263,8 @@ pub fn fitBinary(
     // Initialize weights and bias to zero
     let init_j: usize = 0;
     while (init_j < n_features) {
-        w_out.*[init_j] = 0.0;
-        grad_scratch.*[init_j] = 0.0;
+        w_out[init_j] = 0.0;
+        grad_scratch[init_j] = 0.0;
         init_j += 1;
     }
 
@@ -280,7 +280,7 @@ pub fn fitBinary(
     while (iters < cfg.max_iter) {
         let j_zero: usize = 0;
         while (j_zero < n_features) {
-            grad_scratch.*[j_zero] = 0.0;
+            grad_scratch[j_zero] = 0.0;
             j_zero += 1;
         }
 
@@ -292,7 +292,7 @@ pub fn fitBinary(
             let z = bias;
             let j: usize = 0;
             while (j < n_features) {
-                z += w_out.*[j] * x[row_off + j];
+                z += w_out[j] * x[row_off + j];
                 j += 1;
             }
             const yi = y[i];
@@ -301,7 +301,7 @@ pub fn fitBinary(
             grad_b += diff;
             let k: usize = 0;
             while (k < n_features) {
-                grad_scratch.*[k] += diff * x[row_off + k];
+                grad_scratch[k] += diff * x[row_off + k];
                 k += 1;
             }
             i += 1;
@@ -312,10 +312,10 @@ pub fn fitBinary(
         let g2: f64 = grad_b * grad_b;
         let f: usize = 0;
         while (f < n_features) {
-            const wf = w_out.*[f];
+            const wf = w_out[f];
             reg_sum += wf * wf;
-            const gf = grad_scratch.*[f] * inv_n + cfg.l2_reg * wf;
-            grad_scratch.*[f] = gf;
+            const gf = grad_scratch[f] * inv_n + cfg.l2_reg * wf;
+            grad_scratch[f] = gf;
             g2 += gf * gf;
             f += 1;
         }
@@ -339,9 +339,9 @@ pub fn fitBinary(
                 y,
                 n_samples,
                 n_features,
-                w_out.*,
+                w_out,
                 bias,
-                grad_scratch.*,
+                grad_scratch,
                 grad_b,
                 trial,
                 cfg.l2_reg,
@@ -362,7 +362,7 @@ pub fn fitBinary(
 
         let u: usize = 0;
         while (u < n_features) {
-            w_out.*[u] -= trial * grad_scratch.*[u];
+            w_out[u] -= trial * grad_scratch[u];
             u += 1;
         }
         bias -= trial * grad_b;
@@ -377,7 +377,7 @@ pub fn fitBinary(
     if (!converged) {
         let j_zero: usize = 0;
         while (j_zero < n_features) {
-            grad_scratch.*[j_zero] = 0.0;
+            grad_scratch[j_zero] = 0.0;
             j_zero += 1;
         }
         let loss_sum: f64 = 0.0;
@@ -388,7 +388,7 @@ pub fn fitBinary(
             let z = bias;
             let j: usize = 0;
             while (j < n_features) {
-                z += w_out.*[j] * x[row_off + j];
+                z += w_out[j] * x[row_off + j];
                 j += 1;
             }
             const yi = y[i];
@@ -397,7 +397,7 @@ pub fn fitBinary(
             grad_b += diff;
             let k: usize = 0;
             while (k < n_features) {
-                grad_scratch.*[k] += diff * x[row_off + k];
+                grad_scratch[k] += diff * x[row_off + k];
                 k += 1;
             }
             i += 1;
@@ -407,10 +407,10 @@ pub fn fitBinary(
         let g2: f64 = grad_b * grad_b;
         let f: usize = 0;
         while (f < n_features) {
-            const wf = w_out.*[f];
+            const wf = w_out[f];
             reg_sum += wf * wf;
-            const gf = grad_scratch.*[f] * inv_n + cfg.l2_reg * wf;
-            grad_scratch.*[f] = gf;
+            const gf = grad_scratch[f] * inv_n + cfg.l2_reg * wf;
+            grad_scratch[f] = gf;
             g2 += gf * gf;
             f += 1;
         }
@@ -495,7 +495,7 @@ fn evalMultinomialLossTrial(
                 z += wcj * x[row_off + j];
                 j += 1;
             }
-            prob_s.*[c] = z;
+            prob_s[c] = z;
             if (c == 0 || z > max_z) {
                 max_z = z;
             }
@@ -504,11 +504,11 @@ fn evalMultinomialLossTrial(
         let sum_e: f64 = 0.0;
         let c2: usize = 0;
         while (c2 < n_classes) {
-            sum_e += @exp(prob_s.*[c2] - max_z);
+            sum_e += @exp(prob_s[c2] - max_z);
             c2 += 1;
         }
         const lse = max_z + @log(sum_e);
-        loss_sum += lse - prob_s.*[y_class[i]];
+        loss_sum += lse - prob_s[y_class[i]];
         i += 1;
     }
 
@@ -548,10 +548,10 @@ pub fn fitMultinomial(
     if (x.len / n_samples < n_features || y_class.len < n_samples) {
         return null;
     }
-    if (w_out.*.len / n_classes < n_features || grad_w_s.*.len / n_classes < n_features) {
+    if (w_out.len / n_classes < n_features || grad_w_s.len / n_classes < n_features) {
         return null;
     }
-    if (b_out.*.len < n_classes || grad_b_s.*.len < n_classes || prob_s.*.len < n_classes) {
+    if (b_out.len < n_classes || grad_b_s.len < n_classes || prob_s.len < n_classes) {
         return null;
     }
 
@@ -574,15 +574,15 @@ pub fn fitMultinomial(
     const w_total = n_classes * n_features;
     let wi: usize = 0;
     while (wi < w_total) {
-        w_out.*[wi] = 0.0;
-        grad_w_s.*[wi] = 0.0;
+        w_out[wi] = 0.0;
+        grad_w_s[wi] = 0.0;
         wi += 1;
     }
     let ci: usize = 0;
     while (ci < n_classes) {
-        b_out.*[ci] = 0.0;
-        grad_b_s.*[ci] = 0.0;
-        prob_s.*[ci] = 0.0;
+        b_out[ci] = 0.0;
+        grad_b_s[ci] = 0.0;
+        prob_s[ci] = 0.0;
         ci += 1;
     }
 
@@ -597,12 +597,12 @@ pub fn fitMultinomial(
     while (iters < cfg.max_iter) {
         let wz: usize = 0;
         while (wz < w_total) {
-            grad_w_s.*[wz] = 0.0;
+            grad_w_s[wz] = 0.0;
             wz += 1;
         }
         let bz: usize = 0;
         while (bz < n_classes) {
-            grad_b_s.*[bz] = 0.0;
+            grad_b_s[bz] = 0.0;
             bz += 1;
         }
 
@@ -614,13 +614,13 @@ pub fn fitMultinomial(
             let c: usize = 0;
             while (c < n_classes) {
                 const w_off = c * n_features;
-                let z = b_out.*[c];
+                let z = b_out[c];
                 let j: usize = 0;
                 while (j < n_features) {
-                    z += w_out.*[w_off + j] * x[row_off + j];
+                    z += w_out[w_off + j] * x[row_off + j];
                     j += 1;
                 }
-                prob_s.*[c] = z;
+                prob_s[c] = z;
                 if (c == 0 || z > max_z) {
                     max_z = z;
                 }
@@ -628,12 +628,12 @@ pub fn fitMultinomial(
             }
 
             const y_c = y_class[i];
-            const z_true = prob_s.*[y_c];
+            const z_true = prob_s[y_c];
             let sum_e: f64 = 0.0;
             let c2: usize = 0;
             while (c2 < n_classes) {
-                const e = @exp(prob_s.*[c2] - max_z);
-                prob_s.*[c2] = e;
+                const e = @exp(prob_s[c2] - max_z);
+                prob_s[c2] = e;
                 sum_e += e;
                 c2 += 1;
             }
@@ -641,13 +641,13 @@ pub fn fitMultinomial(
 
             let c3: usize = 0;
             while (c3 < n_classes) {
-                const p = prob_s.*[c3] / sum_e;
+                const p = prob_s[c3] / sum_e;
                 const diff = if (c3 == y_c) p - 1.0 else p;
-                grad_b_s.*[c3] += diff;
+                grad_b_s[c3] += diff;
                 const w_off = c3 * n_features;
                 let j2: usize = 0;
                 while (j2 < n_features) {
-                    grad_w_s.*[w_off + j2] += diff * x[row_off + j2];
+                    grad_w_s[w_off + j2] += diff * x[row_off + j2];
                     j2 += 1;
                 }
                 c3 += 1;
@@ -659,17 +659,17 @@ pub fn fitMultinomial(
         let g2: f64 = 0.0;
         let c4: usize = 0;
         while (c4 < n_classes) {
-            const gb = grad_b_s.*[c4] * inv_n;
-            grad_b_s.*[c4] = gb;
+            const gb = grad_b_s[c4] * inv_n;
+            grad_b_s[c4] = gb;
             g2 += gb * gb;
             c4 += 1;
         }
         let f: usize = 0;
         while (f < w_total) {
-            const wf = w_out.*[f];
+            const wf = w_out[f];
             reg_sum += wf * wf;
-            const gf = grad_w_s.*[f] * inv_n + cfg.l2_reg * wf;
-            grad_w_s.*[f] = gf;
+            const gf = grad_w_s[f] * inv_n + cfg.l2_reg * wf;
+            grad_w_s[f] = gf;
             g2 += gf * gf;
             f += 1;
         }
@@ -694,10 +694,10 @@ pub fn fitMultinomial(
                 n_samples,
                 n_features,
                 n_classes,
-                w_out.*,
-                b_out.*,
-                grad_w_s.*,
-                grad_b_s.*,
+                w_out,
+                b_out,
+                grad_w_s,
+                grad_b_s,
                 prob_s,
                 trial,
                 cfg.l2_reg,
@@ -718,12 +718,12 @@ pub fn fitMultinomial(
 
         let u: usize = 0;
         while (u < w_total) {
-            w_out.*[u] -= trial * grad_w_s.*[u];
+            w_out[u] -= trial * grad_w_s[u];
             u += 1;
         }
         let uc: usize = 0;
         while (uc < n_classes) {
-            b_out.*[uc] -= trial * grad_b_s.*[uc];
+            b_out[uc] -= trial * grad_b_s[uc];
             uc += 1;
         }
         cur_loss = next_loss;
@@ -736,12 +736,12 @@ pub fn fitMultinomial(
     if (!converged) {
         let wz: usize = 0;
         while (wz < w_total) {
-            grad_w_s.*[wz] = 0.0;
+            grad_w_s[wz] = 0.0;
             wz += 1;
         }
         let bz: usize = 0;
         while (bz < n_classes) {
-            grad_b_s.*[bz] = 0.0;
+            grad_b_s[bz] = 0.0;
             bz += 1;
         }
         let loss_sum: f64 = 0.0;
@@ -752,38 +752,38 @@ pub fn fitMultinomial(
             let c: usize = 0;
             while (c < n_classes) {
                 const w_off = c * n_features;
-                let z = b_out.*[c];
+                let z = b_out[c];
                 let j: usize = 0;
                 while (j < n_features) {
-                    z += w_out.*[w_off + j] * x[row_off + j];
+                    z += w_out[w_off + j] * x[row_off + j];
                     j += 1;
                 }
-                prob_s.*[c] = z;
+                prob_s[c] = z;
                 if (c == 0 || z > max_z) {
                     max_z = z;
                 }
                 c += 1;
             }
             const y_c = y_class[i];
-            const z_true = prob_s.*[y_c];
+            const z_true = prob_s[y_c];
             let sum_e: f64 = 0.0;
             let c2: usize = 0;
             while (c2 < n_classes) {
-                const e = @exp(prob_s.*[c2] - max_z);
-                prob_s.*[c2] = e;
+                const e = @exp(prob_s[c2] - max_z);
+                prob_s[c2] = e;
                 sum_e += e;
                 c2 += 1;
             }
             loss_sum += (max_z + @log(sum_e)) - z_true;
             let c3: usize = 0;
             while (c3 < n_classes) {
-                const p = prob_s.*[c3] / sum_e;
+                const p = prob_s[c3] / sum_e;
                 const diff = if (c3 == y_c) p - 1.0 else p;
-                grad_b_s.*[c3] += diff;
+                grad_b_s[c3] += diff;
                 const w_off = c3 * n_features;
                 let j2: usize = 0;
                 while (j2 < n_features) {
-                    grad_w_s.*[w_off + j2] += diff * x[row_off + j2];
+                    grad_w_s[w_off + j2] += diff * x[row_off + j2];
                     j2 += 1;
                 }
                 c3 += 1;
@@ -794,17 +794,17 @@ pub fn fitMultinomial(
         let g2: f64 = 0.0;
         let c4: usize = 0;
         while (c4 < n_classes) {
-            const gb = grad_b_s.*[c4] * inv_n;
-            grad_b_s.*[c4] = gb;
+            const gb = grad_b_s[c4] * inv_n;
+            grad_b_s[c4] = gb;
             g2 += gb * gb;
             c4 += 1;
         }
         let f: usize = 0;
         while (f < w_total) {
-            const wf = w_out.*[f];
+            const wf = w_out[f];
             reg_sum += wf * wf;
-            const gf = grad_w_s.*[f] * inv_n + cfg.l2_reg * wf;
-            grad_w_s.*[f] = gf;
+            const gf = grad_w_s[f] * inv_n + cfg.l2_reg * wf;
+            grad_w_s[f] = gf;
             g2 += gf * gf;
             f += 1;
         }
@@ -836,7 +836,7 @@ pub fn predictProbaMultinomial(
     if (n_classes < 2 || n_features == 0) {
         return false;
     }
-    if (sample.len != n_features || b.len < n_classes || w.len / n_classes < n_features || proba_out.*.len < n_classes) {
+    if (sample.len != n_features || b.len < n_classes || w.len / n_classes < n_features || proba_out.len < n_classes) {
         return false;
     }
     let j_chk: usize = 0;
@@ -868,7 +868,7 @@ pub fn predictProbaMultinomial(
         if (!isFinite(z)) {
             return false;
         }
-        proba_out.*[c] = z;
+        proba_out[c] = z;
         if (c == 0 || z > max_z) {
             max_z = z;
         }
@@ -878,8 +878,8 @@ pub fn predictProbaMultinomial(
     let sum_e: f64 = 0.0;
     let c2: usize = 0;
     while (c2 < n_classes) {
-        const e = @exp(proba_out.*[c2] - max_z);
-        proba_out.*[c2] = e;
+        const e = @exp(proba_out[c2] - max_z);
+        proba_out[c2] = e;
         sum_e += e;
         c2 += 1;
     }
@@ -888,7 +888,7 @@ pub fn predictProbaMultinomial(
     }
     let c3: usize = 0;
     while (c3 < n_classes) {
-        proba_out.*[c3] = proba_out.*[c3] / sum_e;
+        proba_out[c3] = proba_out[c3] / sum_e;
         c3 += 1;
     }
     return true;
@@ -908,11 +908,11 @@ pub fn predictClassMultinomial(
         return null;
     }
     let best_cls: usize = 0;
-    let best_p = proba_scratch.*[0];
+    let best_p = proba_scratch[0];
     let c: usize = 1;
     while (c < n_classes) {
-        if (proba_scratch.*[c] > best_p) {
-            best_p = proba_scratch.*[c];
+        if (proba_scratch[c] > best_p) {
+            best_p = proba_scratch[c];
             best_cls = c;
         }
         c += 1;

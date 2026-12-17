@@ -6,7 +6,7 @@ import { test, expect_eq } from "cap:test";
 import cap from "cap";
 import { SkipList, SkipEntry, SkipListError } from "cap:ds";
 
-test("1. out-of-order 1024-key insertion, strict lexicographical rangeScan, upsert overwrite and key ownership") {
+fn runTest1(): !void {
     const alloc = std.testing.allocator;
     let sl = SkipList<i64>.init(alloc)?;
     defer sl.deinit();
@@ -71,7 +71,7 @@ test("1. out-of-order 1024-key insertion, strict lexicographical rangeScan, upse
     expect_eq(std.mem.eql(u8, sub[99].key, "k:0199"), true);
 }
 
-test("2. lowerBound, first, last, empty table and boundary key lookups") {
+fn runTest2(): !void {
     const alloc = std.testing.allocator;
     let sl = SkipList<i32>.init(alloc)?;
     defer sl.deinit();
@@ -116,7 +116,7 @@ test("2. lowerBound, first, last, empty table and boundary key lookups") {
     expect_eq(sl.lowerBound("z") == null, true);
 }
 
-test("3. bulk removeKey structural integrity, tail tracking and clear reset") {
+fn runTest3(): !void {
     const alloc = std.testing.allocator;
     let sl = SkipList<usize>.initWithSeed(alloc, 16, 12345)?;
     defer sl.deinit();
@@ -171,7 +171,7 @@ test("3. bulk removeKey structural integrity, tail tracking and clear reset") {
     expect_eq(std.mem.eql(u8, sl.last().?.key, "reused"), true);
 }
 
-test("4. InvalidMaxLevel, InvalidRange error guards and zero-length empty key boundary") {
+fn runTest4(): !void {
     const alloc = std.testing.allocator;
 
     // InvalidMaxLevel: 0 and 33 (> 32)
@@ -216,9 +216,9 @@ test("4. InvalidMaxLevel, InvalidRange error guards and zero-length empty key bo
     expect_eq(std.mem.eql(u8, sl.first().?.key, "a"), true);
 }
 
-test("5. cap.skiplist dynamic mounting, 32-level tower and std.testing.allocator zero-leak check") {
+fn runTest5(): !void {
     const alloc = std.testing.allocator;
-    let sl = cap.ds.SkipList<i64>.initWithSeed(alloc, 32, 987654321)?;
+    let sl = cap.ds.SkipList(i64).initWithSeed(alloc, 32, 987654321)?;
     defer sl.deinit();
 
     * = sl.upsert("wal:003", 300)?;
@@ -240,3 +240,23 @@ test("5. cap.skiplist dynamic mounting, 32-level tower and std.testing.allocator
     expect_eq(std.mem.eql(u8, sl.first().?.key, "wal:002"), true);
     expect_eq(std.mem.eql(u8, sl.last().?.key, "wal:002"), true);
 }
+
+test("1. out-of-order 1024-key insertion, strict lexicographical rangeScan, upsert overwrite and key ownership", () => {
+    runTest1() catch unreachable;
+});
+
+test("2. lowerBound, first, last, empty table and boundary key lookups", () => {
+    runTest2() catch unreachable;
+});
+
+test("3. bulk removeKey structural integrity, tail tracking and clear reset", () => {
+    runTest3() catch unreachable;
+});
+
+test("4. InvalidMaxLevel, InvalidRange error guards and zero-length empty key boundary", () => {
+    runTest4() catch unreachable;
+});
+
+test("5. cap.skiplist dynamic mounting, 32-level tower and std.testing.allocator zero-leak check", () => {
+    runTest5() catch unreachable;
+});

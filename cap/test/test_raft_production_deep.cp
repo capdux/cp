@@ -15,7 +15,7 @@ import {
     deinitActions,
 } from "cap:raft";
 
-test("raft 3-node election and higher term step-down") {
+test("raft 3-node election and higher term step-down", () => {
     const alloc = std.testing.allocator;
     const p1: [2]u64 = [ 2, 3 ];
     const p2: [2]u64 = [ 1, 3 ];
@@ -59,8 +59,8 @@ test("raft 3-node election and higher term step-down") {
     }
     defer deinitActions(alloc, tick_actions);
 
-    try expect_eq(n1.role == Role.Candidate, true);
-    try expect_eq(n1.current_term, @as(u64, 1));
+    expect_eq(n1.role == Role.Candidate, true);
+    expect_eq(n1.current_term, @as(u64, 1));
 
     // Deliver RequestVote to n2 and n3
     for (act of tick_actions) {
@@ -69,13 +69,13 @@ test("raft 3-node election and higher term step-down") {
                 if (sv.target_id == 2) {
                     let vr = try n2.handleRequestVote(sv.req);
                     defer vr.deinit(alloc);
-                    try expect_eq(vr.resp.vote_granted, true);
+                    expect_eq(vr.resp.vote_granted, true);
                     const resp_acts = try n1.handleRequestVoteResp(vr.resp);
                     deinitActions(alloc, resp_acts);
                 } else if (sv.target_id == 3) {
                     let vr = try n3.handleRequestVote(sv.req);
                     defer vr.deinit(alloc);
-                    try expect_eq(vr.resp.vote_granted, true);
+                    expect_eq(vr.resp.vote_granted, true);
                     const resp_acts = try n1.handleRequestVoteResp(vr.resp);
                     deinitActions(alloc, resp_acts);
                 }
@@ -84,7 +84,7 @@ test("raft 3-node election and higher term step-down") {
         }
     }
 
-    try expect_eq(n1.role == Role.Leader, true);
+    expect_eq(n1.role == Role.Leader, true);
 
     // Higher term RequestVote forces n1 to step down to Follower and clear voted_for
     let higher_vr = try n1.handleRequestVote(RequestVoteReq{
@@ -95,13 +95,13 @@ test("raft 3-node election and higher term step-down") {
     });
     defer higher_vr.deinit(alloc);
 
-    try expect_eq(n1.role == Role.Follower, true);
-    try expect_eq(n1.current_term, @as(u64, 5));
-    try expect_eq(higher_vr.resp.vote_granted, true);
-    try expect_eq(n1.voted_for.?, @as(u64, 2));
-}
+    expect_eq(n1.role == Role.Follower, true);
+    expect_eq(n1.current_term, @as(u64, 5));
+    expect_eq(higher_vr.resp.vote_granted, true);
+    expect_eq(n1.voted_for.?, @as(u64, 2));
+});
 
-test("raft multi-node log replication commit and ApplyEntry") {
+test("raft multi-node log replication commit and ApplyEntry", () => {
     const alloc = std.testing.allocator;
     const p1: [2]u64 = [ 2, 3 ];
     const p2: [2]u64 = [ 1, 3 ];
@@ -130,7 +130,7 @@ test("raft multi-node log replication commit and ApplyEntry") {
             else => {},
         }
     }
-    try expect_eq(n1.role == Role.Leader, true);
+    expect_eq(n1.role == Role.Leader, true);
 
     // Propose two commands on Leader
     const prop1 = try n1.propose("set x=10");
@@ -145,7 +145,7 @@ test("raft multi-node log replication commit and ApplyEntry") {
                 if (sa.target_id == 2) {
                     let ar = try n2.handleAppendEntries(sa.asReq());
                     defer ar.deinit(alloc);
-                    try expect_eq(ar.resp.success, true);
+                    expect_eq(ar.resp.success, true);
                     const resp_acts = try n1.handleAppendEntriesResp(ar.resp);
                     defer deinitActions(alloc, resp_acts);
                     for (ra of resp_acts) {
@@ -160,9 +160,9 @@ test("raft multi-node log replication commit and ApplyEntry") {
         }
     }
 
-    try expect_eq(n1.commit_index, @as(u64, 2));
-    try expect_eq(n1.last_applied, @as(u64, 2));
-    try expect_eq(applied_on_leader, @as(usize, 2));
+    expect_eq(n1.commit_index, @as(u64, 2));
+    expect_eq(n1.last_applied, @as(u64, 2));
+    expect_eq(applied_on_leader, @as(usize, 2));
 
     // Heartbeat propagates leader_commit=2 to n2 and triggers ApplyEntry on follower
     const hb_acts = try n1.propose("set z=30");
@@ -185,11 +185,11 @@ test("raft multi-node log replication commit and ApplyEntry") {
             else => {},
         }
     }
-    try expect_eq(n2.commit_index, @as(u64, 2));
-    try expect_eq(applied_on_follower, @as(usize, 2));
-}
+    expect_eq(n2.commit_index, @as(u64, 2));
+    expect_eq(applied_on_follower, @as(usize, 2));
+});
 
-test("raft conflict truncation recovery and 5.4.2 current-term commit rule") {
+test("raft conflict truncation recovery and 5.4.2 current-term commit rule", () => {
     const alloc = std.testing.allocator;
     const p1: [2]u64 = [ 2, 3 ];
     const p2: [2]u64 = [ 1, 3 ];
@@ -226,21 +226,21 @@ test("raft conflict truncation recovery and 5.4.2 current-term commit rule") {
     };
     let fail_res = try follower.handleAppendEntries(stale_req);
     defer fail_res.deinit(alloc);
-    try expect_eq(fail_res.resp.success, false);
-    try expect_eq(fail_res.resp.conflict_term, @as(u64, 2));
-    try expect_eq(fail_res.resp.conflict_index, @as(u64, 2));
+    expect_eq(fail_res.resp.success, false);
+    expect_eq(fail_res.resp.conflict_term, @as(u64, 2));
+    expect_eq(fail_res.resp.conflict_index, @as(u64, 2));
 
     // Leader processes conflict response -> rolls back next_index to 2 and sends AppendEntries
     const retry_acts = try leader.handleAppendEntriesResp(fail_res.resp);
     defer deinitActions(alloc, retry_acts);
-    try expect_eq(leader.next_index.items[0], @as(u64, 2));
+    expect_eq(leader.next_index.items[0], @as(u64, 2));
 
     // Raft §5.4.2 check: even if old term 1 entry is replicated on majority,
     // leader in term 3 MUST NOT advance commit_index until a term 3 entry is committed.
     leader.match_index.items[0] = 1;
     const dummy_ack = try leader.handleAppendEntriesResp(fail_res.resp);
     deinitActions(alloc, dummy_ack);
-    try expect_eq(leader.commit_index, @as(u64, 0));
+    expect_eq(leader.commit_index, @as(u64, 0));
 
     // Now propose a term 3 entry and replicate to follower -> truncates stale term 2 and commits both!
     const prop_acts = try leader.propose("term3_cmd");
@@ -251,19 +251,19 @@ test("raft conflict truncation recovery and 5.4.2 current-term commit rule") {
                 if (sa.target_id == 2) {
                     let ok_res = try follower.handleAppendEntries(sa.asReq());
                     defer ok_res.deinit(alloc);
-                    try expect_eq(ok_res.resp.success, true);
-                    try expect_eq(follower.log.lastIndex(), @as(u64, 2));
-                    try expect_eq(follower.log.termAt(2).?, @as(u64, 3));
+                    expect_eq(ok_res.resp.success, true);
+                    expect_eq(follower.log.lastIndex(), @as(u64, 2));
+                    expect_eq(follower.log.termAt(2).?, @as(u64, 3));
                     deinitActions(alloc, try leader.handleAppendEntriesResp(ok_res.resp));
                 }
             },
             else => {},
         }
     }
-    try expect_eq(leader.commit_index, @as(u64, 2));
-}
+    expect_eq(leader.commit_index, @as(u64, 2));
+});
 
-test("raft log compactTo snapshot baseline and boundaries") {
+test("raft log compactTo snapshot baseline and boundaries", () => {
     const alloc = std.testing.allocator;
     let log = RaftLog.init(alloc);
     defer log.deinit();
@@ -273,19 +273,19 @@ test("raft log compactTo snapshot baseline and boundaries") {
     * = try log.append(2, "cmd3");
     * = try log.append(2, "cmd4");
 
-    try expect_eq(log.lastIndex(), @as(u64, 4));
-    try expect_eq(log.lastTerm(), @as(u64, 2));
+    expect_eq(log.lastIndex(), @as(u64, 4));
+    expect_eq(log.lastTerm(), @as(u64, 2));
 
     // Compact up to index 2 (term 1)
     try log.compactTo(2, 1);
-    try expect_eq(log.snapshot_index, @as(u64, 2));
-    try expect_eq(log.snapshot_term, @as(u64, 1));
-    try expect_eq(log.lastIndex(), @as(u64, 4));
-    try expect_eq(log.termAt(1) == null, true);
-    try expect_eq(log.matchTerm(2, 1), true);
-    try expect_eq(log.matchTerm(3, 2), true);
-    try expect_eq(log.entryAt(2) == null, true);
-    try expect_eq(log.entryAt(3).?.term, @as(u64, 2));
+    expect_eq(log.snapshot_index, @as(u64, 2));
+    expect_eq(log.snapshot_term, @as(u64, 1));
+    expect_eq(log.lastIndex(), @as(u64, 4));
+    expect_eq(log.termAt(1) == null, true);
+    expect_eq(log.matchTerm(2, 1), true);
+    expect_eq(log.matchTerm(3, 2), true);
+    expect_eq(log.entryAt(2) == null, true);
+    expect_eq(log.entryAt(3).?.term, @as(u64, 2));
 
     // Compacting beyond lastIndex returns InvalidIndex
     let err_hit = false;
@@ -294,23 +294,23 @@ test("raft log compactTo snapshot baseline and boundaries") {
             err_hit = true;
         }
     };
-    try expect_eq(err_hit, true);
+    expect_eq(err_hit, true);
 
     // Compact all remaining entries
     try log.compactTo(4, 2);
-    try expect_eq(log.lastIndex(), @as(u64, 4));
-    try expect_eq(log.lastTerm(), @as(u64, 2));
-    try expect_eq(log.matchTerm(4, 2), true);
-}
+    expect_eq(log.lastIndex(), @as(u64, 4));
+    expect_eq(log.lastTerm(), @as(u64, 2));
+    expect_eq(log.matchTerm(4, 2), true);
+});
 
-test("cap.raft dynamic mount and zero-leak verification") {
+test("cap.raft dynamic mount and zero-leak verification", () => {
     const alloc = std.testing.allocator;
     let log = cap.raft.RaftLog.init(alloc);
     defer log.deinit();
 
     const idx = try log.append(7, "mounted_cmd");
-    try expect_eq(idx, @as(u64, 1));
-    try expect_eq(log.matchTerm(1, 7), true);
+    expect_eq(idx, @as(u64, 1));
+    expect_eq(log.matchTerm(1, 7), true);
 
     const sliced = try log.sliceFrom(alloc, 1);
     defer {
@@ -319,6 +319,6 @@ test("cap.raft dynamic mount and zero-leak verification") {
         }
         alloc.free(sliced);
     }
-    try expect_eq(sliced.len, @as(usize, 1));
-    try expect_eq(sliced[0].term, @as(u64, 7));
-}
+    expect_eq(sliced.len, @as(usize, 1));
+    expect_eq(sliced[0].term, @as(u64, 7));
+});

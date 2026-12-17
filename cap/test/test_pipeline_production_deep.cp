@@ -18,7 +18,7 @@ import {
     Pipeline,
 } from "cap:sys";
 
-fn appendOrder(ctx: *PipelineContext, tag: string): !PipelineError {
+fn appendOrder(ctx: *PipelineContext, tag: string): !void {
     const cur = ctx.get("order") ?? "";
     if (cur.len == 0) {
         ctx.set("order", tag)?;
@@ -29,17 +29,17 @@ fn appendOrder(ctx: *PipelineContext, tag: string): !PipelineError {
     }
 }
 
-fn stageABefore(ctx: *PipelineContext): !PipelineError {
+fn stageABefore(ctx: *PipelineContext): !void {
     appendOrder(ctx, "A.before")?;
     ctx.set("trace_id", "req-9001")?;
 }
 
-fn stageAAfter(ctx: *PipelineContext): !PipelineError {
+fn stageAAfter(ctx: *PipelineContext): !void {
     appendOrder(ctx, "A.after")?;
     ctx.set("a_cleaned", "true")?;
 }
 
-fn stageBBefore(ctx: *PipelineContext): !PipelineError {
+fn stageBBefore(ctx: *PipelineContext): !void {
     appendOrder(ctx, "B.before")?;
     const tid = ctx.get("trace_id") ?? "";
     if (!std.mem.eql(u8, tid, "req-9001")) {
@@ -48,26 +48,26 @@ fn stageBBefore(ctx: *PipelineContext): !PipelineError {
     ctx.setPayload("enriched-payload")?;
 }
 
-fn stageBAfter(ctx: *PipelineContext): !PipelineError {
+fn stageBAfter(ctx: *PipelineContext): !void {
     appendOrder(ctx, "B.after")?;
     ctx.set("b_cleaned", "true")?;
 }
 
-fn stageCBefore(ctx: *PipelineContext): !PipelineError {
+fn stageCBefore(ctx: *PipelineContext): !void {
     appendOrder(ctx, "C.before")?;
     ctx.set("c_ran", "true")?;
 }
 
-fn stageCAfter(ctx: *PipelineContext): !PipelineError {
+fn stageCAfter(ctx: *PipelineContext): !void {
     appendOrder(ctx, "C.after")?;
 }
 
-fn stageBHaltBefore(ctx: *PipelineContext): !PipelineError {
+fn stageBHaltBefore(ctx: *PipelineContext): !void {
     appendOrder(ctx, "B.before")?;
     ctx.halt("auth_denied");
 }
 
-fn stageBErrorBefore(ctx: *PipelineContext): !PipelineError {
+fn stageBErrorBefore(ctx: *PipelineContext): !void {
     appendOrder(ctx, "B.before")?;
     return PipelineError.StageFailed;
 }
@@ -83,15 +83,15 @@ fn onlyWhenAdmin(ctx: *PipelineContext): bool {
     return false;
 }
 
-fn adminBefore(ctx: *PipelineContext): !PipelineError {
+fn adminBefore(ctx: *PipelineContext): !void {
     appendOrder(ctx, "Admin.before")?;
 }
 
-fn adminAfter(ctx: *PipelineContext): !PipelineError {
+fn adminAfter(ctx: *PipelineContext): !void {
     appendOrder(ctx, "Admin.after")?;
 }
 
-test("cap:pipeline - classic onion order and PipelineContext state passing") {
+test("cap:pipeline - classic onion order and PipelineContext state passing", () => {
     const alloc = std.heap.page_allocator;
     let pipe = Pipeline.init(alloc, "onion-core");
     defer pipe.deinit();
@@ -125,9 +125,9 @@ test("cap:pipeline - classic onion order and PipelineContext state passing") {
     expect_eq(traces[1].outcome == StageOutcome.Continue, true);
     expect_eq(traces[2].name, "C");
     expect_eq(traces[2].outcome == StageOutcome.Continue, true);
-}
+});
 
-test("cap:pipeline - short-circuit halt with reverse after-cleanup") {
+test("cap:pipeline - short-circuit halt with reverse after-cleanup", () => {
     const alloc = std.heap.page_allocator;
     let pipe = Pipeline.init(alloc, "auth-pipe");
     defer pipe.deinit();
@@ -157,9 +157,9 @@ test("cap:pipeline - short-circuit halt with reverse after-cleanup") {
     expect_eq(traces[1].name, "B");
     expect_eq(traces[1].outcome == StageOutcome.ShortCircuit, true);
     expect_eq(traces[1].error_msg, "auth_denied");
-}
+});
 
-test("cap:pipeline - error propagation, onError hook, and reverse cleanup") {
+test("cap:pipeline - error propagation, onError hook, and reverse cleanup", () => {
     const alloc = std.heap.page_allocator;
     let pipe = Pipeline.init(alloc, "err-pipe");
     defer pipe.deinit();
@@ -188,9 +188,9 @@ test("cap:pipeline - error propagation, onError hook, and reverse cleanup") {
     expect_eq(traces.len, 2);
     expect_eq(traces[0].outcome == StageOutcome.Continue, true);
     expect_eq(traces[1].outcome == StageOutcome.Failed, true);
-}
+});
 
-test("cap:pipeline - conditional stages, dynamic toggle, and error guards") {
+test("cap:pipeline - conditional stages, dynamic toggle, and error guards", () => {
     const alloc = std.heap.page_allocator;
     let pipe = Pipeline.init(alloc, "cond-pipe");
     defer pipe.deinit();
@@ -251,9 +251,9 @@ test("cap:pipeline - conditional stages, dynamic toggle, and error guards") {
         "A.before->Admin.before->Admin.after->A.after",
     );
     expect_eq(ctx3.traces()[2].outcome == StageOutcome.Skipped, true);
-}
+});
 
-test("cap:pipeline - dynamic cap.pipeline mounting") {
+test("cap:pipeline - dynamic cap.pipeline mounting", () => {
     const alloc = std.heap.page_allocator;
     let pipe = cap.sys.Pipeline.init(alloc, "dynamic-hub");
     defer pipe.deinit();
@@ -267,4 +267,4 @@ test("cap:pipeline - dynamic cap.pipeline mounting") {
     pipe.execute(&ctx) catch unreachable;
     expect_eq(ctx.get("order") ?? "", "A.before->C.before->A.after");
     expect_eq(ctx.traces().len, 2);
-}
+});

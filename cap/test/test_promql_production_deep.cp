@@ -4,7 +4,7 @@ import cap from "cap";
 import { parse, parseDuration, MatchOp, AggregationOp, BinaryOp, VectorMatchCardinality } from "cap:time";
 import { test, expect_eq } from "cap:test";
 
-test "promql instant and matrix vector selectors with matchers and offset" {
+test("promql instant and matrix vector selectors with matchers and offset", () => {
     const alloc = std.testing.allocator;
 
     let expr = parse(alloc, "http_requests_total{method=\"GET\",status!=\"404\",code=~\"5..\",env!~\"dev.*\"}[5m] offset 1h")?;
@@ -30,9 +30,9 @@ test "promql instant and matrix vector selectors with matchers and offset" {
 
     const dur = parseDuration("1h30m")?;
     expect_eq(dur, 5_400_000);
-}
+});
 
-test "promql function calls and nested histogram_quantile aggregation" {
+test("promql function calls and nested histogram_quantile aggregation", () => {
     const alloc = std.testing.allocator;
 
     let expr = parse(alloc, "histogram_quantile(0.95, sum by (le) (rate(lat_bucket{job=\"api\"}[5m])))")?;
@@ -75,9 +75,9 @@ test "promql function calls and nested histogram_quantile aggregation" {
         },
         else => return error.TestUnexpectedResult,
     }
-}
+});
 
-test "promql binary operator precedence and vector matching modifiers" {
+test("promql binary operator precedence and vector matching modifiers", () => {
     const alloc = std.testing.allocator;
 
     // 1 + 2 * 3 ^ 2 == 19 -> Mul binds tighter than Add, Pow binds tighter than Mul
@@ -124,9 +124,9 @@ test "promql binary operator precedence and vector matching modifiers" {
         },
         else => return error.TestUnexpectedResult,
     }
-}
+});
 
-test "promql invalid syntax interception without memory leaks" {
+test("promql invalid syntax interception without memory leaks", () => {
     const alloc = std.testing.allocator;
 
     const bad_inputs = [
@@ -149,9 +149,9 @@ test "promql invalid syntax interception without memory leaks" {
         parsed.deinit(alloc);
         expect_eq(failed, true);
     }
-}
+});
 
-test "promql cap.promql dynamic mounting and topk aggregation" {
+test("promql cap.promql dynamic mounting and topk aggregation", () => {
     const alloc = std.testing.allocator;
 
     let expr = cap.time.parse(alloc, "topk(5, sum without (instance) (rate(cpu_seconds_total[1m])))")?;
@@ -173,4 +173,4 @@ test "promql cap.promql dynamic mounting and topk aggregation" {
         },
         else => return error.TestUnexpectedResult,
     }
-}
+});

@@ -96,7 +96,7 @@ pub union(enum) RaftAction {
     ApplyEntry: ApplyEntry,
 
     pub fn deinit(allocator: std.mem.Allocator) {
-        switch (_.*) {
+        switch (_) {
             .SendAppendEntries => |act| {
                 for (entry of act.entries) {
                     allocator.free(entry.command);

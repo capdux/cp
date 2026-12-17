@@ -74,9 +74,9 @@ test("2. softmax max-shift stability, shift-invariance & logLossBinary accuracy"
     let p_pos: []f64 = p_pos_buf[0..];
     let p_neg: []f64 = p_neg_buf[0..];
 
-    expect_eq(softmax(base_logits[0..], *p_base), true);
-    expect_eq(softmax(shifted_pos[0..], *p_pos), true);
-    expect_eq(softmax(shifted_neg[0..], *p_neg), true);
+    expect_eq(softmax(base_logits[0..], p_base), true);
+    expect_eq(softmax(shifted_pos[0..], p_pos), true);
+    expect_eq(softmax(shifted_neg[0..], p_neg), true);
 
     let sum_base: f64 = 0.0;
     let sum_pos: f64 = 0.0;
@@ -141,7 +141,7 @@ test("3. fitBinary converges on linearly separable 2D dataset with 100% accuracy
         tol: 1.0e-5,
     };
 
-    if (res := fitBinary(x[0..], y[0..], 10, 2, cfg, *w_s, *g_s)) {
+    if (res := fitBinary(x[0..], y[0..], 10, 2, cfg, w_s, g_s)) {
         expect_eq(res.converged, true);
         expect_eq(res.iterations > 0, true);
         expect_eq(res.loss < 0.1, true);
@@ -205,9 +205,9 @@ test("4. Increasing L2 regularization strictly shrinks learned weight L2 norm", 
     const cfg_mid: LogRegConfig = { learning_rate: 0.5, l2_reg: 0.1, max_iter: 1500, tol: 1.0e-6 };
     const cfg_strong: LogRegConfig = { learning_rate: 0.5, l2_reg: 2.0, max_iter: 1500, tol: 1.0e-6 };
 
-    const r1 = fitBinary(x[0..], y[0..], 8, 2, cfg_weak, *w_weak, *g_s);
-    const r2 = fitBinary(x[0..], y[0..], 8, 2, cfg_mid, *w_mid, *g_s);
-    const r3 = fitBinary(x[0..], y[0..], 8, 2, cfg_strong, *w_strong, *g_s);
+    const r1 = fitBinary(x[0..], y[0..], 8, 2, cfg_weak, w_weak, g_s);
+    const r2 = fitBinary(x[0..], y[0..], 8, 2, cfg_mid, w_mid, g_s);
+    const r3 = fitBinary(x[0..], y[0..], 8, 2, cfg_strong, w_strong, g_s);
 
     expect_eq(r1 != null, true);
     expect_eq(r2 != null, true);
@@ -260,7 +260,7 @@ test("5. fitMultinomial 3-class 2D dataset reaches 100% accuracy & normalized pr
         tol: 1.0e-5,
     };
 
-    if (res := fitMultinomial(x[0..], y_cls[0..], 12, 2, 3, cfg, *w_s, *b_s, *gw_s, *gb_s, *prob_s)) {
+    if (res := fitMultinomial(x[0..], y_cls[0..], 12, 2, 3, cfg, w_s, b_s, gw_s, gb_s, prob_s)) {
         expect_eq(res.converged, true);
         expect_eq(res.loss < 0.1, true);
 
@@ -268,12 +268,12 @@ test("5. fitMultinomial 3-class 2D dataset reaches 100% accuracy & normalized pr
         let i: usize = 0;
         while (i < 12) {
             const sample = x[(i * 2)..(i * 2 + 2)];
-            expect_eq(predictProbaMultinomial(w_s, b_s, 3, 2, sample, *prob_s), true);
+            expect_eq(predictProbaMultinomial(w_s, b_s, 3, 2, sample, prob_s), true);
             const row_sum = prob_s[0] + prob_s[1] + prob_s[2];
             expect_eq(absF64(row_sum - 1.0) < 1.0e-12, true);
             expect_eq(prob_s[0] >= 0.0 && prob_s[1] >= 0.0 && prob_s[2] >= 0.0, true);
 
-            if (pred := predictClassMultinomial(w_s, b_s, 3, 2, sample, *prob_s)) {
+            if (pred := predictClassMultinomial(w_s, b_s, 3, 2, sample, prob_s)) {
                 if (pred == y_cls[i]) {
                     correct += 1;
                 }
@@ -288,9 +288,9 @@ test("5. fitMultinomial 3-class 2D dataset reaches 100% accuracy & normalized pr
         const q0: [2]f64 = [-3.0, -1.0];
         const q1: [2]f64 = [3.0, -1.0];
         const q2: [2]f64 = [0.0, 3.5];
-        expect_eq(predictClassMultinomial(w_s, b_s, 3, 2, q0[0..], *prob_s), 0);
-        expect_eq(predictClassMultinomial(w_s, b_s, 3, 2, q1[0..], *prob_s), 1);
-        expect_eq(predictClassMultinomial(w_s, b_s, 3, 2, q2[0..], *prob_s), 2);
+        expect_eq(predictClassMultinomial(w_s, b_s, 3, 2, q0[0..], prob_s), 0);
+        expect_eq(predictClassMultinomial(w_s, b_s, 3, 2, q1[0..], prob_s), 1);
+        expect_eq(predictClassMultinomial(w_s, b_s, 3, 2, q2[0..], prob_s), 2);
     } else {
         expect_eq(true, false);
     }
@@ -354,10 +354,10 @@ test("7. Boundary defense: invalid labels, short buffers, NaN/Inf & bad configs"
     let out2_buf: [2]f64 = [0.0; 2];
     let out2: []f64 = out2_buf[0..];
 
-    expect_eq(softmax(logits2[0..0], *out2), false);
-    expect_eq(softmax(logits2[0..], *out1), false);
-    expect_eq(softmax(logits_nan[0..], *out2), false);
-    expect_eq(softmax(logits_inf[0..], *out2), false);
+    expect_eq(softmax(logits2[0..0], out2), false);
+    expect_eq(softmax(logits2[0..], out1), false);
+    expect_eq(softmax(logits_nan[0..], out2), false);
+    expect_eq(softmax(logits_inf[0..], out2), false);
 
     // logLossBinary boundary: invalid labels, out-of-range probs, NaN, mismatch
     const bad_y: [2]f64 = [0.0, 2.0];
@@ -380,17 +380,17 @@ test("7. Boundary defense: invalid labels, short buffers, NaN/Inf & bad configs"
     let g2: []f64 = g2_buf[0..];
     let w1: []f64 = w1_buf[0..];
 
-    expect_eq(fitBinary(x2[0..], bad_y[0..], 2, 2, cfg, *w2, *g2) == null, true);
-    expect_eq(fitBinary(x_nan[0..], good_y[0..], 2, 2, cfg, *w2, *g2) == null, true);
-    expect_eq(fitBinary(x2[0..], good_y[0..], 2, 2, cfg, *w1, *g2) == null, true);
-    expect_eq(fitBinary(x2[0..], good_y[0..], 2, 2, cfg, *w2, *w1) == null, true);
+    expect_eq(fitBinary(x2[0..], bad_y[0..], 2, 2, cfg, w2, g2) == null, true);
+    expect_eq(fitBinary(x_nan[0..], good_y[0..], 2, 2, cfg, w2, g2) == null, true);
+    expect_eq(fitBinary(x2[0..], good_y[0..], 2, 2, cfg, w1, g2) == null, true);
+    expect_eq(fitBinary(x2[0..], good_y[0..], 2, 2, cfg, w2, w1) == null, true);
 
     const bad_cfg_lr: LogRegConfig = { learning_rate: -0.1, l2_reg: 0.0, max_iter: 100, tol: 1.0e-6 };
     const bad_cfg_reg: LogRegConfig = { learning_rate: 0.1, l2_reg: -1.0, max_iter: 100, tol: 1.0e-6 };
     const bad_cfg_iter: LogRegConfig = { learning_rate: 0.1, l2_reg: 0.0, max_iter: 0, tol: 1.0e-6 };
-    expect_eq(fitBinary(x2[0..], good_y[0..], 2, 2, bad_cfg_lr, *w2, *g2) == null, true);
-    expect_eq(fitBinary(x2[0..], good_y[0..], 2, 2, bad_cfg_reg, *w2, *g2) == null, true);
-    expect_eq(fitBinary(x2[0..], good_y[0..], 2, 2, bad_cfg_iter, *w2, *g2) == null, true);
+    expect_eq(fitBinary(x2[0..], good_y[0..], 2, 2, bad_cfg_lr, w2, g2) == null, true);
+    expect_eq(fitBinary(x2[0..], good_y[0..], 2, 2, bad_cfg_reg, w2, g2) == null, true);
+    expect_eq(fitBinary(x2[0..], good_y[0..], 2, 2, bad_cfg_iter, w2, g2) == null, true);
 
     // fitMultinomial boundary: out-of-range class label, n_classes < 2, short buffers
     const y_bad_cls: [2]usize = [0, 3];
@@ -406,15 +406,15 @@ test("7. Boundary defense: invalid labels, short buffers, NaN/Inf & bad configs"
     let mgb: []f64 = mgb_buf[0..];
     let mp: []f64 = mp_buf[0..];
 
-    expect_eq(fitMultinomial(x2[0..], y_bad_cls[0..], 2, 2, 3, cfg, *mw, *mb, *mgw, *mgb, *mp) == null, true);
-    expect_eq(fitMultinomial(x2[0..], y_ok_cls[0..], 2, 2, 1, cfg, *mw, *mb, *mgw, *mgb, *mp) == null, true);
-    expect_eq(fitMultinomial(x2[0..], y_ok_cls[0..], 2, 2, 3, cfg, *w2, *mb, *mgw, *mgb, *mp) == null, true);
-    expect_eq(fitMultinomial(x2[0..], y_ok_cls[0..], 2, 2, 3, cfg, *mw, *w1, *mgw, *mgb, *mp) == null, true);
+    expect_eq(fitMultinomial(x2[0..], y_bad_cls[0..], 2, 2, 3, cfg, mw, mb, mgw, mgb, mp) == null, true);
+    expect_eq(fitMultinomial(x2[0..], y_ok_cls[0..], 2, 2, 1, cfg, mw, mb, mgw, mgb, mp) == null, true);
+    expect_eq(fitMultinomial(x2[0..], y_ok_cls[0..], 2, 2, 3, cfg, w2, mb, mgw, mgb, mp) == null, true);
+    expect_eq(fitMultinomial(x2[0..], y_ok_cls[0..], 2, 2, 3, cfg, mw, w1, mgw, mgb, mp) == null, true);
 
     // predict & metrics invalid threshold / NaN
     expect_eq(predictBinary(w2, 0.0, x2[0..2], 1.5) == null, true);
     expect_eq(predictBinary(w2, nan, x2[0..2], 0.5) == null, true);
-    expect_eq(predictProbaMultinomial(mw, mb, 3, 2, x_nan[0..2], *mp), false);
+    expect_eq(predictProbaMultinomial(mw, mb, 3, 2, x_nan[0..2], mp), false);
     expect_eq(binaryMetrics(good_p[0..], good_y[0..], -0.1) == null, true);
     expect_eq(binaryMetrics(good_p[0..], bad_y[0..], 0.5) == null, true);
 });

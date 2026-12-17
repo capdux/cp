@@ -24,7 +24,7 @@ export {
     KvPair,
     VisitSource,
     Visitor as KvVisitor,
-    Source as KvSource,
+    KvSource,
     KvSliceSource,
     KvCountVisitor,
     KvFindVisitor,

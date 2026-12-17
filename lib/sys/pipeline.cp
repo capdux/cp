@@ -78,7 +78,7 @@ pub struct PipelineContext {
         _.trace_list.deinit(_.alloc);
     }
 
-    fn set(*_, key: string, val: string): !PipelineError {
+    fn set(*_, key: string, val: string): !void {
         const val_copy = _.alloc.dupe(u8, val) catch return PipelineError.OutOfMemory;
         if (existing := _.kv.getPtr(key)) {
             _.alloc.free(existing.*);
@@ -103,7 +103,7 @@ pub struct PipelineContext {
         return null;
     }
 
-    fn setPayload(*_, s: string): !PipelineError {
+    fn setPayload(*_, s: string): !void {
         const copy = _.alloc.dupe(u8, s) catch return PipelineError.OutOfMemory;
         if (old := _.payload_owned) {
             _.alloc.free(old);
@@ -142,7 +142,7 @@ pub struct PipelineContext {
         return _.trace_list.items;
     }
 
-    fn recordTrace(*_, trace: StageTrace): !PipelineError {
+    fn recordTrace(*_, trace: StageTrace): !void {
         _.trace_list.append(_.alloc, trace) catch return PipelineError.OutOfMemory;
     }
 
@@ -151,7 +151,7 @@ pub struct PipelineContext {
     }
 }
 
-pub type StageFn = fn (*PipelineContext) !PipelineError;
+pub type StageFn = fn (*PipelineContext) !void;
 pub type ErrorHookFn = fn (*PipelineContext, anyerror) void;
 pub type PredicateFn = fn (*PipelineContext) bool;
 
@@ -203,14 +203,14 @@ pub struct Pipeline {
         return false;
     }
 
-    fn useStage(*_, spec: StageSpec): !PipelineError {
+    fn useStage(*_, spec: StageSpec): !void {
         if (_.hasStage(spec.name)) {
             return PipelineError.DuplicateStage;
         }
         _.stages.append(_.alloc, spec) catch return PipelineError.OutOfMemory;
     }
 
-    fn use(*_, name: string, before_fn: StageFn): !PipelineError {
+    fn use(*_, name: string, before_fn: StageFn): !void {
         return _.useStage(StageSpec{
             name: name,
             before: before_fn,
@@ -221,7 +221,7 @@ pub struct Pipeline {
         });
     }
 
-    fn useOnion(*_, name: string, before_fn: StageFn?, after_fn: StageFn?): !PipelineError {
+    fn useOnion(*_, name: string, before_fn: StageFn?, after_fn: StageFn?): !void {
         return _.useStage(StageSpec{
             name: name,
             before: before_fn,
@@ -238,7 +238,7 @@ pub struct Pipeline {
         when_fn: PredicateFn,
         before_fn: StageFn?,
         after_fn: StageFn?,
-    ): !PipelineError {
+    ): !void {
         return _.useStage(StageSpec{
             name: name,
             before: before_fn,
@@ -253,7 +253,7 @@ pub struct Pipeline {
         _.global_on_error = hook_fn;
     }
 
-    fn setStageEnabled(*_, name: string, enabled: bool): !PipelineError {
+    fn setStageEnabled(*_, name: string, enabled: bool): !void {
         let i: usize = 0;
         while (i < _.stages.items.len) : (i += 1) {
             if (std.mem.eql(u8, _.stages.items[i].name, name)) {
@@ -268,7 +268,7 @@ pub struct Pipeline {
         return _.stages.items.len;
     }
 
-    fn execute(ctx: *PipelineContext): !PipelineError {
+    fn execute(ctx: *PipelineContext): !void {
         if (_.stages.items.len == 0) {
             return PipelineError.EmptyPipeline;
         }
@@ -372,7 +372,7 @@ pub struct Pipeline {
         }
 
         if (err_val := first_after_err) {
-            return err_val as PipelineError;
+            return err_val;
         }
     }
 }

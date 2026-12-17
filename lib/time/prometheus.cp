@@ -351,7 +351,7 @@ fn appendLabels(buf: *std.ArrayListUnmanaged(u8), allocator: std.mem.Allocator, 
 }
 
 /// Prometheus metric registry supporting Counter, Gauge, Histogram, and text/plain v0.0.4 exposition.
-pub class PromRegistry {
+pub struct PromRegistry {
     allocator: std.mem.Allocator;
     metrics: std.ArrayListUnmanaged(MetricEntry);
 

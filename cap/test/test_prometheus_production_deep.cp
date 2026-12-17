@@ -88,7 +88,7 @@ fn runTest3(): !void {
     let reg = PromRegistry.init(alloc);
     defer reg.deinit();
 
-    reg.registerCounter("events_total", "Events processed\\nper node")?;
+    reg.registerCounter("events_total", "Events processed\nper node")?;
     const c_lbl: [1]LabelPair = [
         LabelPair{ name: "msg", value: "a\\b\"c\nd" },
     ];
@@ -240,22 +240,22 @@ fn runTest5(): !void {
     expect_eq(samples[0].value, 9.0);
 }
 
-test("cap:prometheus Counter/Gauge multi-label registration, HELP/TYPE & label escaping") {
+test("cap:prometheus Counter/Gauge multi-label registration, HELP/TYPE & label escaping", () => {
     runTest1() catch unreachable;
-}
+});
 
-test("cap:prometheus Histogram cumulative buckets, +Inf, _sum/_count & exportText") {
+test("cap:prometheus Histogram cumulative buckets, +Inf, _sum/_count & exportText", () => {
     runTest2() catch unreachable;
-}
+});
 
-test("cap:prometheus parseExposition roundtrip & escaped label unescaping") {
+test("cap:prometheus parseExposition roundtrip & escaped label unescaping", () => {
     runTest3() catch unreachable;
-}
+});
 
-test("cap:prometheus validation guards: invalid names, __reserved, negative counter, unsorted/duplicate") {
+test("cap:prometheus validation guards: invalid names, __reserved, negative counter, unsorted/duplicate", () => {
     runTest4() catch unreachable;
-}
+});
 
-test("cap.prometheus dynamic mount & std.testing.allocator zero-leak verification") {
+test("cap.prometheus dynamic mount & std.testing.allocator zero-leak verification", () => {
     runTest5() catch unreachable;
-}
+});

@@ -604,7 +604,7 @@ pub trait Visitor {
 ///
 /// The source may be a single pair, a slice of pairs, or a filter over pairs.
 @cfg(FEATURE_KV)
-pub trait Source {
+pub trait KvSource {
     /// Get the value for a given `key`, or `null` if not present (`Source::get`).
     fn get(key: Key): Value?;
 
@@ -612,7 +612,7 @@ pub trait Source {
     fn count(): usize;
 }
 
-impl Source for KvPair {
+impl KvSource for KvPair {
     pub fn get(key: Key): Value? {
         if (_.key.eql(key)) {
             return _.value;
@@ -653,7 +653,7 @@ pub struct KvSliceSource {
     }
 }
 
-impl Source for KvSliceSource {
+impl KvSource for KvSliceSource {
     pub fn get(key: Key): Value? {
         let i: usize = 0;
         while (i < _.pairs.len) {
