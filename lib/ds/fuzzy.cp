@@ -565,7 +565,8 @@ pub fn rankCandidates(
 
     let i: usize = 0;
     while (i < candidates.len) : (i += 1) {
-        if (m := fuzzyScore(allocator, query, candidates[i], case_sensitive)?) {
+        const opt_m = fuzzyScore(allocator, query, candidates[i], case_sensitive) catch |e| return e;
+        if (m := opt_m) {
             let entry = m;
             entry.index = i;
             matches.append(allocator, entry) catch {

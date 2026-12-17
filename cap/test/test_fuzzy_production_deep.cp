@@ -27,7 +27,7 @@ fn approxEq(a: f64, b: f64, tol: f64): bool {
     return diff <= tol;
 }
 
-test("cap:fuzzy - levenshtein and damerauLevenshtein edit distances") {
+test("cap:fuzzy - levenshtein and damerauLevenshtein edit distances", () => {
     const alloc = std.testing.allocator;
 
     // Empty & equal strings
@@ -50,9 +50,9 @@ test("cap:fuzzy - levenshtein and damerauLevenshtein edit distances") {
     expect_eq(damerauLevenshtein(alloc, "", "") catch unreachable, 0);
     expect_eq(damerauLevenshtein(alloc, "xyz", "") catch unreachable, 3);
     expect_eq(damerauLevenshtein(alloc, "same", "same") catch unreachable, 0);
-}
+});
 
-test("cap:fuzzy - jaro and jaroWinkler standard vectors and prefix_scale validation") {
+test("cap:fuzzy - jaro and jaroWinkler standard vectors and prefix_scale validation", () => {
     const alloc = std.testing.allocator;
 
     // Boundary cases
@@ -90,19 +90,19 @@ test("cap:fuzzy - jaro and jaroWinkler standard vectors and prefix_scale validat
         }
     };
     expect_eq(got_neg_err, true);
-}
+});
 
-test("cap:fuzzy - fuzzyScore boundary, camelCase, consecutive bonuses and exact positions") {
+test("cap:fuzzy - fuzzyScore boundary, camelCase, consecutive bonuses and exact positions", () => {
     const alloc = std.testing.allocator;
 
-    // Word-boundary match ("foo_bar" -> 0, 4) beats non-boundary ("foobar" -> 0, 3) & scattered ("a_x_f_y_b")
+    // Word-boundary match ("foo_bar" -> 0, 4) beats non-boundary ("foobar" -> 0, 3) & scattered ("axfyb")
     let m_boundary = (fuzzyScore(alloc, "fb", "foo_bar", false) catch unreachable) orelse unreachable;
     defer m_boundary.deinit(alloc);
 
     let m_plain = (fuzzyScore(alloc, "fb", "foobar", false) catch unreachable) orelse unreachable;
     defer m_plain.deinit(alloc);
 
-    let m_scattered = (fuzzyScore(alloc, "fb", "a_x_f_y_b", false) catch unreachable) orelse unreachable;
+    let m_scattered = (fuzzyScore(alloc, "fb", "axfyb", false) catch unreachable) orelse unreachable;
     defer m_scattered.deinit(alloc);
 
     expect_eq(m_boundary.score > m_plain.score, true);
@@ -137,13 +137,13 @@ test("cap:fuzzy - fuzzyScore boundary, camelCase, consecutive bonuses and exact 
     defer hit_ci.deinit(alloc);
     expect_eq(hit_ci.positions[0], 0);
     expect_eq(hit_ci.positions[1], 3);
-}
+});
 
-test("cap:fuzzy - rankCandidates batch ranking and empty query boundary") {
+test("cap:fuzzy - rankCandidates batch ranking and empty query boundary", () => {
     const alloc = std.testing.allocator;
 
     const candidates: [5][]const u8 = [
-        "src/utils/x_f_z.cp",
+        "src/utils/xfyz.cp",
         "lib/fuzzy/fuzzy.cp",
         "unrelated/file.txt",
         "lib/fz/main.cp",
@@ -165,7 +165,7 @@ test("cap:fuzzy - rankCandidates batch ranking and empty query boundary") {
         }
     }
 
-    // "fuzzy_search.cp" (first char + consecutive/boundary) or "lib/fz/main.cp" must rank above scattered "src/utils/x_f_z.cp"
+    // "fuzzy_search.cp" (first char + consecutive/boundary) or "lib/fz/main.cp" must rank above scattered "src/utils/xfyz.cp"
     expect_eq(ranked[ranked.len - 1].index, 0);
 
     // Empty query matches all candidates with score=0, positions.len=0, preserving original index order
@@ -176,9 +176,9 @@ test("cap:fuzzy - rankCandidates batch ranking and empty query boundary") {
     expect_eq(empty_ranked[0].score, 0);
     expect_eq(empty_ranked[0].positions.len, 0);
     expect_eq(empty_ranked[4].index, 4);
-}
+});
 
-test("cap.fuzzy - dynamic namespace mounting and zero-leak verification") {
+test("cap.fuzzy - dynamic namespace mounting and zero-leak verification", () => {
     const alloc = std.testing.allocator;
 
     expect_eq(cap.ds.levenshtein(alloc, "abc", "axc") catch unreachable, 1);
@@ -193,4 +193,4 @@ test("cap.fuzzy - dynamic namespace mounting and zero-leak verification") {
     expect_eq(res.len, 1);
     expect_eq(res[0].index, 0);
     expect_eq(res[0].positions.len, 5);
-}
+});

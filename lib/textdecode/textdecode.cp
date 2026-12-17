@@ -41,43 +41,43 @@ fn isTrailSurrogate(cu: u16): bool {
 fn writeUtf8CodePoint(cp: u32, out_utf8: *[]u8, pos: *usize): bool {
     const p = pos.*;
     if (cp < 0x80) {
-        if (out_utf8.*.len - p < 1) return false;
-        out_utf8.*[p] = cp as u8;
+        if (out_utf8.len - p < 1) return false;
+        out_utf8[p] = cp as u8;
         pos.* = p + 1;
         return true;
     }
     if (cp < 0x800) {
-        if (out_utf8.*.len - p < 2) return false;
-        out_utf8.*[p] = (0xC0 as u8) | ((cp >> 6) as u8);
-        out_utf8.*[p + 1] = (0x80 as u8) | ((cp & 0x3F) as u8);
+        if (out_utf8.len - p < 2) return false;
+        out_utf8[p] = (0xC0 as u8) | ((cp >> 6) as u8);
+        out_utf8[p + 1] = (0x80 as u8) | ((cp & 0x3F) as u8);
         pos.* = p + 2;
         return true;
     }
     if (cp < 0x10000) {
-        if (out_utf8.*.len - p < 3) return false;
-        out_utf8.*[p] = (0xE0 as u8) | ((cp >> 12) as u8);
-        out_utf8.*[p + 1] = (0x80 as u8) | (((cp >> 6) & 0x3F) as u8);
-        out_utf8.*[p + 2] = (0x80 as u8) | ((cp & 0x3F) as u8);
+        if (out_utf8.len - p < 3) return false;
+        out_utf8[p] = (0xE0 as u8) | ((cp >> 12) as u8);
+        out_utf8[p + 1] = (0x80 as u8) | (((cp >> 6) & 0x3F) as u8);
+        out_utf8[p + 2] = (0x80 as u8) | ((cp & 0x3F) as u8);
         pos.* = p + 3;
         return true;
     }
-    if (out_utf8.*.len - p < 4) return false;
-    out_utf8.*[p] = (0xF0 as u8) | ((cp >> 18) as u8);
-    out_utf8.*[p + 1] = (0x80 as u8) | (((cp >> 12) & 0x3F) as u8);
-    out_utf8.*[p + 2] = (0x80 as u8) | (((cp >> 6) & 0x3F) as u8);
-    out_utf8.*[p + 3] = (0x80 as u8) | ((cp & 0x3F) as u8);
+    if (out_utf8.len - p < 4) return false;
+    out_utf8[p] = (0xF0 as u8) | ((cp >> 18) as u8);
+    out_utf8[p + 1] = (0x80 as u8) | (((cp >> 12) & 0x3F) as u8);
+    out_utf8[p + 2] = (0x80 as u8) | (((cp >> 6) & 0x3F) as u8);
+    out_utf8[p + 3] = (0x80 as u8) | ((cp & 0x3F) as u8);
     pos.* = p + 4;
     return true;
 }
 
 fn writeReplacement(out_utf8: *[]u8, pos: *usize): bool {
     const p = pos.*;
-    if (out_utf8.*.len - p < 3) {
+    if (out_utf8.len - p < 3) {
         return false;
     }
-    out_utf8.*[p] = UTF8_FFFD[0];
-    out_utf8.*[p + 1] = UTF8_FFFD[1];
-    out_utf8.*[p + 2] = UTF8_FFFD[2];
+    out_utf8[p] = UTF8_FFFD[0];
+    out_utf8[p + 1] = UTF8_FFFD[1];
+    out_utf8[p + 2] = UTF8_FFFD[2];
     pos.* = p + 3;
     return true;
 }

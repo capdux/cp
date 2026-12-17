@@ -9,7 +9,7 @@ import {
     unescapeDotenvDouble,
 } from "cap:dotenv";
 
-test("dotenv_escape: isValidEnvKey POSIX identifier validation") {
+test("dotenv_escape: isValidEnvKey POSIX identifier validation", () => {
     expect_eq(isValidEnvKey("PORT"), true);
     expect_eq(isValidEnvKey("_PRIVATE_KEY_2"), true);
     expect_eq(isValidEnvKey("a"), true);
@@ -20,9 +20,9 @@ test("dotenv_escape: isValidEnvKey POSIX identifier validation") {
     expect_eq(isValidEnvKey("MY.VAR"), false);
     expect_eq(isValidEnvKey("A B"), false);
     expect_eq(isValidEnvKey("A=B"), false);
-}
+});
 
-test("dotenv_escape: needsDotenvQuotes detects empty, whitespace and special chars") {
+test("dotenv_escape: needsDotenvQuotes detects empty, whitespace and special chars", () => {
     expect_eq(needsDotenvQuotes("8080"), false);
     expect_eq(needsDotenvQuotes("https://api.example.com/v1"), false);
     expect_eq(needsDotenvQuotes("simple_value-1.2"), false);
@@ -36,9 +36,9 @@ test("dotenv_escape: needsDotenvQuotes detects empty, whitespace and special cha
     expect_eq(needsDotenvQuotes("$HOME"), true);
     expect_eq(needsDotenvQuotes("line1\nline2"), true);
     expect_eq(needsDotenvQuotes("tab\there"), true);
-}
+});
 
-test("dotenv_escape: formatDotenvValue and unescapeDotenvDouble round-trip") {
+test("dotenv_escape: formatDotenvValue and unescapeDotenvDouble round-trip", () => {
     let out1: [128]u8 = [0; 128];
     let out2: [128]u8 = [0; 128];
 
@@ -57,9 +57,9 @@ test("dotenv_escape: formatDotenvValue and unescapeDotenvDouble round-trip") {
     const empty_fmt = formatDotenvValue("", out1[0..]).?;
     expect_eq(std.mem.eql(u8, empty_fmt, "\"\""), true);
     expect_eq(unescapeDotenvDouble(empty_fmt, out2[0..]).?.len, 0);
-}
+});
 
-test("dotenv_escape: formatDotenvLine validates key and formats KEY=VALUE") {
+test("dotenv_escape: formatDotenvLine validates key and formats KEY=VALUE", () => {
     let buf: [128]u8 = [0; 128];
 
     const l1 = formatDotenvLine("PORT", "3000", buf[0..]).?;
@@ -71,9 +71,9 @@ test("dotenv_escape: formatDotenvLine validates key and formats KEY=VALUE") {
     // 非法 key 必须拒绝
     expect_eq(formatDotenvLine("BAD-KEY", "123", buf[0..]) == null, true);
     expect_eq(formatDotenvLine("", "123", buf[0..]) == null, true);
-}
+});
 
-test("dotenv_escape: unterminated escapes and small output buffer guards") {
+test("dotenv_escape: unterminated escapes and small output buffer guards", () => {
     let buf: [64]u8 = [0; 64];
     expect_eq(unescapeDotenvDouble("\"unterminated", buf[0..]) == null, true);
     expect_eq(unescapeDotenvDouble("dangling\\", buf[0..]) == null, true);
@@ -83,4 +83,4 @@ test("dotenv_escape: unterminated escapes and small output buffer guards") {
     expect_eq(formatDotenvValue("a b", tiny[0..]) == null, true);
     expect_eq(formatDotenvLine("A", "hello", tiny[0..]) == null, true);
     expect_eq(unescapeDotenvDouble("abcdef", tiny[0..]) == null, true);
-}
+});

@@ -30,36 +30,36 @@ pub fn encodeCodePointUtf8(cp: u32, out_buf: *[]u8): usize? {
         return null;
     }
     if (cp < 0x80) {
-        if (out_buf.*.len < 1) {
+        if (out_buf.len < 1) {
             return null;
         }
-        out_buf.*[0] = cp as u8;
+        out_buf[0] = cp as u8;
         return 1;
     }
     if (cp < 0x800) {
-        if (out_buf.*.len < 2) {
+        if (out_buf.len < 2) {
             return null;
         }
-        out_buf.*[0] = (0xC0 as u8) | ((cp >> 6) as u8);
-        out_buf.*[1] = (0x80 as u8) | ((cp & 0x3F) as u8);
+        out_buf[0] = (0xC0 as u8) | ((cp >> 6) as u8);
+        out_buf[1] = (0x80 as u8) | ((cp & 0x3F) as u8);
         return 2;
     }
     if (cp < 0x10000) {
-        if (out_buf.*.len < 3) {
+        if (out_buf.len < 3) {
             return null;
         }
-        out_buf.*[0] = (0xE0 as u8) | ((cp >> 12) as u8);
-        out_buf.*[1] = (0x80 as u8) | (((cp >> 6) & 0x3F) as u8);
-        out_buf.*[2] = (0x80 as u8) | ((cp & 0x3F) as u8);
+        out_buf[0] = (0xE0 as u8) | ((cp >> 12) as u8);
+        out_buf[1] = (0x80 as u8) | (((cp >> 6) & 0x3F) as u8);
+        out_buf[2] = (0x80 as u8) | ((cp & 0x3F) as u8);
         return 3;
     }
-    if (out_buf.*.len < 4) {
+    if (out_buf.len < 4) {
         return null;
     }
-    out_buf.*[0] = (0xF0 as u8) | ((cp >> 18) as u8);
-    out_buf.*[1] = (0x80 as u8) | (((cp >> 12) & 0x3F) as u8);
-    out_buf.*[2] = (0x80 as u8) | (((cp >> 6) & 0x3F) as u8);
-    out_buf.*[3] = (0x80 as u8) | ((cp & 0x3F) as u8);
+    out_buf[0] = (0xF0 as u8) | ((cp >> 18) as u8);
+    out_buf[1] = (0x80 as u8) | (((cp >> 12) & 0x3F) as u8);
+    out_buf[2] = (0x80 as u8) | (((cp >> 6) & 0x3F) as u8);
+    out_buf[3] = (0x80 as u8) | ((cp & 0x3F) as u8);
     return 4;
 }
 
@@ -123,9 +123,9 @@ pub fn utf8ByteLengthFromUtf16(input: []const u16, has_pending_lead: bool): usiz
 }
 
 fn writeReplacement(out_buf: *[]u8, pos: usize) {
-    out_buf.*[pos + 0] = UTF8_REPLACEMENT[0];
-    out_buf.*[pos + 1] = UTF8_REPLACEMENT[1];
-    out_buf.*[pos + 2] = UTF8_REPLACEMENT[2];
+    out_buf[pos + 0] = UTF8_REPLACEMENT[0];
+    out_buf[pos + 1] = UTF8_REPLACEMENT[1];
+    out_buf[pos + 2] = UTF8_REPLACEMENT[2];
 }
 
 /// WHATWG Encoding Standard streaming UTF-8 encoder (zero-alloc state machine,
@@ -160,7 +160,7 @@ pub struct TextEncoderStream {
         }
         const prepend_len: usize = if (_.pending_lead_surrogate != null) 3 else 0;
         const needed = prepend_len + utf8ByteLengthFromLatin1(input);
-        if (out_buf.*.len < needed) {
+        if (out_buf.len < needed) {
             return null;
         }
 
@@ -175,11 +175,11 @@ pub struct TextEncoderStream {
         while (i < input.len) {
             const b = input[i];
             if (b < 0x80) {
-                out_buf.*[pos] = b;
+                out_buf[pos] = b;
                 pos += 1;
             } else {
-                out_buf.*[pos] = (0xC0 as u8) | (b >> 6);
-                out_buf.*[pos + 1] = (0x80 as u8) | (b & 0x3F);
+                out_buf[pos] = (0xC0 as u8) | (b >> 6);
+                out_buf[pos + 1] = (0x80 as u8) | (b & 0x3F);
                 pos += 2;
             }
             i += 1;
@@ -195,7 +195,7 @@ pub struct TextEncoderStream {
             return 0;
         }
         const needed = utf8ByteLengthFromUtf16(input, _.pending_lead_surrogate != null);
-        if (out_buf.*.len < needed) {
+        if (out_buf.len < needed) {
             return null;
         }
 
@@ -206,8 +206,8 @@ pub struct TextEncoderStream {
             _.pending_lead_surrogate = null;
             if (isTrailSurrogate(input[0])) {
                 const cp = combineSurrogatePair(lead, input[0]) ?? 0xFFFD;
-                let tail: []u8 = out_buf.*[pos..];
-                const w = encodeCodePointUtf8(cp, &tail) ?? return null;
+                let tail: []u8 = out_buf[pos..];
+                const w = encodeCodePointUtf8(cp, tail) ?? return null;
                 pos += w;
                 i = 1;
             } else {
@@ -222,8 +222,8 @@ pub struct TextEncoderStream {
                 if (i + 1 < input.len) {
                     if (isTrailSurrogate(input[i + 1])) {
                         const cp = combineSurrogatePair(cu, input[i + 1]) ?? 0xFFFD;
-                        let tail: []u8 = out_buf.*[pos..];
-                        const w = encodeCodePointUtf8(cp, &tail) ?? return null;
+                        let tail: []u8 = out_buf[pos..];
+                        const w = encodeCodePointUtf8(cp, tail) ?? return null;
                         pos += w;
                         i += 2;
                     } else {
@@ -240,8 +240,8 @@ pub struct TextEncoderStream {
                 pos += 3;
                 i += 1;
             } else {
-                let tail: []u8 = out_buf.*[pos..];
-                const w = encodeCodePointUtf8(cu as u32, &tail) ?? return null;
+                let tail: []u8 = out_buf[pos..];
+                const w = encodeCodePointUtf8(cu as u32, tail) ?? return null;
                 pos += w;
                 i += 1;
             }
@@ -256,7 +256,7 @@ pub struct TextEncoderStream {
         if (_.pending_lead_surrogate == null) {
             return 0;
         }
-        if (out_buf.*.len < 3) {
+        if (out_buf.len < 3) {
             return null;
         }
         _.pending_lead_surrogate = null;

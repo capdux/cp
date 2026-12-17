@@ -16,7 +16,7 @@ fn mockLookup(name: []const u8): ([]const u8)? {
     return null;
 }
 
-test("dotenv_parse: UTF-8 BOM, export prefix, comments and unquoted inline comment stripping") {
+test("dotenv_parse: UTF-8 BOM, export prefix, comments and unquoted inline comment stripping", () => {
     const src =
         "\xEF\xBB\xBF" ++
         "# top comment\n" ++
@@ -46,9 +46,9 @@ test("dotenv_parse: UTF-8 BOM, export prefix, comments and unquoted inline comme
     expect_eq(e4.raw_value.len, 0);
 
     expect_eq(it.next() == null, true);
-}
+});
 
-test("dotenv_parse: all 4 quote modes including multiline double-quoted and backtick") {
+test("dotenv_parse: all 4 quote modes including multiline double-quoted and backtick", () => {
     const src =
         "PLAIN=hello world\n" ++
         "SINGLE='literal \\n $HOST # not comment'\n" ++
@@ -75,9 +75,9 @@ test("dotenv_parse: all 4 quote modes including multiline double-quoted and back
     expect_eq(std.mem.eql(u8, e4.quote.asStr(), "backtick"), true);
 
     expect_eq(it.next() == null, true);
-}
+});
 
-test("dotenv_parse: unescapeDoubleQuoted handles \\n, \\r, \\t, \\\", \\\\, \\$") {
+test("dotenv_parse: unescapeDoubleQuoted handles \\n, \\r, \\t, \\\", \\\\, \\$", () => {
     let buf: [128]u8 = [0; 128];
     const out = unescapeDoubleQuoted("a\\nb\\rc\\td\\\"e\\\\f\\$g", buf[0..]).?;
     expect_eq(std.mem.eql(u8, out, "a\nb\rc\td\"e\\f$g"), true);
@@ -85,9 +85,9 @@ test("dotenv_parse: unescapeDoubleQuoted handles \\n, \\r, \\t, \\\", \\\\, \\$"
     // 缓冲区溢出保护
     let tiny: [3]u8 = [0; 3];
     expect_eq(unescapeDoubleQuoted("hello", tiny[0..]) == null, true);
-}
+});
 
-test("dotenv_parse: expandVars supports $VAR, ${VAR}, ${VAR:-fallback} and \\$ escape") {
+test("dotenv_parse: expandVars supports $VAR, ${VAR}, ${VAR:-fallback} and \\$ escape", () => {
     let buf: [256]u8 = [0; 256];
 
     const s1 = expandVars("http://$HOST:${PORT}/api", mockLookup, buf[0..]).?;
@@ -108,9 +108,9 @@ test("dotenv_parse: expandVars supports $VAR, ${VAR}, ${VAR:-fallback} and \\$ e
     // 缓冲区溢出保护
     let tiny: [4]u8 = [0; 4];
     expect_eq(expandVars("http://$HOST", mockLookup, tiny[0..]) == null, true);
-}
+});
 
-test("dotenv_parse: malformed lines without '=' or empty key are safely skipped") {
+test("dotenv_parse: malformed lines without '=' or empty key are safely skipped", () => {
     const src =
         "MALFORMED_NO_EQUALS\n" ++
         "   =missing_key\n" ++
@@ -122,4 +122,4 @@ test("dotenv_parse: malformed lines without '=' or empty key are safely skipped"
     expect_eq(std.mem.eql(u8, e1.key, "VALID_KEY"), true);
     expect_eq(std.mem.eql(u8, e1.raw_value, "ok"), true);
     expect_eq(it.next() == null, true);
-}
+});

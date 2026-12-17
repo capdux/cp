@@ -20,9 +20,9 @@ test("1. parseSfItem parses boolean, integer (up to 15 digits), and decimal_mill
     expect_eq(b0.kind == SfItemKind.boolean, true);
     expect_eq(b0.bool_val, false);
 
-    const i1 = parseSfItem("-999999999999999", &used) ?? unreachable;
-    expect_eq(i1.kind == SfItemKind.integer, true);
-    expect_eq(i1.int_val, i64(-999999999999999));
+    const int1 = parseSfItem("-999999999999999", &used) ?? unreachable;
+    expect_eq(int1.kind == SfItemKind.integer, true);
+    expect_eq(int1.int_val, i64(-999999999999999));
 
     const d1 = parseSfItem("1.25", &used) ?? unreachable;
     expect_eq(d1.kind == SfItemKind.decimal_milli, true);

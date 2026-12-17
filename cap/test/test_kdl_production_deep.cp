@@ -19,7 +19,7 @@ fn strEq(a: []const u8, b: []const u8): bool {
     return true;
 }
 
-test("1. KdlIter: BOM, nested block comments, raw strings, numbers & line continuations") {
+test("1. KdlIter: BOM, nested block comments, raw strings, numbers & line continuations", () => {
     const src =
         "\xEF\xBB\xBF/* outer /* inner */ end */\n" ++
         "server \"host\\u{20}1\" r#\"raw \"quote\"\"# \\\n" ++
@@ -63,9 +63,9 @@ test("1. KdlIter: BOM, nested block comments, raw strings, numbers & line contin
     expect_eq(it.next().?.kind == .number, true); // 3.14e-2
     expect_eq(it.next().?.kind == .newline, true);
     expect_eq(it.next() == null, true);
-}
+});
 
-test("2. KdlNodeIter: nested hierarchy, arg/prop counting and semicolon-separated nodes") {
+test("2. KdlNodeIter: nested hierarchy, arg/prop counting and semicolon-separated nodes", () => {
     const doc =
         "package \"cap\" version=\"1.0.0\" edition=2026 {\n" ++
         "  dependencies {\n" ++
@@ -112,9 +112,9 @@ test("2. KdlNodeIter: nested hierarchy, arg/prop counting and semicolon-separate
     expect_eq(n4.depth, @as(u16, 1));
 
     expect_eq(it.next() == null, true);
-}
+});
 
-test("3. KdlNodeIter: slashdash /- skips nodes, args, props and child blocks") {
+test("3. KdlNodeIter: slashdash /- skips nodes, args, props and child blocks", () => {
     const doc =
         "/- commented-node \"ignored\" {\n" ++
         "  hidden-child 1\n" ++
@@ -140,9 +140,9 @@ test("3. KdlNodeIter: slashdash /- skips nodes, args, props and child blocks") {
     expect_eq(n1.depth, @as(u16, 0));
 
     expect_eq(it.next() == null, true);
-}
+});
 
-test("4. Quoted node names, empty documents, and comment-only documents") {
+test("4. Quoted node names, empty documents, and comment-only documents", () => {
     expect_eq(validateKdl(""), true);
     expect_eq(validateKdl("   \n\t// only comment\n/* block */"), true);
 
@@ -158,9 +158,9 @@ test("4. Quoted node names, empty documents, and comment-only documents") {
     expect_eq(n.arg_count, @as(u16, 1));
     expect_eq(n.prop_count, @as(u16, 1));
     expect_eq(it.next() == null, true);
-}
+});
 
-test("5. Malformed KDL rejection: unbalanced braces, unclosed comments/strings, bad numbers & deep nesting") {
+test("5. Malformed KDL rejection: unbalanced braces, unclosed comments/strings, bad numbers & deep nesting", () => {
     // Unbalanced braces
     expect_eq(validateKdl("node { child 1"), false);
     expect_eq(validateKdl("node 1 }"), false);
@@ -200,4 +200,4 @@ test("5. Malformed KDL rejection: unbalanced braces, unclosed comments/strings, 
         pos += 2;
     }
     expect_eq(validateKdl(deep[0..pos]), false);
-}
+});

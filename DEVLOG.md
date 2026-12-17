@@ -248,3 +248,8 @@
 
 - **思路**：清扫 SQL/MySQL 线协议/Kafka/NATS/BSON 共 19 个深度套件（原 8/19 → **19/19 PASS**），修复 `lib/net/nats.cp` 与 `lib/sql/{ast,lexer,mysqlAuth,mysqlExec,mysqlQuery,mysqlStmt}.cp` 7 个标准库文件与 10 个测试套件。
 - **验证**：19 个深度套件联合跑测 **19/19 PASS**（13.36s），已提交推送。
+
+## 2026-12-18 (Batch 40b) — Text/Config/Template/Tokenizer/RAG-Chunker (31/31) 深度套件全绿
+
+- **思路**：清扫 31 个文本/配置/模板/分词器/RAG 切片深度套件（原 24/31 → **31/31 PASS**），修复 `fuzzy`/`textdecode`/`textstream` 3 个标准库文件与 7 个测试套件。
+- **验证**：31 个深度套件联合跑测 **31/31 PASS**（23.9s），已提交推送。

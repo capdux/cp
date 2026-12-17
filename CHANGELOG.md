@@ -272,3 +272,6 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 39b)
 - `lib/net/nats.cp`、`lib/sql/{ast,lexer,mysqlAuth,mysqlExec,mysqlQuery,mysqlStmt}.cp` 与 10 个 `test_{bson,kafka_wire,nats,sql_ast,sql_escape,sql_params,sql_splitter,sql_mysql*}_production_deep.cp`：修复 `nats` Zig 0.17 `ArrayListUnmanaged.empty`、`sql/ast` `deinit` 指针接收者、`SqlError` 错误集、`mysqlAuth/Exec/Query/Stmt` 线协议读写方法与参数，SQL/MySQL/Kafka/NATS/BSON 深度矩阵 **19/19 PASS**（原 8/19）。
+
+### 修改 (Changed — 2026-12-18 Batch 40b)
+- `lib/ds/fuzzy.cp`、`lib/textdecode/textdecode.cp`、`lib/textstream/textstream.cp` 与 7 个 `test_{dotenv_escape,dotenv_parse,fuzzy,kdl,structured_headers,textdecode,textstream}_production_deep.cp`：修复 `fuzzy.cp` 可选错误联合解包、`textdecode`/`textstream` 可变切片解引用与 7 个测试套件，Text/Config/Template/Tokenizer/RAG-Chunker 深度矩阵 **31/31 PASS**（原 24/31）。
