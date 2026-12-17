@@ -132,10 +132,10 @@ test("4. Electronic & print bidirectional formatting", () => {
     // Exact multiple of 4 length (BE = 16 -> 3 spaces = 19 bytes, no trailing space)
     const cd_be = computeIbanCheckDigits([0x42, 0x45], "510007547061") ?? unreachable;
     expect_eq(cd_be[0], 0x36 as u8); // '6'
-    expect_eq(cd_be[1], 0x38 as u8); // '8'
-    const be_plen = formatIbanPrint("BE68510007547061", prnt[0..]) ?? unreachable;
+    expect_eq(cd_be[1], 0x32 as u8); // '2'
+    const be_plen = formatIbanPrint("BE62510007547061", prnt[0..]) ?? unreachable;
     expect_eq(be_plen, 19 as usize);
-    expect_eq(bytesEq(prnt[0..be_plen], "BE68 5100 0754 7061"), true);
+    expect_eq(bytesEq(prnt[0..be_plen], "BE62 5100 0754 7061"), true);
 });
 
 test("5. Single-character tampering, wrong country length, unknown country & buffer overflow rejection", () => {

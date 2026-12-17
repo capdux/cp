@@ -68,7 +68,7 @@ pub fn tomlInternalInsert(
     dotted_key: []const u8,
     value: TomlValue,
 ): !void {
-    let cur = tbl;
+    let cur: *TomlTable = tbl;
     let start: usize = 0;
     let i: usize = 0;
     while (i <= dotted_key.len) {

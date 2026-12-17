@@ -186,8 +186,8 @@ pub struct InterchangeValue {
     }
 
     pub fn getPath(path: []const u8): InterchangeValue? {
-        if (path.len == 0) return _;
-        let cur: InterchangeValue = _;
+        if (path.len == 0) return _.*;
+        let cur: InterchangeValue = _.*;
         let pos: usize = 0;
         while (pos <= path.len) {
             let next_dot = pos;

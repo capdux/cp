@@ -109,7 +109,8 @@ test("2. IccTagIter and IccTagEntry.slice decode tag table entries with zero-cop
 
     const t2 = it.next() ?? unreachable;
     expect_eq(iccTagEquals(t2.sig, "wtpt"), true);
-    expect_eq((t2.slice(buf[0..]) ?? "").len, 8);
+    const t2_slice: []const u8 = t2.slice(buf[0..]) ?? "";
+    expect_eq(t2_slice.len, 8);
 
     expect_eq(it.next() == null, true);
 });

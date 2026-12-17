@@ -112,20 +112,20 @@ pub fn sesForecast(
     if (n == 0 || !isUnitOpenLeft(alpha)) {
         return null;
     }
-    if (fitted_out.*.len != 0 && fitted_out.*.len < n) {
+    if (fitted_out.len != 0 && fitted_out.len < n) {
         return null;
     }
-    if (forecast_out.*.len < horizon) {
+    if (forecast_out.len < horizon) {
         return null;
     }
     if (!isAllFinite(series)) {
         return null;
     }
 
-    const write_fitted = fitted_out.*.len >= n;
+    const write_fitted = fitted_out.len >= n;
     let level = series[0];
     if (write_fitted) {
-        fitted_out.*[0] = level;
+        fitted_out[0] = level;
     }
 
     let sse: f64 = 0.0;
@@ -133,7 +133,7 @@ pub fn sesForecast(
     while (t < n) {
         const y_hat = level;
         if (write_fitted) {
-            fitted_out.*[t] = y_hat;
+            fitted_out[t] = y_hat;
         }
         const err = series[t] - y_hat;
         sse += err * err;
@@ -143,7 +143,7 @@ pub fn sesForecast(
 
     let h: usize = 0;
     while (h < horizon) {
-        forecast_out.*[h] = level;
+        forecast_out[h] = level;
         h += 1;
     }
 
@@ -170,21 +170,21 @@ pub fn holtForecast(
     if (!isUnitOpenLeft(cfg.alpha) || !isUnitClosed(cfg.beta) || !isUnitOpenLeft(cfg.phi)) {
         return null;
     }
-    if (fitted_out.*.len != 0 && fitted_out.*.len < n) {
+    if (fitted_out.len != 0 && fitted_out.len < n) {
         return null;
     }
-    if (forecast_out.*.len < horizon) {
+    if (forecast_out.len < horizon) {
         return null;
     }
     if (!isAllFinite(series)) {
         return null;
     }
 
-    const write_fitted = fitted_out.*.len >= n;
+    const write_fitted = fitted_out.len >= n;
     let level = series[0];
     let trend = series[1] - series[0];
     if (write_fitted) {
-        fitted_out.*[0] = level;
+        fitted_out[0] = level;
     }
 
     let sse: f64 = 0.0;
@@ -193,7 +193,7 @@ pub fn holtForecast(
         const damped_trend = cfg.phi * trend;
         const y_hat = level + damped_trend;
         if (write_fitted) {
-            fitted_out.*[t] = y_hat;
+            fitted_out[t] = y_hat;
         }
         const err = series[t] - y_hat;
         sse += err * err;
@@ -210,7 +210,7 @@ pub fn holtForecast(
     while (h < horizon) {
         phi_pow *= cfg.phi;
         phi_sum += phi_pow;
-        forecast_out.*[h] = level + phi_sum * trend;
+        forecast_out[h] = level + phi_sum * trend;
         h += 1;
     }
 
@@ -223,7 +223,7 @@ pub fn holtForecast(
 }
 
 /// Holt-Winters triple exponential smoothing supporting Additive and Multiplicative seasonality with optional damping.
-/// Requires `period >= 2`, `series.len >= 2 * period`, and `seasonal_buf.*.len >= period`.
+/// Requires `period >= 2`, `series.len >= 2 * period`, and `seasonal_buf.len >= period`.
 /// For `Multiplicative` seasonality, all series entries must be strictly positive (`> 0.0`).
 pub fn holtWintersForecast(
     series: []const f64,
@@ -241,10 +241,10 @@ pub fn holtWintersForecast(
     if (!isUnitOpenLeft(cfg.alpha) || !isUnitClosed(cfg.beta) || !isUnitClosed(cfg.gamma) || !isUnitOpenLeft(cfg.phi)) {
         return null;
     }
-    if (seasonal_buf.*.len < m || forecast_out.*.len < horizon) {
+    if (seasonal_buf.len < m || forecast_out.len < horizon) {
         return null;
     }
-    if (fitted_out.*.len != 0 && fitted_out.*.len < n) {
+    if (fitted_out.len != 0 && fitted_out.len < n) {
         return null;
     }
 
@@ -285,14 +285,14 @@ pub fn holtWintersForecast(
                 const d1 = series[k] - (mean1 + trend * off);
                 const d2 = series[m + k] - (mean2 + trend * off);
                 const s_val = 0.5 * (d1 + d2);
-                seasonal_buf.*[k] = s_val;
+                seasonal_buf[k] = s_val;
                 s_sum += s_val;
                 k += 1;
             }
             const s_avg = s_sum / mf;
             let k2: usize = 0;
             while (k2 < m) {
-                seasonal_buf.*[k2] -= s_avg;
+                seasonal_buf[k2] -= s_avg;
                 k2 += 1;
             }
         },
@@ -306,7 +306,7 @@ pub fn holtWintersForecast(
                 const r1 = if (b1 > SAFE_EPS) series[k] / b1 else series[k] / mean1;
                 const r2 = if (b2 > SAFE_EPS) series[m + k] / b2 else series[m + k] / mean2;
                 const s_val = 0.5 * (r1 + r2);
-                seasonal_buf.*[k] = s_val;
+                seasonal_buf[k] = s_val;
                 s_sum += s_val;
                 k += 1;
             }
@@ -314,7 +314,7 @@ pub fn holtWintersForecast(
             if (s_avg > SAFE_EPS) {
                 let k2: usize = 0;
                 while (k2 < m) {
-                    seasonal_buf.*[k2] = seasonal_buf.*[k2] / s_avg;
+                    seasonal_buf[k2] = seasonal_buf[k2] / s_avg;
                     k2 += 1;
                 }
             }
@@ -323,13 +323,13 @@ pub fn holtWintersForecast(
 
     // Align pre-step level so step t = 0 predicts l0
     let level = l0 - cfg.phi * trend;
-    const write_fitted = fitted_out.*.len >= n;
+    const write_fitted = fitted_out.len >= n;
     let sse: f64 = 0.0;
 
     let t: usize = 0;
     while (t < n) {
         const s_idx = t % m;
-        const s_old = seasonal_buf.*[s_idx];
+        const s_old = seasonal_buf[s_idx];
         const damped_trend = cfg.phi * trend;
         const base_pred = level + damped_trend;
         const yt = series[t];
@@ -342,7 +342,7 @@ pub fn holtWintersForecast(
                 y_hat = base_pred + s_old;
                 level = cfg.alpha * (yt - s_old) + (1.0 - cfg.alpha) * base_pred;
                 trend = cfg.beta * (level - prev_level) + (1.0 - cfg.beta) * damped_trend;
-                seasonal_buf.*[s_idx] = cfg.gamma * (yt - level) + (1.0 - cfg.gamma) * s_old;
+                seasonal_buf[s_idx] = cfg.gamma * (yt - level) + (1.0 - cfg.gamma) * s_old;
             },
             SeasonalityKind.Multiplicative => {
                 y_hat = base_pred * s_old;
@@ -350,12 +350,12 @@ pub fn holtWintersForecast(
                 level = cfg.alpha * (yt / safe_s) + (1.0 - cfg.alpha) * base_pred;
                 trend = cfg.beta * (level - prev_level) + (1.0 - cfg.beta) * damped_trend;
                 const safe_l = if (absF64(level) > SAFE_EPS) level else SAFE_EPS;
-                seasonal_buf.*[s_idx] = cfg.gamma * (yt / safe_l) + (1.0 - cfg.gamma) * s_old;
+                seasonal_buf[s_idx] = cfg.gamma * (yt / safe_l) + (1.0 - cfg.gamma) * s_old;
             },
         }
 
         if (write_fitted) {
-            fitted_out.*[t] = y_hat;
+            fitted_out[t] = y_hat;
         }
         const err = yt - y_hat;
         sse += err * err;
@@ -371,9 +371,9 @@ pub fn holtWintersForecast(
         phi_sum += phi_pow;
         const s_idx = (n + h) % m;
         const trend_proj = level + phi_sum * trend;
-        forecast_out.*[h] = match (cfg.kind) {
-            SeasonalityKind.Additive => trend_proj + seasonal_buf.*[s_idx],
-            SeasonalityKind.Multiplicative => trend_proj * seasonal_buf.*[s_idx],
+        forecast_out[h] = match (cfg.kind) {
+            SeasonalityKind.Additive => trend_proj + seasonal_buf[s_idx],
+            SeasonalityKind.Multiplicative => trend_proj * seasonal_buf[s_idx],
         };
         h += 1;
     }

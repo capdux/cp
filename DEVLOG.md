@@ -308,3 +308,8 @@
 
 - **思路**：在 `call.rs` 识别指针/借用形参避免对 `for (*item of slice)` 循环指针变量多余解引用；在 `ops.rs` 与 `runtime_emit.rs` 将纯标量 `==`/`!=` 原生发射并内联 `cp_eq` 标量快路径，使 Zig `comptime` 条件分支可正常裁剪 `@compileError`。
 - **验证**：Release `cpc` 原子部署生效，`testCpcForPtrArgAndComptimeEq.cp` (3/3) + `test_gguf` (5/5) + `test_exact_matcher` (5/5) 全绿，已提交推送。
+
+## 2026-12-18 (Batch 46b) — H/I Domain (HNSW/HMM/Hilbert/IDNA/Interchange/Ion) (35/35) 深度套件全绿
+
+- **思路**：清扫 35 个 H/I 领域深度套件（原 14/35 → **35/35 PASS**），修复 16 个标准库文件（含 `hnswGraph` Zig 0.17 `@log`、`interchange/toml` 4 文件借用检查、`hmm`/`holt`/`iir`/`huber`/`hungarian`/`hamming`/`iban`/`igmp`/`highlight`）与 21 个测试套件。
+- **验证**：35 个深度套件联合跑测 **35/35 PASS**（23.8s），已提交推送。

@@ -325,7 +325,7 @@ pub struct DeDocumentParser {
         if (path.len == 0) {
             return;
         }
-        let cur = tbl;
+        let cur: *DeTable = tbl;
         let i: usize = 0;
         while (i + 1 < path.len) {
             let seg = path[i];
@@ -364,104 +364,125 @@ pub struct DeDocumentParser {
 
     /// Ensures a `[a.b]` standard table path exists.
     fn ensureStdPath(*_, path: []const SpannedKeySeg, header_span: TomlSpan): !void {
-        let cur = &_.root;
-        let i: usize = 0;
-        while (i + 1 < path.len) {
-            let seg = path[i];
-            if (existing := cur.getMut(seg.key)) {
-                if (existing.kind == .Table) {
-                    if (existing.table_val.is_inline) {
-                        _.fatal_err = TomlError.new("cannot extend inline table", seg.span);
-                        return;
+        const alloc = _.allocator;
+        let pending_err: TomlError? = null;
+        {
+            let cur: *DeTable = *_.root;
+            let i: usize = 0;
+            let done = false;
+            while (i + 1 < path.len and !done) {
+                let seg = path[i];
+                if (existing := cur.getMut(seg.key)) {
+                    if (existing.kind == .Table) {
+                        if (existing.table_val.is_inline) {
+                            pending_err = TomlError.new("cannot extend inline table", seg.span);
+                            done = true;
+                        } else {
+                            cur = &existing.table_val;
+                        }
+                    } else if (existing.kind == .Array and existing.is_aot_array and existing.array_val.items.len > 0) {
+                        let last_idx = existing.array_val.items.len - 1;
+                        cur = &existing.array_val.items[last_idx].table_val;
+                    } else {
+                        pending_err = TomlError.new("cannot redefine non-table as table", seg.span);
+                        done = true;
                     }
-                    cur = &existing.table_val;
-                } else if (existing.kind == .Array and existing.is_aot_array and existing.array_val.items.len > 0) {
-                    let last_idx = existing.array_val.items.len - 1;
-                    cur = &existing.array_val.items[last_idx].table_val;
                 } else {
-                    _.fatal_err = TomlError.new("cannot redefine non-table as table", seg.span);
-                    return;
+                    let imp = DeTable.new();
+                    imp.implicit = true;
+                    imp.span = seg.span;
+                    try cur.pushEntry(alloc, seg.key, seg.span, DeValue.fromTable(imp, seg.span));
+                    if (inserted := cur.getMut(seg.key)) {
+                        cur = &inserted.table_val;
+                    } else {
+                        done = true;
+                    }
                 }
-            } else {
-                let imp = DeTable.new();
-                imp.implicit = true;
-                imp.span = seg.span;
-                try cur.pushEntry(_.allocator, seg.key, seg.span, DeValue.fromTable(imp, seg.span));
-                if (inserted := cur.getMut(seg.key)) {
-                    cur = &inserted.table_val;
+                i += 1;
+            }
+            if (!done) {
+                let leaf = path[path.len - 1];
+                if (existing := cur.getMut(leaf.key)) {
+                    if (existing.kind == .Table and existing.table_val.implicit and !existing.table_val.dotted) {
+                        existing.table_val.implicit = false;
+                        existing.table_val.span = header_span;
+                    } else {
+                        pending_err = TomlError.new("duplicate table header", header_span);
+                    }
                 } else {
-                    return;
+                    let tbl = DeTable.new();
+                    tbl.span = header_span;
+                    try cur.pushEntry(alloc, leaf.key, leaf.span, DeValue.fromTable(tbl, header_span));
                 }
             }
-            i += 1;
         }
-        let leaf = path[path.len - 1];
-        if (existing := cur.getMut(leaf.key)) {
-            if (existing.kind == .Table and existing.table_val.implicit and !existing.table_val.dotted) {
-                existing.table_val.implicit = false;
-                existing.table_val.span = header_span;
-                return;
-            }
-            _.fatal_err = TomlError.new("duplicate table header", header_span);
-            return;
+        if (e := pending_err) {
+            _.fatal_err = e;
         }
-        let tbl = DeTable.new();
-        tbl.span = header_span;
-        try cur.pushEntry(_.allocator, leaf.key, leaf.span, DeValue.fromTable(tbl, header_span));
     }
 
     /// Ensures an `[[a.b]]` array-of-tables entry is appended.
     fn ensureAotPath(*_, path: []const SpannedKeySeg, header_span: TomlSpan): !void {
-        let cur = &_.root;
-        let i: usize = 0;
-        while (i + 1 < path.len) {
-            let seg = path[i];
-            if (existing := cur.getMut(seg.key)) {
-                if (existing.kind == .Table) {
-                    cur = &existing.table_val;
-                } else if (existing.kind == .Array and existing.is_aot_array and existing.array_val.items.len > 0) {
-                    let last_idx = existing.array_val.items.len - 1;
-                    cur = &existing.array_val.items[last_idx].table_val;
+        const alloc = _.allocator;
+        let pending_err: TomlError? = null;
+        {
+            let cur: *DeTable = *_.root;
+            let i: usize = 0;
+            let done = false;
+            while (i + 1 < path.len and !done) {
+                let seg = path[i];
+                if (existing := cur.getMut(seg.key)) {
+                    if (existing.kind == .Table) {
+                        cur = &existing.table_val;
+                    } else if (existing.kind == .Array and existing.is_aot_array and existing.array_val.items.len > 0) {
+                        let last_idx = existing.array_val.items.len - 1;
+                        cur = &existing.array_val.items[last_idx].table_val;
+                    } else {
+                        pending_err = TomlError.new("cannot redefine non-table in array-of-tables path", seg.span);
+                        done = true;
+                    }
                 } else {
-                    _.fatal_err = TomlError.new("cannot redefine non-table in array-of-tables path", seg.span);
-                    return;
+                    let imp = DeTable.new();
+                    imp.implicit = true;
+                    imp.span = seg.span;
+                    try cur.pushEntry(alloc, seg.key, seg.span, DeValue.fromTable(imp, seg.span));
+                    if (inserted := cur.getMut(seg.key)) {
+                        cur = &inserted.table_val;
+                    } else {
+                        done = true;
+                    }
                 }
-            } else {
-                let imp = DeTable.new();
-                imp.implicit = true;
-                imp.span = seg.span;
-                try cur.pushEntry(_.allocator, seg.key, seg.span, DeValue.fromTable(imp, seg.span));
-                if (inserted := cur.getMut(seg.key)) {
-                    cur = &inserted.table_val;
-                } else {
-                    return;
-                }
+                i += 1;
             }
-            i += 1;
-        }
-        let leaf = path[path.len - 1];
-        let elem = DeTable.new();
-        elem.is_aot_element = true;
-        elem.span = header_span;
-        let elem_val = DeValue.fromTable(elem, header_span);
+            if (!done) {
+                let leaf = path[path.len - 1];
+                let elem = DeTable.new();
+                elem.is_aot_element = true;
+                elem.span = header_span;
+                let elem_val = DeValue.fromTable(elem, header_span);
 
-        if (existing := cur.getMut(leaf.key)) {
-            if (existing.kind == .Array and existing.is_aot_array) {
-                try existing.array_val.append(_.allocator, elem_val);
-                return;
+                if (existing := cur.getMut(leaf.key)) {
+                    if (existing.kind == .Array and existing.is_aot_array) {
+                        try existing.array_val.append(alloc, elem_val);
+                    } else {
+                        elem_val.deinit(alloc);
+                        pending_err = TomlError.new("cannot redefine non-array-of-tables as array of tables", header_span);
+                    }
+                } else {
+                    let arr: std.ArrayListUnmanaged(DeValue) = .{};
+                    try arr.append(alloc, elem_val);
+                    try cur.pushEntry(alloc, leaf.key, leaf.span, DeValue.fromArray(arr, header_span, true));
+                }
             }
-            elem_val.deinit(_.allocator);
-            _.fatal_err = TomlError.new("cannot redefine non-array-of-tables as array of tables", header_span);
-            return;
         }
-        let arr: std.ArrayListUnmanaged(DeValue) = .{};
-        try arr.append(_.allocator, elem_val);
-        try cur.pushEntry(_.allocator, leaf.key, leaf.span, DeValue.fromArray(arr, header_span, true));
+        if (e := pending_err) {
+            _.fatal_err = e;
+        }
     }
 
     /// Resolves `_.current_path` to the active `*DeTable`.
     fn resolveActiveTableMut(*_): (*DeTable)? {
-        let cur = &_.root;
+        let cur: *DeTable = *_.root;
         let i: usize = 0;
         while (i < _.current_path.items.len) {
             let seg = _.current_path.items[i];

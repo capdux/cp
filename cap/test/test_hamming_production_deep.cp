@@ -112,11 +112,11 @@ test("3. SECDED(8,4) byte-stream encode/decode with single-bit noise healing and
     let out_arr: [32]u8 = std.mem.zeroes([32]u8);
     let out: []u8 = out_arr[0..];
 
-    if (enc_len := secded84EncodeBytes(payload, *enc)) {
+    if (enc_len := secded84EncodeBytes(payload, enc)) {
         expect_eq(enc_len, payload.len * 2);
 
         // Clean decode.
-        if (dec_len := secded84DecodeBytes(enc_arr[0..enc_len], *out)) {
+        if (dec_len := secded84DecodeBytes(enc_arr[0..enc_len], out)) {
             expect_eq(dec_len, payload.len);
             expect_eq(slicesEq(out_arr[0..dec_len], payload), true);
         } else {
@@ -130,7 +130,7 @@ test("3. SECDED(8,4) byte-stream encode/decode with single-bit noise healing and
             enc_arr[k] = enc_arr[k] ^ ((1 as u8) << bit_u3);
             k += 1;
         }
-        if (dec_len2 := secded84DecodeBytes(enc_arr[0..enc_len], *out)) {
+        if (dec_len2 := secded84DecodeBytes(enc_arr[0..enc_len], out)) {
             expect_eq(dec_len2, payload.len);
             expect_eq(slicesEq(out_arr[0..dec_len2], payload), true);
         } else {
@@ -140,7 +140,7 @@ test("3. SECDED(8,4) byte-stream encode/decode with single-bit noise healing and
         // Inject a second bit flip into a single codeword byte -> double-bit error -> must return null.
         const second_bit: u3 = ((5 + 1) & 7) as u3;
         enc_arr[5] = enc_arr[5] ^ ((1 as u8) << second_bit);
-        if (_ := secded84DecodeBytes(enc_arr[0..enc_len], *out)) {
+        if (_ := secded84DecodeBytes(enc_arr[0..enc_len], out)) {
             expect_eq(true, false);
         }
     } else {
@@ -149,12 +149,12 @@ test("3. SECDED(8,4) byte-stream encode/decode with single-bit noise healing and
 
     // Edge cases: empty slice, odd-length decode, insufficient dst buffers.
     let empty_src: [0]u8 = undefined;
-    if (n0 := secded84EncodeBytes(empty_src[0..0], *enc)) {
+    if (n0 := secded84EncodeBytes(empty_src[0..0], enc)) {
         expect_eq(n0, 0 as usize);
     } else {
         expect_eq(true, false);
     }
-    if (d0 := secded84DecodeBytes(empty_src[0..0], *out)) {
+    if (d0 := secded84DecodeBytes(empty_src[0..0], out)) {
         expect_eq(d0, 0 as usize);
     } else {
         expect_eq(true, false);
@@ -162,13 +162,13 @@ test("3. SECDED(8,4) byte-stream encode/decode with single-bit noise healing and
 
     let tiny_arr: [3]u8 = std.mem.zeroes([3]u8);
     let tiny: []u8 = tiny_arr[0..];
-    if (_ := secded84EncodeBytes(payload, *tiny)) {
+    if (_ := secded84EncodeBytes(payload, tiny)) {
         expect_eq(true, false);
     }
-    if (_ := secded84DecodeBytes(enc_arr[0..3], *out)) {
+    if (_ := secded84DecodeBytes(enc_arr[0..3], out)) {
         expect_eq(true, false);
     }
-    if (_ := secded84DecodeBytes(enc_arr[0..10], *tiny)) {
+    if (_ := secded84DecodeBytes(enc_arr[0..10], tiny)) {
         expect_eq(true, false);
     }
 });

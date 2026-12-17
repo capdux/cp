@@ -57,7 +57,7 @@ fn appendU64LE(buf: *std.ArrayList(u8), alloc: std.mem.Allocator, val: u64): !vo
     try buf.appendSlice(alloc, &bytes);
 }
 
-fn readU8(bytes: []const u8, pos: *usize): HnswError!u8 {
+fn readU8(bytes: []const u8, pos: *usize): !u8 {
     if (pos.* + 1 > bytes.len) {
         return HnswError.CorruptSnapshot;
     }
@@ -66,7 +66,7 @@ fn readU8(bytes: []const u8, pos: *usize): HnswError!u8 {
     return v;
 }
 
-fn readU32LE(bytes: []const u8, pos: *usize): HnswError!u32 {
+fn readU32LE(bytes: []const u8, pos: *usize): !u32 {
     if (pos.* + 4 > bytes.len) {
         return HnswError.CorruptSnapshot;
     }
@@ -75,7 +75,7 @@ fn readU32LE(bytes: []const u8, pos: *usize): HnswError!u32 {
     return std.mem.readInt(u32, slice[0..4], .little);
 }
 
-fn readU64LE(bytes: []const u8, pos: *usize): HnswError!u64 {
+fn readU64LE(bytes: []const u8, pos: *usize): !u64 {
     if (pos.* + 8 > bytes.len) {
         return HnswError.CorruptSnapshot;
     }
@@ -150,7 +150,7 @@ pub struct HnswIndex {
         return _.vectors.items[start .. start + _.dim];
     }
 
-    fn distToNode(query: []const f32, idx: usize): HnswError!f32 {
+    fn distToNode(query: []const f32, idx: usize): !f32 {
         return computeDistance(_.metric, query, _.nodeVector(idx));
     }
 
@@ -171,9 +171,9 @@ pub struct HnswIndex {
 
     fn sampleLevel(*_): usize {
         const m_f: f64 = @floatFromInt(_.config.m);
-        const ml: f64 = 1.0 / std.math.ln(m_f);
+        const ml: f64 = 1.0 / @log(m_f);
         const u: f64 = _.nextUniform01();
-        const raw: f64 = -std.math.ln(u) * ml;
+        const raw: f64 = -@log(u) * ml;
         if (raw <= 0.0) {
             return 0;
         }
@@ -213,7 +213,7 @@ pub struct HnswIndex {
         ef: usize,
         level: usize,
     ): ![]Candidate {
-        let visited = std.AutoHashMapUnmanaged(usize, void).empty;
+        let visited = std.AutoHashMapUnmanaged(usize, u8).empty;
         defer visited.deinit(alloc);
 
         let candidates = std.ArrayList(Candidate).empty;
@@ -223,7 +223,7 @@ pub struct HnswIndex {
         errdefer results.deinit(alloc);
 
         const entry_dist = try _.distToNode(query, entry);
-        try visited.put(alloc, entry, {});
+        try visited.put(alloc, entry, 1);
         try candidates.append(alloc, Candidate{ .node_idx = entry, .distance = entry_dist });
         try results.append(alloc, Candidate{ .node_idx = entry, .distance = entry_dist });
 
@@ -258,7 +258,7 @@ pub struct HnswIndex {
             while (ni < nbrs.len) {
                 const nb = nbrs[ni];
                 if (!visited.contains(nb)) {
-                    try visited.put(alloc, nb, {});
+                    try visited.put(alloc, nb, 1);
                     const d = try _.distToNode(query, nb);
 
                     let curr_worst_idx: usize = 0;
@@ -397,7 +397,7 @@ pub struct HnswIndex {
         }
     }
 
-    pub fn markDeleted(*_, id: u64): HnswError!void {
+    pub fn markDeleted(*_, id: u64): !void {
         const idx = _.id_map.get(id) orelse return HnswError.IdNotFound;
         if (!_.nodes.items[idx].deleted) {
             _.nodes.items[idx].deleted = true;

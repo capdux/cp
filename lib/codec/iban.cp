@@ -256,10 +256,11 @@ pub fn computeIbanCheckDigits(country: [2]u8, bban: []const u8): IbanCheckDigits
     rem = feedMod97(rem, 0x30) ?? return null; // '0'
 
     const check: u32 = (98 as u32) - rem; // range 2..98
-    return [
+    const out: IbanCheckDigits = [
         (0x30 + (check / 10)) as u8,
         (0x30 + (check % 10)) as u8,
     ];
+    return out;
 }
 
 /// Formats a valid IBAN into uppercase electronic format (no spaces) into `out`.

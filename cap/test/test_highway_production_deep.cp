@@ -26,7 +26,7 @@ import {
     replaceByte,
 } from "cap:highway";
 
-test("cap:highway - 0..129 byte gradient parity with std.mem (indexOfByte/lastIndexOfByte/countByte/indexOfAnyByte)") {
+test("cap:highway - 0..129 byte gradient parity with std.mem (indexOfByte/lastIndexOfByte/countByte/indexOfAnyByte)", () => {
     const alloc = std.testing.allocator;
     const max_len: usize = 129;
     let buf = alloc.alloc(u8, max_len) catch unreachable;
@@ -91,9 +91,9 @@ test("cap:highway - 0..129 byte gradient parity with std.mem (indexOfByte/lastIn
 
     // Empty needles guard
     expect_eq(indexOfAnyByte("abcdef", "") == null, true);
-}
+});
 
-test("cap:highway - indexOfNeq, commonPrefixLen & indexOfSlice boundary suite") {
+test("cap:highway - indexOfNeq, commonPrefixLen & indexOfSlice boundary suite", () => {
     // 1. indexOfNeq & commonPrefixLen
     expect_eq(indexOfNeq("", "") == null, true);
     expect_eq(commonPrefixLen("", ""), 0);
@@ -105,8 +105,8 @@ test("cap:highway - indexOfNeq, commonPrefixLen & indexOfSlice boundary suite") 
     const long_b = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_tail_B";
     expect_eq(indexOfNeq(long_a, long_a) == null, true);
     expect_eq(commonPrefixLen(long_a, long_a), long_a.len);
-    expect_eq(indexOfNeq(long_a, long_b), 69);
-    expect_eq(commonPrefixLen(long_a, long_b), 69);
+    expect_eq(indexOfNeq(long_a, long_b), 68);
+    expect_eq(commonPrefixLen(long_a, long_b), 68);
 
     // 2. indexOfSlice boundaries: empty, single-byte, 2-byte, >32 byte haystack, tail match
     expect_eq(indexOfSlice("anything", ""), 0);
@@ -119,9 +119,9 @@ test("cap:highway - indexOfNeq, commonPrefixLen & indexOfSlice boundary suite") 
     expect_eq(indexOfSlice(hay, "NEEDLE"), 62);
     expect_eq(indexOfSlice(hay, "_END"), 68);
     expect_eq(indexOfSlice(hay, "MISSING") == null, true);
-}
+});
 
-test("cap:highway - isAscii, isUtf8ValidFast & containsControlChars") {
+test("cap:highway - isAscii, isUtf8ValidFast & containsControlChars", () => {
     // Pure ASCII
     const ascii_long = "The quick brown fox jumps over the lazy dog 0123456789 !@#$%^&*()_+";
     expect_eq(isAscii(ascii_long), true);
@@ -153,9 +153,9 @@ test("cap:highway - isAscii, isUtf8ValidFast & containsControlChars") {
     expect_eq(isAscii(&utf8_bad1), false);
     expect_eq(isUtf8ValidFast(&utf8_bad1), false);
     expect_eq(isUtf8ValidFast(&utf8_bad2), false);
-}
+});
 
-test("cap:highway - toLowerAscii, toUpperAscii & replaceByte branchless transforms") {
+test("cap:highway - toLowerAscii, toUpperAscii & replaceByte branchless transforms", () => {
     const alloc = std.testing.allocator;
     const src = "AbC-123_XyZ!@#[]{}~09_HelloWorld_SIMD_Highway_Test_99!";
     const dst_low = alloc.alloc(u8, src.len) catch unreachable;
@@ -173,9 +173,9 @@ test("cap:highway - toLowerAscii, toUpperAscii & replaceByte branchless transfor
     replaceByte(dst_low, '_', '-');
     expect_eq(countByte(dst_low, '_'), 0);
     expect_eq(std.mem.eql(u8, dst_low, "abc-123-xyz!@#[]{}~09-helloworld-simd-highway-test-99!"), true);
-}
+});
 
-test("cap.highway - dynamic namespace mounting & allocator zero leak") {
+test("cap.highway - dynamic namespace mounting & allocator zero leak", () => {
     const alloc = std.testing.allocator;
     let data = alloc.alloc(u8, 73) catch unreachable;
     defer alloc.free(data);
@@ -192,4 +192,4 @@ test("cap.highway - dynamic namespace mounting & allocator zero leak") {
 
     cap.highway.replaceByte(data, 'Z', 'a');
     expect_eq(cap.highway.indexOfSlice(data, "AAaAA"), 68);
-}
+});

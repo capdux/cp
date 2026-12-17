@@ -35,8 +35,8 @@ test("human_fmt: formatBytes and formatDurationNs", () => {
 test("human_fmt: redactUrl and CLI table rendering", () => {
     let buf: [256]u8 = [0; 256];
 
-    const u1 = redactUrl("https://alice:topsecret@registry.example.com/tok/npm_AbCdEf123456/id/550e8400-e29b-41d4-a716-446655440000", buf[0..]).?;
-    expect(strEq(u1, "https://alice:***@registry.example.com/tok/***/id/***"));
+    const url1 = redactUrl("https://alice:topsecret@registry.example.com/tok/npm_AbCdEf123456/id/550e8400-e29b-41d4-a716-446655440000", buf[0..]).?;
+    expect(strEq(url1, "https://alice:***@registry.example.com/tok/***/id/***"));
 
     const widths: [2]usize = [4, 5];
     expect(strEq(formatTableBorder(widths[0..], TableStyle.ascii, 0, buf[0..]).?, "+------+-------+"));

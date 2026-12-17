@@ -32,10 +32,10 @@ test("1. Robust location & scale resist extreme +1e6 outlier contamination", () 
     let s1: []f64 = s1_b[0..];
     let s2: []f64 = s2_b[0..];
 
-    const med: f64 = median(data[0..], *s1) ?? unreachable;
-    const mad: f64 = madScale(data[0..], *s1, *s2) ?? unreachable;
-    const tmean: f64 = trimmedMean(data[0..], 0.2, *s1) ?? unreachable;
-    const hloc: f64 = huberLocation(data[0..], 1.345, 50, 1.0e-8, *s1, *s2) ?? unreachable;
+    const med: f64 = median(data[0..], s1) ?? unreachable;
+    const mad: f64 = madScale(data[0..], s1, s2) ?? unreachable;
+    const tmean: f64 = trimmedMean(data[0..], 0.2, s1) ?? unreachable;
+    const hloc: f64 = huberLocation(data[0..], 1.345, 50, 1.0e-8, s1, s2) ?? unreachable;
 
     expect_eq(absF64(med - 10.0) < 1.0e-12, true);
     expect_eq(mad > 0.5 && mad < 1.5, true);
@@ -69,7 +69,7 @@ test("2. Multivariate IRLS Huber & Tukey regression resist 20% severe y-outliers
         x[i * 2 + 1] = x1;
         let yi: f64 = (2.0 * x0) - (3.0 * x1) + 1.5 + tiny_noise;
         if (i == 2 || i == 7 || i == 12 || i == 17 || i == 22) {
-            yi += if ((i % 2) == 0) 250.0 else -220.0;
+            yi += if ((i % 2) == 0) (250.0 as f64) else (-220.0 as f64);
         }
         y[i] = yi;
         i += 1;
@@ -104,7 +104,7 @@ test("2. Multivariate IRLS Huber & Tukey regression resist 20% severe y-outliers
 
     // (a) Huber IRLS
     const cfg_h: HuberRegConfig = HuberRegConfig.defaultHuber();
-    const res_h: HuberRegResult = huberRegress(x[0..], y[0..], n, d, cfg_h, *w_h, *ws) ?? unreachable;
+    const res_h: HuberRegResult = huberRegress(x[0..], y[0..], n, d, cfg_h, w_h, *ws) ?? unreachable;
     expect_eq(res_h.converged, true);
     expect_eq(absF64(w_h[0] - 2.0) < 0.05, true);
     expect_eq(absF64(w_h[1] - (-3.0)) < 0.05, true);
@@ -112,7 +112,7 @@ test("2. Multivariate IRLS Huber & Tukey regression resist 20% severe y-outliers
 
     // (b) Tukey Biweight IRLS: completely zeroes outlier weights for near-exact recovery
     const cfg_t: HuberRegConfig = HuberRegConfig.defaultTukey();
-    const res_t: HuberRegResult = huberRegress(x[0..], y[0..], n, d, cfg_t, *w_t, *ws) ?? unreachable;
+    const res_t: HuberRegResult = huberRegress(x[0..], y[0..], n, d, cfg_t, w_t, *ws) ?? unreachable;
     expect_eq(res_t.converged, true);
     expect_eq(absF64(w_t[0] - 2.0) < 0.02, true);
     expect_eq(absF64(w_t[1] - (-3.0)) < 0.02, true);
@@ -147,7 +147,7 @@ test("3. Theil-Sen 1D recovers exact y = 2.5x - 1.0 under 25% severe outlier con
     let slopes: []f64 = slopes_b[0..];
     let ints: []f64 = ints_b[0..];
 
-    const ts: TheilSenResult = theilSen1D(xs[0..], ys[0..], *slopes, *ints) ?? unreachable;
+    const ts: TheilSenResult = theilSen1D(xs[0..], ys[0..], slopes, ints) ?? unreachable;
     expect_eq(absF64(ts.slope - 2.5) < 1.0e-12, true);
     expect_eq(absF64(ts.intercept - (-1.0)) < 1.0e-12, true);
 });
@@ -189,7 +189,7 @@ test("4. Clean data without outliers: Huber regression matches exact OLS solutio
     };
 
     const cfg: HuberRegConfig = HuberRegConfig.defaultHuber();
-    const res: HuberRegResult = huberRegress(x[0..], y[0..], 6, 2, cfg, *w, *ws) ?? unreachable;
+    const res: HuberRegResult = huberRegress(x[0..], y[0..], 6, 2, cfg, w, *ws) ?? unreachable;
     expect_eq(res.converged, true);
     expect_eq(absF64(w[0] - (-1.5)) < 1.0e-10, true);
     expect_eq(absF64(w[1] - 4.0) < 1.0e-10, true);
@@ -212,13 +212,13 @@ test("5. Boundary defense: delta <= 0, empty inputs, invalid trim, short buffers
     const nan_data: [4]f64 = [1.0, nan_v, 3.0, 4.0];
 
     // Location & scale boundary checks
-    expect_eq(median(empty_f[0..], *s1) == null, true);
-    expect_eq(median(ok_data[0..], *s_short) == null, true);
-    expect_eq(median(nan_data[0..], *s1) == null, true);
-    expect_eq(madScale(empty_f[0..], *s1, *s2) == null, true);
-    expect_eq(trimmedMean(ok_data[0..], 0.5, *s1) == null, true);
-    expect_eq(trimmedMean(ok_data[0..], -0.1, *s1) == null, true);
-    expect_eq(huberLocation(ok_data[0..], 0.0, 20, 1.0e-6, *s1, *s2) == null, true);
+    expect_eq(median(empty_f[0..], s1) == null, true);
+    expect_eq(median(ok_data[0..], s_short) == null, true);
+    expect_eq(median(nan_data[0..], s1) == null, true);
+    expect_eq(madScale(empty_f[0..], s1, s2) == null, true);
+    expect_eq(trimmedMean(ok_data[0..], 0.5, s1) == null, true);
+    expect_eq(trimmedMean(ok_data[0..], -0.1, s1) == null, true);
+    expect_eq(huberLocation(ok_data[0..], 0.0, 20, 1.0e-6, s1, s2) == null, true);
 
     // Regression boundary checks
     const x_ok: [4]f64 = [1.0, 2.0, 3.0, 4.0];
@@ -247,16 +247,16 @@ test("5. Boundary defense: delta <= 0, empty inputs, invalid trim, short buffers
 
     let bad_delta: HuberRegConfig = HuberRegConfig.defaultHuber();
     bad_delta.delta = 0.0;
-    expect_eq(huberRegress(x_ok[0..], y_ok[0..], 4, 1, bad_delta, *w, *ws) == null, true);
+    expect_eq(huberRegress(x_ok[0..], y_ok[0..], 4, 1, bad_delta, w, *ws) == null, true);
 
     let bad_l2: HuberRegConfig = HuberRegConfig.defaultHuber();
     bad_l2.l2_reg = -1.0;
-    expect_eq(huberRegress(x_ok[0..], y_ok[0..], 4, 1, bad_l2, *w, *ws) == null, true);
+    expect_eq(huberRegress(x_ok[0..], y_ok[0..], 4, 1, bad_l2, w, *ws) == null, true);
 
     const y_inf: [4]f64 = [2.0, inf_v, 6.0, 8.0];
     const cfg_ok: HuberRegConfig = HuberRegConfig.defaultHuber();
-    expect_eq(huberRegress(x_ok[0..], y_inf[0..], 4, 1, cfg_ok, *w, *ws) == null, true);
-    expect_eq(huberRegress(x_ok[0..], y_ok[0..], 0, 1, cfg_ok, *w, *ws) == null, true);
+    expect_eq(huberRegress(x_ok[0..], y_inf[0..], 4, 1, cfg_ok, w, *ws) == null, true);
+    expect_eq(huberRegress(x_ok[0..], y_ok[0..], 0, 1, cfg_ok, w, *ws) == null, true);
 
     // Theil-Sen boundary checks: vertical line (identical xs), short scratch, < 2 samples
     const vert_x: [3]f64 = [2.0, 2.0, 2.0];
@@ -266,7 +266,7 @@ test("5. Boundary defense: delta <= 0, empty inputs, invalid trim, short buffers
     let sl: []f64 = sl_b[0..];
     let ints: []f64 = in_b[0..];
     let sl_short: []f64 = sl_b[0..2];
-    expect_eq(theilSen1D(vert_x[0..], vert_y[0..], *sl, *ints) == null, true);
-    expect_eq(theilSen1D(x_ok[0..], y_ok[0..], *sl_short, *ints) == null, true);
-    expect_eq(theilSen1D(x_ok[0..1], y_ok[0..1], *sl, *ints) == null, true);
+    expect_eq(theilSen1D(vert_x[0..], vert_y[0..], sl, ints) == null, true);
+    expect_eq(theilSen1D(x_ok[0..], y_ok[0..], sl_short, ints) == null, true);
+    expect_eq(theilSen1D(x_ok[0..1], y_ok[0..1], sl, ints) == null, true);
 });

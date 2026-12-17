@@ -22,7 +22,7 @@ pub struct HnswConfig {
     ef_construction: usize = 100,
     seed: u64 = 0x5EEDCAFE12345678,
 
-    pub fn validate(): HnswError!void {
+    pub fn validate(): !void {
         if (_.m < 2 or _.ef_construction < 1) {
             return HnswError.InvalidConfig;
         }
@@ -37,7 +37,7 @@ pub struct SearchHit {
     distance: f32,
 }
 
-pub fn computeDistance(metric: DistanceMetric, a: []const f32, b: []const f32): HnswError!f32 {
+pub fn computeDistance(metric: DistanceMetric, a: []const f32, b: []const f32): !f32 {
     if (a.len == 0 or b.len == 0) {
         return HnswError.EmptyVector;
     }

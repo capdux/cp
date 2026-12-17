@@ -32,7 +32,7 @@ test("1. Butterworth lowpass (orders 2, 3, 4, 6): 0 dB DC, exact -3.0103 dB cuto
     while (i < 4) {
         const ord: usize = orders[i];
         const expected_sec: usize = (ord + 1) / 2;
-        const n_sec: usize = designButterworthLowpass(ord, fc, fs, *secs) ?? unreachable;
+        const n_sec: usize = designButterworthLowpass(ord, fc, fs, secs) ?? unreachable;
         expect_eq(n_sec, expected_sec);
 
         const dc_db: f64 = sosMagnitudeDb(secs[0..n_sec], fs, 0.0) ?? unreachable;
@@ -60,7 +60,7 @@ test("2. 4th-order Butterworth highpass: exact -3.0103 dB cutoff, 0 dB Nyquist &
     let secs_b: [2]SosSection = [SosSection.identity(); 2];
     let secs: []SosSection = secs_b[0..];
 
-    const n_sec: usize = designButterworthHighpass(4, fc, fs, *secs) ?? unreachable;
+    const n_sec: usize = designButterworthHighpass(4, fc, fs, secs) ?? unreachable;
     expect_eq(n_sec, 2);
 
     const dc_db: f64 = sosMagnitudeDb(secs[0..n_sec], fs, 0.0) ?? unreachable;
@@ -81,12 +81,12 @@ test("3. Chebyshev-I lowpass (1 dB ripple): exact -1.0 dB at cutoff & steeper tr
 
     let cheb4_b: [2]SosSection = [SosSection.identity(); 2];
     let cheb4: []SosSection = cheb4_b[0..];
-    const n_c4: usize = designChebyshev1Lowpass(4, ripple_db, fc, fs, *cheb4) ?? unreachable;
+    const n_c4: usize = designChebyshev1Lowpass(4, ripple_db, fc, fs, cheb4) ?? unreachable;
     expect_eq(n_c4, 2);
 
     let butt4_b: [2]SosSection = [SosSection.identity(); 2];
     let butt4: []SosSection = butt4_b[0..];
-    const n_b4: usize = designButterworthLowpass(4, fc, fs, *butt4) ?? unreachable;
+    const n_b4: usize = designButterworthLowpass(4, fc, fs, butt4) ?? unreachable;
     expect_eq(n_b4, 2);
 
     // Even-order Chebyshev-I: DC = -ripple_db, cutoff = -ripple_db
@@ -103,7 +103,7 @@ test("3. Chebyshev-I lowpass (1 dB ripple): exact -1.0 dB at cutoff & steeper tr
     // Odd-order Chebyshev-I (order 3): DC = 0.0 dB, cutoff = -ripple_db
     let cheb3_b: [2]SosSection = [SosSection.identity(); 2];
     let cheb3: []SosSection = cheb3_b[0..];
-    const n_c3: usize = designChebyshev1Lowpass(3, ripple_db, fc, fs, *cheb3) ?? unreachable;
+    const n_c3: usize = designChebyshev1Lowpass(3, ripple_db, fc, fs, cheb3) ?? unreachable;
     expect_eq(n_c3, 2);
     const c3_dc: f64 = sosMagnitudeDb(cheb3[0..n_c3], fs, 0.0) ?? unreachable;
     const c3_fc: f64 = sosMagnitudeDb(cheb3[0..n_c3], fs, fc) ?? unreachable;
@@ -132,7 +132,7 @@ test("4. sosFiltFilt achieves zero phase delay and strong high-frequency noise s
 
     let secs_b: [2]SosSection = [SosSection.identity(); 2];
     let secs: []SosSection = secs_b[0..];
-    const n_sec: usize = designButterworthLowpass(4, 35.0, fs, *secs) ?? unreachable;
+    const n_sec: usize = designButterworthLowpass(4, 35.0, fs, secs) ?? unreachable;
 
     let out_ff_b: [500]f64 = [0.0; 500];
     let tmp_b: [500]f64 = [0.0; 500];
@@ -141,7 +141,7 @@ test("4. sosFiltFilt achieves zero phase delay and strong high-frequency noise s
     let tmp: []f64 = tmp_b[0..];
     let st: []SosState = st_b[0..];
 
-    expect_eq(sosFiltFilt(secs[0..n_sec], noisy[0..], *out_ff, *tmp, *st), true);
+    expect_eq(sosFiltFilt(secs[0..n_sec], noisy[0..], out_ff, tmp, st), true);
 
     // Find peak index in steady-state middle cycle [200..300]
     let clean_peak_idx: usize = 200;
@@ -175,7 +175,7 @@ test("4. sosFiltFilt achieves zero phase delay and strong high-frequency noise s
     let out_causal: []f64 = out_causal_b[0..];
     st[0] = SosState.zero();
     st[1] = SosState.zero();
-    expect_eq(sosFilter(secs[0..n_sec], *st, noisy[0..], *out_causal), true);
+    expect_eq(sosFilter(secs[0..n_sec], st, noisy[0..], out_causal), true);
     let causal_peak_idx: usize = 200;
     let c: usize = 201;
     while (c < 300) {
@@ -197,23 +197,23 @@ test("5. Boundary defense: order 0, above-Nyquist cutoff, invalid ripple, short 
     const inf_v: f64 = 1.0 / z;
 
     // Invalid design parameters
-    expect_eq(designButterworthLowpass(0, 100.0, 1000.0, *secs) == null, true);
-    expect_eq(designButterworthLowpass(4, 0.0, 1000.0, *secs) == null, true);
-    expect_eq(designButterworthLowpass(4, 500.0, 1000.0, *secs) == null, true);
-    expect_eq(designButterworthLowpass(4, 600.0, 1000.0, *secs) == null, true);
-    expect_eq(designButterworthLowpass(4, 100.0, 0.0, *secs) == null, true);
-    expect_eq(designButterworthLowpass(4, nan_v, 1000.0, *secs) == null, true);
-    expect_eq(designButterworthLowpass(4, 100.0, 1000.0, *secs_short) == null, true);
+    expect_eq(designButterworthLowpass(0, 100.0, 1000.0, secs) == null, true);
+    expect_eq(designButterworthLowpass(4, 0.0, 1000.0, secs) == null, true);
+    expect_eq(designButterworthLowpass(4, 500.0, 1000.0, secs) == null, true);
+    expect_eq(designButterworthLowpass(4, 600.0, 1000.0, secs) == null, true);
+    expect_eq(designButterworthLowpass(4, 100.0, 0.0, secs) == null, true);
+    expect_eq(designButterworthLowpass(4, nan_v, 1000.0, secs) == null, true);
+    expect_eq(designButterworthLowpass(4, 100.0, 1000.0, secs_short) == null, true);
 
-    expect_eq(designButterworthHighpass(0, 100.0, 1000.0, *secs) == null, true);
-    expect_eq(designButterworthHighpass(4, 500.0, 1000.0, *secs) == null, true);
+    expect_eq(designButterworthHighpass(0, 100.0, 1000.0, secs) == null, true);
+    expect_eq(designButterworthHighpass(4, 500.0, 1000.0, secs) == null, true);
 
-    expect_eq(designChebyshev1Lowpass(4, 0.0, 100.0, 1000.0, *secs) == null, true);
-    expect_eq(designChebyshev1Lowpass(4, -1.0, 100.0, 1000.0, *secs) == null, true);
-    expect_eq(designChebyshev1Lowpass(4, inf_v, 100.0, 1000.0, *secs) == null, true);
+    expect_eq(designChebyshev1Lowpass(4, 0.0, 100.0, 1000.0, secs) == null, true);
+    expect_eq(designChebyshev1Lowpass(4, -1.0, 100.0, 1000.0, secs) == null, true);
+    expect_eq(designChebyshev1Lowpass(4, inf_v, 100.0, 1000.0, secs) == null, true);
 
     // Filter & magnitude boundary checks
-    const n_sec: usize = designButterworthLowpass(4, 100.0, 1000.0, *secs) ?? unreachable;
+    const n_sec: usize = designButterworthLowpass(4, 100.0, 1000.0, secs) ?? unreachable;
     expect_eq(sosMagnitudeDb(secs[0..0], 1000.0, 100.0) == null, true);
     expect_eq(sosMagnitudeDb(secs[0..n_sec], 1000.0, -1.0) == null, true);
     expect_eq(sosMagnitudeDb(secs[0..n_sec], 1000.0, 501.0) == null, true);
@@ -230,9 +230,9 @@ test("5. Boundary defense: order 0, above-Nyquist cutoff, invalid ripple, short 
     let st: []SosState = st_b[0..];
     let st_short: []SosState = st_b[0..1];
 
-    expect_eq(sosFilter(secs[0..n_sec], *st, inp_nan[0..], *out), false);
-    expect_eq(sosFilter(secs[0..n_sec], *st_short, inp_ok[0..], *out), false);
-    expect_eq(sosFilter(secs[0..n_sec], *st, inp_ok[0..], *out_short), false);
-    expect_eq(sosFiltFilt(secs[0..n_sec], inp_nan[0..], *out, *tmp, *st), false);
-    expect_eq(sosFiltFilt(secs[0..n_sec], inp_ok[0..], *out_short, *tmp, *st), false);
+    expect_eq(sosFilter(secs[0..n_sec], st, inp_nan[0..], out), false);
+    expect_eq(sosFilter(secs[0..n_sec], st_short, inp_ok[0..], out), false);
+    expect_eq(sosFilter(secs[0..n_sec], st, inp_ok[0..], out_short), false);
+    expect_eq(sosFiltFilt(secs[0..n_sec], inp_nan[0..], out, tmp, st), false);
+    expect_eq(sosFiltFilt(secs[0..n_sec], inp_ok[0..], out_short, tmp, st), false);
 });

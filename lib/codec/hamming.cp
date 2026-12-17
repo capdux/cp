@@ -187,15 +187,15 @@ pub fn secded84Decode(code: u8): Secded4Decode {
 /// if `dst` is too small.
 pub fn secded84EncodeBytes(src: []const u8, dst: *[]u8): usize? {
     const required: usize = src.len * 2;
-    if (dst.*.len < required) {
+    if (dst.len < required) {
         return null;
     }
 
     let i: usize = 0;
     while (i < src.len) {
         const b: u8 = src[i];
-        dst.*[i * 2] = secded84Encode((b >> 4) & 0x0F);
-        dst.*[i * 2 + 1] = secded84Encode(b & 0x0F);
+        dst[i * 2] = secded84Encode((b >> 4) & 0x0F);
+        dst[i * 2 + 1] = secded84Encode(b & 0x0F);
         i += 1;
     }
     return required;
@@ -210,7 +210,7 @@ pub fn secded84DecodeBytes(src: []const u8, dst: *[]u8): usize? {
         return null;
     }
     const out_len: usize = src.len / 2;
-    if (dst.*.len < out_len) {
+    if (dst.len < out_len) {
         return null;
     }
 
@@ -224,7 +224,7 @@ pub fn secded84DecodeBytes(src: []const u8, dst: *[]u8): usize? {
         if (lo.status == EccStatus.double_error) {
             return null;
         }
-        dst.*[i] = (hi.data << 4) | lo.data;
+        dst[i] = (hi.data << 4) | lo.data;
         i += 1;
     }
     return out_len;

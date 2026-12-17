@@ -236,22 +236,22 @@ fn testCapHighlightDynamicMount(): !void {
     expect_eq(strContains(html, "<span class=\"hl-keyword\">pub</span>"), true);
 }
 
-test("1. Multi-Language Lossless Tokenize (CP/Rust/Python/SQL/Zig/TS/JSON/Bash)") {
+test("1. Multi-Language Lossless Tokenize (CP/Rust/Python/SQL/Zig/TS/JSON/Bash)", () => {
     testMultiLanguageTokenizeLossless() catch unreachable;
-}
+});
 
-test("2. toAnsi Terminal Highlighting & ANSI Strip Byte-for-Byte Round-Trip") {
+test("2. toAnsi Terminal Highlighting & ANSI Strip Byte-for-Byte Round-Trip", () => {
     testAnsiHighlightAndStripRoundTrip() catch unreachable;
-}
+});
 
-test("3. toHtml <span class=\"hl-...\"> & XSS Entity Escaping") {
+test("3. toHtml <span class=\"hl-...\"> & XSS Entity Escaping", () => {
     testHtmlHighlightAndXssEscaping() catch unreachable;
-}
+});
 
-test("4. languageFromName Aliases/Extensions & std.testing.allocator Zero-Leak") {
+test("4. languageFromName Aliases/Extensions & std.testing.allocator Zero-Leak", () => {
     testLanguageFromNameAndLeakFree() catch unreachable;
-}
+});
 
-test("5. import cap from \"cap\"; cap.highlight Dynamic Mounting") {
+test("5. import cap from \"cap\"; cap.highlight Dynamic Mounting", () => {
     testCapHighlightDynamicMount() catch unreachable;
-}
+});

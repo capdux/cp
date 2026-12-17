@@ -60,7 +60,7 @@ test("1. Classic Rainy/Sunny HMM Viterbi decoding matches exhaustive 2^4 path op
     let dp1: []f64 = dp1_b[0..];
     let bp: []usize = bp_b[0..];
 
-    const vres: ViterbiResult = viterbiDecode(model, obs[0..], *path, *dp0, *dp1, *bp) ?? unreachable;
+    const vres: ViterbiResult = viterbiDecode(model, obs[0..], path, dp0, dp1, bp) ?? unreachable;
 
     // Brute-force all 2^4 = 16 state sequences
     let best_p: f64 = -1.0;
@@ -110,9 +110,9 @@ test("2. Scaled Forward log-likelihood & Forward-Backward posteriors match exact
     let scale: []f64 = scale_b[0..];
     let gamma: []f64 = gamma_b[0..];
 
-    const ll: f64 = forwardScaled(model, obs[0..], *alpha, *scale) ?? unreachable;
-    expect_eq(backwardScaled(model, obs[0..], scale, *beta), true);
-    expect_eq(posteriorStates(alpha, beta, 4, 2, *gamma), true);
+    const ll: f64 = forwardScaled(model, obs[0..], alpha, scale) ?? unreachable;
+    expect_eq(backwardScaled(model, obs[0..], scale, beta), true);
+    expect_eq(posteriorStates(alpha, beta, 4, 2, gamma), true);
 
     // Brute-force total likelihood and state marginals over all 16 paths
     let total_p: f64 = 0.0;
@@ -188,7 +188,7 @@ test("3. Baum-Welch EM monotonically increases log-likelihood & maintains valid 
         };
         expect_eq(m.validate(), true);
 
-        const ll: f64 = baumWelchStep(m, obs[0..], *nxt_pi, *nxt_tr, *nxt_em, *alpha, *beta, *scale) ?? unreachable;
+        const ll: f64 = baumWelchStep(m, obs[0..], nxt_pi, nxt_tr, nxt_em, alpha, beta, scale) ?? unreachable;
         if (iter == 0) {
             first_ll = ll;
         } else {
@@ -212,7 +212,7 @@ test("3. Baum-Welch EM monotonically increases log-likelihood & maintains valid 
         init_prob: cur_pi[0..], trans_prob: cur_tr[0..], emit_prob: cur_em[0..],
     };
     expect_eq(final_m.validate(), true);
-    const final_ll: f64 = forwardScaled(final_m, obs[0..], *alpha, *scale) ?? unreachable;
+    const final_ll: f64 = forwardScaled(final_m, obs[0..], alpha, scale) ?? unreachable;
     expect_eq(final_ll >= prev_ll - 1.0e-11, true);
     expect_eq(final_ll > first_ll + 1.0, true);
 });
@@ -253,11 +253,11 @@ test("4. 200-step Occasionally Dishonest Casino sequence runs without numerical 
     let scale: []f64 = scale_b[0..];
     let gamma: []f64 = gamma_b[0..];
 
-    const ll: f64 = forwardScaled(model, obs[0..], *alpha, *scale) ?? unreachable;
+    const ll: f64 = forwardScaled(model, obs[0..], alpha, scale) ?? unreachable;
     // Unscaled probability ~ 6^-200 ~ 10^-155 would risk underflow; scaled log-lik is finite ~ -320
     expect_eq(ll < -200.0 && ll > -450.0, true);
-    expect_eq(backwardScaled(model, obs[0..], scale, *beta), true);
-    expect_eq(posteriorStates(alpha, beta, 200, 2, *gamma), true);
+    expect_eq(backwardScaled(model, obs[0..], scale, beta), true);
+    expect_eq(posteriorStates(alpha, beta, 200, 2, gamma), true);
 
     // Check normalization at start, mid, and end; loaded state posterior dominates late segment
     expect_eq(absF64((gamma[0] + gamma[1]) - 1.0) < 1.0e-12, true);
@@ -273,7 +273,7 @@ test("4. 200-step Occasionally Dishonest Casino sequence runs without numerical 
     let dp1: []f64 = dp1_b[0..];
     let bp: []usize = bp_b[0..];
 
-    const vres: ViterbiResult = viterbiDecode(model, obs[0..], *path, *dp0, *dp1, *bp) ?? unreachable;
+    const vres: ViterbiResult = viterbiDecode(model, obs[0..], path, dp0, dp1, bp) ?? unreachable;
     expect_eq(vres.log_prob <= ll + 1.0e-9, true);
     expect_eq(path[50], 0 as usize);  // Fair segment
     expect_eq(path[150], 1 as usize); // Loaded segment
@@ -305,15 +305,15 @@ test("5. Zero-probability transitions & impossible observation sequences return 
 
     // Valid sequence [0, 1] has probability 1.0 -> log_prob == 0.0
     const ok_obs: [2]usize = [0, 1];
-    const vres: ViterbiResult = viterbiDecode(model, ok_obs[0..], *path, *dp0, *dp1, *bp) ?? unreachable;
+    const vres: ViterbiResult = viterbiDecode(model, ok_obs[0..], path, dp0, dp1, bp) ?? unreachable;
     expect_eq(absF64(vres.log_prob) < 1.0e-12, true);
     expect_eq(path[0], 0 as usize);
     expect_eq(path[1], 1 as usize);
 
     // Impossible sequence [1, 0] -> null
     const bad_obs: [2]usize = [1, 0];
-    expect_eq(viterbiDecode(model, bad_obs[0..], *path, *dp0, *dp1, *bp) == null, true);
-    expect_eq(forwardScaled(model, bad_obs[0..], *alpha, *scale) == null, true);
+    expect_eq(viterbiDecode(model, bad_obs[0..], path, dp0, dp1, bp) == null, true);
+    expect_eq(forwardScaled(model, bad_obs[0..], alpha, scale) == null, true);
 });
 
 test("6. Validation & defensive guards: unnormalized probs, OOB obs, empty seq & short buffers", () => {
@@ -349,13 +349,13 @@ test("6. Validation & defensive guards: unnormalized probs, OOB obs, empty seq &
     const oob_obs: [2]usize = [0, 2]; // num_obs == 2, so 2 is out of range
     const valid_obs: [2]usize = [0, 1];
 
-    expect_eq(forwardScaled(m_unnorm, valid_obs[0..], *alpha, *scale) == null, true);
-    expect_eq(forwardScaled(m_ok, empty_obs[0..], *alpha, *scale) == null, true);
-    expect_eq(forwardScaled(m_ok, oob_obs[0..], *alpha, *scale) == null, true);
+    expect_eq(forwardScaled(m_unnorm, valid_obs[0..], alpha, scale) == null, true);
+    expect_eq(forwardScaled(m_ok, empty_obs[0..], alpha, scale) == null, true);
+    expect_eq(forwardScaled(m_ok, oob_obs[0..], alpha, scale) == null, true);
 
     // Insufficient buffers
     let short_alpha: []f64 = alpha_b[0..3]; // needs 2 * 2 = 4
     let short_scale: []f64 = scale_b[0..1]; // needs 2
-    expect_eq(forwardScaled(m_ok, valid_obs[0..], *short_alpha, *scale) == null, true);
-    expect_eq(forwardScaled(m_ok, valid_obs[0..], *alpha, *short_scale) == null, true);
+    expect_eq(forwardScaled(m_ok, valid_obs[0..], short_alpha, scale) == null, true);
+    expect_eq(forwardScaled(m_ok, valid_obs[0..], alpha, short_scale) == null, true);
 });

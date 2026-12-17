@@ -127,10 +127,10 @@ fn medianSorted(sorted: []const f64, n: usize): f64 {
 /// Computes the exact sample median using caller-provided `scratch` (length >= `data.len`).
 pub fn median(data: []const f64, scratch: *[]f64): f64? {
     const n: usize = data.len;
-    if (n == 0 || scratch.*.len < n || !checkFinitePrefix(data, n)) {
+    if (n == 0 || scratch.len < n || !checkFinitePrefix(data, n)) {
         return null;
     }
-    let s: []f64 = scratch.*;
+    let s: []f64 = scratch;
     let i: usize = 0;
     while (i < n) {
         s[i] = data[i];
@@ -144,11 +144,11 @@ pub fn median(data: []const f64, scratch: *[]f64): f64? {
 /// `1.4826 * median(|x - median(x)|)` (consistent with standard deviation under normality).
 pub fn madScale(data: []const f64, scratch: *[]f64, dev_scratch: *[]f64): f64? {
     const n: usize = data.len;
-    if (n == 0 || scratch.*.len < n || dev_scratch.*.len < n) {
+    if (n == 0 || scratch.len < n || dev_scratch.len < n) {
         return null;
     }
     const med: f64 = median(data, scratch) ?? return null;
-    let devs: []f64 = dev_scratch.*;
+    let devs: []f64 = dev_scratch;
     let i: usize = 0;
     while (i < n) {
         devs[i] = absF64(data[i] - med);
@@ -164,7 +164,7 @@ pub fn trimmedMean(data: []const f64, trim_fraction: f64, scratch: *[]f64): f64?
     const n: usize = data.len;
     if (
         n == 0 ||
-        scratch.*.len < n ||
+        scratch.len < n ||
         !isFiniteF64(trim_fraction) ||
         trim_fraction < 0.0 ||
         trim_fraction >= 0.5 ||
@@ -172,7 +172,7 @@ pub fn trimmedMean(data: []const f64, trim_fraction: f64, scratch: *[]f64): f64?
     ) {
         return null;
     }
-    let s: []f64 = scratch.*;
+    let s: []f64 = scratch;
     let i: usize = 0;
     while (i < n) {
         s[i] = data[i];
@@ -376,7 +376,7 @@ fn solveWeightedNormalEq(
     l2_reg: f64,
     ws: *HuberRegWorkspace,
 ): bool {
-    const p: usize = n_features + (if (fit_intercept) 1 else 0);
+    const p: usize = n_features + (if (fit_intercept) (1 as usize) else (0 as usize));
     let ata: []f64 = ws.*.ata;
     let atb: []f64 = ws.*.atb;
 
@@ -486,9 +486,9 @@ pub fn huberRegress(
     ) {
         return null;
     }
-    const p: usize = n_features + (if (cfg.fit_intercept) 1 else 0);
+    const p: usize = n_features + (if (cfg.fit_intercept) (1 as usize) else (0 as usize));
     if (
-        w_out.*.len < n_features ||
+        w_out.len < n_features ||
         ws.*.weights.len < n_samples ||
         ws.*.residuals.len < n_samples ||
         !checkMatrixBounds(ws.*.ata.len, p, p) ||
@@ -530,7 +530,7 @@ pub fn huberRegress(
             if (max_r <= 1.0e-12) {
                 break;
             }
-            const sc: f64 = madScale(ws.*.residuals[0..n_samples], *sa, *sb) ?? return null;
+            const sc: f64 = madScale(ws.*.residuals[0..n_samples], sa, sb) ?? return null;
             const eff_sc: f64 = if (sc > 1.0e-12) sc else 1.0e-12;
             let k: usize = 0;
             while (k < n_samples) {
@@ -563,7 +563,7 @@ pub fn huberRegress(
             break;
         }
 
-        const raw_sc: f64 = madScale(ws.*.residuals[0..n_samples], *sa, *sb) ?? return null;
+        const raw_sc: f64 = madScale(ws.*.residuals[0..n_samples], sa, sb) ?? return null;
         final_scale = raw_sc;
         const eff_sc: f64 = if (raw_sc > 1.0e-12) raw_sc else 1.0e-12;
 
@@ -623,7 +623,7 @@ pub fn huberRegress(
     const final_max_r: f64 = computeResiduals(x, y, ws.*.beta, n_samples, n_features, cfg.fit_intercept, ws.*.residuals);
     let mean_loss: f64 = 0.0;
     if (final_max_r > 1.0e-12) {
-        final_scale = madScale(ws.*.residuals[0..n_samples], *sa, *sb) ?? return null;
+        final_scale = madScale(ws.*.residuals[0..n_samples], sa, sb) ?? return null;
         const loss_sc: f64 = if (final_scale > 1.0e-12) final_scale else 1.0;
         let sum_loss: f64 = 0.0;
         let k: usize = 0;
@@ -635,7 +635,7 @@ pub fn huberRegress(
         mean_loss = sum_loss / (n_samples as f64);
     }
 
-    let w_dst: []f64 = w_out.*;
+    let w_dst: []f64 = w_out;
     let f: usize = 0;
     while (f < n_features) {
         w_dst[f] = ws.*.beta[f];
@@ -665,14 +665,14 @@ pub fn theilSen1D(
         return null;
     }
     const max_pairs: usize = (n * (n - 1)) / 2;
-    if (slopes_scratch.*.len < max_pairs || intercepts_scratch.*.len < n) {
+    if (slopes_scratch.len < max_pairs || intercepts_scratch.len < n) {
         return null;
     }
     if (!checkFinitePrefix(xs, n) || !checkFinitePrefix(ys, n)) {
         return null;
     }
 
-    let slopes: []f64 = slopes_scratch.*;
+    let slopes: []f64 = slopes_scratch;
     let count: usize = 0;
     let i: usize = 0;
     while (i < n) {
@@ -694,7 +694,7 @@ pub fn theilSen1D(
     sortF64InPlace(slopes, count);
     const slope: f64 = medianSorted(slopes, count);
 
-    let intercepts: []f64 = intercepts_scratch.*;
+    let intercepts: []f64 = intercepts_scratch;
     let k: usize = 0;
     while (k < n) {
         intercepts[k] = ys[k] - (slope * xs[k]);

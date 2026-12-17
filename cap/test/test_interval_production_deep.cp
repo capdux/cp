@@ -18,7 +18,7 @@ import {
     IntervalTree,
 } from "cap:time";
 
-test("cap:interval - IntervalSet merge, subtract split & gaps extraction") {
+test("cap:interval - IntervalSet merge, subtract split & gaps extraction", () => {
     const alloc = std.testing.allocator;
 
     // Interval primitive checks
@@ -93,9 +93,9 @@ test("cap:interval - IntervalSet merge, subtract split & gaps extraction") {
     expect_eq(set.items().len, 0);
     expect_eq(set.totalLength(), 0);
     expect_eq(cloned.items().len, 3);
-}
+});
 
-test("cap:interval - linear O(M+N) unionWith, intersectWith, differenceWith & containsRange") {
+test("cap:interval - linear O(M+N) unionWith, intersectWith, differenceWith & containsRange", () => {
     const alloc = std.testing.allocator;
 
     let s1 = IntervalSet.init(alloc);
@@ -147,9 +147,9 @@ test("cap:interval - linear O(M+N) unionWith, intersectWith, differenceWith & co
     expect_eq(diff.totalLength(), 15);
     expect_eq(diff.containsRange(0, 5) catch unreachable, true);
     expect_eq(diff.containsRange(0, 6) catch unreachable, false);
-}
+});
 
-test("cap:interval - IntervalTree<V> overlapping queries & max_end pruning") {
+test("cap:interval - IntervalTree<V> overlapping queries & max_end pruning", () => {
     const alloc = std.testing.allocator;
     let tree = IntervalTree<i32>.init(alloc);
     defer tree.deinit();
@@ -193,9 +193,9 @@ test("cap:interval - IntervalTree<V> overlapping queries & max_end pruning") {
     const far_hits = tree.queryOverlap(alloc, 500, 600) catch unreachable;
     defer alloc.free(far_hits);
     expect_eq(far_hits.len, 0);
-}
+});
 
-test("cap:interval - InvalidInterval & empty [x, x) boundary semantics") {
+test("cap:interval - InvalidInterval & empty [x, x) boundary semantics", () => {
     const alloc = std.testing.allocator;
 
     // Interval.init(10, 5) -> InvalidInterval
@@ -278,9 +278,9 @@ test("cap:interval - InvalidInterval & empty [x, x) boundary semantics") {
     const empty_q = tree.queryOverlap(alloc, 5, 5) catch unreachable;
     defer alloc.free(empty_q);
     expect_eq(empty_q.len, 0);
-}
+});
 
-test("cap.interval - dynamic mounting via import cap from \"cap\" & zero leaks") {
+test("cap.interval - dynamic mounting via import cap from \"cap\" & zero leaks", () => {
     const alloc = std.testing.allocator;
 
     let set = cap.time.IntervalSet.init(alloc);
@@ -298,4 +298,4 @@ test("cap.interval - dynamic mounting via import cap from \"cap\" & zero leaks")
     const hits = tree.queryPoint(alloc, 35) catch unreachable;
     defer alloc.free(hits);
     expect_eq(hits.len, 2);
-}
+});

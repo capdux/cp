@@ -189,7 +189,7 @@ fn inListIgnoreCase(word: string, lower_list: []const string): bool {
     return false;
 }
 
-const CP_KEYWORDS: []const string = [
+const CP_KEYWORDS: [55]string = [
     "fn", "pub", "priv", "let", "const", "class", "struct", "enum", "err",
     "trait", "impl", "type", "import", "export", "from", "as", "if", "else",
     "switch", "match", "for", "of", "while", "inline", "comptime", "return",
@@ -199,7 +199,7 @@ const CP_KEYWORDS: []const string = [
     "dec", "meta", "macro", "ref", "extern", "packed", "opaque",
 ];
 
-const CP_TYPES: []const string = [
+const CP_TYPES: [38]string = [
     "i8", "u8", "i16", "u16", "i32", "u32", "i64", "u64", "i128", "u128",
     "isize", "usize", "f32", "f64", "bool", "void", "string", "cstring", "cstr",
     "auto", "type", "anyerror", "Self", "Vec", "VecDeque", "HashMap", "HashSet",
@@ -207,11 +207,11 @@ const CP_TYPES: []const string = [
     "Err", "AnyErr", "JSON", "RegExp",
 ];
 
-const CP_BUILTINS: []const string = [
+const CP_BUILTINS: [8]string = [
     "true", "false", "null", "undefined", "unreachable", "print", "expect_eq", "_",
 ];
 
-const ZIG_KEYWORDS: []const string = [
+const ZIG_KEYWORDS: [44]string = [
     "fn", "pub", "const", "var", "struct", "enum", "union", "error", "opaque",
     "if", "else", "switch", "for", "while", "inline", "comptime", "return",
     "break", "continue", "defer", "errdefer", "catch", "orelse", "try",
@@ -220,18 +220,18 @@ const ZIG_KEYWORDS: []const string = [
     "noalias", "volatile", "anyframe", "test", "usingnamespace", "and", "or",
 ];
 
-const ZIG_TYPES: []const string = [
+const ZIG_TYPES: [30]string = [
     "i8", "u8", "i16", "u16", "i32", "u32", "i64", "u64", "i128", "u128",
     "isize", "usize", "f16", "f32", "f64", "f80", "f128", "bool", "void",
     "noreturn", "type", "anyerror", "anyopaque", "anytype", "comptime_int",
     "comptime_float", "c_int", "c_uint", "c_char", "c_void",
 ];
 
-const ZIG_BUILTINS: []const string = [
+const ZIG_BUILTINS: [5]string = [
     "true", "false", "null", "undefined", "unreachable",
 ];
 
-const RUST_KEYWORDS: []const string = [
+const RUST_KEYWORDS: [38]string = [
     "fn", "pub", "let", "mut", "const", "static", "struct", "enum", "union",
     "trait", "impl", "type", "mod", "use", "crate", "super", "self", "Self",
     "as", "if", "else", "match", "for", "in", "while", "loop", "return",
@@ -239,18 +239,18 @@ const RUST_KEYWORDS: []const string = [
     "extern", "where", "box",
 ];
 
-const RUST_TYPES: []const string = [
+const RUST_TYPES: [27]string = [
     "i8", "u8", "i16", "u16", "i32", "u32", "i64", "u64", "i128", "u128",
     "isize", "usize", "f32", "f64", "bool", "char", "str", "String", "Vec",
     "Option", "Result", "Box", "Rc", "Arc", "HashMap", "HashSet", "BTreeMap",
 ];
 
-const RUST_BUILTINS: []const string = [
+const RUST_BUILTINS: [13]string = [
     "true", "false", "Some", "None", "Ok", "Err", "println", "eprintln",
     "format", "vec", "panic", "assert", "assert_eq",
 ];
 
-const TS_KEYWORDS: []const string = [
+const TS_KEYWORDS: [54]string = [
     "function", "const", "let", "var", "class", "interface", "type", "enum",
     "namespace", "module", "import", "export", "from", "as", "default",
     "if", "else", "switch", "case", "for", "of", "in", "while", "do",
@@ -261,41 +261,41 @@ const TS_KEYWORDS: []const string = [
     "satisfies", "infer", "is",
 ];
 
-const TS_TYPES: []const string = [
+const TS_TYPES: [23]string = [
     "string", "number", "boolean", "object", "symbol", "bigint", "any",
     "unknown", "never", "Array", "Map", "Set", "Promise", "Record",
     "Partial", "Required", "Readonly", "Pick", "Omit", "Date", "RegExp",
     "Error", "Uint8Array",
 ];
 
-const TS_BUILTINS: []const string = [
+const TS_BUILTINS: [10]string = [
     "true", "false", "null", "undefined", "NaN", "Infinity", "console",
     "JSON", "Math", "Object",
 ];
 
-const PY_KEYWORDS: []const string = [
+const PY_KEYWORDS: [34]string = [
     "def", "class", "lambda", "import", "from", "as", "if", "elif", "else",
     "for", "in", "while", "return", "yield", "break", "continue", "pass",
     "try", "except", "finally", "raise", "with", "async", "await", "and",
     "or", "not", "is", "global", "nonlocal", "assert", "del", "match", "case",
 ];
 
-const PY_TYPES: []const string = [
+const PY_TYPES: [18]string = [
     "int", "float", "str", "bool", "bytes", "list", "dict", "set", "tuple",
     "object", "type", "Any", "Optional", "Union", "List", "Dict", "Tuple",
     "Callable",
 ];
 
-const PY_BUILTINS: []const string = [
+const PY_BUILTINS: [15]string = [
     "True", "False", "None", "self", "cls", "print", "len", "range",
     "enumerate", "zip", "map", "filter", "isinstance", "super", "open",
 ];
 
-const JSON_BUILTINS: []const string = [
+const JSON_BUILTINS: [3]string = [
     "true", "false", "null",
 ];
 
-const SQL_KEYWORDS_LOWER: []const string = [
+const SQL_KEYWORDS_LOWER: [63]string = [
     "select", "from", "where", "insert", "into", "values", "update", "set",
     "delete", "create", "alter", "drop", "table", "index", "view", "database",
     "join", "inner", "left", "right", "full", "outer", "on", "as", "and",
@@ -306,26 +306,26 @@ const SQL_KEYWORDS_LOWER: []const string = [
     "commit", "rollback", "transaction", "with", "returning",
 ];
 
-const SQL_TYPES_LOWER: []const string = [
+const SQL_TYPES_LOWER: [23]string = [
     "int", "integer", "bigint", "smallint", "tinyint", "varchar", "char",
     "text", "boolean", "bool", "float", "double", "decimal", "numeric",
     "date", "time", "timestamp", "datetime", "blob", "json", "jsonb",
     "uuid", "serial",
 ];
 
-const SQL_BUILTINS_LOWER: []const string = [
+const SQL_BUILTINS_LOWER: [12]string = [
     "count", "sum", "avg", "min", "max", "coalesce", "nullif", "now",
     "current_timestamp", "cast", "true", "false",
 ];
 
-const BASH_KEYWORDS: []const string = [
+const BASH_KEYWORDS: [26]string = [
     "if", "then", "else", "elif", "fi", "case", "esac", "for", "in",
     "while", "until", "do", "done", "function", "return", "exit", "break",
     "continue", "local", "export", "readonly", "declare", "typeset",
     "unset", "shift", "source",
 ];
 
-const BASH_BUILTINS: []const string = [
+const BASH_BUILTINS: [24]string = [
     "echo", "printf", "cd", "pwd", "ls", "cp", "mv", "rm", "mkdir", "cat",
     "grep", "rg", "sed", "awk", "find", "chmod", "chown", "tar", "curl",
     "wget", "git", "true", "false", "test",
@@ -334,41 +334,41 @@ const BASH_BUILTINS: []const string = [
 fn classifyWord(lang: Language, word: string, followed_by_paren: bool): TokenScope {
     switch (lang) {
         .Cp => {
-            if (inList(word, CP_KEYWORDS)) return .Keyword;
-            if (inList(word, CP_TYPES)) return .TypeName;
-            if (inList(word, CP_BUILTINS)) return .Builtin;
+            if (inList(word, CP_KEYWORDS[0..])) return .Keyword;
+            if (inList(word, CP_TYPES[0..])) return .TypeName;
+            if (inList(word, CP_BUILTINS[0..])) return .Builtin;
         },
         .Zig => {
-            if (inList(word, ZIG_KEYWORDS)) return .Keyword;
-            if (inList(word, ZIG_TYPES)) return .TypeName;
-            if (inList(word, ZIG_BUILTINS)) return .Builtin;
+            if (inList(word, ZIG_KEYWORDS[0..])) return .Keyword;
+            if (inList(word, ZIG_TYPES[0..])) return .TypeName;
+            if (inList(word, ZIG_BUILTINS[0..])) return .Builtin;
         },
         .Rust => {
-            if (inList(word, RUST_KEYWORDS)) return .Keyword;
-            if (inList(word, RUST_TYPES)) return .TypeName;
-            if (inList(word, RUST_BUILTINS)) return .Builtin;
+            if (inList(word, RUST_KEYWORDS[0..])) return .Keyword;
+            if (inList(word, RUST_TYPES[0..])) return .TypeName;
+            if (inList(word, RUST_BUILTINS[0..])) return .Builtin;
         },
         .TypeScript => {
-            if (inList(word, TS_KEYWORDS)) return .Keyword;
-            if (inList(word, TS_TYPES)) return .TypeName;
-            if (inList(word, TS_BUILTINS)) return .Builtin;
+            if (inList(word, TS_KEYWORDS[0..])) return .Keyword;
+            if (inList(word, TS_TYPES[0..])) return .TypeName;
+            if (inList(word, TS_BUILTINS[0..])) return .Builtin;
         },
         .Python => {
-            if (inList(word, PY_KEYWORDS)) return .Keyword;
-            if (inList(word, PY_TYPES)) return .TypeName;
-            if (inList(word, PY_BUILTINS)) return .Builtin;
+            if (inList(word, PY_KEYWORDS[0..])) return .Keyword;
+            if (inList(word, PY_TYPES[0..])) return .TypeName;
+            if (inList(word, PY_BUILTINS[0..])) return .Builtin;
         },
         .Json => {
-            if (inList(word, JSON_BUILTINS)) return .Builtin;
+            if (inList(word, JSON_BUILTINS[0..])) return .Builtin;
         },
         .Sql => {
-            if (inListIgnoreCase(word, SQL_KEYWORDS_LOWER)) return .Keyword;
-            if (inListIgnoreCase(word, SQL_TYPES_LOWER)) return .TypeName;
-            if (inListIgnoreCase(word, SQL_BUILTINS_LOWER)) return .Builtin;
+            if (inListIgnoreCase(word, SQL_KEYWORDS_LOWER[0..])) return .Keyword;
+            if (inListIgnoreCase(word, SQL_TYPES_LOWER[0..])) return .TypeName;
+            if (inListIgnoreCase(word, SQL_BUILTINS_LOWER[0..])) return .Builtin;
         },
         .Bash => {
-            if (inList(word, BASH_KEYWORDS)) return .Keyword;
-            if (inList(word, BASH_BUILTINS)) return .Builtin;
+            if (inList(word, BASH_KEYWORDS[0..])) return .Keyword;
+            if (inList(word, BASH_BUILTINS[0..])) return .Builtin;
         },
     }
     if (followed_by_paren) return .Function;

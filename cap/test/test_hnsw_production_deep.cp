@@ -15,7 +15,7 @@ fn nextRandF32(state: *u64): f32 {
     return @as(f32, @floatFromInt(u)) / 16777216.0;
 }
 
-test("1. Distance metrics (L2Squared, Cosine, InnerProduct) and validation") {
+test("1. Distance metrics (L2Squared, Cosine, InnerProduct) and validation", () => {
     const a: [3]f32 = [1.0, 0.0, 0.0];
     const b: [3]f32 = [0.0, 1.0, 0.0];
     const c: [3]f32 = [2.0, 0.0, 0.0];
@@ -42,9 +42,9 @@ test("1. Distance metrics (L2Squared, Cosine, InnerProduct) and validation") {
 
     const bad_cfg = HnswConfig{ .m = 1, .m0 = 2, .ef_construction = 10 };
     try std.testing.expectError(HnswError.InvalidConfig, HnswIndex.init(std.testing.allocator, 3, .L2Squared, bad_cfg));
-}
+});
 
-test("2. 16D 120-vector cluster dataset HNSW insert and Recall@5 >= 0.9") {
+test("2. 16D 120-vector cluster dataset HNSW insert and Recall@5 >= 0.9", () => {
     const alloc = std.testing.allocator;
     const dim: usize = 16;
     const n_vecs: usize = 120;
@@ -148,9 +148,9 @@ test("2. 16D 120-vector cluster dataset HNSW insert and Recall@5 >= 0.9") {
 
     // Recall@5 >= 0.9 (at least 45 / 50)
     expect_eq(total_hits * 10 >= total_expected * 9, true);
-}
+});
 
-test("3. markDeleted soft-delete filtering and DuplicateId / IdNotFound") {
+test("3. markDeleted soft-delete filtering and DuplicateId / IdNotFound", () => {
     const alloc = std.testing.allocator;
     let idx = try HnswIndex.init(alloc, 3, .L2Squared, HnswConfig{ .m = 4, .m0 = 8, .ef_construction = 16, .seed = 7 });
     defer idx.deinit();
@@ -175,9 +175,9 @@ test("3. markDeleted soft-delete filtering and DuplicateId / IdNotFound") {
     expect_eq(hits.len, 2);
     expect_eq(hits[0].id, 20);
     expect_eq(hits[1].id, 30);
-}
+});
 
-test("4. saveBytes / loadBytes binary snapshot round-trip and CorruptSnapshot") {
+test("4. saveBytes / loadBytes binary snapshot round-trip and CorruptSnapshot", () => {
     const alloc = std.testing.allocator;
     let orig = try HnswIndex.init(alloc, 8, .Cosine, HnswConfig{ .m = 8, .m0 = 16, .ef_construction = 32, .seed = 99 });
     defer orig.deinit();
@@ -223,9 +223,9 @@ test("4. saveBytes / loadBytes binary snapshot round-trip and CorruptSnapshot") 
 
     try std.testing.expectError(HnswError.CorruptSnapshot, HnswIndex.loadBytes(alloc, "BAD!"));
     try std.testing.expectError(HnswError.CorruptSnapshot, HnswIndex.loadBytes(alloc, snap[0..12]));
-}
+});
 
-test("5. cap.hnsw dynamic mount and std.testing.allocator zero-leak check") {
+test("5. cap.hnsw dynamic mount and std.testing.allocator zero-leak check", () => {
     const alloc = std.testing.allocator;
     let idx = try cap.db.HnswIndex.init(
         alloc,
@@ -244,4 +244,4 @@ test("5. cap.hnsw dynamic mount and std.testing.allocator zero-leak check") {
     defer alloc.free(hits);
     expect_eq(hits.len, 1);
     expect_eq(hits[0].id, 1);
-}
+});

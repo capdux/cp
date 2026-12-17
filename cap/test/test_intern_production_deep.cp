@@ -17,7 +17,7 @@ import {
     InternStringBiMap,
 } from "cap:ds";
 
-test("cap:intern - StringInterner 1000x deduplication, SymbolId equality & read-only lookup") {
+test("cap:intern - StringInterner 1000x deduplication, SymbolId equality & read-only lookup", () => {
     const alloc = std.testing.allocator;
     let pool = StringInterner.init(alloc);
     defer pool.deinit();
@@ -65,9 +65,9 @@ test("cap:intern - StringInterner 1000x deduplication, SymbolId equality & read-
     expect_eq(pool.lookup("gamma").?, first_ids[2]);
     expect_eq(pool.lookup("nonexistent") == null, true);
     expect_eq(pool.count(), 10);
-}
+});
 
-test("cap:intern - resolve, resolveOpt, InvalidSymbolId & std.testing.allocator zero-leak") {
+test("cap:intern - resolve, resolveOpt, InvalidSymbolId & std.testing.allocator zero-leak", () => {
     const alloc = std.testing.allocator;
     let pool = StringInterner.init(alloc);
     defer pool.deinit();
@@ -93,17 +93,10 @@ test("cap:intern - resolve, resolveOpt, InvalidSymbolId & std.testing.allocator 
 
     // Out-of-bounds SymbolId checks
     expect_eq(pool.resolveOpt(999) == null, true);
-    let caught_invalid = false;
-    * = pool.resolve(999) catch |e| {
-        if (e == InternError.InvalidSymbolId) {
-            caught_invalid = true;
-        }
-        break "";
-    };
-    expect_eq(caught_invalid, true);
-}
+    expect_eq(pool.resolve(999) == InternError.InvalidSymbolId, true);
+});
 
-test("cap:intern - InternStringBiMap.insert strict 1:1 bijection enforcement") {
+test("cap:intern - InternStringBiMap.insert strict 1:1 bijection enforcement", () => {
     const alloc = std.testing.allocator;
     let bm = InternStringBiMap.init(alloc);
     defer bm.deinit();
@@ -141,9 +134,9 @@ test("cap:intern - InternStringBiMap.insert strict 1:1 bijection enforcement") {
     expect_eq(bm.len(), 2);
     expect_eq(bm.containsKey("k_other"), false);
     expect_eq(bm.containsVal("v_other"), false);
-}
+});
 
-test("cap:intern - InternStringBiMap.forcePut atomic replacement & bidirectional removal") {
+test("cap:intern - InternStringBiMap.forcePut atomic replacement & bidirectional removal", () => {
     const alloc = std.testing.allocator;
     let bm = InternStringBiMap.init(alloc);
     defer bm.deinit();
@@ -174,9 +167,9 @@ test("cap:intern - InternStringBiMap.forcePut atomic replacement & bidirectional
     expect_eq(bm.getByKey("C") == null, true);
     expect_eq(bm.getByVal("3") == null, true);
     expect_eq(bm.len(), 0);
-}
+});
 
-test("cap.intern - dynamic mounting via import cap from cap") {
+test("cap.intern - dynamic mounting via import cap from cap", () => {
     const alloc = std.testing.allocator;
 
     let pool = cap.ds.StringInterner.init(alloc);
@@ -190,4 +183,4 @@ test("cap.intern - dynamic mounting via import cap from cap") {
     defer bm.deinit();
     bm.insert("alias", "target") catch unreachable;
     expect_eq(std.mem.eql(u8, bm.getByVal("target").?, "alias"), true);
-}
+});

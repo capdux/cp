@@ -170,7 +170,7 @@ pub fn viterbiDecode(
     const n: usize = model.num_states;
     const m: usize = model.num_obs;
     const t_len: usize = obs.len;
-    if (path_out.*.len < t_len || dp_prev_s.*.len < n || dp_curr_s.*.len < n || !checkMatrixLen(backptr_s.*.len, t_len, n)) {
+    if (path_out.len < t_len || dp_prev_s.len < n || dp_curr_s.len < n || !checkMatrixLen(backptr_s.len, t_len, n)) {
         return null;
     }
 
@@ -182,8 +182,8 @@ pub fn viterbiDecode(
     while (st0 < n) {
         const lp_init: f64 = safeLog(model.init_prob[st0]);
         const lp_emit: f64 = safeLog(model.emit_prob[st0 * m + o0]);
-        dp_prev_s.*[st0] = if (lp_init > neg_inf && lp_emit > neg_inf) (lp_init + lp_emit) else neg_inf;
-        backptr_s.*[st0] = 0;
+        dp_prev_s[st0] = if (lp_init > neg_inf && lp_emit > neg_inf) (lp_init + lp_emit) else neg_inf;
+        backptr_s[st0] = 0;
         st0 += 1;
     }
 
@@ -197,7 +197,7 @@ pub fn viterbiDecode(
             let best_prev: usize = 0;
             let i: usize = 0;
             while (i < n) {
-                const prev_v: f64 = dp_prev_s.*[i];
+                const prev_v: f64 = dp_prev_s[i];
                 if (prev_v > neg_inf) {
                     const lp_tr: f64 = safeLog(model.trans_prob[i * n + j]);
                     if (lp_tr > neg_inf) {
@@ -211,14 +211,14 @@ pub fn viterbiDecode(
                 i += 1;
             }
             const lp_em: f64 = safeLog(model.emit_prob[j * m + ot]);
-            dp_curr_s.*[j] = if (best_val > neg_inf && lp_em > neg_inf) (best_val + lp_em) else neg_inf;
-            backptr_s.*[t * n + j] = best_prev;
+            dp_curr_s[j] = if (best_val > neg_inf && lp_em > neg_inf) (best_val + lp_em) else neg_inf;
+            backptr_s[t * n + j] = best_prev;
             j += 1;
         }
 
         let cp: usize = 0;
         while (cp < n) {
-            dp_prev_s.*[cp] = dp_curr_s.*[cp];
+            dp_prev_s[cp] = dp_curr_s[cp];
             cp += 1;
         }
         t += 1;
@@ -229,8 +229,8 @@ pub fn viterbiDecode(
     let best_state: usize = 0;
     let k: usize = 0;
     while (k < n) {
-        if (dp_prev_s.*[k] > best_prob) {
-            best_prob = dp_prev_s.*[k];
+        if (dp_prev_s[k] > best_prob) {
+            best_prob = dp_prev_s[k];
             best_state = k;
         }
         k += 1;
@@ -240,11 +240,11 @@ pub fn viterbiDecode(
     }
 
     // Backtrack
-    path_out.*[t_len - 1] = best_state;
+    path_out[t_len - 1] = best_state;
     let step: usize = t_len - 1;
     while (step > 0) {
-        const cur_st: usize = path_out.*[step];
-        path_out.*[step - 1] = backptr_s.*[step * n + cur_st];
+        const cur_st: usize = path_out[step];
+        path_out[step - 1] = backptr_s[step * n + cur_st];
         step -= 1;
     }
 
@@ -267,7 +267,7 @@ pub fn forwardScaled(
     const n: usize = model.num_states;
     const m: usize = model.num_obs;
     const t_len: usize = obs.len;
-    if (!checkMatrixLen(alpha_out.*.len, t_len, n) || scale_out.*.len < t_len) {
+    if (!checkMatrixLen(alpha_out.len, t_len, n) || scale_out.len < t_len) {
         return null;
     }
 
@@ -277,7 +277,7 @@ pub fn forwardScaled(
     let st0: usize = 0;
     while (st0 < n) {
         const v: f64 = model.init_prob[st0] * model.emit_prob[st0 * m + o0];
-        alpha_out.*[st0] = v;
+        alpha_out[st0] = v;
         sum0 += v;
         st0 += 1;
     }
@@ -285,10 +285,10 @@ pub fn forwardScaled(
         return null;
     }
     const c0: f64 = 1.0 / sum0;
-    scale_out.*[0] = c0;
+    scale_out[0] = c0;
     let i0n: usize = 0;
     while (i0n < n) {
-        alpha_out.*[i0n] *= c0;
+        alpha_out[i0n] *= c0;
         i0n += 1;
     }
 
@@ -307,11 +307,11 @@ pub fn forwardScaled(
             let acc: f64 = 0.0;
             let i: usize = 0;
             while (i < n) {
-                acc += alpha_out.*[prev_base + i] * model.trans_prob[i * n + j];
+                acc += alpha_out[prev_base + i] * model.trans_prob[i * n + j];
                 i += 1;
             }
             const val: f64 = acc * model.emit_prob[j * m + ot];
-            alpha_out.*[curr_base + j] = val;
+            alpha_out[curr_base + j] = val;
             sum_t += val;
             j += 1;
         }
@@ -320,10 +320,10 @@ pub fn forwardScaled(
             return null;
         }
         const ct: f64 = 1.0 / sum_t;
-        scale_out.*[t] = ct;
+        scale_out[t] = ct;
         let jn: usize = 0;
         while (jn < n) {
-            alpha_out.*[curr_base + jn] *= ct;
+            alpha_out[curr_base + jn] *= ct;
             jn += 1;
         }
         log_lik += lnF64(sum_t);
@@ -347,7 +347,7 @@ pub fn backwardScaled(
     const n: usize = model.num_states;
     const m: usize = model.num_obs;
     const t_len: usize = obs.len;
-    if (scale.len < t_len || !checkMatrixLen(beta_out.*.len, t_len, n)) {
+    if (scale.len < t_len || !checkMatrixLen(beta_out.len, t_len, n)) {
         return false;
     }
 
@@ -359,7 +359,7 @@ pub fn backwardScaled(
     }
     let il: usize = 0;
     while (il < n) {
-        beta_out.*[last_base + il] = c_last;
+        beta_out[last_base + il] = c_last;
         il += 1;
     }
 
@@ -383,10 +383,10 @@ pub fn backwardScaled(
                 while (j < n) {
                     acc += model.trans_prob[i * n + j]
                         * model.emit_prob[j * m + o_next]
-                        * beta_out.*[next_base + j];
+                        * beta_out[next_base + j];
                     j += 1;
                 }
-                beta_out.*[curr_base + i] = acc * ct;
+                beta_out[curr_base + i] = acc * ct;
                 i += 1;
             }
             step -= 1;
@@ -410,7 +410,7 @@ pub fn posteriorStates(
     }
     if (!checkMatrixLen(alpha.len, t_len, num_states)
         || !checkMatrixLen(beta.len, t_len, num_states)
-        || !checkMatrixLen(gamma_out.*.len, t_len, num_states)) {
+        || !checkMatrixLen(gamma_out.len, t_len, num_states)) {
         return false;
     }
 
@@ -424,7 +424,7 @@ pub fn posteriorStates(
             if (!isFiniteF64(raw) || raw < 0.0) {
                 return false;
             }
-            gamma_out.*[base + i] = raw;
+            gamma_out[base + i] = raw;
             denom += raw;
             i += 1;
         }
@@ -434,7 +434,7 @@ pub fn posteriorStates(
         const inv_d: f64 = 1.0 / denom;
         let inorm: usize = 0;
         while (inorm < num_states) {
-            gamma_out.*[base + inorm] *= inv_d;
+            gamma_out[base + inorm] *= inv_d;
             inorm += 1;
         }
         t += 1;
@@ -462,34 +462,34 @@ pub fn baumWelchStep(
     const n: usize = model.num_states;
     const m: usize = model.num_obs;
     const t_len: usize = obs.len;
-    if (next_init.*.len < n || !checkMatrixLen(next_trans.*.len, n, n) || !checkMatrixLen(next_emit.*.len, n, m)) {
+    if (next_init.len < n || !checkMatrixLen(next_trans.len, n, n) || !checkMatrixLen(next_emit.len, n, m)) {
         return null;
     }
-    if (!checkMatrixLen(alpha_s.*.len, t_len, n) || !checkMatrixLen(beta_s.*.len, t_len, n) || scale_s.*.len < t_len) {
+    if (!checkMatrixLen(alpha_s.len, t_len, n) || !checkMatrixLen(beta_s.len, t_len, n) || scale_s.len < t_len) {
         return null;
     }
 
     const log_lik: f64 = forwardScaled(model, obs, alpha_s, scale_s) ?? return null;
-    if (!backwardScaled(model, obs, scale_s.*, beta_s)) {
+    if (!backwardScaled(model, obs, scale_s, beta_s)) {
         return null;
     }
 
     // Zero accumulators
     let zi: usize = 0;
     while (zi < n) {
-        next_init.*[zi] = 0.0;
+        next_init[zi] = 0.0;
         zi += 1;
     }
     const nn: usize = n * n;
     let zt: usize = 0;
     while (zt < nn) {
-        next_trans.*[zt] = 0.0;
+        next_trans[zt] = 0.0;
         zt += 1;
     }
     const nm: usize = n * m;
     let ze: usize = 0;
     while (ze < nm) {
-        next_emit.*[ze] = 0.0;
+        next_emit[ze] = 0.0;
         ze += 1;
     }
 
@@ -502,7 +502,7 @@ pub fn baumWelchStep(
         let g_denom: f64 = 0.0;
         let i_d: usize = 0;
         while (i_d < n) {
-            g_denom += alpha_s.*[base + i_d] * beta_s.*[base + i_d];
+            g_denom += alpha_s[base + i_d] * beta_s[base + i_d];
             i_d += 1;
         }
         if (g_denom <= 0.0 || !isFiniteF64(g_denom)) {
@@ -512,11 +512,11 @@ pub fn baumWelchStep(
 
         let i_g: usize = 0;
         while (i_g < n) {
-            const gamma_ti: f64 = (alpha_s.*[base + i_g] * beta_s.*[base + i_g]) * inv_g;
+            const gamma_ti: f64 = (alpha_s[base + i_g] * beta_s[base + i_g]) * inv_g;
             if (t == 0) {
-                next_init.*[i_g] = gamma_ti;
+                next_init[i_g] = gamma_ti;
             }
-            next_emit.*[i_g * m + ot] += gamma_ti;
+            next_emit[i_g * m + ot] += gamma_ti;
             i_g += 1;
         }
 
@@ -527,13 +527,13 @@ pub fn baumWelchStep(
             let xi_denom: f64 = 0.0;
             let i_x: usize = 0;
             while (i_x < n) {
-                const a_ti: f64 = alpha_s.*[base + i_x];
+                const a_ti: f64 = alpha_s[base + i_x];
                 let j_x: usize = 0;
                 while (j_x < n) {
                     xi_denom += a_ti
                         * model.trans_prob[i_x * n + j_x]
                         * model.emit_prob[j_x * m + o_next]
-                        * beta_s.*[next_base + j_x];
+                        * beta_s[next_base + j_x];
                     j_x += 1;
                 }
                 i_x += 1;
@@ -543,14 +543,14 @@ pub fn baumWelchStep(
                 const inv_xi: f64 = 1.0 / xi_denom;
                 let i_a: usize = 0;
                 while (i_a < n) {
-                    const a_ti: f64 = alpha_s.*[base + i_a];
+                    const a_ti: f64 = alpha_s[base + i_a];
                     let j_a: usize = 0;
                     while (j_a < n) {
                         const xi_ij: f64 = (a_ti
                             * model.trans_prob[i_a * n + j_a]
                             * model.emit_prob[j_a * m + o_next]
-                            * beta_s.*[next_base + j_a]) * inv_xi;
-                        next_trans.*[i_a * n + j_a] += xi_ij;
+                            * beta_s[next_base + j_a]) * inv_xi;
+                        next_trans[i_a * n + j_a] += xi_ij;
                         j_a += 1;
                     }
                     i_a += 1;
@@ -566,20 +566,20 @@ pub fn baumWelchStep(
         let row_sum: f64 = 0.0;
         let ct: usize = 0;
         while (ct < n) {
-            row_sum += next_trans.*[rt * n + ct];
+            row_sum += next_trans[rt * n + ct];
             ct += 1;
         }
         if (row_sum > 0.0 && isFiniteF64(row_sum)) {
             const inv_r: f64 = 1.0 / row_sum;
             let cn: usize = 0;
             while (cn < n) {
-                next_trans.*[rt * n + cn] *= inv_r;
+                next_trans[rt * n + cn] *= inv_r;
                 cn += 1;
             }
         } else {
             let cf: usize = 0;
             while (cf < n) {
-                next_trans.*[rt * n + cf] = model.trans_prob[rt * n + cf];
+                next_trans[rt * n + cf] = model.trans_prob[rt * n + cf];
                 cf += 1;
             }
         }
@@ -592,20 +592,20 @@ pub fn baumWelchStep(
         let row_sum: f64 = 0.0;
         let ce: usize = 0;
         while (ce < m) {
-            row_sum += next_emit.*[re * m + ce];
+            row_sum += next_emit[re * m + ce];
             ce += 1;
         }
         if (row_sum > 0.0 && isFiniteF64(row_sum)) {
             const inv_r: f64 = 1.0 / row_sum;
             let cn: usize = 0;
             while (cn < m) {
-                next_emit.*[re * m + cn] *= inv_r;
+                next_emit[re * m + cn] *= inv_r;
                 cn += 1;
             }
         } else {
             let cf: usize = 0;
             while (cf < m) {
-                next_emit.*[re * m + cf] = model.emit_prob[re * m + cf];
+                next_emit[re * m + cf] = model.emit_prob[re * m + cf];
                 cf += 1;
             }
         }

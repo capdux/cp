@@ -143,9 +143,9 @@ pub fn designButterworthLowpass(
     sample_rate: f64,
     sections_out: *[]SosSection,
 ): usize? {
-    const n_sections: usize = validateCutoff(order, cutoff_hz, sample_rate, sections_out.*.len) ?? return null;
+    const n_sections: usize = validateCutoff(order, cutoff_hz, sample_rate, sections_out.len) ?? return null;
     const k_warp: f64 = @tan(PI * cutoff_hz / sample_rate);
-    let out: []SosSection = sections_out.*;
+    let out: []SosSection = sections_out;
 
     const n_pairs: usize = order / 2;
     let sec_idx: usize = 0;
@@ -174,9 +174,9 @@ pub fn designButterworthHighpass(
     sample_rate: f64,
     sections_out: *[]SosSection,
 ): usize? {
-    const n_sections: usize = validateCutoff(order, cutoff_hz, sample_rate, sections_out.*.len) ?? return null;
+    const n_sections: usize = validateCutoff(order, cutoff_hz, sample_rate, sections_out.len) ?? return null;
     const k_warp: f64 = @tan(PI * cutoff_hz / sample_rate);
-    let out: []SosSection = sections_out.*;
+    let out: []SosSection = sections_out;
 
     const n_pairs: usize = order / 2;
     let sec_idx: usize = 0;
@@ -209,7 +209,7 @@ pub fn designChebyshev1Lowpass(
     if (!isFiniteF64(ripple_db) || ripple_db <= 0.0) {
         return null;
     }
-    const n_sections: usize = validateCutoff(order, cutoff_hz, sample_rate, sections_out.*.len) ?? return null;
+    const n_sections: usize = validateCutoff(order, cutoff_hz, sample_rate, sections_out.len) ?? return null;
     const k_warp: f64 = @tan(PI * cutoff_hz / sample_rate);
 
     const eps_sq: f64 = pow10(ripple_db / 10.0) - 1.0;
@@ -224,7 +224,7 @@ pub fn designChebyshev1Lowpass(
     const sinh_v0: f64 = 0.5 * (ev - inv_ev);
     const cosh_v0: f64 = 0.5 * (ev + inv_ev);
 
-    let out: []SosSection = sections_out.*;
+    let out: []SosSection = sections_out;
     const n_pairs: usize = order / 2;
     let sec_idx: usize = 0;
     let k: usize = 0;
@@ -259,15 +259,15 @@ pub fn sosFilter(
 ): bool {
     const n_sec: usize = sections.len;
     const n: usize = input.len;
-    if (n_sec == 0 || states.*.len < n_sec || output.*.len < n) {
+    if (n_sec == 0 || states.len < n_sec || output.len < n) {
         return false;
     }
     if (!checkFinitePrefix(input, n)) {
         return false;
     }
 
-    let st: []SosState = states.*;
-    let out: []f64 = output.*;
+    let st: []SosState = states;
+    let out: []f64 = output;
 
     let i: usize = 0;
     while (i < n) {
@@ -315,9 +315,9 @@ pub fn sosFiltFilt(
     const n: usize = input.len;
     if (
         n_sec == 0 ||
-        states_scratch.*.len < n_sec ||
-        output.*.len < n ||
-        tmp_buf.*.len < n
+        states_scratch.len < n_sec ||
+        output.len < n ||
+        tmp_buf.len < n
     ) {
         return false;
     }
@@ -331,7 +331,7 @@ pub fn sosFiltFilt(
     // Forward pass: input -> tmp_buf
     let s0: usize = 0;
     while (s0 < n_sec) {
-        states_scratch.*[s0] = SosState.zero();
+        states_scratch[s0] = SosState.zero();
         s0 += 1;
     }
     if (!sosFilter(sections, states_scratch, input, tmp_buf)) {
@@ -339,16 +339,16 @@ pub fn sosFiltFilt(
     }
 
     // Reverse tmp_buf in-place, run backward pass: tmp_buf -> output, then reverse output.
-    reverseF64InPlace(tmp_buf.*, n);
+    reverseF64InPlace(tmp_buf, n);
     let s1: usize = 0;
     while (s1 < n_sec) {
-        states_scratch.*[s1] = SosState.zero();
+        states_scratch[s1] = SosState.zero();
         s1 += 1;
     }
-    if (!sosFilter(sections, states_scratch, tmp_buf.*[0..n], output)) {
+    if (!sosFilter(sections, states_scratch, tmp_buf[0..n], output)) {
         return false;
     }
-    reverseF64InPlace(output.*, n);
+    reverseF64InPlace(output, n);
     return true;
 }
 

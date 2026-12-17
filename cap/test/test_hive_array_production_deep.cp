@@ -101,8 +101,8 @@ test("3. get, getPtr, and set mutation semantics on occupied vs free slots", () 
     const s1 = pool.allocWith(TaskSlot{ id: 20, weight: 15 }) ?? unreachable;
 
     // 通过 getPtr 就地修改
-    if (ptr := pool.getPtr(s0)) {
-        ptr.weight = 99;
+    if (item_ptr := pool.getPtr(s0)) {
+        item_ptr.weight = 99;
     } else {
         unreachable;
     }

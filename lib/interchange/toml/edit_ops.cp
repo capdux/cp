@@ -32,7 +32,7 @@ pub struct DocumentEditor {
         if (dotted_path.len == 0) {
             return &_.doc.root;
         }
-        let cur: *EditTable = &_.doc.root;
+        let cur: *EditTable = *_.doc.root;
         let start: usize = 0;
         let i: usize = 0;
         while (i <= dotted_path.len) {
@@ -69,7 +69,7 @@ pub struct DocumentEditor {
         if (dotted_path.len == 0) {
             return &_.doc.root;
         }
-        let cur: *EditTable = &_.doc.root;
+        let cur: *EditTable = *_.doc.root;
         let start: usize = 0;
         let i: usize = 0;
         while (i <= dotted_path.len) {

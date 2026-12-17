@@ -78,19 +78,19 @@ test("1. Classic 3x3 & 4x4 min assignment matches brute-force permutation optimu
         2, 0, 5,
         3, 2, 2,
     ];
-    let u3: [4]i64 = std.mem.zeroes([4]i64);
+    let pot_u3: [4]i64 = std.mem.zeroes([4]i64);
     let v3: [4]i64 = std.mem.zeroes([4]i64);
     let mv3: [4]i64 = std.mem.zeroes([4]i64);
     let p3: [4]usize = std.mem.zeroes([4]usize);
     let w3: [4]usize = std.mem.zeroes([4]usize);
     let us3: [4]u8 = std.mem.zeroes([4]u8);
     let ws3: HungarianWorkspaceI64 = HungarianWorkspaceI64 {
-        u: u3[0..], v: v3[0..], minv: mv3[0..], p: p3[0..], way: w3[0..], used: us3[0..],
+        u: pot_u3[0..], v: v3[0..], minv: mv3[0..], p: p3[0..], way: w3[0..], used: us3[0..],
     };
     let a3_buf: [3]i32 = std.mem.zeroes([3]i32);
     let a3: []i32 = a3_buf[0..];
 
-    const r3: AssignmentResultI64 = solveMinI64(c3[0..], 3, 3, *a3, *ws3) ?? unreachable;
+    const r3: AssignmentResultI64 = solveMinI64(c3[0..], 3, 3, a3, *ws3) ?? unreachable;
     expect_eq(r3.matchedCount, 3 as usize);
     expect_eq(r3.totalCost, 5 as i64);
     expect_eq(a3[0], 1 as i32);
@@ -104,19 +104,19 @@ test("1. Classic 3x3 & 4x4 min assignment matches brute-force permutation optimu
         11, 69,  5, 86,
          8,  9, 98, 23,
     ];
-    let u4: [5]i64 = std.mem.zeroes([5]i64);
+    let pot_u4: [5]i64 = std.mem.zeroes([5]i64);
     let v4: [5]i64 = std.mem.zeroes([5]i64);
     let mv4: [5]i64 = std.mem.zeroes([5]i64);
     let p4: [5]usize = std.mem.zeroes([5]usize);
     let w4: [5]usize = std.mem.zeroes([5]usize);
     let us4: [5]u8 = std.mem.zeroes([5]u8);
     let ws4: HungarianWorkspaceI64 = HungarianWorkspaceI64 {
-        u: u4[0..], v: v4[0..], minv: mv4[0..], p: p4[0..], way: w4[0..], used: us4[0..],
+        u: pot_u4[0..], v: v4[0..], minv: mv4[0..], p: p4[0..], way: w4[0..], used: us4[0..],
     };
     let a4_buf: [4]i32 = std.mem.zeroes([4]i32);
     let a4: []i32 = a4_buf[0..];
 
-    const r4: AssignmentResultI64 = solveMinI64(c4[0..], 4, 4, *a4, *ws4) ?? unreachable;
+    const r4: AssignmentResultI64 = solveMinI64(c4[0..], 4, 4, a4, *ws4) ?? unreachable;
     const expected4: i64 = bruteMinI64_4x4(c4[0..]);
     expect_eq(r4.matchedCount, 4 as usize);
     expect_eq(r4.totalCost, expected4);
@@ -153,7 +153,7 @@ test("2. Rectangular matrices: rows < cols (3x5) and rows > cols (5x3)", () => {
 
     let a_wide_buf: [3]i32 = std.mem.zeroes([3]i32);
     let a_wide: []i32 = a_wide_buf[0..];
-    const r_wide: AssignmentResultI64 = solveMinI64(wide[0..], 3, 5, *a_wide, *ws) ?? unreachable;
+    const r_wide: AssignmentResultI64 = solveMinI64(wide[0..], 3, 5, a_wide, *ws) ?? unreachable;
     expect_eq(r_wide.matchedCount, 3 as usize);
     expect_eq(r_wide.totalCost, 4 as i64);
     expect_eq(a_wide[0], 2 as i32);
@@ -170,7 +170,7 @@ test("2. Rectangular matrices: rows < cols (3x5) and rows > cols (5x3)", () => {
     ];
     let a_tall_buf: [5]i32 = std.mem.zeroes([5]i32);
     let a_tall: []i32 = a_tall_buf[0..];
-    const r_tall: AssignmentResultI64 = solveMinI64(tall[0..], 5, 3, *a_tall, *ws) ?? unreachable;
+    const r_tall: AssignmentResultI64 = solveMinI64(tall[0..], 5, 3, a_tall, *ws) ?? unreachable;
     expect_eq(r_tall.matchedCount, 3 as usize);
     expect_eq(r_tall.totalCost, 4 as i64);
     expect_eq(a_tall[0], 2 as i32);
@@ -199,12 +199,12 @@ test("3. Negative weights & maximum-weight assignment (solveMaxI64 & solveMaxF64
     let a_buf: [4]i32 = std.mem.zeroes([4]i32);
     let a: []i32 = a_buf[0..];
 
-    const res_max: AssignmentResultI64 = solveMaxI64(w4[0..], 4, 4, *a, *ws) ?? unreachable;
+    const res_max: AssignmentResultI64 = solveMaxI64(w4[0..], 4, 4, a, *ws) ?? unreachable;
     const expected_max: i64 = bruteMaxI64_4x4(w4[0..]);
     expect_eq(res_max.matchedCount, 4 as usize);
     expect_eq(res_max.totalCost, expected_max);
 
-    const res_min: AssignmentResultI64 = solveMinI64(w4[0..], 4, 4, *a, *ws) ?? unreachable;
+    const res_min: AssignmentResultI64 = solveMinI64(w4[0..], 4, 4, a, *ws) ?? unreachable;
     const expected_min: i64 = bruteMinI64_4x4(w4[0..]);
     expect_eq(res_min.totalCost, expected_min);
 
@@ -221,7 +221,7 @@ test("3. Negative weights & maximum-weight assignment (solveMaxI64 & solveMaxF64
     let wsf: HungarianWorkspace = HungarianWorkspace {
         u: uf[0..], v: vf[0..], minv: mvf[0..], p: p[0..], way: way[0..], used: used[0..],
     };
-    const res_max_f: AssignmentResult = solveMaxF64(wf[0..], 4, 4, *a, *wsf) ?? unreachable;
+    const res_max_f: AssignmentResult = solveMaxF64(wf[0..], 4, 4, a, *wsf) ?? unreachable;
     expect_eq(absF64(res_max_f.totalCost - (expected_max as f64)) < 1.0e-12, true);
 });
 
@@ -245,7 +245,7 @@ test("4. f64 precision & tie-breaking on degenerate constant and micro-separated
     let a_buf: [4]i32 = std.mem.zeroes([4]i32);
     let a: []i32 = a_buf[0..];
 
-    const rt: AssignmentResultF64 = solveMinF64(tied[0..], 4, 4, *a, *ws) ?? unreachable;
+    const rt: AssignmentResultF64 = solveMinF64(tied[0..], 4, 4, a, *ws) ?? unreachable;
     expect_eq(rt.matchedCount, 4 as usize);
     expect_eq(absF64(rt.totalCost - 10.0) < 1.0e-12, true);
 
@@ -256,7 +256,7 @@ test("4. f64 precision & tie-breaking on degenerate constant and micro-separated
         1.0,       1.0 - eps, 1.0,
         1.0 - eps, 1.0,       1.0,
     ];
-    const rf: AssignmentResultF64 = solveMinF64(fine[0..], 3, 3, *a, *ws) ?? unreachable;
+    const rf: AssignmentResultF64 = solveMinF64(fine[0..], 3, 3, a, *ws) ?? unreachable;
     expect_eq(rf.matchedCount, 3 as usize);
     expect_eq(a[0], 2 as i32);
     expect_eq(a[1], 1 as i32);
@@ -297,7 +297,7 @@ test("5. 20x20 deterministic random matrix dual optimality (u[i] + v[j] <= cost[
     let ai_buf: [20]i32 = std.mem.zeroes([20]i32);
     let ai: []i32 = ai_buf[0..];
 
-    const ri: AssignmentResultI64 = solveMinI64(cost_i[0..], N, N, *ai, *wsi) ?? unreachable;
+    const ri: AssignmentResultI64 = solveMinI64(cost_i[0..], N, N, ai, *wsi) ?? unreachable;
     expect_eq(ri.matchedCount, N);
 
     // Verify dual feasibility: u[i+1] + v[j+1] <= cost[i][j] for all (i, j)
@@ -337,7 +337,7 @@ test("5. 20x20 deterministic random matrix dual optimality (u[i] + v[j] <= cost[
     let af_buf: [20]i32 = std.mem.zeroes([20]i32);
     let af: []i32 = af_buf[0..];
 
-    const rf: AssignmentResultF64 = solveMinF64(cost_f[0..], N, N, *af, *wsf) ?? unreachable;
+    const rf: AssignmentResultF64 = solveMinF64(cost_f[0..], N, N, af, *wsf) ?? unreachable;
     expect_eq(rf.matchedCount, N);
     expect_eq(absF64(rf.totalCost - ((ri.totalCost as f64) * 0.125)) < 1.0e-10, true);
 
@@ -380,22 +380,22 @@ test("6. Input validation: empty matrix, short buffers, NaN/Inf & i64 overflow g
     let short_a: []i32 = a_buf[0..1];
 
     // Empty dimensions
-    expect_eq(solveMinF64(ok_f[0..], 0, 2, *a, *wsf) == null, true);
-    expect_eq(solveMinF64(ok_f[0..], 2, 0, *a, *wsf) == null, true);
-    expect_eq(solveMinI64(ok_i[0..], 0, 2, *a, *wsi) == null, true);
-    expect_eq(solveMinI64(ok_i[0..], 2, 0, *a, *wsi) == null, true);
+    expect_eq(solveMinF64(ok_f[0..], 0, 2, a, *wsf) == null, true);
+    expect_eq(solveMinF64(ok_f[0..], 2, 0, a, *wsf) == null, true);
+    expect_eq(solveMinI64(ok_i[0..], 0, 2, a, *wsi) == null, true);
+    expect_eq(solveMinI64(ok_i[0..], 2, 0, a, *wsi) == null, true);
 
     // Insufficient cost slice or rowToCol
-    expect_eq(solveMinF64(ok_f[0..3], 2, 2, *a, *wsf) == null, true);
-    expect_eq(solveMinF64(ok_f[0..], 2, 2, *short_a, *wsf) == null, true);
-    expect_eq(solveMinI64(ok_i[0..3], 2, 2, *a, *wsi) == null, true);
-    expect_eq(solveMinI64(ok_i[0..], 2, 2, *short_a, *wsi) == null, true);
+    expect_eq(solveMinF64(ok_f[0..3], 2, 2, a, *wsf) == null, true);
+    expect_eq(solveMinF64(ok_f[0..], 2, 2, short_a, *wsf) == null, true);
+    expect_eq(solveMinI64(ok_i[0..3], 2, 2, a, *wsi) == null, true);
+    expect_eq(solveMinI64(ok_i[0..], 2, 2, short_a, *wsi) == null, true);
 
     // Insufficient workspace slice (needs 2 + 1 = 3, given 2)
     let short_wsf: HungarianWorkspaceF64 = HungarianWorkspaceF64 {
         u: uf[0..2], v: vf[0..], minv: mvf[0..], p: p[0..], way: way[0..], used: used[0..],
     };
-    expect_eq(solveMinF64(ok_f[0..], 2, 2, *a, *short_wsf) == null, true);
+    expect_eq(solveMinF64(ok_f[0..], 2, 2, a, *short_wsf) == null, true);
 
     // NaN & Inf rejection
     const zero_f: f64 = 0.0;
@@ -403,10 +403,10 @@ test("6. Input validation: empty matrix, short buffers, NaN/Inf & i64 overflow g
     const inf_val: f64 = 1.0 / zero_f;
     const nan_mat: [4]f64 = [1.0, nan_val, 3.0, 4.0];
     const inf_mat: [4]f64 = [1.0, 2.0, inf_val, 4.0];
-    expect_eq(solveMinF64(nan_mat[0..], 2, 2, *a, *wsf) == null, true);
-    expect_eq(solveMaxF64(inf_mat[0..], 2, 2, *a, *wsf) == null, true);
+    expect_eq(solveMinF64(nan_mat[0..], 2, 2, a, *wsf) == null, true);
+    expect_eq(solveMaxF64(inf_mat[0..], 2, 2, a, *wsf) == null, true);
 
     // i64 extreme overflow guard
     const huge_mat: [4]i64 = [1, 2000000000000000, 3, 4];
-    expect_eq(solveMinI64(huge_mat[0..], 2, 2, *a, *wsi) == null, true);
+    expect_eq(solveMinI64(huge_mat[0..], 2, 2, a, *wsi) == null, true);
 });

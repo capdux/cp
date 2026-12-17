@@ -559,7 +559,7 @@ pub struct EditDocumentBuilder {
         if (path.len == 0) {
             return;
         }
-        let cur = tbl;
+        let cur: *EditInlineTable = tbl;
         let i: usize = 0;
         while (i + 1 < path.len) {
             let seg = path[i];
@@ -595,7 +595,7 @@ pub struct EditDocumentBuilder {
         if (path.len == 0) {
             return;
         }
-        let cur = tbl;
+        let cur: *EditTable = tbl;
         let i: usize = 0;
         while (i + 1 < path.len) {
             let seg = path[i];
@@ -627,109 +627,131 @@ pub struct EditDocumentBuilder {
 
     /// Ensures a `[a.b.c]` standard table exists at `path`, marking intermediate tables implicit.
     fn ensureStdTablePath(*_, path: []const Key, decor: Decor, span: TomlSpan): !void {
-        let cur = &_.root;
-        let i: usize = 0;
-        while (i + 1 < path.len) {
-            let seg = path[i];
-            if (existing := cur.getMut(seg.key)) {
-                if (existing.kind == .Table) {
-                    cur = &existing.table_val;
-                } else if (existing.kind == .ArrayOfTables) {
-                    if (last := existing.aot_val.lastMut()) {
-                        cur = last;
+        const alloc = _.allocator;
+        const order = _.table_order_counter;
+        let pending_err: TomlError? = null;
+        {
+            let cur: *EditTable = *_.root;
+            let i: usize = 0;
+            let done = false;
+            while (i + 1 < path.len and !done) {
+                let seg = path[i];
+                if (existing := cur.getMut(seg.key)) {
+                    if (existing.kind == .Table) {
+                        cur = &existing.table_val;
+                    } else if (existing.kind == .ArrayOfTables) {
+                        if (last := existing.aot_val.lastMut()) {
+                            cur = last;
+                        } else {
+                            pending_err = TomlError.new("empty array of tables in path", seg.span());
+                            done = true;
+                        }
                     } else {
-                        _.fatal_err = TomlError.new("empty array of tables in path", seg.span());
-                        return;
+                        pending_err = TomlError.new("cannot redefine value as table", seg.span());
+                        done = true;
                     }
                 } else {
-                    _.fatal_err = TomlError.new("cannot redefine value as table", seg.span());
-                    return;
+                    let imp = EditTable.newImplicit();
+                    * = try cur.insertFormatted(alloc, seg, EditItem.fromTable(imp));
+                    if (inserted := cur.getMut(seg.key)) {
+                        cur = &inserted.table_val;
+                    } else {
+                        done = true;
+                    }
                 }
-            } else {
-                let imp = EditTable.newImplicit();
-                * = try cur.insertFormatted(_.allocator, seg, EditItem.fromTable(imp));
-                if (inserted := cur.getMut(seg.key)) {
-                    cur = &inserted.table_val;
+                i += 1;
+            }
+            if (!done) {
+                let leaf = path[path.len - 1];
+                if (existing := cur.getMut(leaf.key)) {
+                    if (existing.kind == .Table and existing.table_val.implicit) {
+                        existing.table_val.implicit = false;
+                        existing.table_val.decor = decor;
+                        existing.table_val.span = span;
+                        existing.table_val.doc_position = order;
+                    } else {
+                        pending_err = TomlError.new("duplicate table definition", span);
+                    }
                 } else {
-                    return;
+                    let tbl = EditTable.new();
+                    tbl.decor = decor;
+                    tbl.span = span;
+                    tbl.doc_position = order;
+                    * = try cur.insertFormatted(alloc, leaf, EditItem.fromTable(tbl));
                 }
             }
-            i += 1;
         }
-        let leaf = path[path.len - 1];
-        if (existing := cur.getMut(leaf.key)) {
-            if (existing.kind == .Table and existing.table_val.implicit) {
-                existing.table_val.implicit = false;
-                existing.table_val.decor = decor;
-                existing.table_val.span = span;
-                existing.table_val.doc_position = _.table_order_counter;
-                return;
-            }
-            _.fatal_err = TomlError.new("duplicate table definition", span);
-            return;
+        if (e := pending_err) {
+            _.fatal_err = e;
         }
-        let tbl = EditTable.new();
-        tbl.decor = decor;
-        tbl.span = span;
-        tbl.doc_position = _.table_order_counter;
-        * = try cur.insertFormatted(_.allocator, leaf, EditItem.fromTable(tbl));
     }
 
     /// Ensures an `[[a.b.c]]` array-of-tables entry is appended at `path`.
     fn ensureArrayOfTablesPath(*_, path: []const Key, decor: Decor, span: TomlSpan): !void {
-        let cur = &_.root;
-        let i: usize = 0;
-        while (i + 1 < path.len) {
-            let seg = path[i];
-            if (existing := cur.getMut(seg.key)) {
-                if (existing.kind == .Table) {
-                    cur = &existing.table_val;
-                } else if (existing.kind == .ArrayOfTables) {
-                    if (last := existing.aot_val.lastMut()) {
-                        cur = last;
+        const alloc = _.allocator;
+        const order = _.table_order_counter;
+        let pending_err: TomlError? = null;
+        {
+            let cur: *EditTable = *_.root;
+            let i: usize = 0;
+            let done = false;
+            while (i + 1 < path.len and !done) {
+                let seg = path[i];
+                if (existing := cur.getMut(seg.key)) {
+                    if (existing.kind == .Table) {
+                        cur = &existing.table_val;
+                    } else if (existing.kind == .ArrayOfTables) {
+                        if (last := existing.aot_val.lastMut()) {
+                            cur = last;
+                        } else {
+                            pending_err = TomlError.new("empty array of tables in path", seg.span());
+                            done = true;
+                        }
                     } else {
-                        _.fatal_err = TomlError.new("empty array of tables in path", seg.span());
-                        return;
+                        pending_err = TomlError.new("cannot redefine value as array of tables", seg.span());
+                        done = true;
                     }
                 } else {
-                    _.fatal_err = TomlError.new("cannot redefine value as array of tables", seg.span());
-                    return;
+                    let imp = EditTable.newImplicit();
+                    * = try cur.insertFormatted(alloc, seg, EditItem.fromTable(imp));
+                    if (inserted := cur.getMut(seg.key)) {
+                        cur = &inserted.table_val;
+                    } else {
+                        done = true;
+                    }
                 }
-            } else {
-                let imp = EditTable.newImplicit();
-                * = try cur.insertFormatted(_.allocator, seg, EditItem.fromTable(imp));
-                if (inserted := cur.getMut(seg.key)) {
-                    cur = &inserted.table_val;
-                } else {
-                    return;
-                }
+                i += 1;
             }
-            i += 1;
-        }
-        let leaf = path[path.len - 1];
-        let new_elem = EditTable.new();
-        new_elem.decor = decor;
-        new_elem.span = span;
-        new_elem.doc_position = _.table_order_counter;
+            if (!done) {
+                let leaf = path[path.len - 1];
+                let new_elem = EditTable.new();
+                new_elem.decor = decor;
+                new_elem.span = span;
+                new_elem.doc_position = order;
 
-        if (existing := cur.getMut(leaf.key)) {
-            if (existing.kind == .ArrayOfTables) {
-                try existing.aot_val.push(_.allocator, new_elem);
-                return;
+                if (existing := cur.getMut(leaf.key)) {
+                    if (existing.kind == .ArrayOfTables) {
+                        try existing.aot_val.push(alloc, new_elem);
+                    } else {
+                        new_elem.deinit(alloc);
+                        pending_err = TomlError.new("cannot redefine non-array-of-tables as array of tables", span);
+                    }
+                } else {
+                    let aot = EditArrayOfTables.new();
+                    aot.span = span;
+                    try aot.push(alloc, new_elem);
+                    * = try cur.insertFormatted(alloc, leaf, EditItem.fromArrayOfTables(aot));
+                }
             }
-            new_elem.deinit(_.allocator);
-            _.fatal_err = TomlError.new("cannot redefine non-array-of-tables as array of tables", span);
-            return;
         }
-        let aot = EditArrayOfTables.new();
-        aot.span = span;
-        try aot.push(_.allocator, new_elem);
-        * = try cur.insertFormatted(_.allocator, leaf, EditItem.fromArrayOfTables(aot));
+        if (e := pending_err) {
+            _.fatal_err = e;
+        }
     }
 
     /// Resolves `_.current_table_path` to a mutable `*EditTable` inside `_.root`.
     fn resolveCurrentTableMut(*_): (*EditTable)? {
-        let cur = &_.root;
+        let cur: *EditTable = *_.root;
         let i: usize = 0;
         while (i < _.current_table_path.items.len) {
             let seg = _.current_table_path.items[i];

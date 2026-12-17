@@ -100,7 +100,8 @@ test("2. WebIdlDeclIter extracts interface, partial, mixin, dictionary, enum, na
     expect_eq(std.mem.eql(u8, d0.name, "Response"), true);
     expect_eq(std.mem.eql(u8, d0.inherits ?? "", "EventTarget"), true);
     expect_eq(std.mem.eql(u8, d0.ext_attrs ?? "", "[Exposed=(Window,Worker), SecureContext]"), true);
-    expect_eq((d0.body ?? "").len > 0, true);
+    const d0_body: []const u8 = d0.body ?? "";
+    expect_eq(d0_body.len > 0, true);
 
     // 2) partial interface Response
     const d1 = it.next() ?? unreachable;

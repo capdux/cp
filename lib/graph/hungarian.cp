@@ -110,7 +110,7 @@ fn solveF64Core(
     rowToCol: *[]i32,
     ws: *HungarianWorkspaceF64,
 ): AssignmentResultF64? {
-    if (!checkCostMatrixLen(cost.len, rows, cols) || rowToCol.*.len < rows) {
+    if (!checkCostMatrixLen(cost.len, rows, cols) || rowToCol.len < rows) {
         return null;
     }
     const total_cells: usize = rows * cols;
@@ -208,7 +208,7 @@ fn solveF64Core(
 
     let ri: usize = 0;
     while (ri < rows) {
-        rowToCol.*[ri] = -1;
+        rowToCol[ri] = -1;
         ri += 1;
     }
 
@@ -221,12 +221,12 @@ fn solveF64Core(
             if (!transposed) {
                 const orig_r: usize = pi - 1;
                 const orig_c: usize = cj - 1;
-                rowToCol.*[orig_r] = orig_c as i32;
+                rowToCol[orig_r] = orig_c as i32;
                 total_cost += cost[orig_r * cols + orig_c];
             } else {
                 const orig_r: usize = cj - 1;
                 const orig_c: usize = pi - 1;
-                rowToCol.*[orig_r] = orig_c as i32;
+                rowToCol[orig_r] = orig_c as i32;
                 total_cost += cost[orig_r * cols + orig_c];
             }
             matched += 1;
@@ -248,7 +248,7 @@ fn solveI64Core(
     rowToCol: *[]i32,
     ws: *HungarianWorkspaceI64,
 ): AssignmentResultI64? {
-    if (!checkCostMatrixLen(cost.len, rows, cols) || rowToCol.*.len < rows) {
+    if (!checkCostMatrixLen(cost.len, rows, cols) || rowToCol.len < rows) {
         return null;
     }
     const total_cells: usize = rows * cols;
@@ -347,7 +347,7 @@ fn solveI64Core(
 
     let ri: usize = 0;
     while (ri < rows) {
-        rowToCol.*[ri] = -1;
+        rowToCol[ri] = -1;
         ri += 1;
     }
 
@@ -360,12 +360,12 @@ fn solveI64Core(
             if (!transposed) {
                 const orig_r: usize = pi - 1;
                 const orig_c: usize = cj - 1;
-                rowToCol.*[orig_r] = orig_c as i32;
+                rowToCol[orig_r] = orig_c as i32;
                 total_cost += cost[orig_r * cols + orig_c];
             } else {
                 const orig_r: usize = cj - 1;
                 const orig_c: usize = pi - 1;
-                rowToCol.*[orig_r] = orig_c as i32;
+                rowToCol[orig_r] = orig_c as i32;
                 total_cost += cost[orig_r * cols + orig_c];
             }
             matched += 1;

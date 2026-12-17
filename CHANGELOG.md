@@ -326,3 +326,6 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 44a)
 - `cpc/src/codegen/{expr/call.rs,expr/ops.rs,runtime_emit.rs}`（已同步 `cpc_dev` 并原子部署 Release `cpc`）：`generate_expr_for_param` 对 `mut_borrow_loop_vars` 传入指针/借用形参跳过自动解引用；双已知原始标量 `==`/`!=` 原生发射 `(l == r)` 并将 `cp_eq`/`cp_neq` 拆分为 `inline fn` 标量快路径 + `cp_eq_impl`，全面打通 Zig 编译期死分支裁剪。
+
+### 修改 (Changed — 2026-12-18 Batch 46b)
+- `lib/codec/{hamming,iban}.cp`、`lib/db/{hnswGraph,hnswMetric}.cp`、`lib/graph/hungarian.cp`、`lib/interchange/{value,toml/{de_parser,edit_ops,edit_parser,macros}}.cp`、`lib/math/{hmm,holt,iir}.cp`、`lib/ml/huber.cp`、`lib/net/igmp.cp`、`lib/text/highlight.cp` 与 21 个 `test_{hamming,header_value_iter,highlight,highway,hive_array,hmm,hnsw,holt,huber,human_fmt,hungarian,iban,icc,id3,idl,igmp,iir,interchange,intern,interval,interval_tree}_production_deep.cp`：修复 `hnswGraph` Zig 0.17 `@log`、`interchange/toml` 借用检查与 `value.getPath` 解引用、`highlight` 顶层切片数组与 16 个标准库文件，H/I 领域深度矩阵 **35/35 PASS**（原 14/35）。

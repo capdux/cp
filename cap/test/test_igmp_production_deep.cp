@@ -29,7 +29,7 @@ fn ip4Eq(a: [4]u8, b: [4]u8): bool {
     return a[0] == b[0] && a[1] == b[1] && a[2] == b[2] && a[3] == b[3];
 }
 
-test("igmp: IGMPv2 Join / Leave / Query 8B round-trip + RFC 1071 checksum") {
+test("igmp: IGMPv2 Join / Leave / Query 8B round-trip + RFC 1071 checksum", () => {
     expect_eq(IGMP_IP_PROTO, 2);
     expect_eq(IGMP_MIN_SIZE, 8);
     expect_eq(IGMP_V3_QUERY_MIN_SIZE, 12);
@@ -81,9 +81,9 @@ test("igmp: IGMPv2 Join / Leave / Query 8B round-trip + RFC 1071 checksum") {
     } else {
         expect_eq(true, false);
     }
-}
+});
 
-test("igmp: IGMPv3 Membership Query (S-bit, QRV, QQIC, 2 sources)") {
+test("igmp: IGMPv3 Membership Query (S-bit, QRV, QQIC, 2 sources)", () => {
     // 12B header + 2 * 4B sources = 20B
     let q: [20]u8 = [
         0x11, 0x64, 0x00, 0x00, // type=0x11, max_resp=100, csum placeholder
@@ -121,9 +121,9 @@ test("igmp: IGMPv3 Membership Query (S-bit, QRV, QQIC, 2 sources)") {
     } else {
         expect_eq(true, false);
     }
-}
+});
 
-test("igmp: IGMPv3 Membership Report multi Group Record + sourceAt + Aux skipping") {
+test("igmp: IGMPv3 Membership Report multi Group Record + sourceAt + Aux skipping", () => {
     // 8B header + Rec1 (8B + 2*4B sources + 1*4B aux = 20B) + Rec2 (8B + 0 sources + 0 aux = 8B) = 36B
     let rep: [36]u8 = [
         0x22, 0x00, 0x00, 0x00, // type=0x22, resv, csum placeholder
@@ -180,9 +180,9 @@ test("igmp: IGMPv3 Membership Report multi Group Record + sourceAt + Aux skippin
     } else {
         expect_eq(true, false);
     }
-}
+});
 
-test("igmp: igmpDecodeFloatCode RFC 3376 linear (<128) & exponential (>=128)") {
+test("igmp: igmpDecodeFloatCode RFC 3376 linear (<128) & exponential (>=128)", () => {
     expect_eq(igmpDecodeFloatCode(0), 0);
     expect_eq(igmpDecodeFloatCode(100), 100);
     expect_eq(igmpDecodeFloatCode(127), 127);
@@ -195,9 +195,9 @@ test("igmp: igmpDecodeFloatCode RFC 3376 linear (<128) & exponential (>=128)") {
     expect_eq(igmpDecodeFloatCode(0x90), 256);
     // 0xFF: exp=7, mant=15 -> 31 << 10 = 31744
     expect_eq(igmpDecodeFloatCode(0xFF), 31744);
-}
+});
 
-test("igmp: tampered checksum, truncated packet & out-of-bounds num_sources guards") {
+test("igmp: tampered checksum, truncated packet & out-of-bounds num_sources guards", () => {
     // 1. Tampered v2 packet fails verifyIgmpChecksum
     let buf: [8]u8 = [0; 8];
     if (n := encodeIgmpV2(IgmpType.v2_report, 0, [224, 0, 0, 22], buf[0..8])) {
@@ -223,9 +223,9 @@ test("igmp: tampered checksum, truncated packet & out-of-bounds num_sources guar
         10, 0, 0, 1,
     ];
     expect_eq(parseIgmp(bad_q_src[0..16]) == null, true);
-}
+});
 
-test("igmp: malformed v3 Group Record iterator & encodeIgmpV2 guards") {
+test("igmp: malformed v3 Group Record iterator & encodeIgmpV2 guards", () => {
     // v3 Report claims 2 records but only has 4 trailing bytes -> iterator sets hasError()
     let bad_rep: [12]u8 = [
         0x22, 0x00, 0x00, 0x00,
@@ -247,4 +247,4 @@ test("igmp: malformed v3 Group Record iterator & encodeIgmpV2 guards") {
     let ok_buf: [8]u8 = [0; 8];
     expect_eq(encodeIgmpV2(IgmpType.v3_report, 0, [0, 0, 0, 0], ok_buf[0..8]) == null, true);
     expect_eq(encodeIgmpV2(IgmpType.unknown, 0, [0, 0, 0, 0], ok_buf[0..8]) == null, true);
-}
+});

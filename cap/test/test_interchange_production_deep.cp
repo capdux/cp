@@ -15,11 +15,11 @@ import {
 } from "cap:interchange";
 import cap from "cap";
 
-fn expectTrue(cond: bool) {
+fn expectTrue(cond: bool): !void {
     expect_eq(cond, true);
 }
 
-fn expectStrEq(actual: []const u8, expected: []const u8) {
+fn expectStrEq(actual: []const u8, expected: []const u8): !void {
     expect_eq(std.mem.eql(u8, actual, expected), true);
 }
 
@@ -28,7 +28,7 @@ fn expectParseErr(
     input: []const u8,
     fmt: InterchangeFormat,
     expected: InterchangeError,
-) {
+): !void {
     let res = parse(alloc, input, fmt);
     switch (res) {
         err(e) => {
@@ -42,7 +42,7 @@ fn expectParseErr(
     }
 }
 
-test("1. Format detection and JSON / JSONC / JSON5 parsing") {
+test("1. Format detection and JSON / JSONC / JSON5 parsing", () => {
     const alloc = std.testing.allocator;
 
     expect_eq(detectFormat("config.json").? == InterchangeFormat.Json, true);
@@ -56,7 +56,7 @@ test("1. Format detection and JSON / JSONC / JSON5 parsing") {
     const json_src = "{\"app\":\"cp\",\"v\":1,\"ok\":true,\"items\":[1,2,3]}";
     let jv = parse(alloc, json_src, .Json) catch unreachable;
     defer jv.deinit(alloc);
-    expectStrEq(jv.getPath("app").?.asString().?, "cp");
+    try expectStrEq(jv.getPath("app").?.asString().?, "cp");
     expect_eq(jv.getPath("v").?.asInt().?, 1);
     expect_eq(jv.getPath("ok").?.asBool().?, true);
     expect_eq(jv.getPath("items.2").?.asInt().?, 3);
@@ -72,7 +72,7 @@ test("1. Format detection and JSON / JSONC / JSON5 parsing") {
         "}\n";
     let jc = parse(alloc, jsonc_src, .Jsonc) catch unreachable;
     defer jc.deinit(alloc);
-    expectStrEq(jc.getPath("compilerOptions.target").?.asString().?, "esnext");
+    try expectStrEq(jc.getPath("compilerOptions.target").?.asString().?, "esnext");
 
     const json5_src =
         "// JSON5 full features\n" ++
@@ -86,15 +86,15 @@ test("1. Format detection and JSON / JSONC / JSON5 parsing") {
         "}\n";
     let j5 = parse(alloc, json5_src, .Json5) catch unreachable;
     defer j5.deinit(alloc);
-    expectStrEq(j5.get("unquoted_key").?.asString().?, "single-quoted str");
+    try expectStrEq(j5.get("unquoted_key").?.asString().?, "single-quoted str");
     expect_eq(j5.get("$dollar").?.asInt().?, 16);
     expect_eq(j5.get("leading_dot").?.asFloat().?, 0.5);
     expect_eq(j5.get("trailing_dot").?.asFloat().?, 5.0);
     expect_eq(j5.get("plus_num").?.asInt().?, 42);
     expect_eq(j5.getPath("list.1").?.asInt().?, 2);
-}
+});
 
-test("2. TOML / YAML parsing and lossless cross-format round-trip conversion") {
+test("2. TOML / YAML parsing and lossless cross-format round-trip conversion", () => {
     const alloc = std.testing.allocator;
 
     const toml_src =
@@ -120,17 +120,17 @@ test("2. TOML / YAML parsing and lossless cross-format round-trip conversion") {
     let v_yaml = parse(alloc, yaml_from_toml, .Yaml) catch unreachable;
     defer v_yaml.deinit(alloc);
 
-    expectTrue(v_orig.equals(v_json));
-    expectTrue(v_orig.equals(v_yaml));
+    try expectTrue(v_orig.equals(v_json));
+    try expectTrue(v_orig.equals(v_yaml));
 
     const toml_roundtrip = Interchange.convert(alloc, yaml_from_toml, .Yaml, .Toml) catch unreachable;
     defer alloc.free(toml_roundtrip);
     let v_toml2 = parse(alloc, toml_roundtrip, .Toml) catch unreachable;
     defer v_toml2.deinit(alloc);
-    expectTrue(v_orig.equals(v_toml2));
-}
+    try expectTrue(v_orig.equals(v_toml2));
+});
 
-test("3. Nesting depth limit (>64) and malformed syntax error guards") {
+test("3. Nesting depth limit (>64) and malformed syntax error guards", () => {
     const alloc = std.testing.allocator;
 
     // Build 66-level nested JSON array -> MaxDepthExceeded
@@ -145,24 +145,24 @@ test("3. Nesting depth limit (>64) and malformed syntax error guards") {
     while (i <= INTERCHANGE_MAX_DEPTH + 1) : (i += 1) {
         deep_buf.append(alloc, ']') catch unreachable;
     }
-    expectParseErr(alloc, deep_buf.items, .Json, InterchangeError.MaxDepthExceeded);
+    try expectParseErr(alloc, deep_buf.items, .Json, InterchangeError.MaxDepthExceeded);
 
     // Strict JSON rejects comments, trailing commas, and single quotes
-    expectParseErr(alloc, "// comment\n{}", .Json, InterchangeError.UnexpectedChar);
-    expectParseErr(alloc, "[1, 2,]", .Json, InterchangeError.UnexpectedChar);
-    expectParseErr(alloc, "'hello'", .Json, InterchangeError.UnexpectedChar);
+    try expectParseErr(alloc, "// comment\n{}", .Json, InterchangeError.UnexpectedChar);
+    try expectParseErr(alloc, "[1, 2,]", .Json, InterchangeError.UnexpectedChar);
+    try expectParseErr(alloc, "'hello'", .Json, InterchangeError.UnexpectedChar);
 
     // JSON5 / JSONC error guards
-    expectParseErr(alloc, "/* unclosed", .Jsonc, InterchangeError.UnterminatedComment);
-    expectParseErr(alloc, "{a: 'unterminated}", .Json5, InterchangeError.UnterminatedString);
-    expectParseErr(alloc, "{\"a\":1} extra", .Json, InterchangeError.TrailingData);
+    try expectParseErr(alloc, "/* unclosed", .Jsonc, InterchangeError.UnterminatedComment);
+    try expectParseErr(alloc, "{a: 'unterminated}", .Json5, InterchangeError.UnterminatedString);
+    try expectParseErr(alloc, "{\"a\":1} extra", .Json, InterchangeError.TrailingData);
 
     // YAML tab indentation & TOML duplicate key guards
-    expectParseErr(alloc, "root:\n\tchild: 1\n", .Yaml, InterchangeError.TabIndentationForbidden);
-    expectParseErr(alloc, "a = 1\na = 2\n", .Toml, InterchangeError.DuplicateKey);
-}
+    try expectParseErr(alloc, "root:\n\tchild: 1\n", .Yaml, InterchangeError.TabIndentationForbidden);
+    try expectParseErr(alloc, "a = 1\na = 2\n", .Toml, InterchangeError.DuplicateKey);
+});
 
-test("4. Complex object stringify formatting (compact JSON, pretty JSON, TOML, YAML)") {
+test("4. Complex object stringify formatting (compact JSON, pretty JSON, TOML, YAML)", () => {
     const alloc = std.testing.allocator;
 
     const src =
@@ -178,31 +178,31 @@ test("4. Complex object stringify formatting (compact JSON, pretty JSON, TOML, Y
 
     const compact = stringify(alloc, doc, .Json) catch unreachable;
     defer alloc.free(compact);
-    expectTrue(std.mem.indexOfScalar(u8, compact, '\n') == null);
+    try expectTrue(std.mem.indexOfScalar(u8, compact, '\n') == null);
 
     const pretty = Interchange.stringifyPretty(alloc, doc, .Json, true) catch unreachable;
     defer alloc.free(pretty);
-    expectTrue(std.mem.indexOf(u8, pretty, "\n  \"service\": \"auth-api\"") != null);
+    try expectTrue(std.mem.indexOf(u8, pretty, "\n  \"service\": \"auth-api\"") != null);
 
     const toml_out = stringify(alloc, doc, .Toml) catch unreachable;
     defer alloc.free(toml_out);
-    expectTrue(std.mem.indexOf(u8, toml_out, "[tls]") != null);
-    expectTrue(std.mem.indexOf(u8, toml_out, "[[routes]]") != null);
+    try expectTrue(std.mem.indexOf(u8, toml_out, "[tls]") != null);
+    try expectTrue(std.mem.indexOf(u8, toml_out, "[[routes]]") != null);
 
     const yaml_out = stringify(alloc, doc, .Yaml) catch unreachable;
     defer alloc.free(yaml_out);
-    expectTrue(std.mem.indexOf(u8, yaml_out, "service: auth-api") != null);
-    expectTrue(std.mem.indexOf(u8, yaml_out, "path: /login") != null);
+    try expectTrue(std.mem.indexOf(u8, yaml_out, "service: auth-api") != null);
+    try expectTrue(std.mem.indexOf(u8, yaml_out, "path: /login") != null);
 
     let re_toml = parse(alloc, toml_out, .Toml) catch unreachable;
     defer re_toml.deinit(alloc);
     let re_yaml = parse(alloc, yaml_out, .Yaml) catch unreachable;
     defer re_yaml.deinit(alloc);
-    expectTrue(doc.equals(re_toml));
-    expectTrue(doc.equals(re_yaml));
-}
+    try expectTrue(doc.equals(re_toml));
+    try expectTrue(doc.equals(re_yaml));
+});
 
-test("5. cap.interchange dynamic lazy mount and std.testing.allocator zero-leak") {
+test("5. cap.interchange dynamic lazy mount and std.testing.allocator zero-leak", () => {
     const alloc = std.testing.allocator;
 
     const fmt = cap.interchange.detectFormat("settings.json5").?;
@@ -212,7 +212,7 @@ test("5. cap.interchange dynamic lazy mount and std.testing.allocator zero-leak"
     let val = cap.interchange.Interchange.parseAuto(alloc, cfg, "settings.json5") catch unreachable;
     defer val.deinit(alloc);
 
-    expectStrEq(val.get("app").?.asString().?, "nexus");
+    try expectStrEq(val.get("app").?.asString().?, "nexus");
     expect_eq(val.get("workers").?.asInt().?, 4);
     expect_eq(val.get("ratio").?.asFloat().?, 0.75);
 
@@ -221,5 +221,5 @@ test("5. cap.interchange dynamic lazy mount and std.testing.allocator zero-leak"
 
     let val_clone = val.clone(alloc) catch unreachable;
     defer val_clone.deinit(alloc);
-    expectTrue(val.equals(val_clone));
-}
+    try expectTrue(val.equals(val_clone));
+});

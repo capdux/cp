@@ -56,12 +56,13 @@ pub struct IgmpV3GroupRecord {
         if (off + 4 > _.sources_slice.len) {
             return null;
         }
-        return [
+        const out: [4]u8 = [
             _.sources_slice[off],
             _.sources_slice[off + 1],
             _.sources_slice[off + 2],
             _.sources_slice[off + 3],
         ];
+        return out;
     }
 }
 
@@ -93,12 +94,13 @@ pub struct IgmpPacket {
         if (off + 4 > _.sources_slice.len) {
             return null;
         }
-        return [
+        const out: [4]u8 = [
             _.sources_slice[off],
             _.sources_slice[off + 1],
             _.sources_slice[off + 2],
             _.sources_slice[off + 3],
         ];
+        return out;
     }
 
     /// Returns a zero-allocation iterator over IGMPv3 Group Records in a v3 Membership Report.

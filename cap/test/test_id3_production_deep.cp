@@ -57,7 +57,7 @@ test("2. parseId3v2Header decodes v2.3 and v2.4 headers and computes totalBytes 
     s[3] = 3;
     s[4] = 0;
     s[5] = 0;
-    putSyncsafe(*s, 6, 512);
+    putSyncsafe(s, 6, 512);
 
     const h3 = parseId3v2Header(s) ?? unreachable;
     expect_eq(h3.version_major, 3);
@@ -86,24 +86,24 @@ test("3. Id3v2FrameIter iterates v2.3 frames with big-endian sizes, extracts tex
         i += 1;
     }
     let s = buf[0..50];
-    copyBytes(*s, 0, "ID3");
+    copyBytes(s, 0, "ID3");
     s[3] = 3; // v2.3
     s[4] = 0;
     s[5] = 0;
-    putSyncsafe(*s, 6, 40);
+    putSyncsafe(s, 6, 40);
 
     // Frame 0: TIT2 (encoding 0x00 + "CP Song" -> len 8? let's use "Hello\0" = 1 + 6 = 7)
-    copyBytes(*s, 10, "TIT2");
-    putU32BE(*s, 14, 7);
+    copyBytes(s, 10, "TIT2");
+    putU32BE(s, 14, 7);
     s[20] = 0x00; // ISO-8859-1
-    copyBytes(*s, 21, "Hello");
+    copyBytes(s, 21, "Hello");
     s[26] = 0x00; // trailing NUL
 
     // Frame 1: TPE1 (encoding 0x03 UTF-8 + "Artist")
-    copyBytes(*s, 27, "TPE1");
-    putU32BE(*s, 31, 7);
+    copyBytes(s, 27, "TPE1");
+    putU32BE(s, 31, 7);
     s[37] = 0x03; // UTF-8
-    copyBytes(*s, 38, "Artist");
+    copyBytes(s, 38, "Artist");
     // bytes 44..50 are 0x00 padding
 
     let it = Id3v2FrameIter.init(s);
@@ -132,14 +132,14 @@ test("4. Id3v2FrameIter distinguishes v2.4 syncsafe frame sizes and guards again
         i += 1;
     }
     let s = buf[0..150];
-    copyBytes(*s, 0, "ID3");
+    copyBytes(s, 0, "ID3");
     s[3] = 4; // v2.4
-    putSyncsafe(*s, 6, 140);
+    putSyncsafe(s, 6, 140);
 
-    copyBytes(*s, 10, "TALB");
-    putSyncsafe(*s, 14, 130); // syncsafe 130 = 0x00000102
+    copyBytes(s, 10, "TALB");
+    putSyncsafe(s, 14, 130); // syncsafe 130 = 0x00000102
     s[20] = 0x03;
-    copyBytes(*s, 21, "AlbumV24");
+    copyBytes(s, 21, "AlbumV24");
 
     let it = Id3v2FrameIter.init(s);
     const f0 = it.next() ?? unreachable;
@@ -151,7 +151,7 @@ test("4. Id3v2FrameIter distinguishes v2.4 syncsafe frame sizes and guards again
     expect_eq(it.next() == null, true);
 
     // Malformed v2.4 frame claiming size larger than buffer -> safely yields null
-    putSyncsafe(*s, 14, 9999);
+    putSyncsafe(s, 14, 9999);
     let it_bad = Id3v2FrameIter.init(s);
     expect_eq(it_bad.next() == null, true);
 });
@@ -166,11 +166,11 @@ test("5. parseId3v1Tail parses ID3v1.1 fields with track number and rejects miss
     }
     let s = mp3[0..144];
     const base: usize = 16;
-    copyBytes(*s, base + 0, "TAG");
-    copyBytes(*s, base + 3, "Bohemian Rhapsody   ");
-    copyBytes(*s, base + 33, "Queen");
-    copyBytes(*s, base + 63, "A Night at the Opera");
-    copyBytes(*s, base + 93, "1975");
+    copyBytes(s, base + 0, "TAG");
+    copyBytes(s, base + 3, "Bohemian Rhapsody   ");
+    copyBytes(s, base + 33, "Queen");
+    copyBytes(s, base + 63, "A Night at the Opera");
+    copyBytes(s, base + 93, "1975");
     s[base + 125] = 0x00; // ID3v1.1 marker
     s[base + 126] = 11;   // Track 11
     s[base + 127] = 17;   // Rock

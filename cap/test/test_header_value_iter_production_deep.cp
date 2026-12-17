@@ -8,7 +8,7 @@ import {
     ParsedHeaderCacheControl as CacheControl,
 } from "cap:http";
 
-test("header_value_iter: comma splitting with OWS trimming, empty skipping and quoted comma/escape protection") {
+test("header_value_iter: comma splitting with OWS trimming, empty skipping and quoted comma/escape protection", () => {
     const raw = " , \t gzip , , \"quoted, with \\\"escaped\\\", commas\" , br , \t ";
     let iter = HeaderValueIterator.init(raw);
 
@@ -22,9 +22,9 @@ test("header_value_iter: comma splitting with OWS trimming, empty skipping and q
     expect_eq(std.mem.eql(u8, v3, "br"), true);
 
     expect_eq(iter.next() == null, true);
-}
+});
 
-test("header_value_iter: Content-Disposition semicolon parameters with quoted semicolon") {
+test("header_value_iter: Content-Disposition semicolon parameters with quoted semicolon", () => {
     const header = "attachment; filename=\"report; 2026.csv\"; size=4096; ; inline-flag";
     let iter = HeaderParamIterator.init(header);
 
@@ -48,9 +48,9 @@ test("header_value_iter: Content-Disposition semicolon parameters with quoted se
     expect_eq(std.mem.eql(u8, p3.value, ""), true);
 
     expect_eq(iter.next() == null, true);
-}
+});
 
-test("header_value_iter: Set-Cookie flag parameters HttpOnly, Secure and SameSite") {
+test("header_value_iter: Set-Cookie flag parameters HttpOnly, Secure and SameSite", () => {
     const cookie = "session_id=abc123; Path=/; Max-Age=3600; HttpOnly; Secure; SameSite=Lax";
     let iter = HeaderParamIterator.init(cookie);
 
@@ -79,9 +79,9 @@ test("header_value_iter: Set-Cookie flag parameters HttpOnly, Secure and SameSit
     expect_eq(std.mem.eql(u8, p5.value, "Lax"), true);
 
     expect_eq(iter.next() == null, true);
-}
+});
 
-test("header_value_iter: Cache-Control full directives parsing") {
+test("header_value_iter: Cache-Control full directives parsing", () => {
     const cc = CacheControl.parse(
         "PUBLIC, max-age=3600, s-maxage=\"86400\", stale-while-revalidate=60, immutable, no-transform"
     );
@@ -102,9 +102,9 @@ test("header_value_iter: Cache-Control full directives parsing") {
     expect_eq(cc2.no_store, true);
     expect_eq(cc2.must_revalidate, true);
     expect_eq(cc2.max_age == null, true);
-}
+});
 
-test("header_value_iter: malformed inputs, empty headers and invalid Cache-Control numbers") {
+test("header_value_iter: malformed inputs, empty headers and invalid Cache-Control numbers", () => {
     // 空与纯分隔符头部
     let empty_v = HeaderValueIterator.init("  , , \t , ");
     expect_eq(empty_v.next() == null, true);
@@ -126,4 +126,4 @@ test("header_value_iter: malformed inputs, empty headers and invalid Cache-Contr
     expect_eq(bad_cc.max_age == null, true);
     expect_eq(bad_cc.s_maxage == null, true);
     expect_eq(bad_cc.stale_while_revalidate == null, true);
-}
+});
