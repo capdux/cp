@@ -1579,9 +1579,35 @@ impl<'a> Parser<'a> {
                 let expr = self.parse_expr()?;
                 Ok(Expr::Await(Box::new(expr)))
             }
-            Token::Move | Token::Own => {
+            Token::Move => {
                 let expr = self.parse_postfix_expr()?;
                 Ok(Expr::Move(Box::new(expr)))
+            }
+            Token::Own => {
+                let is_prefix_own = match self.peek() {
+                    Some(
+                        Token::Ident(_)
+                        | Token::New
+                        | Token::LBrace
+                        | Token::HashLBrace
+                        | Token::Ampersand
+                        | Token::At
+                        | Token::Await
+                        | Token::Move
+                        | Token::Own,
+                    ) => true,
+                    Some(Token::LParen | Token::LBracket) => self.peek_span().start > span.end,
+                    _ => false,
+                };
+                if is_prefix_own {
+                    let expr = self.parse_postfix_expr()?;
+                    Ok(Expr::Move(Box::new(expr)))
+                } else {
+                    Ok(Expr::Ident(Ident {
+                        span,
+                        sym: "own".to_string(),
+                    }))
+                }
             }
             Token::Ampersand => {
                 let mut is_mut = false;

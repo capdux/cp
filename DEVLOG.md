@@ -238,3 +238,8 @@
 
 - **思路**：清扫 28 个 Web/HTTP2/QPACK/MIME/SSE/Proxy/WebAuthn/Middleware 核心套件（原 14/28 → **28/28 PASS**），修复 10 个标准库文件（含 `lib/web/multipart.cp` `MissingEndBoundary` 解析 Bug、`h2`/`qpack`/`hpack`/`cose`/`proxyv2`/`mime`）与 14 个测试套件。
 - **验证**：28 个深度套件联合跑测 **28/28 PASS**（23.7s），已提交推送。
+
+## 2026-12-18 (Batch 38a) — `cpc` 上下文关键字 `own.field` & `current_class_name` 作用域修复
+
+- **思路**：在 `parser/primary.rs` 拆分 `Token::Own` 与 `Token::Move`，避免 `own.field` 被吞为所有权前缀；定位并根治 `generate_function_decorated`/`generate_class_inner` 未保存/恢复 `current_class_name` 导致异名泛型结构体字面量被误替换为 `@This(){}` 的缺陷。
+- **验证**：Release `cpc` 原子部署生效，`testCpcOwnIdentAndGenericStructLit.cp` (2/2) + `test_static_hashmap` (6/6) + `test_ais` (5/5) + `test_own_keyword` 全绿，已提交推送。

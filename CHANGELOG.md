@@ -263,3 +263,9 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 38b)
 - `lib/net/proxyv2.cp`、`lib/mime/type.cp`、`lib/web/multipart.cp`、`lib/http/h2/{encode,stream}.cp`、`lib/http/h3/qpack.cp`、`lib/hpack/{table,codec}.cp`、`lib/cose/{types,cbor}.cp` 与 14 个 `test_{h2*,qpack,hpack,mime*,multipart*,proxy_protocol*,sse*,webauthn,websocket_frame}_production_deep.cp`：修复 `multipart.cp` 非闭合边界 EOF 误报 `MalformedPartHeader`（应为 `MissingEndBoundary`）、`proxyv2` `encodeLocal` 缺失 `static`、`mime/type.cp` Zig 0.17 `trimEnd`、`h2`/`qpack`/`hpack`/`cose` 错误联合与切片签名，Web/H2/QPACK/MIME/SSE/Proxy/WebAuthn 深度矩阵 **28/28 PASS**（原 14/28）。
+
+### 新增 (Added — 2026-12-18 Batch 38a)
+- `cap/test/testCpcOwnIdentAndGenericStructLit.cp`：新增 `cpc` 上下文关键字 `own.field` 与泛型结构体内异名泛型结构体字面量 `Inner<K, V>{}` 不误替 `@This(){}` 永久回归测试（2/2 PASS）。
+
+### 修改 (Changed — 2026-12-18 Batch 38a)
+- `cpc/src/{parser/primary.rs,codegen/actor.rs,codegen/decl_class.rs,codegen/expr/error_flow.rs}`（已同步 `cpc_dev` 并原子部署 Release `cpc`）：`Token::Own` 仅在后接合法所有权操作数时按 `Expr::Move` 解析（放行 `own.field`/`own[i]`/`own(x)`）；`generate_function_decorated` 与 `generate_class_inner` 严格保存/恢复 `current_class_name`，并仅在同名且泛型实参匹配时才将泛型结构体字面量替换为 `@This()`。

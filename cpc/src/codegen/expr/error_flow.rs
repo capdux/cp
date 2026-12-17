@@ -772,22 +772,30 @@ impl Codegen {
                     }
                     let mut subst_map: std::collections::HashMap<String, String> =
                         std::collections::HashMap::new();
+                    let mut generic_args_match_self = true;
                     if let Some(pos) = target_sym.find('<') {
                         if target_sym.ends_with('>') {
                             let args_str = &target_sym[pos + 1..target_sym.len() - 1];
                             let parts = Self::split_generic_args_str(args_str);
                             if let Some(ref cls) = cls_opt {
+                                if parts.len() != cls.generic_params.len() {
+                                    generic_args_match_self = false;
+                                }
                                 for (gp, arg) in cls.generic_params.iter().zip(parts.iter()) {
                                     let param_name = match gp {
                                         GenericParam::Type { ident, .. } => &ident.sym,
                                         GenericParam::Const { ident, .. } => &ident.sym,
                                     };
+                                    if arg.trim() != param_name.as_str() {
+                                        generic_args_match_self = false;
+                                    }
                                     subst_map.insert(param_name.clone(), arg.clone());
                                 }
                             }
                         }
                     }
                     let mapped_name = if self.current_class_name.as_deref() == Some(base_name)
+                        && generic_args_match_self
                         && cls_opt
                             .as_ref()
                             .map_or(false, |c| !c.generic_params.is_empty())

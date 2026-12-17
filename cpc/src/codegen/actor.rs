@@ -288,12 +288,14 @@ impl Codegen {
         let saved_const = self.const_vars.clone();
         let saved_ns = self.type_namespace_vars.clone();
         let saved_type_params = self.type_param_names.clone();
+        let saved_class_name = self.current_class_name.clone();
 
         if active_decs.is_empty() {
             self.generate_function_logic(func, class_name);
             self.const_vars = saved_const;
             self.type_namespace_vars = saved_ns;
             self.type_param_names = saved_type_params;
+            self.current_class_name = saved_class_name;
             return;
         }
 
@@ -363,6 +365,7 @@ impl Codegen {
         self.const_vars = saved_const;
         self.type_namespace_vars = saved_ns;
         self.type_param_names = saved_type_params;
+        self.current_class_name = saved_class_name;
     }
 
     pub(crate) fn generate_function(&mut self, func: &Function) {

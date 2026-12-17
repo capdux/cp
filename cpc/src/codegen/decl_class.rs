@@ -246,6 +246,12 @@ impl Codegen {
         {
             return;
         }
+        let saved_class_name = self.current_class_name.clone();
+        self.current_class_name = if is_anon {
+            Some("@This()".to_string())
+        } else {
+            Some(class.ident.sym.clone())
+        };
         let has_cp_deinit = class.methods.iter().any(|m| m.ident.sym == "__cp_deinit");
         let has_cp_errdeinit = class
             .methods
@@ -336,6 +342,7 @@ impl Codegen {
                 self.writeln("pub fn ref(self: *@This()) *@This() { return RefCount.ref(self); }");
                 self.writeln("pub fn deref(self: *@This()) void { RefCount.deref(self); }");
             }
+            self.current_class_name = saved_class_name;
             return;
         }
         let type_id = Self::fnv1a_type_id(&class.ident.sym);
@@ -656,6 +663,7 @@ impl Codegen {
         self.dedent();
         if is_anon {
             self.writeln("}");
+            self.current_class_name = saved_class_name;
             return;
         }
         self.writeln("};");
@@ -686,6 +694,7 @@ impl Codegen {
             }
         }
         self.writeln("");
+        self.current_class_name = saved_class_name;
     }
 
     pub(crate) fn meta_expr_to_zig(&self, expr: &Expr) -> String {
