@@ -7,7 +7,7 @@ import {
     formatSseEvent,
 } from "cap:http";
 
-test("sse_parser: standard LLM delta stream with BOM, CRLF and comments") {
+test("sse_parser: standard LLM delta stream with BOM, CRLF and comments", () => {
     const stream =
         "\xEF\xBB\xBF" ++
         ": keep-alive ping\r\n" ++
@@ -35,9 +35,9 @@ test("sse_parser: standard LLM delta stream with BOM, CRLF and comments") {
     expect_eq(std.mem.eql(u8, e3.data, "[DONE]"), true);
 
     expect_eq(parser.next() == null, true);
-}
+});
 
-test("sse_parser: multiline data joining, single leading space stripping and CR line endings") {
+test("sse_parser: multiline data joining, single leading space stripping and CR line endings", () => {
     const stream =
         "data: line1\n" ++
         "data:  two_spaces_keeps_one\r" ++
@@ -48,9 +48,9 @@ test("sse_parser: multiline data joining, single leading space stripping and CR 
     const ev = parser.next().?;
     expect_eq(std.mem.eql(u8, ev.data, "line1\n two_spaces_keeps_one\nno_space"), true);
     expect_eq(parser.next() == null, true);
-}
+});
 
-test("sse_parser: custom event type, persistent lastEventId, NUL id ignore and retry validation") {
+test("sse_parser: custom event type, persistent lastEventId, NUL id ignore and retry validation", () => {
     const stream =
         "event: token\n" ++
         "id: evt-100\n" ++
@@ -79,9 +79,9 @@ test("sse_parser: custom event type, persistent lastEventId, NUL id ignore and r
     expect_eq(e2.retry_ms == null, true);
     expect_eq(std.mem.eql(u8, e2.data, "chunk2"), true);
     expect_eq(std.mem.eql(u8, parser.lastEventId(), "evt-100"), true);
-}
+});
 
-test("sse_parser: formatSseEvent multiline data split and parse round-trip") {
+test("sse_parser: formatSseEvent multiline data split and parse round-trip", () => {
     const orig = SseEvent{
         event_type: "update",
         data: "row1\nrow2\nrow3",
@@ -110,9 +110,9 @@ test("sse_parser: formatSseEvent multiline data split and parse round-trip") {
     expect_eq(parsed.has_id, true);
     expect_eq(parsed.retry_ms.?, 5000);
     expect_eq(std.mem.eql(u8, parsed.data, "row1\nrow2\nrow3"), true);
-}
+});
 
-test("sse_parser: incomplete trailing event without blank line and small output buffer guard") {
+test("sse_parser: incomplete trailing event without blank line and small output buffer guard", () => {
     // 末尾缺少空行的未完结事件按 WHATWG 规范不派发
     let p = SseParser.init("data: incomplete_no_blank_line\n");
     expect_eq(p.next() == null, true);
@@ -124,4 +124,4 @@ test("sse_parser: incomplete trailing event without blank line and small output 
     // formatSseEvent 过小缓冲区返回 null
     let tiny: [6]u8 = [0; 6];
     expect_eq(formatSseEvent(SseEvent{ data: "hello world" }, tiny[0..]) == null, true);
-}
+});

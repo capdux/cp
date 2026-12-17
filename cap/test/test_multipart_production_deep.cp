@@ -226,22 +226,22 @@ fn runTest5(): !void {
     expect_eq(std.mem.eql(u8, mode.data, "production"), true);
 }
 
-test("cap:multipart builder and binary round-trip parse") {
+test("cap:multipart builder and binary round-trip parse", () => {
     runTest1() catch unreachable;
-}
+});
 
-test("cap:multipart extractBoundary quoted, unquoted, case-insensitive and rejections") {
+test("cap:multipart extractBoundary quoted, unquoted, case-insensitive and rejections", () => {
     runTest2() catch unreachable;
-}
+});
 
-test("cap:multipart findAll, preamble/epilogue, LF line endings and default text/plain") {
+test("cap:multipart findAll, preamble/epilogue, LF line endings and default text/plain", () => {
     runTest3() catch unreachable;
-}
+});
 
-test("cap:multipart MissingEndBoundary, TooManyParts, PartTooLarge, MalformedPartHeader and CRLF injection") {
+test("cap:multipart MissingEndBoundary, TooManyParts, PartTooLarge, MalformedPartHeader and CRLF injection", () => {
     runTest4() catch unreachable;
-}
+});
 
-test("cap.multipart dynamic hub mounting and zero-leak verification") {
+test("cap.multipart dynamic hub mounting and zero-leak verification", () => {
     runTest5() catch unreachable;
-}
+});

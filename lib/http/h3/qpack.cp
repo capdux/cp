@@ -209,30 +209,30 @@ pub fn staticIndexToName(index: u8): string? {
 
 /// Encodes an RFC 9204 §4.1.1 / RFC 7541 §5.1 N-bit prefixed integer into `out_buf`.
 /// `prefix_bits` must be in `1..8`.
-pub fn encodePrefixedInt(prefix_bits: u8, prefix_mask: u8, value: u64, out_buf: *[]u8): usize? {
-    if (prefix_bits == 0 || prefix_bits > 8 || out_buf.*.len == 0) {
+pub fn encodePrefixedInt(prefix_bits: u8, prefix_mask: u8, value: u64, out_buf: []u8): usize? {
+    if (prefix_bits == 0 || prefix_bits > 8 || out_buf.len == 0) {
         return null;
     }
     const max_prefix: u64 = if (prefix_bits == 8) 255 else (((1 as u64) << (prefix_bits as u6)) - 1);
     if (value < max_prefix) {
-        out_buf.*[0] = prefix_mask | (value as u8);
+        out_buf[0] = prefix_mask | (value as u8);
         return 1;
     }
-    out_buf.*[0] = prefix_mask | (max_prefix as u8);
+    out_buf[0] = prefix_mask | (max_prefix as u8);
     let pos: usize = 1;
     let rest: u64 = value - max_prefix;
     while (rest >= 128) {
-        if (pos >= out_buf.*.len) {
+        if (pos >= out_buf.len) {
             return null;
         }
-        out_buf.*[pos] = ((rest & 0x7F) as u8) | 0x80;
+        out_buf[pos] = ((rest & 0x7F) as u8) | 0x80;
         pos += 1;
         rest >>= 7;
     }
-    if (pos >= out_buf.*.len) {
+    if (pos >= out_buf.len) {
         return null;
     }
-    out_buf.*[pos] = rest as u8;
+    out_buf[pos] = rest as u8;
     return pos + 1;
 }
 
@@ -280,10 +280,10 @@ pub fn buildHttp3RequestHeaders(
     default_authority: []const u8,
     path: []const u8,
     raw_headers: []const QpackHeader,
-    out_headers: *[]QpackHeader,
-    lower_buf: *[]u8,
+    out_headers: []QpackHeader,
+    lower_buf: []u8,
 ): usize? {
-    if (method.len == 0 || scheme.len == 0 || out_headers.*.len < 4) {
+    if (method.len == 0 || scheme.len == 0 || out_headers.len < 4) {
         return null;
     }
 
@@ -301,24 +301,24 @@ pub fn buildHttp3RequestHeaders(
                 authority = h.value;
             }
             QpackClassKind.Indexed => {
-                if (out_count >= out_headers.*.len) {
+                if (out_count >= out_headers.len) {
                     return null;
                 }
-                out_headers.*[out_count] = QpackHeader.init(cls.canonical_name, h.value, cls.static_index);
+                out_headers[out_count] = QpackHeader.init(cls.canonical_name, h.value, cls.static_index);
                 out_count += 1;
             }
             QpackClassKind.Literal => {
-                if (out_count >= out_headers.*.len || lower_buf.*.len - lower_pos < h.name.len) {
+                if (out_count >= out_headers.len || lower_buf.len - lower_pos < h.name.len) {
                     return null;
                 }
                 let j: usize = 0;
                 while (j < h.name.len) {
-                    lower_buf.*[lower_pos + j] = toAsciiLower(h.name[j]);
+                    lower_buf[lower_pos + j] = toAsciiLower(h.name[j]);
                     j += 1;
                 }
-                const lowered_name: []const u8 = lower_buf.*[lower_pos..lower_pos + h.name.len];
+                const lowered_name: []const u8 = lower_buf[lower_pos..lower_pos + h.name.len];
                 lower_pos += h.name.len;
-                out_headers.*[out_count] = QpackHeader.init(lowered_name, h.value, QPACK_NO_INDEX);
+                out_headers[out_count] = QpackHeader.init(lowered_name, h.value, QPACK_NO_INDEX);
                 out_count += 1;
             }
         }
@@ -329,23 +329,23 @@ pub fn buildHttp3RequestHeaders(
         return null;
     }
     const req_path = if (path.len > 0) path else "/";
-    out_headers.*[0] = QpackHeader.init(":method", method, QPACK_IDX_METHOD_GET);
-    out_headers.*[1] = QpackHeader.init(":scheme", scheme, QPACK_IDX_SCHEME_HTTPS);
-    out_headers.*[2] = QpackHeader.init(":authority", authority, QPACK_IDX_AUTHORITY);
-    out_headers.*[3] = QpackHeader.init(":path", req_path, QPACK_IDX_PATH);
+    out_headers[0] = QpackHeader.init(":method", method, QPACK_IDX_METHOD_GET);
+    out_headers[1] = QpackHeader.init(":scheme", scheme, QPACK_IDX_SCHEME_HTTPS);
+    out_headers[2] = QpackHeader.init(":authority", authority, QPACK_IDX_AUTHORITY);
+    out_headers[3] = QpackHeader.init(":path", req_path, QPACK_IDX_PATH);
     return out_count;
 }
 
 /// Encodes `headers` into an RFC 9204 static-only QPACK Field Section (`RIC = 0, Delta Base = 0`).
 /// Uses static name references (`01N1xxxx`, 4-bit prefix) when `qpack_index` is valid,
 /// and literal names (`001N0xxx`, 3-bit prefix) otherwise.
-pub fn encodeFieldSection(headers: []const QpackHeader, out_buf: *[]u8): usize? {
-    if (out_buf.*.len < 2) {
+pub fn encodeFieldSection(headers: []const QpackHeader, out_buf: []u8): usize? {
+    if (out_buf.len < 2) {
         return null;
     }
     // RFC 9204 §4.5.1 Encoded Field Section Prefix: Required Insert Count = 0, S = 0, Delta Base = 0.
-    out_buf.*[0] = 0x00;
-    out_buf.*[1] = 0x00;
+    out_buf[0] = 0x00;
+    out_buf[1] = 0x00;
     let pos: usize = 2;
 
     let i: usize = 0;
@@ -356,36 +356,36 @@ pub fn encodeFieldSection(headers: []const QpackHeader, out_buf: *[]u8): usize? 
         if (h.qpack_index >= 0 && h.qpack_index <= 98) {
             // RFC 9204 §4.5.4: Literal Field Line With Name Reference (T=1 static).
             const mask: u8 = if (never_idx) 0x70 else 0x50;
-            let tail: []u8 = out_buf.*[pos..];
-            const w = encodePrefixedInt(4, mask, h.qpack_index as u64, &tail) ?? return null;
+            let tail: []u8 = out_buf[pos..];
+            const w = encodePrefixedInt(4, mask, h.qpack_index as u64, tail) ?? return null;
             pos += w;
         } else {
             // RFC 9204 §4.5.6: Literal Field Line With Literal Name (H=0 plain ASCII).
             const mask: u8 = if (never_idx) 0x30 else 0x20;
-            let tail: []u8 = out_buf.*[pos..];
-            const wn = encodePrefixedInt(3, mask, h.name.len as u64, &tail) ?? return null;
+            let tail: []u8 = out_buf[pos..];
+            const wn = encodePrefixedInt(3, mask, h.name.len as u64, tail) ?? return null;
             pos += wn;
-            if (out_buf.*.len - pos < h.name.len) {
+            if (out_buf.len - pos < h.name.len) {
                 return null;
             }
             let k: usize = 0;
             while (k < h.name.len) {
-                out_buf.*[pos + k] = h.name[k];
+                out_buf[pos + k] = h.name[k];
                 k += 1;
             }
             pos += h.name.len;
         }
 
         // Value string (H=0 plain bytes, 7-bit prefixed length).
-        let vtail: []u8 = out_buf.*[pos..];
-        const wv = encodePrefixedInt(7, 0x00, h.value.len as u64, &vtail) ?? return null;
+        let vtail: []u8 = out_buf[pos..];
+        const wv = encodePrefixedInt(7, 0x00, h.value.len as u64, vtail) ?? return null;
         pos += wv;
-        if (out_buf.*.len - pos < h.value.len) {
+        if (out_buf.len - pos < h.value.len) {
             return null;
         }
         let m: usize = 0;
         while (m < h.value.len) {
-            out_buf.*[pos + m] = h.value[m];
+            out_buf[pos + m] = h.value[m];
             m += 1;
         }
         pos += h.value.len;
@@ -397,7 +397,7 @@ pub fn encodeFieldSection(headers: []const QpackHeader, out_buf: *[]u8): usize? 
 
 /// Decodes an RFC 9204 static-only QPACK Field Section (`RIC = 0, Delta Base = 0`) zero-copy into `out_headers`.
 /// Returns number of headers decoded, or `null` on malformed/unsupported dynamic-table input or small buffer.
-pub fn decodeFieldSection(data: []const u8, out_headers: *[]QpackHeader): usize? {
+pub fn decodeFieldSection(data: []const u8, out_headers: []QpackHeader): usize? {
     if (data.len < 2) {
         return null;
     }
@@ -414,7 +414,7 @@ pub fn decodeFieldSection(data: []const u8, out_headers: *[]QpackHeader): usize?
     let count: usize = 0;
 
     while (pos < data.len) {
-        if (count >= out_headers.*.len) {
+        if (count >= out_headers.len) {
             return null;
         }
         const b0 = data[pos];
@@ -463,7 +463,7 @@ pub fn decodeFieldSection(data: []const u8, out_headers: *[]QpackHeader): usize?
         const hdr_val = data[pos..pos + vlen_u];
         pos += vlen_u;
 
-        out_headers.*[count] = QpackHeader.init(hdr_name, hdr_val, hdr_idx);
+        out_headers[count] = QpackHeader.init(hdr_name, hdr_val, hdr_idx);
         count += 1;
     }
 

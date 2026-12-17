@@ -254,7 +254,7 @@ export struct ProxyV2Header {
     }
 
     /// 编码 PROXY v2 `LOCAL` 16 字节头部
-    fn encodeLocal(out: []u8): ([]const u8)? {
+    static fn encodeLocal(out: []u8): ([]const u8)? {
         if (out.len < 16) {
             return null;
         }

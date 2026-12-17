@@ -54,49 +54,49 @@ pub fn errorCodeToU32(code: H2ErrorCode): u32 {
     }
 }
 
-fn writeFrameHdr(payload_len: u32, ftype: u8, flags: u8, stream_id: u32, out_buf: *[]u8) {
-    out_buf.*[0] = ((payload_len >> 16) & 0xFF) as u8;
-    out_buf.*[1] = ((payload_len >> 8) & 0xFF) as u8;
-    out_buf.*[2] = (payload_len & 0xFF) as u8;
-    out_buf.*[3] = ftype;
-    out_buf.*[4] = flags;
-    out_buf.*[5] = ((stream_id >> 24) & 0x7F) as u8;
-    out_buf.*[6] = ((stream_id >> 16) & 0xFF) as u8;
-    out_buf.*[7] = ((stream_id >> 8) & 0xFF) as u8;
-    out_buf.*[8] = (stream_id & 0xFF) as u8;
+fn writeFrameHdr(payload_len: u32, ftype: u8, flags: u8, stream_id: u32, out_buf: []u8) {
+    out_buf[0] = ((payload_len >> 16) & 0xFF) as u8;
+    out_buf[1] = ((payload_len >> 8) & 0xFF) as u8;
+    out_buf[2] = (payload_len & 0xFF) as u8;
+    out_buf[3] = ftype;
+    out_buf[4] = flags;
+    out_buf[5] = ((stream_id >> 24) & 0x7F) as u8;
+    out_buf[6] = ((stream_id >> 16) & 0xFF) as u8;
+    out_buf[7] = ((stream_id >> 8) & 0xFF) as u8;
+    out_buf[8] = (stream_id & 0xFF) as u8;
 }
 
 /// Encodes a 13-byte RFC 9113 §6.4 `RST_STREAM` frame into `out_buf`.
 /// Requires `stream_id` in `1..0x7FFFFFFF` and `out_buf.len >= 13`.
-pub fn encodeRstStreamFrame(stream_id: u32, code: H2ErrorCode, out_buf: *[]u8): usize? {
-    if (stream_id == 0 || stream_id > 0x7FFFFFFF || out_buf.*.len < H2_RST_STREAM_FRAME_LEN) {
+pub fn encodeRstStreamFrame(stream_id: u32, code: H2ErrorCode, out_buf: []u8): usize? {
+    if (stream_id == 0 || stream_id > 0x7FFFFFFF || out_buf.len < H2_RST_STREAM_FRAME_LEN) {
         return null;
     }
     writeFrameHdr(4, H2_FRAME_RST_STREAM, 0, stream_id, out_buf);
     const raw = errorCodeToU32(code);
-    out_buf.*[9] = ((raw >> 24) & 0xFF) as u8;
-    out_buf.*[10] = ((raw >> 16) & 0xFF) as u8;
-    out_buf.*[11] = ((raw >> 8) & 0xFF) as u8;
-    out_buf.*[12] = (raw & 0xFF) as u8;
+    out_buf[9] = ((raw >> 24) & 0xFF) as u8;
+    out_buf[10] = ((raw >> 16) & 0xFF) as u8;
+    out_buf[11] = ((raw >> 8) & 0xFF) as u8;
+    out_buf[12] = (raw & 0xFF) as u8;
     return H2_RST_STREAM_FRAME_LEN;
 }
 
 /// Encodes a 13-byte RFC 9113 §6.9 `WINDOW_UPDATE` frame into `out_buf`.
 /// `stream_id == 0` targets the connection window; `increment` must be in `1..0x7FFFFFFF`.
-pub fn encodeWindowUpdateFrame(stream_id: u32, increment: u32, out_buf: *[]u8): usize? {
+pub fn encodeWindowUpdateFrame(stream_id: u32, increment: u32, out_buf: []u8): usize? {
     if (
         stream_id > 0x7FFFFFFF ||
         increment == 0 ||
         increment > 0x7FFFFFFF ||
-        out_buf.*.len < H2_WINDOW_UPDATE_FRAME_LEN
+        out_buf.len < H2_WINDOW_UPDATE_FRAME_LEN
     ) {
         return null;
     }
     writeFrameHdr(4, H2_FRAME_WINDOW_UPDATE, 0, stream_id, out_buf);
-    out_buf.*[9] = ((increment >> 24) & 0x7F) as u8;
-    out_buf.*[10] = ((increment >> 16) & 0xFF) as u8;
-    out_buf.*[11] = ((increment >> 8) & 0xFF) as u8;
-    out_buf.*[12] = (increment & 0xFF) as u8;
+    out_buf[9] = ((increment >> 24) & 0x7F) as u8;
+    out_buf[10] = ((increment >> 16) & 0xFF) as u8;
+    out_buf[11] = ((increment >> 8) & 0xFF) as u8;
+    out_buf[12] = (increment & 0xFF) as u8;
     return H2_WINDOW_UPDATE_FRAME_LEN;
 }
 
@@ -201,7 +201,7 @@ pub struct H2Stream {
 
     /// Idempotently resets the stream (absorbed from Bun `Stream.rst`) and encodes a 13-byte `RST_STREAM` frame.
     /// Returns `0` if already reset/closed, `13` when a frame was emitted, or `null` if `out_rst_frame` is too small.
-    fn reset(*_, code: H2ErrorCode, out_rst_frame: *[]u8): usize? {
+    fn reset(*_, code: H2ErrorCode, out_rst_frame: []u8): usize? {
         if (_.rst_done || _.state == StreamState.Closed) {
             return 0;
         }
@@ -270,7 +270,7 @@ pub struct H2Stream {
 
     /// Emits a 13-byte `WINDOW_UPDATE` frame into `out_frame` when `unacked_bytes >= threshold`
     /// and the remote side is still open. Replenishes `recv_window` and clears `unacked_bytes`.
-    fn maybeEmitWindowUpdate(*_, threshold: u32, out_frame: *[]u8): usize? {
+    fn maybeEmitWindowUpdate(*_, threshold: u32, out_frame: []u8): usize? {
         if (_.remoteClosed() || _.unacked_bytes == 0 || _.unacked_bytes < threshold) {
             return 0;
         }

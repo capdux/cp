@@ -130,8 +130,8 @@ fn runTest4(): !void {
     };
     expect_eq(overflow_single, true);
 
-    // Multi-line cumulative data overflow
-    let parser2 = SseParser.init(alloc, 24);
+    // Multi-line cumulative data overflow (1st: 16<=28 -> data=11, 2nd: 11+16=27<=28 -> data=22, 3rd: 22+16=38>28)
+    let parser2 = SseParser.init(alloc, 28);
     defer parser2.deinit();
     parser2.feed("data: 1234567890\n")?;
     parser2.feed("data: 1234567890\n")?;
@@ -165,22 +165,22 @@ fn runTest5(): !void {
     expect_eq(parser.retryMs().?, 500 as u64);
 }
 
-test("cap:sse W3C multi-line data, single-space strip, comments, empty data & default event_type") {
+test("cap:sse W3C multi-line data, single-space strip, comments, empty data & default event_type", () => {
     runTest1() catch unreachable;
-}
+});
 
-test("cap:sse arbitrary 1-byte chunking, CR/LF splits, UTF-8 BOM strip, Last-Event-ID NUL ignore & retry") {
+test("cap:sse arbitrary 1-byte chunking, CR/LF splits, UTF-8 BOM strip, Last-Event-ID NUL ignore & retry", () => {
     runTest2() catch unreachable;
-}
+});
 
-test("cap:sse SseEncoder multi-line round-trip & CR/LF injection guard InvalidEventData") {
+test("cap:sse SseEncoder multi-line round-trip & CR/LF injection guard InvalidEventData", () => {
     runTest3() catch unreachable;
-}
+});
 
-test("cap:sse max_event_bytes EventBufferOverflow resource exhaustion protection") {
+test("cap:sse max_event_bytes EventBufferOverflow resource exhaustion protection", () => {
     runTest4() catch unreachable;
-}
+});
 
-test("cap.sse dynamic mount & std.testing.allocator zero-leak verification") {
+test("cap.sse dynamic mount & std.testing.allocator zero-leak verification", () => {
     runTest5() catch unreachable;
-}
+});

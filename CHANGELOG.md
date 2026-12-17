@@ -260,3 +260,6 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 37a)
 - `cpc/src/{parser/pattern.rs,codegen/pattern.rs,codegen/expr/mod.rs,codegen/expr/control.rs,codegen/expr/call.rs,codegen/expr/ops.rs}`（已同步 `cpc_dev` 并原子部署 Release `cpc`）：`match` 通配符 `err(_)`/`ok(_)`/`some(_)` 跳过无效 `const _ = ...; _ = &_;`；新增 `wrap_receiver_if_needed` 为 `Member`/`Index`/`Call` 的 `try`/`catch`/`await`/二元接收者保留 `(...)`；`Expr::Cast` 将切片目标移出 `is_target_ptr` 修复 `@as([]const u8, "")` 误发 `.ptr`。
+
+### 修改 (Changed — 2026-12-18 Batch 38b)
+- `lib/net/proxyv2.cp`、`lib/mime/type.cp`、`lib/web/multipart.cp`、`lib/http/h2/{encode,stream}.cp`、`lib/http/h3/qpack.cp`、`lib/hpack/{table,codec}.cp`、`lib/cose/{types,cbor}.cp` 与 14 个 `test_{h2*,qpack,hpack,mime*,multipart*,proxy_protocol*,sse*,webauthn,websocket_frame}_production_deep.cp`：修复 `multipart.cp` 非闭合边界 EOF 误报 `MalformedPartHeader`（应为 `MissingEndBoundary`）、`proxyv2` `encodeLocal` 缺失 `static`、`mime/type.cp` Zig 0.17 `trimEnd`、`h2`/`qpack`/`hpack`/`cose` 错误联合与切片签名，Web/H2/QPACK/MIME/SSE/Proxy/WebAuthn 深度矩阵 **28/28 PASS**（原 14/28）。

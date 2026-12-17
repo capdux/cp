@@ -7,7 +7,7 @@ import {
     isValidBoundary,
 } from "cap:mime";
 
-test("multipart_boundary: multi-field and binary upload with preamble and epilogue") {
+test("multipart_boundary: multi-field and binary upload with preamble and epilogue", () => {
     const body =
         "This is a preamble ignored by RFC 7578\r\n" ++
         "--capBoundary123\r\n" ++
@@ -36,9 +36,9 @@ test("multipart_boundary: multi-field and binary upload with preamble and epilog
 
     expect_eq(parser.next() == null, true);
     expect_eq(parser.isFinished(), true);
-}
+});
 
-test("multipart_boundary: mixed LF and CRLF line endings and internal newlines preserved") {
+test("multipart_boundary: mixed LF and CRLF line endings and internal newlines preserved", () => {
     const body =
         "--b1\n" ++
         "Content-Disposition: form-data; name=\"note\"\n" ++
@@ -53,9 +53,9 @@ test("multipart_boundary: mixed LF and CRLF line endings and internal newlines p
     expect_eq(std.mem.eql(u8, p1.body, "line1\nline2\r\nline3\n"), true);
     expect_eq(parser.next() == null, true);
     expect_eq(parser.isFinished(), true);
-}
+});
 
-test("multipart_boundary: empty body parts both with and without extra CRLF") {
+test("multipart_boundary: empty body parts both with and without extra CRLF", () => {
     const body =
         "--emptyB\r\n" ++
         "Content-Disposition: form-data; name=\"a\"\r\n" ++
@@ -78,9 +78,9 @@ test("multipart_boundary: empty body parts both with and without extra CRLF") {
 
     expect_eq(parser.next() == null, true);
     expect_eq(parser.isFinished(), true);
-}
+});
 
-test("multipart_boundary: isValidBoundary RFC 2046 validation") {
+test("multipart_boundary: isValidBoundary RFC 2046 validation", () => {
     expect_eq(isValidBoundary("----WebKitFormBoundary7MA4YWxkTrZu0gW"), true);
     expect_eq(isValidBoundary("a b"), true); // 中间空格允许
     expect_eq(isValidBoundary("a+b_c-d.e/f:g=h?i"), true);
@@ -94,9 +94,9 @@ test("multipart_boundary: isValidBoundary RFC 2046 validation") {
         isValidBoundary("12345678901234567890123456789012345678901234567890123456789012345678901"),
         false
     );
-}
+});
 
-test("multipart_boundary: truncated body, missing closing boundary and invalid boundary guards") {
+test("multipart_boundary: truncated body, missing closing boundary and invalid boundary guards", () => {
     // 1. 缺失终止边界 --bnd-- -> 解析终止且 isFinished() 为 false
     const trunc =
         "--bnd\r\n" ++
@@ -127,4 +127,4 @@ test("multipart_boundary: truncated body, missing closing boundary and invalid b
     let p_bad = MultipartParser.init("--bad \r\n\r\n--bad --", "bad ");
     expect_eq(p_bad.next() == null, true);
     expect_eq(p_bad.isFinished(), false);
-}
+});

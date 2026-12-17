@@ -25,30 +25,30 @@ test("2. ProxyV1Header.parse parses TCP6 including compressed, mapped, and max 1
     expect_eq(h1.dst_port, u16(65535));
     expect_eq(h1.header_len, p1.len);
 
-    // Exact 107-byte maximum valid PROXY v1 header
+    // Exact 104-byte maximum valid TCP6 PROXY v1 header (107 bytes max is for UNKNOWN)
     const max_hdr =
         "PROXY TCP6 ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff 65535 65535\r\n";
-    expect_eq(max_hdr.len, usize(107));
+    expect_eq(max_hdr.len, usize(104));
     const hmax = ProxyV1Header.parse(max_hdr) ?? unreachable;
     expect_eq(hmax.family == ProxyProtoFamily.tcp6, true);
-    expect_eq(hmax.header_len, usize(107));
+    expect_eq(hmax.header_len, usize(104));
 });
 
 test("3. ProxyV1Header.parse handles UNKNOWN with or without trailing info", () => {
-    const u1 = "PROXY UNKNOWN\r\nDATA";
-    const h1 = ProxyV1Header.parse(u1) ?? unreachable;
+    const unk1 = "PROXY UNKNOWN\r\nDATA";
+    const h1 = ProxyV1Header.parse(unk1) ?? unreachable;
     expect_eq(h1.family == ProxyProtoFamily.unknown, true);
     expect_eq(h1.src_addr.len, usize(0));
     expect_eq(h1.dst_addr.len, usize(0));
     expect_eq(h1.src_port, u16(0));
     expect_eq(h1.dst_port, u16(0));
     expect_eq(h1.header_len, usize(15));
-    expect_eq(std.mem.eql(u8, u1[h1.header_len..], "DATA"), true);
+    expect_eq(std.mem.eql(u8, unk1[h1.header_len..], "DATA"), true);
 
-    const u2 = "PROXY UNKNOWN ffff::1 ffff::2 1234 5678\r\n";
-    const h2 = ProxyV1Header.parse(u2) ?? unreachable;
+    const unk2 = "PROXY UNKNOWN ffff::1 ffff::2 1234 5678\r\n";
+    const h2 = ProxyV1Header.parse(unk2) ?? unreachable;
     expect_eq(h2.family == ProxyProtoFamily.unknown, true);
-    expect_eq(h2.header_len, u2.len);
+    expect_eq(h2.header_len, unk2.len);
 });
 
 test("4. ProxyV1Header.format round-trips TCP4, TCP6, and UNKNOWN cleanly", () => {

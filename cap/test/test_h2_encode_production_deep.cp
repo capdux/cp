@@ -56,7 +56,7 @@ test("1. RFC 9113 header classification, filtering, sensitive detection, and low
 
     let lo_buf: [32]u8 = std.mem.zeroes([32]u8);
     let lo_s: []u8 = lo_buf[0..];
-    const n = lowercaseHeaderName("X-Custom-Header", &lo_s) ?? unreachable;
+    const n = lowercaseHeaderName("X-Custom-Header", lo_s) ?? unreachable;
     expect_eq(n, 15);
     expect_eq(std.mem.eql(u8, lo_buf[0..n], "x-custom-header"), true);
 });
@@ -66,23 +66,23 @@ test("2. RFC 7541 HPACK dynamic table size update encoding (short < 31 and multi
     let out: []u8 = buf[0..];
 
     // value = 0 -> [0x20]
-    const n0 = encodeHpackTableSizeUpdate(0, &out) ?? unreachable;
+    const n0 = encodeHpackTableSizeUpdate(0, out) ?? unreachable;
     expect_eq(n0, 1);
     expect_eq(buf[0], 0x20);
 
     // value = 30 -> [0x20 | 30 = 0x3E]
-    const n30 = encodeHpackTableSizeUpdate(30, &out) ?? unreachable;
+    const n30 = encodeHpackTableSizeUpdate(30, out) ?? unreachable;
     expect_eq(n30, 1);
     expect_eq(buf[0], 0x3E);
 
     // value = 31 -> [0x3F, 0x00]
-    const n31 = encodeHpackTableSizeUpdate(31, &out) ?? unreachable;
+    const n31 = encodeHpackTableSizeUpdate(31, out) ?? unreachable;
     expect_eq(n31, 2);
     expect_eq(buf[0], 0x3F);
     expect_eq(buf[1], 0x00);
 
     // value = 4096 -> 4096 - 31 = 4065 = 0xFE1 -> low7=0x61|0x80=0xE1, next=31 (0x1F)
-    const n4k = encodeHpackTableSizeUpdate(4096, &out) ?? unreachable;
+    const n4k = encodeHpackTableSizeUpdate(4096, out) ?? unreachable;
     expect_eq(n4k, 3);
     expect_eq(buf[0], 0x3F);
     expect_eq(buf[1], 0xE1);
@@ -94,7 +94,7 @@ test("3. Client preface sequence: 24B preface + 18B SETTINGS + optional WINDOW_U
     let out: []u8 = buf[0..];
 
     // With window > 65535 -> 24 + (9+18) + (9+4) = 64 bytes
-    const len_with_wu = encodeClientPreface(262144, 65536, &out) ?? unreachable;
+    const len_with_wu = encodeClientPreface(262144, 65536, out) ?? unreachable;
     expect_eq(len_with_wu, 64);
     expect_eq(std.mem.eql(u8, buf[0..24], H2_CLIENT_PREFACE), true);
     // SETTINGS header at offset 24
@@ -107,7 +107,7 @@ test("3. Client preface sequence: 24B preface + 18B SETTINGS + optional WINDOW_U
     expect_eq(readU32Be(buf[0..], 60), 262144 - 65535);
 
     // With default window 65535 -> no WINDOW_UPDATE, total 24 + 27 = 51 bytes
-    const len_no_wu = encodeClientPreface(65535, 32768, &out) ?? unreachable;
+    const len_no_wu = encodeClientPreface(65535, 32768, out) ?? unreachable;
     expect_eq(len_no_wu, 51);
 });
 
@@ -117,7 +117,7 @@ test("4. HEADERS + CONTINUATION automatic fragmentation with exact flag placemen
     let out: []u8 = buf[0..];
 
     // max_frame_size = 6 -> 3 frames: 6B HEADERS, 6B CONTINUATION, 4B CONTINUATION
-    const res = encodeHeaderBlockFrames(7, block, 6, true, &out) ?? unreachable;
+    const res = encodeHeaderBlockFrames(7, block, 6, true, out) ?? unreachable;
     expect_eq(res.frame_count, 3);
     expect_eq(res.bytes_written, 3 * 9 + 16);
 
@@ -148,7 +148,7 @@ test("5. Flow-controlled DATA encoding respects stream/conn windows, max_frame_s
 
     // conn_window = 10 limits total sent to 10 bytes across two frames (6B + 4B), END_STREAM NOT yet sent
     let win = DataWindowState { stream_window: 100, conn_window: 10 };
-    const r1 = encodeDataWindowed(3, payload, 6, true, 100, &win, &out) ?? unreachable;
+    const r1 = encodeDataWindowed(3, payload, 6, true, 100, &win, out) ?? unreachable;
     expect_eq(r1.payload_consumed, 10);
     expect_eq(r1.frame_count, 2);
     expect_eq(r1.sent_end_stream, false);
@@ -159,7 +159,7 @@ test("5. Flow-controlled DATA encoding respects stream/conn windows, max_frame_s
 
     // Replenish conn_window and send remaining 5 bytes -> sets END_STREAM
     win.conn_window = 20;
-    const r2 = encodeDataWindowed(3, payload[10..], 6, true, 100, &win, &out) ?? unreachable;
+    const r2 = encodeDataWindowed(3, payload[10..], 6, true, 100, &win, out) ?? unreachable;
     expect_eq(r2.payload_consumed, 5);
     expect_eq(r2.frame_count, 1);
     expect_eq(r2.sent_end_stream, true);
@@ -174,16 +174,16 @@ test("6. Defensive guards: invalid stream IDs, oversized frames, and insufficien
     let ok_arr: [32]u8 = std.mem.zeroes([32]u8);
     let ok_buf: []u8 = ok_arr[0..];
 
-    expect_eq(encodeFrameHeader(10, H2_FRAME_DATA, 0, 1, &tiny) == null, true);
-    expect_eq(encodeFrameHeader(0x1000000, H2_FRAME_DATA, 0, 1, &ok_buf) == null, true);
-    expect_eq(encodeFrameHeader(10, H2_FRAME_DATA, 0, 0x80000000, &ok_buf) == null, true);
-    expect_eq(encodeClientPreface(65535, 65535, &ok_buf) == null, true);
-    expect_eq(encodeHeaderBlockFrames(0, "abc", 16, true, &ok_buf) == null, true);
-    expect_eq(encodeHeaderBlockFrames(1, "abc", 0, true, &ok_buf) == null, true);
-    expect_eq(lowercaseHeaderName("Too-Long-For-Tiny", &tiny) == null, true);
+    expect_eq(encodeFrameHeader(10, H2_FRAME_DATA, 0, 1, tiny) == null, true);
+    expect_eq(encodeFrameHeader(0x1000000, H2_FRAME_DATA, 0, 1, ok_buf) == null, true);
+    expect_eq(encodeFrameHeader(10, H2_FRAME_DATA, 0, 0x80000000, ok_buf) == null, true);
+    expect_eq(encodeClientPreface(65535, 65535, ok_buf) == null, true);
+    expect_eq(encodeHeaderBlockFrames(0, "abc", 16, true, ok_buf) == null, true);
+    expect_eq(encodeHeaderBlockFrames(1, "abc", 0, true, ok_buf) == null, true);
+    expect_eq(lowercaseHeaderName("Too-Long-For-Tiny", tiny) == null, true);
 
     let win = DataWindowState { stream_window: 100, conn_window: 100 };
-    expect_eq(encodeDataWindowed(0, "abc", 16, true, 100, &win, &ok_buf) == null, true);
-    expect_eq(encodeDataWindowed(1, "abc", 0, true, 100, &win, &ok_buf) == null, true);
-    expect_eq(encodeDataWindowed(1, "abc", 16, true, 100, &win, &tiny) == null, true);
+    expect_eq(encodeDataWindowed(0, "abc", 16, true, 100, &win, ok_buf) == null, true);
+    expect_eq(encodeDataWindowed(1, "abc", 0, true, 100, &win, ok_buf) == null, true);
+    expect_eq(encodeDataWindowed(1, "abc", 16, true, 100, &win, tiny) == null, true);
 });

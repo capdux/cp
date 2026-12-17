@@ -245,7 +245,7 @@ pub struct DynamicTable {
         }
     }
 
-    fn ensureCapacity(*_, needed: usize): ! HpackError {
+    fn ensureCapacity(*_, needed: usize): void ! HpackError {
         if (_.entries.len >= needed) {
             return;
         }
@@ -268,7 +268,7 @@ pub struct DynamicTable {
 
     /// Insert a new header field at the front of the dynamic table.
     /// Per RFC 7541 Section 4.4, if `entry_size > max_size`, the dynamic table is cleared without error.
-    pub fn insert(*_, name: []const u8, value: []const u8): ! HpackError {
+    pub fn insert(*_, name: []const u8, value: []const u8): void ! HpackError {
         if (name.len > std.math.maxInt(usize) - value.len ||
             name.len + value.len > std.math.maxInt(usize) - ENTRY_OVERHEAD)
         {

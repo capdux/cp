@@ -55,7 +55,9 @@ test("2. encodeLocal and parse handle LOCAL UNSPEC healthcheck headers", () => {
     let tiny15: [15]u8 = std.mem.zeroes([15]u8);
     expect_eq(ProxyV2Header.encodeLocal(&tiny15) == null, true);
     let tiny27: [27]u8 = std.mem.zeroes([27]u8);
-    expect_eq(ProxyV2Header.encodeIpv4([1, 2, 3, 4], [5, 6, 7, 8], 1, 2, &tiny27) == null, true);
+    const s1: [4]u8 = [1, 2, 3, 4];
+    const d1: [4]u8 = [5, 6, 7, 8];
+    expect_eq(ProxyV2Header.encodeIpv4(s1, d1, 1, 2, &tiny27) == null, true);
 });
 
 test("3. parse IPv4 + TLV extensions (ALPN 0x01 and AUTHORITY 0x02) with ProxyV2TlvIter", () => {
@@ -161,7 +163,9 @@ test("5. Malformed signatures, invalid version/command/family, truncated payload
     expect_eq(ProxyV2Header.parse("short") == null, true);
 
     let base: [28]u8 = std.mem.zeroes([28]u8);
-    * = ProxyV2Header.encodeIpv4([1, 2, 3, 4], [5, 6, 7, 8], 80, 443, &base);
+    const s1: [4]u8 = [1, 2, 3, 4];
+    const d1: [4]u8 = [5, 6, 7, 8];
+    * = ProxyV2Header.encodeIpv4(s1, d1, 80, 443, &base);
 
     // Wrong version (ver=1)
     let bad_ver = base;

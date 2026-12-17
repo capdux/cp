@@ -204,7 +204,7 @@ pub const CborReader = struct {
 
     pub fn skipValue(*_): CoseError!void {
         const h = try _.readHeader();
-        switch (h.major) {
+        switch (@as(u8, h.major)) {
             0, 1, 7 => { return; },
             2, 3 => {
                 if (h.arg > _.remaining()) return CoseError.InvalidCbor;

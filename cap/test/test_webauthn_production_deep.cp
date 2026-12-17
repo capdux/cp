@@ -75,7 +75,7 @@ fn buildAttestationObjectNone(alloc: std.mem.Allocator, auth_data: []const u8): 
     return w.toOwnedSlice(alloc);
 }
 
-test("webauthn: parseAuthenticatorData with AT, aaguid, credential_id, and P-256 / Ed25519 CoseKey") {
+test("webauthn: parseAuthenticatorData with AT, aaguid, credential_id, and P-256 / Ed25519 CoseKey", () => {
     const alloc = std.testing.allocator;
 
     const Ecdsa = std.crypto.sign.ecdsa.EcdsaP256Sha256;
@@ -121,17 +121,17 @@ test("webauthn: parseAuthenticatorData with AT, aaguid, credential_id, and P-256
     let parsed = try parseAuthenticatorData(alloc, raw);
     defer parsed.deinit(alloc);
 
-    try expect_eq(parsed.flags.up, true);
-    try expect_eq(parsed.flags.uv, true);
-    try expect_eq(parsed.flags.at, true);
-    try expect_eq(parsed.sign_count, 42);
+    expect_eq(parsed.flags.up, true);
+    expect_eq(parsed.flags.uv, true);
+    expect_eq(parsed.flags.at, true);
+    expect_eq(parsed.sign_count, 42);
 
     const acd = parsed.attested_credential_data.?;
-    try expect_eq(std.mem.eql(u8, &acd.aaguid, &aaguid), true);
-    try expect_eq(std.mem.eql(u8, acd.credential_id, cred_id), true);
-    try expect_eq(acd.credential_public_key.kty == .EC2, true);
-    try expect_eq(acd.credential_public_key.crv.? == .P256, true);
-    try expect_eq(std.mem.eql(u8, acd.credential_public_key.x.?, sec1[1..33]), true);
+    expect_eq(std.mem.eql(u8, &acd.aaguid, &aaguid), true);
+    expect_eq(std.mem.eql(u8, acd.credential_id, cred_id), true);
+    expect_eq(acd.credential_public_key.kty == .EC2, true);
+    expect_eq(acd.credential_public_key.crv.? == .P256, true);
+    expect_eq(std.mem.eql(u8, acd.credential_public_key.x.?, sec1[1..33]), true);
 
     // Also test Ed25519 COSE_Key extraction
     const Ed25519 = std.crypto.sign.Ed25519;
@@ -161,11 +161,11 @@ test("webauthn: parseAuthenticatorData with AT, aaguid, credential_id, and P-256
 
     let parsed_ed = try parseAuthenticatorData(alloc, raw_ed);
     defer parsed_ed.deinit(alloc);
-    try expect_eq(parsed_ed.attested_credential_data.?.credential_public_key.kty == .OKP, true);
-    try expect_eq(parsed_ed.attested_credential_data.?.credential_public_key.crv.? == .Ed25519, true);
-}
+    expect_eq(parsed_ed.attested_credential_data.?.credential_public_key.kty == .OKP, true);
+    expect_eq(parsed_ed.attested_credential_data.?.credential_public_key.crv.? == .Ed25519, true);
+});
 
-test("webauthn: parseClientDataJson and verifyClientData security checks") {
+test("webauthn: parseClientDataJson and verifyClientData security checks", () => {
     const alloc = std.testing.allocator;
 
     const raw_challenge = "super-secret-random-challenge-32";
@@ -225,9 +225,9 @@ test("webauthn: parseClientDataJson and verifyClientData security checks") {
         .allow_cross_origin = false,
     });
     try std.testing.expectError(WebAuthnError.CrossOriginNotAllowed, cross_res);
-}
+});
 
-test("webauthn: verifyRegistrationNone and verifyAssertion ES256 DER & EdDSA 64B") {
+test("webauthn: verifyRegistrationNone and verifyAssertion ES256 DER & EdDSA 64B", () => {
     const alloc = std.testing.allocator;
 
     const challenge_b64u = try encodeChallengeB64u(alloc, "reg-and-login-challenge");
@@ -283,7 +283,7 @@ test("webauthn: verifyRegistrationNone and verifyAssertion ES256 DER & EdDSA 64B
         true,
     );
     defer reg_res.deinit(alloc);
-    try expect_eq(std.mem.eql(u8, reg_res.credential_id, "es256-cred-1"), true);
+    expect_eq(std.mem.eql(u8, reg_res.credential_id, "es256-cred-1"), true);
 
     // Assertion with ES256 DER signature
     const assert_auth_data = try buildAuthDataBytes(
@@ -326,7 +326,7 @@ test("webauthn: verifyRegistrationNone and verifyAssertion ES256 DER & EdDSA 64B
         1,
         true,
     );
-    try expect_eq(assert_res.sign_count, 2);
+    expect_eq(assert_res.sign_count, 2);
 
     // Tampered DER signature must fail
     let bad_der = try alloc.dupe(u8, der_sig);
@@ -374,10 +374,10 @@ test("webauthn: verifyRegistrationNone and verifyAssertion ES256 DER & EdDSA 64B
         1,
         true,
     );
-    try expect_eq(ed_assert_res.sign_count, 2);
-}
+    expect_eq(ed_assert_res.sign_count, 2);
+});
 
-test("webauthn: rpIdHash mismatch, UP missing, and signCount anti-cloning rollback") {
+test("webauthn: rpIdHash mismatch, UP missing, and signCount anti-cloning rollback", () => {
     const alloc = std.testing.allocator;
 
     const challenge_b64u = try encodeChallengeB64u(alloc, "rollback-test-challenge");
@@ -427,17 +427,17 @@ test("webauthn: rpIdHash mismatch, UP missing, and signCount anti-cloning rollba
         WebAuthnError.SignCountRollback,
         verifyAssertion(alloc, rollback_auth, assert_cd_json, &dummy_sig, cose_ed, "example.com", challenge_b64u, "https://example.com", 5, true),
     );
-}
+});
 
-test("webauthn: cap.webauthn dynamic mount & zero-leak allocator check") {
+test("webauthn: cap.webauthn dynamic mount & zero-leak allocator check", () => {
     const alloc = std.testing.allocator;
 
     const flags = cap.webauthn.AuthFlags.fromByte(0x05);
-    try expect_eq(flags.up, true);
-    try expect_eq(flags.uv, true);
-    try expect_eq(flags.at, false);
+    expect_eq(flags.up, true);
+    expect_eq(flags.uv, true);
+    expect_eq(flags.at, false);
 
     const b64 = try cap.webauthn.encodeChallengeB64u(alloc, "hello-passkey");
     defer alloc.free(b64);
-    try expect_eq(cap.webauthn.constantTimeEql(b64, b64), true);
-}
+    expect_eq(cap.webauthn.constantTimeEql(b64, b64), true);
+});

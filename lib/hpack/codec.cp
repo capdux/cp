@@ -72,7 +72,7 @@ pub fn encodeInt(
     value: u64,
     prefix_bits: u8,
     prefix_mask: u8,
-): ! HpackError {
+): void ! HpackError {
     if (prefix_bits < 1 || prefix_bits > 8) {
         return HpackError.InvalidVarint;
     }
@@ -135,7 +135,7 @@ pub fn encodeString(
     alloc: std.mem.Allocator,
     s: []const u8,
     use_huffman: bool,
-): ! HpackError {
+): void ! HpackError {
     if (use_huffman) {
         const encoded = huffmanEncode(alloc, s)?;
         defer alloc.free(encoded);
@@ -220,7 +220,7 @@ pub struct HpackEncoder {
         return _.table.currentSize();
     }
 
-    fn emitPendingSizeUpdates(*_, out: *std.ArrayList(u8)): ! HpackError {
+    fn emitPendingSizeUpdates(*_, out: *std.ArrayList(u8)): void ! HpackError {
         if (!_.pending_size_update) {
             return;
         }
@@ -240,7 +240,7 @@ pub struct HpackEncoder {
         name: []const u8,
         value: []const u8,
         mode: IndexingMode,
-    ): ! HpackError {
+    ): void ! HpackError {
         _.emitPendingSizeUpdates(out)?;
 
         const m: TableMatch = findBestMatch(&_.table, name, value);

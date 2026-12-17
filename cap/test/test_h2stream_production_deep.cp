@@ -66,7 +66,7 @@ test("3. Idempotent RST_STREAM emission and wire-format validation", () => {
     let frame: [13]u8 = std.mem.zeroes([13]u8);
     let out: []u8 = frame[0..];
 
-    const n1 = st.reset(H2ErrorCode.Cancel, &out) ?? unreachable;
+    const n1 = st.reset(H2ErrorCode.Cancel, out) ?? unreachable;
     expect_eq(n1, H2_RST_STREAM_FRAME_LEN);
     expect_eq(st.rst_done, true);
     expect_eq(st.isClosed(), true);
@@ -79,7 +79,7 @@ test("3. Idempotent RST_STREAM emission and wire-format validation", () => {
     expect_eq(readU32Be(frame[0..], 9), 8);
 
     // Second reset is a no-op returning 0 bytes
-    const n2 = st.reset(H2ErrorCode.InternalError, &out) ?? unreachable;
+    const n2 = st.reset(H2ErrorCode.InternalError, out) ?? unreachable;
     expect_eq(n2, 0);
 });
 
@@ -115,13 +115,13 @@ test("5. Inbound flow control & threshold-triggered WINDOW_UPDATE replenishment"
     expect_eq(st.recv_window, 7000);
     expect_eq(st.unacked_bytes, 3000);
     // Below threshold 5000 -> emits 0 bytes
-    expect_eq(st.maybeEmitWindowUpdate(5000, &out) ?? unreachable, 0);
+    expect_eq(st.maybeEmitWindowUpdate(5000, out) ?? unreachable, 0);
 
     expect_eq(st.recordReceivedData(2500, false), true);
     expect_eq(st.recv_window, 4500);
     expect_eq(st.unacked_bytes, 5500);
     // Reaches threshold -> emits 13-byte WINDOW_UPDATE for 5500 bytes and restores recv_window to 10000
-    const n = st.maybeEmitWindowUpdate(5000, &out) ?? unreachable;
+    const n = st.maybeEmitWindowUpdate(5000, out) ?? unreachable;
     expect_eq(n, H2_WINDOW_UPDATE_FRAME_LEN);
     expect_eq(frame[3], 0x8);
     expect_eq(readU32Be(frame[0..], 5), 11);
@@ -144,9 +144,9 @@ test("6. Defensive guards: invalid stream IDs, negative initial windows, zero/ov
     let ok_buf: [13]u8 = std.mem.zeroes([13]u8);
     let ok_s: []u8 = ok_buf[0..];
 
-    expect_eq(encodeRstStreamFrame(0, H2ErrorCode.NoError, &ok_s) == null, true);
-    expect_eq(encodeRstStreamFrame(1, H2ErrorCode.NoError, &tiny_s) == null, true);
-    expect_eq(encodeWindowUpdateFrame(0, 0, &ok_s) == null, true);
-    expect_eq(encodeWindowUpdateFrame(0, 0x80000000, &ok_s) == null, true);
-    expect_eq(encodeWindowUpdateFrame(0, 1024, &tiny_s) == null, true);
+    expect_eq(encodeRstStreamFrame(0, H2ErrorCode.NoError, ok_s) == null, true);
+    expect_eq(encodeRstStreamFrame(1, H2ErrorCode.NoError, tiny_s) == null, true);
+    expect_eq(encodeWindowUpdateFrame(0, 0, ok_s) == null, true);
+    expect_eq(encodeWindowUpdateFrame(0, 0x80000000, ok_s) == null, true);
+    expect_eq(encodeWindowUpdateFrame(0, 1024, tiny_s) == null, true);
 });

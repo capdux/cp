@@ -233,3 +233,8 @@
 
 - **思路**：在 `parser/pattern.rs` 与 `codegen/pattern.rs` 补全 `ok(_)`/`some(_)`/`err(_)` 通配符并跳过 `const _ = ...; _ = &_;`；引入 `wrap_receiver_if_needed` 保留 `(try expr).method()` 优先级括号；修正 `Expr::Cast` 切片目标不再触发 `.ptr` 强转。
 - **验证**：Release `cpc` 原子部署生效，`testCpcMatchWildcardTryParenAndAsSlice.cp` (3/3) + `test_pe_format` (6/6) + `test_parquet` (5/5) 全绿，已提交推送。
+
+## 2026-12-18 (Batch 38b) — Web/H2/QPACK/MIME/SSE/Proxy/WebAuthn (28/28) 深度套件全绿
+
+- **思路**：清扫 28 个 Web/HTTP2/QPACK/MIME/SSE/Proxy/WebAuthn/Middleware 核心套件（原 14/28 → **28/28 PASS**），修复 10 个标准库文件（含 `lib/web/multipart.cp` `MissingEndBoundary` 解析 Bug、`h2`/`qpack`/`hpack`/`cose`/`proxyv2`/`mime`）与 14 个测试套件。
+- **验证**：28 个深度套件联合跑测 **28/28 PASS**（23.7s），已提交推送。

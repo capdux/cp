@@ -143,13 +143,13 @@ pub fn isSensitiveHeader(name: []const u8): bool {
 
 /// Copies `name` into `out_buf` converted to ASCII lowercase (RFC 9113 requires lowercase header names).
 /// Returns `null` if `out_buf` is too small.
-pub fn lowercaseHeaderName(name: []const u8, out_buf: *[]u8): usize? {
-    if (out_buf.*.len < name.len) {
+pub fn lowercaseHeaderName(name: []const u8, out_buf: []u8): usize? {
+    if (out_buf.len < name.len) {
         return null;
     }
     let i: usize = 0;
     while (i < name.len) {
-        out_buf.*[i] = toAsciiLower(name[i]);
+        out_buf[i] = toAsciiLower(name[i]);
         i += 1;
     }
     return name.len;
@@ -157,29 +157,29 @@ pub fn lowercaseHeaderName(name: []const u8, out_buf: *[]u8): usize? {
 
 /// Encodes an RFC 7541 §6.3 HPACK Dynamic Table Size Update (5-bit prefix `0x20`) into `out_buf`.
 /// Returns bytes written, or `null` if `out_buf` is too small.
-pub fn encodeHpackTableSizeUpdate(value: u32, out_buf: *[]u8): usize? {
-    if (out_buf.*.len == 0) {
+pub fn encodeHpackTableSizeUpdate(value: u32, out_buf: []u8): usize? {
+    if (out_buf.len == 0) {
         return null;
     }
     if (value < 31) {
-        out_buf.*[0] = (0x20 as u8) | (value as u8);
+        out_buf[0] = (0x20 as u8) | (value as u8);
         return 1;
     }
-    out_buf.*[0] = 0x3F as u8;
+    out_buf[0] = 0x3F as u8;
     let pos: usize = 1;
     let rest: u32 = value - 31;
     while (rest >= 128) {
-        if (pos >= out_buf.*.len) {
+        if (pos >= out_buf.len) {
             return null;
         }
-        out_buf.*[pos] = ((rest & 0x7F) as u8) | 0x80;
+        out_buf[pos] = ((rest & 0x7F) as u8) | 0x80;
         pos += 1;
         rest >>= 7;
     }
-    if (pos >= out_buf.*.len) {
+    if (pos >= out_buf.len) {
         return null;
     }
-    out_buf.*[pos] = rest as u8;
+    out_buf[pos] = rest as u8;
     return pos + 1;
 }
 
@@ -190,34 +190,34 @@ pub fn encodeFrameHeader(
     frame_type: u8,
     flags: u8,
     stream_id: u32,
-    out_buf: *[]u8,
+    out_buf: []u8,
 ): usize? {
     if (
         payload_len > H2_MAX_FRAME_SIZE_LIMIT ||
         stream_id > 0x7FFFFFFF ||
-        out_buf.*.len < H2_FRAME_HEADER_LEN
+        out_buf.len < H2_FRAME_HEADER_LEN
     ) {
         return null;
     }
-    out_buf.*[0] = ((payload_len >> 16) & 0xFF) as u8;
-    out_buf.*[1] = ((payload_len >> 8) & 0xFF) as u8;
-    out_buf.*[2] = (payload_len & 0xFF) as u8;
-    out_buf.*[3] = frame_type;
-    out_buf.*[4] = flags;
-    out_buf.*[5] = ((stream_id >> 24) & 0x7F) as u8;
-    out_buf.*[6] = ((stream_id >> 16) & 0xFF) as u8;
-    out_buf.*[7] = ((stream_id >> 8) & 0xFF) as u8;
-    out_buf.*[8] = (stream_id & 0xFF) as u8;
+    out_buf[0] = ((payload_len >> 16) & 0xFF) as u8;
+    out_buf[1] = ((payload_len >> 8) & 0xFF) as u8;
+    out_buf[2] = (payload_len & 0xFF) as u8;
+    out_buf[3] = frame_type;
+    out_buf[4] = flags;
+    out_buf[5] = ((stream_id >> 24) & 0x7F) as u8;
+    out_buf[6] = ((stream_id >> 16) & 0xFF) as u8;
+    out_buf[7] = ((stream_id >> 8) & 0xFF) as u8;
+    out_buf[8] = (stream_id & 0xFF) as u8;
     return H2_FRAME_HEADER_LEN;
 }
 
-fn writeSettingPair(out_buf: *[]u8, offset: usize, id: u16, value: u32) {
-    out_buf.*[offset + 0] = ((id >> 8) & 0xFF) as u8;
-    out_buf.*[offset + 1] = (id & 0xFF) as u8;
-    out_buf.*[offset + 2] = ((value >> 24) & 0xFF) as u8;
-    out_buf.*[offset + 3] = ((value >> 16) & 0xFF) as u8;
-    out_buf.*[offset + 4] = ((value >> 8) & 0xFF) as u8;
-    out_buf.*[offset + 5] = (value & 0xFF) as u8;
+fn writeSettingPair(out_buf: []u8, offset: usize, id: u16, value: u32) {
+    out_buf[offset + 0] = ((id >> 8) & 0xFF) as u8;
+    out_buf[offset + 1] = (id & 0xFF) as u8;
+    out_buf[offset + 2] = ((value >> 24) & 0xFF) as u8;
+    out_buf[offset + 3] = ((value >> 16) & 0xFF) as u8;
+    out_buf[offset + 4] = ((value >> 8) & 0xFF) as u8;
+    out_buf[offset + 5] = (value & 0xFF) as u8;
 }
 
 /// Encodes the full HTTP/2 client connection preface sequence (absorbed from Bun `writePreface`):
@@ -226,7 +226,7 @@ fn writeSettingPair(out_buf: *[]u8, offset: usize, id: u16, value: u32) {
 pub fn encodeClientPreface(
     local_initial_window: u32,
     local_max_header_list: u32,
-    out_buf: *[]u8,
+    out_buf: []u8,
 ): usize? {
     if (local_initial_window > 0x7FFFFFFF) {
         return null;
@@ -235,21 +235,21 @@ pub fn encodeClientPreface(
     const settings_payload_len: usize = 18;
     const total_needed: usize = H2_CLIENT_PREFACE.len + H2_FRAME_HEADER_LEN + settings_payload_len +
         (if (need_win_upd) (H2_FRAME_HEADER_LEN + 4) else 0);
-    if (out_buf.*.len < total_needed) {
+    if (out_buf.len < total_needed) {
         return null;
     }
 
     let pos: usize = 0;
     let i: usize = 0;
     while (i < H2_CLIENT_PREFACE.len) {
-        out_buf.*[pos] = H2_CLIENT_PREFACE[i];
+        out_buf[pos] = H2_CLIENT_PREFACE[i];
         pos += 1;
         i += 1;
     }
 
     // SETTINGS frame (stream 0, flags 0, 3 settings = 18 bytes)
-    let hdr_slice: []u8 = out_buf.*[pos..pos + H2_FRAME_HEADER_LEN];
-    * = encodeFrameHeader(settings_payload_len as u32, H2_FRAME_SETTINGS, 0, 0, &hdr_slice) ?? return null;
+    let hdr_slice: []u8 = out_buf[pos..pos + H2_FRAME_HEADER_LEN];
+    * = encodeFrameHeader(settings_payload_len as u32, H2_FRAME_SETTINGS, 0, 0, hdr_slice) ?? return null;
     pos += H2_FRAME_HEADER_LEN;
     writeSettingPair(out_buf, pos, H2_SETTINGS_ENABLE_PUSH, 0);
     writeSettingPair(out_buf, pos + 6, H2_SETTINGS_INITIAL_WINDOW_SIZE, local_initial_window);
@@ -258,13 +258,13 @@ pub fn encodeClientPreface(
 
     if (need_win_upd) {
         const inc: u32 = local_initial_window - H2_DEFAULT_WINDOW_SIZE;
-        let wu_hdr: []u8 = out_buf.*[pos..pos + H2_FRAME_HEADER_LEN];
-        * = encodeFrameHeader(4, H2_FRAME_WINDOW_UPDATE, 0, 0, &wu_hdr) ?? return null;
+        let wu_hdr: []u8 = out_buf[pos..pos + H2_FRAME_HEADER_LEN];
+        * = encodeFrameHeader(4, H2_FRAME_WINDOW_UPDATE, 0, 0, wu_hdr) ?? return null;
         pos += H2_FRAME_HEADER_LEN;
-        out_buf.*[pos + 0] = ((inc >> 24) & 0x7F) as u8;
-        out_buf.*[pos + 1] = ((inc >> 16) & 0xFF) as u8;
-        out_buf.*[pos + 2] = ((inc >> 8) & 0xFF) as u8;
-        out_buf.*[pos + 3] = (inc & 0xFF) as u8;
+        out_buf[pos + 0] = ((inc >> 24) & 0x7F) as u8;
+        out_buf[pos + 1] = ((inc >> 16) & 0xFF) as u8;
+        out_buf[pos + 2] = ((inc >> 8) & 0xFF) as u8;
+        out_buf[pos + 3] = (inc & 0xFF) as u8;
         pos += 4;
     }
 
@@ -278,7 +278,7 @@ pub fn encodeHeaderBlockFrames(
     block: []const u8,
     max_frame_size: usize,
     end_stream: bool,
-    out_buf: *[]u8,
+    out_buf: []u8,
 ): HeaderBlockEncodeResult? {
     if (
         stream_id == 0 ||
@@ -299,7 +299,7 @@ pub fn encodeHeaderBlockFrames(
         const chunk_len = if (rem < max_frame_size) rem else max_frame_size;
         const last = (offset + chunk_len) == block.len;
 
-        if (out_buf.*.len - pos < H2_FRAME_HEADER_LEN + chunk_len) {
+        if (out_buf.len - pos < H2_FRAME_HEADER_LEN + chunk_len) {
             return null;
         }
 
@@ -312,13 +312,13 @@ pub fn encodeHeaderBlockFrames(
         }
         const ftype: u8 = if (first) H2_FRAME_HEADERS else H2_FRAME_CONTINUATION;
 
-        let hdr_s: []u8 = out_buf.*[pos..pos + H2_FRAME_HEADER_LEN];
-        * = encodeFrameHeader(chunk_len as u32, ftype, flags, stream_id, &hdr_s) ?? return null;
+        let hdr_s: []u8 = out_buf[pos..pos + H2_FRAME_HEADER_LEN];
+        * = encodeFrameHeader(chunk_len as u32, ftype, flags, stream_id, hdr_s) ?? return null;
         pos += H2_FRAME_HEADER_LEN;
 
         let j: usize = 0;
         while (j < chunk_len) {
-            out_buf.*[pos + j] = block[offset + j];
+            out_buf[pos + j] = block[offset + j];
             j += 1;
         }
         pos += chunk_len;
@@ -347,7 +347,7 @@ pub fn encodeDataWindowed(
     end_stream: bool,
     send_cap: usize,
     win: *DataWindowState,
-    out_buf: *[]u8,
+    out_buf: []u8,
 ): DataWriteResult? {
     if (
         stream_id == 0 ||
@@ -389,7 +389,7 @@ pub fn encodeDataWindowed(
             }
         }
 
-        if (out_buf.*.len - pos < H2_FRAME_HEADER_LEN + chunk_len) {
+        if (out_buf.len - pos < H2_FRAME_HEADER_LEN + chunk_len) {
             return null;
         }
 
@@ -400,13 +400,13 @@ pub fn encodeDataWindowed(
             sent_es = true;
         }
 
-        let hdr_s: []u8 = out_buf.*[pos..pos + H2_FRAME_HEADER_LEN];
-        * = encodeFrameHeader(chunk_len as u32, H2_FRAME_DATA, flags, stream_id, &hdr_s) ?? return null;
+        let hdr_s: []u8 = out_buf[pos..pos + H2_FRAME_HEADER_LEN];
+        * = encodeFrameHeader(chunk_len as u32, H2_FRAME_DATA, flags, stream_id, hdr_s) ?? return null;
         pos += H2_FRAME_HEADER_LEN;
 
         let j: usize = 0;
         while (j < chunk_len) {
-            out_buf.*[pos + j] = data[offset + j];
+            out_buf[pos + j] = data[offset + j];
             j += 1;
         }
         pos += chunk_len;

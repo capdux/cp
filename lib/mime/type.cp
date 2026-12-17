@@ -49,7 +49,7 @@ pub fn classifyMime(mime_str: []const u8): Category {
     const cat = mime_str[0..slash];
     let sub = if (mime_str.len > slash + 1) mime_str[slash + 1 ..] else "";
     if (semi := std.mem.indexOfScalar(u8, sub, ';')) {
-        sub = std.mem.trimRight(u8, sub[0..semi], " \t");
+        sub = std.mem.trimEnd(u8, sub[0..semi], " \t");
     }
 
     if (std.ascii.eqlIgnoreCase(cat, "text")) {

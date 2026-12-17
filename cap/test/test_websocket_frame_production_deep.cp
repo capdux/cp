@@ -311,22 +311,22 @@ fn runTest5(): !void {
     expect_eq(std.mem.eql(u8, msg.payload, "dynamic-hub-ok"), true);
 }
 
-test("cap:websocket_frame RFC 6455 Sec-WebSocket-Accept & 7/16/64-bit frame masking round-trip") {
+test("cap:websocket_frame RFC 6455 Sec-WebSocket-Accept & 7/16/64-bit frame masking round-trip", () => {
     runTest1() catch unreachable;
-}
+});
 
-test("cap:websocket_frame 1..7 byte partial chunks & multi-frame pipelining") {
+test("cap:websocket_frame 1..7 byte partial chunks & multi-frame pipelining", () => {
     runTest2() catch unreachable;
-}
+});
 
-test("cap:websocket_frame multi-fragment reassembly with interleaved Ping/Close control frames") {
+test("cap:websocket_frame multi-fragment reassembly with interleaved Ping/Close control frames", () => {
     runTest3() catch unreachable;
-}
+});
 
-test("cap:websocket_frame RSV/opcode/control-frame/mask/UTF-8/fragmentation security guards") {
+test("cap:websocket_frame RSV/opcode/control-frame/mask/UTF-8/fragmentation security guards", () => {
     runTest4() catch unreachable;
-}
+});
 
-test("cap.websocket_frame dynamic mount & std.testing.allocator zero-leak verification") {
+test("cap.websocket_frame dynamic mount & std.testing.allocator zero-leak verification", () => {
     runTest5() catch unreachable;
-}
+});

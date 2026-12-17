@@ -483,6 +483,10 @@ pub fn parseWithLimits(
 
     let cursor: usize = first.next_pos;
     while (true) {
+        if (cursor >= body.len) {
+            mpFreePartsSlice(allocator, parts_buf, parts_len);
+            return MultipartError.MissingEndBoundary;
+        }
         let disp: MpDispositionParsed = MpDispositionParsed{};
         let raw_ct: []const u8 = "text/plain";
         let has_disp = false;

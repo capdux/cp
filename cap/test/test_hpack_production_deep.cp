@@ -24,7 +24,7 @@ import {
     decodeInt,
 } from "cap:hpack";
 
-test("cap:hpack - RFC 7541 roundtrip & static/dynamic table indexing") {
+test("cap:hpack - RFC 7541 roundtrip & static/dynamic table indexing", () => {
     const alloc = std.testing.allocator;
 
     // Verify RFC 7541 Appendix A static table boundary entries
@@ -87,9 +87,9 @@ test("cap:hpack - RFC 7541 roundtrip & static/dynamic table indexing") {
     expect_eq(std.mem.eql(u8, decoded2.get(3).?.value, "www.example.com"), true);
     expect_eq(std.mem.eql(u8, decoded2.get(5).?.name, "cache-control"), true);
     expect_eq(std.mem.eql(u8, decoded2.get(5).?.value, "no-cache"), true);
-}
+});
 
-test("cap:hpack - RFC 7541 Appendix B Huffman encode/decode & malformed EOS/padding rejection") {
+test("cap:hpack - RFC 7541 Appendix B Huffman encode/decode & malformed EOS/padding rejection", () => {
     const alloc = std.testing.allocator;
 
     // RFC 7541 Appendix C.4.1: "www.example.com" -> f1e3 c2e5 f23a 6ba0 ab90 f4ff
@@ -114,41 +114,35 @@ test("cap:hpack - RFC 7541 Appendix B Huffman encode/decode & malformed EOS/padd
     // invalid padded byte is 0x00 (00000_000).
     let non_ones_pad_err = false;
     const bad_pad: [1]u8 = [0x00];
-    const r1: ([]u8)? = huffmanDecode(alloc, bad_pad[0..]) catch |e| blk: {
+    * = huffmanDecode(alloc, bad_pad[0..]) catch |e| {
         if (e == HpackError.InvalidHuffman) {
             non_ones_pad_err = true;
         }
-        break :blk null;
     };
     expect_eq(non_ones_pad_err, true);
-    expect_eq(r1 == null, true);
 
     // Reject >7 bits of padding: a single 0xFF byte is 8 bits of 1s (not a valid complete symbol).
     let overlong_pad_err = false;
     const pad_8bits: [1]u8 = [0xff];
-    const r2: ([]u8)? = huffmanDecode(alloc, pad_8bits[0..]) catch |e| blk: {
+    * = huffmanDecode(alloc, pad_8bits[0..]) catch |e| {
         if (e == HpackError.InvalidHuffman) {
             overlong_pad_err = true;
         }
-        break :blk null;
     };
     expect_eq(overlong_pad_err, true);
-    expect_eq(r2 == null, true);
 
     // Reject explicit EOS symbol (30 bits of 1s + 2 bits of 1s = 0xff, 0xff, 0xff, 0xff).
     let eos_err = false;
     const eos_bytes: [4]u8 = [0xff, 0xff, 0xff, 0xff];
-    const r3: ([]u8)? = huffmanDecode(alloc, eos_bytes[0..]) catch |e| blk: {
+    * = huffmanDecode(alloc, eos_bytes[0..]) catch |e| {
         if (e == HpackError.InvalidHuffman) {
             eos_err = true;
         }
-        break :blk null;
     };
     expect_eq(eos_err, true);
-    expect_eq(r3 == null, true);
-}
+});
 
-test("cap:hpack - dynamic table FIFO eviction, oversized entry clear, and setMaxSize") {
+test("cap:hpack - dynamic table FIFO eviction, oversized entry clear, and setMaxSize", () => {
     const alloc = std.testing.allocator;
     let dt = DynamicTable.init(alloc, 128);
     defer dt.deinit();
@@ -187,9 +181,9 @@ test("cap:hpack - dynamic table FIFO eviction, oversized entry clear, and setMax
     const dec_v = decodeInt(vbuf.items, 5) catch unreachable;
     expect_eq(dec_v.value, 1337);
     expect_eq(dec_v.consumed, vbuf.items.len);
-}
+});
 
-test("cap:hpack - WithoutIndexing / NeverIndexed protection & TableSizeExceeded guard") {
+test("cap:hpack - WithoutIndexing / NeverIndexed protection & TableSizeExceeded guard", () => {
     const alloc = std.testing.allocator;
     let encoder = HpackEncoder.init(alloc, 4096);
     defer encoder.deinit();
@@ -228,17 +222,15 @@ test("cap:hpack - WithoutIndexing / NeverIndexed protection & TableSizeExceeded 
     defer alloc.free(bad_wire);
 
     let size_exceeded_caught = false;
-    const bad_res = decoder.decode(bad_wire) catch |e| blk: {
+    * = decoder.decode(bad_wire) catch |e| {
         if (e == HpackError.TableSizeExceeded) {
             size_exceeded_caught = true;
         }
-        break :blk null;
     };
     expect_eq(size_exceeded_caught, true);
-    expect_eq(bad_res == null, true);
-}
+});
 
-test("cap.hpack - dynamic mounting via import cap from \"cap\" with std.testing.allocator") {
+test("cap.hpack - dynamic mounting via import cap from \"cap\" with std.testing.allocator", () => {
     const alloc = std.testing.allocator;
     let encoder = cap.hpack.HpackEncoder.init(alloc, 2048);
     defer encoder.deinit();
@@ -260,4 +252,4 @@ test("cap.hpack - dynamic mounting via import cap from \"cap\" with std.testing.
     expect_eq(std.mem.eql(u8, out.get(0).?.value, "POST"), true);
     expect_eq(std.mem.eql(u8, out.get(1).?.value, "/api/v1/infer"), true);
     expect_eq(std.mem.eql(u8, out.get(2).?.value, "application/json"), true);
-}
+});
