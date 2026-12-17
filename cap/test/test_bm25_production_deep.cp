@@ -13,7 +13,7 @@ import {
     rrfFuse,
 } from "cap:text";
 
-test("tokenizeTerms case folding, stopwords, max_len, and UTF-8 preservation") {
+test("tokenizeTerms case folding, stopwords, max_len, and UTF-8 preservation", () => {
     const alloc = std.testing.allocator;
     const sw = defaultStopwords();
     try std.testing.expect(sw.len >= 20);
@@ -33,9 +33,9 @@ test("tokenizeTerms case folding, stopwords, max_len, and UTF-8 preservation") {
     try std.testing.expect(std.mem.eql(u8, terms[1], "zig"));
     try std.testing.expect(std.mem.eql(u8, terms[2], "systems"));
     try std.testing.expect(std.mem.eql(u8, terms[3], "搜索引擎"));
-}
+});
 
-test("Bm25Index Okapi BM25 ranking with IDF rarity and document length normalization") {
+test("Bm25Index Okapi BM25 ranking with IDF rarity and document length normalization", () => {
     const alloc = std.testing.allocator;
     let idx = try Bm25Index.init(alloc, Bm25Config{});
     defer idx.deinit();
@@ -61,9 +61,9 @@ test("Bm25Index Okapi BM25 ranking with IDF rarity and document length normaliza
     expect_eq(hits[1].doc_id, 2);
     try std.testing.expect(hits[0].score > hits[1].score);
     try std.testing.expect(hits[1].score > hits[2].score);
-}
+});
 
-test("Bm25Index removeDocument and re-indexing update") {
+test("Bm25Index removeDocument and re-indexing update", () => {
     const alloc = std.testing.allocator;
     let idx = try Bm25Index.init(alloc, Bm25Config{});
     defer idx.deinit();
@@ -94,9 +94,9 @@ test("Bm25Index removeDocument and re-indexing update") {
     const gone_hits = try idx.search(alloc, "voyager", 5);
     defer alloc.free(gone_hits);
     expect_eq(gone_hits.len, 0);
-}
+});
 
-test("Bm25Index searchPhrase strict adjacent position matching") {
+test("Bm25Index searchPhrase strict adjacent position matching", () => {
     const alloc = std.testing.allocator;
     let idx = try Bm25Index.init(alloc, Bm25Config{});
     defer idx.deinit();
@@ -114,9 +114,9 @@ test("Bm25Index searchPhrase strict adjacent position matching") {
 
     expect_eq(hits.len, 1);
     expect_eq(hits[0].doc_id, 1);
-}
+});
 
-test("rrfFuse hybrid ranking, cap.bm25 mount, and zero memory leaks") {
+test("rrfFuse hybrid ranking, cap.bm25 mount, and zero memory leaks", () => {
     const alloc = std.testing.allocator;
     let idx = try cap.text.Bm25Index.init(alloc, cap.text.Bm25Config{});
     defer idx.deinit();
@@ -146,4 +146,4 @@ test("rrfFuse hybrid ranking, cap.bm25 mount, and zero memory leaks") {
     expect_eq(fused[2].doc_id, 104);
     try std.testing.expect(fused[0].score > fused[1].score);
     try std.testing.expect(fused[1].score > fused[2].score);
-}
+});

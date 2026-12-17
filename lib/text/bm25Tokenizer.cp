@@ -17,7 +17,7 @@ const DEFAULT_STOPWORDS: [25][]const u8 = [
 ];
 
 pub fn defaultStopwords(): []const []const u8 {
-    return &DEFAULT_STOPWORDS;
+    return DEFAULT_STOPWORDS[0..];
 }
 
 fn isTokenByte(b: u8): bool {

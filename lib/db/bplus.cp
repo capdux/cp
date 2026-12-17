@@ -411,7 +411,7 @@ pub struct BPlusTree {
                 _.nodes.items[leaf_idx].keys.insert(_.alloc, 0, borrowed_k) catch {};
                 _.nodes.items[leaf_idx].values.insert(_.alloc, 0, borrowed_v) catch {};
 
-                const new_sep = _.alloc.dupe(u8, borrowed_k) catch borrowed_k;
+                const new_sep: []u8 = _.alloc.dupe(u8, borrowed_k) catch unreachable;
                 _.alloc.free(_.nodes.items[parent_idx].keys.items[pos - 1]);
                 _.nodes.items[parent_idx].keys.items[pos - 1] = new_sep;
                 return true;
@@ -427,7 +427,7 @@ pub struct BPlusTree {
                 _.nodes.items[leaf_idx].keys.append(_.alloc, borrowed_k) catch {};
                 _.nodes.items[leaf_idx].values.append(_.alloc, borrowed_v) catch {};
 
-                const new_sep = _.alloc.dupe(u8, _.nodes.items[right_idx].keys.items[0]) catch borrowed_k;
+                const new_sep: []u8 = _.alloc.dupe(u8, _.nodes.items[right_idx].keys.items[0]) catch unreachable;
                 _.alloc.free(_.nodes.items[parent_idx].keys.items[pos]);
                 _.nodes.items[parent_idx].keys.items[pos] = new_sep;
                 return true;

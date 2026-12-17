@@ -265,22 +265,22 @@ fn runTest5(): !void {
     expect_eq(std.mem.eql(u8, r_dec, &payload), true);
 }
 
-test("cap:base85 Z85 ZeroMQ Spec 32 HelloWorld & alignment validation") {
+test("cap:base85 Z85 ZeroMQ Spec 32 HelloWorld & alignment validation", () => {
     runTest1() catch unreachable;
-}
+});
 
-test("cap:base85 Ascii85 arbitrary lengths, z-compression & <~...~> framing") {
+test("cap:base85 Ascii85 arbitrary lengths, z-compression & <~...~> framing", () => {
     runTest2() catch unreachable;
-}
+});
 
-test("cap:base85 Rfc1924 round-trip & arbitrary byte coverage") {
+test("cap:base85 Rfc1924 round-trip & arbitrary byte coverage", () => {
     runTest3() catch unreachable;
-}
+});
 
-test("cap:base85 error interception: InvalidCharacter, ValueOverflow, MalformedFraming") {
+test("cap:base85 error interception: InvalidCharacter, ValueOverflow, MalformedFraming", () => {
     runTest4() catch unreachable;
-}
+});
 
-test("cap.base85 dynamic mount & std.testing.allocator zero-leak verification") {
+test("cap.base85 dynamic mount & std.testing.allocator zero-leak verification", () => {
     runTest5() catch unreachable;
-}
+});

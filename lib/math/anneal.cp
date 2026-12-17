@@ -227,18 +227,18 @@ pub fn annealContinuous(
     lower: []const f64,
     upper: []const f64,
     cfg: AnnealConfig,
-    best_x_out: *[]f64,
-    curr_s: *[]f64,
-    cand_s: *[]f64,
+    best_x_out: []f64,
+    curr_s: []f64,
+    cand_s: []f64,
 ): AnnealResult? {
     const dim = x0.len;
     if (
         dim == 0 ||
         lower.len != dim ||
         upper.len != dim ||
-        best_x_out.*.len < dim ||
-        curr_s.*.len < dim ||
-        cand_s.*.len < dim ||
+        best_x_out.len < dim ||
+        curr_s.len < dim ||
+        cand_s.len < dim ||
         !validateConfig(cfg, true)
     ) {
         return null;
@@ -250,12 +250,12 @@ pub fn annealContinuous(
             return null;
         }
         const clamped = clampF64(x0[j], lower[j], upper[j]);
-        curr_s.*[j] = clamped;
-        best_x_out.*[j] = clamped;
+        curr_s[j] = clamped;
+        best_x_out[j] = clamped;
         j += 1;
     }
 
-    let e_curr = energy_fn(curr_s.*[0..dim]);
+    let e_curr = energy_fn(curr_s[0..dim]);
     if (!isFiniteF64(e_curr)) {
         return null;
     }
@@ -281,14 +281,14 @@ pub fn annealContinuous(
                 const g = nextNormal01(rng_state);
                 rng_state = g.next_state;
                 const step_w = cfg.step_scale * scale_ratio * (upper[j] - lower[j]);
-                cand_s.*[j] = reflectAndClamp(curr_s.*[j] + g.val * step_w, lower[j], upper[j]);
+                cand_s[j] = reflectAndClamp(curr_s[j] + g.val * step_w, lower[j], upper[j]);
                 j += 1;
             }
         } else {
             // Single-coordinate Gaussian proposal for fine high-dimensional exploitation
             j = 0;
             while (j < dim) {
-                cand_s.*[j] = curr_s.*[j];
+                cand_s[j] = curr_s[j];
                 j += 1;
             }
             const dim_s = nextUsizeBound(rng_state, dim);
@@ -297,17 +297,17 @@ pub fn annealContinuous(
             const g = nextNormal01(rng_state);
             rng_state = g.next_state;
             const step_w = cfg.step_scale * scale_ratio * (upper[d_idx] - lower[d_idx]);
-            cand_s.*[d_idx] = reflectAndClamp(curr_s.*[d_idx] + g.val * step_w, lower[d_idx], upper[d_idx]);
+            cand_s[d_idx] = reflectAndClamp(curr_s[d_idx] + g.val * step_w, lower[d_idx], upper[d_idx]);
         }
 
-        const e_cand = energy_fn(cand_s.*[0..dim]);
+        const e_cand = energy_fn(cand_s[0..dim]);
         if (isFiniteF64(e_cand)) {
             const u_s = nextUniform01(rng_state);
             rng_state = u_s.next_state;
             if (metropolisAccept(e_cand - e_curr, temp, u_s.val)) {
                 j = 0;
                 while (j < dim) {
-                    curr_s.*[j] = cand_s.*[j];
+                    curr_s[j] = cand_s[j];
                     j += 1;
                 }
                 e_curr = e_cand;
@@ -315,7 +315,7 @@ pub fn annealContinuous(
                 if (e_cand < e_best) {
                     j = 0;
                     while (j < dim) {
-                        best_x_out.*[j] = cand_s.*[j];
+                        best_x_out[j] = cand_s[j];
                         j += 1;
                     }
                     e_best = e_cand;
@@ -340,16 +340,16 @@ pub fn annealPermutation(
     energy_fn: PermEnergyFn,
     init_perm: []const usize,
     cfg: AnnealConfig,
-    best_perm_out: *[]usize,
-    curr_s: *[]usize,
-    cand_s: *[]usize,
+    best_perm_out: []usize,
+    curr_s: []usize,
+    cand_s: []usize,
 ): AnnealResult? {
     const n = init_perm.len;
     if (
         n == 0 ||
-        best_perm_out.*.len < n ||
-        curr_s.*.len < n ||
-        cand_s.*.len < n ||
+        best_perm_out.len < n ||
+        curr_s.len < n ||
+        cand_s.len < n ||
         !validateConfig(cfg, false)
     ) {
         return null;
@@ -358,22 +358,22 @@ pub fn annealPermutation(
     // Zero-alloc permutation validation using cand_s as temporary seen marker array.
     let i: usize = 0;
     while (i < n) {
-        cand_s.*[i] = 0 as usize;
+        cand_s[i] = 0 as usize;
         i += 1;
     }
     i = 0;
     while (i < n) {
         const val = init_perm[i];
-        if (val >= n || cand_s.*[val] != 0) {
+        if (val >= n || cand_s[val] != 0) {
             return null;
         }
-        cand_s.*[val] = 1 as usize;
-        curr_s.*[i] = val;
-        best_perm_out.*[i] = val;
+        cand_s[val] = 1 as usize;
+        curr_s[i] = val;
+        best_perm_out[i] = val;
         i += 1;
     }
 
-    let e_curr = energy_fn(curr_s.*[0..n]);
+    let e_curr = energy_fn(curr_s[0..n]);
     if (!isFiniteF64(e_curr)) {
         return null;
     }
@@ -399,7 +399,7 @@ pub fn annealPermutation(
 
         let k: usize = 0;
         while (k < n) {
-            cand_s.*[k] = curr_s.*[k];
+            cand_s[k] = curr_s[k];
             k += 1;
         }
 
@@ -423,27 +423,27 @@ pub fn annealPermutation(
             let lo = a;
             let hi = b;
             while (lo < hi) {
-                const tmp = cand_s.*[lo];
-                cand_s.*[lo] = cand_s.*[hi];
-                cand_s.*[hi] = tmp;
+                const tmp = cand_s[lo];
+                cand_s[lo] = cand_s[hi];
+                cand_s[hi] = tmp;
                 lo += 1;
                 hi -= 1;
             }
         } else {
             // Random pair swap
-            const tmp = cand_s.*[a];
-            cand_s.*[a] = cand_s.*[b];
-            cand_s.*[b] = tmp;
+            const tmp = cand_s[a];
+            cand_s[a] = cand_s[b];
+            cand_s[b] = tmp;
         }
 
-        const e_cand = energy_fn(cand_s.*[0..n]);
+        const e_cand = energy_fn(cand_s[0..n]);
         if (isFiniteF64(e_cand)) {
             const u_s = nextUniform01(rng_state);
             rng_state = u_s.next_state;
             if (metropolisAccept(e_cand - e_curr, temp, u_s.val)) {
                 k = 0;
                 while (k < n) {
-                    curr_s.*[k] = cand_s.*[k];
+                    curr_s[k] = cand_s[k];
                     k += 1;
                 }
                 e_curr = e_cand;
@@ -451,7 +451,7 @@ pub fn annealPermutation(
                 if (e_cand < e_best) {
                     k = 0;
                     while (k < n) {
-                        best_perm_out.*[k] = cand_s.*[k];
+                        best_perm_out[k] = cand_s[k];
                         k += 1;
                     }
                     e_best = e_cand;

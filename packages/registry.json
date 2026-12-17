@@ -35178,6 +35178,18 @@
         "@cap/agent-scheduler"
       ],
       "summary": "Pure-CP multi-tenant Agent Cron, Heartbeat & Delayed-Job Scheduler with bitmask 5-field cron evaluator, leap-year UTC calendar arithmetic, deterministic FNV-1a jitter, missed-window coalescing, and Zstd hibernation checkpoints"
+    },
+    {
+      "npm": "agent-egress-relay",
+      "cap": "@cap/agent-egress-relay",
+      "kind": "package",
+      "aliases": [
+        "agent-egress-relay",
+        "egress-relay",
+        "byo-edge-relay",
+        "@cap/agent-egress-relay"
+      ],
+      "summary": "Pure-CP multi-tenant BYO-Edge LLM Egress Relay & Anti-Ban Control Plane with ChaCha20-Poly1305 AEAD binary tunnel framing, strict tenant isolation, EWMA latency scoring, 3-strike circuit breaker, automatic failover, and Zstd-compressed audit logs"
     }
   ],
   "cap:task": {

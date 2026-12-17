@@ -117,7 +117,7 @@ fn runTest2(): !void {
 
     // 2C. 32 leading zeros with non-zero suffix for ue(v) -> > u32::MAX -> InvalidExpGolomb
     // 32 zero bits (4 bytes of 0) + '1' bit + 32 suffix bits with LSB=1
-    const overflow_eg: [9]u8 = [0x00, 0x00, 0x00, 0x00, 0x80, 0x00, 0x00, 0x00, 0x01];
+    const overflow_eg: [9]u8 = [0x00, 0x00, 0x00, 0x00, 0x80, 0x00, 0x00, 0x00, 0x80];
     let br_ovf = BitReader.init(&overflow_eg, BitOrder.MsbFirst);
     let got_ovf_eg = false;
     * = br_ovf.readExpGolombU() catch e => err_ovf_eg: {
@@ -280,22 +280,22 @@ fn runTest5(): !void {
     expect_eq(decoded.bytes_read, 2 as usize);
 }
 
-test("cap:bitstream MsbFirst/LsbFirst 1..64-bit unaligned I/O, peekBits, alignToByte & skipBits") {
+test("cap:bitstream MsbFirst/LsbFirst 1..64-bit unaligned I/O, peekBits, alignToByte & skipBits", () => {
     runTest1() catch unreachable;
-}
+});
 
-test("cap:bitstream H.264/HEVC Exp-Golomb ue(v)/se(v) round-trip & overflow interception") {
+test("cap:bitstream H.264/HEVC Exp-Golomb ue(v)/se(v) round-trip & overflow interception", () => {
     runTest2() catch unreachable;
-}
+});
 
-test("cap:bitstream ULEB128/SLEB128 extreme values & >10-byte IntegerOverflow interception") {
+test("cap:bitstream ULEB128/SLEB128 extreme values & >10-byte IntegerOverflow interception", () => {
     runTest3() catch unreachable;
-}
+});
 
-test("cap:bitstream InvalidBitCount & UnexpectedEof boundary interception") {
+test("cap:bitstream InvalidBitCount & UnexpectedEof boundary interception", () => {
     runTest4() catch unreachable;
-}
+});
 
-test("cap.bitstream dynamic mount & std.testing.allocator zero-leak verification") {
+test("cap.bitstream dynamic mount & std.testing.allocator zero-leak verification", () => {
     runTest5() catch unreachable;
-}
+});

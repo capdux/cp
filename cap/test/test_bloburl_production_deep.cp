@@ -25,7 +25,7 @@ test("1. BlobUuid parse/format round-trip and case-insensitive hex handling", ()
 
     let fmt_buf: [40]u8 = std.mem.zeroes([40]u8);
     let fmt_s: []u8 = fmt_buf[0..];
-    const n = u1.format(&fmt_s) ?? unreachable;
+    const n = u1.format(fmt_s) ?? unreachable;
     expect_eq(n, UUID_STR_LEN);
     expect_eq(std.mem.eql(u8, fmt_buf[0..n], lower_uuid), true);
 });
@@ -46,17 +46,17 @@ test("2. parseBlobUrl & formatBlobUrl support both Bun blob:<uuid> and W3C blob:
 
     let out_buf: [128]u8 = std.mem.zeroes([128]u8);
     let out_s: []u8 = out_buf[0..];
-    const f1 = formatBlobUrl("", p1.uuid, &out_s) ?? unreachable;
+    const f1 = formatBlobUrl("", p1.uuid, out_s) ?? unreachable;
     expect_eq(std.mem.eql(u8, out_buf[0..f1], bun_url), true);
 
-    const f2 = formatBlobUrl("https://example.com:8443", p2.uuid, &out_s) ?? unreachable;
+    const f2 = formatBlobUrl("https://example.com:8443", p2.uuid, out_s) ?? unreachable;
     expect_eq(std.mem.eql(u8, out_buf[0..f2], w3c_url), true);
 });
 
 test("3. BlobUrlRegistry lifecycle: createObjectUrl (RFC 4122 v4), resolve, has, revoke, and slot reuse", () => {
     let slots: [2]BlobUrlEntry = std.mem.zeroes([2]BlobUrlEntry);
     let slots_s: []BlobUrlEntry = slots[0..];
-    let reg = BlobUrlRegistry.init(&slots_s, 2026) ?? unreachable;
+    let reg = BlobUrlRegistry.init(slots_s, 2026) ?? unreachable;
     expect_eq(reg.activeCount(), 0);
 
     let u1_buf: [128]u8 = std.mem.zeroes([128]u8);
@@ -66,12 +66,12 @@ test("3. BlobUrlRegistry lifecycle: createObjectUrl (RFC 4122 v4), resolve, has,
     let u2_s: []u8 = u2_buf[0..];
     let u3_s: []u8 = u3_buf[0..];
 
-    const n1 = reg.createObjectUrl(101, "application/pdf", 8192, "", &u1_s) ?? unreachable;
-    const n2 = reg.createObjectUrl(202, "text/plain", 64, "https://cp.dev", &u2_s) ?? unreachable;
+    const n1 = reg.createObjectUrl(101, "application/pdf", 8192, "", u1_s) ?? unreachable;
+    const n2 = reg.createObjectUrl(202, "text/plain", 64, "https://cp.dev", u2_s) ?? unreachable;
     expect_eq(reg.activeCount(), 2);
 
     // Registry full (capacity = 2) -> returns null
-    expect_eq(reg.createObjectUrl(303, "text/html", 12, "", &u3_s) == null, true);
+    expect_eq(reg.createObjectUrl(303, "text/html", 12, "", u3_s) == null, true);
 
     // Check RFC 4122 v4 version/variant bits on generated UUID
     const parsed1 = parseBlobUrl(u1_buf[0..n1]) ?? unreachable;
@@ -91,7 +91,7 @@ test("3. BlobUrlRegistry lifecycle: createObjectUrl (RFC 4122 v4), resolve, has,
     expect_eq(reg.has(u1_buf[0..n1]), false);
     expect_eq(reg.activeCount(), 1);
 
-    const n3 = reg.createObjectUrl(303, "image/webp", 512, "", &u3_s) ?? unreachable;
+    const n3 = reg.createObjectUrl(303, "image/webp", 512, "", u3_s) ?? unreachable;
     expect_eq(reg.activeCount(), 2);
     const e3 = reg.resolve(u3_buf[0..n3]) ?? unreachable;
     expect_eq(e3.payload_id, 303);
@@ -103,16 +103,16 @@ test("4. Deterministic UUID generation with identical seed", () => {
     let s1: []BlobUrlEntry = s1_arr[0..];
     let s2: []BlobUrlEntry = s2_arr[0..];
 
-    let r1 = BlobUrlRegistry.init(&s1, 0xCAFEBABE) ?? unreachable;
-    let r2 = BlobUrlRegistry.init(&s2, 0xCAFEBABE) ?? unreachable;
+    let r1 = BlobUrlRegistry.init(s1, 0xCAFEBABE) ?? unreachable;
+    let r2 = BlobUrlRegistry.init(s2, 0xCAFEBABE) ?? unreachable;
 
     let b1: [64]u8 = std.mem.zeroes([64]u8);
     let b2: [64]u8 = std.mem.zeroes([64]u8);
     let b1_s: []u8 = b1[0..];
     let b2_s: []u8 = b2[0..];
 
-    const l1 = r1.createObjectUrl(1, "text/plain", 10, "", &b1_s) ?? unreachable;
-    const l2 = r2.createObjectUrl(1, "text/plain", 10, "", &b2_s) ?? unreachable;
+    const l1 = r1.createObjectUrl(1, "text/plain", 10, "", b1_s) ?? unreachable;
+    const l2 = r2.createObjectUrl(1, "text/plain", 10, "", b2_s) ?? unreachable;
     expect_eq(l1, l2);
     expect_eq(std.mem.eql(u8, b1[0..l1], b2[0..l2]), true);
 });
@@ -126,13 +126,13 @@ test("5. Defensive guards: malformed UUIDs, bad prefixes, empty pool, and short 
 
     let empty_slots: [0]BlobUrlEntry = [];
     let empty_s: []BlobUrlEntry = empty_slots[0..];
-    expect_eq(BlobUrlRegistry.init(&empty_s, 1) == null, true);
+    expect_eq(BlobUrlRegistry.init(empty_s, 1) == null, true);
 
     let slots: [2]BlobUrlEntry = std.mem.zeroes([2]BlobUrlEntry);
     let slots_s: []BlobUrlEntry = slots[0..];
-    let reg = BlobUrlRegistry.init(&slots_s, 1) ?? unreachable;
+    let reg = BlobUrlRegistry.init(slots_s, 1) ?? unreachable;
     let tiny: [16]u8 = std.mem.zeroes([16]u8);
     let tiny_s: []u8 = tiny[0..];
-    expect_eq(reg.createObjectUrl(1, "text/plain", 1, "", &tiny_s) == null, true);
+    expect_eq(reg.createObjectUrl(1, "text/plain", 1, "", tiny_s) == null, true);
     expect_eq(reg.activeCount(), 0);
 });

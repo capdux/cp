@@ -17,7 +17,7 @@ fn verifyMatchingAndCover(
     mr: []const i32,
     cl: []const u8,
     cr: []const u8,
-) {
+): !void {
     // 1. Verify bidirectional matching consistency and exact cardinality
     let count_l: usize = 0;
     let u: usize = 0;
@@ -76,7 +76,7 @@ test("1. isBipartite: even cycle + disconnected tree pass with valid 2-coloring;
     let col_s: []i8 = colors[0..];
     let q_s: []usize = queue[0..];
 
-    expect_eq(isBipartite(8, row_ptr[0..], col_idx[0..], &col_s, &q_s), true);
+    expect_eq(isBipartite(8, row_ptr[0..], col_idx[0..], col_s, q_s), true);
 
     // Every edge must connect opposite colors
     let u: usize = 0;
@@ -93,12 +93,12 @@ test("1. isBipartite: even cycle + disconnected tree pass with valid 2-coloring;
     // Odd 5-cycle {0,1,2,3,4} -> NOT bipartite
     const odd_rp: [6]usize = [0, 2, 4, 6, 8, 10];
     const odd_ci: [10]usize = [1, 4, 0, 2, 1, 3, 2, 4, 3, 0];
-    expect_eq(isBipartite(5, odd_rp[0..], odd_ci[0..], &col_s, &q_s), false);
+    expect_eq(isBipartite(5, odd_rp[0..], odd_ci[0..], col_s, q_s), false);
 
     // Self-loop on vertex 1 -> NOT bipartite
     const loop_rp: [3]usize = [0, 1, 3];
     const loop_ci: [3]usize = [1, 0, 1];
-    expect_eq(isBipartite(2, loop_rp[0..], loop_ci[0..], &col_s, &q_s), false);
+    expect_eq(isBipartite(2, loop_rp[0..], loop_ci[0..], col_s, q_s), false);
 });
 
 test("2. Hopcroft-Karp: 4x4 perfect matching (== 4) & constrained imperfect matching (== 3)", () => {
@@ -116,7 +116,7 @@ test("2. Hopcroft-Karp: 4x4 perfect matching (== 4) & constrained imperfect matc
     let d_s: []u32 = dist[0..];
     let q_s: []usize = q[0..];
 
-    const m1 = hopcroftKarp(g1, &ml_s, &mr_s, &d_s, &q_s) ?? unreachable;
+    const m1 = hopcroftKarp(g1, ml_s, mr_s, d_s, q_s) ?? unreachable;
     expect_eq(m1, 4 as usize);
 
     let cl: [4]u8 = std.mem.zeroes([4]u8);
@@ -128,20 +128,20 @@ test("2. Hopcroft-Karp: 4x4 perfect matching (== 4) & constrained imperfect matc
     let vl_s: []u8 = vl[0..];
     let vr_s: []u8 = vr[0..];
 
-    const mvc1 = konigMinVertexCover(g1, ml[0..], mr[0..], &cl_s, &cr_s, &vl_s, &vr_s, &q_s) ?? unreachable;
+    const mvc1 = konigMinVertexCover(g1, ml[0..], mr[0..], cl_s, cr_s, vl_s, vr_s, q_s) ?? unreachable;
     expect_eq(mvc1, 4 as usize);
-    verifyMatchingAndCover(g1, m1, ml[0..], mr[0..], cl[0..], cr[0..]);
+    verifyMatchingAndCover(g1, m1, ml[0..], mr[0..], cl[0..], cr[0..])?;
 
     // Imperfect 4x4: L0->{0,1}, L1->{1}, L2->{2}, L3->{2} => max matching == 3
     const rp2: [5]usize = [0, 2, 3, 4, 5];
     const ci2: [5]usize = [0, 1, 1, 2, 2];
     const g2 = BipartiteGraph.init(4, 4, rp2[0..], ci2[0..]) ?? unreachable;
 
-    const m2 = hopcroftKarp(g2, &ml_s, &mr_s, &d_s, &q_s) ?? unreachable;
+    const m2 = hopcroftKarp(g2, ml_s, mr_s, d_s, q_s) ?? unreachable;
     expect_eq(m2, 3 as usize);
-    const mvc2 = konigMinVertexCover(g2, ml[0..], mr[0..], &cl_s, &cr_s, &vl_s, &vr_s, &q_s) ?? unreachable;
+    const mvc2 = konigMinVertexCover(g2, ml[0..], mr[0..], cl_s, cr_s, vl_s, vr_s, q_s) ?? unreachable;
     expect_eq(mvc2, 3 as usize);
-    verifyMatchingAndCover(g2, m2, ml[0..], mr[0..], cl[0..], cr[0..]);
+    verifyMatchingAndCover(g2, m2, ml[0..], mr[0..], cl[0..], cr[0..])?;
 });
 
 test("3. Asymmetric 5x4 Konig minimum vertex cover & maximum independent set verification", () => {
@@ -160,7 +160,7 @@ test("3. Asymmetric 5x4 Konig minimum vertex cover & maximum independent set ver
     let d_s: []u32 = dist[0..];
     let q_s: []usize = q[0..];
 
-    const m = hopcroftKarp(g, &ml_s, &mr_s, &d_s, &q_s) ?? unreachable;
+    const m = hopcroftKarp(g, ml_s, mr_s, d_s, q_s) ?? unreachable;
     expect_eq(m, 4 as usize);
 
     let cl: [5]u8 = std.mem.zeroes([5]u8);
@@ -172,9 +172,9 @@ test("3. Asymmetric 5x4 Konig minimum vertex cover & maximum independent set ver
     let vl_s: []u8 = vl[0..];
     let vr_s: []u8 = vr[0..];
 
-    const mvc = konigMinVertexCover(g, ml[0..], mr[0..], &cl_s, &cr_s, &vl_s, &vr_s, &q_s) ?? unreachable;
+    const mvc = konigMinVertexCover(g, ml[0..], mr[0..], cl_s, cr_s, vl_s, vr_s, q_s) ?? unreachable;
     expect_eq(mvc, m);
-    verifyMatchingAndCover(g, m, ml[0..], mr[0..], cl[0..], cr[0..]);
+    verifyMatchingAndCover(g, m, ml[0..], mr[0..], cl[0..], cr[0..])?;
 
     // Maximum Independent Set size = |L| + |R| - |MVC| = 9 - 4 = 5
     let mis_size: usize = 0;
@@ -244,7 +244,7 @@ test("4. 50x50 deterministic sparse bipartite graph: Hopcroft-Karp + Konig full 
     let d_s: []u32 = dist[0..];
     let q_s: []usize = q[0..];
 
-    const m = hopcroftKarp(g, &ml_s, &mr_s, &d_s, &q_s) ?? unreachable;
+    const m = hopcroftKarp(g, ml_s, mr_s, d_s, q_s) ?? unreachable;
     expect_eq(m > 30 && m <= 50, true);
 
     let cl: [50]u8 = std.mem.zeroes([50]u8);
@@ -256,9 +256,9 @@ test("4. 50x50 deterministic sparse bipartite graph: Hopcroft-Karp + Konig full 
     let vl_s: []u8 = vl[0..];
     let vr_s: []u8 = vr[0..];
 
-    const mvc = konigMinVertexCover(g, ml[0..], mr[0..], &cl_s, &cr_s, &vl_s, &vr_s, &q_s) ?? unreachable;
+    const mvc = konigMinVertexCover(g, ml[0..], mr[0..], cl_s, cr_s, vl_s, vr_s, q_s) ?? unreachable;
     expect_eq(mvc, m);
-    verifyMatchingAndCover(g, m, ml[0..], mr[0..], cl[0..], cr[0..]);
+    verifyMatchingAndCover(g, m, ml[0..], mr[0..], cl[0..], cr[0..])?;
 });
 
 test("5. Edge cases: empty graph, one-sided empty graph & edgeless graph", () => {
@@ -275,17 +275,17 @@ test("5. Edge cases: empty graph, one-sided empty graph & edgeless graph", () =>
     let d_s: []u32 = dist[0..];
     let q_s: []usize = q[0..];
 
-    expect_eq(hopcroftKarp(g0, &ml_s, &mr_s, &d_s, &q_s) ?? unreachable, 0 as usize);
+    expect_eq(hopcroftKarp(g0, ml_s, mr_s, d_s, q_s) ?? unreachable, 0 as usize);
 
     // 3x3 edgeless graph => matching == 0, MVC == 0
     const rp_none: [4]usize = [0, 0, 0, 0];
     const g_none = BipartiteGraph.init(3, 3, rp_none[0..], empty_ci[0..]) ?? unreachable;
-    expect_eq(hopcroftKarp(g_none, &ml_s, &mr_s, &d_s, &q_s) ?? unreachable, 0 as usize);
+    expect_eq(hopcroftKarp(g_none, ml_s, mr_s, d_s, q_s) ?? unreachable, 0 as usize);
 
     // Empty undirected graph is trivially bipartite
     let colors: [1]i8 = std.mem.zeroes([1]i8);
     let col_s: []i8 = colors[0..];
-    expect_eq(isBipartite(0, rp0[0..], empty_ci[0..], &col_s, &q_s), true);
+    expect_eq(isBipartite(0, rp0[0..], empty_ci[0..], col_s, q_s), true);
 });
 
 test("6. Defensive validation: malformed CSR & undersized scratch/output buffers rejected", () => {
@@ -316,10 +316,10 @@ test("6. Defensive validation: malformed CSR & undersized scratch/output buffers
     let d_s: []u32 = dist[0..];
     let q_s: []usize = q[0..];
 
-    expect_eq(hopcroftKarp(g, &short_ml, &mr_s, &d_s, &q_s) == null, true);
+    expect_eq(hopcroftKarp(g, short_ml, mr_s, d_s, q_s) == null, true);
 
     // isBipartite rejects undersized color buffer
     let colors: [1]i8 = std.mem.zeroes([1]i8);
     let col_s: []i8 = colors[0..];
-    expect_eq(isBipartite(2, ok_rp[0..], ok_col[0..], &col_s, &q_s), false);
+    expect_eq(isBipartite(2, ok_rp[0..], ok_col[0..], col_s, q_s), false);
 });

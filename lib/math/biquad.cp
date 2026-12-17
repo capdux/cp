@@ -57,14 +57,14 @@ pub struct BiquadFilter {
     }
 
     /// Processes `input` into `output` sample-by-sample (safe for in-place aliasing).
-    fn processBlock(*_, input: []const f64, output: *[]f64): bool {
+    fn processBlock(*_, input: []const f64, output: []f64): bool {
         const n = input.len;
-        if (output.*.len < n) {
+        if (output.len < n) {
             return false;
         }
         let i: usize = 0;
         while (i < n) {
-            output.*[i] = _.processSample(input[i]);
+            output[i] = _.processSample(input[i]);
             i += 1;
         }
         return true;
@@ -217,24 +217,24 @@ pub fn designBiquad(
 
 /// Processes a block through a cascade of second-order sections (SOS), supporting in-place aliasing.
 pub fn processSosBlock(
-    stages: *[]BiquadFilter,
+    stages: []BiquadFilter,
     input: []const f64,
-    output: *[]f64,
+    output: []f64,
 ): bool {
     const n = input.len;
-    if (output.*.len < n) {
+    if (output.len < n) {
         return false;
     }
-    const num_stages = stages.*.len;
+    const num_stages = stages.len;
     let i: usize = 0;
     while (i < n) {
         let y = input[i];
         let s: usize = 0;
         while (s < num_stages) {
-            y = stages.*[s].processSample(y);
+            y = stages[s].processSample(y);
             s += 1;
         }
-        output.*[i] = y;
+        output[i] = y;
         i += 1;
     }
     return true;

@@ -16,7 +16,7 @@ import {
     BPlusTree,
 } from "cap:db";
 
-test("cap:bplus - 1000 out-of-order inserts, multi-level splits & verifyInvariants") {
+test("cap:bplus - 1000 out-of-order inserts, multi-level splits & verifyInvariants", () => {
     const alloc = std.testing.allocator;
     let tree = BPlusTree.init(alloc, 4) catch unreachable;
     defer tree.deinit();
@@ -33,8 +33,8 @@ test("cap:bplus - 1000 out-of-order inserts, multi-level splits & verifyInvarian
     // 263 is coprime to 1000 -> visits every integer in 0..1000 in pseudo-random order
     for (step of 0..1000) {
         const id = (step * 263 + 17) % 1000;
-        const k = std.fmt.bufPrint(key_buf[0..], "k:{d:0>4}", .{id}) catch unreachable;
-        const v = std.fmt.bufPrint(val_buf[0..], "v:{d:0>4}", .{id}) catch unreachable;
+        const k = std.fmt.bufPrint(key_buf[0..], "k:{d:0>4}", .{id as usize}) catch unreachable;
+        const v = std.fmt.bufPrint(val_buf[0..], "v:{d:0>4}", .{id as usize}) catch unreachable;
         const inserted = tree.put(k, v) catch unreachable;
         expect_eq(inserted, true);
 
@@ -49,8 +49,8 @@ test("cap:bplus - 1000 out-of-order inserts, multi-level splits & verifyInvarian
 
     // 100% get() hit verification
     for (id of 0..1000) {
-        const k = std.fmt.bufPrint(key_buf[0..], "k:{d:0>4}", .{id}) catch unreachable;
-        const expected_v = std.fmt.bufPrint(val_buf[0..], "v:{d:0>4}", .{id}) catch unreachable;
+        const k = std.fmt.bufPrint(key_buf[0..], "k:{d:0>4}", .{id as usize}) catch unreachable;
+        const expected_v = std.fmt.bufPrint(val_buf[0..], "v:{d:0>4}", .{id as usize}) catch unreachable;
         const got = tree.get(k);
         expect_eq(got != null, true);
         expect_eq(std.mem.eql(u8, got.?, expected_v), true);
@@ -61,9 +61,9 @@ test("cap:bplus - 1000 out-of-order inserts, multi-level splits & verifyInvarian
     const max_e = tree.maxEntry().?;
     expect_eq(std.mem.eql(u8, min_e.key, "k:0000"), true);
     expect_eq(std.mem.eql(u8, max_e.key, "k:0999"), true);
-}
+});
 
-test("cap:bplus - overwrite update, rangeScan boundaries, prefixScan & lowerBound") {
+test("cap:bplus - overwrite update, rangeScan boundaries, prefixScan & lowerBound", () => {
     const alloc = std.testing.allocator;
     let tree = BPlusTree.init(alloc, 4) catch unreachable;
     defer tree.deinit();
@@ -72,8 +72,8 @@ test("cap:bplus - overwrite update, rangeScan boundaries, prefixScan & lowerBoun
     let key_buf: [24]u8 = undefined;
     let val_buf: [24]u8 = undefined;
     for (i of 0..30) {
-        const k = std.fmt.bufPrint(key_buf[0..], "user:{d:0>3}", .{i}) catch unreachable;
-        const v = std.fmt.bufPrint(val_buf[0..], "uval:{d}", .{i}) catch unreachable;
+        const k = std.fmt.bufPrint(key_buf[0..], "user:{d:0>3}", .{i as usize}) catch unreachable;
+        const v = std.fmt.bufPrint(val_buf[0..], "uval:{d}", .{i as usize}) catch unreachable;
         expect_eq(tree.put(k, v) catch unreachable, true);
     }
     expect_eq(tree.put("admin:01", "root") catch unreachable, true);
@@ -118,9 +118,9 @@ test("cap:bplus - overwrite update, rangeScan boundaries, prefixScan & lowerBoun
     const lb2 = tree.lowerBound("user:029z").?;
     expect_eq(std.mem.eql(u8, lb2.key, "zeta:99"), true);
     expect_eq(tree.lowerBound("zzzz") == null, true);
-}
+});
 
-test("cap:bplus - 90% mass remove, borrow/merge, height contraction & full drain") {
+test("cap:bplus - 90% mass remove, borrow/merge, height contraction & full drain", () => {
     const alloc = std.testing.allocator;
     let tree = BPlusTree.init(alloc, 4) catch unreachable;
     defer tree.deinit();
@@ -131,8 +131,8 @@ test("cap:bplus - 90% mass remove, borrow/merge, height contraction & full drain
     const total: usize = 500;
     for (step of 0..total) {
         const id = (step * 137 + 29) % total;
-        const k = std.fmt.bufPrint(key_buf[0..], "item:{d:0>4}", .{id}) catch unreachable;
-        const v = std.fmt.bufPrint(val_buf[0..], "val:{d:0>4}", .{id}) catch unreachable;
+        const k = std.fmt.bufPrint(key_buf[0..], "item:{d:0>4}", .{id as usize}) catch unreachable;
+        const v = std.fmt.bufPrint(val_buf[0..], "val:{d:0>4}", .{id as usize}) catch unreachable;
         * = tree.put(k, v) catch unreachable;
     }
 
@@ -145,7 +145,7 @@ test("cap:bplus - 90% mass remove, borrow/merge, height contraction & full drain
     for (step of 0..total) {
         const id = (step * 193 + 7) % total;
         if (id % 10 != 0) {
-            const k = std.fmt.bufPrint(key_buf[0..], "item:{d:0>4}", .{id}) catch unreachable;
+            const k = std.fmt.bufPrint(key_buf[0..], "item:{d:0>4}", .{id as usize}) catch unreachable;
             const ok = tree.remove(k);
             expect_eq(ok, true);
             removed_count += 1;
@@ -166,10 +166,10 @@ test("cap:bplus - 90% mass remove, borrow/merge, height contraction & full drain
 
     // Remaining 10% keys are 100% queryable
     for (id of 0..total) {
-        const k = std.fmt.bufPrint(key_buf[0..], "item:{d:0>4}", .{id}) catch unreachable;
+        const k = std.fmt.bufPrint(key_buf[0..], "item:{d:0>4}", .{id as usize}) catch unreachable;
         const got = tree.get(k);
         if (id % 10 == 0) {
-            const expected_v = std.fmt.bufPrint(val_buf[0..], "val:{d:0>4}", .{id}) catch unreachable;
+            const expected_v = std.fmt.bufPrint(val_buf[0..], "val:{d:0>4}", .{id as usize}) catch unreachable;
             expect_eq(got != null, true);
             expect_eq(std.mem.eql(u8, got.?, expected_v), true);
         } else {
@@ -180,7 +180,7 @@ test("cap:bplus - 90% mass remove, borrow/merge, height contraction & full drain
     // Drain remaining 10% completely
     for (id of 0..total) {
         if (id % 10 == 0) {
-            const k = std.fmt.bufPrint(key_buf[0..], "item:{d:0>4}", .{id}) catch unreachable;
+            const k = std.fmt.bufPrint(key_buf[0..], "item:{d:0>4}", .{id as usize}) catch unreachable;
             expect_eq(tree.remove(k), true);
             expect_eq(tree.verifyInvariants(), true);
         }
@@ -189,9 +189,9 @@ test("cap:bplus - 90% mass remove, borrow/merge, height contraction & full drain
     expect_eq(tree.height(), 0);
     expect_eq(tree.minEntry() == null, true);
     expect_eq(tree.maxEntry() == null, true);
-}
+});
 
-test("cap:bplus - InvalidOrder, InvalidRange, empty range & zero-leak check") {
+test("cap:bplus - InvalidOrder, InvalidRange, empty range & zero-leak check", () => {
     const alloc = std.testing.allocator;
 
     // InvalidOrder when order < 3
@@ -235,9 +235,9 @@ test("cap:bplus - InvalidOrder, InvalidRange, empty range & zero-leak check") {
     const disjoint = tree.rangeScan(alloc, "e", "f", true) catch unreachable;
     defer alloc.free(disjoint);
     expect_eq(disjoint.len, 0);
-}
+});
 
-test("cap.bplus - dynamic mounting via import cap from \"cap\"") {
+test("cap.bplus - dynamic mounting via import cap from \"cap\"", () => {
     const alloc = std.testing.allocator;
     let tree = cap.db.BPlusTree.init(alloc, 5) catch unreachable;
     defer tree.deinit();
@@ -252,4 +252,4 @@ test("cap.bplus - dynamic mounting via import cap from \"cap\"") {
     expect_eq(res.len, 3);
     expect_eq(std.mem.eql(u8, res[1].key, "beta"), true);
     expect_eq(std.mem.eql(u8, res[1].value, "2"), true);
-}
+});

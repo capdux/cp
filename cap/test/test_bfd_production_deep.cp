@@ -39,7 +39,7 @@ fn strEq(a: []const u8, b: []const u8): bool {
     return true;
 }
 
-test("bfd: unauthenticated 24B control packet + flags/diag/state + detectionTimeUs") {
+test("bfd: unauthenticated 24B control packet + flags/diag/state + detectionTimeUs", () => {
     expect_eq(BFD_UDP_PORT_SINGLE_HOP, 3784);
     expect_eq(BFD_UDP_PORT_ECHO, 3785);
     expect_eq(BFD_UDP_PORT_MULTI_HOP, 4784);
@@ -86,9 +86,9 @@ test("bfd: unauthenticated 24B control packet + flags/diag/state + detectionTime
     } else {
         expect_eq(true, false);
     }
-}
+});
 
-test("bfd: Simple Password authentication section (type 1)") {
+test("bfd: Simple Password authentication section (type 1)", () => {
     // 24B header + 9B Simple Password auth (Type=1, Len=9, KeyID=7, "secret") = 33B
     let pkt: [33]u8 = [
         0x20, 0x94, 0x05, 0x21, // Vers=1, Diag=0; Sta=2 (Init=0x80) | F=1 (0x10) | A=1 (0x04) = 0x94; Mult=5; Len=33
@@ -118,9 +118,9 @@ test("bfd: Simple Password authentication section (type 1)") {
     } else {
         expect_eq(true, false);
     }
-}
+});
 
-test("bfd: Keyed MD5 (type 2) & Meticulous Keyed MD5 (type 3)") {
+test("bfd: Keyed MD5 (type 2) & Meticulous Keyed MD5 (type 3)", () => {
     // 24B header + 24B Keyed MD5 auth = 48B
     let pkt: [48]u8 = [0; 48];
     pkt[0] = 0x21; // Vers=1, Diag=1 (control_detection_time_expired)
@@ -165,9 +165,9 @@ test("bfd: Keyed MD5 (type 2) & Meticulous Keyed MD5 (type 3)") {
     } else {
         expect_eq(true, false);
     }
-}
+});
 
-test("bfd: Keyed SHA-1 (type 4) & Meticulous Keyed SHA-1 (type 5)") {
+test("bfd: Keyed SHA-1 (type 4) & Meticulous Keyed SHA-1 (type 5)", () => {
     // 24B header + 28B Keyed SHA-1 auth = 52B
     let pkt: [52]u8 = [0; 52];
     pkt[0] = 0x27; // Vers=1, Diag=7 (administratively_down)
@@ -212,9 +212,9 @@ test("bfd: Keyed SHA-1 (type 4) & Meticulous Keyed SHA-1 (type 5)") {
     } else {
         expect_eq(true, false);
     }
-}
+});
 
-test("bfd: strict RFC 5880 header guards (version, mult, multipoint, disc, len)") {
+test("bfd: strict RFC 5880 header guards (version, mult, multipoint, disc, len)", () => {
     let base: [24]u8 = [0; 24];
     base[0] = 0x20; // Vers=1
     base[1] = 0xC0; // Sta=Up
@@ -263,9 +263,9 @@ test("bfd: strict RFC 5880 header guards (version, mult, multipoint, disc, len)"
     bad_extra[3] = 28;
     bad_extra[7] = 1;
     expect_eq(parseBfd(bad_extra[0..28]) == null, true);
-}
+});
 
-test("bfd: malformed & truncated Auth section guards") {
+test("bfd: malformed & truncated Auth section guards", () => {
     // 1. Keyed MD5 with auth_len = 20 (< 24) -> rejected
     let bad_md5: [44]u8 = [0; 44];
     bad_md5[0] = 0x20; bad_md5[1] = 0xC4; bad_md5[2] = 3; bad_md5[3] = 44; bad_md5[7] = 1;
@@ -289,4 +289,4 @@ test("bfd: malformed & truncated Auth section guards") {
     bad_mismatch[0] = 0x20; bad_mismatch[1] = 0xC4; bad_mismatch[2] = 3; bad_mismatch[3] = 32; bad_mismatch[7] = 1;
     bad_mismatch[24] = 1; bad_mismatch[25] = 6;
     expect_eq(parseBfd(bad_mismatch[0..32]) == null, true);
-}
+});

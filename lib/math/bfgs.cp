@@ -2,7 +2,7 @@
 // Origin: Pure-CP Stdlib (Zero-Alloc Quasi-Newton Optimization: Full BFGS, Limited-Memory L-BFGS, Strong Wolfe Line Search & Central Finite-Diff Gradient) | Created: 2026-11-22
 
 /// Objective + gradient callback: evaluates `f(x)`, writes gradient into `grad_out[0..x.len]`, and returns `f(x)`.
-pub type ValueGradFn = fn(x: []const f64, grad_out: *[]f64): f64;
+pub type ValueGradFn = fn(x: []const f64, grad_out: []f64): f64;
 
 /// Value-only objective callback used by `finiteDiffGradient`.
 pub type ValueOnlyFn = fn(x: []const f64): f64;
@@ -122,16 +122,16 @@ fn evalAlongRay(
     dir: []const f64,
     alpha: f64,
     n: usize,
-    x_next: *[]f64,
-    grad_next: *[]f64,
+    x_next: []f64,
+    grad_next: []f64,
 ): f64? {
     let i: usize = 0;
     while (i < n) {
-        x_next.*[i] = x[i] + alpha * dir[i];
+        x_next[i] = x[i] + alpha * dir[i];
         i += 1;
     }
-    const fv = fg(x_next.*[0..n], grad_next);
-    if (!isFiniteF64(fv) || !vecAllFinite(grad_next.*[0..n], n)) {
+    const fv = fg(x_next[0..n], grad_next);
+    if (!isFiniteF64(fv) || !vecAllFinite(grad_next[0..n], n)) {
         return null;
     }
     return fv;
@@ -146,8 +146,8 @@ fn strongWolfeLineSearch(
     dir: []const f64,
     n: usize,
     cfg: BfgsConfig,
-    x_next: *[]f64,
-    grad_next: *[]f64,
+    x_next: []f64,
+    grad_next: []f64,
 ): LineSearchOutcome {
     const c1 = cfg.c1_armijo;
     const c2 = cfg.c2_wolfe;
@@ -168,7 +168,7 @@ fn strongWolfeLineSearch(
         }
         const fv = fv_opt ?? f0;
         evals += 1;
-        const dg = vecDot(grad_next.*[0..n], dir, n);
+        const dg = vecDot(grad_next[0..n], dir, n);
 
         if (fv > f0 + c1 * alpha * dg0 || (ls > 0 && fv >= f_prev)) {
             // Zoom on [a_prev, alpha]
@@ -188,7 +188,7 @@ fn strongWolfeLineSearch(
                 evals += 1;
                 best_a = a_mid;
                 best_f = f_mid;
-                const dg_mid = vecDot(grad_next.*[0..n], dir, n);
+                const dg_mid = vecDot(grad_next[0..n], dir, n);
 
                 if (f_mid > f0 + c1 * a_mid * dg0 || f_mid >= f_lo) {
                     z_hi = a_mid;
@@ -232,7 +232,7 @@ fn strongWolfeLineSearch(
                 evals += 1;
                 best_a = a_mid;
                 best_f = f_mid;
-                const dg_mid = vecDot(grad_next.*[0..n], dir, n);
+                const dg_mid = vecDot(grad_next[0..n], dir, n);
 
                 if (f_mid > f0 + c1 * a_mid * dg0 || f_mid >= f_lo) {
                     z_hi = a_mid;
@@ -275,12 +275,12 @@ fn strongWolfeLineSearch(
     return LineSearchOutcome { ok: false, alpha: 0.0, f_val: f0, evals: evals };
 }
 
-fn resetIdentity(h_inv: *[]f64, n: usize, scale: f64) {
+fn resetIdentity(h_inv: []f64, n: usize, scale: f64) {
     let i: usize = 0;
     while (i < n) {
         let j: usize = 0;
         while (j < n) {
-            h_inv.*[i * n + j] = if (i == j) scale else 0.0;
+            h_inv[i * n + j] = if (i == j) scale else 0.0;
             j += 1;
         }
         i += 1;
@@ -293,12 +293,12 @@ fn resetIdentity(h_inv: *[]f64, n: usize, scale: f64) {
 pub fn bfgsMinimize(
     fg: ValueGradFn,
     x0: []const f64,
-    x_out: *[]f64,
+    x_out: []f64,
     cfg: BfgsConfig,
     ws: *BfgsWorkspace,
 ): BfgsResult? {
     const n = x0.len;
-    if (n == 0 || x_out.*.len < n || !validateConfig(cfg)) {
+    if (n == 0 || x_out.len < n || !validateConfig(cfg)) {
         return null;
     }
     if (
@@ -319,18 +319,18 @@ pub fn bfgsMinimize(
 
     let i: usize = 0;
     while (i < n) {
-        x_out.*[i] = x0[i];
+        x_out[i] = x0[i];
         i += 1;
     }
 
     let h_slice: []f64 = ws.h_inv;
-    resetIdentity(&h_slice, n, 1.0);
+    resetIdentity(h_slice, n, 1.0);
 
     let g_slice: []f64 = ws.grad;
     let gn_slice: []f64 = ws.grad_next;
     let xn_slice: []f64 = ws.x_next;
 
-    let f_cur = fg(x_out.*[0..n], &g_slice);
+    let f_cur = fg(x_out[0..n], g_slice);
     let evals: usize = 1;
     if (!isFiniteF64(f_cur) || !vecAllFinite(g_slice[0..n], n)) {
         return null;
@@ -358,7 +358,7 @@ pub fn bfgsMinimize(
         let dg = vecDot(g_slice[0..n], ws.dir[0..n], n);
         if (dg >= 0.0) {
             // Reset to steepest descent if numerical drift broke descent property
-            resetIdentity(&h_slice, n, 1.0);
+            resetIdentity(h_slice, n, 1.0);
             i = 0;
             while (i < n) {
                 ws.dir[i] = 0.0 - g_slice[i];
@@ -367,7 +367,7 @@ pub fn bfgsMinimize(
             dg = vecDot(g_slice[0..n], ws.dir[0..n], n);
         }
 
-        const ls = strongWolfeLineSearch(fg, x_out.*[0..n], f_cur, dg, ws.dir[0..n], n, cfg, &xn_slice, &gn_slice);
+        const ls = strongWolfeLineSearch(fg, x_out[0..n], f_cur, dg, ws.dir[0..n], n, cfg, xn_slice, gn_slice);
         evals += ls.evals;
         if (!ls.ok) {
             break;
@@ -376,9 +376,9 @@ pub fn bfgsMinimize(
         // s = x_next - x, y = grad_next - grad
         i = 0;
         while (i < n) {
-            ws.s[i] = xn_slice[i] - x_out.*[i];
+            ws.s[i] = xn_slice[i] - x_out[i];
             ws.y[i] = gn_slice[i] - g_slice[i];
-            x_out.*[i] = xn_slice[i];
+            x_out[i] = xn_slice[i];
             g_slice[i] = gn_slice[i];
             i += 1;
         }
@@ -404,7 +404,7 @@ pub fn bfgsMinimize(
             if (first_update) {
                 const yy = y_norm * y_norm;
                 if (yy > 0.0) {
-                    resetIdentity(&h_slice, n, sy / yy);
+                    resetIdentity(h_slice, n, sy / yy);
                 }
                 first_update = false;
             }
@@ -456,12 +456,12 @@ pub fn lbfgsMinimize(
     fg: ValueGradFn,
     x0: []const f64,
     m: usize,
-    x_out: *[]f64,
+    x_out: []f64,
     cfg: BfgsConfig,
     ws: *LbfgsWorkspace,
 ): BfgsResult? {
     const n = x0.len;
-    if (n == 0 || m == 0 || x_out.*.len < n || !validateConfig(cfg)) {
+    if (n == 0 || m == 0 || x_out.len < n || !validateConfig(cfg)) {
         return null;
     }
     if (
@@ -482,7 +482,7 @@ pub fn lbfgsMinimize(
 
     let i: usize = 0;
     while (i < n) {
-        x_out.*[i] = x0[i];
+        x_out[i] = x0[i];
         i += 1;
     }
 
@@ -490,7 +490,7 @@ pub fn lbfgsMinimize(
     let gn_slice: []f64 = ws.grad_next;
     let xn_slice: []f64 = ws.x_next;
 
-    let f_cur = fg(x_out.*[0..n], &g_slice);
+    let f_cur = fg(x_out[0..n], g_slice);
     let evals: usize = 1;
     if (!isFiniteF64(f_cur) || !vecAllFinite(g_slice[0..n], n)) {
         return null;
@@ -570,7 +570,7 @@ pub fn lbfgsMinimize(
             dg = vecDot(g_slice[0..n], ws.dir[0..n], n);
         }
 
-        const ls = strongWolfeLineSearch(fg, x_out.*[0..n], f_cur, dg, ws.dir[0..n], n, cfg, &xn_slice, &gn_slice);
+        const ls = strongWolfeLineSearch(fg, x_out[0..n], f_cur, dg, ws.dir[0..n], n, cfg, xn_slice, gn_slice);
         evals += ls.evals;
         if (!ls.ok) {
             break;
@@ -583,14 +583,14 @@ pub fn lbfgsMinimize(
         let yy: f64 = 0.0;
         i = 0;
         while (i < n) {
-            const si = xn_slice[i] - x_out.*[i];
+            const si = xn_slice[i] - x_out[i];
             const yi = gn_slice[i] - g_slice[i];
             ws.s_hist[slot_off + i] = si;
             ws.y_hist[slot_off + i] = yi;
             sy += si * yi;
             ss += si * si;
             yy += yi * yi;
-            x_out.*[i] = xn_slice[i];
+            x_out[i] = xn_slice[i];
             g_slice[i] = gn_slice[i];
             i += 1;
         }
@@ -633,11 +633,11 @@ pub fn finiteDiffGradient(
     f: ValueOnlyFn,
     x: []const f64,
     eps: f64,
-    x_scratch: *[]f64,
-    grad_out: *[]f64,
+    x_scratch: []f64,
+    grad_out: []f64,
 ): bool {
     const n = x.len;
-    if (n == 0 || !isFiniteF64(eps) || eps <= 0.0 || x_scratch.*.len < n || grad_out.*.len < n) {
+    if (n == 0 || !isFiniteF64(eps) || eps <= 0.0 || x_scratch.len < n || grad_out.len < n) {
         return false;
     }
     if (!vecAllFinite(x, n)) {
@@ -646,7 +646,7 @@ pub fn finiteDiffGradient(
 
     let i: usize = 0;
     while (i < n) {
-        x_scratch.*[i] = x[i];
+        x_scratch[i] = x[i];
         i += 1;
     }
 
@@ -654,15 +654,15 @@ pub fn finiteDiffGradient(
     i = 0;
     while (i < n) {
         const orig = x[i];
-        x_scratch.*[i] = orig + eps;
-        const fp = f(x_scratch.*[0..n]);
-        x_scratch.*[i] = orig - eps;
-        const fm = f(x_scratch.*[0..n]);
-        x_scratch.*[i] = orig;
+        x_scratch[i] = orig + eps;
+        const fp = f(x_scratch[0..n]);
+        x_scratch[i] = orig - eps;
+        const fm = f(x_scratch[0..n]);
+        x_scratch[i] = orig;
         if (!isFiniteF64(fp) || !isFiniteF64(fm)) {
             return false;
         }
-        grad_out.*[i] = (fp - fm) * inv_2eps;
+        grad_out[i] = (fp - fm) * inv_2eps;
         i += 1;
     }
 

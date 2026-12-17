@@ -429,3 +429,9 @@
 
 ### 新增 (Added — 2026-12-18 Batch 57a)
 - `packages/@cap/agent-scheduler/{cap.json,src/index.cp,README.md,README_zh.md}`、`cap/test/testCapAgentScheduler.cp`（已注册至 `packages/registry.json`）：新增 100% 纯 CP 零 FFI 多租户 Agent Cron/心跳/延迟作业调度器 `@cap/agent-scheduler`（1,160 行：16B 位掩码 5 段 Cron 引擎与闰年 UTC 日历计算、FNV-1a 确定性防惊群抖动、错失窗口合并、Zstd 休眠检查点实测 60 作业 `13,928B -> 878B` **15.86x** 压缩率、`DebugAllocator` 零泄漏 **5/5 PASS**）。
+
+### 修改 (Changed — 2026-12-18 Batch 56b)
+- `lib/binfmt/binarySchema.cp`、`lib/bloburl/bloburl.cp`、`lib/db/bplus.cp`、`lib/ds/bimap.cp`、`lib/gfx/bezier.cp`、`lib/graph/bipartite.cp`、`lib/math/{anneal,bfgs,biquad}.cp`、`lib/text/bm25Tokenizer.cp` 与 17 个 `test_{aho*,anneal,base58_check,base85,bdf,bech32,bezier,bfd,bfgs,bimap,bipartite,biquad,bitstream,bloburl,bm25,bplus}_production_deep.cp`：完成 `binarySchema` Zig 0.17 `@typeInfo`/`field_names` 迁移、`bezier` 16 段 Gauss-Legendre 弧长精度升级（`< 1e-9`）、`bimap`/`bplus`/`bm25Tokenizer` 与 10 个标准库加固，A/B 领域深度矩阵 **40/40 PASS**（原 22/40）。
+
+### 新增 (Added — 2026-12-18 Batch 58a)
+- `packages/@cap/agent-egress-relay/{cap.json,src/index.cp,README.md,README_zh.md}`、`cap/test/testCapAgentEgressRelay.cp`（已注册至 `packages/registry.json`）：新增 100% 纯 CP 零 FFI 多租户 BYO-Edge 防封号大模型出口中继与路由包 `@cap/agent-egress-relay`（983 行：ChaCha20-Poly1305 AEAD `"CRLY"` 隧道帧封解包、严格租户路由隔离、EWMA 延迟观测与 3 次连续失败熔断器、边缘节点故障切换链、Zstd `"CRA1"` 审计日志实测 **3.85x** 压缩率、`DebugAllocator` 零泄漏 **5/5 PASS**）。

@@ -18,7 +18,7 @@ import {
     AhoCorasick,
 } from "cap:text";
 
-test("cap:aho - classic he/she/his/hers overlapping findAll and failure links") {
+test("cap:aho - classic he/she/his/hers overlapping findAll and failure links", () => {
     const alloc = std.testing.allocator;
     let ac = AhoCorasick.init(alloc);
     defer ac.deinit();
@@ -63,9 +63,9 @@ test("cap:aho - classic he/she/his/hers overlapping findAll and failure links") 
     const empty_matches = ac.findAll(alloc, "") catch unreachable;
     defer alloc.free(empty_matches);
     expect_eq(empty_matches.len, 0);
-}
+});
 
-test("cap:aho - LeftmostLongest vs LeftmostFirst non-overlapping disambiguation") {
+test("cap:aho - LeftmostLongest vs LeftmostFirst non-overlapping disambiguation", () => {
     const alloc = std.testing.allocator;
 
     // Case A: "ab" (id=0) vs "abcd" (id=1) on "abcd"
@@ -107,9 +107,9 @@ test("cap:aho - LeftmostLongest vs LeftmostFirst non-overlapping disambiguation"
     expect_eq(hits2[0].pattern_id, 1);
     expect_eq(hits2[0].start, 0);
     expect_eq(hits2[0].end, 4);
-}
+});
 
-test("cap:aho - containsAny zero-alloc short-circuit, replaceAll, and initCaseInsensitive") {
+test("cap:aho - containsAny zero-alloc short-circuit, replaceAll, and initCaseInsensitive", () => {
     const alloc = std.testing.allocator;
     let ac = AhoCorasick.initCaseInsensitive(alloc);
     defer ac.deinit();
@@ -130,9 +130,9 @@ test("cap:aho - containsAny zero-alloc short-circuit, replaceAll, and initCaseIn
     const unchanged = ac.replaceAll(alloc, "nothing to replace", "***") catch unreachable;
     defer alloc.free(unchanged);
     expect_eq(std.mem.eql(u8, unchanged, "nothing to replace"), true);
-}
+});
 
-test("cap:aho - error interception and 550-pattern large dictionary linear scan") {
+test("cap:aho - error interception and 550-pattern large dictionary linear scan", () => {
     const alloc = std.testing.allocator;
     let ac = AhoCorasick.init(alloc);
     defer ac.deinit();
@@ -180,9 +180,9 @@ test("cap:aho - error interception and 550-pattern large dictionary linear scan"
     expect_eq(hits[0].pattern_id, 0);
     expect_eq(hits[1].pattern_id, 274);
     expect_eq(hits[2].pattern_id, 549);
-}
+});
 
-test("cap:aho - cap.aho dynamic namespace mounting and AhoBuilder zero-leak") {
+test("cap:aho - cap.aho dynamic namespace mounting and AhoBuilder zero-leak", () => {
     const alloc = std.testing.allocator;
 
     let builder = cap.text.AhoBuilder.init(alloc);
@@ -207,4 +207,4 @@ test("cap:aho - cap.aho dynamic namespace mounting and AhoBuilder zero-leak") {
     expect_eq(hits[1].pattern_id, 2); // "beam"
     expect_eq(hits[1].start, 8);
     expect_eq(hits[1].end, 12);
-}
+});

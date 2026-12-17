@@ -221,7 +221,7 @@ pub struct QuadBezier {
 
     /// Computes arc length over `[0, 1]` via composite 5-point Gauss-Legendre quadrature.
     fn arcLength(): f64 {
-        const segs: usize = 4;
+        const segs: usize = 16;
         const step: f64 = 1.0 / (segs as f64);
         let total: f64 = 0.0;
         let s: usize = 0;
@@ -391,7 +391,7 @@ pub struct CubicBezier {
         if (t_end <= 0.0) {
             return 0.0;
         }
-        const segs: usize = 4;
+        const segs: usize = 16;
         const step = t_end / (segs as f64);
         let total: f64 = 0.0;
         let s: usize = 0;

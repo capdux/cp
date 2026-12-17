@@ -423,3 +423,13 @@
 
 - **思路**：补齐 CapClaw/Capdux 多租户常驻心跳与定时技能底座，交付 `@cap/agent-scheduler`（1,160 行纯 CP、零 FFI、`~init()`/`deinit()` RAII），采用 16B 位掩码 Cron 表达式、FNV-1a 确定性防惊群抖动、错失窗口合并与 Zstd 休眠检查点（60 作业 13,928B → 878B，**15.86x** 压缩）。
 - **验证**：`testCapAgentScheduler.cp` **5/5 PASS**（956ms，`DebugAllocator` 零内存泄漏），已注册至 `packages/registry.json` 并提交推送。
+
+## 2026-12-18 (Batch 56b) — A/B Domain (Age/Aho/Base58/Bech32/Bezier/BFGS/BM25/Borsh/BPF/BPlus) (40/40) 深度套件全绿
+
+- **思路**：清扫 40 个 A/B 领域深度套件（原 22/40 → **40/40 PASS**），完成 10 个标准库文件修复（含 `binarySchema` Zig 0.17 迁移、`bezier` 16 段 Gauss-Legendre 弧长精度升级、`bimap`/`bplus`/`bm25Tokenizer`/`anneal`/`bfgs`/`biquad`/`bipartite`/`bloburl`）与 17 个测试套件对齐。
+- **验证**：40 个深度套件联合跑测 **40/40 PASS**（28.5s），已提交推送。
+
+## 2026-12-18 (Batch 58a) — `@cap/agent-egress-relay` 纯 CP 多租户 BYO-Edge 防封号大模型出口中继交付
+
+- **思路**：针对上万租户共享单台 Capdux 服务器直连大模型易触发封 IP/封号的核心痛点，交付 `@cap/agent-egress-relay`（983 行纯 CP、零 FFI、`~init()`/`deinit()` RAII），实现 ChaCha20-Poly1305 AEAD `"CRLY"` 隧道帧加密与防重放、严格租户出口隔离、EWMA 延迟打分与 3-strike 熔断/故障切换链，以及基于 `cap:pack` Zstd 的 `"CRA1"` 审计日志压缩（实测 **3.85x**）。
+- **验证**：`testCapAgentEgressRelay.cp` **5/5 PASS**（902ms，`DebugAllocator` 零内存泄漏），已注册至 `packages/registry.json` 并提交推送。

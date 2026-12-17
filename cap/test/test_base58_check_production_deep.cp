@@ -4,19 +4,19 @@ import { test, expect_eq } from "cap:test";
 import cap from "cap";
 import { Base58Error, encode, decode, encodeCheck, decodeCheck } from "cap:finance";
 
-test "base58_check: raw Base58 encode/decode with leading zero bytes" {
+test("base58_check: raw Base58 encode/decode with leading zero bytes", () => {
     const alloc = std.testing.allocator;
     const raw: [5]u8 = [ 0x00, 0x00, 0x01, 0x02, 0x03 ];
-    const enc = try encode(alloc, &raw);
+    const enc = encode(alloc, &raw)?;
     defer alloc.free(enc);
-    try expect_eq(enc[0] == '1' and enc[1] == '1', true);
+    expect_eq(enc[0] == '1' && enc[1] == '1', true);
 
-    const out = try decode(alloc, enc);
+    const out = decode(alloc, enc)?;
     defer alloc.free(out);
-    try expect_eq(std.mem.eql(u8, out, &raw), true);
-}
+    expect_eq(std.mem.eql(u8, out, &raw), true);
+});
 
-test "base58_check: Bitcoin Genesis P2PKH address official vector" {
+test("base58_check: Bitcoin Genesis P2PKH address official vector", () => {
     const alloc = std.testing.allocator;
     // Satoshi's Genesis block P2PKH hash160 -> 1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa
     const hash160: [20]u8 = [
@@ -24,45 +24,45 @@ test "base58_check: Bitcoin Genesis P2PKH address official vector" {
         0x42, 0x53, 0x99, 0xeb, 0xf6, 0xf0, 0xfb, 0x50,
         0xeb, 0xb8, 0x8f, 0x18,
     ];
-    const addr = try encodeCheck(alloc, 0x00, &hash160);
+    const addr = encodeCheck(alloc, 0x00, &hash160)?;
     defer alloc.free(addr);
-    try expect_eq(std.mem.eql(u8, addr, "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa"), true);
+    expect_eq(std.mem.eql(u8, addr, "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa"), true);
 
-    const decoded = try decodeCheck(alloc, addr);
+    const decoded = decodeCheck(alloc, addr)?;
     defer decoded.deinit(alloc);
-    try expect_eq(decoded.version, 0x00);
-    try expect_eq(std.mem.eql(u8, decoded.payload, &hash160), true);
-}
+    expect_eq(decoded.version, 0x00 as u8);
+    expect_eq(std.mem.eql(u8, decoded.payload, &hash160), true);
+});
 
-test "base58_check: rejects corrupted checksum & invalid characters" {
+test("base58_check: rejects corrupted checksum & invalid characters", () => {
     const alloc = std.testing.allocator;
     // Flip last char 'a' -> 'b'
-    try expect_eq(decodeCheck(alloc, "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNb") == Base58Error.InvalidChecksum, true);
+    std.testing.expectError(Base58Error.InvalidChecksum, decodeCheck(alloc, "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNb"))?;
     // '0', 'O', 'I', 'l' are forbidden in Base58
-    try expect_eq(decode(alloc, "0OIl") == Base58Error.InvalidCharacter, true);
-    try expect_eq(decodeCheck(alloc, "11") == Base58Error.PayloadTooShort, true);
-}
+    std.testing.expectError(Base58Error.InvalidCharacter, decode(alloc, "0OIl"))?;
+    std.testing.expectError(Base58Error.PayloadTooShort, decodeCheck(alloc, "11"))?;
+});
 
-test "base58_check: empty input and versioned WIF-style payload" {
+test("base58_check: empty input and versioned WIF-style payload", () => {
     const alloc = std.testing.allocator;
-    const empty_enc = try encode(alloc, "");
+    const empty_enc = encode(alloc, "")?;
     defer alloc.free(empty_enc);
-    try expect_eq(empty_enc.len, 0);
+    expect_eq(empty_enc.len, 0 as usize);
 
-    const wif = try encodeCheck(alloc, 0x80, "secret-key-32-bytes-placeholder!");
+    const wif = encodeCheck(alloc, 0x80, "secret-key-32-bytes-placeholder!")?;
     defer alloc.free(wif);
-    try expect_eq(wif[0] == '5' or wif[0] == 'K' or wif[0] == 'L', true);
-    const dec_wif = try decodeCheck(alloc, wif);
+    expect_eq(wif[0] == '5' || wif[0] == 'K' || wif[0] == 'L', true);
+    const dec_wif = decodeCheck(alloc, wif)?;
     defer dec_wif.deinit(alloc);
-    try expect_eq(dec_wif.version, 0x80);
-}
+    expect_eq(dec_wif.version, 0x80 as u8);
+});
 
-test "base58_check: cap.base58_check dynamic mount & zero leak" {
+test("base58_check: cap.base58_check dynamic mount & zero leak", () => {
     const alloc = std.testing.allocator;
-    const enc = try cap.finance.encodeCheck(alloc, 0x05, "p2sh-payload-20bytes");
+    const enc = cap.finance.encodeCheck(alloc, 0x05, "p2sh-payload-20bytes")?;
     defer alloc.free(enc);
-    const dec_res = try cap.finance.decodeCheck(alloc, enc);
+    const dec_res = cap.finance.decodeCheck(alloc, enc)?;
     defer dec_res.deinit(alloc);
-    try expect_eq(dec_res.version, 0x05);
-    try expect_eq(std.mem.eql(u8, dec_res.payload, "p2sh-payload-20bytes"), true);
-}
+    expect_eq(dec_res.version, 0x05 as u8);
+    expect_eq(std.mem.eql(u8, dec_res.payload, "p2sh-payload-20bytes"), true);
+});

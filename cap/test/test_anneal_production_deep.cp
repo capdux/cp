@@ -96,9 +96,9 @@ test("1. All 4 cooling schedules decrease monotonically and metropolisAccept obe
 });
 
 test("2. 2D Rastrigin: annealContinuous escapes local minimum (3, -3) to global minimum (0, 0)", () => {
-    const x0 = [3.0, -3.0];
-    const lower = [-5.12, -5.12];
-    const upper = [5.12, 5.12];
+    const x0: [2]f64 = [3.0, -3.0];
+    const lower: [2]f64 = [-5.12, -5.12];
+    const upper: [2]f64 = [5.12, 5.12];
     let best_x: [2]f64 = std.mem.zeroes([2]f64);
     let curr: [2]f64 = std.mem.zeroes([2]f64);
     let cand: [2]f64 = std.mem.zeroes([2]f64);
@@ -114,7 +114,7 @@ test("2. 2D Rastrigin: annealContinuous escapes local minimum (3, -3) to global 
     cfg.max_steps = 8000;
     cfg.seed = 2026;
 
-    const res = annealContinuous(rastrigin2dObj, x0[0..], lower[0..], upper[0..], cfg, &best_s, &curr_s, &cand_s) ?? unreachable;
+    const res = annealContinuous(rastrigin2dObj, x0[0..], lower[0..], upper[0..], cfg, best_s, curr_s, cand_s) ?? unreachable;
     expect_eq(res.best_energy < 1.0e-4, true);
     expect_eq(absF64(best_x[0]) < 1.0e-2, true);
     expect_eq(absF64(best_x[1]) < 1.0e-2, true);
@@ -122,9 +122,9 @@ test("2. 2D Rastrigin: annealContinuous escapes local minimum (3, -3) to global 
 });
 
 test("3. 4D Sphere convergence & strict box constraints enforcement", () => {
-    const x0 = [3.0, -2.5, 1.8, -3.2];
-    const lower = [-4.0, -4.0, -4.0, -4.0];
-    const upper = [4.0, 4.0, 4.0, 4.0];
+    const x0: [4]f64 = [3.0, -2.5, 1.8, -3.2];
+    const lower: [4]f64 = [-4.0, -4.0, -4.0, -4.0];
+    const upper: [4]f64 = [4.0, 4.0, 4.0, 4.0];
     let best_x: [4]f64 = std.mem.zeroes([4]f64);
     let curr: [4]f64 = std.mem.zeroes([4]f64);
     let cand: [4]f64 = std.mem.zeroes([4]f64);
@@ -140,7 +140,7 @@ test("3. 4D Sphere convergence & strict box constraints enforcement", () => {
     cfg.max_steps = 8000;
     cfg.seed = 777;
 
-    const res = annealContinuous(sphereObj, x0[0..], lower[0..], upper[0..], cfg, &best_s, &curr_s, &cand_s) ?? unreachable;
+    const res = annealContinuous(sphereObj, x0[0..], lower[0..], upper[0..], cfg, best_s, curr_s, cand_s) ?? unreachable;
     expect_eq(res.best_energy < 1.0e-4, true);
     let j: usize = 0;
     while (j < 4) {
@@ -149,9 +149,9 @@ test("3. 4D Sphere convergence & strict box constraints enforcement", () => {
     }
 
     // Optimum outside box [1, 3] x [-4, -2] must clamp strictly to corner (3, -4)
-    const bx0 = [2.0, -3.0];
-    const blo = [1.0, -4.0];
-    const bhi = [3.0, -2.0];
+    const bx0: [2]f64 = [2.0, -3.0];
+    const blo: [2]f64 = [1.0, -4.0];
+    const bhi: [2]f64 = [3.0, -2.0];
     let b_best: [2]f64 = std.mem.zeroes([2]f64);
     let b_curr: [2]f64 = std.mem.zeroes([2]f64);
     let b_cand: [2]f64 = std.mem.zeroes([2]f64);
@@ -159,7 +159,7 @@ test("3. 4D Sphere convergence & strict box constraints enforcement", () => {
     let b_curr_s: []f64 = b_curr[0..];
     let b_cand_s: []f64 = b_cand[0..];
 
-    const b_res = annealContinuous(shiftedBoxObj, bx0[0..], blo[0..], bhi[0..], cfg, &b_best_s, &b_curr_s, &b_cand_s) ?? unreachable;
+    const b_res = annealContinuous(shiftedBoxObj, bx0[0..], blo[0..], bhi[0..], cfg, b_best_s, b_curr_s, b_cand_s) ?? unreachable;
     expect_eq(b_best[0] >= blo[0] && b_best[0] <= bhi[0], true);
     expect_eq(b_best[1] >= blo[1] && b_best[1] <= bhi[1], true);
     expect_eq(absF64(b_res.best_energy - 85.0) < 1.0e-2, true);
@@ -185,7 +185,7 @@ test("4. 12-city Circle TSP permutation annealing finds exact shortest perimeter
     const exact_opt = 12.0 * 2.0 * 10.0 * std.math.sin(PI / 12.0);
     expect_eq(init_len > exact_opt * 2.0, true);
 
-    const res = annealPermutation(circleTsp12Energy, init_perm[0..], cfg, &best_s, &curr_s, &cand_s) ?? unreachable;
+    const res = annealPermutation(circleTsp12Energy, init_perm[0..], cfg, best_s, curr_s, cand_s) ?? unreachable;
     expect_eq(absF64(res.best_energy - exact_opt) < 1.0e-6, true);
 
     // Verify best_p is still a valid permutation of 0..11
@@ -200,9 +200,9 @@ test("4. 12-city Circle TSP permutation annealing finds exact shortest perimeter
 });
 
 test("5. Bit-exact determinism with identical seed for continuous & permutation SA", () => {
-    const x0 = [2.0, -2.0];
-    const lo = [-5.0, -5.0];
-    const hi = [5.0, 5.0];
+    const x0: [2]f64 = [2.0, -2.0];
+    const lo: [2]f64 = [-5.0, -5.0];
+    const hi: [2]f64 = [5.0, 5.0];
     let cfg = AnnealConfig.default();
     cfg.max_steps = 1000;
     cfg.seed = 0xFACEB00C55AA;
@@ -216,8 +216,8 @@ test("5. Bit-exact determinism with identical seed for continuous & permutation 
     let c1_s: []f64 = c1[0..];
     let d1_s: []f64 = d1[0..];
 
-    const r1 = annealContinuous(rastrigin2dObj, x0[0..], lo[0..], hi[0..], cfg, &bx1_s, &c1_s, &d1_s) ?? unreachable;
-    const r2 = annealContinuous(rastrigin2dObj, x0[0..], lo[0..], hi[0..], cfg, &bx2_s, &c1_s, &d1_s) ?? unreachable;
+    const r1 = annealContinuous(rastrigin2dObj, x0[0..], lo[0..], hi[0..], cfg, bx1_s, c1_s, d1_s) ?? unreachable;
+    const r2 = annealContinuous(rastrigin2dObj, x0[0..], lo[0..], hi[0..], cfg, bx2_s, c1_s, d1_s) ?? unreachable;
     expect_eq(r1.best_energy == r2.best_energy, true);
     expect_eq(r1.final_energy == r2.final_energy, true);
     expect_eq(r1.accepted, r2.accepted);
@@ -233,8 +233,8 @@ test("5. Bit-exact determinism with identical seed for continuous & permutation 
     let cp_s: []usize = cp[0..];
     let dp_s: []usize = dp[0..];
 
-    const p1 = annealPermutation(circleTsp12Energy, init_p[0..], cfg, &bp1_s, &cp_s, &dp_s) ?? unreachable;
-    const p2 = annealPermutation(circleTsp12Energy, init_p[0..], cfg, &bp2_s, &cp_s, &dp_s) ?? unreachable;
+    const p1 = annealPermutation(circleTsp12Energy, init_p[0..], cfg, bp1_s, cp_s, dp_s) ?? unreachable;
+    const p2 = annealPermutation(circleTsp12Energy, init_p[0..], cfg, bp2_s, cp_s, dp_s) ?? unreachable;
     expect_eq(p1.best_energy == p2.best_energy, true);
     expect_eq(p1.accepted, p2.accepted);
     let i: usize = 0;
@@ -245,13 +245,13 @@ test("5. Bit-exact determinism with identical seed for continuous & permutation 
 });
 
 test("6. Defensive guards: invalid temps/bounds/permutations, short buffers, and NaN", () => {
-    const x0 = [1.0, 1.0];
-    const lo = [-2.0, -2.0];
-    const hi = [2.0, 2.0];
-    const bad_hi = [-2.0, 2.0];
+    const x0: [2]f64 = [1.0, 1.0];
+    const lo: [2]f64 = [-2.0, -2.0];
+    const hi: [2]f64 = [2.0, 2.0];
+    const bad_hi: [2]f64 = [-2.0, 2.0];
     const zero_f: f64 = 0.0;
     const nan_f: f64 = zero_f / zero_f;
-    const nan_x0 = [nan_f, 1.0];
+    const nan_x0: [2]f64 = [nan_f, 1.0];
 
     let bx: [2]f64 = std.mem.zeroes([2]f64);
     let c: [2]f64 = std.mem.zeroes([2]f64);
@@ -264,11 +264,11 @@ test("6. Defensive guards: invalid temps/bounds/permutations, short buffers, and
 
     let bad_cfg = AnnealConfig.default();
     bad_cfg.t_init = 0.0;
-    expect_eq(annealContinuous(sphereObj, x0[0..], lo[0..], hi[0..], bad_cfg, &bx_s, &c_s, &d_s) == null, true);
-    expect_eq(annealContinuous(sphereObj, x0[0..], lo[0..], bad_hi[0..], AnnealConfig.default(), &bx_s, &c_s, &d_s) == null, true);
-    expect_eq(annealContinuous(sphereObj, nan_x0[0..], lo[0..], hi[0..], AnnealConfig.default(), &bx_s, &c_s, &d_s) == null, true);
-    expect_eq(annealContinuous(nanRealObj, x0[0..], lo[0..], hi[0..], AnnealConfig.default(), &bx_s, &c_s, &d_s) == null, true);
-    expect_eq(annealContinuous(sphereObj, x0[0..], lo[0..], hi[0..], AnnealConfig.default(), &short_s, &c_s, &d_s) == null, true);
+    expect_eq(annealContinuous(sphereObj, x0[0..], lo[0..], hi[0..], bad_cfg, bx_s, c_s, d_s) == null, true);
+    expect_eq(annealContinuous(sphereObj, x0[0..], lo[0..], bad_hi[0..], AnnealConfig.default(), bx_s, c_s, d_s) == null, true);
+    expect_eq(annealContinuous(sphereObj, nan_x0[0..], lo[0..], hi[0..], AnnealConfig.default(), bx_s, c_s, d_s) == null, true);
+    expect_eq(annealContinuous(nanRealObj, x0[0..], lo[0..], hi[0..], AnnealConfig.default(), bx_s, c_s, d_s) == null, true);
+    expect_eq(annealContinuous(sphereObj, x0[0..], lo[0..], hi[0..], AnnealConfig.default(), short_s, c_s, d_s) == null, true);
 
     // Invalid permutations (duplicate element, out-of-range element, short buffer)
     const dup_perm: [4]usize = [0, 1, 1, 3];
@@ -283,8 +283,8 @@ test("6. Defensive guards: invalid temps/bounds/permutations, short buffers, and
     let dp_s: []usize = dp[0..];
     let short_ps: []usize = short_p[0..];
 
-    expect_eq(annealPermutation(circleTsp12Energy, dup_perm[0..], AnnealConfig.default(), &bp_s, &cp_s, &dp_s) == null, true);
-    expect_eq(annealPermutation(circleTsp12Energy, oob_perm[0..], AnnealConfig.default(), &bp_s, &cp_s, &dp_s) == null, true);
-    expect_eq(annealPermutation(circleTsp12Energy, ok_perm[0..], AnnealConfig.default(), &short_ps, &cp_s, &dp_s) == null, true);
-    expect_eq(annealPermutation(circleTsp12Energy, ok_perm[0..], bad_cfg, &bp_s, &cp_s, &dp_s) == null, true);
+    expect_eq(annealPermutation(circleTsp12Energy, dup_perm[0..], AnnealConfig.default(), bp_s, cp_s, dp_s) == null, true);
+    expect_eq(annealPermutation(circleTsp12Energy, oob_perm[0..], AnnealConfig.default(), bp_s, cp_s, dp_s) == null, true);
+    expect_eq(annealPermutation(circleTsp12Energy, ok_perm[0..], AnnealConfig.default(), short_ps, cp_s, dp_s) == null, true);
+    expect_eq(annealPermutation(circleTsp12Energy, ok_perm[0..], bad_cfg, bp_s, cp_s, dp_s) == null, true);
 });

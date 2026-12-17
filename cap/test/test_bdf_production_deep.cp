@@ -56,7 +56,7 @@ const SAMPLE_BDF: []const u8 =
     "ENDCHAR\n" ++
     "ENDFONT\n";
 
-fn testBdfHeaderAndProperties() {
+fn testBdfHeaderAndProperties(): !void {
     expect_eq(isBdf(SAMPLE_BDF), true);
 
     const hdr = parseBdfHeader(SAMPLE_BDF).?;
@@ -94,7 +94,7 @@ fn testBdfHeaderAndProperties() {
     expect_eq(pit.next() == null, true);
 }
 
-fn testGlyphIterAndMsbFirstPixels() {
+fn testGlyphIterAndMsbFirstPixels(): !void {
     const hdr = parseBdfHeader(SAMPLE_BDF).?;
     let git = BdfGlyphIter.initFromHeader(SAMPLE_BDF, hdr);
 
@@ -134,7 +134,7 @@ fn testGlyphIterAndMsbFirstPixels() {
     expect_eq(git.next() == null, true);
 }
 
-fn testFindBdfGlyphByCodepoint() {
+fn testFindBdfGlyphByCodepoint(): !void {
     const gA = findBdfGlyph(SAMPLE_BDF, 65).?;
     expect_eq(std.mem.eql(u8, gA.name, "A"), true);
 
@@ -144,7 +144,7 @@ fn testFindBdfGlyphByCodepoint() {
     expect_eq(findBdfGlyph(SAMPLE_BDF, 9999) == null, true);
 }
 
-fn testCrlfAnd12PxWideMultiByteGlyph() {
+fn testCrlfAnd12PxWideMultiByteGlyph(): !void {
     // 12px wide -> ((12 + 7) / 8) * 2 = 4 hex chars per row
     // Row 0: 0xA050 = 1010_0000 0101_0000
     //   col 0=1, col 1=0, col 2=1, col 8=0, col 9=1, col 10=0, col 11=1
@@ -186,7 +186,7 @@ fn testCrlfAnd12PxWideMultiByteGlyph() {
     expect_eq(bdfGlyphPixel(g, 1, 11).?, true);
 }
 
-fn testMalformedAndOutOfBoundsGuards() {
+fn testMalformedAndOutOfBoundsGuards(): !void {
     // Non-BDF inputs
     expect_eq(isBdf(""), false);
     expect_eq(isBdf("NOT A FONT"), false);
@@ -223,21 +223,21 @@ fn testMalformedAndOutOfBoundsGuards() {
 }
 
 test("1. BDF 2.1 Global Header & STARTPROPERTIES Iteration", () => {
-    testBdfHeaderAndProperties();
+    testBdfHeaderAndProperties()?;
 });
 
 test("2. BdfGlyphIter Multi-Glyph Parsing & MSB-First Pixel Decoding", () => {
-    testGlyphIterAndMsbFirstPixels();
+    testGlyphIterAndMsbFirstPixels()?;
 });
 
 test("3. findBdfGlyph Lookup by Codepoint (ASCII & -1 Unencoded)", () => {
-    testFindBdfGlyphByCodepoint();
+    testFindBdfGlyphByCodepoint()?;
 });
 
 test("4. CRLF Line Endings & 12px Wide Multi-Byte Glyph Rows", () => {
-    testCrlfAnd12PxWideMultiByteGlyph();
+    testCrlfAnd12PxWideMultiByteGlyph()?;
 });
 
 test("5. Non-BDF, Missing ENDCHAR & Out-of-Bounds Pixel Guards", () => {
-    testMalformedAndOutOfBoundsGuards();
+    testMalformedAndOutOfBoundsGuards()?;
 });

@@ -70,10 +70,10 @@ pub fn isBipartite(
     num_nodes: usize,
     row_ptr: []const usize,
     col_idx: []const usize,
-    color_out: *[]i8,
-    queue_scratch: *[]usize,
+    color_out: []i8,
+    queue_scratch: []usize,
 ): bool {
-    if (row_ptr.len < num_nodes + 1 || color_out.*.len < num_nodes || queue_scratch.*.len < num_nodes) {
+    if (row_ptr.len < num_nodes + 1 || color_out.len < num_nodes || queue_scratch.len < num_nodes) {
         return false;
     }
     if (row_ptr[0] != 0) {
@@ -104,27 +104,27 @@ pub fn isBipartite(
 
     u = 0;
     while (u < num_nodes) {
-        color_out.*[u] = -1;
+        color_out[u] = -1;
         u += 1;
     }
 
     let start: usize = 0;
     while (start < num_nodes) {
-        if (color_out.*[start] != -1) {
+        if (color_out[start] != -1) {
             start += 1;
             continue;
         }
 
-        color_out.*[start] = 0;
+        color_out[start] = 0;
         let q_head: usize = 0;
         let q_tail: usize = 0;
-        queue_scratch.*[q_tail] = start;
+        queue_scratch[q_tail] = start;
         q_tail += 1;
 
         while (q_head < q_tail) {
-            const cur = queue_scratch.*[q_head];
+            const cur = queue_scratch[q_head];
             q_head += 1;
-            const cur_col = color_out.*[cur];
+            const cur_col = color_out[cur];
             const next_col: i8 = if (cur_col == 0) 1 else 0;
 
             let ei = row_ptr[cur];
@@ -134,11 +134,11 @@ pub fn isBipartite(
                 if (nb == cur) {
                     return false;
                 }
-                if (color_out.*[nb] == -1) {
-                    color_out.*[nb] = next_col;
-                    queue_scratch.*[q_tail] = nb;
+                if (color_out[nb] == -1) {
+                    color_out[nb] = next_col;
+                    queue_scratch[q_tail] = nb;
                     q_tail += 1;
-                } else if (color_out.*[nb] == cur_col) {
+                } else if (color_out[nb] == cur_col) {
                     return false;
                 }
                 ei += 1;
@@ -153,44 +153,44 @@ pub fn isBipartite(
 
 fn hkBfs(
     g: BipartiteGraph,
-    match_left: *[]i32,
-    match_right: *[]i32,
-    dist: *[]u32,
-    queue: *[]usize,
+    match_left: []i32,
+    match_right: []i32,
+    dist: []u32,
+    queue: []usize,
 ): bool {
     let q_head: usize = 0;
     let q_tail: usize = 0;
 
     let u: usize = 0;
     while (u < g.num_left) {
-        if (match_left.*[u] == UNMATCHED) {
-            dist.*[u] = 0;
-            queue.*[q_tail] = u;
+        if (match_left[u] == UNMATCHED) {
+            dist[u] = 0;
+            queue[q_tail] = u;
             q_tail += 1;
         } else {
-            dist.*[u] = INF_DIST;
+            dist[u] = INF_DIST;
         }
         u += 1;
     }
 
     let found_free = false;
     while (q_head < q_tail) {
-        const cur = queue.*[q_head];
+        const cur = queue[q_head];
         q_head += 1;
-        const cur_dist = dist.*[cur];
+        const cur_dist = dist[cur];
 
         let ei = g.row_ptr[cur];
         const end_e = g.row_ptr[cur + 1];
         while (ei < end_e) {
             const v = g.col_idx[ei];
-            const paired_u = match_right.*[v];
+            const paired_u = match_right[v];
             if (paired_u == UNMATCHED) {
                 found_free = true;
             } else {
                 const pu = paired_u as usize;
-                if (dist.*[pu] == INF_DIST) {
-                    dist.*[pu] = cur_dist + 1;
-                    queue.*[q_tail] = pu;
+                if (dist[pu] == INF_DIST) {
+                    dist[pu] = cur_dist + 1;
+                    queue[q_tail] = pu;
                     q_tail += 1;
                 }
             }
@@ -204,32 +204,32 @@ fn hkBfs(
 fn hkDfs(
     g: BipartiteGraph,
     u: usize,
-    match_left: *[]i32,
-    match_right: *[]i32,
-    dist: *[]u32,
+    match_left: []i32,
+    match_right: []i32,
+    dist: []u32,
 ): bool {
     let ei = g.row_ptr[u];
     const end_e = g.row_ptr[u + 1];
     while (ei < end_e) {
         const v = g.col_idx[ei];
-        const paired_u = match_right.*[v];
+        const paired_u = match_right[v];
         if (paired_u == UNMATCHED) {
-            match_left.*[u] = v as i32;
-            match_right.*[v] = u as i32;
+            match_left[u] = v as i32;
+            match_right[v] = u as i32;
             return true;
         }
         const pu = paired_u as usize;
-        if (dist.*[pu] == dist.*[u] + 1) {
+        if (dist[pu] == dist[u] + 1) {
             if (hkDfs(g, pu, match_left, match_right, dist)) {
-                match_left.*[u] = v as i32;
-                match_right.*[v] = u as i32;
+                match_left[u] = v as i32;
+                match_right[v] = u as i32;
                 return true;
             }
         }
         ei += 1;
     }
 
-    dist.*[u] = INF_DIST;
+    dist[u] = INF_DIST;
     return false;
 }
 
@@ -238,31 +238,31 @@ fn hkDfs(
 /// Returns the maximum matching size, or `null` on invalid graph or undersized scratch/output slices.
 pub fn hopcroftKarp(
     g: BipartiteGraph,
-    match_left_out: *[]i32,
-    match_right_out: *[]i32,
-    dist_scratch: *[]u32,
-    queue_scratch: *[]usize,
+    match_left_out: []i32,
+    match_right_out: []i32,
+    dist_scratch: []u32,
+    queue_scratch: []usize,
 ): usize? {
     if (!g.validate()) {
         return null;
     }
     if (
-        match_left_out.*.len < g.num_left ||
-        match_right_out.*.len < g.num_right ||
-        dist_scratch.*.len < g.num_left ||
-        queue_scratch.*.len < g.num_left
+        match_left_out.len < g.num_left ||
+        match_right_out.len < g.num_right ||
+        dist_scratch.len < g.num_left ||
+        queue_scratch.len < g.num_left
     ) {
         return null;
     }
 
     let u: usize = 0;
     while (u < g.num_left) {
-        match_left_out.*[u] = UNMATCHED;
+        match_left_out[u] = UNMATCHED;
         u += 1;
     }
     let v: usize = 0;
     while (v < g.num_right) {
-        match_right_out.*[v] = UNMATCHED;
+        match_right_out[v] = UNMATCHED;
         v += 1;
     }
 
@@ -274,7 +274,7 @@ pub fn hopcroftKarp(
     while (hkBfs(g, match_left_out, match_right_out, dist_scratch, queue_scratch)) {
         u = 0;
         while (u < g.num_left) {
-            if (match_left_out.*[u] == UNMATCHED) {
+            if (match_left_out[u] == UNMATCHED) {
                 if (hkDfs(g, u, match_left_out, match_right_out, dist_scratch)) {
                     matching += 1;
                 }
@@ -293,11 +293,11 @@ pub fn konigMinVertexCover(
     g: BipartiteGraph,
     match_left: []const i32,
     match_right: []const i32,
-    cover_left_out: *[]u8,
-    cover_right_out: *[]u8,
-    vis_left_scratch: *[]u8,
-    vis_right_scratch: *[]u8,
-    queue_scratch: *[]usize,
+    cover_left_out: []u8,
+    cover_right_out: []u8,
+    vis_left_scratch: []u8,
+    vis_right_scratch: []u8,
+    queue_scratch: []usize,
 ): usize? {
     if (!g.validate()) {
         return null;
@@ -305,23 +305,23 @@ pub fn konigMinVertexCover(
     if (
         match_left.len < g.num_left ||
         match_right.len < g.num_right ||
-        cover_left_out.*.len < g.num_left ||
-        cover_right_out.*.len < g.num_right ||
-        vis_left_scratch.*.len < g.num_left ||
-        vis_right_scratch.*.len < g.num_right ||
-        queue_scratch.*.len < g.num_left
+        cover_left_out.len < g.num_left ||
+        cover_right_out.len < g.num_right ||
+        vis_left_scratch.len < g.num_left ||
+        vis_right_scratch.len < g.num_right ||
+        queue_scratch.len < g.num_left
     ) {
         return null;
     }
 
     let u: usize = 0;
     while (u < g.num_left) {
-        vis_left_scratch.*[u] = 0;
+        vis_left_scratch[u] = 0;
         u += 1;
     }
     let v: usize = 0;
     while (v < g.num_right) {
-        vis_right_scratch.*[v] = 0;
+        vis_right_scratch[v] = 0;
         v += 1;
     }
 
@@ -332,15 +332,15 @@ pub fn konigMinVertexCover(
     let u_seed: usize = 0;
     while (u_seed < g.num_left) {
         if (match_left[u_seed] == UNMATCHED) {
-            vis_left_scratch.*[u_seed] = 1;
-            queue_scratch.*[q_tail] = u_seed;
+            vis_left_scratch[u_seed] = 1;
+            queue_scratch[q_tail] = u_seed;
             q_tail += 1;
         }
         u_seed += 1;
     }
 
     while (q_head < q_tail) {
-        const cur = queue_scratch.*[q_head];
+        const cur = queue_scratch[q_head];
         q_head += 1;
 
         let ei = g.row_ptr[cur];
@@ -348,17 +348,17 @@ pub fn konigMinVertexCover(
         while (ei < end_e) {
             const nb_r = g.col_idx[ei];
             // Traverse non-matching edge left -> right
-            if (match_left[cur] != (nb_r as i32) && vis_right_scratch.*[nb_r] == 0) {
-                vis_right_scratch.*[nb_r] = 1;
+            if (match_left[cur] != (nb_r as i32) && vis_right_scratch[nb_r] == 0) {
+                vis_right_scratch[nb_r] = 1;
                 const paired_l = match_right[nb_r];
                 if (paired_l != UNMATCHED) {
                     if (paired_l < 0 || (paired_l as usize) >= g.num_left) {
                         return null;
                     }
                     const pl = paired_l as usize;
-                    if (vis_left_scratch.*[pl] == 0) {
-                        vis_left_scratch.*[pl] = 1;
-                        queue_scratch.*[q_tail] = pl;
+                    if (vis_left_scratch[pl] == 0) {
+                        vis_left_scratch[pl] = 1;
+                        queue_scratch[q_tail] = pl;
                         q_tail += 1;
                     }
                 }
@@ -371,22 +371,22 @@ pub fn konigMinVertexCover(
     let cover_size: usize = 0;
     u = 0;
     while (u < g.num_left) {
-        if (vis_left_scratch.*[u] == 0) {
-            cover_left_out.*[u] = 1;
+        if (vis_left_scratch[u] == 0) {
+            cover_left_out[u] = 1;
             cover_size += 1;
         } else {
-            cover_left_out.*[u] = 0;
+            cover_left_out[u] = 0;
         }
         u += 1;
     }
 
     v = 0;
     while (v < g.num_right) {
-        if (vis_right_scratch.*[v] != 0) {
-            cover_right_out.*[v] = 1;
+        if (vis_right_scratch[v] != 0) {
+            cover_right_out[v] = 1;
             cover_size += 1;
         } else {
-            cover_right_out.*[v] = 0;
+            cover_right_out[v] = 0;
         }
         v += 1;
     }

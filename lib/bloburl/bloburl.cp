@@ -54,20 +54,20 @@ pub struct BlobUuid {
     }
 
     /// Formats the UUID as lowercase 36-byte canonical ASCII into `out_buf[0..36]`.
-    fn format(out_buf: *[]u8): usize? {
-        if (out_buf.*.len < UUID_STR_LEN) {
+    fn format(out_buf: []u8): usize? {
+        if (out_buf.len < UUID_STR_LEN) {
             return null;
         }
         let pos: usize = 0;
         let i: usize = 0;
         while (i < 16) {
             if (i == 4 || i == 6 || i == 8 || i == 10) {
-                out_buf.*[pos] = '-';
+                out_buf[pos] = '-';
                 pos += 1;
             }
             const b = _.bytes[i];
-            out_buf.*[pos] = HEX_LOWER[(b >> 4) as usize];
-            out_buf.*[pos + 1] = HEX_LOWER[(b & 0x0F) as usize];
+            out_buf[pos] = HEX_LOWER[(b >> 4) as usize];
+            out_buf[pos + 1] = HEX_LOWER[(b & 0x0F) as usize];
             pos += 2;
             i += 1;
         }
@@ -149,30 +149,30 @@ pub fn parseBlobUrl(url: []const u8): ParsedBlobUrl? {
 }
 
 /// Formats `blob:<uuid>` (when `origin.len == 0`) or `blob:<origin>/<uuid>` into `out_buf`.
-pub fn formatBlobUrl(origin: []const u8, uuid: BlobUuid, out_buf: *[]u8): usize? {
+pub fn formatBlobUrl(origin: []const u8, uuid: BlobUuid, out_buf: []u8): usize? {
     const needed = BLOB_PREFIX.len + (if (origin.len > 0) (origin.len + 1) else 0) + UUID_STR_LEN;
-    if (out_buf.*.len < needed) {
+    if (out_buf.len < needed) {
         return null;
     }
     let pos: usize = 0;
     let i: usize = 0;
     while (i < BLOB_PREFIX.len) {
-        out_buf.*[pos] = BLOB_PREFIX[i];
+        out_buf[pos] = BLOB_PREFIX[i];
         pos += 1;
         i += 1;
     }
     if (origin.len > 0) {
         i = 0;
         while (i < origin.len) {
-            out_buf.*[pos] = origin[i];
+            out_buf[pos] = origin[i];
             pos += 1;
             i += 1;
         }
-        out_buf.*[pos] = '/';
+        out_buf[pos] = '/';
         pos += 1;
     }
-    let uuid_slice: []u8 = out_buf.*[pos..pos + UUID_STR_LEN];
-    * = uuid.format(&uuid_slice) ?? return null;
+    let uuid_slice: []u8 = out_buf[pos..pos + UUID_STR_LEN];
+    * = uuid.format(uuid_slice) ?? return null;
     return pos + UUID_STR_LEN;
 }
 
@@ -184,14 +184,14 @@ pub struct BlobUrlRegistry {
     rng_state: u64,
 
     /// Initializes a zero-alloc registry backed by caller-provided `entries_buf` and deterministic `seed`.
-    static fn init(entries_buf: *[]BlobUrlEntry, seed: u64): BlobUrlRegistry? {
-        if (entries_buf.*.len == 0) {
+    static fn init(entries_buf: []BlobUrlEntry, seed: u64): BlobUrlRegistry? {
+        if (entries_buf.len == 0) {
             return null;
         }
         const zero_uuid = BlobUuid { bytes: [0; 16] };
         let i: usize = 0;
-        while (i < entries_buf.*.len) {
-            entries_buf.*[i] = BlobUrlEntry {
+        while (i < entries_buf.len) {
+            entries_buf[i] = BlobUrlEntry {
                 occupied: false,
                 uuid: zero_uuid,
                 payload_id: 0,
@@ -201,7 +201,7 @@ pub struct BlobUrlRegistry {
             i += 1;
         }
         return BlobUrlRegistry {
-            entries: entries_buf.*,
+            entries: entries_buf,
             active: 0,
             rng_state: seed,
         };
@@ -246,13 +246,13 @@ pub struct BlobUrlRegistry {
         content_type: []const u8,
         size: u64,
         origin: []const u8,
-        url_out: *[]u8,
+        url_out: []u8,
     ): usize? {
         if (_.active >= _.entries.len) {
             return null;
         }
         const needed = BLOB_PREFIX.len + (if (origin.len > 0) (origin.len + 1) else 0) + UUID_STR_LEN;
-        if (url_out.*.len < needed) {
+        if (url_out.len < needed) {
             return null;
         }
 

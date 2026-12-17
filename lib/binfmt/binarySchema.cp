@@ -135,9 +135,10 @@ pub struct SchemaReader {
     fn readEnum(*_, comptime Enum: type): Enum ! SchemaError {
         const tag_type = @typeInfo(Enum).@"enum".tag_type;
         const raw = _.readInt(tag_type)?;
-        comptime for (field of std.meta.fields(Enum)) {
-            if (raw == field.value) {
-                return @field(Enum, field.name);
+        comptime for (field_name of @typeInfo(Enum).@"enum".field_names) {
+            const ev = @field(Enum, field_name);
+            if (raw == @intFromEnum(ev)) {
+                return ev;
             }
         }
         return err.InvalidEnumValue;

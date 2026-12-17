@@ -53,8 +53,8 @@ test("1. LowPass & HighPass steady-state DC & high-frequency attenuation + reset
             let lp_dc: []f64 = lp_dc_buf[0..];
             let hp_dc: []f64 = hp_dc_buf[0..];
 
-            expect_eq(lp.processBlock(dc_in[0..], *lp_dc), true);
-            expect_eq(hp.processBlock(dc_in[0..], *hp_dc), true);
+            expect_eq(lp.processBlock(dc_in[0..], lp_dc), true);
+            expect_eq(hp.processBlock(dc_in[0..], hp_dc), true);
             expect_eq(absF64(lp_dc[511] - 1.0) < 1.0e-6, true);
             expect_eq(absF64(hp_dc[511]) < 1.0e-5, true);
 
@@ -72,8 +72,8 @@ test("1. LowPass & HighPass steady-state DC & high-frequency attenuation + reset
             }
             let lp_hf: []f64 = lp_hf_buf[0..];
             let hp_hf: []f64 = hp_hf_buf[0..];
-            expect_eq(lp.processBlock(lp_hf, *lp_hf), true);
-            expect_eq(hp.processBlock(hp_hf, *hp_hf), true);
+            expect_eq(lp.processBlock(lp_hf, lp_hf), true);
+            expect_eq(hp.processBlock(hp_hf, hp_hf), true);
 
             const lp_peak = peakSteadyState(lp_hf, 256);
             const hp_peak = peakSteadyState(hp_hf, 256);
@@ -99,7 +99,7 @@ test("2. Notch filter attenuates 1kHz tone by > 40 dB while passing 200Hz cleanl
             i += 1;
         }
         let out_s: []f64 = out_buf[0..];
-        expect_eq(notch.processBlock(sig_buf[0..], *out_s), true);
+        expect_eq(notch.processBlock(sig_buf[0..], out_s), true);
 
         // Inspect steady-state second half (indices 1024..2048, length 1024; 200Hz & 1000Hz exact integer bins? 200*1024/8000 = 25.6 -> use 800-sample tail for exact integer bins!)
         const tail = out_s[1248..2048];
@@ -215,8 +215,8 @@ test("5. Cascaded 4th-order SOS LowPass achieves steeper stopband roll-off than 
         let out_2nd: []f64 = out_2nd_buf[0..];
         let out_4th: []f64 = out_4th_buf[0..];
 
-        expect_eq(single.processBlock(sig[0..], *out_2nd), true);
-        expect_eq(processSosBlock(*stages, sig[0..], *out_4th), true);
+        expect_eq(single.processBlock(sig[0..], out_2nd), true);
+        expect_eq(processSosBlock(stages, sig[0..], out_4th), true);
 
         const peak_2nd = peakSteadyState(out_2nd, 256);
         const peak_4th = peakSteadyState(out_4th, 256);
@@ -287,8 +287,8 @@ test("7. Boundary defense: Nyquist/out-of-range freq, q <= 0, fs <= 0, short buf
         const inp: [4]f64 = [1.0, 2.0, 3.0, 4.0];
         let short_buf: [2]f64 = [0.0; 2];
         let short_out: []f64 = short_buf[0..];
-        expect_eq(flt.processBlock(inp[0..], *short_out), false);
-        expect_eq(processSosBlock(*stages, inp[0..], *short_out), false);
+        expect_eq(flt.processBlock(inp[0..], short_out), false);
+        expect_eq(processSosBlock(stages, inp[0..], short_out), false);
 
         // frequencyResponse invalid range
         expect_eq(frequencyResponse(c, 8000.0, -1.0) == null, true);

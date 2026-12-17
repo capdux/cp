@@ -1,5 +1,5 @@
 // Source: native-cp-stdlib (Bidirectional 1-to-1 Map)
-import * as zstd from "zig:std";
+const zstd = @import("std");
 
 type StrSlice = []const u8;
 
@@ -96,7 +96,7 @@ export fn BiMap(comptime L: type, comptime R: type): type {
     };
 }
 
-export class StringBiMap {
+pub struct StringBiMap {
     alloc: zstd.mem.Allocator;
     left_to_right: zstd.StringHashMap(StrSlice);
     right_to_left: zstd.StringHashMap(StrSlice);

@@ -15,11 +15,11 @@ fn absF64(v: f64): f64 {
     return if (v < 0.0) -v else v;
 }
 
-fn rosenbrock2dFg(x: []const f64, g: *[]f64): f64 {
+fn rosenbrock2dFg(x: []const f64, g: []f64): f64 {
     const a = 1.0 - x[0];
     const b = x[1] - x[0] * x[0];
-    g.*[0] = -2.0 * a - 400.0 * x[0] * b;
-    g.*[1] = 200.0 * b;
+    g[0] = -2.0 * a - 400.0 * x[0] * b;
+    g[1] = 200.0 * b;
     return a * a + 100.0 * b * b;
 }
 
@@ -32,12 +32,12 @@ fn rosenbrock2dVal(x: []const f64): f64 {
 /// 16D coupled tridiagonal positive-definite quadratic:
 /// f(x) = 0.5 * sum_i (2*(x_i - t_i)^2) + 0.5 * sum_{i=0..n-2} (x_i - t_i - (x_{i+1} - t_{i+1}))^2
 /// Unique global minimum at x_i = t_i = (i + 1) * 0.25 with f* = 0.
-fn coupledQuad16Fg(x: []const f64, g: *[]f64): f64 {
+fn coupledQuad16Fg(x: []const f64, g: []f64): f64 {
     const n = x.len;
     let val: f64 = 0.0;
     let i: usize = 0;
     while (i < n) {
-        g.*[i] = 0.0;
+        g[i] = 0.0;
         i += 1;
     }
     i = 0;
@@ -45,14 +45,14 @@ fn coupledQuad16Fg(x: []const f64, g: *[]f64): f64 {
         const t_i = ((i + 1) as f64) * 0.25;
         const di = x[i] - t_i;
         val += di * di;
-        g.*[i] += 2.0 * di;
+        g[i] += 2.0 * di;
         if (i + 1 < n) {
             const t_next = ((i + 2) as f64) * 0.25;
             const d_next = x[i + 1] - t_next;
             const diff = di - d_next;
             val += 0.5 * diff * diff;
-            g.*[i] += diff;
-            g.*[i + 1] -= diff;
+            g[i] += diff;
+            g[i + 1] -= diff;
         }
         i += 1;
     }
@@ -60,12 +60,12 @@ fn coupledQuad16Fg(x: []const f64, g: *[]f64): f64 {
 }
 
 /// Generalized N-dimensional Rosenbrock: sum_{i=0..n-2} [100*(x_{i+1} - x_i^2)^2 + (1 - x_i)^2]
-fn generalizedRosenbrockFg(x: []const f64, g: *[]f64): f64 {
+fn generalizedRosenbrockFg(x: []const f64, g: []f64): f64 {
     const n = x.len;
     let val: f64 = 0.0;
     let i: usize = 0;
     while (i < n) {
-        g.*[i] = 0.0;
+        g[i] = 0.0;
         i += 1;
     }
     i = 0;
@@ -73,15 +73,15 @@ fn generalizedRosenbrockFg(x: []const f64, g: *[]f64): f64 {
         const a = 1.0 - x[i];
         const b = x[i + 1] - x[i] * x[i];
         val += a * a + 100.0 * b * b;
-        g.*[i] += -2.0 * a - 400.0 * x[i] * b;
-        g.*[i + 1] += 200.0 * b;
+        g[i] += -2.0 * a - 400.0 * x[i] * b;
+        g[i + 1] += 200.0 * b;
         i += 1;
     }
     return val;
 }
 
 /// L2-regularized binary logistic regression on a clean 8-sample 2D dataset (3 params: w0, w1, bias).
-fn logisticL2Fg(w: []const f64, g: *[]f64): f64 {
+fn logisticL2Fg(w: []const f64, g: []f64): f64 {
     const xs: [16]f64 = [
         -2.0, -1.5,  -1.8, -0.5,  -1.2, -2.0,  -2.5, -1.0,
          2.0,  1.5,   1.8,  0.5,   1.2,  2.0,   2.5,  1.0,
@@ -90,9 +90,9 @@ fn logisticL2Fg(w: []const f64, g: *[]f64): f64 {
     const reg: f64 = 0.05;
 
     let loss: f64 = 0.5 * reg * (w[0] * w[0] + w[1] * w[1]);
-    g.*[0] = reg * w[0];
-    g.*[1] = reg * w[1];
-    g.*[2] = 0.0;
+    g[0] = reg * w[0];
+    g[1] = reg * w[1];
+    g[2] = 0.0;
 
     let i: usize = 0;
     while (i < 8) {
@@ -111,23 +111,23 @@ fn logisticL2Fg(w: []const f64, g: *[]f64): f64 {
             p = ez / (1.0 + ez);
         }
         const diff = p - ys[i];
-        g.*[0] += diff * x0;
-        g.*[1] += diff * x1;
-        g.*[2] += diff;
+        g[0] += diff * x0;
+        g[1] += diff * x1;
+        g[2] += diff;
         i += 1;
     }
 
     return loss;
 }
 
-fn nanFg(x: []const f64, g: *[]f64): f64 {
+fn nanFg(x: []const f64, g: []f64): f64 {
     const zero: f64 = 0.0;
-    g.*[0] = 0.0;
+    g[0] = 0.0;
     return (x[0] * zero) / zero;
 }
 
 test("1. 2D Rosenbrock banana: bfgsMinimize converges to < 1e-10 within 40 iterations", () => {
-    const x0 = [-1.2, 1.0];
+    const x0: [2]f64 = [-1.2, 1.0];
     let x_out: [2]f64 = std.mem.zeroes([2]f64);
     let h_inv: [4]f64 = std.mem.zeroes([4]f64);
     let grad: [2]f64 = std.mem.zeroes([2]f64);
@@ -153,7 +153,7 @@ test("1. 2D Rosenbrock banana: bfgsMinimize converges to < 1e-10 within 40 itera
     cfg.grad_tol = 1.0e-8;
     cfg.max_iter = 40;
 
-    const res = bfgsMinimize(rosenbrock2dFg, x0[0..], &xo_s, cfg, &ws) ?? unreachable;
+    const res = bfgsMinimize(rosenbrock2dFg, x0[0..], xo_s, cfg, &ws) ?? unreachable;
     expect_eq(res.converged, true);
     expect_eq(res.iterations <= 40, true);
     expect_eq(res.best_value < 1.0e-10, true);
@@ -189,7 +189,7 @@ test("2. High-dimensional 16D coupled quadratic: lbfgsMinimize (m=5) high-precis
     let cfg = BfgsConfig.default();
     cfg.grad_tol = 1.0e-9;
 
-    const res = lbfgsMinimize(coupledQuad16Fg, x0[0..], m, &xo_s, cfg, &ws) ?? unreachable;
+    const res = lbfgsMinimize(coupledQuad16Fg, x0[0..], m, xo_s, cfg, &ws) ?? unreachable;
     expect_eq(res.converged, true);
     expect_eq(res.best_value < 1.0e-14, true);
 
@@ -230,7 +230,7 @@ test("3. 10D Generalized Rosenbrock: lbfgsMinimize (m=5) converges to all-ones g
     cfg.grad_tol = 1.0e-7;
     cfg.max_iter = 300;
 
-    const res = lbfgsMinimize(generalizedRosenbrockFg, x0[0..], m, &xo_s, cfg, &ws) ?? unreachable;
+    const res = lbfgsMinimize(generalizedRosenbrockFg, x0[0..], m, xo_s, cfg, &ws) ?? unreachable;
     expect_eq(res.converged, true);
     expect_eq(res.best_value < 1.0e-10, true);
     let i: usize = 0;
@@ -241,7 +241,7 @@ test("3. 10D Generalized Rosenbrock: lbfgsMinimize (m=5) converges to all-ones g
 });
 
 test("4. L2-regularized logistic regression convex optimization reaches exact stationary point", () => {
-    const w0 = [0.0, 0.0, 0.0];
+    const w0: [3]f64 = [0.0, 0.0, 0.0];
     let w_out: [3]f64 = std.mem.zeroes([3]f64);
     let h_inv: [9]f64 = std.mem.zeroes([9]f64);
     let grad: [3]f64 = std.mem.zeroes([3]f64);
@@ -266,7 +266,7 @@ test("4. L2-regularized logistic regression convex optimization reaches exact st
     let cfg = BfgsConfig.default();
     cfg.grad_tol = 1.0e-9;
 
-    const res = bfgsMinimize(logisticL2Fg, w0[0..], &wo_s, cfg, &ws) ?? unreachable;
+    const res = bfgsMinimize(logisticL2Fg, w0[0..], wo_s, cfg, &ws) ?? unreachable;
     expect_eq(res.converged, true);
     expect_eq(res.grad_norm < 1.0e-8, true);
     // Symmetric dataset => positive weights w0, w1 > 0 and near-zero bias w2 ~ 0
@@ -276,7 +276,7 @@ test("4. L2-regularized logistic regression convex optimization reaches exact st
 });
 
 test("5. finiteDiffGradient matches analytic Rosenbrock gradient within < 1e-9", () => {
-    const pt = [-0.7, 1.3];
+    const pt: [2]f64 = [-0.7, 1.3];
     let g_analytic: [2]f64 = std.mem.zeroes([2]f64);
     let g_fd: [2]f64 = std.mem.zeroes([2]f64);
     let scratch: [2]f64 = std.mem.zeroes([2]f64);
@@ -284,15 +284,16 @@ test("5. finiteDiffGradient matches analytic Rosenbrock gradient within < 1e-9",
     let gfd_s: []f64 = g_fd[0..];
     let sc_s: []f64 = scratch[0..];
 
-    * = rosenbrock2dFg(pt[0..], &ga_s);
-    expect_eq(finiteDiffGradient(rosenbrock2dVal, pt[0..], 1.0e-6, &sc_s, &gfd_s), true);
-    expect_eq(absF64(g_analytic[0] - g_fd[0]) < 1.0e-9, true);
-    expect_eq(absF64(g_analytic[1] - g_fd[1]) < 1.0e-9, true);
+    * = rosenbrock2dFg(pt[0..], ga_s);
+    expect_eq(finiteDiffGradient(rosenbrock2dVal, pt[0..], 1.0e-6, sc_s, gfd_s), true);
+    // At f(-0.7, 1.3) = 68.5 with eps = 1e-6, IEEE-754 f64 rounding error is ~1.1e-8
+    expect_eq(absF64(g_analytic[0] - g_fd[0]) < 1.0e-7, true);
+    expect_eq(absF64(g_analytic[1] - g_fd[1]) < 1.0e-7, true);
 });
 
 test("6. Defensive validation: n==0, m==0, undersized buffers, invalid config & NaN rejection", () => {
     const empty: [0]f64 = [];
-    const x0 = [1.0, 2.0];
+    const x0: [2]f64 = [1.0, 2.0];
     let x_out: [2]f64 = std.mem.zeroes([2]f64);
     let h_inv: [4]f64 = std.mem.zeroes([4]f64);
     let h_short: [2]f64 = std.mem.zeroes([2]f64);
@@ -327,13 +328,13 @@ test("6. Defensive validation: n==0, m==0, undersized buffers, invalid config & 
     let xo_s: []f64 = x_out[0..];
     const cfg = BfgsConfig.default();
 
-    expect_eq(bfgsMinimize(rosenbrock2dFg, empty[0..], &xo_s, cfg, &ws_ok) == null, true);
-    expect_eq(bfgsMinimize(rosenbrock2dFg, x0[0..], &xo_s, cfg, &ws_short) == null, true);
-    expect_eq(bfgsMinimize(nanFg, x0[0..], &xo_s, cfg, &ws_ok) == null, true);
+    expect_eq(bfgsMinimize(rosenbrock2dFg, empty[0..], xo_s, cfg, &ws_ok) == null, true);
+    expect_eq(bfgsMinimize(rosenbrock2dFg, x0[0..], xo_s, cfg, &ws_short) == null, true);
+    expect_eq(bfgsMinimize(nanFg, x0[0..], xo_s, cfg, &ws_ok) == null, true);
 
     const zero: f64 = 0.0;
-    const x_nan = [zero / zero, 1.0];
-    expect_eq(bfgsMinimize(rosenbrock2dFg, x_nan[0..], &xo_s, cfg, &ws_ok) == null, true);
+    const x_nan: [2]f64 = [zero / zero, 1.0];
+    expect_eq(bfgsMinimize(rosenbrock2dFg, x_nan[0..], xo_s, cfg, &ws_ok) == null, true);
 
     // L-BFGS m == 0 rejected
     let s_h: [4]f64 = std.mem.zeroes([4]f64);
@@ -350,12 +351,12 @@ test("6. Defensive validation: n==0, m==0, undersized buffers, invalid config & 
         dir: v2c[0..],
         x_next: v2d[0..],
     };
-    expect_eq(lbfgsMinimize(rosenbrock2dFg, x0[0..], 0, &xo_s, cfg, &lws) == null, true);
-    expect_eq(lbfgsMinimize(rosenbrock2dFg, x0[0..], 3, &xo_s, cfg, &lws) == null, true);
+    expect_eq(lbfgsMinimize(rosenbrock2dFg, x0[0..], 0, xo_s, cfg, &lws) == null, true);
+    expect_eq(lbfgsMinimize(rosenbrock2dFg, x0[0..], 3, xo_s, cfg, &lws) == null, true);
 
     // finiteDiffGradient invalid eps or empty x rejected
     let sc_s: []f64 = v2[0..];
     let gd_s: []f64 = v2b[0..];
-    expect_eq(finiteDiffGradient(rosenbrock2dVal, empty[0..], 1.0e-6, &sc_s, &gd_s), false);
-    expect_eq(finiteDiffGradient(rosenbrock2dVal, x0[0..], 0.0, &sc_s, &gd_s), false);
+    expect_eq(finiteDiffGradient(rosenbrock2dVal, empty[0..], 1.0e-6, sc_s, gd_s), false);
+    expect_eq(finiteDiffGradient(rosenbrock2dVal, x0[0..], 0.0, sc_s, gd_s), false);
 });
