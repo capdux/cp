@@ -294,6 +294,11 @@ impl Codegen {
                             }
                             self.var_scope_depth
                                 .insert(ident.sym.clone(), self.current_scope_depth);
+                            if !self.is_state_machine {
+                                let zig_ty =
+                                    self.infer_zig_type(var.ty.as_ref(), var.init.as_ref());
+                                self.locals.insert(ident.sym.clone(), zig_ty);
+                            }
                             if let Some(t) = &var.ty {
                                 self.var_cp_types.insert(ident.sym.clone(), t.clone());
                             } else if let Some(inferred_ty) = self.infer_cp_type(init) {
@@ -669,6 +674,11 @@ impl Codegen {
                                     Pattern::Ident(ident) => {
                                         self.var_scope_depth
                                             .insert(ident.sym.clone(), self.current_scope_depth);
+                                        if !self.is_state_machine {
+                                            self.locals
+                                                .entry(ident.sym.clone())
+                                                .or_insert_with(|| "anytype".to_string());
+                                        }
                                         if let Some(Type::Array(elem_ty)) = &init_ty {
                                             self.var_cp_types
                                                 .insert(ident.sym.clone(), (**elem_ty).clone());
@@ -744,6 +754,11 @@ impl Codegen {
                                                 ident.sym.clone(),
                                                 self.current_scope_depth,
                                             );
+                                            if !self.is_state_machine {
+                                                self.locals
+                                                    .entry(ident.sym.clone())
+                                                    .or_insert_with(|| "anytype".to_string());
+                                            }
                                             let make_rest_ty = |elem: Type| {
                                                 if is_const {
                                                     Type::BorrowType {
@@ -936,6 +951,11 @@ impl Codegen {
                                     let bound_name = prop.key.sym.clone();
                                     self.var_scope_depth
                                         .insert(bound_name.clone(), self.current_scope_depth);
+                                    if !self.is_state_machine {
+                                        self.locals
+                                            .entry(bound_name.clone())
+                                            .or_insert_with(|| "anytype".to_string());
+                                    }
                                     let remaining_fields = if let Some(Type::Object(fields)) =
                                         &init_ty
                                     {
@@ -1016,6 +1036,11 @@ impl Codegen {
                                 };
                                 self.var_scope_depth
                                     .insert(bound_name.clone(), self.current_scope_depth);
+                                if !self.is_state_machine {
+                                    self.locals
+                                        .entry(bound_name.clone())
+                                        .or_insert_with(|| "anytype".to_string());
+                                }
                                 if matches!(var.kind, crate::ast::VarDeclKind::Const) {
                                     self.const_vars.insert(bound_name.clone());
                                 } else {
@@ -1490,6 +1515,17 @@ impl Codegen {
                 }
             },
             Stmt::Block(b) | Stmt::UnsafeBlock(b) => {
+                let saved_scope = if !self.is_state_machine {
+                    Some((
+                        self.locals.clone(),
+                        self.var_cp_types.clone(),
+                        self.var_scope_depth.clone(),
+                        self.const_vars.clone(),
+                        self.block_locals.clone(),
+                    ))
+                } else {
+                    None
+                };
                 self.current_scope_depth += 1;
                 if !self.is_state_machine {
                     self.write_to_case("{");
@@ -1503,8 +1539,26 @@ impl Codegen {
                     self.write_to_case("}");
                 }
                 self.current_scope_depth -= 1;
+                if let Some((l, v, d, c, bl)) = saved_scope {
+                    self.locals = l;
+                    self.var_cp_types = v;
+                    self.var_scope_depth = d;
+                    self.const_vars = c;
+                    self.block_locals = bl;
+                }
             }
             Stmt::ArenaBlock(b) => {
+                let saved_scope = if !self.is_state_machine {
+                    Some((
+                        self.locals.clone(),
+                        self.var_cp_types.clone(),
+                        self.var_scope_depth.clone(),
+                        self.const_vars.clone(),
+                        self.block_locals.clone(),
+                    ))
+                } else {
+                    None
+                };
                 self.current_scope_depth += 1;
                 let arena_id = self.tmp_counter;
                 self.tmp_counter += 1;
@@ -1529,6 +1583,13 @@ impl Codegen {
                 self.dedent();
                 self.write_to_case("}");
                 self.current_scope_depth -= 1;
+                if let Some((l, v, d, c, bl)) = saved_scope {
+                    self.locals = l;
+                    self.var_cp_types = v;
+                    self.var_scope_depth = d;
+                    self.const_vars = c;
+                    self.block_locals = bl;
+                }
             }
             Stmt::ComptimeBlock(b) => {
                 let saved = self.current_case_content.clone();
@@ -1664,6 +1725,17 @@ impl Codegen {
                             self.write_to_case(&format!("_ = &{};", cap.sym));
                         }
                     }
+                    let saved_cons_scope = if !self.is_state_machine {
+                        Some((
+                            self.locals.clone(),
+                            self.var_cp_types.clone(),
+                            self.var_scope_depth.clone(),
+                            self.const_vars.clone(),
+                            self.block_locals.clone(),
+                        ))
+                    } else {
+                        None
+                    };
                     self.current_scope_depth += 1;
                     self.narrowed_null_vars.extend(not_null_vars);
                     if let Stmt::Block(b) = &*i.cons {
@@ -1672,6 +1744,13 @@ impl Codegen {
                         }
                     } else {
                         self.generate_stmt(&i.cons);
+                    }
+                    if let Some((l, v, d, c, bl)) = saved_cons_scope {
+                        self.locals = l;
+                        self.var_cp_types = v;
+                        self.var_scope_depth = d;
+                        self.const_vars = c;
+                        self.block_locals = bl;
                     }
                     if let Some(cap) = &i.capture {
                         self.block_locals.remove(&cap.sym);
@@ -1698,6 +1777,17 @@ impl Codegen {
                     if let Some(alt) = &i.alt {
                         self.write_to_case("} else {");
                         self.indent();
+                        let saved_alt_scope = if !self.is_state_machine {
+                            Some((
+                                self.locals.clone(),
+                                self.var_cp_types.clone(),
+                                self.var_scope_depth.clone(),
+                                self.const_vars.clone(),
+                                self.block_locals.clone(),
+                            ))
+                        } else {
+                            None
+                        };
                         self.current_scope_depth += 1;
                         self.narrowed_null_vars.extend(is_null_vars);
                         if let Stmt::Block(b) = &**alt {
@@ -1706,6 +1796,13 @@ impl Codegen {
                             }
                         } else {
                             self.generate_stmt(alt);
+                        }
+                        if let Some((l, v, d, c, bl)) = saved_alt_scope {
+                            self.locals = l;
+                            self.var_cp_types = v;
+                            self.var_scope_depth = d;
+                            self.const_vars = c;
+                            self.block_locals = bl;
                         }
                         self.narrowed_null_vars = old_narrowed;
                         self.current_scope_depth -= 1;
@@ -1789,6 +1886,17 @@ impl Codegen {
                         self.write_to_case(&format!("_ = &{};", cap.sym));
                     }
                 }
+                let saved_while_scope = if !self.is_state_machine {
+                    Some((
+                        self.locals.clone(),
+                        self.var_cp_types.clone(),
+                        self.var_scope_depth.clone(),
+                        self.const_vars.clone(),
+                        self.block_locals.clone(),
+                    ))
+                } else {
+                    None
+                };
                 self.current_scope_depth += 1;
                 self.narrowed_null_vars.extend(not_null_vars);
                 if let Stmt::Block(b) = &*w.body {
@@ -1797,6 +1905,13 @@ impl Codegen {
                     }
                 } else {
                     self.generate_stmt(&w.body);
+                }
+                if let Some((l, v, d, c, bl)) = saved_while_scope {
+                    self.locals = l;
+                    self.var_cp_types = v;
+                    self.var_scope_depth = d;
+                    self.const_vars = c;
+                    self.block_locals = bl;
                 }
                 if let Some(cap) = &w.capture {
                     self.block_locals.remove(&cap.sym);
@@ -1962,6 +2077,9 @@ impl Codegen {
 
                     let old_range_locals = self.locals.clone();
                     let old_range_block_locals = self.block_locals.clone();
+                    let old_range_cp_types = self.var_cp_types.clone();
+                    let old_range_scope_depth = self.var_scope_depth.clone();
+                    let old_range_const_vars = self.const_vars.clone();
                     if let Pattern::Ident(id) = &f.pat {
                         self.var_scope_depth
                             .insert(id.sym.clone(), self.current_scope_depth);
@@ -1992,6 +2110,11 @@ impl Codegen {
                     }
                     self.locals = old_range_locals;
                     self.block_locals = old_range_block_locals;
+                    if !self.is_state_machine {
+                        self.var_cp_types = old_range_cp_types;
+                        self.var_scope_depth = old_range_scope_depth;
+                        self.const_vars = old_range_const_vars;
+                    }
                     self.current_scope_depth -= 1;
                     self.dedent();
                     self.write_to_case("}");
@@ -2020,6 +2143,9 @@ impl Codegen {
                 let old_mut_loop_vars = self.mut_borrow_loop_vars.clone();
                 let old_loop_locals = self.locals.clone();
                 let old_loop_block_locals = self.block_locals.clone();
+                let old_loop_cp_types = self.var_cp_types.clone();
+                let old_loop_scope_depth = self.var_scope_depth.clone();
+                let old_loop_const_vars = self.const_vars.clone();
                 let old_loop_borrowed_containers = self.loop_borrowed_containers.clone();
                 if f.mode != IterMode::Move {
                     if let Expr::Ident(coll_id) = &f.expr {
@@ -2088,6 +2214,11 @@ impl Codegen {
                         }
                         self.locals = old_loop_locals;
                         self.block_locals = old_loop_block_locals;
+                        if !self.is_state_machine {
+                            self.var_cp_types = old_loop_cp_types;
+                            self.var_scope_depth = old_loop_scope_depth;
+                            self.const_vars = old_loop_const_vars;
+                        }
                         self.mut_borrow_loop_vars = old_mut_loop_vars;
                         self.loop_borrowed_containers = old_loop_borrowed_containers;
                         self.current_scope_depth -= 1;
@@ -2154,6 +2285,11 @@ impl Codegen {
                         }
                         self.locals = old_loop_locals;
                         self.block_locals = old_loop_block_locals;
+                        if !self.is_state_machine {
+                            self.var_cp_types = old_loop_cp_types;
+                            self.var_scope_depth = old_loop_scope_depth;
+                            self.const_vars = old_loop_const_vars;
+                        }
                         self.mut_borrow_loop_vars = old_mut_loop_vars;
                         self.loop_borrowed_containers = old_loop_borrowed_containers;
                         self.current_scope_depth -= 1;
@@ -2315,6 +2451,11 @@ impl Codegen {
                                     let bound_name = prop.key.sym.clone();
                                     self.var_scope_depth
                                         .insert(bound_name.clone(), self.current_scope_depth);
+                                    if !self.is_state_machine {
+                                        self.locals
+                                            .entry(bound_name.clone())
+                                            .or_insert_with(|| "anytype".to_string());
+                                    }
                                     let coll_ty = self.infer_cp_type(&f.expr);
                                     let remaining_fields = match coll_ty {
                                         Some(Type::Array(inner)) => match *inner {
@@ -2384,6 +2525,11 @@ impl Codegen {
 
                 self.locals = old_loop_locals;
                 self.block_locals = old_loop_block_locals;
+                if !self.is_state_machine {
+                    self.var_cp_types = old_loop_cp_types;
+                    self.var_scope_depth = old_loop_scope_depth;
+                    self.const_vars = old_loop_const_vars;
+                }
                 self.mut_borrow_loop_vars = old_mut_loop_vars;
                 self.loop_borrowed_containers = old_loop_borrowed_containers;
                 self.current_scope_depth -= 1;
@@ -2755,8 +2901,26 @@ impl Codegen {
                         flag_var.clone(),
                         try_err_ty.clone(),
                     ));
+                    let saved_try_scope = if !self.is_state_machine {
+                        Some((
+                            self.locals.clone(),
+                            self.var_cp_types.clone(),
+                            self.var_scope_depth.clone(),
+                            self.const_vars.clone(),
+                            self.block_locals.clone(),
+                        ))
+                    } else {
+                        None
+                    };
                     for s in &try_block.body {
                         self.generate_stmt(s);
+                    }
+                    if let Some((l, v, d, c, bl)) = saved_try_scope {
+                        self.locals = l;
+                        self.var_cp_types = v;
+                        self.var_scope_depth = d;
+                        self.const_vars = c;
+                        self.block_locals = bl;
                     }
                     self.in_try_region = old_in_try;
                     self.try_catch_target = old_target;
@@ -2766,6 +2930,16 @@ impl Codegen {
                     self.write_to_case(&format!("if ({}) {{", flag_var));
                     self.indent();
                     let old_vars = self.var_cp_types.clone();
+                    let saved_catch_scope = if !self.is_state_machine {
+                        Some((
+                            self.locals.clone(),
+                            self.var_scope_depth.clone(),
+                            self.const_vars.clone(),
+                            self.block_locals.clone(),
+                        ))
+                    } else {
+                        None
+                    };
                     if let Some(eid) = err_ident {
                         self.write_to_case(&format!(
                             "const {0} = {1}; _ = &{0};",
@@ -2773,6 +2947,11 @@ impl Codegen {
                         ));
                         self.var_cp_types
                             .insert(eid.sym.clone(), self.error_type_to_cp_type(&try_err_ty));
+                        if !self.is_state_machine {
+                            self.locals.insert(eid.sym.clone(), "anyerror".to_string());
+                            self.var_scope_depth
+                                .insert(eid.sym.clone(), self.current_scope_depth + 1);
+                        }
                     }
                     if let Stmt::Block(b) = &**cb {
                         for s in &b.body {
@@ -2782,13 +2961,37 @@ impl Codegen {
                         self.generate_stmt(cb);
                     }
                     self.var_cp_types = old_vars;
+                    if let Some((l, d, c, bl)) = saved_catch_scope {
+                        self.locals = l;
+                        self.var_scope_depth = d;
+                        self.const_vars = c;
+                        self.block_locals = bl;
+                    }
                     self.dedent();
                     self.write_to_case("}");
                 } else {
                     let old_in_try = self.in_try_region;
+                    let saved_try_scope = if !self.is_state_machine {
+                        Some((
+                            self.locals.clone(),
+                            self.var_cp_types.clone(),
+                            self.var_scope_depth.clone(),
+                            self.const_vars.clone(),
+                            self.block_locals.clone(),
+                        ))
+                    } else {
+                        None
+                    };
                     self.in_try_region = true;
                     for s in &try_block.body {
                         self.generate_stmt(s);
+                    }
+                    if let Some((l, v, d, c, bl)) = saved_try_scope {
+                        self.locals = l;
+                        self.var_cp_types = v;
+                        self.var_scope_depth = d;
+                        self.const_vars = c;
+                        self.block_locals = bl;
                     }
                     self.in_try_region = old_in_try;
                 }

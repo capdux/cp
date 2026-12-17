@@ -67,7 +67,7 @@ pub struct GcraConfig {
             return false;
         }
         const cap_i64: i64 = _.burst_capacity as i64;
-        if (cap_i64 > std.math.maxInt(i64) / _.emission_interval_ms) {
+        if (cap_i64 > @divTrunc(std.math.maxInt(i64), _.emission_interval_ms)) {
             return false;
         }
         return true;
@@ -166,7 +166,7 @@ pub struct GcraLimiter {
         // Reject infeasible cost exceeding max_cost_per_call
         if (cost > _.cfg.max_cost_per_call) {
             const avail_ms: i64 = max_valid_tat - eff_tat;
-            const rem: u32 = if (avail_ms > 0) (avail_ms / interval) as u32 else 0;
+            const rem: u32 = if (avail_ms > 0) @divTrunc(avail_ms, interval) as u32 else 0;
             const reset_ms: i64 = if (eff_tat > now_ms) eff_tat - now_ms else 0;
             return GcraDecision{
                 allowed: false,
@@ -180,7 +180,7 @@ pub struct GcraLimiter {
         // Zero-cost probe: allowed without advancing TAT
         if (cost == 0) {
             const avail_ms: i64 = max_valid_tat - eff_tat;
-            const rem: u32 = if (avail_ms > 0) (avail_ms / interval) as u32 else 0;
+            const rem: u32 = if (avail_ms > 0) @divTrunc(avail_ms, interval) as u32 else 0;
             const reset_ms: i64 = if (eff_tat > now_ms) eff_tat - now_ms else 0;
             return GcraDecision{
                 allowed: true,
@@ -198,7 +198,7 @@ pub struct GcraLimiter {
         if (allow_at <= now_ms) {
             // Allowed: compute remaining burst units and time until full bucket reset
             const avail_ms: i64 = max_valid_tat - new_tat;
-            const rem: u32 = if (avail_ms > 0) (avail_ms / interval) as u32 else 0;
+            const rem: u32 = if (avail_ms > 0) @divTrunc(avail_ms, interval) as u32 else 0;
             const reset_ms: i64 = if (new_tat > now_ms) new_tat - now_ms else 0;
             return GcraDecision{
                 allowed: true,
@@ -212,7 +212,7 @@ pub struct GcraLimiter {
         // Rejected: exact wait duration until `cost` units become available
         const retry_ms: i64 = allow_at - now_ms;
         const avail_ms: i64 = max_valid_tat - eff_tat;
-        const rem: u32 = if (avail_ms > 0) (avail_ms / interval) as u32 else 0;
+        const rem: u32 = if (avail_ms > 0) @divTrunc(avail_ms, interval) as u32 else 0;
         const reset_ms: i64 = if (eff_tat > now_ms) eff_tat - now_ms else 0;
         return GcraDecision{
             allowed: false,

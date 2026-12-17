@@ -34,7 +34,7 @@ fn approxEq(a: f64, b: f64, tol: f64): bool {
     return @abs(a - b) <= tol;
 }
 
-test("cap:geohash - classic geographic vectors encode/decode/decodeBounds roundtrip") {
+test("cap:geohash - classic geographic vectors encode/decode/decodeBounds roundtrip", () => {
     // 1. Jutland, Denmark canonical precision-11 vector: (57.64911, 10.40744) -> "u4pruydqqvj"
     let jutland = encode(57.64911, 10.40744, 11) catch unreachable;
     expect_eq(jutland.eqlStr("u4pruydqqvj"), true);
@@ -73,9 +73,9 @@ test("cap:geohash - classic geographic vectors encode/decode/decodeBounds roundt
     expect_eq(origin.eqlStr("s0000"), true);
     const origin_box = decodeBounds(origin.slice()) catch unreachable;
     expect_eq(origin_box.contains(0.0, 0.0), true);
-}
+});
 
-test("cap:geohash - 8-neighbor topology symmetry & +-180 deg antimeridian wrap-around") {
+test("cap:geohash - 8-neighbor topology symmetry & +-180 deg antimeridian wrap-around", () => {
     const center = "ezs42";
     let nb = neighbors(center) catch unreachable;
 
@@ -131,9 +131,9 @@ test("cap:geohash - 8-neighbor topology symmetry & +-180 deg antimeridian wrap-a
     let north_pole_n = neighbor("zzzzz", .North) catch unreachable;
     const np_box = decodeBounds(north_pole_n.slice()) catch unreachable;
     expect_eq(np_box.min_lat > 80.0, true);
-}
+});
 
-test("cap:geohash - 64-bit integer Geohash roundtrip, haversineMeters & precisionForRadiusMeters") {
+test("cap:geohash - 64-bit integer Geohash roundtrip, haversineMeters & precisionForRadiusMeters", () => {
     // 1. 64-bit integer Z-order Morton roundtrip across multiple bit depths
     const depths: [4]u6 = [ 10, 26, 52, 60 ];
     const lat = 35.6762;
@@ -176,9 +176,9 @@ test("cap:geohash - 64-bit integer Geohash roundtrip, haversineMeters & precisio
     expect_eq(precisionForRadiusMeters(1.0), 10);
     expect_eq(precisionForRadiusMeters(0.01), 12);
     expect_eq(precisionForRadiusMeters(0.0), 12);
-}
+});
 
-test("cap:geohash - error guards on invalid coordinates, precision, empty & non-Base32 chars") {
+test("cap:geohash - error guards on invalid coordinates, precision, empty & non-Base32 chars", () => {
     // Invalid coordinates
     let got_oob_lat = false;
     * = encode(90.001, 0.0, 5) catch |e| {
@@ -239,9 +239,9 @@ test("cap:geohash - error guards on invalid coordinates, precision, empty & non-
         };
         expect_eq(got_bad_char, true);
     }
-}
+});
 
-test("cap.geohash - dynamic mounting via import cap from \"cap\" & std.testing.allocator zero-leak check") {
+test("cap.geohash - dynamic mounting via import cap from \"cap\" & std.testing.allocator zero-leak check", () => {
     const alloc = std.testing.allocator;
 
     // Heap-allocated slice via encodeAlloc must be freed cleanly with zero leaks
@@ -268,4 +268,4 @@ test("cap.geohash - dynamic mounting via import cap from \"cap\" & std.testing.a
     const p2 = cap.geohash.LatLon.init(0.0, 1.0) catch unreachable;
     expect_eq(cap.geohash.haversineMeters(p1, p2) > 111000.0, true);
     expect_eq(cap.geohash.precisionForRadiusMeters(1000.0), 6);
-}
+});

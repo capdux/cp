@@ -108,3 +108,8 @@
 
 - **思路**：根治 `cpc` 同步 `test("...", syncFn)` 误发 `_Context` 与多指针 `cp_eq` 报错；同步清扫 DB/KV/Redis/MySQL/Storage 22 个深度套件并修复 `lsm.cp` 悬空指针等 5 个标准库真实缺陷。
 - **验证**：Release `cpc` 原子部署生效，`testCpcSyncTestFnAndPtrEq.cp` **3/3 PASS**，DB/KV/Redis/MySQL/Storage 深度矩阵 **22/22 PASS**，已提交推送。
+
+## 2026-12-18 (Batch 22) — `cpc` 块级词法作用域修复 & Time/Math/Geo/Media (21/25) 深度清扫
+
+- **思路**：在 `cpc/src/codegen/` 补齐块级词法作用域栈保护，彻底解决类/结构体方法内局部变量遮蔽字段的误改写问题；同步清扫 Time/Date/Cron/Math/Geo/Image/Media 25 个深度套件（21/25 PASS，剩余 4 项 `lib/{geohash,lzw,mediaquery,png}` 切入 Batch 23 清零）。
+- **验证**：Release `cpc` 原子部署生效，`testCpcLocalShadowField.cp` **3/3 PASS**，Time/Math/Geo/Media **21/25 PASS**，已提交推送。

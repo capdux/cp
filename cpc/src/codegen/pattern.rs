@@ -1833,6 +1833,15 @@ impl Codegen {
             }
 
             let old_var_cp_types = self.var_cp_types.clone();
+            let saved_arm_scope = if !self.is_state_machine {
+                Some((
+                    self.locals.clone(),
+                    self.var_scope_depth.clone(),
+                    self.const_vars.clone(),
+                ))
+            } else {
+                None
+            };
             for (b_name, b_ty) in &bound_types {
                 self.var_cp_types.insert(b_name.clone(), b_ty.clone());
                 self.block_locals.insert(b_name.clone());
@@ -1919,6 +1928,11 @@ impl Codegen {
                 self.block_locals.remove(&cap.sym);
             }
             self.var_cp_types = old_var_cp_types;
+            if let Some((l, d, c)) = saved_arm_scope {
+                self.locals = l;
+                self.var_scope_depth = d;
+                self.const_vars = c;
+            }
 
             let inner_check = if pat_cond == "true" && guard_cond == "true" {
                 format!("{}{} {}", inner_setup, pat_binds, body_code)

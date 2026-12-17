@@ -162,18 +162,22 @@ fn runTest2(): !void {
 
     // Header + LSD (4x9, GCT flag=1, size_code=0 -> 2 entries)
     raw.appendSlice(alloc, "GIF89a") catch unreachable;
-    raw.appendSlice(alloc, &[4, 0, 9, 0, 0xF0, 0, 0]) catch unreachable;
+    const lsd2: [7]u8 = [4, 0, 9, 0, 0xF0, 0, 0];
+    raw.appendSlice(alloc, &lsd2) catch unreachable;
     // GCT: 2 colors (black, white)
-    raw.appendSlice(alloc, &[0, 0, 0, 255, 255, 255]) catch unreachable;
+    const gct2: [6]u8 = [0, 0, 0, 255, 255, 255];
+    raw.appendSlice(alloc, &gct2) catch unreachable;
     // Image Descriptor: 0,0, 4x9, packed = 0x80 (LCT) | 0x40 (Interlaced) | 0x01 (4 entries) = 0xC1
-    raw.appendSlice(alloc, &[0x2C, 0, 0, 0, 0, 4, 0, 9, 0, 0xC1]) catch unreachable;
+    const desc2: [10]u8 = [0x2C, 0, 0, 0, 0, 4, 0, 9, 0, 0xC1];
+    raw.appendSlice(alloc, &desc2) catch unreachable;
     // LCT: 4 colors: Red, Green, Blue, Cyan
-    raw.appendSlice(alloc, &[
+    const lct2: [12]u8 = [
         250, 10, 10,
         10, 250, 10,
         10, 10, 250,
         10, 250, 250,
-    ]) catch unreachable;
+    ];
+    raw.appendSlice(alloc, &lct2) catch unreachable;
     // min_code_size = 2
     raw.append(alloc, 2) catch unreachable;
     raw.append(alloc, lzw_data.len as u8) catch unreachable;
@@ -213,19 +217,25 @@ fn runTest3(): !void {
     defer raw.deinit(alloc);
 
     raw.appendSlice(alloc, "GIF87a") catch unreachable;
-    raw.appendSlice(alloc, &[2, 0, 2, 0, 0x80, 0, 0]) catch unreachable;
+    const lsd3: [7]u8 = [2, 0, 2, 0, 0x80, 0, 0];
+    raw.appendSlice(alloc, &lsd3) catch unreachable;
     // GCT (2 colors: 11,22,33 and 44,55,66)
-    raw.appendSlice(alloc, &[11, 22, 33, 44, 55, 66]) catch unreachable;
+    const gct3: [6]u8 = [11, 22, 33, 44, 55, 66];
+    raw.appendSlice(alloc, &gct3) catch unreachable;
     // Comment Extension: 0x21 0xFE <len=5> "hello" 0x00
-    raw.appendSlice(alloc, &[0x21, 0xFE, 5]) catch unreachable;
+    const cmt3: [3]u8 = [0x21, 0xFE, 5];
+    raw.appendSlice(alloc, &cmt3) catch unreachable;
     raw.appendSlice(alloc, "hello") catch unreachable;
     raw.append(alloc, 0x00) catch unreachable;
     // Unknown Application Extension: 0x21 0xFF 0x0B "CUSTOMAPP10" <len=3> "xyz" 0x00
-    raw.appendSlice(alloc, &[0x21, 0xFF, 11]) catch unreachable;
+    const app3: [3]u8 = [0x21, 0xFF, 11];
+    raw.appendSlice(alloc, &app3) catch unreachable;
     raw.appendSlice(alloc, "CUSTOMAPP10") catch unreachable;
-    raw.appendSlice(alloc, &[3, 'x', 'y', 'z', 0x00]) catch unreachable;
+    const app_pay3: [5]u8 = [3, 'x', 'y', 'z', 0x00];
+    raw.appendSlice(alloc, &app_pay3) catch unreachable;
     // Image Descriptor
-    raw.appendSlice(alloc, &[0x2C, 0, 0, 0, 0, 2, 0, 2, 0, 0x00]) catch unreachable;
+    const desc3: [10]u8 = [0x2C, 0, 0, 0, 0, 2, 0, 2, 0, 0x00];
+    raw.appendSlice(alloc, &desc3) catch unreachable;
     raw.append(alloc, 2) catch unreachable;
     raw.append(alloc, lzw_data.len as u8) catch unreachable;
     raw.appendSlice(alloc, lzw_data) catch unreachable;

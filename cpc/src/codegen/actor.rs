@@ -1994,7 +1994,15 @@ impl Codegen {
                     }
                 }
                 Stmt::Block(b) | Stmt::UnsafeBlock(b) | Stmt::ArenaBlock(b) => {
-                    self.extract_locals_simple(b)
+                    if !self.is_state_machine {
+                        let old_v = self.var_cp_types.clone();
+                        let old_l = self.locals.clone();
+                        self.extract_locals_simple(b);
+                        self.var_cp_types = old_v;
+                        self.locals = old_l;
+                    } else {
+                        self.extract_locals_simple(b);
+                    }
                 }
                 Stmt::If(i) => {
                     let old_v = self.var_cp_types.clone();
@@ -2064,7 +2072,15 @@ impl Codegen {
                     self.locals = old_l;
                 }
                 Stmt::For(f) => {
-                    if let Stmt::Block(b) | Stmt::ArenaBlock(b) = &*f.body {
+                    if !self.is_state_machine {
+                        let old_v = self.var_cp_types.clone();
+                        let old_l = self.locals.clone();
+                        if let Stmt::Block(b) | Stmt::ArenaBlock(b) = &*f.body {
+                            self.extract_locals_simple(b);
+                        }
+                        self.var_cp_types = old_v;
+                        self.locals = old_l;
+                    } else if let Stmt::Block(b) | Stmt::ArenaBlock(b) = &*f.body {
                         self.extract_locals_simple(b);
                     }
                 }
@@ -2073,6 +2089,16 @@ impl Codegen {
                     catch_body,
                     ..
                 } => {
+                    let old_v = if !self.is_state_machine {
+                        Some(self.var_cp_types.clone())
+                    } else {
+                        None
+                    };
+                    let old_l = if !self.is_state_machine {
+                        Some(self.locals.clone())
+                    } else {
+                        None
+                    };
                     let old_try = self.in_try_region;
                     self.in_try_region = true;
                     self.extract_locals_simple(try_block);
@@ -2082,11 +2108,22 @@ impl Codegen {
                             self.extract_locals_simple(b);
                         }
                     }
+                    if let Some(v) = old_v {
+                        self.var_cp_types = v;
+                    }
+                    if let Some(l) = old_l {
+                        self.locals = l;
+                    }
                 }
                 Stmt::Match(m) => {
                     let disc_ty = self.infer_cp_type(&m.disc);
                     for arm in &m.arms {
                         let old_v = self.var_cp_types.clone();
+                        let old_l = if !self.is_state_machine {
+                            Some(self.locals.clone())
+                        } else {
+                            None
+                        };
                         if let Pattern::Err(inner_p) = &arm.pat {
                             if let Pattern::Ident(id) = &**inner_p {
                                 if let Some(Type::ResultType { err, .. }) = &disc_ty {
@@ -2106,6 +2143,9 @@ impl Codegen {
                         }
                         for (k, v) in old_v {
                             self.var_cp_types.insert(k, v);
+                        }
+                        if let Some(l) = old_l {
+                            self.locals = l;
                         }
                     }
                 }

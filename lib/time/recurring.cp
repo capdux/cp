@@ -24,7 +24,7 @@ fn satAddI64(a: i64, b: i64): i64 {
 fn satMulPosI64(a: i64, mult: i64): i64 {
     const i64_max: i64 = 9223372036854775807;
     if (a <= 0 || mult <= 0) return 0;
-    if (a > i64_max / mult) return i64_max;
+    if (a > @divTrunc(i64_max, mult)) return i64_max;
     return a * mult;
 }
 
@@ -317,7 +317,7 @@ pub struct RecurringScheduler {
                 let next_base = satAddI64(_.slots[idx].next_run_ms, _.slots[idx].interval_ms);
                 if (next_base <= now_ms) {
                     const behind = now_ms - next_base;
-                    const skips = (behind / _.slots[idx].interval_ms) + 1;
+                    const skips = @divTrunc(behind, _.slots[idx].interval_ms) + 1;
                     next_base = satAddI64(next_base, satMulPosI64(skips, _.slots[idx].interval_ms));
                 }
                 _.slots[idx].next_run_ms = satAddI64(next_base, j);

@@ -113,7 +113,7 @@ fn weekdayFromU8(v: u8): RRuleWeekday {
 
 /// Returns `true` iff `year` is a Gregorian leap year.
 pub fn isLeapYear(year: i32): bool {
-    return ((year % 4) == 0 && (year % 100) != 0) || ((year % 400) == 0);
+    return (@rem(year, 4) == 0 && @rem(year, 100) != 0) || (@rem(year, 400) == 0);
 }
 
 /// Returns the number of days in `(year, month)` (`1..12`), or `0` for invalid month.
@@ -138,23 +138,23 @@ fn civilToDays(year: i32, month: u8, day: u8): i64 {
     if (m <= 2) {
         y -= 1;
     }
-    const era: i64 = if (y >= 0) (y / 400) else ((y - 399) / 400);
+    const era: i64 = if (y >= 0) @divTrunc(y, 400) else @divTrunc(y - 399, 400);
     const yoe: i64 = y - era * 400; // [0, 399]
     const mp: i64 = if (m > 2) (m - 3) else (m + 9); // [0, 11]
-    const doy: i64 = (153 * mp + 2) / 5 + d - 1; // [0, 365]
-    const doe: i64 = yoe * 365 + yoe / 4 - yoe / 100 + doy; // [0, 146096]
+    const doy: i64 = @divTrunc(153 * mp + 2, 5) + d - 1; // [0, 365]
+    const doe: i64 = yoe * 365 + @divTrunc(yoe, 4) - @divTrunc(yoe, 100) + doy; // [0, 146096]
     return era * 146097 + doe - 719468;
 }
 
 fn daysToCivil(z_in: i64): RRuleDateTime {
     const z: i64 = z_in + 719468;
-    const era: i64 = if (z >= 0) (z / 146097) else ((z - 146096) / 146097);
+    const era: i64 = if (z >= 0) @divTrunc(z, 146097) else @divTrunc(z - 146096, 146097);
     const doe: i64 = z - era * 146097;
-    const yoe: i64 = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+    const yoe: i64 = @divTrunc(doe - @divTrunc(doe, 1460) + @divTrunc(doe, 36524) - @divTrunc(doe, 146096), 365);
     let y: i64 = yoe + era * 400;
-    const doy: i64 = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    const mp: i64 = (5 * doy + 2) / 153;
-    const d: i64 = doy - (153 * mp + 2) / 5 + 1;
+    const doy: i64 = doe - (365 * yoe + @divTrunc(yoe, 4) - @divTrunc(yoe, 100));
+    const mp: i64 = @divTrunc(5 * doy + 2, 153);
+    const d: i64 = doy - @divTrunc(153 * mp + 2, 5) + 1;
     const m: i64 = if (mp < 10) (mp + 3) else (mp - 9);
     if (m <= 2) {
         y += 1;
@@ -170,16 +170,11 @@ fn daysToCivil(z_in: i64): RRuleDateTime {
 }
 
 fn floorDiv(a: i64, b: i64): i64 {
-    const q: i64 = a / b;
-    const r: i64 = a % b;
-    if (r < 0) return q - 1;
-    return q;
+    return @divFloor(a, b);
 }
 
 fn floorMod(a: i64, b: i64): i64 {
-    const r: i64 = a % b;
-    if (r < 0) return r + b;
-    return r;
+    return @mod(a, b);
 }
 
 /// Converts a validated UTC `RRuleDateTime` into Unix epoch seconds, or `null` on invalid date/time.
@@ -197,9 +192,9 @@ pub fn rruleUnixToDateTime(ts: i64): RRuleDateTime {
     const days: i64 = floorDiv(ts, SECS_PER_DAY);
     const rem: i64 = floorMod(ts, SECS_PER_DAY);
     let dt = daysToCivil(days);
-    dt.hour = (rem / SECS_PER_HOUR) as u8;
-    dt.minute = ((rem % SECS_PER_HOUR) / SECS_PER_MIN) as u8;
-    dt.second = (rem % SECS_PER_MIN) as u8;
+    dt.hour = @divTrunc(rem, SECS_PER_HOUR) as u8;
+    dt.minute = @divTrunc(@rem(rem, SECS_PER_HOUR), SECS_PER_MIN) as u8;
+    dt.second = @rem(rem, SECS_PER_MIN) as u8;
     return dt;
 }
 
@@ -793,7 +788,7 @@ pub fn rruleNextOccurrence(rule: RRule, dtstart: i64, after_ts: i64): i64? {
     };
     let dummy: [1]i64 = [0; 1];
     let dummy_s: []i64 = dummy[0..];
-    runExpansionLoop(rule, *st, *dummy_s);
+    runExpansionLoop(rule, *st, dummy_s);
     if (st.found_single) return st.single_ts;
     return null;
 }

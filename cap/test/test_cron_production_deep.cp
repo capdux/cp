@@ -17,7 +17,7 @@ import {
     toEpochSec,
 } from "cap:cron";
 
-test("1. 5/6-field parsing, @aliases, JAN-DEC & SUN-SAT & 7=SUN") {
+test("1. 5/6-field parsing, @aliases, JAN-DEC & SUN-SAT & 7=SUN", () => {
     // 5-field: seconds fixed to 0
     const s5 = CronSchedule.parse("15 10 * jan,MAR sun,7") catch unreachable;
     expect_eq(s5.has_seconds, false);
@@ -52,9 +52,9 @@ test("1. 5/6-field parsing, @aliases, JAN-DEC & SUN-SAT & 7=SUN") {
 
     const weekly = CronSchedule.parse("@weekly") catch unreachable;
     expect_eq(weekly.matches(toEpochSec(2024, 1, 7, 0, 0, 0)), true);
-}
+});
 
-test("2. nextAfter / prevBefore / nextN across month, year, and leap-year 2024-02-29") {
+test("2. nextAfter / prevBefore / nextN across month, year, and leap-year 2024-02-29", () => {
     // Leap year 2024-02-29 trigger
     const leap_sched = CronSchedule.parse("0 12 29 2 *") catch unreachable;
     const before_leap = toEpochSec(2024, 2, 28, 12, 0, 0);
@@ -90,9 +90,9 @@ test("2. nextAfter / prevBefore / nextN across month, year, and leap-year 2024-0
     expect_eq(dt.month, 2);
     expect_eq(dt.day, 29);
     expect_eq(dt.dow, 4);
-}
+});
 
-test("3. Vixie Cron dom/dow OR semantics vs AND semantics") {
+test("3. Vixie Cron dom/dow OR semantics vs AND semantics", () => {
     // Both dom=15 and dow=1 (Monday) are non-wildcard -> OR semantics
     const or_sched = CronSchedule.parse("0 0 15 * 1") catch unreachable;
     expect_eq(or_sched.dom_wildcard, false);
@@ -117,9 +117,9 @@ test("3. Vixie Cron dom/dow OR semantics vs AND semantics") {
     expect_eq(dow_only.dow_wildcard, false);
     expect_eq(dow_only.matches(toEpochSec(2024, 1, 1, 0, 0, 0)), true);
     expect_eq(dow_only.matches(toEpochSec(2024, 2, 15, 0, 0, 0)), false);
-}
+});
 
-test("4. Error guards & unreachable date NoMatchingTime") {
+test("4. Error guards & unreachable date NoMatchingTime", () => {
     let empty_err = false;
     * = CronSchedule.parse("   ") catch |e| {
         empty_err = e == CronError.EmptyExpression;
@@ -169,9 +169,9 @@ test("4. Error guards & unreachable date NoMatchingTime") {
         no_match_prev = e == CronError.NoMatchingTime;
     };
     expect_eq(no_match_prev, true);
-}
+});
 
-test("5. cap.cron dynamic mounting & std.testing.allocator zero-leak check") {
+test("5. cap.cron dynamic mounting & std.testing.allocator zero-leak check", () => {
     const alloc = std.testing.allocator;
     const sched = cap.cron.CronSchedule.parse("0 0/30 * * * *") catch unreachable;
     const start = cap.cron.toEpochSec(2024, 5, 1, 12, 0, 0);
@@ -183,4 +183,4 @@ test("5. cap.cron dynamic mounting & std.testing.allocator zero-leak check") {
     expect_eq(triggers[1], cap.cron.toEpochSec(2024, 5, 1, 13, 0, 0));
     expect_eq(triggers[2], cap.cron.toEpochSec(2024, 5, 1, 13, 30, 0));
     expect_eq(triggers[3], cap.cron.toEpochSec(2024, 5, 1, 14, 0, 0));
-}
+});

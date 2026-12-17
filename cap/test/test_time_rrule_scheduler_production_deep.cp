@@ -84,7 +84,7 @@ test("rrule_scheduler: parseRRule & formatRRule canonical round-trip", fn() {
 
     let buf: [256]u8 = [0; 256];
     let buf_s: []u8 = buf[0..];
-    if (written := formatRRule(rule, *buf_s)) {
+    if (written := formatRRule(rule, buf_s)) {
         const expected = "FREQ=WEEKLY;INTERVAL=2;UNTIL=20261231T235959Z;BYMONTH=1,6,12;BYDAY=MO,WE,FR;BYHOUR=9,17;BYMINUTE=0,30;WKST=SU";
         expect_true(bytesEq(buf[0..written], expected));
 
@@ -103,7 +103,7 @@ test("rrule_scheduler: parseRRule & formatRRule canonical round-trip", fn() {
     // Undersized format buffer returns null safely
     let tiny: [8]u8 = [0; 8];
     let tiny_s: []u8 = tiny[0..];
-    expect_true(formatRRule(rule, *tiny_s) == null);
+    expect_true(formatRRule(rule, tiny_s) == null);
 });
 
 // ============================================================================
@@ -117,7 +117,7 @@ test("rrule_scheduler: WEEKLY with INTERVAL=2, BYDAY=MO,WE,FR & COUNT=5", fn() {
 
     let out: [8]i64 = [0; 8];
     let out_s: []i64 = out[0..];
-    const n = rule.expandOccurrences(dtstart, dtstart, utc(2026, 3, 1, 0, 0, 0), *out_s);
+    const n = rule.expandOccurrences(dtstart, dtstart, utc(2026, 3, 1, 0, 0, 0), out_s);
     expect_eq(n, 5 as usize);
     // Week 0: Jan 5 (MO), Jan 7 (WE), Jan 9 (FR)
     // Week 2: Jan 19 (MO), Jan 21 (WE)
@@ -141,7 +141,7 @@ test("rrule_scheduler: MONTHLY 31st-day skipping & YEARLY leap-year Feb 29", fn(
 
     let out: [4]i64 = [0; 4];
     let out_s: []i64 = out[0..];
-    const mn = m_rule.expandOccurrences(jan31, jan31, utc(2027, 1, 1, 0, 0, 0), *out_s);
+    const mn = m_rule.expandOccurrences(jan31, jan31, utc(2027, 1, 1, 0, 0, 0), out_s);
     expect_eq(mn, 4 as usize);
     expect_eq(out[0], utc(2026, 1, 31, 8, 0, 0));
     expect_eq(out[1], utc(2026, 3, 31, 8, 0, 0));
@@ -153,7 +153,7 @@ test("rrule_scheduler: MONTHLY 31st-day skipping & YEARLY leap-year Feb 29", fn(
     const feb29 = utc(2024, 2, 29, 0, 0, 0);
     let y_out: [4]i64 = [0; 4];
     let y_s: []i64 = y_out[0..];
-    const yn = y_rule.expandOccurrences(feb29, feb29, utc(2040, 1, 1, 0, 0, 0), *y_s);
+    const yn = y_rule.expandOccurrences(feb29, feb29, utc(2040, 1, 1, 0, 0, 0), y_s);
     expect_eq(yn, 3 as usize);
     expect_eq(y_out[0], utc(2024, 2, 29, 0, 0, 0));
     expect_eq(y_out[1], utc(2028, 2, 29, 0, 0, 0));
@@ -169,7 +169,7 @@ test("rrule_scheduler: DAILY with BYHOUR/BYMINUTE & UNTIL truncation", fn() {
 
     let out: [8]i64 = [0; 8];
     let out_s: []i64 = out[0..];
-    const n = rule.expandOccurrences(dtstart, dtstart, utc(2026, 5, 10, 0, 0, 0), *out_s);
+    const n = rule.expandOccurrences(dtstart, dtstart, utc(2026, 5, 10, 0, 0, 0), out_s);
     // May 1: 08:00 (< dtstart skipped), 08:30, 20:00, 20:30
     // May 2: 08:00 (<= UNTIL 08:15), 08:30 (> UNTIL stops!)
     expect_eq(n, 4 as usize);
@@ -197,14 +197,14 @@ test("rrule_scheduler: nextOccurrence sequential stepping & window-bounded expan
     // Window [June 4, June 10] captures June 4, June 7, June 10 (3 hits)
     let out: [8]i64 = [0; 8];
     let out_s: []i64 = out[0..];
-    const cnt = rule.expandOccurrences(dtstart, utc(2026, 6, 4, 0, 0, 0), utc(2026, 6, 10, 23, 59, 59), *out_s);
+    const cnt = rule.expandOccurrences(dtstart, utc(2026, 6, 4, 0, 0, 0), utc(2026, 6, 10, 23, 59, 59), out_s);
     expect_eq(cnt, 3 as usize);
     expect_eq(out[0], utc(2026, 6, 4, 10, 0, 0));
     expect_eq(out[1], utc(2026, 6, 7, 10, 0, 0));
     expect_eq(out[2], utc(2026, 6, 10, 10, 0, 0));
 
     // Reversed window safely returns 0
-    expect_eq(rule.expandOccurrences(dtstart, utc(2026, 6, 10, 0, 0, 0), utc(2026, 6, 1, 0, 0, 0), *out_s), 0 as usize);
+    expect_eq(rule.expandOccurrences(dtstart, utc(2026, 6, 10, 0, 0, 0), utc(2026, 6, 1, 0, 0, 0), out_s), 0 as usize);
 });
 
 // ============================================================================

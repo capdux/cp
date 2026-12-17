@@ -37,7 +37,7 @@ fn makePngHeader(w: u32, h: u32, bit_depth: u8, color_type: u8, interlace: u8): 
     return b;
 }
 
-test("PNG IHDR width, height, bit depth, color type, alpha and interlace probing") {
+test("PNG IHDR width, height, bit depth, color type, alpha and interlace probing", () => {
     const png_rgba = makePngHeader(1920, 1080, 8, 6, 0);
     const info = probe(png_rgba[0..33]) catch unreachable;
     expect_eq(info.format == .png, true);
@@ -58,9 +58,9 @@ test("PNG IHDR width, height, bit depth, color type, alpha and interlace probing
     expect_eq(info2.color_type, @as(u8, 2));
     expect_eq(info2.has_alpha, false);
     expect_eq(info2.is_progressive, true);
-}
+});
 
-test("JPEG SOF0 baseline and SOF2 progressive probing past APP0 markers") {
+test("JPEG SOF0 baseline and SOF2 progressive probing past APP0 markers", () => {
     // SOI + APP0 (length=6, 4 payload bytes) + SOF0 (8-bit, h=720, w=1280)
     let jpg_sof0: [24]u8 = [0; 24];
     jpg_sof0[0] = 0xFF; jpg_sof0[1] = 0xD8; // SOI
@@ -88,9 +88,9 @@ test("JPEG SOF0 baseline and SOF2 progressive probing past APP0 markers") {
     expect_eq(info2.width, @as(u32, 800));
     expect_eq(info2.height, @as(u32, 600));
     expect_eq(info2.is_progressive, true);
-}
+});
 
-test("WebP VP8, VP8L and VP8X dimensions, alpha and animation probing") {
+test("WebP VP8, VP8L and VP8X dimensions, alpha and animation probing", () => {
     // 1. VP8 (lossy) 320x240
     let vp8: [30]u8 = [0; 30];
     vp8[0] = 'R'; vp8[1] = 'I'; vp8[2] = 'F'; vp8[3] = 'F';
@@ -147,9 +147,9 @@ test("WebP VP8, VP8L and VP8X dimensions, alpha and animation probing") {
     expect_eq(i_vp8x.height, @as(u32, 768));
     expect_eq(i_vp8x.has_alpha, true);
     expect_eq(i_vp8x.is_animated, true);
-}
+});
 
-test("BMP positive/negative height (24bpp/32bpp) and GIF89a probing") {
+test("BMP positive/negative height (24bpp/32bpp) and GIF89a probing", () => {
     // 1. BMP 24bpp 正高度 (bottom-up): 400x300
     let bmp24: [54]u8 = [0; 54];
     bmp24[0] = 'B'; bmp24[1] = 'M';
@@ -196,9 +196,9 @@ test("BMP positive/negative height (24bpp/32bpp) and GIF89a probing") {
     expect_eq(g1.height, @as(u32, 150));
     expect_eq(g1.bit_depth, @as(u8, 8));
     expect_eq(g1.has_alpha, true);
-}
+});
 
-test("Truncated, malformed, zero-dimension and unknown header error guards") {
+test("Truncated, malformed, zero-dimension and unknown header error guards", () => {
     // 1. 未知/空格式
     expect_eq(detectFormat("") == null, true);
     expect_eq(detectFormat("not an image") == null, true);
@@ -247,9 +247,9 @@ test("Truncated, malformed, zero-dimension and unknown header error guards") {
         else => false,
     };
     expect_eq(e_webp_bad, true);
-}
+});
 
-test("detectFormat magic dispatch consistency across all 5 image formats") {
+test("detectFormat magic dispatch consistency across all 5 image formats", () => {
     const png_b = makePngHeader(1, 1, 8, 2, 0);
     expect_eq(detectFormat(png_b[0..33]).? == .png, true);
 
@@ -264,4 +264,4 @@ test("detectFormat magic dispatch consistency across all 5 image formats") {
 
     const webp_b = "RIFF0000WEBP";
     expect_eq(detectFormat(webp_b).? == .webp, true);
-}
+});

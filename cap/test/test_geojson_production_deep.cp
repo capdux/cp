@@ -146,14 +146,24 @@ fn testSimplifyDouglasPeucker(): ! {
     defer alloc.free(s_fine);
     expect_eq(s_fine.len, 6);
 
-    // Medium epsilon (0.5) drops small jitter but keeps major inflection at (3,3)
+    // Medium epsilon (0.5) drops (1,0.1) & (4,1.55) but keeps (2,-0.05) (dist ~1.45 from (0,0)-(3,3)) and (3,3)
     const s_med = simplifyDouglasPeucker(alloc, &pts, 0.5)?;
     defer alloc.free(s_med);
-    expect_eq(s_med.len, 3);
+    expect_eq(s_med.len, 4);
     expect_eq(approxEq(s_med[0].lon, 0.0), true);
-    expect_eq(approxEq(s_med[1].lon, 3.0), true);
-    expect_eq(approxEq(s_med[1].lat, 3.0), true);
-    expect_eq(approxEq(s_med[2].lon, 5.0), true);
+    expect_eq(approxEq(s_med[1].lon, 2.0), true);
+    expect_eq(approxEq(s_med[2].lon, 3.0), true);
+    expect_eq(approxEq(s_med[2].lat, 3.0), true);
+    expect_eq(approxEq(s_med[3].lon, 5.0), true);
+
+    // Larger epsilon (1.5) keeps only start, major inflection at (3,3), and end
+    const s_mid = simplifyDouglasPeucker(alloc, &pts, 1.5)?;
+    defer alloc.free(s_mid);
+    expect_eq(s_mid.len, 3);
+    expect_eq(approxEq(s_mid[0].lon, 0.0), true);
+    expect_eq(approxEq(s_mid[1].lon, 3.0), true);
+    expect_eq(approxEq(s_mid[1].lat, 3.0), true);
+    expect_eq(approxEq(s_mid[2].lon, 5.0), true);
 
     // Large epsilon (5.0) collapses down to start & end points only
     const s_coarse = simplifyDouglasPeucker(alloc, &pts, 5.0)?;
@@ -167,20 +177,32 @@ fn testRfcValidationErrors(): ! {
     const alloc = std.testing.allocator;
 
     // 1. Missing "type" -> InvalidType
-    let missing_type = parse(alloc, "{\"coordinates\":[1.0,2.0]}");
-    expect_eq(missing_type == GeoJsonError.InvalidType, true);
+    let e1 = false;
+    * = parse(alloc, "{\"coordinates\":[1.0,2.0]}") catch |e| {
+        e1 = e == GeoJsonError.InvalidType;
+    };
+    expect_eq(e1, true);
 
     // 2. Coordinates with fewer than 2 elements -> InvalidCoordinates
-    let short_coords = parse(alloc, "{\"type\":\"Point\",\"coordinates\":[120.5]}");
-    expect_eq(short_coords == GeoJsonError.InvalidCoordinates, true);
+    let e2 = false;
+    * = parse(alloc, "{\"type\":\"Point\",\"coordinates\":[120.5]}") catch |e| {
+        e2 = e == GeoJsonError.InvalidCoordinates;
+    };
+    expect_eq(e2, true);
 
     // 3. Ring with fewer than 4 positions -> InvalidRing
-    let short_ring = parse(alloc, "{\"type\":\"Polygon\",\"coordinates\":[[[0,0],[1,0],[0,0]]]}");
-    expect_eq(short_ring == GeoJsonError.InvalidRing, true);
+    let e3 = false;
+    * = parse(alloc, "{\"type\":\"Polygon\",\"coordinates\":[[[0,0],[1,0],[0,0]]]}") catch |e| {
+        e3 = e == GeoJsonError.InvalidRing;
+    };
+    expect_eq(e3, true);
 
     // 4. Unclosed ring -> InvalidRing
-    let unclosed_ring = parse(alloc, "{\"type\":\"Polygon\",\"coordinates\":[[[0,0],[1,0],[1,1],[0,1]]]}");
-    expect_eq(unclosed_ring == GeoJsonError.InvalidRing, true);
+    let e4 = false;
+    * = parse(alloc, "{\"type\":\"Polygon\",\"coordinates\":[[[0,0],[1,0],[1,1],[0,1]]]}") catch |e| {
+        e4 = e == GeoJsonError.InvalidRing;
+    };
+    expect_eq(e4, true);
 }
 
 fn testDynamicCapNamespaceAndZeroLeaks(): ! {

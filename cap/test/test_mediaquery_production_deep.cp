@@ -139,11 +139,11 @@ test("5. parseMediaQuery summary, alwaysMatches & canonicalizeMediaQuery", () =>
 
     let out_buf: [128]u8 = [0; 128];
     let out_s: []u8 = out_buf[0..];
-    if (canon := canonicalizeMediaQuery("  SCREEN   AND  (Min-Width:768px) ,  PRINT  ", *out_s)) {
+    if (canon := canonicalizeMediaQuery("  SCREEN   AND  (Min-Width:768px) ,  PRINT  ", out_s)) {
         expect_eq(std.mem.eql(u8, canon, "screen and (min-width: 768px), print"), true);
     } else { expect_eq(true, false); }
 
-    if (canon_empty := canonicalizeMediaQuery("   ", *out_s)) {
+    if (canon_empty := canonicalizeMediaQuery("   ", out_s)) {
         expect_eq(std.mem.eql(u8, canon_empty, "all"), true);
     } else { expect_eq(true, false); }
 });
@@ -176,5 +176,5 @@ test("6. Boundary defense: mixed and/or, contradictory double range, unbalanced 
     // Short output buffer in canonicalizeMediaQuery
     let tiny_buf: [4]u8 = [0; 4];
     let tiny: []u8 = tiny_buf[0..];
-    expect_eq(canonicalizeMediaQuery("screen and (min-width: 768px)", *tiny) == null, true);
+    expect_eq(canonicalizeMediaQuery("screen and (min-width: 768px)", tiny) == null, true);
 });

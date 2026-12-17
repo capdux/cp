@@ -725,6 +725,9 @@ impl Codegen {
         if self.locals.contains_key(field_name)
             || self.var_cp_types.contains_key(field_name)
             || self.block_locals.contains(field_name)
+            || self.current_fn_params.contains(field_name)
+            || self.inline_closure_params.contains(field_name)
+            || self.var_scope_depth.contains_key(field_name)
         {
             return false;
         }
@@ -743,6 +746,9 @@ impl Codegen {
         if self.locals.contains_key(field_name)
             || self.var_cp_types.contains_key(field_name)
             || self.block_locals.contains(field_name)
+            || self.current_fn_params.contains(field_name)
+            || self.inline_closure_params.contains(field_name)
+            || self.var_scope_depth.contains_key(field_name)
         {
             return false;
         }

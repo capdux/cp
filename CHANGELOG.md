@@ -142,3 +142,10 @@
 ### 修改 (Changed — 2026-12-18 Batch 21)
 - `cpc/src/codegen/{expr/call.rs,runtime_emit.rs}`（已同步 `cpc_dev` 并原子部署 Release `cpc`）：修复同步 `test("...", syncFn)` 误生成 `syncFn_Context` 与 `cp_eq`/`cp_neq` 多指针 `[*]u8` 比较报错。
 - `lib/db/{lsm,lsmSstable,wal,index}.cp`、`lib/ds/roaring.cp` 与 16 个 `test_{db,bptree,lsm,roaring,wal,redis,mysql}_*_production_deep.cp`：修复 `lsm.cp` 悬空栈指针 Bug、`lsmSstable.cp` Zig 0.17 CRC32 迁移、`wal.cp` comptime 分支配额与 `roaring.cp` 局部变量遮蔽，DB/KV/Redis/MySQL/Storage 深度套件 **22/22 PASS**（原 5/22）。
+
+### 新增 (Added — 2026-12-18 Batch 22)
+- `cap/test/testCpcLocalShadowField.cp`：新增 `cpc` 方法内局部变量遮蔽结构体字段永久回归测试（3/3 PASS）。
+
+### 修改 (Changed — 2026-12-18 Batch 22)
+- `cpc/src/codegen/{types/mod.rs,stmt.rs,actor.rs,pattern.rs}`（已同步 `cpc_dev` 并原子部署 Release `cpc`）：完善方法内块级词法作用域保存/恢复，`is_class_field` 尊重参数与块内局部变量，根治同名局部变量被误改写为 `self.<field>` 的缺陷。
+- `lib/time/{chronoOffset,chronoFormat,gcra,recurring,rrule}.cp`、`lib/geo/geom2d.cp` 与 11 个 `test_{time,cron,geo,image,gif,mediaquery}_*_production_deep.cp`：修复借用生命周期冲突、Zig 0.17 有符号整除与 `usize` 循环，Time/Date/Cron/Math/Geo/Image/Media 深度套件 **21/25 PASS**（原 8/25）。

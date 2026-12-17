@@ -404,9 +404,11 @@ pub static class Geom2D {
     fn polygonArea(pts: []const Point2): f64 {
         if (pts.len < 3) return 0.0;
         let sum: f64 = 0.0;
-        for (i of 0..pts.len) {
+        let i: usize = 0;
+        while (i < pts.len) {
             const j = (i + 1) % pts.len;
             sum += pts[i].x * pts[j].y - pts[j].x * pts[i].y;
+            i += 1;
         }
         return @abs(sum) * 0.5;
     }
@@ -417,12 +419,14 @@ pub static class Geom2D {
         let signed_area2: f64 = 0.0;
         let cx_sum: f64 = 0.0;
         let cy_sum: f64 = 0.0;
-        for (i of 0..pts.len) {
+        let i: usize = 0;
+        while (i < pts.len) {
             const j = (i + 1) % pts.len;
             const c = pts[i].x * pts[j].y - pts[j].x * pts[i].y;
             signed_area2 += c;
             cx_sum += (pts[i].x + pts[j].x) * c;
             cy_sum += (pts[i].y + pts[j].y) * c;
+            i += 1;
         }
         if (@abs(signed_area2) <= GEOM_EPS) {
             return GeomError.DegenerateGeometry;
@@ -438,7 +442,8 @@ pub static class Geom2D {
     fn pointInPolygon(p: Point2, pts: []const Point2): bool {
         if (pts.len < 3) return false;
         let inside = false;
-        for (i of 0..pts.len) {
+        let i: usize = 0;
+        while (i < pts.len) {
             const j = (i + 1) % pts.len;
             const vi = pts[i];
             const vj = pts[j];
@@ -452,6 +457,7 @@ pub static class Geom2D {
                     inside = !inside;
                 }
             }
+            i += 1;
         }
         return inside;
     }

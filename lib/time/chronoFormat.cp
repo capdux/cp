@@ -295,9 +295,10 @@ pub fn localeShortMonth(loc: ChronoLocale, m: u32): []const u8 {
             7 => "7月", 8 => "8月", 9 => "9月", 10 => "10月", 11 => "11月", 12 => "12月",
             else => "1月",
         },
-        else => {
-            if (me := monthFromU32(m)) return monthShortName(me);
-            return "Jan";
+        else => match (m) {
+            1 => "Jan", 2 => "Feb", 3 => "Mar", 4 => "Apr", 5 => "May", 6 => "Jun",
+            7 => "Jul", 8 => "Aug", 9 => "Sep", 10 => "Oct", 11 => "Nov", 12 => "Dec",
+            else => "Jan",
         },
     };
 }

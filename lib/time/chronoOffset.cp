@@ -678,10 +678,6 @@ pub struct DateTime {
         if (out.len < 31) return null;
         const loc = _.naiveLocal();
         const wd_str = weekdayShortName(loc.weekday());
-        let mo_str: []const u8 = "Jan";
-        if (me := monthFromU32(loc.month())) {
-            mo_str = monthShortName(me);
-        }
         out[0] = wd_str[0];
         out[1] = wd_str[1];
         out[2] = wd_str[2];
@@ -691,9 +687,15 @@ pub struct DateTime {
         out[5] = @intCast('0' + (d / 10) % 10);
         out[6] = @intCast('0' + d % 10);
         out[7] = ' ';
-        out[8] = mo_str[0];
-        out[9] = mo_str[1];
-        out[10] = mo_str[2];
+        out[8] = 'J';
+        out[9] = 'a';
+        out[10] = 'n';
+        if (me := monthFromU32(loc.month())) {
+            const ms = monthShortName(me);
+            out[8] = ms[0];
+            out[9] = ms[1];
+            out[10] = ms[2];
+        }
         out[11] = ' ';
         const y_abs: u32 = @intCast(if (loc.year() < 0) -loc.year() else loc.year());
         out[12] = @intCast('0' + (y_abs / 1000) % 10);
