@@ -386,7 +386,7 @@ pub struct LshIndex {
         const num_hashes = std.math.mul(usize, bands, rows_per_band) catch return DedupError.InvalidParams;
         let buckets = alloc.alloc(std.AutoHashMapUnmanaged(u64, std.ArrayList(usize)), bands) catch return DedupError.OutOfMemory;
         for (*bucket of buckets) {
-            bucket.* = .empty;
+            bucket = .empty;
         }
         return LshIndex{
             alloc: alloc,

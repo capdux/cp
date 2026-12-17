@@ -28,28 +28,28 @@ fn euclidean1D(a: []const f64, b: []const f64): f64 {
 }
 
 test("1. Identical & time-stretched sequences, symmetry & Sakoe-Chiba band monotonicity", () => {
-    const a = [0.0, 1.0, 2.0, 1.0, 0.0];
-    const a_stretched = [0.0, 0.0, 1.0, 1.0, 2.0, 2.0, 1.0, 0.0];
+    const a: [5]f64 = [0.0, 1.0, 2.0, 1.0, 0.0];
+    const a_stretched: [8]f64 = [0.0, 0.0, 1.0, 1.0, 2.0, 2.0, 1.0, 0.0];
     let prev: [12]f64 = std.mem.zeroes([12]f64);
     let curr: [12]f64 = std.mem.zeroes([12]f64);
     let p_s: []f64 = prev[0..];
     let c_s: []f64 = curr[0..];
 
     // Identical and time-stretched plateau sequences both have exact 0.0 DTW distance
-    const d_same = dtwDistance1D(a[0..], a[0..], 0, &p_s, &c_s) ?? unreachable;
+    const d_same = dtwDistance1D(a[0..], a[0..], 0, p_s, c_s) ?? unreachable;
     expect_eq(absF64(d_same) < 1.0e-12, true);
 
-    const d_stretch = dtwDistance1D(a[0..], a_stretched[0..], 0, &p_s, &c_s) ?? unreachable;
+    const d_stretch = dtwDistance1D(a[0..], a_stretched[0..], 0, p_s, c_s) ?? unreachable;
     expect_eq(absF64(d_stretch) < 1.0e-12, true);
 
     // Phase-shifted equal-length series: verify symmetry & monotonicity dtw(inf) <= dtw(w=2) <= dtw(w=1) <= euclidean
-    const s1 = [0.0, 0.5, 2.0, 4.0, 2.0, 0.5, 0.0, 0.0];
-    const s2 = [0.0, 0.0, 0.5, 2.0, 4.0, 2.0, 0.5, 0.0];
+    const s1: [8]f64 = [0.0, 0.5, 2.0, 4.0, 2.0, 0.5, 0.0, 0.0];
+    const s2: [8]f64 = [0.0, 0.0, 0.5, 2.0, 4.0, 2.0, 0.5, 0.0];
 
-    const d_inf = dtwDistance1D(s1[0..], s2[0..], 0, &p_s, &c_s) ?? unreachable;
-    const d_rev = dtwDistance1D(s2[0..], s1[0..], 0, &p_s, &c_s) ?? unreachable;
-    const d_w2 = dtwDistance1D(s1[0..], s2[0..], 2, &p_s, &c_s) ?? unreachable;
-    const d_w1 = dtwDistance1D(s1[0..], s2[0..], 1, &p_s, &c_s) ?? unreachable;
+    const d_inf = dtwDistance1D(s1[0..], s2[0..], 0, p_s, c_s) ?? unreachable;
+    const d_rev = dtwDistance1D(s2[0..], s1[0..], 0, p_s, c_s) ?? unreachable;
+    const d_w2 = dtwDistance1D(s1[0..], s2[0..], 2, p_s, c_s) ?? unreachable;
+    const d_w1 = dtwDistance1D(s1[0..], s2[0..], 1, p_s, c_s) ?? unreachable;
     const d_euc = euclidean1D(s1[0..], s2[0..]);
 
     expect_eq(absF64(d_inf - d_rev) < 1.0e-12, true);
@@ -61,15 +61,15 @@ test("1. Identical & time-stretched sequences, symmetry & Sakoe-Chiba band monot
 });
 
 test("2. dtwAlign1D optimal path monotonicity, continuity & exact accumulated cost equality", () => {
-    const a = [1.0, 2.0, 5.0, 3.0, 1.0, 0.0];
-    const b = [1.0, 1.5, 2.0, 5.0, 4.5, 3.0, 1.0];
+    const a: [6]f64 = [1.0, 2.0, 5.0, 3.0, 1.0, 0.0];
+    const b: [7]f64 = [1.0, 1.5, 2.0, 5.0, 4.5, 3.0, 1.0];
 
     let dp: [64]f64 = std.mem.zeroes([64]f64);
     let path: [16]WarpPair = std.mem.zeroes([16]WarpPair);
     let dp_s: []f64 = dp[0..];
     let path_s: []WarpPair = path[0..];
 
-    const res = dtwAlign1D(a[0..], b[0..], 0, &dp_s, &path_s) ?? unreachable;
+    const res = dtwAlign1D(a[0..], b[0..], 0, dp_s, path_s) ?? unreachable;
     expect_eq(res.path_len >= 7, true);
     expect_eq(path[0].i, 0 as usize);
     expect_eq(path[0].j, 0 as usize);
@@ -98,19 +98,19 @@ test("2. dtwAlign1D optimal path monotonicity, continuity & exact accumulated co
     let curr: [10]f64 = std.mem.zeroes([10]f64);
     let p_s: []f64 = prev[0..];
     let c_s: []f64 = curr[0..];
-    const rolling = dtwDistance1D(a[0..], b[0..], 0, &p_s, &c_s) ?? unreachable;
+    const rolling = dtwDistance1D(a[0..], b[0..], 0, p_s, c_s) ?? unreachable;
     expect_eq(absF64(rolling - res.distance) < 1.0e-12, true);
 });
 
 test("3. Multi-dimensional 3D trajectory alignment via dtwDistanceMulti", () => {
     // 4-point 3D trajectory vs time-warped 6-point identical 3D path
-    const traj_a = [
+    const traj_a: [12]f64 = [
         0.0, 0.0, 0.0,
         1.0, 2.0, 0.0,
         2.0, 2.0, 1.0,
         3.0, 0.0, 1.0,
     ];
-    const traj_b = [
+    const traj_b: [18]f64 = [
         0.0, 0.0, 0.0,
         0.0, 0.0, 0.0,
         1.0, 2.0, 0.0,
@@ -124,17 +124,17 @@ test("3. Multi-dimensional 3D trajectory alignment via dtwDistanceMulti", () => 
     let p_s: []f64 = prev[0..];
     let c_s: []f64 = curr[0..];
 
-    const d_zero = dtwDistanceMulti(traj_a[0..], 4, traj_b[0..], 6, 3, 0, &p_s, &c_s) ?? unreachable;
+    const d_zero = dtwDistanceMulti(traj_a[0..], 4, traj_b[0..], 6, 3, 0, p_s, c_s) ?? unreachable;
     expect_eq(absF64(d_zero) < 1.0e-12, true);
 
     // Shift traj_a by +1.0 along Z on all 4 frames -> squared frame cost = 1.0 * 4 = 4.0 -> dist = 2.0
-    const traj_shifted = [
+    const traj_shifted: [12]f64 = [
         0.0, 0.0, 1.0,
         1.0, 2.0, 1.0,
         2.0, 2.0, 2.0,
         3.0, 0.0, 2.0,
     ];
-    const d_shift = dtwDistanceMulti(traj_a[0..], 4, traj_shifted[0..], 4, 3, 1, &p_s, &c_s) ?? unreachable;
+    const d_shift = dtwDistanceMulti(traj_a[0..], 4, traj_shifted[0..], 4, 3, 1, p_s, c_s) ?? unreachable;
     expect_eq(absF64(d_shift - 2.0) < 1.0e-12, true);
 });
 
@@ -171,9 +171,9 @@ test("4. LB_Keogh strict lower bound theorem: lbKeogh(q, env(c, w)) <= dtwDistan
         let wi: usize = 0;
         while (wi < 4) {
             const w = windows[wi];
-            expect_eq(computeKeoghEnvelope(cand[0..], w, &u_s, &l_s), true);
+            expect_eq(computeKeoghEnvelope(cand[0..], w, u_s, l_s), true);
             const lb = lbKeogh(query[0..], upper[0..], lower[0..]) ?? unreachable;
-            const dtw = dtwDistance1D(query[0..], cand[0..], w, &p_s, &c_s) ?? unreachable;
+            const dtw = dtwDistance1D(query[0..], cand[0..], w, p_s, c_s) ?? unreachable;
             expect_eq(lb >= 0.0, true);
             expect_eq(lb <= dtw + 1.0e-11, true);
             wi += 1;
@@ -183,10 +183,10 @@ test("4. LB_Keogh strict lower bound theorem: lbKeogh(q, env(c, w)) <= dtwDistan
 });
 
 test("5. zNormalize yields exact zero mean, unit standard deviation & handles constant series", () => {
-    const seq = [10.0, 20.0, 30.0, 40.0, 50.0];
+    const seq: [5]f64 = [10.0, 20.0, 30.0, 40.0, 50.0];
     let out: [5]f64 = std.mem.zeroes([5]f64);
     let out_s: []f64 = out[0..];
-    expect_eq(zNormalize(seq[0..], &out_s), true);
+    expect_eq(zNormalize(seq[0..], out_s), true);
 
     let sum: f64 = 0.0;
     let sq_sum: f64 = 0.0;
@@ -200,8 +200,8 @@ test("5. zNormalize yields exact zero mean, unit standard deviation & handles co
     expect_eq(absF64(@sqrt(sq_sum / 5.0) - 1.0) < 1.0e-12, true);
 
     // Constant series maps cleanly to all zeros
-    const flat = [7.5, 7.5, 7.5, 7.5, 7.5];
-    expect_eq(zNormalize(flat[0..], &out_s), true);
+    const flat: [5]f64 = [7.5, 7.5, 7.5, 7.5, 7.5];
+    expect_eq(zNormalize(flat[0..], out_s), true);
     i = 0;
     while (i < 5) {
         expect_eq(out[i], 0.0);
@@ -211,25 +211,25 @@ test("5. zNormalize yields exact zero mean, unit standard deviation & handles co
 
 test("6. Defensive validation: empty series, undersized buffers, inverted envelope & NaN rejection", () => {
     const empty: [0]f64 = [];
-    const ok = [1.0, 2.0, 3.0];
+    const ok: [3]f64 = [1.0, 2.0, 3.0];
     let prev: [4]f64 = std.mem.zeroes([4]f64);
     let curr: [4]f64 = std.mem.zeroes([4]f64);
     let p_s: []f64 = prev[0..];
     let c_s: []f64 = curr[0..];
     let short_s: []f64 = prev[0..3];
 
-    expect_eq(dtwDistance1D(empty[0..], ok[0..], 0, &p_s, &c_s) == null, true);
-    expect_eq(dtwDistance1D(ok[0..], ok[0..], 0, &short_s, &c_s) == null, true);
+    expect_eq(dtwDistance1D(empty[0..], ok[0..], 0, p_s, c_s) == null, true);
+    expect_eq(dtwDistance1D(ok[0..], ok[0..], 0, short_s, c_s) == null, true);
 
     const zero: f64 = 0.0;
-    const with_nan = [1.0, zero / zero, 3.0];
-    expect_eq(dtwDistance1D(with_nan[0..], ok[0..], 0, &p_s, &c_s) == null, true);
-    expect_eq(computeKeoghEnvelope(with_nan[0..], 1, &p_s, &c_s), false);
-    expect_eq(zNormalize(with_nan[0..], &p_s), false);
+    const with_nan: [3]f64 = [1.0, zero / zero, 3.0];
+    expect_eq(dtwDistance1D(with_nan[0..], ok[0..], 0, p_s, c_s) == null, true);
+    expect_eq(computeKeoghEnvelope(with_nan[0..], 1, p_s, c_s), false);
+    expect_eq(zNormalize(with_nan[0..], p_s), false);
 
     // Inverted envelope (lower > upper) rejected by lbKeogh
-    const bad_upper = [0.0, 0.0, 0.0];
-    const bad_lower = [1.0, 1.0, 1.0];
+    const bad_upper: [3]f64 = [0.0, 0.0, 0.0];
+    const bad_lower: [3]f64 = [1.0, 1.0, 1.0];
     expect_eq(lbKeogh(ok[0..], bad_upper[0..], bad_lower[0..]) == null, true);
 
     // Undersized path buffer rejected by dtwAlign1D
@@ -237,5 +237,5 @@ test("6. Defensive validation: empty series, undersized buffers, inverted envelo
     let tiny_path: [2]WarpPair = std.mem.zeroes([2]WarpPair);
     let dp_s: []f64 = dp[0..];
     let tp_s: []WarpPair = tiny_path[0..];
-    expect_eq(dtwAlign1D(ok[0..], ok[0..], 0, &dp_s, &tp_s) == null, true);
+    expect_eq(dtwAlign1D(ok[0..], ok[0..], 0, dp_s, tp_s) == null, true);
 });

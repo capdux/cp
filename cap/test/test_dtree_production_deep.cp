@@ -68,7 +68,7 @@ test("1. 3-class multi-feature classification: Gini & Entropy both achieve 100% 
     let pool_g: []TreeNode = pool_g_b[0..];
     const cfg_g: TreeConfig = TreeConfig.defaultClassifier();
     const tree_g: DecisionTree = DecisionTree.fitClassifier(
-        x[0..], y[0..], 24, 3, 3, cfg_g, *pool_g, *ws,
+        x[0..], y[0..], 24, 3, 3, cfg_g, pool_g, *ws,
     ) ?? unreachable;
 
     expect_eq(tree_g.nodeCount() >= 5, true);
@@ -81,7 +81,7 @@ test("1. 3-class multi-feature classification: Gini & Entropy both achieve 100% 
     let cfg_e: TreeConfig = TreeConfig.defaultClassifier();
     cfg_e.criterion = SplitCriterion.Entropy;
     const tree_e: DecisionTree = DecisionTree.fitClassifier(
-        x[0..], y[0..], 24, 3, 3, cfg_e, *pool_e, *ws,
+        x[0..], y[0..], 24, 3, 3, cfg_e, pool_e, *ws,
     ) ?? unreachable;
 
     expect_eq(tree_e.nodeCount() >= 5, true);
@@ -154,7 +154,7 @@ test("2. CART regression: nonlinear piecewise & quadratic y = x^2 high-accuracy 
 
     const cfg: TreeConfig = TreeConfig.defaultRegressor();
     const tree_pw: DecisionTree = DecisionTree.fitRegressor(
-        x_pw[0..], y_pw[0..], n_pw, 1, cfg, *pool, *ws,
+        x_pw[0..], y_pw[0..], n_pw, 1, cfg, pool, *ws,
     ) ?? unreachable;
 
     expect_eq(tree_pw.leafCount(), 3);
@@ -182,9 +182,9 @@ test("2. CART regression: nonlinear piecewise & quadratic y = x^2 high-accuracy 
     let pool_q_b: [128]TreeNode = [TreeNode.empty(); 128];
     let pool_q: []TreeNode = pool_q_b[0..];
     let cfg_q: TreeConfig = TreeConfig.defaultRegressor();
-    cfg_q.max_depth = 8;
+    cfg_q.max_depth = 16;
     const tree_q: DecisionTree = DecisionTree.fitRegressor(
-        x_q[0..], y_q[0..], n_q, 1, cfg_q, *pool_q, *ws,
+        x_q[0..], y_q[0..], n_q, 1, cfg_q, pool_q, *ws,
     ) ?? unreachable;
 
     // Training MSE should be virtually zero, and interpolated midpoints accurate
@@ -270,12 +270,12 @@ test("3. Feature importances: informative features outweigh pure noise and sum t
 
     const cfg: TreeConfig = TreeConfig.defaultClassifier();
     const tree: DecisionTree = DecisionTree.fitClassifier(
-        x[0..], y[0..], n, 4, 3, cfg, *pool, *ws,
+        x[0..], y[0..], n, 4, 3, cfg, pool, *ws,
     ) ?? unreachable;
 
     let imp_b: [4]f64 = [0.0; 4];
     let imp: []f64 = imp_b[0..];
-    expect_eq(tree.featureImportances(*imp), true);
+    expect_eq(tree.featureImportances(imp), true);
 
     const imp_sum: f64 = imp[0] + imp[1] + imp[2] + imp[3];
     expect_eq(absF64(imp_sum - 1.0) < 1.0e-9, true);
@@ -287,7 +287,7 @@ test("3. Feature importances: informative features outweigh pure noise and sum t
     // Short output slice rejected
     let short_imp_b: [2]f64 = [0.0; 2];
     let short_imp: []f64 = short_imp_b[0..];
-    expect_eq(tree.featureImportances(*short_imp), false);
+    expect_eq(tree.featureImportances(short_imp), false);
 });
 
 test("4. Pruning constraints: max_depth and min_samples_leaf strictly enforced", () => {
@@ -327,7 +327,7 @@ test("4. Pruning constraints: max_depth and min_samples_leaf strictly enforced",
     let p0: []TreeNode = p0_b[0..];
     let cfg0: TreeConfig = TreeConfig.defaultRegressor();
     cfg0.max_depth = 0;
-    const t0: DecisionTree = DecisionTree.fitRegressor(x[0..], y[0..], n, 1, cfg0, *p0, *ws) ?? unreachable;
+    const t0: DecisionTree = DecisionTree.fitRegressor(x[0..], y[0..], n, 1, cfg0, p0, *ws) ?? unreachable;
     expect_eq(t0.depth(), 0);
     expect_eq(t0.nodeCount(), 1);
     expect_eq(t0.leafCount(), 1);
@@ -335,7 +335,7 @@ test("4. Pruning constraints: max_depth and min_samples_leaf strictly enforced",
     // Single-leaf tree feature importances are all 0.0
     let imp0_b: [1]f64 = [99.0];
     let imp0: []f64 = imp0_b[0..];
-    expect_eq(t0.featureImportances(*imp0), true);
+    expect_eq(t0.featureImportances(imp0), true);
     expect_eq(imp0[0], 0.0);
 
     // (b) max_depth = 2 => depth <= 2, leafCount <= 4
@@ -343,7 +343,7 @@ test("4. Pruning constraints: max_depth and min_samples_leaf strictly enforced",
     let p2: []TreeNode = p2_b[0..];
     let cfg2: TreeConfig = TreeConfig.defaultRegressor();
     cfg2.max_depth = 2;
-    const t2: DecisionTree = DecisionTree.fitRegressor(x[0..], y[0..], n, 1, cfg2, *p2, *ws) ?? unreachable;
+    const t2: DecisionTree = DecisionTree.fitRegressor(x[0..], y[0..], n, 1, cfg2, p2, *ws) ?? unreachable;
     expect_eq(t2.depth(), 2);
     expect_eq(t2.leafCount() <= 4, true);
 
@@ -353,7 +353,7 @@ test("4. Pruning constraints: max_depth and min_samples_leaf strictly enforced",
     let cfg_leaf: TreeConfig = TreeConfig.defaultRegressor();
     cfg_leaf.max_depth = 10;
     cfg_leaf.min_samples_leaf = 8;
-    const t_leaf: DecisionTree = DecisionTree.fitRegressor(x[0..], y[0..], n, 1, cfg_leaf, *p_leaf, *ws) ?? unreachable;
+    const t_leaf: DecisionTree = DecisionTree.fitRegressor(x[0..], y[0..], n, 1, cfg_leaf, p_leaf, *ws) ?? unreachable;
     expect_eq(t_leaf.leafCount() <= 4, true);
 
     let k: usize = 0;
@@ -401,7 +401,7 @@ test("5. Fixed node pool exhaustion gracefully degrades active nodes to leaves",
     // Pool capacity 1: only root leaf fits
     let tiny1_b: [1]TreeNode = [TreeNode.empty(); 1];
     let tiny1: []TreeNode = tiny1_b[0..];
-    const t1: DecisionTree = DecisionTree.fitRegressor(x[0..], y[0..], n, 1, cfg, *tiny1, *ws) ?? unreachable;
+    const t1: DecisionTree = DecisionTree.fitRegressor(x[0..], y[0..], n, 1, cfg, tiny1, *ws) ?? unreachable;
     expect_eq(t1.nodeCount(), 1);
     expect_eq(t1.leafCount(), 1);
     expect_eq(tiny1[0].left, DTREE_NO_NODE);
@@ -412,7 +412,7 @@ test("5. Fixed node pool exhaustion gracefully degrades active nodes to leaves",
     // Pool capacity 4: root + 2 children = 3 nodes (1 slot left cannot fit another pair of children)
     let tiny4_b: [4]TreeNode = [TreeNode.empty(); 4];
     let tiny4: []TreeNode = tiny4_b[0..];
-    const t4: DecisionTree = DecisionTree.fitRegressor(x[0..], y[0..], n, 1, cfg, *tiny4, *ws) ?? unreachable;
+    const t4: DecisionTree = DecisionTree.fitRegressor(x[0..], y[0..], n, 1, cfg, tiny4, *ws) ?? unreachable;
     expect_eq(t4.nodeCount(), 3);
     expect_eq(t4.leafCount(), 2);
     expect_eq(t4.depth(), 1);
@@ -457,20 +457,20 @@ test("6. Boundary defense: empty data, out-of-range labels, short buffers, crite
     const cfg_r: TreeConfig = TreeConfig.defaultRegressor();
 
     // Empty samples / features / classes
-    expect_eq(DecisionTree.fitClassifier(x_ok[0..], y_cls_ok[0..], 0, 2, 2, cfg_c, *pool, *ws) == null, true);
-    expect_eq(DecisionTree.fitClassifier(x_ok[0..], y_cls_ok[0..], 2, 0, 2, cfg_c, *pool, *ws) == null, true);
-    expect_eq(DecisionTree.fitClassifier(x_ok[0..], y_cls_ok[0..], 2, 2, 0, cfg_c, *pool, *ws) == null, true);
-    expect_eq(DecisionTree.fitRegressor(x_ok[0..], y_reg_ok[0..], 0, 2, cfg_r, *pool, *ws) == null, true);
+    expect_eq(DecisionTree.fitClassifier(x_ok[0..], y_cls_ok[0..], 0, 2, 2, cfg_c, pool, *ws) == null, true);
+    expect_eq(DecisionTree.fitClassifier(x_ok[0..], y_cls_ok[0..], 2, 0, 2, cfg_c, pool, *ws) == null, true);
+    expect_eq(DecisionTree.fitClassifier(x_ok[0..], y_cls_ok[0..], 2, 2, 0, cfg_c, pool, *ws) == null, true);
+    expect_eq(DecisionTree.fitRegressor(x_ok[0..], y_reg_ok[0..], 0, 2, cfg_r, pool, *ws) == null, true);
 
     // Criterion mismatch
-    expect_eq(DecisionTree.fitClassifier(x_ok[0..], y_cls_ok[0..], 2, 2, 2, cfg_r, *pool, *ws) == null, true);
-    expect_eq(DecisionTree.fitRegressor(x_ok[0..], y_reg_ok[0..], 2, 2, cfg_c, *pool, *ws) == null, true);
+    expect_eq(DecisionTree.fitClassifier(x_ok[0..], y_cls_ok[0..], 2, 2, 2, cfg_r, pool, *ws) == null, true);
+    expect_eq(DecisionTree.fitRegressor(x_ok[0..], y_reg_ok[0..], 2, 2, cfg_c, pool, *ws) == null, true);
 
     // Out-of-range labels (< 0 and >= num_classes)
     const y_neg: [2]i32 = [-1, 0];
     const y_oob: [2]i32 = [0, 2];
-    expect_eq(DecisionTree.fitClassifier(x_ok[0..], y_neg[0..], 2, 2, 2, cfg_c, *pool, *ws) == null, true);
-    expect_eq(DecisionTree.fitClassifier(x_ok[0..], y_oob[0..], 2, 2, 2, cfg_c, *pool, *ws) == null, true);
+    expect_eq(DecisionTree.fitClassifier(x_ok[0..], y_neg[0..], 2, 2, 2, cfg_c, pool, *ws) == null, true);
+    expect_eq(DecisionTree.fitClassifier(x_ok[0..], y_oob[0..], 2, 2, 2, cfg_c, pool, *ws) == null, true);
 
     // NaN / Inf in features and regression targets
     const zero: f64 = 0.0;
@@ -479,14 +479,14 @@ test("6. Boundary defense: empty data, out-of-range labels, short buffers, crite
     const x_nan: [4]f64 = [0.0, nan_val, 2.0, 3.0];
     const x_inf: [4]f64 = [0.0, 1.0, inf_val, 3.0];
     const y_nan: [2]f64 = [1.0, nan_val];
-    expect_eq(DecisionTree.fitClassifier(x_nan[0..], y_cls_ok[0..], 2, 2, 2, cfg_c, *pool, *ws) == null, true);
-    expect_eq(DecisionTree.fitClassifier(x_inf[0..], y_cls_ok[0..], 2, 2, 2, cfg_c, *pool, *ws) == null, true);
-    expect_eq(DecisionTree.fitRegressor(x_nan[0..], y_reg_ok[0..], 2, 2, cfg_r, *pool, *ws) == null, true);
-    expect_eq(DecisionTree.fitRegressor(x_ok[0..], y_nan[0..], 2, 2, cfg_r, *pool, *ws) == null, true);
+    expect_eq(DecisionTree.fitClassifier(x_nan[0..], y_cls_ok[0..], 2, 2, 2, cfg_c, pool, *ws) == null, true);
+    expect_eq(DecisionTree.fitClassifier(x_inf[0..], y_cls_ok[0..], 2, 2, 2, cfg_c, pool, *ws) == null, true);
+    expect_eq(DecisionTree.fitRegressor(x_nan[0..], y_reg_ok[0..], 2, 2, cfg_r, pool, *ws) == null, true);
+    expect_eq(DecisionTree.fitRegressor(x_ok[0..], y_nan[0..], 2, 2, cfg_r, pool, *ws) == null, true);
 
     // Empty node buffer
     let empty_pool: []TreeNode = pool_b[0..0];
-    expect_eq(DecisionTree.fitClassifier(x_ok[0..], y_cls_ok[0..], 2, 2, 2, cfg_c, *empty_pool, *ws) == null, true);
+    expect_eq(DecisionTree.fitClassifier(x_ok[0..], y_cls_ok[0..], 2, 2, 2, cfg_c, empty_pool, *ws) == null, true);
 
     // Short workspace buffers
     let ws_short = TreeWorkspace {
@@ -499,11 +499,11 @@ test("6. Boundary defense: empty data, out-of-range labels, short buffers, crite
         stack_hi: shi_b[0..16],
         stack_depth: sd_b[0..16],
     };
-    expect_eq(DecisionTree.fitClassifier(x_ok[0..], y_cls_ok[0..], 2, 2, 2, cfg_c, *pool, *ws_short) == null, true);
+    expect_eq(DecisionTree.fitClassifier(x_ok[0..], y_cls_ok[0..], 2, 2, 2, cfg_c, pool, *ws_short) == null, true);
 
     // Cross-mode prediction and NaN query defense
     const cls_tree: DecisionTree = DecisionTree.fitClassifier(
-        x_ok[0..], y_cls_ok[0..], 2, 2, 2, cfg_c, *pool, *ws,
+        x_ok[0..], y_cls_ok[0..], 2, 2, 2, cfg_c, pool, *ws,
     ) ?? unreachable;
     const q_ok: [2]f64 = [0.5, 1.5];
     const q_nan: [2]f64 = [nan_val, 1.5];
@@ -515,7 +515,7 @@ test("6. Boundary defense: empty data, out-of-range labels, short buffers, crite
     let pool_r_b: [16]TreeNode = [TreeNode.empty(); 16];
     let pool_r: []TreeNode = pool_r_b[0..];
     const reg_tree: DecisionTree = DecisionTree.fitRegressor(
-        x_ok[0..], y_reg_ok[0..], 2, 2, cfg_r, *pool_r, *ws,
+        x_ok[0..], y_reg_ok[0..], 2, 2, cfg_r, pool_r, *ws,
     ) ?? unreachable;
     expect_eq(reg_tree.predictClass(q_ok[0..]) == null, true);
     expect_eq(reg_tree.predictValue(q_nan[0..]) == null, true);

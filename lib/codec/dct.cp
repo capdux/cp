@@ -50,7 +50,7 @@ const SQRT_2_OVER_8: f64 = 0.5;                 // sqrt(2/8) = 0.5
 /// Returns `false` if `input.len == 0` or `output.len < input.len`.
 pub fn dct1d(input: []const f64, output: *[]f64): bool {
     const n: usize = input.len;
-    if (n == 0 || output.*.len < n) {
+    if (n == 0 || output.len < n) {
         return false;
     }
 
@@ -70,9 +70,9 @@ pub fn dct1d(input: []const f64, output: *[]f64): bool {
             idx += 1;
         }
         if (k == 0) {
-            output.*[k] = sum * scale0;
+            output[k] = sum * scale0;
         } else {
-            output.*[k] = sum * scalek;
+            output[k] = sum * scalek;
         }
         k += 1;
     }
@@ -83,7 +83,7 @@ pub fn dct1d(input: []const f64, output: *[]f64): bool {
 /// Returns `false` if `input.len == 0` or `output.len < input.len`.
 pub fn idct1d(input: []const f64, output: *[]f64): bool {
     const n: usize = input.len;
-    if (n == 0 || output.*.len < n) {
+    if (n == 0 || output.len < n) {
         return false;
     }
 
@@ -102,7 +102,7 @@ pub fn idct1d(input: []const f64, output: *[]f64): bool {
             sum += input[k] * scalek * std.math.cos(angle);
             k += 1;
         }
-        output.*[idx] = sum;
+        output[idx] = sum;
         idx += 1;
     }
     return true;

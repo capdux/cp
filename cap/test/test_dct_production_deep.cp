@@ -39,8 +39,8 @@ test("1. 1D orthonormal DCT-II / IDCT-III exact round-trip (< 1e-11) and Parseva
     let freq: []f64 = freq_arr[0..];
     let rec: []f64 = rec_arr[0..];
 
-    expect_eq(dct1d(sig[0..], *freq), true);
-    expect_eq(idct1d(freq_arr[0..], *rec), true);
+    expect_eq(dct1d(sig[0..], freq), true);
+    expect_eq(idct1d(freq_arr[0..], rec), true);
 
     let energy_in: f64 = 0.0;
     let energy_freq: f64 = 0.0;
@@ -195,16 +195,16 @@ test("5. Boundary guards: empty slice, short output slice, N=1 1D DCT, and zero-
     let empty_in: [0]f64 = undefined;
     let out_arr: [4]f64 = [0.0; 4];
     let out: []f64 = out_arr[0..];
-    expect_eq(dct1d(empty_in[0..0], *out), false);
-    expect_eq(idct1d(empty_in[0..0], *out), false);
+    expect_eq(dct1d(empty_in[0..0], out), false);
+    expect_eq(idct1d(empty_in[0..0], out), false);
 
     const five: [5]f64 = [1.0, 2.0, 3.0, 4.0, 5.0];
-    expect_eq(dct1d(five[0..], *out), false);
-    expect_eq(idct1d(five[0..], *out), false);
+    expect_eq(dct1d(five[0..], out), false);
+    expect_eq(idct1d(five[0..], out), false);
 
     // N = 1 identity transform.
     const one: [1]f64 = [99.25];
-    expect_eq(dct1d(one[0..], *out), true);
+    expect_eq(dct1d(one[0..], out), true);
     expect_eq(absDiff(out_arr[0], 99.25) < 1.0e-12, true);
 
     // qtable containing 0 must not divide by zero (treated as 1).

@@ -563,7 +563,7 @@ pub struct DecisionTree {
         if (cfg.min_samples_leaf == 0 || cfg.min_samples_split < 2) {
             return null;
         }
-        if (nodes_buf.*.len == 0) {
+        if (nodes_buf.len == 0) {
             return null;
         }
         if (ws.*.sample_indices.len < n_samples || ws.*.sort_tmp.len < n_samples) {
@@ -590,7 +590,7 @@ pub struct DecisionTree {
             i += 1;
         }
 
-        let nodes: []TreeNode = nodes_buf.*;
+        let nodes: []TreeNode = nodes_buf;
         nodes[0] = TreeNode.empty();
         let node_count: usize = 1;
         let max_depth_reached: usize = 0;
@@ -763,7 +763,7 @@ pub struct DecisionTree {
         if (cfg.min_samples_leaf == 0 || cfg.min_samples_split < 2) {
             return null;
         }
-        if (nodes_buf.*.len == 0) {
+        if (nodes_buf.len == 0) {
             return null;
         }
         if (ws.*.sample_indices.len < n_samples || ws.*.sort_tmp.len < n_samples) {
@@ -783,7 +783,7 @@ pub struct DecisionTree {
             i += 1;
         }
 
-        let nodes: []TreeNode = nodes_buf.*;
+        let nodes: []TreeNode = nodes_buf;
         nodes[0] = TreeNode.empty();
         let node_count: usize = 1;
         let max_depth_reached: usize = 0;
@@ -1002,11 +1002,11 @@ pub struct DecisionTree {
     /// Computes normalized feature importances based on weighted impurity decrease.
     /// Writes `num_features` values summing to `1.0` (or all `0.0` for a single-leaf tree) into `out`.
     fn featureImportances(out: *[]f64): bool {
-        if (_.node_count == 0 || _.num_features == 0 || out.*.len < _.num_features) {
+        if (_.node_count == 0 || _.num_features == 0 || out.len < _.num_features) {
             return false;
         }
 
-        let dst: []f64 = out.*;
+        let dst: []f64 = out;
         let f: usize = 0;
         while (f < _.num_features) {
             dst[f] = 0.0;

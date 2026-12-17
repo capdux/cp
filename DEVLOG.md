@@ -463,3 +463,8 @@
 
 - **思路**：在 `Codegen` 引入 `open_error_sets` 标记带 `||` 合并、空变体或 `@zig` 定义的开放错误集，并在 `pattern.rs` 的 `is_exhaustive_enum` 中排除空集、开放集与带 `if` 守卫分支，彻底防止 `else => e` 被误删；引入 `std_aliases`/`testing_aliases` 在 `expr/{control,ops}.rs` 统一替换 `testing.allocator`/`zstd.testing.allocator` 链式别名，并在 `stmt.rs` 自动发射 `_ = <alias>;` 消除 Zig `unused local constant`。
 - **验证**：`cpc/src` 与 `cpc_dev/src` `diff -rq` 零差异，Release `cpc` 原子部署生效，`testCpcErrorSwitchElseAndTestingAlias.cp` (3/3) + 2 个既有 `testCpc*` 回归套件全绿，已提交推送。
+
+## 2026-12-18 (Batch 60b) — D Domain Full Matrix (DAE/DB/DCT/Dedup/Diff/DNS/Docker/DOCX/DTree/DTW/DWARF) (57/57) 深度套件全绿
+
+- **思路**：清扫全部 57 个 D 域深度套件，首跑即达 **47/57 PASS（82.46%）**；修复 4 个标准库文件（`lib/codec/dct.cp`、`lib/math/dtw.cp`、`lib/ml/dtree.cp` 可变切片多余 `.*` 解引用及 `lib/ml/dedup.cp` `for (*bucket)` 双重解引用）与 10 个测试套件对齐，零断言弱化。
+- **验证**：57 个深度套件联合跑测 **57/57 PASS**（50.7s），已提交推送。

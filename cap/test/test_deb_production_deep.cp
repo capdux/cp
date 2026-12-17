@@ -71,18 +71,18 @@ fn writeArMember(dst: *[]u8, off: usize, name: []const u8, payload: []const u8):
 
 test("1. parseDebPackage extracts debian-binary, control.tar.zst, and data.tar.xz with odd-size 2B alignment", () => {
     let buf: [512]u8 = [0; 512];
-    let b = buf[0..512];
+    let b: []u8 = buf[0..512];
 
     let off: usize = 0;
-    copyBytes(*b, off, DEB_AR_MAGIC);
+    copyBytes(b, off, DEB_AR_MAGIC);
     off += 8;
 
     // debian-binary with trailing slash and 4B "2.0\n"
-    off += writeArMember(*b, off, "debian-binary/", "2.0\n");
+    off += writeArMember(b, off, "debian-binary/", "2.0\n");
     // Odd-sized (5 bytes) control.tar.zst to verify 2B even alignment
-    off += writeArMember(*b, off, "control.tar.zst", "ZST01");
+    off += writeArMember(b, off, "control.tar.zst", "ZST01");
     // Odd-sized (7 bytes) data.tar.xz
-    off += writeArMember(*b, off, "data.tar.xz", "XZDATA!");
+    off += writeArMember(b, off, "data.tar.xz", "XZDATA!");
 
     const deb = b[0..off];
     expect_eq(isDeb(deb), true);
@@ -143,23 +143,23 @@ test("3. parseDebControl and DebControlIter decode multi-field RFC 822 metadata 
 
 test("4. non-deb standard static library .a archives and wrong debian-binary versions are rejected", () => {
     let buf: [256]u8 = [0; 256];
-    let b = buf[0..256];
+    let b: []u8 = buf[0..256];
 
     // Standard .a archive whose first member is a symbol table "/" or "foo.o/"
     let off: usize = 0;
-    copyBytes(*b, off, DEB_AR_MAGIC);
+    copyBytes(b, off, DEB_AR_MAGIC);
     off += 8;
-    off += writeArMember(*b, off, "foo.o/", "ELFDATA");
+    off += writeArMember(b, off, "foo.o/", "ELFDATA");
     expect_eq(isDeb(b[0..off]), false);
     expect_eq(parseDebPackage(b[0..off]) == null, true);
 
     // debian-binary with unsupported version "3.0\n"
     off = 0;
-    copyBytes(*b, off, DEB_AR_MAGIC);
+    copyBytes(b, off, DEB_AR_MAGIC);
     off += 8;
-    off += writeArMember(*b, off, "debian-binary", "3.0\n");
-    off += writeArMember(*b, off, "control.tar.gz", "GZ");
-    off += writeArMember(*b, off, "data.tar.gz", "GZ");
+    off += writeArMember(b, off, "debian-binary", "3.0\n");
+    off += writeArMember(b, off, "control.tar.gz", "GZ");
+    off += writeArMember(b, off, "data.tar.gz", "GZ");
     expect_eq(isDeb(b[0..off]), false);
     expect_eq(parseDebPackage(b[0..off]) == null, true);
 });
@@ -170,12 +170,12 @@ test("5. truncated archives, corrupted ar trailers, missing data.tar, and out-of
     expect_eq(parseDebPackage(empty[0..0]) == null, true);
 
     let buf: [300]u8 = [0; 300];
-    let b = buf[0..300];
+    let b: []u8 = buf[0..300];
     let off: usize = 0;
-    copyBytes(*b, off, DEB_AR_MAGIC);
+    copyBytes(b, off, DEB_AR_MAGIC);
     off += 8;
-    off += writeArMember(*b, off, "debian-binary", "2.0\n");
-    off += writeArMember(*b, off, "control.tar.gz", "CTRL");
+    off += writeArMember(b, off, "debian-binary", "2.0\n");
+    off += writeArMember(b, off, "control.tar.gz", "CTRL");
 
     // Missing data.tar* member => isDeb is true (valid header), parseDebPackage returns null
     expect_eq(isDeb(b[0..off]), true);
@@ -183,7 +183,7 @@ test("5. truncated archives, corrupted ar trailers, missing data.tar, and out-of
 
     // Add data.tar.gz then corrupt its trailer magic byte (58)
     const data_hdr_off = off;
-    off += writeArMember(*b, off, "data.tar.gz", "DATA");
+    off += writeArMember(b, off, "data.tar.gz", "DATA");
     b[data_hdr_off + 58] = 'X';
     expect_eq(parseDebPackage(b[0..off]) == null, true);
     b[data_hdr_off + 58] = 0x60;
@@ -192,6 +192,6 @@ test("5. truncated archives, corrupted ar trailers, missing data.tar, and out-of
     expect_eq(parseDebPackage(b[0 .. off - 2]) == null, true);
 
     // Out-of-bounds declared member size (99999 > buffer)
-    copyBytes(*b, data_hdr_off + 48, "99999     ");
+    copyBytes(b, data_hdr_off + 48, "99999     ");
     expect_eq(parseDebPackage(b[0..off]) == null, true);
 });

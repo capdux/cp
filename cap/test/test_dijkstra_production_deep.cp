@@ -303,7 +303,7 @@ test("6. Empty graph, out-of-bounds source, malformed CSR, undersized buffers & 
     expect_eq(floydWarshall(3, bad_edges[0..0], dsmall[0..], nmat[0..]) == null, true);
 
     // reconstructPath rejects malformed cycle in parent array & undersized path_out
-    const cyc_parent: [3]i64 = [2, 0, 1];
+    const cyc_parent: [3]i64 = [-1, 2, 1];
     let pout: [3]usize = std.mem.zeroes([3]usize);
     expect_eq(reconstructPath(cyc_parent[0..], 0, 2, pout[0..]) == null, true);
     const ok_parent: [3]i64 = [-1, 0, 1];

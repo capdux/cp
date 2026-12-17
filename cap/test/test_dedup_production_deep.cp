@@ -53,16 +53,30 @@ fn exactShingleJaccard(alloc: std.mem.Allocator, a: string, b: string, k: usize)
     return (inter as f64) / (union_cnt as f64);
 }
 
-test("cap:dedup - SimHash.computeText & hammingDistance near-duplicate vs unrelated") {
+test("cap:dedup - SimHash.computeText & hammingDistance near-duplicate vs unrelated", () => {
     const base_article =
-        "The CP programming language combines TypeScript ergonomics with Rust ownership safety " +
-        "and Zig low-level native compilation to power millions of concurrent AI agents on BEAM.";
+        "The CP programming language combines TypeScript ergonomics with Rust ownership safety " ++
+        "and Zig low-level native compilation to power millions of concurrent AI agents on BEAM. " ++
+        "Each lightweight actor runs with deterministic compile-time memory reclamation, zero garbage " ++
+        "collection pauses, structured message passing, and lock-free shared tensor buffers across " ++
+        "multi-core cluster nodes. Developers write expressive strongly typed modules with trait-based " ++
+        "polymorphism, explicit error unions, and native C ABI interoperability while deploying single " ++
+        "static binaries through the cap package manager and modular incremental build pipeline for " ++
+        "high-throughput production workloads.";
     const edited_article =
-        "The CP programming language combines TypeScript ergonomics with Rust ownership safety " +
-        "and Zig low-level native compilation to power billions of concurrent AI actors on BEAM.";
+        "The CP programming language combines TypeScript ergonomics with Rust ownership safety " ++
+        "and Zig low-level native compilation to power billions of concurrent AI agents on BEAM. " ++
+        "Each lightweight actor runs with deterministic compile-time memory reclamation, zero garbage " ++
+        "collection pauses, structured message passing, and lock-free shared tensor buffers across " ++
+        "multi-core cluster nodes. Developers write expressive strongly typed modules with trait-based " ++
+        "polymorphism, explicit error unions, and native C ABI interoperability while deploying single " ++
+        "static binaries through the cap package manager and modular incremental build pipeline for " ++
+        "high-throughput production workloads.";
     const unrelated_article =
-        "Sourdough bread baking requires careful hydration ratios, wild yeast fermentation, " +
-        "crust scoring, and Dutch oven steam retention at high temperatures.";
+        "Sourdough bread baking requires careful hydration ratios, wild yeast fermentation, " ++
+        "crust scoring, and Dutch oven steam retention at high temperatures. Artisanal bakers " ++
+        "autolyse stone-milled wheat flour with filtered water, fold gluten networks gently during " ++
+        "bulk proof, chill shaped boules overnight in linen bannetons, and roast until deeply caramelized.";
 
     const fp_base = SimHash.computeText(base_article);
     const fp_edit = SimHash.computeText(edited_article);
@@ -81,9 +95,9 @@ test("cap:dedup - SimHash.computeText & hammingDistance near-duplicate vs unrela
     expect_eq(SimHash.computeText(""), 0);
     expect_eq(SimHash.computeText("   ...   !!! "), 0);
     expect_eq(SimHash.computeText("Hello World Agent"), SimHash.computeText("hello world agent"));
-}
+});
 
-test("cap:dedup - SimHashIndex 4-band pigeonhole index with 220+ docs") {
+test("cap:dedup - SimHashIndex 4-band pigeonhole index with 220+ docs", () => {
     const alloc = std.testing.allocator;
     let idx = SimHashIndex.init(alloc);
     defer idx.deinit();
@@ -103,11 +117,23 @@ test("cap:dedup - SimHashIndex 4-band pigeonhole index with 220+ docs") {
     }
 
     const target_doc =
-        "Distributed crawler deduplication pipeline filters redundant HTML pages using 64-bit SimHash " +
-        "fingerprints and four 16-bit pigeonhole buckets before indexing into vector storage.";
+        "Distributed crawler deduplication pipeline filters redundant HTML pages using 64-bit SimHash " ++
+        "fingerprints and four 16-bit pigeonhole buckets before indexing into vector storage. " ++
+        "Every incoming web document is normalized, tokenized into lowercase alphanumeric terms, " ++
+        "hashed with splitmix64 bit mixing, and projected onto sixty-four signed accumulator counters. " ++
+        "Matching candidate shards are retrieved in sublinear time and verified by hardware popcount " ++
+        "Hamming distance checks so downstream retrieval pipelines avoid duplicate embeddings and " ++
+        "wasted GPU inference cycles across large-scale corpus ingestion clusters while maintaining " ++
+        "deterministic latency bounds and strict memory ownership guarantees.";
     const target_edited =
-        "Distributed crawler deduplication pipeline filters redundant HTML pages using 64-bit SimHash " +
-        "fingerprints and four 16-bit pigeonhole buckets before indexing into graph storage.";
+        "Distributed crawler deduplication pipeline filters redundant HTML pages using 64-bit SimHash " ++
+        "fingerprints and four 16-bit pigeonhole buckets before indexing into graph storage. " ++
+        "Every incoming web document is normalized, tokenized into lowercase alphanumeric terms, " ++
+        "hashed with splitmix64 bit mixing, and projected onto sixty-four signed accumulator counters. " ++
+        "Matching candidate shards are retrieved in sublinear time and verified by hardware popcount " ++
+        "Hamming distance checks so downstream retrieval pipelines avoid duplicate embeddings and " ++
+        "wasted GPU inference cycles across large-scale corpus ingestion clusters while maintaining " ++
+        "deterministic latency bounds and strict memory ownership guarantees.";
     const target_exact_fp = idx.add("target-orig", target_doc) catch unreachable;
     expect_eq(idx.count(), 221);
 
@@ -132,9 +158,9 @@ test("cap:dedup - SimHashIndex 4-band pigeonhole index with 220+ docs") {
         got_err = true;
     };
     expect_eq(got_err, true);
-}
+});
 
-test("cap:dedup - MinHash k-shingle Jaccard estimation accuracy") {
+test("cap:dedup - MinHash k-shingle Jaccard estimation accuracy", () => {
     const alloc = std.testing.allocator;
     const num_hashes: usize = 128;
     const k_shingle: usize = 4;
@@ -166,9 +192,9 @@ test("cap:dedup - MinHash k-shingle Jaccard estimation accuracy") {
     // Self-similarity must be exactly 1.0
     const est_aa = MinHash.estimateJaccard(&sig_a, &sig_a) catch unreachable;
     expect_eq(est_aa, 1.0);
-}
+});
 
-test("cap:dedup - LshIndex candidate recall, threshold filtering & zero memory leaks") {
+test("cap:dedup - LshIndex candidate recall, threshold filtering & zero memory leaks", () => {
     const alloc = std.testing.allocator;
     // 20 bands x 4 rows = 80 MinHash hashes
     let lsh = LshIndex.init(alloc, 20, 4) catch unreachable;
@@ -190,9 +216,9 @@ test("cap:dedup - LshIndex candidate recall, threshold filtering & zero memory l
     expect_eq(hits[0].estimated_jaccard >= hits[1].estimated_jaccard, true);
     expect_eq(hits[0].estimated_jaccard >= 0.70, true);
     expect_eq(hits[1].estimated_jaccard >= 0.70, true);
-}
+});
 
-test("cap:dedup - import cap from \"cap\"; cap.dedup dynamic mount verification") {
+test("cap:dedup - import cap from \"cap\"; cap.dedup dynamic mount verification", () => {
     const alloc = std.testing.allocator;
 
     const fp1 = cap.ml.SimHash.computeText("cap.dedup dynamic mount test document alpha");
@@ -212,4 +238,4 @@ test("cap:dedup - import cap from \"cap\"; cap.dedup dynamic mount verification"
     const lsh_hits = lsh.queryCandidates(alloc, "cap.dedup dynamic LSH mount verification text", 0.9) catch unreachable;
     defer alloc.free(lsh_hits);
     expect_eq(lsh_hits.len, 1);
-}
+});

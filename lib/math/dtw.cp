@@ -56,7 +56,7 @@ pub fn dtwDistance1D(
 ): f64? {
     const n = a.len;
     const m = b.len;
-    if (n == 0 || m == 0 || prev_row_s.*.len < m + 1 || curr_row_s.*.len < m + 1) {
+    if (n == 0 || m == 0 || prev_row_s.len < m + 1 || curr_row_s.len < m + 1) {
         return null;
     }
     if (!allFinite(a, n) || !allFinite(b, m)) {
@@ -66,16 +66,16 @@ pub fn dtwDistance1D(
     const eff_w = effectiveWindow(n, m, window);
     let j: usize = 0;
     while (j <= m) {
-        prev_row_s.*[j] = DTW_INF;
+        prev_row_s[j] = DTW_INF;
         j += 1;
     }
-    prev_row_s.*[0] = 0.0;
+    prev_row_s[0] = 0.0;
 
     let i: usize = 1;
     while (i <= n) {
         let jc: usize = 0;
         while (jc <= m) {
-            curr_row_s.*[jc] = DTW_INF;
+            curr_row_s[jc] = DTW_INF;
             jc += 1;
         }
 
@@ -88,27 +88,27 @@ pub fn dtwDistance1D(
         while (col <= j_end) {
             const diff = ai - b[col - 1];
             const cost = diff * diff;
-            let best = prev_row_s.*[col - 1];
-            if (prev_row_s.*[col] < best) {
-                best = prev_row_s.*[col];
+            let best = prev_row_s[col - 1];
+            if (prev_row_s[col] < best) {
+                best = prev_row_s[col];
             }
-            if (curr_row_s.*[col - 1] < best) {
-                best = curr_row_s.*[col - 1];
+            if (curr_row_s[col - 1] < best) {
+                best = curr_row_s[col - 1];
             }
-            curr_row_s.*[col] = cost + best;
+            curr_row_s[col] = cost + best;
             col += 1;
         }
 
         // Copy curr_row -> prev_row
         let cp: usize = 0;
         while (cp <= m) {
-            prev_row_s.*[cp] = curr_row_s.*[cp];
+            prev_row_s[cp] = curr_row_s[cp];
             cp += 1;
         }
         i += 1;
     }
 
-    return @sqrt(prev_row_s.*[m]);
+    return @sqrt(prev_row_s[m]);
 }
 
 /// Computes the 1D L2 DTW distance and backtracks the optimal warping path from `(0, 0)` to `(n-1, m-1)`.
@@ -124,7 +124,7 @@ pub fn dtwAlign1D(
     const n = a.len;
     const m = b.len;
     const cols = m + 1;
-    if (n == 0 || m == 0 || dp_mat_s.*.len < (n + 1) * cols || path_out.*.len == 0) {
+    if (n == 0 || m == 0 || dp_mat_s.len < (n + 1) * cols || path_out.len == 0) {
         return null;
     }
     if (!allFinite(a, n) || !allFinite(b, m)) {
@@ -135,10 +135,10 @@ pub fn dtwAlign1D(
     const total_cells = (n + 1) * cols;
     let idx: usize = 0;
     while (idx < total_cells) {
-        dp_mat_s.*[idx] = DTW_INF;
+        dp_mat_s[idx] = DTW_INF;
         idx += 1;
     }
-    dp_mat_s.*[0] = 0.0;
+    dp_mat_s[0] = 0.0;
 
     let i: usize = 1;
     while (i <= n) {
@@ -151,22 +151,22 @@ pub fn dtwAlign1D(
         while (col <= j_end) {
             const diff = ai - b[col - 1];
             const cost = diff * diff;
-            let best = dp_mat_s.*[(i - 1) * cols + (col - 1)];
-            const up = dp_mat_s.*[(i - 1) * cols + col];
-            const left = dp_mat_s.*[i * cols + (col - 1)];
+            let best = dp_mat_s[(i - 1) * cols + (col - 1)];
+            const up = dp_mat_s[(i - 1) * cols + col];
+            const left = dp_mat_s[i * cols + (col - 1)];
             if (up < best) {
                 best = up;
             }
             if (left < best) {
                 best = left;
             }
-            dp_mat_s.*[i * cols + col] = cost + best;
+            dp_mat_s[i * cols + col] = cost + best;
             col += 1;
         }
         i += 1;
     }
 
-    const total_dist = @sqrt(dp_mat_s.*[n * cols + m]);
+    const total_dist = @sqrt(dp_mat_s[n * cols + m]);
 
     // Backtrack from (n, m) to (1, 1)
     let cur_i = n;
@@ -174,10 +174,10 @@ pub fn dtwAlign1D(
     let plen: usize = 0;
 
     while (true) {
-        if (plen >= path_out.*.len) {
+        if (plen >= path_out.len) {
             return null;
         }
-        path_out.*[plen] = WarpPair { i: cur_i - 1, j: cur_j - 1 };
+        path_out[plen] = WarpPair { i: cur_i - 1, j: cur_j - 1 };
         plen += 1;
 
         if (cur_i == 1 && cur_j == 1) {
@@ -187,9 +187,9 @@ pub fn dtwAlign1D(
         } else if (cur_j == 1) {
             cur_i -= 1;
         } else {
-            const diag = dp_mat_s.*[(cur_i - 1) * cols + (cur_j - 1)];
-            const up = dp_mat_s.*[(cur_i - 1) * cols + cur_j];
-            const left = dp_mat_s.*[cur_i * cols + (cur_j - 1)];
+            const diag = dp_mat_s[(cur_i - 1) * cols + (cur_j - 1)];
+            const up = dp_mat_s[(cur_i - 1) * cols + cur_j];
+            const left = dp_mat_s[cur_i * cols + (cur_j - 1)];
             if (diag <= up && diag <= left) {
                 cur_i -= 1;
                 cur_j -= 1;
@@ -205,9 +205,9 @@ pub fn dtwAlign1D(
     let lo: usize = 0;
     let hi: usize = plen - 1;
     while (lo < hi) {
-        const tmp = path_out.*[lo];
-        path_out.*[lo] = path_out.*[hi];
-        path_out.*[hi] = tmp;
+        const tmp = path_out[lo];
+        path_out[lo] = path_out[hi];
+        path_out[hi] = tmp;
         lo += 1;
         hi -= 1;
     }
@@ -233,7 +233,7 @@ pub fn dtwDistanceMulti(
     if (
         n == 0 || m == 0 || dims == 0 ||
         a.len < n * dims || b.len < m * dims ||
-        prev_row_s.*.len < m + 1 || curr_row_s.*.len < m + 1
+        prev_row_s.len < m + 1 || curr_row_s.len < m + 1
     ) {
         return null;
     }
@@ -244,16 +244,16 @@ pub fn dtwDistanceMulti(
     const eff_w = effectiveWindow(n, m, window);
     let j: usize = 0;
     while (j <= m) {
-        prev_row_s.*[j] = DTW_INF;
+        prev_row_s[j] = DTW_INF;
         j += 1;
     }
-    prev_row_s.*[0] = 0.0;
+    prev_row_s[0] = 0.0;
 
     let i: usize = 1;
     while (i <= n) {
         let jc: usize = 0;
         while (jc <= m) {
-            curr_row_s.*[jc] = DTW_INF;
+            curr_row_s[jc] = DTW_INF;
             jc += 1;
         }
 
@@ -272,26 +272,26 @@ pub fn dtwDistanceMulti(
                 cost += diff * diff;
                 d += 1;
             }
-            let best = prev_row_s.*[col - 1];
-            if (prev_row_s.*[col] < best) {
-                best = prev_row_s.*[col];
+            let best = prev_row_s[col - 1];
+            if (prev_row_s[col] < best) {
+                best = prev_row_s[col];
             }
-            if (curr_row_s.*[col - 1] < best) {
-                best = curr_row_s.*[col - 1];
+            if (curr_row_s[col - 1] < best) {
+                best = curr_row_s[col - 1];
             }
-            curr_row_s.*[col] = cost + best;
+            curr_row_s[col] = cost + best;
             col += 1;
         }
 
         let cp: usize = 0;
         while (cp <= m) {
-            prev_row_s.*[cp] = curr_row_s.*[cp];
+            prev_row_s[cp] = curr_row_s[cp];
             cp += 1;
         }
         i += 1;
     }
 
-    return @sqrt(prev_row_s.*[m]);
+    return @sqrt(prev_row_s[m]);
 }
 
 /// Computes the Keogh upper and lower envelopes over `seq` with Sakoe-Chiba radius `window`.
@@ -303,7 +303,7 @@ pub fn computeKeoghEnvelope(
     lower_out: *[]f64,
 ): bool {
     const n = seq.len;
-    if (n == 0 || upper_out.*.len < n || lower_out.*.len < n) {
+    if (n == 0 || upper_out.len < n || lower_out.len < n) {
         return false;
     }
     if (!allFinite(seq, n)) {
@@ -329,8 +329,8 @@ pub fn computeKeoghEnvelope(
             }
             k += 1;
         }
-        lower_out.*[i] = mn;
-        upper_out.*[i] = mx;
+        lower_out[i] = mn;
+        upper_out[i] = mx;
         i += 1;
     }
 
@@ -376,7 +376,7 @@ pub fn lbKeogh(
 /// Constant sequences (std == 0) are mapped cleanly to all zeros.
 pub fn zNormalize(seq: []const f64, out: *[]f64): bool {
     const n = seq.len;
-    if (n == 0 || out.*.len < n || !allFinite(seq, n)) {
+    if (n == 0 || out.len < n || !allFinite(seq, n)) {
         return false;
     }
 
@@ -400,7 +400,7 @@ pub fn zNormalize(seq: []const f64, out: *[]f64): bool {
     if (std_dev == 0.0) {
         i = 0;
         while (i < n) {
-            out.*[i] = 0.0;
+            out[i] = 0.0;
             i += 1;
         }
         return true;
@@ -409,7 +409,7 @@ pub fn zNormalize(seq: []const f64, out: *[]f64): bool {
     const inv_std = 1.0 / std_dev;
     i = 0;
     while (i < n) {
-        out.*[i] = (seq[i] - mean) * inv_std;
+        out[i] = (seq[i] - mean) * inv_std;
         i += 1;
     }
     return true;

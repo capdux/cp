@@ -459,3 +459,6 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 61a)
 - `cpc/src/{codegen/{mod.rs,pattern.rs,stmt.rs,actor.rs,decl_class.rs,expr/{builtin.rs,control.rs,ops.rs}},modular.rs}`（已同步 `cpc_dev` 并原子部署 Release `cpc`）：新增 `open_error_sets` 追踪带 `||` 合并/空变体/`@zig` 错误集并在 `is_exhaustive_enum` 排除守卫分支，根治 `switch (e) { ..., else => e }` 吞掉 `else` 分支；新增 `std_aliases`/`testing_aliases` 统一支持 `testing.allocator`/`zstd.testing.allocator` 链式别名自动替换并自动抑制 Zig `unused local constant`。
+
+### 修改 (Changed — 2026-12-18 Batch 60b)
+- `lib/codec/dct.cp`、`lib/math/dtw.cp`、`lib/ml/{dedup,dtree}.cp` 与 10 个 `test_{dct,deb,decimal_fp,dedup,dijkstra,dls,dockerfile_parse,dtree,dtw,duration_parse}_production_deep.cp`：修复 `dct`/`dtw`/`dtree` 可变切片多余 `.*` 解引用、`dedup.cp` `for (*bucket of buckets)` 双重解引用与 10 个测试套件对齐，D 域全套深度矩阵 **57/57 PASS**（首跑 47/57 = 82.5%，50.7s）。

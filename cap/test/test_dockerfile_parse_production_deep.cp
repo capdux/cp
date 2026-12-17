@@ -1,5 +1,6 @@
 // Source: cp/cap/test/test_dockerfile_parse_production_deep.cp (Production deep tests for cap:dockerfile_parse)
 
+const std = @import("std");
 import { test, expect_eq } from "cap:test";
 import {
     DockerInstruction,
@@ -10,7 +11,7 @@ import {
     parseExposeToken,
 } from "cap:docker";
 
-test("dockerfile_parse: multi-instruction stream with comments, blank lines and backslash continuation") {
+test("dockerfile_parse: multi-instruction stream with comments, blank lines and backslash continuation", () => {
     const df =
         "\xEF\xBB\xBF" ++
         "# syntax=docker/dockerfile:1\n" ++
@@ -58,9 +59,9 @@ test("dockerfile_parse: multi-instruction stream with comments, blank lines and 
     expect_eq(port.is_udp, false);
 
     expect_eq(it.next(buf[0..]) == null, true);
-}
+});
 
-test("dockerfile_parse: # escape=` directive for Windows-style paths and backtick continuation") {
+test("dockerfile_parse: # escape=` directive for Windows-style paths and backtick continuation", () => {
     const df =
         "# escape=`\r\n" ++
         "FROM mcr.microsoft.com/windows/nanoserver:ltsc2022\r\n" ++
@@ -80,9 +81,9 @@ test("dockerfile_parse: # escape=` directive for Windows-style paths and backtic
     expect_eq(i2.line_no, 3);
 
     expect_eq(it.next(buf[0..]) == null, true);
-}
+});
 
-test("dockerfile_parse: parseFromArgs variants and invalid syntax guards") {
+test("dockerfile_parse: parseFromArgs variants and invalid syntax guards", () => {
     const f1 = parseFromArgs("alpine:3.20").?;
     expect_eq(f1.platform == null, true);
     expect_eq(std.mem.eql(u8, f1.image, "alpine:3.20"), true);
@@ -105,9 +106,9 @@ test("dockerfile_parse: parseFromArgs variants and invalid syntax guards") {
     expect_eq(parseFromArgs("alpine AS") == null, true);
     expect_eq(parseFromArgs("alpine AS a extra") == null, true);
     expect_eq(parseFromArgs("alpine NOTAS a") == null, true);
-}
+});
 
-test("dockerfile_parse: parseExposeToken TCP/UDP and range validation") {
+test("dockerfile_parse: parseExposeToken TCP/UDP and range validation", () => {
     const p1 = parseExposeToken("8080").?;
     expect_eq(p1.port, 8080);
     expect_eq(p1.is_udp, false);
@@ -129,9 +130,9 @@ test("dockerfile_parse: parseExposeToken TCP/UDP and range validation") {
     expect_eq(parseExposeToken("8080/sctp") == null, true);
     expect_eq(parseExposeToken("8080/") == null, true);
     expect_eq(parseExposeToken("abc") == null, true);
-}
+});
 
-test("dockerfile_parse: empty file, comments-only file and trailing continuation EOF guard") {
+test("dockerfile_parse: empty file, comments-only file and trailing continuation EOF guard", () => {
     let buf: [64]u8 = [0; 64];
 
     let empty_it = DockerfileIter.init("# only comment\n   \n# another\n");
@@ -143,4 +144,4 @@ test("dockerfile_parse: empty file, comments-only file and trailing continuation
     expect_eq(std.mem.eql(u8, instr.keyword, "ARG"), true);
     expect_eq(std.mem.eql(u8, instr.args, "VERSION=1.0"), true);
     expect_eq(dangling.next(buf[0..]) == null, true);
-}
+});

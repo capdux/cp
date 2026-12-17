@@ -207,7 +207,7 @@ fn buildSampleDls(w: *RiffBuilder) {
     w.endChunk(riff_sz);
 }
 
-fn testFullDlsHeaderAndInfo() {
+fn testFullDlsHeaderAndInfo(): !void {
     let w = RiffBuilder {};
     buildSampleDls(*w);
     const data = w.slice();
@@ -227,7 +227,7 @@ fn testFullDlsHeaderAndInfo() {
     expect_eq(std.mem.eql(u8, hdr.info.icrd, "2026-11-21"), true);
 }
 
-fn testInstrumentsMelodicAndDrumKit() {
+fn testInstrumentsMelodicAndDrumKit(): !void {
     let w = RiffBuilder {};
     buildSampleDls(*w);
     const hdr = parseDls(w.slice()).?;
@@ -248,7 +248,7 @@ fn testInstrumentsMelodicAndDrumKit() {
     expect_eq(it.next() == null, true);
 }
 
-fn testWavePoolFmtWsmpAndPcm() {
+fn testWavePoolFmtWsmpAndPcm(): !void {
     let w = RiffBuilder {};
     buildSampleDls(*w);
     const hdr = parseDls(w.slice()).?;
@@ -279,7 +279,7 @@ fn testWavePoolFmtWsmpAndPcm() {
     expect_eq(it.next() == null, true);
 }
 
-fn testOddChunkPaddingAlignment() {
+fn testOddChunkPaddingAlignment(): !void {
     // Minimal DLS with odd-sized unknown chunk followed immediately by colh
     let w = RiffBuilder {};
     const riff_sz = w.beginChunk("RIFF");
@@ -299,7 +299,7 @@ fn testOddChunkPaddingAlignment() {
     expect_eq(hdr.instrument_count, 7);
 }
 
-fn testMalformedDlsGuards() {
+fn testMalformedDlsGuards(): !void {
     // Non-DLS RIFF ("WAVE")
     expect_eq(isDls("RIFF\x04\x00\x00\x00WAVE"), false);
     expect_eq(parseDls("RIFF\x04\x00\x00\x00WAVE") == null, true);
@@ -323,21 +323,21 @@ fn testMalformedDlsGuards() {
 }
 
 test("1. Complete RIFF DLS Header (colh, vers, LIST/INFO, ptbl) Parsing", () => {
-    testFullDlsHeaderAndInfo();
+    try testFullDlsHeaderAndInfo();
 });
 
 test("2. DlsInstIter Melodic vs Drum Kit (0x80000000) & INAM Extraction", () => {
-    testInstrumentsMelodicAndDrumKit();
+    try testInstrumentsMelodicAndDrumKit();
 });
 
 test("3. DlsWaveIter fmt , wsmp (Signed FineTune/Attenuation) & PCM Data", () => {
-    testWavePoolFmtWsmpAndPcm();
+    try testWavePoolFmtWsmpAndPcm();
 });
 
 test("4. 2-Byte RIFF Even Alignment Padding on Odd-Sized Chunks", () => {
-    testOddChunkPaddingAlignment();
+    try testOddChunkPaddingAlignment();
 });
 
 test("5. Non-DLS RIFF, Truncated Header & Out-of-Bounds Chunk Guards", () => {
-    testMalformedDlsGuards();
+    try testMalformedDlsGuards();
 });
