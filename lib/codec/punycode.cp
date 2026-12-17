@@ -395,7 +395,15 @@ export fn encodeIdnLabel(label: []const u8, out: []u8): ([]const u8)? {
 /// 解码单个 IDN 域名标签：大小写不敏感识别 `xn--` 前缀并解码回 UTF-8，否则原样拷贝
 export fn decodeIdnLabel(label: []const u8, out: []u8): ([]const u8)? {
     if (hasXnPrefix(label)) {
-        return decodePunycode(label[4..], out);
+        const payload = label[4..];
+        if (payload.len > MAX_CODEPOINTS * 4) return null;
+        let lower_buf: [MAX_CODEPOINTS * 4]u8 = undefined;
+        let i: usize = 0;
+        while (i < payload.len) {
+            lower_buf[i] = toLowerAscii(payload[i]);
+            i += 1;
+        }
+        return decodePunycode(lower_buf[0..payload.len], out);
     }
     if (out.len < label.len) return null;
     if (label.len > 0) {

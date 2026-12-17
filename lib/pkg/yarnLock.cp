@@ -34,9 +34,9 @@ pub struct YarnLockPackage {
     resolved_url: string,
     integrity: string = "",
     /// 指向同一解析包的多个请求版本范围（如 `["^4.17.0", "~4.17.20"]`；为空时默认输出 `^<version>`）
-    requested_specs: []const string = &[],
+    requested_specs: []const string = [],
     /// 子依赖列表（自动按 `prod` / `optional` / `dev` 分组输出）
-    dependencies: []const YarnLockDep = &[],
+    dependencies: []const YarnLockDep = [],
 }
 
 fn startsWith(s: string, prefix: string): bool {

@@ -94,9 +94,9 @@ test("pkg why: WhyGlobPattern name globs, scoped @version ranges, and invalid gu
 
     // Invalid patterns rejected
     let rejected: usize = 0;
-    if (_ := WhyGlobPattern.parse("")) {} else { rejected += 1; }
-    if (_ := WhyGlobPattern.parse("a*b*c")) {} else { rejected += 1; }
-    if (_ := WhyGlobPattern.parse("**foo**")) {} else { rejected += 1; }
+    if (_ := (WhyGlobPattern.parse("") catch null)) {} else { rejected += 1; }
+    if (_ := (WhyGlobPattern.parse("a*b*c") catch null)) {} else { rejected += 1; }
+    if (_ := (WhyGlobPattern.parse("**foo**") catch null)) {} else { rejected += 1; }
     expect_eq(rejected, 3);
 });
 
@@ -212,13 +212,13 @@ test("pkg why: error guards for NoMatchingPackage, InvalidPackageId, and BufferT
     g.addDependency(p1, p0, "^3.22.0", .Prod)?;
 
     let errs: usize = 0;
-    if (_ := g.addDependency(p1, 99, "^1.0.0", .Prod)) {} else { errs += 1; }
+    g.addDependency(p1, 99, "^1.0.0", .Prod) catch { errs += 1; };
 
     let buf: [128]u8 = [0; 128];
-    if (_ := g.renderExplain("nonexistent", WhyOptions{}, buf[0..])) {} else { errs += 1; }
+    if (_ := (g.renderExplain("nonexistent", WhyOptions{}, buf[0..]) catch null)) {} else { errs += 1; }
 
     let tiny: [8]u8 = [0; 8];
-    if (_ := g.renderExplain("zod", WhyOptions{}, tiny[0..])) {} else { errs += 1; }
+    if (_ := (g.renderExplain("zod", WhyOptions{}, tiny[0..]) catch null)) {} else { errs += 1; }
 
     expect_eq(errs, 3);
 });

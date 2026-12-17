@@ -30,7 +30,7 @@ fn strEq(a: []const u8, b: []const u8): bool {
     return true;
 }
 
-test("pkg isolated_symlink: ExpectExisting on POSIX protects bun patch RealDirectory") {
+test("pkg isolated_symlink: ExpectExisting on POSIX protects bun patch RealDirectory", () => {
     const want = ".bun/lodash@4.17.21/node_modules/lodash";
 
     expect(reconcileIsolatedSymlink(
@@ -90,9 +90,9 @@ test("pkg isolated_symlink: ExpectExisting on POSIX protects bun patch RealDirec
         want,
         "",
     ) == IsolatedLinkAction.UnlinkAndCreateSymlink);
-}
+});
 
-test("pkg isolated_symlink: ExpectExisting on Windows junction fallback & rmdir") {
+test("pkg isolated_symlink: ExpectExisting on Windows junction fallback & rmdir", () => {
     const rel_want = ".bun\\react@19.0.0\\node_modules\\react";
     const abs_fb = "C:\\proj\\node_modules\\.bun\\react@19.0.0\\node_modules\\react";
 
@@ -115,9 +115,9 @@ test("pkg isolated_symlink: ExpectExisting on Windows junction fallback & rmdir"
         rel_want,
         abs_fb,
     ) == IsolatedLinkAction.RmdirAndCreateSymlink);
-}
+});
 
-test("pkg isolated_symlink: ExpectMissing & IgnoreFailure strategies") {
+test("pkg isolated_symlink: ExpectMissing & IgnoreFailure strategies", () => {
     const want = ".bun/zod@3.23.0/node_modules/zod";
 
     // ExpectMissing deletes any pre-existing entry before creating
@@ -132,9 +132,9 @@ test("pkg isolated_symlink: ExpectMissing & IgnoreFailure strategies") {
     expect(reconcileIsolatedSymlink(IsolatedLinkStrategy.IgnoreFailure, IsolatedLinkPlatform.Posix, IsolatedDestEntryKind.Symlink, "old", want, "") == IsolatedLinkAction.Noop);
     expect(reconcileIsolatedSymlink(IsolatedLinkStrategy.IgnoreFailure, IsolatedLinkPlatform.Posix, IsolatedDestEntryKind.RegularFile, "", want, "") == IsolatedLinkAction.Noop);
     expect(reconcileIsolatedSymlink(IsolatedLinkStrategy.IgnoreFailure, IsolatedLinkPlatform.Posix, IsolatedDestEntryKind.RealDirectory, "", want, "") == IsolatedLinkAction.Noop);
-}
+});
 
-test("pkg isolated_symlink: computeRelativeSymlinkTarget unscoped, scoped & workspace links") {
+test("pkg isolated_symlink: computeRelativeSymlinkTarget unscoped, scoped & workspace links", () => {
     let buf: [256]u8 = [0; 256];
 
     // Unscoped package in top-level node_modules
@@ -172,17 +172,17 @@ test("pkg isolated_symlink: computeRelativeSymlinkTarget unscoped, scoped & work
     // Identical paths -> "."
     const n5 = computeRelativeSymlinkTarget("node_modules/a", "node_modules/a/", buf[0..]) catch { expect(false); return; };
     expect(strEq(buf[0..n5], "."));
-}
+});
 
-test("pkg isolated_symlink: stripTrailingSlash boundary cases") {
+test("pkg isolated_symlink: stripTrailingSlash boundary cases", () => {
     expect(strEq(stripTrailingSlash("/"), "/"));
     expect(strEq(stripTrailingSlash(""), ""));
     expect(strEq(stripTrailingSlash("a/b/c///"), "a/b/c"));
     expect(strEq(stripTrailingSlash("C:\\foo\\bar\\\\"), "C:\\foo\\bar"));
     expect(strEq(stripTrailingSlash("plain"), "plain"));
-}
+});
 
-test("pkg isolated_symlink: malformed input & capacity boundary guards") {
+test("pkg isolated_symlink: malformed input & capacity boundary guards", () => {
     let buf: [64]u8 = [0; 64];
 
     // Empty paths rejected
@@ -220,9 +220,9 @@ test("pkg isolated_symlink: malformed input & capacity boundary guards") {
     let cap_err = false;
     * = plan.planLink(IsolatedLinkStrategy.ExpectExisting, "d", IsolatedDestEntryKind.Missing, "", "t", "") catch { cap_err = true; };
     expect(cap_err);
-}
+});
 
-test("pkg isolated_symlink: batch IsolatedLinkPlan monorepo reconciliation round-trip") {
+test("pkg isolated_symlink: batch IsolatedLinkPlan monorepo reconciliation round-trip", () => {
     let plan = IsolatedLinkPlan.init(IsolatedLinkPlatform.Posix);
 
     // 1. Fresh install for @acme/ui (missing parent @acme/)
@@ -275,4 +275,4 @@ test("pkg isolated_symlink: batch IsolatedLinkPlan monorepo reconciliation round
     expect(st.noop_count == 1);
     expect(st.replace_count == 1);
     expect(st.preserved_patch_count == 1);
-}
+});

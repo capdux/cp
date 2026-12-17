@@ -51,7 +51,7 @@ fn containsStr(haystack: []const u8, needle: []const u8): bool {
     return false;
 }
 
-test("pkg security_scanner: protocol version, error codes & advisory levels") {
+test("pkg security_scanner: protocol version, error codes & advisory levels", () => {
     validateScannerProtocolVersion(SECURITY_SCANNER_PROTOCOL_VERSION) catch {
         expect(false);
         return;
@@ -90,9 +90,9 @@ test("pkg security_scanner: protocol version, error codes & advisory levels") {
         bad_lvl = true;
     };
     expect(bad_lvl);
-}
+});
 
-test("pkg security_scanner: strict JSON advisories array & wrapper object parsing") {
+test("pkg security_scanner: strict JSON advisories array & wrapper object parsing", () => {
     const raw_array =
         "[" ++
         "{\"package\":\"evil-pkg\",\"level\":\"fatal\",\"description\":\"Malicious postinstall\",\"url\":\"https://sec.example/1\"}," ++
@@ -138,9 +138,9 @@ test("pkg security_scanner: strict JSON advisories array & wrapper object parsin
     };
     expect(!res_empty.hasAdvisories());
     expect(res_empty.count() == 0);
-}
+});
 
-test("pkg security_scanner: TTY vs CI install decision matrix & prompt confirmation") {
+test("pkg security_scanner: TTY vs CI install decision matrix & prompt confirmation", () => {
     // Clean scan -> proceed everywhere
     const clean = SecurityScanResults.init("scanner");
     expect(clean.evaluateInstallDecision(true, false) == SecurityInstallDecision.proceed);
@@ -184,9 +184,9 @@ test("pkg security_scanner: TTY vs CI install decision matrix & prompt confirmat
     expect(!parseWarningConfirmation("n\n"));
     expect(!parseWarningConfirmation("yes\n"));
     expect(!parseWarningConfirmation("y \n"));
-}
+});
 
-test("pkg security_scanner: summary pluralization & full dependency-chain report formatting") {
+test("pkg security_scanner: summary pluralization & full dependency-chain report formatting", () => {
     let buf: [512]u8 = [0; 512];
 
     let r0 = SecurityScanResults.init("scanner");
@@ -238,9 +238,9 @@ test("pkg security_scanner: summary pluralization & full dependency-chain report
     expect(containsStr(report, "WARNING: direct-lib"));
     expect(containsStr(report, "(direct dependency)"));
     expect(containsStr(report, "3 advisories (1 fatal, 2 warnings)"));
-}
+});
 
-test("pkg security_scanner: malformed JSON & schema validation defenses") {
+test("pkg security_scanner: malformed JSON & schema validation defenses", () => {
     // Non-array root
     let err1 = false;
     * = parseSecurityAdvisoriesJson("123", "s") catch |e| {
@@ -320,9 +320,9 @@ test("pkg security_scanner: malformed JSON & schema validation defenses") {
         err10 = true;
     };
     expect(err10);
-}
+});
 
-test("pkg security_scanner: request JSON escaping, capacity limits & buffer guards") {
+test("pkg security_scanner: request JSON escaping, capacity limits & buffer guards", () => {
     const pkgs: [2]SecurityScanPackageInput = [
         SecurityScanPackageInput{
             name: "@acme/sdk",
@@ -386,4 +386,4 @@ test("pkg security_scanner: request JSON escaping, capacity limits & buffer guar
         cap_err = true;
     };
     expect(cap_err);
-}
+});

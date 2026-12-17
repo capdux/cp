@@ -23,13 +23,13 @@ fn bytesEq(a: []const u8, b: []const u8): bool {
     return true;
 }
 
-fn expectStem(word: []const u8, expected: []const u8) {
+fn expectStem(word: []const u8, expected: []const u8): void! {
     let buf: [64]u8 = std.mem.zeroes([64]u8);
     const n = porterStem(word, buf[0..]) ?? unreachable;
     expect_eq(bytesEq(buf[0..n], expected), true);
 }
 
-test("1. Porter measure m ([C](VC)^m[V]) canonical paper vectors & contextual 'y'", () => {
+test("1. Porter measure m ([C](VC)^m[V]) canonical paper vectors & contextual 'y'", fn()! {
     expect_eq(PORTER_MAX_WORD_LEN, 256 as usize);
 
     // m == 0: tr, ee, tree, y, by
@@ -52,107 +52,107 @@ test("1. Porter measure m ([C](VC)^m[V]) canonical paper vectors & contextual 'y
     expect_eq(porterMeasure("orrery"), 2 as usize);
 });
 
-test("2. Step 1a, Step 1b & Step 1c canonical Porter 1980 vectors", () => {
+test("2. Step 1a, Step 1b & Step 1c canonical Porter 1980 vectors", fn()! {
     // Step 1a
-    expectStem("caresses", "caress");
-    expectStem("ponies", "poni");
-    expectStem("ties", "ti");
-    expectStem("caress", "caress");
-    expectStem("cats", "cat");
+    expectStem("caresses", "caress")?;
+    expectStem("ponies", "poni")?;
+    expectStem("ties", "ti")?;
+    expectStem("caress", "caress")?;
+    expectStem("cats", "cat")?;
 
     // Step 1b (including Step 1b extra + Step 5a interaction)
-    expectStem("feed", "feed");
-    expectStem("agreed", "agre");
-    expectStem("plastered", "plaster");
-    expectStem("bled", "bled");
-    expectStem("motoring", "motor");
-    expectStem("sing", "sing");
-    expectStem("conflated", "conflat");
-    expectStem("troubled", "troubl");
-    expectStem("sized", "size");
-    expectStem("hopping", "hop");
-    expectStem("tanned", "tan");
-    expectStem("falling", "fall");
-    expectStem("hissing", "hiss");
-    expectStem("fizzed", "fizz");
-    expectStem("failing", "fail");
-    expectStem("filing", "file");
+    expectStem("feed", "feed")?;
+    expectStem("agreed", "agre")?;
+    expectStem("plastered", "plaster")?;
+    expectStem("bled", "bled")?;
+    expectStem("motoring", "motor")?;
+    expectStem("sing", "sing")?;
+    expectStem("conflated", "conflat")?;
+    expectStem("troubled", "troubl")?;
+    expectStem("sized", "size")?;
+    expectStem("hopping", "hop")?;
+    expectStem("tanned", "tan")?;
+    expectStem("falling", "fall")?;
+    expectStem("hissing", "hiss")?;
+    expectStem("fizzed", "fizz")?;
+    expectStem("failing", "fail")?;
+    expectStem("filing", "file")?;
 
     // Step 1c
-    expectStem("happy", "happi");
-    expectStem("sky", "sky");
+    expectStem("happy", "happi")?;
+    expectStem("sky", "sky")?;
 });
 
-test("3. Step 2 (20 rules) & Step 3 (7 rules) canonical Porter 1980 vectors", () => {
+test("3. Step 2 (20 rules) & Step 3 (7 rules) canonical Porter 1980 vectors", fn()! {
     // Step 2
-    expectStem("relational", "relat");
-    expectStem("conditional", "condit");
-    expectStem("rational", "ration");
-    expectStem("valenci", "valenc");
-    expectStem("hesitanci", "hesit");
-    expectStem("digitizer", "digit");
-    expectStem("conformabli", "conform");
-    expectStem("radicalli", "radic");
-    expectStem("differentli", "differ");
-    expectStem("vileli", "vile");
-    expectStem("analogousli", "analog");
-    expectStem("vietnamization", "vietnam");
-    expectStem("predication", "predic");
-    expectStem("operator", "oper");
-    expectStem("feudalism", "feudal");
-    expectStem("decisiveness", "decis");
-    expectStem("hopefulness", "hope");
-    expectStem("callousness", "callous");
-    expectStem("formaliti", "formal");
-    expectStem("sensitiviti", "sensit");
-    expectStem("sensibiliti", "sensibl");
+    expectStem("relational", "relat")?;
+    expectStem("conditional", "condit")?;
+    expectStem("rational", "ration")?;
+    expectStem("valenci", "valenc")?;
+    expectStem("hesitanci", "hesit")?;
+    expectStem("digitizer", "digit")?;
+    expectStem("conformabli", "conform")?;
+    expectStem("radicalli", "radic")?;
+    expectStem("differentli", "differ")?;
+    expectStem("vileli", "vile")?;
+    expectStem("analogousli", "analog")?;
+    expectStem("vietnamization", "vietnam")?;
+    expectStem("predication", "predic")?;
+    expectStem("operator", "oper")?;
+    expectStem("feudalism", "feudal")?;
+    expectStem("decisiveness", "decis")?;
+    expectStem("hopefulness", "hope")?;
+    expectStem("callousness", "callous")?;
+    expectStem("formaliti", "formal")?;
+    expectStem("sensitiviti", "sensit")?;
+    expectStem("sensibiliti", "sensibl")?;
 
     // Step 3
-    expectStem("triplicate", "triplic");
-    expectStem("formative", "form");
-    expectStem("formalize", "formal");
-    expectStem("electriciti", "electr");
-    expectStem("electrical", "electr");
-    expectStem("hopeful", "hope");
-    expectStem("goodness", "good");
+    expectStem("triplicate", "triplic")?;
+    expectStem("formative", "form")?;
+    expectStem("formalize", "formal")?;
+    expectStem("electriciti", "electr")?;
+    expectStem("electrical", "electr")?;
+    expectStem("hopeful", "hope")?;
+    expectStem("goodness", "good")?;
 });
 
-test("4. Step 4 (19 rules incl. *s/*t ion) & Step 5a / Step 5b canonical Porter 1980 vectors", () => {
+test("4. Step 4 (19 rules incl. *s/*t ion) & Step 5a / Step 5b canonical Porter 1980 vectors", fn()! {
     // Step 4
-    expectStem("revival", "reviv");
-    expectStem("allowance", "allow");
-    expectStem("inference", "infer");
-    expectStem("airliner", "airlin");
-    expectStem("gyroscopic", "gyroscop");
-    expectStem("adjustable", "adjust");
-    expectStem("defensible", "defens");
-    expectStem("irritant", "irrit");
-    expectStem("replacement", "replac");
-    expectStem("adjustment", "adjust");
-    expectStem("dependent", "depend");
-    expectStem("adoption", "adopt");
-    expectStem("homologou", "homolog");
-    expectStem("communism", "commun");
-    expectStem("activate", "activ");
-    expectStem("angulariti", "angular");
-    expectStem("homologous", "homolog");
-    expectStem("effective", "effect");
-    expectStem("bowdlerize", "bowdler");
+    expectStem("revival", "reviv")?;
+    expectStem("allowance", "allow")?;
+    expectStem("inference", "infer")?;
+    expectStem("airliner", "airlin")?;
+    expectStem("gyroscopic", "gyroscop")?;
+    expectStem("adjustable", "adjust")?;
+    expectStem("defensible", "defens")?;
+    expectStem("irritant", "irrit")?;
+    expectStem("replacement", "replac")?;
+    expectStem("adjustment", "adjust")?;
+    expectStem("dependent", "depend")?;
+    expectStem("adoption", "adopt")?;
+    expectStem("homologou", "homolog")?;
+    expectStem("communism", "commun")?;
+    expectStem("activate", "activ")?;
+    expectStem("angulariti", "angular")?;
+    expectStem("homologous", "homolog")?;
+    expectStem("effective", "effect")?;
+    expectStem("bowdlerize", "bowdler")?;
 
     // Step 5a & Step 5b
-    expectStem("probate", "probat");
-    expectStem("rate", "rate");
-    expectStem("cease", "ceas");
-    expectStem("controll", "control");
-    expectStem("roll", "roll");
+    expectStem("probate", "probat")?;
+    expectStem("rate", "rate")?;
+    expectStem("cease", "ceas")?;
+    expectStem("controll", "control")?;
+    expectStem("roll", "roll")?;
 });
 
-test("5. Case insensitivity, short words (<=2) & porterStemEquals word family equivalence", () => {
-    expectStem("A", "a");
-    expectStem("IS", "is");
-    expectStem("To", "to");
-    expectStem("CARESSES", "caress");
-    expectStem("Relational", "relat");
+test("5. Case insensitivity, short words (<=2) & porterStemEquals word family equivalence", fn()! {
+    expectStem("A", "a")?;
+    expectStem("IS", "is")?;
+    expectStem("To", "to")?;
+    expectStem("CARESSES", "caress")?;
+    expectStem("Relational", "relat")?;
 
     expect_eq(porterStemEquals("connect", "connected"), true);
     expect_eq(porterStemEquals("connecting", "connection"), true);
@@ -162,7 +162,7 @@ test("5. Case insensitivity, short words (<=2) & porterStemEquals word family eq
     expect_eq(porterStemEquals("123", "abc"), false);
 });
 
-test("6. Strict rejection of empty input, non-ASCII letters, oversized words & buffer overflows", () => {
+test("6. Strict rejection of empty input, non-ASCII letters, oversized words & buffer overflows", fn()! {
     let buf: [32]u8 = std.mem.zeroes([32]u8);
 
     // Empty & non-letter characters -> null

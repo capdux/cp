@@ -46,14 +46,17 @@ pub fn hasIgnoredWorkspaceSegment(rel_path: string): bool {
 pub fn normalizeWorkspacePath(raw: string): string {
     let start: usize = 0;
     let end: usize = raw.len;
+    while (start < end) {
+        if (raw[start] == '/' || raw[start] == '\\') {
+            start += 1;
+        } else if (start + 2 <= end && raw[start] == '.' && (raw[start + 1] == '/' || raw[start + 1] == '\\')) {
+            start += 2;
+        } else {
+            break;
+        }
+    }
     while (end > start && (raw[end - 1] == '/' || raw[end - 1] == '\\')) {
         end -= 1;
-    }
-    while (start + 2 <= end && raw[start] == '.' && (raw[start + 1] == '/' || raw[start + 1] == '\\')) {
-        start += 2;
-    }
-    while (start < end && (raw[start] == '/' || raw[start] == '\\')) {
-        start += 1;
     }
     return raw[start..end];
 }

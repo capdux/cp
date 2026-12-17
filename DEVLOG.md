@@ -353,3 +353,8 @@
 
 - **思路**：在 `sema/stmt_expr.rs` 与 `codegen/stmt.rs` 对 `defer`/`errdefer` 快照恢复 `moved_vars` 并隔离 `if`/`else` 分支所有权状态，根治冷缓存编译 `lib/ds/radix.cp` 时的 `E0203` 误报；在 `control.rs`/`ops.rs`/`stmt.rs` 为运行时 `if (cond) lit1 else lit2` 自动注入目标数值 `@as(T, ...)`。
 - **验证**：Release `cpc` 原子部署生效，冷缓存全量编译 `testCpcErrdeferBorrowAndRuntimeIfLit.cp` (2/2) + `test_hive_array` (5/5) + `test_trie_radix` (5/5) 全绿，已提交推送。
+
+## 2026-12-18 (Batch 50b) — Pkg-Manager (22) & P/Q Domain (13) (35/35) 深度套件全绿
+
+- **思路**：清扫全部 22 个 `pkg_*` 包管理器套件与 13 个 P/Q 领域套件（原 18/35 → **35/35 PASS**），捕获并修复 `lib/pkg/wsMap.cp` `"./"` 规范化 Bug 与 `lib/codec/punycode.cp` IDNA 大小写不敏感 `XN--` 解码 Bug，并完成 `pkg/filter` Zig 0.17 迁移。
+- **验证**：35 个深度套件联合跑测 **35/35 PASS**（23.99s），已提交推送。

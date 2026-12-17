@@ -368,3 +368,6 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 49a)
 - `cpc/src/{sema/stmt_expr.rs,codegen/stmt.rs,codegen/expr/control.rs,codegen/expr/ops.rs}`（已同步 `cpc_dev` 并原子部署 Release `cpc`）：在 `defer`/`errdefer` 与 `if`/`else` 隔离 `moved_vars`/`var_borrow_sources`；新增 `generate_runtime_if_with_numeric_type` 为二元运算/复合赋值/变量声明中的运行时数值字面量 `if` 自动注入 `@as(T, ...)`。
+
+### 修改 (Changed — 2026-12-18 Batch 50b)
+- `lib/pkg/{filter,yarnLock,wsMap}.cp`、`lib/codec/punycode.cp`、`lib/ml/polyfit.cp` 与 13 个 `test_{pkg_*,polyfit,porter}_production_deep.cp`：修复 **Workspace 路径 `"./"` 规范化 Bug**（`wsMap.cp`）、**IDNA A-label 大写 `XN--` 解码 Bug**（`punycode.cp`）、`pkg/filter` Zig 0.17 `.empty` 迁移与 `yarnLock`/`polyfit` 签名，Pkg-Manager (22) & P/Q 领域 (13) 深度矩阵 **35/35 PASS**（原 18/35）。

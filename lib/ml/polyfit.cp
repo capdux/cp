@@ -60,24 +60,24 @@ pub fn polyDerivEval(coeffs: []const f64, x: f64): f64 {
 /// Computes the coefficient array of the derivative `P'(x)` into `out`.
 /// For a constant polynomial (`coeffs.len == 1`), writes `[0.0]` and returns `1`.
 /// Returns `null` if `coeffs` is empty or `out` is too small.
-pub fn polyDerivCoeffs(coeffs: []const f64, out: *[]f64): usize? {
+pub fn polyDerivCoeffs(coeffs: []const f64, out: []f64): usize? {
     if (coeffs.len == 0) {
         return null;
     }
     if (coeffs.len == 1) {
-        if (out.*.len < 1) {
+        if (out.len < 1) {
             return null;
         }
-        out.*[0] = 0.0;
+        out[0] = 0.0;
         return 1;
     }
     const out_len: usize = coeffs.len - 1;
-    if (out.*.len < out_len) {
+    if (out.len < out_len) {
         return null;
     }
     let i: usize = 0;
     while (i < out_len) {
-        out.*[i] = coeffs[i + 1] * ((i + 1) as f64);
+        out[i] = coeffs[i + 1] * ((i + 1) as f64);
         i += 1;
     }
     return out_len;
@@ -85,15 +85,15 @@ pub fn polyDerivCoeffs(coeffs: []const f64, out: *[]f64): usize? {
 
 /// Computes the antiderivative coefficients of `P(x)` with constant of integration `c0` into `out`.
 /// Writes `coeffs.len + 1` coefficients; returns `null` if `out` is too small.
-pub fn polyIntegrateCoeffs(coeffs: []const f64, c0: f64, out: *[]f64): usize? {
+pub fn polyIntegrateCoeffs(coeffs: []const f64, c0: f64, out: []f64): usize? {
     const out_len: usize = coeffs.len + 1;
-    if (out.*.len < out_len) {
+    if (out.len < out_len) {
         return null;
     }
-    out.*[0] = c0;
+    out[0] = c0;
     let i: usize = 0;
     while (i < coeffs.len) {
-        out.*[i + 1] = coeffs[i] / ((i + 1) as f64);
+        out[i + 1] = coeffs[i] / ((i + 1) as f64);
         i += 1;
     }
     return out_len;
@@ -195,11 +195,11 @@ fn polyfitCore(
     ys: []const f64,
     deg: usize,
     lambda: f64,
-    out_coeffs: *[]f64,
+    out_coeffs: []f64,
 ): bool {
     const n: usize = xs.len;
     const m: usize = deg + 1;
-    if (deg > POLYFIT_MAX_DEG || n < m || n != ys.len || out_coeffs.*.len < m || lambda < 0.0) {
+    if (deg > POLYFIT_MAX_DEG || n < m || n != ys.len || out_coeffs.len < m || lambda < 0.0) {
         return false;
     }
 
@@ -211,7 +211,7 @@ fn polyfitCore(
             sum_y += ys[i];
             i += 1;
         }
-        out_coeffs.*[0] = sum_y / (n as f64);
+        out_coeffs[0] = sum_y / (n as f64);
         return true;
     }
 
@@ -309,7 +309,7 @@ fn polyfitCore(
 
     let w: usize = 0;
     while (w < m) {
-        out_coeffs.*[w] = cx[w];
+        out_coeffs[w] = cx[w];
         w += 1;
     }
     return true;
@@ -317,7 +317,7 @@ fn polyfitCore(
 
 /// Fits a least-squares polynomial of degree `deg` (`0..=15`) using coordinate normalization and Givens QR.
 /// Writes `deg + 1` lowest-degree-first coefficients into `out_coeffs`.
-pub fn polyfit(xs: []const f64, ys: []const f64, deg: usize, out_coeffs: *[]f64): bool {
+pub fn polyfit(xs: []const f64, ys: []const f64, deg: usize, out_coeffs: []f64): bool {
     return polyfitCore(xs, ys, deg, 0.0, out_coeffs);
 }
 
@@ -328,7 +328,7 @@ pub fn polyfitRidge(
     ys: []const f64,
     deg: usize,
     lambda: f64,
-    out_coeffs: *[]f64,
+    out_coeffs: []f64,
 ): bool {
     return polyfitCore(xs, ys, deg, lambda, out_coeffs);
 }

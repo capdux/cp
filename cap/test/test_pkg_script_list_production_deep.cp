@@ -140,7 +140,7 @@ test("pkg script_list: BufferTooSmall guards on formatting", fn()! {
 
     let tiny: [6]u8 = [0; 6];
     let errs: usize = 0;
-    if (_ := formatNodeModulesRelativeCwd("/app/node_modules/pkg", tiny[0..])) {} else { errs += 1; }
-    if (_ := list.format(.Info, tiny[0..])) {} else { errs += 1; }
+    if (_ := (formatNodeModulesRelativeCwd("/app/node_modules/pkg", tiny[0..]) catch null)) {} else { errs += 1; }
+    if (_ := (list.format(.Info, tiny[0..]) catch null)) {} else { errs += 1; }
     expect_eq(errs, 2);
 });

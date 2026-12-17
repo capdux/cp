@@ -31,7 +31,7 @@ fn strEq(a: []const u8, b: []const u8): bool {
     return true;
 }
 
-test("pkg manifest_cache: insertFresh, in-place update & LoadFromMemory lookup") {
+test("pkg manifest_cache: insertFresh, in-place update & LoadFromMemory lookup", () => {
     let cache = PackageManifestCache.init(true, true);
     const s1 = cache.insertFresh("lodash", "\"e1\"", "4.17.20", 1_000, false) catch {
         expect(false);
@@ -54,9 +54,9 @@ test("pkg manifest_cache: insertFresh, in-place update & LoadFromMemory lookup")
     expect(strEq(r.record.etag, "\"e2\""));
     expect(strEq(r.record.latest_version, "4.17.21"));
     expect(r.record.has_extended_manifest);
-}
+});
 
-test("pkg manifest_cache: extended manifest upgrade demotion retains ETag when allow_expired") {
+test("pkg manifest_cache: extended manifest upgrade demotion retains ETag when allow_expired", () => {
     let cache = PackageManifestCache.init(true, true);
     * = cache.insertFresh("react", "\"etag-corgi\"", "19.0.0", 9_999_999, false) catch {
         expect(false);
@@ -80,9 +80,9 @@ test("pkg manifest_cache: extended manifest upgrade demotion retains ETag when a
     const r3 = cache.lookup("react", ManifestCacheBehavior.LoadFromMemoryFallbackToDisk, false, true);
     expect(r3.outcome == ManifestLookupOutcome.MissNeedDiskOrNetwork);
     expect(r3.is_expired);
-}
+});
 
-test("pkg manifest_cache: negative NotFound caching short-circuits disk probes") {
+test("pkg manifest_cache: negative NotFound caching short-circuits disk probes", () => {
     let cache = PackageManifestCache.init(true, true);
     // Absent entry asks for disk/network
     const r0 = cache.lookup("nonexistent-pkg", ManifestCacheBehavior.LoadFromMemoryFallbackToDisk, true, false);
@@ -96,9 +96,9 @@ test("pkg manifest_cache: negative NotFound caching short-circuits disk probes")
     const r2 = cache.lookup("nonexistent-pkg", ManifestCacheBehavior.LoadFromMemory, true, false);
     expect(r2.outcome == ManifestLookupOutcome.MissNotFound);
     expect(cache.stats.not_found_hits == 2);
-}
+});
 
-test("pkg manifest_cache: ingestDiskManifest Cache-Control freshness & disableManifest") {
+test("pkg manifest_cache: ingestDiskManifest Cache-Control freshness & disableManifest", () => {
     let cache = PackageManifestCache.init(true, true);
 
     // Fresh disk manifest (public_max_age > now_sec)
@@ -134,9 +134,9 @@ test("pkg manifest_cache: ingestDiskManifest Cache-Control freshness & disableMa
     };
     expect(d4.outcome == ManifestLookupOutcome.MissNeedDiskOrNetwork);
     expect(disabled.count == 0);
-}
+});
 
-test("pkg manifest_cache: formatGlobalCacheEntryDir pre-release/build hashing & traversal guard") {
+test("pkg manifest_cache: formatGlobalCacheEntryDir pre-release/build hashing & traversal guard", () => {
     expect(strEq(MANIFEST_DEFAULT_CACHE_SUBDIR, ".bun/install/cache"));
     let buf: [128]u8 = [0; 128];
 
@@ -165,9 +165,9 @@ test("pkg manifest_cache: formatGlobalCacheEntryDir pre-release/build hashing & 
     let e2 = false;
     * = formatGlobalCacheEntryDir("pkg", "1.0.0\n", buf[0..]) catch { e2 = true; };
     expect(e2);
-}
+});
 
-test("pkg manifest_cache: parseInstallCopyBackend & deterministic package name hashing") {
+test("pkg manifest_cache: parseInstallCopyBackend & deterministic package name hashing", () => {
     expect(parseInstallCopyBackend("hardlink") == InstallCopyBackend.Hardlink);
     expect(parseInstallCopyBackend("clonefile") == InstallCopyBackend.Clonefile);
     expect(parseInstallCopyBackend("clonefile_each_dir") == InstallCopyBackend.ClonefileEachDir);
@@ -180,9 +180,9 @@ test("pkg manifest_cache: parseInstallCopyBackend & deterministic package name h
     const h3 = hashPackageManifestName("@scope/other");
     expect(h1 == h2);
     expect(h1 != h3);
-}
+});
 
-test("pkg manifest_cache: malformed input & capacity boundary guards") {
+test("pkg manifest_cache: malformed input & capacity boundary guards", () => {
     let cache = PackageManifestCache.init(true, true);
 
     // Empty package name rejected
@@ -218,4 +218,4 @@ test("pkg manifest_cache: malformed input & capacity boundary guards") {
     let full_err = false;
     * = cache.insertFresh("overflow-pkg", "", "1.0.0", 100, false) catch { full_err = true; };
     expect(full_err);
-}
+});

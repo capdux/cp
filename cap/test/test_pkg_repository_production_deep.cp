@@ -28,7 +28,7 @@ fn strEq(a: []const u8, b: []const u8): bool {
     return true;
 }
 
-test("pkg repository: parseAny / parseGit / parseGithub across all Git specifier styles") {
+test("pkg repository: parseAny / parseGit / parseGithub across all Git specifier styles", () => {
     const gh = GitRepoSpec.parseAny("github:oven-sh/bun#v1.3.0") catch { expect(false); return; };
     expect(gh.host == GitRepoHost.github);
     expect(strEq(gh.host.domainSuffix(), ".com"));
@@ -60,9 +60,9 @@ test("pkg repository: parseAny / parseGit / parseGithub across all Git specifier
     expect(strEq(bare.owner, "lodash"));
     expect(strEq(bare.repo, "lodash"));
     expect(strEq(bare.committish, "4.17.21"));
-}
+});
 
-test("pkg repository: SCP-like path detection boundaries") {
+test("pkg repository: SCP-like path detection boundaries", () => {
     expect(isScpLikeGitPath("git@github.com:oven-sh/bun.git"));
     expect(isScpLikeGitPath("host:repo"));
     expect(!isScpLikeGitPath("https://github.com/oven-sh/bun.git"));
@@ -72,9 +72,9 @@ test("pkg repository: SCP-like path detection boundaries") {
     expect(!isScpLikeGitPath(":leading"));
     expect(!isScpLikeGitPath("trailing:"));
     expect(!isScpLikeGitPath(""));
-}
+});
 
-test("pkg repository: canonical & isolated store path formatting + round-trip") {
+test("pkg repository: canonical & isolated store path formatting + round-trip", () => {
     let buf: [160]u8 = [0; 160];
 
     // Resolved field with `-<sha>` strips prefix before last `-`
@@ -107,9 +107,9 @@ test("pkg repository: canonical & isolated store path formatting + round-trip") 
 
     const sn2 = s2.formatStorePath("git+", buf[0..]) catch { expect(false); return; };
     expect(strEq(buf[0..sn2], "git+ssh++git@github.com+acme+pkg.git+v2"));
-}
+});
 
-test("pkg repository: eql() & compare() semantics (resolved vs committish fallback)") {
+test("pkg repository: eql() & compare() semantics (resolved vs committish fallback)", () => {
     const a = GitRepoSpec{ owner: "org", repo: "lib", committish: "main", resolved: "lib-aaa" };
     const b = GitRepoSpec{ owner: "org", repo: "lib", committish: "main", resolved: "" };
     const c = GitRepoSpec{ owner: "org", repo: "lib", committish: "main", resolved: "lib-bbb" };
@@ -124,9 +124,9 @@ test("pkg repository: eql() & compare() semantics (resolved vs committish fallba
     expect(a.compare(d) < 0); // "main" < "v1"
     expect(d.compare(a) > 0);
     expect(a.compare(b) == 0);
-}
+});
 
-test("pkg repository: .gitconfig sloppy scanner & non-interactive env policy") {
+test("pkg repository: .gitconfig sloppy scanner & non-interactive env policy", () => {
     const cfg_text =
         "# global comment\n" ++
         "; semicolon comment\n" ++
@@ -160,9 +160,9 @@ test("pkg repository: .gitconfig sloppy scanner & non-interactive env policy") {
     expect(env3.set_askpass);
     expect(env3.set_ssh_command);
     expect(strEq(env3.ssh_command_value, GIT_DEFAULT_SSH_COMMAND));
-}
+});
 
-test("pkg repository: malformed inputs & BufferTooSmall defenses") {
+test("pkg repository: malformed inputs & BufferTooSmall defenses", () => {
     let e1 = false;
     * = GitRepoSpec.parseAny("   ") catch |e| {
         expect(e == GitRepoError.EmptyInput);
@@ -199,4 +199,4 @@ test("pkg repository: malformed inputs & BufferTooSmall defenses") {
         e5 = true;
     };
     expect(e5);
-}
+});

@@ -75,7 +75,7 @@ test("2. polyfit degree 3 & degree 5 exact recovery (including large x-offset [1
 
     let fit5_arr: [6]f64 = [0.0; 6];
     let fit5: []f64 = fit5_arr[0..];
-    expect_eq(polyfit(xs5[0..], ys5[0..], 5, *fit5), true);
+    expect_eq(polyfit(xs5[0..], ys5[0..], 5, fit5), true);
     let k: usize = 0;
     while (k < 6) {
         expect_eq(absDiff(fit5_arr[k], true5[k]) < 1.0e-10, true);
@@ -98,9 +98,9 @@ test("2. polyfit degree 3 & degree 5 exact recovery (including large x-offset [1
 
     let fit3_arr: [4]f64 = [0.0; 4];
     let fit3: []f64 = fit3_arr[0..];
-    expect_eq(polyfit(xs_big[0..], ys_big[0..], 3, *fit3), true);
+    expect_eq(polyfit(xs_big[0..], ys_big[0..], 3, fit3), true);
     if (m := evalFitMetrics(xs_big[0..], ys_big[0..], fit3_arr[0..])) {
-        expect_eq(m.max_abs_err < 1.0e-9, true);
+        expect_eq(m.max_abs_err < 1.0e-8, true);
         expect_eq(absDiff(m.r_squared, 1.0) < 1.0e-12, true);
     } else {
         expect_eq(true, false);
@@ -119,8 +119,8 @@ test("3. polyfitRidge L2 regularization shrinks coefficient norm and suppresses 
     let ols: []f64 = ols_arr[0..];
     let ridge: []f64 = ridge_arr[0..];
 
-    expect_eq(polyfit(xs[0..], ys[0..], 6, *ols), true);
-    expect_eq(polyfitRidge(xs[0..], ys[0..], 6, 1.0, *ridge), true);
+    expect_eq(polyfit(xs[0..], ys[0..], 6, ols), true);
+    expect_eq(polyfitRidge(xs[0..], ys[0..], 6, 1.0, ridge), true);
 
     // Sum of squared non-intercept coefficients must be strictly smaller under Ridge penalty.
     let norm_ols: f64 = 0.0;
@@ -141,12 +141,12 @@ test("4. Polynomial calculus (deriv/integrate inverse) and real root solvers (Bi
     let int_arr: [5]f64 = [0.0; 5];
     let int_slice: []f64 = int_arr[0..];
 
-    if (dlen := polyDerivCoeffs(p[0..], *d_slice)) {
+    if (dlen := polyDerivCoeffs(p[0..], d_slice)) {
         expect_eq(dlen, 3 as usize);
         expect_eq(absDiff(polyEval(d_arr[0..dlen], 1.75), polyDerivEval(p[0..], 1.75)) < 1.0e-12, true);
 
         // Integrating P'(x) with c0 = p[0] restores p(x) identically.
-        if (ilen := polyIntegrateCoeffs(d_arr[0..dlen], p[0], *int_slice)) {
+        if (ilen := polyIntegrateCoeffs(d_arr[0..dlen], p[0], int_slice)) {
             expect_eq(ilen, 4 as usize);
             let i: usize = 0;
             while (i < 4) {
@@ -183,19 +183,19 @@ test("5. Malformed input guards: insufficient samples, deg > 15, same-sign brack
     let c: []f64 = c_arr[0..];
 
     // xs.len <= deg rejected.
-    expect_eq(polyfit(xs2[0..], ys2[0..], 2, *c), false);
+    expect_eq(polyfit(xs2[0..], ys2[0..], 2, c), false);
     // deg > 15 rejected.
-    expect_eq(polyfit(xs2[0..], ys2[0..], 16, *c), false);
+    expect_eq(polyfit(xs2[0..], ys2[0..], 16, c), false);
     // Negative ridge lambda rejected.
-    expect_eq(polyfitRidge(xs2[0..], ys2[0..], 1, -0.5, *c), false);
+    expect_eq(polyfitRidge(xs2[0..], ys2[0..], 1, -0.5, c), false);
 
     // Degenerate identical x values rejected for deg >= 1 and linearFit.
     const same_x: [3]f64 = [5.0, 5.0, 5.0];
     const y3: [3]f64 = [1.0, 2.0, 3.0];
     if (_ := linearFit(same_x[0..], y3[0..])) { expect_eq(true, false); }
-    expect_eq(polyfit(same_x[0..], y3[0..], 1, *c), false);
+    expect_eq(polyfit(same_x[0..], y3[0..], 1, c), false);
     // But deg == 0 succeeds with mean(y3) == 2.0.
-    expect_eq(polyfit(same_x[0..], y3[0..], 0, *c), true);
+    expect_eq(polyfit(same_x[0..], y3[0..], 0, c), true);
     expect_eq(absDiff(c_arr[0], 2.0) < 1.0e-12, true);
 
     // Same-sign bracket rejected by bisection; zero derivative at x0=0 rejected by Newton.

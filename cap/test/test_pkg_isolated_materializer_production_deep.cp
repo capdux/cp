@@ -18,7 +18,7 @@ import {
     IsolatedMaterializer,
 } from "cap:pkg";
 
-test("isolated_materializer: default linker table & CLI --linker flag parsing") {
+test("isolated_materializer: default linker table & CLI --linker flag parsing", fn()! {
     // 对齐 docs/pm/isolated-installs.mdx 决策矩阵
     if (resolveDefaultLinkerMode(1, true) != IsolatedLinkerMode.Isolated) return err.V1WorkspaceMustBeIsolated;
     if (resolveDefaultLinkerMode(1, false) != IsolatedLinkerMode.Hoisted) return err.V1SingleMustBeHoisted;
@@ -34,9 +34,9 @@ test("isolated_materializer: default linker table & CLI --linker flag parsing") 
         IsolatedLinkerMode.Hoisted;
     };
     if (!bad_flag) return err.UnknownLinkerMustFail;
-}
+});
 
-test("isolated_materializer: platform backend selection & fallback chain") {
+test("isolated_materializer: platform backend selection & fallback chain", fn()! {
     if (defaultMaterializeBackend(MaterializePlatform.MacOS) != MaterializeBackend.Clonefile) {
         return err.MacOsMustPreferClonefile;
     }
@@ -60,9 +60,9 @@ test("isolated_materializer: platform backend selection & fallback chain") {
     if (fallbackMaterializeBackend(MaterializeBackend.Copyfile) != null) {
         return err.CopyfileHasNoFallback;
     }
-}
+});
 
-test("isolated_materializer: EEXIST/ENOENT single-retry guard & no-parent failure") {
+test("isolated_materializer: EEXIST/ENOENT single-retry guard & no-parent failure", fn()! {
     // 首次 EEXIST -> DeleteTreeAndRetry；重试仍 EEXIST -> Fail
     const d_exist1 = decideMaterializeRecovery(MaterializeBackend.Clonefile, MaterializeErrno.Exist, true, false);
     if (d_exist1.action != MaterializeRecoveryAction.DeleteTreeAndRetry || !d_exist1.should_increment_retry) {
@@ -84,9 +84,9 @@ test("isolated_materializer: EEXIST/ENOENT single-retry guard & no-parent failur
 
     const d_access = decideMaterializeRecovery(MaterializeBackend.Hardlink, MaterializeErrno.Access, true, false);
     if (d_access.action != MaterializeRecoveryAction.Fail) return err.AccessErrMustFail;
-}
+});
 
-test("isolated_materializer: stateful fallback Clonefile -> Hardlink -> Copyfile & counters") {
+test("isolated_materializer: stateful fallback Clonefile -> Hardlink -> Copyfile & counters", fn()! {
     let mat = IsolatedMaterializer.initForPlatform(MaterializePlatform.MacOS);
     if (mat.currentBackend() != MaterializeBackend.Clonefile) return err.InitialBackendMismatch;
 
@@ -124,9 +124,9 @@ test("isolated_materializer: stateful fallback Clonefile -> Hardlink -> Copyfile
         st.failed_count != 1) {
         return err.MaterializeStatsMismatch;
     }
-}
+});
 
-test("isolated_materializer: destination path resolution (global virtual store abs vs project rel)") {
+test("isolated_materializer: destination path resolution (global virtual store abs vs project rel)", fn()! {
     let out: [128]u8 = [0; 128];
 
     // 绝对路径（如 global virtual store）绝不叠加 cwd
@@ -152,9 +152,9 @@ test("isolated_materializer: destination path resolution (global virtual store a
         0;
     };
     if (!small_err) return err.SmallBufMustFail;
-}
+});
 
-test("isolated_materializer: skip_dirnames dedup & capacity limit") {
+test("isolated_materializer: skip_dirnames dedup & capacity limit", fn()! {
     let mat = IsolatedMaterializer.initWithBackend(MaterializeBackend.Hardlink);
 
     * = mat.addSkipDir("node_modules")?;
@@ -180,4 +180,4 @@ test("isolated_materializer: skip_dirnames dedup & capacity limit") {
         0;
     };
     if (!overflow) return err.SkipDirOverflowMustFail;
-}
+});

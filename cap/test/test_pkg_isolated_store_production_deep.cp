@@ -35,7 +35,7 @@ fn strEq(a: []const u8, b: []const u8): bool {
     return true;
 }
 
-test("pkg isolated_store: store key, dir & symlink target formatting (scoped, unscoped, root, folder)") {
+test("pkg isolated_store: store key, dir & symlink target formatting (scoped, unscoped, root, folder)", () => {
     let buf: [160]u8 = [0; 160];
 
     // Unscoped registry package
@@ -91,9 +91,9 @@ test("pkg isolated_store: store key, dir & symlink target formatting (scoped, un
     };
     const kf = formatIsolatedStoreKey(e_folder, buf[0..]) catch { expect(false); return; };
     expect(strEq(buf[0..kf], "local-util@file+packages+util"));
-}
+});
 
-test("pkg isolated_store: order-independent peer set hash & deduplication") {
+test("pkg isolated_store: order-independent peer set hash & deduplication", () => {
     const empty: [0]IsolatedPeerRef = [];
     const h0 = computePeerSetHash(empty[0..]) catch { expect(false); return; };
     expect(h0 == 0);
@@ -136,9 +136,9 @@ test("pkg isolated_store: order-independent peer set hash & deduplication") {
     let buf: [128]u8 = [0; 128];
     const n = formatIsolatedStoreKey(entry, buf[0..]) catch { expect(false); return; };
     expect(n == "styled-box@1.0.0+".len + 16);
-}
+});
 
-test("pkg isolated_store: graph deduplication & ordered dependency insertion") {
+test("pkg isolated_store: graph deduplication & ordered dependency insertion", () => {
     let g = IsolatedStoreGraph.init();
     const id_a1 = g.addOrFindEntry(IsolatedEntryKind.Registry, "a", "1.0.0", 0, false) catch { expect(false); return; };
     const id_a2 = g.addOrFindEntry(IsolatedEntryKind.Registry, "a", "1.0.0", 0, false) catch { expect(false); return; };
@@ -163,9 +163,9 @@ test("pkg isolated_store: graph deduplication & ordered dependency insertion") {
     } else {
         expect(false);
     }
-}
+});
 
-test("pkg isolated_store: transitive Global Virtual Store closure hash sensitivity & cycle safety") {
+test("pkg isolated_store: transitive Global Virtual Store closure hash sensitivity & cycle safety", () => {
     // Project 1: app -> ui@1.0.0 -> dep@1.0.0
     let g1 = IsolatedStoreGraph.init();
     const g1_dep = g1.addOrFindEntry(IsolatedEntryKind.Registry, "dep", "1.0.0", 0, false) catch { expect(false); return; };
@@ -207,9 +207,9 @@ test("pkg isolated_store: transitive Global Virtual Store closure hash sensitivi
     gc.computeAllEntryHashes() catch { expect(false); return; };
     expect(gc.entryAt(c1).?.entry_hash != 0);
     expect(gc.entryAt(c2).?.entry_hash != 0);
-}
+});
 
-test("pkg isolated_store: non-registry entries excluded from Global Virtual Store") {
+test("pkg isolated_store: non-registry entries excluded from Global Virtual Store", () => {
     let g = IsolatedStoreGraph.init();
     const ws_id = g.addOrFindEntry(IsolatedEntryKind.Workspace, "@mono/core", "workspace:packages/core", 0, false) catch { expect(false); return; };
     const patch_id = g.addOrFindEntry(IsolatedEntryKind.Patched, "react", "18.3.1", 0, false) catch { expect(false); return; };
@@ -236,9 +236,9 @@ test("pkg isolated_store: non-registry entries excluded from Global Virtual Stor
         err_pt = true;
     };
     expect(err_pt);
-}
+});
 
-test("pkg isolated_store: malformed inputs, invalid IDs & buffer overflow guards") {
+test("pkg isolated_store: malformed inputs, invalid IDs & buffer overflow guards", () => {
     let g = IsolatedStoreGraph.init();
 
     let err_name = false;
@@ -278,4 +278,4 @@ test("pkg isolated_store: malformed inputs, invalid IDs & buffer overflow guards
     expect(ISOLATED_STORE_MAX_ENTRIES == 64);
     expect(ISOLATED_STORE_MAX_DEPS_PER_ENTRY == 32);
     expect(ISOLATED_STORE_MAX_PEERS == 32);
-}
+});

@@ -10,7 +10,7 @@ import {
     InstallProgressTracker,
 } from "cap:pkg";
 
-test("install_progress: 5-stage plain vs ANSI banner labels match Bun ProgressStrings") {
+test("install_progress: 5-stage plain vs ANSI banner labels match Bun ProgressStrings", fn()! {
     const dl_plain = stageBannerLabel(InstallProgressStage.Download, false);
     const dl_ansi = stageBannerLabel(InstallProgressStage.Download, true);
     if (dl_plain.len != 10 || dl_plain[9] != '\n') return err.DownloadPlainMustEndNewline;
@@ -23,9 +23,9 @@ test("install_progress: 5-stage plain vs ANSI banner labels match Bun ProgressSt
     const ex_plain = stagePlainLabel(InstallProgressStage.Extract);
     if (ex_plain.len != 22) return err.ExtractPlainLenMismatch;
     if (stageEmojiPrefix(InstallProgressStage.Install).len == 0) return err.EmptyEmojiPrefix;
-}
+});
 
-test("install_progress: idempotent startIfNone, stage transitions & finish snap") {
+test("install_progress: idempotent startIfNone, stage transitions & finish snap", fn()! {
     let pt = InstallProgressTracker.init(false, false);
 
     // 首次启动返回 true，二次调用幂等返回 false
@@ -56,9 +56,9 @@ test("install_progress: idempotent startIfNone, stage transitions & finish snap"
     if (!pt.isFinished() || pt.isActive() || pt.completed() != 25 || pt.percentComplete() != 100) {
         return err.FinishStateMismatch;
     }
-}
+});
 
-test("install_progress: incremental setNodeName preserves emoji prefix in ANSI mode") {
+test("install_progress: incremental setNodeName preserves emoji prefix in ANSI mode", fn()! {
     let pt = InstallProgressTracker.init(true, false);
     const emoji = stageEmojiPrefix(InstallProgressStage.Download);
     const n1 = pt.setNodeName("Resolving", emoji, true)?;
@@ -71,17 +71,17 @@ test("install_progress: incremental setNodeName preserves emoji prefix in ANSI m
     if (nm[0] != ' ' || nm[1] != ' ' || nm[emoji.len] != 'l' || nm[nm.len - 1] != '1') {
         return err.EmojiPrefixPreservationFailed;
     }
-}
+});
 
-test("install_progress: --silent mode suppresses activation cleanly") {
+test("install_progress: --silent mode suppresses activation cleanly", fn()! {
     let pt = InstallProgressTracker.init(true, true);
     const started = pt.startIfNone(10, 5, 0)?;
     if (started || pt.isActive() || pt.refreshCount() != 0) {
         return err.SilentModeMustNotActivate;
     }
-}
+});
 
-test("install_progress: zero-total percentComplete guard & error boundaries") {
+test("install_progress: zero-total percentComplete guard & error boundaries", fn()! {
     let pt = InstallProgressTracker.init(false, false);
     if (pt.percentComplete() != 0) return err.IdlePercentMustBeZero;
 
@@ -106,9 +106,9 @@ test("install_progress: zero-total percentComplete guard & error boundaries") {
     if (pt.percentComplete() != 0) return err.ZeroTotalActiveShouldBe0;
     * = pt.finish();
     if (pt.percentComplete() != 100) return err.ZeroTotalFinishedShouldBe100;
-}
+});
 
-test("install_progress: NameTooLong & BufferTooSmall safety guards") {
+test("install_progress: NameTooLong & BufferTooSmall safety guards", fn()! {
     let pt = InstallProgressTracker.init(false, false);
     let long_name: [140]u8 = ['a'; 140];
     let too_long = false;
@@ -126,4 +126,4 @@ test("install_progress: NameTooLong & BufferTooSmall safety guards") {
         0;
     };
     if (!buf_small) return err.ExpectedBufferTooSmall;
-}
+});

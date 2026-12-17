@@ -34,7 +34,7 @@ fn strEq(a: []const u8, b: []const u8): bool {
     return true;
 }
 
-test("pkg patch_spec: PatchTargetArg parsing (name, name@ver, scoped, nested node_modules)") {
+test("pkg patch_spec: PatchTargetArg parsing (name, name@ver, scoped, nested node_modules)", () => {
     const a1 = PatchTargetArg.parse("react") catch { expect(false); return; };
     expect(a1.kind == PatchTargetKind.PackageSpec);
     expect(!a1.isPath());
@@ -59,9 +59,9 @@ test("pkg patch_spec: PatchTargetArg parsing (name, name@ver, scoped, nested nod
     expect(a5.isPath());
     expect(a5.isScoped());
     expect(strEq(a5.package_name, "@scope/bar"));
-}
+});
 
-test("pkg patch_spec: PatchCommitSpec key & filename formatting + percent escaping") {
+test("pkg patch_spec: PatchCommitSpec key & filename formatting + percent escaping", () => {
     const spec = PatchCommitSpec{
         package_name: "@acme/ui",
         version: "2.1.0",
@@ -84,9 +84,9 @@ test("pkg patch_spec: PatchCommitSpec key & filename formatting + percent escapi
     let esc_buf: [64]u8 = [0; 64];
     const en = escapePatchFilenameSegment("a/b\\c d\n\r\t", esc_buf[0..]) catch { expect(false); return; };
     expect(strEq(esc_buf[0..en], "a%2Fb%5cc%20d%0A%0D%09"));
-}
+});
 
-test("pkg patch_spec: Global Cache __buntag_<16hex> hash round-trip & collision sensitivity") {
+test("pkg patch_spec: Global Cache __buntag_<16hex> hash round-trip & collision sensitivity", () => {
     expect(strEq(PATCH_DEFAULT_DIR, "patches"));
     expect(strEq(PATCH_CACHE_HASH_TAG, "__buntag_"));
     expect(PATCH_HEX_HASH_LEN == 16);
@@ -120,9 +120,9 @@ test("pkg patch_spec: Global Cache __buntag_<16hex> hash round-trip & collision 
         bad_tag2 = true;
     };
     expect(bad_tag2);
-}
+});
 
-test("pkg patch_spec: patches_dir normalization & path traversal defense") {
+test("pkg patch_spec: patches_dir normalization & path traversal defense", () => {
     const d1 = normalizePatchesDir("patches") catch { expect(false); return; };
     expect(strEq(d1, "patches"));
 
@@ -156,9 +156,9 @@ test("pkg patch_spec: patches_dir normalization & path traversal defense") {
         empty_dir = true;
     };
     expect(empty_dir);
-}
+});
 
-test("pkg patch_spec: unified diff text sanity validation") {
+test("pkg patch_spec: unified diff text sanity validation", () => {
     const good_patch =
         "diff --git a/lib/foo.js b/lib/foo.js\n" ++
         "--- a/lib/foo.js\n" ++
@@ -181,9 +181,9 @@ test("pkg patch_spec: unified diff text sanity validation") {
         malformed_err = true;
     };
     expect(malformed_err);
-}
+});
 
-test("pkg patch_spec: malformed args & output buffer overflow guards") {
+test("pkg patch_spec: malformed args & output buffer overflow guards", () => {
     let e_empty = false;
     * = PatchTargetArg.parse("   ") catch |e| {
         expect(e == PatchSpecError.EmptyArgument);
@@ -212,4 +212,4 @@ test("pkg patch_spec: malformed args & output buffer overflow guards") {
         e_small = true;
     };
     expect(e_small);
-}
+});

@@ -36,7 +36,7 @@ pub fn isIgnoredFilterDir(dir_name: []const u8): bool {
 
 /// 规范化过滤路径：统一将 `\` 转为 `/`，剥离前导 `./` 与尾随 `/`，空/根路径归一为 `"."`
 pub fn normalizeFilterPath(allocator: std.mem.Allocator, cwd: []const u8, raw_path: []const u8): []u8! {
-    let joined: std.ArrayListUnmanaged(u8) = .{};
+    let joined: std.ArrayListUnmanaged(u8) = .empty;
     defer joined.deinit(allocator);
 
     const cwd_clean = std.mem.trimEnd(u8, cwd, "/\\");
@@ -62,7 +62,7 @@ pub fn normalizeFilterPath(allocator: std.mem.Allocator, cwd: []const u8, raw_pa
     }
 
     const is_abs = joined.items.len > 0 && joined.items[0] == '/';
-    let segs: std.ArrayListUnmanaged([]const u8) = .{};
+    let segs: std.ArrayListUnmanaged([]const u8) = .empty;
     defer segs.deinit(allocator);
 
     let it = std.mem.splitScalar(u8, joined.items, '/');
@@ -85,7 +85,7 @@ pub fn normalizeFilterPath(allocator: std.mem.Allocator, cwd: []const u8, raw_pa
         };
     }
 
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(allocator);
 
     if (is_abs) {
@@ -130,7 +130,7 @@ pub fn matchFilterGlob(pattern: []const u8, text: []const u8, path_mode: bool): 
 /// Monorepo `--filter` 多规则组合过滤器（支持名称、路径、`!` 否定排除与 RAII 析构）
 pub struct WorkspaceFilter {
     allocator: std.mem.Allocator,
-    patterns: std.ArrayListUnmanaged(WorkspaceFilterPattern) = .{},
+    patterns: std.ArrayListUnmanaged(WorkspaceFilterPattern) = .empty,
     has_name_filters: bool = false,
     has_path_filters: bool = false,
     has_positive_filters: bool = false,
@@ -211,7 +211,7 @@ pub struct WorkspaceFilter {
             i += 1;
         }
         _.patterns.deinit(_.allocator);
-        _.patterns = .{};
+        _.patterns = .empty;
     }
 
     /// 返回已解析的规则总数
