@@ -145,7 +145,7 @@ pub struct Neighbors {
     /// Returns all 8 neighbor slices in clockwise order starting from North:
     /// `[n, ne, e, se, s, sw, w, nw]` (requires mutable binding `let`).
     pub fn all(*_): [8][]const u8 {
-        return [
+        const arr: [8][]const u8 = [
             _.n.slice(),
             _.ne.slice(),
             _.e.slice(),
@@ -155,6 +155,7 @@ pub struct Neighbors {
             _.w.slice(),
             _.nw.slice(),
         ];
+        return arr;
     }
 }
 
@@ -208,7 +209,7 @@ fn borderTable(dir: CardinalDir, is_odd: bool): string {
     };
 }
 
-fn writeAdjacentInPlace(dst: []u8, src: []const u8, dir: CardinalDir): void ! GeohashError {
+fn writeAdjacentInPlace(dst: []u8, src: []const u8, dir: CardinalDir): bool ! GeohashError {
     if (src.len == 0) return GeohashError.EmptyGeohash;
     const last_idx = src.len - 1;
     const last_ch = src[last_idx];
@@ -224,10 +225,14 @@ fn writeAdjacentInPlace(dst: []u8, src: []const u8, dir: CardinalDir): void ! Ge
             // - North/South clamps at the +-90 deg pole instead of wrapping to the opposite pole.
             if (dir == .North || dir == .South) {
                 dst[0] = last_ch;
-                return;
+                return true;
             }
         } else {
-            writeAdjacentInPlace(dst[0..last_idx], src[0..last_idx], dir)?;
+            const clamped = writeAdjacentInPlace(dst[0..last_idx], src[0..last_idx], dir)?;
+            if (clamped) {
+                dst[last_idx] = last_ch;
+                return true;
+            }
         }
     } else {
         if (last_idx > 0) {
@@ -238,13 +243,14 @@ fn writeAdjacentInPlace(dst: []u8, src: []const u8, dir: CardinalDir): void ! Ge
     const pos_opt = lookupIndexIn(n_table, last_ch);
     if (pos_opt == null) return GeohashError.InvalidGeohashChar;
     dst[last_idx] = BASE32_ALPHABET[pos_opt.?];
+    return false;
 }
 
 fn adjacentCode(src: []const u8, dir: CardinalDir): GeohashCode ! GeohashError {
     if (src.len == 0) return GeohashError.EmptyGeohash;
     if (src.len > (MAX_PRECISION as usize)) return GeohashError.InvalidPrecision;
     let code = GeohashCode { len: src.len as u8 };
-    writeAdjacentInPlace(code.buf[0..src.len], src, dir)?;
+    * = writeAdjacentInPlace(code.buf[0..src.len], src, dir)?;
     return code;
 }
 

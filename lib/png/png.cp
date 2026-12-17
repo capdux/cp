@@ -78,7 +78,7 @@ fn readU32BE(buf: []const u8, pos: usize): u32 {
     return (b0 << 24) | (b1 << 16) | (b2 << 8) | b3;
 }
 
-fn appendU32BE(alloc: std.mem.Allocator, out: *std.ArrayList(u8), v: u32): !PngError {
+fn appendU32BE(alloc: std.mem.Allocator, out: *std.ArrayList(u8), v: u32): void ! PngError {
     const bytes: [4]u8 = [
         ((v >> 24) & 0xff) as u8,
         ((v >> 16) & 0xff) as u8,
@@ -93,7 +93,7 @@ fn appendChunk(
     out: *std.ArrayList(u8),
     chunk_type: [4]u8,
     payload: []const u8,
-): !PngError {
+): void ! PngError {
     appendU32BE(alloc, out, payload.len as u32)?;
     const crc_start = out.items.len;
     out.appendSlice(alloc, chunk_type[0..4]) catch return PngError.OutOfMemory;

@@ -113,3 +113,8 @@
 
 - **思路**：在 `cpc/src/codegen/` 补齐块级词法作用域栈保护，彻底解决类/结构体方法内局部变量遮蔽字段的误改写问题；同步清扫 Time/Date/Cron/Math/Geo/Image/Media 25 个深度套件（21/25 PASS，剩余 4 项 `lib/{geohash,lzw,mediaquery,png}` 切入 Batch 23 清零）。
 - **验证**：Release `cpc` 原子部署生效，`testCpcLocalShadowField.cp` **3/3 PASS**，Time/Math/Geo/Media **21/25 PASS**，已提交推送。
+
+## 2026-12-18 (Batch 23) — Time/Geo/Image/Media (25/25) 全绿 & Encoding/HTML/XML/Web (14/17)
+
+- **思路**：清零 Batch 22 剩余 4 个标准库缺陷（含 Geohash 极点夹紧传播算法 Bug）达成 25/25 全绿；同步清扫 Encoding/HTML/XML/MD/Web 17 个深度套件并提炼 3 处 Zig 0.17 迁移与 `cp_eq` `.error_union` 比较优化转入 Batch 24。
+- **验证**：`test_{geohash,gif,mediaquery,png}_production_deep.cp` **4/4（21/21 子测）PASS**，Encoding/HTML/XML/MD/Web **14/17 PASS**，已提交推送。

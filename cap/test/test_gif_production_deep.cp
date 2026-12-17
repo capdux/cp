@@ -108,8 +108,9 @@ fn runTest1(): !void {
     // Frame 0 pixel 3 is index 2 -> Blue (0,0,255,255)
     expect_eq(anim.frames[0].pixels_rgba[14], 255);
     expect_eq(anim.frames[0].pixels_rgba[15], 255);
-    // Frame 1 pixel 0 is transparent (index 0 -> RGBA 0,0,0,0)
-    expect_eq(anim.frames[1].pixels_rgba[3], 0);
+    // Frame 1 pixel 0 is index 3 (opaque yellow), pixel 1 is transparent (index 0 -> RGBA 0,0,0,0)
+    expect_eq(anim.frames[1].pixels_rgba[3], 255);
+    expect_eq(anim.frames[1].pixels_rgba[7], 0);
     // Indices preserved losslessly
     expect_eq(std.mem.eql(u8, anim.frames[0].indices, &f0_idx), true);
     expect_eq(std.mem.eql(u8, anim.frames[1].indices, &f1_idx), true);

@@ -219,7 +219,7 @@ test("sse_broker: unsubscribe slot reuse, 32-client cap & wire buffer overflow g
 // Test 7: Coexistence with Existing cap:web::sse.cp Symbols
 // ============================================================================
 test("sse_broker: zero symbol conflict with existing sse.cp SseEvent", () => {
-    const ev = SseEvent{};
+    const ev = SseEvent{ event_type: "message", data: "", id: null, retry_ms: null };
     let broker = SseFanoutBroker.init();
     * = ev;
     expect_eq(broker.stats().active_clients, 0);

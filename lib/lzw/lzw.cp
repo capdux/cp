@@ -415,7 +415,7 @@ pub fn compress(allocator: std.mem.Allocator, src: []const u8, cfg: LzwConfig): 
     }
     while (true) {
         let buf = allocator.alloc(u8, cap) catch return LzwError.OutOfMemory;
-        let written_opt = lzwCompress(src, &buf, cfg.min_code_size, cfg.bit_order);
+        let written_opt = lzwCompress(src, buf, cfg.min_code_size, cfg.bit_order);
         if (written := written_opt) {
             const out = allocator.dupe(u8, buf[0..written]) catch {
                 allocator.free(buf);
@@ -450,7 +450,7 @@ pub fn decompressWithMaxSize(allocator: std.mem.Allocator, src: []const u8, cfg:
     }
     while (true) {
         let buf = allocator.alloc(u8, cap) catch return LzwError.OutOfMemory;
-        let written_opt = lzwDecompress(src, &buf, cfg.min_code_size, cfg.bit_order);
+        let written_opt = lzwDecompress(src, buf, cfg.min_code_size, cfg.bit_order);
         if (written := written_opt) {
             if (written > max_size) {
                 allocator.free(buf);
@@ -469,7 +469,7 @@ pub fn decompressWithMaxSize(allocator: std.mem.Allocator, src: []const u8, cfg:
             if (max_size < (1 << 28)) {
                 let probe_buf = allocator.alloc(u8, max_size + 1) catch return LzwError.OutOfMemory;
                 defer allocator.free(probe_buf);
-                if (lzwDecompress(src, &probe_buf, cfg.min_code_size, cfg.bit_order) != null) {
+                if (lzwDecompress(src, probe_buf, cfg.min_code_size, cfg.bit_order) != null) {
                     return LzwError.OutputTooLarge;
                 }
             }

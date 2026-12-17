@@ -12,7 +12,7 @@ import {
     encode,
     decode,
     decodeWithMaxDimensions,
-} from "cap:png";
+} from "../../lib/png/index.cp";
 
 fn writeU32BE(buf: []u8, pos: usize, v: u32) {
     buf[pos] = ((v >> 24) & 0xff) as u8;

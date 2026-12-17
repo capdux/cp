@@ -19,7 +19,7 @@ fn bytesEq(a: []const u8, b: []const u8): bool {
     return true;
 }
 
-test("html_asset_scanner: full document mixed asset types and link classification") {
+test("html_asset_scanner: full document mixed asset types and link classification", () => {
     const html =
         "<!DOCTYPE html><html><head>" ++
         "<link rel=\"stylesheet\" href=\"/css/app.css\">" ++
@@ -84,9 +84,9 @@ test("html_asset_scanner: full document mixed asset types and link classificatio
 
     expect_eq(refs[13].kind == .media, true);
     expect_eq(bytesEq(refs[13].url, "/media/alt.webm"), true);
-}
+});
 
-test("html_asset_scanner: exact byte offsets for in-place bundler URL rewriting") {
+test("html_asset_scanner: exact byte offsets for in-place bundler URL rewriting", () => {
     const html = "<SCRIPT SRC='/a.js'></SCRIPT><IMG src=unquoted.png /><link rel='apple-touch-icon' href=\"/touch.png\">";
     let refs: [8]AssetRef = [AssetRef{}; 8];
     const n = HtmlAssetScanner.scan(html, refs[0..]);
@@ -106,9 +106,9 @@ test("html_asset_scanner: exact byte offsets for in-place bundler URL rewriting"
     expect_eq(bytesEq(refs[1].url, "unquoted.png"), true);
     expect_eq(bytesEq(refs[2].url, "/touch.png"), true);
     expect_eq(refs[2].kind == .icon, true);
-}
+});
 
-test("html_asset_scanner: skips HTML comments and raw text inside script and style blocks") {
+test("html_asset_scanner: skips HTML comments and raw text inside script and style blocks", () => {
     const html =
         "<!-- <img src=\"/commented.png\"><script src=\"/commented.js\"></script> -->" ++
         "<script>const tpl = '<img src=\"/fake-in-js.png\"><link rel=\"stylesheet\" href=\"/fake.css\">';</script>" ++
@@ -121,9 +121,9 @@ test("html_asset_scanner: skips HTML comments and raw text inside script and sty
     expect_eq(refs[0].kind == .image, true);
     expect_eq(bytesEq(refs[0].url, "/real.png"), true);
     expect_eq(bytesEq(html[refs[0].start_offset..refs[0].end_offset], "/real.png"), true);
-}
+});
 
-test("html_asset_scanner: parseSrcset multi-candidate, CDN commas, descriptors and truncation") {
+test("html_asset_scanner: parseSrcset multi-candidate, CDN commas, descriptors and truncation", () => {
     const srcset = "  /img/small.jpg 480w, https://cdn.example/w_800,q_80/hero.jpg 800w , /img/retina.jpg 2x, /img/default.jpg  ";
     let cands: [8]SrcsetCandidate = [SrcsetCandidate{}; 8];
     const n = parseSrcset(srcset, cands[0..]);
@@ -147,9 +147,9 @@ test("html_asset_scanner: parseSrcset multi-candidate, CDN commas, descriptors a
     expect_eq(m, 2);
     expect_eq(bytesEq(small_out[0].url, "/img/small.jpg"), true);
     expect_eq(bytesEq(small_out[1].url, "https://cdn.example/w_800,q_80/hero.jpg"), true);
-}
+});
 
-test("html_asset_scanner: link preload as image, media and font mime type") {
+test("html_asset_scanner: link preload as image, media and font mime type", () => {
     const html =
         "<link rel=\"preload\" as=\"image\" href=\"/banner.webp\">" ++
         "<link rel=\"preload\" as=\"video\" href=\"/intro.mp4\">" ++
@@ -164,9 +164,9 @@ test("html_asset_scanner: link preload as image, media and font mime type") {
     expect_eq(refs[1].kind == .media, true);
     expect_eq(refs[2].kind == .media, true);
     expect_eq(refs[3].kind == .font, true);
-}
+});
 
-test("html_asset_scanner: malformed tags, unclosed comments/quotes and capacity guard") {
+test("html_asset_scanner: malformed tags, unclosed comments/quotes and capacity guard", () => {
     // 1. 未闭合注释不应崩溃
     const unclosed_comment = "<img src=\"/ok.png\"><!-- unclosed <img src=\"/ignored.png\">";
     let refs1: [4]AssetRef = [AssetRef{}; 4];
@@ -188,4 +188,4 @@ test("html_asset_scanner: malformed tags, unclosed comments/quotes and capacity 
     const n3 = HtmlAssetScanner.scan(multi, cap_out[0..]);
     expect_eq(n3, 1);
     expect_eq(bytesEq(cap_out[0].url, "/1.png"), true);
-}
+});

@@ -1,5 +1,6 @@
 // Source: cp/cap/test/test_cors_policy_production_deep.cp (Production deep tests for cap:cors_policy)
 
+const std = @import("std");
 import { test, expect_eq } from "cap:test";
 import {
     CorsConfig,
@@ -7,7 +8,7 @@ import {
     CorsPolicy,
 } from "cap:http";
 
-test("cors_policy: wildcard origin without credentials vs with credentials echo and Vary: Origin") {
+test("cors_policy: wildcard origin without credentials vs with credentials echo and Vary: Origin", () => {
     // 1. 通配源 + 无凭证 -> 输出 "*", vary_origin = false
     const pub_policy = CorsPolicy.init(CorsConfig{
         allow_all_origins: true,
@@ -29,9 +30,9 @@ test("cors_policy: wildcard origin without credentials vs with credentials echo 
     expect_eq(std.mem.eql(u8, d2.allow_origin_header, "https://app.example.com"), true);
     expect_eq(d2.vary_origin, true);
     expect_eq(d2.allow_credentials, true);
-}
+});
 
-test("cors_policy: explicit origin whitelist allows matched origins and rejects unauthorized origins") {
+test("cors_policy: explicit origin whitelist allows matched origins and rejects unauthorized origins", () => {
     let cfg = CorsConfig{ allow_credentials: true };
     expect_eq(cfg.addOrigin("https://a.example.com"), true);
     expect_eq(cfg.addOrigin("https://b.example.com:8443"), true);
@@ -48,9 +49,9 @@ test("cors_policy: explicit origin whitelist allows matched origins and rejects 
     expect_eq(denied.allowed, false);
     expect_eq(denied.vary_origin, true);
     expect_eq(denied.allow_origin_header.len, 0);
-}
+});
 
-test("cors_policy: preflight validates method, custom headers case-insensitively and sets max_age") {
+test("cors_policy: preflight validates method, custom headers case-insensitively and sets max_age", () => {
     let cfg = CorsConfig{
         allow_credentials: true,
         max_age_secs: 3600,
@@ -86,9 +87,9 @@ test("cors_policy: preflight validates method, custom headers case-insensitively
         "Authorization, X-Forbidden-Header"
     );
     expect_eq(bad_header.allowed, false);
-}
+});
 
-test("cors_policy: CORS-safelisted request headers auto-allowed even with empty allowed_headers") {
+test("cors_policy: CORS-safelisted request headers auto-allowed even with empty allowed_headers", () => {
     let cfg = CorsConfig{ allow_all_origins: true };
     * = cfg.addMethod("POST");
     const policy = CorsPolicy.init(cfg);
@@ -112,9 +113,9 @@ test("cors_policy: CORS-safelisted request headers auto-allowed even with empty 
         "Content-Type, X-Custom"
     );
     expect_eq(blocked.allowed, false);
-}
+});
 
-test("cors_policy: empty/wildcard literal origin and empty method guards") {
+test("cors_policy: empty/wildcard literal origin and empty method guards", () => {
     const policy = CorsPolicy.init(CorsConfig{ allow_all_origins: true });
 
     expect_eq(policy.evaluateSimple("").allowed, false);
@@ -125,4 +126,4 @@ test("cors_policy: empty/wildcard literal origin and empty method guards") {
     // 未配置 allowed_methods 时默认放行 safelisted 方法 GET/HEAD/POST，拒绝 PATCH
     expect_eq(policy.evaluatePreflight("https://ok.example.com", "GET", "").allowed, true);
     expect_eq(policy.evaluatePreflight("https://ok.example.com", "PATCH", "").allowed, false);
-}
+});

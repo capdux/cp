@@ -883,11 +883,11 @@ pub fn parseMediaQuery(input: []const u8): MediaQuerySummary? {
 pub fn canonicalizeMediaQuery(input: []const u8, out: *[]u8): ([]const u8)? {
     const trimmed = trimSpaces(input);
     if (trimmed.len == 0) {
-        if (out.*.len < 3) return null;
-        out.*[0] = 'a';
-        out.*[1] = 'l';
-        out.*[2] = 'l';
-        return out.*[0..3];
+        if (out.len < 3) return null;
+        out[0] = 'a';
+        out[1] = 'l';
+        out[2] = 'l';
+        return out[0..3];
     }
     // Validate syntax first
     if (evalMediaQueryList(trimmed, MediaEnv.desktop()) == null) {
@@ -902,44 +902,44 @@ pub fn canonicalizeMediaQuery(input: []const u8, out: *[]u8): ([]const u8)? {
         if (isSpace(c)) {
             prev_space = true;
         } else if (c == ',') {
-            if (w + 2 > out.*.len) return null;
-            out.*[w] = ',';
-            out.*[w + 1] = ' ';
+            if (w + 2 > out.len) return null;
+            out[w] = ',';
+            out[w + 1] = ' ';
             w += 2;
             prev_space = false;
         } else if (c == '(') {
-            if (prev_space && w > 0 && out.*[w - 1] != '(' && out.*[w - 1] != ' ') {
-                if (w >= out.*.len) return null;
-                out.*[w] = ' ';
+            if (prev_space && w > 0 && out[w - 1] != '(' && out[w - 1] != ' ') {
+                if (w >= out.len) return null;
+                out[w] = ' ';
                 w += 1;
             }
-            if (w >= out.*.len) return null;
-            out.*[w] = '(';
+            if (w >= out.len) return null;
+            out[w] = '(';
             w += 1;
             prev_space = false;
         } else if (c == ')') {
-            if (w >= out.*.len) return null;
-            out.*[w] = ')';
+            if (w >= out.len) return null;
+            out[w] = ')';
             w += 1;
             prev_space = false;
         } else if (c == ':') {
-            if (w + 2 > out.*.len) return null;
-            out.*[w] = ':';
-            out.*[w + 1] = ' ';
+            if (w + 2 > out.len) return null;
+            out[w] = ':';
+            out[w + 1] = ' ';
             w += 2;
             prev_space = false;
         } else {
-            if (prev_space && w > 0 && out.*[w - 1] != '(' && out.*[w - 1] != ' ') {
-                if (w >= out.*.len) return null;
-                out.*[w] = ' ';
+            if (prev_space && w > 0 && out[w - 1] != '(' && out[w - 1] != ' ') {
+                if (w >= out.len) return null;
+                out[w] = ' ';
                 w += 1;
             }
-            if (w >= out.*.len) return null;
-            out.*[w] = toLowerAscii(c);
+            if (w >= out.len) return null;
+            out[w] = toLowerAscii(c);
             w += 1;
             prev_space = false;
         }
         i += 1;
     }
-    return out.*[0..w];
+    return out[0..w];
 }

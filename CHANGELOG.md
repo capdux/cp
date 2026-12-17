@@ -149,3 +149,7 @@
 ### 修改 (Changed — 2026-12-18 Batch 22)
 - `cpc/src/codegen/{types/mod.rs,stmt.rs,actor.rs,pattern.rs}`（已同步 `cpc_dev` 并原子部署 Release `cpc`）：完善方法内块级词法作用域保存/恢复，`is_class_field` 尊重参数与块内局部变量，根治同名局部变量被误改写为 `self.<field>` 的缺陷。
 - `lib/time/{chronoOffset,chronoFormat,gcra,recurring,rrule}.cp`、`lib/geo/geom2d.cp` 与 11 个 `test_{time,cron,geo,image,gif,mediaquery}_*_production_deep.cp`：修复借用生命周期冲突、Zig 0.17 有符号整除与 `usize` 循环，Time/Date/Cron/Math/Geo/Image/Media 深度套件 **21/25 PASS**（原 8/25）。
+
+### 修改 (Changed — 2026-12-18 Batch 23)
+- `lib/geohash/geohash.cp`、`lib/lzw/lzw.cp`、`lib/mediaquery/mediaquery.cp`、`lib/png/png.cp`、`cap/test/test_{gif,png}_production_deep.cp`：修复 Geohash 极点夹紧传播算法 Bug、`lzw` 双取址、`mediaquery` 切片解引用与 `png` 错误联合返回，4/4（21/21 子测）全绿（Time/Math/Geo/Image/Media 深度矩阵 **25/25 PASS**）。
+- `cap/test/test_{base32,base64,base64url,cors_policy,csrf,html_asset_scanner,web_sse_broker}_production_deep.cp`：Encoding/HTML/XML/MD/Web 深度套件 **14/17 PASS**（原 9/17），剩余 3 项 Zig 0.17 适配与 `cp_eq` `.error_union == .error_set` 支持转入 Batch 24。
