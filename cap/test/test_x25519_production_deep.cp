@@ -3,7 +3,7 @@ const std = @import("std");
 import { test, expect_eq } from "cap:test";
 import { X25519_KEY_LEN, X25519Error, KeyPair, scalarmult, scalarmultBase, isAllZero } from "../../lib/crypto/x25519_.cp";
 
-test "x25519: RFC 7748 Section 6.1 official test vector" {
+fn testRfc7748Vector(): !void {
     // Alice scalar & public
     const alice_priv: [32]u8 = [
         0x77, 0x07, 0x6d, 0x0a, 0x73, 0x18, 0xa5, 0x7d,
@@ -18,7 +18,7 @@ test "x25519: RFC 7748 Section 6.1 official test vector" {
         0xeb, 0xa4, 0xa9, 0x8e, 0xaa, 0x9b, 0x4e, 0x6a,
     ];
     const alice_pub = try scalarmultBase(alice_priv);
-    try expect_eq(std.mem.eql(u8, &alice_pub, &expected_alice_pub), true);
+    expect_eq(std.mem.eql(u8, &alice_pub, &expected_alice_pub), true);
 
     const bob_priv: [32]u8 = [
         0x5d, 0xab, 0x08, 0x7e, 0x62, 0x4a, 0x8a, 0x4b,
@@ -33,7 +33,7 @@ test "x25519: RFC 7748 Section 6.1 official test vector" {
         0xad, 0xfc, 0x7e, 0x14, 0x6f, 0x88, 0x2b, 0x4f,
     ];
     const bob_pub = try scalarmultBase(bob_priv);
-    try expect_eq(std.mem.eql(u8, &bob_pub, &expected_bob_pub), true);
+    expect_eq(std.mem.eql(u8, &bob_pub, &expected_bob_pub), true);
 
     const expected_shared: [32]u8 = [
         0x4a, 0x5d, 0x9d, 0x5b, 0xa4, 0xce, 0x2d, 0xe1,
@@ -43,41 +43,47 @@ test "x25519: RFC 7748 Section 6.1 official test vector" {
     ];
     const shared_ab = try scalarmult(alice_priv, bob_pub);
     const shared_ba = try scalarmult(bob_priv, alice_pub);
-    try expect_eq(std.mem.eql(u8, &shared_ab, &expected_shared), true);
-    try expect_eq(std.mem.eql(u8, &shared_ba, &expected_shared), true);
+    expect_eq(std.mem.eql(u8, &shared_ab, &expected_shared), true);
+    expect_eq(std.mem.eql(u8, &shared_ba, &expected_shared), true);
 }
 
-test "x25519: ephemeral KeyPair ECDH agreement" {
+fn testEphemeralEcdh(): !void {
     const alice = KeyPair.generate();
     const bob = KeyPair.generate();
-    try expect_eq(alice.public_key.len, X25519_KEY_LEN);
+    expect_eq(alice.public_key.len, X25519_KEY_LEN);
     const s1 = try alice.computeShared(bob.public_key);
     const s2 = try bob.computeShared(alice.public_key);
-    try expect_eq(std.mem.eql(u8, &s1, &s2), true);
-    try expect_eq(isAllZero(s1), false);
+    expect_eq(std.mem.eql(u8, &s1, &s2), true);
+    expect_eq(isAllZero(s1), false);
 }
 
-test "x25519: rejects all-zero low-order public key" {
+fn testRejectZeroPub(): !void {
     const alice = KeyPair.generate();
     let zero_pub: [32]u8 = undefined;
     @memset(&zero_pub, 0);
     const res = alice.computeShared(zero_pub);
-    try expect_eq(res == X25519Error.IdentityElement, true);
+    try std.testing.expectError(X25519Error.IdentityElement, res);
 }
 
-test "x25519: distinct keys produce distinct shared secrets" {
+fn testDistinctShared(): !void {
     const alice = KeyPair.generate();
     const bob = KeyPair.generate();
     const eve = KeyPair.generate();
     const s_ab = try alice.computeShared(bob.public_key);
     const s_ae = try alice.computeShared(eve.public_key);
-    try expect_eq(std.mem.eql(u8, &s_ab, &s_ae), false);
+    expect_eq(std.mem.eql(u8, &s_ab, &s_ae), false);
 }
 
-test "x25519: cap.x25519 dynamic mount" {
+fn testDynamicMount(): !void {
     const a = KeyPair.generate();
     const b = KeyPair.generate();
     const sa = try a.computeShared(b.public_key);
     const sb = try b.computeShared(a.public_key);
-    try expect_eq(std.mem.eql(u8, &sa, &sb), true);
+    expect_eq(std.mem.eql(u8, &sa, &sb), true);
 }
+
+test("x25519: RFC 7748 Section 6.1 official test vector", () => { testRfc7748Vector() catch unreachable; });
+test("x25519: ephemeral KeyPair ECDH agreement", () => { testEphemeralEcdh() catch unreachable; });
+test("x25519: rejects all-zero low-order public key", () => { testRejectZeroPub() catch unreachable; });
+test("x25519: distinct keys produce distinct shared secrets", () => { testDistinctShared() catch unreachable; });
+test("x25519: cap.x25519 dynamic mount", () => { testDynamicMount() catch unreachable; });

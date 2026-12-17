@@ -15,7 +15,7 @@ pub const KeyPair = struct {
     public_key: [32]u8,
     secret_key: [32]u8,
 
-    pub fn generate(): KeyPair {
+    pub static fn generate(): KeyPair {
         let seed: [32]u8 = undefined;
         let threaded = std.Io.Threaded.init(std.heap.page_allocator, .{});
         defer threaded.deinit();
@@ -23,8 +23,8 @@ pub const KeyPair = struct {
         return KeyPair.fromSecret(seed);
     }
 
-    pub fn fromSecret(secret: [32]u8): KeyPair {
-        const kp = X25519.KeyPair.generateDeterministic(secret) catch unreachable;
+    pub static fn fromSecret(secret: [32]u8): KeyPair {
+        const kp = X25519.KeyPair.generateDeterministic(secret);
         return KeyPair{
             .public_key = kp.public_key,
             .secret_key = kp.secret_key,
@@ -41,7 +41,7 @@ pub fn scalarmult(secret_key: [32]u8, public_key: [32]u8): X25519Error![32]u8 {
 }
 
 pub fn scalarmultBase(secret_key: [32]u8): X25519Error![32]u8 {
-    return X25519.recoverPublicKey(secret_key) catch return X25519Error.IdentityElement;
+    return X25519.recoverPublicKey(secret_key);
 }
 
 pub fn isAllZero(key: [32]u8): bool {

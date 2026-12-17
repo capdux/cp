@@ -719,7 +719,7 @@ pub struct OnceBox<T> {
     pub fn getOrInit(*_, alloc: std.mem.Allocator, f: fn(): T): OnceCellError!*const T {
         const cur = _.inner.load(.acquire);
         if (cur != 0) return unsafe { @ptrFromInt(cur) };
-        const boxed = alloc.create(T) catch return OnceCellError.OutOfMemory;
+        let boxed = alloc.create(T) catch return OnceCellError.OutOfMemory;
         boxed.* = f();
         const addr = unsafe { @intFromPtr(boxed) };
         if (existing := _.inner.cmpxchgStrong(0, addr, .acq_rel, .acquire)) {

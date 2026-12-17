@@ -16,7 +16,7 @@ fn approxEq(a: f64, b: f64, eps: f64): bool {
     return diff <= eps;
 }
 
-test("yaml_scalar: YAML 1.2 Core Schema null, bool and yes/no/on/off remain strings") {
+test("yaml_scalar: YAML 1.2 Core Schema null, bool and yes/no/on/off remain strings", () => {
     expect_eq(parseCoreScalar("").kind == .null_val, true);
     expect_eq(parseCoreScalar("   ").kind == .null_val, true);
     expect_eq(parseCoreScalar("~").kind == .null_val, true);
@@ -43,9 +43,9 @@ test("yaml_scalar: YAML 1.2 Core Schema null, bool and yes/no/on/off remain stri
     expect_eq(parseCoreScalar("on").kind == .string_val, true);
     expect_eq(parseCoreScalar("off").kind == .string_val, true);
     expect_eq(parseCoreScalar("tRuE").kind == .string_val, true);
-}
+});
 
-test("yaml_scalar: decimal, octal 0o, hex 0x integers and floats including .inf/.nan") {
+test("yaml_scalar: decimal, octal 0o, hex 0x integers and floats including .inf/.nan", () => {
     const i_dec = parseCoreScalar("-42");
     expect_eq(i_dec.kind == .int_val && i_dec.int_v == -42, true);
 
@@ -75,9 +75,9 @@ test("yaml_scalar: decimal, octal 0o, hex 0x integers and floats including .inf/
 
     // 非法八进制数字应降级为字符串
     expect_eq(parseCoreScalar("0o89").kind == .string_val, true);
-}
+});
 
-test("yaml_scalar: unescapeDoubleQuoted and unescapeSingleQuoted") {
+test("yaml_scalar: unescapeDoubleQuoted and unescapeSingleQuoted", () => {
     let buf: [128]u8 = [0; 128];
 
     const dq = unescapeDoubleQuoted("\"a\\nb\\rc\\td\\\\e\\\"f\\/g\\0h\\x41\"", buf[0..]).?;
@@ -108,9 +108,9 @@ test("yaml_scalar: unescapeDoubleQuoted and unescapeSingleQuoted") {
     expect_eq(unescapeDoubleQuoted("\"bad\\q\"", buf[0..]) == null, true);
     expect_eq(unescapeSingleQuoted("'unterminated", buf[0..]) == null, true);
     expect_eq(unescapeSingleQuoted("'lone'quote'", buf[0..]) == null, true);
-}
+});
 
-test("yaml_scalar: needsQuoting detection for keywords, numbers and YAML indicators") {
+test("yaml_scalar: needsQuoting detection for keywords, numbers and YAML indicators", () => {
     // 安全纯字符串无需引号
     expect_eq(needsQuoting("hello_world"), false);
     expect_eq(needsQuoting("yes"), false);
@@ -137,9 +137,9 @@ test("yaml_scalar: needsQuoting detection for keywords, numbers and YAML indicat
     expect_eq(needsQuoting("*alias"), true);
     expect_eq(needsQuoting("#comment"), true);
     expect_eq(needsQuoting("line1\nline2"), true);
-}
+});
 
-test("yaml_scalar: formatSafeScalar round-trip with unescapeDoubleQuoted and buffer guard") {
+test("yaml_scalar: formatSafeScalar round-trip with unescapeDoubleQuoted and buffer guard", () => {
     let out1: [128]u8 = [0; 128];
     let out2: [128]u8 = [0; 128];
 
@@ -163,4 +163,4 @@ test("yaml_scalar: formatSafeScalar round-trip with unescapeDoubleQuoted and buf
     let tiny: [3]u8 = [0; 3];
     expect_eq(formatSafeScalar("hello", tiny[0..]) == null, true);
     expect_eq(formatSafeScalar("true", tiny[0..]) == null, true);
-}
+});

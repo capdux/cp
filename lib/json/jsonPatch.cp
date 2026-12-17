@@ -34,7 +34,7 @@ export error JsonPatchError {
 }
 
 fn makeJsonNull(): std.json.Value {
-    return @unionInit(std.json.Value, "null", {});
+    return std.json.Value.null;
 }
 
 fn isJsonNull(val: std.json.Value): bool {
@@ -67,7 +67,7 @@ export fn freeValue(alloc: std.mem.Allocator, val: *std.json.Value) {
                 alloc.free(entry.key_ptr.*);
                 freeValue(alloc, entry.value_ptr);
             }
-            obj.deinit();
+            obj.deinit(alloc);
         },
         else => {},
     }
@@ -104,14 +104,14 @@ export fn cloneValue(alloc: std.mem.Allocator, val: std.json.Value): !std.json.V
             return .{ .array = new_arr };
         },
         .object => |obj| {
-            let new_obj = std.json.ObjectMap.init(alloc);
+            let new_obj = std.json.ObjectMap.empty;
             errdefer {
                 let it_err = new_obj.iterator();
                 while (entry := it_err.next()) {
                     alloc.free(entry.key_ptr.*);
                     freeValue(alloc, entry.value_ptr);
                 }
-                new_obj.deinit();
+                new_obj.deinit(alloc);
             }
             let it = obj.iterator();
             while (entry := it.next()) {
@@ -119,7 +119,7 @@ export fn cloneValue(alloc: std.mem.Allocator, val: std.json.Value): !std.json.V
                 errdefer alloc.free(k);
                 let v = try cloneValue(alloc, entry.value_ptr.*);
                 errdefer freeValue(alloc, &v);
-                try new_obj.put(k, v);
+                try new_obj.put(alloc, k, v);
             }
             return .{ .object = new_obj };
         },
@@ -127,7 +127,7 @@ export fn cloneValue(alloc: std.mem.Allocator, val: std.json.Value): !std.json.V
     }
 }
 
-export fn valuesEqual(a: std.json.Value, b: std.json.Value): bool {
+pub fn valuesEqual(a: std.json.Value, b: std.json.Value): bool {
     switch (a) {
         .bool => |ba| {
             switch (b) {
@@ -409,7 +409,7 @@ fn applyAddOwned(
             if (old_val := obj.get(last_tok)) {
                 let mv = old_val;
                 freeValue(alloc, &mv);
-                obj.put(last_tok, owned_val) catch |e| {
+                obj.put(alloc, last_tok, owned_val) catch |e| {
                     freeValue(alloc, &owned_val);
                     return e;
                 };
@@ -418,7 +418,7 @@ fn applyAddOwned(
                     freeValue(alloc, &owned_val);
                     return e;
                 };
-                obj.put(key_copy, owned_val) catch |e| {
+                obj.put(alloc, key_copy, owned_val) catch |e| {
                     alloc.free(key_copy);
                     freeValue(alloc, &owned_val);
                     return e;
@@ -503,7 +503,7 @@ fn applyReplaceOwned(
             if (old_val := obj.get(last_tok)) {
                 let mv = old_val;
                 freeValue(alloc, &mv);
-                obj.put(last_tok, owned_val) catch |e| {
+                obj.put(alloc, last_tok, owned_val) catch |e| {
                     freeValue(alloc, &owned_val);
                     return e;
                 };
@@ -612,7 +612,7 @@ export fn mergePatch(
                     res_obj = cloned_target.object;
                 },
                 else => {
-                    res_obj = std.json.ObjectMap.init(alloc);
+                    res_obj = std.json.ObjectMap.empty;
                 },
             }
             let res_val: std.json.Value = .{ .object = res_obj };
@@ -633,7 +633,7 @@ export fn mergePatch(
                         const merged = try mergePatch(alloc, existing_val, patch_v);
                         let mv = existing_val;
                         freeValue(alloc, &mv);
-                        try res_val.object.put(key, merged);
+                        try res_val.object.put(alloc, key, merged);
                     } else {
                         const merged = try mergePatch(alloc, makeJsonNull(), patch_v);
                         errdefer {
@@ -642,7 +642,7 @@ export fn mergePatch(
                         }
                         const key_copy = try alloc.dupe(u8, key);
                         errdefer alloc.free(key_copy);
-                        try res_val.object.put(key_copy, merged);
+                        try res_val.object.put(alloc, key_copy, merged);
                     }
                 }
             }

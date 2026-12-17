@@ -445,22 +445,22 @@ fn runTest5(): !void {
     expect_eq(cert.isValidAt(t), true);
 }
 
-test("cap:x509 parseDer full fields, UTCTime/GeneralizedTime & SHA-256 fingerprint") {
+test("cap:x509 parseDer full fields, UTCTime/GeneralizedTime & SHA-256 fingerprint", () => {
     runTest1() catch unreachable;
-}
+});
 
-test("cap:x509 parsePem via cap:pem & isValidAt boundary checks") {
+test("cap:x509 parsePem via cap:pem & isValidAt boundary checks", () => {
     runTest2() catch unreachable;
-}
+});
 
-test("cap:x509 matchesHostname RFC 6125 wildcard & IP SAN matching") {
+test("cap:x509 matchesHostname RFC 6125 wildcard & IP SAN matching", () => {
     runTest3() catch unreachable;
-}
+});
 
-test("cap:x509 isIssuedBy CA chain & InvalidDer/InvalidPem error interception") {
+test("cap:x509 isIssuedBy CA chain & InvalidDer/InvalidPem error interception", () => {
     runTest4() catch unreachable;
-}
+});
 
-test("cap.x509 dynamic mount & std.testing.allocator zero-leak verification") {
+test("cap.x509 dynamic mount & std.testing.allocator zero-leak verification", () => {
     runTest5() catch unreachable;
-}
+});

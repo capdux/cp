@@ -23,7 +23,7 @@ import {
     pbkdf2Hmac,
 } from "cap:crypto";
 
-test("RFC 4231 HMAC-SHA256 and HMAC-SHA512 official test vectors") {
+test("RFC 4231 HMAC-SHA256 and HMAC-SHA512 official test vectors", () => {
     const alloc = std.testing.allocator;
 
     // Test Case 1: key = 0x0b * 20, data = "Hi There"
@@ -31,7 +31,7 @@ test("RFC 4231 HMAC-SHA256 and HMAC-SHA512 official test vectors") {
     @memset(&key1, 0x0b);
     const mac1 = try hmacHex(alloc, .Sha256, &key1, "Hi There");
     defer alloc.free(mac1);
-    try expect_eq(
+    expect_eq(
         mac1,
         "b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7",
     );
@@ -39,20 +39,20 @@ test("RFC 4231 HMAC-SHA256 and HMAC-SHA512 official test vectors") {
     // Test Case 2: key = "Jefe", data = "what do ya want for nothing?"
     const mac2_256 = try hmacHex(alloc, .Sha256, "Jefe", "what do ya want for nothing?");
     defer alloc.free(mac2_256);
-    try expect_eq(
+    expect_eq(
         mac2_256,
         "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843",
     );
 
     const mac2_512 = try hmacHex(alloc, .Sha512, "Jefe", "what do ya want for nothing?");
     defer alloc.free(mac2_512);
-    try expect_eq(
+    expect_eq(
         mac2_512,
         "164b7a7bfcf819e2e395fbe73b56e0a387bd64222e831fd610270cd7ea2505549758bf75c05a994a6d034f65f8f0e6fdcaeab1a34d4a6b4b636e070a38bce737",
     );
-}
+});
 
-test("RFC 5869 HKDF-SHA256 official test vector and out_len limit enforcement") {
+test("RFC 5869 HKDF-SHA256 official test vector and out_len limit enforcement", () => {
     const alloc = std.testing.allocator;
 
     // RFC 5869 Appendix A.1 (Test Case 1)
@@ -65,13 +65,13 @@ test("RFC 5869 HKDF-SHA256 official test vector and out_len limit enforcement") 
     defer alloc.free(prk);
     const prk_hex = try digestHex(alloc, prk);
     defer alloc.free(prk_hex);
-    try expect_eq(prk_hex, "077709362c2e32df0ddc3f0dc47bba6390b6c73bb50f9c3122ec844ad7c2b3e5");
+    expect_eq(prk_hex, "077709362c2e32df0ddc3f0dc47bba6390b6c73bb50f9c3122ec844ad7c2b3e5");
 
     const okm = try hkdf(alloc, .Sha256, salt, &ikm, info, 42);
     defer alloc.free(okm);
     const okm_hex = try digestHex(alloc, okm);
     defer alloc.free(okm_hex);
-    try expect_eq(
+    expect_eq(
         okm_hex,
         "3cb25f25faacd57a90434f64d0362f2a2d2d0a90cf1a5a4c5db02d56ecc4c5bf34007208d5b887185865",
     );
@@ -82,35 +82,35 @@ test("RFC 5869 HKDF-SHA256 official test vector and out_len limit enforcement") 
 
     const err_expand = hkdfExpand(alloc, .Sha256, prk, info, 8161);
     try std.testing.expectError(ShaError.OutputTooLong, err_expand);
-}
+});
 
-test("RFC 6070 / RFC 7914 PBKDF2-HMAC-SHA256 vectors and zero iterations guard") {
+test("RFC 6070 / RFC 7914 PBKDF2-HMAC-SHA256 vectors and zero iterations guard", () => {
     const alloc = std.testing.allocator;
 
     const dk1 = try pbkdf2HmacSha256(alloc, "password", "salt", 1, 32);
     defer alloc.free(dk1);
     const hex1 = try digestHex(alloc, dk1);
     defer alloc.free(hex1);
-    try expect_eq(hex1, "120fb6cffcf8b32c43e7225256c4f837a86548c92ccc35480805987cb70be17b");
+    expect_eq(hex1, "120fb6cffcf8b32c43e7225256c4f837a86548c92ccc35480805987cb70be17b");
 
     const dk2 = try pbkdf2HmacSha256(alloc, "password", "salt", 2, 32);
     defer alloc.free(dk2);
     const hex2 = try digestHex(alloc, dk2);
     defer alloc.free(hex2);
-    try expect_eq(hex2, "ae4d0c95af6b46d32d0adff928f06dd02a303f8ef3c251dfd6e2d85a95474c43");
+    expect_eq(hex2, "ae4d0c95af6b46d32d0adff928f06dd02a303f8ef3c251dfd6e2d85a95474c43");
 
     const dk3 = try pbkdf2Hmac(alloc, .Sha256, "password", "salt", 4096, 32);
     defer alloc.free(dk3);
     const hex3 = try digestHex(alloc, dk3);
     defer alloc.free(hex3);
-    try expect_eq(hex3, "c5e478d59288c841aa530db6845c4c8d962893a001ce4e11a4963873aa98134a");
+    expect_eq(hex3, "c5e478d59288c841aa530db6845c4c8d962893a001ce4e11a4963873aa98134a");
 
     // Enforce iterations >= 1
     const zero_err = pbkdf2HmacSha256(alloc, "password", "salt", 0, 32);
     try std.testing.expectError(ShaError.InvalidIterations, zero_err);
-}
+});
 
-test("StreamingHasher & StreamingHmac 1..7 byte chunking matches oneshot and verifyHmac") {
+test("StreamingHasher & StreamingHmac 1..7 byte chunking matches oneshot and verifyHmac", () => {
     const alloc = std.testing.allocator;
     const msg = "The quick brown fox jumps over the lazy dog while computing streaming SHA and HMAC digests across multiple block boundaries 0123456789abcdef!";
     const key = "super-secret-streaming-key-for-hmac-verification";
@@ -156,14 +156,14 @@ test("StreamingHasher & StreamingHmac 1..7 byte chunking matches oneshot and ver
         try std.testing.expectEqualSlices(u8, expected_hash, stream_hash);
         try std.testing.expectEqualSlices(u8, expected_hmac, stream_hmac);
     }
-}
+});
 
-test("cap.sha_hmac dynamic mount and zero memory leaks under std.testing.allocator") {
+test("cap.sha_hmac dynamic mount and zero memory leaks under std.testing.allocator", () => {
     const alloc = std.testing.allocator;
 
     const sha_hex = try cap.crypto.hashHex(alloc, .Sha256, "abc");
     defer alloc.free(sha_hex);
-    try expect_eq(sha_hex, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+    expect_eq(sha_hex, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
 
     const mac_raw = try cap.crypto.hmacOneshot(alloc, .Sha256, "k", "v");
     defer alloc.free(mac_raw);
@@ -176,4 +176,4 @@ test("cap.sha_hmac dynamic mount and zero memory leaks under std.testing.allocat
     const pbk = try cap.crypto.pbkdf2HmacSha256(alloc, "pw", "salt", 10, 16);
     defer alloc.free(pbk);
     try std.testing.expectEqual(@as(usize, 16), pbk.len);
-}
+});

@@ -14,15 +14,18 @@ import {
 
 const std = @import("std");
 
-fn expectBytesEq(actual: []const u8, expected: []const u8) !void {
+fn expectBytesEq(actual: []const u8, expected: []const u8): !void {
     try std.testing.expectEqualSlices(u8, expected, actual);
 }
 
-test "NIST CAVP AES-128-GCM and AES-256-GCM official vectors" {
+fn testAes1(): !void {
     // NIST SP 800-38D Test Case 2 (AES-128-GCM)
-    const key128 = [_]u8{0} ** 16;
-    const nonce = [_]u8{0} ** 12;
-    const pt16 = [_]u8{0} ** 16;
+    let key128: [16]u8 = undefined;
+    @memset(&key128, 0);
+    let nonce: [12]u8 = undefined;
+    @memset(&nonce, 0);
+    let pt16: [16]u8 = undefined;
+    @memset(&pt16, 0);
     const empty_ad: []const u8 = "";
 
     let ct128: [16]u8 = undefined;
@@ -45,7 +48,8 @@ test "NIST CAVP AES-128-GCM and AES-256-GCM official vectors" {
     try expectBytesEq(&dec128_buf, &pt16);
 
     // NIST SP 800-38D Test Case 14 (AES-256-GCM)
-    const key256 = [_]u8{0} ** 32;
+    let key256: [32]u8 = undefined;
+    @memset(&key256, 0);
     let ct256: [16]u8 = undefined;
     let tag256: [16]u8 = undefined;
     try encrypt256(&ct256, &tag256, &pt16, empty_ad, nonce, key256);
@@ -116,7 +120,7 @@ test "NIST CAVP AES-128-GCM and AES-256-GCM official vectors" {
     try expectBytesEq(&pt16_out, &pt16_60);
 }
 
-test "RFC 8452 AES-256-GCM-SIV official vectors" {
+fn testAes2(): !void {
     const key: [32]u8 = [
         0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
         0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
@@ -146,9 +150,11 @@ test "RFC 8452 AES-256-GCM-SIV official vectors" {
     try expectBytesEq(&pt_out, &pt);
 }
 
-test "tamper detection on AAD, ciphertext, and tag returns AuthenticationFailed" {
-    const key = [_]u8{0x5a} ** 32;
-    const nonce = [_]u8{0x11} ** 12;
+fn testAes3(): !void {
+    let key: [32]u8 = undefined;
+    @memset(&key, 0x5a);
+    let nonce: [12]u8 = undefined;
+    @memset(&nonce, 0x11);
     const pt = "authenticated payload";
     const aad = "context-v1";
 
@@ -188,9 +194,10 @@ test "tamper detection on AAD, ciphertext, and tag returns AuthenticationFailed"
     );
 }
 
-test "seal256Alloc and open256Alloc with random 12B nonce and zero leaks" {
+fn testAes4(): !void {
     const alloc = std.testing.allocator;
-    const key = [_]u8{0x7f} ** 32;
+    let key: [32]u8 = undefined;
+    @memset(&key, 0x7f);
     const pt = "zero-leak sealed payload";
     const aad = "session-42";
 
@@ -200,7 +207,7 @@ test "seal256Alloc and open256Alloc with random 12B nonce and zero leaks" {
     const sealed2 = try seal256Alloc(alloc, pt, aad, key);
     defer alloc.free(sealed2);
 
-    try expect_eq(sealed1.len, 12 + pt.len + 16);
+    expect_eq(sealed1.len, 12 + pt.len + 16);
     try std.testing.expect(!std.mem.eql(u8, sealed1[0..12], sealed2[0..12]));
 
     const opened = try open256Alloc(alloc, sealed1, aad, key);
@@ -217,10 +224,12 @@ test "seal256Alloc and open256Alloc with random 12B nonce and zero leaks" {
     );
 }
 
-test "empty plaintext AAD-only auth mode and cap.aes_gcm dynamic mount" {
+fn testAes5(): !void {
     const alloc = std.testing.allocator;
-    const key = [_]u8{0x33} ** 32;
-    const nonce = [_]u8{0x99} ** 12;
+    let key: [32]u8 = undefined;
+    @memset(&key, 0x33);
+    let nonce: [12]u8 = undefined;
+    @memset(&nonce, 0x99);
     const empty_pt: []const u8 = "";
     const aad = "header-only-integrity-check";
 
@@ -238,9 +247,15 @@ test "empty plaintext AAD-only auth mode and cap.aes_gcm dynamic mount" {
 
     const sealed = try seal256Alloc(alloc, empty_pt, aad, key);
     defer alloc.free(sealed);
-    try expect_eq(sealed.len, 28);
+    expect_eq(sealed.len, 28);
 
     const opened = try open256Alloc(alloc, sealed, aad, key);
     defer alloc.free(opened);
-    try expect_eq(opened.len, 0);
+    expect_eq(opened.len, 0);
 }
+
+test("NIST CAVP AES-128-GCM and AES-256-GCM official vectors", () => { testAes1() catch unreachable; });
+test("RFC 8452 AES-256-GCM-SIV official vectors", () => { testAes2() catch unreachable; });
+test("tamper detection on AAD, ciphertext, and tag returns AuthenticationFailed", () => { testAes3() catch unreachable; });
+test("seal256Alloc and open256Alloc with random 12B nonce and zero leaks", () => { testAes4() catch unreachable; });
+test("empty plaintext AAD-only auth mode and cap.aes_gcm dynamic mount", () => { testAes5() catch unreachable; });

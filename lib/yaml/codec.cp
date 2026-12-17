@@ -1164,13 +1164,13 @@ pub struct YamlParser {
             return YamlValue{ kind: .Null };
         }
 
-        _.pos = lp.content_pos;
-        if (_.isSeqItemAt(_.pos)) {
+        if (_.isSeqItemAt(lp.content_pos)) {
             return _.parseBlockSeq(lp.indent, depth);
         }
-        if (_.hasBlockMappingColon(_.pos)) {
+        if (_.hasBlockMappingColon(lp.content_pos)) {
             return _.parseBlockMap(lp.indent, depth);
         }
+        _.pos = lp.content_pos;
         return _.parseInlineOrBlockScalar(lp.indent, depth);
     }
 

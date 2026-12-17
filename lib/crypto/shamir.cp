@@ -129,10 +129,14 @@ pub fn splitSecret(alloc: std.mem.Allocator, secret: []const u8, threshold: u8, 
     let coeffs = try alloc.alloc(u8, threshold);
     defer alloc.free(coeffs);
 
+    let threaded = std.Io.Threaded.init(std.heap.page_allocator, .{});
+    defer threaded.deinit();
+    const io = threaded.io();
+
     let byte_i: usize = 0;
     while (byte_i < secret.len) : (byte_i += 1) {
         coeffs[0] = secret[byte_i];
-        std.crypto.random.bytes(coeffs[1..threshold]);
+        io.random(coeffs[1..threshold]);
         s_idx = 0;
         while (s_idx < total_shares) : (s_idx += 1) {
             shares[s_idx].data[byte_i] = evalPoly(coeffs, shares[s_idx].index);

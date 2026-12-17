@@ -10,7 +10,7 @@ import {
     FsRouter,
 } from "cap:web";
 
-test("fs_router: static routes, root path, trailing slash and query normalization") {
+test("fs_router: static routes, root path, trailing slash and query normalization", () => {
     let router = FsRouter.init();
     const root_idx = router.addRoute("/").?;
     const about_idx = router.addRoute("/about/").?;
@@ -27,9 +27,9 @@ test("fs_router: static routes, root path, trailing slash and query normalizatio
     expect_eq(m_api.route_idx, api_idx);
 
     expect_eq(router.matchPath("/not-found") == null, true);
-}
+});
 
-test("fs_router: single and multi dynamic params extraction") {
+test("fs_router: single and multi dynamic params extraction", () => {
     let router = FsRouter.init();
     const idx = router.addRoute("/users/[id]/posts/[postId]").?;
 
@@ -43,9 +43,9 @@ test("fs_router: single and multi dynamic params extraction") {
     // 缺少段或多余段不匹配
     expect_eq(router.matchPath("/users/alice/posts") == null, true);
     expect_eq(router.matchPath("/users/alice/posts/9876/extra") == null, true);
-}
+});
 
-test("fs_router: catch-all and optional-catch-all matching") {
+test("fs_router: catch-all and optional-catch-all matching", () => {
     let router = FsRouter.init();
     const docs_idx = router.addRoute("/docs/[...slug]").?;
     const shop_idx = router.addRoute("/shop/[[...cats]]").?;
@@ -69,9 +69,9 @@ test("fs_router: catch-all and optional-catch-all matching") {
     const m_shop2 = router.matchPath("/shop/books/rust").?;
     expect_eq(m_shop2.route_idx, shop_idx);
     expect_eq(std.mem.eql(u8, m_shop2.getParam("cats").?, "books/rust"), true);
-}
+});
 
-test("fs_router: priority competition static > dynamic > catch-all > optional-catch-all") {
+test("fs_router: priority competition static > dynamic > catch-all > optional-catch-all", () => {
     let router = FsRouter.init();
     // 故意按低优先级 -> 高优先级逆序注册
     const opt_idx = router.addRoute("/blog/[[...rest]]").?;
@@ -110,9 +110,9 @@ test("fs_router: priority competition static > dynamic > catch-all > optional-ca
     expect_eq(p_static.comparePriority(p_dyn) < 0, true);
     expect_eq(p_dyn.comparePriority(p_catch) < 0, true);
     expect_eq(p_catch.comparePriority(p_opt) < 0, true);
-}
+});
 
-test("fs_router: malformed patterns rejection and invalid path guards") {
+test("fs_router: malformed patterns rejection and invalid path guards", () => {
     // 非末段 catch-all / optional-catch-all 必须拒绝
     expect_eq(RoutePattern.parse("/[...a]/b") == null, true);
     expect_eq(RoutePattern.parse("/[[...a]]/b") == null, true);
@@ -133,4 +133,4 @@ test("fs_router: malformed patterns rejection and invalid path guards") {
     expect_eq(router.len, 0);
     expect_eq(router.matchPath("") == null, true);
     expect_eq(router.matchPath("no-slash") == null, true);
-}
+});

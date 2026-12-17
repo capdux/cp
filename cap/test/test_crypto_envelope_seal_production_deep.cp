@@ -79,11 +79,11 @@ fn testHeaderEncodeDecodeRoundTrip()! {
     // Too-small output buffer must be rejected
     let tiny: [32]u8 = [0; 32];
     let tiny_s: []u8 = tiny[0..];
-    expect_eq(encodeEnvelopeHeader(hdr, *tiny_s).status == EnvelopeStatus.output_buffer_too_small, true);
+    expect_eq(encodeEnvelopeHeader(hdr, tiny_s).status == EnvelopeStatus.output_buffer_too_small, true);
 
     let wire: [128]u8 = [0; 128];
     let wire_s: []u8 = wire[0..];
-    const enc = encodeEnvelopeHeader(hdr, *wire_s);
+    const enc = encodeEnvelopeHeader(hdr, wire_s);
     expect_eq(enc.status == EnvelopeStatus.ok, true);
     expect_eq(enc.bytes_written, expected_len);
 
@@ -117,7 +117,7 @@ fn testMalformedHeaderGuards()! {
     };
     let wire: [128]u8 = [0; 128];
     let wire_s: []u8 = wire[0..];
-    const enc = encodeEnvelopeHeader(valid_hdr, *wire_s);
+    const enc = encodeEnvelopeHeader(valid_hdr, wire_s);
     expect_eq(enc.status == EnvelopeStatus.ok, true);
 
     // 2. Truncated body (missing tag bytes)
@@ -166,7 +166,7 @@ fn testSealOpenEndToEndRoundTrip()! {
 
     let env1: [512]u8 = [0; 512];
     let env1_s: []u8 = env1[0..];
-    const s1 = sealEnvelope(ring, nonce1, salt, aad, msg, *env1_s);
+    const s1 = sealEnvelope(ring, nonce1, salt, aad, msg, env1_s);
     expect_eq(s1.status == EnvelopeStatus.ok, true);
     expect_eq(s1.key_version, 1);
     expect_eq(s1.needs_rewrap, false);
@@ -174,14 +174,14 @@ fn testSealOpenEndToEndRoundTrip()! {
     // Sealing with a different nonce must produce different ciphertext
     let env2: [512]u8 = [0; 512];
     let env2_s: []u8 = env2[0..];
-    const s2 = sealEnvelope(ring, nonce2, salt, aad, msg, *env2_s);
+    const s2 = sealEnvelope(ring, nonce2, salt, aad, msg, env2_s);
     expect_eq(s2.status == EnvelopeStatus.ok, true);
     expect_eq(sliceEq(env1[0..s1.bytes_written], env2[0..s2.bytes_written]), false);
 
     // Open env1 and verify exact plaintext recovery
     let pt: [256]u8 = [0; 256];
     let pt_s: []u8 = pt[0..];
-    const o1 = openEnvelope(ring, env1[0..s1.bytes_written], aad, *pt_s);
+    const o1 = openEnvelope(ring, env1[0..s1.bytes_written], aad, pt_s);
     expect_eq(o1.status == EnvelopeStatus.ok, true);
     expect_eq(o1.bytes_written, msg.len);
     expect_eq(o1.key_version, 1);
@@ -195,12 +195,12 @@ fn testSealOpenEndToEndRoundTrip()! {
     // Empty plaintext (0 bytes) with AAD must also seal & authenticate cleanly
     let env_empty: [256]u8 = [0; 256];
     let env_empty_s: []u8 = env_empty[0..];
-    const se = sealEnvelope(ring, nonce1, salt, aad, "", *env_empty_s);
+    const se = sealEnvelope(ring, nonce1, salt, aad, "", env_empty_s);
     expect_eq(se.status == EnvelopeStatus.ok, true);
 
     let pt_empty: [16]u8 = [0; 16];
     let pt_empty_s: []u8 = pt_empty[0..];
-    const oe = openEnvelope(ring, env_empty[0..se.bytes_written], aad, *pt_empty_s);
+    const oe = openEnvelope(ring, env_empty[0..se.bytes_written], aad, pt_empty_s);
     expect_eq(oe.status == EnvelopeStatus.ok, true);
     expect_eq(oe.bytes_written, 0);
 }
@@ -218,7 +218,7 @@ fn testKeyRotationAndRewrapHint()! {
 
     let env_v1: [256]u8 = [0; 256];
     let env_v1_s: []u8 = env_v1[0..];
-    const s1 = sealEnvelope(ring, "n1_0123456789abc", "s1_0123456789abc", aad, pt_in, *env_v1_s);
+    const s1 = sealEnvelope(ring, "n1_0123456789abc", "s1_0123456789abc", aad, pt_in, env_v1_s);
     expect_eq(s1.status == EnvelopeStatus.ok, true);
     expect_eq(ring.needsRewrap(1), false);
 
@@ -237,7 +237,7 @@ fn testKeyRotationAndRewrapHint()! {
     // Old v1 envelope still opens cleanly, signaling needs_rewrap == true
     let out1: [128]u8 = [0; 128];
     let out1_s: []u8 = out1[0..];
-    const o1 = openEnvelope(ring, env_v1[0..s1.bytes_written], aad, *out1_s);
+    const o1 = openEnvelope(ring, env_v1[0..s1.bytes_written], aad, out1_s);
     expect_eq(o1.status == EnvelopeStatus.ok, true);
     expect_eq(o1.key_version, 1);
     expect_eq(o1.needs_rewrap, true);
@@ -246,13 +246,13 @@ fn testKeyRotationAndRewrapHint()! {
     // Rewrap under v2 -> opens with key_version == 2 and needs_rewrap == false
     let env_v2: [256]u8 = [0; 256];
     let env_v2_s: []u8 = env_v2[0..];
-    const s2 = sealEnvelope(ring, "n2_0123456789abc", "s2_0123456789abc", aad, out1[0..o1.bytes_written], *env_v2_s);
+    const s2 = sealEnvelope(ring, "n2_0123456789abc", "s2_0123456789abc", aad, out1[0..o1.bytes_written], env_v2_s);
     expect_eq(s2.status == EnvelopeStatus.ok, true);
     expect_eq(s2.key_version, 2);
 
     let out2: [128]u8 = [0; 128];
     let out2_s: []u8 = out2[0..];
-    const o2 = openEnvelope(ring, env_v2[0..s2.bytes_written], aad, *out2_s);
+    const o2 = openEnvelope(ring, env_v2[0..s2.bytes_written], aad, out2_s);
     expect_eq(o2.status == EnvelopeStatus.ok, true);
     expect_eq(o2.key_version, 2);
     expect_eq(o2.needs_rewrap, false);
@@ -260,7 +260,7 @@ fn testKeyRotationAndRewrapHint()! {
 
     // Retire v1: still decryptable for archival migration, still needs_rewrap == true
     expect_eq(ring.retireKey(1) == EnvelopeStatus.ok, true);
-    const o1_ret = openEnvelope(ring, env_v1[0..s1.bytes_written], aad, *out1_s);
+    const o1_ret = openEnvelope(ring, env_v1[0..s1.bytes_written], aad, out1_s);
     expect_eq(o1_ret.status == EnvelopeStatus.ok, true);
     expect_eq(o1_ret.needs_rewrap, true);
 }
@@ -275,7 +275,7 @@ fn testKeyRevocationGuards()! {
 
     let env: [256]u8 = [0; 256];
     let env_s: []u8 = env[0..];
-    const s = sealEnvelope(ring, "nonce_rev_000001", "salt_rev_0000001", "aad", "sensitive", *env_s);
+    const s = sealEnvelope(ring, "nonce_rev_000001", "salt_rev_0000001", "aad", "sensitive", env_s);
     expect_eq(s.status == EnvelopeStatus.ok, true);
 
     // Revoke key 10
@@ -286,7 +286,7 @@ fn testKeyRevocationGuards()! {
     // Attempting to open envelope sealed by revoked key must return key_revoked
     let pt: [64]u8 = [0; 64];
     let pt_s: []u8 = pt[0..];
-    const opened = openEnvelope(ring, env[0..s.bytes_written], "aad", *pt_s);
+    const opened = openEnvelope(ring, env[0..s.bytes_written], "aad", pt_s);
     expect_eq(opened.status == EnvelopeStatus.key_revoked, true);
     expect_eq(opened.key_version, 10);
 
@@ -307,7 +307,7 @@ fn testTamperResistanceGuards()! {
     let env_s: []u8 = env[0..];
     const aad: []const u8 = "role=admin;scope=billing";
     const pt_in: []const u8 = "transfer:$5000";
-    const s = sealEnvelope(ring, "nonce_tamper_001", "salt_tamper_0001", aad, pt_in, *env_s);
+    const s = sealEnvelope(ring, "nonce_tamper_001", "salt_tamper_0001", aad, pt_in, env_s);
     expect_eq(s.status == EnvelopeStatus.ok, true);
 
     let out: [64]u8 = [0; 64];
@@ -316,22 +316,22 @@ fn testTamperResistanceGuards()! {
     // 1. Flip 1 bit in ciphertext
     let bad_ct: [256]u8 = env;
     bad_ct[s.bytes_written - 1] ^= 0x01;
-    expect_eq(openEnvelope(ring, bad_ct[0..s.bytes_written], aad, *out_s).status == EnvelopeStatus.auth_failed, true);
+    expect_eq(openEnvelope(ring, bad_ct[0..s.bytes_written], aad, out_s).status == EnvelopeStatus.auth_failed, true);
 
     // 2. Flip 1 bit in MAC tag (last byte of header)
     let bad_tag: [256]u8 = env;
     const hdr_len = s.bytes_written - pt_in.len;
     bad_tag[hdr_len - 1] ^= 0x80;
-    expect_eq(openEnvelope(ring, bad_tag[0..s.bytes_written], aad, *out_s).status == EnvelopeStatus.auth_failed, true);
+    expect_eq(openEnvelope(ring, bad_tag[0..s.bytes_written], aad, out_s).status == EnvelopeStatus.auth_failed, true);
 
     // 3. Wrong AAD content (same length)
-    expect_eq(openEnvelope(ring, env[0..s.bytes_written], "role=guest;scope=billing", *out_s).status == EnvelopeStatus.auth_failed, true);
+    expect_eq(openEnvelope(ring, env[0..s.bytes_written], "role=guest;scope=billing", out_s).status == EnvelopeStatus.auth_failed, true);
 
     // 4. Wrong AAD length
-    expect_eq(openEnvelope(ring, env[0..s.bytes_written], "role=admin", *out_s).status == EnvelopeStatus.auth_failed, true);
+    expect_eq(openEnvelope(ring, env[0..s.bytes_written], "role=admin", out_s).status == EnvelopeStatus.auth_failed, true);
 
     // 5. Truncated ciphertext payload
-    expect_eq(openEnvelope(ring, env[0..s.bytes_written - 2], aad, *out_s).status == EnvelopeStatus.truncated_input, true);
+    expect_eq(openEnvelope(ring, env[0..s.bytes_written - 2], aad, out_s).status == EnvelopeStatus.truncated_input, true);
 }
 
 // ============================================================================
@@ -344,7 +344,7 @@ fn testKeyringBoundaryGuards()! {
     // No primary key -> sealEnvelope returns no_primary_key
     let env: [256]u8 = [0; 256];
     let env_s: []u8 = env[0..];
-    expect_eq(sealEnvelope(ring, "nonce_0123456789", "salt_0123456789a", "", "hi", *env_s).status == EnvelopeStatus.no_primary_key, true);
+    expect_eq(sealEnvelope(ring, "nonce_0123456789", "salt_0123456789a", "", "hi", env_s).status == EnvelopeStatus.no_primary_key, true);
 
     // All-zero KEK and key_version == 0 must be rejected
     const zero_kek: [ENVELOPE_KEK_LEN]u8 = [0; ENVELOPE_KEK_LEN];
@@ -365,13 +365,13 @@ fn testKeyringBoundaryGuards()! {
     expect_eq(ring.registerKey(99, makeKek(0x63), EnvelopeKeyState.retired, 999) == EnvelopeStatus.keyring_full, true);
 
     // Opening envelope sealed by a key_version not in another keyring returns key_not_found
-    const s = sealEnvelope(ring, "nonce_0123456789", "salt_0123456789a", "", "hi", *env_s);
+    const s = sealEnvelope(ring, "nonce_0123456789", "salt_0123456789a", "", "hi", env_s);
     expect_eq(s.status == EnvelopeStatus.ok, true);
     let other_ring = EnvelopeKeyring.init();
     expect_eq(other_ring.registerKey(99, makeKek(0xAA), EnvelopeKeyState.primary, 100) == EnvelopeStatus.ok, true);
     let pt: [32]u8 = [0; 32];
     let pt_s: []u8 = pt[0..];
-    expect_eq(openEnvelope(other_ring, env[0..s.bytes_written], "", *pt_s).status == EnvelopeStatus.key_not_found, true);
+    expect_eq(openEnvelope(other_ring, env[0..s.bytes_written], "", pt_s).status == EnvelopeStatus.key_not_found, true);
 }
 
 // ============================================================================
@@ -409,11 +409,11 @@ fn testNamespaceStatsAndZeroize()! {
 // Test Entrypoints
 // ============================================================================
 
-test("envelope_seal: CPE1 binary header encode/decode round-trip & small buffer guard", testHeaderEncodeDecodeRoundTrip);
-test("envelope_seal: malformed header guards (truncated, magic, version, alg, params)", testMalformedHeaderGuards);
-test("envelope_seal: end-to-end sealEnvelope/openEnvelope multi-block CTR & empty PT", testSealOpenEndToEndRoundTrip);
-test("envelope_seal: key rotation lifecycle & needs_rewrap migration hint", testKeyRotationAndRewrapHint);
-test("envelope_seal: key revocation scrubbing & decrypt/promote rejection", testKeyRevocationGuards);
-test("envelope_seal: tamper resistance (ciphertext, tag, AAD, truncation -> auth_failed)", testTamperResistanceGuards);
-test("envelope_seal: keyring boundary guards (16-slot full, duplicate, weak key, missing)", testKeyringBoundaryGuards);
-test("envelope_seal: cap.crypto namespace, stats() telemetry & zeroize() scrubbing", testNamespaceStatsAndZeroize);
+test("envelope_seal: CPE1 binary header encode/decode round-trip & small buffer guard", () => { try testHeaderEncodeDecodeRoundTrip(); });
+test("envelope_seal: malformed header guards (truncated, magic, version, alg, params)", () => { try testMalformedHeaderGuards(); });
+test("envelope_seal: end-to-end sealEnvelope/openEnvelope multi-block CTR & empty PT", () => { try testSealOpenEndToEndRoundTrip(); });
+test("envelope_seal: key rotation lifecycle & needs_rewrap migration hint", () => { try testKeyRotationAndRewrapHint(); });
+test("envelope_seal: key revocation scrubbing & decrypt/promote rejection", () => { try testKeyRevocationGuards(); });
+test("envelope_seal: tamper resistance (ciphertext, tag, AAD, truncation -> auth_failed)", () => { try testTamperResistanceGuards(); });
+test("envelope_seal: keyring boundary guards (16-slot full, duplicate, weak key, missing)", () => { try testKeyringBoundaryGuards(); });
+test("envelope_seal: cap.crypto namespace, stats() telemetry & zeroize() scrubbing", () => { try testNamespaceStatsAndZeroize(); });

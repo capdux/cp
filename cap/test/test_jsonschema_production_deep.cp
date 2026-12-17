@@ -19,7 +19,7 @@ import {
 } from "cap:conf";
 import cap from "cap";
 
-test("1. Nested Object properties, required, additionalProperties & Path Diagnostics") {
+test("1. Nested Object properties, required, additionalProperties & Path Diagnostics", () => {
     const alloc = std.testing.allocator;
     const schema_src =
         \\{
@@ -75,9 +75,9 @@ test("1. Nested Object properties, required, additionalProperties & Path Diagnos
     expect_eq(saw_email_req, true);
     expect_eq(saw_age_min, true);
     expect_eq(saw_role_add, true);
-}
+});
 
-test("2. Numeric Boundaries, integer vs number, UTF-8 String Length & Array Constraints") {
+test("2. Numeric Boundaries, integer vs number, UTF-8 String Length & Array Constraints", () => {
     const alloc = std.testing.allocator;
     const schema_src =
         \\{
@@ -128,9 +128,9 @@ test("2. Numeric Boundaries, integer vs number, UTF-8 String Length & Array Cons
     expect_eq(saw_ratio_emin, true);
     expect_eq(saw_label_max, true);
     expect_eq(saw_tags_uniq, true);
-}
+});
 
-test("3. enum, const, allOf, anyOf, oneOf & not Combinators") {
+test("3. enum, const, allOf, anyOf, oneOf & not Combinators", () => {
     const alloc = std.testing.allocator;
     const schema_src =
         \\{
@@ -178,9 +178,9 @@ test("3. enum, const, allOf, anyOf, oneOf & not Combinators") {
     defer bad_res.deinit(alloc);
     expect_eq(bad_res.valid, false);
     expect_eq(bad_res.issues.len, 6);
-}
+});
 
-test("4. Local $ref Resolution, Circular $ref MaxDepthExceeded & Error Guards") {
+test("4. Local $ref Resolution, Circular $ref MaxDepthExceeded & Error Guards", () => {
     const alloc = std.testing.allocator;
     const ref_schema =
         \\{
@@ -262,9 +262,9 @@ test("4. Local $ref Resolution, Circular $ref MaxDepthExceeded & Error Guards") 
         }
     };
     expect_eq(hit_inv_json, true);
-}
+});
 
-test("5. Dynamic cap.jsonschema Mounting, validateValue & Zero Memory Leaks") {
+test("5. Dynamic cap.jsonschema Mounting, validateValue & Zero Memory Leaks", () => {
     const alloc = std.testing.allocator;
     expect_eq(JSONSCHEMA_MAX_DEPTH, 64);
 
@@ -280,4 +280,4 @@ test("5. Dynamic cap.jsonschema Mounting, validateValue & Zero Memory Leaks") {
     defer res.deinit(alloc);
     expect_eq(res.valid, true);
     expect_eq(res.issues.len, 0);
-}
+});

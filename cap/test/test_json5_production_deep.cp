@@ -18,7 +18,7 @@ fn strEq(a: []const u8, b: []const u8): bool {
     return true;
 }
 
-test("1. Json5Iter tokenization: comments, identifiers, quotes, numbers, literals") {
+test("1. Json5Iter tokenization: comments, identifiers, quotes, numbers, literals", () => {
     const src = "/* header */ { // line comment\n  $key_1: 'val', hex: 0x1A, num: +.5, ok: true, no: false, nil: null, inf: -Infinity, nan: NaN }";
     let it = Json5Iter.init(src);
 
@@ -50,9 +50,9 @@ test("1. Json5Iter tokenization: comments, identifiers, quotes, numbers, literal
         count += 1;
     }
     expect_eq(count > 10, true);
-}
+});
 
-test("2. toStandardJson: unquoted keys, trailing commas, comments, single quotes & escapes") {
+test("2. toStandardJson: unquoted keys, trailing commas, comments, single quotes & escapes", () => {
     let buf: [512]u8 = [0; 512];
 
     const src =
@@ -69,9 +69,9 @@ test("2. toStandardJson: unquoted keys, trailing commas, comments, single quotes
     const expected = "{\"unquoted\":\"single \\\"quoted\\\" 'text'\",\"multi\":\"line1line2line3\",\"esc\":\"\\u0041\\u000b\\u0000\\u0042\",\"true\":[1,2]}";
     expect_eq(strEq(out, expected), true);
     expect_eq(isValidJson5(src), true);
-}
+});
 
-test("3. toStandardJson: hex, leading/trailing decimal points, plus sign, Infinity & NaN") {
+test("3. toStandardJson: hex, leading/trailing decimal points, plus sign, Infinity & NaN", () => {
     let buf: [512]u8 = [0; 512];
 
     const src = "{ hex: 0xFF, negHex: -0x10, posHex: +0X0A, lead: .5, negLead: -.25, trail: 5., expTrail: 5.e2, plus: +42, inf: Infinity, ninf: -Infinity, pinf: +Infinity, nan: NaN }";
@@ -79,9 +79,9 @@ test("3. toStandardJson: hex, leading/trailing decimal points, plus sign, Infini
     const expected = "{\"hex\":255,\"negHex\":-16,\"posHex\":10,\"lead\":0.5,\"negLead\":-0.25,\"trail\":5.0,\"expTrail\":5.0e2,\"plus\":42,\"inf\":null,\"ninf\":null,\"pinf\":null,\"nan\":null}";
     expect_eq(strEq(out, expected), true);
     expect_eq(isValidJson5(src), true);
-}
+});
 
-test("4. Nested objects, empty containers, UTF-8 BOM/NBSP whitespace and root primitives") {
+test("4. Nested objects, empty containers, UTF-8 BOM/NBSP whitespace and root primitives", () => {
     let buf: [256]u8 = [0; 256];
 
     // UTF-8 BOM + empty containers + nested arrays/objects
@@ -96,9 +96,9 @@ test("4. Nested objects, empty containers, UTF-8 BOM/NBSP whitespace and root pr
     expect_eq(strEq(toStandardJson("null", buf[0..]).?, "null"), true);
     expect_eq(isValidJson5("Infinity"), true);
     expect_eq(isValidJson5("-NaN"), true);
-}
+});
 
-test("5. Malformed input rejection, buffer overflow protection & deep nesting guard") {
+test("5. Malformed input rejection, buffer overflow protection & deep nesting guard", () => {
     let buf: [128]u8 = [0; 128];
 
     // Malformed syntax cases
@@ -132,4 +132,4 @@ test("5. Malformed input rejection, buffer overflow protection & deep nesting gu
     }
     expect_eq(isValidJson5(deep[0..]), false);
     expect_eq(toStandardJson(deep[0..], buf[0..]) == null, true);
-}
+});

@@ -214,9 +214,9 @@ fn testUndersizedTagEmptyPayloadAndClear()! {
     expect_eq(ring.count(), 1);
 }
 
-test("crypto.keyring: graceful Active -> VerifyOnly rotation & dual-version verify", testGracefulRotationAndDualVerify);
-test("crypto.keyring: revocation enforcement & in-memory secret zeroization", testRevocationAndZeroization);
-test("crypto.keyring: expiration enforcement & stats snapshot", testExpirationAndStats);
-test("crypto.keyring: tamper, cross-kid confusion & short-tag rejection", testTamperAndCrossKidRejection);
-test("crypto.keyring: duplicate kid, invalid expiry, full capacity & no-active guards", testBoundaryRegistrationGuards);
-test("crypto.keyring: undersized tag buffer, empty payload & clear reuse", testUndersizedTagEmptyPayloadAndClear);
+test("crypto.keyring: graceful Active -> VerifyOnly rotation & dual-version verify", () => { try testGracefulRotationAndDualVerify(); });
+test("crypto.keyring: revocation enforcement & in-memory secret zeroization", () => { try testRevocationAndZeroization(); });
+test("crypto.keyring: expiration enforcement & stats snapshot", () => { try testExpirationAndStats(); });
+test("crypto.keyring: tamper, cross-kid confusion & short-tag rejection", () => { try testTamperAndCrossKidRejection(); });
+test("crypto.keyring: duplicate kid, invalid expiry, full capacity & no-active guards", () => { try testBoundaryRegistrationGuards(); });
+test("crypto.keyring: undersized tag buffer, empty payload & clear reuse", () => { try testUndersizedTagEmptyPayloadAndClear(); });

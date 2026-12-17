@@ -380,9 +380,9 @@ pub fn parseAsn1Time(tag: u8, bytes: []const u8): i64 ! X509Error {
 
 fn mapAsn1Error(e: Asn1Error): X509Error {
     return switch (e) {
-        .OutOfMemory => X509Error.OutOfMemory,
-        .InvalidTime => X509Error.InvalidTimestamp,
-        .MalformedCert => X509Error.InvalidCertificate,
+        Asn1Error.OutOfMemory => X509Error.OutOfMemory,
+        Asn1Error.InvalidTime => X509Error.InvalidTimestamp,
+        Asn1Error.MalformedCert => X509Error.InvalidCertificate,
         else => X509Error.InvalidDer,
     };
 }

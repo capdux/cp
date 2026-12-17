@@ -19,7 +19,7 @@ import {
 } from "cap:yaml";
 import cap from "cap";
 
-fn expectParseError(alloc: std.mem.Allocator, input: []const u8, expected: YamlError) {
+fn expectParseError(alloc: std.mem.Allocator, input: []const u8, expected: YamlError)! {
     let res = YamlParser.parse(alloc, input);
     switch (res) {
         err(e) => {
@@ -154,19 +154,19 @@ fn testSecurityAndBoundaryGuards()! {
     const alloc = std.heap.page_allocator;
 
     // 1. Tab indentation forbidden
-    expectParseError(alloc, "root:\n\tchild: 1\n", YamlError.TabIndentationForbidden);
+    try expectParseError(alloc, "root:\n\tchild: 1\n", YamlError.TabIndentationForbidden);
 
     // 2. Duplicate keys in block mapping and flow mapping
-    expectParseError(alloc, "host: a\nhost: b\n", YamlError.DuplicateKey);
-    expectParseError(alloc, "obj: { x: 1, x: 2 }\n", YamlError.DuplicateKey);
+    try expectParseError(alloc, "host: a\nhost: b\n", YamlError.DuplicateKey);
+    try expectParseError(alloc, "obj: { x: 1, x: 2 }\n", YamlError.DuplicateKey);
 
     // 3. Unterminated string and unterminated flow collection
-    expectParseError(alloc, "msg: \"unclosed\n", YamlError.UnterminatedString);
-    expectParseError(alloc, "msg: 'unclosed\n", YamlError.UnterminatedString);
-    expectParseError(alloc, "arr: [1, 2, 3\n", YamlError.UnterminatedFlow);
+    try expectParseError(alloc, "msg: \"unclosed\n", YamlError.UnterminatedString);
+    try expectParseError(alloc, "msg: 'unclosed\n", YamlError.UnterminatedString);
+    try expectParseError(alloc, "arr: [1, 2, 3\n", YamlError.UnterminatedFlow);
 
     // 4. Invalid alias
-    expectParseError(alloc, "ref: *nonexistent\n", YamlError.InvalidAlias);
+    try expectParseError(alloc, "ref: *nonexistent\n", YamlError.InvalidAlias);
 
     // 5. MaxDepthExceeded (>64 nested flow arrays)
     let deep_buf: std.ArrayList(u8) = .empty;
@@ -182,7 +182,7 @@ fn testSecurityAndBoundaryGuards()! {
         deep_buf.append(alloc, ']') catch unreachable;
         i += 1;
     }
-    expectParseError(alloc, deep_buf.items, YamlError.MaxDepthExceeded);
+    try expectParseError(alloc, deep_buf.items, YamlError.MaxDepthExceeded);
 }
 
 fn testSerializerRoundTripAndToJson()! {
@@ -250,22 +250,22 @@ fn testDynamicCapYamlMount()! {
     expect_eq(std.mem.indexOf(u8, json_out, "\"redis:7-alpine\"") != null, true);
 }
 
-test("cap:yaml GitHub Actions & Kubernetes manifest parsing") {
+test("cap:yaml GitHub Actions & Kubernetes manifest parsing", () => {
     testWorkflowAndK8sManifest() catch unreachable;
-}
+});
 
-test("cap:yaml scalars, block scalars, quotes & anchors/aliases") {
+test("cap:yaml scalars, block scalars, quotes & anchors/aliases", () => {
     testScalarsBlockScalarsAndAnchors() catch unreachable;
-}
+});
 
-test("cap:yaml security & boundary guards (tab, duplicate key, unterminated, max depth)") {
+test("cap:yaml security & boundary guards (tab, duplicate key, unterminated, max depth)", () => {
     testSecurityAndBoundaryGuards() catch unreachable;
-}
+});
 
-test("cap:yaml YamlSerializer stringify round-trip & toJson with JSON.parse") {
+test("cap:yaml YamlSerializer stringify round-trip & toJson with JSON.parse", () => {
     testSerializerRoundTripAndToJson() catch unreachable;
-}
+});
 
-test("cap:yaml dynamic lazy mounting via cap.yaml") {
+test("cap:yaml dynamic lazy mounting via cap.yaml", () => {
     testDynamicCapYamlMount() catch unreachable;
-}
+});

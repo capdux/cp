@@ -30,7 +30,7 @@ const STORE_JSON =
     "{\"category\":\"fiction\",\"author\":\"J. R. R. Tolkien\",\"title\":\"The Lord of the Rings\",\"isbn\":\"0-395-19395-8\",\"price\":22.99,\"tags\":[\"fantasy\"]}" ++
     "],\"bicycle\":{\"color\":\"red\",\"price\":399}},\"expensive\":10}";
 
-test("jsonpath: member, negative index, forward/reverse slice & union") {
+fn testMemberSliceUnion()! {
     const alloc = std.testing.allocator;
     let doc = try parseJson(alloc, STORE_JSON);
     defer deinitJsonVal(&doc, alloc);
@@ -74,7 +74,7 @@ test("jsonpath: member, negative index, forward/reverse slice & union") {
     expect_eq(v4[1].num_val == 30.0, true);
 }
 
-test("jsonpath: recursive descent & RFC 9535 NormalizedPath") {
+fn testRecursiveDescent()! {
     const alloc = std.testing.allocator;
     let doc = try parseJson(alloc, STORE_JSON);
     defer deinitJsonVal(&doc, alloc);
@@ -103,7 +103,7 @@ test("jsonpath: recursive descent & RFC 9535 NormalizedPath") {
     expect_eq(std.mem.eql(u8, m2[3].path, "$['a']['b'][1]"), true);
 }
 
-test("jsonpath: filters, logical ops, existence, length/count & root comparison") {
+fn testFiltersAndFunctions()! {
     const alloc = std.testing.allocator;
     let doc = try parseJson(alloc, STORE_JSON);
     defer deinitJsonVal(&doc, alloc);
@@ -150,7 +150,7 @@ fn expectQueryErr(alloc: std.mem.Allocator, root: *const JsonVal, q: *const Json
     return false;
 }
 
-test("jsonpath: syntax errors, zero slice step & DoS limits") {
+fn testSyntaxErrorsAndLimits()! {
     const alloc = std.testing.allocator;
 
     // Missing '$' root identifier
@@ -175,7 +175,7 @@ test("jsonpath: syntax errors, zero slice step & DoS limits") {
     expect_eq(expectQueryErr(alloc, &nested, &q_desc, tight_nodes, QueryError.MaxNodesExceeded), true);
 }
 
-test("jsonpath: cap.jsonpath dynamic mount & zero leak") {
+fn testDynamicMount()! {
     const alloc = std.testing.allocator;
     let doc = try cap.jsonpath.parseJson(alloc, "{\"items\":[{\"id\":1,\"name\":\"alpha\"},{\"id\":2,\"name\":\"beta\"}]}");
     defer cap.jsonpath.deinitJsonVal(&doc, alloc);
@@ -190,3 +190,23 @@ test("jsonpath: cap.jsonpath dynamic mount & zero leak") {
     expect_eq(std.mem.eql(u8, matches[0].value.str_val, "beta"), true);
     expect_eq(std.mem.eql(u8, matches[0].path, "$['items'][1]['name']"), true);
 }
+
+test("jsonpath: member, negative index, forward/reverse slice & union", () => {
+    testMemberSliceUnion() catch unreachable;
+});
+
+test("jsonpath: recursive descent & RFC 9535 NormalizedPath", () => {
+    testRecursiveDescent() catch unreachable;
+});
+
+test("jsonpath: filters, logical ops, existence, length/count & root comparison", () => {
+    testFiltersAndFunctions() catch unreachable;
+});
+
+test("jsonpath: syntax errors, zero slice step & DoS limits", () => {
+    testSyntaxErrorsAndLimits() catch unreachable;
+});
+
+test("jsonpath: cap.jsonpath dynamic mount & zero leak", () => {
+    testDynamicMount() catch unreachable;
+});

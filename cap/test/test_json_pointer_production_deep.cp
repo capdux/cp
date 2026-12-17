@@ -11,7 +11,7 @@ import {
     parentPointer,
 } from "cap:json";
 
-test("json_pointer: isValidPointer RFC 6901 syntax validation") {
+test("json_pointer: isValidPointer RFC 6901 syntax validation", () => {
     expect_eq(isValidPointer(""), true);
     expect_eq(isValidPointer("/"), true);
     expect_eq(isValidPointer("/foo/0"), true);
@@ -24,9 +24,9 @@ test("json_pointer: isValidPointer RFC 6901 syntax validation") {
     expect_eq(isValidPointer("/foo~"), false);
     expect_eq(isValidPointer("/foo~2bar"), false);
     expect_eq(isValidPointer("/~a"), false);
-}
+});
 
-test("json_pointer: parseArrayIndex RFC 6901 §4 rules and leading zero / overflow guards") {
+test("json_pointer: parseArrayIndex RFC 6901 §4 rules and leading zero / overflow guards", () => {
     expect_eq(parseArrayIndex("0").?, 0);
     expect_eq(parseArrayIndex("1").?, 1);
     expect_eq(parseArrayIndex("42").?, 42);
@@ -40,9 +40,9 @@ test("json_pointer: parseArrayIndex RFC 6901 §4 rules and leading zero / overfl
     expect_eq(parseArrayIndex("-") == null, true);
     expect_eq(parseArrayIndex("12a") == null, true);
     expect_eq(parseArrayIndex("99999999999999999999999999999") == null, true);
-}
+});
 
-test("json_pointer: escapeToken and unescapeToken round-trip and RFC 6901 ~01 precedence") {
+test("json_pointer: escapeToken and unescapeToken round-trip and RFC 6901 ~01 precedence", () => {
     let esc_buf: [64]u8 = [0; 64];
     let unesc_buf: [64]u8 = [0; 64];
 
@@ -64,9 +64,9 @@ test("json_pointer: escapeToken and unescapeToken round-trip and RFC 6901 ~01 pr
     let tiny: [2]u8 = [0; 2];
     expect_eq(escapeToken("a/b", tiny[0..]) == null, true);
     expect_eq(unescapeToken("abc", tiny[0..]) == null, true);
-}
+});
 
-test("json_pointer: PointerIter raw/unescaped iteration, empty key segment and remaining()") {
+test("json_pointer: PointerIter raw/unescaped iteration, empty key segment and remaining()", () => {
     let it = PointerIter.init("/users/0/a~1b/m~0n/").?;
     let buf: [64]u8 = [0; 64];
 
@@ -93,9 +93,9 @@ test("json_pointer: PointerIter raw/unescaped iteration, empty key segment and r
     let root_it = PointerIter.init("").?;
     expect_eq(root_it.nextRaw() == null, true);
     expect_eq(PointerIter.init("missing-slash") == null, true);
-}
+});
 
-test("json_pointer: appendToken and parentPointer navigation") {
+test("json_pointer: appendToken and parentPointer navigation", () => {
     let buf1: [64]u8 = [0; 64];
     let buf2: [64]u8 = [0; 64];
 
@@ -121,4 +121,4 @@ test("json_pointer: appendToken and parentPointer navigation") {
     expect_eq(appendToken("bad", "x", buf1[0..]) == null, true);
     let tiny: [3]u8 = [0; 3];
     expect_eq(appendToken("/a", "b/c", tiny[0..]) == null, true);
-}
+});

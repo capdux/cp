@@ -58,7 +58,7 @@ fn equalBytes(a: []const u8, b: []const u8): bool {
     return true;
 }
 
-test "RFC 8032 Section 7.1 TEST 1, TEST 2, TEST 3 official vectors" {
+fn testEd1(): !void {
     // TEST 1: empty message
     const ok1 = checkRfcVector(
         "9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60",
@@ -89,7 +89,7 @@ test "RFC 8032 Section 7.1 TEST 1, TEST 2, TEST 3 official vectors" {
     expect_eq(ok3, true);
 }
 
-test "random key generation and sign/verify roundtrip" {
+fn testEd2(): !void {
     const kp1 = try KeyPair.generate();
     const kp2 = try KeyPair.generate();
 
@@ -115,7 +115,7 @@ test "random key generation and sign/verify roundtrip" {
     expect_eq(equalBytes(&kp1.public_key.toBytes(), &kp2.public_key.toBytes()), false);
 }
 
-test "tampered message, tampered signature, and wrong public key rejection" {
+fn testEd3(): !void {
     const kp1 = try KeyPair.generate();
     const kp2 = try KeyPair.generate();
 
@@ -135,7 +135,7 @@ test "tampered message, tampered signature, and wrong public key rejection" {
     expect_eq(verify(kp2.public_key, msg, sig), false);
 }
 
-test "verifyBatch passes when all valid and fails on single tampered item" {
+fn testEd4(): !void {
     const kp1 = try KeyPair.generate();
     const kp2 = try KeyPair.generate();
     const kp3 = try KeyPair.generate();
@@ -165,7 +165,7 @@ test "verifyBatch passes when all valid and fails on single tampered item" {
     expect_eq(verifyBatch(&short_pks, &msgs, &sigs), false);
 }
 
-test "cap.ed25519 dynamic mounting and zero-heap loop verification" {
+fn testEd5(): !void {
     const kp = try KeyPair.generate();
     const msg = "dynamic mount payload";
 
@@ -185,3 +185,9 @@ test "cap.ed25519 dynamic mounting and zero-heap loop verification" {
     const decoded_slice = try fromHex(hex_slice, &decoded_out);
     expect_eq(equalBytes(decoded_slice, &raw), true);
 }
+
+test("RFC 8032 Section 7.1 TEST 1, TEST 2, TEST 3 official vectors", () => { testEd1() catch unreachable; });
+test("random key generation and sign/verify roundtrip", () => { testEd2() catch unreachable; });
+test("tampered message, tampered signature, and wrong public key rejection", () => { testEd3() catch unreachable; });
+test("verifyBatch passes when all valid and fails on single tampered item", () => { testEd4() catch unreachable; });
+test("cap.ed25519 dynamic mounting and zero-heap loop verification", () => { testEd5() catch unreachable; });

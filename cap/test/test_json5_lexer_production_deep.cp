@@ -13,7 +13,7 @@ fn approxEq(a: f64, b: f64, eps: f64): bool {
     return diff <= eps;
 }
 
-test("json5_lexer: full token kinds, structural symbols, comments and ES5 identifiers") {
+test("json5_lexer: full token kinds, structural symbols, comments and ES5 identifiers", () => {
     const src =
         "// header comment\n" ++
         "{ /* block */ $foo_1: 'bar', ok: true, off: false, empty: null, arr: [1, 2], }";
@@ -64,9 +64,9 @@ test("json5_lexer: full token kinds, structural symbols, comments and ES5 identi
     expect_eq(lex.next().kind == .comma, true); // trailing comma
     expect_eq(lex.next().kind == .rbrace, true);
     expect_eq(lex.next().kind == .eof, true);
-}
+});
 
-test("json5_lexer: hex numbers, leading/trailing dot, plus sign, scientific, Infinity and NaN") {
+test("json5_lexer: hex numbers, leading/trailing dot, plus sign, scientific, Infinity and NaN", () => {
     const src = "0x1A -0xFF +42 .5 5. 1e-3 Infinity -Infinity NaN";
     let lex = Json5Lexer.init(src);
 
@@ -107,9 +107,9 @@ test("json5_lexer: hex numbers, leading/trailing dot, plus sign, scientific, Inf
     expect_eq(std.math.isNan(t_nan.num_val), true);
 
     expect_eq(lex.next().kind == .eof, true);
-}
+});
 
-test("json5_lexer: single-quoted strings, escapes and line continuations") {
+test("json5_lexer: single-quoted strings, escapes and line continuations", () => {
     const src = "'it\\'s \"quoted\"' \"line1\\\nline2\"";
     let lex = Json5Lexer.init(src);
 
@@ -127,9 +127,9 @@ test("json5_lexer: single-quoted strings, escapes and line continuations") {
 
     const j2 = toStandardJson("\"line1\\\nline2\"", out[0..]).?;
     expect_eq(std.mem.eql(u8, j2, "\"line1line2\""), true);
-}
+});
 
-test("json5_lexer: toStandardJson full object/array with comments, trailing commas, hex and unquoted keys") {
+test("json5_lexer: toStandardJson full object/array with comments, trailing commas, hex and unquoted keys", () => {
     const src =
         "{\n" ++
         "  // app settings\n" ++
@@ -148,9 +148,9 @@ test("json5_lexer: toStandardJson full object/array with comments, trailing comm
     const res = toStandardJson(src, out[0..]).?;
     const expected = "{\"$name\":\"cap-app\",\"port\":8080,\"negHex\":-16,\"ratio\":0.5,\"whole\":5,\"boost\":3,\"tags\":[\"a\",\"b\"],\"nested\":{\"ok\":true,\"empty\":null}}";
     expect_eq(std.mem.eql(u8, res, expected), true);
-}
+});
 
-test("json5_lexer: invalid token guards for unclosed comments/strings, bad hex and non-finite JSON") {
+test("json5_lexer: invalid token guards for unclosed comments/strings, bad hex and non-finite JSON", () => {
     // 1. 未闭合多行注释
     let l1 = Json5Lexer.init("/* unclosed comment");
     expect_eq(l1.next().kind == .invalid, true);
@@ -178,4 +178,4 @@ test("json5_lexer: invalid token guards for unclosed comments/strings, bad hex a
 
     let tiny: [4]u8 = [0; 4];
     expect_eq(toStandardJson("{long_key: 'value'}", tiny[0..]) == null, true);
-}
+});

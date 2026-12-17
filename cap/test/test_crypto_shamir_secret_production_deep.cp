@@ -78,7 +78,7 @@ fn test3Of5AllSubsetsAndSupersets()! {
 
     let shares: [5]ShamirShare = [ShamirShare{}; 5];
     let shares_s: []ShamirShare = shares[0..];
-    const split_res: ShamirSplitResult = splitSecretDeterministic(secret[0..], 3, 5, 424242, true, *shares_s);
+    const split_res: ShamirSplitResult = splitSecretDeterministic(secret[0..], 3, 5, 424242, true, shares_s);
     expect_eq(split_res.status == ShamirStatus.ok, true);
     expect_eq(split_res.shares_written, 5);
     expect_eq(verifyReconstructedSecret(secret[0..], split_res.secret_tag), true);
@@ -95,7 +95,7 @@ fn test3Of5AllSubsetsAndSupersets()! {
             let k: usize = j + 1;
             while (k < 5) : (k += 1) {
                 const sub: [3]ShamirShare = [shares[k], shares[i], shares[j]];
-                const comb: ShamirCombineResult = combineShamirShares(sub[0..], *out_s);
+                const comb: ShamirCombineResult = combineShamirShares(sub[0..], out_s);
                 expect_eq(comb.status == ShamirStatus.ok, true);
                 expect_eq(comb.secret_len, 32);
                 expect_eq(comb.tag_verified, true);
@@ -107,11 +107,11 @@ fn test3Of5AllSubsetsAndSupersets()! {
     expect_eq(tested, 10);
 
     // Superset: 4-of-5 and 5-of-5 reconstruct identically
-    const comb4 = combineShamirShares(shares[0..4], *out_s);
+    const comb4 = combineShamirShares(shares[0..4], out_s);
     expect_eq(comb4.status == ShamirStatus.ok, true);
     expect_eq(bytesEq(out[0..32], secret[0..]), true);
 
-    const comb5 = combineShamirShares(shares[0..5], *out_s);
+    const comb5 = combineShamirShares(shares[0..5], out_s);
     expect_eq(comb5.status == ShamirStatus.ok, true);
     expect_eq(bytesEq(out[0..32], secret[0..]), true);
 }
@@ -137,8 +137,8 @@ fn testZeroTrustEntropyInjectionAndThresholdSecrecy()! {
     let s1_s: []ShamirShare = s1[0..];
     let s2_s: []ShamirShare = s2[0..];
 
-    expect_eq(splitSecretWithEntropy(secret, 3, 4, ent1[0..], true, *s1_s).status == ShamirStatus.ok, true);
-    expect_eq(splitSecretWithEntropy(secret, 3, 4, ent2[0..], true, *s2_s).status == ShamirStatus.ok, true);
+    expect_eq(splitSecretWithEntropy(secret, 3, 4, ent1[0..], true, s1_s).status == ShamirStatus.ok, true);
+    expect_eq(splitSecretWithEntropy(secret, 3, 4, ent2[0..], true, s2_s).status == ShamirStatus.ok, true);
 
     // Different entropy produces distinct shares for the same secret
     expect_eq(bytesEq(s1[0].payloadSlice(), s2[0].payloadSlice()), false);
@@ -146,13 +146,13 @@ fn testZeroTrustEntropyInjectionAndThresholdSecrecy()! {
     // Both reconstruct the exact same secret
     let out: [32]u8 = [0; 32];
     let out_s: []u8 = out[0..];
-    expect_eq(combineShamirShares(s1[1..4], *out_s).status == ShamirStatus.ok, true);
+    expect_eq(combineShamirShares(s1[1..4], out_s).status == ShamirStatus.ok, true);
     expect_eq(bytesEq(out[0..secret.len], secret), true);
-    expect_eq(combineShamirShares(s2[0..3], *out_s).status == ShamirStatus.ok, true);
+    expect_eq(combineShamirShares(s2[0..3], out_s).status == ShamirStatus.ok, true);
     expect_eq(bytesEq(out[0..secret.len], secret), true);
 
     // Below-threshold (2 shares when k=3) fails threshold check
-    expect_eq(combineShamirShares(s1[0..2], *out_s).status == ShamirStatus.insufficient_shares, true);
+    expect_eq(combineShamirShares(s1[0..2], out_s).status == ShamirStatus.insufficient_shares, true);
 }
 
 // ============================================================================
@@ -163,7 +163,7 @@ fn testTamperedShareDetectionViaSha256Tag()! {
     const secret: []const u8 = "top-secret-vault-seed";
     let shares: [4]ShamirShare = [ShamirShare{}; 4];
     let shares_s: []ShamirShare = shares[0..];
-    const sp = splitSecretDeterministic(secret, 3, 4, 777, true, *shares_s);
+    const sp = splitSecretDeterministic(secret, 3, 4, 777, true, shares_s);
     expect_eq(sp.status == ShamirStatus.ok, true);
 
     // Flip 1 bit in share 1 payload -> tag_mismatch
@@ -171,16 +171,16 @@ fn testTamperedShareDetectionViaSha256Tag()! {
     corrupted[1].y[5] = corrupted[1].y[5] ^ 0x01;
     let out: [32]u8 = [0; 32];
     let out_s: []u8 = out[0..];
-    const res1 = combineShamirShares(corrupted[0..], *out_s);
+    const res1 = combineShamirShares(corrupted[0..], out_s);
     expect_eq(res1.status == ShamirStatus.tag_mismatch, true);
     expect_eq(res1.tag_verified, false);
 
     // Mix a share from a completely different secret -> tag_mismatch
     let other_shares: [3]ShamirShare = [ShamirShare{}; 3];
     let other_s: []ShamirShare = other_shares[0..];
-    * = splitSecretDeterministic("other-secret-vault-00", 3, 3, 888, true, *other_s);
+    * = splitSecretDeterministic("other-secret-vault-00", 3, 3, 888, true, other_s);
     const mixed: [3]ShamirShare = [shares[0], shares[1], other_shares[2]];
-    expect_eq(combineShamirShares(mixed[0..], *out_s).status == ShamirStatus.tag_mismatch, true);
+    expect_eq(combineShamirShares(mixed[0..], out_s).status == ShamirStatus.tag_mismatch, true);
 
     // Direct verifyReconstructedSecret check
     const tag = computeSecretTagSha256(secret);
@@ -197,12 +197,12 @@ fn testExtremeBoundaries1ByteAnd64Byte32Of32()! {
     const s1b: [1]u8 = [0xA5];
     let sh32: [32]ShamirShare = [ShamirShare{}; 32];
     let sh32_s: []ShamirShare = sh32[0..];
-    expect_eq(splitSecretDeterministic(s1b[0..], 2, 32, 101, true, *sh32_s).status == ShamirStatus.ok, true);
+    expect_eq(splitSecretDeterministic(s1b[0..], 2, 32, 101, true, sh32_s).status == ShamirStatus.ok, true);
 
     const pair: [2]ShamirShare = [sh32[0], sh32[31]];
     let out1: [1]u8 = [0; 1];
     let out1_s: []u8 = out1[0..];
-    const c1 = combineShamirShares(pair[0..], *out1_s);
+    const c1 = combineShamirShares(pair[0..], out1_s);
     expect_eq(c1.status == ShamirStatus.ok, true);
     expect_eq(c1.tag_verified, true);
     expect_eq(out1[0], 0xA5);
@@ -213,11 +213,11 @@ fn testExtremeBoundaries1ByteAnd64Byte32Of32()! {
     while (i < 64) : (i += 1) {
         s64[i] = ((i * 19 + 7) & 0xff) as u8;
     }
-    expect_eq(splitSecretDeterministic(s64[0..], 32, 32, 202, true, *sh32_s).status == ShamirStatus.ok, true);
+    expect_eq(splitSecretDeterministic(s64[0..], 32, 32, 202, true, sh32_s).status == ShamirStatus.ok, true);
 
     let out64: [64]u8 = [0; 64];
     let out64_s: []u8 = out64[0..];
-    const c64 = combineShamirShares(sh32[0..32], *out64_s);
+    const c64 = combineShamirShares(sh32[0..32], out64_s);
     expect_eq(c64.status == ShamirStatus.ok, true);
     expect_eq(c64.secret_len, 64);
     expect_eq(c64.tag_verified, true);
@@ -231,7 +231,7 @@ fn testExtremeBoundaries1ByteAnd64Byte32Of32()! {
 fn testCoordinateGuardsZeroAndDuplicateX()! {
     let shares: [3]ShamirShare = [ShamirShare{}; 3];
     let shares_s: []ShamirShare = shares[0..];
-    * = splitSecretDeterministic("abcd", 2, 3, 99, true, *shares_s);
+    * = splitSecretDeterministic("abcd", 2, 3, 99, true, shares_s);
 
     let out: [4]u8 = [0; 4];
     let out_s: []u8 = out[0..];
@@ -239,11 +239,11 @@ fn testCoordinateGuardsZeroAndDuplicateX()! {
     // x == 0 rejected
     let bad_zero: [2]ShamirShare = [shares[0], shares[1]];
     bad_zero[0].x = 0;
-    expect_eq(combineShamirShares(bad_zero[0..], *out_s).status == ShamirStatus.invalid_x_zero, true);
+    expect_eq(combineShamirShares(bad_zero[0..], out_s).status == ShamirStatus.invalid_x_zero, true);
 
     // Duplicate x rejected
     const bad_dup: [2]ShamirShare = [shares[1], shares[1]];
-    expect_eq(combineShamirShares(bad_dup[0..], *out_s).status == ShamirStatus.duplicate_x, true);
+    expect_eq(combineShamirShares(bad_dup[0..], out_s).status == ShamirStatus.duplicate_x, true);
 }
 
 // ============================================================================
@@ -257,22 +257,22 @@ fn testSplitParameterGuards()! {
     const ent_short: [2]u8 = [0x11; 2];
 
     // Empty & >64B secret
-    expect_eq(splitSecretWithEntropy("", 2, 3, ent_ok[0..], true, *shares_s).status == ShamirStatus.invalid_secret_len, true);
+    expect_eq(splitSecretWithEntropy("", 2, 3, ent_ok[0..], true, shares_s).status == ShamirStatus.invalid_secret_len, true);
     const big65: [65]u8 = [0xAA; 65];
-    expect_eq(splitSecretDeterministic(big65[0..], 2, 3, 1, true, *shares_s).status == ShamirStatus.invalid_secret_len, true);
+    expect_eq(splitSecretDeterministic(big65[0..], 2, 3, 1, true, shares_s).status == ShamirStatus.invalid_secret_len, true);
 
     // k < 2, k > n, n > 32
-    expect_eq(splitSecretDeterministic("abcd", 1, 3, 1, true, *shares_s).status == ShamirStatus.invalid_threshold, true);
-    expect_eq(splitSecretDeterministic("abcd", 4, 3, 1, true, *shares_s).status == ShamirStatus.invalid_share_count, true);
-    expect_eq(splitSecretDeterministic("abcd", 2, 33, 1, true, *shares_s).status == ShamirStatus.invalid_share_count, true);
+    expect_eq(splitSecretDeterministic("abcd", 1, 3, 1, true, shares_s).status == ShamirStatus.invalid_threshold, true);
+    expect_eq(splitSecretDeterministic("abcd", 4, 3, 1, true, shares_s).status == ShamirStatus.invalid_share_count, true);
+    expect_eq(splitSecretDeterministic("abcd", 2, 33, 1, true, shares_s).status == ShamirStatus.invalid_share_count, true);
 
     // Insufficient entropy
-    expect_eq(splitSecretWithEntropy("abcd", 3, 4, ent_short[0..], true, *shares_s).status == ShamirStatus.insufficient_entropy, true);
+    expect_eq(splitSecretWithEntropy("abcd", 3, 4, ent_short[0..], true, shares_s).status == ShamirStatus.insufficient_entropy, true);
 
     // Output shares slice too small
     let tiny_out: [2]ShamirShare = [ShamirShare{}; 2];
     let tiny_s: []ShamirShare = tiny_out[0..];
-    expect_eq(splitSecretDeterministic("abcd", 2, 3, 1, true, *tiny_s).status == ShamirStatus.output_too_small, true);
+    expect_eq(splitSecretDeterministic("abcd", 2, 3, 1, true, tiny_s).status == ShamirStatus.output_too_small, true);
 
     expect_eq(SHAMIR_MAX_SECRET_LEN, 64);
     expect_eq(SHAMIR_MIN_THRESHOLD, 2);
@@ -287,40 +287,40 @@ fn testSplitParameterGuards()! {
 fn testCombineGuardsAndTaglessMode()! {
     let shares: [3]ShamirShare = [ShamirShare{}; 3];
     let shares_s: []ShamirShare = shares[0..];
-    expect_eq(splitSecretDeterministic("hello-world", 2, 3, 55, false, *shares_s).status == ShamirStatus.ok, true);
+    expect_eq(splitSecretDeterministic("hello-world", 2, 3, 55, false, shares_s).status == ShamirStatus.ok, true);
 
     let out: [16]u8 = [0; 16];
     let out_s: []u8 = out[0..];
 
     // Tagless mode succeeds with tag_verified == false
-    const ok = combineShamirShares(shares[0..2], *out_s);
+    const ok = combineShamirShares(shares[0..2], out_s);
     expect_eq(ok.status == ShamirStatus.ok, true);
     expect_eq(ok.tag_verified, false);
     expect_eq(bytesEq(out[0..11], "hello-world"), true);
 
     // Single share -> insufficient_shares
-    expect_eq(combineShamirShares(shares[0..1], *out_s).status == ShamirStatus.insufficient_shares, true);
+    expect_eq(combineShamirShares(shares[0..1], out_s).status == ShamirStatus.insufficient_shares, true);
 
     // Mismatched secret_len across shares
     let mismatch: [2]ShamirShare = [shares[0], shares[1]];
     mismatch[1].secret_len = 5;
-    expect_eq(combineShamirShares(mismatch[0..], *out_s).status == ShamirStatus.mismatched_share_len, true);
+    expect_eq(combineShamirShares(mismatch[0..], out_s).status == ShamirStatus.mismatched_share_len, true);
 
     // Output buffer too small
     let small_out: [4]u8 = [0; 4];
     let small_s: []u8 = small_out[0..];
-    expect_eq(combineShamirShares(shares[0..2], *small_s).status == ShamirStatus.output_too_small, true);
+    expect_eq(combineShamirShares(shares[0..2], small_s).status == ShamirStatus.output_too_small, true);
 }
 
 // ============================================================================
 // Suite Registration
 // ============================================================================
 
-test("crypto.shamir_secret: exhaustive GF(256) AES 0x11B field axioms & 255 inverses", testGf256FieldAxiomsExhaustive);
-test("crypto.shamir_secret: (3, 5) all C(5,3)=10 subsets & supersets reconstruction", test3Of5AllSubsetsAndSupersets);
-test("crypto.shamir_secret: zero-trust entropy injection & below-threshold secrecy", testZeroTrustEntropyInjectionAndThresholdSecrecy);
-test("crypto.shamir_secret: tampered & forged share detection via SHA-256 tag", testTamperedShareDetectionViaSha256Tag);
-test("crypto.shamir_secret: extreme 1B (2, 32) & 64B (32, 32) reconstruction", testExtremeBoundaries1ByteAnd64Byte32Of32);
-test("crypto.shamir_secret: x == 0 and duplicate x coordinate guards", testCoordinateGuardsZeroAndDuplicateX);
-test("crypto.shamir_secret: split parameter & entropy boundary guards", testSplitParameterGuards);
-test("crypto.shamir_secret: combine guards & tagless mode", testCombineGuardsAndTaglessMode);
+test("crypto.shamir_secret: exhaustive GF(256) AES 0x11B field axioms & 255 inverses", () => { try testGf256FieldAxiomsExhaustive(); });
+test("crypto.shamir_secret: (3, 5) all C(5,3)=10 subsets & supersets reconstruction", () => { try test3Of5AllSubsetsAndSupersets(); });
+test("crypto.shamir_secret: zero-trust entropy injection & below-threshold secrecy", () => { try testZeroTrustEntropyInjectionAndThresholdSecrecy(); });
+test("crypto.shamir_secret: tampered & forged share detection via SHA-256 tag", () => { try testTamperedShareDetectionViaSha256Tag(); });
+test("crypto.shamir_secret: extreme 1B (2, 32) & 64B (32, 32) reconstruction", () => { try testExtremeBoundaries1ByteAnd64Byte32Of32(); });
+test("crypto.shamir_secret: x == 0 and duplicate x coordinate guards", () => { try testCoordinateGuardsZeroAndDuplicateX(); });
+test("crypto.shamir_secret: split parameter & entropy boundary guards", () => { try testSplitParameterGuards(); });
+test("crypto.shamir_secret: combine guards & tagless mode", () => { try testCombineGuardsAndTaglessMode(); });

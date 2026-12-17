@@ -10,7 +10,7 @@ import {
     combineShares,
 } from "cap:crypto";
 
-test("1. (3, 5) threshold secret splitting and arbitrary subset recovery") {
+fn testShamir1(): !void {
     const alloc = std.testing.allocator;
     const secret = "master-ed25519-root-seed-2026-cp-lang!";
     const shares = try splitSecret(alloc, secret, 3, 5);
@@ -30,7 +30,7 @@ test("1. (3, 5) threshold secret splitting and arbitrary subset recovery") {
     try std.testing.expectEqualStrings(secret, rec2);
 }
 
-test("2. Share wire encode/decode roundtrip and cross-subset combine") {
+fn testShamir2(): !void {
     const alloc = std.testing.allocator;
     const secret = "0123456789ABCDEF";
     const shares = try splitSecret(alloc, secret, 2, 4);
@@ -52,7 +52,7 @@ test("2. Share wire encode/decode roundtrip and cross-subset combine") {
     try std.testing.expectEqualStrings(secret, recovered);
 }
 
-test("3. Fewer than threshold shares cannot recover secret") {
+fn testShamir3(): !void {
     const alloc = std.testing.allocator;
     const secret = "top-secret-key-material-32bytes!";
     const shares = try splitSecret(alloc, secret, 3, 4);
@@ -62,7 +62,7 @@ test("3. Fewer than threshold shares cannot recover secret") {
     try std.testing.expectError(ShamirError.InsufficientShares, combineShares(alloc, &too_few));
 }
 
-test("4. Duplicate share index, zero index, length mismatch and threshold validation") {
+fn testShamir4(): !void {
     const alloc = std.testing.allocator;
     try std.testing.expectError(ShamirError.EmptySecret, splitSecret(alloc, "", 2, 3));
     try std.testing.expectError(ShamirError.InvalidThreshold, splitSecret(alloc, "abc", 1, 3));
@@ -76,7 +76,7 @@ test("4. Duplicate share index, zero index, length mismatch and threshold valida
     try std.testing.expectError(ShamirError.InvalidShareFormat, Share.decode(alloc, "BAD1"));
 }
 
-test("5. Dynamic cap.shamir namespace and zero-leak check") {
+fn testShamir5(): !void {
     const alloc = std.testing.allocator;
     const shares = try cap.crypto.splitSecret(alloc, "cap-shamir-ok", 2, 3);
     defer cap.crypto.freeShares(alloc, shares);
@@ -85,3 +85,9 @@ test("5. Dynamic cap.shamir namespace and zero-leak check") {
     defer alloc.free(out);
     try std.testing.expectEqualStrings("cap-shamir-ok", out);
 }
+
+test("1. (3, 5) threshold secret splitting and arbitrary subset recovery", () => { testShamir1() catch unreachable; });
+test("2. Share wire encode/decode roundtrip and cross-subset combine", () => { testShamir2() catch unreachable; });
+test("3. Fewer than threshold shares cannot recover secret", () => { testShamir3() catch unreachable; });
+test("4. Duplicate share index, zero index, length mismatch and threshold validation", () => { testShamir4() catch unreachable; });
+test("5. Dynamic cap.shamir namespace and zero-leak check", () => { testShamir5() catch unreachable; });

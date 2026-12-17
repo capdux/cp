@@ -116,3 +116,7 @@
 ### 修改 (Changed — 2026-12-18 Batch 16)
 - `lib/a2a/quorum.cp`、`lib/agent/{abEval,beam,budget,cachePlan,dag,eval,governor,modelRouter,react,sampler,scheduler,speculative,sse,toolCall,toolSchema}.cp` 与 38 个 `test_{a2a,agent}_*_production_deep.cp`：修复 Beam Search 候选截断 Bug、13 处 `*[]T` 双重借用、Zig 0.17 有符号除法与定长数组返回，A2A + Agent 深度套件 **58/58 PASS**（原 23/58）。
 - `lib/http/{allow,cache/evaluator,cachekey,cookiejar,digest,earlyhints,permissions,proxyurl,retryafter,router,security,siginput,streamBuf,types,via}.cp`、`lib/pg/sqlstate.cp`、`lib/sql/pgWriter.cp` 与 25 个 `test_{pg,sql_pg,http,ws}_*_production_deep.cp`：修复 CRLF 校验顺序、RFC 8941/9421 列表拆分、SIMD 向量比较、Zig 0.17 `ArrayListUnmanaged`/`trimStart`/`@divTrunc` 与 `writeI16`，PG + HTTP + WS 深度套件 **85/85 PASS**（原 48/85）。
+
+### 修改 (Changed — 2026-12-18 Batch 17)
+- `lib/sync/onceCell.cp`、`lib/auth/x509.cp`、`lib/crypto/{shamir.cp,x25519_.cp}` 与 10 个加密/认证深度测试：修复 `const boxed` 赋值、`x509`/`shamir`/`x25519` 缺陷，Crypto/Auth/X.509/Sync 深度套件 **13/13 PASS**（原 3/13）。
+- `lib/json/jsonPatch.cp`、`lib/yaml/codec.cp` 与 9 个 JSON/YAML/TOML 深度测试：修复 YAML 嵌套块映射/序列游标 Bug 与 Zig 0.17 `std.json.ObjectMap` API，JSON/YAML/TOML/Path 深度套件 **16/20 PASS**（原 8/20），并定位 `cpc` 误将结构体 `.match(arg)` 重写为正则 `arg.exec(receiver)` 的编译器缺陷。
