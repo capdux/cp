@@ -398,9 +398,9 @@ pub enum SystemErrno: u8 {
         if (std.mem.eql(u8, input, "ENOTSUP")) {
             return .EOPNOTSUPP;
         }
-        comptime for (field of std.meta.fields(SystemErrno)) {
-            if (std.mem.eql(u8, input, field.name)) {
-                return @field(SystemErrno, field.name);
+        comptime for (field_name of @typeInfo(SystemErrno).@"enum".field_names) {
+            if (std.mem.eql(u8, input, field_name)) {
+                return @field(SystemErrno, field_name);
             }
         }
         return null;

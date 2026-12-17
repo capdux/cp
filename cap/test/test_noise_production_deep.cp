@@ -12,7 +12,7 @@ import { test, expect_eq } from "cap:test";
 import cap from "cap";
 import { NoiseError, FractalConfig, NoiseGen } from "cap:gfx";
 
-test("cap:noise - determinism and seed isolation") {
+test("cap:noise - determinism and seed isolation", () => {
     const g1 = NoiseGen.init(123456789);
     const g2 = NoiseGen.init(123456789);
     const g3 = NoiseGen.init(987654321);
@@ -36,9 +36,9 @@ test("cap:noise - determinism and seed isolation") {
 
     // Distinct seeds must produce significantly different terrain
     expect_eq(diff_count > 50, true);
-}
+});
 
-test("cap:noise - perlin2 and perlin3 bounds (1000+ samples) & spatial continuity") {
+test("cap:noise - perlin2 and perlin3 bounds (1000+ samples) & spatial continuity", () => {
     const gen = NoiseGen.init(42);
 
     let min2: f64 = 10.0;
@@ -83,9 +83,9 @@ test("cap:noise - perlin2 and perlin3 bounds (1000+ samples) & spatial continuit
     const p3_a = gen.perlin3(1.0 - eps, 2.0, 3.0);
     const p3_b = gen.perlin3(1.0 + eps, 2.0, 3.0);
     expect_eq(@abs(p3_b - p3_a) < 0.02, true);
-}
+});
 
-test("cap:noise - fbm2, ridged2, worley2 bounds and parameter guards") {
+test("cap:noise - fbm2, ridged2, worley2 bounds and parameter guards", () => {
     const gen = NoiseGen.init(777);
     const cfg = FractalConfig.init(5, 0.25, 2.0, 0.5);
 
@@ -135,9 +135,9 @@ test("cap:noise - fbm2, ridged2, worley2 bounds and parameter guards") {
         caught_neg_freq = true;
     };
     expect_eq(caught_neg_freq, true);
-}
+});
 
-test("cap:noise - generateGrid2D heightmap bounds, guards & zero-leak") {
+test("cap:noise - generateGrid2D heightmap bounds, guards & zero-leak", () => {
     const alloc = std.testing.allocator;
     const gen = NoiseGen.init(2026);
     const cfg = FractalConfig.default();
@@ -172,9 +172,9 @@ test("cap:noise - generateGrid2D heightmap bounds, guards & zero-leak") {
         caught_h0 = true;
     };
     expect_eq(caught_h0, true);
-}
+});
 
-test("cap.noise - dynamic mounting via import cap") {
+test("cap.noise - dynamic mounting via import cap", () => {
     const alloc = std.testing.allocator;
     const g_dyn = cap.gfx.NoiseGen.init(42);
     const g_dir = NoiseGen.init(42);
@@ -192,4 +192,4 @@ test("cap.noise - dynamic mounting via import cap") {
     const grid = g_dyn.generateGrid2D(alloc, 8, 8, 0.0, 0.0, 0.25, cfg) catch unreachable;
     defer alloc.free(grid);
     expect_eq(grid.len, 64);
-}
+});

@@ -155,17 +155,17 @@ test("4. Streaming unknown-size Segment element exposes remaining payload for re
 });
 
 test("5. decodeEbmlUint edge cases and truncated element bounds protection", () => {
-    const u0: [1]u8 = [0];
-    expect_eq(decodeEbmlUint(u0[0..0]) ?? 99, 0);
+    const u0_buf: [1]u8 = [0];
+    expect_eq(decodeEbmlUint(u0_buf[0..0]) ?? 99, 0);
 
-    const u4: [4]u8 = [0x01, 0x02, 0x03, 0x04];
-    expect_eq(decodeEbmlUint(u4[0..]) ?? 0, 0x01020304);
+    const u4_buf: [4]u8 = [0x01, 0x02, 0x03, 0x04];
+    expect_eq(decodeEbmlUint(u4_buf[0..]) ?? 0, 0x01020304);
 
-    const u8: [8]u8 = [0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x05];
-    expect_eq(decodeEbmlUint(u8[0..]) ?? 0, ((1 as u64) << 56) | (5 as u64));
+    const u8_buf: [8]u8 = [0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x05];
+    expect_eq(decodeEbmlUint(u8_buf[0..]) ?? 0, ((1 as u64) << 56) | (5 as u64));
 
-    const u9: [9]u8 = [1, 2, 3, 4, 5, 6, 7, 8, 9];
-    expect_eq(decodeEbmlUint(u9[0..]) == null, true);
+    const u9_buf: [9]u8 = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+    expect_eq(decodeEbmlUint(u9_buf[0..]) == null, true);
 
     // Element declares size=50 in a 4-byte buffer -> terminates safely with null
     const trunc: [4]u8 = [0x42, 0x82, 0xB2, 'w'];

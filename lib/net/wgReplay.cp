@@ -2,8 +2,7 @@
 
 const std = @import("std");
 
-@[Copy, Clone, PartialEq, Eq, Debug, Hash]
-pub enum WgError {
+pub error WgError {
     InvalidLength,
     InvalidMessageType,
     InvalidMac1,

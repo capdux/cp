@@ -52,12 +52,13 @@ fn eqIgnoreCase(a: []const u8, b: []const u8): bool {
     const v_A: Vec16u8 = @splat('A');
     const v_Z: Vec16u8 = @splat('Z');
     const v_32: Vec16u8 = @splat(32);
+    const v_zero: Vec16u8 = @splat(0);
     while (i + 16 <= a.len) {
         const va: Vec16u8 = a[i .. i + 16][0..16].*;
         const vb: Vec16u8 = b[i .. i + 16][0..16].*;
         const la = @select(u8, (va >= v_A) & (va <= v_Z), va + v_32, va);
         const lb = @select(u8, (vb >= v_A) & (vb <= v_Z), vb + v_32, vb);
-        const mask: u16 = @bitCast(la == lb);
+        const mask: u16 = @bitCast((la ^ lb) <= v_zero);
         if (mask != 0xFFFF) return false;
         i += 16;
     }
@@ -71,9 +72,10 @@ fn eqIgnoreCase(a: []const u8, b: []const u8): bool {
 fn findByteSimd(s: []const u8, start: usize, ch: u8): usize {
     let i = start;
     const v_ch: Vec16u8 = @splat(ch);
+    const v_zero: Vec16u8 = @splat(0);
     while (i + 16 <= s.len) {
         const v: Vec16u8 = s[i .. i + 16][0..16].*;
-        const mask: u16 = @bitCast(v == v_ch);
+        const mask: u16 = @bitCast((v ^ v_ch) <= v_zero);
         if (mask != 0) {
             return i + @as(usize, @ctz(mask));
         }
@@ -88,10 +90,11 @@ fn findByteSimd(s: []const u8, start: usize, ch: u8): usize {
 fn findLastByteSimd(s: []const u8, ch: u8): usize? {
     let i = s.len;
     const v_ch: Vec16u8 = @splat(ch);
+    const v_zero: Vec16u8 = @splat(0);
     while (i >= 16) {
         i -= 16;
         const v: Vec16u8 = s[i .. i + 16][0..16].*;
-        const mask: u16 = @bitCast(v == v_ch);
+        const mask: u16 = @bitCast((v ^ v_ch) <= v_zero);
         if (mask != 0) {
             return i + (15 - @as(usize, @clz(mask)));
         }

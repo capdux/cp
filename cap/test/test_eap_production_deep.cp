@@ -52,7 +52,7 @@ fn strEq(a: []const u8, b: []const u8): bool {
     return true;
 }
 
-test("eap: EAPOL unwrapping (EAPOL-Packet -> EAP Response/Identity, Start, Key)") {
+test("eap: EAPOL unwrapping (EAPOL-Packet -> EAP Response/Identity, Start, Key)", () => {
     expect_eq(EAPOL_ETHERTYPE, 0x888E);
     expect_eq(EAPOL_HEADER_SIZE, 4);
     expect_eq(EAP_HEADER_SIZE, 4);
@@ -103,9 +103,9 @@ test("eap: EAPOL unwrapping (EAPOL-Packet -> EAP Response/Identity, Start, Key)"
     } else {
         expect_eq(true, false);
     }
-}
+});
 
-test("eap: EAP Request/TLS & EAP Response/Identity decoding") {
+test("eap: EAP Request/TLS & EAP Response/Identity decoding", () => {
     // EAP Request (1), id=0x15, len=6, type=EAP_TYPE_TLS (13), flags=0x20 (Start)
     let tls_start: [6]u8 = [0x01, 0x15, 0x00, 0x06, EAP_TYPE_TLS, 0x20];
     expect_eq(isEap(tls_start[0..6]), true);
@@ -119,9 +119,9 @@ test("eap: EAP Request/TLS & EAP Response/Identity decoding") {
     } else {
         expect_eq(true, false);
     }
-}
+});
 
-test("eap: EAP Success (3) & Failure (4) decoding") {
+test("eap: EAP Success (3) & Failure (4) decoding", () => {
     let succ: [4]u8 = [0x03, 0x42, 0x00, 0x04];
     if (eap := parseEap(succ[0..4])) {
         expect_eq(eap.code == EapCode.success, true);
@@ -143,9 +143,9 @@ test("eap: EAP Success (3) & Failure (4) decoding") {
     } else {
         expect_eq(true, false);
     }
-}
+});
 
-test("eap: RFC 3748 Section 5.7 Expanded Type (254) Vendor-ID / Vendor-Type") {
+test("eap: RFC 3748 Section 5.7 Expanded Type (254) Vendor-ID / Vendor-Type", () => {
     // EAP Request, id=3, len=16, type=254
     // Expanded: Vendor-ID = 0x00372A (WFA = 14122), Vendor-Type = 0x00000001 (WPS), data="WPS!"
     let pkt: [16]u8 = [
@@ -167,16 +167,16 @@ test("eap: RFC 3748 Section 5.7 Expanded Type (254) Vendor-ID / Vendor-Type") {
     } else {
         expect_eq(true, false);
     }
-}
+});
 
-test("eap: strict EAPOL guards (version 0 / >3, truncated, oversized body_len)") {
+test("eap: strict EAPOL guards (version 0 / >3, truncated, oversized body_len)", () => {
     expect_eq(isEapol("\x01\x00\x00"), false);
     expect_eq(parseEapol("\x00\x00\x00\x00") == null, true); // version 0
     expect_eq(parseEapol("\x04\x00\x00\x00") == null, true); // version 4
     expect_eq(parseEapol("\x02\x00\x00\x10\x01\x02") == null, true); // body_len=16 > 2
-}
+});
 
-test("eap: strict EAP & Expanded guards (bad code, Success len!=4, Request len==4, Expanded < 7B)") {
+test("eap: strict EAP & Expanded guards (bad code, Success len!=4, Request len==4, Expanded < 7B)", () => {
     // Invalid code 0 and 5
     expect_eq(parseEap("\x00\x01\x00\x04") == null, true);
     expect_eq(parseEap("\x05\x01\x00\x04") == null, true);
@@ -194,4 +194,4 @@ test("eap: strict EAP & Expanded guards (bad code, Success len!=4, Request len==
 
     // Expanded type_data < 7B -> rejected
     expect_eq(parseEapExpanded("\x00\x37\x2A\x00\x00\x00") == null, true);
-}
+});

@@ -28,14 +28,14 @@ test("1. Cross-platform Linux vs Darwin divergent numeric code mapping", () => {
 });
 
 test("2. Full round-trip bijective consistency across all 69 SystemErrno variants", () => {
-    comptime for (field of std.meta.fields(SystemErrno)) {
-        const val = @field(SystemErrno, field.name);
+    comptime for (field_name of @typeInfo(SystemErrno).@"enum".field_names) {
+        const val = @field(SystemErrno, field_name);
         const lcode = val.toOsCode(ErrnoOs.linux);
         const dcode = val.toOsCode(ErrnoOs.darwin);
         expect_eq(SystemErrno.fromLinuxCode(lcode).? == val, true);
         expect_eq(SystemErrno.fromDarwinCode(dcode).? == val, true);
-        expect_eq(std.mem.eql(u8, val.name(), field.name), true);
-        expect_eq(SystemErrno.fromName(field.name).? == val, true);
+        expect_eq(std.mem.eql(u8, val.name(), field_name), true);
+        expect_eq(SystemErrno.fromName(field_name).? == val, true);
     }
 });
 

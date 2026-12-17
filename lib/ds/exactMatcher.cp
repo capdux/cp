@@ -11,7 +11,7 @@ pub fn ExactSizeMatcher(comptime max_bytes: usize): type {
         },
     }
 
-    const T = std.meta.Int(.unsigned, max_bytes * 8);
+    const T = @Int(.unsigned, max_bytes * 8);
 
     return struct {
         static fn match(str: string): T {
@@ -53,11 +53,11 @@ pub fn ExactSizeMatcher(comptime max_bytes: usize): type {
                 let bytes = std.mem.zeroes([max_bytes]u8);
                 bytes[0..str.len].* = str[0..str.len].*;
                 return std.mem.readInt(T, &bytes, .little);
-            }
-            if (str.len == max_bytes) {
+            } else if (str.len <= max_bytes) {
                 return std.mem.readInt(T, str[0..max_bytes], .little);
+            } else {
+                @compileError("str too long for ExactSizeMatcher");
             }
-            @compileError("str too long for ExactSizeMatcher");
         }
     };
 }

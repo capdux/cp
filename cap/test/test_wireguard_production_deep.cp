@@ -20,7 +20,7 @@ import {
     blake2sMac16,
 } from "cap:net";
 
-test("wireguard_replay_window_rfc6479") {
+test("wireguard_replay_window_rfc6479", () => {
     let win = ReplayWindow.init();
 
     // Sequential packets starting at 0
@@ -40,7 +40,7 @@ test("wireguard_replay_window_rfc6479") {
 
     // Large jump clears window
     try win.checkAndUpdate(5000);
-    try expect_eq(win.last_counter, 5000);
+    expect_eq(win.last_counter, 5000);
 
     // Stale counters left of window boundary are rejected
     try std.testing.expectError(WgError.WindowOutOfRange, win.checkAndUpdate(10));
@@ -49,28 +49,28 @@ test("wireguard_replay_window_rfc6479") {
     // Within window of 5000 still accepted once, then rejected on replay
     try win.checkAndUpdate(3017);
     try std.testing.expectError(WgError.ReplayDetected, win.checkAndUpdate(3017));
-}
+});
 
-test("wireguard_tai64n_encode_decode_compare") {
+test("wireguard_tai64n_encode_decode_compare", () => {
     const t1 = Tai64n.fromUnixNs(1700000000, 500);
     const t2 = Tai64n.fromUnixNs(1700000000, 501);
     const t3 = Tai64n.fromUnixNs(1700000001, 0);
 
     const enc1 = t1.encode();
     const dec1 = try Tai64n.decode(&enc1);
-    try expect_eq(dec1.sec, t1.sec);
-    try expect_eq(dec1.nsec, t1.nsec);
+    expect_eq(dec1.sec, t1.sec);
+    expect_eq(dec1.nsec, t1.nsec);
 
-    try expect_eq(t1.compare(dec1), 0);
-    try expect_eq(t1.compare(t2), -1);
-    try expect_eq(t2.compare(t1), 1);
-    try expect_eq(t3.compare(t2), 1);
+    expect_eq(t1.compare(dec1), 0);
+    expect_eq(t1.compare(t2), -1);
+    expect_eq(t2.compare(t1), 1);
+    expect_eq(t3.compare(t2), 1);
 
     const short_buf: [11]u8 = [0; 11];
     try std.testing.expectError(WgError.InvalidLength, Tai64n.decode(&short_buf));
-}
+});
 
-test("wireguard_noise_ikpsk2_e2e_handshake_and_transport") {
+test("wireguard_noise_ikpsk2_e2e_handshake_and_transport", () => {
     const init_kp = try WgKeyPair.generate();
     const resp_kp = try WgKeyPair.generate();
     const psk: [32]u8 = [0x42; 32];
@@ -79,7 +79,7 @@ test("wireguard_noise_ikpsk2_e2e_handshake_and_transport") {
     const ts1 = Tai64n.fromUnixNs(1700000100, 42);
     const init_res = try createInitiation(init_kp, resp_kp.public_key, psk, 0x11223344, ts1);
     const wire_init = init_res.msg.encode();
-    try expect_eq(wire_init.len, INITIATION_LEN);
+    expect_eq(wire_init.len, INITIATION_LEN);
 
     const decoded_init = try HandshakeInitiation.decode(&wire_init);
     const resp_res = try consumeInitiationAndCreateResponse(
@@ -91,14 +91,14 @@ test("wireguard_noise_ikpsk2_e2e_handshake_and_transport") {
         decoded_init,
     );
     const wire_resp = resp_res.msg.encode();
-    try expect_eq(wire_resp.len, RESPONSE_LEN);
+    expect_eq(wire_resp.len, RESPONSE_LEN);
 
     const decoded_resp = try HandshakeResponse.decode(&wire_resp);
     const init_keys = try consumeResponse(init_kp, init_res.state, decoded_resp);
 
     // Keys must match symmetrically
-    try expect_eq(std.mem.eql(u8, &init_keys.send_key, &resp_res.keys.recv_key), true);
-    try expect_eq(std.mem.eql(u8, &init_keys.recv_key, &resp_res.keys.send_key), true);
+    expect_eq(std.mem.eql(u8, &init_keys.send_key, &resp_res.keys.recv_key), true);
+    expect_eq(std.mem.eql(u8, &init_keys.recv_key, &resp_res.keys.send_key), true);
 
     // Initiator -> Responder transport
     let pkt1: [128]u8 = [0; 128];
@@ -108,9 +108,9 @@ test("wireguard_noise_ikpsk2_e2e_handshake_and_transport") {
     let resp_win = ReplayWindow.init();
     let out1: [128]u8 = [0; 128];
     const tp1 = try decryptTransport(resp_res.keys, &resp_win, pkt1[0..pkt1_len], &out1);
-    try expect_eq(tp1.counter, 0);
-    try expect_eq(tp1.plaintext_len, msg1.len);
-    try expect_eq(std.mem.eql(u8, out1[0..tp1.plaintext_len], msg1), true);
+    expect_eq(tp1.counter, 0);
+    expect_eq(tp1.plaintext_len, msg1.len);
+    expect_eq(std.mem.eql(u8, out1[0..tp1.plaintext_len], msg1), true);
 
     // Responder -> Initiator transport
     let pkt2: [128]u8 = [0; 128];
@@ -120,11 +120,11 @@ test("wireguard_noise_ikpsk2_e2e_handshake_and_transport") {
     let init_win = ReplayWindow.init();
     let out2: [128]u8 = [0; 128];
     const tp2 = try decryptTransport(init_keys, &init_win, pkt2[0..pkt2_len], &out2);
-    try expect_eq(tp2.counter, 7);
-    try expect_eq(std.mem.eql(u8, out2[0..tp2.plaintext_len], msg2), true);
-}
+    expect_eq(tp2.counter, 7);
+    expect_eq(std.mem.eql(u8, out2[0..tp2.plaintext_len], msg2), true);
+});
 
-test("wireguard_security_mac1_aead_key_and_replay_rejections") {
+test("wireguard_security_mac1_aead_key_and_replay_rejections", () => {
     const init_kp = try WgKeyPair.generate();
     const resp_kp = try WgKeyPair.generate();
     const wrong_kp = try WgKeyPair.generate();
@@ -180,29 +180,29 @@ test("wireguard_security_mac1_aead_key_and_replay_rejections") {
     // Unauthenticated packet did not mark counter 0 as seen; valid packet with counter 0 still succeeds
     pkt[20] ^= 0x01;
     const tp = try decryptTransport(resp_res.keys, &win, pkt[0..pkt_len], &plain);
-    try expect_eq(tp.counter, 0);
+    expect_eq(tp.counter, 0);
 
     // Replaying valid packet with counter 0 is now rejected
     try std.testing.expectError(
         WgError.ReplayDetected,
         decryptTransport(resp_res.keys, &win, pkt[0..pkt_len], &plain),
     );
-}
+});
 
-test("wireguard_cap_dynamic_mount_and_zero_leak") {
+test("wireguard_cap_dynamic_mount_and_zero_leak", () => {
     const t = cap.net.Tai64n.fromUnixNs(1700000300, 999);
     const enc = t.encode();
     const decoded_t = try cap.net.Tai64n.decode(&enc);
-    try expect_eq(decoded_t.sec, t.sec);
+    expect_eq(decoded_t.sec, t.sec);
 
     const key: [32]u8 = [0x11; 32];
     const mac = cap.net.blake2sMac16(&key, "cap.wireguard");
     const mac_direct = blake2sMac16(&key, "cap.wireguard");
-    try expect_eq(std.mem.eql(u8, &mac, &mac_direct), true);
+    expect_eq(std.mem.eql(u8, &mac, &mac_direct), true);
 
     // Verify zero heap leaks with std.testing.allocator
     const alloc = std.testing.allocator;
     let buf = try alloc.alloc(u8, 128);
     defer alloc.free(buf);
-    try expect_eq(buf.len, 128);
-}
+    expect_eq(buf.len, 128);
+});

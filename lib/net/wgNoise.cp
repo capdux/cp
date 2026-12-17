@@ -26,14 +26,14 @@ pub struct WgKeyPair {
     pub public_key: [32]u8,
 
     pub static fn generate() -> !WgKeyPair {
-        const kp = X25519.KeyPair.generate();
+        const kp = X25519.KeyPair.generate(std.Io.Threaded.global_single_threaded.io());
         return WgKeyPair {
             .private_key = kp.secret_key,
             .public_key = kp.public_key,
         };
     }
 
-    pub fn fromPrivate(priv_key: [32]u8) -> !WgKeyPair {
+    pub static fn fromPrivate(priv_key: [32]u8) -> !WgKeyPair {
         const pub_k = X25519.recoverPublicKey(priv_key) catch return WgError.InvalidKey;
         return WgKeyPair {
             .private_key = priv_key,

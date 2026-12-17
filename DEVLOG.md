@@ -283,3 +283,13 @@
 
 - **思路**：在 `decl_class.rs` 与 `error_flow.rs` 全部字段默认值与结构体字面量路径接入 `generate_expr_with_expected_field_type`（支持泛型参数替换），根治 `[0; WORD_COUNT]` 在 `[WORD_COUNT]u64` 字段误退化为 `i32`；在 `escape_zig_ident` 补齐 `packed`/`callconv`/`allowzero`/`anyframe`/`addrspace` 转义。
 - **验证**：Release `cpc` 原子部署生效，`testCpcStructFieldFixedArrayAndZigKeywords.cp` (2/2) + `test_bitset` (5/5) + `test_hlc` (5/5) 全绿，已提交推送。
+
+## 2026-12-18 (Batch 42a) — `cpc` 实参泛型结构体字面量 `Type(Args){...}` 解析修复
+
+- **思路**：在 `parser/expr.rs` 的 `parse_bin_expr` 与 `parse_postfix_expr` 放开类型名调用后接 CP 风格 `{ field: val }` / `{}` 的前瞻识别，根治 `list.append(alloc, LpmNode(V){ ... })` 被误拆成双实参，并复测验证 `if (m := fallibleOptFn()?)` 保形保留 `?T`。
+- **验证**：Release `cpc` 原子部署生效，`testCpcGenericStructLitArgAndIfCaptureTry.cp` (2/2) + `test_fuzzy` (5/5) + `test_cidr` (5/5) 全绿，已提交推送。
+
+## 2026-12-18 (Batch 44b) — Crypto/Noise/WireGuard & E/F Domain (30/30) 深度套件全绿
+
+- **思路**：清扫 ASN.1/Merkle/Noise/WireGuard 与 E/F 领域共 30 个深度套件（原 15/30 → **30/30 PASS**），完成 8 个标准库文件修复（含 `exactMatcher`/`wgNoise`/`errnoMap` Zig 0.17 迁移与 `ekf` Merwe UKF 数值稳定性加固）与 12 个测试套件对齐。
+- **验证**：30 个深度套件联合跑测 **30/30 PASS**（23.36s），已提交推送。

@@ -39,7 +39,7 @@ fn expectOobProof(alloc: std.mem.Allocator, tree: &MerkleTree, idx: usize): bool
     return false;
 }
 
-test("cap:merkle - non-power-of-two builds, deterministic rootHex & second-preimage resistance") {
+test("cap:merkle - non-power-of-two builds, deterministic rootHex & second-preimage resistance", () => {
     const alloc = std.testing.allocator;
     const counts: [6]usize = [1, 2, 3, 5, 7, 17];
 
@@ -86,9 +86,9 @@ test("cap:merkle - non-power-of-two builds, deterministic rootHex & second-preim
     defer one_tree.deinit();
 
     expect_eq(std.mem.eql(u8, &two_tree.rootHash(), &one_tree.rootHash()), false);
-}
+});
 
-test("cap:merkle - generateProof & verifyProof exhaustive traversal (N=17)") {
+test("cap:merkle - generateProof & verifyProof exhaustive traversal (N=17)", () => {
     const alloc = std.testing.allocator;
     const n: usize = 17;
 
@@ -123,9 +123,9 @@ test("cap:merkle - generateProof & verifyProof exhaustive traversal (N=17)") {
     defer solo_proof.deinit();
     expect_eq(solo_proof.steps.len, 0);
     expect_eq(MerkleTree.verifyProof(solo_tree.rootHash(), "solo", &solo_proof), true);
-}
+});
 
-test("cap:merkle - tamper resistance & EmptyTree / IndexOutOfBounds bounds") {
+test("cap:merkle - tamper resistance & EmptyTree / IndexOutOfBounds bounds", () => {
     const alloc = std.testing.allocator;
 
     // EmptyTree check
@@ -167,9 +167,9 @@ test("cap:merkle - tamper resistance & EmptyTree / IndexOutOfBounds bounds") {
 
     // Restored proof still passes
     expect_eq(MerkleTree.verifyProof(root, "d2", &proof), true);
-}
+});
 
-test("cap:merkle - diffTrees dual-tree fast diffing & zero memory leaks") {
+test("cap:merkle - diffTrees dual-tree fast diffing & zero memory leaks", () => {
     const alloc = std.testing.allocator;
     const n: usize = 100;
 
@@ -229,9 +229,9 @@ test("cap:merkle - diffTrees dual-tree fast diffing & zero memory leaks") {
     expect_eq(cross_diffs[1], 100);
     expect_eq(cross_diffs[2], 101);
     expect_eq(cross_diffs[3], 102);
-}
+});
 
-test("cap:merkle - import cap from \"cap\" dynamic mounting (cap.merkle)") {
+test("cap:merkle - import cap from \"cap\" dynamic mounting (cap.merkle)", () => {
     const alloc = std.testing.allocator;
     const items: [4]string = ["m0", "m1", "m2", "m3"];
 
@@ -243,4 +243,4 @@ test("cap:merkle - import cap from \"cap\" dynamic mounting (cap.merkle)") {
     defer proof.deinit();
 
     expect_eq(cap.crypto.MerkleTree.verifyProof(tree.rootHash(), "m3", &proof), true);
-}
+});

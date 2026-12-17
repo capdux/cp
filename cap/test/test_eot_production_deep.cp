@@ -105,7 +105,7 @@ struct EotBuilder {
     }
 }
 
-fn testEotV1AndEmbeddedFontData() {
+fn testEotV1AndEmbeddedFontData(): !void {
     let b = EotBuilder {};
     b.writeFixedHeader(EOT_VERSION_1, 0, 400, 0);
     expect_eq(b.len, EOT_FIXED_HEADER_SIZE);
@@ -150,7 +150,7 @@ fn testEotV1AndEmbeddedFontData() {
     expect_eq(std.mem.eql(u8, out[0..n_full], "Roboto Regular"), true);
 }
 
-fn testEotV21RootStringWhitelist() {
+fn testEotV21RootStringWhitelist(): !void {
     let b = EotBuilder {};
     b.writeFixedHeader(EOT_VERSION_2_1, EOT_FLAG_COMPRESSED | EOT_FLAG_SUBSET, 700, 1);
     b.writeAsciiAsUtf16Field("Inter");
@@ -180,7 +180,7 @@ fn testEotV21RootStringWhitelist() {
     expect_eq(std.mem.eql(u8, out[0..n_root], "https://cp-lang.dev"), true);
 }
 
-fn testEotV22SignatureAndEudc() {
+fn testEotV22SignatureAndEudc(): !void {
     let b = EotBuilder {};
     b.writeFixedHeader(EOT_VERSION_2_2, EOT_FLAG_XOR_ENCRYPTED, 500, 0);
     b.writeAsciiAsUtf16Field("Noto");
@@ -220,7 +220,7 @@ fn testEotV22SignatureAndEudc() {
     expect_eq(std.mem.eql(u8, hdr.font_data, font_payload), true);
 }
 
-fn testUtf16LeUnicodeAndSurrogates() {
+fn testUtf16LeUnicodeAndSurrogates(): !void {
     // 'A' (0x0041) + '中' (0x4E2D) + U+1F600 (0xD83D 0xDE00)
     const raw: [8]u8 = [0x41, 0x00, 0x2D, 0x4E, 0x3D, 0xD8, 0x00, 0xDE];
     let out: [32]u8 = [0; 32];
@@ -245,7 +245,7 @@ fn testUtf16LeUnicodeAndSurrogates() {
     expect_eq(decodeUtf16LeName(raw[0..], tiny[0..]) == null, true);
 }
 
-fn testMalformedEotGuards() {
+fn testMalformedEotGuards(): !void {
     // Too short / bad magic
     expect_eq(isEot(""), false);
     expect_eq(isEot("short"), false);
@@ -287,21 +287,21 @@ fn testMalformedEotGuards() {
 }
 
 test("1. EOT v1.0 Full Header, 4 UTF-16LE Names & Embedded Font Payload", () => {
-    testEotV1AndEmbeddedFontData();
+    testEotV1AndEmbeddedFontData()?;
 });
 
 test("2. EOT v2.1 Domain Whitelist RootString & Compression/Subset Flags", () => {
-    testEotV21RootStringWhitelist();
+    testEotV21RootStringWhitelist()?;
 });
 
 test("3. EOT v2.2 RootString Checksum, Signature & EUDC Fields", () => {
-    testEotV22SignatureAndEudc();
+    testEotV22SignatureAndEudc()?;
 });
 
 test("4. decodeUtf16LeName BMP, Surrogate Pairs & Error Guards", () => {
-    testUtf16LeUnicodeAndSurrogates();
+    testUtf16LeUnicodeAndSurrogates()?;
 });
 
 test("5. Bad Magic, Non-Zero Reserved/Padding & Out-of-Bounds FontData Guards", () => {
-    testMalformedEotGuards();
+    testMalformedEotGuards()?;
 });

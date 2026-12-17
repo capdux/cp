@@ -32,18 +32,18 @@ fn approxEq(a: f64, b: f64, eps: f64): bool {
     return diff <= eps;
 }
 
-fn writePadded(buf: *[]u8, offset: usize, width: usize, text: []const u8) {
+fn writePadded(buf: []u8, offset: usize, width: usize, text: []const u8) {
     let i: usize = 0;
     while (i < width) {
-        buf.*[offset + i] = if (i < text.len) text[i] else ' ';
+        buf[offset + i] = if (i < text.len) text[i] else ' ';
         i += 1;
     }
 }
 
-fn writeI16Le(buf: *[]u8, offset: usize, val: i16) {
+fn writeI16Le(buf: []u8, offset: usize, val: i16) {
     const uval: u16 = if (val < 0) ((val as i32) + 65536) as u16 else val as u16;
-    buf.*[offset] = (uval & 0xFF) as u8;
-    buf.*[offset + 1] = ((uval >> 8) & 0xFF) as u8;
+    buf[offset] = (uval & 0xFF) as u8;
+    buf[offset + 1] = ((uval >> 8) & 0xFF) as u8;
 }
 
 /// 构造完整 2 通道 EDF+C 测试文件：256B 主头 + 512B 列式通道头 + 2 条数据记录（每条 12B）= 792B
@@ -56,62 +56,62 @@ fn buildTwoChannelEdf(out: *[792]u8, reserved: []const u8, num_records_str: []co
     }
 
     // 256B 主头
-    writePadded(*slice, 0, 8, "0");
-    writePadded(*slice, 8, 80, "P001 M 01-JAN-1990 John_Doe");
-    writePadded(*slice, 88, 80, "Startdate 21-NOV-2026 Lab_EEG_01");
-    writePadded(*slice, 168, 8, "21.11.26");
-    writePadded(*slice, 176, 8, "09.30.00");
-    writePadded(*slice, 184, 8, "768");
-    writePadded(*slice, 192, 44, reserved);
-    writePadded(*slice, 236, 8, num_records_str);
-    writePadded(*slice, 244, 8, "0.5");
-    writePadded(*slice, 252, 4, "2");
+    writePadded(slice, 0, 8, "0");
+    writePadded(slice, 8, 80, "P001 M 01-JAN-1990 John_Doe");
+    writePadded(slice, 88, 80, "Startdate 21-NOV-2026 Lab_EEG_01");
+    writePadded(slice, 168, 8, "21.11.26");
+    writePadded(slice, 176, 8, "09.30.00");
+    writePadded(slice, 184, 8, "768");
+    writePadded(slice, 192, 44, reserved);
+    writePadded(slice, 236, 8, num_records_str);
+    writePadded(slice, 244, 8, "0.5");
+    writePadded(slice, 252, 4, "2");
 
     // 列式通道头（ns = 2，基准偏移 256）
     // 1. label (16B * 2) @ 256
-    writePadded(*slice, 256 + 0, 16, "EEG Fp1-Cz");
-    writePadded(*slice, 256 + 16, 16, "ECG Lead II");
+    writePadded(slice, 256 + 0, 16, "EEG Fp1-Cz");
+    writePadded(slice, 256 + 16, 16, "ECG Lead II");
     // 2. transducer (80B * 2) @ 256 + 32 = 288
-    writePadded(*slice, 288 + 0, 80, "AgAgCl cup electrode");
-    writePadded(*slice, 288 + 80, 80, "Disposable chest pad");
+    writePadded(slice, 288 + 0, 80, "AgAgCl cup electrode");
+    writePadded(slice, 288 + 80, 80, "Disposable chest pad");
     // 3. physical_dim (8B * 2) @ 256 + 192 = 448
-    writePadded(*slice, 448 + 0, 8, "uV");
-    writePadded(*slice, 448 + 8, 8, "mV");
+    writePadded(slice, 448 + 0, 8, "uV");
+    writePadded(slice, 448 + 8, 8, "mV");
     // 4. physical_min (8B * 2) @ 256 + 208 = 464
-    writePadded(*slice, 464 + 0, 8, "-500");
-    writePadded(*slice, 464 + 8, 8, "-5.0");
+    writePadded(slice, 464 + 0, 8, "-500");
+    writePadded(slice, 464 + 8, 8, "-5.0");
     // 5. physical_max (8B * 2) @ 256 + 224 = 480
-    writePadded(*slice, 480 + 0, 8, "500");
-    writePadded(*slice, 480 + 8, 8, "5.0");
+    writePadded(slice, 480 + 0, 8, "500");
+    writePadded(slice, 480 + 8, 8, "5.0");
     // 6. digital_min (8B * 2) @ 256 + 240 = 496
-    writePadded(*slice, 496 + 0, 8, "-2000");
-    writePadded(*slice, 496 + 8, 8, "-32768");
+    writePadded(slice, 496 + 0, 8, "-2000");
+    writePadded(slice, 496 + 8, 8, "-32768");
     // 7. digital_max (8B * 2) @ 256 + 256 = 512
-    writePadded(*slice, 512 + 0, 8, "2000");
-    writePadded(*slice, 512 + 8, 8, "32767");
+    writePadded(slice, 512 + 0, 8, "2000");
+    writePadded(slice, 512 + 8, 8, "32767");
     // 8. prefiltering (80B * 2) @ 256 + 272 = 528
-    writePadded(*slice, 528 + 0, 80, "HP:0.5Hz LP:70Hz N:50Hz");
-    writePadded(*slice, 528 + 80, 80, "HP:0.05Hz LP:150Hz");
+    writePadded(slice, 528 + 0, 80, "HP:0.5Hz LP:70Hz N:50Hz");
+    writePadded(slice, 528 + 80, 80, "HP:0.05Hz LP:150Hz");
     // 9. samples_per_record (8B * 2) @ 256 + 432 = 688
-    writePadded(*slice, 688 + 0, 8, "4");
-    writePadded(*slice, 688 + 8, 8, "2");
+    writePadded(slice, 688 + 0, 8, "4");
+    writePadded(slice, 688 + 8, 8, "2");
     // 10. signal reserved (32B * 2) @ 256 + 448 = 704..768（保持空格）
 
     // 数据记录 0 @ 768（EEG: 4 samples + ECG: 2 samples = 12B）
-    writeI16Le(*slice, 768 + 0, -2000);
-    writeI16Le(*slice, 768 + 2, 0);
-    writeI16Le(*slice, 768 + 4, 1000);
-    writeI16Le(*slice, 768 + 6, 2000);
-    writeI16Le(*slice, 768 + 8, -32768);
-    writeI16Le(*slice, 768 + 10, 32767);
+    writeI16Le(slice, 768 + 0, -2000);
+    writeI16Le(slice, 768 + 2, 0);
+    writeI16Le(slice, 768 + 4, 1000);
+    writeI16Le(slice, 768 + 6, 2000);
+    writeI16Le(slice, 768 + 8, -32768);
+    writeI16Le(slice, 768 + 10, 32767);
 
     // 数据记录 1 @ 780（EEG: 4 samples + ECG: 2 samples = 12B）
-    writeI16Le(*slice, 780 + 0, -500);
-    writeI16Le(*slice, 780 + 2, 250);
-    writeI16Le(*slice, 780 + 4, -125);
-    writeI16Le(*slice, 780 + 6, 1500);
-    writeI16Le(*slice, 780 + 8, -16384);
-    writeI16Le(*slice, 780 + 10, 16384);
+    writeI16Le(slice, 780 + 0, -500);
+    writeI16Le(slice, 780 + 2, 250);
+    writeI16Le(slice, 780 + 4, -125);
+    writeI16Le(slice, 780 + 6, 1500);
+    writeI16Le(slice, 780 + 8, -16384);
+    writeI16Le(slice, 780 + 10, 16384);
 }
 
 test("1. Full 2-channel EEG/ECG EDF+ 768B header & columnar signal metadata parsing", () => {
@@ -291,20 +291,20 @@ test("5. Malformed version, header_bytes mismatch, truncated buffers, and invali
     // header_bytes 与 256 * (1 + num_signals) 不匹配（应为 768，改为 512）
     let bad_hdr_bytes: [792]u8 = buf;
     let slice_bhb: []u8 = bad_hdr_bytes[0..792];
-    writePadded(*slice_bhb, 184, 8, "512");
+    writePadded(slice_bhb, 184, 8, "512");
     expect_eq(isEdf(bad_hdr_bytes[0..792]), false);
     expect_eq(parseEdfHeader(bad_hdr_bytes[0..792]) == null, true);
 
     // 非法 num_records (< -1)
     let bad_nrec: [792]u8 = buf;
     let slice_bnr: []u8 = bad_nrec[0..792];
-    writePadded(*slice_bnr, 236, 8, "-2");
+    writePadded(slice_bnr, 236, 8, "-2");
     expect_eq(parseEdfHeader(bad_nrec[0..792]) == null, true);
 
     // 负 record_duration_sec
     let bad_dur: [792]u8 = buf;
     let slice_bd: []u8 = bad_dur[0..792];
-    writePadded(*slice_bd, 244, 8, "-0.5");
+    writePadded(slice_bd, 244, 8, "-0.5");
     expect_eq(parseEdfHeader(bad_dur[0..792]) == null, true);
 
     // 主头完整但通道头截断 (< 768B)

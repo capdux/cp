@@ -13,7 +13,7 @@ import cap from "cap";
 
 const std = @import("std");
 
-test("empty and single leaf merkle tree root hash") {
+test("empty and single leaf merkle tree root hash", () => {
     const alloc = std.testing.allocator;
 
     const empty_leaves: []const []const u8 = [];
@@ -35,9 +35,9 @@ test("empty and single leaf merkle tree root hash") {
     expect_eq(single_proof.steps.len, 0);
     expect_eq(verifyProof(single_tree.rootHash(), "genesis-block", single_proof), true);
     expect_eq(verifyProof(single_tree.rootHash(), "tampered", single_proof), false);
-}
+});
 
-test("domain separation prevents second-preimage collision") {
+test("domain separation prevents second-preimage collision", () => {
     const left = hashLeaf("alpha");
     const right = hashLeaf("beta");
 
@@ -55,9 +55,9 @@ test("domain separation prevents second-preimage collision") {
     @memcpy(prefixed_payload[1..65], &combined);
     const leaf_of_internal_preimage = hashLeaf(&prefixed_payload);
     expect_eq(std.mem.eql(u8, &leaf_of_internal_preimage, &as_internal), false);
-}
+});
 
-test("odd leaves (5 and 7) full proof generation and verification") {
+test("odd leaves (5 and 7) full proof generation and verification", () => {
     const alloc = std.testing.allocator;
 
     const leaves5: [5][]const u8 = [ "L0", "L1", "L2", "L3", "L4" ];
@@ -66,12 +66,12 @@ test("odd leaves (5 and 7) full proof generation and verification") {
     expect_eq(tree5.leafCount(), 5);
     const root5 = tree5.rootHash();
 
-    let i5: usize = 0;
-    while (i5 < leaves5.len) {
-        let proof = try tree5.generateProof(alloc, i5);
+    let idx5: usize = 0;
+    while (idx5 < leaves5.len) {
+        let proof = try tree5.generateProof(alloc, idx5);
         defer proof.deinit(alloc);
-        expect_eq(verifyProof(root5, leaves5[i5], proof), true);
-        i5 = i5 + 1;
+        expect_eq(verifyProof(root5, leaves5[idx5], proof), true);
+        idx5 = idx5 + 1;
     }
 
     const leaves7: [7][]const u8 = [ "a", "b", "c", "d", "e", "f", "g" ];
@@ -80,16 +80,16 @@ test("odd leaves (5 and 7) full proof generation and verification") {
     expect_eq(tree7.leafCount(), 7);
     const root7 = tree7.rootHash();
 
-    let i7: usize = 0;
-    while (i7 < leaves7.len) {
-        let proof = try tree7.generateProof(alloc, i7);
+    let idx7: usize = 0;
+    while (idx7 < leaves7.len) {
+        let proof = try tree7.generateProof(alloc, idx7);
         defer proof.deinit(alloc);
-        expect_eq(verifyProof(root7, leaves7[i7], proof), true);
-        i7 = i7 + 1;
+        expect_eq(verifyProof(root7, leaves7[idx7], proof), true);
+        idx7 = idx7 + 1;
     }
-}
+});
 
-test("power-of-two leaves (8) and tamper rejection") {
+test("power-of-two leaves (8) and tamper rejection", () => {
     const alloc = std.testing.allocator;
 
     const leaves8: [8][]const u8 = [ "0", "1", "2", "3", "4", "5", "6", "7" ];
@@ -99,13 +99,13 @@ test("power-of-two leaves (8) and tamper rejection") {
     const root = tree.rootHash();
 
     // Verify all 8 leaves
-    let i8: usize = 0;
-    while (i8 < leaves8.len) {
-        let proof = try tree.generateProof(alloc, i8);
+    let idx8: usize = 0;
+    while (idx8 < leaves8.len) {
+        let proof = try tree.generateProof(alloc, idx8);
         defer proof.deinit(alloc);
         expect_eq(proof.steps.len, 3);
-        expect_eq(verifyProof(root, leaves8[i8], proof), true);
-        i8 = i8 + 1;
+        expect_eq(verifyProof(root, leaves8[idx8], proof), true);
+        idx8 = idx8 + 1;
     }
 
     // Tampered leaf data
@@ -136,9 +136,9 @@ test("power-of-two leaves (8) and tamper rejection") {
         .steps = bad_steps,
     };
     expect_eq(verifyProof(root, "2", tampered_sib_proof), false);
-}
+});
 
-test("cap.merkle_tree dynamic mount and out-of-bounds error") {
+test("cap.merkle_tree dynamic mount and out-of-bounds error", () => {
     const alloc = std.testing.allocator;
 
     const leaves: [3][]const u8 = [ "alice", "bob", "carol" ];
@@ -153,4 +153,4 @@ test("cap.merkle_tree dynamic mount and out-of-bounds error") {
 
     const oob_res = tree.generateProof(alloc, 3);
     expect_eq(std.meta.isError(oob_res), true);
-}
+});

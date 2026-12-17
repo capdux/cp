@@ -31,6 +31,90 @@ impl<'a> Parser<'a> {
         }
     }
 
+    fn is_type_like_call_callee(callee: &Expr) -> bool {
+        match callee {
+            Expr::Ident(id) => id
+                .sym
+                .trim_start_matches('_')
+                .chars()
+                .next()
+                .map_or(false, |c| c.is_uppercase()),
+            Expr::Member(m) => m
+                .prop
+                .sym
+                .trim_start_matches('_')
+                .chars()
+                .next()
+                .map_or(false, |c| c.is_uppercase()),
+            _ => false,
+        }
+    }
+
+    fn looks_like_call_struct_lit_brace(&mut self, callee: &Expr) -> bool {
+        if self.peek() != Some(&Token::LBrace) {
+            return false;
+        }
+        if matches!(self.peek_next(), Some(Token::Dot)) {
+            return true;
+        }
+        if !Self::is_type_like_call_callee(callee) {
+            return false;
+        }
+        if matches!(self.peek_next(), Some(Token::RBrace)) {
+            return true;
+        }
+        let mut probe = self.clone_lookahead();
+        if probe.bump().is_err() {
+            return false;
+        }
+        if probe.parse_ident().is_ok() {
+            return matches!(probe.peek(), Some(Token::Colon));
+        }
+        false
+    }
+
+    fn parse_call_struct_lit(&mut self, call_start: usize, end: usize) -> ParseResult<Expr> {
+        let full_ty_sym = self.input[call_start..end].trim().to_string();
+        self.bump()?; // consume '{'
+        let mut fields = Vec::new();
+        while self.peek() != Some(&Token::RBrace) && self.peek().is_some() {
+            if self.peek() == Some(&Token::Dot) {
+                self.bump()?;
+            }
+            let key = self.parse_ident()?;
+            if self.peek() == Some(&Token::Colon) || self.peek() == Some(&Token::Assign) {
+                self.bump()?;
+            } else {
+                self.expect(Token::Colon)?;
+            }
+            let val = self.parse_expr()?;
+            fields.push(EnumInitField { key, val });
+            if self.peek() == Some(&Token::Comma) {
+                self.bump()?;
+            }
+        }
+        let init_end = self.expect(Token::RBrace)?.end;
+        Ok(Expr::EnumInit(EnumInitExpr {
+            span: Span {
+                start: call_start,
+                end: init_end,
+            },
+            enum_name: Ident {
+                span: Span {
+                    start: call_start,
+                    end,
+                },
+                sym: full_ty_sym,
+            },
+            variant_name: Ident {
+                span: Span { start: end, end },
+                sym: String::new(),
+            },
+            fields: Some(fields),
+            tuple_args: None,
+        }))
+    }
+
     pub(super) fn parse_expr(&mut self) -> ParseResult<Expr> {
         if self.recursion_depth >= 64 {
             return Err(ParseError::Generic(
@@ -150,50 +234,12 @@ impl<'a> Parser<'a> {
                         args,
                         is_comptime,
                     });
-                    if self.peek() == Some(&Token::LBrace)
-                        && matches!(self.peek_next(), Some(Token::Dot))
-                    {
-                        let full_ty_sym = self.input[call_start..end].trim().to_string();
-                        self.bump()?; // consume '{'
-                        let mut fields = Vec::new();
-                        while self.peek() != Some(&Token::RBrace) && self.peek().is_some() {
-                            if self.peek() == Some(&Token::Dot) {
-                                self.bump()?;
-                            }
-                            let key = self.parse_ident()?;
-                            if self.peek() == Some(&Token::Colon)
-                                || self.peek() == Some(&Token::Assign)
-                            {
-                                self.bump()?;
-                            } else {
-                                self.expect(Token::Colon)?;
-                            }
-                            let val = self.parse_expr()?;
-                            fields.push(EnumInitField { key, val });
-                            if self.peek() == Some(&Token::Comma) {
-                                self.bump()?;
-                            }
-                        }
-                        let init_end = self.expect(Token::RBrace)?.end;
-                        left = Expr::EnumInit(EnumInitExpr {
-                            span: Span {
-                                start: call_start,
-                                end: init_end,
-                            },
-                            enum_name: Ident {
-                                span: Span {
-                                    start: call_start,
-                                    end,
-                                },
-                                sym: full_ty_sym,
-                            },
-                            variant_name: Ident {
-                                span: Span { start: end, end },
-                                sym: String::new(),
-                            },
-                            fields: Some(fields),
-                            tuple_args: None,
-                        });
+                    let is_call_struct_lit = match &left {
+                        Expr::Call(c) => self.looks_like_call_struct_lit_brace(&c.callee),
+                        _ => false,
+                    };
+                    if is_call_struct_lit {
+                        left = self.parse_call_struct_lit(call_start, end)?;
                     }
                 }
                 Some(Token::QuestionDot) => {
@@ -1198,50 +1244,12 @@ impl<'a> Parser<'a> {
                         args,
                         is_comptime,
                     });
-                    if self.peek() == Some(&Token::LBrace)
-                        && matches!(self.peek_next(), Some(Token::Dot))
-                    {
-                        let full_ty_sym = self.input[call_start..end].trim().to_string();
-                        self.bump()?; // consume '{'
-                        let mut fields = Vec::new();
-                        while self.peek() != Some(&Token::RBrace) && self.peek().is_some() {
-                            if self.peek() == Some(&Token::Dot) {
-                                self.bump()?;
-                            }
-                            let key = self.parse_ident()?;
-                            if self.peek() == Some(&Token::Colon)
-                                || self.peek() == Some(&Token::Assign)
-                            {
-                                self.bump()?;
-                            } else {
-                                self.expect(Token::Colon)?;
-                            }
-                            let val = self.parse_expr()?;
-                            fields.push(EnumInitField { key, val });
-                            if self.peek() == Some(&Token::Comma) {
-                                self.bump()?;
-                            }
-                        }
-                        let init_end = self.expect(Token::RBrace)?.end;
-                        left = Expr::EnumInit(EnumInitExpr {
-                            span: Span {
-                                start: call_start,
-                                end: init_end,
-                            },
-                            enum_name: Ident {
-                                span: Span {
-                                    start: call_start,
-                                    end,
-                                },
-                                sym: full_ty_sym,
-                            },
-                            variant_name: Ident {
-                                span: Span { start: end, end },
-                                sym: String::new(),
-                            },
-                            fields: Some(fields),
-                            tuple_args: None,
-                        });
+                    let is_call_struct_lit = match &left {
+                        Expr::Call(c) => self.looks_like_call_struct_lit_brace(&c.callee),
+                        _ => false,
+                    };
+                    if is_call_struct_lit {
+                        left = self.parse_call_struct_lit(call_start, end)?;
                     }
                 }
                 Some(Token::QuestionDot) => {

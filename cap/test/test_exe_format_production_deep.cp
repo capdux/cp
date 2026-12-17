@@ -34,7 +34,7 @@ fn putU64Le(buf: []u8, off: usize, val: u64) {
     }
 }
 
-test("exe_format: magic detection for 5 formats and malformed header bounds") {
+test("exe_format: magic detection for 5 formats and malformed header bounds", () => {
     // 1. ELF64 & ELF32
     let elf64_buf: [64]u8 = [0; 64];
     elf64_buf[0] = 0x7F;
@@ -95,9 +95,9 @@ test("exe_format: magic detection for 5 formats and malformed header bounds") {
     let oob_err = false;
     * = parseElf64Header(elf64_buf[0..]) catch { oob_err = true; };
     expect_eq(oob_err, true);
-}
+});
 
-test("exe_format: synthetic ELF64 section table, shstrtab and findElf64Section") {
+test("exe_format: synthetic ELF64 section table, shstrtab and findElf64Section", () => {
     const alloc = std.testing.allocator;
     // Layout:
     // [0..64): Elf64_Ehdr
@@ -164,9 +164,9 @@ test("exe_format: synthetic ELF64 section table, shstrtab and findElf64Section")
 
     const missing = findElf64Section(elf[0..], ".missing")?;
     expect_eq(missing == null, true);
-}
+});
 
-test("exe_format: synthetic PE32+ and Mach-O 64 header & architecture") {
+test("exe_format: synthetic PE32+ and Mach-O 64 header & architecture", () => {
     // Synthetic PE32+ (ARM64)
     let pe: [256]u8 = [0; 256];
     pe[0] = 'M';
@@ -200,9 +200,9 @@ test("exe_format: synthetic PE32+ and Mach-O 64 header & architecture") {
     expect_eq(mo_info.arch, ExeArch.X86_64);
     expect_eq(mo_info.ncmds, 2);
     expect_eq(mo_info.sizeofcmds, 32);
-}
+});
 
-test("exe_format: StandaloneTrailer append, zero-copy extract & tamper interception") {
+test("exe_format: StandaloneTrailer append, zero-copy extract & tamper interception", () => {
     const alloc = std.testing.allocator;
     const base_exe = "\x7FELF\x02\x01\x01\x00DUMMY_EXE";
     const payload = "{\"entry\":\"main.cp\",\"version\":1}";
@@ -220,9 +220,9 @@ test("exe_format: StandaloneTrailer append, zero-copy extract & tamper intercept
     let tampered = false;
     * = extractStandaloneTrailer(bundled, magic) catch { tampered = true; };
     expect_eq(tampered, true);
-}
+});
 
-test("exe_format: cap.exe_format dynamic mount & zero leak") {
+test("exe_format: cap.exe_format dynamic mount & zero leak", () => {
     const alloc = std.testing.allocator;
     const wasm_hdr: [8]u8 = [0x00, 'a', 's', 'm', 1, 0, 0, 0];
     expect_eq(cap.binfmt.detectExeKind(wasm_hdr[0..]), ExeKind.Wasm);
@@ -233,4 +233,4 @@ test("exe_format: cap.exe_format dynamic mount & zero leak") {
 
     const extracted = cap.binfmt.extractStandaloneTrailer(bundled, magic)?;
     expect_eq(std.mem.eql(u8, extracted.payload, "PAYLOAD"), true);
-}
+});

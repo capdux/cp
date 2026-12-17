@@ -302,3 +302,12 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 41a)
 - `cpc/src/codegen/{mod.rs,stmt.rs,decl_class.rs,expr/error_flow.rs}`（已同步 `cpc_dev` 并原子部署 Release `cpc`）：`escape_zig_ident` 补全 `addrspace`/`allowzero`/`anyframe`/`callconv`/`packed`；新增 `generate_expr_with_expected_field_type` + `subst_type_simple` 接入结构体默认值与字面量字段降级。
+
+### 新增 (Added — 2026-12-18 Batch 42a)
+- `cap/test/testCpcGenericStructLitArgAndIfCaptureTry.cp`：新增 `cpc` 实参内 Zig 风格泛型结构体字面量 `Node(i32){ ... }` 与 `if (m := fallibleOptFn()?)` 保形解包永久回归测试（2/2 PASS）。
+
+### 修改 (Changed — 2026-12-18 Batch 42a)
+- `cpc/src/parser/expr.rs`（已同步 `cpc_dev` 并原子部署 Release `cpc`）：新增 `is_type_like_call_callee`/`looks_like_call_struct_lit_brace`/`parse_call_struct_lit`，使实参中的 `Type(Args){ field: val }` / `Type(Args){}` 正确解析为单一 `Expr::EnumInit` 而非拆分为双实参，同时零影响小写函数调用与控制流块。
+
+### 修改 (Changed — 2026-12-18 Batch 44b)
+- `lib/crypto/merkle.cp`、`lib/ds/exactMatcher.cp`、`lib/editorconfig/editorconfig.cp`、`lib/math/ekf.cp`、`lib/net/{wgNoise,wgReplay}.cp`、`lib/sys/{edid,errnoMap}.cp` 与 12 个 `test_{eap,ebml,edf,ekf,eot,errno_map,exe_format,expr,merkle,merkle_tree,noise,wireguard}_production_deep.cp`：完成 `exactMatcher` Zig 0.17 `@Int`、`wgNoise` `X25519.KeyPair.generate(io)`、`errnoMap` `@typeInfo` 迁移，`merkle` struct 值语义、`wgReplay` `pub error WgError` 与 `ekf` Merwe UKF 数值稳定性加固，Crypto/Noise/WireGuard & E/F 深度矩阵 **30/30 PASS**（原 15/30）。

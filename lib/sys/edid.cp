@@ -56,7 +56,8 @@ pub fn decodePnpId(raw_be: u16): [3]u8 {
     const c0 = (((raw_be >> 10) & 0x1F) + 0x40) as u8;
     const c1 = (((raw_be >> 5) & 0x1F) + 0x40) as u8;
     const c2 = ((raw_be & 0x1F) + 0x40) as u8;
-    return [c0, c1, c2];
+    const out: [3]u8 = [c0, c1, c2];
+    return out;
 }
 
 /// Encodes a 3-letter uppercase ASCII PNP manufacturer ID (`'A'..'Z'`) into a 16-bit big-endian value.

@@ -67,7 +67,7 @@ fn diffRec(
     level: usize,
     idx: usize,
     out: *std.ArrayListUnmanaged(usize),
-): ! MerkleError {
+): void ! MerkleError {
     const shift: u6 = if (level >= 63) 63 else (level as u6);
     const start: usize = idx << shift;
     const span: usize = (1 as usize) << shift;
@@ -110,7 +110,7 @@ fn diffRec(
     diffRec(alloc, a, b, level - 1, idx * 2 + 1, out)?;
 }
 
-pub class MerkleTree {
+pub struct MerkleTree {
     alloc: std.mem.Allocator;
     levels: [][][32]u8;
     leaf_count: usize;

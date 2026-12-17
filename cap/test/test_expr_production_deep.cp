@@ -14,7 +14,7 @@ import {
     eval,
 } from "cap:compiler";
 
-fn expectNumClose(actual: f64, expected: f64) {
+fn expectNumClose(actual: f64, expected: f64): !void {
     const diff = @abs(actual - expected);
     expect_eq(diff < 0.000000001, true);
 }
@@ -26,31 +26,31 @@ fn testArithmeticUnaryTernaryAndFloat(): !void {
 
     // Precedence and parentheses
     const v1 = eval("1 + 2 * 3", ctx)?;
-    expectNumClose(v1.asNumber().?, 7.0);
+    expectNumClose(v1.asNumber().?, 7.0)?;
 
     const v2 = eval("(1 + 2) * 3", ctx)?;
-    expectNumClose(v2.asNumber().?, 9.0);
+    expectNumClose(v2.asNumber().?, 9.0)?;
 
     const v3 = eval("20 - 12 / 3 + 7 % 4", ctx)?;
-    expectNumClose(v3.asNumber().?, 19.0);
+    expectNumClose(v3.asNumber().?, 19.0)?;
 
     // Unary minus and logical not
     const v4 = eval("--5 + -(2 + 3)", ctx)?;
-    expectNumClose(v4.asNumber().?, 0.0);
+    expectNumClose(v4.asNumber().?, 0.0)?;
 
     const v5 = eval("!false && !(10 < 5)", ctx)?;
     expect_eq(v5.asBool().?, true);
 
     // Scientific notation and floating-point precision
     const vf = eval("1.5e2 * 2.0 + 2.5e-1 - 0.25", ctx)?;
-    expectNumClose(vf.asNumber().?, 300.0);
+    expectNumClose(vf.asNumber().?, 300.0)?;
 
     // Ternary conditional with lazy branch evaluation
     const vt1 = eval("10 > 5 ? 42 : (1 / 0)", ctx)?;
-    expectNumClose(vt1.asNumber().?, 42.0);
+    expectNumClose(vt1.asNumber().?, 42.0)?;
 
     const vt2 = eval("false ? (1 / 0) : 99", ctx)?;
-    expectNumClose(vt2.asNumber().?, 99.0);
+    expectNumClose(vt2.asNumber().?, 99.0)?;
 }
 
 fn testContextVarsStringsAndBuiltins(): !void {
@@ -76,15 +76,15 @@ fn testContextVarsStringsAndBuiltins(): !void {
     expect_eq(joined.asString().?, "tier:enterprise_v2\nok");
 
     // Built-in math & string functions
-    expectNumClose((eval("min(10, 3.5, 7)", ctx)?).asNumber().?, 3.5);
-    expectNumClose((eval("max(10, 3.5, 22)", ctx)?).asNumber().?, 22.0);
-    expectNumClose((eval("abs(-42.5)", ctx)?).asNumber().?, 42.5);
-    expectNumClose((eval("floor(3.9)", ctx)?).asNumber().?, 3.0);
-    expectNumClose((eval("ceil(3.1)", ctx)?).asNumber().?, 4.0);
-    expectNumClose((eval("round(3.6)", ctx)?).asNumber().?, 4.0);
-    expectNumClose((eval("clamp(user.score, 0, 80)", ctx)?).asNumber().?, 80.0);
-    expectNumClose((eval("clamp(-5, 0, 80)", ctx)?).asNumber().?, 0.0);
-    expectNumClose((eval("len(user.tier)", ctx)?).asNumber().?, 13.0);
+    expectNumClose((eval("min(10, 3.5, 7)", ctx)?).asNumber().?, 3.5)?;
+    expectNumClose((eval("max(10, 3.5, 22)", ctx)?).asNumber().?, 22.0)?;
+    expectNumClose((eval("abs(-42.5)", ctx)?).asNumber().?, 42.5)?;
+    expectNumClose((eval("floor(3.9)", ctx)?).asNumber().?, 3.0)?;
+    expectNumClose((eval("ceil(3.1)", ctx)?).asNumber().?, 4.0)?;
+    expectNumClose((eval("round(3.6)", ctx)?).asNumber().?, 4.0)?;
+    expectNumClose((eval("clamp(user.score, 0, 80)", ctx)?).asNumber().?, 80.0)?;
+    expectNumClose((eval("clamp(-5, 0, 80)", ctx)?).asNumber().?, 0.0)?;
+    expectNumClose((eval("len(user.tier)", ctx)?).asNumber().?, 13.0)?;
     expect_eq((eval("contains(user.tier, 'prise')", ctx)?).asBool().?, true);
     expect_eq((eval("startsWith(user.tier, 'ent')", ctx)?).asBool().?, true);
     expect_eq((eval("startsWith(user.tier, 'pro')", ctx)?).asBool().?, false);
@@ -228,7 +228,7 @@ fn testCapNamespaceAndZeroLeak(): !void {
     defer valid.deinit();
 
     const r1 = valid.eval(ctx)?;
-    expectNumClose(r1.asNumber().?, 20.0);
+    expectNumClose(r1.asNumber().?, 20.0)?;
 
     const r2 = cap.compiler.eval("startsWith(agent.mode, 'pro') && len(agent.mode) == 10", ctx)?;
     expect_eq(r2.asBool().?, true);
