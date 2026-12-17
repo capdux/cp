@@ -173,3 +173,13 @@
 
 - **思路**：清扫 15 个 Cache/LRU/Raft/Metrics/PromQL/Logger/Pipeline/SkipList 套件与 16 个 `prompt_*` AI 工程套件（原 22/31 → **31/31 PASS**），修复 7 个标准库缺陷（`logger/kv` trait 冲突、`ml/logreg` 可变切片解引用、`raft/types`、`sys/pipeline`、`time/prometheus`、`time/promql`）。
 - **验证**：31 个深度套件联合跑测 **31/31 PASS**（25.3s），已提交推送。
+
+## 2026-12-18 (Batch 32a) — `cpc` `!expr?` 优先级 & `test("...", () => { ... })` 自动可失败上下文修复
+
+- **思路**：将后缀 `?` 纳入 `parse_postfix_expr`（避让 `&x?!` 与 `expr ? fallback`），根治 `!expr?` 被误解析为 `(!expr)?`；在 `test(...)` 箭头回调降级时默认赋予 `ErrorUnion(Void)` 返回类型上下文，让测试用例无需额外包装 `fn run(): !void` 即可直接写 `fallibleFn()?`。
+- **验证**：Release `cpc` 原子部署生效，`testCpcUnaryBangQuestionAndTestTry.cp` **3/3 PASS** + `testCpcErrOptTryAndFallibleLambda.cp` **3/3 PASS**，已提交推送。
+
+## 2026-12-18 (Batch 32b) — MCP/BPE/Eval/FSM & Vector-RAG (41/41) 深度套件全绿
+
+- **思路**：清扫 15 个 MCP/BPE/Eval/FSM/LLMNR 与 26 个 Vector/HNSW/Quantization/RAG/Reranker 深度套件（原 31/41 → **41/41 PASS**），修复 `BpeError`、`llmnr`、`mcp/server`、`filtHnsw`/`raptor` 等 5 个标准库文件并验证 Charikar SimHash 基准阈值。
+- **验证**：41 个深度套件联合跑测 **41/41 PASS**（34.4s），已提交推送。

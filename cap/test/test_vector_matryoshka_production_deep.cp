@@ -162,7 +162,7 @@ fn testTwoStageCosineMatchesBruteForceAndSpeedup()! {
     // Plant doc 19 (slightly perturbed coarse, exact fine tail -> must beat doc 7 after Stage-2!)
     j = 0;
     while (j < coarse_dim) : (j += 1) {
-        full_corpus[19 * full_dim + j] = query[j] * 0.95 + (if (j == 0) 0.2 else 0.0);
+        full_corpus[19 * full_dim + j] = query[j] * 0.95 + (if (j == 0) 0.2 as f32 else 0.0 as f32);
     }
     while (j < full_dim) : (j += 1) {
         full_corpus[19 * full_dim + j] = query[j];
@@ -171,7 +171,7 @@ fn testTwoStageCosineMatchesBruteForceAndSpeedup()! {
     // Plant doc 42 (strong 3rd match)
     j = 0;
     while (j < full_dim) : (j += 1) {
-        full_corpus[42 * full_dim + j] = query[j] * 0.7 + (if (j % 4 == 0) 0.5 else -0.2);
+        full_corpus[42 * full_dim + j] = query[j] * 0.7 + (if (j % 4 == 0) 0.5 as f32 else -0.2 as f32);
     }
 
     let coarse_bank: [1024]f32 = [0.0; 1024]; // 64 * 16
@@ -274,7 +274,7 @@ fn testTwoStageL2MatchesBruteForce()! {
     let k: usize = 0;
     while (k < full_dim) : (k += 1) {
         query[k] = full_corpus[5 * full_dim + k] + 0.05;
-        full_corpus[11 * full_dim + k] = query[k] + (if (k < coarse_dim) 0.01 else 0.4);
+        full_corpus[11 * full_dim + k] = query[k] + (if (k < coarse_dim) 0.01 as f32 else 0.4 as f32);
         if (k < coarse_dim) {
             coarse_bank[11 * coarse_dim + k] = full_corpus[11 * full_dim + k];
         }

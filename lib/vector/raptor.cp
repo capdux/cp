@@ -1032,7 +1032,7 @@ pub struct RaptorTree {
 
         const limit: usize = if (top_k < out_hits.len) top_k else out_hits.len;
         let cand_slice: []RaptorScoredSlot = candidates[0..cand_count];
-        return _.finalizeCandidatesToHits(*cand_slice, cand_count, fusion, limit, out_hits);
+        return _.finalizeCandidatesToHits(cand_slice, cand_count, fusion, limit, out_hits);
     }
 
     /// **Tree Traversal Mode**: routes top-down from `max_level` to `0`, keeping only the top
@@ -1112,7 +1112,7 @@ pub struct RaptorTree {
             if (level_cnt == 0) break;
 
             let level_slice: []RaptorScoredSlot = level_scored[0..level_cnt];
-            sortScoredByRawSimDesc(*level_slice, level_cnt);
+            sortScoredByRawSimDesc(level_slice, level_cnt);
 
             const keep: usize = if (beam_per_level < level_cnt) beam_per_level else level_cnt;
             let next_frontier: [RAPTOR_MAX_NODES]u16 = undefined;
@@ -1156,7 +1156,7 @@ pub struct RaptorTree {
 
         const limit: usize = if (top_k < out_hits.len) top_k else out_hits.len;
         let col_slice: []RaptorScoredSlot = collected[0..collected_count];
-        return _.finalizeCandidatesToHits(*col_slice, collected_count, fusion, limit, out_hits);
+        return _.finalizeCandidatesToHits(col_slice, collected_count, fusion, limit, out_hits);
     }
 
     /// Unified retrieval entry point dispatching `collapsed_tree` or `tree_traversal`.

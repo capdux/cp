@@ -1,4 +1,5 @@
 // Production Deep Test Suite for cap:vector RAPTOR Hierarchical Summary Tree (lib/vector/raptor_tree.cp)
+const std = @import("std");
 import { test, expect_eq, expect_true } from "cap:test";
 import {
     RAPTOR_MAX_NODES,
@@ -27,7 +28,7 @@ test("raptor_tree: multi-level build, children mean synthesis & iterative BFS/DF
         dim: 4,
         max_nodes: 32,
     };
-    let tree = RaptorTree.init(cfg, *vec_slice) ?? return;
+    let tree = RaptorTree.init(cfg, vec_slice) ?? return;
 
     const e_a1: [4]f32 = [1.0, 0.0, 0.0, 0.0];
     const e_a2: [4]f32 = [0.8, 0.6, 0.0, 0.0];
@@ -76,7 +77,7 @@ test("raptor_tree: multi-level build, children mean synthesis & iterative BFS/DF
     // Iterative BFS from root: root -> s_a, s_b -> l0, l1, l2, l3
     let bfs_out: [16]u16 = [RAPTOR_NO_NODE; 16];
     let bfs_s: []u16 = bfs_out[0..];
-    const bfs_n = tree.traverseBfs(root, *bfs_s);
+    const bfs_n = tree.traverseBfs(root, bfs_s);
     expect_eq(bfs_n, 7 as usize);
     expect_eq(bfs_out[0], root);
     expect_eq(bfs_out[1], s_a);
@@ -89,7 +90,7 @@ test("raptor_tree: multi-level build, children mean synthesis & iterative BFS/DF
     // Iterative pre-order DFS from root: root -> s_a -> l0 -> l1 -> s_b -> l2 -> l3
     let dfs_out: [16]u16 = [RAPTOR_NO_NODE; 16];
     let dfs_s: []u16 = dfs_out[0..];
-    const dfs_n = tree.traverseDfs(root, *dfs_s);
+    const dfs_n = tree.traverseDfs(root, dfs_s);
     expect_eq(dfs_n, 7 as usize);
     expect_eq(dfs_out[0], root);
     expect_eq(dfs_out[1], s_a);
@@ -102,7 +103,7 @@ test("raptor_tree: multi-level build, children mean synthesis & iterative BFS/DF
     // Ancestors of l1: s_a -> root
     let anc_out: [8]u16 = [RAPTOR_NO_NODE; 8];
     let anc_s: []u16 = anc_out[0..];
-    const anc_n = tree.collectAncestors(l1, *anc_s);
+    const anc_n = tree.collectAncestors(l1, anc_s);
     expect_eq(anc_n, 2 as usize);
     expect_eq(anc_out[0], s_a);
     expect_eq(anc_out[1], root);
@@ -119,7 +120,7 @@ test("raptor_tree: incremental cosine cluster assignment & FMA centroid update",
         max_nodes: 16,
         cluster_sim_threshold: 0.70,
     };
-    let tree = RaptorTree.init(cfg, *vec_slice) ?? return;
+    let tree = RaptorTree.init(cfg, vec_slice) ?? return;
 
     const empty_ch: [0]u16 = [];
     const c_x_vec: [4]f32 = [1.0, 0.0, 0.0, 0.0];
@@ -180,7 +181,7 @@ test("raptor_tree: collapsed tree joint retrieval with linear & RRF level-weight
         max_nodes: 16,
         rrf_k: 10.0,
     };
-    let tree = RaptorTree.init(cfg, *vec_slice) ?? return;
+    let tree = RaptorTree.init(cfg, vec_slice) ?? return;
 
     const e_leaf_best: [4]f32 = [1.0, 0.0, 0.0, 0.0];
     const e_leaf_mid: [4]f32 = [0.7, 0.7, 0.0, 0.0];
@@ -199,26 +200,26 @@ test("raptor_tree: collapsed tree joint retrieval with linear & RRF level-weight
     let hits_s: []RaptorSearchHit = hits[0..];
 
     // Equal weights: linear_weighted puts leaf 1 (sim=1.0) ahead of summary 10 (sim~0.9)
-    const n1 = tree.search(q[0..], RaptorSearchMode.collapsed_tree, RaptorScoreFusion.linear_weighted, 4, 2, *hits_s);
+    const n1 = tree.search(q[0..], RaptorSearchMode.collapsed_tree, RaptorScoreFusion.linear_weighted, 4, 2, hits_s);
     expect_eq(n1, 4 as usize);
     expect_eq(hits[0].node_id, 1 as u32);
     expect_eq(hits[1].node_id, 10 as u32);
 
     // Boost Level 1 summary weight to 2.0 -> summary 10 (2.0 * 0.9 = 1.8) overtakes leaf 1 (1.0 * 1.0 = 1.0)
     expect_true(tree.setLevelWeight(1, 2.0));
-    const n2 = tree.search(q[0..], RaptorSearchMode.collapsed_tree, RaptorScoreFusion.linear_weighted, 4, 2, *hits_s);
+    const n2 = tree.search(q[0..], RaptorSearchMode.collapsed_tree, RaptorScoreFusion.linear_weighted, 4, 2, hits_s);
     expect_eq(n2, 4 as usize);
     expect_eq(hits[0].node_id, 10 as u32);
     expect_eq(hits[1].node_id, 1 as u32);
 
     // RRF mode: summary 10 is rank 1 in Level 1 -> 2.0 / (10 + 1) = 0.1818 > leaf 1 (1.0 / 11 = 0.0909)
-    const n3 = tree.search(q[0..], RaptorSearchMode.collapsed_tree, RaptorScoreFusion.reciprocal_rank, 4, 2, *hits_s);
+    const n3 = tree.search(q[0..], RaptorSearchMode.collapsed_tree, RaptorScoreFusion.reciprocal_rank, 4, 2, hits_s);
     expect_eq(n3, 4 as usize);
     expect_eq(hits[0].node_id, 10 as u32);
     expect_true(approxEqF32(hits[0].fused_score, 2.0 / 11.0, 1.0e-5));
 
     // Level-range filtered collapsed search: Level 0 only
-    const n_leaf_only = tree.searchCollapsed(q[0..], 4, RaptorScoreFusion.linear_weighted, 0, 0, *hits_s);
+    const n_leaf_only = tree.searchCollapsed(q[0..], 4, RaptorScoreFusion.linear_weighted, 0, 0, hits_s);
     expect_eq(n_leaf_only, 2 as usize);
     expect_eq(hits[0].level, 0 as u8);
     expect_eq(hits[1].level, 0 as u8);
@@ -234,7 +235,7 @@ test("raptor_tree: tree traversal top-down beam pruning vs collapsed tree", fn()
         dim: 4,
         max_nodes: 32,
     };
-    let tree = RaptorTree.init(cfg, *vec_slice) ?? return;
+    let tree = RaptorTree.init(cfg, vec_slice) ?? return;
 
     // Branch A (aligned with X)
     const e_a_leaf1: [4]f32 = [0.95, 0.31, 0.0, 0.0];
@@ -263,7 +264,7 @@ test("raptor_tree: tree traversal top-down beam pruning vs collapsed tree", fn()
     let hits_s: []RaptorSearchHit = hits[0..];
 
     // Tree Traversal with beam_per_level = 1 prunes Branch B at root level -> node 3 (outlier) is NOT visited
-    const n_tt = tree.searchTreeTraversal(q[0..], 1, 8, RaptorScoreFusion.linear_weighted, *hits_s);
+    const n_tt = tree.searchTreeTraversal(q[0..], 1, 8, RaptorScoreFusion.linear_weighted, hits_s);
     expect_eq(n_tt, 3 as usize); // root 100 -> summary 10 -> best leaf 1
     let saw_branch_b: bool = false;
     let i: usize = 0;
@@ -275,7 +276,7 @@ test("raptor_tree: tree traversal top-down beam pruning vs collapsed tree", fn()
     expect_true(!saw_branch_b);
 
     // Collapsed Tree evaluates all nodes flatly -> finds outlier leaf 3
-    const n_col = tree.searchCollapsed(q[0..], 4, RaptorScoreFusion.linear_weighted, 0, 2, *hits_s);
+    const n_col = tree.searchCollapsed(q[0..], 4, RaptorScoreFusion.linear_weighted, 0, 2, hits_s);
     expect_eq(n_col, 4 as usize);
     let saw_outlier: bool = false;
     let j: usize = 0;
@@ -292,7 +293,7 @@ test("raptor_tree: duplicate child deduplication & deterministic tie-breaking", 
     let vec_buf: [64]f32 = [0.0; 64];
     let vec_slice: []f32 = vec_buf[0..];
     const cfg = RaptorTreeConfig{ dim: 4, max_nodes: 16 };
-    let tree = RaptorTree.init(cfg, *vec_slice) ?? return;
+    let tree = RaptorTree.init(cfg, vec_slice) ?? return;
 
     const identical: [4]f32 = [1.0, 0.0, 0.0, 0.0];
     // Insert with descending node_ids to verify tie-breaking sorts ascending by node_id
@@ -313,7 +314,7 @@ test("raptor_tree: duplicate child deduplication & deterministic tie-breaking", 
 
     let hits: [4]RaptorSearchHit = [RaptorSearchHit{}; 4];
     let hits_s: []RaptorSearchHit = hits[0..];
-    const n = tree.searchCollapsed(identical[0..], 4, RaptorScoreFusion.linear_weighted, 0, 1, *hits_s);
+    const n = tree.searchCollapsed(identical[0..], 4, RaptorScoreFusion.linear_weighted, 0, 1, hits_s);
     expect_eq(n, 4 as usize);
     // All scores tie at 1.0 -> deterministic ascending node_id order: 10, 20, 30, 50
     expect_eq(hits[0].node_id, 10 as u32);
@@ -333,7 +334,7 @@ test("raptor_tree: high-dimension (>512D) scale-invariant retrieval", fn() {
         dim: DIM,
         max_nodes: 4,
     };
-    let tree = RaptorTree.init(cfg, *vec_slice) ?? return;
+    let tree = RaptorTree.init(cfg, vec_slice) ?? return;
 
     let v0: [600]f32 = [0.0; 600];
     let v1: [600]f32 = [0.0; 600];
@@ -351,7 +352,7 @@ test("raptor_tree: high-dimension (>512D) scale-invariant retrieval", fn() {
 
     let hits: [3]RaptorSearchHit = [RaptorSearchHit{}; 3];
     let hits_s: []RaptorSearchHit = hits[0..];
-    const n = tree.searchCollapsed(q[0..], 3, RaptorScoreFusion.linear_weighted, 0, 1, *hits_s);
+    const n = tree.searchCollapsed(q[0..], 3, RaptorScoreFusion.linear_weighted, 0, 1, hits_s);
     expect_eq(n, 3 as usize);
     expect_eq(hits[0].node_id, 1 as u32);
     expect_true(approxEqF32(hits[0].raw_similarity, 1.0, 1.0e-5));
@@ -365,7 +366,7 @@ test("raptor_tree: re-attachment, level-inversion prevention & reset reuse", fn(
     let vec_buf: [64]f32 = [0.0; 64];
     let vec_slice: []f32 = vec_buf[0..];
     const cfg = RaptorTreeConfig{ dim: 4, max_nodes: 16 };
-    let tree = RaptorTree.init(cfg, *vec_slice) ?? return;
+    let tree = RaptorTree.init(cfg, vec_slice) ?? return;
 
     const v: [4]f32 = [1.0, 0.0, 0.0, 0.0];
     const l0 = tree.addLeaf(1, v[0..], 10) ?? RAPTOR_NO_NODE;
@@ -409,20 +410,20 @@ test("raptor_tree: strict boundary guards (config, NaN/Inf, zero vec, empty quer
     let tiny_s: []f32 = tiny_buf[0..];
 
     // Invalid configs
-    expect_true(RaptorTree.init(RaptorTreeConfig{ dim: 0, max_nodes: 2 }, *tiny_s) == null);
-    expect_true(RaptorTree.init(RaptorTreeConfig{ dim: 4, max_nodes: 0 }, *tiny_s) == null);
-    expect_true(RaptorTree.init(RaptorTreeConfig{ dim: 4, max_nodes: RAPTOR_MAX_NODES + 1 }, *tiny_s) == null);
-    expect_true(RaptorTree.init(RaptorTreeConfig{ dim: 4, max_nodes: 3 }, *tiny_s) == null); // buf only fits 2*4=8
-    expect_true(RaptorTree.init(RaptorTreeConfig{ dim: 4, max_nodes: 2, rrf_k: 0.0 }, *tiny_s) == null);
-    expect_true(RaptorTree.init(RaptorTreeConfig{ dim: 4, max_nodes: 2, cluster_sim_threshold: 1.5 }, *tiny_s) == null);
+    expect_true(RaptorTree.init(RaptorTreeConfig{ dim: 0, max_nodes: 2 }, tiny_s) == null);
+    expect_true(RaptorTree.init(RaptorTreeConfig{ dim: 4, max_nodes: 0 }, tiny_s) == null);
+    expect_true(RaptorTree.init(RaptorTreeConfig{ dim: 4, max_nodes: RAPTOR_MAX_NODES + 1 }, tiny_s) == null);
+    expect_true(RaptorTree.init(RaptorTreeConfig{ dim: 4, max_nodes: 3 }, tiny_s) == null); // buf only fits 2*4=8
+    expect_true(RaptorTree.init(RaptorTreeConfig{ dim: 4, max_nodes: 2, rrf_k: 0.0 }, tiny_s) == null);
+    expect_true(RaptorTree.init(RaptorTreeConfig{ dim: 4, max_nodes: 2, cluster_sim_threshold: 1.5 }, tiny_s) == null);
 
     // Valid capacity=2 tree
-    let tree = RaptorTree.init(RaptorTreeConfig{ dim: 4, max_nodes: 2 }, *tiny_s) ?? return;
+    let tree = RaptorTree.init(RaptorTreeConfig{ dim: 4, max_nodes: 2 }, tiny_s) ?? return;
 
     const zero_v: [4]f32 = [0.0, 0.0, 0.0, 0.0];
     const wrong_dim: [3]f32 = [1.0, 0.0, 0.0];
-    const nan_v: [4]f32 = [0.0 / 0.0, 1.0, 0.0, 0.0];
-    const inf_v: [4]f32 = [1.0 / 0.0, 0.0, 0.0, 0.0];
+    const nan_v: [4]f32 = [std.math.nan(f32), 1.0, 0.0, 0.0];
+    const inf_v: [4]f32 = [std.math.inf(f32), 0.0, 0.0, 0.0];
     const good_v: [4]f32 = [1.0, 0.0, 0.0, 0.0];
 
     expect_true(tree.addLeaf(1, zero_v[0..], 10) == null);
@@ -433,7 +434,7 @@ test("raptor_tree: strict boundary guards (config, NaN/Inf, zero vec, empty quer
     // Invalid level weight mutations
     expect_true(!tree.setLevelWeight(RAPTOR_MAX_LEVELS as u8, 1.0));
     expect_true(!tree.setLevelWeight(0, -0.5));
-    expect_true(!tree.setLevelWeight(0, 0.0 / 0.0));
+    expect_true(!tree.setLevelWeight(0, std.math.nan(f32)));
 
     // Fill capacity=2 & reject duplicate node_id and overflow
     expect_true(tree.addLeaf(1, good_v[0..], 10) != null);
@@ -448,11 +449,11 @@ test("raptor_tree: strict boundary guards (config, NaN/Inf, zero vec, empty quer
     let empty_hits_s: []RaptorSearchHit = empty_hits[0..];
     const empty_q: [0]f32 = [];
 
-    expect_eq(tree.searchCollapsed(empty_q[0..], 4, RaptorScoreFusion.linear_weighted, 0, 0, *hits_s), 0 as usize);
-    expect_eq(tree.searchCollapsed(zero_v[0..], 4, RaptorScoreFusion.linear_weighted, 0, 0, *hits_s), 0 as usize);
-    expect_eq(tree.searchCollapsed(nan_v[0..], 4, RaptorScoreFusion.linear_weighted, 0, 0, *hits_s), 0 as usize);
-    expect_eq(tree.searchCollapsed(good_v[0..], 0, RaptorScoreFusion.linear_weighted, 0, 0, *hits_s), 0 as usize);
-    expect_eq(tree.searchCollapsed(good_v[0..], 4, RaptorScoreFusion.linear_weighted, 2, 1, *hits_s), 0 as usize);
-    expect_eq(tree.searchCollapsed(good_v[0..], 4, RaptorScoreFusion.linear_weighted, 0, 0, *empty_hits_s), 0 as usize);
-    expect_eq(tree.searchTreeTraversal(good_v[0..], 0, 4, RaptorScoreFusion.linear_weighted, *hits_s), 0 as usize);
+    expect_eq(tree.searchCollapsed(empty_q[0..], 4, RaptorScoreFusion.linear_weighted, 0, 0, hits_s), 0 as usize);
+    expect_eq(tree.searchCollapsed(zero_v[0..], 4, RaptorScoreFusion.linear_weighted, 0, 0, hits_s), 0 as usize);
+    expect_eq(tree.searchCollapsed(nan_v[0..], 4, RaptorScoreFusion.linear_weighted, 0, 0, hits_s), 0 as usize);
+    expect_eq(tree.searchCollapsed(good_v[0..], 0, RaptorScoreFusion.linear_weighted, 0, 0, hits_s), 0 as usize);
+    expect_eq(tree.searchCollapsed(good_v[0..], 4, RaptorScoreFusion.linear_weighted, 2, 1, hits_s), 0 as usize);
+    expect_eq(tree.searchCollapsed(good_v[0..], 4, RaptorScoreFusion.linear_weighted, 0, 0, empty_hits_s), 0 as usize);
+    expect_eq(tree.searchTreeTraversal(good_v[0..], 0, 4, RaptorScoreFusion.linear_weighted, hits_s), 0 as usize);
 });

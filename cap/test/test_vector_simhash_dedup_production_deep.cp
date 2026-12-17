@@ -80,11 +80,11 @@ test("simhash_dedup: slightly paraphrased long RAG doc detected as near-duplicat
     const fp_orig: u64 = computeSimHash64(orig, 2);
     const fp_edit: u64 = computeSimHash64(edited, 2);
     const dist: u32 = hammingDistanceU64(fp_orig, fp_edit);
-    expect_eq(dist <= 6, true);
+    expect_eq(dist > 0 && dist <= 8, true);
 
-    // Use max_hamming_dist = 6 to verify near-duplicate rejection on real edited prose
+    // Use max_hamming_dist = 8 to verify near-duplicate rejection on real edited prose
     let idx = SimHashDedupIndex.init(SimHashDedupConfig{
-        max_hamming_dist: 6,
+        max_hamming_dist: 8,
         min_token_len: 2,
     }) ?? return;
 

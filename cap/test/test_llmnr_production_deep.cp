@@ -29,14 +29,14 @@ import {
     encodeLlmnrResponseAaaa,
 } from "cap:iot";
 
-fn expectBytesEq(actual: []const u8, expected: []const u8) {
+fn expectBytesEq(actual: []const u8, expected: []const u8)! {
     expect_eq(std.mem.eql(u8, actual, expected), true);
 }
 
 test("1. Protocol constants & LLMNR Query encode/parse round-trip", () => {
     expect_eq(LLMNR_PORT, 5355 as u16);
-    expectBytesEq(LLMNR_MULTICAST_V4, "224.0.0.252");
-    expectBytesEq(LLMNR_MULTICAST_V6, "ff02::1:3");
+    try expectBytesEq(LLMNR_MULTICAST_V4, "224.0.0.252");
+    try expectBytesEq(LLMNR_MULTICAST_V6, "ff02::1:3");
     expect_eq(LLMNR_HEADER_SIZE, 12);
     expect_eq(LLMNR_DEFAULT_TTL, 30 as u32);
 
@@ -57,7 +57,7 @@ test("1. Protocol constants & LLMNR Query encode/parse round-trip", () => {
 
     let name_buf: [64]u8 = [0; 64];
     const name_len = pkt.decodeName(q.name_offset, name_buf[0..]) ?? unreachable;
-    expectBytesEq(name_buf[0..name_len], "nas-box");
+    try expectBytesEq(name_buf[0..name_len], "nas-box");
 });
 
 test("2. LLMNR IPv4 A & IPv6 AAAA Response encode/parse round-trip with 0xC0 compression pointer", () => {
@@ -86,7 +86,7 @@ test("2. LLMNR IPv4 A & IPv6 AAAA Response encode/parse round-trip with 0xC0 com
     // Answer uses 0xC00C compression pointer -> decodeName resolves to "printer.local"
     let name_buf: [64]u8 = [0; 64];
     const an_name_len = pkt4.decodeName(rr4.name_offset, name_buf[0..]) ?? unreachable;
-    expectBytesEq(name_buf[0..an_name_len], "printer.local");
+    try expectBytesEq(name_buf[0..an_name_len], "printer.local");
 
     // IPv6 AAAA response round-trip
     const ip6: [16]u8 = [
@@ -100,7 +100,7 @@ test("2. LLMNR IPv4 A & IPv6 AAAA Response encode/parse round-trip with 0xC0 com
     expect_eq(rr6.rtype, LLMNR_TYPE_AAAA);
     expect_eq(rr6.ttl, 60 as u32);
     const decoded_ip6 = rr6.asIpv6() ?? unreachable;
-    expectBytesEq(decoded_ip6[0..16], ip6[0..16]);
+    try expectBytesEq(decoded_ip6[0..16], ip6[0..16]);
     expect_eq(rr6.asIpv4() == null, true);
 });
 

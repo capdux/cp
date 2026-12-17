@@ -323,22 +323,22 @@ fn testDynamicCapEvalMounting()! {
     expect_eq(approxEq(s.weighted_score, 1.0, 0.000000001), true);
 }
 
-test("cap:eval EvalScorer exactMatch, containsAll, forbiddenNone, tokenF1 & jsonFieldMatch") {
+test("cap:eval EvalScorer exactMatch, containsAll, forbiddenNone, tokenF1 & jsonFieldMatch", () => {
     testEvalScorerMetrics() catch unreachable;
-}
+});
 
-test("cap:eval EvalScorer.passAtK unbiased estimation & boundary guards") {
+test("cap:eval EvalScorer.passAtK unbiased estimation & boundary guards", () => {
     testPassAtKUnbiased() catch unreachable;
-}
+});
 
-test("cap:eval EvalReport weighted summary, P95 latency & Markdown/JSON export") {
+test("cap:eval EvalReport weighted summary, P95 latency & Markdown/JSON export", () => {
     testEvalReportAggregationAndExport() catch unreachable;
-}
+});
 
-test("cap:eval EvalReport.compareBaseline CI regression gate") {
+test("cap:eval EvalReport.compareBaseline CI regression gate", () => {
     testRegressionGate() catch unreachable;
-}
+});
 
-test("cap:eval dynamic mounting via cap.eval") {
+test("cap:eval dynamic mounting via cap.eval", () => {
     testDynamicCapEvalMounting() catch unreachable;
-}
+});

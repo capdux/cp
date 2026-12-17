@@ -206,3 +206,12 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 31b)
 - `lib/logger/{kv,index}.cp`、`lib/ml/logreg.cp`、`lib/raft/types.cp`、`lib/sys/pipeline.cp`、`lib/time/{prometheus,promql}.cp` 与 8 个 `test_{logreg,prompt_guardrail_scanner,pipeline,prometheus,promql,raft,raft_log,skiplist}_production_deep.cp`：修复 `logger` trait 命名冲突、`logreg` 多余解引用、`raft/types` 值接收者、`pipeline` 错误联合签名、`prometheus` struct 值返回与 `promql` tagged union，Cache/Raft/Metrics/PromQL & Prompt AI 深度矩阵 **31/31 PASS**（原 22/31）。
+
+### 新增 (Added — 2026-12-18 Batch 32a)
+- `cap/test/testCpcUnaryBangQuestionAndTestTry.cp`：新增 `cpc` 前缀一元运算符 `!expr?`/`-expr?` 优先级与 `test("...", () => { ... })` 内直接 `?`/`try` 永久回归测试（3/3 PASS）。
+
+### 修改 (Changed — 2026-12-18 Batch 32a)
+- `cpc/src/{parser/expr.rs,codegen/expr/call.rs}`（已同步 `cpc_dev` 并原子部署 Release `cpc`）：在 `parse_postfix_expr` 中优先解析后缀 `?`（同时保护 `&x?!` 与 `expr ? fallback`）使 `!expr?` 正确绑定为 `!(expr?)`；在 `test("...", () => { ... })` 降级时自动为无显式返回类型的箭头回调注入 `ErrorUnion(Void)`，支持测试体内直接使用 `?`/`try`。
+
+### 修改 (Changed — 2026-12-18 Batch 32b)
+- `lib/bpe/types.cp`、`lib/iot/llmnr.cp`、`lib/mcp/server.cp`、`lib/vector/{filtHnsw,raptor}.cp` 与 10 个 `test_{bpe,eval,llmnr,mcp*,vector*}_production_deep.cp`：修复 `BpeError` 错误集声明、`llmnr` `[4]u8` 返回、`mcp/server.cp` 模块导入与 `filtHnsw`/`raptor` 可变切片传参，MCP/BPE/Eval/FSM & Vector-RAG 深度矩阵 **41/41 PASS**（原 31/41）。

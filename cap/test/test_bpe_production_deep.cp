@@ -4,7 +4,7 @@ import cap from "cap";
 import { test, expect_eq } from "cap:test";
 import { BpeError, BpeVocab, BpeTokenizer } from "cap:bpe";
 
-test("BPE manual merge priority and lossless roundtrip") {
+test("BPE manual merge priority and lossless roundtrip", () => {
     const alloc = std.testing.allocator;
     let tok = BpeTokenizer.init(alloc);
     defer tok.deinit();
@@ -28,9 +28,9 @@ test("BPE manual merge priority and lossless roundtrip") {
     const decoded = try tok.decode(alloc, ids);
     defer alloc.free(decoded);
     try std.testing.expectEqualStrings("abcab", decoded);
-}
+});
 
-test("BPE special_tokens splitting vs encodeOrdinary injection guard") {
+test("BPE special_tokens splitting vs encodeOrdinary injection guard", () => {
     const alloc = std.testing.allocator;
     let tok = BpeTokenizer.init(alloc);
     defer tok.deinit();
@@ -56,9 +56,9 @@ test("BPE special_tokens splitting vs encodeOrdinary injection guard") {
     const ids_ordinary = try tok.encodeOrdinary(alloc, prompt);
     defer alloc.free(ids_ordinary);
     expect_eq(ids_ordinary.len, prompt.len);
-}
+});
 
-test("BPE loadTiktokenText base64 parsing and error guards") {
+test("BPE loadTiktokenText base64 parsing and error guards", () => {
     const alloc = std.testing.allocator;
 
     // Base64: "YQ==" -> "a", "Yg==" -> "b", "YWI=" -> "ab"
@@ -82,9 +82,9 @@ test("BPE loadTiktokenText base64 parsing and error guards") {
     // Invalid format & invalid base64 checks
     try std.testing.expectError(BpeError.InvalidFormat, BpeTokenizer.loadTiktoken(alloc, "bad_line_without_rank\n"));
     try std.testing.expectError(BpeError.InvalidBase64, BpeTokenizer.loadTiktoken(alloc, "!!!not_base64!!! 0\n"));
-}
+});
 
-test("BPE trainFromCorpus compression and UTF-8 safe truncateToMaxTokens") {
+test("BPE trainFromCorpus compression and UTF-8 safe truncateToMaxTokens", () => {
     const alloc = std.testing.allocator;
     const corpus = "ababab cdcdcd ababab cdcdcd ababab";
     let tok = try BpeTokenizer.trainFromCorpus(alloc, corpus, 260);
@@ -106,9 +106,9 @@ test("BPE trainFromCorpus compression and UTF-8 safe truncateToMaxTokens") {
     defer alloc.free(truncated4);
     try std.testing.expectEqualStrings("a中", truncated4);
     try std.testing.expect(std.unicode.utf8ValidateSlice(truncated4));
-}
+});
 
-test("BPE cap.bpe dynamic mount and zero memory leak") {
+test("BPE cap.bpe dynamic mount and zero memory leak", () => {
     const alloc = std.testing.allocator;
     let tok = cap.bpe.BpeTokenizer.init(alloc);
     defer tok.deinit();
@@ -123,4 +123,4 @@ test("BPE cap.bpe dynamic mount and zero memory leak") {
     const out = try tok.decode(alloc, ids);
     defer alloc.free(out);
     try std.testing.expectEqualStrings("cp!", out);
-}
+});

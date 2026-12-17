@@ -189,7 +189,12 @@ pub struct LlmnrRecord {
         if (_.rtype != TYPE_A || _.rdata.len != 4) {
             return null;
         }
-        return [_.rdata[0], _.rdata[1], _.rdata[2], _.rdata[3]];
+        let ip: [4]u8 = [0; 4];
+        ip[0] = _.rdata[0];
+        ip[1] = _.rdata[1];
+        ip[2] = _.rdata[2];
+        ip[3] = _.rdata[3];
+        return ip;
     }
 
     /// Extracts an IPv6 address if this is a `TYPE_AAAA` record with 16-byte `rdata`.

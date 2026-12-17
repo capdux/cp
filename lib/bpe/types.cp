@@ -1,6 +1,6 @@
 // Source: cp/lib/bpe/types.cp (Pure CP BPE Tokenizer Core Types & Errors)
 
-pub enum BpeError {
+pub error BpeError {
     InvalidFormat,
     InvalidBase64,
     UnknownTokenId,

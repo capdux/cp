@@ -1,6 +1,6 @@
 // Source: cp/lib/mcp/server.cp (MCP 2025-03-26 JSON-RPC 2.0 router and capability server)
 const std = @import("std");
-const proto = @import("./protocol.cp");
+import proto from "./protocol.cp";
 
 pub const ToolHandler = *const fn (alloc: std.mem.Allocator, arguments_json: []const u8) anyerror!proto.McpToolResult;
 pub const ResourceReader = *const fn (alloc: std.mem.Allocator, uri: []const u8) anyerror![]u8;
@@ -250,7 +250,7 @@ pub struct McpServer {
                     const tool_res = t.handler(_.alloc, args_json) catch |e| {
                         const err_msg = try std.fmt.allocPrint(_.alloc, "Tool execution failed: {s}", .{@errorName(e)});
                         defer _.alloc.free(err_msg);
-                        const err_items = [proto.McpContent.makeText(err_msg)];
+                        const err_items: [1]proto.McpContent = [proto.McpContent.makeText(err_msg)];
                         const err_res = proto.McpToolResult.fail(&err_items);
                         const res_json = try _.encodeToolResult(err_res);
                         defer _.alloc.free(res_json);

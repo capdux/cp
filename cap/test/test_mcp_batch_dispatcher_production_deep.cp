@@ -58,7 +58,7 @@ fn testMixedBatchOutOfOrderReassembly()! {
     // 1) Collect in original submission order -> [10, 20, 30]
     let sub_out: [8]McpBatchResponseItem = [McpBatchResponseItem{}; 8];
     let sub_s: []McpBatchResponseItem = sub_out[0..];
-    const n_sub = batch.collectResponses(McpBatchOrderMode.submission_order, *sub_s);
+    const n_sub = batch.collectResponses(McpBatchOrderMode.submission_order, sub_s);
     expect_eq(n_sub, 3);
     expect_eq(sub_out[0].request_id, 10);
     expect_eq(sub_out[0].payload_hash, 0x1111);
@@ -72,7 +72,7 @@ fn testMixedBatchOutOfOrderReassembly()! {
     // 2) Collect in completion order -> [30, 10, 20]
     let comp_out: [8]McpBatchResponseItem = [McpBatchResponseItem{}; 8];
     let comp_s: []McpBatchResponseItem = comp_out[0..];
-    const n_comp = batch.collectResponses(McpBatchOrderMode.completion_order, *comp_s);
+    const n_comp = batch.collectResponses(McpBatchOrderMode.completion_order, comp_s);
     expect_eq(n_comp, 3);
     expect_eq(comp_out[0].request_id, 30);
     expect_eq(comp_out[1].request_id, 10);
@@ -112,7 +112,7 @@ fn testAllNotificationBatchSuppressesWireResponse()! {
 
     let out: [4]McpBatchResponseItem = [McpBatchResponseItem{}; 4];
     let out_s: []McpBatchResponseItem = out[0..];
-    expect_eq(batch.collectResponses(McpBatchOrderMode.submission_order, *out_s), 0);
+    expect_eq(batch.collectResponses(McpBatchOrderMode.submission_order, out_s), 0);
 
     const sum = batch.summary();
     expect_eq(sum.requires_wire_response, false);
@@ -149,7 +149,7 @@ fn testPartialTimeoutSweepInjectsMinus32001()! {
 
     let out: [4]McpBatchResponseItem = [McpBatchResponseItem{}; 4];
     let out_s: []McpBatchResponseItem = out[0..];
-    expect_eq(batch.collectResponses(McpBatchOrderMode.submission_order, *out_s), 3);
+    expect_eq(batch.collectResponses(McpBatchOrderMode.submission_order, out_s), 3);
 
     expect_eq(out[0].request_id, 101);
     expect_eq(out[0].state == McpBatchItemState.timed_out, true);
@@ -241,7 +241,7 @@ fn testFull64ItemCapacityBoundary()! {
     // Verify submission-order reassembly restores 1..32
     let out: [32]McpBatchResponseItem = [McpBatchResponseItem{}; 32];
     let out_s: []McpBatchResponseItem = out[0..];
-    expect_eq(batch.collectResponses(McpBatchOrderMode.submission_order, *out_s), 32);
+    expect_eq(batch.collectResponses(McpBatchOrderMode.submission_order, out_s), 32);
     let k: usize = 0;
     while (k < 32) : (k += 1) {
         expect_eq(out[k].request_id, (k as u64) + 1);
@@ -273,14 +273,14 @@ fn testPostSealGuardsAndBufferTruncation()! {
     // Undersized buffer (len 2) safely truncates without OOB
     let small: [2]McpBatchResponseItem = [McpBatchResponseItem{}; 2];
     let small_s: []McpBatchResponseItem = small[0..];
-    expect_eq(batch.collectResponses(McpBatchOrderMode.submission_order, *small_s), 2);
+    expect_eq(batch.collectResponses(McpBatchOrderMode.submission_order, small_s), 2);
     expect_eq(small[0].request_id, 1);
     expect_eq(small[1].request_id, 2);
 
     // Zero-length buffer returns 0 safely
     let empty_buf: [0]McpBatchResponseItem = [];
     let empty_s: []McpBatchResponseItem = empty_buf[0..];
-    expect_eq(batch.collectResponses(McpBatchOrderMode.submission_order, *empty_s), 0);
+    expect_eq(batch.collectResponses(McpBatchOrderMode.submission_order, empty_s), 0);
 }
 
 // ============================================================================

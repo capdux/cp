@@ -1641,6 +1641,44 @@ impl<'a> Parser<'a> {
                         };
                     }
                 }
+                Some(Token::Question) => {
+                    // Leave `?!` raw-pointer casts (e.g. `&x?!`, `*x?!`) and
+                    // `expr ? fallback` (`QuestionFallback`) for outer callers / `parse_bin_expr`.
+                    if matches!(
+                        self.peek_next(),
+                        Some(
+                            Token::Bang
+                                | Token::Continue
+                                | Token::Break
+                                | Token::Return
+                                | Token::LBrace
+                                | Token::IntLiteral(_)
+                                | Token::FloatLiteral(_)
+                                | Token::StringLiteral(_)
+                                | Token::TemplateStringRaw(_)
+                                | Token::Ident(_)
+                                | Token::Null
+                                | Token::New
+                                | Token::LParen
+                                | Token::LBracket
+                                | Token::Minus
+                        )
+                    ) {
+                        break;
+                    }
+                    let q_span = self.bump()?.1;
+                    if let Expr::TypeVal { span: ty_span, ty } = left {
+                        left = Expr::TypeVal {
+                            span: Span {
+                                start: ty_span.start,
+                                end: q_span.end,
+                            },
+                            ty: Type::Optional(Box::new(ty)),
+                        };
+                    } else {
+                        left = Expr::Question(Box::new(left));
+                    }
+                }
                 _ => {
                     if matches!(self.peek(), Some(Token::Ident(id)) if id == "orelse") {
                         self.bump()?;

@@ -362,7 +362,7 @@ pub struct FilteredHnswIndex {
 
         const slot: usize = _.count;
         let vecs_mut: []f32 = _.vecs;
-        if (!normalizeInto(embedding, *vecs_mut, slot * _.cfg.dim)) {
+        if (!normalizeInto(embedding, vecs_mut, slot * _.cfg.dim)) {
             return FilteredGraphStatus.invalid_vector;
         }
 

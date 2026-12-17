@@ -1866,7 +1866,20 @@ impl Codegen {
                     } else {
                         false
                     };
-                    let lambda = self.generate_expr(lambda_arg);
+                    let fallible_test_arrow;
+                    let effective_lambda_arg = if let Expr::Arrow(arrow) = lambda_arg {
+                        if arrow.return_type.is_none() {
+                            let mut cloned = (**arrow).clone();
+                            cloned.return_type = Some(Type::ErrorUnion(Box::new(Type::Void)));
+                            fallible_test_arrow = Expr::Arrow(Box::new(cloned));
+                            &fallible_test_arrow
+                        } else {
+                            lambda_arg
+                        }
+                    } else {
+                        lambda_arg
+                    };
+                    let lambda = self.generate_expr(effective_lambda_arg);
                     let rt_tot = self.rt_sym("__cap_test_total");
                     let rt_pas = self.rt_sym("__cap_test_passed");
                     let rt_fai = self.rt_sym("__cap_test_failed");

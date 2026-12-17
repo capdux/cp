@@ -91,7 +91,7 @@ test("mcp_rsub: notifyResourceUpdated fan-out, subscriber dedup & monotonic etag
 
     let targets: [8]u64 = [0; 8];
     let targets_s: []u64 = targets[0..];
-    const r1 = hub.notifyResourceUpdated("db://acme/tables/users", *targets_s);
+    const r1 = hub.notifyResourceUpdated("db://acme/tables/users", targets_s);
     expect_eq(r1.etag_version, 1 as u64);
     expect_eq(r1.matched_subscribers, 2 as usize);
     expect_eq(r1.enqueued_notifications, 2 as usize);
@@ -100,7 +100,7 @@ test("mcp_rsub: notifyResourceUpdated fan-out, subscriber dedup & monotonic etag
     expect_eq(targets[1], 20 as u64);
 
     // Unmatched resource still increments etag_version cleanly with 0 subscribers
-    const r2 = hub.notifyResourceUpdated("s3://bucket/key.bin", *targets_s);
+    const r2 = hub.notifyResourceUpdated("s3://bucket/key.bin", targets_s);
     expect_eq(r2.etag_version, 2 as u64);
     expect_eq(r2.matched_subscribers, 0 as usize);
     expect_eq(r2.enqueued_notifications, 0 as usize);
@@ -118,22 +118,22 @@ test("mcp_rsub: debouncing/coalescing duplicate updates & batched drainPendingNo
     let targets_s: []u64 = targets[0..];
 
     // 3 rapid updates to the SAME URI -> coalesced into 1 pending notification per subscriber!
-    const r1 = hub.notifyResourceUpdated("file:///cp/src/main.cp", *targets_s);
-    const r2 = hub.notifyResourceUpdated("file:///cp/src/main.cp", *targets_s);
-    const r3 = hub.notifyResourceUpdated("file:///cp/src/main.cp", *targets_s);
+    const r1 = hub.notifyResourceUpdated("file:///cp/src/main.cp", targets_s);
+    const r2 = hub.notifyResourceUpdated("file:///cp/src/main.cp", targets_s);
+    const r3 = hub.notifyResourceUpdated("file:///cp/src/main.cp", targets_s);
     expect_eq(r1.enqueued_notifications, 2 as usize);
     expect_eq(r2.coalesced_notifications, 2 as usize);
     expect_eq(r3.coalesced_notifications, 2 as usize);
     expect_eq(r3.etag_version, 3 as u64);
 
     // Distinct URI creates separate pending notification per subscriber
-    * = hub.notifyResourceUpdated("file:///cp/src/lib.cp", *targets_s);
+    * = hub.notifyResourceUpdated("file:///cp/src/lib.cp", targets_s);
     expect_eq(hub.stats().pending_notifications, 4 as usize); // 2 URIs x 2 subscribers
 
     // Batched drain for session 42 with buffer size 1 -> drains 1 at a time without losing the 2nd
     let batch: [1]McpPendingNotification = [McpPendingNotification{}; 1];
     let batch_s: []McpPendingNotification = batch[0..];
-    const d1 = hub.drainPendingNotifications(42, *batch_s);
+    const d1 = hub.drainPendingNotifications(42, batch_s);
     expect_eq(d1, 1 as usize);
     expect_eq(batch[0].subscriber_id, 42 as u64);
     if (strEq(batch[0].uriSlice(), "file:///cp/src/main.cp")) {
@@ -144,16 +144,16 @@ test("mcp_rsub: debouncing/coalescing duplicate updates & batched drainPendingNo
         expect_eq(batch[0].coalesced_count, 1 as u32);
     }
 
-    const d2 = hub.drainPendingNotifications(42, *batch_s);
+    const d2 = hub.drainPendingNotifications(42, batch_s);
     expect_eq(d2, 1 as usize);
-    expect_eq(hub.drainPendingNotifications(42, *batch_s), 0 as usize);
+    expect_eq(hub.drainPendingNotifications(42, batch_s), 0 as usize);
     // Session 99's 2 pending notifications remain untouched
     expect_eq(hub.stats().pending_notifications, 2 as usize);
 
     // Global drain (subscriber_id == 0) drains remaining 2 notifications
     let all_buf: [4]McpPendingNotification = [McpPendingNotification{}; 4];
     let all_s: []McpPendingNotification = all_buf[0..];
-    expect_eq(hub.drainPendingNotifications(0, *all_s), 2 as usize);
+    expect_eq(hub.drainPendingNotifications(0, all_s), 2 as usize);
     expect_eq(hub.stats().pending_notifications, 0 as usize);
     expect_eq(hub.stats().total_coalesced, 4 as u64);
 });
@@ -170,7 +170,7 @@ test("mcp_rsub: unsubscribeAllForSession cleans subscriptions and pending notifi
 
     let targets: [4]u64 = [0; 4];
     let targets_s: []u64 = targets[0..];
-    * = hub.notifyResourceUpdated("file:///a/1", *targets_s);
+    * = hub.notifyResourceUpdated("file:///a/1", targets_s);
     expect_eq(hub.stats().pending_notifications, 2 as usize);
 
     // Disconnect session 7 -> removes its 2 subscriptions and its 1 pending notification
@@ -237,7 +237,7 @@ test("mcp_rsub: strict boundary guards (empty URI, malformed braces, invalid ses
     // Invalid concrete resource_uri on notify (empty, whitespace, or unexpanded template braces)
     let targets: [4]u64 = [0; 4];
     let targets_s: []u64 = targets[0..];
-    expect_eq(hub.notifyResourceUpdated("", *targets_s).etag_version, 0 as u64);
-    expect_eq(hub.notifyResourceUpdated("file:///{unexpanded}", *targets_s).etag_version, 0 as u64);
-    expect_eq(hub.notifyResourceUpdated("file:///bad space", *targets_s).etag_version, 0 as u64);
+    expect_eq(hub.notifyResourceUpdated("", targets_s).etag_version, 0 as u64);
+    expect_eq(hub.notifyResourceUpdated("file:///{unexpanded}", targets_s).etag_version, 0 as u64);
+    expect_eq(hub.notifyResourceUpdated("file:///bad space", targets_s).etag_version, 0 as u64);
 });
