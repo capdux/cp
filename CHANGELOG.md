@@ -59,3 +59,10 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 7)
 - `packages/registry.json`、`cp_agent_lib_ref.md`、`cp_pkg_ref.md`、`cp_agent_pkg_ref.md`：注册 `@cap/deep-research` 与 `@cap/oauth-vault` 并刷新索引（2,594 条映射，2,237 可安装包）。
+
+### 新增 (Added — 2026-12-18 Batch 8)
+- `packages/@cap/agent-memory/{cap.json,src/index.cp}`、`cap/test/testCapAgentMemory.cp`：新增纯 CP 多租户混合记忆检索库 `@cap/agent-memory`（1,477 行，BM25 + 稠密向量余弦相似度 RRF 融合、TTL 衰减、严格租户隔离与 Zstd 0B 休眠快照 12.21x，5/5 PASS，零泄漏 RAII）。
+- `packages/@cap/agent-sse/{cap.json,src/index.cp}`、`cap/test/testCapAgentSse.cp`：新增纯 CP OpenCode 风格 Client/Server SSE 编解码器与租户事件总线 `@cap/agent-sse`（1,095 行，WHATWG SSE 增量流解析、心跳帧、`Last-Event-ID` 断线重连环形回放与类型化 Agent 事件，5/5 PASS，零泄漏 RAII）。
+
+### 修改 (Changed — 2026-12-18 Batch 8)
+- `packages/registry.json`、`cp_agent_lib_ref.md`、`cp_pkg_ref.md`、`cp_agent_pkg_ref.md`：注册 `@cap/agent-memory` 与 `@cap/agent-sse` 并刷新索引（2,596 条映射，2,239 可安装包）。

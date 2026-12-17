@@ -1,0 +1,7 @@
+{
+  "name": "@cap/agent-sse",
+  "ver": "1.0.0",
+  "description": "Pure-CP OpenCode-style Client/Server real-time SSE wire protocol & multi-tenant event bus with Last-Event-ID replay ring buffer",
+  "main": "src/index.cp",
+  "license": "Apache-2.0"
+}

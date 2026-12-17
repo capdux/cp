@@ -1,0 +1,7 @@
+{
+  "name": "@cap/agent-memory",
+  "ver": "1.0.0",
+  "description": "Pure-CP hybrid BM25 + dense vector cosine-similarity memory store with Reciprocal Rank Fusion (RRF), strict per-tenant namespace isolation, recency decay, and Zstd 0B-hibernation snapshot persistence",
+  "main": "src/index.cp",
+  "license": "Apache-2.0"
+}

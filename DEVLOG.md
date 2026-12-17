@@ -38,3 +38,8 @@
 
 - **思路**：补齐 `cap:harness` 三大预设的最后一块专业适配包（`@cap/deep-research`），同时交付面向 CapClaw / CapCode 用户自有大模型登录的多租户加密金库 `@cap/oauth-vault`（RFC 7636 S256 + RFC 8628 + ChaCha20Poly1305 + `secureZero`）。
 - **验证**：`cap test -m cap/test/testCapDeepResearch.cp cap/test/testCapOAuthVault.cp` **10/10 PASS**（1.80s），均通过 `DebugAllocator` 零泄漏校验，已注册并提交推送。
+
+## 2026-12-18 (Batch 8) — `@cap/agent-memory` 与 `@cap/agent-sse`
+
+- **思路**：补齐多租户 Agent 的长期混合记忆检索（BM25 + 向量 RRF + Zstd 12.21x 快照）与 OpenCode 风格 Client/Server 实时事件流总线（WHATWG SSE + `Last-Event-ID` 环形回放）。
+- **验证**：`cap test -m cap/test/testCapAgentMemory.cp cap/test/testCapAgentSse.cp` **10/10 PASS**（1.60s），均通过 `DebugAllocator` 零泄漏校验，已注册并提交推送。

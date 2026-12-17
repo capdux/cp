@@ -35036,6 +35036,29 @@
         "@cap/oauth-vault"
       ],
       "summary": "Pure-CP multi-tenant OAuth 2.0 + PKCE (RFC 7636 S256) + Device Code (RFC 8628) + HKDF/ChaCha20Poly1305 encrypted token vault with secureZero RAII"
+    },
+    {
+      "npm": "mem0ai",
+      "cap": "@cap/agent-memory",
+      "kind": "package",
+      "aliases": [
+        "agent-memory",
+        "bm25-vector-rrf",
+        "mem0",
+        "@cap/agent-memory"
+      ],
+      "summary": "Pure-CP multi-tenant hybrid BM25 + dense vector cosine RRF memory store with TTL decay and Zstd 0B-hibernation snapshot persistence"
+    },
+    {
+      "npm": "eventsource-parser",
+      "cap": "@cap/agent-sse",
+      "kind": "package",
+      "aliases": [
+        "agent-sse",
+        "sse-bus",
+        "@cap/agent-sse"
+      ],
+      "summary": "Pure-CP OpenCode-style Client/Server WHATWG SSE codec and tenant-isolated pub/sub event bus with Last-Event-ID replay ring buffer"
     }
   ],
   "cap:task": {
