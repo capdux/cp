@@ -65,7 +65,7 @@ fn sortU64Asc(arr: []u64) {
     }
 }
 
-fn verifyDimBuildAndKnn(alloc: std.mem.Allocator, dims: usize, n: usize, seed: u64) {
+fn verifyDimBuildAndKnn(alloc: std.mem.Allocator, dims: usize, n: usize, seed: u64): void ! anyerror {
     let rng: u64 = seed;
     let raw_coords = alloc.alloc(f64, n * dims) catch unreachable;
     defer alloc.free(raw_coords);
@@ -74,10 +74,10 @@ fn verifyDimBuildAndKnn(alloc: std.mem.Allocator, dims: usize, n: usize, seed: u
     defer alloc.free(entries);
 
     for (i of 0..n) {
-        const base = i * dims;
+        const base: usize = (i as usize) * dims;
         for (d of 0..dims) {
             rng = nextRandState(rng);
-            raw_coords[base + d] = (randUnit(rng) - 0.5) * 200.0;
+            raw_coords[base + (d as usize)] = (randUnit(rng) - 0.5) * 200.0;
         }
         entries[i] = KdPointEntry<u64>{
             coords: raw_coords[base..(base + dims)],
@@ -130,14 +130,14 @@ fn verifyDimBuildAndKnn(alloc: std.mem.Allocator, dims: usize, n: usize, seed: u
     }
 }
 
-test("cap:kdtree - 2D/3D/5D build & nearest/kNearest 100% match with brute force") {
+test("cap:kdtree - 2D/3D/5D build & nearest/kNearest 100% match with brute force", () => {
     const alloc = std.testing.allocator;
-    verifyDimBuildAndKnn(alloc, 2, 200, 0x1111222233334444);
-    verifyDimBuildAndKnn(alloc, 3, 220, 0x5555666677778888);
-    verifyDimBuildAndKnn(alloc, 5, 250, 0x9999AAAABBBBCCCC);
-}
+    verifyDimBuildAndKnn(alloc, 2, 200, 0x1111222233334444)?;
+    verifyDimBuildAndKnn(alloc, 3, 220, 0x5555666677778888)?;
+    verifyDimBuildAndKnn(alloc, 5, 250, 0x9999AAAABBBBCCCC)?;
+});
 
-test("cap:kdtree - withinRadius & rangeSearch exact match against brute-force scan") {
+test("cap:kdtree - withinRadius & rangeSearch exact match against brute-force scan", () => {
     const alloc = std.testing.allocator;
     const dims: usize = 3;
     const n: usize = 300;
@@ -150,10 +150,10 @@ test("cap:kdtree - withinRadius & rangeSearch exact match against brute-force sc
     defer alloc.free(entries);
 
     for (i of 0..n) {
-        const base = i * dims;
+        const base: usize = (i as usize) * dims;
         for (d of 0..dims) {
             rng = nextRandState(rng);
-            raw_coords[base + d] = (randUnit(rng) - 0.5) * 100.0;
+            raw_coords[base + (d as usize)] = (randUnit(rng) - 0.5) * 100.0;
         }
         entries[i] = KdPointEntry<u64>{
             coords: raw_coords[base..(base + dims)],
@@ -223,9 +223,9 @@ test("cap:kdtree - withinRadius & rangeSearch exact match against brute-force sc
     for (i of 0..kd_box_ids.len) {
         expect_eq(kd_box_ids[i], brute_box_ids.items[i]);
     }
-}
+});
 
-test("cap:kdtree - dynamic incremental insert & empty tree boundary") {
+test("cap:kdtree - dynamic incremental insert & empty tree boundary", () => {
     const alloc = std.testing.allocator;
     let tree = KdTree<u64>.initEmpty(alloc, 3) catch unreachable;
     defer tree.deinit();
@@ -278,9 +278,9 @@ test("cap:kdtree - dynamic incremental insert & empty tree boundary") {
     expect_eq(knn[1].value, 102);
     expect_eq(knn[2].value, 103);
     expect_eq(knn[3].value, 101);
-}
+});
 
-test("cap:kdtree - InvalidDimension, DimensionMismatch, InvalidRadius & InvalidBounds guards") {
+test("cap:kdtree - InvalidDimension, DimensionMismatch, InvalidRadius & InvalidBounds guards", () => {
     const alloc = std.testing.allocator;
 
     let bad_dim = KdTree<u64>.initEmpty(alloc, 0);
@@ -323,12 +323,12 @@ test("cap:kdtree - InvalidDimension, DimensionMismatch, InvalidRadius & InvalidB
 
     let bad_range_dim = tree.rangeSearch(alloc, *p2, *max_bad);
     expect_eq(bad_range_dim == KdError.DimensionMismatch, true);
-}
+});
 
-test("cap:kdtree - cap.kdtree dynamic mounting & std.testing.allocator zero-leak") {
+test("cap:kdtree - cap.kdtree dynamic mounting & std.testing.allocator zero-leak", () => {
     const alloc = std.testing.allocator;
 
-    let tree = cap.ds.KdTree<u64>.initEmpty(alloc, 4) catch unreachable;
+    let tree = cap.ds.KdTree(u64).initEmpty(alloc, 4) catch unreachable;
     defer tree.deinit();
 
     const a: [4]f64 = [1.0, 2.0, 3.0, 4.0];
@@ -342,4 +342,4 @@ test("cap:kdtree - cap.kdtree dynamic mounting & std.testing.allocator zero-leak
     if (nn != null) {
         expect_eq(nn.?.value, 22);
     }
-}
+});

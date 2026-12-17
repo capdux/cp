@@ -37,7 +37,7 @@ fn approxEq(a: f64, b: f64): bool {
     return @abs(a - b) <= 0.000000001;
 }
 
-test("cap:rtree - 550+ overlapping rectangles, multi-level Quadratic Split & searchOverlap vs brute-force") {
+test("cap:rtree - 550+ overlapping rectangles, multi-level Quadratic Split & searchOverlap vs brute-force", () => {
     const alloc = std.testing.allocator;
     let tree = RTree<u32>.initWithCapacity(alloc, 4) catch unreachable;
     defer tree.deinit();
@@ -60,7 +60,7 @@ test("cap:rtree - 550+ overlapping rectangles, multi-level Quadratic Split & sea
         const r = Rect.init(rx, ry, rx + w, ry + h) catch unreachable;
         const val: u32 = @as(u32, @intCast(id * 3));
         tree.insert(id, r, val) catch unreachable;
-        all_entries.append(alloc, RTreeEntry(u32){ id: id, box_rect: r, value: val }) catch unreachable;
+        all_entries.append(alloc, RTreeEntry<u32>{ id: id, box_rect: r, value: val }) catch unreachable;
     }
 
     expect_eq(tree.len(), 560);
@@ -105,9 +105,9 @@ test("cap:rtree - 550+ overlapping rectangles, multi-level Quadratic Split & sea
             expect_eq(got_ids[idx], expected_ids.items[idx]);
         }
     }
-}
+});
 
-test("cap:rtree - searchPoint multi-overlapping layers & bounds() MBR maintenance") {
+test("cap:rtree - searchPoint multi-overlapping layers & bounds() MBR maintenance", () => {
     const alloc = std.testing.allocator;
     let tree = RTree<i32>.initWithCapacity(alloc, 4) catch unreachable;
     defer tree.deinit();
@@ -149,9 +149,9 @@ test("cap:rtree - searchPoint multi-overlapping layers & bounds() MBR maintenanc
     expect_eq(tree.len(), 0);
     expect_eq(tree.isEmpty(), true);
     expect_eq(tree.bounds() == null, true);
-}
+});
 
-test("cap:rtree - kNearestPoint Best-First Branch-and-Bound vs brute-force sort") {
+test("cap:rtree - kNearestPoint Best-First Branch-and-Bound vs brute-force sort", () => {
     const alloc = std.testing.allocator;
     let tree = RTree<u64>.initWithCapacity(alloc, 4) catch unreachable;
     defer tree.deinit();
@@ -217,9 +217,9 @@ test("cap:rtree - kNearestPoint Best-First Branch-and-Bound vs brute-force sort"
     const knn_all = tree.kNearestPoint(alloc, qx, qy, 500) catch unreachable;
     defer alloc.free(knn_all);
     expect_eq(knn_all.len, 100);
-}
+});
 
-test("cap:rtree - removeById tightening, full drain, InvalidBox & InvalidCapacity guards") {
+test("cap:rtree - removeById tightening, full drain, InvalidBox & InvalidCapacity guards", () => {
     const alloc = std.testing.allocator;
 
     // InvalidCapacity (< 4)
@@ -276,11 +276,11 @@ test("cap:rtree - removeById tightening, full drain, InvalidBox & InvalidCapacit
     expect_eq(tree.len(), 0);
     expect_eq(tree.isEmpty(), true);
     expect_eq(tree.bounds() == null, true);
-}
+});
 
-test("cap.rtree - dynamic cap.rtree mounting & Rect geometry helpers") {
+test("cap.rtree - dynamic cap.rtree mounting & Rect geometry helpers", () => {
     const alloc = std.testing.allocator;
-    let tree = cap.ds.RTree<u64>.init(alloc) catch unreachable;
+    let tree = cap.ds.RTree(u64).init(alloc) catch unreachable;
     defer tree.deinit();
 
     const r1 = cap.ds.Rect.init(0.0, 0.0, 4.0, 4.0) catch unreachable;
@@ -299,4 +299,4 @@ test("cap.rtree - dynamic cap.rtree mounting & Rect geometry helpers") {
     const hits = tree.searchPoint(alloc, 4.0, 4.0) catch unreachable;
     defer alloc.free(hits);
     expect_eq(hits.len, 2);
-}
+});

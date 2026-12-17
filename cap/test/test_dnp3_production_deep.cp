@@ -37,8 +37,8 @@ import {
     parseDnp3App,
 } from "cap:iot";
 
-fn expectBytesEq(actual: []const u8, expected: []const u8) {
-    expect_eq(std.mem.eql(u8, actual, expected), true);
+fn bytesEq(actual: []const u8, expected: []const u8): bool {
+    return std.mem.eql(u8, actual, expected);
 }
 
 test("1. IEEE 1815 standard DNP3 CRC-16 test vectors and protocol constants", () => {
@@ -56,9 +56,10 @@ test("1. IEEE 1815 standard DNP3 CRC-16 test vectors and protocol constants", ()
     expect_eq(dnp3Crc16(""), 0xFFFF as u16);
 
     // Classic IEEE 1815 Link Header example: Reset Link States [05 64 05 C0 01 00 00 04]
+    // Wire LE CRC bytes are [0xE9, 0x21] => u16 value 0x21E9
     const reset_hdr: [8]u8 = [0x05, 0x64, 0x05, 0xC0, 0x01, 0x00, 0x00, 0x04];
     const crc = dnp3Crc16(reset_hdr[0..]);
-    expect_eq(crc, 0xE921 as u16);
+    expect_eq(crc, 0x21E9 as u16);
 });
 
 test("2. 10B Link Header and multi-16B-block CRC encode/extract round-trip", () => {
@@ -92,7 +93,7 @@ test("2. 10B Link Header and multi-16B-block CRC encode/extract round-trip", () 
     let extracted: [64]u8 = [0; 64];
     const ext_len = extractDnp3Payload(wire[0..wire_len], extracted[0..]) ?? unreachable;
     expect_eq(ext_len, 35);
-    expectBytesEq(extracted[0..ext_len], payload[0..]);
+    expect_eq(bytesEq(extracted[0..ext_len], payload[0..]), true);
 
     // Zero-payload frame round-trip (10 bytes total)
     const empty_len = encodeDnp3Frame(DL_DIR | DL_PRM, 1, 2, "", wire[0..]) ?? unreachable;

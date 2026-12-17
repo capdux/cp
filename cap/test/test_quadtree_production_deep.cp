@@ -57,7 +57,7 @@ fn sortHitsBrute(arr: []QuadHit) {
     }
 }
 
-test("cap:quadtree - 500+ points, duplicate coords, OutOfBounds & config validation") {
+test("cap:quadtree - 500+ points, duplicate coords, OutOfBounds & config validation", () => {
     const alloc = std.testing.allocator;
 
     // Invalid bounds & config guards
@@ -106,9 +106,9 @@ test("cap:quadtree - 500+ points, duplicate coords, OutOfBounds & config validat
         if (h.id >= 10000) dup_count += 1;
     }
     expect_eq(dup_count, 25);
-}
+});
 
-test("cap:quadtree - queryRect & queryCircle exact match against brute-force scan") {
+test("cap:quadtree - queryRect & queryCircle exact match against brute-force scan", () => {
     const alloc = std.testing.allocator;
     let qt = QuadTree.init(alloc, -500.0, -500.0, 500.0, 500.0, 6, 10) catch unreachable;
     defer qt.deinit();
@@ -185,9 +185,9 @@ test("cap:quadtree - queryRect & queryCircle exact match against brute-force sca
     for (i of 0..qt_cir_ids.len) {
         expect_eq(qt_cir_ids[i], bf_cir_ids.items[i]);
     }
-}
+});
 
-test("cap:quadtree - nearestK exact Top-K & ascending order against brute-force") {
+test("cap:quadtree - nearestK exact Top-K & ascending order against brute-force", () => {
     const alloc = std.testing.allocator;
     let qt = QuadTree.init(alloc, 0.0, 0.0, 1000.0, 1000.0, 5, 10) catch unreachable;
     defer qt.deinit();
@@ -248,9 +248,9 @@ test("cap:quadtree - nearestK exact Top-K & ascending order against brute-force"
     for (i of 1..N) {
         expect_eq(knn_all[i - 1].dist_sq <= knn_all[i].dist_sq, true);
     }
-}
+});
 
-test("cap:quadtree - remove, update relocation, node collapse & zero memory leaks") {
+test("cap:quadtree - remove, update relocation, node collapse & zero memory leaks", () => {
     const alloc = std.testing.allocator;
     let qt = QuadTree.init(alloc, 0.0, 0.0, 100.0, 100.0, 2, 8) catch unreachable;
     defer qt.deinit();
@@ -297,9 +297,9 @@ test("cap:quadtree - remove, update relocation, node collapse & zero memory leak
     }
     expect_eq(qt.len(), 1);
     expect_eq(qt.nodeCount(), 1);
-}
+});
 
-test("cap.quadtree - dynamic lazy-mount equivalence via import cap") {
+test("cap.quadtree - dynamic lazy-mount equivalence via import cap", () => {
     const alloc = std.testing.allocator;
     let qt = cap.ds.QuadTree.init(alloc, -100.0, -100.0, 100.0, 100.0, 4, 6) catch unreachable;
     defer qt.deinit();
@@ -317,4 +317,4 @@ test("cap.quadtree - dynamic lazy-mount equivalence via import cap") {
     defer alloc.free(knn);
     expect_eq(knn.len, 1);
     expect_eq(knn[0].id, 101);
-}
+});

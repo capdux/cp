@@ -1012,6 +1012,12 @@ pub fn encodeWkb(allocator: std.mem.Allocator, geom: WktGeometry, byte_order: Wk
 // WKB Decoder
 // ---------------------------------------------------------------------------
 
+struct WkbHeaderInfo {
+    order: WkbByteOrder,
+    base_type: u32,
+    flags: DimFlags,
+}
+
 struct WkbReader {
     data: []const u8,
     pos: usize = 0,
@@ -1144,12 +1150,6 @@ struct WkbReader {
         }
 
         return WktPolygon{ rings: rings };
-    }
-
-    struct WkbHeaderInfo {
-        order: WkbByteOrder,
-        base_type: u32,
-        flags: DimFlags,
     }
 
     fn readHeader(*_): WkbHeaderInfo ! WktError {

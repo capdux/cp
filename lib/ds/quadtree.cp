@@ -305,7 +305,7 @@ pub struct QuadTree {
         _.nodes.items[idx].entries.deinit(_.alloc);
         _.nodes.items[idx].entries = .empty;
         _.nodes.items[idx].is_divided = false;
-        _.nodes.items[idx].children = [NULL_NODE, NULL_NODE, NULL_NODE, NULL_NODE];
+        _.nodes.items[idx].children = [NULL_NODE; 4];
         _.free_slots.append(_.alloc, idx) catch {};
         _.active_nodes -= 1;
     }
@@ -393,7 +393,7 @@ pub struct QuadTree {
         for (c_idx of parent.children) {
             _.freeNode(c_idx);
         }
-        _.nodes.items[node_idx].children = [NULL_NODE, NULL_NODE, NULL_NODE, NULL_NODE];
+        _.nodes.items[node_idx].children = [NULL_NODE; 4];
         _.nodes.items[node_idx].is_divided = false;
         return true;
     }
@@ -422,7 +422,7 @@ pub struct QuadTree {
         for (i of 0..leaf_len) {
             const e = _.nodes.items[cur_idx].entries.items[i];
             if (e.id == id && e.x == x && e.y == y) {
-                * = _.nodes.items[cur_idx].entries.swapRemove(i);
+                * = _.nodes.items[cur_idx].entries.swapRemove(i as usize);
                 _.total_len -= 1;
                 found = true;
                 break;

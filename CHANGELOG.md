@@ -224,3 +224,6 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 33b)
 - `lib/ds/staticHashMap.cp`、`lib/math/svd.cp`、`lib/ml/{kmeans,linalg,optimize}.cp` 与 9 个 `test_{ais,kmeans,linalg,line_offset_table,optimize,pca,pcap,static_hashmap,svd}_production_deep.cp`：修复 `StaticHashMap` 泛型槽位初始化、`svd`/`kmeans` 可变切片签名、`linalg`/`optimize` `usize` 循环索引与 OLS/SVD 数值测试向量，ML/Math/Tensor/Signal/Pcap 深度矩阵 **21/21 PASS**（原 12/21）。
+
+### 修改 (Changed — 2026-12-18 Batch 34b)
+- `lib/geo/{gpx,wkt}.cp`、`lib/graph/delaunay.cp`、`lib/ds/quadtree.cp` 与 8 个 `test_{can,dnp3,nmea,coap,delaunay,kdtree,quadtree,rtree}_production_deep.cp`：修复 `gpx` 空切片类型、`wkt` 嵌套结构体提升、`delaunay` 可变切片签名、`quadtree` `[4]usize` 赋值与 DNP3 IEEE 1815 CRC-16 向量，IoT/工业协议/地理空间深度矩阵 **15/15 PASS**（原 5/15）。

@@ -156,7 +156,7 @@ fn edgesUndirectedEqual(e1: Edge2, e2: Edge2): bool {
 /// - Returns `null` if any coordinate is NaN/Inf or caller buffers/workspace are insufficient.
 pub fn triangulate(
     points: []const Point2,
-    out_triangles: *[]Triangle,
+    out_triangles: []Triangle,
     ws: *DelaunayWorkspace,
 ): usize? {
     const n: usize = points.len;
@@ -326,10 +326,10 @@ pub fn triangulate(
         if (tri.a < n && tri.b < n && tri.c < n) {
             const o: f64 = orient2d(points[tri.a], points[tri.b], points[tri.c]);
             if (o > min_area) {
-                if (out_count >= out_triangles.*.len) {
+                if (out_count >= out_triangles.len) {
                     return null;
                 }
-                out_triangles.*[out_count] = tri;
+                out_triangles[out_count] = tri;
                 out_count += 1;
             }
         }

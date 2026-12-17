@@ -193,3 +193,8 @@
 
 - **思路**：清扫 ML/Math/Tensor/Signal/Pcap/AI Golden E2E 共 21 个深度套件（原 12/21 → **21/21 PASS**），修复 `StaticHashMap`、`svd`、`kmeans`、`linalg`、`optimize` 5 个标准库文件并修正 OLS/SVD 测试矩阵向量。
 - **验证**：21 个深度套件联合跑测 **21/21 PASS**（14.0s），已提交推送。
+
+## 2026-12-18 (Batch 34b) — IoT/工业协议/地理空间 (15/15) 深度套件全绿
+
+- **思路**：清扫 BACnet/CAN/CoAP/DNP3/Modbus/NMEA 与 GeoJSON/GPX/KML/WKT/KdTree/QuadTree/RTree/Delaunay/Voronoi 共 15 个深度套件（原 5/15 → **15/15 PASS**），修复 4 个标准库文件与 8 个测试套件。
+- **验证**：15 个深度套件联合跑测 **15/15 PASS**（11.38s），已提交推送。

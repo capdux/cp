@@ -55,7 +55,7 @@ test("1. Square, regular pentagon & interior-point convex hull exact triangle co
         Point2 { x: 1.0, y: 1.0 },
         Point2 { x: 0.0, y: 1.0 },
     ];
-    const sq_cnt: usize = triangulate(sq[0..], *out, *ws) ?? unreachable;
+    const sq_cnt: usize = triangulate(sq[0..], out, *ws) ?? unreachable;
     expect_eq(sq_cnt, 2 as usize);
     expect_eq(absF64(totalMeshArea(sq[0..], out[0..sq_cnt]) - 1.0) < 1.0e-12, true);
     expect_eq(verifyDelaunayEmptyCircle(sq[0..], out[0..sq_cnt], 1.0e-9), true);
@@ -68,7 +68,7 @@ test("1. Square, regular pentagon & interior-point convex hull exact triangle co
         Point2 { x: 0.0, y: 1.0 },
         Point2 { x: 0.5, y: 0.5 },
     ];
-    const mid_cnt: usize = triangulate(sq_mid[0..], *out, *ws) ?? unreachable;
+    const mid_cnt: usize = triangulate(sq_mid[0..], out, *ws) ?? unreachable;
     expect_eq(mid_cnt, 4 as usize);
     expect_eq(absF64(totalMeshArea(sq_mid[0..], out[0..mid_cnt]) - 1.0) < 1.0e-12, true);
     expect_eq(verifyDelaunayEmptyCircle(sq_mid[0..], out[0..mid_cnt], 1.0e-9), true);
@@ -82,7 +82,7 @@ test("1. Square, regular pentagon & interior-point convex hull exact triangle co
         pent[k] = Point2 { x: std.math.cos(ang), y: std.math.sin(ang) };
         k += 1;
     }
-    const pent_cnt: usize = triangulate(pent[0..], *out, *ws) ?? unreachable;
+    const pent_cnt: usize = triangulate(pent[0..], out, *ws) ?? unreachable;
     expect_eq(pent_cnt, 3 as usize);
     const expected_pent_area: f64 = 2.5 * std.math.sin(two_pi_5);
     expect_eq(absF64(totalMeshArea(pent[0..], out[0..pent_cnt]) - expected_pent_area) < 1.0e-11, true);
@@ -127,7 +127,7 @@ test("2. 25 deterministic pseudo-random points pass full Delaunay empty-circumci
 
     let out_buf: [64]Triangle = std.mem.zeroes([64]Triangle);
     let out: []Triangle = out_buf[0..];
-    const cnt: usize = triangulate(pts[0..], *out, *ws) ?? unreachable;
+    const cnt: usize = triangulate(pts[0..], out, *ws) ?? unreachable;
 
     // For 25 general-position points, Euler bound: N - 2 <= cnt <= 2*N - 5
     expect_eq(cnt >= 23 && cnt <= 45, true);
@@ -160,7 +160,7 @@ test("3. Duplicate & coincident points are skipped cleanly without corrupting tr
     let out_buf: [32]Triangle = std.mem.zeroes([32]Triangle);
     let out: []Triangle = out_buf[0..];
 
-    const cnt: usize = triangulate(pts_with_dups[0..], *out, *ws) ?? unreachable;
+    const cnt: usize = triangulate(pts_with_dups[0..], out, *ws) ?? unreachable;
     expect_eq(cnt, 4 as usize);
     expect_eq(absF64(totalMeshArea(pts_with_dups[0..], out[0..cnt]) - 12.0) < 1.0e-11, true);
     expect_eq(verifyDelaunayEmptyCircle(pts_with_dups[0..], out[0..cnt], 1.0e-9), true);
@@ -200,7 +200,7 @@ test("4. Geometric predicates & locateTriangle for interior, boundary, vertex & 
     };
     let out_buf: [16]Triangle = std.mem.zeroes([16]Triangle);
     let out: []Triangle = out_buf[0..];
-    const cnt: usize = triangulate(pts[0..], *out, *ws) ?? unreachable;
+    const cnt: usize = triangulate(pts[0..], out, *ws) ?? unreachable;
 
     // Interior, boundary edge midpoint, vertex -> all located
     const h_in: usize = locateTriangle(pts[0..], out[0..cnt], Point2 { x: 1.0, y: 0.25 }) ?? unreachable;
@@ -227,10 +227,10 @@ test("5. Degenerate sets (< 3 points, coincident, all-collinear) return 0 triang
     let out: []Triangle = out_buf[0..];
 
     const empty_pts: [0]Point2 = [];
-    expect_eq(triangulate(empty_pts[0..], *out, *ws) ?? unreachable, 0 as usize);
+    expect_eq(triangulate(empty_pts[0..], out, *ws) ?? unreachable, 0 as usize);
 
     const two_pts: [2]Point2 = [Point2 { x: 0.0, y: 0.0 }, Point2 { x: 1.0, y: 1.0 }];
-    expect_eq(triangulate(two_pts[0..], *out, *ws) ?? unreachable, 0 as usize);
+    expect_eq(triangulate(two_pts[0..], out, *ws) ?? unreachable, 0 as usize);
 
     const collinear: [5]Point2 = [
         Point2 { x: 0.0, y: 0.0 },
@@ -240,7 +240,7 @@ test("5. Degenerate sets (< 3 points, coincident, all-collinear) return 0 triang
         Point2 { x: 4.0, y: 8.0 },
     ];
     expect_eq(circumcircle(collinear[0], collinear[1], collinear[2]) == null, true);
-    expect_eq(triangulate(collinear[0..], *out, *ws) ?? unreachable, 0 as usize);
+    expect_eq(triangulate(collinear[0..], out, *ws) ?? unreachable, 0 as usize);
 });
 
 test("6. Insufficient buffers & NaN/Inf coordinates safely rejected with null", () => {
@@ -261,7 +261,7 @@ test("6. Insufficient buffers & NaN/Inf coordinates safely rejected with null", 
     // Output buffer too small (needs 2, given 1)
     let tiny_out_buf: [1]Triangle = std.mem.zeroes([1]Triangle);
     let tiny_out: []Triangle = tiny_out_buf[0..];
-    expect_eq(triangulate(sq[0..], *tiny_out, *ws) == null, true);
+    expect_eq(triangulate(sq[0..], tiny_out, *ws) == null, true);
 
     // Workspace too small
     let tiny_ws: DelaunayWorkspace = DelaunayWorkspace {
@@ -269,7 +269,7 @@ test("6. Insufficient buffers & NaN/Inf coordinates safely rejected with null", 
     };
     let ok_out_buf: [8]Triangle = std.mem.zeroes([8]Triangle);
     let ok_out: []Triangle = ok_out_buf[0..];
-    expect_eq(triangulate(sq[0..], *ok_out, *tiny_ws) == null, true);
+    expect_eq(triangulate(sq[0..], ok_out, *tiny_ws) == null, true);
 
     // NaN & Inf coordinates
     const zero: f64 = 0.0;
@@ -283,6 +283,6 @@ test("6. Insufficient buffers & NaN/Inf coordinates safely rejected with null", 
         Point2 { x: 1.0 / zero, y: 0.0 },
         Point2 { x: 0.0, y: 1.0 },
     ];
-    expect_eq(triangulate(nan_pts[0..], *ok_out, *ws) == null, true);
-    expect_eq(triangulate(inf_pts[0..], *ok_out, *ws) == null, true);
+    expect_eq(triangulate(nan_pts[0..], ok_out, *ws) == null, true);
+    expect_eq(triangulate(inf_pts[0..], ok_out, *ws) == null, true);
 });

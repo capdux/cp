@@ -36,8 +36,8 @@ import {
     signExtend,
 } from "cap:iot";
 
-fn expectBytesEq(actual: []const u8, expected: []const u8) {
-    expect_eq(std.mem.eql(u8, actual, expected), true);
+fn bytesEq(actual: []const u8, expected: []const u8): bool {
+    return std.mem.eql(u8, actual, expected);
 }
 
 test("1. Classic CAN 2.0 (16B) and CAN FD (72B) SocketCAN LE/BE round-trip", () => {
@@ -71,7 +71,7 @@ test("1. Classic CAN 2.0 (16B) and CAN FD (72B) SocketCAN LE/BE round-trip", () 
     expect_eq(p20.can_id.id(), 0x123 as u32);
     expect_eq(p20.len, 4 as u8);
     expect_eq(p20.is_fd, false);
-    expectBytesEq(p20.payload(), f20.payload());
+    expect_eq(bytesEq(p20.payload(), f20.payload()), true);
 
     // Big-endian round-trip with RTR + extended ID
     const eff_rtr = CanId { raw: CanId.extended(0x18FEF100).raw | CAN_RTR_FLAG };
@@ -114,7 +114,7 @@ test("1. Classic CAN 2.0 (16B) and CAN FD (72B) SocketCAN LE/BE round-trip", () 
     expect_eq(p_fd.hasBrs(), true);
     expect_eq(p_fd.hasEsi(), false);
     expect_eq(p_fd.can_id.id(), 0x0CF00400 as u32);
-    expectBytesEq(p_fd.payload(), data_fd[0..16]);
+    expect_eq(bytesEq(p_fd.payload(), data_fd[0..16]), true);
 
     // Big-endian FD round-trip
     const n72_be = encodeSocketCanFdBe(f_fd, wire72[0..]) ?? unreachable;

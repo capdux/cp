@@ -455,14 +455,14 @@ pub fn parseGpxHeader(data: []const u8): GpxHeader? {
     }
     const gt = findTagEnd(data, pos) ?? return null;
     const root_tag = data[pos..(gt + 1)];
-    const empty = data[0..0];
+    const empty: []const u8 = data[0..0];
 
-    const version = getAttr(root_tag, "version") ?? empty;
-    const creator = getAttr(root_tag, "creator") ?? empty;
+    const version: []const u8 = getAttr(root_tag, "version") ?? empty;
+    const creator: []const u8 = getAttr(root_tag, "creator") ?? empty;
 
-    let name = empty;
-    let desc = empty;
-    let time = empty;
+    let name: []const u8 = empty;
+    let desc: []const u8 = empty;
+    let time: []const u8 = empty;
 
     // Locate optional <metadata>...</metadata>
     let scan = gt + 1;

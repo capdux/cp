@@ -68,7 +68,7 @@ fn strEq(a: []const u8, b: []const u8): bool {
     return true;
 }
 
-test("coap: CON GET with repeated Uri-Path & Uri-Query round-trip") {
+test("coap: CON GET with repeated Uri-Path & Uri-Query round-trip", () => {
     expect_eq(COAP_UDP_PORT, 5683);
     expect_eq(COAPS_UDP_PORT, 5684);
     expect_eq(COAP_VERSION, 1);
@@ -122,9 +122,9 @@ test("coap: CON GET with repeated Uri-Path & Uri-Query round-trip") {
     } else {
         expect_eq(true, false);
     }
-}
+});
 
-test("coap: ACK 2.05 Content with Content-Format & JSON payload round-trip") {
+test("coap: ACK 2.05 Content with Content-Format & JSON payload round-trip", () => {
     let buf: [256]u8 = [0; 256];
     let w = CoapWriter.init(buf[0..256], COAP_ACK, CODE_CONTENT, 0xABCD, "\x11\x22\x33\x44");
     expect_eq(w.writeUintOption(OPT_CONTENT_FORMAT, 50), true); // 50 = application/json
@@ -146,9 +146,9 @@ test("coap: ACK 2.05 Content with Content-Format & JSON payload round-trip") {
     } else {
         expect_eq(true, false);
     }
-}
+});
 
-test("coap: extended Delta/Length 13 & 14 boundaries (Opt 60, Opt 350, 280B val, 300B payload)") {
+test("coap: extended Delta/Length 13 & 14 boundaries (Opt 60, Opt 350, 280B val, 300B payload)", () => {
     let long_opt: [280]u8 = [0x42; 280]; // > 269B -> length nibble 14 (+2B)
     long_opt[0] = 0x53; // 'S'
     long_opt[279] = 0x45; // 'E'
@@ -192,9 +192,9 @@ test("coap: extended Delta/Length 13 & 14 boundaries (Opt 60, Opt 350, 280B val,
     } else {
         expect_eq(true, false);
     }
-}
+});
 
-test("coap: Empty Ping/RST 4-byte messages & coapCode() helper") {
+test("coap: Empty Ping/RST 4-byte messages & coapCode() helper", () => {
     expect_eq(coapCode(2, 5), CODE_CONTENT);
     expect_eq(coapCode(4, 4), CODE_NOT_FOUND);
     expect_eq(coapCode(5, 0), CODE_INTERNAL_ERROR);
@@ -215,9 +215,9 @@ test("coap: Empty Ping/RST 4-byte messages & coapCode() helper") {
     } else {
         expect_eq(true, false);
     }
-}
+});
 
-test("coap: strict RFC 7252 guards (bad version, tkl>8, lone 0xFF, nibble=15, truncated)") {
+test("coap: strict RFC 7252 guards (bad version, tkl>8, lone 0xFF, nibble=15, truncated)", () => {
     // 1. Too short (< 4B)
     expect_eq(isCoap("\x40\x01\x00"), false);
 
@@ -237,9 +237,9 @@ test("coap: strict RFC 7252 guards (bad version, tkl>8, lone 0xFF, nibble=15, tr
     // 6. Truncated extended delta=13 (missing 1B ext) & truncated option value
     expect_eq(parseCoap("\x40\x01\x00\x01\xD0") == null, true);
     expect_eq(parseCoap("\x40\x01\x00\x01\xB5abc") == null, true);
-}
+});
 
-test("coap: CoapWriter out-of-order Option & buffer overflow guards") {
+test("coap: CoapWriter out-of-order Option & buffer overflow guards", () => {
     let buf: [64]u8 = [0; 64];
     let w = CoapWriter.init(buf[0..64], COAP_CON, CODE_GET, 1, "");
     expect_eq(w.writeOption(OPT_URI_PATH, "a"), true);
@@ -253,4 +253,4 @@ test("coap: CoapWriter out-of-order Option & buffer overflow guards") {
     let w2 = CoapWriter.init(tiny[0..6], COAP_CON, CODE_POST, 2, "");
     expect_eq(w2.writePayload("hello"), false);
     expect_eq(w2.finish() == null, true);
-}
+});
