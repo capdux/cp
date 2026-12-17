@@ -188,3 +188,8 @@
 
 - **思路**：在 `Stmt::Return`/`VarDecl`/`Catch` 补齐 `unwrap_target_fixed_array`，将 `[e0, ...]` 降级为 Zig 原生 `[N]T{ ... }`；同时在 `modular.rs` 与 `codegen/mod.rs` 补齐跨模块/别名导入错误集元数据传播，并统一 `is_error_set_name` 判定使导入 `E!T` 原生走 Zig 错误联合而非 `CpResult`。
 - **验证**：Release `cpc` 原子部署生效，`testCpcFixedArrayReturnAndImportedErr.cp` **2/2 PASS** + `testCpcTupleReturnAndPrimCast.cp` **3/3 PASS**，已提交推送。
+
+## 2026-12-18 (Batch 33b) — ML/Math/Tensor/Signal/Pcap (21/21) 深度套件全绿
+
+- **思路**：清扫 ML/Math/Tensor/Signal/Pcap/AI Golden E2E 共 21 个深度套件（原 12/21 → **21/21 PASS**），修复 `StaticHashMap`、`svd`、`kmeans`、`linalg`、`optimize` 5 个标准库文件并修正 OLS/SVD 测试矩阵向量。
+- **验证**：21 个深度套件联合跑测 **21/21 PASS**（14.0s），已提交推送。

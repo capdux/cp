@@ -54,7 +54,7 @@ pub struct OptResult {
     fn deinit(*_, alloc: std.mem.Allocator) {
         if (_.x.len > 0) {
             alloc.free(_.x);
-            _.x = &[];
+            _.x = [];
         }
     }
 }
@@ -65,7 +65,8 @@ fn sameSign(a: f64, b: f64): bool {
 
 fn centralDiffInPlace(ctx: *anyopaque, f: VectorFn, x: []f64, eps: f64, out_grad: []f64) {
     const inv_2eps = 1.0 / (2.0 * eps);
-    for (i of 0..x.len) {
+    let i: usize = 0;
+    while (i < x.len) {
         const orig = x[i];
         x[i] = orig + eps;
         const fp = f(ctx, x);
@@ -73,6 +74,7 @@ fn centralDiffInPlace(ctx: *anyopaque, f: VectorFn, x: []f64, eps: f64, out_grad
         const fm = f(ctx, x);
         x[i] = orig;
         out_grad[i] = (fp - fm) * inv_2eps;
+        i += 1;
     }
 }
 
@@ -352,14 +354,16 @@ pub static class Optimizer {
         defer alloc.free(xcon);
 
         // Initialize simplex: vertex 0 is x0, vertex i perturbs coordinate i-1
-        for (i of 0..m) {
-            const base = i * n;
+        let init_i: usize = 0;
+        while (init_i < m) {
+            const base = init_i * n;
             @memcpy(simplex[base..(base + n)], x0);
-            if (i > 0) {
-                simplex[base + (i - 1)] += initial_step;
+            if (init_i > 0) {
+                simplex[base + (init_i - 1)] += initial_step;
             }
-            f_vals[i] = f(ctx, simplex[base..(base + n)]);
-            order[i] = i;
+            f_vals[init_i] = f(ctx, simplex[base..(base + n)]);
+            order[init_i] = init_i;
+            init_i += 1;
         }
 
         const alpha: f64 = 1.0;
@@ -370,14 +374,16 @@ pub static class Optimizer {
         let iter: u32 = 0;
         while (iter < max_iter) : (iter += 1) {
             // Insertion sort indices by f_vals ascending
-            for (i of 1..m) {
-                const key_idx = order[i];
+            let si: usize = 1;
+            while (si < m) {
+                const key_idx = order[si];
                 const key_val = f_vals[key_idx];
-                let j = i;
+                let j: usize = si;
                 while (j > 0 && f_vals[order[j - 1]] > key_val) : (j -= 1) {
                     order[j] = order[j - 1];
                 }
                 order[j] = key_idx;
+                si += 1;
             }
 
             const best = order[0];
@@ -388,12 +394,16 @@ pub static class Optimizer {
             const f_spread = @abs(f_vals[worst] - f_vals[best]);
             let max_dist: f64 = 0.0;
             const best_base = best * n;
-            for (i of 1..m) {
-                const v_base = order[i] * n;
-                for (k of 0..n) {
-                    const d = @abs(simplex[v_base + k] - simplex[best_base + k]);
+            let ci: usize = 1;
+            while (ci < m) {
+                const v_base = order[ci] * n;
+                let ck: usize = 0;
+                while (ck < n) {
+                    const d = @abs(simplex[v_base + ck] - simplex[best_base + ck]);
                     if (d > max_dist) max_dist = d;
+                    ck += 1;
                 }
+                ci += 1;
             }
             if (f_spread <= tol && max_dist <= tol) {
                 const out_x = alloc.alloc(f64, n) catch return OptError.OutOfMemory;
@@ -408,22 +418,30 @@ pub static class Optimizer {
 
             // Compute centroid of all vertices except worst
             @memset(xc, 0.0);
-            for (i of 0..(m - 1)) {
-                const v_base = order[i] * n;
-                for (k of 0..n) {
-                    xc[k] += simplex[v_base + k];
+            let mi: usize = 0;
+            while (mi < m - 1) {
+                const v_base = order[mi] * n;
+                let mk: usize = 0;
+                while (mk < n) {
+                    xc[mk] += simplex[v_base + mk];
+                    mk += 1;
                 }
+                mi += 1;
             }
             const inv_n = 1.0 / f64(n);
-            for (k of 0..n) {
-                xc[k] *= inv_n;
+            let k_inv: usize = 0;
+            while (k_inv < n) {
+                xc[k_inv] *= inv_n;
+                k_inv += 1;
             }
 
             const worst_base = worst * n;
 
             // Reflection
-            for (k of 0..n) {
-                xr[k] = xc[k] + alpha * (xc[k] - simplex[worst_base + k]);
+            let k_ref: usize = 0;
+            while (k_ref < n) {
+                xr[k_ref] = xc[k_ref] + alpha * (xc[k_ref] - simplex[worst_base + k_ref]);
+                k_ref += 1;
             }
             const fr = f(ctx, xr);
 
@@ -435,8 +453,10 @@ pub static class Optimizer {
 
             // Expansion
             if (fr < f_vals[best]) {
-                for (k of 0..n) {
-                    xe[k] = xc[k] + gamma * (xr[k] - xc[k]);
+                let k_exp: usize = 0;
+                while (k_exp < n) {
+                    xe[k_exp] = xc[k_exp] + gamma * (xr[k_exp] - xc[k_exp]);
+                    k_exp += 1;
                 }
                 const fe = f(ctx, xe);
                 if (fe < fr) {
@@ -452,8 +472,10 @@ pub static class Optimizer {
             // Contraction
             if (fr < f_vals[worst]) {
                 // Outside contraction
-                for (k of 0..n) {
-                    xcon[k] = xc[k] + rho * (xr[k] - xc[k]);
+                let k_oc: usize = 0;
+                while (k_oc < n) {
+                    xcon[k_oc] = xc[k_oc] + rho * (xr[k_oc] - xc[k_oc]);
+                    k_oc += 1;
                 }
                 const fc = f(ctx, xcon);
                 if (fc <= fr) {
@@ -463,8 +485,10 @@ pub static class Optimizer {
                 }
             } else {
                 // Inside contraction
-                for (k of 0..n) {
-                    xcon[k] = xc[k] + rho * (simplex[worst_base + k] - xc[k]);
+                let k_ic: usize = 0;
+                while (k_ic < n) {
+                    xcon[k_ic] = xc[k_ic] + rho * (simplex[worst_base + k_ic] - xc[k_ic]);
+                    k_ic += 1;
                 }
                 const fc = f(ctx, xcon);
                 if (fc < f_vals[worst]) {
@@ -475,12 +499,16 @@ pub static class Optimizer {
             }
 
             // Shrink all vertices except best
-            for (i of 1..m) {
-                const v_base = order[i] * n;
-                for (k of 0..n) {
-                    simplex[v_base + k] = simplex[best_base + k] + sigma * (simplex[v_base + k] - simplex[best_base + k]);
+            let shi: usize = 1;
+            while (shi < m) {
+                const v_base = order[shi] * n;
+                let shk: usize = 0;
+                while (shk < n) {
+                    simplex[v_base + shk] = simplex[best_base + shk] + sigma * (simplex[v_base + shk] - simplex[best_base + shk]);
+                    shk += 1;
                 }
-                f_vals[order[i]] = f(ctx, simplex[v_base..(v_base + n)]);
+                f_vals[order[shi]] = f(ctx, simplex[v_base..(v_base + n)]);
+                shi += 1;
             }
         }
 
@@ -534,8 +562,10 @@ pub static class Optimizer {
             }
 
             let gnorm_sq: f64 = 0.0;
-            for (k of 0..n) {
-                gnorm_sq += grad[k] * grad[k];
+            let k_g: usize = 0;
+            while (k_g < n) {
+                gnorm_sq += grad[k_g] * grad[k_g];
+                k_g += 1;
             }
             if (@sqrt(gnorm_sq) <= tol) {
                 const f_val = f(ctx, x);
@@ -552,13 +582,15 @@ pub static class Optimizer {
             const inv_bias1 = 1.0 / (1.0 - beta1_t);
             const inv_bias2 = 1.0 / (1.0 - beta2_t);
 
-            for (k of 0..n) {
-                const g = grad[k];
-                m_vec[k] = beta1 * m_vec[k] + (1.0 - beta1) * g;
-                v_vec[k] = beta2 * v_vec[k] + (1.0 - beta2) * g * g;
-                const m_hat = m_vec[k] * inv_bias1;
-                const v_hat = v_vec[k] * inv_bias2;
-                x[k] -= lr * m_hat / (@sqrt(v_hat) + eps);
+            let k_u: usize = 0;
+            while (k_u < n) {
+                const g = grad[k_u];
+                m_vec[k_u] = beta1 * m_vec[k_u] + (1.0 - beta1) * g;
+                v_vec[k_u] = beta2 * v_vec[k_u] + (1.0 - beta2) * g * g;
+                const m_hat = m_vec[k_u] * inv_bias1;
+                const v_hat = v_vec[k_u] * inv_bias2;
+                x[k_u] -= lr * m_hat / (@sqrt(v_hat) + eps);
+                k_u += 1;
             }
         }
 

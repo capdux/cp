@@ -59,7 +59,7 @@ test("1. 2D well-separated 3-cluster convergence, centroid accuracy < 0.1 & Silh
 
     const res: KmeansResult = kmeansFit(
         points[0..], 15, 2, 3, 100, 1.0e-6, 12345,
-        *centroids, *labels, *counts, *dists,
+        centroids, labels, counts, dists,
     ) ?? unreachable;
 
     expect_eq(res.converged, true);
@@ -127,7 +127,7 @@ test("2. 3D well-separated 3-cluster convergence, centroid accuracy < 0.1 & Silh
 
     const res: KmeansResult = kmeansFit(
         points[0..], 12, 3, 3, 100, 1.0e-7, 2026,
-        *centroids, *labels, *counts, *dists,
+        centroids, labels, counts, dists,
     ) ?? unreachable;
 
     expect_eq(res.converged, true);
@@ -189,8 +189,8 @@ test("3. Deterministic seed reproducibility & kmeansPredictOne classification", 
     let d2: []f64 = d2_buf[0..];
 
     const seed: u64 = 0xCAFEBABE12345678;
-    const r1: KmeansResult = kmeansFit(points[0..], 9, 2, 3, 50, 1.0e-8, seed, *c1, *l1, *cnt1, *d1) ?? unreachable;
-    const r2: KmeansResult = kmeansFit(points[0..], 9, 2, 3, 50, 1.0e-8, seed, *c2, *l2, *cnt2, *d2) ?? unreachable;
+    const r1: KmeansResult = kmeansFit(points[0..], 9, 2, 3, 50, 1.0e-8, seed, c1, l1, cnt1, d1) ?? unreachable;
+    const r2: KmeansResult = kmeansFit(points[0..], 9, 2, 3, 50, 1.0e-8, seed, c2, l2, cnt2, d2) ?? unreachable;
 
     expect_eq(r1.iterations, r2.iterations);
     expect_eq(r1.converged, r2.converged);
@@ -240,7 +240,7 @@ test("4. Degenerate exact cases: k == 1 equals global mean, k == n gives zero in
     let cnt1: []usize = cnt1_buf[0..];
     let d1: []f64 = d1_buf[0..];
 
-    const r1: KmeansResult = kmeansFit(points[0..], 4, 2, 1, 20, 1.0e-12, 7, *c1, *l1, *cnt1, *d1) ?? unreachable;
+    const r1: KmeansResult = kmeansFit(points[0..], 4, 2, 1, 20, 1.0e-12, 7, c1, l1, cnt1, d1) ?? unreachable;
     expect_eq(r1.converged, true);
     expect_eq(absF64(c1[0] - 4.0) < 1.0e-12, true);
     expect_eq(absF64(c1[1] - 5.0) < 1.0e-12, true);
@@ -258,7 +258,7 @@ test("4. Degenerate exact cases: k == 1 equals global mean, k == n gives zero in
     let cntn: []usize = cntn_buf[0..];
     let dn: []f64 = dn_buf[0..];
 
-    const rn: KmeansResult = kmeansFit(points[0..], 4, 2, 4, 20, 1.0e-12, 99, *cn, *ln, *cntn, *dn) ?? unreachable;
+    const rn: KmeansResult = kmeansFit(points[0..], 4, 2, 4, 20, 1.0e-12, 99, cn, ln, cntn, dn) ?? unreachable;
     expect_eq(rn.converged, true);
     expect_eq(absF64(rn.inertia) < 1.0e-12, true);
     // All 4 labels are distinct
@@ -279,21 +279,21 @@ test("5. Invalid parameters and insufficient buffers safely rejected", () => {
     let dists: []f64 = d_buf[0..];
 
     // k == 0
-    expect_eq(kmeansInitPlusPlus(points[0..], 3, 2, 0, 1, *centroids, *dists), false);
-    expect_eq(kmeansFit(points[0..], 3, 2, 0, 10, 1.0e-5, 1, *centroids, *labels, *counts, *dists) == null, true);
+    expect_eq(kmeansInitPlusPlus(points[0..], 3, 2, 0, 1, centroids, dists), false);
+    expect_eq(kmeansFit(points[0..], 3, 2, 0, 10, 1.0e-5, 1, centroids, labels, counts, dists) == null, true);
     expect_eq(kmeansPredictOne(points[0..2], centroids, 0, 2) == null, true);
 
     // k > n
-    expect_eq(kmeansInitPlusPlus(points[0..], 3, 2, 4, 1, *centroids, *dists), false);
-    expect_eq(kmeansFit(points[0..], 3, 2, 4, 10, 1.0e-5, 1, *centroids, *labels, *counts, *dists) == null, true);
+    expect_eq(kmeansInitPlusPlus(points[0..], 3, 2, 4, 1, centroids, dists), false);
+    expect_eq(kmeansFit(points[0..], 3, 2, 4, 10, 1.0e-5, 1, centroids, labels, counts, dists) == null, true);
 
     // dim == 0
-    expect_eq(kmeansInitPlusPlus(points[0..], 3, 0, 2, 1, *centroids, *dists), false);
-    expect_eq(kmeansFit(points[0..], 3, 0, 2, 10, 1.0e-5, 1, *centroids, *labels, *counts, *dists) == null, true);
+    expect_eq(kmeansInitPlusPlus(points[0..], 3, 0, 2, 1, centroids, dists), false);
+    expect_eq(kmeansFit(points[0..], 3, 0, 2, 10, 1.0e-5, 1, centroids, labels, counts, dists) == null, true);
     expect_eq(kmeansPredictOne(points[0..2], centroids, 2, 0) == null, true);
 
     // Negative tol
-    expect_eq(kmeansFit(points[0..], 3, 2, 2, 10, -0.1, 1, *centroids, *labels, *counts, *dists) == null, true);
+    expect_eq(kmeansFit(points[0..], 3, 2, 2, 10, -0.1, 1, centroids, labels, counts, dists) == null, true);
 
     // Insufficient buffers
     let short_c: []f64 = c_buf[0..3]; // needs 2 * 2 = 4
@@ -301,11 +301,11 @@ test("5. Invalid parameters and insufficient buffers safely rejected", () => {
     let short_cnt: []usize = cnt_buf[0..1]; // needs 2
     let short_d: []f64 = d_buf[0..2]; // needs 3
 
-    expect_eq(kmeansFit(points[0..4], 3, 2, 2, 10, 1.0e-5, 1, *centroids, *labels, *counts, *dists) == null, true);
-    expect_eq(kmeansFit(points[0..], 3, 2, 2, 10, 1.0e-5, 1, *short_c, *labels, *counts, *dists) == null, true);
-    expect_eq(kmeansFit(points[0..], 3, 2, 2, 10, 1.0e-5, 1, *centroids, *short_l, *counts, *dists) == null, true);
-    expect_eq(kmeansFit(points[0..], 3, 2, 2, 10, 1.0e-5, 1, *centroids, *labels, *short_cnt, *dists) == null, true);
-    expect_eq(kmeansFit(points[0..], 3, 2, 2, 10, 1.0e-5, 1, *centroids, *labels, *counts, *short_d) == null, true);
+    expect_eq(kmeansFit(points[0..4], 3, 2, 2, 10, 1.0e-5, 1, centroids, labels, counts, dists) == null, true);
+    expect_eq(kmeansFit(points[0..], 3, 2, 2, 10, 1.0e-5, 1, short_c, labels, counts, dists) == null, true);
+    expect_eq(kmeansFit(points[0..], 3, 2, 2, 10, 1.0e-5, 1, centroids, short_l, counts, dists) == null, true);
+    expect_eq(kmeansFit(points[0..], 3, 2, 2, 10, 1.0e-5, 1, centroids, labels, short_cnt, dists) == null, true);
+    expect_eq(kmeansFit(points[0..], 3, 2, 2, 10, 1.0e-5, 1, centroids, labels, counts, short_d) == null, true);
 
     // Silhouette rejected for k == 1, k > n, or all-same-label degenerate assignment
     const all_zero: [3]usize = [0, 0, 0];
@@ -349,7 +349,7 @@ test("6. High-dimensional (D = 70 > 64 stack block) clustering & sqDist accuracy
 
     const res: KmeansResult = kmeansFit(
         pts[0..], 4, 70, 2, 30, 1.0e-9, 777,
-        *centroids, *labels, *counts, *dists,
+        centroids, labels, counts, dists,
     ) ?? unreachable;
 
     expect_eq(res.converged, true);

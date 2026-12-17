@@ -94,16 +94,16 @@ pub fn kmeansInitPlusPlus(
     dim: usize,
     k: usize,
     seed: u64,
-    centroids_out: *[]f64,
-    min_dists_scratch: *[]f64,
+    centroids_out: []f64,
+    min_dists_scratch: []f64,
 ): bool {
     if (n == 0 || dim == 0 || k == 0 || k > n) {
         return false;
     }
-    if (!checkMatrixLen(points.len, n, dim) || !checkMatrixLen(centroids_out.*.len, k, dim)) {
+    if (!checkMatrixLen(points.len, n, dim) || !checkMatrixLen(centroids_out.len, k, dim)) {
         return false;
     }
-    if (min_dists_scratch.*.len < n) {
+    if (min_dists_scratch.len < n) {
         return false;
     }
     if (!checkFinitePrefix(points, n * dim)) {
@@ -116,14 +116,14 @@ pub fn kmeansInitPlusPlus(
     const first_base: usize = first_idx * dim;
     let d: usize = 0;
     while (d < dim) {
-        centroids_out.*[d] = points[first_base + d];
+        centroids_out[d] = points[first_base + d];
         d += 1;
     }
 
     let i: usize = 0;
     while (i < n) {
         const p_base: usize = i * dim;
-        min_dists_scratch.*[i] = sqDist(points[p_base..(p_base + dim)], centroids_out.*[0..dim]);
+        min_dists_scratch[i] = sqDist(points[p_base..(p_base + dim)], centroids_out[0..dim]);
         i += 1;
     }
 
@@ -133,7 +133,7 @@ pub fn kmeansInitPlusPlus(
         let last_pos: usize = n;
         i = 0;
         while (i < n) {
-            const md: f64 = min_dists_scratch.*[i];
+            const md: f64 = min_dists_scratch[i];
             total_dist += md;
             if (md > 0.0) {
                 last_pos = i;
@@ -149,7 +149,7 @@ pub fn kmeansInitPlusPlus(
             let found: bool = false;
             i = 0;
             while (i < n) {
-                const md: f64 = min_dists_scratch.*[i];
+                const md: f64 = min_dists_scratch[i];
                 cum += md;
                 if (md > 0.0 && cum > target) {
                     chosen = i;
@@ -170,7 +170,7 @@ pub fn kmeansInitPlusPlus(
         const p_chosen_base: usize = chosen * dim;
         d = 0;
         while (d < dim) {
-            centroids_out.*[c_base + d] = points[p_chosen_base + d];
+            centroids_out[c_base + d] = points[p_chosen_base + d];
             d += 1;
         }
 
@@ -180,10 +180,10 @@ pub fn kmeansInitPlusPlus(
                 const p_base: usize = i * dim;
                 const dist_sq: f64 = sqDist(
                     points[p_base..(p_base + dim)],
-                    centroids_out.*[c_base..(c_base + dim)],
+                    centroids_out[c_base..(c_base + dim)],
                 );
-                if (dist_sq < min_dists_scratch.*[i]) {
-                    min_dists_scratch.*[i] = dist_sq;
+                if (dist_sq < min_dists_scratch[i]) {
+                    min_dists_scratch[i] = dist_sq;
                 }
                 i += 1;
             }
@@ -254,10 +254,10 @@ pub fn kmeansFit(
     max_iter: u32,
     tol: f64,
     seed: u64,
-    centroids_out: *[]f64,
-    labels_out: *[]usize,
-    counts_scratch: *[]usize,
-    dists_scratch: *[]f64,
+    centroids_out: []f64,
+    labels_out: []usize,
+    counts_scratch: []usize,
+    dists_scratch: []f64,
 ): KmeansResult? {
     if (n == 0 || dim == 0 || k == 0 || k > n) {
         return null;
@@ -265,10 +265,10 @@ pub fn kmeansFit(
     if (!isFiniteF64(tol) || tol < 0.0) {
         return null;
     }
-    if (!checkMatrixLen(points.len, n, dim) || !checkMatrixLen(centroids_out.*.len, k, dim)) {
+    if (!checkMatrixLen(points.len, n, dim) || !checkMatrixLen(centroids_out.len, k, dim)) {
         return null;
     }
-    if (labels_out.*.len < n || counts_scratch.*.len < k || dists_scratch.*.len < n) {
+    if (labels_out.len < n || counts_scratch.len < k || dists_scratch.len < n) {
         return null;
     }
     if (!checkFinitePrefix(points, n * dim)) {
@@ -281,7 +281,7 @@ pub fn kmeansFit(
 
     let i: usize = 0;
     while (i < n) {
-        labels_out.*[i] = k;
+        labels_out[i] = k;
         i += 1;
     }
 
@@ -290,13 +290,13 @@ pub fn kmeansFit(
         while (i < n) {
             const p_base: usize = i * dim;
             let best_c: usize = 0;
-            let best_d: f64 = sqDist(points[p_base..(p_base + dim)], centroids_out.*[0..dim]);
+            let best_d: f64 = sqDist(points[p_base..(p_base + dim)], centroids_out[0..dim]);
             let c: usize = 1;
             while (c < k) {
                 const c_base: usize = c * dim;
                 const d_sq: f64 = sqDist(
                     points[p_base..(p_base + dim)],
-                    centroids_out.*[c_base..(c_base + dim)],
+                    centroids_out[c_base..(c_base + dim)],
                 );
                 if (d_sq < best_d) {
                     best_d = d_sq;
@@ -304,11 +304,11 @@ pub fn kmeansFit(
                 }
                 c += 1;
             }
-            labels_out.*[i] = best_c;
-            dists_scratch.*[i] = best_d;
+            labels_out[i] = best_c;
+            dists_scratch[i] = best_d;
             i += 1;
         }
-        const init_inertia = kmeansInertia(points, n, dim, centroids_out.*, k, labels_out.*) ?? return null;
+        const init_inertia = kmeansInertia(points, n, dim, centroids_out, k, labels_out) ?? return null;
         return KmeansResult {
             iterations: 0,
             converged: false,
@@ -325,7 +325,7 @@ pub fn kmeansFit(
     while (iter < max_iter) {
         let c: usize = 0;
         while (c < k) {
-            counts_scratch.*[c] = 0;
+            counts_scratch[c] = 0;
             c += 1;
         }
 
@@ -334,13 +334,13 @@ pub fn kmeansFit(
         while (i < n) {
             const p_base: usize = i * dim;
             let best_c: usize = 0;
-            let best_d: f64 = sqDist(points[p_base..(p_base + dim)], centroids_out.*[0..dim]);
+            let best_d: f64 = sqDist(points[p_base..(p_base + dim)], centroids_out[0..dim]);
             c = 1;
             while (c < k) {
                 const c_base: usize = c * dim;
                 const d_sq: f64 = sqDist(
                     points[p_base..(p_base + dim)],
-                    centroids_out.*[c_base..(c_base + dim)],
+                    centroids_out[c_base..(c_base + dim)],
                 );
                 if (d_sq < best_d) {
                     best_d = d_sq;
@@ -348,27 +348,27 @@ pub fn kmeansFit(
                 }
                 c += 1;
             }
-            if (labels_out.*[i] != best_c) {
-                labels_out.*[i] = best_c;
+            if (labels_out[i] != best_c) {
+                labels_out[i] = best_c;
                 changed = true;
             }
-            counts_scratch.*[best_c] += 1;
-            dists_scratch.*[i] = best_d;
+            counts_scratch[best_c] += 1;
+            dists_scratch[i] = best_d;
             i += 1;
         }
 
         // Empty-cluster recovery: steal the farthest sample from a non-singleton cluster
         let c_rec: usize = 0;
         while (c_rec < k) {
-            if (counts_scratch.*[c_rec] == 0) {
+            if (counts_scratch[c_rec] == 0) {
                 let far_idx: usize = 0;
                 let far_dist: f64 = -1.0;
                 let found_donor: bool = false;
                 let idx_d: usize = 0;
                 while (idx_d < n) {
-                    const donor_c: usize = labels_out.*[idx_d];
-                    if (counts_scratch.*[donor_c] > 1) {
-                        const d_sq: f64 = dists_scratch.*[idx_d];
+                    const donor_c: usize = labels_out[idx_d];
+                    if (counts_scratch[donor_c] > 1) {
+                        const d_sq: f64 = dists_scratch[idx_d];
                         if (!found_donor || d_sq > far_dist) {
                             far_dist = d_sq;
                             far_idx = idx_d;
@@ -378,11 +378,11 @@ pub fn kmeansFit(
                     idx_d += 1;
                 }
                 if (found_donor) {
-                    const old_c: usize = labels_out.*[far_idx];
-                    counts_scratch.*[old_c] -= 1;
-                    counts_scratch.*[c_rec] = 1;
-                    labels_out.*[far_idx] = c_rec;
-                    dists_scratch.*[far_idx] = 0.0;
+                    const old_c: usize = labels_out[far_idx];
+                    counts_scratch[old_c] -= 1;
+                    counts_scratch[c_rec] = 1;
+                    labels_out[far_idx] = c_rec;
+                    dists_scratch[far_idx] = 0.0;
                     changed = true;
                 }
             }
@@ -393,7 +393,7 @@ pub fn kmeansFit(
         let max_shift_sq: f64 = 0.0;
         let c_upd: usize = 0;
         while (c_upd < k) {
-            const cnt: usize = counts_scratch.*[c_upd];
+            const cnt: usize = counts_scratch[c_upd];
             if (cnt > 0) {
                 const inv_cnt: f64 = 1.0 / (cnt as f64);
                 const c_base: usize = c_upd * dim;
@@ -409,7 +409,7 @@ pub fn kmeansFit(
                     }
                     let idx_p: usize = 0;
                     while (idx_p < n) {
-                        if (labels_out.*[idx_p] == c_upd) {
+                        if (labels_out[idx_p] == c_upd) {
                             const p_off: usize = idx_p * dim + d_base;
                             let b_acc: usize = 0;
                             while (b_acc < blk) {
@@ -422,10 +422,10 @@ pub fn kmeansFit(
                     let b_w: usize = 0;
                     while (b_w < blk) {
                         const mean_v: f64 = sum_block[b_w] * inv_cnt;
-                        const old_v: f64 = centroids_out.*[c_base + d_base + b_w];
+                        const old_v: f64 = centroids_out[c_base + d_base + b_w];
                         const diff: f64 = mean_v - old_v;
                         shift_sq += diff * diff;
-                        centroids_out.*[c_base + d_base + b_w] = mean_v;
+                        centroids_out[c_base + d_base + b_w] = mean_v;
                         b_w += 1;
                     }
                     d_base += blk;
@@ -445,7 +445,7 @@ pub fn kmeansFit(
         iter += 1;
     }
 
-    const final_inertia = kmeansInertia(points, n, dim, centroids_out.*, k, labels_out.*) ?? return null;
+    const final_inertia = kmeansInertia(points, n, dim, centroids_out, k, labels_out) ?? return null;
     return KmeansResult {
         iterations: iterations_done,
         converged: converged,

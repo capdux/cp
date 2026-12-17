@@ -39,7 +39,7 @@ fn maxOrthoError(mat: []const f64, rows: usize, cols: usize): f64 {
     return max_err;
 }
 
-fn matMul(a: []const f64, b: []const f64, m: usize, k: usize, n: usize, out: *[]f64) {
+fn matMul(a: []const f64, b: []const f64, m: usize, k: usize, n: usize, out: []f64) {
     let r: usize = 0;
     while (r < m) {
         let c: usize = 0;
@@ -50,7 +50,7 @@ fn matMul(a: []const f64, b: []const f64, m: usize, k: usize, n: usize, out: *[]
                 s += a[r * k + t] * b[t * n + c];
                 t += 1;
             }
-            out.*[r * n + c] = s;
+            out[r * n + c] = s;
             c += 1;
         }
         r += 1;
@@ -62,21 +62,21 @@ test("1. 3x3 square & 5x3 overdetermined SVD accuracy < 1e-12, orthogonality & d
     const a3: [9]f64 = [
         3.0, 2.0, 2.0,
         2.0, 3.0, -2.0,
-        1.0, -1.0, 4.0,
+        1.0, -1.0, 5.0,
     ];
     let u3_b: [9]f64 = std.mem.zeroes([9]f64);
     let s3_b: [3]f64 = std.mem.zeroes([3]f64);
     let v3_b: [9]f64 = std.mem.zeroes([9]f64);
-    let u3: []f64 = u3_b[0..];
+    let u3_s: []f64 = u3_b[0..];
     let s3: []f64 = s3_b[0..];
     let v3: []f64 = v3_b[0..];
 
-    const r3: SvdResult = svdJacobi(a3[0..], 3, 3, *u3, *s3, *v3, 60, 1.0e-14) ?? unreachable;
+    const r3: SvdResult = svdJacobi(a3[0..], 3, 3, u3_s, s3, v3, 60, 1.0e-14) ?? unreachable;
     expect_eq(r3.converged, true);
     expect_eq(r3.rank, 3 as usize);
     expect_eq(s3[0] >= s3[1] && s3[1] >= s3[2] && s3[2] > 0.0, true);
-    expect_eq(svdReconstructionError(a3[0..], u3, s3, v3, 3, 3) < 1.0e-12, true);
-    expect_eq(maxOrthoError(u3, 3, 3) < 1.0e-12, true);
+    expect_eq(svdReconstructionError(a3[0..], u3_s, s3, v3, 3, 3) < 1.0e-12, true);
+    expect_eq(maxOrthoError(u3_s, 3, 3) < 1.0e-12, true);
     expect_eq(maxOrthoError(v3, 3, 3) < 1.0e-12, true);
 
     // 5x3 tall matrix
@@ -90,16 +90,16 @@ test("1. 3x3 square & 5x3 overdetermined SVD accuracy < 1e-12, orthogonality & d
     let u5_b: [15]f64 = std.mem.zeroes([15]f64);
     let s5_b: [3]f64 = std.mem.zeroes([3]f64);
     let v5_b: [9]f64 = std.mem.zeroes([9]f64);
-    let u5: []f64 = u5_b[0..];
+    let u5_s: []f64 = u5_b[0..];
     let s5: []f64 = s5_b[0..];
     let v5: []f64 = v5_b[0..];
 
-    const r5: SvdResult = svdJacobi(a5[0..], 5, 3, *u5, *s5, *v5, 60, 1.0e-14) ?? unreachable;
+    const r5: SvdResult = svdJacobi(a5[0..], 5, 3, u5_s, s5, v5, 60, 1.0e-14) ?? unreachable;
     expect_eq(r5.converged, true);
     expect_eq(r5.rank, 3 as usize);
     expect_eq(s5[0] >= s5[1] && s5[1] >= s5[2] && s5[2] > 0.0, true);
-    expect_eq(svdReconstructionError(a5[0..], u5, s5, v5, 5, 3) < 1.0e-12, true);
-    expect_eq(maxOrthoError(u5, 5, 3) < 1.0e-12, true);
+    expect_eq(svdReconstructionError(a5[0..], u5_s, s5, v5, 5, 3) < 1.0e-12, true);
+    expect_eq(maxOrthoError(u5_s, 5, 3) < 1.0e-12, true);
     expect_eq(maxOrthoError(v5, 3, 3) < 1.0e-12, true);
 });
 
@@ -118,7 +118,7 @@ test("2. Rank-deficient 4x3 matrix: exact rank == 2 & minimum-norm least-squares
     let s: []f64 = s_b[0..];
     let v: []f64 = v_b[0..];
 
-    const res: SvdResult = svdJacobi(a[0..], 4, 3, *u, *s, *v, 60, 1.0e-14) ?? unreachable;
+    const res: SvdResult = svdJacobi(a[0..], 4, 3, u, s, v, 60, 1.0e-14) ?? unreachable;
     expect_eq(res.converged, true);
     expect_eq(res.rank, 2 as usize);
     expect_eq(s[2] < 1.0e-12, true);
@@ -132,7 +132,7 @@ test("2. Rank-deficient 4x3 matrix: exact rank == 2 & minimum-norm least-squares
     let x: []f64 = x_b[0..];
     let sc: []f64 = sc_b[0..];
 
-    expect_eq(svdSolve(u, s, v, 4, 3, b[0..], *x, *sc, 1.0e-12), true);
+    expect_eq(svdSolve(u, s, v, 4, 3, b[0..], x, sc, 1.0e-12), true);
 
     // Residual ||A*x - b||_inf < 1e-12
     let r: usize = 0;
@@ -161,12 +161,12 @@ test("3. Moore-Penrose pseudoinverse satisfies all 4 Penrose axioms on rank-defi
     let s: []f64 = s_b[0..];
     let v: []f64 = v_b[0..];
 
-    const res: SvdResult = svdJacobi(a[0..], 4, 3, *u, *s, *v, 60, 1.0e-14) ?? unreachable;
+    const res: SvdResult = svdJacobi(a[0..], 4, 3, u, s, v, 60, 1.0e-14) ?? unreachable;
     expect_eq(res.rank, 2 as usize);
 
     let pinv_b: [12]f64 = std.mem.zeroes([12]f64);
     let pinv: []f64 = pinv_b[0..];
-    expect_eq(svdPseudoinverse(u, s, v, 4, 3, *pinv, 1.0e-12), true);
+    expect_eq(svdPseudoinverse(u, s, v, 4, 3, pinv, 1.0e-12), true);
 
     // AA^+ (4x4) and A^+A (3x3)
     let aap_b: [16]f64 = std.mem.zeroes([16]f64);
@@ -178,23 +178,23 @@ test("3. Moore-Penrose pseudoinverse satisfies all 4 Penrose axioms on rank-defi
     let aapa: []f64 = aapa_b[0..];
     let apaa: []f64 = apaa_b[0..];
 
-    matMul(a[0..], pinv, 4, 3, 4, *aap);
-    matMul(pinv, a[0..], 3, 4, 3, *apa);
-    matMul(aap, a[0..], 4, 4, 3, *aapa);
-    matMul(apa, pinv, 3, 3, 4, *apaa);
+    matMul(a[0..], pinv, 4, 3, 4, aap);
+    matMul(pinv, a[0..], 3, 4, 3, apa);
+    matMul(aap, a[0..], 4, 4, 3, aapa);
+    matMul(apa, pinv, 3, 3, 4, apaa);
 
     // Axiom 1: A A^+ A == A
-    let i1: usize = 0;
-    while (i1 < 12) {
-        expect_eq(absF64(aapa[i1] - a[i1]) < 1.0e-11, true);
-        i1 += 1;
+    let idx1: usize = 0;
+    while (idx1 < 12) {
+        expect_eq(absF64(aapa[idx1] - a[idx1]) < 1.0e-11, true);
+        idx1 += 1;
     }
 
     // Axiom 2: A^+ A A^+ == A^+
-    let i2: usize = 0;
-    while (i2 < 12) {
-        expect_eq(absF64(apaa[i2] - pinv[i2]) < 1.0e-11, true);
-        i2 += 1;
+    let idx2: usize = 0;
+    while (idx2 < 12) {
+        expect_eq(absF64(apaa[idx2] - pinv[idx2]) < 1.0e-11, true);
+        idx2 += 1;
     }
 
     // Axiom 3: (A A^+)^T == A A^+
@@ -230,7 +230,7 @@ test("4. Zero matrix orthonormal completion & signed diagonal singular value sor
     let s: []f64 = s_b[0..];
     let v: []f64 = v_b[0..];
 
-    const rz: SvdResult = svdJacobi(z_mat[0..], 4, 3, *u, *s, *v, 30, 1.0e-14) ?? unreachable;
+    const rz: SvdResult = svdJacobi(z_mat[0..], 4, 3, u, s, v, 30, 1.0e-14) ?? unreachable;
     expect_eq(rz.converged, true);
     expect_eq(rz.rank, 0 as usize);
     expect_eq(s[0] == 0.0 && s[1] == 0.0 && s[2] == 0.0, true);
@@ -251,7 +251,7 @@ test("4. Zero matrix orthonormal completion & signed diagonal singular value sor
     let sd: []f64 = sd_b[0..];
     let vd: []f64 = vd_b[0..];
 
-    const rd: SvdResult = svdJacobi(diag_mat[0..], 3, 3, *ud, *sd, *vd, 30, 1.0e-14) ?? unreachable;
+    const rd: SvdResult = svdJacobi(diag_mat[0..], 3, 3, ud, sd, vd, 30, 1.0e-14) ?? unreachable;
     expect_eq(rd.rank, 3 as usize);
     expect_eq(absF64(sd[0] - 9.0) < 1.0e-14, true);
     expect_eq(absF64(sd[1] - 5.0) < 1.0e-14, true);
@@ -278,7 +278,7 @@ test("5. Overdetermined quadratic least-squares regression via svdSolve", () => 
     let s: []f64 = s_b[0..];
     let v: []f64 = v_b[0..];
 
-    const res: SvdResult = svdJacobi(a[0..], 5, 3, *u, *s, *v, 60, 1.0e-14) ?? unreachable;
+    const res: SvdResult = svdJacobi(a[0..], 5, 3, u, s, v, 60, 1.0e-14) ?? unreachable;
     expect_eq(res.converged, true);
     expect_eq(res.rank, 3 as usize);
 
@@ -286,7 +286,7 @@ test("5. Overdetermined quadratic least-squares regression via svdSolve", () => 
     let sc_b: [3]f64 = std.mem.zeroes([3]f64);
     let x: []f64 = x_b[0..];
     let sc: []f64 = sc_b[0..];
-    expect_eq(svdSolve(u, s, v, 5, 3, b[0..], *x, *sc, 1.0e-12), true);
+    expect_eq(svdSolve(u, s, v, 5, 3, b[0..], x, sc, 1.0e-12), true);
     expect_eq(absF64(x[0] - 1.5) < 1.0e-12, true);
     expect_eq(absF64(x[1] + 2.0) < 1.0e-12, true);
     expect_eq(absF64(x[2] - 0.5) < 1.0e-12, true);
@@ -302,34 +302,34 @@ test("6. Input guards: m < n, empty dims, short buffers, negative tol/rcond & Na
     let v: []f64 = v_b[0..];
 
     // m < n rejected
-    expect_eq(svdJacobi(ok[0..], 2, 3, *u, *s, *v, 30, 1.0e-12) == null, true);
+    expect_eq(svdJacobi(ok[0..], 2, 3, u, s, v, 30, 1.0e-12) == null, true);
     // m == 0 or n == 0 rejected
-    expect_eq(svdJacobi(ok[0..], 0, 2, *u, *s, *v, 30, 1.0e-12) == null, true);
-    expect_eq(svdJacobi(ok[0..], 2, 0, *u, *s, *v, 30, 1.0e-12) == null, true);
+    expect_eq(svdJacobi(ok[0..], 0, 2, u, s, v, 30, 1.0e-12) == null, true);
+    expect_eq(svdJacobi(ok[0..], 2, 0, u, s, v, 30, 1.0e-12) == null, true);
     // Negative tol rejected
-    expect_eq(svdJacobi(ok[0..], 3, 2, *u, *s, *v, 30, -1.0e-6) == null, true);
+    expect_eq(svdJacobi(ok[0..], 3, 2, u, s, v, 30, -1.0e-6) == null, true);
 
     // Short buffers rejected
     let short_u: []f64 = u_b[0..5];
     let short_s: []f64 = s_b[0..1];
     let short_v: []f64 = v_b[0..3];
-    expect_eq(svdJacobi(ok[0..5], 3, 2, *u, *s, *v, 30, 1.0e-12) == null, true);
-    expect_eq(svdJacobi(ok[0..], 3, 2, *short_u, *s, *v, 30, 1.0e-12) == null, true);
-    expect_eq(svdJacobi(ok[0..], 3, 2, *u, *short_s, *v, 30, 1.0e-12) == null, true);
-    expect_eq(svdJacobi(ok[0..], 3, 2, *u, *s, *short_v, 30, 1.0e-12) == null, true);
+    expect_eq(svdJacobi(ok[0..5], 3, 2, u, s, v, 30, 1.0e-12) == null, true);
+    expect_eq(svdJacobi(ok[0..], 3, 2, short_u, s, v, 30, 1.0e-12) == null, true);
+    expect_eq(svdJacobi(ok[0..], 3, 2, u, short_s, v, 30, 1.0e-12) == null, true);
+    expect_eq(svdJacobi(ok[0..], 3, 2, u, s, short_v, 30, 1.0e-12) == null, true);
 
     // NaN / Inf rejected
     const zero: f64 = 0.0;
     const nan_a: [6]f64 = [1.0, zero / zero, 3.0, 4.0, 5.0, 6.0];
     const inf_a: [6]f64 = [1.0, 2.0, 1.0 / zero, 4.0, 5.0, 6.0];
-    expect_eq(svdJacobi(nan_a[0..], 3, 2, *u, *s, *v, 30, 1.0e-12) == null, true);
-    expect_eq(svdJacobi(inf_a[0..], 3, 2, *u, *s, *v, 30, 1.0e-12) == null, true);
+    expect_eq(svdJacobi(nan_a[0..], 3, 2, u, s, v, 30, 1.0e-12) == null, true);
+    expect_eq(svdJacobi(inf_a[0..], 3, 2, u, s, v, 30, 1.0e-12) == null, true);
 
     // svdReconstructionError returns -1.0 on invalid shape
     expect_eq(svdReconstructionError(ok[0..], u, s, v, 2, 3) < 0.0, true);
 
     // svdSolve & svdPseudoinverse reject negative rcond / short output
     let pinv_short: []f64 = u_b[0..5];
-    expect_eq(svdPseudoinverse(u, s, v, 3, 2, *pinv_short, 1.0e-12), false);
-    expect_eq(svdPseudoinverse(u, s, v, 3, 2, *u, -0.1), false);
+    expect_eq(svdPseudoinverse(u, s, v, 3, 2, pinv_short, 1.0e-12), false);
+    expect_eq(svdPseudoinverse(u, s, v, 3, 2, u, -0.1), false);
 });

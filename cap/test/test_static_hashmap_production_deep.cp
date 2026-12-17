@@ -13,14 +13,15 @@ import {
     splitmix64,
 } from "cap:ds";
 
-const COMPTIME_METHOD_MAP = StaticHashMap<string, u16, StringContext, 16>.fromPairs([
+const COMPTIME_METHOD_PAIRS: [6]KeyValue<string, u16> = [
     KeyValue<string, u16>{ key: "GET", value: 1 },
     KeyValue<string, u16>{ key: "POST", value: 2 },
     KeyValue<string, u16>{ key: "PUT", value: 3 },
     KeyValue<string, u16>{ key: "DELETE", value: 4 },
     KeyValue<string, u16>{ key: "PATCH", value: 5 },
     KeyValue<string, u16>{ key: "HEAD", value: 6 },
-]);
+];
+const COMPTIME_METHOD_MAP = StaticHashMap<string, u16, StringContext, 16>.fromPairs(COMPTIME_METHOD_PAIRS[0..]);
 
 struct CollidingStringContext {
     fn hash(k: string): u64 {
@@ -33,7 +34,7 @@ struct CollidingStringContext {
     }
 }
 
-test("Comptime static string hashmap O(1) get/has and slot statistics") {
+test("Comptime static string hashmap O(1) get/has and slot statistics", () => {
     expect_eq(COMPTIME_METHOD_MAP.count(), @as(usize, 6));
     expect_eq(COMPTIME_METHOD_MAP.capacity(), @as(usize, 16));
     expect_eq(COMPTIME_METHOD_MAP.loadFactorPermille(), @as(u32, 375));
@@ -45,14 +46,15 @@ test("Comptime static string hashmap O(1) get/has and slot statistics") {
     expect_eq(COMPTIME_METHOD_MAP.get("HEAD").?, @as(u16, 6));
     expect_eq(COMPTIME_METHOD_MAP.has("OPTIONS"), false);
     expect_eq(COMPTIME_METHOD_MAP.get("get") == null, true);
-}
+});
 
-test("ASCII case-insensitive string map and integer key static map") {
-    const headers = StaticHashMap<string, u32, AsciiIgnoreCaseContext, 16>.fromPairs([
+test("ASCII case-insensitive string map and integer key static map", () => {
+    const header_pairs: [3]KeyValue<string, u32> = [
         KeyValue<string, u32>{ key: "Content-Type", value: 101 },
         KeyValue<string, u32>{ key: "Authorization", value: 102 },
         KeyValue<string, u32>{ key: "X-Request-Id", value: 103 },
-    ]);
+    ];
+    const headers = StaticHashMap<string, u32, AsciiIgnoreCaseContext, 16>.fromPairs(header_pairs[0..]);
 
     expect_eq(headers.get("content-type").?, @as(u32, 101));
     expect_eq(headers.get("CONTENT-TYPE").?, @as(u32, 101));
@@ -71,9 +73,9 @@ test("ASCII case-insensitive string map and integer key static map") {
     expect_eq(int_map.get(100).?, @as(u64, 999));
     expect_eq(int_map.get(2000).?, @as(u64, 19980));
     expect_eq(int_map.get(999999) == null, true);
-}
+});
 
-test("Missing keys, empty key, long key and value overwrite boundary guards") {
+test("Missing keys, empty key, long key and value overwrite boundary guards", () => {
     let m = StaticHashMap<string, i32, StringContext, 16>.init();
 
     // 空字符串键合法存储与查询
@@ -95,9 +97,9 @@ test("Missing keys, empty key, long key and value overwrite boundary guards") {
     let long_buf2: [512]u8 = ['x'; 512];
     long_buf2[511] = 'y';
     expect_eq(m.get(long_buf2[0..512]) == null, true);
-}
+});
 
-test("Hash collision chain probing and backward-shift deletion integrity") {
+test("Hash collision chain probing and backward-shift deletion integrity", () => {
     let m = StaticHashMap<string, u32, CollidingStringContext, 16>.init();
     const keys: [8]string = ["k0", "k1", "k2", "k3", "k4", "k5", "k6", "k7"];
 
@@ -124,9 +126,9 @@ test("Hash collision chain probing and backward-shift deletion integrity") {
     expect_eq(m.get("k5") == null, true);
     expect_eq(m.get("k6").?, @as(u32, 16));
     expect_eq(m.get("k7").?, @as(u32, 17));
-}
+});
 
-test("Full table capacity guard, MapFull error, delete reuse and clear") {
+test("Full table capacity guard, MapFull error, delete reuse and clear", () => {
     let m = StaticHashMap<string, u8, StringContext, 4>.init();
     expect_eq(m.put("a", 1), true);
     expect_eq(m.put("b", 2), true);
@@ -157,13 +159,13 @@ test("Full table capacity guard, MapFull error, delete reuse and clear") {
     expect_eq(m.count(), @as(usize, 0));
     expect_eq(m.get("a") == null, true);
     expect_eq(m.get("e") == null, true);
-}
+});
 
-test("Hash functions invariants and avalanche properties") {
+test("Hash functions invariants and avalanche properties", () => {
     expect_eq(fnv1a64("") != EMPTY_HASH, true);
     expect_eq(fnv1a64("hello") != fnv1a64("world"), true);
     expect_eq(fnv1a64AsciiLower("Content-Type"), fnv1a64AsciiLower("content-type"));
     expect_eq(fnv1a64AsciiLower("HTTP/2"), fnv1a64AsciiLower("http/2"));
     expect_eq(splitmix64(0) != splitmix64(1), true);
     expect_eq(splitmix64(0) != EMPTY_HASH, true);
-}
+});

@@ -112,12 +112,16 @@ pub struct Slot<K, V> {
     fn isEmpty(): bool {
         return _.hash == EMPTY_HASH;
     }
+
+    static fn empty(): Slot<K, V> {
+        return Slot<K, V>{};
+    }
 }
 
 /// 固定容量、零堆分配静态哈希表（支持编译期 `const` 构建与运行期 O(1) 开放寻址查找）
 /// `CAP` 必须为 >= 2 的 2 的幂次
 pub struct StaticHashMap<K, V, Context, const CAP: usize> {
-    entries: [CAP]Slot<K, V> = [Slot<K, V>{}; CAP],
+    entries: [CAP]Slot<K, V> = [Slot<K, V>.empty(); CAP],
     len: usize = 0,
     ctx: Context = std.mem.zeroes(Context),
 

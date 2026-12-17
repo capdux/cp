@@ -72,16 +72,16 @@ fn verifyRoundTripCombo(
     expect_eq(std.mem.eql(u8, parsed.packets[1].data, pkt2), true);
 }
 
-test("1. Little/Big Endian & Microsecond/Nanosecond Magic PcapWriter/parsePcap Round-Trip") {
+test("1. Little/Big Endian & Microsecond/Nanosecond Magic PcapWriter/parsePcap Round-Trip", () => {
     const alloc = std.testing.allocator;
 
-    verifyRoundTripCombo(alloc, .Little, .Microsecond, "\xd4\xc3\xb2\xa1")?;
-    verifyRoundTripCombo(alloc, .Big, .Microsecond, "\xa1\xb2\xc3\xd4")?;
-    verifyRoundTripCombo(alloc, .Little, .Nanosecond, "\x4d\x3c\xb2\xa1")?;
-    verifyRoundTripCombo(alloc, .Big, .Nanosecond, "\xa1\xb2\x3c\x4d")?;
-}
+    verifyRoundTripCombo(alloc, .Little, .Microsecond, "\xd4\xc3\xb2\xa1") catch unreachable;
+    verifyRoundTripCombo(alloc, .Big, .Microsecond, "\xa1\xb2\xc3\xd4") catch unreachable;
+    verifyRoundTripCombo(alloc, .Little, .Nanosecond, "\x4d\x3c\xb2\xa1") catch unreachable;
+    verifyRoundTripCombo(alloc, .Big, .Nanosecond, "\xa1\xb2\x3c\x4d") catch unreachable;
+});
 
-test("2. Ethernet II (802.1Q VLAN) -> IPv4 (Options) -> TCP Dissection") {
+test("2. Ethernet II (802.1Q VLAN) -> IPv4 (Options) -> TCP Dissection", () => {
     const alloc = std.testing.allocator;
 
     // Build Ethernet (14) + 802.1Q VLAN (4, TPID=0x8100, TCI=0x0064, inner=0x0800)
@@ -151,9 +151,9 @@ test("2. Ethernet II (802.1Q VLAN) -> IPv4 (Options) -> TCP Dissection") {
     expect_eq(tcp.flags, 0x18 as u8);
     expect_eq(tcp.window, 64240 as u16);
     expect_eq(std.mem.eql(u8, tcp.payload, "PING"), true);
-}
+});
 
-test("3. Ethernet II -> IPv4 -> UDP DNS/RTP Datagram Dissection") {
+test("3. Ethernet II -> IPv4 -> UDP DNS/RTP Datagram Dissection", () => {
     const alloc = std.testing.allocator;
 
     // Ethernet (14) + IPv4 (20, total_len=34, proto=17 UDP) + UDP (8, len=14) + "DNSQRY" (6) + 4B Ethernet padding
@@ -191,9 +191,9 @@ test("3. Ethernet II -> IPv4 -> UDP DNS/RTP Datagram Dissection") {
     expect_eq(udp.length, 14 as u16);
     expect_eq(std.mem.eql(u8, udp.payload, "DNSQRY"), true);
     * = alloc;
-}
+});
 
-test("4. Defensive Guards: InvalidMagic, UnsupportedVersion, Truncated, PacketTooLarge & Malformed L2-L4") {
+test("4. Defensive Guards: InvalidMagic, UnsupportedVersion, Truncated, PacketTooLarge & Malformed L2-L4", () => {
     const alloc = std.testing.allocator;
 
     // 4a. Truncated global header (< 24 bytes)
@@ -279,9 +279,9 @@ test("4. Defensive Guards: InvalidMagic, UnsupportedVersion, Truncated, PacketTo
         if (e == PcapError.InvalidTransport) inv_tcp = true;
     };
     expect_eq(inv_tcp, true);
-}
+});
 
-test("5. Dynamic Lazy Namespace Mounting via cap.pcap & Zero-Leak") {
+test("5. Dynamic Lazy Namespace Mounting via cap.pcap & Zero-Leak", () => {
     const alloc = std.testing.allocator;
 
     let writer = cap.binfmt.PcapWriter.init(
@@ -318,4 +318,4 @@ test("5. Dynamic Lazy Namespace Mounting via cap.pcap & Zero-Leak") {
     expect_eq(udp.src_port, 1234 as u16);
     expect_eq(udp.dst_port, 5678 as u16);
     expect_eq(udp.payload.len, 0 as usize);
-}
+});

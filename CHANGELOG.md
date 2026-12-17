@@ -221,3 +221,6 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 33a)
 - `cpc/src/{modular.rs,codegen/mod.rs,codegen/stmt.rs,codegen/actor.rs,codegen/expr/error_flow.rs,codegen/types/mod.rs,codegen/types/map_type.rs}`（已同步 `cpc_dev` 并原子部署 Release `cpc`）：新增 `unwrap_target_fixed_array` 使 `[e0, ...]` 与 `[v; N]` 在 `[N]T` / `([N]T)?` / `[N]T ! E` 下发射原生 `[N]T{ ... }`；统一 `is_error_set_name` / `is_native_error_union_err` 并传播跨模块别名导入的错误集元数据，根治导入 `E!T` 误降级为 `CpResult`。
+
+### 修改 (Changed — 2026-12-18 Batch 33b)
+- `lib/ds/staticHashMap.cp`、`lib/math/svd.cp`、`lib/ml/{kmeans,linalg,optimize}.cp` 与 9 个 `test_{ais,kmeans,linalg,line_offset_table,optimize,pca,pcap,static_hashmap,svd}_production_deep.cp`：修复 `StaticHashMap` 泛型槽位初始化、`svd`/`kmeans` 可变切片签名、`linalg`/`optimize` `usize` 循环索引与 OLS/SVD 数值测试向量，ML/Math/Tensor/Signal/Pcap 深度矩阵 **21/21 PASS**（原 12/21）。

@@ -69,7 +69,7 @@ test("1. 4x4 symmetric Jacobi eigendecomposition: A * v == lambda * v, V^T * V =
                 dot = dot + evecs[r * 4 + a] * evecs[r * 4 + b];
                 r += 1;
             }
-            const target = if (a == b) 1.0 else 0.0;
+            const target: f64 = if (a == b) 1.0 else 0.0;
             expect_eq(absDiff(dot, target) < 1.0e-12, true);
             b += 1;
         }

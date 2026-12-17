@@ -3,7 +3,7 @@
 import { test, expect_eq } from "cap:test";
 import { LineOffsetTable, LineCol } from "cap:bundler";
 
-test("Empty source and single-line source positioning") {
+test("Empty source and single-line source positioning", () => {
     const alloc = std.testing.allocator;
 
     const empty_tbl = LineOffsetTable.build(alloc, "") catch unreachable;
@@ -28,9 +28,9 @@ test("Empty source and single-line source positioning") {
     expect_eq(tbl.offsetToLineCol(single.len).?.column, single.len);
     expect_eq(tbl.offsetToLineCol(single.len + 1) == null, true);
     expect_eq(tbl.lineSlice(single, 0).?, single);
-}
+});
 
-test("Mixed LF, CRLF and CR multi-line binary search accuracy") {
+test("Mixed LF, CRLF and CR multi-line binary search accuracy", () => {
     const alloc = std.testing.allocator;
     // Line 0: "alpha\n"   (0..6,  next=6)
     // Line 1: "beta\r\n"  (6..12, next=12)
@@ -53,9 +53,9 @@ test("Mixed LF, CRLF and CR multi-line binary search accuracy") {
     expect_eq(tbl.offsetToLineCol(12).?.eql(LineCol{ line: 2, column: 0 }), true); // 'g'
     expect_eq(tbl.offsetToLineCol(18).?.eql(LineCol{ line: 3, column: 0 }), true); // 'd'
     expect_eq(tbl.offsetToLineCol(23).?.eql(LineCol{ line: 3, column: 5 }), true); // EOF
-}
+});
 
-test("Bidirectional offset <-> (line, column) roundtrip and out-of-bounds guards") {
+test("Bidirectional offset <-> (line, column) roundtrip and out-of-bounds guards", () => {
     const alloc = std.testing.allocator;
     const src = "fn main() {\r\n    let a = 1;\n    return a;\n}";
     const tbl = LineOffsetTable.build(alloc, src) catch unreachable;
@@ -73,9 +73,9 @@ test("Bidirectional offset <-> (line, column) roundtrip and out-of-bounds guards
     expect_eq(tbl.lineColToOffset(99, 0) == null, true);
     expect_eq(tbl.lineColToOffset(0, 100) == null, true);
     expect_eq(tbl.lineColToOffset(tbl.lineCount() - 1, 2) == null, true);
-}
+});
 
-test("lineSlice and lineRange newline stripping with trailing newline and bounds guards") {
+test("lineSlice and lineRange newline stripping with trailing newline and bounds guards", () => {
     const alloc = std.testing.allocator;
     const src = "first\r\nsecond\nthird\r";
     const tbl = LineOffsetTable.build(alloc, src) catch unreachable;
@@ -95,9 +95,9 @@ test("lineSlice and lineRange newline stripping with trailing newline and bounds
 
     // 传入截断的短 source 触发越界保护返回 null
     expect_eq(tbl.lineSlice("short", 2) == null, true);
-}
+});
 
-test("Large 200-line generated source O(log N) binary search verification") {
+test("Large 200-line generated source O(log N) binary search verification", () => {
     const alloc = std.testing.allocator;
     let buf = std.array_list.Managed(u8).init(alloc);
     defer buf.deinit();
@@ -121,9 +121,9 @@ test("Large 200-line generated source O(log N) binary search verification") {
         expect_eq(tbl.lineSlice(buf.items, check).?, "line_content_12345");
         check += 1;
     }
-}
+});
 
-test("Multi-round RAII ~init() zero-leak verification") {
+test("Multi-round RAII ~init() zero-leak verification", () => {
     const alloc = std.testing.allocator;
     const samples: [4]string = ["", "a", "a\nb\nc", "1\r\n2\r\n3\r\n"];
 
@@ -134,4 +134,4 @@ test("Multi-round RAII ~init() zero-leak verification") {
         expect_eq(tbl.lineCount() >= 1, true);
         i += 1;
     }
-}
+});

@@ -38,13 +38,13 @@ fn checkFinitePrefix(data: []const f64, count: usize): bool {
     return true;
 }
 
-fn completeOrthonormalColumn(u_out: *[]f64, m: usize, n: usize, target_col: usize) {
+fn completeOrthonormalColumn(u_out: []f64, m: usize, n: usize, target_col: usize) {
     // Try standard basis vectors e_0 .. e_{m-1} and orthogonalize against all already-orthonormal columns
     let e_idx: usize = 0;
     while (e_idx < m) {
         let r: usize = 0;
         while (r < m) {
-            u_out.*[r * n + target_col] = if (r == e_idx) 1.0 else 0.0;
+            u_out[r * n + target_col] = if (r == e_idx) 1.0 else 0.0;
             r += 1;
         }
 
@@ -56,12 +56,12 @@ fn completeOrthonormalColumn(u_out: *[]f64, m: usize, n: usize, target_col: usiz
                 let dot: f64 = 0.0;
                 let r_d: usize = 0;
                 while (r_d < m) {
-                    dot += u_out.*[r_d * n + c] * u_out.*[r_d * n + target_col];
+                    dot += u_out[r_d * n + c] * u_out[r_d * n + target_col];
                     r_d += 1;
                 }
                 let r_s: usize = 0;
                 while (r_s < m) {
-                    u_out.*[r_s * n + target_col] -= dot * u_out.*[r_s * n + c];
+                    u_out[r_s * n + target_col] -= dot * u_out[r_s * n + c];
                     r_s += 1;
                 }
                 c += 1;
@@ -72,7 +72,7 @@ fn completeOrthonormalColumn(u_out: *[]f64, m: usize, n: usize, target_col: usiz
         let norm_sq: f64 = 0.0;
         let r_n: usize = 0;
         while (r_n < m) {
-            const val: f64 = u_out.*[r_n * n + target_col];
+            const val: f64 = u_out[r_n * n + target_col];
             norm_sq += val * val;
             r_n += 1;
         }
@@ -80,7 +80,7 @@ fn completeOrthonormalColumn(u_out: *[]f64, m: usize, n: usize, target_col: usiz
             const inv_norm: f64 = 1.0 / std.math.sqrt(norm_sq);
             let r_u: usize = 0;
             while (r_u < m) {
-                u_out.*[r_u * n + target_col] *= inv_norm;
+                u_out[r_u * n + target_col] *= inv_norm;
                 r_u += 1;
             }
             return;
@@ -99,9 +99,9 @@ pub fn svdJacobi(
     a: []const f64,
     m: usize,
     n: usize,
-    u_out: *[]f64,
-    s_out: *[]f64,
-    v_out: *[]f64,
+    u_out: []f64,
+    s_out: []f64,
+    v_out: []f64,
     max_sweeps: usize,
     tol: f64,
 ): SvdResult? {
@@ -111,10 +111,10 @@ pub fn svdJacobi(
     if (!isFiniteF64(tol) || tol < 0.0) {
         return null;
     }
-    if (!checkMatrixLen(a.len, m, n) || !checkMatrixLen(u_out.*.len, m, n)) {
+    if (!checkMatrixLen(a.len, m, n) || !checkMatrixLen(u_out.len, m, n)) {
         return null;
     }
-    if (s_out.*.len < n || !checkMatrixLen(v_out.*.len, n, n)) {
+    if (s_out.len < n || !checkMatrixLen(v_out.len, n, n)) {
         return null;
     }
     if (!checkFinitePrefix(a, m * n)) {
@@ -125,7 +125,7 @@ pub fn svdJacobi(
     const mn: usize = m * n;
     let cp_i: usize = 0;
     while (cp_i < mn) {
-        u_out.*[cp_i] = a[cp_i];
+        u_out[cp_i] = a[cp_i];
         cp_i += 1;
     }
 
@@ -133,12 +133,12 @@ pub fn svdJacobi(
     const nn: usize = n * n;
     let zv: usize = 0;
     while (zv < nn) {
-        v_out.*[zv] = 0.0;
+        v_out[zv] = 0.0;
         zv += 1;
     }
     let diag_i: usize = 0;
     while (diag_i < n) {
-        v_out.*[diag_i * n + diag_i] = 1.0;
+        v_out[diag_i * n + diag_i] = 1.0;
         diag_i += 1;
     }
 
@@ -160,8 +160,8 @@ pub fn svdJacobi(
 
                     let r: usize = 0;
                     while (r < m) {
-                        const up: f64 = u_out.*[r * n + p];
-                        const uq: f64 = u_out.*[r * n + q];
+                        const up: f64 = u_out[r * n + p];
+                        const uq: f64 = u_out[r * n + q];
                         alpha += up * up;
                         beta += uq * uq;
                         gamma += up * uq;
@@ -181,10 +181,10 @@ pub fn svdJacobi(
                             while (ru < m) {
                                 const idx_p: usize = ru * n + p;
                                 const idx_q: usize = ru * n + q;
-                                const up: f64 = u_out.*[idx_p];
-                                const uq: f64 = u_out.*[idx_q];
-                                u_out.*[idx_p] = c * up - s * uq;
-                                u_out.*[idx_q] = s * up + c * uq;
+                                const up: f64 = u_out[idx_p];
+                                const uq: f64 = u_out[idx_q];
+                                u_out[idx_p] = c * up - s * uq;
+                                u_out[idx_q] = s * up + c * uq;
                                 ru += 1;
                             }
 
@@ -192,10 +192,10 @@ pub fn svdJacobi(
                             while (rv < n) {
                                 const idx_p: usize = rv * n + p;
                                 const idx_q: usize = rv * n + q;
-                                const vp: f64 = v_out.*[idx_p];
-                                const vq: f64 = v_out.*[idx_q];
-                                v_out.*[idx_p] = c * vp - s * vq;
-                                v_out.*[idx_q] = s * vp + c * vq;
+                                const vp: f64 = v_out[idx_p];
+                                const vq: f64 = v_out[idx_q];
+                                v_out[idx_p] = c * vp - s * vq;
+                                v_out[idx_q] = s * vp + c * vq;
                                 rv += 1;
                             }
 
@@ -222,17 +222,17 @@ pub fn svdJacobi(
         let norm_sq: f64 = 0.0;
         let r: usize = 0;
         while (r < m) {
-            const val: f64 = u_out.*[r * n + col];
+            const val: f64 = u_out[r * n + col];
             norm_sq += val * val;
             r += 1;
         }
         const sigma: f64 = std.math.sqrt(norm_sq);
-        s_out.*[col] = sigma;
+        s_out[col] = sigma;
         if (sigma > 0.0) {
             const inv_s: f64 = 1.0 / sigma;
             let rn: usize = 0;
             while (rn < m) {
-                u_out.*[rn * n + col] *= inv_s;
+                u_out[rn * n + col] *= inv_s;
                 rn += 1;
             }
         }
@@ -243,27 +243,27 @@ pub fn svdJacobi(
     let si: usize = 0;
     while (si + 1 < n) {
         let best_j: usize = si;
-        let best_s: f64 = s_out.*[si];
+        let best_s: f64 = s_out[si];
         let sj: usize = si + 1;
         while (sj < n) {
-            if (s_out.*[sj] > best_s) {
-                best_s = s_out.*[sj];
+            if (s_out[sj] > best_s) {
+                best_s = s_out[sj];
                 best_j = sj;
             }
             sj += 1;
         }
         if (best_j != si) {
-            const tmp_s: f64 = s_out.*[si];
-            s_out.*[si] = s_out.*[best_j];
-            s_out.*[best_j] = tmp_s;
+            const tmp_s: f64 = s_out[si];
+            s_out[si] = s_out[best_j];
+            s_out[best_j] = tmp_s;
 
             let ru: usize = 0;
             while (ru < m) {
                 const idx1: usize = ru * n + si;
                 const idx2: usize = ru * n + best_j;
-                const tmp_u: f64 = u_out.*[idx1];
-                u_out.*[idx1] = u_out.*[idx2];
-                u_out.*[idx2] = tmp_u;
+                const tmp_u: f64 = u_out[idx1];
+                u_out[idx1] = u_out[idx2];
+                u_out[idx2] = tmp_u;
                 ru += 1;
             }
 
@@ -271,9 +271,9 @@ pub fn svdJacobi(
             while (rv < n) {
                 const idx1: usize = rv * n + si;
                 const idx2: usize = rv * n + best_j;
-                const tmp_v: f64 = v_out.*[idx1];
-                v_out.*[idx1] = v_out.*[idx2];
-                v_out.*[idx2] = tmp_v;
+                const tmp_v: f64 = v_out[idx1];
+                v_out[idx1] = v_out[idx2];
+                v_out[idx2] = tmp_v;
                 rv += 1;
             }
         }
@@ -281,22 +281,22 @@ pub fn svdJacobi(
     }
 
     // Complete orthonormal basis in U for any zero-singular-value trailing columns
-    const sigma_max: f64 = s_out.*[0];
+    const sigma_max: f64 = s_out[0];
     const max_dim_f: f64 = (if (m > n) m else n) as f64;
     const rank_cutoff: f64 = max_dim_f * RANK_EPS * sigma_max;
 
     let rank: usize = 0;
     let rk_i: usize = 0;
     while (rk_i < n) {
-        if (sigma_max > 0.0 && s_out.*[rk_i] > rank_cutoff) {
+        if (sigma_max > 0.0 && s_out[rk_i] > rank_cutoff) {
             rank += 1;
-        } else if (s_out.*[rk_i] == 0.0) {
+        } else if (s_out[rk_i] == 0.0) {
             completeOrthonormalColumn(u_out, m, n, rk_i);
         }
         rk_i += 1;
     }
 
-    const sigma_min: f64 = s_out.*[n - 1];
+    const sigma_min: f64 = s_out[n - 1];
     const cond: f64 = if (rank == n && sigma_min > 0.0)
         (sigma_max / sigma_min)
     else
@@ -319,8 +319,8 @@ pub fn svdSolve(
     m: usize,
     n: usize,
     b: []const f64,
-    x_out: *[]f64,
-    utb_scratch: *[]f64,
+    x_out: []f64,
+    utb_scratch: []f64,
     rcond: f64,
 ): bool {
     if (m == 0 || n == 0 || m < n) {
@@ -332,7 +332,7 @@ pub fn svdSolve(
     if (!checkMatrixLen(u.len, m, n) || s.len < n || !checkMatrixLen(v.len, n, n)) {
         return false;
     }
-    if (b.len < m || x_out.*.len < n || utb_scratch.*.len < n) {
+    if (b.len < m || x_out.len < n || utb_scratch.len < n) {
         return false;
     }
     if (!checkFinitePrefix(b, m) || !checkFinitePrefix(s, n)) {
@@ -359,9 +359,9 @@ pub fn svdSolve(
                 dot += u[r * n + j] * b[r];
                 r += 1;
             }
-            utb_scratch.*[j] = dot / s[j];
+            utb_scratch[j] = dot / s[j];
         } else {
-            utb_scratch.*[j] = 0.0;
+            utb_scratch[j] = 0.0;
         }
         j += 1;
     }
@@ -372,10 +372,10 @@ pub fn svdSolve(
         let sum: f64 = 0.0;
         let k: usize = 0;
         while (k < n) {
-            sum += v[i * n + k] * utb_scratch.*[k];
+            sum += v[i * n + k] * utb_scratch[k];
             k += 1;
         }
-        x_out.*[i] = sum;
+        x_out[i] = sum;
         i += 1;
     }
 
@@ -390,7 +390,7 @@ pub fn svdPseudoinverse(
     v: []const f64,
     m: usize,
     n: usize,
-    pinv_out: *[]f64,
+    pinv_out: []f64,
     rcond: f64,
 ): bool {
     if (m == 0 || n == 0 || m < n) {
@@ -402,7 +402,7 @@ pub fn svdPseudoinverse(
     if (!checkMatrixLen(u.len, m, n) || s.len < n || !checkMatrixLen(v.len, n, n)) {
         return false;
     }
-    if (!checkMatrixLen(pinv_out.*.len, n, m)) {
+    if (!checkMatrixLen(pinv_out.len, n, m)) {
         return false;
     }
     if (!checkFinitePrefix(s, n)) {
@@ -432,7 +432,7 @@ pub fn svdPseudoinverse(
                 }
                 k += 1;
             }
-            pinv_out.*[i * m + r] = sum;
+            pinv_out[i * m + r] = sum;
             r += 1;
         }
         i += 1;

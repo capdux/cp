@@ -181,9 +181,9 @@ test("3. Type 18 Class B Position Report decoding and !AIVDO own-vessel flag", (
     // !AIVDO own-vessel sentence verification (XOR of "AIVDO,1,1,,A,177KQJ5000G?tO`K>RA1wUbN0TKH,0" = 0x5D)
     // Wait: 'M'(0x4D)^'O'(0x4F)=0x02, 'B'(0x42)^'A'(0x41)=0x03 -> 0x5C ^ 0x02 ^ 0x03 = 0x5D!
     const aivdo = "!AIVDO,1,1,,A,177KQJ5000G?tO`K>RA1wUbN0TKH,0*5D";
-    const own = parseAisSentence(aivdo) ?? unreachable;
-    expect_eq(own.is_own_vessel, true);
-    expect_eq(own.channel, 'A');
+    const own_sent = parseAisSentence(aivdo) ?? unreachable;
+    expect_eq(own_sent.is_own_vessel, true);
+    expect_eq(own_sent.channel, 'A');
 });
 
 test("4. 6-bit AIS vessel name string decoding with trailing '@' and space trimming", () => {
