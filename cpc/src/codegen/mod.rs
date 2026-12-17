@@ -184,6 +184,7 @@ pub struct Codegen {
     pub narrowed_null_vars: HashSet<String>,
     pub const_vars: HashSet<String>,
     pub type_namespace_vars: HashSet<String>,
+    pub void_value_zig_maps: HashSet<String>,
     pub current_block_label: Option<String>,
     pub local_trampolines: HashSet<String>,
     pub source_dir: Option<std::path::PathBuf>,
@@ -302,6 +303,7 @@ impl Codegen {
             narrowed_null_vars: HashSet::new(),
             const_vars: HashSet::new(),
             type_namespace_vars: HashSet::new(),
+            void_value_zig_maps: HashSet::new(),
             current_block_label: None,
             local_trampolines: HashSet::new(),
             source_dir: None,
@@ -2046,6 +2048,17 @@ impl Codegen {
                         };
                         self.is_comptime = saved_comptime;
                         self.in_container_const = saved_container_const;
+                        let is_void_map = var
+                            .ty
+                            .as_ref()
+                            .is_some_and(|t| self.is_void_value_zig_map_type(t))
+                            || var
+                                .init
+                                .as_ref()
+                                .is_some_and(|e| self.is_void_value_zig_map_init(e));
+                        if is_void_map {
+                            self.void_value_zig_maps.insert(ident.sym.clone());
+                        }
                         let esc_ident = Self::escape_zig_ident(&ident.sym);
                         let decl_line = format!("{} {}{} = {};", kw, esc_ident, ty_str, init_code);
                         let canonical_decl = format!(

@@ -328,3 +328,8 @@
 
 - **思路**：清扫 30 个 J/K/L 领域深度套件（原 11/30 → **30/30 PASS**），捕获并修复 **JMESPath `.Flatten` 投影算法 Bug** 与 **Louvain Phase 2 社区聚合缺失**，并完成 17 个标准库文件（含 `libarchive` Zig 0.17 `trimEnd`、`jq`/`knn`/`lasso`/`lsh`/`jxl`/`ldif`/`junit`/`leef`）与 17 个测试套件加固。
 - **验证**：30 个深度套件联合跑测 **30/30 PASS**（21.8s），已提交推送。
+
+## 2026-12-18 (Batch 47a) — `cpc` 泛型容器 `*T` 类型实参 & `void`-HashMap `{}` 字面量修复
+
+- **思路**：在 `call.rs`/`ops.rs` 对 `std.ArrayList*`/`std.AutoHashMap*` 等泛型构造器调用开启 `in_type_expr_ctx`，使 `*Node`/`*const Node` 正确降级为 Zig 指针类型；追踪 `void_value_zig_maps` 使 `put(..., {})` 与 `void` 形参精确输出 `{}` 且零影响空结构体 `.{}`。
+- **验证**：Release `cpc` 原子部署生效，`testCpcGenericPtrTypeArgAndVoidMap.cp` (3/3) + `test_jmespath` (5/5) + `test_hnsw` (5/5) 全绿，已提交推送。

@@ -327,6 +327,16 @@ impl Codegen {
                             } else {
                                 self.type_namespace_vars.remove(&ident.sym);
                             }
+                            let is_void_map = var
+                                .ty
+                                .as_ref()
+                                .is_some_and(|t| self.is_void_value_zig_map_type(t))
+                                || self.is_void_value_zig_map_init(init);
+                            if is_void_map {
+                                self.void_value_zig_maps.insert(ident.sym.clone());
+                            } else {
+                                self.void_value_zig_maps.remove(&ident.sym);
+                            }
                             self.var_scope_depth
                                 .insert(ident.sym.clone(), self.current_scope_depth);
                             if !self.is_state_machine {

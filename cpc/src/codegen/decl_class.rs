@@ -116,6 +116,7 @@ impl Codegen {
         }
         sub.type_param_names = self.type_param_names.clone();
         sub.type_namespace_vars = self.type_namespace_vars.clone();
+        sub.void_value_zig_maps = self.void_value_zig_maps.clone();
         sub.ref_classes = self.ref_classes.clone();
         sub.value_classes = self.value_classes.clone();
         sub.fn_sigs = self.fn_sigs.clone();

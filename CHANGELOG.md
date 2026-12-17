@@ -344,3 +344,9 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 47b)
 - `lib/css/keyframes.cp`、`lib/image/jxl.cp`、`lib/iot/lacp.cp`、`lib/jmespath/{eval,parser}.cp`、`lib/jq/{eval,value}.cp`、`lib/libarchive/{ar,cpio,tar}.cp`、`lib/ml/{knn,lasso,louvain,lsh}.cp`、`lib/net/ldif.cp`、`lib/obs/{junit,leef}.cp` 与 17 个 `test_{jmespath,jq,keyframes,kmp_z_algo,knn,knx,l2tp,lacp,lasso,lcov_report,ldif,leef,libarchive,lldp,louvain,lsh,lu}_production_deep.cp`：修复 **JMESPath `.Flatten` 投影规范 Bug**、**Louvain Phase 2 社区聚合缺失 Bug**、`libarchive` Zig 0.17 `trimEnd` 迁移与 17 个标准库文件，J/K/L 领域深度矩阵 **30/30 PASS**（原 11/30）。
+
+### 新增 (Added — 2026-12-18 Batch 47a)
+- `cap/test/testCpcGenericPtrTypeArgAndVoidMap.cp`：新增 `cpc` Zig 泛型容器指针类型实参（`std.ArrayListUnmanaged(*Node).empty`）与 `void`-value HashMap `put(..., {})` 字面量永久回归测试（3/3 PASS）。
+
+### 修改 (Changed — 2026-12-18 Batch 47a)
+- `cpc/src/codegen/{mod.rs,decl_class.rs,actor.rs,stmt.rs,expr/{ops.rs,call.rs}}`（已同步 `cpc_dev` 并原子部署 Release `cpc`）：识别 Zig 泛型类型构造器调用并置位 `in_type_expr_ctx` 使 `*T`/`*const T` 发射为指针类型而非 `(&T)`；追踪 `void_value_zig_maps` 使 `put(..., {})` 与 `void` 形参发射 `{}` 而非 `.{}`。

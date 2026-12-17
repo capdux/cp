@@ -1996,6 +1996,63 @@ impl Codegen {
                         method_params_opt = Some(non_recv);
                     }
                 }
+                let is_zig_type_ctor = if let Expr::Member(mem) = &*call.callee {
+                    let prop = mem.prop.sym.as_str();
+                    matches!(
+                        prop,
+                        "ArrayList"
+                            | "ArrayListUnmanaged"
+                            | "AutoHashMap"
+                            | "AutoHashMapUnmanaged"
+                            | "StringHashMap"
+                            | "StringHashMapUnmanaged"
+                            | "AutoArrayHashMap"
+                            | "AutoArrayHashMapUnmanaged"
+                            | "StringArrayHashMap"
+                            | "StringArrayHashMapUnmanaged"
+                            | "ArrayHashMap"
+                            | "ArrayHashMapUnmanaged"
+                            | "HashMap"
+                            | "HashMapUnmanaged"
+                            | "MultiArrayList"
+                            | "PriorityQueue"
+                            | "SegmentedList"
+                            | "DoublyLinkedList"
+                            | "SinglyLinkedList"
+                            | "BoundedArray"
+                            | "EnumMap"
+                            | "EnumArray"
+                            | "EnumSet"
+                            | "TailQueue"
+                            | "Treap"
+                            | "MemoryPool"
+                            | "Value"
+                    ) || (method_params_opt.is_none()
+                        && fn_sig_opt.is_none()
+                        && prop
+                            .chars()
+                            .next()
+                            .map_or(false, |c| c.is_ascii_uppercase()))
+                } else {
+                    false
+                };
+                let is_void_map_put = if let Expr::Member(mem) = &*call.callee {
+                    matches!(
+                        mem.prop.sym.as_str(),
+                        "put"
+                            | "putNoClobber"
+                            | "putAssumeCapacity"
+                            | "putAssumeCapacityNoClobber"
+                            | "fetchPut"
+                            | "fetchPutAssumeCapacity"
+                    ) && self.is_void_value_zig_map_receiver(&mem.obj)
+                } else {
+                    false
+                };
+                let saved_in_type_expr_ctx = self.in_type_expr_ctx;
+                if is_zig_type_ctor {
+                    self.in_type_expr_ctx = true;
+                }
                 let mut args = String::new();
                 for (idx, arg) in call.args.iter().enumerate() {
                     let mut arg_is_move_param = false;
@@ -2111,7 +2168,10 @@ impl Codegen {
                     if gen_arg == ".{}"
                         && (callee == "std.mem.sort"
                             || callee == "std.mem.sortUnstable"
-                            || callee.starts_with("std.sort."))
+                            || callee.starts_with("std.sort.")
+                            || (is_void_map_put
+                                && idx + 1 == call.args.len()
+                                && matches!(arg, Expr::Object(fields) if fields.is_empty())))
                     {
                         gen_arg = "{}".to_string();
                     }
@@ -2152,6 +2212,7 @@ impl Codegen {
                         args.push_str(", ");
                     }
                 }
+                self.in_type_expr_ctx = saved_in_type_expr_ctx;
                 if let Some(params) = method_params_opt {
                     if call.args.len() < params.len() {
                         for p in &params[call.args.len()..] {
@@ -2224,6 +2285,10 @@ impl Codegen {
 
     fn generate_expr_for_param(&mut self, arg: &Expr, param_ty: Option<&Type>) -> String {
         if let Some(ty) = param_ty {
+            if matches!(ty, Type::Void) && matches!(arg, Expr::Object(fields) if fields.is_empty())
+            {
+                return "{}".to_string();
+            }
             if let Expr::Ident(id) = arg {
                 if self.mut_borrow_loop_vars.contains(&id.sym)
                     && Self::is_pointer_or_borrow_type(ty)
@@ -2251,5 +2316,157 @@ impl Codegen {
             }
         }
         self.generate_expr(arg)
+    }
+
+    pub(crate) fn is_void_value_zig_map_type_str(ty_str: &str) -> bool {
+        let s = ty_str
+            .trim()
+            .trim_start_matches('*')
+            .trim_start_matches("const ")
+            .trim();
+        let open = match s.find('(') {
+            Some(pos) => pos,
+            None => return false,
+        };
+        let close = match s.rfind(')') {
+            Some(pos) if pos > open => pos,
+            _ => return false,
+        };
+        let head = &s[..open];
+        let map_name = head.rsplit('.').next().unwrap_or(head);
+        let val_idx = match map_name {
+            "StringHashMap"
+            | "StringHashMapUnmanaged"
+            | "StringArrayHashMap"
+            | "StringArrayHashMapUnmanaged" => 0,
+            "AutoHashMap"
+            | "AutoHashMapUnmanaged"
+            | "AutoArrayHashMap"
+            | "AutoArrayHashMapUnmanaged"
+            | "ArrayHashMap"
+            | "ArrayHashMapUnmanaged"
+            | "HashMap"
+            | "HashMapUnmanaged" => 1,
+            _ => return false,
+        };
+        let inner = &s[open + 1..close];
+        let mut depth = 0usize;
+        let mut arg_idx = 0usize;
+        let mut start = 0usize;
+        for (i, ch) in inner.char_indices() {
+            match ch {
+                '(' | '{' | '[' | '<' => depth += 1,
+                ')' | '}' | ']' | '>' => depth = depth.saturating_sub(1),
+                ',' if depth == 0 => {
+                    if arg_idx == val_idx {
+                        return inner[start..i].trim() == "void";
+                    }
+                    arg_idx += 1;
+                    start = i + 1;
+                }
+                _ => {}
+            }
+        }
+        if arg_idx == val_idx {
+            return inner[start..].trim() == "void";
+        }
+        false
+    }
+
+    pub(crate) fn is_void_value_zig_map_type(&self, ty: &Type) -> bool {
+        let mut cur = ty;
+        loop {
+            match cur {
+                Type::BorrowType { inner, .. }
+                | Type::RawPtr { inner, .. }
+                | Type::Shared(inner)
+                | Type::Optional(inner) => cur = inner,
+                _ => break,
+            }
+        }
+        if let Type::Ref(id) = cur {
+            if self.void_value_zig_maps.contains(&id.sym) {
+                return true;
+            }
+            if let Some(alias) = self.type_aliases.get(&id.sym) {
+                if Self::is_void_value_zig_map_type_str(&self.map_type(&alias.target_ty)) {
+                    return true;
+                }
+            }
+        }
+        Self::is_void_value_zig_map_type_str(&self.map_type(cur))
+    }
+
+    pub(crate) fn is_void_value_zig_map_call(&self, call: &CallExpr) -> bool {
+        if let Expr::Member(mem) = &*call.callee {
+            let val_idx = match mem.prop.sym.as_str() {
+                "StringHashMap"
+                | "StringHashMapUnmanaged"
+                | "StringArrayHashMap"
+                | "StringArrayHashMapUnmanaged" => 0,
+                "AutoHashMap"
+                | "AutoHashMapUnmanaged"
+                | "AutoArrayHashMap"
+                | "AutoArrayHashMapUnmanaged"
+                | "ArrayHashMap"
+                | "ArrayHashMapUnmanaged"
+                | "HashMap"
+                | "HashMapUnmanaged" => 1,
+                _ => return false,
+            };
+            if let Some(val_arg) = call.args.get(val_idx) {
+                return matches!(val_arg, Expr::Ident(id) if id.sym == "void")
+                    || matches!(val_arg, Expr::TypeVal { ty: Type::Void, .. });
+            }
+        }
+        false
+    }
+
+    pub(crate) fn is_void_value_zig_map_init(&self, expr: &Expr) -> bool {
+        match expr {
+            Expr::Call(call) => {
+                if self.is_void_value_zig_map_call(call) {
+                    return true;
+                }
+                if let Expr::Member(mem) = &*call.callee {
+                    if mem.prop.sym == "init" {
+                        return self.is_void_value_zig_map_init(&mem.obj);
+                    }
+                }
+                false
+            }
+            Expr::Member(mem) => {
+                if mem.prop.sym == "empty" {
+                    return self.is_void_value_zig_map_init(&mem.obj);
+                }
+                false
+            }
+            Expr::Ident(id) => self.void_value_zig_maps.contains(&id.sym),
+            _ => false,
+        }
+    }
+
+    fn is_void_value_zig_map_receiver(&self, obj: &Expr) -> bool {
+        if let Expr::Ident(id) = obj {
+            if self.void_value_zig_maps.contains(&id.sym) {
+                return true;
+            }
+            if let Some(ty) = self.var_cp_types.get(&id.sym) {
+                if self.is_void_value_zig_map_type(ty) {
+                    return true;
+                }
+            }
+            if let Some(zig_ty) = self.locals.get(&id.sym) {
+                if Self::is_void_value_zig_map_type_str(zig_ty) {
+                    return true;
+                }
+            }
+        }
+        if let Some(ty) = self.infer_cp_type(obj) {
+            if self.is_void_value_zig_map_type(&ty) {
+                return true;
+            }
+        }
+        false
     }
 }

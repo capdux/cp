@@ -287,6 +287,7 @@ impl Codegen {
 
         let saved_const = self.const_vars.clone();
         let saved_ns = self.type_namespace_vars.clone();
+        let saved_void_maps = self.void_value_zig_maps.clone();
         let saved_type_params = self.type_param_names.clone();
         let saved_class_name = self.current_class_name.clone();
 
@@ -294,6 +295,7 @@ impl Codegen {
             self.generate_function_logic(func, class_name);
             self.const_vars = saved_const;
             self.type_namespace_vars = saved_ns;
+            self.void_value_zig_maps = saved_void_maps;
             self.type_param_names = saved_type_params;
             self.current_class_name = saved_class_name;
             return;
@@ -364,6 +366,7 @@ impl Codegen {
         }
         self.const_vars = saved_const;
         self.type_namespace_vars = saved_ns;
+        self.void_value_zig_maps = saved_void_maps;
         self.type_param_names = saved_type_params;
         self.current_class_name = saved_class_name;
     }
