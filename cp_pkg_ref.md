@@ -1,6 +1,6 @@
 # CP 可安装包完整参考手册 (`cp_pkg_ref.md`)
 
-> 更新日期：2026-12-18 | 收录可安装包：**2234** 个（本地 `packages/` 实装：**2234** 个，含 `registry.json` 总映射 **2591** 条，其中内置 `cap:*` 标准库映射 235 条请查阅 `cp_lib_ref.md` / `cp_agent_lib_ref.md`）
+> 更新日期：2026-12-18 | 收录可安装包：**2235** 个（本地 `packages/` 实装：**2235** 个，含 `registry.json` 总映射 **2592** 条，其中内置 `cap:*` 标准库映射 235 条请查阅 `cp_lib_ref.md` / `cp_agent_lib_ref.md`）
 >
 > 本文档由 `python3 scripts/gen_pkg_ref.py` 自动生成，面向人类程序员提供完整分类检索；AI Agent 请直接阅读极简版 `cp_agent_pkg_ref.md`（< 45KB 单次可读）。
 
@@ -29,7 +29,7 @@ cap from -rs ./my-rs-project
 
 ## 二、功能域目录
 
-1. [Browser & Automation（浏览器自动化 / CDP / DOM / 爬虫）](#1-browser-automation) — **24** 个包
+1. [Browser & Automation（浏览器自动化 / CDP / DOM / 爬虫）](#1-browser-automation) — **25** 个包
 2. [AI, LLM, MCP & Agent（AI / LLM / MCP / Token / 向量与智能体）](#2-ai-llm-mcp-agent) — **75** 个包
 3. [Crypto, Hashing & Security（密码学 / 哈希 / JWT / 签名 / 安全编码）](#3-crypto-hashing-security) — **315** 个包
 4. [Web, HTTP, URL & Network（Web / HTTP / URL / DNS / 网络协议与云服务）](#4-web-http-url-network) — **644** 个包
@@ -44,10 +44,11 @@ cap from -rs ./my-rs-project
 
 ## 1. Browser & Automation
 
-> 浏览器自动化 / CDP / DOM / 爬虫（共 24 个包）
+> 浏览器自动化 / CDP / DOM / 爬虫（共 25 个包）
 
 | 包名 (`cap add`) | 来源生态 | 别名 | 简介 | 核心导出符号 |
 | :--- | :--- | :--- | :--- | :--- |
+| `@cap/browser-use` | cp-native | - | Pure-CP Browser-Use Agent observation/action loop adapter bridging cap:harness (initBrows… | `std`, `BROWSER_USE_VERSION`, `MAX_JSON_DEPTH`, `TRACKER_RING_CAPACITY`, `FNV1A_OFFSET_BASIS` |
 | `browserslist` | npm:browserslist | `browserslist-query` | Zero-heap Browserslist query clause parser and browser version matcher | `BrowserOp`, `BrowserClause`, `blqStartsWithWord`, `blqParseU32`, `blqIsDeadBrowser` |
 | `caniuse-api` | npm:caniuse-api | - | Browser feature support query engine: isSupported, getSupport, find, setBrowserScope, get… | `BrowserStat`, `FeatureData`, `BrowserSupport`, `contains`, `parseLeftVersion` |
 | `cheerio-select` | npm:cheerio-select | - | CSS selector engine supporting jQuery positional pseudo-selectors (:first, :last, :eq, :g… | `isFilterName`, `findMatchingParen`, `hasPositionalFilter`, `parseIntArg`, `getLimit` |

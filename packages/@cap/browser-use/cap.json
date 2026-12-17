@@ -1,0 +1,7 @@
+{
+  "name": "@cap/browser-use",
+  "ver": "1.0.0",
+  "description": "Pure-CP Browser-Use Agent observation/action loop adapter bridging cap:harness (initBrowserUse + LoopGuard) with headless browsers (cap:cdp / CapSurf)",
+  "main": "src/index.cp",
+  "license": "Apache-2.0"
+}

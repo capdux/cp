@@ -1,6 +1,6 @@
 # CP 可安装包极简速查手册 (`cp_agent_pkg_ref.md`)
 
-> 更新：2026-12-18 | 收录 **2234** 个可安装包（本地 `2234` 个，`registry.json` 总映射 `2591` 条）| 内置 `cap:*` 标准库请查 `cp_agent_lib_ref.md`。
+> 更新：2026-12-18 | 收录 **2235** 个可安装包（本地 `2235` 个，`registry.json` 总映射 `2592` 条）| 内置 `cap:*` 标准库请查 `cp_agent_lib_ref.md`。
 
 ## 铁律：造轮子前 3 步必检
 
@@ -8,8 +8,8 @@
 2. **`cap info <pkg> --api`**：查看精确版本、导入路径与完整导出 API 签名（零猜测调用）。
 3. **`cap add <pkg>`**：一键写入 `cap.json` 并安装到 `cap_modules/`，然后 `import { ... } from "<pkg>";`。
 
-## 1. Browser & Automation (浏览器自动化 / CDP / DOM / 爬虫, 24)
-`browserslist`, `caniuse-api`, `cheerio-select`, `chromium-bidi`, `create-hash`, `css-select`, `css-what`, `detect-node`, `keyboard-types`, `metro-file-map`, `parse5`, `parse5-htmlparser2-tree-adapter`, `parse5-parser-stream`, `playwright`, `puppeteer`, `roarr`, `robots-parser`, `scraper`, `sfv`, `sitemap`, `stylehacks`, `ua-parser-js`, `webbrowser`, `webdriver`
+## 1. Browser & Automation (浏览器自动化 / CDP / DOM / 爬虫, 25)
+`@cap/browser-use`, `browserslist`, `caniuse-api`, `cheerio-select`, `chromium-bidi`, `create-hash`, `css-select`, `css-what`, `detect-node`, `keyboard-types`, `metro-file-map`, `parse5`, `parse5-htmlparser2-tree-adapter`, `parse5-parser-stream`, `playwright`, `puppeteer`, `roarr`, `robots-parser`, `scraper`, `sfv`, `sitemap`, `stylehacks`, `ua-parser-js`, `webbrowser`, `webdriver`
 
 ## 2. AI, LLM, MCP & Agent (AI / LLM / MCP / Token / 向量与智能体, 75)
 `@cap/acp`, `@cap/llama`, `@cap/mcp-client`, `@cap/minify-html`, `@cap/onnx`, `@cap/rnnoise`, `@cap/usearch`, `@web/mcp`, `agentkeepalive`, `ansi-html-community`, `average`, `collect-v8-coverage`, `cxx`, `cytoscape-cose-bilkent`, `cytoscape-fcose`, `embed-resource`, `ena`, `errno-dragonfly`, `fast-socks5`, `gix-prompt`, `gl-mat3`, `gl-mat4`, `gl-matrix`, `half`, `he`, `html-encoding-sniffer`, `html-escape`, `html-minifier-terser`, `html-parse-stringify`, `html-tags`, `html-to-text`, `html-url-attributes`, `html-void-elements`, `https-proxy-agent`, `include-dir`, `iovec`, `istanbul-lib-coverage`, `js-tokens`, `jsonrepair`, `layout-base`, `leac`, `loom`, `matrixmultiply`, `mint`, `moo`, `moving-averages`, `nalgebra`, `nan`, `ndarray`, `nibble_vec`, `node-html-parser`, `nonempty`, `p521`, `pac-proxy-agent`, `pathfinding`, `proxy-agent`, `pulp`, `rmcp`, `rust-embed`, `rust-embed-utils`, `safetensors`, `serde-xml-rs`, `simplify-js`, `smawk`, `strtok3`, `tokenizers`, `toml_edit`, `toml_writer`, `tunnel`, `universal-user-agent`, `unstorage`, `victor`, `xml-name-validator`, `yaml-ast-parser`, `yaml-rust2`

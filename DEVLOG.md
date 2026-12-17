@@ -28,3 +28,8 @@
 
 - **思路**：补齐 OpenCode 风格的分支会话树/上下文压缩（`@cap/session-tree`）与 MCP 2025-03-26 客户端及多服务器工具目录（`@cap/mcp-client`），至此 CapCode 与 CapClaw 所需的 6 大纯 CP 底座包（`cap:harness`、`@cap/repomap`、`@cap/patch`、`@cap/sandbox-policy`、`@cap/lsp-client`、`@cap/session-tree`、`@cap/mcp-client`）全部就绪。
 - **验证**：`cap test -m cap/test/testCapSessionTree.cp cap/test/testCapMcpClient.cp` 联合跑测 **10/10 PASS**（1.66s），均通过 `DebugAllocator` 零泄漏校验，已注册并提交推送。
+
+## 2026-12-18 (Batch 6) — 7 模块全栈 E2E 联调与 `@cap/browser-use`
+
+- **思路**：通过 `testCapCodeStackE2E.cp` 端到端验证 7 大纯 CP 编程智能体模块组合无冲突且单 `DebugAllocator` 零泄漏；同步交付 `@cap/browser-use` 衔接 `cap:harness` 与 CapSurf 无头浏览器。
+- **验证**：`cap test -m cap/test/testCapCodeStackE2E.cp cap/test/testCapBrowserUse.cp` **8/8 PASS**（1.76s），已注册并提交推送。

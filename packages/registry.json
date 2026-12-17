@@ -35002,6 +35002,17 @@
         "@cap/mcp-client"
       ],
       "summary": "Pure-CP Model Context Protocol (MCP 2025-03-26) JSON-RPC 2.0 client, stdio/SSE framing, and multi-server OpenAI flat tool catalog"
+    },
+    {
+      "npm": "browser-use",
+      "cap": "@cap/browser-use",
+      "kind": "package",
+      "aliases": [
+        "browser-use",
+        "web-agent",
+        "@cap/browser-use"
+      ],
+      "summary": "Pure-CP Browser-Use Agent observation/action loop adapter bridging cap:harness and CapSurf/cap:cdp with DOM element indexing and anti-loop state fingerprinting"
     }
   ],
   "cap:task": {

@@ -45,3 +45,10 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 5)
 - `packages/registry.json`、`cp_agent_lib_ref.md`、`cp_pkg_ref.md`、`cp_agent_pkg_ref.md`：注册 `@cap/session-tree` 与 `@cap/mcp-client` 并刷新索引（2,591 条映射，2,234 可安装包）。
+
+### 新增 (Added — 2026-12-18 Batch 6)
+- `cap/test/testCapCodeStackE2E.cp`：新增 7 大编程智能体核心模块 + `cap:agent` Responses API 全栈联合 E2E 集成套件与单 `DebugAllocator` 零泄漏审计（3/3 PASS）。
+- `packages/@cap/browser-use/{cap.json,src/index.cp}`、`cap/test/testCapBrowserUse.cp`：新增纯 CP Browser-Use 观测/动作循环适配包 `@cap/browser-use`（1,348 行，交互式 DOM 索引、严格 RFC 8259 动作编解码、FNV-1a 页面状态指纹防死循环与 `cap:harness` `initBrowserUse` 联动，5/5 PASS，零泄漏 RAII）。
+
+### 修改 (Changed — 2026-12-18 Batch 6)
+- `packages/registry.json`、`cp_agent_lib_ref.md`、`cp_pkg_ref.md`、`cp_agent_pkg_ref.md`：注册 `@cap/browser-use` 并刷新索引（2,592 条映射，2,235 可安装包）。
