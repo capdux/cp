@@ -329,3 +329,9 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 46b)
 - `lib/codec/{hamming,iban}.cp`、`lib/db/{hnswGraph,hnswMetric}.cp`、`lib/graph/hungarian.cp`、`lib/interchange/{value,toml/{de_parser,edit_ops,edit_parser,macros}}.cp`、`lib/math/{hmm,holt,iir}.cp`、`lib/ml/huber.cp`、`lib/net/igmp.cp`、`lib/text/highlight.cp` 与 21 个 `test_{hamming,header_value_iter,highlight,highway,hive_array,hmm,hnsw,holt,huber,human_fmt,hungarian,iban,icc,id3,idl,igmp,iir,interchange,intern,interval,interval_tree}_production_deep.cp`：修复 `hnswGraph` Zig 0.17 `@log`、`interchange/toml` 借用检查与 `value.getPath` 解引用、`highlight` 顶层切片数组与 16 个标准库文件，H/I 领域深度矩阵 **35/35 PASS**（原 14/35）。
+
+### 新增 (Added — 2026-12-18 Batch 45a)
+- `cap/test/testCpcLocalPrimitiveShadowing.cp`：新增 `cpc` 局部变量/形参/循环/捕获遮蔽 Zig 原语类型名（`u0`..`u65535`/`i0`..`i65535`/`f16`/`f32`/`c_short`）词法作用域自动重命名永久回归测试（3/3 PASS）。
+
+### 修改 (Changed — 2026-12-18 Batch 45a)
+- `cpc/src/codegen/{mod.rs,actor.rs,stmt.rs,pattern.rs,expr/{control.rs,error_flow.rs,iter_chain.rs,ops.rs,builtin.rs,call.rs}}`（已同步 `cpc_dev` 并原子部署 Release `cpc`）：新增词法作用域感知的 `local_renames`、`is_zig_primitive_ident`、`bind_local_zig_name` 与 `resolve_local_zig_name`，自动将遮蔽 Zig 原语的局部绑定重命名为 `__cp_v_<name>`，同时在 `in_type_expr_ctx`（含 `@as`/`@sizeOf`）零影响类型表达式。

@@ -313,3 +313,8 @@
 
 - **思路**：清扫 35 个 H/I 领域深度套件（原 14/35 → **35/35 PASS**），修复 16 个标准库文件（含 `hnswGraph` Zig 0.17 `@log`、`interchange/toml` 4 文件借用检查、`hmm`/`holt`/`iir`/`huber`/`hungarian`/`hamming`/`iban`/`igmp`/`highlight`）与 21 个测试套件。
 - **验证**：35 个深度套件联合跑测 **35/35 PASS**（23.8s），已提交推送。
+
+## 2026-12-18 (Batch 45a) — `cpc` 局部原语名遮蔽词法自动重命名 (`local_renames`)
+
+- **思路**：在 `Codegen` 引入块级保存/恢复的 `local_renames`，为 `u0`..`u65535`/`i0`..`i65535`/`f16`..`f128`/`c_*` 等全部 Zig 原语名局部变量/形参/捕获统一生成 `__cp_v_<name>`，并在 `in_type_expr_ctx`（补全 `@as`）保护类型位置原样输出，彻底消灭 14+ 处反复出现的 `name shadows primitive` 编译报错。
+- **验证**：Release `cpc` 原子部署生效，`testCpcLocalPrimitiveShadowing.cp` (3/3) + `test_fnv` (5/5) + `test_ebml` (5/5) 全绿，已提交推送。

@@ -2232,7 +2232,7 @@ impl Codegen {
                         .get(&id.sym)
                         .is_some_and(Self::is_pointer_or_borrow_type)
                 {
-                    let esc = Self::escape_zig_ident(&id.sym);
+                    let esc = self.resolve_local_zig_name(&id.sym);
                     if self.locals.contains_key(&id.sym)
                         && self.is_state_machine
                         && !self.inline_closure_params.contains(&id.sym)

@@ -512,7 +512,7 @@ impl Codegen {
     }
 
     pub(crate) fn generate_pattern_match(
-        &self,
+        &mut self,
         val_expr: &str,
         known_variants: &[String],
         pat: &Pattern,
@@ -589,8 +589,9 @@ impl Codegen {
                     if let Some(t) = val_cp_ty {
                         bound_types.push((id.sym.clone(), t.clone()));
                     }
+                    let zig_id = self.bind_local_zig_name(&id.sym);
                     let defer_drop = if matches!(val_cp_ty, Some(Type::BoxDyn(_))) {
-                        format!("defer {}.__cp_deinit(); ", id.sym)
+                        format!("defer {}.__cp_deinit(); ", zig_id)
                     } else {
                         String::new()
                     };
@@ -598,7 +599,7 @@ impl Codegen {
                         "true".to_string(),
                         format!(
                             "const {0} = {1}; _ = &{0}; {2}",
-                            id.sym, val_expr, defer_drop
+                            zig_id, val_expr, defer_drop
                         ),
                     )
                 }
@@ -684,9 +685,10 @@ impl Codegen {
                                     .unwrap_or(Type::I32);
                                 bound_types.push((id.sym.clone(), read_only_slice(elem_ty)));
                             }
+                            let zig_id = self.bind_local_zig_name(&id.sym);
                             binds.push_str(&format!(
                                 "const {0} = {1}; _ = &{0}; ",
-                                id.sym, slice_expr
+                                zig_id, slice_expr
                             ));
                         }
                         continue;
@@ -834,7 +836,7 @@ impl Codegen {
                             if let Some(en) = self.enum_defs.get(&ep.enum_name.sym) {
                                 if let Some(v) = en.variants.iter().find(|v| &v.ident.sym == vname)
                                 {
-                                    sub_ty = v.tuple_type.as_ref();
+                                    sub_ty = v.tuple_type.clone();
                                 }
                             }
                         }
@@ -843,7 +845,7 @@ impl Codegen {
                             known_variants,
                             &tuple_pats[0],
                             bound_types,
-                            sub_ty,
+                            sub_ty.as_ref(),
                         );
                         let full_cond = if sub_c == "true" {
                             base_cond
@@ -1601,6 +1603,7 @@ impl Codegen {
                     continue;
                 }
                 let mut bound_ident = None;
+                let old_arm_local_renames = self.local_renames.clone();
                 let pat_arm_str = match &arm.pat {
                     Pattern::Enum(ep) if ep.fields.is_none() => {
                         let base = if ep.enum_name.sym.is_empty() {
@@ -1618,6 +1621,7 @@ impl Codegen {
                                         format!("{}{} =>", inline_prefix, base)
                                     } else {
                                         bound_ident = Some(id.sym.clone());
+                                        let zig_cap = self.bind_local_zig_name(&id.sym);
                                         let auto_ptr = is_self_ptr_switch
                                             && self.should_auto_ptr_capture_self_variant(
                                                 &ep.variant_name.sym,
@@ -1627,7 +1631,7 @@ impl Codegen {
                                         let ptr_prefix = if auto_ptr { "*" } else { "" };
                                         format!(
                                             "{}{} => |{}{}|",
-                                            inline_prefix, base, ptr_prefix, id.sym
+                                            inline_prefix, base, ptr_prefix, zig_cap
                                         )
                                     }
                                 } else {
@@ -1641,6 +1645,7 @@ impl Codegen {
                                 format!("{}{} =>", inline_prefix, base)
                             } else {
                                 bound_ident = Some(cap.sym.clone());
+                                let zig_cap = self.bind_local_zig_name(&cap.sym);
                                 let auto_ptr = !arm.is_capture_ptr
                                     && is_self_ptr_switch
                                     && self.should_auto_ptr_capture_self_variant(
@@ -1653,7 +1658,7 @@ impl Codegen {
                                 } else {
                                     ""
                                 };
-                                format!("{}{} => |{}{}|", inline_prefix, base, ptr_prefix, cap.sym)
+                                format!("{}{} => |{}{}|", inline_prefix, base, ptr_prefix, zig_cap)
                             }
                         } else {
                             format!("{}{} =>", inline_prefix, base)
@@ -1668,7 +1673,11 @@ impl Codegen {
                                     c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_'
                                 }) && id.sym.chars().any(|c| c.is_ascii_uppercase()));
                         if is_constant_match {
-                            format!("{}{} =>", inline_prefix, id.sym)
+                            format!(
+                                "{}{} =>",
+                                inline_prefix,
+                                self.resolve_local_zig_name(&id.sym)
+                            )
                         } else {
                             has_else = true;
                             let mut body_vars = std::collections::HashSet::new();
@@ -1678,7 +1687,8 @@ impl Codegen {
                             );
                             if body_vars.contains(&id.sym) {
                                 bound_ident = Some(id.sym.clone());
-                                format!("else => |{}|", id.sym)
+                                let zig_cap = self.bind_local_zig_name(&id.sym);
+                                format!("else => |{}|", zig_cap)
                             } else {
                                 "else =>".to_string()
                             }
@@ -1705,8 +1715,9 @@ impl Codegen {
                                 );
                                 if body_vars.contains(&cap.sym) {
                                     bound_ident = Some(cap.sym.clone());
+                                    let zig_cap = self.bind_local_zig_name(&cap.sym);
                                     let ptr_prefix = if arm.is_capture_ptr { "*" } else { "" };
-                                    format!(" |{}{}|", ptr_prefix, cap.sym)
+                                    format!(" |{}{}|", ptr_prefix, zig_cap)
                                 } else {
                                     "".to_string()
                                 }
@@ -1768,6 +1779,7 @@ impl Codegen {
                     self.locals.remove(b_id);
                     self.block_locals.remove(b_id);
                 }
+                self.local_renames = old_arm_local_renames;
 
                 arms_code.push_str(&format!("{} {},\n", pat_arm_str, body_str));
             }
@@ -1887,6 +1899,7 @@ impl Codegen {
                 }
             };
 
+            let old_arm_local_renames = self.local_renames.clone();
             let (outer_cond, inner_setup, pat_cond, mut pat_binds) = match &arm.pat {
                 Pattern::Wildcard => (
                     "true".to_string(),
@@ -1960,6 +1973,7 @@ impl Codegen {
 
             if let Some(cap) = &arm.capture {
                 if cap.sym != "_" {
+                    let zig_cap = self.bind_local_zig_name(&cap.sym);
                     let ptr_prefix = if arm.is_capture_ptr { "*" } else { "" };
                     let cap_bind = match &arm.pat {
                         Pattern::Enum(ep) if ep.fields.is_none() && ep.tuple_pats.is_none() => {
@@ -1970,7 +1984,7 @@ impl Codegen {
                             };
                             format!(
                                 "const {0} = switch ({1}) {{ {2} => |{3}__cp_cap| __cp_cap, else => unreachable }}; _ = &{0}; ",
-                                cap.sym, disc_var, tag, ptr_prefix
+                                zig_cap, disc_var, tag, ptr_prefix
                             )
                         }
                         Pattern::Or(pats) if pats.iter().all(|p| matches!(p, Pattern::Enum(_))) => {
@@ -1994,7 +2008,7 @@ impl Codegen {
                             if !tag_arms.is_empty() {
                                 format!(
                                     "const {0} = switch ({1}) {{ {2}, else => unreachable }}; _ = &{0}; ",
-                                    cap.sym,
+                                    zig_cap,
                                     disc_var,
                                     tag_arms.join(", ")
                                 )
@@ -2004,9 +2018,9 @@ impl Codegen {
                         }
                         _ => {
                             if arm.is_capture_ptr {
-                                format!("const {0} = &({1}); _ = &{0}; ", cap.sym, disc_var)
+                                format!("const {0} = &({1}); _ = &{0}; ", zig_cap, disc_var)
                             } else {
-                                format!("const {0} = {1}; _ = &{0}; ", cap.sym, disc_var)
+                                format!("const {0} = {1}; _ = &{0}; ", zig_cap, disc_var)
                             }
                         }
                     };
@@ -2113,6 +2127,7 @@ impl Codegen {
                 self.block_locals.remove(&cap.sym);
             }
             self.var_cp_types = old_var_cp_types;
+            self.local_renames = old_arm_local_renames;
             if let Some((l, d, c)) = saved_arm_scope {
                 self.locals = l;
                 self.var_scope_depth = d;

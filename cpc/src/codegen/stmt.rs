@@ -593,12 +593,8 @@ impl Codegen {
                                 } else {
                                     String::new()
                                 };
-                                format!(
-                                    "{} {}{}",
-                                    keyword,
-                                    Self::escape_zig_ident(&ident.sym),
-                                    ty_annot
-                                )
+                                let zig_var_name = self.bind_local_zig_name(&ident.sym);
+                                format!("{} {}{}", keyword, zig_var_name, ty_annot)
                             };
                             let init_val = if matches!(var.ty, Some(Type::CStr))
                                 && var.kind != crate::ast::VarDeclKind::Const
@@ -625,19 +621,17 @@ impl Codegen {
                                 }
                             ));
                             if !self.is_state_machine && !is_var_borrow && needs_any_drop {
+                                let zig_var_name = self.resolve_local_zig_name(&ident.sym);
                                 self.drop_flag_vars.insert(ident.sym.clone());
                                 if !emit_zig_const {
-                                    self.write_to_case(&format!(
-                                        "_ = &{};",
-                                        Self::escape_zig_ident(&ident.sym)
-                                    ));
+                                    self.write_to_case(&format!("_ = &{};", zig_var_name));
                                 }
                                 self.write_to_case(&format!(
                                     "var __{}_moved = false; _ = &__{}_moved;",
                                     ident.sym, ident.sym
                                 ));
                                 if needs_drop {
-                                    let drop_body = Self::build_drop_call_snippet(&ident.sym);
+                                    let drop_body = Self::build_drop_call_snippet(&zig_var_name);
                                     self.write_to_case(&format!(
                                         "defer if (!__{0}_moved) {{ __{0}_moved = true; {1} }};",
                                         ident.sym, drop_body
@@ -645,7 +639,7 @@ impl Codegen {
                                 }
                                 if needs_err_drop {
                                     let err_drop_body =
-                                        Self::build_err_drop_call_snippet(&ident.sym);
+                                        Self::build_err_drop_call_snippet(&zig_var_name);
                                     if needs_drop {
                                         self.write_to_case(&format!(
                                             "errdefer if (!__{0}_moved) {{ {1} }};",
@@ -659,18 +653,13 @@ impl Codegen {
                                     }
                                 }
                             } else if !self.is_state_machine {
+                                let zig_var_name = self.resolve_local_zig_name(&ident.sym);
                                 if !emit_zig_const {
-                                    self.write_to_case(&format!(
-                                        "_ = &{};",
-                                        Self::escape_zig_ident(&ident.sym)
-                                    ));
+                                    self.write_to_case(&format!("_ = &{};", zig_var_name));
                                 } else if !is_type_ns && !var.is_comptime {
                                     let is_used = self.last_use_map.contains_key(&ident.sym);
                                     if !is_used {
-                                        self.write_to_case(&format!(
-                                            "_ = &{};",
-                                            Self::escape_zig_ident(&ident.sym)
-                                        ));
+                                        self.write_to_case(&format!("_ = &{};", zig_var_name));
                                     }
                                 }
                             }
@@ -769,7 +758,8 @@ impl Codegen {
                                         let lhs = if self.is_state_machine {
                                             format!("ctx.{}", Self::escape_zig_ident(&ident.sym))
                                         } else {
-                                            format!("{} {}", keyword, ident.sym)
+                                            let zig_name = self.bind_local_zig_name(&ident.sym);
+                                            format!("{} {}", keyword, zig_name)
                                         };
                                         if let Some(r_idx) = rest_pos {
                                             if idx > r_idx {
@@ -793,7 +783,7 @@ impl Codegen {
                                         if !self.is_state_machine {
                                             self.write_to_case(&format!(
                                                 "_ = &{};",
-                                                Self::escape_zig_ident(&ident.sym)
+                                                self.resolve_local_zig_name(&ident.sym)
                                             ));
                                         }
                                     }
@@ -856,7 +846,8 @@ impl Codegen {
                                                     Self::escape_zig_ident(&ident.sym)
                                                 )
                                             } else {
-                                                format!("{} {}", keyword, ident.sym)
+                                                let zig_name = self.bind_local_zig_name(&ident.sym);
+                                                format!("{} {}", keyword, zig_name)
                                             };
                                             self.write_to_case(&format!(
                                                 "{} = cp_unpack_slice(_tmp_v{}, {}, {});",
@@ -865,7 +856,7 @@ impl Codegen {
                                             if !self.is_state_machine {
                                                 self.write_to_case(&format!(
                                                     "_ = &{};",
-                                                    Self::escape_zig_ident(&ident.sym)
+                                                    self.resolve_local_zig_name(&ident.sym)
                                                 ));
                                             }
                                         }
@@ -1051,11 +1042,15 @@ impl Codegen {
                                             crate::ast::VarDeclKind::Const => "const",
                                             _ => "var",
                                         };
-                                        format!("{} {}", keyword, bound_name)
+                                        let zig_name = self.bind_local_zig_name(&bound_name);
+                                        format!("{} {}", keyword, zig_name)
                                     };
                                     self.write_to_case(&format!("{} = {};", lhs, rhs));
                                     if !self.is_state_machine {
-                                        self.write_to_case(&format!("_ = &{};", bound_name));
+                                        self.write_to_case(&format!(
+                                            "_ = &{};",
+                                            self.resolve_local_zig_name(&bound_name)
+                                        ));
                                     }
                                     continue;
                                 }
@@ -1131,7 +1126,8 @@ impl Codegen {
                                                 crate::ast::VarDeclKind::Const => "const",
                                                 _ => "var",
                                             };
-                                            format!("{} {}", keyword, bound_name)
+                                            let zig_name = self.bind_local_zig_name(&bound_name);
+                                            format!("{} {}", keyword, zig_name)
                                         };
                                         let rhs = if field_already_heap_ptr {
                                             format!("_tmp_obj{}.{}", tmp_id, prop.key.sym)
@@ -1140,7 +1136,10 @@ impl Codegen {
                                         };
                                         self.write_to_case(&format!("{} = {};", lhs, rhs));
                                         if !self.is_state_machine {
-                                            self.write_to_case(&format!("_ = &{};", bound_name));
+                                            self.write_to_case(&format!(
+                                                "_ = &{};",
+                                                self.resolve_local_zig_name(&bound_name)
+                                            ));
                                         }
                                     }
                                     DestructureMode::Move => {
@@ -1178,22 +1177,24 @@ impl Codegen {
                                             } else {
                                                 "var"
                                             };
-                                            format!("{} {}", keyword, bound_name)
+                                            let zig_name = self.bind_local_zig_name(&bound_name);
+                                            format!("{} {}", keyword, zig_name)
                                         };
                                         self.write_to_case(&format!(
                                             "{} = _tmp_obj{}.{};",
                                             lhs, tmp_id, prop.key.sym
                                         ));
                                         if !self.is_state_machine && prop_needs_any_drop {
+                                            let zig_name = self.resolve_local_zig_name(&bound_name);
                                             self.drop_flag_vars.insert(bound_name.clone());
-                                            self.write_to_case(&format!("_ = &{};", bound_name));
+                                            self.write_to_case(&format!("_ = &{};", zig_name));
                                             self.write_to_case(&format!(
                                                 "var __{}_moved = false; _ = &__{}_moved;",
                                                 bound_name, bound_name
                                             ));
                                             if prop_needs_drop {
                                                 let drop_body =
-                                                    Self::build_drop_call_snippet(&bound_name);
+                                                    Self::build_drop_call_snippet(&zig_name);
                                                 self.write_to_case(&format!(
                                                     "defer if (!__{0}_moved) {{ __{0}_moved = true; {1} }};",
                                                     bound_name, drop_body
@@ -1201,7 +1202,7 @@ impl Codegen {
                                             }
                                             if prop_needs_err_drop {
                                                 let err_drop_body =
-                                                    Self::build_err_drop_call_snippet(&bound_name);
+                                                    Self::build_err_drop_call_snippet(&zig_name);
                                                 if prop_needs_drop {
                                                     self.write_to_case(&format!(
                                                         "errdefer if (!__{0}_moved) {{ {1} }};",
@@ -1215,7 +1216,10 @@ impl Codegen {
                                                 }
                                             }
                                         } else if !self.is_state_machine {
-                                            self.write_to_case(&format!("_ = &{};", bound_name));
+                                            self.write_to_case(&format!(
+                                                "_ = &{};",
+                                                self.resolve_local_zig_name(&bound_name)
+                                            ));
                                         }
                                     }
                                     DestructureMode::ReadOnly => {
@@ -1245,14 +1249,18 @@ impl Codegen {
                                                 crate::ast::VarDeclKind::Const => "const",
                                                 _ => "var",
                                             };
-                                            format!("{} {}", keyword, bound_name)
+                                            let zig_name = self.bind_local_zig_name(&bound_name);
+                                            format!("{} {}", keyword, zig_name)
                                         };
                                         self.write_to_case(&format!(
                                             "{} = _tmp_obj{}.{};",
                                             lhs, tmp_id, prop.key.sym
                                         ));
                                         if !self.is_state_machine {
-                                            self.write_to_case(&format!("_ = &{};", bound_name));
+                                            self.write_to_case(&format!(
+                                                "_ = &{};",
+                                                self.resolve_local_zig_name(&bound_name)
+                                            ));
                                         }
                                     }
                                 }
@@ -1588,6 +1596,7 @@ impl Codegen {
                         self.var_scope_depth.clone(),
                         self.const_vars.clone(),
                         self.block_locals.clone(),
+                        self.local_renames.clone(),
                     ))
                 } else {
                     None
@@ -1605,12 +1614,13 @@ impl Codegen {
                     self.write_to_case("}");
                 }
                 self.current_scope_depth -= 1;
-                if let Some((l, v, d, c, bl)) = saved_scope {
+                if let Some((l, v, d, c, bl, lr)) = saved_scope {
                     self.locals = l;
                     self.var_cp_types = v;
                     self.var_scope_depth = d;
                     self.const_vars = c;
                     self.block_locals = bl;
+                    self.local_renames = lr;
                 }
             }
             Stmt::ArenaBlock(b) => {
@@ -1621,6 +1631,7 @@ impl Codegen {
                         self.var_scope_depth.clone(),
                         self.const_vars.clone(),
                         self.block_locals.clone(),
+                        self.local_renames.clone(),
                     ))
                 } else {
                     None
@@ -1649,12 +1660,13 @@ impl Codegen {
                 self.dedent();
                 self.write_to_case("}");
                 self.current_scope_depth -= 1;
-                if let Some((l, v, d, c, bl)) = saved_scope {
+                if let Some((l, v, d, c, bl, lr)) = saved_scope {
                     self.locals = l;
                     self.var_cp_types = v;
                     self.var_scope_depth = d;
                     self.const_vars = c;
                     self.block_locals = bl;
+                    self.local_renames = lr;
                 }
             }
             Stmt::ComptimeBlock(b) => {
@@ -1732,8 +1744,14 @@ impl Codegen {
                         self.narrowed_null_vars = old_narrowed;
                     }
                 } else {
-                    let (saved_cap_local, saved_cap_cp, was_mut_loop) =
+                    let (saved_cap_local, saved_cap_cp, was_mut_loop, saved_cap_rename) =
                         if let Some(cap) = &i.capture {
+                            let prev_rename = self.local_renames.get(&cap.sym).cloned();
+                            let cap_zig = if cap.sym == "_" {
+                                "_".to_string()
+                            } else {
+                                self.bind_local_zig_name(&cap.sym)
+                            };
                             self.var_scope_depth
                                 .insert(cap.sym.clone(), self.current_scope_depth + 1);
                             self.block_locals.insert(cap.sym.clone());
@@ -1745,7 +1763,7 @@ impl Codegen {
                             let ptr_prefix = if i.is_ptr_capture { "*" } else { "" };
                             self.write_to_case(&format!(
                                 "if ({}) |{}{}| {{",
-                                test, ptr_prefix, cap.sym
+                                test, ptr_prefix, cap_zig
                             ));
                             let test_cp_ty = self.infer_cp_type(&i.test);
                             let unwrapped_ty = match &test_cp_ty {
@@ -1767,10 +1785,10 @@ impl Codegen {
                             let zig_ty = self.map_type(&final_ty);
                             let prev_cp = self.var_cp_types.insert(cap.sym.clone(), final_ty);
                             let prev_l = self.locals.insert(cap.sym.clone(), zig_ty);
-                            (prev_l, prev_cp, was_mut)
+                            (prev_l, prev_cp, was_mut, prev_rename)
                         } else {
                             self.write_to_case(&format!("if ({}) {{", test));
-                            (None, None, false)
+                            (None, None, false, None)
                         };
                     self.indent();
                     if let Some(cap) = &i.capture {
@@ -1788,7 +1806,10 @@ impl Codegen {
                             false
                         };
                         if cap.sym != "_" && !already_discarded {
-                            self.write_to_case(&format!("_ = &{};", cap.sym));
+                            self.write_to_case(&format!(
+                                "_ = &{};",
+                                self.resolve_local_zig_name(&cap.sym)
+                            ));
                         }
                     }
                     let saved_cons_scope = if !self.is_state_machine {
@@ -1798,6 +1819,7 @@ impl Codegen {
                             self.var_scope_depth.clone(),
                             self.const_vars.clone(),
                             self.block_locals.clone(),
+                            self.local_renames.clone(),
                         ))
                     } else {
                         None
@@ -1811,12 +1833,13 @@ impl Codegen {
                     } else {
                         self.generate_stmt(&i.cons);
                     }
-                    if let Some((l, v, d, c, bl)) = saved_cons_scope {
+                    if let Some((l, v, d, c, bl, lr)) = saved_cons_scope {
                         self.locals = l;
                         self.var_cp_types = v;
                         self.var_scope_depth = d;
                         self.const_vars = c;
                         self.block_locals = bl;
+                        self.local_renames = lr;
                     }
                     if let Some(cap) = &i.capture {
                         self.block_locals.remove(&cap.sym);
@@ -1832,6 +1855,11 @@ impl Codegen {
                             self.var_cp_types.insert(cap.sym.clone(), prev_cp);
                         } else {
                             self.var_cp_types.remove(&cap.sym);
+                        }
+                        if let Some(prev_r) = saved_cap_rename {
+                            self.local_renames.insert(cap.sym.clone(), prev_r);
+                        } else {
+                            self.local_renames.remove(&cap.sym);
                         }
                     }
                     self.narrowed_null_vars = old_narrowed.clone();
@@ -1850,6 +1878,7 @@ impl Codegen {
                                 self.var_scope_depth.clone(),
                                 self.const_vars.clone(),
                                 self.block_locals.clone(),
+                                self.local_renames.clone(),
                             ))
                         } else {
                             None
@@ -1863,12 +1892,13 @@ impl Codegen {
                         } else {
                             self.generate_stmt(alt);
                         }
-                        if let Some((l, v, d, c, bl)) = saved_alt_scope {
+                        if let Some((l, v, d, c, bl, lr)) = saved_alt_scope {
                             self.locals = l;
                             self.var_cp_types = v;
                             self.var_scope_depth = d;
                             self.const_vars = c;
                             self.block_locals = bl;
+                            self.local_renames = lr;
                         }
                         self.narrowed_null_vars = old_narrowed;
                         self.current_scope_depth -= 1;
@@ -1902,54 +1932,64 @@ impl Codegen {
                 } else {
                     String::new()
                 };
-                let (saved_cap_local, saved_cap_cp, was_mut_loop) = if let Some(cap) = &w.capture {
-                    self.var_scope_depth
-                        .insert(cap.sym.clone(), self.current_scope_depth + 1);
-                    self.block_locals.insert(cap.sym.clone());
-                    let was_mut = if w.is_ptr_capture {
-                        !self.mut_borrow_loop_vars.insert(cap.sym.clone())
+                let (saved_cap_local, saved_cap_cp, was_mut_loop, saved_cap_rename) =
+                    if let Some(cap) = &w.capture {
+                        let prev_rename = self.local_renames.get(&cap.sym).cloned();
+                        let cap_zig = if cap.sym == "_" {
+                            "_".to_string()
+                        } else {
+                            self.bind_local_zig_name(&cap.sym)
+                        };
+                        self.var_scope_depth
+                            .insert(cap.sym.clone(), self.current_scope_depth + 1);
+                        self.block_locals.insert(cap.sym.clone());
+                        let was_mut = if w.is_ptr_capture {
+                            !self.mut_borrow_loop_vars.insert(cap.sym.clone())
+                        } else {
+                            false
+                        };
+                        let inline_prefix = if w.is_inline { "inline " } else { "" };
+                        let ptr_prefix = if w.is_ptr_capture { "*" } else { "" };
+                        self.write_to_case(&format!(
+                            "{}{}while ({}) |{}{}|{} {{",
+                            lbl_prefix, inline_prefix, test, ptr_prefix, cap_zig, cont_suffix
+                        ));
+                        let test_cp_ty = self.infer_cp_type(&w.test);
+                        let unwrapped_ty = match &test_cp_ty {
+                            Some(Type::Optional(inner)) => (**inner).clone(),
+                            Some(Type::ErrorUnion(inner)) => (**inner).clone(),
+                            Some(Type::ResultType { ok, .. }) => (**ok).clone(),
+                            Some(other) => other.clone(),
+                            None => Type::Any,
+                        };
+                        let final_ty = if w.is_ptr_capture {
+                            Type::BorrowType {
+                                is_mut: true,
+                                inner: Box::new(unwrapped_ty.clone()),
+                                lifetimes: vec![],
+                            }
+                        } else {
+                            unwrapped_ty.clone()
+                        };
+                        let zig_ty = self.map_type(&final_ty);
+                        let prev_cp = self.var_cp_types.insert(cap.sym.clone(), final_ty);
+                        let prev_l = self.locals.insert(cap.sym.clone(), zig_ty);
+                        (prev_l, prev_cp, was_mut, prev_rename)
                     } else {
-                        false
+                        let inline_prefix = if w.is_inline { "inline " } else { "" };
+                        self.write_to_case(&format!(
+                            "{}{}while ({}){} {{",
+                            lbl_prefix, inline_prefix, test, cont_suffix
+                        ));
+                        (None, None, false, None)
                     };
-                    let inline_prefix = if w.is_inline { "inline " } else { "" };
-                    let ptr_prefix = if w.is_ptr_capture { "*" } else { "" };
-                    self.write_to_case(&format!(
-                        "{}{}while ({}) |{}{}|{} {{",
-                        lbl_prefix, inline_prefix, test, ptr_prefix, cap.sym, cont_suffix
-                    ));
-                    let test_cp_ty = self.infer_cp_type(&w.test);
-                    let unwrapped_ty = match &test_cp_ty {
-                        Some(Type::Optional(inner)) => (**inner).clone(),
-                        Some(Type::ErrorUnion(inner)) => (**inner).clone(),
-                        Some(Type::ResultType { ok, .. }) => (**ok).clone(),
-                        Some(other) => other.clone(),
-                        None => Type::Any,
-                    };
-                    let final_ty = if w.is_ptr_capture {
-                        Type::BorrowType {
-                            is_mut: true,
-                            inner: Box::new(unwrapped_ty.clone()),
-                            lifetimes: vec![],
-                        }
-                    } else {
-                        unwrapped_ty.clone()
-                    };
-                    let zig_ty = self.map_type(&final_ty);
-                    let prev_cp = self.var_cp_types.insert(cap.sym.clone(), final_ty);
-                    let prev_l = self.locals.insert(cap.sym.clone(), zig_ty);
-                    (prev_l, prev_cp, was_mut)
-                } else {
-                    let inline_prefix = if w.is_inline { "inline " } else { "" };
-                    self.write_to_case(&format!(
-                        "{}{}while ({}){} {{",
-                        lbl_prefix, inline_prefix, test, cont_suffix
-                    ));
-                    (None, None, false)
-                };
                 self.indent();
                 if let Some(cap) = &w.capture {
                     if cap.sym != "_" && !self.last_use_map.contains_key(&cap.sym) {
-                        self.write_to_case(&format!("_ = &{};", cap.sym));
+                        self.write_to_case(&format!(
+                            "_ = &{};",
+                            self.resolve_local_zig_name(&cap.sym)
+                        ));
                     }
                 }
                 let saved_while_scope = if !self.is_state_machine {
@@ -1959,6 +1999,7 @@ impl Codegen {
                         self.var_scope_depth.clone(),
                         self.const_vars.clone(),
                         self.block_locals.clone(),
+                        self.local_renames.clone(),
                     ))
                 } else {
                     None
@@ -1972,12 +2013,13 @@ impl Codegen {
                 } else {
                     self.generate_stmt(&w.body);
                 }
-                if let Some((l, v, d, c, bl)) = saved_while_scope {
+                if let Some((l, v, d, c, bl, lr)) = saved_while_scope {
                     self.locals = l;
                     self.var_cp_types = v;
                     self.var_scope_depth = d;
                     self.const_vars = c;
                     self.block_locals = bl;
+                    self.local_renames = lr;
                 }
                 if let Some(cap) = &w.capture {
                     self.block_locals.remove(&cap.sym);
@@ -1993,6 +2035,11 @@ impl Codegen {
                         self.var_cp_types.insert(cap.sym.clone(), prev_cp);
                     } else {
                         self.var_cp_types.remove(&cap.sym);
+                    }
+                    if let Some(prev_r) = saved_cap_rename {
+                        self.local_renames.insert(cap.sym.clone(), prev_r);
+                    } else {
+                        self.local_renames.remove(&cap.sym);
                     }
                 }
                 self.narrowed_null_vars = old_narrowed;
@@ -2148,9 +2195,11 @@ impl Codegen {
                     let old_range_cp_types = self.var_cp_types.clone();
                     let old_range_scope_depth = self.var_scope_depth.clone();
                     let old_range_const_vars = self.const_vars.clone();
+                    let old_range_renames = self.local_renames.clone();
                     let loop_cp_ty = self.infer_range_loop_type(start, end);
                     let loop_zig_ty = self.map_type(&loop_cp_ty);
                     if let Pattern::Ident(id) = &f.pat {
+                        let zig_id = self.bind_local_zig_name(&id.sym);
                         self.var_scope_depth
                             .insert(id.sym.clone(), self.current_scope_depth);
                         self.locals.insert(id.sym.clone(), loop_zig_ty.clone());
@@ -2160,13 +2209,13 @@ impl Codegen {
                         self.indent();
                         self.write_to_case(&format!(
                             "var {}: {} = {};",
-                            id.sym, loop_zig_ty, start_code
+                            zig_id, loop_zig_ty, start_code
                         ));
-                        self.write_to_case(&format!("_ = &{};", id.sym));
+                        self.write_to_case(&format!("_ = &{};", zig_id));
                         self.write_to_case(&format!("const __end_{} = {};", tmp_id, end_code));
                         self.write_to_case(&format!(
                             "{}while ({} {} __end_{}) : ({} += 1) {{",
-                            lbl_prefix, id.sym, op, tmp_id, id.sym
+                            lbl_prefix, zig_id, op, tmp_id, zig_id
                         ));
                     } else {
                         panic!("CP Compile Error: Range loop only supports identifier pattern");
@@ -2183,6 +2232,7 @@ impl Codegen {
                     }
                     self.locals = old_range_locals;
                     self.block_locals = old_range_block_locals;
+                    self.local_renames = old_range_renames;
                     if !self.is_state_machine {
                         self.var_cp_types = old_range_cp_types;
                         self.var_scope_depth = old_range_scope_depth;
@@ -2219,6 +2269,7 @@ impl Codegen {
                 let old_loop_cp_types = self.var_cp_types.clone();
                 let old_loop_scope_depth = self.var_scope_depth.clone();
                 let old_loop_const_vars = self.const_vars.clone();
+                let old_loop_renames = self.local_renames.clone();
                 let old_loop_borrowed_containers = self.loop_borrowed_containers.clone();
                 if f.mode != IterMode::Move {
                     if let Expr::Ident(coll_id) = &f.expr {
@@ -2270,7 +2321,11 @@ impl Codegen {
                         self.locals.insert(id.sym.clone(), "anytype".to_string());
                         self.block_locals.insert(id.sym.clone());
                         self.var_cp_types.insert(id.sym.clone(), item_ty);
-                        let esc_id = Self::escape_zig_ident(&id.sym);
+                        let esc_id = if id.sym == "_" {
+                            "_".to_string()
+                        } else {
+                            self.bind_local_zig_name(&id.sym)
+                        };
                         self.write_to_case(&format!(
                             "{}while ({}.next()) |{}| {{",
                             lbl_prefix, iter_var, esc_id
@@ -2289,6 +2344,7 @@ impl Codegen {
                         }
                         self.locals = old_loop_locals;
                         self.block_locals = old_loop_block_locals;
+                        self.local_renames = old_loop_renames;
                         if !self.is_state_machine {
                             self.var_cp_types = old_loop_cp_types;
                             self.var_scope_depth = old_loop_scope_depth;
@@ -2341,11 +2397,12 @@ impl Codegen {
                                         } else {
                                             format!("cp_unpack_elem({}, {})", item_var, idx)
                                         };
+                                        let zig_id = self.bind_local_zig_name(&id.sym);
                                         self.write_to_case(&format!(
                                             "const {} = {};",
-                                            id.sym, val_expr
+                                            zig_id, val_expr
                                         ));
-                                        self.write_to_case(&format!("_ = &{};", id.sym));
+                                        self.write_to_case(&format!("_ = &{};", zig_id));
                                     }
                                 }
                             }
@@ -2360,6 +2417,7 @@ impl Codegen {
                         }
                         self.locals = old_loop_locals;
                         self.block_locals = old_loop_block_locals;
+                        self.local_renames = old_loop_renames;
                         if !self.is_state_machine {
                             self.var_cp_types = old_loop_cp_types;
                             self.var_scope_depth = old_loop_scope_depth;
@@ -2430,7 +2488,11 @@ impl Codegen {
                             self.var_cp_types.insert(id.sym.clone(), *inner);
                         }
                     }
-                    let esc_id = Self::escape_zig_ident(&id.sym);
+                    let esc_id = if id.sym == "_" {
+                        "_".to_string()
+                    } else {
+                        self.bind_local_zig_name(&id.sym)
+                    };
                     self.write_to_case(&format!(
                         "{}{}for ({}) |{}{}| {{",
                         lbl_prefix, inline_prefix, for_target, ptr_star, esc_id
@@ -2446,7 +2508,7 @@ impl Codegen {
                             "var __{0}_moved = false; _ = &__{0}_moved;",
                             id.sym
                         ));
-                        let drop_body = Self::build_drop_call_snippet(&id.sym);
+                        let drop_body = Self::build_drop_call_snippet(&esc_id);
                         self.write_to_case(&format!(
                             "defer if (!__{0}_moved) {{ __{0}_moved = true; {1} }};",
                             id.sym, drop_body
@@ -2487,9 +2549,10 @@ impl Codegen {
                                         } else {
                                             format!("(if (comptime (@typeInfo(@TypeOf({0})) == .pointer and @hasField(@typeInfo(@TypeOf({0})).pointer.child, \"key\")) or (!(@typeInfo(@TypeOf({0})) == .pointer) and @hasField(@TypeOf({0}), \"key\"))) (if ({1} == 0) {0}.key else {0}.value) else cp_unpack_elem({0}, {1}))", item_var, idx)
                                         };
+                                        let zig_id = self.bind_local_zig_name(&id.sym);
                                         self.write_to_case(&format!(
                                             "const {} = {}; _ = &{};",
-                                            id.sym, val_expr, id.sym
+                                            zig_id, val_expr, zig_id
                                         ));
                                     }
                                     Pattern::Rest(inner) => {
@@ -2501,9 +2564,10 @@ impl Codegen {
                                                 "cp_unpack_slice({}, {}, {})",
                                                 item_var, idx, suffix_len
                                             );
+                                            let zig_id = self.bind_local_zig_name(&id.sym);
                                             self.write_to_case(&format!(
                                                 "const {} = {}; _ = &{};",
-                                                id.sym, val_expr, id.sym
+                                                zig_id, val_expr, zig_id
                                             ));
                                         }
                                     }
@@ -2559,9 +2623,10 @@ impl Codegen {
                                             .collect();
                                         format!(".{{ {} }}", inits.join(", "))
                                     };
+                                    let zig_bound = self.bind_local_zig_name(&bound_name);
                                     self.write_to_case(&format!(
                                         "const {} = {}; _ = &{};",
-                                        bound_name, rhs, bound_name
+                                        zig_bound, rhs, zig_bound
                                     ));
                                     continue;
                                 }
@@ -2582,9 +2647,10 @@ impl Codegen {
                                 if f.mode == IterMode::MutBorrow {
                                     self.mut_borrow_loop_vars.insert(bound_name.clone());
                                 }
+                                let zig_bound = self.bind_local_zig_name(&bound_name);
                                 self.write_to_case(&format!(
                                     "const {} = {}.{}; _ = &{};",
-                                    bound_name, item_var, prop.key.sym, bound_name
+                                    zig_bound, item_var, prop.key.sym, zig_bound
                                 ));
                             }
                         }
@@ -2602,6 +2668,7 @@ impl Codegen {
 
                 self.locals = old_loop_locals;
                 self.block_locals = old_loop_block_locals;
+                self.local_renames = old_loop_renames;
                 if !self.is_state_machine {
                     self.var_cp_types = old_loop_cp_types;
                     self.var_scope_depth = old_loop_scope_depth;
@@ -3005,6 +3072,7 @@ impl Codegen {
                             self.var_scope_depth.clone(),
                             self.const_vars.clone(),
                             self.block_locals.clone(),
+                            self.local_renames.clone(),
                         ))
                     } else {
                         None
@@ -3012,12 +3080,13 @@ impl Codegen {
                     for s in &try_block.body {
                         self.generate_stmt(s);
                     }
-                    if let Some((l, v, d, c, bl)) = saved_try_scope {
+                    if let Some((l, v, d, c, bl, lr)) = saved_try_scope {
                         self.locals = l;
                         self.var_cp_types = v;
                         self.var_scope_depth = d;
                         self.const_vars = c;
                         self.block_locals = bl;
+                        self.local_renames = lr;
                     }
                     self.in_try_region = old_in_try;
                     self.try_catch_target = old_target;
@@ -3033,14 +3102,16 @@ impl Codegen {
                             self.var_scope_depth.clone(),
                             self.const_vars.clone(),
                             self.block_locals.clone(),
+                            self.local_renames.clone(),
                         ))
                     } else {
                         None
                     };
                     if let Some(eid) = err_ident {
+                        let zig_eid = self.bind_local_zig_name(&eid.sym);
                         self.write_to_case(&format!(
                             "const {0} = {1}; _ = &{0};",
-                            eid.sym, err_var
+                            zig_eid, err_var
                         ));
                         self.var_cp_types
                             .insert(eid.sym.clone(), self.error_type_to_cp_type(&try_err_ty));
@@ -3058,11 +3129,12 @@ impl Codegen {
                         self.generate_stmt(cb);
                     }
                     self.var_cp_types = old_vars;
-                    if let Some((l, d, c, bl)) = saved_catch_scope {
+                    if let Some((l, d, c, bl, lr)) = saved_catch_scope {
                         self.locals = l;
                         self.var_scope_depth = d;
                         self.const_vars = c;
                         self.block_locals = bl;
+                        self.local_renames = lr;
                     }
                     self.dedent();
                     self.write_to_case("}");
@@ -3075,6 +3147,7 @@ impl Codegen {
                             self.var_scope_depth.clone(),
                             self.const_vars.clone(),
                             self.block_locals.clone(),
+                            self.local_renames.clone(),
                         ))
                     } else {
                         None
@@ -3083,12 +3156,13 @@ impl Codegen {
                     for s in &try_block.body {
                         self.generate_stmt(s);
                     }
-                    if let Some((l, v, d, c, bl)) = saved_try_scope {
+                    if let Some((l, v, d, c, bl, lr)) = saved_try_scope {
                         self.locals = l;
                         self.var_cp_types = v;
                         self.var_scope_depth = d;
                         self.const_vars = c;
                         self.block_locals = bl;
+                        self.local_renames = lr;
                     }
                     self.in_try_region = old_in_try;
                 }
@@ -3101,6 +3175,7 @@ impl Codegen {
                 self.indent();
 
                 let old_shadow_renames = self.param_shadow_renames.clone();
+                let old_local_renames = self.local_renames.clone();
                 let mut params_str = String::new();
                 for p in &f.params {
                     let mapped_ty = match &p.ty {
@@ -3133,7 +3208,7 @@ impl Codegen {
                             .insert(p.ident.sym.clone(), renamed.clone());
                         renamed
                     } else {
-                        Self::escape_zig_ident(&p.ident.sym)
+                        self.bind_local_zig_name(&p.ident.sym)
                     };
                     self.locals.insert(p.ident.sym.clone(), mapped_ty.clone());
                     if !params_str.is_empty() {
@@ -3207,7 +3282,7 @@ impl Codegen {
                             .param_shadow_renames
                             .get(&p.ident.sym)
                             .cloned()
-                            .unwrap_or_else(|| Self::escape_zig_ident(&p.ident.sym));
+                            .unwrap_or_else(|| self.resolve_local_zig_name(&p.ident.sym));
                         self.write_to_case(&format!("_ = {};", zig_p));
                     }
                 }
@@ -3220,6 +3295,7 @@ impl Codegen {
                     self.generate_stmt(s);
                 }
                 self.param_shadow_renames = old_shadow_renames;
+                self.local_renames = old_local_renames;
                 self.is_state_machine = saved_sm;
                 self.current_fn_is_async = saved_async;
 

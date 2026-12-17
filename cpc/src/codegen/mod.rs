@@ -163,6 +163,7 @@ pub struct Codegen {
     pub var_is_ref_struct: HashSet<String>,
     pub current_fn_params: HashSet<String>,
     pub param_shadow_renames: HashMap<String, String>,
+    pub local_renames: HashMap<String, String>,
     pub current_fn_ret_ty: Option<Type>,
     pub current_fn_contracts_ret: Vec<crate::ast::MetaItem>,
     pub current_stmt_idx: usize,
@@ -279,6 +280,7 @@ impl Codegen {
             var_is_ref_struct: HashSet::new(),
             current_fn_params: HashSet::new(),
             param_shadow_renames: HashMap::new(),
+            local_renames: HashMap::new(),
             current_fn_ret_ty: None,
             current_fn_contracts_ret: Vec::new(),
             current_stmt_idx: 0,
@@ -406,6 +408,66 @@ impl Codegen {
         } else {
             ident.to_string()
         }
+    }
+
+    pub fn is_zig_primitive_ident(name: &str) -> bool {
+        if let Some(rest) = name.strip_prefix('u').or_else(|| name.strip_prefix('i')) {
+            if !rest.is_empty()
+                && rest.len() <= 5
+                && rest.bytes().all(|b| b.is_ascii_digit())
+                && (rest == "0" || !rest.starts_with('0'))
+                && rest.parse::<u16>().is_ok()
+            {
+                return true;
+            }
+        }
+        matches!(
+            name,
+            "f16"
+                | "f32"
+                | "f64"
+                | "f80"
+                | "f128"
+                | "isize"
+                | "usize"
+                | "c_char"
+                | "c_short"
+                | "c_ushort"
+                | "c_int"
+                | "c_uint"
+                | "c_long"
+                | "c_ulong"
+                | "c_longlong"
+                | "c_ulonglong"
+                | "c_longdouble"
+                | "bool"
+                | "void"
+                | "anyopaque"
+                | "anyerror"
+                | "anytype"
+                | "noreturn"
+                | "comptime_int"
+                | "comptime_float"
+        )
+    }
+
+    pub fn bind_local_zig_name(&mut self, cp_name: &str) -> String {
+        if Self::is_zig_primitive_ident(cp_name) {
+            let renamed = format!("__cp_v_{}", cp_name);
+            self.local_renames
+                .insert(cp_name.to_string(), renamed.clone());
+            renamed
+        } else {
+            self.local_renames.remove(cp_name);
+            Self::escape_zig_ident(cp_name)
+        }
+    }
+
+    pub fn resolve_local_zig_name(&self, cp_name: &str) -> String {
+        self.local_renames
+            .get(cp_name)
+            .cloned()
+            .unwrap_or_else(|| Self::escape_zig_ident(cp_name))
     }
 
     pub fn current_allocator(&self) -> String {

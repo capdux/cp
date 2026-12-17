@@ -55,6 +55,9 @@ impl Codegen {
                         "PID{ .node_id = 0, .local_id = 0 }".to_string()
                     };
                 }
+                if self.in_type_expr_ctx && Self::is_zig_primitive_ident(&i.sym) {
+                    return i.sym.clone();
+                }
                 if let Some(renamed) = self.param_shadow_renames.get(&i.sym) {
                     return renamed.clone();
                 }
@@ -86,9 +89,13 @@ impl Codegen {
                     || i.sym.starts_with('[')
                     || i.sym.starts_with("__pipe_")
                     || i.sym.ends_with("_Context")
-                    || self.is_comptime
                 {
                     i.sym.clone()
+                } else if self.is_comptime {
+                    self.local_renames
+                        .get(&i.sym)
+                        .cloned()
+                        .unwrap_or_else(|| i.sym.clone())
                 } else if self.locals.contains_key(&i.sym) {
                     let base = if self.is_state_machine
                         && !self.inline_closure_params.contains(&i.sym)
@@ -96,7 +103,7 @@ impl Codegen {
                     {
                         format!("ctx.{}", Self::escape_zig_ident(&i.sym))
                     } else {
-                        Self::escape_zig_ident(&i.sym)
+                        self.resolve_local_zig_name(&i.sym)
                     };
                     if self.mut_borrow_loop_vars.contains(&i.sym) {
                         format!("({}.*)", base)
@@ -106,7 +113,7 @@ impl Codegen {
                         base
                     }
                 } else if self.mut_borrow_loop_vars.contains(&i.sym) {
-                    format!("({}.*)", i.sym)
+                    format!("({}.*)", self.resolve_local_zig_name(&i.sym))
                 } else if self.is_class_method && self.is_class_field(&i.sym) {
                     if self.moved_vars.contains("this") || self.moved_vars.contains("_") {
                         panic!(
@@ -127,7 +134,9 @@ impl Codegen {
                 } else if self.local_trampolines.contains(&i.sym) {
                     format!("__cp_trampoline_{}.{}", i.sym, i.sym)
                 } else if self.narrowed_null_vars.contains(&i.sym) {
-                    format!("({}.?)", i.sym)
+                    format!("({}.?)", self.resolve_local_zig_name(&i.sym))
+                } else if let Some(renamed) = self.local_renames.get(&i.sym) {
+                    renamed.clone()
                 } else {
                     i.sym.clone()
                 }

@@ -703,7 +703,8 @@ impl Codegen {
                 _ => {
                     let first_arg_is_type = matches!(
                         call.name.as_str(),
-                        "@bitSizeOf"
+                        "@as"
+                            | "@bitSizeOf"
                             | "@typeInfo"
                             | "@hasDecl"
                             | "@offsetOf"

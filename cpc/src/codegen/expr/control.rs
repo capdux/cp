@@ -52,14 +52,23 @@ impl Codegen {
                 let old_narrowed = self.narrowed_null_vars.clone();
                 let old_locals = self.locals.clone();
                 let old_block_locals = self.block_locals.clone();
+                let old_local_renames = self.local_renames.clone();
                 self.narrowed_null_vars.extend(not_null_vars);
-                if let Some(cap) = capture {
+                let cap_zig = if let Some(cap) = capture {
                     self.locals.insert(cap.sym.clone(), "anytype".to_string());
                     self.block_locals.insert(cap.sym.clone());
-                }
+                    Some(if cap.sym == "_" {
+                        "_".to_string()
+                    } else {
+                        self.bind_local_zig_name(&cap.sym)
+                    })
+                } else {
+                    None
+                };
                 let cons_s = self.generate_expr(cons);
                 self.locals = old_locals;
                 self.block_locals = old_block_locals;
+                self.local_renames = old_local_renames;
                 self.narrowed_null_vars = old_narrowed.clone();
                 let alt_s = if let Some(a) = alt {
                     self.narrowed_null_vars.extend(is_null_vars);
@@ -69,11 +78,11 @@ impl Codegen {
                 } else {
                     "null".to_string()
                 };
-                let cap_s = if let Some(cap) = capture {
+                let cap_s = if let Some(cap_z) = cap_zig {
                     if *is_ptr_capture {
-                        format!(" |*{}|", cap.sym)
+                        format!(" |*{}|", cap_z)
                     } else {
-                        format!(" |{}|", cap.sym)
+                        format!(" |{}|", cap_z)
                     }
                 } else {
                     String::new()

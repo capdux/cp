@@ -669,6 +669,7 @@ impl Codegen {
             let zig_ret_ty = ret_ty.clone();
             let mut params_str = String::new();
             self.locals.clear();
+            self.local_renames.clear();
             self.moved_vars.clear();
             if let Some(c) = class_name {
                 if self.current_receiver_mode != ReceiverMode::Static {
@@ -869,7 +870,7 @@ impl Codegen {
                             .insert(p.ident.sym.clone(), renamed.clone());
                         renamed
                     } else {
-                        Self::escape_zig_ident(&p.ident.sym)
+                        self.bind_local_zig_name(&p.ident.sym)
                     }
                 };
                 let noalias_prefix = if p.is_noalias
@@ -1131,7 +1132,8 @@ impl Codegen {
                 }
             }
             for name in &mutable_copy_params {
-                self.writeln(&format!("var {0} = _cp_{0}; _ = &{0};", name));
+                let zig_name = self.bind_local_zig_name(name);
+                self.writeln(&format!("var {0} = _cp_{1}; _ = &{0};", zig_name, name));
             }
             for p in &func.params {
                 let emitted_name = if p.ident.sym == "this" {
@@ -1170,16 +1172,17 @@ impl Codegen {
                             .param_shadow_renames
                             .get(&p.ident.sym)
                             .cloned()
-                            .unwrap_or_else(|| Self::escape_zig_ident(emitted_name));
+                            .unwrap_or_else(|| self.resolve_local_zig_name(emitted_name));
                         self.writeln(&format!("_ = {};", zig_emitted));
                     }
                     if p.is_move {
+                        let zig_move_name = self.resolve_local_zig_name(&p.ident.sym);
                         self.drop_flag_vars.insert(p.ident.sym.clone());
                         self.writeln(&format!(
                             "var __{}_moved = false; _ = &__{}_moved;",
                             p.ident.sym, p.ident.sym
                         ));
-                        let drop_body = Self::build_drop_call_snippet(&p.ident.sym);
+                        let drop_body = Self::build_drop_call_snippet(&zig_move_name);
                         self.writeln(&format!(
                             "defer if (!__{0}_moved) {{ __{0}_moved = true; {1} }};",
                             p.ident.sym, drop_body
@@ -1246,7 +1249,7 @@ impl Codegen {
                     .param_shadow_renames
                     .get(&p.ident.sym)
                     .cloned()
-                    .unwrap_or_else(|| Self::escape_zig_ident(emitted_name));
+                    .unwrap_or_else(|| self.resolve_local_zig_name(emitted_name));
                 let already_discarded = !Self::block_contains_ident(&func.body, &p.ident.sym)
                     && !Self::block_contains_ident(&func.body, emitted_name)
                     && !self.last_use_map.contains_key(&p.ident.sym)
@@ -1265,6 +1268,7 @@ impl Codegen {
                 }
             }
             self.param_shadow_renames.clear();
+            self.local_renames.clear();
             self.output.push_buffer(&body_str);
             if let Some(Type::ResultType { ok, err }) = &func.return_type {
                 let is_native_err_union = self.is_native_error_union_err(err);
@@ -1304,6 +1308,7 @@ impl Codegen {
 
             self.is_state_machine = false;
             self.locals.clear();
+            self.local_renames.clear();
             self.moved_vars.clear();
             self.current_case_content.clear();
             self.indent();
@@ -1354,6 +1359,7 @@ impl Codegen {
         self.cases.clear();
         self.current_case_content.clear();
         self.locals.clear();
+        self.local_renames.clear();
         self.moved_vars.clear();
         if let Some(c) = class_name {
             if self.current_receiver_mode != ReceiverMode::Static {

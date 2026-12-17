@@ -116,6 +116,7 @@ impl Codegen {
         if let Expr::Arrow(arrow) = fn_expr {
             let fn_id = self.next_iter_id();
             let label = format!("__cp_ifn_{}", fn_id);
+            let old_local_renames = self.local_renames.clone();
             let mut body = format!("({}: {{ ", label);
             for (idx, pat) in arrow.params.iter().enumerate() {
                 if let Some(arg_expr) = args.get(idx) {
@@ -124,11 +125,8 @@ impl Codegen {
                             if id.sym == "_" {
                                 body.push_str(&format!("_ = {}; ", arg_expr));
                             } else {
-                                body.push_str(&format!(
-                                    "const {} = {}; ",
-                                    Self::escape_zig_ident(&id.sym),
-                                    arg_expr
-                                ));
+                                let zig_id = self.bind_local_zig_name(&id.sym);
+                                body.push_str(&format!("const {} = {}; ", zig_id, arg_expr));
                             }
                         }
                         _ => {
@@ -151,6 +149,7 @@ impl Codegen {
                     }
                 }
             }
+            self.local_renames = old_local_renames;
             body.push_str("})");
             body
         } else {
