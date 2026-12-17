@@ -1,7 +1,7 @@
 // Source: cp/cap/test/test_vcard_production_deep.cp
 // Deep production test suite for pure CP `cap:vcard` & `cap.vcard` dynamic mount.
 
-const std = @import("std");
+import std from "std";
 import { test, expect_eq } from "cap:test";
 import {
     VCardError,
@@ -27,7 +27,7 @@ fn expectParseErr(alloc: std.mem.Allocator, vcf_text: string, expected_err: stri
     expect_eq(true, false);
 }
 
-test("1. Parse Full vCard 3.0 & 4.0 (Line Unfolding, Escapes, Group Prefix, TYPE, N, ADR)") {
+test("1. Parse Full vCard 3.0 & 4.0 (Line Unfolding, Escapes, Group Prefix, TYPE, N, ADR)", () => {
     const alloc = std.testing.allocator;
     const vcf =
         "BEGIN:VCARD\r\n" ++
@@ -92,9 +92,9 @@ test("1. Parse Full vCard 3.0 & 4.0 (Line Unfolding, Escapes, Group Prefix, TYPE
     expectStrEq(c.addresses[0].region, "CA") catch unreachable;
     expectStrEq(c.addresses[0].postal_code, "94105") catch unreachable;
     expectStrEq(c.addresses[0].country, "USA") catch unreachable;
-}
+});
 
-test("2. Batch Multi-Contact .vcf Address Book parseAll Verification") {
+test("2. Batch Multi-Contact .vcf Address Book parseAll Verification", () => {
     const alloc = std.testing.allocator;
     const batch_vcf =
         "BEGIN:VCARD\n" ++
@@ -122,9 +122,9 @@ test("2. Batch Multi-Contact .vcf Address Book parseAll Verification") {
     expect_eq(contacts[1].version == .V3_0, true);
     expectStrEq(contacts[1].fn_name, "Carol Danvers") catch unreachable;
     expectStrEq(contacts[1].emails[0].value, "carol@starforce.org") catch unreachable;
-}
+});
 
-test("3. toVcf Generation (with 75-byte Folding & Escaping) -> parseAll Lossless Round-Trip") {
+test("3. toVcf Generation (with 75-byte Folding & Escaping) -> parseAll Lossless Round-Trip", () => {
     const alloc = std.testing.allocator;
     let phone_types: [2]string = ["CELL", "WORK"];
     let email_types: [1]string = ["WORK"];
@@ -182,9 +182,9 @@ test("3. toVcf Generation (with 75-byte Folding & Escaping) -> parseAll Lossless
     expectStrEq(parsed[0].emails[0].value, "linus@kernel.org") catch unreachable;
     expectStrEq(parsed[0].addresses[0].street, "742 Evergreen Terrace, Apt; 3B") catch unreachable;
     expectStrEq(parsed[0].addresses[0].city, "Portland") catch unreachable;
-}
+});
 
-test("4. Malformed Input Interception (MissingFn, UnbalancedCard, UnsupportedVersion) & Zero-Leak") {
+test("4. Malformed Input Interception (MissingFn, UnbalancedCard, UnsupportedVersion) & Zero-Leak", () => {
     const alloc = std.testing.allocator;
 
     // Missing FN
@@ -201,9 +201,9 @@ test("4. Malformed Input Interception (MissingFn, UnbalancedCard, UnsupportedVer
 
     // Unsupported version (2.1)
     expectParseErr(alloc, "BEGIN:VCARD\r\nVERSION:2.1\r\nFN:Old\r\nEND:VCARD\r\n", "UnsupportedVersion") catch unreachable;
-}
+});
 
-test("5. cap.vcard Dynamic Namespace Mount Verification") {
+test("5. cap.vcard Dynamic Namespace Mount Verification", () => {
     const alloc = std.testing.allocator;
     const vcf =
         "BEGIN:VCARD\r\n" ++
@@ -224,4 +224,4 @@ test("5. cap.vcard Dynamic Namespace Mount Verification") {
     let out = cap.doc.VCardCodec.toVcf(alloc, arr[0..]) catch unreachable;
     defer alloc.free(out);
     expect_eq(std.mem.indexOf(u8, out, "FN:Grace Hopper") != null, true);
-}
+});

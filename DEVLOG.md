@@ -273,3 +273,8 @@
 
 - **思路**：清扫 BGP/CIDR/CRL/DHCP/Diameter/FTP/Gopher/ICMP/IP/IPFIX/IPsec/Kerberos/MAC/NetCDF/NetFlow/Netrc/NTLM/OCSP/OSPF/PGP/PKCS7-8-12/RADIUS/TACACS/TFTP/WHOIS 共 27 个深度套件（原 11/27 → **27/27 PASS**），修复 4 个标准库文件与 15 个测试套件。
 - **验证**：27 个深度套件联合跑测 **27/27 PASS**（19.2s），已提交推送。
+
+## 2026-12-18 (Batch 43b) — NetCore/Shader/NPM/PIM/Markup-Escape (27/27) 深度套件全绿
+
+- **思路**：清扫 27 个网络核心/着色器/NPM/PIM/转义套件，首跑即 **24/27 PASS**（零标准库与编译器缺陷），仅迁移 3 个过时测试语法即达成 **27/27 PASS**。
+- **验证**：27 个深度套件联合跑测 **27/27 PASS**（21.5s），已提交推送。

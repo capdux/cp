@@ -293,3 +293,6 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 42b)
 - `lib/net/{cidr_,mac,ospf}.cp`、`lib/crypto/pgp.cp` 与 15 个 `test_{cidr,crl,dhcp,diameter,ipsec,ocsp,pkcs12,pkcs7,tacacs,bgp,icmp,ospf,pgp,gopher,whois}_production_deep.cp`：修复 `cidr_` `Ctx.lessThan` 缺失 `static`、`mac`/`ospf` `[N]u8` 返回与 `pgp` 可变切片签名，Network/PKI/Enterprise-Auth/Routing 深度矩阵 **27/27 PASS**（原 11/27）。
+
+### 修改 (Changed — 2026-12-18 Batch 43b)
+- `cap/test/test_{node_builtins,npm_package_name,vcard}_production_deep.cp`：迁移过时测试语法，NetCore/Shader/NPM/PIM/Markup-Escape 深度矩阵 **27/27 PASS**（原 24/27，零标准库/编译器回归）。
