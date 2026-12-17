@@ -179,3 +179,6 @@
 - `cap/test/test_{lockfree_queue,lock,object_pool,pqueue}_production_deep.cp`：并发/锁/对象池/优先队列深度矩阵 **6/6（36/36 子测）PASS**（原 2/6）。
 - `lib/which/which.cp`、`lib/shell/{seq,cdPath,rmOpts,posixast,condExpr,echo,mkdirOpts}.cp` 与 21 个 `test_{shell,wasm,ttf}_*_production_deep.cp`：修复 `Which` 5 个静态方法、Zig 0.17 `ArrayListUnmanaged.empty` 与 `rmOpts` 根目录保护顺序，Shell/WASM/PDF/Font 深度矩阵 **30/30 PASS**（原 7/30）。
 - `lib/crypto/siphash.cp`、`lib/mqtt/{types,codec,topic,stream}.cp`、`lib/net/{amqp,ntp,rtp,sdp,sip,snmp,socks5_,stun}.cp`、`lib/syslog/{types,parser}.cp` 与 20 个 `test_{amqp,imap,irc,ldap,mqtt,rtp,rtsp,sdp,sip,siphash,smtp,socks5,snmp,ssh*,stun,syslog}_production_deep.cp`：修复 **SipHash-128 规范初始化 Bug**（`v1 ^= 0xee`）、MQTT 原生错误联合、Zig 0.17 `trimStart`/`trimEnd`/`@divTrunc`/`ArrayListUnmanaged.empty` 与 5 处测试向量，Wire Protocol 深度矩阵 **23/23 PASS**（原 3/23）。
+
+### 修改 (Changed — 2026-12-18 Batch 29a)
+- `lib/finance/audit.cp`、`lib/oauth2/token.cp` 与 `cap/test/test_{audit,circuit,oauth2,ratelimit,rate_token_bucket}_production_deep.cp`：修复 `audit.cp` 6 处错误联合返回签名（`: !AuditError` → `: void ! AuditError`）与 `code as u21` 转型、`oauth2/token.cp` `!?[]u8` 可选解包保留及 5 个测试语法/API 对齐，Auth/OAuth/RBAC/Audit/RateLimit 深度矩阵 **9/9 PASS**（原 4/9）。

@@ -19,7 +19,7 @@ import {
     KeyedRateLimiter,
 } from "cap:web";
 
-test("cap:ratelimit - TokenBucket burst, exact retry_after_ms, smooth refill & rollback clamp") {
+test("cap:ratelimit - TokenBucket burst, exact retry_after_ms, smooth refill & rollback clamp", () => {
     let tb = TokenBucket.init(10, 5.0, 1000) catch unreachable;
 
     // Consume full burst: 6 then 4
@@ -61,9 +61,9 @@ test("cap:ratelimit - TokenBucket burst, exact retry_after_ms, smooth refill & r
     // Reset restores full capacity
     tb.reset(2000);
     expect_eq(tb.peek(2000).remaining, 10);
-}
+});
 
-test("cap:ratelimit - SlidingWindowCounter boundary smoothing prevents double-burst spike") {
+test("cap:ratelimit - SlidingWindowCounter boundary smoothing prevents double-burst spike", () => {
     let sw = SlidingWindowCounter.init(10, 1000, 0) catch unreachable;
 
     // Fill 8 requests in window [0, 1000)
@@ -89,9 +89,9 @@ test("cap:ratelimit - SlidingWindowCounter boundary smoothing prevents double-bu
 
     sw.reset(2000);
     expect_eq(sw.currentCount(2000) == 0.0, true);
-}
+});
 
-test("cap:ratelimit - GcraLimiter O(1) single-tat_ms burst tolerance & emission interval") {
+test("cap:ratelimit - GcraLimiter O(1) single-tat_ms burst tolerance & emission interval", () => {
     // T = 100ms, burst_tolerance = 2 -> max burst = 3 cells
     let gcra = GcraLimiter.init(100, 2) catch unreachable;
 
@@ -124,9 +124,9 @@ test("cap:ratelimit - GcraLimiter O(1) single-tat_ms burst tolerance & emission 
 
     gcra.reset();
     expect_eq(gcra.tatMs(), 0);
-}
+});
 
-test("cap:ratelimit - KeyedRateLimiter isolation, evictIdle & RateLimitError validation") {
+test("cap:ratelimit - KeyedRateLimiter isolation, evictIdle & RateLimitError validation", () => {
     const alloc = std.testing.allocator;
     let keyed = KeyedRateLimiter.init(alloc, 4, 2.0) catch unreachable;
     defer keyed.deinit();
@@ -177,9 +177,9 @@ test("cap:ratelimit - KeyedRateLimiter isolation, evictIdle & RateLimitError val
         err_cost = true;
     };
     expect_eq(err_cost, true);
-}
+});
 
-test("cap.ratelimit - dynamic mounting & std.testing.allocator zero-leak verification") {
+test("cap.ratelimit - dynamic mounting & std.testing.allocator zero-leak verification", () => {
     const alloc = std.testing.allocator;
 
     let tb = cap.web.TokenBucket.initWithTokens(5, 10.0, 2, 1000) catch unreachable;
@@ -199,4 +199,4 @@ test("cap.ratelimit - dynamic mounting & std.testing.allocator zero-leak verific
     expect_eq((keyed.tryAcquireFor("k2", 1, 200) catch unreachable).allowed, true);
     expect_eq(keyed.evictIdle(1500, 1350), 1);
     expect_eq(keyed.keyCount(), 1);
-}
+});

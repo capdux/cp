@@ -75,7 +75,7 @@ fn runTest1(): !void {
 fn runTest2(): !void {
     const alloc = std.testing.allocator;
 
-    const scopes = [ "openid", "profile", "email" ];
+    const scopes: [3]string = [ "openid", "profile", "email" ];
     const cfg = OAuth2Config{
         .client_id = "app+client/123",
         .authorize_url = "https://auth.example.com/oauth2/authorize",
@@ -83,7 +83,7 @@ fn runTest2(): !void {
         .redirect_uri = "https://myapp.local/cb?env=prod",
         .scopes = &scopes,
     };
-    const extras = [
+    const extras: [2]ExtraParam = [
         ExtraParam{ .name = "prompt", .value = "consent" },
         ExtraParam{ .name = "login_hint", .value = "alice@example.com" },
     ];
@@ -133,7 +133,7 @@ fn runTest2(): !void {
 fn runTest3(): !void {
     const alloc = std.testing.allocator;
 
-    const scopes = [ "read:data", "write:data" ];
+    const scopes: [2]string = [ "read:data", "write:data" ];
     const cfg = OAuth2Config{
         .client_id = "my_client",
         .client_secret = "s3cr3t+key/==",
@@ -157,7 +157,7 @@ fn runTest3(): !void {
     expect_eq(std.mem.indexOf(u8, cc_body, "grant_type=client_credentials") != null, true);
     expect_eq(std.mem.indexOf(u8, cc_body, "scope=read%3Adata%20write%3Adata") != null, true);
 
-    const refresh_scopes = [ "read:data" ];
+    const refresh_scopes: [1]string = [ "read:data" ];
     const rt_body = buildRefreshTokenBody(alloc, cfg, "rt_xyz_999", &refresh_scopes)?;
     defer alloc.free(rt_body);
     expect_eq(std.mem.indexOf(u8, rt_body, "grant_type=refresh_token") != null, true);
@@ -240,22 +240,22 @@ fn runTest5(): !void {
     expect_eq(std.mem.startsWith(u8, hdr, "Basic "), true);
 }
 
-test("oauth2: RFC 7636 PKCE vector, CSPRNG & invalid verifier rejection") {
+test("oauth2: RFC 7636 PKCE vector, CSPRNG & invalid verifier rejection", () => {
     runTest1() catch unreachable;
-}
+});
 
-test("oauth2: authorize URL builder, callback parser & CSRF state verification") {
+test("oauth2: authorize URL builder, callback parser & CSRF state verification", () => {
     runTest2() catch unreachable;
-}
+});
 
-test("oauth2: grant token bodies, revocation & RFC 6749 Basic Auth header") {
+test("oauth2: grant token bodies, revocation & RFC 6749 Basic Auth header", () => {
     runTest3() catch unreachable;
-}
+});
 
-test("oauth2: TokenResponse JSON parsing, scope, expiration & error interception") {
+test("oauth2: TokenResponse JSON parsing, scope, expiration & error interception", () => {
     runTest4() catch unreachable;
-}
+});
 
-test("oauth2: cap.oauth2 dynamic hub mount & std.testing.allocator zero leaks") {
+test("oauth2: cap.oauth2 dynamic hub mount & std.testing.allocator zero leaks", () => {
     runTest5() catch unreachable;
-}
+});

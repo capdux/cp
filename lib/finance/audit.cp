@@ -79,13 +79,13 @@ pub struct ChainVerifyResult {
     reason: string;
 }
 
-fn appendU64Be(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, val: u64): !AuditError {
+fn appendU64Be(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, val: u64): void ! AuditError {
     let bytes: [8]u8 = undefined;
     std.mem.writeInt(u64, &bytes, val, .big);
     buf.appendSlice(alloc, bytes[0..8]) catch return AuditError.OutOfMemory;
 }
 
-fn appendLenPrefixed(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, s: string): !AuditError {
+fn appendLenPrefixed(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, s: string): void ! AuditError {
     appendU64Be(buf, alloc, u64(s.len))?;
     buf.appendSlice(alloc, s) catch return AuditError.OutOfMemory;
 }
@@ -122,7 +122,7 @@ fn computeEntryHashHex(
     return std.fmt.bytesToHex(digest, .lower);
 }
 
-fn appendJsonEscaped(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, s: string): !AuditError {
+fn appendJsonEscaped(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, s: string): void ! AuditError {
     buf.append(alloc, '"') catch return AuditError.OutOfMemory;
     const hex_digits = "0123456789abcdef";
     for (c of s) {
@@ -154,7 +154,7 @@ fn appendJsonEscaped(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator,
     buf.append(alloc, '"') catch return AuditError.OutOfMemory;
 }
 
-fn appendCsvEscaped(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, s: string): !AuditError {
+fn appendCsvEscaped(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, s: string): void ! AuditError {
     let needs_quote = false;
     for (c of s) {
         if (c == ',' || c == '"' || c == '\n' || c == '\r') {
@@ -177,7 +177,7 @@ fn appendCsvEscaped(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, 
     buf.append(alloc, '"') catch return AuditError.OutOfMemory;
 }
 
-fn appendDecimalU64(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, val: u64): !AuditError {
+fn appendDecimalU64(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, val: u64): void ! AuditError {
     let tmp: [32]u8 = undefined;
     const formatted = std.fmt.bufPrint(&tmp, "{d}", .{ val }) catch return AuditError.OutOfMemory;
     buf.appendSlice(alloc, formatted) catch return AuditError.OutOfMemory;
@@ -198,7 +198,7 @@ struct JsonLineCursor {
         }
     }
 
-    fn expectChar(*_, expected: u8): !AuditError {
+    fn expectChar(*_, expected: u8): void ! AuditError {
         _.skipWs();
         if (_.pos >= _.src.len || _.src[_.pos] != expected) {
             return AuditError.InvalidJsonl;
@@ -268,7 +268,7 @@ struct JsonLineCursor {
                 } else if (esc == 'u') {
                     const code = _.parseHex4()?;
                     let utf8_buf: [4]u8 = undefined;
-                    const n = std.unicode.utf8Encode(u21(code), &utf8_buf) catch return AuditError.InvalidJsonl;
+                    const n = std.unicode.utf8Encode(code as u21, &utf8_buf) catch return AuditError.InvalidJsonl;
                     out.appendSlice(alloc, utf8_buf[0..n]) catch return AuditError.OutOfMemory;
                 } else {
                     return AuditError.InvalidJsonl;

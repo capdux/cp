@@ -312,18 +312,20 @@ pub fn parseTokenResponseOrError(alloc: std.mem.Allocator, json_bytes: []const u
     let res = TokenResponse{};
     errdefer res.deinit(alloc);
 
-    if (err_str := getOptionalJsonString(alloc, obj, "error")?) {
+    const err_opt = getOptionalJsonString(alloc, obj, "error") catch |e| return e;
+    if (err_str := err_opt) {
         if (err_str.len == 0) {
             alloc.free(err_str);
             return OAuth2Error.InvalidTokenResponse;
         }
         res.oauth_error = err_str;
-        res.error_description = getOptionalJsonString(alloc, obj, "error_description")?;
-        res.error_uri = getOptionalJsonString(alloc, obj, "error_uri")?;
+        res.error_description = getOptionalJsonString(alloc, obj, "error_description") catch |e| return e;
+        res.error_uri = getOptionalJsonString(alloc, obj, "error_uri") catch |e| return e;
         return res;
     }
 
-    if (at := getOptionalJsonString(alloc, obj, "access_token")?) {
+    const at_opt = getOptionalJsonString(alloc, obj, "access_token") catch |e| return e;
+    if (at := at_opt) {
         if (at.len == 0) {
             alloc.free(at);
             return OAuth2Error.InvalidTokenResponse;
@@ -333,7 +335,8 @@ pub fn parseTokenResponseOrError(alloc: std.mem.Allocator, json_bytes: []const u
         return OAuth2Error.InvalidTokenResponse;
     }
 
-    if (tt := getOptionalJsonString(alloc, obj, "token_type")?) {
+    const tt_opt = getOptionalJsonString(alloc, obj, "token_type") catch |e| return e;
+    if (tt := tt_opt) {
         if (tt.len == 0) {
             alloc.free(tt);
             return OAuth2Error.InvalidTokenResponse;
@@ -361,9 +364,9 @@ pub fn parseTokenResponseOrError(alloc: std.mem.Allocator, json_bytes: []const u
         }
     }
 
-    res.refresh_token = getOptionalJsonString(alloc, obj, "refresh_token")?;
-    res.scope = getOptionalJsonString(alloc, obj, "scope")?;
-    res.id_token = getOptionalJsonString(alloc, obj, "id_token")?;
+    res.refresh_token = getOptionalJsonString(alloc, obj, "refresh_token") catch |e| return e;
+    res.scope = getOptionalJsonString(alloc, obj, "scope") catch |e| return e;
+    res.id_token = getOptionalJsonString(alloc, obj, "id_token") catch |e| return e;
 
     return res;
 }

@@ -143,3 +143,8 @@
 
 - **思路**：三路深度回归清扫全线告捷（原 12/59 → **59/59 PASS**），其中在 `lib/crypto/siphash.cp` 捕获并修复了真实的 SipHash-128 密码学规范初始化 Bug（`v1 ^= 0xee`），并在 `lib/which/which.cp` 补齐 `static` 解封 `cap:shell` 资产测试。
 - **验证**：Lock/Pool **6/6 PASS** + Shell/WASM/PDF/Font **30/30 PASS** + Wire Protocols **23/23 PASS** = **59/59 PASS**，已提交推送。
+
+## 2026-12-18 (Batch 29a) — Auth/OAuth/RBAC/Audit/RateLimit (9/9) 深度套件全绿
+
+- **思路**：清扫 Auth/OAuth/RBAC/Audit/RateLimit/CircuitBreaker/Token 9 个深度套件（原 4/9 → **9/9 PASS**），修复 `lib/finance/audit.cp` 错误联合返回签名与 `u21` 转型，并在 `lib/oauth2/token.cp` 规避 `cpc` 对 `!?[]u8` 的 `?` 双重解包行为。
+- **验证**：Auth/OAuth/RBAC/Audit/RateLimit 深度矩阵 **9/9 PASS**（6.99s），已提交推送。

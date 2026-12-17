@@ -20,7 +20,7 @@ import {
     AuditTrail,
 } from "cap:finance";
 
-test("cap:audit - append events, GENESIS_HASH, prev_hash chaining & verifyChain") {
+test("cap:audit - append events, GENESIS_HASH, prev_hash chaining & verifyChain", () => {
     const alloc = std.heap.page_allocator;
     let trail = AuditTrail.init(alloc);
     defer trail.deinit();
@@ -87,9 +87,9 @@ test("cap:audit - append events, GENESIS_HASH, prev_hash chaining & verifyChain"
     expect_eq(res.valid, true);
     expect_eq(res.checked_count, 4);
     expect_eq(res.first_corrupt_seq, 0);
-}
+});
 
-test("cap:audit - tamper detection (payload, prev_hash, and middle row deletion)") {
+test("cap:audit - tamper detection (payload, prev_hash, and middle row deletion)", () => {
     const alloc = std.heap.page_allocator;
     let trail = AuditTrail.init(alloc);
     defer trail.deinit();
@@ -132,9 +132,9 @@ test("cap:audit - tamper detection (payload, prev_hash, and middle row deletion)
     expect_eq(r3.valid, false);
     expect_eq(r3.first_corrupt_seq, 3);
     expect_eq(r3.checked_count, 1);
-}
+});
 
-test("cap:audit - queryByActor, queryByAction, queryRange & exportCsv") {
+test("cap:audit - queryByActor, queryByAction, queryRange & exportCsv", () => {
     const alloc = std.heap.page_allocator;
     let trail = AuditTrail.init(alloc);
     defer trail.deinit();
@@ -172,9 +172,9 @@ test("cap:audit - queryByActor, queryByAction, queryRange & exportCsv") {
     defer alloc.free(csv);
     expect_eq(std.mem.startsWith(u8, csv, "seq,timestamp_ms,actor,action,resource,outcome,severity,metadata_json,prev_hash,entry_hash\n"), true);
     expect_eq(std.mem.indexOf(u8, csv, "\"fs:/b,c\"") != null, true);
-}
+});
 
-test("cap:audit - exportJsonl / importJsonl roundtrip & tampered JSONL detection") {
+test("cap:audit - exportJsonl / importJsonl roundtrip & tampered JSONL detection", () => {
     const alloc = std.heap.page_allocator;
     let trail = AuditTrail.init(alloc);
     defer trail.deinit();
@@ -226,9 +226,9 @@ test("cap:audit - exportJsonl / importJsonl roundtrip & tampered JSONL detection
         if (e == AuditError.InvalidJsonl) got_invalid = true;
     };
     expect_eq(got_invalid, true);
-}
+});
 
-test("cap:audit - dynamic cap.audit mounting") {
+test("cap:audit - dynamic cap.audit mounting", () => {
     const alloc = std.heap.page_allocator;
     let trail = cap.finance.AuditTrail.init(alloc);
     defer trail.deinit();
@@ -260,4 +260,4 @@ test("cap:audit - dynamic cap.audit mounting") {
     expect_eq(res.valid, true);
     expect_eq(res.checked_count, 2);
     expect_eq(trail.lastHash(), e2.entry_hash);
-}
+});

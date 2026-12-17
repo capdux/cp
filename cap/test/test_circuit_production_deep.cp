@@ -21,7 +21,7 @@ import {
     Bulkhead,
 } from "cap:web";
 
-test("cap:circuit - Closed -> Open -> HalfOpen -> Closed & HalfOpen failure fallback") {
+test("cap:circuit - Closed -> Open -> HalfOpen -> Closed & HalfOpen failure fallback", () => {
     const alloc = std.heap.page_allocator;
     let cb = CircuitBreaker.init(alloc, CircuitConfig{
         failure_threshold_rate: 0.5,
@@ -79,9 +79,9 @@ test("cap:circuit - Closed -> Open -> HalfOpen -> Closed & HalfOpen failure fall
     expect_eq(st_closed.state == CircuitState.Closed, true);
     expect_eq(st_closed.window_calls, 0);
     expect_eq(st_closed.window_failures, 0);
-}
+});
 
-test("cap:circuit - sliding window eviction & minimum_calls guard") {
+test("cap:circuit - sliding window eviction & minimum_calls guard", () => {
     const alloc = std.heap.page_allocator;
     let cb = CircuitBreaker.init(alloc, CircuitConfig{
         failure_threshold_rate: 0.5,
@@ -129,9 +129,9 @@ test("cap:circuit - sliding window eviction & minimum_calls guard") {
     expect_eq(cb2.stats(3).state == CircuitState.Closed, true);
     cb2.recordFailure(4);
     expect_eq(cb2.stats(4).state == CircuitState.Open, true);
-}
+});
 
-test("cap:circuit - BackoffPolicy 4 JitterModes bounds, determinism & max_delay_ms cap") {
+test("cap:circuit - BackoffPolicy 4 JitterModes bounds, determinism & max_delay_ms cap", () => {
     // 1. JitterMode.None: exact exponential growth capped at max_delay_ms
     let p_none = BackoffPolicy.init(100, 500, 2.0, 4, JitterMode.None) catch unreachable;
     expect_eq(p_none.canRetry(0), true);
@@ -169,9 +169,9 @@ test("cap:circuit - BackoffPolicy 4 JitterModes bounds, determinism & max_delay_
         expect_eq(d >= 50 && d <= 600, true);
         prev = d;
     }
-}
+});
 
-test("cap:circuit - Bulkhead concurrency, releasePermit, forceOpen/forceClose & InvalidConfig") {
+test("cap:circuit - Bulkhead concurrency, releasePermit, forceOpen/forceClose & InvalidConfig", () => {
     let bh = Bulkhead.init(2, 4) catch unreachable;
     expect_eq(bh.maxConcurrent(), 2);
     expect_eq(bh.maxQueue(), 4);
@@ -238,9 +238,9 @@ test("cap:circuit - Bulkhead concurrency, releasePermit, forceOpen/forceClose & 
         bad_bh_seen = true;
     };
     expect_eq(bad_bh_seen, true);
-}
+});
 
-test("cap.circuit - dynamic mounting & std.testing.allocator zero-leak check") {
+test("cap.circuit - dynamic mounting & std.testing.allocator zero-leak check", () => {
     const alloc = std.testing.allocator;
     let cb = cap.web.CircuitBreaker.init(alloc, cap.web.CircuitConfig{
         failure_threshold_rate: 0.5,
@@ -269,4 +269,4 @@ test("cap.circuit - dynamic mounting & std.testing.allocator zero-leak check") {
     expect_eq(bh.tryAcquire(), false);
     bh.releasePermit();
     expect_eq(bh.tryAcquire(), true);
-}
+});
