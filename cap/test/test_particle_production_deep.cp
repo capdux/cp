@@ -15,10 +15,10 @@ fn absF64(v: f64): f64 {
     return if (v < 0.0) (0.0 - v) else v;
 }
 
-fn propNonlinear1D(st: *[]f64, u: []const f64, dt: f64, noise: []const f64) {
+fn propNonlinear1D(st: []f64, u: []const f64, dt: f64, noise: []const f64) {
     * = dt;
-    const x: f64 = st.*[0];
-    st.*[0] = (0.5 * x) + ((25.0 * x) / (1.0 + (x * x))) + (8.0 * @cos(1.2 * u[0])) + noise[0];
+    const x: f64 = st[0];
+    st[0] = (0.5 * x) + ((25.0 * x) / (1.0 + (x * x))) + (8.0 * @cos(1.2 * u[0])) + noise[0];
 }
 
 fn llNonlinear1D(st: []const f64, z: []const f64): f64 {
@@ -28,13 +28,13 @@ fn llNonlinear1D(st: []const f64, z: []const f64): f64 {
     return -0.5 * diff * diff;
 }
 
-fn propCv2D(st: *[]f64, u: []const f64, dt: f64, noise: []const f64) {
+fn propCv2D(st: []f64, u: []const f64, dt: f64, noise: []const f64) {
     * = u;
     // Constant velocity 2D model: [x, y, vx, vy]
-    st.*[0] = st.*[0] + (st.*[2] * dt) + noise[0];
-    st.*[1] = st.*[1] + (st.*[3] * dt) + noise[1];
-    st.*[2] = st.*[2] + noise[2];
-    st.*[3] = st.*[3] + noise[3];
+    st[0] = st[0] + (st[2] * dt) + noise[0];
+    st[1] = st[1] + (st[3] * dt) + noise[1];
+    st[2] = st[2] + noise[2];
+    st[3] = st[3] + noise[3];
 }
 
 fn llRange2D(st: []const f64, z: []const f64): f64 {
@@ -54,7 +54,7 @@ test("1. normalizeLogWeights extreme -1000 underflow immunity & ESS uniform/dege
     let w_b: [4]f64 = [0.0; 4];
     let w: []f64 = w_b[0..];
 
-    const log_z: f64 = normalizeLogWeights(lw[0..], *w) ?? unreachable;
+    const log_z: f64 = normalizeLogWeights(lw[0..], w) ?? unreachable;
     expect_eq(absF64(log_z - (-1000.0 + @log(4.0))) < 1.0e-12, true);
     expect_eq(absF64(w[0] - 0.25) < 1.0e-12, true);
     expect_eq(absF64(w[3] - 0.25) < 1.0e-12, true);
@@ -68,7 +68,7 @@ test("1. normalizeLogWeights extreme -1000 underflow immunity & ESS uniform/dege
     const lw2: [3]f64 = [-1000.0, -1000.0 + @log(3.0), -1000.0 + @log(6.0)];
     let w2_b: [3]f64 = [0.0; 3];
     let w2: []f64 = w2_b[0..];
-    * = normalizeLogWeights(lw2[0..], *w2) ?? unreachable;
+    * = normalizeLogWeights(lw2[0..], w2) ?? unreachable;
     expect_eq(absF64(w2[0] - 0.1) < 1.0e-12, true);
     expect_eq(absF64(w2[1] - 0.3) < 1.0e-12, true);
     expect_eq(absF64(w2[2] - 0.6) < 1.0e-12, true);
@@ -99,7 +99,7 @@ test("2. Systematic, Stratified & Multinomial resampling frequencies match targe
 
     let k: usize = 0;
     while (k < 3) {
-        expect_eq(resampleIndices(w[0..], kinds[k], 42 + (k as u64), *idx), true);
+        expect_eq(resampleIndices(w[0..], kinds[k], 42 + (k as u64), idx), true);
         let counts: [4]usize = [0; 4];
         let j: usize = 0;
         while (j < n) {
@@ -137,7 +137,7 @@ test("3. Closed-loop 2D nonlinear dual-beacon range tracking & 1D nonlinear SMC 
     // True trajectory starts at (2.0, 5.0) moving with velocity (0.8, 0.4)
     const mean0: [4]f64 = [2.5, 4.5, 0.7, 0.5];
     const std0: [4]f64 = [1.5, 1.5, 0.5, 0.5];
-    let pf: ParticleFilter = ParticleFilter.initGaussian(*pts, *wts, n, mean0[0..], std0[0..], 2026) ?? unreachable;
+    let pf: ParticleFilter = ParticleFilter.initGaussian(pts, wts, n, mean0[0..], std0[0..], 2026) ?? unreachable;
 
     let true_x: f64 = 2.0;
     let true_y: f64 = 5.0;
@@ -152,17 +152,17 @@ test("3. Closed-loop 2D nonlinear dual-beacon range tracking & 1D nonlinear SMC 
         true_x += true_vx;
         true_y += true_vy;
 
-        expect_eq(pf.predict(propCv2D, u_empty[0..], 1.0, pstd[0..], *noise), true);
+        expect_eq(pf.predict(propCv2D, u_empty[0..], 1.0, pstd[0..], noise), true);
 
         const r0: f64 = @sqrt((true_x * true_x) + (true_y * true_y));
         const dx1: f64 = true_x - 20.0;
         const r1: f64 = @sqrt((dx1 * dx1) + (true_y * true_y));
         const z: [2]f64 = [r0, r1];
 
-        const log_ml: f64 = pf.update(llRange2D, z[0..], *lw) ?? unreachable;
+        const log_ml: f64 = pf.update(llRange2D, z[0..], lw) ?? unreachable;
         expect_eq(log_ml == log_ml, true);
 
-        if (pf.resampleIfNeeded(0.5, ResampleKind.Systematic, *idx, *tmp_p)) {
+        if (pf.resampleIfNeeded(0.5, ResampleKind.Systematic, idx, tmp_p)) {
             resample_count += 1;
         }
         step += 1;
@@ -174,8 +174,8 @@ test("3. Closed-loop 2D nonlinear dual-beacon range tracking & 1D nonlinear SMC 
     let est_c_b: [16]f64 = [0.0; 16];
     let est_m: []f64 = est_m_b[0..];
     let est_c: []f64 = est_c_b[0..];
-    expect_eq(pf.estimateMean(*est_m), true);
-    expect_eq(pf.estimateCovariance(est_m, *est_c), true);
+    expect_eq(pf.estimateMean(est_m), true);
+    expect_eq(pf.estimateCovariance(est_m, est_c), true);
 
     // Position error < 0.35 after 15 steps of nonlinear range-only tracking
     const pos_err: f64 = @sqrt(((est_m[0] - true_x) * (est_m[0] - true_x)) + ((est_m[1] - true_y) * (est_m[1] - true_y)));
@@ -195,12 +195,12 @@ test("3. Closed-loop 2D nonlinear dual-beacon range tracking & 1D nonlinear SMC 
     let n1: []f64 = n1_b[0..];
     const lo1: [1]f64 = [-5.0];
     const hi1: [1]f64 = [5.0];
-    let pf1: ParticleFilter = ParticleFilter.initUniform(*p1, *w1, 100, lo1[0..], hi1[0..], 7) ?? unreachable;
+    let pf1: ParticleFilter = ParticleFilter.initUniform(p1, w1, 100, lo1[0..], hi1[0..], 7) ?? unreachable;
     const ctrl1: [1]f64 = [1.0];
     const ps1: [1]f64 = [1.0];
     const z1: [1]f64 = [2.0];
-    expect_eq(pf1.predict(propNonlinear1D, ctrl1[0..], 1.0, ps1[0..], *n1), true);
-    expect_eq(pf1.update(llNonlinear1D, z1[0..], *lw1) != null, true);
+    expect_eq(pf1.predict(propNonlinear1D, ctrl1[0..], 1.0, ps1[0..], n1), true);
+    expect_eq(pf1.update(llNonlinear1D, z1[0..], lw1) != null, true);
 });
 
 test("4. Bit-exact deterministic reproducibility with identical seed", () => {
@@ -229,18 +229,18 @@ test("4. Bit-exact deterministic reproducibility with identical seed", () => {
     const ctrl0: [0]f64 = [];
     const z0: [2]f64 = [3.0, 18.0];
 
-    let pf1: ParticleFilter = ParticleFilter.initGaussian(*p1, *w1, n, m0[0..], s0[0..], 12345) ?? unreachable;
-    let pf2: ParticleFilter = ParticleFilter.initGaussian(*p2, *w2, n, m0[0..], s0[0..], 12345) ?? unreachable;
+    let pf1: ParticleFilter = ParticleFilter.initGaussian(p1, w1, n, m0[0..], s0[0..], 12345) ?? unreachable;
+    let pf2: ParticleFilter = ParticleFilter.initGaussian(p2, w2, n, m0[0..], s0[0..], 12345) ?? unreachable;
 
-    expect_eq(pf1.predict(propCv2D, ctrl0[0..], 1.0, ps[0..], *ns), true);
-    expect_eq(pf2.predict(propCv2D, ctrl0[0..], 1.0, ps[0..], *ns), true);
+    expect_eq(pf1.predict(propCv2D, ctrl0[0..], 1.0, ps[0..], ns), true);
+    expect_eq(pf2.predict(propCv2D, ctrl0[0..], 1.0, ps[0..], ns), true);
 
-    const ml1: f64 = pf1.update(llRange2D, z0[0..], *lw) ?? unreachable;
-    const ml2: f64 = pf2.update(llRange2D, z0[0..], *lw) ?? unreachable;
+    const ml1: f64 = pf1.update(llRange2D, z0[0..], lw) ?? unreachable;
+    const ml2: f64 = pf2.update(llRange2D, z0[0..], lw) ?? unreachable;
     expect_eq(ml1, ml2);
 
-    const r1: bool = pf1.resampleIfNeeded(0.99, ResampleKind.Stratified, *idx, *tmp);
-    const r2: bool = pf2.resampleIfNeeded(0.99, ResampleKind.Stratified, *idx, *tmp);
+    const r1: bool = pf1.resampleIfNeeded(0.99, ResampleKind.Stratified, idx, tmp);
+    const r2: bool = pf2.resampleIfNeeded(0.99, ResampleKind.Stratified, idx, tmp);
     expect_eq(r1, r2);
 
     let k: usize = 0;
@@ -269,26 +269,26 @@ test("5. Boundary defense: zero particles/dim, negative/zero weights, short buff
     const empty_f: [0]f64 = [];
 
     // Zero particles / zero dim / inverted bounds / negative std / short buffers
-    expect_eq(ParticleFilter.initUniform(*pts, *wts, 0, lo[0..], hi[0..], 1) == null, true);
-    expect_eq(ParticleFilter.initUniform(*pts, *wts, 4, empty_f[0..], empty_f[0..], 1) == null, true);
-    expect_eq(ParticleFilter.initUniform(*pts, *wts, 4, lo[0..], hi_bad[0..], 1) == null, true);
-    expect_eq(ParticleFilter.initGaussian(*pts, *wts, 4, lo[0..], sd_bad[0..], 1) == null, true);
+    expect_eq(ParticleFilter.initUniform(pts, wts, 0, lo[0..], hi[0..], 1) == null, true);
+    expect_eq(ParticleFilter.initUniform(pts, wts, 4, empty_f[0..], empty_f[0..], 1) == null, true);
+    expect_eq(ParticleFilter.initUniform(pts, wts, 4, lo[0..], hi_bad[0..], 1) == null, true);
+    expect_eq(ParticleFilter.initGaussian(pts, wts, 4, lo[0..], sd_bad[0..], 1) == null, true);
     // 5 particles * 2 dim = 10 > p_b.len (8)
-    expect_eq(ParticleFilter.initUniform(*pts, *wts, 5, lo[0..], hi[0..], 1) == null, true);
+    expect_eq(ParticleFilter.initUniform(pts, wts, 5, lo[0..], hi[0..], 1) == null, true);
 
     // normalizeLogWeights & resampleIndices invalid inputs
     const lw_nan: [2]f64 = [0.0, nan_v];
     const lw_inf: [2]f64 = [0.0, inf_v];
     const lw_neg_inf: [2]f64 = [-inf_v, -inf_v];
-    expect_eq(normalizeLogWeights(empty_f[0..], *wts) == null, true);
-    expect_eq(normalizeLogWeights(lw_nan[0..], *wts) == null, true);
-    expect_eq(normalizeLogWeights(lw_inf[0..], *wts) == null, true);
-    expect_eq(normalizeLogWeights(lw_neg_inf[0..], *wts) == null, true);
+    expect_eq(normalizeLogWeights(empty_f[0..], wts) == null, true);
+    expect_eq(normalizeLogWeights(lw_nan[0..], wts) == null, true);
+    expect_eq(normalizeLogWeights(lw_inf[0..], wts) == null, true);
+    expect_eq(normalizeLogWeights(lw_neg_inf[0..], wts) == null, true);
 
     const w_neg: [2]f64 = [-0.2, 1.2];
     const w_zero: [2]f64 = [0.0, 0.0];
-    expect_eq(resampleIndices(w_neg[0..], ResampleKind.Systematic, 1, *idx), false);
-    expect_eq(resampleIndices(w_zero[0..], ResampleKind.Systematic, 1, *idx), false);
+    expect_eq(resampleIndices(w_neg[0..], ResampleKind.Systematic, 1, idx), false);
+    expect_eq(resampleIndices(w_zero[0..], ResampleKind.Systematic, 1, idx), false);
     expect_eq(effectiveSampleSize(empty_f[0..]), 0.0);
     expect_eq(effectiveSampleSize(w_neg[0..]), 0.0);
 });

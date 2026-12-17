@@ -21,16 +21,16 @@ fn approxEq(a: f64, b: f64, eps: f64): bool {
     return (if (d < 0.0) -d else d) <= eps;
 }
 
-fn sortU32(buf: *[]u32, len: usize) {
+fn sortU32(buf: []u32, len: usize) {
     let i: usize = 1;
     while (i < len) {
-        const key = buf.*[i];
+        const key = buf[i];
         let j: usize = i;
-        while (j > 0 && buf.*[j - 1] > key) {
-            buf.*[j] = buf.*[j - 1];
+        while (j > 0 && buf[j - 1] > key) {
+            buf[j] = buf[j - 1];
             j -= 1;
         }
-        buf.*[j] = key;
+        buf[j] = key;
         i += 1;
     }
 }
@@ -130,7 +130,7 @@ test("3. queryBox & querySphere match brute-force ground truth with 100% accurac
     let got_box_s: []u32 = got_box[0..];
     let exp_box_s: []u32 = exp_box[0..];
 
-    const n_got_box = tree.queryBox(qbox, &got_box_s);
+    const n_got_box = tree.queryBox(qbox, got_box_s);
     let n_exp_box: usize = 0;
     i = 0;
     while (i < 180) {
@@ -143,8 +143,8 @@ test("3. queryBox & querySphere match brute-force ground truth with 100% accurac
 
     expect_eq(n_got_box, n_exp_box);
     expect_eq(n_got_box > 0, true);
-    sortU32(&got_box_s, n_got_box);
-    sortU32(&exp_box_s, n_exp_box);
+    sortU32(got_box_s, n_got_box);
+    sortU32(exp_box_s, n_exp_box);
     i = 0;
     while (i < n_exp_box) {
         expect_eq(got_box[i], exp_box[i]);
@@ -161,7 +161,7 @@ test("3. queryBox & querySphere match brute-force ground truth with 100% accurac
     let got_sph_s: []u32 = got_sph[0..];
     let exp_sph_s: []u32 = exp_sph[0..];
 
-    const n_got_sph = tree.querySphere(s_center, s_radius, &got_sph_s);
+    const n_got_sph = tree.querySphere(s_center, s_radius, got_sph_s);
     let n_exp_sph: usize = 0;
     i = 0;
     while (i < 180) {
@@ -174,8 +174,8 @@ test("3. queryBox & querySphere match brute-force ground truth with 100% accurac
 
     expect_eq(n_got_sph, n_exp_sph);
     expect_eq(n_got_sph > 0, true);
-    sortU32(&got_sph_s, n_got_sph);
-    sortU32(&exp_sph_s, n_exp_sph);
+    sortU32(got_sph_s, n_got_sph);
+    sortU32(exp_sph_s, n_exp_sph);
     i = 0;
     while (i < n_exp_sph) {
         expect_eq(got_sph[i], exp_sph[i]);
@@ -294,7 +294,7 @@ test("5. Slab rayIntersectsAabb & octree queryRay / queryRayLeaves accuracy", ()
     let got_ray_s: []u32 = got_ray[0..];
     let exp_ray_s: []u32 = exp_ray[0..];
 
-    const n_got = tree.queryRay(diag_ray, max_t, hit_radius, &got_ray_s);
+    const n_got = tree.queryRay(diag_ray, max_t, hit_radius, got_ray_s);
 
     const dir_sq = diag_ray.dir.dot(diag_ray.dir);
     let n_exp: usize = 0;
@@ -315,8 +315,8 @@ test("5. Slab rayIntersectsAabb & octree queryRay / queryRayLeaves accuracy", ()
 
     expect_eq(n_got, n_exp);
     expect_eq(n_got > 0, true);
-    sortU32(&got_ray_s, n_got);
-    sortU32(&exp_ray_s, n_exp);
+    sortU32(got_ray_s, n_got);
+    sortU32(exp_ray_s, n_exp);
     i = 0;
     while (i < n_exp) {
         expect_eq(got_ray[i], exp_ray[i]);
@@ -326,7 +326,7 @@ test("5. Slab rayIntersectsAabb & octree queryRay / queryRayLeaves accuracy", ()
     // queryRayLeaves returns candidate points from pierced leaves (at least 1 hit along diagonal)
     let leaf_hits: [120]u32 = std.mem.zeroes([120]u32);
     let leaf_hits_s: []u32 = leaf_hits[0..];
-    const n_leaf = tree.queryRayLeaves(diag_ray, max_t, &leaf_hits_s);
+    const n_leaf = tree.queryRayLeaves(diag_ray, max_t, leaf_hits_s);
     expect_eq(n_leaf > 0, true);
     expect_eq(n_leaf <= 120, true);
 });
@@ -370,6 +370,6 @@ test("6. Defensive limits: inverted AABB, out-of-bounds points, pool exhaustion 
     // Output buffer truncation stays strictly within caller buffer bounds
     let tiny_out: [2]u32 = std.mem.zeroes([2]u32);
     let tiny_s: []u32 = tiny_out[0..];
-    const capped = tree.queryBox(world, &tiny_s);
+    const capped = tree.queryBox(world, tiny_s);
     expect_eq(capped, 2 as usize);
 });

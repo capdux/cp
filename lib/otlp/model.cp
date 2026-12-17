@@ -15,7 +15,7 @@ pub struct KeyValue {
 pub struct ResourceInfo {
     service_name: []const u8,
     service_version: ([]const u8)? = null,
-    attributes: []const KeyValue = &[],
+    attributes: []const KeyValue = [],
 }
 
 pub enum SpanKind : u8 {
@@ -41,14 +41,14 @@ pub struct SpanStatus {
 pub struct SpanEvent {
     time_unix_nano: u64,
     name: []const u8,
-    attributes: []const KeyValue = &[],
+    attributes: []const KeyValue = [],
 }
 
 pub struct SpanLink {
     trace_id: [16]u8,
     span_id: [8]u8,
     trace_state: ([]const u8)? = null,
-    attributes: []const KeyValue = &[],
+    attributes: []const KeyValue = [],
 }
 
 pub struct OtlpSpan {
@@ -59,9 +59,9 @@ pub struct OtlpSpan {
     kind: SpanKind = SpanKind.INTERNAL,
     start_time_unix_nano: u64,
     end_time_unix_nano: u64,
-    attributes: []const KeyValue = &[],
-    events: []const SpanEvent = &[],
-    links: []const SpanLink = &[],
+    attributes: []const KeyValue = [],
+    events: []const SpanEvent = [],
+    links: []const SpanLink = [],
     status: SpanStatus = SpanStatus{},
 }
 
@@ -77,9 +77,9 @@ pub struct MetricDataPoint {
     value_double: f64? = null,
     count: u64? = null,
     sum: f64? = null,
-    bucket_counts: []const u64 = &[],
-    explicit_bounds: []const f64 = &[],
-    attributes: []const KeyValue = &[],
+    bucket_counts: []const u64 = [],
+    explicit_bounds: []const f64 = [],
+    attributes: []const KeyValue = [],
 }
 
 pub struct OtlpMetric {
@@ -88,7 +88,7 @@ pub struct OtlpMetric {
     unit: []const u8 = "",
     kind: MetricKind = MetricKind.COUNTER,
     is_monotonic: bool = true,
-    data_points: []const MetricDataPoint = &[],
+    data_points: []const MetricDataPoint = [],
 }
 
 pub enum SeverityNumber : u8 {
@@ -105,7 +105,7 @@ pub struct OtlpLogRecord {
     severity_number: SeverityNumber = SeverityNumber.INFO,
     severity_text: []const u8 = "INFO",
     body: AnyValue,
-    attributes: []const KeyValue = &[],
+    attributes: []const KeyValue = [],
     trace_id: ([16]u8)? = null,
     span_id: ([8]u8)? = null,
 }

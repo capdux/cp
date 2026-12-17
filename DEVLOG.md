@@ -343,3 +343,8 @@
 
 - **思路**：在 `control.rs` 将 Lambda 包装器参数 `ptr: *anyopaque` 更名为 `__cp_raw_ptr` 消除 `test("...", () => { if (ptr := ...) })` 遮蔽冲突；在 `mod.rs`/`runtime_emit.rs` 引入 `emitted_top_decls` 按实际发射集合去重并移除残留的 `Mailbox` 预置名，恢复用户显式导入/重导出 `Mailbox`。
 - **验证**：Release `cpc` 原子部署生效，`testCpcLambdaPtrHygieneAndMailboxImport.cp` (3/3) + `test_mail_address` (2/2) 全绿，已提交推送。
+
+## 2026-12-18 (Batch 49b) — O/P Domain (Obs/OTLP/ONNX/OpenAPI/PGWire/PicoHTTP/Pkg) (35/35) 深度套件全绿
+
+- **思路**：清扫 35 个 O/P 领域深度套件（原 24/35 → **35/35 PASS**），完成 10 个标准库文件修复（含 `paddingChecker` Zig 0.17 `@typeInfo`/`@FieldType` 迁移、`pgwire` 3 文件、`pkg/cacheDir`、`octree`/`olc`/`ode`/`particle`/`otlp`）与 9 个测试套件对齐。
+- **验证**：35 个深度套件联合跑测 **35/35 PASS**（31.9s），已提交推送。

@@ -246,7 +246,7 @@ pub fn isFullOlc(code: []const u8): bool {
 /// Encodes `(lat, lng)` into a Google Open Location Code of precision `code_len` (2, 4, 6, 8, or 10..15).
 /// Automatically clips latitude to `[-90, 90]` and normalizes longitude to `[-180, 180)`.
 /// Returns bytes written to `out`, or `null` on invalid `code_len`, non-finite inputs, or short buffer.
-pub fn olcEncode(lat: f64, lng: f64, code_len: usize, out: *[]u8): usize? {
+pub fn olcEncode(lat: f64, lng: f64, code_len: usize, out: []u8): usize? {
     if (!isFiniteF64(lat) || !isFiniteF64(lng)) {
         return null;
     }
@@ -261,7 +261,7 @@ pub fn olcEncode(lat: f64, lng: f64, code_len: usize, out: *[]u8): usize? {
     if (code_len < OLC_SEPARATOR_POS) {
         out_len = OLC_SEPARATOR_POS + 1; // 8 chars (with '0' padding) + '+'
     }
-    if (out.*.len < out_len) {
+    if (out.len < out_len) {
         return null;
     }
 
@@ -319,19 +319,19 @@ pub fn olcEncode(lat: f64, lng: f64, code_len: usize, out: *[]u8): usize? {
     let i: usize = 0;
     while (i < OLC_SEPARATOR_POS) {
         if (i < code_len) {
-            out.*[i] = digits[i];
+            out[i] = digits[i];
         } else {
-            out.*[i] = OLC_PADDING;
+            out[i] = OLC_PADDING;
         }
         i += 1;
     }
 
-    out.*[OLC_SEPARATOR_POS] = OLC_SEPARATOR;
+    out[OLC_SEPARATOR_POS] = OLC_SEPARATOR;
 
     // Emit suffix after '+' if code_len > 8.
     let s: usize = OLC_SEPARATOR_POS;
     while (s < code_len) {
-        out.*[s + 1] = digits[s];
+        out[s + 1] = digits[s];
         s += 1;
     }
 
@@ -418,7 +418,7 @@ fn absF64(x: f64): f64 {
 
 /// Shortens a full non-padded Open Location Code relative to `(ref_lat, ref_lng)` by stripping
 /// up to 8, 6, or 4 leading characters when safely within `0.3 * resolution`.
-pub fn olcShorten(full_code: []const u8, ref_lat: f64, ref_lng: f64, out: *[]u8): usize? {
+pub fn olcShorten(full_code: []const u8, ref_lat: f64, ref_lng: f64, out: []u8): usize? {
     if (!isFiniteF64(ref_lat) || !isFiniteF64(ref_lng) || !isFullOlc(full_code)) {
         return null;
     }
@@ -455,12 +455,12 @@ pub fn olcShorten(full_code: []const u8, ref_lat: f64, ref_lng: f64, out: *[]u8)
         }
 
         const out_len: usize = full_code.len - trim;
-        if (out.*.len < out_len) {
+        if (out.len < out_len) {
             return null;
         }
         let i: usize = 0;
         while (i < out_len) {
-            out.*[i] = toUpperAscii(full_code[trim + i]);
+            out[i] = toUpperAscii(full_code[trim + i]);
             i += 1;
         }
         return out_len;
@@ -470,18 +470,18 @@ pub fn olcShorten(full_code: []const u8, ref_lat: f64, ref_lng: f64, out: *[]u8)
 
 /// Recovers a full Open Location Code from `short_code` using reference coordinates `(ref_lat, ref_lng)`,
 /// applying half-resolution nearest-quadrant adjustment. If `short_code` is already full, writes it normalized.
-pub fn olcRecoverNearest(short_code: []const u8, ref_lat: f64, ref_lng: f64, out: *[]u8): usize? {
+pub fn olcRecoverNearest(short_code: []const u8, ref_lat: f64, ref_lng: f64, out: []u8): usize? {
     if (!isFiniteF64(ref_lat) || !isFiniteF64(ref_lng)) {
         return null;
     }
 
     if (isFullOlc(short_code)) {
-        if (out.*.len < short_code.len) {
+        if (out.len < short_code.len) {
             return null;
         }
         let i: usize = 0;
         while (i < short_code.len) {
-            out.*[i] = toUpperAscii(short_code[i]);
+            out[i] = toUpperAscii(short_code[i]);
             i += 1;
         }
         return short_code.len;
@@ -504,7 +504,7 @@ pub fn olcRecoverNearest(short_code: []const u8, ref_lat: f64, ref_lng: f64, out
 
     let ref_arr: [16]u8 = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
     let ref_slice: []u8 = ref_arr[0..];
-    if (_ := olcEncode(c_lat, c_lng, OLC_DEFAULT_LEN, *ref_slice)) {
+    if (_ := olcEncode(c_lat, c_lng, OLC_DEFAULT_LEN, ref_slice)) {
         // Combine prefix from reference code with short_code.
         let cand_arr: [16]u8 = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
         const cand_len: usize = pad_len + short_code.len;

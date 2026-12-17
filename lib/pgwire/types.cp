@@ -20,7 +20,7 @@ pub const PgTxStatus = enum(u8) {
     InTransaction = 'T',
     FailedTransaction = 'E',
 
-    pub fn fromByte(b: u8): !PgTxStatus {
+    pub static fn fromByte(b: u8): !PgTxStatus {
         return switch (b) {
             'I' => PgTxStatus.Idle,
             'T' => PgTxStatus.InTransaction,

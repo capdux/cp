@@ -5,7 +5,7 @@ import { test, expect_eq } from "cap:test";
 import cap from "cap";
 import { parse, MetricType, MetricsDocument } from "cap:obs";
 
-test "parse multi-family Counter Gauge Histogram Summary with HELP TYPE UNIT" {
+test("parse multi-family Counter Gauge Histogram Summary with HELP TYPE UNIT", () => {
     const alloc = std.testing.allocator;
     const payload =
         "# HELP http_requests_total Total HTTP requests\n" ++
@@ -49,9 +49,9 @@ test "parse multi-family Counter Gauge Histogram Summary with HELP TYPE UNIT" {
     const fam_sum = doc.findFamily("rpc_latency_seconds") orelse unreachable;
     expect_eq(fam_sum.metric_type, MetricType.Summary);
     expect_eq(fam_sum.samples.len, @as(usize, 3));
-}
+});
 
-test "parse escaped labels optional timestamps and EOF marker" {
+test("parse escaped labels optional timestamps and EOF marker", () => {
     const alloc = std.testing.allocator;
     const payload =
         "# HELP log_events_total Log events with \\\\n escapes\\nsecond line\n" ++
@@ -69,9 +69,9 @@ test "parse escaped labels optional timestamps and EOF marker" {
     expect_eq(std.mem.eql(u8, fam.samples[0].labels[0].value, "hello \"world\"\nline2\\end"), true);
     expect_eq(fam.samples[0].timestamp_ms orelse 0, @as(i64, 1700000000123));
     expect_eq(fam.samples[1].timestamp_ms orelse 0, @as(i64, 1700000000500));
-}
+});
 
-test "parse special float values NaN +Inf -Inf and integers" {
+test("parse special float values NaN +Inf -Inf and integers", () => {
     const alloc = std.testing.allocator;
     const payload =
         "# TYPE temp_celsius gauge\n" ++
@@ -89,9 +89,9 @@ test "parse special float values NaN +Inf -Inf and integers" {
     expect_eq(std.math.isPositiveInf(fam.samples[1].value), true);
     expect_eq(std.math.isNegativeInf(fam.samples[2].value), true);
     expect_eq(fam.samples[3].value, -15.0);
-}
+});
 
-test "serialize and re-parse roundtrip consistency" {
+test("serialize and re-parse roundtrip consistency", () => {
     const alloc = std.testing.allocator;
     const payload =
         "# HELP api_latency_seconds API latency\n" ++
@@ -119,9 +119,9 @@ test "serialize and re-parse roundtrip consistency" {
     expect_eq(f2.samples[0].timestamp_ms orelse 0, f1.samples[0].timestamp_ms orelse 0);
     expect_eq(std.mem.eql(u8, f2.samples[0].labels[0].value, f1.samples[0].labels[0].value), true);
     expect_eq(std.math.isPositiveInf(f2.samples[1].value), true);
-}
+});
 
-test "cap.openmetrics dynamic mount and zero-leak allocator verification" {
+test("cap.openmetrics dynamic mount and zero-leak allocator verification", () => {
     const alloc = std.testing.allocator;
     const raw =
         "# TYPE jobs_queued untyped\n" ++
@@ -135,4 +135,4 @@ test "cap.openmetrics dynamic mount and zero-leak allocator verification" {
     const fam = doc.findFamily("jobs_queued") orelse unreachable;
     expect_eq(fam.metric_type, MetricType.Untyped);
     expect_eq(fam.samples[0].value, 15.0);
-}
+});

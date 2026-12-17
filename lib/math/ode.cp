@@ -4,10 +4,10 @@
 import std from "std";
 
 /// Right-hand side derivative callback `dy/dt = f(t, y)` for first-order ODE systems.
-pub type OdeRhsFn = fn(t: f64, y: []const f64, dydt: *[]f64);
+pub type OdeRhsFn = fn(t: f64, y: []const f64, dydt: []f64);
 
 /// Acceleration callback `a = acc(t, pos)` for second-order Hamiltonian / Newtonian systems.
-pub type AccelFn = fn(t: f64, pos: []const f64, acc: *[]f64);
+pub type AccelFn = fn(t: f64, pos: []const f64, acc: []f64);
 
 /// Diagnostics returned by adaptive Dormand-Prince RK4(5) integration.
 @[Copy, Clone, PartialEq, Debug, Hash]
@@ -38,32 +38,32 @@ pub fn rk2MidpointStep(
     f: OdeRhsFn,
     t: f64,
     dt: f64,
-    y: *[]f64,
-    scratch: *[]f64,
+    y: []f64,
+    scratch: []f64,
 ): bool {
-    const n: usize = y.*.len;
-    if (n == 0 || scratch.*.len < (3 as usize) * n) {
+    const n: usize = y.len;
+    if (n == 0 || scratch.len < (3 as usize) * n) {
         return false;
     }
 
-    let k1: []f64 = scratch.*[0..n];
-    let k2: []f64 = scratch.*[n..((2 as usize) * n)];
-    let ytmp: []f64 = scratch.*[((2 as usize) * n)..((3 as usize) * n)];
+    let k1: []f64 = scratch[0..n];
+    let k2: []f64 = scratch[n..((2 as usize) * n)];
+    let ytmp: []f64 = scratch[((2 as usize) * n)..((3 as usize) * n)];
 
-    f(t, y.*, *k1);
+    f(t, y, k1);
 
     const half_dt: f64 = 0.5 * dt;
     let i: usize = 0;
     while (i < n) {
-        ytmp[i] = y.*[i] + half_dt * k1[i];
+        ytmp[i] = y[i] + half_dt * k1[i];
         i += 1;
     }
 
-    f(t + half_dt, ytmp, *k2);
+    f(t + half_dt, ytmp, k2);
 
     i = 0;
     while (i < n) {
-        y.*[i] += dt * k2[i];
+        y[i] += dt * k2[i];
         i += 1;
     }
     return true;
@@ -75,49 +75,49 @@ pub fn rk4Step(
     f: OdeRhsFn,
     t: f64,
     dt: f64,
-    y: *[]f64,
-    scratch: *[]f64,
+    y: []f64,
+    scratch: []f64,
 ): bool {
-    const n: usize = y.*.len;
-    if (n == 0 || scratch.*.len < (5 as usize) * n) {
+    const n: usize = y.len;
+    if (n == 0 || scratch.len < (5 as usize) * n) {
         return false;
     }
 
-    let k1: []f64 = scratch.*[0..n];
-    let k2: []f64 = scratch.*[n..((2 as usize) * n)];
-    let k3: []f64 = scratch.*[((2 as usize) * n)..((3 as usize) * n)];
-    let k4: []f64 = scratch.*[((3 as usize) * n)..((4 as usize) * n)];
-    let ytmp: []f64 = scratch.*[((4 as usize) * n)..((5 as usize) * n)];
+    let k1: []f64 = scratch[0..n];
+    let k2: []f64 = scratch[n..((2 as usize) * n)];
+    let k3: []f64 = scratch[((2 as usize) * n)..((3 as usize) * n)];
+    let k4: []f64 = scratch[((3 as usize) * n)..((4 as usize) * n)];
+    let ytmp: []f64 = scratch[((4 as usize) * n)..((5 as usize) * n)];
 
     const half_dt: f64 = 0.5 * dt;
 
-    f(t, y.*, *k1);
+    f(t, y, k1);
 
     let i: usize = 0;
     while (i < n) {
-        ytmp[i] = y.*[i] + half_dt * k1[i];
+        ytmp[i] = y[i] + half_dt * k1[i];
         i += 1;
     }
-    f(t + half_dt, ytmp, *k2);
+    f(t + half_dt, ytmp, k2);
 
     i = 0;
     while (i < n) {
-        ytmp[i] = y.*[i] + half_dt * k2[i];
+        ytmp[i] = y[i] + half_dt * k2[i];
         i += 1;
     }
-    f(t + half_dt, ytmp, *k3);
+    f(t + half_dt, ytmp, k3);
 
     i = 0;
     while (i < n) {
-        ytmp[i] = y.*[i] + dt * k3[i];
+        ytmp[i] = y[i] + dt * k3[i];
         i += 1;
     }
-    f(t + dt, ytmp, *k4);
+    f(t + dt, ytmp, k4);
 
     const dt6: f64 = dt / 6.0;
     i = 0;
     while (i < n) {
-        y.*[i] += dt6 * (k1[i] + 2.0 * k2[i] + 2.0 * k3[i] + k4[i]);
+        y[i] += dt6 * (k1[i] + 2.0 * k2[i] + 2.0 * k3[i] + k4[i]);
         i += 1;
     }
     return true;
@@ -130,11 +130,11 @@ pub fn rk4Integrate(
     t0: f64,
     t1: f64,
     steps: usize,
-    y: *[]f64,
-    scratch: *[]f64,
+    y: []f64,
+    scratch: []f64,
 ): bool {
-    const n: usize = y.*.len;
-    if (n == 0 || steps == 0 || scratch.*.len < (5 as usize) * n) {
+    const n: usize = y.len;
+    if (n == 0 || steps == 0 || scratch.len < (5 as usize) * n) {
         return false;
     }
 
@@ -195,26 +195,26 @@ pub fn rk45Step(
     t: f64,
     dt: f64,
     y: []const f64,
-    y_out: *[]f64,
-    err_out: *[]f64,
-    scratch: *[]f64,
+    y_out: []f64,
+    err_out: []f64,
+    scratch: []f64,
 ): bool {
     const n: usize = y.len;
-    if (n == 0 || y_out.*.len < n || err_out.*.len < n || scratch.*.len < (8 as usize) * n) {
+    if (n == 0 || y_out.len < n || err_out.len < n || scratch.len < (8 as usize) * n) {
         return false;
     }
 
-    let k1: []f64 = scratch.*[0..n];
-    let k2: []f64 = scratch.*[n..((2 as usize) * n)];
-    let k3: []f64 = scratch.*[((2 as usize) * n)..((3 as usize) * n)];
-    let k4: []f64 = scratch.*[((3 as usize) * n)..((4 as usize) * n)];
-    let k5: []f64 = scratch.*[((4 as usize) * n)..((5 as usize) * n)];
-    let k6: []f64 = scratch.*[((5 as usize) * n)..((6 as usize) * n)];
-    let k7: []f64 = scratch.*[((6 as usize) * n)..((7 as usize) * n)];
-    let ytmp: []f64 = scratch.*[((7 as usize) * n)..((8 as usize) * n)];
+    let k1: []f64 = scratch[0..n];
+    let k2: []f64 = scratch[n..((2 as usize) * n)];
+    let k3: []f64 = scratch[((2 as usize) * n)..((3 as usize) * n)];
+    let k4: []f64 = scratch[((3 as usize) * n)..((4 as usize) * n)];
+    let k5: []f64 = scratch[((4 as usize) * n)..((5 as usize) * n)];
+    let k6: []f64 = scratch[((5 as usize) * n)..((6 as usize) * n)];
+    let k7: []f64 = scratch[((6 as usize) * n)..((7 as usize) * n)];
+    let ytmp: []f64 = scratch[((7 as usize) * n)..((8 as usize) * n)];
 
     // Stage 1
-    f(t, y, *k1);
+    f(t, y, k1);
 
     // Stage 2
     let i: usize = 0;
@@ -222,7 +222,7 @@ pub fn rk45Step(
         ytmp[i] = y[i] + dt * (DP_A21 * k1[i]);
         i += 1;
     }
-    f(t + DP_C2 * dt, ytmp, *k2);
+    f(t + DP_C2 * dt, ytmp, k2);
 
     // Stage 3
     i = 0;
@@ -230,7 +230,7 @@ pub fn rk45Step(
         ytmp[i] = y[i] + dt * (DP_A31 * k1[i] + DP_A32 * k2[i]);
         i += 1;
     }
-    f(t + DP_C3 * dt, ytmp, *k3);
+    f(t + DP_C3 * dt, ytmp, k3);
 
     // Stage 4
     i = 0;
@@ -238,7 +238,7 @@ pub fn rk45Step(
         ytmp[i] = y[i] + dt * (DP_A41 * k1[i] + DP_A42 * k2[i] + DP_A43 * k3[i]);
         i += 1;
     }
-    f(t + DP_C4 * dt, ytmp, *k4);
+    f(t + DP_C4 * dt, ytmp, k4);
 
     // Stage 5
     i = 0;
@@ -246,7 +246,7 @@ pub fn rk45Step(
         ytmp[i] = y[i] + dt * (DP_A51 * k1[i] + DP_A52 * k2[i] + DP_A53 * k3[i] + DP_A54 * k4[i]);
         i += 1;
     }
-    f(t + DP_C5 * dt, ytmp, *k5);
+    f(t + DP_C5 * dt, ytmp, k5);
 
     // Stage 6
     i = 0;
@@ -254,22 +254,22 @@ pub fn rk45Step(
         ytmp[i] = y[i] + dt * (DP_A61 * k1[i] + DP_A62 * k2[i] + DP_A63 * k3[i] + DP_A64 * k4[i] + DP_A65 * k5[i]);
         i += 1;
     }
-    f(t + dt, ytmp, *k6);
+    f(t + dt, ytmp, k6);
 
     // 5th-order candidate y_out
     i = 0;
     while (i < n) {
-        y_out.*[i] = y[i] + dt * (DP_B1 * k1[i] + DP_B3 * k3[i] + DP_B4 * k4[i] + DP_B5 * k5[i] + DP_B6 * k6[i]);
+        y_out[i] = y[i] + dt * (DP_B1 * k1[i] + DP_B3 * k3[i] + DP_B4 * k4[i] + DP_B5 * k5[i] + DP_B6 * k6[i]);
         i += 1;
     }
 
     // Stage 7 (FSAL evaluation at y_out)
-    f(t + dt, y_out.*, *k7);
+    f(t + dt, y_out, k7);
 
     // Embedded error vector
     i = 0;
     while (i < n) {
-        err_out.*[i] = dt * (DP_E1 * k1[i] + DP_E3 * k3[i] + DP_E4 * k4[i] + DP_E5 * k5[i] + DP_E6 * k6[i] + DP_E7 * k7[i]);
+        err_out[i] = dt * (DP_E1 * k1[i] + DP_E3 * k3[i] + DP_E4 * k4[i] + DP_E5 * k5[i] + DP_E6 * k6[i] + DP_E7 * k7[i]);
         i += 1;
     }
     return true;
@@ -281,14 +281,14 @@ pub fn rk45Integrate(
     f: OdeRhsFn,
     t0: f64,
     t1: f64,
-    y: *[]f64,
+    y: []f64,
     rtol: f64,
     atol: f64,
     max_steps: u32,
-    scratch: *[]f64,
+    scratch: []f64,
 ): Rk45Result? {
-    const n: usize = y.*.len;
-    if (n == 0 || rtol <= 0.0 || atol <= 0.0 || max_steps == 0 || scratch.*.len < (10 as usize) * n) {
+    const n: usize = y.len;
+    if (n == 0 || rtol <= 0.0 || atol <= 0.0 || max_steps == 0 || scratch.len < (10 as usize) * n) {
         return null;
     }
 
@@ -302,9 +302,9 @@ pub fn rk45Integrate(
         };
     }
 
-    let step_scratch: []f64 = scratch.*[0..((8 as usize) * n)];
-    let y_cand: []f64 = scratch.*[((8 as usize) * n)..((9 as usize) * n)];
-    let err_vec: []f64 = scratch.*[((9 as usize) * n)..((10 as usize) * n)];
+    let step_scratch: []f64 = scratch[0..((8 as usize) * n)];
+    let y_cand: []f64 = scratch[((8 as usize) * n)..((9 as usize) * n)];
+    let err_vec: []f64 = scratch[((9 as usize) * n)..((10 as usize) * n)];
 
     let dir: f64 = 1.0;
     if (span < 0.0) {
@@ -339,7 +339,7 @@ pub fn rk45Integrate(
             is_final = true;
         }
 
-        if (!rk45Step(f, t, h, y.*, *y_cand, *err_vec, *step_scratch)) {
+        if (!rk45Step(f, t, h, y, y_cand, err_vec, step_scratch)) {
             return null;
         }
         total_iters += 1;
@@ -348,7 +348,7 @@ pub fn rk45Integrate(
         let sum_sq: f64 = 0.0;
         let i: usize = 0;
         while (i < n) {
-            const sc: f64 = atol + rtol * maxF64(absF64(y.*[i]), absF64(y_cand[i]));
+            const sc: f64 = atol + rtol * maxF64(absF64(y[i]), absF64(y_cand[i]));
             const ratio: f64 = err_vec[i] / sc;
             sum_sq += ratio * ratio;
             i += 1;
@@ -360,7 +360,7 @@ pub fn rk45Integrate(
             t += h;
             i = 0;
             while (i < n) {
-                y.*[i] = y_cand[i];
+                y[i] = y_cand[i];
                 i += 1;
             }
             accepted += 1;
@@ -417,13 +417,13 @@ pub fn verletStep(
     acc_fn: AccelFn,
     t: f64,
     dt: f64,
-    pos: *[]f64,
-    vel: *[]f64,
-    acc_curr: *[]f64,
-    acc_next: *[]f64,
+    pos: []f64,
+    vel: []f64,
+    acc_curr: []f64,
+    acc_next: []f64,
 ): bool {
-    const n: usize = pos.*.len;
-    if (n == 0 || vel.*.len != n || acc_curr.*.len != n || acc_next.*.len != n) {
+    const n: usize = pos.len;
+    if (n == 0 || vel.len != n || acc_curr.len != n || acc_next.len != n) {
         return false;
     }
 
@@ -432,16 +432,16 @@ pub fn verletStep(
 
     let i: usize = 0;
     while (i < n) {
-        pos.*[i] += vel.*[i] * dt + acc_curr.*[i] * half_dt2;
+        pos[i] += vel[i] * dt + acc_curr[i] * half_dt2;
         i += 1;
     }
 
-    acc_fn(t + dt, pos.*, acc_next);
+    acc_fn(t + dt, pos, acc_next);
 
     i = 0;
     while (i < n) {
-        vel.*[i] += (acc_curr.*[i] + acc_next.*[i]) * half_dt;
-        acc_curr.*[i] = acc_next.*[i];
+        vel[i] += (acc_curr[i] + acc_next[i]) * half_dt;
+        acc_curr[i] = acc_next[i];
         i += 1;
     }
     return true;

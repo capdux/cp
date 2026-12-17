@@ -478,8 +478,8 @@ pub struct Octree {
     }
 
     /// Queries all points inside `query` AABB, writing matching IDs into `out_ids` and returning count written.
-    fn queryBox(query: Aabb3, out_ids: *[]u32): usize {
-        if (_.node_count == 0 || out_ids.*.len == 0) {
+    fn queryBox(query: Aabb3, out_ids: []u32): usize {
+        if (_.node_count == 0 || out_ids.len == 0) {
             return 0;
         }
         if (!_.nodes[0].bounds.intersectsAabb(query)) {
@@ -506,11 +506,11 @@ pub struct Octree {
                 while (cur_e != OCTREE_NO_INDEX) {
                     const e = _.entries[cur_e as usize];
                     if (query.containsPoint(e.point.pos)) {
-                        if (written < out_ids.*.len) {
-                            out_ids.*[written] = e.point.id;
+                        if (written < out_ids.len) {
+                            out_ids[written] = e.point.id;
                             written += 1;
                         }
-                        if (written == out_ids.*.len) {
+                        if (written == out_ids.len) {
                             return written;
                         }
                     }
@@ -536,8 +536,8 @@ pub struct Octree {
     }
 
     /// Queries all points within `radius` of `center`, writing matching IDs into `out_ids` and returning count written.
-    fn querySphere(center: Vec3, radius: f64, out_ids: *[]u32): usize {
-        if (_.node_count == 0 || radius < 0.0 || out_ids.*.len == 0) {
+    fn querySphere(center: Vec3, radius: f64, out_ids: []u32): usize {
+        if (_.node_count == 0 || radius < 0.0 || out_ids.len == 0) {
             return 0;
         }
         const r_sq = radius * radius;
@@ -565,11 +565,11 @@ pub struct Octree {
                 while (cur_e != OCTREE_NO_INDEX) {
                     const e = _.entries[cur_e as usize];
                     if (e.point.pos.distanceSq(center) <= r_sq) {
-                        if (written < out_ids.*.len) {
-                            out_ids.*[written] = e.point.id;
+                        if (written < out_ids.len) {
+                            out_ids[written] = e.point.id;
                             written += 1;
                         }
-                        if (written == out_ids.*.len) {
+                        if (written == out_ids.len) {
                             return written;
                         }
                     }
@@ -695,8 +695,8 @@ pub struct Octree {
 
     /// Queries points within `point_radius` of ray segment `ray.origin + t * ray.dir` (`0 <= t <= max_t`).
     /// Uses inflated AABB Slab intersection tests to prune non-intersecting subtrees.
-    fn queryRay(ray: Ray3, max_t: f64, point_radius: f64, out_ids: *[]u32): usize {
-        if (_.node_count == 0 || max_t < 0.0 || point_radius < 0.0 || out_ids.*.len == 0) {
+    fn queryRay(ray: Ray3, max_t: f64, point_radius: f64, out_ids: []u32): usize {
+        if (_.node_count == 0 || max_t < 0.0 || point_radius < 0.0 || out_ids.len == 0) {
             return 0;
         }
         const dir_len_sq = ray.dir.dot(ray.dir);
@@ -736,11 +736,11 @@ pub struct Octree {
                     }
                     const closest = ray.pointAt(t);
                     if (e.point.pos.distanceSq(closest) <= r_sq) {
-                        if (written < out_ids.*.len) {
-                            out_ids.*[written] = e.point.id;
+                        if (written < out_ids.len) {
+                            out_ids[written] = e.point.id;
                             written += 1;
                         }
-                        if (written == out_ids.*.len) {
+                        if (written == out_ids.len) {
                             return written;
                         }
                     }
@@ -769,8 +769,8 @@ pub struct Octree {
     }
 
     /// Collects all candidate point IDs from every leaf node whose AABB is intersected by `ray` within `[0, max_t]`.
-    fn queryRayLeaves(ray: Ray3, max_t: f64, out_ids: *[]u32): usize {
-        if (_.node_count == 0 || max_t < 0.0 || out_ids.*.len == 0) {
+    fn queryRayLeaves(ray: Ray3, max_t: f64, out_ids: []u32): usize {
+        if (_.node_count == 0 || max_t < 0.0 || out_ids.len == 0) {
             return 0;
         }
         if (rayIntersectsAabb(ray, _.nodes[0].bounds, max_t) == null) {
@@ -796,11 +796,11 @@ pub struct Octree {
                 let cur_e = node.head_entry;
                 while (cur_e != OCTREE_NO_INDEX) {
                     const e = _.entries[cur_e as usize];
-                    if (written < out_ids.*.len) {
-                        out_ids.*[written] = e.point.id;
+                    if (written < out_ids.len) {
+                        out_ids[written] = e.point.id;
                         written += 1;
                     }
-                    if (written == out_ids.*.len) {
+                    if (written == out_ids.len) {
                         return written;
                     }
                     cur_e = e.next;

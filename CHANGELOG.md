@@ -359,3 +359,6 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 48a)
 - `cpc/src/codegen/{expr/control.rs,runtime_emit.rs,mod.rs}`（已同步 `cpc_dev` 并原子部署 Release `cpc`）：将 Lambda 包装器内部形参 `ptr: *anyopaque` 更名为 `__cp_raw_ptr: *anyopaque`；`emit_modular_runtime_aliases` 返回实际发射的运行时别名集合并改用 `emitted_top_decls` 去重，根治 `Mailbox` 等用户符号在模块化重导出/导入时被静默丢弃。
+
+### 修改 (Changed — 2026-12-18 Batch 49b)
+- `lib/mem/paddingChecker.cp`、`lib/pkg/cacheDir.cp`、`lib/graph/octree.cp`、`lib/geo/olc.cp`、`lib/math/{ode,particle}.cp`、`lib/otlp/model.cp`、`lib/pgwire/{codec,stream,types}.cp` 与 9 个 `test_{octree,ode,olc,particle,openmetrics,otlp,pcf,pgwire,pkg_config_version}_production_deep.cp`：完成 `paddingChecker` Zig 0.17 `field_names`/`@FieldType` 迁移、`pgwire` 模块导入与 `PgTxStatus.fromByte` `static` 补齐、`pkg/cacheDir`/`octree`/`olc`/`ode`/`particle` 签名对齐，O/P 领域（Obs/OTLP/ONNX/OpenAPI/PGWire/PicoHTTP/Pkg）深度矩阵 **35/35 PASS**（原 24/35）。

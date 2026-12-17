@@ -22,10 +22,10 @@ import {
     computePgMd5Password,
 } from "cap:pgwire";
 
-test("pgwire frontend roundtrip: SslRequest, StartupMessage, Query, Parse/Bind/Execute/Sync") {
+test("pgwire frontend roundtrip: SslRequest, StartupMessage, Query, Parse/Bind/Execute/Sync", () => {
     const alloc = std.testing.allocator;
 
-    const ssl_bytes = try encodeFrontendMsg(alloc, PgFrontendMsg{ .ssl_request = {} });
+    const ssl_bytes = try encodeFrontendMsg(alloc, PgFrontendMsg.ssl_request);
     defer alloc.free(ssl_bytes);
 
     let kvs: [2]PgKv = [
@@ -63,7 +63,7 @@ test("pgwire frontend roundtrip: SslRequest, StartupMessage, Query, Parse/Bind/E
     });
     defer alloc.free(exec_bytes);
 
-    const sync_bytes = try encodeFrontendMsg(alloc, PgFrontendMsg{ .sync = {} });
+    const sync_bytes = try encodeFrontendMsg(alloc, PgFrontendMsg.sync);
     defer alloc.free(sync_bytes);
 
     let decoder = PgFrontendStreamDecoder.init(alloc, DEFAULT_MAX_PACKET_BYTES, true);
@@ -84,7 +84,7 @@ test("pgwire frontend roundtrip: SslRequest, StartupMessage, Query, Parse/Bind/E
     let m2 = (try decoder.next()).?;
     defer m2.deinit(alloc);
     try std.testing.expect(m2 == .startup);
-    try expect_eq(@as(usize, 2), m2.startup.len);
+    expect_eq(@as(usize, 2), m2.startup.len);
     try std.testing.expectEqualStrings("user", m2.startup[0].key);
     try std.testing.expectEqualStrings("postgres", m2.startup[0].value);
     try std.testing.expectEqualStrings("database", m2.startup[1].key);
@@ -98,7 +98,7 @@ test("pgwire frontend roundtrip: SslRequest, StartupMessage, Query, Parse/Bind/E
     defer m4.deinit(alloc);
     try std.testing.expectEqualStrings("s1", m4.parse.statement);
     try std.testing.expectEqualStrings("SELECT $1::int4", m4.parse.query);
-    try expect_eq(@as(u32, 23), m4.parse.param_types[0]);
+    expect_eq(@as(u32, 23), m4.parse.param_types[0]);
 
     let m5 = (try decoder.next()).?;
     defer m5.deinit(alloc);
@@ -108,15 +108,15 @@ test("pgwire frontend roundtrip: SslRequest, StartupMessage, Query, Parse/Bind/E
     let m6 = (try decoder.next()).?;
     defer m6.deinit(alloc);
     try std.testing.expectEqualStrings("p1", m6.execute.portal);
-    try expect_eq(@as(i32, 100), m6.execute.max_rows);
+    expect_eq(@as(i32, 100), m6.execute.max_rows);
 
     let m7 = (try decoder.next()).?;
     defer m7.deinit(alloc);
     try std.testing.expect(m7 == .sync);
     try std.testing.expect((try decoder.next()) == null);
-}
+});
 
-test("pgwire backend streaming 1..7 byte chunks: Auth, RowDescription, DataRow (with NULL), CommandComplete, ReadyForQuery") {
+test("pgwire backend streaming 1..7 byte chunks: Auth, RowDescription, DataRow (with NULL), CommandComplete, ReadyForQuery", () => {
     const alloc = std.testing.allocator;
 
     let stream_buf = std.ArrayList(u8).empty;
@@ -175,18 +175,18 @@ test("pgwire backend streaming 1..7 byte chunks: Auth, RowDescription, DataRow (
         }
     }
 
-    try expect_eq(@as(usize, 5), decoded.items.len);
+    expect_eq(@as(usize, 5), decoded.items.len);
     try std.testing.expectEqualSlices(u8, &salt, &decoded.items[0].authentication.md5_password);
-    try expect_eq(@as(usize, 2), decoded.items[1].row_description.len);
+    expect_eq(@as(usize, 2), decoded.items[1].row_description.len);
     try std.testing.expectEqualStrings("id", decoded.items[1].row_description[0].name);
     try std.testing.expectEqualStrings("note", decoded.items[1].row_description[1].name);
     try std.testing.expectEqualStrings("7", decoded.items[2].data_row[0].?);
     try std.testing.expect(decoded.items[2].data_row[1] == null);
     try std.testing.expectEqualStrings("SELECT 1", decoded.items[3].command_complete);
-    try expect_eq(PgTxStatus.Idle, decoded.items[4].ready_for_query);
-}
+    expect_eq(PgTxStatus.Idle, decoded.items[4].ready_for_query);
+});
 
-test("pgwire ErrorResponse multi-field parsing & max_packet_bytes / truncated / invalid length guards") {
+test("pgwire ErrorResponse multi-field parsing & max_packet_bytes / truncated / invalid length guards", () => {
     const alloc = std.testing.allocator;
 
     const err_bytes = try encodeBackendMsg(alloc, PgBackendMsg{
@@ -230,9 +230,9 @@ test("pgwire ErrorResponse multi-field parsing & max_packet_bytes / truncated / 
     const bad_frame: [5]u8 = ['Z', 0, 0, 0, 2];
     try bad_decoder.feed(&bad_frame);
     try std.testing.expectError(PgError.InvalidPacket, bad_decoder.next());
-}
+});
 
-test("pgwire computePgMd5Password matches official PostgreSQL MD5 algorithm") {
+test("pgwire computePgMd5Password matches official PostgreSQL MD5 algorithm", () => {
     const alloc = std.testing.allocator;
     const salt: [4]u8 = [0x01, 0x02, 0x03, 0x04];
     const actual = try computePgMd5Password(alloc, "postgres", "secret", salt);
@@ -259,13 +259,13 @@ test("pgwire computePgMd5Password matches official PostgreSQL MD5 algorithm") {
     expected[2] = '5';
     @memcpy(expected[3..35], &hex2);
 
-    try expect_eq(@as(usize, 35), actual.len);
+    expect_eq(@as(usize, 35), actual.len);
     try std.testing.expectEqualStrings(&expected, actual);
-}
+});
 
-test("pgwire cap.pgwire dynamic mount & zero memory leaks") {
+test("pgwire cap.pgwire dynamic mount & zero memory leaks", () => {
     const alloc = std.testing.allocator;
-    const bytes = try cap.pgwire.encodeBackendMsg(alloc, cap.pgwire.PgBackendMsg{ .parse_complete = {} });
+    const bytes = try cap.pgwire.encodeBackendMsg(alloc, cap.pgwire.PgBackendMsg.parse_complete);
     defer alloc.free(bytes);
 
     let decoder = cap.pgwire.PgBackendStreamDecoder.init(alloc, cap.pgwire.DEFAULT_MAX_PACKET_BYTES);
@@ -274,4 +274,4 @@ test("pgwire cap.pgwire dynamic mount & zero memory leaks") {
     let msg = (try decoder.next()).?;
     defer msg.deinit(alloc);
     try std.testing.expect(msg == .parse_complete);
-}
+});

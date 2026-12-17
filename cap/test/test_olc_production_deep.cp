@@ -52,52 +52,52 @@ test("1. Google official OLC vectors: Zurich, Equator, North/South Poles, padded
     let out: []u8 = buf[0..];
 
     // Zurich: (47.365590, 8.524997) -> "8FVC9G8F+6X"
-    if (n := olcEncode(47.365590, 8.524997, 10, *out)) {
+    if (n := olcEncode(47.365590, 8.524997, 10, out)) {
         expect_eq(slicesEq(buf[0..n], "8FVC9G8F+6X"), true);
     } else {
         expect_eq(true, false);
     }
 
     // 11-char and 12-char 4x5 grid refinements.
-    if (n11 := olcEncode(47.365590, 8.524997, 11, *out)) {
+    if (n11 := olcEncode(47.365590, 8.524997, 11, out)) {
         expect_eq(slicesEq(buf[0..n11], "8FVC9G8F+6XQ"), true);
     } else {
         expect_eq(true, false);
     }
-    if (n12 := olcEncode(47.365590, 8.524997, 12, *out)) {
+    if (n12 := olcEncode(47.365590, 8.524997, 12, out)) {
         expect_eq(slicesEq(buf[0..n12], "8FVC9G8F+6XQQ"), true);
     } else {
         expect_eq(true, false);
     }
 
     // Padded 6-char code -> "8FVC9G00+"
-    if (n6 := olcEncode(47.365590, 8.524997, 6, *out)) {
+    if (n6 := olcEncode(47.365590, 8.524997, 6, out)) {
         expect_eq(slicesEq(buf[0..n6], "8FVC9G00+"), true);
     } else {
         expect_eq(true, false);
     }
 
     // Equator / Prime Meridian -> "6FG22222+22"
-    if (ne := olcEncode(0.0, 0.0, 10, *out)) {
+    if (ne := olcEncode(0.0, 0.0, 10, out)) {
         expect_eq(slicesEq(buf[0..ne], "6FG22222+22"), true);
     } else {
         expect_eq(true, false);
     }
 
     // North Pole (90.0, 0.0) -> "CFX2X2X2+X2"
-    if (np := olcEncode(90.0, 0.0, 10, *out)) {
+    if (np := olcEncode(90.0, 0.0, 10, out)) {
         expect_eq(slicesEq(buf[0..np], "CFX2X2X2+X2"), true);
     } else {
         expect_eq(true, false);
     }
 
     // South Pole / Antimeridian (-90.0, -180.0) -> "22222222+22"; longitude wrap (+180.0 -> -180.0).
-    if (sp := olcEncode(-90.0, -180.0, 10, *out)) {
+    if (sp := olcEncode(-90.0, -180.0, 10, out)) {
         expect_eq(slicesEq(buf[0..sp], "22222222+22"), true);
     } else {
         expect_eq(true, false);
     }
-    if (sp_wrap := olcEncode(-90.0, 180.0, 10, *out)) {
+    if (sp_wrap := olcEncode(-90.0, 180.0, 10, out)) {
         expect_eq(slicesEq(buf[0..sp_wrap], "22222222+22"), true);
     } else {
         expect_eq(true, false);
@@ -115,7 +115,7 @@ test("2. olcEncode/olcDecode precision round-trip across code_len 2, 4, 6, 8, 10
     let i: usize = 0;
     while (i < 8) {
         const clen: usize = lens[i];
-        if (n := olcEncode(lat, lng, clen, *out)) {
+        if (n := olcEncode(lat, lng, clen, out)) {
             expect_eq(isFullOlc(buf[0..n]), true);
             expect_eq(isShortOlc(buf[0..n]), false);
 
@@ -145,10 +145,10 @@ test("3. olcShorten and olcRecoverNearest round-trip at 4/6/8-char trim distance
     let r_out: []u8 = rec_buf[0..];
 
     // Very close reference (~0.0002 deg away) -> trims 8 chars to "+6X".
-    if (sn8 := olcShorten(full, 47.3657, 8.5251, *s_out)) {
+    if (sn8 := olcShorten(full, 47.3657, 8.5251, s_out)) {
         expect_eq(slicesEq(short_buf[0..sn8], "+6X"), true);
         expect_eq(isShortOlc(short_buf[0..sn8]), true);
-        if (rn8 := olcRecoverNearest(short_buf[0..sn8], 47.3657, 8.5251, *r_out)) {
+        if (rn8 := olcRecoverNearest(short_buf[0..sn8], 47.3657, 8.5251, r_out)) {
             expect_eq(slicesEq(rec_buf[0..rn8], full), true);
         } else {
             expect_eq(true, false);
@@ -158,9 +158,9 @@ test("3. olcShorten and olcRecoverNearest round-trip at 4/6/8-char trim distance
     }
 
     // Medium distance (~0.005 deg away) -> trims 6 chars to "8F+6X".
-    if (sn6 := olcShorten(full, 47.370, 8.530, *s_out)) {
+    if (sn6 := olcShorten(full, 47.370, 8.530, s_out)) {
         expect_eq(slicesEq(short_buf[0..sn6], "8F+6X"), true);
-        if (rn6 := olcRecoverNearest(short_buf[0..sn6], 47.370, 8.530, *r_out)) {
+        if (rn6 := olcRecoverNearest(short_buf[0..sn6], 47.370, 8.530, r_out)) {
             expect_eq(slicesEq(rec_buf[0..rn6], full), true);
         } else {
             expect_eq(true, false);
@@ -170,9 +170,9 @@ test("3. olcShorten and olcRecoverNearest round-trip at 4/6/8-char trim distance
     }
 
     // Farther reference (~0.1 deg away) -> trims 4 chars to "9G8F+6X".
-    if (sn4 := olcShorten(full, 47.45, 8.60, *s_out)) {
+    if (sn4 := olcShorten(full, 47.45, 8.60, s_out)) {
         expect_eq(slicesEq(short_buf[0..sn4], "9G8F+6X"), true);
-        if (rn4 := olcRecoverNearest(short_buf[0..sn4], 47.45, 8.60, *r_out)) {
+        if (rn4 := olcRecoverNearest(short_buf[0..sn4], 47.45, 8.60, r_out)) {
             expect_eq(slicesEq(rec_buf[0..rn4], full), true);
         } else {
             expect_eq(true, false);
@@ -182,19 +182,19 @@ test("3. olcShorten and olcRecoverNearest round-trip at 4/6/8-char trim distance
     }
 
     // Cross-quadrant boundary recovery: "8FVC9G8F+6X" shortened to "9G8F+6X" recovered from lat 46.9 (south of 47.0 boundary!).
-    if (rn_cross := olcRecoverNearest("9G8F+6X", 46.95, 8.50, *r_out)) {
+    if (rn_cross := olcRecoverNearest("9G8F+6X", 46.95, 8.50, r_out)) {
         expect_eq(slicesEq(rec_buf[0..rn_cross], full), true);
     } else {
         expect_eq(true, false);
     }
 
     // Lowercase short code and already-full code recovery.
-    if (rn_low := olcRecoverNearest("9g8f+6x", 47.45, 8.60, *r_out)) {
+    if (rn_low := olcRecoverNearest("9g8f+6x", 47.45, 8.60, r_out)) {
         expect_eq(slicesEq(rec_buf[0..rn_low], full), true);
     } else {
         expect_eq(true, false);
     }
-    if (rn_full := olcRecoverNearest("8fvc9g8f+6x", 0.0, 0.0, *r_out)) {
+    if (rn_full := olcRecoverNearest("8fvc9g8f+6x", 0.0, 0.0, r_out)) {
         expect_eq(slicesEq(rec_buf[0..rn_full], full), true);
     } else {
         expect_eq(true, false);
@@ -248,18 +248,18 @@ test("5. Malformed OLC guards: multiple '+', odd '+', bad Base-20 chars, out-of-
     // Invalid encode code_len (1, 3, 5, 7, 9, 16) and short buffer rejected.
     let buf: [20]u8 = std.mem.zeroes([20]u8);
     let out: []u8 = buf[0..];
-    if (_ := olcEncode(0.0, 0.0, 1, *out)) { expect_eq(true, false); }
-    if (_ := olcEncode(0.0, 0.0, 3, *out)) { expect_eq(true, false); }
-    if (_ := olcEncode(0.0, 0.0, 9, *out)) { expect_eq(true, false); }
-    if (_ := olcEncode(0.0, 0.0, 16, *out)) { expect_eq(true, false); }
+    if (_ := olcEncode(0.0, 0.0, 1, out)) { expect_eq(true, false); }
+    if (_ := olcEncode(0.0, 0.0, 3, out)) { expect_eq(true, false); }
+    if (_ := olcEncode(0.0, 0.0, 9, out)) { expect_eq(true, false); }
+    if (_ := olcEncode(0.0, 0.0, 16, out)) { expect_eq(true, false); }
 
     let tiny: [5]u8 = std.mem.zeroes([5]u8);
     let tiny_slice: []u8 = tiny[0..];
-    if (_ := olcEncode(47.365590, 8.524997, 10, *tiny_slice)) {
+    if (_ := olcEncode(47.365590, 8.524997, 10, tiny_slice)) {
         expect_eq(true, false);
     }
     // Padded code cannot be shortened.
-    if (_ := olcShorten("8FVC9G00+", 47.365590, 8.524997, *out)) {
+    if (_ := olcShorten("8FVC9G00+", 47.365590, 8.524997, out)) {
         expect_eq(true, false);
     }
 });

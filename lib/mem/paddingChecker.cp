@@ -14,12 +14,12 @@ pub fn paddingBytes(comptime T: type): usize {
     }
     let cursor: usize = 0;
     let total_pad: usize = 0;
-    comptime for (field of s.fields) {
-        const off = @offsetOf(T, field.name);
+    comptime for (field_name of s.field_names) {
+        const off = @offsetOf(T, field_name);
         if (off > cursor) {
             total_pad += off - cursor;
         }
-        cursor = off + @sizeOf(field.@"type");
+        cursor = off + @sizeOf(@FieldType(T, field_name));
     }
     if (@sizeOf(T) > cursor) {
         total_pad += @sizeOf(T) - cursor;
@@ -32,8 +32,8 @@ pub fn hasPadding(comptime T: type): bool {
     const info = @typeInfo(T);
     if (info == .@"struct") {
         if (paddingBytes(T) > 0) return true;
-        comptime for (field of info.@"struct".fields) {
-            if (hasPadding(field.@"type")) return true;
+        comptime for (ft of info.@"struct".field_types) {
+            if (hasPadding(ft)) return true;
         }
         return false;
     }
@@ -54,14 +54,14 @@ pub fn hasPointers(comptime T: type): bool {
         return true;
     }
     if (info == .@"struct") {
-        comptime for (field of info.@"struct".fields) {
-            if (hasPointers(field.@"type")) return true;
+        comptime for (ft of info.@"struct".field_types) {
+            if (hasPointers(ft)) return true;
         }
         return false;
     }
     if (info == .@"union") {
-        comptime for (field of info.@"union".fields) {
-            if (hasPointers(field.@"type")) return true;
+        comptime for (ft of info.@"union".field_types) {
+            if (hasPointers(ft)) return true;
         }
         return false;
     }
@@ -94,8 +94,8 @@ pub fn assertNoUninitializedPadding(comptime T: type) {
         }
         const info = @typeInfo(T);
         if (info == .@"struct") {
-            for (field of info.@"struct".fields) {
-                assertNoUninitializedPadding(field.@"type");
+            for (ft of info.@"struct".field_types) {
+                assertNoUninitializedPadding(ft);
             }
         } else if (info == .array) {
             assertNoUninitializedPadding(info.array.child);

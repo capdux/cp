@@ -29,7 +29,7 @@ import {
     encodeExportLogsRequestJson,
 } from "cap:otlp";
 
-test("W3C TraceParent parse, format, newChildSpan and invalid rejection") {
+test("W3C TraceParent parse, format, newChildSpan and invalid rejection", () => {
     const alloc = std.testing.allocator;
     const valid = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01";
     const tp = try parseTraceParent(valid);
@@ -50,9 +50,9 @@ test("W3C TraceParent parse, format, newChildSpan and invalid rejection") {
     try std.testing.expectError(OtlpError.ZeroSpanId, parseTraceParent("00-4bf92f3577b34da6a3ce929d0e0e4736-0000000000000000-01"));
     try std.testing.expectError(OtlpError.InvalidVersion, parseTraceParent("ff-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"));
     try std.testing.expectError(OtlpError.InvalidTraceParent, parseTraceParent("00-short-01"));
-}
+});
 
-test("W3C Baggage roundtrip, percent-encoding and malformed/limit rejection") {
+test("W3C Baggage roundtrip, percent-encoding and malformed/limit rejection", () => {
     const alloc = std.testing.allocator;
     const raw = "userId=alice%20smith,tenant=acme%2Fprod;ttl=60";
     const entries = try parseBaggage(alloc, raw);
@@ -62,7 +62,7 @@ test("W3C Baggage roundtrip, percent-encoding and malformed/limit rejection") {
     try std.testing.expectEqualStrings("userId", entries[0].key);
     try std.testing.expectEqualStrings("alice smith", entries[0].value);
     try std.testing.expectEqualStrings("acme/prod", entries[1].value);
-    try std.testing.expectEqualStrings("ttl=60", entries[1].metadata.?);
+    try std.testing.expectEqualStrings("ttl=60", entries[1].metadata ?? "");
 
     const encoded = try formatBaggage(alloc, entries);
     defer alloc.free(encoded);
@@ -74,9 +74,9 @@ test("W3C Baggage roundtrip, percent-encoding and malformed/limit rejection") {
     let big_buf: [8200]u8 = undefined;
     @memset(&big_buf, 'a');
     try std.testing.expectError(OtlpError.BaggageLimitExceeded, parseBaggage(alloc, &big_buf));
-}
+});
 
-test("OTLP Trace JSON export with escaping, events, attributes and status") {
+test("OTLP Trace JSON export with escaping, events, attributes and status", () => {
     const alloc = std.testing.allocator;
     const res = ResourceInfo{
         .service_name = "cp-gateway",
@@ -102,13 +102,13 @@ test("OTLP Trace JSON export with escaping, events, attributes and status") {
             .kind = SpanKind.SERVER,
             .start_time_unix_nano = 1700000000000000000,
             .end_time_unix_nano = 1700000000001000000,
-            .attributes = &attrs,
-            .events = &events,
+            .attributes = attrs,
+            .events = events,
             .status = SpanStatus{ .code = SpanStatusCode.OK },
         },
     ];
 
-    const json = try encodeExportTraceRequestJson(alloc, &res, &spans);
+    const json = try encodeExportTraceRequestJson(alloc, &res, spans);
     defer alloc.free(json);
 
     try std.testing.expect(std.mem.indexOf(u8, json, "\"resourceSpans\":[") != null);
@@ -116,9 +116,9 @@ test("OTLP Trace JSON export with escaping, events, attributes and status") {
     try std.testing.expect(std.mem.indexOf(u8, json, "\"spanId\":\"00f067aa0ba902b7\"") != null);
     try std.testing.expect(std.mem.indexOf(u8, json, "\"query \\\"db\\\"\\nready\"") != null);
     try std.testing.expect(std.mem.indexOf(u8, json, "\"intValue\":\"200\"") != null);
-}
+});
 
-test("OTLP Metrics and Logs JSON export") {
+test("OTLP Metrics and Logs JSON export", () => {
     const alloc = std.testing.allocator;
     const res = ResourceInfo{ .service_name = "cp-worker" };
 
@@ -133,10 +133,10 @@ test("OTLP Metrics and Logs JSON export") {
             .name = "requests.total",
             .unit = "1",
             .kind = MetricKind.COUNTER,
-            .data_points = &pts,
+            .data_points = pts,
         },
     ];
-    const m_json = try encodeExportMetricsRequestJson(alloc, &res, &metrics);
+    const m_json = try encodeExportMetricsRequestJson(alloc, &res, metrics);
     defer alloc.free(m_json);
     try std.testing.expect(std.mem.indexOf(u8, m_json, "\"resourceMetrics\":[") != null);
     try std.testing.expect(std.mem.indexOf(u8, m_json, "\"requests.total\"") != null);
@@ -151,17 +151,17 @@ test("OTLP Metrics and Logs JSON export") {
             .trace_id = [0xaa, 0xbb, 0xcc, 0xdd, 0x00, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88, 0x99, 0x00, 0x11],
         },
     ];
-    const l_json = try encodeExportLogsRequestJson(alloc, &res, &logs);
+    const l_json = try encodeExportLogsRequestJson(alloc, &res, logs);
     defer alloc.free(l_json);
     try std.testing.expect(std.mem.indexOf(u8, l_json, "\"resourceLogs\":[") != null);
     try std.testing.expect(std.mem.indexOf(u8, l_json, "\"severityNumber\":17") != null);
     try std.testing.expect(std.mem.indexOf(u8, l_json, "\"upstream timeout\"") != null);
-}
+});
 
-test("cap.otlp dynamic mount and zero-leak allocator check") {
+test("cap.otlp dynamic mount and zero-leak allocator check", () => {
     const alloc = std.testing.allocator;
     const tp = try cap.otlp.parseTraceParent("00-11111111111111111111111111111111-2222222222222222-01");
     const hdr = try cap.otlp.formatTraceParent(alloc, &tp);
     defer alloc.free(hdr);
     try std.testing.expectEqualStrings("00-11111111111111111111111111111111-2222222222222222-01", hdr);
-}
+});

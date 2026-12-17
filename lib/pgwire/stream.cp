@@ -1,8 +1,8 @@
 // Source: cp/lib/pgwire/stream.cp (PostgreSQL v3.0 Incremental Streaming Packet Decoders)
 
 const std = @import("std");
-const types = @import("./types.cp");
-const codec = @import("./codec.cp");
+import * as types from "./types.cp";
+import * as codec from "./codec.cp";
 
 pub const PgError = types.PgError;
 pub const PgBackendMsg = types.PgBackendMsg;

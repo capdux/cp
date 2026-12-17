@@ -1,7 +1,7 @@
 // cap/test/test_pkg_config_version_production_deep.cp
 // Deep production tests for cap:pkg ConfigVersion, Linker Policy & Isolated Store Formatter (config_version.cp)
 
-import { test, expect_eq, expect_true, expect_false } from "cap:test";
+import { test, expect_eq, expect_true } from "cap:test";
 import {
     PKG_CONFIG_VERSION_CURRENT,
     PKG_ISOLATED_STORE_DIR,
@@ -76,11 +76,11 @@ test("pkg.config_version: defaultLinker 4-cell matrix & migration sources", () =
 test("pkg.config_version: PkgLinkerStrategy.fromStr parsing and error guard", () => {
     const h = PkgLinkerStrategy.fromStr("hoisted") catch { expect_true(false); return; };
     expect_true(h.isHoisted());
-    expect_false(h.isIsolated());
+    expect_true(!h.isIsolated());
 
     const iso = PkgLinkerStrategy.fromStr("isolated") catch { expect_true(false); return; };
     expect_true(iso.isIsolated());
-    expect_false(iso.isHoisted());
+    expect_true(!iso.isHoisted());
 
     let bad = false;
     * = PkgLinkerStrategy.fromStr("pnp") catch { bad = true; };

@@ -94,7 +94,7 @@ struct PcfBuilder {
     }
 }
 
-fn testTocMultiTableAndLookup() {
+fn testTocMultiTableAndLookup(): void! {
     let b = PcfBuilder {};
     b.writeBytes(PCF_MAGIC);
     b.writeU32Le(2); // 2 tables: PCF_METRICS + PCF_BDF_ENCODINGS
@@ -159,7 +159,7 @@ fn testTocMultiTableAndLookup() {
     expect_eq(findPcfTable(data, PCF_BITMAPS) == null, true);
 }
 
-fn testCompressedAndUncompressedMetricsLeBe() {
+fn testCompressedAndUncompressedMetricsLeBe(): void! {
     // 1. Compressed 5B metrics (Big-Endian count)
     let c = PcfBuilder {};
     c.writeU32Le(PCF_COMPRESSED_METRICS | PCF_BYTE_MASK);
@@ -212,7 +212,7 @@ fn testCompressedAndUncompressedMetricsLeBe() {
     expect_eq(um.character_attributes, 0x0042);
 }
 
-fn testEncodings1DAnd2DMatrixLookup() {
+fn testEncodings1DAnd2DMatrixLookup(): void! {
     // 2D matrix: byte1 in [0x30..0x31], byte2 in [0x41..0x42] -> 2x2 = 4 entries (Big-Endian)
     let e = PcfBuilder {};
     e.writeU32Le(PCF_DEFAULT_FORMAT | PCF_BYTE_MASK);
@@ -242,7 +242,7 @@ fn testEncodings1DAnd2DMatrixLookup() {
     expect_eq(lookupPcfGlyphIndex(e.slice(), 0x10000) == null, true); // > 16-bit
 }
 
-fn testPropertiesTableStringAndInt() {
+fn testPropertiesTableStringAndInt(): void! {
     // 2 properties in Big-Endian format:
     //   Prop 0: "FAMILY_NAME" -> string "Fixed"
     //   Prop 1: "PIXEL_SIZE"  -> int 14
@@ -289,7 +289,7 @@ fn testPropertiesTableStringAndInt() {
     expect_eq(it.next() == null, true);
 }
 
-fn testMalformedPcfGuards() {
+fn testMalformedPcfGuards(): void! {
     // Bad magic & truncated header
     expect_eq(isPcf(""), false);
     expect_eq(isPcf("\x01fcp"), false);
@@ -321,21 +321,21 @@ fn testMalformedPcfGuards() {
 }
 
 test("1. Standard PCF TOC Multi-Table Iteration & findPcfTable Lookup", () => {
-    testTocMultiTableAndLookup();
+    try testTocMultiTableAndLookup();
 });
 
 test("2. Compressed 5B (0x80 Bias) & Uncompressed 12B LE/BE PcfMetrics Decoding", () => {
-    testCompressedAndUncompressedMetricsLeBe();
+    try testCompressedAndUncompressedMetricsLeBe();
 });
 
 test("3. PCF_BDF_ENCODINGS 1D/2D O(1) Glyph Lookup & 0xFFFF Missing Sentinel", () => {
-    testEncodings1DAnd2DMatrixLookup();
+    try testEncodings1DAnd2DMatrixLookup();
 });
 
 test("4. PCF_PROPERTIES String/Int Iteration with 4B Padding & Big-Endian Format", () => {
-    testPropertiesTableStringAndInt();
+    try testPropertiesTableStringAndInt();
 });
 
 test("5. Bad Magic, Out-of-Bounds TOC Offsets & Truncated Table Guards", () => {
-    testMalformedPcfGuards();
+    try testMalformedPcfGuards();
 });

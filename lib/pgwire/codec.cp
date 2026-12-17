@@ -1,7 +1,7 @@
 // Source: cp/lib/pgwire/codec.cp (PostgreSQL v3.0 Wire Protocol Binary Codec)
 
 const std = @import("std");
-const types = @import("./types.cp");
+import * as types from "./types.cp";
 
 pub const PgError = types.PgError;
 pub const PgTxStatus = types.PgTxStatus;
@@ -378,7 +378,7 @@ pub fn decodeFrontendPayload(alloc: std.mem.Allocator, tag_opt: u8?, payload: []
             if (cur.remaining() != 0) {
                 return PgError.InvalidPacket;
             }
-            return PgFrontendMsg{ .ssl_request = {} };
+            return PgFrontendMsg.ssl_request;
         }
         if (code != types.PG_PROTOCOL_VERSION_3_0) {
             return PgError.InvalidPacket;
@@ -514,13 +514,13 @@ pub fn decodeFrontendPayload(alloc: std.mem.Allocator, tag_opt: u8?, payload: []
             if (cur.remaining() != 0) {
                 return PgError.InvalidPacket;
             }
-            return PgFrontendMsg{ .sync = {} };
+            return PgFrontendMsg.sync;
         },
         'X' => {
             if (cur.remaining() != 0) {
                 return PgError.InvalidPacket;
             }
-            return PgFrontendMsg{ .terminate = {} };
+            return PgFrontendMsg.terminate;
         },
         'p' => {
             const pw = try cur.readCString();
@@ -599,18 +599,18 @@ pub fn decodeBackendPayload(alloc: std.mem.Allocator, tag: u8, payload: []const 
         'R' => {
             const auth_code = try cur.readU32();
             switch (auth_code) {
-                0 => return PgBackendMsg{ .authentication = PgAuthKind{ .ok = {} } },
-                2 => return PgBackendMsg{ .authentication = PgAuthKind{ .kerberos_v5 = {} } },
-                3 => return PgBackendMsg{ .authentication = PgAuthKind{ .cleartext_password = {} } },
+                0 => return PgBackendMsg{ .authentication = PgAuthKind.ok },
+                2 => return PgBackendMsg{ .authentication = PgAuthKind.kerberos_v5 },
+                3 => return PgBackendMsg{ .authentication = PgAuthKind.cleartext_password },
                 5 => {
                     const salt_bytes = try cur.readBytes(4);
                     let salt: [4]u8 = undefined;
                     @memcpy(&salt, salt_bytes);
                     return PgBackendMsg{ .authentication = PgAuthKind{ .md5_password = salt } };
                 },
-                6 => return PgBackendMsg{ .authentication = PgAuthKind{ .scm_credential = {} } },
-                7 => return PgBackendMsg{ .authentication = PgAuthKind{ .gss = {} } },
-                9 => return PgBackendMsg{ .authentication = PgAuthKind{ .sspi = {} } },
+                6 => return PgBackendMsg{ .authentication = PgAuthKind.scm_credential },
+                7 => return PgBackendMsg{ .authentication = PgAuthKind.gss },
+                9 => return PgBackendMsg{ .authentication = PgAuthKind.sspi },
                 10 => {
                     let mechs = std.ArrayList(ByteSlice).empty;
                     errdefer {
@@ -738,13 +738,13 @@ pub fn decodeBackendPayload(alloc: std.mem.Allocator, tag: u8, payload: []const 
             return PgBackendMsg{ .command_complete = try alloc.dupe(u8, cmd) };
         },
         'I' => {
-            return PgBackendMsg{ .empty_query_response = {} };
+            return PgBackendMsg.empty_query_response;
         },
         '1' => {
-            return PgBackendMsg{ .parse_complete = {} };
+            return PgBackendMsg.parse_complete;
         },
         '2' => {
-            return PgBackendMsg{ .bind_complete = {} };
+            return PgBackendMsg.bind_complete;
         },
         'E' => {
             return PgBackendMsg{ .error_response = try decodeFieldError(alloc, &cur) };

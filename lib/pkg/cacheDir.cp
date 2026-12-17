@@ -45,29 +45,29 @@ fn stripTrailingSlashes(s: []const u8): []const u8 {
     return s[0..end];
 }
 
-fn writeByte(out: []u8, pos: *usize, b: u8): bool! {
+fn writeByte(out: []u8, pos: usize, b: u8): usize! {
     if (pos >= out.len) {
         return err.BufferTooSmall;
     }
     out[pos] = b;
-    pos += 1;
-    return true;
+    return pos + 1;
 }
 
-fn writeSlice(out: []u8, pos: *usize, s: []const u8): bool! {
+fn writeSlice(out: []u8, pos: usize, s: []const u8): usize! {
     if (pos + s.len > out.len) {
         return err.BufferTooSmall;
     }
+    let p = pos;
     let i: usize = 0;
     while (i < s.len) {
-        out[pos] = s[i];
-        pos += 1;
+        out[p] = s[i];
+        p += 1;
         i += 1;
     }
-    return true;
+    return p;
 }
 
-fn writeU64Decimal(out: []u8, pos: *usize, val: u64): bool! {
+fn writeU64Decimal(out: []u8, pos: usize, val: u64): usize! {
     let tmp: [24]u8 = [0; 24];
     let n: usize = 0;
     let v = val;
@@ -84,36 +84,38 @@ fn writeU64Decimal(out: []u8, pos: *usize, val: u64): bool! {
     if (pos + n > out.len) {
         return err.BufferTooSmall;
     }
+    let p = pos;
     let i = n;
     while (i > 0) {
         i -= 1;
-        out[pos] = tmp[i];
-        pos += 1;
+        out[p] = tmp[i];
+        p += 1;
     }
-    return true;
+    return p;
 }
 
-fn writeHexU64(out: []u8, pos: *usize, val: u64, upper: bool, fixed_16: bool): bool! {
+fn writeHexU64(out: []u8, pos: usize, val: u64, upper: bool, fixed_16: bool): usize! {
     const digits_lower = "0123456789abcdef";
     const digits_upper = "0123456789ABCDEF";
     const table = if (upper) digits_upper else digits_lower;
 
+    let p = pos;
     if (fixed_16) {
-        if (pos + 16 > out.len) {
+        if (p + 16 > out.len) {
             return err.BufferTooSmall;
         }
         let shift: u6 = 60;
         let step: usize = 0;
         while (step < 16) {
             const nib = @as(usize, @intCast((val >> shift) & 0xF));
-            out[pos] = table[nib];
-            pos += 1;
+            out[p] = table[nib];
+            p += 1;
             if (shift >= 4) {
                 shift -= 4;
             }
             step += 1;
         }
-        return true;
+        return p;
     }
 
     let tmp: [16]u8 = [0; 16];
@@ -129,30 +131,31 @@ fn writeHexU64(out: []u8, pos: *usize, val: u64, upper: bool, fixed_16: bool): b
             n += 1;
         }
     }
-    if (pos + n > out.len) {
+    if (p + n > out.len) {
         return err.BufferTooSmall;
     }
     let i = n;
     while (i > 0) {
         i -= 1;
-        out[pos] = tmp[i];
-        pos += 1;
+        out[p] = tmp[i];
+        p += 1;
     }
-    return true;
+    return p;
 }
 
-fn writeCacheVersionTag(out: []u8, pos: *usize): bool! {
-    * = writeSlice(out, *pos, "@@@")?;
-    * = writeU64Decimal(out, *pos, @as(u64, PKG_CACHE_VERSION_CURRENT))?;
-    return true;
+fn writeCacheVersionTag(out: []u8, pos: usize): usize! {
+    let p = writeSlice(out, pos, "@@@")?;
+    p = writeU64Decimal(out, p, @as(u64, PKG_CACHE_VERSION_CURRENT))?;
+    return p;
 }
 
-fn writePatchHashTag(out: []u8, pos: *usize, patch_hash: u64?): bool! {
+fn writePatchHashTag(out: []u8, pos: usize, patch_hash: u64?): usize! {
+    let p = pos;
     if (h := patch_hash) {
-        * = writeSlice(out, *pos, "_patch_hash=")?;
-        * = writeHexU64(out, *pos, h, false, false)?;
+        p = writeSlice(out, p, "_patch_hash=")?;
+        p = writeHexU64(out, p, h, false, false)?;
     }
-    return true;
+    return p;
 }
 
 /// 确定性 FNV-1a 64 位字符串哈希（用于长 registry URL 与 tarball URL 缓存目录摘要）
@@ -206,7 +209,7 @@ pub fn resolvePkgCacheDirPath(env: PkgCacheEnv, out: []u8): PkgResolvedCacheDir!
             if (exp.len > 0) {
                 if (hasControlChar(exp)) return err.InvalidPath;
                 const clean = stripTrailingSlashes(exp);
-                * = writeSlice(out, *pos, clean)?;
+                pos = writeSlice(out, pos, clean)?;
                 return PkgResolvedCacheDir{ source: PkgCacheDirSource.ExplicitConfig, len: pos };
             }
         }
@@ -214,7 +217,7 @@ pub fn resolvePkgCacheDirPath(env: PkgCacheEnv, out: []u8): PkgResolvedCacheDir!
             if (env_cache.len > 0) {
                 if (hasControlChar(env_cache)) return err.InvalidPath;
                 const clean = stripTrailingSlashes(env_cache);
-                * = writeSlice(out, *pos, clean)?;
+                pos = writeSlice(out, pos, clean)?;
                 return PkgResolvedCacheDir{ source: PkgCacheDirSource.EnvCacheDir, len: pos };
             }
         }
@@ -222,8 +225,8 @@ pub fn resolvePkgCacheDirPath(env: PkgCacheEnv, out: []u8): PkgResolvedCacheDir!
             if (bi.len > 0) {
                 if (hasControlChar(bi)) return err.InvalidPath;
                 const clean = stripTrailingSlashes(bi);
-                * = writeSlice(out, *pos, clean)?;
-                * = writeSlice(out, *pos, "/install/cache")?;
+                pos = writeSlice(out, pos, clean)?;
+                pos = writeSlice(out, pos, "/install/cache")?;
                 return PkgResolvedCacheDir{ source: PkgCacheDirSource.EnvBunInstall, len: pos };
             }
         }
@@ -231,8 +234,8 @@ pub fn resolvePkgCacheDirPath(env: PkgCacheEnv, out: []u8): PkgResolvedCacheDir!
             if (xdg.len > 0) {
                 if (hasControlChar(xdg)) return err.InvalidPath;
                 const clean = stripTrailingSlashes(xdg);
-                * = writeSlice(out, *pos, clean)?;
-                * = writeSlice(out, *pos, "/bun/install/cache")?;
+                pos = writeSlice(out, pos, clean)?;
+                pos = writeSlice(out, pos, "/bun/install/cache")?;
                 return PkgResolvedCacheDir{ source: PkgCacheDirSource.XdgCacheHome, len: pos };
             }
         }
@@ -240,8 +243,8 @@ pub fn resolvePkgCacheDirPath(env: PkgCacheEnv, out: []u8): PkgResolvedCacheDir!
             if (home.len > 0) {
                 if (hasControlChar(home)) return err.InvalidPath;
                 const clean = stripTrailingSlashes(home);
-                * = writeSlice(out, *pos, clean)?;
-                * = writeSlice(out, *pos, "/.bun/install/cache")?;
+                pos = writeSlice(out, pos, clean)?;
+                pos = writeSlice(out, pos, "/.bun/install/cache")?;
                 return PkgResolvedCacheDir{ source: PkgCacheDirSource.HomeDefault, len: pos };
             }
         }
@@ -252,8 +255,8 @@ pub fn resolvePkgCacheDirPath(env: PkgCacheEnv, out: []u8): PkgResolvedCacheDir!
         return err.InvalidPath;
     }
     const clean_root = stripTrailingSlashes(root);
-    * = writeSlice(out, *pos, clean_root)?;
-    * = writeSlice(out, *pos, "/node_modules/.cache")?;
+    pos = writeSlice(out, pos, clean_root)?;
+    pos = writeSlice(out, pos, "/node_modules/.cache")?;
     return PkgResolvedCacheDir{ source: PkgCacheDirSource.LocalNodeModulesFallback, len: pos };
 }
 
@@ -274,16 +277,16 @@ pub fn resolvePkgTempDirFallback(
             if (sys_tmp.len > 0) {
                 if (hasControlChar(sys_tmp)) return err.InvalidPath;
                 const clean = stripTrailingSlashes(sys_tmp);
-                * = writeSlice(out, *pos, clean)?;
+                pos = writeSlice(out, pos, clean)?;
                 return pos;
             }
         }
     }
 
     const clean_cache = stripTrailingSlashes(cache_dir);
-    * = writeSlice(out, *pos, clean_cache)?;
-    * = writeByte(out, *pos, '/')?;
-    * = writeSlice(out, *pos, PKG_CACHE_FALLBACK_TMP_SUBDIR)?;
+    pos = writeSlice(out, pos, clean_cache)?;
+    pos = writeByte(out, pos, '/')?;
+    pos = writeSlice(out, pos, PKG_CACHE_FALLBACK_TMP_SUBDIR)?;
     return pos;
 }
 
@@ -312,41 +315,41 @@ pub fn formatCachedNpmFolderName(
         return err.InvalidPackageName;
     }
     let pos: usize = 0;
-    * = writeSlice(out, *pos, name)?;
-    * = writeByte(out, *pos, '@')?;
-    * = writeU64Decimal(out, *pos, ver.major)?;
-    * = writeByte(out, *pos, '.')?;
-    * = writeU64Decimal(out, *pos, ver.minor)?;
-    * = writeByte(out, *pos, '.')?;
-    * = writeU64Decimal(out, *pos, ver.patch)?;
+    pos = writeSlice(out, pos, name)?;
+    pos = writeByte(out, pos, '@')?;
+    pos = writeU64Decimal(out, pos, ver.major)?;
+    pos = writeByte(out, pos, '.')?;
+    pos = writeU64Decimal(out, pos, ver.minor)?;
+    pos = writeByte(out, pos, '.')?;
+    pos = writeU64Decimal(out, pos, ver.patch)?;
 
     if (pre := ver.pre_hash) {
-        * = writeByte(out, *pos, '-')?;
-        * = writeHexU64(out, *pos, pre, false, false)?;
+        pos = writeByte(out, pos, '-')?;
+        pos = writeHexU64(out, pos, pre, false, false)?;
     }
     if (bld := ver.build_hash) {
-        * = writeByte(out, *pos, '+')?;
-        * = writeHexU64(out, *pos, bld, true, false)?;
+        pos = writeByte(out, pos, '+')?;
+        pos = writeHexU64(out, pos, bld, true, false)?;
     }
 
     if (host := custom_registry_host) {
         if (host.len == 0 || hasControlChar(host)) {
             return err.InvalidRegistry;
         }
-        * = writeSlice(out, *pos, "@@")?;
+        pos = writeSlice(out, pos, "@@")?;
         if (host.len > PKG_CACHE_MAX_HOSTNAME_INLINE) {
             const visible = host[0..12];
             const url_for_hash = custom_registry_url ?? host;
-            * = writeSlice(out, *pos, visible)?;
-            * = writeSlice(out, *pos, "__")?;
-            * = writeHexU64(out, *pos, hashCacheKey64(url_for_hash), false, false)?;
+            pos = writeSlice(out, pos, visible)?;
+            pos = writeSlice(out, pos, "__")?;
+            pos = writeHexU64(out, pos, hashCacheKey64(url_for_hash), false, false)?;
         } else {
-            * = writeSlice(out, *pos, host)?;
+            pos = writeSlice(out, pos, host)?;
         }
     }
 
-    * = writeCacheVersionTag(out, *pos)?;
-    * = writePatchHashTag(out, *pos, patch_hash)?;
+    pos = writeCacheVersionTag(out, pos)?;
+    pos = writePatchHashTag(out, pos, patch_hash)?;
     return pos;
 }
 
@@ -365,14 +368,14 @@ pub fn formatCachedGitHubFolderName(
         return err.InvalidRepo;
     }
     let pos: usize = 0;
-    * = writeSlice(out, *pos, "@GH@")?;
-    * = writeSlice(out, *pos, owner)?;
-    * = writeByte(out, *pos, '-')?;
-    * = writeSlice(out, *pos, repo)?;
-    * = writeByte(out, *pos, '-')?;
-    * = writeSlice(out, *pos, committish)?;
-    * = writeCacheVersionTag(out, *pos)?;
-    * = writePatchHashTag(out, *pos, patch_hash)?;
+    pos = writeSlice(out, pos, "@GH@")?;
+    pos = writeSlice(out, pos, owner)?;
+    pos = writeByte(out, pos, '-')?;
+    pos = writeSlice(out, pos, repo)?;
+    pos = writeByte(out, pos, '-')?;
+    pos = writeSlice(out, pos, committish)?;
+    pos = writeCacheVersionTag(out, pos)?;
+    pos = writePatchHashTag(out, pos, patch_hash)?;
     return pos;
 }
 
@@ -382,10 +385,10 @@ pub fn formatCachedTarballFolderName(url: []const u8, patch_hash: u64?, out: []u
         return err.InvalidUrl;
     }
     let pos: usize = 0;
-    * = writeSlice(out, *pos, "@T@")?;
-    * = writeHexU64(out, *pos, hashCacheKey64(url), false, false)?;
-    * = writeCacheVersionTag(out, *pos)?;
-    * = writePatchHashTag(out, *pos, patch_hash)?;
+    pos = writeSlice(out, pos, "@T@")?;
+    pos = writeHexU64(out, pos, hashCacheKey64(url), false, false)?;
+    pos = writeCacheVersionTag(out, pos)?;
+    pos = writePatchHashTag(out, pos, patch_hash)?;
     return pos;
 }
 
@@ -430,13 +433,13 @@ pub fn formatGlobalStoreLinkDir(
     }
     let pos: usize = 0;
     const clean_cache = stripTrailingSlashes(cache_dir);
-    * = writeSlice(out, *pos, clean_cache)?;
-    * = writeByte(out, *pos, '/')?;
-    * = writeSlice(out, *pos, PKG_CACHE_LINKS_SUBDIR)?;
-    * = writeByte(out, *pos, '/')?;
-    * = writeSlice(out, *pos, store_path)?;
-    * = writeByte(out, *pos, '-')?;
-    * = writeHexU64(out, *pos, entry_hash, false, true)?;
-    * = writeSlice(out, *pos, "/node_modules")?;
+    pos = writeSlice(out, pos, clean_cache)?;
+    pos = writeByte(out, pos, '/')?;
+    pos = writeSlice(out, pos, PKG_CACHE_LINKS_SUBDIR)?;
+    pos = writeByte(out, pos, '/')?;
+    pos = writeSlice(out, pos, store_path)?;
+    pos = writeByte(out, pos, '-')?;
+    pos = writeHexU64(out, pos, entry_hash, false, true)?;
+    pos = writeSlice(out, pos, "/node_modules")?;
     return pos;
 }
