@@ -52,7 +52,7 @@ fn pavaCore(
         return false;
     }
     if (
-        y_out.*.len < n ||
+        y_out.len < n ||
         ws.block_sum_wy.len < n ||
         ws.block_sum_w.len < n ||
         ws.block_count.len < n ||
@@ -107,7 +107,7 @@ fn pavaCore(
         const end_idx = ws.block_end[b];
         let k: usize = start_idx;
         while (k <= end_idx) {
-            y_out.*[k] = mean_val;
+            y_out[k] = mean_val;
             k += 1;
         }
         start_idx = end_idx + 1;
@@ -153,18 +153,18 @@ fn siftDown(x: []const f64, order: *[]usize, start: usize, end: usize) {
     while (root * 2 + 1 <= end) {
         const child = root * 2 + 1;
         let swap_idx = root;
-        if (orderLess(x, order.*[swap_idx], order.*[child])) {
+        if (orderLess(x, order[swap_idx], order[child])) {
             swap_idx = child;
         }
-        if (child + 1 <= end && orderLess(x, order.*[swap_idx], order.*[child + 1])) {
+        if (child + 1 <= end && orderLess(x, order[swap_idx], order[child + 1])) {
             swap_idx = child + 1;
         }
         if (swap_idx == root) {
             return;
         }
-        const tmp = order.*[root];
-        order.*[root] = order.*[swap_idx];
-        order.*[swap_idx] = tmp;
+        const tmp = order[root];
+        order[root] = order[swap_idx];
+        order[swap_idx] = tmp;
         root = swap_idx;
     }
 }
@@ -183,9 +183,9 @@ fn heapSortIndices(x: []const f64, order: *[]usize, n: usize) {
     }
     let end: usize = n - 1;
     while (end > 0) {
-        const tmp = order.*[end];
-        order.*[end] = order.*[0];
-        order.*[0] = tmp;
+        const tmp = order[end];
+        order[end] = order[0];
+        order[0] = tmp;
         end -= 1;
         siftDown(x, order, 0, end);
     }
@@ -214,11 +214,11 @@ pub fn fitIsotonic(
         return null;
     }
     if (
-        x_knots_out.*.len < n ||
-        y_knots_out.*.len < n ||
-        order_s.*.len < n ||
-        y_sorted_s.*.len < n ||
-        w_sorted_s.*.len < n ||
+        x_knots_out.len < n ||
+        y_knots_out.len < n ||
+        order_s.len < n ||
+        y_sorted_s.len < n ||
+        w_sorted_s.len < n ||
         pava_ws.block_sum_wy.len < n ||
         pava_ws.block_sum_w.len < n ||
         pava_ws.block_count.len < n ||
@@ -237,7 +237,7 @@ pub fn fitIsotonic(
                 return null;
             }
         }
-        order_s.*[i] = i;
+        order_s[i] = i;
         i += 1;
     }
 
@@ -247,37 +247,37 @@ pub fn fitIsotonic(
     let m: usize = 0;
     i = 0;
     while (i < n) {
-        const idx0 = order_s.*[i];
+        const idx0 = order_s[i];
         const cur_x = x[idx0];
         let sum_w: f64 = 0.0;
         let sum_wy: f64 = 0.0;
-        while (i < n && x[order_s.*[i]] == cur_x) {
-            const idx = order_s.*[i];
+        while (i < n && x[order_s[i]] == cur_x) {
+            const idx = order_s[i];
             const w_i = if (weights.len == 0) 1.0 else weights[idx];
             sum_w += w_i;
             sum_wy += w_i * y[idx];
             i += 1;
         }
-        x_knots_out.*[m] = cur_x;
-        w_sorted_s.*[m] = sum_w;
-        y_sorted_s.*[m] = sum_wy / sum_w;
+        x_knots_out[m] = cur_x;
+        w_sorted_s[m] = sum_w;
+        y_sorted_s[m] = sum_wy / sum_w;
         m += 1;
     }
 
-    let y_out_slice: []f64 = y_knots_out.*[0..m];
-    const ok = pavaCore(y_sorted_s.*[0..m], w_sorted_s.*[0..m], increasing, &y_out_slice, pava_ws);
+    let y_out_slice: []f64 = y_knots_out[0..m];
+    const ok = pavaCore(y_sorted_s[0..m], w_sorted_s[0..m], increasing, y_out_slice, pava_ws);
     if (!ok) {
         return null;
     }
 
-    const y_first = y_knots_out.*[0];
-    const y_last = y_knots_out.*[m - 1];
+    const y_first = y_knots_out[0];
+    const y_last = y_knots_out[m - 1];
     const y_min = if (y_first < y_last) y_first else y_last;
     const y_max = if (y_first > y_last) y_first else y_last;
 
     return IsotonicModel {
-        x_knots: x_knots_out.*,
-        y_knots: y_knots_out.*,
+        x_knots: x_knots_out,
+        y_knots: y_knots_out,
         knot_count: m,
         increasing: increasing,
         y_min: y_min,
@@ -358,18 +358,18 @@ pub fn expectedCalibrationError(
         n == 0 ||
         y_binary.len != n ||
         num_bins == 0 ||
-        bin_cnt_s.*.len < num_bins ||
-        bin_prob_s.*.len < num_bins ||
-        bin_acc_s.*.len < num_bins
+        bin_cnt_s.len < num_bins ||
+        bin_prob_s.len < num_bins ||
+        bin_acc_s.len < num_bins
     ) {
         return null;
     }
 
     let b: usize = 0;
     while (b < num_bins) {
-        bin_cnt_s.*[b] = 0;
-        bin_prob_s.*[b] = 0.0;
-        bin_acc_s.*[b] = 0.0;
+        bin_cnt_s[b] = 0;
+        bin_prob_s[b] = 0.0;
+        bin_acc_s[b] = 0.0;
         b += 1;
     }
 
@@ -383,17 +383,17 @@ pub fn expectedCalibrationError(
         if (bin_idx >= num_bins) {
             bin_idx = num_bins - 1;
         }
-        bin_cnt_s.*[bin_idx] += 1;
-        bin_prob_s.*[bin_idx] += p;
-        bin_acc_s.*[bin_idx] += y_binary[i];
+        bin_cnt_s[bin_idx] += 1;
+        bin_prob_s[bin_idx] += p;
+        bin_acc_s[bin_idx] += y_binary[i];
         i += 1;
     }
 
     let ece: f64 = 0.0;
     b = 0;
     while (b < num_bins) {
-        if (bin_cnt_s.*[b] > 0) {
-            ece += absF64(bin_acc_s.*[b] - bin_prob_s.*[b]);
+        if (bin_cnt_s[b] > 0) {
+            ece += absF64(bin_acc_s[b] - bin_prob_s[b]);
         }
         b += 1;
     }

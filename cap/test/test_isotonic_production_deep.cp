@@ -17,7 +17,7 @@ fn absF64(v: f64): f64 {
 }
 
 test("1. Classic PAVA [1, 4, 2, 3, 5] -> [1, 3, 3, 3, 5] and multi-level cascade merge", () => {
-    const y = [1.0, 4.0, 2.0, 3.0, 5.0];
+    const y: [5]f64 = [1.0, 4.0, 2.0, 3.0, 5.0];
     const empty_w: [0]f64 = [];
     let out_arr: [5]f64 = std.mem.zeroes([5]f64);
     let swy: [5]f64 = std.mem.zeroes([5]f64);
@@ -32,8 +32,8 @@ test("1. Classic PAVA [1, 4, 2, 3, 5] -> [1, 3, 3, 3, 5] and multi-level cascade
     };
     let out_s: []f64 = out_arr[0..];
 
-    expect_eq(pavaIncreasing(y[0..], empty_w[0..], &out_s, &ws), true);
-    const expected = [1.0, 3.0, 3.0, 3.0, 5.0];
+    expect_eq(pavaIncreasing(y[0..], empty_w[0..], out_s, &ws), true);
+    const expected: [5]f64 = [1.0, 3.0, 3.0, 3.0, 5.0];
     let i: usize = 0;
     while (i < 5) {
         expect_eq(absF64(out_arr[i] - expected[i]) < 1.0e-12, true);
@@ -41,8 +41,8 @@ test("1. Classic PAVA [1, 4, 2, 3, 5] -> [1, 3, 3, 3, 5] and multi-level cascade
     }
 
     // Cascade merge: [10, 8, 9, 1, 2] -> all merge to mean = 30 / 5 = 6.0
-    const y2 = [10.0, 8.0, 9.0, 1.0, 2.0];
-    expect_eq(pavaIncreasing(y2[0..], empty_w[0..], &out_s, &ws), true);
+    const y2: [5]f64 = [10.0, 8.0, 9.0, 1.0, 2.0];
+    expect_eq(pavaIncreasing(y2[0..], empty_w[0..], out_s, &ws), true);
     i = 0;
     while (i < 5) {
         expect_eq(absF64(out_arr[i] - 6.0) < 1.0e-12, true);
@@ -51,8 +51,8 @@ test("1. Classic PAVA [1, 4, 2, 3, 5] -> [1, 3, 3, 3, 5] and multi-level cascade
 });
 
 test("2. Weighted PAVA & KKT optimality verification + pavaDecreasing negation symmetry", () => {
-    const y = [2.0, 5.0, 1.0, 3.0, 6.0, 4.0];
-    const w = [1.0, 3.0, 1.0, 2.0, 1.0, 4.0];
+    const y: [6]f64 = [2.0, 5.0, 1.0, 3.0, 6.0, 4.0];
+    const w: [6]f64 = [1.0, 3.0, 1.0, 2.0, 1.0, 4.0];
     let f_inc: [6]f64 = std.mem.zeroes([6]f64);
     let swy: [6]f64 = std.mem.zeroes([6]f64);
     let sw: [6]f64 = std.mem.zeroes([6]f64);
@@ -65,7 +65,7 @@ test("2. Weighted PAVA & KKT optimality verification + pavaDecreasing negation s
         block_end: se[0..],
     };
     let f_inc_s: []f64 = f_inc[0..];
-    expect_eq(pavaIncreasing(y[0..], w[0..], &f_inc_s, &ws), true);
+    expect_eq(pavaIncreasing(y[0..], w[0..], f_inc_s, &ws), true);
 
     // Monotonicity & KKT conditions:
     // 1) f[i] <= f[i+1]
@@ -97,8 +97,8 @@ test("2. Weighted PAVA & KKT optimality verification + pavaDecreasing negation s
     let f_dec_s: []f64 = f_dec[0..];
     let f_neg_inc_s: []f64 = f_neg_inc[0..];
 
-    expect_eq(pavaDecreasing(y[0..], w[0..], &f_dec_s, &ws), true);
-    expect_eq(pavaIncreasing(neg_y[0..], w[0..], &f_neg_inc_s, &ws), true);
+    expect_eq(pavaDecreasing(y[0..], w[0..], f_dec_s, &ws), true);
+    expect_eq(pavaIncreasing(neg_y[0..], w[0..], f_neg_inc_s, &ws), true);
     i = 0;
     while (i < 6) {
         expect_eq(absF64(f_dec[i] + f_neg_inc[i]) < 1.0e-12, true);
@@ -113,8 +113,8 @@ test("3. Unsorted fitIsotonic with duplicate x knots, linear interpolation, and 
     // Unsorted with duplicate x = 2.0 (y = 1.0, 5.0 -> merged mean = 3.0, weight = 2)
     // Sorted unique x: [0.0, 2.0, 4.0, 6.0], merged y: [1.0, 3.0, 2.0, 7.0], weights: [1, 2, 1, 1]
     // PAVA on (2.0, 4.0): (2*3 + 1*2)/(2+1) = 8/3 = 2.666666...
-    const x = [4.0, 2.0, 6.0, 0.0, 2.0];
-    const y = [2.0, 1.0, 7.0, 1.0, 5.0];
+    const x: [5]f64 = [4.0, 2.0, 6.0, 0.0, 2.0];
+    const y: [5]f64 = [2.0, 1.0, 7.0, 1.0, 5.0];
     const empty_w: [0]f64 = [];
 
     let xk: [5]f64 = std.mem.zeroes([5]f64);
@@ -139,7 +139,7 @@ test("3. Unsorted fitIsotonic with duplicate x knots, linear interpolation, and 
     let ys_s: []f64 = ys[0..];
     let ws_s: []f64 = ws_arr[0..];
 
-    const model = fitIsotonic(x[0..], y[0..], empty_w[0..], true, &xk_s, &yk_s, &ord_s, &ys_s, &ws_s, &pava_ws) ?? unreachable;
+    const model = fitIsotonic(x[0..], y[0..], empty_w[0..], true, xk_s, yk_s, ord_s, ys_s, ws_s, &pava_ws) ?? unreachable;
     expect_eq(model.knot_count, 4);
     expect_eq(model.increasing, true);
     expect_eq(absF64(model.y_min - 1.0) < 1.0e-12, true);
@@ -185,7 +185,7 @@ test("4. Probability calibration: isotonic calibration significantly reduces Bri
     let ba_s: []f64 = bin_acc[0..];
 
     const raw_brier = brierScore(raw_probs[0..], y_bin[0..]) ?? unreachable;
-    const raw_ece = expectedCalibrationError(raw_probs[0..], y_bin[0..], 5, &bc_s, &bp_s, &ba_s) ?? unreachable;
+    const raw_ece = expectedCalibrationError(raw_probs[0..], y_bin[0..], 5, bc_s, bp_s, ba_s) ?? unreachable;
 
     let xk: [16]f64 = std.mem.zeroes([16]f64);
     let yk: [16]f64 = std.mem.zeroes([16]f64);
@@ -208,7 +208,7 @@ test("4. Probability calibration: isotonic calibration significantly reduces Bri
     let ys_s: []f64 = ys[0..];
     let ws_s: []f64 = ws_arr[0..];
 
-    const cal = fitIsotonic(raw_probs[0..], y_bin[0..], empty_w[0..], true, &xk_s, &yk_s, &ord_s, &ys_s, &ws_s, &pava_ws) ?? unreachable;
+    const cal = fitIsotonic(raw_probs[0..], y_bin[0..], empty_w[0..], true, xk_s, yk_s, ord_s, ys_s, ws_s, &pava_ws) ?? unreachable;
     let cal_probs: [16]f64 = std.mem.zeroes([16]f64);
     let i: usize = 0;
     while (i < 16) {
@@ -218,7 +218,7 @@ test("4. Probability calibration: isotonic calibration significantly reduces Bri
     }
 
     const cal_brier = brierScore(cal_probs[0..], y_bin[0..]) ?? unreachable;
-    const cal_ece = expectedCalibrationError(cal_probs[0..], y_bin[0..], 5, &bc_s, &bp_s, &ba_s) ?? unreachable;
+    const cal_ece = expectedCalibrationError(cal_probs[0..], y_bin[0..], 5, bc_s, bp_s, ba_s) ?? unreachable;
 
     expect_eq(cal_brier < raw_brier * 0.6, true);
     expect_eq(cal_ece < raw_ece * 0.4, true);
@@ -226,12 +226,12 @@ test("4. Probability calibration: isotonic calibration significantly reduces Bri
 
 test("5. Defensive guards: negative/zero weights, empty inputs, short buffers, and NaN", () => {
     const empty_f: [0]f64 = [];
-    const y_ok = [1.0, 2.0, 3.0];
-    const w_neg = [1.0, -0.5, 1.0];
-    const w_zero = [1.0, 0.0, 1.0];
+    const y_ok: [3]f64 = [1.0, 2.0, 3.0];
+    const w_neg: [3]f64 = [1.0, -0.5, 1.0];
+    const w_zero: [3]f64 = [1.0, 0.0, 1.0];
     const zero_f: f64 = 0.0;
     const nan_f: f64 = zero_f / zero_f;
-    const y_nan = [1.0, nan_f, 3.0];
+    const y_nan: [3]f64 = [1.0, nan_f, 3.0];
 
     let out_arr: [3]f64 = std.mem.zeroes([3]f64);
     let out_short_arr: [2]f64 = std.mem.zeroes([2]f64);
@@ -248,16 +248,17 @@ test("5. Defensive guards: negative/zero weights, empty inputs, short buffers, a
     let out_s: []f64 = out_arr[0..];
     let out_short: []f64 = out_short_arr[0..];
 
-    expect_eq(pavaIncreasing(empty_f[0..], empty_f[0..], &out_s, &ws), false);
-    expect_eq(pavaIncreasing(y_ok[0..], w_neg[0..], &out_s, &ws), false);
-    expect_eq(pavaIncreasing(y_ok[0..], w_zero[0..], &out_s, &ws), false);
-    expect_eq(pavaIncreasing(y_nan[0..], empty_f[0..], &out_s, &ws), false);
-    expect_eq(pavaIncreasing(y_ok[0..], empty_f[0..], &out_short, &ws), false);
+    expect_eq(pavaIncreasing(empty_f[0..], empty_f[0..], out_s, &ws), false);
+    expect_eq(pavaIncreasing(y_ok[0..], w_neg[0..], out_s, &ws), false);
+    expect_eq(pavaIncreasing(y_ok[0..], w_zero[0..], out_s, &ws), false);
+    expect_eq(pavaIncreasing(y_nan[0..], empty_f[0..], out_s, &ws), false);
+    expect_eq(pavaIncreasing(y_ok[0..], empty_f[0..], out_short, &ws), false);
 
     // brierScore & ECE guards
     expect_eq(brierScore(empty_f[0..], empty_f[0..]) == null, true);
     expect_eq(brierScore(y_nan[0..], y_ok[0..]) == null, true);
-    expect_eq(brierScore([0.2, 0.8][0..], y_ok[0..]) == null, true);
+    const short_p: [2]f64 = [0.2, 0.8];
+    expect_eq(brierScore(short_p[0..], y_ok[0..]) == null, true);
 
     let bc: [2]usize = std.mem.zeroes([2]usize);
     let bp: [2]f64 = std.mem.zeroes([2]f64);
@@ -266,7 +267,7 @@ test("5. Defensive guards: negative/zero weights, empty inputs, short buffers, a
     let bp_s: []f64 = bp[0..];
     let ba_s: []f64 = ba[0..];
 
-    expect_eq(expectedCalibrationError(y_ok[0..], y_ok[0..], 0, &bc_s, &bp_s, &ba_s) == null, true);
-    expect_eq(expectedCalibrationError(y_ok[0..], y_ok[0..], 5, &bc_s, &bp_s, &ba_s) == null, true);
-    expect_eq(expectedCalibrationError(y_nan[0..], y_ok[0..], 2, &bc_s, &bp_s, &ba_s) == null, true);
+    expect_eq(expectedCalibrationError(y_ok[0..], y_ok[0..], 0, bc_s, bp_s, ba_s) == null, true);
+    expect_eq(expectedCalibrationError(y_ok[0..], y_ok[0..], 5, bc_s, bp_s, ba_s) == null, true);
+    expect_eq(expectedCalibrationError(y_nan[0..], y_ok[0..], 2, bc_s, bp_s, ba_s) == null, true);
 });

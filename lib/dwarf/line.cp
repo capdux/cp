@@ -1,7 +1,7 @@
 // Source: cp/lib/dwarf/line.cp (DWARF v4/v5 .debug_line state machine, lookup, and v4 encoder)
 
 const std = @import("std");
-const types = @import("./types.cp");
+import * as types from "./types.cp";
 const DwarfError = types.DwarfError;
 const Cursor = types.Cursor;
 

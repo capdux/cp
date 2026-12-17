@@ -36,7 +36,7 @@ fn expectScalarRoundTrip(alloc: std.mem.Allocator, schema_json: []const u8, val:
     expect_eq(decoded.eql(val), true);
 }
 
-test("1. Scalars ZigZag Int/Long Extremes, LE Float/Double, Boolean, Null, Bytes, String") {
+test("1. Scalars ZigZag Int/Long Extremes, LE Float/Double, Boolean, Null, Bytes, String", () => {
     const alloc = std.testing.allocator;
 
     expectScalarRoundTrip(alloc, "\"null\"", AvroValue.makeNull())?;
@@ -74,9 +74,9 @@ test("1. Scalars ZigZag Int/Long Extremes, LE Float/Double, Boolean, Null, Bytes
     expectScalarRoundTrip(alloc, "\"bytes\"", AvroValue.makeBytes("\xDE\xAD\xBE\xEF\x00\xFF"))?;
     expectScalarRoundTrip(alloc, "\"string\"", AvroValue.makeString(""))?;
     expectScalarRoundTrip(alloc, "\"string\"", AvroValue.makeString("apache-avro-cp-codec"))?;
-}
+});
 
-test("2. Complex Record + Union + Array + Map + Enum + Fixed Round-Trip") {
+test("2. Complex Record + Union + Array + Map + Enum + Fixed Round-Trip", () => {
     const alloc = std.testing.allocator;
 
     const schema_json =
@@ -126,9 +126,9 @@ test("2. Complex Record + Union + Array + Map + Enum + Fixed Round-Trip") {
     expect_eq(decoded.getField("status").?.asEnum().?.index, 1 as i32);
     expect_eq(std.mem.eql(u8, decoded.getField("status").?.asEnum().?.symbol, "WARN"), true);
     expect_eq(std.mem.eql(u8, decoded.getField("trace_id").?.asFixed().?, "\xCA\xFE\xBA\xBE"), true);
-}
+});
 
-test("3. OCF Obj\\x01 Container Multi-Record Write & Read Round-Trip") {
+test("3. OCF Obj\\x01 Container Multi-Record Write & Read Round-Trip", () => {
     const alloc = std.testing.allocator;
 
     const schema_json =
@@ -177,9 +177,9 @@ test("3. OCF Obj\\x01 Container Multi-Record Write & Read Round-Trip") {
     expect_eq(container.records.len, 2 as usize);
     expect_eq(container.records[0].eql(records[0]), true);
     expect_eq(container.records[1].eql(records[1]), true);
-}
+});
 
-test("4. Security & Integrity Guards: SchemaMismatch, InvalidUnionIndex, InvalidSyncMarker, Bad Magic & Truncation") {
+test("4. Security & Integrity Guards: SchemaMismatch, InvalidUnionIndex, InvalidSyncMarker, Bad Magic & Truncation", () => {
     const alloc = std.testing.allocator;
 
     // 4a. SchemaMismatch on encode
@@ -244,9 +244,9 @@ test("4. Security & Integrity Guards: SchemaMismatch, InvalidUnionIndex, Invalid
         if (e == @as(anyerror, AvroError.InvalidSyncMarker)) got_bad_sync = true;
     };
     expect_eq(got_bad_sync, true);
-}
+});
 
-test("5. Dynamic Lazy Namespace Mounting (cap.avro) & Zero Memory Leak") {
+test("5. Dynamic Lazy Namespace Mounting (cap.avro) & Zero Memory Leak", () => {
     const alloc = std.testing.allocator;
 
     const schema_json = "{\"type\":\"record\",\"name\":\"Ping\",\"fields\":[{\"name\":\"seq\",\"type\":\"int\"},{\"name\":\"msg\",\"type\":\"string\"}]}";
@@ -268,4 +268,4 @@ test("5. Dynamic Lazy Namespace Mounting (cap.avro) & Zero Memory Leak") {
     expect_eq(decoded.eql(rec), true);
     expect_eq(decoded.getField("seq").?.asInt().?, 101 as i32);
     expect_eq(std.mem.eql(u8, decoded.getField("msg").?.asString().?, "cap.avro-ok"), true);
-}
+});

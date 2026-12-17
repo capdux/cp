@@ -613,6 +613,12 @@ impl Codegen {
                     _ => true,
                 };
 
+                let err_suppress = if err_bind == "_" {
+                    String::new()
+                } else {
+                    format!("_ = &{err_bind}; ")
+                };
+
                 if is_native_err {
                     if catch_arm_body == "unreachable;" && err_ident.is_none() {
                         return format!("(({exp}) catch unreachable)");
@@ -628,12 +634,12 @@ impl Codegen {
                         );
                     }
                     return format!(
-                        "({blk_label}: {{ break :{blk_label} (({exp}) catch |{err_bind}| {{ _ = &{err_bind}; {catch_arm_body} }}); }})"
+                        "({blk_label}: {{ break :{blk_label} (({exp}) catch |{err_bind}| {{ {err_suppress}{catch_arm_body} }}); }})"
                     );
                 }
 
                 format!(
-                    "({blk_label}: {{ const __r_{id} = {exp}; if (comptime is_cp_result(@TypeOf(__r_{id}))) {{ switch (__r_{id}) {{ .ok => |__v_{id}| break :{blk_label} __v_{id}, .err => |{err_bind}| {{ _ = &{err_bind}; {catch_arm_body} }} }} }} else {{ break :{blk_label} (__r_{id} catch |{err_bind}| {{ _ = &{err_bind}; {catch_arm_body} }}); }} }})"
+                    "({blk_label}: {{ const __r_{id} = {exp}; if (comptime is_cp_result(@TypeOf(__r_{id}))) {{ switch (__r_{id}) {{ .ok => |__v_{id}| break :{blk_label} __v_{id}, .err => |{err_bind}| {{ {err_suppress}{catch_arm_body} }} }} }} else {{ break :{blk_label} (__r_{id} catch |{err_bind}| {{ {err_suppress}{catch_arm_body} }}); }} }})"
                 )
             }
             Expr::ErrWrap(inner) => self.generate_err_value(inner, None),
@@ -1369,17 +1375,23 @@ impl Codegen {
             _ => true,
         };
 
+        let err_suppress = if err_bind == "_" {
+            String::new()
+        } else {
+            format!("_ = &{err_bind}; ")
+        };
+
         if is_native_err {
             if catch_stmts == "unreachable;" && err_ident.is_none() {
                 self.write_to_case(&format!("_ = ({exp}) catch unreachable;"));
             } else {
                 self.write_to_case(&format!(
-                    "if ({exp}) |_| {{}} else |{err_bind}| {{ _ = &{err_bind}; {catch_stmts} }}"
+                    "if ({exp}) |_| {{}} else |{err_bind}| {{ {err_suppress}{catch_stmts} }}"
                 ));
             }
         } else {
             self.write_to_case(&format!(
-                "{{ const __r_{id} = {exp}; if (comptime is_cp_result(@TypeOf(__r_{id}))) {{ switch (__r_{id}) {{ .ok => {{}}, .err => |{err_bind}| {{ _ = &{err_bind}; {catch_stmts} }} }} }} else {{ if (__r_{id}) |_| {{}} else |{err_bind}| {{ _ = &{err_bind}; {catch_stmts} }} }} }}"
+                "{{ const __r_{id} = {exp}; if (comptime is_cp_result(@TypeOf(__r_{id}))) {{ switch (__r_{id}) {{ .ok => {{}}, .err => |{err_bind}| {{ {err_suppress}{catch_stmts} }} }} }} else {{ if (__r_{id}) |_| {{}} else |{err_bind}| {{ {err_suppress}{catch_stmts} }} }} }}"
             ));
         }
     }

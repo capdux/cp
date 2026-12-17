@@ -1,7 +1,7 @@
 // Source: cp/lib/dwarf/info.cp (DWARF v4/v5 .debug_abbrev and .debug_info DIE parser)
 
 const std = @import("std");
-const types = @import("./types.cp");
+import * as types from "./types.cp";
 const DwarfError = types.DwarfError;
 const DwForm = types.DwForm;
 const Cursor = types.Cursor;

@@ -24,10 +24,6 @@ import {
     FatDirIter,
 } from "cap:sys";
 
-fn expectBytesEq(actual: []const u8, expected: []const u8) {
-    expect_eq(std.mem.eql(u8, actual, expected), true);
-}
-
 fn writeU16LeTest(buf: []u8, off: usize, val: u16) {
     buf[off] = (val & 0xFF) as u8;
     buf[off + 1] = ((val >> 8) & 0xFF) as u8;
@@ -70,17 +66,17 @@ test("1. FAT12 (1.44MB floppy), FAT16, and FAT32 BPB classification & LBA calcul
 
     // 2) FAT16: 65536 sectors, 512 B/s, 4 s/c, 1 res, 2 FATs * 64, 512 root entries (32 sec)
     // data_start = 1 + 128 + 32 = 161, data_sec = 65375, clusters = 16343 (4085 <= c < 65525 => FAT16)
-    let f16: [512]u8 = [0; 512];
-    writeU16LeTest(f16[0..], 11, 512);
-    f16[13] = 4;
-    writeU16LeTest(f16[0..], 14, 1);
-    f16[16] = 2;
-    writeU16LeTest(f16[0..], 17, 512);
-    writeU32LeTest(f16[0..], 32, 65536);
-    writeU16LeTest(f16[0..], 22, 64);
-    writeU16LeTest(f16[0..], 510, FAT_BOOT_SIGNATURE);
+    let fat16_buf: [512]u8 = [0; 512];
+    writeU16LeTest(fat16_buf[0..], 11, 512);
+    fat16_buf[13] = 4;
+    writeU16LeTest(fat16_buf[0..], 14, 1);
+    fat16_buf[16] = 2;
+    writeU16LeTest(fat16_buf[0..], 17, 512);
+    writeU32LeTest(fat16_buf[0..], 32, 65536);
+    writeU16LeTest(fat16_buf[0..], 22, 64);
+    writeU16LeTest(fat16_buf[0..], 510, FAT_BOOT_SIGNATURE);
 
-    const b16 = parseFatBpb(f16[0..]) ?? unreachable;
+    const b16 = parseFatBpb(fat16_buf[0..]) ?? unreachable;
     expect_eq(b16.kind == FatKind.fat16, true);
     expect_eq(b16.dataStartLba(), 161 as u32);
     expect_eq(b16.clusterSizeBytes(), 2048 as u32);
@@ -88,18 +84,18 @@ test("1. FAT12 (1.44MB floppy), FAT16, and FAT32 BPB classification & LBA calcul
 
     // 3) FAT32: 1048576 sectors (512MB), 512 B/s, 8 s/c, 32 res, 2 FATs * 1024, root_cluster=2
     // data_start = 32 + 2048 = 2080, clusters = 130812 (>= 65525 => FAT32)
-    let f32: [512]u8 = [0; 512];
-    writeU16LeTest(f32[0..], 11, 512);
-    f32[13] = 8;
-    writeU16LeTest(f32[0..], 14, 32);
-    f32[16] = 2;
-    writeU32LeTest(f32[0..], 32, 1048576);
-    writeU32LeTest(f32[0..], 36, 1024);
-    writeU32LeTest(f32[0..], 44, 2);
-    writeU32LeTest(f32[0..], 67, 0x12345678);
-    writeU16LeTest(f32[0..], 510, FAT_BOOT_SIGNATURE);
+    let fat32_buf: [512]u8 = [0; 512];
+    writeU16LeTest(fat32_buf[0..], 11, 512);
+    fat32_buf[13] = 8;
+    writeU16LeTest(fat32_buf[0..], 14, 32);
+    fat32_buf[16] = 2;
+    writeU32LeTest(fat32_buf[0..], 32, 1048576);
+    writeU32LeTest(fat32_buf[0..], 36, 1024);
+    writeU32LeTest(fat32_buf[0..], 44, 2);
+    writeU32LeTest(fat32_buf[0..], 67, 0x12345678);
+    writeU16LeTest(fat32_buf[0..], 510, FAT_BOOT_SIGNATURE);
 
-    const b32 = parseFatBpb(f32[0..]) ?? unreachable;
+    const b32 = parseFatBpb(fat32_buf[0..]) ?? unreachable;
     expect_eq(b32.kind == FatKind.fat32, true);
     expect_eq(b32.dataStartLba(), 2080 as u32);
     expect_eq(b32.rootDirStartLba(), 2080 as u32);
@@ -140,13 +136,13 @@ test("2. 32B FatDirEntry 8.3 short name formatting & 32-bit cluster assembly", (
 
     let name_buf: [16]u8 = [0; 16];
     const l0 = e0.formatShortName(name_buf[0..]);
-    expectBytesEq(name_buf[0..l0], "README.TXT");
+    expect_eq(std.mem.eql(u8, name_buf[0..l0], "README.TXT"), true);
 
     const e1 = it.next() ?? unreachable;
     expect_eq(e1.isDirectory(), true);
     expect_eq(e1.isHidden(), true);
     const l1 = e1.formatShortName(name_buf[0..]);
-    expectBytesEq(name_buf[0..l1], "DOCS");
+    expect_eq(std.mem.eql(u8, name_buf[0..l1], "DOCS"), true);
     expect_eq(it.next() == null, true);
 });
 
@@ -169,7 +165,7 @@ test("3. DOS date/time decoding and Microsoft LFN 8-bit short name checksum", ()
     expect_eq(c1 == c2, false);
     // Known manual vector for "           " (11 spaces, 0x20):
     const spaces: [11]u8 = [' '; 11];
-    expect_eq(fatShortNameChecksum(spaces), 0xDC as u8);
+    expect_eq(fatShortNameChecksum(spaces), 0xF7 as u8);
 });
 
 test("4. FatDirIter skips 0xE5 deleted entries, filters/yields LFN, and stops at 0x00", () => {
@@ -198,7 +194,7 @@ test("4. FatDirIter skips 0xE5 deleted entries, filters/yields LFN, and stops at
     const f = it_skip.next() ?? unreachable;
     let out: [16]u8 = [0; 16];
     const n = f.formatShortName(out[0..]);
-    expectBytesEq(out[0..n], "APP.BIN");
+    expect_eq(std.mem.eql(u8, out[0..n], "APP.BIN"), true);
     expect_eq(it_skip.next() == null, true);
 
     // With skip_lfn = false: yields LFN entry first, then "APP.BIN"

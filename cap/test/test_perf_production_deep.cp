@@ -16,7 +16,7 @@ import {
     summarizeByName,
 } from "cap:perf";
 
-test("1. deterministic virtual clock nested spans and begin/end pairing") {
+test("1. deterministic virtual clock nested spans and begin/end pairing", () => {
     const alloc = std.testing.allocator;
     let rec = PerfRecorder.init(alloc, PerfClock.virtual(10_000), PerfRecorderOptions{});
     defer rec.deinit();
@@ -47,9 +47,9 @@ test("1. deterministic virtual clock nested spans and begin/end pairing") {
     expect_eq(events[1].phase == .Begin, true);
     expect_eq(events[2].phase == .End, true);
     expect_eq(events[3].phase == .End, true);
-}
+});
 
-test("2. summarizeByName multi-event aggregation and P95/P99 calculation") {
+test("2. summarizeByName multi-event aggregation and P95/P99 calculation", () => {
     const alloc = std.testing.allocator;
     let rec = PerfRecorder.init(alloc, PerfClock.virtual(0), PerfRecorderOptions{});
     defer rec.deinit();
@@ -83,9 +83,9 @@ test("2. summarizeByName multi-event aggregation and P95/P99 calculation") {
     const table = try formatSummaryTable(alloc, summaries);
     defer alloc.free(table);
     expect_eq(std.mem.indexOf(u8, table, "parse\t20\t21000") != null, true);
-}
+});
 
-test("3. Chrome Trace JSON export with RFC 8259 escaping and all B/E/X/C/i phases") {
+test("3. Chrome Trace JSON export with RFC 8259 escaping and all B/E/X/C/i phases", () => {
     const alloc = std.testing.allocator;
     let rec = PerfRecorder.init(alloc, PerfClock.virtual(1_000_000), PerfRecorderOptions{
         default_pid: 42,
@@ -116,9 +116,9 @@ test("3. Chrome Trace JSON export with RFC 8259 escaping and all B/E/X/C/i phase
     expect_eq(std.mem.indexOf(u8, json, "\"ph\":\"C\"") != null, true);
     expect_eq(std.mem.indexOf(u8, json, "\"args\":{\"value\":4096}") != null, true);
     expect_eq(std.mem.indexOf(u8, json, "\"pid\":42,\"tid\":7") != null, true);
-}
+});
 
-test("4. boundary guards: unpaired end, empty name, capacity limits") {
+test("4. boundary guards: unpaired end, empty name, capacity limits", () => {
     const alloc = std.testing.allocator;
     let rec = PerfRecorder.init(alloc, PerfClock.virtual(100), PerfRecorderOptions{
         max_events: 3,
@@ -157,9 +157,9 @@ test("4. boundary guards: unpaired end, empty name, capacity limits") {
         cap_err = (e == PerfError.CapacityExceeded);
     };
     expect_eq(cap_err, true);
-}
+});
 
-test("5. cap.perf dynamic mount and zero-leak verification") {
+test("5. cap.perf dynamic mount and zero-leak verification", () => {
     const alloc = std.testing.allocator;
     let clock = cap.perf.PerfClock.virtual(5_000);
     let timer = PerfTimer.startWithClock(clock);
@@ -185,4 +185,4 @@ test("5. cap.perf dynamic mount and zero-leak verification") {
     // Also verify monotonic clock returns non-zero or valid u64 without crashing
     const mono_now = cap.perf.osMonotonicNs();
     expect_eq(mono_now >= 0, true);
-}
+});

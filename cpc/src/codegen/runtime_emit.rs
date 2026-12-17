@@ -1183,9 +1183,13 @@ impl Codegen {
             self.writeln("}");
         }
         if features.needs_shift {
-            self.writeln("fn cp_shl(val: anytype, shift: anytype) @TypeOf(val) {");
+            self.writeln("fn cp_shl(val: anytype, shift: anytype) if (@typeInfo(@TypeOf(val)) == .comptime_int and @typeInfo(@TypeOf(shift)) != .comptime_int) i64 else @TypeOf(val) {");
             self.writeln("    const __T = @TypeOf(val);");
-            self.writeln("    if (comptime @typeInfo(__T) == .comptime_int) return val << shift;");
+            self.writeln("    if (comptime @typeInfo(__T) == .comptime_int) {");
+            self.writeln("        if (comptime @typeInfo(@TypeOf(shift)) == .comptime_int) return val << shift;");
+            self.writeln("        const u_shift: usize = if (@typeInfo(@TypeOf(shift)) == .int and @typeInfo(@TypeOf(shift)).int.signedness == .signed) @intCast(@max(0, shift)) else @intCast(shift);");
+            self.writeln("        return @as(i64, val) << @as(u6, @truncate(u_shift));");
+            self.writeln("    }");
             self.writeln("    if (comptime @typeInfo(__T) == .int) {");
             self.writeln("        const ShiftType = std.math.Log2Int(__T);");
             self.writeln("        const u_shift: usize = if (@typeInfo(@TypeOf(shift)) == .int and @typeInfo(@TypeOf(shift)).int.signedness == .signed) @intCast(@max(0, shift)) else @intCast(shift);");
@@ -1193,9 +1197,13 @@ impl Codegen {
             self.writeln("    }");
             self.writeln("    return val << shift;");
             self.writeln("}");
-            self.writeln("fn cp_shr(val: anytype, shift: anytype) @TypeOf(val) {");
+            self.writeln("fn cp_shr(val: anytype, shift: anytype) if (@typeInfo(@TypeOf(val)) == .comptime_int and @typeInfo(@TypeOf(shift)) != .comptime_int) i64 else @TypeOf(val) {");
             self.writeln("    const __T = @TypeOf(val);");
-            self.writeln("    if (comptime @typeInfo(__T) == .comptime_int) return val >> shift;");
+            self.writeln("    if (comptime @typeInfo(__T) == .comptime_int) {");
+            self.writeln("        if (comptime @typeInfo(@TypeOf(shift)) == .comptime_int) return val >> shift;");
+            self.writeln("        const u_shift: usize = if (@typeInfo(@TypeOf(shift)) == .int and @typeInfo(@TypeOf(shift)).int.signedness == .signed) @intCast(@max(0, shift)) else @intCast(shift);");
+            self.writeln("        return @as(i64, val) >> @as(u6, @truncate(u_shift));");
+            self.writeln("    }");
             self.writeln("    if (comptime @typeInfo(__T) == .int) {");
             self.writeln("        const ShiftType = std.math.Log2Int(__T);");
             self.writeln("        const u_shift: usize = if (@typeInfo(@TypeOf(shift)) == .int and @typeInfo(@TypeOf(shift)).int.signedness == .signed) @intCast(@max(0, shift)) else @intCast(shift);");

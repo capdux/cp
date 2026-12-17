@@ -242,3 +242,12 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 35a)
 - `cpc/src/codegen/{stmt.rs,expr/ops.rs}`（已同步 `cpc_dev` 并原子部署 Release `cpc`）：`for (i of start..end)` / `..=` 自动按边界推断整数类型（`usize`/`u64`/`i64`/`u32` 等）替代硬编码 `i32`；在语句级与表达式级赋值中引入 `generate_expr_with_expected_fixed_array`/`tuple`，使 `node.children = [a, b, c, d]` 发射原生定长数组。
+
+### 新增 (Added — 2026-12-18 Batch 36a)
+- `cap/test/testCpcCatchDiscardAndComptimeShift.cp`：新增 `cpc` `catch |_|` / 通配符捕获免发 `_ = &_;` 与 `comptime_int << runtime_shift` 移位永久回归测试（3/3 PASS）。
+
+### 修改 (Changed — 2026-12-18 Batch 36a)
+- `cpc/src/codegen/{expr/error_flow.rs,stmt.rs,runtime_emit.rs}`（已同步 `cpc_dev` 并原子部署 Release `cpc`）：`catch |_|`、`while`/`for` 通配符 `_` 捕获跳过 `_ = &_;` 发射；`cp_shl`/`cp_shr` 对未类型化 `comptime_int` 左操作数 + 运行时移位量自动提升为 `i64` 运行时求值，同时保留纯编译期移位的 `comptime_int` 语义。
+
+### 修改 (Changed — 2026-12-18 Batch 36b)
+- `lib/ml/isotonic.cp`、`lib/image/dicom.cp`、`lib/dwarf/{info,line}.cp`、`lib/parquet/{types,thrift,codec,rle}.cp` 与 12 个 `test_{arrow_ipc,avro,dex,dicom,dwarf,fat,isotonic,macho,ntfs,parquet,pe_format,perf}_production_deep.cp`：修复 **Parquet RLE/Bit-Packing 混合编码非 8 对齐缓冲刷新零填充算法 Bug**、`parquet/{types,thrift}` 缺失 `static`、`dwarf` 模块导入与 FAT/NTFS 校验向量，Binfmt/Data/FS/3D Formats 深度矩阵 **29/29 PASS**（原 17/29）。

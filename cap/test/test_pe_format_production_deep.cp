@@ -26,7 +26,7 @@ import {
     isPE,
 } from "cap:binfmt";
 
-test("PE64 C-ABI header sizes, alignment helpers and section name encoding") {
+test("PE64 C-ABI header sizes, alignment helpers and section name encoding", () => {
     expect_eq(@sizeOf(DOSHeader), @as(usize, 64));
     expect_eq(@sizeOf(PEHeader), @as(usize, 24));
     expect_eq(@sizeOf(DataDirectory), @as(usize, 8));
@@ -73,9 +73,9 @@ test("PE64 C-ABI header sizes, alignment helpers and section name encoding") {
     const ok_name = encodeSectionName(".text") catch [0; 8];
     expect_eq(std.mem.eql(u8, ok_name[0..5], ".text"), true);
     expect_eq(ok_name[5], @as(u8, 0));
-}
+});
 
-test("Minimal PE64 synthesis, parse roundtrip, validation and checksum") {
+test("Minimal PE64 synthesis, parse roundtrip, validation and checksum", () => {
     const alloc = std.testing.allocator;
     const code: [4]u8 = [0x48, 0x31, 0xC0, 0xC3]; // xor rax, rax; ret
 
@@ -84,7 +84,7 @@ test("Minimal PE64 synthesis, parse roundtrip, validation and checksum") {
     expect_eq(pe.sectionCount(), @as(u16, 1));
 
     const val_ok = switch (pe.validate()) {
-        err(_) => false,
+        err(_e) => false,
         else => true,
     };
     expect_eq(val_ok, true);
@@ -107,13 +107,13 @@ test("Minimal PE64 synthesis, parse roundtrip, validation and checksum") {
     const reparsed = PEFile.parse(alloc, pe.bytes()) catch unreachable;
     expect_eq(reparsed.sectionCount(), @as(u16, 1));
     const reval_ok = switch (reparsed.validate()) {
-        err(_) => false,
+        err(_e) => false,
         else => true,
     };
     expect_eq(reval_ok, true);
-}
+});
 
-test("Section lookup, addSection injection, duplicate guard and data integrity") {
+test("Section lookup, addSection injection, duplicate guard and data integrity", () => {
     const alloc = std.testing.allocator;
     const code: [1]u8 = [0xC3];
     let pe = PEFile.buildMinimalPE64(alloc, code[0..1]) catch unreachable;
@@ -137,7 +137,7 @@ test("Section lookup, addSection injection, duplicate guard and data integrity")
     expect_eq(pe.sectionCount(), @as(u16, 3));
 
     const val_ok = switch (pe.validate()) {
-        err(_) => false,
+        err(_e) => false,
         else => true,
     };
     expect_eq(val_ok, true);
@@ -156,9 +156,9 @@ test("Section lookup, addSection injection, duplicate guard and data integrity")
         else => false,
     };
     expect_eq(dup_err, true);
-}
+});
 
-test("Authenticode security directory stripping and checksum recomputation") {
+test("Authenticode security directory stripping and checksum recomputation", () => {
     const alloc = std.testing.allocator;
     const code: [1]u8 = [0xC3];
     const pe = PEFile.buildMinimalPE64(alloc, code[0..1]) catch unreachable;
@@ -187,13 +187,13 @@ test("Authenticode security directory stripping and checksum recomputation") {
     expect_eq(opt_after.checksum, computePEChecksum(signed_pe.bytes(), 0x80 + 24 + 64));
 
     const val_ok = switch (signed_pe.validate()) {
-        err(_) => false,
+        err(_e) => false,
         else => true,
     };
     expect_eq(val_ok, true);
-}
+});
 
-test("Malformed PE64 signatures, format, alignment and SizeOfImage error guards") {
+test("Malformed PE64 signatures, format, alignment and SizeOfImage error guards", () => {
     const alloc = std.testing.allocator;
 
     // 1. 空/截断输入 -> InvalidPEFile & isPE == false
@@ -268,9 +268,9 @@ test("Malformed PE64 signatures, format, alignment and SizeOfImage error guards"
         else => false,
     };
     expect_eq(e7, true);
-}
+});
 
-test("Multi-round RAII lifecycle and parse-mutate-reparse loop") {
+test("Multi-round RAII lifecycle and parse-mutate-reparse loop", () => {
     const alloc = std.testing.allocator;
     const code: [2]u8 = [0x90, 0xC3];
     let pe = PEFile.buildMinimalPE64(alloc, code[0..2]) catch unreachable;
@@ -283,7 +283,7 @@ test("Multi-round RAII lifecycle and parse-mutate-reparse loop") {
         const snapshot = PEFile.parse(alloc, pe.bytes()) catch unreachable;
         expect_eq(snapshot.sectionCount(), @as(u16, 2 + (i as u16)));
         const ok = switch (snapshot.validate()) {
-            err(_) => false,
+            err(_e) => false,
             else => true,
         };
         expect_eq(ok, true);
@@ -292,4 +292,4 @@ test("Multi-round RAII lifecycle and parse-mutate-reparse loop") {
 
     expect_eq(pe.sectionCount(), @as(u16, 4));
     expect_eq(pe.findSection(".s3") != null, true);
-}
+});

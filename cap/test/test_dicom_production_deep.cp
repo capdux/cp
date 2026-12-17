@@ -158,7 +158,7 @@ fn strEq(a: []const u8, b: []const u8): bool {
     return true;
 }
 
-test("dicom: Explicit VR Little Endian CT file with short & long VRs") {
+test("dicom: Explicit VR Little Endian CT file with short & long VRs", () => {
     let b = DicomBuilder {};
     b.writePreambleAndMagic();
 
@@ -225,9 +225,9 @@ test("dicom: Explicit VR Little Endian CT file with short & long VRs") {
     } else {
         expect_eq(true, false);
     }
-}
+});
 
-test("dicom: Implicit VR Little Endian (1.2.840.10008.1.2) auto-switch after Group 0002") {
+test("dicom: Implicit VR Little Endian (1.2.840.10008.1.2) auto-switch after Group 0002", () => {
     let b = DicomBuilder {};
     b.writePreambleAndMagic();
 
@@ -280,9 +280,9 @@ test("dicom: Implicit VR Little Endian (1.2.840.10008.1.2) auto-switch after Gro
     } else {
         expect_eq(true, false);
     }
-}
+});
 
-test("dicom: Explicit VR Big Endian (1.2.840.10008.1.2.2) auto-switch after Group 0002") {
+test("dicom: Explicit VR Big Endian (1.2.840.10008.1.2.2) auto-switch after Group 0002", () => {
     let b = DicomBuilder {};
     b.writePreambleAndMagic();
 
@@ -321,9 +321,9 @@ test("dicom: Explicit VR Big Endian (1.2.840.10008.1.2.2) auto-switch after Grou
     } else {
         expect_eq(true, false);
     }
-}
+});
 
-test("dicom: 0xFFFFFFFF undefined-length SQ and encapsulated PixelData delimitation") {
+test("dicom: 0xFFFFFFFF undefined-length SQ and encapsulated PixelData delimitation", () => {
     let b = DicomBuilder {};
     b.writePreambleAndMagic();
 
@@ -404,9 +404,9 @@ test("dicom: 0xFFFFFFFF undefined-length SQ and encapsulated PixelData delimitat
     } else {
         expect_eq(true, false);
     }
-}
+});
 
-test("dicom: invalid magic, short buffer, truncated element & unterminated SQ guards") {
+test("dicom: invalid magic, short buffer, truncated element & unterminated SQ guards", () => {
     // 1. Buffer shorter than 132 bytes
     expect_eq(isDicom("DICM"), false);
     if (s0 := parseDicomSummary("DICM")) {
@@ -466,4 +466,4 @@ test("dicom: invalid magic, short buffer, truncated element & unterminated SQ gu
         * = s2;
         expect_eq(true, false);
     }
-}
+});

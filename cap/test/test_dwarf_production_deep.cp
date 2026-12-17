@@ -21,7 +21,7 @@ import {
     AttrValueKind,
 } from "cap:dwarf";
 
-test("dwarf debug_line v4 encode and state machine decode roundtrip") {
+test("dwarf debug_line v4 encode and state machine decode roundtrip", () => {
     const alloc = std.testing.allocator;
     const dirs: [2]string = [ "src", "include" ];
     const files: [2]FileEntry = [
@@ -61,9 +61,9 @@ test("dwarf debug_line v4 encode and state machine decode roundtrip") {
     expect_eq(false, table.rows[2].is_stmt);
 
     expect_eq(true, table.rows[3].end_sequence);
-}
+});
 
-test("dwarf lookupAddress exact and in-range binary search") {
+test("dwarf lookupAddress exact and in-range binary search", () => {
     const alloc = std.testing.allocator;
     const dirs: [1]string = ["lib"];
     const files: [1]FileEntry = [
@@ -99,9 +99,9 @@ test("dwarf lookupAddress exact and in-range binary search") {
 
     // Past end_sequence
     expect_eq(true, lookupAddress(&table, 0x4025) == null);
-}
+});
 
-test("dwarf debug_abbrev and debug_info compile unit DIE parsing") {
+test("dwarf debug_abbrev and debug_info compile unit DIE parsing", () => {
     const alloc = std.testing.allocator;
 
     // Build .debug_str
@@ -186,9 +186,9 @@ test("dwarf debug_abbrev and debug_info compile unit DIE parsing") {
     expect_eq(true, std.mem.eql(u8, fn_node.getAttr(DwAt.name).?.str_val, "main_fn"));
     expect_eq(@as(u64, 42), fn_node.getAttr(DwAt.decl_line).?.uint_val);
     expect_eq(true, fn_node.getAttr(DwAt.external).?.flag_val);
-}
+});
 
-test("dwarf error guards: unsupported version, truncated length, invalid file_index, missing abbrev") {
+test("dwarf error guards: unsupported version, truncated length, invalid file_index, missing abbrev", () => {
     const alloc = std.testing.allocator;
 
     // 1. Truncated unit_length
@@ -215,9 +215,9 @@ test("dwarf error guards: unsupported version, truncated length, invalid file_in
     const empty_abbrev: [1]u8 = [0];
     const missing_info: [12]u8 = [ 8, 0, 0, 0, 4, 0, 0, 0, 0, 0, 8, 99 ];
     try std.testing.expectError(DwarfError.MissingAbbrev, parseDebugInfoCu(alloc, &missing_info, &empty_abbrev, "", 0));
-}
+});
 
-test("dwarf cap.dwarf dynamic mount and zero-leak verification") {
+test("dwarf cap.dwarf dynamic mount and zero-leak verification", () => {
     const alloc = std.testing.allocator;
     const dirs: [1]string = ["app"];
     const files: [1]FileEntry = [
@@ -238,4 +238,4 @@ test("dwarf cap.dwarf dynamic mount and zero-leak verification") {
     expect_eq(true, std.mem.eql(u8, loc.file, "boot.cp"));
     expect_eq(@as(i64, 7), loc.line);
     expect_eq(@as(u32, 3), loc.column);
-}
+});

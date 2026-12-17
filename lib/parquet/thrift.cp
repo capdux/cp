@@ -19,7 +19,7 @@ pub const ThriftType = enum(u8) {
     Map = 11,
     Struct = 12,
 
-    pub fn fromU8(v: u8): !ThriftType {
+    pub static fn fromU8(v: u8): !ThriftType {
         return switch (v) {
             0 => .Stop,
             1 => .BoolTrue,

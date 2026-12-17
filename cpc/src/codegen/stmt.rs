@@ -1948,7 +1948,7 @@ impl Codegen {
                 };
                 self.indent();
                 if let Some(cap) = &w.capture {
-                    if !self.last_use_map.contains_key(&cap.sym) {
+                    if cap.sym != "_" && !self.last_use_map.contains_key(&cap.sym) {
                         self.write_to_case(&format!("_ = &{};", cap.sym));
                     }
                 }
@@ -2047,7 +2047,9 @@ impl Codegen {
                     if let Pattern::Tuple(pats) = &f.pat {
                         for p in pats {
                             if let Pattern::Ident(id) = p {
-                                self.write_to_case(&format!("_ = &{};", id.sym));
+                                if id.sym != "_" {
+                                    self.write_to_case(&format!("_ = &{};", id.sym));
+                                }
                             }
                         }
                     } else if let Pattern::Ident(id) = &f.pat {
@@ -2275,7 +2277,9 @@ impl Codegen {
                         ));
                         self.indent();
                         self.current_scope_depth += 1;
-                        self.write_to_case(&format!("_ = &{};", esc_id));
+                        if esc_id != "_" {
+                            self.write_to_case(&format!("_ = &{};", esc_id));
+                        }
                         if let Stmt::Block(b) = &*f.body {
                             for s in &b.body {
                                 self.generate_stmt(s);
@@ -2433,7 +2437,9 @@ impl Codegen {
                     ));
                     self.indent();
                     self.current_scope_depth += 1;
-                    self.write_to_case(&format!("_ = &{};", esc_id));
+                    if esc_id != "_" {
+                        self.write_to_case(&format!("_ = &{};", esc_id));
+                    }
                     if f.mode == IterMode::Move {
                         self.drop_flag_vars.insert(id.sym.clone());
                         self.write_to_case(&format!(

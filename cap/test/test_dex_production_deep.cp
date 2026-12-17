@@ -68,6 +68,8 @@ test("1. isDex and parseDexHeader decode standard DEX 035 and 039 little-endian 
     expect_eq(h1.data_size, 48);
     expect_eq(h1.data_off, 112);
 
+    writeU32LE(buf[0..], 104, 0); // clear data_size
+    writeU32LE(buf[0..], 108, 0); // clear data_off
     makeValidDexLE(buf[0..], 112, '0', '3', '9');
     const h2 = parseDexHeader(buf[0..]) ?? unreachable;
     expect_eq(std.mem.eql(u8, h2.version[0..], "039"), true);
@@ -94,13 +96,13 @@ test("2. Big-endian DEX_REVERSE_ENDIAN_CONSTANT header parsing", () => {
 });
 
 test("3. readUleb128 1-5 byte boundary decoding and readDexString zero-copy lookup", () => {
-    const u0: [1]u8 = [0x00];
-    const r0 = readUleb128(u0[0..], 0) ?? unreachable;
+    const u0_buf: [1]u8 = [0x00];
+    const r0 = readUleb128(u0_buf[0..], 0) ?? unreachable;
     expect_eq(r0.value, 0);
     expect_eq(r0.bytes_read, 1);
 
-    const u2: [2]u8 = [0x80, 0x01]; // 128
-    const r2 = readUleb128(u2[0..], 0) ?? unreachable;
+    const u2_buf: [2]u8 = [0x80, 0x01]; // 128
+    const r2 = readUleb128(u2_buf[0..], 0) ?? unreachable;
     expect_eq(r2.value, 128);
     expect_eq(r2.bytes_read, 2);
 
@@ -113,7 +115,7 @@ test("3. readUleb128 1-5 byte boundary decoding and readDexString zero-copy look
     // 5-byte overflow (5th byte > 0x0F) and truncated continuation rejected
     const uovf: [5]u8 = [0x80, 0x80, 0x80, 0x80, 0x10];
     expect_eq(readUleb128(uovf[0..], 0) == null, true);
-    expect_eq(readUleb128(u2[0..1], 0) == null, true);
+    expect_eq(readUleb128(u2_buf[0..1], 0) == null, true);
 
     // Construct DEX with 2 string_ids at offset 112 (8 bytes -> 112..120)
     // String 0 at offset 120: utf16_len=4, "main\0"

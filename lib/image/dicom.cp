@@ -381,7 +381,8 @@ pub struct DicomIter {
                 _.failed = true;
                 return null;
             }
-            vr = [_.data[_.pos], _.data[_.pos + 1]];
+            vr[0] = _.data[_.pos];
+            vr[1] = _.data[_.pos + 1];
             _.pos += 2;
 
             if (isLongVr(vr)) {

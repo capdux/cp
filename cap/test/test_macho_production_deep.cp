@@ -64,14 +64,14 @@ test("2. parseMachoHeader decodes little-endian 64-bit ARM64 executable and big-
     // 64-bit LE ARM64 executable
     let bin64: [32]u8 = undefined;
     let s64 = bin64[0..32];
-    putU32BE(*s64, 0, 0xCFFAEDFE); // MH_MAGIC_64 in LE
-    putU32LE(*s64, 4, CPU_TYPE_ARM64);
-    putU32LE(*s64, 8, 0);
-    putU32LE(*s64, 12, MH_EXECUTE);
-    putU32LE(*s64, 16, 12);
-    putU32LE(*s64, 20, 1024);
-    putU32LE(*s64, 24, 0x00200085);
-    putU32LE(*s64, 28, 0);
+    putU32BE(s64, 0, 0xCFFAEDFE); // MH_MAGIC_64 in LE
+    putU32LE(s64, 4, CPU_TYPE_ARM64);
+    putU32LE(s64, 8, 0);
+    putU32LE(s64, 12, MH_EXECUTE);
+    putU32LE(s64, 16, 12);
+    putU32LE(s64, 20, 1024);
+    putU32LE(s64, 24, 0x00200085);
+    putU32LE(s64, 28, 0);
 
     const h64 = parseMachoHeader(s64) ?? unreachable;
     expect_eq(h64.is_64bit, true);
@@ -90,13 +90,13 @@ test("2. parseMachoHeader decodes little-endian 64-bit ARM64 executable and big-
     // 32-bit BE x86_64-typed dylib
     let bin32: [28]u8 = undefined;
     let s32 = bin32[0..28];
-    putU32BE(*s32, 0, 0xFEEDFACE); // MH_MAGIC in BE
-    putU32BE(*s32, 4, CPU_TYPE_X86_64);
-    putU32BE(*s32, 8, 3);
-    putU32BE(*s32, 12, MH_DYLIB);
-    putU32BE(*s32, 16, 4);
-    putU32BE(*s32, 20, 128);
-    putU32BE(*s32, 24, 0x10);
+    putU32BE(s32, 0, 0xFEEDFACE); // MH_MAGIC in BE
+    putU32BE(s32, 4, CPU_TYPE_X86_64);
+    putU32BE(s32, 8, 3);
+    putU32BE(s32, 12, MH_DYLIB);
+    putU32BE(s32, 16, 4);
+    putU32BE(s32, 20, 128);
+    putU32BE(s32, 24, 0x10);
 
     const h32 = parseMachoHeader(s32) ?? unreachable;
     expect_eq(h32.is_64bit, false);
@@ -117,15 +117,15 @@ test("3. MachoLoadCmdIter iterates LC_SEGMENT_64 and LC_UUID payloads cleanly", 
         i += 1;
     }
     let s = raw[0..72];
-    putU32BE(*s, 0, 0xCFFAEDFE);
-    putU32LE(*s, 4, CPU_TYPE_ARM64);
-    putU32LE(*s, 12, MH_EXECUTE);
-    putU32LE(*s, 16, 2);   // ncmds = 2
-    putU32LE(*s, 20, 40);  // sizeofcmds = 16 + 24
+    putU32BE(s, 0, 0xCFFAEDFE);
+    putU32LE(s, 4, CPU_TYPE_ARM64);
+    putU32LE(s, 12, MH_EXECUTE);
+    putU32LE(s, 16, 2);   // ncmds = 2
+    putU32LE(s, 20, 40);  // sizeofcmds = 16 + 24
 
     // Command 0: LC_SEGMENT_64 (0x19), cmdsize = 16, payload = "__TEXT\0\0"
-    putU32LE(*s, 32, 0x19);
-    putU32LE(*s, 36, 16);
+    putU32LE(s, 32, 0x19);
+    putU32LE(s, 36, 16);
     s[40] = '_';
     s[41] = '_';
     s[42] = 'T';
@@ -134,8 +134,8 @@ test("3. MachoLoadCmdIter iterates LC_SEGMENT_64 and LC_UUID payloads cleanly", 
     s[45] = 'T';
 
     // Command 1: LC_UUID (0x1B), cmdsize = 24, 16-byte UUID payload
-    putU32LE(*s, 48, 0x1B);
-    putU32LE(*s, 52, 24);
+    putU32LE(s, 48, 0x1B);
+    putU32LE(s, 52, 24);
     s[56] = 0xDE;
     s[57] = 0xAD;
     s[71] = 0xEF;
@@ -166,17 +166,17 @@ test("4. MachoLoadCmdIter guards against malformed cmdsize (< 8 or out-of-bounds
         i += 1;
     }
     let s1 = bad_small[0..48];
-    putU32BE(*s1, 0, 0xCFFAEDFE);
-    putU32LE(*s1, 16, 1);
-    putU32LE(*s1, 20, 16);
-    putU32LE(*s1, 32, 0x19);
-    putU32LE(*s1, 36, 4); // invalid cmdsize < 8
+    putU32BE(s1, 0, 0xCFFAEDFE);
+    putU32LE(s1, 16, 1);
+    putU32LE(s1, 20, 16);
+    putU32LE(s1, 32, 0x19);
+    putU32LE(s1, 36, 4); // invalid cmdsize < 8
 
     let it1 = MachoLoadCmdIter.init(s1);
     expect_eq(it1.next() == null, true);
 
     // cmdsize exceeds remaining buffer
-    putU32LE(*s1, 36, 9999);
+    putU32LE(s1, 36, 9999);
     let it2 = MachoLoadCmdIter.init(s1);
     expect_eq(it2.next() == null, true);
 });
@@ -185,22 +185,22 @@ test("5. FatArchIter parses big-endian Fat32 and Fat64 Universal Binary architec
     // Fat32: 8-byte header + 2 * 20-byte entries = 48 bytes
     let fat32: [48]u8 = undefined;
     let s32 = fat32[0..48];
-    putU32BE(*s32, 0, 0xCAFEBABE);
-    putU32BE(*s32, 4, 2);
+    putU32BE(s32, 0, 0xCAFEBABE);
+    putU32BE(s32, 4, 2);
 
     // Arch 0: x86_64
-    putU32BE(*s32, 8, CPU_TYPE_X86_64);
-    putU32BE(*s32, 12, 3);
-    putU32BE(*s32, 16, 4096);
-    putU32BE(*s32, 20, 65536);
-    putU32BE(*s32, 24, 12);
+    putU32BE(s32, 8, CPU_TYPE_X86_64);
+    putU32BE(s32, 12, 3);
+    putU32BE(s32, 16, 4096);
+    putU32BE(s32, 20, 65536);
+    putU32BE(s32, 24, 12);
 
     // Arch 1: arm64
-    putU32BE(*s32, 28, CPU_TYPE_ARM64);
-    putU32BE(*s32, 32, 0);
-    putU32BE(*s32, 36, 73728);
-    putU32BE(*s32, 40, 81920);
-    putU32BE(*s32, 44, 14);
+    putU32BE(s32, 28, CPU_TYPE_ARM64);
+    putU32BE(s32, 32, 0);
+    putU32BE(s32, 36, 73728);
+    putU32BE(s32, 40, 81920);
+    putU32BE(s32, 44, 14);
 
     let it32 = FatArchIter.init(s32);
     const a0 = it32.next() ?? unreachable;
@@ -220,14 +220,14 @@ test("5. FatArchIter parses big-endian Fat32 and Fat64 Universal Binary architec
     // Fat64: 8-byte header + 1 * 32-byte entry = 40 bytes
     let fat64: [40]u8 = undefined;
     let s64 = fat64[0..40];
-    putU32BE(*s64, 0, 0xCAFEBABF);
-    putU32BE(*s64, 4, 1);
-    putU32BE(*s64, 8, CPU_TYPE_ARM64);
-    putU32BE(*s64, 12, 0);
-    putU64BE(*s64, 16, 0x0000000100004000);
-    putU64BE(*s64, 24, 0x0000000000100000);
-    putU32BE(*s64, 32, 14);
-    putU32BE(*s64, 36, 0);
+    putU32BE(s64, 0, 0xCAFEBABF);
+    putU32BE(s64, 4, 1);
+    putU32BE(s64, 8, CPU_TYPE_ARM64);
+    putU32BE(s64, 12, 0);
+    putU64BE(s64, 16, 0x0000000100004000);
+    putU64BE(s64, 24, 0x0000000000100000);
+    putU32BE(s64, 32, 14);
+    putU32BE(s64, 36, 0);
 
     let it64 = FatArchIter.init(s64);
     const f0 = it64.next() ?? unreachable;

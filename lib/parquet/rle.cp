@@ -123,11 +123,28 @@ pub fn encodeRleBitPacked(alloc: std.mem.Allocator, values: []const u32, bit_wid
         }
 
         if (run_len >= 8) {
+            let remaining = run_len;
             if (literal_buf.items.len > 0) {
+                const rem = literal_buf.items.len % 8;
+                if (rem != 0) {
+                    const pad = 8 - rem;
+                    let p: usize = 0;
+                    while (p < pad) : (p += 1) {
+                        try literal_buf.append(alloc, values[i]);
+                    }
+                    remaining -= pad;
+                }
                 try flushBitPackedRun(&buf, alloc, literal_buf.items, bit_width);
                 literal_buf.clearRetainingCapacity();
             }
-            try flushRleRun(&buf, alloc, values[i], run_len, bit_width);
+            if (remaining >= 8) {
+                try flushRleRun(&buf, alloc, values[i], remaining, bit_width);
+            } else {
+                let p: usize = 0;
+                while (p < remaining) : (p += 1) {
+                    try literal_buf.append(alloc, values[i]);
+                }
+            }
             i += run_len;
         } else {
             let k: usize = 0;

@@ -27,7 +27,7 @@ pub const ParquetType = enum(i32) {
     BYTE_ARRAY = 6,
     FIXED_LEN_BYTE_ARRAY = 7,
 
-    pub fn fromI32(v: i32): !ParquetType {
+    pub static fn fromI32(v: i32): !ParquetType {
         return switch (v) {
             0 => .BOOLEAN,
             1 => .INT32,
@@ -51,7 +51,7 @@ pub const ParquetCompression = enum(i32) {
     LZ4 = 5,
     ZSTD = 6,
 
-    pub fn fromI32(v: i32): !ParquetCompression {
+    pub static fn fromI32(v: i32): !ParquetCompression {
         return switch (v) {
             0 => .UNCOMPRESSED,
             1 => .SNAPPY,
@@ -73,7 +73,7 @@ pub const ParquetEncoding = enum(i32) {
     DELTA_BINARY_PACKED = 5,
     RLE_DICTIONARY = 8,
 
-    pub fn fromI32(v: i32): !ParquetEncoding {
+    pub static fn fromI32(v: i32): !ParquetEncoding {
         return switch (v) {
             0 => .PLAIN,
             2 => .PLAIN_DICTIONARY,

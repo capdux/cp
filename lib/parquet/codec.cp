@@ -764,7 +764,8 @@ fn decodeColumnPlain(
             return ColumnData.fromBool("", vals);
         },
         .BYTE_ARRAY => {
-            const ByteSlice = @TypeOf(@as([]const u8, ""));
+            const empty_slice: []const u8 = "";
+            const ByteSlice = @TypeOf(empty_slice);
             let vals = try alloc.alloc(ByteSlice, num_values);
             let filled: usize = 0;
             errdefer {

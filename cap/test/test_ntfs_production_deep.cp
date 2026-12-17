@@ -24,10 +24,6 @@ import {
     parseNtfsMftRecord,
 } from "cap:sys";
 
-fn expectBytesEq(actual: []const u8, expected: []const u8) {
-    expect_eq(std.mem.eql(u8, actual, expected), true);
-}
-
 fn writeU16LeTest(buf: []u8, off: usize, val: u16) {
     buf[off] = (val & 0xFF) as u8;
     buf[off + 1] = ((val >> 8) & 0xFF) as u8;
@@ -132,7 +128,7 @@ test("2. MFT FILE record with resident $STANDARD_INFORMATION and resident $DATA 
     expect_eq(a1.attr_type, ATTR_DATA);
     expect_eq(a1.non_resident, false);
     expect_eq(a1.real_size, 11 as u64);
-    expectBytesEq(a1.resident_value, "hello ntfs!");
+    expect_eq(std.mem.eql(u8, a1.resident_value, "hello ntfs!"), true);
 
     expect_eq(it.next() == null, true);
     expect_eq(it.hasError(), false);
@@ -204,10 +200,10 @@ test("3. Non-resident $DATA attribute & Data Runlist (positive delta, sparse run
 
 test("4. Direct NtfsRunIter 3-byte signed negative delta & truncation error detection", () => {
     // Run 0: len=1, delta=+100000 (0x0186A0 -> 3 bytes LE: A0 86 01)
-    // Run 1: len=3, delta=-70000 (-70000 in 24-bit two's complement = 0xFEEA90 -> LE: 90 EA FE) => LCN=30000
+    // Run 1: len=3, delta=-70000 (-70000 in 24-bit two's complement = 0xFEEE90 -> LE: 90 EE FE) => LCN=30000
     const runs_raw: [11]u8 = [
         0x31, 0x01, 0xA0, 0x86, 0x01,
-        0x31, 0x03, 0x90, 0xEA, 0xFE,
+        0x31, 0x03, 0x90, 0xEE, 0xFE,
         0x00,
     ];
     let it = NtfsRunIter.init(runs_raw[0..]);

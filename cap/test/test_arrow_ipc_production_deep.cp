@@ -15,7 +15,7 @@ import {
     readFile,
 } from "cap:binfmt";
 
-test("arrow_ipc: Int32/Int64/Float64/Bool/Utf8 RecordBatch with validity bitmap") {
+test("arrow_ipc: Int32/Int64/Float64/Bool/Utf8 RecordBatch with validity bitmap", () => {
     const alloc = std.testing.allocator;
 
     const fields: [5]ArrowField = [
@@ -71,9 +71,9 @@ test("arrow_ipc: Int32/Int64/Float64/Bool/Utf8 RecordBatch with validity bitmap"
     try std.testing.expectEqualStrings("alpha", (try col4.getUtf8(0)).?);
     try std.testing.expect((try col4.getUtf8(1)) == null);
     try std.testing.expectEqualStrings("delta", (try col4.getUtf8(3)).?);
-}
+});
 
-test("arrow_ipc: IPC Streaming multi-batch roundtrip and EOS") {
+test("arrow_ipc: IPC Streaming multi-batch roundtrip and EOS", () => {
     const alloc = std.testing.allocator;
 
     const fields: [2]ArrowField = [
@@ -119,13 +119,15 @@ test("arrow_ipc: IPC Streaming multi-batch roundtrip and EOS") {
     expect_eq(res.batches.len, 2);
     expect_eq(res.batches[0].numRows(), 2);
     expect_eq(res.batches[1].numRows(), 2);
-    expect_eq((try (try res.batches[0].column(0)).getInt32(1)).?, 2);
-    try std.testing.expect((try (try res.batches[1].column(1)).getUtf8(0)) == null);
-    try std.testing.expectEqualStrings("four", (try (try res.batches[1].column(1)).getUtf8(1)).?);
-}
+    const r0_c0 = try res.batches[0].column(0);
+    expect_eq((try r0_c0.getInt32(1)).?, 2);
+    const r1_c1 = try res.batches[1].column(1);
+    try std.testing.expect((try r1_c1.getUtf8(0)) == null);
+    try std.testing.expectEqualStrings("four", (try r1_c1.getUtf8(1)).?);
+});
 
-test("arrow_ipc: IPC File Format ARROW1 roundtrip") {
-    const alloc = std.testing.allocator;
+test("arrow_ipc: IPC File Format ARROW1 roundtrip", () => {
+    const alloc: std.mem.Allocator = std.testing.allocator;
 
     const fields: [3]ArrowField = [
         ArrowField.init("k", .Int64, false),
@@ -158,13 +160,16 @@ test("arrow_ipc: IPC File Format ARROW1 roundtrip") {
 
     expect_eq(res.schema.fields.len, 3);
     expect_eq(res.batches.len, 1);
-    expect_eq((try (try res.batches[0].column(0)).getInt64(2)).?, 300);
-    try std.testing.expect((try (try res.batches[0].column(1)).getFloat64(0)).? == 3.14);
-    expect_eq((try (try res.batches[0].column(2)).getBool(1)).?, false);
-}
+    const fc0: *const ArrowColumn = try res.batches[0].column(0);
+    const fc1: *const ArrowColumn = try res.batches[0].column(1);
+    const fc2: *const ArrowColumn = try res.batches[0].column(2);
+    expect_eq((try fc0.getInt64(2)).?, 300);
+    try std.testing.expect((try fc1.getFloat64(0)).? == 3.14);
+    expect_eq((try fc2.getBool(1)).?, false);
+});
 
-test("arrow_ipc: malformed magic, footer/buffer bounds, row mismatch, and invalid utf8 offsets") {
-    const alloc = std.testing.allocator;
+test("arrow_ipc: malformed magic, footer/buffer bounds, row mismatch, and invalid utf8 offsets", () => {
+    const alloc: std.mem.Allocator = std.testing.allocator;
 
     // 1. Invalid magic
     const bad_magic = "BADMAG\x00\x00\x04\x00\x00\x00BADMAG";
@@ -199,9 +204,9 @@ test("arrow_ipc: malformed magic, footer/buffer bounds, row mismatch, and invali
     // 4. Invalid UTF-8 bytes rejected
     const bad_utf8: [1][]const u8 = ["\xff\xfe"];
     try std.testing.expectError(ArrowError.InvalidUtf8, ArrowColumn.fromUtf8(alloc, "s", &bad_utf8, null));
-}
+});
 
-test("arrow_ipc: cap.arrow_ipc dynamic mount and zero-leak verification") {
+test("arrow_ipc: cap.arrow_ipc dynamic mount and zero-leak verification", () => {
     const alloc = std.testing.allocator;
     const arrow = cap.binfmt;
 
@@ -225,6 +230,7 @@ test("arrow_ipc: cap.arrow_ipc dynamic mount and zero-leak verification") {
     let res = try arrow.readStream(alloc, bytes);
     defer res.deinit(alloc);
 
-    expect_eq((try (try res.batches[0].column(0)).getInt32(0)).?, 42);
-    expect_eq((try (try res.batches[0].column(0)).getInt32(1)).?, 99);
-}
+    const dc0 = try res.batches[0].column(0);
+    expect_eq((try dc0.getInt32(0)).?, 42);
+    expect_eq((try dc0.getInt32(1)).?, 99);
+});
