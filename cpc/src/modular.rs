@@ -1043,6 +1043,7 @@ pub fn compile_modular(opts: &ModularOptions) -> anyhow::Result<()> {
 
         // Build import_map and collect ImportedEnv for direct imports/re-exports
         let mut per_target_wanted: HashMap<PathBuf, Option<HashSet<String>>> = HashMap::new();
+        let mut explicit_imports: Vec<(PathBuf, Vec<(String, String)>)> = Vec::new();
         for item in &module.body {
             match item {
                 ModuleItem::Import(imp) => {
@@ -1071,6 +1072,15 @@ pub fn compile_modular(opts: &ModularOptions) -> anyhow::Result<()> {
                         // chained field/method access on returned structs (e.g. `TinyAsciiStr4.fromStr("US").value`)
                         // infers concrete types instead of falling back to `*anyopaque`.
                         per_target_wanted.insert(target_abs.clone(), None);
+                        let mut named_specs: Vec<(String, String)> = Vec::new();
+                        for sp in &imp.specifiers {
+                            if sp.imported.sym != "*" {
+                                named_specs.push((sp.imported.sym.clone(), sp.local.sym.clone()));
+                            }
+                        }
+                        if !named_specs.is_empty() {
+                            explicit_imports.push((target_abs.clone(), named_specs));
+                        }
                     } else if let Some((_, ResolvedTarget::ZigFile(zig_abs))) =
                         node.resolved_edges.iter().find(|(s, _)| s == &imp.source)
                     {
@@ -1165,6 +1175,113 @@ pub fn compile_modular(opts: &ModularOptions) -> anyhow::Result<()> {
                 &mut env_visited,
                 &mut imported_env,
             )?;
+        }
+
+        // Apply explicit named imports (including `orig as local` aliases) AFTER bulk
+        // export collection so an explicit binding ALWAYS wins over any unimported
+        // symbol with the same name in the source module (or another imported module).
+        for (target_abs, specs) in &explicit_imports {
+            let mut sub_wanted: HashSet<String> = HashSet::new();
+            let mut orig_to_locals: HashMap<String, Vec<String>> = HashMap::new();
+            for (orig, local) in specs {
+                sub_wanted.insert(orig.clone());
+                orig_to_locals
+                    .entry(orig.clone())
+                    .or_default()
+                    .push(local.clone());
+            }
+            let mut sub_env = ImportedEnv::default();
+            let mut sub_visited = HashSet::new();
+            collect_exported_env_from_module(
+                target_abs,
+                Some(&sub_wanted),
+                &nodes,
+                &mut parsed_modules,
+                &mut sub_visited,
+                &mut sub_env,
+            )?;
+
+            let mut bound_locals: HashSet<String> = HashSet::new();
+            let mut aliased_decls: Vec<Decl> = Vec::new();
+            for d in sub_env.decls {
+                if let Some(orig) = decl_name(&d) {
+                    if let Some(locals) = orig_to_locals.get(orig) {
+                        for local in locals {
+                            bound_locals.insert(local.clone());
+                            if local == orig {
+                                aliased_decls.push(d.clone());
+                            } else {
+                                let mut renamed = d.clone();
+                                set_decl_name(&mut renamed, local.clone());
+                                aliased_decls.push(renamed);
+                            }
+                        }
+                    }
+                }
+            }
+            let mut aliased_vars: Vec<VarDecl> = Vec::new();
+            for v in sub_env.vars {
+                if let Pattern::Ident(ref id) = v.pat {
+                    if let Some(locals) = orig_to_locals.get(&id.sym) {
+                        for local in locals {
+                            bound_locals.insert(local.clone());
+                            if local == &id.sym {
+                                aliased_vars.push(v.clone());
+                            } else {
+                                let mut renamed = v.clone();
+                                if let Pattern::Ident(ref mut rid) = renamed.pat {
+                                    rid.sym = local.clone();
+                                }
+                                aliased_vars.push(renamed);
+                            }
+                        }
+                    }
+                }
+            }
+            let mut aliased_zig_globals: Vec<String> = Vec::new();
+            for zg in sub_env.zig_globals {
+                if let Some(locals) = orig_to_locals.get(&zg) {
+                    for local in locals {
+                        bound_locals.insert(local.clone());
+                        aliased_zig_globals.push(local.clone());
+                    }
+                }
+            }
+            let mut aliased_error_sets: Vec<ErrorSetDecl> = Vec::new();
+            for es in sub_env.extra_error_sets {
+                if let Some(locals) = orig_to_locals.get(&es.ident.sym) {
+                    for local in locals {
+                        bound_locals.insert(local.clone());
+                        if local == &es.ident.sym {
+                            aliased_error_sets.push(es.clone());
+                        } else {
+                            let mut renamed = es.clone();
+                            renamed.ident.sym = local.clone();
+                            aliased_error_sets.push(renamed);
+                        }
+                    }
+                }
+            }
+
+            if !bound_locals.is_empty() {
+                imported_env
+                    .decls
+                    .retain(|d| decl_name(d).map_or(true, |n| !bound_locals.contains(n)));
+                imported_env.vars.retain(|v| match &v.pat {
+                    Pattern::Ident(id) => !bound_locals.contains(&id.sym),
+                    _ => true,
+                });
+                imported_env
+                    .zig_globals
+                    .retain(|zg| !bound_locals.contains(zg));
+                imported_env
+                    .extra_error_sets
+                    .retain(|es| !bound_locals.contains(&es.ident.sym));
+                imported_env.decls.extend(aliased_decls);
+                imported_env.vars.extend(aliased_vars);
+                imported_env.zig_globals.extend(aliased_zig_globals);
+                imported_env.extra_error_sets.extend(aliased_error_sets);
+            }
         }
 
         // Semantic analysis on this single module with imported declarations pre-registered

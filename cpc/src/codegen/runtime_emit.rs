@@ -1097,6 +1097,7 @@ impl Codegen {
             self.writeln("}");
             self.writeln("inline fn cp_eq(__cp_a: anytype, __cp_b: anytype) bool {");
             self.writeln("    const __cp_Ta = @TypeOf(__cp_a); const __cp_Tb = @TypeOf(__cp_b);");
+            self.writeln("    if (comptime __cp_Ta == type and __cp_Tb == type) { return __cp_a == __cp_b; }");
             self.writeln("    if (comptime (@typeInfo(__cp_Ta) == .int or __cp_Ta == comptime_int) and (@typeInfo(__cp_Tb) == .int or __cp_Tb == comptime_int)) { return __cp_a == __cp_b; }");
             self.writeln("    if (comptime (@typeInfo(__cp_Ta) == .float or __cp_Ta == comptime_float) and (@typeInfo(__cp_Tb) == .float or __cp_Tb == comptime_float)) { return __cp_a == __cp_b; }");
             self.writeln("    if (comptime __cp_Ta == bool and __cp_Tb == bool) { return __cp_a == __cp_b; }");

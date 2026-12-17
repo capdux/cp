@@ -405,3 +405,9 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 53b)
 - `lib/test_runner/{aggregate,coordinator}.cp`、`lib/threading/{barrier,countdownLatch,onceFlag,resetEvent,semaphore,waitGroup}.cp`、`lib/ds/suffix.cp`、`lib/math/spline.cp`、`lib/ml/{spectral,svm}.cp`、`lib/text/suffixarray.cp`、`lib/tlv/{types,oid,encoder}.cp` 与 21 个 `test_{spell,systemd_unit,threading,thrift,suffix*,stomp,tagged_ptr,spc,srec,topojson,turn,spectral,spline,svm,ts,tlv,test_runner*}_production_deep.cp`：完成 6 个 `lib/threading/*` 原语从 Zig 0.17 移除的 `std.Thread.Futex` 迁移至 `lib/sync/futex`、修复 `test_runner/aggregate` `.empty` 与 `coordinator` `totalRemaining()`、修复 `suffixarray` struct 语义与 `tlv` 错误联合，S/T 领域深度矩阵 **35/35 PASS**（原 14/35）。
+
+### 新增 (Added — 2026-12-18 Batch 54a)
+- `cap/test/testCpcImportAliasAndComptimeTypeEq.cp`：新增 `cpc` 命名导入别名隔离（`import { csrTarjanScc as tarjanScc } from "cap:graph"`）与编译期 `type == type`（`ptr.child == u8` / `T == U` / `@TypeOf(x) == u8`）死分支裁剪永久回归测试（2/2 PASS）。
+
+### 修改 (Changed — 2026-12-18 Batch 54a)
+- `cpc/src/{modular.rs,codegen/expr/ops.rs,codegen/runtime_emit.rs}`（已同步 `cpc_dev` 并原子部署 Release `cpc`）：`modular.rs` 显式命名导入别名先清理同名批量导出再绑定原符号签名，根治 `import { a as b }` 被源模块未导入的 `b` 覆盖；`ops.rs` 与 `inline fn cp_eq` 对类型比较原生发射 `==`/`!=`，打通 Zig 编译期 `@compileError` 分支裁剪。

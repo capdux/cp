@@ -393,3 +393,8 @@
 
 - **思路**：清扫 35 个 S/T 领域深度套件（原 14/35 → **35/35 PASS**），将 `lib/threading/` 全部 6 个同步原语完成 Zig 0.17 `lib/sync/futex` 迁移，修复 `lib/test_runner/{aggregate,coordinator}.cp` 等共 16 个标准库文件与 21 个测试套件。
 - **验证**：35 个深度套件全绿（33/35 + 2/2 `test_runner` 复测 PASS），已提交推送。
+
+## 2026-12-18 (Batch 54a) — `cpc` 命名导入别名隔离 & 编译期 `type == type` 死分支裁剪
+
+- **思路**：在 `modular.rs` 为显式命名导入 `import { orig as local }` 在批量导出收集后独立重命名并覆盖同名条目，根治 `cap:graph` 等多出口模块别名冲突；在 `ops.rs` 与 `inline fn cp_eq` 补齐 Zig 类型比较快路径支持编译期裁剪 `@compileError`。
+- **验证**：Release `cpc` 原子部署生效，`testCpcImportAliasAndComptimeTypeEq.cp` (2/2) + `test_scc` (6/6) + `test_skip_list` (5/5) 全绿，已提交推送。

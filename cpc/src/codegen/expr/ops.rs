@@ -633,6 +633,29 @@ impl Codegen {
                 };
                 let both_primitive_scalar =
                     is_primitive_scalar(&bin.left, &l_ty) && is_primitive_scalar(&bin.right, &r_ty);
+                let is_type_expr = |expr: &Expr| -> bool {
+                    match expr {
+                        Expr::Ident(id) => {
+                            Self::is_zig_primitive_ident(&id.sym)
+                                && !self.locals.contains_key(&id.sym)
+                                && !self.local_renames.contains_key(&id.sym)
+                        }
+                        Expr::Builtin(b) => matches!(
+                            b.name.as_str(),
+                            "@TypeOf" | "@typeOf" | "@FieldType" | "@fieldType"
+                        ),
+                        Expr::Call(c) => matches!(
+                            &*c.callee,
+                            Expr::Ident(id)
+                                if matches!(
+                                    id.sym.as_str(),
+                                    "@TypeOf" | "@typeOf" | "@FieldType" | "@fieldType"
+                                )
+                        ),
+                        _ => false,
+                    }
+                };
+                let is_type_cmp = is_type_expr(&bin.left) || is_type_expr(&bin.right);
                 match bin.op {
                     BinaryOp::Eq => {
                         let has_num = are_both_numeric
@@ -653,6 +676,7 @@ impl Codegen {
                             || is_enum_cmp
                             || is_bool_cmp
                             || is_vec_cmp
+                            || is_type_cmp
                         {
                             format!("({} == {})", l, r)
                         } else {
@@ -678,6 +702,7 @@ impl Codegen {
                             || is_enum_cmp
                             || is_bool_cmp
                             || is_vec_cmp
+                            || is_type_cmp
                         {
                             format!("({} != {})", l, r)
                         } else {
