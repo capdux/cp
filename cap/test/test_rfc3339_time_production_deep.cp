@@ -7,7 +7,7 @@ import {
     Rfc3339Time,
 } from "cap:time";
 
-test("rfc3339_time: isLeapYear and daysInMonth calendar rules") {
+test("rfc3339_time: isLeapYear and daysInMonth calendar rules", () => {
     expect_eq(isLeapYear(2000), true);
     expect_eq(isLeapYear(2024), true);
     expect_eq(isLeapYear(1900), false);
@@ -19,9 +19,9 @@ test("rfc3339_time: isLeapYear and daysInMonth calendar rules") {
     expect_eq(daysInMonth(2026, 12), 31);
     expect_eq(daysInMonth(2026, 0), 0);
     expect_eq(daysInMonth(2026, 13), 0);
-}
+});
 
-test("rfc3339_time: parse with T/t/space, fractional seconds and timezone offsets") {
+test("rfc3339_time: parse with T/t/space, fractional seconds and timezone offsets", () => {
     const t1 = Rfc3339Time.parse("2026-11-22T01:55:00Z").?;
     expect_eq(t1.year, 2026);
     expect_eq(t1.month, 11);
@@ -44,9 +44,9 @@ test("rfc3339_time: parse with T/t/space, fractional seconds and timezone offset
     const t3 = Rfc3339Time.parse("2026-01-01 00:00:00.123456789-05:30").?;
     expect_eq(t3.nanos, 123456789);
     expect_eq(t3.offset_minutes, -330);
-}
+});
 
-test("rfc3339_time: toUnixSec and fromUnixSecUtc round-trip including pre-1970 negative timestamps") {
+test("rfc3339_time: toUnixSec and fromUnixSecUtc round-trip including pre-1970 negative timestamps", () => {
     // Unix Epoch = 0
     const epoch = Rfc3339Time.parse("1970-01-01T00:00:00Z").?;
     expect_eq(epoch.toUnixSec(), 0);
@@ -82,9 +82,9 @@ test("rfc3339_time: toUnixSec and fromUnixSecUtc round-trip including pre-1970 n
     expect_eq(back_utc.day, 21);
     expect_eq(back_utc.hour, 17);
     expect_eq(back_utc.minute, 55);
-}
+});
 
-test("rfc3339_time: format canonical serialization and parse round-trip") {
+test("rfc3339_time: format canonical serialization and parse round-trip", () => {
     let buf: [64]u8 = [0; 64];
 
     const t1 = Rfc3339Time.parse("2026-11-22T01:55:00z").?;
@@ -98,9 +98,9 @@ test("rfc3339_time: format canonical serialization and parse round-trip") {
     const f3 = t3.format(buf[0..]).?;
     expect_eq(std.mem.eql(u8, f3, "2026-11-22T01:55:00.000000001-05:00"), true);
     expect_eq(Rfc3339Time.parse(f3).?.nanos, 1);
-}
+});
 
-test("rfc3339_time: strict validation rejects invalid leap dates, ranges and small buffers") {
+test("rfc3339_time: strict validation rejects invalid leap dates, ranges and small buffers", () => {
     // 非闰年 2 月 29 日、非法月份/日期/时分秒/时区、缺失时区、空小数点
     expect_eq(Rfc3339Time.parse("2025-02-29T00:00:00Z") == null, true);
     expect_eq(Rfc3339Time.parse("1900-02-29T00:00:00Z") == null, true);
@@ -118,4 +118,4 @@ test("rfc3339_time: strict validation rejects invalid leap dates, ranges and sma
     let tiny: [10]u8 = [0; 10];
     const valid = Rfc3339Time.parse("2026-11-22T01:55:00Z").?;
     expect_eq(valid.format(tiny[0..]) == null, true);
-}
+});

@@ -43,8 +43,8 @@ fn runTest1(): !void {
         alloc,
         "GET",
         "/",
-        &query,
-        &headers,
+        query,
+        headers,
         "",
         creds,
         "us-east-1",
@@ -62,13 +62,13 @@ fn runTest1(): !void {
     expect_eq(std.mem.eql(u8, &res.amz_date, "20150830T123600Z"), true);
     expect_eq(std.mem.eql(u8, res.authorization, expected_auth), true);
 
-    // Verify derived signing key matches AWS SigV4 specification vector
+    // Verify derived signing key matches AWS SigV4 specification vector (20150830 / us-east-1 / service)
     const key = deriveSigningKey("wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY", "20150830", "us-east-1", "service");
     const expected_key: [32]u8 = [
-        0xc4, 0xaf, 0xb1, 0xcc, 0x57, 0x71, 0xd8, 0x71,
-        0x76, 0x3a, 0x39, 0x3e, 0x44, 0xb7, 0x03, 0x57,
-        0x1b, 0x55, 0xcc, 0x28, 0x42, 0x4d, 0x1a, 0x5e,
-        0x86, 0xda, 0x6d, 0x3c, 0x1e, 0x2a, 0x4b, 0x3b,
+        0x93, 0x81, 0x27, 0xb5, 0x33, 0x68, 0x10, 0xdd,
+        0xb6, 0xa5, 0xd6, 0xaf, 0x44, 0x5f, 0xca, 0xc9,
+        0xe3, 0x71, 0xf9, 0xed, 0x41, 0x8e, 0xd3, 0x86,
+        0xb0, 0x22, 0xae, 0xd8, 0x29, 0x01, 0xbe, 0x75,
     ];
     expect_eq(std.mem.eql(u8, &key, &expected_key), true);
 }
@@ -105,8 +105,8 @@ fn runTest2(): !void {
         alloc,
         "PUT",
         "/bucket/my file.txt",
-        &query,
-        &headers,
+        query,
+        headers,
         "UNSIGNED-PAYLOAD",
         creds,
         "us-west-2",
@@ -143,7 +143,7 @@ fn runTest3(): !void {
         "/test file.txt",
         "GET",
         3600,
-        &extra,
+        extra,
         creds,
         "us-east-1",
         "s3",
@@ -171,7 +171,7 @@ fn runTest4(): !void {
     // Empty credentials -> InvalidCredentials
     const bad_creds = SigV4Credentials{ .access_key_id = "", .secret_access_key = "secret" };
     let got_bad_creds = false;
-    * = signRequest(alloc, "GET", "/", &empty_qry, &empty_hdrs, "", bad_creds, "us-east-1", "s3", "20150830T123600Z") catch e => err1: {
+    * = signRequest(alloc, "GET", "/", empty_qry, empty_hdrs, "", bad_creds, "us-east-1", "s3", "20150830T123600Z") catch e => err1: {
         got_bad_creds = (e == S3SignError.InvalidCredentials);
         break :err1 emptySignedResult();
     };
@@ -181,7 +181,7 @@ fn runTest4(): !void {
 
     // Bad timestamp -> InvalidTimestamp
     let got_bad_ts = false;
-    * = signRequest(alloc, "GET", "/", &empty_qry, &empty_hdrs, "", valid_creds, "us-east-1", "s3", "2015-08-30") catch e => err2: {
+    * = signRequest(alloc, "GET", "/", empty_qry, empty_hdrs, "", valid_creds, "us-east-1", "s3", "2015-08-30") catch e => err2: {
         got_bad_ts = (e == S3SignError.InvalidTimestamp);
         break :err2 emptySignedResult();
     };
@@ -189,7 +189,7 @@ fn runTest4(): !void {
 
     // Expiration 0 -> InvalidExpiration
     let got_exp_zero = false;
-    * = presignUrl(alloc, "https", "s3.amazonaws.com", "/k", "GET", 0, &empty_qry, valid_creds, "us-east-1", "s3", "20150830T123600Z") catch e => err3: {
+    * = presignUrl(alloc, "https", "s3.amazonaws.com", "/k", "GET", 0, empty_qry, valid_creds, "us-east-1", "s3", "20150830T123600Z") catch e => err3: {
         got_exp_zero = (e == S3SignError.InvalidExpiration);
         break :err3 emptyMutSlice();
     };
@@ -197,7 +197,7 @@ fn runTest4(): !void {
 
     // Expiration > 604800 -> InvalidExpiration
     let got_exp_over = false;
-    * = presignUrl(alloc, "https", "s3.amazonaws.com", "/k", "GET", 604801, &empty_qry, valid_creds, "us-east-1", "s3", "20150830T123600Z") catch e => err4: {
+    * = presignUrl(alloc, "https", "s3.amazonaws.com", "/k", "GET", 604801, empty_qry, valid_creds, "us-east-1", "s3", "20150830T123600Z") catch e => err4: {
         got_exp_over = (e == S3SignError.InvalidExpiration);
         break :err4 emptyMutSlice();
     };
@@ -205,7 +205,7 @@ fn runTest4(): !void {
 
     // Invalid path (missing leading '/') -> InvalidPath
     let got_bad_path = false;
-    * = signRequest(alloc, "GET", "no-leading-slash", &empty_qry, &empty_hdrs, "", valid_creds, "us-east-1", "s3", "20150830T123600Z") catch e => err5: {
+    * = signRequest(alloc, "GET", "no-leading-slash", empty_qry, empty_hdrs, "", valid_creds, "us-east-1", "s3", "20150830T123600Z") catch e => err5: {
         got_bad_path = (e == S3SignError.InvalidPath);
         break :err5 emptySignedResult();
     };
@@ -232,7 +232,7 @@ fn runTest5(): !void {
         "/object",
         "PUT",
         604800,
-        &empty_qry,
+        empty_qry,
         creds,
         "us-east-1",
         "s3",
@@ -242,22 +242,22 @@ fn runTest5(): !void {
     expect_eq(std.mem.indexOf(u8, url, "X-Amz-Expires=604800") != null, true);
 }
 
-test("s3_signing: AWS official SigV4 vector & deriveSigningKey") {
+test("s3_signing: AWS official SigV4 vector & deriveSigningKey", () => {
     runTest1() catch unreachable;
-}
+});
 
-test("s3_signing: URI encoding, header/query sorting & session token") {
+test("s3_signing: URI encoding, header/query sorting & session token", () => {
     runTest2() catch unreachable;
-}
+});
 
-test("s3_signing: presignUrl complete S3 presigned URL") {
+test("s3_signing: presignUrl complete S3 presigned URL", () => {
     runTest3() catch unreachable;
-}
+});
 
-test("s3_signing: invalid credentials, timestamp, expiration & path rejection") {
+test("s3_signing: invalid credentials, timestamp, expiration & path rejection", () => {
     runTest4() catch unreachable;
-}
+});
 
-test("s3_signing: cap.s3_signing dynamic hub mount & zero memory leaks") {
+test("s3_signing: cap.s3_signing dynamic hub mount & zero memory leaks", () => {
     runTest5() catch unreachable;
-}
+});

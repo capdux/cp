@@ -2,8 +2,7 @@
 // Source: cp/lib/rope/piece_table.cp (Piece Table / Rope core engine with line/col mapping & undo/redo)
 const std = @import("std");
 
-@[Copy, Clone, PartialEq, Eq, Debug, Hash]
-pub enum RopeError {
+pub error RopeError {
     OutOfBounds,
     OutOfMemory,
 }

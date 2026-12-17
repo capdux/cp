@@ -176,7 +176,7 @@ pub fn colIndexToLetters(col_1based: u32, out: []u8): usize? {
 
 /// Converts a Bijective Base-26 spreadsheet column label (case-insensitive, e.g. `"A"`, `"XFD"`)
 /// into its 1-based `u32` column index.
-/// Rejects empty strings, non-ASCII letters, and values overflowing `u32::MAX` (`"FXSHRXW"`).
+/// Rejects empty strings, non-ASCII letters, and values overflowing `u32::MAX` (`"MWLQKWU"`).
 pub fn lettersToColIndex(letters: []const u8): u32? {
     if (letters.len == 0) {
         return null;

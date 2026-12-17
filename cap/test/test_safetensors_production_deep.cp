@@ -13,7 +13,7 @@ import {
     parseSafetensors,
 } from "cap:safetensors";
 
-test("bf16 and f16 IEEE-754 precision, zero, negative, Inf and NaN") {
+test("bf16 and f16 IEEE-754 precision, zero, negative, Inf and NaN", () => {
     // BF16 round-to-nearest-even & special values
     expect_eq(f32ToBf16(0.0), @as(u16, 0x0000));
     expect_eq(f32ToBf16(-0.0), @as(u16, 0x8000));
@@ -51,9 +51,9 @@ test("bf16 and f16 IEEE-754 precision, zero, negative, Inf and NaN") {
     expect_eq(dtypeSize(.BF16), @as(usize, 2));
     expect_eq(dtypeSize(.F32), @as(usize, 4));
     expect_eq(dtypeSize(.F64), @as(usize, 8));
-}
+});
 
-test("SafetensorsBuilder multi-tensor roundtrip with metadata and zero-copy view") {
+test("SafetensorsBuilder multi-tensor roundtrip with metadata and zero-copy view", () => {
     const alloc = std.testing.allocator;
     let builder = SafetensorsBuilder.init(alloc);
     defer builder.deinit();
@@ -94,9 +94,9 @@ test("SafetensorsBuilder multi-tensor roundtrip with metadata and zero-copy view
     expect_eq(step.data.len, @as(usize, 12));
     expect_eq(std.mem.readInt(i32, step.data[0..4], .little), @as(i32, 10));
     expect_eq(std.mem.readInt(i32, step.data[4..8], .little), @as(i32, -20));
-}
+});
 
-test("tensorAsF32 decodes F32, BF16 and F16 tensors") {
+test("tensorAsF32 decodes F32, BF16 and F16 tensors", () => {
     const alloc = std.testing.allocator;
     let builder = SafetensorsBuilder.init(alloc);
     defer builder.deinit();
@@ -127,7 +127,7 @@ test("tensorAsF32 decodes F32, BF16 and F16 tensors") {
     expect_eq(f16_out[1], @as(f32, -2.5));
     expect_eq(f16_out[2], @as(f32, 3.25));
     expect_eq(f16_out[3], @as(f32, 0.5));
-}
+});
 
 fn makeRawSafetensors(alloc: std.mem.Allocator, header_json: []const u8, payload_len: usize): ![]u8 {
     let buf = try alloc.alloc(u8, 8 + header_json.len + payload_len);
@@ -137,7 +137,7 @@ fn makeRawSafetensors(alloc: std.mem.Allocator, header_json: []const u8, payload
     return buf;
 }
 
-test("security validation: oversized header, out-of-bounds offsets, shape mismatch, overlap") {
+test("security validation: oversized header, out-of-bounds offsets, shape mismatch, overlap", () => {
     const alloc = std.testing.allocator;
 
     // 1. Oversized header (> 100 MiB)
@@ -179,9 +179,9 @@ test("security validation: oversized header, out-of-bounds offsets, shape mismat
         if (e == error.OverlappingTensors) { got_ovl = true; }
     };
     expect_eq(got_ovl, true);
-}
+});
 
-test("cap.safetensors dynamic mount and zero-leak allocator check") {
+test("cap.safetensors dynamic mount and zero-leak allocator check", () => {
     const alloc = std.testing.allocator;
     let builder = cap.safetensors.SafetensorsBuilder.init(alloc);
     defer builder.deinit();
@@ -199,4 +199,4 @@ test("cap.safetensors dynamic mount and zero-leak allocator check") {
     defer alloc.free(vals);
     expect_eq(vals[0], @as(f32, 7.0));
     expect_eq(vals[1], @as(f32, -9.0));
-}
+});

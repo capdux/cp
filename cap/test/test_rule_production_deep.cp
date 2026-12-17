@@ -23,7 +23,7 @@ import {
     RuleEngine,
 } from "cap:finance";
 
-test("cap:rule - composite condition AST & Int vs Float numeric comparison") {
+test("cap:rule - composite condition AST & Int vs Float numeric comparison", () => {
     const alloc = std.testing.allocator;
     let engine = RuleEngine.init(alloc);
     defer engine.deinit();
@@ -36,9 +36,9 @@ test("cap:rule - composite condition AST & Int vs Float numeric comparison") {
         Condition.cmp("role", .Eq, FactValue.Str("admin")),
     ];
     const and_items = [
-        Condition.inList("country", &countries),
+        Condition.inList("country", countries),
         Condition.cmp("score", .Gte, FactValue.Float(85.5)),
-        Condition.orAny(&or_items),
+        Condition.orAny(or_items),
         Condition.notExpr(&blocked_cmp),
         Condition.exists("kyc_level"),
         Condition.cmp("route", .StartsWith, FactValue.Str("/api/v2")),
@@ -48,7 +48,7 @@ test("cap:rule - composite condition AST & Int vs Float numeric comparison") {
         id: "fraud-allow",
         name: "Allow Verified Corporate Flow",
         salience: 50,
-        condition: Condition.andAll(&and_items),
+        condition: Condition.andAll(and_items),
         action_tag: "ALLOW",
         action_payload: "tier=trusted",
     })?;
@@ -91,9 +91,9 @@ test("cap:rule - composite condition AST & Int vs Float numeric comparison") {
 
     expect_eq(report2.matched.len, 1);
     expect_eq(std.mem.eql(u8, report2.matched[0].rule_id, "float-int-match"), true);
-}
+});
 
-test("cap:rule - salience ordering & activation_group short-circuit across groups") {
+test("cap:rule - salience ordering & activation_group short-circuit across groups", () => {
     const alloc = std.testing.allocator;
     let engine = RuleEngine.init(alloc);
     defer engine.deinit();
@@ -166,9 +166,9 @@ test("cap:rule - salience ordering & activation_group short-circuit across group
     const top = report.topAction().?;
     expect_eq(std.mem.eql(u8, top.action_tag, "PRICE_VIP"), true);
     expect_eq(std.mem.eql(u8, top.action_payload, "70"), true);
-}
+});
 
-test("cap:rule - setEnabled toggle, missing-field safety & DuplicateRuleId/RuleNotFound") {
+test("cap:rule - setEnabled toggle, missing-field safety & DuplicateRuleId/RuleNotFound", () => {
     const alloc = std.testing.allocator;
     let engine = RuleEngine.init(alloc);
     defer engine.deinit();
@@ -186,7 +186,7 @@ test("cap:rule - setEnabled toggle, missing-field safety & DuplicateRuleId/RuleN
         id: "r-in",
         name: "InList Route",
         salience: 40,
-        condition: Condition.inList("mode", &list_vals),
+        condition: Condition.inList("mode", list_vals),
         action_tag: "ACT_IN",
         action_payload: "2",
     })?;
@@ -236,9 +236,9 @@ test("cap:rule - setEnabled toggle, missing-field safety & DuplicateRuleId/RuleN
     defer r3.deinit();
     expect_eq(r3.matched.len, 0);
     expect_eq(r3.evaluated_count, 1); // only r-main was enabled
-}
+});
 
-test("cap:rule - MaxDepthExceeded (>32 nested layers) & zero memory leaks") {
+test("cap:rule - MaxDepthExceeded (>32 nested layers) & zero memory leaks", () => {
     const alloc = std.testing.allocator;
     let engine = RuleEngine.init(alloc);
     defer engine.deinit();
@@ -271,9 +271,9 @@ test("cap:rule - MaxDepthExceeded (>32 nested layers) & zero memory leaks") {
         }
     };
     expect_eq(depth_err, true);
-}
+});
 
-test("cap:rule - dynamic mounting via `import cap from \"cap\"; cap.rule`") {
+test("cap:rule - dynamic mounting via `import cap from \"cap\"; cap.rule`", () => {
     const alloc = std.testing.allocator;
     let engine = cap.finance.RuleEngine.init(alloc);
     defer engine.deinit();
@@ -282,7 +282,7 @@ test("cap:rule - dynamic mounting via `import cap from \"cap\"; cap.rule`") {
         id: "dyn-1",
         name: "Dynamic Mount Rule",
         salience: 99,
-        condition: cap.finance.Condition.cmp("env", .Eq, cap.finance.FactValue.Str("prod")),
+        condition: cap.finance.Condition.cmp("env", .Eq, FactValue.Str("prod")),
         action_tag: "ROUTE_PROD",
         action_payload: "cluster-a",
     })?;
@@ -298,4 +298,4 @@ test("cap:rule - dynamic mounting via `import cap from \"cap\"; cap.rule`") {
     const top = report.topAction().?;
     expect_eq(std.mem.eql(u8, top.action_tag, "ROUTE_PROD"), true);
     expect_eq(std.mem.eql(u8, top.action_payload, "cluster-a"), true);
-}
+});

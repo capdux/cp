@@ -8,7 +8,7 @@ import {
     SitemapIter,
 } from "cap:http";
 
-test("robots_txt: matchRobotsPattern wildcards, $ end anchor and specificity length") {
+test("robots_txt: matchRobotsPattern wildcards, $ end anchor and specificity length", () => {
     expect_eq(matchRobotsPattern("/admin", "/admin/settings").?, 6);
     expect_eq(matchRobotsPattern("/admin$", "/admin").?, 7);
     expect_eq(matchRobotsPattern("/admin$", "/admin/settings") == null, true);
@@ -20,9 +20,9 @@ test("robots_txt: matchRobotsPattern wildcards, $ end anchor and specificity len
     expect_eq(matchRobotsPattern("/$", "/").?, 2);
     expect_eq(matchRobotsPattern("/$", "/index.html") == null, true);
     expect_eq(matchRobotsPattern("", "/anything") == null, true);
-}
+});
 
-test("robots_txt: RFC 9309 most-specific User-agent selection and wildcard fallback") {
+test("robots_txt: RFC 9309 most-specific User-agent selection and wildcard fallback", () => {
     const txt =
         "\xEF\xBB\xBF" ++
         "# global rules\n" ++
@@ -49,9 +49,9 @@ test("robots_txt: RFC 9309 most-specific User-agent selection and wildcard fallb
     // Googlebot-Image 比 Googlebot 更具体
     expect_eq(isAllowed(txt, "Googlebot-Image/1.0", "/index.html"), false);
     expect_eq(isAllowed(txt, "Googlebot-Image/1.0", "/images/logo.png"), true);
-}
+});
 
-test("robots_txt: equal-length Allow beats Disallow and empty Disallow allows all") {
+test("robots_txt: equal-length Allow beats Disallow and empty Disallow allows all", () => {
     const txt =
         "User-agent: *\n" ++
         "Disallow: /page\n" ++
@@ -66,9 +66,9 @@ test("robots_txt: equal-length Allow beats Disallow and empty Disallow allows al
 
     // 空 Disallow: 表示全部允许
     expect_eq(isAllowed(txt, "OpenBot", "/anything/at/all"), true);
-}
+});
 
-test("robots_txt: crawlDelaySec per-group extraction and invalid value guard") {
+test("robots_txt: crawlDelaySec per-group extraction and invalid value guard", () => {
     const txt =
         "User-agent: *\r\n" ++
         "Crawl-delay: 10 # default delay\r\n" ++
@@ -83,9 +83,9 @@ test("robots_txt: crawlDelaySec per-group extraction and invalid value guard") {
     expect_eq(crawlDelaySec(txt, "FastBot/1.0").?, 2);
     expect_eq(crawlDelaySec(txt, "BadDelayBot") == null, true);
     expect_eq(crawlDelaySec("", "AnyBot") == null, true);
-}
+});
 
-test("robots_txt: SitemapIter extracts all Sitemap URLs with comments and CRLF") {
+test("robots_txt: SitemapIter extracts all Sitemap URLs with comments and CRLF", () => {
     const txt =
         "\xEF\xBB\xBF" ++
         "User-agent: *\r\n" ++
@@ -103,4 +103,4 @@ test("robots_txt: SitemapIter extracts all Sitemap URLs with comments and CRLF")
     expect_eq(std.mem.eql(u8, s2, "https://example.com/sitemap-news.xml"), true);
 
     expect_eq(it.next() == null, true);
-}
+});

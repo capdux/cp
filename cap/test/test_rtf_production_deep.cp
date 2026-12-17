@@ -87,7 +87,7 @@ test("3. extractRtfText skips fonttbl/colortbl/ignorable * destinations and pres
         "{\\fonttbl{\\f0 Times New Roman;}}" +
         "{\\colortbl;\\red255\\green0\\blue0;}" +
         "{\\*\\generator CustomGen 1.0;}" +
-        "Hello\\~World!\\parLine\\tabTwo\\\\\\{ok\\}}";
+        "Hello\\~World!\\par Line\\tab Two\\\\\\{ok\\}}";
 
     let out: [128]u8 = undefined;
     if (n := extractRtfText(doc, out[0..128])) {

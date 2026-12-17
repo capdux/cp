@@ -321,12 +321,12 @@ pub fn smoothPath(
     path: []const Point2,
     circles: []const CircleObstacle,
     rects: []const RectObstacle,
-    out_path: *[]Point2,
+    out_path: []Point2,
 ): usize {
-    if (path.len == 0 || out_path.*.len == 0) {
+    if (path.len == 0 || out_path.len == 0) {
         return 0;
     }
-    out_path.*[0] = path[0];
+    out_path[0] = path[0];
     if (path.len == 1) {
         return 1;
     }
@@ -334,7 +334,7 @@ pub fn smoothPath(
     let out_len: usize = 1;
     let cur: usize = 0;
     while (cur + 1 < path.len) {
-        if (out_len >= out_path.*.len) {
+        if (out_len >= out_path.len) {
             return 0;
         }
         let next_idx: usize = cur + 1;
@@ -346,7 +346,7 @@ pub fn smoothPath(
             }
             target -= 1;
         }
-        out_path.*[out_len] = path[next_idx];
+        out_path[out_len] = path[next_idx];
         out_len += 1;
         cur = next_idx;
     }
@@ -381,17 +381,21 @@ fn validateObstacles(circles: []const CircleObstacle, rects: []const RectObstacl
 }
 
 /// Propagates cost reductions down the tree after an RRT* rewire operation (zero-alloc).
-fn propagateTreeCosts(nodes_pool: *[]RrtNode, node_count: usize) {
+fn propagateTreeCosts(nodes_pool: []RrtNode, node_count: usize) {
     let pass: usize = 0;
     while (pass < node_count) {
         let changed: bool = false;
         let k: usize = 1;
         while (k < node_count) {
-            const p = nodes_pool.*[k].parent;
+            const p = nodes_pool[k].parent;
             if (p != RRT_NO_PARENT && (p as usize) < node_count) {
-                const new_c = nodes_pool.*[p as usize].cost + dist2(nodes_pool.*[p as usize].pos, nodes_pool.*[k].pos);
-                if (new_c + 1.0e-12 < nodes_pool.*[k].cost) {
-                    nodes_pool.*[k].cost = new_c;
+                const new_c = nodes_pool[p as usize].cost + dist2(nodes_pool[p as usize].pos, nodes_pool[k].pos);
+                if (new_c + 1.0e-12 < nodes_pool[k].cost) {
+                    nodes_pool[k] = RrtNode {
+                        pos: nodes_pool[k].pos,
+                        parent: p,
+                        cost: new_c,
+                    };
                     changed = true;
                 }
             }
@@ -415,8 +419,8 @@ pub fn planRrt2D(
     circles: []const CircleObstacle,
     rects: []const RectObstacle,
     cfg: RrtConfig,
-    nodes_pool: *[]RrtNode,
-    path_out: *[]Point2,
+    nodes_pool: []RrtNode,
+    path_out: []Point2,
 ): RrtResult? {
     if (
         !pointFinite(start) ||
@@ -452,12 +456,12 @@ pub fn planRrt2D(
     ) {
         return null;
     }
-    if (nodes_pool.*.len < 2 || path_out.*.len < 2) {
+    if (nodes_pool.len < 2 || path_out.len < 2) {
         return null;
     }
 
     // Initialize root node.
-    nodes_pool.*[0] = RrtNode {
+    nodes_pool[0] = RrtNode {
         pos: start,
         parent: RRT_NO_PARENT,
         cost: 0.0,
@@ -467,7 +471,7 @@ pub fn planRrt2D(
     // Degenerate case: start == goal.
     const direct_dist = dist2(start, goal);
     if (direct_dist <= 1.0e-12) {
-        path_out.*[0] = start;
+        path_out[0] = start;
         return RrtResult {
             found: true,
             node_count: 1,
@@ -479,13 +483,13 @@ pub fn planRrt2D(
 
     // Fast path: unobstructed straight line from start to goal.
     if (isSegmentCollisionFree(start, goal, circles, rects)) {
-        nodes_pool.*[1] = RrtNode {
+        nodes_pool[1] = RrtNode {
             pos: goal,
             parent: 0,
             cost: direct_dist,
         };
-        path_out.*[0] = start;
-        path_out.*[1] = goal;
+        path_out[0] = start;
+        path_out[1] = goal;
         return RrtResult {
             found: true,
             node_count: 2,
@@ -501,7 +505,7 @@ pub fn planRrt2D(
     let iterations: usize = 0;
 
     let iter: usize = 0;
-    while (iter < cfg.max_iterations && node_count < nodes_pool.*.len) {
+    while (iter < cfg.max_iterations && node_count < nodes_pool.len) {
         iterations = iter + 1;
 
         // 1. Sample random point in bounds (with goal_bias probability of sampling goal).
@@ -522,10 +526,10 @@ pub fn planRrt2D(
 
         // 2. Find nearest node in tree.
         let nearest_idx: usize = 0;
-        let nearest_d2: f64 = distSq2(nodes_pool.*[0].pos, sample);
+        let nearest_d2: f64 = distSq2(nodes_pool[0].pos, sample);
         let k: usize = 1;
         while (k < node_count) {
-            const d2 = distSq2(nodes_pool.*[k].pos, sample);
+            const d2 = distSq2(nodes_pool[k].pos, sample);
             if (d2 < nearest_d2) {
                 nearest_d2 = d2;
                 nearest_idx = k;
@@ -534,7 +538,7 @@ pub fn planRrt2D(
         }
 
         // 3. Steer from nearest node toward sample by at most step_size.
-        const nearest_pos = nodes_pool.*[nearest_idx].pos;
+        const nearest_pos = nodes_pool[nearest_idx].pos;
         const d_step = @sqrt(nearest_d2);
         if (d_step <= 1.0e-12) {
             iter += 1;
@@ -556,17 +560,17 @@ pub fn planRrt2D(
 
         // 4. Choose parent (nearest for RRT; min-cost collision-free neighbor for RRT*).
         let best_parent: usize = nearest_idx;
-        let best_cost: f64 = nodes_pool.*[nearest_idx].cost + dist2(nearest_pos, new_pos);
+        let best_cost: f64 = nodes_pool[nearest_idx].cost + dist2(nearest_pos, new_pos);
 
         if (cfg.use_rrt_star && cfg.rewire_radius > 0.0) {
             const r2 = cfg.rewire_radius * cfg.rewire_radius;
             k = 0;
             while (k < node_count) {
-                const d2 = distSq2(nodes_pool.*[k].pos, new_pos);
+                const d2 = distSq2(nodes_pool[k].pos, new_pos);
                 if (d2 <= r2) {
-                    const cand_cost = nodes_pool.*[k].cost + @sqrt(d2);
+                    const cand_cost = nodes_pool[k].cost + @sqrt(d2);
                     if (cand_cost + 1.0e-12 < best_cost) {
-                        if (isSegmentCollisionFree(nodes_pool.*[k].pos, new_pos, circles, rects)) {
+                        if (isSegmentCollisionFree(nodes_pool[k].pos, new_pos, circles, rects)) {
                             best_parent = k;
                             best_cost = cand_cost;
                         }
@@ -578,7 +582,7 @@ pub fn planRrt2D(
 
         // 5. Insert new node.
         const new_idx = node_count;
-        nodes_pool.*[new_idx] = RrtNode {
+        nodes_pool[new_idx] = RrtNode {
             pos: new_pos,
             parent: best_parent as u32,
             cost: best_cost,
@@ -592,13 +596,16 @@ pub fn planRrt2D(
             k = 0;
             while (k < new_idx) {
                 if (k != best_parent) {
-                    const d2 = distSq2(new_pos, nodes_pool.*[k].pos);
+                    const d2 = distSq2(new_pos, nodes_pool[k].pos);
                     if (d2 <= r2) {
                         const via_new = best_cost + @sqrt(d2);
-                        if (via_new + 1.0e-12 < nodes_pool.*[k].cost) {
-                            if (isSegmentCollisionFree(new_pos, nodes_pool.*[k].pos, circles, rects)) {
-                                nodes_pool.*[k].parent = new_idx as u32;
-                                nodes_pool.*[k].cost = via_new;
+                        if (via_new + 1.0e-12 < nodes_pool[k].cost) {
+                            if (isSegmentCollisionFree(new_pos, nodes_pool[k].pos, circles, rects)) {
+                                nodes_pool[k] = RrtNode {
+                                    pos: nodes_pool[k].pos,
+                                    parent: new_idx as u32,
+                                    cost: via_new,
+                                };
                                 any_rewired = true;
                             }
                         }
@@ -609,8 +616,8 @@ pub fn planRrt2D(
             if (any_rewired) {
                 propagateTreeCosts(nodes_pool, node_count);
                 if (best_goal_idx != RRT_NO_PARENT) {
-                    best_goal_cost = nodes_pool.*[best_goal_idx as usize].cost +
-                        dist2(nodes_pool.*[best_goal_idx as usize].pos, goal);
+                    best_goal_cost = nodes_pool[best_goal_idx as usize].cost +
+                        dist2(nodes_pool[best_goal_idx as usize].pos, goal);
                 }
             }
         }
@@ -618,7 +625,7 @@ pub fn planRrt2D(
         // 7. Check goal connection.
         const d_goal = dist2(new_pos, goal);
         if (d_goal <= cfg.goal_tolerance && isSegmentCollisionFree(new_pos, goal, circles, rects)) {
-            const total = nodes_pool.*[new_idx].cost + d_goal;
+            const total = nodes_pool[new_idx].cost + d_goal;
             if (best_goal_idx == RRT_NO_PARENT || total < best_goal_cost) {
                 best_goal_idx = new_idx as u32;
                 best_goal_cost = total;
@@ -649,28 +656,28 @@ pub fn planRrt2D(
         if (chain_len > node_count) {
             return null;
         }
-        cur = nodes_pool.*[cur as usize].parent;
+        cur = nodes_pool[cur as usize].parent;
     }
 
-    const need_goal_append = dist2(nodes_pool.*[best_goal_idx as usize].pos, goal) > 1.0e-12;
+    const need_goal_append = dist2(nodes_pool[best_goal_idx as usize].pos, goal) > 1.0e-12;
     const total_pts = if (need_goal_append) chain_len + 1 else chain_len;
-    if (total_pts > path_out.*.len) {
+    if (total_pts > path_out.len) {
         return null;
     }
 
     if (need_goal_append) {
-        path_out.*[total_pts - 1] = goal;
+        path_out[total_pts - 1] = goal;
     }
 
     let write_pos: usize = chain_len;
     cur = best_goal_idx;
     while (cur != RRT_NO_PARENT) {
         write_pos -= 1;
-        path_out.*[write_pos] = nodes_pool.*[cur as usize].pos;
-        cur = nodes_pool.*[cur as usize].parent;
+        path_out[write_pos] = nodes_pool[cur as usize].pos;
+        cur = nodes_pool[cur as usize].parent;
     }
 
-    const final_cost = pathLength(path_out.*[0..total_pts]);
+    const final_cost = pathLength(path_out[0..total_pts]);
     return RrtResult {
         found: true,
         node_count: node_count,

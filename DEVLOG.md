@@ -363,3 +363,8 @@
 
 - **思路**：在 `error_flow.rs` 与 `stmt.rs` 查表 `class_defs`/`enum_defs` 为 `void` 字段/变体精准发射 `{}`；在 `ops.rs` 对不可变借用空数组 `&[]` 直接发射 `&.{}` 消除 `(&&.{})` 报错。
 - **验证**：Release `cpc` 原子部署生效，`testCpcVoidUnionLitAndEmptySliceBorrow.cp` (2/2) + `test_pgwire` (5/5) + `test_otlp` (5/5) 全绿，已提交推送。
+
+## 2026-12-18 (Batch 51b) — R/S Domain (S3/Safetensors/Rego/Rope/Reed-Solomon/RPC/SAT) (35/35) 深度套件全绿
+
+- **思路**：清扫 35 个 R/S 领域深度套件（原 16/35 → **35/35 PASS**），修复 `lib/http/router.cp` `addRoute` use-after-move（解除 `cap:http` 冷缓存阻断）、`lib/ds/rope_.cp` 错误集、`lib/net/rip.cp` 与 `lib/graph/rrt.cp` 等 5 个标准库文件及 18 个测试套件。
+- **验证**：35 个深度套件联合跑测 **35/35 PASS**（32.5s），已提交推送。

@@ -62,8 +62,8 @@ test("1. Unobstructed direct path & obstacle avoidance around large circle + rec
         empty_c[0..],
         empty_r[0..],
         RrtConfig.defaultRrt(),
-        &pool,
-        &path_out,
+        pool,
+        path_out,
     ) ?? unreachable;
     expect_eq(direct.found, true);
     expect_eq(direct.path_len, 2);
@@ -87,7 +87,7 @@ test("1. Unobstructed direct path & obstacle avoidance around large circle + rec
     cfg.max_iterations = 2000;
     cfg.seed = 101;
 
-    const res = planRrt2D(start, goal, bounds, circles[0..], rects[0..], cfg, &big_pool, &big_path) ?? unreachable;
+    const res = planRrt2D(start, goal, bounds, circles[0..], rects[0..], cfg, big_pool, big_path) ?? unreachable;
     expect_eq(res.found, true);
     expect_eq(res.path_len >= 3, true);
     expect_eq(big_pool_arr[0].parent, RRT_NO_PARENT);
@@ -122,7 +122,7 @@ test("2. RRT* rewiring produces path cost <= naive RRT with identical seed", () 
     cfg_rrt.max_iterations = 800;
     cfg_rrt.seed = 2026;
 
-    const rrt_res = planRrt2D(start, goal, bounds, circles[0..], rects[0..], cfg_rrt, &pool_rrt, &path_rrt) ?? unreachable;
+    const rrt_res = planRrt2D(start, goal, bounds, circles[0..], rects[0..], cfg_rrt, pool_rrt, path_rrt) ?? unreachable;
     expect_eq(rrt_res.found, true);
     expect_eq(verifyPathCollisionFree(path_rrt_arr[0..rrt_res.path_len], circles[0..], rects[0..]), true);
 
@@ -139,7 +139,7 @@ test("2. RRT* rewiring produces path cost <= naive RRT with identical seed", () 
     cfg_star.max_iterations = 800;
     cfg_star.seed = 2026;
 
-    const star_res = planRrt2D(start, goal, bounds, circles[0..], rects[0..], cfg_star, &pool_star, &path_star) ?? unreachable;
+    const star_res = planRrt2D(start, goal, bounds, circles[0..], rects[0..], cfg_star, pool_star, path_star) ?? unreachable;
     expect_eq(star_res.found, true);
     expect_eq(verifyPathCollisionFree(path_star_arr[0..star_res.path_len], circles[0..], rects[0..]), true);
     expect_eq(star_res.total_cost <= rrt_res.total_cost + 1.0e-9, true);
@@ -164,7 +164,7 @@ test("3. smoothPath significantly shortens zigzag path while staying strictly co
 
     let smooth_arr: [16]Point2 = std.mem.zeroes([16]Point2);
     let smooth_out: []Point2 = smooth_arr[0..];
-    const s_len = smoothPath(zigzag[0..], circles[0..], rects[0..], &smooth_out);
+    const s_len = smoothPath(zigzag[0..], circles[0..], rects[0..], smooth_out);
 
     expect_eq(s_len >= 2, true);
     expect_eq(s_len < zigzag.len, true);
@@ -199,7 +199,7 @@ test("4. Completely enclosed goal is unreachable and safely returns found == fal
     cfg.max_iterations = 400;
     cfg.seed = 99;
 
-    const res = planRrt2D(start, goal, bounds, empty_c[0..], walls[0..], cfg, &pool, &path_out) ?? unreachable;
+    const res = planRrt2D(start, goal, bounds, empty_c[0..], walls[0..], cfg, pool, path_out) ?? unreachable;
     expect_eq(res.found, false);
     expect_eq(res.path_len, 0);
     expect_eq(res.node_count >= 1, true);
@@ -228,8 +228,8 @@ test("5. Deterministic reproduction with identical seed", () => {
     let pool2: []RrtNode = pool2_arr[0..];
     let path2: []Point2 = path2_arr[0..];
 
-    const r1 = planRrt2D(start, goal, bounds, circles[0..], empty_r[0..], cfg, &pool1, &path1) ?? unreachable;
-    const r2 = planRrt2D(start, goal, bounds, circles[0..], empty_r[0..], cfg, &pool2, &path2) ?? unreachable;
+    const r1 = planRrt2D(start, goal, bounds, circles[0..], empty_r[0..], cfg, pool1, path1) ?? unreachable;
+    const r2 = planRrt2D(start, goal, bounds, circles[0..], empty_r[0..], cfg, pool2, path2) ?? unreachable;
 
     expect_eq(r1.found, r2.found);
     expect_eq(r1.node_count, r2.node_count);
@@ -275,20 +275,20 @@ test("6. Geometry primitives & defensive guards (in-obstacle, out-of-bounds, bad
     let tiny_path: []Point2 = tiny_path_arr[0..];
 
     // Start inside obstacle
-    expect_eq(planRrt2D(start, goal, bounds, circles[0..], empty_r[0..], RrtConfig.defaultRrt(), &pool, &path_out) == null, true);
+    expect_eq(planRrt2D(start, goal, bounds, circles[0..], empty_r[0..], RrtConfig.defaultRrt(), pool, path_out) == null, true);
     // Goal out of bounds
-    expect_eq(planRrt2D(start, Point2 { x: 12.0, y: 5.0 }, bounds, empty_c[0..], empty_r[0..], RrtConfig.defaultRrt(), &pool, &path_out) == null, true);
+    expect_eq(planRrt2D(start, Point2 { x: 12.0, y: 5.0 }, bounds, empty_c[0..], empty_r[0..], RrtConfig.defaultRrt(), pool, path_out) == null, true);
     // Invalid bounds
-    expect_eq(planRrt2D(start, goal, bad_bounds, empty_c[0..], empty_r[0..], RrtConfig.defaultRrt(), &pool, &path_out) == null, true);
+    expect_eq(planRrt2D(start, goal, bad_bounds, empty_c[0..], empty_r[0..], RrtConfig.defaultRrt(), pool, path_out) == null, true);
     // Pool or path buffer too small
-    expect_eq(planRrt2D(start, goal, bounds, empty_c[0..], empty_r[0..], RrtConfig.defaultRrt(), &tiny_pool, &path_out) == null, true);
-    expect_eq(planRrt2D(start, goal, bounds, empty_c[0..], empty_r[0..], RrtConfig.defaultRrt(), &pool, &tiny_path) == null, true);
+    expect_eq(planRrt2D(start, goal, bounds, empty_c[0..], empty_r[0..], RrtConfig.defaultRrt(), tiny_pool, path_out) == null, true);
+    expect_eq(planRrt2D(start, goal, bounds, empty_c[0..], empty_r[0..], RrtConfig.defaultRrt(), pool, tiny_path) == null, true);
     // NaN coordinate
     const zero_f: f64 = 0.0;
     const nan_f: f64 = zero_f / zero_f;
-    expect_eq(planRrt2D(Point2 { x: nan_f, y: 1.0 }, goal, bounds, empty_c[0..], empty_r[0..], RrtConfig.defaultRrt(), &pool, &path_out) == null, true);
+    expect_eq(planRrt2D(Point2 { x: nan_f, y: 1.0 }, goal, bounds, empty_c[0..], empty_r[0..], RrtConfig.defaultRrt(), pool, path_out) == null, true);
     // Invalid config (step_size <= 0)
     let bad_cfg = RrtConfig.defaultRrt();
     bad_cfg.step_size = 0.0;
-    expect_eq(planRrt2D(start, goal, bounds, empty_c[0..], empty_r[0..], bad_cfg, &pool, &path_out) == null, true);
+    expect_eq(planRrt2D(start, goal, bounds, empty_c[0..], empty_r[0..], bad_cfg, pool, path_out) == null, true);
 });

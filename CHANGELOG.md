@@ -377,3 +377,6 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 50a)
 - `cpc/src/codegen/{expr/error_flow.rs,stmt.rs,expr/ops.rs}`（已同步 `cpc_dev` 并原子部署 Release `cpc`）：识别 `union(enum)` / `enum` 无载荷或 `void` 变体字段将 `{}` 发射为 `{}` 而非 `.{}`；`Expr::Borrow` 对空 `Expr::Array` 直接返回 `&.{}` 消除 `(&&.{})` 双取址。
+
+### 修改 (Changed — 2026-12-18 Batch 51b)
+- `lib/http/router.cp`、`lib/ds/rope_.cp`、`lib/net/rip.cp`、`lib/graph/rrt.cp`、`lib/codec/roman.cp` 与 18 个 `test_{radix,reed_solomon,resolver_path_name,rfc3339_time,rip,robots_txt,roman,rope,rope_text,rrt,rtcp,rtf,rule,s3_*,safetensors,sat}_production_deep.cp`：修复 `http/router.cp` `addRoute` 所有权移动解封冷缓存、`RopeError` 错误集、`rip`/`rrt` 切片签名与 Reed-Solomon/Roman/S3/RTF 测试向量，R/S 领域深度矩阵 **35/35 PASS**（原 16/35）。

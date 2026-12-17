@@ -5,7 +5,7 @@ import { test, expect_eq } from "cap:test";
 import { Rope, RopeError } from "cap:ds";
 import cap from "cap";
 
-test "rope_text: large fromSlice and random insert/delete with zero leaks" {
+test("rope_text: large fromSlice and random insert/delete with zero leaks", () => {
     const alloc = std.testing.allocator;
     let buf = std.ArrayList(u8).empty;
     defer buf.deinit(alloc);
@@ -38,9 +38,9 @@ test "rope_text: large fromSlice and random insert/delete with zero leaks" {
     const out = try r.toString(alloc);
     defer alloc.free(out);
     try std.testing.expectEqualSlices(u8, buf.items, out);
-}
+});
 
-test "rope_text: multi-line lineCount and O(log N) lineAt" {
+test("rope_text: multi-line lineCount and O(log N) lineAt", () => {
     const alloc = std.testing.allocator;
     const text = "alpha line 0\nbeta line 1 with more text to span multiple leaves\ngamma line 2\n\nepsilon line 4";
     let r = try Rope.fromSlice(alloc, text);
@@ -78,9 +78,9 @@ test "rope_text: multi-line lineCount and O(log N) lineAt" {
     const nl1 = try r.lineAt(alloc, 1);
     defer alloc.free(nl1);
     try std.testing.expectEqualSlices(u8, "insertedline 0", nl1);
-}
+});
 
-test "rope_text: sliceRange, charAt, and toString reconstruction" {
+test("rope_text: sliceRange, charAt, and toString reconstruction", () => {
     const alloc = std.testing.allocator;
     let r = Rope.init(alloc);
     defer r.deinit();
@@ -106,9 +106,9 @@ test "rope_text: sliceRange, charAt, and toString reconstruction" {
     const full = try r.toString(alloc);
     defer alloc.free(full);
     try std.testing.expectEqualSlices(u8, "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789", full);
-}
+});
 
-test "rope_text: bounds and invalid range error interception" {
+test("rope_text: bounds and invalid range error interception", () => {
     const alloc = std.testing.allocator;
     let r = try Rope.fromSlice(alloc, "hello world");
     defer r.deinit();
@@ -120,9 +120,9 @@ test "rope_text: bounds and invalid range error interception" {
     try std.testing.expectError(RopeError.InvalidRange, r.sliceRange(alloc, 8, 2));
     try std.testing.expectError(RopeError.OutOfBounds, r.sliceRange(alloc, 0, 12));
     try std.testing.expectError(RopeError.OutOfBounds, r.lineAt(alloc, 1));
-}
+});
 
-test "rope_text: dynamic cap.rope_text mount and full delete to empty" {
+test("rope_text: dynamic cap.rope_text mount and full delete to empty", () => {
     const alloc = std.testing.allocator;
     let r = try cap.ds.Rope.fromSlice(alloc, "dynamic\nmount\ncheck");
     defer r.deinit();
@@ -138,4 +138,4 @@ test "rope_text: dynamic cap.rope_text mount and full delete to empty" {
     const empty_str = try r.toString(alloc);
     defer alloc.free(empty_str);
     expect_eq(empty_str.len, 0);
-}
+});

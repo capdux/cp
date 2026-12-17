@@ -35,7 +35,7 @@ fn pickSnippet(idx: usize): []const u8 {
     return "Z";
 }
 
-test("1. Randomized insert/deleteRange/replaceRange Equivalence vs ArrayList(u8)") {
+test("1. Randomized insert/deleteRange/replaceRange Equivalence vs ArrayList(u8)", () => {
     const alloc = std.testing.allocator;
     const seed_text = "alpha\nbeta\ngamma\ndelta\n";
     let rope = try RopeText.initFromText(alloc, seed_text);
@@ -85,9 +85,9 @@ test("1. Randomized insert/deleteRange/replaceRange Equivalence vs ArrayList(u8)
     const final_str = try rope.toString(alloc);
     defer alloc.free(final_str);
     try std.testing.expectEqualStrings(ref_buf.items, final_str);
-}
+});
 
-test("2. Multi-line lineCount, getLine, offsetToLineCol & lineColToOffset (LF & CRLF)") {
+test("2. Multi-line lineCount, getLine, offsetToLineCol & lineColToOffset (LF & CRLF)", () => {
     const alloc = std.testing.allocator;
     let rope = try RopeText.initFromText(alloc, "first\r\n\nthird line");
     defer rope.deinit();
@@ -125,9 +125,9 @@ test("2. Multi-line lineCount, getLine, offsetToLineCol & lineColToOffset (LF & 
 
     const end_off = try rope.lineColToOffset(2, 10);
     expect_eq(end_off, rope.len());
-}
+});
 
-test("3. Multi-step Undo/Redo Rollback & Branching Redo-Stack Clear") {
+test("3. Multi-step Undo/Redo Rollback & Branching Redo-Stack Clear", () => {
     const alloc = std.testing.allocator;
     let rope = try RopeText.initFromText(alloc, "hello world");
     defer rope.deinit();
@@ -172,9 +172,9 @@ test("3. Multi-step Undo/Redo Rollback & Branching Redo-Stack Clear") {
     const back = try rope.toString(alloc);
     defer alloc.free(back);
     try std.testing.expectEqualStrings("hello world", back);
-}
+});
 
-test("4. OutOfBounds Guards, Empty Boundaries & Tail-Append Coalescing") {
+test("4. OutOfBounds Guards, Empty Boundaries & Tail-Append Coalescing", () => {
     const alloc = std.testing.allocator;
     let rope = try RopeText.initFromText(alloc, "");
     defer rope.deinit();
@@ -201,9 +201,9 @@ test("4. OutOfBounds Guards, Empty Boundaries & Tail-Append Coalescing") {
     expect_eq(rope.len(), 50);
     expect_eq(rope.pieceCount(), 1);
     expect_eq(try rope.byteAt(49), 'a');
-}
+});
 
-test("5. Dynamic cap.rope Namespace Mounting & Zero-Leak Verification") {
+test("5. Dynamic cap.rope Namespace Mounting & Zero-Leak Verification", () => {
     const alloc = std.testing.allocator;
     let rope = try RopeText.initFromText(alloc, "module:\n");
     defer rope.deinit();
@@ -216,4 +216,4 @@ test("5. Dynamic cap.rope Namespace Mounting & Zero-Leak Verification") {
     const lc: LineCol = try rope.offsetToLineCol(12);
     expect_eq(lc.line, 1);
     expect_eq(lc.col, 4);
-}
+});

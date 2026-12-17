@@ -47,16 +47,16 @@ fn readIp4(data: []const u8, off: usize): [4]u8 {
     return [data[off], data[off + 1], data[off + 2], data[off + 3]];
 }
 
-fn writeBeU16(buf: *[]u8, off: usize, v: u16) {
-    buf.*[off] = ((v >> 8) & 0xFF) as u8;
-    buf.*[off + 1] = (v & 0xFF) as u8;
+fn writeBeU16(buf: []u8, off: usize, v: u16) {
+    buf[off] = ((v >> 8) & 0xFF) as u8;
+    buf[off + 1] = (v & 0xFF) as u8;
 }
 
-fn writeBeU32(buf: *[]u8, off: usize, v: u32) {
-    buf.*[off] = ((v >> 24) & 0xFF) as u8;
-    buf.*[off + 1] = ((v >> 16) & 0xFF) as u8;
-    buf.*[off + 2] = ((v >> 8) & 0xFF) as u8;
-    buf.*[off + 3] = (v & 0xFF) as u8;
+fn writeBeU32(buf: []u8, off: usize, v: u32) {
+    buf[off] = ((v >> 24) & 0xFF) as u8;
+    buf[off + 1] = ((v >> 16) & 0xFF) as u8;
+    buf[off + 2] = ((v >> 8) & 0xFF) as u8;
+    buf[off + 3] = (v & 0xFF) as u8;
 }
 
 /// RIPv1 / RIPv2 / RIPng 4 字节公共报头
@@ -310,27 +310,27 @@ pub fn parseRipng(data: []const u8): RipngPacket? {
 }
 
 /// 零分配编码 4 字节 RIP / RIPng 公共报头；缓冲不足 4B 返回 `null`
-pub fn encodeRipHeader(command: u8, version: u8, out: *[]u8): usize? {
-    if (out.*.len < RIP_HEADER_SIZE) {
+pub fn encodeRipHeader(command: u8, version: u8, out: []u8): usize? {
+    if (out.len < RIP_HEADER_SIZE) {
         return null;
     }
-    out.*[0] = command;
-    out.*[1] = version;
-    out.*[2] = 0;
-    out.*[3] = 0;
+    out[0] = command;
+    out[1] = version;
+    out[2] = 0;
+    out[3] = 0;
     return RIP_HEADER_SIZE;
 }
 
 /// 零分配编码 20 字节 RIPv1/v2 RTE；缓冲不足 20B 返回 `null`
-pub fn encodeRipRte(rte: RipRte, out: *[]u8): usize? {
-    if (out.*.len < RIP_RTE_SIZE) {
+pub fn encodeRipRte(rte: RipRte, out: []u8): usize? {
+    if (out.len < RIP_RTE_SIZE) {
         return null;
     }
     writeBeU16(out, 0, rte.afi);
     writeBeU16(out, 2, rte.route_tag);
-    out.*[4] = rte.ip[0]; out.*[5] = rte.ip[1]; out.*[6] = rte.ip[2]; out.*[7] = rte.ip[3];
-    out.*[8] = rte.mask[0]; out.*[9] = rte.mask[1]; out.*[10] = rte.mask[2]; out.*[11] = rte.mask[3];
-    out.*[12] = rte.next_hop[0]; out.*[13] = rte.next_hop[1]; out.*[14] = rte.next_hop[2]; out.*[15] = rte.next_hop[3];
+    out[4] = rte.ip[0]; out[5] = rte.ip[1]; out[6] = rte.ip[2]; out[7] = rte.ip[3];
+    out[8] = rte.mask[0]; out[9] = rte.mask[1]; out[10] = rte.mask[2]; out[11] = rte.mask[3];
+    out[12] = rte.next_hop[0]; out[13] = rte.next_hop[1]; out[14] = rte.next_hop[2]; out[15] = rte.next_hop[3];
     writeBeU32(out, 16, rte.metric);
     return RIP_RTE_SIZE;
 }

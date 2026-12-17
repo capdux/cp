@@ -22,7 +22,7 @@ fn bytesEq(a: []const u8, b: []const u8): bool {
     return true;
 }
 
-test("resolver_path_name: POSIX decomposition, dotfiles, multi-ext & trailing slashes") {
+test("resolver_path_name: POSIX decomposition, dotfiles, multi-ext & trailing slashes", () => {
     const p1 = ResolverPathName.init("/workspace/src/app.tsx");
     if (!bytesEq(p1.dir, "/workspace/src")) return err.DirMismatch;
     if (!bytesEq(p1.filename, "app.tsx")) return err.FilenameMismatch;
@@ -54,9 +54,9 @@ test("resolver_path_name: POSIX decomposition, dotfiles, multi-ext & trailing sl
 
     if (!bytesEq(ResolverPathName.findExtname("/a/b/file.mjs"), ".mjs")) return err.FindExtFailed;
     if (ResolverPathName.findExtname("/a/b/.env").len != 0) return err.FindExtDotfileFailed;
-}
+});
 
-test("resolver_path_name: Windows drive letters & backslash separators") {
+test("resolver_path_name: Windows drive letters & backslash separators", () => {
     const pw = ResolverPathName.init("C:\\Users\\dev\\project\\main.ts");
     if (!bytesEq(pw.dir, "C:\\Users\\dev\\project")) return err.WinDirMismatch;
     if (!bytesEq(pw.filename, "main.ts")) return err.WinFilenameMismatch;
@@ -64,9 +64,9 @@ test("resolver_path_name: Windows drive letters & backslash separators") {
 
     const pw_root = ResolverPathName.init("D:\\");
     if (!bytesEq(pw_root.dir, "D:\\") || pw_root.filename.len != 0) return err.WinRootFailed;
-}
+});
 
-test("resolver_path_name: index-dir naming & zero-alloc JS identifier formatting") {
+test("resolver_path_name: index-dir naming & zero-alloc JS identifier formatting", () => {
     // /bar/foo/index.js -> nonUniqueNameStringBase() == "foo"
     const p_idx = ResolverPathName.init("/bar/my-widget/index.js");
     if (!bytesEq(p_idx.nonUniqueNameStringBase(), "my-widget")) return err.IndexParentNameFailed;
@@ -83,9 +83,9 @@ test("resolver_path_name: index-dir naming & zero-alloc JS identifier formatting
     // 根目录下 /index.js 保留 "index"
     const p_root_idx = ResolverPathName.init("/index.js");
     if (!bytesEq(p_root_idx.nonUniqueNameStringBase(), "index")) return err.RootIndexFallbackFailed;
-}
+});
 
-test("resolver_path_name: NodeJSPathName POSIX vs Windows parity") {
+test("resolver_path_name: NodeJSPathName POSIX vs Windows parity", () => {
     const np = NodeJSPathName.init("/usr/local/lib/react.cjs", PathPlatform.Posix);
     if (!bytesEq(np.dir, "/usr/local/lib") || !bytesEq(np.base, "react.cjs") ||
         !bytesEq(np.filename, "react") || !bytesEq(np.ext, ".cjs"))
@@ -105,9 +105,9 @@ test("resolver_path_name: NodeJSPathName POSIX vs Windows parity") {
     if (n_top.dir.len != 0 || !bytesEq(n_top.base, "app.js") || !bytesEq(n_top.filename, "app")) {
         return err.NodeTopSlashMismatch;
     }
-}
+});
 
-test("resolver_path_name: PackageSpecifier scoped, unscoped & subpath round-trip") {
+test("resolver_path_name: PackageSpecifier scoped, unscoped & subpath round-trip", () => {
     // 1. 作用域包 + 子路径
     const s1 = PackageSpecifier.parse("@babel/core/lib/parse.js")?;
     if (!s1.is_scoped || !bytesEq(s1.scope, "@babel") || !bytesEq(s1.name, "core") ||
@@ -135,9 +135,9 @@ test("resolver_path_name: PackageSpecifier scoped, unscoped & subpath round-trip
     if (s4.is_scoped || !bytesEq(s4.full_name, "react") || s4.subpath.len != 0) {
         return err.UnscopedRootMismatch;
     }
-}
+});
 
-test("resolver_path_name: specifier classification & nested node_modules prefix stripping") {
+test("resolver_path_name: specifier classification & nested node_modules prefix stripping", () => {
     if (!isRelativeModuleSpecifier(".") || !isRelativeModuleSpecifier("..") ||
         !isRelativeModuleSpecifier("./a") || !isRelativeModuleSpecifier("../b/c"))
     {
@@ -175,9 +175,9 @@ test("resolver_path_name: specifier classification & nested node_modules prefix 
     if (stripNodeModulesPrefix("/repo/src/my_node_modules_helper/a.ts") != null) {
         return err.FalsePositiveNodeModulesMatch;
     }
-}
+});
 
-test("resolver_path_name: malformed specifiers & BufferTooSmall boundary guards") {
+test("resolver_path_name: malformed specifiers & BufferTooSmall boundary guards", () => {
     // 1. 畸形包名拒绝
     const bad_specs: [7]([]const u8) = ["", "@", "@scope", "@scope/", "@/pkg", "./rel", "node:path"];
     let i: usize = 0;
@@ -198,4 +198,4 @@ test("resolver_path_name: malformed specifiers & BufferTooSmall boundary guards"
         caught_small = true;
     };
     if (!caught_small) return err.ExpectedBufferTooSmall;
-}
+});

@@ -20,7 +20,7 @@ import {
     RadixRouter,
 } from "cap:ds";
 
-test("cap:radix - insert, split, exact get, DuplicateKey, upsert & empty-key boundary") {
+test("cap:radix - insert, split, exact get, DuplicateKey, upsert & empty-key boundary", () => {
     const alloc = std.testing.allocator;
     let tree = RadixTree<u32>.init(alloc);
     defer tree.deinit();
@@ -76,9 +76,9 @@ test("cap:radix - insert, split, exact get, DuplicateKey, upsert & empty-key bou
     expect_eq(tree.get("ruby").?, 12);
     expect_eq(tree.count(), 10);
     expect_eq(tree.verifyInvariants(), true);
-}
+});
 
-test("cap:radix - delete & automatic single-child merge compression") {
+test("cap:radix - delete & automatic single-child merge compression", () => {
     const alloc = std.testing.allocator;
     let tree = RadixTree<i64>.init(alloc);
     defer tree.deinit();
@@ -123,9 +123,9 @@ test("cap:radix - delete & automatic single-child merge compression") {
     tree.clear();
     expect_eq(tree.isEmpty(), true);
     expect_eq(tree.nodeCount(), 0);
-}
+});
 
-test("cap:radix - longestPrefix matching & lexicographical scanPrefix") {
+test("cap:radix - longestPrefix matching & lexicographical scanPrefix", () => {
     const alloc = std.testing.allocator;
     let tree = RadixTree<u32>.init(alloc);
     defer tree.deinit();
@@ -176,9 +176,9 @@ test("cap:radix - longestPrefix matching & lexicographical scanPrefix") {
     const empty_entries = tree.scanPrefix(alloc, "999.") catch unreachable;
     defer alloc.free(empty_entries);
     expect_eq(empty_entries.len, 0);
-}
+});
 
-test("cap:radix - RadixRouter static, :param, *wildcard & priority resolution") {
+test("cap:radix - RadixRouter static, :param, *wildcard & priority resolution", () => {
     const alloc = std.testing.allocator;
     let router = RadixRouter<u32>.init(alloc);
     defer router.deinit();
@@ -193,7 +193,8 @@ test("cap:radix - RadixRouter static, :param, *wildcard & priority resolution") 
     expect_eq(router.count(), 6);
 
     // Root match
-    if (m0 := router.matchRoute(alloc, "/") catch unreachable) {
+    if (m0_val := router.matchRoute(alloc, "/") catch unreachable) {
+        let m0 = m0_val;
         defer m0.deinit();
         expect_eq(m0.value, 1);
         expect_eq(m0.params.len, 0);
@@ -202,7 +203,8 @@ test("cap:radix - RadixRouter static, :param, *wildcard & priority resolution") 
     }
 
     // Static beats :param ("/users/profile" > "/users/:id")
-    if (m1 := router.matchRoute(alloc, "/users/profile") catch unreachable) {
+    if (m1_val := router.matchRoute(alloc, "/users/profile") catch unreachable) {
+        let m1 = m1_val;
         defer m1.deinit();
         expect_eq(m1.value, 2);
         expect_eq(m1.params.len, 0);
@@ -211,7 +213,8 @@ test("cap:radix - RadixRouter static, :param, *wildcard & priority resolution") 
     }
 
     // :param match
-    if (m2 := router.matchRoute(alloc, "/users/42") catch unreachable) {
+    if (m2_val := router.matchRoute(alloc, "/users/42") catch unreachable) {
+        let m2 = m2_val;
         defer m2.deinit();
         expect_eq(m2.value, 3);
         expect_eq(m2.params.len, 1);
@@ -221,7 +224,8 @@ test("cap:radix - RadixRouter static, :param, *wildcard & priority resolution") 
     }
 
     // Multi-param match
-    if (m3 := router.matchRoute(alloc, "/users/42/posts/9001") catch unreachable) {
+    if (m3_val := router.matchRoute(alloc, "/users/42/posts/9001") catch unreachable) {
+        let m3 = m3_val;
         defer m3.deinit();
         expect_eq(m3.value, 4);
         expect_eq(m3.params.len, 2);
@@ -232,7 +236,8 @@ test("cap:radix - RadixRouter static, :param, *wildcard & priority resolution") 
     }
 
     // Wildcard match
-    if (m4 := router.matchRoute(alloc, "/static/css/app.min.css") catch unreachable) {
+    if (m4_val := router.matchRoute(alloc, "/static/css/app.min.css") catch unreachable) {
+        let m4 = m4_val;
         defer m4.deinit();
         expect_eq(m4.value, 5);
         expect_eq(std.mem.eql(u8, m4.getParam("filepath").?, "css/app.min.css"), true);
@@ -241,7 +246,8 @@ test("cap:radix - RadixRouter static, :param, *wildcard & priority resolution") 
     }
 
     // Param backtracking to wildcard when deeper static segment fails
-    if (m5 := router.matchRoute(alloc, "/users/42/unknown/deep") catch unreachable) {
+    if (m5_val := router.matchRoute(alloc, "/users/42/unknown/deep") catch unreachable) {
+        let m5 = m5_val;
         defer m5.deinit();
         expect_eq(m5.value, 6);
         expect_eq(std.mem.eql(u8, m5.getParam("rest").?, "42/unknown/deep"), true);
@@ -252,9 +258,9 @@ test("cap:radix - RadixRouter static, :param, *wildcard & priority resolution") 
     // Non-matching route
     const m_none = router.matchRoute(alloc, "/not/found") catch unreachable;
     expect_eq(m_none == null, true);
-}
+});
 
-test("cap:radix - dynamic cap.radix mount & zero memory leaks") {
+test("cap:radix - dynamic cap.radix mount & zero memory leaks", () => {
     const alloc = std.testing.allocator;
     let tree = cap.ds.RadixTree<u64>.init(alloc);
     defer tree.deinit();
@@ -278,11 +284,12 @@ test("cap:radix - dynamic cap.radix mount & zero memory leaks") {
     let dyn_router = cap.ds.RadixRouter<u64>.init(alloc);
     defer dyn_router.deinit();
     dyn_router.addRoute("/api/:ver/health", 200) catch unreachable;
-    if (rm := dyn_router.matchRoute(alloc, "/api/v2/health") catch unreachable) {
+    if (rm_val := dyn_router.matchRoute(alloc, "/api/v2/health") catch unreachable) {
+        let rm = rm_val;
         defer rm.deinit();
         expect_eq(rm.value, 200);
         expect_eq(std.mem.eql(u8, rm.getParam("ver").?, "v2"), true);
     } else {
         expect_eq(false, true);
     }
-}
+});

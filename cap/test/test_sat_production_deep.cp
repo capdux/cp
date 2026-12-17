@@ -17,7 +17,7 @@ import {
     ConstraintModel,
 } from "cap:compiler";
 
-test("cap:sat - 3-SAT satisfiable verification and Pigeonhole PHP(4,3) UNSAT") {
+test("cap:sat - 3-SAT satisfiable verification and Pigeonhole PHP(4,3) UNSAT", () => {
     const alloc = std.testing.allocator;
 
     // 1) Satisfiable 3-SAT instance
@@ -29,11 +29,11 @@ test("cap:sat - 3-SAT satisfiable verification and Pigeonhole PHP(4,3) UNSAT") {
     const x3 = sat.newVar();
     const x4 = sat.newVar();
 
-    sat.addClause(&[x1, x2, -x3]) catch unreachable;
-    sat.addClause(&[-x1, x3, x4]) catch unreachable;
-    sat.addClause(&[-x2, -x3, x4]) catch unreachable;
-    sat.addClause(&[x1, -x4]) catch unreachable;
-    sat.addClause(&[x2, x3]) catch unreachable;
+    sat.addClause([x1, x2, -x3]) catch unreachable;
+    sat.addClause([-x1, x3, x4]) catch unreachable;
+    sat.addClause([-x2, -x3, x4]) catch unreachable;
+    sat.addClause([x1, -x4]) catch unreachable;
+    sat.addClause([x2, x3]) catch unreachable;
 
     let sol = sat.solve() catch unreachable;
     defer sol.deinit();
@@ -59,7 +59,7 @@ test("cap:sat - 3-SAT satisfiable verification and Pigeonhole PHP(4,3) UNSAT") {
     // Each pigeon i in 0..4 must be in at least one hole j in 0..3
     for (i of 0..4) {
         const base = i32(i * 3) + 1;
-        php.addClause(&[base, base + 1, base + 2]) catch unreachable;
+        php.addClause([base, base + 1, base + 2]) catch unreachable;
     }
 
     // No hole j in 0..3 can hold two pigeons i1 < i2
@@ -68,7 +68,7 @@ test("cap:sat - 3-SAT satisfiable verification and Pigeonhole PHP(4,3) UNSAT") {
             for (i2 of (i1 + 1)..4) {
                 const v_a = i32(i1 * 3 + j) + 1;
                 const v_b = i32(i2 * 3 + j) + 1;
-                php.addClause(&[-v_a, -v_b]) catch unreachable;
+                php.addClause([-v_a, -v_b]) catch unreachable;
             }
         }
     }
@@ -76,9 +76,9 @@ test("cap:sat - 3-SAT satisfiable verification and Pigeonhole PHP(4,3) UNSAT") {
     let php_sol = php.solve() catch unreachable;
     defer php_sol.deinit();
     expect_eq(php_sol.status == .Unsatisfiable, true);
-}
+});
 
-test("cap:sat - DIMACS CNF parsing and invalid input rejection") {
+test("cap:sat - DIMACS CNF parsing and invalid input rejection", () => {
     const alloc = std.testing.allocator;
 
     const cnf =
@@ -126,7 +126,7 @@ test("cap:sat - DIMACS CNF parsing and invalid input rejection") {
     defer manual.deinit();
 
     let zero_lit = false;
-    manual.addClause(&[1, 0]) catch e => {
+    manual.addClause([1, 0]) catch e => {
         if (e == SatError.InvalidVariable) zero_lit = true;
     };
     expect_eq(zero_lit, true);
@@ -137,20 +137,20 @@ test("cap:sat - DIMACS CNF parsing and invalid input rejection") {
         if (e == SatError.EmptyClause) empty_clause = true;
     };
     expect_eq(empty_clause, true);
-}
+});
 
-test("cap:sat - ConstraintModel package dependency conflict resolution") {
+test("cap:sat - ConstraintModel package dependency conflict resolution", () => {
     const alloc = std.testing.allocator;
     let model = ConstraintModel.init(alloc);
     defer model.deinit();
 
     // app -> libA_v1 | libA_v2, exactlyOne(libA_v1, libA_v2), plugin -> libA_v2
-    model.impliesAny("app", &["libA_v1", "libA_v2"]) catch unreachable;
-    model.exactlyOne(&["libA_v1", "libA_v2"]) catch unreachable;
+    model.impliesAny("app", ["libA_v1", "libA_v2"]) catch unreachable;
+    model.exactlyOne(["libA_v1", "libA_v2"]) catch unreachable;
     model.implies("plugin", "libA_v2") catch unreachable;
-    model.requireIfAll(&["app", "plugin"], "strict_mode") catch unreachable;
+    model.requireIfAll(["app", "plugin"], "strict_mode") catch unreachable;
     model.conflicts("libA_v1", "strict_mode") catch unreachable;
-    model.allOf(&["app", "plugin"]) catch unreachable;
+    model.allOf(["app", "plugin"]) catch unreachable;
 
     let maybe_sol = model.solveNamed(alloc) catch unreachable;
     expect_eq(maybe_sol != null, true);
@@ -167,14 +167,14 @@ test("cap:sat - ConstraintModel package dependency conflict resolution") {
     // Contradictory model must return null
     let bad_model = ConstraintModel.init(alloc);
     defer bad_model.deinit();
-    bad_model.allOf(&["pkg_a", "pkg_b"]) catch unreachable;
+    bad_model.allOf(["pkg_a", "pkg_b"]) catch unreachable;
     bad_model.conflicts("pkg_a", "pkg_b") catch unreachable;
 
     let no_sol = bad_model.solveNamed(alloc) catch unreachable;
     expect_eq(no_sol == null, true);
-}
+});
 
-test("cap:sat - 4-Queens problem with std.testing.allocator zero leaks") {
+test("cap:sat - 4-Queens problem with std.testing.allocator zero leaks", () => {
     const alloc = std.testing.allocator;
     let model = ConstraintModel.init(alloc);
     defer model.deinit();
@@ -244,9 +244,9 @@ test("cap:sat - 4-Queens problem with std.testing.allocator zero leaks") {
             expect_eq(dr != dc, true);
         }
     }
-}
+});
 
-test("cap:sat - cap.sat dynamic mounting") {
+test("cap:sat - cap.sat dynamic mounting", () => {
     const alloc = std.testing.allocator;
 
     let solver = cap.compiler.SatSolver.init(alloc);
@@ -254,8 +254,8 @@ test("cap:sat - cap.sat dynamic mounting") {
 
     const a = solver.newVar();
     const b = solver.newVar();
-    solver.addClause(&[a, b]) catch unreachable;
-    solver.addClause(&[-a, b]) catch unreachable;
+    solver.addClause([a, b]) catch unreachable;
+    solver.addClause([-a, b]) catch unreachable;
 
     let sol = solver.solve() catch unreachable;
     defer sol.deinit();
@@ -271,4 +271,4 @@ test("cap:sat - cap.sat dynamic mounting") {
     let nsol = (model.solveNamed(alloc) catch unreachable).?;
     defer nsol.deinit();
     expect_eq(nsol.isSelected("cert_ready"), true);
-}
+});

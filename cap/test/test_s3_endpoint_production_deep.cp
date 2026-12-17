@@ -27,7 +27,7 @@ fn bytesEq(a: []const u8, b: []const u8): bool {
     return true;
 }
 
-test("s3_endpoint: multi-cloud provider detection and region/bucket guessing") {
+test("s3_endpoint: multi-cloud provider detection and region/bucket guessing", () => {
     // 1. AWS S3 virtual-hosted
     const aws = S3ParsedEndpoint.parse("https://my-assets.s3.ap-southeast-1.amazonaws.com/path")?;
     if (aws.provider != S3EndpointProvider.AwsS3 || !aws.is_https || aws.requires_path_style) {
@@ -69,9 +69,9 @@ test("s3_endpoint: multi-cloud provider detection and region/bucket guessing") {
     // 5. 空端点 region 默认回退 us-east-1
     if (!bytesEq(guessS3Region(""), "us-east-1")) { return err.EmptyRegionDefaultMismatch; }
     if (guessS3Bucket("http://127.0.0.1:9000") != null) { return err.IpShouldNotGuessBucket; }
-}
+});
 
-test("s3_endpoint: virtual-hosted vs path-style URL formatting and dotted-bucket fallback") {
+test("s3_endpoint: virtual-hosted vs path-style URL formatting and dotted-bucket fallback", () => {
     const aws = S3ParsedEndpoint.parse("https://s3.us-east-1.amazonaws.com")?;
     let buf: [256]u8 = [0; 256];
 
@@ -93,9 +93,9 @@ test("s3_endpoint: virtual-hosted vs path-style URL formatting and dotted-bucket
     if (!bytesEq(buf[0..n3], "http://127.0.0.1:9000/dev-bucket/a%2Bb/c.txt")) {
         return err.MinioUrlMismatch;
     }
-}
+});
 
-test("s3_endpoint: normalizeS3ObjectKey and RFC 3986 encodeS3UriComponent") {
+test("s3_endpoint: normalizeS3ObjectKey and RFC 3986 encodeS3UriComponent", () => {
     if (!bytesEq(normalizeS3ObjectKey("///dir/file.txt//"), "dir/file.txt")) {
         return err.NormalizeSlashMismatch;
     }
@@ -117,9 +117,9 @@ test("s3_endpoint: normalizeS3ObjectKey and RFC 3986 encodeS3UriComponent") {
     if (!bytesEq(buf[0..n2], "a%2Fb%2Bc")) {
         return err.EncodeEscapeSlashMismatch;
     }
-}
+});
 
-test("s3_endpoint: presign expiry bounds validation (1..=604800)") {
+test("s3_endpoint: presign expiry bounds validation (1..=604800)", () => {
     if ((validateS3PresignExpiry(S3_PRESIGN_MIN_EXPIRES)?) != 1) { return err.MinExpiryFailed; }
     if ((validateS3PresignExpiry(S3_PRESIGN_DEFAULT_EXPIRES)?) != 86400) { return err.DefaultExpiryFailed; }
     if ((validateS3PresignExpiry(S3_PRESIGN_MAX_EXPIRES)?) != 604800) { return err.MaxExpiryFailed; }
@@ -137,9 +137,9 @@ test("s3_endpoint: presign expiry bounds validation (1..=604800)") {
         break :blk 0;
     };
     if (!over_rejected) { return err.OverMaxExpiryNotRejected; }
-}
+});
 
-test("s3_endpoint: CRLF header injection guard rejects \\r and \\n") {
+test("s3_endpoint: CRLF header injection guard rejects \\r and \\n", () => {
     if (containsS3Crlf("attachment; filename=\"report.pdf\"")) {
         return err.CleanHeaderFalsePositive;
     }
@@ -164,9 +164,9 @@ test("s3_endpoint: CRLF header injection guard rejects \\r and \\n") {
     };
     * = dummy;
     if (!ep_crlf) { return err.EndpointCrlfNotRejected; }
-}
+});
 
-test("s3_endpoint: malformed endpoint, invalid port, empty bucket and tiny buffer guards") {
+test("s3_endpoint: malformed endpoint, invalid port, empty bucket and tiny buffer guards", () => {
     // 空端点拒绝
     let empty_ep = false;
     const d1 = S3ParsedEndpoint.parse("") catch blk: {
@@ -209,4 +209,4 @@ test("s3_endpoint: malformed endpoint, invalid port, empty bucket and tiny buffe
         buf_small = true;
     };
     if (!buf_small) { return err.BufferTooSmallNotRejected; }
-}
+});

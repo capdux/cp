@@ -152,15 +152,22 @@ test("4. Bijective Base-26 spreadsheet columns exhaustive 1..16384 roundtrip & m
 test("5. Bijective Base-26 32-bit maximum boundary & overflow protection", () => {
     let buf: [8]u8 = std.mem.zeroes([8]u8);
 
-    // u32::MAX (4294967295) <-> "FXSHRXW"
+    // i32::MAX (2147483647) <-> "FXSHRXW"
+    const max_i32: u32 = 0x7FFFFFFF;
+    const len_i32 = colIndexToLetters(max_i32, buf[0..]) ?? unreachable;
+    expect_eq(len_i32, 7 as usize);
+    expect_eq(bytesEq(buf[0..len_i32], "FXSHRXW"), true);
+    expect_eq(lettersToColIndex("FXSHRXW") ?? unreachable, max_i32);
+
+    // u32::MAX (4294967295) <-> "MWLQKWU"
     const max_u32: u32 = 0xFFFFFFFF;
     const len = colIndexToLetters(max_u32, buf[0..]) ?? unreachable;
     expect_eq(len, 7 as usize);
-    expect_eq(bytesEq(buf[0..len], "FXSHRXW"), true);
-    expect_eq(lettersToColIndex("FXSHRXW") ?? unreachable, max_u32);
+    expect_eq(bytesEq(buf[0..len], "MWLQKWU"), true);
+    expect_eq(lettersToColIndex("MWLQKWU") ?? unreachable, max_u32);
 
-    // Overflowing u32::MAX by 1 ("FXSHRXX") or longer strings -> MUST return null
-    expect_eq(lettersToColIndex("FXSHRXX") == null, true);
+    // Overflowing u32::MAX by 1 ("MWLQKWV") or longer strings -> MUST return null
+    expect_eq(lettersToColIndex("MWLQKWV") == null, true);
     expect_eq(lettersToColIndex("ZZZZZZZ") == null, true);
     expect_eq(lettersToColIndex("AAAAAAAA") == null, true);
 });

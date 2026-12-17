@@ -22,7 +22,7 @@ fn bytesEq(a: []const u8, b: []const u8): bool {
     return true;
 }
 
-test("s3_xml_error: Bun ERR_S3_* sign error code & message mapping") {
+test("s3_xml_error: Bun ERR_S3_* sign error code & message mapping", () => {
     const e1 = getS3SignErrorInfo(S3SignErrorCode.MissingCredentials);
     if (!bytesEq(e1.code, "ERR_S3_MISSING_CREDENTIALS")) return err.MissingCredCodeMismatch;
     if (e1.message.len == 0) return err.MissingCredMsgEmpty;
@@ -41,9 +41,9 @@ test("s3_xml_error: Bun ERR_S3_* sign error code & message mapping") {
 
     const e6 = getS3SignErrorInfo(S3SignErrorCode.SignError);
     if (!bytesEq(e6.code, "ERR_S3_INVALID_SIGNATURE")) return err.InvalidSigCodeMismatch;
-}
+});
 
-test("s3_xml_error: parse complete AWS S3 <Error> XML with all metadata fields") {
+test("s3_xml_error: parse complete AWS S3 <Error> XML with all metadata fields", () => {
     const xml =
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>" ++
         "<Error>" ++
@@ -70,9 +70,9 @@ test("s3_xml_error: parse complete AWS S3 <Error> XML with all metadata fields")
     if (!bytesEq(base.code, "NoSuchKey") || !bytesEq(base.message, "The specified key does not exist.")) {
         return err.BridgeToS3ErrorFailed;
     }
-}
+});
 
-test("s3_xml_error: XML entity decoding, CDATA unwrapping & lossless round-trip") {
+test("s3_xml_error: XML entity decoding, CDATA unwrapping & lossless round-trip", () => {
     const xml =
         "<Error>" ++
         "<Code>AccessDenied</Code>" ++
@@ -93,9 +93,9 @@ test("s3_xml_error: XML entity decoding, CDATA unwrapping & lossless round-trip"
     if (!bytesEq(reparsed.message(), parsed.message())) return err.RoundTripMsgMismatch;
     if (!bytesEq(reparsed.key(), parsed.key())) return err.RoundTripKeyMismatch;
     if (!bytesEq(reparsed.requestId(), parsed.requestId())) return err.RoundTripReqIdMismatch;
-}
+});
 
-test("s3_xml_error: classification & retry policy matrix") {
+test("s3_xml_error: classification & retry policy matrix", () => {
     // 可重试错误：503 SlowDown, 429, 500 InternalError, 408 RequestTimeout, RequestTimeTooSkewed
     if (!isS3ErrorRetryable("SlowDown", 503)) return err.SlowDownShouldRetry;
     if (classifyS3ErrorCode("SlowDown", 503) != S3ErrorCategory.Throttled) return err.SlowDownCategoryWrong;
@@ -115,9 +115,9 @@ test("s3_xml_error: classification & retry policy matrix") {
     if (classifyS3ErrorCode("BucketAlreadyExists", 409) != S3ErrorCategory.Conflict) {
         return err.ConflictCategoryWrong;
     }
-}
+});
 
-test("s3_xml_error: fallback code derivation when <Code> tag is omitted") {
+test("s3_xml_error: fallback code derivation when <Code> tag is omitted", () => {
     const minimal = "<Error><Message>Gateway timeout</Message></Error>";
     const parsed = parseS3XmlError(minimal, 503)?;
     if (!bytesEq(parsed.code(), "ServiceUnavailable")) return err.FallbackCode503Wrong;
@@ -127,9 +127,9 @@ test("s3_xml_error: fallback code derivation when <Code> tag is omitted") {
     if (!bytesEq(not_found.code(), "NoSuchKey") || !not_found.isNotFound()) {
         return err.FallbackCode404Wrong;
     }
-}
+});
 
-test("s3_xml_error: malformed XML & missing root rejection") {
+test("s3_xml_error: malformed XML & missing root rejection", () => {
     // 1. 缺少 <Error> 根标签
     let caught_missing_root = false;
     * = parseS3XmlError("<Response><Code>Err</Code></Response>", 500) catch {
@@ -150,9 +150,9 @@ test("s3_xml_error: malformed XML & missing root rejection") {
         caught_unclosed_tag = true;
     };
     if (!caught_unclosed_tag) return err.ExpectedInvalidXmlTag;
-}
+});
 
-test("s3_xml_error: field overflow & serialization BufferTooSmall guards") {
+test("s3_xml_error: field overflow & serialization BufferTooSmall guards", () => {
     // 1. 超过 S3_XML_ERR_MAX_FIELD_LEN (256) 的超长字段被安全拦截
     let huge_xml: [320]u8 = ['a'; 320];
     const prefix = "<Error><Code>";
@@ -181,4 +181,4 @@ test("s3_xml_error: field overflow & serialization BufferTooSmall guards") {
         caught_small = true;
     };
     if (!caught_small) return err.ExpectedBufferTooSmall;
-}
+});

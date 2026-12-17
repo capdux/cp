@@ -186,7 +186,7 @@ struct TrieNode {
     catch_all_child: (*TrieNode)?,
 
     static fn create(alloc: std.mem.Allocator, segment: []const u8, kind: NodeKind): RouterError!*TrieNode {
-        let node = alloc.create(TrieNode) catch return RouterError.OutOfMemory;
+        const node: *TrieNode = alloc.create(TrieNode) catch return RouterError.OutOfMemory;
         node.* = TrieNode{
             .segment = segment,
             .kind = kind,
@@ -416,9 +416,9 @@ pub struct HttpRouter {
                     curr = existing;
                 } else {
                     const owned = try _.dupString(name);
-                    const node = try TrieNode.create(_.alloc, owned, .kind_catch_all);
+                    const node: *TrieNode = try TrieNode.create(_.alloc, owned, .kind_catch_all);
                     curr.catch_all_child = node;
-                    curr = node;
+                    curr = curr.catch_all_child.?;
                 }
             } else if (seg[0] == ':') {
                 const name = seg[1..];
@@ -430,9 +430,9 @@ pub struct HttpRouter {
                     curr = existing;
                 } else {
                     const owned = try _.dupString(name);
-                    const node = try TrieNode.create(_.alloc, owned, .kind_param);
+                    const node: *TrieNode = try TrieNode.create(_.alloc, owned, .kind_param);
                     curr.param_child = node;
-                    curr = node;
+                    curr = curr.param_child.?;
                 }
             } else {
                 let found: (*TrieNode)? = null;
@@ -446,12 +446,13 @@ pub struct HttpRouter {
                     curr = found.?;
                 } else {
                     const owned = try _.dupString(seg);
-                    const node = try TrieNode.create(_.alloc, owned, .kind_static);
-                    curr.static_children.append(_.alloc, node) catch {
+                    const node: *TrieNode = try TrieNode.create(_.alloc, owned, .kind_static);
+                    curr.static_children.ensureUnusedCapacity(_.alloc, 1) catch {
                         node.destroy(_.alloc);
                         return RouterError.OutOfMemory;
                     };
-                    curr = node;
+                    curr.static_children.appendAssumeCapacity(node);
+                    curr = curr.static_children.items[curr.static_children.items.len - 1];
                 }
             }
             i += 1;

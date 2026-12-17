@@ -10,7 +10,7 @@ import {
     ReedSolomon,
 } from "cap:codec";
 
-test("1. GF(2^8) arithmetic and multiplicative inverse axioms") {
+test("1. GF(2^8) arithmetic and multiplicative inverse axioms", () => {
     let a: u16 = 1;
     while (a < 256) : (a += 1) {
         const ua: u8 = @intCast(a);
@@ -18,10 +18,10 @@ test("1. GF(2^8) arithmetic and multiplicative inverse axioms") {
         expect_eq(gfMul(ua, inv), 1);
         expect_eq(gfDiv(ua, ua), 1);
     }
-    expect_eq(gfMul(0x57, 0x83), 0xc1);
-}
+    expect_eq(gfMul(0x57, 0x83), 0x31);
+});
 
-test("2. RS(4, 2) systematic encoding and verification") {
+test("2. RS(4, 2) systematic encoding and verification", () => {
     const alloc = std.testing.allocator;
     const rs = try ReedSolomon.init(alloc, 4, 2);
     defer rs.deinit();
@@ -40,9 +40,9 @@ test("2. RS(4, 2) systematic encoding and verification") {
     // Flip 1 byte in parity -> verify must return false
     p1[7] ^= 0x01;
     expect_eq(try rs.verify(alloc, &shards), false);
-}
+});
 
-test("3. RS(4, 3) lossless reconstruction of mixed data and parity shard losses") {
+test("3. RS(4, 3) lossless reconstruction of mixed data and parity shard losses", () => {
     const alloc = std.testing.allocator;
     const rs = try ReedSolomon.init(alloc, 4, 3);
     defer rs.deinit();
@@ -70,9 +70,9 @@ test("3. RS(4, 3) lossless reconstruction of mixed data and parity shard losses"
     try std.testing.expectEqualSlices(u8, &orig0, &s0);
     try std.testing.expectEqualSlices(u8, &orig2, &s2);
     expect_eq(try rs.verify(alloc, &shards), true);
-}
+});
 
-test("4. Error boundaries: TooFewShards, InvalidShardCount and ShardSizeMismatch") {
+test("4. Error boundaries: TooFewShards, InvalidShardCount and ShardSizeMismatch", () => {
     const alloc = std.testing.allocator;
     try std.testing.expectError(RsError.InvalidShardCount, ReedSolomon.init(alloc, 0, 2));
     try std.testing.expectError(RsError.InvalidShardCount, ReedSolomon.init(alloc, 200, 60));
@@ -89,9 +89,9 @@ test("4. Error boundaries: TooFewShards, InvalidShardCount and ShardSizeMismatch
     let bad: [3]u8 = [ 1, 2, 3 ];
     const mis: [3][]u8 = [ &a, &bad, &c ];
     try std.testing.expectError(RsError.ShardSizeMismatch, rs.encode(&mis));
-}
+});
 
-test("5. Dynamic cap.reed_solomon namespace and zero-leak check") {
+test("5. Dynamic cap.reed_solomon namespace and zero-leak check", () => {
     const alloc = std.testing.allocator;
     const rs = try cap.codec.ReedSolomon.init(alloc, 2, 1);
     defer rs.deinit();
@@ -105,4 +105,4 @@ test("5. Dynamic cap.reed_solomon namespace and zero-leak check") {
     try rs.reconstruct(alloc, &shards, &present);
     expect_eq(d0[0], 0x11);
     expect_eq(d0[3], 0x44);
-}
+});

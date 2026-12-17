@@ -49,16 +49,16 @@ fn sliceEq(a: []const u8, b: []const u8): bool {
     return true;
 }
 
-fn writeBeU16(buf: *[]u8, off: usize, v: u16) {
-    buf.*[off] = ((v >> 8) & 0xFF) as u8;
-    buf.*[off + 1] = (v & 0xFF) as u8;
+fn writeBeU16(buf: []u8, off: usize, v: u16) {
+    buf[off] = ((v >> 8) & 0xFF) as u8;
+    buf[off + 1] = (v & 0xFF) as u8;
 }
 
-fn writeBeU32(buf: *[]u8, off: usize, v: u32) {
-    buf.*[off] = ((v >> 24) & 0xFF) as u8;
-    buf.*[off + 1] = ((v >> 16) & 0xFF) as u8;
-    buf.*[off + 2] = ((v >> 8) & 0xFF) as u8;
-    buf.*[off + 3] = (v & 0xFF) as u8;
+fn writeBeU32(buf: []u8, off: usize, v: u32) {
+    buf[off] = ((v >> 24) & 0xFF) as u8;
+    buf[off + 1] = ((v >> 16) & 0xFF) as u8;
+    buf[off + 2] = ((v >> 8) & 0xFF) as u8;
+    buf[off + 3] = (v & 0xFF) as u8;
 }
 
 test("1. Compound RTCP packet (SR + RR + BYE) zero-copy iteration & 24-bit signed cumulative_lost", () => {
@@ -77,39 +77,39 @@ test("1. Compound RTCP packet (SR + RR + BYE) zero-copy iteration & 24-bit signe
     // 1) SR @ 0
     s[0] = 0x81; // V=2, P=0, RC=1
     s[1] = PT_SR;
-    writeBeU16(*s, 2, 12);
-    writeBeU32(*s, 4, 0x11223344);  // sender SSRC
-    writeBeU32(*s, 8, 3900000000);  // ntp_sec
-    writeBeU32(*s, 12, 0x80000000); // ntp_frac
-    writeBeU32(*s, 16, 480000);     // rtp_ts
-    writeBeU32(*s, 20, 1500);       // packet_count
-    writeBeU32(*s, 24, 1800000);    // octet_count
+    writeBeU16(s, 2, 12);
+    writeBeU32(s, 4, 0x11223344);  // sender SSRC
+    writeBeU32(s, 8, 3900000000);  // ntp_sec
+    writeBeU32(s, 12, 0x80000000); // ntp_frac
+    writeBeU32(s, 16, 480000);     // rtp_ts
+    writeBeU32(s, 20, 1500);       // packet_count
+    writeBeU32(s, 24, 1800000);    // octet_count
     // Report Block 0 @ 28..52 (negative cumulative_lost = -5 -> 24-bit 0xFFFFFB)
-    writeBeU32(*s, 28, 0xAABBCCDD);
+    writeBeU32(s, 28, 0xAABBCCDD);
     s[32] = 12; // fraction_lost
     s[33] = 0xFF; s[34] = 0xFF; s[35] = 0xFB; // cumulative_lost = -5
-    writeBeU32(*s, 36, 0x00010020); // highest_seq
-    writeBeU32(*s, 40, 250);        // jitter
-    writeBeU32(*s, 44, 0x12345678); // lsr
-    writeBeU32(*s, 48, 65536);      // dlsr
+    writeBeU32(s, 36, 0x00010020); // highest_seq
+    writeBeU32(s, 40, 250);        // jitter
+    writeBeU32(s, 44, 0x12345678); // lsr
+    writeBeU32(s, 48, 65536);      // dlsr
 
     // 2) RR @ 52
     s[52] = 0x81; // V=2, P=0, RC=1
     s[53] = PT_RR;
-    writeBeU16(*s, 54, 7);
-    writeBeU32(*s, 56, 0x55667788);
+    writeBeU16(s, 54, 7);
+    writeBeU32(s, 56, 0x55667788);
     // Report Block 0 @ 60..84 (positive cumulative_lost = 42)
-    writeBeU32(*s, 60, 0x11223344);
+    writeBeU32(s, 60, 0x11223344);
     s[64] = 0;
     s[65] = 0x00; s[66] = 0x00; s[67] = 42;
-    writeBeU32(*s, 68, 999);
-    writeBeU32(*s, 72, 15);
+    writeBeU32(s, 68, 999);
+    writeBeU32(s, 72, 15);
 
     // 3) BYE @ 84
     s[84] = 0x81; // V=2, P=0, SC=1
     s[85] = PT_BYE;
-    writeBeU16(*s, 86, 3);
-    writeBeU32(*s, 88, 0x11223344);
+    writeBeU16(s, 86, 3);
+    writeBeU32(s, 88, 0x11223344);
     s[92] = 4; // reason len = 4
     s[93] = 100; s[94] = 111; s[95] = 110; s[96] = 101; // "done"
 
@@ -161,8 +161,8 @@ test("2. RTCP Padding bit stripping & APP (PT=204) parsing", () => {
     let s: []u8 = buf[0..16];
     s[0] = 0xA3; // V=2 (0x80) | P=1 (0x20) | subtype=3
     s[1] = PT_APP;
-    writeBeU16(*s, 2, 3);
-    writeBeU32(*s, 4, 0xCAFEBABE);
+    writeBeU16(s, 2, 3);
+    writeBeU32(s, 4, 0xCAFEBABE);
     s[8] = 84; s[9] = 69; s[10] = 83; s[11] = 84; // "TEST"
     s[12] = 104; s[13] = 105; // "hi"
     s[14] = 0; s[15] = 2;     // padding = 2 bytes
@@ -208,9 +208,9 @@ test("4. BYE with multiple SSRCs and no reason", () => {
     let s: []u8 = buf[0..12];
     s[0] = 0x82; // V=2, SC=2
     s[1] = PT_BYE;
-    writeBeU16(*s, 2, 2);
-    writeBeU32(*s, 4, 0x0000000A);
-    writeBeU32(*s, 8, 0x0000000B);
+    writeBeU16(s, 2, 2);
+    writeBeU32(s, 4, 0x0000000A);
+    writeBeU32(s, 8, 0x0000000B);
 
     const pkt = parseRtcpPacket(buf[0..12]) ?? unreachable;
     const bye = parseRtcpBye(pkt) ?? unreachable;

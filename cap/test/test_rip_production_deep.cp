@@ -43,7 +43,7 @@ test("1. RIPv2 multi-RTE encode & parse roundtrip (normal route, default route, 
     // 4B header + 3 * 20B RTE = 64 bytes
     let buf: [64]u8 = [0; 64];
     let h_slice: []u8 = buf[0..4];
-    expect_eq(encodeRipHeader(RIP_CMD_RESPONSE, RIP_V2, *h_slice) ?? 0, 4);
+    expect_eq(encodeRipHeader(RIP_CMD_RESPONSE, RIP_V2, h_slice) ?? 0, 4);
 
     let r0: []u8 = buf[4..24];
     expect_eq(encodeRipRte(RipRte {
@@ -53,7 +53,7 @@ test("1. RIPv2 multi-RTE encode & parse roundtrip (normal route, default route, 
         mask: [255, 255, 0, 0],
         next_hop: [10, 0, 0, 1],
         metric: 3,
-    }, *r0) ?? 0, 20);
+    }, r0) ?? 0, 20);
 
     let r1: []u8 = buf[24..44];
     expect_eq(encodeRipRte(RipRte {
@@ -63,7 +63,7 @@ test("1. RIPv2 multi-RTE encode & parse roundtrip (normal route, default route, 
         mask: [0, 0, 0, 0],
         next_hop: [192, 168, 1, 1],
         metric: 1,
-    }, *r1) ?? 0, 20);
+    }, r1) ?? 0, 20);
 
     let r2: []u8 = buf[44..64];
     expect_eq(encodeRipRte(RipRte {
@@ -73,7 +73,7 @@ test("1. RIPv2 multi-RTE encode & parse roundtrip (normal route, default route, 
         mask: [255, 255, 255, 0],
         next_hop: [0, 0, 0, 0],
         metric: RIP_METRIC_INFINITY,
-    }, *r2) ?? 0, 20);
+    }, r2) ?? 0, 20);
 
     expect_eq(isRip(buf[0..64]), true);
     const pkt = parseRip(buf[0..64]) ?? unreachable;
@@ -187,12 +187,12 @@ test("3. RIPng (RFC 2080) IPv6 Prefix & Next-Hop (metric=0xFF) RTE iteration", (
 test("4. RIPv1 Request & encoder buffer bounds checks", () => {
     let buf: [24]u8 = [0; 24];
     let h: []u8 = buf[0..4];
-    expect_eq(encodeRipHeader(RIP_CMD_REQUEST, RIP_V1, *h) ?? 0, 4);
+    expect_eq(encodeRipHeader(RIP_CMD_REQUEST, RIP_V1, h) ?? 0, 4);
 
     // 缓冲不足拒绝
     let tiny3: [3]u8 = [0; 3];
     let ts3: []u8 = tiny3[0..3];
-    expect_eq(encodeRipHeader(RIP_CMD_REQUEST, RIP_V1, *ts3) == null, true);
+    expect_eq(encodeRipHeader(RIP_CMD_REQUEST, RIP_V1, ts3) == null, true);
 
     let tiny19: [19]u8 = [0; 19];
     let ts19: []u8 = tiny19[0..19];
@@ -203,7 +203,7 @@ test("4. RIPv1 Request & encoder buffer bounds checks", () => {
         mask: [0; 4],
         next_hop: [0; 4],
         metric: 16,
-    }, *ts19) == null, true);
+    }, ts19) == null, true);
 
     // 合法 4B header + 20B all-routes request RTE
     let r: []u8 = buf[4..24];
@@ -214,7 +214,7 @@ test("4. RIPv1 Request & encoder buffer bounds checks", () => {
         mask: [0; 4],
         next_hop: [0; 4],
         metric: 16,
-    }, *r) ?? 0, 20);
+    }, r) ?? 0, 20);
 
     const pkt = parseRip(buf[0..24]) ?? unreachable;
     expect_eq(pkt.header.isRequest(), true);
