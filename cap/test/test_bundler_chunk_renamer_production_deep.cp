@@ -23,7 +23,7 @@ fn bytesEq(a: []const u8, b: []const u8): bool {
     return true;
 }
 
-test("chunk_renamer: frequency-driven minification assigns top char-freq letters to hottest symbols") {
+test("chunk_renamer: frequency-driven minification assigns top char-freq letters to hottest symbols", () => {
     let ren = ChunkSymbolRenamer.init();
     let f = ChunkCharFreq.init();
     // 让 'z' 成为最高频字母，'q' 次之
@@ -47,9 +47,9 @@ test("chunk_renamer: frequency-driven minification assigns top char-freq letters
     if (n_cold := res.lookupName(r_cold)) {
         if (!bytesEq(n_cold, "q")) { return err.ColdSymbolShouldGetSecondFreqChar; }
     } else { return err.ColdSymbolMissing; }
-}
+});
 
-test("chunk_renamer: nested slot high-water mark offsets top-level minified slots") {
+test("chunk_renamer: nested slot high-water mark offsets top-level minified slots", () => {
     let ren = ChunkSymbolRenamer.init();
     ren.mergeNestedSlots(ChunkSlotCounts{ default_slots: 2, label_slots: 1 });
     ren.mergeNestedSlots(ChunkSlotCounts{ default_slots: 3, label_slots: 0 });
@@ -67,9 +67,9 @@ test("chunk_renamer: nested slot high-water mark offsets top-level minified slot
     if (n0 := res.lookupName(r0)) {
         if (!bytesEq(n0, "d")) { return err.OffsetMinifiedNameMismatch; }
     } else { return err.OffsetSymbolMissing; }
-}
+});
 
-test("chunk_renamer: non-minified mode resolves collisions with numeric suffixes and prioritizes cross-chunk imports") {
+test("chunk_renamer: non-minified mode resolves collisions with numeric suffixes and prioritizes cross-chunk imports", () => {
     let ren = ChunkSymbolRenamer.init();
     // 模块 2 的跨 Chunk 导入 `helper` 应优先保留原名 `helper`
     const r_local = ChunkStableRef{ stable_source_index: 1, inner_index: 0 };
@@ -102,9 +102,9 @@ test("chunk_renamer: non-minified mode resolves collisions with numeric suffixes
     if (n_l2 := res.lookupName(r_local2)) {
         if (!bytesEq(n_l2, "helper3")) { return err.SecondCollisionShouldBe3; }
     } else { return err.Local2Missing; }
-}
+});
 
-test("chunk_renamer: skips reserved words, CJS globals and must_not_be_renamed symbols") {
+test("chunk_renamer: skips reserved words, CJS globals and must_not_be_renamed symbols", () => {
     let ren = ChunkSymbolRenamer.init();
     * = ren.addReservedName("a")?;
 
@@ -147,9 +147,9 @@ test("chunk_renamer: skips reserved words, CJS globals and must_not_be_renamed s
     if (ne := cjs_res.lookupName(r_cjs_conflict)) {
         if (!bytesEq(ne, "exports2")) { return err.CjsGlobalNotAvoided; }
     } else { return err.CjsConflictMissing; }
-}
+});
 
-test("chunk_renamer: deterministic tie-breaking produces identical output regardless of insertion order") {
+test("chunk_renamer: deterministic tie-breaking produces identical output regardless of insertion order", () => {
     const r1 = ChunkStableRef{ stable_source_index: 1, inner_index: 0 };
     const r2 = ChunkStableRef{ stable_source_index: 2, inner_index: 0 };
 
@@ -170,9 +170,9 @@ test("chunk_renamer: deterministic tie-breaking produces identical output regard
     if (!bytesEq(a1, b1) || !bytesEq(a2, b2)) {
         return err.NonDeterministicTieBreak;
     }
-}
+});
 
-test("chunk_renamer: empty chunk and malformed/capacity boundary guards") {
+test("chunk_renamer: empty chunk and malformed/capacity boundary guards", () => {
     let ren = ChunkSymbolRenamer.init();
     const empty_res = ren.rename(ChunkRenameOptions{ minify_identifiers: true })?;
     if (empty_res.entry_count != 0) { return err.EmptyChunkShouldYieldZero; }
@@ -214,4 +214,4 @@ test("chunk_renamer: empty chunk and malformed/capacity boundary guards") {
         res_overflow = true;
     };
     if (!res_overflow) { return err.ReservedOverflowNotRejected; }
-}
+});

@@ -168,7 +168,7 @@ pub struct BundlerGraph {
         loader: GraphLoaderKind,
         is_plugin_file: bool,
         content_hash: u64,
-    ): GraphError!u32 {
+    ): u32! {
         if (path.len == 0) return err.EmptyPath;
         if (path.len > GRAPH_MAX_PATH_LEN || secondary_path.len > GRAPH_MAX_PATH_LEN) {
             return err.PathTooLong;
@@ -215,14 +215,14 @@ pub struct BundlerGraph {
     }
 
     /// 标记目标模块为 barrel `export * from` 目标
-    fn markExportStarTarget(*_, source_index: u32): GraphError!bool {
+    fn markExportStarTarget(*_, source_index: u32): bool! {
         if ((source_index as usize) >= _.input_file_count) return err.InvalidSourceIndex;
         _.input_files[source_index as usize].flags.is_export_star_target = true;
         return true;
     }
 
     /// 注册入口点及其原始说明符（用于虚拟插件入口映射）
-    fn addEntryPoint(*_, source_index: u32, original_name: []const u8): GraphError!usize {
+    fn addEntryPoint(*_, source_index: u32, original_name: []const u8): usize! {
         if ((source_index as usize) >= _.input_file_count) return err.InvalidSourceIndex;
         if (original_name.len > GRAPH_MAX_PATH_LEN) return err.PathTooLong;
 
@@ -247,7 +247,7 @@ pub struct BundlerGraph {
     }
 
     /// 注册一条服务端模块导入客户端 HTML 入口的关联记录（对齐 Bun `HtmlImports`）
-    fn addHtmlImport(*_, server_source_index: u32, html_source_index: u32): GraphError!usize {
+    fn addHtmlImport(*_, server_source_index: u32, html_source_index: u32): usize! {
         if ((server_source_index as usize) >= _.input_file_count ||
             (html_source_index as usize) >= _.input_file_count) {
             return err.InvalidSourceIndex;
@@ -263,7 +263,7 @@ pub struct BundlerGraph {
     }
 
     /// 递增活跃扫描任务计数（ParseTask / onResolve / onLoad）
-    fn incrementScanCounter(*_): GraphError!u32 {
+    fn incrementScanCounter(*_): u32! {
         if (_.pending_items >= 0xFFFF_FFFE) return err.PendingCounterOverflow;
         _.pending_items += 1;
         return _.pending_items;
@@ -282,7 +282,7 @@ pub struct BundlerGraph {
     }
 
     /// 插件 `onLoad` 调用 `.defer()`：每模块限调用一次，将计数从 `pending_items` 移入 `deferred_pending`
-    fn deferTask(*_, source_index: u32): GraphError!GraphScanTransition {
+    fn deferTask(*_, source_index: u32): GraphScanTransition! {
         if ((source_index as usize) >= _.input_file_count) return err.InvalidSourceIndex;
         if (_.pending_items == 0) return err.NoPendingTaskToDefer;
         if (_.input_files[source_index as usize].flags.has_deferred_once) {
@@ -296,7 +296,7 @@ pub struct BundlerGraph {
     }
 
     /// 递减活跃扫描任务计数，并在归零时返回准确的两阶段状态迁移
-    fn decrementScanCounter(*_): GraphError!GraphScanTransition {
+    fn decrementScanCounter(*_): GraphScanTransition! {
         if (_.pending_items == 0) return err.PendingCounterUnderflow;
         _.pending_items -= 1;
         return _.evaluateTransition();

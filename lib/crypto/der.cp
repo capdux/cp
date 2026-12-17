@@ -310,7 +310,7 @@ pub struct DerReader {
 // OID 点分十进制格式化
 // ---------------------------------------------------------------------------
 
-fn appendU64Decimal(out: *[]u8, pos: *usize, val: u64): bool {
+fn appendU64Decimal(out: []u8, pos: *usize, val: u64): bool {
     let tmp: [20]u8 = [0; 20];
     let n: usize = 0;
     if (val == 0) {
@@ -324,12 +324,12 @@ fn appendU64Decimal(out: *[]u8, pos: *usize, val: u64): bool {
             n += 1;
         }
     }
-    if (out.*.len - pos.* < n) {
+    if (out.len - pos.* < n) {
         return false;
     }
     let i: usize = 0;
     while (i < n) {
-        out.*[pos.* + i] = tmp[n - 1 - i];
+        out[pos.* + i] = tmp[n - 1 - i];
         i += 1;
     }
     pos.* += n;
@@ -338,7 +338,7 @@ fn appendU64Decimal(out: *[]u8, pos: *usize, val: u64): bool {
 
 /// 将 DER 编码的 OID 内容字节格式化为点分十进制字符串（如 `"1.2.840.113549.1.1.11"`）
 /// 严格拒绝 base-128 首字节 `0x80` 非规范填充与截断；缓冲区不足返回 `null`
-pub fn formatDerOid(oid_bytes: []const u8, out: *[]u8): usize? {
+pub fn formatDerOid(oid_bytes: []const u8, out: []u8): usize? {
     if (oid_bytes.len == 0) {
         return null;
     }
@@ -374,10 +374,10 @@ pub fn formatDerOid(oid_bytes: []const u8, out: *[]u8): usize? {
     if (!appendU64Decimal(out, *out_pos, arc0)) {
         return null;
     }
-    if (out_pos >= out.*.len) {
+    if (out_pos >= out.len) {
         return null;
     }
-    out.*[out_pos] = '.';
+    out[out_pos] = '.';
     out_pos += 1;
     if (!appendU64Decimal(out, *out_pos, arc1)) {
         return null;
@@ -405,10 +405,10 @@ pub fn formatDerOid(oid_bytes: []const u8, out: *[]u8): usize? {
         if (!done) {
             return null;
         }
-        if (out_pos >= out.*.len) {
+        if (out_pos >= out.len) {
             return null;
         }
-        out.*[out_pos] = '.';
+        out[out_pos] = '.';
         out_pos += 1;
         if (!appendU64Decimal(out, *out_pos, arc)) {
             return null;

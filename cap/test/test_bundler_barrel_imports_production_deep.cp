@@ -154,7 +154,7 @@ test("bundler barrel: out-of-range record index and requested capacity guards", 
 
     // Fill RequestedExportsSet to MAX_BARREL_REQUESTED_EXPORTS and verify overflow error
     let req = RequestedExportsSet.init();
-    const names = [
+    const names: [64][]const u8 = [
         "e00", "e01", "e02", "e03", "e04", "e05", "e06", "e07",
         "e08", "e09", "e10", "e11", "e12", "e13", "e14", "e15",
         "e16", "e17", "e18", "e19", "e20", "e21", "e22", "e23",

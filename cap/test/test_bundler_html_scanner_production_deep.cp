@@ -48,7 +48,7 @@ fn containsStr(haystack: []const u8, needle: []const u8): bool {
     return false;
 }
 
-test("bundler html_scanner: full 16-handler coverage (script, link, img, video, audio, source)") {
+test("bundler html_scanner: full 16-handler coverage (script, link, img, video, audio, source)", () => {
     const html =
         "<!doctype html>" ++
         "<html><head>" ++
@@ -92,9 +92,9 @@ test("bundler html_scanner: full 16-handler coverage (script, link, img, video, 
     } else {
         expect(false);
     }
-}
+});
 
-test("bundler html_scanner: WHATWG srcset parsing with descriptors & data URI commas") {
+test("bundler html_scanner: WHATWG srcset parsing with descriptors & data URI commas", () => {
     let cands: [8]SrcsetCandidate = [SrcsetCandidate{}; 8];
     const srcset = " ./img-1x.png 1x , ./img-2x.png 2x, data:image/png;base64,iVBORw0KGgo= 3x, ./hero-800.webp 800w ";
     const n = parseSrcsetCandidates(srcset, cands[0..]) catch {
@@ -119,9 +119,9 @@ test("bundler html_scanner: WHATWG srcset parsing with descriptors & data URI co
         overflow = true;
     };
     expect(overflow);
-}
+});
 
-test("bundler html_scanner: external URI classification & comment/raw-script isolation") {
+test("bundler html_scanner: external URI classification & comment/raw-script isolation", () => {
     expect(isExternalHtmlUrl("https://cdn.example.com/a.js"));
     expect(isExternalHtmlUrl("HTTP://example.com/a.css"));
     expect(isExternalHtmlUrl("//cdn.example.com/x.png"));
@@ -161,9 +161,9 @@ test("bundler html_scanner: external URI classification & comment/raw-script iso
     } else {
         expect(false);
     }
-}
+});
 
-test("bundler html_scanner: exact-span URL rewrite round-trip including srcset") {
+test("bundler html_scanner: exact-span URL rewrite round-trip including srcset", () => {
     const html =
         "<html><head>" ++
         "<link rel=\"stylesheet\" href=\"./styles.css\">" ++
@@ -201,9 +201,9 @@ test("bundler html_scanner: exact-span URL rewrite round-trip including srcset")
     expect(res2.count == 5);
     if (r0 := res2.assetAt(0)) { expect(strEq(r0.url, "/chunk-css-1111.css")); } else { expect(false); }
     if (r1 := res2.assetAt(1)) { expect(strEq(r1.url, "/chunk-app-2222.js")); } else { expect(false); }
-}
+});
 
-test("bundler html_scanner: case-insensitive tags/attrs, single & unquoted values, link type^='font/'") {
+test("bundler html_scanner: case-insensitive tags/attrs, single & unquoted values, link type^='font/'", () => {
     const html =
         "<LINK TYPE='font/woff2' HREF=./font.woff2>" ++
         "<SCRIPT SRC='./main.js'></SCRIPT>" ++
@@ -232,9 +232,9 @@ test("bundler html_scanner: case-insensitive tags/attrs, single & unquoted value
     } else {
         expect(false);
     }
-}
+});
 
-test("bundler html_scanner: malformed/truncated HTML & BufferTooSmall defenses") {
+test("bundler html_scanner: malformed/truncated HTML & BufferTooSmall defenses", () => {
     // Truncated comment, unclosed quote, unclosed tag must never panic or loop infinitely
     const malformed1 = "<!-- unterminated comment <img src=\"x.png\">";
     const r1 = scanHtmlAssets(malformed1) catch { expect(false); return; };
@@ -264,4 +264,4 @@ test("bundler html_scanner: malformed/truncated HTML & BufferTooSmall defenses")
     // Constants sanity
     expect(HTML_SCANNER_MAX_ASSETS == 64);
     expect(HTML_SCANNER_MAX_SRCSET_CANDIDATES == 16);
-}
+});

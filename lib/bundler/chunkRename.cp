@@ -245,7 +245,7 @@ pub struct ChunkRenameResult {
     }
 }
 
-fn copyIntoRenamed(src: []const u8): ChunkRenameError!ChunkRenamedName {
+fn copyIntoRenamed(src: []const u8): ChunkRenamedName! {
     if (src.len > CHUNK_RENAME_NAME_CAP) {
         return ChunkRenameError.NameTooLong;
     }
@@ -258,7 +258,7 @@ fn copyIntoRenamed(src: []const u8): ChunkRenameError!ChunkRenamedName {
     return out;
 }
 
-fn formatNumberedCandidate(base: []const u8, suffix_num: u32): ChunkRenameError!ChunkRenamedName {
+fn formatNumberedCandidate(base: []const u8, suffix_num: u32): ChunkRenamedName! {
     let dec_tmp: [12]u8 = [0; 12];
     let dlen: usize = 0;
     let v = suffix_num;
@@ -304,7 +304,7 @@ pub struct ChunkSymbolRenamer {
         return ChunkSymbolRenamer{};
     }
 
-    fn addReservedName(*_, name: []const u8): ChunkRenameError!bool {
+    fn addReservedName(*_, name: []const u8): bool! {
         if (name.len == 0) { return ChunkRenameError.EmptySymbolName; }
         let i: usize = 0;
         while (i < _.reserved_count) {
@@ -328,7 +328,7 @@ pub struct ChunkSymbolRenamer {
     }
 
     /// 注册待重命名的 Chunk 符号（重复 `sym_ref` 拒绝）
-    fn addSymbol(*_, input: ChunkRenameSymbolInput): ChunkRenameError!usize {
+    fn addSymbol(*_, input: ChunkRenameSymbolInput): usize! {
         if (input.original_name.len == 0) {
             return ChunkRenameError.EmptySymbolName;
         }
@@ -365,7 +365,7 @@ pub struct ChunkSymbolRenamer {
     }
 
     /// 执行 Chunk 级符号重命名（支持 Minify 频次短名模式与非压缩数字后缀冲突消解模式）
-    fn rename(opts: ChunkRenameOptions): ChunkRenameError!ChunkRenameResult {
+    fn rename(opts: ChunkRenameOptions): ChunkRenameResult! {
         let out = ChunkRenameResult{
             starting_top_level_slot: _.nested_slots.default_slots,
         };

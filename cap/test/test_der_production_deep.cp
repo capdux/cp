@@ -87,7 +87,7 @@ test("1. X.509/PKCS-style nested SEQUENCE + CONTEXT [0] + OID + INTEGER + BIT ST
     const oid_raw = alg.readOid() ?? unreachable;
     let oid_buf: [64]u8 = [0; 64];
     let oid_slice: []u8 = oid_buf[0..64];
-    const oid_len = formatDerOid(oid_raw, *oid_slice) ?? unreachable;
+    const oid_len = formatDerOid(oid_raw, oid_slice) ?? unreachable;
     expect_eq(bytesEq(oid_buf[0..oid_len], "1.2.840.113549.1.1.11"), true);
     expect_eq(alg.readNull(), true);
     expect_eq(alg.isEmpty(), true);
@@ -106,31 +106,31 @@ test("2. formatDerOid classic RSA, ECDSA, SHA-256, and strict base-128 rejection
 
     // sha256WithRSAEncryption: 1.2.840.113549.1.1.11
     const oid_rsa: [9]u8 = [0x2A, 0x86, 0x48, 0x86, 0xF7, 0x0D, 0x01, 0x01, 0x0B];
-    const n1 = formatDerOid(oid_rsa[0..9], *out_s) ?? unreachable;
+    const n1 = formatDerOid(oid_rsa[0..9], out_s) ?? unreachable;
     expect_eq(bytesEq(out[0..n1], "1.2.840.113549.1.1.11"), true);
 
     // ecdsa-with-SHA256: 1.2.840.10045.4.3.2
     const oid_ecdsa: [8]u8 = [0x2A, 0x86, 0x48, 0xCE, 0x3D, 0x04, 0x03, 0x02];
-    const n2 = formatDerOid(oid_ecdsa[0..8], *out_s) ?? unreachable;
+    const n2 = formatDerOid(oid_ecdsa[0..8], out_s) ?? unreachable;
     expect_eq(bytesEq(out[0..n2], "1.2.840.10045.4.3.2"), true);
 
     // id-sha256: 2.16.840.1.101.3.4.2.1
     const oid_sha256: [9]u8 = [0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x01];
-    const n3 = formatDerOid(oid_sha256[0..9], *out_s) ?? unreachable;
+    const n3 = formatDerOid(oid_sha256[0..9], out_s) ?? unreachable;
     expect_eq(bytesEq(out[0..n3], "2.16.840.1.101.3.4.2.1"), true);
 
     // 严格拒绝 base-128 非规范前导 0x80 填充
     const bad_oid_pad: [4]u8 = [0x2A, 0x80, 0x01, 0x02];
-    expect_eq(formatDerOid(bad_oid_pad[0..4], *out_s) == null, true);
+    expect_eq(formatDerOid(bad_oid_pad[0..4], out_s) == null, true);
 
     // 严格拒绝截断的 base-128 序列（末字节最高位仍为 1）
     const bad_oid_trunc: [2]u8 = [0x2A, 0x86];
-    expect_eq(formatDerOid(bad_oid_trunc[0..2], *out_s) == null, true);
+    expect_eq(formatDerOid(bad_oid_trunc[0..2], out_s) == null, true);
 
     // 缓冲区不足返回 null
     let tiny: [4]u8 = [0; 4];
     let tiny_s: []u8 = tiny[0..4];
-    expect_eq(formatDerOid(oid_rsa[0..9], *tiny_s) == null, true);
+    expect_eq(formatDerOid(oid_rsa[0..9], tiny_s) == null, true);
 });
 
 test("3. DerWriter -> DerReader round-trip (SEQUENCE, Bool, U64 boundary, Null, Octet/UTF8)", () => {

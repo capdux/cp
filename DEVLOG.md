@@ -128,3 +128,8 @@
 
 - **思路**：两路并行子智能体清扫 58 个 CLI/OS/Sys/ANSI 与 Codec/Proto/CBOR/GraphQL/CSV 深度套件，累计 56/58 PASS（CLI/OS/Sys/ANSI 43/43 全绿），剩余 `test_der` 与 `test_msgpack_rpc`（含 `cpc` `[@sizeOf(T)]u8` 与 void `{}` 缺陷）切入 Batch 26。
 - **验证**：CLI/OS/Proc/Sys/ANSI **43/43 PASS** + Codec/Proto/CBOR/GraphQL/CSV **13/15 PASS**，已提交推送。
+
+## 2026-12-18 (Batch 26) — `cpc` `[@sizeOf(T)]u8` 修复、Codec/RPC (15/15) & Bundler/JS/SourceMap (35/35) 全绿
+
+- **思路**：在 `cpc/src/parser/types.rs` 补齐 `[@sizeOf(T)]u8` 定长数组解析并清零 `der`/`msgpackRpc`（15/15）；同步清扫加固 Bundler/JS/SourceMap/A* 35 个深度套件（35/35 全绿）。
+- **验证**：Release `cpc` 原子部署生效，`test_{der,msgpack_rpc}` **2/2 PASS** + Bundler/JS/SourceMap/A* **35/35 PASS**，已提交推送。

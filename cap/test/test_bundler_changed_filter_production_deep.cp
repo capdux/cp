@@ -22,8 +22,8 @@ test("1. ReverseImportGraph idempotent registration, edge deduplication, self-lo
     expect_eq(b, u32(1));
     expect_eq(a_again, u32(0));
     expect_eq(g.moduleCount(), usize(2));
-    expect_eq(g.indexOf("src/b.cp") ?? 99, u32(1));
-    expect_eq(g.indexOf("src/missing.cp") == null, true);
+    expect_eq(g.findModule("src/b.cp") ?? 99, u32(1));
+    expect_eq(g.findModule("src/missing.cp") == null, true);
 
     // 自环应静默忽略
     g.addImport(a, a) catch unreachable;

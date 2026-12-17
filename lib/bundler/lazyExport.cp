@@ -125,22 +125,22 @@ pub fn isPromotableLazyNamedExport(name: []const u8): bool {
 }
 
 fn writeByte(out: []u8, pos: *usize, b: u8): bool! {
-    if (pos >= out.len) {
+    if (pos.* >= out.len) {
         return err.BufferTooSmall;
     }
-    out[pos] = b;
-    pos += 1;
+    out[pos.*] = b;
+    pos.* += 1;
     return true;
 }
 
 fn writeSlice(out: []u8, pos: *usize, s: []const u8): bool! {
-    if (pos + s.len > out.len) {
+    if (pos.* + s.len > out.len) {
         return err.BufferTooSmall;
     }
     let i: usize = 0;
     while (i < s.len) {
-        out[pos] = s[i];
-        pos += 1;
+        out[pos.*] = s[i];
+        pos.* += 1;
         i += 1;
     }
     return true;
@@ -405,22 +405,22 @@ pub struct CssComposeGraph {
             const edge = _.edges[e];
             if (edge.from_class_idx == class_idx) {
                 if (edge.target_kind == CssComposeTargetKind.GlobalRaw) {
-                    if (out_len >= out_tokens.len) {
+                    if (out_len.* >= out_tokens.len) {
                         return err.BufferTooSmall;
                     }
-                    out_tokens[out_len] = edge.global_name;
-                    out_len += 1;
+                    out_tokens[out_len.*] = edge.global_name;
+                    out_len.* += 1;
                 } else {
                     const t_idx = edge.target_class_idx;
                     const bit = @as(u64, 1) << @as(u6, @intCast(t_idx));
-                    if ((visited_mask & bit) == 0) {
-                        visited_mask |= bit;
-                        * = _.visitComposesDfs(t_idx, *visited_mask, out_tokens, *out_len)?;
-                        if (out_len >= out_tokens.len) {
+                    if ((visited_mask.* & bit) == 0) {
+                        visited_mask.* |= bit;
+                        * = _.visitComposesDfs(t_idx, visited_mask, out_tokens, out_len)?;
+                        if (out_len.* >= out_tokens.len) {
                             return err.BufferTooSmall;
                         }
-                        out_tokens[out_len] = _.classes[t_idx].mangled_name;
-                        out_len += 1;
+                        out_tokens[out_len.*] = _.classes[t_idx].mangled_name;
+                        out_len.* += 1;
                     }
                 }
             }

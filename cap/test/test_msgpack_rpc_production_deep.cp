@@ -31,7 +31,7 @@ fn runTest1(): !void {
     let map_entries: [1]RpcMapEntry = [ RpcMapEntry{ .key = RpcValue{ .str_val = "ok" }, .value = RpcValue{ .bool_val = true } } ];
     const resp = RpcMessage{ .response = RpcResponse{
         .msgid = 1001,
-        .err = RpcValue{ .nil = {} },
+        .err = RpcValue.nil,
         .result = RpcValue{ .map_val = &map_entries },
     } };
     const resp_bytes = try encodeRpcMessage(alloc, resp);
@@ -91,8 +91,8 @@ fn runTest3(): !void {
 
 fn runTest4(): !void {
     const alloc = std.testing.allocator;
-    // Unknown msg_type 99
-    let bad_type: [4]u8 = [ 0x93, 0x63, 0xA1, 'a' ];
+    // Unknown msg_type 99: [99, "a", []]
+    let bad_type: [5]u8 = [ 0x93, 0x63, 0xA1, 'a', 0x90 ];
     try std.testing.expectError(RpcError.InvalidMsgType, decodeRpcMessage(alloc, &bad_type));
 
     // Not an array

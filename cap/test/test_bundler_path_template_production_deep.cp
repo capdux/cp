@@ -22,7 +22,7 @@ fn eqBytes(a: []const u8, b: []const u8): bool {
     return true;
 }
 
-test("bundler path_template: 6 official presets and static needs() detection") {
+test("bundler path_template: 6 official presets and static needs() detection", () => {
     const f = PathTemplate.file();
     expect(f.needs(.dir));
     expect(f.needs(.name));
@@ -51,9 +51,9 @@ test("bundler path_template: 6 official presets and static needs() detection") {
 
     const at = PathTemplate.assetWithTarget();
     expect((at.validate()?) == 5);
-}
+});
 
-test("bundler path_template: empty dir fallback, hash formatting and deterministic output") {
+test("bundler path_template: empty dir fallback, hash formatting and deterministic output", () => {
     let hbuf: [8]u8 = [0; 8];
     const hn = formatTruncatedHashHex(0x0000_0000_dead_beef, hbuf[0..])?;
     expect(hn == 8);
@@ -84,9 +84,9 @@ test("bundler path_template: empty dir fallback, hash formatting and determinist
     // asset 默认预设
     const n3 = PathTemplate.asset().withValues(vals_empty_dir).format(out[0..])?;
     expect(eqBytes(out[0..n3], "./index-deadbeef.js"));
-}
+});
 
-test("bundler path_template: POSIX vs Windows separator normalization and helper") {
+test("bundler path_template: POSIX vs Windows separator normalization and helper", () => {
     const vals = PathTemplatePlaceholder{
         dir: "pages/auth",
         name: "login",
@@ -101,9 +101,9 @@ test("bundler path_template: POSIX vs Windows separator normalization and helper
 
     const n_win = formatBundlerNaming("files/[dir]/[target]/[name]-[hash].[ext]", vals, .windows, out[0..])?;
     expect(eqBytes(out[0..n_win], "files\\pages\\auth\\node\\login-cafebabe.js"));
-}
+});
 
-test("bundler path_template: lenient upstream fallback vs strict validation errors") {
+test("bundler path_template: lenient upstream fallback vs strict validation errors", () => {
     let out: [128]u8 = [0; 128];
     const vals = PathTemplatePlaceholder{
         dir: "dist",
@@ -131,9 +131,9 @@ test("bundler path_template: lenient upstream fallback vs strict validation erro
     // 严格模式缺失 hash 值
     * = PathTemplate.asset().withValues(vals).formatWithStyle(.posix, true, out[0..]) catch { rejected += 1; 0; };
     expect(rejected == 5);
-}
+});
 
-test("bundler path_template: path traversal security guards") {
+test("bundler path_template: path traversal security guards", () => {
     let out: [128]u8 = [0; 128];
     let rejected: usize = 0;
 
@@ -162,9 +162,9 @@ test("bundler path_template: path traversal security guards") {
     };
     const n_ok = PathTemplate.file().withValues(ok_vals).formatWithStyle(.posix, true, out[0..])?;
     expect(eqBytes(out[0..n_ok], "assets/foo..bar.css"));
-}
+});
 
-test("bundler path_template: placeholder equality, field tokens and buffer guard") {
+test("bundler path_template: placeholder equality, field tokens and buffer guard", () => {
     const p1 = PathTemplatePlaceholder{
         dir: "src",
         name: "main",
@@ -196,4 +196,4 @@ test("bundler path_template: placeholder equality, field tokens and buffer guard
     * = formatTruncatedHashHex(0x1234, tiny[0..]) catch { buf_err += 1; 0; };
     * = PathTemplate.file().withValues(p1).format(tiny[0..]) catch { buf_err += 1; 0; };
     expect(buf_err == 2);
-}
+});

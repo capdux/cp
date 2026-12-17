@@ -163,7 +163,7 @@ pub struct ChunkPlanFileInput {
         return _.css_deps[0.._.css_dep_count];
     }
 
-    fn addCssDep(*_, dep_source_index: u32): ChunkPlanError!bool {
+    fn addCssDep(*_, dep_source_index: u32): bool! {
         if (_.css_dep_count >= CHUNK_PLAN_MAX_CSS_DEPS) {
             return ChunkPlanError.TooManyCssDeps;
         }
@@ -233,7 +233,7 @@ pub struct PlannedChunk {
         return false;
     }
 
-    fn addFileUnique(*_, src_idx: u32): ChunkPlanError!bool {
+    fn addFileUnique(*_, src_idx: u32): bool! {
         if (_.containsFile(src_idx)) { return false; }
         if (_.file_count >= CHUNK_PLAN_MAX_FILES_PER_CHUNK) {
             return ChunkPlanError.TooManyFilesInChunk;
@@ -415,7 +415,7 @@ pub struct ChunkPlanner {
     }
 
     /// 注册源文件节点，返回内部槽位索引
-    fn addFile(*_, file: ChunkPlanFileInput): ChunkPlanError!usize {
+    fn addFile(*_, file: ChunkPlanFileInput): usize! {
         if (_.findFileSlot(file.source_index) != null) {
             return ChunkPlanError.DuplicateFile;
         }
@@ -429,7 +429,7 @@ pub struct ChunkPlanner {
     }
 
     /// 将已注册文件声明为入口点，返回分配的 `entry_point_id`（0-based）
-    fn addEntryPoint(*_, src_idx: u32): ChunkPlanError!u32 {
+    fn addEntryPoint(*_, src_idx: u32): u32! {
         const slot = _.findFileSlot(src_idx) ?? return ChunkPlanError.InvalidSourceIndex;
         let i: usize = 0;
         while (i < _.entry_count) {
@@ -448,20 +448,20 @@ pub struct ChunkPlanner {
     }
 
     /// 为指定源文件追加一条有序 CSS 依赖记录
-    fn attachCssDep(*_, src_idx: u32, css_src_idx: u32): ChunkPlanError!bool {
+    fn attachCssDep(*_, src_idx: u32, css_src_idx: u32): bool! {
         const slot = _.findFileSlot(src_idx) ?? return ChunkPlanError.InvalidSourceIndex;
         return _.files[slot].addCssDep(css_src_idx);
     }
 
     /// 设置指定源文件的入口可达位掩码
-    fn setFileEntryBits(*_, src_idx: u32, bits: u64): ChunkPlanError!bool {
+    fn setFileEntryBits(*_, src_idx: u32, bits: u64): bool! {
         const slot = _.findFileSlot(src_idx) ?? return ChunkPlanError.InvalidSourceIndex;
         _.files[slot].entry_bits = bits;
         return true;
     }
 
     /// 执行完整的 Chunk 规划、分桶、确定性排序、CSS 索引重映射、唯一键生成与模板选择
-    fn computeChunks(opts: ChunkPlanOptions): ChunkPlanError!ChunkPlanResult {
+    fn computeChunks(opts: ChunkPlanOptions): ChunkPlanResult! {
         let out = ChunkPlanResult{};
         if (_.entry_count == 0) {
             return out;

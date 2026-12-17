@@ -37,7 +37,7 @@ fn strEq(a: []const u8, b: []const u8): bool {
     return true;
 }
 
-test("bundler chunk_output: closing tag count & case-insensitive escaping preserves non-matching tags") {
+test("bundler chunk_output: closing tag count & case-insensitive escaping preserves non-matching tags", () => {
     const js_in = "const a = '<div>hi</div></script></SCRIPT></ScRiPt></sp></';";
     expect(countClosingTagOccurrences(js_in, "</script") == 3);
 
@@ -67,9 +67,9 @@ test("bundler chunk_output: closing tag count & case-insensitive escaping preser
         return;
     };
     expect(strEq(buf[0..pn], plain));
-}
+});
 
-test("bundler chunk_output: cross-platform import prefix normalization") {
+test("bundler chunk_output: cross-platform import prefix normalization", () => {
     let buf: [128]u8 = [0; 128];
 
     // Windows backslashes + duplicate ./
@@ -102,9 +102,9 @@ test("bundler chunk_output: cross-platform import prefix normalization") {
         return;
     };
     expect(strEq(buf[0..n4], "sub/dir/file.css"));
-}
+});
 
-test("bundler chunk_output: kind helpers & deterministic debugId comment") {
+test("bundler chunk_output: kind helpers & deterministic debugId comment", () => {
     expect(strEq(chunkClosingTagForKind(ChunkInlineKind.JavaScript), "</script"));
     expect(strEq(chunkClosingTagForKind(ChunkInlineKind.Css), "</style"));
     expect(strEq(chunkClosingTagForKind(ChunkInlineKind.Html), ""));
@@ -133,9 +133,9 @@ test("bundler chunk_output: kind helpers & deterministic debugId comment") {
         return;
     };
     expect(strEq(buf[0..n2], "\n//# debugId=00000000-0000-0000-ffff-ffffffffffff\n"));
-}
+});
 
-test("bundler chunk_output: normal mode assembly with Chunk, Asset, SCB, HtmlImport & debugId") {
+test("bundler chunk_output: normal mode assembly with Chunk, Asset, SCB, HtmlImport & debugId", () => {
     let asm = ChunkPieceAssembler.init();
     asm.addPiece("import x from \"", ChunkPieceQuery.init(ChunkPieceQueryKind.Chunk, 0)) catch { expect(false); return; };
     asm.addPiece("\";\nconst img = \"", ChunkPieceQuery.init(ChunkPieceQueryKind.Asset, 0)) catch { expect(false); return; };
@@ -181,9 +181,9 @@ test("bundler chunk_output: normal mode assembly with Chunk, Asset, SCB, HtmlImp
         "const m = {\"index\":\"/index.html\"};" ++
         "\n//# debugId=00000000-0000-0000-00ab-cdef01234567\n";
     expect(strEq(out[0..written], expected));
-}
+});
 
-test("bundler chunk_output: standalone HTML inlining with closing tag escaping & data URI") {
+test("bundler chunk_output: standalone HTML inlining with closing tag escaping & data URI", () => {
     let asm = ChunkPieceAssembler.init();
     asm.addPiece("<!doctype html><html><head><style>", ChunkPieceQuery.init(ChunkPieceQueryKind.Chunk, 0)) catch { expect(false); return; };
     asm.addPiece("</style></head><body><img src=\"", ChunkPieceQuery.init(ChunkPieceQueryKind.Asset, 0)) catch { expect(false); return; };
@@ -240,9 +240,9 @@ test("bundler chunk_output: standalone HTML inlining with closing tag escaping &
         "<script type=\"module\">console.log('<\\/script>');</script>" ++
         "<a href=\"./docs/readme.txt\">ext</a></body></html>";
     expect(strEq(out[0..wn], expected));
-}
+});
 
-test("bundler chunk_output: malformed inputs, invalid refs & buffer/capacity boundary guards") {
+test("bundler chunk_output: malformed inputs, invalid refs & buffer/capacity boundary guards", () => {
     let small: [4]u8 = [0; 4];
 
     // Malformed close tags
@@ -307,9 +307,9 @@ test("bundler chunk_output: malformed inputs, invalid refs & buffer/capacity bou
     a_full.addLiteral("overflow") catch { cap_err = true; };
     expect(cap_err);
     expect(CHUNK_OUTPUT_MAX_REFS == 32);
-}
+});
 
-test("bundler chunk_output: empty assembler & pure literal exact size invariant") {
+test("bundler chunk_output: empty assembler & pure literal exact size invariant", () => {
     const empty: [0]ChunkRefTarget = [];
     let out: [128]u8 = [0; 128];
 
@@ -341,9 +341,9 @@ test("bundler chunk_output: empty assembler & pure literal exact size invariant"
     };
     expect(n1 == est1);
     expect(strEq(out[0..20], "export const v = 42;"));
-}
+});
 
-test("bundler chunk_output: standalone chunk fallback to path when inline_content is null") {
+test("bundler chunk_output: standalone chunk fallback to path when inline_content is null", () => {
     let asm = ChunkPieceAssembler.init();
     asm.addPiece("import(\"", ChunkPieceQuery.init(ChunkPieceQueryKind.Chunk, 0)) catch { expect(false); return; };
     asm.addLiteral("\");") catch { expect(false); return; };
@@ -364,4 +364,4 @@ test("bundler chunk_output: standalone chunk fallback to path when inline_conten
         return;
     };
     expect(strEq(out[0..wn], "import(\"/lazy/chunk.js\");"));
-}
+});

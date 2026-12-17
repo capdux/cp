@@ -20,7 +20,7 @@ fn bytesEq(a: []const u8, b: []const u8): bool {
     return true;
 }
 
-test("css_import_order: diamond dependency last-wins deduplication without @layer") {
+test("css_import_order: diamond dependency last-wins deduplication without @layer", () => {
     // 菱形依赖：A(1) -> B(2), C(3); B(2) -> D(4); C(3) -> D(4)
     // 原始后序：D, B, D, C, A；因 D 无 @layer，首次 D 被剔除 -> B, D, C, A
     let g = CssImportGraph.init();
@@ -44,9 +44,9 @@ test("css_import_order: diamond dependency last-wins deduplication without @laye
     {
         return err.DiamondOrderMismatch;
     }
-}
+});
 
-test("css_import_order: @layer declaration preserved as LayersOnly at first occurrence") {
+test("css_import_order: @layer declaration preserved as LayersOnly at first occurrence", () => {
     // 同菱形结构，但 D(4) 声明了 @layer：
     // 首次 D 降级为 LayersOnly，末次 D 保留为 SourceFile -> D(LayersOnly), B, D(SourceFile), C, A
     let g = CssImportGraph.init();
@@ -70,9 +70,9 @@ test("css_import_order: @layer declaration preserved as LayersOnly at first occu
     if (list[2].kind != .SourceFile || list[2].source_index != 4) return err.ExpectedLastD;
     if (list[3].kind != .SourceFile || list[3].source_index != 3) return err.ExpectedC;
     if (list[4].kind != .SourceFile || list[4].source_index != 1) return err.ExpectedA;
-}
+});
 
-test("css_import_order: external @import hoisting & external URL deduplication") {
+test("css_import_order: external @import hoisting & external URL deduplication", () => {
     let g = CssImportGraph.init();
     const s_a = g.addFile(1, false)?;
     const s_b = g.addFile(2, false)?;
@@ -99,9 +99,9 @@ test("css_import_order: external @import hoisting & external URL deduplication")
     }
     if (list[2].kind != .SourceFile || list[2].source_index != 2) return err.InternalBMismatch;
     if (list[3].kind != .SourceFile || list[3].source_index != 1) return err.InternalAMismatch;
-}
+});
 
-test("css_import_order: conditional @import nesting propagation & redundancy rules") {
+test("css_import_order: conditional @import nesting propagation & redundancy rules", () => {
     let g = CssImportGraph.init();
     const s_a = g.addFile(1, false)?;
     const s_b = g.addFile(2, false)?;
@@ -141,9 +141,9 @@ test("css_import_order: conditional @import nesting propagation & redundancy rul
     const s_uncond = CssConditionStack{};
     if (!s_cond.isRedundantBefore(s_uncond)) return err.UncondShouldOverrideCond;
     if (s_uncond.isRedundantBefore(s_cond)) return err.CondShouldNotOverrideUncond;
-}
+});
 
-test("css_import_order: WebKit parent-chain cycle detection & CSS Modules composes") {
+test("css_import_order: WebKit parent-chain cycle detection & CSS Modules composes", () => {
     // 环路 A(1) -> B(2) -> A(1)，且 A 通过 composes 引用 Base(3)
     let g = CssImportGraph.init();
     const s_a = g.addFile(1, false)?;
@@ -163,9 +163,9 @@ test("css_import_order: WebKit parent-chain cycle detection & CSS Modules compos
     if (list[0].source_index != 2 || list[1].source_index != 3 || list[2].source_index != 1) {
         return err.CycleOrderMismatch;
     }
-}
+});
 
-test("css_import_order: multi-entrypoint cross-bundle deduplication round-trip") {
+test("css_import_order: multi-entrypoint cross-bundle deduplication round-trip", () => {
     // 两个入口 E1(10), E2(20) 共享工具样式 Shared(30)
     let g = CssImportGraph.init();
     const s_e1 = g.addFile(10, false)?;
@@ -184,9 +184,9 @@ test("css_import_order: multi-entrypoint cross-bundle deduplication round-trip")
     if (list[0].source_index != 10 || list[1].source_index != 30 || list[2].source_index != 20) {
         return err.MultiEntryOrderMismatch;
     }
-}
+});
 
-test("css_import_order: malformed inputs & capacity boundary guards") {
+test("css_import_order: malformed inputs & capacity boundary guards", () => {
     let g = CssImportGraph.init();
     const s0 = g.addFile(1, false)?;
 
@@ -224,4 +224,4 @@ test("css_import_order: malformed inputs & capacity boundary guards") {
     if (empty_res.entriesSlice().len != 0 || empty_res.has_external_import) {
         return err.ExpectedEmptyResult;
     }
-}
+});

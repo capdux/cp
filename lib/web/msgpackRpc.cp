@@ -125,7 +125,7 @@ pub const RpcMessage = union(enum) {
     }
 };
 
-fn appendInt(buf: *std.ArrayList(u8), alloc: std.mem.Allocator, comptime T: type, v: T): !void {
+fn appendInt(buf: *std.ArrayList(u8), alloc: std.mem.Allocator, comptime T: type, v: T): RpcError!void {
     let tmp: [@sizeOf(T)]u8 = undefined;
     std.mem.writeInt(T, &tmp, v, .big);
     try buf.appendSlice(alloc, &tmp);
@@ -315,7 +315,7 @@ fn decodeRpcValueAt(alloc: std.mem.Allocator, r: *Reader, depth: usize): RpcErro
     }
 
     switch (b) {
-        0xC0 => return RpcValue{ .nil = {} },
+        0xC0 => return RpcValue.nil,
         0xC2 => return RpcValue{ .bool_val = false },
         0xC3 => return RpcValue{ .bool_val = true },
         0xC4 => {

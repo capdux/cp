@@ -25,7 +25,7 @@ fn verifyValidPath(
     start: GridPos,
     goal: GridPos,
     allow_diag: bool,
-): u32 {
+): u32! {
     expect_eq(path.len >= 1, true);
     expect_eq(path[0].x, start.x);
     expect_eq(path[0].y, start.y);
@@ -93,14 +93,14 @@ test("1. Open grid 4-neighbor (Manhattan) & 8-neighbor (Octile) optimal cost & p
     expect_eq(r4.found, true);
     expect_eq(r4.total_cost, 150 as u32);
     expect_eq(r4.path_len, 16 as usize);
-    expect_eq(verifyValidPath(grid[0..], w, path[0..r4.path_len], start, goal, false), r4.total_cost);
+    expect_eq(verifyValidPath(grid[0..], w, path[0..r4.path_len], start, goal, false)?, r4.total_cost);
 
     // 8-neighbor optimal path
     const r8 = astarFindPath(grid[0..], w, h, start, goal, true, &ws, path[0..]) ?? unreachable;
     expect_eq(r8.found, true);
     expect_eq(r8.total_cost, 114 as u32);
     expect_eq(r8.path_len, 10 as usize);
-    expect_eq(verifyValidPath(grid[0..], w, path[0..r8.path_len], start, goal, true), r8.total_cost);
+    expect_eq(verifyValidPath(grid[0..], w, path[0..r8.path_len], start, goal, true)?, r8.total_cost);
 });
 
 test("2. U-shaped trap maze detour optimal pathfinding (4-neighbor & 8-neighbor)", () => {
@@ -141,12 +141,12 @@ test("2. U-shaped trap maze detour optimal pathfinding (4-neighbor & 8-neighbor)
     const r4 = astarFindPath(grid[0..], w, h, start, goal, false, &ws, path[0..]) ?? unreachable;
     expect_eq(r4.found, true);
     expect_eq(r4.total_cost > 30, true); // Must detour around the U-trap
-    expect_eq(verifyValidPath(grid[0..], w, path[0..r4.path_len], start, goal, false), r4.total_cost);
+    expect_eq(verifyValidPath(grid[0..], w, path[0..r4.path_len], start, goal, false)?, r4.total_cost);
 
     const r8 = astarFindPath(grid[0..], w, h, start, goal, true, &ws, path[0..]) ?? unreachable;
     expect_eq(r8.found, true);
     expect_eq(r8.total_cost < r4.total_cost, true);
-    expect_eq(verifyValidPath(grid[0..], w, path[0..r8.path_len], start, goal, true), r8.total_cost);
+    expect_eq(verifyValidPath(grid[0..], w, path[0..r8.path_len], start, goal, true)?, r8.total_cost);
 });
 
 test("3. Strict 8-neighbor no-corner-cutting across touching diagonal walls", () => {
@@ -190,7 +190,7 @@ test("3. Strict 8-neighbor no-corner-cutting across touching diagonal walls", ()
     ) ?? unreachable;
     expect_eq(r_detour.found, true);
     expect_eq(r_detour.total_cost, 20 as u32);
-    expect_eq(verifyValidPath(grid[0..], w, path[0..r_detour.path_len], GridPos { x: 0, y: 0 }, GridPos { x: 1, y: 1 }, true), 20 as u32);
+    expect_eq(verifyValidPath(grid[0..], w, path[0..r_detour.path_len], GridPos { x: 0, y: 0 }, GridPos { x: 1, y: 1 }, true)?, 20 as u32);
 });
 
 test("4. Unreachable walled-off target, blocked start/goal & trivial start == goal", () => {

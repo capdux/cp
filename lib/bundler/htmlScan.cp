@@ -171,8 +171,7 @@ fn asciiEqlIgnoreCase(a: []const u8, b: []const u8): bool {
         const vb: Vec16u8 = b[i .. i + 16][0..16].*;
         const la = @select(u8, (va >= v_A) & (va <= v_Z), va + v_32, va);
         const lb = @select(u8, (vb >= v_A) & (vb <= v_Z), vb + v_32, vb);
-        const mask: u16 = @bitCast(la == lb);
-        if (mask != 0xFFFF) {
+        if (@reduce(.Or, la ^ lb) != 0) {
             return false;
         }
         i += 16;

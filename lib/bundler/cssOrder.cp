@@ -35,8 +35,8 @@ struct PostorderFrame {
 /// 内部使用显式迭代栈 + `visited` 表，完全环路安全且无深层递归栈溢出风险。
 pub struct CssOrderGraph {
     allocator: std.mem.Allocator,
-    loaders: std.ArrayListUnmanaged(CssOrderLoaderKind) = .{},
-    imports: std.ArrayListUnmanaged(std.ArrayListUnmanaged(u32)) = .{},
+    loaders: std.ArrayListUnmanaged(CssOrderLoaderKind) = .empty,
+    imports: std.ArrayListUnmanaged(std.ArrayListUnmanaged(u32)) = .empty,
 
     static fn init(allocator: std.mem.Allocator): CssOrderGraph {
         return CssOrderGraph{
@@ -59,10 +59,10 @@ pub struct CssOrderGraph {
             i += 1;
         }
         _.imports.deinit(_.allocator);
-        _.imports = .{};
+        _.imports = .empty;
 
         _.loaders.deinit(_.allocator);
-        _.loaders = .{};
+        _.loaders = .empty;
     }
 
     /// 注册一个文件节点并返回其 `source_index`
@@ -71,7 +71,7 @@ pub struct CssOrderGraph {
         _.loaders.append(_.allocator, loader) catch {
             return err.OutOfMemory;
         };
-        _.imports.append(_.allocator, .{}) catch {
+        _.imports.append(_.allocator, .empty) catch {
             * = _.loaders.pop();
             return err.OutOfMemory;
         };
@@ -138,7 +138,7 @@ pub struct CssOrderGraph {
         css_only: bool,
     ): []u32! {
         const n = _.loaders.items.len;
-        let order: std.ArrayListUnmanaged(u32) = .{};
+        let order: std.ArrayListUnmanaged(u32) = .empty;
         errdefer order.deinit(out_alloc);
 
         if (n == 0 || entries.len == 0) {
@@ -157,7 +157,7 @@ pub struct CssOrderGraph {
             z += 1;
         }
 
-        let stack: std.ArrayListUnmanaged(PostorderFrame) = .{};
+        let stack: std.ArrayListUnmanaged(PostorderFrame) = .empty;
         defer stack.deinit(out_alloc);
 
         let ei: usize = 0;

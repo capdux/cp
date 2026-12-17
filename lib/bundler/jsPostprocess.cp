@@ -30,22 +30,22 @@ fn startsWith(s: []const u8, prefix: []const u8): bool {
 }
 
 fn writeByte(out: []u8, pos: *usize, b: u8): bool! {
-    if (pos >= out.len) {
+    if (pos.* >= out.len) {
         return err.BufferTooSmall;
     }
-    out[pos] = b;
-    pos += 1;
+    out[pos.*] = b;
+    pos.* += 1;
     return true;
 }
 
 fn writeSlice(out: []u8, pos: *usize, s: []const u8): bool! {
-    if (pos + s.len > out.len) {
+    if (pos.* + s.len > out.len) {
         return err.BufferTooSmall;
     }
     let i: usize = 0;
     while (i < s.len) {
-        out[pos] = s[i];
-        pos += 1;
+        out[pos.*] = s[i];
+        pos.* += 1;
         i += 1;
     }
     return true;
@@ -201,14 +201,14 @@ fn pushTracked(out: []u8, pos: *usize, tracker: *JsLineOffsetTracker, s: []const
     if (s.len == 0) {
         return true;
     }
-    * = writeSlice(out, *pos, s)?;
+    * = writeSlice(out, pos, s)?;
     tracker.advance(s);
     return true;
 }
 
 fn ensureTrailingNewline(out: []u8, pos: *usize, tracker: *JsLineOffsetTracker): bool! {
-    if (pos > 0 && out[pos - 1] != '\n') {
-        * = writeByte(out, *pos, '\n')?;
+    if (pos.* > 0 && out[pos.* - 1] != '\n') {
+        * = writeByte(out, pos, '\n')?;
         tracker.advance("\n");
     }
     return true;

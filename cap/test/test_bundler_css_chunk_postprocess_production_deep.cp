@@ -217,16 +217,16 @@ test("bundler css_chunk_postprocess: BufferTooSmall and TooManyParts guards", fn
 
     let tiny: [8]u8 = [0; 8];
     let hit_small = false;
-    if (_ := postProcessCssChunk(parts[0..], CssChunkPostProcessOptions{}, tiny[0..])) {} else {
+    * = postProcessCssChunk(parts[0..], CssChunkPostProcessOptions{}, tiny[0..]) catch {
         hit_small = true;
-    }
+    };
     expect(hit_small);
 
     let too_many: [65]CssChunkCompileResult = [CssChunkCompileResult{}; 65];
     let big_out: [128]u8 = [0; 128];
     let hit_many = false;
-    if (_ := postProcessCssChunk(too_many[0..], CssChunkPostProcessOptions{}, big_out[0..])) {} else {
+    * = postProcessCssChunk(too_many[0..], CssChunkPostProcessOptions{}, big_out[0..]) catch {
         hit_many = true;
-    }
+    };
     expect(hit_many);
 });

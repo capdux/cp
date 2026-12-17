@@ -33,12 +33,12 @@ test("bundler scb: register, forward/reverse lookup, and separate SSR graph", fn
     expect_eq(tbl.isEmpty(), true);
 
     // Client component with separate SSR graph
-    const i0 = tbl.put(10, .use_client, 100, 200) catch unreachable;
-    expect_eq(i0, @as(usize, 0));
+    const idx0 = tbl.put(10, .use_client, 100, 200) catch unreachable;
+    expect_eq(idx0, @as(usize, 0));
 
     // Server action with shared SSR reference
-    const i1 = tbl.putSharedSsr(25, .use_server, 125) catch unreachable;
-    expect_eq(i1, @as(usize, 1));
+    const idx1 = tbl.putSharedSsr(25, .use_server, 125) catch unreachable;
+    expect_eq(idx1, @as(usize, 1));
 
     expect_eq(tbl.getIndex(10) ?? 99, @as(usize, 0));
     expect_eq(tbl.getReferenceSourceIndex(10) ?? 0, @as(u32, 100));

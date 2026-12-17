@@ -330,7 +330,7 @@ pub struct CrossChunkAnalyzer {
         while (c < _.chunk_count) {
             const entry = _.chunks[c];
             if (entry.is_js && entry.is_entry_point && entry.entry_point_bit < 64) {
-                const bit_mask: u64 = (@as(u64, 1)) << @intCast(entry.entry_point_bit);
+                const bit_mask: u64 = (@as(u64, 1)) << @as(u6, @intCast(entry.entry_point_bit));
                 let other: usize = 0;
                 while (other < _.chunk_count) {
                     if (other != c && _.chunks[other].is_js) {

@@ -44,7 +44,7 @@ fn indexOfSlice(haystack: []const u8, needle: []const u8): usize? {
     return null;
 }
 
-test("html_chunk: standard bundle mode injects CSS -> modulepreload -> JS before </head>") {
+test("html_chunk: standard bundle mode injects CSS -> modulepreload -> JS before </head>", () => {
     const html = "<!doctype html><html><head><title>App</title></head><body><div id=\"root\"></div></body></html>";
     let opts = HtmlChunkCompileOptions{
         standalone_html: false,
@@ -75,9 +75,9 @@ test("html_chunk: standard bundle mode injects CSS -> modulepreload -> JS before
     if (!(css_pos.? < pre1_pos.? && pre1_pos.? < pre2_pos.? && pre2_pos.? < js_pos.? && js_pos.? < head_end.?)) {
         return err.WrongInjectionOrder;
     }
-}
+});
 
-test("html_chunk: standalone HTML mode inlines <style> in <head> and <script type=module> before </body>") {
+test("html_chunk: standalone HTML mode inlines <style> in <head> and <script type=module> before </body>", () => {
     const html = "<!doctype html><html><head><meta charset=\"utf-8\"></head><body><div id=\"root\"></div></body></html>";
     const opts = HtmlChunkCompileOptions{
         standalone_html: true,
@@ -105,9 +105,9 @@ test("html_chunk: standalone HTML mode inlines <style> in <head> and <script typ
     if (!(style_pos.? < head_end.? && head_end.? < div_pos.? && div_pos.? < script_pos.? && script_pos.? < body_end.?)) {
         return err.StandaloneOrderMismatch;
     }
-}
+});
 
-test("html_chunk: comment & raw <script>/<style> body skipping in findHtmlEndTagIndices") {
+test("html_chunk: comment & raw <script>/<style> body skipping in findHtmlEndTagIndices", () => {
     // 注释和内联脚本/样式中故意放入伪 </head> / </body> / </html>
     const html =
         "<html><head>" ++
@@ -129,9 +129,9 @@ test("html_chunk: comment & raw <script>/<style> body skipping in findHtmlEndTag
     // 验证真实 </head> 位于 "</style>" 之后
     const style_close = indexOfSlice(html, "</style>").?;
     if (idx.head.? <= style_close) return err.MatchedFakeHeadInsideStyle;
-}
+});
 
-test("html_chunk: fallback anchors when </head>, </body>, or </html> are missing") {
+test("html_chunk: fallback anchors when </head>, </body>, or </html> are missing", () => {
     // 1. 无 </head> 但有 </body>：外链模式回退至 </body> 前
     const html_no_head = "<html><body><h1>Hi</h1></body></html>";
     const opts_ext = HtmlChunkCompileOptions{
@@ -160,9 +160,9 @@ test("html_chunk: fallback anchors when </head>, </body>, or </html> are missing
     if (!bytesEq(s2, "<div id=\"app\"></div><style>a{color:red}</style><script type=\"module\">init()</script>")) {
         return err.FallbackFragmentFailed;
     }
-}
+});
 
-test("html_chunk: inline </script> & </style> breakout defense and URL attribute escaping") {
+test("html_chunk: inline </script> & </style> breakout defense and URL attribute escaping", () => {
     let out: [512]u8 = [0; 512];
 
     // 1. 内联 JS/CSS 中的大小写混合闭合标签必须被安全转义
@@ -197,9 +197,9 @@ test("html_chunk: inline </script> & </style> breakout defense and URL attribute
     let css_pos: usize = 0;
     writeEscapedInlineStyle("a</style>b", attr_buf[0..], &css_pos)?;
     if (!bytesEq(attr_buf[0..css_pos], "a<\\/style>b")) return err.DirectStyleEscapeFailed;
-}
+});
 
-test("html_chunk: malformed tag ordering & passthrough round-trip when no assets provided") {
+test("html_chunk: malformed tag ordering & passthrough round-trip when no assets provided", () => {
     // 1. 无任何 CSS/JS/preload 时，原 HTML 必须 100% 无损原样 round-trip
     const orig = "<!doctype html><HTML><HEAD></HEAD><BODY>hello</BODY></HTML>";
     const opts_noop = HtmlChunkCompileOptions{};
@@ -221,9 +221,9 @@ test("html_chunk: malformed tag ordering & passthrough round-trip when no assets
     if (!bytesEq(s_weird, "<body>x<script type=\"module\">f()</script></body><head>y<style>p{}</style></head>")) {
         return err.MalformedOrderHandlingFailed;
     }
-}
+});
 
-test("html_chunk: boundary guards (InvalidAssetUrl, TooManyPreloads, BufferTooSmall)") {
+test("html_chunk: boundary guards (InvalidAssetUrl, TooManyPreloads, BufferTooSmall)", () => {
     // 1. 空 URL 拒绝加入 modulepreload
     let opts = HtmlChunkCompileOptions{};
     let caught_empty = false;
@@ -255,4 +255,4 @@ test("html_chunk: boundary guards (InvalidAssetUrl, TooManyPreloads, BufferTooSm
         caught_small = true;
     };
     if (!caught_small) return err.ExpectedBufferTooSmall;
-}
+});

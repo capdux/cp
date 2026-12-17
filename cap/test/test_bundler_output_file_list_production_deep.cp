@@ -14,7 +14,7 @@ import {
 } from "cap:bundler";
 
 test("bundler output_file_list: 3-segment layout & O(1) chunk index invariant", fn() {
-    const chunks = [
+    const chunks: [3]ChunkDescriptor = [
         ChunkDescriptor{ content_kind: .javascript, has_external_sourcemap: true, is_js_like_loader: true },
         ChunkDescriptor{ content_kind: .css, has_external_sourcemap: true, is_js_like_loader: false },
         ChunkDescriptor{ content_kind: .javascript, has_external_sourcemap: false, is_js_like_loader: true },
@@ -55,7 +55,7 @@ test("bundler output_file_list: 3-segment layout & O(1) chunk index invariant", 
     expect_eq(b0, 5);
     expect_eq(b2, 6);
 
-    const extras = [
+    const extras: [2]OutputFileRecord = [
         OutputFileRecord{ path: "logo.png", slot_kind: .additional, byte_size: 4096 },
         OutputFileRecord{ path: "font.woff2", slot_kind: .additional, byte_size: 8192 },
     ];
@@ -78,7 +78,7 @@ test("bundler output_file_list: 3-segment layout & O(1) chunk index invariant", 
 });
 
 test("bundler output_file_list: ESM --compile bytecode reserves companion module_info slots", fn() {
-    const chunks = [
+    const chunks: [2]ChunkDescriptor = [
         ChunkDescriptor{ content_kind: .javascript, has_external_sourcemap: false, is_js_like_loader: true },
         ChunkDescriptor{ content_kind: .javascript, has_external_sourcemap: false, is_js_like_loader: false },
     ];
@@ -100,7 +100,7 @@ test("bundler output_file_list: ESM --compile bytecode reserves companion module
 });
 
 test("bundler output_file_list: compile_to_standalone_html zeroes additional_output_files", fn() {
-    const chunks = [
+    const chunks: [1]ChunkDescriptor = [
         ChunkDescriptor{ content_kind: .html, has_external_sourcemap: false, is_js_like_loader: false },
     ];
     const opts = OutputLayoutOptions{
@@ -116,7 +116,7 @@ test("bundler output_file_list: compile_to_standalone_html zeroes additional_out
 });
 
 test("bundler output_file_list: rejects supplementary insert when none reserved & region overflow", fn() {
-    const chunks = [
+    const chunks: [1]ChunkDescriptor = [
         ChunkDescriptor{ content_kind: .javascript, has_external_sourcemap: false, is_js_like_loader: true },
     ];
     const opts = OutputLayoutOptions{};
@@ -139,7 +139,7 @@ test("bundler output_file_list: rejects supplementary insert when none reserved 
 });
 
 test("bundler output_file_list: rejects incomplete finish() & mismatched additional count", fn() {
-    const chunks = [
+    const chunks: [1]ChunkDescriptor = [
         ChunkDescriptor{ content_kind: .javascript, has_external_sourcemap: true, is_js_like_loader: true },
     ];
     const opts = OutputLayoutOptions{
@@ -156,7 +156,7 @@ test("bundler output_file_list: rejects incomplete finish() & mismatched additio
     expect_eq(incomplete_err, true);
 
     // Passing 1 additional file when 2 were reserved must fail
-    const wrong_extras = [OutputFileRecord{ path: "only-one.png", slot_kind: .additional }];
+    const wrong_extras: [1]OutputFileRecord = [OutputFileRecord{ path: "only-one.png", slot_kind: .additional }];
     let mismatch_err = false;
     * = builder.insertAdditionalOutputFiles(wrong_extras[0..]) catch { mismatch_err = true; };
     expect_eq(mismatch_err, true);

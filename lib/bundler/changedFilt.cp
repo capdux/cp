@@ -46,9 +46,9 @@ pub struct AffectedEntryResult {
 /// - `test --changed`：从变更文件集合沿反向导入边 BFS 追踪所有受影响的测试入口点。
 pub struct ReverseImportGraph {
     allocator: std.mem.Allocator,
-    paths: std.ArrayListUnmanaged([]u8) = .{},
+    paths: std.ArrayListUnmanaged([]u8) = .empty,
     path_to_idx: std.StringHashMapUnmanaged(u32) = .{},
-    importers: std.ArrayListUnmanaged(std.ArrayListUnmanaged(u32)) = .{},
+    importers: std.ArrayListUnmanaged(std.ArrayListUnmanaged(u32)) = .empty,
 
     static fn init(allocator: std.mem.Allocator): ReverseImportGraph {
         return ReverseImportGraph{
@@ -71,7 +71,7 @@ pub struct ReverseImportGraph {
             i += 1;
         }
         _.importers.deinit(_.allocator);
-        _.importers = .{};
+        _.importers = .empty;
 
         let j: usize = 0;
         while (j < _.paths.items.len) {
@@ -79,7 +79,7 @@ pub struct ReverseImportGraph {
             j += 1;
         }
         _.paths.deinit(_.allocator);
-        _.paths = .{};
+        _.paths = .empty;
 
         _.path_to_idx.deinit(_.allocator);
         _.path_to_idx = .{};
@@ -99,7 +99,7 @@ pub struct ReverseImportGraph {
         _.paths.append(_.allocator, owned) catch {
             return err.OutOfMemory;
         };
-        _.importers.append(_.allocator, .{}) catch {
+        _.importers.append(_.allocator, .empty) catch {
             * = _.paths.pop();
             return err.OutOfMemory;
         };
@@ -146,6 +146,11 @@ pub struct ReverseImportGraph {
     }
 
     /// 按路径查找模块索引
+    fn findModule(path: []const u8): u32? {
+        return _.path_to_idx.get(path);
+    }
+
+    /// 按路径查找模块索引（别名）
     fn indexOf(path: []const u8): u32? {
         return _.path_to_idx.get(path);
     }
@@ -164,7 +169,7 @@ pub struct ReverseImportGraph {
         changed_paths: []const []const u8,
     ): []u32! {
         const n = _.paths.items.len;
-        let result: std.ArrayListUnmanaged(u32) = .{};
+        let result: std.ArrayListUnmanaged(u32) = .empty;
         errdefer result.deinit(out_alloc);
 
         if (n == 0 || changed_paths.len == 0) {
@@ -183,7 +188,7 @@ pub struct ReverseImportGraph {
             z += 1;
         }
 
-        let queue: std.ArrayListUnmanaged(u32) = .{};
+        let queue: std.ArrayListUnmanaged(u32) = .empty;
         defer queue.deinit(out_alloc);
 
         let ci: usize = 0;
@@ -245,10 +250,10 @@ pub struct ReverseImportGraph {
             z += 1;
         }
 
-        let changed_set: std.StringHashMapUnmanaged(void) = .{};
+        let changed_set: std.StringHashMapUnmanaged(u8) = .{};
         defer changed_set.deinit(out_alloc);
 
-        let queue: std.ArrayListUnmanaged(u32) = .{};
+        let queue: std.ArrayListUnmanaged(u32) = .empty;
         defer queue.deinit(out_alloc);
 
         let affected_modules: usize = 0;
@@ -256,7 +261,7 @@ pub struct ReverseImportGraph {
         while (ci < changed_paths.len) {
             const p = changed_paths[ci];
             ci += 1;
-            changed_set.put(out_alloc, p, {}) catch {
+            changed_set.put(out_alloc, p, 1) catch {
                 return err.OutOfMemory;
             };
             if (idx := _.path_to_idx.get(p)) {
@@ -289,7 +294,7 @@ pub struct ReverseImportGraph {
             }
         }
 
-        let kept: std.ArrayListUnmanaged(u32) = .{};
+        let kept: std.ArrayListUnmanaged(u32) = .empty;
         errdefer kept.deinit(out_alloc);
 
         let ei: usize = 0;
@@ -331,7 +336,7 @@ pub fn parseChangedPathLines(
     git_root: []const u8,
     stdout_text: []const u8,
 ): [][]u8! {
-    let out: std.ArrayListUnmanaged([]u8) = .{};
+    let out: std.ArrayListUnmanaged([]u8) = .empty;
     errdefer {
         let k: usize = 0;
         while (k < out.items.len) {

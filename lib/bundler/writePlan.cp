@@ -45,13 +45,13 @@ fn hasControlChar(s: []const u8): bool {
 }
 
 fn writeSlice(out: []u8, pos: *usize, s: []const u8): bool! {
-    if (pos + s.len > out.len) {
+    if (pos.* + s.len > out.len) {
         return err.BufferTooSmall;
     }
     let i: usize = 0;
     while (i < s.len) {
-        out[pos] = s[i];
-        pos += 1;
+        out[pos.*] = s[i];
+        pos.* += 1;
         i += 1;
     }
     return true;

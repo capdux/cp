@@ -27,7 +27,7 @@ fn bytesEq(a: []const u8, b: []const u8): bool {
     return true;
 }
 
-test("chunk_planner: code splitting extracts shared chunk and preserves primary entry order") {
+test("chunk_planner: code splitting extracts shared chunk and preserves primary entry order", () => {
     let p = ChunkPlanner.init();
     * = p.addFile(ChunkPlanFileInput{ source_index: 10, entry_bits: 0b01, output_base_name: "entry-a" })?;
     * = p.addFile(ChunkPlanFileInput{ source_index: 20, entry_bits: 0b10, output_base_name: "entry-b" })?;
@@ -72,9 +72,9 @@ test("chunk_planner: code splitting extracts shared chunk and preserves primary 
         return err.EntryMap1Missing;
     }
     if (res.findChunkForEntrySource(30) != null) { return err.SharedShouldNotBeEntry; }
-}
+});
 
-test("chunk_planner: non-splitting fans out shared live files and skips dead files") {
+test("chunk_planner: non-splitting fans out shared live files and skips dead files", () => {
     let p = ChunkPlanner.init();
     * = p.addFile(ChunkPlanFileInput{ source_index: 1, entry_bits: 0b01, output_base_name: "a" })?;
     * = p.addFile(ChunkPlanFileInput{ source_index: 2, entry_bits: 0b10, output_base_name: "b" })?;
@@ -96,9 +96,9 @@ test("chunk_planner: non-splitting fans out shared live files and skips dead fil
     if (!chunks[1].containsFile(2) || !chunks[1].containsFile(3) || chunks[1].containsFile(4)) {
         return err.NonSplitChunk1Mismatch;
     }
-}
+});
 
-test("chunk_planner: css chunking deduplicates identical ordered css deps and remaps js->css indices") {
+test("chunk_planner: css chunking deduplicates identical ordered css deps and remaps js->css indices", () => {
     let p = ChunkPlanner.init();
     * = p.addFile(ChunkPlanFileInput{ source_index: 1, output_base_name: "page1" })?;
     * = p.addFile(ChunkPlanFileInput{ source_index: 2, output_base_name: "page2" })?;
@@ -155,9 +155,9 @@ test("chunk_planner: css chunking deduplicates identical ordered css deps and re
     if (hashCssOrderKey(ord_a[0..]) == hashCssOrderKey(ord_b[0..])) {
         return err.CssOrderHashCollision;
     }
-}
+});
 
-test("chunk_planner: css_chunking disabled separates css chunks by entry_bits and pure css entry maps back") {
+test("chunk_planner: css_chunking disabled separates css chunks by entry_bits and pure css entry maps back", () => {
     let p = ChunkPlanner.init();
     * = p.addFile(ChunkPlanFileInput{
         source_index: 50,
@@ -189,9 +189,9 @@ test("chunk_planner: css_chunking disabled separates css chunks by entry_bits an
     if (!bytesEq(res.slice()[0].ext, "css") || !bytesEq(res.slice()[1].ext, "css")) {
         return err.PureCssExtMismatch;
     }
-}
+});
 
-test("chunk_planner: html entry interleaves paired html chunk after js chunk and selects templates") {
+test("chunk_planner: html entry interleaves paired html chunk after js chunk and selects templates", () => {
     let p = ChunkPlanner.init();
     * = p.addFile(ChunkPlanFileInput{
         source_index: 7,
@@ -234,9 +234,9 @@ test("chunk_planner: html entry interleaves paired html chunk after js chunk and
     if (chunks[2].source_index != 8 || chunks[2].template_kind != ChunkPlanTemplateKind.SharedChunk) {
         return err.DynamicImportTemplateMismatch;
     }
-}
+});
 
-test("chunk_planner: server build with html imports propagates browser flag and target templates") {
+test("chunk_planner: server build with html imports propagates browser flag and target templates", () => {
     let p = ChunkPlanner.init();
     * = p.addFile(ChunkPlanFileInput{
         source_index: 1,
@@ -295,9 +295,9 @@ test("chunk_planner: server build with html imports propagates browser flag and 
     if (chunks[2].template_kind != ChunkPlanTemplateKind.SharedChunkWithTarget) {
         return err.SharedWithTargetTemplateMismatch;
     }
-}
+});
 
-test("chunk_planner: unique key formatting and round-trip lookup across edge values") {
+test("chunk_planner: unique key formatting and round-trip lookup across edge values", () => {
     const k0 = formatChunkUniqueKey(0, 0);
     if (!bytesEq(k0.asSlice(), "0C00000000") || !bytesEq(k0.prefix(), "0")) {
         return err.UniqueKeyZeroMismatch;
@@ -326,9 +326,9 @@ test("chunk_planner: unique key formatting and round-trip lookup across edge val
     if (res.findByUniqueKey("cafeC00000001") != null) {
         return err.NonExistentKeyShouldReturnNull;
     }
-}
+});
 
-test("chunk_planner: malformed input and capacity boundary guards") {
+test("chunk_planner: malformed input and capacity boundary guards", () => {
     let p = ChunkPlanner.init();
     // 空图规划返回 0 chunks 不报错
     const empty_res = p.computeChunks(ChunkPlanOptions{})?;
@@ -374,4 +374,4 @@ test("chunk_planner: malformed input and capacity boundary guards") {
         css_overflow_rejected = true;
     };
     if (!css_overflow_rejected) { return err.CssDepOverflowNotRejected; }
-}
+});

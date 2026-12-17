@@ -1413,6 +1413,77 @@ impl<'a> Parser<'a> {
                     }
                 }
             }
+            if self.peek() == Some(&Token::At) {
+                let mut probe = self.clone_lookahead();
+                let mut depth = 0usize;
+                let mut found_rbracket = false;
+                while let Some(tok) = probe.peek() {
+                    if *tok == Token::RBracket && depth == 0 {
+                        let _ = probe.bump();
+                        found_rbracket = true;
+                        break;
+                    }
+                    match tok {
+                        Token::LBracket | Token::LParen => depth += 1,
+                        Token::RBracket | Token::RParen => depth = depth.saturating_sub(1),
+                        _ => {}
+                    }
+                    if probe.bump().is_err() {
+                        break;
+                    }
+                }
+                if found_rbracket
+                    && (matches!(
+                        probe.peek(),
+                        Some(
+                            Token::U8
+                                | Token::U16
+                                | Token::U32
+                                | Token::U64
+                                | Token::I8
+                                | Token::I16
+                                | Token::I32
+                                | Token::I64
+                                | Token::USize
+                                | Token::ISize
+                                | Token::F32
+                                | Token::F64
+                                | Token::Bool
+                                | Token::String
+                                | Token::CStr
+                                | Token::Star
+                                | Token::Ampersand
+                                | Token::LBracket
+                        )
+                    ) || matches!(probe.peek(), Some(Token::Ident(tid)) if tid.chars().next().map_or(false, |c| c.is_uppercase())))
+                {
+                    let mut start_pos: Option<usize> = None;
+                    let mut end_pos: usize = 0;
+                    let mut bracket_depth = 0usize;
+                    while self.peek().is_some() {
+                        if self.peek() == Some(&Token::RBracket) && bracket_depth == 0 {
+                            break;
+                        }
+                        let (tok, t_span) = self.bump()?;
+                        if start_pos.is_none() {
+                            start_pos = Some(t_span.start);
+                        }
+                        end_pos = t_span.end;
+                        match tok {
+                            Token::LBracket => bracket_depth += 1,
+                            Token::RBracket => bracket_depth = bracket_depth.saturating_sub(1),
+                            _ => {}
+                        }
+                    }
+                    let expr_str = start_pos
+                        .map(|s| self.input[s..end_pos].to_string())
+                        .unwrap_or_default();
+                    self.expect(Token::RBracket)?;
+                    let elem_ty = self.parse_base_type()?;
+                    let ty = Type::FixedArray(Box::new(elem_ty), ArraySize::Expr(expr_str));
+                    return self.parse_postfix_type_modifiers(ty);
+                }
+            }
             let first = self.parse_type()?;
             if self.peek() == Some(&Token::Semicolon) {
                 self.bump()?;

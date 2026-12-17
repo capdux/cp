@@ -10,7 +10,7 @@ import {
     classifyGlobalExpr,
 } from "cap:bundler";
 
-test("bundler pure_globals: constant-foldable and built-in global identifier classification") {
+test("bundler pure_globals: constant-foldable and built-in global identifier classification", () => {
     expect(lookupPureGlobalIdentifier("NaN") == .nan_literal);
     expect(lookupPureGlobalIdentifier("Infinity") == .infinity_literal);
     expect(lookupPureGlobalIdentifier("undefined") == .strict_undefined);
@@ -28,9 +28,9 @@ test("bundler pure_globals: constant-foldable and built-in global identifier cla
     expect(lookupPureGlobalIdentifier("WebSocket") == .pure_identifier);
     expect(lookupPureGlobalIdentifier("structuredClone") == .pure_identifier);
     expect(!isConstantFoldableGlobal("Math"));
-}
+});
 
-test("bundler pure_globals: eval and unknown globals strictly rejected") {
+test("bundler pure_globals: eval and unknown globals strictly rejected", () => {
     // direct eval 绝不可视作纯全局标识符
     expect(lookupPureGlobalIdentifier("eval") == .unknown);
     expect(!isPureGlobalIdentifier("eval"));
@@ -42,9 +42,9 @@ test("bundler pure_globals: eval and unknown globals strictly rejected") {
     expect(!isPureGlobalIdentifier("customGlobal"));
     expect(!isPureGlobalIdentifier(""));
     expect(classifyGlobalExpr("customGlobal").eql(PureGlobalFlags.none()));
-}
+});
 
-test("bundler pure_globals: 2-segment static property accesses across built-in namespaces") {
+test("bundler pure_globals: 2-segment static property accesses across built-in namespaces", () => {
     expect(isPureGlobalPropertyAccess("Array", "isArray"));
     expect(isPureGlobalPropertyAccess("JSON", "stringify"));
     expect(isPureGlobalPropertyAccess("Math", "PI"));
@@ -65,9 +65,9 @@ test("bundler pure_globals: 2-segment static property accesses across built-in n
     expect(!isPureGlobalPropertyAccess("Unknown", "log"));
     expect(!isPureGlobalPropertyAccess("", "log"));
     expect(!isPureGlobalPropertyAccess("Math", ""));
-}
+});
 
-test("bundler pure_globals: 3-segment prototype chains and over-deep chain rejection") {
+test("bundler pure_globals: 3-segment prototype chains and over-deep chain rejection", () => {
     expect(isPureGlobalPropertyChain("Object.prototype.hasOwnProperty"));
     expect(isPureGlobalPropertyChain("Object.prototype.toString"));
     expect(isPureGlobalPropertyChain("Array.prototype.slice"));
@@ -79,9 +79,9 @@ test("bundler pure_globals: 3-segment prototype chains and over-deep chain rejec
     expect(!isPureGlobalPropertyChain("Object.prototype.unknownMethod"));
     expect(!isPureGlobalPropertyChain("Array.prototype.push"));
     expect(!isPureGlobalPropertyChain("Object.prototype.hasOwnProperty.call"));
-}
+});
 
-test("bundler pure_globals: Symbol.for pure string call and classifyGlobalExpr matrix") {
+test("bundler pure_globals: Symbol.for pure string call and classifyGlobalExpr matrix", () => {
     expect(isPureGlobalCallSafeForString("Symbol", "for"));
     expect(!isPureGlobalCallSafeForString("Symbol", "keyFor"));
     expect(!isPureGlobalCallSafeForString("JSON", "parse"));
@@ -102,9 +102,9 @@ test("bundler pure_globals: Symbol.for pure string call and classifyGlobalExpr m
     expect(f_log.can_be_removed_if_unused);
     expect(f_log.safe_to_reorder_read);
     expect(!f_log.call_is_pure_for_string_arg);
-}
+});
 
-test("bundler pure_globals: whitespace trimming, case sensitivity and malformed chains") {
+test("bundler pure_globals: whitespace trimming, case sensitivity and malformed chains", () => {
     // 前后空白容错
     expect(isPureGlobalPropertyChain("  Math.PI  "));
     expect(classifyGlobalExpr("\tSymbol.for\n").call_is_pure_for_string_arg);
@@ -122,4 +122,4 @@ test("bundler pure_globals: whitespace trimming, case sensitivity and malformed 
     expect(!isPureGlobalPropertyChain("Math."));
     expect(!isPureGlobalPropertyChain("Math..PI"));
     expect(classifyGlobalExpr("Math..PI").eql(PureGlobalFlags.none()));
-}
+});

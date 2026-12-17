@@ -14,7 +14,7 @@ import {
     JsOrderGraph,
 } from "cap:bundler";
 
-test("js_order: diamond dependency DFS postorder, tie-breaker sorting & adjacent range coalescing") {
+test("js_order: diamond dependency DFS postorder, tie-breaker sorting & adjacent range coalescing", () => {
     let g = JsOrderGraph.init();
 
     // 菱形依赖：Entry(1) -> B(2), C(3); B(2) -> D(4); C(3) -> D(4)
@@ -66,9 +66,9 @@ test("js_order: diamond dependency DFS postorder, tie-breaker sorting & adjacent
     const e_b = JsChunkOrderEntry{ source_index: 3, distance: 1, tie_breaker: 10 };
     if (!JsChunkOrderEntry.isBefore(e_b, e_a)) return err.TieBreakerOrderFailed;
     if (JsChunkOrderEntry.isBefore(e_a, e_b)) return err.TieBreakerOrderInverted;
-}
+});
 
-test("js_order: runtime & CJS wrapper hoisted to parts_prefix, namespace_export_part prioritized") {
+test("js_order: runtime & CJS wrapper hoisted to parts_prefix, namespace_export_part prioritized", () => {
     let g = JsOrderGraph.init();
 
     // Runtime 模块 (source_index = 0)
@@ -105,15 +105,15 @@ test("js_order: runtime & CJS wrapper hoisted to parts_prefix, namespace_export_
     }
 
     // main 中应有 ESM 的 namespace_export_part (0) 和 part 1 -> 合并为 [0, 2)
-    const main = res.mainRangesSlice();
-    if (main.len != 1) return err.UnexpectedMainCount;
-    if (main[0].source_index != 20 || main[0].part_index_begin != JS_ORDER_NAMESPACE_EXPORT_PART || main[0].part_index_end != 2) {
+    const main_ranges = res.mainRangesSlice();
+    if (main_ranges.len != 1) return err.UnexpectedMainCount;
+    if (main_ranges[0].source_index != 20 || main_ranges[0].part_index_begin != JS_ORDER_NAMESPACE_EXPORT_PART || main_ranges[0].part_index_end != 2) {
         return err.NamespaceExportMergeFailed;
     }
     if (res.totalParts() != 7) return err.TotalPartsMismatch;
-}
+});
 
-test("js_order: code splitting exact entry_bits vs non-splitting intersection & CSS exemption") {
+test("js_order: code splitting exact entry_bits vs non-splitting intersection & CSS exemption", () => {
     let g = JsOrderGraph.init();
 
     // 入口 A: entry_bits = 0b01
@@ -149,9 +149,9 @@ test("js_order: code splitting exact entry_bits vs non-splitting intersection & 
     if (files_nosplit[0] != 2 || files_nosplit[1] != 3 || files_nosplit[2] != 1) {
         return err.NoSplitOrderMismatch;
     }
-}
+});
 
-test("js_order: external dynamic import cutoff, cycle safety & dead/excluded part filtering") {
+test("js_order: external dynamic import cutoff, cycle safety & dead/excluded part filtering", () => {
     let g = JsOrderGraph.init();
 
     // 循环依赖 A(1) <-> B(2)，且 A 有一条外部动态 import() 指向 Lazy(3)
@@ -196,9 +196,9 @@ test("js_order: external dynamic import cutoff, cycle safety & dead/excluded par
     if (ranges[2].source_index != 1 || ranges[2].part_index_begin != 4 || ranges[2].part_index_end != 5) {
         return err.Range2Mismatch;
     }
-}
+});
 
-test("js_order: Server Component Boundary (SCB) owning chunk index assignment") {
+test("js_order: Server Component Boundary (SCB) owning chunk index assignment", () => {
     let g = JsOrderGraph.init();
 
     const s_client_comp = g.addFile(100, 1, 100, 0b10, JsPartWrapKind.None)?;
@@ -222,9 +222,9 @@ test("js_order: Server Component Boundary (SCB) owning chunk index assignment") 
     } else {
         return err.ScbNotAssigned;
     }
-}
+});
 
-test("js_order: malformed input & capacity overflow protection") {
+test("js_order: malformed input & capacity overflow protection", () => {
     let g = JsOrderGraph.init();
 
     // 1. 非法源索引哨兵拒绝注册
@@ -286,9 +286,9 @@ test("js_order: malformed input & capacity overflow protection") {
     if (empty_res.filesSlice().len != 0 || empty_res.partRangesSlice().len != 0 || empty_res.totalParts() != 0) {
         return err.ExpectedEmptyResult;
     }
-}
+});
 
-test("js_order: multi-part interleaved import round-trip integrity") {
+test("js_order: multi-part interleaved import round-trip integrity", () => {
     let g = JsOrderGraph.init();
 
     // 验证细粒度 Part 级交错输出：
@@ -325,4 +325,4 @@ test("js_order: multi-part interleaved import round-trip integrity") {
     if (res.prefixRangesSlice().len + res.mainRangesSlice().len != ranges.len) {
         return err.PartitionSumMismatch;
     }
-}
+});

@@ -241,8 +241,8 @@ pub struct ExportScanner {
             if (edge.importer_idx == cur_idx && edge.is_export_star) {
                 const t_idx = edge.target_idx;
                 const bit = @as(u64, 1) << @as(u6, @intCast(t_idx));
-                if ((visited_mask & bit) == 0) {
-                    visited_mask |= bit;
+                if ((visited_mask.* & bit) == 0) {
+                    visited_mask.* |= bit;
                     // 复制目标模块的本地导出（排除 ES 规范禁止转发的 "default"）
                     const snap_len = _.export_len;
                     let xi: usize = 0;
@@ -267,7 +267,7 @@ pub struct ExportScanner {
                         }
                         xi += 1;
                     }
-                    _.collectStarExportsDfs(root_idx, t_idx, *visited_mask);
+                    _.collectStarExportsDfs(root_idx, t_idx, visited_mask);
                 }
             }
             e += 1;

@@ -11,7 +11,7 @@ import {
     BundlerGraph,
 } from "cap:bundler";
 
-test("bundler_graph: input file dedup, loader pre-counts & secondary path flag") {
+test("bundler_graph: input file dedup, loader pre-counts & secondary path flag", () => {
     let g = BundlerGraph.init();
 
     const idx_ts = g.addInputFile("src/index.ts", "", GraphLoaderKind.Ts, false, 0x101)?;
@@ -48,9 +48,9 @@ test("bundler_graph: input file dedup, loader pre-counts & secondary path flag")
         return err.MissingFile3;
     }
     * = idx_css;
-}
+});
 
-test("bundler_graph: two-phase scan & onLoad .defer() wakeup to ReadyToLink") {
+test("bundler_graph: two-phase scan & onLoad .defer() wakeup to ReadyToLink", () => {
     let g = BundlerGraph.init();
     const s_main = g.addInputFile("src/main.ts", "", GraphLoaderKind.Ts, false, 1)?;
     const s_stats = g.addInputFile("virtual:stats.json", "", GraphLoaderKind.Json, true, 2)?;
@@ -87,9 +87,9 @@ test("bundler_graph: two-phase scan & onLoad .defer() wakeup to ReadyToLink") {
         return err.FinalCountersNotZero;
     }
     * = s_main;
-}
+});
 
-test("bundler_graph: single-defer-per-onLoad guard & immediate wakeup when last pending defers") {
+test("bundler_graph: single-defer-per-onLoad guard & immediate wakeup when last pending defers", () => {
     let g = BundlerGraph.init();
     const s_only = g.addInputFile("virtual:only.json", "", GraphLoaderKind.Json, true, 9)?;
 
@@ -119,9 +119,9 @@ test("bundler_graph: single-defer-per-onLoad guard & immediate wakeup when last 
         GraphScanTransition.Scanning;
     };
     if (!underflow) return err.ExpectedUnderflow;
-}
+});
 
-test("bundler_graph: entry point original names & server->HTML import pairs") {
+test("bundler_graph: entry point original names & server->HTML import pairs", () => {
     let g = BundlerGraph.init();
     const srv = g.addInputFile("src/server.ts", "", GraphLoaderKind.Ts, false, 11)?;
     const html = g.addInputFile("src/index.html", "", GraphLoaderKind.Html, false, 22)?;
@@ -151,9 +151,9 @@ test("bundler_graph: entry point original names & server->HTML import pairs") {
     } else {
         return err.MissingHtmlImportPair;
     }
-}
+});
 
-test("bundler_graph: input validation & invalid source_index rejection") {
+test("bundler_graph: input validation & invalid source_index rejection", () => {
     let g = BundlerGraph.init();
 
     let empty_err = false;
@@ -184,9 +184,9 @@ test("bundler_graph: input validation & invalid source_index rejection") {
         0;
     };
     if (!bad_html) return err.BadIndexHtmlMustFail;
-}
+});
 
-test("bundler_graph: fixed-capacity bounds for files, entries & html imports") {
+test("bundler_graph: fixed-capacity bounds for files, entries & html imports", () => {
     let g = BundlerGraph.init();
 
     // 填满 64 个唯一路径输入文件
@@ -229,4 +229,4 @@ test("bundler_graph: fixed-capacity bounds for files, entries & html imports") {
         0;
     };
     if (!hi_overflow) return err.HtmlImportOverflowMustFail;
-}
+});
