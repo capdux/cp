@@ -290,3 +290,6 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 40a)
 - `cpc/src/{codegen/expr/call.rs,parser/expr.rs}`（已同步 `cpc_dev` 并原子部署 Release `cpc`）：`call.rs` 全部实参降级统一经由 `generate_expr_for_param` 支持 `[N]T`/`([N]T)?`/元组字面量直接传参；`parser/expr.rs` 新增可回溯 `try_parse_member_generic_args` 支持 `mod.Type<T>.method(...)` / `mod.Type<T>{...}` 且零影响常规 `<` 比较。
+
+### 修改 (Changed — 2026-12-18 Batch 42b)
+- `lib/net/{cidr_,mac,ospf}.cp`、`lib/crypto/pgp.cp` 与 15 个 `test_{cidr,crl,dhcp,diameter,ipsec,ocsp,pkcs12,pkcs7,tacacs,bgp,icmp,ospf,pgp,gopher,whois}_production_deep.cp`：修复 `cidr_` `Ctx.lessThan` 缺失 `static`、`mac`/`ospf` `[N]u8` 返回与 `pgp` 可变切片签名，Network/PKI/Enterprise-Auth/Routing 深度矩阵 **27/27 PASS**（原 11/27）。

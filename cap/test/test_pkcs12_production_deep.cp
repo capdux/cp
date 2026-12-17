@@ -202,7 +202,7 @@ fn buildPfx(ver_bytes: []const u8, auth_safe_ci: []const u8, mac_data_der: []con
     return seq;
 }
 
-test("pkcs12: full PFX v3 + MacData(SHA-256, iter=2048) + AuthenticatedSafe + SafeBag attrs") {
+test("pkcs12: full PFX v3 + MacData(SHA-256, iter=2048) + AuthenticatedSafe + SafeBag attrs", () => {
     // 1. Plaintext SafeContents with shroudedKeyBag + certBag
     let key_val = DerBuf {};
     key_val.pushTlv(0x30, "SHROUDED-KEY-PAYLOAD");
@@ -313,9 +313,9 @@ test("pkcs12: full PFX v3 + MacData(SHA-256, iter=2048) + AuthenticatedSafe + Sa
     } else {
         expect_eq(true, false);
     }
-}
+});
 
-test("pkcs12: PFX without MacData & MacData with omitted iterations defaults to 1") {
+test("pkcs12: PFX without MacData & MacData with omitted iterations defaults to 1", () => {
     let empty_as = DerBuf {};
     empty_as.pushTlv(0x30, "");
     const auth_safe_ci = buildContentInfoData(empty_as.slice());
@@ -349,9 +349,9 @@ test("pkcs12: PFX without MacData & MacData with omitted iterations defaults to 
     } else {
         expect_eq(true, false);
     }
-}
+});
 
-test("pkcs12: all SafeBag kinds + unknown attribute skip + attributeless bags") {
+test("pkcs12: all SafeBag kinds + unknown attribute skip + attributeless bags", () => {
     const custom_attr = buildAttr(OID_CUSTOM_ATTR, 0x04, "\x99\x88");
 
     const b1 = buildSafeBag(OID_KEY_BAG, "\x04\x02\x01\x02", "", "", custom_attr.slice());
@@ -395,9 +395,9 @@ test("pkcs12: all SafeBag kinds + unknown attribute skip + attributeless bags") 
     }
     expect_eq(count, 6);
     expect_eq(bit.hasError(), false);
-}
+});
 
-test("pkcs12: non-DATA authSafe & empty iterators edge cases") {
+test("pkcs12: non-DATA authSafe & empty iterators edge cases", () => {
     // Non-DATA authSafe (e.g. OID_ENCRYPTED_DATA) strips [0] EXPLICIT only
     let inner = DerBuf {};
     inner.pushTlv(0x30, "SIGNED-OR-OTHER-AUTHSAFE");
@@ -427,9 +427,9 @@ test("pkcs12: non-DATA authSafe & empty iterators edge cases") {
     let b_seq0 = Pkcs12BagIter.init("\x30\x00");
     expect_eq(b_seq0.next() == null, true);
     expect_eq(b_seq0.hasError(), false);
-}
+});
 
-test("pkcs12: strict DER guards (version!=3, non-DER, truncated, BER 0x80, non-minimal, trailing)") {
+test("pkcs12: strict DER guards (version!=3, non-DER, truncated, BER 0x80, non-minimal, trailing)", () => {
     let empty_as = DerBuf {};
     empty_as.pushTlv(0x30, "");
     const auth_safe_ci = buildContentInfoData(empty_as.slice());
@@ -467,9 +467,9 @@ test("pkcs12: strict DER guards (version!=3, non-DER, truncated, BER 0x80, non-m
     with_trailing.pushBytes(valid.slice());
     with_trailing.push(0x00);
     expect_eq(parsePkcs12Der(with_trailing.slice()) == null, true);
-}
+});
 
-test("pkcs12: malformed SafeIter and BagIter error propagation") {
+test("pkcs12: malformed SafeIter and BagIter error propagation", () => {
     // Non-SEQUENCE passed to Pkcs12SafeIter
     let bad_s1 = Pkcs12SafeIter.init("\x04\x02\xAA\xBB");
     expect_eq(bad_s1.hasError(), true);
@@ -498,4 +498,4 @@ test("pkcs12: malformed SafeIter and BagIter error propagation") {
     expect_eq(bad_b2.hasError(), false);
     expect_eq(bad_b2.next() == null, true);
     expect_eq(bad_b2.hasError(), true);
-}
+});

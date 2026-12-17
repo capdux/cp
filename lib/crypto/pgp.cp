@@ -275,7 +275,7 @@ fn b64Val(c: u8): u8? {
     return null;
 }
 
-fn b64DecodeStreaming(src: []const u8, out: *[]u8): usize? {
+fn b64DecodeStreaming(src: []const u8, out: []u8): usize? {
     let quad: [4]u8 = [0; 4];
     let qlen: usize = 0;
     let out_pos: usize = 0;
@@ -298,25 +298,25 @@ fn b64DecodeStreaming(src: []const u8, out: *[]u8): usize? {
             const v1 = b64Val(quad[1]) ?? return null;
             if (quad[2] == '=') {
                 if (quad[3] != '=' || (v1 & 0x0F) != 0) return null;
-                if (out_pos + 1 > out.*.len) return null;
-                out.*[out_pos] = (v0 << 2) | (v1 >> 4);
+                if (out_pos + 1 > out.len) return null;
+                out[out_pos] = (v0 << 2) | (v1 >> 4);
                 out_pos += 1;
                 finished = true;
             } else if (quad[3] == '=') {
                 const v2 = b64Val(quad[2]) ?? return null;
                 if ((v2 & 0x03) != 0) return null;
-                if (out_pos + 2 > out.*.len) return null;
-                out.*[out_pos] = (v0 << 2) | (v1 >> 4);
-                out.*[out_pos + 1] = ((v1 & 0x0F) << 4) | (v2 >> 2);
+                if (out_pos + 2 > out.len) return null;
+                out[out_pos] = (v0 << 2) | (v1 >> 4);
+                out[out_pos + 1] = ((v1 & 0x0F) << 4) | (v2 >> 2);
                 out_pos += 2;
                 finished = true;
             } else {
                 const v2 = b64Val(quad[2]) ?? return null;
                 const v3 = b64Val(quad[3]) ?? return null;
-                if (out_pos + 3 > out.*.len) return null;
-                out.*[out_pos] = (v0 << 2) | (v1 >> 4);
-                out.*[out_pos + 1] = ((v1 & 0x0F) << 4) | (v2 >> 2);
-                out.*[out_pos + 2] = ((v2 & 0x03) << 6) | v3;
+                if (out_pos + 3 > out.len) return null;
+                out[out_pos] = (v0 << 2) | (v1 >> 4);
+                out[out_pos + 1] = ((v1 & 0x0F) << 4) | (v2 >> 2);
+                out[out_pos + 2] = ((v2 & 0x03) << 6) | v3;
                 out_pos += 3;
             }
             qlen = 0;
@@ -437,7 +437,7 @@ pub fn parsePgpArmor(text: []const u8): PgpArmorHeader? {
 }
 
 /// 解码 OpenPGP ASCII Armor 至 `out`，若存在 `=xxxx` 则强制校验 `pgpCrc24`
-pub fn decodePgpArmor(text: []const u8, out: *[]u8): usize? {
+pub fn decodePgpArmor(text: []const u8, out: []u8): usize? {
     const armor = parsePgpArmor(text) ?? return null;
     const decoded_len = b64DecodeStreaming(armor.body_b64, out) ?? return null;
 
@@ -447,7 +447,7 @@ pub fn decodePgpArmor(text: []const u8, out: *[]u8): usize? {
         }
         let crc_bytes: [3]u8 = [0; 3];
         let crc_slice: []u8 = crc_bytes[0..3];
-        const crc_len = b64DecodeStreaming(armor.crc24_b64, *crc_slice) ?? return null;
+        const crc_len = b64DecodeStreaming(armor.crc24_b64, crc_slice) ?? return null;
         if (crc_len != 3) {
             return null;
         }
@@ -455,7 +455,7 @@ pub fn decodePgpArmor(text: []const u8, out: *[]u8): usize? {
             ((crc_bytes[0] as u32) << 16) |
             ((crc_bytes[1] as u32) << 8) |
             (crc_bytes[2] as u32);
-        const actual_crc: u32 = pgpCrc24(out.*[0..decoded_len]);
+        const actual_crc: u32 = pgpCrc24(out[0..decoded_len]);
         if (actual_crc != declared_crc) {
             return null;
         }

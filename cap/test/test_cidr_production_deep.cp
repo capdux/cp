@@ -223,22 +223,22 @@ fn runTest5(): !void {
     expect_eq(lpm.lookup(Ipv4Addr.parse("192.168.1.1")?) == null, true);
 }
 
-test("cap:cidr Ipv4Addr/Cidr4 parsing, normalization, RFC1918 & /0,/31,/32 boundaries") {
+test("cap:cidr Ipv4Addr/Cidr4 parsing, normalization, RFC1918 & /0,/31,/32 boundaries", () => {
     runTest1() catch unreachable;
-}
+});
 
-test("cap:cidr Cidr4.splitSubnets & summarize supernet aggregation") {
+test("cap:cidr Cidr4.splitSubnets & summarize supernet aggregation", () => {
     runTest2() catch unreachable;
-}
+});
 
-test("cap:cidr Ipv6Addr/Cidr6 :: compression, RFC5952 formatting & overlaps") {
+test("cap:cidr Ipv6Addr/Cidr6 :: compression, RFC5952 formatting & overlaps", () => {
     runTest3() catch unreachable;
-}
+});
 
-test("cap:cidr LpmTable4 multi-level LPM routing & malformed input interception") {
+test("cap:cidr LpmTable4 multi-level LPM routing & malformed input interception", () => {
     runTest4() catch unreachable;
-}
+});
 
-test("cap.cidr dynamic mount & std.testing.allocator zero-leak verification") {
+test("cap.cidr dynamic mount & std.testing.allocator zero-leak verification", () => {
     runTest5() catch unreachable;
-}
+});

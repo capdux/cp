@@ -73,28 +73,28 @@ test("2. GopherMenuIter parses i/0/1/7/h(URL:) menu entries and stops at standal
 
     let it = GopherMenuIter.init(menu);
 
-    const i1 = it.next() ?? unreachable;
-    expect_eq(i1.isInfo(), true);
-    expect_eq(std.mem.eql(u8, i1.display, "Welcome to CP Gopherhole"), true);
-    expect_eq(i1.port, 1 as u16);
+    const item1 = it.next() ?? unreachable;
+    expect_eq(item1.isInfo(), true);
+    expect_eq(std.mem.eql(u8, item1.display, "Welcome to CP Gopherhole"), true);
+    expect_eq(item1.port, 1 as u16);
 
-    const i2 = it.next() ?? unreachable;
-    expect_eq(i2.isText(), true);
-    expect_eq(std.mem.eql(u8, i2.selector, "/about.txt"), true);
-    expect_eq(std.mem.eql(u8, i2.host, "gopher.cp.dev"), true);
-    expect_eq(i2.port, 70 as u16);
+    const item2 = it.next() ?? unreachable;
+    expect_eq(item2.isText(), true);
+    expect_eq(std.mem.eql(u8, item2.selector, "/about.txt"), true);
+    expect_eq(std.mem.eql(u8, item2.host, "gopher.cp.dev"), true);
+    expect_eq(item2.port, 70 as u16);
 
-    const i3 = it.next() ?? unreachable;
-    expect_eq(i3.isDir(), true);
-    expect_eq(std.mem.eql(u8, i3.display, "Archive Directory"), true);
+    const item3 = it.next() ?? unreachable;
+    expect_eq(item3.isDir(), true);
+    expect_eq(std.mem.eql(u8, item3.display, "Archive Directory"), true);
 
-    const i4 = it.next() ?? unreachable;
-    expect_eq(i4.isSearch(), true);
-    expect_eq(i4.port, 7070 as u16);
+    const item4 = it.next() ?? unreachable;
+    expect_eq(item4.isSearch(), true);
+    expect_eq(item4.port, 7070 as u16);
 
-    const i5 = it.next() ?? unreachable;
-    expect_eq(i5.isHtmlUrl(), true);
-    expect_eq(std.mem.eql(u8, i5.htmlUrl() ?? unreachable, "https://cp-lang.dev/"), true);
+    const item5 = it.next() ?? unreachable;
+    expect_eq(item5.isHtmlUrl(), true);
+    expect_eq(std.mem.eql(u8, item5.htmlUrl() ?? unreachable, "https://cp-lang.dev/"), true);
 
     // Terminated cleanly on "."
     expect_eq(it.next() == null, true);

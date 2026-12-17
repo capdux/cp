@@ -157,7 +157,7 @@ fn buildCrl(
     return final_der;
 }
 
-test("crl: complete X.509 v2 CRL with nextUpdate, CRLReason entries & [0] extensions") {
+test("crl: complete X.509 v2 CRL with nextUpdate, CRLReason entries & [0] extensions", () => {
     let rev = DerBuf {};
     const e1 = buildRevokedEntry("\x01\x02\x03", 0x17, "261001120000Z", true, 1); // key_compromise
     const e2 = buildRevokedEntry("\x00\x8F\x12\x34", 0x17, "261015000000Z", true, 4); // superseded
@@ -229,9 +229,9 @@ test("crl: complete X.509 v2 CRL with nextUpdate, CRLReason entries & [0] extens
     } else {
         expect_eq(true, false);
     }
-}
+});
 
-test("crl: X.509 v1 CRL with omitted version, no nextUpdate & empty revoked list") {
+test("crl: X.509 v1 CRL with omitted version, no nextUpdate & empty revoked list", () => {
     const der = buildCrl(false, 0, 0x17, "261121000000Z", 0x17, "", "", "", 0, "\x01\x02");
 
     if (crl := parseCrlDer(der.slice())) {
@@ -251,9 +251,9 @@ test("crl: X.509 v1 CRL with omitted version, no nextUpdate & empty revoked list
     } else {
         expect_eq(true, false);
     }
-}
+});
 
-test("crl: isSerialRevoked positive/negative lookup with DER leading 0x00 normalization") {
+test("crl: isSerialRevoked positive/negative lookup with DER leading 0x00 normalization", () => {
     let rev = DerBuf {};
     const e1 = buildRevokedEntry("\x00\xFF\xEE\xDD", 0x17, "261001000000Z", false, 0);
     rev.pushBytes(e1.slice());
@@ -267,9 +267,9 @@ test("crl: isSerialRevoked positive/negative lookup with DER leading 0x00 normal
     } else {
         expect_eq(true, false);
     }
-}
+});
 
-test("crl: GeneralizedTime (0x18) & UTCTime (0x17) interoperability & reason enum") {
+test("crl: GeneralizedTime (0x18) & UTCTime (0x17) interoperability & reason enum", () => {
     let rev = DerBuf {};
     const e1 = buildRevokedEntry("\x42", 0x18, "20500615083000Z", true, 8); // remove_from_crl
     rev.pushBytes(e1.slice());
@@ -290,9 +290,9 @@ test("crl: GeneralizedTime (0x18) & UTCTime (0x17) interoperability & reason enu
     }
     expect_eq(crlReasonFromU8(10) == CrlReason.aa_compromise, true);
     expect_eq(crlReasonFromU8(7) == CrlReason.none, true);
-}
+});
 
-test("crl: non-DER, trailing garbage, non-zero BIT STRING unused_bits & invalid version guards") {
+test("crl: non-DER, trailing garbage, non-zero BIT STRING unused_bits & invalid version guards", () => {
     expect_eq(isCrlDer("not a crl"), false);
 
     // Non-zero unused_bits on signatureValue BIT STRING
@@ -310,4 +310,4 @@ test("crl: non-DER, trailing garbage, non-zero BIT STRING unused_bits & invalid 
 
     // Truncated DER
     expect_eq(isCrlDer(valid.slice()[0..10]), false);
-}
+});

@@ -58,7 +58,8 @@ fn readBeU32(data: []const u8, off: usize): u32 {
 }
 
 fn readIp4(data: []const u8, off: usize): [4]u8 {
-    return [data[off], data[off + 1], data[off + 2], data[off + 3]];
+    const out: [4]u8 = [data[off], data[off + 1], data[off + 2], data[off + 3]];
+    return out;
 }
 
 fn mapPacketType(raw: u8): OspfPacketType {

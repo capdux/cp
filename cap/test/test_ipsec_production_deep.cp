@@ -66,7 +66,7 @@ fn strEq(a: []const u8, b: []const u8): bool {
     return true;
 }
 
-test("ipsec: RFC 4303 ESP header parsing & decrypted trailer stripping") {
+test("ipsec: RFC 4303 ESP header parsing & decrypted trailer stripping", () => {
     expect_eq(IPSEC_PROTO_ESP, 50);
     expect_eq(ESP_MIN_HEADER_SIZE, 8);
 
@@ -101,9 +101,9 @@ test("ipsec: RFC 4303 ESP header parsing & decrypted trailer stripping") {
 
     // Too short ESP (< 8B) -> null
     expect_eq(parseEsp("\x12\x34\x56\x78\x00\x00\x00") == null, true);
-}
+});
 
-test("ipsec: RFC 4302 AH 24-byte header (12B ICV) & reserved/length guards") {
+test("ipsec: RFC 4302 AH 24-byte header (12B ICV) & reserved/length guards", () => {
     expect_eq(IPSEC_PROTO_AH, 51);
     expect_eq(AH_MIN_HEADER_SIZE, 12);
 
@@ -145,9 +145,9 @@ test("ipsec: RFC 4302 AH 24-byte header (12B ICV) & reserved/length guards") {
     let bad_small = ah_pkt;
     bad_small[1] = 0;
     expect_eq(parseAh(bad_small[0..28]) == null, true);
-}
+});
 
-test("ipsec: full IKEv2 IKE_SA_INIT header + SA -> KE -> NONCE -> NOTIFY chained payloads") {
+test("ipsec: full IKEv2 IKE_SA_INIT header + SA -> KE -> NONCE -> NOTIFY chained payloads", () => {
     expect_eq(IKE_UDP_PORT, 500);
     expect_eq(IKE_NATT_UDP_PORT, 4500);
     expect_eq(IKEV2_HEADER_SIZE, 28);
@@ -218,9 +218,9 @@ test("ipsec: full IKEv2 IKE_SA_INIT header + SA -> KE -> NONCE -> NOTIFY chained
     } else {
         expect_eq(true, false);
     }
-}
+});
 
-test("ipsec: IKEv2 response flags & empty payload chain (PL_NONE)") {
+test("ipsec: IKEv2 response flags & empty payload chain (PL_NONE)", () => {
     let resp: [28]u8 = [
         0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88,
         0xAA, 0xBB, 0xCC, 0xDD, 0xEE, 0xFF, 0x00, 0x11,
@@ -240,9 +240,9 @@ test("ipsec: IKEv2 response flags & empty payload chain (PL_NONE)") {
     } else {
         expect_eq(true, false);
     }
-}
+});
 
-test("ipsec: strict IKEv2 header guards (version!=2, len<28, len>data.len, truncated)") {
+test("ipsec: strict IKEv2 header guards (version!=2, len<28, len>data.len, truncated)", () => {
     // 1. Truncated < 28B
     expect_eq(isIkev2("\x01\x02\x03\x04"), false);
 
@@ -263,9 +263,9 @@ test("ipsec: strict IKEv2 header guards (version!=2, len<28, len>data.len, trunc
     big_len[17] = 0x20;
     big_len[27] = 40;
     expect_eq(parseIkev2(big_len[0..28]) == null, true);
-}
+});
 
-test("ipsec: malformed IKEv2 payload chain (len<4, truncated) & ESP trailer overflow") {
+test("ipsec: malformed IKEv2 payload chain (len<4, truncated) & ESP trailer overflow", () => {
     // 1. IKEv2 payload with len=2 (< 4) -> iterator sets hasError()
     let bad_pl_len: [32]u8 = [0; 32];
     bad_pl_len[16] = PL_SA;
@@ -302,4 +302,4 @@ test("ipsec: malformed IKEv2 payload chain (len<4, truncated) & ESP trailer over
 
     // 4. ESP trailer with icv_len + 2 > decrypted_payload.len -> null
     expect_eq(parseEspTrailer(bad_esp_pay[0..6], 5) == null, true);
-}
+});

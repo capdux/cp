@@ -26,27 +26,27 @@ import {
     parseOspfLsaHeader,
 } from "cap:net";
 
-fn writeBeU16(buf: *[]u8, off: usize, v: u16) {
-    buf.*[off] = ((v >> 8) & 0xFF) as u8;
-    buf.*[off + 1] = (v & 0xFF) as u8;
+fn writeBeU16(buf: []u8, off: usize, v: u16) {
+    buf[off] = ((v >> 8) & 0xFF) as u8;
+    buf[off + 1] = (v & 0xFF) as u8;
 }
 
-fn writeBeU32(buf: *[]u8, off: usize, v: u32) {
-    buf.*[off] = ((v >> 24) & 0xFF) as u8;
-    buf.*[off + 1] = ((v >> 16) & 0xFF) as u8;
-    buf.*[off + 2] = ((v >> 8) & 0xFF) as u8;
-    buf.*[off + 3] = (v & 0xFF) as u8;
+fn writeBeU32(buf: []u8, off: usize, v: u32) {
+    buf[off] = ((v >> 24) & 0xFF) as u8;
+    buf[off + 1] = ((v >> 16) & 0xFF) as u8;
+    buf[off + 2] = ((v >> 8) & 0xFF) as u8;
+    buf[off + 3] = (v & 0xFF) as u8;
 }
 
-fn writeIp4(buf: *[]u8, off: usize, a: u8, b: u8, c: u8, d: u8) {
-    buf.*[off] = a;
-    buf.*[off + 1] = b;
-    buf.*[off + 2] = c;
-    buf.*[off + 3] = d;
+fn writeIp4(buf: []u8, off: usize, a: u8, b: u8, c: u8, d: u8) {
+    buf[off] = a;
+    buf[off + 1] = b;
+    buf[off + 2] = c;
+    buf[off + 3] = d;
 }
 
 fn writeLsaHeader(
-    buf: *[]u8,
+    buf: []u8,
     off: usize,
     ls_age: u16,
     options: u8,
@@ -58,8 +58,8 @@ fn writeLsaHeader(
     length: u16,
 ) {
     writeBeU16(buf, off, ls_age);
-    buf.*[off + 2] = options;
-    buf.*[off + 3] = ls_type;
+    buf[off + 2] = options;
+    buf[off + 3] = ls_type;
     writeIp4(buf, off + 4, 10, 0, 0, ls_id_last);
     writeIp4(buf, off + 8, 1, 1, 1, adv_last);
     writeBeU32(buf, off + 12, seq);
@@ -79,28 +79,28 @@ test("1. OSPFv2 Hello packet with 2 neighbors, DR/BDR & RFC 2328 checksum skippi
 
     s[0] = OSPF_V2;
     s[1] = 1; // Hello
-    writeBeU16(*s, 2, 52);
-    writeIp4(*s, 4, 10, 1, 1, 1); // router_id
-    writeIp4(*s, 8, 0, 0, 0, 0);  // area_id = 0.0.0.0
-    writeBeU16(*s, 14, AUTH_SIMPLE_PW);
+    writeBeU16(s, 2, 52);
+    writeIp4(s, 4, 10, 1, 1, 1); // router_id
+    writeIp4(s, 8, 0, 0, 0, 0);  // area_id = 0.0.0.0
+    writeBeU16(s, 14, AUTH_SIMPLE_PW);
     // 填入非零 8 字节认证密码 "ospfpwd!"，校验和必须跳过此区域！
     s[16] = 111; s[17] = 115; s[18] = 112; s[19] = 102;
     s[20] = 112; s[21] = 119; s[22] = 100; s[23] = 33;
 
     // Hello body @ 24
-    writeIp4(*s, 24, 255, 255, 255, 0); // network_mask
-    writeBeU16(*s, 28, 10);             // hello_interval = 10s
+    writeIp4(s, 24, 255, 255, 255, 0); // network_mask
+    writeBeU16(s, 28, 10);             // hello_interval = 10s
     s[30] = 0x02;                       // options (E-bit)
     s[31] = 1;                          // router_priority
-    writeBeU32(*s, 32, 40);             // dead_interval = 40s
-    writeIp4(*s, 36, 10, 1, 1, 254);    // DR
-    writeIp4(*s, 40, 10, 1, 1, 253);    // BDR
-    writeIp4(*s, 44, 10, 1, 1, 2);      // Neighbor 0
-    writeIp4(*s, 48, 10, 1, 1, 3);      // Neighbor 1
+    writeBeU32(s, 32, 40);             // dead_interval = 40s
+    writeIp4(s, 36, 10, 1, 1, 254);    // DR
+    writeIp4(s, 40, 10, 1, 1, 253);    // BDR
+    writeIp4(s, 44, 10, 1, 1, 2);      // Neighbor 0
+    writeIp4(s, 48, 10, 1, 1, 3);      // Neighbor 1
 
     // 计算并填入 RFC 2328 校验和
     const csum: u16 = ospf2Checksum(s[0..52]);
-    writeBeU16(*s, 12, csum);
+    writeBeU16(s, 12, csum);
 
     expect_eq(isOspf2(s[0..52]), true);
     expect_eq(verifyOspf2Checksum(s[0..52]), true);
@@ -147,28 +147,28 @@ test("2. OSPFv2 LSU (Link State Update) multi-LSA iteration (Router + Network + 
 
     s[0] = OSPF_V2;
     s[1] = 4; // LSU
-    writeBeU16(*s, 2, 116);
-    writeIp4(*s, 4, 2, 2, 2, 2);
-    writeIp4(*s, 8, 0, 0, 0, 1);
-    writeBeU16(*s, 14, AUTH_NONE);
+    writeBeU16(s, 2, 116);
+    writeIp4(s, 4, 2, 2, 2, 2);
+    writeIp4(s, 8, 0, 0, 0, 1);
+    writeBeU16(s, 14, AUTH_NONE);
 
     // LSU num_lsas = 3 @ 24
-    writeBeU32(*s, 24, 3);
+    writeBeU32(s, 24, 3);
 
     // LSA 1 @ 28 (len 28)
-    writeLsaHeader(*s, 28, 120, 0x02, 1, 10, 1, 0x80000001, 0x1122, 28);
+    writeLsaHeader(s, 28, 120, 0x02, 1, 10, 1, 0x80000001, 0x1122, 28);
     s[48] = 0xAA; s[55] = 0xBB;
 
     // LSA 2 @ 56 (len 24)
-    writeLsaHeader(*s, 56, 300, 0x02, 2, 20, 2, 0x80000005, 0x3344, 24);
+    writeLsaHeader(s, 56, 300, 0x02, 2, 20, 2, 0x80000005, 0x3344, 24);
     s[76] = 0xCC;
 
     // LSA 3 @ 80 (len 36)
-    writeLsaHeader(*s, 80, 3600, 0x02, 5, 30, 3, 0x80000009, 0x5566, 36);
+    writeLsaHeader(s, 80, 3600, 0x02, 5, 30, 3, 0x80000009, 0x5566, 36);
     s[100] = 0xDD; s[115] = 0xEE;
 
     const csum: u16 = ospf2Checksum(s[0..116]);
-    writeBeU16(*s, 12, csum);
+    writeBeU16(s, 12, csum);
     expect_eq(verifyOspf2Checksum(s[0..116]), true);
 
     const pkt = parseOspf2(s[0..116]) ?? unreachable;
@@ -211,15 +211,15 @@ test("3. OSPFv2 LSAck (20B LSA header sequence) parsing", () => {
 
     s[0] = OSPF_V2;
     s[1] = 5; // LSAck
-    writeBeU16(*s, 2, 64);
-    writeIp4(*s, 4, 3, 3, 3, 3);
-    writeIp4(*s, 8, 0, 0, 0, 0);
+    writeBeU16(s, 2, 64);
+    writeIp4(s, 4, 3, 3, 3, 3);
+    writeIp4(s, 8, 0, 0, 0, 0);
 
-    writeLsaHeader(*s, 24, 15, 0x22, 3, 100, 1, 0x80000010, 0xABCD, 28); // summary_net
-    writeLsaHeader(*s, 44, 25, 0x22, 10, 200, 2, 0x80000020, 0xEF01, 44); // opaque_area
+    writeLsaHeader(s, 24, 15, 0x22, 3, 100, 1, 0x80000010, 0xABCD, 28); // summary_net
+    writeLsaHeader(s, 44, 25, 0x22, 10, 200, 2, 0x80000020, 0xEF01, 44); // opaque_area
 
     const csum: u16 = ospf2Checksum(s[0..64]);
-    writeBeU16(*s, 12, csum);
+    writeBeU16(s, 12, csum);
     expect_eq(verifyOspf2Checksum(s[0..64]), true);
 
     const pkt = parseOspf2(s[0..64]) ?? unreachable;
@@ -245,14 +245,14 @@ test("4. Tamper checksum detection on header & body bytes", () => {
     let s: []u8 = raw[0..44];
     s[0] = OSPF_V2;
     s[1] = 1;
-    writeBeU16(*s, 2, 44);
-    writeIp4(*s, 4, 192, 168, 0, 1);
-    writeIp4(*s, 24, 255, 255, 255, 0);
-    writeBeU16(*s, 28, 10);
-    writeBeU32(*s, 32, 40);
+    writeBeU16(s, 2, 44);
+    writeIp4(s, 4, 192, 168, 0, 1);
+    writeIp4(s, 24, 255, 255, 255, 0);
+    writeBeU16(s, 28, 10);
+    writeBeU32(s, 32, 40);
 
     const csum: u16 = ospf2Checksum(s[0..44]);
-    writeBeU16(*s, 12, csum);
+    writeBeU16(s, 12, csum);
     expect_eq(verifyOspf2Checksum(s[0..44]), true);
 
     // 篡改 body 中 hello_interval
@@ -296,8 +296,8 @@ test("5. Malformed packet & LSA bounds defense: non-v2, packet_len < 24, LSA len
     // 5.6 LSU 声明 num_lsas = 1 但 LSA 声明 length = 40 超出切片边界 -> had_error = true
     let trunc_lsu: [24]u8 = [0; 24];
     let ts: []u8 = trunc_lsu[0..24];
-    writeBeU32(*ts, 0, 1);
-    writeLsaHeader(*ts, 4, 10, 0x02, 1, 1, 1, 0x80000001, 0x1234, 40);
+    writeBeU32(ts, 0, 1);
+    writeLsaHeader(ts, 4, 10, 0x02, 1, 1, 1, 0x80000001, 0x1234, 40);
     let it = OspfLsuIter.init(ts[0..24]) ?? unreachable;
     expect_eq(it.next() == null, true);
     expect_eq(it.had_error, true);

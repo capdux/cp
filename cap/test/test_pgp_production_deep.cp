@@ -77,7 +77,7 @@ test("1. RFC 4880 CRC-24 standard vectors and end-to-end ASCII Armor decode + CR
 
     let out: [64]u8 = [0; 64];
     let out_s: []u8 = out[0..64];
-    const n = decodePgpArmor(armor_ok, *out_s) ?? unreachable;
+    const n = decodePgpArmor(armor_ok, out_s) ?? unreachable;
     expect_eq(n, 9);
     expect_eq(bytesEq(out[0..n], "123456789"), true);
 });
@@ -236,7 +236,7 @@ test("5. Malformed CRC-24, missing bit7==1, truncated packet lengths, and invali
         "-----END PGP MESSAGE-----\n";
     let out: [32]u8 = [0; 32];
     let out_s: []u8 = out[0..32];
-    expect_eq(decodePgpArmor(bad_crc, *out_s) == null, true);
+    expect_eq(decodePgpArmor(bad_crc, out_s) == null, true);
 
     // 2. BEGIN/END 类型不匹配
     const bad_end =

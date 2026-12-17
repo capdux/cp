@@ -191,7 +191,7 @@ fn buildBasicOcspResp(
     return final_der;
 }
 
-test("ocsp: successful BasicOCSPResponse with good, revoked+reason & unknown SingleResponses") {
+test("ocsp: successful BasicOCSPResponse with good, revoked+reason & unknown SingleResponses", () => {
     let srs = DerBuf {};
     const sr1 = buildSingleResp("\x01\x02", 0, "", 255, "20261121000000Z", "20261128000000Z");
     const sr2 = buildSingleResp("\x00\x9A\xBC", 1, "20261001120000Z", 1, "20261121000000Z", "");
@@ -245,9 +245,9 @@ test("ocsp: successful BasicOCSPResponse with good, revoked+reason & unknown Sin
     } else {
         expect_eq(true, false);
     }
-}
+});
 
-test("ocsp: non-successful OCSPResponse (tryLater / unauthorized) without responseBytes") {
+test("ocsp: non-successful OCSPResponse (tryLater / unauthorized) without responseBytes", () => {
     let try_later = DerBuf {};
     let tl_body = DerBuf {};
     tl_body.pushTlv(0x0A, "\x03");
@@ -273,9 +273,9 @@ test("ocsp: non-successful OCSPResponse (tryLater / unauthorized) without respon
         expect_eq(true, false);
     }
     expect_eq(ocspResponseStatusFromU8(5) == OcspResponseStatus.sig_required, true);
-}
+});
 
-test("ocsp: ResponderID byName [1] vs byKey [2] distinction") {
+test("ocsp: ResponderID byName [1] vs byKey [2] distinction", () => {
     const sr = buildSingleResp("\x05", 0, "", 255, "20261121000000Z", "");
     const name_der = "\x30\x04\x05\x00\x05\x00";
     const der = buildBasicOcspResp(
@@ -294,9 +294,9 @@ test("ocsp: ResponderID byName [1] vs byKey [2] distinction") {
     } else {
         expect_eq(true, false);
     }
-}
+});
 
-test("ocsp: OCSPRequest parsing & multi-CertID iteration via OcspReqIter") {
+test("ocsp: OCSPRequest parsing & multi-CertID iteration via OcspReqIter", () => {
     let req_list = DerBuf {};
     const r1_cid = buildCertId("\x01\x02\x03");
     let r1 = DerBuf {};
@@ -336,9 +336,9 @@ test("ocsp: OCSPRequest parsing & multi-CertID iteration via OcspReqIter") {
     } else {
         expect_eq(true, false);
     }
-}
+});
 
-test("ocsp: wrong responseType OID, truncated DER & non-zero BIT STRING unused_bits guards") {
+test("ocsp: wrong responseType OID, truncated DER & non-zero BIT STRING unused_bits guards", () => {
     const sr = buildSingleResp("\x01", 0, "", 255, "20261121000000Z", "");
 
     // 1. Wrong responseType OID (not OID_OCSP_BASIC)
@@ -364,4 +364,4 @@ test("ocsp: wrong responseType OID, truncated DER & non-zero BIT STRING unused_b
         * = q;
         expect_eq(true, false);
     }
-}
+});

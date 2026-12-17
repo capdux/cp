@@ -94,7 +94,7 @@ export struct MacAddr {
 
     /// Derive RFC 4291 Modified EUI-64 8-byte interface identifier (inserts `FF:FE` and flips U/L bit).
     pub fn toEui64(): [8]u8 {
-        return [
+        const out: [8]u8 = [
             _.octets[0] ^ 0x02,
             _.octets[1],
             _.octets[2],
@@ -104,6 +104,7 @@ export struct MacAddr {
             _.octets[4],
             _.octets[5],
         ];
+        return out;
     }
 
     /// Format as lowercase colon-separated `aa:bb:cc:dd:ee:ff` (17 bytes).

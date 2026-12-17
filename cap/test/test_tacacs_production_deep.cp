@@ -54,7 +54,7 @@ fn strEq(a: []const u8, b: []const u8): bool {
     return true;
 }
 
-test("tacacs: 12B header + flags + Authentication START & REPLY") {
+test("tacacs: 12B header + flags + Authentication START & REPLY", () => {
     expect_eq(TACACS_TCP_PORT, 49);
     expect_eq(TACACS_HEADER_SIZE, 12);
     expect_eq(TACACS_MAJOR_VER, 0xC);
@@ -118,9 +118,9 @@ test("tacacs: 12B header + flags + Authentication START & REPLY") {
     } else {
         expect_eq(true, false);
     }
-}
+});
 
-test("tacacs: Authorization REQUEST + TacacsArgIter") {
+test("tacacs: Authorization REQUEST + TacacsArgIter", () => {
     // 8B fixed + 2 arg_lens (13, 8) + user="bob"(3) + port="vty0"(4) + rem=""(0) + args("service=shell", "cmd=show")
     // total = 8 + 2 + 3 + 4 + 0 + 13 + 8 = 38
     let body: [38]u8 = [
@@ -159,9 +159,9 @@ test("tacacs: Authorization REQUEST + TacacsArgIter") {
     } else {
         expect_eq(true, false);
     }
-}
+});
 
-test("tacacs: Authorization RESPONSE + TacacsArgIter") {
+test("tacacs: Authorization RESPONSE + TacacsArgIter", () => {
     // 6B fixed: status=PASS_ADD(1), arg_cnt=2, msg_len=2("ok"), data_len=0
     // + 2 arg_lens (11, 7) + "ok" + "priv-lvl=15" + "timeout"
     // total = 6 + 2 + 2 + 0 + 11 + 7 = 28
@@ -194,9 +194,9 @@ test("tacacs: Authorization RESPONSE + TacacsArgIter") {
     } else {
         expect_eq(true, false);
     }
-}
+});
 
-test("tacacs: Accounting REQUEST (+ TacacsArgIter) & Accounting REPLY") {
+test("tacacs: Accounting REQUEST (+ TacacsArgIter) & Accounting REPLY", () => {
     // Acct REQUEST: 9B fixed (flags=0x02 START, method=6, priv=15, type=1, svc=1, ulen=4, plen=0, rlen=0, arg_cnt=1)
     // + 1 arg_len (10) + user="root"(4) + arg="task_id=42"(10) = 24B
     let req_body: [24]u8 = [
@@ -232,9 +232,9 @@ test("tacacs: Accounting REQUEST (+ TacacsArgIter) & Accounting REPLY") {
     } else {
         expect_eq(true, false);
     }
-}
+});
 
-test("tacacs: strict header guards (major!=0xC, bad type, seq==0, truncated/oversized)") {
+test("tacacs: strict header guards (major!=0xC, bad type, seq==0, truncated/oversized)", () => {
     let base: [12]u8 = [0xC1, 0x02, 0x01, 0x00, 0, 0, 0, 1, 0, 0, 0, 0];
     expect_eq(isTacacs(base[0..12]), true);
     if (p := parseTacacs(base[0..12])) {
@@ -270,9 +270,9 @@ test("tacacs: strict header guards (major!=0xC, bad type, seq==0, truncated/over
     let bad_len = base;
     bad_len[11] = 5;
     expect_eq(parseTacacs(bad_len[0..12]) == null, true);
-}
+});
 
-test("tacacs: malformed & truncated body guards across all 6 body parsers") {
+test("tacacs: malformed & truncated body guards across all 6 body parsers", () => {
     // Authen START too short / field sum overflow
     expect_eq(parseAuthenStart("\x01\x01\x01\x01") == null, true);
     expect_eq(parseAuthenStart("\x01\x01\x01\x01\x05\x00\x00\x00abc") == null, true);
@@ -292,4 +292,4 @@ test("tacacs: malformed & truncated body guards across all 6 body parsers") {
 
     // Acct REPLY truncated
     expect_eq(parseAcctReply("\x00\x05\x00\x00\x01ab") == null, true);
-}
+});

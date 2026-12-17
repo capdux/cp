@@ -57,7 +57,7 @@ fn strEq(a: []const u8, b: []const u8): bool {
     return true;
 }
 
-test("diameter: CER/CEA & CCR/CCA full round-trip + findAvp") {
+test("diameter: CER/CEA & CCR/CCA full round-trip + findAvp", () => {
     expect_eq(DIAMETER_HEADER_SIZE, 20);
     expect_eq(DIAMETER_VERSION, 1);
     expect_eq(DIAMETER_PORT, 3868);
@@ -151,9 +151,9 @@ test("diameter: CER/CEA & CCR/CCA full round-trip + findAvp") {
     } else {
         expect_eq(true, false);
     }
-}
+});
 
-test("diameter: 4-byte alignment padding for 1B / 2B / 3B / 5B payloads") {
+test("diameter: 4-byte alignment padding for 1B / 2B / 3B / 5B payloads", () => {
     let buf: [256]u8 = [0xFF; 256]; // pre-fill with 0xFF to verify zero-padding!
     let w = DiameterWriter.init(buf[0..256], DIAM_FLAG_REQUEST, CMD_DWR_DWA, 0, 1, 2);
 
@@ -207,9 +207,9 @@ test("diameter: 4-byte alignment padding for 1B / 2B / 3B / 5B payloads") {
     } else {
         expect_eq(true, false);
     }
-}
+});
 
-test("diameter: 3GPP Vendor-Specific 12B AVP (10415) + asU32 / asI32 / asU64") {
+test("diameter: 3GPP Vendor-Specific 12B AVP (10415) + asU32 / asI32 / asU64", () => {
     let buf: [256]u8 = [0; 256];
     let w = DiameterWriter.init(
         buf[0..256],
@@ -277,9 +277,9 @@ test("diameter: 3GPP Vendor-Specific 12B AVP (10415) + asU32 / asI32 / asU64") {
     } else {
         expect_eq(true, false);
     }
-}
+});
 
-test("diameter: header flags (E/T) & 24-bit Command-Code + empty AVP list") {
+test("diameter: header flags (E/T) & 24-bit Command-Code + empty AVP list", () => {
     let buf: [64]u8 = [0; 64];
     let w = DiameterWriter.init(
         buf[0..64],
@@ -307,9 +307,9 @@ test("diameter: header flags (E/T) & 24-bit Command-Code + empty AVP list") {
     } else {
         expect_eq(true, false);
     }
-}
+});
 
-test("diameter: strict guards (version!=1, non-4B len, reserved flags, truncated AVP)") {
+test("diameter: strict guards (version!=1, non-4B len, reserved flags, truncated AVP)", () => {
     // 1. Too short (< 20B)
     expect_eq(isDiameter("\x01\x00\x00\x14"), false);
 
@@ -373,9 +373,9 @@ test("diameter: strict guards (version!=1, non-4B len, reserved flags, truncated
     } else {
         expect_eq(true, false);
     }
-}
+});
 
-test("diameter: DiameterWriter overflow and invalid argument guards") {
+test("diameter: DiameterWriter overflow and invalid argument guards", () => {
     // Buffer smaller than 20B
     let tiny: [16]u8 = [0; 16];
     let w_tiny = DiameterWriter.init(tiny[0..16], DIAM_FLAG_REQUEST, CMD_ACR_ACA, 0, 1, 2);
@@ -394,4 +394,4 @@ test("diameter: DiameterWriter overflow and invalid argument guards") {
     expect_eq(w_ovf.writeAvp(AVP_ORIGIN_HOST, AVP_FLAG_MANDATORY, 0, "12345678"), false);
     expect_eq(w_ovf.hasError(), true);
     expect_eq(w_ovf.finish() == null, true);
-}
+});

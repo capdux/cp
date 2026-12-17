@@ -507,7 +507,7 @@ pub struct Cidr4 {
         // Insertion / Shell-style or std.mem.sort: simple in-place sort by (addr ASC, prefix_len ASC)
         // Use std.sort.pdq with contextless comparator
         const Ctx = struct {
-            fn lessThan(_: void, a: Cidr4, b: Cidr4): bool {
+            static fn lessThan(_: void, a: Cidr4, b: Cidr4): bool {
                 if (a.addr.addr != b.addr.addr) return a.addr.addr < b.addr.addr;
                 return a.prefix_len < b.prefix_len;
             }
@@ -641,11 +641,13 @@ pub struct LpmTable4<V> {
 
     fn allocNode(*_): usize ! CidrError {
         const idx = _.nodes.items.len;
-        _.nodes.append(_.allocator, LpmNode(V){
-            children: [NULL_NODE, NULL_NODE],
+        const empty_children: [2]usize = [NULL_NODE, NULL_NODE];
+        const node: LpmNode(V) = {
+            children: empty_children,
             has_value: false,
             value: undefined,
-        }) catch return CidrError.OutOfMemory;
+        };
+        _.nodes.append(_.allocator, node) catch return CidrError.OutOfMemory;
         return idx;
     }
 

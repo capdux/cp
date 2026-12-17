@@ -63,7 +63,7 @@ fn strEq(a: []const u8, b: []const u8): bool {
     return true;
 }
 
-test("dhcp: DHCPDISCOVER & DHCPOFFER round-trip via DhcpWriter & parseDhcp") {
+test("dhcp: DHCPDISCOVER & DHCPOFFER round-trip via DhcpWriter & parseDhcp", () => {
     expect_eq(DHCP_SERVER_PORT, 67);
     expect_eq(DHCP_CLIENT_PORT, 68);
     expect_eq(DHCP_FIXED_HEADER_SIZE, 236);
@@ -133,9 +133,9 @@ test("dhcp: DHCPDISCOVER & DHCPOFFER round-trip via DhcpWriter & parseDhcp") {
     } else {
         expect_eq(true, false);
     }
-}
+});
 
-test("dhcp: DHCPREQUEST & DHCPACK full typed Option extraction") {
+test("dhcp: DHCPREQUEST & DHCPACK full typed Option extraction", () => {
     let req_buf: [512]u8 = [0; 512];
     let wr = DhcpWriter.init(req_buf[0..512], DHCP_OP_REQUEST, 0x11223344, [1, 2, 3, 4, 5, 6], false);
     expect_eq(wr.writeMsgType(DhcpMsgType.request), true);
@@ -186,9 +186,9 @@ test("dhcp: DHCPREQUEST & DHCPACK full typed Option extraction") {
     } else {
         expect_eq(true, false);
     }
-}
+});
 
-test("dhcp: OPT_PAD skipping & OPT_END stops before trailing garbage") {
+test("dhcp: OPT_PAD skipping & OPT_END stops before trailing garbage", () => {
     let buf: [300]u8 = [0; 300];
     let w = DhcpWriter.init(buf[0..300], DHCP_OP_REQUEST, 0x55667788, [9, 8, 7, 6, 5, 4], true);
     expect_eq(w.writePad(), true);
@@ -226,9 +226,9 @@ test("dhcp: OPT_PAD skipping & OPT_END stops before trailing garbage") {
     } else {
         expect_eq(true, false);
     }
-}
+});
 
-test("dhcp: strict header guards (Magic Cookie, op, hlen, truncated < 240B)") {
+test("dhcp: strict header guards (Magic Cookie, op, hlen, truncated < 240B)", () => {
     let valid: [240]u8 = [0; 240];
     valid[0] = DHCP_OP_REQUEST;
     valid[1] = 1;
@@ -257,9 +257,9 @@ test("dhcp: strict header guards (Magic Cookie, op, hlen, truncated < 240B)") {
     let bad_hlen = valid;
     bad_hlen[2] = 17;
     expect_eq(parseDhcp(bad_hlen[0..240]) == null, true);
-}
+});
 
-test("dhcp: malformed Option iterator & DhcpWriter overflow guards") {
+test("dhcp: malformed Option iterator & DhcpWriter overflow guards", () => {
     // 1. Option missing length byte -> hasError()
     let it1 = DhcpOptIter.init("\x35");
     expect_eq(it1.next() == null, true);
@@ -282,4 +282,4 @@ test("dhcp: malformed Option iterator & DhcpWriter overflow guards") {
     expect_eq(w_ovf.writeOption(OPT_HOSTNAME, "too-long"), false);
     expect_eq(w_ovf.hasError(), true);
     expect_eq(w_ovf.finish() == null, true);
-}
+});

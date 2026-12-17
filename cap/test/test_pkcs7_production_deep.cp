@@ -140,7 +140,7 @@ fn wrapContentInfo(oid: []const u8, content_der: []const u8): DerBuf {
     return ci;
 }
 
-test("pkcs7: attached SignedData + Pkcs7CertIter extracting 2 X.509 DER certs") {
+test("pkcs7: attached SignedData + Pkcs7CertIter extracting 2 X.509 DER certs", () => {
     let sd_body = DerBuf {};
     sd_body.pushTlv(0x02, "\x01"); // version = 1
 
@@ -193,9 +193,9 @@ test("pkcs7: attached SignedData + Pkcs7CertIter extracting 2 X.509 DER certs") 
     } else {
         expect_eq(true, false);
     }
-}
+});
 
-test("pkcs7: detached SignedData (CMS v3, SKI [0], CRLs [1])") {
+test("pkcs7: detached SignedData (CMS v3, SKI [0], CRLs [1])", () => {
     let sd_body = DerBuf {};
     sd_body.pushTlv(0x02, "\x03"); // version = 3
 
@@ -227,9 +227,9 @@ test("pkcs7: detached SignedData (CMS v3, SKI [0], CRLs [1])") {
     } else {
         expect_eq(true, false);
     }
-}
+});
 
-test("pkcs7: Pkcs7SignerIter extracts RSA (with signedAttrs) & ECDSA SignerInfos") {
+test("pkcs7: Pkcs7SignerIter extracts RSA (with signedAttrs) & ECDSA SignerInfos", () => {
     let si_set = DerBuf {};
     const s1 = buildSignerInfo(1, false, OID_SHA256, true, OID_RSA_ENC, "\x01\x02\x03\x04");
     const s2 = buildSignerInfo(3, true, OID_SHA256, false, OID_ECDSA_SHA256, "\x05\x06\x07\x08\x09");
@@ -255,9 +255,9 @@ test("pkcs7: Pkcs7SignerIter extracts RSA (with signedAttrs) & ECDSA SignerInfos
     }
     expect_eq(idx, 2);
     expect_eq(it.hasError(), false);
-}
+});
 
-test("pkcs7: ContentInfo dispatch for Data, EnvelopedData, DigestedData, EncryptedData & unknown") {
+test("pkcs7: ContentInfo dispatch for Data, EnvelopedData, DigestedData, EncryptedData & unknown", () => {
     let oct = DerBuf {};
     oct.pushTlv(0x04, "payload");
 
@@ -297,9 +297,9 @@ test("pkcs7: ContentInfo dispatch for Data, EnvelopedData, DigestedData, Encrypt
     } else {
         expect_eq(true, false);
     }
-}
+});
 
-test("pkcs7: non-DER, truncated TLV, indefinite BER length & wrong OID guards") {
+test("pkcs7: non-DER, truncated TLV, indefinite BER length & wrong OID guards", () => {
     // 1. Non-DER text
     expect_eq(isPkcs7SignedData("not der"), false);
     if (ci := parseContentInfo("not der")) {
@@ -336,4 +336,4 @@ test("pkcs7: non-DER, truncated TLV, indefinite BER length & wrong OID guards") 
         * = ci;
         expect_eq(true, false);
     }
-}
+});

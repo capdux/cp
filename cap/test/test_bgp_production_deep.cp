@@ -33,15 +33,15 @@ import {
     parseBgpNotification,
 } from "cap:net";
 
-fn writeBgpHeader(buf: *[]u8, off: usize, length: u16, msg_type: u8) {
+fn writeBgpHeader(buf: []u8, off: usize, length: u16, msg_type: u8) {
     let i: usize = 0;
     while (i < 16) {
-        buf.*[off + i] = 0xFF;
+        buf[off + i] = 0xFF;
         i += 1;
     }
-    buf.*[off + 16] = ((length >> 8) & 0xFF) as u8;
-    buf.*[off + 17] = (length & 0xFF) as u8;
-    buf.*[off + 18] = msg_type;
+    buf[off + 16] = ((length >> 8) & 0xFF) as u8;
+    buf[off + 17] = (length & 0xFF) as u8;
+    buf[off + 18] = msg_type;
 }
 
 test("1. Multi-message TCP stream BgpStreamIter: OPEN + KEEPALIVE + UPDATE + NOTIFICATION", () => {
@@ -59,7 +59,7 @@ test("1. Multi-message TCP stream BgpStreamIter: OPEN + KEEPALIVE + UPDATE + NOT
     let s: []u8 = stream[0..97];
 
     // 1) OPEN @ 0
-    writeBgpHeader(*s, 0, 33, 1);
+    writeBgpHeader(s, 0, 33, 1);
     s[19] = 4;                  // version 4
     s[20] = 0xFB; s[21] = 0xF0; // my_as = 64496
     s[22] = 0x00; s[23] = 0xB4; // hold_time = 180
@@ -68,14 +68,14 @@ test("1. Multi-message TCP stream BgpStreamIter: OPEN + KEEPALIVE + UPDATE + NOT
     s[29] = 2; s[30] = 2; s[31] = 0x01; s[32] = 0x00; // Capability TLV
 
     // 2) KEEPALIVE @ 33
-    writeBgpHeader(*s, 33, 19, 4);
+    writeBgpHeader(s, 33, 19, 4);
 
     // 3) UPDATE @ 52 (minimal empty update)
-    writeBgpHeader(*s, 52, 23, 2);
+    writeBgpHeader(s, 52, 23, 2);
     // withdrawn=0, pa=0 (already zeroed)
 
     // 4) NOTIFICATION @ 75
-    writeBgpHeader(*s, 75, 22, 3);
+    writeBgpHeader(s, 75, 22, 3);
     s[94] = 6;    // Cease
     s[95] = 2;    // Administrative Shutdown
     s[96] = 0xAA; // diagnostic byte

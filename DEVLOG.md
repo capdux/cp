@@ -268,3 +268,8 @@
 
 - **思路**：在 `codegen/expr/call.rs` 引入 `generate_expr_for_param`，使函数/静态方法/实例方法调用实参 `[1, 2, 3]` 也能按目标参数 `[N]T`/元组直接降级；在 `parser/expr.rs` 实现完整可回溯的 `try_parse_member_generic_args`，原生打通 `cap.ds.SkipList<i64>.init(...)` 链式泛型调用。
 - **验证**：Release `cpc` 原子部署生效，`testCpcCallArgFixedArrayAndMemberGeneric.cp` (2/2) + `test_skiplist` (5/5) + `test_bson` (5/5) 全绿，已提交推送。
+
+## 2026-12-18 (Batch 42b) — Network/PKI/Enterprise-Auth/Routing (27/27) 深度套件全绿
+
+- **思路**：清扫 BGP/CIDR/CRL/DHCP/Diameter/FTP/Gopher/ICMP/IP/IPFIX/IPsec/Kerberos/MAC/NetCDF/NetFlow/Netrc/NTLM/OCSP/OSPF/PGP/PKCS7-8-12/RADIUS/TACACS/TFTP/WHOIS 共 27 个深度套件（原 11/27 → **27/27 PASS**），修复 4 个标准库文件与 15 个测试套件。
+- **验证**：27 个深度套件联合跑测 **27/27 PASS**（19.2s），已提交推送。

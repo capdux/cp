@@ -17,21 +17,21 @@ import {
     parseWhoisSummary,
 } from "cap:net";
 
-fn expectBytesEq(actual: []const u8, expected: []const u8) {
-    expect_eq(std.mem.eql(u8, actual, expected), true);
+fn bytesEq(actual: []const u8, expected: []const u8): bool {
+    return std.mem.eql(u8, actual, expected);
 }
 
 test("1. Protocol constants, query encoding, domain validation, and CRLF/NUL injection guards", () => {
     expect_eq(WHOIS_TCP_PORT, 43 as u16);
-    expectBytesEq(WHOIS_IANA_HOST, "whois.iana.org");
+    expect_eq(bytesEq(WHOIS_IANA_HOST, "whois.iana.org"), true);
     expect_eq(WHOIS_MAX_QUERY_LEN, 255);
 
     let out: [300]u8 = [0; 300];
     const n1 = encodeWhoisQuery("n + 8.8.8.8", out[0..]) ?? unreachable;
-    expectBytesEq(out[0..n1], "n + 8.8.8.8\r\n");
+    expect_eq(bytesEq(out[0..n1], "n + 8.8.8.8\r\n"), true);
 
     const n2 = encodeWhoisDomainQuery("sub-1.example.org", out[0..]) ?? unreachable;
-    expectBytesEq(out[0..n2], "sub-1.example.org\r\n");
+    expect_eq(bytesEq(out[0..n2], "sub-1.example.org\r\n"), true);
 
     // Reject empty query, CRLF injection, LF injection, NUL byte
     expect_eq(encodeWhoisQuery("", out[0..]) == null, true);
@@ -70,7 +70,7 @@ test("2. IANA and Registrar referral extraction via parseWhoisRefer", () => {
         "status:       ACTIVE\n";
 
     const ref1 = parseWhoisRefer(iana_body) ?? unreachable;
-    expectBytesEq(ref1, "whois.verisign-grs.com");
+    expect_eq(bytesEq(ref1, "whois.verisign-grs.com"), true);
 
     const icann_body =
         "   Domain Name: EXAMPLE.COM\r\n" +
@@ -78,13 +78,13 @@ test("2. IANA and Registrar referral extraction via parseWhoisRefer", () => {
         "   Registrar URL: http://www.registrar.example\r\n";
 
     const ref2 = parseWhoisRefer(icann_body) ?? unreachable;
-    expectBytesEq(ref2, "whois.registrar.example");
+    expect_eq(bytesEq(ref2, "whois.registrar.example"), true);
 
     const fallback_body =
         "whois:        whois.nic.io\n" +
         "domain:       IO\n";
     const ref3 = parseWhoisRefer(fallback_body) ?? unreachable;
-    expectBytesEq(ref3, "whois.nic.io");
+    expect_eq(bytesEq(ref3, "whois.nic.io"), true);
 
     expect_eq(parseWhoisRefer("Domain Name: NONE.TEST\n") == null, true);
 });
@@ -110,18 +110,18 @@ test("3. ICANN/Verisign multi-line response parsing, comment skipping, and Whois
 
     // Case-insensitive lookup preserves colons inside timestamp value
     const created_val = findWhoisField(verisign_body, "creation date") ?? unreachable;
-    expectBytesEq(created_val, "1995-08-14T04:00:00Z");
+    expect_eq(bytesEq(created_val, "1995-08-14T04:00:00Z"), true);
 
     const summary = parseWhoisSummary(verisign_body);
     expect_eq(summary.hasDomain(), true);
     expect_eq(summary.hasRegistrar(), true);
     expect_eq(summary.hasWhoisServer(), true);
-    expectBytesEq(summary.domain_name, "EXAMPLE.COM");
-    expectBytesEq(summary.registrar, "RESERVED-Internet Assigned Numbers Authority");
-    expectBytesEq(summary.whois_server, "whois.iana.org");
-    expectBytesEq(summary.created, "1995-08-14T04:00:00Z");
-    expectBytesEq(summary.updated, "2024-08-14T07:01:34Z");
-    expectBytesEq(summary.expires, "2025-08-13T04:00:00Z");
+    expect_eq(bytesEq(summary.domain_name, "EXAMPLE.COM"), true);
+    expect_eq(bytesEq(summary.registrar, "RESERVED-Internet Assigned Numbers Authority"), true);
+    expect_eq(bytesEq(summary.whois_server, "whois.iana.org"), true);
+    expect_eq(bytesEq(summary.created, "1995-08-14T04:00:00Z"), true);
+    expect_eq(bytesEq(summary.updated, "2024-08-14T07:01:34Z"), true);
+    expect_eq(bytesEq(summary.expires, "2025-08-13T04:00:00Z"), true);
     expect_eq(summary.nameserver_count, 2);
     expect_eq(summary.status_count, 3);
 });
@@ -142,12 +142,12 @@ test("4. RIPE / ccTLD alias normalization (domain, created, last-modified, paid-
         "refer:         whois.tcinet.ru\n";
 
     const s = parseWhoisSummary(ripe_body);
-    expectBytesEq(s.domain_name, "EXAMPLE.RU");
-    expectBytesEq(s.registrar, "Example Foundation");
-    expectBytesEq(s.whois_server, "whois.tcinet.ru");
-    expectBytesEq(s.created, "2010-03-15T12:00:00Z");
-    expectBytesEq(s.updated, "2025-02-01T08:30:00Z");
-    expectBytesEq(s.expires, "2026-03-15T12:00:00Z");
+    expect_eq(bytesEq(s.domain_name, "EXAMPLE.RU"), true);
+    expect_eq(bytesEq(s.registrar, "Example Foundation"), true);
+    expect_eq(bytesEq(s.whois_server, "whois.tcinet.ru"), true);
+    expect_eq(bytesEq(s.created, "2010-03-15T12:00:00Z"), true);
+    expect_eq(bytesEq(s.updated, "2025-02-01T08:30:00Z"), true);
+    expect_eq(bytesEq(s.expires, "2026-03-15T12:00:00Z"), true);
     expect_eq(s.nameserver_count, 3);
     expect_eq(s.status_count, 1);
 
@@ -155,7 +155,7 @@ test("4. RIPE / ccTLD alias normalization (domain, created, last-modified, paid-
     let it = WhoisFieldIter.init(ripe_body);
     const f0 = it.next() ?? unreachable;
     expect_eq(f0.keyEqualsIgnoreCase("DOMAIN"), true);
-    expectBytesEq(f0.value, "EXAMPLE.RU");
+    expect_eq(bytesEq(f0.value, "EXAMPLE.RU"), true);
 });
 
 test("5. Edge cases: empty response, comment-only, colon-less lines, empty key/value", () => {
@@ -182,12 +182,12 @@ test("5. Edge cases: empty response, comment-only, colon-less lines, empty key/v
 
     let it = WhoisFieldIter.init(noisy);
     const f1 = it.next() ?? unreachable;
-    expectBytesEq(f1.key, "Empty-Val");
-    expectBytesEq(f1.value, "");
+    expect_eq(bytesEq(f1.key, "Empty-Val"), true);
+    expect_eq(bytesEq(f1.value, ""), true);
 
     const f2 = it.next() ?? unreachable;
-    expectBytesEq(f2.key, "Real-Key");
-    expectBytesEq(f2.value, "value:with:colons");
+    expect_eq(bytesEq(f2.key, "Real-Key"), true);
+    expect_eq(bytesEq(f2.value, "value:with:colons"), true);
     expect_eq(it.next() == null, true);
 
     expect_eq(findWhoisField(noisy, "missing") == null, true);
