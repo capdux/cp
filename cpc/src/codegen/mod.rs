@@ -194,6 +194,8 @@ pub struct Codegen {
     pub line_starts: Vec<usize>,
     pub source_map_entries: Vec<crate::source_map::SourceMapEntry>,
     pub current_func_name: Option<String>,
+    pub current_stmt_span: Option<crate::Span>,
+    pub current_fn_span: Option<crate::Span>,
     pub arena_allocator_stack: Vec<String>,
     pub has_imported_ptr: bool,
     pub linker_paths: Vec<String>,
@@ -313,6 +315,8 @@ impl Codegen {
             line_starts: Vec::new(),
             source_map_entries: Vec::new(),
             current_func_name: None,
+            current_stmt_span: None,
+            current_fn_span: None,
             arena_allocator_stack: Vec::new(),
             has_imported_ptr: false,
             linker_paths,
@@ -337,6 +341,23 @@ impl Codegen {
             format!("__cp_rt.{}", name)
         } else {
             name.to_string()
+        }
+    }
+
+    pub(crate) fn panic_compile_error_at(
+        &self,
+        span: crate::Span,
+        msg: impl std::fmt::Display,
+    ) -> ! {
+        let effective_span = if span.start != 0 || span.end != 0 {
+            Some(span)
+        } else {
+            self.current_stmt_span.or(self.current_fn_span)
+        };
+        if let Some(sp) = effective_span {
+            panic!("CP Compile Error [@span:{}..{}]: {}", sp.start, sp.end, msg);
+        } else {
+            panic!("CP Compile Error: {}", msg);
         }
     }
 

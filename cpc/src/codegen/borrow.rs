@@ -154,9 +154,12 @@ impl Codegen {
             }) {
                 let last_use = self.last_use_map.get(borrower).copied().unwrap_or(0);
                 if last_use > self.current_stmt_idx {
-                    panic!(
-                        "CP Compile Error: Cannot move '{}' because it is currently borrowed by '{}' (active until statement #{})",
-                        var_name, borrower, last_use
+                    self.panic_compile_error_at(
+                        crate::Span { start: 0, end: 0 },
+                        format!(
+                            "Cannot move '{}' because it is currently borrowed by '{}' (active until statement #{})",
+                            var_name, borrower, last_use
+                        ),
                     );
                 }
             }
@@ -1004,7 +1007,10 @@ impl Codegen {
             Expr::Ident(id) => {
                 if id.sym == "this" || id.sym == "_" || self.is_class_field(&id.sym) {
                     if self.moved_vars.contains("this") || self.moved_vars.contains("_") {
-                        panic!("CP Compile Error: Use of moved value '{}'", id.sym);
+                        self.panic_compile_error_at(
+                            id.span,
+                            format!("Use of moved value '{}'", id.sym),
+                        );
                     }
                     if self.current_zig_fn_name.ends_with("_init") {
                         return;
@@ -1064,7 +1070,10 @@ impl Codegen {
                     }
                 }
                 if self.moved_vars.contains(&id.sym) {
-                    panic!("CP Compile Error: Use of moved value '{}'", id.sym);
+                    self.panic_compile_error_at(
+                        id.span,
+                        format!("Use of moved value '{}'", id.sym),
+                    );
                 }
                 if self.loop_borrowed_containers.contains(&id.sym) {
                     panic!(
@@ -1236,16 +1245,16 @@ impl Codegen {
     pub(crate) fn check_read_allowed(&self, target_expr: &Expr) {
         if let Expr::Ident(id) = target_expr {
             if self.moved_vars.contains(&id.sym) {
-                panic!("CP Compile Error: Use of moved value '{}'", id.sym);
+                self.panic_compile_error_at(id.span, format!("Use of moved value '{}'", id.sym));
             }
             if !self.var_borrow_sources.contains_key(&id.sym) {
                 self.check_borrow_conflict(&id.sym, false);
             }
-        } else if let Expr::Member(_) = target_expr {
+        } else if let Expr::Member(mem) = target_expr {
             let (root_opt, field_opt) = self.extract_member_path(target_expr);
             if let Some(root) = root_opt {
                 if self.moved_vars.contains(&root) {
-                    panic!("CP Compile Error: Use of moved value '{}'", root);
+                    self.panic_compile_error_at(mem.span, format!("Use of moved value '{}'", root));
                 }
                 if !self.var_borrow_sources.contains_key(&root) {
                     self.check_borrow_conflict_field(&root, field_opt.as_deref(), false);

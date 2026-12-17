@@ -1033,7 +1033,25 @@ pub const STANDARD_BUILTIN_IMPORTS: &[(&str, &str)] = &[
 ];
 
 pub fn from_compiler_error_msg(raw_msg: &str, source_code: Option<&str>) -> Diagnostic {
-    let msg = raw_msg.trim_start_matches("CP Compile Error:").trim();
+    let after_prefix = raw_msg.trim_start_matches("CP Compile Error").trim_start();
+    let (explicit_span, msg) = if let Some(rest) = after_prefix.strip_prefix("[@span:") {
+        if let Some((span_part, msg_part)) = rest.split_once("]:") {
+            let parsed_span = span_part.split_once("..").and_then(|(s, e)| {
+                let start = s.trim().parse::<usize>().ok()?;
+                let end = e.trim().parse::<usize>().ok()?;
+                if start != 0 || end != 0 {
+                    Some(crate::Span { start, end })
+                } else {
+                    None
+                }
+            });
+            (parsed_span, msg_part.trim())
+        } else {
+            (None, raw_msg.trim_start_matches("CP Compile Error:").trim())
+        }
+    } else {
+        (None, raw_msg.trim_start_matches("CP Compile Error:").trim())
+    };
 
     let mut diag = if msg.contains("Cannot perform mutable operation")
         && msg.contains("read-only parameter")
@@ -1164,6 +1182,10 @@ pub fn from_compiler_error_msg(raw_msg: &str, source_code: Option<&str>) -> Diag
         Diagnostic::new("E0200", format!("compile error: {}", msg))
             .with_help("check CP language ownership, borrowing and semantic rules.")
     };
+
+    if let Some(sp) = explicit_span {
+        diag.span = Some(sp);
+    }
 
     // If source code is present, try locating the symbol in source code for pinpoint span
     if let Some(code) = source_code {

@@ -56,7 +56,11 @@ impl Codegen {
 
     pub(crate) fn generate_stmt(&mut self, stmt: &Stmt) {
         self.current_stmt_idx += 1;
-        self.record_source_location(stmt.span());
+        let stmt_sp = stmt.span();
+        if stmt_sp.start != 0 || stmt_sp.end != 0 {
+            self.current_stmt_span = Some(stmt_sp);
+        }
+        self.record_source_location(stmt_sp);
         match stmt {
             Stmt::Var(var) => {
                 if let Some(init) = &var.init {

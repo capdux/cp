@@ -39,6 +39,7 @@ export {
     afterAll,
     mock,
     expect_true,
+    expect_false,
     expectEq,
     expectEqual,
     assert,

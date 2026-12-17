@@ -383,3 +383,8 @@
 
 - **思路**：清扫 35 个 S 领域深度套件（原 18/35 → **35/35 PASS**），捕获并修复 `lib/math/savitzky.cp` 中 Savitzky-Golay Gram 矩阵与 LOESS 鲁棒迭代两处数值算法 Bug，以及 `sockaddr`/`sheet`/`formula`/`skip_list_`/`sitemap`/`scc`/`simplex`/`sdf` 共 9 个标准库文件。
 - **验证**：35 个深度套件联合跑测 **35/35 PASS**（26.2s），已提交推送。
+
+## 2026-12-18 (Batch 53a) — `cpc` `E0203` 精准 AST Span 诊断升级 & `cap:test` 补齐 `expect_false`
+
+- **思路**：在 `codegen` 引入 `current_stmt_span`/`current_fn_span`/`panic_compile_error_at` 将全部 11 处 `E0203` use-after-move 报错携带精确源码 Span 传给 `diagnostic.rs`，避免退回 `code.find(target)` 误指向无关函数；同步在 `lib/test_runner/sdk.cp` 与 `lib/test.cp` 补齐 `expect_false` 导出。
+- **验证**：Release `cpc` 原子部署生效，`cargo test diagnostic` 4/4 PASS、`testCpcExpectFalseAndDiag.cp` 2/2 PASS，已提交推送。

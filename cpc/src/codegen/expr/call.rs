@@ -1061,7 +1061,7 @@ impl Codegen {
                             {
                                 if self.moved_vars.contains("this") || self.moved_vars.contains("_")
                                 {
-                                    panic!("CP Compile Error: Use of moved value '_'");
+                                    self.panic_compile_error_at(mem.span, "Use of moved value '_'");
                                 }
                                 match target_recv_mode {
                                     ReceiverMode::Mut => {
@@ -1157,7 +1157,10 @@ impl Codegen {
                                     if self.moved_vars.contains("this")
                                         || self.moved_vars.contains("_")
                                     {
-                                        panic!("CP Compile Error: Use of moved value '{}'", id.sym);
+                                        self.panic_compile_error_at(
+                                            id.span,
+                                            format!("Use of moved value '{}'", id.sym),
+                                        );
                                     }
                                     match target_recv_mode {
                                         ReceiverMode::Mut => {
@@ -1214,7 +1217,10 @@ impl Codegen {
                                     }
                                 } else {
                                     if self.moved_vars.contains(&id.sym) {
-                                        panic!("CP Compile Error: Use of moved value '{}'", id.sym);
+                                        self.panic_compile_error_at(
+                                            id.span,
+                                            format!("Use of moved value '{}'", id.sym),
+                                        );
                                     }
                                     match target_recv_mode {
                                         ReceiverMode::Mut => {
@@ -1565,7 +1571,10 @@ impl Codegen {
                             {
                                 if self.moved_vars.contains("this") || self.moved_vars.contains("_")
                                 {
-                                    panic!("CP Compile Error: Use of moved value '_'");
+                                    self.panic_compile_error_at(
+                                        ident.span,
+                                        "Use of moved value '_'",
+                                    );
                                 }
                                 match target_recv_mode {
                                     ReceiverMode::Mut => {

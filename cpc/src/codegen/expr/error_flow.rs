@@ -687,7 +687,10 @@ impl Codegen {
                 let cls_name = match inner_unwrapped {
                     Expr::Ident(id) => {
                         if self.moved_vars.contains(&id.sym) {
-                            panic!("CP Compile Error: Use of moved value '{}'", id.sym);
+                            self.panic_compile_error_at(
+                                id.span,
+                                format!("Use of moved value '{}'", id.sym),
+                            );
                         }
                         if self.var_borrow_sources.contains_key(&id.sym)
                             || (self.current_fn_params.contains(&id.sym)

@@ -23,7 +23,7 @@ impl Codegen {
                     || ((i.sym == "this" || i.sym == "_")
                         && (self.moved_vars.contains("this") || self.moved_vars.contains("_")))
                 {
-                    panic!("CP Compile Error: Use of moved value '{}'", i.sym);
+                    self.panic_compile_error_at(i.span, format!("Use of moved value '{}'", i.sym));
                 }
                 if !self.is_lib_mode && self.uninitialized_vars.contains(&i.sym) {
                     panic!(
@@ -116,9 +116,9 @@ impl Codegen {
                     format!("({}.*)", self.resolve_local_zig_name(&i.sym))
                 } else if self.is_class_method && self.is_class_field(&i.sym) {
                     if self.moved_vars.contains("this") || self.moved_vars.contains("_") {
-                        panic!(
-                            "CP Compile Error: Use of moved value '_' when accessing field '{}'",
-                            i.sym
+                        self.panic_compile_error_at(
+                            i.span,
+                            format!("Use of moved value '_' when accessing field '{}'", i.sym),
                         );
                     }
                     let base = if self.is_state_machine {

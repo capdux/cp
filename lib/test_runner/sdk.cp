@@ -268,6 +268,12 @@ pub fn expect_true(cond: bool) {
     }
 }
 
+pub fn expect_false(cond: bool) {
+    if (cond) {
+        reportExpectFailure("expect_false", "expected false, got true");
+    }
+}
+
 pub fn assert(cond: bool) {
     if (!cond) {
         reportExpectFailure("assert", "assertion failed");

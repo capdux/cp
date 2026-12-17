@@ -509,6 +509,10 @@ impl Codegen {
             zig_name.clone()
         };
         self.current_fn_zig_name = zig_name.clone();
+        if func.span.start != 0 || func.span.end != 0 {
+            self.current_fn_span = Some(func.span);
+        }
+        self.current_stmt_span = None;
         self.drop_flag_vars.clear();
         self.current_fn_contracts_ret = func
             .meta

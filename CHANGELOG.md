@@ -395,3 +395,10 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 52b)
 - `lib/science/sdf.cp`、`lib/net/sockaddr.cp`、`lib/math/{savitzky,simplex}.cp`、`lib/graph/scc.cp`、`lib/web/sitemap.cp`、`lib/ds/skip_list_.cp`、`lib/finance/{formula,sheet}.cp` 与 15 个 `test_{sam,savitzky,scc,segment_tree,segy,sflow,sheet,shp,simhash,simplex,sitemap,skip_list,small_string,smol_str,soundex}_production_deep.cp`：修复 **Savitzky-Golay Gram 矩阵与 LOESS 零中位残差数学 Bug**（`savitzky.cp`）、`sockaddr`/`sheet` 缺失 `static`、`formula` 错误联合与 `skip_list_` Zig 0.17 编译期分支，S 领域深度矩阵 **35/35 PASS**（原 18/35）。
+
+### 新增 (Added — 2026-12-18 Batch 53a)
+- `cap/test/testCpcExpectFalseAndDiag.cp`：新增 `cap:test` `expect_false` 导出与 `cpc` `E0203` 精准 AST Span 回归测试（2/2 PASS）。
+
+### 修改 (Changed — 2026-12-18 Batch 53a)
+- `cpc/src/{diagnostic.rs,codegen/{mod.rs,actor.rs,stmt.rs,borrow.rs,expr/{ops.rs,error_flow.rs,call.rs}}}`（已同步 `cpc_dev` 并原子部署 Release `cpc`）：全部 11 处 `E0203` use-after-move 报错切换为 `panic_compile_error_at` 携带精确 AST `[@span:start..end]`，并在 `diagnostic.rs` 优先解析，彻底根治误报到文件首个同名变量行。
+- `lib/test_runner/sdk.cp`、`lib/test.cp`：新增并重导出 `expect_false(cond: bool)` 补齐 `cap:test` 断言集。
