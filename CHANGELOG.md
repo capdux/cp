@@ -197,3 +197,9 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 30b)
 - `cpc/src/{ast.rs,parser/primary.rs,parser/expr.rs,sema/type_infer.rs,codegen/runtime_emit.rs,codegen/expr/error_flow.rs,codegen/expr/control.rs,codegen/types/infer_cp.rs}`（已同步 `cpc_dev` 并原子部署 Release `cpc`）：新增 `cp_is_result_ok`/`cp_unwrap_result_ok` 使 `?` 对 `E!?T` 仅传播错误并保留 `?T` 不双重解包；为 `ArrowExpr` 增加 `return_type` 字段并在代码生成时注入 `lambda_gen.current_fn_ret_ty`。
+
+### 新增 (Added — 2026-12-18 Batch 31a)
+- `cap/test/testCpcTupleReturnAndPrimCast.cp`：新增 `cpc` 元组/可选元组 `[a, b]` 返回降级与 `f64(int)`/`u21(x)` 任意位宽原语转型永久回归测试（3/3 PASS）。
+
+### 修改 (Changed — 2026-12-18 Batch 31a)
+- `cpc/src/codegen/{stmt.rs,prelude.rs,runtime_emit.rs,expr/error_flow.rs,expr/ops.rs,expr/call.rs,types/infer_cp.rs}`（已同步 `cpc_dev` 并原子部署 Release `cpc`）：新增 `unwrap_target_tuple` 使 `[a, b]` 在元组/可选/错误联合目标类型下发射 Zig 元组 `.{ a, b }`；新增 `cp_cast_float` 与 `u<N>`/`i<N>`（`1<=N<=128`）函数式原语转型支持。

@@ -955,7 +955,15 @@ impl Codegen {
                             )
                         );
                         let is_target_int = is_int_ty(resolved_ty_base);
-                        let is_target_float = matches!(resolved_ty_base, Type::F32 | Type::F64);
+                        let is_target_float = matches!(resolved_ty_base, Type::F32 | Type::F64)
+                            || matches!(
+                                resolved_ty_base,
+                                Type::Ref(id)
+                                    if matches!(
+                                        id.sym.as_str(),
+                                        "f16" | "f32" | "f64" | "f80" | "f128"
+                                    )
+                            );
                         let is_target_ptr = matches!(
                             resolved_ty_base,
                             Type::RawPtr { .. }
@@ -1020,10 +1028,8 @@ impl Codegen {
                                 || inner_code.starts_with("@floatFromInt(")
                             {
                                 format!("@as({}, {})", target_zig_ty, inner_code)
-                            } else if is_src_int {
-                                format!("@as({}, @floatFromInt({}))", target_zig_ty, inner_code)
                             } else {
-                                format!("@as({}, @floatCast({}))", target_zig_ty, inner_code)
+                                format!("cp_cast_float({}, {})", target_zig_ty, inner_code)
                             }
                         } else if is_target_ptr {
                             let is_zig_fixed_array = |ty: &str| {

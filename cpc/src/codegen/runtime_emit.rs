@@ -56,6 +56,9 @@ impl Codegen {
         if features.needs_cast_int {
             self.writeln("fn cp_cast_int(comptime Dest: type, val: anytype) Dest { const Src = @TypeOf(val); if (comptime Src == Dest) return val; if (comptime Src == comptime_int) { if (comptime @typeInfo(Dest).int.signedness == .unsigned and val < 0) return @as(Dest, @truncate(@as(u128, @bitCast(@as(i128, val))))) else return @as(Dest, @truncate(val)); } if (comptime @typeInfo(Src) == .float or @typeInfo(Src) == .comptime_float) return @as(Dest, @intFromFloat(val)); const src_bits = @typeInfo(Src).int.bits; const dest_bits = @typeInfo(Dest).int.bits; if (comptime @typeInfo(Src).int.signedness == @typeInfo(Dest).int.signedness) { if (comptime dest_bits >= src_bits) return @as(Dest, val) else return @truncate(val); } if (comptime @typeInfo(Src).int.signedness == .signed) { const s: i128 = if (comptime 128 >= src_bits) @as(i128, val) else @truncate(val); const u: u128 = @bitCast(s); if (comptime dest_bits >= 128) return @as(Dest, u) else return @truncate(u); } else { const u: u128 = if (comptime 128 >= src_bits) @as(u128, val) else @truncate(val); const s: i128 = @bitCast(u); if (comptime dest_bits >= 128) return @as(Dest, s) else return @truncate(s); } }");
         }
+        if features.needs_cast_float {
+            self.writeln("fn cp_cast_float(comptime Dest: type, val: anytype) Dest { const Src = @TypeOf(val); if (comptime Src == Dest) return val; return switch (comptime @typeInfo(Src)) { .int, .comptime_int => @as(Dest, @floatFromInt(val)), .float, .comptime_float => @as(Dest, @floatCast(val)), else => @as(Dest, @floatCast(val)) }; }");
+        }
     }
 
     pub(crate) fn emit_runtime_preludes(
@@ -1304,6 +1307,7 @@ impl Codegen {
             needs_index_helpers: true,
             needs_shift: true,
             needs_cast_int: true,
+            needs_cast_float: true,
             needs_sync: true,
             needs_json: true,
             needs_simd_math: true,
@@ -1416,6 +1420,9 @@ impl Codegen {
         }
         if features.needs_cast_int && !has_top_decl("cp_cast_int") {
             emit_alias(self, "cp_cast_int", false);
+        }
+        if features.needs_cast_float && !has_top_decl("cp_cast_float") {
+            emit_alias(self, "cp_cast_float", false);
         }
         if features.needs_regex {
             for s in &["regex_t", "regmatch_t", "RegExp"] {

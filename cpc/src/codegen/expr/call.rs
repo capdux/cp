@@ -1482,6 +1482,20 @@ impl Codegen {
                             span: call.span,
                         });
                     }
+                    if call.args.len() == 1
+                        && (crate::codegen::prelude::is_zig_arbitrary_int_type_name(&ident.sym)
+                            || matches!(ident.sym.as_str(), "f16" | "f80" | "f128"))
+                        && !self.locals.contains_key(&ident.sym)
+                        && !self.fn_sigs.contains_key(&ident.sym)
+                        && !self.globals.contains(&ident.sym)
+                        && !self.modular_imported_symbols.contains(&ident.sym)
+                    {
+                        return self.generate_expr(&Expr::Cast {
+                            expr: Box::new(call.args[0].clone()),
+                            target_ty: Type::Ref(ident.clone()),
+                            span: call.span,
+                        });
+                    }
                     if let Some(c_name) = self.current_class_name.clone() {
                         if self.current_receiver_mode != ReceiverMode::Static
                             && !self.locals.contains_key(&ident.sym)

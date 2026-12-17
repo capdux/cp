@@ -155,7 +155,17 @@ impl Codegen {
                                 }
                             }
                         } else {
-                            let raw_code = self.generate_expr(init);
+                            let raw_code = if let Some(vty) = var.ty.clone() {
+                                if let Some(tuple_lit) =
+                                    self.generate_expr_with_expected_tuple(init, &vty)
+                                {
+                                    tuple_lit
+                                } else {
+                                    self.generate_expr(init)
+                                }
+                            } else {
+                                self.generate_expr(init)
+                            };
                             self.maybe_box_jsval(init, raw_code, var.ty.as_ref())
                         };
                     self.expected_fixed_array = old_fixed_array;
@@ -2788,7 +2798,13 @@ impl Codegen {
                                         self.expected_box_trait = Some(tr_id.sym.clone());
                                     }
                                 }
-                                let e = self.generate_expr(arg);
+                                let e = if let Some(tuple_lit) =
+                                    self.generate_expr_with_expected_tuple(arg, &fn_ok)
+                                {
+                                    tuple_lit
+                                } else {
+                                    self.generate_expr(arg)
+                                };
                                 self.expected_box_trait = old_box;
                                 self.write_to_case(&format!("return .{{ .ok = {} }};", e));
                                 return;
@@ -2804,7 +2820,17 @@ impl Codegen {
                             self.expected_box_trait = Some(tr_id.sym.clone());
                         }
                     }
-                    let e_raw = self.generate_expr(arg);
+                    let e_raw = if let Some(ret_ty) = self.current_fn_ret_ty.clone() {
+                        if let Some(tuple_lit) =
+                            self.generate_expr_with_expected_tuple(arg, &ret_ty)
+                        {
+                            tuple_lit
+                        } else {
+                            self.generate_expr(arg)
+                        }
+                    } else {
+                        self.generate_expr(arg)
+                    };
                     let ret_target = match &self.current_fn_ret_ty {
                         Some(Type::ErrorUnion(inner)) => Some((**inner).clone()),
                         Some(Type::ResultType { ok, .. }) => Some((**ok).clone()),
@@ -3254,5 +3280,55 @@ impl Codegen {
         }
 
         true
+    }
+
+    pub(crate) fn unwrap_target_tuple(&self, ty: &Type) -> Option<Vec<Type>> {
+        match ty {
+            Type::Tuple(elems) => Some(elems.clone()),
+            Type::Optional(inner) | Type::ErrorUnion(inner) => self.unwrap_target_tuple(inner),
+            Type::ResultType { ok, .. } => self.unwrap_target_tuple(ok),
+            Type::Ref(id) => self
+                .type_aliases
+                .get(&id.sym)
+                .and_then(|ta| self.unwrap_target_tuple(&ta.target_ty)),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn generate_expr_with_expected_tuple(
+        &mut self,
+        expr: &Expr,
+        target_ty: &Type,
+    ) -> Option<String> {
+        let elem_tys = self.unwrap_target_tuple(target_ty)?;
+        if let Expr::Array(elems) = expr {
+            if elems.len() == elem_tys.len() {
+                let mut parts = Vec::with_capacity(elems.len());
+                for (el, el_ty) in elems.iter().zip(elem_tys.iter()) {
+                    if let Some(nested) = self.generate_expr_with_expected_tuple(el, el_ty) {
+                        parts.push(nested);
+                    } else {
+                        let old_array_elem = self.expected_array_elem_type.clone();
+                        let old_fixed_array = self.expected_fixed_array;
+                        if let Some(fixed_el) = Self::fixed_or_vec_elem_type(el_ty) {
+                            self.expected_array_elem_type = Some(fixed_el);
+                            self.expected_fixed_array = matches!(el_ty, Type::FixedArray(_, _));
+                        } else if let Type::Array(arr_el) = el_ty {
+                            self.expected_array_elem_type = Some((**arr_el).clone());
+                            self.expected_fixed_array = false;
+                        } else {
+                            self.expected_array_elem_type = None;
+                            self.expected_fixed_array = false;
+                        }
+                        let code = self.generate_expr(el);
+                        self.expected_array_elem_type = old_array_elem;
+                        self.expected_fixed_array = old_fixed_array;
+                        parts.push(code);
+                    }
+                }
+                return Some(format!(".{{ {} }}", parts.join(", ")));
+            }
+        }
+        None
     }
 }

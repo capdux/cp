@@ -447,7 +447,17 @@ impl Codegen {
                             self.current_case_content = saved;
                             code
                         } else {
-                            let ec = self.generate_expr(e);
+                            let ec = if let Some(inner_t) = inner_ty.as_ref() {
+                                if let Some(tuple_lit) =
+                                    self.generate_expr_with_expected_tuple(e, inner_t)
+                                {
+                                    tuple_lit
+                                } else {
+                                    self.generate_expr(e)
+                                }
+                            } else {
+                                self.generate_expr(e)
+                            };
                             if ec == "unreachable"
                                 || ec.starts_with("@panic")
                                 || ec.starts_with("@compileError")

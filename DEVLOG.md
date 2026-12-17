@@ -163,3 +163,8 @@
 
 - **思路**：分离 `cp_unwrap_result_ok` 与 `cp_unwrap_ok_val` 语义，使后缀 `?` 在错误联合内嵌可选类型 `E!?T` 上只解包错误并保留 `?T`；同时在 `ArrowExpr` AST/Parser/Codegen 全链路补齐 `return_type` 与 `current_fn_ret_ty` 传播，使非可失败函数内的 `fn()!` / `() : !void =>` 可直接使用 `?`。
 - **验证**：Release `cpc` 原子部署生效，`testCpcErrOptTryAndFallibleLambda.cp` **3/3 PASS** + `test_oauth2_production_deep.cp` **5/5 PASS**，已提交推送。
+
+## 2026-12-18 (Batch 31a) — `cpc` 元组字面量返回降级 & `cp_cast_float` / `u<N>` 原语转型修复
+
+- **思路**：在 `Stmt::Return` / `VarDecl` / `Catch` 引入目标元组期望类型传播，将 `[a, b]` 降级为 Zig 元组 `.{ a, b }` 而非 `cp_array_lit`；同时引入 `cp_cast_float` 运行时编译期分派（整数走 `@floatFromInt`、浮点走 `@floatCast`）并放开 `u<N>`/`i<N>`（`u21`/`u24` 等）函数式转型。
+- **验证**：Release `cpc` 原子部署生效，`testCpcTupleReturnAndPrimCast.cp` **3/3 PASS**，已提交推送。

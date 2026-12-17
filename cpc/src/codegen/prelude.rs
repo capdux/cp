@@ -1,5 +1,17 @@
 use crate::ast::*;
 
+pub(crate) fn is_zig_arbitrary_int_type_name(name: &str) -> bool {
+    let bytes = name.as_bytes();
+    if bytes.len() < 2 || (bytes[0] != b'u' && bytes[0] != b'i') {
+        return false;
+    }
+    let digits = &name[1..];
+    if !digits.bytes().all(|b| b.is_ascii_digit()) || digits.starts_with('0') {
+        return false;
+    }
+    matches!(digits.parse::<u16>(), Ok(1..=128))
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ReceiverMode {
     ReadOnly,
@@ -31,6 +43,7 @@ pub struct ModuleFeatures {
     pub needs_index_helpers: bool,
     pub needs_shift: bool,
     pub needs_cast_int: bool,
+    pub needs_cast_float: bool,
     pub needs_sync: bool,
     pub needs_json: bool,
     pub needs_simd_math: bool,
@@ -694,6 +707,12 @@ impl ModuleFeatures {
                         | "i128" | "usize" | "isize" => {
                             self.needs_cast_int = true;
                         }
+                        "f16" | "f32" | "f64" | "f80" | "f128" => {
+                            self.needs_cast_float = true;
+                        }
+                        other if is_zig_arbitrary_int_type_name(other) => {
+                            self.needs_cast_int = true;
+                        }
                         _ => {}
                     }
                 }
@@ -856,6 +875,7 @@ impl ModuleFeatures {
                 expr, target_ty, ..
             } => {
                 self.needs_cast_int = true;
+                self.needs_cast_float = true;
                 self.scan_expr(expr);
                 self.scan_type(target_ty);
             }

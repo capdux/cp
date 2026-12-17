@@ -277,6 +277,16 @@ impl Codegen {
                         "bool" => return Some(Type::Bool),
                         _ => {}
                     }
+                    if c.args.len() == 1
+                        && (crate::codegen::prelude::is_zig_arbitrary_int_type_name(&fid.sym)
+                            || matches!(fid.sym.as_str(), "f16" | "f80" | "f128"))
+                        && !self.locals.contains_key(&fid.sym)
+                        && !self.fn_sigs.contains_key(&fid.sym)
+                        && !self.globals.contains(&fid.sym)
+                        && !self.modular_imported_symbols.contains(&fid.sym)
+                    {
+                        return Some(Type::Ref(fid.clone()));
+                    }
                     if self.enum_defs.contains_key(&fid.sym) && c.args.len() == 1 {
                         return Some(Type::Ref(fid.clone()));
                     }
