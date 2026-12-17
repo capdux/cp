@@ -131,43 +131,68 @@ impl Codegen {
                             return;
                         }
                     }
-                    let expr_code =
-                        if let Some(Type::ResultType { err: var_err, .. }) = var.ty.clone() {
-                            if self.is_native_error_union_err(&var_err) {
-                                if let Expr::ErrWrap(err_inner) = init {
-                                    self.generate_err_value(err_inner, Some(&var_err))
-                                } else {
-                                    self.generate_expr(init)
-                                }
-                            } else if let Expr::ErrWrap(err_inner) = init {
-                                let ev = self.generate_err_value(err_inner, Some(&var_err));
-                                format!(".{{ .err = {} }}", ev)
-                            } else if is_null_lit {
-                                ".{ .ok = null }".to_string()
+                    let expr_code = if let Some(Type::ResultType {
+                        ok: var_ok,
+                        err: var_err,
+                    }) = var.ty.clone()
+                    {
+                        if self.is_native_error_union_err(&var_err) {
+                            if let Expr::ErrWrap(err_inner) = init {
+                                self.generate_err_value(err_inner, Some(&var_err))
+                            } else if let Some(tuple_lit) =
+                                self.generate_expr_with_expected_tuple(init, &var_ok)
+                            {
+                                tuple_lit
+                            } else if let Some(arr_lit) =
+                                self.generate_expr_with_expected_fixed_array(init, &var_ok)
+                            {
+                                arr_lit
                             } else {
-                                let init_ty = self.infer_cp_type(init);
-                                let raw_c = self.generate_expr(init);
-                                if let Some(Type::ResultType { err: init_err, .. }) = init_ty {
-                                    self.verify_error_type_compatibility(&init_err, &var_err);
-                                    raw_c
-                                } else {
-                                    format!(".{{ .ok = {} }}", raw_c)
-                                }
+                                self.generate_expr(init)
                             }
+                        } else if let Expr::ErrWrap(err_inner) = init {
+                            let ev = self.generate_err_value(err_inner, Some(&var_err));
+                            format!(".{{ .err = {} }}", ev)
+                        } else if is_null_lit {
+                            ".{ .ok = null }".to_string()
                         } else {
-                            let raw_code = if let Some(vty) = var.ty.clone() {
-                                if let Some(tuple_lit) =
-                                    self.generate_expr_with_expected_tuple(init, &vty)
-                                {
-                                    tuple_lit
-                                } else {
-                                    self.generate_expr(init)
-                                }
+                            let init_ty = self.infer_cp_type(init);
+                            let raw_c = if let Some(tuple_lit) =
+                                self.generate_expr_with_expected_tuple(init, &var_ok)
+                            {
+                                tuple_lit
+                            } else if let Some(arr_lit) =
+                                self.generate_expr_with_expected_fixed_array(init, &var_ok)
+                            {
+                                arr_lit
                             } else {
                                 self.generate_expr(init)
                             };
-                            self.maybe_box_jsval(init, raw_code, var.ty.as_ref())
+                            if let Some(Type::ResultType { err: init_err, .. }) = init_ty {
+                                self.verify_error_type_compatibility(&init_err, &var_err);
+                                raw_c
+                            } else {
+                                format!(".{{ .ok = {} }}", raw_c)
+                            }
+                        }
+                    } else {
+                        let raw_code = if let Some(vty) = var.ty.clone() {
+                            if let Some(tuple_lit) =
+                                self.generate_expr_with_expected_tuple(init, &vty)
+                            {
+                                tuple_lit
+                            } else if let Some(arr_lit) =
+                                self.generate_expr_with_expected_fixed_array(init, &vty)
+                            {
+                                arr_lit
+                            } else {
+                                self.generate_expr(init)
+                            }
+                        } else {
+                            self.generate_expr(init)
                         };
+                        self.maybe_box_jsval(init, raw_code, var.ty.as_ref())
+                    };
                     self.expected_fixed_array = old_fixed_array;
 
                     let is_try = expr_code.starts_with("try ");
@@ -2705,11 +2730,7 @@ impl Codegen {
                     }) = self.current_fn_ret_ty.clone()
                     {
                         let err_str = self.map_error_type(&fn_err);
-                        let is_native_err_union = self.is_lib_mode
-                            || err_str.contains('.')
-                            || err_str == "anyerror"
-                            || self.error_sets.contains_key(&err_str)
-                            || err_str.starts_with('(');
+                        let is_native_err_union = self.is_native_error_union_err(&fn_err);
                         if is_native_err_union {
                             if let Expr::ErrWrap(err_inner) = arg {
                                 if err_str == "anyerror" {
@@ -2721,7 +2742,7 @@ impl Codegen {
                             }
                             if let Expr::Member(mem) = arg {
                                 if let Expr::Ident(obj_id) = &*mem.obj {
-                                    if self.error_sets.contains_key(&obj_id.sym) {
+                                    if self.is_error_set_name(&obj_id.sym) {
                                         self.write_to_case(&format!(
                                             "return error.{};",
                                             mem.prop.sym
@@ -2755,7 +2776,7 @@ impl Codegen {
                                 return;
                             } else if let Expr::Member(mem) = arg {
                                 if let Expr::Ident(obj_id) = &*mem.obj {
-                                    if self.error_sets.contains_key(&obj_id.sym) {
+                                    if self.is_error_set_name(&obj_id.sym) {
                                         let target_err = self.map_error_type(&fn_err);
                                         self.write_to_case(&format!(
                                             "return .{{ .err = cp_convert_err({}, error.{}) }};",
@@ -2802,6 +2823,10 @@ impl Codegen {
                                     self.generate_expr_with_expected_tuple(arg, &fn_ok)
                                 {
                                     tuple_lit
+                                } else if let Some(arr_lit) =
+                                    self.generate_expr_with_expected_fixed_array(arg, &fn_ok)
+                                {
+                                    arr_lit
                                 } else {
                                     self.generate_expr(arg)
                                 };
@@ -2825,6 +2850,10 @@ impl Codegen {
                             self.generate_expr_with_expected_tuple(arg, &ret_ty)
                         {
                             tuple_lit
+                        } else if let Some(arr_lit) =
+                            self.generate_expr_with_expected_fixed_array(arg, &ret_ty)
+                        {
+                            arr_lit
                         } else {
                             self.generate_expr(arg)
                         }
@@ -3307,6 +3336,10 @@ impl Codegen {
                 for (el, el_ty) in elems.iter().zip(elem_tys.iter()) {
                     if let Some(nested) = self.generate_expr_with_expected_tuple(el, el_ty) {
                         parts.push(nested);
+                    } else if let Some(nested) =
+                        self.generate_expr_with_expected_fixed_array(el, el_ty)
+                    {
+                        parts.push(nested);
                     } else {
                         let old_array_elem = self.expected_array_elem_type.clone();
                         let old_fixed_array = self.expected_fixed_array;
@@ -3330,5 +3363,104 @@ impl Codegen {
             }
         }
         None
+    }
+
+    pub(crate) fn unwrap_target_fixed_array(&self, ty: &Type) -> Option<(Type, ArraySize)> {
+        match ty {
+            Type::FixedArray(elem, size) => Some(((**elem).clone(), size.clone())),
+            Type::Optional(inner) | Type::ErrorUnion(inner) => {
+                self.unwrap_target_fixed_array(inner)
+            }
+            Type::ResultType { ok, .. } => self.unwrap_target_fixed_array(ok),
+            Type::Ref(id) => self
+                .type_aliases
+                .get(&id.sym)
+                .and_then(|ta| self.unwrap_target_fixed_array(&ta.target_ty)),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn generate_expr_with_expected_fixed_array(
+        &mut self,
+        expr: &Expr,
+        target_ty: &Type,
+    ) -> Option<String> {
+        let (elem_ty, size) = self.unwrap_target_fixed_array(target_ty)?;
+        match expr {
+            Expr::Array(elems) => {
+                if let Some(expected_len) = size.as_usize() {
+                    if elems.len() != expected_len {
+                        return None;
+                    }
+                }
+                let elem_zig = self.map_type(&elem_ty);
+                if elems.is_empty() {
+                    return Some(format!("[{}]{}{{}}", size, elem_zig));
+                }
+                let mut parts = Vec::with_capacity(elems.len());
+                for el in elems {
+                    if let Some(nested) = self.generate_expr_with_expected_fixed_array(el, &elem_ty)
+                    {
+                        parts.push(nested);
+                    } else if let Some(nested) =
+                        self.generate_expr_with_expected_tuple(el, &elem_ty)
+                    {
+                        parts.push(nested);
+                    } else {
+                        let old_array_elem = self.expected_array_elem_type.clone();
+                        let old_fixed_array = self.expected_fixed_array;
+                        if let Some(fixed_el) = Self::fixed_or_vec_elem_type(&elem_ty) {
+                            self.expected_array_elem_type = Some(fixed_el);
+                            self.expected_fixed_array = matches!(&elem_ty, Type::FixedArray(_, _));
+                        } else if let Type::Array(arr_el) = &elem_ty {
+                            self.expected_array_elem_type = Some((**arr_el).clone());
+                            self.expected_fixed_array = false;
+                        } else {
+                            self.expected_array_elem_type = None;
+                            self.expected_fixed_array = false;
+                        }
+                        let code = self.generate_expr(el);
+                        self.expected_array_elem_type = old_array_elem;
+                        self.expected_fixed_array = old_fixed_array;
+                        parts.push(code);
+                    }
+                }
+                Some(format!("[{}]{}{{ {} }}", size, elem_zig, parts.join(", ")))
+            }
+            Expr::ArrayRepeat(val, count) => {
+                let elem_zig = self.map_type(&elem_ty);
+                let old_expected = self.expected_array_elem_type.clone();
+                let old_fixed = self.expected_fixed_array;
+                if let Some(fixed_el) = Self::fixed_or_vec_elem_type(&elem_ty) {
+                    self.expected_array_elem_type = Some(fixed_el);
+                    self.expected_fixed_array = matches!(&elem_ty, Type::FixedArray(_, _));
+                } else if let Type::Array(arr_el) = &elem_ty {
+                    self.expected_array_elem_type = Some((**arr_el).clone());
+                    self.expected_fixed_array = false;
+                } else {
+                    self.expected_array_elem_type = None;
+                    self.expected_fixed_array = false;
+                }
+                let val_code = if let Some(nested) =
+                    self.generate_expr_with_expected_fixed_array(val, &elem_ty)
+                {
+                    nested
+                } else if let Some(nested) = self.generate_expr_with_expected_tuple(val, &elem_ty) {
+                    nested
+                } else {
+                    self.generate_expr(val)
+                };
+                self.expected_array_elem_type = None;
+                self.expected_fixed_array = false;
+                let count_code = self.generate_expr(count);
+                self.expected_array_elem_type = old_expected;
+                self.expected_fixed_array = old_fixed;
+                Some(format!(
+                    "@as([{}]{}, @splat(@as({}, {})))",
+                    count_code, elem_zig, elem_zig, val_code
+                ))
+            }
+            _ => None,
+        }
     }
 }

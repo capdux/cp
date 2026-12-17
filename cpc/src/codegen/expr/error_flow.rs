@@ -452,6 +452,10 @@ impl Codegen {
                                     self.generate_expr_with_expected_tuple(e, inner_t)
                                 {
                                     tuple_lit
+                                } else if let Some(arr_lit) =
+                                    self.generate_expr_with_expected_fixed_array(e, inner_t)
+                                {
+                                    arr_lit
                                 } else {
                                     self.generate_expr(e)
                                 }
@@ -605,14 +609,7 @@ impl Codegen {
                 self.block_locals = old_block_locals;
 
                 let is_native_err = match &inner_ty {
-                    Some(Type::ResultType { err, .. }) => {
-                        let err_str = self.map_error_type(err);
-                        self.is_lib_mode
-                            || err_str.contains('.')
-                            || err_str == "anyerror"
-                            || self.error_sets.contains_key(&err_str)
-                            || err_str.starts_with('(')
-                    }
+                    Some(Type::ResultType { err, .. }) => self.is_native_error_union_err(err),
                     _ => true,
                 };
 
@@ -1091,12 +1088,41 @@ impl Codegen {
         }
     }
 
+    pub(crate) fn is_error_set_name(&self, name: &str) -> bool {
+        if name == "anyerror" || self.error_sets.contains_key(name) || name.starts_with("error{") {
+            return true;
+        }
+        let mut curr = name;
+        for _ in 0..8 {
+            if let Some(ta) = self.type_aliases.get(curr) {
+                if let Type::Ref(tid) = &ta.target_ty {
+                    if tid.sym == "anyerror"
+                        || self.error_sets.contains_key(&tid.sym)
+                        || tid.sym.starts_with("error{")
+                    {
+                        return true;
+                    }
+                    curr = &tid.sym;
+                    continue;
+                }
+            }
+            break;
+        }
+        false
+    }
+
     pub(crate) fn is_native_error_union_err(&self, err: &ErrorType) -> bool {
         let err_str = self.map_error_type(err);
+        let qualified_is_non_error = if let Some((_, last)) = err_str.rsplit_once('.') {
+            !self.is_error_set_name(last)
+                && (self.class_defs.contains_key(last) || self.enum_defs.contains_key(last))
+        } else {
+            false
+        };
         self.is_lib_mode
-            || err_str.contains('.')
+            || (err_str.contains('.') && !qualified_is_non_error)
             || err_str == "anyerror"
-            || self.error_sets.contains_key(&err_str)
+            || self.is_error_set_name(&err_str)
             || err_str.starts_with('(')
     }
 
@@ -1117,7 +1143,7 @@ impl Codegen {
                 }
                 if let Some(Expr::Member(mem)) = fallback_expr {
                     if let Expr::Ident(obj_id) = &*mem.obj {
-                        if self.error_sets.contains_key(&obj_id.sym) {
+                        if self.is_error_set_name(&obj_id.sym) {
                             return format!("return error.{};", mem.prop.sym);
                         }
                     }
@@ -1339,14 +1365,7 @@ impl Codegen {
         self.locals = old_locals;
 
         let is_native_err = match &inner_ty {
-            Some(Type::ResultType { err, .. }) => {
-                let err_str = self.map_error_type(err);
-                self.is_lib_mode
-                    || err_str.contains('.')
-                    || err_str == "anyerror"
-                    || self.error_sets.contains_key(&err_str)
-                    || err_str.starts_with('(')
-            }
+            Some(Type::ResultType { err, .. }) => self.is_native_error_union_err(err),
             _ => true,
         };
 

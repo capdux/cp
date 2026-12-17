@@ -625,9 +625,16 @@ fn collect_exported_env_from_module(
                                 )?;
                             } else {
                                 let mut sub_wanted = HashSet::new();
+                                let mut renamed_exports: Vec<(String, String)> = Vec::new();
                                 for sp in &exp.specifiers {
                                     if allow(&sp.exported.sym) {
                                         sub_wanted.insert(sp.local.sym.clone());
+                                        if sp.exported.sym != sp.local.sym {
+                                            renamed_exports.push((
+                                                sp.local.sym.clone(),
+                                                sp.exported.sym.clone(),
+                                            ));
+                                        }
                                     }
                                 }
                                 if !sub_wanted.is_empty() {
@@ -639,6 +646,27 @@ fn collect_exported_env_from_module(
                                         visited,
                                         env,
                                     )?;
+                                    for (orig, alias) in renamed_exports {
+                                        let found_es = env
+                                            .decls
+                                            .iter()
+                                            .find_map(|d| match d {
+                                                Decl::ErrorSet(es) if es.ident.sym == orig => {
+                                                    Some(es.clone())
+                                                }
+                                                _ => None,
+                                            })
+                                            .or_else(|| {
+                                                env.extra_error_sets
+                                                    .iter()
+                                                    .find(|es| es.ident.sym == orig)
+                                                    .cloned()
+                                            });
+                                        if let Some(mut es) = found_es {
+                                            es.ident.sym = alias;
+                                            env.extra_error_sets.push(es);
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -706,6 +734,16 @@ fn populate_codegen_from_env(codegen: &mut Codegen, env: &ImportedEnv) {
             if let Some(ty) = &v.ty {
                 codegen.var_cp_types.insert(id.sym.clone(), ty.clone());
                 codegen.global_var_types.insert(id.sym.clone(), ty.clone());
+            }
+            if v.kind == VarDeclKind::Const {
+                if let Some(Expr::Zig(z)) = &v.init {
+                    let trimmed = z.code.trim_start();
+                    if let Some(rest) = trimmed.strip_prefix("error") {
+                        if rest.starts_with('{') || rest.starts_with(char::is_whitespace) {
+                            codegen.error_sets.insert(id.sym.clone(), Vec::new());
+                        }
+                    }
+                }
             }
             if !v.is_extern
                 && v.kind == VarDeclKind::Const

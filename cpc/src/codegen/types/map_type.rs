@@ -202,7 +202,7 @@ impl Codegen {
                     || self.value_classes.contains(&ident.sym)
                     || self.value_classes.contains(base_name)
                     || self.enum_defs.contains_key(&ident.sym)
-                    || self.error_sets.contains_key(&ident.sym)
+                    || self.is_error_set_name(&ident.sym)
                     || self.trait_defs.contains_key(&ident.sym)
                 {
                     return ident.sym.clone();
@@ -314,12 +314,7 @@ impl Codegen {
             Type::ResultType { ok, err } => {
                 let err_str = self.map_error_type(err);
                 let ok_str = self.map_type(ok);
-                if self.is_lib_mode
-                    || err_str.contains('.')
-                    || err_str == "anyerror"
-                    || self.error_sets.contains_key(&err_str)
-                    || err_str.starts_with('(')
-                {
+                if self.is_native_error_union_err(err) {
                     format!("{}!{}", err_str, ok_str)
                 } else {
                     format!("CpResult({}, {})", ok_str, err_str)

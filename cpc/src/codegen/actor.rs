@@ -1286,12 +1286,7 @@ impl Codegen {
             self.param_shadow_renames.clear();
             self.output.push_buffer(&body_str);
             if let Some(Type::ResultType { ok, err }) = &func.return_type {
-                let err_str = self.map_error_type(err);
-                let is_native_err_union = self.is_lib_mode
-                    || err_str.contains('.')
-                    || err_str == "anyerror"
-                    || self.error_sets.contains_key(&err_str)
-                    || err_str.starts_with('(');
+                let is_native_err_union = self.is_native_error_union_err(err);
                 if !is_native_err_union
                     && **ok == Type::Void
                     && !body_str.trim_end().ends_with("return .{ .ok = {} };")

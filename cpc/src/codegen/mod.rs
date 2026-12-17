@@ -779,6 +779,8 @@ impl Codegen {
                                         is_pub: v.is_pub,
                                     },
                                 );
+                            } else if let Some(es) = self.error_sets.get(&cid.sym).cloned() {
+                                self.error_sets.insert(id.sym.clone(), es);
                             }
                         }
                     }
@@ -794,6 +796,32 @@ impl Codegen {
                                 .map_or(false, crate::resolver::is_at_import_cap_hub))
                     {
                         self.value_classes.insert(id.sym.clone());
+                    }
+                }
+            }
+        }
+
+        // Propagate aliased import metadata (e.g. `import { FooErr as MyErr } from "..."`)
+        // before type validation and function signature lowering.
+        for item in &module.body {
+            if let ModuleItem::Import(imp) = item {
+                for s in &imp.specifiers {
+                    if s.local.sym != s.imported.sym {
+                        if let Some(es) = self.error_sets.get(&s.imported.sym).cloned() {
+                            self.error_sets.entry(s.local.sym.clone()).or_insert(es);
+                        }
+                        if let Some(ta) = self.type_aliases.get(&s.imported.sym).cloned() {
+                            self.type_aliases.entry(s.local.sym.clone()).or_insert(ta);
+                        }
+                        if let Some(ed) = self.enum_defs.get(&s.imported.sym).cloned() {
+                            self.enum_defs.entry(s.local.sym.clone()).or_insert(ed);
+                        }
+                        if let Some(cd) = self.class_defs.get(&s.imported.sym).cloned() {
+                            self.class_defs.entry(s.local.sym.clone()).or_insert(cd);
+                        }
+                        if self.ref_classes.contains(&s.imported.sym) {
+                            self.ref_classes.insert(s.local.sym.clone());
+                        }
                     }
                 }
             }

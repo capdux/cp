@@ -183,3 +183,8 @@
 
 - **思路**：清扫 15 个 MCP/BPE/Eval/FSM/LLMNR 与 26 个 Vector/HNSW/Quantization/RAG/Reranker 深度套件（原 31/41 → **41/41 PASS**），修复 `BpeError`、`llmnr`、`mcp/server`、`filtHnsw`/`raptor` 等 5 个标准库文件并验证 Charikar SimHash 基准阈值。
 - **验证**：41 个深度套件联合跑测 **41/41 PASS**（34.4s），已提交推送。
+
+## 2026-12-18 (Batch 33a) — `cpc` 定长数组 `[N]T` 返回降级 & 跨模块导入 `pub error` 原生错误联合修复
+
+- **思路**：在 `Stmt::Return`/`VarDecl`/`Catch` 补齐 `unwrap_target_fixed_array`，将 `[e0, ...]` 降级为 Zig 原生 `[N]T{ ... }`；同时在 `modular.rs` 与 `codegen/mod.rs` 补齐跨模块/别名导入错误集元数据传播，并统一 `is_error_set_name` 判定使导入 `E!T` 原生走 Zig 错误联合而非 `CpResult`。
+- **验证**：Release `cpc` 原子部署生效，`testCpcFixedArrayReturnAndImportedErr.cp` **2/2 PASS** + `testCpcTupleReturnAndPrimCast.cp` **3/3 PASS**，已提交推送。

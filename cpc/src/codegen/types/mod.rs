@@ -514,12 +514,9 @@ impl Codegen {
                 let has_err = idents
                     .iter()
                     .any(|i| i.sym == "Err" || i.sym == "Error" || i.sym == "err");
-                let all_zig_sets = idents.iter().all(|i| {
-                    self.error_sets.contains_key(&i.sym)
-                        || i.sym.starts_with("error{")
-                        || i.sym == "anyerror"
-                        || i.sym.contains('.')
-                });
+                let all_zig_sets = idents
+                    .iter()
+                    .all(|i| self.is_error_set_name(&i.sym) || i.sym.contains('.'));
                 let has_qualified = idents.iter().any(|i| i.sym.contains('.'));
                 if has_err
                     && !self.is_lib_mode
@@ -576,11 +573,7 @@ impl Codegen {
                         let has_err = idents
                             .iter()
                             .any(|i| i.sym == "Err" || i.sym == "Error" || i.sym == "err");
-                        let all_err_sets = idents.iter().all(|i| {
-                            self.error_sets.contains_key(&i.sym)
-                                || i.sym.starts_with("error{")
-                                || i.sym == "anyerror"
-                        });
+                        let all_err_sets = idents.iter().all(|i| self.is_error_set_name(&i.sym));
                         if !has_err && !all_err_sets {
                             let zig_name = self.map_error_type(err);
                             if !self.union_err_sets.iter().any(|(n, _)| n == &zig_name) {
@@ -655,13 +648,30 @@ impl Codegen {
         }
     }
 
+    fn resolve_error_alias_name(&self, name: &str) -> String {
+        let mut curr = name;
+        for _ in 0..8 {
+            if let Some(ta) = self.type_aliases.get(curr) {
+                if let Type::Ref(tid) = &ta.target_ty {
+                    curr = &tid.sym;
+                    continue;
+                }
+            }
+            break;
+        }
+        curr.to_string()
+    }
+
     pub fn verify_error_type_compatibility(&self, src: &ErrorType, dst: &ErrorType) {
         if src == dst {
             return;
         }
         let src_name = self.map_error_type(src);
         let dst_name = self.map_error_type(dst);
+        let src_resolved = self.resolve_error_alias_name(&src_name);
+        let dst_resolved = self.resolve_error_alias_name(&dst_name);
         if src_name == dst_name
+            || src_resolved == dst_resolved
             || dst_name == "Error"
             || dst_name == "Err"
             || dst_name == "anyerror"

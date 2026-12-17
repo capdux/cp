@@ -215,3 +215,9 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 32b)
 - `lib/bpe/types.cp`、`lib/iot/llmnr.cp`、`lib/mcp/server.cp`、`lib/vector/{filtHnsw,raptor}.cp` 与 10 个 `test_{bpe,eval,llmnr,mcp*,vector*}_production_deep.cp`：修复 `BpeError` 错误集声明、`llmnr` `[4]u8` 返回、`mcp/server.cp` 模块导入与 `filtHnsw`/`raptor` 可变切片传参，MCP/BPE/Eval/FSM & Vector-RAG 深度矩阵 **41/41 PASS**（原 31/41）。
+
+### 新增 (Added — 2026-12-18 Batch 33a)
+- `cap/test/testCpcFixedArrayReturnAndImportedErr.cp`：新增 `cpc` 定长数组/可选定长数组 `[e0, e1, ...]` 返回降级与跨模块导入 `pub error` 原生错误联合（`E!T` / `T ! E`）永久回归测试（2/2 PASS）。
+
+### 修改 (Changed — 2026-12-18 Batch 33a)
+- `cpc/src/{modular.rs,codegen/mod.rs,codegen/stmt.rs,codegen/actor.rs,codegen/expr/error_flow.rs,codegen/types/mod.rs,codegen/types/map_type.rs}`（已同步 `cpc_dev` 并原子部署 Release `cpc`）：新增 `unwrap_target_fixed_array` 使 `[e0, ...]` 与 `[v; N]` 在 `[N]T` / `([N]T)?` / `[N]T ! E` 下发射原生 `[N]T{ ... }`；统一 `is_error_set_name` / `is_native_error_union_err` 并传播跨模块别名导入的错误集元数据，根治导入 `E!T` 误降级为 `CpResult`。
