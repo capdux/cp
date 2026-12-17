@@ -17,7 +17,7 @@ fn hexEncode(alloc: std.mem.Allocator, bytes: []const u8): ![]u8 {
     return out;
 }
 
-test "RFC 7914 Section 12 official test vectors" {
+fn testScrypt1(): !void {
     const alloc = std.testing.allocator;
 
     // Vector 1: P="", S="", N=16 (ln=4), r=1, p=1, dkLen=64
@@ -26,7 +26,7 @@ test "RFC 7914 Section 12 official test vectors" {
     defer alloc.free(dk1);
     const hex1 = try hexEncode(alloc, dk1);
     defer alloc.free(hex1);
-    try expect_eq(
+    expect_eq(
         std.mem.eql(
             u8,
             hex1,
@@ -41,7 +41,7 @@ test "RFC 7914 Section 12 official test vectors" {
     defer alloc.free(dk2);
     const hex2 = try hexEncode(alloc, dk2);
     defer alloc.free(hex2);
-    try expect_eq(
+    expect_eq(
         std.mem.eql(
             u8,
             hex2,
@@ -56,7 +56,7 @@ test "RFC 7914 Section 12 official test vectors" {
     defer alloc.free(dk3);
     const hex3 = try hexEncode(alloc, dk3);
     defer alloc.free(hex3);
-    try expect_eq(
+    expect_eq(
         std.mem.eql(
             u8,
             hex3,
@@ -66,31 +66,31 @@ test "RFC 7914 Section 12 official test vectors" {
     );
 }
 
-test "PHC encode, parse roundtrip and wrong password rejection" {
+fn testScrypt2(): !void {
     const alloc = std.testing.allocator;
     const params = scrypt.ScryptParams.init(10, 8, 1, scrypt.DEFAULT_MAX_MEM_BYTES);
 
     const phc = try scrypt.hashPhc(alloc, "hunter2", "somesalt1234", params, 32);
     defer alloc.free(phc);
 
-    try expect_eq(std.mem.startsWith(u8, phc, "$scrypt$ln=10,r=8,p=1$"), true);
+    expect_eq(std.mem.startsWith(u8, phc, "$scrypt$ln=10,r=8,p=1$"), true);
 
     let parsed = try scrypt.parsePhc(alloc, phc);
     defer parsed.deinit(alloc);
-    try expect_eq(parsed.params.ln, @as(u6, 10));
-    try expect_eq(parsed.params.r, @as(u30, 8));
-    try expect_eq(parsed.params.p, @as(u30, 1));
-    try expect_eq(std.mem.eql(u8, parsed.salt, "somesalt1234"), true);
-    try expect_eq(parsed.hash.len, @as(usize, 32));
+    expect_eq(parsed.params.ln, @as(u6, 10));
+    expect_eq(parsed.params.r, @as(u30, 8));
+    expect_eq(parsed.params.p, @as(u30, 1));
+    expect_eq(std.mem.eql(u8, parsed.salt, "somesalt1234"), true);
+    expect_eq(parsed.hash.len, @as(usize, 32));
 
     const ok_good = try scrypt.verifyPhc(alloc, "hunter2", phc);
-    try expect_eq(ok_good, true);
+    expect_eq(ok_good, true);
 
     const ok_bad = try scrypt.verifyPhc(alloc, "hunter3", phc);
-    try expect_eq(ok_bad, false);
+    expect_eq(ok_bad, false);
 }
 
-test "hashPhcRandom produces unique salted PHC strings and verifies" {
+fn testScrypt3(): !void {
     const alloc = std.testing.allocator;
     const params = scrypt.ScryptParams.init(10, 8, 1, scrypt.DEFAULT_MAX_MEM_BYTES);
 
@@ -100,65 +100,58 @@ test "hashPhcRandom produces unique salted PHC strings and verifies" {
     const phc2 = try scrypt.hashPhcRandom(alloc, "my-secret-pass", params);
     defer alloc.free(phc2);
 
-    try expect_eq(std.mem.eql(u8, phc1, phc2), false);
-    try expect_eq(try scrypt.verifyPhc(alloc, "my-secret-pass", phc1), true);
-    try expect_eq(try scrypt.verifyPhc(alloc, "my-secret-pass", phc2), true);
-    try expect_eq(try scrypt.verifyPhc(alloc, "wrong-pass", phc1), false);
+    expect_eq(std.mem.eql(u8, phc1, phc2), false);
+    expect_eq(try scrypt.verifyPhc(alloc, "my-secret-pass", phc1), true);
+    expect_eq(try scrypt.verifyPhc(alloc, "my-secret-pass", phc2), true);
+    expect_eq(try scrypt.verifyPhc(alloc, "wrong-pass", phc1), false);
 }
 
-test "DoS protection: reject non-power-of-two N and excessive max_mem_bytes" {
+fn testScrypt4(): !void {
     const alloc = std.testing.allocator;
 
     // Non-power-of-two N must be rejected
-    let got_non_pow2_err = false;
-    if (_ := scrypt.ScryptParams.fromN(12, 8, 1, scrypt.DEFAULT_MAX_MEM_BYTES)) {
-        got_non_pow2_err = false;
-    } else {
-        got_non_pow2_err = true;
-    }
-    try expect_eq(got_non_pow2_err, true);
+    const r_pow2 = scrypt.ScryptParams.fromN(12, 8, 1, scrypt.DEFAULT_MAX_MEM_BYTES) catch null;
+    expect_eq(r_pow2 == null, true);
 
     // Out-of-range ln must be rejected
     const bad_ln = scrypt.ScryptParams.init(0, 8, 1, scrypt.DEFAULT_MAX_MEM_BYTES);
     let got_bad_ln_err = false;
-    if (_ := bad_ln.validate()) {
-        got_bad_ln_err = false;
-    } else {
+    bad_ln.validate() catch |e| {
+        * = e;
         got_bad_ln_err = true;
-    }
-    try expect_eq(got_bad_ln_err, true);
+    };
+    expect_eq(got_bad_ln_err, true);
 
     // Excessive memory requirement (ln=14, r=8 -> 16 MiB > 1 MiB limit) must be rejected
     const dos_params = scrypt.ScryptParams.init(14, 8, 1, 1024 * 1024);
-    let got_mem_err = false;
-    if (dk := scrypt.hashRaw(alloc, "pw", "salt", dos_params, 32)) {
+    const r_dos = scrypt.hashRaw(alloc, "pw", "salt", dos_params, 32) catch null;
+    if (dk := r_dos) {
         alloc.free(dk);
-    } else {
-        got_mem_err = true;
     }
-    try expect_eq(got_mem_err, true);
+    expect_eq(r_dos == null, true);
 
     // verifyPhcWithLimit must reject PHC string exceeding tight memory limit
     const valid_params = scrypt.ScryptParams.init(12, 8, 1, scrypt.DEFAULT_MAX_MEM_BYTES);
     const phc = try scrypt.hashPhc(alloc, "pw", "salt", valid_params, 32);
     defer alloc.free(phc);
 
-    let got_verify_limit_err = false;
-    if (_ := scrypt.verifyPhcWithLimit(alloc, "pw", phc, 1024)) {
-        got_verify_limit_err = false;
-    } else {
-        got_verify_limit_err = true;
-    }
-    try expect_eq(got_verify_limit_err, true);
+    const r_vlim = scrypt.verifyPhcWithLimit(alloc, "pw", phc, 1024) catch null;
+    expect_eq(r_vlim == null, true);
 }
 
-test "cap.scrypt dynamic mount and std.testing.allocator zero leaks" {
+fn testScrypt5(): !void {
     const alloc = std.testing.allocator;
     const params = scrypt.ScryptParams.init(10, 8, 1, scrypt.DEFAULT_MAX_MEM_BYTES);
 
     const phc = try scrypt.hashPhcRandom(alloc, "dynamic-mount-pw", params);
     defer alloc.free(phc);
 
-    try expect_eq(try scrypt.verifyPhc(alloc, "dynamic-mount-pw", phc), true);
-    try expect_eq(try scrypt.verifyPhc(alloc, "bad-pw", phc), false);
+    expect_eq(try scrypt.verifyPhc(alloc, "dynamic-mount-pw", phc), true);
+    expect_eq(try scrypt.verifyPhc(alloc, "bad-pw", phc), false);
 }
+
+test("RFC 7914 Section 12 official test vectors", () => { testScrypt1() catch unreachable; });
+test("PHC encode, parse roundtrip and wrong password rejection", () => { testScrypt2() catch unreachable; });
+test("hashPhcRandom produces unique salted PHC strings and verifies", () => { testScrypt3() catch unreachable; });
+test("DoS protection: reject non-power-of-two N and excessive max_mem_bytes", () => { testScrypt4() catch unreachable; });
+test("cap.scrypt dynamic mount and std.testing.allocator zero leaks", () => { testScrypt5() catch unreachable; });

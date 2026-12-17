@@ -233,3 +233,6 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 34a)
 - `cpc/src/{modular.rs,codegen/expr/mod.rs}`（已同步 `cpc_dev` 并原子部署 Release `cpc`）：`collect_exported_env_from_module` 为带别名的重导出隔离收集并按导出别名重映射全部符号，避免覆盖同名未别名导出；无类型 `Expr::Array` 无法静态推断非字面量元素类型时发射 `@TypeOf(elem0)` 替代硬编码 `i32`。
+
+### 修改 (Changed — 2026-12-18 Batch 35b)
+- `lib/binfmt/lzh.cp`、`lib/crypto/{argon2_,blake3_}.cp`、`lib/pack/{brotli_,bwt,index,lzo}.cp`、`lib/paseto/types.cp`、`lib/zlib/codec.cp` 与 14 个 `test_{argon2,blake3,bwt,chacha20,crc,deflate,lzo,lzss,lzw,paseto,scrypt,snappy,totp_hotp,zlib}_production_deep.cp`：完成 Argon2 Zig 0.17 `pwhash.argon2` 迁移与 `fromPhcId` `static` 补齐、Blake3 指针传参、Brotli/PASETO `comptime_int` 显式类型、`zlib` `cap:deflate` 模块导入及 BWT/Deflate 测试向量修正，Compression & Cryptography 深度矩阵 **27/27 PASS**（原 11/27）。

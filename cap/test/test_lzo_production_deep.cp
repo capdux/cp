@@ -175,7 +175,7 @@ test("2. LzopBlockIter multi-block iteration (uncompressed passthrough + compres
 
             let out_arr: [32]u8 = std.mem.zeroes([32]u8);
             let out_slice: []u8 = out_arr[0..];
-            if (dec_len := lzo1xDecompress(b2.payload, *out_slice)) {
+            if (dec_len := lzo1xDecompress(b2.payload, out_slice)) {
                 expect_eq(dec_len, 10 as usize);
                 expect_eq(slicesEq(out_arr[0..dec_len], "AAAAAAAAAA"), true);
                 expect_eq(lzoAdler32(out_arr[0..dec_len]), b2.d_adler32);
@@ -218,7 +218,7 @@ test("3. lzo1xDecompress: literal runs, M2 back-reference, and overlapping 1-byt
 
     let dst_arr: [64]u8 = std.mem.zeroes([64]u8);
     let dst_slice: []u8 = dst_arr[0..];
-    if (n := lzo1xDecompress(src[0..], *dst_slice)) {
+    if (n := lzo1xDecompress(src[0..], dst_slice)) {
         expect_eq(n, 31 as usize);
         expect_eq(slicesEq(dst_arr[0..8], "ABCDABCD"), true);
         let i: usize = 8;
@@ -272,7 +272,7 @@ test("4. lzo1xDecompress: long-distance M4 back-reference (> 16384B sliding wind
 
     let dst_arr: [16400]u8 = std.mem.zeroes([16400]u8);
     let dst_slice: []u8 = dst_arr[0..];
-    if (n := lzo1xDecompress(src[0..p], *dst_slice)) {
+    if (n := lzo1xDecompress(src[0..p], dst_slice)) {
         expect_eq(n, 16392 as usize);
         expect_eq(slicesEq(dst_arr[0..4], "M4OK"), true);
         expect_eq(slicesEq(dst_arr[16388..16392], "M4OK"), true);
@@ -286,7 +286,7 @@ test("5. Malformed input rejection: output overflow, invalid back-reference dist
     let rle_src: [8]u8 = [0x12, 'A', 0x27, 0x00, 0x00, 0x11, 0x00, 0x00]; // expands to 10 bytes
     let tiny_arr: [9]u8 = std.mem.zeroes([9]u8);
     let tiny_slice: []u8 = tiny_arr[0..];
-    if (_ := lzo1xDecompress(rle_src[0..], *tiny_slice)) {
+    if (_ := lzo1xDecompress(rle_src[0..], tiny_slice)) {
         expect_eq(true, false);
     } else {
         expect_eq(true, true);
@@ -296,7 +296,7 @@ test("5. Malformed input rejection: output overflow, invalid back-reference dist
     let bad_dist: [8]u8 = [0x12, 'A', 0x22, 0x08, 0x00, 0x11, 0x00, 0x00]; // op=1, dist=3 (> 1)
     let ok_arr: [32]u8 = std.mem.zeroes([32]u8);
     let ok_slice: []u8 = ok_arr[0..];
-    if (_ := lzo1xDecompress(bad_dist[0..], *ok_slice)) {
+    if (_ := lzo1xDecompress(bad_dist[0..], ok_slice)) {
         expect_eq(true, false);
     } else {
         expect_eq(true, true);

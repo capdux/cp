@@ -20,7 +20,7 @@ import {
     parseOtpAuthUri,
 } from "cap:auth";
 
-test "RFC 4226 Appendix D official HOTP test vectors (SHA-1 counter 0..9)" {
+test("RFC 4226 Appendix D official HOTP test vectors (SHA-1 counter 0..9)", () => {
     const secret = "12345678901234567890";
     const expected: [10]u32 = [
         755224,
@@ -42,9 +42,9 @@ test "RFC 4226 Appendix D official HOTP test vectors (SHA-1 counter 0..9)" {
         expect_eq(got, expected[idx]);
         c = c + 1;
     }
-}
+});
 
-test "RFC 6238 Appendix B official TOTP test vectors (SHA-1 / SHA-256 / SHA-512)" {
+test("RFC 6238 Appendix B official TOTP test vectors (SHA-1 / SHA-256 / SHA-512)", () => {
     const secret_sha1 = "12345678901234567890";
     const secret_sha256 = "12345678901234567890123456789012";
     const secret_sha512 = "1234567890123456789012345678901234567890123456789012345678901234";
@@ -61,9 +61,9 @@ test "RFC 6238 Appendix B official TOTP test vectors (SHA-1 / SHA-256 / SHA-512)
         expect_eq(totpAt(secret_sha512, times[i], 30, 8, HashAlg.Sha512), exp_sha512[i]);
         i = i + 1;
     }
-}
+});
 
-test "verifyHotp resync lookahead and verifyTotp time window drift and constant-time comparison" {
+test("verifyHotp resync lookahead and verifyTotp time window drift and constant-time comparison", () => {
     const secret = "12345678901234567890";
 
     // HOTP counter=5 -> 254676, lookahead=3 starting from counter=3 should match and return 6
@@ -100,9 +100,9 @@ test "verifyHotp resync lookahead and verifyTotp time window drift and constant-
     expect_eq(constantTimeEq("123456", "123456"), true);
     expect_eq(constantTimeEq("123456", "123457"), false);
     expect_eq(constantTimeEq("123456", "12345"), false);
-}
+});
 
-test "RFC 4648 Base32 encode/decode and otpauth URI build/parse with zero leaks" {
+test("RFC 4648 Base32 encode/decode and otpauth URI build/parse with zero leaks", () => {
     const alloc = std.testing.allocator;
 
     const enc = base32Encode(alloc, "12345678901234567890", true).?;
@@ -139,9 +139,9 @@ test "RFC 4648 Base32 encode/decode and otpauth URI build/parse with zero leaks"
     expect_eq(parsed.algorithm == HashAlg.Sha256, true);
     expect_eq(parsed.digits, 6);
     expect_eq(parsed.period, 30);
-}
+});
 
-test "cap.totp_hotp dynamic mount and std.testing.allocator zero leak check" {
+test("cap.totp_hotp dynamic mount and std.testing.allocator zero leak check", () => {
     const alloc = std.testing.allocator;
     const secret = "12345678901234567890";
 
@@ -158,4 +158,4 @@ test "cap.totp_hotp dynamic mount and std.testing.allocator zero leak check" {
     const raw = cap.auth.base32Decode(alloc, b32).?;
     defer alloc.free(raw);
     expect_eq(std.mem.eql(u8, raw, "foobar"), true);
-}
+});

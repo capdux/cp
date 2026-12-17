@@ -203,3 +203,8 @@
 
 - **思路**：在 `modular.rs` 对带别名的 `export { local as alias }` 使用独立子环境按别名重映射全部声明，根治 `cap:graph` 等桶文件重导出覆盖同名符号；在 `codegen/expr/mod.rs` 将未知非字面量元素类型的 `cp_array_lit` 从硬编码 `i32` 改为编译期零开销 `@TypeOf(elem0)`。
 - **验证**：Release `cpc` 原子部署生效，`testCpcReExportAliasAndArrayElemType.cp` (2/2) + `test_graph` (5/5) + `test_mcp` (5/5) 全绿，已提交推送。
+
+## 2026-12-18 (Batch 35b) — Compression & Cryptography (27/27) 深度套件全绿
+
+- **思路**：清扫 27 个压缩与密码学核心深度套件（原 11/27 → **27/27 PASS**），修复 9 个标准库文件（含 Argon2 Zig 0.17 `std.crypto.pwhash.argon2` 迁移、Blake3、Brotli、BWT、LZO、LZH、PASETO、Zlib）与 14 个测试套件。
+- **验证**：27 个深度套件联合跑测 **27/27 PASS**（22.5s），已提交推送。

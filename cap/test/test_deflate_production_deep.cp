@@ -202,9 +202,9 @@ fn runTest4(): !void {
     expect_eq(got_btype_err, true);
 
     // 2. InvalidDistance: Fixed Huffman match with dist=1 when output is empty (0 bytes)
-    // BFINAL=1, BTYPE=01 (0x03 -> wait: sym 257 (0000001 rev 1000000), dist 0 (00000))
-    // bits 0..2: 1,1,0; bits 3..9: 1,0,0,0,0,0,0; bits 10..14: 0,0,0,0,0 -> 0x0b, 0x00
-    const bad_dist: [2]u8 = [0x0b, 0x00];
+    // BFINAL=1, BTYPE=01 (bits 0..2: 1,1,0); sym 257 = 0000001 MSB-first (bits 3..9: 0,0,0,0,0,0,1);
+    // dist 0 = 00000 (bits 10..14: 0,0,0,0,0) -> byte0 = 0b00000011 = 0x03, byte1 = 0b00000010 = 0x02
+    const bad_dist: [2]u8 = [0x03, 0x02];
     let got_dist_err = false;
     * = decompressDeflate(alloc, &bad_dist) catch e => errDist: {
         got_dist_err = (e == DeflateError.InvalidDistance);

@@ -106,6 +106,7 @@ export {
     compressInto,
     decompressInto,
     compress as snappyCompress,
+    decompress as snappyDecompress,
     decompress,
     decompressWithMaxSize,
     uncompressedLength,

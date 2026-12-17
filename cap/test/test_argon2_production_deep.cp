@@ -14,7 +14,7 @@ import {
     verifyPhcWithLimit,
 } from "../../lib/crypto/argon2_.cp";
 
-test("RFC 9106 official test vectors (Argon2id / Argon2i / Argon2d)") {
+fn testArgon1(): !void {
     const alloc = std.testing.allocator;
     const password: [32]u8 = @splat(0x01);
     const salt: [16]u8 = @splat(0x02);
@@ -68,7 +68,7 @@ test("RFC 9106 official test vectors (Argon2id / Argon2i / Argon2d)") {
     try std.testing.expectEqualSlices(u8, &want_d, dk_d);
 }
 
-test("hashPhc and verifyPhc roundtrip with wrong password rejection") {
+fn testArgon2(): !void {
     const alloc = std.testing.allocator;
     const params = Argon2Params{
         .variant = .Argon2id,
@@ -81,12 +81,12 @@ test("hashPhc and verifyPhc roundtrip with wrong password rejection") {
     const phc = try hashPhc(alloc, "super-secret-pass", "somesalt1234", params);
     defer alloc.free(phc);
 
-    try expect_eq(std.mem.startsWith(u8, phc, "$argon2id$v=19$m=32,t=2,p=4$"), true);
-    try expect_eq(try verifyPhc(alloc, "super-secret-pass", phc), true);
-    try expect_eq(try verifyPhc(alloc, "wrong-password", phc), false);
+    expect_eq(std.mem.startsWith(u8, phc, "$argon2id$v=19$m=32,t=2,p=4$"), true);
+    expect_eq(try verifyPhc(alloc, "super-secret-pass", phc), true);
+    expect_eq(try verifyPhc(alloc, "wrong-password", phc), false);
 }
 
-test("hashPhcRandom generates unique CSPRNG salts and verifies") {
+fn testArgon3(): !void {
     const alloc = std.testing.allocator;
     const params = Argon2Params{
         .variant = .Argon2id,
@@ -102,13 +102,13 @@ test("hashPhcRandom generates unique CSPRNG salts and verifies") {
     const phc2 = try hashPhcRandom(alloc, "same-password", params);
     defer alloc.free(phc2);
 
-    try expect_eq(std.mem.eql(u8, phc1, phc2), false);
-    try expect_eq(try verifyPhc(alloc, "same-password", phc1), true);
-    try expect_eq(try verifyPhc(alloc, "same-password", phc2), true);
-    try expect_eq(try verifyPhc(alloc, "other-password", phc1), false);
+    expect_eq(std.mem.eql(u8, phc1, phc2), false);
+    expect_eq(try verifyPhc(alloc, "same-password", phc1), true);
+    expect_eq(try verifyPhc(alloc, "same-password", phc2), true);
+    expect_eq(try verifyPhc(alloc, "other-password", phc1), false);
 }
 
-test("parameter validation, malformed PHC, and DoS memory limit guards") {
+fn testArgon4(): !void {
     const alloc = std.testing.allocator;
 
     // t_cost = 0
@@ -144,7 +144,7 @@ test("parameter validation, malformed PHC, and DoS memory limit guards") {
     );
 }
 
-test("cap.argon2 dynamic mount and zero-leak verification") {
+fn testArgon5(): !void {
     const alloc = std.testing.allocator;
     const params = Argon2Params{
         .variant = .Argon2i,
@@ -160,7 +160,13 @@ test("cap.argon2 dynamic mount and zero-leak verification") {
     let parsed = try parsePhc(alloc, phc, 1024);
     defer parsed.deinit(alloc);
 
-    try expect_eq(parsed.variant == .Argon2i, true);
-    try expect_eq(parsed.m_cost_kib, 32);
-    try expect_eq(try verifyPhc(alloc, "cap-mount-test", phc), true);
+    expect_eq(parsed.variant == .Argon2i, true);
+    expect_eq(parsed.m_cost_kib, 32);
+    expect_eq(try verifyPhc(alloc, "cap-mount-test", phc), true);
 }
+
+test("RFC 9106 official test vectors (Argon2id / Argon2i / Argon2d)", () => { testArgon1() catch unreachable; });
+test("hashPhc and verifyPhc roundtrip with wrong password rejection", () => { testArgon2() catch unreachable; });
+test("hashPhcRandom generates unique CSPRNG salts and verifies", () => { testArgon3() catch unreachable; });
+test("parameter validation, malformed PHC, and DoS memory limit guards", () => { testArgon4() catch unreachable; });
+test("cap.argon2 dynamic mount and zero-leak verification", () => { testArgon5() catch unreachable; });

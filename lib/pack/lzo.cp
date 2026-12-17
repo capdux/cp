@@ -411,13 +411,13 @@ fn lzoReadExtLen(src: []const u8, ip: *usize): usize? {
     }
 }
 
-fn lzoCopyLiterals(src: []const u8, ip: *usize, dst: *[]u8, op: *usize, count: usize): bool {
-    if (src.len - ip.* < count || dst.*.len - op.* < count) {
+fn lzoCopyLiterals(src: []const u8, ip: *usize, dst: []u8, op: *usize, count: usize): bool {
+    if (src.len - ip.* < count || dst.len - op.* < count) {
         return false;
     }
     let i: usize = 0;
     while (i < count) {
-        dst.*[op.* + i] = src[ip.* + i];
+        dst[op.* + i] = src[ip.* + i];
         i += 1;
     }
     ip.* += count;
@@ -425,15 +425,15 @@ fn lzoCopyLiterals(src: []const u8, ip: *usize, dst: *[]u8, op: *usize, count: u
     return true;
 }
 
-fn lzoCopyMatch(dst: *[]u8, op: *usize, dist: usize, length: usize): bool {
-    if (dist == 0 || dist > op.* || dst.*.len - op.* < length) {
+fn lzoCopyMatch(dst: []u8, op: *usize, dist: usize, length: usize): bool {
+    if (dist == 0 || dist > op.* || dst.len - op.* < length) {
         return false;
     }
     let src_i = op.* - dist;
     let dst_i = op.*;
     let rem = length;
     while (rem > 0) {
-        dst.*[dst_i] = dst.*[src_i];
+        dst[dst_i] = dst[src_i];
         src_i += 1;
         dst_i += 1;
         rem -= 1;
@@ -445,7 +445,7 @@ fn lzoCopyMatch(dst: *[]u8, op: *usize, dist: usize, length: usize): bool {
 /// Pure CP zero-allocation LZO1X safe decompressor.
 /// Supports literal runs, M1/M2/M3/M4 sliding-window back-references (including overlapping RLE copies),
 /// EOS sentinel (`0x11 0x00 0x00`), and strict bounds checking on input, output, and match distance.
-pub fn lzo1xDecompress(src: []const u8, dst: *[]u8): usize? {
+pub fn lzo1xDecompress(src: []const u8, dst: []u8): usize? {
     if (src.len == 0) {
         return null;
     }

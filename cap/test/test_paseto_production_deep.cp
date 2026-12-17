@@ -30,7 +30,7 @@ fn isEitherErr(res: ([]u8) ! PasetoError, e1: PasetoError, e2: PasetoError, allo
     return false;
 }
 
-test("paeEncode canonical encoding and v4.public Ed25519 sign/verify with footer and implicit_assertion") {
+fn testPaseto1(): !void {
     const alloc = std.testing.allocator;
 
     // 1. PAE canonical test: empty pieces -> 8 zero bytes
@@ -77,7 +77,7 @@ test("paeEncode canonical encoding and v4.public Ed25519 sign/verify with footer
     expect_eq(isExpectedErr(verifyV4Public(alloc, kp.public_key, token, "tenant:wrong"), PasetoError.InvalidSignature, alloc), true);
 }
 
-test("v4.local symmetric roundtrip and tamper detection on ciphertext, tag, footer, and implicit_assertion") {
+fn testPaseto2(): !void {
     const alloc = std.testing.allocator;
     const key = generateV4LocalKey();
     const payload = "{\"data\":\"confidential-session-key\",\"n\":99}";
@@ -109,7 +109,7 @@ test("v4.local symmetric roundtrip and tamper detection on ciphertext, tag, foot
     expect_eq(isEitherErr(decryptV4Local(alloc, key, footer_tampered, implicit), PasetoError.AuthenticationFailed, PasetoError.InvalidBase64, alloc), true);
 }
 
-test("invalid version prefix, invalid base64url, and wrong key rejection") {
+fn testPaseto3(): !void {
     const alloc = std.testing.allocator;
     const kp1 = generateV4PublicKeyPair();
     const kp2 = generateV4PublicKeyPair();
@@ -133,7 +133,7 @@ test("invalid version prefix, invalid base64url, and wrong key rejection") {
     expect_eq(isExpectedErr(decryptV4Local(alloc, key2, loc_tok, ""), PasetoError.AuthenticationFailed, alloc), true);
 }
 
-test("claims time window and issuer/audience validation") {
+fn testPaseto4(): !void {
     const claims_json = "{\"iss\":\"https://auth.cp.dev\",\"aud\":\"api-gateway\",\"nbf\":\"2026-01-01T00:00:00Z\",\"exp\":\"2026-12-31T23:59:59Z\"}";
 
     // Valid window + matching iss/aud
@@ -168,7 +168,7 @@ test("claims time window and issuer/audience validation") {
     expect_eq(got_aud_mismatch, true);
 }
 
-test("cap.paseto dynamic mount and std.testing.allocator zero leak") {
+fn testPaseto5(): !void {
     const alloc = std.testing.allocator;
     const key = cap.paseto.generateV4LocalKey();
     const tok = cap.paseto.encryptV4Local(alloc, key, "cap-mount-ok", "ftr", "imp") ?;
@@ -182,3 +182,9 @@ test("cap.paseto dynamic mount and std.testing.allocator zero leak") {
     defer alloc.free(ftr);
     expect_eq(std.mem.eql(u8, ftr, "ftr"), true);
 }
+
+test("paeEncode canonical encoding and v4.public Ed25519 sign/verify with footer and implicit_assertion", () => { testPaseto1() catch unreachable; });
+test("v4.local symmetric roundtrip and tamper detection on ciphertext, tag, footer, and implicit_assertion", () => { testPaseto2() catch unreachable; });
+test("invalid version prefix, invalid base64url, and wrong key rejection", () => { testPaseto3() catch unreachable; });
+test("claims time window and issuer/audience validation", () => { testPaseto4() catch unreachable; });
+test("cap.paseto dynamic mount and std.testing.allocator zero leak", () => { testPaseto5() catch unreachable; });

@@ -54,9 +54,9 @@ test("1. LSB-first (GIF) and MSB-first (TIFF/PDF) round-trip with KwKwK edge cas
     let dec_slice: []u8 = dec_arr[0..];
 
     // 1a. GIF LSB-first
-    if (c_len := lzwCompressGif(src[0..], *comp_slice, 8)) {
+    if (c_len := lzwCompressGif(src[0..], comp_slice, 8)) {
         expect_eq(c_len < 120, true); // high compression ratio
-        if (d_len := lzwDecompressGif(comp_arr[0..c_len], *dec_slice, 8)) {
+        if (d_len := lzwDecompressGif(comp_arr[0..c_len], dec_slice, 8)) {
             expect_eq(d_len, 512 as usize);
             expect_eq(slicesEq(dec_arr[0..d_len], src[0..]), true);
         } else {
@@ -67,9 +67,9 @@ test("1. LSB-first (GIF) and MSB-first (TIFF/PDF) round-trip with KwKwK edge cas
     }
 
     // 1b. TIFF/PDF MSB-first
-    if (c_len := lzwCompressTiff(src[0..], *comp_slice)) {
+    if (c_len := lzwCompressTiff(src[0..], comp_slice)) {
         expect_eq(c_len < 120, true);
-        if (d_len := lzwDecompressTiff(comp_arr[0..c_len], *dec_slice)) {
+        if (d_len := lzwDecompressTiff(comp_arr[0..c_len], dec_slice)) {
             expect_eq(d_len, 512 as usize);
             expect_eq(slicesEq(dec_arr[0..d_len], src[0..]), true);
         } else {
@@ -87,8 +87,8 @@ test("2. Empty input and single-byte input in both LSB and MSB bit orders", () =
     let dec_slice: []u8 = dec_arr[0..];
 
     // 2a. Empty input (LSB & MSB)
-    if (c_len := lzwCompressGif("", *comp_slice, 8)) {
-        if (d_len := lzwDecompressGif(comp_arr[0..c_len], *dec_slice, 8)) {
+    if (c_len := lzwCompressGif("", comp_slice, 8)) {
+        if (d_len := lzwDecompressGif(comp_arr[0..c_len], dec_slice, 8)) {
             expect_eq(d_len, 0 as usize);
         } else {
             expect_eq(true, false);
@@ -97,8 +97,8 @@ test("2. Empty input and single-byte input in both LSB and MSB bit orders", () =
         expect_eq(true, false);
     }
 
-    if (c_len := lzwCompressTiff("", *comp_slice)) {
-        if (d_len := lzwDecompressTiff(comp_arr[0..c_len], *dec_slice)) {
+    if (c_len := lzwCompressTiff("", comp_slice)) {
+        if (d_len := lzwDecompressTiff(comp_arr[0..c_len], dec_slice)) {
             expect_eq(d_len, 0 as usize);
         } else {
             expect_eq(true, false);
@@ -109,8 +109,8 @@ test("2. Empty input and single-byte input in both LSB and MSB bit orders", () =
 
     // 2b. Single-byte input
     let one: [1]u8 = [0x5A];
-    if (c_len := lzwCompressGif(one[0..], *comp_slice, 8)) {
-        if (d_len := lzwDecompressGif(comp_arr[0..c_len], *dec_slice, 8)) {
+    if (c_len := lzwCompressGif(one[0..], comp_slice, 8)) {
+        if (d_len := lzwDecompressGif(comp_arr[0..c_len], dec_slice, 8)) {
             expect_eq(d_len, 1 as usize);
             expect_eq(dec_arr[0], 0x5A as u8);
         } else {
@@ -120,8 +120,8 @@ test("2. Empty input and single-byte input in both LSB and MSB bit orders", () =
         expect_eq(true, false);
     }
 
-    if (c_len := lzwCompressTiff(one[0..], *comp_slice)) {
-        if (d_len := lzwDecompressTiff(comp_arr[0..c_len], *dec_slice)) {
+    if (c_len := lzwCompressTiff(one[0..], comp_slice)) {
+        if (d_len := lzwDecompressTiff(comp_arr[0..c_len], dec_slice)) {
             expect_eq(d_len, 1 as usize);
             expect_eq(dec_arr[0], 0x5A as u8);
         } else {
@@ -145,8 +145,8 @@ test("3. Small lit_width (2-bit 4-color and 4-bit 16-color GIF palette index str
         pal2[i] = ((i * 7 + (i / 13)) % 4) as u8;
         i += 1;
     }
-    if (c_len := lzwCompressGif(pal2[0..], *comp_slice, 2)) {
-        if (d_len := lzwDecompressGif(comp_arr[0..c_len], *dec_slice, 2)) {
+    if (c_len := lzwCompressGif(pal2[0..], comp_slice, 2)) {
+        if (d_len := lzwDecompressGif(comp_arr[0..c_len], dec_slice, 2)) {
             expect_eq(d_len, 300 as usize);
             expect_eq(slicesEq(dec_arr[0..d_len], pal2[0..]), true);
         } else {
@@ -163,8 +163,8 @@ test("3. Small lit_width (2-bit 4-color and 4-bit 16-color GIF palette index str
         pal4[i] = ((i * 11 + (i / 5)) % 16) as u8;
         i += 1;
     }
-    if (c_len := lzwCompress(pal4[0..], *comp_slice, 4, LzwBitOrder.msb)) {
-        if (d_len := lzwDecompress(comp_arr[0..c_len], *dec_slice, 4, LzwBitOrder.msb)) {
+    if (c_len := lzwCompress(pal4[0..], comp_slice, 4, LzwBitOrder.msb)) {
+        if (d_len := lzwDecompress(comp_arr[0..c_len], dec_slice, 4, LzwBitOrder.msb)) {
             expect_eq(d_len, 400 as usize);
             expect_eq(slicesEq(dec_arr[0..d_len], pal4[0..]), true);
         } else {
@@ -192,8 +192,8 @@ test("4. >4096 dictionary entries triggering 9->10->11->12-bit widening and auto
     let dec_slice: []u8 = dec_arr[0..];
 
     // 4a. LSB-first (GIF)
-    if (c_len := lzwCompressGif(src[0..], *comp_slice, 8)) {
-        if (d_len := lzwDecompressGif(comp_arr[0..c_len], *dec_slice, 8)) {
+    if (c_len := lzwCompressGif(src[0..], comp_slice, 8)) {
+        if (d_len := lzwDecompressGif(comp_arr[0..c_len], dec_slice, 8)) {
             expect_eq(d_len, 10000 as usize);
             expect_eq(slicesEq(dec_arr[0..d_len], src[0..]), true);
         } else {
@@ -204,8 +204,8 @@ test("4. >4096 dictionary entries triggering 9->10->11->12-bit widening and auto
     }
 
     // 4b. MSB-first (TIFF/PDF)
-    if (c_len := lzwCompressTiff(src[0..], *comp_slice)) {
-        if (d_len := lzwDecompressTiff(comp_arr[0..c_len], *dec_slice)) {
+    if (c_len := lzwCompressTiff(src[0..], comp_slice)) {
+        if (d_len := lzwDecompressTiff(comp_arr[0..c_len], dec_slice)) {
             expect_eq(d_len, 10000 as usize);
             expect_eq(slicesEq(dec_arr[0..d_len], src[0..]), true);
         } else {
@@ -223,12 +223,12 @@ test("5. Malformed input rejection: invalid lit_width, invalid code > next_code,
     let dec_slice: []u8 = dec_arr[0..];
 
     // 5a. Invalid lit_width (< 2 or > 8)
-    if (_ := lzwCompressGif("abc", *comp_slice, 1)) {
+    if (_ := lzwCompressGif("abc", comp_slice, 1)) {
         expect_eq(true, false);
     } else {
         expect_eq(true, true);
     }
-    if (_ := lzwCompressGif("abc", *comp_slice, 9)) {
+    if (_ := lzwCompressGif("abc", comp_slice, 9)) {
         expect_eq(true, false);
     } else {
         expect_eq(true, true);
@@ -236,17 +236,17 @@ test("5. Malformed input rejection: invalid lit_width, invalid code > next_code,
 
     // 5b. Symbol >= (1 << lit_width)
     let bad_sym: [2]u8 = [0, 4]; // 4 is out of range for lit_width=2 (max 3)
-    if (_ := lzwCompressGif(bad_sym[0..], *comp_slice, 2)) {
+    if (_ := lzwCompressGif(bad_sym[0..], comp_slice, 2)) {
         expect_eq(true, false);
     } else {
         expect_eq(true, true);
     }
 
     // 5c. Output buffer too small during decompression
-    if (c_len := lzwCompressTiff("Hello, LZW world!", *comp_slice)) {
+    if (c_len := lzwCompressTiff("Hello, LZW world!", comp_slice)) {
         let tiny_arr: [5]u8 = std.mem.zeroes([5]u8);
         let tiny_slice: []u8 = tiny_arr[0..];
-        if (_ := lzwDecompressTiff(comp_arr[0..c_len], *tiny_slice)) {
+        if (_ := lzwDecompressTiff(comp_arr[0..c_len], tiny_slice)) {
             expect_eq(true, false);
         } else {
             expect_eq(true, true);
@@ -259,7 +259,7 @@ test("5. Malformed input rejection: invalid lit_width, invalid code > next_code,
     // 256 (9b): 100000000
     // 300 (9b): 100101100 -> bits: 10000000 01001011 00000000 = [0x80, 0x4B, 0x00]
     let bad_code: [3]u8 = [0x80, 0x4B, 0x00];
-    if (_ := lzwDecompressTiff(bad_code[0..], *dec_slice)) {
+    if (_ := lzwDecompressTiff(bad_code[0..], dec_slice)) {
         expect_eq(true, false);
     } else {
         expect_eq(true, true);

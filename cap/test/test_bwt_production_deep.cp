@@ -36,12 +36,12 @@ test("1. Classic BWT vectors ('banana' -> 'nnbaaa', primary_index=3 and '^BANANA
     let scr: []u32 = scr_arr[0..];
 
     // 1a. "banana" -> "nnbaaa", primary_index = 3
-    if (res := bwtEncode("banana", *dst, *scr)) {
+    if (res := bwtEncode("banana", dst, scr)) {
         expect_eq(res.len, 6 as usize);
         expect_eq(res.primary_index, 3 as usize);
         expect_eq(slicesEq(dst_arr[0..6], "nnbaaa"), true);
 
-        if (dlen := bwtDecode(dst_arr[0..6], res.primary_index, *rec, *scr)) {
+        if (dlen := bwtDecode(dst_arr[0..6], res.primary_index, rec, scr)) {
             expect_eq(dlen, 6 as usize);
             expect_eq(slicesEq(rec_arr[0..6], "banana"), true);
         } else {
@@ -52,22 +52,22 @@ test("1. Classic BWT vectors ('banana' -> 'nnbaaa', primary_index=3 and '^BANANA
     }
 
     // 1b. "^BANANA|" (ASCII: 'A'=65, 'B'=66, 'N'=78, '^'=94, '|'=124)
-    // Sorted rotations:
-    //   0: "A|^BANAN" -> 'N'
+    // Sorted rotations (ASCII order, where 'N'(78) < '|'(124)):
+    //   0: "ANANA|^B" -> 'B'
     //   1: "ANA|^BAN" -> 'N'
-    //   2: "ANANA|^B" -> 'B'
+    //   2: "A|^BANAN" -> 'N'
     //   3: "BANANA|^" -> '^'
-    //   4: "NA|^BANA" -> 'A'
-    //   5: "NANA|^BA" -> 'A'
+    //   4: "NANA|^BA" -> 'A'
+    //   5: "NA|^BANA" -> 'A'
     //   6: "^BANANA|" -> '|' (primary_index = 6)
     //   7: "|^BANANA" -> 'A'
-    // Output: "NNB^AA|A", primary_index = 6
-    if (res := bwtEncode("^BANANA|", *dst, *scr)) {
+    // Output: "BNN^AA|A", primary_index = 6
+    if (res := bwtEncode("^BANANA|", dst, scr)) {
         expect_eq(res.len, 8 as usize);
         expect_eq(res.primary_index, 6 as usize);
-        expect_eq(slicesEq(dst_arr[0..8], "NNB^AA|A"), true);
+        expect_eq(slicesEq(dst_arr[0..8], "BNN^AA|A"), true);
 
-        if (dlen := bwtDecode(dst_arr[0..8], res.primary_index, *rec, *scr)) {
+        if (dlen := bwtDecode(dst_arr[0..8], res.primary_index, rec, scr)) {
             expect_eq(dlen, 8 as usize);
             expect_eq(slicesEq(rec_arr[0..8], "^BANANA|"), true);
         } else {
@@ -85,7 +85,7 @@ test("2. Move-To-Front (MTF) exact round-trip and zero-run generation on repeate
     let dec_arr: [32]u8 = std.mem.zeroes([32]u8);
     let out_dec: []u8 = dec_arr[0..];
 
-    if (elen := mtfEncode(input, *enc)) {
+    if (elen := mtfEncode(input, enc)) {
         expect_eq(elen, input.len);
         // 'a' (97), 0, 0, 'b' (98), 0, 0, 'c' (99), 0, 0, 'd' (100), 0, 0, 'a' (3), 0, 0
         expect_eq(enc_arr[0], 'a' as u8);
@@ -95,7 +95,7 @@ test("2. Move-To-Front (MTF) exact round-trip and zero-run generation on repeate
         expect_eq(enc_arr[13], 0 as u8);
         expect_eq(enc_arr[14], 0 as u8);
 
-        if (dlen := mtfDecode(enc_arr[0..elen], *out_dec)) {
+        if (dlen := mtfDecode(enc_arr[0..elen], out_dec)) {
             expect_eq(dlen, input.len);
             expect_eq(slicesEq(dec_arr[0..dlen], input), true);
         } else {
@@ -121,13 +121,13 @@ test("3. Combined BWT + MTF pipeline achieves high zeroByteRatioPermille on repe
 
     expect_eq(zeroByteRatioPermille(text), 0 as u32);
 
-    if (res := bwtMtfEncode(text, *enc, *tmp, *scr)) {
+    if (res := bwtMtfEncode(text, enc, tmp, scr)) {
         expect_eq(res.len, n);
         const zero_permille = zeroByteRatioPermille(enc_arr[0..res.len]);
         // 4x repeated English sentence clusters into >70% zero bytes after BWT+MTF!
         expect_eq(zero_permille >= 700, true);
 
-        if (dlen := bwtMtfDecode(enc_arr[0..res.len], res.primary_index, *out_dec, *tmp, *scr)) {
+        if (dlen := bwtMtfDecode(enc_arr[0..res.len], res.primary_index, out_dec, tmp, scr)) {
             expect_eq(dlen, n);
             expect_eq(slicesEq(dec_arr[0..dlen], text), true);
         } else {
@@ -149,11 +149,11 @@ test("4. Edge cases: empty input, single byte, all-identical bytes, and full 256
     let scr: []u32 = scr_arr[0..];
 
     // 4a. Empty
-    if (res := bwtMtfEncode("", *dst, *tmp, *scr)) {
+    if (res := bwtMtfEncode("", dst, tmp, scr)) {
         expect_eq(res.len, 0 as usize);
         expect_eq(res.primary_index, 0 as usize);
         expect_eq(zeroByteRatioPermille(""), 0 as u32);
-        if (dlen := bwtMtfDecode(dst_arr[0..0], 0, *out_dec, *tmp, *scr)) {
+        if (dlen := bwtMtfDecode(dst_arr[0..0], 0, out_dec, tmp, scr)) {
             expect_eq(dlen, 0 as usize);
         } else {
             expect_eq(true, false);
@@ -164,10 +164,10 @@ test("4. Edge cases: empty input, single byte, all-identical bytes, and full 256
 
     // 4b. Single byte
     let one: [1]u8 = [0xFF];
-    if (res := bwtMtfEncode(one[0..], *dst, *tmp, *scr)) {
+    if (res := bwtMtfEncode(one[0..], dst, tmp, scr)) {
         expect_eq(res.len, 1 as usize);
         expect_eq(res.primary_index, 0 as usize);
-        if (dlen := bwtMtfDecode(dst_arr[0..1], res.primary_index, *out_dec, *tmp, *scr)) {
+        if (dlen := bwtMtfDecode(dst_arr[0..1], res.primary_index, out_dec, tmp, scr)) {
             expect_eq(dlen, 1 as usize);
             expect_eq(dec_arr[0], 0xFF as u8);
         } else {
@@ -184,10 +184,10 @@ test("4. Edge cases: empty input, single byte, all-identical bytes, and full 256
         same[i] = 'Q';
         i += 1;
     }
-    if (res := bwtMtfEncode(same[0..], *dst, *tmp, *scr)) {
+    if (res := bwtMtfEncode(same[0..], dst, tmp, scr)) {
         // 63 of 64 bytes are 0 -> 984 permille
         expect_eq(zeroByteRatioPermille(dst_arr[0..64]), 984 as u32);
-        if (dlen := bwtMtfDecode(dst_arr[0..64], res.primary_index, *out_dec, *tmp, *scr)) {
+        if (dlen := bwtMtfDecode(dst_arr[0..64], res.primary_index, out_dec, tmp, scr)) {
             expect_eq(dlen, 64 as usize);
             expect_eq(slicesEq(dec_arr[0..64], same[0..]), true);
         } else {
@@ -204,8 +204,8 @@ test("4. Edge cases: empty input, single byte, all-identical bytes, and full 256
         all256[i] = (255 - i) as u8;
         i += 1;
     }
-    if (res := bwtMtfEncode(all256[0..], *dst, *tmp, *scr)) {
-        if (dlen := bwtMtfDecode(dst_arr[0..256], res.primary_index, *out_dec, *tmp, *scr)) {
+    if (res := bwtMtfEncode(all256[0..], dst, tmp, scr)) {
+        if (dlen := bwtMtfDecode(dst_arr[0..256], res.primary_index, out_dec, tmp, scr)) {
             expect_eq(dlen, 256 as usize);
             expect_eq(slicesEq(dec_arr[0..256], all256[0..]), true);
         } else {
@@ -223,14 +223,14 @@ test("5. Malformed input rejection: primary_index >= src.len and undersized outp
     let scr: []u32 = scr_arr[0..];
 
     // 5a. primary_index >= src.len
-    if (_ := bwtDecode("nnbaaa", 6, *dst, *scr)) {
+    if (_ := bwtDecode("nnbaaa", 6, dst, scr)) {
         expect_eq(true, false);
     } else {
         expect_eq(true, true);
     }
 
     // 5b. Non-zero primary_index on empty input
-    if (_ := bwtDecode("", 1, *dst, *scr)) {
+    if (_ := bwtDecode("", 1, dst, scr)) {
         expect_eq(true, false);
     } else {
         expect_eq(true, true);
@@ -242,22 +242,22 @@ test("5. Malformed input rejection: primary_index >= src.len and undersized outp
     let tiny_u32: [3]u32 = std.mem.zeroes([3]u32);
     let tiny_scr: []u32 = tiny_u32[0..];
 
-    if (_ := bwtEncode("banana", *tiny_dst, *scr)) {
+    if (_ := bwtEncode("banana", tiny_dst, scr)) {
         expect_eq(true, false);
     } else {
         expect_eq(true, true);
     }
-    if (_ := bwtEncode("banana", *dst, *tiny_scr)) {
+    if (_ := bwtEncode("banana", dst, tiny_scr)) {
         expect_eq(true, false);
     } else {
         expect_eq(true, true);
     }
-    if (_ := mtfEncode("banana", *tiny_dst)) {
+    if (_ := mtfEncode("banana", tiny_dst)) {
         expect_eq(true, false);
     } else {
         expect_eq(true, true);
     }
-    if (_ := mtfDecode("banana", *tiny_dst)) {
+    if (_ := mtfDecode("banana", tiny_dst)) {
         expect_eq(true, false);
     } else {
         expect_eq(true, true);

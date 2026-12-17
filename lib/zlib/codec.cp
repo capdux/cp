@@ -1,7 +1,7 @@
 // Source: bun/src/zlib/zlib.cp -> cp/lib/zlib/codec.cp (Unified Zlib, Gzip & Raw Deflate Codec)
 
 const std = @import("std");
-const deflate = @import("cap:deflate");
+import * as deflate from "cap:deflate";
 import { ZlibFormat, ZlibLevel, ZlibOptions, ZlibError, mapDeflateError } from "./types.cp";
 import { decompressDeflatePrefix, compressStoredDeflate } from "./deflateStream.cp";
 

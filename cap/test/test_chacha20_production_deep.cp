@@ -15,7 +15,7 @@ import {
     openXAlloc,
 } from "../../lib/crypto/chacha20_.cp";
 
-test "chacha20: RFC 8439 Section 2.8.2 AEAD official test vector" {
+fn testChaCha1(): !void {
     const key: [32]u8 = [
         0x80, 0x81, 0x82, 0x83, 0x84, 0x85, 0x86, 0x87,
         0x88, 0x89, 0x8a, 0x8b, 0x8c, 0x8d, 0x8e, 0x8f,
@@ -32,14 +32,14 @@ test "chacha20: RFC 8439 Section 2.8.2 AEAD official test vector" {
         0x1a, 0xe1, 0x0b, 0x59, 0x4f, 0x09, 0xe2, 0x6a,
         0x7e, 0x90, 0x2e, 0xcb, 0xd0, 0x60, 0x06, 0x91,
     ];
-    try expect_eq(std.mem.eql(u8, &tag, &expected_tag), true);
+    expect_eq(std.mem.eql(u8, &tag, &expected_tag), true);
 
     let out: [114]u8 = undefined;
     const dec_pt = try decrypt(key, nonce, &aad, &ct, tag, &out);
-    try expect_eq(std.mem.eql(u8, dec_pt, pt), true);
+    expect_eq(std.mem.eql(u8, dec_pt, pt), true);
 }
 
-test "chacha20: tamper detection on tag, ciphertext, and AAD" {
+fn testChaCha2(): !void {
     let key: [32]u8 = undefined;
     @memset(&key, 0x42);
     let nonce: [12]u8 = undefined;
@@ -50,14 +50,14 @@ test "chacha20: tamper detection on tag, ciphertext, and AAD" {
     let out: [11]u8 = undefined;
 
     // Bad AAD
-    try expect_eq(decrypt(key, nonce, "bad", &ct, tag, &out) == ChaChaError.AuthenticationFailed, true);
+    expect_eq(decrypt(key, nonce, "bad", &ct, tag, &out) == ChaChaError.AuthenticationFailed, true);
 
     // Bad tag
     tag[0] ^= 0x01;
-    try expect_eq(decrypt(key, nonce, "hdr", &ct, tag, &out) == ChaChaError.AuthenticationFailed, true);
+    expect_eq(decrypt(key, nonce, "hdr", &ct, tag, &out) == ChaChaError.AuthenticationFailed, true);
 }
 
-test "chacha20: XChaCha20-Poly1305 24-byte nonce roundtrip" {
+fn testChaCha3(): !void {
     let key: [32]u8 = undefined;
     @memset(&key, 0x77);
     let nonce: [24]u8 = undefined;
@@ -67,10 +67,10 @@ test "chacha20: XChaCha20-Poly1305 24-byte nonce roundtrip" {
     const tag = try encryptX(key, nonce, "ctx", "0123456789abcdef", &ct);
     let out: [16]u8 = undefined;
     const pt = try decryptX(key, nonce, "ctx", &ct, tag, &out);
-    try expect_eq(std.mem.eql(u8, pt, "0123456789abcdef"), true);
+    expect_eq(std.mem.eql(u8, pt, "0123456789abcdef"), true);
 }
 
-test "chacha20: sealXAlloc & openXAlloc random nonce & zero leak" {
+fn testChaCha4(): !void {
     const alloc = std.testing.allocator;
     let key: [32]u8 = undefined;
     @memset(&key, 0xaa);
@@ -80,18 +80,18 @@ test "chacha20: sealXAlloc & openXAlloc random nonce & zero leak" {
     const s2 = try sealXAlloc(alloc, key, "meta", "payload");
     defer alloc.free(s2);
 
-    try expect_eq(s1.len, XNONCE_LEN + 7 + TAG_LEN);
+    expect_eq(s1.len, XNONCE_LEN + 7 + TAG_LEN);
     // Random nonces must differ
-    try expect_eq(std.mem.eql(u8, s1, s2), false);
+    expect_eq(std.mem.eql(u8, s1, s2), false);
 
     const pt = try openXAlloc(alloc, key, "meta", s1);
     defer alloc.free(pt);
-    try expect_eq(std.mem.eql(u8, pt, "payload"), true);
+    expect_eq(std.mem.eql(u8, pt, "payload"), true);
 }
 
-test "chacha20: cap.chacha20 dynamic mount & constants" {
-    try expect_eq(KEY_LEN, 32);
-    try expect_eq(NONCE_LEN, 12);
+fn testChaCha5(): !void {
+    expect_eq(KEY_LEN, 32);
+    expect_eq(NONCE_LEN, 12);
     const alloc = std.testing.allocator;
     let key: [32]u8 = undefined;
     @memset(&key, 0x55);
@@ -99,5 +99,11 @@ test "chacha20: cap.chacha20 dynamic mount & constants" {
     defer alloc.free(sealed);
     const pt = try openXAlloc(alloc, key, "", sealed);
     defer alloc.free(pt);
-    try expect_eq(std.mem.eql(u8, pt, "dyn"), true);
+    expect_eq(std.mem.eql(u8, pt, "dyn"), true);
 }
+
+test("chacha20: RFC 8439 Section 2.8.2 AEAD official test vector", () => { testChaCha1() catch unreachable; });
+test("chacha20: tamper detection on tag, ciphertext, and AAD", () => { testChaCha2() catch unreachable; });
+test("chacha20: XChaCha20-Poly1305 24-byte nonce roundtrip", () => { testChaCha3() catch unreachable; });
+test("chacha20: sealXAlloc & openXAlloc random nonce & zero leak", () => { testChaCha4() catch unreachable; });
+test("chacha20: cap.chacha20 dynamic mount & constants", () => { testChaCha5() catch unreachable; });

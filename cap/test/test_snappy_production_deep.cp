@@ -7,7 +7,7 @@ import cap from "cap";
 import {
     SnappyError,
     snappyCompress as compress,
-    decompress,
+    snappyDecompress as decompress,
     decompressWithMaxSize,
     uncompressedLength,
 } from "cap:pack";
@@ -197,7 +197,7 @@ fn runTest5(): !void {
     defer alloc.free(dec_out);
     expect_eq(std.mem.eql(u8, dec_out, payload), true);
 
-    const dec2 = cap.pack.decompress(alloc, comp)?;
+    const dec2 = cap.pack.snappyDecompress(alloc, comp)?;
     defer alloc.free(dec2);
     expect_eq(std.mem.eql(u8, dec2, payload), true);
 }

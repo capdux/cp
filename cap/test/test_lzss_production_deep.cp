@@ -30,9 +30,9 @@ test("1. Empty, short, and repetitive text compression ratio and exact round-tri
     expect_eq(lzssDecompress("", decomp[0..]) ?? 99, 0);
 
     // Short 2-byte input (cannot form 3-byte match)
-    const c_short = lzssCompress("AB", comp[0..]) ?? unreachable;
-    expect_eq(c_short, 3); // 1 flag byte + 2 literals
-    const d_short = lzssDecompress(comp[0..c_short], decomp[0..]) ?? unreachable;
+    const comp_short = lzssCompress("AB", comp[0..]) ?? unreachable;
+    expect_eq(comp_short, 3); // 1 flag byte + 2 literals
+    const d_short = lzssDecompress(comp[0..comp_short], decomp[0..]) ?? unreachable;
     expect_eq(d_short, 2);
     expect_eq(std.mem.eql(u8, decomp[0..d_short], "AB"), true);
 
@@ -76,7 +76,7 @@ test("3. Incompressible pseudo-random data worst-case bound and exact round-trip
     let state: u32 = 0x13579BDF;
     let i: usize = 0;
     while (i < 256) {
-        state = state * 1664525 + 1013904223;
+        state = (state *% 1664525) +% 1013904223;
         raw[i] = ((state >> 24) & 0xFF) as u8;
         i += 1;
     }

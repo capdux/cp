@@ -33,7 +33,7 @@ pub enum Argon2Variant: u8 {
         };
     }
 
-    pub fn fromPhcId(id: []const u8): Argon2Error!Argon2Variant {
+    pub static fn fromPhcId(id: []const u8): Argon2Error!Argon2Variant {
         if (std.mem.eql(u8, id, "argon2d")) return .Argon2d;
         if (std.mem.eql(u8, id, "argon2i")) return .Argon2i;
         if (std.mem.eql(u8, id, "argon2id")) return .Argon2id;
@@ -90,7 +90,7 @@ pub struct PhcParsed {
     }
 }
 
-fn toStdMode(variant: Argon2Variant): std.crypto.argon2.Mode {
+fn toStdMode(variant: Argon2Variant): std.crypto.pwhash.argon2.Mode {
     return switch (variant) {
         .Argon2d => .argon2d,
         .Argon2i => .argon2i,
@@ -113,7 +113,7 @@ pub fn hashRaw(
         var threaded: std.Io.Threaded = .init(alloc, .{});
         defer threaded.deinit();
 
-        const kdf_params: std.crypto.argon2.Params = .{
+        const kdf_params: std.crypto.pwhash.argon2.Params = .{
             .t = params.t_cost,
             .m = params.m_cost_kib,
             .p = params.lanes,
@@ -121,7 +121,7 @@ pub fn hashRaw(
             .ad = if (params.ad.len > 0) params.ad else null,
         };
 
-        std.crypto.argon2.kdf(
+        std.crypto.pwhash.argon2.kdf(
             alloc,
             out,
             password,
@@ -133,6 +133,7 @@ pub fn hashRaw(
             error.OutOfMemory => return Argon2Error.OutOfMemory,
             error.OutputTooLong => return Argon2Error.OutputTooLong,
             error.WeakParameters => return Argon2Error.InvalidParams,
+            else => return Argon2Error.InvalidParams,
         };
     }
 

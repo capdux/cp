@@ -260,13 +260,13 @@ fn parseTimestampUnix(s: []const u8): i64? {
     if (year >= 1970) {
         let y: i64 = 1970;
         while (y < year) {
-            days += if (isLeapYear(y)) 366 else 365;
+            days += if (isLeapYear(y)) @as(i64, 366) else @as(i64, 365);
             y += 1;
         }
     } else {
         let y: i64 = year;
         while (y < 1970) {
-            days -= if (isLeapYear(y)) 366 else 365;
+            days -= if (isLeapYear(y)) @as(i64, 366) else @as(i64, 365);
             y += 1;
         }
     }

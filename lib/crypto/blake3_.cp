@@ -123,19 +123,19 @@ pub fn compress(
         block_words[12], block_words[13], block_words[14], block_words[15],
     ];
 
-    round(state, m);
-    permute(m);
-    round(state, m);
-    permute(m);
-    round(state, m);
-    permute(m);
-    round(state, m);
-    permute(m);
-    round(state, m);
-    permute(m);
-    round(state, m);
-    permute(m);
-    round(state, m);
+    round(&state, m);
+    permute(&m);
+    round(&state, m);
+    permute(&m);
+    round(&state, m);
+    permute(&m);
+    round(&state, m);
+    permute(&m);
+    round(&state, m);
+    permute(&m);
+    round(&state, m);
+    permute(&m);
+    round(&state, m);
 
     let i: usize = 0;
     while (i < 8) {

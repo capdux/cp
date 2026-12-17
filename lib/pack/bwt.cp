@@ -41,7 +41,7 @@ fn compareRotations(src: []const u8, a: u32, b: u32): i8 {
     return 1;
 }
 
-fn siftDown(src: []const u8, arr: *[]u32, start: usize, end: usize) {
+fn siftDown(src: []const u8, arr: []u32, start: usize, end: usize) {
     let root = start;
     while (true) {
         const left = root * 2 + 1;
@@ -49,27 +49,27 @@ fn siftDown(src: []const u8, arr: *[]u32, start: usize, end: usize) {
             break;
         }
         let swap_idx = root;
-        if (compareRotations(src, arr.*[swap_idx], arr.*[left]) < 0) {
+        if (compareRotations(src, arr[swap_idx], arr[left]) < 0) {
             swap_idx = left;
         }
         const right = left + 1;
-        if (right < end && compareRotations(src, arr.*[swap_idx], arr.*[right]) < 0) {
+        if (right < end && compareRotations(src, arr[swap_idx], arr[right]) < 0) {
             swap_idx = right;
         }
         if (swap_idx == root) {
             break;
         }
-        const tmp = arr.*[root];
-        arr.*[root] = arr.*[swap_idx];
-        arr.*[swap_idx] = tmp;
+        const tmp = arr[root];
+        arr[root] = arr[swap_idx];
+        arr[swap_idx] = tmp;
         root = swap_idx;
     }
 }
 
 /// Zero-allocation Burrows-Wheeler Transform forward encoder.
-/// Requires `dst.*.len >= src.len` and `scratch_idx.*.len >= src.len`.
-/// Outputs the last column `L` into `dst.*[0..src.len]` and returns `{ primary_index, len }`.
-pub fn bwtEncode(src: []const u8, dst: *[]u8, scratch_idx: *[]u32): BwtResult? {
+/// Requires `dst.len >= src.len` and `scratch_idx.len >= src.len`.
+/// Outputs the last column `L` into `dst[0..src.len]` and returns `{ primary_index, len }`.
+pub fn bwtEncode(src: []const u8, dst: []u8, scratch_idx: []u32): BwtResult? {
     const n = src.len;
     if (n == 0) {
         return BwtResult {
@@ -77,13 +77,13 @@ pub fn bwtEncode(src: []const u8, dst: *[]u8, scratch_idx: *[]u32): BwtResult? {
             len: 0,
         };
     }
-    if (dst.*.len < n || scratch_idx.*.len < n || n > 0xFFFFFFFF) {
+    if (dst.len < n || scratch_idx.len < n || n > 0xFFFFFFFF) {
         return null;
     }
 
     let i: usize = 0;
     while (i < n) {
-        scratch_idx.*[i] = i as u32;
+        scratch_idx[i] = i as u32;
         i += 1;
     }
 
@@ -97,9 +97,9 @@ pub fn bwtEncode(src: []const u8, dst: *[]u8, scratch_idx: *[]u32): BwtResult? {
         let end = n;
         while (end > 1) {
             end -= 1;
-            const tmp = scratch_idx.*[0];
-            scratch_idx.*[0] = scratch_idx.*[end];
-            scratch_idx.*[end] = tmp;
+            const tmp = scratch_idx[0];
+            scratch_idx[0] = scratch_idx[end];
+            scratch_idx[end] = tmp;
             siftDown(src, scratch_idx, 0, end);
         }
     }
@@ -107,12 +107,12 @@ pub fn bwtEncode(src: []const u8, dst: *[]u8, scratch_idx: *[]u32): BwtResult? {
     let primary_index: usize = 0;
     let row: usize = 0;
     while (row < n) {
-        const rot = scratch_idx.*[row] as usize;
+        const rot = scratch_idx[row] as usize;
         if (rot == 0) {
             primary_index = row;
-            dst.*[row] = src[n - 1];
+            dst[row] = src[n - 1];
         } else {
-            dst.*[row] = src[rot - 1];
+            dst[row] = src[rot - 1];
         }
         row += 1;
     }
@@ -125,7 +125,7 @@ pub fn bwtEncode(src: []const u8, dst: *[]u8, scratch_idx: *[]u32): BwtResult? {
 
 /// Zero-allocation O(n) Burrows-Wheeler Transform inverse decoder via bucket-counting LF-Mapping.
 /// Strictly validates `primary_index < src.len` (or `0` when empty) and buffer capacities.
-pub fn bwtDecode(src: []const u8, primary_index: usize, dst: *[]u8, scratch_lf: *[]u32): usize? {
+pub fn bwtDecode(src: []const u8, primary_index: usize, dst: []u8, scratch_lf: []u32): usize? {
     const n = src.len;
     if (n == 0) {
         if (primary_index != 0) {
@@ -133,7 +133,7 @@ pub fn bwtDecode(src: []const u8, primary_index: usize, dst: *[]u8, scratch_lf: 
         }
         return 0;
     }
-    if (primary_index >= n || dst.*.len < n || scratch_lf.*.len < n || n > 0xFFFFFFFF) {
+    if (primary_index >= n || dst.len < n || scratch_lf.len < n || n > 0xFFFFFFFF) {
         return null;
     }
 
@@ -162,7 +162,7 @@ pub fn bwtDecode(src: []const u8, primary_index: usize, dst: *[]u8, scratch_lf: 
     i = 0;
     while (i < n) {
         const ch = src[i] as usize;
-        scratch_lf.*[i] = starts[ch];
+        scratch_lf[i] = starts[ch];
         starts[ch] += 1;
         i += 1;
     }
@@ -171,15 +171,15 @@ pub fn bwtDecode(src: []const u8, primary_index: usize, dst: *[]u8, scratch_lf: 
     let k = n;
     while (k > 0) {
         k -= 1;
-        dst.*[k] = src[idx];
-        idx = scratch_lf.*[idx] as usize;
+        dst[k] = src[idx];
+        idx = scratch_lf[idx] as usize;
     }
     return n;
 }
 
 /// Zero-allocation Move-To-Front (MTF) encoder using a 256-byte stack symbol table.
-pub fn mtfEncode(src: []const u8, dst: *[]u8): usize? {
-    if (dst.*.len < src.len) {
+pub fn mtfEncode(src: []const u8, dst: []u8): usize? {
+    if (dst.len < src.len) {
         return null;
     }
     let table: [256]u8 = undefined;
@@ -196,7 +196,7 @@ pub fn mtfEncode(src: []const u8, dst: *[]u8): usize? {
         while (pos < 256 && table[pos] != target) {
             pos += 1;
         }
-        dst.*[i] = pos as u8;
+        dst[i] = pos as u8;
         let j = pos;
         while (j > 0) {
             table[j] = table[j - 1];
@@ -209,8 +209,8 @@ pub fn mtfEncode(src: []const u8, dst: *[]u8): usize? {
 }
 
 /// Zero-allocation Move-To-Front (MTF) decoder using a 256-byte stack symbol table.
-pub fn mtfDecode(src: []const u8, dst: *[]u8): usize? {
-    if (dst.*.len < src.len) {
+pub fn mtfDecode(src: []const u8, dst: []u8): usize? {
+    if (dst.len < src.len) {
         return null;
     }
     let table: [256]u8 = undefined;
@@ -224,7 +224,7 @@ pub fn mtfDecode(src: []const u8, dst: *[]u8): usize? {
     while (i < src.len) {
         const pos = src[i] as usize;
         const sym = table[pos];
-        dst.*[i] = sym;
+        dst[i] = sym;
         let j = pos;
         while (j > 0) {
             table[j] = table[j - 1];
@@ -237,9 +237,9 @@ pub fn mtfDecode(src: []const u8, dst: *[]u8): usize? {
 }
 
 /// Combined BWT + MTF compression frontend pipeline (zero heap allocation).
-pub fn bwtMtfEncode(src: []const u8, dst: *[]u8, tmp_bwt: *[]u8, scratch_idx: *[]u32): BwtResult? {
+pub fn bwtMtfEncode(src: []const u8, dst: []u8, tmp_bwt: []u8, scratch_idx: []u32): BwtResult? {
     if (res := bwtEncode(src, tmp_bwt, scratch_idx)) {
-        if (_ := mtfEncode(tmp_bwt.*[0..res.len], dst)) {
+        if (_ := mtfEncode(tmp_bwt[0..res.len], dst)) {
             return res;
         }
     }
@@ -247,9 +247,9 @@ pub fn bwtMtfEncode(src: []const u8, dst: *[]u8, tmp_bwt: *[]u8, scratch_idx: *[
 }
 
 /// Combined MTF + BWT inverse decoding pipeline (zero heap allocation).
-pub fn bwtMtfDecode(src: []const u8, primary_index: usize, dst: *[]u8, tmp_bwt: *[]u8, scratch_lf: *[]u32): usize? {
+pub fn bwtMtfDecode(src: []const u8, primary_index: usize, dst: []u8, tmp_bwt: []u8, scratch_lf: []u32): usize? {
     if (n := mtfDecode(src, tmp_bwt)) {
-        return bwtDecode(tmp_bwt.*[0..n], primary_index, dst, scratch_lf);
+        return bwtDecode(tmp_bwt[0..n], primary_index, dst, scratch_lf);
     }
     return null;
 }

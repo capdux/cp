@@ -27,7 +27,7 @@ fn isExpectedErr(res: ([]u8) ! ZlibError, expected: ZlibError, alloc: std.mem.Al
     return false;
 }
 
-test("zlib and raw deflate roundtrip and adler32 tamper detection") {
+fn testZlib1(): !void {
     const alloc = std.testing.allocator;
     const payload = "CP Zlib RFC 1950 & Raw Deflate RFC 1951 roundtrip payload! 1234567890 repeated repeated.";
 
@@ -59,7 +59,7 @@ test("zlib and raw deflate roundtrip and adler32 tamper detection") {
     expect_eq(isExpectedErr(inflateSync(alloc, tampered, ZlibOptions{}), ZlibError.ChecksumMismatch, alloc), true);
 }
 
-test("gzip rfc1952 metadata fhcrc multi-member and crc32 isize tamper") {
+fn testZlib2(): !void {
     const alloc = std.testing.allocator;
     const part1 = "First Gzip Member with FNAME/FCOMMENT/FHCRC! ";
     const part2 = "Second Concatenated Gzip Member!";
@@ -112,7 +112,7 @@ test("gzip rfc1952 metadata fhcrc multi-member and crc32 isize tamper") {
     expect_eq(isExpectedErr(gunzipSync(alloc, bad_fhcrc, ZlibOptions{}), ZlibError.ChecksumMismatch, alloc), true);
 }
 
-test("autodetect format for gzip and zlib") {
+fn testZlib3(): !void {
     const alloc = std.testing.allocator;
     const msg = "AutoDetect format verification payload for Gzip and Zlib!";
 
@@ -135,7 +135,7 @@ test("autodetect format for gzip and zlib") {
     expect_eq(std.mem.eql(u8, dec_zl, msg), true);
 }
 
-test("anti-bomb max_output_bytes and malformed header rejection") {
+fn testZlib4(): !void {
     const alloc = std.testing.allocator;
 
     // 4096-byte compressible buffer
@@ -158,7 +158,7 @@ test("anti-bomb max_output_bytes and malformed header rejection") {
     expect_eq(isExpectedErr(inflateSync(alloc, bad_zl_hdr[0..], ZlibOptions{}), ZlibError.InvalidHeader, alloc), true);
 }
 
-test("cap.zlib dynamic mount and zero-leak verification") {
+fn testZlib5(): !void {
     const alloc = std.testing.allocator;
     const text = "cap.zlib dynamic mount & checksum test";
 
@@ -176,3 +176,9 @@ test("cap.zlib dynamic mount and zero-leak verification") {
     defer alloc.free(out);
     expect_eq(std.mem.eql(u8, out, text), true);
 }
+
+test("zlib and raw deflate roundtrip and adler32 tamper detection", () => { testZlib1() catch unreachable; });
+test("gzip rfc1952 metadata fhcrc multi-member and crc32 isize tamper", () => { testZlib2() catch unreachable; });
+test("autodetect format for gzip and zlib", () => { testZlib3() catch unreachable; });
+test("anti-bomb max_output_bytes and malformed header rejection", () => { testZlib4() catch unreachable; });
+test("cap.zlib dynamic mount and zero-leak verification", () => { testZlib5() catch unreachable; });

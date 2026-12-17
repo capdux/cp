@@ -487,7 +487,7 @@ fn readPrefixCode(alloc: std.mem.Allocator, br: *BitReader, alphabet_size: usize
         const cl_len = readCodeLengthCode(br)?;
         cl_lengths[code_idx] = cl_len;
         if (cl_len != 0) {
-            space -= (32 >> (cl_len as u5));
+            space -= (@as(i32, 32) >> (cl_len as u5));
             num_codes += 1;
         }
     }
@@ -512,7 +512,7 @@ fn readPrefixCode(alloc: std.mem.Allocator, br: *BitReader, alphabet_size: usize
             sym_idx += 1;
             if (code != 0) {
                 prev_len = code as u8;
-                cl_space -= (32768 >> (code as u5));
+                cl_space -= (@as(i32, 32768) >> (code as u5));
             }
         } else {
             const extra_bits: u6 = if (code == 16) 2 else 3;
@@ -537,7 +537,7 @@ fn readPrefixCode(alloc: std.mem.Allocator, br: *BitReader, alphabet_size: usize
                 sym_idx += 1;
             }
             if (rep_val != 0) {
-                cl_space -= (delta as i32) * (32768 >> (rep_val as u5));
+                cl_space -= (delta as i32) * (@as(i32, 32768) >> (rep_val as u5));
             }
         }
     }
@@ -798,7 +798,7 @@ fn decodeCompressedMetaBlock(
     // 2. Distance parameters: NPOSTFIX (2 bits), NDIRECT (4 bits << NPOSTFIX)
     const npostfix = br.readBits(2)?;
     const ndirect = br.readBits(4)? << (npostfix as u5);
-    const num_dist_syms = 16 + (ndirect as usize) + (48 << (npostfix as u5));
+    const num_dist_syms = 16 + (ndirect as usize) + (@as(usize, 48) << (npostfix as u5));
 
     // 3. Context modes for literal block types
     let context_modes = alloc.alloc(u8, nbltypes_l) catch return BrotliError.OutOfMemory;

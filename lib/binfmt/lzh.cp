@@ -303,7 +303,7 @@ pub fn parseLzhEntry(data: []const u8): LzhEntry? {
         }
 
         const ext_bytes = data[first_ext_off..ext_end];
-        let dir_name = data[0..0];
+        let dir_name: []const u8 = data[0..0];
         let eit = LzhExtIter.init(ext_bytes);
         while (true) {
             if (eh := eit.next()) {
@@ -344,8 +344,8 @@ pub fn parseLzhEntry(data: []const u8): LzhEntry? {
     const ext_bytes = data[24..ext_end];
 
     // Scan extended headers to extract metadata & verify EXT_COMMON_CRC if present
-    let name = data[0..0];
-    let dir_name = data[0..0];
+    let name: []const u8 = data[0..0];
+    let dir_name: []const u8 = data[0..0];
     let cur_size = readU16Le(data, 24) as usize;
     let cur_pos: usize = 26;
     while (cur_size != 0) {
