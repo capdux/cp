@@ -28,7 +28,7 @@ pub struct LeefEvent {
 
     /// Finds the value of the first attribute matching `key` (exact match).
     fn findAttr(key: []const u8): ([]const u8)? {
-        return findLeefAttr(_, key);
+        return findLeefAttr(_.*, key);
     }
 }
 

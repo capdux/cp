@@ -143,13 +143,13 @@ pub struct CosineLsh {
         if (dim == 0 || num_tables == 0 || num_bits == 0 || num_bits > 64 || num_buckets == 0) {
             return null;
         }
-        if ((planes_buf.*.len / dim) / num_tables < num_bits) {
+        if ((planes_buf.len / dim) / num_tables < num_bits) {
             return null;
         }
-        if (heads_buf.*.len / num_tables < num_buckets) {
+        if (heads_buf.len / num_tables < num_buckets) {
             return null;
         }
-        if (entries_buf.*.len == 0) {
+        if (entries_buf.len == 0) {
             return null;
         }
 
@@ -159,14 +159,14 @@ pub struct CosineLsh {
         while (i < total_weights) {
             const g = nextNormal01(rng_state);
             rng_state = g.next_state;
-            planes_buf.*[i] = g.val;
+            planes_buf[i] = g.val;
             i += 1;
         }
 
         const total_heads = num_tables * num_buckets;
         i = 0;
         while (i < total_heads) {
-            heads_buf.*[i] = LSH_NO_ENTRY;
+            heads_buf[i] = LSH_NO_ENTRY;
             i += 1;
         }
 
@@ -176,9 +176,9 @@ pub struct CosineLsh {
             num_bits: num_bits,
             num_buckets: num_buckets,
             entry_count: 0,
-            planes: planes_buf.*,
-            heads: heads_buf.*,
-            entries: entries_buf.*,
+            planes: planes_buf,
+            heads: heads_buf,
+            entries: entries_buf,
         };
     }
 
@@ -245,8 +245,8 @@ pub struct CosineLsh {
             return null;
         }
         let z: usize = 0;
-        while (z < seen_bitset.*.len) {
-            seen_bitset.*[z] = 0;
+        while (z < seen_bitset.len) {
+            seen_bitset[z] = 0;
             z += 1;
         }
 
@@ -268,17 +268,17 @@ pub struct CosineLsh {
                     const byte_idx = id_u >> 3;
                     const bit_mask: u8 = (1 as u8) << ((id_u & 7) as u3);
                     let is_dup: bool = false;
-                    if (byte_idx < seen_bitset.*.len) {
-                        if ((seen_bitset.*[byte_idx] & bit_mask) != 0) {
+                    if (byte_idx < seen_bitset.len) {
+                        if ((seen_bitset[byte_idx] & bit_mask) != 0) {
                             is_dup = true;
                         } else {
-                            seen_bitset.*[byte_idx] = seen_bitset.*[byte_idx] | bit_mask;
+                            seen_bitset[byte_idx] = seen_bitset[byte_idx] | bit_mask;
                         }
                     } else {
-                        is_dup = containsU32(out_ids.*[0..count], count, entry.item_id);
+                        is_dup = containsU32(out_ids[0..count], count, entry.item_id);
                     }
-                    if (!is_dup && count < out_ids.*.len) {
-                        out_ids.*[count] = entry.item_id;
+                    if (!is_dup && count < out_ids.len) {
+                        out_ids[count] = entry.item_id;
                         count += 1;
                     }
                 }
@@ -337,16 +337,16 @@ pub struct EuclideanLsh {
         ) {
             return null;
         }
-        if ((proj_a_buf.*.len / dim) / num_tables < num_proj) {
+        if ((proj_a_buf.len / dim) / num_tables < num_proj) {
             return null;
         }
-        if (proj_b_buf.*.len / num_tables < num_proj) {
+        if (proj_b_buf.len / num_tables < num_proj) {
             return null;
         }
-        if (heads_buf.*.len / num_tables < num_buckets) {
+        if (heads_buf.len / num_tables < num_buckets) {
             return null;
         }
-        if (entries_buf.*.len == 0) {
+        if (entries_buf.len == 0) {
             return null;
         }
 
@@ -356,7 +356,7 @@ pub struct EuclideanLsh {
         while (i < total_a) {
             const g = nextNormal01(rng_state);
             rng_state = g.next_state;
-            proj_a_buf.*[i] = g.val;
+            proj_a_buf[i] = g.val;
             i += 1;
         }
 
@@ -365,14 +365,14 @@ pub struct EuclideanLsh {
         while (i < total_b) {
             const u = nextUniform01(rng_state);
             rng_state = u.next_state;
-            proj_b_buf.*[i] = u.val * bucket_width;
+            proj_b_buf[i] = u.val * bucket_width;
             i += 1;
         }
 
         const total_heads = num_tables * num_buckets;
         i = 0;
         while (i < total_heads) {
-            heads_buf.*[i] = LSH_NO_ENTRY;
+            heads_buf[i] = LSH_NO_ENTRY;
             i += 1;
         }
 
@@ -383,10 +383,10 @@ pub struct EuclideanLsh {
             bucket_width: bucket_width,
             num_buckets: num_buckets,
             entry_count: 0,
-            proj_a: proj_a_buf.*,
-            proj_b: proj_b_buf.*,
-            heads: heads_buf.*,
-            entries: entries_buf.*,
+            proj_a: proj_a_buf,
+            proj_b: proj_b_buf,
+            heads: heads_buf,
+            entries: entries_buf,
         };
     }
 
@@ -457,8 +457,8 @@ pub struct EuclideanLsh {
             return null;
         }
         let z: usize = 0;
-        while (z < seen_bitset.*.len) {
-            seen_bitset.*[z] = 0;
+        while (z < seen_bitset.len) {
+            seen_bitset[z] = 0;
             z += 1;
         }
 
@@ -480,17 +480,17 @@ pub struct EuclideanLsh {
                     const byte_idx = id_u >> 3;
                     const bit_mask: u8 = (1 as u8) << ((id_u & 7) as u3);
                     let is_dup: bool = false;
-                    if (byte_idx < seen_bitset.*.len) {
-                        if ((seen_bitset.*[byte_idx] & bit_mask) != 0) {
+                    if (byte_idx < seen_bitset.len) {
+                        if ((seen_bitset[byte_idx] & bit_mask) != 0) {
                             is_dup = true;
                         } else {
-                            seen_bitset.*[byte_idx] = seen_bitset.*[byte_idx] | bit_mask;
+                            seen_bitset[byte_idx] = seen_bitset[byte_idx] | bit_mask;
                         }
                     } else {
-                        is_dup = containsU32(out_ids.*[0..count], count, entry.item_id);
+                        is_dup = containsU32(out_ids[0..count], count, entry.item_id);
                     }
-                    if (!is_dup && count < out_ids.*.len) {
-                        out_ids.*[count] = entry.item_id;
+                    if (!is_dup && count < out_ids.len) {
+                        out_ids[count] = entry.item_id;
                         count += 1;
                     }
                 }

@@ -34,7 +34,7 @@ fn strEq(a: []const u8, b: []const u8): bool {
     return true;
 }
 
-test("leef: LEEF 1.0 Tab-delimited event with Syslog prefix") {
+test("leef: LEEF 1.0 Tab-delimited event with Syslog prefix", () => {
     const line = "<134>Nov 21 20:00:00 qradar LEEF:1.0|IBM|Guardium|11.5|LOGIN_OK|src=10.1.2.3\tdst=10.1.2.4\tsrcPort=51422\tdstPort=443\tusrName=alice\tsev=5\tcat=auth\r\n";
 
     expect_eq(strEq(LEEF_PREFIX, "LEEF:"), true);
@@ -69,9 +69,9 @@ test("leef: LEEF 1.0 Tab-delimited event with Syslog prefix") {
     } else {
         expect_eq(true, false);
     }
-}
+});
 
-test("leef: LEEF 2.0 custom delimiters ('^', '0x7C', 'x09' & empty default fallback)") {
+test("leef: LEEF 2.0 custom delimiters ('^', '0x7C', 'x09' & empty default fallback)", () => {
     // 1. Single-char '^'
     const l_caret = "LEEF:2.0|Vendor|Prod|2.1|EVT1|^|src=1.2.3.4^cat=fw^sev=7";
     if (ev := parseLeefLine(l_caret)) {
@@ -124,9 +124,9 @@ test("leef: LEEF 2.0 custom delimiters ('^', '0x7C', 'x09' & empty default fallb
     } else {
         expect_eq(true, false);
     }
-}
+});
 
-test("leef: LeefAttrIter & findLeefAttr preserve embedded '=' inside values") {
+test("leef: LeefAttrIter & findLeefAttr preserve embedded '=' inside values", () => {
     const line = "LEEF:2.0|Acme|WAF|3.0|REQ|^|url=https://ex.com?a=1&b=2^dn=CN=admin,DC=corp^sev=4";
     if (ev := parseLeefLine(line)) {
         let it = ev.attrs();
@@ -148,9 +148,9 @@ test("leef: LeefAttrIter & findLeefAttr preserve embedded '=' inside values") {
     } else {
         expect_eq(true, false);
     }
-}
+});
 
-test("leef: formatLeefHeader 1.0 & 2.0 roundtrip encode/decode") {
+test("leef: formatLeefHeader 1.0 & 2.0 roundtrip encode/decode", () => {
     let buf: [128]u8 = [0; 128];
 
     // LEEF 1.0
@@ -191,9 +191,9 @@ test("leef: formatLeefHeader 1.0 & 2.0 roundtrip encode/decode") {
     } else {
         expect_eq(true, false);
     }
-}
+});
 
-test("leef: invalid version, missing pipe fields, bad hex delimiter & buffer guards") {
+test("leef: invalid version, missing pipe fields, bad hex delimiter & buffer guards", () => {
     // 1. Unsupported LEEF version
     expect_eq(isLeef("LEEF:3.0|V|P|1|E|a=1"), false);
     if (ev := parseLeefLine("LEEF:3.0|V|P|1|E|a=1")) {
@@ -233,4 +233,4 @@ test("leef: invalid version, missing pipe fields, bad hex delimiter & buffer gua
         * = n;
         expect_eq(true, false);
     }
-}
+});

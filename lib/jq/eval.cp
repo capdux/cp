@@ -781,7 +781,7 @@ pub fn runJqJson(alloc: std.mem.Allocator, filter: []const u8, json_input: []con
     defer expr.deinit(alloc);
 
     let results = try runJq(alloc, &expr, val);
-    defer freeValues(alloc, &results);
+    defer freeValues(alloc, results);
 
     let buf = std.ArrayList(u8).empty;
     errdefer buf.deinit(alloc);

@@ -13,7 +13,7 @@ fn approxEq(a: f32, b: f32, eps: f32): bool {
     return diff <= eps;
 }
 
-test("lcov_report: recordLineHit accumulation, hit transition and percentage calculation") {
+test("lcov_report: recordLineHit accumulation, hit transition and percentage calculation", () => {
     let cov = FileCoverage.init("src/math.cp");
     expect_eq(cov.recordLineHit(10, 0), true);
     expect_eq(cov.recordLineHit(11, 5), true);
@@ -38,9 +38,9 @@ test("lcov_report: recordLineHit accumulation, hit transition and percentage cal
 
     // 非法行号 0 必须拒绝
     expect_eq(cov.recordLineHit(0, 1), false);
-}
+});
 
-test("lcov_report: thresholds evaluation and empty file 100% convention") {
+test("lcov_report: thresholds evaluation and empty file 100% convention", () => {
     // 零行文件默认 100% 覆盖率
     const empty = FileCoverage.init("src/empty.cp");
     expect_eq(approxEq(empty.lineCoveragePct(), 100.0, 0.001), true);
@@ -73,9 +73,9 @@ test("lcov_report: thresholds evaluation and empty file 100% convention") {
         cov.meetsThresholds(CoverageThresholds{ lines_pct: 70.0, functions_pct: 85.0, branches_pct: 85.0 }),
         false
     );
-}
+});
 
-test("lcov_report: formatLcov -> parseLcovRecord exact round-trip") {
+test("lcov_report: formatLcov -> parseLcovRecord exact round-trip", () => {
     let orig = FileCoverage.init("lib/http/router.cp");
     * = orig.recordLineHit(5, 12);
     * = orig.recordLineHit(8, 0);
@@ -116,9 +116,9 @@ test("lcov_report: formatLcov -> parseLcovRecord exact round-trip") {
     expect_eq(parsed.functions_hit, 2);
     expect_eq(parsed.branches_found, 6);
     expect_eq(parsed.branches_hit, 5);
-}
+});
 
-test("lcov_report: parseLcovRecord handles optional TN/FN/FNDA/BRDA tags and CRLF") {
+test("lcov_report: parseLcovRecord handles optional TN/FN/FNDA/BRDA tags and CRLF", () => {
     const raw =
         "TN:unit_suite\r\n" ++
         "SF:src/parser.cp\r\n" ++
@@ -139,9 +139,9 @@ test("lcov_report: parseLcovRecord handles optional TN/FN/FNDA/BRDA tags and CRL
     expect_eq(cov.lines_hit, 1);
     expect_eq(cov.functions_found, 1);
     expect_eq(cov.functions_hit, 1);
-}
+});
 
-test("lcov_report: malformed LCOV records and small output buffer guards") {
+test("lcov_report: malformed LCOV records and small output buffer guards", () => {
     // 缺失 SF: 或缺失 end_of_record 或畸形 DA: 行
     expect_eq(parseLcovRecord("") == null, true);
     expect_eq(parseLcovRecord("DA:1,1\nend_of_record\n") == null, true);
@@ -156,4 +156,4 @@ test("lcov_report: malformed LCOV records and small output buffer guards") {
     * = cov.recordLineHit(1, 100);
     let tiny: [8]u8 = [0; 8];
     expect_eq(cov.formatLcov(tiny[0..]) == null, true);
-}
+});

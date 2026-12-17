@@ -608,6 +608,18 @@ impl Codegen {
                             ) && matches!(init, Expr::Borrow(_, _))
                             {
                                 format!("@ptrCast({})", final_expr)
+                            } else if (matches!(
+                                &var.ty,
+                                Some(Type::Array(_)) | Some(Type::SentinelSlice(_, _))
+                            ) || matches!(
+                                &var.ty,
+                                Some(Type::BorrowType { inner, .. })
+                                    if matches!(&**inner, Type::Array(_))
+                            )) && !matches!(&var.ty, Some(Type::FixedArray(_, _)))
+                                && matches!(init, Expr::Array(_))
+                                && final_expr.starts_with(".{")
+                            {
+                                format!("&{}", final_expr)
                             } else {
                                 final_expr.clone()
                             };

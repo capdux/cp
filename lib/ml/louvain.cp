@@ -119,7 +119,7 @@ pub fn computeModularity(
         i += 1;
     }
     const num_slots = max_c + 1;
-    if (comm_in_s.*.len < num_slots || comm_tot_s.*.len < num_slots) {
+    if (comm_in_s.len < num_slots || comm_tot_s.len < num_slots) {
         return null;
     }
 
@@ -130,8 +130,8 @@ pub fn computeModularity(
 
     let c: usize = 0;
     while (c < num_slots) {
-        comm_in_s.*[c] = 0.0;
-        comm_tot_s.*[c] = 0.0;
+        comm_in_s[c] = 0.0;
+        comm_tot_s[c] = 0.0;
         c += 1;
     }
 
@@ -146,11 +146,11 @@ pub fn computeModularity(
             const w = g.weights[e];
             deg_i += w;
             if (comm[g.col_idx[e]] == ci) {
-                comm_in_s.*[ci] += w;
+                comm_in_s[ci] += w;
             }
             e += 1;
         }
-        comm_tot_s.*[ci] += deg_i;
+        comm_tot_s[ci] += deg_i;
         i += 1;
     }
 
@@ -158,9 +158,9 @@ pub fn computeModularity(
     const inv_2m = 1.0 / two_m;
     c = 0;
     while (c < num_slots) {
-        if (comm_tot_s.*[c] > 0.0 || comm_in_s.*[c] > 0.0) {
-            const frac_tot = comm_tot_s.*[c] * inv_2m;
-            q += comm_in_s.*[c] * inv_2m - resolution * frac_tot * frac_tot;
+        if (comm_tot_s[c] > 0.0 || comm_in_s[c] > 0.0) {
+            const frac_tot = comm_tot_s[c] * inv_2m;
+            q += comm_in_s[c] * inv_2m - resolution * frac_tot * frac_tot;
         }
         c += 1;
     }
@@ -186,7 +186,7 @@ pub fn louvainDetect(
     }
     const n = g.num_nodes;
     if (
-        comm_out.*.len < n ||
+        comm_out.len < n ||
         ws.node_deg.len < n ||
         ws.comm_tot.len < n ||
         ws.comm_weights.len < n ||
@@ -208,7 +208,7 @@ pub fn louvainDetect(
     // Initialize each node in its own singleton community and precompute weighted degrees.
     let i: usize = 0;
     while (i < n) {
-        comm_out.*[i] = i;
+        comm_out[i] = i;
         let deg: f64 = 0.0;
         let e = g.row_ptr[i];
         const end = g.row_ptr[i + 1];
@@ -249,7 +249,7 @@ pub fn louvainDetect(
                 i += 1;
                 continue;
             }
-            const old_c = comm_out.*[i];
+            const old_c = comm_out[i];
 
             // Accumulate edge weights from node i to neighboring communities (excluding self-loops).
             let touched_cnt: usize = 0;
@@ -258,7 +258,7 @@ pub fn louvainDetect(
             while (e < end) {
                 const nb = g.col_idx[e];
                 if (nb != i) {
-                    const nc = comm_out.*[nb];
+                    const nc = comm_out[nb];
                     if (ws.comm_weights[nc] == 0.0) {
                         ws.touched_comms[touched_cnt] = nc;
                         touched_cnt += 1;
@@ -311,7 +311,7 @@ pub fn louvainDetect(
                     }
                 }
                 if (best_c != old_c) {
-                    comm_out.*[i] = best_c;
+                    comm_out[i] = best_c;
                     ws.comm_tot[best_c] += ki;
                     moved_in_pass = true;
                     total_moves += 1;
@@ -338,6 +338,75 @@ pub fn louvainDetect(
         pass += 1;
     }
 
+    // Phase 2: greedy community-level aggregation (merge pairs of communities when delta_Q > min_gain).
+    let merge_pass: usize = 0;
+    while (merge_pass < cfg.max_passes) {
+        let merged_any: bool = false;
+        let c: usize = 0;
+        while (c < n) {
+            const tot_c = ws.comm_tot[c];
+            if (tot_c <= 0.0) {
+                c += 1;
+                continue;
+            }
+            let touched_cnt: usize = 0;
+            let u: usize = 0;
+            while (u < n) {
+                if (comm_out[u] == c) {
+                    let e = g.row_ptr[u];
+                    const end = g.row_ptr[u + 1];
+                    while (e < end) {
+                        const nb = g.col_idx[e];
+                        const nc = comm_out[nb];
+                        if (nc != c) {
+                            if (ws.comm_weights[nc] == 0.0) {
+                                ws.touched_comms[touched_cnt] = nc;
+                                touched_cnt += 1;
+                            }
+                            ws.comm_weights[nc] += g.weights[e];
+                        }
+                        e += 1;
+                    }
+                }
+                u += 1;
+            }
+
+            let best_c: usize = c;
+            let best_gain: f64 = cfg.min_gain;
+            let t: usize = 0;
+            while (t < touched_cnt) {
+                const cand_c = ws.touched_comms[t];
+                const gain = scale_dq * (ws.comm_weights[cand_c] - cfg.resolution * tot_c * ws.comm_tot[cand_c] * inv_2m);
+                if (gain > best_gain) {
+                    best_gain = gain;
+                    best_c = cand_c;
+                }
+                ws.comm_weights[cand_c] = 0.0;
+                t += 1;
+            }
+
+            if (best_c != c) {
+                u = 0;
+                while (u < n) {
+                    if (comm_out[u] == c) {
+                        comm_out[u] = best_c;
+                    }
+                    u += 1;
+                }
+                ws.comm_tot[best_c] += tot_c;
+                ws.comm_tot[c] = 0.0;
+                merged_any = true;
+                total_moves += 1;
+            }
+            c += 1;
+        }
+        if (!merged_any) {
+            break;
+        }
+        passes += 1;
+        merge_pass += 1;
+    }
+
     // Canonical relabeling to 0..num_communities-1.
     i = 0;
     while (i < n) {
@@ -347,12 +416,12 @@ pub fn louvainDetect(
     let next_id: i32 = 0;
     i = 0;
     while (i < n) {
-        const old_c = comm_out.*[i];
+        const old_c = comm_out[i];
         if (ws.relabel_map[old_c] < 0) {
             ws.relabel_map[old_c] = next_id;
             next_id += 1;
         }
-        comm_out.*[i] = ws.relabel_map[old_c] as usize;
+        comm_out[i] = ws.relabel_map[old_c] as usize;
         i += 1;
     }
     const num_comms = next_id as usize;
@@ -360,7 +429,7 @@ pub fn louvainDetect(
     // Compute exact modularity using workspace scratch slices.
     let in_s: []f64 = ws.comm_weights[0..num_comms];
     let tot_s: []f64 = ws.comm_tot[0..num_comms];
-    const mod_q = computeModularity(g, comm_out.*[0..n], cfg.resolution, &in_s, &tot_s) ?? 0.0;
+    const mod_q = computeModularity(g, comm_out[0..n], cfg.resolution, in_s, tot_s) ?? 0.0;
 
     return LouvainResult {
         num_communities: num_comms,
@@ -383,7 +452,7 @@ pub fn labelPropagation(
         return null;
     }
     const n = g.num_nodes;
-    if (labels_out.*.len < n || ws_weights.*.len < n || ws_touched.*.len < n) {
+    if (labels_out.len < n || ws_weights.len < n || ws_touched.len < n) {
         return null;
     }
     if (n == 0) {
@@ -392,8 +461,8 @@ pub fn labelPropagation(
 
     let i: usize = 0;
     while (i < n) {
-        labels_out.*[i] = i;
-        ws_weights.*[i] = 0.0;
+        labels_out[i] = i;
+        ws_weights[i] = 0.0;
         i += 1;
     }
 
@@ -402,7 +471,7 @@ pub fn labelPropagation(
         let changed: bool = false;
         i = 0;
         while (i < n) {
-            const cur_label = labels_out.*[i];
+            const cur_label = labels_out[i];
             let touched_cnt: usize = 0;
             let e = g.row_ptr[i];
             const end = g.row_ptr[i + 1];
@@ -410,23 +479,23 @@ pub fn labelPropagation(
                 const nb = g.col_idx[e];
                 const w = g.weights[e];
                 if (nb != i && w > 0.0) {
-                    const lbl = labels_out.*[nb];
-                    if (ws_weights.*[lbl] == 0.0) {
-                        ws_touched.*[touched_cnt] = lbl;
+                    const lbl = labels_out[nb];
+                    if (ws_weights[lbl] == 0.0) {
+                        ws_touched[touched_cnt] = lbl;
                         touched_cnt += 1;
                     }
-                    ws_weights.*[lbl] += w;
+                    ws_weights[lbl] += w;
                 }
                 e += 1;
             }
 
             if (touched_cnt > 0) {
                 let best_lbl: usize = cur_label;
-                let best_w: f64 = ws_weights.*[cur_label];
+                let best_w: f64 = ws_weights[cur_label];
                 let t: usize = 0;
                 while (t < touched_cnt) {
-                    const lbl = ws_touched.*[t];
-                    const w = ws_weights.*[lbl];
+                    const lbl = ws_touched[t];
+                    const w = ws_weights[lbl];
                     if (w > best_w || (w == best_w && lbl != cur_label && best_lbl != cur_label && lbl < best_lbl)) {
                         best_w = w;
                         best_lbl = lbl;
@@ -434,13 +503,13 @@ pub fn labelPropagation(
                     t += 1;
                 }
                 if (best_lbl != cur_label) {
-                    labels_out.*[i] = best_lbl;
+                    labels_out[i] = best_lbl;
                     changed = true;
                 }
 
                 t = 0;
                 while (t < touched_cnt) {
-                    ws_weights.*[ws_touched.*[t]] = 0.0;
+                    ws_weights[ws_touched[t]] = 0.0;
                     t += 1;
                 }
             }
@@ -457,9 +526,9 @@ pub fn labelPropagation(
     let distinct: usize = 0;
     i = 0;
     while (i < n) {
-        const lbl = labels_out.*[i];
-        if (ws_weights.*[lbl] == 0.0) {
-            ws_weights.*[lbl] = 1.0;
+        const lbl = labels_out[i];
+        if (ws_weights[lbl] == 0.0) {
+            ws_weights[lbl] = 1.0;
             distinct += 1;
         }
         i += 1;

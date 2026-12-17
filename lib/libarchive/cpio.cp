@@ -145,7 +145,7 @@ pub fn decodeCpioNewc(alloc: std.mem.Allocator, data: []const u8, limits: Archiv
         }
 
         const raw_name = data[name_start..name_end];
-        const name = std.mem.trimRight(u8, raw_name, "\x00");
+        const name = std.mem.trimEnd(u8, raw_name, "\x00");
         const payload = data[data_start .. data_start + filesize];
         pos = align4(data_start + filesize);
 

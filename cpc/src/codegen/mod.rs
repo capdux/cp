@@ -2005,6 +2005,10 @@ impl Codegen {
                         }
                     } else if let Type::Array(elem) = ty {
                         self.expected_array_elem_type = Some((**elem).clone());
+                    } else if let Type::BorrowType { inner, .. } = ty {
+                        if let Type::Array(elem) = &**inner {
+                            self.expected_array_elem_type = Some((**elem).clone());
+                        }
                     }
                 }
                 match &var.pat {
@@ -2019,7 +2023,24 @@ impl Codegen {
                         self.is_comptime = true;
                         self.in_container_const = true;
                         let init_code = if let Some(init) = &var.init {
-                            self.generate_expr(init)
+                            let raw = self.generate_expr(init);
+                            let is_slice_ty = matches!(
+                                &var.ty,
+                                Some(Type::Array(_)) | Some(Type::SentinelSlice(_, _))
+                            ) || matches!(
+                                &var.ty,
+                                Some(Type::BorrowType { inner, .. })
+                                    if matches!(&**inner, Type::Array(_))
+                            ) || ty_str.starts_with(": []");
+                            if is_slice_ty
+                                && !self.expected_fixed_array
+                                && matches!(init, Expr::Array(_))
+                                && raw.starts_with(".{")
+                            {
+                                format!("&{}", raw)
+                            } else {
+                                raw
+                            }
                         } else {
                             "undefined".to_string()
                         };

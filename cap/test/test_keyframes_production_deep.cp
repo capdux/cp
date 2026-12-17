@@ -34,17 +34,17 @@ test("1. KeyframesName parsing, reserved CSS keyword rejection & minification qu
     // Quoted reserved keyword is valid and MUST retain quotes even when minified
     if (kn_res := KeyframesName.parse("\"none\"")) {
         expect_eq(kn_res.kind, KeyframesNameKind.string_lit);
-        if (s := kn_res.format(true, *out)) {
+        if (s := kn_res.format(true, out)) {
             expect_eq(std.mem.eql(u8, s, "\"none\""), true);
         } else { expect_eq(true, false); }
     } else { expect_eq(true, false); }
 
     // Quoted regular identifier drops quotes when minified
     if (kn_str := KeyframesName.parse("'fade-in'")) {
-        if (s_min := kn_str.format(true, *out)) {
+        if (s_min := kn_str.format(true, out)) {
             expect_eq(std.mem.eql(u8, s_min, "fade-in"), true);
         } else { expect_eq(true, false); }
-        if (s_pretty := kn_str.format(false, *out)) {
+        if (s_pretty := kn_str.format(false, out)) {
             expect_eq(std.mem.eql(u8, s_pretty, "\"fade-in\""), true);
         } else { expect_eq(true, false); }
     } else { expect_eq(true, false); }
@@ -56,24 +56,24 @@ test("2. KeyframeSelector parsing, offset normalization & Bun minification (from
 
     if (s_from := KeyframeSelector.parse("FROM")) {
         expect_eq(s_from.offset(), 0.0);
-        if (m := s_from.format(true, *out)) {
+        if (m := s_from.format(true, out)) {
             expect_eq(std.mem.eql(u8, m, "0%"), true);
         } else { expect_eq(true, false); }
-        if (p := s_from.format(false, *out)) {
+        if (p := s_from.format(false, out)) {
             expect_eq(std.mem.eql(u8, p, "from"), true);
         } else { expect_eq(true, false); }
     } else { expect_eq(true, false); }
 
     if (s_100 := KeyframeSelector.parse("100%")) {
         expect_eq(s_100.offset(), 1.0);
-        if (m := s_100.format(true, *out)) {
+        if (m := s_100.format(true, out)) {
             expect_eq(std.mem.eql(u8, m, "to"), true);
         } else { expect_eq(true, false); }
     } else { expect_eq(true, false); }
 
     if (s_dec := KeyframeSelector.parse("33.5%")) {
         expect_eq(absF64(s_dec.offset() - 0.335) < 1.0e-12, true);
-        if (m := s_dec.format(true, *out)) {
+        if (m := s_dec.format(true, out)) {
             expect_eq(std.mem.eql(u8, m, "33.5%"), true);
         } else { expect_eq(true, false); }
     } else { expect_eq(true, false); }
@@ -89,7 +89,7 @@ test("3. parseKeyframesRule with comments, vendor prefix & comma-separated multi
     let stops_buf: [8]KeyframeStop = [{ offset: 0.0, selector_raw: "", body_raw: "" }; 8];
     let stops: []KeyframeStop = stops_buf[0..];
 
-    if (res := parseKeyframesRule(css, *stops)) {
+    if (res := parseKeyframesRule(css, stops)) {
         expect_eq(res.vendor, VendorPrefix.webkit);
         expect_eq(std.mem.eql(u8, res.vendor.atRuleStr(), "@-webkit-keyframes"), true);
         expect_eq(std.mem.eql(u8, res.name.value, "bounce"), true);
@@ -109,10 +109,10 @@ test("4. sortStopsByOffset & sampleKeyframeSegment timeline interpolation", () =
     let stops_buf: [4]KeyframeStop = [{ offset: 0.0, selector_raw: "", body_raw: "" }; 4];
     let stops: []KeyframeStop = stops_buf[0..];
 
-    if (res := parseKeyframesRule(css, *stops)) {
+    if (res := parseKeyframesRule(css, stops)) {
         expect_eq(res.stop_count, 3);
         let active = stops[0..res.stop_count];
-        sortStopsByOffset(*active);
+        sortStopsByOffset(active);
 
         expect_eq(active[0].offset, 0.0);
         expect_eq(active[1].offset, 0.25);
@@ -141,13 +141,13 @@ test("5. Boundary defense: unclosed comment/braces, unknown at-rule, short buffe
     let stops_buf: [2]KeyframeStop = [{ offset: 0.0, selector_raw: "", body_raw: "" }; 2];
     let stops: []KeyframeStop = stops_buf[0..];
 
-    expect_eq(parseKeyframesRule("/* unclosed @keyframes a {}", *stops) == null, true);
-    expect_eq(parseKeyframesRule("@media screen {}", *stops) == null, true);
-    expect_eq(parseKeyframesRule("@keyframes none { from {} }", *stops) == null, true);
-    expect_eq(parseKeyframesRule("@keyframes a { from { opacity: 0; }", *stops) == null, true);
-    expect_eq(parseKeyframesRule("@keyframes a { 150% { opacity: 0; } }", *stops) == null, true);
+    expect_eq(parseKeyframesRule("/* unclosed @keyframes a {}", stops) == null, true);
+    expect_eq(parseKeyframesRule("@media screen {}", stops) == null, true);
+    expect_eq(parseKeyframesRule("@keyframes none { from {} }", stops) == null, true);
+    expect_eq(parseKeyframesRule("@keyframes a { from { opacity: 0; }", stops) == null, true);
+    expect_eq(parseKeyframesRule("@keyframes a { 150% { opacity: 0; } }", stops) == null, true);
     // Capacity 2 overflow (3 stops)
-    expect_eq(parseKeyframesRule("@keyframes a { from {} 50% {} to {} }", *stops) == null, true);
+    expect_eq(parseKeyframesRule("@keyframes a { from {} 50% {} to {} }", stops) == null, true);
 
     // sampleKeyframeSegment invalid t / empty slice
     expect_eq(sampleKeyframeSegment(stops[0..0], 0.5) == null, true);

@@ -54,7 +54,7 @@ fn strEq(a: []const u8, b: []const u8): bool {
     return true;
 }
 
-test("l2tp: L2TPv2 Control SCCRQ + multi-AVP iteration") {
+test("l2tp: L2TPv2 Control SCCRQ + multi-AVP iteration", () => {
     expect_eq(L2TP_UDP_PORT, 1701);
     expect_eq(L2TP_IP_PROTO, 115);
     expect_eq(L2TP_V2, 2);
@@ -118,9 +118,9 @@ test("l2tp: L2TPv2 Control SCCRQ + multi-AVP iteration") {
     } else {
         expect_eq(true, false);
     }
-}
+});
 
-test("l2tp: L2TPv2 Data packets (minimal 6B & full L/S/O/P + Offset Pad)") {
+test("l2tp: L2TPv2 Data packets (minimal 6B & full L/S/O/P + Offset Pad)", () => {
     // 1. Minimal 6B Data header (flags_ver = 0x0002) + 4B PPP payload
     let d1: [10]u8 = [0x00, 0x02, 0x00, 0x10, 0x00, 0x20, 0xFF, 0x03, 0x00, 0x21];
     if (v2 := parseL2tpv2(d1[0..10])) {
@@ -161,9 +161,9 @@ test("l2tp: L2TPv2 Data packets (minimal 6B & full L/S/O/P + Offset Pad)") {
     } else {
         expect_eq(true, false);
     }
-}
+});
 
-test("l2tp: L2TPv3 Control-over-UDP header + AVP iteration") {
+test("l2tp: L2TPv3 Control-over-UDP header + AVP iteration", () => {
     // 4B zero session_id + 12B v3 control header (T|L|S|ver3 = 0xC803, len=20, cc_id=0x11223344, ns=1, nr=2) + 8B AVP = 24B
     let v3_pkt: [24]u8 = [
         0x00, 0x00, 0x00, 0x00,
@@ -194,9 +194,9 @@ test("l2tp: L2TPv3 Control-over-UDP header + AVP iteration") {
     } else {
         expect_eq(true, false);
     }
-}
+});
 
-test("l2tp: L2TPv2 strict guards (bad version, control missing L/S or with O/P, truncated)") {
+test("l2tp: L2TPv2 strict guards (bad version, control missing L/S or with O/P, truncated)", () => {
     // 1. Wrong version (ver=1)
     let bad_ver: [6]u8 = [0x00, 0x01, 0, 1, 0, 2];
     expect_eq(parseL2tpv2(bad_ver[0..6]) == null, true);
@@ -216,9 +216,9 @@ test("l2tp: L2TPv2 strict guards (bad version, control missing L/S or with O/P, 
     // 5. Data with offset_size > remaining bytes
     let bad_off: [10]u8 = [0x02, 0x02, 0, 1, 0, 2, 0x00, 0x10, 0xAA, 0xBB];
     expect_eq(parseL2tpv2(bad_off[0..10]) == null, true);
-}
+});
 
-test("l2tp: L2TPv3 Control-over-UDP strict guards") {
+test("l2tp: L2TPv3 Control-over-UDP strict guards", () => {
     // Non-zero leading session_id -> rejected
     let non_zero_sid: [16]u8 = [
         0x00, 0x00, 0x00, 0x01,
@@ -242,9 +242,9 @@ test("l2tp: L2TPv3 Control-over-UDP strict guards") {
         0, 0, 0, 1, 0, 0, 0, 0,
     ];
     expect_eq(parseL2tpv3Control(big_len[0..16]) == null, true);
-}
+});
 
-test("l2tp: malformed AVP guards (length < 6 & truncated AVP)") {
+test("l2tp: malformed AVP guards (length < 6 & truncated AVP)", () => {
     // AVP length = 4 (< 6) -> error
     let it1 = L2tpAvpIter.init("\x80\x04\x00\x00\x00\x00");
     expect_eq(it1.next() == null, true);
@@ -254,4 +254,4 @@ test("l2tp: malformed AVP guards (length < 6 & truncated AVP)") {
     let it2 = L2tpAvpIter.init("\x80\x0C\x00\x00\x00\x07ab");
     expect_eq(it2.next() == null, true);
     expect_eq(it2.hasError(), true);
-}
+});

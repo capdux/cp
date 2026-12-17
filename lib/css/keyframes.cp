@@ -54,23 +54,23 @@ pub struct KeyframesName {
             !minify || !isSimpleIdent(_.value) || isReservedCssKeyword(_.value)
         );
         if (must_quote) {
-            if (_.value.len + 2 > out.*.len) return null;
-            out.*[0] = '"';
+            if (_.value.len + 2 > out.len) return null;
+            out[0] = '"';
             let i: usize = 0;
             while (i < _.value.len) {
-                out.*[1 + i] = _.value[i];
+                out[1 + i] = _.value[i];
                 i += 1;
             }
-            out.*[1 + _.value.len] = '"';
-            return out.*[0..(_.value.len + 2)];
+            out[1 + _.value.len] = '"';
+            return out[0..(_.value.len + 2)];
         }
-        if (_.value.len > out.*.len) return null;
+        if (_.value.len > out.len) return null;
         let i: usize = 0;
         while (i < _.value.len) {
-            out.*[i] = _.value[i];
+            out[i] = _.value[i];
             i += 1;
         }
-        return out.*[0.._.value.len];
+        return out[0.._.value.len];
     }
 }
 
@@ -247,13 +247,13 @@ fn parseNonNegDecimal(s: []const u8): f64? {
 }
 
 fn copyInto(out: *[]u8, s: []const u8): ([]const u8)? {
-    if (s.len > out.*.len) return null;
+    if (s.len > out.len) return null;
     let i: usize = 0;
     while (i < s.len) {
-        out.*[i] = s[i];
+        out[i] = s[i];
         i += 1;
     }
-    return out.*[0..s.len];
+    return out[0..s.len];
 }
 
 fn writeUint(out: *[]u8, pos: *usize, v: u64): bool {
@@ -270,10 +270,10 @@ fn writeUint(out: *[]u8, pos: *usize, v: u64): bool {
             n += 1;
         }
     }
-    if (pos.* + n > out.*.len) return false;
+    if (pos.* + n > out.len) return false;
     let i: usize = 0;
     while (i < n) {
-        out.*[pos.* + i] = tmp[n - 1 - i];
+        out[pos.* + i] = tmp[n - 1 - i];
         i += 1;
     }
     pos.* += n;
@@ -288,24 +288,24 @@ fn formatPercentage(pct: f64, out: *[]u8): ([]const u8)? {
     let pos: usize = 0;
     if (!writeUint(out, *pos, whole)) return null;
     if (frac > 0) {
-        if (pos + 1 > out.*.len) return null;
-        out.*[pos] = '.';
+        if (pos + 1 > out.len) return null;
+        out[pos] = '.';
         pos += 1;
         const d1 = frac / 10;
         const d2 = frac % 10;
-        if (pos + 1 > out.*.len) return null;
-        out.*[pos] = ('0' as u8) + (d1 as u8);
+        if (pos + 1 > out.len) return null;
+        out[pos] = ('0' as u8) + (d1 as u8);
         pos += 1;
         if (d2 > 0) {
-            if (pos + 1 > out.*.len) return null;
-            out.*[pos] = ('0' as u8) + (d2 as u8);
+            if (pos + 1 > out.len) return null;
+            out[pos] = ('0' as u8) + (d2 as u8);
             pos += 1;
         }
     }
-    if (pos + 1 > out.*.len) return null;
-    out.*[pos] = '%';
+    if (pos + 1 > out.len) return null;
+    out[pos] = '%';
     pos += 1;
-    return out.*[0..pos];
+    return out[0..pos];
 }
 
 fn skipWsAndComments(src: []const u8, pos: *usize): bool {
@@ -416,8 +416,8 @@ pub fn parseKeyframesRule(css_text: []const u8, stops_out: *[]KeyframeStop): Par
             if (si == sel_list.len || sel_list[si] == ',') {
                 const raw_sel = trimSpaces(sel_list[s_start..si]);
                 if (ks := KeyframeSelector.parse(raw_sel)) {
-                    if (stop_cnt >= stops_out.*.len) return null;
-                    stops_out.*[stop_cnt] = {
+                    if (stop_cnt >= stops_out.len) return null;
+                    stops_out[stop_cnt] = {
                         offset: ks.offset(),
                         selector_raw: raw_sel,
                         body_raw: body_raw,
@@ -447,14 +447,14 @@ pub fn parseKeyframesRule(css_text: []const u8, stops_out: *[]KeyframeStop): Par
 /// Stable in-place insertion sort of `stops` by ascending timeline `offset` in `[0.0, 1.0]`.
 pub fn sortStopsByOffset(stops: *[]KeyframeStop) {
     let i: usize = 1;
-    while (i < stops.*.len) {
-        const key = stops.*[i];
+    while (i < stops.len) {
+        const key = stops[i];
         let j = i;
-        while (j > 0 && key.offset < stops.*[j - 1].offset) {
-            stops.*[j] = stops.*[j - 1];
+        while (j > 0 && key.offset < stops[j - 1].offset) {
+            stops[j] = stops[j - 1];
             j -= 1;
         }
-        stops.*[j] = key;
+        stops[j] = key;
         i += 1;
     }
 }

@@ -335,3 +335,12 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 45a)
 - `cpc/src/codegen/{mod.rs,actor.rs,stmt.rs,pattern.rs,expr/{control.rs,error_flow.rs,iter_chain.rs,ops.rs,builtin.rs,call.rs}}`（已同步 `cpc_dev` 并原子部署 Release `cpc`）：新增词法作用域感知的 `local_renames`、`is_zig_primitive_ident`、`bind_local_zig_name` 与 `resolve_local_zig_name`，自动将遮蔽 Zig 原语的局部绑定重命名为 `__cp_v_<name>`，同时在 `in_type_expr_ctx`（含 `@as`/`@sizeOf`）零影响类型表达式。
+
+### 新增 (Added — 2026-12-18 Batch 46a)
+- `cap/test/testCpcTopLevelSliceConstAndOrelseStr.cp`：新增 `cpc` 顶层/容器/局部 `const X: []const T = [...]` 切片字面量 `&.{...}` 与 `(opt_slice ?? "")` 字符串 `orelse` 转型永久回归测试（2/2 PASS）。
+
+### 修改 (Changed — 2026-12-18 Batch 46a)
+- `cpc/src/codegen/{mod.rs,decl_class.rs,stmt.rs,expr/error_flow.rs}`（已同步 `cpc_dev` 并原子部署 Release `cpc`）：显式切片类型声明的数组字面量初始化统一发射 `&.{ ... }`（定长 `[N]T` 保持 `.{ ... }`）；`NullCoalesce` / `QuestionFallback` 非哨兵左值配字符串字面量右值自动包裹 `@as([]const u8, ...)`。
+
+### 修改 (Changed — 2026-12-18 Batch 47b)
+- `lib/css/keyframes.cp`、`lib/image/jxl.cp`、`lib/iot/lacp.cp`、`lib/jmespath/{eval,parser}.cp`、`lib/jq/{eval,value}.cp`、`lib/libarchive/{ar,cpio,tar}.cp`、`lib/ml/{knn,lasso,louvain,lsh}.cp`、`lib/net/ldif.cp`、`lib/obs/{junit,leef}.cp` 与 17 个 `test_{jmespath,jq,keyframes,kmp_z_algo,knn,knx,l2tp,lacp,lasso,lcov_report,ldif,leef,libarchive,lldp,louvain,lsh,lu}_production_deep.cp`：修复 **JMESPath `.Flatten` 投影规范 Bug**、**Louvain Phase 2 社区聚合缺失 Bug**、`libarchive` Zig 0.17 `trimEnd` 迁移与 17 个标准库文件，J/K/L 领域深度矩阵 **30/30 PASS**（原 11/30）。

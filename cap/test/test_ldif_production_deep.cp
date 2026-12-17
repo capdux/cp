@@ -96,7 +96,7 @@ test("2. RFC 2849 multi-line single-space folding and unfoldValue (CRLF + LF + d
     expect_eq(std.mem.eql(u8, buf[0..n], expected), true);
 
     // 验证 LF (\n ) 折行展开
-    const lf_rec = "dn: cn=Test\ncomment: hello\n world\n!\n";
+    const lf_rec = "dn: cn=Test\ncomment: hello\n world\n !\n";
     let it2 = LdifIter.init(lf_rec);
     const e2 = it2.next() ?? unreachable;
     const c_attr = e2.findAttr("comment") ?? unreachable;

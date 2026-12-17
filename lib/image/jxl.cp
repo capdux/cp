@@ -35,15 +35,15 @@ pub struct JxlInfo {
 }
 
 fn readU32Be(data: []const u8, pos: usize): u32 {
-    return (u32(data[pos]) << 24)
-        | (u32(data[pos + 1]) << 16)
-        | (u32(data[pos + 2]) << 8)
-        | u32(data[pos + 3]);
+    return ((data[pos] as u32) << 24)
+        | ((data[pos + 1] as u32) << 16)
+        | ((data[pos + 2] as u32) << 8)
+        | (data[pos + 3] as u32);
 }
 
 fn readU64Be(data: []const u8, pos: usize): u64 {
-    const hi = u64(readU32Be(data, pos));
-    const lo = u64(readU32Be(data, pos + 4));
+    const hi = readU32Be(data, pos) as u64;
+    const lo = readU32Be(data, pos + 4) as u64;
     return (hi << 32) | lo;
 }
 
@@ -94,16 +94,16 @@ struct LsbBitReader {
         if (n == 0) return 0;
         if (n > 32) return null;
         const total_bits = _.data.len * 8;
-        if (_.bit_pos > total_bits || usize(n) > total_bits - _.bit_pos) {
+        if (_.bit_pos > total_bits || (n as usize) > total_bits - _.bit_pos) {
             return null;
         }
         let acc: u32 = 0;
         let i: u32 = 0;
         while (i < n) {
             const byte_idx = _.bit_pos / 8;
-            const shift = u3(_.bit_pos % 8);
-            const bit = u32((_.data[byte_idx] >> shift) & 1);
-            acc |= bit << u5(i);
+            const shift = (_.bit_pos % 8) as u3;
+            const bit = ((_.data[byte_idx] >> shift) & 1) as u32;
+            acc |= bit << (i as u5);
             _.bit_pos += 1;
             i += 1;
         }
@@ -133,7 +133,7 @@ fn readLargeDim(br: *LsbBitReader): u32? {
 }
 
 fn widthFromRatio(height: u32, ratio: u8): u32? {
-    const h = u64(height);
+    const h = height as u64;
     let w: u64 = 0;
     if (ratio == 1) {
         w = h;
@@ -155,7 +155,7 @@ fn widthFromRatio(height: u32, ratio: u8): u32? {
     if (w == 0 || w > 0xFFFF_FFFF) {
         return null;
     }
-    return u32(w);
+    return w as u32;
 }
 
 /// 从 JPEG XL 裸码流（以 `0xFF 0x0A` 开头）解码 LSB-first `SizeHeader`
@@ -193,7 +193,7 @@ pub fn parseJxlSizeHeader(codestream: []const u8): JxlSizeHeader? {
 
     let ratio: u8 = 0;
     if (r := br.readBits(3)) {
-        ratio = u8(r);
+        ratio = r as u8;
     } else {
         return null;
     }
@@ -226,7 +226,7 @@ pub fn parseJxlSizeHeader(codestream: []const u8): JxlSizeHeader? {
         height: height,
         is_small: is_small,
         ratio: ratio,
-        bits_read: u32(br.bit_pos),
+        bits_read: br.bit_pos as u32,
     };
 }
 
@@ -277,24 +277,24 @@ pub struct JxlBoxIter {
                 return null;
             }
             const size64 = readU64Be(_.data, start + 8);
-            if (size64 < 16 || size64 > u64(rem)) {
+            if (size64 < 16 || size64 > (rem as u64)) {
                 _.failed = true;
                 _.pos = _.data.len;
                 return null;
             }
             header_len = 16;
-            total_size = usize(size64);
+            total_size = size64 as usize;
         } else if (size32 < 8) {
             _.failed = true;
             _.pos = _.data.len;
             return null;
         } else {
-            if (usize(size32) > rem) {
+            if ((size32 as usize) > rem) {
                 _.failed = true;
                 _.pos = _.data.len;
                 return null;
             }
-            total_size = usize(size32);
+            total_size = size32 as usize;
         }
 
         const payload = _.data[start + header_len .. start + total_size];

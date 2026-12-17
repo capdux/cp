@@ -64,7 +64,7 @@ pub fn encodeUstarTar(alloc: std.mem.Allocator, entries: []const ArchiveEntry): 
             hdr[156] = '5';
         } else if (entry.kind == .Symlink) {
             hdr[156] = '2';
-            const l_len = @min(entry.link_name.len, 100);
+            const l_len: usize = @min(entry.link_name.len, 100);
             @memcpy(hdr[157 .. 157 + l_len], entry.link_name[0..l_len]);
         } else {
             hdr[156] = '0';
@@ -136,7 +136,7 @@ pub fn decodeUstarTar(alloc: std.mem.Allocator, data: []const u8, limits: Archiv
             return error.InvalidChecksum;
         }
 
-        const name_part = std.mem.trimRight(u8, hdr[0..100], "\x00");
+        const name_part = std.mem.trimEnd(u8, hdr[0..100], "\x00");
         const mode = @as(u32, @truncate(parseOctalField(hdr[100..108]) catch |e| return e));
         const uid = @as(u32, @truncate(parseOctalField(hdr[108..116]) catch |e| return e));
         const gid = @as(u32, @truncate(parseOctalField(hdr[116..124]) catch |e| return e));
@@ -175,7 +175,7 @@ pub fn decodeUstarTar(alloc: std.mem.Allocator, data: []const u8, limits: Archiv
             kind = .Symlink;
         }
 
-        const link_part = std.mem.trimRight(u8, hdr[157..257], "\x00");
+        const link_part = std.mem.trimEnd(u8, hdr[157..257], "\x00");
         const owned_name = alloc.dupe(u8, name_part) catch return error.OutOfMemory;
         errdefer alloc.free(owned_name);
         const owned_data = alloc.dupe(u8, payload) catch return error.OutOfMemory;

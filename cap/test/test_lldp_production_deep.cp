@@ -51,7 +51,7 @@ fn strEq(a: []const u8, b: []const u8): bool {
     return true;
 }
 
-test("lldp: full switch/router LLDPDU round-trip + Org TLVs + End-of-LLDPDU") {
+test("lldp: full switch/router LLDPDU round-trip + Org TLVs + End-of-LLDPDU", () => {
     expect_eq(LLDP_ETHERTYPE, 0x88CC);
 
     let buf: [512]u8 = [0; 512];
@@ -128,9 +128,9 @@ test("lldp: full switch/router LLDPDU round-trip + Org TLVs + End-of-LLDPDU") {
     } else {
         expect_eq(true, false);
     }
-}
+});
 
-test("lldp: 9-bit length encoding (> 255B) round-trip for 300-byte SystemDesc") {
+test("lldp: 9-bit length encoding (> 255B) round-trip for 300-byte SystemDesc", () => {
     let long_desc: [300]u8 = [0x58; 300]; // 300 'X' bytes (0x012C -> bit 8 = 1, low byte = 0x2C)
     long_desc[0] = 0x41; // 'A'
     long_desc[299] = 0x5A; // 'Z'
@@ -155,9 +155,9 @@ test("lldp: 9-bit length encoding (> 255B) round-trip for 300-byte SystemDesc") 
     } else {
         expect_eq(true, false);
     }
-}
+});
 
-test("lldp: parseLldpOrgTlv rejects non-org or short TLV") {
+test("lldp: parseLldpOrgTlv rejects non-org or short TLV", () => {
     const non_org = LldpTlv {
         tlv_type: TLV_SYSTEM_NAME,
         length: 5,
@@ -171,9 +171,9 @@ test("lldp: parseLldpOrgTlv rejects non-org or short TLV") {
         value: "\x00\x80\xC2",
     };
     expect_eq(parseLldpOrgTlv(short_org) == null, true);
-}
+});
 
-test("lldp: mandatory first 3 TLVs ordering enforcement") {
+test("lldp: mandatory first 3 TLVs ordering enforcement", () => {
     // 1. Out-of-order: Port ID before Chassis ID -> rejected
     let buf1: [64]u8 = [0; 64];
     let w1 = LldpWriter.init(buf1[0..64]);
@@ -208,9 +208,9 @@ test("lldp: mandatory first 3 TLVs ordering enforcement") {
     } else {
         expect_eq(true, false);
     }
-}
+});
 
-test("lldp: non-zero length TLV_END, truncated header/payload & bad SystemCaps guards") {
+test("lldp: non-zero length TLV_END, truncated header/payload & bad SystemCaps guards", () => {
     // 1. Non-zero length TLV_END: type=0, length=2 -> 0x00 0x02 0xAA 0xBB
     let it_bad_end = LldpTlvIter.init("\x00\x02\xAA\xBB");
     expect_eq(it_bad_end.next() == null, true);
@@ -258,9 +258,9 @@ test("lldp: non-zero length TLV_END, truncated header/payload & bad SystemCaps g
     } else {
         expect_eq(true, false);
     }
-}
+});
 
-test("lldp: LldpWriter overflow and > 511B length guards") {
+test("lldp: LldpWriter overflow and > 511B length guards", () => {
     // 1. Buffer too small for finish End-of-LLDPDU
     let tiny: [5]u8 = [0; 5];
     let w_tiny = LldpWriter.init(tiny[0..5]);
@@ -275,4 +275,4 @@ test("lldp: LldpWriter overflow and > 511B length guards") {
     expect_eq(w_huge.writeStringTlv(TLV_SYSTEM_DESC, huge[0..520]), false);
     expect_eq(w_huge.hasError(), true);
     expect_eq(w_huge.finish() == null, true);
-}
+});

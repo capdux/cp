@@ -19,8 +19,8 @@ fn approxEq(a: f64, b: f64, eps: f64): bool {
 }
 
 test("1. All four distance metrics (Euclidean, Manhattan, Chebyshev, Cosine) exact verification", () => {
-    const a = [1.0, 2.0, 3.0];
-    const b = [4.0, 6.0, 3.0];
+    const a: [3]f64 = [1.0, 2.0, 3.0];
+    const b: [3]f64 = [4.0, 6.0, 3.0];
 
     // Euclidean: sqrt(3^2 + 4^2 + 0^2) = 5.0
     expect_eq(approxEq(distanceMetric(a[0..], b[0..], .Euclidean), 5.0, 1e-12), true);
@@ -30,11 +30,11 @@ test("1. All four distance metrics (Euclidean, Manhattan, Chebyshev, Cosine) exa
     expect_eq(approxEq(distanceMetric(a[0..], b[0..], .Chebyshev), 4.0, 1e-12), true);
 
     // Cosine: identical direction -> 0.0; orthogonal -> 1.0; opposite -> 2.0; zero vectors handled safely
-    const u = [1.0, 0.0];
-    const v_same = [5.0, 0.0];
-    const v_orth = [0.0, 3.0];
-    const v_opp = [-2.0, 0.0];
-    const v_zero = [0.0, 0.0];
+    const u: [2]f64 = [1.0, 0.0];
+    const v_same: [2]f64 = [5.0, 0.0];
+    const v_orth: [2]f64 = [0.0, 3.0];
+    const v_opp: [2]f64 = [-2.0, 0.0];
+    const v_zero: [2]f64 = [0.0, 0.0];
 
     expect_eq(approxEq(distanceMetric(u[0..], v_same[0..], .Cosine), 0.0, 1e-12), true);
     expect_eq(approxEq(distanceMetric(u[0..], v_orth[0..], .Cosine), 1.0, 1e-12), true);
@@ -45,7 +45,7 @@ test("1. All four distance metrics (Euclidean, Manhattan, Chebyshev, Cosine) exa
 
 test("2. findKNearest ascending sort order & deterministic index tie-breaking", () => {
     // 6 points at 1D coordinates; indices 1, 3, 5 all lie at distance 2.0 from query 0.0
-    const train_x = [
+    const train_x: [6]f64 = [
         5.0,  // idx 0: dist 5
         -2.0, // idx 1: dist 2
         1.0,  // idx 2: dist 1
@@ -53,11 +53,11 @@ test("2. findKNearest ascending sort order & deterministic index tie-breaking", 
         0.5,  // idx 4: dist 0.5
         -2.0, // idx 5: dist 2
     ];
-    const query = [0.0];
+    const query: [1]f64 = [0.0];
     let out: [4]Neighbor = std.mem.zeroes([4]Neighbor);
     let out_s: []Neighbor = out[0..];
 
-    const cnt = findKNearest(train_x[0..], 6, 1, query[0..], 4, .Euclidean, &out_s) ?? unreachable;
+    const cnt = findKNearest(train_x[0..], 6, 1, query[0..], 4, .Euclidean, out_s) ?? unreachable;
     expect_eq(cnt, 4 as usize);
 
     // Expected order: idx 4 (0.5), idx 2 (1.0), idx 1 (2.0), idx 3 (2.0) — idx 5 excluded by tie-break
@@ -79,58 +79,58 @@ test("3. knnClassify: Uniform vs InverseDistance weighting & exact zero-distance
     // With k = 3:
     //   Uniform voting: class 20 wins (2 votes vs 1 vote)
     //   InverseDistance voting: class 10 wins (10.0 vs 0.4)
-    const train_x = [
+    const train_x: [8]f64 = [
         0.1, 0.0,
         5.0, 0.0,
         -5.0, 0.0,
         20.0, 20.0,
     ];
     const labels: [4]i32 = [10, 20, 20, 30];
-    const query = [0.0, 0.0];
+    const query: [2]f64 = [0.0, 0.0];
 
     let scratch: [4]Neighbor = std.mem.zeroes([4]Neighbor);
     let s: []Neighbor = scratch[0..];
 
-    const pred_unif = knnClassify(train_x[0..], labels[0..], 4, 2, query[0..], 3, .Euclidean, .Uniform, &s) ?? unreachable;
+    const pred_unif = knnClassify(train_x[0..], labels[0..], 4, 2, query[0..], 3, .Euclidean, .Uniform, s) ?? unreachable;
     expect_eq(pred_unif, 20 as i32);
 
-    const pred_inv = knnClassify(train_x[0..], labels[0..], 4, 2, query[0..], 3, .Euclidean, .InverseDistance, &s) ?? unreachable;
+    const pred_inv = knnClassify(train_x[0..], labels[0..], 4, 2, query[0..], 3, .Euclidean, .InverseDistance, s) ?? unreachable;
     expect_eq(pred_inv, 10 as i32);
 
     // Exact zero-distance match on sample 3 returns 30 immediately even under Uniform k=3
-    const exact_q = [20.0, 20.0];
-    const pred_exact = knnClassify(train_x[0..], labels[0..], 4, 2, exact_q[0..], 3, .Euclidean, .Uniform, &s) ?? unreachable;
+    const exact_q: [2]f64 = [20.0, 20.0];
+    const pred_exact = knnClassify(train_x[0..], labels[0..], 4, 2, exact_q[0..], 3, .Euclidean, .Uniform, s) ?? unreachable;
     expect_eq(pred_exact, 30 as i32);
 });
 
 test("4. knnRegress: linear interpolation, InverseDistance accuracy & multi-point zero-distance average", () => {
-    // Samples on y = 2x + 1: x = [0, 1, 4, 10], y = [1, 3, 9, 21]
-    const train_x = [0.0, 1.0, 4.0, 10.0];
-    const train_y = [1.0, 3.0, 9.0, 21.0];
+    // Samples on y = 2x + 1: x = [-1, 1, 4, 10], y = [-1, 3, 9, 21]
+    const train_x: [4]f64 = [-1.0, 1.0, 4.0, 10.0];
+    const train_y: [4]f64 = [-1.0, 3.0, 9.0, 21.0];
     let scratch: [4]Neighbor = std.mem.zeroes([4]Neighbor);
     let s: []Neighbor = scratch[0..];
 
     // Query x = 2.0 with k = 2 -> neighbors x=1 (d=1, y=3) and x=4 (d=2, y=9)
-    const q = [2.0];
+    const q: [1]f64 = [2.0];
     // Uniform: (3 + 9) / 2 = 6.0
-    const y_unif = knnRegress(train_x[0..], train_y[0..], 4, 1, q[0..], 2, .Euclidean, .Uniform, &s) ?? unreachable;
+    const y_unif = knnRegress(train_x[0..], train_y[0..], 4, 1, q[0..], 2, .Euclidean, .Uniform, s) ?? unreachable;
     expect_eq(approxEq(y_unif, 6.0, 1e-12), true);
 
     // InverseDistance: (1*3 + 0.5*9) / (1 + 0.5) = 7.5 / 1.5 = 5.0 == exact 2*(2.0)+1!
-    const y_inv = knnRegress(train_x[0..], train_y[0..], 4, 1, q[0..], 2, .Euclidean, .InverseDistance, &s) ?? unreachable;
+    const y_inv = knnRegress(train_x[0..], train_y[0..], 4, 1, q[0..], 2, .Euclidean, .InverseDistance, s) ?? unreachable;
     expect_eq(approxEq(y_inv, 5.0, 1e-12), true);
 
     // Duplicate zero-distance points averaged directly: two samples at x=5.0 with y=10.0 and y=20.0 -> 15.0
-    const dup_x = [5.0, 5.0, 100.0];
-    const dup_y = [10.0, 20.0, 999.0];
-    const q_dup = [5.0];
-    const y_zero = knnRegress(dup_x[0..], dup_y[0..], 3, 1, q_dup[0..], 3, .Euclidean, .InverseDistance, &s) ?? unreachable;
+    const dup_x: [3]f64 = [5.0, 5.0, 100.0];
+    const dup_y: [3]f64 = [10.0, 20.0, 999.0];
+    const q_dup: [1]f64 = [5.0];
+    const y_zero = knnRegress(dup_x[0..], dup_y[0..], 3, 1, q_dup[0..], 3, .Euclidean, .InverseDistance, s) ?? unreachable;
     expect_eq(approxEq(y_zero, 15.0, 1e-12), true);
 });
 
 test("5. knnLeaveOneOutAccuracy: 100% accuracy on 3 well-separated clusters & exact drop on label flip", () => {
     // 15 2D samples in 3 tight, well-separated clusters (5 samples each)
-    const train_x = [
+    const train_x: [30]f64 = [
         // Cluster 0 around (0, 0)
         0.0, 0.0,   0.1, 0.2,   -0.1, 0.1,   0.2, -0.1,   -0.2, -0.1,
         // Cluster 1 around (20, 0)
@@ -155,7 +155,7 @@ test("5. knnLeaveOneOutAccuracy: 100% accuracy on 3 well-separated clusters & ex
         3,
         .Euclidean,
         .InverseDistance,
-        &s,
+        s,
     ) ?? unreachable;
     expect_eq(approxEq(acc_clean, 1.0, 1e-12), true);
 
@@ -169,42 +169,42 @@ test("5. knnLeaveOneOutAccuracy: 100% accuracy on 3 well-separated clusters & ex
         3,
         .Euclidean,
         .Uniform,
-        &s,
+        s,
     ) ?? unreachable;
     expect_eq(approxEq(acc_noisy, 14.0 / 15.0, 1e-12), true);
 });
 
 test("6. Defensive validation: k==0, k>n, dimension mismatch, undersized buffer & NaN rejection", () => {
-    const train_x = [1.0, 2.0, 3.0, 4.0];
+    const train_x: [4]f64 = [1.0, 2.0, 3.0, 4.0];
     const labels: [2]i32 = [0, 1];
-    const targets = [1.0, 2.0];
-    const q = [1.0, 2.0];
-    const q_bad_dim = [1.0];
+    const targets: [2]f64 = [1.0, 2.0];
+    const q: [2]f64 = [1.0, 2.0];
+    const q_bad_dim: [1]f64 = [1.0];
 
     let scratch: [2]Neighbor = std.mem.zeroes([2]Neighbor);
     let s: []Neighbor = scratch[0..];
     let short_s: []Neighbor = scratch[0..1];
 
     // k == 0 or k > n_samples => null
-    expect_eq(findKNearest(train_x[0..], 2, 2, q[0..], 0, .Euclidean, &s) == null, true);
-    expect_eq(findKNearest(train_x[0..], 2, 2, q[0..], 3, .Euclidean, &s) == null, true);
+    expect_eq(findKNearest(train_x[0..], 2, 2, q[0..], 0, .Euclidean, s) == null, true);
+    expect_eq(findKNearest(train_x[0..], 2, 2, q[0..], 3, .Euclidean, s) == null, true);
     // Feature mismatch & undersized buffer => null
-    expect_eq(findKNearest(train_x[0..], 2, 2, q_bad_dim[0..], 1, .Euclidean, &s) == null, true);
-    expect_eq(findKNearest(train_x[0..], 2, 2, q[0..], 2, .Euclidean, &short_s) == null, true);
+    expect_eq(findKNearest(train_x[0..], 2, 2, q_bad_dim[0..], 1, .Euclidean, s) == null, true);
+    expect_eq(findKNearest(train_x[0..], 2, 2, q[0..], 2, .Euclidean, short_s) == null, true);
     // LOO requires k <= n_samples - 1
-    expect_eq(knnLeaveOneOutAccuracy(train_x[0..], labels[0..], 2, 2, 2, .Euclidean, .Uniform, &s) == null, true);
-    expect_eq(knnLeaveOneOutAccuracy(train_x[0..], labels[0..], 1, 2, 1, .Euclidean, .Uniform, &s) == null, true);
+    expect_eq(knnLeaveOneOutAccuracy(train_x[0..], labels[0..], 2, 2, 2, .Euclidean, .Uniform, s) == null, true);
+    expect_eq(knnLeaveOneOutAccuracy(train_x[0..], labels[0..], 1, 2, 1, .Euclidean, .Uniform, s) == null, true);
 
     // NaN in query, training features, or regression targets => rejected
     const zero: f64 = 0.0;
     const nan_v = zero / zero;
-    const q_nan = [nan_v, 2.0];
-    const y_nan = [1.0, nan_v];
+    const q_nan: [2]f64 = [nan_v, 2.0];
+    const y_nan: [2]f64 = [1.0, nan_v];
 
     expect_eq(distanceMetric(q[0..], q_nan[0..], .Euclidean), -1.0);
-    expect_eq(knnClassify(train_x[0..], labels[0..], 2, 2, q_nan[0..], 1, .Euclidean, .Uniform, &s) == null, true);
-    expect_eq(knnRegress(train_x[0..], y_nan[0..], 2, 2, q[0..], 2, .Euclidean, .Uniform, &s) == null, true);
+    expect_eq(knnClassify(train_x[0..], labels[0..], 2, 2, q_nan[0..], 1, .Euclidean, .Uniform, s) == null, true);
+    expect_eq(knnRegress(train_x[0..], y_nan[0..], 2, 2, q[0..], 2, .Euclidean, .Uniform, s) == null, true);
     // Valid regression call succeeds
-    const ok_reg = knnRegress(train_x[0..], targets[0..], 2, 2, q[0..], 1, .Euclidean, .Uniform, &s) ?? unreachable;
+    const ok_reg = knnRegress(train_x[0..], targets[0..], 2, 2, q[0..], 1, .Euclidean, .Uniform, s) ?? unreachable;
     expect_eq(approxEq(ok_reg, 1.0, 1e-12), true);
 });

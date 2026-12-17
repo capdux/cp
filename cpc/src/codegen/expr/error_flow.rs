@@ -1,6 +1,18 @@
 use super::super::*;
 
 impl Codegen {
+    pub(crate) fn is_sentinel_str_type(ty: &Type) -> bool {
+        match ty {
+            Type::CStr | Type::SentinelPtr(_, _) | Type::SentinelSlice(_, _) => true,
+            Type::Ref(id) => id.sym == "cstring",
+            Type::Optional(inner) | Type::ErrorUnion(inner) | Type::BorrowType { inner, .. } => {
+                Self::is_sentinel_str_type(inner)
+            }
+            Type::ResultType { ok, .. } => Self::is_sentinel_str_type(ok),
+            _ => false,
+        }
+    }
+
     pub(crate) fn is_type_expr(&self, expr: &Expr) -> bool {
         match expr {
             Expr::TypeVal { .. } => true,
@@ -268,7 +280,14 @@ impl Codegen {
                         )
                     }
                 } else {
-                    let fb_c = self.generate_expr(fallback);
+                    let raw_fb_c = self.generate_expr(fallback);
+                    let fb_c = if matches!(&**fallback, Expr::Lit(Lit::Str(_)))
+                        && !inner_ty.as_ref().is_some_and(Self::is_sentinel_str_type)
+                    {
+                        format!("@as([]const u8, {})", raw_fb_c)
+                    } else {
+                        raw_fb_c
+                    };
                     if self.is_lib_mode {
                         if is_inner_error_and_optional {
                             format!("((({exp}) catch {fb_c}) orelse {fb_c})")
@@ -335,7 +354,14 @@ impl Codegen {
                         format!("(({}) orelse {{\n{}\n}})", l_code, body_code.trim_end())
                     }
                     _ => {
-                        let r_code = self.generate_expr(right);
+                        let raw_r_code = self.generate_expr(right);
+                        let r_code = if matches!(&**right, Expr::Lit(Lit::Str(_)))
+                            && !l_ty.as_ref().is_some_and(Self::is_sentinel_str_type)
+                        {
+                            format!("@as([]const u8, {})", raw_r_code)
+                        } else {
+                            raw_r_code
+                        };
                         let r_trimmed = r_code.trim();
                         let is_rhs_noreturn = r_trimmed == "unreachable"
                             || r_trimmed.starts_with("@panic(")

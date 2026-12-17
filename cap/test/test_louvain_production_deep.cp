@@ -30,7 +30,7 @@ fn buildRingOfCliques(
     let cursor: usize = 0;
     let u: usize = 0;
     while (u < n) {
-        row_ptr.*[u] = cursor;
+        row_ptr[u] = cursor;
         const c = u / clique_size;
         const local = u % clique_size;
         const c_start = c * clique_size;
@@ -39,8 +39,8 @@ fn buildRingOfCliques(
         let v: usize = c_start;
         while (v < c_start + clique_size) {
             if (v != u) {
-                col_idx.*[cursor] = v;
-                weights.*[cursor] = intra_w;
+                col_idx[cursor] = v;
+                weights[cursor] = intra_w;
                 cursor += 1;
             }
             v += 1;
@@ -50,20 +50,20 @@ fn buildRingOfCliques(
         if (num_cliques > 1 && bridge_w > 0.0) {
             if (local == clique_size - 1) {
                 const next_c = (c + 1) % num_cliques;
-                col_idx.*[cursor] = next_c * clique_size;
-                weights.*[cursor] = bridge_w;
+                col_idx[cursor] = next_c * clique_size;
+                weights[cursor] = bridge_w;
                 cursor += 1;
             }
             if (local == 0) {
                 const prev_c = (c + num_cliques - 1) % num_cliques;
-                col_idx.*[cursor] = prev_c * clique_size + (clique_size - 1);
-                weights.*[cursor] = bridge_w;
+                col_idx[cursor] = prev_c * clique_size + (clique_size - 1);
+                weights[cursor] = bridge_w;
                 cursor += 1;
             }
         }
         u += 1;
     }
-    row_ptr.*[n] = cursor;
+    row_ptr[n] = cursor;
     return cursor;
 }
 
@@ -125,7 +125,7 @@ test("1. Two 5-cliques joined by a weak bridge: Louvain finds 2 communities with
     };
     let comm_out: []usize = comm_arr[0..];
 
-    const res = louvainDetect(g, LouvainConfig.default(), &comm_out, &ws) ?? unreachable;
+    const res = louvainDetect(g, LouvainConfig.default(), comm_out, &ws) ?? unreachable;
     expect_eq(res.num_communities, 2);
     expect_eq(res.modularity > 0.4, true);
 
@@ -145,7 +145,7 @@ test("1. Two 5-cliques joined by a weak bridge: Louvain finds 2 communities with
     let mod_tot: [10]f64 = std.mem.zeroes([10]f64);
     let mod_in_s: []f64 = mod_in[0..];
     let mod_tot_s: []f64 = mod_tot[0..];
-    const q_check = computeModularity(g, comm_arr[0..], 1.0, &mod_in_s, &mod_tot_s) ?? unreachable;
+    const q_check = computeModularity(g, comm_arr[0..], 1.0, mod_in_s, mod_tot_s) ?? unreachable;
     expect_eq(absF64(q_check - res.modularity) < 1.0e-12, true);
 
     // Label propagation also recovers the 2 communities cleanly.
@@ -155,7 +155,7 @@ test("1. Two 5-cliques joined by a weak bridge: Louvain finds 2 communities with
     let lpa_lbl_s: []usize = lpa_lbl[0..];
     let lpa_w_s: []f64 = lpa_w[0..];
     let lpa_t_s: []usize = lpa_t[0..];
-    const lpa_comms = labelPropagation(g, 20, &lpa_lbl_s, &lpa_w_s, &lpa_t_s) ?? unreachable;
+    const lpa_comms = labelPropagation(g, 20, lpa_lbl_s, lpa_w_s, lpa_t_s) ?? unreachable;
     expect_eq(lpa_comms, 2);
     expect_eq(lpa_lbl[0] != lpa_lbl[5], true);
 });
@@ -169,7 +169,7 @@ test("2. Three-community weighted modular graph: exact recovery of all 3 communi
     let ci_s: []usize = ci_arr[0..];
     let w_s: []f64 = w_arr[0..];
 
-    const nnz = buildRingOfCliques(3, 4, 2.0, 0.1, &rp_s, &ci_s, &w_s);
+    const nnz = buildRingOfCliques(3, 4, 2.0, 0.1, rp_s, ci_s, w_s);
     const g = WeightedGraph {
         num_nodes: 12,
         row_ptr: rp_arr[0..13],
@@ -193,7 +193,7 @@ test("2. Three-community weighted modular graph: exact recovery of all 3 communi
     };
     let comm_out: []usize = comm_arr[0..];
 
-    const res = louvainDetect(g, LouvainConfig.default(), &comm_out, &ws) ?? unreachable;
+    const res = louvainDetect(g, LouvainConfig.default(), comm_out, &ws) ?? unreachable;
     expect_eq(res.num_communities, 3);
     expect_eq(res.modularity > 0.6, true);
 
@@ -218,7 +218,7 @@ test("3. Resolution parameter control: low resolution merges, high resolution sp
     let ci_s: []usize = ci_arr[0..];
     let w_s: []f64 = w_arr[0..];
 
-    const nnz = buildRingOfCliques(3, 4, 1.0, 0.25, &rp_s, &ci_s, &w_s);
+    const nnz = buildRingOfCliques(3, 4, 1.0, 0.25, rp_s, ci_s, w_s);
     const g = WeightedGraph {
         num_nodes: 12,
         row_ptr: rp_arr[0..13],
@@ -244,17 +244,17 @@ test("3. Resolution parameter control: low resolution merges, high resolution sp
     // Low resolution merges into 1 community
     let cfg_low = LouvainConfig.default();
     cfg_low.resolution = 0.05;
-    const res_low = louvainDetect(g, cfg_low, &comm_out, &ws) ?? unreachable;
+    const res_low = louvainDetect(g, cfg_low, comm_out, &ws) ?? unreachable;
     expect_eq(res_low.num_communities, 1);
 
     // Standard resolution discovers 3 communities
-    const res_mid = louvainDetect(g, LouvainConfig.default(), &comm_out, &ws) ?? unreachable;
+    const res_mid = louvainDetect(g, LouvainConfig.default(), comm_out, &ws) ?? unreachable;
     expect_eq(res_mid.num_communities, 3);
 
     // Very high resolution splits into finer communities (> 3)
     let cfg_high = LouvainConfig.default();
     cfg_high.resolution = 12.0;
-    const res_high = louvainDetect(g, cfg_high, &comm_out, &ws) ?? unreachable;
+    const res_high = louvainDetect(g, cfg_high, comm_out, &ws) ?? unreachable;
     expect_eq(res_high.num_communities > 3, true);
 });
 
@@ -266,7 +266,7 @@ test("4. Edge topologies: single complete clique K5 and isolated edgeless graph"
     let rp_s: []usize = rp_k5[0..];
     let ci_s: []usize = ci_k5[0..];
     let w_s: []f64 = w_k5[0..];
-    const nnz = buildRingOfCliques(1, 5, 1.0, 0.0, &rp_s, &ci_s, &w_s);
+    const nnz = buildRingOfCliques(1, 5, 1.0, 0.0, rp_s, ci_s, w_s);
     const g_k5 = WeightedGraph {
         num_nodes: 5,
         row_ptr: rp_k5[0..6],
@@ -289,7 +289,7 @@ test("4. Edge topologies: single complete clique K5 and isolated edgeless graph"
     };
     let comm_out: []usize = comm_arr[0..];
 
-    const res_k5 = louvainDetect(g_k5, LouvainConfig.default(), &comm_out, &ws) ?? unreachable;
+    const res_k5 = louvainDetect(g_k5, LouvainConfig.default(), comm_out, &ws) ?? unreachable;
     expect_eq(res_k5.num_communities, 1);
     expect_eq(absF64(res_k5.modularity) < 1.0e-12, true);
 
@@ -304,7 +304,7 @@ test("4. Edge topologies: single complete clique K5 and isolated edgeless graph"
         weights: w_iso[0..],
     };
     expect_eq(g_iso.validate(), true);
-    const res_iso = louvainDetect(g_iso, LouvainConfig.default(), &comm_out, &ws) ?? unreachable;
+    const res_iso = louvainDetect(g_iso, LouvainConfig.default(), comm_out, &ws) ?? unreachable;
     expect_eq(res_iso.num_communities, 5);
     expect_eq(res_iso.modularity == 0.0, true);
     expect_eq(res_iso.moves, 0);
@@ -361,24 +361,24 @@ test("5. Defensive guards: invalid CSR, negative/NaN weights, invalid resolution
     let comm_out: []usize = comm_arr[0..];
     let comm_out_short: []usize = comm_short[0..];
 
-    expect_eq(louvainDetect(g_bad_rp, LouvainConfig.default(), &comm_out, &ws) == null, true);
-    expect_eq(louvainDetect(g_neg, LouvainConfig.default(), &comm_out, &ws) == null, true);
-    expect_eq(louvainDetect(g_nan, LouvainConfig.default(), &comm_out, &ws) == null, true);
-    expect_eq(louvainDetect(g_ok, LouvainConfig.default(), &comm_out_short, &ws) == null, true);
+    expect_eq(louvainDetect(g_bad_rp, LouvainConfig.default(), comm_out, &ws) == null, true);
+    expect_eq(louvainDetect(g_neg, LouvainConfig.default(), comm_out, &ws) == null, true);
+    expect_eq(louvainDetect(g_nan, LouvainConfig.default(), comm_out, &ws) == null, true);
+    expect_eq(louvainDetect(g_ok, LouvainConfig.default(), comm_out_short, &ws) == null, true);
 
     let bad_cfg = LouvainConfig.default();
     bad_cfg.resolution = -0.5;
-    expect_eq(louvainDetect(g_ok, bad_cfg, &comm_out, &ws) == null, true);
+    expect_eq(louvainDetect(g_ok, bad_cfg, comm_out, &ws) == null, true);
     bad_cfg.resolution = nan_f;
-    expect_eq(louvainDetect(g_ok, bad_cfg, &comm_out, &ws) == null, true);
+    expect_eq(louvainDetect(g_ok, bad_cfg, comm_out, &ws) == null, true);
 
     let mod_in_s: []f64 = cw_arr[0..];
     let mod_tot_s: []f64 = tot_arr[0..];
-    expect_eq(computeModularity(g_neg, comm_arr[0..], 1.0, &mod_in_s, &mod_tot_s) == null, true);
-    expect_eq(computeModularity(g_ok, comm_arr[0..], -1.0, &mod_in_s, &mod_tot_s) == null, true);
+    expect_eq(computeModularity(g_neg, comm_arr[0..], 1.0, mod_in_s, mod_tot_s) == null, true);
+    expect_eq(computeModularity(g_ok, comm_arr[0..], -1.0, mod_in_s, mod_tot_s) == null, true);
 
     let lpa_w_s: []f64 = cw_arr[0..];
     let lpa_t_s: []usize = touched_arr[0..];
-    expect_eq(labelPropagation(g_bad_ci, 10, &comm_out, &lpa_w_s, &lpa_t_s) == null, true);
-    expect_eq(labelPropagation(g_ok, 10, &comm_out_short, &lpa_w_s, &lpa_t_s) == null, true);
+    expect_eq(labelPropagation(g_bad_ci, 10, comm_out, lpa_w_s, lpa_t_s) == null, true);
+    expect_eq(labelPropagation(g_ok, 10, comm_out_short, lpa_w_s, lpa_t_s) == null, true);
 });

@@ -153,7 +153,7 @@ test("3. Matrix inverse A * A^-1 == I and A^-1 * A == I", () => {
                 prod_l = prod_l + inv[i * 4 + k] * a[k * 4 + j];
                 k += 1;
             }
-            const target = if (i == j) 1.0 else 0.0;
+            const target: f64 = if (i == j) 1.0 else 0.0;
             expect_eq(absDiff(prod_r, target) < 1.0e-12, true);
             expect_eq(absDiff(prod_l, target) < 1.0e-12, true);
             j += 1;

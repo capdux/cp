@@ -318,3 +318,13 @@
 
 - **思路**：在 `Codegen` 引入块级保存/恢复的 `local_renames`，为 `u0`..`u65535`/`i0`..`i65535`/`f16`..`f128`/`c_*` 等全部 Zig 原语名局部变量/形参/捕获统一生成 `__cp_v_<name>`，并在 `in_type_expr_ctx`（补全 `@as`）保护类型位置原样输出，彻底消灭 14+ 处反复出现的 `name shadows primitive` 编译报错。
 - **验证**：Release `cpc` 原子部署生效，`testCpcLocalPrimitiveShadowing.cp` (3/3) + `test_fnv` (5/5) + `test_ebml` (5/5) 全绿，已提交推送。
+
+## 2026-12-18 (Batch 46a) — `cpc` 顶层切片常量 `&.{...}` & `(opt ?? "")` 字符串 `orelse` 转型修复
+
+- **思路**：在 `mod.rs`/`decl_class.rs`/`stmt.rs` 对显式切片类型常量补齐 `&` 前缀避免 Zig 0.17 数组初始化语法报错；在 `error_flow.rs` 对非哨兵可选切片的 `?? ""` / `? ""` 右值自动包裹 `@as([]const u8, ...)` 消除 `*const [0:0]u8` 与 `[]const u8` 冲突。
+- **验证**：Release `cpc` 原子部署生效，`testCpcTopLevelSliceConstAndOrelseStr.cp` (2/2) + `test_highlight` (5/5) + `test_icc` (5/5) 全绿，已提交推送。
+
+## 2026-12-18 (Batch 47b) — J/K/L Domain (JQ/JMESPath/KMP/KNN/Louvain/LSH/Lucene/LUKS) (30/30) 深度套件全绿
+
+- **思路**：清扫 30 个 J/K/L 领域深度套件（原 11/30 → **30/30 PASS**），捕获并修复 **JMESPath `.Flatten` 投影算法 Bug** 与 **Louvain Phase 2 社区聚合缺失**，并完成 17 个标准库文件（含 `libarchive` Zig 0.17 `trimEnd`、`jq`/`knn`/`lasso`/`lsh`/`jxl`/`ldif`/`junit`/`leef`）与 17 个测试套件加固。
+- **验证**：30 个深度套件联合跑测 **30/30 PASS**（21.8s），已提交推送。

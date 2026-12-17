@@ -491,7 +491,7 @@ fn inspectCaseBody(body: []const u8, out_case: *JunitCase) {
             continue;
         }
 
-        let tag_name = body[0..0];
+        let tag_name: []const u8 = body[0..0];
         let outcome = JunitOutcome.passed;
         if (matchOpenTag(body, pos, "failure")) {
             tag_name = "failure";
@@ -593,7 +593,7 @@ pub struct JunitSuiteIter {
             const attr_end = if (self_closing) (gt - 1) else gt;
             const attrs = _.data[tag_start + 10..attr_end];
 
-            let raw_body = _.data[0..0];
+            let raw_body: []const u8 = _.data[0..0];
             if (self_closing) {
                 _.pos = gt + 1;
             } else {

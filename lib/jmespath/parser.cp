@@ -2,6 +2,8 @@
 const std = @import("std");
 import { MAX_DEPTH, JmesError, JmesValue, parseJson } from "./value.cp";
 
+type JmesNodePtr = *JmesNode;
+
 pub const CompareOp = enum {
     Eq,
     Ne,
@@ -549,7 +551,7 @@ const ExprParser = struct {
         errdefer _.alloc.free(name);
         if (depth > MAX_DEPTH) return JmesError.MaxDepthExceeded;
         _.pos += 1; // '('
-        let args = std.ArrayList(*JmesNode).empty;
+        let args = std.ArrayList(JmesNodePtr).empty;
         errdefer {
             for (a of args.items) {
                 _.destroyNode(a);
@@ -689,7 +691,7 @@ const ExprParser = struct {
     fn parseMultiSelectList(*_, depth: usize): JmesError!*JmesNode {
         if (depth > MAX_DEPTH) return JmesError.MaxDepthExceeded;
         _.pos += 1; // '['
-        let items = std.ArrayList(*JmesNode).empty;
+        let items = std.ArrayList(JmesNodePtr).empty;
         errdefer {
             for (it of items.items) {
                 _.destroyNode(it);

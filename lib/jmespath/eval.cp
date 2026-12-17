@@ -128,7 +128,7 @@ fn mapProjection(alloc: std.mem.Allocator, list_val: JmesValue, rhs: *const Jmes
 fn evalIndexOrSub(alloc: std.mem.Allocator, left_node: *const JmesNode, right_node: *const JmesNode, data: JmesValue, depth: usize): JmesError!JmesValue {
     let left_val = evalNode(alloc, left_node, data, depth + 1)?;
     defer left_val.deinit(alloc);
-    if (isProjectionNode(left_node)) {
+    if (isProjectionNode(left_node) and right_node.* != .Flatten) {
         return mapProjection(alloc, left_val, right_node, depth);
     }
     return evalNode(alloc, right_node, left_val, depth + 1);

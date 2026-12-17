@@ -180,8 +180,25 @@ impl Codegen {
                             };
                             let saved_container_const = self.in_container_const;
                             self.in_container_const = true;
-                            let init_str = self.generate_expr(init);
+                            let raw_init = self.generate_expr(init);
                             self.in_container_const = saved_container_const;
+                            let is_slice_ty = matches!(
+                                &var.ty,
+                                Some(Type::Array(_)) | Some(Type::SentinelSlice(_, _))
+                            ) || matches!(
+                                &var.ty,
+                                Some(Type::BorrowType { inner, .. })
+                                    if matches!(&**inner, Type::Array(_))
+                            ) || ty_str.starts_with(": []");
+                            let init_str = if is_slice_ty
+                                && !matches!(&var.ty, Some(Type::FixedArray(_, _)))
+                                && matches!(init, Expr::Array(_))
+                                && raw_init.starts_with(".{")
+                            {
+                                format!("&{}", raw_init)
+                            } else {
+                                raw_init
+                            };
                             return format!(
                                 "{}{}{} {}{} = {};",
                                 pub_prefix, tls_prefix, kw, ident.sym, ty_str, init_str

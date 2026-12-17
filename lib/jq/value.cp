@@ -56,8 +56,8 @@ pub struct JqValue {
         return .{ .tag = .Float, .float_val = v };
     }
 
-    pub static fn stringVal(alloc: std.mem.Allocator, s: []const u8): !JqValue {
-        const dup = try alloc.dupe(u8, s);
+    pub static fn stringVal(alloc: std.mem.Allocator, s: []const u8): JqError!JqValue {
+        const dup = alloc.dupe(u8, s) catch return JqError.OutOfMemory;
         return .{ .tag = .String, .str_val = dup };
     }
 
@@ -285,13 +285,13 @@ pub struct JqValue {
     }
 }
 
-pub fn freeValues(alloc: std.mem.Allocator, values: *[]JqValue) {
+pub fn freeValues(alloc: std.mem.Allocator, values: []JqValue) {
     let i: usize = 0;
-    while (i < values.*.len) {
-        values.*[i].deinit(alloc);
+    while (i < values.len) {
+        values[i].deinit(alloc);
         i += 1;
     }
-    if (values.*.len > 0) alloc.free(values.*);
+    if (values.len > 0) alloc.free(values);
 }
 
 struct JsonParser {
@@ -465,7 +465,7 @@ struct JsonParser {
 
         const num_str = _.src[start.._.pos];
         if (!is_float) {
-            if (iv := std.fmt.parseInt(i64, num_str, 10)) {
+            if (iv := std.fmt.parseInt(i64, num_str, 10) catch null) {
                 return JqValue.intVal(iv);
             } else {
                 const fv = std.fmt.parseFloat(f64, num_str) catch return JqError.InvalidJson;

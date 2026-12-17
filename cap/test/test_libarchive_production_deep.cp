@@ -19,7 +19,7 @@ import {
 } from "cap:libarchive";
 import cap from "cap";
 
-test("libarchive magic detection and truncated/malformed header rejection") {
+test("libarchive magic detection and truncated/malformed header rejection", () => {
     expect_eq(detectArchiveFormat("!<arch>\nrest"), ArchiveFormat.Ar);
     expect_eq(detectArchiveFormat("070701rest"), ArchiveFormat.CpioNewc);
     expect_eq(detectArchiveFormat("070702rest"), ArchiveFormat.CpioCrc);
@@ -54,15 +54,17 @@ test("libarchive magic detection and truncated/malformed header rejection") {
     expect_eq(ar_magic_ok, true);
 
     let cpio_magic_ok = false;
-    * = decodeCpioNewc(alloc, "999999" ++ ("0" ** 104), limits) catch |e| {
+    let bad_cpio: [110]u8 = ['0'; 110];
+    @memcpy(bad_cpio[0..6], "999999");
+    * = decodeCpioNewc(alloc, bad_cpio[0..], limits) catch |e| {
         if (e == ArchiveError.InvalidMagic) {
             cpio_magic_ok = true;
         }
     };
     expect_eq(cpio_magic_ok, true);
-}
+});
 
-test("libarchive unix ar encode/decode roundtrip with odd/even padding and GNU longnames") {
+test("libarchive unix ar encode/decode roundtrip with odd/even padding and GNU longnames", () => {
     const alloc = std.testing.allocator;
     const entries: [3]ArchiveEntry = [
         ArchiveEntry{ .name = "odd.txt", .data = "abc", .mode = 0o100644, .uid = 1000, .gid = 1000, .mtime = 1700000000 },
@@ -86,9 +88,9 @@ test("libarchive unix ar encode/decode roundtrip with odd/even padding and GNU l
     expect_eq(std.mem.eql(u8, decoded[1].data, "1234"), true);
     expect_eq(std.mem.eql(u8, decoded[2].name, "very_long_member_filename_exceeding_15_bytes.o"), true);
     expect_eq(std.mem.eql(u8, decoded[2].data, "payload_long"), true);
-}
+});
 
-test("libarchive svr4 cpio newc encode/decode roundtrip with dirs, modes, 4-byte align, TRAILER") {
+test("libarchive svr4 cpio newc encode/decode roundtrip with dirs, modes, 4-byte align, TRAILER", () => {
     const alloc = std.testing.allocator;
     const entries: [3]ArchiveEntry = [
         ArchiveEntry{ .name = "etc", .data = "", .mode = 0o755, .kind = .Directory },
@@ -114,9 +116,9 @@ test("libarchive svr4 cpio newc encode/decode roundtrip with dirs, modes, 4-byte
     expect_eq(decoded[1].gid, 20);
     expect_eq(std.mem.eql(u8, decoded[2].name, "bin/app"), true);
     expect_eq(std.mem.eql(u8, decoded[2].data, "XYZ"), true);
-}
+});
 
-test("libarchive path traversal, null-byte, bomb limits, and ustar tar guard") {
+test("libarchive path traversal, null-byte, bomb limits, and ustar tar guard", () => {
     const alloc = std.testing.allocator;
 
     let trav_err = false;
@@ -157,9 +159,9 @@ test("libarchive path traversal, null-byte, bomb limits, and ustar tar guard") {
         if (e == ArchiveError.SizeLimitExceeded) too_big = true;
     };
     expect_eq(too_big, true);
-}
+});
 
-test("libarchive cap.libarchive dynamic mount and zero-leak verification") {
+test("libarchive cap.libarchive dynamic mount and zero-leak verification", () => {
     const alloc = std.testing.allocator;
     const la = cap.libarchive;
 
@@ -175,4 +177,4 @@ test("libarchive cap.libarchive dynamic mount and zero-leak verification") {
     expect_eq(decoded.len, 1);
     expect_eq(std.mem.eql(u8, decoded[0].name, "mount.txt"), true);
     expect_eq(std.mem.eql(u8, decoded[0].data, "cap.libarchive works!"), true);
-}
+});

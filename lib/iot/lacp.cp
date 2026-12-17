@@ -41,12 +41,12 @@ fn readBeU16(data: []const u8, off: usize): u16 {
 }
 
 fn writeBeU16(buf: *[]u8, off: usize, v: u16) {
-    buf.*[off] = ((v >> 8) & 0xFF) as u8;
-    buf.*[off + 1] = (v & 0xFF) as u8;
+    buf[off] = ((v >> 8) & 0xFF) as u8;
+    buf[off + 1] = (v & 0xFF) as u8;
 }
 
 fn readMac(data: []const u8, off: usize): [6]u8 {
-    return [
+    const mac: [6]u8 = [
         data[off],
         data[off + 1],
         data[off + 2],
@@ -54,6 +54,7 @@ fn readMac(data: []const u8, off: usize): [6]u8 {
         data[off + 4],
         data[off + 5],
     ];
+    return mac;
 }
 
 /// LACP Actor / Partner 对端状态信息
@@ -176,51 +177,51 @@ pub fn parseLacp(data: []const u8): LacpPdu? {
 
 /// 零分配编码标准 110 字节 LACPDU；目标缓冲不足 110 字节时返回 `null`
 pub fn encodeLacp(pdu: LacpPdu, out: *[]u8): usize? {
-    if (out.*.len < LACP_MIN_LEN) {
+    if (out.len < LACP_MIN_LEN) {
         return null;
     }
     // 清零 110 字节（自动填充所有 Reserved 区域及 Terminator TLV）
     let i: usize = 0;
     while (i < LACP_MIN_LEN) {
-        out.*[i] = 0;
+        out[i] = 0;
         i += 1;
     }
 
     // Header
-    out.*[0] = LACP_SUBTYPE;
-    out.*[1] = LACP_VERSION;
+    out[0] = LACP_SUBTYPE;
+    out[1] = LACP_VERSION;
 
     // Actor Information TLV (offset 2..22)
-    out.*[2] = TLV_ACTOR;
-    out.*[3] = TLV_ACTOR_LEN;
+    out[2] = TLV_ACTOR;
+    out[3] = TLV_ACTOR_LEN;
     writeBeU16(out, 4, pdu.actor.system_priority);
     let m: usize = 0;
     while (m < 6) {
-        out.*[6 + m] = pdu.actor.system_id[m];
+        out[6 + m] = pdu.actor.system_id[m];
         m += 1;
     }
     writeBeU16(out, 12, pdu.actor.key);
     writeBeU16(out, 14, pdu.actor.port_priority);
     writeBeU16(out, 16, pdu.actor.port_number);
-    out.*[18] = pdu.actor.state;
+    out[18] = pdu.actor.state;
 
     // Partner Information TLV (offset 22..42)
-    out.*[22] = TLV_PARTNER;
-    out.*[23] = TLV_PARTNER_LEN;
+    out[22] = TLV_PARTNER;
+    out[23] = TLV_PARTNER_LEN;
     writeBeU16(out, 24, pdu.partner.system_priority);
     m = 0;
     while (m < 6) {
-        out.*[26 + m] = pdu.partner.system_id[m];
+        out[26 + m] = pdu.partner.system_id[m];
         m += 1;
     }
     writeBeU16(out, 32, pdu.partner.key);
     writeBeU16(out, 34, pdu.partner.port_priority);
     writeBeU16(out, 36, pdu.partner.port_number);
-    out.*[38] = pdu.partner.state;
+    out[38] = pdu.partner.state;
 
     // Collector Information TLV (offset 42..58)
-    out.*[42] = TLV_COLLECTOR;
-    out.*[43] = TLV_COLLECTOR_LEN;
+    out[42] = TLV_COLLECTOR;
+    out[43] = TLV_COLLECTOR_LEN;
     writeBeU16(out, 44, pdu.collector_max_delay);
 
     // Terminator TLV (offset 58..60) = 0x00, 0x00 + 50B Reserved (60..110) = 0

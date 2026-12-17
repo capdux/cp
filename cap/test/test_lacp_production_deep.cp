@@ -57,7 +57,7 @@ test("1. Standard LACPDU encode/parse roundtrip (110B) with Actor, Partner & Col
 
     let buf: [124]u8 = [0xFF; 124];
     let out: []u8 = buf[0..124];
-    const n = encodeLacp(pdu, *out) ?? unreachable;
+    const n = encodeLacp(pdu, out) ?? unreachable;
     expect_eq(n, LACP_MIN_LEN);
 
     // 验证所有 Reserved 尾部被正确清零
@@ -193,7 +193,7 @@ test("4. Output buffer too small rejected by encodeLacp", () => {
     };
     let small: [109]u8 = [0; 109];
     let s: []u8 = small[0..109];
-    expect_eq(encodeLacp(pdu, *s) == null, true);
+    expect_eq(encodeLacp(pdu, s) == null, true);
 });
 
 test("5. Malformed LACPDU defense: truncated, bad subtype/version, corrupt TLV type/len", () => {

@@ -4,7 +4,7 @@ import * as jq from "cap:jq";
 import cap from "cap";
 const std = @import("std");
 
-test("jq nested fields, negative index, slice, optional and alternative operator") {
+test("jq nested fields, negative index, slice, optional and alternative operator", () => {
     const alloc = std.testing.allocator;
     const data = "{\"user\":{\"name\":\"alice\",\"tags\":[\"a\",\"b\",\"c\",\"d\"]},\"flag\":false}";
 
@@ -31,9 +31,9 @@ test("jq nested fields, negative index, slice, optional and alternative operator
     const r6 = try jq.runJqJson(alloc, "empty // \"recovered\"", data);
     defer alloc.free(r6);
     expect_eq(std.mem.eql(u8, r6, "\"recovered\""), true);
-}
+});
 
-test("jq stream expansion, select pipeline, object shorthand and array collect") {
+test("jq stream expansion, select pipeline, object shorthand and array collect", () => {
     const alloc = std.testing.allocator;
     const data = "[{\"name\":\"alice\",\"score\":92,\"role\":\"eng\"},{\"name\":\"bob\",\"score\":74,\"role\":\"ops\"},{\"name\":\"carol\",\"score\":88,\"role\":\"eng\"}]";
 
@@ -48,9 +48,9 @@ test("jq stream expansion, select pipeline, object shorthand and array collect")
     const r3 = try jq.runJqJson(alloc, "[1, 2] | [.[] * 10]", "null");
     defer alloc.free(r3);
     expect_eq(std.mem.eql(u8, r3, "[10,20]"), true);
-}
+});
 
-test("jq builtins: map, keys, length, has, contains, unique, sort, reverse, type, values") {
+test("jq builtins: map, keys, length, has, contains, unique, sort, reverse, type, values", () => {
     const alloc = std.testing.allocator;
 
     const r_map = try jq.runJqJson(alloc, "map(. + 1)", "[1,2,3]");
@@ -88,9 +88,9 @@ test("jq builtins: map, keys, length, has, contains, unique, sort, reverse, type
     const r_vals = try jq.runJqJson(alloc, "[.[] | values]", "[1,null,2,false,null,3]");
     defer alloc.free(r_vals);
     expect_eq(std.mem.eql(u8, r_vals, "[1,2,false,3]"), true);
-}
+});
 
-test("jq error handling: syntax error, type error, division by zero, max_depth and output limit") {
+test("jq error handling: syntax error, type error, division by zero, max_depth and output limit", () => {
     const alloc = std.testing.allocator;
 
     // Syntax error
@@ -118,12 +118,12 @@ test("jq error handling: syntax error, type error, division by zero, max_depth a
     }
     try std.testing.expectError(jq.JqError.MaxDepthExceeded, jq.parseJson(alloc, deep_buf.items));
 
-    // Output limit DoS guard (> 65536 outputs via comma cartesian explosion)
-    const boom = "[1,2,3,4] | (.,.) | (.,.) | (.,.) | (.,.) | (.,.) | (.,.) | (.,.) | (.,.) | (.,.) | (.,.) | (.,.) | (.,.) | (.,.) | (.,.) | (.,.)";
+    // Output limit DoS guard (> 65536 outputs via comma cartesian explosion: 2^17 = 131072)
+    const boom = "[1,2,3,4] | (.,.) | (.,.) | (.,.) | (.,.) | (.,.) | (.,.) | (.,.) | (.,.) | (.,.) | (.,.) | (.,.) | (.,.) | (.,.) | (.,.) | (.,.) | (.,.) | (.,.)";
     try std.testing.expectError(jq.JqError.OutputLimitExceeded, jq.runJqJson(alloc, boom, "null"));
-}
+});
 
-test("jq cap.jq dynamic mount and zero-leak roundtrip with testing.allocator") {
+test("jq cap.jq dynamic mount and zero-leak roundtrip with testing.allocator", () => {
     const alloc = std.testing.allocator;
     const raw = "{\"items\":[{\"id\":1,\"ok\":true},{\"id\":2,\"ok\":false}],\"meta\":{\"v\":2}}";
 
@@ -134,10 +134,10 @@ test("jq cap.jq dynamic mount and zero-leak roundtrip with testing.allocator") {
     defer expr.deinit(alloc);
 
     let out = try cap.jq.runJq(alloc, &expr, parsed);
-    defer cap.jq.freeValues(alloc, &out);
+    defer cap.jq.freeValues(alloc, out);
 
     expect_eq(out.len, 1);
     const json_str = try cap.jq.stringifyJson(alloc, out[0]);
     defer alloc.free(json_str);
     expect_eq(std.mem.eql(u8, json_str, "{\"ids\":[1],\"ver\":2}"), true);
-}
+});

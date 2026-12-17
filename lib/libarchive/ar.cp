@@ -136,7 +136,7 @@ pub fn decodeAr(alloc: std.mem.Allocator, data: []const u8, limits: ArchiveLimit
             return error.InvalidHeader;
         }
 
-        const raw_name = std.mem.trimRight(u8, hdr[0..16], " ");
+        const raw_name = std.mem.trimEnd(u8, hdr[0..16], " ");
         const mtime = parseTrimmedUint(hdr[16..28], 10) catch |e| return e;
         const uid = @as(u32, @truncate(parseTrimmedUint(hdr[28..34], 10) catch |e| return e));
         const gid = @as(u32, @truncate(parseTrimmedUint(hdr[34..40], 10) catch |e| return e));
@@ -187,7 +187,7 @@ pub fn decodeAr(alloc: std.mem.Allocator, data: []const u8, limits: ArchiveLimit
             if (bsd_len > payload.len) {
                 return error.TruncatedHeader;
             }
-            resolved_name = std.mem.trimRight(u8, payload[0..bsd_len], "\x00");
+            resolved_name = std.mem.trimEnd(u8, payload[0..bsd_len], "\x00");
             actual_payload = payload[bsd_len..];
         } else if (raw_name.len > 0 && raw_name[raw_name.len - 1] == '/') {
             resolved_name = raw_name[0 .. raw_name.len - 1];

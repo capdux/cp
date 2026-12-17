@@ -120,10 +120,10 @@ fn maxHeapSiftUp(heap: *[]Neighbor, start_idx: usize) {
     let idx = start_idx;
     while (idx > 0) {
         const parent = (idx - 1) >> 1;
-        if (neighborWorse(heap.*[idx], heap.*[parent])) {
-            const tmp = heap.*[idx];
-            heap.*[idx] = heap.*[parent];
-            heap.*[parent] = tmp;
+        if (neighborWorse(heap[idx], heap[parent])) {
+            const tmp = heap[idx];
+            heap[idx] = heap[parent];
+            heap[parent] = tmp;
             idx = parent;
         } else {
             break;
@@ -140,13 +140,13 @@ fn maxHeapSiftDown(heap: *[]Neighbor, start_idx: usize, len: usize) {
         }
         let worst = left;
         const right = left + 1;
-        if (right < len && neighborWorse(heap.*[right], heap.*[left])) {
+        if (right < len && neighborWorse(heap[right], heap[left])) {
             worst = right;
         }
-        if (neighborWorse(heap.*[worst], heap.*[idx])) {
-            const tmp = heap.*[idx];
-            heap.*[idx] = heap.*[worst];
-            heap.*[worst] = tmp;
+        if (neighborWorse(heap[worst], heap[idx])) {
+            const tmp = heap[idx];
+            heap[idx] = heap[worst];
+            heap[worst] = tmp;
             idx = worst;
         } else {
             break;
@@ -171,7 +171,7 @@ fn findKNearestExcluding(
     if (k > available) {
         return null;
     }
-    if (train_x.len < n_samples * n_features || query.len != n_features || out_neighbors.*.len < k) {
+    if (train_x.len < n_samples * n_features || query.len != n_features || out_neighbors.len < k) {
         return null;
     }
 
@@ -199,11 +199,11 @@ fn findKNearestExcluding(
 
         const cand = Neighbor { index: i, distance: d };
         if (heap_len < k) {
-            out_neighbors.*[heap_len] = cand;
+            out_neighbors[heap_len] = cand;
             maxHeapSiftUp(out_neighbors, heap_len);
             heap_len += 1;
-        } else if (neighborWorse(out_neighbors.*[0], cand)) {
-            out_neighbors.*[0] = cand;
+        } else if (neighborWorse(out_neighbors[0], cand)) {
+            out_neighbors[0] = cand;
             maxHeapSiftDown(out_neighbors, 0, k);
         }
 
@@ -214,9 +214,9 @@ fn findKNearestExcluding(
     let end: usize = heap_len;
     while (end > 1) {
         end -= 1;
-        const tmp = out_neighbors.*[0];
-        out_neighbors.*[0] = out_neighbors.*[end];
-        out_neighbors.*[end] = tmp;
+        const tmp = out_neighbors[0];
+        out_neighbors[0] = out_neighbors[end];
+        out_neighbors[end] = tmp;
         maxHeapSiftDown(out_neighbors, 0, end);
     }
 
@@ -323,7 +323,7 @@ pub fn knnClassify(
         n_samples,
         neighbors_scratch,
     ) ?? return null;
-    return voteClassFromNeighbors(neighbors_scratch.*[0..found], train_labels, weight_mode);
+    return voteClassFromNeighbors(neighbors_scratch[0..found], train_labels, weight_mode);
 }
 
 /// Predicts the continuous `f64` target value of `query` using K-Nearest Neighbors regression.
@@ -357,18 +357,18 @@ pub fn knnRegress(
     // Validate selected targets are finite
     let i: usize = 0;
     while (i < found) {
-        if (!isFiniteF64(train_y[neighbors_scratch.*[i].index])) {
+        if (!isFiniteF64(train_y[neighbors_scratch[i].index])) {
             return null;
         }
         i += 1;
     }
 
     // Exact zero-distance hit(s): average all zero-distance neighbors
-    if (neighbors_scratch.*[0].distance == 0.0) {
+    if (neighbors_scratch[0].distance == 0.0) {
         let zero_sum: f64 = 0.0;
         let zero_cnt: usize = 0;
-        while (zero_cnt < found && neighbors_scratch.*[zero_cnt].distance == 0.0) {
-            zero_sum += train_y[neighbors_scratch.*[zero_cnt].index];
+        while (zero_cnt < found && neighbors_scratch[zero_cnt].distance == 0.0) {
+            zero_sum += train_y[neighbors_scratch[zero_cnt].index];
             zero_cnt += 1;
         }
         return zero_sum / (zero_cnt as f64);
@@ -379,7 +379,7 @@ pub fn knnRegress(
             let sum: f64 = 0.0;
             i = 0;
             while (i < found) {
-                sum += train_y[neighbors_scratch.*[i].index];
+                sum += train_y[neighbors_scratch[i].index];
                 i += 1;
             }
             return sum / (found as f64);
@@ -389,9 +389,9 @@ pub fn knnRegress(
             let wy_sum: f64 = 0.0;
             i = 0;
             while (i < found) {
-                const w = 1.0 / neighbors_scratch.*[i].distance;
+                const w = 1.0 / neighbors_scratch[i].distance;
                 w_sum += w;
-                wy_sum += w * train_y[neighbors_scratch.*[i].index];
+                wy_sum += w * train_y[neighbors_scratch[i].index];
                 i += 1;
             }
             return wy_sum / w_sum;
@@ -415,7 +415,7 @@ pub fn knnLeaveOneOutAccuracy(
     if (n_samples < 2 || n_features == 0 || k == 0 || k > n_samples - 1) {
         return null;
     }
-    if (train_x.len < n_samples * n_features || train_labels.len < n_samples || neighbors_scratch.*.len < k) {
+    if (train_x.len < n_samples * n_features || train_labels.len < n_samples || neighbors_scratch.len < k) {
         return null;
     }
 
@@ -434,7 +434,7 @@ pub fn knnLeaveOneOutAccuracy(
             i,
             neighbors_scratch,
         ) ?? return null;
-        const pred = voteClassFromNeighbors(neighbors_scratch.*[0..found], train_labels, weight_mode);
+        const pred = voteClassFromNeighbors(neighbors_scratch[0..found], train_labels, weight_mode);
         if (pred == train_labels[i]) {
             correct += 1;
         }

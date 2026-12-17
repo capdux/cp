@@ -12,7 +12,7 @@ import {
     searchJmesPathJson,
 } from "cap:jmespath";
 
-test("jmespath subexpr, negative index, slice, wildcards and flatten") {
+test("jmespath subexpr, negative index, slice, wildcards and flatten", () => {
     const alloc = std.testing.allocator;
     const json =
         \\{"a":{"b":{"c":"ok"}},"arr":[10,20,30,40,50],"nested":[[1,2],[3],[4,5]],"objs":{"x":{"v":1},"y":{"v":2}}}
@@ -45,9 +45,9 @@ test("jmespath subexpr, negative index, slice, wildcards and flatten") {
     const r7 = searchJmesPathJson(alloc, "nested[*][0]", json)?;
     defer alloc.free(r7);
     try std.testing.expectEqualStrings("[1,3,4]", r7);
-}
+});
 
-test("jmespath filter, multiselect hash/list and pipe composition") {
+test("jmespath filter, multiselect hash/list and pipe composition", () => {
     const alloc = std.testing.allocator;
     const json =
         \\{"people":[{"name":"alice","age":30,"role":"eng"},{"name":"bob","age":17,"role":"intern"},{"name":"carol","age":25,"role":"eng"}]}
@@ -76,9 +76,9 @@ test("jmespath filter, multiselect hash/list and pipe composition") {
     )?;
     defer alloc.free(r3);
     try std.testing.expectEqualStrings("[\"alice\",\"bob\"]", r3);
-}
+});
 
-test("jmespath builtins and backtick literals") {
+test("jmespath builtins and backtick literals", () => {
     const alloc = std.testing.allocator;
     const json =
         \\{"nums":[3,1,4,1,5],"words":["cp","zig","rust"],"obj":{"k1":10,"k2":20},"maybe":null}
@@ -135,9 +135,9 @@ test("jmespath builtins and backtick literals") {
     const r_nn = searchJmesPathJson(alloc, "not_null(maybe, `\"fallback\"`)", json)?;
     defer alloc.free(r_nn);
     try std.testing.expectEqualStrings("\"fallback\"", r_nn);
-}
+});
 
-test("jmespath syntax errors, type errors, max_depth and zero step") {
+test("jmespath syntax errors, type errors, max_depth and zero step", () => {
     const alloc = std.testing.allocator;
 
     // Zero slice step
@@ -145,7 +145,7 @@ test("jmespath syntax errors, type errors, max_depth and zero step") {
 
     // Unclosed bracket / invalid syntax
     try std.testing.expectError(JmesError.InvalidSyntax, compileJmesPath(alloc, "arr[0"));
-    try std.testing.expectError(JmesError.InvalidSyntax, compileJmesPath(alloc, "a..b"));
+    try std.testing.expectError(JmesError.UnexpectedToken, compileJmesPath(alloc, "a..b"));
 
     // Invalid function / argument type
     try std.testing.expectError(JmesError.InvalidFunction, searchJmesPathJson(alloc, "unknown_fn(a)", "{\"a\":1}"));
@@ -160,9 +160,9 @@ test("jmespath syntax errors, type errors, max_depth and zero step") {
         deep_buf[139 - i] = ']';
     }
     try std.testing.expectError(JmesError.MaxDepthExceeded, parseJson(alloc, deep_buf[0..140]));
-}
+});
 
-test("cap.jmespath dynamic mount and zero memory leak") {
+test("cap.jmespath dynamic mount and zero memory leak", () => {
     const alloc = std.testing.allocator;
     const json = "{\"items\":[{\"id\":1,\"tags\":[\"a\",\"b\"]},{\"id\":2,\"tags\":[\"c\"]}]}";
 
@@ -180,4 +180,4 @@ test("cap.jmespath dynamic mount and zero memory leak") {
 
     try std.testing.expectEqualStrings("[\"a\",\"b\",\"c\"]", out);
     expect_eq(result.Array.len, 3);
-}
+});

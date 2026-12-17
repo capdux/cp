@@ -71,7 +71,7 @@ test("1. High-dimensional sparse truth (10 features, 2 non-zero): Lasso zeroes 8
     let w: []f64 = w_b[0..];
     let ws = LassoWorkspace { residual: r_b[0..], col_norm_sq: cn_b[0..], x_mean: xm_b[0..] };
 
-    const res: LassoResult = lassoFit(x[0..], y[0..], n, p, 0.08, true, *w, *ws) ?? unreachable;
+    const res: LassoResult = lassoFit(x[0..], y[0..], n, p, 0.08, true, w, *ws) ?? unreachable;
     expect_eq(res.converged, true);
     expect_eq(res.non_zero_count, 2);
 
@@ -141,7 +141,7 @@ test("2. Collinear grouping effect (ElasticNet) & Ridge closed-form analytical c
     let w2: []f64 = w2_b[0..];
     let ws2 = LassoWorkspace { residual: r2_b[0..], col_norm_sq: cn2_b[0..], x_mean: xm2_b[0..] };
 
-    const res_r: LassoResult = ridgeFit(x2[0..], y2[0..], n2, 2, alpha_r, false, *w2, *ws2) ?? unreachable;
+    const res_r: LassoResult = ridgeFit(x2[0..], y2[0..], n2, 2, alpha_r, false, w2, *ws2) ?? unreachable;
     expect_eq(res_r.converged, true);
     expect_eq(res_r.intercept, 0.0);
     expect_eq(absF64(w2[0] - w0_exact) < 1.0e-8, true);
@@ -170,7 +170,7 @@ test("2. Collinear grouping effect (ElasticNet) & Ridge closed-form analytical c
     let wsc = LassoWorkspace { residual: rc_b[0..], col_norm_sq: cnc_b[0..], x_mean: xmc_b[0..] };
 
     const cfg_en: LassoConfig = LassoConfig.defaultElasticNet(0.2, 0.5);
-    const res_en: LassoResult = elasticNetFit(xc[0..], yc[0..], n_c, 3, cfg_en, *wc, *wsc) ?? unreachable;
+    const res_en: LassoResult = elasticNetFit(xc[0..], yc[0..], n_c, 3, cfg_en, wc, *wsc) ?? unreachable;
     expect_eq(res_en.converged, true);
     // Grouping effect: identical collinear features receive equal shared positive weights, noise zeroed
     expect_eq(wc[0] > 1.0 && wc[1] > 1.0, true);
@@ -206,13 +206,13 @@ test("3. Monotonic norm shrinkage with alpha & exact zero solution at alpha >= a
     let prev_l2: f64 = 1.0e30;
     let ai: usize = 0;
     while (ai < 5) {
-        const rl: LassoResult = lassoFit(x[0..], y[0..], n, p, alphas[ai], true, *w, *ws) ?? unreachable;
+        const rl: LassoResult = lassoFit(x[0..], y[0..], n, p, alphas[ai], true, w, *ws) ?? unreachable;
         expect_eq(rl.converged, true);
         const cur_l1: f64 = l1Norm(w);
         expect_eq(cur_l1 <= prev_l1 + 1.0e-9, true);
         prev_l1 = cur_l1;
 
-        const rr: LassoResult = ridgeFit(x[0..], y[0..], n, p, alphas[ai], true, *w, *ws) ?? unreachable;
+        const rr: LassoResult = ridgeFit(x[0..], y[0..], n, p, alphas[ai], true, w, *ws) ?? unreachable;
         expect_eq(rr.converged, true);
         const cur_l2: f64 = l2Norm(w);
         expect_eq(cur_l2 <= prev_l2 + 1.0e-9, true);
@@ -252,7 +252,7 @@ test("3. Monotonic norm shrinkage with alpha & exact zero solution at alpha >= a
         j += 1;
     }
 
-    const res_zero: LassoResult = lassoFit(x[0..], y[0..], n, p, alpha_max * 1.01, true, *w, *ws) ?? unreachable;
+    const res_zero: LassoResult = lassoFit(x[0..], y[0..], n, p, alpha_max * 1.01, true, w, *ws) ?? unreachable;
     expect_eq(res_zero.converged, true);
     expect_eq(res_zero.non_zero_count, 0);
     expect_eq(w[0], 0.0);
@@ -286,7 +286,7 @@ test("4. Exact intercept recovery (fit_intercept true vs false) & softThreshold 
     let ws = LassoWorkspace { residual: r_b[0..], col_norm_sq: cn_b[0..], x_mean: xm_b[0..] };
 
     // fit_intercept = true with tiny regularization recovers exact weights and intercept = 12.5
-    const res_t: LassoResult = lassoFit(x[0..], y[0..], 6, 2, 0.0, true, *w, *ws) ?? unreachable;
+    const res_t: LassoResult = lassoFit(x[0..], y[0..], 6, 2, 0.0, true, w, *ws) ?? unreachable;
     expect_eq(res_t.converged, true);
     expect_eq(absF64(w[0] - 2.0) < 1.0e-7, true);
     expect_eq(absF64(w[1] - (-3.0)) < 1.0e-7, true);
@@ -295,7 +295,7 @@ test("4. Exact intercept recovery (fit_intercept true vs false) & softThreshold 
 
     // fit_intercept = false on origin-passing line y = 2*x0 - 3*x1
     const y0: [6]f64 = [2.0, -3.0, 1.0, -8.0, 9.0, 2.0];
-    const res_f: LassoResult = lassoFit(x[0..], y0[0..], 6, 2, 0.0, false, *w, *ws) ?? unreachable;
+    const res_f: LassoResult = lassoFit(x[0..], y0[0..], 6, 2, 0.0, false, w, *ws) ?? unreachable;
     expect_eq(res_f.converged, true);
     expect_eq(res_f.intercept, 0.0);
     expect_eq(absF64(w[0] - 2.0) < 1.0e-7, true);
@@ -313,22 +313,22 @@ test("5. Boundary defense: negative alpha, invalid l1_ratio, zero dims, short bu
     let ws = LassoWorkspace { residual: r_b[0..], col_norm_sq: cn_b[0..], x_mean: xm_b[0..] };
 
     // Negative alpha & out-of-range l1_ratio
-    expect_eq(lassoFit(x_ok[0..], y_ok[0..], 2, 2, -0.1, true, *w, *ws) == null, true);
-    expect_eq(elasticNetFit(x_ok[0..], y_ok[0..], 2, 2, LassoConfig.defaultElasticNet(0.1, -0.01), *w, *ws) == null, true);
-    expect_eq(elasticNetFit(x_ok[0..], y_ok[0..], 2, 2, LassoConfig.defaultElasticNet(0.1, 1.01), *w, *ws) == null, true);
+    expect_eq(lassoFit(x_ok[0..], y_ok[0..], 2, 2, -0.1, true, w, *ws) == null, true);
+    expect_eq(elasticNetFit(x_ok[0..], y_ok[0..], 2, 2, LassoConfig.defaultElasticNet(0.1, -0.01), w, *ws) == null, true);
+    expect_eq(elasticNetFit(x_ok[0..], y_ok[0..], 2, 2, LassoConfig.defaultElasticNet(0.1, 1.01), w, *ws) == null, true);
 
     // Zero samples / features / max_iter
-    expect_eq(lassoFit(x_ok[0..], y_ok[0..], 0, 2, 0.1, true, *w, *ws) == null, true);
-    expect_eq(lassoFit(x_ok[0..], y_ok[0..], 2, 0, 0.1, true, *w, *ws) == null, true);
+    expect_eq(lassoFit(x_ok[0..], y_ok[0..], 0, 2, 0.1, true, w, *ws) == null, true);
+    expect_eq(lassoFit(x_ok[0..], y_ok[0..], 2, 0, 0.1, true, w, *ws) == null, true);
     let zero_iter: LassoConfig = LassoConfig.defaultLasso(0.1);
     zero_iter.max_iter = 0;
-    expect_eq(elasticNetFit(x_ok[0..], y_ok[0..], 2, 2, zero_iter, *w, *ws) == null, true);
+    expect_eq(elasticNetFit(x_ok[0..], y_ok[0..], 2, 2, zero_iter, w, *ws) == null, true);
 
     // Short buffers
     let short_w: []f64 = w_b[0..1];
     let short_ws = LassoWorkspace { residual: r_b[0..1], col_norm_sq: cn_b[0..2], x_mean: xm_b[0..2] };
-    expect_eq(lassoFit(x_ok[0..], y_ok[0..], 2, 2, 0.1, true, *short_w, *ws) == null, true);
-    expect_eq(lassoFit(x_ok[0..], y_ok[0..], 2, 2, 0.1, true, *w, *short_ws) == null, true);
+    expect_eq(lassoFit(x_ok[0..], y_ok[0..], 2, 2, 0.1, true, short_w, *ws) == null, true);
+    expect_eq(lassoFit(x_ok[0..], y_ok[0..], 2, 2, 0.1, true, w, *short_ws) == null, true);
 
     // NaN / Inf in X, y, predict, scores
     const z: f64 = 0.0;
@@ -336,8 +336,8 @@ test("5. Boundary defense: negative alpha, invalid l1_ratio, zero dims, short bu
     const inf_v: f64 = 1.0 / z;
     const x_nan: [4]f64 = [1.0, nan_v, 3.0, 4.0];
     const y_inf: [2]f64 = [1.0, inf_v];
-    expect_eq(lassoFit(x_nan[0..], y_ok[0..], 2, 2, 0.1, true, *w, *ws) == null, true);
-    expect_eq(lassoFit(x_ok[0..], y_inf[0..], 2, 2, 0.1, true, *w, *ws) == null, true);
+    expect_eq(lassoFit(x_nan[0..], y_ok[0..], 2, 2, 0.1, true, w, *ws) == null, true);
+    expect_eq(lassoFit(x_ok[0..], y_inf[0..], 2, 2, 0.1, true, w, *ws) == null, true);
     expect_eq(linearPredict(w, nan_v, x_ok[0..2]) == null, true);
     expect_eq(linearPredict(w, 0.0, x_ok[0..1]) == null, true);
     expect_eq(mseScore(y_ok[0..], y_inf[0..]) == null, true);

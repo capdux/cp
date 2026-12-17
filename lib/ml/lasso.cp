@@ -122,7 +122,7 @@ pub fn elasticNetFit(
         return null;
     }
     if (
-        w_out.*.len < n_features ||
+        w_out.len < n_features ||
         ws.*.residual.len < n_samples ||
         ws.*.col_norm_sq.len < n_features ||
         ws.*.x_mean.len < n_features
@@ -133,7 +133,7 @@ pub fn elasticNetFit(
         return null;
     }
 
-    let w: []f64 = w_out.*;
+    let w: []f64 = w_out;
     let res: []f64 = ws.*.residual;
     let col_norm_sq: []f64 = ws.*.col_norm_sq;
     let x_mean: []f64 = ws.*.x_mean;

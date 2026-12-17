@@ -39,9 +39,9 @@ import {
     decodeDpt9,
 } from "cap:iot";
 
-fn expectApproxEq(actual: f64, expected: f64, eps: f64) {
+fn approxEq(actual: f64, expected: f64, eps: f64): bool {
     const diff = if (actual >= expected) actual - expected else expected - actual;
-    expect_eq(diff <= eps, true);
+    return diff <= eps;
 }
 
 test("1. KNXnet/IP Tunnelling Request + ConnHeader + cEMI L_Data.ind GroupValueWrite (DPT9 21.5C)", () => {
@@ -89,7 +89,7 @@ test("1. KNXnet/IP Tunnelling Request + ConnHeader + cEMI L_Data.ind GroupValueW
     expect_eq(cemi.payload.len, 2);
 
     const dpt9_raw: u16 = ((cemi.payload[0] as u16) << 8) | (cemi.payload[1] as u16);
-    expectApproxEq(decodeDpt9(dpt9_raw), 21.5, 0.0001);
+    expect_eq(approxEq(decodeDpt9(dpt9_raw), 21.5, 0.0001), true);
 });
 
 test("2. Routing Indication with cEMI Additional Info, short 6-bit data, HPAI & encodeKnxHeader", () => {
@@ -157,19 +157,19 @@ test("3. Individual Address (area.line.device) & 3-level Group Address (main/mid
 
 test("4. DPT9 2-byte floating point decoding (0.0, +21.5C, -10.24C, -0.01C, max)", () => {
     // 0.0 -> 0x0000
-    expectApproxEq(decodeDpt9(0x0000), 0.0, 0.000001);
+    expect_eq(approxEq(decodeDpt9(0x0000), 0.0, 0.000001), true);
 
     // +21.5°C -> exp=1, mant=+1075 (0x0433) -> 0x0C33
-    expectApproxEq(decodeDpt9(0x0C33), 21.5, 0.0001);
+    expect_eq(approxEq(decodeDpt9(0x0C33), 21.5, 0.0001), true);
 
     // -10.24°C -> sign=1, exp=0, mant=-1024 (2048-1024=0x400) -> 0x8400
-    expectApproxEq(decodeDpt9(0x8400), -10.24, 0.0001);
+    expect_eq(approxEq(decodeDpt9(0x8400), -10.24, 0.0001), true);
 
     // -0.01°C -> sign=1, exp=0, mant=-1 (0x7FF) -> 0x87FF
-    expectApproxEq(decodeDpt9(0x87FF), -0.01, 0.000001);
+    expect_eq(approxEq(decodeDpt9(0x87FF), -0.01, 0.000001), true);
 
     // -30.0°C -> sign=1, exp=1, mant=-1500 (2048-1500=548=0x224) -> (1<<15)|(1<<11)|0x224 = 0x8A24
-    expectApproxEq(decodeDpt9(0x8A24), -30.0, 0.0001);
+    expect_eq(approxEq(decodeDpt9(0x8A24), -30.0, 0.0001), true);
 });
 
 test("5. Malformed KNXnet/IP, HPAI, ConnHeader & cEMI truncation rejection", () => {
