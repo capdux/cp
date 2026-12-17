@@ -320,3 +320,9 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 45b)
 - `lib/web/feed.cp`、`lib/ml/gmm.cp`、`lib/text/gedcom.cp`、`lib/{frontmatter,conf}/frontmatter.cp`、`lib/finance/money.cp`、`lib/math/ga.cp`、`lib/gguf/{quant,parser,builder}.cp` 与 13 个 `test_{fbx,feature_flags,flatbuf,flexbuf,fnv,frontmatter,fx,ga,gamma,gcode,gf256,gguf,gmm}_production_deep.cp`：修复 `frontmatter` YAML `#ff00ff` 行内注释误截断 Bug、`gguf` 模块导入、`gmm` `GmmConfig.default` 缺失 `static` 与 `feed`/`ga`/`gedcom`/`money` 签名，F/G 领域深度矩阵 **32/32 PASS**（原 17/32）。
+
+### 新增 (Added — 2026-12-18 Batch 44a)
+- `cap/test/testCpcForPtrArgAndComptimeEq.cp`：新增 `cpc` `for (*item of slice)` 指针捕获直传 `*const T`/`*T` 参数与编译期标量 `==`/`!=` 死分支 `@compileError` 裁剪永久回归测试（3/3 PASS）。
+
+### 修改 (Changed — 2026-12-18 Batch 44a)
+- `cpc/src/codegen/{expr/call.rs,expr/ops.rs,runtime_emit.rs}`（已同步 `cpc_dev` 并原子部署 Release `cpc`）：`generate_expr_for_param` 对 `mut_borrow_loop_vars` 传入指针/借用形参跳过自动解引用；双已知原始标量 `==`/`!=` 原生发射 `(l == r)` 并将 `cp_eq`/`cp_neq` 拆分为 `inline fn` 标量快路径 + `cp_eq_impl`，全面打通 Zig 编译期死分支裁剪。

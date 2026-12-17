@@ -303,3 +303,8 @@
 
 - **思路**：清扫 32 个 F/G 领域深度套件（原 17/32 → **32/32 PASS**），修复 10 个标准库文件（含 `frontmatter` YAML `#ff00ff` 行内注释误截断 Bug、`gguf`/`gmm`/`ga`/`feed`/`gedcom`/`money`）与 13 个测试套件。
 - **验证**：32 个深度套件联合跑测 **32/32 PASS**（25.5s），已提交推送。
+
+## 2026-12-18 (Batch 44a) — `cpc` `for (*item)` 指针实参保留 & `inline cp_eq` 编译期死分支裁剪
+
+- **思路**：在 `call.rs` 识别指针/借用形参避免对 `for (*item of slice)` 循环指针变量多余解引用；在 `ops.rs` 与 `runtime_emit.rs` 将纯标量 `==`/`!=` 原生发射并内联 `cp_eq` 标量快路径，使 Zig `comptime` 条件分支可正常裁剪 `@compileError`。
+- **验证**：Release `cpc` 原子部署生效，`testCpcForPtrArgAndComptimeEq.cp` (3/3) + `test_gguf` (5/5) + `test_exact_matcher` (5/5) 全绿，已提交推送。

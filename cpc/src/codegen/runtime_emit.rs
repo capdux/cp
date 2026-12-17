@@ -1062,7 +1062,7 @@ impl Codegen {
         }
 
         if features.needs_equality {
-            self.writeln("fn cp_eq(__cp_a: anytype, __cp_b: anytype) bool {");
+            self.writeln("fn cp_eq_impl(__cp_a: anytype, __cp_b: anytype) bool {");
             self.writeln("    const __cp_Ta = @TypeOf(__cp_a); const __cp_Tb = @TypeOf(__cp_b);");
             self.writeln(
                 "    if (comptime @typeInfo(__cp_Ta) == .null and @typeInfo(__cp_Tb) == .null) return true;",
@@ -1070,8 +1070,8 @@ impl Codegen {
             self.writeln("    if (comptime @typeInfo(__cp_Ta) == .null) { if (comptime @typeInfo(__cp_Tb) == .optional) return __cp_b == null; return false; }");
             self.writeln("    if (comptime @typeInfo(__cp_Tb) == .null) { if (comptime @typeInfo(__cp_Ta) == .optional) return __cp_a == null; return false; }");
             if features.needs_collections || features.needs_actors {
-                self.writeln("    if (comptime @typeInfo(__cp_Ta) == .optional and @typeInfo(__cp_Ta).optional.child == Message) { if (__cp_a) |__cp_ua| return cp_eq(__cp_ua, __cp_b); return false; }");
-                self.writeln("    if (comptime @typeInfo(__cp_Tb) == .optional and @typeInfo(__cp_Tb).optional.child == Message) { if (__cp_b) |__cp_ub| return cp_eq(__cp_a, __cp_ub); return false; }");
+                self.writeln("    if (comptime @typeInfo(__cp_Ta) == .optional and @typeInfo(__cp_Ta).optional.child == Message) { if (__cp_a) |__cp_ua| return cp_eq_impl(__cp_ua, __cp_b); return false; }");
+                self.writeln("    if (comptime @typeInfo(__cp_Tb) == .optional and @typeInfo(__cp_Tb).optional.child == Message) { if (__cp_b) |__cp_ub| return cp_eq_impl(__cp_a, __cp_ub); return false; }");
                 self.writeln("    if (comptime __cp_Ta == Message and is_string_like(__cp_Tb)) { return switch (__cp_a) { .string => |__cp_s| std.mem.eql(u8, __cp_s, to_string_slice(__cp_b)), else => false, }; }");
                 self.writeln("    if (comptime __cp_Tb == Message and is_string_like(__cp_Ta)) { return switch (__cp_b) { .string => |__cp_s| std.mem.eql(u8, to_string_slice(__cp_a), __cp_s), else => false, }; }");
                 self.writeln("    if (comptime __cp_Ta == Message and (__cp_Tb == i32 or __cp_Tb == comptime_int)) { return switch (__cp_a) { .int => |__cp_i| __cp_i == __cp_b, else => false, }; }");
@@ -1086,16 +1086,23 @@ impl Codegen {
             self.writeln("    if (comptime is_string_like(__cp_Ta) and is_string_like(__cp_Tb)) { return std.mem.eql(u8, to_string_slice(__cp_a), to_string_slice(__cp_b)); }");
             self.writeln("    if (comptime (@typeInfo(__cp_Ta) == .int or __cp_Ta == comptime_int) and (@typeInfo(__cp_Tb) == .int or __cp_Tb == comptime_int)) { return __cp_a == __cp_b; }");
             self.writeln("    if (comptime (@typeInfo(__cp_Ta) == .float or __cp_Ta == comptime_float) and (@typeInfo(__cp_Tb) == .float or __cp_Tb == comptime_float)) { return __cp_a == __cp_b; }");
-            self.writeln("    if (comptime @typeInfo(__cp_Ta) == .optional and @typeInfo(__cp_Tb) == .optional) { if (__cp_a) |__cp_va| { if (__cp_b) |__cp_vb| return cp_eq(__cp_va, __cp_vb); return false; } else { return __cp_b == null; } }");
-            self.writeln("    if (comptime @typeInfo(__cp_Ta) == .optional) { if (__cp_a) |__cp_va| return cp_eq(__cp_va, __cp_b); return false; }");
-            self.writeln("    if (comptime @typeInfo(__cp_Tb) == .optional) { if (__cp_b) |__cp_vb| return cp_eq(__cp_a, __cp_vb); return false; }");
+            self.writeln("    if (comptime @typeInfo(__cp_Ta) == .optional and @typeInfo(__cp_Tb) == .optional) { if (__cp_a) |__cp_va| { if (__cp_b) |__cp_vb| return cp_eq_impl(__cp_va, __cp_vb); return false; } else { return __cp_b == null; } }");
+            self.writeln("    if (comptime @typeInfo(__cp_Ta) == .optional) { if (__cp_a) |__cp_va| return cp_eq_impl(__cp_va, __cp_b); return false; }");
+            self.writeln("    if (comptime @typeInfo(__cp_Tb) == .optional) { if (__cp_b) |__cp_vb| return cp_eq_impl(__cp_a, __cp_vb); return false; }");
             self.writeln("    if (comptime @typeInfo(__cp_Ta) == .error_set and @typeInfo(__cp_Tb) == .error_set) return @as(anyerror, __cp_a) == @as(anyerror, __cp_b);");
             self.writeln("    if (comptime @typeInfo(__cp_Ta) == .error_union and @typeInfo(__cp_Tb) == .error_set) { if (__cp_a) |_| return false else |err_a| return @as(anyerror, err_a) == @as(anyerror, __cp_b); }");
             self.writeln("    if (comptime @typeInfo(__cp_Ta) == .error_set and @typeInfo(__cp_Tb) == .error_union) { if (__cp_b) |_| return false else |err_b| return @as(anyerror, __cp_a) == @as(anyerror, err_b); }");
             self.writeln("    if (comptime __cp_Ta != __cp_Tb) return false;");
             self.writeln("    return __cp_a == __cp_b;");
             self.writeln("}");
-            self.writeln("fn cp_neq(__cp_a: anytype, __cp_b: anytype) bool { return !cp_eq(__cp_a, __cp_b); }");
+            self.writeln("inline fn cp_eq(__cp_a: anytype, __cp_b: anytype) bool {");
+            self.writeln("    const __cp_Ta = @TypeOf(__cp_a); const __cp_Tb = @TypeOf(__cp_b);");
+            self.writeln("    if (comptime (@typeInfo(__cp_Ta) == .int or __cp_Ta == comptime_int) and (@typeInfo(__cp_Tb) == .int or __cp_Tb == comptime_int)) { return __cp_a == __cp_b; }");
+            self.writeln("    if (comptime (@typeInfo(__cp_Ta) == .float or __cp_Ta == comptime_float) and (@typeInfo(__cp_Tb) == .float or __cp_Tb == comptime_float)) { return __cp_a == __cp_b; }");
+            self.writeln("    if (comptime __cp_Ta == bool and __cp_Tb == bool) { return __cp_a == __cp_b; }");
+            self.writeln("    return cp_eq_impl(__cp_a, __cp_b);");
+            self.writeln("}");
+            self.writeln("inline fn cp_neq(__cp_a: anytype, __cp_b: anytype) bool { return !cp_eq(__cp_a, __cp_b); }");
             self.writeln("fn cp_eql_raw(__cp_a: anytype, __cp_b: anytype) bool { const __T = @TypeOf(__cp_a); const __Tb = @TypeOf(__cp_b); if (comptime @typeInfo(__T) == .pointer and @typeInfo(__T).pointer.size == .many and @typeInfo(__Tb) == .pointer and @typeInfo(__Tb).pointer.size == .many) { return __cp_a == __cp_b; } if (comptime is_string_like(__T) and is_string_like(__Tb)) { return std.mem.eql(u8, to_string_slice(__cp_a), to_string_slice(__cp_b)); } if (comptime __T != __Tb) { return cp_eq(__cp_a, __cp_b); } switch (comptime @typeInfo(__T)) { .int, .float, .bool, .@\"enum\" => return __cp_a == __cp_b, .optional => { if (__cp_a) |__va| { if (__cp_b) |__vb| return cp_eql_val(__va, __vb); return false; } return __cp_b == null; }, .@\"union\" => |__u| { if (comptime __u.tag_type != null) { if (std.meta.activeTag(__cp_a) != std.meta.activeTag(__cp_b)) return false; switch (__cp_a) { inline else => |__pa, __tag| { if (comptime @TypeOf(__pa) == void) return true; return cp_eql_val(__pa, @field(__cp_b, @tagName(__tag))); }, } } return false; }, .@\"struct\" => |__st| { inline for (__st.field_names, __st.field_attrs) |__fname, __fattr| { if (comptime !__fattr.@\"comptime\") { if (!cp_eql_val(@field(__cp_a, __fname), @field(__cp_b, __fname))) return false; } } return true; }, .array => { for (__cp_a, __cp_b) |__ea, __eb| { if (!cp_eql_val(__ea, __eb)) return false; } return true; }, .pointer => |__p| { if (comptime __p.size == .slice) { if (__cp_a.len != __cp_b.len) return false; for (__cp_a, __cp_b) |__ea, __eb| { if (!cp_eql_val(__ea, __eb)) return false; } return true; } return __cp_a == __cp_b; }, else => return std.meta.eql(__cp_a, __cp_b), } }");
             self.writeln("fn cp_eql_val(__cp_a: anytype, __cp_b: anytype) bool { const __T = @TypeOf(__cp_a); const __Tb = @TypeOf(__cp_b); if (comptime __T == __Tb and (@typeInfo(__T) == .@\"struct\" or @typeInfo(__T) == .@\"enum\" or @typeInfo(__T) == .@\"union\") and @hasDecl(__T, \"eq\")) { return __cp_a.eq(__cp_b); } if (comptime __T == __Tb and @typeInfo(__T) == .pointer and @typeInfo(__T).pointer.size == .one and (@typeInfo(@typeInfo(__T).pointer.child) == .@\"struct\" or @typeInfo(@typeInfo(__T).pointer.child) == .@\"enum\" or @typeInfo(@typeInfo(__T).pointer.child) == .@\"union\") and @hasDecl(@typeInfo(__T).pointer.child, \"eq\")) { return __cp_a.eq(__cp_b); } return cp_eql_raw(__cp_a, __cp_b); }");
         }

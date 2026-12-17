@@ -2211,8 +2211,38 @@ impl Codegen {
         }
     }
 
+    fn is_pointer_or_borrow_type(ty: &Type) -> bool {
+        match ty {
+            Type::BorrowType { .. } | Type::RawPtr { .. } | Type::ManyRawPtr(_) | Type::CPtr(_) => {
+                true
+            }
+            Type::Optional(inner) => Self::is_pointer_or_borrow_type(inner),
+            Type::Aligned { inner, .. } => Self::is_pointer_or_borrow_type(inner),
+            _ => false,
+        }
+    }
+
     fn generate_expr_for_param(&mut self, arg: &Expr, param_ty: Option<&Type>) -> String {
         if let Some(ty) = param_ty {
+            if let Expr::Ident(id) = arg {
+                if self.mut_borrow_loop_vars.contains(&id.sym)
+                    && Self::is_pointer_or_borrow_type(ty)
+                    && !self
+                        .var_cp_types
+                        .get(&id.sym)
+                        .is_some_and(Self::is_pointer_or_borrow_type)
+                {
+                    let esc = Self::escape_zig_ident(&id.sym);
+                    if self.locals.contains_key(&id.sym)
+                        && self.is_state_machine
+                        && !self.inline_closure_params.contains(&id.sym)
+                        && !self.block_locals.contains(&id.sym)
+                    {
+                        return format!("ctx.{}", esc);
+                    }
+                    return esc;
+                }
+            }
             if let Some(fixed) = self.generate_expr_with_expected_fixed_array(arg, ty) {
                 return fixed;
             }

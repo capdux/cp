@@ -542,6 +542,22 @@ impl Codegen {
                         || matches!(&*bin.right, Expr::Lit(Lit::Str(_)) | Expr::Template(_))
                         || matches!(&l_ty, Some(Type::String))
                         || matches!(&r_ty, Some(Type::String)));
+                let is_primitive_scalar = |expr: &Expr, ty: &Option<Type>| -> bool {
+                    if let Some(t) = ty {
+                        if Self::is_numeric_type(t) || matches!(t, Type::Bool) {
+                            return true;
+                        }
+                    }
+                    matches!(
+                        expr,
+                        Expr::Lit(Lit::Int(_)) | Expr::Lit(Lit::Float(_)) | Expr::Lit(Lit::Bool(_))
+                    ) || matches!(
+                        expr,
+                        Expr::Member(m) if m.prop.sym == "len" || m.prop.sym == "length"
+                    )
+                };
+                let both_primitive_scalar =
+                    is_primitive_scalar(&bin.left, &l_ty) && is_primitive_scalar(&bin.right, &r_ty);
                 match bin.op {
                     BinaryOp::Eq => {
                         let has_num = are_both_numeric
@@ -556,6 +572,7 @@ impl Codegen {
                         if is_str_cmp {
                             format!("std.mem.eql(u8, {}, {})", l, r)
                         } else if self.is_lib_mode
+                            || both_primitive_scalar
                             || has_num
                             || is_null_cmp
                             || is_enum_cmp
@@ -580,6 +597,7 @@ impl Codegen {
                         if is_str_cmp {
                             format!("!std.mem.eql(u8, {}, {})", l, r)
                         } else if self.is_lib_mode
+                            || both_primitive_scalar
                             || has_num
                             || is_null_cmp
                             || is_enum_cmp
