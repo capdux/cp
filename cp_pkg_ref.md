@@ -1,6 +1,6 @@
 # CP 可安装包完整参考手册 (`cp_pkg_ref.md`)
 
-> 更新日期：2026-12-18 | 收录可安装包：**2239** 个（本地 `packages/` 实装：**2239** 个，含 `registry.json` 总映射 **2596** 条，其中内置 `cap:*` 标准库映射 235 条请查阅 `cp_lib_ref.md` / `cp_agent_lib_ref.md`）
+> 更新日期：2026-12-18 | 收录可安装包：**2241** 个（本地 `packages/` 实装：**2241** 个，含 `registry.json` 总映射 **2598** 条，其中内置 `cap:*` 标准库映射 235 条请查阅 `cp_lib_ref.md` / `cp_agent_lib_ref.md`）
 >
 > 本文档由 `python3 scripts/gen_pkg_ref.py` 自动生成，面向人类程序员提供完整分类检索；AI Agent 请直接阅读极简版 `cp_agent_pkg_ref.md`（< 45KB 单次可读）。
 
@@ -30,8 +30,8 @@ cap from -rs ./my-rs-project
 ## 二、功能域目录
 
 1. [Browser & Automation（浏览器自动化 / CDP / DOM / 爬虫）](#1-browser-automation) — **25** 个包
-2. [AI, LLM, MCP & Agent（AI / LLM / MCP / Token / 向量与智能体）](#2-ai-llm-mcp-agent) — **77** 个包
-3. [Crypto, Hashing & Security（密码学 / 哈希 / JWT / 签名 / 安全编码）](#3-crypto-hashing-security) — **315** 个包
+2. [AI, LLM, MCP & Agent（AI / LLM / MCP / Token / 向量与智能体）](#2-ai-llm-mcp-agent) — **78** 个包
+3. [Crypto, Hashing & Security（密码学 / 哈希 / JWT / 签名 / 安全编码）](#3-crypto-hashing-security) — **316** 个包
 4. [Web, HTTP, URL & Network（Web / HTTP / URL / DNS / 网络协议与云服务）](#4-web-http-url-network) — **645** 个包
 5. [JSON, YAML, XML, TOML & Parsers（JSON / YAML / XML / TOML / CSV / 语法解析）](#5-json-yaml-xml-toml-parsers) — **316** 个包
 6. [Compression, Archive & Binary Encoding（压缩 / 归档 / 二进制编解码）](#6-compression-archive-binary-encoding) — **105** 个包
@@ -76,7 +76,7 @@ cap from -rs ./my-rs-project
 
 ## 2. AI, LLM, MCP & Agent
 
-> AI / LLM / MCP / Token / 向量与智能体（共 77 个包）
+> AI / LLM / MCP / Token / 向量与智能体（共 78 个包）
 
 | 包名 (`cap add`) | 来源生态 | 别名 | 简介 | 核心导出符号 |
 | :--- | :--- | :--- | :--- | :--- |
@@ -84,6 +84,7 @@ cap from -rs ./my-rs-project
 | `@cap/agent-memory` | cp-native | - | Pure-CP hybrid BM25 + dense vector cosine-similarity memory store with Reciprocal Rank Fu… | `std`, `AGENT_MEMORY_SCHEMA_VERSION`, `DEFAULT_MAX_SNAPSHOT_BYTES`, `DEFAULT_BM25_K1`, `DEFAULT_BM25_B` |
 | `@cap/agent-sse` | cp-native | - | Pure-CP OpenCode-style Client/Server real-time SSE wire protocol & multi-tenant event bus… | `std`, `DEFAULT_MAX_EVENT_BYTES`, `DEFAULT_RING_CAPACITY`, `SseEvent`, `OwnedSseEvent` |
 | `@cap/llama` | c++:llama.cpp | `llama`, `llama.cpp` | llama.cpp (b12676) local LLM inference engine for CP via official prebuilt dynamic library | `cp_llama_backend_init`, `cp_llama_backend_free`, `cp_llama_max_devices`, `cp_llama_supports_mmap`, `cp_llama_supports_mlock` |
+| `@cap/llm-router` | cp-native | - | Pure-CP multi-provider LLM failover router, circuit breaker, Retry-After backoff manager… | `std`, `DEFAULT_BASE_BACKOFF_MS`, `DEFAULT_MAX_BACKOFF_MS`, `DEFAULT_OPEN_COOLDOWN_MS`, `DEFAULT_EWMA_ALPHA` |
 | `@cap/mcp-client` | cp-native | - | Pure-CP Model Context Protocol (MCP 2024-11-05 / 2025-03-26) JSON-RPC 2.0 client, transpo… | `std`, `MCP_JSONRPC_VERSION`, `MCP_PROTOCOL_VERSION`, `MCP_PROTOCOL_VERSION_2024_11_05`, `DEFAULT_MAX_LINE_BYTES` |
 | `@cap/minify-html` | crates.io:minify-html | `html-minifier`, `html-minifier-terser`, `minify-html` | minify-html native Rust C-ABI bindings (HTML + inline JS/CSS minifier) & cap:task plugin | `version`, `minify`, `minifyHtmlVinyl`, `minifyHtmlPlugin` |
 | `@cap/onnx` | c++:onnxruntime | `onnx`, `onnxruntime` | ONNX Runtime (v1.32.0) high-performance ML inference engine for CP via official prebuilt… | `cp_ort_version`, `cp_ort_create_env`, `cp_ort_release_env`, `cp_ort_create_session_options`, `cp_ort_set_intra_op_threads` |
@@ -160,10 +161,11 @@ cap from -rs ./my-rs-project
 
 ## 3. Crypto, Hashing & Security
 
-> 密码学 / 哈希 / JWT / 签名 / 安全编码（共 315 个包）
+> 密码学 / 哈希 / JWT / 签名 / 安全编码（共 316 个包）
 
 | 包名 (`cap add`) | 来源生态 | 别名 | 简介 | 核心导出符号 |
 | :--- | :--- | :--- | :--- | :--- |
+| `@cap/json-schema` | cp-native | - | Pure-CP JSON Schema Draft 2020-12 validator & LLM tool-call argument repair-diagnostic ge… | `std`, `MAX_DEPTH`, `DEFAULT_MAX_ERRORS`, `ValidationOptions`, `ValidationErrorItem` |
 | `@cap/less` | crates.io:undercoat | `gulp-less`, `less`, `undercoat` | Less 4.x native Rust compiler (undercoat) C-ABI bindings & cap:task plugin for CP (zero N… | `LessOutput`, `deinit`, `version`, `compile`, `lessVinyl` |
 | `@cap/mbedtls` | c:mbedtls | `mbedtls` | ARM Mbed TLS 3.6.2 core cryptography suite (SHA-256/512, AES-GCM, ChaCha20-Poly1305, Base… | `cp_mbedtls_version`, `cp_mbedtls_sha256`, `cp_mbedtls_aes_gcm_roundtrip_test`, `versionInto`, `sha256` |
 | `@cap/sodium` | c:libsodium | `libsodium`, `sodium` | libsodium 1.0.20 modern cryptography suite (Ed25519, XChaCha20-Poly1305 AEAD, BLAKE2b, CS… | `sodium_init`, `sodium_version_string`, `randombytes_buf`, `crypto_sign_ed25519_keypair`, `crypto_sign_ed25519_detached` |

@@ -35059,6 +35059,30 @@
         "@cap/agent-sse"
       ],
       "summary": "Pure-CP OpenCode-style Client/Server WHATWG SSE codec and tenant-isolated pub/sub event bus with Last-Event-ID replay ring buffer"
+    },
+    {
+      "npm": "litellm-router",
+      "cap": "@cap/llm-router",
+      "kind": "package",
+      "aliases": [
+        "llm-router",
+        "failover-router",
+        "circuit-breaker",
+        "@cap/llm-router"
+      ],
+      "summary": "Pure-CP multi-provider LLM failover router, Closed/Open/HalfOpen circuit breaker, Retry-After backoff, and per-tenant RPM/cost quota guard"
+    },
+    {
+      "npm": "ajv",
+      "cap": "@cap/json-schema",
+      "kind": "package",
+      "aliases": [
+        "json-schema",
+        "jsonschema",
+        "ajv-2020",
+        "@cap/json-schema"
+      ],
+      "summary": "Pure-CP JSON Schema Draft 2020-12 validator with compact JSONPath LLM tool-call argument repair diagnostics"
     }
   ],
   "cap:task": {

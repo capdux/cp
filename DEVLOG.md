@@ -43,3 +43,8 @@
 
 - **思路**：补齐多租户 Agent 的长期混合记忆检索（BM25 + 向量 RRF + Zstd 12.21x 快照）与 OpenCode 风格 Client/Server 实时事件流总线（WHATWG SSE + `Last-Event-ID` 环形回放）。
 - **验证**：`cap test -m cap/test/testCapAgentMemory.cp cap/test/testCapAgentSse.cp` **10/10 PASS**（1.60s），均通过 `DebugAllocator` 零泄漏校验，已注册并提交推送。
+
+## 2026-12-18 (Batch 9) — `@cap/llm-router` 与 `@cap/json-schema`
+
+- **思路**：补齐多租户生产运行不可或缺的多模型容灾熔断/费用配额路由（`@cap/llm-router`）与 LLM 工具调用参数 JSON Schema Draft 2020-12 自愈校验（`@cap/json-schema`）。
+- **验证**：`cap test -m cap/test/testCapLlmRouter.cp cap/test/testCapJsonSchema.cp` **10/10 PASS**（1.70s），均通过 `DebugAllocator` 零泄漏校验，已注册并提交推送。

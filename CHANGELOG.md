@@ -66,3 +66,10 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 8)
 - `packages/registry.json`、`cp_agent_lib_ref.md`、`cp_pkg_ref.md`、`cp_agent_pkg_ref.md`：注册 `@cap/agent-memory` 与 `@cap/agent-sse` 并刷新索引（2,596 条映射，2,239 可安装包）。
+
+### 新增 (Added — 2026-12-18 Batch 9)
+- `packages/@cap/llm-router/{cap.json,src/index.cp}`、`cap/test/testCapLlmRouter.cp`：新增纯 CP 多 Provider 容灾路由、熔断器（`Closed`/`Open`/`HalfOpen`）、`429 Retry-After` 指数退避与租户 RPM/费用配额护栏包 `@cap/llm-router`（867 行，5/5 PASS，零泄漏 RAII）。
+- `packages/@cap/json-schema/{cap.json,src/index.cp}`、`cap/test/testCapJsonSchema.cp`：新增纯 CP JSON Schema Draft 2020-12 校验器与 LLM 工具参数自愈诊断包 `@cap/json-schema`（1,002 行，深度限制防栈溢出、`$.path` 紧凑诊断输出，5/5 PASS，零泄漏 RAII）。
+
+### 修改 (Changed — 2026-12-18 Batch 9)
+- `packages/registry.json`、`cp_agent_lib_ref.md`、`cp_pkg_ref.md`、`cp_agent_pkg_ref.md`：注册 `@cap/llm-router` 与 `@cap/json-schema` 并刷新索引（2,598 条映射，2,241 可安装包）。

@@ -1,0 +1,7 @@
+{
+  "name": "@cap/llm-router",
+  "ver": "1.0.0",
+  "description": "Pure-CP multi-provider LLM failover router, circuit breaker, Retry-After backoff manager, and per-tenant token/cost budget tracker",
+  "main": "src/index.cp",
+  "license": "Apache-2.0"
+}

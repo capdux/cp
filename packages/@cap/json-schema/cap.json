@@ -1,0 +1,7 @@
+{
+  "name": "@cap/json-schema",
+  "ver": "1.0.0",
+  "description": "Pure-CP JSON Schema Draft 2020-12 validator & LLM tool-call argument repair-diagnostic generator",
+  "main": "src/index.cp",
+  "license": "Apache-2.0"
+}
