@@ -38,7 +38,7 @@ export struct HandshakeResponse41 {
     auth_response: []const u8 = "",
     database: []const u8 = "",
     auth_plugin_name: []const u8 = "caching_sha2_password",
-    connect_attrs: []const ConnectAttr = &[],
+    connect_attrs: []const ConnectAttr = [],
     sequence_id: u8 = 1,
 }
 
@@ -50,7 +50,7 @@ export struct EncodedHandshake {
     ~init() {
         if (_.data.len > 0) {
             _.allocator.free(_.data);
-            _.data = &[];
+            _.data = [];
         }
     }
 
@@ -102,7 +102,7 @@ fn appendLenEncInt(buf: *std.ArrayList(u8), alloc: std.mem.Allocator, v: u64): v
 }
 
 fn appendLenEncStr(buf: *std.ArrayList(u8), alloc: std.mem.Allocator, s: []const u8): void! {
-    appendLenEncInt(*buf, alloc, @as(u64, s.len))?;
+    appendLenEncInt(buf, alloc, @as(u64, s.len))?;
     buf.appendSlice(alloc, s)?;
 }
 

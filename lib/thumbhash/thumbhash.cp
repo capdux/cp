@@ -259,7 +259,8 @@ export fn averageRGBA(hash: []const u8): [4]u8! {
     const b: f32 = l_dc - (2.0 / 3.0) * p_dc;
     const r: f32 = (3.0 * l_dc - b + q_dc) / 2.0;
     const g: f32 = r - q_dc;
-    return [clamp8(r), clamp8(g), clamp8(b), clamp8(a_dc)];
+    const out: [4]u8 = [clamp8(r), clamp8(g), clamp8(b), clamp8(a_dc)];
+    return out;
 }
 
 /// Decode a ThumbHash into a `<= 32px` RGBA8 image with deterministic `~init()` RAII cleanup.

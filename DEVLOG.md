@@ -73,3 +73,8 @@
 
 - **思路**：在 `cpc/src/codegen/{actor.rs,mod.rs}` 中将普通 ES `export` 统一发为 Zig `pub`、仅 `@c export` 保留 C-ABI `pub export`，从根源消除 12 个标准库模块的 Zig 0.17 ABI 报错；同步交付 128 位无浮点误差多租户计费账本 `@cap/usage-ledger`。
 - **验证**：Release `cpc` 原子部署生效，`cap test -m cap/test/testCapUsageLedger.cp cap/test/test_h2_frame_production_deep.cp cap/test/test_route_params_production_deep.cp cap/test/test_utf8_dfa_production_deep.cp` **16/16 PASS**（2.81s），已注册并提交推送。
+
+## 2026-12-18 (Batch 15) — 8 个标准库缺陷清零，25 深度测试套件 100% 全绿
+
+- **思路**：两路无冲突子智能体分别清零 `lib/{css,mem,meta,thumbhash}` 与 `lib/{mysql,autolink}` 的 8 处 Zig 0.17 / 代码生成 / 边界缺陷。
+- **验证**：`systemd-run --scope --slice=agy.slice -p MemoryMax=16G -p TasksMax=128 -- cap test -m <25 files>` 全量 **25/25 PASS**（19.65s），已提交推送。

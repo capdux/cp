@@ -109,3 +109,6 @@
 ### 修改 (Changed — 2026-12-18 Batch 14)
 - `cpc/src/codegen/{actor.rs,mod.rs}`（已同步 `cpc_dev` 并原子部署 Release `cpc`）：修复 ES 模块 `export fn`/`export const` 误发 Zig C-ABI `pub export` 的共性缺陷（仅显式 `@c export` 保留 C-ABI），12/12 深度测试全部清除 `pub export` 阻断，其中 7 套件立即全绿（25 深度测试推进至 17/25 PASS）。
 - `packages/registry.json`、`cp_agent_lib_ref.md`、`cp_pkg_ref.md`、`cp_agent_pkg_ref.md`：注册 `@cap/usage-ledger` 并刷新索引（2,604 条映射，2,247 可安装包）。
+
+### 修改 (Changed — 2026-12-18 Batch 15)
+- `lib/css/{animation.cp,borderradius.cp}`、`lib/mem/fallbackAlloc.cp`、`lib/meta/pointerTraits.cp`、`lib/thumbhash/thumbhash.cp`、`lib/mysql/{handshake.cp,packet.cp}`、`lib/autolink/autolink.cp`：修复 Zig 0.17 `Type.Pointer` 字段变更、定长数组字面量返回、双取址 `*buf`、`&[]` 默认空切片及 GFM 括号 URL 自动链接边界缺陷，25 个 `toBeTrue` 深度标准库套件全量 **25/25 PASS**（19.65s）。

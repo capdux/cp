@@ -162,11 +162,14 @@ fn parseQuad(s_in: []const u8): ([4]RadiusValue)? {
     }
     if (count == 0) return null;
     if (count == 1) {
-        return [vals[0], vals[0], vals[0], vals[0]];
+        const res: [4]RadiusValue = [vals[0], vals[0], vals[0], vals[0]];
+        return res;
     } else if (count == 2) {
-        return [vals[0], vals[1], vals[0], vals[1]];
+        const res: [4]RadiusValue = [vals[0], vals[1], vals[0], vals[1]];
+        return res;
     } else if (count == 3) {
-        return [vals[0], vals[1], vals[2], vals[1]];
+        const res: [4]RadiusValue = [vals[0], vals[1], vals[2], vals[1]];
+        return res;
     }
     return vals;
 }

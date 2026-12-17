@@ -21,12 +21,13 @@ export struct PacketHeader {
     sequence_id: u8 = 0,
 
     pub fn encode(): [4]u8 {
-        return [
+        const hdr: [4]u8 = [
             @truncate(_.length),
             @truncate(_.length >> 8),
             @truncate(_.length >> 16),
             _.sequence_id,
         ];
+        return hdr;
     }
 
     pub static fn decode(src: []const u8): PacketHeader! {

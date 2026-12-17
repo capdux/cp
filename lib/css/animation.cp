@@ -180,8 +180,8 @@ export struct Animation {
             len = appendPart(out, len, _.duration.toCss(tmp[0..]));
         }
         if (!_.timing_function.isEase()) {
-            const es = _.timing_function.toCss(tmp[0..]) catch "";
-            len = appendPart(out, len, es);
+            const es_len = _.timing_function.toCss(tmp[0..]) catch 0;
+            len = appendPart(out, len, tmp[0..es_len]);
         }
         if (!_.delay.isZero()) {
             len = appendPart(out, len, _.delay.toCss(tmp[0..]));
@@ -259,8 +259,8 @@ export struct Transition {
             len = appendPart(out, len, _.duration.toCss(tmp[0..]));
         }
         if (!_.timing_function.isEase()) {
-            const es = _.timing_function.toCss(tmp[0..]) catch "";
-            len = appendPart(out, len, es);
+            const es_len = _.timing_function.toCss(tmp[0..]) catch 0;
+            len = appendPart(out, len, tmp[0..es_len]);
         }
         if (!_.delay.isZero()) {
             len = appendPart(out, len, _.delay.toCss(tmp[0..]));

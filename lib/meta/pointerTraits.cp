@@ -6,7 +6,7 @@ export fn isByteString(comptime T: type): bool {
     const info = @typeInfo(T);
     if (info != .pointer) return false;
     const ptr = info.pointer;
-    if (ptr.is_volatile || ptr.is_allowzero) return false;
+    if (ptr.attrs.@"volatile" || ptr.attrs.@"allowzero") return false;
     if (ptr.size == .slice) {
         return ptr.child == u8;
     }
@@ -31,7 +31,7 @@ export fn isSingleItemPtr(comptime T: type): bool {
 
 export fn isConstPtr(comptime T: type): bool {
     const info = @typeInfo(T);
-    return info == .pointer && info.pointer.is_const;
+    return info == .pointer && info.pointer.attrs.@"const";
 }
 
 export fn isOptional(comptime T: type): bool {
@@ -136,21 +136,21 @@ export struct PointerMeta {
         if (kind == .slice && !options.allow_slices) {
             @compileError("PointerMeta.inspect: slices not allowed by options");
         }
-        if (ptr.is_const && !options.allow_const) {
+        if (ptr.attrs.@"const" && !options.allow_const) {
             @compileError("PointerMeta.inspect: const pointers not allowed by options");
         }
-        if (ptr.is_volatile) {
+        if (ptr.attrs.@"volatile") {
             @compileError("PointerMeta.inspect: volatile pointers not supported");
         }
-        if (ptr.is_allowzero) {
+        if (ptr.attrs.@"allowzero") {
             @compileError("PointerMeta.inspect: allowzero pointers not supported");
         }
 
         return PointerMeta{
             kind: kind,
             is_optional: is_opt,
-            is_const: ptr.is_const,
-            alignment: ptr.alignment,
+            is_const: ptr.attrs.@"const",
+            alignment: ptr.attrs.@"align" ?? @alignOf(Child),
             child_size: @sizeOf(Child),
         };
     }

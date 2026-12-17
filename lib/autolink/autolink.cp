@@ -220,7 +220,7 @@ export fn findPermissiveAutolink(content: []const u8, pos: usize, allow_emph: bo
                     if (!host.ok) continue;
                     end = host.end;
 
-                    const path = scanUrlComponent(content, end, '/', '/', "/.-_~*+%", 0, '/');
+                    const path = scanUrlComponent(content, end, '/', '/', "/.-_~*+%()", 0, '/');
                     end = path.end;
 
                     const query = scanUrlComponent(content, end, '?', '&', "&.-+_=()~*%", 1, 0);
@@ -273,7 +273,7 @@ export fn findPermissiveAutolink(content: []const u8, pos: usize, allow_emph: bo
         if (!host.ok) return null;
         end = host.end;
 
-        const path = scanUrlComponent(content, end, '/', '/', "/.-_~*+%", 0, '/');
+        const path = scanUrlComponent(content, end, '/', '/', "/.-_~*+%()", 0, '/');
         end = path.end;
 
         const query = scanUrlComponent(content, end, '?', '&', "&.-+_=()~*%", 1, 0);

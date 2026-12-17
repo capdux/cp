@@ -33,7 +33,10 @@ export struct BufferFallbackAllocator {
     }
 
     pub fn ownsBufferPtr(ptr: [*]const u8): bool {
-        return _.fixed_buffer_allocator.ownsPtr(ptr);
+        const buf = _.fixed_buffer_allocator.buffer;
+        const addr = unsafe { @intFromPtr(ptr) };
+        const start = unsafe { @intFromPtr(buf.ptr) };
+        return addr >= start && addr < (start + buf.len);
     }
 
     pub fn usedBytes(): usize {
