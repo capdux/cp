@@ -25,7 +25,7 @@ test("1. parseJUnitAttrU32 extracts numeric attributes and rejects malformed inp
 
 test("2. appendXmlEscaped escapes all XML 1.0 special characters", () => {
     const alloc = std.testing.allocator;
-    let out: std.ArrayListUnmanaged(u8) = .{};
+    let out: std.ArrayListUnmanaged(u8) = .empty;
     defer out.deinit(alloc);
 
     appendXmlEscaped(alloc, &out, "a&b <tag attr=\"x\" single='y'>") catch unreachable;

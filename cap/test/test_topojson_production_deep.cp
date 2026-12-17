@@ -30,7 +30,7 @@ fn approxEq(a: f64, b: f64): bool {
     return @abs(a - b) < 0.000001;
 }
 
-fn testQuantizedTransformDeltaDecoding() {
+fn testQuantizedTransformDeltaDecoding()! {
     // Classic quantized TopoJSON v1.0 with affine scale & translate
     const raw =
         "  { \n" ++
@@ -106,7 +106,7 @@ fn testQuantizedTransformDeltaDecoding() {
     expect_eq(pt_it1.next() == null, true);
 }
 
-fn testUnquantizedRawFloatArcDecoding() {
+fn testUnquantizedRawFloatArcDecoding()! {
     // No `transform` present -> coordinates are raw unquantized floats (not delta-accumulated)
     const raw =
         "{\"type\":\"Topology\",\"objects\":{},\"arcs\":[" ++
@@ -139,7 +139,7 @@ fn testUnquantizedRawFloatArcDecoding() {
     expect_eq(countArcPoints(arc1), 2);
 }
 
-fn testSignedArcRefResolution() {
+fn testSignedArcRefResolution()! {
     const r0 = resolveArcRef(0);
     expect_eq(r0.index, 0);
     expect_eq(r0.reversed, false);
@@ -170,7 +170,7 @@ fn testSignedArcRefResolution() {
     expect_eq(r_min.reversed, true);
 }
 
-fn testObjectsIterationAndBBoxExtraction() {
+fn testObjectsIterationAndBBoxExtraction()! {
     // Field order shuffled (`bbox` and `objects` before `type`) + 4-element 2D bbox
     const raw_2d =
         "{\"bbox\":[-180.0,-85.0,180.0,85.0]," ++
@@ -219,7 +219,7 @@ fn testObjectsIterationAndBBoxExtraction() {
     expect_eq(hdr3d.arc_count, 0);
 }
 
-fn testMalformedAndBoundaryGuards() {
+fn testMalformedAndBoundaryGuards()! {
     // Non-Topology GeoJSON
     const geojson = "{\"type\":\"FeatureCollection\",\"features\":[]}";
     expect_eq(isTopoJson(geojson), false);
@@ -266,21 +266,21 @@ fn testMalformedAndBoundaryGuards() {
 }
 
 test("1. Quantized Transform Delta-Encoded Arc Decoding to Exact Lon/Lat", () => {
-    testQuantizedTransformDeltaDecoding();
+    testQuantizedTransformDeltaDecoding()?;
 });
 
 test("2. Unquantized Raw Float Arc Decoding & Extra Dimensions", () => {
-    testUnquantizedRawFloatArcDecoding();
+    testUnquantizedRawFloatArcDecoding()?;
 });
 
 test("3. Signed Arc Reference Decoding (~idx Reversed & Boundary)", () => {
-    testSignedArcRefResolution();
+    testSignedArcRefResolution()?;
 });
 
 test("4. Multi-Object Zero-Copy Iteration & 2D/3D BBox Extraction", () => {
-    testObjectsIterationAndBBoxExtraction();
+    testObjectsIterationAndBBoxExtraction()?;
 });
 
 test("5. Non-Topology, Truncated JSON & Out-of-Bounds Arc Guards", () => {
-    testMalformedAndBoundaryGuards();
+    testMalformedAndBoundaryGuards()?;
 });

@@ -15,7 +15,7 @@ import {
     SuffixArray,
 } from "cap:text";
 
-fn expectSliceEqUsize(actual: []const usize, expected: []const usize) {
+fn expectSliceEqUsize(actual: []const usize, expected: []const usize)! {
     expect_eq(actual.len, expected.len);
     let i: usize = 0;
     while (i < actual.len) : (i += 1) {
@@ -23,7 +23,7 @@ fn expectSliceEqUsize(actual: []const usize, expected: []const usize) {
     }
 }
 
-fn expectBytesEq(actual: []const u8, expected: []const u8) {
+fn expectBytesEq(actual: []const u8, expected: []const u8)! {
     expect_eq(actual.len, expected.len);
     expect_eq(std.mem.eql(u8, actual, expected), true);
 }
@@ -42,7 +42,7 @@ fn bruteForceDistinctSubstrings(alloc: std.mem.Allocator, text: []const u8): u64
     return seen.count() as u64;
 }
 
-test("cap:suffixarray - classic banana SA and Kasai LCP exact verification") {
+test("cap:suffixarray - classic banana SA and Kasai LCP exact verification", () => {
     const alloc = std.testing.allocator;
     let sa = SuffixArray.build(alloc, "banana") catch unreachable;
     defer sa.deinit();
@@ -52,11 +52,11 @@ test("cap:suffixarray - classic banana SA and Kasai LCP exact verification") {
     const expected_sa: [6]usize = [ 5, 3, 1, 0, 4, 2 ];
     const expected_lcp: [6]usize = [ 0, 1, 3, 0, 0, 2 ];
 
-    expectSliceEqUsize(sa.saSlice(), &expected_sa);
-    expectSliceEqUsize(sa.lcpSlice(), &expected_lcp);
-}
+    expectSliceEqUsize(sa.saSlice(), &expected_sa)?;
+    expectSliceEqUsize(sa.lcpSlice(), &expected_lcp)?;
+});
 
-test("cap:suffixarray - findAll, count, contains with overlapping occurrences and ascending offsets") {
+test("cap:suffixarray - findAll, count, contains with overlapping occurrences and ascending offsets", () => {
     const alloc = std.testing.allocator;
     let sa = SuffixArray.build(alloc, "banana") catch unreachable;
     defer sa.deinit();
@@ -68,14 +68,14 @@ test("cap:suffixarray - findAll, count, contains with overlapping occurrences an
     const ana_hits = sa.findAll(alloc, "ana") catch unreachable;
     defer alloc.free(ana_hits);
     const expected_ana: [2]usize = [ 1, 3 ];
-    expectSliceEqUsize(ana_hits, &expected_ana);
+    expectSliceEqUsize(ana_hits, &expected_ana)?;
 
     // Single char "a" at [1, 3, 5]
     expect_eq(sa.count("a") catch unreachable, 3);
     const a_hits = sa.findAll(alloc, "a") catch unreachable;
     defer alloc.free(a_hits);
     const expected_a: [3]usize = [ 1, 3, 5 ];
-    expectSliceEqUsize(a_hits, &expected_a);
+    expectSliceEqUsize(a_hits, &expected_a)?;
 
     // Missing patterns
     expect_eq(sa.contains("apple") catch unreachable, false);
@@ -84,15 +84,15 @@ test("cap:suffixarray - findAll, count, contains with overlapping occurrences an
     const none_hits = sa.findAll(alloc, "xyz") catch unreachable;
     defer alloc.free(none_hits);
     expect_eq(none_hits.len, 0);
-}
+});
 
-test("cap:suffixarray - longestRepeatedSubstring and distinctSubstringCount vs brute-force") {
+test("cap:suffixarray - longestRepeatedSubstring and distinctSubstringCount vs brute-force", () => {
     const alloc = std.testing.allocator;
 
     // Case 1: "banana" -> LRS = "ana", distinct = 21 - (0+1+3+0+0+2) = 15
     let sa1 = SuffixArray.build(alloc, "banana") catch unreachable;
     defer sa1.deinit();
-    expectBytesEq(sa1.longestRepeatedSubstring(), "ana");
+    expectBytesEq(sa1.longestRepeatedSubstring(), "ana")?;
     expect_eq(sa1.distinctSubstringCount(), 15);
     expect_eq(sa1.distinctSubstringCount(), bruteForceDistinctSubstrings(alloc, "banana"));
 
@@ -100,19 +100,19 @@ test("cap:suffixarray - longestRepeatedSubstring and distinctSubstringCount vs b
     const s2 = "mississippi";
     let sa2 = SuffixArray.build(alloc, s2) catch unreachable;
     defer sa2.deinit();
-    expectBytesEq(sa2.longestRepeatedSubstring(), "issi");
+    expectBytesEq(sa2.longestRepeatedSubstring(), "issi")?;
     expect_eq(sa2.distinctSubstringCount(), bruteForceDistinctSubstrings(alloc, s2));
 
     // Case 3: all unique "abcdef" -> LRS = "", distinct = 6*7/2 = 21
     const s3 = "abcdef";
     let sa3 = SuffixArray.build(alloc, s3) catch unreachable;
     defer sa3.deinit();
-    expectBytesEq(sa3.longestRepeatedSubstring(), "");
+    expectBytesEq(sa3.longestRepeatedSubstring(), "")?;
     expect_eq(sa3.distinctSubstringCount(), 21);
     expect_eq(sa3.distinctSubstringCount(), bruteForceDistinctSubstrings(alloc, s3));
-}
+});
 
-test("cap:suffixarray - empty text, single byte, all-identical, binary NUL payload, and EmptyPattern") {
+test("cap:suffixarray - empty text, single byte, all-identical, binary NUL payload, and EmptyPattern", () => {
     const alloc = std.testing.allocator;
 
     // Empty text
@@ -126,7 +126,7 @@ test("cap:suffixarray - empty text, single byte, all-identical, binary NUL paylo
     const empty_hits = sa_empty.findAll(alloc, "a") catch unreachable;
     defer alloc.free(empty_hits);
     expect_eq(empty_hits.len, 0);
-    expectBytesEq(sa_empty.longestRepeatedSubstring(), "");
+    expectBytesEq(sa_empty.longestRepeatedSubstring(), "")?;
     expect_eq(sa_empty.distinctSubstringCount(), 0);
 
     // Single byte
@@ -135,7 +135,7 @@ test("cap:suffixarray - empty text, single byte, all-identical, binary NUL paylo
     expect_eq(sa_one.len(), 1);
     expect_eq(sa_one.contains("z") catch unreachable, true);
     expect_eq(sa_one.contains("a") catch unreachable, false);
-    expectBytesEq(sa_one.longestRepeatedSubstring(), "");
+    expectBytesEq(sa_one.longestRepeatedSubstring(), "")?;
     expect_eq(sa_one.distinctSubstringCount(), 1);
 
     // All-identical "aaaaa" -> SA=[4,3,2,1,0], LCP=[0,1,2,3,4], LRS="aaaa", distinct=5
@@ -143,9 +143,9 @@ test("cap:suffixarray - empty text, single byte, all-identical, binary NUL paylo
     defer sa_rep.deinit();
     const expected_rep_sa: [5]usize = [ 4, 3, 2, 1, 0 ];
     const expected_rep_lcp: [5]usize = [ 0, 1, 2, 3, 4 ];
-    expectSliceEqUsize(sa_rep.saSlice(), &expected_rep_sa);
-    expectSliceEqUsize(sa_rep.lcpSlice(), &expected_rep_lcp);
-    expectBytesEq(sa_rep.longestRepeatedSubstring(), "aaaa");
+    expectSliceEqUsize(sa_rep.saSlice(), &expected_rep_sa)?;
+    expectSliceEqUsize(sa_rep.lcpSlice(), &expected_rep_lcp)?;
+    expectBytesEq(sa_rep.longestRepeatedSubstring(), "aaaa")?;
     expect_eq(sa_rep.distinctSubstringCount(), 5);
 
     // Binary NUL byte payload
@@ -156,8 +156,8 @@ test("cap:suffixarray - empty text, single byte, all-identical, binary NUL paylo
     const bin_hits = sa_bin.findAll(alloc, "\x00ab") catch unreachable;
     defer alloc.free(bin_hits);
     const expected_bin: [2]usize = [ 0, 3 ];
-    expectSliceEqUsize(bin_hits, &expected_bin);
-    expectBytesEq(sa_bin.longestRepeatedSubstring(), "\x00ab\x00");
+    expectSliceEqUsize(bin_hits, &expected_bin)?;
+    expectBytesEq(sa_bin.longestRepeatedSubstring(), "\x00ab\x00")?;
 
     // EmptyPattern error interception
     let err_contains = false;
@@ -183,20 +183,20 @@ test("cap:suffixarray - empty text, single byte, all-identical, binary NUL paylo
         }
     };
     expect_eq(err_find, true);
-}
+});
 
-test("cap.suffixarray - dynamic namespace mount and zero-leak check") {
+test("cap.suffixarray - dynamic namespace mount and zero-leak check", () => {
     const alloc = std.testing.allocator;
     let sa = cap.text.SuffixArray.build(alloc, "abracadabra") catch unreachable;
     defer sa.deinit();
 
     expect_eq(sa.contains("abra") catch unreachable, true);
     expect_eq(sa.count("abra") catch unreachable, 2);
-    expectBytesEq(sa.longestRepeatedSubstring(), "abra");
+    expectBytesEq(sa.longestRepeatedSubstring(), "abra")?;
 
     const hits = sa.findAll(alloc, "abra") catch unreachable;
     defer alloc.free(hits);
     const expected: [2]usize = [ 0, 7 ];
-    expectSliceEqUsize(hits, &expected);
+    expectSliceEqUsize(hits, &expected)?;
     expect_eq(sa.distinctSubstringCount(), bruteForceDistinctSubstrings(alloc, "abracadabra"));
-}
+});

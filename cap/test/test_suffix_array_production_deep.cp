@@ -3,7 +3,7 @@ import std from "std";
 import { SuffixArray } from "../../lib/ds/suffix_array_.cp";
 import { test, expect_eq } from "cap:test";
 
-test "SuffixArray: banana SA and Kasai LCP exact match" {
+test("SuffixArray: banana SA and Kasai LCP exact match", () => {
     const alloc = std.testing.allocator;
     let sa = try SuffixArray.init(alloc, "banana");
     defer sa.deinit();
@@ -27,9 +27,9 @@ test "SuffixArray: banana SA and Kasai LCP exact match" {
     expect_eq(lcp_slice[3], @as(usize, 0));
     expect_eq(lcp_slice[4], @as(usize, 0));
     expect_eq(lcp_slice[5], @as(usize, 2));
-}
+});
 
-test "SuffixArray: searchAll binary search all occurrences" {
+test("SuffixArray: searchAll binary search all occurrences", () => {
     const alloc = std.testing.allocator;
     let sa = try SuffixArray.init(alloc, "abracadabra");
     defer sa.deinit();
@@ -53,9 +53,9 @@ test "SuffixArray: searchAll binary search all occurrences" {
     const pos_none = try sa.searchAll(alloc, "xyz");
     defer alloc.free(pos_none);
     expect_eq(pos_none.len, @as(usize, 0));
-}
+});
 
-test "SuffixArray: contains and countOccurrences" {
+test("SuffixArray: contains and countOccurrences", () => {
     const alloc = std.testing.allocator;
     let sa = try SuffixArray.init(alloc, "mississippi");
     defer sa.deinit();
@@ -73,9 +73,9 @@ test "SuffixArray: contains and countOccurrences" {
     expect_eq(sa.countOccurrences("p"), @as(usize, 2));
     expect_eq(sa.countOccurrences("z"), @as(usize, 0));
     expect_eq(sa.countOccurrences(""), @as(usize, 0));
-}
+});
 
-test "SuffixArray: longestRepeatedSubstring" {
+test("SuffixArray: longestRepeatedSubstring", () => {
     const alloc = std.testing.allocator;
 
     let sa1 = try SuffixArray.init(alloc, "banana");
@@ -89,9 +89,9 @@ test "SuffixArray: longestRepeatedSubstring" {
     let sa3 = try SuffixArray.init(alloc, "abcdefg");
     defer sa3.deinit();
     expect_eq(sa3.longestRepeatedSubstring().len, @as(usize, 0));
-}
+});
 
-test "SuffixArray: empty, single char, identical chars, and cap.suffix_array dynamic mount" {
+test("SuffixArray: empty, single char, identical chars, and cap.suffix_array dynamic mount", () => {
     const alloc = std.testing.allocator;
 
     // Empty string boundary
@@ -130,4 +130,4 @@ test "SuffixArray: empty, single char, identical chars, and cap.suffix_array dyn
     expect_eq(same_lcp[4], @as(usize, 4));
     expect_eq(sa_same.countOccurrences("aa"), @as(usize, 4));
     expect_eq(std.mem.eql(u8, sa_same.longestRepeatedSubstring(), "aaaa"), true);
-}
+});

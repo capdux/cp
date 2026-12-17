@@ -35,7 +35,7 @@ test("1. Natural Cubic Spline: exact node interpolation, C0/C1/C2 interior conti
     let segs: []CubicSegment = seg_arr[0..];
     let scratch: []f64 = scr_arr[0..];
 
-    if (sp := buildNaturalCubicSpline(xs[0..], ys[0..], *segs, *scratch)) {
+    if (sp := buildNaturalCubicSpline(xs[0..], ys[0..], segs, scratch)) {
         // Exact interpolation at every knot.
         let i: usize = 0;
         while (i < 5) {
@@ -91,7 +91,7 @@ test("2. Clamped Cubic Spline reproduces exact cubic polynomial y = x^3 - 2x^2 +
     const dy0: f64 = poly3Deriv(xs[0]);
     const dy_end: f64 = poly3Deriv(xs[4]);
 
-    if (sp := buildClampedCubicSpline(xs[0..], ys[0..], dy0, dy_end, *segs, *scratch)) {
+    if (sp := buildClampedCubicSpline(xs[0..], ys[0..], dy0, dy_end, segs, scratch)) {
         // Sample 50 points across [-1.0, 4.0]: must reproduce both value and derivative to machine precision.
         let p: usize = 0;
         while (p <= 50) {
@@ -118,7 +118,7 @@ test("3. Fritsch-Carlson PCHIP strictly preserves monotonicity on step data [0, 
     let seg_arr: [5]CubicSegment = std.mem.zeroes([5]CubicSegment);
     let segs: []CubicSegment = seg_arr[0..];
 
-    if (sp := buildPchipSpline(xs[0..], ys[0..], *segs)) {
+    if (sp := buildPchipSpline(xs[0..], ys[0..], segs)) {
         let prev_val: f64 = sp.eval(0.0);
         let step: usize = 0;
         while (step <= 500) {
@@ -171,20 +171,20 @@ test("5. Malformed input guards: non-increasing xs, < 2 knots, length mismatch, 
     // Fewer than 2 points.
     const one_x: [1]f64 = [0.0];
     const one_y: [1]f64 = [1.0];
-    if (_ := buildNaturalCubicSpline(one_x[0..], one_y[0..], *segs, *scratch)) { expect_eq(true, false); }
-    if (_ := buildPchipSpline(one_x[0..], one_y[0..], *segs)) { expect_eq(true, false); }
+    if (_ := buildNaturalCubicSpline(one_x[0..], one_y[0..], segs, scratch)) { expect_eq(true, false); }
+    if (_ := buildPchipSpline(one_x[0..], one_y[0..], segs)) { expect_eq(true, false); }
 
     // Duplicate or decreasing x values.
     const dup_x: [3]f64 = [0.0, 1.0, 1.0];
     const dec_x: [3]f64 = [0.0, 2.0, 1.0];
     const y3: [3]f64 = [0.0, 1.0, 2.0];
-    if (_ := buildNaturalCubicSpline(dup_x[0..], y3[0..], *segs, *scratch)) { expect_eq(true, false); }
-    if (_ := buildClampedCubicSpline(dec_x[0..], y3[0..], 0.0, 0.0, *segs, *scratch)) { expect_eq(true, false); }
-    if (_ := buildPchipSpline(dup_x[0..], y3[0..], *segs)) { expect_eq(true, false); }
+    if (_ := buildNaturalCubicSpline(dup_x[0..], y3[0..], segs, scratch)) { expect_eq(true, false); }
+    if (_ := buildClampedCubicSpline(dec_x[0..], y3[0..], 0.0, 0.0, segs, scratch)) { expect_eq(true, false); }
+    if (_ := buildPchipSpline(dup_x[0..], y3[0..], segs)) { expect_eq(true, false); }
 
     // Length mismatch.
     const x2: [2]f64 = [0.0, 1.0];
-    if (_ := buildNaturalCubicSpline(x2[0..], y3[0..], *segs, *scratch)) { expect_eq(true, false); }
+    if (_ := buildNaturalCubicSpline(x2[0..], y3[0..], segs, scratch)) { expect_eq(true, false); }
 
     // Insufficient segments or scratch buffer.
     const x4: [4]f64 = [0.0, 1.0, 2.0, 3.0];
@@ -193,7 +193,7 @@ test("5. Malformed input guards: non-increasing xs, < 2 knots, length mismatch, 
     let small_segs: []CubicSegment = small_seg_arr[0..];
     let small_scr_arr: [11]f64 = [0.0; 11];
     let small_scr: []f64 = small_scr_arr[0..];
-    if (_ := buildNaturalCubicSpline(x4[0..], y4[0..], *small_segs, *scratch)) { expect_eq(true, false); }
-    if (_ := buildNaturalCubicSpline(x4[0..], y4[0..], *segs, *small_scr)) { expect_eq(true, false); }
-    if (_ := buildPchipSpline(x4[0..], y4[0..], *small_segs)) { expect_eq(true, false); }
+    if (_ := buildNaturalCubicSpline(x4[0..], y4[0..], small_segs, scratch)) { expect_eq(true, false); }
+    if (_ := buildNaturalCubicSpline(x4[0..], y4[0..], segs, small_scr)) { expect_eq(true, false); }
+    if (_ := buildPchipSpline(x4[0..], y4[0..], small_segs)) { expect_eq(true, false); }
 });

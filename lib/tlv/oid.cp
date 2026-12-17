@@ -4,7 +4,7 @@
 const std = @import("std");
 import { TlvError, ByteBuf } from "./types.cp";
 
-fn appendBase128U64(buf: *ByteBuf, val: u64): ! TlvError {
+fn appendBase128U64(buf: *ByteBuf, val: u64): void ! TlvError {
     if (val == 0) {
         buf.appendByte(0x00)?;
         return;
@@ -28,7 +28,7 @@ fn appendBase128U64(buf: *ByteBuf, val: u64): ! TlvError {
     }
 }
 
-fn appendDecimalU64(buf: *ByteBuf, val: u64): ! TlvError {
+fn appendDecimalU64(buf: *ByteBuf, val: u64): void ! TlvError {
     if (val == 0) {
         buf.appendByte('0')?;
         return;

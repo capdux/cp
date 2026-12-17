@@ -71,7 +71,7 @@ fn initBaseHeader(buf: []u8, has_id666: bool) {
     buf[43] = 0xEF;
 }
 
-fn testTextId666Header() {
+fn testTextId666Header()! {
     let buf: [256]u8 = [0; 256];
     initBaseHeader(buf[0..], true);
 
@@ -105,7 +105,7 @@ fn testTextId666Header() {
     expect_eq(hdr.extraRamSlice(buf[0..]) == null, true);
 }
 
-fn testBinaryId666Header() {
+fn testBinaryId666Header()! {
     let buf: [256]u8 = [0; 256];
     initBaseHeader(buf[0..], true);
 
@@ -132,7 +132,7 @@ fn testBinaryId666Header() {
     expect_eq(hdr.emulator_id, 3);
 }
 
-fn testCpuRegsAndNoId666Flag() {
+fn testCpuRegsAndNoId666Flag()! {
     let buf: [256]u8 = [0; 256];
     initBaseHeader(buf[0..], false); // offset 35 == 27 (no ID666)
     copyAt(buf[0..], 46, "ShouldBeIgnored");
@@ -149,7 +149,7 @@ fn testCpuRegsAndNoId666Flag() {
     expect_eq(hdr.regs.sp, 0xEF);
 }
 
-fn testFullSnapshotSlicesAndXid6Iter() {
+fn testFullSnapshotSlicesAndXid6Iter()! {
     initBaseHeader(g_full_spc[0..], true);
     g_full_spc[SPC_RAM_OFFSET] = 0xAA;
     g_full_spc[SPC_RAM_OFFSET + SPC_RAM_SIZE - 1] = 0x55;
@@ -225,7 +225,7 @@ fn testFullSnapshotSlicesAndXid6Iter() {
     expect_eq(xit.next() == null, true);
 }
 
-fn testMalformedSpcAndXid6Guards() {
+fn testMalformedSpcAndXid6Guards()! {
     // Truncated / bad magic
     expect_eq(isSpc(""), false);
     expect_eq(isSpc("SNES-SPC700 Sound File Data v0.30"), false);
@@ -246,21 +246,21 @@ fn testMalformedSpcAndXid6Guards() {
 }
 
 test("1. Text ID666 Full 256B Header Parsing", () => {
-    testTextId666Header();
+    testTextId666Header()?;
 });
 
 test("2. Binary ID666 Auto-Detection & Duration/Fade Decoding", () => {
-    testBinaryId666Header();
+    testBinaryId666Header()?;
 });
 
 test("3. SPC700 CPU Registers & has_id666 == false Handling", () => {
-    testCpuRegsAndNoId666Flag();
+    testCpuRegsAndNoId666Flag()?;
 });
 
 test("4. Full 66048B+ Snapshot Slices & 4B-Aligned xid6 Sub-Chunk Iteration", () => {
-    testFullSnapshotSlicesAndXid6Iter();
+    testFullSnapshotSlicesAndXid6Iter()?;
 });
 
 test("5. Bad Magic, Missing 0x1A 0x1A & Out-of-Bounds xid6 Guards", () => {
-    testMalformedSpcAndXid6Guards();
+    testMalformedSpcAndXid6Guards()?;
 });

@@ -121,9 +121,9 @@ test("test_runner coordinator: --bail=2 triggers early abort and shuts down idle
     expect(next_d0.kind == .ShutdownWorker);
 
     coord.onFileDone(w1, d1.file_idx)?;
-    * = coord.onWorkerExited(w0, false)?;
-    * = coord.onWorkerExited(w1, false)?;
-    * = coord.onWorkerExited(w2, false)?;
+    coord.onWorkerExited(w0, false)?;
+    coord.onWorkerExited(w1, false)?;
+    coord.onWorkerExited(w2, false)?;
     expect(coord.isDone());
     expect_eq(coord.total_failed, 2);
 });
@@ -178,20 +178,20 @@ test("test_runner coordinator: empty suite and invalid slot/state error guards",
 
     let errs: usize = 0;
     // Unspawned slot 1 -> InvalidWorkerSlot
-    if (_ := coord.assignWork(1, 0)) {} else { errs += 1; }
+    switch (coord.assignWork(1, 0)) { v => { * = v; }, err(e) => { * = e; errs += 1; } }
     // Idle worker has no inflight file -> NoFileInflight
-    if (_ := coord.onTestResult(w0, 0, true, false)) {} else { errs += 1; }
-    if (_ := coord.onFileDone(w0, 0)) {} else { errs += 1; }
+    switch (coord.onTestResult(w0, 0, true, false)) { v => { * = v; }, err(e) => { * = e; errs += 1; } }
+    switch (coord.onFileDone(w0, 0)) { v => { * = v; }, err(e) => { * = e; errs += 1; } }
 
     // File index mismatch -> FileIndexMismatch
     const d0 = coord.assignWork(w0, 0)?;
-    if (_ := coord.onFileDone(w0, d0.file_idx + 1)) {} else { errs += 1; }
-    if (_ := coord.onTestResult(w0, d0.file_idx + 1, true, false)) {} else { errs += 1; }
+    switch (coord.onFileDone(w0, d0.file_idx + 1)) { v => { * = v; }, err(e) => { * = e; errs += 1; } }
+    switch (coord.onTestResult(w0, d0.file_idx + 1, true, false)) { v => { * = v; }, err(e) => { * = e; errs += 1; } }
 
     // Exited worker -> WorkerNotAlive
-    * = coord.onWorkerExited(w0, false)?;
-    if (_ := coord.assignWork(w0, 10)) {} else { errs += 1; }
-    if (_ := coord.onWorkerExited(w0, false)) {} else { errs += 1; }
+    coord.onWorkerExited(w0, false)?;
+    switch (coord.assignWork(w0, 10)) { v => { * = v; }, err(e) => { * = e; errs += 1; } }
+    switch (coord.onWorkerExited(w0, false)) { v => { * = v; }, err(e) => { * = e; errs += 1; } }
 
     expect_eq(errs, 7);
 });

@@ -38,7 +38,7 @@ test("1. Linearly separable 2D dataset: SMO Linear kernel 100% accuracy & KKT co
     cfg.c = 10.0;
     cfg.tol = 1.0e-4;
 
-    const res: SmoResult = svmFitSmo(x[0..], y[0..], 10, 2, kp, cfg, *alphas, *errs) ?? unreachable;
+    const res: SmoResult = svmFitSmo(x[0..], y[0..], 10, 2, kp, cfg, alphas, errs) ?? unreachable;
     expect_eq(res.converged, true);
     expect_eq(res.support_vectors >= 2, true);
 
@@ -79,7 +79,7 @@ test("2. Non-linear XOR & concentric circles 100% separated by RBF kernel SMO", 
     const kp_rbf: KernelParams = KernelParams.rbf(1.0);
     let cfg: SmoConfig = SmoConfig.default();
     cfg.c = 10.0;
-    const r_xor: SmoResult = svmFitSmo(x_xor[0..], y_xor[0..], 8, 2, kp_rbf, cfg, *a_xor, *e_xor) ?? unreachable;
+    const r_xor: SmoResult = svmFitSmo(x_xor[0..], y_xor[0..], 8, 2, kp_rbf, cfg, a_xor, e_xor) ?? unreachable;
     expect_eq(r_xor.converged, true);
 
     let i: usize = 0;
@@ -112,7 +112,7 @@ test("2. Non-linear XOR & concentric circles 100% separated by RBF kernel SMO", 
     let e_c: []f64 = e_c_b[0..];
 
     const kp_c: KernelParams = KernelParams.rbf(0.5);
-    const r_c: SmoResult = svmFitSmo(x_circ[0..], y_circ[0..], 16, 2, kp_c, cfg, *a_c, *e_c) ?? unreachable;
+    const r_c: SmoResult = svmFitSmo(x_circ[0..], y_circ[0..], 16, 2, kp_c, cfg, a_c, e_c) ?? unreachable;
     expect_eq(r_c.converged, true);
 
     let j: usize = 0;
@@ -148,7 +148,7 @@ test("3. Polynomial degree-2 kernel separates XOR & evalKernel exactness", () =>
     const kp_poly: KernelParams = KernelParams.poly(1.0, 1.0, 2);
     let cfg: SmoConfig = SmoConfig.default();
     cfg.c = 10.0;
-    const res: SmoResult = svmFitSmo(x_xor[0..], y_xor[0..], 4, 2, kp_poly, cfg, *a, *e) ?? unreachable;
+    const res: SmoResult = svmFitSmo(x_xor[0..], y_xor[0..], 4, 2, kp_poly, cfg, a, e) ?? unreachable;
     expect_eq(res.converged, true);
 
     let i: usize = 0;
@@ -183,8 +183,8 @@ test("4. High-dimensional (8D) Pegasos linearSvmFit achieves 100% accuracy & det
     let w1: []f64 = w1_b[0..];
     let w2: []f64 = w2_b[0..];
 
-    const r1: LinearSvmResult = linearSvmFit(x[0..], y[0..], 20, 8, 0.01, 50, 12345, *w1) ?? unreachable;
-    const r2: LinearSvmResult = linearSvmFit(x[0..], y[0..], 20, 8, 0.01, 50, 12345, *w2) ?? unreachable;
+    const r1: LinearSvmResult = linearSvmFit(x[0..], y[0..], 20, 8, 0.01, 50, 12345, w1) ?? unreachable;
+    const r2: LinearSvmResult = linearSvmFit(x[0..], y[0..], 20, 8, 0.01, 50, 12345, w2) ?? unreachable;
 
     expect_eq(r1.iterations, 1000 as usize);
     expect_eq(r1.bias, r2.bias);
@@ -217,7 +217,7 @@ test("5. Soft-margin SMO respects box constraint 0 <= alpha_i <= C on overlappin
 
     let cfg: SmoConfig = SmoConfig.default();
     cfg.c = 0.5;
-    const res: SmoResult = svmFitSmo(x[0..], y[0..], 6, 2, KernelParams.linear(), cfg, *a, *e) ?? unreachable;
+    const res: SmoResult = svmFitSmo(x[0..], y[0..], 6, 2, KernelParams.linear(), cfg, a, e) ?? unreachable;
     expect_eq(res.support_vectors >= 2, true);
 
     let sum_ay: f64 = 0.0;
@@ -249,29 +249,29 @@ test("6. Defensive guards: invalid labels, single-class, bad hyperparams, short 
     const cfg: SmoConfig = SmoConfig.default();
 
     // Invalid labels & single class
-    expect_eq(svmFitSmo(x[0..], y_bad[0..], 4, 2, kp, cfg, *a, *e) == null, true);
-    expect_eq(svmFitSmo(x[0..], y_one[0..], 4, 2, kp, cfg, *a, *e) == null, true);
-    expect_eq(linearSvmFit(x[0..], y_bad[0..], 4, 2, 0.01, 10, 1, *w) == null, true);
-    expect_eq(linearSvmFit(x[0..], y_one[0..], 4, 2, 0.01, 10, 1, *w) == null, true);
+    expect_eq(svmFitSmo(x[0..], y_bad[0..], 4, 2, kp, cfg, a, e) == null, true);
+    expect_eq(svmFitSmo(x[0..], y_one[0..], 4, 2, kp, cfg, a, e) == null, true);
+    expect_eq(linearSvmFit(x[0..], y_bad[0..], 4, 2, 0.01, 10, 1, w) == null, true);
+    expect_eq(linearSvmFit(x[0..], y_one[0..], 4, 2, 0.01, 10, 1, w) == null, true);
 
     // Invalid C / gamma / lambda / epochs
     let bad_c: SmoConfig = SmoConfig.default();
     bad_c.c = 0.0;
-    expect_eq(svmFitSmo(x[0..], y_ok[0..], 4, 2, kp, bad_c, *a, *e) == null, true);
-    expect_eq(svmFitSmo(x[0..], y_ok[0..], 4, 2, KernelParams.rbf(-1.0), cfg, *a, *e) == null, true);
-    expect_eq(linearSvmFit(x[0..], y_ok[0..], 4, 2, 0.0, 10, 1, *w) == null, true);
-    expect_eq(linearSvmFit(x[0..], y_ok[0..], 4, 2, 0.01, 0, 1, *w) == null, true);
+    expect_eq(svmFitSmo(x[0..], y_ok[0..], 4, 2, kp, bad_c, a, e) == null, true);
+    expect_eq(svmFitSmo(x[0..], y_ok[0..], 4, 2, KernelParams.rbf(-1.0), cfg, a, e) == null, true);
+    expect_eq(linearSvmFit(x[0..], y_ok[0..], 4, 2, 0.0, 10, 1, w) == null, true);
+    expect_eq(linearSvmFit(x[0..], y_ok[0..], 4, 2, 0.01, 0, 1, w) == null, true);
 
     // Short buffers
     let short_a: []f64 = a_b[0..3];
     let short_w: []f64 = w_b[0..1];
-    expect_eq(svmFitSmo(x[0..], y_ok[0..], 4, 2, kp, cfg, *short_a, *e) == null, true);
-    expect_eq(linearSvmFit(x[0..], y_ok[0..], 4, 2, 0.01, 10, 1, *short_w) == null, true);
+    expect_eq(svmFitSmo(x[0..], y_ok[0..], 4, 2, kp, cfg, short_a, e) == null, true);
+    expect_eq(linearSvmFit(x[0..], y_ok[0..], 4, 2, 0.01, 10, 1, short_w) == null, true);
 
     // NaN guard
     const zero: f64 = 0.0;
     const nan_x: [8]f64 = [zero / zero, 0.0, 1.0, 1.0, 2.0, 2.0, 3.0, 3.0];
-    expect_eq(svmFitSmo(nan_x[0..], y_ok[0..], 4, 2, kp, cfg, *a, *e) == null, true);
-    expect_eq(linearSvmFit(nan_x[0..], y_ok[0..], 4, 2, 0.01, 10, 1, *w) == null, true);
+    expect_eq(svmFitSmo(nan_x[0..], y_ok[0..], 4, 2, kp, cfg, a, e) == null, true);
+    expect_eq(linearSvmFit(nan_x[0..], y_ok[0..], 4, 2, 0.01, 10, 1, w) == null, true);
     expect_eq(linearSvmDecision(w, zero / zero, x[0..2]) == null, true);
 });

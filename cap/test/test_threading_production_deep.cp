@@ -24,7 +24,7 @@ fn wgWorker(ctx: WgContext) {
     ctx.slot.* = ctx.value;
 }
 
-test("WaitGroup multi-thread fan-out and underflow guard") {
+test("WaitGroup multi-thread fan-out and underflow guard", () => {
     let wg = WaitGroup.init();
     wg.done();
     expect_eq(wg.count(), @as(usize, 0));
@@ -46,7 +46,7 @@ test("WaitGroup multi-thread fan-out and underflow guard") {
 
     expect_eq(wg.count(), @as(usize, 0));
     expect_eq(results[0] + results[1] + results[2] + results[3], @as(usize, 100));
-}
+});
 
 struct SemContext {
     sem: *Semaphore,
@@ -78,7 +78,7 @@ fn semWorker(ctx: SemContext) {
     }
 }
 
-test("Semaphore concurrency limit 4 threads 2 permits") {
+test("Semaphore concurrency limit 4 threads 2 permits", () => {
     let sem = Semaphore.init(2);
     expect_eq(sem.availablePermits(), @as(usize, 2));
     expect_eq(sem.tryAcquire(), true);
@@ -110,7 +110,7 @@ test("Semaphore concurrency limit 4 threads 2 permits") {
     expect_eq(active.load(.acquire), @as(usize, 0));
     expect_eq(max_active.load(.acquire) <= 2, true);
     expect_eq(sem.availablePermits(), @as(usize, 2));
-}
+});
 
 struct EventLatchCtx {
     event: *ResetEvent,
@@ -124,7 +124,7 @@ fn eventWaiter(ctx: EventLatchCtx) {
     ctx.latch.countDown();
 }
 
-test("ResetEvent and CountDownLatch cross-thread wakeup and reset") {
+test("ResetEvent and CountDownLatch cross-thread wakeup and reset", () => {
     let event = ResetEvent.init();
     let latch = CountDownLatch.init(3);
     let observed = std.atomic.Value(usize).init(0);
@@ -160,7 +160,7 @@ test("ResetEvent and CountDownLatch cross-thread wakeup and reset") {
     latch2.wait();
     t3.join();
     expect_eq(observed.load(.acquire), @as(usize, 4));
-}
+});
 
 let g_once_counter = std.atomic.Value(usize).init(0);
 
@@ -185,7 +185,7 @@ fn spinOnceWorker(ctx: SpinOnceCtx) {
     }
 }
 
-test("SpinLock high-contention accumulation and OnceFlag single init") {
+test("SpinLock high-contention accumulation and OnceFlag single init", () => {
     g_once_counter.store(0, .release);
     let spin = SpinLock.init();
     let once = OnceFlag.init();
@@ -214,7 +214,7 @@ test("SpinLock high-contention accumulation and OnceFlag single init") {
     expect_eq(g_once_counter.load(.acquire), @as(usize, 1));
     expect_eq(sum, @as(usize, 2000));
     expect_eq(spin.isHeld(), false);
-}
+});
 
 struct BarrierCtx {
     barrier: *Barrier,
@@ -229,7 +229,7 @@ fn barrierWorker(ctx: BarrierCtx) {
     ctx.barrier.wait();
 }
 
-test("Barrier multi-round sync and cap.threading mount") {
+test("Barrier multi-round sync and cap.threading mount", () => {
     let barrier = cap.threading.Barrier.init(3);
     let p1 = std.atomic.Value(usize).init(0);
     let p2 = std.atomic.Value(usize).init(0);
@@ -245,4 +245,4 @@ test("Barrier multi-round sync and cap.threading mount") {
 
     expect_eq(p1.load(.acquire), @as(usize, 3));
     expect_eq(p2.load(.acquire), @as(usize, 3));
-}
+});

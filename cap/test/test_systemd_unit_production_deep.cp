@@ -8,7 +8,7 @@ import {
     countSectionKey,
 } from "cap:sys";
 
-test("systemd_unit: full .service parsing with BOM, #/; comments, sections and backslash continuation") {
+test("systemd_unit: full .service parsing with BOM, #/; comments, sections and backslash continuation", () => {
     const svc =
         "\xEF\xBB\xBF" ++
         "# Cap daemon service\n" ++
@@ -64,9 +64,9 @@ test("systemd_unit: full .service parsing with BOM, #/; comments, sections and b
     expect_eq(std.mem.eql(u8, e7.value, "multi-user.target"), true);
 
     expect_eq(it.next(buf[0..]) == null, true);
-}
+});
 
-test("systemd_unit: getUnitValue override semantics and empty Key= reset semantics") {
+test("systemd_unit: getUnitValue override semantics and empty Key= reset semantics", () => {
     const unit =
         "[Service]\n" ++
         "Restart=on-failure\n" ++
@@ -93,9 +93,9 @@ test("systemd_unit: getUnitValue override semantics and empty Key= reset semanti
     // 大小写敏感与不存在段/键返回 null
     expect_eq(getUnitValue(unit, "service", "Restart", buf[0..]) == null, true);
     expect_eq(getUnitValue(unit, "Service", "Missing", buf[0..]) == null, true);
-}
+});
 
-test("systemd_unit: countSectionKey counts repeated directives across multiple sections") {
+test("systemd_unit: countSectionKey counts repeated directives across multiple sections", () => {
     const unit =
         "[Service]\n" ++
         "ExecStartPre=/bin/prep1\n" ++
@@ -110,16 +110,16 @@ test("systemd_unit: countSectionKey counts repeated directives across multiple s
     expect_eq(countSectionKey(unit, "Service", "Environment"), 3);
     expect_eq(countSectionKey(unit, "Unit", "Environment"), 1);
     expect_eq(countSectionKey(unit, "Install", "WantedBy"), 0);
-}
+});
 
-test("systemd_unit: CRLF line endings and values containing '=' preserved") {
+test("systemd_unit: CRLF line endings and values containing '=' preserved", () => {
     const unit = "[Service]\r\nEnvironment=DSN=postgres://u:p@h/db?sslmode=require\r\n";
     let buf: [128]u8 = [0; 128];
     const v = getUnitValue(unit, "Service", "Environment", buf[0..]).?;
     expect_eq(std.mem.eql(u8, v, "DSN=postgres://u:p@h/db?sslmode=require"), true);
-}
+});
 
-test("systemd_unit: malformed lines skipped and small output buffer overflow guard") {
+test("systemd_unit: malformed lines skipped and small output buffer overflow guard", () => {
     const unit =
         "[Service]\n" ++
         "NO_EQUALS_LINE\n" ++
@@ -132,4 +132,4 @@ test("systemd_unit: malformed lines skipped and small output buffer overflow gua
 
     let tiny: [3]u8 = [0; 3];
     expect_eq(getUnitValue(unit, "Service", "User", tiny[0..]) == null, true);
-}
+});

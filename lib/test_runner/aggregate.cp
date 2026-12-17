@@ -88,7 +88,7 @@ pub struct MergedCoverageFile {
 
     /// 将所有 `hits == 0` 的未覆盖行号升序合并为紧凑区间字符串（如 `"3,5-8,12"`）
     fn formatUncoveredRanges(allocator: std.mem.Allocator): []u8! {
-        let out: std.ArrayListUnmanaged(u8) = .{};
+        let out: std.ArrayListUnmanaged(u8) = .empty;
         errdefer out.deinit(allocator);
 
         const keys = _.da.keys();
@@ -275,7 +275,7 @@ pub struct CoverageAggregator {
 
     /// 按文件路径字典序与行号升序，渲染标准合并后的 `lcov.info` 文本
     fn renderMergedLcov(out_alloc: std.mem.Allocator): []u8! {
-        let out: std.ArrayListUnmanaged(u8) = .{};
+        let out: std.ArrayListUnmanaged(u8) = .empty;
         errdefer out.deinit(out_alloc);
 
         const count = _.files.count();
@@ -401,7 +401,7 @@ pub fn mergeJUnitFragments(
     assertions: u64,
     elapsed_seconds: f64,
 ): JUnitMergeResult! {
-    let body: std.ArrayListUnmanaged(u8) = .{};
+    let body: std.ArrayListUnmanaged(u8) = .empty;
     defer body.deinit(allocator);
 
     let totals = JUnitTotals{};
@@ -446,7 +446,7 @@ pub fn mergeJUnitFragments(
         totals.failures = totals.failures +| 1;
     }
 
-    let contents: std.ArrayListUnmanaged(u8) = .{};
+    let contents: std.ArrayListUnmanaged(u8) = .empty;
     errdefer contents.deinit(allocator);
 
     let num_buf: [64]u8 = [0; 64];

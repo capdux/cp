@@ -21,7 +21,7 @@ import {
     summarizeSrec,
 } from "cap:iot";
 
-fn testFullS0ToS9Parsing() {
+fn testFullS0ToS9Parsing()! {
     // Address byte widths
     expect_eq(srecAddrBytes(SrecType.s0_header), 2);
     expect_eq(srecAddrBytes(SrecType.s1_data16), 2);
@@ -96,7 +96,7 @@ fn testFullS0ToS9Parsing() {
     expect_eq(r9.isTermination(), true);
 }
 
-fn testEncodeParseRoundTrip() {
+fn testEncodeParseRoundTrip()! {
     let buf: [128]u8 = [0; 128];
 
     // S1 round-trip
@@ -124,7 +124,7 @@ fn testEncodeParseRoundTrip() {
     expect_eq(srecChecksum(0x09, 4, 0x08000000, p3[0..]), 0xB6);
 }
 
-fn testSummarizeSrecAndCountValidation() {
+fn testSummarizeSrecAndCountValidation()! {
     const fw_good =
         "\r\n" ++
         "S00600004844521B\r\n" ++
@@ -159,7 +159,7 @@ fn testSummarizeSrecAndCountValidation() {
     expect_eq(st_bad.count_matches, false);
 }
 
-fn testS4AndChecksumRejection() {
+fn testS4AndChecksumRejection()! {
     // Reserved S4 rejected
     expect_eq(parseSrecLine("S4030000FC") == null, true);
 
@@ -174,7 +174,7 @@ fn testS4AndChecksumRejection() {
     expect_eq(parseSrecLine("S5040001AA4B") == null, true);
 }
 
-fn testTruncationHexAndEncoderGuards() {
+fn testTruncationHexAndEncoderGuards()! {
     // Truncated / empty / wrong prefix / non-hex / length mismatch
     expect_eq(parseSrecLine("") == null, true);
     expect_eq(parseSrecLine("S1") == null, true);
@@ -200,21 +200,21 @@ fn testTruncationHexAndEncoderGuards() {
 }
 
 test("1. Full S0-S9 Record Parsing (16/24/32-bit Data, Count & Termination)", () => {
-    testFullS0ToS9Parsing();
+    testFullS0ToS9Parsing()?;
 });
 
 test("2. encodeSrecLine -> parseSrecLine Round-Trip & Checksum Verification", () => {
-    testEncodeParseRoundTrip();
+    testEncodeParseRoundTrip()?;
 });
 
 test("3. summarizeSrec Address Bounds, Entry Address & S5 Count Matching", () => {
-    testSummarizeSrecAndCountValidation();
+    testSummarizeSrecAndCountValidation()?;
 });
 
 test("4. Reserved S4, One's-Complement Checksum Error & S5-S9 Payload Rejection", () => {
-    testS4AndChecksumRejection();
+    testS4AndChecksumRejection()?;
 });
 
 test("5. Truncated Lines, Invalid Hex & Encoder Bounds Guards", () => {
-    testTruncationHexAndEncoderGuards();
+    testTruncationHexAndEncoderGuards()?;
 });

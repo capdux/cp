@@ -19,7 +19,7 @@ fn strEq(a: []const u8, b: []const u8): bool {
     return true;
 }
 
-test("1. ThriftDeclIter: namespace, include, typedef, const, enum, struct, exception & service extends") {
+test("1. ThriftDeclIter: namespace, include, typedef, const, enum, struct, exception & service extends", () => {
     const idl =
         "\xEF\xBB\xBF# Thrift IDL header\n" ++
         "include \"shared.thrift\"\n" ++
@@ -76,9 +76,9 @@ test("1. ThriftDeclIter: namespace, include, typedef, const, enum, struct, excep
     expect_eq(d7.body != null, true);
 
     expect_eq(it.next() == null, true);
-}
+});
 
-test("2. ThriftFieldIter: required/optional qualifiers, nested generics, defaults & annotations") {
+test("2. ThriftFieldIter: required/optional qualifiers, nested generics, defaults & annotations", () => {
     const body =
         "  // primary key\n" ++
         "  1: required string name = \"anon\" (go.tag = \"json:\\\"name\\\"\"),\n" ++
@@ -116,9 +116,9 @@ test("2. ThriftFieldIter: required/optional qualifiers, nested generics, default
     expect_eq(strEq(f3.name, "meta"), true);
 
     expect_eq(it.next() == null, true);
-}
+});
 
-test("3. Union declaration and service without extends") {
+test("3. Union declaration and service without extends", () => {
     const idl =
         "union Payload {\n" ++
         "  1: string text,\n" ++
@@ -143,9 +143,9 @@ test("3. Union declaration and service without extends") {
     expect_eq(strEq(svc.name, "Ping"), true);
     expect_eq(svc.extends_name == null, true);
     expect_eq(it.next() == null, true);
-}
+});
 
-test("4. validateThriftBraces ignores brackets inside strings and all 3 comment styles") {
+test("4. validateThriftBraces ignores brackets inside strings and all 3 comment styles", () => {
     const idl =
         "# unbalanced { ( < in hash comment\n" ++
         "// unbalanced } ) > in line comment\n" ++
@@ -156,9 +156,9 @@ test("4. validateThriftBraces ignores brackets inside strings and all 3 comment 
 
     expect_eq(validateThriftBraces(idl), true);
     expect_eq(validateThriftBraces(""), true);
-}
+});
 
-test("5. Malformed Thrift rejection: mismatched/unclosed braces, comments, strings & deep nesting") {
+test("5. Malformed Thrift rejection: mismatched/unclosed braces, comments, strings & deep nesting", () => {
     expect_eq(validateThriftBraces("struct A { 1: i32 x"), false);
     expect_eq(validateThriftBraces("struct A { 1: i32 x }}"), false);
     expect_eq(validateThriftBraces("struct A { 1: list<i32 x }"), false);
@@ -175,4 +175,4 @@ test("5. Malformed Thrift rejection: mismatched/unclosed braces, comments, strin
         deep[139 - i] = '}';
     }
     expect_eq(validateThriftBraces(deep[0..]), false);
-}
+});

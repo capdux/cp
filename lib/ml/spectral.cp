@@ -61,7 +61,7 @@ pub fn buildLaplacian(
     if (!validateSymmetricAdjacency(adj, n)) {
         return false;
     }
-    if (lap_out.*.len / n < n || deg_out.*.len < n) {
+    if (lap_out.len / n < n || deg_out.len < n) {
         return false;
     }
 
@@ -75,7 +75,7 @@ pub fn buildLaplacian(
             d += adj[row_off + j];
             j += 1;
         }
-        deg_out.*[i] = d;
+        deg_out[i] = d;
         i += 1;
     }
 
@@ -87,9 +87,9 @@ pub fn buildLaplacian(
                 let c: usize = 0;
                 while (c < n) {
                     if (r == c) {
-                        lap_out.*[row_off + c] = deg_out.*[r] - adj[row_off + c];
+                        lap_out[row_off + c] = deg_out[r] - adj[row_off + c];
                     } else {
-                        lap_out.*[row_off + c] = 0.0 - adj[row_off + c];
+                        lap_out[row_off + c] = 0.0 - adj[row_off + c];
                     }
                     c += 1;
                 }
@@ -100,23 +100,23 @@ pub fn buildLaplacian(
             let r: usize = 0;
             while (r < n) {
                 const row_off = r * n;
-                const dr = deg_out.*[r];
+                const dr = deg_out[r];
                 const inv_r = if (dr > DEG_EPS) 1.0 / @sqrt(dr) else 0.0;
                 let c: usize = 0;
                 while (c < n) {
                     if (r == c) {
                         if (dr > DEG_EPS) {
-                            lap_out.*[row_off + c] = 1.0 - adj[row_off + c] / dr;
+                            lap_out[row_off + c] = 1.0 - adj[row_off + c] / dr;
                         } else {
-                            lap_out.*[row_off + c] = 0.0;
+                            lap_out[row_off + c] = 0.0;
                         }
                     } else {
-                        const dc = deg_out.*[c];
+                        const dc = deg_out[c];
                         if (dr > DEG_EPS && dc > DEG_EPS) {
                             const inv_c = 1.0 / @sqrt(dc);
-                            lap_out.*[row_off + c] = (0.0 - adj[row_off + c]) * inv_r * inv_c;
+                            lap_out[row_off + c] = (0.0 - adj[row_off + c]) * inv_r * inv_c;
                         } else {
-                            lap_out.*[row_off + c] = 0.0;
+                            lap_out[row_off + c] = 0.0;
                         }
                     }
                     c += 1;
@@ -260,23 +260,23 @@ pub fn fiedlerBisection(
     if (n < 2 || max_sweeps == 0 || !isFinite(tol) || tol <= 0.0) {
         return null;
     }
-    if (fiedler_vec_out.*.len < n || partition_out.*.len < n) {
+    if (fiedler_vec_out.len < n || partition_out.len < n) {
         return null;
     }
-    if (lap_s.*.len / n < n || deg_s.*.len < n || evals_s.*.len < n || evecs_s.*.len / n < n) {
+    if (lap_s.len / n < n || deg_s.len < n || evals_s.len < n || evecs_s.len / n < n) {
         return null;
     }
     if (!buildLaplacian(adj, n, kind, lap_s, deg_s)) {
         return null;
     }
 
-    const sweeps = jacobiSymmetricEigen(lap_s.*, evals_s.*, evecs_s.*, n, max_sweeps, tol);
+    const sweeps = jacobiSymmetricEigen(lap_s, evals_s, evecs_s, n, max_sweeps, tol);
 
     // Count connected components (multiplicity of zero eigenvalue)
     let components: usize = 0;
     let i_c: usize = 0;
     while (i_c < n) {
-        if (evals_s.*[i_c] <= ZERO_EIG_TOL) {
+        if (evals_s[i_c] <= ZERO_EIG_TOL) {
             components += 1;
         }
         i_c += 1;
@@ -285,13 +285,13 @@ pub fn fiedlerBisection(
         components = 1;
     }
 
-    const lam2 = if (evals_s.*[1] > 0.0) evals_s.*[1] else 0.0;
+    const lam2 = if (evals_s[1] > 0.0) evals_s[1] else 0.0;
 
     // Extract Fiedler vector (column 1) and canonicalize sign on first non-trivial entry
     let sign_flip: f64 = 1.0;
     let s_find: usize = 0;
     while (s_find < n) {
-        const val = evecs_s.*[s_find * n + 1];
+        const val = evecs_s[s_find * n + 1];
         if (absF64(val) > 1.0e-12) {
             if (val < 0.0) {
                 sign_flip = -1.0;
@@ -305,14 +305,14 @@ pub fn fiedlerBisection(
     let sum_f: f64 = 0.0;
     let idx: usize = 0;
     while (idx < n) {
-        const fv = evecs_s.*[idx * n + 1] * sign_flip;
-        fiedler_vec_out.*[idx] = fv;
+        const fv = evecs_s[idx * n + 1] * sign_flip;
+        fiedler_vec_out[idx] = fv;
         sum_f += fv;
         if (fv >= 0.0) {
-            partition_out.*[idx] = 1;
+            partition_out[idx] = 1;
             pos_cnt += 1;
         } else {
-            partition_out.*[idx] = 0;
+            partition_out[idx] = 0;
         }
         idx += 1;
     }
@@ -322,7 +322,7 @@ pub fn fiedlerBisection(
         const mean_f = sum_f / (n as f64);
         let idx2: usize = 0;
         while (idx2 < n) {
-            partition_out.*[idx2] = if (fiedler_vec_out.*[idx2] >= mean_f) 1 else 0;
+            partition_out[idx2] = if (fiedler_vec_out[idx2] >= mean_f) 1 else 0;
             idx2 += 1;
         }
     }
@@ -351,22 +351,22 @@ pub fn spectralEmbedding(
     if (n == 0 || k == 0 || k > n || max_sweeps == 0 || !isFinite(tol) || tol <= 0.0) {
         return false;
     }
-    if (embedding_out.*.len / n < k || lap_s.*.len / n < n || deg_s.*.len < n || evals_s.*.len < n || evecs_s.*.len / n < n) {
+    if (embedding_out.len / n < k || lap_s.len / n < n || deg_s.len < n || evals_s.len < n || evecs_s.len / n < n) {
         return false;
     }
     if (!buildLaplacian(adj, n, LaplacianKind.SymmetricNormalized, lap_s, deg_s)) {
         return false;
     }
 
-    * = jacobiSymmetricEigen(lap_s.*, evals_s.*, evecs_s.*, n, max_sweeps, tol);
+    * = jacobiSymmetricEigen(lap_s, evals_s, evecs_s, n, max_sweeps, tol);
 
     let row: usize = 0;
     while (row < n) {
         let sq_sum: f64 = 0.0;
         let col: usize = 0;
         while (col < k) {
-            const v = evecs_s.*[row * n + col];
-            embedding_out.*[row * k + col] = v;
+            const v = evecs_s[row * n + col];
+            embedding_out[row * k + col] = v;
             sq_sum += v * v;
             col += 1;
         }
@@ -374,7 +374,7 @@ pub fn spectralEmbedding(
         if (norm > DEG_EPS) {
             let col2: usize = 0;
             while (col2 < k) {
-                embedding_out.*[row * k + col2] = embedding_out.*[row * k + col2] / norm;
+                embedding_out[row * k + col2] = embedding_out[row * k + col2] / norm;
                 col2 += 1;
             }
         }
@@ -440,7 +440,7 @@ pub fn rbfAffinityMatrix(
     if (n_samples == 0 || n_features == 0 || !isFinite(sigma) || sigma <= 0.0) {
         return false;
     }
-    if (points.len / n_samples < n_features || adj_out.*.len / n_samples < n_samples) {
+    if (points.len / n_samples < n_features || adj_out.len / n_samples < n_samples) {
         return false;
     }
     const total = n_samples * n_features;
@@ -455,7 +455,7 @@ pub fn rbfAffinityMatrix(
     const inv_2sig2 = 0.5 / (sigma * sigma);
     let i: usize = 0;
     while (i < n_samples) {
-        adj_out.*[i * n_samples + i] = 0.0;
+        adj_out[i * n_samples + i] = 0.0;
         const off_i = i * n_features;
         let j = i + 1;
         while (j < n_samples) {
@@ -468,8 +468,8 @@ pub fn rbfAffinityMatrix(
                 f += 1;
             }
             const w = @exp((0.0 - d2) * inv_2sig2);
-            adj_out.*[i * n_samples + j] = w;
-            adj_out.*[j * n_samples + i] = w;
+            adj_out[i * n_samples + j] = w;
+            adj_out[j * n_samples + i] = w;
             j += 1;
         }
         i += 1;

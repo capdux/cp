@@ -27,7 +27,7 @@ struct NodeD {
     weight: f64,
 }
 
-test("TaggedPointer 8-byte layout and 49-bit pointer + 15-bit tag lossless roundtrip") {
+test("TaggedPointer 8-byte layout and 49-bit pointer + 15-bit tag lossless roundtrip", () => {
     expect_eq(PTR_BITS, @as(u6, 49));
     expect_eq(TAG_BITS, @as(u6, 15));
     expect_eq(@sizeOf(TaggedPointer), @as(usize, 8));
@@ -50,9 +50,9 @@ test("TaggedPointer 8-byte layout and 49-bit pointer + 15-bit tag lossless round
         expect_eq(true, false);
     }
     expect_eq(a.id, @as(u32, 5678));
-}
+});
 
-test("Null pointer combined with zero and non-zero 15-bit tags") {
+test("Null pointer combined with zero and non-zero 15-bit tags", () => {
     const empty = TaggedPointer.empty();
     expect_eq(empty.isNull(), true);
     expect_eq(empty.address(), @as(usize, 0));
@@ -70,9 +70,9 @@ test("Null pointer combined with zero and non-zero 15-bit tags") {
     expect_eq(max_null.isNull(), true);
     expect_eq(max_null.tag(), MAX_TAG);
     expect_eq(max_null.toU64(), (@as(u64, MAX_TAG) << 49));
-}
+});
 
-test("fromU64/toU64 bit fidelity and setTag/withTag/setAddress non-interference") {
+test("fromU64/toU64 bit fidelity and setTag/withTag/setAddress non-interference", () => {
     let b = NodeB{ score: -999 };
     let tp = TaggedPointer.fromPtr(NodeB, &b, 100);
     const orig_addr = tp.address();
@@ -102,7 +102,7 @@ test("fromU64/toU64 bit fidelity and setTag/withTag/setAddress non-interference"
     // 修改地址不破坏高 15 位标签
     let b2 = NodeB{ score: 2048 };
     let b2_addr: usize = 0;
-    unsafe { b2_addr = (&b2) as usize; }
+    unsafe { b2_addr = @intFromPtr(&b2); }
     tp.setAddress(b2_addr);
     expect_eq(tp.tag(), MAX_TAG);
     expect_eq(tp.address(), b2_addr & (PTR_MASK as usize));
@@ -111,9 +111,9 @@ test("fromU64/toU64 bit fidelity and setTag/withTag/setAddress non-interference"
     } else {
         expect_eq(true, false);
     }
-}
+});
 
-test("TaggedPtr2 safe typed dispatch, mutation and mismatch null guard") {
+test("TaggedPtr2 safe typed dispatch, mutation and mismatch null guard", () => {
     let a = NodeA{ id: 10 };
     let b = NodeB{ score: 200 };
 
@@ -157,9 +157,9 @@ test("TaggedPtr2 safe typed dispatch, mutation and mismatch null guard") {
     expect_eq(u.isEmpty(), true);
     expect_eq(u.asA() == null, true);
     expect_eq(u.asB() == null, true);
-}
+});
 
-test("TaggedPtr4 four-way safe dispatch and mutual exclusion") {
+test("TaggedPtr4 four-way safe dispatch and mutual exclusion", () => {
     let a = NodeA{ id: 1 };
     let b = NodeB{ score: 2 };
     let c = NodeC{ flag: true };
@@ -196,9 +196,9 @@ test("TaggedPtr4 four-way safe dispatch and mutual exclusion") {
 
     u.clear();
     expect_eq(u.isEmpty(), true);
-}
+});
 
-test("Const pointer tagging and full 15-bit tag boundary sweep") {
+test("Const pointer tagging and full 15-bit tag boundary sweep", () => {
     const item = NodeA{ id: 0xCAFE };
     const tags: [7]u15 = [0, 1, 15, 255, 1024, 16383, MAX_TAG];
 
@@ -214,4 +214,4 @@ test("Const pointer tagging and full 15-bit tag boundary sweep") {
         }
         i += 1;
     }
-}
+});

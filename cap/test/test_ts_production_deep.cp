@@ -44,8 +44,8 @@ test("1. isMpegTs and TsPacketIter handle multi-packet 188B TS and 192B M2TS str
     // 2 standard 188B TS packets = 376 bytes
     let stream: [376]u8 = [0xFF; 376];
     let s = stream[0..376];
-    writeTsHeader(*s, 0, true, TS_PID_PAT, false, true, 0);
-    writeTsHeader(*s, 188, false, 0x0100, false, true, 1);
+    writeTsHeader(s, 0, true, TS_PID_PAT, false, true, 0);
+    writeTsHeader(s, 188, false, 0x0100, false, true, 1);
 
     expect_eq(isMpegTs(s), true);
 
@@ -67,8 +67,8 @@ test("1. isMpegTs and TsPacketIter handle multi-packet 188B TS and 192B M2TS str
     // 2 M2TS packets (4B arrival timestamp + 188B TS) = 384 bytes
     let m2ts: [384]u8 = [0; 384];
     let m = m2ts[0..384];
-    writeTsHeader(*m, 4, true, 0x0101, false, true, 3);
-    writeTsHeader(*m, 196, false, TS_PID_NULL, false, false, 4);
+    writeTsHeader(m, 4, true, 0x0101, false, true, 3);
+    writeTsHeader(m, 196, false, TS_PID_NULL, false, false, 4);
 
     expect_eq(isMpegTs(m), true);
 
@@ -86,7 +86,7 @@ test("1. isMpegTs and TsPacketIter handle multi-packet 188B TS and 192B M2TS str
 test("2. parseTsPacket decodes Adaptation Field flags and 33-bit 90kHz PCR to milliseconds", () => {
     let pkt: [188]u8 = [0xAA; 188];
     let b = pkt[0..188];
-    writeTsHeader(*b, 0, false, 0x0100, true, true, 7);
+    writeTsHeader(b, 0, false, 0x0100, true, true, 7);
 
     // Adaptation field: length = 7 (1B flags + 6B PCR)
     b[4] = 7;
@@ -117,7 +117,7 @@ test("2. parseTsPacket decodes Adaptation Field flags and 33-bit 90kHz PCR to mi
 test("3. PatIter skips pointer_field and extracts all program-to-PMT-PID mappings", () => {
     let pkt: [188]u8 = [0xFF; 188];
     let b = pkt[0..188];
-    writeTsHeader(*b, 0, true, TS_PID_PAT, false, true, 0);
+    writeTsHeader(b, 0, true, TS_PID_PAT, false, true, 0);
 
     // Payload starts at offset 4:
     // pointer_field = 0
@@ -164,7 +164,7 @@ test("3. PatIter skips pointer_field and extracts all program-to-PMT-PID mapping
 test("4. parsePmt and PmtStreamIter extract PCR PID and H.264/AAC/HEVC elementary streams", () => {
     let pkt: [188]u8 = [0xFF; 188];
     let b = pkt[0..188];
-    writeTsHeader(*b, 0, true, 0x1000, false, true, 0);
+    writeTsHeader(b, 0, true, 0x1000, false, true, 0);
 
     // pointer_field = 0
     b[4] = 0x00;
@@ -247,7 +247,7 @@ test("5. truncated packets, bad sync byte, out-of-bounds adaptation_length and s
 
     let pkt: [188]u8 = [0; 188];
     let b = pkt[0..188];
-    writeTsHeader(*b, 0, true, 0x0100, true, true, 0);
+    writeTsHeader(b, 0, true, 0x0100, true, true, 0);
 
     // Truncated packet (< 188 bytes)
     expect_eq(parseTsPacket(b[0..187]) == null, true);

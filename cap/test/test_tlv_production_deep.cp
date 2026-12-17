@@ -167,38 +167,38 @@ fn testStrictDerGuards()! {
 
     // 1. Indefinite length 0x80 -> IndefiniteLengthNotAllowed
     switch (decodeDer(alloc, "\x30\x80\x00\x00")) {
-        n => { n.deinit(alloc); expect_eq(true, false); },
+        n => { let mut_n = n; mut_n.deinit(alloc); expect_eq(true, false); },
         err(e) => expect_eq(e == TlvError.IndefiniteLengthNotAllowed, true),
     }
 
     // 2. Non-canonical length (< 128 encoded in long form: 0x81 0x05) -> NonCanonicalLength
     switch (decodeDer(alloc, "\x04\x81\x05hello")) {
-        n => { n.deinit(alloc); expect_eq(true, false); },
+        n => { let mut_n = n; mut_n.deinit(alloc); expect_eq(true, false); },
         err(e) => expect_eq(e == TlvError.NonCanonicalLength, true),
     }
 
     // 3. Long form with redundant leading 0x00 (0x82 0x00 0x80) -> NonCanonicalLength
     switch (decodeDer(alloc, "\x04\x82\x00\x80")) {
-        n => { n.deinit(alloc); expect_eq(true, false); },
+        n => { let mut_n = n; mut_n.deinit(alloc); expect_eq(true, false); },
         err(e) => expect_eq(e == TlvError.NonCanonicalLength, true),
     }
 
     // 4. Truncated payload -> UnexpectedEof
     switch (decodeDer(alloc, "\x04\x05abc")) {
-        n => { n.deinit(alloc); expect_eq(true, false); },
+        n => { let mut_n = n; mut_n.deinit(alloc); expect_eq(true, false); },
         err(e) => expect_eq(e == TlvError.UnexpectedEof, true),
     }
 
     // 5. Trailing bytes after root element -> TrailingBytes
     switch (decodeDer(alloc, "\x05\x00\x00")) {
-        n => { n.deinit(alloc); expect_eq(true, false); },
+        n => { let mut_n = n; mut_n.deinit(alloc); expect_eq(true, false); },
         err(e) => expect_eq(e == TlvError.TrailingBytes, true),
     }
 
     // 6. MaxDepthExceeded (3 nested SEQUENCEs with max_depth = 1)
     const nested3 = "\x30\x04\x30\x02\x30\x00";
     switch (decodeDerWithMaxDepth(alloc, nested3, 1)) {
-        n => { n.deinit(alloc); expect_eq(true, false); },
+        n => { let mut_n = n; mut_n.deinit(alloc); expect_eq(true, false); },
         err(e) => expect_eq(e == TlvError.MaxDepthExceeded, true),
     }
 

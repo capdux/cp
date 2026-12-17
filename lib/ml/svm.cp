@@ -213,12 +213,12 @@ fn smoTakeStep(
     if (idx1 == idx2) {
         return false;
     }
-    const a1: f64 = alphas.*[idx1];
-    const a2: f64 = alphas.*[idx2];
+    const a1: f64 = alphas[idx1];
+    const a2: f64 = alphas[idx2];
     const y1: f64 = y[idx1];
     const y2: f64 = y[idx2];
-    const e1: f64 = errors.*[idx1];
-    const e2: f64 = errors.*[idx2];
+    const e1: f64 = errors[idx1];
+    const e2: f64 = errors[idx2];
     const s: f64 = y1 * y2;
 
     let lo: f64 = 0.0;
@@ -276,8 +276,8 @@ fn smoTakeStep(
         b_new = b2;
     }
 
-    alphas.*[idx1] = a1_new;
-    alphas.*[idx2] = a2_new;
+    alphas[idx1] = a1_new;
+    alphas[idx2] = a2_new;
     st.*.bias = b_new;
     st.*.iters += 1;
 
@@ -288,7 +288,7 @@ fn smoTakeStep(
     let k: usize = 0;
     while (k < n_samples) {
         const rk: []const f64 = sampleRow(x, k, n_features);
-        errors.*[k] += da1 * evalKernel(r1, rk, kp) + da2 * evalKernel(r2, rk, kp) + db;
+        errors[k] += da1 * evalKernel(r1, rk, kp) + da2 * evalKernel(r2, rk, kp) + db;
         k += 1;
     }
 
@@ -308,8 +308,8 @@ fn smoExamineExample(
     idx2: usize,
 ): bool {
     const y2: f64 = y[idx2];
-    const a2: f64 = alphas.*[idx2];
-    const e2: f64 = errors.*[idx2];
+    const a2: f64 = alphas[idx2];
+    const e2: f64 = errors[idx2];
     const r2: f64 = e2 * y2;
 
     if (!((r2 < (0.0 - cfg.tol) && a2 < cfg.c) || (r2 > cfg.tol && a2 > 0.0))) {
@@ -322,10 +322,10 @@ fn smoExamineExample(
     let non_bound_cnt: usize = 0;
     let i: usize = 0;
     while (i < n_samples) {
-        if (alphas.*[i] > 0.0 && alphas.*[i] < cfg.c) {
+        if (alphas[i] > 0.0 && alphas[i] < cfg.c) {
             non_bound_cnt += 1;
             if (i != idx2) {
-                const delta: f64 = absF64(errors.*[i] - e2);
+                const delta: f64 = absF64(errors[i] - e2);
                 if (delta > max_delta) {
                     max_delta = delta;
                     best_i1 = i;
@@ -346,7 +346,7 @@ fn smoExamineExample(
         let step: usize = 0;
         while (step < n_samples) {
             const cand: usize = (start + step) % n_samples;
-            if (alphas.*[cand] > 0.0 && alphas.*[cand] < cfg.c) {
+            if (alphas[cand] > 0.0 && alphas[cand] < cfg.c) {
                 if (smoTakeStep(x, y, n_samples, n_features, kp, cfg, alphas, errors, st, cand, idx2)) {
                     return true;
                 }
@@ -391,7 +391,7 @@ pub fn svmFitSmo(
     if (!checkMatrixLen(x.len, n_samples, n_features) || y.len < n_samples) {
         return null;
     }
-    if (alphas_out.*.len < n_samples || errors_scratch.*.len < n_samples) {
+    if (alphas_out.len < n_samples || errors_scratch.len < n_samples) {
         return null;
     }
     if (!isFiniteF64(cfg.c) || cfg.c <= 0.0 || !isFiniteF64(cfg.tol) || cfg.tol < 0.0
@@ -408,8 +408,8 @@ pub fn svmFitSmo(
     // Initialize alphas = 0, errors = -y
     let z: usize = 0;
     while (z < n_samples) {
-        alphas_out.*[z] = 0.0;
-        errors_scratch.*[z] = 0.0 - y[z];
+        alphas_out[z] = 0.0;
+        errors_scratch[z] = 0.0 - y[z];
         z += 1;
     }
 
@@ -432,7 +432,7 @@ pub fn svmFitSmo(
         } else {
             let i: usize = 0;
             while (i < n_samples && st.iters < cfg.max_iter) {
-                if (alphas_out.*[i] > 0.0 && alphas_out.*[i] < cfg.c) {
+                if (alphas_out[i] > 0.0 && alphas_out[i] < cfg.c) {
                     if (smoExamineExample(x, y, n_samples, n_features, kp, cfg, alphas_out, errors_scratch, *st, i)) {
                         num_changed += 1;
                     }
@@ -459,7 +459,7 @@ pub fn svmFitSmo(
     let sv_count: usize = 0;
     let sv_i: usize = 0;
     while (sv_i < n_samples) {
-        if (alphas_out.*[sv_i] > 1.0e-8) {
+        if (alphas_out[sv_i] > 1.0e-8) {
             sv_count += 1;
         }
         sv_i += 1;
@@ -543,7 +543,7 @@ pub fn linearSvmFit(
     if (!isFiniteF64(lambda) || lambda <= 0.0) {
         return null;
     }
-    if (!checkMatrixLen(x.len, n_samples, n_features) || y.len < n_samples || w_out.*.len < n_features) {
+    if (!checkMatrixLen(x.len, n_samples, n_features) || y.len < n_samples || w_out.len < n_features) {
         return null;
     }
     if (!checkFinitePrefix(x, n_samples * n_features) || !checkBinaryLabels(y, n_samples)) {
@@ -552,7 +552,7 @@ pub fn linearSvmFit(
 
     let z: usize = 0;
     while (z < n_features) {
-        w_out.*[z] = 0.0;
+        w_out[z] = 0.0;
         z += 1;
     }
 
@@ -572,7 +572,7 @@ pub fn linearSvmFit(
             let dot: f64 = bias;
             let f: usize = 0;
             while (f < n_features) {
-                dot += w_out.*[f] * x[row_base + f];
+                dot += w_out[f] * x[row_base + f];
                 f += 1;
             }
             const margin: f64 = y[idx] * dot;
@@ -583,14 +583,14 @@ pub fn linearSvmFit(
             }
             let f_u: usize = 0;
             while (f_u < n_features) {
-                w_out.*[f_u] *= decay;
+                w_out[f_u] *= decay;
                 f_u += 1;
             }
             if (margin < 1.0) {
                 const coef: f64 = eta * y[idx];
                 let f_a: usize = 0;
                 while (f_a < n_features) {
-                    w_out.*[f_a] += coef * x[row_base + f_a];
+                    w_out[f_a] += coef * x[row_base + f_a];
                     f_a += 1;
                 }
                 bias += coef;

@@ -1,5 +1,6 @@
 // Source: cp/lib/threading/barrier.cp (pure CP reusable Barrier)
 const std = @import("std");
+import { Futex } from "../sync/futex";
 
 pub struct Barrier {
     parties: usize,
@@ -20,11 +21,11 @@ pub struct Barrier {
         if (prev + 1 == this.parties) {
             this.arrived.store(0, .release);
             * = this.generation.fetchAdd(1, .release);
-            std.Thread.Futex.wake(&this.generation, std.math.maxInt(u32));
+            Futex.wake(&this.generation, std.math.maxInt(u32));
             return;
         }
         while (this.generation.load(.acquire) == gen) {
-            std.Thread.Futex.wait(&this.generation, gen);
+            Futex.waitForever(&this.generation, gen);
         }
     }
 }

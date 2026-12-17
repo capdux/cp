@@ -21,7 +21,7 @@ import {
 } from "./types.cp";
 import { encodeOidBytes } from "./oid.cp";
 
-fn appendTagAndLength(buf: *ByteBuf, tag: TlvTag, value_len: usize): ! TlvError {
+fn appendTagAndLength(buf: *ByteBuf, tag: TlvTag, value_len: usize): void ! TlvError {
     const tag_len = tag.encodedLen();
     const len_len = derLengthSize(value_len);
     buf.ensureUnused(tag_len + len_len)?;
@@ -31,7 +31,7 @@ fn appendTagAndLength(buf: *ByteBuf, tag: TlvTag, value_len: usize): ! TlvError 
     buf.len += w_len;
 }
 
-fn encodeNodeInto(alloc: std.mem.Allocator, buf: *ByteBuf, node: TlvNode): ! TlvError {
+fn encodeNodeInto(alloc: std.mem.Allocator, buf: *ByteBuf, node: TlvNode): void ! TlvError {
     if (node.tag.constructed && node.children.len > 0) {
         let child_buf = ByteBuf.init(alloc);
         defer child_buf.deinit();
@@ -97,13 +97,13 @@ pub struct TlvWriter {
     }
 
     /// Writes a raw TLV element with explicit `tag` and `value` octets.
-    pub fn writeRaw(*_, tag: TlvTag, value: []const u8): ! TlvError {
+    pub fn writeRaw(*_, tag: TlvTag, value: []const u8): void ! TlvError {
         appendTagAndLength(&_.buf, tag, value.len)?;
         _.buf.appendSlice(value)?;
     }
 
     /// Writes a canonical DER BOOLEAN (`0x00` for false, `0xFF` for true).
-    pub fn writeBoolean(*_, val: bool): ! TlvError {
+    pub fn writeBoolean(*_, val: bool): void ! TlvError {
         const tag = TlvTag.universal(TAG_NUM_BOOLEAN, false);
         const b: u8 = if (val) 0xFF else 0x00;
         appendTagAndLength(&_.buf, tag, 1)?;
@@ -111,14 +111,14 @@ pub struct TlvWriter {
     }
 
     /// Writes a canonical DER NULL (`05 00`).
-    pub fn writeNull(*_): ! TlvError {
+    pub fn writeNull(*_): void ! TlvError {
         const tag = TlvTag.universal(TAG_NUM_NULL, false);
         appendTagAndLength(&_.buf, tag, 0)?;
     }
 
     /// Writes a canonical DER INTEGER from big-endian two's-complement bytes,
     /// stripping redundant leading `0x00` or `0xFF` octets. Empty input encodes as `0x00`.
-    pub fn writeIntegerBytes(*_, raw: []const u8): ! TlvError {
+    pub fn writeIntegerBytes(*_, raw: []const u8): void ! TlvError {
         const tag = TlvTag.universal(TAG_NUM_INTEGER, false);
         if (raw.len == 0) {
             appendTagAndLength(&_.buf, tag, 1)?;
@@ -142,7 +142,7 @@ pub struct TlvWriter {
 
     /// Writes a canonical DER non-negative INTEGER from unsigned big-endian magnitude bytes,
     /// stripping redundant leading `0x00`s and prepending `0x00` if the MSB is set.
-    pub fn writeUnsignedIntegerBytes(*_, raw: []const u8): ! TlvError {
+    pub fn writeUnsignedIntegerBytes(*_, raw: []const u8): void ! TlvError {
         const tag = TlvTag.universal(TAG_NUM_INTEGER, false);
         let start: usize = 0;
         while (start < raw.len && raw[start] == 0x00) {
@@ -164,19 +164,19 @@ pub struct TlvWriter {
     }
 
     /// Writes a canonical DER OCTET STRING.
-    pub fn writeOctetString(*_, data: []const u8): ! TlvError {
+    pub fn writeOctetString(*_, data: []const u8): void ! TlvError {
         const tag = TlvTag.universal(TAG_NUM_OCTET_STRING, false);
         _.writeRaw(tag, data)?;
     }
 
     /// Writes a canonical DER UTF8String.
-    pub fn writeUtf8String(*_, s: []const u8): ! TlvError {
+    pub fn writeUtf8String(*_, s: []const u8): void ! TlvError {
         const tag = TlvTag.universal(TAG_NUM_UTF8_STRING, false);
         _.writeRaw(tag, s)?;
     }
 
     /// Encodes a dotted OID string (e.g. `"1.2.840.113549.1.1.11"`) and writes a DER OID element.
-    pub fn writeOid(*_, oid_str: []const u8): ! TlvError {
+    pub fn writeOid(*_, oid_str: []const u8): void ! TlvError {
         const encoded = encodeOidBytes(_.buf.alloc, oid_str)?;
         defer _.buf.alloc.free(encoded);
         const tag = TlvTag.universal(TAG_NUM_OID, false);
@@ -184,7 +184,7 @@ pub struct TlvWriter {
     }
 
     /// Begins a constructed TLV container with the given `tag` (forces `constructed = true`).
-    pub fn beginConstructed(*_, tag: TlvTag): ! TlvError {
+    pub fn beginConstructed(*_, tag: TlvTag): void ! TlvError {
         if (_.depth >= TLV_MAX_DEPTH) {
             return TlvError.MaxDepthExceeded;
         }
@@ -198,17 +198,17 @@ pub struct TlvWriter {
     }
 
     /// Begins a Universal constructed `SEQUENCE` (`0x30`).
-    pub fn beginSequence(*_): ! TlvError {
+    pub fn beginSequence(*_): void ! TlvError {
         _.beginConstructed(TlvTag.universal(TAG_NUM_SEQUENCE, true))?;
     }
 
     /// Begins a Universal constructed `SET` (`0x31`).
-    pub fn beginSet(*_): ! TlvError {
+    pub fn beginSet(*_): void ! TlvError {
         _.beginConstructed(TlvTag.universal(TAG_NUM_SET, true))?;
     }
 
     /// Closes the most recently opened constructed container and patches its canonical DER length.
-    pub fn endConstructed(*_): ! TlvError {
+    pub fn endConstructed(*_): void ! TlvError {
         if (_.depth == 0) {
             return TlvError.InvalidLength;
         }

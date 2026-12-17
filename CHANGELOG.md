@@ -402,3 +402,6 @@
 ### 修改 (Changed — 2026-12-18 Batch 53a)
 - `cpc/src/{diagnostic.rs,codegen/{mod.rs,actor.rs,stmt.rs,borrow.rs,expr/{ops.rs,error_flow.rs,call.rs}}}`（已同步 `cpc_dev` 并原子部署 Release `cpc`）：全部 11 处 `E0203` use-after-move 报错切换为 `panic_compile_error_at` 携带精确 AST `[@span:start..end]`，并在 `diagnostic.rs` 优先解析，彻底根治误报到文件首个同名变量行。
 - `lib/test_runner/sdk.cp`、`lib/test.cp`：新增并重导出 `expect_false(cond: bool)` 补齐 `cap:test` 断言集。
+
+### 修改 (Changed — 2026-12-18 Batch 53b)
+- `lib/test_runner/{aggregate,coordinator}.cp`、`lib/threading/{barrier,countdownLatch,onceFlag,resetEvent,semaphore,waitGroup}.cp`、`lib/ds/suffix.cp`、`lib/math/spline.cp`、`lib/ml/{spectral,svm}.cp`、`lib/text/suffixarray.cp`、`lib/tlv/{types,oid,encoder}.cp` 与 21 个 `test_{spell,systemd_unit,threading,thrift,suffix*,stomp,tagged_ptr,spc,srec,topojson,turn,spectral,spline,svm,ts,tlv,test_runner*}_production_deep.cp`：完成 6 个 `lib/threading/*` 原语从 Zig 0.17 移除的 `std.Thread.Futex` 迁移至 `lib/sync/futex`、修复 `test_runner/aggregate` `.empty` 与 `coordinator` `totalRemaining()`、修复 `suffixarray` struct 语义与 `tlv` 错误联合，S/T 领域深度矩阵 **35/35 PASS**（原 14/35）。

@@ -20,7 +20,7 @@ import {
     BkTree,
 } from "cap:text";
 
-test("cap:spell - damerauLevenshtein OSA transposition & soundex phonetic encoding") {
+test("cap:spell - damerauLevenshtein OSA transposition & soundex phonetic encoding", () => {
     const alloc = std.testing.allocator;
 
     // Adjacent transposition must be distance 1 (not 2).
@@ -47,9 +47,9 @@ test("cap:spell - damerauLevenshtein OSA transposition & soundex phonetic encodi
     expect_eq(std.mem.eql(u8, soundex("Pfister")[0..], "P236"), true);
     expect_eq(std.mem.eql(u8, soundex("")[0..], "0000"), true);
     expect_eq(std.mem.eql(u8, soundex("1234")[0..], "0000"), true);
-}
+});
 
-test("cap:spell - SymSpellIndex dictionary loading, frequency ranking & verbosity modes") {
+test("cap:spell - SymSpellIndex dictionary loading, frequency ranking & verbosity modes", () => {
     const alloc = std.testing.allocator;
     let idx = SymSpellIndex.init(alloc, 2, 7) catch unreachable;
     defer idx.deinit();
@@ -109,9 +109,9 @@ test("cap:spell - SymSpellIndex dictionary loading, frequency ranking & verbosit
     expect_eq(closest_ther[1].distance, 1);
     expect_eq(std.mem.eql(u8, closest_ther[0].term, "the"), true);
     expect_eq(std.mem.eql(u8, closest_ther[1].term, "there"), true);
-}
+});
 
-test("cap:spell - BkTree triangle inequality search matches SymSpellIndex across dist 0..2") {
+test("cap:spell - BkTree triangle inequality search matches SymSpellIndex across dist 0..2", () => {
     const alloc = std.testing.allocator;
 
     let sym = SymSpellIndex.init(alloc, 2, 7) catch unreachable;
@@ -155,9 +155,9 @@ test("cap:spell - BkTree triangle inequality search matches SymSpellIndex across
             }
         }
     }
-}
+});
 
-test("cap:spell - edge error interception & std.testing.allocator zero-leak") {
+test("cap:spell - edge error interception & std.testing.allocator zero-leak", () => {
     const alloc = std.testing.allocator;
 
     // InvalidMaxDistance on SymSpellIndex.init (> 8)
@@ -208,9 +208,9 @@ test("cap:spell - edge error interception & std.testing.allocator zero-leak") {
         if (e == SpellError.InvalidMaxDistance) got_lookup_invalid = true;
     };
     expect_eq(got_lookup_invalid, true);
-}
+});
 
-test("cap.spell - dynamic mounting via import cap from \"cap\"") {
+test("cap.spell - dynamic mounting via import cap from \"cap\"", () => {
     const alloc = std.testing.allocator;
 
     const d = cap.text.spellDamerauLevenshtein(alloc, "algoritm", "algorithm") catch unreachable;
@@ -236,4 +236,4 @@ test("cap.spell - dynamic mounting via import cap from \"cap\"") {
     defer alloc.free(bk_res);
     expect_eq(bk_res.len, 1);
     expect_eq(std.mem.eql(u8, bk_res[0].term, "compile"), true);
-}
+});

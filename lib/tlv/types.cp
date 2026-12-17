@@ -449,7 +449,7 @@ pub struct ByteBuf {
         _.len = 0;
     }
 
-    pub fn ensureUnused(*_, extra: usize): ! TlvError {
+    pub fn ensureUnused(*_, extra: usize): void ! TlvError {
         const needed = _.len + extra;
         if (needed <= _.data.len) {
             return;
@@ -462,13 +462,13 @@ pub struct ByteBuf {
         _.data = next_buf;
     }
 
-    pub fn appendByte(*_, b: u8): ! TlvError {
+    pub fn appendByte(*_, b: u8): void ! TlvError {
         _.ensureUnused(1)?;
         _.data[_.len] = b;
         _.len += 1;
     }
 
-    pub fn appendSlice(*_, s: []const u8): ! TlvError {
+    pub fn appendSlice(*_, s: []const u8): void ! TlvError {
         if (s.len == 0) {
             return;
         }

@@ -41,7 +41,7 @@ pub fn buildSuffixArray(
 
     const min_cnt: usize = if (n + 1 > 257) n + 1 else 257;
     if (
-        sa_out.*.len < n ||
+        sa_out.len < n ||
         ws.rank.len < n ||
         ws.tmp_rank.len < n ||
         ws.order.len < n ||
@@ -51,7 +51,7 @@ pub fn buildSuffixArray(
     }
 
     if (n == 1) {
-        sa_out.*[0] = 0;
+        sa_out[0] = 0;
         return true;
     }
 
@@ -81,16 +81,16 @@ pub fn buildSuffixArray(
         rev -= 1;
         const key = ws.rank[rev];
         ws.cnt[key] -= 1;
-        sa_out.*[ws.cnt[key]] = rev;
+        sa_out[ws.cnt[key]] = rev;
     }
 
     // Compress initial equivalence classes into 1..classes
-    ws.tmp_rank[sa_out.*[0]] = 1;
+    ws.tmp_rank[sa_out[0]] = 1;
     let classes: usize = 1;
     i = 1;
     while (i < n) {
-        const prev = sa_out.*[i - 1];
-        const cur = sa_out.*[i];
+        const prev = sa_out[i - 1];
+        const cur = sa_out[i];
         if (text[prev] != text[cur]) {
             classes += 1;
         }
@@ -122,8 +122,8 @@ pub fn buildSuffixArray(
 
         let sa_i: usize = 0;
         while (sa_i < n) {
-            if (sa_out.*[sa_i] >= step) {
-                ws.order[p] = sa_out.*[sa_i] - step;
+            if (sa_out[sa_i] >= step) {
+                ws.order[p] = sa_out[sa_i] - step;
                 p += 1;
             }
             sa_i += 1;
@@ -155,16 +155,16 @@ pub fn buildSuffixArray(
             const suf = ws.order[r_oi];
             const rk = ws.rank[suf];
             ws.cnt[rk] -= 1;
-            sa_out.*[ws.cnt[rk]] = suf;
+            sa_out[ws.cnt[rk]] = suf;
         }
 
         // Recompute compressed equivalence classes
-        ws.tmp_rank[sa_out.*[0]] = 1;
+        ws.tmp_rank[sa_out[0]] = 1;
         classes = 1;
         let k: usize = 1;
         while (k < n) {
-            const prev = sa_out.*[k - 1];
-            const cur = sa_out.*[k];
+            const prev = sa_out[k - 1];
+            const cur = sa_out[k];
             const prev_r2 = if (prev + step < n) ws.rank[prev + step] else 0;
             const cur_r2 = if (cur + step < n) ws.rank[cur + step] else 0;
             if (ws.rank[prev] != ws.rank[cur] || prev_r2 != cur_r2) {
@@ -202,7 +202,7 @@ pub fn buildLcpArray(
     if (n == 0) {
         return true;
     }
-    if (sa.len < n || lcp_out.*.len < n || rank_scratch.*.len < n) {
+    if (sa.len < n || lcp_out.len < n || rank_scratch.len < n) {
         return false;
     }
 
@@ -211,15 +211,15 @@ pub fn buildLcpArray(
         if (sa[i] >= n) {
             return false;
         }
-        rank_scratch.*[sa[i]] = i;
+        rank_scratch[sa[i]] = i;
         i += 1;
     }
 
-    lcp_out.*[0] = 0;
+    lcp_out[0] = 0;
     let h: usize = 0;
     let pos: usize = 0;
     while (pos < n) {
-        const r = rank_scratch.*[pos];
+        const r = rank_scratch[pos];
         if (r == 0) {
             h = 0;
             pos += 1;
@@ -229,7 +229,7 @@ pub fn buildLcpArray(
         while (pos + h < n && prev_pos + h < n && text[pos + h] == text[prev_pos + h]) {
             h += 1;
         }
-        lcp_out.*[r] = h;
+        lcp_out[r] = h;
         if (h > 0) {
             h -= 1;
         }

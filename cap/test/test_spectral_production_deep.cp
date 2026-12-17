@@ -20,7 +20,7 @@ fn absF64(x: f64): f64 {
 fn fillTwoCliques(adj: *[]f64, bridge_weight: f64) {
     let i: usize = 0;
     while (i < 64) {
-        adj.*[i] = 0.0;
+        adj[i] = 0.0;
         i += 1;
     }
     // Clique A: {0, 1, 2, 3}, Clique B: {4, 5, 6, 7}
@@ -28,17 +28,17 @@ fn fillTwoCliques(adj: *[]f64, bridge_weight: f64) {
     while (a < 4) {
         let b: usize = a + 1;
         while (b < 4) {
-            adj.*[a * 8 + b] = 1.0;
-            adj.*[b * 8 + a] = 1.0;
-            adj.*[(a + 4) * 8 + (b + 4)] = 1.0;
-            adj.*[(b + 4) * 8 + (a + 4)] = 1.0;
+            adj[a * 8 + b] = 1.0;
+            adj[b * 8 + a] = 1.0;
+            adj[(a + 4) * 8 + (b + 4)] = 1.0;
+            adj[(b + 4) * 8 + (a + 4)] = 1.0;
             b += 1;
         }
         a += 1;
     }
     if (bridge_weight > 0.0) {
-        adj.*[3 * 8 + 4] = bridge_weight;
-        adj.*[4 * 8 + 3] = bridge_weight;
+        adj[3 * 8 + 4] = bridge_weight;
+        adj[4 * 8 + 3] = bridge_weight;
     }
 }
 
@@ -68,7 +68,7 @@ fn checkExactTwoGroupSplit(part: []const u8, split_idx: usize): bool {
 test("1. Two bridged 4-cliques: Fiedler bisection 100% exact & low Normalized Cut", () => {
     let adj_buf: [64]f64 = [0.0; 64];
     let adj: []f64 = adj_buf[0..];
-    fillTwoCliques(*adj, 1.0);
+    fillTwoCliques(adj, 1.0);
 
     let fvec_b: [8]f64 = [0.0; 8];
     let part_b: [8]u8 = [0; 8];
@@ -85,7 +85,7 @@ test("1. Two bridged 4-cliques: Fiedler bisection 100% exact & low Normalized Cu
     let evecs: []f64 = evecs_b[0..];
 
     // Unnormalized Laplacian
-    if (res := fiedlerBisection(adj, 8, LaplacianKind.Unnormalized, *fvec, *part, *lap, *deg, *evals, *evecs, 100, 1.0e-12)) {
+    if (res := fiedlerBisection(adj, 8, LaplacianKind.Unnormalized, fvec, part, lap, deg, evals, evecs, 100, 1.0e-12)) {
         expect_eq(res.connected_components, 1);
         expect_eq(res.algebraic_connectivity > 0.1, true);
         expect_eq(checkExactTwoGroupSplit(part, 4), true);
@@ -108,7 +108,7 @@ test("1. Two bridged 4-cliques: Fiedler bisection 100% exact & low Normalized Cu
     }
 
     // Symmetric normalized Laplacian
-    if (res_sym := fiedlerBisection(adj, 8, LaplacianKind.SymmetricNormalized, *fvec, *part, *lap, *deg, *evals, *evecs, 100, 1.0e-12)) {
+    if (res_sym := fiedlerBisection(adj, 8, LaplacianKind.SymmetricNormalized, fvec, part, lap, deg, evals, evecs, 100, 1.0e-12)) {
         expect_eq(res_sym.connected_components, 1);
         expect_eq(res_sym.algebraic_connectivity > 0.05, true);
         expect_eq(checkExactTwoGroupSplit(part, 4), true);
@@ -120,7 +120,7 @@ test("1. Two bridged 4-cliques: Fiedler bisection 100% exact & low Normalized Cu
 test("2. Disconnected 2-component graph: connected_components == 2 & lambda_2 ~ 0", () => {
     let adj_buf: [64]f64 = [0.0; 64];
     let adj: []f64 = adj_buf[0..];
-    fillTwoCliques(*adj, 0.0); // No bridge
+    fillTwoCliques(adj, 0.0); // No bridge
 
     let fvec_b: [8]f64 = [0.0; 8];
     let part_b: [8]u8 = [0; 8];
@@ -136,7 +136,7 @@ test("2. Disconnected 2-component graph: connected_components == 2 & lambda_2 ~ 
     let evals: []f64 = evals_b[0..];
     let evecs: []f64 = evecs_b[0..];
 
-    if (res := fiedlerBisection(adj, 8, LaplacianKind.SymmetricNormalized, *fvec, *part, *lap, *deg, *evals, *evecs, 100, 1.0e-12)) {
+    if (res := fiedlerBisection(adj, 8, LaplacianKind.SymmetricNormalized, fvec, part, lap, deg, evals, evecs, 100, 1.0e-12)) {
         expect_eq(res.connected_components, 2);
         expect_eq(res.algebraic_connectivity < 1.0e-10, true);
     } else {
@@ -159,7 +159,7 @@ test("3. Two concentric circles non-convex point cloud separated 100% via RBF + 
 
     let adj_b: [256]f64 = [0.0; 256];
     let adj: []f64 = adj_b[0..];
-    expect_eq(rbfAffinityMatrix(pts[0..], 16, 2, 1.2, *adj), true);
+    expect_eq(rbfAffinityMatrix(pts[0..], 16, 2, 1.2, adj), true);
     // Diagonal of RBF affinity must be strictly 0
     expect_eq(adj[0], 0.0);
     expect_eq(adj[15 * 16 + 15], 0.0);
@@ -178,7 +178,7 @@ test("3. Two concentric circles non-convex point cloud separated 100% via RBF + 
     let evals: []f64 = evals_b[0..];
     let evecs: []f64 = evecs_b[0..];
 
-    if (res := fiedlerBisection(adj, 16, LaplacianKind.SymmetricNormalized, *fvec, *part, *lap, *deg, *evals, *evecs, 150, 1.0e-12)) {
+    if (res := fiedlerBisection(adj, 16, LaplacianKind.SymmetricNormalized, fvec, part, lap, deg, evals, evecs, 150, 1.0e-12)) {
         expect_eq(res.connected_components, 1);
         expect_eq(checkExactTwoGroupSplit(part, 8), true);
     } else {
@@ -189,7 +189,7 @@ test("3. Two concentric circles non-convex point cloud separated 100% via RBF + 
 test("4. NJW spectralEmbedding produces unit-norm rows & tight intra-cluster geometry", () => {
     let adj_buf: [64]f64 = [0.0; 64];
     let adj: []f64 = adj_buf[0..];
-    fillTwoCliques(*adj, 0.5);
+    fillTwoCliques(adj, 0.5);
 
     let emb_b: [16]f64 = [0.0; 16];
     let lap_b: [64]f64 = [0.0; 64];
@@ -203,7 +203,7 @@ test("4. NJW spectralEmbedding produces unit-norm rows & tight intra-cluster geo
     let evals: []f64 = evals_b[0..];
     let evecs: []f64 = evecs_b[0..];
 
-    expect_eq(spectralEmbedding(adj, 8, 2, *emb, *lap, *deg, *evals, *evecs, 100, 1.0e-12), true);
+    expect_eq(spectralEmbedding(adj, 8, 2, emb, lap, deg, evals, evecs, 100, 1.0e-12), true);
 
     // Every row must have unit L2 norm
     let r: usize = 0;
@@ -232,7 +232,7 @@ test("5. buildLaplacian handles isolated vertices safely & satisfies zero row-su
     let lap: []f64 = lap_b[0..];
     let deg: []f64 = deg_b[0..];
 
-    expect_eq(buildLaplacian(adj[0..], 3, LaplacianKind.Unnormalized, *lap, *deg), true);
+    expect_eq(buildLaplacian(adj[0..], 3, LaplacianKind.Unnormalized, lap, deg), true);
     expect_eq(deg[0], 2.0);
     expect_eq(deg[2], 0.0);
     // Unnormalized Laplacian rows sum to 0
@@ -244,7 +244,7 @@ test("5. buildLaplacian handles isolated vertices safely & satisfies zero row-su
     }
 
     // SymmetricNormalized with isolated vertex 2 must have 0 on row/col 2 (no NaN)
-    expect_eq(buildLaplacian(adj[0..], 3, LaplacianKind.SymmetricNormalized, *lap, *deg), true);
+    expect_eq(buildLaplacian(adj[0..], 3, LaplacianKind.SymmetricNormalized, lap, deg), true);
     expect_eq(absF64(lap[0] - 1.0) < 1.0e-12, true);
     expect_eq(absF64(lap[1] + 1.0) < 1.0e-12, true);
     expect_eq(lap[8], 0.0);
@@ -271,15 +271,15 @@ test("6. Boundary defense: asymmetric/negative adj, k == 0, k > n, short buffers
     let emb: []f64 = emb_b[0..];
     let short_s: []f64 = short_b[0..];
 
-    expect_eq(buildLaplacian(asym[0..], 2, LaplacianKind.Unnormalized, *lap, *deg), false);
-    expect_eq(buildLaplacian(neg[0..], 2, LaplacianKind.Unnormalized, *lap, *deg), false);
-    expect_eq(buildLaplacian(adj_nan[0..], 2, LaplacianKind.Unnormalized, *lap, *deg), false);
-    expect_eq(buildLaplacian(adj_ok[0..], 2, LaplacianKind.Unnormalized, *short_s, *deg), false);
+    expect_eq(buildLaplacian(asym[0..], 2, LaplacianKind.Unnormalized, lap, deg), false);
+    expect_eq(buildLaplacian(neg[0..], 2, LaplacianKind.Unnormalized, lap, deg), false);
+    expect_eq(buildLaplacian(adj_nan[0..], 2, LaplacianKind.Unnormalized, lap, deg), false);
+    expect_eq(buildLaplacian(adj_ok[0..], 2, LaplacianKind.Unnormalized, short_s, deg), false);
 
     // spectralEmbedding invalid k and short buffers
-    expect_eq(spectralEmbedding(adj_ok[0..], 2, 0, *emb, *lap, *deg, *evals, *evecs, 50, 1.0e-10), false);
-    expect_eq(spectralEmbedding(adj_ok[0..], 2, 3, *emb, *lap, *deg, *evals, *evecs, 50, 1.0e-10), false);
-    expect_eq(spectralEmbedding(adj_ok[0..], 2, 2, *short_s, *lap, *deg, *evals, *evecs, 50, 1.0e-10), false);
+    expect_eq(spectralEmbedding(adj_ok[0..], 2, 0, emb, lap, deg, evals, evecs, 50, 1.0e-10), false);
+    expect_eq(spectralEmbedding(adj_ok[0..], 2, 3, emb, lap, deg, evals, evecs, 50, 1.0e-10), false);
+    expect_eq(spectralEmbedding(adj_ok[0..], 2, 2, short_s, lap, deg, evals, evecs, 50, 1.0e-10), false);
 
     // normalizedCut degenerate/invalid partition
     const all_zero: [2]u8 = [0, 0];
@@ -290,7 +290,7 @@ test("6. Boundary defense: asymmetric/negative adj, k == 0, k > n, short buffers
     // rbfAffinityMatrix invalid sigma & NaN points
     const pts_ok: [4]f64 = [0.0, 0.0, 1.0, 1.0];
     const pts_nan: [4]f64 = [0.0, nan, 1.0, 1.0];
-    expect_eq(rbfAffinityMatrix(pts_ok[0..], 2, 2, 0.0, *lap), false);
-    expect_eq(rbfAffinityMatrix(pts_nan[0..], 2, 2, 1.0, *lap), false);
-    expect_eq(rbfAffinityMatrix(pts_ok[0..], 2, 2, 1.0, *short_s), false);
+    expect_eq(rbfAffinityMatrix(pts_ok[0..], 2, 2, 0.0, lap), false);
+    expect_eq(rbfAffinityMatrix(pts_nan[0..], 2, 2, 1.0, lap), false);
+    expect_eq(rbfAffinityMatrix(pts_ok[0..], 2, 2, 1.0, short_s), false);
 });

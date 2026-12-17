@@ -1,5 +1,6 @@
 // Source: cp/lib/threading/countdown_latch.cp (pure CP CountDownLatch)
 const std = @import("std");
+import { Futex } from "../sync/futex";
 
 pub struct CountDownLatch {
     counter: std.atomic.Value(usize) = std.atomic.Value(usize).init(0),
@@ -21,7 +22,7 @@ pub struct CountDownLatch {
             if (this.counter.cmpxchgWeak(cur, cur - 1, .acq_rel, .monotonic) == null) {
                 if (cur == 1) {
                     * = this.epoch.fetchAdd(1, .release);
-                    std.Thread.Futex.wake(&this.epoch, std.math.maxInt(u32));
+                    Futex.wake(&this.epoch, std.math.maxInt(u32));
                 }
                 return;
             }
@@ -34,7 +35,7 @@ pub struct CountDownLatch {
             if (this.counter.load(.acquire) == 0) {
                 return;
             }
-            std.Thread.Futex.wait(&this.epoch, ep);
+            Futex.waitForever(&this.epoch, ep);
         }
     }
 

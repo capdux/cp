@@ -39,7 +39,7 @@ fn quickSortUsize(items: []usize, lo: usize, hi: usize) {
 }
 
 /// Suffix Array + Kasai LCP Array substring index engine.
-pub class SuffixArray {
+pub struct SuffixArray {
     alloc: std.mem.Allocator;
     text: []u8;
     sa: []usize;

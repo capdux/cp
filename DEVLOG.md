@@ -388,3 +388,8 @@
 
 - **思路**：在 `codegen` 引入 `current_stmt_span`/`current_fn_span`/`panic_compile_error_at` 将全部 11 处 `E0203` use-after-move 报错携带精确源码 Span 传给 `diagnostic.rs`，避免退回 `code.find(target)` 误指向无关函数；同步在 `lib/test_runner/sdk.cp` 与 `lib/test.cp` 补齐 `expect_false` 导出。
 - **验证**：Release `cpc` 原子部署生效，`cargo test diagnostic` 4/4 PASS、`testCpcExpectFalseAndDiag.cp` 2/2 PASS，已提交推送。
+
+## 2026-12-18 (Batch 53b) — S/T Domain (Threading/TestRunner/Thrift/SquashFS/SSZ/SVM/TS/TUI) (35/35) 深度套件全绿
+
+- **思路**：清扫 35 个 S/T 领域深度套件（原 14/35 → **35/35 PASS**），将 `lib/threading/` 全部 6 个同步原语完成 Zig 0.17 `lib/sync/futex` 迁移，修复 `lib/test_runner/{aggregate,coordinator}.cp` 等共 16 个标准库文件与 21 个测试套件。
+- **验证**：35 个深度套件全绿（33/35 + 2/2 `test_runner` 复测 PASS），已提交推送。

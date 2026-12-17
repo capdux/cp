@@ -49,7 +49,7 @@ import {
     encodeChannelData,
 } from "cap:net";
 
-fn expectBytesEq(actual: []const u8, expected: []const u8) {
+fn expectBytesEq(actual: []const u8, expected: []const u8)! {
     expect_eq(std.mem.eql(u8, actual, expected), true);
 }
 
@@ -132,7 +132,7 @@ test("2. IPv4 and IPv6 XOR-PEER-ADDRESS encode/decode round-trip", () => {
     const dec4 = decodeXorAddr(enc4[0..n4], tx_id) ?? unreachable;
     expect_eq(dec4.is_ipv6, false);
     expect_eq(dec4.port, 3478 as u16);
-    expectBytesEq(dec4.addr[0..4], orig_v4.addr[0..4]);
+    expectBytesEq(dec4.addr[0..4], orig_v4.addr[0..4])?;
 
     // IPv6 round-trip: 2001:db8::1234:5678 port 5349
     const v6_addr: [16]u8 = [
@@ -150,7 +150,7 @@ test("2. IPv4 and IPv6 XOR-PEER-ADDRESS encode/decode round-trip", () => {
     const dec6 = decodeXorAddr(enc6[0..n6], tx_id) ?? unreachable;
     expect_eq(dec6.is_ipv6, true);
     expect_eq(dec6.port, 5349 as u16);
-    expectBytesEq(dec6.addr[0..16], v6_addr[0..16]);
+    expectBytesEq(dec6.addr[0..16], v6_addr[0..16])?;
 
     // Invalid family or short buffer rejected
     let bad: [8]u8 = [0, 0x03, 0, 0, 0, 0, 0, 0];
@@ -177,14 +177,14 @@ test("3. SEND/DATA Indication with 4-byte padded DATA attribute and CHANNEL-BIND
     const msg = parseTurnMessage(pkt[0..]) ?? unreachable;
     expect_eq(msg.header.method, METHOD_DATA);
     expect_eq(msg.header.isIndication(), true);
-    expectBytesEq(msg.dataAttr() ?? unreachable, "hello");
+    expectBytesEq(msg.dataAttr() ?? unreachable, "hello")?;
     expect_eq(msg.channelNumber() ?? 0, 0x4001 as u16);
 
     let it = msg.attrs();
     const a0 = it.next() ?? unreachable;
     expect_eq(a0.attr_type, ATTR_DATA);
     expect_eq(a0.length, 5 as u16);
-    expectBytesEq(a0.value, "hello");
+    expectBytesEq(a0.value, "hello")?;
 
     const a1 = it.next() ?? unreachable;
     expect_eq(a1.attr_type, ATTR_CHANNEL_NUMBER);
@@ -205,7 +205,7 @@ test("4. ChannelData (0x4000..0x7FFF) encode and parse round-trip", () => {
     const cd_min = parseChannelData(wire[0..n_min]) ?? unreachable;
     expect_eq(cd_min.channel, CHANNEL_MIN);
     expect_eq(cd_min.length, payload.len as u16);
-    expectBytesEq(cd_min.payload, payload);
+    expectBytesEq(cd_min.payload, payload)?;
 
     // Upper bound channel 0x7FFF with empty payload
     const n_max = encodeChannelData(CHANNEL_MAX, "", wire[0..]) ?? unreachable;

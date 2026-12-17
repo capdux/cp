@@ -1,5 +1,6 @@
 // Source: cp/lib/threading/reset_event.cp (pure CP zero-allocation ResetEvent)
 const std = @import("std");
+import { Futex } from "../sync/futex";
 
 const UNSET: u32 = 0;
 const SET: u32 = 1;
@@ -19,7 +20,7 @@ pub struct ResetEvent {
     pub fn set(*_) {
         const prev = this.state.swap(SET, .release);
         if (prev == WAITING) {
-            std.Thread.Futex.wake(&this.state, std.math.maxInt(u32));
+            Futex.wake(&this.state, std.math.maxInt(u32));
         }
     }
 
@@ -37,7 +38,7 @@ pub struct ResetEvent {
                 * = this.state.cmpxchgWeak(UNSET, WAITING, .acq_rel, .monotonic);
             }
             if (this.state.load(.acquire) == WAITING) {
-                std.Thread.Futex.wait(&this.state, WAITING);
+                Futex.waitForever(&this.state, WAITING);
             }
         }
     }

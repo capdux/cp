@@ -123,11 +123,11 @@ pub struct ParallelCoordinator {
     }
 
     fn hasUndispatchedFiles(): bool {
-        return _.pool.remainingTotal() > 0;
+        return _.pool.totalRemaining() > 0;
     }
 
     fn remainingFiles(): u32 {
-        return _.pool.remainingTotal();
+        return _.pool.totalRemaining();
     }
 
     /// 懒启动下一个未启动的 Worker 槽位；若已达并发上限则返回 `null`

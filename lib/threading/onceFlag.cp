@@ -1,5 +1,6 @@
 // Source: cp/lib/threading/once_flag.cp (pure CP OnceFlag)
 const std = @import("std");
+import { Futex } from "../sync/futex";
 
 const UNINIT: u32 = 0;
 const RUNNING: u32 = 1;
@@ -24,12 +25,12 @@ pub struct OnceFlag {
         if (this.state.cmpxchgStrong(UNINIT, RUNNING, .acq_rel, .acquire) == null) {
             func();
             this.state.store(DONE, .release);
-            std.Thread.Futex.wake(&this.state, std.math.maxInt(u32));
+            Futex.wake(&this.state, std.math.maxInt(u32));
             return;
         }
 
         while (this.state.load(.acquire) == RUNNING) {
-            std.Thread.Futex.wait(&this.state, RUNNING);
+            Futex.waitForever(&this.state, RUNNING);
         }
     }
 }

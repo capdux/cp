@@ -141,7 +141,7 @@ fn solveCubicTridiagonal(
     }
     const n: usize = xs.len;
     const m: usize = n - 1;
-    if (segments.*.len < m || scratch.*.len < (3 as usize) * n) {
+    if (segments.len < m || scratch.len < (3 as usize) * n) {
         return null;
     }
 
@@ -156,11 +156,11 @@ fn solveCubicTridiagonal(
         const h0: f64 = xs[1] - xs[0];
         const delta0: f64 = (ys[1] - ys[0]) / h0;
         const diag0: f64 = 2.0 * h0;
-        scratch.*[cp_off + 0] = h0 / diag0; // 0.5
-        scratch.*[dp_off + 0] = (3.0 * (delta0 - dy0)) / diag0;
+        scratch[cp_off + 0] = h0 / diag0; // 0.5
+        scratch[dp_off + 0] = (3.0 * (delta0 - dy0)) / diag0;
     } else {
-        scratch.*[cp_off + 0] = 0.0;
-        scratch.*[dp_off + 0] = 0.0;
+        scratch[cp_off + 0] = 0.0;
+        scratch[dp_off + 0] = 0.0;
     }
 
     // Interior rows 1..n-2
@@ -176,9 +176,9 @@ fn solveCubicTridiagonal(
         const upper: f64 = h_curr;
         const rhs: f64 = 3.0 * (d_curr - d_prev);
 
-        const denom: f64 = diag - lower * scratch.*[cp_off + i - 1];
-        scratch.*[cp_off + i] = upper / denom;
-        scratch.*[dp_off + i] = (rhs - lower * scratch.*[dp_off + i - 1]) / denom;
+        const denom: f64 = diag - lower * scratch[cp_off + i - 1];
+        scratch[cp_off + i] = upper / denom;
+        scratch[dp_off + i] = (rhs - lower * scratch[dp_off + i - 1]) / denom;
         i += 1;
     }
 
@@ -189,17 +189,17 @@ fn solveCubicTridiagonal(
         const lower_n: f64 = h_last;
         const diag_n: f64 = 2.0 * h_last;
         const rhs_n: f64 = 3.0 * (dy_end - delta_last);
-        const denom_n: f64 = diag_n - lower_n * scratch.*[cp_off + n - 2];
-        scratch.*[sol_off + n - 1] = (rhs_n - lower_n * scratch.*[dp_off + n - 2]) / denom_n;
+        const denom_n: f64 = diag_n - lower_n * scratch[cp_off + n - 2];
+        scratch[sol_off + n - 1] = (rhs_n - lower_n * scratch[dp_off + n - 2]) / denom_n;
     } else {
-        scratch.*[sol_off + n - 1] = 0.0;
+        scratch[sol_off + n - 1] = 0.0;
     }
 
     // Back-substitution
     let k: usize = n - 1;
     while (k > 0) {
         k -= 1;
-        scratch.*[sol_off + k] = scratch.*[dp_off + k] - scratch.*[cp_off + k] * scratch.*[sol_off + k + 1];
+        scratch[sol_off + k] = scratch[dp_off + k] - scratch[cp_off + k] * scratch[sol_off + k + 1];
     }
 
     // Populate cubic segments
@@ -207,10 +207,10 @@ fn solveCubicTridiagonal(
     while (s < m) {
         const h: f64 = xs[s + 1] - xs[s];
         const delta: f64 = (ys[s + 1] - ys[s]) / h;
-        const ci: f64 = scratch.*[sol_off + s];
-        const ci1: f64 = scratch.*[sol_off + s + 1];
+        const ci: f64 = scratch[sol_off + s];
+        const ci1: f64 = scratch[sol_off + s + 1];
 
-        segments.*[s] = CubicSegment {
+        segments[s] = CubicSegment {
             x0: xs[s],
             x1: xs[s + 1],
             a: ys[s],
@@ -221,7 +221,7 @@ fn solveCubicTridiagonal(
         s += 1;
     }
 
-    return CubicSpline { segments: segments.*[0..m] };
+    return CubicSpline { segments: segments[0..m] };
 }
 
 /// Builds a Natural Cubic Spline (`S''(x_0) = S''(x_{n-1}) = 0`) using O(n) Thomas tridiagonal solver.
@@ -303,7 +303,7 @@ pub fn buildPchipSpline(
     }
     const n: usize = xs.len;
     const m: usize = n - 1;
-    if (segments.*.len < m) {
+    if (segments.len < m) {
         return null;
     }
 
@@ -314,7 +314,7 @@ pub fn buildPchipSpline(
         const m0: f64 = pchipNodeSlope(xs, ys, i);
         const m1: f64 = pchipNodeSlope(xs, ys, i + 1);
 
-        segments.*[i] = CubicSegment {
+        segments[i] = CubicSegment {
             x0: xs[i],
             x1: xs[i + 1],
             a: ys[i],
@@ -325,7 +325,7 @@ pub fn buildPchipSpline(
         i += 1;
     }
 
-    return CubicSpline { segments: segments.*[0..m] };
+    return CubicSpline { segments: segments[0..m] };
 }
 
 /// Evaluates a standard uniform Catmull-Rom spline segment through `p1` (at `t=0`) and `p2` (at `t=1`)

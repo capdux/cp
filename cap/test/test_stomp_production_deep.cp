@@ -16,7 +16,7 @@ import {
     unescapeHeaderValue,
 } from "cap:net";
 
-fn expectStrEq(actual_opt: ([]const u8)?, expected: []const u8) {
+fn expectStrEq(actual_opt: ([]const u8)?, expected: []const u8)! {
     if (actual := actual_opt) {
         expect_eq(std.mem.eql(u8, actual, expected), true);
     } else {
@@ -92,7 +92,7 @@ fn runTest1(): !void {
     if (f1 := parser.nextFrame()) {
         defer f1.deinit(alloc);
         expect_eq(f1.command == StompCommand.Stomp, true);
-        expectStrEq(f1.header("host"), "broker.local");
+        expectStrEq(f1.header("host"), "broker.local")?;
     } else {
         expect_eq(false, true);
     }
@@ -107,7 +107,7 @@ fn runTest1(): !void {
     if (f3 := parser.nextFrame()) {
         defer f3.deinit(alloc);
         expect_eq(f3.command == StompCommand.Subscribe, true);
-        expectStrEq(f3.header("id"), "sub-0");
+        expectStrEq(f3.header("id"), "sub-0")?;
     } else {
         expect_eq(false, true);
     }
@@ -115,8 +115,8 @@ fn runTest1(): !void {
     if (f4 := parser.nextFrame()) {
         defer f4.deinit(alloc);
         expect_eq(f4.command == StompCommand.Send, true);
-        expectStrEq(f4.contentType(), "text/plain");
-        expectStrEq(f4.header("content-length"), "11");
+        expectStrEq(f4.contentType(), "text/plain")?;
+        expectStrEq(f4.header("content-length"), "11")?;
         expect_eq(std.mem.eql(u8, f4.body, "hello stomp"), true);
     } else {
         expect_eq(false, true);
@@ -125,9 +125,9 @@ fn runTest1(): !void {
     if (f5 := parser.nextFrame()) {
         defer f5.deinit(alloc);
         expect_eq(f5.command == StompCommand.Message, true);
-        expectStrEq(f5.subscription(), "sub-0");
-        expectStrEq(f5.messageId(), "msg-42");
-        expectStrEq(f5.contentType(), "application/json");
+        expectStrEq(f5.subscription(), "sub-0")?;
+        expectStrEq(f5.messageId(), "msg-42")?;
+        expectStrEq(f5.contentType(), "application/json")?;
         expect_eq(std.mem.eql(u8, f5.body, "{\"ok\":true}"), true);
     } else {
         expect_eq(false, true);
@@ -136,7 +136,7 @@ fn runTest1(): !void {
     if (f6 := parser.nextFrame()) {
         defer f6.deinit(alloc);
         expect_eq(f6.command == StompCommand.Receipt, true);
-        expectStrEq(f6.header("receipt-id"), "rcpt-9");
+        expectStrEq(f6.header("receipt-id"), "rcpt-9")?;
     } else {
         expect_eq(false, true);
     }
@@ -184,8 +184,8 @@ fn runTest2(): !void {
 
     if (decoded := parser.nextFrame()) {
         defer decoded.deinit(alloc);
-        expectStrEq(decoded.header("destination"), "/queue/first:1");
-        expectStrEq(decoded.header("x-meta"), "line1\nline2\\end\r");
+        expectStrEq(decoded.header("destination"), "/queue/first:1")?;
+        expectStrEq(decoded.header("x-meta"), "line1\nline2\\end\r")?;
     } else {
         expect_eq(false, true);
     }
@@ -205,8 +205,8 @@ fn runTest2(): !void {
     parser.feed(conn_wire)?;
     if (decoded_conn := parser.nextFrame()) {
         defer decoded_conn.deinit(alloc);
-        expectStrEq(decoded_conn.header("passcode"), "p\\c:123");
-        expectStrEq(decoded_conn.header("host"), "my:host");
+        expectStrEq(decoded_conn.header("passcode"), "p\\c:123")?;
+        expectStrEq(decoded_conn.header("host"), "my:host")?;
     } else {
         expect_eq(false, true);
     }
@@ -236,8 +236,8 @@ fn runTest3(): !void {
     if (f1 := parser.nextFrame()) {
         defer f1.deinit(alloc);
         expect_eq(f1.command == StompCommand.Message, true);
-        expectStrEq(f1.subscription(), "s1");
-        expectStrEq(f1.messageId(), "m1");
+        expectStrEq(f1.subscription(), "s1")?;
+        expectStrEq(f1.messageId(), "m1")?;
         expect_eq(f1.body.len, 8 as usize);
         expect_eq(std.mem.eql(u8, f1.body, bin_body), true);
     } else {
@@ -247,7 +247,7 @@ fn runTest3(): !void {
     if (f2 := parser.nextFrame()) {
         defer f2.deinit(alloc);
         expect_eq(f2.command == StompCommand.Disconnect, true);
-        expectStrEq(f2.header("receipt"), "r-77");
+        expectStrEq(f2.header("receipt"), "r-77")?;
         expect_eq(f2.body.len, 0 as usize);
     } else {
         expect_eq(false, true);
@@ -354,29 +354,29 @@ fn runTest5(): !void {
     if (frame := parser.nextFrame()) {
         defer frame.deinit(alloc);
         expect_eq(frame.command == cap.net.StompCommand.Send, true);
-        expectStrEq(frame.header("destination"), "/queue/cap:stomp");
+        expectStrEq(frame.header("destination"), "/queue/cap:stomp")?;
         expect_eq(std.mem.eql(u8, frame.body, "ok\x00cap"), true);
     } else {
         expect_eq(false, true);
     }
 }
 
-test("cap:stomp STOMP/CONNECT/SEND/SUBSCRIBE/MESSAGE/RECEIPT/ERROR frame encode & parse round-trip") {
+test("cap:stomp STOMP/CONNECT/SEND/SUBSCRIBE/MESSAGE/RECEIPT/ERROR frame encode & parse round-trip", () => {
     runTest1() catch unreachable;
-}
+});
 
-test("cap:stomp STOMP 1.2 header escaping/unescaping, repeated first-wins & CONNECT/CONNECTED rules") {
+test("cap:stomp STOMP 1.2 header escaping/unescaping, repeated first-wins & CONNECT/CONNECTED rules", () => {
     runTest2() catch unreachable;
-}
+});
 
-test("cap:stomp StompStreamParser 1..5 byte chunking, heartbeat EOLs & embedded NUL binary body") {
+test("cap:stomp StompStreamParser 1..5 byte chunking, heartbeat EOLs & embedded NUL binary body", () => {
     runTest3() catch unreachable;
-}
+});
 
-test("cap:stomp InvalidCommand, InvalidEscape, InvalidHeader, TruncatedFrame, InvalidContentLength & BodyTooLarge") {
+test("cap:stomp InvalidCommand, InvalidEscape, InvalidHeader, TruncatedFrame, InvalidContentLength & BodyTooLarge", () => {
     runTest4() catch unreachable;
-}
+});
 
-test("cap.stomp dynamic mount & std.testing.allocator zero-leak verification") {
+test("cap.stomp dynamic mount & std.testing.allocator zero-leak verification", () => {
     runTest5() catch unreachable;
-}
+});
