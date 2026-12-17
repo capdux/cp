@@ -296,3 +296,9 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 43b)
 - `cap/test/test_{node_builtins,npm_package_name,vcard}_production_deep.cp`：迁移过时测试语法，NetCore/Shader/NPM/PIM/Markup-Escape 深度矩阵 **27/27 PASS**（原 24/27，零标准库/编译器回归）。
+
+### 新增 (Added — 2026-12-18 Batch 41a)
+- `cap/test/testCpcStructFieldFixedArrayAndZigKeywords.cp`：新增 `cpc` 结构体字段默认值/字面量 `[0; N]`/`[a, b]` 定长数组元素类型推断与 Zig 0.17 保留关键字（`packed`/`align`/`opaque`/`linksection` 等）自动转义永久回归测试（2/2 PASS）。
+
+### 修改 (Changed — 2026-12-18 Batch 41a)
+- `cpc/src/codegen/{mod.rs,stmt.rs,decl_class.rs,expr/error_flow.rs}`（已同步 `cpc_dev` 并原子部署 Release `cpc`）：`escape_zig_ident` 补全 `addrspace`/`allowzero`/`anyframe`/`callconv`/`packed`；新增 `generate_expr_with_expected_field_type` + `subst_type_simple` 接入结构体默认值与字面量字段降级。

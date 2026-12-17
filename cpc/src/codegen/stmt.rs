@@ -3492,6 +3492,69 @@ impl Codegen {
         }
     }
 
+    pub(crate) fn generate_expr_with_expected_field_type(
+        &mut self,
+        expr: &Expr,
+        field_ty: &Type,
+    ) -> String {
+        if let Some(fixed) = self.generate_expr_with_expected_fixed_array(expr, field_ty) {
+            return fixed;
+        }
+        if let Some(tup) = self.generate_expr_with_expected_tuple(expr, field_ty) {
+            return tup;
+        }
+        let old_array_elem = self.expected_array_elem_type.clone();
+        let old_fixed_array = self.expected_fixed_array;
+        self.expected_fixed_array = false;
+        if let Some((elem_ty, _)) = self.unwrap_target_fixed_array(field_ty) {
+            self.expected_array_elem_type = Some(elem_ty);
+            self.expected_fixed_array = true;
+        } else if let Type::Array(elem) = field_ty {
+            self.expected_array_elem_type = Some((**elem).clone());
+        }
+        let code = self.generate_expr(expr);
+        self.expected_array_elem_type = old_array_elem;
+        self.expected_fixed_array = old_fixed_array;
+        code
+    }
+
+    pub(crate) fn subst_type_simple(
+        ty: &mut Type,
+        subst_map: &std::collections::HashMap<String, String>,
+    ) {
+        match ty {
+            Type::Ref(id) => {
+                if let Some(sub) = subst_map.get(&id.sym) {
+                    id.sym = sub.clone();
+                }
+            }
+            Type::FixedArray(elem, size) => {
+                Self::subst_type_simple(elem, subst_map);
+                if let ArraySize::Ident(id) = size {
+                    if let Some(sub) = subst_map.get(&id.sym) {
+                        if let Ok(n) = sub.trim().parse::<usize>() {
+                            *size = ArraySize::Literal(n);
+                        } else {
+                            id.sym = sub.clone();
+                        }
+                    }
+                }
+            }
+            Type::Array(elem) | Type::Optional(elem) | Type::ErrorUnion(elem) => {
+                Self::subst_type_simple(elem, subst_map);
+            }
+            Type::Tuple(elems) => {
+                for el in elems {
+                    Self::subst_type_simple(el, subst_map);
+                }
+            }
+            Type::ResultType { ok, .. } => {
+                Self::subst_type_simple(ok, subst_map);
+            }
+            _ => {}
+        }
+    }
+
     fn is_plain_int_literal(expr: &Expr) -> bool {
         match expr {
             Expr::Lit(Lit::Int(_)) => true,

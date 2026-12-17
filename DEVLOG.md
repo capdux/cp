@@ -278,3 +278,8 @@
 
 - **思路**：清扫 27 个网络核心/着色器/NPM/PIM/转义套件，首跑即 **24/27 PASS**（零标准库与编译器缺陷），仅迁移 3 个过时测试语法即达成 **27/27 PASS**。
 - **验证**：27 个深度套件联合跑测 **27/27 PASS**（21.5s），已提交推送。
+
+## 2026-12-18 (Batch 41a) — `cpc` 结构体字段定长数组推断 & Zig 0.17 保留字转义修复
+
+- **思路**：在 `decl_class.rs` 与 `error_flow.rs` 全部字段默认值与结构体字面量路径接入 `generate_expr_with_expected_field_type`（支持泛型参数替换），根治 `[0; WORD_COUNT]` 在 `[WORD_COUNT]u64` 字段误退化为 `i32`；在 `escape_zig_ident` 补齐 `packed`/`callconv`/`allowzero`/`anyframe`/`addrspace` 转义。
+- **验证**：Release `cpc` 原子部署生效，`testCpcStructFieldFixedArrayAndZigKeywords.cp` (2/2) + `test_bitset` (5/5) + `test_hlc` (5/5) 全绿，已提交推送。

@@ -754,7 +754,7 @@ impl Codegen {
                     }
                     let base_name = target_sym.split('<').next().unwrap_or(&target_sym);
                     let cls_opt = self.class_defs.get(base_name).cloned().or_else(|| {
-                        if base_name == "@This()" {
+                        if base_name == "@This()" || base_name == "Self" {
                             self.current_class_name
                                 .as_deref()
                                 .and_then(|cn| self.class_defs.get(cn).cloned())
@@ -825,29 +825,21 @@ impl Codegen {
                     }
                     let mut s = format!("{}{{ ", mapped_name);
                     for (idx, f) in fields_slice.iter().enumerate() {
-                        let old_array_elem = self.expected_array_elem_type.clone();
-                        let old_fixed_array = self.expected_fixed_array;
-                        self.expected_fixed_array = false;
-                        if let Some(ref cls) = cls_opt {
-                            if let Some(cf) = cls.fields.iter().find(|fl| fl.ident.sym == f.key.sym)
-                            {
-                                if let Type::FixedArray(elem, _) | Type::Array(elem) = &cf.ty {
-                                    let mut el = (**elem).clone();
-                                    if let Type::Ref(ref mut id) = el {
-                                        if let Some(sub) = subst_map.get(&id.sym) {
-                                            id.sym = sub.clone();
-                                        }
-                                    }
-                                    self.expected_array_elem_type = Some(el);
-                                    if matches!(&cf.ty, Type::FixedArray(_, _)) {
-                                        self.expected_fixed_array = true;
-                                    }
+                        let field_ty_opt = cls_opt
+                            .as_ref()
+                            .and_then(|cls| cls.fields.iter().find(|fl| fl.ident.sym == f.key.sym))
+                            .map(|cf| {
+                                let mut ty = cf.ty.clone();
+                                if !subst_map.is_empty() {
+                                    Self::subst_type_simple(&mut ty, &subst_map);
                                 }
-                            }
-                        }
-                        let val_code = self.generate_expr(&f.val);
-                        self.expected_array_elem_type = old_array_elem;
-                        self.expected_fixed_array = old_fixed_array;
+                                ty
+                            });
+                        let val_code = if let Some(ref field_ty) = field_ty_opt {
+                            self.generate_expr_with_expected_field_type(&f.val, field_ty)
+                        } else {
+                            self.generate_expr(&f.val)
+                        };
                         let val_out = if val_code == ".{}"
                             && matches!(f.key.sym.as_str(), "null" | "none" | "void")
                         {
@@ -855,7 +847,11 @@ impl Codegen {
                         } else {
                             val_code.as_str()
                         };
-                        s.push_str(&format!(".{} = {}", f.key.sym, val_out));
+                        s.push_str(&format!(
+                            ".{} = {}",
+                            Self::escape_zig_ident(&f.key.sym),
+                            val_out
+                        ));
                         if idx + 1 < fields_slice.len() {
                             s.push_str(", ");
                         }
@@ -932,7 +928,11 @@ impl Codegen {
                         let anon_cls_opt = if let Some(Type::Ref(ret_id)) = &self.current_fn_ret_ty
                         {
                             let b = ret_id.sym.split('<').next().unwrap_or(&ret_id.sym);
-                            self.class_defs.get(b).cloned()
+                            self.class_defs.get(b).cloned().or_else(|| {
+                                self.current_class_name
+                                    .as_deref()
+                                    .and_then(|cn| self.class_defs.get(cn).cloned())
+                            })
                         } else if let Some(ref cname) = self.current_class_name {
                             self.class_defs.get(cname).cloned()
                         } else {
@@ -940,24 +940,17 @@ impl Codegen {
                         };
                         let mut f_str = String::new();
                         for (idx, f) in fields_slice.iter().enumerate() {
-                            let old_array_elem = self.expected_array_elem_type.clone();
-                            let old_fixed_array = self.expected_fixed_array;
-                            self.expected_fixed_array = false;
-                            if let Some(ref cls) = anon_cls_opt {
-                                if let Some(cf) =
+                            let field_ty_opt = anon_cls_opt
+                                .as_ref()
+                                .and_then(|cls| {
                                     cls.fields.iter().find(|fl| fl.ident.sym == f.key.sym)
-                                {
-                                    if let Type::FixedArray(elem, _) | Type::Array(elem) = &cf.ty {
-                                        self.expected_array_elem_type = Some((**elem).clone());
-                                        if matches!(&cf.ty, Type::FixedArray(_, _)) {
-                                            self.expected_fixed_array = true;
-                                        }
-                                    }
-                                }
-                            }
-                            let val_code = self.generate_expr(&f.val);
-                            self.expected_array_elem_type = old_array_elem;
-                            self.expected_fixed_array = old_fixed_array;
+                                })
+                                .map(|cf| cf.ty.clone());
+                            let val_code = if let Some(ref field_ty) = field_ty_opt {
+                                self.generate_expr_with_expected_field_type(&f.val, field_ty)
+                            } else {
+                                self.generate_expr(&f.val)
+                            };
                             let val_out = if val_code == ".{}"
                                 && matches!(f.key.sym.as_str(), "null" | "none" | "void")
                             {
@@ -965,7 +958,11 @@ impl Codegen {
                             } else {
                                 val_code.as_str()
                             };
-                            f_str.push_str(&format!(".{} = {}", f.key.sym, val_out));
+                            f_str.push_str(&format!(
+                                ".{} = {}",
+                                Self::escape_zig_ident(&f.key.sym),
+                                val_out
+                            ));
                             if idx + 1 < fields_slice.len() {
                                 f_str.push_str(", ");
                             }
@@ -1061,9 +1058,26 @@ impl Codegen {
                         }
                     }
                 } else {
+                    let variant_fields = self
+                        .enum_defs
+                        .get(&ei.enum_name.sym)
+                        .and_then(|en| {
+                            en.variants
+                                .iter()
+                                .find(|v| v.ident.sym == ei.variant_name.sym)
+                        })
+                        .and_then(|v| v.fields.clone());
                     let mut f_str = String::new();
                     for (idx, f) in fields_slice.iter().enumerate() {
-                        let raw_val = self.generate_expr(&f.val);
+                        let field_ty_opt = variant_fields
+                            .as_ref()
+                            .and_then(|vfs| vfs.iter().find(|fl| fl.ident.sym == f.key.sym))
+                            .map(|cf| cf.ty.clone());
+                        let raw_val = if let Some(ref field_ty) = field_ty_opt {
+                            self.generate_expr_with_expected_field_type(&f.val, field_ty)
+                        } else {
+                            self.generate_expr(&f.val)
+                        };
                         let val_out = if raw_val == ".{}"
                             && matches!(f.key.sym.as_str(), "null" | "none" | "void")
                         {
@@ -1071,7 +1085,11 @@ impl Codegen {
                         } else {
                             raw_val.as_str()
                         };
-                        f_str.push_str(&format!(".{} = {}", f.key.sym, val_out));
+                        f_str.push_str(&format!(
+                            ".{} = {}",
+                            Self::escape_zig_ident(&f.key.sym),
+                            val_out
+                        ));
                         if idx + 1 < fields_slice.len() {
                             f_str.push_str(", ");
                         }
