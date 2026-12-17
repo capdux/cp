@@ -35154,6 +35154,18 @@
         "@cap/usage-ledger"
       ],
       "summary": "Pure-CP 128-bit integer multi-tenant LLM usage metering & billing ledger with cached-token pricing, time-window rollups, RFC 4180 CSV/JSON invoices, and Zstd 0B-hibernation snapshots"
+    },
+    {
+      "npm": "agent-channel-gateway",
+      "cap": "@cap/agent-gateway",
+      "kind": "package",
+      "aliases": [
+        "agent-gateway",
+        "channel-gateway",
+        "session-router",
+        "@cap/agent-gateway"
+      ],
+      "summary": "Pure-CP multi-tenant Agent Channel Gateway & Session Router with UTF-8-safe platform chunking, constant-time HMAC-SHA256/Slack webhook verification, token-bucket rate limiting, sticky actor routing, and Zstd-compressed offline DLQ"
     }
   ],
   "cap:task": {

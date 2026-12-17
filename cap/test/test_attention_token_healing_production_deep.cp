@@ -100,7 +100,7 @@ fn testStrictSupersetHttpBoundaryHealing()! {
     // Logits strongly favor "https://" (token 4) before masking, and "http://" (token 3) > "http:" (token 2)
     let logits_buf: [7]f32 = [1.0, 2.0, 3.5, 4.2, 9.9, 5.0, 0.5];
     let logits_s: []f32 = logits_buf[0..];
-    const kept_opt = applyHealingLogitsMaskInPlace(*logits_s, mask);
+    const kept_opt = applyHealingLogitsMaskInPlace(logits_s, mask);
     expect_eq(kept_opt != null, true);
     if (kept := kept_opt) {
         expect_eq(kept, 2);
@@ -131,7 +131,7 @@ fn testStrictSupersetHttpBoundaryHealing()! {
     // Subsequent step must leave logits completely untouched
     let next_logits: [7]f32 = [0.1, 0.2, 0.3, 0.4, 8.8, 0.6, 0.7];
     let next_s: []f32 = next_logits[0..];
-    const next_kept = session.applyStepLogitsMaskInPlace(vocab, *next_s);
+    const next_kept = session.applyStepLogitsMaskInPlace(vocab, next_s);
     expect_eq(next_kept != null, true);
     if (nk := next_kept) {
         expect_eq(nk, 7);
@@ -229,7 +229,7 @@ fn testMultiStepContinuousHealingSession()! {
     // Step 2 mask: allows "tp" and "tp://", forbids "ht" and "http:"
     let l2: [7]f32 = [1.0, 9.0, 8.0, 5.0, 7.0, 4.0, 9.5];
     let l2_s: []f32 = l2[0..];
-    const k2 = session.applyStepLogitsMaskInPlace(vocab, *l2_s);
+    const k2 = session.applyStepLogitsMaskInPlace(vocab, l2_s);
     expect_eq(k2 != null, true);
     if (kept2 := k2) {
         expect_eq(kept2, 2);
@@ -337,7 +337,7 @@ fn testCrossWordBitsetAndPopCount()! {
     // Apply mask to 135 logits and verify exact kept count
     let logits: [135]f32 = [1.5; 135];
     let logits_s: []f32 = logits[0..];
-    const kept = applyHealingLogitsMaskInPlace(*logits_s, mask);
+    const kept = applyHealingLogitsMaskInPlace(logits_s, mask);
     expect_eq(kept != null, true);
     if (k := kept) {
         expect_eq(k, 6);
@@ -460,20 +460,20 @@ fn testLogitsGuardsAndSanitization()! {
     // Undersized logits (< vocab_size): returns null without mutating logits
     let short_logits: [2]f32 = [1.25, 2.5];
     let short_s: []f32 = short_logits[0..];
-    expect_eq(applyHealingLogitsMaskInPlace(*short_s, mask) == null, true);
+    expect_eq(applyHealingLogitsMaskInPlace(short_s, mask) == null, true);
     expect_eq(short_logits[0] == 1.25, true);
     expect_eq(short_logits[1] == 2.5, true);
 
     // Session also rejects undersized logits cleanly
     const prompt: [1]u32 = [1];
     const session = TokenHealingSession.init(prompt[0..], vocab, TokenHealConfig.defaults());
-    expect_eq(session.applyStepLogitsMaskInPlace(vocab, *short_s) == null, true);
+    expect_eq(session.applyStepLogitsMaskInPlace(vocab, short_s) == null, true);
 
     // Oversized logits (len 6 > vocab_size 4) + NaN on an allowed token (token 1):
     // token 1 (NaN) -> sanitized to -inf, token 2 (3.0) -> kept, tail [4, 5] -> masked to -inf
     let ext_logits: [6]f32 = [5.0, std.math.nan(f32), 3.0, 7.0, 9.0, 10.0];
     let ext_s: []f32 = ext_logits[0..];
-    const kept = applyHealingLogitsMaskInPlace(*ext_s, mask);
+    const kept = applyHealingLogitsMaskInPlace(ext_s, mask);
     expect_eq(kept != null, true);
     if (k := kept) {
         expect_eq(k, 1);

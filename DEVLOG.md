@@ -408,3 +408,13 @@
 
 - **思路**：清扫 40 个 T/U/V/W/X 领域深度套件（原 22/40 → **40/40 PASS**），完成 9 个标准库文件修复（含 `lib/wyhash/core.cp` 升级 Zig 0.17 `std.hash.Wyhash` final4、`lib/doc/xlsx.cp`、`lib/db/valkey.cp`、`lib/xxhash/{xxh3,xxh32,xxh64}.cp`）与 18 个测试套件对齐。
 - **验证**：40 个深度套件联合跑测 **40/40 PASS**（31.1s），已提交推送。
+
+## 2026-12-18 (Batch 55b) — Attention / LLM Inference Engine (35/35) 深度套件全绿
+
+- **思路**：清扫 35 个大模型注意力与推理引擎核心套件（Flash Attention / Paged KV / Prefix Radix Cache / LoRA / MoE / MLA / FP8 / INT4 / RoPE / Speculative Decoding / SSM / Tiled GEMM），首跑即 **31/35 PASS**（零 `cpc` 缺陷），补齐 `KvCache.init` / `CacheAwareRouter.initWithConfig` `static` 修饰并对齐 4 个测试即达成 **35/35 PASS**。
+- **验证**：35 个深度套件联合跑测 **35/35 PASS**（23.9s），已提交推送。
+
+## 2026-12-18 (Batch 56a) — `@cap/agent-gateway` 纯 CP 多租户通道网关与会话路由包交付
+
+- **思路**：围绕 Capdux/CapClaw 多租户常驻与极致低内存目标，交付 `@cap/agent-gateway`（919 行纯 CP、零 FFI、`~init()`/`deinit()` RAII），覆盖多平台 UTF-8 安全消息分块、常量时间 HMAC-SHA256 / Slack Webhook 验签、每租户令牌桶限流 + 幂等去重 + 粘性 Actor 路由，以及基于 `cap:pack` Zstd 的离线死信队列（11,888B → 956B，**12.44x** 压缩）。
+- **验证**：`testCapAgentGateway.cp` **5/5 PASS**（910ms，`DebugAllocator` 零内存泄漏），已注册至 `packages/registry.json` 并提交推送。

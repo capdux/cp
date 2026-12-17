@@ -1,0 +1,7 @@
+{
+  "name": "@cap/agent-gateway",
+  "ver": "0.1.0",
+  "description": "Pure-CP multi-tenant Agent Channel Gateway & Session Router with UTF-8-safe platform chunking, constant-time HMAC-SHA256/Slack webhook verification, per-tenant token-bucket rate limiting, sticky actor session routing, and Zstd-compressed offline dead-letter queue",
+  "main": "src/index.cp",
+  "license": "MIT"
+}

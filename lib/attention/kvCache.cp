@@ -19,7 +19,7 @@ pub struct KvCache {
     k_buf: []f32,
     v_buf: []f32,
 
-    pub fn init(
+    pub static fn init(
         alloc: std.mem.Allocator,
         num_layers: usize,
         num_kv_heads: usize,

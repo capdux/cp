@@ -420,3 +420,9 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 54b)
 - `lib/doc/xlsx.cp`、`lib/time/tween.cp`、`lib/db/valkey.cp`、`lib/codec/{uuencode,verhoeff}.cp`、`lib/wyhash/core.cp`、`lib/xxhash/{xxh3,xxh32,xxh64}.cp` 与 18 个 `test_{tween,uf2,union_interval,usd,uuencode,valkey,varint_leb128,vcd,verhoeff,vlq,vrrp,warc,wat,wyhash,xcf,xlsx,xorfilter,xxhash}_production_deep.cp`：修复 `xlsx` `Simd.indexOfByte`、`wyhash` 升级对齐 Zig 0.17 `std.hash.Wyhash`（final4）、`valkey` `([]const u8)?` 与 Zig 0.17 格式化元组、`xxhash` 移位定型与 `tween`/`uuencode`/`verhoeff`，T/U/V/W/X 领域深度矩阵 **40/40 PASS**（原 22/40）。
+
+### 修改 (Changed — 2026-12-18 Batch 55b)
+- `lib/attention/{kvCache,cacheAware}.cp` 与 4 个 `test_attention{,_prefix_radix_cache,_token_healing,_radix_kv_tree}_production_deep.cp`：补齐 `KvCache.init` / `CacheAwareRouter.initWithConfig` `static` 修饰与 4 个测试对齐，Attention / LLM 推理引擎深度矩阵 **35/35 PASS**（首跑 31/35，零编译器缺陷）。
+
+### 新增 (Added — 2026-12-18 Batch 56a)
+- `packages/@cap/agent-gateway/{cap.json,src/index.cp,README.md,README_zh.md}`、`cap/test/testCapAgentGateway.cp`（已注册至 `packages/registry.json`）：新增 100% 纯 CP 零 FFI 多租户 Agent 通道网关与会话路由包 `@cap/agent-gateway`（919 行：Slack/Discord/Telegram/WebChat UTF-8 安全分块、常量时间 HMAC-SHA256 & Slack `v0=` 验签与重放窗校验、每租户令牌桶限流 + 幂等去重 + 粘性 Actor 路由、Zstd 离线死信队列实测 **12.44x** 压缩率、`DebugAllocator` 零泄漏 **5/5 PASS**）。

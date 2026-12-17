@@ -25,7 +25,7 @@ test("prefix_radix_cache: insert, exact match & partial-edge prefix match", fn()
     // Exact match
     let out: [8]u32 = [0; 8];
     let out_s: []u32 = out[0..];
-    const m_full = cache.matchPrefix(seq1[0..], 110, *out_s);
+    const m_full = cache.matchPrefix(seq1[0..], 110, out_s);
     expect_eq(m_full.matched_tokens, 5 as usize);
     expect_eq(m_full.matched_pages, 5 as usize);
     expect_eq(m_full.leaf_node_id, ins.leaf_node_id);
@@ -35,7 +35,7 @@ test("prefix_radix_cache: insert, exact match & partial-edge prefix match", fn()
 
     // Partial-edge prefix match (matches [1, 2, 3] then diverges at token 99)
     const partial_q: [4]u32 = [1, 2, 3, 99];
-    const m_part = cache.matchPrefix(partial_q[0..], 120, *out_s);
+    const m_part = cache.matchPrefix(partial_q[0..], 120, out_s);
     expect_eq(m_part.matched_tokens, 3 as usize);
     expect_eq(m_part.matched_pages, 3 as usize);
     expect_eq(m_part.leaf_node_id, ins.leaf_node_id);
@@ -71,13 +71,13 @@ test("prefix_radix_cache: O(1) offset edge split preserving shared prefix & suff
     // Verify both branches match cleanly with exact KV pages
     let out: [8]u32 = [0; 8];
     let out_s: []u32 = out[0..];
-    const ma = cache.matchPrefix(seq_a[0..], 5, *out_s);
+    const ma = cache.matchPrefix(seq_a[0..], 5, out_s);
     expect_eq(ma.matched_tokens, 5 as usize);
     expect_eq(out[0], 100 as u32);
     expect_eq(out[2], 102 as u32);
     expect_eq(out[4], 104 as u32);
 
-    const mb = cache.matchPrefix(seq_b[0..], 6, *out_s);
+    const mb = cache.matchPrefix(seq_b[0..], 6, out_s);
     expect_eq(mb.matched_tokens, 4 as usize);
     expect_eq(out[0], 100 as u32);
     expect_eq(out[2], 202 as u32);
@@ -115,7 +115,7 @@ test("prefix_radix_cache: ancestor-chain pinNode/unpinNode & eviction protection
     // Request eviction of 10 pages -> ONLY unpinned leaf B (80, 81) can be evicted; A & shared parent stay intact!
     let freed: [8]u32 = [0; 8];
     let freed_s: []u32 = freed[0..];
-    const ev1 = cache.evictPages(10, *freed_s);
+    const ev1 = cache.evictPages(10, freed_s);
     expect_eq(ev1.freed_pages, 2 as usize);
     expect_eq(ev1.evicted_nodes, 1 as usize);
     expect_eq(ev1.remaining_unpinned_pages, 0 as usize);
@@ -126,7 +126,7 @@ test("prefix_radix_cache: ancestor-chain pinNode/unpinNode & eviction protection
     expect_true(cache.unpinNode(ra.leaf_node_id));
     expect_eq(cache.stats().pinned_nodes, 0 as usize);
 
-    const ev2 = cache.evictPages(10, *freed_s);
+    const ev2 = cache.evictPages(10, freed_s);
     expect_eq(ev2.freed_pages, 4 as usize); // leaf A (2 pages) + now-leaf shared parent (2 pages)
     expect_eq(cache.stats().cached_tokens, 0 as usize);
     expect_eq(cache.stats().active_nodes, 1 as usize); // only root remains
@@ -152,19 +152,19 @@ test("prefix_radix_cache: bottom-up LRU leaf eviction order & tick refresh on ma
     // Touch s1 at tick=50 -> now s2 (tick=20) is the coldest LRU leaf!
     let out: [4]u32 = [0; 4];
     let out_s: []u32 = out[0..];
-    * = cache.matchPrefix(s1[0..], 50, *out_s);
+    * = cache.matchPrefix(s1[0..], 50, out_s);
 
     let freed: [4]u32 = [0; 4];
     let freed_s: []u32 = freed[0..];
-    const ev = cache.evictPages(2, *freed_s);
+    const ev = cache.evictPages(2, freed_s);
     expect_eq(ev.freed_pages, 2 as usize);
     expect_eq(freed[0], 2000 as u32);
     expect_eq(freed[1], 2001 as u32);
 
     // Verify s2 is gone while s1 and s3 still match
-    expect_eq(cache.matchPrefix(s2[0..], 60, *out_s).matched_tokens, 0 as usize);
-    expect_eq(cache.matchPrefix(s1[0..], 60, *out_s).matched_tokens, 2 as usize);
-    expect_eq(cache.matchPrefix(s3[0..], 60, *out_s).matched_tokens, 2 as usize);
+    expect_eq(cache.matchPrefix(s2[0..], 60, out_s).matched_tokens, 0 as usize);
+    expect_eq(cache.matchPrefix(s1[0..], 60, out_s).matched_tokens, 2 as usize);
+    expect_eq(cache.matchPrefix(s3[0..], 60, out_s).matched_tokens, 2 as usize);
 });
 
 // ============================================================================
@@ -191,7 +191,7 @@ test("prefix_radix_cache: zero-heap in-place pool compaction under insert/evict 
 
         // Keep only the latest 2 rounds cached by evicting older round once > 512 tokens
         if (cache.stats().cached_tokens > 512) {
-            const ev = cache.evictPages(256, *freed_s);
+            const ev = cache.evictPages(256, freed_s);
             expect_eq(ev.freed_pages, 256 as usize);
         }
     }
@@ -200,7 +200,7 @@ test("prefix_radix_cache: zero-heap in-place pool compaction under insert/evict 
     expect_true(cache.stats().used_pool_slots <= PRC_MAX_POOL_SLOTS);
     let out: [256]u32 = [0; 256];
     let out_s: []u32 = out[0..];
-    const m = cache.matchPrefix(toks[0..], 100, *out_s);
+    const m = cache.matchPrefix(toks[0..], 100, out_s);
     expect_eq(m.matched_tokens, 256 as usize);
     expect_eq(out[255], 11255 as u32);
 });
@@ -242,7 +242,7 @@ test("prefix_radix_cache: strict boundary guards (empty, mismatch, invalid IDs, 
 
     let out: [4]u32 = [0; 4];
     let out_s: []u32 = out[0..];
-    const m_empty = cache.matchPrefix(empty_u32[0..], 1, *out_s);
+    const m_empty = cache.matchPrefix(empty_u32[0..], 1, out_s);
     expect_eq(m_empty.matched_tokens, 0 as usize);
     expect_eq(m_empty.leaf_node_id, PRC_ROOT_NODE);
 
@@ -261,7 +261,7 @@ test("prefix_radix_cache: strict boundary guards (empty, mismatch, invalid IDs, 
     expect_true(!cache.unpinNode(ins.leaf_node_id));
 
     // Evicting 0 pages is a safe no-op
-    const ev0 = cache.evictPages(0, *out_s);
+    const ev0 = cache.evictPages(0, out_s);
     expect_eq(ev0.freed_pages, 0 as usize);
     expect_eq(ev0.remaining_unpinned_pages, 1 as usize);
 });

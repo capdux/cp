@@ -13,7 +13,7 @@ import {
     sampleToken,
 } from "cap:attention";
 
-test ("sdpa causal mask and numerical ground truth") {
+fn testSdpaCausalMask()! {
     const alloc = std.testing.allocator;
 
     const q: [4]f32 = [1.0, 0.0, 0.0, 1.0];
@@ -43,7 +43,7 @@ test ("sdpa causal mask and numerical ground truth") {
     try std.testing.expect(@abs(out1[3] - expected_y) < 1e-4);
 }
 
-test ("gqa 8q 2kv with kv cache append and truncateTo rollback") {
+fn testGqaKvCacheRollback()! {
     const alloc = std.testing.allocator;
     const num_layers: usize = 2;
     const num_q_heads: usize = 8;
@@ -99,7 +99,7 @@ test ("gqa 8q 2kv with kv cache append and truncateTo rollback") {
     expect_eq(cache.seqLen(0), @as(usize, 0));
 }
 
-test ("sampler greedy, repetition penalty, top-k, top-p and deterministic seed") {
+fn testSamplerGreedyAndTopKP()! {
     const alloc = std.testing.allocator;
     const logits: [5]f32 = [1.0, 4.0, 3.5, 0.2, -1.0];
 
@@ -129,7 +129,7 @@ test ("sampler greedy, repetition penalty, top-k, top-p and deterministic seed")
     try std.testing.expect(s1 == 1 or s1 == 2);
 }
 
-test ("error handling for invalid dims, head mismatch, full cache, and bad temp") {
+fn testErrorHandling()! {
     const alloc = std.testing.allocator;
     const q: [2]f32 = [1.0, 0.0];
     const k: [2]f32 = [1.0, 0.0];
@@ -161,7 +161,7 @@ test ("error handling for invalid dims, head mismatch, full cache, and bad temp"
     );
 }
 
-test ("cap.attention dynamic mount and zero memory leak") {
+fn testCapAttentionDynamicMount()! {
     const alloc = std.testing.allocator;
     const logits: [3]f32 = [0.1, 2.5, 1.0];
     const idx = try cap.attention.sampleGreedy(&logits);
@@ -175,3 +175,9 @@ test ("cap.attention dynamic mount and zero memory leak") {
     try std.testing.expect(@abs(out[0] - 3.0) < 1e-6);
     try std.testing.expect(@abs(out[1] - 4.0) < 1e-6);
 }
+
+test("sdpa causal mask and numerical ground truth", testSdpaCausalMask);
+test("gqa 8q 2kv with kv cache append and truncateTo rollback", testGqaKvCacheRollback);
+test("sampler greedy, repetition penalty, top-k, top-p and deterministic seed", testSamplerGreedyAndTopKP);
+test("error handling for invalid dims, head mismatch, full cache, and bad temp", testErrorHandling);
+test("cap.attention dynamic mount and zero memory leak", testCapAttentionDynamicMount);

@@ -224,7 +224,7 @@ test("radix_kv_tree: long sequence >16 tokens chunked storage & deep split", () 
     expect_eq(ml.out_blocks_written, 37);
     let j: usize = 0;
     while (j < 37) : (j += 1) {
-        expect_eq(out_long[j], @intCast(5000 + j));
+        expect_eq(out_long[j], (5000 + j) as u32);
     }
 
     // Fork at index 20 (inside the second 16-token chunk) with 25-token branch

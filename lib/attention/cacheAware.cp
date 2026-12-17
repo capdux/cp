@@ -194,7 +194,7 @@ pub struct CacheAwareRouter {
     }
 
     /// Initializes a router with custom `config`, or `null` if `config` is invalid.
-    pub fn initWithConfig(config: CacheRouteConfig): CacheAwareRouter? {
+    pub static fn initWithConfig(config: CacheRouteConfig): CacheAwareRouter? {
         if (!config.isValid()) return null;
         return CacheAwareRouter{
             cfg: config,
