@@ -21,6 +21,21 @@ import {
 } from "cap:conf";
 import cap from "cap";
 
+fn expectSliceErr(alloc: std.mem.Allocator, res: ([]u8) ! JsonPatchError, expected: JsonPatchError): bool {
+    const val = res catch |e| {
+        return e == expected;
+    };
+    alloc.free(val);
+    return false;
+}
+
+fn expectValueErr(res: std.json.Value ! JsonPatchError, expected: JsonPatchError): bool {
+    * = res catch |e| {
+        return e == expected;
+    };
+    return false;
+}
+
 fn testRfc6901PointerEscapingAndValidation(): ! {
     const alloc = std.testing.allocator;
 
@@ -35,7 +50,7 @@ fn testRfc6901PointerEscapingAndValidation(): ! {
 
     // Invalid escape sequence
     let bad_esc = unescapeSegment(alloc, "bad~2seg");
-    expect_eq(bad_esc == JsonPatchError.InvalidPointer, true);
+    expect_eq(expectSliceErr(alloc, bad_esc, JsonPatchError.InvalidPointer), true);
 
     // 2. RFC 6901 Section 5 classic document
     const doc_str = "{\"foo\":[\"bar\",\"baz\"],\"\":0,\"a/b\":1,\"c%d\":2,\"e^f\":3,\"g|h\":4,\"i\\\\j\":5,\"k\\\"l\":6,\" \":7,\"m~n\":8}";
@@ -56,15 +71,15 @@ fn testRfc6901PointerEscapingAndValidation(): ! {
 
     // Leading zero "01" must be rejected as InvalidPointer
     let lead_zero = resolvePointer(doc, "/foo/01");
-    expect_eq(lead_zero == JsonPatchError.InvalidPointer, true);
+    expect_eq(expectValueErr(lead_zero, JsonPatchError.InvalidPointer), true);
 
     // Missing leading slash must be rejected as InvalidPointer
     let no_slash = resolvePointer(doc, "foo/0");
-    expect_eq(no_slash == JsonPatchError.InvalidPointer, true);
+    expect_eq(expectValueErr(no_slash, JsonPatchError.InvalidPointer), true);
 
     // "-" in resolvePointer -> IndexOutOfBounds
     let dash_res = resolvePointer(doc, "/foo/-");
-    expect_eq(dash_res == JsonPatchError.IndexOutOfBounds, true);
+    expect_eq(expectValueErr(dash_res, JsonPatchError.IndexOutOfBounds), true);
 }
 
 fn testRfc6902AllSixAtomicOperations(): ! {
@@ -95,9 +110,9 @@ fn testRfc6902AllSixAtomicOperations(): ! {
     expect_eq(std.mem.eql(u8, (resolvePointer(res, "/backup_roles/2")?).string, "editor"), true);
 
     let removed_temp = resolvePointer(res, "/temp");
-    expect_eq(removed_temp == JsonPatchError.PathNotFound, true);
+    expect_eq(expectValueErr(removed_temp, JsonPatchError.PathNotFound), true);
     let moved_ver = resolvePointer(res, "/meta/version");
-    expect_eq(moved_ver == JsonPatchError.PathNotFound, true);
+    expect_eq(expectValueErr(moved_ver, JsonPatchError.PathNotFound), true);
 }
 
 fn testRfc6902ErrorsAndCycleMoveRejection(): ! {
@@ -107,22 +122,22 @@ fn testRfc6902ErrorsAndCycleMoveRejection(): ! {
     // 1. TestFailed (atomic rollback, no partial mutation or leak)
     const bad_test = "[{\"op\":\"replace\",\"path\":\"/a/b/c\",\"value\":99},{\"op\":\"test\",\"path\":\"/a/b/c\",\"value\":42}]";
     let res_test = applyPatch(alloc, doc_json, bad_test);
-    expect_eq(res_test == JsonPatchError.TestFailed, true);
+    expect_eq(expectSliceErr(alloc, res_test, JsonPatchError.TestFailed), true);
 
     // 2. PathNotFound
     const bad_path = "[{\"op\":\"replace\",\"path\":\"/a/missing\",\"value\":1}]";
     let res_path = applyPatch(alloc, doc_json, bad_path);
-    expect_eq(res_path == JsonPatchError.PathNotFound, true);
+    expect_eq(expectSliceErr(alloc, res_path, JsonPatchError.PathNotFound), true);
 
     // 3. IndexOutOfBounds
     const bad_idx = "[{\"op\":\"remove\",\"path\":\"/arr/5\"}]";
     let res_idx = applyPatch(alloc, doc_json, bad_idx);
-    expect_eq(res_idx == JsonPatchError.IndexOutOfBounds, true);
+    expect_eq(expectSliceErr(alloc, res_idx, JsonPatchError.IndexOutOfBounds), true);
 
     // 4. CycleMove: moving parent /a into child /a/b/sub
     const cycle_patch = "[{\"op\":\"move\",\"from\":\"/a\",\"path\":\"/a/b/sub\"}]";
     let res_cycle = applyPatch(alloc, doc_json, cycle_patch);
-    expect_eq(res_cycle == JsonPatchError.CycleMove, true);
+    expect_eq(expectSliceErr(alloc, res_cycle, JsonPatchError.CycleMove), true);
 }
 
 fn testCreateDiffPatchRoundTrip(): ! {
@@ -158,7 +173,8 @@ fn testDynamicCapNamespaceAndZeroLeaks(): ! {
 
     const parsed = std.json.parseFromSlice(std.json.Value, alloc, out, .{})?;
     defer parsed.deinit();
-    expect_eq((cap.conf.resolvePointer(parsed.value, "/k2")?).integer, 20);
+    const k2_val = cap.conf.resolvePointer(parsed.value, "/k2")?;
+    expect_eq(k2_val.integer, 20);
 }
 
 test("1. RFC 6901 Pointer Escaping, Array Indexing & InvalidPointer Rejection", () => {

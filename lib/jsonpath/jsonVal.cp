@@ -78,7 +78,7 @@ pub fn deinitJsonVal(val: *JsonVal, alloc: std.mem.Allocator) {
         },
         JsonKind.Array => {
             for (*item of val.arr_val) {
-                deinitJsonVal(item, alloc);
+                deinitJsonVal(&item, alloc);
             }
             if (val.arr_val.len > 0) {
                 alloc.free(val.arr_val);
@@ -149,7 +149,7 @@ pub fn jsonEqual(a: *const JsonVal, b: *const JsonVal): bool {
     }
 }
 
-pub enum JsonParseError {
+pub err JsonParseError {
     UnexpectedEof,
     InvalidSyntax,
     InvalidEscape,
@@ -352,7 +352,7 @@ fn parseJsonValue(p: *JsonParser): JsonParseError!JsonVal {
         let arr = std.ArrayList(JsonVal).empty;
         errdefer {
             for (*item of arr.items) {
-                deinitJsonVal(item, p.alloc);
+                deinitJsonVal(&item, p.alloc);
             }
             arr.deinit(p.alloc);
         }

@@ -714,7 +714,70 @@ impl Codegen {
                             }
                             _ => false,
                         };
-                        if !is_class_or_enum {
+                        let is_string_ty = |ty: &Option<Type>| -> bool {
+                            match ty {
+                                Some(Type::String) => true,
+                                Some(Type::Array(elem)) | Some(Type::SentinelSlice(elem, _)) => {
+                                    matches!(**elem, Type::U8)
+                                }
+                                Some(Type::Ref(id)) => {
+                                    id.sym == "string"
+                                        || id.sym == "String"
+                                        || id.sym == "[]const u8"
+                                        || id.sym == "[]u8"
+                                }
+                                _ => false,
+                            }
+                        };
+                        let is_string_receiver =
+                            matches!(&*mem.obj, Expr::Lit(Lit::Str(_)) | Expr::Template(_))
+                                || is_string_ty(&raw_obj_ty);
+                        let is_struct_or_enum_receiver = match &raw_obj_ty {
+                            Some(Type::Ref(id)) => {
+                                id.sym != "string"
+                                    && id.sym != "String"
+                                    && id.sym != "[]const u8"
+                                    && id.sym != "[]u8"
+                                    && (self.class_defs.contains_key(&id.sym)
+                                        || self.enum_defs.contains_key(&id.sym)
+                                        || self.lookup_method(&id.sym, "match").is_some()
+                                        || id
+                                            .sym
+                                            .chars()
+                                            .next()
+                                            .map_or(false, |c| c.is_uppercase()))
+                            }
+                            _ => false,
+                        };
+                        let mut raw_arg_ty = self.infer_cp_type(&call.args[0]);
+                        loop {
+                            match raw_arg_ty {
+                                Some(Type::Optional(inner))
+                                | Some(Type::BorrowType { inner, .. })
+                                | Some(Type::Shared(inner))
+                                | Some(Type::RawPtr { inner, .. }) => {
+                                    raw_arg_ty = Some(*inner);
+                                }
+                                _ => break,
+                            }
+                        }
+                        let is_regex_arg = match &call.args[0] {
+                            Expr::New(n) => {
+                                matches!(&*n.callee, Expr::Ident(id) if id.sym == "RegExp")
+                            }
+                            _ => false,
+                        } || matches!(
+                            &raw_arg_ty,
+                            Some(Type::Ref(id)) if id.sym == "RegExp"
+                        );
+                        let is_string_arg =
+                            matches!(&call.args[0], Expr::Lit(Lit::Str(_)) | Expr::Template(_))
+                                || is_string_ty(&raw_arg_ty);
+                        if !is_class_or_enum
+                            && !is_struct_or_enum_receiver
+                            && !is_string_arg
+                            && (is_string_receiver || is_regex_arg)
+                        {
                             let obj = self.generate_expr(&mem.obj);
                             let arg = self.generate_expr(&call.args[0]);
                             return format!("{}.exec({})", arg, obj);

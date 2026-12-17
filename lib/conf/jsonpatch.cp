@@ -22,7 +22,7 @@ pub enum PatchOpKind {
     Copy,
     Test,
 
-    pub fn fromStr(s: []const u8): PatchOpKind? {
+    pub static fn fromStr(s: []const u8): PatchOpKind? {
         if (std.mem.eql(u8, s, "add")) return PatchOpKind.Add;
         if (std.mem.eql(u8, s, "remove")) return PatchOpKind.Remove;
         if (std.mem.eql(u8, s, "replace")) return PatchOpKind.Replace;
@@ -251,13 +251,13 @@ fn cloneValue(allocator: std.mem.Allocator, val: std.json.Value): std.json.Value
             return std.json.Value{ .array = new_arr };
         },
         .object => |obj| {
-            let new_obj = std.json.ObjectMap.init(allocator);
-            new_obj.ensureTotalCapacity(obj.count() as u32) catch return JsonPatchError.OutOfMemory;
+            let new_obj: std.json.ObjectMap = .empty;
+            new_obj.ensureTotalCapacity(allocator, obj.count() as u32) catch return JsonPatchError.OutOfMemory;
             let it = obj.iterator();
             while (entry := it.next()) {
                 const k_dup = allocator.dupe(u8, entry.key_ptr.*) catch return JsonPatchError.OutOfMemory;
                 const v_dup = cloneValue(allocator, entry.value_ptr.*)?;
-                new_obj.put(k_dup, v_dup) catch return JsonPatchError.OutOfMemory;
+                new_obj.put(allocator, k_dup, v_dup) catch return JsonPatchError.OutOfMemory;
             }
             return std.json.Value{ .object = new_obj };
         },
@@ -277,16 +277,16 @@ pub fn jsonValuesEqual(a: std.json.Value, b: std.json.Value): bool {
         },
         .integer => |ai| return switch (b) {
             .integer => |bi| ai == bi,
-            .float => |bf| (ai as f64) == bf,
+            .float => |bf| @as(f64, @floatFromInt(ai)) == bf,
             .number_string => |bs| {
                 const bf = std.fmt.parseFloat(f64, bs) catch return false;
-                return (ai as f64) == bf;
+                return @as(f64, @floatFromInt(ai)) == bf;
             },
             else => false,
         },
         .float => |af| return switch (b) {
             .float => |bf| af == bf,
-            .integer => |bi| af == (bi as f64),
+            .integer => |bi| af == @as(f64, @floatFromInt(bi)),
             .number_string => |bs| {
                 const bf = std.fmt.parseFloat(f64, bs) catch return false;
                 return af == bf;
@@ -302,7 +302,7 @@ pub fn jsonValuesEqual(a: std.json.Value, b: std.json.Value): bool {
             },
             .integer => |bi| {
                 const af = std.fmt.parseFloat(f64, as_str) catch return false;
-                return af == (bi as f64);
+                return af == @as(f64, @floatFromInt(bi));
             },
             .float => |bf| {
                 const af = std.fmt.parseFloat(f64, as_str) catch return false;
@@ -432,7 +432,7 @@ fn execAdd(allocator: std.mem.Allocator, root: *std.json.Value, tokens: []const 
     switch (parent.*) {
         .object => |*obj| {
             const k_dup = allocator.dupe(u8, last) catch return JsonPatchError.OutOfMemory;
-            obj.put(k_dup, cloned) catch return JsonPatchError.OutOfMemory;
+            obj.put(allocator, k_dup, cloned) catch return JsonPatchError.OutOfMemory;
         },
         .array => |*arr| {
             if (std.mem.eql(u8, last, "-")) {
@@ -622,11 +622,11 @@ fn appendPatchOp(
     path: []const u8,
     val: std.json.Value?,
 ): void ! JsonPatchError {
-    let obj = std.json.ObjectMap.init(allocator);
-    obj.put("op", std.json.Value{ .string = op_name }) catch return JsonPatchError.OutOfMemory;
-    obj.put("path", std.json.Value{ .string = path }) catch return JsonPatchError.OutOfMemory;
+    let obj: std.json.ObjectMap = .empty;
+    obj.put(allocator, "op", std.json.Value{ .string = op_name }) catch return JsonPatchError.OutOfMemory;
+    obj.put(allocator, "path", std.json.Value{ .string = path }) catch return JsonPatchError.OutOfMemory;
     if (v := val) {
-        obj.put("value", v) catch return JsonPatchError.OutOfMemory;
+        obj.put(allocator, "value", v) catch return JsonPatchError.OutOfMemory;
     }
     ops_list.append(std.json.Value{ .object = obj }) catch return JsonPatchError.OutOfMemory;
 }

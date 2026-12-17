@@ -1,8 +1,8 @@
 // Source: cp/lib/jsonpath/eval.cp (RFC 9535 Evaluation Engine & Normalized Path)
 
 const std = @import("std");
-const jv = @import("./jsonVal.cp");
-const ast = @import("./ast.cp");
+import jv from "./jsonVal.cp";
+import ast from "./ast.cp";
 
 const JsonKind = jv.JsonKind;
 const FilterValKind = ast.FilterValKind;
@@ -10,7 +10,7 @@ const CmpOp = ast.CmpOp;
 const FilterExprKind = ast.FilterExprKind;
 const SelectorKind = ast.SelectorKind;
 
-pub enum QueryError {
+pub err QueryError {
     MaxDepthExceeded,
     MaxNodesExceeded,
     OutOfMemory,
@@ -262,7 +262,7 @@ fn evalSegmentsOnNode(
     let current = std.ArrayList(NodeRef).empty;
     defer {
         for (*nr of current.items) {
-            deinitNodeRef(nr, ctx.alloc);
+            deinitNodeRef(&nr, ctx.alloc);
         }
         current.deinit(ctx.alloc);
     }
@@ -273,7 +273,7 @@ fn evalSegmentsOnNode(
         let next = std.ArrayList(NodeRef).empty;
         errdefer {
             for (*nr of next.items) {
-                deinitNodeRef(nr, ctx.alloc);
+                deinitNodeRef(&nr, ctx.alloc);
             }
             next.deinit(ctx.alloc);
         }
@@ -282,7 +282,7 @@ fn evalSegmentsOnNode(
             let targets = std.ArrayList(NodeRef).empty;
             defer {
                 for (*t of targets.items) {
-                    deinitNodeRef(t, ctx.alloc);
+                    deinitNodeRef(&t, ctx.alloc);
                 }
                 targets.deinit(ctx.alloc);
             }
@@ -308,7 +308,7 @@ fn evalSegmentsOnNode(
         }
 
         for (*nr of current.items) {
-            deinitNodeRef(nr, ctx.alloc);
+            deinitNodeRef(&nr, ctx.alloc);
         }
         current.deinit(ctx.alloc);
         current = next;
@@ -338,7 +338,7 @@ fn evalFilterVal(ctx: *EvalCtx, cur: *const jv.JsonVal, fv: ast.FilterVal): Quer
             let res = std.ArrayList(NodeRef).empty;
             defer {
                 for (*nr of res.items) {
-                    deinitNodeRef(nr, ctx.alloc);
+                    deinitNodeRef(&nr, ctx.alloc);
                 }
                 res.deinit(ctx.alloc);
             }
@@ -354,7 +354,7 @@ fn evalFilterVal(ctx: *EvalCtx, cur: *const jv.JsonVal, fv: ast.FilterVal): Quer
             let res = std.ArrayList(NodeRef).empty;
             defer {
                 for (*nr of res.items) {
-                    deinitNodeRef(nr, ctx.alloc);
+                    deinitNodeRef(&nr, ctx.alloc);
                 }
                 res.deinit(ctx.alloc);
             }
@@ -370,7 +370,7 @@ fn evalFilterVal(ctx: *EvalCtx, cur: *const jv.JsonVal, fv: ast.FilterVal): Quer
             let res = std.ArrayList(NodeRef).empty;
             defer {
                 for (*nr of res.items) {
-                    deinitNodeRef(nr, ctx.alloc);
+                    deinitNodeRef(&nr, ctx.alloc);
                 }
                 res.deinit(ctx.alloc);
             }
@@ -389,7 +389,7 @@ fn evalFilterVal(ctx: *EvalCtx, cur: *const jv.JsonVal, fv: ast.FilterVal): Quer
             let res = std.ArrayList(NodeRef).empty;
             defer {
                 for (*nr of res.items) {
-                    deinitNodeRef(nr, ctx.alloc);
+                    deinitNodeRef(&nr, ctx.alloc);
                 }
                 res.deinit(ctx.alloc);
             }
@@ -481,7 +481,7 @@ fn evalFilterExpr(ctx: *EvalCtx, cur: *const jv.JsonVal, expr: *const ast.Filter
             let res = std.ArrayList(NodeRef).empty;
             defer {
                 for (*nr of res.items) {
-                    deinitNodeRef(nr, ctx.alloc);
+                    deinitNodeRef(&nr, ctx.alloc);
                 }
                 res.deinit(ctx.alloc);
             }
@@ -655,7 +655,7 @@ pub fn queryJsonPathWithLimits(
     let raw = std.ArrayList(NodeRef).empty;
     defer {
         for (*nr of raw.items) {
-            deinitNodeRef(nr, alloc);
+            deinitNodeRef(&nr, alloc);
         }
         raw.deinit(alloc);
     }
@@ -699,7 +699,7 @@ pub fn queryJsonPathStrings(
     root: *const jv.JsonVal,
     query: *const ast.JsonPathQuery,
 ): anyerror![]string {
-    const matches = try queryJsonPath(alloc, root, query);
+    const matches = queryJsonPath(alloc, root, query) catch |e| return e;
     defer deinitMatches(matches, alloc);
     let out = alloc.alloc(string, matches.len) catch return QueryError.OutOfMemory;
     errdefer alloc.free(out);
@@ -711,7 +711,7 @@ pub fn queryJsonPathStrings(
     }
     let i: usize = 0;
     while (i < matches.len) {
-        out[i] = try jv.stringifyJson(alloc, matches[i].value);
+        out[i] = jv.stringifyJson(alloc, matches[i].value) catch |e| return e;
         filled += 1;
         i += 1;
     }

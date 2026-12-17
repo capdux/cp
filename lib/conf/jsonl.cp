@@ -197,12 +197,55 @@ export fn isBalancedJsonRecord(line: []const u8): bool {
     const first = trimmed[0];
     const is_container = first == '{' || first == '[';
     const is_str = first == '"';
-    const is_primitive = first == 't' || first == 'f' || first == 'n'
-        || first == '-' || (first >= '0' && first <= '9');
 
-    if (!is_container && !is_str && !is_primitive) {
+    if (first == 't') {
+        return trimmed.len == 4 && trimmed[1] == 'r' && trimmed[2] == 'u' && trimmed[3] == 'e';
+    }
+    if (first == 'f') {
+        return trimmed.len == 5 && trimmed[1] == 'a' && trimmed[2] == 'l' && trimmed[3] == 's' && trimmed[4] == 'e';
+    }
+    if (first == 'n') {
+        return trimmed.len == 4 && trimmed[1] == 'u' && trimmed[2] == 'l' && trimmed[3] == 'l';
+    }
+    if (first == '-' || (first >= '0' && first <= '9')) {
+        let idx: usize = 0;
+        if (trimmed[idx] == '-') {
+            idx += 1;
+            if (idx >= trimmed.len) return false;
+        }
+        if (trimmed[idx] == '0') {
+            idx += 1;
+        } else if (trimmed[idx] >= '1' && trimmed[idx] <= '9') {
+            while (idx < trimmed.len && trimmed[idx] >= '0' && trimmed[idx] <= '9') {
+                idx += 1;
+            }
+        } else {
+            return false;
+        }
+        if (idx < trimmed.len && trimmed[idx] == '.') {
+            idx += 1;
+            if (idx >= trimmed.len || trimmed[idx] < '0' || trimmed[idx] > '9') return false;
+            while (idx < trimmed.len && trimmed[idx] >= '0' && trimmed[idx] <= '9') {
+                idx += 1;
+            }
+        }
+        if (idx < trimmed.len && (trimmed[idx] == 'e' || trimmed[idx] == 'E')) {
+            idx += 1;
+            if (idx < trimmed.len && (trimmed[idx] == '+' || trimmed[idx] == '-')) {
+                idx += 1;
+            }
+            if (idx >= trimmed.len || trimmed[idx] < '0' || trimmed[idx] > '9') return false;
+            while (idx < trimmed.len && trimmed[idx] >= '0' && trimmed[idx] <= '9') {
+                idx += 1;
+            }
+        }
+        return idx == trimmed.len;
+    }
+
+    if (!is_container && !is_str) {
         return false;
     }
+    const is_primitive = false;
 
     let stack: [64]u8 = [
         0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,

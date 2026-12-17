@@ -2,7 +2,7 @@
 
 const std = @import("std");
 
-pub enum JsonPathError {
+pub err JsonPathError {
     EmptyQuery,
     MissingRootIdentifier,
     InvalidSyntax,
@@ -794,6 +794,18 @@ fn parseSegments(p: *Parser, in_filter: bool): JsonPathError![]Segment {
                     .filter = null,
                 };
                 try segs.append(p.alloc, Segment{ .kind = SegmentKind.Descendant, .selectors = sels });
+            } else if (p.src[p.pos] == '\'' or p.src[p.pos] == '"') {
+                const name = try parseQuotedString(p);
+                errdefer p.alloc.free(name);
+                let sels = try p.alloc.alloc(Selector, 1);
+                sels[0] = Selector{
+                    .kind = SelectorKind.Name,
+                    .name = name,
+                    .index = 0,
+                    .slice = SliceSpec{ .start = null, .end = null, .step = 1 },
+                    .filter = null,
+                };
+                try segs.append(p.alloc, Segment{ .kind = SegmentKind.Descendant, .selectors = sels });
             } else {
                 const name = try parseMemberNameShorthand(p);
                 errdefer p.alloc.free(name);
@@ -818,6 +830,18 @@ fn parseSegments(p: *Parser, in_filter: bool): JsonPathError![]Segment {
                 sels[0] = Selector{
                     .kind = SelectorKind.Wildcard,
                     .name = "",
+                    .index = 0,
+                    .slice = SliceSpec{ .start = null, .end = null, .step = 1 },
+                    .filter = null,
+                };
+                try segs.append(p.alloc, Segment{ .kind = SegmentKind.Child, .selectors = sels });
+            } else if (p.src[p.pos] == '\'' or p.src[p.pos] == '"') {
+                const name = try parseQuotedString(p);
+                errdefer p.alloc.free(name);
+                let sels = try p.alloc.alloc(Selector, 1);
+                sels[0] = Selector{
+                    .kind = SelectorKind.Name,
+                    .name = name,
                     .index = 0,
                     .slice = SliceSpec{ .start = null, .end = null, .step = 1 },
                     .filter = null,

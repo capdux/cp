@@ -88,3 +88,8 @@
 
 - **思路**：两路并行子智能体清扫加密/同步与 JSON/YAML/TOML/FS/Path 深度测试，累计 29/33 PASS 并修复 `onceCell.cp`、`yaml/codec.cp` 嵌套块解析游标 Bug 及 `jsonPatch.cp` Zig 0.17 适配；剩余 4 项根因（`cpc` `.match()` 误重写 + `lib/conf/*` & `lib/jsonpath/*`）已切入 Batch 18。
 - **验证**：Crypto/Sync **13/13 PASS** + JSON/YAML/TOML/Path **16/20 PASS**，已提交推送。
+
+## 2026-12-18 (Batch 18) — `cpc` `.match()` 重写修复与 `lib/conf` / `lib/jsonpath` 清零
+
+- **思路**：修复 `cpc` 误将结构体 `.match(arg)` 重写为正则 `arg.exec(receiver)` 的编译器缺陷，并清零 `lib/conf` 与 `lib/jsonpath` 剩余 3 个深度测试。
+- **验证**：Release `cpc` 联合复测 `test_{fs_router,jsonl,jsonpatch,jsonpath}_production_deep.cp` **4/4（20/20 子测）PASS**，已提交推送。

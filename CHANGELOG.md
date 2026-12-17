@@ -120,3 +120,7 @@
 ### 修改 (Changed — 2026-12-18 Batch 17)
 - `lib/sync/onceCell.cp`、`lib/auth/x509.cp`、`lib/crypto/{shamir.cp,x25519_.cp}` 与 10 个加密/认证深度测试：修复 `const boxed` 赋值、`x509`/`shamir`/`x25519` 缺陷，Crypto/Auth/X.509/Sync 深度套件 **13/13 PASS**（原 3/13）。
 - `lib/json/jsonPatch.cp`、`lib/yaml/codec.cp` 与 9 个 JSON/YAML/TOML 深度测试：修复 YAML 嵌套块映射/序列游标 Bug 与 Zig 0.17 `std.json.ObjectMap` API，JSON/YAML/TOML/Path 深度套件 **16/20 PASS**（原 8/20），并定位 `cpc` 误将结构体 `.match(arg)` 重写为正则 `arg.exec(receiver)` 的编译器缺陷。
+
+### 修改 (Changed — 2026-12-18 Batch 18)
+- `cpc/src/codegen/expr/call.rs`（已同步 `cpc_dev` 并原子部署 Release `cpc`）：收窄 `.match(arg)` → `arg.exec(receiver)` 重写守卫（仅对 `string` 接收者 + `RegExp` 参数触发，不再误伤结构体/类 `.match()` 方法），`test_fs_router_production_deep.cp` 5/5 PASS，`test_regex.cp` 无退化。
+- `lib/conf/{jsonl.cp,jsonpatch.cp}`、`lib/jsonpath/{ast.cp,eval.cp,jsonVal.cp}`、`cap/test/test_jsonpatch_production_deep.cp`：修复 JSONL 字面量严格校验、Zig 0.17 `std.json.ObjectMap` 与 `@floatFromInt`、以及 `jsonpath` 原生错误联合与引号属性解析，`test_{jsonl,jsonpatch,jsonpath}_production_deep.cp` **3/3（15/15 子测）PASS**（JSON/YAML/TOML/FS/Path 矩阵 20/20 全绿）。
