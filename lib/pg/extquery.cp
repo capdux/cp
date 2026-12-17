@@ -47,7 +47,7 @@ fn appendU32Be(buf: *std.ArrayList(u8), alloc: std.mem.Allocator, v: u32): void!
 
 fn appendI32Be(buf: *std.ArrayList(u8), alloc: std.mem.Allocator, v: i32): void! {
     const u: u32 = @bitCast(v);
-    appendU32Be(*buf, alloc, u)?;
+    appendU32Be(buf, alloc, u)?;
 }
 
 fn appendCString(buf: *std.ArrayList(u8), alloc: std.mem.Allocator, s: []const u8): void! {
