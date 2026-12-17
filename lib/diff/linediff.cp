@@ -143,11 +143,21 @@ pub fn diffLines(alloc: std.mem.Allocator, old_text: []const u8, new_text: []con
         let k: isize = -d_i;
         while (k <= d_i) {
             let x: isize = 0;
-            const k_minus_1_idx: usize = @intCast(offset + k - 1);
-            const k_plus_1_idx: usize = @intCast(offset + k + 1);
-            if (k == -d_i or (k != d_i and v[k_minus_1_idx] < v[k_plus_1_idx])) {
+            let go_down = false;
+            if (k == -d_i) {
+                go_down = true;
+            } else if (k != d_i) {
+                const k_minus_1_idx: usize = @intCast(offset + k - 1);
+                const k_plus_1_idx: usize = @intCast(offset + k + 1);
+                if (v[k_minus_1_idx] < v[k_plus_1_idx]) {
+                    go_down = true;
+                }
+            }
+            if (go_down) {
+                const k_plus_1_idx: usize = @intCast(offset + k + 1);
                 x = v[k_plus_1_idx];
             } else {
+                const k_minus_1_idx: usize = @intCast(offset + k - 1);
                 x = v[k_minus_1_idx] + 1;
             }
             let y: isize = x - k;

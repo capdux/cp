@@ -12,7 +12,7 @@ import {
     sliceByGraphemes,
 } from "cap:text";
 
-test("ASCII, CRLF vs LFCR and control character boundaries (GB3/GB4/GB5)") {
+test("ASCII, CRLF vs LFCR and control character boundaries (GB3/GB4/GB5)", () => {
     expect_eq(count(""), @as(usize, 0));
     expect_eq(count("hello"), @as(usize, 5));
 
@@ -29,9 +29,9 @@ test("ASCII, CRLF vs LFCR and control character boundaries (GB3/GB4/GB5)") {
     expect_eq(classifyCodepoint(0x000D) == .CR, true);
     expect_eq(classifyCodepoint(0x000A) == .LF, true);
     expect_eq(classifyCodepoint(0x0000) == .Control, true);
-}
+});
 
-test("Combining marks (e + acute) and Hangul Jamo composition (GB6-GB9)") {
+test("Combining marks (e + acute) and Hangul Jamo composition (GB6-GB9)", () => {
     // "e\u{0301}" = 0x65 0xCC 0x81 -> 1 个字素簇
     const e_acute: [3]u8 = [0x65, 0xCC, 0x81];
     expect_eq(count(e_acute[0..3]), @as(usize, 1));
@@ -52,9 +52,9 @@ test("Combining marks (e + acute) and Hangul Jamo composition (GB6-GB9)") {
     expect_eq(classifyCodepoint(0xAC01) == .HangulLVT, true);
     expect_eq(shouldBreak(*st, 0xAC00, 0x11A8), false);
     expect_eq(shouldBreak(*st, 0xAC01, 0x11A8), false);
-}
+});
 
-test("Emoji ZWJ family sequence, skin tone modifiers and variation selectors (GB11)") {
+test("Emoji ZWJ family sequence, skin tone modifiers and variation selectors (GB11)", () => {
     // 👨‍👩‍👧‍👦 = U+1F468 ZWJ U+1F469 ZWJ U+1F467 ZWJ U+1F466 (25 UTF-8 bytes -> 1 grapheme cluster!)
     const family = "👨‍👩‍👧‍👦";
     expect_eq(count(family), @as(usize, 1));
@@ -75,9 +75,9 @@ test("Emoji ZWJ family sequence, skin tone modifiers and variation selectors (GB
     // 混合序列："A👨‍👩‍👧‍👦👍🏽❤️B" -> 5 个字素簇
     const mixed = "A👨‍👩‍👧‍👦👍🏽❤️B";
     expect_eq(count(mixed), @as(usize, 5));
-}
+});
 
-test("Regional Indicator flag pairs (CN + US) and odd RI sequence (GB12/GB13)") {
+test("Regional Indicator flag pairs (CN + US) and odd RI sequence (GB12/GB13)", () => {
     // 🇨🇳🇺🇸 = 4 个 RI 码点 (16 字节) -> 精确切分为 2 个国旗字素簇
     const flags = "🇨🇳🇺🇸";
     expect_eq(count(flags), @as(usize, 2));
@@ -90,9 +90,9 @@ test("Regional Indicator flag pairs (CN + US) and odd RI sequence (GB12/GB13)") 
     // 3 个连续 RI：前 2 个配对成 1 簇，第 3 个独立成 1 簇
     const three_ri = "🇨🇳🇺";
     expect_eq(count(three_ri), @as(usize, 2));
-}
+});
 
-test("sliceByGraphemes zero-allocation slicing and out-of-bounds guards") {
+test("sliceByGraphemes zero-allocation slicing and out-of-bounds guards", () => {
     const s = "Hi👨‍👩‍👧‍👦🇨🇳你好!";
     expect_eq(count(s), @as(usize, 7));
 
@@ -106,9 +106,9 @@ test("sliceByGraphemes zero-allocation slicing and out-of-bounds guards") {
     expect_eq(sliceByGraphemes(s, 5, 2).len, @as(usize, 0));
     expect_eq(sliceByGraphemes(s, 50, 60).len, @as(usize, 0));
     expect_eq(sliceByGraphemes("", 0, 5).len, @as(usize, 0));
-}
+});
 
-test("Malformed and truncated UTF-8 fallback resilience") {
+test("Malformed and truncated UTF-8 fallback resilience", () => {
     // 孤立续字节 0x80、截断 4 字节头 0xF0 0x9F、合法 'A'
     const bad: [4]u8 = [0x80, 0xF0, 0x9F, 'A'];
     const d0 = decodeUtf8Step(bad[0..4]);
@@ -117,4 +117,4 @@ test("Malformed and truncated UTF-8 fallback resilience") {
 
     // 迭代器遇到非法字节安全推进，不死循环、不崩溃
     expect_eq(count(bad[0..4]), @as(usize, 4));
-}
+});

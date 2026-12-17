@@ -405,7 +405,8 @@ fn slotContainsPhrase(slot: DocSlot, phrase_terms: []const string): bool {
     while (i <= max_start) : (i += 1) {
         const first_is_title = slot.token_spans[i].is_title;
         let matched = true;
-        for (j of 0..phrase_terms.len) {
+        let j: usize = 0;
+        while (j < phrase_terms.len) : (j += 1) {
             const sp = slot.token_spans[i + j];
             if (sp.is_title != first_is_title) {
                 matched = false;
@@ -457,7 +458,8 @@ fn collectTextTokens(
         }
         if (scratch.items.len > 0) {
             let match_idx: usize? = null;
-            for (ti of 0..lower_terms.len) {
+            let ti: usize = 0;
+            while (ti < lower_terms.len) : (ti += 1) {
                 if (std.mem.eql(u8, scratch.items, lower_terms[ti])) {
                     match_idx = ti;
                     break;
@@ -959,9 +961,9 @@ pub struct SearchIndex {
             }
         }
 
-        const n_docs = f64(_.active_docs);
-        const avg_title = if (_.active_docs > 0) f64(_.total_title_len) / n_docs else 0.0;
-        const avg_body = if (_.active_docs > 0) f64(_.total_body_len) / n_docs else 0.0;
+        const n_docs = @as(f64, @floatFromInt(_.active_docs));
+        const avg_title = if (_.active_docs > 0) @as(f64, @floatFromInt(_.total_title_len)) / n_docs else 0.0;
+        const avg_body = if (_.active_docs > 0) @as(f64, @floatFromInt(_.total_body_len)) / n_docs else 0.0;
 
         let scores = alloc.alloc(f64, _.slots.items.len)?;
         defer alloc.free(scores);
@@ -977,7 +979,7 @@ pub struct SearchIndex {
             const p_list = p_list_opt.?;
             if (p_list.items.len == 0) continue;
 
-            const df = f64(p_list.items.len);
+            const df = @as(f64, @floatFromInt(p_list.items.len));
             const idf = @log(1.0 + (n_docs - df + 0.5) / (df + 0.5));
 
             for (post of p_list.items) {
@@ -986,22 +988,22 @@ pub struct SearchIndex {
 
                 let tf_title_norm: f64 = 0.0;
                 if (post.title_tf > 0) {
-                    const dl_t = f64(slot.title_len);
+                    const dl_t = @as(f64, @floatFromInt(slot.title_len));
                     const denom_t = if (avg_title > 0.0)
                         (1.0 - _.b + _.b * (dl_t / avg_title))
                     else
                         1.0;
-                    tf_title_norm = (f64(post.title_tf) * _.title_weight) / denom_t;
+                    tf_title_norm = (@as(f64, @floatFromInt(post.title_tf)) * _.title_weight) / denom_t;
                 }
 
                 let tf_body_norm: f64 = 0.0;
                 if (post.body_tf > 0) {
-                    const dl_b = f64(slot.body_len);
+                    const dl_b = @as(f64, @floatFromInt(slot.body_len));
                     const denom_b = if (avg_body > 0.0)
                         (1.0 - _.b + _.b * (dl_b / avg_body))
                     else
                         1.0;
-                    tf_body_norm = (f64(post.body_tf) * _.body_weight) / denom_b;
+                    tf_body_norm = (@as(f64, @floatFromInt(post.body_tf)) * _.body_weight) / denom_b;
                 }
 
                 const pseudo_tf = tf_title_norm + tf_body_norm;
@@ -1076,7 +1078,7 @@ pub struct SearchIndex {
             const slot_idx = _.id_to_slot.get(c.doc_id).?;
             const slot = _.slots.items[slot_idx];
             const source_text = if (slot.body.len > 0) slot.body else slot.title;
-            const snip = _.highlightSnippet(
+            const snip = SearchIndex.highlightSnippet(
                 alloc,
                 source_text,
                 pos_terms.items,

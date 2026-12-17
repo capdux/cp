@@ -114,7 +114,7 @@ pub struct Generator<Elem, Context> {
         let stage3 = std.array_list.Managed(Elem).init(alloc);
         defer stage3.deinit();
 
-        let block: Block = [0; BLOCK_SIZE];
+        let block: Block = [0 as u8; BLOCK_SIZE];
         let block_len: usize = 0;
 
         let cp: usize = 0;

@@ -9,7 +9,7 @@ import {
     summarizeGitDiff,
 } from "cap:git";
 
-test("git_diff_stat: multi-file patch with modified, added, deleted, renamed and binary files") {
+test("git_diff_stat: multi-file patch with modified, added, deleted, renamed and binary files", () => {
     const patch =
         "commit 1234567890abcdef\n" ++
         "Author: Cap Dev\n\n" ++
@@ -94,9 +94,9 @@ test("git_diff_stat: multi-file patch with modified, added, deleted, renamed and
     expect_eq(sum.insertions, 5);
     expect_eq(sum.deletions, 4);
     expect_eq(sum.binary_files, 1);
-}
+});
 
-test("git_diff_stat: hunk lines starting with +++ or --- are counted while file headers are excluded") {
+test("git_diff_stat: hunk lines starting with +++ or --- are counted while file headers are excluded", () => {
     const patch =
         "diff --git a/doc.md b/doc.md\n" ++
         "--- a/doc.md\n" ++
@@ -111,9 +111,9 @@ test("git_diff_stat: hunk lines starting with +++ or --- are counted while file 
     expect_eq(f.additions, 1);
     expect_eq(f.deletions, 1);
     expect_eq(f.hunks, 1);
-}
+});
 
-test("git_diff_stat: GIT binary patch marker detection") {
+test("git_diff_stat: GIT binary patch marker detection", () => {
     const patch =
         "diff --git a/bin.dat b/bin.dat\n" ++
         "GIT binary patch\n" ++
@@ -125,9 +125,9 @@ test("git_diff_stat: GIT binary patch marker detection") {
     expect_eq(sum.binary_files, 1);
     expect_eq(sum.insertions, 0);
     expect_eq(sum.deletions, 0);
-}
+});
 
-test("git_diff_stat: pure rename with 100% similarity and zero hunks") {
+test("git_diff_stat: pure rename with 100% similarity and zero hunks", () => {
     const patch =
         "diff --git a/a.cp b/b.cp\r\n" ++
         "similarity index 100%\r\n" ++
@@ -142,9 +142,9 @@ test("git_diff_stat: pure rename with 100% similarity and zero hunks") {
     expect_eq(f.hunks, 0);
     expect_eq(f.additions, 0);
     expect_eq(f.deletions, 0);
-}
+});
 
-test("git_diff_stat: empty diff and non-diff text return zero summary") {
+test("git_diff_stat: empty diff and non-diff text return zero summary", () => {
     const s1 = summarizeGitDiff("");
     expect_eq(s1.files_changed, 0);
     expect_eq(s1.insertions, 0);
@@ -153,4 +153,4 @@ test("git_diff_stat: empty diff and non-diff text return zero summary") {
 
     const s2 = summarizeGitDiff("just some commit message\nwithout any diff\n");
     expect_eq(s2.files_changed, 0);
-}
+});

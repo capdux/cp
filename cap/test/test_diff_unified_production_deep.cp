@@ -13,7 +13,7 @@ import {
 const DiffOpKind = UnifiedOpKind;
 const diffLines = unifiedDiffLines;
 
-test("diff_unified: identical texts produce empty unified diff and isIdentical summary") {
+test("diff_unified: identical texts produce empty unified diff and isIdentical summary", () => {
     const txt = "alpha\nbeta\ngamma\n";
     let ops: [32]DiffLine = [DiffLine{}; 32];
     const n = diffLines(txt, txt, ops[0..]);
@@ -28,9 +28,9 @@ test("diff_unified: identical texts produce empty unified diff and isIdentical s
     let out: [256]u8 = [0; 256];
     const diff_str = formatUnified("a.txt", "b.txt", ops[0..n], 3, out[0..]).?;
     expect_eq(diff_str.len, 0);
-}
+});
 
-test("diff_unified: pure insertion into empty text and pure deletion to empty text") {
+test("diff_unified: pure insertion into empty text and pure deletion to empty text", () => {
     let ops: [32]DiffLine = [DiffLine{}; 32];
     let out: [256]u8 = [0; 256];
 
@@ -60,9 +60,9 @@ test("diff_unified: pure insertion into empty text and pure deletion to empty te
         std.mem.eql(u8, u_del, "--- removed\n+++ empty\n@@ -1,2 +0,0 @@\n-old1\n-old2\n"),
         true
     );
-}
+});
 
-test("diff_unified: middle edit with exact hunk header @@ -start,count +start,count @@") {
+test("diff_unified: middle edit with exact hunk header @@ -start,count +start,count @@", () => {
     const old_s = "1\n2\n3\n4\n5\n";
     const new_s = "1\n2\nTHREE\n4\n5\n";
 
@@ -84,9 +84,9 @@ test("diff_unified: middle edit with exact hunk header @@ -start,count +start,co
         "+THREE\n" ++
         " 4\n";
     expect_eq(std.mem.eql(u8, u, expected), true);
-}
+});
 
-test("diff_unified: nearby changes merge into single hunk while distant changes split into two hunks") {
+test("diff_unified: nearby changes merge into single hunk while distant changes split into two hunks", () => {
     // 10 行文本：第 2 行与第 4 行修改（间隔 1 行，context=1 时应合并为单 Hunk），第 9 行修改（间隔 4 行，应拆为第 2 Hunk）
     const old_s = "L1\nL2\nL3\nL4\nL5\nL6\nL7\nL8\nL9\nL10\n";
     const new_s = "L1\nL2_mod\nL3\nL4_mod\nL5\nL6\nL7\nL8\nL9_mod\nL10\n";
@@ -117,9 +117,9 @@ test("diff_unified: nearby changes merge into single hunk while distant changes 
         "+L9_mod\n" ++
         " L10\n";
     expect_eq(std.mem.eql(u8, u, expected), true);
-}
+});
 
-test("diff_unified: CRLF normalization and small output buffer overflow guard") {
+test("diff_unified: CRLF normalization and small output buffer overflow guard", () => {
     let ops: [32]DiffLine = [DiffLine{}; 32];
     const n = diffLines("foo\r\nbar\r\n", "foo\nbaz\n", ops[0..]);
     const st = summarize(ops[0..n]);
@@ -135,4 +135,4 @@ test("diff_unified: CRLF normalization and small output buffer overflow guard") 
     let small_ops: [2]DiffLine = [DiffLine{}; 2];
     const n2 = diffLines("a\nb\nc\n", "x\ny\nz\n", small_ops[0..]);
     expect_eq(n2, 2);
-}
+});

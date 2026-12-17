@@ -11,7 +11,7 @@ import {
 
 const DiffOpKind = MyersOpKind;
 
-test "diffLines produces exact SES operations for insert, delete, and replace" {
+test("diffLines produces exact SES operations for insert, delete, and replace", () => {
     const alloc = std.testing.allocator;
     const old_text = "alpha\nbeta\ngamma\ndelta";
     const new_text = "alpha\nbeta_mod\ngamma\nepsilon\ndelta";
@@ -46,9 +46,9 @@ test "diffLines produces exact SES operations for insert, delete, and replace" {
 
     expect_eq(res.ops[5].kind == DiffOpKind.Equal, true);
     expect_eq(std.mem.eql(u8, res.ops[5].line, "delta"), true);
-}
+});
 
-test "reconstructNew restores new text 100 percent from ops" {
+test("reconstructNew restores new text 100 percent from ops", () => {
     const alloc = std.testing.allocator;
     const old_text = "line1\nline2\nline3\nline4\n";
     const new_text = "line1\nchanged\nline3\nadded1\nadded2\n";
@@ -60,9 +60,9 @@ test "reconstructNew restores new text 100 percent from ops" {
     defer alloc.free(rebuilt);
 
     expect_eq(std.mem.eql(u8, rebuilt, new_text), true);
-}
+});
 
-test "formatUnifiedDiff generates standard unified diff with context" {
+test("formatUnifiedDiff generates standard unified diff with context", () => {
     const alloc = std.testing.allocator;
     const old_text = "1\n2\n3\n4\n5\n6\n7";
     const new_text = "1\n2\n3_x\n4\n5\n6\n7";
@@ -80,9 +80,9 @@ test "formatUnifiedDiff generates standard unified diff with context" {
         " 4\n";
 
     expect_eq(std.mem.eql(u8, patch, expected), true);
-}
+});
 
-test "boundary cases: empty, identical, and full replacement" {
+test("boundary cases: empty, identical, and full replacement", () => {
     const alloc = std.testing.allocator;
 
     // 1. Both empty
@@ -113,17 +113,17 @@ test "boundary cases: empty, identical, and full replacement" {
     const rec_rep = try reconstructNew(alloc, r_rep.ops);
     defer alloc.free(rec_rep);
     expect_eq(std.mem.eql(u8, rec_rep, "new1\nnew2"), true);
-}
+});
 
-test "cap.diff_myers dynamic mount and zero-leak check" {
+test("cap.diff dynamic mount and zero-leak check", () => {
     const alloc = std.testing.allocator;
-    let res = try cap.diff_myers.diffLines(alloc, "a\nb", "a\nc");
+    let res = try cap.diff.diffLines(alloc, "a\nb", "a\nc");
     defer res.deinit(alloc);
 
     expect_eq(res.added, @as(usize, 1));
     expect_eq(res.deleted, @as(usize, 1));
 
-    const rebuilt = try cap.diff_myers.reconstructNew(alloc, res.ops);
+    const rebuilt = try cap.diff.reconstructNew(alloc, res.ops);
     defer alloc.free(rebuilt);
     expect_eq(std.mem.eql(u8, rebuilt, "a\nc"), true);
-}
+});

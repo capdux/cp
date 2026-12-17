@@ -22,10 +22,6 @@ import {
     findCycle,
     reachableFrom,
     transitiveClosure,
-    tarjanScc,
-    dijkstra,
-    bellmanFord,
-    reconstructPath,
     Graph,
     GraphAlgo,
 } from "cap:graph";
@@ -49,7 +45,7 @@ fn indexOfUsize(slice: []const usize, target: usize): usize? {
     return null;
 }
 
-test("1. DirectedGraph, DAG topologicalSort, findCycle & transitiveClosure") {
+test("1. DirectedGraph, DAG topologicalSort, findCycle & transitiveClosure", () => {
     const alloc = std.testing.allocator;
 
     let dag = DirectedGraph.init(alloc, 5) catch unreachable;
@@ -144,9 +140,9 @@ test("1. DirectedGraph, DAG topologicalSort, findCycle & transitiveClosure") {
     expect_eq(containsUsize(cyc, 1), true);
     expect_eq(containsUsize(cyc, 3), true);
     expect_eq(containsUsize(cyc, 4), true);
-}
+});
 
-test("2. Iterative Tarjan SCC on complex multi-cycle graph & deep chain") {
+test("2. Iterative Tarjan SCC on complex multi-cycle graph & deep chain", () => {
     const alloc = std.testing.allocator;
 
     // Complex graph with 4 SCCs:
@@ -168,7 +164,7 @@ test("2. Iterative Tarjan SCC on complex multi-cycle graph & deep chain") {
     g.addEdge(5, 5, 1.0) catch unreachable;
     g.addEdge(5, 6, 1.0) catch unreachable;
 
-    let scc = tarjanScc(alloc, g) catch unreachable;
+    let scc: TarjanSccResult = cap.graph.tarjanScc(alloc, g) catch unreachable;
     defer scc.deinit();
 
     expect_eq(scc.count(), 4);
@@ -197,13 +193,13 @@ test("2. Iterative Tarjan SCC on complex multi-cycle graph & deep chain") {
     }
     deep.addEdge(1499, 0, 1.0) catch unreachable;
 
-    let deep_scc = tarjanScc(alloc, deep) catch unreachable;
+    let deep_scc: TarjanSccResult = cap.graph.tarjanScc(alloc, deep) catch unreachable;
     defer deep_scc.deinit();
     expect_eq(deep_scc.count(), 1);
     expect_eq(deep_scc.components[0].len, 1500);
-}
+});
 
-test("3. Dijkstra shortest path, reconstructPath, Disconnected & NegativeWeight guards") {
+test("3. Dijkstra shortest path, reconstructPath, Disconnected & NegativeWeight guards", () => {
     const alloc = std.testing.allocator;
 
     let g = DirectedGraph.init(alloc, 6) catch unreachable;
@@ -218,7 +214,7 @@ test("3. Dijkstra shortest path, reconstructPath, Disconnected & NegativeWeight 
     g.addEdge(2, 3, 8.0) catch unreachable;
     g.addEdge(3, 4, 2.0) catch unreachable;
 
-    let res = dijkstra(alloc, g, 0) catch unreachable;
+    let res: PathResult = cap.graph.dijkstra(alloc, g, 0) catch unreachable;
     defer res.deinit();
 
     // Shortest 0 -> 4 is 0 -> 2 -> 1 -> 3 -> 4 = 2 + 1 + 5 + 2 = 10.0
@@ -227,7 +223,7 @@ test("3. Dijkstra shortest path, reconstructPath, Disconnected & NegativeWeight 
     expect_eq(res.isReachable(4), true);
     expect_eq(res.isReachable(5), false);
 
-    const path = reconstructPath(alloc, res.prev, 0, 4) catch unreachable;
+    const path = cap.graph.reconstructPath(alloc, res.prev, 0, 4) catch unreachable;
     defer alloc.free(path);
     expect_eq(path.len, 5);
     expect_eq(path[0], 0);
@@ -237,14 +233,14 @@ test("3. Dijkstra shortest path, reconstructPath, Disconnected & NegativeWeight 
     expect_eq(path[4], 4);
 
     // Same-vertex path [0]
-    const self_path = reconstructPath(alloc, res.prev, 0, 0) catch unreachable;
+    const self_path = cap.graph.reconstructPath(alloc, res.prev, 0, 0) catch unreachable;
     defer alloc.free(self_path);
     expect_eq(self_path.len, 1);
     expect_eq(self_path[0], 0);
 
     // Disconnected guard on unreachable vertex 5
     let disc_caught = false;
-    * = reconstructPath(alloc, res.prev, 0, 5) catch |e| {
+    * = cap.graph.reconstructPath(alloc, res.prev, 0, 5) catch |e| {
         if (e == GraphError.Disconnected) disc_caught = true;
     };
     expect_eq(disc_caught, true);
@@ -252,13 +248,13 @@ test("3. Dijkstra shortest path, reconstructPath, Disconnected & NegativeWeight 
     // NegativeWeight guard
     g.addEdge(4, 5, -0.5) catch unreachable;
     let neg_caught = false;
-    * = dijkstra(alloc, g, 0) catch |e| {
+    * = cap.graph.dijkstra(alloc, g, 0) catch |e| {
         if (e == GraphError.NegativeWeight) neg_caught = true;
     };
     expect_eq(neg_caught, true);
-}
+});
 
-test("4. Bellman-Ford negative edge relaxation & negative-weight cycle detection") {
+test("4. Bellman-Ford negative edge relaxation & negative-weight cycle detection", () => {
     const alloc = std.testing.allocator;
 
     let g = DirectedGraph.init(alloc, 4) catch unreachable;
@@ -271,13 +267,13 @@ test("4. Bellman-Ford negative edge relaxation & negative-weight cycle detection
     g.addEdge(1, 2, -3.0) catch unreachable;
     g.addEdge(2, 3, 2.0) catch unreachable;
 
-    let bf = bellmanFord(alloc, g, 0) catch unreachable;
+    let bf: PathResult = cap.graph.bellmanFord(alloc, g, 0) catch unreachable;
     defer bf.deinit();
 
     expect_eq(approxEq(bf.distanceTo(2) catch unreachable, 1.0), true);
     expect_eq(approxEq(bf.distanceTo(3) catch unreachable, 3.0), true);
 
-    const path = reconstructPath(alloc, bf.prev, 0, 3) catch unreachable;
+    const path = cap.graph.reconstructPath(alloc, bf.prev, 0, 3) catch unreachable;
     defer alloc.free(path);
     expect_eq(path.len, 4);
     expect_eq(path[0], 0);
@@ -288,13 +284,13 @@ test("4. Bellman-Ford negative edge relaxation & negative-weight cycle detection
     // Add negative cycle: 2 -> 1 (weight 1.0) => cycle 1 -> 2 -> 1 has total weight -3 + 1 = -2
     g.addEdge(2, 1, 1.0) catch unreachable;
     let neg_cyc_caught = false;
-    * = bellmanFord(alloc, g, 0) catch |e| {
+    * = cap.graph.bellmanFord(alloc, g, 0) catch |e| {
         if (e == GraphError.CycleDetected) neg_cyc_caught = true;
     };
     expect_eq(neg_cyc_caught, true);
-}
+});
 
-test("5. cap.graph dynamic mounting & std.testing.allocator zero-leak verification") {
+test("5. cap.graph dynamic mounting & std.testing.allocator zero-leak verification", () => {
     const alloc = std.testing.allocator;
 
     let g = cap.graph.DirectedGraph.init(alloc, 3) catch unreachable;
@@ -310,7 +306,7 @@ test("5. cap.graph dynamic mounting & std.testing.allocator zero-leak verificati
     expect_eq(topo[1], 1);
     expect_eq(topo[2], 2);
 
-    let sp = cap.graph.dijkstra(alloc, g, 0) catch unreachable;
+    let sp: PathResult = cap.graph.dijkstra(alloc, g, 0) catch unreachable;
     defer sp.deinit();
     expect_eq(approxEq(sp.distanceTo(2) catch unreachable, 6.0), true);
 
@@ -329,4 +325,4 @@ test("5. cap.graph dynamic mounting & std.testing.allocator zero-leak verificati
     defer kg_sp.deinit();
     expect_eq(kg_sp.found, true);
     expect_eq(approxEq(kg_sp.total_cost, 1.0), true);
-}
+});

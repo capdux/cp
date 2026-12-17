@@ -22,7 +22,7 @@ import {
 } from "cap:text";
 import cap from "cap";
 
-test("diff3 non-overlapping independent edits merge cleanly") {
+test("diff3 non-overlapping independent edits merge cleanly", () => {
     const alloc = std.testing.allocator;
 
     const base =
@@ -46,7 +46,7 @@ test("diff3 non-overlapping independent edits merge cleanly") {
         "gamma\n" ++
         "footer (theirs)\n";
 
-    let res = mergeTexts(alloc, base, ours, theirs, MergeOptions{})?;
+    let res = mergeTexts(alloc, base, ours, theirs, MergeOptions{}) catch unreachable;
     defer res.deinit(alloc);
 
     expect_eq(res.has_conflicts, false);
@@ -60,9 +60,9 @@ test("diff3 non-overlapping independent edits merge cleanly") {
         "gamma\n" ++
         "footer (theirs)\n";
     expect_eq(std.mem.eql(u8, res.merged_text, expected), true);
-}
+});
 
-test("diff3 identical changes on both sides resolve without false conflict") {
+test("diff3 identical changes on both sides resolve without false conflict", () => {
     const alloc = std.testing.allocator;
 
     const base = "let x = 1;\nlet y = 2;\nlet z = 3;\n";
@@ -70,7 +70,7 @@ test("diff3 identical changes on both sides resolve without false conflict") {
     const theirs = "let x = 1;\nlet y = 42;\nlet z = 3;\n";
 
     // Default resolve_identical_changes = true
-    let res = mergeTexts(alloc, base, ours, theirs, MergeOptions{})?;
+    let res = mergeTexts(alloc, base, ours, theirs, MergeOptions{}) catch unreachable;
     defer res.deinit(alloc);
 
     expect_eq(res.has_conflicts, false);
@@ -80,14 +80,14 @@ test("diff3 identical changes on both sides resolve without false conflict") {
     // When resolve_identical_changes = false, same edit is reported as conflict
     let strict_res = mergeTexts(alloc, base, ours, theirs, MergeOptions{
         resolve_identical_changes: false,
-    })?;
+    }) catch unreachable;
     defer strict_res.deinit(alloc);
 
     expect_eq(strict_res.has_conflicts, true);
     expect_eq(strict_res.conflict_count, usize(1));
-}
+});
 
-test("diff3 real conflict in Standard and Diff3 styles with accurate conflict_count") {
+test("diff3 real conflict in Standard and Diff3 styles with accurate conflict_count", () => {
     const alloc = std.testing.allocator;
 
     const base = "top\nmid_a\nmid_b\nbot\n";
@@ -99,7 +99,7 @@ test("diff3 real conflict in Standard and Diff3 styles with accurate conflict_co
         ours_label: "HEAD",
         theirs_label: "feature",
         style: ConflictStyle.Standard,
-    })?;
+    }) catch unreachable;
     defer std_res.deinit(alloc);
 
     expect_eq(std_res.has_conflicts, true);
@@ -126,7 +126,7 @@ test("diff3 real conflict in Standard and Diff3 styles with accurate conflict_co
         base_label: "ancestor",
         theirs_label: "feature",
         style: ConflictStyle.Diff3,
-    })?;
+    }) catch unreachable;
     defer d3_res.deinit(alloc);
 
     expect_eq(d3_res.has_conflicts, true);
@@ -150,25 +150,25 @@ test("diff3 real conflict in Standard and Diff3 styles with accurate conflict_co
         "bot_theirs\n" ++
         ">>>>>>> feature\n";
     expect_eq(std.mem.eql(u8, d3_res.merged_text, expected_d3), true);
-}
+});
 
-test("diff3 empty text, single-line insert/delete, and CRLF preservation") {
+test("diff3 empty text, single-line insert/delete, and CRLF preservation", () => {
     const alloc = std.testing.allocator;
 
     // 1. All empty
-    let empty_res = mergeTexts(alloc, "", "", "", MergeOptions{})?;
+    let empty_res = mergeTexts(alloc, "", "", "", MergeOptions{}) catch unreachable;
     defer empty_res.deinit(alloc);
     expect_eq(empty_res.has_conflicts, false);
     expect_eq(empty_res.merged_text.len, usize(0));
 
     // 2. Empty base, ours inserts, theirs empty -> clean insert
-    let ins_res = mergeTexts(alloc, "", "hello\n", "", MergeOptions{})?;
+    let ins_res = mergeTexts(alloc, "", "hello\n", "", MergeOptions{}) catch unreachable;
     defer ins_res.deinit(alloc);
     expect_eq(ins_res.has_conflicts, false);
     expect_eq(std.mem.eql(u8, ins_res.merged_text, "hello\n"), true);
 
     // 3. Single-line delete on ours, unchanged on theirs -> clean delete
-    let del_res = mergeTexts(alloc, "only_line\n", "", "only_line\n", MergeOptions{})?;
+    let del_res = mergeTexts(alloc, "only_line\n", "", "only_line\n", MergeOptions{}) catch unreachable;
     defer del_res.deinit(alloc);
     expect_eq(del_res.has_conflicts, false);
     expect_eq(del_res.merged_text.len, usize(0));
@@ -177,21 +177,21 @@ test("diff3 empty text, single-line insert/delete, and CRLF preservation") {
     const base_crlf = "a\r\nb\r\nc\r\n";
     const ours_crlf = "a_ours\r\nb\r\nc\r\n";
     const theirs_crlf = "a\r\nb\r\nc_theirs\r\n";
-    let crlf_res = mergeTexts(alloc, base_crlf, ours_crlf, theirs_crlf, MergeOptions{})?;
+    let crlf_res = mergeTexts(alloc, base_crlf, ours_crlf, theirs_crlf, MergeOptions{}) catch unreachable;
     defer crlf_res.deinit(alloc);
 
     expect_eq(crlf_res.has_conflicts, false);
     expect_eq(std.mem.eql(u8, crlf_res.merged_text, "a_ours\r\nb\r\nc_theirs\r\n"), true);
-}
+});
 
-test("diff3 cap.diff3 lazy mounting, mergeLines, hasConflicts, and zero leaks") {
+test("diff3 cap.diff3 lazy mounting, mergeLines, hasConflicts, and zero leaks", () => {
     const alloc = std.testing.allocator;
 
     const base_lines: [3][]const u8 = ["one", "two", "three"];
     const ours_lines: [3][]const u8 = ["one_ours", "two", "three"];
     const theirs_lines: [3][]const u8 = ["one", "two", "three_theirs"];
 
-    let res = cap.text.mergeLines(alloc, &base_lines, &ours_lines, &theirs_lines, cap.text.MergeOptions{})?;
+    let res = cap.text.mergeLines(alloc, &base_lines, &ours_lines, &theirs_lines, cap.text.MergeOptions{}) catch unreachable;
     defer res.deinit(alloc);
 
     expect_eq(res.has_conflicts, false);
@@ -200,4 +200,4 @@ test("diff3 cap.diff3 lazy mounting, mergeLines, hasConflicts, and zero leaks") 
 
     expect_eq(hasConflicts("a\nb\n", "a1\nb\n", "a2\nb\n"), true);
     expect_eq(cap.text.hasConflicts("a\nb\n", "a1\nb\n", "a\nb1\n"), false);
-}
+});

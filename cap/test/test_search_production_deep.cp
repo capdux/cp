@@ -162,7 +162,7 @@ fn testHighlightSnippetDenseWindow()! {
         "Concluding remarks about deployment and monitoring.";
 
     const terms: [2]string = ["bm25f", "autocomplete"];
-    const snippet = idx.highlightSnippet(alloc, long_text, &terms, 95, "<mark>", "</mark>")?;
+    const snippet = SearchIndex.highlightSnippet(alloc, long_text, &terms, 95, "<mark>", "</mark>")?;
     defer alloc.free(snippet);
 
     expect_eq(containsSubstr(snippet, "<mark>BM25F</mark>"), true);
@@ -185,22 +185,22 @@ fn testDynamicCapNamespaceMounting()! {
     expect_eq(containsSubstr(hits[0].snippet, "<mark>namespace</mark>"), true);
 }
 
-test("cap:search PrefixTrie insert, weights and Top-K suggest") {
+test("cap:search PrefixTrie insert, weights and Top-K suggest", () => {
     testPrefixTrieInsertAndSuggest() catch unreachable;
-}
+});
 
-test("cap:search SearchIndex BM25F field weighting, upsert and remove") {
+test("cap:search SearchIndex BM25F field weighting, upsert and remove", () => {
     testSearchIndexFieldWeightingUpsertAndRemove() catch unreachable;
-}
+});
 
-test("cap:search boolean operators and exact phrase matching") {
+test("cap:search boolean operators and exact phrase matching", () => {
     testBooleanAndExactPhraseQueries() catch unreachable;
-}
+});
 
-test("cap:search highlightSnippet dense window and mark tags") {
+test("cap:search highlightSnippet dense window and mark tags", () => {
     testHighlightSnippetDenseWindow() catch unreachable;
-}
+});
 
-test("cap:search dynamic cap.search namespace mounting") {
+test("cap:search dynamic cap.search namespace mounting", () => {
     testDynamicCapNamespaceMounting() catch unreachable;
-}
+});

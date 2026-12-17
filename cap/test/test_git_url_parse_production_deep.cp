@@ -6,7 +6,7 @@ import {
     GitRemoteUrl,
 } from "cap:git";
 
-test("git_url_parse: SCP shorthand git@github.com:org/repo.git and formatHttps conversion") {
+test("git_url_parse: SCP shorthand git@github.com:org/repo.git and formatHttps conversion", () => {
     const u = GitRemoteUrl.parse("git@github.com:org/repo.git").?;
     expect_eq(u.protocol == .scp, true);
     expect_eq(std.mem.eql(u8, u.protocol.asStr(), "scp"), true);
@@ -20,9 +20,9 @@ test("git_url_parse: SCP shorthand git@github.com:org/repo.git and formatHttps c
     let buf: [128]u8 = [0; 128];
     expect_eq(std.mem.eql(u8, u.formatHttps(buf[0..]).?, "https://github.com/org/repo.git"), true);
     expect_eq(std.mem.eql(u8, u.formatScp(buf[0..]).?, "git@github.com:org/repo.git"), true);
-}
+});
 
-test("git_url_parse: ssh:// with custom port and nested subgroup owner") {
+test("git_url_parse: ssh:// with custom port and nested subgroup owner", () => {
     const u = GitRemoteUrl.parse("ssh://git@gitlab.internal:2222/team/sub/service.git").?;
     expect_eq(u.protocol == .ssh, true);
     expect_eq(std.mem.eql(u8, u.user.?, "git"), true);
@@ -35,27 +35,27 @@ test("git_url_parse: ssh:// with custom port and nested subgroup owner") {
     let buf: [128]u8 = [0; 128];
     expect_eq(std.mem.eql(u8, u.formatScp(buf[0..]).?, "git@gitlab.internal:team/sub/service.git"), true);
     expect_eq(std.mem.eql(u8, u.formatHttps(buf[0..]).?, "https://gitlab.internal/team/sub/service.git"), true);
-}
+});
 
-test("git_url_parse: https:// with token auth and git:// protocol") {
-    const u1 = GitRemoteUrl.parse("https://ghp_secret@github.com/cp-lang/cp").?;
-    expect_eq(u1.protocol == .https, true);
-    expect_eq(std.mem.eql(u8, u1.user.?, "ghp_secret"), true);
-    expect_eq(std.mem.eql(u8, u1.host.?, "github.com"), true);
-    expect_eq(std.mem.eql(u8, u1.owner.?, "cp-lang"), true);
-    expect_eq(std.mem.eql(u8, u1.repo, "cp"), true);
+test("git_url_parse: https:// with token auth and git:// protocol", () => {
+    const url1 = GitRemoteUrl.parse("https://ghp_secret@github.com/cp-lang/cp").?;
+    expect_eq(url1.protocol == .https, true);
+    expect_eq(std.mem.eql(u8, url1.user.?, "ghp_secret"), true);
+    expect_eq(std.mem.eql(u8, url1.host.?, "github.com"), true);
+    expect_eq(std.mem.eql(u8, url1.owner.?, "cp-lang"), true);
+    expect_eq(std.mem.eql(u8, url1.repo, "cp"), true);
 
     // 转 SCP 时自动使用 "git" 用户，不泄露 HTTPS token
     let buf: [128]u8 = [0; 128];
-    expect_eq(std.mem.eql(u8, u1.formatScp(buf[0..]).?, "git@github.com:cp-lang/cp.git"), true);
-    expect_eq(std.mem.eql(u8, u1.formatHttps(buf[0..]).?, "https://github.com/cp-lang/cp.git"), true);
+    expect_eq(std.mem.eql(u8, url1.formatScp(buf[0..]).?, "git@github.com:cp-lang/cp.git"), true);
+    expect_eq(std.mem.eql(u8, url1.formatHttps(buf[0..]).?, "https://github.com/cp-lang/cp.git"), true);
 
-    const u2 = GitRemoteUrl.parse("git://git.kernel.org/pub/scm/linux.git").?;
-    expect_eq(u2.protocol == .git, true);
-    expect_eq(std.mem.eql(u8, u2.repo, "linux"), true);
-}
+    const url2 = GitRemoteUrl.parse("git://git.kernel.org/pub/scm/linux.git").?;
+    expect_eq(url2.protocol == .git, true);
+    expect_eq(std.mem.eql(u8, url2.repo, "linux"), true);
+});
 
-test("git_url_parse: file:/// local repository URL") {
+test("git_url_parse: file:/// local repository URL", () => {
     const u = GitRemoteUrl.parse("file:///var/repos/app.git").?;
     expect_eq(u.protocol == .file, true);
     expect_eq(u.host == null, true);
@@ -66,9 +66,9 @@ test("git_url_parse: file:/// local repository URL") {
     let buf: [64]u8 = [0; 64];
     expect_eq(u.formatHttps(buf[0..]) == null, true);
     expect_eq(u.formatScp(buf[0..]) == null, true);
-}
+});
 
-test("git_url_parse: malformed URLs and small output buffer overflow guards") {
+test("git_url_parse: malformed URLs and small output buffer overflow guards", () => {
     expect_eq(GitRemoteUrl.parse("") == null, true);
     expect_eq(GitRemoteUrl.parse("   ") == null, true);
     expect_eq(GitRemoteUrl.parse("ftp://example.com/a/b.git") == null, true);
@@ -82,4 +82,4 @@ test("git_url_parse: malformed URLs and small output buffer overflow guards") {
     let tiny: [8]u8 = [0; 8];
     expect_eq(u.formatHttps(tiny[0..]) == null, true);
     expect_eq(u.formatScp(tiny[0..]) == null, true);
-}
+});

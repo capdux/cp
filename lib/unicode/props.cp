@@ -198,7 +198,7 @@ fn utf8ByteLen(cp: u32): usize {
     return 4;
 }
 
-fn mapUtf8Case(alloc: std.mem.Allocator, bytes: []const u8, upper: bool): ([]u8) ! UnicodeError {
+fn mapUtf8Case(alloc: std.mem.Allocator, bytes: []const u8, upper: bool): ![]u8 {
     let out_len: usize = 0;
     let i: usize = 0;
     while (i < bytes.len) {
@@ -225,11 +225,11 @@ fn mapUtf8Case(alloc: std.mem.Allocator, bytes: []const u8, upper: bool): ([]u8)
 }
 
 /// Returns a newly allocated UTF-8 string converted to lowercase.
-pub fn toLowerUtf8(alloc: std.mem.Allocator, bytes: []const u8): ([]u8) ! UnicodeError {
+pub fn toLowerUtf8(alloc: std.mem.Allocator, bytes: []const u8): ![]u8 {
     return mapUtf8Case(alloc, bytes, false);
 }
 
 /// Returns a newly allocated UTF-8 string converted to uppercase.
-pub fn toUpperUtf8(alloc: std.mem.Allocator, bytes: []const u8): ([]u8) ! UnicodeError {
+pub fn toUpperUtf8(alloc: std.mem.Allocator, bytes: []const u8): ![]u8 {
     return mapUtf8Case(alloc, bytes, true);
 }

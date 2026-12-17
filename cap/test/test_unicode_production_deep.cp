@@ -28,7 +28,7 @@ import {
     truncateByWidth,
 } from "cap:unicode";
 
-test("cap:unicode - UTF-8/UTF-16 codecs, surrogate pairs & UnicodeError guards") {
+test("cap:unicode - UTF-8/UTF-16 codecs, surrogate pairs & UnicodeError guards", () => {
     const alloc = std.testing.allocator;
 
     // 1. Valid UTF-8 & codepoint counting
@@ -94,9 +94,9 @@ test("cap:unicode - UTF-8/UTF-16 codecs, surrogate pairs & UnicodeError guards")
         err_low = (e == UnicodeError.UnpairedSurrogate);
     };
     expect_eq(err_low, true);
-}
+});
 
-test("cap:unicode - UAX #29 Grapheme clusters (ZWJ, flags, CRLF, combining, Hangul, skin tone)") {
+test("cap:unicode - UAX #29 Grapheme clusters (ZWJ, flags, CRLF, combining, Hangul, skin tone)", () => {
     // 1. CRLF must not split
     expect_eq(countGraphemes("a\r\nb"), 3);
 
@@ -127,9 +127,9 @@ test("cap:unicode - UAX #29 Grapheme clusters (ZWJ, flags, CRLF, combining, Hang
 
     it.reset();
     expect_eq(std.mem.eql(u8, it.next().?, "e\u{0301}"), true);
-}
+});
 
-test("cap:unicode - displayWidth, codepointWidth & truncateByWidth (CJK, Emoji, ANSI)") {
+test("cap:unicode - displayWidth, codepointWidth & truncateByWidth (CJK, Emoji, ANSI)", () => {
     const alloc = std.testing.allocator;
 
     expect_eq(codepointWidth('A'), 1);
@@ -158,9 +158,9 @@ test("cap:unicode - displayWidth, codepointWidth & truncateByWidth (CJK, Emoji, 
     const t_fit = truncateByWidth(alloc, mixed, 9, "...") catch unreachable;
     defer alloc.free(t_fit);
     expect_eq(std.mem.eql(u8, t_fit, mixed), true);
-}
+});
 
-test("cap:unicode - Unicode properties, identifiers & case mapping") {
+test("cap:unicode - Unicode properties, identifiers & case mapping", () => {
     const alloc = std.testing.allocator;
 
     expect_eq(isAscii('Z'), true);
@@ -193,9 +193,9 @@ test("cap:unicode - Unicode properties, identifiers & case mapping") {
     const upper = toUpperUtf8(alloc, "Hello éωа") catch unreachable;
     defer alloc.free(upper);
     expect_eq(std.mem.eql(u8, upper, "HELLO ÉΩА"), true);
-}
+});
 
-test("cap:unicode - cap.unicode dynamic mounting & zero leaks") {
+test("cap:unicode - cap.unicode dynamic mounting & zero leaks", () => {
     const alloc = std.testing.allocator;
 
     expect_eq(cap.unicode.isValidUtf8("CP-Unicode"), true);
@@ -205,4 +205,4 @@ test("cap:unicode - cap.unicode dynamic mounting & zero leaks") {
     const cut = cap.unicode.truncateByWidth(alloc, "中文测试", 5, "..") catch unreachable;
     defer alloc.free(cut);
     expect_eq(std.mem.eql(u8, cut, "中.."), true);
-}
+});

@@ -172,7 +172,7 @@ pub fn truncateByWidth(
     s: []const u8,
     max_width: usize,
     ellipsis: []const u8,
-): ([]u8) ! UnicodeError {
+): ![]u8 {
     const total_w = displayWidth(s);
     if (total_w <= max_width) {
         let copy = alloc.alloc(u8, s.len) catch return UnicodeError.OutOfMemory;

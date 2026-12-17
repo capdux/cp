@@ -8,7 +8,7 @@ import {
     isIgnored,
 } from "cap:git";
 
-test("gitignore_match: parseGitignoreLine comments, trailing spaces, negation, escapes and anchoring") {
+test("gitignore_match: parseGitignoreLine comments, trailing spaces, negation, escapes and anchoring", () => {
     expect_eq(parseGitignoreLine("") == null, true);
     expect_eq(parseGitignoreLine("   ") == null, true);
     expect_eq(parseGitignoreLine("# comment line") == null, true);
@@ -47,9 +47,9 @@ test("gitignore_match: parseGitignoreLine comments, trailing spaces, negation, e
     const r_bang = parseGitignoreLine("\\!README").?;
     expect_eq(r_bang.negated, false);
     expect_eq(ruleMatchesPath(r_bang, "!README", false), true);
-}
+});
 
-test("gitignore_match: unanchored basename matching vs anchored root matching") {
+test("gitignore_match: unanchored basename matching vs anchored root matching", () => {
     const r_unanc = parseGitignoreLine("*.o").?;
     expect_eq(ruleMatchesPath(r_unanc, "main.o", false), true);
     expect_eq(ruleMatchesPath(r_unanc, "src/core/main.o", false), true);
@@ -64,9 +64,9 @@ test("gitignore_match: unanchored basename matching vs anchored root matching") 
     const r_mid = parseGitignoreLine("doc/frotz").?;
     expect_eq(ruleMatchesPath(r_mid, "doc/frotz", false), true);
     expect_eq(ruleMatchesPath(r_mid, "a/doc/frotz", false), false);
-}
+});
 
-test("gitignore_match: globstar **/, a/**/b, abc/** and single-segment ?/[a-z]") {
+test("gitignore_match: globstar **/, a/**/b, abc/** and single-segment ?/[a-z]", () => {
     const r_lead = parseGitignoreLine("**/foo").?;
     expect_eq(ruleMatchesPath(r_lead, "foo", false), true);
     expect_eq(ruleMatchesPath(r_lead, "a/foo", false), true);
@@ -86,17 +86,17 @@ test("gitignore_match: globstar **/, a/**/b, abc/** and single-segment ?/[a-z]")
     const r_cls = parseGitignoreLine("temp?[0-9].tmp").?;
     expect_eq(ruleMatchesPath(r_cls, "dir/tempA7.tmp", false), true);
     expect_eq(ruleMatchesPath(r_cls, "dir/tempAA.tmp", false), false);
-}
+});
 
-test("gitignore_match: dir_only trailing slash distinction") {
+test("gitignore_match: dir_only trailing slash distinction", () => {
     const r_dir = parseGitignoreLine("cache/").?;
     expect_eq(ruleMatchesPath(r_dir, "cache", true), true);
     expect_eq(ruleMatchesPath(r_dir, "src/cache", true), true);
     expect_eq(ruleMatchesPath(r_dir, "cache", false), false);
     expect_eq(ruleMatchesPath(r_dir, "src/cache", false), false);
-}
+});
 
-test("gitignore_match: full .gitignore evaluation with last-rule-wins and ! re-inclusion") {
+test("gitignore_match: full .gitignore evaluation with last-rule-wins and ! re-inclusion", () => {
     const gi =
         "\xEF\xBB\xBF" ++
         "# Build & log artifacts\r\n" ++
@@ -120,4 +120,4 @@ test("gitignore_match: full .gitignore evaluation with last-rule-wins and ! re-i
 
     expect_eq(isIgnored(gi, "root_only.txt", false), true);
     expect_eq(isIgnored(gi, "sub/root_only.txt", false), false);
-}
+});

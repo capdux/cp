@@ -73,7 +73,19 @@ fn parseUsize(s: string): usize? {
     return val;
 }
 
-fn parseRangeSpec(spec: string): [usize, usize]? {
+struct RangeSpec {
+    start: usize = 0;
+    len: usize = 0;
+}
+
+struct HunkHeader {
+    old_start: usize = 0;
+    old_len: usize = 0;
+    new_start: usize = 0;
+    new_len: usize = 0;
+}
+
+fn parseRangeSpec(spec: string): RangeSpec? {
     if (spec.len == 0) {
         return null;
     }
@@ -89,13 +101,13 @@ fn parseRangeSpec(spec: string): [usize, usize]? {
     if (cidx := comma_idx) {
         const start = parseUsize(spec[0..cidx]) ?? return null;
         const len = parseUsize(spec[cidx + 1 .. spec.len]) ?? return null;
-        return [start, len];
+        return RangeSpec{ start: start, len: len };
     }
     const start = parseUsize(spec) ?? return null;
-    return [start, 1];
+    return RangeSpec{ start: start, len: 1 };
 }
 
-fn parseHunkHeader(line: string): [usize, usize, usize, usize]? {
+fn parseHunkHeader(line: string): HunkHeader? {
     if (!std.mem.startsWith(u8, line, "@@ -")) {
         return null;
     }
@@ -111,7 +123,7 @@ fn parseHunkHeader(line: string): [usize, usize, usize, usize]? {
     }
     const sp = space_idx ?? return null;
     const old_spec = rest[0..sp];
-    const [old_start, old_len] = parseRangeSpec(old_spec) ?? return null;
+    const old_r = parseRangeSpec(old_spec) ?? return null;
 
     const after_space = rest[sp + 1 .. rest.len];
     if (!std.mem.startsWith(u8, after_space, "+")) {
@@ -129,13 +141,18 @@ fn parseHunkHeader(line: string): [usize, usize, usize, usize]? {
     }
     const ej = end_idx ?? return null;
     const new_spec = new_part[0..ej];
-    const [new_start, new_len] = parseRangeSpec(new_spec) ?? return null;
+    const new_r = parseRangeSpec(new_spec) ?? return null;
 
     const tail = new_part[ej + 1 .. new_part.len];
     if (!std.mem.startsWith(u8, tail, "@@")) {
         return null;
     }
-    return [old_start, old_len, new_start, new_len];
+    return HunkHeader{
+        old_start: old_r.start,
+        old_len: old_r.len,
+        new_start: new_r.start,
+        new_len: new_r.len,
+    };
 }
 
 fn isPatchHeaderMeta(line: string): bool {
@@ -481,7 +498,11 @@ pub static class UnifiedDiff {
                 return DiffError.InvalidPatch;
             }
 
-            const [old_start, old_len, new_start, new_len] = parseHunkHeader(line) ?? return DiffError.InvalidPatch;
+            const hdr = parseHunkHeader(line) ?? return DiffError.InvalidPatch;
+            const old_start = hdr.old_start;
+            const old_len = hdr.old_len;
+            const new_start = hdr.new_start;
+            const new_len = hdr.new_len;
             pi += 1;
 
             const l_start = plines.items.len;

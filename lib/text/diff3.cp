@@ -257,12 +257,22 @@ fn diffLineSlices(
             let k: isize = -d_isize;
             while (k <= d_isize) {
                 const idx = k + offset;
-                const idx_m1: usize = @intCast(idx - 1);
-                const idx_p1: usize = @intCast(idx + 1);
                 let x: isize = 0;
-                if (k == -d_isize || (k != d_isize && v[idx_m1] < v[idx_p1])) {
+                let go_down = false;
+                if (k == -d_isize) {
+                    go_down = true;
+                } else if (k != d_isize) {
+                    const idx_m1: usize = @intCast(idx - 1);
+                    const idx_p1: usize = @intCast(idx + 1);
+                    if (v[idx_m1] < v[idx_p1]) {
+                        go_down = true;
+                    }
+                }
+                if (go_down) {
+                    const idx_p1: usize = @intCast(idx + 1);
                     x = v[idx_p1];
                 } else {
+                    const idx_m1: usize = @intCast(idx - 1);
                     x = v[idx_m1] + 1;
                 }
                 let y = x - k;
@@ -298,10 +308,18 @@ fn diffLineSlices(
                 const snap = trace.items[step_u];
                 const k = cx - cy;
                 const idx = k + offset;
-                const idx_m1: usize = @intCast(idx - 1);
-                const idx_p1: usize = @intCast(idx + 1);
                 let prev_k: isize = 0;
-                if (k == -step || (k != step && snap[idx_m1] < snap[idx_p1])) {
+                let go_down = false;
+                if (k == -step) {
+                    go_down = true;
+                } else if (k != step) {
+                    const idx_m1: usize = @intCast(idx - 1);
+                    const idx_p1: usize = @intCast(idx + 1);
+                    if (snap[idx_m1] < snap[idx_p1]) {
+                        go_down = true;
+                    }
+                }
+                if (go_down) {
                     prev_k = k + 1;
                 } else {
                     prev_k = k - 1;

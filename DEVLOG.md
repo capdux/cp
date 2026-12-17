@@ -153,3 +153,8 @@
 
 - **思路**：修复 `Stmt::Var` 对 `const a = [...]` 误发可变切片 `: []<Elem>` 触发 const-discard 的缺陷，并将同步块 Lambda 生成的内部上下文变量重命名为 `__cp_lambda_ctx`，彻底消除 `test("...", () => { const ctx = ...; })` 变量名冲突。
 - **验证**：Release `cpc` 原子部署生效，`testCpcConstArrayAndLambdaCtx.cp` **4/4 PASS**，已提交推送。
+
+## 2026-12-18 (Batch 30a) — Diff/Git/Graph/Unicode/Tar/Zip/Search (27/27) 深度套件全绿
+
+- **思路**：清扫 Diff/Git/Graph/Unicode/Tar/Zip/Color/FFT/i18n/Search 共 27 个深度套件（原 13/27 → **27/27 PASS**），捕获并根治 `lib/text/diff3.cp` 与 `lib/diff/linediff.cp` 中 Myers Diff `k == -d` 边界 `@intCast(-1)` 崩溃，以及 `lib/unicode/*` 与 `lib/db/searchEng.cp` 的 Zig 0.17 类型迁移问题。
+- **验证**：27 个深度套件联合跑测 **27/27 PASS**（20.9s），已提交推送。

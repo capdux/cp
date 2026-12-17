@@ -141,8 +141,8 @@ test("max_flow: solveBipartiteMatching optimal assignment & duplicate edge dedup
     let right_mask: u64 = 0;
     let i: usize = 0;
     while (i < n) : (i += 1) {
-        const l_bit: u64 = (1 as u64) << @intCast(pairs_buf[i].left_idx);
-        const r_bit: u64 = (1 as u64) << @intCast(pairs_buf[i].right_idx);
+        const l_bit: u64 = (1 as u64) << @as(u6, @intCast(pairs_buf[i].left_idx));
+        const r_bit: u64 = (1 as u64) << @as(u6, @intCast(pairs_buf[i].right_idx));
         expect_eq((left_mask & l_bit) == 0, true);
         expect_eq((right_mask & r_bit) == 0, true);
         left_mask = left_mask | l_bit;

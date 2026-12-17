@@ -20,16 +20,16 @@ import {
 } from "cap:diff";
 import cap from "cap";
 
-test("DiffEngine diffLines and diffWords shortest edit script and edge cases") {
+test("DiffEngine diffLines and diffWords shortest edit script and edge cases", () => {
     const alloc = std.heap.page_allocator;
 
     // 1. Empty -> Empty
-    const empty_edits = DiffEngine.diffLines(alloc, "", "")?;
+    const empty_edits = DiffEngine.diffLines(alloc, "", "") catch unreachable;
     defer alloc.free(empty_edits);
     expect_eq(empty_edits.len, usize(0));
 
     // 2. Empty -> Insert all
-    const ins_edits = DiffEngine.diffLines(alloc, "", "alpha\nbeta\n")?;
+    const ins_edits = DiffEngine.diffLines(alloc, "", "alpha\nbeta\n") catch unreachable;
     defer alloc.free(ins_edits);
     const ins_stats = DiffEngine.computeStats(ins_edits);
     expect_eq(ins_stats.equal_count, usize(0));
@@ -37,7 +37,7 @@ test("DiffEngine diffLines and diffWords shortest edit script and edge cases") {
     expect_eq(ins_stats.delete_count, usize(0));
 
     // 3. Delete all -> Empty
-    const del_edits = DiffEngine.diffLines(alloc, "one\ntwo\nthree\n", "")?;
+    const del_edits = DiffEngine.diffLines(alloc, "one\ntwo\nthree\n", "") catch unreachable;
     defer alloc.free(del_edits);
     const del_stats = DiffEngine.computeStats(del_edits);
     expect_eq(del_stats.equal_count, usize(0));
@@ -47,7 +47,7 @@ test("DiffEngine diffLines and diffWords shortest edit script and edge cases") {
     // 4. Shortest edit script verification on classic Myers sequence
     const old_seq = "A\nB\nC\nA\nB\nB\nA\n";
     const new_seq = "C\nB\nA\nB\nA\nC\n";
-    const ses_edits = DiffEngine.diffLines(alloc, old_seq, new_seq)?;
+    const ses_edits = DiffEngine.diffLines(alloc, old_seq, new_seq) catch unreachable;
     defer alloc.free(ses_edits);
     const ses_stats = DiffEngine.computeStats(ses_edits);
     // Shortest edit distance between ABCABBA and CBABAC is 5 (e.g. 3 deletes + 2 inserts, 4 equals)
@@ -55,16 +55,16 @@ test("DiffEngine diffLines and diffWords shortest edit script and edge cases") {
     expect_eq(ses_stats.equal_count, usize(4));
 
     // 5. Word-level fine-grained diff
-    const w_edits = DiffEngine.diffWords(alloc, "let count = 10;", "let total = 42;")?;
+    const w_edits = DiffEngine.diffWords(alloc, "let count = 10;", "let total = 42;") catch unreachable;
     defer alloc.free(w_edits);
     const w_stats = DiffEngine.computeStats(w_edits);
     // Tokens: "let", " ", "count"/"total", " ", "=", " ", "10"/"42", ";"
     expect_eq(w_stats.equal_count, usize(6));
     expect_eq(w_stats.delete_count, usize(2));
     expect_eq(w_stats.insert_count, usize(2));
-}
+});
 
-test("UnifiedDiff createPatch multi-hunk grouping and applyPatch round-trip") {
+test("UnifiedDiff createPatch multi-hunk grouping and applyPatch round-trip", () => {
     const alloc = std.heap.page_allocator;
 
     const old_doc =
@@ -97,7 +97,7 @@ test("UnifiedDiff createPatch multi-hunk grouping and applyPatch round-trip") {
         "line 12\n";
 
     // With context_lines = 1, gap between line 2 and line 11 is 8 equal lines (> 2*1), so 2 hunks must be emitted
-    const patch = UnifiedDiff.createPatch(alloc, "src/app.cp", "src/app.cp", old_doc, new_doc, 1)?;
+    const patch = UnifiedDiff.createPatch(alloc, "src/app.cp", "src/app.cp", old_doc, new_doc, 1) catch unreachable;
     defer alloc.free(patch);
 
     expect_eq(std.mem.indexOf(u8, patch, "--- a/src/app.cp") != null, true);
@@ -108,21 +108,21 @@ test("UnifiedDiff createPatch multi-hunk grouping and applyPatch round-trip") {
     const second_hunk = std.mem.indexOfPos(u8, patch, first_hunk + 3, "@@ ");
     expect_eq(second_hunk != null, true);
 
-    const applied = UnifiedDiff.applyPatch(alloc, old_doc, patch)?;
+    const applied = UnifiedDiff.applyPatch(alloc, old_doc, patch) catch unreachable;
     defer alloc.free(applied);
     expect_eq(std.mem.eql(u8, applied, new_doc), true);
 
     // Trailing newline difference round-trip
     const no_nl_old = "alpha\nbeta";
     const nl_new = "alpha\nbeta\n";
-    const nl_patch = UnifiedDiff.createPatch(alloc, "nl.txt", "nl.txt", no_nl_old, nl_new, 1)?;
+    const nl_patch = UnifiedDiff.createPatch(alloc, "nl.txt", "nl.txt", no_nl_old, nl_new, 1) catch unreachable;
     defer alloc.free(nl_patch);
-    const nl_applied = UnifiedDiff.applyPatch(alloc, no_nl_old, nl_patch)?;
+    const nl_applied = UnifiedDiff.applyPatch(alloc, no_nl_old, nl_patch) catch unreachable;
     defer alloc.free(nl_applied);
     expect_eq(std.mem.eql(u8, nl_applied, nl_new), true);
-}
+});
 
-test("UnifiedDiff applyPatch strict InvalidPatch and HunkMismatch interception") {
+test("UnifiedDiff applyPatch strict InvalidPatch and HunkMismatch interception", () => {
     const alloc = std.heap.page_allocator;
 
     const base_text = "a\nb\nc\nd\ne\n";
@@ -154,7 +154,7 @@ test("UnifiedDiff applyPatch strict InvalidPatch and HunkMismatch interception")
     expect_eq(caught_bad_count, true);
 
     // 3. Valid patch whose context was tampered -> HunkMismatch
-    const valid_patch = UnifiedDiff.createPatch(alloc, "f.txt", "f.txt", base_text, "a\nB\nc\nd\ne\n", 1)?;
+    const valid_patch = UnifiedDiff.createPatch(alloc, "f.txt", "f.txt", base_text, "a\nB\nc\nd\ne\n", 1) catch unreachable;
     defer alloc.free(valid_patch);
 
     const tampered_base = "a\nWRONG\nc\nd\ne\n";
@@ -165,9 +165,9 @@ test("UnifiedDiff applyPatch strict InvalidPatch and HunkMismatch interception")
     };
     * = res_mis;
     expect_eq(caught_mismatch, true);
-}
+});
 
-test("UnifiedDiff merge3 clean non-overlapping merge and conflict detection") {
+test("UnifiedDiff merge3 clean non-overlapping merge and conflict detection", () => {
     const alloc = std.heap.page_allocator;
 
     const base =
@@ -195,7 +195,7 @@ test("UnifiedDiff merge3 clean non-overlapping merge and conflict detection") {
         "    let timeout = 60;\n" ++
         "}\n";
 
-    const clean_res = UnifiedDiff.merge3(alloc, base, ours_clean, theirs_clean)?;
+    const clean_res = UnifiedDiff.merge3(alloc, base, ours_clean, theirs_clean) catch unreachable;
     defer alloc.free(clean_res.merged_text);
 
     expect_eq(clean_res.clean, true);
@@ -220,7 +220,7 @@ test("UnifiedDiff merge3 clean non-overlapping merge and conflict detection") {
         "    let timeout = 30;\n" ++
         "}\n";
 
-    const conf_res = UnifiedDiff.merge3(alloc, base, ours_conflict, theirs_conflict)?;
+    const conf_res = UnifiedDiff.merge3(alloc, base, ours_conflict, theirs_conflict) catch unreachable;
     defer alloc.free(conf_res.merged_text);
 
     expect_eq(conf_res.clean, false);
@@ -228,24 +228,24 @@ test("UnifiedDiff merge3 clean non-overlapping merge and conflict detection") {
     expect_eq(std.mem.indexOf(u8, conf_res.merged_text, "<<<<<<< ours") != null, true);
     expect_eq(std.mem.indexOf(u8, conf_res.merged_text, "=======") != null, true);
     expect_eq(std.mem.indexOf(u8, conf_res.merged_text, ">>>>>>> theirs") != null, true);
-}
+});
 
-test("cap.diff dynamic lazy namespace mounting") {
+test("cap.diff dynamic lazy namespace mounting", () => {
     const alloc = std.heap.page_allocator;
 
     const old_s = "hello world\nline two\n";
     const new_s = "hello cp\nline two\n";
 
-    const edits = cap.diff.DiffEngine.diffLines(alloc, old_s, new_s)?;
+    const edits = cap.diff.DiffEngine.diffLines(alloc, old_s, new_s) catch unreachable;
     defer alloc.free(edits);
     const stats = cap.diff.DiffEngine.computeStats(edits);
     expect_eq(stats.equal_count, usize(1));
     expect_eq(stats.delete_count, usize(1));
     expect_eq(stats.insert_count, usize(1));
 
-    const patch = cap.diff.UnifiedDiff.createPatch(alloc, "demo.txt", "demo.txt", old_s, new_s, 1)?;
+    const patch = cap.diff.UnifiedDiff.createPatch(alloc, "demo.txt", "demo.txt", old_s, new_s, 1) catch unreachable;
     defer alloc.free(patch);
-    const patched = cap.diff.UnifiedDiff.applyPatch(alloc, old_s, patch)?;
+    const patched = cap.diff.UnifiedDiff.applyPatch(alloc, old_s, patch) catch unreachable;
     defer alloc.free(patched);
     expect_eq(std.mem.eql(u8, patched, new_s), true);
-}
+});

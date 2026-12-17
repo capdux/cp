@@ -188,3 +188,6 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 29b)
 - `cpc/src/codegen/{stmt.rs,expr/control.rs}`（已同步 `cpc_dev` 并原子部署 Release `cpc`）：无类型 `const a = [...]` 发射 `: []const <Elem>` 消除 Zig const-discard 报错，同步块 Lambda 包装器内部 `ctx` 更名为 `__cp_lambda_ctx` 消除用户代码 `ctx` 重定义冲突。
+
+### 修改 (Changed — 2026-12-18 Batch 30a)
+- `lib/text/diff3.cp`、`lib/diff/{linediff,patch}.cp`、`lib/git/url.cp`、`lib/db/searchEng.cp`、`lib/unicode/{lut,utf,props,width}.cp` 与 14 个 `test_{diff*,git*,grapheme_cluster,graph*,search,unicode*}_production_deep.cp`：修复 Myers Diff `k == -d` 边界 `@intCast(-1)` 运行时崩溃（`diff3.cp`/`linediff.cp`）、`searchEng.cp` 静态调用与浮点转型、`unicode/{utf,props,width,lut}.cp` Zig 0.17 错误联合与数组类型对齐，Diff/Git/Graph/Unicode/Tar/Zip/Color/FFT/i18n/Search 深度矩阵 **27/27 PASS**（原 13/27）。

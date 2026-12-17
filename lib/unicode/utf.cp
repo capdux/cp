@@ -92,7 +92,7 @@ pub fn decodeUtf8Lossy(bytes: []const u8, offset: usize): Utf8Step {
 }
 
 /// Strict single-step UTF-8 decoder returning `UnicodeError.InvalidUtf8` on malformed sequences.
-pub fn decodeUtf8Step(bytes: []const u8, offset: usize): Utf8Step ! UnicodeError {
+pub fn decodeUtf8Step(bytes: []const u8, offset: usize): !Utf8Step {
     if (offset >= bytes.len) {
         return UnicodeError.InvalidUtf8;
     }
@@ -144,7 +144,7 @@ pub fn countCodepoints(bytes: []const u8): usize {
 }
 
 /// Encodes a Unicode scalar value `cp` into `out` and returns the number of bytes written (1..4).
-pub fn encodeUtf8(cp: u32, out: []u8): usize ! UnicodeError {
+pub fn encodeUtf8(cp: u32, out: []u8): !usize {
     if (cp > 0x10FFFF || (cp >= 0xD800 && cp <= 0xDFFF)) {
         return UnicodeError.InvalidCodepoint;
     }
@@ -183,13 +183,13 @@ pub fn encodeUtf8(cp: u32, out: []u8): usize ! UnicodeError {
 }
 
 /// Converts a valid UTF-8 byte slice to newly allocated UTF-16 code units.
-pub fn utf8ToUtf16(alloc: std.mem.Allocator, bytes: []const u8): ([]u16) ! UnicodeError {
+pub fn utf8ToUtf16(alloc: std.mem.Allocator, bytes: []const u8): ![]u16 {
     let unit_count: usize = 0;
     let i: usize = 0;
     while (i < bytes.len) {
         const step = decodeUtf8Step(bytes, i)?;
         i += (step.len as usize);
-        unit_count += if (step.codepoint >= 0x10000) 2 else 1;
+        unit_count += if (step.codepoint >= 0x10000) @as(usize, 2) else @as(usize, 1);
     }
 
     let out = alloc.alloc(u16, unit_count) catch return UnicodeError.OutOfMemory;
@@ -213,7 +213,7 @@ pub fn utf8ToUtf16(alloc: std.mem.Allocator, bytes: []const u8): ([]u16) ! Unico
 }
 
 /// Converts a UTF-16 code unit slice to newly allocated UTF-8 bytes, rejecting unpaired surrogates.
-pub fn utf16ToUtf8(alloc: std.mem.Allocator, units: []const u16): ([]u8) ! UnicodeError {
+pub fn utf16ToUtf8(alloc: std.mem.Allocator, units: []const u16): ![]u8 {
     let byte_count: usize = 0;
     let i: usize = 0;
     while (i < units.len) {

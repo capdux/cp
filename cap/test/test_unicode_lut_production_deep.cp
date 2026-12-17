@@ -74,7 +74,7 @@ struct IdentityU16Ctx {
     }
 }
 
-test("Custom non-aligned range build, exhaustive O(1) lookup and out-of-range guard") {
+test("Custom non-aligned range build, exhaustive O(1) lookup and out-of-range guard", () => {
     const alloc = std.testing.allocator;
     const max_cp: u21 = 0x0537; // 非 256 对齐尾块边界
     const ctx = ModPropCtx{};
@@ -96,9 +96,9 @@ test("Custom non-aligned range build, exhaustive O(1) lookup and out-of-range gu
     // 越界查询严格返回 null
     expect_eq(lut.get(max_cp + 1) == null, true);
     expect_eq(lut.get(MAX_UNICODE_CODEPOINT) == null, true);
-}
+});
 
-test("BMP 65536 codepoints block deduplication compression ratio") {
+test("BMP 65536 codepoints block deduplication compression ratio", () => {
     const alloc = std.testing.allocator;
     const ctx = CharPropsCtx{};
     const gen = Generator<CharProps, CharPropsCtx>.init(ctx);
@@ -120,9 +120,9 @@ test("BMP 65536 codepoints block deduplication compression ratio") {
         expect_eq(ctx.eql(got, expected), true);
         cp += 1;
     }
-}
+});
 
-test("Struct and enum Elem lookup semantics") {
+test("Struct and enum Elem lookup semantics", () => {
     const alloc = std.testing.allocator;
     const gen = Generator<CharProps, CharPropsCtx>.init(CharPropsCtx{});
     const lut = gen.generateUpTo(alloc, 0x1F6FF) catch unreachable;
@@ -147,9 +147,9 @@ test("Struct and enum Elem lookup semantics") {
     expect_eq(p_emoji.category == .emoji, true);
     expect_eq(p_emoji.width, @as(u8, 2));
     expect_eq(p_emoji.is_id_start, false);
-}
+});
 
-test("Boundary guards: exact 256 unique elements, TooManyUniqueElements and CodepointOutOfRange") {
+test("Boundary guards: exact 256 unique elements, TooManyUniqueElements and CodepointOutOfRange", () => {
     const alloc = std.testing.allocator;
     const gen = Generator<u16, IdentityU16Ctx>.init(IdentityU16Ctx{});
 
@@ -172,9 +172,9 @@ test("Boundary guards: exact 256 unique elements, TooManyUniqueElements and Code
         else => false,
     };
     expect_eq(out_of_range, true);
-}
+});
 
-test("Full Unicode range 0..=0x10FFFF generation, extreme compression and RAII cleanup") {
+test("Full Unicode range 0..=0x10FFFF generation, extreme compression and RAII cleanup", () => {
     const alloc = std.testing.allocator;
     const gen = Generator<CharProps, CharPropsCtx>.init(CharPropsCtx{});
     const full = gen.generate(alloc) catch unreachable;
@@ -189,9 +189,9 @@ test("Full Unicode range 0..=0x10FFFF generation, extreme compression and RAII c
     expect_eq(full.get(0x9FFF).?.category == .cjk, true);
     expect_eq(full.get(0x1F64F).?.category == .emoji, true);
     expect_eq(full.get(0x10FFFF).?.category == .other, true);
-}
+});
 
-test("Multi-round RAII lifecycle isolation and zero-leak verification") {
+test("Multi-round RAII lifecycle isolation and zero-leak verification", () => {
     const alloc = std.testing.allocator;
     const gen = Generator<u8, ModPropCtx>.init(ModPropCtx{});
     const limits: [4]u21 = [0, 127, 255, 1024];
@@ -205,4 +205,4 @@ test("Multi-round RAII lifecycle isolation and zero-leak verification") {
         expect_eq(tbl.get(limits[i] + 1) == null, true);
         i += 1;
     }
-}
+});
