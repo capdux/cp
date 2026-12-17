@@ -2659,3 +2659,8 @@ fn httpLlmQuickStart(alloc: std.mem.Allocator): void! {
 
 - **常量与错误**：`AGENT_PROFILE_MIN_TOKENS` (`1`), `AGENT_PROFILE_MAX_TOKENS` (`1048576`), `AGENT_PROFILE_MAX_TEMPERATURE_X100` (`200`), `AgentProfileError`
 - **结构体与函数**：`AgentProfile` (`deinit`), `parseAgentProfileJson`, `validateAgentProfile`, `mergeWorkspaceMarkdown`
+
+### OpenAI Responses API (`/v1/responses`) 原生支持（`lib/agent/httpLlm.cp`）
+- 新增 `LlmProviderKind.OpenAIResponses`（默认端点 `/v1/responses`，原生兼容 API Key 与 ChatGPT OAuth Bearer Token）。
+- 新增 `OpenAIResponsesRequest` / `buildOpenAIResponsesRequestBody`（自动扁平化 function tools、支持 `instructions`、`reasoning.effort`、`previous_response_id`）及 `parseOpenAIResponsesSseEvent`（全量处理 `response.created`、`response.output_text.delta`、`response.reasoning_summary_text.delta`、`response.output_item.added`、`response.function_call_arguments.delta`、`response.completed` 与错误事件）。
+- 回归测试：[cap/test/testAgentResponsesApi.cp](file:///data/dev/cp/cap/test/testAgentResponsesApi.cp)（4/4 PASS，零泄漏 `DebugAllocator` RAII）。

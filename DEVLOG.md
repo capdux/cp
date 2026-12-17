@@ -18,3 +18,8 @@
 
 - **思路**：按“OpenCode 主干 + Codex 独立核心模块 + Aider RepoMap”路线，将 Codex 最核心的高成功率 V4A `apply_patch` 与多租户 Shell/工作区沙箱审批策略机沉淀为独立纯 CP `@cap/*` 包，供 CapCode 与 CapClaw 零拷贝复用。
 - **验证**：`cap test -m cap/test/testCapPatch.cp cap/test/testCapSandboxPolicy.cp` 联合跑测 **12/12 PASS**（1.475s），均通过 `DebugAllocator` 零泄漏 RAII 校验，已注册并提交推送。
+
+## 2026-12-18 (Batch 4) — OpenAI Responses API 与 `@cap/lsp-client`
+
+- **思路**：补齐 CapCode / CapClaw 所需的 OpenAI Responses API (`/v1/responses`) 流式协议与 LSP 3.17 客户端诊断闭环，全部采用纯 CP 零 C/FFI 依赖与确定性 `~init()` RAII 实现。
+- **验证**：`cap test -m cap/test/testAgentResponsesApi.cp cap/test/testCapLspClient.cp cap/test/testAgentRuntimeE2E.cp` 联合跑测 **15/15 PASS**（4.99s），均通过 `DebugAllocator` 零泄漏校验，已注册并提交推送。

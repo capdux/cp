@@ -30,3 +30,11 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 3)
 - `packages/registry.json`、`cp_agent_lib_ref.md`、`cp_pkg_ref.md`、`cp_agent_pkg_ref.md`：注册 `@cap/patch` 与 `@cap/sandbox-policy` 并刷新索引（2,588 条映射，2,231 可安装包）。
+
+### 新增 (Added — 2026-12-18 Batch 4)
+- `cap/test/testAgentResponsesApi.cp`：新增 `cap:agent` OpenAI Responses API (`/v1/responses`) 请求构建、全量 SSE 流式事件解析、异常容错与零泄漏 RAII 回归套件（4/4 PASS）。
+- `packages/@cap/lsp-client/{cap.json,src/index.cp}`、`cap/test/testCapLspClient.cp`：新增纯 CP LSP 3.17 客户端协议包 `@cap/lsp-client`（1,527 行，`Content-Length` 增量帧扫描、生命周期/定位请求构造、`LspDiagnosticStore` 多文件诊断存储与 Token 预算裁剪 LLM 修复提示格式化，5/5 PASS，零泄漏 RAII）。
+
+### 修改 (Changed — 2026-12-18 Batch 4)
+- `lib/agent/httpLlm.cp`、`lib/agent/index.cp`、`doc/lib/agent.md`：新增 `LlmProviderKind.OpenAIResponses`、`/v1/responses` 请求构建与全量 SSE 解析（支持 `instructions`、`reasoning.effort`、`previous_response_id` 与 ChatGPT OAuth Bearer Token）。
+- `packages/registry.json`、`cp_agent_lib_ref.md`、`cp_pkg_ref.md`、`cp_agent_pkg_ref.md`：注册 `@cap/lsp-client` 并刷新索引（2,589 条映射，2,232 可安装包）。

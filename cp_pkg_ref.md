@@ -1,6 +1,6 @@
 # CP 可安装包完整参考手册 (`cp_pkg_ref.md`)
 
-> 更新日期：2026-12-18 | 收录可安装包：**2231** 个（本地 `packages/` 实装：**2231** 个，含 `registry.json` 总映射 **2588** 条，其中内置 `cap:*` 标准库映射 235 条请查阅 `cp_lib_ref.md` / `cp_agent_lib_ref.md`）
+> 更新日期：2026-12-18 | 收录可安装包：**2232** 个（本地 `packages/` 实装：**2232** 个，含 `registry.json` 总映射 **2589** 条，其中内置 `cap:*` 标准库映射 235 条请查阅 `cp_lib_ref.md` / `cp_agent_lib_ref.md`）
 >
 > 本文档由 `python3 scripts/gen_pkg_ref.py` 自动生成，面向人类程序员提供完整分类检索；AI Agent 请直接阅读极简版 `cp_agent_pkg_ref.md`（< 45KB 单次可读）。
 
@@ -35,7 +35,7 @@ cap from -rs ./my-rs-project
 4. [Web, HTTP, URL & Network（Web / HTTP / URL / DNS / 网络协议与云服务）](#4-web-http-url-network) — **643** 个包
 5. [JSON, YAML, XML, TOML & Parsers（JSON / YAML / XML / TOML / CSV / 语法解析）](#5-json-yaml-xml-toml-parsers) — **316** 个包
 6. [Compression, Archive & Binary Encoding（压缩 / 归档 / 二进制编解码）](#6-compression-archive-binary-encoding) — **105** 个包
-7. [CLI, Terminal, TUI & Logging（命令行 / 终端样式 / TUI / 日志）](#7-cli-terminal-tui-logging) — **146** 个包
+7. [CLI, Terminal, TUI & Logging（命令行 / 终端样式 / TUI / 日志）](#7-cli-terminal-tui-logging) — **147** 个包
 8. [Date, Time & Scheduling（日期时间 / 时区 / 定时与 Cron 调度）](#8-date-time-scheduling) — **65** 个包
 9. [Async, Concurrency & Data Structures（异步调度 / 并发原语 / 缓存与数据结构）](#9-async-concurrency-data-structures) — **177** 个包
 10. [Database, Storage & Media（数据库 / 文件存储 / 音视频与图像处理）](#10-database-storage-media) — **135** 个包
@@ -1563,11 +1563,12 @@ cap from -rs ./my-rs-project
 
 ## 7. CLI, Terminal, TUI & Logging
 
-> 命令行 / 终端样式 / TUI / 日志（共 146 个包）
+> 命令行 / 终端样式 / TUI / 日志（共 147 个包）
 
 | 包名 (`cap add`) | 来源生态 | 别名 | 简介 | 核心导出符号 |
 | :--- | :--- | :--- | :--- | :--- |
 | `@cap/diesel` | crates.io:diesel | `diesel` | Diesel ORM native Rust C-ABI bindings (bundled SQLite connection, typed DSL query builder… | `version`, `debugKvSelectSql`, `SqliteConnection`, `openMemory`, `close` |
+| `@cap/lsp-client` | cp-native | - | Pure-CP LSP 3.17 JSON-RPC client framing, document sync, and diagnostics engine for CapCo… | `std`, `LSP_JSONRPC_VERSION`, `DEFAULT_MAX_FRAME_SIZE`, `DEFAULT_MAX_HEADER_SIZE`, `MAX_JSON_DEPTH` |
 | `@cap/openblas` | c:OpenBLAS | `OpenBLAS`, `openblas` | OpenBLAS (v0.3.29) high-performance BLAS matrix computation (SGEMM/DGEMM/SDOT/DDOT) for C… | `cblas_sgemm`, `cblas_dgemm`, `cblas_sdot`, `cblas_ddot`, `openblas_get_config` |
 | `@cap/opencv` | c++:opencv | `opencv` | OpenCV (v4.10.0) core + imgproc computer vision library for CP via prebuilt dynamic libra… | `cp_cv_version`, `cp_cv_gaussian_blur_u8`, `cp_cv_canny_u8`, `cp_cv_resize_u8`, `version` |
 | `@cap/patch` | cp-native | - | Pure-CP Codex-style apply_patch engine with V4A patch parser, unified diff support, multi… | `std`, `PatchLineKind`, `PatchLine`, `PatchHunk`, `PatchOpKind` |

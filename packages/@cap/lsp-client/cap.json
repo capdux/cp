@@ -1,0 +1,7 @@
+{
+  "name": "@cap/lsp-client",
+  "ver": "1.0.0",
+  "description": "Pure-CP LSP 3.17 JSON-RPC client framing, document sync, and diagnostics engine for CapCode and CapClaw coding agents",
+  "main": "src/index.cp",
+  "license": "Apache-2.0"
+}

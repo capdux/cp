@@ -34969,6 +34969,17 @@
         "@cap/sandbox-policy"
       ],
       "summary": "Pure-CP Codex-style command & workspace sandbox/approval policy engine for multi-tenant coding agents"
+    },
+    {
+      "npm": "vscode-languageserver-protocol",
+      "cap": "@cap/lsp-client",
+      "kind": "package",
+      "aliases": [
+        "lsp-client",
+        "vscode-jsonrpc",
+        "@cap/lsp-client"
+      ],
+      "summary": "Pure-CP LSP 3.17 JSON-RPC incremental Content-Length framing, document sync builders, and token-budgeted LLM diagnostics store"
     }
   ],
   "cap:task": {
