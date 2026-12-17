@@ -52,7 +52,7 @@ test("1. GaussianNb: 3-class 4-feature continuous data 100% accuracy & normalize
     let c: []usize = c_b[0..];
 
     const model: GaussianNbModel = fitGaussianNb(
-        x[0..], y[0..], 18, 4, 3, 1.0e-9, *lp, *m, *v, *c,
+        x[0..], y[0..], 18, 4, 3, 1.0e-9, lp, m, v, c,
     ) ?? unreachable;
 
     let prob_b: [3]f64 = [0.0; 3];
@@ -61,7 +61,7 @@ test("1. GaussianNb: 3-class 4-feature continuous data 100% accuracy & normalize
     let i: usize = 0;
     while (i < 18) {
         const row: []const f64 = x[(i * 4)..(i * 4 + 4)];
-        const pred: usize = gaussianNbPredict(model, row, *prob) ?? unreachable;
+        const pred: usize = gaussianNbPredict(model, row, prob) ?? unreachable;
         expect_eq(pred, y[i]);
 
         const psum: f64 = prob[0] + prob[1] + prob[2];
@@ -74,9 +74,9 @@ test("1. GaussianNb: 3-class 4-feature continuous data 100% accuracy & normalize
     const q0: [4]f64 = [1.05, 3.45, 1.38, 0.22];
     const q1: [4]f64 = [5.75, 2.82, 4.28, 1.32];
     const q2: [4]f64 = [6.85, 3.12, 5.75, 2.25];
-    expect_eq(gaussianNbPredict(model, q0[0..], *prob) ?? unreachable, 0);
-    expect_eq(gaussianNbPredict(model, q1[0..], *prob) ?? unreachable, 1);
-    expect_eq(gaussianNbPredict(model, q2[0..], *prob) ?? unreachable, 2);
+    expect_eq(gaussianNbPredict(model, q0[0..], prob) ?? unreachable, 0);
+    expect_eq(gaussianNbPredict(model, q1[0..], prob) ?? unreachable, 1);
+    expect_eq(gaussianNbPredict(model, q2[0..], prob) ?? unreachable, 2);
 });
 
 test("2. MultinomialNb: spam bag-of-words 100% accuracy & unseen word Laplace smoothing", () => {
@@ -105,7 +105,7 @@ test("2. MultinomialNb: spam bag-of-words 100% accuracy & unseen word Laplace sm
     let cc: []usize = cc_b[0..];
 
     const model: MultinomialNbModel = fitMultinomialNb(
-        counts[0..], y[0..], 8, 6, 2, 1.0, *lp, *flp, *cc,
+        counts[0..], y[0..], 8, 6, 2, 1.0, lp, flp, cc,
     ) ?? unreachable;
 
     let prob_b: [2]f64 = [0.0; 2];
@@ -115,20 +115,20 @@ test("2. MultinomialNb: spam bag-of-words 100% accuracy & unseen word Laplace sm
     let i: usize = 0;
     while (i < 8) {
         const doc: []const f64 = counts[(i * 6)..(i * 6 + 6)];
-        expect_eq(multinomialNbPredict(model, doc, *prob) ?? unreachable, y[i]);
+        expect_eq(multinomialNbPredict(model, doc, prob) ?? unreachable, y[i]);
         expect_eq(absF64((prob[0] + prob[1]) - 1.0) < 1.0e-12, true);
         i += 1;
     }
 
     // Unseen word ("unseen_rare" at index 5) must have finite non-zero smoothed probability
     const unseen_doc: [6]f64 = [0.0, 0.0, 0.0, 0.0, 0.0, 3.0];
-    expect_eq(multinomialNbPredictProba(model, unseen_doc[0..], *prob), true);
+    expect_eq(multinomialNbPredictProba(model, unseen_doc[0..], prob), true);
     expect_eq(prob[0] > 0.0 && prob[1] > 0.0, true);
     expect_eq(absF64((prob[0] + prob[1]) - 1.0) < 1.0e-12, true);
 
     // Spam doc containing unseen word still predicted as Spam
     const mixed_spam: [6]f64 = [2.0, 1.0, 1.0, 0.0, 0.0, 2.0];
-    expect_eq(multinomialNbPredict(model, mixed_spam[0..], *prob) ?? unreachable, 1);
+    expect_eq(multinomialNbPredict(model, mixed_spam[0..], prob) ?? unreachable, 1);
     expect_eq(prob[1] > 0.9, true);
 });
 
@@ -161,7 +161,7 @@ test("3. BernoulliNb: explicit absence penalty & threshold binarization", () => 
     let cc: []usize = cc_b[0..];
 
     const model: BernoulliNbModel = fitBernoulliNb(
-        x[0..], y[0..], 8, 3, 2, 1.0, 0.5, *lp, *p1, *p0, *cc,
+        x[0..], y[0..], 8, 3, 2, 1.0, 0.5, lp, p1, p0, cc,
     ) ?? unreachable;
 
     let prob_b: [2]f64 = [0.0; 2];
@@ -170,14 +170,14 @@ test("3. BernoulliNb: explicit absence penalty & threshold binarization", () => 
     // All-zero document (0, 0, 0): Multinomial would give equal 0.5/0.5,
     // but Bernoulli explicitly penalizes the absence of features 0 and 1 in Class 0 -> predicts Class 1!
     const all_absent: [3]f64 = [0.0, 0.0, 0.0];
-    const pred_absent: usize = bernoulliNbPredict(model, all_absent[0..], *prob) ?? unreachable;
+    const pred_absent: usize = bernoulliNbPredict(model, all_absent[0..], prob) ?? unreachable;
     expect_eq(pred_absent, 1);
     expect_eq(prob[1] > 0.8, true);
     expect_eq(absF64((prob[0] + prob[1]) - 1.0) < 1.0e-12, true);
 
     // Document with features 0 and 1 active above threshold 0.5 -> predicts Class 0
     const active_01: [3]f64 = [0.6, 0.7, 0.0];
-    expect_eq(bernoulliNbPredict(model, active_01[0..], *prob) ?? unreachable, 0);
+    expect_eq(bernoulliNbPredict(model, active_01[0..], prob) ?? unreachable, 0);
     expect_eq(prob[0] > 0.8, true);
 });
 
@@ -218,7 +218,7 @@ test("4. High-dimensional 100-feature log-sum-exp stability without underflow", 
     let c: []usize = c_b[0..];
 
     const g_model: GaussianNbModel = fitGaussianNb(
-        x_g[0..], y[0..], n, d, 2, 1.0e-6, *lp, *m, *v, *c,
+        x_g[0..], y[0..], n, d, 2, 1.0e-6, lp, m, v, c,
     ) ?? unreachable;
 
     let prob_b: [2]f64 = [0.0; 2];
@@ -226,7 +226,7 @@ test("4. High-dimensional 100-feature log-sum-exp stability without underflow", 
 
     // Query far from both means (log-likelihood ~ -10000) still normalizes cleanly without underflow
     let far_q: [100]f64 = [15.0; 100];
-    expect_eq(gaussianNbPredictProba(g_model, far_q[0..], *prob), true);
+    expect_eq(gaussianNbPredictProba(g_model, far_q[0..], prob), true);
     expect_eq(absF64((prob[0] + prob[1]) - 1.0) < 1.0e-12, true);
     expect_eq(prob[1] > 0.99, true);
 
@@ -239,12 +239,12 @@ test("4. High-dimensional 100-feature log-sum-exp stability without underflow", 
     let mcc: []usize = mcc_b[0..];
 
     const m_model: MultinomialNbModel = fitMultinomialNb(
-        x_m[0..], y[0..], n, d, 2, 1.0, *mlp, *mflp, *mcc,
+        x_m[0..], y[0..], n, d, 2, 1.0, mlp, mflp, mcc,
     ) ?? unreachable;
 
-    expect_eq(multinomialNbPredict(m_model, x_m[0..d], *prob) ?? unreachable, 0);
+    expect_eq(multinomialNbPredict(m_model, x_m[0..d], prob) ?? unreachable, 0);
     expect_eq(absF64((prob[0] + prob[1]) - 1.0) < 1.0e-12, true);
-    expect_eq(multinomialNbPredict(m_model, x_m[(10 * d)..(11 * d)], *prob) ?? unreachable, 1);
+    expect_eq(multinomialNbPredict(m_model, x_m[(10 * d)..(11 * d)], prob) ?? unreachable, 1);
     expect_eq(absF64((prob[0] + prob[1]) - 1.0) < 1.0e-12, true);
 });
 
@@ -268,19 +268,19 @@ test("5. GaussianNb constant feature var_smoothing prevents division by zero", (
     let c: []usize = c_b[0..];
 
     // With var_smoothing = 0.0 and zero empirical variance -> rejected safely
-    expect_eq(fitGaussianNb(x_const[0..], y[0..], 4, 2, 2, 0.0, *lp, *m, *v, *c) == null, true);
+    expect_eq(fitGaussianNb(x_const[0..], y[0..], 4, 2, 2, 0.0, lp, m, v, c) == null, true);
 
     // With positive var_smoothing -> succeeds cleanly and predicts accurately
     const model: GaussianNbModel = fitGaussianNb(
-        x_const[0..], y[0..], 4, 2, 2, 1.0e-6, *lp, *m, *v, *c,
+        x_const[0..], y[0..], 4, 2, 2, 1.0e-6, lp, m, v, c,
     ) ?? unreachable;
 
     let prob_b: [2]f64 = [0.0; 2];
     let prob: []f64 = prob_b[0..];
     const q0: [2]f64 = [5.0, 1.2];
     const q1: [2]f64 = [5.0, 8.7];
-    expect_eq(gaussianNbPredict(model, q0[0..], *prob) ?? unreachable, 0);
-    expect_eq(gaussianNbPredict(model, q1[0..], *prob) ?? unreachable, 1);
+    expect_eq(gaussianNbPredict(model, q0[0..], prob) ?? unreachable, 0);
+    expect_eq(gaussianNbPredict(model, q1[0..], prob) ?? unreachable, 1);
 });
 
 test("6. Boundary defense: negative counts, OOB labels, short buffers, negative alpha & NaN/Inf", () => {
@@ -298,25 +298,25 @@ test("6. Boundary defense: negative counts, OOB labels, short buffers, negative 
 
     // Negative counts in MultinomialNb
     const neg_counts: [4]f64 = [1.0, -0.5, 2.0, 3.0];
-    expect_eq(fitMultinomialNb(neg_counts[0..], y_ok[0..], 2, 2, 2, 1.0, *lp, *m, *c) == null, true);
+    expect_eq(fitMultinomialNb(neg_counts[0..], y_ok[0..], 2, 2, 2, 1.0, lp, m, c) == null, true);
 
     // Out-of-bounds class label
     const y_oob: [2]usize = [0, 2];
-    expect_eq(fitGaussianNb(x_ok[0..], y_oob[0..], 2, 2, 2, 1.0e-9, *lp, *m, *v, *c) == null, true);
-    expect_eq(fitMultinomialNb(x_ok[0..], y_oob[0..], 2, 2, 2, 1.0, *lp, *m, *c) == null, true);
-    expect_eq(fitBernoulliNb(x_ok[0..], y_oob[0..], 2, 2, 2, 1.0, 0.5, *lp, *m, *v, *c) == null, true);
+    expect_eq(fitGaussianNb(x_ok[0..], y_oob[0..], 2, 2, 2, 1.0e-9, lp, m, v, c) == null, true);
+    expect_eq(fitMultinomialNb(x_ok[0..], y_oob[0..], 2, 2, 2, 1.0, lp, m, c) == null, true);
+    expect_eq(fitBernoulliNb(x_ok[0..], y_oob[0..], 2, 2, 2, 1.0, 0.5, lp, m, v, c) == null, true);
 
     // Negative smoothing / var_smoothing
-    expect_eq(fitGaussianNb(x_ok[0..], y_ok[0..], 2, 2, 2, -1.0e-6, *lp, *m, *v, *c) == null, true);
-    expect_eq(fitMultinomialNb(x_ok[0..], y_ok[0..], 2, 2, 2, -0.1, *lp, *m, *c) == null, true);
-    expect_eq(fitBernoulliNb(x_ok[0..], y_ok[0..], 2, 2, 2, -0.1, 0.5, *lp, *m, *v, *c) == null, true);
+    expect_eq(fitGaussianNb(x_ok[0..], y_ok[0..], 2, 2, 2, -1.0e-6, lp, m, v, c) == null, true);
+    expect_eq(fitMultinomialNb(x_ok[0..], y_ok[0..], 2, 2, 2, -0.1, lp, m, c) == null, true);
+    expect_eq(fitBernoulliNb(x_ok[0..], y_ok[0..], 2, 2, 2, -0.1, 0.5, lp, m, v, c) == null, true);
 
     // Short output buffers
     let short_lp: []f64 = lp_b[0..1];
     let short_m: []f64 = m_b[0..3];
-    expect_eq(fitGaussianNb(x_ok[0..], y_ok[0..], 2, 2, 2, 1.0e-9, *short_lp, *m, *v, *c) == null, true);
-    expect_eq(fitMultinomialNb(x_ok[0..], y_ok[0..], 2, 2, 2, 1.0, *lp, *short_m, *c) == null, true);
-    expect_eq(fitBernoulliNb(x_ok[0..], y_ok[0..], 2, 2, 2, 1.0, 0.5, *lp, *short_m, *v, *c) == null, true);
+    expect_eq(fitGaussianNb(x_ok[0..], y_ok[0..], 2, 2, 2, 1.0e-9, short_lp, m, v, c) == null, true);
+    expect_eq(fitMultinomialNb(x_ok[0..], y_ok[0..], 2, 2, 2, 1.0, lp, short_m, c) == null, true);
+    expect_eq(fitBernoulliNb(x_ok[0..], y_ok[0..], 2, 2, 2, 1.0, 0.5, lp, short_m, v, c) == null, true);
 
     // NaN / Inf in features and prediction queries
     const zero: f64 = 0.0;
@@ -324,21 +324,21 @@ test("6. Boundary defense: negative counts, OOB labels, short buffers, negative 
     const inf_v: f64 = 1.0 / zero;
     const x_nan: [4]f64 = [1.0, nan_v, 3.0, 4.0];
     const x_inf: [4]f64 = [1.0, 2.0, inf_v, 4.0];
-    expect_eq(fitGaussianNb(x_nan[0..], y_ok[0..], 2, 2, 2, 1.0e-9, *lp, *m, *v, *c) == null, true);
-    expect_eq(fitMultinomialNb(x_inf[0..], y_ok[0..], 2, 2, 2, 1.0, *lp, *m, *c) == null, true);
-    expect_eq(fitBernoulliNb(x_nan[0..], y_ok[0..], 2, 2, 2, 1.0, 0.5, *lp, *m, *v, *c) == null, true);
+    expect_eq(fitGaussianNb(x_nan[0..], y_ok[0..], 2, 2, 2, 1.0e-9, lp, m, v, c) == null, true);
+    expect_eq(fitMultinomialNb(x_inf[0..], y_ok[0..], 2, 2, 2, 1.0, lp, m, c) == null, true);
+    expect_eq(fitBernoulliNb(x_nan[0..], y_ok[0..], 2, 2, 2, 1.0, 0.5, lp, m, v, c) == null, true);
 
     // Query-time negative count / NaN / short proba_out defense
     const m_model: MultinomialNbModel = fitMultinomialNb(
-        x_ok[0..], y_ok[0..], 2, 2, 2, 1.0, *lp, *m, *c,
+        x_ok[0..], y_ok[0..], 2, 2, 2, 1.0, lp, m, c,
     ) ?? unreachable;
     let prob_b: [2]f64 = [0.0; 2];
     let prob: []f64 = prob_b[0..];
     let prob_short: []f64 = prob_b[0..1];
     const q_neg: [2]f64 = [-1.0, 2.0];
     const q_nan: [2]f64 = [nan_v, 1.0];
-    expect_eq(multinomialNbPredictProba(m_model, q_neg[0..], *prob), false);
-    expect_eq(multinomialNbPredictProba(m_model, q_nan[0..], *prob), false);
-    expect_eq(multinomialNbPredictProba(m_model, x_ok[0..2], *prob_short), false);
-    expect_eq(multinomialNbPredict(m_model, q_neg[0..], *prob) == null, true);
+    expect_eq(multinomialNbPredictProba(m_model, q_neg[0..], prob), false);
+    expect_eq(multinomialNbPredictProba(m_model, q_nan[0..], prob), false);
+    expect_eq(multinomialNbPredictProba(m_model, x_ok[0..2], prob_short), false);
+    expect_eq(multinomialNbPredict(m_model, q_neg[0..], prob) == null, true);
 });

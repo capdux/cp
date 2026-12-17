@@ -37,7 +37,7 @@ pub struct MvccStore {
         _.active_txns.deinit(_.alloc);
     }
 
-    pub fn beginTxn(*_, read_only: bool): MvccError!MvccTxn {
+    pub fn beginTxn(*_, read_only: bool): MvccTxn ! MvccError {
         const txn_id = _.next_txn_id;
         _.next_txn_id += 1;
         const read_ts = _.current_ts;
@@ -190,15 +190,15 @@ pub struct MvccTxn {
         return null;
     }
 
-    pub fn put(*_, key: []const u8, val: []const u8): MvccError!void {
+    pub fn put(*_, key: []const u8, val: []const u8): void ! MvccError {
         try _.writeInternal(key, val);
     }
 
-    pub fn delete(*_, key: []const u8): MvccError!void {
+    pub fn delete(*_, key: []const u8): void ! MvccError {
         try _.writeInternal(key, null);
     }
 
-    fn writeInternal(*_, key: []const u8, val: ([]const u8)?): MvccError!void {
+    fn writeInternal(*_, key: []const u8, val: ([]const u8)?): void ! MvccError {
         if (_.state == TxnState.Aborted) {
             return MvccError.TxnAborted;
         }
@@ -253,7 +253,7 @@ pub struct MvccTxn {
         }
     }
 
-    pub fn commit(*_): MvccError!u64 {
+    pub fn commit(*_): u64 ! MvccError {
         if (_.state == TxnState.Aborted) {
             return MvccError.TxnAborted;
         }

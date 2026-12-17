@@ -16,7 +16,7 @@ fn absF64(v: f64): f64 {
 
 test("1. Classical MDS recovers 2D square and 3D regular tetrahedron with zero error (stress1 < 1e-12)", () => {
     // 1a. 2D unit square (4 points)
-    const sq_pts = [
+    const sq_pts: [8]f64 = [
         0.0, 0.0,
         2.0, 0.0,
         2.0, 2.0,
@@ -24,7 +24,7 @@ test("1. Classical MDS recovers 2D square and 3D regular tetrahedron with zero e
     ];
     let dist_arr: [16]f64 = std.mem.zeroes([16]f64);
     let dist_s: []f64 = dist_arr[0..];
-    expect_eq(pairwiseEuclidean(sq_pts[0..], 4, 2, &dist_s), true);
+    expect_eq(pairwiseEuclidean(sq_pts[0..], 4, 2, dist_s), true);
 
     let coords_arr: [8]f64 = std.mem.zeroes([8]f64);
     let gram_arr: [16]f64 = std.mem.zeroes([16]f64);
@@ -37,7 +37,7 @@ test("1. Classical MDS recovers 2D square and 3D regular tetrahedron with zero e
     let evals_s: []f64 = evals_arr[0..];
     let evecs_s: []f64 = evecs_arr[0..];
 
-    const res_sq = classicalMds(dist_arr[0..], 4, 2, &coords_s, &gram_s, &rmean_s, &evals_s, &evecs_s, 60, 1.0e-13) ?? unreachable;
+    const res_sq = classicalMds(dist_arr[0..], 4, 2, coords_s, gram_s, rmean_s, evals_s, evecs_s, 60, 1.0e-13) ?? unreachable;
     expect_eq(res_sq.positive_eigenvalues, 2);
     expect_eq(absF64(res_sq.variance_explained - 1.0) < 1.0e-12, true);
     expect_eq(res_sq.stress1 < 1.0e-12, true);
@@ -45,7 +45,7 @@ test("1. Classical MDS recovers 2D square and 3D regular tetrahedron with zero e
     // Reconstructed pairwise distances match original distances identically
     let rec_dist: [16]f64 = std.mem.zeroes([16]f64);
     let rec_s: []f64 = rec_dist[0..];
-    expect_eq(pairwiseEuclidean(coords_arr[0..], 4, 2, &rec_s), true);
+    expect_eq(pairwiseEuclidean(coords_arr[0..], 4, 2, rec_s), true);
     let idx: usize = 0;
     while (idx < 16) {
         expect_eq(absF64(rec_dist[idx] - dist_arr[idx]) < 1.0e-11, true);
@@ -61,7 +61,7 @@ test("1. Classical MDS recovers 2D square and 3D regular tetrahedron with zero e
     ];
     let tet_coords: [12]f64 = std.mem.zeroes([12]f64);
     let tet_cs: []f64 = tet_coords[0..];
-    const res_tet = classicalMds(tet_dist[0..], 4, 3, &tet_cs, &gram_s, &rmean_s, &evals_s, &evecs_s, 60, 1.0e-13) ?? unreachable;
+    const res_tet = classicalMds(tet_dist[0..], 4, 3, tet_cs, gram_s, rmean_s, evals_s, evecs_s, 60, 1.0e-13) ?? unreachable;
     expect_eq(res_tet.positive_eigenvalues, 3);
     expect_eq(absF64(res_tet.variance_explained - 1.0) < 1.0e-12, true);
     expect_eq(res_tet.stress1 < 1.0e-12, true);
@@ -79,7 +79,7 @@ test("2. High-dimensional 4D -> 2D low-rank reduction checks variance_explained 
     ];
     let dist_arr: [36]f64 = std.mem.zeroes([36]f64);
     let dist_s: []f64 = dist_arr[0..];
-    expect_eq(pairwiseEuclidean(pts4d[0..], 6, 4, &dist_s), true);
+    expect_eq(pairwiseEuclidean(pts4d[0..], 6, 4, dist_s), true);
 
     let coords2d: [12]f64 = std.mem.zeroes([12]f64);
     let gram_arr: [36]f64 = std.mem.zeroes([36]f64);
@@ -92,7 +92,7 @@ test("2. High-dimensional 4D -> 2D low-rank reduction checks variance_explained 
     let evals_s: []f64 = evals_arr[0..];
     let evecs_s: []f64 = evecs_arr[0..];
 
-    const res2 = classicalMds(dist_arr[0..], 6, 2, &coords_s, &gram_s, &rmean_s, &evals_s, &evecs_s, 80, 1.0e-12) ?? unreachable;
+    const res2 = classicalMds(dist_arr[0..], 6, 2, coords_s, gram_s, rmean_s, evals_s, evecs_s, 80, 1.0e-12) ?? unreachable;
     expect_eq(res2.variance_explained > 0.99, true);
     expect_eq(res2.variance_explained < 1.0, true);
     expect_eq(res2.stress1 < 0.02, true);
@@ -100,7 +100,7 @@ test("2. High-dimensional 4D -> 2D low-rank reduction checks variance_explained 
     // Full 4D recovery achieves variance_explained == 1.0 and near-zero stress
     let coords4d: [24]f64 = std.mem.zeroes([24]f64);
     let coords4_s: []f64 = coords4d[0..];
-    const res4 = classicalMds(dist_arr[0..], 6, 4, &coords4_s, &gram_s, &rmean_s, &evals_s, &evecs_s, 80, 1.0e-12) ?? unreachable;
+    const res4 = classicalMds(dist_arr[0..], 6, 4, coords4_s, gram_s, rmean_s, evals_s, evecs_s, 80, 1.0e-12) ?? unreachable;
     expect_eq(absF64(res4.variance_explained - 1.0) < 1.0e-11, true);
     expect_eq(res4.stress1 < 1.0e-11, true);
 });
@@ -126,7 +126,7 @@ test("3. SMACOF refines non-Euclidean / noisy distance matrix and monotonically 
     let evals_s: []f64 = evals_arr[0..];
     let evecs_s: []f64 = evecs_arr[0..];
 
-    const init_mds = classicalMds(noisy_dist[0..], 5, 2, &coords_s, &gram_s, &rmean_s, &evals_s, &evecs_s, 80, 1.0e-12) ?? unreachable;
+    const init_mds = classicalMds(noisy_dist[0..], 5, 2, coords_s, gram_s, rmean_s, evals_s, evecs_s, 80, 1.0e-12) ?? unreachable;
     const init_stress = init_mds.stress1;
 
     let b_arr: [25]f64 = std.mem.zeroes([25]f64);
@@ -135,13 +135,13 @@ test("3. SMACOF refines non-Euclidean / noisy distance matrix and monotonically 
     let next_s: []f64 = next_arr[0..];
 
     // Step-by-step monotonicity check (1 iter -> 5 iters -> convergence)
-    const s1 = smacofRefine(noisy_dist[0..], 5, 2, &coords_s, 1, 1.0e-12, &b_s, &next_s) ?? unreachable;
+    const s1 = smacofRefine(noisy_dist[0..], 5, 2, coords_s, 1, 1.0e-12, b_s, next_s) ?? unreachable;
     expect_eq(s1.stress1 <= init_stress + 1.0e-12, true);
 
-    const s5 = smacofRefine(noisy_dist[0..], 5, 2, &coords_s, 5, 1.0e-12, &b_s, &next_s) ?? unreachable;
+    const s5 = smacofRefine(noisy_dist[0..], 5, 2, coords_s, 5, 1.0e-12, b_s, next_s) ?? unreachable;
     expect_eq(s5.stress1 <= s1.stress1 + 1.0e-12, true);
 
-    const s_final = smacofRefine(noisy_dist[0..], 5, 2, &coords_s, 200, 1.0e-10, &b_s, &next_s) ?? unreachable;
+    const s_final = smacofRefine(noisy_dist[0..], 5, 2, coords_s, 200, 1.0e-10, b_s, next_s) ?? unreachable;
     expect_eq(s_final.converged, true);
     expect_eq(s_final.stress1 < init_stress, true);
     const check_stress = kruskalStress1(noisy_dist[0..], coords_arr[0..], 5, 2) ?? unreachable;
@@ -160,7 +160,7 @@ test("4. doubleCenterGram enforces symmetry and zero row/column sum invariants",
     let gram_s: []f64 = gram[0..];
     let rmean_s: []f64 = rmean[0..];
 
-    expect_eq(doubleCenterGram(d[0..], 4, &gram_s, &rmean_s), true);
+    expect_eq(doubleCenterGram(d[0..], 4, gram_s, rmean_s), true);
     let i: usize = 0;
     while (i < 4) {
         let rsum: f64 = 0.0;
@@ -200,15 +200,15 @@ test("5. Defensive guards: asymmetric, negative, nonzero-diag, out_dims==0, shor
     let evals_s: []f64 = evals[0..];
     let evecs_s: []f64 = evecs[0..];
 
-    expect_eq(doubleCenterGram(asym[0..], 2, &gram_s, &rmean_s), false);
-    expect_eq(doubleCenterGram(neg[0..], 2, &gram_s, &rmean_s), false);
-    expect_eq(doubleCenterGram(bad_diag[0..], 2, &gram_s, &rmean_s), false);
-    expect_eq(doubleCenterGram(nan_d[0..], 2, &gram_s, &rmean_s), false);
+    expect_eq(doubleCenterGram(asym[0..], 2, gram_s, rmean_s), false);
+    expect_eq(doubleCenterGram(neg[0..], 2, gram_s, rmean_s), false);
+    expect_eq(doubleCenterGram(bad_diag[0..], 2, gram_s, rmean_s), false);
+    expect_eq(doubleCenterGram(nan_d[0..], 2, gram_s, rmean_s), false);
 
-    expect_eq(classicalMds(asym[0..], 2, 1, &coords_s, &gram_s, &rmean_s, &evals_s, &evecs_s, 20, 1.0e-10) == null, true);
-    expect_eq(classicalMds(ok_d[0..], 2, 0, &coords_s, &gram_s, &rmean_s, &evals_s, &evecs_s, 20, 1.0e-10) == null, true);
-    expect_eq(classicalMds(ok_d[0..], 2, 2, &short_cs, &gram_s, &rmean_s, &evals_s, &evecs_s, 20, 1.0e-10) == null, true);
-    expect_eq(smacofRefine(neg[0..], 2, 1, &coords_s, 10, 1.0e-6, &gram_s, &evecs_s) == null, true);
-    expect_eq(smacofRefine(ok_d[0..], 2, 0, &coords_s, 10, 1.0e-6, &gram_s, &evecs_s) == null, true);
+    expect_eq(classicalMds(asym[0..], 2, 1, coords_s, gram_s, rmean_s, evals_s, evecs_s, 20, 1.0e-10) == null, true);
+    expect_eq(classicalMds(ok_d[0..], 2, 0, coords_s, gram_s, rmean_s, evals_s, evecs_s, 20, 1.0e-10) == null, true);
+    expect_eq(classicalMds(ok_d[0..], 2, 2, short_cs, gram_s, rmean_s, evals_s, evecs_s, 20, 1.0e-10) == null, true);
+    expect_eq(smacofRefine(neg[0..], 2, 1, coords_s, 10, 1.0e-6, gram_s, evecs_s) == null, true);
+    expect_eq(smacofRefine(ok_d[0..], 2, 0, coords_s, 10, 1.0e-6, gram_s, evecs_s) == null, true);
     expect_eq(kruskalStress1(asym[0..], coords[0..], 2, 1) == null, true);
 });

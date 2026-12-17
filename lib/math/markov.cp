@@ -284,7 +284,8 @@ pub fn absorbingFundamental(
                 return false;
             }
             row_sum = row_sum + qv;
-            lu_scratch[r * t + c] = (if (r == c) 1.0 else 0.0) - qv;
+            const diag: f64 = if (r == c) 1.0 else 0.0;
+            lu_scratch[r * t + c] = diag - qv;
             c += 1;
         }
         if (row_sum > 1.0 + STOCHASTIC_TOL) {

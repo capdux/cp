@@ -4,7 +4,7 @@ import { test, expect_eq } from "cap:test";
 import cap from "cap";
 import { RegexError, NfaRegex } from "cap:text";
 
-test("1. ReDoS-immune linear-time matching on pathological pattern (a+)+b") {
+test("1. ReDoS-immune linear-time matching on pathological pattern (a+)+b", () => {
     const alloc = std.testing.allocator;
     const re = try NfaRegex.compile(alloc, "^(a+)+b$");
     defer re.deinit();
@@ -18,9 +18,9 @@ test("1. ReDoS-immune linear-time matching on pathological pattern (a+)+b") {
     @memset(ok_buf[0..200], 'a');
     ok_buf[200] = 'b';
     expect_eq(try re.isMatch(alloc, &ok_buf), true);
-}
+});
 
-test("2. Character classes, negated classes, escapes and anchors") {
+test("2. Character classes, negated classes, escapes and anchors", () => {
     const alloc = std.testing.allocator;
     const re_id = try NfaRegex.compile(alloc, "^[a-z_][a-z0-9_]*$");
     defer re_id.deinit();
@@ -33,9 +33,9 @@ test("2. Character classes, negated classes, escapes and anchors") {
     try std.testing.expect(m != null);
     expect_eq(m.?.start, 3);
     expect_eq(m.?.end, 13);
-}
+});
 
-test("3. Alternation, grouping, ?, +, * and findAll non-overlapping spans") {
+test("3. Alternation, grouping, ?, +, * and findAll non-overlapping spans", () => {
     const alloc = std.testing.allocator;
     const re = try NfaRegex.compile(alloc, "(cat|dog)s?");
     defer re.deinit();
@@ -49,9 +49,9 @@ test("3. Alternation, grouping, ?, +, * and findAll non-overlapping spans") {
     expect_eq(spans[1].end, 17);
     expect_eq(spans[2].start, 24);
     expect_eq(spans[2].end, 28);
-}
+});
 
-test("4. Malformed pattern syntax error protection") {
+test("4. Malformed pattern syntax error protection", () => {
     const alloc = std.testing.allocator;
     try std.testing.expectError(RegexError.UnmatchedParen, NfaRegex.compile(alloc, "(abc"));
     try std.testing.expectError(RegexError.UnmatchedParen, NfaRegex.compile(alloc, "abc)"));
@@ -59,12 +59,12 @@ test("4. Malformed pattern syntax error protection") {
     try std.testing.expectError(RegexError.NothingToRepeat, NfaRegex.compile(alloc, "*abc"));
     try std.testing.expectError(RegexError.TrailingEscape, NfaRegex.compile(alloc, "abc\\"));
     try std.testing.expectError(RegexError.InvalidRange, NfaRegex.compile(alloc, "[z-a]"));
-}
+});
 
-test("5. Dynamic cap.nfa_regex namespace and zero-leak check") {
+test("5. Dynamic cap.nfa_regex namespace and zero-leak check", () => {
     const alloc = std.testing.allocator;
     const re = try cap.text.NfaRegex.compile(alloc, "cap-[0-9]+");
     defer re.deinit();
     expect_eq(try re.isMatch(alloc, "hello cap-2026!"), true);
     expect_eq(try re.isMatch(alloc, "hello cap-abc!"), false);
-}
+});

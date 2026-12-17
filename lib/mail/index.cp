@@ -2,6 +2,7 @@
 export {
     isValidAddrSpec,
     Mailbox,
+    MailAddress,
     MailboxListIter,
 } from "./address.cp";
 

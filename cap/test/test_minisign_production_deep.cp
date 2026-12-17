@@ -65,8 +65,8 @@ test("1. Minisign 2-line .pub and single-line -P RW... public key parsing with k
     // 校验 keyIdHex 输出 16 字节大写十六进制
     let hex_buf: [16]u8 = [0; 16];
     pk1.keyIdHex(*hex_buf);
-    // "RWSGOq2NVecA2..." 前 10 字节为 'R','W', 0x64,0x86,0x3A,0xAD,0x8D,0x55,0xE7,0x00 -> "64863AAD8D55E700"
-    expect_eq(bytesEq(hex_buf[0..16], "64863AAD8D55E700"), true);
+    // "RWSGOq2NVecA2..." 解码前 10 字节为 'E','d', 0x86,0x3A,0xAD,0x8D,0x55,0xE7,0x00,0xD9 -> "863AAD8D55E700D9"
+    expect_eq(bytesEq(hex_buf[0..16], "863AAD8D55E700D9"), true);
 });
 
 test("2. Format and parse round-trip for 2-line .pub and 4-line prehashed ED / legacy Ed .minisig", () => {
@@ -78,7 +78,7 @@ test("2. Format and parse round-trip for 2-line .pub and 4-line prehashed ED / l
     // 公钥往返
     let pub_buf: [256]u8 = [0; 256];
     let pub_s: []u8 = pub_buf[0..256];
-    const pub_len = formatMinisignPublicKey("cp release key", key_id, pk_bytes, *pub_s) ?? unreachable;
+    const pub_len = formatMinisignPublicKey("cp release key", key_id, pk_bytes, pub_s) ?? unreachable;
     const pk = parseMinisignPublicKey(pub_buf[0..pub_len]) ?? unreachable;
     expect_eq(bytesEq(pk.untrusted_comment, "cp release key"), true);
     let hex_id: [16]u8 = [0; 16];
@@ -95,7 +95,7 @@ test("2. Format and parse round-trip for 2-line .pub and 4-line prehashed ED / l
         sig_bytes,
         "timestamp:1700000000\tfile:cp.tar.gz\thashed",
         global_bytes,
-        *sig_s,
+        sig_s,
     ) ?? unreachable;
 
     const parsed_ed = parseMinisignSignature(sig_buf[0..sig_len]) ?? unreachable;
@@ -122,7 +122,7 @@ test("2. Format and parse round-trip for 2-line .pub and 4-line prehashed ED / l
         sig_bytes,
         "timestamp:1700000001\tfile:legacy.bin",
         global_bytes,
-        *sig_legacy_s,
+        sig_legacy_s,
     ) ?? unreachable;
 
     const parsed_leg = parseMinisignSignature(sig_legacy_buf[0..leg_len]) ?? unreachable;
@@ -140,7 +140,7 @@ test("3. OpenBSD Signify 2-line signature compatibility (no trusted comment / gl
     let global_bytes: [64]u8 = [0x00; 64];
     let full_buf: [512]u8 = [0; 512];
     let full_s: []u8 = full_buf[0..512];
-    const full_len = formatMinisignSignature("verify with openbsd.pub", false, key_id, sig_bytes, "t", global_bytes, *full_s) ?? unreachable;
+    const full_len = formatMinisignSignature("verify with openbsd.pub", false, key_id, sig_bytes, "t", global_bytes, full_s) ?? unreachable;
 
     // 找到第 2 个 '\n'，只取前 2 行
     let lf_count: usize = 0;
@@ -203,6 +203,6 @@ test("5. Formatter buffer overflow protection returns null safely", () => {
 
     let tiny: [16]u8 = [0; 16];
     let tiny_s: []u8 = tiny[0..16];
-    expect_eq(formatMinisignPublicKey("comment", key_id, pk, *tiny_s) == null, true);
-    expect_eq(formatMinisignSignature("u", true, key_id, sig, "t", gsig, *tiny_s) == null, true);
+    expect_eq(formatMinisignPublicKey("comment", key_id, pk, tiny_s) == null, true);
+    expect_eq(formatMinisignSignature("u", true, key_id, sig, "t", gsig, tiny_s) == null, true);
 });

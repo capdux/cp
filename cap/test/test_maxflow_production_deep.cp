@@ -61,13 +61,13 @@ test("1. CLRS 6-node classic network: Dinic max-flow == 23, S-T min-cut capacity
     let iter_s: []i32 = iter_buf[0..];
     let queue_s: []usize = queue_buf[0..];
 
-    const mf = dinicMaxFlow(&g, 0, 5, &level_s, &iter_s, &queue_s) ?? unreachable;
+    const mf = dinicMaxFlow(&g, 0, 5, level_s, iter_s, queue_s) ?? unreachable;
     expect_eq(mf, 23 as i64);
 
     // Max-Flow Min-Cut theorem verification
     let reach_buf: [6]u8 = std.mem.zeroes([6]u8);
     let reach_s: []u8 = reach_buf[0..];
-    const s_count = minCutReachable(g, 0, &reach_s, &queue_s) ?? unreachable;
+    const s_count = minCutReachable(g, 0, reach_s, queue_s) ?? unreachable;
     expect_eq(s_count, 4 as usize);
     expect_eq(reach_buf[0], 1 as u8);
     expect_eq(reach_buf[1], 1 as u8);
@@ -78,12 +78,12 @@ test("1. CLRS 6-node classic network: Dinic max-flow == 23, S-T min-cut capacity
     expect_eq(computeCutCapacity(g, reach_buf[0..]), 23 as i64);
 
     // Calling dinicMaxFlow again without reset yields 0 additional flow
-    const mf_again = dinicMaxFlow(&g, 0, 5, &level_s, &iter_s, &queue_s) ?? unreachable;
+    const mf_again = dinicMaxFlow(&g, 0, 5, level_s, iter_s, queue_s) ?? unreachable;
     expect_eq(mf_again, 0 as i64);
 
     // After resetFlows(), re-solving produces identical max-flow == 23
     g.resetFlows();
-    const mf_reset = dinicMaxFlow(&g, 0, 5, &level_s, &iter_s, &queue_s) ?? unreachable;
+    const mf_reset = dinicMaxFlow(&g, 0, 5, level_s, iter_s, queue_s) ?? unreachable;
     expect_eq(mf_reset, 23 as i64);
 });
 
@@ -117,7 +117,7 @@ test("2. Bipartite maximum matching (4x4 perfect matching == 4 & constrained 4x4
     let iter_s: []i32 = iter_buf[0..];
     let queue_s: []usize = queue_buf[0..];
 
-    const perfect_match = dinicMaxFlow(&g, 0, 9, &level_s, &iter_s, &queue_s) ?? unreachable;
+    const perfect_match = dinicMaxFlow(&g, 0, 9, level_s, iter_s, queue_s) ?? unreachable;
     expect_eq(perfect_match, 4 as i64);
 
     // Imperfect 4x4 bipartite graph where Hall's condition fails on {L2, L3} -> {R2} only
@@ -138,7 +138,7 @@ test("2. Bipartite maximum matching (4x4 perfect matching == 4 & constrained 4x4
     expect_eq(g2.addEdge(3, 7, 1), true);
     expect_eq(g2.addEdge(4, 7, 1), true);
 
-    const imperfect_match = dinicMaxFlow(&g2, 0, 9, &level_s, &iter_s, &queue_s) ?? unreachable;
+    const imperfect_match = dinicMaxFlow(&g2, 0, 9, level_s, iter_s, queue_s) ?? unreachable;
     expect_eq(imperfect_match, 3 as i64);
 });
 
@@ -173,7 +173,7 @@ test("3. Min-Cost Max-Flow (MCMF): multi-path optimal cost & residual reverse-ed
     let iq_s: []u8 = iq_buf[0..];
     let q_s: []usize = q_buf[0..];
 
-    const res = minCostMaxFlow(&g, 0, 3, &dist_s, &pn_s, &pe_s, &iq_s, &q_s) ?? unreachable;
+    const res = minCostMaxFlow(&g, 0, 3, dist_s, pn_s, pe_s, iq_s, q_s) ?? unreachable;
     expect_eq(res.flow, 4 as i64);
     expect_eq(res.cost, 20 as i64);
 
@@ -193,7 +193,7 @@ test("3. Min-Cost Max-Flow (MCMF): multi-path optimal cost & residual reverse-ed
     expect_eq(g2.addCostEdge(0, 2, 1, 5), true);
     expect_eq(g2.addCostEdge(1, 3, 1, 5), true);
 
-    const res2 = minCostMaxFlow(&g2, 0, 3, &dist_s, &pn_s, &pe_s, &iq_s, &q_s) ?? unreachable;
+    const res2 = minCostMaxFlow(&g2, 0, 3, dist_s, pn_s, pe_s, iq_s, q_s) ?? unreachable;
     expect_eq(res2.flow, 2 as i64);
     expect_eq(res2.cost, 10 as i64);
 });
@@ -219,12 +219,12 @@ test("4. Anti-parallel edges, zero-capacity edges, self-loops & disconnected gra
     let iter_s: []i32 = iter_buf[0..];
     let queue_s: []usize = queue_buf[0..];
 
-    const mf_disc = dinicMaxFlow(&g, 0, 3, &level_s, &iter_s, &queue_s) ?? unreachable;
+    const mf_disc = dinicMaxFlow(&g, 0, 3, level_s, iter_s, queue_s) ?? unreachable;
     expect_eq(mf_disc, 0 as i64);
 
     let reach_buf: [4]u8 = std.mem.zeroes([4]u8);
     let reach_s: []u8 = reach_buf[0..];
-    const s_cnt = minCutReachable(g, 0, &reach_s, &queue_s) ?? unreachable;
+    const s_cnt = minCutReachable(g, 0, reach_s, queue_s) ?? unreachable;
     expect_eq(s_cnt, 2 as usize);
     expect_eq(reach_buf[0], 1 as u8);
     expect_eq(reach_buf[1], 1 as u8);
@@ -234,7 +234,7 @@ test("4. Anti-parallel edges, zero-capacity edges, self-loops & disconnected gra
 
     // Now add a positive bridge 1 -> 2 (cap 6) and re-solve
     expect_eq(g.addEdge(1, 2, 6), true);
-    const mf_conn = dinicMaxFlow(&g, 0, 3, &level_s, &iter_s, &queue_s) ?? unreachable;
+    const mf_conn = dinicMaxFlow(&g, 0, 3, level_s, iter_s, queue_s) ?? unreachable;
     expect_eq(mf_conn, 6 as i64);
 });
 
@@ -268,20 +268,20 @@ test("5. Defensive validation: source==sink, out-of-range nodes, negative cap, e
     let queue_s: []usize = queue_buf[0..];
 
     // source == sink or out-of-range source/sink => null
-    expect_eq(dinicMaxFlow(&g, 0, 0, &level_s, &iter_s, &queue_s) == null, true);
-    expect_eq(dinicMaxFlow(&g, 0, 2, &level_s, &iter_s, &queue_s) == null, true);
-    expect_eq(dinicMaxFlow(&g, 2, 1, &level_s, &iter_s, &queue_s) == null, true);
+    expect_eq(dinicMaxFlow(&g, 0, 0, level_s, iter_s, queue_s) == null, true);
+    expect_eq(dinicMaxFlow(&g, 0, 2, level_s, iter_s, queue_s) == null, true);
+    expect_eq(dinicMaxFlow(&g, 2, 1, level_s, iter_s, queue_s) == null, true);
 
     // Undersized scratch slice => null
     let short_lvl: []i32 = level_buf[0..1];
-    expect_eq(dinicMaxFlow(&g, 0, 1, &short_lvl, &iter_s, &queue_s) == null, true);
+    expect_eq(dinicMaxFlow(&g, 0, 1, short_lvl, iter_s, queue_s) == null, true);
 
     // minCutReachable out-of-range source or undersized output => null
     let reach_buf: [2]u8 = std.mem.zeroes([2]u8);
     let reach_s: []u8 = reach_buf[0..];
     let short_reach: []u8 = reach_buf[0..1];
-    expect_eq(minCutReachable(g, 2, &reach_s, &queue_s) == null, true);
-    expect_eq(minCutReachable(g, 0, &short_reach, &queue_s) == null, true);
+    expect_eq(minCutReachable(g, 2, reach_s, queue_s) == null, true);
+    expect_eq(minCutReachable(g, 0, short_reach, queue_s) == null, true);
 
     // minCostMaxFlow invalid source==sink & undersized scratch => null
     let dist_buf: [2]i64 = std.mem.zeroes([2]i64);
@@ -294,11 +294,11 @@ test("5. Defensive validation: source==sink, out-of-range nodes, negative cap, e
     let iq_s: []u8 = iq_buf[0..];
     let short_dist: []i64 = dist_buf[0..1];
 
-    expect_eq(minCostMaxFlow(&g, 1, 1, &dist_s, &pn_s, &pe_s, &iq_s, &queue_s) == null, true);
-    expect_eq(minCostMaxFlow(&g, 0, 1, &short_dist, &pn_s, &pe_s, &iq_s, &queue_s) == null, true);
+    expect_eq(minCostMaxFlow(&g, 1, 1, dist_s, pn_s, pe_s, iq_s, queue_s) == null, true);
+    expect_eq(minCostMaxFlow(&g, 0, 1, short_dist, pn_s, pe_s, iq_s, queue_s) == null, true);
 
     // Valid call on the parallel edges (10 + 5 == 15) succeeds
-    const ok_flow = dinicMaxFlow(&g, 0, 1, &level_s, &iter_s, &queue_s) ?? unreachable;
+    const ok_flow = dinicMaxFlow(&g, 0, 1, level_s, iter_s, queue_s) ?? unreachable;
     expect_eq(ok_flow, 15 as i64);
 });
 
@@ -328,7 +328,7 @@ test("6. Large 64-bit capacities & FlowEdge.residual() accuracy without i32 over
     let iq_s: []u8 = iq_buf[0..];
     let q_s: []usize = q_buf[0..];
 
-    const res = minCostMaxFlow(&g, 0, 3, &dist_s, &pn_s, &pe_s, &iq_s, &q_s) ?? unreachable;
+    const res = minCostMaxFlow(&g, 0, 3, dist_s, pn_s, pe_s, iq_s, q_s) ?? unreachable;
     // Path 0->1->3: 7B * (2+3) = 35B; Path 0->2->3: 7B * (1+4) = 35B => flow 14B, cost 70B
     expect_eq(res.flow, 14000000000 as i64);
     expect_eq(res.cost, 70000000000 as i64);

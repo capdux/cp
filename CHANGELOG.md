@@ -350,3 +350,6 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 47a)
 - `cpc/src/codegen/{mod.rs,decl_class.rs,actor.rs,stmt.rs,expr/{ops.rs,call.rs}}`（已同步 `cpc_dev` 并原子部署 Release `cpc`）：识别 Zig 泛型类型构造器调用并置位 `in_type_expr_ctx` 使 `*T`/`*const T` 发射为指针类型而非 `(&T)`；追踪 `void_value_zig_maps` 使 `put(..., {})` 与 `void` 形参发射 `{}` 而非 `.{}`。
+
+### 修改 (Changed — 2026-12-18 Batch 48b)
+- `lib/crypto/{minisign,murmur3}.cp`、`lib/db/mvccStore.cp`、`lib/devops/migrate.cp`、`lib/graph/{maxflow,mst}.cp`、`lib/iot/mdns.cp`、`lib/mail/{address,index}.cp`、`lib/math/{markov,nelder,newton}.cp`、`lib/ml/{mds,naivebayes}.cp`、`lib/net/nbns.cp`、`lib/science/mol2.cp`、`lib/text/mermaid.cp` 与 18 个 `test_{mail_address,makefile_parse,marc,maxflow,md_links,mds,migrate,minisign,mpeg,mseed,mst,murmur3,mvcc,naivebayes,ndjson,nelder,newton,nfa_regex}_production_deep.cp`：修复 **Minisign 二进制算法头 `"Ed"` 规范 Bug**、**Mermaid `stateDiagram-v2` 引号规范**、`ndjson` Zig 0.17 `ObjectMap` 迁移与 17 个标准库文件，M/N 领域深度矩阵 **35/35 PASS**（原 12/35）。

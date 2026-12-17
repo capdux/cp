@@ -274,3 +274,5 @@ export struct MailboxListIter {
         return null;
     }
 }
+
+export type MailAddress = Mailbox;

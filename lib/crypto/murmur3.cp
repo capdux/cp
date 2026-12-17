@@ -49,7 +49,7 @@ pub const Murmur3_32Stream = struct {
         return Murmur3_32Stream{
             .h1 = seed,
             .total_len = 0,
-            .buf = [ 0, 0, 0, 0 ],
+            .buf = std.mem.zeroes([4]u8),
             .buf_len = 0,
         };
     }
@@ -78,7 +78,7 @@ pub const Murmur3_32Stream = struct {
             }
         }
         while (pos + 4 <= data.len) : (pos += 4) {
-            _.mixBlock(std.mem.readInt(u32, data[pos .. pos + 4], .little));
+            _.mixBlock(std.mem.readInt(u32, data[pos..][0..4], .little));
         }
         if (pos < data.len) {
             const rem = data.len - pos;
@@ -116,7 +116,7 @@ pub const Murmur3_128Stream = struct {
             .h1 = s,
             .h2 = s,
             .total_len = 0,
-            .buf = [ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 ],
+            .buf = std.mem.zeroes([16]u8),
             .buf_len = 0,
         };
     }
@@ -156,8 +156,8 @@ pub const Murmur3_128Stream = struct {
             }
         }
         while (pos + 16 <= data.len) : (pos += 16) {
-            const k1 = std.mem.readInt(u64, data[pos .. pos + 8], .little);
-            const k2 = std.mem.readInt(u64, data[pos + 8 .. pos + 16], .little);
+            const k1 = std.mem.readInt(u64, data[pos..][0..8], .little);
+            const k2 = std.mem.readInt(u64, data[pos + 8 ..][0..8], .little);
             _.mixBlock(k1, k2);
         }
         if (pos < data.len) {

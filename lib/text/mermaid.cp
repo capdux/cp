@@ -1090,9 +1090,9 @@ pub struct StateBuilder {
             switch (item.kind) {
                 .StateDecl => {
                     appendIndent(alloc, *buf, indent)?;
-                    appendSlice(alloc, *buf, "state ")?;
-                    appendSafeLabel(alloc, *buf, item.text)?;
-                    appendSlice(alloc, *buf, " as ")?;
+                    appendSlice(alloc, *buf, "state \"")?;
+                    appendEscapedLabelBody(alloc, *buf, item.text)?;
+                    appendSlice(alloc, *buf, "\" as ")?;
                     appendSlice(alloc, *buf, item.a)?;
                     appendByte(alloc, *buf, '\n')?;
                 },
@@ -1111,8 +1111,9 @@ pub struct StateBuilder {
                     appendIndent(alloc, *buf, indent)?;
                     appendSlice(alloc, *buf, "state ")?;
                     if (item.text.len > 0) {
-                        appendSafeLabel(alloc, *buf, item.text)?;
-                        appendSlice(alloc, *buf, " as ")?;
+                        appendByte(alloc, *buf, '"')?;
+                        appendEscapedLabelBody(alloc, *buf, item.text)?;
+                        appendSlice(alloc, *buf, "\" as ")?;
                     }
                     appendSlice(alloc, *buf, item.a)?;
                     appendSlice(alloc, *buf, " {\n")?;

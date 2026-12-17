@@ -5,7 +5,7 @@ import { test, expect_eq } from "cap:test";
 import { MvccStore, MvccError, TxnState } from "cap:db";
 import cap from "cap";
 
-test("mvcc snapshot isolation repeatable read and read-your-own-writes") {
+test("mvcc snapshot isolation repeatable read and read-your-own-writes", () => {
     let store = MvccStore.init(std.testing.allocator);
     defer store.deinit();
 
@@ -48,9 +48,9 @@ test("mvcc snapshot isolation repeatable read and read-your-own-writes") {
     expect_eq(std.mem.eql(u8, t3.get("k1").?, "v2"), true);
     expect_eq(std.mem.eql(u8, t3.get("k2").?, "new_val"), true);
     * = try t3.commit();
-}
+});
 
-test("mvcc first-committer-wins write-write conflict detection") {
+test("mvcc first-committer-wins write-write conflict detection", () => {
     let store = MvccStore.init(std.testing.allocator);
     defer store.deinit();
 
@@ -87,9 +87,9 @@ test("mvcc first-committer-wins write-write conflict detection") {
     defer reader.deinit();
     expect_eq(std.mem.eql(u8, reader.get("balance").?, "150"), true);
     * = try reader.commit();
-}
+});
 
-test("mvcc delete tombstone readonly interception and explicit rollback") {
+test("mvcc delete tombstone readonly interception and explicit rollback", () => {
     let store = MvccStore.init(std.testing.allocator);
     defer store.deinit();
 
@@ -137,9 +137,9 @@ test("mvcc delete tombstone readonly interception and explicit rollback") {
     defer t_verify.deinit();
     expect_eq(t_verify.get("item") == null, true);
     * = try t_verify.commit();
-}
+});
 
-test("mvcc minActiveReadTs and gcVersions safe version pruning") {
+test("mvcc minActiveReadTs and gcVersions safe version pruning", () => {
     let store = MvccStore.init(std.testing.allocator);
     defer store.deinit();
 
@@ -192,9 +192,9 @@ test("mvcc minActiveReadTs and gcVersions safe version pruning") {
     defer final_reader.deinit();
     expect_eq(std.mem.eql(u8, final_reader.get("doc").?, "v4"), true);
     * = try final_reader.commit();
-}
+});
 
-test("mvcc cap.mvcc dynamic mount and zero-leak check") {
+test("mvcc cap.mvcc dynamic mount and zero-leak check", () => {
     let store = cap.db.MvccStore.init(std.testing.allocator);
     defer store.deinit();
 
@@ -208,4 +208,4 @@ test("mvcc cap.mvcc dynamic mount and zero-leak check") {
     defer r.deinit();
     expect_eq(std.mem.eql(u8, r.get("mount_key").?, "mount_val"), true);
     * = try r.commit();
-}
+});

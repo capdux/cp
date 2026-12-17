@@ -21,7 +21,7 @@ fn approxEq(a: f64, b: f64, eps: f64): bool {
 fn buildDenseMatrix(num_nodes: usize, edges: []const WeightedEdge, mat: *[]f64) {
     let i: usize = 0;
     while (i < num_nodes * num_nodes) {
-        mat.*[i] = MST_INF_WEIGHT;
+        mat[i] = MST_INF_WEIGHT;
         i += 1;
     }
     i = 0;
@@ -30,9 +30,9 @@ fn buildDenseMatrix(num_nodes: usize, edges: []const WeightedEdge, mat: *[]f64) 
         if (e.u != e.v) {
             const idx1 = e.u * num_nodes + e.v;
             const idx2 = e.v * num_nodes + e.u;
-            if (e.weight < mat.*[idx1]) {
-                mat.*[idx1] = e.weight;
-                mat.*[idx2] = e.weight;
+            if (e.weight < mat[idx1]) {
+                mat[idx1] = e.weight;
+                mat[idx2] = e.weight;
             }
         }
         i += 1;
@@ -67,20 +67,20 @@ test("1. CLRS 9-node classic graph: Kruskal & Dense Prim exact weight == 37.0 + 
     let o_s: []usize = order[0..];
     let out_s: []usize = out_idx[0..];
 
-    const k_res = kruskalMst(9, edges[0..], &p_s, &r_s, &o_s, &out_s) ?? unreachable;
+    const k_res = kruskalMst(9, edges[0..], p_s, r_s, o_s, out_s) ?? unreachable;
     expect_eq(k_res.isConnected, true);
     expect_eq(k_res.componentCount, 1 as usize);
     expect_eq(k_res.edgeCount, 8 as usize);
     expect_eq(approxEq(k_res.totalWeight, 37.0, 1e-9), true);
 
-    const chk = isValidSpanningTree(9, edges[0..], out_idx[0..k_res.edgeCount], &p_s, &r_s);
+    const chk = isValidSpanningTree(9, edges[0..], out_idx[0..k_res.edgeCount], p_s, r_s);
     expect_eq(chk.valid, true);
     expect_eq(approxEq(chk.totalWeight, 37.0, 1e-9), true);
 
     // Dense Prim verification on the exact same CLRS graph
     let mat: [81]f64 = std.mem.zeroes([81]f64);
     let mat_s: []f64 = mat[0..];
-    buildDenseMatrix(9, edges[0..], &mat_s);
+    buildDenseMatrix(9, edges[0..], mat_s);
 
     let min_w: [9]f64 = std.mem.zeroes([9]f64);
     let p_par: [9]i32 = std.mem.zeroes([9]i32);
@@ -91,7 +91,7 @@ test("1. CLRS 9-node classic graph: Kruskal & Dense Prim exact weight == 37.0 + 
     let im_s: []u8 = in_mst[0..];
     let po_s: []PrimEdge = prim_out[0..];
 
-    const p_res = primDenseMst(9, mat[0..], &mw_s, &pp_s, &im_s, &po_s) ?? unreachable;
+    const p_res = primDenseMst(9, mat[0..], mw_s, pp_s, im_s, po_s) ?? unreachable;
     expect_eq(p_res.isConnected, true);
     expect_eq(p_res.componentCount, 1 as usize);
     expect_eq(p_res.edgeCount, 8 as usize);
@@ -118,20 +118,20 @@ test("2. Disconnected graph Minimum Spanning Forest: exact componentCount == 3 (
     let o_s: []usize = order[0..];
     let out_s: []usize = out_idx[0..];
 
-    const k_res = kruskalMst(6, edges[0..], &p_s, &r_s, &o_s, &out_s) ?? unreachable;
+    const k_res = kruskalMst(6, edges[0..], p_s, r_s, o_s, out_s) ?? unreachable;
     expect_eq(k_res.isConnected, false);
     expect_eq(k_res.componentCount, 3 as usize);
     expect_eq(k_res.edgeCount, 3 as usize);
     expect_eq(approxEq(k_res.totalWeight, 8.0, 1e-9), true);
 
     // Forest is NOT a connected spanning tree
-    const chk = isValidSpanningTree(6, edges[0..], out_idx[0..k_res.edgeCount], &p_s, &r_s);
+    const chk = isValidSpanningTree(6, edges[0..], out_idx[0..k_res.edgeCount], p_s, r_s);
     expect_eq(chk.valid, false);
 
     // Dense Prim produces identical forest summary
     let mat: [36]f64 = std.mem.zeroes([36]f64);
     let mat_s: []f64 = mat[0..];
-    buildDenseMatrix(6, edges[0..], &mat_s);
+    buildDenseMatrix(6, edges[0..], mat_s);
 
     let min_w: [6]f64 = std.mem.zeroes([6]f64);
     let p_par: [6]i32 = std.mem.zeroes([6]i32);
@@ -142,7 +142,7 @@ test("2. Disconnected graph Minimum Spanning Forest: exact componentCount == 3 (
     let im_s: []u8 = in_mst[0..];
     let po_s: []PrimEdge = prim_out[0..];
 
-    const p_res = primDenseMst(6, mat[0..], &mw_s, &pp_s, &im_s, &po_s) ?? unreachable;
+    const p_res = primDenseMst(6, mat[0..], mw_s, pp_s, im_s, po_s) ?? unreachable;
     expect_eq(p_res.isConnected, false);
     expect_eq(p_res.componentCount, 3 as usize);
     expect_eq(p_res.edgeCount, 3 as usize);
@@ -170,20 +170,20 @@ test("3. Negative weights, zero weights, parallel edges & self-loops", () => {
     let o_s: []usize = order[0..];
     let out_s: []usize = out_idx[0..];
 
-    const k_res = kruskalMst(4, edges[0..], &p_s, &r_s, &o_s, &out_s) ?? unreachable;
+    const k_res = kruskalMst(4, edges[0..], p_s, r_s, o_s, out_s) ?? unreachable;
     // Optimal MST: (-3.5) + 0.0 + (-2.5) = -6.0
     expect_eq(k_res.isConnected, true);
     expect_eq(k_res.edgeCount, 3 as usize);
     expect_eq(approxEq(k_res.totalWeight, -6.0, 1e-9), true);
 
-    const chk = isValidSpanningTree(4, edges[0..], out_idx[0..k_res.edgeCount], &p_s, &r_s);
+    const chk = isValidSpanningTree(4, edges[0..], out_idx[0..k_res.edgeCount], p_s, r_s);
     expect_eq(chk.valid, true);
     expect_eq(approxEq(chk.totalWeight, -6.0, 1e-9), true);
 
     // Dense Prim matches exact -6.0 total weight
     let mat: [16]f64 = std.mem.zeroes([16]f64);
     let mat_s: []f64 = mat[0..];
-    buildDenseMatrix(4, edges[0..], &mat_s);
+    buildDenseMatrix(4, edges[0..], mat_s);
 
     let min_w: [4]f64 = std.mem.zeroes([4]f64);
     let p_par: [4]i32 = std.mem.zeroes([4]i32);
@@ -194,7 +194,7 @@ test("3. Negative weights, zero weights, parallel edges & self-loops", () => {
     let im_s: []u8 = in_mst[0..];
     let po_s: []PrimEdge = prim_out[0..];
 
-    const p_res = primDenseMst(4, mat[0..], &mw_s, &pp_s, &im_s, &po_s) ?? unreachable;
+    const p_res = primDenseMst(4, mat[0..], mw_s, pp_s, im_s, po_s) ?? unreachable;
     expect_eq(p_res.isConnected, true);
     expect_eq(approxEq(p_res.totalWeight, -6.0, 1e-9), true);
 });
@@ -218,19 +218,19 @@ test("4. Maximum Spanning Tree verification & cycle rejection in isValidSpanning
     let o_s: []usize = order[0..];
     let out_s: []usize = out_idx[0..];
 
-    const max_res = maxSpanningTree(4, edges[0..], &p_s, &r_s, &o_s, &out_s) ?? unreachable;
+    const max_res = maxSpanningTree(4, edges[0..], p_s, r_s, o_s, out_s) ?? unreachable;
     // Optimal MaxST: (1,2)=10 + (0,2)=9 + (2,3)=8 => 27.0
     expect_eq(max_res.isConnected, true);
     expect_eq(max_res.edgeCount, 3 as usize);
     expect_eq(approxEq(max_res.totalWeight, 27.0, 1e-9), true);
 
-    const chk = isValidSpanningTree(4, edges[0..], out_idx[0..max_res.edgeCount], &p_s, &r_s);
+    const chk = isValidSpanningTree(4, edges[0..], out_idx[0..max_res.edgeCount], p_s, r_s);
     expect_eq(chk.valid, true);
     expect_eq(approxEq(chk.totalWeight, 27.0, 1e-9), true);
 
     // Manually construct a cyclic 3-edge subset on {0, 1, 2} (missing vertex 3) -> must be invalid
     const cyclic_indices = [0 as usize, 1 as usize, 4 as usize];
-    const bad_chk = isValidSpanningTree(4, edges[0..], cyclic_indices[0..], &p_s, &r_s);
+    const bad_chk = isValidSpanningTree(4, edges[0..], cyclic_indices[0..], p_s, r_s);
     expect_eq(bad_chk.valid, false);
 });
 
@@ -271,17 +271,17 @@ test("5. Medium-scale deterministic 24-node graph: Kruskal vs Dense Prim exact c
     let o_s: []usize = order[0..];
     let out_s: []usize = out_idx[0..];
 
-    const k_res = kruskalMst(n, edges[0..e_cnt], &p_s, &r_s, &o_s, &out_s) ?? unreachable;
+    const k_res = kruskalMst(n, edges[0..e_cnt], p_s, r_s, o_s, out_s) ?? unreachable;
     expect_eq(k_res.isConnected, true);
     expect_eq(k_res.edgeCount, 23 as usize);
 
-    const chk = isValidSpanningTree(n, edges[0..e_cnt], out_idx[0..k_res.edgeCount], &p_s, &r_s);
+    const chk = isValidSpanningTree(n, edges[0..e_cnt], out_idx[0..k_res.edgeCount], p_s, r_s);
     expect_eq(chk.valid, true);
     expect_eq(approxEq(chk.totalWeight, k_res.totalWeight, 1e-9), true);
 
     let mat: [576]f64 = std.mem.zeroes([576]f64);
     let mat_s: []f64 = mat[0..];
-    buildDenseMatrix(n, edges[0..e_cnt], &mat_s);
+    buildDenseMatrix(n, edges[0..e_cnt], mat_s);
 
     let min_w: [24]f64 = std.mem.zeroes([24]f64);
     let p_par: [24]i32 = std.mem.zeroes([24]i32);
@@ -292,7 +292,7 @@ test("5. Medium-scale deterministic 24-node graph: Kruskal vs Dense Prim exact c
     let im_s: []u8 = in_mst[0..];
     let po_s: []PrimEdge = prim_out[0..];
 
-    const p_res = primDenseMst(n, mat[0..], &mw_s, &pp_s, &im_s, &po_s) ?? unreachable;
+    const p_res = primDenseMst(n, mat[0..], mw_s, pp_s, im_s, po_s) ?? unreachable;
     expect_eq(p_res.isConnected, true);
     expect_eq(p_res.edgeCount, 23 as usize);
     expect_eq(approxEq(p_res.totalWeight, k_res.totalWeight, 1e-9), true);
@@ -310,30 +310,30 @@ test("6. Defensive edge cases: empty graph, single node, out-of-range vertices, 
     const empty_edges: [0]WeightedEdge = [];
 
     // Empty graph (0 nodes)
-    const empty_res = kruskalMst(0, empty_edges[0..], &p_s, &r_s, &o_s, &out_s) ?? unreachable;
+    const empty_res = kruskalMst(0, empty_edges[0..], p_s, r_s, o_s, out_s) ?? unreachable;
     expect_eq(empty_res.edgeCount, 0 as usize);
     expect_eq(empty_res.componentCount, 0 as usize);
     expect_eq(empty_res.isConnected, false);
 
     // Single node (1 node, 0 edges): connected trivial tree
-    const single_res = kruskalMst(1, empty_edges[0..], &p_s, &r_s, &o_s, &out_s) ?? unreachable;
+    const single_res = kruskalMst(1, empty_edges[0..], p_s, r_s, o_s, out_s) ?? unreachable;
     expect_eq(single_res.edgeCount, 0 as usize);
     expect_eq(single_res.componentCount, 1 as usize);
     expect_eq(single_res.isConnected, true);
 
-    const single_chk = isValidSpanningTree(1, empty_edges[0..], out_idx[0..0], &p_s, &r_s);
+    const single_chk = isValidSpanningTree(1, empty_edges[0..], out_idx[0..0], p_s, r_s);
     expect_eq(single_chk.valid, true);
 
     // Out-of-range vertex in edge list => null
     const bad_edges = [WeightedEdge.init(0, 5, 1.0, 0)];
-    expect_eq(kruskalMst(3, bad_edges[0..], &p_s, &r_s, &o_s, &out_s) == null, true);
+    expect_eq(kruskalMst(3, bad_edges[0..], p_s, r_s, o_s, out_s) == null, true);
 
     // Undersized scratch/output buffers => null
     let short_p: []usize = parent[0..2];
     let short_out: []usize = out_idx[0..1];
     const ok_edges = [WeightedEdge.init(0, 1, 1.0, 0), WeightedEdge.init(1, 2, 2.0, 1)];
-    expect_eq(kruskalMst(3, ok_edges[0..], &short_p, &r_s, &o_s, &out_s) == null, true);
-    expect_eq(kruskalMst(3, ok_edges[0..], &p_s, &r_s, &o_s, &short_out) == null, true);
+    expect_eq(kruskalMst(3, ok_edges[0..], short_p, r_s, o_s, out_s) == null, true);
+    expect_eq(kruskalMst(3, ok_edges[0..], p_s, r_s, o_s, short_out) == null, true);
 
     // DisjointSet direct operations & bounds check
     let dsu = DisjointSet.init(4, parent[0..], rank[0..]) ?? unreachable;

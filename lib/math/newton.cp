@@ -255,7 +255,7 @@ fn computeJacobianCentral(
 
         // Forward evaluation: store f(x + h e_j) in column j of jac
         x_trial[j] = xj + h;
-        f(x_trial[0..n], *f_view);
+        f(x_trial[0..n], f_view);
         evals.* += 1;
         if (!isAllFinite(f_view, m)) {
             return false;
@@ -268,7 +268,7 @@ fn computeJacobianCentral(
 
         // Backward evaluation: (f(x + h e_j) - f(x - h e_j)) / (2 h)
         x_trial[j] = xj - h;
-        f(x_trial[0..n], *f_view);
+        f(x_trial[0..n], f_view);
         evals.* += 1;
         if (!isAllFinite(f_view, m)) {
             return false;
@@ -301,7 +301,7 @@ pub fn newtonSystem(
     ws: *NewtonWorkspace,
 ): NewtonResult? {
     const n = x0.len;
-    if (n == 0 || x_out.*.len < n) {
+    if (n == 0 || x_out.len < n) {
         return null;
     }
     if (!isFinite(cfg.tol_f) || cfg.tol_f < 0.0 || !isFinite(cfg.tol_x) || cfg.tol_x < 0.0) {
@@ -322,7 +322,7 @@ pub fn newtonSystem(
 
     let i_init: usize = 0;
     while (i_init < n) {
-        x_out.*[i_init] = x0[i_init];
+        x_out[i_init] = x0[i_init];
         i_init += 1;
     }
 
@@ -330,7 +330,7 @@ pub fn newtonSystem(
     let fx_trial_view: []f64 = ws.*.fx_trial[0..n];
     let evals: usize = 0;
 
-    f(x_out.*[0..n], *fx_view);
+    f(x_out[0..n], fx_view);
     evals += 1;
     if (!isAllFinite(fx_view, n)) {
         return null;
@@ -347,7 +347,7 @@ pub fn newtonSystem(
 
         if (!computeJacobianCentral(
             f,
-            x_out.*[0..n],
+            x_out[0..n],
             n,
             n,
             cfg.fd_eps,
@@ -378,10 +378,10 @@ pub fn newtonSystem(
         while (bt <= cfg.max_backtrack) {
             let j: usize = 0;
             while (j < n) {
-                ws.*.x_trial[j] = x_out.*[j] + alpha * ws.*.dx[j];
+                ws.*.x_trial[j] = x_out[j] + alpha * ws.*.dx[j];
                 j += 1;
             }
-            f(ws.*.x_trial[0..n], *fx_trial_view);
+            f(ws.*.x_trial[0..n], fx_trial_view);
             evals += 1;
             if (isAllFinite(fx_trial_view, n)) {
                 trial_norm = l2Norm(fx_trial_view, n);
@@ -400,7 +400,7 @@ pub fn newtonSystem(
 
         let u: usize = 0;
         while (u < n) {
-            x_out.*[u] = ws.*.x_trial[u];
+            x_out[u] = ws.*.x_trial[u];
             fx_view[u] = fx_trial_view[u];
             u += 1;
         }
@@ -408,7 +408,7 @@ pub fn newtonSystem(
         iters += 1;
 
         const step_norm = alpha * l2Norm(ws.*.dx, n);
-        const x_norm = l2Norm(x_out.*, n);
+        const x_norm = l2Norm(x_out, n);
         if (norm_f <= cfg.tol_f || (step_norm <= cfg.tol_x * (1.0 + x_norm) && norm_f <= cfg.tol_f * 1.0e4)) {
             converged = true;
             break;
@@ -439,7 +439,7 @@ pub fn levenbergMarquardt(
     ws: *LmWorkspace,
 ): LmResult? {
     const n = x0.len;
-    if (n == 0 || m < n || x_out.*.len < n) {
+    if (n == 0 || m < n || x_out.len < n) {
         return null;
     }
     if (!isFinite(cfg.tol_r) || cfg.tol_r < 0.0 || !isFinite(cfg.tol_x) || cfg.tol_x < 0.0) {
@@ -460,7 +460,7 @@ pub fn levenbergMarquardt(
 
     let i_init: usize = 0;
     while (i_init < n) {
-        x_out.*[i_init] = x0[i_init];
+        x_out[i_init] = x0[i_init];
         i_init += 1;
     }
 
@@ -468,7 +468,7 @@ pub fn levenbergMarquardt(
     let r_trial_view: []f64 = ws.*.r_trial[0..m];
     let evals: usize = 0;
 
-    r_fn(x_out.*[0..n], *r_view);
+    r_fn(x_out[0..n], r_view);
     evals += 1;
     if (!isAllFinite(r_view, m)) {
         return null;
@@ -488,7 +488,7 @@ pub fn levenbergMarquardt(
 
         if (!computeJacobianCentral(
             r_fn,
-            x_out.*[0..n],
+            x_out[0..n],
             m,
             n,
             cfg.fd_eps,
@@ -552,10 +552,10 @@ pub fn levenbergMarquardt(
             if (solveLinearSystem(ws.*.jtj, ws.*.jtr[0..n], ws.*.dx, ws.*.piv, n)) {
                 let k: usize = 0;
                 while (k < n) {
-                    ws.*.x_trial[k] = x_out.*[k] + ws.*.dx[k];
+                    ws.*.x_trial[k] = x_out[k] + ws.*.dx[k];
                     k += 1;
                 }
-                r_fn(ws.*.x_trial[0..n], *r_trial_view);
+                r_fn(ws.*.x_trial[0..n], r_trial_view);
                 evals += 1;
                 if (isAllFinite(r_trial_view, m)) {
                     const trial_norm = l2Norm(r_trial_view, m);
@@ -563,7 +563,7 @@ pub fn levenbergMarquardt(
                     if (trial_cost < cost) {
                         let u: usize = 0;
                         while (u < n) {
-                            x_out.*[u] = ws.*.x_trial[u];
+                            x_out[u] = ws.*.x_trial[u];
                             u += 1;
                         }
                         let ur: usize = 0;
@@ -579,7 +579,7 @@ pub fn levenbergMarquardt(
                         iters += 1;
 
                         const dx_norm = l2Norm(ws.*.dx, n);
-                        const x_norm = l2Norm(x_out.*, n);
+                        const x_norm = l2Norm(x_out, n);
                         if (norm_r <= cfg.tol_r || dx_norm <= cfg.tol_x * (1.0 + x_norm)) {
                             converged = true;
                         }

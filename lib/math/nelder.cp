@@ -102,7 +102,7 @@ pub fn nelderMead(
     ws: *NelderWorkspace,
 ): NelderResult? {
     const n = x0.len;
-    if (n == 0 || x_out.*.len < n) {
+    if (n == 0 || x_out.len < n) {
         return null;
     }
     const nv = n + 1;
@@ -351,7 +351,7 @@ pub fn nelderMead(
     const f_off = final_best * n;
     j = 0;
     while (j < n) {
-        x_out.*[j] = ws.simplex[f_off + j];
+        x_out[j] = ws.simplex[f_off + j];
         j += 1;
     }
 

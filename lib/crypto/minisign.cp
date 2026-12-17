@@ -167,10 +167,10 @@ fn b64Decode(src: []const u8, out: *[]u8): usize? {
             if ((v1 & 0x0F) != 0) {
                 return null;
             }
-            if (out_pos + 1 > out.*.len) {
+            if (out_pos + 1 > out.len) {
                 return null;
             }
-            out.*[out_pos] = (v0 << 2) | (v1 >> 4);
+            out[out_pos] = (v0 << 2) | (v1 >> 4);
             out_pos += 1;
         } else if (c3 == '=') {
             if (!is_last) {
@@ -180,21 +180,21 @@ fn b64Decode(src: []const u8, out: *[]u8): usize? {
             if ((v2 & 0x03) != 0) {
                 return null;
             }
-            if (out_pos + 2 > out.*.len) {
+            if (out_pos + 2 > out.len) {
                 return null;
             }
-            out.*[out_pos] = (v0 << 2) | (v1 >> 4);
-            out.*[out_pos + 1] = ((v1 & 0x0F) << 4) | (v2 >> 2);
+            out[out_pos] = (v0 << 2) | (v1 >> 4);
+            out[out_pos + 1] = ((v1 & 0x0F) << 4) | (v2 >> 2);
             out_pos += 2;
         } else {
             const v2 = b64Val(c2) ?? return null;
             const v3 = b64Val(c3) ?? return null;
-            if (out_pos + 3 > out.*.len) {
+            if (out_pos + 3 > out.len) {
                 return null;
             }
-            out.*[out_pos] = (v0 << 2) | (v1 >> 4);
-            out.*[out_pos + 1] = ((v1 & 0x0F) << 4) | (v2 >> 2);
-            out.*[out_pos + 2] = ((v2 & 0x03) << 6) | v3;
+            out[out_pos] = (v0 << 2) | (v1 >> 4);
+            out[out_pos + 1] = ((v1 & 0x0F) << 4) | (v2 >> 2);
+            out[out_pos + 2] = ((v2 & 0x03) << 6) | v3;
             out_pos += 3;
         }
         i += 4;
@@ -205,7 +205,7 @@ fn b64Decode(src: []const u8, out: *[]u8): usize? {
 fn b64Encode(src: []const u8, out: *[]u8, pos: *usize): bool {
     const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     const needed: usize = ((src.len + 2) / 3) * 4;
-    if (out.*.len - pos.* < needed) {
+    if (out.len - pos.* < needed) {
         return false;
     }
 
@@ -214,10 +214,10 @@ fn b64Encode(src: []const u8, out: *[]u8, pos: *usize): bool {
         const b0 = src[i];
         const b1 = src[i + 1];
         const b2 = src[i + 2];
-        out.*[pos.*] = alphabet[((b0 >> 2) & 0x3F) as usize];
-        out.*[pos.* + 1] = alphabet[((((b0 & 0x03) << 4) | (b1 >> 4)) & 0x3F) as usize];
-        out.*[pos.* + 2] = alphabet[((((b1 & 0x0F) << 2) | (b2 >> 6)) & 0x3F) as usize];
-        out.*[pos.* + 3] = alphabet[(b2 & 0x3F) as usize];
+        out[pos.*] = alphabet[((b0 >> 2) & 0x3F) as usize];
+        out[pos.* + 1] = alphabet[((((b0 & 0x03) << 4) | (b1 >> 4)) & 0x3F) as usize];
+        out[pos.* + 2] = alphabet[((((b1 & 0x0F) << 2) | (b2 >> 6)) & 0x3F) as usize];
+        out[pos.* + 3] = alphabet[(b2 & 0x3F) as usize];
         pos.* += 4;
         i += 3;
     }
@@ -225,18 +225,18 @@ fn b64Encode(src: []const u8, out: *[]u8, pos: *usize): bool {
     const rem = src.len - i;
     if (rem == 1) {
         const b0 = src[i];
-        out.*[pos.*] = alphabet[((b0 >> 2) & 0x3F) as usize];
-        out.*[pos.* + 1] = alphabet[((b0 & 0x03) << 4) as usize];
-        out.*[pos.* + 2] = '=';
-        out.*[pos.* + 3] = '=';
+        out[pos.*] = alphabet[((b0 >> 2) & 0x3F) as usize];
+        out[pos.* + 1] = alphabet[((b0 & 0x03) << 4) as usize];
+        out[pos.* + 2] = '=';
+        out[pos.* + 3] = '=';
         pos.* += 4;
     } else if (rem == 2) {
         const b0 = src[i];
         const b1 = src[i + 1];
-        out.*[pos.*] = alphabet[((b0 >> 2) & 0x3F) as usize];
-        out.*[pos.* + 1] = alphabet[((((b0 & 0x03) << 4) | (b1 >> 4)) & 0x3F) as usize];
-        out.*[pos.* + 2] = alphabet[((b1 & 0x0F) << 2) as usize];
-        out.*[pos.* + 3] = '=';
+        out[pos.*] = alphabet[((b0 >> 2) & 0x3F) as usize];
+        out[pos.* + 1] = alphabet[((((b0 & 0x03) << 4) | (b1 >> 4)) & 0x3F) as usize];
+        out[pos.* + 2] = alphabet[((b1 & 0x0F) << 2) as usize];
+        out[pos.* + 3] = '=';
         pos.* += 4;
     }
 
@@ -244,12 +244,12 @@ fn b64Encode(src: []const u8, out: *[]u8, pos: *usize): bool {
 }
 
 fn appendBytes(out: *[]u8, pos: *usize, src: []const u8): bool {
-    if (out.*.len - pos.* < src.len) {
+    if (out.len - pos.* < src.len) {
         return false;
     }
     let i: usize = 0;
     while (i < src.len) {
-        out.*[pos.* + i] = src[i];
+        out[pos.* + i] = src[i];
         i += 1;
     }
     pos.* += src.len;
@@ -265,12 +265,12 @@ pub fn parseMinisignPublicKeyLine(b64: []const u8): MinisignPublicKey? {
     const trimmed = trimLineSpaces(b64);
     let bin: [42]u8 = undefined;
     let bin_slice: []u8 = bin[0..42];
-    const decoded_len = b64Decode(trimmed, *bin_slice) ?? return null;
+    const decoded_len = b64Decode(trimmed, bin_slice) ?? return null;
     if (decoded_len != MINISIGN_PUBKEY_BIN_LEN) {
         return null;
     }
-    // 严格校验公钥算法标识 "RW" (0x52 0x57)
-    if (bin[0] != 'R' || bin[1] != 'W') {
+    // 严格校验公钥算法标识 "Ed" (0x45 0x64，Base64 前缀为 "RW")
+    if (bin[0] != 'E' || bin[1] != 'd') {
         return null;
     }
 
@@ -316,7 +316,7 @@ pub fn parseMinisignSignature(text: []const u8): MinisignSignature? {
     const l2 = nextLine(text, l1.next_pos) ?? return null;
     let bin_sig: [74]u8 = undefined;
     let bin_sig_slice: []u8 = bin_sig[0..74];
-    const sig_len = b64Decode(trimLineSpaces(l2.line), *bin_sig_slice) ?? return null;
+    const sig_len = b64Decode(trimLineSpaces(l2.line), bin_sig_slice) ?? return null;
     if (sig_len != MINISIGN_SIG_BIN_LEN) {
         return null;
     }
@@ -366,7 +366,7 @@ pub fn parseMinisignSignature(text: []const u8): MinisignSignature? {
     }
 
     let global_slice: []u8 = global_signature[0..64];
-    const g_len = b64Decode(trimLineSpaces(l4.line), *global_slice) ?? return null;
+    const g_len = b64Decode(trimLineSpaces(l4.line), global_slice) ?? return null;
     if (g_len != MINISIGN_GLOBAL_SIG_BIN_LEN) {
         return null;
     }
@@ -391,8 +391,8 @@ pub fn formatMinisignPublicKey(
     out: *[]u8,
 ): usize? {
     let bin: [42]u8 = undefined;
-    bin[0] = 'R';
-    bin[1] = 'W';
+    bin[0] = 'E';
+    bin[1] = 'd';
     @memcpy(bin[2..10], key_id[0..8]);
     @memcpy(bin[10..42], pk[0..32]);
 

@@ -128,7 +128,7 @@ fn strEq(a: []const u8, b: []const u8): bool {
     return true;
 }
 
-test("marc: complete MARC 21 UTF-8 bibliographic record (001/008 + 020/100/245/264)") {
+test("marc: complete MARC 21 UTF-8 bibliographic record (001/008 + 020/100/245/264)", () => {
     let b = MarcBuilder {};
     b.addRawField("001", "ocn987654321");
     b.addRawField("008", "261121s2026    xxu           000 0 eng d");
@@ -203,9 +203,9 @@ test("marc: complete MARC 21 UTF-8 bibliographic record (001/008 + 020/100/245/2
     } else {
         expect_eq(true, false);
     }
-}
+});
 
-test("marc: control field subfields() empty & missing subfield returns null") {
+test("marc: control field subfields() empty & missing subfield returns null", () => {
     let b = MarcBuilder {};
     b.addRawField("001", "ctrl-001");
     b.addRawField("245", "00\x1FaOnly Title");
@@ -234,9 +234,9 @@ test("marc: control field subfields() empty & missing subfield returns null") {
     } else {
         expect_eq(true, false);
     }
-}
+});
 
-test("marc: MarcRecordIter multi-record concatenated .mrc stream (UTF-8 + MARC-8)") {
+test("marc: MarcRecordIter multi-record concatenated .mrc stream (UTF-8 + MARC-8)", () => {
     let b1 = MarcBuilder {};
     b1.addRawField("001", "REC-1");
     b1.addRawField("245", "10\x1FaFirst Book");
@@ -286,9 +286,9 @@ test("marc: MarcRecordIter multi-record concatenated .mrc stream (UTF-8 + MARC-8
     }
     expect_eq(seen, 2);
     expect_eq(recs.hasError(), false);
-}
+});
 
-test("marc: MarcSubfieldIter enumerates all subfields in order") {
+test("marc: MarcSubfieldIter enumerates all subfields in order", () => {
     const sf_raw = "\x1FaCity :\x1FbPublisher,\x1Fc2026.";
     let it = MarcSubfieldIter.init(sf_raw);
     let count: usize = 0;
@@ -306,9 +306,9 @@ test("marc: MarcSubfieldIter enumerates all subfields in order") {
         }
     }
     expect_eq(count, 3);
-}
+});
 
-test("marc: non-12B directory, missing 0x1D/0x1E terminators & out-of-bounds field_len guards") {
+test("marc: non-12B directory, missing 0x1D/0x1E terminators & out-of-bounds field_len guards", () => {
     let b = MarcBuilder {};
     b.addRawField("001", "12345");
     const valid = b.finish('a');
@@ -364,4 +364,4 @@ test("marc: non-12B directory, missing 0x1D/0x1E terminators & out-of-bounds fie
     } else {
         expect_eq(true, false);
     }
-}
+});

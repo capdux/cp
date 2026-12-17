@@ -9,7 +9,7 @@ import {
     percentEncodeUrl,
 } from "cap:markdown";
 
-test("Inline link, image, nested image-in-link, escaped brackets and code span skip") {
+test("Inline link, image, nested image-in-link, escaped brackets and code span skip", () => {
     const s1 = "Check [CP Lang](https://cp-lang.org)!";
     const l1 = parseInlineLinkOrImage(s1, 6).?;
     expect_eq(l1.kind == .inline_link, true);
@@ -38,9 +38,9 @@ test("Inline link, image, nested image-in-link, escaped brackets and code span s
     const l4 = parseInlineLinkOrImage(escaped, 0).?;
     expect_eq(std.mem.eql(u8, l4.text, "a\\]b `]` c"), true);
     expect_eq(std.mem.eql(u8, l4.dest, "https://ex.com"), true);
-}
+});
 
-test("Balanced parentheses URL, angle-bracket destination and 3 title quote styles") {
+test("Balanced parentheses URL, angle-bracket destination and 3 title quote styles", () => {
     // 平衡括号 URL
     const wiki = "[Wiki](https://en.wikipedia.org/wiki/Foo_(bar))";
     const lw = parseInlineLinkOrImage(wiki, 0).?;
@@ -61,9 +61,9 @@ test("Balanced parentheses URL, angle-bracket destination and 3 title quote styl
     const paren_q = "[Paren](https://ex.com (Paren Title))";
     const lp = parseInlineLinkOrImage(paren_q, 0).?;
     expect_eq(std.mem.eql(u8, lp.title, "Paren Title"), true);
-}
+});
 
-test("Full, collapsed and shortcut reference links") {
+test("Full, collapsed and shortcut reference links", () => {
     const full = "[Click Here][docs-ref]";
     const rf = parseInlineLinkOrImage(full, 0).?;
     expect_eq(rf.kind == .full_ref, true);
@@ -85,9 +85,9 @@ test("Full, collapsed and shortcut reference links") {
     expect_eq(std.mem.eql(u8, rs.text, "Shortcut"), true);
     expect_eq(std.mem.eql(u8, rs.dest, "Shortcut"), true);
     expect_eq(rs.end_pos, @as(usize, 10));
-}
+});
 
-test("CommonMark §6.5 URI and Email autolinks and invalid autolink guards") {
+test("CommonMark §6.5 URI and Email autolinks and invalid autolink guards", () => {
     const u1 = parseAutolink("<https://cp-lang.org/docs?a=1&b=2>", 0).?;
     expect_eq(u1.kind == .autolink_uri, true);
     expect_eq(u1.kind.isAutolink(), true);
@@ -106,9 +106,9 @@ test("CommonMark §6.5 URI and Email autolinks and invalid autolink guards") {
     expect_eq(parseAutolink("<user@a..b>", 0) == null, true);
     expect_eq(parseAutolink("<user@-bad.com>", 0) == null, true);
     expect_eq(parseAutolink("<https://unclosed", 0) == null, true);
-}
+});
 
-test("percentEncodeUrl preserves valid %XX and encodes spaces, non-ASCII and controls") {
+test("percentEncodeUrl preserves valid %XX and encodes spaces, non-ASCII and controls", () => {
     let buf: [128]u8 = [0; 128];
 
     // 空格编码为 %20，合法 %20 与 %E4%B8%AD 原样保留，孤立 % 编码为 %25
@@ -126,15 +126,15 @@ test("percentEncodeUrl preserves valid %XX and encodes spaces, non-ASCII and con
     // 缓冲不足返回 null
     let tiny: [4]u8 = [0; 4];
     expect_eq(percentEncodeUrl("a b c", tiny[0..4]) == null, true);
-}
+});
 
-test("Malformed link and boundary input guards") {
+test("Malformed link and boundary input guards", () => {
     expect_eq(parseInlineLinkOrImage("", 0) == null, true);
-    expect_eq(parseInlineLinkOrImage("[unclosed](https://ex.com)", 0) == null, true);
+    expect_eq(parseInlineLinkOrImage("[unclosed(https://ex.com)", 0) == null, true);
     expect_eq(parseInlineLinkOrImage("![unclosed](img.png", 0) == null, true);
     expect_eq(parseInlineLinkOrImage("![img](<bad\nurl>)", 0) == null, true);
     expect_eq(parseInlineLinkOrImage("![img](url \"unclosed)", 0) == null, true);
     expect_eq(parseInlineLinkOrImage("   ", 0) == null, true);
     expect_eq(parseInlineLinkOrImage("[   ]", 0) == null, true);
     expect_eq(parseInlineLinkOrImage("abc", 10) == null, true);
-}
+});

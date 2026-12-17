@@ -147,12 +147,12 @@ pub fn fitGaussianNb(
     if (!isFiniteF64(var_smoothing) || var_smoothing < 0.0) {
         return null;
     }
-    if (log_priors_out.*.len < num_classes || counts_out.*.len < num_classes) {
+    if (log_priors_out.len < num_classes || counts_out.len < num_classes) {
         return null;
     }
     if (
-        !checkMatrixBounds(means_out.*.len, num_classes, n_features) ||
-        !checkMatrixBounds(vars_out.*.len, num_classes, n_features)
+        !checkMatrixBounds(means_out.len, num_classes, n_features) ||
+        !checkMatrixBounds(vars_out.len, num_classes, n_features)
     ) {
         return null;
     }
@@ -163,10 +163,10 @@ pub fn fitGaussianNb(
         return null;
     }
 
-    let log_priors: []f64 = log_priors_out.*;
-    let means: []f64 = means_out.*;
-    let vars: []f64 = vars_out.*;
-    let counts: []usize = counts_out.*;
+    let log_priors: []f64 = log_priors_out;
+    let means: []f64 = means_out;
+    let vars: []f64 = vars_out;
+    let counts: []usize = counts_out;
 
     const total_params: usize = num_classes * n_features;
     let c: usize = 0;
@@ -284,7 +284,7 @@ pub fn gaussianNbPredictProba(
 ): bool {
     const k: usize = model.num_classes;
     const d: usize = model.num_features;
-    if (k == 0 || d == 0 || sample.len < d || proba_out.*.len < k) {
+    if (k == 0 || d == 0 || sample.len < d || proba_out.len < k) {
         return false;
     }
     if (
@@ -299,7 +299,7 @@ pub fn gaussianNbPredictProba(
         return false;
     }
 
-    let proba: []f64 = proba_out.*;
+    let proba: []f64 = proba_out;
     let c: usize = 0;
     while (c < k) {
         const prior: f64 = model.log_priors[c];
@@ -335,7 +335,7 @@ pub fn gaussianNbPredict(
     if (!gaussianNbPredictProba(model, sample, proba_scratch)) {
         return null;
     }
-    return argmaxSlice(proba_scratch.*, model.num_classes);
+    return argmaxSlice(proba_scratch, model.num_classes);
 }
 
 /// Fitted Multinomial Naive Bayes model backed by caller-provided parameter buffers.
@@ -368,10 +368,10 @@ pub fn fitMultinomialNb(
     if (!isFiniteF64(alpha) || alpha < 0.0) {
         return null;
     }
-    if (log_priors_out.*.len < num_classes || class_counts_s.*.len < num_classes) {
+    if (log_priors_out.len < num_classes || class_counts_s.len < num_classes) {
         return null;
     }
-    if (!checkMatrixBounds(feat_log_probs_out.*.len, num_classes, n_features)) {
+    if (!checkMatrixBounds(feat_log_probs_out.len, num_classes, n_features)) {
         return null;
     }
     if (!checkNonNegativeFinitePrefix(counts, n_samples * n_features)) {
@@ -381,9 +381,9 @@ pub fn fitMultinomialNb(
         return null;
     }
 
-    let log_priors: []f64 = log_priors_out.*;
-    let feat_log_probs: []f64 = feat_log_probs_out.*;
-    let class_counts: []usize = class_counts_s.*;
+    let log_priors: []f64 = log_priors_out;
+    let feat_log_probs: []f64 = feat_log_probs_out;
+    let class_counts: []usize = class_counts_s;
 
     const total_params: usize = num_classes * n_features;
     let c: usize = 0;
@@ -468,7 +468,7 @@ pub fn multinomialNbPredictProba(
 ): bool {
     const k: usize = model.num_classes;
     const d: usize = model.num_features;
-    if (k == 0 || d == 0 || sample.len < d || proba_out.*.len < k) {
+    if (k == 0 || d == 0 || sample.len < d || proba_out.len < k) {
         return false;
     }
     if (model.log_priors.len < k || !checkMatrixBounds(model.feature_log_probs.len, k, d)) {
@@ -478,7 +478,7 @@ pub fn multinomialNbPredictProba(
         return false;
     }
 
-    let proba: []f64 = proba_out.*;
+    let proba: []f64 = proba_out;
     let c: usize = 0;
     while (c < k) {
         const prior: f64 = model.log_priors[c];
@@ -518,7 +518,7 @@ pub fn multinomialNbPredict(
     if (!multinomialNbPredictProba(model, sample, proba_scratch)) {
         return null;
     }
-    return argmaxSlice(proba_scratch.*, model.num_classes);
+    return argmaxSlice(proba_scratch, model.num_classes);
 }
 
 /// Fitted Bernoulli Naive Bayes model backed by caller-provided parameter buffers.
@@ -555,12 +555,12 @@ pub fn fitBernoulliNb(
     if (!isFiniteF64(alpha) || alpha < 0.0 || !isFiniteF64(binarize_threshold)) {
         return null;
     }
-    if (log_priors_out.*.len < num_classes || class_counts_s.*.len < num_classes) {
+    if (log_priors_out.len < num_classes || class_counts_s.len < num_classes) {
         return null;
     }
     if (
-        !checkMatrixBounds(log_p1_out.*.len, num_classes, n_features) ||
-        !checkMatrixBounds(log_p0_out.*.len, num_classes, n_features)
+        !checkMatrixBounds(log_p1_out.len, num_classes, n_features) ||
+        !checkMatrixBounds(log_p0_out.len, num_classes, n_features)
     ) {
         return null;
     }
@@ -571,10 +571,10 @@ pub fn fitBernoulliNb(
         return null;
     }
 
-    let log_priors: []f64 = log_priors_out.*;
-    let log_p1: []f64 = log_p1_out.*;
-    let log_p0: []f64 = log_p0_out.*;
-    let class_counts: []usize = class_counts_s.*;
+    let log_priors: []f64 = log_priors_out;
+    let log_p1: []f64 = log_p1_out;
+    let log_p0: []f64 = log_p0_out;
+    let class_counts: []usize = class_counts_s;
 
     const total_params: usize = num_classes * n_features;
     let c: usize = 0;
@@ -660,7 +660,7 @@ pub fn bernoulliNbPredictProba(
 ): bool {
     const k: usize = model.num_classes;
     const d: usize = model.num_features;
-    if (k == 0 || d == 0 || sample.len < d || proba_out.*.len < k) {
+    if (k == 0 || d == 0 || sample.len < d || proba_out.len < k) {
         return false;
     }
     if (
@@ -674,7 +674,7 @@ pub fn bernoulliNbPredictProba(
         return false;
     }
 
-    let proba: []f64 = proba_out.*;
+    let proba: []f64 = proba_out;
     let c: usize = 0;
     while (c < k) {
         const prior: f64 = model.log_priors[c];
@@ -715,5 +715,5 @@ pub fn bernoulliNbPredict(
     if (!bernoulliNbPredictProba(model, sample, proba_scratch)) {
         return null;
     }
-    return argmaxSlice(proba_scratch.*, model.num_classes);
+    return argmaxSlice(proba_scratch, model.num_classes);
 }

@@ -333,3 +333,8 @@
 
 - **思路**：在 `call.rs`/`ops.rs` 对 `std.ArrayList*`/`std.AutoHashMap*` 等泛型构造器调用开启 `in_type_expr_ctx`，使 `*Node`/`*const Node` 正确降级为 Zig 指针类型；追踪 `void_value_zig_maps` 使 `put(..., {})` 与 `void` 形参精确输出 `{}` 且零影响空结构体 `.{}`。
 - **验证**：Release `cpc` 原子部署生效，`testCpcGenericPtrTypeArgAndVoidMap.cp` (3/3) + `test_jmespath` (5/5) + `test_hnsw` (5/5) 全绿，已提交推送。
+
+## 2026-12-18 (Batch 48b) — M/N Domain (MVCC/MCTS/Mermaid/Minisign/Murmur3/NDJSON/NFA) (35/35) 深度套件全绿
+
+- **思路**：清扫 35 个 M/N 领域深度套件（原 12/35 → **35/35 PASS**），捕获并修复 **Minisign 公钥二进制算法标识 `"Ed"`（0x45 0x64）规范 Bug** 与 **Mermaid `stateDiagram-v2` 描述引号 Bug**，完成 17 个标准库文件与 18 个测试套件加固。
+- **验证**：35 个深度套件联合跑测 **35/35 PASS**（30.8s），已提交推送。

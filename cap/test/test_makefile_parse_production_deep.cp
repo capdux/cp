@@ -10,7 +10,7 @@ import {
     isPhonyTarget,
 } from "cap:devops";
 
-test("makefile_parse: MakeVarIter parses =, :=, ::=, ?=, += and export/override prefixes") {
+test("makefile_parse: MakeVarIter parses =, :=, ::=, ?=, += and export/override prefixes", () => {
     const mk =
         "\xEF\xBB\xBF" ++
         "# build config\n" ++
@@ -52,9 +52,9 @@ test("makefile_parse: MakeVarIter parses =, :=, ::=, ?=, += and export/override 
 
     // 跳过 all: build 与 \t recipe 中的 FOO=bar
     expect_eq(it.next() == null, true);
-}
+});
 
-test("makefile_parse: MakeRuleIter extracts targets/deps while skipping vars, recipes and comments") {
+test("makefile_parse: MakeRuleIter extracts targets/deps while skipping vars, recipes and comments", () => {
     const mk =
         "CC := clang\n" ++
         ".PHONY: all test\n" ++
@@ -87,9 +87,9 @@ test("makefile_parse: MakeRuleIter extracts targets/deps while skipping vars, re
     expect_eq(r4.line_no, 6);
 
     expect_eq(it.next() == null, true);
-}
+});
 
-test("makefile_parse: isPhonyTarget scans multiple .PHONY declarations") {
+test("makefile_parse: isPhonyTarget scans multiple .PHONY declarations", () => {
     const mk =
         ".PHONY: all build\n" ++
         "all: build\n" ++
@@ -104,9 +104,9 @@ test("makefile_parse: isPhonyTarget scans multiple .PHONY declarations") {
     expect_eq(isPhonyTarget(mk, "fmt"), true);
     expect_eq(isPhonyTarget(mk, "dist"), false);
     expect_eq(isPhonyTarget(mk, ""), false);
-}
+});
 
-test("makefile_parse: CRLF line endings and escaped hash in values") {
+test("makefile_parse: CRLF line endings and escaped hash in values", () => {
     const mk = "TAG := v1\\#beta\r\nbuild: src/a.cp\r\n\techo ok\r\n";
 
     let vit = MakeVarIter.init(mk);
@@ -118,13 +118,13 @@ test("makefile_parse: CRLF line endings and escaped hash in values") {
     const r = rit.next().?;
     expect_eq(std.mem.eql(u8, r.target, "build"), true);
     expect_eq(std.mem.eql(u8, r.deps_raw, "src/a.cp"), true);
-}
+});
 
-test("makefile_parse: empty, comments-only and recipe-only inputs") {
+test("makefile_parse: empty, comments-only and recipe-only inputs", () => {
     const only_comments = "# comment\n\n\t@echo recipe_without_rule\n";
     let rit = MakeRuleIter.init(only_comments);
     let vit = MakeVarIter.init(only_comments);
     expect_eq(rit.next() == null, true);
     expect_eq(vit.next() == null, true);
     expect_eq(isPhonyTarget(only_comments, "all"), false);
-}
+});

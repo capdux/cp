@@ -19,22 +19,22 @@ fn absF64(x: f64): f64 {
 
 // 2D circle & hyperbola intersection: x^2 + y^2 = 4, x*y = 1
 fn circleHyperbola(x: []const f64, f_out: *[]f64) {
-    f_out.*[0] = x[0] * x[0] + x[1] * x[1] - 4.0;
-    f_out.*[1] = x[0] * x[1] - 1.0;
+    f_out[0] = x[0] * x[0] + x[1] * x[1] - 4.0;
+    f_out[1] = x[0] * x[1] - 1.0;
 }
 
 // 3D coupled nonlinear system (Burden & Faires)
 fn coupled3D(x: []const f64, f_out: *[]f64) {
     const pi: f64 = 3.14159265358979323846;
-    f_out.*[0] = 3.0 * x[0] - @cos(x[1] * x[2]) - 0.5;
-    f_out.*[1] = x[0] * x[0] - 81.0 * (x[1] + 0.1) * (x[1] + 0.1) + @sin(x[2]) + 1.06;
-    f_out.*[2] = @exp(0.0 - x[0] * x[1]) + 20.0 * x[2] + (10.0 * pi - 3.0) / 3.0;
+    f_out[0] = 3.0 * x[0] - @cos(x[1] * x[2]) - 0.5;
+    f_out[1] = x[0] * x[0] - 81.0 * (x[1] + 0.1) * (x[1] + 0.1) + @sin(x[2]) + 1.06;
+    f_out[2] = @exp(0.0 - x[0] * x[1]) + 20.0 * x[2] + (10.0 * pi - 3.0) / 3.0;
 }
 
 // Singular 2D system: parallel lines (rank-1 Jacobian everywhere)
 fn singular2D(x: []const f64, f_out: *[]f64) {
-    f_out.*[0] = x[0] + x[1] - 1.0;
-    f_out.*[1] = 2.0 * x[0] + 2.0 * x[1] - 3.0;
+    f_out[0] = x[0] + x[1] - 1.0;
+    f_out[1] = 2.0 * x[0] + 2.0 * x[1] - 3.0;
 }
 
 // Exponential decay residual: y(t) = a * exp(-b * t) + c
@@ -48,15 +48,15 @@ fn expDecayResidual(p: []const f64, r_out: *[]f64) {
         const t = (i as f64) * 0.5;
         const y_obs = a_true * @exp((0.0 - b_true) * t) + c_true;
         const y_pred = p[0] * @exp((0.0 - p[1]) * t) + p[2];
-        r_out.*[i] = y_pred - y_obs;
+        r_out[i] = y_pred - y_obs;
         i += 1;
     }
 }
 
 // Rosenbrock residual vector: r0 = 1 - x, r1 = 10 * (y - x^2), unique minimum at (1, 1)
 fn rosenbrockResidual(x: []const f64, r_out: *[]f64) {
-    r_out.*[0] = 1.0 - x[0];
-    r_out.*[1] = 10.0 * (x[1] - x[0] * x[0]);
+    r_out[0] = 1.0 - x[0];
+    r_out[1] = 10.0 * (x[1] - x[0] * x[0]);
 }
 
 // Wallis cubic: f(x) = x^3 - 2x - 5
@@ -98,7 +98,7 @@ test("1. 2D circle & hyperbola nonlinear system converges quadratically (< 1e-12
         piv: piv[0..],
     };
 
-    if (res := newtonSystem(circleHyperbola, x0[0..], *x_out, NewtonConfig.default(), *ws)) {
+    if (res := newtonSystem(circleHyperbola, x0[0..], x_out, NewtonConfig.default(), *ws)) {
         expect_eq(res.converged, true);
         expect_eq(res.residual_norm < 1.0e-12, true);
         expect_eq(res.iterations <= 15, true);
@@ -134,7 +134,7 @@ test("2. 3D coupled nonlinear system converges with Armijo damping", () => {
         piv: piv[0..],
     };
 
-    if (res := newtonSystem(coupled3D, x0[0..], *x_out, NewtonConfig.default(), *ws)) {
+    if (res := newtonSystem(coupled3D, x0[0..], x_out, NewtonConfig.default(), *ws)) {
         expect_eq(res.converged, true);
         expect_eq(res.residual_norm < 1.0e-11, true);
         // Known root is approximately (0.5, 0.0, -0.5235987756)
@@ -171,7 +171,7 @@ test("3. Levenberg-Marquardt recovers 3 parameters of exponential decay y = a*ex
         piv: piv[0..],
     };
 
-    if (res := levenbergMarquardt(expDecayResidual, 10, x0[0..], *x_out, LmConfig.default(), *ws)) {
+    if (res := levenbergMarquardt(expDecayResidual, 10, x0[0..], x_out, LmConfig.default(), *ws)) {
         expect_eq(res.converged, true);
         expect_eq(res.residual_norm < 1.0e-10, true);
         expect_eq(res.cost < 1.0e-20, true);
@@ -208,7 +208,7 @@ test("4. Levenberg-Marquardt solves Rosenbrock residual from (-1.2, 1.0) to (1.0
         piv: piv[0..],
     };
 
-    if (res := levenbergMarquardt(rosenbrockResidual, 2, x0[0..], *x_out, LmConfig.default(), *ws)) {
+    if (res := levenbergMarquardt(rosenbrockResidual, 2, x0[0..], x_out, LmConfig.default(), *ws)) {
         expect_eq(res.converged, true);
         expect_eq(res.residual_norm < 1.0e-10, true);
         expect_eq(absF64(x_out[0] - 1.0) < 1.0e-9, true);
@@ -271,11 +271,11 @@ test("6. Boundary defense: n == 0, m < n, singular Jacobian, short buffers, NaN 
 
     const ncfg = NewtonConfig.default();
     // n == 0, NaN x0, singular Jacobian, short workspace
-    expect_eq(newtonSystem(circleHyperbola, x0[0..0], *x_out, ncfg, *ws_ok) == null, true);
-    expect_eq(newtonSystem(circleHyperbola, x_nan[0..], *x_out, ncfg, *ws_ok) == null, true);
-    expect_eq(newtonSystem(singular2D, x0[0..], *x_out, ncfg, *ws_ok) == null, true);
-    expect_eq(newtonSystem(circleHyperbola, x0[0..], *x_out, ncfg, *ws_short_jac) == null, true);
-    expect_eq(newtonSystem(circleHyperbola, x0[0..], *x_out, ncfg, *ws_short_piv) == null, true);
+    expect_eq(newtonSystem(circleHyperbola, x0[0..0], x_out, ncfg, *ws_ok) == null, true);
+    expect_eq(newtonSystem(circleHyperbola, x_nan[0..], x_out, ncfg, *ws_ok) == null, true);
+    expect_eq(newtonSystem(singular2D, x0[0..], x_out, ncfg, *ws_ok) == null, true);
+    expect_eq(newtonSystem(circleHyperbola, x0[0..], x_out, ncfg, *ws_short_jac) == null, true);
+    expect_eq(newtonSystem(circleHyperbola, x0[0..], x_out, ncfg, *ws_short_piv) == null, true);
 
     // LM boundary: m < n, n == 0, short workspace, NaN x0
     let r: [2]f64 = [0.0; 2];
@@ -291,10 +291,10 @@ test("6. Boundary defense: n == 0, m < n, singular Jacobian, short buffers, NaN 
         jtr: jtr[0..], dx: dx[0..], x_trial: xt[0..], piv: piv[0..],
     };
     const lcfg = LmConfig.default();
-    expect_eq(levenbergMarquardt(rosenbrockResidual, 1, x0[0..], *x_out, lcfg, *lm_ws_ok) == null, true);
-    expect_eq(levenbergMarquardt(rosenbrockResidual, 2, x0[0..0], *x_out, lcfg, *lm_ws_ok) == null, true);
-    expect_eq(levenbergMarquardt(rosenbrockResidual, 2, x_nan[0..], *x_out, lcfg, *lm_ws_ok) == null, true);
-    expect_eq(levenbergMarquardt(rosenbrockResidual, 2, x0[0..], *x_out, lcfg, *lm_ws_short) == null, true);
+    expect_eq(levenbergMarquardt(rosenbrockResidual, 1, x0[0..], x_out, lcfg, *lm_ws_ok) == null, true);
+    expect_eq(levenbergMarquardt(rosenbrockResidual, 2, x0[0..0], x_out, lcfg, *lm_ws_ok) == null, true);
+    expect_eq(levenbergMarquardt(rosenbrockResidual, 2, x_nan[0..], x_out, lcfg, *lm_ws_ok) == null, true);
+    expect_eq(levenbergMarquardt(rosenbrockResidual, 2, x0[0..], x_out, lcfg, *lm_ws_short) == null, true);
 
     // 1D boundary: zero derivative, flat secant, NaN, max_iter == 0
     expect_eq(newton1D(parabolaF, parabolaDf, 0.0, 1.0e-12, 20) == null, true);

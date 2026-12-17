@@ -154,19 +154,19 @@ fn siftDownEdgeOrder(
             break;
         }
         let swap_idx = root;
-        if (edgeComesAfter(edges, order.*[left], order.*[swap_idx], descending)) {
+        if (edgeComesAfter(edges, order[left], order[swap_idx], descending)) {
             swap_idx = left;
         }
         const right = left + 1;
-        if (right < end && edgeComesAfter(edges, order.*[right], order.*[swap_idx], descending)) {
+        if (right < end && edgeComesAfter(edges, order[right], order[swap_idx], descending)) {
             swap_idx = right;
         }
         if (swap_idx == root) {
             break;
         }
-        const tmp = order.*[root];
-        order.*[root] = order.*[swap_idx];
-        order.*[swap_idx] = tmp;
+        const tmp = order[root];
+        order[root] = order[swap_idx];
+        order[swap_idx] = tmp;
         root = swap_idx;
     }
 }
@@ -190,9 +190,9 @@ fn sortEdgeIndices(
     let end: usize = n;
     while (end > 1) {
         end -= 1;
-        const tmp = order.*[0];
-        order.*[0] = order.*[end];
-        order.*[end] = tmp;
+        const tmp = order[0];
+        order[0] = order[end];
+        order[end] = tmp;
         siftDownEdgeOrder(edges, order, 0, end, descending);
     }
 }
@@ -206,13 +206,13 @@ fn kruskalSolve(
     selectedEdgesOut: *[]usize,
     descending: bool,
 ): MstResult? {
-    if (parent_scratch.*.len < num_nodes || rank_scratch.*.len < num_nodes) {
+    if (parent_scratch.len < num_nodes || rank_scratch.len < num_nodes) {
         return null;
     }
-    if (order_scratch.*.len < edges.len) {
+    if (order_scratch.len < edges.len) {
         return null;
     }
-    if (num_nodes > 0 && selectedEdgesOut.*.len < num_nodes - 1) {
+    if (num_nodes > 0 && selectedEdgesOut.len < num_nodes - 1) {
         return null;
     }
 
@@ -223,7 +223,7 @@ fn kruskalSolve(
         if (e.u >= num_nodes || e.v >= num_nodes || e.weight != e.weight) {
             return null;
         }
-        order_scratch.*[i] = i;
+        order_scratch[i] = i;
         i += 1;
     }
 
@@ -238,16 +238,16 @@ fn kruskalSolve(
 
     sortEdgeIndices(edges, order_scratch, edges.len, descending);
 
-    let dsu = DisjointSet.init(num_nodes, parent_scratch.*, rank_scratch.*) ?? return null;
+    let dsu = DisjointSet.init(num_nodes, parent_scratch, rank_scratch) ?? return null;
     let total_weight: f64 = 0.0;
     let selected: usize = 0;
 
     i = 0;
     while (i < edges.len && selected + 1 < num_nodes) {
-        const edge_idx = order_scratch.*[i];
+        const edge_idx = order_scratch[i];
         const e = edges[edge_idx];
         if (e.u != e.v && dsu.unite(e.u, e.v)) {
-            selectedEdgesOut.*[selected] = edge_idx;
+            selectedEdgesOut[selected] = edge_idx;
             selected += 1;
             total_weight += e.weight;
         }
@@ -306,13 +306,13 @@ pub fn primDenseMst(
         return null;
     }
     if (
-        min_weight_scratch.*.len < num_nodes ||
-        parent_scratch.*.len < num_nodes ||
-        in_mst_scratch.*.len < num_nodes
+        min_weight_scratch.len < num_nodes ||
+        parent_scratch.len < num_nodes ||
+        in_mst_scratch.len < num_nodes
     ) {
         return null;
     }
-    if (num_nodes > 0 && selectedEdgesOut.*.len < num_nodes - 1) {
+    if (num_nodes > 0 && selectedEdgesOut.len < num_nodes - 1) {
         return null;
     }
     if (num_nodes == 0) {
@@ -326,9 +326,9 @@ pub fn primDenseMst(
 
     let i: usize = 0;
     while (i < num_nodes) {
-        min_weight_scratch.*[i] = MST_INF_WEIGHT;
-        parent_scratch.*[i] = -1;
-        in_mst_scratch.*[i] = 0;
+        min_weight_scratch[i] = MST_INF_WEIGHT;
+        parent_scratch[i] = -1;
+        in_mst_scratch[i] = 0;
         i += 1;
     }
 
@@ -344,11 +344,11 @@ pub fn primDenseMst(
 
         let v: usize = 0;
         while (v < num_nodes) {
-            if (in_mst_scratch.*[v] == 0) {
+            if (in_mst_scratch[v] == 0) {
                 if (first_unvisited == num_nodes) {
                     first_unvisited = v;
                 }
-                const mw = min_weight_scratch.*[v];
+                const mw = min_weight_scratch[v];
                 if (mw < best_w) {
                     best_w = mw;
                     best_u = v;
@@ -361,13 +361,13 @@ pub fn primDenseMst(
             // Start a new connected component at the first unvisited vertex
             best_u = first_unvisited;
             component_count += 1;
-            parent_scratch.*[best_u] = -1;
+            parent_scratch[best_u] = -1;
         }
 
-        in_mst_scratch.*[best_u] = 1;
-        const p = parent_scratch.*[best_u];
+        in_mst_scratch[best_u] = 1;
+        const p = parent_scratch[best_u];
         if (p >= 0) {
-            selectedEdgesOut.*[edge_count] = PrimEdge {
+            selectedEdgesOut[edge_count] = PrimEdge {
                 u: p as usize,
                 v: best_u,
                 weight: best_w,
@@ -380,11 +380,11 @@ pub fn primDenseMst(
         const row_off = best_u * num_nodes;
         v = 0;
         while (v < num_nodes) {
-            if (in_mst_scratch.*[v] == 0 && v != best_u) {
+            if (in_mst_scratch[v] == 0 && v != best_u) {
                 const w = adj_matrix[row_off + v];
-                if (w == w && w < MST_INF_WEIGHT && w < min_weight_scratch.*[v]) {
-                    min_weight_scratch.*[v] = w;
-                    parent_scratch.*[v] = best_u as i32;
+                if (w == w && w < MST_INF_WEIGHT && w < min_weight_scratch[v]) {
+                    min_weight_scratch[v] = w;
+                    parent_scratch[v] = best_u as i32;
                 }
             }
             v += 1;
@@ -413,7 +413,7 @@ pub fn isValidSpanningTree(
     if (num_nodes == 0 || selected_indices.len != num_nodes - 1) {
         return SpanningTreeCheck { valid: false, totalWeight: 0.0 };
     }
-    let dsu = DisjointSet.init(num_nodes, parent_scratch.*, rank_scratch.*) ?? {
+    let dsu = DisjointSet.init(num_nodes, parent_scratch, rank_scratch) ?? {
         return SpanningTreeCheck { valid: false, totalWeight: 0.0 };
     };
 

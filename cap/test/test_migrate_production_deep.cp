@@ -23,7 +23,7 @@ import {
     SqliteMigrator,
 } from "cap:devops";
 
-test("cap:migrate - register, parseSqlFile, out-of-order planUp & DuplicateVersion") {
+test("cap:migrate - register, parseSqlFile, out-of-order planUp & DuplicateVersion", () => {
     const alloc = std.heap.page_allocator;
     let reg = MigrationRegistry.init(alloc);
     defer reg.deinit();
@@ -83,9 +83,9 @@ test("cap:migrate - register, parseSqlFile, out-of-order planUp & DuplicateVersi
     expect_eq(plan[0].direction == MigrationDirection.Up, true);
     expect_eq(plan[1].version, 2);
     expect_eq(plan[2].version, 3);
-}
+});
 
-test("cap:migrate - tamper detection (ChecksumMismatch & MissingAppliedMigration)") {
+test("cap:migrate - tamper detection (ChecksumMismatch & MissingAppliedMigration)", () => {
     const alloc = std.heap.page_allocator;
     let reg = MigrationRegistry.init(alloc);
     defer reg.deinit();
@@ -129,9 +129,9 @@ test("cap:migrate - tamper detection (ChecksumMismatch & MissingAppliedMigration
         if (e == MigrateError.MissingAppliedMigration) missing_caught = true;
     };
     expect_eq(missing_caught, true);
-}
+});
 
-test("cap:migrate - planDown reverse-order steps & statusReport") {
+test("cap:migrate - planDown reverse-order steps & statusReport", () => {
     const alloc = std.heap.page_allocator;
     let reg = MigrationRegistry.init(alloc);
     defer reg.deinit();
@@ -170,9 +170,9 @@ test("cap:migrate - planDown reverse-order steps & statusReport") {
     expect_eq(report[2].status == MigrationStatus.Applied, true);
     expect_eq(report[3].version, 4);
     expect_eq(report[3].status == MigrationStatus.Pending, true);
-}
+});
 
-test("cap:migrate - SqliteMigrator end-to-end (:memory: migrateUp, idempotent, rollback)") {
+test("cap:migrate - SqliteMigrator end-to-end (:memory: migrateUp, idempotent, rollback)", () => {
     const alloc = std.heap.page_allocator;
     let reg = MigrationRegistry.init(alloc);
     defer reg.deinit();
@@ -191,24 +191,25 @@ test("cap:migrate - SqliteMigrator end-to-end (:memory: migrateUp, idempotent, r
         "-- +migrate Down\nDELETE FROM items WHERE id = 2;\n",
     ) catch unreachable;
 
-    const db = new Database(":memory:");
+    let db = Database.openDefault(":memory:") catch unreachable;
+    defer db.close();
 
     // 1. Initial migrateUp applies 2 migrations
-    const count1 = SqliteMigrator.migrateUp(alloc, db, reg, 1700000001000) catch unreachable;
+    const count1 = SqliteMigrator.migrateUp(alloc, *db, reg, 1700000001000) catch unreachable;
     expect_eq(count1, 2);
 
     const row2 = (db.query_string("SELECT title FROM items WHERE id = 2;") catch unreachable) ?? "";
     expect_eq(row2, "second");
 
     // 2. Idempotent second migrateUp applies 0 migrations
-    const count2 = SqliteMigrator.migrateUp(alloc, db, reg, 1700000002000) catch unreachable;
+    const count2 = SqliteMigrator.migrateUp(alloc, *db, reg, 1700000002000) catch unreachable;
     expect_eq(count2, 0);
 
     // 3. Rollback 1 step removes v2 and deletes id=2 row
-    const rb_count = SqliteMigrator.rollback(alloc, db, reg, 1) catch unreachable;
+    const rb_count = SqliteMigrator.rollback(alloc, *db, reg, 1) catch unreachable;
     expect_eq(rb_count, 1);
 
-    const remaining = SqliteMigrator.loadApplied(alloc, db) catch unreachable;
+    const remaining = SqliteMigrator.loadApplied(alloc, *db) catch unreachable;
     defer SqliteMigrator.freeApplied(alloc, remaining);
     expect_eq(remaining.len, 1);
     expect_eq(remaining[0].version, 1);
@@ -217,9 +218,9 @@ test("cap:migrate - SqliteMigrator end-to-end (:memory: migrateUp, idempotent, r
     expect_eq(row2_after, "");
     const row1_after = (db.query_string("SELECT title FROM items WHERE id = 1;") catch unreachable) ?? "";
     expect_eq(row1_after, "boot");
-}
+});
 
-test("cap:migrate - dynamic namespace mounting via import cap from \"cap\"") {
+test("cap:migrate - dynamic namespace mounting via import cap from \"cap\"", () => {
     const alloc = std.heap.page_allocator;
     let reg = cap.devops.MigrationRegistry.init(alloc);
     defer reg.deinit();
@@ -232,13 +233,14 @@ test("cap:migrate - dynamic namespace mounting via import cap from \"cap\"") {
     ) catch unreachable;
     expect_eq(spec.version, 10);
 
-    const db = new Database(":memory:");
-    const n = cap.devops.SqliteMigrator.migrateUp(alloc, db, reg, 1700000010000) catch unreachable;
+    let db = Database.openDefault(":memory:") catch unreachable;
+    defer db.close();
+    const n = cap.devops.SqliteMigrator.migrateUp(alloc, *db, reg, 1700000010000) catch unreachable;
     expect_eq(n, 1);
 
-    const applied = cap.devops.SqliteMigrator.loadApplied(alloc, db) catch unreachable;
+    const applied = cap.devops.SqliteMigrator.loadApplied(alloc, *db) catch unreachable;
     defer cap.devops.SqliteMigrator.freeApplied(alloc, applied);
     expect_eq(applied.len, 1);
     expect_eq(applied[0].version, 10);
     expect_eq(applied[0].name, "create_logs");
-}
+});

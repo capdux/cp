@@ -52,7 +52,7 @@ fn validateDistMatrix(dist_mat: []const f64, n: usize): bool {
 
 /// Computes symmetric `n x n` pairwise Euclidean distance matrix from row-major `points` (`n x dims`).
 pub fn pairwiseEuclidean(points: []const f64, n: usize, dims: usize, dist_out: *[]f64): bool {
-    if (n == 0 || dims == 0 || points.len / dims < n || dist_out.*.len / n < n) {
+    if (n == 0 || dims == 0 || points.len / dims < n || dist_out.len / n < n) {
         return false;
     }
     let idx: usize = 0;
@@ -66,7 +66,7 @@ pub fn pairwiseEuclidean(points: []const f64, n: usize, dims: usize, dist_out: *
 
     let i: usize = 0;
     while (i < n) {
-        dist_out.*[i * n + i] = 0.0;
+        dist_out[i * n + i] = 0.0;
         let j: usize = i + 1;
         while (j < n) {
             let sum_sq: f64 = 0.0;
@@ -77,8 +77,8 @@ pub fn pairwiseEuclidean(points: []const f64, n: usize, dims: usize, dist_out: *
                 d += 1;
             }
             const dist = @sqrt(sum_sq);
-            dist_out.*[i * n + j] = dist;
-            dist_out.*[j * n + i] = dist;
+            dist_out[i * n + j] = dist;
+            dist_out[j * n + i] = dist;
             j += 1;
         }
         i += 1;
@@ -142,7 +142,7 @@ pub fn doubleCenterGram(
     gram_out: *[]f64,
     row_mean_s: *[]f64,
 ): bool {
-    if (!validateDistMatrix(dist_mat, n) || gram_out.*.len / n < n || row_mean_s.*.len < n) {
+    if (!validateDistMatrix(dist_mat, n) || gram_out.len / n < n || row_mean_s.len < n) {
         return false;
     }
 
@@ -158,7 +158,7 @@ pub fn doubleCenterGram(
             j += 1;
         }
         const rm = rsum * inv_n;
-        row_mean_s.*[i] = rm;
+        row_mean_s[i] = rm;
         grand_sum += rm;
         i += 1;
     }
@@ -169,7 +169,7 @@ pub fn doubleCenterGram(
         let j: usize = 0;
         while (j < n) {
             const d = dist_mat[row * n + j];
-            gram_out.*[row * n + j] = -0.5 * (d * d - row_mean_s.*[row] - row_mean_s.*[j] + grand_mean);
+            gram_out[row * n + j] = -0.5 * (d * d - row_mean_s[row] - row_mean_s[j] + grand_mean);
             j += 1;
         }
         row += 1;
@@ -192,7 +192,7 @@ fn jacobiSymmetricEigen(
     while (i < n) {
         let j: usize = 0;
         while (j < n) {
-            v.*[i * n + j] = if (i == j) 1.0 else 0.0;
+            v[i * n + j] = if (i == j) 1.0 else 0.0;
             j += 1;
         }
         i += 1;
@@ -206,7 +206,7 @@ fn jacobiSymmetricEigen(
         while (p < n) {
             let q: usize = p + 1;
             while (q < n) {
-                const val = absF64(a.*[p * n + q]);
+                const val = absF64(a[p * n + q]);
                 if (val > max_off) {
                     max_off = val;
                 }
@@ -223,10 +223,10 @@ fn jacobiSymmetricEigen(
         while (p2 < n) {
             let q: usize = p2 + 1;
             while (q < n) {
-                const apq = a.*[p2 * n + q];
+                const apq = a[p2 * n + q];
                 if (absF64(apq) > tol) {
-                    const app = a.*[p2 * n + p2];
-                    const aqq = a.*[q * n + q];
+                    const app = a[p2 * n + p2];
+                    const aqq = a[q * n + q];
                     const tau = (aqq - app) / (2.0 * apq);
                     const root = @sqrt(1.0 + tau * tau);
                     let t: f64 = 0.0;
@@ -238,27 +238,27 @@ fn jacobiSymmetricEigen(
                     const c = 1.0 / @sqrt(1.0 + t * t);
                     const s = t * c;
 
-                    a.*[p2 * n + p2] = app - t * apq;
-                    a.*[q * n + q] = aqq + t * apq;
-                    a.*[p2 * n + q] = 0.0;
-                    a.*[q * n + p2] = 0.0;
+                    a[p2 * n + p2] = app - t * apq;
+                    a[q * n + q] = aqq + t * apq;
+                    a[p2 * n + q] = 0.0;
+                    a[q * n + p2] = 0.0;
 
                     let r: usize = 0;
                     while (r < n) {
                         if (r != p2 && r != q) {
-                            const arp = a.*[r * n + p2];
-                            const arq = a.*[r * n + q];
+                            const arp = a[r * n + p2];
+                            const arq = a[r * n + q];
                             const new_rp = c * arp - s * arq;
                             const new_rq = s * arp + c * arq;
-                            a.*[r * n + p2] = new_rp;
-                            a.*[p2 * n + r] = new_rp;
-                            a.*[r * n + q] = new_rq;
-                            a.*[q * n + r] = new_rq;
+                            a[r * n + p2] = new_rp;
+                            a[p2 * n + r] = new_rp;
+                            a[r * n + q] = new_rq;
+                            a[q * n + r] = new_rq;
                         }
-                        const vrp = v.*[r * n + p2];
-                        const vrq = v.*[r * n + q];
-                        v.*[r * n + p2] = c * vrp - s * vrq;
-                        v.*[r * n + q] = s * vrp + c * vrq;
+                        const vrp = v[r * n + p2];
+                        const vrq = v[r * n + q];
+                        v[r * n + p2] = c * vrp - s * vrq;
+                        v[r * n + q] = s * vrp + c * vrq;
                         r += 1;
                     }
                 }
@@ -271,7 +271,7 @@ fn jacobiSymmetricEigen(
 
     let ei: usize = 0;
     while (ei < n) {
-        evals.*[ei] = a.*[ei * n + ei];
+        evals[ei] = a[ei * n + ei];
         ei += 1;
     }
 
@@ -281,21 +281,21 @@ fn jacobiSymmetricEigen(
         let best = si;
         let j = si + 1;
         while (j < n) {
-            if (evals.*[j] > evals.*[best]) {
+            if (evals[j] > evals[best]) {
                 best = j;
             }
             j += 1;
         }
         if (best != si) {
-            const tmp_e = evals.*[si];
-            evals.*[si] = evals.*[best];
-            evals.*[best] = tmp_e;
+            const tmp_e = evals[si];
+            evals[si] = evals[best];
+            evals[best] = tmp_e;
 
             let r: usize = 0;
             while (r < n) {
-                const tmp_v = v.*[r * n + si];
-                v.*[r * n + si] = v.*[r * n + best];
-                v.*[r * n + best] = tmp_v;
+                const tmp_v = v[r * n + si];
+                v[r * n + si] = v[r * n + best];
+                v[r * n + best] = tmp_v;
                 r += 1;
             }
         }
@@ -324,11 +324,11 @@ pub fn classicalMds(
         out_dims == 0 ||
         !isFiniteF64(tol) ||
         tol < 0.0 ||
-        coords_out.*.len / out_dims < n ||
-        gram_s.*.len / n < n ||
-        row_mean_s.*.len < n ||
-        evals_s.*.len < n ||
-        evecs_s.*.len / n < n
+        coords_out.len / out_dims < n ||
+        gram_s.len / n < n ||
+        row_mean_s.len < n ||
+        evals_s.len < n ||
+        evecs_s.len / n < n
     ) {
         return null;
     }
@@ -344,7 +344,7 @@ pub fn classicalMds(
     let kept_pos_var: f64 = 0.0;
     let k: usize = 0;
     while (k < n) {
-        const ev = evals_s.*[k];
+        const ev = evals_s[k];
         if (ev > 1.0e-12) {
             pos_count += 1;
             total_pos_var += ev;
@@ -370,17 +370,17 @@ pub fn classicalMds(
     while (i < n) {
         let d: usize = 0;
         while (d < out_dims) {
-            if (d < n && evals_s.*[d] > 0.0) {
-                coords_out.*[i * out_dims + d] = evecs_s.*[i * n + d] * @sqrt(evals_s.*[d]);
+            if (d < n && evals_s[d] > 0.0) {
+                coords_out[i * out_dims + d] = evecs_s[i * n + d] * @sqrt(evals_s[d]);
             } else {
-                coords_out.*[i * out_dims + d] = 0.0;
+                coords_out[i * out_dims + d] = 0.0;
             }
             d += 1;
         }
         i += 1;
     }
 
-    const stress = kruskalStress1(dist_mat, coords_out.*[0..n * out_dims], n, out_dims) ?? return null;
+    const stress = kruskalStress1(dist_mat, coords_out[0..n * out_dims], n, out_dims) ?? return null;
     return MdsResult {
         positive_eigenvalues: pos_count,
         variance_explained: var_exp,
@@ -406,14 +406,14 @@ pub fn smacofRefine(
         out_dims == 0 ||
         !isFiniteF64(tol) ||
         tol < 0.0 ||
-        coords_inout.*.len / out_dims < n ||
-        b_mat_s.*.len / n < n ||
-        next_coords_s.*.len / out_dims < n
+        coords_inout.len / out_dims < n ||
+        b_mat_s.len / n < n ||
+        next_coords_s.len / out_dims < n
     ) {
         return null;
     }
 
-    let prev_stress = kruskalStress1(dist_mat, coords_inout.*[0..n * out_dims], n, out_dims) ?? return null;
+    let prev_stress = kruskalStress1(dist_mat, coords_inout[0..n * out_dims], n, out_dims) ?? return null;
     let converged: bool = false;
     let iterations: usize = 0;
     const inv_n = 1.0 / (n as f64);
@@ -430,7 +430,7 @@ pub fn smacofRefine(
                     let sum_sq: f64 = 0.0;
                     let d: usize = 0;
                     while (d < out_dims) {
-                        const diff = coords_inout.*[i * out_dims + d] - coords_inout.*[j * out_dims + d];
+                        const diff = coords_inout[i * out_dims + d] - coords_inout[j * out_dims + d];
                         sum_sq += diff * diff;
                         d += 1;
                     }
@@ -439,12 +439,12 @@ pub fn smacofRefine(
                     if (d_hat > 1.0e-12) {
                         bij = (0.0 - dist_mat[i * n + j]) / d_hat;
                     }
-                    b_mat_s.*[i * n + j] = bij;
+                    b_mat_s[i * n + j] = bij;
                     row_sum += bij;
                 }
                 j += 1;
             }
-            b_mat_s.*[i * n + i] = -row_sum;
+            b_mat_s[i * n + i] = -row_sum;
             i += 1;
         }
 
@@ -456,10 +456,10 @@ pub fn smacofRefine(
                 let acc: f64 = 0.0;
                 let j: usize = 0;
                 while (j < n) {
-                    acc += b_mat_s.*[row * n + j] * coords_inout.*[j * out_dims + d];
+                    acc += b_mat_s[row * n + j] * coords_inout[j * out_dims + d];
                     j += 1;
                 }
-                next_coords_s.*[row * out_dims + d] = acc * inv_n;
+                next_coords_s[row * out_dims + d] = acc * inv_n;
                 d += 1;
             }
             row += 1;
@@ -468,11 +468,11 @@ pub fn smacofRefine(
         const total = n * out_dims;
         let idx: usize = 0;
         while (idx < total) {
-            coords_inout.*[idx] = next_coords_s.*[idx];
+            coords_inout[idx] = next_coords_s[idx];
             idx += 1;
         }
 
-        const new_stress = kruskalStress1(dist_mat, coords_inout.*[0..total], n, out_dims) ?? return null;
+        const new_stress = kruskalStress1(dist_mat, coords_inout[0..total], n, out_dims) ?? return null;
         iterations = iter + 1;
         if (absF64(prev_stress - new_stress) <= tol || new_stress <= tol) {
             prev_stress = new_stress;

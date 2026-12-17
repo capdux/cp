@@ -263,14 +263,14 @@ pub struct NbnsStatIter {
         if (mac_off + 6 > _.rdata.len) {
             return null;
         }
-        return [
-            _.rdata[mac_off],
-            _.rdata[mac_off + 1],
-            _.rdata[mac_off + 2],
-            _.rdata[mac_off + 3],
-            _.rdata[mac_off + 4],
-            _.rdata[mac_off + 5],
-        ];
+        let mac: [6]u8 = undefined;
+        mac[0] = _.rdata[mac_off];
+        mac[1] = _.rdata[mac_off + 1];
+        mac[2] = _.rdata[mac_off + 2];
+        mac[3] = _.rdata[mac_off + 3];
+        mac[4] = _.rdata[mac_off + 4];
+        mac[5] = _.rdata[mac_off + 5];
+        return mac;
     }
 }
 

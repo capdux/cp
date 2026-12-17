@@ -1,6 +1,6 @@
 import {
     isValidAddrSpec,
-    Mailbox,
+    MailAddress,
     MailboxListIter,
 } from "cap:mail";
 import { test, expect } from "cap:test";
@@ -22,13 +22,13 @@ test("isValidAddrSpec and Mailbox.parse", () => {
     expect(!isValidAddrSpec("a@-bad.com"));
     expect(!isValidAddrSpec("a@b@c.com"));
 
-    const m1 = Mailbox.parse("\"Smith, Alice\" <alice@example.com>").?;
+    const m1 = MailAddress.parse("\"Smith, Alice\" <alice@example.com>").?;
     expect(strEq(m1.display_name.?, "Smith, Alice"));
     expect(strEq(m1.address, "alice@example.com"));
     expect(strEq(m1.local_part, "alice"));
     expect(strEq(m1.domain, "example.com"));
 
-    const m2 = Mailbox.parse("bob@cp-lang.dev").?;
+    const m2 = MailAddress.parse("bob@cp-lang.dev").?;
     expect(m2.display_name == null);
     expect(strEq(m2.address, "bob@cp-lang.dev"));
 });

@@ -164,7 +164,7 @@ fn approxEq(a: f64, b: f64): bool {
     return diff < 0.000000001;
 }
 
-test("mseed: Big-Endian 512B record auto-detection with Blockette 1000 (steim2) + 1001") {
+test("mseed: Big-Endian 512B record auto-detection with Blockette 1000 (steim2) + 1001", () => {
     let buf: [512]u8 = [0; 512];
     buildMseedRecord(
         buf[0..512],
@@ -225,9 +225,9 @@ test("mseed: Big-Endian 512B record auto-detection with Blockette 1000 (steim2) 
     } else {
         expect_eq(true, false);
     }
-}
+});
 
-test("mseed: Little-Endian 4096B record auto-detection with Blockette 1000 (int32)") {
+test("mseed: Little-Endian 4096B record auto-detection with Blockette 1000 (int32)", () => {
     let buf: [4096]u8 = [0; 4096];
     buildMseedRecord(
         buf[0..4096],
@@ -270,9 +270,9 @@ test("mseed: Little-Endian 4096B record auto-detection with Blockette 1000 (int3
     } else {
         expect_eq(true, false);
     }
-}
+});
 
-test("mseed: sampleRateHz() SEED v2.4 positive/negative factor & multiplier formulas") {
+test("mseed: sampleRateHz() SEED v2.4 positive/negative factor & multiplier formulas", () => {
     let r1 = MseedRecord { sample_rate_factor: 100, sample_rate_mult: 2 };
     expect_eq(approxEq(r1.sampleRateHz(), 200.0), true);
 
@@ -290,9 +290,9 @@ test("mseed: sampleRateHz() SEED v2.4 positive/negative factor & multiplier form
 
     expect_eq(mseedEncodingFromU8(10) == MseedEncoding.steim1, true);
     expect_eq(mseedEncodingFromU8(99) == MseedEncoding.unknown, true);
-}
+});
 
-test("mseed: multi-record MseedIter and summarizeMseed with mixed record sizes") {
+test("mseed: multi-record MseedIter and summarizeMseed with mixed record sizes", () => {
     // 512 (BE) + 4096 (LE) + 256 (BE) = 4864 bytes
     let buf: [4864]u8 = [0; 4864];
     buildMseedRecord(buf[0..4864], 0, "000001", 'D', "STA1", "00", "BHZ", "IU", 2025, 10, 300, 20, 1, true, 11, 9, false, 0, 0, 0);
@@ -326,9 +326,9 @@ test("mseed: multi-record MseedIter and summarizeMseed with mixed record sizes")
     }
     expect_eq(seen, 3);
     expect_eq(it.hasError(), false);
-}
+});
 
-test("mseed: invalid quality code, bad BTIME year, out-of-bounds data_offset & truncation guards") {
+test("mseed: invalid quality code, bad BTIME year, out-of-bounds data_offset & truncation guards", () => {
     let buf: [512]u8 = [0; 512];
     buildMseedRecord(buf[0..512], 0, "000001", 'D', "ANMO", "00", "BHZ", "IU", 2026, 100, 100, 20, 1, true, 11, 9, false, 0, 0, 0);
 
@@ -368,4 +368,4 @@ test("mseed: invalid quality code, bad BTIME year, out-of-bounds data_offset & t
         * = s;
         expect_eq(true, false);
     }
-}
+});

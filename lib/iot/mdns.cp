@@ -447,7 +447,12 @@ pub fn parseMdnsA(rec: MdnsRecord): MdnsIpv4? {
     if (rec.rtype != TYPE_A || rec.rdata.len != 4) {
         return null;
     }
-    return [rec.rdata[0], rec.rdata[1], rec.rdata[2], rec.rdata[3]];
+    let addr: MdnsIpv4 = undefined;
+    addr[0] = rec.rdata[0];
+    addr[1] = rec.rdata[1];
+    addr[2] = rec.rdata[2];
+    addr[3] = rec.rdata[3];
+    return addr;
 }
 
 /// Extracts a 16-byte IPv6 address from an `AAAA` record.

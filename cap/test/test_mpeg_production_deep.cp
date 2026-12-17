@@ -48,8 +48,8 @@ test("1. MPEG-1 Layer III 128kbps and 320kbps 44.1kHz CBR frame sizing and multi
     let stream: [1462]u8 = [0; 1462];
     let s = stream[0..1462];
 
-    writeFrameHeader(*s, 0, 3, 1, 1, 9, 0, 0, 0); // MPEG-1 L3 128kbps 44.1kHz stereo
-    writeFrameHeader(*s, 417, 3, 1, 1, 14, 0, 1, 1); // MPEG-1 L3 320kbps 44.1kHz joint_stereo pad=1
+    writeFrameHeader(s, 0, 3, 1, 1, 9, 0, 0, 0); // MPEG-1 L3 128kbps 44.1kHz stereo
+    writeFrameHeader(s, 417, 3, 1, 1, 14, 0, 1, 1); // MPEG-1 L3 320kbps 44.1kHz joint_stereo pad=1
 
     expect_eq(isMpegAudio(s), true);
 
@@ -91,7 +91,7 @@ test("2. MPEG-2 and MPEG-2.5 Layer III 576-sample frames and Layer I 384-sample 
     let hb = hdr_buf[0..4];
 
     // MPEG-2 (ver=2), Layer III (layer=1), 64kbps (idx=8), 22050Hz (sr_idx=0), mono (ch=3)
-    writeFrameHeader(*hb, 0, 2, 1, 1, 8, 0, 0, 3);
+    writeFrameHeader(hb, 0, 2, 1, 1, 8, 0, 0, 3);
     const h_v2 = parseMpegFrameHeader(hb) ?? unreachable;
     expect_eq(h_v2.version == MpegVersion.v2, true);
     expect_eq(h_v2.layer == MpegLayer.layer3, true);
@@ -102,7 +102,7 @@ test("2. MPEG-2 and MPEG-2.5 Layer III 576-sample frames and Layer I 384-sample 
     expect_eq(h_v2.channels(), 1);
 
     // MPEG-2.5 (ver=0), Layer III (layer=1), 32kbps (idx=4), 11025Hz (sr_idx=0), pad=1
-    writeFrameHeader(*hb, 0, 0, 1, 1, 4, 0, 1, 0);
+    writeFrameHeader(hb, 0, 0, 1, 1, 4, 0, 1, 0);
     const h_v25 = parseMpegFrameHeader(hb) ?? unreachable;
     expect_eq(h_v25.version == MpegVersion.v2_5, true);
     expect_eq(h_v25.bitrate_kbps, 32);
@@ -112,7 +112,7 @@ test("2. MPEG-2 and MPEG-2.5 Layer III 576-sample frames and Layer I 384-sample 
 
     // MPEG-1 (ver=3), Layer I (layer=3), 128kbps (idx=4), 48000Hz (sr_idx=1), pad=0
     // frame_size = (12 * 128000 / 48000 + 0) * 4 = 32 * 4 = 128
-    writeFrameHeader(*hb, 0, 3, 3, 0, 4, 1, 0, 0);
+    writeFrameHeader(hb, 0, 3, 3, 0, 4, 1, 0, 0);
     const h_l1 = parseMpegFrameHeader(hb) ?? unreachable;
     expect_eq(h_l1.layer == MpegLayer.layer1, true);
     expect_eq(h_l1.has_crc, true);
@@ -136,8 +136,8 @@ test("3. ID3v2 header with synchsafe size is automatically skipped by isMpegAudi
     b[8] = 0;
     b[9] = 20; // synchsafe size = 20
 
-    writeFrameHeader(*b, 30, 3, 1, 1, 9, 0, 0, 0);
-    writeFrameHeader(*b, 30 + 417, 3, 1, 1, 9, 0, 0, 0);
+    writeFrameHeader(b, 30, 3, 1, 1, 9, 0, 0, 0);
+    writeFrameHeader(b, 30 + 417, 3, 1, 1, 9, 0, 0, 0);
 
     expect_eq(skipId3v2(b), 30);
     expect_eq(isMpegAudio(b), true);
@@ -160,17 +160,17 @@ test("4. parseXingHeader and summarizeMpeg decode Xing VBR and Info CBR headers 
     // Side-Info offset for MPEG-1 stereo = 36
     let frame: [384]u8 = [0; 384];
     let f = frame[0..384];
-    writeFrameHeader(*f, 0, 3, 1, 1, 9, 1, 0, 0);
+    writeFrameHeader(f, 0, 3, 1, 1, 9, 1, 0, 0);
 
     // Write "Xing" at offset 36 with flags = frames(1) | bytes(2) | quality(8) = 0x0B
     f[36] = 'X';
     f[37] = 'i';
     f[38] = 'n';
     f[39] = 'g';
-    putU32BE(*f, 40, 0x0000000B);
-    putU32BE(*f, 44, 5000); // 5000 frames => 5000 * 1152 / 48000 = 120s = 120000 ms
-    putU32BE(*f, 48, 2880000); // 2,880,000 bytes => 2880000 * 8 / 120000 = 192 kbps
-    putU32BE(*f, 52, 75); // quality = 75
+    putU32BE(f, 40, 0x0000000B);
+    putU32BE(f, 44, 5000); // 5000 frames => 5000 * 1152 / 48000 = 120s = 120000 ms
+    putU32BE(f, 48, 2880000); // 2,880,000 bytes => 2880000 * 8 / 120000 = 192 kbps
+    putU32BE(f, 52, 75); // quality = 75
 
     const hdr = parseMpegFrameHeader(f) ?? unreachable;
     const xing = parseXingHeader(f, hdr) ?? unreachable;
@@ -200,13 +200,13 @@ test("4. parseXingHeader and summarizeMpeg decode Xing VBR and Info CBR headers 
     // MPEG-2 mono (Side-Info offset = 13)
     let f2_buf: [208]u8 = [0; 208];
     let f2 = f2_buf[0..208];
-    writeFrameHeader(*f2, 0, 2, 1, 1, 8, 0, 0, 3);
+    writeFrameHeader(f2, 0, 2, 1, 1, 8, 0, 0, 3);
     f2[13] = 'X';
     f2[14] = 'i';
     f2[15] = 'n';
     f2[16] = 'g';
-    putU32BE(*f2, 17, 0x00000001); // frames only
-    putU32BE(*f2, 21, 1000);
+    putU32BE(f2, 17, 0x00000001); // frames only
+    putU32BE(f2, 21, 1000);
     const hdr2 = parseMpegFrameHeader(f2) ?? unreachable;
     const xing2 = parseXingHeader(f2, hdr2) ?? unreachable;
     expect_eq(xing2.frames ?? 0, 1000);
@@ -223,32 +223,32 @@ test("5. malformed sync, reserved version/layer, invalid bitrate/sample_rate, an
     let s = b[0..4];
 
     // Bad sync word
-    writeFrameHeader(*s, 0, 3, 1, 1, 9, 0, 0, 0);
+    writeFrameHeader(s, 0, 3, 1, 1, 9, 0, 0, 0);
     s[0] = 0xFE;
     expect_eq(parseMpegFrameHeader(s) == null, true);
 
     // Reserved version (ver=1)
-    writeFrameHeader(*s, 0, 1, 1, 1, 9, 0, 0, 0);
+    writeFrameHeader(s, 0, 1, 1, 1, 9, 0, 0, 0);
     expect_eq(parseMpegFrameHeader(s) == null, true);
 
     // Reserved layer (layer=0)
-    writeFrameHeader(*s, 0, 3, 0, 1, 9, 0, 0, 0);
+    writeFrameHeader(s, 0, 3, 0, 1, 9, 0, 0, 0);
     expect_eq(parseMpegFrameHeader(s) == null, true);
 
     // Free bitrate (idx=0) and bad bitrate (idx=15)
-    writeFrameHeader(*s, 0, 3, 1, 1, 0, 0, 0, 0);
+    writeFrameHeader(s, 0, 3, 1, 1, 0, 0, 0, 0);
     expect_eq(parseMpegFrameHeader(s) == null, true);
-    writeFrameHeader(*s, 0, 3, 1, 1, 15, 0, 0, 0);
+    writeFrameHeader(s, 0, 3, 1, 1, 15, 0, 0, 0);
     expect_eq(parseMpegFrameHeader(s) == null, true);
 
     // Reserved sample rate (sr_idx=3)
-    writeFrameHeader(*s, 0, 3, 1, 1, 9, 3, 0, 0);
+    writeFrameHeader(s, 0, 3, 1, 1, 9, 3, 0, 0);
     expect_eq(parseMpegFrameHeader(s) == null, true);
 
     // Valid first frame followed by corrupted second frame sync => isMpegAudio returns false
     let broken_pair: [430]u8 = [0; 430];
     let bp = broken_pair[0..430];
-    writeFrameHeader(*bp, 0, 3, 1, 1, 9, 0, 0, 0); // 417 bytes
+    writeFrameHeader(bp, 0, 3, 1, 1, 9, 0, 0, 0); // 417 bytes
     bp[417] = 0x00; // invalid sync for second frame
     expect_eq(isMpegAudio(bp), false);
 

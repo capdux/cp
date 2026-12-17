@@ -422,7 +422,7 @@ pub fn parseMol2AtomLine(line: []const u8): Mol2Atom? {
 
     // 可选列：subst_id, subst_name, charge
     let subst_id: u32 = 0;
-    let subst_name = line[0..0];
+    let subst_name: []const u8 = line[0..0];
     let charge: f64 = 0.0;
     let has_charge = false;
 

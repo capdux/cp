@@ -76,13 +76,13 @@ pub struct MigrationStatusEntry {
     applied_checksum: string;
 }
 
-fn appendU64Be(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, val: u64): !MigrateError {
+fn appendU64Be(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, val: u64): void ! MigrateError {
     let bytes: [8]u8 = undefined;
     std.mem.writeInt(u64, &bytes, val, .big);
     buf.appendSlice(alloc, bytes[0..8]) catch return MigrateError.OutOfMemory;
 }
 
-fn appendLenPrefixed(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, s: string): !MigrateError {
+fn appendLenPrefixed(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, s: string): void ! MigrateError {
     appendU64Be(buf, alloc, u64(s.len))?;
     buf.appendSlice(alloc, s) catch return MigrateError.OutOfMemory;
 }
@@ -336,7 +336,7 @@ pub struct MigrationRegistry {
         return _.register(version, name, up_buf.items, down_buf.items);
     }
 
-    pub fn verify(applied: []const AppliedMigration): !MigrateError {
+    pub fn verify(applied: []const AppliedMigration): void ! MigrateError {
         for (app of applied) {
             const spec_opt = _.get(app.version);
             if (spec := spec_opt) {
@@ -471,7 +471,7 @@ pub struct MigrationRegistry {
     }
 }
 
-fn appendSqlEscapedString(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, s: string): !MigrateError {
+fn appendSqlEscapedString(buf: *std.ArrayListUnmanaged(u8), alloc: std.mem.Allocator, s: string): void ! MigrateError {
     buf.append(alloc, '\'') catch return MigrateError.OutOfMemory;
     for (c of s) {
         if (c == '\'') {
@@ -498,7 +498,7 @@ fn decodeHexOwned(alloc: std.mem.Allocator, hex_str: string): []u8 ! MigrateErro
 }
 
 pub static class SqliteMigrator {
-    pub fn ensureTable(db: *Database): !MigrateError {
+    pub fn ensureTable(db: *Database): void ! MigrateError {
         db.exec(
             "CREATE TABLE IF NOT EXISTS _cap_migrations (" ++
             "version INTEGER PRIMARY KEY, " ++
@@ -592,7 +592,7 @@ pub static class SqliteMigrator {
         for (item of plan) {
             if (item.sql.len > 0) {
                 db.exec(item.sql) catch {
-                    * = db.exec("ROLLBACK;");
+                    db.exec("ROLLBACK;") catch {};
                     return MigrateError.SqlExecutionFailed;
                 };
             }
@@ -605,45 +605,45 @@ pub static class SqliteMigrator {
                 "INSERT INTO _cap_migrations (version, name, checksum, applied_at_ms) VALUES ({d}, ",
                 .{item.version},
             ) catch {
-                * = db.exec("ROLLBACK;");
+                db.exec("ROLLBACK;") catch {};
                 return MigrateError.OutOfMemory;
             };
             defer alloc.free(prefix);
 
             sql_buf.appendSlice(alloc, prefix) catch {
-                * = db.exec("ROLLBACK;");
+                db.exec("ROLLBACK;") catch {};
                 return MigrateError.OutOfMemory;
             };
             appendSqlEscapedString(&sql_buf, alloc, item.name) catch {
-                * = db.exec("ROLLBACK;");
+                db.exec("ROLLBACK;") catch {};
                 return MigrateError.OutOfMemory;
             };
             sql_buf.appendSlice(alloc, ", ") catch {
-                * = db.exec("ROLLBACK;");
+                db.exec("ROLLBACK;") catch {};
                 return MigrateError.OutOfMemory;
             };
             appendSqlEscapedString(&sql_buf, alloc, item.checksum) catch {
-                * = db.exec("ROLLBACK;");
+                db.exec("ROLLBACK;") catch {};
                 return MigrateError.OutOfMemory;
             };
             const suffix = std.fmt.allocPrint(alloc, ", {d});", .{now_ms}) catch {
-                * = db.exec("ROLLBACK;");
+                db.exec("ROLLBACK;") catch {};
                 return MigrateError.OutOfMemory;
             };
             defer alloc.free(suffix);
             sql_buf.appendSlice(alloc, suffix) catch {
-                * = db.exec("ROLLBACK;");
+                db.exec("ROLLBACK;") catch {};
                 return MigrateError.OutOfMemory;
             };
 
             db.exec(sql_buf.items) catch {
-                * = db.exec("ROLLBACK;");
+                db.exec("ROLLBACK;") catch {};
                 return MigrateError.SqlExecutionFailed;
             };
         }
 
         db.exec("COMMIT;") catch {
-            * = db.exec("ROLLBACK;");
+            db.exec("ROLLBACK;") catch {};
             return MigrateError.SqlExecutionFailed;
         };
 
@@ -669,7 +669,7 @@ pub static class SqliteMigrator {
         for (item of plan) {
             if (item.sql.len > 0) {
                 db.exec(item.sql) catch {
-                    * = db.exec("ROLLBACK;");
+                    db.exec("ROLLBACK;") catch {};
                     return MigrateError.SqlExecutionFailed;
                 };
             }
@@ -679,19 +679,19 @@ pub static class SqliteMigrator {
                 "DELETE FROM _cap_migrations WHERE version = {d};",
                 .{item.version},
             ) catch {
-                * = db.exec("ROLLBACK;");
+                db.exec("ROLLBACK;") catch {};
                 return MigrateError.OutOfMemory;
             };
             defer alloc.free(del_sql);
 
             db.exec(del_sql) catch {
-                * = db.exec("ROLLBACK;");
+                db.exec("ROLLBACK;") catch {};
                 return MigrateError.SqlExecutionFailed;
             };
         }
 
         db.exec("COMMIT;") catch {
-            * = db.exec("ROLLBACK;");
+            db.exec("ROLLBACK;") catch {};
             return MigrateError.SqlExecutionFailed;
         };
 

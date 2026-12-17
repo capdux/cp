@@ -114,35 +114,35 @@ fn dinicBfs(
     const n = g.num_nodes;
     let i: usize = 0;
     while (i < n) {
-        level.*[i] = -1;
+        level[i] = -1;
         i += 1;
     }
 
-    level.*[source] = 0;
+    level[source] = 0;
     let q_head: usize = 0;
     let q_tail: usize = 0;
-    queue.*[q_tail] = source;
+    queue[q_tail] = source;
     q_tail += 1;
 
     while (q_head < q_tail) {
-        const u = queue.*[q_head];
+        const u = queue[q_head];
         q_head += 1;
-        const next_lvl = level.*[u] + 1;
+        const next_lvl = level[u] + 1;
 
         let e_idx = g.head[u];
         while (e_idx != NO_EDGE) {
             const eu = e_idx as usize;
             const e = g.edges[eu];
-            if (e.cap - e.flow > 0 && level.*[e.to] < 0) {
-                level.*[e.to] = next_lvl;
-                queue.*[q_tail] = e.to;
+            if (e.cap - e.flow > 0 && level[e.to] < 0) {
+                level[e.to] = next_lvl;
+                queue[q_tail] = e.to;
                 q_tail += 1;
             }
             e_idx = e.rev_next;
         }
     }
 
-    return level.*[sink] >= 0;
+    return level[sink] >= 0;
 }
 
 fn dinicDfs(
@@ -157,13 +157,13 @@ fn dinicDfs(
         return pushed;
     }
 
-    let e_idx = iter.*[u];
+    let e_idx = iter[u];
     while (e_idx != NO_EDGE) {
-        iter.*[u] = e_idx;
+        iter[u] = e_idx;
         const eu = e_idx as usize;
         const e = g.edges[eu];
         const rem = e.cap - e.flow;
-        if (rem > 0 && level.*[e.to] == level.*[u] + 1) {
+        if (rem > 0 && level[e.to] == level[u] + 1) {
             const next_push = if (pushed < rem) pushed else rem;
             const tr = dinicDfs(g, e.to, sink, next_push, level, iter);
             if (tr > 0) {
@@ -173,7 +173,7 @@ fn dinicDfs(
             }
         }
         e_idx = e.rev_next;
-        iter.*[u] = e_idx;
+        iter[u] = e_idx;
     }
 
     return 0;
@@ -198,9 +198,9 @@ pub fn dinicMaxFlow(
         return null;
     }
     if (
-        level_scratch.*.len < n ||
-        iter_scratch.*.len < n ||
-        queue_scratch.*.len < n
+        level_scratch.len < n ||
+        iter_scratch.len < n ||
+        queue_scratch.len < n
     ) {
         return null;
     }
@@ -209,7 +209,7 @@ pub fn dinicMaxFlow(
     while (dinicBfs(g, source, sink, level_scratch, queue_scratch)) {
         let i: usize = 0;
         while (i < n) {
-            iter_scratch.*[i] = g.head[i];
+            iter_scratch[i] = g.head[i];
             i += 1;
         }
 
@@ -241,33 +241,33 @@ pub fn minCutReachable(
     if (g.head.len < n || g.edge_count > g.edges.len) {
         return null;
     }
-    if (reachable_out.*.len < n || queue_scratch.*.len < n) {
+    if (reachable_out.len < n || queue_scratch.len < n) {
         return null;
     }
 
     let i: usize = 0;
     while (i < n) {
-        reachable_out.*[i] = 0;
+        reachable_out[i] = 0;
         i += 1;
     }
 
-    reachable_out.*[source] = 1;
+    reachable_out[source] = 1;
     let q_head: usize = 0;
     let q_tail: usize = 0;
-    queue_scratch.*[q_tail] = source;
+    queue_scratch[q_tail] = source;
     q_tail += 1;
 
     while (q_head < q_tail) {
-        const u = queue_scratch.*[q_head];
+        const u = queue_scratch[q_head];
         q_head += 1;
 
         let e_idx = g.head[u];
         while (e_idx != NO_EDGE) {
             const eu = e_idx as usize;
             const e = g.edges[eu];
-            if (e.cap - e.flow > 0 && reachable_out.*[e.to] == 0) {
-                reachable_out.*[e.to] = 1;
-                queue_scratch.*[q_tail] = e.to;
+            if (e.cap - e.flow > 0 && reachable_out[e.to] == 0) {
+                reachable_out[e.to] = 1;
+                queue_scratch[q_tail] = e.to;
                 q_tail += 1;
             }
             e_idx = e.rev_next;
@@ -298,16 +298,16 @@ pub fn minCostMaxFlow(
         return null;
     }
     if (
-        dist_scratch.*.len < n ||
-        prev_node.*.len < n ||
-        prev_edge.*.len < n ||
-        in_queue.*.len < n ||
-        queue_scratch.*.len < n
+        dist_scratch.len < n ||
+        prev_node.len < n ||
+        prev_edge.len < n ||
+        in_queue.len < n ||
+        queue_scratch.len < n
     ) {
         return null;
     }
 
-    const q_cap = queue_scratch.*.len;
+    const q_cap = queue_scratch.len;
     const max_relax: usize = n * (g.edge_count + 1);
     let total_flow: i64 = 0;
     let total_cost: i64 = 0;
@@ -315,20 +315,20 @@ pub fn minCostMaxFlow(
     while (true) {
         let i: usize = 0;
         while (i < n) {
-            dist_scratch.*[i] = INF_FLOW;
-            prev_node.*[i] = NO_EDGE;
-            prev_edge.*[i] = NO_EDGE;
-            in_queue.*[i] = 0;
+            dist_scratch[i] = INF_FLOW;
+            prev_node[i] = NO_EDGE;
+            prev_edge[i] = NO_EDGE;
+            in_queue[i] = 0;
             i += 1;
         }
 
-        dist_scratch.*[source] = 0;
-        in_queue.*[source] = 1;
+        dist_scratch[source] = 0;
+        in_queue[source] = 1;
 
         let q_head: usize = 0;
         let q_tail: usize = 0;
         let q_count: usize = 0;
-        queue_scratch.*[q_tail] = source;
+        queue_scratch[q_tail] = source;
         q_tail += 1;
         if (q_tail == q_cap) {
             q_tail = 0;
@@ -337,15 +337,15 @@ pub fn minCostMaxFlow(
 
         let relax_ops: usize = 0;
         while (q_count > 0) {
-            const u = queue_scratch.*[q_head];
+            const u = queue_scratch[q_head];
             q_head += 1;
             if (q_head == q_cap) {
                 q_head = 0;
             }
             q_count -= 1;
-            in_queue.*[u] = 0;
+            in_queue[u] = 0;
 
-            const du = dist_scratch.*[u];
+            const du = dist_scratch[u];
             if (du == INF_FLOW) {
                 continue;
             }
@@ -356,17 +356,17 @@ pub fn minCostMaxFlow(
                 const e = g.edges[eu];
                 if (e.cap - e.flow > 0) {
                     const nd = du + e.cost;
-                    if (nd < dist_scratch.*[e.to]) {
-                        dist_scratch.*[e.to] = nd;
-                        prev_node.*[e.to] = u as i32;
-                        prev_edge.*[e.to] = e_idx;
+                    if (nd < dist_scratch[e.to]) {
+                        dist_scratch[e.to] = nd;
+                        prev_node[e.to] = u as i32;
+                        prev_edge[e.to] = e_idx;
                         relax_ops += 1;
                         if (relax_ops > max_relax) {
                             return null;
                         }
-                        if (in_queue.*[e.to] == 0) {
-                            in_queue.*[e.to] = 1;
-                            queue_scratch.*[q_tail] = e.to;
+                        if (in_queue[e.to] == 0) {
+                            in_queue[e.to] = 1;
+                            queue_scratch[q_tail] = e.to;
                             q_tail += 1;
                             if (q_tail == q_cap) {
                                 q_tail = 0;
@@ -379,7 +379,7 @@ pub fn minCostMaxFlow(
             }
         }
 
-        if (dist_scratch.*[sink] == INF_FLOW) {
+        if (dist_scratch[sink] == INF_FLOW) {
             break;
         }
 
@@ -387,8 +387,8 @@ pub fn minCostMaxFlow(
         let push: i64 = INF_FLOW;
         let cur: usize = sink;
         while (cur != source) {
-            const pe = prev_edge.*[cur];
-            const pn = prev_node.*[cur];
+            const pe = prev_edge[cur];
+            const pn = prev_node[cur];
             if (pe == NO_EDGE || pn == NO_EDGE) {
                 push = 0;
                 break;
@@ -407,14 +407,14 @@ pub fn minCostMaxFlow(
         // Augment flow along path and paired residual edges
         cur = sink;
         while (cur != source) {
-            const peu = prev_edge.*[cur] as usize;
+            const peu = prev_edge[cur] as usize;
             g.edges[peu].flow += push;
             g.edges[peu ^ 1].flow -= push;
-            cur = prev_node.*[cur] as usize;
+            cur = prev_node[cur] as usize;
         }
 
         total_flow += push;
-        total_cost += push * dist_scratch.*[sink];
+        total_cost += push * dist_scratch[sink];
     }
 
     return MinCostResult {

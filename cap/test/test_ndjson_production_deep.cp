@@ -68,10 +68,10 @@ fn testWriterAndParseAllRoundTrip(): ! {
     let writer = NdjsonWriter.init(alloc);
     defer writer.deinit();
 
-    let obj1 = std.json.ObjectMap.init(alloc);
-    defer obj1.deinit();
-    obj1.put("seq", std.json.Value{ .integer = 10 }) catch return error.OutOfMemory;
-    obj1.put("msg", std.json.Value{ .string = "line1\nescaped" }) catch return error.OutOfMemory;
+    let obj1: std.json.ObjectMap = .empty;
+    defer obj1.deinit(alloc);
+    obj1.put(alloc, "seq", std.json.Value{ .integer = 10 }) catch return error.OutOfMemory;
+    obj1.put(alloc, "msg", std.json.Value{ .string = "line1\nescaped" }) catch return error.OutOfMemory;
 
     let arr2 = std.json.Array.init(alloc);
     defer arr2.deinit();
