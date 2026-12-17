@@ -313,9 +313,9 @@ fn testDefensiveBoundaryGuards()! {
 // Test Runner Registration
 // ============================================================================
 
-test("net/consistent_ring: deterministic order-independent routing & weighted distribution", testDeterministicAndWeightedRouting);
-test("net/consistent_ring: minimal key migration on scale-out & exact restoration on scale-in", testMinimalKeyMigrationOnScaleOutAndIn);
-test("net/consistent_ring: physical-host-deduplicated multi-replica routing", testDeduplicatedMultiReplicaRouting);
-test("net/consistent_ring: Google Bounded-Load spillover & unhealthy failover", testBoundedLoadAndHealthFailover);
-test("net/consistent_ring: node removal compaction, slot reuse & RingStats", testRemovalCompactionAndSlotReuse);
-test("net/consistent_ring: empty ring, invalid init, duplicates & capacity guards", testDefensiveBoundaryGuards);
+test("net/consistent_ring: deterministic order-independent routing & weighted distribution", () => { testDeterministicAndWeightedRouting()?; });
+test("net/consistent_ring: minimal key migration on scale-out & exact restoration on scale-in", () => { testMinimalKeyMigrationOnScaleOutAndIn()?; });
+test("net/consistent_ring: physical-host-deduplicated multi-replica routing", () => { testDeduplicatedMultiReplicaRouting()?; });
+test("net/consistent_ring: Google Bounded-Load spillover & unhealthy failover", () => { testBoundedLoadAndHealthFailover()?; });
+test("net/consistent_ring: node removal compaction, slot reuse & RingStats", () => { testRemovalCompactionAndSlotReuse()?; });
+test("net/consistent_ring: empty ring, invalid init, duplicates & capacity guards", () => { testDefensiveBoundaryGuards()?; });

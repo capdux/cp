@@ -466,7 +466,7 @@ fn isValidSymbolsFunc(s: []const u8): bool {
     return trimAscii(s[8 .. s.len - 1]).len > 0;
 }
 
-fn isCssWideKeyword(s: []const u8): bool {
+fn isListStyleCssWideKeyword(s: []const u8): bool {
     return eqIgnoreCase(s, "inherit") ||
         eqIgnoreCase(s, "initial") ||
         eqIgnoreCase(s, "unset") ||
@@ -475,7 +475,7 @@ fn isCssWideKeyword(s: []const u8): bool {
 }
 
 fn isValidCssCounterStyleIdent(s: []const u8): bool {
-    if (s.len == 0 || isCssWideKeyword(s)) return false;
+    if (s.len == 0 || isListStyleCssWideKeyword(s)) return false;
     if (s[0] == '-') {
         if (s.len < 2 || s[1] == '-' || !isListStyleIdentStart(s[1])) return false;
     } else if (!isListStyleIdentStart(s[0])) {

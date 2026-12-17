@@ -38,12 +38,12 @@ pub enum MuxFrameType {
 /// Bitmask flags carried in the 16-bit frame header flags field.
 @[Copy, Clone, PartialEq, Eq, Debug, Hash]
 pub struct MuxFlags {
-    const NONE: u16 = 0x0000;
-    const SYN: u16 = 0x0001;
-    const ACK: u16 = 0x0002;
-    const FIN: u16 = 0x0004;
-    const RST: u16 = 0x0008;
-    const VALID_MASK: u16 = 0x000F;
+    pub const NONE: u16 = 0x0000;
+    pub const SYN: u16 = 0x0001;
+    pub const ACK: u16 = 0x0002;
+    pub const FIN: u16 = 0x0004;
+    pub const RST: u16 = 0x0008;
+    pub const VALID_MASK: u16 = 0x000F;
 }
 
 /// Wire codec error set for `stream_mux.cp`.

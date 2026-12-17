@@ -10,7 +10,7 @@ import {
     RadialExtent,
 } from "cap:css";
 
-test("Linear and repeating-linear gradients, directions and default omission") {
+test("Linear and repeating-linear gradients, directions and default omission", () => {
     let buf: [128]u8 = [0; 128];
 
     // 默认方向 to bottom 与 180deg 在 toCss 中自动省略
@@ -38,9 +38,9 @@ test("Linear and repeating-linear gradients, directions and default omission") {
     // turn 角度换算：0.25turn -> 90deg
     const g_turn = Gradient.parse("linear-gradient(0.25turn, cyan, magenta)").?;
     expect_eq(std.mem.eql(u8, g_turn.toCss(buf[0..128]), "linear-gradient(90deg, cyan, magenta)"), true);
-}
+});
 
-test("Double-position color stops and nested rgb()/rgba() color functions") {
+test("Double-position color stops and nested rgb()/rgba() color functions", () => {
     let buf: [160]u8 = [0; 160];
     const g = Gradient.parse("linear-gradient(45deg, red 10% 30%, rgba(0, 128, 255, 0.5) 50%, green 80% 100%)").?;
     expect_eq(g.stopCount(), @as(usize, 3));
@@ -60,9 +60,9 @@ test("Double-position color stops and nested rgb()/rgba() color functions") {
         std.mem.eql(u8, g.toCss(buf[0..160]), "linear-gradient(45deg, red 10% 30%, rgba(0, 128, 255, 0.5) 50%, green 80% 100%)"),
         true,
     );
-}
+});
 
-test("Radial and repeating-radial gradients with shape, extent and position") {
+test("Radial and repeating-radial gradients with shape, extent and position", () => {
     let buf: [128]u8 = [0; 128];
 
     const r1 = Gradient.parse("radial-gradient(circle closest-side at 20% 80%, white, black)").?;
@@ -82,9 +82,9 @@ test("Radial and repeating-radial gradients with shape, extent and position") {
         std.mem.eql(u8, r2.toCss(buf[0..128]), "repeating-radial-gradient(red 0%, blue 10%)"),
         true,
     );
-}
+});
 
-test("Conic and repeating-conic gradients with from <angle> and at <position>") {
+test("Conic and repeating-conic gradients with from <angle> and at <position>", () => {
     let buf: [128]u8 = [0; 128];
 
     // from 45deg at center -> 省略默认 at center
@@ -109,9 +109,9 @@ test("Conic and repeating-conic gradients with from <angle> and at <position>") 
     // 默认 from 0deg 省略
     const c3 = Gradient.parse("conic-gradient(from 0deg, black, white)").?;
     expect_eq(std.mem.eql(u8, c3.toCss(buf[0..128]), "conic-gradient(black, white)"), true);
-}
+});
 
-test("LineDirection, RadialShape and RadialExtent standalone helpers") {
+test("LineDirection, RadialShape and RadialExtent standalone helpers", () => {
     expect_eq(LineDirection.parse("to top").?.toDegrees(), @as(f64, 0.0));
     expect_eq(LineDirection.parse("to right").?.toDegrees(), @as(f64, 90.0));
     expect_eq(LineDirection.parse("to bottom").?.toDegrees(), @as(f64, 180.0));
@@ -123,9 +123,9 @@ test("LineDirection, RadialShape and RadialExtent standalone helpers") {
     expect_eq(RadialShape.fromStr("square") == null, true);
     expect_eq(RadialExtent.fromStr("closest-corner").?.asStr(), "closest-corner");
     expect_eq(RadialExtent.fromStr("unknown") == null, true);
-}
+});
 
-test("Malformed gradient inputs and small output buffer boundary guards") {
+test("Malformed gradient inputs and small output buffer boundary guards", () => {
     expect_eq(Gradient.parse("") == null, true);
     expect_eq(Gradient.parse("unknown-gradient(red, blue)") == null, true);
     expect_eq(Gradient.parse("linear-gradient(red, blue") == null, true);
@@ -138,4 +138,4 @@ test("Malformed gradient inputs and small output buffer boundary guards") {
     const g = Gradient.parse("linear-gradient(red, blue)").?;
     let tiny: [5]u8 = [0; 5];
     expect_eq(g.toCss(tiny[0..5]).len, @as(usize, 0));
-}
+});

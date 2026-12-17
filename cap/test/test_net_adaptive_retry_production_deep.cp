@@ -363,11 +363,11 @@ fn testStatsAccountingInvariant()! {
 // Suite Registration
 // ============================================================================
 
-test("net.adaptive_retry: all 4 jitter modes bounds, determinism & overflow cap", testAllFourJitterModesAndOverflowSafety);
-test("net.adaptive_retry: Retry-After adoption, clamping & respect toggle", testRetryAfterClampingAndToggle);
-test("net.adaptive_retry: anti-storm Retry Budget shedding & normal-request recovery", testAntiStormRetryBudgetSheddingAndRecovery);
-test("net.adaptive_retry: min_retries_per_sec floor refill, cap & clock-rollback guard", testFloorRefillAndClockRollbackGuard);
-test("net.adaptive_retry: non-retryable error classes preserve budget tokens", testErrorClassRetryabilityPreservesBudget);
-test("net.adaptive_retry: per-request deadline enforcement & overflow-safe subtraction", testDeadlineEnforcementAndOverflowSafety);
-test("net.adaptive_retry: invalid config & max_attempts boundary guards", testInvalidConfigAndMaxAttemptsGuards);
-test("net.adaptive_retry: full RetryControllerStats accounting invariant", testStatsAccountingInvariant);
+test("net.adaptive_retry: all 4 jitter modes bounds, determinism & overflow cap", () => { testAllFourJitterModesAndOverflowSafety()?; });
+test("net.adaptive_retry: Retry-After adoption, clamping & respect toggle", () => { testRetryAfterClampingAndToggle()?; });
+test("net.adaptive_retry: anti-storm Retry Budget shedding & normal-request recovery", () => { testAntiStormRetryBudgetSheddingAndRecovery()?; });
+test("net.adaptive_retry: min_retries_per_sec floor refill, cap & clock-rollback guard", () => { testFloorRefillAndClockRollbackGuard()?; });
+test("net.adaptive_retry: non-retryable error classes preserve budget tokens", () => { testErrorClassRetryabilityPreservesBudget()?; });
+test("net.adaptive_retry: per-request deadline enforcement & overflow-safe subtraction", () => { testDeadlineEnforcementAndOverflowSafety()?; });
+test("net.adaptive_retry: invalid config & max_attempts boundary guards", () => { testInvalidConfigAndMaxAttemptsGuards()?; });
+test("net.adaptive_retry: full RetryControllerStats accounting invariant", () => { testStatsAccountingInvariant()?; });

@@ -273,9 +273,9 @@ fn testWdrrAndAimdBoundaryGuards()! {
     expect_eq(AimdLimiter.init(AimdConfig{ initial_limit: 4, min_limit: 1, max_limit: 8, additive_increase: 1, backoff_num: 0, backoff_den: 2 }) == null, true);
 }
 
-test("net traffic_shaper: RFC 2698 trTCM three-color marking, fractional refill & clock skew", testTrTcmPolicerAndRefill);
-test("net traffic_shaper: trTCM invalid config guards & overflow saturation", testTrTcmInvalidConfigsAndSaturation);
-test("net traffic_shaper: WeightedDrrScheduler exact 3:1 weighted fairness", testWdrrWeightedFairness);
-test("net traffic_shaper: WDRR anti-starvation (jumbo vs small) & O(N) fast-forward", testWdrrAntiStarvationAndFastForward);
-test("net traffic_shaper: AimdLimiter additive increase, multiplicative decrease & clamping", testAimdLimiterWindowDynamics);
-test("net traffic_shaper: WDRR & AIMD invalid init and boundary guards", testWdrrAndAimdBoundaryGuards);
+test("net traffic_shaper: RFC 2698 trTCM three-color marking, fractional refill & clock skew", () => { testTrTcmPolicerAndRefill()?; });
+test("net traffic_shaper: trTCM invalid config guards & overflow saturation", () => { testTrTcmInvalidConfigsAndSaturation()?; });
+test("net traffic_shaper: WeightedDrrScheduler exact 3:1 weighted fairness", () => { testWdrrWeightedFairness()?; });
+test("net traffic_shaper: WDRR anti-starvation (jumbo vs small) & O(N) fast-forward", () => { testWdrrAntiStarvationAndFastForward()?; });
+test("net traffic_shaper: AimdLimiter additive increase, multiplicative decrease & clamping", () => { testAimdLimiterWindowDynamics()?; });
+test("net traffic_shaper: WDRR & AIMD invalid init and boundary guards", () => { testWdrrAndAimdBoundaryGuards()?; });

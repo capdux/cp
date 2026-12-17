@@ -235,7 +235,7 @@ fn testSoaSrvCaaRecordsAndSorting(): !void {
     // 3. CAA (RFC 8659) encode/decode & critical flag
     const caa_in = CaaRecord.init(0x80, "issue", "letsencrypt.org");
     const caa_len = try caa_in.encodeRdata(&rdata_buf);
-    let caa_out = try CaaRecord.parseWire(rdata_buf[0..caa_len], 0, caa_len as u16);
+    let caa_out: CaaRecord = CaaRecord.parseWire(rdata_buf[0..caa_len], 0, caa_len as u16) catch |e| return e;
     expect_eq(caa_out.flags, 0x80 as u8);
     expect_eq(caa_out.isCritical(), true);
     expect_eq(caa_out.tag(), "issue");
@@ -243,7 +243,7 @@ fn testSoaSrvCaaRecordsAndSorting(): !void {
 
     const caa_noncrit = CaaRecord.init(0, "iodef", "mailto:sec@cp-lang.org");
     const caa2_len = try caa_noncrit.encodeRdata(&rdata_buf);
-    let caa2_out = try CaaRecord.parseWire(rdata_buf[0..caa2_len], 0, caa2_len as u16);
+    let caa2_out: CaaRecord = CaaRecord.parseWire(rdata_buf[0..caa2_len], 0, caa2_len as u16) catch |e| return e;
     expect_eq(caa2_out.isCritical(), false);
     expect_eq(caa2_out.tag(), "iodef");
     expect_eq(caa2_out.value(), "mailto:sec@cp-lang.org");

@@ -256,9 +256,9 @@ fn testEmptyShortAndFullTableGuards()! {
     expect_eq(dedup.stats().table_full_drops, 1);
 }
 
-test("pack.cdc_chunker: exact contiguous coverage & nextChunk/chunkAll parity", testExactCoverageAndParity);
-test("pack.cdc_chunker: shift-resilience after 73-byte head insertion", testShiftResilienceAfterHeadInsert);
-test("pack.cdc_chunker: strict min_size & max_size bounds enforcement", testMinMaxSizeBoundsEnforcement);
-test("pack.cdc_chunker: CdcDedupTable exact ratio, accounting & reset", testDedupTableExactRatioAndReset);
-test("pack.cdc_chunker: invalid FastCdcConfig & empty dedup table guards", testInvalidConfigGuards);
-test("pack.cdc_chunker: empty/short input, span cap & full dedup table drops", testEmptyShortAndFullTableGuards);
+test("pack.cdc_chunker: exact contiguous coverage & nextChunk/chunkAll parity", () => { testExactCoverageAndParity()?; });
+test("pack.cdc_chunker: shift-resilience after 73-byte head insertion", () => { testShiftResilienceAfterHeadInsert()?; });
+test("pack.cdc_chunker: strict min_size & max_size bounds enforcement", () => { testMinMaxSizeBoundsEnforcement()?; });
+test("pack.cdc_chunker: CdcDedupTable exact ratio, accounting & reset", () => { testDedupTableExactRatioAndReset()?; });
+test("pack.cdc_chunker: invalid FastCdcConfig & empty dedup table guards", () => { testInvalidConfigGuards()?; });
+test("pack.cdc_chunker: empty/short input, span cap & full dedup table drops", () => { testEmptyShortAndFullTableGuards()?; });

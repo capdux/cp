@@ -42,7 +42,7 @@ fn ip4Eq(a: [4]u8, b: [4]u8): bool {
     return a[0] == b[0] && a[1] == b[1] && a[2] == b[2] && a[3] == b[3];
 }
 
-test("netflow: NetFlow v5 header (sampling) + 2 x 48B Flow Record iteration") {
+test("netflow: NetFlow v5 header (sampling) + 2 x 48B Flow Record iteration", () => {
     expect_eq(NETFLOW_UDP_PORT, 2055);
     expect_eq(NF5_HEADER_SIZE, 24);
     expect_eq(NF5_RECORD_SIZE, 48);
@@ -128,9 +128,9 @@ test("netflow: NetFlow v5 header (sampling) + 2 x 48B Flow Record iteration") {
     } else {
         expect_eq(true, false);
     }
-}
+});
 
-test("netflow: NetFlow v9 Template FlowSet + FieldSpec + Data FlowSet iteration") {
+test("netflow: NetFlow v9 Template FlowSet + FieldSpec + Data FlowSet iteration", () => {
     expect_eq(NF9_HEADER_SIZE, 20);
     expect_eq(NF9_FLOWSET_HEADER_SIZE, 4);
 
@@ -207,9 +207,9 @@ test("netflow: NetFlow v9 Template FlowSet + FieldSpec + Data FlowSet iteration"
     } else {
         expect_eq(true, false);
     }
-}
+});
 
-test("netflow: NetFlow v9 Options Template FlowSet recognition") {
+test("netflow: NetFlow v9 Options Template FlowSet recognition", () => {
     let pkt: [28]u8 = [0; 28];
     pkt[1] = 9;
     pkt[3] = 1;
@@ -230,9 +230,9 @@ test("netflow: NetFlow v9 Options Template FlowSet recognition") {
     } else {
         expect_eq(true, false);
     }
-}
+});
 
-test("netflow: NetFlow v5 strict guards (bad version, count=0 / >30, truncated)") {
+test("netflow: NetFlow v5 strict guards (bad version, count=0 / >30, truncated)", () => {
     expect_eq(peekNetflowVersion("\x00") == null, true);
     expect_eq(isNetflow("\x00\x05"), false);
 
@@ -255,9 +255,9 @@ test("netflow: NetFlow v5 strict guards (bad version, count=0 / >30, truncated)"
     let trunc: [72]u8 = [0; 72];
     trunc[1] = 5; trunc[3] = 2;
     expect_eq(parseNetflowV5(trunc[0..72]) == null, true);
-}
+});
 
-test("netflow: NetFlow v9 FlowSet length<4, truncated FlowSet & malformed Template guards") {
+test("netflow: NetFlow v9 FlowSet length<4, truncated FlowSet & malformed Template guards", () => {
     // FlowSet length = 2 (< 4) -> hasError()
     let fs_it1 = Nf9FlowSetIter.init("\x00\x00\x00\x02");
     expect_eq(fs_it1.next() == null, true);
@@ -277,4 +277,4 @@ test("netflow: NetFlow v9 FlowSet length<4, truncated FlowSet & malformed Templa
     let t_it2 = Nf9TemplateIter.init("\x01\x00\x00\x05\x00\x08\x00\x04");
     expect_eq(t_it2.next() == null, true);
     expect_eq(t_it2.hasError(), true);
-}
+});

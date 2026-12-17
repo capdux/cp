@@ -93,3 +93,8 @@
 
 - **思路**：修复 `cpc` 误将结构体 `.match(arg)` 重写为正则 `arg.exec(receiver)` 的编译器缺陷，并清零 `lib/conf` 与 `lib/jsonpath` 剩余 3 个深度测试。
 - **验证**：Release `cpc` 联合复测 `test_{fs_router,jsonl,jsonpatch,jsonpath}_production_deep.cp` **4/4（20/20 子测）PASS**，已提交推送。
+
+## 2026-12-18 (Batch 19) — CSS (59/59) + DNS/Net/gRPC/QUIC/Pack (31/31) = 90 深度套件全绿
+
+- **思路**：两路并行子智能体全量清扫 CSS（面向 CapSurf）与 DNS/Net/gRPC/QUIC/Pack（面向 Capdux/CapClaw/CapSurf）共 90 个深度回归套件，修复 24 个标准库真实缺陷（含 `zstdDecode.cp` 多帧拼接解压与 `net/retry.cp` 浮点精度门禁），并提炼 3 个共性 `cpc` 缺陷转入 Batch 20 根治。
+- **验证**：CSS **59/59 PASS** + DNS/Net/gRPC/QUIC/Pack **31/31 PASS** = **90/90 PASS**，已提交推送。

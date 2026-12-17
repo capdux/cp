@@ -115,7 +115,7 @@ pub struct Filter {
     }
 
     pub fn toCss(out: []u8): []const u8 {
-        const len = writeFilter(out, 0, _);
+        const len = writeFilter(out, 0, _.*);
         return out[0..len];
     }
 }

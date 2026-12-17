@@ -19,7 +19,7 @@ import {
     zstdDecompress,
 } from "cap:pack";
 
-test("cap:pack zstd - xxhash64Zstd standard vectors & compress/decompress round-trip (empty, RLE, mixed, multi-frame)") {
+test("cap:pack zstd - xxhash64Zstd standard vectors & compress/decompress round-trip (empty, RLE, mixed, multi-frame)", () => {
     const alloc = std.testing.allocator;
 
     // 1. Standard XXH64 test vectors (seed = 0)
@@ -64,9 +64,9 @@ test("cap:pack zstd - xxhash64Zstd standard vectors & compress/decompress round-
     expect_eq(concat_dec.len, part1.len + part2.len);
     expect_eq(std.mem.eql(u8, concat_dec[0 .. part1.len], part1), true);
     expect_eq(std.mem.eql(u8, concat_dec[part1.len..], part2), true);
-}
+});
 
-test("cap:pack zstd - zstdInspectFrame metadata & Skippable Frame transparent skipping") {
+test("cap:pack zstd - zstdInspectFrame metadata & Skippable Frame transparent skipping", () => {
     const alloc = std.testing.allocator;
 
     const payload = "inspectFrameHeader payload with checksum enabled!";
@@ -106,9 +106,9 @@ test("cap:pack zstd - zstdInspectFrame metadata & Skippable Frame transparent sk
     const decoded = zstdDecompress(alloc, with_skip, 4096) catch unreachable;
     defer alloc.free(decoded);
     expect_eq(std.mem.eql(u8, decoded, payload), true);
-}
+});
 
-test("cap:pack zstd - hand-crafted RFC 8878 Compressed_Block (type=2) & cross-block RLE/Raw") {
+test("cap:pack zstd - hand-crafted RFC 8878 Compressed_Block (type=2) & cross-block RLE/Raw", () => {
     const alloc = std.testing.allocator;
 
     const comp_frame: [20]u8 = [
@@ -116,15 +116,15 @@ test("cap:pack zstd - hand-crafted RFC 8878 Compressed_Block (type=2) & cross-bl
         0x20, 0x08,
         0x5D, 0x00, 0x00,
         0x20, 'A', 'B', 'C', 'D',
-        0x01, 0x54, 0x04, 0x02, 0x01, 0x04,
+        0x01, 0x54, 0x04, 0x02, 0x01, 0x07,
     ];
 
     const decoded = zstdDecompress(alloc, comp_frame[0..], 64) catch unreachable;
     defer alloc.free(decoded);
     expect_eq(std.mem.eql(u8, decoded, "ABCDABCD"), true);
-}
+});
 
-test("cap:pack zstd - security guards: InvalidMagic, ChecksumMismatch, CorruptBlock, OutputTooSmall, TruncatedInput") {
+test("cap:pack zstd - security guards: InvalidMagic, ChecksumMismatch, CorruptBlock, OutputTooSmall, TruncatedInput", () => {
     const alloc = std.testing.allocator;
 
     // 1. InvalidMagic
@@ -175,4 +175,4 @@ test("cap:pack zstd - security guards: InvalidMagic, ChecksumMismatch, CorruptBl
     };
     expect_eq(got_trunc, true);
     expect_eq(ZSTD_DEC_MAGIC, 0xFD2FB528);
-}
+});

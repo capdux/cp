@@ -371,8 +371,8 @@ pub struct AdaptiveRetryController {
             }
         }
 
-        // 5) Global anti-storm retry budget gate
-        if (_.budget_tokens < 1.0) {
+        // 5) Global anti-storm retry budget gate (epsilon guards IEEE-754 drift e.g. 10 * 0.2 = 1.9999999999999998)
+        if (_.budget_tokens + 1.0e-9 < 1.0) {
             _.rejected_budget += 1;
             return RetryDecision{
                 kind: RetryDecisionKind.reject_budget_exhausted,
@@ -384,7 +384,7 @@ pub struct AdaptiveRetryController {
             };
         }
 
-        _.budget_tokens -= 1.0;
+        _.budget_tokens = if (_.budget_tokens > 1.0) (_.budget_tokens - 1.0) else 0.0;
         _.retries_allowed += 1;
         return RetryDecision{
             kind: RetryDecisionKind.retry_allowed,

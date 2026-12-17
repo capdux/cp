@@ -94,7 +94,7 @@ fn appendNum(buf: []u8, pos: *usize, val_in: f64)! {
         val = -val;
     }
     const scaled = @round(val * 1000000.0);
-    const total_u64 = scaled as u64;
+    const total_u64: u64 = @intFromFloat(scaled);
     const int_part = total_u64 / 1000000;
     const frac_part = total_u64 % 1000000;
     p += writeU64(int_part, tmp[p..64]);
@@ -556,7 +556,17 @@ fn parseLengthPx(tok: string): f64! {
     if (s.len >= 2 && eqlIgnoreCaseAscii(s[s.len - 2 ..], "px")) {
         return parsePlainNumber(s[0 .. s.len - 2]);
     }
-    const v = parsePlainNumber(s)?;
+    const v = parsePlainNumber(s) catch {
+        let num_end: usize = 0;
+        if (s[0] == '+' || s[0] == '-') { num_end = 1; }
+        while (num_end < s.len && ((s[num_end] >= '0' && s[num_end] <= '9') || s[num_end] == '.')) {
+            num_end += 1;
+        }
+        if (num_end > 0 && num_end < s.len) {
+            return err.InvalidUnit;
+        }
+        return err.InvalidNumber;
+    };
     if (v == 0.0) { return 0.0; }
     return err.InvalidUnit;
 }
@@ -576,7 +586,17 @@ fn parseAngleDeg(tok: string): f64! {
     if (s.len >= 3 && eqlIgnoreCaseAscii(s[s.len - 3 ..], "rad")) {
         return (parsePlainNumber(s[0 .. s.len - 3])?) * (180.0 / PI);
     }
-    const v = parsePlainNumber(s)?;
+    const v = parsePlainNumber(s) catch {
+        let num_end: usize = 0;
+        if (s[0] == '+' || s[0] == '-') { num_end = 1; }
+        while (num_end < s.len && ((s[num_end] >= '0' && s[num_end] <= '9') || s[num_end] == '.')) {
+            num_end += 1;
+        }
+        if (num_end > 0 && num_end < s.len) {
+            return err.InvalidUnit;
+        }
+        return err.InvalidNumber;
+    };
     if (v == 0.0) { return 0.0; }
     return err.InvalidUnit;
 }

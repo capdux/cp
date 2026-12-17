@@ -17,7 +17,7 @@ fn eqBytes(a: []const u8, b: []const u8): bool {
     return true;
 }
 
-test("css counter_style: additive upper-roman parsing, formatting and range bounds") {
+test("css counter_style: additive upper-roman parsing, formatting and range bounds", () => {
     const roman = CssCounterStyleRule.parse(
         "@counter-style upper-roman {\n" ++
         "  system: additive;\n" ++
@@ -48,9 +48,9 @@ test("css counter_style: additive upper-roman parsing, formatting and range boun
     * = roman.formatCounter(0, buf[0..]) catch { out_err += 1; 0; };
     * = roman.formatCounter(4000, buf[0..]) catch { out_err += 1; 0; };
     expect(out_err == 2);
-}
+});
 
-test("css counter_style: alphabetic bijective base-26 and numeric with negative + pad") {
+test("css counter_style: alphabetic bijective base-26 and numeric with negative + pad", () => {
     const alpha = CssCounterStyleRule.parse(
         "@counter-style excel-col { system: alphabetic; symbols: A B C D E F G H I J K L M N O P Q R S T U V W X Y Z; }"
     )?;
@@ -72,9 +72,9 @@ test("css counter_style: alphabetic bijective base-26 and numeric with negative 
     // 负数 -7 含 '(' 与 ')' 共占 3 码点，pad 到 4 码点需补 1 个 '0' => "(07)"
     expect(eqBytes(buf[0..padded.formatCounter(-7, buf[0..])?], "(07)"));
     expect(eqBytes(buf[0..padded.formatMarker(-7, buf[0..])?], "[(07)] "));
-}
+});
 
-test("css counter_style: cyclic, fixed with custom start, and symbolic algorithms") {
+test("css counter_style: cyclic, fixed with custom start, and symbolic algorithms", () => {
     let buf: [64]u8 = [0; 64];
 
     const cyc = CssCounterStyleRule.parse(
@@ -104,9 +104,9 @@ test("css counter_style: cyclic, fixed with custom start, and symbolic algorithm
     expect(eqBytes(buf[0..sym.formatCounter(3, buf[0..])?], "**"));
     expect(eqBytes(buf[0..sym.formatCounter(4, buf[0..])?], "++"));
     expect(eqBytes(buf[0..sym.formatCounter(5, buf[0..])?], "***"));
-}
+});
 
-test("css counter_style: multi-range, extends, speak-as and flexible descriptor order") {
+test("css counter_style: multi-range, extends, speak-as and flexible descriptor order", () => {
     const ranged = CssCounterStyleRule.parse(
         "@counter-style custom-range {\n" ++
         "  system: additive;\n" ++
@@ -138,9 +138,9 @@ test("css counter_style: multi-range, extends, speak-as and flexible descriptor 
     expect(eqBytes(ext.prefix, "("));
     expect(eqBytes(ext.suffix, ") "));
     expect(ext.speak_as == .spell_out);
-}
+});
 
-test("css counter_style: malformed input and specification constraint guards") {
+test("css counter_style: malformed input and specification constraint guards", () => {
     let rejected: usize = 0;
 
     // 保留关键字名称
@@ -164,9 +164,9 @@ test("css counter_style: malformed input and specification constraint guards") {
     * = CssCounterStyleRule.parse("@counter-style a { system: cyclic; symbols: '*'; speak-as: invalid-mode; }") catch { rejected += 1; CssCounterStyleRule.initEmpty(""); };
 
     expect(rejected == 13);
-}
+});
 
-test("css counter_style: parse -> toCss -> parse round-trip idempotency and buffer guard") {
+test("css counter_style: parse -> toCss -> parse round-trip idempotency and buffer guard", () => {
     const src =
         "@counter-style custom-hex {\n" ++
         "  system: numeric;\n" ++
@@ -204,4 +204,4 @@ test("css counter_style: parse -> toCss -> parse round-trip idempotency and buff
     };
     * = small_res;
     expect(false);
-}
+});

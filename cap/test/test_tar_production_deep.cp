@@ -20,7 +20,7 @@ import {
     freeEntries,
 } from "../../lib/pack/tar_.cp";
 
-test("cap:tar - TarBuilder round-trip: regular, empty, dir, symlink & non-512-multiple payload") {
+test("cap:tar - TarBuilder round-trip: regular, empty, dir, symlink & non-512-multiple payload", () => {
     const alloc = std.testing.allocator;
 
     let builder = TarBuilder.init(alloc);
@@ -76,9 +76,9 @@ test("cap:tar - TarBuilder round-trip: regular, empty, dir, symlink & non-512-mu
     expect_eq(std.mem.eql(u8, entries[3].name, "pkg/current"), true);
     expect_eq(entries[3].type_flag == TarTypeFlag.Symlink, true);
     expect_eq(std.mem.eql(u8, entries[3].linkname, "data.bin"), true);
-}
+});
 
-test("cap:tar - long paths (>100 bytes) via ustar prefix (155+100) splitting & reconstruction") {
+test("cap:tar - long paths (>100 bytes) via ustar prefix (155+100) splitting & reconstruction", () => {
     const alloc = std.testing.allocator;
 
     // 140+ char prefix + '/' + 60 char filename = >200 bytes total
@@ -104,9 +104,9 @@ test("cap:tar - long paths (>100 bytes) via ustar prefix (155+100) splitting & r
     expect_eq(entries.len, 1);
     expect_eq(std.mem.eql(u8, entries[0].name, long_path), true);
     expect_eq(std.mem.eql(u8, entries[0].data, body), true);
-}
+});
 
-test("cap:tar - integrity guards: InvalidChecksum & TruncatedArchive") {
+test("cap:tar - integrity guards: InvalidChecksum & TruncatedArchive", () => {
     const alloc = std.testing.allocator;
 
     let builder = TarBuilder.init(alloc);
@@ -140,9 +140,9 @@ test("cap:tar - integrity guards: InvalidChecksum & TruncatedArchive") {
         if (e == TarError.TruncatedArchive) got_truncated_hdr = true;
     };
     expect_eq(got_truncated_hdr, true);
-}
+});
 
-test("cap:tar - path traversal guards: ../../etc/passwd & /etc/shadow -> UnsafePathTraversal") {
+test("cap:tar - path traversal guards: ../../etc/passwd & /etc/shadow -> UnsafePathTraversal", () => {
     const alloc = std.testing.allocator;
 
     // 1. Relative traversal ../../etc/passwd
@@ -170,9 +170,9 @@ test("cap:tar - path traversal guards: ../../etc/passwd & /etc/shadow -> UnsafeP
         if (e == TarError.UnsafePathTraversal) got_abs_traversal = true;
     };
     expect_eq(got_abs_traversal, true);
-}
+});
 
-test("cap:tar - dynamic cap.tar mounting & std.testing.allocator zero memory leaks") {
+test("cap:tar - dynamic cap.tar mounting & std.testing.allocator zero memory leaks", () => {
     const alloc = std.testing.allocator;
 
     let builder = TarBuilder.init(alloc);
@@ -188,4 +188,4 @@ test("cap:tar - dynamic cap.tar mounting & std.testing.allocator zero memory lea
     expect_eq(entries.len, 1);
     expect_eq(std.mem.eql(u8, entries[0].name, "manifest.toml"), true);
     expect_eq(std.mem.eql(u8, entries[0].data, "name = \"demo\"\n"), true);
-}
+});

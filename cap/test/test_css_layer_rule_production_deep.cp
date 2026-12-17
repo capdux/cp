@@ -68,14 +68,14 @@ test("css layer_rule: CssLayerName parsing, sublayer hierarchy, hash, and invali
 
     // Invalid layer names must be rejected
     let rejected: usize = 0;
-    if (_ := CssLayerName.parse("")) {} else { rejected += 1; }
-    if (_ := CssLayerName.parse("a . b")) {} else { rejected += 1; }
-    if (_ := CssLayerName.parse(".leading")) {} else { rejected += 1; }
-    if (_ := CssLayerName.parse("trailing.")) {} else { rejected += 1; }
-    if (_ := CssLayerName.parse("a..b")) {} else { rejected += 1; }
-    if (_ := CssLayerName.parse("1digit")) {} else { rejected += 1; }
-    if (_ := CssLayerName.parse("-")) {} else { rejected += 1; }
-    if (_ := CssLayerName.parse("-1bad")) {} else { rejected += 1; }
+    if (_ := CssLayerName.parse("") catch null) {} else { rejected += 1; }
+    if (_ := CssLayerName.parse("a . b") catch null) {} else { rejected += 1; }
+    if (_ := CssLayerName.parse(".leading") catch null) {} else { rejected += 1; }
+    if (_ := CssLayerName.parse("trailing.") catch null) {} else { rejected += 1; }
+    if (_ := CssLayerName.parse("a..b") catch null) {} else { rejected += 1; }
+    if (_ := CssLayerName.parse("1digit") catch null) {} else { rejected += 1; }
+    if (_ := CssLayerName.parse("-") catch null) {} else { rejected += 1; }
+    if (_ := CssLayerName.parse("-1bad") catch null) {} else { rejected += 1; }
     expect_eq(rejected, 8);
 });
 
@@ -104,14 +104,14 @@ test("css layer_rule: CssLayerStatementRule parsing, pretty/minified serializati
 
     // Invalid statements rejected
     let rejected: usize = 0;
-    if (_ := CssLayerStatementRule.parse("@layer;")) {} else { rejected += 1; }
-    if (_ := CssLayerStatementRule.parse("@layer a, ;")) {} else { rejected += 1; }
-    if (_ := CssLayerStatementRule.parse("@layer a, , b;")) {} else { rejected += 1; }
-    if (_ := CssLayerStatementRule.parse("@layer a b;")) {} else { rejected += 1; }
-    if (_ := CssLayerStatementRule.parse("@layer a")) {} else { rejected += 1; }
-    if (_ := CssLayerStatementRule.parse("@layer a { }")) {} else { rejected += 1; }
-    if (_ := CssLayerStatementRule.parse("@layer a; trailing")) {} else { rejected += 1; }
-    if (_ := CssLayerStatementRule.parse("@media screen;")) {} else { rejected += 1; }
+    if (_ := CssLayerStatementRule.parse("@layer;") catch null) {} else { rejected += 1; }
+    if (_ := CssLayerStatementRule.parse("@layer a, ;") catch null) {} else { rejected += 1; }
+    if (_ := CssLayerStatementRule.parse("@layer a, , b;") catch null) {} else { rejected += 1; }
+    if (_ := CssLayerStatementRule.parse("@layer a b;") catch null) {} else { rejected += 1; }
+    if (_ := CssLayerStatementRule.parse("@layer a") catch null) {} else { rejected += 1; }
+    if (_ := CssLayerStatementRule.parse("@layer a { }") catch null) {} else { rejected += 1; }
+    if (_ := CssLayerStatementRule.parse("@layer a; trailing") catch null) {} else { rejected += 1; }
+    if (_ := CssLayerStatementRule.parse("@media screen;") catch null) {} else { rejected += 1; }
     expect_eq(rejected, 8);
 });
 
@@ -146,10 +146,10 @@ test("css layer_rule: CssLayerBlockRule named, anonymous, nested braces/strings,
 
     // Invalid blocks rejected (comma list in block prelude, unclosed brace, trailing tokens)
     let rejected: usize = 0;
-    if (_ := CssLayerBlockRule.parse("@layer a, b { p { color: red; } }")) {} else { rejected += 1; }
-    if (_ := CssLayerBlockRule.parse("@layer a { p { color: red; }")) {} else { rejected += 1; }
-    if (_ := CssLayerBlockRule.parse("@layer a { } extra")) {} else { rejected += 1; }
-    if (_ := CssLayerBlockRule.parse("@layerfoo { }")) {} else { rejected += 1; }
+    if (_ := CssLayerBlockRule.parse("@layer a, b { p { color: red; } }") catch null) {} else { rejected += 1; }
+    if (_ := CssLayerBlockRule.parse("@layer a { p { color: red; }") catch null) {} else { rejected += 1; }
+    if (_ := CssLayerBlockRule.parse("@layer a { } extra") catch null) {} else { rejected += 1; }
+    if (_ := CssLayerBlockRule.parse("@layerfoo { }") catch null) {} else { rejected += 1; }
     expect_eq(rejected, 4);
 });
 
@@ -254,6 +254,6 @@ test("css layer_rule: CssLayerOrderRegistry W3C cascade priority ordering and bu
     // BufferTooSmall guard on serialization
     let tiny: [4]u8 = [0; 4];
     let hit_small = false;
-    if (_ := l_dark.toCss(tiny[0..])) {} else { hit_small = true; }
+    if (_ := l_dark.toCss(tiny[0..]) catch null) {} else { hit_small = true; }
     expect(hit_small);
 });

@@ -36,7 +36,7 @@ test("happy_eyeballs: RFC 8305 dual-stack interleaving & first_family_count pref
 
     let order: [8]HeCandidate = [HeCandidate{}; 8];
     let order_s: []HeCandidate = order[0..];
-    const n = he.previewInterleavedOrder(*order_s);
+    const n = he.previewInterleavedOrder(order_s);
     expect_eq(n, 5 as usize);
     // Expected: v6(101), v4(201), v6(102), v4(202), v6(103)
     expect_eq(order[0].addr_id, 101 as u32);
@@ -51,7 +51,7 @@ test("happy_eyeballs: RFC 8305 dual-stack interleaving & first_family_count pref
     let he2 = HappyEyeballsEngine.init(cfg2, 1000) ?? return;
     * = he2.addResolvedAddresses(HeAddressFamily.ipv6, v6s[0..], true, 1000);
     * = he2.addResolvedAddresses(HeAddressFamily.ipv4, v4s[0..], true, 1000);
-    const n2 = he2.previewInterleavedOrder(*order_s);
+    const n2 = he2.previewInterleavedOrder(order_s);
     expect_eq(n2, 5 as usize);
     expect_eq(order[0].addr_id, 101 as u32);
     expect_eq(order[1].addr_id, 102 as u32);
@@ -134,11 +134,11 @@ test("happy_eyeballs: Connection Attempt Delay (250ms), winner election & cancel
     // Collect cancellations in batches of 1
     let c_buf: [1]u16 = [HE_INVALID_ATTEMPT_ID; 1];
     let c_s: []u16 = c_buf[0..];
-    expect_eq(he.collectAttemptsToCancel(*c_s), 1 as usize);
+    expect_eq(he.collectAttemptsToCancel(c_s), 1 as usize);
     const first_cancel: u16 = c_buf[0];
-    expect_eq(he.collectAttemptsToCancel(*c_s), 1 as usize);
+    expect_eq(he.collectAttemptsToCancel(c_s), 1 as usize);
     const second_cancel: u16 = c_buf[0];
-    expect_eq(he.collectAttemptsToCancel(*c_s), 0 as usize);
+    expect_eq(he.collectAttemptsToCancel(c_s), 0 as usize);
     expect_true(first_cancel != second_cancel);
     expect_true(first_cancel != a2.attempt_id && second_cancel != a2.attempt_id);
 });

@@ -18,7 +18,7 @@ fn eqBytes(a: []const u8, b: []const u8): bool {
     return true;
 }
 
-test("css starting_style: top-level style rules, nested at-rules and comments") {
+test("css starting_style: top-level style rules, nested at-rules and comments", () => {
     const src =
         "/* entry animation */\n" ++
         "@STARTING-STYLE {\n" ++
@@ -48,9 +48,9 @@ test("css starting_style: top-level style rules, nested at-rules and comments") 
     }
 
     expect(rule.get(2) == null);
-}
+});
 
-test("css starting_style: nested declarations with !important and empty block") {
+test("css starting_style: nested declarations with !important and empty block", () => {
     const empty_rule = CssStartingStyleRule.parse("@starting-style { /* empty */ }")?;
     expect(empty_rule.isEmpty());
     expect(!empty_rule.hasDirectDeclarations());
@@ -78,9 +78,9 @@ test("css starting_style: nested declarations with !important and empty block") 
     } else {
         expect(false);
     }
-}
+});
 
-test("css starting_style: liftForParent flattens nested declarations, & and descendants") {
+test("css starting_style: liftForParent flattens nested declarations, & and descendants", () => {
     const nested = CssStartingStyleRule.parse(
         "@starting-style {\n" ++
         "  opacity: 0;\n" ++
@@ -102,9 +102,9 @@ test("css starting_style: liftForParent flattens nested declarations, & and desc
     let empty_err: usize = 0;
     * = nested.liftForParent("   ", buf[0..]) catch { empty_err += 1; 0; };
     expect(empty_err == 1);
-}
+});
 
-test("css starting_style: canonical and minified serialization with buffer guard") {
+test("css starting_style: canonical and minified serialization with buffer guard", () => {
     const rule = CssStartingStyleRule.parse(
         "@starting-style { opacity: 0 !important; dialog[open] { scale: 0.9; } }"
     )?;
@@ -130,9 +130,9 @@ test("css starting_style: canonical and minified serialization with buffer guard
     };
     * = small_res;
     expect(false);
-}
+});
 
-test("css starting_style: stylesheet extraction with accurate line/column tracking") {
+test("css starting_style: stylesheet extraction with accurate line/column tracking", () => {
     const css =
         ".popover { opacity: 1; transition: opacity 0.2s; }\n" ++
         "@starting-style {\n" ++
@@ -162,9 +162,9 @@ test("css starting_style: stylesheet extraction with accurate line/column tracki
     }
 
     expect(list.get(2) == null);
-}
+});
 
-test("css starting_style: malformed input guards and round-trip idempotency") {
+test("css starting_style: malformed input guards and round-trip idempotency", () => {
     let rejected: usize = 0;
 
     // 非 @starting-style / 非空 prelude / 未闭合块 / 尾随垃圾
@@ -194,4 +194,4 @@ test("css starting_style: malformed input guards and round-trip idempotency") {
     let buf2: [256]u8 = [0; 256];
     const n2 = r2.toCss(buf2[0..])?;
     expect(eqBytes(buf1[0..n1], buf2[0..n2]));
-}
+});

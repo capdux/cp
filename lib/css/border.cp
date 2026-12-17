@@ -236,7 +236,7 @@ pub struct BorderColorValue {
     }
 
     pub fn toCss(out: []u8): []const u8 {
-        const len = writeColor(out, 0, _);
+        const len = writeColor(out, 0, _.*);
         return out[0..len];
     }
 }

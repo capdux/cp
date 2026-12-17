@@ -203,13 +203,15 @@ fn parseRatio(raw: string): [2]f64 ! CssContainerError {
         if (std.math.isNan(n) || std.math.isNan(d) || n <= 0.0 || d <= 0.0) {
             return err.InvalidFeatureValue;
         }
-        return [n, d];
+        const res: [2]f64 = [n, d];
+        return res;
     }
     const v = std.fmt.parseFloat(f64, s) catch return err.InvalidFeatureValue;
     if (std.math.isNan(v) || v <= 0.0) {
         return err.InvalidFeatureValue;
     }
-    return [v, 1.0];
+    const res: [2]f64 = [v, 1.0];
+    return res;
 }
 
 fn compareValues(actual: f64, expected: f64, op: CompareOp): bool {

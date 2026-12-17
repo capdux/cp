@@ -286,10 +286,10 @@ fn testInvalidConfigAndStatsConsistency()! {
     expect_eq(st.panic_mode_picks, 0);
 }
 
-test("net p2c_balancer: registration, dedup, 64-slot capacity & removal reuse", testRegistrationDedupCapacityAndRemove);
-test("net p2c_balancer: Peak-EWMA low-latency preference & spike reaction", testPeakEwmaLatencyPreference);
-test("net p2c_balancer: high inflight concurrency avoidance & weight skew", testInflightAvoidanceAndWeightSkew);
-test("net p2c_balancer: consecutive-error ejection & max_ejection_percent anti-cascade", testOutlierEjectionAndAntiCascadeGuard);
-test("net p2c_balancer: cooldown half_open recovery & failed probe re-ejection", testHalfOpenRecoveryAndReEjection);
-test("net p2c_balancer: Panic-Mode fallback routing when all backends ejected", testPanicModeFallbackRouting);
-test("net p2c_balancer: invalid config, out-of-bounds guards & stats consistency", testInvalidConfigAndStatsConsistency);
+test("net p2c_balancer: registration, dedup, 64-slot capacity & removal reuse", () => { testRegistrationDedupCapacityAndRemove()?; });
+test("net p2c_balancer: Peak-EWMA low-latency preference & spike reaction", () => { testPeakEwmaLatencyPreference()?; });
+test("net p2c_balancer: high inflight concurrency avoidance & weight skew", () => { testInflightAvoidanceAndWeightSkew()?; });
+test("net p2c_balancer: consecutive-error ejection & max_ejection_percent anti-cascade", () => { testOutlierEjectionAndAntiCascadeGuard()?; });
+test("net p2c_balancer: cooldown half_open recovery & failed probe re-ejection", () => { testHalfOpenRecoveryAndReEjection()?; });
+test("net p2c_balancer: Panic-Mode fallback routing when all backends ejected", () => { testPanicModeFallbackRouting()?; });
+test("net p2c_balancer: invalid config, out-of-bounds guards & stats consistency", () => { testInvalidConfigAndStatsConsistency()?; });

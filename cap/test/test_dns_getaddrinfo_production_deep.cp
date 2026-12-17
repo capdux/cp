@@ -20,32 +20,32 @@ import {
 } from "cap:dns";
 
 test("dns getaddrinfo: Family, SocketType, Protocol & Backend parsing + POSIX constants", fn() {
-    expect_eq(AddrInfoFamily.parse("IPv4") catch unreachable == .inet, true);
-    expect_eq(AddrInfoFamily.parse("ipv6") catch unreachable == .inet6, true);
-    expect_eq(AddrInfoFamily.parse("any") catch unreachable == .unspecified, true);
-    expect_eq(AddrInfoFamily.parse("unix") catch unreachable == .unix, true);
+    expect_eq((AddrInfoFamily.parse("IPv4") catch unreachable) == .inet, true);
+    expect_eq((AddrInfoFamily.parse("ipv6") catch unreachable) == .inet6, true);
+    expect_eq((AddrInfoFamily.parse("any") catch unreachable) == .unspecified, true);
+    expect_eq((AddrInfoFamily.parse("unix") catch unreachable) == .unix, true);
     expect_eq(AddrInfoFamily.inet.toPosixAf(), 2);
     expect_eq(AddrInfoFamily.inet6.toPosixAf(), 10);
     expect_eq(AddrInfoFamily.unix.toPosixAf(), 1);
 
-    expect_eq(AddrInfoSocketType.parse("stream") catch unreachable == .stream, true);
-    expect_eq(AddrInfoSocketType.parse("DGRAM") catch unreachable == .dgram, true);
+    expect_eq((AddrInfoSocketType.parse("stream") catch unreachable) == .stream, true);
+    expect_eq((AddrInfoSocketType.parse("DGRAM") catch unreachable) == .dgram, true);
     expect_eq(AddrInfoSocketType.stream.toPosixSockType(), 1);
     expect_eq(AddrInfoSocketType.dgram.toPosixSockType(), 2);
 
-    expect_eq(AddrInfoProtocol.parse("tcp") catch unreachable == .tcp, true);
-    expect_eq(AddrInfoProtocol.parse("UDP") catch unreachable == .udp, true);
+    expect_eq((AddrInfoProtocol.parse("tcp") catch unreachable) == .tcp, true);
+    expect_eq((AddrInfoProtocol.parse("UDP") catch unreachable) == .udp, true);
     expect_eq(AddrInfoProtocol.tcp.toPosixProto(), 6);
     expect_eq(AddrInfoProtocol.udp.toPosixProto(), 17);
 
     // All Bun GetAddrInfo.Backend aliases
-    expect_eq(AddrInfoBackend.parse("c-ares") catch unreachable == .c_ares, true);
-    expect_eq(AddrInfoBackend.parse("c_ares") catch unreachable == .c_ares, true);
-    expect_eq(AddrInfoBackend.parse("cares") catch unreachable == .c_ares, true);
-    expect_eq(AddrInfoBackend.parse("async") catch unreachable == .c_ares, true);
-    expect_eq(AddrInfoBackend.parse("system") catch unreachable == .system, true);
-    expect_eq(AddrInfoBackend.parse("libc") catch unreachable == .libc, true);
-    expect_eq(AddrInfoBackend.parse("getaddrinfo") catch unreachable == .libc, true);
+    expect_eq((AddrInfoBackend.parse("c-ares") catch unreachable) == .c_ares, true);
+    expect_eq((AddrInfoBackend.parse("c_ares") catch unreachable) == .c_ares, true);
+    expect_eq((AddrInfoBackend.parse("cares") catch unreachable) == .c_ares, true);
+    expect_eq((AddrInfoBackend.parse("async") catch unreachable) == .c_ares, true);
+    expect_eq((AddrInfoBackend.parse("system") catch unreachable) == .system, true);
+    expect_eq((AddrInfoBackend.parse("libc") catch unreachable) == .libc, true);
+    expect_eq((AddrInfoBackend.parse("getaddrinfo") catch unreachable) == .libc, true);
 });
 
 test("dns getaddrinfo: AddrInfoFlags bitmask validation & unknown bit rejection", fn() {

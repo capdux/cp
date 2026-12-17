@@ -8,7 +8,7 @@ import {
     Multiplier,
 } from "cap:css";
 
-test("Universal '*' syntax parsing and serialization") {
+test("Universal '*' syntax parsing and serialization", () => {
     const alloc = std.testing.allocator;
     const syn = SyntaxString.parse(alloc, "  *  ") catch unreachable;
     expect_eq(syn.isUniversal(), true);
@@ -17,9 +17,9 @@ test("Universal '*' syntax parsing and serialization") {
     let buf: [16]u8 = [0; 16];
     expect_eq(syn.toCss(buf[0..16]) catch unreachable, "*");
     expect_eq(syn.toCssQuoted(buf[0..16]) catch unreachable, "\"*\"");
-}
+});
 
-test("All 15 standard CSS syntax types parsing and case-insensitive normalization") {
+test("All 15 standard CSS syntax types parsing and case-insensitive normalization", () => {
     const alloc = std.testing.allocator;
     const type_inputs: [15]string = [
         "<length>",
@@ -54,9 +54,9 @@ test("All 15 standard CSS syntax types parsing and case-insensitive normalizatio
     const upper = SyntaxString.parse(alloc, "<LENGTH-PERCENTAGE>") catch unreachable;
     expect_eq(upper.items()[0].kind == .length_percentage, true);
     expect_eq(upper.toCss(buf[0..64]) catch unreachable, "<length-percentage>");
-}
+});
 
-test("Multipliers none/space/comma and <transform-list> multiplier prohibition") {
+test("Multipliers none/space/comma and <transform-list> multiplier prohibition", () => {
     const alloc = std.testing.allocator;
 
     const s_plus = SyntaxString.parse(alloc, "<length>+") catch unreachable;
@@ -85,9 +85,9 @@ test("Multipliers none/space/comma and <transform-list> multiplier prohibition")
         else => false,
     };
     expect_eq(tl_hash, true);
-}
+});
 
-test("Pipe combinator multi-branch syntax with literals and canonical serialization") {
+test("Pipe combinator multi-branch syntax with literals and canonical serialization", () => {
     const alloc = std.testing.allocator;
     const raw = " <length>+   | <color># |   auto | -custom-kw ";
     const syn = SyntaxString.parse(alloc, raw) catch unreachable;
@@ -105,9 +105,9 @@ test("Pipe combinator multi-branch syntax with literals and canonical serializat
 
     const quoted = syn.toCssQuoted(buf[0..128]) catch unreachable;
     expect_eq(quoted, "\"<length>+ | <color># | auto | -custom-kw\"");
-}
+});
 
-test("Malformed syntax, empty branches, trailing pipe and buffer bounds guards") {
+test("Malformed syntax, empty branches, trailing pipe and buffer bounds guards", () => {
     const alloc = std.testing.allocator;
 
     expect_eq(switch (SyntaxString.parse(alloc, "")) { err.EmptySyntax => true, else => false }, true);
@@ -129,9 +129,9 @@ test("Malformed syntax, empty branches, trailing pipe and buffer bounds guards")
     const syn = SyntaxString.parse(alloc, "<length> | <color>") catch unreachable;
     let tiny: [5]u8 = [0; 5];
     expect_eq(switch (syn.toCss(tiny[0..5])) { err.BufferTooSmall => true, else => false }, true);
-}
+});
 
-test("Parse-serialize-reparse idempotency and RAII zero-leak verification") {
+test("Parse-serialize-reparse idempotency and RAII zero-leak verification", () => {
     const alloc = std.testing.allocator;
     const cases: [4]string = [
         "*",
@@ -152,4 +152,4 @@ test("Parse-serialize-reparse idempotency and RAII zero-leak verification") {
         expect_eq(s1.len(), s2.len());
         i += 1;
     }
-}
+});

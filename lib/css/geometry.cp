@@ -66,8 +66,8 @@ pub struct Ratio {
                 const rn = @round(sn);
                 const rd = @round(sd);
                 if (@abs(sn - rn) <= 0.000000001 && @abs(sd - rd) <= 0.000000001 && rn >= 1.0 && rd >= 1.0) {
-                    const ni = rn as u64;
-                    const di = rd as u64;
+                    const ni: u64 = @intFromFloat(rn);
+                    const di: u64 = @intFromFloat(rd);
                     const g = gcdU64(ni, di);
                     if (g > 0) {
                         return Ratio{

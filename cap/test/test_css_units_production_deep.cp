@@ -12,11 +12,11 @@ fn approxEq(a: f64, b: f64): bool {
     return @abs(a - b) <= 0.0001;
 }
 
-test("Angle 4-unit parsing and cross-unit conversions") {
-    const a_deg = Angle.parse("180deg") catch unreachable;
-    const a_rad = Angle.parse("3.141592653589793rad") catch unreachable;
-    const a_grad = Angle.parse("200GRAD") catch unreachable;
-    const a_turn = Angle.parse("  0.5Turn  ") catch unreachable;
+test("Angle 4-unit parsing and cross-unit conversions", () => {
+    const a_deg: Angle = Angle.parse("180deg") catch unreachable;
+    const a_rad: Angle = Angle.parse("3.141592653589793rad") catch unreachable;
+    const a_grad: Angle = Angle.parse("200GRAD") catch unreachable;
+    const a_turn: Angle = Angle.parse("  0.5Turn  ") catch unreachable;
 
     expect_eq(a_deg.unit == .deg, true);
     expect_eq(a_rad.unit == .rad, true);
@@ -32,9 +32,9 @@ test("Angle 4-unit parsing and cross-unit conversions") {
     expect_eq(approxEq(a_turn.toGradians(), 200.0), true);
     expect_eq(approxEq(a_deg.toTurns(), 0.5), true);
     expect_eq(approxEq(Angle.deg(90.0).toGradians(), 100.0), true);
-}
+});
 
-test("Angle parseWithUnitlessZero and normalizeDegrees [0, 360)") {
+test("Angle parseWithUnitlessZero and normalizeDegrees [0, 360)", () => {
     // 严格 parse 拒绝无单位 0，parseWithUnitlessZero 接受 0 / -0 / 0.0
     const strict_zero = switch (Angle.parse("0")) {
         err.MissingUnit => true,
@@ -42,8 +42,8 @@ test("Angle parseWithUnitlessZero and normalizeDegrees [0, 360)") {
     };
     expect_eq(strict_zero, true);
 
-    const z1 = Angle.parseWithUnitlessZero("0") catch unreachable;
-    const z2 = Angle.parseWithUnitlessZero("-0.0") catch unreachable;
+    const z1: Angle = Angle.parseWithUnitlessZero("0") catch unreachable;
+    const z2: Angle = Angle.parseWithUnitlessZero("-0.0") catch unreachable;
     expect_eq(z1.isZero(), true);
     expect_eq(z2.isZero(), true);
     expect_eq(z1.unit == .deg, true);
@@ -61,9 +61,9 @@ test("Angle parseWithUnitlessZero and normalizeDegrees [0, 360)") {
     expect_eq(approxEq(Angle.deg(450.0).normalizeDegrees(), 90.0), true);
     expect_eq(approxEq(Angle.deg(720.0).normalizeDegrees(), 0.0), true);
     expect_eq(approxEq(Angle.turn(-0.25).normalizeDegrees(), 270.0), true);
-}
+});
 
-test("Angle arithmetic operations (same-unit preservation and cross-unit promotion)") {
+test("Angle arithmetic operations (same-unit preservation and cross-unit promotion)", () => {
     const t_sum = Angle.turn(0.25).add(Angle.turn(0.5));
     expect_eq(t_sum.unit == .turn, true);
     expect_eq(approxEq(t_sum.value, 0.75), true);
@@ -79,13 +79,13 @@ test("Angle arithmetic operations (same-unit preservation and cross-unit promoti
     const scaled = Angle.deg(45.0).scale(2.0);
     expect_eq(scaled.unit == .deg, true);
     expect_eq(approxEq(scaled.value, 90.0), true);
-}
+});
 
-test("Resolution 4 aliases (dpi/dpcm/dppx/x) parsing and cross-unit conversion") {
-    const r_x = Resolution.parse("2x") catch unreachable;
-    const r_dppx = Resolution.parse("2DPPX") catch unreachable;
-    const r_dpi = Resolution.parse("192dpi") catch unreachable;
-    const r_dpcm = Resolution.parse("75.590551dpcm") catch unreachable;
+test("Resolution 4 aliases (dpi/dpcm/dppx/x) parsing and cross-unit conversion", () => {
+    const r_x: Resolution = Resolution.parse("2x") catch unreachable;
+    const r_dppx: Resolution = Resolution.parse("2DPPX") catch unreachable;
+    const r_dpi: Resolution = Resolution.parse("192dpi") catch unreachable;
+    const r_dpcm: Resolution = Resolution.parse("75.590551dpcm") catch unreachable;
 
     expect_eq(r_x.unit == .dppx, true);
     expect_eq(approxEq(r_x.value, 2.0), true);
@@ -97,9 +97,9 @@ test("Resolution 4 aliases (dpi/dpcm/dppx/x) parsing and cross-unit conversion")
     expect_eq(approxEq(r_dpi.toDppx(), 2.0), true);
     expect_eq(approxEq(Resolution.dpi(254.0).toDpcm(), 100.0), true);
     expect_eq(approxEq(Resolution.dpcm(100.0).toDpi(), 254.0), true);
-}
+});
 
-test("Canonical toCss serialization and BufferTooSmall guard") {
+test("Canonical toCss serialization and BufferTooSmall guard", () => {
     let buf: [32]u8 = [0; 32];
 
     expect_eq(Angle.deg(90.0).toCss(buf[0..32]) catch unreachable, "90deg");
@@ -118,9 +118,9 @@ test("Canonical toCss serialization and BufferTooSmall guard") {
         else => false,
     };
     expect_eq(small_err, true);
-}
+});
 
-test("Malformed input and negative resolution boundary guards") {
+test("Malformed input and negative resolution boundary guards", () => {
     expect_eq(switch (Angle.parse("")) { err.EmptyInput => true, else => false }, true);
     expect_eq(switch (Angle.parse("   ")) { err.EmptyInput => true, else => false }, true);
     expect_eq(switch (Angle.parse("deg")) { err.InvalidNumber => true, else => false }, true);
@@ -132,4 +132,4 @@ test("Malformed input and negative resolution boundary guards") {
     expect_eq(switch (Resolution.parse("-96dpi")) { err.NegativeResolution => true, else => false }, true);
     expect_eq(switch (Resolution.parse("300")) { err.MissingUnit => true, else => false }, true);
     expect_eq(switch (Resolution.parse("300ppi")) { err.UnknownUnit => true, else => false }, true);
-}
+});

@@ -155,7 +155,7 @@ fn formatCssDim(val_in: f64, unit: string, buf: []u8): string! {
     // 四舍五入到 6 位小数精度（微度级，消除浮点尾差）
     const scale: f64 = 1000000.0;
     const scaled = @round(val * scale);
-    const total_scaled: u64 = scaled as u64;
+    const total_scaled: u64 = @intFromFloat(scaled);
     const int_part: u64 = total_scaled / 1000000;
     const frac_part: u64 = total_scaled % 1000000;
 

@@ -19,19 +19,19 @@ test("1. Easing keywords (linear/ease/ease-in/ease-out/ease-in-out/step-start/st
     expect_eq(EasingFunction.isIdent("step-start"), true);
     expect_eq(EasingFunction.isIdent("bounce"), false);
 
-    const k_lin = EasingFunction.parse("  LINEAR  ") catch unreachable;
+    const k_lin: EasingFunction = EasingFunction.parse("  LINEAR  ") catch unreachable;
     expect_eq(k_lin.kind == EasingKind.linear, true);
     const n1 = k_lin.toCss(buf[0..]) catch unreachable;
     expect_eq(std.mem.eql(u8, buf[0..n1], "linear"), true);
 
-    const k_ss = EasingFunction.parse("step-start") catch unreachable;
+    const k_ss: EasingFunction = EasingFunction.parse("step-start") catch unreachable;
     expect_eq(k_ss.kind == EasingKind.steps, true);
     expect_eq(k_ss.steps.count, u32(1));
     expect_eq(k_ss.steps.position == StepPosition.start, true);
     const n2 = k_ss.toCss(buf[0..]) catch unreachable;
     expect_eq(std.mem.eql(u8, buf[0..n2], "step-start"), true);
 
-    const k_se = EasingFunction.parse("step-end") catch unreachable;
+    const k_se: EasingFunction = EasingFunction.parse("step-end") catch unreachable;
     const n3 = k_se.toCss(buf[0..]) catch unreachable;
     expect_eq(std.mem.eql(u8, buf[0..n3], "step-end"), true);
 });
@@ -40,26 +40,26 @@ test("2. cubic-bezier() parsing, keyword normalization & custom serialization", 
     let buf: [64]u8 = std.mem.zeroes([64]u8);
 
     // Equivalent to `ease`
-    const cb_ease = EasingFunction.parse("cubic-bezier(0.25, 0.1, 0.25, 1)") catch unreachable;
+    const cb_ease: EasingFunction = EasingFunction.parse("cubic-bezier(0.25, 0.1, 0.25, 1)") catch unreachable;
     expect_eq(cb_ease.isEase(), true);
     const n_ease = cb_ease.toCss(buf[0..]) catch unreachable;
     expect_eq(std.mem.eql(u8, buf[0..n_ease], "ease"), true);
 
     // Equivalent to `ease-in`, `ease-out`, `ease-in-out`, `linear`
-    const cb_in = EasingFunction.parse("cubic-bezier(0.42, 0, 1, 1)") catch unreachable;
+    const cb_in: EasingFunction = EasingFunction.parse("cubic-bezier(0.42, 0, 1, 1)") catch unreachable;
     expect_eq(cb_in.normalize().kind == EasingKind.ease_in, true);
 
-    const cb_out = EasingFunction.parse("cubic-bezier(0, 0, 0.58, 1)") catch unreachable;
+    const cb_out: EasingFunction = EasingFunction.parse("cubic-bezier(0, 0, 0.58, 1)") catch unreachable;
     expect_eq(cb_out.normalize().kind == EasingKind.ease_out, true);
 
-    const cb_inout = EasingFunction.parse("cubic-bezier(0.42, 0, 0.58, 1)") catch unreachable;
+    const cb_inout: EasingFunction = EasingFunction.parse("cubic-bezier(0.42, 0, 0.58, 1)") catch unreachable;
     expect_eq(cb_inout.normalize().kind == EasingKind.ease_in_out, true);
 
-    const cb_lin = EasingFunction.parse("cubic-bezier(0, 0, 1, 1)") catch unreachable;
+    const cb_lin: EasingFunction = EasingFunction.parse("cubic-bezier(0, 0, 1, 1)") catch unreachable;
     expect_eq(cb_lin.normalize().kind == EasingKind.linear, true);
 
     // Custom curve with overshoot y > 1.0 stays cubic-bezier
-    const cb_custom = EasingFunction.parse("cubic-bezier(0.34, 1.56, 0.64, 1)") catch unreachable;
+    const cb_custom: EasingFunction = EasingFunction.parse("cubic-bezier(0.34, 1.56, 0.64, 1)") catch unreachable;
     expect_eq(cb_custom.normalize().kind == EasingKind.cubic_bezier, true);
     const n_cust = cb_custom.toCss(buf[0..]) catch unreachable;
     expect_eq(std.mem.startsWith(u8, buf[0..n_cust], "cubic-bezier("), true);
@@ -69,28 +69,28 @@ test("3. steps(n, pos) parsing across all jump-* / start / end variants & serial
     let buf: [64]u8 = std.mem.zeroes([64]u8);
 
     // Default position is `end`
-    const s_def = EasingFunction.parse("steps(4)") catch unreachable;
+    const s_def: EasingFunction = EasingFunction.parse("steps(4)") catch unreachable;
     expect_eq(s_def.steps.count, u32(4));
     expect_eq(s_def.steps.position == StepPosition.end, true);
     const n1 = s_def.toCss(buf[0..]) catch unreachable;
     expect_eq(std.mem.eql(u8, buf[0..n1], "steps(4,end)"), true);
 
     // jump-start aliases to start, jump-end aliases to end
-    const s_js = EasingFunction.parse("steps(5, jump-start)") catch unreachable;
+    const s_js: EasingFunction = EasingFunction.parse("steps(5, jump-start)") catch unreachable;
     expect_eq(s_js.steps.position == StepPosition.start, true);
     const n2 = s_js.toCss(buf[0..]) catch unreachable;
     expect_eq(std.mem.eql(u8, buf[0..n2], "steps(5,start)"), true);
 
-    const s_je = EasingFunction.parse("steps(1, jump-end)") catch unreachable;
+    const s_je: EasingFunction = EasingFunction.parse("steps(1, jump-end)") catch unreachable;
     const n3 = s_je.toCss(buf[0..]) catch unreachable;
     expect_eq(std.mem.eql(u8, buf[0..n3], "step-end"), true);
 
-    const s_jn = EasingFunction.parse("steps(4, jump-none)") catch unreachable;
+    const s_jn: EasingFunction = EasingFunction.parse("steps(4, jump-none)") catch unreachable;
     expect_eq(s_jn.steps.position == StepPosition.jump_none, true);
     const n4 = s_jn.toCss(buf[0..]) catch unreachable;
     expect_eq(std.mem.eql(u8, buf[0..n4], "steps(4,jump-none)"), true);
 
-    const s_jb = EasingFunction.parse("steps(3, jump-both)") catch unreachable;
+    const s_jb: EasingFunction = EasingFunction.parse("steps(3, jump-both)") catch unreachable;
     expect_eq(s_jb.steps.position == StepPosition.jump_both, true);
     const n5 = s_jb.toCss(buf[0..]) catch unreachable;
     expect_eq(std.mem.eql(u8, buf[0..n5], "steps(3,jump-both)"), true);

@@ -19,7 +19,7 @@ fn bytesEq(a: []const u8, b: []const u8): bool {
     return true;
 }
 
-test("handler_context: @supports buckets merge identical conditions and preserve !important") {
+fn _run_test_1(): void! {
     let ctx = CssPropertyHandlerContext.init(CssDeclarationContext.StyleRule);
     * = ctx.addConditionalProperty("(color: oklch(0% 0 0))", "color", "oklch(0.7 0.15 240)")?;
     ctx.is_important = true;
@@ -38,8 +38,11 @@ test("handler_context: @supports buckets merge identical conditions and preserve
         return err.SupportsFormatMismatch;
     }
 }
+test("handler_context: @supports buckets merge identical conditions and preserve !important", () => {
+    _run_test_1() catch unreachable;
+});
 
-test("handler_context: logical LTR/RTL and dark mode rules format with selector list splitting") {
+fn _run_test_2(): void! {
     let ctx = CssPropertyHandlerContext.init(CssDeclarationContext.StyleRule);
     if (!ctx.shouldCompileLogical()) { return err.StyleRuleShouldCompileLogical; }
 
@@ -54,8 +57,11 @@ test("handler_context: logical LTR/RTL and dark mode rules format with selector 
         return err.AdditionalRulesFormatMismatch;
     }
 }
+test("handler_context: logical LTR/RTL and dark mode rules format with selector list splitting", () => {
+    _run_test_2() catch unreachable;
+});
 
-test("handler_context: StyleAttribute disables logical lowering while StyleRule allows it") {
+fn _run_test_3(): void! {
     let attr_ctx = CssPropertyHandlerContext.init(CssDeclarationContext.StyleAttribute);
     if (attr_ctx.shouldCompileLogical() || CssDeclarationContext.StyleAttribute.allowsAuxiliaryRules()) {
         return err.StyleAttributeLogicalShouldBeDisabled;
@@ -72,8 +78,11 @@ test("handler_context: StyleAttribute disables logical lowering while StyleRule 
         return err.DisabledLogicalFlagShouldSkip;
     }
 }
+test("handler_context: StyleAttribute disables logical lowering while StyleRule allows it", () => {
+    _run_test_3() catch unreachable;
+});
 
-test("handler_context: child() inherits config and unused symbols while isolating rule buckets") {
+fn _run_test_4(): void! {
     let parent = CssPropertyHandlerContext.init(CssDeclarationContext.StyleRule);
     * = parent.markUnusedSymbol("unusedBtn")?;
     * = parent.markUnusedSymbol("deadModal")?;
@@ -93,8 +102,11 @@ test("handler_context: child() inherits config and unused symbols while isolatin
         return err.ParentBucketsShouldRemainIntact;
     }
 }
+test("handler_context: child() inherits config and unused symbols while isolating rule buckets", () => {
+    _run_test_4() catch unreachable;
+});
 
-test("handler_context: reset() clears temporary buckets while preserving config and unused symbols") {
+fn _run_test_5(): void! {
     let ctx = CssPropertyHandlerContext.init(CssDeclarationContext.StyleRule);
     * = ctx.markUnusedSymbol("legacyClass")?;
     ctx.is_important = true;
@@ -109,8 +121,11 @@ test("handler_context: reset() clears temporary buckets while preserving config 
         return err.ResetCorruptedPersistentState;
     }
 }
+test("handler_context: reset() clears temporary buckets while preserving config and unused symbols", () => {
+    _run_test_5() catch unreachable;
+});
 
-test("handler_context: pretty-printed formatting for supports and additional rules") {
+fn _run_test_6(): void! {
     let ctx = CssPropertyHandlerContext.init(CssDeclarationContext.StyleRule);
     * = ctx.addConditionalProperty("(color: lab(0% 0 0))", "color", "lab(50% 40 30)")?;
     * = ctx.addDarkRule("color", "#fafafa")?;
@@ -127,8 +142,11 @@ test("handler_context: pretty-printed formatting for supports and additional rul
         return err.PrettyDarkMismatch;
     }
 }
+test("handler_context: pretty-printed formatting for supports and additional rules", () => {
+    _run_test_6() catch unreachable;
+});
 
-test("handler_context: malformed inputs, capacity limits and tiny buffer guards") {
+fn _run_test_7(): void! {
     let ctx = CssPropertyHandlerContext.init(CssDeclarationContext.StyleRule);
 
     // 空条件拒绝
@@ -197,3 +215,6 @@ test("handler_context: malformed inputs, capacity limits and tiny buffer guards"
     };
     if (!buf_small) { return err.BufferTooSmallNotRejected; }
 }
+test("handler_context: malformed inputs, capacity limits and tiny buffer guards", () => {
+    _run_test_7() catch unreachable;
+});

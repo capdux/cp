@@ -343,8 +343,8 @@ fn writeI32(out: []u8, start: usize, val: i32): usize! {
     let tmp: [16]u8 = [0; 16];
     let n: usize = 0;
     while (v > 0) {
-        tmp[n] = ('0' as u8) + ((v % 10) as u8);
-        v = v / 10;
+        tmp[n] = ('0' as u8) + (@rem(v, 10) as u8);
+        v = @divTrunc(v, 10);
         n += 1;
     }
     while (n > 0) {
@@ -777,7 +777,7 @@ pub struct CssCounterStyleRule {
 
         if (_.system.kind == .cyclic) {
             const n = _.symbol_count as i64;
-            let rem = ((value as i64) - 1) % n;
+            let rem = @rem((value as i64) - 1, n);
             if (rem < 0) {
                 rem += n;
             }
@@ -793,8 +793,8 @@ pub struct CssCounterStyleRule {
                 return err.OutOfRange;
             }
             const n = _.symbol_count as i64;
-            const sym_idx = ((mag - 1) % n) as usize;
-            const repeat = (((mag - 1) / n) + 1) as usize;
+            const sym_idx = @rem(mag - 1, n) as usize;
+            const repeat = (@divTrunc(mag - 1, n) + 1) as usize;
             let r: usize = 0;
             while (r < repeat) {
                 core_len = writeBytes(core_buf[0..], core_len, _.symbols[sym_idx])?;
@@ -813,8 +813,8 @@ pub struct CssCounterStyleRule {
                 if (count >= 64) {
                     return err.BufferTooSmall;
                 }
-                indices[count] = (cur % n) as usize;
-                cur = cur / n;
+                indices[count] = @rem(cur, n) as usize;
+                cur = @divTrunc(cur, n);
                 count += 1;
             }
             while (count > 0) {
@@ -833,8 +833,8 @@ pub struct CssCounterStyleRule {
                     if (count >= 64) {
                         return err.BufferTooSmall;
                     }
-                    indices[count] = (cur % n) as usize;
-                    cur = cur / n;
+                    indices[count] = @rem(cur, n) as usize;
+                    cur = @divTrunc(cur, n);
                     count += 1;
                 }
                 while (count > 0) {
@@ -859,13 +859,13 @@ pub struct CssCounterStyleRule {
                         continue;
                     }
                     if (w <= rem) {
-                        const times = (rem / w) as usize;
+                        const times = @divTrunc(rem, w) as usize;
                         let t: usize = 0;
                         while (t < times) {
                             core_len = writeBytes(core_buf[0..], core_len, _.additive_symbols[idx].symbol)?;
                             t += 1;
                         }
-                        rem = rem % w;
+                        rem = @rem(rem, w);
                     }
                     idx += 1;
                 }

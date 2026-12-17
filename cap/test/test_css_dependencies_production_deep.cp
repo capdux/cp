@@ -44,18 +44,18 @@ fn main() {
             "@font-face { src: URL( '../fonts/inter.woff2' ), url(./fallback.ttf); }\n";
         let it = CssDependencyIter.init(css_src, "styles/main.css", CssDependencyOptions{});
 
-        const u1 = it.next().?;
-        expect_eq(u1.isUrl(), true);
-        expect_eq(std.mem.eql(u8, u1.url, "./hero.png"), true);
-        expect_eq(u1.loc.start.line, 1 as u32);
+        const dep1 = it.next().?;
+        expect_eq(dep1.isUrl(), true);
+        expect_eq(std.mem.eql(u8, dep1.url, "./hero.png"), true);
+        expect_eq(dep1.loc.start.line, 1 as u32);
 
-        const u2 = it.next().?;
-        expect_eq(std.mem.eql(u8, u2.url, "../fonts/inter.woff2"), true);
-        expect_eq(u2.loc.start.line, 2 as u32);
+        const dep2 = it.next().?;
+        expect_eq(std.mem.eql(u8, dep2.url, "../fonts/inter.woff2"), true);
+        expect_eq(dep2.loc.start.line, 2 as u32);
 
-        const u3 = it.next().?;
-        expect_eq(std.mem.eql(u8, u3.url, "./fallback.ttf"), true);
-        expect_eq(u3.loc.start.line, 2 as u32);
+        const dep3 = it.next().?;
+        expect_eq(std.mem.eql(u8, dep3.url, "./fallback.ttf"), true);
+        expect_eq(dep3.loc.start.line, 2 as u32);
 
         expect_eq(it.next() == null, true);
     });

@@ -22,7 +22,7 @@ import {
     GrpcStreamFramer,
 } from "cap:net";
 
-test("Length-Prefixed frame codec and GrpcStreamFramer arbitrary 1..7 byte chunking") {
+test("Length-Prefixed frame codec and GrpcStreamFramer arbitrary 1..7 byte chunking", () => {
     const alloc = std.testing.allocator;
 
     const f1 = try encodeGrpcFrame(alloc, false, "hello");
@@ -76,9 +76,9 @@ test("Length-Prefixed frame codec and GrpcStreamFramer arbitrary 1..7 byte chunk
     const out4 = try framer.nextFrame(alloc);
     expect_eq(out4 == null, true);
     expect_eq(framer.bufferedLen(), 0);
-}
+});
 
-test("grpc-timeout six units H/M/S/m/u/n and invalid/9-digit/overflow rejection") {
+test("grpc-timeout six units H/M/S/m/u/n and invalid/9-digit/overflow rejection", () => {
     const alloc = std.testing.allocator;
 
     expect_eq(try parseGrpcTimeoutNs("2H"), 2 * 3_600_000_000_000);
@@ -99,7 +99,11 @@ test("grpc-timeout six units H/M/S/m/u/n and invalid/9-digit/overflow rejection"
 
     const s3 = try formatGrpcTimeout(alloc, 7_200_000_000_000);
     defer alloc.free(s3);
-    expect_eq(std.mem.eql(u8, s3, "7200S"), true);
+    expect_eq(std.mem.eql(u8, s3, "7200000m"), true);
+
+    const s4 = try formatGrpcTimeout(alloc, 120_000_000_000_000);
+    defer alloc.free(s4);
+    expect_eq(std.mem.eql(u8, s4, "120000S"), true);
 
     // 9-digit rejected
     expect_eq(std.meta.isError(parseGrpcTimeoutNs("100000000n")), true);
@@ -110,9 +114,9 @@ test("grpc-timeout six units H/M/S/m/u/n and invalid/9-digit/overflow rejection"
     expect_eq(std.meta.isError(parseGrpcTimeoutNs("12aS")), true);
     // Overflow u64 rejected (99999999 * 3_600_000_000_000 > u64 max)
     expect_eq(std.meta.isError(parseGrpcTimeoutNs("99999999H")), true);
-}
+});
 
-test("GrpcStatus 0..16, parseServiceMethodPath, and percent-encoded grpc-message") {
+test("GrpcStatus 0..16, parseServiceMethodPath, and percent-encoded grpc-message", () => {
     const alloc = std.testing.allocator;
 
     let code: u32 = 0;
@@ -159,9 +163,9 @@ test("GrpcStatus 0..16, parseServiceMethodPath, and percent-encoded grpc-message
     // Invalid percent encoding
     expect_eq(std.meta.isError(percentDecodeGrpcMessage(alloc, "bad%2")), true);
     expect_eq(std.meta.isError(percentDecodeGrpcMessage(alloc, "bad%ZZ")), true);
-}
+});
 
-test("max_message_bytes guard, invalid compressed_flag > 1, and -bin base64 validation") {
+test("max_message_bytes guard, invalid compressed_flag > 1, and -bin base64 validation", () => {
     const alloc = std.testing.allocator;
 
     // Frame exceeding max_message_bytes
@@ -198,9 +202,9 @@ test("max_message_bytes guard, invalid compressed_flag > 1, and -bin base64 vali
     // Malformed base64
     expect_eq(std.meta.isError(decodeBinHeader(alloc, "!!!invalid!!!")), true);
     expect_eq(std.meta.isError(decodeBinHeader(alloc, "A")), true);
-}
+});
 
-test("cap.grpc_wire dynamic mount and zero-leak verification") {
+test("cap.grpc_wire dynamic mount and zero-leak verification", () => {
     const alloc = std.testing.allocator;
 
     const frame_bytes = try cap.net.encodeGrpcFrame(alloc, false, "mounted-ok");
@@ -212,4 +216,4 @@ test("cap.grpc_wire dynamic mount and zero-leak verification") {
 
     const ns = try cap.net.parseGrpcTimeoutNs("42m");
     expect_eq(ns, 42_000_000);
-}
+});

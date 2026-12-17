@@ -9,7 +9,7 @@ import {
     TextOverflow,
 } from "cap:css";
 
-test("Ratio simplify, asF64, invert, eql and equivalent") {
+test("Ratio simplify, asF64, invert, eql and equivalent", () => {
     const hd = Ratio.new(1920.0, 1080.0);
     expect_eq(hd.isDegenerate(), false);
 
@@ -36,9 +36,9 @@ test("Ratio simplify, asF64, invert, eql and equivalent") {
 
     const inv = Ratio.new(16.0, 9.0).invert();
     expect_eq(inv.eql(Ratio.new(9.0, 16.0)), true);
-}
+});
 
-test("Ratio zero-denominator and degenerate ratio boundary guards") {
+test("Ratio zero-denominator and degenerate ratio boundary guards", () => {
     // 零分母防护
     const zero_den = Ratio.new(16.0, 0.0);
     expect_eq(zero_den.isDegenerate(), true);
@@ -72,9 +72,9 @@ test("Ratio zero-denominator and degenerate ratio boundary guards") {
     expect_eq(nan_r.asF64() == null, true);
     expect_eq(inf_r.isDegenerate(), true);
     expect_eq(inf_r.asF64() == null, true);
-}
+});
 
-test("Rect(T) generic constructors, uniformity, sums and equality") {
+test("Rect(T) generic constructors, uniformity, sums and equality", () => {
     const RectF = Rect(f64);
     const uniform = RectF.all(16.0);
     expect_eq(uniform.isUniform(), true);
@@ -108,9 +108,9 @@ test("Rect(T) generic constructors, uniformity, sums and equality") {
     expect_eq(margin.isUniform(), false);
     expect_eq(margin.eql(RectI{ top: -4, right: 12, bottom: 8, left: -2 }), true);
     expect_eq(margin.eql(RectI.all(0)), false);
-}
+});
 
-test("OverflowKeyword parsing, serialization, clipping and unknown input guards") {
+test("OverflowKeyword parsing, serialization, clipping and unknown input guards", () => {
     const names: [5]string = ["visible", "hidden", "clip", "scroll", "auto"];
     const clips: [5]bool = [false, true, true, true, true];
     const scrolls: [5]bool = [false, true, false, true, true];
@@ -134,9 +134,9 @@ test("OverflowKeyword parsing, serialization, clipping and unknown input guards"
         expect_eq(OverflowKeyword.fromStr(bad_inputs[j]) == null, true);
         j += 1;
     }
-}
+});
 
-test("Overflow dual-axis shorthand parsing and TextOverflow") {
+test("Overflow dual-axis shorthand parsing and TextOverflow", () => {
     const ov_default = Overflow{};
     expect_eq(ov_default.eql(Overflow.all(.visible)), true);
     expect_eq(ov_default.isUniform(), true);
@@ -187,9 +187,9 @@ test("Overflow dual-axis shorthand parsing and TextOverflow") {
         expect_eq(true, false);
     }
     expect_eq(TextOverflow.fromStr("fade") == null, true);
-}
+});
 
-test("CSS box layout integration with Ratio, Rect and Overflow") {
+test("CSS box layout integration with Ratio, Rect and Overflow", () => {
     const viewport_w: f64 = 1280.0;
     const aspect = Ratio.new(16.0, 9.0);
     let viewport_h: f64 = 0.0;
@@ -209,4 +209,4 @@ test("CSS box layout integration with Ratio, Rect and Overflow") {
     expect_eq(container_ov.clipsAny(), true);
     expect_eq(container_ov.x.clipsContent(), true);
     expect_eq(container_ov.y.allowsScroll(), true);
-}
+});

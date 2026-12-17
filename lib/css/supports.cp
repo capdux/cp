@@ -65,7 +65,7 @@ pub struct SupportsTree {
 
     /// Serialize the condition tree back to canonical CSS into `out`.
     pub fn toCss(out: []u8): []const u8 {
-        const len = writeNode(_, _.root, null, out, 0);
+        const len = writeNode(_.*, _.root, null, out, 0);
         return out[0..len];
     }
 

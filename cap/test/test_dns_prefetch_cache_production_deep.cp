@@ -38,9 +38,9 @@ test("dns prefetch_cache: parseDnsTtlEnvSeconds parsing, clamping, and invalid g
     expect_eq(parseDnsTtlEnvSeconds("999999")?, DNS_PREFETCH_MAX_TTL_MS);
 
     let errs: usize = 0;
-    if (_ := parseDnsTtlEnvSeconds("")) {} else { errs += 1; }
-    if (_ := parseDnsTtlEnvSeconds("-5")) {} else { errs += 1; }
-    if (_ := parseDnsTtlEnvSeconds("30s")) {} else { errs += 1; }
+    if (_ := (parseDnsTtlEnvSeconds("") catch null)) {} else { errs += 1; }
+    if (_ := (parseDnsTtlEnvSeconds("-5") catch null)) {} else { errs += 1; }
+    if (_ := (parseDnsTtlEnvSeconds("30s") catch null)) {} else { errs += 1; }
     expect_eq(errs, 3);
 });
 
@@ -78,10 +78,10 @@ test("dns prefetch_cache: prefetch idempotency, warm hit, and expiry re-prefetch
     let cache = DnsPrefetchCache.init(5000);
 
     expect(cache.prefetch("db.internal", 5432, 1000)?);
-    expect(!cache.prefetch("DB.INTERNAL", 5432, 1005)?); // already inflight
+    expect(!(cache.prefetch("DB.INTERNAL", 5432, 1005)?)); // already inflight
 
     expect(cache.complete("db.internal", 5432, "10.0.1.9", 1010));
-    expect(!cache.prefetch("db.internal", 5432, 2000)?); // still fresh
+    expect(!(cache.prefetch("db.internal", 5432, 2000)?)); // still fresh
 
     // Lookup hits immediately without miss
     const hit = cache.lookup("db.internal", 5432, 3000)?;
@@ -138,12 +138,12 @@ test("dns prefetch_cache: EmptyHost, HostTooLong, and port isolation guards", fn
     let cache = DnsPrefetchCache.init(30000);
     let errs: usize = 0;
 
-    if (_ := cache.lookup("", 443, 0)) {} else { errs += 1; }
-    if (_ := cache.prefetch("", 443, 0)) {} else { errs += 1; }
+    if (_ := (cache.lookup("", 443, 0) catch null)) {} else { errs += 1; }
+    if (_ := (cache.prefetch("", 443, 0) catch null)) {} else { errs += 1; }
 
     let long_host: [254]u8 = ['a'; 254];
-    if (_ := cache.lookup(long_host[0..], 443, 0)) {} else { errs += 1; }
-    if (_ := cache.prefetch(long_host[0..], 443, 0)) {} else { errs += 1; }
+    if (_ := (cache.lookup(long_host[0..], 443, 0) catch null)) {} else { errs += 1; }
+    if (_ := (cache.prefetch(long_host[0..], 443, 0) catch null)) {} else { errs += 1; }
     expect_eq(errs, 4);
 
     // Different ports on same host maintain separate slots

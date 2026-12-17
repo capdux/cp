@@ -28,7 +28,7 @@ fn strEq(a: []const u8, b: []const u8): bool {
     return true;
 }
 
-test("css logical: all 12 LogicalPropertyGroup classifications & physical contrast") {
+test("css logical: all 12 LogicalPropertyGroup classifications & physical contrast", () => {
     expect(classifyLogicalProperty("margin-inline-start") == LogicalPropertyCategory.logical);
     expect(classifyLogicalProperty("MARGIN-BLOCK-END") == LogicalPropertyCategory.logical);
     expect(classifyLogicalProperty("margin-left") == LogicalPropertyCategory.physical);
@@ -48,9 +48,9 @@ test("css logical: all 12 LogicalPropertyGroup classifications & physical contra
     expect(logicalGroupOf("min-block-size").? == LogicalPropertyGroup.min_size);
     expect(logicalGroupOf("max-inline-size").? == LogicalPropertyGroup.max_size);
     expect(logicalGroupOf("width") == null);
-}
+});
 
-test("css logical: LTR vs RTL physical property mapping across corners, inset & sizing") {
+test("css logical: LTR vs RTL physical property mapping across corners, inset & sizing", () => {
     const mis = mapLogicalToPhysical("margin-inline-start") catch { expect(false); return; };
     expect(mis.isDirectionDependent());
     expect(!mis.is_shorthand_pair);
@@ -74,9 +74,9 @@ test("css logical: LTR vs RTL physical property mapping across corners, inset & 
     expect(strEq(ins.secondPhysicalFor(WritingDirection.ltr), "right"));
     expect(strEq(ins.physicalFor(WritingDirection.rtl), "right"));
     expect(strEq(ins.secondPhysicalFor(WritingDirection.rtl), "left"));
-}
+});
 
-test("css logical: direction-independent & symmetric shorthand fallback rules") {
+test("css logical: direction-independent & symmetric shorthand fallback rules", () => {
     let buf: [256]u8 = [0; 256];
 
     const n1 = formatLogicalFallbackRule(".box", "block-size", "120px", buf[0..]) catch { expect(false); return; };
@@ -92,9 +92,9 @@ test("css logical: direction-independent & symmetric shorthand fallback rules") 
     // Value containing calc(...) spaces must not split inside parentheses
     const n4 = formatLogicalFallbackRule(".box", "margin-inline", "calc(100% - 16px)", buf[0..]) catch { expect(false); return; };
     expect(strEq(buf[0..n4], ".box { margin-left: calc(100% - 16px); margin-right: calc(100% - 16px); }"));
-}
+});
 
-test("css logical: direction-dependent :dir(ltr) / :dir(rtl) fallback generation") {
+test("css logical: direction-dependent :dir(ltr) / :dir(rtl) fallback generation", () => {
     let buf: [256]u8 = [0; 256];
 
     const n1 = formatLogicalFallbackRule(".card", "margin-inline-start", "16px", buf[0..]) catch { expect(false); return; };
@@ -113,9 +113,9 @@ test("css logical: direction-dependent :dir(ltr) / :dir(rtl) fallback generation
         buf[0..n3],
         ":dir(ltr) .btn { border-top-right-radius: 6px; } :dir(rtl) .btn { border-top-left-radius: 6px; }",
     ));
-}
+});
 
-test("css logical: scroll-margin, scroll-padding & border-*-style/width/color coverage") {
+test("css logical: scroll-margin, scroll-padding & border-*-style/width/color coverage", () => {
     let buf: [256]u8 = [0; 256];
 
     const n1 = formatLogicalFallbackRule(".item", "scroll-margin-block-start", "24px", buf[0..]) catch { expect(false); return; };
@@ -126,9 +126,9 @@ test("css logical: scroll-margin, scroll-padding & border-*-style/width/color co
 
     const n3 = formatLogicalFallbackRule(".item", "border-block-color", "red blue", buf[0..]) catch { expect(false); return; };
     expect(strEq(buf[0..n3], ".item { border-top-color: red; border-bottom-color: blue; }"));
-}
+});
 
-test("css logical: malformed inputs & BufferTooSmall defenses") {
+test("css logical: malformed inputs & BufferTooSmall defenses", () => {
     let e_empty = false;
     * = mapLogicalToPhysical("   ") catch |e| {
         expect(e == CssLogicalError.EmptyProperty);
@@ -165,4 +165,4 @@ test("css logical: malformed inputs & BufferTooSmall defenses") {
         e_small = true;
     };
     expect(e_small);
-}
+});

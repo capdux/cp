@@ -30,7 +30,7 @@ pub err QuicError {
 }
 
 /// Result of decoding an RFC 9000 §16 variable-length integer.
-pub class VarintDecoded {
+pub struct VarintDecoded {
     pub value: u64,
     pub len: usize,
 }
@@ -86,7 +86,7 @@ pub fn decodeVarint(bytes: []const u8): VarintDecoded ! QuicError {
     if (bytes.len == 0) return QuicError.UnexpectedEof;
     const first = bytes[0];
     const prefix = first >> 6;
-    const byte_len: usize = @as(usize, 1) << @intCast(prefix);
+    const byte_len: usize = @as(usize, 1) << @as(u6, @intCast(prefix));
     if (bytes.len < byte_len) return QuicError.UnexpectedEof;
 
     let val: u64 = @as(u64, first & 0x3F);
@@ -111,7 +111,7 @@ pub enum LongPacketType: u2 {
 }
 
 /// RFC 9000 §17.2 QUIC Long Header.
-pub class LongHeader {
+pub struct LongHeader {
     pub packet_type: LongPacketType,
     pub version: u32,
     pub dcid: []const u8,
@@ -122,7 +122,7 @@ pub class LongHeader {
 }
 
 /// RFC 9000 §17.3 QUIC Short Header (1-RTT).
-pub class ShortHeader {
+pub struct ShortHeader {
     pub spin_bit: bool = false,
     pub key_phase: bool = false,
     pub dcid: []const u8,
@@ -305,13 +305,13 @@ pub fn decodeShortHeader(bytes: []const u8, dcid_len: usize): ShortHeader ! Quic
 const EMPTY_ACK_RANGES: [0]AckRange = [];
 
 /// A single Gap + ACK Range Length entry in an RFC 9000 §19.3 ACK frame.
-pub class AckRange {
+pub struct AckRange {
     pub gap: u64,
     pub ack_range_len: u64,
 }
 
 /// RFC 9000 §19.3 ACK Frame.
-pub class AckFrame {
+pub struct AckFrame {
     pub largest_acked: u64,
     pub ack_delay: u64,
     pub first_ack_range: u64,
@@ -319,13 +319,13 @@ pub class AckFrame {
 }
 
 /// RFC 9000 §19.6 CRYPTO Frame.
-pub class CryptoFrame {
+pub struct CryptoFrame {
     pub offset: u64,
     pub data: []const u8,
 }
 
 /// RFC 9000 §19.8 STREAM Frame.
-pub class StreamFrame {
+pub struct StreamFrame {
     pub stream_id: u64,
     pub offset: u64 = 0,
     pub length: u64 = 0,
@@ -334,14 +334,14 @@ pub class StreamFrame {
 }
 
 /// RFC 9000 §19.4 RESET_STREAM Frame.
-pub class ResetStreamFrame {
+pub struct ResetStreamFrame {
     pub stream_id: u64,
     pub error_code: u64,
     pub final_size: u64,
 }
 
 /// RFC 9000 §19.19 CONNECTION_CLOSE Frame.
-pub class ConnectionCloseFrame {
+pub struct ConnectionCloseFrame {
     pub is_app_error: bool = false,
     pub error_code: u64,
     pub frame_type: u64 = 0,

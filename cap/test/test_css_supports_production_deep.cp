@@ -42,10 +42,10 @@ test("css_supports: parse, serialize and evaluate logical combinations", () => {
 test("css_supports: general-enclosed unknown and invalid syntax rejection", () => {
     let buf: [128]u8 = [0; 128];
 
-    const u1 = SupportsTree.parse("font-tech(color-COLRv1)");
-    expect(u1 != null);
-    expect(strEq(u1.?.toCss(buf[0..]), "font-tech(color-COLRv1)"));
-    expect(!u1.?.eval(mockDecl, mockSel));
+    const unk1 = SupportsTree.parse("font-tech(color-COLRv1)");
+    expect(unk1 != null);
+    expect(strEq(unk1.?.toCss(buf[0..]), "font-tech(color-COLRv1)"));
+    expect(!unk1.?.eval(mockDecl, mockSel));
 
     // Mixing `and` and `or` at same level is invalid per CSS Conditional Rules §3
     expect(SupportsTree.parse("(display: grid) and (display: flex) or (color: red)") == null);

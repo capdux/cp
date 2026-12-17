@@ -22,7 +22,7 @@ fn eqBytes(a: []const u8, b: []const u8): bool {
     return true;
 }
 
-test("css import_rule: basic URL forms, case-insensitivity and inline comments") {
+test("css import_rule: basic URL forms, case-insensitivity and inline comments", () => {
     const r1 = CssImportRule.parse("@import \"./base.css\";")?;
     expect(eqBytes(r1.url, "./base.css"));
     expect(!r1.hasConditions());
@@ -41,9 +41,9 @@ test("css import_rule: basic URL forms, case-insensitivity and inline comments")
     const r5 = CssImportRule.parse("@import /* c1 */ url( https://cdn.example.com/reset.css ) /* c2 */ ;")?;
     expect(eqBytes(r5.url, "https://cdn.example.com/reset.css"));
     expect(r5.isExternalUrl());
-}
+});
 
-test("css import_rule: layer, supports and media conditions combination") {
+test("css import_rule: layer, supports and media conditions combination", () => {
     const r_anon = CssImportRule.parse("@import \"./a.css\" layer;")?;
     expect(r_anon.hasConditions());
     expect(r_anon.conditions.hasAnonymousLayer());
@@ -75,9 +75,9 @@ test("css import_rule: layer, supports and media conditions combination") {
     expect(r_full.conditions.layersEql(r_same_layer.conditions));
     expect(!r_full.conditions.supportsEql(r_same_layer.conditions));
     expect(!r_full.conditions.layersEql(r_anon.conditions));
-}
+});
 
-test("css import_rule: constructors, import_record_idx and external URL detection") {
+test("css import_rule: constructors, import_record_idx and external URL detection", () => {
     const r_url = CssImportRule.fromUrl("./local.css");
     expect(eqBytes(r_url.url, "./local.css"));
     expect(r_url.import_record_idx == CSS_IMPORT_NO_RECORD);
@@ -104,9 +104,9 @@ test("css import_rule: constructors, import_record_idx and external URL detectio
     expect(CssImportRule.fromUrl("data:text/css,body{}").isExternalUrl());
     expect(!CssImportRule.fromUrl("/assets/app.css").isExternalUrl());
     expect(!CssImportRule.fromUrl("../shared.css").isExternalUrl());
-}
+});
 
-test("css import_rule: canonical serialization, placeholder rewrite and escaping") {
+test("css import_rule: canonical serialization, placeholder rewrite and escaping", () => {
     const rule = CssImportRule.parse(
         "@import url('./theme.css') layer(base.tokens) supports(display: grid) screen and (prefers-color-scheme: dark);"
     )?;
@@ -137,9 +137,9 @@ test("css import_rule: canonical serialization, placeholder rewrite and escaping
     };
     * = small_res;
     expect(false);
-}
+});
 
-test("css import_rule: stylesheet leading extraction and late-import diagnostics") {
+test("css import_rule: stylesheet leading extraction and late-import diagnostics", () => {
     const css =
         "/* header comment */\n" ++
         "@charset \"utf-8\";\n" ++
@@ -182,9 +182,9 @@ test("css import_rule: stylesheet leading extraction and late-import diagnostics
 
     // 越界索引返回 null
     expect(list.get(3) == null);
-}
+});
 
-test("css import_rule: malformed input and specification order guards") {
+test("css import_rule: malformed input and specification order guards", () => {
     // 非 @import 关键字
     let rejected: usize = 0;
 
@@ -209,9 +209,9 @@ test("css import_rule: malformed input and specification order guards") {
     * = CssImportRule.parse("@import \"a.css\"; extra") catch { rejected += 1; CssImportRule.fromUrl(""); };
 
     expect(rejected == 14);
-}
+});
 
-test("css import_rule: parse -> toCss -> parse round-trip idempotency") {
+test("css import_rule: parse -> toCss -> parse round-trip idempotency", () => {
     const src = "@import url(\"./ui.css\") layer(app.components) supports(not (display: contents)) (min-width: 48rem);";
     const r1 = CssImportRule.parse(src)?;
     let buf1: [256]u8 = [0; 256];
@@ -223,4 +223,4 @@ test("css import_rule: parse -> toCss -> parse round-trip idempotency") {
     let buf2: [256]u8 = [0; 256];
     const n2 = r2.toCss(buf2[0..])?;
     expect(eqBytes(buf1[0..n1], buf2[0..n2]));
-}
+});

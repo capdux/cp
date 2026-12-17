@@ -32,7 +32,7 @@ pub enum CompressionMethod: u16 {
 }
 
 /// A decoded entry inside a `ZipArchive`.
-pub class ZipEntry {
+pub struct ZipEntry {
     pub name: []const u8,
     pub compression: CompressionMethod,
     pub crc32: u32,
@@ -42,7 +42,7 @@ pub class ZipEntry {
 }
 
 /// An in-memory decoded PKZIP archive owning all entry names and payloads.
-pub class ZipArchive {
+pub struct ZipArchive {
     pub entries: []ZipEntry,
 
     /// Finds an entry by exact path name, or returns `null` if not present.
@@ -69,7 +69,7 @@ pub class ZipArchive {
     }
 }
 
-class BuilderItem {
+struct BuilderItem {
     name: []u8,
     compression: CompressionMethod,
     crc32: u32,
@@ -78,7 +78,7 @@ class BuilderItem {
 }
 
 /// Builder for constructing standard PKZIP archives with Stored (0) and Deflated (8) entries.
-pub class ZipBuilder {
+pub struct ZipBuilder {
     allocator: std.mem.Allocator,
     items: std.ArrayList(BuilderItem),
 

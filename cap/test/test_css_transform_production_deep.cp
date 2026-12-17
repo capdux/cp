@@ -12,7 +12,7 @@ import {
     BackfaceVisibility,
 } from "cap:css";
 
-test("Matrix2d and Matrix3d identity, multiplication, determinant and invertibility") {
+test("Matrix2d and Matrix3d identity, multiplication, determinant and invertibility", () => {
     const id2 = Matrix2d.identity();
     expect_eq(id2.isIdentity(), true);
     expect_eq(id2.determinant(), @as(f64, 1.0));
@@ -39,11 +39,11 @@ test("Matrix2d and Matrix3d identity, multiplication, determinant and invertibil
     expect_eq(rx.is2d(), false);
     expect_eq(rx.toMatrix2d() == null, true);
     expect_eq(@abs(rx.determinant() - 1.0) <= 0.0001, true);
-}
+});
 
-test("2D CSS transform list parsing and matrix composition") {
+test("2D CSS transform list parsing and matrix composition", () => {
     const alloc = std.testing.allocator;
-    const list = TransformList.parse(
+    const list: TransformList = TransformList.parse(
         alloc,
         "translate(10px, 20px) scale(200%, 3) rotate(0.25turn) skewX(0deg)",
     ) catch unreachable;
@@ -65,14 +65,14 @@ test("2D CSS transform list parsing and matrix composition") {
     expect_eq(@abs(m.m42 - 20.0) <= 0.0001, true);
 
     // matrix() 直接解析
-    const mlist = TransformList.parse(alloc, "matrix(1, 0, 0, 1, 50, -30)") catch unreachable;
+    const mlist: TransformList = TransformList.parse(alloc, "matrix(1, 0, 0, 1, 50, -30)") catch unreachable;
     const mm = mlist.toMatrix3d();
     expect_eq(mm.approxEql(Matrix3d.translation(50.0, -30.0, 0.0), 0.0001), true);
-}
+});
 
-test("3D CSS transform functions (translate3d, scale3d, rotate3d, perspective, matrix3d)") {
+test("3D CSS transform functions (translate3d, scale3d, rotate3d, perspective, matrix3d)", () => {
     const alloc = std.testing.allocator;
-    const list = TransformList.parse(
+    const list: TransformList = TransformList.parse(
         alloc,
         "perspective(500px) translate3d(10px, 20px, 30px) scale3d(2, 2, 2) rotate3d(0, 1, 0, 180deg)",
     ) catch unreachable;
@@ -89,14 +89,14 @@ test("3D CSS transform functions (translate3d, scale3d, rotate3d, perspective, m
     expect_eq(@abs(pm.m34 - (-0.002)) <= 0.00001, true);
 
     // matrix3d 16 分量解析
-    const m3d_list = TransformList.parse(
+    const m3d_list: TransformList = TransformList.parse(
         alloc,
         "matrix3d(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 5, 6, 7, 1)",
     ) catch unreachable;
     expect_eq(m3d_list.toMatrix3d().approxEql(Matrix3d.translation(5.0, 6.0, 7.0), 0.0001), true);
-}
+});
 
-test("TransformOrigin, TransformStyle and BackfaceVisibility") {
+test("TransformOrigin, TransformStyle and BackfaceVisibility", () => {
     const c = TransformOrigin.center();
     let buf: [64]u8 = [0; 64];
     expect_eq(c.toCss(buf[0..64]) catch unreachable, "50% 50%");
@@ -119,22 +119,22 @@ test("TransformOrigin, TransformStyle and BackfaceVisibility") {
     expect_eq(BackfaceVisibility.fromStr("hidden").?.isHidden(), true);
     expect_eq(BackfaceVisibility.fromStr("hidden").?.asStr(), "hidden");
     expect_eq(BackfaceVisibility.fromStr("none") == null, true);
-}
+});
 
-test("Canonical toCss serialization and shorthand normalization") {
+test("Canonical toCss serialization and shorthand normalization", () => {
     const alloc = std.testing.allocator;
     let buf: [128]u8 = [0; 128];
 
-    const empty_list = TransformList.parse(alloc, "none") catch unreachable;
+    const empty_list: TransformList = TransformList.parse(alloc, "none") catch unreachable;
     expect_eq(empty_list.isNone(), true);
     expect_eq(empty_list.toCss(buf[0..128]) catch unreachable, "none");
 
     // translate(10px, 0) -> translateX(10px); scale(2, 2) -> scale(2); skew(15deg, 0) -> skewX(15deg)
-    const list = TransformList.parse(alloc, "translate(10px, 0) scale(2, 2) skew(15deg, 0deg)") catch unreachable;
+    const list: TransformList = TransformList.parse(alloc, "translate(10px, 0) scale(2, 2) skew(15deg, 0deg)") catch unreachable;
     expect_eq(list.toCss(buf[0..128]) catch unreachable, "translateX(10px) scale(2) skewX(15deg)");
-}
+});
 
-test("Malformed transform syntax, invalid args, negative perspective and zero-leak RAII") {
+test("Malformed transform syntax, invalid args, negative perspective and zero-leak RAII", () => {
     const alloc = std.testing.allocator;
 
     expect_eq(switch (TransformList.parse(alloc, "")) { err.EmptyInput => true, else => false }, true);
@@ -145,7 +145,7 @@ test("Malformed transform syntax, invalid args, negative perspective and zero-le
     expect_eq(switch (TransformList.parse(alloc, "rotate(45px)")) { err.InvalidUnit => true, else => false }, true);
 
     // 缓冲不足防护
-    const ok_list = TransformList.parse(alloc, "translateX(10px)") catch unreachable;
+    const ok_list: TransformList = TransformList.parse(alloc, "translateX(10px)") catch unreachable;
     let tiny: [4]u8 = [0; 4];
     expect_eq(switch (ok_list.toCss(tiny[0..4])) { err.BufferTooSmall => true, else => false }, true);
-}
+});

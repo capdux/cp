@@ -85,11 +85,11 @@ fn testArbitraryBitWidthsAndRandomAccess()! {
             src[16] = mask; // ensure exact max value for this bit width
         }
 
-        const pres = packBitsU32(src[0..], bw, *packed_s);
+        const pres = packBitsU32(src[0..], bw, packed_s);
         expect_eq(pres.status == ForPackStatus.ok, true);
         expect_eq(pres.bytes_written, packedByteLen(17, bw));
 
-        const ures = unpackBitsU32(packed_buf[0..pres.bytes_written], 17, bw, *out_s);
+        const ures = unpackBitsU32(packed_buf[0..pres.bytes_written], 17, bw, out_s);
         expect_eq(ures.status == ForPackStatus.ok, true);
         expect_eq(ures.elements_decoded, 17);
         expect_eq(ures.bytes_consumed, pres.bytes_written);
@@ -117,7 +117,7 @@ fn testForBlockAndConstantFastPath()! {
     ];
     let enc_buf: [64]u8 = [0; 64];
     let enc_s: []u8 = enc_buf[0..];
-    const enc = encodeForBlockU32(vals[0..], *enc_s);
+    const enc = encodeForBlockU32(vals[0..], enc_s);
     expect_eq(enc.status == ForPackStatus.ok, true);
     expect_eq(enc.bit_width, 5);
     expect_eq(enc.header.base_val, 1000000);
@@ -127,7 +127,7 @@ fn testForBlockAndConstantFastPath()! {
 
     let dec_vals: [16]u32 = [0; 16];
     let dec_s: []u32 = dec_vals[0..];
-    const decoded = decodeForBlockU32(enc_buf[0..enc.bytes_written], *dec_s);
+    const decoded = decodeForBlockU32(enc_buf[0..enc.bytes_written], dec_s);
     expect_eq(decoded.status == ForPackStatus.ok, true);
     expect_eq(decoded.elements_decoded, 16);
     expect_eq(decoded.bytes_consumed, enc.bytes_written);
@@ -138,14 +138,14 @@ fn testForBlockAndConstantFastPath()! {
 
     // 2. Constant block (all identical): bit_width == 0, only 14B header emitted!
     const const_vals: [32]u32 = [424242; 32];
-    const c_enc = encodeForBlockU32(const_vals[0..], *enc_s);
+    const c_enc = encodeForBlockU32(const_vals[0..], enc_s);
     expect_eq(c_enc.status == ForPackStatus.ok, true);
     expect_eq(c_enc.bit_width, 0);
     expect_eq(c_enc.bytes_written, FOR_BLOCK_HEADER_LEN);
 
     let c_out: [32]u32 = [0; 32];
     let c_out_s: []u32 = c_out[0..];
-    const c_dec = decodeForBlockU32(enc_buf[0..c_enc.bytes_written], *c_out_s);
+    const c_dec = decodeForBlockU32(enc_buf[0..c_enc.bytes_written], c_out_s);
     expect_eq(c_dec.status == ForPackStatus.ok, true);
     expect_eq(c_dec.elements_decoded, 32);
     expect_eq(c_out[0], 424242);
@@ -162,27 +162,27 @@ fn testForExtremesAndEmptyBlock()! {
 
     // Empty block
     const empty: [1]u32 = [0];
-    const e_enc = encodeForBlockU32(empty[0..0], *enc_s);
+    const e_enc = encodeForBlockU32(empty[0..0], enc_s);
     expect_eq(e_enc.status == ForPackStatus.ok, true);
     expect_eq(e_enc.bytes_written, FOR_BLOCK_HEADER_LEN);
     expect_eq(blockMayContain(e_enc.header, 0), false);
 
     let e_out: [4]u32 = [0; 4];
     let e_out_s: []u32 = e_out[0..];
-    const e_dec = decodeForBlockU32(enc_buf[0..e_enc.bytes_written], *e_out_s);
+    const e_dec = decodeForBlockU32(enc_buf[0..e_enc.bytes_written], e_out_s);
     expect_eq(e_dec.status == ForPackStatus.ok, true);
     expect_eq(e_dec.elements_decoded, 0);
 
     // Full 32-bit extremes
     const ext: [5]u32 = [0, 0xFFFFFFFF, 0x80000000, 1, 0x7FFFFFFF];
-    const x_enc = encodeForBlockU32(ext[0..], *enc_s);
+    const x_enc = encodeForBlockU32(ext[0..], enc_s);
     expect_eq(x_enc.status == ForPackStatus.ok, true);
     expect_eq(x_enc.bit_width, 32);
     expect_eq(x_enc.bytes_written, FOR_BLOCK_HEADER_LEN + 20);
 
     let x_out: [5]u32 = [0; 5];
     let x_out_s: []u32 = x_out[0..];
-    const x_dec = decodeForBlockU32(enc_buf[0..x_enc.bytes_written], *x_out_s);
+    const x_dec = decodeForBlockU32(enc_buf[0..x_enc.bytes_written], x_out_s);
     expect_eq(x_dec.status == ForPackStatus.ok, true);
     let i: usize = 0;
     while (i < 5) : (i += 1) {
@@ -200,7 +200,7 @@ fn testSortedDeltaForAndSkipPruning()! {
     let enc_buf: [64]u8 = [0; 64];
     let enc_s: []u8 = enc_buf[0..];
 
-    const enc = encodeDeltaForBlockU32(docs[0..], *enc_s);
+    const enc = encodeDeltaForBlockU32(docs[0..], enc_s);
     expect_eq(enc.status == ForPackStatus.ok, true);
     expect_eq(enc.bit_width, 3);
     expect_eq(enc.header.mode == ForBlockMode.delta_for_sorted, true);
@@ -220,7 +220,7 @@ fn testSortedDeltaForAndSkipPruning()! {
 
     let out: [10]u32 = [0; 10];
     let out_s: []u32 = out[0..];
-    const decoded = decodeDeltaForBlockU32(enc_buf[0..enc.bytes_written], *out_s);
+    const decoded = decodeDeltaForBlockU32(enc_buf[0..enc.bytes_written], out_s);
     expect_eq(decoded.status == ForPackStatus.ok, true);
     expect_eq(decoded.elements_decoded, 10);
     let i: usize = 0;
@@ -239,26 +239,26 @@ fn testDeltaForNonMonotonicAndTrivialBlocks()! {
 
     // Non-monotonic input must fail with not_monotonic
     const bad: [4]u32 = [10, 20, 19, 30];
-    expect_eq(encodeDeltaForBlockU32(bad[0..], *enc_s).status == ForPackStatus.not_monotonic, true);
+    expect_eq(encodeDeltaForBlockU32(bad[0..], enc_s).status == ForPackStatus.not_monotonic, true);
 
     // Single-element block -> 14B header only
     const single: [1]u32 = [777];
-    const s_enc = encodeDeltaForBlockU32(single[0..], *enc_s);
+    const s_enc = encodeDeltaForBlockU32(single[0..], enc_s);
     expect_eq(s_enc.status == ForPackStatus.ok, true);
     expect_eq(s_enc.bytes_written, FOR_BLOCK_HEADER_LEN);
     let out: [4]u32 = [0; 4];
     let out_s: []u32 = out[0..];
-    const s_dec = decodeDeltaForBlockU32(enc_buf[0..s_enc.bytes_written], *out_s);
+    const s_dec = decodeDeltaForBlockU32(enc_buf[0..s_enc.bytes_written], out_s);
     expect_eq(s_dec.status == ForPackStatus.ok, true);
     expect_eq(s_dec.elements_decoded, 1);
     expect_eq(out[0], 777);
 
     // Constant sorted block (all deltas == 0) -> 14B header only
     const eq_vals: [4]u32 = [99, 99, 99, 99];
-    const eq_enc = encodeDeltaForBlockU32(eq_vals[0..], *enc_s);
+    const eq_enc = encodeDeltaForBlockU32(eq_vals[0..], enc_s);
     expect_eq(eq_enc.status == ForPackStatus.ok, true);
     expect_eq(eq_enc.bytes_written, FOR_BLOCK_HEADER_LEN);
-    const eq_dec = decodeDeltaForBlockU32(enc_buf[0..eq_enc.bytes_written], *out_s);
+    const eq_dec = decodeDeltaForBlockU32(enc_buf[0..eq_enc.bytes_written], out_s);
     expect_eq(eq_dec.status == ForPackStatus.ok, true);
     expect_eq(eq_dec.elements_decoded, 4);
     expect_eq(out[3], 99);
@@ -276,24 +276,24 @@ fn testMalformedAndBoundaryGuards()! {
     const vals: [4]u32 = [1, 2, 3, 16];
 
     // 1. Invalid bit_width (> 32)
-    expect_eq(packBitsU32(vals[0..], 33, *buf_s).status == ForPackStatus.invalid_bit_width, true);
-    expect_eq(unpackBitsU32(buf[0..], 4, 33, *out_s).status == ForPackStatus.invalid_bit_width, true);
+    expect_eq(packBitsU32(vals[0..], 33, buf_s).status == ForPackStatus.invalid_bit_width, true);
+    expect_eq(unpackBitsU32(buf[0..], 4, 33, out_s).status == ForPackStatus.invalid_bit_width, true);
     expect_eq(unpackSingleU32(buf[0..], 33, 0).status == ForPackStatus.invalid_bit_width, true);
 
     // 2. Value exceeds specified bit_width (16 needs 5 bits, fails at 4 bits)
-    expect_eq(packBitsU32(vals[0..], 4, *buf_s).status == ForPackStatus.value_exceeds_bit_width, true);
-    expect_eq(packBitsU32(vals[0..], 0, *buf_s).status == ForPackStatus.value_exceeds_bit_width, true);
+    expect_eq(packBitsU32(vals[0..], 4, buf_s).status == ForPackStatus.value_exceeds_bit_width, true);
+    expect_eq(packBitsU32(vals[0..], 0, buf_s).status == ForPackStatus.value_exceeds_bit_width, true);
 
     // 3. Output buffer too small
     let tiny: [4]u8 = [0; 4];
     let tiny_s: []u8 = tiny[0..];
-    expect_eq(encodeForBlockU32(vals[0..], *tiny_s).status == ForPackStatus.buffer_too_small, true);
+    expect_eq(encodeForBlockU32(vals[0..], tiny_s).status == ForPackStatus.buffer_too_small, true);
 
     // 4. Truncated encoded block & cross-mode mismatch
-    const enc = encodeForBlockU32(vals[0..], *buf_s);
+    const enc = encodeForBlockU32(vals[0..], buf_s);
     expect_eq(enc.status == ForPackStatus.ok, true);
-    expect_eq(decodeForBlockU32(buf[0..enc.bytes_written - 1], *out_s).status == ForPackStatus.truncated_input, true);
-    expect_eq(decodeDeltaForBlockU32(buf[0..enc.bytes_written], *out_s).status == ForPackStatus.invalid_header, true);
+    expect_eq(decodeForBlockU32(buf[0..enc.bytes_written - 1], out_s).status == ForPackStatus.truncated_input, true);
+    expect_eq(decodeDeltaForBlockU32(buf[0..enc.bytes_written], out_s).status == ForPackStatus.invalid_header, true);
 
     // 5. Corrupted header (mode = 9)
     let corrupt: [32]u8 = buf;
@@ -319,7 +319,7 @@ fn testLargeBlockCompressionAndNamespace()! {
 
     let enc_buf: [128]u8 = [0; 128];
     let enc_s: []u8 = enc_buf[0..];
-    const enc = cap.pack.encodeDeltaForBlockU32(ids[0..], *enc_s);
+    const enc = cap.pack.encodeDeltaForBlockU32(ids[0..], enc_s);
     expect_eq(enc.status == ForPackStatus.ok, true);
     expect_eq(enc.bit_width, 3);
     // 128 * 4 = 512 bytes raw -> 14 + ceil(127 * 3 / 8) = 14 + 48 = 62 bytes (> 8x compression!)
@@ -327,7 +327,7 @@ fn testLargeBlockCompressionAndNamespace()! {
 
     let out: [128]u32 = [0; 128];
     let out_s: []u32 = out[0..];
-    const decoded = cap.pack.decodeDeltaForBlockU32(enc_buf[0..enc.bytes_written], *out_s);
+    const decoded = cap.pack.decodeDeltaForBlockU32(enc_buf[0..enc.bytes_written], out_s);
     expect_eq(decoded.status == ForPackStatus.ok, true);
     expect_eq(decoded.elements_decoded, 128);
     expect_eq(out[0], ids[0]);
@@ -339,11 +339,11 @@ fn testLargeBlockCompressionAndNamespace()! {
 // Test Entrypoints
 // ============================================================================
 
-test("for_bitpack: native @clz bitWidthU32 boundaries & packedByteLen", testBitWidthAndPackedByteLen);
-test("for_bitpack: arbitrary bit widths (0..32) pack/unpack & O(1) unpackSingleU32", testArbitraryBitWidthsAndRandomAccess);
-test("for_bitpack: FOR narrow-span compression & 0-bit constant block fast path", testForBlockAndConstantFastPath);
-test("for_bitpack: FOR full 32-bit extremes (0..0xFFFFFFFF) & empty block", testForExtremesAndEmptyBlock);
-test("for_bitpack: Sorted Delta-FOR posting list & O(1) blockMayContain pruning", testSortedDeltaForAndSkipPruning);
-test("for_bitpack: Sorted Delta-FOR non-monotonic guard & trivial blocks", testDeltaForNonMonotonicAndTrivialBlocks);
-test("for_bitpack: malformed & boundary guards (bit_width, overflow, truncation, mode)", testMalformedAndBoundaryGuards);
-test("for_bitpack: 128-element >8x compression & cap.pack namespace access", testLargeBlockCompressionAndNamespace);
+test("for_bitpack: native @clz bitWidthU32 boundaries & packedByteLen", () => { testBitWidthAndPackedByteLen()?; });
+test("for_bitpack: arbitrary bit widths (0..32) pack/unpack & O(1) unpackSingleU32", () => { testArbitraryBitWidthsAndRandomAccess()?; });
+test("for_bitpack: FOR narrow-span compression & 0-bit constant block fast path", () => { testForBlockAndConstantFastPath()?; });
+test("for_bitpack: FOR full 32-bit extremes (0..0xFFFFFFFF) & empty block", () => { testForExtremesAndEmptyBlock()?; });
+test("for_bitpack: Sorted Delta-FOR posting list & O(1) blockMayContain pruning", () => { testSortedDeltaForAndSkipPruning()?; });
+test("for_bitpack: Sorted Delta-FOR non-monotonic guard & trivial blocks", () => { testDeltaForNonMonotonicAndTrivialBlocks()?; });
+test("for_bitpack: malformed & boundary guards (bit_width, overflow, truncation, mode)", () => { testMalformedAndBoundaryGuards()?; });
+test("for_bitpack: 128-element >8x compression & cap.pack namespace access", () => { testLargeBlockCompressionAndNamespace()?; });

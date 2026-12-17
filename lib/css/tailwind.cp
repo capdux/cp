@@ -425,7 +425,8 @@ pub struct CssTailwindDirectiveList {
         let seen: u8 = 0;
         let i: usize = 0;
         while (i < _.len) {
-            const bit: u8 = @as(u8, 1) << @intCast(_.rules[i].cascadeOrder());
+            const shift: u3 = @intCast(_.rules[i].cascadeOrder());
+            const bit: u8 = @as(u8, 1) << shift;
             if ((seen & bit) != 0) {
                 return true;
             }

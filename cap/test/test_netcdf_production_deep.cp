@@ -86,44 +86,44 @@ test("1. parses CDF-1 Classic header, unlimited/fixed dims, global attrs, and mu
     buf[1] = 'D';
     buf[2] = 'F';
     buf[3] = 1; // CDF-1 Classic
-    let p: usize = 4;
-    p = writeU32BE(buf, p, 12); // numrecs = 12
+    let pos: usize = 4;
+    pos = writeU32BE(buf, pos, 12); // numrecs = 12
 
     // Dimensions (2): time (UNLIMITED=0), lat (180)
-    p = writeU32BE(buf, p, NC_DIMENSION);
-    p = writeU32BE(buf, p, 2);
-    p = writeAlignedName(buf, p, "time", false);
-    p = writeU32BE(buf, p, 0); // NC_UNLIMITED
-    p = writeAlignedName(buf, p, "lat", false); // 3 bytes -> 1 byte pad!
-    p = writeU32BE(buf, p, 180);
+    pos = writeU32BE(buf, pos, NC_DIMENSION);
+    pos = writeU32BE(buf, pos, 2);
+    pos = writeAlignedName(buf, pos, "time", false);
+    pos = writeU32BE(buf, pos, 0); // NC_UNLIMITED
+    pos = writeAlignedName(buf, pos, "lat", false); // 3 bytes -> 1 byte pad!
+    pos = writeU32BE(buf, pos, 180);
 
     // Global attributes (1): title = "Climate" (7 bytes -> 1 byte pad!)
-    p = writeU32BE(buf, p, NC_ATTRIBUTE);
-    p = writeU32BE(buf, p, 1);
-    p = writeAlignedName(buf, p, "title", false); // 5 bytes -> 3 bytes pad!
-    p = writeU32BE(buf, p, 2); // NC_CHAR
-    p = writeU32BE(buf, p, 7);
-    p = writeAlignedBytes(buf, p, "Climate");
+    pos = writeU32BE(buf, pos, NC_ATTRIBUTE);
+    pos = writeU32BE(buf, pos, 1);
+    pos = writeAlignedName(buf, pos, "title", false); // 5 bytes -> 3 bytes pad!
+    pos = writeU32BE(buf, pos, 2); // NC_CHAR
+    pos = writeU32BE(buf, pos, 7);
+    pos = writeAlignedBytes(buf, pos, "Climate");
 
     // Variables (1): temp(time, lat) float32 with 1 local attr "units"="K"
-    p = writeU32BE(buf, p, NC_VARIABLE);
-    p = writeU32BE(buf, p, 1);
-    p = writeAlignedName(buf, p, "temp", false);
-    p = writeU32BE(buf, p, 2); // ndims
-    p = writeU32BE(buf, p, 0); // dimid 0
-    p = writeU32BE(buf, p, 1); // dimid 1
+    pos = writeU32BE(buf, pos, NC_VARIABLE);
+    pos = writeU32BE(buf, pos, 1);
+    pos = writeAlignedName(buf, pos, "temp", false);
+    pos = writeU32BE(buf, pos, 2); // ndims
+    pos = writeU32BE(buf, pos, 0); // dimid 0
+    pos = writeU32BE(buf, pos, 1); // dimid 1
     // Local vatt_list (1 attr)
-    p = writeU32BE(buf, p, NC_ATTRIBUTE);
-    p = writeU32BE(buf, p, 1);
-    p = writeAlignedName(buf, p, "units", false);
-    p = writeU32BE(buf, p, 2); // NC_CHAR
-    p = writeU32BE(buf, p, 1);
-    p = writeAlignedBytes(buf, p, "K");
-    p = writeU32BE(buf, p, 5); // NC_FLOAT
-    p = writeU32BE(buf, p, 720); // vsize
-    p = writeU32BE(buf, p, 1024); // begin_offset (32-bit in CDF-1)
+    pos = writeU32BE(buf, pos, NC_ATTRIBUTE);
+    pos = writeU32BE(buf, pos, 1);
+    pos = writeAlignedName(buf, pos, "units", false);
+    pos = writeU32BE(buf, pos, 2); // NC_CHAR
+    pos = writeU32BE(buf, pos, 1);
+    pos = writeAlignedBytes(buf, pos, "K");
+    pos = writeU32BE(buf, pos, 5); // NC_FLOAT
+    pos = writeU32BE(buf, pos, 720); // vsize
+    pos = writeU32BE(buf, pos, 1024); // begin_offset (32-bit in CDF-1)
 
-    const nc = buf[0..p];
+    const nc = buf[0..pos];
     expect_eq(isNetcdf(nc), true);
     expect_eq(detectNetcdfFormat(nc) == NetcdfFormat.classic, true);
 
@@ -133,7 +133,7 @@ test("1. parses CDF-1 Classic header, unlimited/fixed dims, global attrs, and mu
         expect_eq(hdr.dim_count, 2);
         expect_eq(hdr.global_attr_count, 1);
         expect_eq(hdr.var_count, 1);
-        expect_eq(hdr.header_end_offset, p);
+        expect_eq(hdr.header_end_offset, pos);
 
         let dims = NetcdfDimIter.init(nc, hdr);
         if (d0 := dims.next()) {
@@ -189,25 +189,25 @@ test("2. parses CDF-2 64-bit Offset format with 64-bit variable begin_offset (> 
     buf[1] = 'D';
     buf[2] = 'F';
     buf[3] = 2; // CDF-2 64-bit Offset
-    let p: usize = 4;
-    p = writeU32BE(buf, p, 0); // numrecs
+    let pos: usize = 4;
+    pos = writeU32BE(buf, pos, 0); // numrecs
     // Absent dims & global attrs
-    p = writeU32BE(buf, p, NC_ABSENT);
-    p = writeU32BE(buf, p, 0);
-    p = writeU32BE(buf, p, NC_ABSENT);
-    p = writeU32BE(buf, p, 0);
+    pos = writeU32BE(buf, pos, NC_ABSENT);
+    pos = writeU32BE(buf, pos, 0);
+    pos = writeU32BE(buf, pos, NC_ABSENT);
+    pos = writeU32BE(buf, pos, 0);
     // 1 variable with 64-bit begin_offset = 0x00000001_00002000 (4 GiB + 8 KiB)
-    p = writeU32BE(buf, p, NC_VARIABLE);
-    p = writeU32BE(buf, p, 1);
-    p = writeAlignedName(buf, p, "weights", false);
-    p = writeU32BE(buf, p, 0); // scalar (ndims=0)
-    p = writeU32BE(buf, p, NC_ABSENT); // no local attrs
-    p = writeU32BE(buf, p, 0);
-    p = writeU32BE(buf, p, 6); // NC_DOUBLE
-    p = writeU32BE(buf, p, 8); // vsize
-    p = writeU64BE(buf, p, 4294975488); // 0x100002000
+    pos = writeU32BE(buf, pos, NC_VARIABLE);
+    pos = writeU32BE(buf, pos, 1);
+    pos = writeAlignedName(buf, pos, "weights", false);
+    pos = writeU32BE(buf, pos, 0); // scalar (ndims=0)
+    pos = writeU32BE(buf, pos, NC_ABSENT); // no local attrs
+    pos = writeU32BE(buf, pos, 0);
+    pos = writeU32BE(buf, pos, 6); // NC_DOUBLE
+    pos = writeU32BE(buf, pos, 8); // vsize
+    pos = writeU64BE(buf, pos, 4294975488); // 0x100002000
 
-    const nc = buf[0..p];
+    const nc = buf[0..pos];
     expect_eq(detectNetcdfFormat(nc) == NetcdfFormat.offset64, true);
 
     if (hdr := parseNetcdfHeader(nc)) {
@@ -238,36 +238,36 @@ test("3. parses CDF-5 64-bit Data format with 64-bit dim lengths, attr counts, a
     buf[1] = 'D';
     buf[2] = 'F';
     buf[3] = 5; // CDF-5
-    let p: usize = 4;
-    p = writeU64BE(buf, p, 999); // numrecs (64-bit)
+    let pos: usize = 4;
+    pos = writeU64BE(buf, pos, 999); // numrecs (64-bit)
 
     // Dimensions (1): batch = 5000000000 (> u32::MAX)
-    p = writeU32BE(buf, p, NC_DIMENSION);
-    p = writeU64BE(buf, p, 1);
-    p = writeAlignedName(buf, p, "batch", true);
-    p = writeU64BE(buf, p, 5000000000);
+    pos = writeU32BE(buf, pos, NC_DIMENSION);
+    pos = writeU64BE(buf, pos, 1);
+    pos = writeAlignedName(buf, pos, "batch", true);
+    pos = writeU64BE(buf, pos, 5000000000);
 
     // Global attrs (1): version = 1 uint64 (8 bytes)
-    p = writeU32BE(buf, p, NC_ATTRIBUTE);
-    p = writeU64BE(buf, p, 1);
-    p = writeAlignedName(buf, p, "v", true); // 1B + 3B pad
-    p = writeU32BE(buf, p, 11); // NC_UINT64
-    p = writeU64BE(buf, p, 1);
-    p = writeU64BE(buf, p, 42);
+    pos = writeU32BE(buf, pos, NC_ATTRIBUTE);
+    pos = writeU64BE(buf, pos, 1);
+    pos = writeAlignedName(buf, pos, "v", true); // 1B + 3B pad
+    pos = writeU32BE(buf, pos, 11); // NC_UINT64
+    pos = writeU64BE(buf, pos, 1);
+    pos = writeU64BE(buf, pos, 42);
 
     // Variables (1): ids(batch) int64
-    p = writeU32BE(buf, p, NC_VARIABLE);
-    p = writeU64BE(buf, p, 1);
-    p = writeAlignedName(buf, p, "ids", true);
-    p = writeU64BE(buf, p, 1); // ndims
-    p = writeU64BE(buf, p, 0); // dimid 0 (64-bit in CDF-5)
-    p = writeU32BE(buf, p, NC_ABSENT);
-    p = writeU64BE(buf, p, 0);
-    p = writeU32BE(buf, p, 10); // NC_INT64
-    p = writeU64BE(buf, p, 8000000000); // vsize (64-bit)
-    p = writeU64BE(buf, p, 8589934592); // begin_offset (8 GiB)
+    pos = writeU32BE(buf, pos, NC_VARIABLE);
+    pos = writeU64BE(buf, pos, 1);
+    pos = writeAlignedName(buf, pos, "ids", true);
+    pos = writeU64BE(buf, pos, 1); // ndims
+    pos = writeU64BE(buf, pos, 0); // dimid 0 (64-bit in CDF-5)
+    pos = writeU32BE(buf, pos, NC_ABSENT);
+    pos = writeU64BE(buf, pos, 0);
+    pos = writeU32BE(buf, pos, 10); // NC_INT64
+    pos = writeU64BE(buf, pos, 8000000000); // vsize (64-bit)
+    pos = writeU64BE(buf, pos, 8589934592); // begin_offset (8 GiB)
 
-    const nc = buf[0..p];
+    const nc = buf[0..pos];
     expect_eq(detectNetcdfFormat(nc) == NetcdfFormat.cdf5, true);
 
     if (hdr := parseNetcdfHeader(nc)) {
@@ -331,38 +331,38 @@ test("4. validates netcdfTypeSize and 4-byte alignment padding across 1/2/3/4-by
     buf[1] = 'D';
     buf[2] = 'F';
     buf[3] = 1;
-    let p: usize = 4;
-    p = writeU32BE(buf, p, 0);
-    p = writeU32BE(buf, p, NC_ABSENT);
-    p = writeU32BE(buf, p, 0);
-    p = writeU32BE(buf, p, NC_ATTRIBUTE);
-    p = writeU32BE(buf, p, 4);
+    let pos: usize = 4;
+    pos = writeU32BE(buf, pos, 0);
+    pos = writeU32BE(buf, pos, NC_ABSENT);
+    pos = writeU32BE(buf, pos, 0);
+    pos = writeU32BE(buf, pos, NC_ATTRIBUTE);
+    pos = writeU32BE(buf, pos, 4);
 
-    p = writeAlignedName(buf, p, "a", false);
-    p = writeU32BE(buf, p, 2);
-    p = writeU32BE(buf, p, 1);
-    p = writeAlignedBytes(buf, p, "1");
+    pos = writeAlignedName(buf, pos, "a", false);
+    pos = writeU32BE(buf, pos, 2);
+    pos = writeU32BE(buf, pos, 1);
+    pos = writeAlignedBytes(buf, pos, "1");
 
-    p = writeAlignedName(buf, p, "bb", false);
-    p = writeU32BE(buf, p, 2);
-    p = writeU32BE(buf, p, 2);
-    p = writeAlignedBytes(buf, p, "22");
+    pos = writeAlignedName(buf, pos, "bb", false);
+    pos = writeU32BE(buf, pos, 2);
+    pos = writeU32BE(buf, pos, 2);
+    pos = writeAlignedBytes(buf, pos, "22");
 
-    p = writeAlignedName(buf, p, "ccc", false);
-    p = writeU32BE(buf, p, 2);
-    p = writeU32BE(buf, p, 3);
-    p = writeAlignedBytes(buf, p, "333");
+    pos = writeAlignedName(buf, pos, "ccc", false);
+    pos = writeU32BE(buf, pos, 2);
+    pos = writeU32BE(buf, pos, 3);
+    pos = writeAlignedBytes(buf, pos, "333");
 
-    p = writeAlignedName(buf, p, "dddd", false);
-    p = writeU32BE(buf, p, 2);
-    p = writeU32BE(buf, p, 4);
-    p = writeAlignedBytes(buf, p, "4444");
+    pos = writeAlignedName(buf, pos, "dddd", false);
+    pos = writeU32BE(buf, pos, 2);
+    pos = writeU32BE(buf, pos, 4);
+    pos = writeAlignedBytes(buf, pos, "4444");
 
-    p = writeU32BE(buf, p, NC_ABSENT);
-    p = writeU32BE(buf, p, 0);
+    pos = writeU32BE(buf, pos, NC_ABSENT);
+    pos = writeU32BE(buf, pos, 0);
 
-    if (hdr := parseNetcdfHeader(buf[0..p])) {
-        let attrs = NetcdfAttrIter.init(buf[0..p], hdr);
+    if (hdr := parseNetcdfHeader(buf[0..pos])) {
+        let attrs = NetcdfAttrIter.init(buf[0..pos], hdr);
         let n: usize = 0;
         while (a := attrs.next()) {
             n += 1;
@@ -391,10 +391,10 @@ test("5. defensive bounds: truncated header, bad magic, invalid version, bad sec
     buf[1] = 'D';
     buf[2] = 'F';
     buf[3] = 1;
-    let p: usize = 4;
-    p = writeU32BE(buf, p, 0);
-    p = writeU32BE(buf, p, 99); // bad tag
-    p = writeU32BE(buf, p, 0);
+    let pos: usize = 4;
+    pos = writeU32BE(buf, pos, 0);
+    pos = writeU32BE(buf, pos, 99); // bad tag
+    pos = writeU32BE(buf, pos, 0);
     expect_eq(parseNetcdfHeader(buf[0..32]) == null, true);
 
     // 5c. NC_ABSENT with nonzero count
@@ -403,9 +403,9 @@ test("5. defensive bounds: truncated header, bad magic, invalid version, bad sec
     buf[1] = 'D';
     buf[2] = 'F';
     buf[3] = 1;
-    p = writeU32BE(buf, 4, 0);
-    p = writeU32BE(buf, p, NC_ABSENT);
-    p = writeU32BE(buf, p, 5); // nonzero count for NC_ABSENT
+    pos = writeU32BE(buf, 4, 0);
+    pos = writeU32BE(buf, pos, NC_ABSENT);
+    pos = writeU32BE(buf, pos, 5); // nonzero count for NC_ABSENT
     expect_eq(parseNetcdfHeader(buf[0..32]) == null, true);
 
     // 5d. Huge dim_count exceeding buffer
@@ -414,8 +414,8 @@ test("5. defensive bounds: truncated header, bad magic, invalid version, bad sec
     buf[1] = 'D';
     buf[2] = 'F';
     buf[3] = 1;
-    p = writeU32BE(buf, 4, 0);
-    p = writeU32BE(buf, p, NC_DIMENSION);
-    p = writeU32BE(buf, p, 0x7FFFFFFF);
+    pos = writeU32BE(buf, 4, 0);
+    pos = writeU32BE(buf, pos, NC_DIMENSION);
+    pos = writeU32BE(buf, pos, 0x7FFFFFFF);
     expect_eq(parseNetcdfHeader(buf[0..32]) == null, true);
 });

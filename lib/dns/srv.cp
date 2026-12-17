@@ -226,7 +226,7 @@ export struct SrvServiceName {
 }
 
 /// RFC 2782 排序比较器：`priority` 升序，同优先级 `weight` 降序（返回 -1 / 0 / 1）
-export fn compareSrvOrder(a: SrvRecord, b: SrvRecord): i32 {
+pub fn compareSrvOrder(a: SrvRecord, b: SrvRecord): i32 {
     if (a.priority < b.priority) {
         return -1;
     }
@@ -243,7 +243,7 @@ export fn compareSrvOrder(a: SrvRecord, b: SrvRecord): i32 {
 }
 
 /// 按 RFC 2782 同优先级确定性权重落点选择候选记录索引（跳过 `target == "."` 不可用项）
-export fn selectSrvByRoll(records: []const SrvRecord, priority: u16, roll: u32): usize? {
+pub fn selectSrvByRoll(records: []const SrvRecord, priority: u16, roll: u32): usize? {
     let count: usize = 0;
     let total_weight: u64 = 0;
     let i: usize = 0;

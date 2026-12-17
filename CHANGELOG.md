@@ -124,3 +124,7 @@
 ### 修改 (Changed — 2026-12-18 Batch 18)
 - `cpc/src/codegen/expr/call.rs`（已同步 `cpc_dev` 并原子部署 Release `cpc`）：收窄 `.match(arg)` → `arg.exec(receiver)` 重写守卫（仅对 `string` 接收者 + `RegExp` 参数触发，不再误伤结构体/类 `.match()` 方法），`test_fs_router_production_deep.cp` 5/5 PASS，`test_regex.cp` 无退化。
 - `lib/conf/{jsonl.cp,jsonpatch.cp}`、`lib/jsonpath/{ast.cp,eval.cp,jsonVal.cp}`、`cap/test/test_jsonpatch_production_deep.cp`：修复 JSONL 字面量严格校验、Zig 0.17 `std.json.ObjectMap` 与 `@floatFromInt`、以及 `jsonpath` 原生错误联合与引号属性解析，`test_{jsonl,jsonpatch,jsonpath}_production_deep.cp` **3/3（15/15 子测）PASS**（JSON/YAML/TOML/FS/Path 矩阵 20/20 全绿）。
+
+### 修改 (Changed — 2026-12-18 Batch 19)
+- `lib/css/`（16 文件：`border,borderimage,container,counter,effects,geometry,gradient,index,liststyle,media,sizing,supports,svg,tailwind,transform,units`）与 26 个 `test_css_*_production_deep.cp`：修复值传递 `_.*`、`@intFromFloat`、`@divTrunc`/`@rem`、`liststyle` 导出遮蔽、`media.cp` 无效媒体类型与 `transform.cp` 单位错误分类，CSS 深度套件 **59/59 PASS**（原 27/59）。
+- `lib/dns/{caa,srv}.cp`、`lib/net/{quic,retry,streamMux}.cp`、`lib/pack/{tar_,zip_,zstdDecode}.cp` 与 20 个 `test_{dns,net,grpc,quic,pack,lz4,tar,zstd}_*_production_deep.cp`：修复 `zstdDecode.cp` 多帧拼接解压缓冲重试、`net/retry.cp` IEEE-754 精度容差、`dns/caa.cp` SIMD 向量比较、`quic`/`zip_` 值类型 `struct`，DNS/Net/gRPC/QUIC/Pack 深度套件 **31/31 PASS**（原 8/31）。

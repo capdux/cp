@@ -89,7 +89,7 @@ fn recordClosedFd(fd: i32) {
     g_last_closed_fd = fd;
 }
 
-test("1. IPv4/IPv6 CIDR parsing, contains/overlaps, IpClass & CidrAllowlist") {
+test("1. IPv4/IPv6 CIDR parsing, contains/overlaps, IpClass & CidrAllowlist", () => {
     // IPv4 CIDR parsing, normalization, broadcast & contains
     const c4 = Ipv4Cidr.parse("192.168.1.42/24").?;
     expect_eq(c4.prefixLen() as i64, 24);
@@ -164,9 +164,9 @@ test("1. IPv4/IPv6 CIDR parsing, contains/overlaps, IpClass & CidrAllowlist") {
     expect_eq(allow.isAllowedOutboundStr("169.254.169.254"), false);
     expect_eq(allow.isAllowedOutboundStr("10.10.42.7"), true);
     expect_eq(allow.isAllowedOutboundStr("192.168.1.1"), false);
-}
+});
 
-test("2. Real TCP socket & socketpair sockopts + pollSingleFd I/O readiness") {
+test("2. Real TCP socket & socketpair sockopts + pollSingleFd I/O readiness", () => {
     const tcp_fd = createTcpSocket(false).?;
     defer closeSocketFd(tcp_fd);
 
@@ -250,9 +250,9 @@ test("2. Real TCP socket & socketpair sockopts + pollSingleFd I/O readiness") {
     let pfds: [2]std.os.linux.pollfd = [pfd_a, pfd_b];
     const ready_n = pollManyFds(pfds[0..2], 50);
     expect_eq(ready_n as i64, 1);
-}
+});
 
-test("3. SOCKS5 Greeting, RFC 1929 Auth, IPv4/Domain/IPv6 Connect & HTTP CONNECT") {
+test("3. SOCKS5 Greeting, RFC 1929 Auth, IPv4/Domain/IPv6 Connect & HTTP CONNECT", () => {
     let buf: [256]u8 = [0; 256];
 
     // Greeting with multiple methods & method selection decode
@@ -337,9 +337,9 @@ test("3. SOCKS5 Greeting, RFC 1929 Auth, IPv4/Domain/IPv6 Connect & HTTP CONNECT
     expect_eq(HttpConnectCodec.parseResponseStatus("HTTP/1.1 200 Connection Established\r\n\r\n").? as i64, 200);
     expect_eq(HttpConnectCodec.parseResponseStatus("HTTP/1.0 407 Proxy Auth Required\r\n\r\n").? as i64, 407);
     expect_eq(HttpConnectCodec.parseResponseStatus("HTTP/2.0 200 OK") == null, true);
-}
+});
 
-test("4. ConnectionPool reuse hit, TTL/max_lifetime eviction, caps & PoolStats") {
+test("4. ConnectionPool reuse hit, TTL/max_lifetime eviction, caps & PoolStats", () => {
     g_closed_fds_count = 0;
     g_last_closed_fd = -1;
 
@@ -403,9 +403,9 @@ test("4. ConnectionPool reuse hit, TTL/max_lifetime eviction, caps & PoolStats")
     expect_eq(st.hits as i64, 1);
     expect_eq(st.misses as i64, 3);
     expect_eq(st.evictions as i64, 6);
-}
+});
 
-test("5. cap:net unified aggregate exports & backward compatibility") {
+test("5. cap:net unified aggregate exports & backward compatibility", () => {
     const sa4 = SocketAddress.loopbackV4(9443);
     expect_eq(sa4.family == AddressFamily.INET, true);
     expect_eq(sa4.socklen() as i64, 16);
@@ -439,4 +439,4 @@ test("5. cap:net unified aggregate exports & backward compatibility") {
     expect_eq(Socks5Codec.encodeGreetingNoAuth(s5_buf[0..16]) as i64, 3);
     expect_eq(STREAM_CORK_BUFFER_SIZE as i64, 16384);
     expect_eq(SocketState.Closed as i64, 3);
-}
+});

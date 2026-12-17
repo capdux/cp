@@ -7,20 +7,20 @@ import {
 } from "cap:css";
 
 test("css url_value: parse unquoted, double-quoted, single-quoted, empty, and uppercase URL()", fn() {
-    const u1 = CssUrlValue.parse("url(images/hero.png)") catch unreachable;
-    expect_eq(u1.raw, "images/hero.png");
-    expect_eq(u1.was_quoted, false);
-    expect_eq(u1.needsQuoting(), false);
+    const url1 = CssUrlValue.parse("url(images/hero.png)") catch unreachable;
+    expect_eq(url1.raw, "images/hero.png");
+    expect_eq(url1.was_quoted, false);
+    expect_eq(url1.needsQuoting(), false);
 
-    const u2 = CssUrlValue.parse("  URL( \"images/hero.png\" )  ") catch unreachable;
-    expect_eq(u2.raw, "images/hero.png");
-    expect_eq(u2.was_quoted, true);
-    expect_eq(u1.eql(u2), true);
+    const url2 = CssUrlValue.parse("  URL( \"images/hero.png\" )  ") catch unreachable;
+    expect_eq(url2.raw, "images/hero.png");
+    expect_eq(url2.was_quoted, true);
+    expect_eq(url1.eql(url2), true);
 
-    const u3 = CssUrlValue.parse("url('my folder/pic (1).png')") catch unreachable;
-    expect_eq(u3.raw, "my folder/pic (1).png");
-    expect_eq(u3.was_quoted, true);
-    expect_eq(u3.needsQuoting(), true);
+    const url3 = CssUrlValue.parse("url('my folder/pic (1).png')") catch unreachable;
+    expect_eq(url3.raw, "my folder/pic (1).png");
+    expect_eq(url3.was_quoted, true);
+    expect_eq(url3.needsQuoting(), true);
 
     const u_empty = CssUrlValue.parse("url()") catch unreachable;
     expect_eq(u_empty.raw, "");

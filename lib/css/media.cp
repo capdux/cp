@@ -443,6 +443,9 @@ pub struct MediaQuery {
                     mt_end += 1;
                 }
                 if (mt := MediaType.parse(s[0..mt_end])) {
+                    if (mt == .unknown) {
+                        return err.InvalidMediaType;
+                    }
                     q.media_type = mt;
                 } else {
                     return err.InvalidMediaType;

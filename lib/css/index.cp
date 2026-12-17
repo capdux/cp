@@ -346,12 +346,13 @@ export {
     NamespaceRegistry,
 } from "./nsRule.cp";
 
+import _scopeRule from "./scopeRule.cp";
+pub const CssScopeRule = _scopeRule.ScopeRule;
 export {
     CSS_SCOPE_MAX_SELECTORS,
     CSS_SCOPE_MAX_RULES,
     CssScopeError,
     ScopeSelectorList,
-    ScopeRule,
     ScopeRuleList,
 } from "./scopeRule.cp";
 

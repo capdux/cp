@@ -117,7 +117,8 @@ fn parseOctal(raw: []const u8): (u64)!TarError {
         end += 1;
     }
     let val: u64 = 0;
-    for (i of start..end) {
+    let i: usize = start;
+    while (i < end) : (i += 1) {
         const c = raw[i];
         if (c < '0' || c > '7') {
             return error.InvalidOctal;

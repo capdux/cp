@@ -362,37 +362,37 @@ fn runTestDynamicCapMount(): !void {
     }
 }
 
-test("1. RFC 9000 A.1 varint 1B/2B/4B/8B round-trip & overflow/EOF guards") {
+test("1. RFC 9000 A.1 varint 1B/2B/4B/8B round-trip & overflow/EOF guards", () => {
     runTestVarint() catch |e| {
         std.debug.print("varint test failed: {}\n", .{e});
         unreachable;
     };
-}
+});
 
-test("2. QUIC LongHeader (Initial/Handshake/ZeroRtt) & ShortHeader codec") {
+test("2. QUIC LongHeader (Initial/Handshake/ZeroRtt) & ShortHeader codec", () => {
     runTestHeaders() catch |e| {
         std.debug.print("headers test failed: {}\n", .{e});
         unreachable;
     };
-}
+});
 
-test("3. QUIC compound frames (PADDING/PING/ACK/CRYPTO/STREAM/MAX_DATA/CONNECTION_CLOSE)") {
+test("3. QUIC compound frames (PADDING/PING/ACK/CRYPTO/STREAM/MAX_DATA/CONNECTION_CLOSE)", () => {
     runTestFrames() catch |e| {
         std.debug.print("frames test failed: {}\n", .{e});
         unreachable;
     };
-}
+});
 
-test("4. QUIC header/CID/truncation validation & error-path zero-leak") {
+test("4. QUIC header/CID/truncation validation & error-path zero-leak", () => {
     runTestValidationErrors() catch |e| {
         std.debug.print("validation test failed: {}\n", .{e});
         unreachable;
     };
-}
+});
 
-test("5. cap.quic dynamic lazy-mount & std.testing.allocator zero-leak") {
+test("5. cap.quic dynamic lazy-mount & std.testing.allocator zero-leak", () => {
     runTestDynamicCapMount() catch |e| {
         std.debug.print("cap.quic test failed: {}\n", .{e});
         unreachable;
     };
-}
+});

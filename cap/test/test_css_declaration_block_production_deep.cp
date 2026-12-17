@@ -18,7 +18,7 @@ fn bytesEq(a: []const u8, b: []const u8): bool {
     return true;
 }
 
-test("declaration_block: parses normal and !important buckets with quotes, parens and comments") {
+fn _run_test_1(): void! {
     const raw = "{ /* header */ color: #111; background: url('a;b:c.png') no-repeat; content: \"x;y\"; font-weight: 700 ! IMPORTANT ; }";
     const blk = CssDeclarationBlock.parse(raw, CssDeclParseOptions{})?;
 
@@ -42,8 +42,11 @@ test("declaration_block: parses normal and !important buckets with quotes, paren
         return err.ImportantDeclMismatch;
     }
 }
+test("declaration_block: parses normal and !important buckets with quotes, parens and comments", () => {
+    _run_test_1() catch unreachable;
+});
 
-test("declaration_block: cascade-safe minifyDeduplicate and getEffective priority") {
+fn _run_test_2(): void! {
     let blk = CssDeclarationBlock.parse(
         "color: red; margin: 4px; Color: green; margin: 8px !important; margin: 12px !important; padding: 2px;",
         CssDeclParseOptions{},
@@ -69,8 +72,11 @@ test("declaration_block: cascade-safe minifyDeduplicate and getEffective priorit
         return err.DeduplicatedCssMismatch;
     }
 }
+test("declaration_block: cascade-safe minifyDeduplicate and getEffective priority", () => {
+    _run_test_2() catch unreachable;
+});
 
-test("declaration_block: custom properties are case-sensitive while standard properties are case-insensitive") {
+fn _run_test_3(): void! {
     let blk = CssDeclarationBlock.parse(
         "--Theme: dark; --theme: light; DISPLAY: block; display: flex;",
         CssDeclParseOptions{},
@@ -87,8 +93,11 @@ test("declaration_block: custom properties are case-sensitive while standard pro
         if (!bytesEq(v2.value, "light") || !v2.is_custom) { return err.LowerCustomPropMismatch; }
     } else { return err.LowerCustomPropMissing; }
 }
+test("declaration_block: custom properties are case-sensitive while standard properties are case-insensitive", () => {
+    _run_test_3() catch unreachable;
+});
 
-test("declaration_block: minified and pretty-printed toCssBlock round-trip") {
+fn _run_test_4(): void! {
     const src = "color: #fff; background: #000 !important";
     const blk = CssDeclarationBlock.parse(src, CssDeclParseOptions{})?;
 
@@ -111,8 +120,11 @@ test("declaration_block: minified and pretty-printed toCssBlock round-trip") {
         return err.RoundTripMismatch;
     }
 }
+test("declaration_block: minified and pretty-printed toCssBlock round-trip", () => {
+    _run_test_4() catch unreachable;
+});
 
-test("declaration_block: propertyIdHash distinguishes normal vs important and normalizes standard case") {
+fn _run_test_5(): void! {
     const a = CssDeclarationBlock.parse("COLOR: red; margin: 0 !important;", CssDeclParseOptions{})?;
     const b = CssDeclarationBlock.parse("color: blue; MARGIN: 4px !important;", CssDeclParseOptions{})?;
     const c = CssDeclarationBlock.parse("color: blue; margin: 4px;", CssDeclParseOptions{})?;
@@ -126,8 +138,11 @@ test("declaration_block: propertyIdHash distinguishes normal vs important and no
         return err.DifferentBucketsHashCollision;
     }
 }
+test("declaration_block: propertyIdHash distinguishes normal vs important and normalizes standard case", () => {
+    _run_test_5() catch unreachable;
+});
 
-test("declaration_block: error_recovery skips malformed declarations while strict mode rejects them") {
+fn _run_test_6(): void! {
     const messy = "color: red; broken_without_colon; : missing_name; empty_val: ; display: grid;";
 
     // 严格模式拒绝缺少冒号的畸形声明
@@ -148,8 +163,11 @@ test("declaration_block: error_recovery skips malformed declarations while stric
         if (!bytesEq(eff.value, "grid")) { return err.RecoveredValueMismatch; }
     } else { return err.RecoveredDisplayMissing; }
 }
+test("declaration_block: error_recovery skips malformed declarations while strict mode rejects them", () => {
+    _run_test_6() catch unreachable;
+});
 
-test("declaration_block: empty input and empty block serialization") {
+fn _run_test_7(): void! {
     const empty = CssDeclarationBlock.parse("  { ; ; /* only comment */ }  ", CssDeclParseOptions{})?;
     if (!empty.isEmpty() || empty.len() != 0) { return err.EmptyBlockNotEmpty; }
 
@@ -157,8 +175,11 @@ test("declaration_block: empty input and empty block serialization") {
     const n = empty.toCssBlock(buf[0..], true)?;
     if (!bytesEq(buf[0..n], "{}")) { return err.EmptyBlockCssMismatch; }
 }
+test("declaration_block: empty input and empty block serialization", () => {
+    _run_test_7() catch unreachable;
+});
 
-test("declaration_block: unclosed string/comment, capacity overflow and tiny buffer guards") {
+fn _run_test_8(): void! {
     // 未闭合字符串拦截
     let unclosed_str = false;
     const d1 = CssDeclarationBlock.parse("content: \"unterminated;", CssDeclParseOptions{ error_recovery: true }) catch blk: {
@@ -198,3 +219,6 @@ test("declaration_block: unclosed string/comment, capacity overflow and tiny buf
     };
     if (!buf_small) { return err.BufferTooSmallNotRejected; }
 }
+test("declaration_block: unclosed string/comment, capacity overflow and tiny buffer guards", () => {
+    _run_test_8() catch unreachable;
+});

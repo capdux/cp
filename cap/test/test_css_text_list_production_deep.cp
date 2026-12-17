@@ -17,7 +17,7 @@ import {
     BoxShadowFlags,
 } from "cap:css";
 
-test("TextTransformCase, TextTransformOther, TextDecorationLine and Direction") {
+test("TextTransformCase, TextTransformOther, TextDecorationLine and Direction", () => {
     const cases: [4]string = ["none", "uppercase", "lowercase", "capitalize"];
     let i: usize = 0;
     while (i < 4) {
@@ -68,9 +68,9 @@ test("TextTransformCase, TextTransformOther, TextDecorationLine and Direction") 
     } else {
         expect_eq(true, false);
     }
-}
+});
 
-test("WhiteSpace, WordBreak, OverflowWrap and TextAlign semantic matrix") {
+test("WhiteSpace, WordBreak, OverflowWrap and TextAlign semantic matrix", () => {
     const ws_names: [6]string = ["normal", "pre", "nowrap", "pre-wrap", "break-spaces", "pre-line"];
     const ws_spaces: [6]bool = [false, true, false, true, true, false];
     const ws_newlines: [6]bool = [false, true, false, true, true, true];
@@ -129,9 +129,9 @@ test("WhiteSpace, WordBreak, OverflowWrap and TextAlign semantic matrix") {
         }
         m += 1;
     }
-}
+});
 
-test("ListStyleType and ListStylePosition roundtrip and category classification") {
+test("ListStyleType and ListStylePosition roundtrip and category classification", () => {
     const list_names: [14]string = [
         "none",
         "disc",
@@ -185,9 +185,9 @@ test("ListStyleType and ListStylePosition roundtrip and category classification"
     } else {
         expect_eq(true, false);
     }
-}
+});
 
-test("FilterKind, BlendMode and BoxShadowFlags roundtrip and semantics") {
+test("FilterKind, BlendMode and BoxShadowFlags roundtrip and semantics", () => {
     const filters: [11]string = [
         "blur", "brightness", "contrast", "grayscale", "hue-rotate",
         "invert", "opacity", "saturate", "sepia", "drop-shadow", "url",
@@ -231,9 +231,9 @@ test("FilterKind, BlendMode and BoxShadowFlags roundtrip and semantics") {
         expect_eq(f.isSimpleDrop(), !f.inset && !f.has_spread);
         mask += 1;
     }
-}
+});
 
-test("Case sensitivity, whitespace and invalid keyword boundary guards") {
+test("Case sensitivity, whitespace and invalid keyword boundary guards", () => {
     expect_eq(TextListTransformCase.fromStr("") == null, true);
     expect_eq(TextListTransformCase.fromStr("UPPERCASE") == null, true);
     expect_eq(TextListTransformCase.fromStr("uppercase ") == null, true);
@@ -255,18 +255,18 @@ test("Case sensitivity, whitespace and invalid keyword boundary guards") {
     expect_eq(TextListFilterKind.fromStr("drop_shadow") == null, true);
     expect_eq(BlendMode.fromStr("color_dodge") == null, true);
     expect_eq(BlendMode.fromStr("plus-lighter") == null, true);
-}
+});
 
-test("Typography, list and visual effects style composition workflow") {
+test("Typography, list and visual effects style composition workflow", () => {
     const ws = TextListWhiteSpace.fromStr("pre-line").?;
     const ow = TextListOverflowWrap.fromStr("anywhere").?;
-    const align = TextListTextAlign.fromStr("start").?;
+    const ta = TextListTextAlign.fromStr("start").?;
     const dir = Direction.fromStr("rtl").?;
 
     // RTL 环境下 logical start 对齐 + 允许软折行与紧急断行
     expect_eq(ws.preservesNewlines() && ws.allowsWrap(), true);
     expect_eq(ow.allowsEmergencyBreak(), true);
-    expect_eq(align.isLogical() && dir.isRtl(), true);
+    expect_eq(ta.isLogical() && dir.isRtl(), true);
 
     const list_t = TextListStyleType.fromStr("cjk-decimal").?;
     const list_p = TextListStylePosition.fromStr("inside").?;
@@ -278,4 +278,4 @@ test("Typography, list and visual effects style composition workflow") {
     expect_eq(!blend.isSeparable(), true);
     expect_eq(!filter.isColorMatrix(), true);
     expect_eq(shadow_flags.isSimpleDrop(), true);
-}
+});

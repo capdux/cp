@@ -74,7 +74,7 @@ fn appendDeg(buf: []u8, pos: *usize, deg_in: f64): bool {
         val = -val;
     }
     const scaled = @round(val * 1000000.0);
-    const total_u64 = scaled as u64;
+    const total_u64: u64 = @intFromFloat(scaled);
     const int_part = total_u64 / 1000000;
     const frac_part = total_u64 % 1000000;
     p += writeU64(int_part, tmp[p..64]);

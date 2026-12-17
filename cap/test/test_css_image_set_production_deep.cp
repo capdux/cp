@@ -24,7 +24,7 @@ fn supportsNothing(mime: []const u8): bool {
     return false;
 }
 
-test("css_image_set: Resolution unit parsing, dppx conversion and x/dppx normalization") {
+test("css_image_set: Resolution unit parsing, dppx conversion and x/dppx normalization", () => {
     let buf: [64]u8 = [0; 64];
 
     const r_dpi = Resolution.parse("96dpi").?;
@@ -56,9 +56,9 @@ test("css_image_set: Resolution unit parsing, dppx conversion and x/dppx normali
     expect_eq(Resolution.parse("-2x") == null, true);
     expect_eq(Resolution.parse("100px") == null, true);
     expect_eq(Resolution.parse("") == null, true);
-}
+});
 
-test("css_image_set: image-set() and -webkit-image-set() parsing with type() and order flexibility") {
+test("css_image_set: image-set() and -webkit-image-set() parsing with type() and order flexibility", () => {
     let buf: [256]u8 = [0; 256];
 
     const iset = ImageSet.parse(
@@ -99,9 +99,9 @@ test("css_image_set: image-set() and -webkit-image-set() parsing with type() and
         std.mem.eql(u8, wout, "-webkit-image-set(url(\"a.png\") 1x, url(\"a@2x.png\") 2x)"),
         true
     );
-}
+});
 
-test("css_image_set: selectBest DPR matching, MIME filtering and high-DPR fallback") {
+test("css_image_set: selectBest DPR matching, MIME filtering and high-DPR fallback", () => {
     const iset = ImageSet.parse(
         "image-set(\"img-1x.png\" 1x type(\"image/png\"), \"img-2x.avif\" 2x type(\"image/avif\"), \"img-2x.webp\" 2x type(\"image/webp\"), \"img-3x.avif\" 3x type(\"image/avif\"))"
     ).?;
@@ -124,9 +124,9 @@ test("css_image_set: selectBest DPR matching, MIME filtering and high-DPR fallba
 
     // 5. 所有 MIME 均不支持时返回 null
     expect_eq(iset.selectBest(2.0, supportsNothing) == null, true);
-}
+});
 
-test("css_image_set: CssImage unified parsing and serialization for none/url/image-set/gradient") {
+test("css_image_set: CssImage unified parsing and serialization for none/url/image-set/gradient", () => {
     let buf: [256]u8 = [0; 256];
 
     const img_none = CssImage.parse("  NONE ").?;
@@ -147,9 +147,9 @@ test("css_image_set: CssImage unified parsing and serialization for none/url/ima
     expect_eq(img_grad.kind == .gradient_raw, true);
     expect_eq(std.mem.eql(u8, img_grad.kind.asStr(), "gradient"), true);
     expect_eq(std.mem.eql(u8, img_grad.toCss(buf[0..]), "linear-gradient(45deg, rgba(0, 0, 0, 0.5), #fff)"), true);
-}
+});
 
-test("css_image_set: malformed inputs, zero/duplicate resolution and syntax error guards") {
+test("css_image_set: malformed inputs, zero/duplicate resolution and syntax error guards", () => {
     // 空 image-set、尾随逗号、未闭合括号、0x 分辨率、重复分辨率、重复 type()
     expect_eq(ImageSet.parse("image-set()") == null, true);
     expect_eq(ImageSet.parse("image-set(\"a.png\" 1x,)") == null, true);
@@ -167,4 +167,4 @@ test("css_image_set: malformed inputs, zero/duplicate resolution and syntax erro
     expect_eq(CssImage.parse("linear-gradient(red, blue") == null, true);
     expect_eq(CssImage.parse("linear-gradient(red, blue))") == null, true);
     expect_eq(CssImage.parse("unknown-func(1px)") == null, true);
-}
+});

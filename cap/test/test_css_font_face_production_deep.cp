@@ -30,7 +30,7 @@ fn strEq(a: []const u8, b: []const u8): bool {
     return true;
 }
 
-test("css font_face: CssUnicodeRange parsing & wildcard '?' compression round-trip") {
+test("css font_face: CssUnicodeRange parsing & wildcard '?' compression round-trip", () => {
     let buf: [32]u8 = [0; 32];
 
     // U+0000-00FF -> U+??
@@ -59,9 +59,9 @@ test("css font_face: CssUnicodeRange parsing & wildcard '?' compression round-tr
     const r4 = CssUnicodeRange.parse("U+0025-00FF") catch { expect(false); return; };
     const n4 = r4.toCss(buf[0..]) catch { expect(false); return; };
     expect(strEq(buf[0..n4], "U+25-ff"));
-}
+});
 
-test("css font_face: CssFontFaceSource parsing (local, url + format + tech)") {
+test("css font_face: CssFontFaceSource parsing (local, url + format + tech)", () => {
     let buf: [128]u8 = [0; 128];
 
     const s1 = CssFontFaceSource.parse("local('Inter Regular')") catch { expect(false); return; };
@@ -77,9 +77,9 @@ test("css font_face: CssFontFaceSource parsing (local, url + format + tech)") {
     expect(strEq(s2.tech, "variations"));
     const n2 = s2.toCss(buf[0..]) catch { expect(false); return; };
     expect(strEq(buf[0..n2], "url(\"./inter.woff2\") format(\"woff2\") tech(variations)"));
-}
+});
 
-test("css font_face: full @font-face rule parse, code-point matching & round-trip serialization") {
+test("css font_face: full @font-face rule parse, code-point matching & round-trip serialization", () => {
     const raw =
         "@font-face {" ++
         "  font-family: 'Inter';" ++
@@ -114,9 +114,9 @@ test("css font_face: full @font-face rule parse, code-point matching & round-tri
     expect(rt.range_count == 2);
     expect(rt.font_display == CssFontDisplay.swap);
     expect(rt.matchesCodePoint(0x4E2D));
-}
+});
 
-test("css font_face: empty unicode-range matches all valid Unicode code points") {
+test("css font_face: empty unicode-range matches all valid Unicode code points", () => {
     const rule = CssFontFaceRule.parse("@font-face { font-family: 'Mono'; src: url('./m.woff2'); }") catch {
         expect(false);
         return;
@@ -126,9 +126,9 @@ test("css font_face: empty unicode-range matches all valid Unicode code points")
     expect(rule.matchesCodePoint(0x1F600));
     expect(rule.matchesCodePoint(CSS_UNICODE_MAX_CODEPOINT));
     expect(!rule.matchesCodePoint(0x110000));
-}
+});
 
-test("css font_face: malformed unicode-range & source defenses") {
+test("css font_face: malformed unicode-range & source defenses", () => {
     // Missing U+ prefix
     let e1 = false;
     * = CssUnicodeRange.parse("0041") catch |e| {
@@ -176,9 +176,9 @@ test("css font_face: malformed unicode-range & source defenses") {
         e6 = true;
     };
     expect(e6);
-}
+});
 
-test("css font_face: malformed rule syntax, BufferTooSmall & constants sanity") {
+test("css font_face: malformed rule syntax, BufferTooSmall & constants sanity", () => {
     let e1 = false;
     * = CssFontFaceRule.parse("@media screen {}") catch |e| {
         expect(e == CssFontFaceError.InvalidRuleSyntax);
@@ -205,4 +205,4 @@ test("css font_face: malformed rule syntax, BufferTooSmall & constants sanity") 
     expect(CSS_UNICODE_MAX_CODEPOINT == 0x10FFFF);
     expect(CSS_FONT_FACE_MAX_SOURCES == 16);
     expect(CSS_FONT_FACE_MAX_RANGES == 32);
-}
+});

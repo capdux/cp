@@ -66,7 +66,7 @@ test("4. ContainerQuery and/or/not logical evaluation & canonical toCss serializ
     let buf: [128]u8 = std.mem.zeroes([128]u8);
 
     // Named container + `and`
-    const q1 = ContainerQuery.parse("sidebar (min-width: 300px) and (max-width: 600px)") catch unreachable;
+    const q1: ContainerQuery = ContainerQuery.parse("sidebar (min-width: 300px) and (max-width: 600px)") catch unreachable;
     expect_eq(std.mem.eql(u8, q1.name.?.toCss(), "sidebar"), true);
     expect_eq(q1.evaluate(450.0, 200.0), true);
     expect_eq(q1.evaluate(250.0, 200.0), false);
@@ -76,13 +76,13 @@ test("4. ContainerQuery and/or/not logical evaluation & canonical toCss serializ
     expect_eq(std.mem.eql(u8, buf[0..n1], "@container sidebar (min-width: 300px) and (max-width: 600px)"), true);
 
     // `or` combinator
-    const q2 = ContainerQuery.parse("(width >= 800px) or (orientation: portrait)") catch unreachable;
+    const q2: ContainerQuery = ContainerQuery.parse("(width >= 800px) or (orientation: portrait)") catch unreachable;
     expect_eq(q2.evaluate(900.0, 400.0), true);
     expect_eq(q2.evaluate(300.0, 600.0), true);
     expect_eq(q2.evaluate(500.0, 400.0), false);
 
     // `not` negation
-    const q3 = ContainerQuery.parse("not (orientation: portrait)") catch unreachable;
+    const q3: ContainerQuery = ContainerQuery.parse("not (orientation: portrait)") catch unreachable;
     expect_eq(q3.evaluate(800.0, 400.0), true);
     expect_eq(q3.evaluate(400.0, 800.0), false);
     const n3 = q3.toCss(buf[0..]) catch unreachable;

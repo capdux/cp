@@ -17,7 +17,7 @@ import {
     ImageRendering,
 } from "cap:css";
 
-test("SVGPaint all 5 kinds including url(#id) fallback and context-fill/stroke") {
+test("SVGPaint all 5 kinds including url(#id) fallback and context-fill/stroke", () => {
     let buf: [64]u8 = [0; 64];
 
     const p_none = SVGPaint.parse("none").?;
@@ -45,9 +45,9 @@ test("SVGPaint all 5 kinds including url(#id) fallback and context-fill/stroke")
     const p_url_none = SVGPaint.parse("url(#pat) none").?;
     expect_eq(p_url_none.fallback_kind == .none, true);
     expect_eq(std.mem.eql(u8, p_url_none.toCss(buf[0..64]), "url(#pat) none"), true);
-}
+});
 
-test("StrokeDasharray none and mixed comma/space numeric/px/percent sequences") {
+test("StrokeDasharray none and mixed comma/space numeric/px/percent sequences", () => {
     let buf: [64]u8 = [0; 64];
 
     const d_none = StrokeDasharray.parse("none").?;
@@ -59,9 +59,9 @@ test("StrokeDasharray none and mixed comma/space numeric/px/percent sequences") 
     expect_eq(d_mix.is_none, false);
     expect_eq(d_mix.slice().len, @as(usize, 4));
     expect_eq(std.mem.eql(u8, d_mix.toCss(buf[0..64]), "5px 10% 3 2.5px"), true);
-}
+});
 
-test("PaintOrder all 6 permutations, auto-completion and canonical shortest toCss") {
+test("PaintOrder all 6 permutations, auto-completion and canonical shortest toCss", () => {
     let buf: [64]u8 = [0; 64];
 
     const po_norm = PaintOrder.parse("fill stroke markers").?;
@@ -89,9 +89,9 @@ test("PaintOrder all 6 permutations, auto-completion and canonical shortest toCs
 
     const po_ms = PaintOrder.parse("markers stroke fill").?;
     expect_eq(std.mem.eql(u8, po_ms.toCss(buf[0..64]), "markers stroke"), true);
-}
+});
 
-test("StrokeLinecap and StrokeLinejoin roundtrip") {
+test("StrokeLinecap and StrokeLinejoin roundtrip", () => {
     expect_eq(StrokeLinecap.fromStr("butt").?.asStr(), "butt");
     expect_eq(StrokeLinecap.fromStr("ROUND").?.asStr(), "round");
     expect_eq(StrokeLinecap.fromStr("square").?.asStr(), "square");
@@ -103,9 +103,9 @@ test("StrokeLinecap and StrokeLinejoin roundtrip") {
     expect_eq(StrokeLinejoin.fromStr("miter-clip").?.asStr(), "miter-clip");
     expect_eq(StrokeLinejoin.fromStr("arcs").?.asStr(), "arcs");
     expect_eq(StrokeLinejoin.fromStr("sharp") == null, true);
-}
+});
 
-test("All 5 SVG rendering hint enums parsing and canonical casing") {
+test("All 5 SVG rendering hint enums parsing and canonical casing", () => {
     expect_eq(ColorInterpolation.fromStr("srgb").?.asStr(), "sRGB");
     expect_eq(ColorInterpolation.fromStr("linearrgb").?.asStr(), "linearRGB");
     expect_eq(ColorInterpolation.fromStr("auto").?.asStr(), "auto");
@@ -123,9 +123,9 @@ test("All 5 SVG rendering hint enums parsing and canonical casing") {
     expect_eq(ImageRendering.fromStr("high-quality").?.asStr(), "high-quality");
     expect_eq(ImageRendering.fromStr("crisp-edges").?.asStr(), "crisp-edges");
     expect_eq(ImageRendering.fromStr("pixelated").?.asStr(), "pixelated");
-}
+});
 
-test("Malformed SVG property inputs and buffer bounds guards") {
+test("Malformed SVG property inputs and buffer bounds guards", () => {
     expect_eq(SVGPaint.parse("") == null, true);
     expect_eq(SVGPaint.parse("url()") == null, true);
     expect_eq(SVGPaint.parse("url(#a) red blue") == null, true);
@@ -144,7 +144,7 @@ test("Malformed SVG property inputs and buffer bounds guards") {
     expect_eq(PaintOrder.parse("unknown") == null, true);
 
     // 缓冲过小安全返回空切片
-    const p = SVGPaint.parse("url(#grad) red").?;
+    const paint = SVGPaint.parse("url(#grad) red").?;
     let tiny: [3]u8 = [0; 3];
-    expect_eq(p.toCss(tiny[0..3]).len, @as(usize, 0));
-}
+    expect_eq(paint.toCss(tiny[0..3]).len, @as(usize, 0));
+});

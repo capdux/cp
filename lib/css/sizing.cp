@@ -155,7 +155,7 @@ pub struct Size {
     }
 
     pub fn toCss(out: []u8): []const u8 {
-        const len = writeSize(out, 0, _);
+        const len = writeSize(out, 0, _.*);
         return out[0..len];
     }
 }

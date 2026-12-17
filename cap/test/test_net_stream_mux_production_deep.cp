@@ -366,9 +366,9 @@ fn testMalformedAndBoundaryGuards()! {
 // Test Runner Registration
 // ============================================================================
 
-test("net/stream_mux: 12-byte big-endian frame encode/decode round-trip", testWireCodecRoundTrip);
-test("net/stream_mux: odd/even stream ID parity & concurrency limit", testStreamIdParityAndConcurrencyLimit);
-test("net/stream_mux: bidirectional send/recv flow control & WindowUpdate", testBidirectionalFlowControl);
-test("net/stream_mux: full-duplex half-close & RST stream teardown", testHalfCloseAndReset);
-test("net/stream_mux: graceful GoAway drain", testGracefulGoAwayDrain);
-test("net/stream_mux: malformed, truncated, overflow & init boundary guards", testMalformedAndBoundaryGuards);
+test("net/stream_mux: 12-byte big-endian frame encode/decode round-trip", () => { testWireCodecRoundTrip()?; });
+test("net/stream_mux: odd/even stream ID parity & concurrency limit", () => { testStreamIdParityAndConcurrencyLimit()?; });
+test("net/stream_mux: bidirectional send/recv flow control & WindowUpdate", () => { testBidirectionalFlowControl()?; });
+test("net/stream_mux: full-duplex half-close & RST stream teardown", () => { testHalfCloseAndReset()?; });
+test("net/stream_mux: graceful GoAway drain", () => { testGracefulGoAwayDrain()?; });
+test("net/stream_mux: malformed, truncated, overflow & init boundary guards", () => { testMalformedAndBoundaryGuards()?; });

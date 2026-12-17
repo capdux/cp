@@ -19,7 +19,7 @@ import {
     decodeDnsPacket,
 } from "cap:dns";
 
-test("1. DnsHeader 12-byte big-endian flags and counts roundtrip") {
+fn test1()! {
     const hdr = DnsHeader{
         .id = 0xBEEF,
         .qr = true,
@@ -37,7 +37,7 @@ test("1. DnsHeader 12-byte big-endian flags and counts roundtrip") {
         .ar_count = 1,
     };
     const raw = hdr.encode();
-    const out_hdr = try DnsHeader.decode(&raw);
+    const out_hdr: DnsHeader = DnsHeader.decode(&raw) catch unreachable;
     expect_eq(out_hdr.id, 0xBEEF);
     expect_eq(out_hdr.qr, true);
     expect_eq(out_hdr.aa, true);
@@ -49,7 +49,7 @@ test("1. DnsHeader 12-byte big-endian flags and counts roundtrip") {
     expect_eq(out_hdr.an_count, 2);
 }
 
-test("2. Full DNS query/response packet with suffix compression roundtrip") {
+fn test2()! {
     const alloc = std.testing.allocator;
     let qs: [1]DnsQuestion = [
         DnsQuestion{ .name = "api.example.com", .qtype = @intFromEnum(DnsRecordType.A), .qclass = @intFromEnum(DnsClass.IN) },
@@ -91,7 +91,7 @@ test("2. Full DNS query/response packet with suffix compression roundtrip") {
     try std.testing.expectEqualStrings("v=spf1 ", decoded.answers[4].rdata.txt[0]);
 }
 
-test("3. SRV, SOA and OPT (EDNS0) records roundtrip") {
+fn test3()! {
     const alloc = std.testing.allocator;
     let auths: [1]DnsResourceRecord = [
         DnsResourceRecord{
@@ -147,7 +147,7 @@ test("3. SRV, SOA and OPT (EDNS0) records roundtrip") {
     expect_eq(decoded_pkt.additionals[1].rclass, 4096);
 }
 
-test("4. Compression pointer loop and truncated/malformed packet protection") {
+fn test4()! {
     const alloc = std.testing.allocator;
     const loop_pkt: [18]u8 = [
         0x12, 0x34, 0x01, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
@@ -165,24 +165,30 @@ test("4. Compression pointer loop and truncated/malformed packet protection") {
     try std.testing.expectError(DnsWireError.InvalidLabel, decodeDnsPacket(alloc, &bad_tag));
 }
 
-test("5. Dynamic cap.dns_wire namespace and zero-leak check") {
+fn test5()! {
     const alloc = std.testing.allocator;
-    const hdr = cap.dns_wire.DnsHeader{ .id = 0xCAFE, .rd = true };
-    let qs: [1]cap.dns_wire.DnsQuestion = [
-        cap.dns_wire.DnsQuestion{ .name = "cap-lang.org", .qtype = 1, .qclass = 1 },
+    const hdr = cap.dns.WireDnsHeader{ .id = 0xCAFE, .rd = true };
+    let qs: [1]cap.dns.WireDnsQuestion = [
+        cap.dns.WireDnsQuestion{ .name = "cap-lang.org", .qtype = 1, .qclass = 1 },
     ];
-    let empty_rrs: [0]cap.dns_wire.DnsResourceRecord = [];
-    const pkt = cap.dns_wire.DnsPacket{
+    let empty_rrs: [0]cap.dns.WireResourceRecord = [];
+    const pkt = cap.dns.DnsPacket{
         .header = hdr,
         .questions = &qs,
         .answers = &empty_rrs,
         .authorities = &empty_rrs,
         .additionals = &empty_rrs,
     };
-    const wire = try cap.dns_wire.encodeDnsPacket(alloc, pkt, false);
+    const wire = try cap.dns.encodeDnsPacket(alloc, pkt, false);
     defer alloc.free(wire);
-    let decoded_pkt = try cap.dns_wire.decodeDnsPacket(alloc, wire);
+    let decoded_pkt = try cap.dns.decodeDnsPacket(alloc, wire);
     defer decoded_pkt.deinit(alloc);
     expect_eq(decoded_pkt.header.id, 0xCAFE);
     try std.testing.expectEqualStrings("cap-lang.org", decoded_pkt.questions[0].name);
 }
+
+test("1. DnsHeader 12-byte big-endian flags and counts roundtrip", () => { test1()?; });
+test("2. Full DNS query/response packet with suffix compression roundtrip", () => { test2()?; });
+test("3. SRV, SOA and OPT (EDNS0) records roundtrip", () => { test3()?; });
+test("4. Compression pointer loop and truncated/malformed packet protection", () => { test4()?; });
+test("5. Dynamic cap.dns_wire namespace and zero-leak check", () => { test5()?; });

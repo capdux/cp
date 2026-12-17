@@ -18,7 +18,7 @@ import {
     Lz4Frame,
 } from "cap:pack";
 
-test("cap:lz4 - Lz4Block round-trip: high-repeat text, RLE zeros, empty & short (<12B) inputs") {
+test("cap:lz4 - Lz4Block round-trip: high-repeat text, RLE zeros, empty & short (<12B) inputs", () => {
     const alloc = std.testing.allocator;
 
     // 1. Empty input
@@ -30,7 +30,7 @@ test("cap:lz4 - Lz4Block round-trip: high-repeat text, RLE zeros, empty & short 
     expect_eq(empty_dec.len, 0);
 
     // 2. Short inputs (< 12 bytes)
-    const short_inputs = ["a", "hello", "12345678901"];
+    const short_inputs: [3][]const u8 = ["a", "hello", "12345678901"];
     for (s of short_inputs) {
         const c = Lz4Block.compress(alloc, s) catch unreachable;
         defer alloc.free(c);
@@ -44,7 +44,8 @@ test("cap:lz4 - Lz4Block round-trip: high-repeat text, RLE zeros, empty & short 
     const repeat_count: usize = 128;
     const text_buf = alloc.alloc(u8, unit.len * repeat_count) catch unreachable;
     defer alloc.free(text_buf);
-    for (i of 0..repeat_count) {
+    let i: usize = 0;
+    while (i < repeat_count) : (i += 1) {
         const start = i * unit.len;
         @memcpy(text_buf[start .. start + unit.len], unit);
     }
@@ -70,16 +71,17 @@ test("cap:lz4 - Lz4Block round-trip: high-repeat text, RLE zeros, empty & short 
     const zero_dec = Lz4Block.decompress(alloc, zero_comp, zero_buf.len) catch unreachable;
     defer alloc.free(zero_dec);
     expect_eq(std.mem.eql(u8, zero_dec, zero_buf), true);
-}
+});
 
-test("cap:lz4 - Lz4Frame with & without content_checksum + large multi-block (>100KB) payload") {
+test("cap:lz4 - Lz4Frame with & without content_checksum + large multi-block (>100KB) payload", () => {
     const alloc = std.testing.allocator;
 
     // 110 KB (> 100KB, crosses 64KB block boundary into 2 blocks)
     const total_len: usize = 112640;
     let big_buf = alloc.alloc(u8, total_len) catch unreachable;
     defer alloc.free(big_buf);
-    for (i of 0..total_len) {
+    let i: usize = 0;
+    while (i < total_len) : (i += 1) {
         // Mix of compressible pattern and varying bytes
         big_buf[i] = if ((i % 64) < 48) ('A' + ((i / 64) % 26) as u8) else ((i * 31) & 0xFF) as u8;
     }
@@ -104,9 +106,9 @@ test("cap:lz4 - Lz4Frame with & without content_checksum + large multi-block (>1
     const dec_no_cksum = Lz4Frame.decompressFrame(alloc, frame_no_cksum, total_len) catch unreachable;
     defer alloc.free(dec_no_cksum);
     expect_eq(std.mem.eql(u8, dec_no_cksum, big_buf), true);
-}
+});
 
-test("cap:lz4 - security guards: InvalidOffset, OutputTooLarge, InvalidMagic, Header/Content Checksum") {
+test("cap:lz4 - security guards: InvalidOffset, OutputTooLarge, InvalidMagic, Header/Content Checksum", () => {
     const alloc = std.testing.allocator;
 
     // 1. InvalidOffset: offset == 0
@@ -168,17 +170,17 @@ test("cap:lz4 - security guards: InvalidOffset, OutputTooLarge, InvalidMagic, He
         if (e == Lz4Error.InvalidContentChecksum) got_cc = true;
     };
     expect_eq(got_cc, true);
-}
+});
 
-test("cap:lz4 - xxhash32 standard test vectors & zero leaks") {
+test("cap:lz4 - xxhash32 standard test vectors & zero leaks", () => {
     expect_eq(xxhash32("", 0), 0x02CC5D05);
     expect_eq(xxhash32("", 0x9E3779B1), 0x36B78AE7);
     expect_eq(xxhash32("abc", 0), 0x32D153FF);
     expect_eq(xxhash32("The quick brown fox jumps over the lazy dog", 0), 0xE85EA4DE);
     expect_eq(LZ4_FRAME_MAGIC, 0x184D2204);
-}
+});
 
-test("cap:lz4 - dynamic cap.lz4 mounting verification") {
+test("cap:lz4 - dynamic cap.lz4 mounting verification", () => {
     const alloc = std.testing.allocator;
     const msg = "cap.lz4 dynamic mount test payload repeated repeated repeated!";
 
@@ -190,4 +192,4 @@ test("cap:lz4 - dynamic cap.lz4 mounting verification") {
 
     expect_eq(std.mem.eql(u8, decoded, msg), true);
     expect_eq(cap.pack.xxhash32(msg, 0), xxhash32(msg, 0));
-}
+});

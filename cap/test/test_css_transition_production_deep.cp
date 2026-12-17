@@ -35,7 +35,7 @@ test("2. Order-independent Transition parse & dual-time duration/delay rule", ()
     let buf: [128]u8 = std.mem.zeroes([128]u8);
 
     // Easing first, duration, property, negative delay, allow-discrete
-    const tr = Transition.parse("ease-out 300ms opacity -50ms allow-discrete") catch unreachable;
+    const tr: Transition = Transition.parse("ease-out 300ms opacity -50ms allow-discrete") catch unreachable;
     expect_eq(tr.property.kind == TransitionPropertyKind.custom_ident, true);
     expect_eq(std.mem.eql(u8, tr.property.name, "opacity"), true);
     expect_eq(tr.duration.ms, 300.0);
@@ -47,7 +47,7 @@ test("2. Order-independent Transition parse & dual-time duration/delay rule", ()
     expect_eq(std.mem.eql(u8, buf[0..n], "opacity 300ms ease-out -50ms allow-discrete"), true);
 
     // Zero duration with non-zero delay MUST still emit duration (`0s`) before delay
-    const tr_delay = Transition.parse("color 0s 100ms") catch unreachable;
+    const tr_delay: Transition = Transition.parse("color 0s 100ms") catch unreachable;
     const nd = tr_delay.toCss(buf[0..]) catch unreachable;
     expect_eq(std.mem.eql(u8, buf[0..nd], "color 0s 100ms"), true);
 });
@@ -56,16 +56,16 @@ test("3. Default omission & cubic-bezier / steps easing inside Transition", () =
     let buf: [128]u8 = std.mem.zeroes([128]u8);
 
     // Default duration=0s, delay=0s, easing=ease, behavior=normal -> just "all"
-    const tr_def = Transition.parse("all 0s ease 0ms normal") catch unreachable;
+    const tr_def: Transition = Transition.parse("all 0s ease 0ms normal") catch unreachable;
     const nd = tr_def.toCss(buf[0..]) catch unreachable;
     expect_eq(std.mem.eql(u8, buf[0..nd], "all"), true);
 
-    const tr_cb = Transition.parse("transform 0.5s cubic-bezier(0.2, 0, 0, 1)") catch unreachable;
+    const tr_cb: Transition = Transition.parse("transform 0.5s cubic-bezier(0.2, 0, 0, 1)") catch unreachable;
     expect_eq(tr_cb.timing_function.kind == TransitionEasingKind.cubic_bezier, true);
     const ncb = tr_cb.toCss(buf[0..]) catch unreachable;
     expect_eq(std.mem.eql(u8, buf[0..ncb], "transform 500ms cubic-bezier(0.2,0,0,1)"), true);
 
-    const tr_st = Transition.parse("width 1s steps(4, jump-start)") catch unreachable;
+    const tr_st: Transition = Transition.parse("width 1s steps(4, jump-start)") catch unreachable;
     expect_eq(tr_st.timing_function.kind == TransitionEasingKind.steps, true);
     const nst = tr_st.toCss(buf[0..]) catch unreachable;
     expect_eq(std.mem.eql(u8, buf[0..nst], "width 1s steps(4,start)"), true);

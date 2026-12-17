@@ -1410,6 +1410,23 @@ pub fn zstdDecompressWithDict(
 
     let out_buf: []u8 = alloc.alloc(u8, alloc_len) catch return ZstdDecodeError.OutOfMemory;
     const written: usize = zstdDecompressWithDictInto(src, dict, out_buf, *ws) catch |e| {
+        if (e == ZstdDecodeError.OutputTooSmall && alloc_len < max_out_bytes) {
+            alloc.free(out_buf);
+            out_buf = alloc.alloc(u8, max_out_bytes) catch return ZstdDecodeError.OutOfMemory;
+            ws = ZstdWorkspace.init(lit_buf);
+            const w2: usize = zstdDecompressWithDictInto(src, dict, out_buf, *ws) catch |e2| {
+                alloc.free(out_buf);
+                return e2;
+            };
+            if (w2 == out_buf.len) return out_buf;
+            const shrunk2: []u8 = alloc.alloc(u8, w2) catch {
+                alloc.free(out_buf);
+                return ZstdDecodeError.OutOfMemory;
+            };
+            if (w2 > 0) @memcpy(shrunk2, out_buf[0..w2]);
+            alloc.free(out_buf);
+            return shrunk2;
+        }
         alloc.free(out_buf);
         return e;
     };

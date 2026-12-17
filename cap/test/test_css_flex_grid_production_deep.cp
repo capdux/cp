@@ -42,28 +42,28 @@ test("1. FlexDirection (4 variants), FlexWrap (3 variants) & FlexFlow shorthand 
 test("2. FlexShorthand (none/auto/initial/<grow> <shrink>? <basis>?) parse & defaults", () => {
     let buf: [64]u8 = std.mem.zeroes([64]u8);
 
-    const f_none = FlexShorthand.parse("none") catch unreachable;
+    const f_none: FlexShorthand = FlexShorthand.parse("none") catch unreachable;
     expect_eq(f_none.grow, 0.0);
     expect_eq(f_none.shrink, 0.0);
     expect_eq(f_none.basis.kind == FlexBasisKind.auto, true);
     const n_none = f_none.toCss(buf[0..]) catch unreachable;
     expect_eq(std.mem.eql(u8, buf[0..n_none], "none"), true);
 
-    const f_auto = FlexShorthand.parse("auto") catch unreachable;
+    const f_auto: FlexShorthand = FlexShorthand.parse("auto") catch unreachable;
     expect_eq(f_auto.grow, 1.0);
     expect_eq(f_auto.shrink, 1.0);
     const n_auto = f_auto.toCss(buf[0..]) catch unreachable;
     expect_eq(std.mem.eql(u8, buf[0..n_auto], "auto"), true);
 
     // Single number `flex: 2` => 2 1 0%
-    const f_one = FlexShorthand.parse("2") catch unreachable;
+    const f_one: FlexShorthand = FlexShorthand.parse("2") catch unreachable;
     expect_eq(f_one.grow, 2.0);
     expect_eq(f_one.shrink, 1.0);
     expect_eq(f_one.basis.kind == FlexBasisKind.percent, true);
     expect_eq(f_one.basis.value, 0.0);
 
     // Three tokens `flex: 1 0 240px`
-    const f_three = FlexShorthand.parse("1 0 240px") catch unreachable;
+    const f_three: FlexShorthand = FlexShorthand.parse("1 0 240px") catch unreachable;
     expect_eq(f_three.grow, 1.0);
     expect_eq(f_three.shrink, 0.0);
     expect_eq(f_three.basis.kind == FlexBasisKind.px, true);

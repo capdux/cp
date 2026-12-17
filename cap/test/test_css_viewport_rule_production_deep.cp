@@ -94,7 +94,7 @@ test("css viewport_rule: vendor prefixes, canonical formatting & multi-prefix em
         "@-ms-viewport {\n  width: 320px;\n  orientation: LANDSCAPE !important;\n}",
     ));
 
-    const prefixes = [CssViewportVendorPrefix.Ms, CssViewportVendorPrefix.WebKit, CssViewportVendorPrefix.None];
+    const prefixes: [3]CssViewportVendorPrefix = [CssViewportVendorPrefix.Ms, CssViewportVendorPrefix.WebKit, CssViewportVendorPrefix.None];
     let multi: [512]u8 = [0; 512];
     const mn = rule.toCssWithPrefixes(multi[0..], prefixes[0..], true) catch {
         expect(false);
