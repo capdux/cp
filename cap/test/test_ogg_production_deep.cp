@@ -12,20 +12,20 @@ import {
     OggPageIter,
 } from "cap:media";
 
-fn putU32LE(buf: *[]u8, off: usize, v: u32) {
+fn putU32LE(buf: []u8, off: usize, v: u32) {
     buf[off] = (v & 0xFF) as u8;
     buf[off + 1] = ((v >> 8) & 0xFF) as u8;
     buf[off + 2] = ((v >> 16) & 0xFF) as u8;
     buf[off + 3] = ((v >> 24) & 0xFF) as u8;
 }
 
-fn putU64LE(buf: *[]u8, off: usize, v: u64) {
+fn putU64LE(buf: []u8, off: usize, v: u64) {
     putU32LE(buf, off, (v & 0xFFFFFFFF) as u32);
     putU32LE(buf, off + 4, ((v >> 32) & 0xFFFFFFFF) as u32);
 }
 
 fn writeOggPage(
-    dst: *[]u8,
+    dst: []u8,
     off: usize,
     header_type: u8,
     granule: u64,
@@ -76,9 +76,9 @@ test("2. OggPageIter parses multi-page BOS -> Continuation -> EOS stream with va
     let stream: [160]u8 = undefined;
     let s = stream[0..160];
 
-    const p0_len = writeOggPage(*s, 0, OGG_FLAG_BOS, 0, 0x11223344, 0, "OpusHead");
-    const p1_len = writeOggPage(*s, p0_len, OGG_FLAG_CONTINUATION, 48000, 0x11223344, 1, "OpusTags!");
-    const p2_len = writeOggPage(*s, p0_len + p1_len, OGG_FLAG_EOS, 96000, 0x11223344, 2, "END");
+    const p0_len = writeOggPage(s, 0, OGG_FLAG_BOS, 0, 0x11223344, 0, "OpusHead");
+    const p1_len = writeOggPage(s, p0_len, OGG_FLAG_CONTINUATION, 48000, 0x11223344, 1, "OpusTags!");
+    const p2_len = writeOggPage(s, p0_len + p1_len, OGG_FLAG_EOS, 96000, 0x11223344, 2, "END");
     const total = p0_len + p1_len + p2_len;
 
     let it = OggPageIter.init(s[0..total]);
@@ -119,7 +119,7 @@ test("2. OggPageIter parses multi-page BOS -> Continuation -> EOS stream with va
 test("3. oggCrc32 and verifyChecksum detect single-bit payload tampering and zero out bytes 22..26", () => {
     let page_buf: [64]u8 = undefined;
     let s = page_buf[0..64];
-    const len = writeOggPage(*s, 0, OGG_FLAG_BOS | OGG_FLAG_EOS, 123456, 42, 0, "hello-ogg-crc");
+    const len = writeOggPage(s, 0, OGG_FLAG_BOS | OGG_FLAG_EOS, 123456, 42, 0, "hello-ogg-crc");
 
     let it_ok = OggPageIter.init(s[0..len]);
     const pg_ok = it_ok.next() ?? unreachable;
@@ -150,15 +150,15 @@ test("4. OggPageIter sums multi-segment lacing table (e.g. 255 + 10 = 265 bytes)
     s[3] = 'S';
     s[4] = 0;
     s[5] = OGG_FLAG_BOS;
-    putU64LE(*s, 6, 0x0000000200000001);
-    putU32LE(*s, 14, 99);
-    putU32LE(*s, 18, 7);
-    putU32LE(*s, 22, 0);
+    putU64LE(s, 6, 0x0000000200000001);
+    putU32LE(s, 14, 99);
+    putU32LE(s, 18, 7);
+    putU32LE(s, 22, 0);
     s[26] = 2;   // 2 segments
     s[27] = 255; // seg 0
     s[28] = 10;  // seg 1 -> total payload = 265
     const crc = oggCrc32(s);
-    putU32LE(*s, 22, crc);
+    putU32LE(s, 22, crc);
 
     let it = OggPageIter.init(s);
     const pg = it.next() ?? unreachable;
@@ -173,7 +173,7 @@ test("4. OggPageIter sums multi-segment lacing table (e.g. 255 + 10 = 265 bytes)
 test("5. OggPageIter safely rejects truncated headers, truncated segment tables, and truncated payloads", () => {
     let page_buf: [64]u8 = undefined;
     let s = page_buf[0..64];
-    const len = writeOggPage(*s, 0, OGG_FLAG_BOS, 0, 1, 0, "1234567890");
+    const len = writeOggPage(s, 0, OGG_FLAG_BOS, 0, 1, 0, "1234567890");
 
     // Truncated header (< 27 bytes)
     let it1 = OggPageIter.init(s[0..20]);

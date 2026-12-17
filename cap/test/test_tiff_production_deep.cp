@@ -224,7 +224,7 @@ fn runTest3(): !void {
     expect_eq(std.mem.eql(u8, doc.pages[0].pixels, orig[0..18]), true);
 }
 
-fn expectDecodeError(alloc: std.mem.Allocator, data: []const u8, expected: TiffError) {
+fn expectDecodeError(alloc: std.mem.Allocator, data: []const u8, expected: TiffError): !void {
     let doc = decode(alloc, data) catch |e| {
         expect_eq(e == expected, true);
         return;
@@ -240,7 +240,7 @@ fn expectDecodeLimitsError(
     max_h: u32,
     max_pages: usize,
     expected: TiffError,
-) {
+): !void {
     let doc = decodeWithLimits(alloc, data, max_w, max_h, max_pages) catch |e| {
         expect_eq(e == expected, true);
         return;
@@ -254,15 +254,15 @@ fn runTest4(): !void {
 
     // 1. Invalid "XX" signature
     const bad_sig: [8]u8 = ['X', 'X', 42, 0, 8, 0, 0, 0];
-    expectDecodeError(alloc, bad_sig[0..8], TiffError.InvalidSignature);
+    expectDecodeError(alloc, bad_sig[0..8], TiffError.InvalidSignature)?;
 
     // 2. Truncated header
     const short_hdr: [4]u8 = ['I', 'I', 42, 0];
-    expectDecodeError(alloc, short_hdr[0..4], TiffError.TruncatedData);
+    expectDecodeError(alloc, short_hdr[0..4], TiffError.TruncatedData)?;
 
     // 3. Out-of-bounds IFD offset
     const oob_ifd: [8]u8 = ['I', 'I', 42, 0, 0, 1, 0, 0];
-    expectDecodeError(alloc, oob_ifd[0..8], TiffError.InvalidIfd);
+    expectDecodeError(alloc, oob_ifd[0..8], TiffError.InvalidIfd)?;
 
     // 4. Cyclic IFD linked list (NextIFD points back to offset 8)
     let cyc: std.ArrayList(u8) = .empty;
@@ -284,7 +284,7 @@ fn runTest4(): !void {
     pushIfdEntryLE(alloc, &cyc, 279, 4, 1, 1);
     pushU32LE(alloc, &cyc, 8); // Cycle back to IFD0!
     cyc.append(alloc, 42) catch unreachable;
-    expectDecodeError(alloc, cyc.items, TiffError.InvalidIfd);
+    expectDecodeError(alloc, cyc.items, TiffError.InvalidIfd)?;
 
     // 5. Unsupported compression (e.g. Compression = 7)
     let unsup_comp: std.ArrayList(u8) = .empty;
@@ -305,7 +305,7 @@ fn runTest4(): !void {
     pushIfdEntryLE(alloc, &unsup_comp, 279, 4, 1, 1);
     pushU32LE(alloc, &unsup_comp, 0);
     unsup_comp.append(alloc, 0) catch unreachable;
-    expectDecodeError(alloc, unsup_comp.items, TiffError.UnsupportedCompression);
+    expectDecodeError(alloc, unsup_comp.items, TiffError.UnsupportedCompression)?;
 
     // 6. ImageTooLarge & TooManyPages via decodeWithLimits
     const pix4x4 = buildPatternPixels(alloc, 4, 4, 1);
@@ -317,8 +317,8 @@ fn runTest4(): !void {
     const encoded_two = encodeMultiPage(alloc, two_pages[0..2], TiffEndian.Little)?;
     defer alloc.free(encoded_two);
 
-    expectDecodeLimitsError(alloc, encoded_two, 2, 2, 10, TiffError.ImageTooLarge);
-    expectDecodeLimitsError(alloc, encoded_two, 100, 100, 1, TiffError.TooManyPages);
+    expectDecodeLimitsError(alloc, encoded_two, 2, 2, 10, TiffError.ImageTooLarge)?;
+    expectDecodeLimitsError(alloc, encoded_two, 100, 100, 1, TiffError.TooManyPages)?;
 }
 
 fn runTest5(): !void {
@@ -345,22 +345,22 @@ fn runTest5(): !void {
     expect_eq(std.mem.eql(u8, doc.pages[0].pixels, raw_rgb[0..12]), true);
 }
 
-test("cap:tiff: II/MM Endian x Gray8/Rgb24/Rgba32 x None/PackBits/Lzw/Deflate Roundtrip") {
+test("cap:tiff: II/MM Endian x Gray8/Rgb24/Rgba32 x None/PackBits/Lzw/Deflate Roundtrip", () => {
     runTest1() catch unreachable;
-}
+});
 
-test("cap:tiff: Multi-Page TIFF & Multi-Strip SHORT Array Decoding") {
+test("cap:tiff: Multi-Page TIFF & Multi-Strip SHORT Array Decoding", () => {
     runTest2() catch unreachable;
-}
+});
 
-test("cap:tiff: Predictor=2 Horizontal Differencing Restoration") {
+test("cap:tiff: Predictor=2 Horizontal Differencing Restoration", () => {
     runTest3() catch unreachable;
-}
+});
 
-test("cap:tiff: Invalid Signature, Cyclic/OOB IFD, UnsupportedCompression, Limits & TruncatedData") {
+test("cap:tiff: Invalid Signature, Cyclic/OOB IFD, UnsupportedCompression, Limits & TruncatedData", () => {
     runTest4() catch unreachable;
-}
+});
 
-test("cap:tiff: Dynamic cap.tiff Namespace & std.testing.allocator Zero Leaks") {
+test("cap:tiff: Dynamic cap.tiff Namespace & std.testing.allocator Zero Leaks", () => {
     runTest5() catch unreachable;
-}
+});

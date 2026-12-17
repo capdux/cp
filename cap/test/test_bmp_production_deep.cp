@@ -31,7 +31,7 @@ fn writeI32LE(buf: []u8, pos: usize, val: i32) {
     writeU32LE(buf, pos, u);
 }
 
-test("bmp_24bit_non4_multiple_row_padding_roundtrip") {
+fn runTest1(): !void {
     const alloc = std.testing.allocator;
 
     // 3x2 RGB (row = 9 bytes -> padded to 12 bytes, 3 padding zero bytes per row)
@@ -39,7 +39,7 @@ test("bmp_24bit_non4_multiple_row_padding_roundtrip") {
         255, 0, 0,   0, 255, 0,   0, 0, 255,
         12, 34, 56,  78, 90, 123, 200, 210, 220,
     ];
-    const enc_3x2 = try encode24(alloc, 3, 2, &rgb_3x2);
+    const enc_3x2 = encode24(alloc, 3, 2, &rgb_3x2)?;
     defer alloc.free(enc_3x2);
 
     // 54 header + 2 * 12 = 78 bytes
@@ -51,7 +51,7 @@ test("bmp_24bit_non4_multiple_row_padding_roundtrip") {
     expect_eq(enc_3x2[64], 0);
     expect_eq(enc_3x2[65], 0);
 
-    let dec_3x2 = try decode(alloc, enc_3x2);
+    let dec_3x2 = decode(alloc, enc_3x2)?;
     defer dec_3x2.deinit(alloc);
     expect_eq(dec_3x2.width, 3);
     expect_eq(dec_3x2.height, 2);
@@ -64,18 +64,18 @@ test("bmp_24bit_non4_multiple_row_padding_roundtrip") {
     for (i of 0..45) {
         rgb_5x3[i] = ((i * 7 + 13) & 0xFF) as u8;
     }
-    const enc_5x3 = try encode24(alloc, 5, 3, &rgb_5x3);
+    const enc_5x3 = encode24(alloc, 5, 3, &rgb_5x3)?;
     defer alloc.free(enc_5x3);
     expect_eq(enc_5x3.len, 54 + 3 * 16);
 
-    let dec_5x3 = try decode(alloc, enc_5x3);
+    let dec_5x3 = decode(alloc, enc_5x3)?;
     defer dec_5x3.deinit(alloc);
     expect_eq(dec_5x3.width, 5);
     expect_eq(dec_5x3.height, 3);
     expect_eq(std.mem.eql(u8, dec_5x3.pixels, &rgb_5x3), true);
 }
 
-test("bmp_32bit_rgba_alpha_roundtrip") {
+fn runTest2(): !void {
     const alloc = std.testing.allocator;
 
     const rgba: [16]u8 = [
@@ -84,11 +84,11 @@ test("bmp_32bit_rgba_alpha_roundtrip") {
         50, 60, 255, 200,
         100, 150, 200, 255,
     ];
-    const encoded = try encode32(alloc, 2, 2, &rgba);
+    const encoded = encode32(alloc, 2, 2, &rgba)?;
     defer alloc.free(encoded);
     expect_eq(encoded.len, 54 + 16);
 
-    let decoded = try decode(alloc, encoded);
+    let decoded = decode(alloc, encoded)?;
     defer decoded.deinit(alloc);
     expect_eq(decoded.width, 2);
     expect_eq(decoded.height, 2);
@@ -97,7 +97,7 @@ test("bmp_32bit_rgba_alpha_roundtrip") {
     expect_eq(std.mem.eql(u8, decoded.pixels, &rgba), true);
 }
 
-test("bmp_top_down_and_8bit_palette_decode") {
+fn runTest3(): !void {
     const alloc = std.testing.allocator;
 
     // 1. Hand-crafted 2x2 top-down (height = -2) 24-bit BMP
@@ -119,7 +119,7 @@ test("bmp_top_down_and_8bit_palette_decode") {
     td_bmp[62] = 70; td_bmp[63] = 80; td_bmp[64] = 90;
     td_bmp[65] = 100; td_bmp[66] = 110; td_bmp[67] = 120;
 
-    let td_img = try decode(alloc, &td_bmp);
+    let td_img = decode(alloc, &td_bmp)?;
     defer td_img.deinit(alloc);
     expect_eq(td_img.width, 2);
     expect_eq(td_img.height, 2);
@@ -156,7 +156,7 @@ test("bmp_top_down_and_8bit_palette_decode") {
     // Top row (stored second at 74): [0, 1, 2]
     pal_bmp[74] = 0; pal_bmp[75] = 1; pal_bmp[76] = 2;
 
-    let pal_img = try decode(alloc, &pal_bmp);
+    let pal_img = decode(alloc, &pal_bmp)?;
     defer pal_img.deinit(alloc);
     expect_eq(pal_img.width, 3);
     expect_eq(pal_img.height, 2);
@@ -168,11 +168,11 @@ test("bmp_top_down_and_8bit_palette_decode") {
     expect_eq(std.mem.eql(u8, pal_img.pixels, &expected_pal), true);
 }
 
-test("bmp_security_and_error_guards") {
+fn runTest4(): !void {
     const alloc = std.testing.allocator;
 
     const rgb: [12]u8 = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
-    const valid = try encode24(alloc, 2, 2, &rgb);
+    const valid = encode24(alloc, 2, 2, &rgb)?;
     defer alloc.free(valid);
 
     // 1. Invalid signature
@@ -212,14 +212,14 @@ test("bmp_security_and_error_guards") {
     expect_eq(r_dim == BmpError.InvalidDimensions, true);
 }
 
-test("bmp_cap_namespace_mount_and_zero_leak") {
+fn runTest5(): !void {
     const alloc = std.testing.allocator;
 
     const rgba: [4]u8 = [42, 84, 126, 255];
-    const encoded = try cap.bmp.encode32(alloc, 1, 1, &rgba);
+    const encoded = cap.bmp.encode32(alloc, 1, 1, &rgba)?;
     defer alloc.free(encoded);
 
-    let img = try cap.bmp.decode(alloc, encoded);
+    let img = cap.bmp.decode(alloc, encoded)?;
     defer img.deinit(alloc);
 
     expect_eq(img.width, 1);
@@ -227,3 +227,23 @@ test("bmp_cap_namespace_mount_and_zero_leak") {
     expect_eq(img.format == cap.bmp.BmpPixelFormat.Rgba32, true);
     expect_eq(std.mem.eql(u8, img.pixels, &rgba), true);
 }
+
+test("bmp_24bit_non4_multiple_row_padding_roundtrip", () => {
+    runTest1() catch unreachable;
+});
+
+test("bmp_32bit_rgba_alpha_roundtrip", () => {
+    runTest2() catch unreachable;
+});
+
+test("bmp_top_down_and_8bit_palette_decode", () => {
+    runTest3() catch unreachable;
+});
+
+test("bmp_security_and_error_guards", () => {
+    runTest4() catch unreachable;
+});
+
+test("bmp_cap_namespace_mount_and_zero_leak", () => {
+    runTest5() catch unreachable;
+});

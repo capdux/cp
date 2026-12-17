@@ -251,3 +251,6 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 36b)
 - `lib/ml/isotonic.cp`、`lib/image/dicom.cp`、`lib/dwarf/{info,line}.cp`、`lib/parquet/{types,thrift,codec,rle}.cp` 与 12 个 `test_{arrow_ipc,avro,dex,dicom,dwarf,fat,isotonic,macho,ntfs,parquet,pe_format,perf}_production_deep.cp`：修复 **Parquet RLE/Bit-Packing 混合编码非 8 对齐缓冲刷新零填充算法 Bug**、`parquet/{types,thrift}` 缺失 `static`、`dwarf` 模块导入与 FAT/NTFS 校验向量，Binfmt/Data/FS/3D Formats 深度矩阵 **29/29 PASS**（原 17/29）。
+
+### 修改 (Changed — 2026-12-18 Batch 37b)
+- `lib/image/{avif,heif}.cp` 与 `cap/test/test_{bmp,ogg,opus,tiff}_production_deep.cp`：修复 `avif`/`heif` `readFourcc` `[4]u8` 返回与 `ogg`/`opus` 可变切片传参、`bmp`/`tiff` 测试语法对齐，Image/Audio/Video Codec 深度矩阵 **19/19 PASS**（原 13/19）。

@@ -74,7 +74,8 @@ fn fourccEq(a: [4]u8, b0: u8, b1: u8, b2: u8, b3: u8): bool {
 }
 
 fn readFourcc(buf: []const u8, off: usize): [4]u8 {
-    return [buf[off], buf[off + 1], buf[off + 2], buf[off + 3]];
+    const out: [4]u8 = [buf[off], buf[off + 1], buf[off + 2], buf[off + 3]];
+    return out;
 }
 
 fn sliceEq(a: []const u8, b: []const u8): bool {

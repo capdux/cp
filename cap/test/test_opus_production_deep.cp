@@ -20,19 +20,19 @@ import {
     parseOpusToc,
 } from "cap:media";
 
-fn putU16LE(buf: *[]u8, off: usize, v: u16) {
+fn putU16LE(buf: []u8, off: usize, v: u16) {
     buf[off] = (v & 0xFF) as u8;
     buf[off + 1] = ((v >> 8) & 0xFF) as u8;
 }
 
-fn putU32LE(buf: *[]u8, off: usize, v: u32) {
+fn putU32LE(buf: []u8, off: usize, v: u32) {
     buf[off] = (v & 0xFF) as u8;
     buf[off + 1] = ((v >> 8) & 0xFF) as u8;
     buf[off + 2] = ((v >> 16) & 0xFF) as u8;
     buf[off + 3] = ((v >> 24) & 0xFF) as u8;
 }
 
-fn copyBytes(dst: *[]u8, off: usize, src: []const u8) {
+fn copyBytes(dst: []u8, off: usize, src: []const u8) {
     let i: usize = 0;
     while (i < src.len) {
         dst[off + i] = src[i];
@@ -48,13 +48,13 @@ test("1. parseOpusHead decodes mono/stereo family=0 and 5.1 surround family=1 he
     // Stereo family=0 (19 bytes), negative output_gain (-512 => -2.0 dB)
     let stereo_buf: [19]u8 = [0; 19];
     let sb = stereo_buf[0..19];
-    copyBytes(*sb, 0, OPUS_HEAD_MAGIC);
+    copyBytes(sb, 0, OPUS_HEAD_MAGIC);
     sb[8] = 1; // version 1
     sb[9] = 2; // stereo
-    putU16LE(*sb, 10, 312); // pre_skip
-    putU32LE(*sb, 12, 44100); // input_sample_rate
+    putU16LE(sb, 10, 312); // pre_skip
+    putU32LE(sb, 12, 44100); // input_sample_rate
     const neg_gain: i16 = -512;
-    putU16LE(*sb, 16, neg_gain as u16);
+    putU16LE(sb, 16, neg_gain as u16);
     sb[18] = 0; // mapping family 0
 
     expect_eq(isOpusHead(sb), true);
@@ -85,12 +85,12 @@ test("1. parseOpusHead decodes mono/stereo family=0 and 5.1 surround family=1 he
     // 5.1 surround family=1 (27 bytes: 19 + 2 + 6)
     let sur_buf: [27]u8 = [0; 27];
     let sr = sur_buf[0..27];
-    copyBytes(*sr, 0, OPUS_HEAD_MAGIC);
+    copyBytes(sr, 0, OPUS_HEAD_MAGIC);
     sr[8] = 1;
     sr[9] = 6; // 6 channels (5.1)
-    putU16LE(*sr, 10, 3840); // 80ms pre-skip
-    putU32LE(*sr, 12, 48000);
-    putU16LE(*sr, 16, 256); // +1.0 dB
+    putU16LE(sr, 10, 3840); // 80ms pre-skip
+    putU32LE(sr, 12, 48000);
+    putU16LE(sr, 16, 256); // +1.0 dB
     sr[18] = 1; // Vorbis channel order family 1
     sr[19] = 4; // stream_count = 4
     sr[20] = 2; // coupled_count = 2 (4 + 2 = 6 decoded channels)
@@ -124,28 +124,28 @@ test("2. parseOpusTags and OpusCommentIter parse vendor and multiple zero-copy K
     const c2 = "PLAIN_NOTE";
 
     let off: usize = 0;
-    copyBytes(*b, off, OPUS_TAGS_MAGIC);
+    copyBytes(b, off, OPUS_TAGS_MAGIC);
     off += 8;
-    putU32LE(*b, off, vendor.len as u32);
+    putU32LE(b, off, vendor.len as u32);
     off += 4;
-    copyBytes(*b, off, vendor);
+    copyBytes(b, off, vendor);
     off += vendor.len;
-    putU32LE(*b, off, 3); // 3 user comments
+    putU32LE(b, off, 3); // 3 user comments
     off += 4;
 
-    putU32LE(*b, off, c0.len as u32);
+    putU32LE(b, off, c0.len as u32);
     off += 4;
-    copyBytes(*b, off, c0);
+    copyBytes(b, off, c0);
     off += c0.len;
 
-    putU32LE(*b, off, c1.len as u32);
+    putU32LE(b, off, c1.len as u32);
     off += 4;
-    copyBytes(*b, off, c1);
+    copyBytes(b, off, c1);
     off += c1.len;
 
-    putU32LE(*b, off, c2.len as u32);
+    putU32LE(b, off, c2.len as u32);
     off += 4;
-    copyBytes(*b, off, c2);
+    copyBytes(b, off, c2);
     off += c2.len;
 
     const pkt = b[0..off];
@@ -307,7 +307,7 @@ test("5. malformed headers, truncated buffers, bad magic, channels=0, invalid ve
     // Valid baseline OpusHead buffer for mutation tests
     let head: [27]u8 = [0; 27];
     let hb = head[0..27];
-    copyBytes(*hb, 0, OPUS_HEAD_MAGIC);
+    copyBytes(hb, 0, OPUS_HEAD_MAGIC);
     hb[8] = 1;
     hb[9] = 2;
     hb[18] = 0;
@@ -357,13 +357,13 @@ test("5. malformed headers, truncated buffers, bad magic, channels=0, invalid ve
     // Truncated OpusTags (vendor_len exceeds buffer)
     let tags_bad: [16]u8 = [0; 16];
     let tb = tags_bad[0..16];
-    copyBytes(*tb, 0, OPUS_TAGS_MAGIC);
-    putU32LE(*tb, 8, 100); // vendor_len = 100 > remaining
+    copyBytes(tb, 0, OPUS_TAGS_MAGIC);
+    putU32LE(tb, 8, 100); // vendor_len = 100 > remaining
     expect_eq(parseOpusTags(tb) == null, true);
 
     // Truncated comment inside OpusCommentIter safely stops returning null
-    putU32LE(*tb, 8, 0); // vendor_len = 0
-    putU32LE(*tb, 12, 1); // claims 1 comment, but 0 bytes left
+    putU32LE(tb, 8, 0); // vendor_len = 0
+    putU32LE(tb, 12, 1); // claims 1 comment, but 0 bytes left
     const t_trunc = parseOpusTags(tb) ?? unreachable;
     let it_trunc = t_trunc.comments();
     expect_eq(it_trunc.next() == null, true);
