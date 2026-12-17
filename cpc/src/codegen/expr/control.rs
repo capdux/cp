@@ -624,7 +624,7 @@ impl Codegen {
                     .unwrap();
                     writeln!(
                         lambda_output,
-                        "    const ctx: *{} = @ptrCast(@alignCast(ptr));\n    _ = &ctx;",
+                        "    const __cp_lambda_ctx: *{} = @ptrCast(@alignCast(ptr));\n    _ = &__cp_lambda_ctx;",
                         ctx_name
                     )
                     .unwrap();
@@ -639,7 +639,7 @@ impl Codegen {
                         if !matches!(b.body.last(), Some(Stmt::Return(_))) {
                             writeln!(
                                 lambda_output,
-                                "    if (ctx._parent) |__cp_parent| {{ schedule(ctx._parent_fn.?, __cp_parent); }}\n    return;"
+                                "    if (__cp_lambda_ctx._parent) |__cp_parent| {{ schedule(__cp_lambda_ctx._parent_fn.?, __cp_parent); }}\n    return;"
                             )
                             .unwrap();
                         }

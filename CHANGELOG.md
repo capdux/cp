@@ -182,3 +182,9 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 29a)
 - `lib/finance/audit.cp`、`lib/oauth2/token.cp` 与 `cap/test/test_{audit,circuit,oauth2,ratelimit,rate_token_bucket}_production_deep.cp`：修复 `audit.cp` 6 处错误联合返回签名（`: !AuditError` → `: void ! AuditError`）与 `code as u21` 转型、`oauth2/token.cp` `!?[]u8` 可选解包保留及 5 个测试语法/API 对齐，Auth/OAuth/RBAC/Audit/RateLimit 深度矩阵 **9/9 PASS**（原 4/9）。
+
+### 新增 (Added — 2026-12-18 Batch 29b)
+- `cap/test/testCpcConstArrayAndLambdaCtx.cp`：新增 `cpc` 无类型数组常量 `[]const T` 与同步 Lambda 内 `const/let ctx` 变量无遮蔽永久回归测试（4/4 PASS）。
+
+### 修改 (Changed — 2026-12-18 Batch 29b)
+- `cpc/src/codegen/{stmt.rs,expr/control.rs}`（已同步 `cpc_dev` 并原子部署 Release `cpc`）：无类型 `const a = [...]` 发射 `: []const <Elem>` 消除 Zig const-discard 报错，同步块 Lambda 包装器内部 `ctx` 更名为 `__cp_lambda_ctx` 消除用户代码 `ctx` 重定义冲突。

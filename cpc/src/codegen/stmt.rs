@@ -529,7 +529,21 @@ impl Codegen {
                                     ": f32".to_string()
                                 } else if matches!(init, Expr::Lit(Lit::Str(_))) {
                                     ": []const u8".to_string()
-                                } else if matches!(init, Expr::Object(_) | Expr::Array(_)) {
+                                } else if matches!(init, Expr::Array(_)) {
+                                    if var.kind == crate::ast::VarDeclKind::Const
+                                        && final_expr.starts_with("cp_array_lit(")
+                                    {
+                                        if let Some(Type::Array(elem)) = self.infer_cp_type(init) {
+                                            format!(": []const {}", self.map_type(&elem))
+                                        } else {
+                                            String::new()
+                                        }
+                                    } else if let Some(inferred_ty) = self.infer_cp_type(init) {
+                                        format!(": {}", self.map_type(&inferred_ty))
+                                    } else {
+                                        String::new()
+                                    }
+                                } else if matches!(init, Expr::Object(_)) {
                                     if let Some(inferred_ty) = self.infer_cp_type(init) {
                                         format!(": {}", self.map_type(&inferred_ty))
                                     } else {

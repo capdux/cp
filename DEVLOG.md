@@ -148,3 +148,8 @@
 
 - **思路**：清扫 Auth/OAuth/RBAC/Audit/RateLimit/CircuitBreaker/Token 9 个深度套件（原 4/9 → **9/9 PASS**），修复 `lib/finance/audit.cp` 错误联合返回签名与 `u21` 转型，并在 `lib/oauth2/token.cp` 规避 `cpc` 对 `!?[]u8` 的 `?` 双重解包行为。
 - **验证**：Auth/OAuth/RBAC/Audit/RateLimit 深度矩阵 **9/9 PASS**（6.99s），已提交推送。
+
+## 2026-12-18 (Batch 29b) — `cpc` 无类型数组常量 `[]const` & Lambda `__cp_lambda_ctx` 卫生修复
+
+- **思路**：修复 `Stmt::Var` 对 `const a = [...]` 误发可变切片 `: []<Elem>` 触发 const-discard 的缺陷，并将同步块 Lambda 生成的内部上下文变量重命名为 `__cp_lambda_ctx`，彻底消除 `test("...", () => { const ctx = ...; })` 变量名冲突。
+- **验证**：Release `cpc` 原子部署生效，`testCpcConstArrayAndLambdaCtx.cp` **4/4 PASS**，已提交推送。
