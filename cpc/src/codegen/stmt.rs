@@ -3696,6 +3696,11 @@ impl Codegen {
         expr: &Expr,
         field_ty: &Type,
     ) -> String {
+        if (matches!(field_ty, Type::Void) || matches!(field_ty, Type::Ref(id) if id.sym == "void"))
+            && matches!(expr, Expr::Object(fields) if fields.is_empty())
+        {
+            return "{}".to_string();
+        }
         if let Some(fixed) = self.generate_expr_with_expected_fixed_array(expr, field_ty) {
             return fixed;
         }

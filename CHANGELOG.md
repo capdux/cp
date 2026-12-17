@@ -371,3 +371,9 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 50b)
 - `lib/pkg/{filter,yarnLock,wsMap}.cp`、`lib/codec/punycode.cp`、`lib/ml/polyfit.cp` 与 13 个 `test_{pkg_*,polyfit,porter}_production_deep.cp`：修复 **Workspace 路径 `"./"` 规范化 Bug**（`wsMap.cp`）、**IDNA A-label 大写 `XN--` 解码 Bug**（`punycode.cp`）、`pkg/filter` Zig 0.17 `.empty` 迁移与 `yarnLock`/`polyfit` 签名，Pkg-Manager (22) & P/Q 领域 (13) 深度矩阵 **35/35 PASS**（原 18/35）。
+
+### 新增 (Added — 2026-12-18 Batch 50a)
+- `cap/test/testCpcVoidUnionLitAndEmptySliceBorrow.cp`：新增 `cpc` `void`-payload 标签联合/枚举字面量 `Msg{ .ping = {} }` 与空切片借用 `&[]` 永久回归测试（2/2 PASS）。
+
+### 修改 (Changed — 2026-12-18 Batch 50a)
+- `cpc/src/codegen/{expr/error_flow.rs,stmt.rs,expr/ops.rs}`（已同步 `cpc_dev` 并原子部署 Release `cpc`）：识别 `union(enum)` / `enum` 无载荷或 `void` 变体字段将 `{}` 发射为 `{}` 而非 `.{}`；`Expr::Borrow` 对空 `Expr::Array` 直接返回 `&.{}` 消除 `(&&.{})` 双取址。

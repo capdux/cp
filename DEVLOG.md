@@ -358,3 +358,8 @@
 
 - **思路**：清扫全部 22 个 `pkg_*` 包管理器套件与 13 个 P/Q 领域套件（原 18/35 → **35/35 PASS**），捕获并修复 `lib/pkg/wsMap.cp` `"./"` 规范化 Bug 与 `lib/codec/punycode.cp` IDNA 大小写不敏感 `XN--` 解码 Bug，并完成 `pkg/filter` Zig 0.17 迁移。
 - **验证**：35 个深度套件联合跑测 **35/35 PASS**（23.99s），已提交推送。
+
+## 2026-12-18 (Batch 50a) — `cpc` `void`-payload 联合字面量 `{}` & 空切片 `&[]` 修复
+
+- **思路**：在 `error_flow.rs` 与 `stmt.rs` 查表 `class_defs`/`enum_defs` 为 `void` 字段/变体精准发射 `{}`；在 `ops.rs` 对不可变借用空数组 `&[]` 直接发射 `&.{}` 消除 `(&&.{})` 报错。
+- **验证**：Release `cpc` 原子部署生效，`testCpcVoidUnionLitAndEmptySliceBorrow.cp` (2/2) + `test_pgwire` (5/5) + `test_otlp` (5/5) 全绿，已提交推送。

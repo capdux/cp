@@ -856,6 +856,7 @@ impl Codegen {
                             tuple_args.iter().map(|a| self.generate_expr(a)).collect();
                         return format!("{}{{ {} }}", mapped_name, args_str.join(", "));
                     }
+                    let enum_opt = self.enum_defs.get(base_name).cloned();
                     let mut s = format!("{}{{ ", mapped_name);
                     for (idx, f) in fields_slice.iter().enumerate() {
                         let field_ty_opt = cls_opt
@@ -868,13 +869,25 @@ impl Codegen {
                                 }
                                 ty
                             });
+                        let is_void_field = matches!(field_ty_opt, Some(Type::Void))
+                            || matches!(&field_ty_opt, Some(Type::Ref(id)) if id.sym == "void")
+                            || enum_opt.as_ref().map_or(false, |en| {
+                                en.variants.iter().any(|v| {
+                                    v.ident.sym == f.key.sym
+                                        && ((v.fields.is_none()
+                                            && v.tuple_type.is_none()
+                                            && v.from_err.is_none())
+                                            || matches!(v.tuple_type, Some(Type::Void)))
+                                })
+                            });
                         let val_code = if let Some(ref field_ty) = field_ty_opt {
                             self.generate_expr_with_expected_field_type(&f.val, field_ty)
                         } else {
                             self.generate_expr(&f.val)
                         };
                         let val_out = if val_code == ".{}"
-                            && matches!(f.key.sym.as_str(), "null" | "none" | "void")
+                            && (is_void_field
+                                || matches!(f.key.sym.as_str(), "null" | "none" | "void"))
                         {
                             "{}"
                         } else {
@@ -971,6 +984,13 @@ impl Codegen {
                         } else {
                             None
                         };
+                        let anon_enum_opt = if let Some(Type::Ref(ret_id)) = &self.current_fn_ret_ty
+                        {
+                            let b = ret_id.sym.split('<').next().unwrap_or(&ret_id.sym);
+                            self.enum_defs.get(b).cloned()
+                        } else {
+                            None
+                        };
                         let mut f_str = String::new();
                         for (idx, f) in fields_slice.iter().enumerate() {
                             let field_ty_opt = anon_cls_opt
@@ -979,13 +999,25 @@ impl Codegen {
                                     cls.fields.iter().find(|fl| fl.ident.sym == f.key.sym)
                                 })
                                 .map(|cf| cf.ty.clone());
+                            let is_void_field = matches!(field_ty_opt, Some(Type::Void))
+                                || matches!(&field_ty_opt, Some(Type::Ref(id)) if id.sym == "void")
+                                || anon_enum_opt.as_ref().map_or(false, |en| {
+                                    en.variants.iter().any(|v| {
+                                        v.ident.sym == f.key.sym
+                                            && ((v.fields.is_none()
+                                                && v.tuple_type.is_none()
+                                                && v.from_err.is_none())
+                                                || matches!(v.tuple_type, Some(Type::Void)))
+                                    })
+                                });
                             let val_code = if let Some(ref field_ty) = field_ty_opt {
                                 self.generate_expr_with_expected_field_type(&f.val, field_ty)
                             } else {
                                 self.generate_expr(&f.val)
                             };
                             let val_out = if val_code == ".{}"
-                                && matches!(f.key.sym.as_str(), "null" | "none" | "void")
+                                && (is_void_field
+                                    || matches!(f.key.sym.as_str(), "null" | "none" | "void"))
                             {
                                 "{}"
                             } else {
@@ -1112,7 +1144,9 @@ impl Codegen {
                             self.generate_expr(&f.val)
                         };
                         let val_out = if raw_val == ".{}"
-                            && matches!(f.key.sym.as_str(), "null" | "none" | "void")
+                            && (matches!(field_ty_opt, Some(Type::Void))
+                                || matches!(&field_ty_opt, Some(Type::Ref(id)) if id.sym == "void")
+                                || matches!(f.key.sym.as_str(), "null" | "none" | "void"))
                         {
                             "{}"
                         } else {

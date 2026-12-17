@@ -142,6 +142,9 @@ impl Codegen {
                 }
             }
             Expr::Borrow(inner, is_mut) => {
+                if !*is_mut && matches!(&**inner, Expr::Array(elems) if elems.is_empty()) {
+                    return "&.{}".to_string();
+                }
                 if let Expr::Ident(i) = &**inner {
                     if self.type_param_names.contains(&i.sym) {
                         return if *is_mut {
