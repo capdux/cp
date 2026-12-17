@@ -68,3 +68,8 @@
 
 - **思路**：交付 OpenTelemetry GenAI 链路追踪包 `@cap/agent-trace`，并通过批量清扫 25 个 `toBeTrue` 深度测试，精准定位出 `cpc` 误将普通 ES `export fn`/`export const` 转译为 Zig C-ABI `pub export` 的共性编译器根因（影响 12/15 失败文件），下一批次直接从根上修复 `cpc`。
 - **验证**：`cap test -m cap/test/testCapAgentTrace.cp cap/test/test_sri_production_deep.cp` **8/8 PASS**（1.39s），已注册并提交推送。
+
+## 2026-12-18 (Batch 14) — `cpc` ES `export` 与 C-ABI 解耦修复 & `@cap/usage-ledger`
+
+- **思路**：在 `cpc/src/codegen/{actor.rs,mod.rs}` 中将普通 ES `export` 统一发为 Zig `pub`、仅 `@c export` 保留 C-ABI `pub export`，从根源消除 12 个标准库模块的 Zig 0.17 ABI 报错；同步交付 128 位无浮点误差多租户计费账本 `@cap/usage-ledger`。
+- **验证**：Release `cpc` 原子部署生效，`cap test -m cap/test/testCapUsageLedger.cp cap/test/test_h2_frame_production_deep.cp cap/test/test_route_params_production_deep.cp cap/test/test_utf8_dfa_production_deep.cp` **16/16 PASS**（2.81s），已注册并提交推送。

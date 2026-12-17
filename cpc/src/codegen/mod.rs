@@ -1838,7 +1838,8 @@ impl Codegen {
                 };
                 let is_var_pub = var.is_pub || ident_pub;
                 let pub_prefix = if is_var_pub { "pub " } else { "" };
-                let export_prefix = if var.is_export { "export " } else { "" };
+                let is_c_export = var.is_export && var.is_c;
+                let export_prefix = if is_c_export { "export " } else { "" };
                 let kind_kw = if var.is_threadlocal {
                     "threadlocal var"
                 } else if var.kind == VarDeclKind::Const {
@@ -1884,7 +1885,7 @@ impl Codegen {
                             "{}{} {}{} = {};",
                             export_prefix, kind_kw, esc_ident, ty_str, init_code
                         );
-                        if var.kind == VarDeclKind::Const && !var.is_threadlocal && !var.is_export {
+                        if var.kind == VarDeclKind::Const && !var.is_threadlocal && !is_c_export {
                             if let Some(prev) = self.emitted_top_consts.get(&ident.sym) {
                                 if prev == &canonical_decl {
                                     self.expected_array_elem_type = old_array_elem;

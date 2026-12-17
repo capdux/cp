@@ -35142,6 +35142,18 @@
         "@cap/agent-trace"
       ],
       "summary": "Pure-CP OpenTelemetry GenAI Semantic Conventions (gen_ai.*) trace recorder, W3C traceparent propagator, secret redactor, and OTLP/HTTP JSON exporter"
+    },
+    {
+      "npm": "llm-usage-ledger",
+      "cap": "@cap/usage-ledger",
+      "kind": "package",
+      "aliases": [
+        "usage-ledger",
+        "billing-ledger",
+        "token-metering",
+        "@cap/usage-ledger"
+      ],
+      "summary": "Pure-CP 128-bit integer multi-tenant LLM usage metering & billing ledger with cached-token pricing, time-window rollups, RFC 4180 CSV/JSON invoices, and Zstd 0B-hibernation snapshots"
     }
   ],
   "cap:task": {

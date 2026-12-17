@@ -102,3 +102,10 @@
 ### 修改 (Changed — 2026-12-18 Batch 13)
 - `cap/test/{test_sri,test_css_primitives,test_h2_frame,test_route_params}_production_deep.cp`：消除 Zig 原生类型与变量名冲突（`test_sri_production_deep.cp` 已 3/3 PASS），并精准定位 12/15 深度测试共性根因（`cpc` 模块化代码生成误将 CP ES-module `export` 发为 Zig C-ABI `pub export`）。
 - `packages/registry.json`、`cp_agent_lib_ref.md`、`cp_pkg_ref.md`、`cp_agent_pkg_ref.md`：注册 `@cap/agent-trace` 并刷新索引（2,603 条映射，2,246 可安装包）。
+
+### 新增 (Added — 2026-12-18 Batch 14)
+- `packages/@cap/usage-ledger/{cap.json,src/index.cp}`、`cap/test/testCapUsageLedger.cp`：新增纯 CP 128 位整数高精度多租户 LLM 用量计费账本 `@cap/usage-ledger`（1,368 行，缓存 Token 折扣、按模型/窗口汇总、月度配额门禁、RFC 4180 CSV/JSON 账单与 Zstd 休眠快照 6.53x，5/5 PASS，零泄漏 RAII）。
+
+### 修改 (Changed — 2026-12-18 Batch 14)
+- `cpc/src/codegen/{actor.rs,mod.rs}`（已同步 `cpc_dev` 并原子部署 Release `cpc`）：修复 ES 模块 `export fn`/`export const` 误发 Zig C-ABI `pub export` 的共性缺陷（仅显式 `@c export` 保留 C-ABI），12/12 深度测试全部清除 `pub export` 阻断，其中 7 套件立即全绿（25 深度测试推进至 17/25 PASS）。
+- `packages/registry.json`、`cp_agent_lib_ref.md`、`cp_pkg_ref.md`、`cp_agent_pkg_ref.md`：注册 `@cap/usage-ledger` 并刷新索引（2,604 条映射，2,247 可安装包）。

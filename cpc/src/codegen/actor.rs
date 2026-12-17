@@ -1016,8 +1016,11 @@ impl Codegen {
                 }
                 return;
             }
-            let is_export = func.meta.iter().any(|m| m.name.sym == "export");
-            let export_kw = if is_export { "export " } else { "" };
+            let has_c_export_meta = func.meta.iter().any(|m| m.name.sym == "c_export");
+            let is_c_export = has_c_export_meta
+                || (func.meta.iter().any(|m| m.name.sym == "export")
+                    && (is_c || has_callconv_meta));
+            let export_kw = if is_c_export { "export " } else { "" };
             self.current_func_name = Some(func.ident.sym.clone());
             self.record_source_location(func.span);
             writeln!(

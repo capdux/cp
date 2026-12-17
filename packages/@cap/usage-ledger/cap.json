@@ -1,0 +1,7 @@
+{
+  "name": "@cap/usage-ledger",
+  "ver": "1.0.0",
+  "description": "Pure-CP multi-tenant LLM usage metering and billing ledger with 128-bit micro-USD pricing, sliding-window and monthly quota rollups, RFC 4180 CSV/JSON invoice export, and Zstd 0B-hibernation snapshot persistence",
+  "main": "src/index.cp",
+  "license": "Apache-2.0"
+}
