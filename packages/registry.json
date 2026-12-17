@@ -35106,6 +35106,30 @@
         "@cap/tool-exec"
       ],
       "summary": "Pure-CP guarded LLM tool execution dispatcher uniting @cap/json-schema validation, @cap/sandbox-policy approval/path guards, UTF-8 middle-out output capping, and ToolCallTrace telemetry"
+    },
+    {
+      "npm": "prompt-template",
+      "cap": "@cap/prompt-kit",
+      "kind": "package",
+      "aliases": [
+        "prompt-kit",
+        "skill-loader",
+        "agents-md",
+        "@cap/prompt-kit"
+      ],
+      "summary": "Pure-CP prompt template interpolator, YAML-frontmatter SKILL.md/AGENTS.md parser & registry, and prompt-injection-resistant XML context composer"
+    },
+    {
+      "npm": "promptfoo",
+      "cap": "@cap/agent-eval",
+      "kind": "package",
+      "aliases": [
+        "agent-eval",
+        "trajectory-grader",
+        "pass-at-k",
+        "@cap/agent-eval"
+      ],
+      "summary": "Pure-CP offline Agent trajectory evaluator, declarative assertion grader, unbiased pass@k, P50/P95 latency, and CI Markdown/JSON scorecards"
     }
   ],
   "cap:task": {

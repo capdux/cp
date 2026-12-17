@@ -1,0 +1,7 @@
+{
+  "name": "@cap/agent-eval",
+  "ver": "1.0.0",
+  "description": "Pure-CP offline Agent trajectory evaluator, declarative assertion grader, unbiased pass@k calculator, and CI Markdown/JSON scorecard generator",
+  "main": "src/index.cp",
+  "license": "Apache-2.0"
+}

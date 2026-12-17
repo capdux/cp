@@ -58,3 +58,8 @@
 
 - **思路**：在 `cpc` 代码生成层无损兼容 `std.testing.allocator`（714 个历史测试解封）并补齐 `cap:test` 的 `toBeTrue()`/`toBeFalse()`；同时交付统一串联 Schema 校验与沙箱策略的 `@cap/tool-exec` 调度器。
 - **验证**：Release `cpc` 原子部署生效，`cap test -m cap/test/testCapToolExec.cp cap/test/test_pg_extended_query_production_deep.cp cap/test/testPkgMd5.cp cap/test/testFnPtrAliasCall.cp` **11/11 PASS**（2.76s），已注册并提交推送。
+
+## 2026-12-18 (Batch 12) — `@cap/prompt-kit` 与 `@cap/agent-eval`
+
+- **思路**：补齐面向多智能体工程的 Prompt/Skill 模板管理（防 XML 越界注入）与离线轨迹回归评测打分（`pass@k` + CI 评分卡）。
+- **验证**：`cap test -m cap/test/testCapPromptKit.cp cap/test/testCapAgentEval.cp` **10/10 PASS**（1.49s），均通过 `DebugAllocator` 零泄漏校验，已注册并提交推送。

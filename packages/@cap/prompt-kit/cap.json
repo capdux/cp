@@ -1,0 +1,7 @@
+{
+  "name": "@cap/prompt-kit",
+  "ver": "1.0.0",
+  "description": "Pure-CP prompt template engine, YAML-frontmatter SKILL.md/AGENTS.md parser, and prompt-injection-resistant XML-delimited context composer",
+  "main": "src/index.cp",
+  "license": "Apache-2.0"
+}

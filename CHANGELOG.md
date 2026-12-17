@@ -88,3 +88,10 @@
 - `cpc/src/codegen/expr/{control.rs,ops.rs}`（已同步 `cpc_dev` 并发布 Release `cpc`）：将 `std.testing.allocator` 编译期自动兼容为 `(if (@import("builtin").is_test) std.testing.allocator else std.heap.page_allocator)`，一次性解封 `cap/test/` 下 **714 个**测试文件。
 - `lib/test_runner/expect.cp`：补齐 `Expectation.toBeTrue()` / `toBeFalse()` 断言（解封 25 个深度测试，`test_pg_extended_query_production_deep.cp` 2/2 PASS）。
 - `packages/registry.json`、`cp_agent_lib_ref.md`、`cp_pkg_ref.md`、`cp_agent_pkg_ref.md`：注册 `@cap/tool-exec` 并刷新索引（突破 **2,600 条**映射，2,243 可安装包）。
+
+### 新增 (Added — 2026-12-18 Batch 12)
+- `packages/@cap/prompt-kit/{cap.json,src/index.cp}`、`cap/test/testCapPromptKit.cp`：新增纯 CP Prompt 模板引擎、YAML-frontmatter `SKILL.md`/`AGENTS.md` 解析注册表与防注入 XML 上下文组装包 `@cap/prompt-kit`（1,276 行，5/5 PASS，零泄漏 RAII）。
+- `packages/@cap/agent-eval/{cap.json,src/index.cp}`、`cap/test/testCapAgentEval.cp`：新增纯 CP 离线 Agent 轨迹评测、声明式断言评分、无偏 `pass@k`、P50/P95 延迟与 CI Markdown/JSON 评分卡包 `@cap/agent-eval`（987 行，5/5 PASS，零泄漏 RAII）。
+
+### 修改 (Changed — 2026-12-18 Batch 12)
+- `packages/registry.json`、`cp_agent_lib_ref.md`、`cp_pkg_ref.md`、`cp_agent_pkg_ref.md`：注册 `@cap/prompt-kit` 与 `@cap/agent-eval` 并刷新索引（2,602 条映射，2,245 可安装包）。
