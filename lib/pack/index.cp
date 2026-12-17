@@ -452,8 +452,10 @@ export {
     ZstdFrameInfo,
     zstdInspectFrame,
     ZstdWorkspace,
+    ZstdParsedDict,
+    zstdParseFormattedDict,
     zstdDecompressWithDictInto,
+    zstdDecompressWithDict,
     zstdDecompressInto,
     zstdDecompress,
-    zstdCompress,
 } from "./zstdDecode.cp";

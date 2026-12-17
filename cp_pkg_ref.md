@@ -1,6 +1,6 @@
 # CP 可安装包完整参考手册 (`cp_pkg_ref.md`)
 
-> 更新日期：2026-12-16 | 收录可安装包：**2223** 个（本地 `packages/` 实装：**2223** 个，含 `registry.json` 总映射 **2578** 条，其中内置 `cap:*` 标准库映射 233 条请查阅 `cp_lib_ref.md` / `cp_agent_lib_ref.md`）
+> 更新日期：2026-12-18 | 收录可安装包：**2228** 个（本地 `packages/` 实装：**2228** 个，含 `registry.json` 总映射 **2584** 条，其中内置 `cap:*` 标准库映射 234 条请查阅 `cp_lib_ref.md` / `cp_agent_lib_ref.md`）
 >
 > 本文档由 `python3 scripts/gen_pkg_ref.py` 自动生成，面向人类程序员提供完整分类检索；AI Agent 请直接阅读极简版 `cp_agent_pkg_ref.md`（< 45KB 单次可读）。
 
@@ -30,15 +30,15 @@ cap from -rs ./my-rs-project
 ## 二、功能域目录
 
 1. [Browser & Automation（浏览器自动化 / CDP / DOM / 爬虫）](#1-browser-automation) — **24** 个包
-2. [AI, LLM, MCP & Agent（AI / LLM / MCP / Token / 向量与智能体）](#2-ai-llm-mcp-agent) — **73** 个包
+2. [AI, LLM, MCP & Agent（AI / LLM / MCP / Token / 向量与智能体）](#2-ai-llm-mcp-agent) — **74** 个包
 3. [Crypto, Hashing & Security（密码学 / 哈希 / JWT / 签名 / 安全编码）](#3-crypto-hashing-security) — **315** 个包
-4. [Web, HTTP, URL & Network（Web / HTTP / URL / DNS / 网络协议与云服务）](#4-web-http-url-network) — **642** 个包
+4. [Web, HTTP, URL & Network（Web / HTTP / URL / DNS / 网络协议与云服务）](#4-web-http-url-network) — **643** 个包
 5. [JSON, YAML, XML, TOML & Parsers（JSON / YAML / XML / TOML / CSV / 语法解析）](#5-json-yaml-xml-toml-parsers) — **316** 个包
 6. [Compression, Archive & Binary Encoding（压缩 / 归档 / 二进制编解码）](#6-compression-archive-binary-encoding) — **105** 个包
 7. [CLI, Terminal, TUI & Logging（命令行 / 终端样式 / TUI / 日志）](#7-cli-terminal-tui-logging) — **145** 个包
-8. [Date, Time & Scheduling（日期时间 / 时区 / 定时与 Cron 调度）](#8-date-time-scheduling) — **63** 个包
+8. [Date, Time & Scheduling（日期时间 / 时区 / 定时与 Cron 调度）](#8-date-time-scheduling) — **65** 个包
 9. [Async, Concurrency & Data Structures（异步调度 / 并发原语 / 缓存与数据结构）](#9-async-concurrency-data-structures) — **177** 个包
-10. [Database, Storage & Media（数据库 / 文件存储 / 音视频与图像处理）](#10-database-storage-media) — **133** 个包
+10. [Database, Storage & Media（数据库 / 文件存储 / 音视频与图像处理）](#10-database-storage-media) — **134** 个包
 11. [Testing, Validation & Diagnostics（测试 / 断言 / Schema 校验 / 诊断与错误处理）](#11-testing-validation-diagnostics) — **95** 个包
 12. [Text, Math & General Utilities（文本处理 / 数学计算 / 通用工具）](#12-text-math-general-utilities) — **135** 个包
 
@@ -75,10 +75,11 @@ cap from -rs ./my-rs-project
 
 ## 2. AI, LLM, MCP & Agent
 
-> AI / LLM / MCP / Token / 向量与智能体（共 73 个包）
+> AI / LLM / MCP / Token / 向量与智能体（共 74 个包）
 
 | 包名 (`cap add`) | 来源生态 | 别名 | 简介 | 核心导出符号 |
 | :--- | :--- | :--- | :--- | :--- |
+| `@cap/acp` | npm:@agentclientprotocol/sdk | `acp`, `agent-client-protocol` | Pure-CP Agent Client Protocol (ACP) JSON-RPC 2.0 wire codec and session lifecycle bridge… | `AcpMethod`, `AcpMessageKind`, `AcpFrame`, `acpMethodFromString`, `acpMethodToString` |
 | `@cap/llama` | c++:llama.cpp | `llama`, `llama.cpp` | llama.cpp (b12676) local LLM inference engine for CP via official prebuilt dynamic library | `cp_llama_backend_init`, `cp_llama_backend_free`, `cp_llama_max_devices`, `cp_llama_supports_mmap`, `cp_llama_supports_mlock` |
 | `@cap/minify-html` | crates.io:minify-html | `html-minifier`, `html-minifier-terser`, `minify-html` | minify-html native Rust C-ABI bindings (HTML + inline JS/CSS minifier) & cap:task plugin | `version`, `minify`, `minifyHtmlVinyl`, `minifyHtmlPlugin` |
 | `@cap/onnx` | c++:onnxruntime | `onnx`, `onnxruntime` | ONNX Runtime (v1.32.0) high-performance ML inference engine for CP via official prebuilt… | `cp_ort_version`, `cp_ort_create_env`, `cp_ort_release_env`, `cp_ort_create_session_options`, `cp_ort_set_intra_op_threads` |
@@ -477,7 +478,7 @@ cap from -rs ./my-rs-project
 
 ## 4. Web, HTTP, URL & Network
 
-> Web / HTTP / URL / DNS / 网络协议与云服务（共 642 个包）
+> Web / HTTP / URL / DNS / 网络协议与云服务（共 643 个包）
 
 | 包名 (`cap add`) | 来源生态 | 别名 | 简介 | 核心导出符号 |
 | :--- | :--- | :--- | :--- | :--- |
@@ -487,6 +488,7 @@ cap from -rs ./my-rs-project
 | `@cap/libsrtp` | c:libsrtp | `libsrtp` | Cisco libsrtp2 2.6.0 SRTP/SRTCP encrypted media transport native C binding | `cp_srtp_init`, `cp_srtp_shutdown`, `cp_srtp_version`, `cp_srtp_create_aes128_sha1`, `cp_srtp_protect` |
 | `@cap/oxc-resolver` | crates.io:oxc_resolver | `enhanced-resolve`, `oxc-resolver` | oxc_resolver native Rust C-ABI bindings (ESM/CJS/TypeScript/package.json exports module r… | `version`, `resolve` |
 | `@cap/picohttp` | c:picohttpparser | `picohttp`, `picohttpparser` | - | `phr_header`, `phr_chunked_decoder`, `phr_parse_request`, `phr_parse_response`, `phr_decode_chunked` |
+| `@cap/proxyline` | npm:@openclaw/proxyline | `proxyline` | Pure-CP zero-trust LLM egress allowlist, edge secret placeholder injection, RFC 9110 HTTP… | `asciiLower`, `asciiEqlIgnoreCase`, `isAlphaNum`, `isValidHostnameSyntax`, `isNumericOrIpLiteral` |
 | `@cap/usrsctp` | c:usrsctp | `usrsctp` | Portable userland SCTP stack (usrsctp 0.9.5.0) for WebRTC DataChannel in CP | `cp_usrsctp_init`, `cp_usrsctp_finish`, `cp_usrsctp_socket_create`, `cp_usrsctp_socket_close`, `cp_usrsctp_socket_create_and_close` |
 | `@web/a2a` | cp-native | - | Official Google Agent-to-Agent (A2A) protocol Agent Card & JSON-RPC 2.0 task plugin for c… | `A2aConfig`, `A2aTaskState`, `A2aTaskEntry`, `a2aBytesEql`, `a2aWriteByte` |
 | `@web/audit` | cp-native | - | Official enterprise compliance write-operation audit log plugin with 32-slot ring buffer… | `AuditConfig`, `AuditRecord`, `AudRingSlot`, `audAsciiLower`, `audAsciiEqlIgnoreCase` |
@@ -1713,11 +1715,13 @@ cap from -rs ./my-rs-project
 
 ## 8. Date, Time & Scheduling
 
-> 日期时间 / 时区 / 定时与 Cron 调度（共 63 个包）
+> 日期时间 / 时区 / 定时与 Cron 调度（共 65 个包）
 
 | 包名 (`cap add`) | 来源生态 | 别名 | 简介 | 核心导出符号 |
 | :--- | :--- | :--- | :--- | :--- |
+| `@cap/edge-tts` | npm:node-edge-tts | `edge-tts`, `msedge-tts` | Pure-CP Microsoft Edge Neural TTS WebSocket protocol library: XML escaping, SSML builder… | `EdgeTtsConfig`, `EdgeBinaryFrame`, `appendSlice`, `appendByte`, `hasCrlfOrControl` |
 | `@cap/speexdsp` | c:speexdsp | `speexdsp` | Xiph SpeexDSP 1.2.1 real-time acoustic echo cancellation (AEC), noise suppression, AGC, a… | `speex_echo_state_init`, `speex_echo_state_destroy`, `speex_echo_cancellation`, `speex_echo_state_reset`, `speex_echo_ctl` |
+| `@cap/telegram` | npm:grammy | `@grammyjs/transformer-throttler`, `node-telegram-bot-api`, `telegraf`, `telegram` | Pure-CP Telegram Bot API client, zero-copy webhook Update parser, constant-time secret ve… | `TelegramParseMode`, `TelegramUpdate`, `validateBotToken`, `verifyWebhookSecret`, `isJsonWs` |
 | `@cap/treesitter` | c:tree-sitter | `tree-sitter`, `treesitter` | Tree-sitter incremental parsing library (v0.25.10) native C runtime | `TSNode`, `ts_parser_new`, `ts_parser_delete`, `ts_parser_set_language`, `ts_parser_parse_string` |
 | `@cap/wamr` | c:wasm-micro-runtime | `iwasm`, `wamr`, `wasm-micro-runtime` | WAMR 2.4.3 pure-C WebAssembly runtime (584 KB .so, GC+SIMD+AOT+WASI+wasm_c_api) with safe… | `cstrLen`, `toCString`, `version`, `WasmModule`, `load` |
 | `@cap/wasmtime` | crates.io:wasmtime | `wasmtime` | Wasmtime native Rust WebAssembly JIT runtime C-ABI bindings (Engine, Module, WAT/WASM com… | `version`, `WasmModule`, `deinit`, `exports`, `WasmEngine` |
@@ -1967,7 +1971,7 @@ cap from -rs ./my-rs-project
 
 ## 10. Database, Storage & Media
 
-> 数据库 / 文件存储 / 音视频与图像处理（共 133 个包）
+> 数据库 / 文件存储 / 音视频与图像处理（共 134 个包）
 
 | 包名 (`cap add`) | 来源生态 | 别名 | 简介 | 核心导出符号 |
 | :--- | :--- | :--- | :--- | :--- |
@@ -1994,6 +1998,7 @@ cap from -rs ./my-rs-project
 | `@cap/symphonia` | crates.io:symphonia | `symphonia` | Lightweight native Rust Symphonia audio demuxer & decoder (MP3/AAC/FLAC/Vorbis/ALAC/WAV/O… | `AudioInfo`, `deinit`, `DecodedAudioF32`, `frameCount`, `durationMs` |
 | `@cap/usvg` | crates.io:usvg | `usvg` | usvg native Rust SVG parser & simplifier C-ABI bindings | `SvgSize`, `version`, `simplify`, `getSize` |
 | `@cap/vorbis` | c:vorbis | `vorbis` | Xiph libvorbis 1.3.7 royalty-free audio codec (self-contained with libogg) | `cp_vorbis_version_string`, `cp_vorbis_encoder_test_init`, `versionString`, `encoderTestInit` |
+| `@cap/web-push` | npm:web-push | `vapid`, `webpush` | Pure-CP RFC 8291/8292 Web Push & VAPID protocol library: subscription JSON parsing, origi… | `PushUrgency`, `PushSubscription`, `VapidDetails`, `isJsonWs`, `isHexDigit` |
 | `ajv-formats` | npm:ajv-formats | - | Zero-allocation JSON Schema Draft 2019-09/2020-12 string format validators: date, time, d… | `ajvfIsDigit`, `ajvfIsAlpha`, `ajvfIsAlphaNum`, `ajvfIsHex`, `ajvfParse2Digits` |
 | `ascii-canvas` | crates.io:ascii-canvas | - | Simple canvas for drawing box-drawing lines and ANSI-styled text with shifted/styled view… | `TermColor`, `TermAttr`, `ansiFgCode`, `ansiBgCode`, `ansiAttrCode` |
 | `avif-serialize` | crates.io:avif-serialize | - | Minimal writer for AVIF header structure (MPEG/HEIF/MIAF/ISO-BMFF) — 1:1 port of crates.i… | `AvifFileResult`, `AvifVecResult`, `Aviffy`, `new`, `deinit` |

@@ -2557,3 +2557,105 @@ fn traceEvalQuickStart() {
     * = suite.meetsMinPassRate(9_500); // true (10000 bps)
 }
 ```
+
+
+---
+
+## 子模块：双模 Phase 1 — 流式 HTTP/HTTPS LLM 客户端（`httpLlm.cp`）
+
+### 核心特性
+
+- **零全量缓冲流式推理**：通过固定 16 KB 读缓冲（`HTTP_LLM_READ_BUF_SIZE`）直连 HTTP/1.1 + TLS 1.2/1.3（`cap:crypto` `TlsDynSession`），边读边喂入 `sse.cp` 与 `llmStream.cp`，避免大响应在内存中堆积。
+- **多供应商协议统一**：`LlmProviderKind` 支持 `OpenAiCompat`、`Anthropic`、`DeepSeek`、`Ollama`、`Gemini`，内置 `providerWire` 协议映射与 `buildProviderRequestJson` 请求体构造。
+- **增量回调与离线 SSE 测试**：通过 `LlmDeltaCallback` 实时分发文本与 Tool-Call 增量，并暴露 `parseSseStreamBytes` 便于纯离线单元测试。
+
+### 导出清单
+
+- **常量与错误**：`HTTP_LLM_READ_BUF_SIZE` (`16384`), `HTTP_LLM_HEADER_BUF_SIZE` (`16384`), `HttpLlmError`
+- **枚举与结构体**：`LlmProviderKind`, `LlmRequestConfig`, `LlmDeltaCallback`, `LlmTurnResult`
+- **核心函数**：`providerWire(provider)`, `buildProviderRequestJson(...)`, `parseSseStreamBytes(...)`, `streamChatCompletion(...)`
+
+### QuickStart 示例
+
+```cp
+import {
+    LlmProviderKind,
+    LlmRequestConfig,
+    providerWire,
+    streamChatCompletion,
+} from "cap:agent";
+
+fn onDelta(_userdata: usize, _delta: []const u8, _is_tool: bool) {}
+
+fn httpLlmQuickStart(alloc: std.mem.Allocator): void! {
+    const cfg = LlmRequestConfig {
+        base_url: "https://api.openai.com/v1",
+        api_key: "sk-...",
+        model: "gpt-4o-mini",
+        provider: LlmProviderKind.OpenAiCompat,
+    };
+    * = providerWire(cfg.provider);
+    // const res = streamChatCompletion(alloc, cfg, req_json, onDelta, 0)?;
+    * = alloc;
+}
+```
+
+---
+
+## 子模块：双模 Phase 1 — 内置编码工具集与自定义工具注册表（`builtinTools.cp`）
+
+### 核心特性
+
+- **五大内置编码工具**：提供开箱即用的 `toolReadFile`、`toolWriteFile`、`toolApplyPatch`、`toolGrepSearch`（最大递归深度 `MAX_GREP_DEPTH=32` / 命中上限 `DEFAULT_MAX_GREP_MATCHES=200`）与 `toolExecShell`（默认超时 `DEFAULT_SHELL_TIMEOUT_MS=30000`）。
+- **可扩展工具分发器（`ToolRegistry`）**：支持最多 `MAX_CUSTOM_TOOLS=32` 个自定义 `CustomToolHandler` 注册，统一通过 `dispatch` 路由内置与自定义工具调用。
+
+### 导出清单
+
+- **常量与错误**：`DEFAULT_MAX_TOOL_OUTPUT_BYTES` (`32768`), `DEFAULT_MAX_GREP_MATCHES` (`200`), `DEFAULT_SHELL_TIMEOUT_MS` (`30000`), `MAX_PATCH_FILE_BYTES` (`16 MiB`), `MAX_GREP_DEPTH` (`32`), `MAX_CUSTOM_TOOLS` (`32`), `ToolError`
+- **类型与注册表**：`ShellExecResult`, `CustomToolHandler`, `ToolRegistry` (`init`, `registerTool`, `customToolCount`, `dispatch`)
+- **内置工具函数**：`toolReadFile`, `toolWriteFile`, `toolApplyPatch`, `toolGrepSearch`, `toolExecShell`
+
+---
+
+## 子模块：双模 Phase 1 — Zstd 温池压缩存储与双模持久化（`compressedStore.cp`）
+
+### 核心特性
+
+- **三级会话存储模式（`SessionStorageMode`）**：统一支持内存 Zstd 压缩温池（`ZstdWarmPool`，默认压缩级别 `WARM_POOL_DEFAULT_LEVEL=3`，最大解压保护 `16 MiB`）、本地 SQLite 单机持久化（`LocalSqliteSessionStore`：`open` / `openMemory` / `putBlob` / `getBlob` / `getMeta` / `deleteSession` / `countSessions`）以及分布式/集群外部存储回调（`ExternalStoreHooks`：`put` / `get` / `del`）。
+- **高压缩比观测**：`ZstdWarmPool` 内置 `ratioPct()` 与 `savedBytes()` 实时统计压缩收益。
+
+### 导出清单
+
+- **常量、错误与枚举**：`WARM_POOL_DEFAULT_LEVEL` (`3`), `WARM_POOL_DEFAULT_MAX_DECOMPRESSED` (`16 MiB`), `CompressedStoreError`, `SessionStorageMode`
+- **核心类型**：`SessionBlobMeta`, `WarmPoolEntry`, `ZstdWarmPool`, `LocalSqliteSessionStore`, `ExternalStorePutFn`, `ExternalStoreGetFn`, `ExternalStoreDelFn`, `ExternalStoreHooks`
+
+---
+
+## 子模块：双模 Phase 1 — 双模 Agent 会话运行时与休眠唤醒引擎（`agentRuntime.cp`）
+
+### 核心特性
+
+- **会话上下文与自动压缩（`AgentSession`）**：管理 `AgentRole` / `AgentMessage` 历史，支持 Token 估算（`estimateTokens`）、超限自动摘要压缩（`compactIfNeeded`）以及二进制/Zstd 完整序列化导出导入（`exportRaw` / `exportCompressed` / `importRaw` / `importCompressed`，魔数 `AGENT_SESSION_MAGIC = 0x41475254`）。
+- **单机 / CapDux 双模运行时（`AgentRuntime`）**：提供 `initLocalSqlite`、`initLocalMemorySqlite`、`initCapduxActor` 与 `initInMemoryWarm` 四种初始化入口，支持百万级会话按需 `hibernate`（压缩落盘/入温池）与 `wake`（毫秒级恢复活跃态）。
+
+### 导出清单
+
+- **常量、错误与枚举**：`AGENT_SESSION_MAGIC`, `AGENT_SESSION_VERSION`, `AgentRuntimeError`, `AgentRole`
+- **核心结构体**：
+  - `AgentMessage` (`cloneFrom`, `contentStr`, `toolNameStr`, `toolCallIdStr`, `estimateTokens`, `deinit`)
+  - `AgentSession` (`init`, `id`, `messageCount`, `messageSlice`, `summary`, `pushMessage`, `estimateTokens`, `compactIfNeeded`, `exportRaw`, `exportCompressed`, `importRaw`, `importCompressed`, `deinit`)
+  - `AgentRuntime` (`initLocalSqlite`, `initLocalMemorySqlite`, `initCapduxActor`, `initInMemoryWarm`, `createSession`, `getActiveSession`, `activeCount`, `warmCount`, `hibernate`, `wake`, `deleteSession`, `deinit`)
+
+---
+
+## 子模块：双模 Phase 1 — 便携 Agent Profile 与工作区 Markdown 合并（`profiles.cp`）
+
+### 核心特性
+
+- **声明式 Agent 配置（`AgentProfile`）**：涵盖 `id`、`name`、`model`、`provider`、`system_prompt`、`max_tokens`、`temperature_x100`、`egress_mode`、`allowed_tools`、`denied_tools` 与 `sandbox_enabled`。
+- **零依赖 JSON 解析、严格校验与 Prompt 合并**：提供 `parseAgentProfileJson`、`validateAgentProfile`（校验 `AGENT_PROFILE_MIN_TOKENS..=AGENT_PROFILE_MAX_TOKENS` 及 `temperature_x100 <= 200`）与 `mergeWorkspaceMarkdown(alloc, soul_md, user_md, agents_md, skills_md)` 统一合成系统提示词。
+
+### 导出清单
+
+- **常量与错误**：`AGENT_PROFILE_MIN_TOKENS` (`1`), `AGENT_PROFILE_MAX_TOKENS` (`1048576`), `AGENT_PROFILE_MAX_TEMPERATURE_X100` (`200`), `AgentProfileError`
+- **结构体与函数**：`AgentProfile` (`deinit`), `parseAgentProfileJson`, `validateAgentProfile`, `mergeWorkspaceMarkdown`

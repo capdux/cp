@@ -9,14 +9,19 @@
 //     `Actor` / `WebActor` (`_.kv.put` / `_.kv.get` / `{sleep, state}` / 3-node `ha_repl`)
 
 import std from "std";
-import { zstdCompress, zstdDecompress } from "cap:pack";
+import {
+    zstdCompressWithLevel,
+    zstdCompressWithDict,
+    zstdDecompress,
+    zstdDecompressWithDict,
+} from "cap:pack";
 import { Database } from "cap:sqlite";
 
 // ============================================================================
 // 1. Constants, Errors & Storage Mode Enum
 // ============================================================================
 
-/// Default Zstd warm-pool compression level (1..=3 fast tier for LLM-wait hibernation).
+/// Default Zstd warm-pool compression level (1..=6 configurable; default 3 balanced).
 pub const WARM_POOL_DEFAULT_LEVEL: i32 = 3;
 
 /// Default maximum decompressed session size (16 MiB) to guard against malformed frames.
@@ -81,6 +86,8 @@ pub struct ZstdWarmPool {
     compression_level: i32 = WARM_POOL_DEFAULT_LEVEL,
     write_checksum: bool = true,
     max_decompressed_bytes: usize = WARM_POOL_DEFAULT_MAX_DECOMPRESSED,
+    /// Optional shared read-only Zstd dictionary (Raw Content or Formatted `0xEC30A437`), non-owning.
+    dict: []const u8 = "",
     raw_bytes_total: u64 = 0,
     compressed_bytes_total: u64 = 0,
     compress_ops: u64 = 0,
@@ -89,18 +96,28 @@ pub struct ZstdWarmPool {
     warm_compressed_bytes: u64 = 0,
     entries: std.ArrayList(WarmPoolEntry) = std.ArrayList(WarmPoolEntry).empty,
 
-    /// Creates a new `ZstdWarmPool` with compression level clamped to `1..=3`.
+    /// Creates a new `ZstdWarmPool` with compression level clamped to `1..=6`.
     pub static fn init(level: i32 = WARM_POOL_DEFAULT_LEVEL): ZstdWarmPool {
+        return ZstdWarmPool.initWithDict(level, "");
+    }
+
+    /// Creates a new `ZstdWarmPool` with compression level (`1..=6`, clamped) and
+    /// an optional shared read-only Zstd dictionary (`dict`, non-owning).
+    pub static fn initWithDict(
+        level: i32 = WARM_POOL_DEFAULT_LEVEL,
+        dict: []const u8 = "",
+    ): ZstdWarmPool {
         let clamped: i32 = level;
         if (clamped < 1) {
             clamped = 1;
-        } else if (clamped > 3) {
-            clamped = 3;
+        } else if (clamped > 6) {
+            clamped = 6;
         }
         return ZstdWarmPool {
             compression_level: clamped,
             write_checksum: true,
             max_decompressed_bytes: WARM_POOL_DEFAULT_MAX_DECOMPRESSED,
+            dict: dict,
             raw_bytes_total: 0,
             compressed_bytes_total: 0,
             compress_ops: 0,
@@ -111,16 +128,27 @@ pub struct ZstdWarmPool {
         };
     }
 
+    /// Attaches or replaces the shared read-only Zstd dictionary slice (non-owning).
+    pub fn setSharedDict(*_, dict: []const u8) {
+        _.dict = dict;
+    }
+
     /// Compresses raw serialized agent session bytes into a compact RFC 8878 Zstd heap slice.
+    /// Uses `_.compression_level` (`1..=6`) and `_.dict` when configured.
     /// Caller owns the returned slice (`alloc.free`).
     pub fn compressSession(
         *_,
         alloc: std.mem.Allocator,
         raw: []const u8,
     ): []u8 ! CompressedStoreError {
-        const compressed: []u8 = zstdCompress(alloc, raw, _.write_checksum) catch {
-            return CompressedStoreError.CompressFailed;
-        };
+        const compressed: []u8 = if (_.dict.len > 0)
+            (zstdCompressWithDict(alloc, raw, _.dict, _.compression_level, _.write_checksum) catch {
+                return CompressedStoreError.CompressFailed;
+            })
+        else
+            (zstdCompressWithLevel(alloc, raw, _.compression_level, _.write_checksum) catch {
+                return CompressedStoreError.CompressFailed;
+            });
         _.raw_bytes_total += @as(u64, @intCast(raw.len));
         _.compressed_bytes_total += @as(u64, @intCast(compressed.len));
         _.compress_ops += 1;
@@ -128,7 +156,7 @@ pub struct ZstdWarmPool {
     }
 
     /// Decompresses a Zstd-compressed session blob back into raw serialized bytes.
-    /// Caller owns the returned slice (`alloc.free`).
+    /// Uses `_.dict` when configured. Caller owns the returned slice (`alloc.free`).
     pub fn decompressSession(
         *_,
         alloc: std.mem.Allocator,
@@ -137,9 +165,14 @@ pub struct ZstdWarmPool {
         if (compressed.len == 0) {
             return CompressedStoreError.DecompressFailed;
         }
-        const raw: []u8 = zstdDecompress(alloc, compressed, _.max_decompressed_bytes) catch {
-            return CompressedStoreError.DecompressFailed;
-        };
+        const raw: []u8 = if (_.dict.len > 0)
+            (zstdDecompressWithDict(alloc, compressed, _.dict, _.max_decompressed_bytes) catch {
+                return CompressedStoreError.DecompressFailed;
+            })
+        else
+            (zstdDecompress(alloc, compressed, _.max_decompressed_bytes) catch {
+                return CompressedStoreError.DecompressFailed;
+            });
         _.decompress_ops += 1;
         return raw;
     }

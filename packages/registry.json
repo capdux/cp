@@ -3,7 +3,7 @@
   "description": "Global deduplication & mapping registry for CP stdlib (cap:*) and @cap/* packages absorbed from npm and crates.io.",
   "capdux_registry_url": "https://registry.capdux.org/v1/registry.json",
   "github_raw_url": "https://raw.githubusercontent.com/capdux/cp/main/packages/registry.json",
-  "updated_at": "2026-12-13",
+  "updated_at": "2026-12-17",
   "entries": [
     {
       "source_registry": "npm",
@@ -34816,6 +34816,113 @@
         "@cap/quickjs"
       ],
       "absorbed_at": "2026-12-16"
+    },
+    {
+      "source_registry": "npm",
+      "source_name": "@homebridge/ciao",
+      "source_repo": "https://github.com/homebridge/ciao",
+      "license": "Apache-2.0",
+      "cp_target": "cap:mdns",
+      "kind": "stdlib",
+      "aliases": [
+        "ciao",
+        "bonjour-service",
+        "multicast-dns",
+        "mdns"
+      ],
+      "absorbed_at": "2026-12-17",
+      "doc": "doc/lib/mdns.md"
+    },
+    {
+      "source_registry": "npm",
+      "source_name": "grammy",
+      "source_repo": "https://github.com/grammyjs/grammY",
+      "license": "MIT",
+      "cp_target": "@cap/telegram",
+      "kind": "package",
+      "aliases": [
+        "@grammyjs/transformer-throttler",
+        "node-telegram-bot-api",
+        "telegraf",
+        "telegram",
+        "@cap/telegram"
+      ],
+      "absorbed_at": "2026-12-17",
+      "types": "packages/@cap/telegram/src/index.d.cp",
+      "agent_doc": "packages/@cap/telegram/README_AGENT.md",
+      "readme": "packages/@cap/telegram/README.md",
+      "readme_zh": "packages/@cap/telegram/README.zh-CN.md"
+    },
+    {
+      "source_registry": "npm",
+      "source_name": "@openclaw/proxyline",
+      "source_repo": "https://github.com/openclaw/proxyline",
+      "license": "MIT",
+      "cp_target": "@cap/proxyline",
+      "kind": "package",
+      "aliases": [
+        "proxyline",
+        "@cap/proxyline"
+      ],
+      "absorbed_at": "2026-12-17",
+      "types": "packages/@cap/proxyline/src/index.d.cp",
+      "agent_doc": "packages/@cap/proxyline/README_AGENT.md",
+      "readme": "packages/@cap/proxyline/README.md",
+      "readme_zh": "packages/@cap/proxyline/README.zh-CN.md"
+    },
+    {
+      "source_registry": "npm",
+      "source_name": "@agentclientprotocol/sdk",
+      "source_repo": "https://github.com/agentclientprotocol/typescript-sdk",
+      "license": "Apache-2.0",
+      "cp_target": "@cap/acp",
+      "kind": "package",
+      "aliases": [
+        "acp",
+        "agent-client-protocol",
+        "@cap/acp"
+      ],
+      "absorbed_at": "2026-12-17",
+      "types": "packages/@cap/acp/src/index.d.cp",
+      "agent_doc": "packages/@cap/acp/README_AGENT.md",
+      "readme": "packages/@cap/acp/README.md",
+      "readme_zh": "packages/@cap/acp/README.zh-CN.md"
+    },
+    {
+      "source_registry": "npm",
+      "source_name": "web-push",
+      "source_repo": "https://github.com/web-push-libs/web-push",
+      "license": "MIT",
+      "cp_target": "@cap/web-push",
+      "kind": "package",
+      "aliases": [
+        "vapid",
+        "webpush",
+        "@cap/web-push"
+      ],
+      "absorbed_at": "2026-12-17",
+      "types": "packages/@cap/web-push/src/index.d.cp",
+      "agent_doc": "packages/@cap/web-push/README_AGENT.md",
+      "readme": "packages/@cap/web-push/README.md",
+      "readme_zh": "packages/@cap/web-push/README.zh-CN.md"
+    },
+    {
+      "source_registry": "npm",
+      "source_name": "node-edge-tts",
+      "source_repo": "https://github.com/schree/node-edge-tts",
+      "license": "MIT",
+      "cp_target": "@cap/edge-tts",
+      "kind": "package",
+      "aliases": [
+        "edge-tts",
+        "msedge-tts",
+        "@cap/edge-tts"
+      ],
+      "absorbed_at": "2026-12-17",
+      "types": "packages/@cap/edge-tts/src/index.d.cp",
+      "agent_doc": "packages/@cap/edge-tts/README_AGENT.md",
+      "readme": "packages/@cap/edge-tts/README.md",
+      "readme_zh": "packages/@cap/edge-tts/README.zh-CN.md"
     }
   ],
   "cap:task": {
@@ -45637,6 +45744,41 @@
     "version": "1.0.2",
     "description": "A tiny (215B) and fast Least Recently Used (LRU) cache",
     "path": "packages/flru",
+    "main": "src/index.cp",
+    "license": "MIT"
+  },
+  "@cap/telegram": {
+    "version": "1.0.0",
+    "description": "Pure-CP Telegram Bot API client, zero-copy webhook Update parser, constant-time secret verification, and per-chat + global token-bucket rate limiter (replaces grammy + @grammyjs/transformer-throttler)",
+    "path": "packages/@cap/telegram",
+    "main": "src/index.cp",
+    "license": "MIT"
+  },
+  "@cap/proxyline": {
+    "version": "1.0.0",
+    "description": "Pure-CP zero-trust LLM egress allowlist, edge secret placeholder injection, RFC 9110 HTTP CONNECT tunneling, and CapClaw User-Edge Relay wire protocol (replaces @openclaw/proxyline)",
+    "path": "packages/@cap/proxyline",
+    "main": "src/index.cp",
+    "license": "MIT"
+  },
+  "@cap/acp": {
+    "version": "1.0.0",
+    "description": "Pure-CP Agent Client Protocol (ACP) JSON-RPC 2.0 wire codec and session lifecycle bridge (replaces @agentclientprotocol/sdk)",
+    "path": "packages/@cap/acp",
+    "main": "src/index.cp",
+    "license": "Apache-2.0"
+  },
+  "@cap/web-push": {
+    "version": "1.0.0",
+    "description": "Pure-CP RFC 8291/8292 Web Push & VAPID protocol library: subscription JSON parsing, origin extraction, VAPID JWT/Authorization header builders, RFC 8030 push request headers, and payload size validation (replaces web-push)",
+    "path": "packages/@cap/web-push",
+    "main": "src/index.cp",
+    "license": "MIT"
+  },
+  "@cap/edge-tts": {
+    "version": "1.0.0",
+    "description": "Pure-CP Microsoft Edge Neural TTS WebSocket protocol library: XML escaping, SSML builder, speech.config/ssml wire framing, Sec-MS-GEC SHA-256 token generator, and zero-copy binary audio frame parser (replaces node-edge-tts)",
+    "path": "packages/@cap/edge-tts",
     "main": "src/index.cp",
     "license": "MIT"
   }

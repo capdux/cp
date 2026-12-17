@@ -950,6 +950,64 @@ fn setupSequenceTable(
     }
 }
 
+/// Parsed metadata from a Formatted (`0xEC30A437`) Zstandard dictionary.
+pub struct ZstdParsedDict {
+    dict_id: u32 = 0;
+    rep_offsets: [3]u32 = [1, 4, 8];
+    content: []const u8 = "";
+}
+
+/// Parses a Formatted (`0xEC30A437`) Zstandard dictionary to extract its `dict_id`,
+/// initial `rep_offsets`, and history `content` slice (RFC 8878 §5.1).
+pub fn zstdParseFormattedDict(dict: []const u8): ZstdParsedDict ! ZstdDecodeError {
+    if (dict.len < 8 || readU32Le(dict, 0) != ZSTD_DICT_MAGIC) {
+        return ZstdDecodeError.CorruptHeader;
+    }
+    const dict_id: u32 = readU32Le(dict, 4);
+    if (dict_id == 0) return ZstdDecodeError.CorruptHeader;
+
+    let huff: HuffTable = HuffTable{};
+    let fse_tmp: FseTable = FseTable{};
+    let tbl: FseTable = FseTable{};
+
+    let pos: usize = 8;
+    const huff_used: usize = try decodeHuffmanTable(dict[pos..dict.len], *huff, *fse_tmp);
+    pos += huff_used;
+    if (pos > dict.len) return ZstdDecodeError.TruncatedInput;
+
+    const of_used: usize = try decodeFseTable(dict[pos..dict.len], 31, 8, *tbl);
+    pos += of_used;
+    if (pos > dict.len) return ZstdDecodeError.TruncatedInput;
+
+    const ml_used: usize = try decodeFseTable(dict[pos..dict.len], 52, 9, *tbl);
+    pos += ml_used;
+    if (pos > dict.len) return ZstdDecodeError.TruncatedInput;
+
+    const ll_used: usize = try decodeFseTable(dict[pos..dict.len], 35, 9, *tbl);
+    pos += ll_used;
+    if (pos + 12 > dict.len) return ZstdDecodeError.TruncatedInput;
+
+    const rep0: u32 = readU32Le(dict, pos);
+    const rep1: u32 = readU32Le(dict, pos + 4);
+    const rep2: u32 = readU32Le(dict, pos + 8);
+    pos += 12;
+
+    const content: []const u8 = dict[pos..dict.len];
+    const clen_u64: u64 = @as(u64, @intCast(content.len));
+    if (rep0 == 0 || rep1 == 0 || rep2 == 0
+        || @as(u64, rep0) > clen_u64
+        || @as(u64, rep1) > clen_u64
+        || @as(u64, rep2) > clen_u64)
+    {
+        return ZstdDecodeError.CorruptHeader;
+    }
+    return ZstdParsedDict{
+        dict_id: dict_id,
+        rep_offsets: [rep0, rep1, rep2],
+        content: content,
+    };
+}
+
 /// Loads an optional Raw Content or Formatted (`0xEC30A437`) Zstandard dictionary into `ws`
 /// (RFC 8878 §5) and returns the dictionary history content slice.
 fn loadDictionaryForFrame(
@@ -1324,10 +1382,12 @@ pub fn zstdDecompressInto(
     return zstdDecompressWithDictInto(src, empty_dict, dst, ws);
 }
 
-/// Convenience allocator-backed Zstandard decompressor. Caller owns returned slice (`alloc.free`).
-pub fn zstdDecompress(
+/// Convenience allocator-backed Zstandard decompressor with optional Raw Content or Formatted dictionary.
+/// Caller owns returned slice (`alloc.free`).
+pub fn zstdDecompressWithDict(
     alloc: std.mem.Allocator,
     src: []const u8,
+    dict: []const u8,
     max_out_bytes: usize,
 ): []u8 ! ZstdDecodeError {
     if (src.len == 0 || max_out_bytes == 0) return ZstdDecodeError.TruncatedInput;
@@ -1349,7 +1409,7 @@ pub fn zstdDecompress(
     let ws: ZstdWorkspace = ZstdWorkspace.init(lit_buf);
 
     let out_buf: []u8 = alloc.alloc(u8, alloc_len) catch return ZstdDecodeError.OutOfMemory;
-    const written: usize = zstdDecompressInto(src, out_buf, *ws) catch |e| {
+    const written: usize = zstdDecompressWithDictInto(src, dict, out_buf, *ws) catch |e| {
         alloc.free(out_buf);
         return e;
     };
@@ -1364,167 +1424,12 @@ pub fn zstdDecompress(
     return shrunk;
 }
 
-// ============================================================================
-// 8. Pure-CP RFC 8878 Zstandard Frame Encoder (RLE / Raw Mixed Blocks + XXH64)
-//    Merged from legacy lib/pack/zstd_.cp
-// ============================================================================
-
-fn zstdEncAppendU8(out: *std.ArrayList(u8), alloc: std.mem.Allocator, v: u8): void ! ZstdDecodeError {
-    out.append(alloc, v) catch return ZstdDecodeError.OutOfMemory;
-}
-
-fn zstdEncAppendU16LE(out: *std.ArrayList(u8), alloc: std.mem.Allocator, v: u16): void ! ZstdDecodeError {
-    const buf: [2]u8 = [
-        @as(u8, @truncate(v & 0xFF)),
-        @as(u8, @truncate((v >> 8) & 0xFF)),
-    ];
-    out.appendSlice(alloc, buf[0..]) catch return ZstdDecodeError.OutOfMemory;
-}
-
-fn zstdEncAppendU24LE(out: *std.ArrayList(u8), alloc: std.mem.Allocator, v: u32): void ! ZstdDecodeError {
-    const buf: [3]u8 = [
-        @as(u8, @truncate(v & 0xFF)),
-        @as(u8, @truncate((v >> 8) & 0xFF)),
-        @as(u8, @truncate((v >> 16) & 0xFF)),
-    ];
-    out.appendSlice(alloc, buf[0..]) catch return ZstdDecodeError.OutOfMemory;
-}
-
-fn zstdEncAppendU32LE(out: *std.ArrayList(u8), alloc: std.mem.Allocator, v: u32): void ! ZstdDecodeError {
-    const buf: [4]u8 = [
-        @as(u8, @truncate(v & 0xFF)),
-        @as(u8, @truncate((v >> 8) & 0xFF)),
-        @as(u8, @truncate((v >> 16) & 0xFF)),
-        @as(u8, @truncate((v >> 24) & 0xFF)),
-    ];
-    out.appendSlice(alloc, buf[0..]) catch return ZstdDecodeError.OutOfMemory;
-}
-
-fn zstdEncAppendU64LE(out: *std.ArrayList(u8), alloc: std.mem.Allocator, v: u64): void ! ZstdDecodeError {
-    const buf: [8]u8 = [
-        @as(u8, @truncate(v & 0xFF)),
-        @as(u8, @truncate((v >> 8) & 0xFF)),
-        @as(u8, @truncate((v >> 16) & 0xFF)),
-        @as(u8, @truncate((v >> 24) & 0xFF)),
-        @as(u8, @truncate((v >> 32) & 0xFF)),
-        @as(u8, @truncate((v >> 40) & 0xFF)),
-        @as(u8, @truncate((v >> 48) & 0xFF)),
-        @as(u8, @truncate((v >> 56) & 0xFF)),
-    ];
-    out.appendSlice(alloc, buf[0..]) catch return ZstdDecodeError.OutOfMemory;
-}
-
-fn emitZstdBlockHeader(
-    out: *std.ArrayList(u8),
+/// Convenience allocator-backed Zstandard decompressor. Caller owns returned slice (`alloc.free`).
+pub fn zstdDecompress(
     alloc: std.mem.Allocator,
-    last: bool,
-    block_type: u32,
-    block_size: usize,
-): void ! ZstdDecodeError {
-    const last_bit: u32 = if (last) 1 else 0;
-    const header: u32 = last_bit | ((block_type & 3) << 1) | (@as(u32, @intCast(block_size)) << 3);
-    zstdEncAppendU24LE(out, alloc, header)?;
-}
-
-/// Pure-CP RFC 8878 Zstandard frame compressor (RLE + Raw mixed blocks + optional XXH64 checksum).
-/// Caller owns returned slice (`allocator.free`).
-pub fn zstdCompress(
-    allocator: std.mem.Allocator,
-    input: []const u8,
-    write_checksum: bool,
+    src: []const u8,
+    max_out_bytes: usize,
 ): []u8 ! ZstdDecodeError {
-    let out = std.ArrayList(u8).empty;
-    errdefer out.deinit(allocator);
-
-    // 1. Magic Number (0xFD2FB528)
-    zstdEncAppendU32LE(*out, allocator, ZSTD_DEC_MAGIC)?;
-
-    // 2. Frame Header Descriptor (Single_Segment = 1)
-    let fcs_flag: u8 = 0;
-    if (input.len < 256) {
-        fcs_flag = 0;
-    } else if (input.len <= 65791) {
-        fcs_flag = 1;
-    } else if (input.len <= 0xFFFFFFFF) {
-        fcs_flag = 2;
-    } else {
-        fcs_flag = 3;
-    }
-    const cksum_bit: u8 = if (write_checksum) 0x04 else 0x00;
-    const fhd: u8 = (fcs_flag << 6) | 0x20 | cksum_bit;
-    zstdEncAppendU8(*out, allocator, fhd)?;
-
-    // Frame_Content_Size
-    if (fcs_flag == 0) {
-        zstdEncAppendU8(*out, allocator, @as(u8, @intCast(input.len)))?;
-    } else if (fcs_flag == 1) {
-        zstdEncAppendU16LE(*out, allocator, @as(u16, @intCast(input.len - 256)))?;
-    } else if (fcs_flag == 2) {
-        zstdEncAppendU32LE(*out, allocator, @as(u32, @intCast(input.len)))?;
-    } else {
-        zstdEncAppendU64LE(*out, allocator, @as(u64, @intCast(input.len)))?;
-    }
-
-    // 3. Blocks (RLE for >= 16 repeated bytes, Raw otherwise)
-    if (input.len == 0) {
-        emitZstdBlockHeader(*out, allocator, true, 0, 0)?;
-    } else {
-        let pos: usize = 0;
-        let raw_start: usize = 0;
-
-        while (pos < input.len) {
-            let run_len: usize = 1;
-            const b = input[pos];
-            while (pos + run_len < input.len && input[pos + run_len] == b && run_len < ZSTD_MAX_BLOCK_BYTES) {
-                run_len += 1;
-            }
-
-            if (run_len >= 16) {
-                while (raw_start < pos) {
-                    let chunk = pos - raw_start;
-                    if (chunk > ZSTD_MAX_BLOCK_BYTES) {
-                        chunk = ZSTD_MAX_BLOCK_BYTES;
-                    }
-                    emitZstdBlockHeader(*out, allocator, false, 0, chunk)?;
-                    out.appendSlice(allocator, input[raw_start .. raw_start + chunk]) catch return ZstdDecodeError.OutOfMemory;
-                    raw_start += chunk;
-                }
-
-                const is_last = (pos + run_len == input.len);
-                emitZstdBlockHeader(*out, allocator, is_last, 1, run_len)?;
-                zstdEncAppendU8(*out, allocator, b)?;
-                pos += run_len;
-                raw_start = pos;
-            } else {
-                pos += 1;
-                if (pos - raw_start == ZSTD_MAX_BLOCK_BYTES) {
-                    const is_last = (pos == input.len);
-                    emitZstdBlockHeader(*out, allocator, is_last, 0, ZSTD_MAX_BLOCK_BYTES)?;
-                    out.appendSlice(allocator, input[raw_start .. pos]) catch return ZstdDecodeError.OutOfMemory;
-                    raw_start = pos;
-                }
-            }
-        }
-
-        if (raw_start < input.len) {
-            while (raw_start < input.len) {
-                let chunk = input.len - raw_start;
-                if (chunk > ZSTD_MAX_BLOCK_BYTES) {
-                    chunk = ZSTD_MAX_BLOCK_BYTES;
-                }
-                const is_last = (raw_start + chunk == input.len);
-                emitZstdBlockHeader(*out, allocator, is_last, 0, chunk)?;
-                out.appendSlice(allocator, input[raw_start .. raw_start + chunk]) catch return ZstdDecodeError.OutOfMemory;
-                raw_start += chunk;
-            }
-        }
-    }
-
-    // 4. Optional 32-bit XXH64 Content Checksum
-    if (write_checksum) {
-        const hash = xxhash64Zstd(input);
-        zstdEncAppendU32LE(*out, allocator, @as(u32, @truncate(hash & 0xFFFFFFFF)))?;
-    }
-
-    return out.toOwnedSlice(allocator) catch return ZstdDecodeError.OutOfMemory;
+    const empty_dict: []const u8 = "";
+    return zstdDecompressWithDict(alloc, src, empty_dict, max_out_bytes);
 }

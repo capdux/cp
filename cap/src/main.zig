@@ -4434,14 +4434,15 @@ fn handleFuzz(allocator: std.mem.Allocator, args: []const []const u8) !void {
 
 fn handleTestWithFuzz(allocator: std.mem.Allocator, args: []const []const u8, default_fuzz: bool) !void {
     var fuzz_opts = FuzzOptions{ .is_fuzz = default_fuzz };
-    var test_target: []const u8 = "test";
+    var test_targets: std.ArrayList([]const u8) = .empty;
+    defer test_targets.deinit(allocator);
 
     var i: usize = 0;
     while (i < args.len) : (i += 1) {
         const arg = args[i];
         if (std.mem.eql(u8, arg, "-h") or std.mem.eql(u8, arg, "--help")) {
             std.debug.print(
-                \\Usage: cap test [dir|file] [options]
+                \\Usage: cap test [dir|file ...] [options]
                 \\
                 \\Run CP (.cp) and native frontend JS/TS test suites.
                 \\Default directory: test/
@@ -4507,8 +4508,12 @@ fn handleTestWithFuzz(allocator: std.mem.Allocator, args: []const []const u8, de
             fuzz_opts.is_fuzz = true;
             fuzz_opts.repro = arg["--repro=".len..];
         } else if (!std.mem.startsWith(u8, arg, "-")) {
-            test_target = arg;
+            try test_targets.append(allocator, arg);
         }
+    }
+
+    if (test_targets.items.len == 0) {
+        try test_targets.append(allocator, "test");
     }
 
     if (!fuzz_opts.json_output) {
@@ -4535,30 +4540,69 @@ fn handleTestWithFuzz(allocator: std.mem.Allocator, args: []const []const u8, de
         }
     }
 
-    const stat = fs_shim.cwd().statFile(test_target) catch {
-        if (fuzz_opts.json_output) {
-            try writeTestJsonReport(allocator, 0, 0, 0, 0, &.{});
-        } else {
-            std.debug.print("Error: Test target '{s}' not found.\n", .{test_target});
-        }
-        return;
-    };
-
     var test_files: std.ArrayList([]const u8) = .empty;
     defer {
         for (test_files.items) |f| allocator.free(f);
         test_files.deinit(allocator);
     }
 
-    if (stat.kind == .directory) {
-        try collectTestFiles(allocator, test_target, &test_files);
-        std.mem.sort([]const u8, test_files.items, {}, struct {
-            fn lessThan(_: void, a: []const u8, b: []const u8) bool {
-                return std.mem.order(u8, a, b) == .lt;
+    var seen = std.StringHashMap(void).init(allocator);
+    defer seen.deinit();
+
+    const normalizeDedupKey = struct {
+        fn call(p: []const u8) []const u8 {
+            var s = p;
+            while (std.mem.startsWith(u8, s, "./")) {
+                s = s[2..];
             }
-        }.lessThan);
-    } else if (std.mem.endsWith(u8, test_target, ".cp") or @import("js_test_runner.zig").isFrontendExtension(test_target)) {
-        try test_files.append(allocator, try allocator.dupe(u8, test_target));
+            return s;
+        }
+    }.call;
+
+    for (test_targets.items) |target| {
+        const stat = fs_shim.cwd().statFile(target) catch {
+            if (fuzz_opts.json_output) {
+                try writeTestJsonReport(allocator, 0, 0, 0, 0, &.{});
+            } else {
+                std.debug.print("Error: Test target '{s}' not found.\n", .{target});
+            }
+            return;
+        };
+
+        if (stat.kind == .directory) {
+            var dir_files: std.ArrayList([]const u8) = .empty;
+            var moved_count: usize = 0;
+            defer {
+                for (dir_files.items[moved_count..]) |f| allocator.free(f);
+                dir_files.deinit(allocator);
+            }
+            try collectTestFiles(allocator, target, &dir_files);
+            std.mem.sort([]const u8, dir_files.items, {}, struct {
+                fn lessThan(_: void, a: []const u8, b: []const u8) bool {
+                    return std.mem.order(u8, a, b) == .lt;
+                }
+            }.lessThan);
+            for (dir_files.items) |f| {
+                const key = normalizeDedupKey(f);
+                if (!seen.contains(key)) {
+                    try seen.ensureUnusedCapacity(1);
+                    try test_files.append(allocator, f);
+                    seen.putAssumeCapacity(key, {});
+                } else {
+                    allocator.free(f);
+                }
+                moved_count += 1;
+            }
+        } else if (std.mem.endsWith(u8, target, ".cp") or @import("js_test_runner.zig").isFrontendExtension(target)) {
+            const key = normalizeDedupKey(target);
+            if (!seen.contains(key)) {
+                try seen.ensureUnusedCapacity(1);
+                const owned = try allocator.dupe(u8, target);
+                errdefer allocator.free(owned);
+                try test_files.append(allocator, owned);
+                seen.putAssumeCapacity(normalizeDedupKey(owned), {});
+            }
+        }
     }
 
     const discovered_total = test_files.items.len;
@@ -4580,10 +4624,14 @@ fn handleTestWithFuzz(allocator: std.mem.Allocator, args: []const []const u8, de
     if (test_files.items.len == 0) {
         if (fuzz_opts.json_output) {
             try writeTestJsonReport(allocator, 0, 0, 0, 0, &.{});
-        } else if (fuzz_opts.filter) |pat| {
-            std.debug.print("No test files matched filter '{s}' in '{s}' (scanned {d} file(s)).\n", .{ pat, test_target, discovered_total });
         } else {
-            std.debug.print("No test files found in '{s}'.\n", .{test_target});
+            const targets_desc = try std.mem.join(allocator, ", ", test_targets.items);
+            defer allocator.free(targets_desc);
+            if (fuzz_opts.filter) |pat| {
+                std.debug.print("No test files matched filter '{s}' in '{s}' (scanned {d} file(s)).\n", .{ pat, targets_desc, discovered_total });
+            } else {
+                std.debug.print("No test files found in '{s}'.\n", .{targets_desc});
+            }
         }
         return;
     }
