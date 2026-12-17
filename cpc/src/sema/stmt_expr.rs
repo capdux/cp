@@ -252,11 +252,20 @@ impl Analyzer {
                 self.analyze_block(&mut b)?;
                 self.exit_scope();
             }
+            Stmt::Defer(s) | Stmt::ErrDefer(s) => {
+                // `defer` / `errdefer` executes at scope or error exit, never inline:
+                // snapshot/restore moved_vars so cleanup moves do not poison happy-path uses.
+                let saved_moved = self.moved_vars.clone();
+                let res = self.analyze_stmt(s);
+                self.moved_vars = saved_moved;
+                res?;
+            }
             Stmt::If(i) => {
                 self.infer_type(&i.test)?;
                 self.analyze_expr(&i.test)?;
                 let not_null_vars = Self::extract_not_null_vars(&i.test);
                 let is_null_vars = Self::extract_is_null_vars(&i.test);
+                let old_moved = self.moved_vars.clone();
                 if let Some(cap) = &i.capture {
                     self.enter_scope();
                     self.define(
@@ -293,6 +302,14 @@ impl Analyzer {
                 } else {
                     self.analyze_stmt(&i.cons)?;
                 }
+                let moved_cons = self.moved_vars.clone();
+                self.moved_vars = old_moved.clone();
+                let mut post_moved = old_moved;
+                for v in moved_cons {
+                    if self.resolve(&v).is_some() {
+                        post_moved.insert(v);
+                    }
+                }
                 if let Some(alt) = &i.alt {
                     if !is_null_vars.is_empty() {
                         self.enter_scope();
@@ -314,7 +331,13 @@ impl Analyzer {
                     } else {
                         self.analyze_stmt(alt)?;
                     }
+                    for v in self.moved_vars.iter() {
+                        if self.resolve(v).is_some() {
+                            post_moved.insert(v.clone());
+                        }
+                    }
                 }
+                self.moved_vars = post_moved;
             }
             Stmt::While(w) => {
                 self.infer_type(&w.test)?;

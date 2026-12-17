@@ -406,6 +406,31 @@ impl Codegen {
                         }
                     }
                 }
+                let l_ty = self.infer_cp_type(&bin.left);
+                let r_ty = self.infer_cp_type(&bin.right);
+                let is_numeric_bin_op = matches!(
+                    bin.op,
+                    BinaryOp::Add
+                        | BinaryOp::Sub
+                        | BinaryOp::Mul
+                        | BinaryOp::Div
+                        | BinaryOp::Mod
+                        | BinaryOp::WrappingAdd
+                        | BinaryOp::WrappingSub
+                        | BinaryOp::WrappingMul
+                        | BinaryOp::SaturatingAdd
+                        | BinaryOp::SaturatingSub
+                        | BinaryOp::SaturatingMul
+                        | BinaryOp::BitAnd
+                        | BinaryOp::BitOr
+                        | BinaryOp::BitXor
+                        | BinaryOp::Eq
+                        | BinaryOp::NotEq
+                        | BinaryOp::Lt
+                        | BinaryOp::Gt
+                        | BinaryOp::LtEq
+                        | BinaryOp::GtEq
+                );
                 let is_null_cmp = matches!(&*bin.left, Expr::Lit(Lit::Null))
                     || matches!(&*bin.right, Expr::Lit(Lit::Null))
                     || matches!(&*bin.left, Expr::Ident(id) if id.sym == "null")
@@ -435,6 +460,18 @@ impl Codegen {
                         self.narrowed_null_vars.insert(l_id.unwrap());
                     }
                     code
+                } else if is_numeric_bin_op
+                    && Self::is_untyped_numeric_lit(&bin.right).is_none()
+                    && r_ty.as_ref().is_some_and(|t| {
+                        self.numeric_target_zig_type_for_if_lit(t, &bin.left)
+                            .is_some()
+                    })
+                {
+                    let target_zig_ty = self
+                        .numeric_target_zig_type_for_if_lit(r_ty.as_ref().unwrap(), &bin.left)
+                        .unwrap();
+                    self.generate_runtime_if_with_numeric_type(&bin.left, &target_zig_ty)
+                        .unwrap_or_else(|| self.generate_expr(&bin.left))
                 } else {
                     self.generate_expr(&bin.left)
                 };
@@ -460,8 +497,7 @@ impl Codegen {
                     self.narrowed_null_vars = old_narrowed;
                     code
                 } else if bin.op == BinaryOp::Assign {
-                    let lhs_target_ty = self.infer_cp_type(&bin.left);
-                    if let Some(ref target_ty) = lhs_target_ty {
+                    if let Some(ref target_ty) = l_ty {
                         if let Some(code) =
                             self.generate_expr_with_expected_fixed_array(&bin.right, target_ty)
                         {
@@ -470,17 +506,32 @@ impl Codegen {
                             self.generate_expr_with_expected_tuple(&bin.right, target_ty)
                         {
                             code
+                        } else if let Some(target_zig_ty) =
+                            self.numeric_target_zig_type_for_if_lit(target_ty, &bin.right)
+                        {
+                            self.generate_runtime_if_with_numeric_type(&bin.right, &target_zig_ty)
+                                .unwrap_or_else(|| self.generate_expr(&bin.right))
                         } else {
                             self.generate_expr(&bin.right)
                         }
                     } else {
                         self.generate_expr(&bin.right)
                     }
+                } else if is_numeric_bin_op
+                    && Self::is_untyped_numeric_lit(&bin.left).is_none()
+                    && l_ty.as_ref().is_some_and(|t| {
+                        self.numeric_target_zig_type_for_if_lit(t, &bin.right)
+                            .is_some()
+                    })
+                {
+                    let target_zig_ty = self
+                        .numeric_target_zig_type_for_if_lit(l_ty.as_ref().unwrap(), &bin.right)
+                        .unwrap();
+                    self.generate_runtime_if_with_numeric_type(&bin.right, &target_zig_ty)
+                        .unwrap_or_else(|| self.generate_expr(&bin.right))
                 } else {
                     self.generate_expr(&bin.right)
                 };
-                let l_ty = self.infer_cp_type(&bin.left);
-                let r_ty = self.infer_cp_type(&bin.right);
                 let are_both_numeric = match (&l_ty, &r_ty) {
                     (Some(t1), Some(t2)) => Self::is_numeric_type(t1) && Self::is_numeric_type(t2),
                     (Some(t1), None) => {

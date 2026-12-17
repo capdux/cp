@@ -362,3 +362,9 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 49b)
 - `lib/mem/paddingChecker.cp`、`lib/pkg/cacheDir.cp`、`lib/graph/octree.cp`、`lib/geo/olc.cp`、`lib/math/{ode,particle}.cp`、`lib/otlp/model.cp`、`lib/pgwire/{codec,stream,types}.cp` 与 9 个 `test_{octree,ode,olc,particle,openmetrics,otlp,pcf,pgwire,pkg_config_version}_production_deep.cp`：完成 `paddingChecker` Zig 0.17 `field_names`/`@FieldType` 迁移、`pgwire` 模块导入与 `PgTxStatus.fromByte` `static` 补齐、`pkg/cacheDir`/`octree`/`olc`/`ode`/`particle` 签名对齐，O/P 领域（Obs/OTLP/ONNX/OpenAPI/PGWire/PicoHTTP/Pkg）深度矩阵 **35/35 PASS**（原 24/35）。
+
+### 新增 (Added — 2026-12-18 Batch 49a)
+- `cap/test/testCpcErrdeferBorrowAndRuntimeIfLit.cp`：新增 `cpc` `defer`/`errdefer` 与 `if`/`else` 借用检查隔离（根治冷缓存 `lib/ds/radix.cp` `E0203`）及运行时 `if (cond) lit1 else lit2` 数值字面量自动定型永久回归测试（2/2 PASS）。
+
+### 修改 (Changed — 2026-12-18 Batch 49a)
+- `cpc/src/{sema/stmt_expr.rs,codegen/stmt.rs,codegen/expr/control.rs,codegen/expr/ops.rs}`（已同步 `cpc_dev` 并原子部署 Release `cpc`）：在 `defer`/`errdefer` 与 `if`/`else` 隔离 `moved_vars`/`var_borrow_sources`；新增 `generate_runtime_if_with_numeric_type` 为二元运算/复合赋值/变量声明中的运行时数值字面量 `if` 自动注入 `@as(T, ...)`。

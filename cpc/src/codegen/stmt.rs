@@ -44,6 +44,16 @@ impl Codegen {
         false
     }
 
+    fn stmt_always_exits(stmt: &Stmt) -> bool {
+        match stmt {
+            Stmt::Return(_) | Stmt::Break | Stmt::Continue => true,
+            Stmt::Block(b) | Stmt::UnsafeBlock(b) | Stmt::ArenaBlock(b) => {
+                b.body.last().is_some_and(Self::stmt_always_exits)
+            }
+            _ => false,
+        }
+    }
+
     pub(crate) fn generate_stmt(&mut self, stmt: &Stmt) {
         self.current_stmt_idx += 1;
         self.record_source_location(stmt.span());
@@ -185,8 +195,30 @@ impl Codegen {
                                 self.generate_expr_with_expected_fixed_array(init, &vty)
                             {
                                 arr_lit
+                            } else if let Some(target_zig_ty) =
+                                self.numeric_target_zig_type_for_if_lit(&vty, init)
+                            {
+                                self.generate_runtime_if_with_numeric_type(init, &target_zig_ty)
+                                    .unwrap_or_else(|| self.generate_expr(init))
                             } else {
                                 self.generate_expr(init)
+                            }
+                        } else if matches!(
+                            init,
+                            Expr::If {
+                                alt: Some(_),
+                                is_comptime: false,
+                                ..
+                            }
+                        ) {
+                            match Self::is_untyped_numeric_lit(init) {
+                                Some(true) => self
+                                    .generate_runtime_if_with_numeric_type(init, "f64")
+                                    .unwrap_or_else(|| self.generate_expr(init)),
+                                Some(false) => self
+                                    .generate_runtime_if_with_numeric_type(init, "i32")
+                                    .unwrap_or_else(|| self.generate_expr(init)),
+                                None => self.generate_expr(init),
                             }
                         } else {
                             self.generate_expr(init)
@@ -226,6 +258,7 @@ impl Codegen {
                     }
                     match &var.pat {
                         Pattern::Ident(ident) => {
+                            self.moved_vars.remove(&ident.sym);
                             if matches!(var.kind, crate::ast::VarDeclKind::Const) {
                                 self.const_vars.insert(ident.sym.clone());
                                 if let Expr::Builtin(call) = init {
@@ -1637,6 +1670,8 @@ impl Codegen {
                 }
                 self.current_scope_depth -= 1;
                 if let Some((l, v, d, c, bl, lr)) = saved_scope {
+                    self.moved_vars
+                        .retain(|k| k == "this" || k == "_" || l.contains_key(k));
                     self.locals = l;
                     self.var_cp_types = v;
                     self.var_scope_depth = d;
@@ -1683,6 +1718,8 @@ impl Codegen {
                 self.write_to_case("}");
                 self.current_scope_depth -= 1;
                 if let Some((l, v, d, c, bl, lr)) = saved_scope {
+                    self.moved_vars
+                        .retain(|k| k == "this" || k == "_" || l.contains_key(k));
                     self.locals = l;
                     self.var_cp_types = v;
                     self.var_scope_depth = d;
@@ -1708,20 +1745,41 @@ impl Codegen {
                 self.write_to_case(&format!("comptime {{\n{}\n}}", body_str));
             }
             Stmt::Defer(defer_stmt) => {
+                // `defer` executes at scope exit, never inline at declaration point:
+                // snapshot/restore borrow & move state so cleanup calls do not poison
+                // subsequent happy-path uses of the variable.
+                let saved_moved = self.moved_vars.clone();
+                let saved_borrows = self.var_borrow_sources.clone();
+                let saved_uninit = self.uninitialized_vars.clone();
                 self.write_to_case("defer {");
                 self.generate_stmt(defer_stmt);
                 self.write_to_case("}");
+                self.moved_vars = saved_moved;
+                self.var_borrow_sources = saved_borrows;
+                self.uninitialized_vars = saved_uninit;
             }
             Stmt::ErrDefer(errdefer_stmt) => {
+                // `errdefer` executes only on error return, never inline on the happy path:
+                // snapshot/restore borrow & move state so error-path cleanup (e.g. destroy/deinit)
+                // never marks variables moved on the normal continuation path.
+                let saved_moved = self.moved_vars.clone();
+                let saved_borrows = self.var_borrow_sources.clone();
+                let saved_uninit = self.uninitialized_vars.clone();
                 self.write_to_case("errdefer {");
                 self.generate_stmt(errdefer_stmt);
                 self.write_to_case("}");
+                self.moved_vars = saved_moved;
+                self.var_borrow_sources = saved_borrows;
+                self.uninitialized_vars = saved_uninit;
             }
             Stmt::If(i) => {
                 let not_null_vars = Self::extract_not_null_vars(&i.test);
                 let is_null_vars = Self::extract_is_null_vars(&i.test);
                 if i.is_comptime {
                     let test = self.generate_expr(&i.test);
+                    let old_moved = self.moved_vars.clone();
+                    let old_borrows = self.var_borrow_sources.clone();
+                    let outer_locals: HashSet<String> = self.locals.keys().cloned().collect();
                     self.write_to_case(&format!("if (comptime {}) {{", test));
                     self.indent();
                     let old_narrowed = self.narrowed_null_vars.clone();
@@ -1733,8 +1791,19 @@ impl Codegen {
                     } else {
                         self.generate_stmt(&i.cons);
                     }
+                    let moved_cons = self.moved_vars.clone();
+                    self.moved_vars = old_moved.clone();
+                    self.var_borrow_sources = old_borrows.clone();
                     self.narrowed_null_vars = old_narrowed.clone();
                     self.dedent();
+                    let mut post_moved = old_moved;
+                    if !Self::stmt_always_exits(&i.cons) {
+                        for v in moved_cons {
+                            if v == "this" || v == "_" || outer_locals.contains(&v) {
+                                post_moved.insert(v);
+                            }
+                        }
+                    }
                     if let Some(alt) = &i.alt {
                         self.write_to_case("} else {");
                         self.indent();
@@ -1746,15 +1815,27 @@ impl Codegen {
                         } else {
                             self.generate_stmt(alt);
                         }
+                        if !Self::stmt_always_exits(alt) {
+                            for v in self.moved_vars.iter() {
+                                if v == "this" || v == "_" || outer_locals.contains(v) {
+                                    post_moved.insert(v.clone());
+                                }
+                            }
+                        }
                         self.narrowed_null_vars = old_narrowed;
                         self.dedent();
                     }
+                    self.moved_vars = post_moved;
+                    self.var_borrow_sources = old_borrows;
                     self.write_to_case("}");
                     return;
                 }
                 let test = self.generate_expr(&i.test);
                 let old_uninit = self.uninitialized_vars.clone();
                 let old_narrowed = self.narrowed_null_vars.clone();
+                let old_moved = self.moved_vars.clone();
+                let old_borrows = self.var_borrow_sources.clone();
+                let outer_locals: HashSet<String> = self.locals.keys().cloned().collect();
                 if test == "true" && i.capture.is_none() {
                     self.narrowed_null_vars.extend(not_null_vars);
                     self.generate_stmt(&i.cons);
@@ -1889,6 +1970,17 @@ impl Codegen {
                     self.dedent();
                     let uninit_cons = self.uninitialized_vars.clone();
                     self.uninitialized_vars = old_uninit.clone();
+                    let moved_cons = self.moved_vars.clone();
+                    self.moved_vars = old_moved.clone();
+                    self.var_borrow_sources = old_borrows.clone();
+                    let mut post_moved = old_moved;
+                    if !Self::stmt_always_exits(&i.cons) {
+                        for v in moved_cons {
+                            if v == "this" || v == "_" || outer_locals.contains(&v) {
+                                post_moved.insert(v);
+                            }
+                        }
+                    }
 
                     if let Some(alt) = &i.alt {
                         self.write_to_case("} else {");
@@ -1925,6 +2017,13 @@ impl Codegen {
                         self.narrowed_null_vars = old_narrowed;
                         self.current_scope_depth -= 1;
                         self.dedent();
+                        if !Self::stmt_always_exits(alt) {
+                            for v in self.moved_vars.iter() {
+                                if v == "this" || v == "_" || outer_locals.contains(v) {
+                                    post_moved.insert(v.clone());
+                                }
+                            }
+                        }
                         let uninit_alt = self.uninitialized_vars.clone();
                         // Union of uninitialized variables
                         self.uninitialized_vars = uninit_cons;
@@ -1937,6 +2036,8 @@ impl Codegen {
                         self.uninitialized_vars = old_uninit;
                         self.uninitialized_vars.extend(uninit_cons);
                     }
+                    self.moved_vars = post_moved;
+                    self.var_borrow_sources = old_borrows;
                 }
             }
             Stmt::While(w) => {

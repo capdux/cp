@@ -2,6 +2,118 @@ use super::super::*;
 use std::fmt::Write;
 
 impl Codegen {
+    pub(crate) fn is_untyped_numeric_lit(expr: &Expr) -> Option<bool> {
+        match expr {
+            Expr::Lit(Lit::Float(_)) => Some(true),
+            Expr::Lit(Lit::Int(_)) => Some(false),
+            Expr::Neg(inner) => Self::is_untyped_numeric_lit(inner),
+            Expr::If {
+                cons,
+                alt: Some(alt),
+                is_comptime: false,
+                ..
+            } => match (
+                Self::is_untyped_numeric_lit(cons),
+                Self::is_untyped_numeric_lit(alt),
+            ) {
+                (Some(c_float), Some(a_float)) => Some(c_float || a_float),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
+    pub(crate) fn numeric_target_zig_type_for_if_lit(
+        &self,
+        ty: &Type,
+        if_expr: &Expr,
+    ) -> Option<String> {
+        if !matches!(
+            if_expr,
+            Expr::If {
+                alt: Some(_),
+                is_comptime: false,
+                ..
+            }
+        ) {
+            return None;
+        }
+        if !Self::is_numeric_type(ty) {
+            return None;
+        }
+        let is_float_lit = Self::is_untyped_numeric_lit(if_expr)?;
+        if is_float_lit && !matches!(ty, Type::F32 | Type::F64) {
+            return None;
+        }
+        Some(self.map_type(ty))
+    }
+
+    pub(crate) fn generate_runtime_if_with_numeric_type(
+        &mut self,
+        expr: &Expr,
+        target_zig_ty: &str,
+    ) -> Option<String> {
+        let Expr::If {
+            test,
+            cons,
+            alt: Some(alt),
+            is_comptime: false,
+            capture,
+            is_ptr_capture,
+            ..
+        } = expr
+        else {
+            return None;
+        };
+        Self::is_untyped_numeric_lit(cons)?;
+        Self::is_untyped_numeric_lit(alt)?;
+
+        let not_null_vars = Self::extract_not_null_vars(test);
+        let is_null_vars = Self::extract_is_null_vars(test);
+        let test_s = self.generate_expr(test);
+        let old_narrowed = self.narrowed_null_vars.clone();
+        let old_locals = self.locals.clone();
+        let old_block_locals = self.block_locals.clone();
+        let old_local_renames = self.local_renames.clone();
+        self.narrowed_null_vars.extend(not_null_vars);
+        let cap_zig = if let Some(cap) = capture {
+            self.locals.insert(cap.sym.clone(), "anytype".to_string());
+            self.block_locals.insert(cap.sym.clone());
+            Some(if cap.sym == "_" {
+                "_".to_string()
+            } else {
+                self.bind_local_zig_name(&cap.sym)
+            })
+        } else {
+            None
+        };
+        let cons_s = self
+            .generate_runtime_if_with_numeric_type(cons, target_zig_ty)
+            .unwrap_or_else(|| format!("@as({}, {})", target_zig_ty, self.generate_expr(cons)));
+        self.locals = old_locals;
+        self.block_locals = old_block_locals;
+        self.local_renames = old_local_renames;
+        self.narrowed_null_vars = old_narrowed.clone();
+        self.narrowed_null_vars.extend(is_null_vars);
+        let alt_s = self
+            .generate_runtime_if_with_numeric_type(alt, target_zig_ty)
+            .unwrap_or_else(|| self.generate_expr(alt));
+        self.narrowed_null_vars = old_narrowed;
+        let cap_s = if let Some(cap_z) = cap_zig {
+            if *is_ptr_capture {
+                format!(" |*{}|", cap_z)
+            } else {
+                format!(" |{}|", cap_z)
+            }
+        } else {
+            String::new()
+        };
+        Some(format!(
+            "(if ({}){} {} else {})",
+            test_s, cap_s, cons_s, alt_s
+        ))
+    }
+
     pub(crate) fn generate_expr_control(&mut self, expr: &Expr) -> String {
         match expr {
             Expr::OptMember(mem) => {

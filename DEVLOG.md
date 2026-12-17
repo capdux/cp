@@ -348,3 +348,8 @@
 
 - **思路**：清扫 35 个 O/P 领域深度套件（原 24/35 → **35/35 PASS**），完成 10 个标准库文件修复（含 `paddingChecker` Zig 0.17 `@typeInfo`/`@FieldType` 迁移、`pgwire` 3 文件、`pkg/cacheDir`、`octree`/`olc`/`ode`/`particle`/`otlp`）与 9 个测试套件对齐。
 - **验证**：35 个深度套件联合跑测 **35/35 PASS**（31.9s），已提交推送。
+
+## 2026-12-18 (Batch 49a) — `cpc` `defer`/`errdefer` 借用检查隔离 & 运行时 `if` 数值字面量定型
+
+- **思路**：在 `sema/stmt_expr.rs` 与 `codegen/stmt.rs` 对 `defer`/`errdefer` 快照恢复 `moved_vars` 并隔离 `if`/`else` 分支所有权状态，根治冷缓存编译 `lib/ds/radix.cp` 时的 `E0203` 误报；在 `control.rs`/`ops.rs`/`stmt.rs` 为运行时 `if (cond) lit1 else lit2` 自动注入目标数值 `@as(T, ...)`。
+- **验证**：Release `cpc` 原子部署生效，冷缓存全量编译 `testCpcErrdeferBorrowAndRuntimeIfLit.cp` (2/2) + `test_hive_array` (5/5) + `test_trie_radix` (5/5) 全绿，已提交推送。
