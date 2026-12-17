@@ -167,3 +167,10 @@
 - `cpc/src/parser/types.rs`（已同步 `cpc_dev` 并原子部署 Release `cpc`）：`parse_base_type` 支持 `[@sizeOf(T)]u8` 等以内置表达式开头的定长数组类型。
 - `lib/crypto/der.cp`、`lib/web/msgpackRpc.cp`、`cap/test/test_{der,msgpack_rpc}_production_deep.cp`：2/2（10/10 子测）全绿（Codec/Proto/CBOR/GraphQL/CSV 深度矩阵 **15/15 PASS**）。
 - `lib/bundler/`（11 文件：`changedFilt,chunkPlan,chunkRename,crossChunk,cssOrder,exportScan,graph,htmlScan,jsPostprocess,lazyExport,writePlan`）与 16 个 `test_{bundler,astar}_*_production_deep.cp`：修复 Zig 0.17 `ArrayListUnmanaged.empty`、指针解引用与错误联合签名，JS/Bundler/SourceMap/A* 深度矩阵 **35/35 PASS**（原 13/35）。
+
+### 新增 (Added — 2026-12-18 Batch 27)
+- `cap/test/testCpcIndexOfAndVecAliasEq.cp`：新增 `cpc` 结构体 `.indexOf()` 免拦截与 `@Vector` 类型别名 `==`/`!=` 原生比较永久回归测试（3/3 PASS）。
+
+### 修改 (Changed — 2026-12-18 Batch 27)
+- `cpc/src/codegen/{expr/call.rs,expr/ops.rs,mod.rs,types/infer_cp.rs}`（已同步 `cpc_dev` 并原子部署 Release `cpc`）：收窄 `.indexOf()` → `cp_index_of()` 重写守卫不拦截用户结构体方法，并完善顶层/局部 `@Vector` 类型别名的原生向量 `==`/`!=` 降级。
+- `cap/test/test_slab_pool_production_deep.cp`：修复过时测试语法与静态回调签名，`pool`/`queue`/`slab_pool` **3/3 PASS**。

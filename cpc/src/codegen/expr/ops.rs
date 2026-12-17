@@ -513,14 +513,30 @@ impl Codegen {
                         )
                 };
                 let is_vec_ty = |t_opt: &Option<Type>| -> bool {
-                    if let Some(Type::Ref(id)) = t_opt {
-                        if is_vec_name(&id.sym) {
-                            return true;
+                    let mut cur = t_opt.as_ref();
+                    let mut depth = 0;
+                    while let Some(ty) = cur {
+                        if depth > 8 {
+                            break;
                         }
-                        if let Some(ta) = self.type_aliases.get(&id.sym) {
-                            if let Type::Ref(tid) = &ta.target_ty {
-                                return is_vec_name(&tid.sym);
+                        depth += 1;
+                        match ty {
+                            Type::BorrowType { inner, .. }
+                            | Type::RawPtr { inner, .. }
+                            | Type::Shared(inner) => {
+                                cur = Some(inner);
                             }
+                            Type::Ref(id) => {
+                                if is_vec_name(&id.sym) {
+                                    return true;
+                                }
+                                if let Some(ta) = self.type_aliases.get(&id.sym) {
+                                    cur = Some(&ta.target_ty);
+                                } else {
+                                    return false;
+                                }
+                            }
+                            _ => return false,
                         }
                     }
                     false
@@ -543,7 +559,12 @@ impl Codegen {
                                 ty: Type::Ref(id), ..
                             } = &call.args[0]
                             {
-                                if is_vec_name(&id.sym) {
+                                if is_vec_ty(&Some(Type::Ref(id.clone()))) {
+                                    return true;
+                                }
+                            }
+                            if let Expr::Ident(id) = &call.args[0] {
+                                if is_vec_ty(&Some(Type::Ref(id.clone()))) {
                                     return true;
                                 }
                             }

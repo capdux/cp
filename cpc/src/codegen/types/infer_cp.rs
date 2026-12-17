@@ -1416,6 +1416,7 @@ impl Codegen {
                 if call.name == "@as" && !call.args.is_empty() {
                     match &call.args[0] {
                         Expr::TypeVal { ty, .. } => return Some(ty.clone()),
+                        Expr::Ident(id) => return Some(Type::Ref(id.clone())),
                         Expr::Builtin(inner) if inner.name == "@Vector" => {
                             return Some(Type::Ref(Ident {
                                 span: call.span,

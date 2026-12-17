@@ -133,3 +133,8 @@
 
 - **思路**：在 `cpc/src/parser/types.rs` 补齐 `[@sizeOf(T)]u8` 定长数组解析并清零 `der`/`msgpackRpc`（15/15）；同步清扫加固 Bundler/JS/SourceMap/A* 35 个深度套件（35/35 全绿）。
 - **验证**：Release `cpc` 原子部署生效，`test_{der,msgpack_rpc}` **2/2 PASS** + Bundler/JS/SourceMap/A* **35/35 PASS**，已提交推送。
+
+## 2026-12-18 (Batch 27) — `cpc` `.indexOf()` 守卫 + `@Vector` 别名 `==` 修复 & Pool/Queue (3/3)
+
+- **思路**：根治 `cpc` 误将结构体 `.indexOf()` 拦截为 `cp_index_of` 与 `@Vector` 类型别名 `==`/`!=` 标量化两项缺陷；清扫 `pool`/`queue`/`slab_pool`（3/3 全绿）。
+- **验证**：Release `cpc` 原子部署生效，`testCpcIndexOfAndVecAliasEq.cp` **3/3 PASS** + `pool`/`queue`/`slab_pool` **3/3 PASS**，已提交推送。

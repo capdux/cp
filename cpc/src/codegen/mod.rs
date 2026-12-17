@@ -741,6 +741,45 @@ impl Codegen {
                                     self.error_sets.insert(id.sym.clone(), Vec::new());
                                 }
                             }
+                        } else if let Some(Expr::Builtin(call)) = &v.init {
+                            if call.name == "@Vector" && call.args.len() == 2 {
+                                let n_str = self.generate_expr(&call.args[0]);
+                                let el_str = self.generate_expr(&call.args[1]);
+                                self.type_aliases.insert(
+                                    id.sym.clone(),
+                                    TypeAliasDecl {
+                                        span: v.span,
+                                        ident: id.clone(),
+                                        target_ty: Type::Ref(Ident {
+                                            span: v.span,
+                                            sym: format!("@Vector({},{})", n_str, el_str),
+                                        }),
+                                        is_pub: v.is_pub,
+                                    },
+                                );
+                            }
+                        } else if let Some(Expr::TypeVal { ty: alias_ty, .. }) = &v.init {
+                            self.type_aliases.insert(
+                                id.sym.clone(),
+                                TypeAliasDecl {
+                                    span: v.span,
+                                    ident: id.clone(),
+                                    target_ty: alias_ty.clone(),
+                                    is_pub: v.is_pub,
+                                },
+                            );
+                        } else if let Some(Expr::Ident(cid)) = &v.init {
+                            if self.type_aliases.contains_key(&cid.sym) {
+                                self.type_aliases.insert(
+                                    id.sym.clone(),
+                                    TypeAliasDecl {
+                                        span: v.span,
+                                        ident: id.clone(),
+                                        target_ty: Type::Ref(cid.clone()),
+                                        is_pub: v.is_pub,
+                                    },
+                                );
+                            }
                         }
                     }
                     if !v.is_extern

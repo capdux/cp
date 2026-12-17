@@ -4,7 +4,7 @@ import cap from "cap";
 import { test, expect_eq } from "cap:test";
 import { SlabPool, Handle, SlabError } from "cap:db";
 
-test "slab_pool O(1) sequential insert and PoolFull" {
+fn testSequentialInsertAndPoolFull(): ! {
     let pool = SlabPool(u64).init(std.testing.allocator, 3)?;
     defer pool.deinit();
 
@@ -25,16 +25,15 @@ test "slab_pool O(1) sequential insert and PoolFull" {
     expect_eq(pool.getConst(h1)?, @as(u64, 250));
 
     let full_hit = false;
-    if (_ := pool.insert(400)) {
-        full_hit = false;
-    } else (err) {
-        expect_eq(err, SlabError.PoolFull);
-        full_hit = true;
-    }
+    * = pool.insert(400) catch |e| {
+        if (std.mem.eql(u8, @errorName(e), "PoolFull")) {
+            full_hit = true;
+        }
+    };
     expect_eq(full_hit, true);
 }
 
-test "slab_pool middle slot remove and reuse increments generation" {
+fn testMiddleSlotRemoveAndReuseGeneration(): ! {
     let pool = SlabPool(i32).init(std.testing.allocator, 4)?;
     defer pool.deinit();
 
@@ -56,7 +55,7 @@ test "slab_pool middle slot remove and reuse increments generation" {
     expect_eq(pool.getConst(reused)?, @as(i32, 99));
 }
 
-test "slab_pool StaleHandle blocks ABA access and InvalidHandle checks" {
+fn testStaleHandleAndInvalidHandleChecks(): ! {
     let pool = SlabPool(u32).init(std.testing.allocator, 2)?;
     defer pool.deinit();
 
@@ -69,36 +68,33 @@ test "slab_pool StaleHandle blocks ABA access and InvalidHandle checks" {
     expect_eq(old_h.eql(new_h), false);
 
     let stale_get_blocked = false;
-    if (_ := pool.get(old_h)) {
-        stale_get_blocked = false;
-    } else (err) {
-        expect_eq(err, SlabError.StaleHandle);
-        stale_get_blocked = true;
-    }
+    * = pool.get(old_h) catch |e| {
+        if (std.mem.eql(u8, @errorName(e), "StaleHandle")) {
+            stale_get_blocked = true;
+        }
+    };
     expect_eq(stale_get_blocked, true);
 
     let stale_remove_blocked = false;
-    if (_ := pool.remove(old_h)) {
-        stale_remove_blocked = false;
-    } else (err) {
-        expect_eq(err, SlabError.StaleHandle);
-        stale_remove_blocked = true;
-    }
+    * = pool.remove(old_h) catch |e| {
+        if (std.mem.eql(u8, @errorName(e), "StaleHandle")) {
+            stale_remove_blocked = true;
+        }
+    };
     expect_eq(stale_remove_blocked, true);
 
     const bad_h = Handle { index: 99, generation: 1 };
     expect_eq(pool.isValid(bad_h), false);
     let invalid_blocked = false;
-    if (_ := pool.getConst(bad_h)) {
-        invalid_blocked = false;
-    } else (err) {
-        expect_eq(err, SlabError.InvalidHandle);
-        invalid_blocked = true;
-    }
+    * = pool.getConst(bad_h) catch |e| {
+        if (std.mem.eql(u8, @errorName(e), "InvalidHandle")) {
+            invalid_blocked = true;
+        }
+    };
     expect_eq(invalid_blocked, true);
 }
 
-test "slab_pool forEachActive and reset" {
+fn testForEachActiveAndReset(): ! {
     let pool = SlabPool(u64).init(std.testing.allocator, 5)?;
     defer pool.deinit();
 
@@ -114,7 +110,7 @@ test "slab_pool forEachActive and reset" {
     let ctx = SumCtx { total: 0, count: 0 };
 
     const visitor = struct {
-        fn visit(c: *SumCtx, _: Handle, val: *u64) {
+        static fn visit(c: *SumCtx, _: Handle, val: *u64) {
             c.total += val.*;
             c.count += 1;
         }
@@ -134,7 +130,7 @@ test "slab_pool forEachActive and reset" {
     expect_eq(pool.getConst(h_after)?, @as(u64, 777));
 }
 
-test "slab_pool dynamic cap.slab_pool mount and zero-leak" {
+fn testDynamicCapDbSlabPoolMount(): ! {
     let pool = cap.db.SlabPool(i64).init(std.testing.allocator, 4)?;
     defer pool.deinit();
 
@@ -148,4 +144,22 @@ test "slab_pool dynamic cap.slab_pool mount and zero-leak" {
     expect_eq(h2.index, h0.index);
     expect_eq(pool.getConst(h2)?, @as(i64, 9012));
     expect_eq(pool.len(), @as(usize, 2));
+}
+
+fn main() {
+    test("1. slab_pool O(1) sequential insert and PoolFull", () => {
+        testSequentialInsertAndPoolFull()?;
+    });
+    test("2. slab_pool middle slot remove and reuse increments generation", () => {
+        testMiddleSlotRemoveAndReuseGeneration()?;
+    });
+    test("3. slab_pool StaleHandle blocks ABA access and InvalidHandle checks", () => {
+        testStaleHandleAndInvalidHandleChecks()?;
+    });
+    test("4. slab_pool forEachActive and reset", () => {
+        testForEachActiveAndReset()?;
+    });
+    test("5. slab_pool dynamic cap.db.SlabPool mount and zero-leak", () => {
+        testDynamicCapDbSlabPoolMount()?;
+    });
 }

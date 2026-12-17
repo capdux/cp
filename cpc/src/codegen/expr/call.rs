@@ -571,10 +571,61 @@ impl Codegen {
                         }
                         return format!("{}.{}({})", obj, prop, args_code.join(", "));
                     } else if prop == "indexOf" && call.args.len() == 1 {
-                        self.check_read_allowed(&mem.obj);
-                        let obj = self.generate_expr(&mem.obj);
-                        let arg = self.generate_expr(&call.args[0]);
-                        return format!("cp_index_of({}, {})", obj, arg);
+                        let is_string_or_seq_receiver =
+                            matches!(&*mem.obj, Expr::Lit(Lit::Str(_)) | Expr::Template(_))
+                                || matches!(
+                                    &raw_obj_ty,
+                                    Some(Type::String)
+                                        | Some(Type::Array(_))
+                                        | Some(Type::SentinelSlice(_, _))
+                                        | Some(Type::FixedArray(_, _))
+                                )
+                                || matches!(
+                                    &raw_obj_ty,
+                                    Some(Type::Ref(id)) if {
+                                        let base = id.sym.split('<').next().unwrap_or(&id.sym);
+                                        matches!(
+                                            base,
+                                            "string"
+                                                | "String"
+                                                | "[]const u8"
+                                                | "[]u8"
+                                                | "Array"
+                                                | "ArrayList"
+                                                | "Vec"
+                                                | "List"
+                                        )
+                                    }
+                                );
+                        let is_type_or_user_struct = !is_string_or_seq_receiver
+                            && (match &*mem.obj {
+                                Expr::Ident(id) => {
+                                    self.class_defs.contains_key(&id.sym)
+                                        || self.enum_defs.contains_key(&id.sym)
+                                        || (!self.var_cp_types.contains_key(&id.sym)
+                                            && id
+                                                .sym
+                                                .chars()
+                                                .next()
+                                                .map_or(false, |c| c.is_uppercase()))
+                                }
+                                _ => false,
+                            } || match &raw_obj_ty {
+                                Some(Type::Ref(id)) => {
+                                    let base = id.sym.split('<').next().unwrap_or(&id.sym);
+                                    self.class_defs.contains_key(base)
+                                        || self.enum_defs.contains_key(base)
+                                        || self.lookup_method(base, "indexOf").is_some()
+                                        || base.chars().next().map_or(false, |c| c.is_uppercase())
+                                }
+                                _ => false,
+                            });
+                        if !is_type_or_user_struct {
+                            self.check_read_allowed(&mem.obj);
+                            let obj = self.generate_expr(&mem.obj);
+                            let arg = self.generate_expr(&call.args[0]);
+                            return format!("cp_index_of({}, {})", obj, arg);
+                        }
                     } else if prop == "lastIndexOf" && call.args.len() == 1 {
                         self.check_read_allowed(&mem.obj);
                         let obj = self.generate_expr(&mem.obj);
