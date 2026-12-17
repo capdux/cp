@@ -354,8 +354,13 @@ impl Codegen {
                     return "&.{}".to_string();
                 }
                 let mut s = String::from(".{ ");
+                let mut first_elem_code = String::new();
                 for (idx, item) in items.iter().enumerate() {
-                    s.push_str(&self.generate_expr(item));
+                    let elem_code = self.generate_expr(item);
+                    if idx == 0 {
+                        first_elem_code = elem_code.clone();
+                    }
+                    s.push_str(&elem_code);
                     if idx < items.len() - 1 {
                         s.push_str(", ");
                     }
@@ -366,8 +371,29 @@ impl Codegen {
                 } else if !items.is_empty() {
                     let elem_zig_ty = self
                         .infer_cp_type(&items[0])
+                        .filter(|t| !matches!(t, Type::Any))
                         .map(|t| self.map_type(&t))
-                        .unwrap_or_else(|| "i32".to_string());
+                        .unwrap_or_else(|| {
+                            let is_int_lit = matches!(&items[0], Expr::Lit(Lit::Int(_)))
+                                || matches!(
+                                    &items[0],
+                                    Expr::Neg(inner) | Expr::BitNot(inner)
+                                        if matches!(&**inner, Expr::Lit(Lit::Int(_)))
+                                );
+                            let is_float_lit = matches!(&items[0], Expr::Lit(Lit::Float(_)))
+                                || matches!(
+                                    &items[0],
+                                    Expr::Neg(inner)
+                                        if matches!(&**inner, Expr::Lit(Lit::Float(_)))
+                                );
+                            if is_int_lit {
+                                "i32".to_string()
+                            } else if is_float_lit {
+                                "f32".to_string()
+                            } else {
+                                format!("@TypeOf({})", first_elem_code)
+                            }
+                        });
                     format!("cp_array_lit({}, &{})", elem_zig_ty, s)
                 } else {
                     s

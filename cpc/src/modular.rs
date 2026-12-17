@@ -547,6 +547,36 @@ fn get_or_parse_module<'a>(
     Ok(parsed_modules.get(abs_path).unwrap())
 }
 
+fn decl_name(d: &Decl) -> Option<&str> {
+    match d {
+        Decl::Func(f) => Some(f.ident.sym.as_str()),
+        Decl::Class(c) => Some(c.ident.sym.as_str()),
+        Decl::Enum(e) => Some(e.ident.sym.as_str()),
+        Decl::Trait(t) => Some(t.ident.sym.as_str()),
+        Decl::ErrorSet(es) => Some(es.ident.sym.as_str()),
+        Decl::TypeAlias(ta) => Some(ta.ident.sym.as_str()),
+        Decl::Dec(dec) => Some(dec.ident.sym.as_str()),
+        Decl::Macro(m) => Some(m.ident.sym.as_str()),
+        Decl::Meta(m) => Some(m.ident.sym.as_str()),
+        _ => None,
+    }
+}
+
+fn set_decl_name(d: &mut Decl, name: String) {
+    match d {
+        Decl::Func(f) => f.ident.sym = name,
+        Decl::Class(c) => c.ident.sym = name,
+        Decl::Enum(e) => e.ident.sym = name,
+        Decl::Trait(t) => t.ident.sym = name,
+        Decl::ErrorSet(es) => es.ident.sym = name,
+        Decl::TypeAlias(ta) => ta.ident.sym = name,
+        Decl::Dec(dec) => dec.ident.sym = name,
+        Decl::Macro(m) => m.ident.sym = name,
+        Decl::Meta(m) => m.ident.sym = name,
+        _ => {}
+    }
+}
+
 fn collect_exported_env_from_module(
     target_abs: &Path,
     wanted_names: Option<&HashSet<String>>,
@@ -572,19 +602,7 @@ fn collect_exported_env_from_module(
     for item in &module.body {
         match item {
             ModuleItem::Decl(d) => {
-                let name_opt = match d {
-                    Decl::Func(f) => Some(f.ident.sym.as_str()),
-                    Decl::Class(c) => Some(c.ident.sym.as_str()),
-                    Decl::Enum(e) => Some(e.ident.sym.as_str()),
-                    Decl::Trait(t) => Some(t.ident.sym.as_str()),
-                    Decl::ErrorSet(es) => Some(es.ident.sym.as_str()),
-                    Decl::TypeAlias(ta) => Some(ta.ident.sym.as_str()),
-                    Decl::Dec(dec) => Some(dec.ident.sym.as_str()),
-                    Decl::Macro(m) => Some(m.ident.sym.as_str()),
-                    Decl::Meta(m) => Some(m.ident.sym.as_str()),
-                    _ => None,
-                };
-                if let Some(n) = name_opt {
+                if let Some(n) = decl_name(d) {
                     if allow(n) {
                         env.decls.push(d.clone());
                     } else if let Decl::ErrorSet(es) = d {
@@ -625,46 +643,114 @@ fn collect_exported_env_from_module(
                                 )?;
                             } else {
                                 let mut sub_wanted = HashSet::new();
-                                let mut renamed_exports: Vec<(String, String)> = Vec::new();
+                                let mut local_to_exported: HashMap<String, Vec<String>> =
+                                    HashMap::new();
+                                let mut has_renames = false;
                                 for sp in &exp.specifiers {
                                     if allow(&sp.exported.sym) {
                                         sub_wanted.insert(sp.local.sym.clone());
+                                        local_to_exported
+                                            .entry(sp.local.sym.clone())
+                                            .or_default()
+                                            .push(sp.exported.sym.clone());
                                         if sp.exported.sym != sp.local.sym {
-                                            renamed_exports.push((
-                                                sp.local.sym.clone(),
-                                                sp.exported.sym.clone(),
-                                            ));
+                                            has_renames = true;
                                         }
                                     }
                                 }
                                 if !sub_wanted.is_empty() {
-                                    collect_exported_env_from_module(
-                                        sub_abs,
-                                        Some(&sub_wanted),
-                                        nodes,
-                                        parsed_modules,
-                                        visited,
-                                        env,
-                                    )?;
-                                    for (orig, alias) in renamed_exports {
-                                        let found_es = env
-                                            .decls
-                                            .iter()
-                                            .find_map(|d| match d {
-                                                Decl::ErrorSet(es) if es.ident.sym == orig => {
-                                                    Some(es.clone())
+                                    if !has_renames {
+                                        collect_exported_env_from_module(
+                                            sub_abs,
+                                            Some(&sub_wanted),
+                                            nodes,
+                                            parsed_modules,
+                                            visited,
+                                            env,
+                                        )?;
+                                    } else {
+                                        let mut sub_env = ImportedEnv::default();
+                                        let mut sub_visited = HashSet::new();
+                                        collect_exported_env_from_module(
+                                            sub_abs,
+                                            Some(&sub_wanted),
+                                            nodes,
+                                            parsed_modules,
+                                            &mut sub_visited,
+                                            &mut sub_env,
+                                        )?;
+                                        for d in sub_env.decls {
+                                            if let Some(orig) = decl_name(&d) {
+                                                if let Some(aliases) = local_to_exported.get(orig) {
+                                                    for alias in aliases {
+                                                        if alias == orig {
+                                                            env.decls.push(d.clone());
+                                                        } else {
+                                                            let mut renamed = d.clone();
+                                                            set_decl_name(
+                                                                &mut renamed,
+                                                                alias.clone(),
+                                                            );
+                                                            env.decls.push(renamed);
+                                                        }
+                                                    }
+                                                } else {
+                                                    env.decls.push(d);
                                                 }
-                                                _ => None,
-                                            })
-                                            .or_else(|| {
-                                                env.extra_error_sets
-                                                    .iter()
-                                                    .find(|es| es.ident.sym == orig)
-                                                    .cloned()
-                                            });
-                                        if let Some(mut es) = found_es {
-                                            es.ident.sym = alias;
-                                            env.extra_error_sets.push(es);
+                                            } else {
+                                                env.decls.push(d);
+                                            }
+                                        }
+                                        for v in sub_env.vars {
+                                            if let Pattern::Ident(ref id) = v.pat {
+                                                if let Some(aliases) =
+                                                    local_to_exported.get(&id.sym)
+                                                {
+                                                    for alias in aliases {
+                                                        if alias == &id.sym {
+                                                            env.vars.push(v.clone());
+                                                        } else {
+                                                            let mut renamed = v.clone();
+                                                            if let Pattern::Ident(ref mut rid) =
+                                                                renamed.pat
+                                                            {
+                                                                rid.sym = alias.clone();
+                                                            }
+                                                            env.vars.push(renamed);
+                                                        }
+                                                    }
+                                                } else {
+                                                    env.vars.push(v);
+                                                }
+                                            } else {
+                                                env.vars.push(v);
+                                            }
+                                        }
+                                        for zg in sub_env.zig_globals {
+                                            if let Some(aliases) = local_to_exported.get(&zg) {
+                                                for alias in aliases {
+                                                    env.zig_globals.push(alias.clone());
+                                                }
+                                            } else {
+                                                env.zig_globals.push(zg);
+                                            }
+                                        }
+                                        for es in sub_env.extra_error_sets {
+                                            if let Some(aliases) =
+                                                local_to_exported.get(&es.ident.sym)
+                                            {
+                                                for alias in aliases {
+                                                    if alias == &es.ident.sym {
+                                                        env.extra_error_sets.push(es.clone());
+                                                    } else {
+                                                        let mut renamed = es.clone();
+                                                        renamed.ident.sym = alias.clone();
+                                                        env.extra_error_sets.push(renamed);
+                                                    }
+                                                }
+                                            } else {
+                                                env.extra_error_sets.push(es);
+                                            }
                                         }
                                     }
                                 }

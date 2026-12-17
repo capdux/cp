@@ -198,3 +198,8 @@
 
 - **思路**：清扫 BACnet/CAN/CoAP/DNP3/Modbus/NMEA 与 GeoJSON/GPX/KML/WKT/KdTree/QuadTree/RTree/Delaunay/Voronoi 共 15 个深度套件（原 5/15 → **15/15 PASS**），修复 4 个标准库文件与 8 个测试套件。
 - **验证**：15 个深度套件联合跑测 **15/15 PASS**（11.38s），已提交推送。
+
+## 2026-12-18 (Batch 34a) — `cpc` 重导出别名隔离 & 无类型数组字面量 `@TypeOf(...)` 推断修复
+
+- **思路**：在 `modular.rs` 对带别名的 `export { local as alias }` 使用独立子环境按别名重映射全部声明，根治 `cap:graph` 等桶文件重导出覆盖同名符号；在 `codegen/expr/mod.rs` 将未知非字面量元素类型的 `cp_array_lit` 从硬编码 `i32` 改为编译期零开销 `@TypeOf(elem0)`。
+- **验证**：Release `cpc` 原子部署生效，`testCpcReExportAliasAndArrayElemType.cp` (2/2) + `test_graph` (5/5) + `test_mcp` (5/5) 全绿，已提交推送。

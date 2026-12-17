@@ -227,3 +227,9 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 34b)
 - `lib/geo/{gpx,wkt}.cp`、`lib/graph/delaunay.cp`、`lib/ds/quadtree.cp` 与 8 个 `test_{can,dnp3,nmea,coap,delaunay,kdtree,quadtree,rtree}_production_deep.cp`：修复 `gpx` 空切片类型、`wkt` 嵌套结构体提升、`delaunay` 可变切片签名、`quadtree` `[4]usize` 赋值与 DNP3 IEEE 1815 CRC-16 向量，IoT/工业协议/地理空间深度矩阵 **15/15 PASS**（原 5/15）。
+
+### 新增 (Added — 2026-12-18 Batch 34a)
+- `cap/test/testCpcReExportAliasAndArrayElemType.cp`：新增 `cpc` 重导出别名隔离（`export { local as alias }`）与无类型数组字面量 `@TypeOf(...)` 元素推断永久回归测试（2/2 PASS）。
+
+### 修改 (Changed — 2026-12-18 Batch 34a)
+- `cpc/src/{modular.rs,codegen/expr/mod.rs}`（已同步 `cpc_dev` 并原子部署 Release `cpc`）：`collect_exported_env_from_module` 为带别名的重导出隔离收集并按导出别名重映射全部符号，避免覆盖同名未别名导出；无类型 `Expr::Array` 无法静态推断非字面量元素类型时发射 `@TypeOf(elem0)` 替代硬编码 `i32`。
