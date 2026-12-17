@@ -23,11 +23,11 @@ test("1. Default config, file stem dot-sanitization & CSS identifier validation"
 
     let buf: [64]u8 = [0; 64];
     let s: []u8 = buf[0..];
-    if (stem := extractFileStemSanitized("src/components/Button.module.css", *s)) {
+    if (stem := extractFileStemSanitized("src/components/Button.module.css", s)) {
         expect_eq(std.mem.eql(u8, stem, "Button-module"), true);
     } else { expect_eq(true, false); }
 
-    if (stem2 := extractFileStemSanitized("C:\\ui\\App.v2.module.scss", *s)) {
+    if (stem2 := extractFileStemSanitized("C:\\ui\\App.v2.module.scss", s)) {
         expect_eq(std.mem.eql(u8, stem2, "App-v2-module"), true);
     } else { expect_eq(true, false); }
 
@@ -45,8 +45,8 @@ test("2. Deterministic computeModuleHash & at_start leading-digit CSS safety acr
     let h1_s: []u8 = h1_b[0..];
     let h2_s: []u8 = h2_b[0..];
 
-    const a = computeModuleHash("src/Button.module.css", false, *h1_s);
-    const b = computeModuleHash("src/Button.module.css", false, *h2_s);
+    const a = computeModuleHash("src/Button.module.css", false, h1_s);
+    const b = computeModuleHash("src/Button.module.css", false, h2_s);
     expect_eq(a != null && b != null, true);
     if (ha := a) {
         if (hb := b) {
@@ -66,7 +66,7 @@ test("2. Deterministic computeModuleHash & at_start leading-digit CSS safety acr
         path_buf[4] = 'c';
         path_buf[5] = 's';
         path_buf[6] = 's';
-        if (hs := computeModuleHash(path_buf[0..7], true, *h1_s)) {
+        if (hs := computeModuleHash(path_buf[0..7], true, h1_s)) {
             expect_eq(hs.len == 6 || hs.len == 7, true);
             expect_eq(isValidCssIdent(hs), true);
         } else {
@@ -83,7 +83,7 @@ test("3. Pattern parsing & scopeClassName formatting ([local]_[hash], [name]__[l
     // Default pattern: [local]_[hash]
     const def_pat = Pattern.default();
     expect_eq(def_pat.startsWithHash(), false);
-    if (scoped := scopeClassName(def_pat, "src/Card.module.css", "header", *out_s)) {
+    if (scoped := scopeClassName(def_pat, "src/Card.module.css", "header", out_s)) {
         expect_eq(std.mem.startsWith(u8, scoped, "header_"), true);
         expect_eq(scoped.len, 7 + 6);
         expect_eq(isValidCssIdent(scoped), true);
@@ -92,7 +92,7 @@ test("3. Pattern parsing & scopeClassName formatting ([local]_[hash], [name]__[l
     // Custom pattern: [name]__[local]--[hash]
     if (pat := Pattern.parse("[name]__[local]--[hash]")) {
         expect_eq(pat.startsWithHash(), false);
-        if (scoped := scopeClassName(pat, "ui/Button.module.css", "primary", *out_s)) {
+        if (scoped := scopeClassName(pat, "ui/Button.module.css", "primary", out_s)) {
             expect_eq(std.mem.startsWith(u8, scoped, "Button-module__primary--"), true);
             expect_eq(isValidCssIdent(scoped), true);
         } else { expect_eq(true, false); }
@@ -101,7 +101,7 @@ test("3. Pattern parsing & scopeClassName formatting ([local]_[hash], [name]__[l
     // Hash-first pattern: [hash]_[local] must always be a valid CSS identifier
     if (hpat := Pattern.parse("[hash]_[local]")) {
         expect_eq(hpat.startsWithHash(), true);
-        if (scoped := scopeClassName(hpat, "a.css", "box", *out_s)) {
+        if (scoped := scopeClassName(hpat, "a.css", "box", out_s)) {
             expect_eq(std.mem.endsWith(u8, scoped, "_box"), true);
             expect_eq(isValidCssIdent(scoped), true);
         } else { expect_eq(true, false); }
@@ -113,7 +113,7 @@ test("4. parseComposesValue parses local, global & cross-file dependency referen
     let refs: []CssModuleRef = refs_b[0..];
 
     // Local composition
-    if (n := parseComposesValue("  btn   primary  ", *refs)) {
+    if (n := parseComposesValue("  btn   primary  ", refs)) {
         expect_eq(n, 2);
         expect_eq(refs[0].kind, ReferenceKind.local);
         expect_eq(std.mem.eql(u8, refs[0].name, "btn"), true);
@@ -122,7 +122,7 @@ test("4. parseComposesValue parses local, global & cross-file dependency referen
     } else { expect_eq(true, false); }
 
     // Global composition
-    if (n := parseComposesValue("reset-btn focus-ring from global", *refs)) {
+    if (n := parseComposesValue("reset-btn focus-ring from global", refs)) {
         expect_eq(n, 2);
         expect_eq(refs[0].kind, ReferenceKind.global);
         expect_eq(std.mem.eql(u8, refs[0].name, "reset-btn"), true);
@@ -131,7 +131,7 @@ test("4. parseComposesValue parses local, global & cross-file dependency referen
     } else { expect_eq(true, false); }
 
     // Dependency composition (single & double quotes)
-    if (n := parseComposesValue("card shadow from './base.module.css'", *refs)) {
+    if (n := parseComposesValue("card shadow from './base.module.css'", refs)) {
         expect_eq(n, 2);
         const expected0: CssModuleRef = { kind: ReferenceKind.dependency, name: "card", specifier: "./base.module.css" };
         expect_eq(refs[0].eql(expected0), true);
@@ -139,7 +139,7 @@ test("4. parseComposesValue parses local, global & cross-file dependency referen
         expect_eq(std.mem.eql(u8, refs[1].specifier, "./base.module.css"), true);
     } else { expect_eq(true, false); }
 
-    if (n := parseComposesValue("elevated from \"../theme/tokens.css\"", *refs)) {
+    if (n := parseComposesValue("elevated from \"../theme/tokens.css\"", refs)) {
         expect_eq(n, 1);
         expect_eq(refs[0].kind, ReferenceKind.dependency);
         expect_eq(std.mem.eql(u8, refs[0].specifier, "../theme/tokens.css"), true);
@@ -156,21 +156,21 @@ test("5. Boundary defense: malformed patterns, invalid composes & short buffers"
     // Composes errors
     let refs_b: [2]CssModuleRef = [{ kind: ReferenceKind.local, name: "", specifier: "" }; 2];
     let refs: []CssModuleRef = refs_b[0..];
-    expect_eq(parseComposesValue("", *refs) == null, true);
-    expect_eq(parseComposesValue("from global", *refs) == null, true);
-    expect_eq(parseComposesValue("btn from", *refs) == null, true);
-    expect_eq(parseComposesValue("btn from './unclosed.css", *refs) == null, true);
-    expect_eq(parseComposesValue("btn from ''", *refs) == null, true);
-    expect_eq(parseComposesValue("btn from unknown_ident", *refs) == null, true);
-    expect_eq(parseComposesValue("btn from global extra", *refs) == null, true);
-    expect_eq(parseComposesValue("1badident", *refs) == null, true);
-    expect_eq(parseComposesValue("a b c", *refs) == null, true); // exceeds capacity 2
+    expect_eq(parseComposesValue("", refs) == null, true);
+    expect_eq(parseComposesValue("from global", refs) == null, true);
+    expect_eq(parseComposesValue("btn from", refs) == null, true);
+    expect_eq(parseComposesValue("btn from './unclosed.css", refs) == null, true);
+    expect_eq(parseComposesValue("btn from ''", refs) == null, true);
+    expect_eq(parseComposesValue("btn from unknown_ident", refs) == null, true);
+    expect_eq(parseComposesValue("btn from global extra", refs) == null, true);
+    expect_eq(parseComposesValue("1badident", refs) == null, true);
+    expect_eq(parseComposesValue("a b c", refs) == null, true); // exceeds capacity 2
 
     // Short output buffers
     let tiny_b: [3]u8 = [0; 3];
     let tiny: []u8 = tiny_b[0..];
-    expect_eq(computeModuleHash("a.css", false, *tiny) == null, true);
-    expect_eq(extractFileStemSanitized("Button.module.css", *tiny) == null, true);
-    expect_eq(scopeClassName(Pattern.default(), "a.css", "btn", *tiny) == null, true);
-    expect_eq(scopeClassName(Pattern.default(), "a.css", "", *tiny) == null, true);
+    expect_eq(computeModuleHash("a.css", false, tiny) == null, true);
+    expect_eq(extractFileStemSanitized("Button.module.css", tiny) == null, true);
+    expect_eq(scopeClassName(Pattern.default(), "a.css", "btn", tiny) == null, true);
+    expect_eq(scopeClassName(Pattern.default(), "a.css", "", tiny) == null, true);
 });

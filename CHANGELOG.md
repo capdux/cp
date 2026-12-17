@@ -450,3 +450,6 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 58b)
 - `lib/obs/crashRing.cp`、`lib/crypto/crc.cp`、`lib/math/cusum.cp` 与 `cap/test/test_{csr,cuckoo,cusum}_production_deep.cp`：修复 `BreadcrumbRing.iterFromOldest` 指针接收者、`crc.cp` 查找表命名、`cusum.cp` 可变切片参数 `[]ChangePoint` 与 3 个测试套件对齐，C 域非 CSS 剩余深度矩阵 **42/42 PASS**（首跑 37/42 = 88.1%，33.3s）。
+
+### 修改 (Changed — 2026-12-18 Batch 59b)
+- `lib/css/cssModules.cp`、`lib/cssmodules/cssmodules.cp` 与 `cap/test/test_cssmodules_production_deep.cp`：将输出可变切片参数统一为 `[]u8`/`[]CssModuleRef` 并移除多余解引用与切片取址，CSS 引擎深度测试矩阵 **60/60 PASS**（首跑 59/60 = 98.3%，47.0s）。

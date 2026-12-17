@@ -109,7 +109,7 @@ pub struct Pattern {
         hash_str: []const u8,
         file_path: []const u8,
         local: []const u8,
-        out: *[]u8,
+        out: []u8,
     ): ([]const u8)? {
         let w: usize = 0;
         let idx: usize = 0;
@@ -117,35 +117,35 @@ pub struct Pattern {
             const seg = _.segments[idx];
             match (seg.kind) {
                 PatternKind.literal => {
-                    if (w + seg.literal.len > out.*.len) return null;
+                    if (w + seg.literal.len > out.len) return null;
                     let k: usize = 0;
                     while (k < seg.literal.len) {
-                        out.*[w + k] = seg.literal[k];
+                        out[w + k] = seg.literal[k];
                         k += 1;
                     }
                     w += seg.literal.len;
                 },
                 PatternKind.local => {
-                    if (w + local.len > out.*.len) return null;
+                    if (w + local.len > out.len) return null;
                     let k: usize = 0;
                     while (k < local.len) {
-                        out.*[w + k] = local[k];
+                        out[w + k] = local[k];
                         k += 1;
                     }
                     w += local.len;
                 },
                 PatternKind.hash => {
-                    if (w + hash_str.len > out.*.len) return null;
+                    if (w + hash_str.len > out.len) return null;
                     let k: usize = 0;
                     while (k < hash_str.len) {
-                        out.*[w + k] = hash_str[k];
+                        out[w + k] = hash_str[k];
                         k += 1;
                     }
                     w += hash_str.len;
                 },
                 PatternKind.name => {
-                    let rem = out.*[w..];
-                    if (stem := extractFileStemSanitized(file_path, *rem)) {
+                    let rem = out[w..];
+                    if (stem := extractFileStemSanitized(file_path, rem)) {
                         w += stem.len;
                     } else {
                         return null;
@@ -154,7 +154,7 @@ pub struct Pattern {
             }
             idx += 1;
         }
-        return out.*[0..w];
+        return out[0..w];
     }
 }
 
@@ -202,7 +202,7 @@ pub fn isValidCssIdent(ident: []const u8): bool {
 
 /// Extracts the base filename stem from `path` (stripping directory and last extension)
 /// and replaces any remaining `.` with `-` (e.g. `src/Button.module.css` -> `Button-module`).
-pub fn extractFileStemSanitized(path: []const u8, out: *[]u8): ([]const u8)? {
+pub fn extractFileStemSanitized(path: []const u8, out: []u8): ([]const u8)? {
     let base_start: usize = 0;
     let i: usize = 0;
     while (i < path.len) {
@@ -224,18 +224,18 @@ pub fn extractFileStemSanitized(path: []const u8, out: *[]u8): ([]const u8)? {
         }
     }
     const stem = base[0..dot_pos];
-    if (stem.len > out.*.len) return null;
+    if (stem.len > out.len) return null;
     let k: usize = 0;
     while (k < stem.len) {
-        out.*[k] = if (stem[k] == '.') '-' else stem[k];
+        out[k] = if (stem[k] == '.') '-' else stem[k];
         k += 1;
     }
-    return out.*[0..stem.len];
+    return out[0..stem.len];
 }
 
 /// Computes a deterministic CSS-safe URL-base64 Wyhash digest (6 chars, or 7 chars with leading `_`
 /// when `at_start == true` and the raw hash would start with a digit or `-<digit>`).
-pub fn computeModuleHash(input: []const u8, at_start: bool, out: *[]u8): ([]const u8)? {
+pub fn computeModuleHash(input: []const u8, at_start: bool, out: []u8): ([]const u8)? {
     const h64 = std.hash.Wyhash.hash(0, input);
     const h32 = (h64 & 0xFFFFFFFF) as u32;
     const b0 = (h32 & 0xFF) as u8;
@@ -258,19 +258,19 @@ pub fn computeModuleHash(input: []const u8, at_start: bool, out: *[]u8): ([]cons
         (raw[0] == '-' && raw[1] >= '0' && raw[1] <= '9')
     );
     const total_len: usize = if (needs_prefix) 7 else 6;
-    if (out.*.len < total_len) return null;
+    if (out.len < total_len) return null;
 
     let offset: usize = 0;
     if (needs_prefix) {
-        out.*[0] = '_';
+        out[0] = '_';
         offset = 1;
     }
     let k: usize = 0;
     while (k < 6) {
-        out.*[offset + k] = raw[k];
+        out[offset + k] = raw[k];
         k += 1;
     }
-    return out.*[0..total_len];
+    return out[0..total_len];
 }
 
 /// One-shot zero-allocation CSS Modules class name scoping combining `computeModuleHash` and `pattern.format`.
@@ -278,12 +278,12 @@ pub fn scopeClassName(
     pattern: Pattern,
     file_path: []const u8,
     local: []const u8,
-    out: *[]u8,
+    out: []u8,
 ): ([]const u8)? {
     if (local.len == 0) return null;
     let hash_buf: [8]u8 = [0; 8];
     let hash_slice: []u8 = hash_buf[0..];
-    if (h := computeModuleHash(file_path, pattern.startsWithHash(), *hash_slice)) {
+    if (h := computeModuleHash(file_path, pattern.startsWithHash(), hash_slice)) {
         return pattern.format(h, file_path, local, out);
     }
     return null;
@@ -295,7 +295,7 @@ pub fn scopeClassName(
 /// - global: `"reset-btn from global"`
 /// - dependency: `"card shadow from './base.module.css'"`
 /// Returns `null` on empty/malformed declaration or insufficient output buffer.
-pub fn parseComposesValue(value: []const u8, out: *[]CssModuleRef): usize? {
+pub fn parseComposesValue(value: []const u8, out: []CssModuleRef): usize? {
     let i: usize = 0;
     let n_names: usize = 0;
     let found_from = false;
@@ -315,8 +315,8 @@ pub fn parseComposesValue(value: []const u8, out: *[]CssModuleRef): usize? {
             break;
         }
         if (!isValidCssIdent(tok)) return null;
-        if (n_names >= out.*.len) return null;
-        out.*[n_names] = {
+        if (n_names >= out.len) return null;
+        out[n_names] = {
             kind: ReferenceKind.local,
             name: tok,
             specifier: "",
@@ -369,8 +369,8 @@ pub fn parseComposesValue(value: []const u8, out: *[]CssModuleRef): usize? {
 
         let k: usize = 0;
         while (k < n_names) {
-            out.*[k].kind = kind;
-            out.*[k].specifier = spec;
+            out[k].kind = kind;
+            out[k].specifier = spec;
             k += 1;
         }
     }
