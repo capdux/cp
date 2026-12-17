@@ -17,7 +17,7 @@ import {
     RollbackDsu,
 } from "cap:ds";
 
-test("cap:dsu - DisjointSet large-scale merges, path compression, groups & reset") {
+test("cap:dsu - DisjointSet large-scale merges, path compression, groups & reset", () => {
     const alloc = std.testing.allocator;
     const n: usize = 2000;
     let dsu = DisjointSet.init(alloc, n) catch unreachable;
@@ -68,9 +68,9 @@ test("cap:dsu - DisjointSet large-scale merges, path compression, groups & reset
     expect_eq(dsu.componentCount(), n);
     expect_eq(dsu.connected(0, 2) catch unreachable, false);
     expect_eq(dsu.componentSize(0) catch unreachable, 1);
-}
+});
 
-test("cap:dsu - WeightedDsu transitive difference inference & ConflictConstraint rejection") {
+test("cap:dsu - WeightedDsu transitive difference inference & ConflictConstraint rejection", () => {
     const alloc = std.testing.allocator;
     let wdsu = WeightedDsu.init(alloc, 6) catch unreachable;
     defer wdsu.deinit();
@@ -104,9 +104,9 @@ test("cap:dsu - WeightedDsu transitive difference inference & ConflictConstraint
     };
     expect_eq(conflict_caught, true);
     expect_eq((wdsu.diff(0, 5) catch unreachable).?, 18);
-}
+});
 
-test("cap:dsu - RollbackDsu multi-level snapshot, rollbackTo, undo & NothingToRollback") {
+test("cap:dsu - RollbackDsu multi-level snapshot, rollbackTo, undo & NothingToRollback", () => {
     const alloc = std.testing.allocator;
     let rdsu = RollbackDsu.init(alloc, 5) catch unreachable;
     defer rdsu.deinit();
@@ -148,9 +148,9 @@ test("cap:dsu - RollbackDsu multi-level snapshot, rollbackTo, undo & NothingToRo
     rdsu.rollbackTo(s0);
     expect_eq(rdsu.componentCount(), 5);
     expect_eq(rdsu.connected(0, 1) catch unreachable, false);
-}
+});
 
-test("cap:dsu - IndexOutOfBounds rejection & n=0 empty-set boundaries") {
+test("cap:dsu - IndexOutOfBounds rejection & n=0 empty-set boundaries", () => {
     const alloc = std.testing.allocator;
 
     // Empty set n = 0 across all 3 structures
@@ -192,9 +192,9 @@ test("cap:dsu - IndexOutOfBounds rejection & n=0 empty-set boundaries") {
         if (e == DsuError.IndexOutOfBounds) oob_unite = true;
     };
     expect_eq(oob_unite, true);
-}
+});
 
-test("cap.dsu - dynamic cap.dsu namespace mounting & std.testing.allocator zero leaks") {
+test("cap.dsu - dynamic cap.dsu namespace mounting & std.testing.allocator zero leaks", () => {
     const alloc = std.testing.allocator;
 
     let dsu = cap.ds.DisjointSet.init(alloc, 4) catch unreachable;
@@ -214,4 +214,4 @@ test("cap.dsu - dynamic cap.dsu namespace mounting & std.testing.allocator zero 
     expect_eq(rdsu.componentCount(), 2);
     rdsu.rollbackTo(snap);
     expect_eq(rdsu.componentCount(), 3);
-}
+});

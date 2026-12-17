@@ -25,17 +25,17 @@ fn charToBase62(c: u8): KsuidError!u8 {
 pub const Ksuid = struct {
     bytes: [20]u8,
 
-    pub fn nil(): Ksuid {
+    pub static fn nil(): Ksuid {
         let z: [20]u8 = undefined;
         @memset(&z, 0);
         return Ksuid{ .bytes = z };
     }
 
-    pub fn fromBytes(raw: [20]u8): Ksuid {
+    pub static fn fromBytes(raw: [20]u8): Ksuid {
         return Ksuid{ .bytes = raw };
     }
 
-    pub fn fromParts(unix_sec: i64, rand_payload: [16]u8): KsuidError!Ksuid {
+    pub static fn fromParts(unix_sec: i64, rand_payload: [16]u8): KsuidError!Ksuid {
         if (unix_sec < KSUID_EPOCH) { return KsuidError.TimestampOutOfRange; }
         const diff = unix_sec - KSUID_EPOCH;
         if (diff > 0xFFFF_FFFF) { return KsuidError.TimestampOutOfRange; }
@@ -45,7 +45,7 @@ pub const Ksuid = struct {
         return Ksuid{ .bytes = b };
     }
 
-    pub fn generateAt(unix_sec: i64): KsuidError!Ksuid {
+    pub static fn generateAt(unix_sec: i64): KsuidError!Ksuid {
         let rand_payload: [16]u8 = undefined;
         let threaded = std.Io.Threaded.init(std.heap.page_allocator, .{});
         defer threaded.deinit();
@@ -53,7 +53,7 @@ pub const Ksuid = struct {
         return Ksuid.fromParts(unix_sec, rand_payload);
     }
 
-    pub fn generate(): KsuidError!Ksuid {
+    pub static fn generate(): KsuidError!Ksuid {
         let threaded = std.Io.Threaded.init(std.heap.page_allocator, .{});
         defer threaded.deinit();
         const ts_ns = std.Io.Clock.real.now(threaded.io()).toSeconds();
@@ -116,7 +116,7 @@ pub const Ksuid = struct {
         return out;
     }
 
-    pub fn decode(s: []const u8): KsuidError!Ksuid {
+    pub static fn decode(s: []const u8): KsuidError!Ksuid {
         if (s.len != KSUID_ENCODED_LEN) { return KsuidError.InvalidLength; }
         let words: [5]u32 = [ 0, 0, 0, 0, 0 ];
 

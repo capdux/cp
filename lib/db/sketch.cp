@@ -44,7 +44,7 @@ pub struct HyperLogLog {
         if (precision < 4 || precision > 16) {
             return SketchError.InvalidPrecision;
         }
-        const m: usize = @as(usize, 1) << u6(precision);
+        const m: usize = @as(usize, 1) << (precision as u6);
         const regs = alloc.alloc(u8, m) catch return SketchError.OutOfMemory;
         @memset(regs, 0);
         return HyperLogLog{
@@ -80,9 +80,9 @@ pub struct HyperLogLog {
 
     fn addHash(*_, h: u64) {
         const rem_bits: u8 = @as(u8, 64) - _.precision;
-        const shift_p = u6(rem_bits);
+        const shift_p = rem_bits as u6;
         const idx = (h >> shift_p) as usize;
-        const w: u64 = h << u6(_.precision);
+        const w: u64 = h << (_.precision as u6);
         let rho: u8 = rem_bits + 1;
         if (w != 0) {
             const lz = @clz(w) as u8;
@@ -124,7 +124,7 @@ pub struct HyperLogLog {
                 zeros += 1;
                 inv_sum += 1.0;
             } else {
-                const denom = (@as(u64, 1) << u6(reg)) as f64;
+                const denom = (@as(u64, 1) << (reg as u6)) as f64;
                 inv_sum += 1.0 / denom;
             }
         }

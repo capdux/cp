@@ -17,7 +17,7 @@ import {
     LazySegmentTree,
 } from "cap:ds";
 
-test("cap:segtree - FenwickTree O(N) build, add/set, rangeSum & lowerBoundPrefix") {
+test("cap:segtree - FenwickTree O(N) build, add/set, rangeSum & lowerBoundPrefix", () => {
     const alloc = std.testing.allocator;
     const init_vals: [7]i64 = [ 3, 1, 4, 2, 5, 0, 7 ];
 
@@ -61,9 +61,9 @@ test("cap:segtree - FenwickTree O(N) build, add/set, rangeSum & lowerBoundPrefix
     expect_eq(zbit.lowerBoundPrefix(1) == null, true);
     zbit.set(2, 10) catch unreachable;
     expect_eq(zbit.lowerBoundPrefix(10).?, 2);
-}
+});
 
-test("cap:segtree - LazySegmentTree interleaved rangeAdd & rangeAssign vs brute-force oracle") {
+test("cap:segtree - LazySegmentTree interleaved rangeAdd & rangeAssign vs brute-force oracle", () => {
     const alloc = std.testing.allocator;
     const n: usize = 37;
 
@@ -134,9 +134,9 @@ test("cap:segtree - LazySegmentTree interleaved rangeAdd & rangeAssign vs brute-
     for (i of 0..n) {
         expect_eq(seg.get(i) catch unreachable, oracle[i]);
     }
-}
+});
 
-test("cap:segtree - negative range min/max/sum & single-element get") {
+test("cap:segtree - negative range min/max/sum & single-element get", () => {
     const alloc = std.testing.allocator;
     const vals: [6]i64 = [ -50, -10, -30, -5, -100, -20 ];
 
@@ -165,9 +165,9 @@ test("cap:segtree - negative range min/max/sum & single-element get") {
     expect_eq(sub.sum, -185);
     expect_eq(sub.min, -55);
     expect_eq(sub.max, -35);
-}
+});
 
-test("cap:segtree - InvalidRange, IndexOutOfBounds & EmptyTree error interception") {
+test("cap:segtree - InvalidRange, IndexOutOfBounds & EmptyTree error interception", () => {
     const alloc = std.testing.allocator;
 
     // Empty FenwickTree
@@ -222,9 +222,9 @@ test("cap:segtree - InvalidRange, IndexOutOfBounds & EmptyTree error interceptio
         if (e == SegTreeError.IndexOutOfBounds) caught_oob_get = true;
     };
     expect_eq(caught_oob_get, true);
-}
+});
 
-test("cap:segtree - import cap from \"cap\"; cap.segtree dynamic mounting & zero leaks") {
+test("cap:segtree - import cap from \"cap\"; cap.segtree dynamic mounting & zero leaks", () => {
     const alloc = std.testing.allocator;
     const vals: [4]i64 = [ 10, 20, 30, 40 ];
 
@@ -242,4 +242,4 @@ test("cap:segtree - import cap from \"cap\"; cap.segtree dynamic mounting & zero
     expect_eq(stats.sum, 89);
     expect_eq(stats.min, 5);
     expect_eq(stats.max, 43);
-}
+});

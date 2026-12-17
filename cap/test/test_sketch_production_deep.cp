@@ -17,7 +17,7 @@ import {
     ReservoirSampler,
 } from "cap:db";
 
-test("cap:sketch - HyperLogLog small, 20k cardinality with duplicates & lossless merge") {
+test("cap:sketch - HyperLogLog small, 20k cardinality with duplicates & lossless merge", () => {
     const alloc = std.heap.page_allocator;
 
     // Small cardinality (~50) using LinearCounting bias correction
@@ -67,9 +67,9 @@ test("cap:sketch - HyperLogLog small, 20k cardinality with duplicates & lossless
     shard_a.merge(shard_b) catch unreachable;
     const merged_est = shard_a.count();
     expect_eq(merged_est >= 19000 && merged_est <= 21000, true);
-}
+});
 
-test("cap:sketch - QuantileDigest 10k streaming P50/P95/P99 & distributed merge") {
+test("cap:sketch - QuantileDigest 10k streaming P50/P95/P99 & distributed merge", () => {
     const alloc = std.heap.page_allocator;
 
     let qd = QuantileDigest.init(alloc, 128) catch unreachable;
@@ -118,9 +118,9 @@ test("cap:sketch - QuantileDigest 10k streaming P50/P95/P99 & distributed merge"
     expect_eq(left.count(), 10000);
     const merged_p95 = (left.quantile(0.95) catch unreachable).?;
     expect_eq(merged_p95 >= 9400.0 && merged_p95 <= 9600.0, true);
-}
+});
 
-test("cap:sketch - ReservoirSampler(u64) 10k stream deterministic k=100 sampling") {
+test("cap:sketch - ReservoirSampler(u64) 10k stream deterministic k=100 sampling", () => {
     const alloc = std.heap.page_allocator;
 
     let r1 = ReservoirSampler(u64).init(alloc, 100, 0xCAFEBABE) catch unreachable;
@@ -158,9 +158,9 @@ test("cap:sketch - ReservoirSampler(u64) 10k stream deterministic k=100 sampling
     expect_eq(r1.seenCount(), 1);
     expect_eq(r1.samples().len, 1);
     expect_eq(r1.samples()[0], 777);
-}
+});
 
-test("cap:sketch - boundary & error validation") {
+test("cap:sketch - boundary & error validation", () => {
     const alloc = std.heap.page_allocator;
 
     // InvalidPrecision (< 4 or > 16)
@@ -228,9 +228,9 @@ test("cap:sketch - boundary & error validation") {
         if (e == SketchError.InvalidQuantile) bad_q_high = true;
     };
     expect_eq(bad_q_high, true);
-}
+});
 
-test("cap:sketch - import cap from \"cap\"; cap.sketch dynamic mounting") {
+test("cap:sketch - import cap from \"cap\"; cap.sketch dynamic mounting", () => {
     const alloc = std.heap.page_allocator;
 
     let hll = cap.db.HyperLogLog.init(alloc, 10) catch unreachable;
@@ -254,4 +254,4 @@ test("cap:sketch - import cap from \"cap\"; cap.sketch dynamic mounting") {
     rs.observe(22);
     expect_eq(rs.seenCount(), 2);
     expect_eq(rs.samples().len, 2);
-}
+});

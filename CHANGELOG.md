@@ -281,3 +281,6 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 39a)
 - `cpc/src/{parser/container.rs,codegen/pattern.rs,codegen/decl_class.rs,codegen/mod.rs}`（已同步 `cpc_dev` 并原子部署 Release `cpc`）：`generate_switch` 检测 `u1`..`u8`/`bool` 完备覆盖后省略 `else => unreachable,`；移除 `parser/container.rs` 嵌套 `struct` 强制 `is_static = true` 覆盖并在 `decl_class.rs`/`mod.rs` 完整发射与注册嵌套容器。
+
+### 修改 (Changed — 2026-12-18 Batch 41b)
+- `lib/codec/{ksuid,nanoid,snowflake}.cp`、`lib/db/sketch.cp`、`lib/ds/bitset_.cp`、`lib/gossip/{node,types,wire}.cp`、`lib/time/hlc.cp` 与 18 个 `test_{crdt_pn,cuid2,gossip,hlc,ksuid,nanoid,snowflake,bitset*,disjoint_set,dsu,fenwick,histogram,hll,hyperloglog,segtree,sketch,tdigest}_production_deep.cp`：完成 `snowflake` Zig 0.17 `std.atomic.Mutex`/`clock_gettime` 迁移、`ksuid`/`gossip` `static` 补齐、`nanoid` `pub` 常量、`bitset_`/`sketch` 类型对齐与 `hlc` 切片签名，Distributed/ID/Probabilistic/DS 深度矩阵 **28/28 PASS**（原 10/28）。

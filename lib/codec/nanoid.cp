@@ -60,8 +60,8 @@ pub struct IdRng {
 
 /// Unbiased NanoID generator using bitmask rejection sampling.
 pub static struct NanoId {
-    const DEFAULT_ALPHABET: []const u8 = NANOID_DEFAULT_ALPHABET;
-    const DEFAULT_SIZE: usize = 21;
+    pub const DEFAULT_ALPHABET: []const u8 = NANOID_DEFAULT_ALPHABET;
+    pub const DEFAULT_SIZE: usize = 21;
 
     /// Generates a NanoID of length `len` using the default 64-character URL-safe alphabet.
     pub static fn generate(allocator: std.mem.Allocator, rng: *IdRng, len: usize): ([]u8) ! IdError {

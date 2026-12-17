@@ -181,12 +181,12 @@ pub struct HlcClock {
     }
 }
 
-fn writeHexBe(val: u64, digits: usize, out: *[]u8, offset: usize) {
+fn writeHexBe(val: u64, digits: usize, out: []u8, offset: usize) {
     let i: usize = 0;
     while (i < digits) {
         const shift_bits: u6 = ((digits - 1 - i) * 4) as u6;
         const nibble: usize = ((val >> shift_bits) & 0x0F) as usize;
-        out.*[offset + i] = HEX_UPPER[nibble];
+        out[offset + i] = HEX_UPPER[nibble];
         i += 1;
     }
 }
@@ -221,18 +221,18 @@ fn parseHexBe(text: []const u8, offset: usize, digits: usize): u64? {
 /// Formats `ts` into a fixed 26-byte uppercase big-endian hex string `PPPPPPPPPPPP-LLLL-NNNNNNNN`.
 /// Byte-wise lexicographical order matches `HlcTimestamp.compare()` 100%.
 /// Returns `HLC_STR_LEN` (26), or `null` if `ts.physical_ms > HLC_MAX_PHYSICAL_MS` or `out` is too small.
-pub fn formatHlc(ts: HlcTimestamp, out: *[]u8): usize? {
+pub fn formatHlc(ts: HlcTimestamp, out: []u8): usize? {
     if (ts.physical_ms > HLC_MAX_PHYSICAL_MS) {
         return null;
     }
-    if (out.*.len < HLC_STR_LEN) {
+    if (out.len < HLC_STR_LEN) {
         return null;
     }
 
     writeHexBe(ts.physical_ms, 12, out, 0);
-    out.*[12] = '-';
+    out[12] = '-';
     writeHexBe(ts.logical as u64, 4, out, 13);
-    out.*[17] = '-';
+    out[17] = '-';
     writeHexBe(ts.node_id as u64, 8, out, 18);
     return HLC_STR_LEN;
 }

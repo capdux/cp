@@ -77,7 +77,7 @@ fn deliverBatch(
     }
 }
 
-test("swim 4-node cluster joinSeed + tick + Ping/Ack + piggyback convergence") {
+test("swim 4-node cluster joinSeed + tick + Ping/Ack + piggyback convergence", () => {
     const alloc = std.testing.allocator;
     const cfg = SwimConfig.default();
 
@@ -137,9 +137,9 @@ test("swim 4-node cluster joinSeed + tick + Ping/Ack + piggyback convergence") {
         defer alloc.free(active);
         expect_eq(active.len, 4);
     }
-}
+});
 
-test("swim failure detection: Ping timeout -> PingReq -> Suspect -> Offline") {
+test("swim failure detection: Ping timeout -> PingReq -> Suspect -> Offline", () => {
     const alloc = std.testing.allocator;
     const cfg = SwimConfig{
         .protocol_period_ms = 1000,
@@ -213,9 +213,9 @@ test("swim failure detection: Ping timeout -> PingReq -> Suspect -> Offline") {
 
     const m3 = n1.getMember("n3").?;
     expect_eq(m3.state, MemberState.Offline);
-}
+});
 
-test("swim refutation: Suspect notice triggers incarnation bump and Active broadcast") {
+test("swim refutation: Suspect notice triggers incarnation bump and Active broadcast", () => {
     const alloc = std.testing.allocator;
     const cfg = SwimConfig.default();
 
@@ -277,9 +277,9 @@ test("swim refutation: Suspect notice triggers incarnation bump and Active broad
     const m2_on_n1 = n1.getMember("n2").?;
     expect_eq(m2_on_n1.state, MemberState.Active);
     expect_eq(m2_on_n1.incarnation, 3);
-}
+});
 
-test("swim wire encodeMessage/decodeMessage roundtrip and malformed/truncated rejection") {
+test("swim wire encodeMessage/decodeMessage roundtrip and malformed/truncated rejection", () => {
     const alloc = std.testing.allocator;
 
     let upds = std.ArrayList(GossipUpdate).empty;
@@ -337,9 +337,9 @@ test("swim wire encodeMessage/decodeMessage roundtrip and malformed/truncated re
     bad_tag[3] = 99;
     const tag_res = decodeMessage(alloc, bad_tag);
     expect_eq(tag_res == GossipError.UnknownTag, true);
-}
+});
 
-test("cap.gossip dynamic mount and std.testing.allocator leak-free") {
+test("cap.gossip dynamic mount and std.testing.allocator leak-free", () => {
     const alloc = std.testing.allocator;
     const g = cap.gossip;
 
@@ -362,4 +362,4 @@ test("cap.gossip dynamic mount and std.testing.allocator leak-free") {
     defer g.freeMessage(alloc, &decoded);
 
     expect_eq(decoded.kind, g.MessageKind.Sync);
-}
+});

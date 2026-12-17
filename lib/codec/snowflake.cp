@@ -21,13 +21,27 @@ pub const SnowflakeParts = struct {
 
 const BASE62_CHARS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
 
+fn lockMutex(m: *std.atomic.Mutex) {
+    while (!m.tryLock()) {
+        std.Thread.yield() catch {};
+    }
+}
+
+fn nowMs(): i64 {
+    let ts: std.os.linux.timespec = .{ .sec = 0, .nsec = 0 };
+    zig {
+        _ = std.os.linux.clock_gettime(.REALTIME, &ts);
+    }
+    return @as(i64, ts.sec) * 1000 + @divTrunc(@as(i64, ts.nsec), 1000000);
+}
+
 pub const SnowflakeGenerator = struct {
     epoch_ms: i64,
     datacenter_id: u5,
     worker_id: u5,
     last_ts: i64,
     sequence: u12,
-    mutex: std.Thread.Mutex,
+    mutex: std.atomic.Mutex,
 
     pub static fn init(datacenter_id: u16, worker_id: u16, epoch_ms: i64): SnowflakeError!SnowflakeGenerator {
         if (datacenter_id > MAX_DATACENTER_ID or worker_id > MAX_WORKER_ID) {
@@ -39,12 +53,12 @@ pub const SnowflakeGenerator = struct {
             .worker_id = @intCast(worker_id),
             .last_ts = -1,
             .sequence = 0,
-            .mutex = .{},
+            .mutex = .unlocked,
         };
     }
 
     pub fn nextIdAt(*_, now_ms: i64): SnowflakeError!u64 {
-        _.mutex.lock();
+        lockMutex(&_.mutex);
         defer _.mutex.unlock();
 
         if (now_ms < _.last_ts) {
@@ -72,10 +86,10 @@ pub const SnowflakeGenerator = struct {
     }
 
     pub fn nextId(*_): SnowflakeError!u64 {
-        _.mutex.lock();
+        lockMutex(&_.mutex);
         defer _.mutex.unlock();
 
-        let now_ms = std.time.milliTimestamp();
+        let now_ms = nowMs();
         if (now_ms < _.last_ts) {
             const drift = _.last_ts - now_ms;
             if (drift > 5) {
@@ -83,7 +97,7 @@ pub const SnowflakeGenerator = struct {
             }
             while (now_ms < _.last_ts) {
                 std.Thread.yield() catch {};
-                now_ms = std.time.milliTimestamp();
+                now_ms = nowMs();
             }
         }
 
@@ -91,7 +105,7 @@ pub const SnowflakeGenerator = struct {
             if (_.sequence == MAX_SEQUENCE) {
                 while (now_ms <= _.last_ts) {
                     std.Thread.yield() catch {};
-                    now_ms = std.time.milliTimestamp();
+                    now_ms = nowMs();
                 }
                 _.sequence = 0;
             } else {

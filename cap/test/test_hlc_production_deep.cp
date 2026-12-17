@@ -190,8 +190,8 @@ test("4. packU64 / unpackU64 compact 64-bit round-trip and total order predicate
     let i: usize = 0;
     while (i < 4) {
         const ts: HlcTimestamp = samples[i];
-        const packed: u64 = ts.packU64();
-        const unpacked: HlcTimestamp = HlcTimestamp.unpackU64(packed, ts.node_id);
+        const packed_val: u64 = ts.packU64();
+        const unpacked: HlcTimestamp = HlcTimestamp.unpackU64(packed_val, ts.node_id);
         expect_eq(unpacked.equals(ts), true);
         expect_eq(unpacked.compare(ts), 0 as i8);
         i += 1;
@@ -221,7 +221,7 @@ test("5. 26-byte canonical formatHlc/parseHlc round-trip, lexicographical order,
     let i: usize = 0;
     while (i < 6) {
         let slice: []u8 = bufs[i][0..];
-        if (n := formatHlc(ordered[i], *slice)) {
+        if (n := formatHlc(ordered[i], slice)) {
             expect_eq(n, HLC_STR_LEN);
             if (parsed := parseHlc(bufs[i][0..n])) {
                 expect_eq(parsed.equals(ordered[i]), true);
@@ -273,7 +273,7 @@ test("5. 26-byte canonical formatHlc/parseHlc round-trip, lexicographical order,
     // Short output buffer and out-of-range physical_ms must be rejected by formatHlc.
     let short_arr: [25]u8 = std.mem.zeroes([25]u8);
     let short_buf: []u8 = short_arr[0..];
-    if (_ := formatHlc(ordered[0], *short_buf)) {
+    if (_ := formatHlc(ordered[0], short_buf)) {
         expect_eq(true, false);
     }
     let ok_arr: [26]u8 = std.mem.zeroes([26]u8);
@@ -283,7 +283,7 @@ test("5. 26-byte canonical formatHlc/parseHlc round-trip, lexicographical order,
         logical: 0,
         node_id: 0,
     };
-    if (_ := formatHlc(invalid_ts, *ok_buf)) {
+    if (_ := formatHlc(invalid_ts, ok_buf)) {
         expect_eq(true, false);
     }
 });

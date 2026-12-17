@@ -53,7 +53,7 @@ pub struct SwimClusterNode {
     probe_cursor: usize,
     last_probe_ms: u64,
 
-    pub fn init(
+    pub static fn init(
         alloc: std.mem.Allocator,
         self_id: string,
         addr: string,

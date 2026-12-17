@@ -12,7 +12,7 @@ import { test, expect_eq } from "cap:test";
 import cap from "cap";
 import { HyperLogLog, HllError } from "cap:ds";
 
-test("cap:hll - small cardinality (0, 10, 100 with duplicates) LinearCounting") {
+test("cap:hll - small cardinality (0, 10, 100 with duplicates) LinearCounting", () => {
     const alloc = std.testing.allocator;
 
     let hll = HyperLogLog.init(alloc, 12) catch unreachable;
@@ -37,9 +37,9 @@ test("cap:hll - small cardinality (0, 10, 100 with duplicates) LinearCounting") 
     }
     const est_100 = hll.count();
     expect_eq(est_100 >= 92 && est_100 <= 108, true);
-}
+});
 
-test("cap:hll - large cardinality (20,000 distinct + duplicates, p=14) < 3% error & clear") {
+test("cap:hll - large cardinality (20,000 distinct + duplicates, p=14) < 3% error & clear", () => {
     const alloc = std.testing.allocator;
 
     let hll = HyperLogLog.init(alloc, 14) catch unreachable;
@@ -66,9 +66,9 @@ test("cap:hll - large cardinality (20,000 distinct + duplicates, p=14) < 3% erro
 
     hll.clear();
     expect_eq(hll.count(), 0);
-}
+});
 
-test("cap:hll - 3-shard distributed merge & PrecisionMismatch interception") {
+test("cap:hll - 3-shard distributed merge & PrecisionMismatch interception", () => {
     const alloc = std.testing.allocator;
 
     let s1 = HyperLogLog.init(alloc, 14) catch unreachable;
@@ -108,9 +108,9 @@ test("cap:hll - 3-shard distributed merge & PrecisionMismatch interception") {
         }
     };
     expect_eq(mismatch_caught, true);
-}
+});
 
-test("cap:hll - serialize/deserialize round-trip & malformed/precision error interception") {
+test("cap:hll - serialize/deserialize round-trip & malformed/precision error interception", () => {
     const alloc = std.testing.allocator;
 
     // InvalidPrecision interception (p < 4 or p > 16)
@@ -172,9 +172,9 @@ test("cap:hll - serialize/deserialize round-trip & malformed/precision error int
         }
     };
     expect_eq(magic_err, true);
-}
+});
 
-test("cap:hll - import cap from \"cap\"; cap.hll dynamic mounting & zero leak") {
+test("cap:hll - import cap from \"cap\"; cap.hll dynamic mounting & zero leak", () => {
     const alloc = std.testing.allocator;
 
     let hll = cap.ds.HyperLogLog.init(alloc, 12) catch unreachable;
@@ -187,4 +187,4 @@ test("cap:hll - import cap from \"cap\"; cap.hll dynamic mounting & zero leak") 
     expect_eq(hll.count(), 3);
     expect_eq(hll.precision(), 12);
     expect_eq(hll.registerCount(), 4096);
-}
+});

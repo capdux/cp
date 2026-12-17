@@ -26,7 +26,7 @@ pub enum MemberState {
         }
     }
 
-    pub fn fromU8(v: u8) -> GossipError!MemberState {
+    pub static fn fromU8(v: u8) -> GossipError!MemberState {
         switch (v) {
             0 => return MemberState.Active,
             1 => return MemberState.Suspect,
@@ -60,7 +60,7 @@ pub struct SwimConfig {
     max_piggyback: usize,
     retransmit_mult: u32,
 
-    pub fn default() -> SwimConfig {
+    pub static fn default() -> SwimConfig {
         return SwimConfig{
             .protocol_period_ms = 1000,
             .ack_timeout_ms = 500,

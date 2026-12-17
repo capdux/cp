@@ -15,7 +15,7 @@ import {
     FixedBitSet,
 } from "../../lib/ds/bitset_.cp";
 
-test("cap:bitset - dynamic growth, single bit ops & cross-word range boundaries") {
+test("cap:bitset - dynamic growth, single bit ops & cross-word range boundaries", () => {
     const alloc = std.heap.page_allocator;
     let bs = BitSet.initWithCapacity(alloc, 16) catch unreachable;
     defer bs.deinit();
@@ -81,9 +81,9 @@ test("cap:bitset - dynamic growth, single bit ops & cross-word range boundaries"
     defer cloned.deinit();
     expect_eq(cloned.equals(bs), true);
     expect_eq(cloned.count(), 6);
-}
+});
 
-test("cap:bitset - @ctz fast scan firstSetBit, nextSetBit & toIndices") {
+test("cap:bitset - @ctz fast scan firstSetBit, nextSetBit & toIndices", () => {
     const alloc = std.heap.page_allocator;
     let bs = BitSet.init(alloc);
     defer bs.deinit();
@@ -95,7 +95,7 @@ test("cap:bitset - @ctz fast scan firstSetBit, nextSetBit & toIndices") {
     defer alloc.free(empty_idx);
     expect_eq(empty_idx.len, 0);
 
-    const expected = [0, 63, 64, 127, 128, 300, 1023];
+    const expected: [7]usize = [0, 63, 64, 127, 128, 300, 1023];
     for (bit of expected) {
         bs.set(bit) catch unreachable;
     }
@@ -113,9 +113,9 @@ test("cap:bitset - @ctz fast scan firstSetBit, nextSetBit & toIndices") {
     while (i < expected.len) : (i += 1) {
         expect_eq(indices[i], expected[i]);
     }
-}
+});
 
-test("cap:bitset - set algebra across unequal lengths & jaccardSimilarity") {
+test("cap:bitset - set algebra across unequal lengths & jaccardSimilarity", () => {
     const alloc = std.heap.page_allocator;
 
     let a = BitSet.init(alloc);
@@ -190,9 +190,9 @@ test("cap:bitset - set algebra across unequal lengths & jaccardSimilarity") {
     let e2 = BitSet.init(alloc);
     defer e2.deinit();
     expect_eq(e1.jaccardSimilarity(e2), 1.0);
-}
+});
 
-test("cap:bitset - toHex/fromHex roundtrip, InvalidHex & stack FixedBitSet(256)") {
+test("cap:bitset - toHex/fromHex roundtrip, InvalidHex & stack FixedBitSet(256)", () => {
     const alloc = std.heap.page_allocator;
 
     let bs = BitSet.init(alloc);
@@ -225,19 +225,25 @@ test("cap:bitset - toHex/fromHex roundtrip, InvalidHex & stack FixedBitSet(256)"
 
     // InvalidHex checks (odd length & non-hex char)
     let odd_err = false;
-    let r_odd = BitSet.fromHex(alloc, "abc") catch |e| {
-        if (e == BitSetError.InvalidHex) odd_err = true;
-        break :r_odd BitSet.init(alloc);
-    };
-    r_odd.deinit();
+    switch (BitSet.fromHex(alloc, "abc")) {
+        val => {
+            expect_eq(true, false);
+        },
+        err(e) => {
+            if (e == BitSetError.InvalidHex) odd_err = true;
+        },
+    }
     expect_eq(odd_err, true);
 
     let char_err = false;
-    let r_char = BitSet.fromHex(alloc, "0g") catch |e| {
-        if (e == BitSetError.InvalidHex) char_err = true;
-        break :r_char BitSet.init(alloc);
-    };
-    r_char.deinit();
+    switch (BitSet.fromHex(alloc, "0g")) {
+        val => {
+            expect_eq(true, false);
+        },
+        err(e) => {
+            if (e == BitSetError.InvalidHex) char_err = true;
+        },
+    }
     expect_eq(char_err, true);
 
     // Zero-heap stack FixedBitSet(256)
@@ -266,9 +272,9 @@ test("cap:bitset - toHex/fromHex roundtrip, InvalidHex & stack FixedBitSet(256)"
 
     f1.clear(64);
     expect_eq(f1.count(), 1);
-}
+});
 
-test("cap.bitset - dynamic mounting via import cap from cap") {
+test("cap.bitset - dynamic mounting via import cap from cap", () => {
     const alloc = std.heap.page_allocator;
     let bs = BitSet.init(alloc);
     defer bs.deinit();
@@ -282,4 +288,4 @@ test("cap.bitset - dynamic mounting via import cap from cap") {
     fbs.set(127);
     expect_eq(fbs.count(), 1);
     expect_eq(fbs.testBit(127), true);
-}
+});

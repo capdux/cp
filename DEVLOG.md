@@ -258,3 +258,8 @@
 
 - **思路**：在 `codegen/pattern.rs` 增加 `is_exhaustive_small_int_or_bool` 统计 `u1`..`u8` 与 `bool` 覆盖分支避免 Zig 0.17 `unreachable else prong`；移除 `parser/container.rs` 对嵌套容器的错误 `is_static = true` 覆盖，使 `Outer.Inner` 正常生成结构体字段而非 `pub var` 全局变量。
 - **验证**：Release `cpc` 原子部署生效，`testCpcExhaustiveSwitchAndNestedStruct.cp` (3/3) + `test_webauthn` (5/5) + `test_wkt` (5/5) 全绿，已提交推送。
+
+## 2026-12-18 (Batch 41b) — Distributed/ID/Probabilistic/DS (28/28) 深度套件全绿
+
+- **思路**：清扫 CRDT/Gossip/HLC/Supervisor/CUID/KSUID/NanoID/Snowflake/ULID 与 BitSet/DSU/Fenwick/Histogram/HLL/LFU/SegTree/Sketch/TDigest/Treap 共 28 个深度套件（原 10/28 → **28/28 PASS**），修复 9 个标准库文件（含 `snowflake` Zig 0.17 迁移与 `gossip`/`ksuid` `static` 补齐）与 18 个测试套件。
+- **验证**：28 个深度套件联合跑测 **28/28 PASS**（19.78s），已提交推送。

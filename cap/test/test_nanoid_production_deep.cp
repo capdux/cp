@@ -26,7 +26,7 @@ fn containsByte(haystack: []const u8, needle: u8): bool {
     return false;
 }
 
-test("cap:nanoid - NanoId default 21-char, custom alphabets & invalid alphabet/length guards") {
+test("cap:nanoid - NanoId default 21-char, custom alphabets & invalid alphabet/length guards", () => {
     const alloc = std.heap.page_allocator;
     let rng1 = IdRng.init(123456789);
     let rng2 = IdRng.init(123456789);
@@ -92,9 +92,9 @@ test("cap:nanoid - NanoId default 21-char, custom alphabets & invalid alphabet/l
         zero_len_err = true;
     };
     expect_eq(zero_len_err, true);
-}
+});
 
-test("cap:nanoid - Ulid Crockford Base32 round-trip, I/L/O tolerance & overflow guard") {
+test("cap:nanoid - Ulid Crockford Base32 round-trip, I/L/O tolerance & overflow guard", () => {
     let rng = IdRng.init(20261120);
     const ts: u64 = 1700000000123;
     const u = Ulid.generate(&rng, ts) catch unreachable;
@@ -139,9 +139,9 @@ test("cap:nanoid - Ulid Crockford Base32 round-trip, I/L/O tolerance & overflow 
         short_err = true;
     };
     expect_eq(short_err, true);
-}
+});
 
-test("cap:nanoid - MonotonicUlidGenerator 1000 same-ms ordering & 80-bit 0xFF overflow") {
+test("cap:nanoid - MonotonicUlidGenerator 1000 same-ms ordering & 80-bit 0xFF overflow", () => {
     let rng = IdRng.init(777777);
     let gen = MonotonicUlidGenerator.init();
     const ts: u64 = 1732100000000;
@@ -173,26 +173,26 @@ test("cap:nanoid - MonotonicUlidGenerator 1000 same-ms ordering & 80-bit 0xFF ov
         mono_overflow = true;
     };
     expect_eq(mono_overflow, true);
-}
+});
 
-test("cap:nanoid - UuidV7 RFC 9562 version=7 / variant=2 layout, round-trip & ordering") {
+test("cap:nanoid - UuidV7 RFC 9562 version=7 / variant=2 layout, round-trip & ordering", () => {
     let rng = IdRng.init(31415926);
     const t1: u64 = 1700000001000;
     const t2: u64 = 1700000002000;
 
-    const u1 = UuidV7.generate(&rng, t1) catch unreachable;
-    const u2 = UuidV7.generate(&rng, t2) catch unreachable;
+    const uid1 = UuidV7.generate(&rng, t1) catch unreachable;
+    const uid2 = UuidV7.generate(&rng, t2) catch unreachable;
 
-    expect_eq(u1.version(), 7);
-    expect_eq(u1.variant(), 2);
-    expect_eq(u1.timestampMs(), t1);
+    expect_eq(uid1.version(), 7);
+    expect_eq(uid1.variant(), 2);
+    expect_eq(uid1.timestampMs(), t1);
 
-    expect_eq(u2.version(), 7);
-    expect_eq(u2.variant(), 2);
-    expect_eq(u2.timestampMs(), t2);
+    expect_eq(uid2.version(), 7);
+    expect_eq(uid2.variant(), 2);
+    expect_eq(uid2.timestampMs(), t2);
 
-    const s1 = u1.format();
-    const s2 = u2.format();
+    const s1 = uid1.format();
+    const s2 = uid2.format();
     expect_eq(s1[8], '-');
     expect_eq(s1[13], '-');
     expect_eq(s1[14], '7');
@@ -221,9 +221,9 @@ test("cap:nanoid - UuidV7 RFC 9562 version=7 / variant=2 layout, round-trip & or
         bad_var = true;
     };
     expect_eq(bad_var, true);
-}
+});
 
-test("cap.nanoid - dynamic mounting & std.testing.allocator zero-leak check") {
+test("cap.nanoid - dynamic mounting & std.testing.allocator zero-leak check", () => {
     const alloc = std.testing.allocator;
     let rng = cap.codec.IdRng.init(55555);
 
@@ -242,4 +242,4 @@ test("cap.nanoid - dynamic mounting & std.testing.allocator zero-leak check") {
     const pv7 = cap.codec.UuidV7.parse(&fmt) catch unreachable;
     expect_eq(pv7.version(), 7);
     expect_eq(pv7.variant(), 2);
-}
+});

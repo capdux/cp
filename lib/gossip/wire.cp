@@ -13,7 +13,7 @@ pub enum MessageKind {
     PingReq = 3,
     Sync = 4,
 
-    pub fn fromU8(v: u8) -> GossipError!MessageKind {
+    pub static fn fromU8(v: u8) -> GossipError!MessageKind {
         switch (v) {
             1 => return MessageKind.Ping,
             2 => return MessageKind.Ack,
@@ -69,7 +69,7 @@ pub fn encodeMessage(alloc: std.mem.Allocator, msg: GossipMessage) -> GossipErro
     buf.append(alloc, WIRE_MAGIC_0) catch return GossipError.OutOfMemory;
     buf.append(alloc, WIRE_MAGIC_1) catch return GossipError.OutOfMemory;
     buf.append(alloc, WIRE_VERSION) catch return GossipError.OutOfMemory;
-    buf.append(alloc, @intFromEnum(msg.kind)) catch return GossipError.OutOfMemory;
+    buf.append(alloc, @intFromEnum(msg.kind) as u8) catch return GossipError.OutOfMemory;
 
     try appendU64(&buf, alloc, msg.seq);
     try appendStr(&buf, alloc, msg.sender_id);
@@ -85,7 +85,7 @@ pub fn encodeMessage(alloc: std.mem.Allocator, msg: GossipMessage) -> GossipErro
     for (upd of msg.updates) {
         try appendStr(&buf, alloc, upd.node_id);
         try appendStr(&buf, alloc, upd.addr);
-        buf.append(alloc, @intFromEnum(upd.state)) catch return GossipError.OutOfMemory;
+        buf.append(alloc, @intFromEnum(upd.state) as u8) catch return GossipError.OutOfMemory;
         try appendU64(&buf, alloc, upd.incarnation);
     }
 

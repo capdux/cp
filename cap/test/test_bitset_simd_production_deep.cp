@@ -5,7 +5,7 @@ import cap from "cap";
 import { test, expect_eq } from "cap:test";
 import { BitSet, BitSetError } from "cap:ds";
 
-test "bitset_simd: cross-word set/unset/toggle and setRange" {
+test("bitset_simd: cross-word set/unset/toggle and setRange", () => {
     const alloc = std.testing.allocator;
     let bs = BitSet.initEmpty(alloc, 200)?;
     defer bs.deinit();
@@ -44,9 +44,9 @@ test "bitset_simd: cross-word set/unset/toggle and setRange" {
 
     // Total set bits: {0}, [60, 132) (72 bits), [150, 160) (10 bits), {199} => 84
     expect_eq(bs.count(), 84);
-}
+});
 
-test "bitset_simd: popCount and ctz sparse nextSetBit iteration" {
+test("bitset_simd: popCount and ctz sparse nextSetBit iteration", () => {
     const alloc = std.testing.allocator;
     let bs = BitSet.initEmpty(alloc, 300)?;
     defer bs.deinit();
@@ -73,9 +73,9 @@ test "bitset_simd: popCount and ctz sparse nextSetBit iteration" {
         i = i + 1;
     }
     expect_eq(bs.nextSetBit(300) == null, true);
-}
+});
 
-test "bitset_simd: unionWith, intersectWith, differenceWith, xorWith" {
+test("bitset_simd: unionWith, intersectWith, differenceWith, xorWith", () => {
     const alloc = std.testing.allocator;
     let a = BitSet.initEmpty(alloc, 130)?;
     defer a.deinit();
@@ -122,9 +122,9 @@ test "bitset_simd: unionWith, intersectWith, differenceWith, xorWith" {
     expect_eq(x.isSet(49), true);
     expect_eq(x.isSet(50), false);
     expect_eq(x.isSet(70), true);
-}
+});
 
-test "bitset_simd: initFull tail masking, equals and bounds checks" {
+test("bitset_simd: initFull tail masking, equals and bounds checks", () => {
     const alloc = std.testing.allocator;
     let full = BitSet.initFull(alloc, 67)?;
     defer full.deinit();
@@ -142,25 +142,25 @@ test "bitset_simd: initFull tail masking, equals and bounds checks" {
     expect_eq(full.equals(other_len), false);
 
     let oob_hit = false;
-    if (_ := full.set(67)) {} else {
+    full.set(67) catch {
         oob_hit = true;
-    }
+    };
     expect_eq(oob_hit, true);
 
     let invalid_range_hit = false;
-    if (_ := full.setRange(10, 5)) {} else {
+    full.setRange(10, 5) catch {
         invalid_range_hit = true;
-    }
+    };
     expect_eq(invalid_range_hit, true);
 
     let mismatch_hit = false;
-    if (_ := full.unionWith(other_len)) {} else {
+    full.unionWith(other_len) catch {
         mismatch_hit = true;
-    }
+    };
     expect_eq(mismatch_hit, true);
-}
+});
 
-test "bitset_simd: dynamic mount cap.bitset_simd and zero-leak check" {
+test("bitset_simd: dynamic mount cap.bitset_simd and zero-leak check", () => {
     const alloc = std.testing.allocator;
     let dyn_bs = cap.ds.BitSet.initEmpty(alloc, 128)?;
     defer dyn_bs.deinit();
@@ -169,4 +169,4 @@ test "bitset_simd: dynamic mount cap.bitset_simd and zero-leak check" {
     dyn_bs.set(127)?;
     expect_eq(dyn_bs.count(), 2);
     expect_eq(dyn_bs.nextSetBit(6), 127);
-}
+});

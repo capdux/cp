@@ -101,7 +101,7 @@ pub struct BitSet {
     /// Set the bit at `bit` to 1, growing backing storage if needed.
     pub fn set(*_, bit: usize): void ! BitSetError {
         const word_idx = bit / 64;
-        const bit_off = u6(bit & 63);
+        const bit_off = (bit & 63) as u6;
         _.ensureWords(word_idx + 1)?;
         _.words[word_idx] |= (@as(u64, 1) << bit_off);
     }
@@ -110,14 +110,14 @@ pub struct BitSet {
     pub fn clear(*_, bit: usize) {
         const word_idx = bit / 64;
         if (word_idx >= _.words.len) return;
-        const bit_off = u6(bit & 63);
+        const bit_off = (bit & 63) as u6;
         _.words[word_idx] &= ~(@as(u64, 1) << bit_off);
     }
 
     /// Flip the bit at `bit`, growing backing storage if needed.
     pub fn toggle(*_, bit: usize): void ! BitSetError {
         const word_idx = bit / 64;
-        const bit_off = u6(bit & 63);
+        const bit_off = (bit & 63) as u6;
         _.ensureWords(word_idx + 1)?;
         _.words[word_idx] ^= (@as(u64, 1) << bit_off);
     }
@@ -126,7 +126,7 @@ pub struct BitSet {
     pub fn testBit(bit: usize): bool {
         const word_idx = bit / 64;
         if (word_idx >= _.words.len) return false;
-        const bit_off = u6(bit & 63);
+        const bit_off = (bit & 63) as u6;
         return (_.words[word_idx] & (@as(u64, 1) << bit_off)) != 0;
     }
 
@@ -138,13 +138,13 @@ pub struct BitSet {
         const last_bit = end_bit - 1;
         const start_word = start_bit / 64;
         const end_word = last_bit / 64;
-        const start_off = u6(start_bit & 63);
-        const end_off = u6(last_bit & 63);
+        const start_off = (start_bit & 63) as u6;
+        const end_off = (last_bit & 63) as u6;
 
         _.ensureWords(end_word + 1)?;
 
         const low_mask: u64 = (~@as(u64, 0)) << start_off;
-        const high_mask: u64 = (~@as(u64, 0)) >> u6(63 - end_off);
+        const high_mask: u64 = (~@as(u64, 0)) >> ((63 - end_off) as u6);
 
         if (start_word == end_word) {
             _.words[start_word] |= (low_mask & high_mask);
@@ -172,11 +172,11 @@ pub struct BitSet {
         const last_bit = clipped_end - 1;
         const start_word = start_bit / 64;
         const end_word = last_bit / 64;
-        const start_off = u6(start_bit & 63);
-        const end_off = u6(last_bit & 63);
+        const start_off = (start_bit & 63) as u6;
+        const end_off = (last_bit & 63) as u6;
 
         const low_mask: u64 = (~@as(u64, 0)) << start_off;
-        const high_mask: u64 = (~@as(u64, 0)) >> u6(63 - end_off);
+        const high_mask: u64 = (~@as(u64, 0)) >> ((63 - end_off) as u6);
 
         if (start_word == end_word) {
             _.words[start_word] &= ~(low_mask & high_mask);
@@ -225,7 +225,7 @@ pub struct BitSet {
         let word_idx = from_bit / 64;
         if (word_idx >= _.words.len) return null;
 
-        const bit_off = u6(from_bit & 63);
+        const bit_off = (from_bit & 63) as u6;
         const first_w = _.words[word_idx] & ((~@as(u64, 0)) << bit_off);
         if (first_w != 0) {
             return word_idx * 64 + (@ctz(first_w) as usize);
@@ -371,7 +371,7 @@ pub struct BitSet {
         const top_word = _.words[active - 1];
         let top_bytes: usize = 8;
         while (top_bytes > 0) {
-            const shift = u6((top_bytes - 1) * 8);
+            const shift = ((top_bytes - 1) * 8) as u6;
             if (((top_word >> shift) & 0xFF) != 0) break;
             top_bytes -= 1;
         }
@@ -381,7 +381,7 @@ pub struct BitSet {
         let b_idx: usize = 0;
         while (b_idx < total_bytes) : (b_idx += 1) {
             const w = _.words[b_idx / 8];
-            const shift = u6((b_idx & 7) * 8);
+            const shift = ((b_idx & 7) * 8) as u6;
             const byte_val = u8((w >> shift) & 0xFF);
             out[b_idx * 2] = HEX_LOWER[byte_val >> 4];
             out[b_idx * 2 + 1] = HEX_LOWER[byte_val & 0x0F];
@@ -413,7 +413,7 @@ pub struct BitSet {
             const hi = hexNibble(hex_str[b_idx * 2]).?;
             const lo = hexNibble(hex_str[b_idx * 2 + 1]).?;
             const byte_val: u64 = (u64(hi) << 4) | u64(lo);
-            const shift = u6((b_idx & 7) * 8);
+            const shift = ((b_idx & 7) * 8) as u6;
             words[b_idx / 8] |= (byte_val << shift);
         }
 
@@ -430,12 +430,12 @@ pub fn FixedBitSet(comptime N: usize): type {
     return struct {
         const Self = @This();
 
-        words: [WORD_COUNT]u64 = [0; WORD_COUNT],
+        words: [WORD_COUNT]u64 = std.mem.zeroes([WORD_COUNT]u64),
 
         /// Initialize a zeroed FixedBitSet on the stack.
         pub static fn init(): Self {
             return Self{
-                words: [0; WORD_COUNT],
+                words: std.mem.zeroes([WORD_COUNT]u64),
             };
         }
 
@@ -443,7 +443,7 @@ pub fn FixedBitSet(comptime N: usize): type {
         pub fn set(*_, bit: usize) {
             if (bit >= N) return;
             const word_idx = bit / 64;
-            const bit_off = u6(bit & 63);
+            const bit_off = (bit & 63) as u6;
             _.words[word_idx] |= (@as(u64, 1) << bit_off);
         }
 
@@ -451,7 +451,7 @@ pub fn FixedBitSet(comptime N: usize): type {
         pub fn clear(*_, bit: usize) {
             if (bit >= N) return;
             const word_idx = bit / 64;
-            const bit_off = u6(bit & 63);
+            const bit_off = (bit & 63) as u6;
             _.words[word_idx] &= ~(@as(u64, 1) << bit_off);
         }
 
@@ -459,7 +459,7 @@ pub fn FixedBitSet(comptime N: usize): type {
         pub fn toggle(*_, bit: usize) {
             if (bit >= N) return;
             const word_idx = bit / 64;
-            const bit_off = u6(bit & 63);
+            const bit_off = (bit & 63) as u6;
             _.words[word_idx] ^= (@as(u64, 1) << bit_off);
         }
 
@@ -467,13 +467,13 @@ pub fn FixedBitSet(comptime N: usize): type {
         pub fn testBit(bit: usize): bool {
             if (bit >= N) return false;
             const word_idx = bit / 64;
-            const bit_off = u6(bit & 63);
+            const bit_off = (bit & 63) as u6;
             return (_.words[word_idx] & (@as(u64, 1) << bit_off)) != 0;
         }
 
         /// Clear all bits.
         pub fn clearAll(*_) {
-            _.words = [0; WORD_COUNT];
+            _.words = std.mem.zeroes([WORD_COUNT]u64);
         }
 
         /// Total number of set bits via hardware @popCount.

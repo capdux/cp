@@ -19,7 +19,7 @@ import {
     formatPrometheusBuckets,
 } from "cap:histogram";
 
-test("cap:histogram - log-linear bucketing accuracy and P50/P95/P99/P99.9/P99.99") {
+test("cap:histogram - log-linear bucketing accuracy and P50/P95/P99/P99.9/P99.99", () => {
     const alloc = std.testing.allocator;
 
     // 1 us to 1 hour (3,600,000,000 us) with 3 significant digits (~0.1% accuracy)
@@ -75,9 +75,9 @@ test("cap:histogram - log-linear bucketing accuracy and P50/P95/P99/P99.9/P99.99
     expect_eq(hist.totalCount(), 0);
     expect_eq(hist.minValue(), 0);
     expect_eq(hist.maxValue(), 0);
-}
+});
 
-test("cap:histogram - Coordinated Omission correction and lossless multi-core merge") {
+test("cap:histogram - Coordinated Omission correction and lossless multi-core merge", () => {
     const alloc = std.testing.allocator;
 
     let h1 = HdrHistogram.init(alloc, 1, 10_000_000, 3) catch unreachable;
@@ -114,9 +114,9 @@ test("cap:histogram - Coordinated Omission correction and lossless multi-core me
         }
     };
     expect_eq(incompat_err, true);
-}
+});
 
-test("cap:histogram - invalid precision, range, window and ValueOutOfRange errors") {
+test("cap:histogram - invalid precision, range, window and ValueOutOfRange errors", () => {
     const alloc = std.testing.allocator;
 
     // InvalidPrecision: 0 and 6
@@ -180,9 +180,9 @@ test("cap:histogram - invalid precision, range, window and ValueOutOfRange error
         }
     };
     expect_eq(err_ewma, true);
-}
+});
 
-test("cap:histogram - EWMA and SlidingWindowCounter time progression") {
+test("cap:histogram - EWMA and SlidingWindowCounter time progression", () => {
     const alloc = std.testing.allocator;
 
     // EWMA 1m (5s tick)
@@ -234,9 +234,9 @@ test("cap:histogram - EWMA and SlidingWindowCounter time progression") {
     expect_eq(sw.sum(25_500), 10);
     sw.reset();
     expect_eq(sw.sum(25_500), 0);
-}
+});
 
-test("cap.histogram - dynamic mounting, Summary/Prometheus export, zero-leak") {
+test("cap.histogram - dynamic mounting, Summary/Prometheus export, zero-leak", () => {
     const alloc = std.testing.allocator;
 
     let h = cap.histogram.HdrHistogram.init(alloc, 1, 100_000, 3) catch unreachable;
@@ -258,4 +258,4 @@ test("cap.histogram - dynamic mounting, Summary/Prometheus export, zero-leak") {
     expect_eq(std.mem.indexOf(u8, prom, "http_latency_us_bucket{le=\"500\"} 2") != null, true);
     expect_eq(std.mem.indexOf(u8, prom, "http_latency_us_bucket{le=\"+Inf\"} 3") != null, true);
     expect_eq(std.mem.indexOf(u8, prom, "http_latency_us_count 3") != null, true);
-}
+});
