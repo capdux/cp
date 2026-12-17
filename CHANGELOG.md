@@ -311,3 +311,12 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 44b)
 - `lib/crypto/merkle.cp`、`lib/ds/exactMatcher.cp`、`lib/editorconfig/editorconfig.cp`、`lib/math/ekf.cp`、`lib/net/{wgNoise,wgReplay}.cp`、`lib/sys/{edid,errnoMap}.cp` 与 12 个 `test_{eap,ebml,edf,ekf,eot,errno_map,exe_format,expr,merkle,merkle_tree,noise,wireguard}_production_deep.cp`：完成 `exactMatcher` Zig 0.17 `@Int`、`wgNoise` `X25519.KeyPair.generate(io)`、`errnoMap` `@typeInfo` 迁移，`merkle` struct 值语义、`wgReplay` `pub error WgError` 与 `ekf` Merwe UKF 数值稳定性加固，Crypto/Noise/WireGuard & E/F 深度矩阵 **30/30 PASS**（原 15/30）。
+
+### 新增 (Added — 2026-12-18 Batch 43a)
+- `cap/test/testCpcSimdVecEqAndFnPtrNoalias.cp`：新增 `cpc` SIMD `@Vector` 表达式/`@splat`/位运算 `==`/`!=` 原生降级与切片参数函数指针 `*const fn ([]const T, []T) void` 无隐式 `noalias` 冲突永久回归测试（2/2 PASS）。
+
+### 修改 (Changed — 2026-12-18 Batch 43a)
+- `cpc/src/codegen/{types/mod.rs,types/infer_cp.rs,expr/ops.rs,actor.rs}`（已同步 `cpc_dev` 并原子部署 Release `cpc`）：新增递归 `is_vector_type`/`is_vector_expr` 覆盖 `@Vector`/`@splat`/`@select`/`@shuffle` 与向量运算使 `==`/`!=` 原生发射并修复 `@as(@Vector, @splat)`；移除函数定义对切片参数的自动 `noalias` 注入（保留显式 `@[noalias]`/参数 `noalias`），恢复回调指针兼容性。
+
+### 修改 (Changed — 2026-12-18 Batch 45b)
+- `lib/web/feed.cp`、`lib/ml/gmm.cp`、`lib/text/gedcom.cp`、`lib/{frontmatter,conf}/frontmatter.cp`、`lib/finance/money.cp`、`lib/math/ga.cp`、`lib/gguf/{quant,parser,builder}.cp` 与 13 个 `test_{fbx,feature_flags,flatbuf,flexbuf,fnv,frontmatter,fx,ga,gamma,gcode,gf256,gguf,gmm}_production_deep.cp`：修复 `frontmatter` YAML `#ff00ff` 行内注释误截断 Bug、`gguf` 模块导入、`gmm` `GmmConfig.default` 缺失 `static` 与 `feed`/`ga`/`gedcom`/`money` 签名，F/G 领域深度矩阵 **32/32 PASS**（原 17/32）。

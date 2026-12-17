@@ -124,6 +124,133 @@ impl Codegen {
         }
     }
 
+    pub(crate) fn is_vector_type(&self, ty: &Type) -> bool {
+        let mut cur = Some(ty);
+        let mut depth = 0;
+        while let Some(t) = cur {
+            if depth > 8 {
+                break;
+            }
+            depth += 1;
+            match t {
+                Type::BorrowType { inner, .. }
+                | Type::RawPtr { inner, .. }
+                | Type::Shared(inner) => {
+                    cur = Some(inner);
+                }
+                Type::Ref(id) => {
+                    let name = id.sym.as_str();
+                    if name.starts_with("@Vector(")
+                        || matches!(
+                            name,
+                            "u8x16"
+                                | "u8x32"
+                                | "u8x64"
+                                | "i16x8"
+                                | "i16x16"
+                                | "i32x4"
+                                | "i32x8"
+                                | "u32x4"
+                                | "u32x8"
+                                | "f32x4"
+                                | "f32x8"
+                                | "f32x16"
+                                | "f64x2"
+                                | "f64x4"
+                        )
+                    {
+                        return true;
+                    }
+                    if let Some(ta) = self.type_aliases.get(&id.sym) {
+                        cur = Some(&ta.target_ty);
+                    } else {
+                        return false;
+                    }
+                }
+                _ => return false,
+            }
+        }
+        false
+    }
+
+    pub(crate) fn is_vector_expr(&self, expr: &Expr) -> bool {
+        match expr {
+            Expr::Ident(id) => {
+                if let Some(t) = self
+                    .var_cp_types
+                    .get(&id.sym)
+                    .or_else(|| self.global_var_types.get(&id.sym))
+                {
+                    if self.is_vector_type(t) {
+                        return true;
+                    }
+                }
+                if let Some(z) = self.locals.get(&id.sym) {
+                    if z.starts_with("@Vector(") {
+                        return true;
+                    }
+                }
+                false
+            }
+            Expr::Builtin(call) => {
+                if matches!(
+                    call.name.as_str(),
+                    "@splat" | "@shuffle" | "@select" | "@Vector"
+                ) {
+                    return true;
+                }
+                if call.name == "@as" && !call.args.is_empty() {
+                    match &call.args[0] {
+                        Expr::Builtin(inner) if inner.name == "@Vector" => return true,
+                        Expr::TypeVal { ty, .. } => return self.is_vector_type(ty),
+                        Expr::Ident(id) => return self.is_vector_type(&Type::Ref(id.clone())),
+                        _ => {}
+                    }
+                }
+                false
+            }
+            Expr::Cast { target_ty, .. } => self.is_vector_type(target_ty),
+            Expr::Bin(bin) => {
+                if matches!(
+                    bin.op,
+                    BinaryOp::Add
+                        | BinaryOp::Sub
+                        | BinaryOp::Mul
+                        | BinaryOp::Div
+                        | BinaryOp::Mod
+                        | BinaryOp::BitAnd
+                        | BinaryOp::BitOr
+                        | BinaryOp::BitXor
+                        | BinaryOp::Shl
+                        | BinaryOp::Shr
+                        | BinaryOp::WrappingAdd
+                        | BinaryOp::WrappingSub
+                        | BinaryOp::WrappingMul
+                        | BinaryOp::SaturatingAdd
+                        | BinaryOp::SaturatingSub
+                        | BinaryOp::SaturatingMul
+                        | BinaryOp::SaturatingShl
+                        | BinaryOp::Eq
+                        | BinaryOp::NotEq
+                        | BinaryOp::Lt
+                        | BinaryOp::Gt
+                        | BinaryOp::LtEq
+                        | BinaryOp::GtEq
+                ) {
+                    return self.is_vector_expr(&bin.left) || self.is_vector_expr(&bin.right);
+                }
+                false
+            }
+            Expr::BitNot(inner) | Expr::Neg(inner) => self.is_vector_expr(inner),
+            Expr::If { cons, alt, .. } => {
+                self.is_vector_expr(cons) || alt.as_ref().is_some_and(|a| self.is_vector_expr(a))
+            }
+            _ => self
+                .infer_cp_type(expr)
+                .is_some_and(|t| self.is_vector_type(&t)),
+        }
+    }
+
     pub fn fnv1a_type_id(name: &str) -> u64 {
         let mut hash: u64 = 0xcbf29ce484222325;
         for b in name.as_bytes() {

@@ -1,29 +1,28 @@
 // Source: cp/lib/gguf/parser.cp (GGUF v2/v3 binary parser with bounds and bomb protection)
 const std = @import("std");
 const Allocator = std.mem.Allocator;
-const types = @import("./types.cp");
-
-const GGUF_MAGIC = types.GGUF_MAGIC;
-const GGUF_VERSION_2 = types.GGUF_VERSION_2;
-const GGUF_VERSION_3 = types.GGUF_VERSION_3;
-const GGUF_DEFAULT_ALIGNMENT = types.GGUF_DEFAULT_ALIGNMENT;
-const GGUF_MAX_DIMS = types.GGUF_MAX_DIMS;
-const GGUF_MAX_ARRAY_LEN = types.GGUF_MAX_ARRAY_LEN;
-const GGUF_MAX_STRING_LEN = types.GGUF_MAX_STRING_LEN;
-const GGUF_MAX_KV_COUNT = types.GGUF_MAX_KV_COUNT;
-const GGUF_MAX_TENSOR_COUNT = types.GGUF_MAX_TENSOR_COUNT;
-const GGUF_MAX_NESTING_DEPTH = types.GGUF_MAX_NESTING_DEPTH;
-
-const GgufError = types.GgufError;
-const GgufValueType = types.GgufValueType;
-const GgmlType = types.GgmlType;
-const GgufArray = types.GgufArray;
-const GgufValue = types.GgufValue;
-const GgufKv = types.GgufKv;
-const GgufTensorInfo = types.GgufTensorInfo;
-const GgufFile = types.GgufFile;
-const isPowerOfTwo = types.isPowerOfTwo;
-const alignUp = types.alignUp;
+import {
+    GGUF_MAGIC,
+    GGUF_VERSION_2,
+    GGUF_VERSION_3,
+    GGUF_DEFAULT_ALIGNMENT,
+    GGUF_MAX_DIMS,
+    GGUF_MAX_ARRAY_LEN,
+    GGUF_MAX_STRING_LEN,
+    GGUF_MAX_KV_COUNT,
+    GGUF_MAX_TENSOR_COUNT,
+    GGUF_MAX_NESTING_DEPTH,
+    GgufError,
+    GgufValueType,
+    GgmlType,
+    GgufArray,
+    GgufValue,
+    GgufKv,
+    GgufTensorInfo,
+    GgufFile,
+    isPowerOfTwo,
+    alignUp,
+} from "./types.cp";
 
 const Cursor = struct {
     buf: []const u8,

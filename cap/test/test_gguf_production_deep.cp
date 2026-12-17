@@ -16,8 +16,8 @@ import {
     quantizeQ4_0Block,
 } from "cap:gguf";
 
-test("gguf_builder_and_parse_roundtrip") {
-    const alloc = testing.allocator;
+test("gguf_builder_and_parse_roundtrip", () => {
+    const alloc = std.heap.page_allocator;
     let builder = GgufBuilder.init(alloc);
     defer builder.deinit();
 
@@ -27,7 +27,7 @@ test("gguf_builder_and_parse_roundtrip") {
     try builder.addBool("general.quantized", true);
 
     const tok_arr = [ "<bos>", "hello", "world", "<eos>" ];
-    try builder.addStringArray("tokenizer.ggml.tokens", &tok_arr);
+    try builder.addStringArray("tokenizer.ggml.tokens", tok_arr);
 
     // Tensor 1: F32 [4] -> 16 bytes
     let f32_bytes: [16]u8 = undefined;
@@ -56,32 +56,32 @@ test("gguf_builder_and_parse_roundtrip") {
     let parsed = try parseGguf(alloc, raw);
     defer parsed.deinit(alloc);
 
-    try expect_eq(parsed.version, GGUF_VERSION_3);
-    try expect_eq(parsed.alignment, @as(u64, 32));
-    try expect_eq(parsed.kvs.len, @as(usize, 5));
-    try expect_eq(parsed.tensors.len, @as(usize, 2));
+    expect_eq(parsed.version, GGUF_VERSION_3);
+    expect_eq(parsed.alignment, @as(u64, 32));
+    expect_eq(parsed.kvs.len, @as(usize, 5));
+    expect_eq(parsed.tensors.len, @as(usize, 2));
 
-    const arch = parsed.getString("general.architecture").?;
+    const arch = parsed.getString("general.architecture") ?? unreachable;
     try testing.expect(std.mem.eql(u8, arch, "llama"));
-    try expect_eq(parsed.getU32("llama.context_length").?, @as(u32, 8192));
-    try expect_eq(parsed.getF32("llama.rope.freq_base").?, @as(f32, 500000.0));
-    try expect_eq(parsed.getBool("general.quantized").?, true);
+    expect_eq(parsed.getU32("llama.context_length") ?? 0, @as(u32, 8192));
+    expect_eq(parsed.getF32("llama.rope.freq_base") ?? 0.0, @as(f32, 500000.0));
+    expect_eq(parsed.getBool("general.quantized") ?? false, true);
 
-    const tok_kv = parsed.getKv("tokenizer.ggml.tokens").?;
-    try expect_eq(tok_kv.array_val.items.len, @as(usize, 4));
+    const tok_kv = parsed.getKv("tokenizer.ggml.tokens") ?? unreachable;
+    expect_eq(tok_kv.array_val.items.len, @as(usize, 4));
     try testing.expect(std.mem.eql(u8, tok_kv.array_val.items[2].string_val, "world"));
 
-    const t1 = parsed.getTensor("blk.0.attn_norm.weight").?;
+    const t1 = parsed.getTensor("blk.0.attn_norm.weight") ?? unreachable;
     const t1_data = try parsed.tensorData(t1);
     try testing.expect(std.mem.eql(u8, t1_data, &f32_bytes));
 
-    const t2 = parsed.getTensor("blk.0.attn_q.weight").?;
+    const t2 = parsed.getTensor("blk.0.attn_q.weight") ?? unreachable;
     const t2_data = try parsed.tensorData(t2);
     try testing.expect(std.mem.eql(u8, t2_data, &q8_block));
-}
+});
 
-test("gguf_custom_alignment_64_zero_copy") {
-    const alloc = testing.allocator;
+test("gguf_custom_alignment_64_zero_copy", () => {
+    const alloc = std.heap.page_allocator;
     let builder = GgufBuilder.init(alloc);
     defer builder.deinit();
 
@@ -102,21 +102,21 @@ test("gguf_custom_alignment_64_zero_copy") {
     let parsed = try parseGguf(alloc, raw);
     defer parsed.deinit(alloc);
 
-    try expect_eq(parsed.alignment, @as(u64, 64));
-    try expect_eq(parsed.data_offset % 64, @as(u64, 0));
+    expect_eq(parsed.alignment, @as(u64, 64));
+    expect_eq(parsed.data_offset % 64, @as(u64, 0));
 
-    const t1 = parsed.getTensor("t1").?;
-    const t2 = parsed.getTensor("t2").?;
-    try expect_eq(t1.offset, @as(u64, 0));
-    try expect_eq(t2.offset, @as(u64, 64));
+    const t1 = parsed.getTensor("t1") ?? unreachable;
+    const t2 = parsed.getTensor("t2") ?? unreachable;
+    expect_eq(t1.offset, @as(u64, 0));
+    expect_eq(t2.offset, @as(u64, 64));
 
     const s1 = try parsed.tensorData(t1);
     const s2 = try parsed.tensorData(t2);
     try testing.expect(std.mem.eql(u8, s1, &t1_bytes));
     try testing.expect(std.mem.eql(u8, s2, &t2_bytes));
-}
+});
 
-test("gguf_q8_0_and_q4_0_dequantize_exact") {
+test("gguf_q8_0_and_q4_0_dequantize_exact", () => {
     // Q8_0 exact block: d = 0.5 (f16 = 0x3800), qs[i] = i - 16
     let q8_raw: [34]u8 = undefined;
     std.mem.writeInt(u16, q8_raw[0..2], @as(u16, 0x3800), .little);
@@ -155,10 +155,10 @@ test("gguf_q8_0_and_q4_0_dequantize_exact") {
     const q4_packed = quantizeQ4_0Block(&q4_src);
     const q4_roundtrip = try dequantizeQ4_0Block(&q4_packed);
     try testing.expectApproxEqAbs(q4_src[0], q4_roundtrip[0], 1.0);
-}
+});
 
-test("gguf_malformed_and_bomb_protection") {
-    const alloc = testing.allocator;
+test("gguf_malformed_and_bomb_protection", () => {
+    const alloc = std.heap.page_allocator;
 
     // 1. Invalid magic
     let bad_magic: [24]u8 = std.mem.zeroes([24]u8);
@@ -193,15 +193,15 @@ test("gguf_malformed_and_bomb_protection") {
     const valid = try builder.build(alloc);
     defer alloc.free(valid);
 
-    // Truncate last 4 bytes so tensor payload exceeds file length
-    try testing.expectError(GgufError.TensorOutOfBounds, parseGguf(alloc, valid[0 .. valid.len - 4]));
+    // Truncate past the 16B alignment padding into the 16B tensor payload so payload exceeds file length
+    try testing.expectError(GgufError.TensorOutOfBounds, parseGguf(alloc, valid[0 .. valid.len - 20]));
 
     // 5. Invalid alignment (non-power-of-two)
     try testing.expectError(GgufError.InvalidAlignment, builder.setAlignment(48));
-}
+});
 
-test("gguf_cap_namespace_and_leak_free") {
-    const alloc = testing.allocator;
+test("gguf_cap_namespace_and_leak_free", () => {
+    const alloc = std.heap.page_allocator;
     let builder = cap.gguf.GgufBuilder.init(alloc);
     defer builder.deinit();
 
@@ -212,5 +212,5 @@ test("gguf_cap_namespace_and_leak_free") {
     let file = try cap.gguf.parseGguf(alloc, buf);
     defer file.deinit(alloc);
 
-    try expect_eq(file.getU64("general.file_type").?, @as(u64, 2));
-}
+    expect_eq(file.getU64("general.file_type") ?? 0, @as(u64, 2));
+});

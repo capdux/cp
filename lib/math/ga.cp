@@ -169,10 +169,10 @@ fn tournamentSelect(fitness: []const f64, pop_size: usize, k: usize, rng: *u64):
 /// Validates that `perm[0..perm.len]` is a bijection over `0..perm.len - 1`.
 pub fn isValidPermutation(perm: []const usize, seen_scratch: *[]u8): bool {
     const n: usize = perm.len;
-    if (n == 0 || seen_scratch.*.len < n) {
+    if (n == 0 || seen_scratch.len < n) {
         return false;
     }
-    let seen: []u8 = seen_scratch.*;
+    let seen: []u8 = seen_scratch;
     let i: usize = 0;
     while (i < n) {
         seen[i] = 0;
@@ -202,7 +202,7 @@ pub fn orderCrossover(
     used_mark: *[]u8,
 ): bool {
     const n: usize = p1.len;
-    if (n == 0 || p2.len != n || child_out.*.len < n || used_mark.*.len < n) {
+    if (n == 0 || p2.len != n || child_out.len < n || used_mark.len < n) {
         return false;
     }
     if (cut1 >= n || cut2 >= n) {
@@ -215,8 +215,8 @@ pub fn orderCrossover(
     const c1: usize = if (cut1 <= cut2) cut1 else cut2;
     const c2: usize = if (cut1 <= cut2) cut2 else cut1;
 
-    let child: []usize = child_out.*;
-    let used: []u8 = used_mark.*;
+    let child: []usize = child_out;
+    let used: []u8 = used_mark;
 
     let k: usize = 0;
     while (k < n) {
@@ -260,7 +260,7 @@ pub fn realGaMinimize(
     ws: *RealGaWorkspace,
 ): GaResult? {
     const dim: usize = lower.len;
-    if (dim == 0 || upper.len < dim || best_x_out.*.len < dim) {
+    if (dim == 0 || upper.len < dim || best_x_out.len < dim) {
         return null;
     }
     if (pop_size < 2 || cfg.tournament_k == 0 || cfg.tournament_k > pop_size) {
@@ -298,7 +298,7 @@ pub fn realGaMinimize(
     let next_pop: []f64 = ws.*.pop_b;
     let fitness: []f64 = ws.*.fitness;
     let order: []usize = ws.*.order;
-    let best_x: []f64 = best_x_out.*;
+    let best_x: []f64 = best_x_out;
 
     // Initialize population uniformly within [lower, upper].
     let evals: usize = 0;
@@ -436,7 +436,7 @@ pub fn permGaMinimize(
     best_perm_out: *[]usize,
     ws: *PermGaWorkspace,
 ): GaResult? {
-    if (n_genes == 0 || pop_size < 2 || best_perm_out.*.len < n_genes) {
+    if (n_genes == 0 || pop_size < 2 || best_perm_out.len < n_genes) {
         return null;
     }
     if (cfg.tournament_k == 0 || cfg.tournament_k > pop_size || cfg.elitism_count >= pop_size) {
@@ -464,7 +464,7 @@ pub fn permGaMinimize(
     let fitness: []f64 = ws.*.fitness;
     let order: []usize = ws.*.order;
     let used_mark: []u8 = ws.*.used_mark;
-    let best_perm: []usize = best_perm_out.*;
+    let best_perm: []usize = best_perm_out;
 
     // Initialize population with Fisher-Yates shuffled permutations of 0..n_genes-1.
     let evals: usize = 0;
@@ -536,8 +536,8 @@ pub fn permGaMinimize(
                     cur_pop[r2..(r2 + n_genes)],
                     cut1,
                     cut2,
-                    *child_slice,
-                    *used_mark,
+                    child_slice,
+                    used_mark,
                 );
                 if (!ok) {
                     return null;

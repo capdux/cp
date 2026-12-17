@@ -523,7 +523,7 @@ pub struct Money {
             base_mags[i] = qr.q;
             assigned += qr.q;
             rems[i] = ShareRem {
-                idx: i,
+                idx: i as usize,
                 rem: qr.rem,
             };
         }

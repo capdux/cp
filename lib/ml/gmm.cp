@@ -10,7 +10,7 @@ pub struct GmmConfig {
     seed: u64,
 
     /// Standard defaults (`max_iter = 200, tol = 1e-6, reg_var = 1e-6, seed = 42`).
-    fn default(): GmmConfig {
+    static fn default(): GmmConfig {
         return GmmConfig {
             max_iter: 200,
             tol: 1.0e-6,
@@ -184,7 +184,7 @@ pub fn gmmPredictProba(
     vars: []const f64,
     proba_out: *[]f64,
 ): bool {
-    if (n_samples == 0 || data.len < n_samples * n_features || proba_out.*.len < n_samples * k) {
+    if (n_samples == 0 || data.len < n_samples * n_features || proba_out.len < n_samples * k) {
         return false;
     }
     if (!validateModelParams(k, n_features, weights, means, vars)) {
@@ -200,7 +200,7 @@ pub fn gmmPredictProba(
         const row_off = i * k;
 
         let max_lj = logJointComponent(sample, n_features, weights[0], means[0..n_features], vars[0..n_features]);
-        proba_out.*[row_off] = max_lj;
+        proba_out[row_off] = max_lj;
         let c: usize = 1;
         while (c < k) {
             const off = c * n_features;
@@ -211,7 +211,7 @@ pub fn gmmPredictProba(
                 means[off .. off + n_features],
                 vars[off .. off + n_features],
             );
-            proba_out.*[row_off + c] = lj;
+            proba_out[row_off + c] = lj;
             if (lj > max_lj) {
                 max_lj = lj;
             }
@@ -221,8 +221,8 @@ pub fn gmmPredictProba(
         let sum_exp: f64 = 0.0;
         c = 0;
         while (c < k) {
-            const e = @exp(proba_out.*[row_off + c] - max_lj);
-            proba_out.*[row_off + c] = e;
+            const e = @exp(proba_out[row_off + c] - max_lj);
+            proba_out[row_off + c] = e;
             sum_exp += e;
             c += 1;
         }
@@ -230,7 +230,7 @@ pub fn gmmPredictProba(
         const inv_sum = 1.0 / sum_exp;
         c = 0;
         while (c < k) {
-            proba_out.*[row_off + c] *= inv_sum;
+            proba_out[row_off + c] *= inv_sum;
             c += 1;
         }
         i += 1;
@@ -251,7 +251,7 @@ pub fn gmmPredict(
     vars: []const f64,
     labels_out: *[]usize,
 ): bool {
-    if (n_samples == 0 || data.len < n_samples * n_features || labels_out.*.len < n_samples) {
+    if (n_samples == 0 || data.len < n_samples * n_features || labels_out.len < n_samples) {
         return false;
     }
     if (!validateModelParams(k, n_features, weights, means, vars)) {
@@ -283,7 +283,7 @@ pub fn gmmPredict(
             }
             c += 1;
         }
-        labels_out.*[i] = best_c;
+        labels_out[i] = best_c;
         i += 1;
     }
 
@@ -302,7 +302,7 @@ pub fn gmmScoreSamples(
     vars: []const f64,
     log_probs_out: *[]f64,
 ): f64? {
-    if (n_samples == 0 || data.len < n_samples * n_features || log_probs_out.*.len < n_samples) {
+    if (n_samples == 0 || data.len < n_samples * n_features || log_probs_out.len < n_samples) {
         return null;
     }
     if (!validateModelParams(k, n_features, weights, means, vars)) {
@@ -314,7 +314,7 @@ pub fn gmmScoreSamples(
     while (i < n_samples) {
         const sample = data[i * n_features .. (i + 1) * n_features];
         const lp = gmmLogProbSample(sample, k, n_features, weights, means, vars) ?? return null;
-        log_probs_out.*[i] = lp;
+        log_probs_out[i] = lp;
         total_ll += lp;
         i += 1;
     }
@@ -340,10 +340,10 @@ pub fn gmmFit(
     if (
         n_samples == 0 || n_features == 0 || k == 0 || k > n_samples ||
         data.len < n_samples * n_features ||
-        weights_out.*.len < k ||
-        means_out.*.len < k * n_features ||
-        vars_out.*.len < k * n_features ||
-        resp_scratch.*.len < n_samples * k
+        weights_out.len < k ||
+        means_out.len < k * n_features ||
+        vars_out.len < k * n_features ||
+        resp_scratch.len < n_samples * k
     ) {
         return null;
     }
@@ -362,7 +362,7 @@ pub fn gmmFit(
     const first_idx = (splitMix64Next(&rng) as usize) % n_samples;
     let j: usize = 0;
     while (j < n_features) {
-        means_out.*[j] = data[first_idx * n_features + j];
+        means_out[j] = data[first_idx * n_features + j];
         j += 1;
     }
 
@@ -371,11 +371,11 @@ pub fn gmmFit(
         let d2: f64 = 0.0;
         j = 0;
         while (j < n_features) {
-            const diff = data[i * n_features + j] - means_out.*[j];
+            const diff = data[i * n_features + j] - means_out[j];
             d2 += diff * diff;
             j += 1;
         }
-        resp_scratch.*[i] = d2;
+        resp_scratch[i] = d2;
         i += 1;
     }
 
@@ -384,7 +384,7 @@ pub fn gmmFit(
         let total_d2: f64 = 0.0;
         i = 0;
         while (i < n_samples) {
-            total_d2 += resp_scratch.*[i];
+            total_d2 += resp_scratch[i];
             i += 1;
         }
 
@@ -395,7 +395,7 @@ pub fn gmmFit(
             chosen = n_samples - 1;
             i = 0;
             while (i < n_samples) {
-                acc += resp_scratch.*[i];
+                acc += resp_scratch[i];
                 if (acc >= target) {
                     chosen = i;
                     break;
@@ -407,7 +407,7 @@ pub fn gmmFit(
         const c_off = c_init * n_features;
         j = 0;
         while (j < n_features) {
-            means_out.*[c_off + j] = data[chosen * n_features + j];
+            means_out[c_off + j] = data[chosen * n_features + j];
             j += 1;
         }
 
@@ -417,12 +417,12 @@ pub fn gmmFit(
             let d2: f64 = 0.0;
             j = 0;
             while (j < n_features) {
-                const diff = data[i * n_features + j] - means_out.*[c_off + j];
+                const diff = data[i * n_features + j] - means_out[c_off + j];
                 d2 += diff * diff;
                 j += 1;
             }
-            if (d2 < resp_scratch.*[i]) {
-                resp_scratch.*[i] = d2;
+            if (d2 < resp_scratch[i]) {
+                resp_scratch[i] = d2;
             }
             i += 1;
         }
@@ -434,7 +434,7 @@ pub fn gmmFit(
     const init_w = 1.0 / (k as f64);
     let c: usize = 0;
     while (c < k) {
-        weights_out.*[c] = init_w;
+        weights_out[c] = init_w;
         c += 1;
     }
 
@@ -459,7 +459,7 @@ pub fn gmmFit(
 
         c = 0;
         while (c < k) {
-            vars_out.*[c * n_features + j] = var_j;
+            vars_out[c * n_features + j] = var_j;
             c += 1;
         }
         j += 1;
@@ -482,11 +482,11 @@ pub fn gmmFit(
             let max_lj = logJointComponent(
                 sample,
                 n_features,
-                weights_out.*[0],
-                means_out.*[0..n_features],
-                vars_out.*[0..n_features],
+                weights_out[0],
+                means_out[0..n_features],
+                vars_out[0..n_features],
             );
-            resp_scratch.*[row_off] = max_lj;
+            resp_scratch[row_off] = max_lj;
 
             c = 1;
             while (c < k) {
@@ -494,11 +494,11 @@ pub fn gmmFit(
                 const lj = logJointComponent(
                     sample,
                     n_features,
-                    weights_out.*[c],
-                    means_out.*[off .. off + n_features],
-                    vars_out.*[off .. off + n_features],
+                    weights_out[c],
+                    means_out[off .. off + n_features],
+                    vars_out[off .. off + n_features],
                 );
-                resp_scratch.*[row_off + c] = lj;
+                resp_scratch[row_off + c] = lj;
                 if (lj > max_lj) {
                     max_lj = lj;
                 }
@@ -508,8 +508,8 @@ pub fn gmmFit(
             let sum_exp: f64 = 0.0;
             c = 0;
             while (c < k) {
-                const e = @exp(resp_scratch.*[row_off + c] - max_lj);
-                resp_scratch.*[row_off + c] = e;
+                const e = @exp(resp_scratch[row_off + c] - max_lj);
+                resp_scratch[row_off + c] = e;
                 sum_exp += e;
                 c += 1;
             }
@@ -518,7 +518,7 @@ pub fn gmmFit(
             const inv_sum = 1.0 / sum_exp;
             c = 0;
             while (c < k) {
-                resp_scratch.*[row_off + c] *= inv_sum;
+                resp_scratch[row_off + c] *= inv_sum;
                 c += 1;
             }
             i += 1;
@@ -531,20 +531,20 @@ pub fn gmmFit(
             let nk: f64 = 0.0;
             i = 0;
             while (i < n_samples) {
-                nk += resp_scratch.*[i * k + c];
+                nk += resp_scratch[i * k + c];
                 i += 1;
             }
 
             const c_off = c * n_features;
             if (nk <= 1.0e-12) {
-                weights_out.*[c] = 1.0e-12;
+                weights_out[c] = 1.0e-12;
                 j = 0;
                 while (j < n_features) {
-                    vars_out.*[c_off + j] = cfg.reg_var;
+                    vars_out[c_off + j] = cfg.reg_var;
                     j += 1;
                 }
             } else {
-                weights_out.*[c] = nk / (n_samples as f64);
+                weights_out[c] = nk / (n_samples as f64);
                 const inv_nk = 1.0 / nk;
 
                 j = 0;
@@ -552,24 +552,24 @@ pub fn gmmFit(
                     let mu: f64 = 0.0;
                     i = 0;
                     while (i < n_samples) {
-                        mu += resp_scratch.*[i * k + c] * data[i * n_features + j];
+                        mu += resp_scratch[i * k + c] * data[i * n_features + j];
                         i += 1;
                     }
                     mu *= inv_nk;
-                    means_out.*[c_off + j] = mu;
+                    means_out[c_off + j] = mu;
 
                     let v_acc: f64 = 0.0;
                     i = 0;
                     while (i < n_samples) {
                         const diff = data[i * n_features + j] - mu;
-                        v_acc += resp_scratch.*[i * k + c] * diff * diff;
+                        v_acc += resp_scratch[i * k + c] * diff * diff;
                         i += 1;
                     }
-                    vars_out.*[c_off + j] = v_acc * inv_nk + cfg.reg_var;
+                    vars_out[c_off + j] = v_acc * inv_nk + cfg.reg_var;
                     j += 1;
                 }
             }
-            w_sum += weights_out.*[c];
+            w_sum += weights_out[c];
             c += 1;
         }
 
@@ -577,7 +577,7 @@ pub fn gmmFit(
         const inv_w = 1.0 / w_sum;
         c = 0;
         while (c < k) {
-            weights_out.*[c] *= inv_w;
+            weights_out[c] *= inv_w;
             c += 1;
         }
 
@@ -598,9 +598,9 @@ pub fn gmmFit(
             sample,
             k,
             n_features,
-            weights_out.*[0..k],
-            means_out.*[0..k * n_features],
-            vars_out.*[0..k * n_features],
+            weights_out[0..k],
+            means_out[0..k * n_features],
+            vars_out[0..k * n_features],
         ) ?? return null;
         final_ll += lp;
         i += 1;

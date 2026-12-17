@@ -142,7 +142,7 @@ fn cleanFieldValue(raw_val: []const u8, kind: FrontmatterKind): []const u8 {
     let i: usize = 0;
     while (i < s.len) {
         if (s[i] == '#') {
-            if (kind == .toml || i == 0 || isHorizSpace(s[i - 1])) {
+            if (kind == .toml || (i > 0 && isHorizSpace(s[i - 1])) || (i == 0 && (s.len == 1 || isHorizSpace(s[1])))) {
                 end = i;
                 break;
             }

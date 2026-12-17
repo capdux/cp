@@ -92,7 +92,7 @@ test("1. Real-Coded GA: 4D Sphere & 2D Rastrigin convergence + monotonic elite f
         cfg.generations = checkpoints[ci];
         cfg.mutation_sigma = 0.12;
         cfg.seed = 2026;
-        const r: GaResult = realGaMinimize(sphere4d, lo4[0..], hi4[0..], 60, cfg, *best4, *ws4) ?? unreachable;
+        const r: GaResult = realGaMinimize(sphere4d, lo4[0..], hi4[0..], 60, cfg, best4, *ws4) ?? unreachable;
         expect_eq(r.best_value <= prev_best + 1.0e-12, true);
         prev_best = r.best_value;
         ci += 1;
@@ -128,7 +128,7 @@ test("1. Real-Coded GA: 4D Sphere & 2D Rastrigin convergence + monotonic elite f
     cfg_r.mutation_rate = 0.25;
     cfg_r.mutation_sigma = 0.25;
     cfg_r.seed = 1337;
-    const res_r: GaResult = realGaMinimize(rastrigin2d, lo2[0..], hi2[0..], 80, cfg_r, *best2, *ws2) ?? unreachable;
+    const res_r: GaResult = realGaMinimize(rastrigin2d, lo2[0..], hi2[0..], 80, cfg_r, best2, *ws2) ?? unreachable;
     expect_eq(res_r.best_value < 0.05, true);
 });
 
@@ -146,8 +146,8 @@ test("2. orderCrossover preserves 100% permutation validity across all cut combi
     while (c1 < 8) {
         let c2: usize = 0;
         while (c2 < 8) {
-            expect_eq(orderCrossover(p1[0..], p2[0..], c1, c2, *child, *mark), true);
-            expect_eq(isValidPermutation(child, *mark), true);
+            expect_eq(orderCrossover(p1[0..], p2[0..], c1, c2, child, mark), true);
+            expect_eq(isValidPermutation(child, mark), true);
 
             // Segment [min(c1, c2)..=max(c1, c2)] must match p1 verbatim
             const lo: usize = if (c1 <= c2) c1 else c2;
@@ -163,10 +163,10 @@ test("2. orderCrossover preserves 100% permutation validity across all cut combi
     }
 
     // Invalid cuts and invalid parent permutations rejected
-    expect_eq(orderCrossover(p1[0..], p2[0..], 0, 8, *child, *mark), false);
+    expect_eq(orderCrossover(p1[0..], p2[0..], 0, 8, child, mark), false);
     const bad_p: [8]usize = [0, 1, 2, 2, 4, 5, 6, 7];
-    expect_eq(isValidPermutation(bad_p[0..], *mark), false);
-    expect_eq(orderCrossover(bad_p[0..], p2[0..], 1, 4, *child, *mark), false);
+    expect_eq(isValidPermutation(bad_p[0..], mark), false);
+    expect_eq(orderCrossover(bad_p[0..], p2[0..], 1, 4, child, mark), false);
 });
 
 test("3. Permutation GA: 10-city circular TSP reaches theoretical shortest perimeter", () => {
@@ -197,11 +197,11 @@ test("3. Permutation GA: 10-city circular TSP reaches theoretical shortest perim
     cfg.elitism_count = 4;
     cfg.seed = 777;
 
-    const res: GaResult = permGaMinimize(tspCircle10, 10, 80, cfg, *best, *ws) ?? unreachable;
+    const res: GaResult = permGaMinimize(tspCircle10, 10, 80, cfg, best, *ws) ?? unreachable;
 
     let seen_b: [10]u8 = [0; 10];
     let seen: []u8 = seen_b[0..];
-    expect_eq(isValidPermutation(best, *seen), true);
+    expect_eq(isValidPermutation(best, seen), true);
     expect_eq(absF64(res.best_value - optimal_perimeter) < 1.0e-6, true);
     expect_eq(absF64(tspCircle10(best) - res.best_value) < 1.0e-12, true);
 });
@@ -223,11 +223,11 @@ test("4. Bit-exact deterministic reproducibility with identical seed (Real GA & 
     cfg_real.generations = 80;
     cfg_real.seed = 987654321;
 
-    const r1: GaResult = realGaMinimize(sphere4d, lo[0..], hi[0..], 30, cfg_real, *bx1, *ws1) ?? unreachable;
+    const r1: GaResult = realGaMinimize(sphere4d, lo[0..], hi[0..], 30, cfg_real, bx1, *ws1) ?? unreachable;
 
     let bx2_b: [3]f64 = [0.0; 3];
     let bx2: []f64 = bx2_b[0..];
-    const r2: GaResult = realGaMinimize(sphere4d, lo[0..], hi[0..], 30, cfg_real, *bx2, *ws1) ?? unreachable;
+    const r2: GaResult = realGaMinimize(sphere4d, lo[0..], hi[0..], 30, cfg_real, bx2, *ws1) ?? unreachable;
 
     expect_eq(r1.best_value, r2.best_value);
     expect_eq(r1.evals, r2.evals);
@@ -258,8 +258,8 @@ test("4. Bit-exact deterministic reproducibility with identical seed (Real GA & 
     cfg_perm.generations = 60;
     cfg_perm.seed = 123456789;
 
-    const pr1: GaResult = permGaMinimize(tspCircle10, 8, 30, cfg_perm, *bp1, *pws) ?? unreachable;
-    const pr2: GaResult = permGaMinimize(tspCircle10, 8, 30, cfg_perm, *bp2, *pws) ?? unreachable;
+    const pr1: GaResult = permGaMinimize(tspCircle10, 8, 30, cfg_perm, bp1, *pws) ?? unreachable;
+    const pr2: GaResult = permGaMinimize(tspCircle10, 8, 30, cfg_perm, bp2, *pws) ?? unreachable;
 
     expect_eq(pr1.best_value, pr2.best_value);
     expect_eq(pr1.evals, pr2.evals);
@@ -284,37 +284,37 @@ test("5. Boundary defense: invalid pop_size, lower >= upper, bad rates, short bu
     const cfg_ok: RealGaConfig = RealGaConfig.default();
 
     // pop_size < 2
-    expect_eq(realGaMinimize(sphere4d, lo_ok[0..], hi_ok[0..], 1, cfg_ok, *bx, *ws) == null, true);
-    expect_eq(realGaMinimize(sphere4d, lo_ok[0..], hi_ok[0..], 0, cfg_ok, *bx, *ws) == null, true);
+    expect_eq(realGaMinimize(sphere4d, lo_ok[0..], hi_ok[0..], 1, cfg_ok, bx, *ws) == null, true);
+    expect_eq(realGaMinimize(sphere4d, lo_ok[0..], hi_ok[0..], 0, cfg_ok, bx, *ws) == null, true);
 
     // lower >= upper
     const lo_bad: [2]f64 = [2.0, -2.0];
     const hi_bad: [2]f64 = [2.0, 2.0];
-    expect_eq(realGaMinimize(sphere4d, lo_bad[0..], hi_bad[0..], 10, cfg_ok, *bx, *ws) == null, true);
+    expect_eq(realGaMinimize(sphere4d, lo_bad[0..], hi_bad[0..], 10, cfg_ok, bx, *ws) == null, true);
 
     // Invalid crossover / mutation rates & elitism >= pop_size
     let bad_cx: RealGaConfig = cfg_ok;
     bad_cx.crossover_rate = 1.5;
-    expect_eq(realGaMinimize(sphere4d, lo_ok[0..], hi_ok[0..], 10, bad_cx, *bx, *ws) == null, true);
+    expect_eq(realGaMinimize(sphere4d, lo_ok[0..], hi_ok[0..], 10, bad_cx, bx, *ws) == null, true);
 
     let bad_mut: RealGaConfig = cfg_ok;
     bad_mut.mutation_rate = -0.1;
-    expect_eq(realGaMinimize(sphere4d, lo_ok[0..], hi_ok[0..], 10, bad_mut, *bx, *ws) == null, true);
+    expect_eq(realGaMinimize(sphere4d, lo_ok[0..], hi_ok[0..], 10, bad_mut, bx, *ws) == null, true);
 
     let bad_elite: RealGaConfig = cfg_ok;
     bad_elite.elitism_count = 10;
-    expect_eq(realGaMinimize(sphere4d, lo_ok[0..], hi_ok[0..], 10, bad_elite, *bx, *ws) == null, true);
+    expect_eq(realGaMinimize(sphere4d, lo_ok[0..], hi_ok[0..], 10, bad_elite, bx, *ws) == null, true);
 
     // NaN bounds & NaN objective return
     const z: f64 = 0.0;
     const nan_v: f64 = z / z;
     const lo_nan: [2]f64 = [nan_v, -2.0];
-    expect_eq(realGaMinimize(sphere4d, lo_nan[0..], hi_ok[0..], 10, cfg_ok, *bx, *ws) == null, true);
-    expect_eq(realGaMinimize(nanObjective, lo_ok[0..], hi_ok[0..], 10, cfg_ok, *bx, *ws) == null, true);
+    expect_eq(realGaMinimize(sphere4d, lo_nan[0..], hi_ok[0..], 10, cfg_ok, bx, *ws) == null, true);
+    expect_eq(realGaMinimize(nanObjective, lo_ok[0..], hi_ok[0..], 10, cfg_ok, bx, *ws) == null, true);
 
     // Short workspace buffer
     let ws_short = RealGaWorkspace { pop_a: pa[0..10], pop_b: pb[0..20], fitness: fit[0..10], order: ord[0..10] };
-    expect_eq(realGaMinimize(sphere4d, lo_ok[0..], hi_ok[0..], 10, cfg_ok, *bx, *ws_short) == null, true);
+    expect_eq(realGaMinimize(sphere4d, lo_ok[0..], hi_ok[0..], 10, cfg_ok, bx, *ws_short) == null, true);
 
     // Perm GA invalid inputs
     let ppa: [20]usize = [0; 20];
@@ -325,8 +325,8 @@ test("5. Boundary defense: invalid pop_size, lower >= upper, bad rates, short bu
     let pws = PermGaWorkspace { pop_a: ppa[0..], pop_b: ppb[0..], fitness: fit[0..], order: ord[0..], used_mark: pmark[0..] };
     const pcfg: PermGaConfig = PermGaConfig.default();
 
-    expect_eq(permGaMinimize(tspCircle10, 0, 5, pcfg, *bp, *pws) == null, true);
-    expect_eq(permGaMinimize(tspCircle10, 4, 1, pcfg, *bp, *pws) == null, true);
+    expect_eq(permGaMinimize(tspCircle10, 0, 5, pcfg, bp, *pws) == null, true);
+    expect_eq(permGaMinimize(tspCircle10, 4, 1, pcfg, bp, *pws) == null, true);
     // pop_a length 20 < 6 * 4 = 24
-    expect_eq(permGaMinimize(tspCircle10, 4, 6, pcfg, *bp, *pws) == null, true);
+    expect_eq(permGaMinimize(tspCircle10, 4, 6, pcfg, bp, *pws) == null, true);
 });

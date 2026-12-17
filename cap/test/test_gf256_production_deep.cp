@@ -94,27 +94,27 @@ test("3. Erasure coding primitives: mulAddSlice, scaleSlice, and 3x3 GF(2^8) mat
     let p_slice: []u8 = p_arr[0..];
     let q_slice: []u8 = q_arr[0..];
 
-    expect_eq(rs.mulAddSlice(*p_slice, d0[0..], 1), true);
-    expect_eq(rs.mulAddSlice(*p_slice, d1[0..], 1), true);
-    expect_eq(rs.mulAddSlice(*q_slice, d0[0..], 2), true);
-    expect_eq(rs.mulAddSlice(*q_slice, d1[0..], 3), true);
+    expect_eq(rs.mulAddSlice(p_slice, d0[0..], 1), true);
+    expect_eq(rs.mulAddSlice(p_slice, d1[0..], 1), true);
+    expect_eq(rs.mulAddSlice(q_slice, d0[0..], 2), true);
+    expect_eq(rs.mulAddSlice(q_slice, d1[0..], 3), true);
 
     // Recover d0 and d1 from (P, Q) via 2x2 matrix inverse of [[1, 1], [2, 3]].
     let mat_work: [4]u8 = [1, 1, 2, 3];
     let mat_inv: [4]u8 = std.mem.zeroes([4]u8);
     let w_slice: []u8 = mat_work[0..];
     let inv_slice: []u8 = mat_inv[0..];
-    expect_eq(rs.invertMatrix(*w_slice, *inv_slice, 2), true);
+    expect_eq(rs.invertMatrix(w_slice, inv_slice, 2), true);
 
     let rec0_arr: [8]u8 = std.mem.zeroes([8]u8);
     let rec1_arr: [8]u8 = std.mem.zeroes([8]u8);
     let rec0: []u8 = rec0_arr[0..];
     let rec1: []u8 = rec1_arr[0..];
 
-    expect_eq(rs.mulAddSlice(*rec0, p_arr[0..], mat_inv[0]), true);
-    expect_eq(rs.mulAddSlice(*rec0, q_arr[0..], mat_inv[1]), true);
-    expect_eq(rs.mulAddSlice(*rec1, p_arr[0..], mat_inv[2]), true);
-    expect_eq(rs.mulAddSlice(*rec1, q_arr[0..], mat_inv[3]), true);
+    expect_eq(rs.mulAddSlice(rec0, p_arr[0..], mat_inv[0]), true);
+    expect_eq(rs.mulAddSlice(rec0, q_arr[0..], mat_inv[1]), true);
+    expect_eq(rs.mulAddSlice(rec1, p_arr[0..], mat_inv[2]), true);
+    expect_eq(rs.mulAddSlice(rec1, q_arr[0..], mat_inv[3]), true);
 
     let i: usize = 0;
     while (i < 8) {
@@ -125,8 +125,8 @@ test("3. Erasure coding primitives: mulAddSlice, scaleSlice, and 3x3 GF(2^8) mat
 
     // Verify scaleSlice round-trip with inverse scalar.
     if (inv7 := rs.inv(7)) {
-        rs.scaleSlice(*rec0, 7);
-        rs.scaleSlice(*rec0, inv7);
+        rs.scaleSlice(rec0, 7);
+        rs.scaleSlice(rec0, inv7);
         let k: usize = 0;
         while (k < 8) {
             expect_eq(rec0_arr[k], d0[k]);
@@ -146,7 +146,7 @@ test("4. Polynomial evaluation/multiplication and Shamir (k=4, n=6) Lagrange int
     let prod_arr: [8]u8 = std.mem.zeroes([8]u8);
     let prod_slice: []u8 = prod_arr[0..];
 
-    if (plen := rs.polyMul(pa[0..], pb[0..], *prod_slice)) {
+    if (plen := rs.polyMul(pa[0..], pb[0..], prod_slice)) {
         expect_eq(plen, 5 as usize);
         let x: u8 = 0;
         while (x < 32) {
@@ -224,19 +224,19 @@ test("5. Error & boundary guards: div/inv by zero, duplicate Lagrange x, singula
     const p2: [3]u8 = [4, 5, 6];
     let short_arr: [4]u8 = std.mem.zeroes([4]u8);
     let short_slice: []u8 = short_arr[0..];
-    if (_ := aes.polyMul(p1[0..], p2[0..], *short_slice)) {
+    if (_ := aes.polyMul(p1[0..], p2[0..], short_slice)) {
         expect_eq(true, false);
     }
 
     // Mismatched mulAddSlice rejected.
     let dst4: [4]u8 = std.mem.zeroes([4]u8);
     let dst4_s: []u8 = dst4[0..];
-    expect_eq(aes.mulAddSlice(*dst4_s, p1[0..], 5), false);
+    expect_eq(aes.mulAddSlice(dst4_s, p1[0..], 5), false);
 
     // Singular matrix (identical rows) rejected by invertMatrix.
     let sing_w: [4]u8 = [3, 5, 3, 5];
     let sing_inv: [4]u8 = std.mem.zeroes([4]u8);
     let sw: []u8 = sing_w[0..];
     let si: []u8 = sing_inv[0..];
-    expect_eq(aes.invertMatrix(*sw, *si, 2), false);
+    expect_eq(aes.invertMatrix(sw, si, 2), false);
 });

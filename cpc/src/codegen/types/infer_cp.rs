@@ -1114,12 +1114,31 @@ impl Codegen {
                         | BinaryOp::Gt
                         | BinaryOp::LtEq
                         | BinaryOp::GtEq
-                        | BinaryOp::LogicalAnd
-                        | BinaryOp::LogicalOr
                 ) {
+                    let l_ty = self.infer_cp_type_with_mock(&bin.left, mock_types);
+                    let r_ty = self.infer_cp_type_with_mock(&bin.right, mock_types);
+                    if l_ty.as_ref().is_some_and(|t| self.is_vector_type(t))
+                        || r_ty.as_ref().is_some_and(|t| self.is_vector_type(t))
+                    {
+                        return Some(Type::Ref(Ident {
+                            span: bin.span,
+                            sym: "@Vector(bool)".to_string(),
+                        }));
+                    }
                     return Some(Type::Bool);
                 }
-                self.infer_cp_type_with_mock(&bin.left, mock_types)
+                if matches!(bin.op, BinaryOp::LogicalAnd | BinaryOp::LogicalOr) {
+                    return Some(Type::Bool);
+                }
+                let l_ty = self.infer_cp_type_with_mock(&bin.left, mock_types);
+                let r_ty = self.infer_cp_type_with_mock(&bin.right, mock_types);
+                if l_ty.as_ref().is_some_and(|t| self.is_vector_type(t)) {
+                    return l_ty;
+                }
+                if r_ty.as_ref().is_some_and(|t| self.is_vector_type(t)) {
+                    return r_ty;
+                }
+                l_ty.or(r_ty)
             }
             Expr::Match(m) => {
                 let disc_ty = self.infer_cp_type_with_mock(&m.disc, mock_types);
@@ -1421,6 +1440,44 @@ impl Codegen {
                         }
                         _ => {}
                     }
+                }
+                if call.name == "@select" {
+                    if let Some(a) = call.args.get(2) {
+                        if let Some(t) = self.infer_cp_type_with_mock(a, mock_types) {
+                            return Some(t);
+                        }
+                    }
+                    if let Some(b) = call.args.get(3) {
+                        if let Some(t) = self.infer_cp_type_with_mock(b, mock_types) {
+                            return Some(t);
+                        }
+                    }
+                    return Some(Type::Ref(Ident {
+                        span: call.span,
+                        sym: "@Vector(...)".to_string(),
+                    }));
+                }
+                if call.name == "@shuffle" {
+                    if let Some(a) = call.args.get(1) {
+                        if let Some(t) = self.infer_cp_type_with_mock(a, mock_types) {
+                            return Some(t);
+                        }
+                    }
+                    if let Some(b) = call.args.get(2) {
+                        if let Some(t) = self.infer_cp_type_with_mock(b, mock_types) {
+                            return Some(t);
+                        }
+                    }
+                    return Some(Type::Ref(Ident {
+                        span: call.span,
+                        sym: "@Vector(...)".to_string(),
+                    }));
+                }
+                if matches!(call.name.as_str(), "@splat" | "@Vector") {
+                    return Some(Type::Ref(Ident {
+                        span: call.span,
+                        sym: "@Vector(...)".to_string(),
+                    }));
                 }
                 None
             }

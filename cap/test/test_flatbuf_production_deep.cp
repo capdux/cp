@@ -49,26 +49,26 @@ test("1. Monster-style root table with 4B File Identifier, scalars, string, and 
     let buf: [48]u8 = [0; 48];
     let b = buf[0..48];
 
-    putU32LE(*b, 0, 24);
-    copyBytes(*b, 4, "MONS");
+    putU32LE(b, 0, 24);
+    copyBytes(b, 4, "MONS");
 
     // VTable at offset 8
-    putU16LE(*b, 8, 12); // vtable_len
-    putU16LE(*b, 10, 16); // table_size
-    putU16LE(*b, 12, 4); // slot 4 (hp)
-    putU16LE(*b, 14, 0); // slot 6 (mana absent)
-    putU16LE(*b, 16, 8); // slot 8 (name)
-    putU16LE(*b, 18, 12); // slot 10 (speed)
+    putU16LE(b, 8, 12); // vtable_len
+    putU16LE(b, 10, 16); // table_size
+    putU16LE(b, 12, 4); // slot 4 (hp)
+    putU16LE(b, 14, 0); // slot 6 (mana absent)
+    putU16LE(b, 16, 8); // slot 8 (name)
+    putU16LE(b, 18, 12); // slot 10 (speed)
 
     // Table at offset 24
-    putU32LE(*b, 24, 16); // soffset = 24 - 8 = 16
-    putU16LE(*b, 28, 300); // hp
-    putU32LE(*b, 32, 8); // name uoffset => 32 + 8 = 40
-    putU32LE(*b, 36, 0x40200000); // speed = 2.5
+    putU32LE(b, 24, 16); // soffset = 24 - 8 = 16
+    putU16LE(b, 28, 300); // hp
+    putU32LE(b, 32, 8); // name uoffset => 32 + 8 = 40
+    putU32LE(b, 36, 0x40200000); // speed = 2.5
 
     // String at offset 40
-    putU32LE(*b, 40, 3);
-    copyBytes(*b, 44, "Orc");
+    putU32LE(b, 40, 3);
+    copyBytes(b, 44, "Orc");
 
     expect_eq(fbHasIdentifier(b, "MONS"), true);
     expect_eq(fbHasIdentifier(b, "NOPE"), false);
@@ -89,13 +89,13 @@ test("2. fbStripSizePrefix unwraps 4B LE size-prefixed FlatBuffers messages", ()
     let f = framed[0..32];
 
     // Inner message of 20 bytes: root at 12, vtable at 4 (len=6: 1 bool slot at +4)
-    putU32LE(*f, 0, 20); // size prefix = 20
+    putU32LE(f, 0, 20); // size prefix = 20
     let inner = f[4..24];
-    putU32LE(*inner, 0, 12); // root pos = 12
-    putU16LE(*inner, 4, 6); // vtable len = 6
-    putU16LE(*inner, 6, 8); // table size = 8
-    putU16LE(*inner, 8, 4); // slot 4 => +4
-    putU32LE(*inner, 12, 8); // soffset = 12 - 4 = 8
+    putU32LE(inner, 0, 12); // root pos = 12
+    putU16LE(inner, 4, 6); // vtable len = 6
+    putU16LE(inner, 6, 8); // table size = 8
+    putU16LE(inner, 8, 4); // slot 4 => +4
+    putU32LE(inner, 12, 8); // soffset = 12 - 4 = 8
     inner[16] = 1; // bool true
 
     const stripped = fbStripSizePrefix(f) ?? unreachable;
@@ -104,7 +104,7 @@ test("2. fbStripSizePrefix unwraps 4B LE size-prefixed FlatBuffers messages", ()
     expect_eq(root.getBool(4) ?? false, true);
 
     // Oversized prefix returns null
-    putU32LE(*f, 0, 100);
+    putU32LE(f, 0, 100);
     expect_eq(fbStripSizePrefix(f) == null, true);
 });
 
@@ -126,42 +126,42 @@ test("3. nested FbTable and FbVector (u32 vector, string vector, nested table ve
     let buf: [104]u8 = [0; 104];
     let b = buf[0..104];
 
-    putU32LE(*b, 0, 16);
-    putU16LE(*b, 4, 10);
-    putU16LE(*b, 6, 16);
-    putU16LE(*b, 8, 4); // slot 4: nums_vec
-    putU16LE(*b, 10, 8); // slot 6: strs_vec
-    putU16LE(*b, 12, 12); // slot 8: child_tbl
+    putU32LE(b, 0, 16);
+    putU16LE(b, 4, 10);
+    putU16LE(b, 6, 16);
+    putU16LE(b, 8, 4); // slot 4: nums_vec
+    putU16LE(b, 10, 8); // slot 6: strs_vec
+    putU16LE(b, 12, 12); // slot 8: child_tbl
 
-    putU32LE(*b, 16, 12); // soffset = 16 - 4 = 12
-    putU32LE(*b, 20, 12); // 20 + 12 = 32
-    putU32LE(*b, 24, 24); // 24 + 24 = 48
-    putU32LE(*b, 28, 52); // 28 + 52 = 80
+    putU32LE(b, 16, 12); // soffset = 16 - 4 = 12
+    putU32LE(b, 20, 12); // 20 + 12 = 32
+    putU32LE(b, 24, 24); // 24 + 24 = 48
+    putU32LE(b, 28, 52); // 28 + 52 = 80
 
     // nums_vec at 32
-    putU32LE(*b, 32, 3);
-    putU32LE(*b, 36, 10);
-    putU32LE(*b, 40, 20);
-    putU32LE(*b, 44, 30);
+    putU32LE(b, 32, 3);
+    putU32LE(b, 36, 10);
+    putU32LE(b, 40, 20);
+    putU32LE(b, 44, 30);
 
     // strs_vec at 48
-    putU32LE(*b, 48, 2);
-    putU32LE(*b, 52, 8); // 52 + 8 = 60
-    putU32LE(*b, 56, 12); // 56 + 12 = 68
-    putU32LE(*b, 60, 2);
-    copyBytes(*b, 64, "hi");
-    putU32LE(*b, 68, 2);
-    copyBytes(*b, 72, "cp");
+    putU32LE(b, 48, 2);
+    putU32LE(b, 52, 8); // 52 + 8 = 60
+    putU32LE(b, 56, 12); // 56 + 12 = 68
+    putU32LE(b, 60, 2);
+    copyBytes(b, 64, "hi");
+    putU32LE(b, 68, 2);
+    copyBytes(b, 72, "cp");
 
     // child table at 80 with NEGATIVE soffset (-12) pointing forward to vtable at 92
     const neg_soff: i32 = -12;
-    putU32LE(*b, 80, neg_soff as u32);
-    putU32LE(*b, 84, 777);
+    putU32LE(b, 80, neg_soff as u32);
+    putU32LE(b, 84, 777);
 
     // child vtable at 92
-    putU16LE(*b, 92, 6);
-    putU16LE(*b, 94, 8);
-    putU16LE(*b, 96, 4);
+    putU16LE(b, 92, 6);
+    putU16LE(b, 94, 8);
+    putU16LE(b, 96, 4);
 
     const root = fbRootTable(b) ?? unreachable;
 
@@ -191,34 +191,34 @@ test("4. FbVector byteSlice and nested table vector access", () => {
     let buf: [64]u8 = [0; 64];
     let b = buf[0..64];
 
-    putU32LE(*b, 0, 12);
-    putU16LE(*b, 4, 8);
-    putU16LE(*b, 6, 12);
-    putU16LE(*b, 8, 4); // slot 4: bytes_vec
-    putU16LE(*b, 10, 8); // slot 6: tbl_vec
+    putU32LE(b, 0, 12);
+    putU16LE(b, 4, 8);
+    putU16LE(b, 6, 12);
+    putU16LE(b, 8, 4); // slot 4: bytes_vec
+    putU16LE(b, 10, 8); // slot 6: tbl_vec
 
-    putU32LE(*b, 12, 8); // soff = 12 - 4 = 8
-    putU32LE(*b, 16, 12); // 16 + 12 = 28
-    putU32LE(*b, 20, 16); // 20 + 16 = 36
+    putU32LE(b, 12, 8); // soff = 12 - 4 = 8
+    putU32LE(b, 16, 12); // 16 + 12 = 28
+    putU32LE(b, 20, 16); // 20 + 16 = 36
 
     // bytes_vec at 28
-    putU32LE(*b, 28, 4);
+    putU32LE(b, 28, 4);
     b[32] = 0xDE;
     b[33] = 0xAD;
     b[34] = 0xBE;
     b[35] = 0xEF;
 
     // tbl_vec at 36
-    putU32LE(*b, 36, 1);
-    putU32LE(*b, 40, 8); // 40 + 8 = 48
+    putU32LE(b, 36, 1);
+    putU32LE(b, 40, 8); // 40 + 8 = 48
 
     // elem0 table at 48
     const neg8: i32 = -8;
-    putU32LE(*b, 48, neg8 as u32);
+    putU32LE(b, 48, neg8 as u32);
     b[52] = 99;
-    putU16LE(*b, 56, 6);
-    putU16LE(*b, 58, 8);
-    putU16LE(*b, 60, 4);
+    putU16LE(b, 56, 6);
+    putU16LE(b, 58, 8);
+    putU16LE(b, 60, 4);
 
     const root = fbRootTable(b) ?? unreachable;
     const bv = root.getVector(4) ?? unreachable;
@@ -243,28 +243,28 @@ test("5. truncated buffers, out-of-bounds vtable soffset, invalid vtable_len, an
     // Root offset out of bounds
     let bad: [32]u8 = [0; 32];
     let b = bad[0..32];
-    putU32LE(*b, 0, 999);
+    putU32LE(b, 0, 999);
     expect_eq(fbRootTable(b) == null, true);
 
     // Positive soffset underflowing before offset 0 (pos=8, soff=100 => -92)
-    putU32LE(*b, 0, 8);
-    putU32LE(*b, 8, 100);
+    putU32LE(b, 0, 8);
+    putU32LE(b, 8, 100);
     expect_eq(fbRootTable(b) == null, true);
 
     // Invalid vtable_len (< 4 or exceeding buffer)
-    putU32LE(*b, 0, 12);
-    putU32LE(*b, 12, 8); // vtable at 4
-    putU16LE(*b, 4, 2); // vtable_len = 2 < 4
+    putU32LE(b, 0, 12);
+    putU32LE(b, 12, 8); // vtable at 4
+    putU16LE(b, 4, 2); // vtable_len = 2 < 4
     expect_eq(fbRootTable(b) == null, true);
-    putU16LE(*b, 4, 200); // vtable_len = 200 > remaining
+    putU16LE(b, 4, 200); // vtable_len = 200 > remaining
     expect_eq(fbRootTable(b) == null, true);
 
     // Valid table pointing to oversized string (len = 500 > buffer)
-    putU16LE(*b, 4, 6);
-    putU16LE(*b, 6, 8);
-    putU16LE(*b, 8, 4); // slot 4 => +4 (offset 16)
-    putU32LE(*b, 16, 4); // string at 20
-    putU32LE(*b, 20, 500); // claims 500 bytes
+    putU16LE(b, 4, 6);
+    putU16LE(b, 6, 8);
+    putU16LE(b, 8, 4); // slot 4 => +4 (offset 16)
+    putU32LE(b, 16, 4); // string at 20
+    putU32LE(b, 20, 500); // claims 500 bytes
     const tbl = fbRootTable(b) ?? unreachable;
     expect_eq(tbl.getString(4) == null, true);
 });

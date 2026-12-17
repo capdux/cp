@@ -293,3 +293,13 @@
 
 - **思路**：清扫 ASN.1/Merkle/Noise/WireGuard 与 E/F 领域共 30 个深度套件（原 15/30 → **30/30 PASS**），完成 8 个标准库文件修复（含 `exactMatcher`/`wgNoise`/`errnoMap` Zig 0.17 迁移与 `ekf` Merwe UKF 数值稳定性加固）与 12 个测试套件对齐。
 - **验证**：30 个深度套件联合跑测 **30/30 PASS**（23.36s），已提交推送。
+
+## 2026-12-18 (Batch 43a) — `cpc` SIMD `@Vector` 递归 `==`/`!=` 原生降级 & 切片回调 `noalias` 修复
+
+- **思路**：实现递归 `is_vector_type`/`is_vector_expr` 覆盖全部 `@Vector` 变量、`@splat`、向量算术/位运算，使 `==`/`!=` 始终原生输出 `@Vector(N, bool)` 并修复 `@as(@Vector, @splat)` 误套枚举转型守卫；在 `actor.rs` 移除切片参数隐式 `noalias` 注入以匹配 `*const fn([]T)` 回调指针 ABI。
+- **验证**：Release `cpc` 原子部署生效，`testCpcSimdVecEqAndFnPtrNoalias.cp` + `test_editorconfig` + `test_ekf` + `test_fn_noalias_param` 全绿，已提交推送。
+
+## 2026-12-18 (Batch 45b) — F/G Domain (FlatBuf/GGUF/GF256/GPT/FS-Router) (32/32) 深度套件全绿
+
+- **思路**：清扫 32 个 F/G 领域深度套件（原 17/32 → **32/32 PASS**），修复 10 个标准库文件（含 `frontmatter` YAML `#ff00ff` 行内注释误截断 Bug、`gguf`/`gmm`/`ga`/`feed`/`gedcom`/`money`）与 13 个测试套件。
+- **验证**：32 个深度套件联合跑测 **32/32 PASS**（25.5s），已提交推送。

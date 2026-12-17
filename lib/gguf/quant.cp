@@ -1,7 +1,6 @@
 // Source: cp/lib/gguf/quant.cp (Q8_0 & Q4_0 block quantization and dequantization)
 const std = @import("std");
-const types = @import("./types.cp");
-const GgufError = types.GgufError;
+import { GgufError } from "./types.cp";
 
 pub const QK8_0: usize = 32;
 pub const QK4_0: usize = 32;

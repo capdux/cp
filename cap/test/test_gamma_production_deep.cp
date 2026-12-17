@@ -109,9 +109,9 @@ test("4. Beta & regularized incomplete beta symmetries & closed-form identities"
     expect_eq(absF64(std.math.exp(lb23) - (1.0 / 12.0)) < 1.0e-14, true);
 
     // Symmetry: I_x(a, b) + I_{1-x}(b, a) == 1
-    const i1: f64 = betainc(0.3, 2.5, 4.2) ?? unreachable;
-    const i2: f64 = betainc(0.7, 4.2, 2.5) ?? unreachable;
-    expect_eq(absF64((i1 + i2) - 1.0) < 1.0e-13, true);
+    const inc1: f64 = betainc(0.3, 2.5, 4.2) ?? unreachable;
+    const inc2: f64 = betainc(0.7, 4.2, 2.5) ?? unreachable;
+    expect_eq(absF64((inc1 + inc2) - 1.0) < 1.0e-13, true);
 
     // Equal-parameter midpoint: I_{0.5}(a, a) == 0.5
     const mid1: f64 = betainc(0.5, 0.5, 0.5) ?? unreachable;

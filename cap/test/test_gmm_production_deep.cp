@@ -16,8 +16,7 @@ fn absF64(v: f64): f64 {
 }
 
 test("1. 1D bimodal GMM recovers exact weights (0.4/0.6), means (-5/+5) & 100% hard clustering accuracy", () => {
-    // 8 points around -5.0 (weight 0.4) + 12 points around +5.0 (weight 0.6)
-    const data = [
+    const data: [20]f64 = [
         -5.3, -5.1, -5.0, -4.9, -4.7, -5.2, -4.8, -5.0,
          4.7,  4.8,  4.9,  5.0,  5.0,  5.1,  5.2,  5.3,  4.85,  5.15,  4.95,  5.05,
     ];
@@ -31,7 +30,7 @@ test("1. 1D bimodal GMM recovers exact weights (0.4/0.6), means (-5/+5) & 100% h
     let v_s: []f64 = vars[0..];
     let r_s: []f64 = resp[0..];
 
-    const res = gmmFit(data[0..], 20, 1, 2, GmmConfig.default(), &w_s, &m_s, &v_s, &r_s) ?? unreachable;
+    const res = gmmFit(data[0..], 20, 1, 2, GmmConfig.default(), w_s, m_s, v_s, r_s) ?? unreachable;
     expect_eq(res.converged, true);
     expect_eq(absF64(weights[0] + weights[1] - 1.0) < 1.0e-12, true);
 
@@ -47,7 +46,7 @@ test("1. 1D bimodal GMM recovers exact weights (0.4/0.6), means (-5/+5) & 100% h
 
     let labels: [20]usize = std.mem.zeroes([20]usize);
     let l_s: []usize = labels[0..];
-    expect_eq(gmmPredict(data[0..], 20, 1, 2, weights[0..], means[0..], vars[0..], &l_s), true);
+    expect_eq(gmmPredict(data[0..], 20, 1, 2, weights[0..], means[0..], vars[0..], l_s), true);
 
     let i: usize = 0;
     while (i < 8) {
@@ -61,8 +60,7 @@ test("1. 1D bimodal GMM recovers exact weights (0.4/0.6), means (-5/+5) & 100% h
 });
 
 test("2. 2D 3-cluster GMM: posterior row sums == 1.0 & argmax matches gmmPredict", () => {
-    // 18 samples in 3 well-separated 2D clusters (6 samples each)
-    const data = [
+    const data: [36]f64 = [
         // Cluster A around (0, 0)
         0.0, 0.0,   0.2, -0.1,  -0.2, 0.1,   0.1, 0.2,  -0.1, -0.2,  0.0, 0.1,
         // Cluster B around (10, 0)
@@ -80,7 +78,7 @@ test("2. 2D 3-cluster GMM: posterior row sums == 1.0 & argmax matches gmmPredict
     let v_s: []f64 = vars[0..];
     let r_s: []f64 = resp[0..];
 
-    const res = gmmFit(data[0..], 18, 2, 3, GmmConfig.default(), &w_s, &m_s, &v_s, &r_s) ?? unreachable;
+    const res = gmmFit(data[0..], 18, 2, 3, GmmConfig.default(), w_s, m_s, v_s, r_s) ?? unreachable;
     expect_eq(res.converged, true);
 
     let proba: [54]f64 = std.mem.zeroes([54]f64);
@@ -88,8 +86,8 @@ test("2. 2D 3-cluster GMM: posterior row sums == 1.0 & argmax matches gmmPredict
     let p_s: []f64 = proba[0..];
     let l_s: []usize = labels[0..];
 
-    expect_eq(gmmPredictProba(data[0..], 18, 2, 3, weights[0..], means[0..], vars[0..], &p_s), true);
-    expect_eq(gmmPredict(data[0..], 18, 2, 3, weights[0..], means[0..], vars[0..], &l_s), true);
+    expect_eq(gmmPredictProba(data[0..], 18, 2, 3, weights[0..], means[0..], vars[0..], p_s), true);
+    expect_eq(gmmPredict(data[0..], 18, 2, 3, weights[0..], means[0..], vars[0..], l_s), true);
 
     // Every posterior row sums to 1.0 and its argmax matches gmmPredict
     let i: usize = 0;
@@ -123,7 +121,7 @@ test("2. 2D 3-cluster GMM: posterior row sums == 1.0 & argmax matches gmmPredict
 });
 
 test("3. Monotonic EM log-likelihood progression & gmmScoreSamples exact match", () => {
-    const data = [
+    const data: [10]f64 = [
         -4.2, -3.8, -4.0, -3.9, -4.1,
          3.9,  4.1,  4.0,  3.8,  4.2,
     ];
@@ -140,18 +138,18 @@ test("3. Monotonic EM log-likelihood progression & gmmScoreSamples exact match",
     cfg.tol = 0.0;
 
     cfg.max_iter = 1;
-    const r1 = gmmFit(data[0..], 10, 1, 2, cfg, &w_s, &m_s, &v_s, &r_s) ?? unreachable;
+    const r1 = gmmFit(data[0..], 10, 1, 2, cfg, w_s, m_s, v_s, r_s) ?? unreachable;
     cfg.max_iter = 2;
-    const r2 = gmmFit(data[0..], 10, 1, 2, cfg, &w_s, &m_s, &v_s, &r_s) ?? unreachable;
+    const r2 = gmmFit(data[0..], 10, 1, 2, cfg, w_s, m_s, v_s, r_s) ?? unreachable;
     cfg.max_iter = 10;
-    const r10 = gmmFit(data[0..], 10, 1, 2, cfg, &w_s, &m_s, &v_s, &r_s) ?? unreachable;
+    const r10 = gmmFit(data[0..], 10, 1, 2, cfg, w_s, m_s, v_s, r_s) ?? unreachable;
 
     expect_eq(r2.log_likelihood >= r1.log_likelihood - 1.0e-12, true);
     expect_eq(r10.log_likelihood >= r2.log_likelihood - 1.0e-12, true);
 
     let log_probs: [10]f64 = std.mem.zeroes([10]f64);
     let lp_s: []f64 = log_probs[0..];
-    const scored_ll = gmmScoreSamples(data[0..], 10, 1, 2, weights[0..], means[0..], vars[0..], &lp_s) ?? unreachable;
+    const scored_ll = gmmScoreSamples(data[0..], 10, 1, 2, weights[0..], means[0..], vars[0..], lp_s) ?? unreachable;
     expect_eq(absF64(scored_ll - r10.log_likelihood) < 1.0e-11, true);
 
     const single_lp = gmmLogProbSample(data[0..1], 2, 1, weights[0..], means[0..], vars[0..]) ?? unreachable;
@@ -159,7 +157,7 @@ test("3. Monotonic EM log-likelihood progression & gmmScoreSamples exact match",
 });
 
 test("4. AIC & BIC model selection strongly prefers true k=2 over k=1 on bimodal data", () => {
-    const data = [
+    const data: [16]f64 = [
         -6.0, -5.8, -6.2, -5.9, -6.1, -6.0, -5.7, -6.3,
          6.0,  5.8,  6.2,  5.9,  6.1,  6.0,  5.7,  6.3,
     ];
@@ -181,8 +179,8 @@ test("4. AIC & BIC model selection strongly prefers true k=2 over k=1 on bimodal
     let v2_s: []f64 = v2[0..];
     let r2_s: []f64 = r2[0..];
 
-    const fit1 = gmmFit(data[0..], 16, 1, 1, GmmConfig.default(), &w1_s, &m1_s, &v1_s, &r1_s) ?? unreachable;
-    const fit2 = gmmFit(data[0..], 16, 1, 2, GmmConfig.default(), &w2_s, &m2_s, &v2_s, &r2_s) ?? unreachable;
+    const fit1 = gmmFit(data[0..], 16, 1, 1, GmmConfig.default(), w1_s, m1_s, v1_s, r1_s) ?? unreachable;
+    const fit2 = gmmFit(data[0..], 16, 1, 2, GmmConfig.default(), w2_s, m2_s, v2_s, r2_s) ?? unreachable;
 
     // Lower AIC and lower BIC indicate the better model
     expect_eq(fit2.aic < fit1.aic, true);
@@ -192,7 +190,7 @@ test("4. AIC & BIC model selection strongly prefers true k=2 over k=1 on bimodal
 
 test("5. Variance floor reg_var prevents singularity collapse on singleton outlier cluster", () => {
     // 5 tightly grouped points at 0.0 + 1 isolated singleton point at 100.0
-    const data = [0.0, 0.1, -0.1, 0.05, -0.05, 100.0];
+    const data: [6]f64 = [0.0, 0.1, -0.1, 0.05, -0.05, 100.0];
     let weights: [2]f64 = std.mem.zeroes([2]f64);
     let means: [2]f64 = std.mem.zeroes([2]f64);
     let vars: [2]f64 = std.mem.zeroes([2]f64);
@@ -205,7 +203,7 @@ test("5. Variance floor reg_var prevents singularity collapse on singleton outli
     let cfg = GmmConfig.default();
     cfg.reg_var = 1.0e-4;
 
-    const res = gmmFit(data[0..], 6, 1, 2, cfg, &w_s, &m_s, &v_s, &r_s) ?? unreachable;
+    const res = gmmFit(data[0..], 6, 1, 2, cfg, w_s, m_s, v_s, r_s) ?? unreachable;
     expect_eq(res.converged, true);
     // Every component variance stays strictly >= reg_var
     expect_eq(vars[0] >= cfg.reg_var, true);
@@ -214,7 +212,7 @@ test("5. Variance floor reg_var prevents singularity collapse on singleton outli
 });
 
 test("6. Defensive validation: k==0, k>n_samples, undersized buffers, reg_var<=0 & NaN rejected", () => {
-    const data = [1.0, 2.0, 3.0];
+    const data: [3]f64 = [1.0, 2.0, 3.0];
     let w: [3]f64 = std.mem.zeroes([3]f64);
     let m: [3]f64 = std.mem.zeroes([3]f64);
     let v: [3]f64 = std.mem.zeroes([3]f64);
@@ -226,16 +224,16 @@ test("6. Defensive validation: k==0, k>n_samples, undersized buffers, reg_var<=0
     let short_r: []f64 = r[0..2];
     const cfg = GmmConfig.default();
 
-    expect_eq(gmmFit(data[0..], 3, 1, 0, cfg, &w_s, &m_s, &v_s, &r_s) == null, true);
-    expect_eq(gmmFit(data[0..], 3, 1, 4, cfg, &w_s, &m_s, &v_s, &r_s) == null, true);
-    expect_eq(gmmFit(data[0..], 3, 1, 2, cfg, &w_s, &m_s, &v_s, &short_r) == null, true);
+    expect_eq(gmmFit(data[0..], 3, 1, 0, cfg, w_s, m_s, v_s, r_s) == null, true);
+    expect_eq(gmmFit(data[0..], 3, 1, 4, cfg, w_s, m_s, v_s, r_s) == null, true);
+    expect_eq(gmmFit(data[0..], 3, 1, 2, cfg, w_s, m_s, v_s, short_r) == null, true);
 
     let bad_cfg = GmmConfig.default();
     bad_cfg.reg_var = 0.0;
-    expect_eq(gmmFit(data[0..], 3, 1, 2, bad_cfg, &w_s, &m_s, &v_s, &r_s) == null, true);
+    expect_eq(gmmFit(data[0..], 3, 1, 2, bad_cfg, w_s, m_s, v_s, r_s) == null, true);
 
     const zero: f64 = 0.0;
-    const nan_data = [1.0, zero / zero, 3.0];
-    expect_eq(gmmFit(nan_data[0..], 3, 1, 2, cfg, &w_s, &m_s, &v_s, &r_s) == null, true);
+    const nan_data: [3]f64 = [1.0, zero / zero, 3.0];
+    expect_eq(gmmFit(nan_data[0..], 3, 1, 2, cfg, w_s, m_s, v_s, r_s) == null, true);
     expect_eq(gmmLogProbSample(nan_data[0..1], 1, 1, w[0..1], m[0..1], v[0..1]) == null, true);
 });

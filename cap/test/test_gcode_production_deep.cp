@@ -75,13 +75,13 @@ test("2. RepRap/Marlin XOR checksum calculation and verification", () => {
     }
     expect_eq(cs, expected);
 
-    // "N123 G1 X10" XOR == 113 -> "N123 G1 X10*113"
-    expect_eq(cs, 113);
-    expect_eq(verifyGcodeChecksum("N123 G1 X10*113"), true);
-    expect_eq(verifyGcodeChecksum("N123 G1 X10*113 ; trailing comment\r\n"), true);
+    // "N123 G1 X10" XOR == 81 -> "N123 G1 X10*81"
+    expect_eq(cs, 81);
+    expect_eq(verifyGcodeChecksum("N123 G1 X10*81"), true);
+    expect_eq(verifyGcodeChecksum("N123 G1 X10*81 ; trailing comment\r\n"), true);
 
     // Wrong checksum / missing '*' / non-numeric checksum
-    expect_eq(verifyGcodeChecksum("N123 G1 X10*114"), false);
+    expect_eq(verifyGcodeChecksum("N123 G1 X10*82"), false);
     expect_eq(verifyGcodeChecksum("N123 G1 X10"), false);
     expect_eq(verifyGcodeChecksum("N123 G1 X10*abc"), false);
     expect_eq(verifyGcodeChecksum("*0"), false);

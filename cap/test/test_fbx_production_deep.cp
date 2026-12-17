@@ -94,7 +94,7 @@ struct BinWriter {
     }
 }
 
-fn testFbx7400ScalarsAndStrings() {
+fn testFbx7400ScalarsAndStrings(): !void {
     let w = BinWriter {};
     w.writeFbxHeader(7400);
 
@@ -206,7 +206,7 @@ fn testFbx7400ScalarsAndStrings() {
     expect_eq(pit.next() == null, true);
 }
 
-fn testFbx750064BitAndMultiSiblings() {
+fn testFbx750064BitAndMultiSiblings(): !void {
     let w = BinWriter {};
     w.writeFbxHeader(7700);
 
@@ -255,7 +255,7 @@ fn testFbx750064BitAndMultiSiblings() {
     expect_eq(nit.next() == null, true);
 }
 
-fn testArrayPropertiesRawAndZlib() {
+fn testArrayPropertiesRawAndZlib(): !void {
     let w = BinWriter {};
     w.writeFbxHeader(7500);
 
@@ -330,7 +330,7 @@ fn testArrayPropertiesRawAndZlib() {
     expect_eq(pit.next() == null, true);
 }
 
-fn testNestedChildrenTraversal() {
+fn testNestedChildrenTraversal(): !void {
     let w = BinWriter {};
     w.writeFbxHeader(7400);
 
@@ -404,7 +404,7 @@ fn testNestedChildrenTraversal() {
     expect_eq(geo_ch.next() == null, true);
 }
 
-fn testMalformedFbxGuards() {
+fn testMalformedFbxGuards(): !void {
     // Bad magic / truncated header
     expect_eq(isFbxBinary(""), false);
     expect_eq(isFbxBinary("Kaydara FBX Binary  \x00"), false); // < 27 bytes
@@ -453,21 +453,21 @@ fn testMalformedFbxGuards() {
 }
 
 test("1. FBX 7400 32-bit Header & All Scalar/String/Raw Properties", () => {
-    testFbx7400ScalarsAndStrings();
+    testFbx7400ScalarsAndStrings()?;
 });
 
 test("2. FBX 7500+ 64-bit 25B Headers, NULL Sentinel & Multi-Siblings", () => {
-    testFbx750064BitAndMultiSiblings();
+    testFbx750064BitAndMultiSiblings()?;
 });
 
 test("3. Typed Array Properties (Raw Float/Bool & Zlib-Encoded Header)", () => {
-    testArrayPropertiesRawAndZlib();
+    testArrayPropertiesRawAndZlib()?;
 });
 
 test("4. Multi-Level Recursive Scene Tree Traversal via children()", () => {
-    testNestedChildrenTraversal();
+    testNestedChildrenTraversal()?;
 });
 
 test("5. Bad Magic, Out-of-Bounds Offsets & Malformed Property Guards", () => {
-    testMalformedFbxGuards();
+    testMalformedFbxGuards()?;
 });

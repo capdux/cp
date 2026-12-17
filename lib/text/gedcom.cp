@@ -200,7 +200,7 @@ pub fn parseGedcomLine(raw_line: []const u8): GedcomLine? {
     }
 
     // 2. 可选 @xref@
-    let xref = line[0..0];
+    let xref: []const u8 = line[0..0];
     if (line[i] == '@') {
         const x_start = i;
         while (i < line.len && !isSpaceOrTab(line[i])) {
@@ -355,7 +355,7 @@ pub struct GedcomIndiIter {
 
     fn next(*_): GedcomIndividual? {
         // 寻找下一条 "0 @...@ INDI"
-        let indi_xref = _.data[0..0];
+        let indi_xref: []const u8 = _.data[0..0];
         let found = false;
         while (raw := nextRawLine(_.data, *_.pos)) {
             if (trimAscii(raw).len == 0) {
@@ -450,7 +450,7 @@ pub struct GedcomFamIter {
     }
 
     fn next(*_): GedcomFamily? {
-        let fam_xref = _.data[0..0];
+        let fam_xref: []const u8 = _.data[0..0];
         let found = false;
         while (raw := nextRawLine(_.data, *_.pos)) {
             if (trimAscii(raw).len == 0) {

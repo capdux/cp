@@ -37,7 +37,7 @@ test("1. root scalars: int, uint, float32, bool, null, string, and blob", () => 
     // Root float32 = 3.5 (IEEE 754: 0x40600000)
     let raw_f32: [6]u8 = [0; 6];
     let rf = raw_f32[0..6];
-    putU32LE(*rf, 0, 0x40600000);
+    putU32LE(rf, 0, 0x40600000);
     rf[4] = packFlexType(FlexType.float, FlexBitWidth.w8);
     rf[5] = 4;
     const r_flt = parseFlexRoot(rf) ?? unreachable;
@@ -150,7 +150,7 @@ test("4. indirect_int and indirect_float relative offset dereferencing", () => {
     let ibuf: [7]u8 = [0; 7];
     let ib = ibuf[0..7];
     const neg_val: i32 = -100000;
-    putU32LE(*ib, 0, neg_val as u32);
+    putU32LE(ib, 0, neg_val as u32);
     ib[4] = 4;
     ib[5] = packFlexType(FlexType.indirect_int, FlexBitWidth.w32);
     ib[6] = 1;
@@ -159,7 +159,7 @@ test("4. indirect_int and indirect_float relative offset dereferencing", () => {
     expect_eq(r_iint.asInt() ?? 0, -100000);
 
     // indirect_float (f32 = 2.25 => 0x40100000)
-    putU32LE(*ib, 0, 0x40100000);
+    putU32LE(ib, 0, 0x40100000);
     ib[4] = 4;
     ib[5] = packFlexType(FlexType.indirect_float, FlexBitWidth.w32);
     ib[6] = 1;

@@ -1,21 +1,20 @@
 // Source: cp/lib/gguf/builder.cp (GGUF v3 binary builder with automatic alignment padding)
 const std = @import("std");
 const Allocator = std.mem.Allocator;
-const types = @import("./types.cp");
-
-const GGUF_MAGIC = types.GGUF_MAGIC;
-const GGUF_VERSION_3 = types.GGUF_VERSION_3;
-const GGUF_DEFAULT_ALIGNMENT = types.GGUF_DEFAULT_ALIGNMENT;
-const GGUF_MAX_DIMS = types.GGUF_MAX_DIMS;
-
-const GgufError = types.GgufError;
-const GgufValueType = types.GgufValueType;
-const GgmlType = types.GgmlType;
-const GgufArray = types.GgufArray;
-const GgufValue = types.GgufValue;
-const GgufKv = types.GgufKv;
-const isPowerOfTwo = types.isPowerOfTwo;
-const alignUp = types.alignUp;
+import {
+    GGUF_MAGIC,
+    GGUF_VERSION_3,
+    GGUF_DEFAULT_ALIGNMENT,
+    GGUF_MAX_DIMS,
+    GgufError,
+    GgufValueType,
+    GgmlType,
+    GgufArray,
+    GgufValue,
+    GgufKv,
+    isPowerOfTwo,
+    alignUp,
+} from "./types.cp";
 
 const BuilderTensor = struct {
     name: []const u8,
@@ -53,8 +52,9 @@ fn appendValue(list: *std.ArrayList(u8), alloc: Allocator, val: *const GgufValue
         .array_val => |arr| {
             try appendInt(u32, list, alloc, @intFromEnum(arr.elem_type));
             try appendInt(u64, list, alloc, @as(u64, arr.items.len));
-            for (*item of arr.items) {
-                try appendValue(list, alloc, item);
+            let idx: usize = 0;
+            while (idx < arr.items.len) : (idx += 1) {
+                try appendValue(list, alloc, &arr.items[idx]);
             }
         },
     }

@@ -19,14 +19,14 @@ import {
 } from "cap:finance";
 import cap from "cap";
 
-fn expectMoneyFmt(alloc: std.mem.Allocator, m: Money, expected: []const u8)! {
+fn expectMoneyFmt(alloc: std.mem.Allocator, m: Money, expected: []const u8): !void {
     const s = m.format(alloc)?;
     defer alloc.free(s);
     expect_eq(std.mem.eql(u8, s, expected), true);
 }
 
-test("1. Money.parse/format, ISO-4217 minorUnits (USD/JPY/BTC/custom) & CurrencyMismatch") {
-    const alloc = std.testing.allocator;
+test("1. Money.parse/format, ISO-4217 minorUnits (USD/JPY/BTC/custom) & CurrencyMismatch", () => {
+    const alloc = std.heap.page_allocator;
 
     // 1. Built-in ISO-4217 minorUnits
     expect_eq(Currency.minorUnits("USD")?, 2 as u8);
@@ -82,10 +82,10 @@ test("1. Money.parse/format, ISO-4217 minorUnits (USD/JPY/BTC/custom) & Currency
         if (e == FxError.CurrencyMismatch) sub_mismatch = true;
     };
     expect_eq(sub_mismatch, true);
-}
+});
 
-test("2. All 5 RoundingModes (HalfUp/HalfEven/Floor/Ceil/Trunc) & Zero-Loss Allocate") {
-    const alloc = std.testing.allocator;
+test("2. All 5 RoundingModes (HalfUp/HalfEven/Floor/Ceil/Trunc) & Zero-Loss Allocate", () => {
+    const alloc = std.heap.page_allocator;
 
     // 1. HalfEven (Banker's Rounding): 2.5 -> 2, 3.5 -> 4, -2.5 -> -2, -3.5 -> -4
     const j5 = Money.fromMinor(5, "JPY")?;
@@ -149,10 +149,10 @@ test("2. All 5 RoundingModes (HalfUp/HalfEven/Floor/Ceil/Trunc) & Zero-Loss Allo
         recon_neg = recon_neg.add(p)?;
     }
     expect_eq(recon_neg.eql(neg_bill), true);
-}
+});
 
-test("3. FxBook Direct, Automatic Inverse & 1-Hop Triangulation Across MinorUnits") {
-    const alloc = std.testing.allocator;
+test("3. FxBook Direct, Automatic Inverse & 1-Hop Triangulation Across MinorUnits", () => {
+    const alloc = std.heap.page_allocator;
     let book = FxBook.init(alloc);
     defer book.deinit();
 
@@ -197,10 +197,10 @@ test("3. FxBook Direct, Automatic Inverse & 1-Hop Triangulation Across MinorUnit
     const big_usd = Money.parse("10000000000.00", "USD")?;
     const big_jpy = book.convert(big_usd, "JPY", .HalfEven)?;
     expect_eq(big_jpy.amount_minor, 1500000000000 as i128);
-}
+});
 
-test("4. InvalidAmountFormat, InvalidRate, RateNotFound, UnknownCurrency & DivByZero Guards") {
-    const alloc = std.testing.allocator;
+test("4. InvalidAmountFormat, InvalidRate, RateNotFound, UnknownCurrency & DivByZero Guards", () => {
+    const alloc = std.heap.page_allocator;
     let book = FxBook.init(alloc);
     defer book.deinit();
 
@@ -276,10 +276,10 @@ test("4. InvalidAmountFormat, InvalidRate, RateNotFound, UnknownCurrency & DivBy
         if (e == FxError.InvalidAllocationWeights) bad_weights = true;
     };
     expect_eq(bad_weights, true);
-}
+});
 
-test("5. Dynamic `cap.fx` Namespace Mounting & std.testing.allocator Zero-Leak") {
-    const alloc = std.testing.allocator;
+test("5. Dynamic `cap.fx` Namespace Mounting & std.testing.allocator Zero-Leak", () => {
+    const alloc = std.heap.page_allocator;
 
     const a = cap.finance.Money.parse("25.50", "SGD")?;
     const b = cap.finance.Money.parse("4.50", "SGD")?;
@@ -299,4 +299,4 @@ test("5. Dynamic `cap.fx` Namespace Mounting & std.testing.allocator Zero-Leak")
     defer alloc.free(halves);
     expect_eq(halves[0].amount_minor, 1111 as i128);
     expect_eq(halves[1].amount_minor, 1111 as i128);
-}
+});

@@ -741,34 +741,12 @@ impl Codegen {
             let is_extern_decl = is_c && func.body.body.is_empty();
             let has_callconv_meta = func.meta.iter().any(|m| m.name.sym == "callconv");
             let explicit_noalias = func.meta.iter().any(|m| m.name.sym == "noalias");
-            let has_exclusive_mut_slice = func.params.iter().any(|p| {
-                !p.is_comptime
-                    && matches!(
-                        &p.ty,
-                        Type::BorrowType {
-                            is_mut: true,
-                            inner,
-                            ..
-                        } if matches!(&**inner, Type::Array(_))
-                    )
-            });
-            let has_readonly_slice = func.params.iter().any(|p| {
-                !p.is_comptime
-                    && matches!(
-                        &p.ty,
-                        Type::BorrowType {
-                            is_mut: false,
-                            inner,
-                            ..
-                        } if matches!(&**inner, Type::Array(_))
-                    )
-            });
             let fn_allows_noalias = class_name.is_none()
                 && !is_c
                 && !is_extern_decl
                 && !has_callconv_meta
                 && !func.is_unsafe
-                && (explicit_noalias || (has_exclusive_mut_slice && has_readonly_slice));
+                && explicit_noalias;
             let mut mutable_copy_params: Vec<String> = Vec::new();
             for gp in &func.generic_params {
                 match gp {

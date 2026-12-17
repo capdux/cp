@@ -507,7 +507,7 @@ pub struct FeedCodec {
         return feed;
     }
 
-    static fn writeXmlTextOrCdata(w: *XmlWriter, content: []const u8): !FeedError {
+    static fn writeXmlTextOrCdata(w: *XmlWriter, content: []const u8): void ! FeedError {
         if (content.len == 0) {
             return;
         }
@@ -519,7 +519,7 @@ pub struct FeedCodec {
         }
     }
 
-    static fn writeXmlElementText(w: *XmlWriter, tag: []const u8, content: []const u8): !FeedError {
+    static fn writeXmlElementText(w: *XmlWriter, tag: []const u8, content: []const u8): void ! FeedError {
         w.openTag(tag) catch return FeedError.InvalidXml;
         w.text(content) catch return FeedError.InvalidXml;
         w.closeTag() catch return FeedError.InvalidXml;
