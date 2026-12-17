@@ -578,7 +578,9 @@ impl Codegen {
                 }
             }
             Pattern::Ident(id) => {
-                if known_variants.contains(&id.sym) {
+                if id.sym == "_" {
+                    ("true".to_string(), String::new())
+                } else if known_variants.contains(&id.sym) {
                     (
                         format!("cp_match_tag({}, .{})", val_expr, id.sym),
                         String::new(),
@@ -641,6 +643,9 @@ impl Codegen {
                 for (idx, sub_pat) in pats.iter().enumerate() {
                     if let Pattern::Rest(inner) = sub_pat {
                         if let Pattern::Ident(id) = &**inner {
+                            if id.sym == "_" {
+                                continue;
+                            }
                             let suffix_len = pats.len() - 1 - idx;
                             let slice_expr =
                                 format!("cp_unpack_slice({}, {}, {})", val_expr, idx, suffix_len);
@@ -758,7 +763,10 @@ impl Codegen {
 
                 for prop in props {
                     if prop.is_rest {
-                        if prop.key.sym == "*" || matches!(prop.val, Some(Pattern::Wildcard)) {
+                        if prop.key.sym == "*"
+                            || prop.key.sym == "_"
+                            || matches!(prop.val, Some(Pattern::Wildcard))
+                        {
                             continue;
                         }
                         let remaining_fields = if let Some(Type::Object(fields)) = &val_cp_ty {
@@ -801,7 +809,7 @@ impl Codegen {
                             conds.push(c);
                         }
                         binds.push_str(&b);
-                    } else {
+                    } else if prop.key.sym != "_" {
                         binds.push_str(&format!(
                             "const {0} = {1}; _ = &{0}; ",
                             prop.key.sym, field_expr
@@ -915,7 +923,7 @@ impl Codegen {
                                 conds.push(c);
                             }
                             binds.push_str(&b);
-                        } else {
+                        } else if f.key.sym != "_" {
                             binds.push_str(&format!(
                                 "const {0} = {1}; _ = &{0}; ",
                                 f.key.sym, f_expr
@@ -945,10 +953,14 @@ impl Codegen {
                             if src_id.sym == "Err" || src_id.sym == "Error" {
                                 let cond =
                                     format!("({0}.downcast({1}) != null)", val_expr, type_id.sym);
-                                let bind = format!(
-                                    "const {0}: *const {1} = {2}.downcast({1}).?; _ = &{0}; ",
-                                    ident.sym, type_id.sym, val_expr
-                                );
+                                let bind = if ident.sym == "_" {
+                                    String::new()
+                                } else {
+                                    format!(
+                                        "const {0}: *const {1} = {2}.downcast({1}).?; _ = &{0}; ",
+                                        ident.sym, type_id.sym, val_expr
+                                    )
+                                };
                                 return (cond, bind);
                             }
                         }
@@ -956,10 +968,14 @@ impl Codegen {
                             "({0}.vtable.__type_id == {1}.__TYPE_ID)",
                             val_expr, type_id.sym
                         );
-                        let bind = format!(
-                            "const {0}: *{1} = @ptrCast(@alignCast({2}.ptr)); _ = &{0}; ",
-                            ident.sym, type_id.sym, val_expr
-                        );
+                        let bind = if ident.sym == "_" {
+                            String::new()
+                        } else {
+                            format!(
+                                "const {0}: *{1} = @ptrCast(@alignCast({2}.ptr)); _ = &{0}; ",
+                                ident.sym, type_id.sym, val_expr
+                            )
+                        };
                         return (cond, bind);
                     }
                 }
@@ -970,36 +986,58 @@ impl Codegen {
                     bound_types,
                     val_cp_ty,
                 );
-                if let Some(t) = val_cp_ty {
-                    bound_types.push((ident.sym.clone(), t.clone()));
+                if ident.sym != "_" {
+                    if let Some(t) = val_cp_ty {
+                        bound_types.push((ident.sym.clone(), t.clone()));
+                    }
                 }
-                let bind_self = format!("const {0} = {1}; _ = &{0}; ", ident.sym, val_expr);
+                let bind_self = if ident.sym == "_" {
+                    String::new()
+                } else {
+                    format!("const {0} = {1}; _ = &{0}; ", ident.sym, val_expr)
+                };
                 (sub_c, format!("{}{}", bind_self, sub_b))
             }
             Pattern::TypeMatch { ident, ty } => {
-                bound_types.push((ident.sym.clone(), ty.clone()));
+                if ident.sym != "_" {
+                    bound_types.push((ident.sym.clone(), ty.clone()));
+                }
+                let is_discard = ident.sym == "_";
                 match ty {
                     Type::String => {
                         let cond = format!("(std.meta.activeTag({}) == .string)", val_expr);
-                        let bind =
-                            format!("const {0} = {1}.string; _ = &{0}; ", ident.sym, val_expr);
+                        let bind = if is_discard {
+                            String::new()
+                        } else {
+                            format!("const {0} = {1}.string; _ = &{0}; ", ident.sym, val_expr)
+                        };
                         (cond, bind)
                     }
                     Type::I32 => {
                         let cond = format!("(std.meta.activeTag({}) == .int)", val_expr);
-                        let bind = format!("const {0} = {1}.int; _ = &{0}; ", ident.sym, val_expr);
+                        let bind = if is_discard {
+                            String::new()
+                        } else {
+                            format!("const {0} = {1}.int; _ = &{0}; ", ident.sym, val_expr)
+                        };
                         (cond, bind)
                     }
                     Type::F32 | Type::F64 => {
                         let cond = format!("(std.meta.activeTag({}) == .float)", val_expr);
-                        let bind =
-                            format!("const {0} = {1}.float; _ = &{0}; ", ident.sym, val_expr);
+                        let bind = if is_discard {
+                            String::new()
+                        } else {
+                            format!("const {0} = {1}.float; _ = &{0}; ", ident.sym, val_expr)
+                        };
                         (cond, bind)
                     }
                     Type::Bool => {
                         let cond = format!("(std.meta.activeTag({}) == .boolean)", val_expr);
-                        let bind =
-                            format!("const {0} = {1}.boolean; _ = &{0}; ", ident.sym, val_expr);
+                        let bind = if is_discard {
+                            String::new()
+                        } else {
+                            format!("const {0} = {1}.boolean; _ = &{0}; ", ident.sym, val_expr)
+                        };
                         (cond, bind)
                     }
                     Type::Ref(ref_id) => {
@@ -1007,10 +1045,14 @@ impl Codegen {
                             if src_id.sym == "Err" || src_id.sym == "Error" {
                                 let cond =
                                     format!("({0}.downcast({1}) != null)", val_expr, ref_id.sym);
-                                let bind = format!(
-                                    "const {0}: *const {1} = {2}.downcast({1}).?; _ = &{0}; ",
-                                    ident.sym, ref_id.sym, val_expr
-                                );
+                                let bind = if is_discard {
+                                    String::new()
+                                } else {
+                                    format!(
+                                        "const {0}: *const {1} = {2}.downcast({1}).?; _ = &{0}; ",
+                                        ident.sym, ref_id.sym, val_expr
+                                    )
+                                };
                                 return (cond, bind);
                             }
                         }
@@ -1018,15 +1060,23 @@ impl Codegen {
                             "({0}.vtable.__type_id == {1}.__TYPE_ID)",
                             val_expr, ref_id.sym
                         );
-                        let bind = format!(
-                            "const {0}: *{1} = @ptrCast(@alignCast({2}.ptr)); _ = &{0}; ",
-                            ident.sym, ref_id.sym, val_expr
-                        );
+                        let bind = if is_discard {
+                            String::new()
+                        } else {
+                            format!(
+                                "const {0}: *{1} = @ptrCast(@alignCast({2}.ptr)); _ = &{0}; ",
+                                ident.sym, ref_id.sym, val_expr
+                            )
+                        };
                         (cond, bind)
                     }
                     _ => {
                         let cond = "true".to_string();
-                        let bind = format!("const {0} = {1}; _ = &{0}; ", ident.sym, val_expr);
+                        let bind = if is_discard {
+                            String::new()
+                        } else {
+                            format!("const {0} = {1}; _ = &{0}; ", ident.sym, val_expr)
+                        };
                         (cond, bind)
                     }
                 }

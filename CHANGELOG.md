@@ -254,3 +254,9 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 37b)
 - `lib/image/{avif,heif}.cp` 与 `cap/test/test_{bmp,ogg,opus,tiff}_production_deep.cp`：修复 `avif`/`heif` `readFourcc` `[4]u8` 返回与 `ogg`/`opus` 可变切片传参、`bmp`/`tiff` 测试语法对齐，Image/Audio/Video Codec 深度矩阵 **19/19 PASS**（原 13/19）。
+
+### 新增 (Added — 2026-12-18 Batch 37a)
+- `cap/test/testCpcMatchWildcardTryParenAndAsSlice.cp`：新增 `cpc` `match` 通配符 `ok(_)`/`err(_)`、`(try expr).method()` 括号保留与 `@as([]const u8, "")` 切片转型永久回归测试（3/3 PASS）。
+
+### 修改 (Changed — 2026-12-18 Batch 37a)
+- `cpc/src/{parser/pattern.rs,codegen/pattern.rs,codegen/expr/mod.rs,codegen/expr/control.rs,codegen/expr/call.rs,codegen/expr/ops.rs}`（已同步 `cpc_dev` 并原子部署 Release `cpc`）：`match` 通配符 `err(_)`/`ok(_)`/`some(_)` 跳过无效 `const _ = ...; _ = &_;`；新增 `wrap_receiver_if_needed` 为 `Member`/`Index`/`Call` 的 `try`/`catch`/`await`/二元接收者保留 `(...)`；`Expr::Cast` 将切片目标移出 `is_target_ptr` 修复 `@as([]const u8, "")` 误发 `.ptr`。

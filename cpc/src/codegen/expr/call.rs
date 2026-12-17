@@ -1724,7 +1724,10 @@ impl Codegen {
                             self.in_call_callee = prev;
                             res
                         }
-                        _ => self.generate_expr(&call.callee),
+                        _ => {
+                            let raw = self.generate_expr(&call.callee);
+                            Self::wrap_receiver_if_needed(&call.callee, raw)
+                        }
                     }
                 };
                 if (callee == "spawn" || callee == "@task_spawn" || callee == "@task_spawn_cpu")

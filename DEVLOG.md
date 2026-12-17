@@ -228,3 +228,8 @@
 
 - **思路**：清扫 19 个图像与音视频编解码深度套件（原 13/19 → **19/19 PASS**），修复 `avif`/`heif` 2 个标准库文件与 `bmp`/`ogg`/`opus`/`tiff` 4 个测试套件。
 - **验证**：19 个深度套件联合跑测 **19/19 PASS**（13.4s），已提交推送。
+
+## 2026-12-18 (Batch 37a) — `cpc` `match` 通配符 `err(_)`、`(try).method()` 括号与 `@as([]const u8, "")` 三连修
+
+- **思路**：在 `parser/pattern.rs` 与 `codegen/pattern.rs` 补全 `ok(_)`/`some(_)`/`err(_)` 通配符并跳过 `const _ = ...; _ = &_;`；引入 `wrap_receiver_if_needed` 保留 `(try expr).method()` 优先级括号；修正 `Expr::Cast` 切片目标不再触发 `.ptr` 强转。
+- **验证**：Release `cpc` 原子部署生效，`testCpcMatchWildcardTryParenAndAsSlice.cp` (3/3) + `test_pe_format` (6/6) + `test_parquet` (5/5) 全绿，已提交推送。

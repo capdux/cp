@@ -903,7 +903,15 @@ impl Codegen {
                         } else {
                             false
                         };
-                        if is_class_ref && matches!(resolved_ty, Type::RawPtr { depth: 1, .. }) {
+                        let target_is_slice = {
+                            let t = target_zig_ty.trim();
+                            t.starts_with("[]") || t.starts_with("[:")
+                        };
+                        if target_is_slice {
+                            format!("@as({}, &({}))", target_zig_ty, inner_code)
+                        } else if is_class_ref
+                            && matches!(resolved_ty, Type::RawPtr { depth: 1, .. })
+                        {
                             format!(
                                 "@as({}, @ptrCast(@alignCast({})))",
                                 target_zig_ty, inner_code
@@ -981,15 +989,30 @@ impl Codegen {
                                         "f16" | "f32" | "f64" | "f80" | "f128"
                                     )
                             );
-                        let is_target_ptr = matches!(
+                        let is_target_slice = matches!(
                             resolved_ty_base,
-                            Type::RawPtr { .. }
-                                | Type::ManyRawPtr(_)
-                                | Type::CPtr(_)
-                                | Type::SentinelPtr(_, _)
-                                | Type::CStr
-                                | Type::BorrowType { .. }
-                        );
+                            Type::Array(_) | Type::SentinelSlice(_, _) | Type::String
+                        ) || matches!(
+                            resolved_ty_base,
+                            Type::BorrowType { inner, .. }
+                                if matches!(
+                                    unwrap_aligned(inner),
+                                    Type::Array(_) | Type::SentinelSlice(_, _) | Type::String
+                                )
+                        ) || {
+                            let t = target_zig_ty.trim();
+                            t.starts_with("[]") || t.starts_with("[:")
+                        };
+                        let is_target_ptr = !is_target_slice
+                            && matches!(
+                                resolved_ty_base,
+                                Type::RawPtr { .. }
+                                    | Type::ManyRawPtr(_)
+                                    | Type::CPtr(_)
+                                    | Type::SentinelPtr(_, _)
+                                    | Type::CStr
+                                    | Type::BorrowType { .. }
+                            );
                         let is_src_enum = if let Some(Type::Ref(id)) = &src_ty {
                             self.enum_defs.contains_key(&id.sym)
                         } else {

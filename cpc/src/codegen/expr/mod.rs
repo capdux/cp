@@ -337,10 +337,11 @@ impl Codegen {
                     _ => false,
                 };
                 if !is_collection {
+                    let safe_obj = Self::wrap_receiver_if_needed(obj, obj_code);
                     if matches!(&**index, Expr::Lit(Lit::Int(_))) {
-                        format!("{}[{}]", obj_code, idx_code)
+                        format!("{}[{}]", safe_obj, idx_code)
                     } else {
-                        format!("{}[@as(usize, @intCast({}))]", obj_code, idx_code)
+                        format!("{}[@as(usize, @intCast({}))]", safe_obj, idx_code)
                     }
                 } else {
                     format!("cp_index_get({}, {})", obj_code, idx_code)
@@ -686,6 +687,25 @@ impl Codegen {
                 }
             }
             _ => "0".to_string(),
+        }
+    }
+
+    pub(crate) fn wrap_receiver_if_needed(expr: &Expr, raw: String) -> String {
+        let needs_parens = matches!(
+            expr,
+            Expr::Question(_)
+                | Expr::Catch { .. }
+                | Expr::QuestionFallback { .. }
+                | Expr::NullCoalesce { .. }
+                | Expr::Await(_)
+                | Expr::Bin(_)
+                | Expr::Neg(_)
+                | Expr::BitNot(_)
+        ) || (raw.ends_with('}') && !raw.starts_with('('));
+        if needs_parens {
+            format!("({})", raw)
+        } else {
+            raw
         }
     }
 }

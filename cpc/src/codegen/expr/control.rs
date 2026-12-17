@@ -422,11 +422,7 @@ impl Codegen {
                     );
                 }
                 let raw_obj = self.generate_expr(&member.obj);
-                let obj = if raw_obj.ends_with('}') && !raw_obj.starts_with('(') {
-                    format!("({})", raw_obj)
-                } else {
-                    raw_obj
-                };
+                let obj = Self::wrap_receiver_if_needed(&member.obj, raw_obj);
                 let cp_ty = self.infer_cp_type(&member.obj);
                 let obj_ty = self.infer_zig_type(None, Some(&member.obj));
 

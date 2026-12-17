@@ -440,6 +440,39 @@ impl<'a> Parser<'a> {
                         return Ok(Pattern::Err(Box::new(first_p)));
                     }
                 }
+                if (first_id.sym == "Ok"
+                    || first_id.sym == "ok"
+                    || first_id.sym == "Some"
+                    || first_id.sym == "some")
+                    && self.peek() == Some(&Token::LParen)
+                {
+                    self.bump()?;
+                    self.in_paren_pattern += 1;
+                    let first_p = self.parse_pattern()?;
+                    if self.peek() == Some(&Token::Comma) {
+                        self.bump()?;
+                        let mut pats = vec![first_p];
+                        while self.peek() != Some(&Token::RParen) && self.peek().is_some() {
+                            pats.push(self.parse_pattern()?);
+                            if self.peek() == Some(&Token::Comma) {
+                                self.bump()?;
+                            }
+                        }
+                        self.expect(Token::RParen)?;
+                        self.in_paren_pattern -= 1;
+                        return Ok(Pattern::Tuple(pats));
+                    } else {
+                        self.expect(Token::RParen)?;
+                        self.in_paren_pattern -= 1;
+                        return Ok(match first_p {
+                            Pattern::Wildcard => Pattern::Ident(Ident {
+                                span: first_id.span,
+                                sym: "_".to_string(),
+                            }),
+                            other => other,
+                        });
+                    }
+                }
                 if self.peek() == Some(&Token::Dot) {
                     self.bump()?;
                     let mut enum_name = first_id;
