@@ -426,3 +426,6 @@
 
 ### 新增 (Added — 2026-12-18 Batch 56a)
 - `packages/@cap/agent-gateway/{cap.json,src/index.cp,README.md,README_zh.md}`、`cap/test/testCapAgentGateway.cp`（已注册至 `packages/registry.json`）：新增 100% 纯 CP 零 FFI 多租户 Agent 通道网关与会话路由包 `@cap/agent-gateway`（919 行：Slack/Discord/Telegram/WebChat UTF-8 安全分块、常量时间 HMAC-SHA256 & Slack `v0=` 验签与重放窗校验、每租户令牌桶限流 + 幂等去重 + 粘性 Actor 路由、Zstd 离线死信队列实测 **12.44x** 压缩率、`DebugAllocator` 零泄漏 **5/5 PASS**）。
+
+### 新增 (Added — 2026-12-18 Batch 57a)
+- `packages/@cap/agent-scheduler/{cap.json,src/index.cp,README.md,README_zh.md}`、`cap/test/testCapAgentScheduler.cp`（已注册至 `packages/registry.json`）：新增 100% 纯 CP 零 FFI 多租户 Agent Cron/心跳/延迟作业调度器 `@cap/agent-scheduler`（1,160 行：16B 位掩码 5 段 Cron 引擎与闰年 UTC 日历计算、FNV-1a 确定性防惊群抖动、错失窗口合并、Zstd 休眠检查点实测 60 作业 `13,928B -> 878B` **15.86x** 压缩率、`DebugAllocator` 零泄漏 **5/5 PASS**）。

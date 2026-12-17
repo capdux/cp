@@ -418,3 +418,8 @@
 
 - **思路**：围绕 Capdux/CapClaw 多租户常驻与极致低内存目标，交付 `@cap/agent-gateway`（919 行纯 CP、零 FFI、`~init()`/`deinit()` RAII），覆盖多平台 UTF-8 安全消息分块、常量时间 HMAC-SHA256 / Slack Webhook 验签、每租户令牌桶限流 + 幂等去重 + 粘性 Actor 路由，以及基于 `cap:pack` Zstd 的离线死信队列（11,888B → 956B，**12.44x** 压缩）。
 - **验证**：`testCapAgentGateway.cp` **5/5 PASS**（910ms，`DebugAllocator` 零内存泄漏），已注册至 `packages/registry.json` 并提交推送。
+
+## 2026-12-18 (Batch 57a) — `@cap/agent-scheduler` 纯 CP 多租户 Cron/心跳调度器交付
+
+- **思路**：补齐 CapClaw/Capdux 多租户常驻心跳与定时技能底座，交付 `@cap/agent-scheduler`（1,160 行纯 CP、零 FFI、`~init()`/`deinit()` RAII），采用 16B 位掩码 Cron 表达式、FNV-1a 确定性防惊群抖动、错失窗口合并与 Zstd 休眠检查点（60 作业 13,928B → 878B，**15.86x** 压缩）。
+- **验证**：`testCapAgentScheduler.cp` **5/5 PASS**（956ms，`DebugAllocator` 零内存泄漏），已注册至 `packages/registry.json` 并提交推送。

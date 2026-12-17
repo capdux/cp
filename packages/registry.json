@@ -35166,6 +35166,18 @@
         "@cap/agent-gateway"
       ],
       "summary": "Pure-CP multi-tenant Agent Channel Gateway & Session Router with UTF-8-safe platform chunking, constant-time HMAC-SHA256/Slack webhook verification, token-bucket rate limiting, sticky actor routing, and Zstd-compressed offline DLQ"
+    },
+    {
+      "npm": "agent-cron-scheduler",
+      "cap": "@cap/agent-scheduler",
+      "kind": "package",
+      "aliases": [
+        "agent-scheduler",
+        "cron-scheduler",
+        "heartbeat-scheduler",
+        "@cap/agent-scheduler"
+      ],
+      "summary": "Pure-CP multi-tenant Agent Cron, Heartbeat & Delayed-Job Scheduler with bitmask 5-field cron evaluator, leap-year UTC calendar arithmetic, deterministic FNV-1a jitter, missed-window coalescing, and Zstd hibernation checkpoints"
     }
   ],
   "cap:task": {
