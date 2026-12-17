@@ -73,10 +73,14 @@ pub fn SkipList(comptime K: type, comptime V: type) -> type {
         static fn compareKeys(a: K, b: K) -> std.math.Order {
             switch (@typeInfo(K)) {
                 .pointer => |ptr| {
-                    if (ptr.size == .slice and ptr.child == u8) {
-                        return std.mem.order(u8, a, b);
+                    if (ptr.size == .slice) {
+                        switch (ptr.child) {
+                            u8 => return std.mem.order(u8, a, b),
+                            else => @compileError("Unsupported pointer key type for SkipList"),
+                        }
+                    } else {
+                        @compileError("Unsupported pointer key type for SkipList");
                     }
-                    @compileError("Unsupported pointer key type for SkipList");
                 },
                 .int, .float, .comptime_int, .comptime_float => {
                     return std.math.order(a, b);

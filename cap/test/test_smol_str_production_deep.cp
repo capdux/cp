@@ -3,7 +3,7 @@
 import { test, expect_eq } from "cap:test";
 import { SmolStr, INLINE_MAX_LEN } from "cap:text";
 
-test("Empty and inline strings (<= 15 bytes) use zero heap allocation") {
+test("Empty and inline strings (<= 15 bytes) use zero heap allocation", () => {
     expect_eq(INLINE_MAX_LEN, @as(usize, 15));
 
     const empty = SmolStr.empty();
@@ -31,9 +31,9 @@ test("Empty and inline strings (<= 15 bytes) use zero heap allocation") {
         else => false,
     };
     expect_eq(too_long, true);
-}
+});
 
-test("Strings exceeding inline threshold transparently allocate on heap") {
+test("Strings exceeding inline threshold transparently allocate on heap", () => {
     const alloc = std.testing.allocator;
 
     // 15 字节经 fromSlice 依然内联
@@ -57,9 +57,9 @@ test("Strings exceeding inline threshold transparently allocate on heap") {
     expect_eq(s128.isHeap(), true);
     expect_eq(s128.len(), @as(usize, 128));
     expect_eq(s128.eqlStr(long_buf[0..128]), true);
-}
+});
 
-test("eql, eqlStr and hash consistency across inline and heap storage") {
+test("eql, eqlStr and hash consistency across inline and heap storage", () => {
     const alloc = std.testing.allocator;
 
     const a = SmolStr.fromInline("cp-lang") catch unreachable;
@@ -78,9 +78,9 @@ test("eql, eqlStr and hash consistency across inline and heap storage") {
     expect_eq(h1.hash(), h2.hash());
     expect_eq(h1.eql(h3), false);
     expect_eq(h1.hash() != h3.hash(), true);
-}
+});
 
-test("appendChar and appendSlice seamless inline-to-heap promotion and growth") {
+test("appendChar and appendSlice seamless inline-to-heap promotion and growth", () => {
     const alloc = std.testing.allocator;
     let s = SmolStr.empty();
 
@@ -108,9 +108,9 @@ test("appendChar and appendSlice seamless inline-to-heap promotion and growth") 
     expect_eq(s.len(), @as(usize, 16 + 80));
     expect_eq(std.mem.startsWith(u8, s.slice(), "0123456789abcde!_segment"), true);
     expect_eq(std.mem.endsWith(u8, s.slice(), "_segment"), true);
-}
+});
 
-test("clone creates independent deep copies for both inline and heap strings") {
+test("clone creates independent deep copies for both inline and heap strings", () => {
     const alloc = std.testing.allocator;
 
     const orig_inline = SmolStr.fromSlice(alloc, "short") catch unreachable;
@@ -129,9 +129,9 @@ test("clone creates independent deep copies for both inline and heap strings") {
     copy_heap.appendSlice(alloc, "+mutated") catch unreachable;
     expect_eq(orig_heap.slice(), "heap-allocated-initial-content");
     expect_eq(copy_heap.slice(), "heap-allocated-initial-content+mutated");
-}
+});
 
-test("Idempotent ~init() RAII cleanup and multi-round zero-leak verification") {
+test("Idempotent ~init() RAII cleanup and multi-round zero-leak verification", () => {
     const alloc = std.testing.allocator;
 
     let i: usize = 0;
@@ -145,4 +145,4 @@ test("Idempotent ~init() RAII cleanup and multi-round zero-leak verification") {
         }
         i += 1;
     }
-}
+});

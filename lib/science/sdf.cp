@@ -526,7 +526,7 @@ pub struct SdfPropIter {
         }
 
         // 查找下一个 "> <PROP_NAME>" 头部行
-        let prop_name = _.data[0..0];
+        let prop_name: []const u8 = _.data[0..0];
         let found_header = false;
         while (line := nextLine(_.data, *_.pos)) {
             if (isRecordSeparator(line)) {

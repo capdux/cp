@@ -198,10 +198,10 @@ fn eqIgnoreCase(a: string, b: string): bool {
 }
 
 fn skipWs(src: string, pos: *usize) {
-    while (pos < src.len) {
-        const c = src[pos];
+    while (pos.* < src.len) {
+        const c = src[pos.*];
         if (c == ' ' || c == '\t' || c == '\r' || c == '\n') {
-            pos += 1;
+            pos.* += 1;
         } else {
             break;
         }
@@ -304,7 +304,7 @@ struct FormulaParser {
         return false;
     }
 
-    fn recordDep(*_, coord_key: u64): ! {
+    fn recordDep(*_, coord_key: u64): void ! SheetError {
         if (dep_list := _.deps) {
             for (existing of dep_list.items) {
                 if (existing == coord_key) return;
@@ -574,7 +574,7 @@ struct FormulaParser {
         return SheetError.InvalidFormula;
     }
 
-    fn evalRangeOrArg(*_, func: BuiltinFunc, sum: *f64, count: *usize, min_v: *f64, max_v: *f64, has_min_max: *bool, evaluate: bool): ! {
+    fn evalRangeOrArg(*_, func: BuiltinFunc, sum: *f64, count: *usize, min_v: *f64, max_v: *f64, has_min_max: *bool, evaluate: bool): void ! SheetError {
         skipWs(_.src, *_.pos);
         const saved_pos = _.pos;
 
@@ -613,15 +613,15 @@ struct FormulaParser {
                             if (lk := _.lookup) {
                                 const cv = lk.get_fn(lk.ctx, k);
                                 if (num := cv.asNumber()) {
-                                    sum += num;
-                                    count += 1;
-                                    if (!has_min_max) {
-                                        min_v = num;
-                                        max_v = num;
-                                        has_min_max = true;
+                                    sum.* += num;
+                                    count.* += 1;
+                                    if (!has_min_max.*) {
+                                        min_v.* = num;
+                                        max_v.* = num;
+                                        has_min_max.* = true;
                                     } else {
-                                        if (num < min_v) min_v = num;
-                                        if (num > max_v) max_v = num;
+                                        if (num < min_v.*) min_v.* = num;
+                                        if (num > max_v.*) max_v.* = num;
                                     }
                                 }
                             }
@@ -638,15 +638,15 @@ struct FormulaParser {
         if (evaluate) {
             switch (val) {
                 .Number n => {
-                    sum += n;
-                    count += 1;
-                    if (!has_min_max) {
-                        min_v = n;
-                        max_v = n;
-                        has_min_max = true;
+                    sum.* += n;
+                    count.* += 1;
+                    if (!has_min_max.*) {
+                        min_v.* = n;
+                        max_v.* = n;
+                        has_min_max.* = true;
                     } else {
-                        if (n < min_v) min_v = n;
-                        if (n > max_v) max_v = n;
+                        if (n < min_v.*) min_v.* = n;
+                        if (n > max_v.*) max_v.* = n;
                     }
                 },
                 .Empty => {

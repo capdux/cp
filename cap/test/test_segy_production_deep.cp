@@ -24,8 +24,8 @@ fn approxEq(a: f64, b: f64, eps: f64): bool {
 }
 
 fn writeU16Be(buf: *[]u8, off: usize, v: u16) {
-    buf.*[off] = ((v >> 8) & 0xFF) as u8;
-    buf.*[off + 1] = (v & 0xFF) as u8;
+    buf[off] = ((v >> 8) & 0xFF) as u8;
+    buf[off + 1] = (v & 0xFF) as u8;
 }
 
 fn writeI16Be(buf: *[]u8, off: usize, v: i16) {
@@ -34,10 +34,10 @@ fn writeI16Be(buf: *[]u8, off: usize, v: i16) {
 }
 
 fn writeU32Be(buf: *[]u8, off: usize, v: u32) {
-    buf.*[off] = ((v >> 24) & 0xFF) as u8;
-    buf.*[off + 1] = ((v >> 16) & 0xFF) as u8;
-    buf.*[off + 2] = ((v >> 8) & 0xFF) as u8;
-    buf.*[off + 3] = (v & 0xFF) as u8;
+    buf[off] = ((v >> 24) & 0xFF) as u8;
+    buf[off + 1] = ((v >> 16) & 0xFF) as u8;
+    buf[off + 2] = ((v >> 8) & 0xFF) as u8;
+    buf[off + 3] = (v & 0xFF) as u8;
 }
 
 fn writeI32Be(buf: *[]u8, off: usize, v: i32) {
@@ -118,19 +118,19 @@ test("2. Full 3600B binary header + multi-trace SegyTraceIter (IEEE f32 and IBM 
     // 3600B 卷头 + 2 道 * (240B 道头 + 3 * 4B 样本) = 3600 + 504 = 4104B
     let buf_ieee: [4104]u8 = [0; 4104];
     let s_ieee: []u8 = buf_ieee[0..4104];
-    fillBinaryHeader(*s_ieee, 5, 3, 0);
+    fillBinaryHeader(s_ieee, 5, 3, 0);
 
     // Trace 1 @ 3600
-    fillTraceHeader(*s_ieee, 3600, 1, 101, -100, 51234500, 43210000, 51235500, 43211000, 3);
-    writeF32Be(*s_ieee, 3600 + 240 + 0, 1.25);
-    writeF32Be(*s_ieee, 3600 + 240 + 4, -2.5);
-    writeF32Be(*s_ieee, 3600 + 240 + 8, 3.75);
+    fillTraceHeader(s_ieee, 3600, 1, 101, -100, 51234500, 43210000, 51235500, 43211000, 3);
+    writeF32Be(s_ieee, 3600 + 240 + 0, 1.25);
+    writeF32Be(s_ieee, 3600 + 240 + 4, -2.5);
+    writeF32Be(s_ieee, 3600 + 240 + 8, 3.75);
 
     // Trace 2 @ 3852
-    fillTraceHeader(*s_ieee, 3852, 2, 102, 10, 5000, 6000, 5100, 6100, 3);
-    writeF32Be(*s_ieee, 3852 + 240 + 0, 0.0);
-    writeF32Be(*s_ieee, 3852 + 240 + 4, 42.5);
-    writeF32Be(*s_ieee, 3852 + 240 + 8, -0.125);
+    fillTraceHeader(s_ieee, 3852, 2, 102, 10, 5000, 6000, 5100, 6100, 3);
+    writeF32Be(s_ieee, 3852 + 240 + 0, 0.0);
+    writeF32Be(s_ieee, 3852 + 240 + 4, 42.5);
+    writeF32Be(s_ieee, 3852 + 240 + 8, -0.125);
 
     const hdr = parseSegyHeader(buf_ieee[0..4104]) ?? unreachable;
     expect_eq(hdr.job_id, 1001);
@@ -167,15 +167,15 @@ test("2. Full 3600B binary header + multi-trace SegyTraceIter (IEEE f32 and IBM 
     // IBM f32 多道解析测试（同一布局改写 fmt=1 与 IBM 编码位）
     let buf_ibm: [4104]u8 = [0; 4104];
     let s_ibm: []u8 = buf_ibm[0..4104];
-    fillBinaryHeader(*s_ibm, 1, 3, 0);
-    fillTraceHeader(*s_ibm, 3600, 1, 201, 0, 100, 200, 300, 400, 3);
-    writeU32Be(*s_ibm, 3600 + 240 + 0, 0x41100000); // 1.0
-    writeU32Be(*s_ibm, 3600 + 240 + 4, 0xC276A000); // -118.625
-    writeU32Be(*s_ibm, 3600 + 240 + 8, 0x40800000); // 0.5
-    fillTraceHeader(*s_ibm, 3852, 2, 202, 0, 100, 200, 300, 400, 3);
-    writeU32Be(*s_ibm, 3852 + 240 + 0, 0x00000000); // 0.0
-    writeU32Be(*s_ibm, 3852 + 240 + 4, 0x42100000); // 16.0
-    writeU32Be(*s_ibm, 3852 + 240 + 8, 0xC1100000); // -1.0
+    fillBinaryHeader(s_ibm, 1, 3, 0);
+    fillTraceHeader(s_ibm, 3600, 1, 201, 0, 100, 200, 300, 400, 3);
+    writeU32Be(s_ibm, 3600 + 240 + 0, 0x41100000); // 1.0
+    writeU32Be(s_ibm, 3600 + 240 + 4, 0xC276A000); // -118.625
+    writeU32Be(s_ibm, 3600 + 240 + 8, 0x40800000); // 0.5
+    fillTraceHeader(s_ibm, 3852, 2, 202, 0, 100, 200, 300, 400, 3);
+    writeU32Be(s_ibm, 3852 + 240 + 0, 0x00000000); // 0.0
+    writeU32Be(s_ibm, 3852 + 240 + 4, 0x42100000); // 16.0
+    writeU32Be(s_ibm, 3852 + 240 + 8, 0xC1100000); // -1.0
 
     const ibm_hdr = parseSegyHeader(buf_ibm[0..4104]) ?? unreachable;
     expect_eq(ibm_hdr.sample_format == .ibm_f32, true);
@@ -231,12 +231,12 @@ test("4. Extended 3200B textual header offset calculation (traces_offset = 3600 
     // 3600B 基础卷头 + 1 个 3200B 扩展文本头 + 1 道 (240B + 2*2B int16) = 7044B
     let buf: [7044]u8 = [0; 7044];
     let slice: []u8 = buf[0..7044];
-    fillBinaryHeader(*slice, 3, 2, 1); // int16, 2 samples, 1 ext text header
+    fillBinaryHeader(slice, 3, 2, 1); // int16, 2 samples, 1 ext text header
 
     // 道位于 3600 + 3200 = 6800
-    fillTraceHeader(*slice, 6800, 9, 309, -10, 1000, 2000, 1100, 2100, 2);
-    writeI16Be(*slice, 6800 + 240 + 0, -32768);
-    writeI16Be(*slice, 6800 + 240 + 2, 32767);
+    fillTraceHeader(slice, 6800, 9, 309, -10, 1000, 2000, 1100, 2100, 2);
+    writeI16Be(slice, 6800 + 240 + 0, -32768);
+    writeI16Be(slice, 6800 + 240 + 2, 32767);
 
     const hdr = parseSegyHeader(buf[0..7044]) ?? unreachable;
     expect_eq(hdr.num_ext_text_headers, 1);
@@ -264,7 +264,7 @@ test("5. Truncated buffers, unknown sample_format, and out-of-bounds sample read
     // 非法 sample_format (code = 99 -> .unknown)
     let bad_fmt: [3852]u8 = [0; 3852];
     let s_bad: []u8 = bad_fmt[0..3852];
-    fillBinaryHeader(*s_bad, 99, 3, 0);
+    fillBinaryHeader(s_bad, 99, 3, 0);
     const bhdr = parseSegyHeader(bad_fmt[0..3852]) ?? unreachable;
     expect_eq(bhdr.sample_format == .unknown, true);
 
@@ -275,8 +275,8 @@ test("5. Truncated buffers, unknown sample_format, and out-of-bounds sample read
     // 截断道数据（道头完整 240B，但声明 3 个 f32 样本需 12B，实际仅给 8B）
     let trunc_trace: [3848]u8 = [0; 3848];
     let s_tr: []u8 = trunc_trace[0..3848];
-    fillBinaryHeader(*s_tr, 5, 3, 0);
-    fillTraceHeader(*s_tr, 3600, 1, 1, 0, 0, 0, 0, 0, 3);
+    fillBinaryHeader(s_tr, 5, 3, 0);
+    fillTraceHeader(s_tr, 3600, 1, 1, 0, 0, 0, 0, 0, 3);
     const thdr = parseSegyHeader(trunc_trace[0..3848]) ?? unreachable;
     let tit = SegyTraceIter.init(trunc_trace[0..3848], thdr);
     expect_eq(tit.next() == null, true);
@@ -285,9 +285,9 @@ test("5. Truncated buffers, unknown sample_format, and out-of-bounds sample read
     // 越界样本读取防护
     let valid_buf: [3852]u8 = [0; 3852];
     let s_ok: []u8 = valid_buf[0..3852];
-    fillBinaryHeader(*s_ok, 5, 3, 0);
-    fillTraceHeader(*s_ok, 3600, 1, 1, 0, 0, 0, 0, 0, 3);
-    writeF32Be(*s_ok, 3600 + 240 + 0, 9.5);
+    fillBinaryHeader(s_ok, 5, 3, 0);
+    fillTraceHeader(s_ok, 3600, 1, 1, 0, 0, 0, 0, 0, 3);
+    writeF32Be(s_ok, 3600 + 240 + 0, 9.5);
     const ok_hdr = parseSegyHeader(valid_buf[0..3852]) ?? unreachable;
     let ok_it = SegyTraceIter.init(valid_buf[0..3852], ok_hdr);
     const tr = ok_it.next() ?? unreachable;

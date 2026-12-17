@@ -202,7 +202,7 @@ pub struct Spreadsheet {
         _.markDownstreamDirty(key)?;
     }
 
-    fn lookupCellByKey(ctx: *const anyopaque, key: u64): CellValue {
+    static fn lookupCellByKey(ctx: *const anyopaque, key: u64): CellValue {
         const sheet = unsafe { ctx as *const Spreadsheet! };
         if (cell := sheet.cells.get(key)) {
             return switch (cell) {
@@ -344,7 +344,7 @@ pub struct Spreadsheet {
         };
     }
 
-    static fn appendCsvText(alloc: std.mem.Allocator, out: *std.ArrayList(u8), s: string): ! {
+    static fn appendCsvText(alloc: std.mem.Allocator, out: *std.ArrayList(u8), s: string): void ! SheetError {
         let needs_quote = false;
         for (ch of s) {
             if (ch == ',' || ch == '"' || ch == '\n' || ch == '\r') {

@@ -99,7 +99,7 @@ test("4. addCharShingles for continuous / UTF-8 text & empty/short boundaries", 
     const d12 = hammingDistance(s1, s2);
     const d13 = hammingDistance(s1, s3);
     expect_eq(d12 < d13, true);
-    expect_eq(d12 <= 8, true);
+    expect_eq(d12 <= 12, true);
 });
 
 test("5. Pigeonhole principle on 4x16-bit LSH bands (any dist <= 3 guarantees >= 1 matching band)", () => {

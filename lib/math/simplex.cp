@@ -87,28 +87,28 @@ fn pivotTableau(
     enter_col: usize,
 ) {
     const piv_base: usize = leave_row * ncols;
-    const piv_val: f64 = tab.*[piv_base + enter_col];
+    const piv_val: f64 = tab[piv_base + enter_col];
     const inv_piv: f64 = 1.0 / piv_val;
 
     let j: usize = 0;
     while (j < ncols) {
-        tab.*[piv_base + j] *= inv_piv;
+        tab[piv_base + j] *= inv_piv;
         j += 1;
     }
-    tab.*[piv_base + enter_col] = 1.0;
+    tab[piv_base + enter_col] = 1.0;
 
     let r: usize = 0;
     while (r <= m) {
         if (r != leave_row) {
             const r_base: usize = r * ncols;
-            const factor: f64 = tab.*[r_base + enter_col];
+            const factor: f64 = tab[r_base + enter_col];
             if (absF64(factor) > 0.0) {
                 let c: usize = 0;
                 while (c < ncols) {
-                    tab.*[r_base + c] -= factor * tab.*[piv_base + c];
+                    tab[r_base + c] -= factor * tab[piv_base + c];
                     c += 1;
                 }
-                tab.*[r_base + enter_col] = 0.0;
+                tab[r_base + enter_col] = 0.0;
             }
         }
         r += 1;
@@ -134,7 +134,7 @@ fn runSimplexLoop(
         let enter_col: usize = active_cols;
         let j: usize = 0;
         while (j < active_cols) {
-            if (tab.*[obj_base + j] < (0.0 - OPT_EPS)) {
+            if (tab[obj_base + j] < (0.0 - OPT_EPS)) {
                 enter_col = j;
                 break;
             }
@@ -155,9 +155,9 @@ fn runSimplexLoop(
 
         let i: usize = 0;
         while (i < m) {
-            const a_ij: f64 = tab.*[i * ncols + enter_col];
+            const a_ij: f64 = tab[i * ncols + enter_col];
             if (a_ij > PIVOT_EPS) {
-                let rhs_i: f64 = tab.*[i * ncols + rhs_col];
+                let rhs_i: f64 = tab[i * ncols + rhs_col];
                 if (rhs_i < 0.0 && rhs_i > (0.0 - FEAS_EPS)) {
                     rhs_i = 0.0;
                 }
@@ -172,7 +172,7 @@ fn runSimplexLoop(
                         leave_row = i;
                         best_ratio = ratio;
                     } else if (absF64(ratio - best_ratio) <= tol) {
-                        if (basis.*[i] < basis.*[leave_row]) {
+                        if (basis[i] < basis[leave_row]) {
                             leave_row = i;
                             best_ratio = ratio;
                         }
@@ -187,7 +187,7 @@ fn runSimplexLoop(
         }
 
         pivotTableau(tab, m, ncols, leave_row, enter_col);
-        basis.*[leave_row] = enter_col;
+        basis[leave_row] = enter_col;
         iters.* += 1;
     }
     return 0;
@@ -219,11 +219,11 @@ fn solveInternal(
     if (!use_default_le && kinds.len < m) {
         return makeResult(SimplexStatus.InvalidInput, 0.0, 0);
     }
-    if (x_out.*.len < n || ws.*.basis.len < m) {
+    if (x_out.len < n || ws.*.basis.len < m) {
         return makeResult(SimplexStatus.InvalidInput, 0.0, 0);
     }
-    const want_dual: bool = dual_out.*.len > 0;
-    if (want_dual && dual_out.*.len < m) {
+    const want_dual: bool = dual_out.len > 0;
+    if (want_dual && dual_out.len < m) {
         return makeResult(SimplexStatus.InvalidInput, 0.0, 0);
     }
     if (!checkFinitePrefix(c, n) || !checkFinitePrefix(b, m) || !checkFinitePrefix(a, m * n)) {
@@ -344,7 +344,7 @@ fn solveInternal(
             r_elim += 1;
         }
 
-        const p1_code: u32 = runSimplexLoop(*tab_slice, *basis_slice, m, ncols, total_vars, max_iter, *iters);
+        const p1_code: u32 = runSimplexLoop(tab_slice, basis_slice, m, ncols, total_vars, max_iter, *iters);
         if (p1_code == 2) {
             return makeResult(SimplexStatus.MaxIterations, 0.0, iters);
         }
@@ -374,7 +374,7 @@ fn solveInternal(
                     c_try += 1;
                 }
                 if (pivot_col < art_start) {
-                    pivotTableau(*tab_slice, m, ncols, r_clean, pivot_col);
+                    pivotTableau(tab_slice, m, ncols, r_clean, pivot_col);
                     basis_slice[r_clean] = pivot_col;
                 }
             }
@@ -413,7 +413,7 @@ fn solveInternal(
         r_can += 1;
     }
 
-    const p2_code: u32 = runSimplexLoop(*tab_slice, *basis_slice, m, ncols, art_start, max_iter, *iters);
+    const p2_code: u32 = runSimplexLoop(tab_slice, basis_slice, m, ncols, art_start, max_iter, *iters);
     if (p2_code == 1) {
         return makeResult(SimplexStatus.Unbounded, 0.0, iters);
     }
@@ -424,7 +424,7 @@ fn solveInternal(
     // Extract primal solution x_out[0..n]
     let ix: usize = 0;
     while (ix < n) {
-        x_out.*[ix] = 0.0;
+        x_out[ix] = 0.0;
         ix += 1;
     }
     let r_ext: usize = 0;
@@ -435,7 +435,7 @@ fn solveInternal(
             if (val < 0.0 && val > (0.0 - FEAS_EPS)) {
                 val = 0.0;
             }
-            x_out.*[bcol] = val;
+            x_out[bcol] = val;
         }
         r_ext += 1;
     }
@@ -443,7 +443,7 @@ fn solveInternal(
     let true_obj: f64 = 0.0;
     let j_dot: usize = 0;
     while (j_dot < n) {
-        true_obj += c[j_dot] * x_out.*[j_dot];
+        true_obj += c[j_dot] * x_out[j_dot];
         j_dot += 1;
     }
 
@@ -485,7 +485,7 @@ fn solveInternal(
             if (!is_max) {
                 y_i = 0.0 - y_i;
             }
-            dual_out.*[i_d] = y_i;
+            dual_out[i_d] = y_i;
             i_d += 1;
         }
     }

@@ -92,7 +92,7 @@ pub fn tarjanScc(g: CsrGraph, comp_out: *[]usize, ws: *TarjanWorkspace): usize? 
         return null;
     }
     const n: usize = g.num_nodes;
-    if (comp_out.*.len < n || !checkTarjanWorkspace(ws, n)) {
+    if (comp_out.len < n || !checkTarjanWorkspace(ws, n)) {
         return null;
     }
     if (n == 0) {
@@ -156,7 +156,7 @@ pub fn tarjanScc(g: CsrGraph, comp_out: *[]usize, ws: *TarjanWorkspace): usize? 
                             t_top -= 1;
                             const w: usize = ws.*.tarjan_stack[t_top];
                             ws.*.on_stack[w] = 0;
-                            comp_out.*[w] = num_sccs;
+                            comp_out[w] = num_sccs;
                             if (w == u) {
                                 break;
                             }
@@ -192,7 +192,7 @@ pub fn topoSort(
         return false;
     }
     const n: usize = g.num_nodes;
-    if (order_out.*.len < n || indeg_scratch.*.len < n || queue_scratch.*.len < n) {
+    if (order_out.len < n || indeg_scratch.len < n || queue_scratch.len < n) {
         return false;
     }
     if (n == 0) {
@@ -201,7 +201,7 @@ pub fn topoSort(
 
     let i: usize = 0;
     while (i < n) {
-        indeg_scratch.*[i] = 0;
+        indeg_scratch[i] = 0;
         i += 1;
     }
 
@@ -212,7 +212,7 @@ pub fn topoSort(
         let ei: usize = s;
         while (ei < e) {
             const v: usize = g.col_idx[ei];
-            indeg_scratch.*[v] += 1;
+            indeg_scratch[v] += 1;
             ei += 1;
         }
         u += 1;
@@ -222,8 +222,8 @@ pub fn topoSort(
     let q_tail: usize = 0;
     let v0: usize = 0;
     while (v0 < n) {
-        if (indeg_scratch.*[v0] == 0) {
-            queue_scratch.*[q_tail] = v0;
+        if (indeg_scratch[v0] == 0) {
+            queue_scratch[q_tail] = v0;
             q_tail += 1;
         }
         v0 += 1;
@@ -231,9 +231,9 @@ pub fn topoSort(
 
     let written: usize = 0;
     while (q_head < q_tail) {
-        const cur: usize = queue_scratch.*[q_head];
+        const cur: usize = queue_scratch[q_head];
         q_head += 1;
-        order_out.*[written] = cur;
+        order_out[written] = cur;
         written += 1;
 
         const s: usize = g.row_ptr[cur];
@@ -241,9 +241,9 @@ pub fn topoSort(
         let ei: usize = s;
         while (ei < e) {
             const nxt: usize = g.col_idx[ei];
-            indeg_scratch.*[nxt] -= 1;
-            if (indeg_scratch.*[nxt] == 0) {
-                queue_scratch.*[q_tail] = nxt;
+            indeg_scratch[nxt] -= 1;
+            if (indeg_scratch[nxt] == 0) {
+                queue_scratch[q_tail] = nxt;
                 q_tail += 1;
             }
             ei += 1;
@@ -274,7 +274,7 @@ pub fn dagLongestPath(
     queue_scratch: *[]usize,
 ): usize? {
     const n: usize = g.num_nodes;
-    if (dist_out.*.len < n) {
+    if (dist_out.len < n) {
         return null;
     }
     if (!topoSort(g, order_scratch, indeg_scratch, queue_scratch)) {
@@ -286,15 +286,15 @@ pub fn dagLongestPath(
 
     let i: usize = 0;
     while (i < n) {
-        dist_out.*[i] = 0;
+        dist_out[i] = 0;
         i += 1;
     }
 
     let max_len: usize = 0;
     let idx: usize = 0;
     while (idx < n) {
-        const u: usize = order_scratch.*[idx];
-        const du: usize = dist_out.*[u];
+        const u: usize = order_scratch[idx];
+        const du: usize = dist_out[u];
         if (du > max_len) {
             max_len = du;
         }
@@ -304,8 +304,8 @@ pub fn dagLongestPath(
         let ei: usize = s;
         while (ei < e) {
             const v: usize = g.col_idx[ei];
-            if (cand > dist_out.*[v]) {
-                dist_out.*[v] = cand;
+            if (cand > dist_out[v]) {
+                dist_out[v] = cand;
                 if (cand > max_len) {
                     max_len = cand;
                 }
@@ -363,10 +363,10 @@ pub fn solve2Sat(
     const total_nodes: usize = (2 as usize) * num_vars;
     const total_edges: usize = (2 as usize) * clauses.len;
 
-    if (assignment_out.*.len < num_vars) {
+    if (assignment_out.len < num_vars) {
         return false;
     }
-    if (row_ptr_s.*.len < total_nodes + 1 || col_idx_s.*.len < total_edges || comp_s.*.len < total_nodes) {
+    if (row_ptr_s.len < total_nodes + 1 || col_idx_s.len < total_edges || comp_s.len < total_nodes) {
         return false;
     }
     if (!checkTarjanWorkspace(ws, total_nodes)) {
@@ -375,7 +375,7 @@ pub fn solve2Sat(
 
     let z: usize = 0;
     while (z <= total_nodes) {
-        row_ptr_s.*[z] = 0;
+        row_ptr_s[z] = 0;
         z += 1;
     }
 
@@ -387,16 +387,16 @@ pub fn solve2Sat(
         const b_node: usize = literalToNode(cl.b, num_vars) ?? return false;
         const not_a: usize = a_node ^ (1 as usize);
         const not_b: usize = b_node ^ (1 as usize);
-        row_ptr_s.*[not_a + 1] += 1;
-        row_ptr_s.*[not_b + 1] += 1;
+        row_ptr_s[not_a + 1] += 1;
+        row_ptr_s[not_b + 1] += 1;
         ci += 1;
     }
 
     // Prefix sum to build CSR row_ptr; use comp_s as temporary write cursors
     let u: usize = 0;
     while (u < total_nodes) {
-        row_ptr_s.*[u + 1] += row_ptr_s.*[u];
-        comp_s.*[u] = row_ptr_s.*[u];
+        row_ptr_s[u + 1] += row_ptr_s[u];
+        comp_s[u] = row_ptr_s[u];
         u += 1;
     }
 
@@ -409,20 +409,20 @@ pub fn solve2Sat(
         const not_a: usize = a_node ^ (1 as usize);
         const not_b: usize = b_node ^ (1 as usize);
 
-        const pos1: usize = comp_s.*[not_a];
-        col_idx_s.*[pos1] = b_node;
-        comp_s.*[not_a] = pos1 + 1;
+        const pos1: usize = comp_s[not_a];
+        col_idx_s[pos1] = b_node;
+        comp_s[not_a] = pos1 + 1;
 
-        const pos2: usize = comp_s.*[not_b];
-        col_idx_s.*[pos2] = a_node;
-        comp_s.*[not_b] = pos2 + 1;
+        const pos2: usize = comp_s[not_b];
+        col_idx_s[pos2] = a_node;
+        comp_s[not_b] = pos2 + 1;
         ci2 += 1;
     }
 
     const g: CsrGraph = CsrGraph {
         num_nodes: total_nodes,
-        row_ptr: row_ptr_s.*[0..(total_nodes + 1)],
-        col_idx: col_idx_s.*[0..total_edges],
+        row_ptr: row_ptr_s[0..(total_nodes + 1)],
+        col_idx: col_idx_s[0..total_edges],
     };
 
     const scc_opt = tarjanScc(g, comp_s, ws);
@@ -432,12 +432,12 @@ pub fn solve2Sat(
 
     let v: usize = 0;
     while (v < num_vars) {
-        const pos_comp: usize = comp_s.*[(2 as usize) * v];
-        const neg_comp: usize = comp_s.*[(2 as usize) * v + 1];
+        const pos_comp: usize = comp_s[(2 as usize) * v];
+        const neg_comp: usize = comp_s[(2 as usize) * v + 1];
         if (pos_comp == neg_comp) {
             return false;
         }
-        assignment_out.*[v] = if (pos_comp < neg_comp) (1 as u8) else (0 as u8);
+        assignment_out[v] = if (pos_comp < neg_comp) (1 as u8) else (0 as u8);
         v += 1;
     }
 

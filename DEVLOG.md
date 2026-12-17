@@ -378,3 +378,8 @@
 
 - **思路**：在 `borrow.rs` 区分可变切片 `Type::Array` 与只读切片 `BorrowType(Array, false)` 放行 `nodes[i].cost = v`；在 `call.rs` 与 `modular.rs` 支持 `cap.finance.FactValue.Str("prod")` 等命名空间限定变体构造器直接发射 Zig 标签联合字面量。
 - **验证**：Release `cpc` 原子部署生效，`testCpcMutSliceFieldAndQualifiedUnionCtor.cp` (2/2) + `test_rrt` (6/6) + `test_rule` (5/5) 全绿，已提交推送。
+
+## 2026-12-18 (Batch 52b) — S Domain (SARIF/Schema/SCTP/SMB/SmolStr/SPARQL/SPDX) (35/35) 深度套件全绿
+
+- **思路**：清扫 35 个 S 领域深度套件（原 18/35 → **35/35 PASS**），捕获并修复 `lib/math/savitzky.cp` 中 Savitzky-Golay Gram 矩阵与 LOESS 鲁棒迭代两处数值算法 Bug，以及 `sockaddr`/`sheet`/`formula`/`skip_list_`/`sitemap`/`scc`/`simplex`/`sdf` 共 9 个标准库文件。
+- **验证**：35 个深度套件联合跑测 **35/35 PASS**（26.2s），已提交推送。

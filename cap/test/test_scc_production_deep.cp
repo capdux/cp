@@ -6,7 +6,7 @@ import {
     CsrGraph,
     TarjanWorkspace,
     TwoSatClause,
-    csrTarjanScc as tarjanScc,
+    csrTarjanScc,
     topoSort,
     isDag,
     dagLongestPath,
@@ -62,7 +62,7 @@ test("1. Classic CLRS 8-node digraph yields 4 exact SCCs in strict reverse topol
 
     let comp_buf: [8]usize = std.mem.zeroes([8]usize);
     let comp: []usize = comp_buf[0..];
-    const num_sccs: usize = tarjanScc(g, *comp, *ws) ?? unreachable;
+    const num_sccs: usize = csrTarjanScc(g, comp, *ws) ?? unreachable;
     expect_eq(num_sccs, 4 as usize);
 
     // Same-SCC checks
@@ -122,8 +122,8 @@ test("2. Kahn topoSort, isDag & dagLongestPath on DAG vs cyclic graph", () => {
     let queue: []usize = queue_buf[0..];
     let dist: []usize = dist_buf[0..];
 
-    expect_eq(isDag(dag, *indeg, *queue, *order), true);
-    expect_eq(topoSort(dag, *order, *indeg, *queue), true);
+    expect_eq(isDag(dag, indeg, queue, order), true);
+    expect_eq(topoSort(dag, order, indeg, queue), true);
 
     // Build inverse position map and verify pos[u] < pos[v] for every edge u -> v
     let pos: [6]usize = std.mem.zeroes([6]usize);
@@ -143,7 +143,7 @@ test("2. Kahn topoSort, isDag & dagLongestPath on DAG vs cyclic graph", () => {
         u += 1;
     }
 
-    const longest: usize = dagLongestPath(dag, *dist, *order, *indeg, *queue) ?? unreachable;
+    const longest: usize = dagLongestPath(dag, dist, order, indeg, queue) ?? unreachable;
     expect_eq(longest, 3 as usize);
     expect_eq(dist[0], 0 as usize);
     expect_eq(dist[5], 3 as usize);
@@ -157,9 +157,9 @@ test("2. Kahn topoSort, isDag & dagLongestPath on DAG vs cyclic graph", () => {
         col_idx: cyc_col[0..],
     };
 
-    expect_eq(topoSort(cyclic, *order, *indeg, *queue), false);
-    expect_eq(isDag(cyclic, *indeg, *queue, *order), false);
-    expect_eq(dagLongestPath(cyclic, *dist, *order, *indeg, *queue) == null, true);
+    expect_eq(topoSort(cyclic, order, indeg, queue), false);
+    expect_eq(isDag(cyclic, indeg, queue, order), false);
+    expect_eq(dagLongestPath(cyclic, dist, order, indeg, queue) == null, true);
 });
 
 test("3. solve2Sat finds valid satisfying assignment for satisfiable 4-variable CNF", () => {
@@ -199,7 +199,7 @@ test("3. solve2Sat finds valid satisfying assignment for satisfiable 4-variable 
     let ci: []usize = ci_buf[0..];
     let comp: []usize = comp_buf[0..];
 
-    const sat: bool = solve2Sat(4, clauses[0..], *assign, *rp, *ci, *comp, *ws);
+    const sat: bool = solve2Sat(4, clauses[0..], assign, rp, ci, comp, *ws);
     expect_eq(sat, true);
 
     // Every clause must evaluate to true under the returned assignment
@@ -247,13 +247,13 @@ test("4. solve2Sat rejects unsatisfiable contradiction and invalid literals", ()
     let ci: []usize = ci_buf[0..];
     let comp: []usize = comp_buf[0..];
 
-    expect_eq(solve2Sat(2, unsat_clauses[0..], *assign, *rp, *ci, *comp, *ws), false);
+    expect_eq(solve2Sat(2, unsat_clauses[0..], assign, rp, ci, comp, *ws), false);
 
     // Invalid literal 0 or out-of-range variable index
     const zero_lit: [1]TwoSatClause = [TwoSatClause { a: 0, b: 1 }];
     const oob_lit: [1]TwoSatClause = [TwoSatClause { a: 1, b: 3 }];
-    expect_eq(solve2Sat(2, zero_lit[0..], *assign, *rp, *ci, *comp, *ws), false);
-    expect_eq(solve2Sat(2, oob_lit[0..], *assign, *rp, *ci, *comp, *ws), false);
+    expect_eq(solve2Sat(2, zero_lit[0..], assign, rp, ci, comp, *ws), false);
+    expect_eq(solve2Sat(2, oob_lit[0..], assign, rp, ci, comp, *ws), false);
 });
 
 test("5. Edge cases: empty graph, single node, self-loop & invalid CSR rejection", () => {
@@ -286,35 +286,35 @@ test("5. Edge cases: empty graph, single node, self-loop & invalid CSR rejection
     const empty_ci: [0]usize = [];
     const g_empty: CsrGraph = CsrGraph { num_nodes: 0, row_ptr: empty_rp[0..], col_idx: empty_ci[0..] };
     expect_eq(g_empty.validate(), true);
-    expect_eq(tarjanScc(g_empty, *comp, *ws) ?? unreachable, 0 as usize);
-    expect_eq(topoSort(g_empty, *order, *indeg, *queue), true);
+    expect_eq(csrTarjanScc(g_empty, comp, *ws) ?? unreachable, 0 as usize);
+    expect_eq(topoSort(g_empty, order, indeg, queue), true);
 
     // Single node with no edges
     const single_rp: [2]usize = [0, 0];
     const g_single: CsrGraph = CsrGraph { num_nodes: 1, row_ptr: single_rp[0..], col_idx: empty_ci[0..] };
-    expect_eq(tarjanScc(g_single, *comp, *ws) ?? unreachable, 1 as usize);
+    expect_eq(csrTarjanScc(g_single, comp, *ws) ?? unreachable, 1 as usize);
     expect_eq(comp[0], 0 as usize);
-    expect_eq(topoSort(g_single, *order, *indeg, *queue), true);
+    expect_eq(topoSort(g_single, order, indeg, queue), true);
 
     // Single node with self-loop (0 -> 0): 1 SCC, NOT a DAG
     const loop_rp: [2]usize = [0, 1];
     const loop_ci: [1]usize = [0];
     const g_loop: CsrGraph = CsrGraph { num_nodes: 1, row_ptr: loop_rp[0..], col_idx: loop_ci[0..] };
-    expect_eq(tarjanScc(g_loop, *comp, *ws) ?? unreachable, 1 as usize);
-    expect_eq(topoSort(g_loop, *order, *indeg, *queue), false);
+    expect_eq(csrTarjanScc(g_loop, comp, *ws) ?? unreachable, 1 as usize);
+    expect_eq(topoSort(g_loop, order, indeg, queue), false);
 
     // Invalid CSRs: target out of range, non-monotonic row_ptr, row_ptr[0] != 0, short row_ptr
     const bad_target_ci: [1]usize = [2];
     const g_bad1: CsrGraph = CsrGraph { num_nodes: 1, row_ptr: loop_rp[0..], col_idx: bad_target_ci[0..] };
     expect_eq(g_bad1.validate(), false);
-    expect_eq(tarjanScc(g_bad1, *comp, *ws) == null, true);
-    expect_eq(topoSort(g_bad1, *order, *indeg, *queue), false);
+    expect_eq(csrTarjanScc(g_bad1, comp, *ws) == null, true);
+    expect_eq(topoSort(g_bad1, order, indeg, queue), false);
 
     const non_mono_rp: [3]usize = [0, 2, 1];
     const dummy_ci: [2]usize = [0, 1];
     const g_bad2: CsrGraph = CsrGraph { num_nodes: 2, row_ptr: non_mono_rp[0..], col_idx: dummy_ci[0..] };
     expect_eq(g_bad2.validate(), false);
-    expect_eq(tarjanScc(g_bad2, *comp, *ws) == null, true);
+    expect_eq(csrTarjanScc(g_bad2, comp, *ws) == null, true);
 
     const nonzero_rp: [2]usize = [1, 1];
     const g_bad3: CsrGraph = CsrGraph { num_nodes: 1, row_ptr: nonzero_rp[0..], col_idx: dummy_ci[0..] };
@@ -355,12 +355,12 @@ test("6. Iterative Tarjan & DAG longest path on 100-node deep chain without recu
     let comp_buf: [100]usize = std.mem.zeroes([100]usize);
     let comp: []usize = comp_buf[0..];
     const g_cyc: CsrGraph = CsrGraph { num_nodes: 100, row_ptr: rp_cyc[0..], col_idx: ci_cyc[0..] };
-    expect_eq(tarjanScc(g_cyc, *comp, *ws) ?? unreachable, 1 as usize);
+    expect_eq(csrTarjanScc(g_cyc, comp, *ws) ?? unreachable, 1 as usize);
 
     // Break edge 99 -> 0 to form 100-node path DAG: 100 SCCs, longest path == 99
     rp_cyc[100] = 99;
     const g_chain: CsrGraph = CsrGraph { num_nodes: 100, row_ptr: rp_cyc[0..], col_idx: ci_cyc[0..99] };
-    expect_eq(tarjanScc(g_chain, *comp, *ws) ?? unreachable, 100 as usize);
+    expect_eq(csrTarjanScc(g_chain, comp, *ws) ?? unreachable, 100 as usize);
     // Reverse topological order along chain: comp[0] == 99, comp[99] == 0
     expect_eq(comp[0], 99 as usize);
     expect_eq(comp[99], 0 as usize);
@@ -374,7 +374,7 @@ test("6. Iterative Tarjan & DAG longest path on 100-node deep chain without recu
     let indeg: []usize = indeg_buf[0..];
     let queue: []usize = queue_buf[0..];
 
-    const lp: usize = dagLongestPath(g_chain, *dist, *order, *indeg, *queue) ?? unreachable;
+    const lp: usize = dagLongestPath(g_chain, dist, order, indeg, queue) ?? unreachable;
     expect_eq(lp, 99 as usize);
     expect_eq(order[0], 0 as usize);
     expect_eq(order[99], 99 as usize);

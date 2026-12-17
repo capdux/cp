@@ -15,13 +15,13 @@ fn approxEq(a: f64, b: f64): bool {
     return @abs(a - b) < 0.000000001;
 }
 
-fn expectCellNum(sheet: Spreadsheet, ref_str: string, expected: f64): !void {
+fn expectCellNum(sheet: Spreadsheet, ref_str: string, expected: f64)! {
     const opt = sheet.getNumber(ref_str)?;
     const val = opt.?;
     expect_eq(approxEq(val, expected), true);
 }
 
-test("1. CellCoord parseRef/formatRef Round-Trip & InvalidCellRef Guards") {
+test("1. CellCoord parseRef/formatRef Round-Trip & InvalidCellRef Guards", () => {
     const alloc = std.testing.allocator;
 
     const c1 = CellCoord.parseRef("A1")?;
@@ -81,9 +81,9 @@ test("1. CellCoord parseRef/formatRef Round-Trip & InvalidCellRef Guards") {
         };
         expect_eq(tag, "invalid");
     }
-}
+});
 
-test("2. Formula Parsing, Precedence & Built-ins (SUM/AVG/MIN/MAX/COUNT/IF/ROUND)") {
+test("2. Formula Parsing, Precedence & Built-ins (SUM/AVG/MIN/MAX/COUNT/IF/ROUND)", () => {
     const alloc = std.testing.allocator;
     let sheet = Spreadsheet.init(alloc);
     defer sheet.deinit();
@@ -117,9 +117,9 @@ test("2. Formula Parsing, Precedence & Built-ins (SUM/AVG/MIN/MAX/COUNT/IF/ROUND
     expectCellNum(sheet, "B7", 40.0)?;
     expectCellNum(sheet, "B8", 6.0)?;
     expectCellNum(sheet, "B9", 3.14)?;
-}
+});
 
-test("3. DAG Multi-Level Cascading Recalculation") {
+test("3. DAG Multi-Level Cascading Recalculation", () => {
     const alloc = std.testing.allocator;
     let sheet = Spreadsheet.init(alloc);
     defer sheet.deinit();
@@ -146,9 +146,9 @@ test("3. DAG Multi-Level Cascading Recalculation") {
     expectCellNum(sheet, "B1", 40.0)?;
     expectCellNum(sheet, "C1", 100.0)?;
     expectCellNum(sheet, "D1", 200.0)?;
-}
+});
 
-test("4. CycleDetected, DivisionByZero, CSV Export & Zero-Leak Allocator") {
+test("4. CycleDetected, DivisionByZero, CSV Export & Zero-Leak Allocator", () => {
     const alloc = std.testing.allocator;
     let sheet = Spreadsheet.init(alloc);
     defer sheet.deinit();
@@ -192,9 +192,9 @@ test("4. CycleDetected, DivisionByZero, CSV Export & Zero-Leak Allocator") {
     const csv = sheet.toCsv(alloc, 2, 3)?;
     defer alloc.free(csv);
     expect_eq(csv, "10,11,0\n\"Revenue, Q1\",42.5,PASS");
-}
+});
 
-test("5. Dynamic Lazy Namespace Mounting via `import cap from \"cap\"; cap.sheet`") {
+test("5. Dynamic Lazy Namespace Mounting via `import cap from \"cap\"; cap.sheet`", () => {
     const alloc = std.testing.allocator;
     let sheet = cap.finance.Spreadsheet.init(alloc);
     defer sheet.deinit();
@@ -212,4 +212,4 @@ test("5. Dynamic Lazy Namespace Mounting via `import cap from \"cap\"; cap.sheet
 
     const val = sheet.getValue("B2")?;
     expect_eq(approxEq(val.asNumber().?, 16.5), true);
-}
+});

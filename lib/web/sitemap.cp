@@ -658,7 +658,7 @@ pub struct SitemapCodec {
             }
 
             if (p := u.priority) {
-                const p_str = std.fmt.bufPrint(&pbuf, "{d:.2}", [p]) catch return SitemapError.InvalidPriority;
+                const p_str = std.fmt.bufPrint(&pbuf, "{d:.2}", .{p}) catch return SitemapError.InvalidPriority;
                 w.openTag("priority") catch return SitemapError.OutOfMemory;
                 w.text(p_str) catch return SitemapError.OutOfMemory;
                 w.closeTag() catch return SitemapError.OutOfMemory;

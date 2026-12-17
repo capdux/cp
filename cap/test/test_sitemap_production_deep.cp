@@ -149,7 +149,7 @@ fn testBuildRoundTripEscapingAndPriorityGuard()! {
         },
     ];
 
-    const built_xml = SitemapCodec.buildUrlSet(alloc, &input_urls) catch unreachable;
+    const built_xml = SitemapCodec.buildUrlSet(alloc, input_urls[0..]) catch unreachable;
     defer alloc.free(built_xml);
 
     // Ensure '&' was safely escaped to '&amp;'
@@ -168,7 +168,7 @@ fn testBuildRoundTripEscapingAndPriorityGuard()! {
     const idx_items = [
         SitemapIndexItem{ loc: "https://cp-lang.org/s1.xml?t=1&v=2", lastmod: "2026-11-20" },
     ];
-    const built_idx = SitemapCodec.buildIndex(alloc, &idx_items) catch unreachable;
+    const built_idx = SitemapCodec.buildIndex(alloc, idx_items[0..]) catch unreachable;
     defer alloc.free(built_idx);
 
     const parsed_idx = SitemapCodec.parseIndex(alloc, built_idx) catch unreachable;
@@ -181,7 +181,7 @@ fn testBuildRoundTripEscapingAndPriorityGuard()! {
         SitemapUrl{ loc: "https://cp-lang.org/bad", priority: 1.5 },
     ];
     let prio_err = false;
-    * = SitemapCodec.buildUrlSet(alloc, &bad_urls) catch e => {
+    * = SitemapCodec.buildUrlSet(alloc, bad_urls[0..]) catch e => {
         if (e == SitemapError.InvalidPriority) {
             prio_err = true;
         }

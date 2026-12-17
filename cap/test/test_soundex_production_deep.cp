@@ -98,11 +98,11 @@ test("3. NYSIIS classic surname pairs, prefix/suffix transforms & deduplication"
     let a: [32]u8 = std.mem.zeroes([32]u8);
     let b: [32]u8 = std.mem.zeroes([32]u8);
 
-    // MacIntosh == McIntosh -> "MCANTA"
+    // MacIntosh == McIntosh -> "MCANT" (trailing S then trailing A stripped per NYSIIS)
     const ma = nysiis("MacIntosh", a[0..]) ?? unreachable;
     const mb = nysiis("McIntosh", b[0..]) ?? unreachable;
-    expect_eq(bytesEq(a[0..ma], "MCANTA"), true);
-    expect_eq(bytesEq(b[0..mb], "MCANTA"), true);
+    expect_eq(bytesEq(a[0..ma], "MCANT"), true);
+    expect_eq(bytesEq(b[0..mb], "MCANT"), true);
 
     // Knight == Night -> "NAGT"
     const ka = nysiis("Knight", a[0..]) ?? unreachable;
@@ -178,9 +178,9 @@ test("6. Strict zero-alloc output buffer overflow guards across Metaphone, NYSII
     expect_eq(metaphone("School", buf[0..2]) == null, true);
     expect_eq(metaphone("School", buf[0..3]) ?? unreachable, 3 as usize);
 
-    // NYSIIS "MacIntosh" -> "MCANTA" (6 bytes)
-    expect_eq(nysiis("MacIntosh", buf[0..5]) == null, true);
-    expect_eq(nysiis("MacIntosh", buf[0..6]) ?? unreachable, 6 as usize);
+    // NYSIIS "MacIntosh" -> "MCANT" (5 bytes)
+    expect_eq(nysiis("MacIntosh", buf[0..4]) == null, true);
+    expect_eq(nysiis("MacIntosh", buf[0..5]) ?? unreachable, 5 as usize);
 
     // Cologne "Breschnew" -> "17863" (5 bytes)
     expect_eq(colognePhonetic("Breschnew", buf[0..4]) == null, true);

@@ -5,7 +5,7 @@ import { SkipList } from "../../lib/ds/skip_list_.cp";
 
 const std = @import("std");
 
-test "skip_list out-of-order 200 inserts and ordered items/rangeQuery" {
+test("skip_list out-of-order 200 inserts and ordered items/rangeQuery", () => {
     const alloc = std.testing.allocator;
     let sl = SkipList(i64, i64).init(alloc);
     defer sl.deinit();
@@ -37,9 +37,9 @@ test "skip_list out-of-order 200 inserts and ordered items/rangeQuery" {
     expect_eq(sub.len, @as(usize, 51));
     expect_eq(sub[0].key, @as(i64, 45));
     expect_eq(sub[50].key, @as(i64, 95));
-}
+});
 
-test "skip_list upsert overwrites and returns old value" {
+test("skip_list upsert overwrites and returns old value", () => {
     const alloc = std.testing.allocator;
     let sl = SkipList(i32, i32).init(alloc);
     defer sl.deinit();
@@ -52,9 +52,9 @@ test "skip_list upsert overwrites and returns old value" {
     expect_eq(second.?, @as(i32, 100));
     expect_eq(sl.get(42).?, @as(i32, 999));
     expect_eq(sl.len(), @as(usize, 1));
-}
+});
 
-test "skip_list random half removal preserves structure integrity" {
+test("skip_list random half removal preserves structure integrity", () => {
     const alloc = std.testing.allocator;
     let sl = SkipList(i64, i64).init(alloc);
     defer sl.deinit();
@@ -91,9 +91,9 @@ test "skip_list random half removal preserves structure integrity" {
         expect_eq(sl.get(entry.key).?, entry.value);
         prev_k = entry.key;
     }
-}
+});
 
-test "skip_list lowerBound floor ceiling boundary lookups" {
+test("skip_list lowerBound floor ceiling boundary lookups", () => {
     const alloc = std.testing.allocator;
     let sl = SkipList(i64, i64).init(alloc);
     defer sl.deinit();
@@ -115,9 +115,9 @@ test "skip_list lowerBound floor ceiling boundary lookups" {
     expect_eq(sl.floor(10).?.key, @as(i64, 10));
     expect_eq(sl.floor(25).?.key, @as(i64, 20));
     expect_eq(sl.floor(99).?.key, @as(i64, 40));
-}
+});
 
-test "skip_list cap.skip_list dynamic mount and zero leak with testing allocator" {
+test("skip_list cap.skip_list dynamic mount and zero leak with testing allocator", () => {
     const alloc = std.testing.allocator;
     let sl = SkipList([]const u8, i32).init(alloc);
     defer sl.deinit();
@@ -137,4 +137,4 @@ test "skip_list cap.skip_list dynamic mount and zero leak with testing allocator
     expect_eq(range[0].value, @as(i32, 1));
     expect_eq(range[1].value, @as(i32, 2));
     expect_eq(range[2].value, @as(i32, 3));
-}
+});

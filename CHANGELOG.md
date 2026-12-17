@@ -392,3 +392,6 @@
 
 ### 修改 (Changed — 2026-12-18 Batch 52a)
 - `cpc/src/{codegen/borrow.rs,codegen/expr/call.rs,modular.rs}`（已同步 `cpc_dev` 并原子部署 Release `cpc`）：`check_mutation_allowed` 将可变切片 `Type::Array(_)` 加入可写目标白名单；`Expr::Call` 支持 `ns.Enum.Variant(arg)` 发射 `ns.Enum{ .Variant = arg }`，并在 `modular.rs` 为 `cap` 动态枢纽补齐枚举/联合定义注册。
+
+### 修改 (Changed — 2026-12-18 Batch 52b)
+- `lib/science/sdf.cp`、`lib/net/sockaddr.cp`、`lib/math/{savitzky,simplex}.cp`、`lib/graph/scc.cp`、`lib/web/sitemap.cp`、`lib/ds/skip_list_.cp`、`lib/finance/{formula,sheet}.cp` 与 15 个 `test_{sam,savitzky,scc,segment_tree,segy,sflow,sheet,shp,simhash,simplex,sitemap,skip_list,small_string,smol_str,soundex}_production_deep.cp`：修复 **Savitzky-Golay Gram 矩阵与 LOESS 零中位残差数学 Bug**（`savitzky.cp`）、`sockaddr`/`sheet` 缺失 `static`、`formula` 错误联合与 `skip_list_` Zig 0.17 编译期分支，S 领域深度矩阵 **35/35 PASS**（原 18/35）。

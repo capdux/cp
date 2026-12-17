@@ -54,7 +54,7 @@ test("1. Classic production scheduling LP maximization matches analytical primal
     let x: []f64 = x_buf[0..];
     let y: []f64 = y_buf[0..];
 
-    const res: SimplexResult = solveMaxLe(c[0..], a[0..], b[0..], 2, 3, 100, *x, *y, *ws);
+    const res: SimplexResult = solveMaxLe(c[0..], a[0..], b[0..], 2, 3, 100, x, y, *ws);
     expect_eq(res.status == SimplexStatus.Optimal, true);
     expect_eq(absF64(res.objective - 36.0) < 1.0e-9, true);
     expect_eq(absF64(x[0] - 2.0) < 1.0e-9, true);
@@ -92,7 +92,7 @@ test("2. solveMinLe with negative RHS triggers Phase I and reaches exact minimum
     let x: []f64 = x_buf[0..];
     let y: []f64 = y_buf[0..];
 
-    const res: SimplexResult = solveMinLe(c[0..], a[0..], b[0..], 2, 2, 100, *x, *y, *ws);
+    const res: SimplexResult = solveMinLe(c[0..], a[0..], b[0..], 2, 2, 100, x, y, *ws);
     expect_eq(res.status == SimplexStatus.Optimal, true);
     expect_eq(absF64(res.objective - 8.0) < 1.0e-9, true);
     expect_eq(absF64(x[0] - 4.0) < 1.0e-9, true);
@@ -135,7 +135,7 @@ test("3. Two-Phase solveGeneral with mixed Eq, Ge & Le constraints and strong du
     let y: []f64 = y_buf[0..];
 
     const res: SimplexResult = solveGeneral(
-        c[0..], a[0..], b[0..], kinds[0..], 2, 3, false, 100, *x, *y, *ws,
+        c[0..], a[0..], b[0..], kinds[0..], 2, 3, false, 100, x, y, *ws,
     );
     expect_eq(res.status == SimplexStatus.Optimal, true);
     expect_eq(absF64(x[0] - 0.4) < 1.0e-9, true);
@@ -172,7 +172,7 @@ test("4. Infeasible LP detected accurately by Phase I", () => {
     let y: []f64 = empty_y[0..];
 
     const res: SimplexResult = solveGeneral(
-        c[0..], a[0..], b[0..], kinds[0..], 2, 2, true, 100, *x, *y, *ws,
+        c[0..], a[0..], b[0..], kinds[0..], 2, 2, true, 100, x, y, *ws,
     );
     expect_eq(res.status == SimplexStatus.Infeasible, true);
 });
@@ -198,7 +198,7 @@ test("5. Unbounded LP detected accurately in Phase II", () => {
     let x: []f64 = x_buf[0..];
     let y: []f64 = empty_y[0..];
 
-    const res: SimplexResult = solveMaxLe(c[0..], a[0..], b[0..], 2, 2, 100, *x, *y, *ws);
+    const res: SimplexResult = solveMaxLe(c[0..], a[0..], b[0..], 2, 2, 100, x, y, *ws);
     expect_eq(res.status == SimplexStatus.Unbounded, true);
 });
 
@@ -228,7 +228,7 @@ test("6. Beale (1955) degenerate cycling benchmark converges via Bland's rule & 
     let x: []f64 = x_buf[0..];
     let y: []f64 = y_buf[0..];
 
-    const res: SimplexResult = solveMaxLe(c[0..], a[0..], b[0..], 4, 3, 200, *x, *y, *ws);
+    const res: SimplexResult = solveMaxLe(c[0..], a[0..], b[0..], 4, 3, 200, x, y, *ws);
     expect_eq(res.status == SimplexStatus.Optimal, true);
     expect_eq(absF64(res.objective - 1.25) < 1.0e-9, true);
     expect_eq(absF64(x[0] - 1.0) < 1.0e-9, true);
@@ -256,26 +256,26 @@ test("7. Invalid inputs, short buffers, NaN/Inf & MaxIterations protection", () 
     let y: []f64 = y_buf[0..];
 
     // Zero dimensions
-    expect_eq(solveMaxLe(c[0..], a[0..], b[0..], 0, 3, 50, *x, *y, *ws).status == SimplexStatus.InvalidInput, true);
-    expect_eq(solveMaxLe(c[0..], a[0..], b[0..], 2, 0, 50, *x, *y, *ws).status == SimplexStatus.InvalidInput, true);
+    expect_eq(solveMaxLe(c[0..], a[0..], b[0..], 0, 3, 50, x, y, *ws).status == SimplexStatus.InvalidInput, true);
+    expect_eq(solveMaxLe(c[0..], a[0..], b[0..], 2, 0, 50, x, y, *ws).status == SimplexStatus.InvalidInput, true);
 
     // Short tableau / basis / x_out / non-empty short dual_out
     let short_ws: SimplexWorkspace = SimplexWorkspace { tableau: tab[0..10], basis: basis[0..] };
-    expect_eq(solveMaxLe(c[0..], a[0..], b[0..], 2, 3, 50, *x, *y, *short_ws).status == SimplexStatus.InvalidInput, true);
+    expect_eq(solveMaxLe(c[0..], a[0..], b[0..], 2, 3, 50, x, y, *short_ws).status == SimplexStatus.InvalidInput, true);
 
     let short_x: []f64 = x_buf[0..1];
     let short_y: []f64 = y_buf[0..2];
-    expect_eq(solveMaxLe(c[0..], a[0..], b[0..], 2, 3, 50, *short_x, *y, *ws).status == SimplexStatus.InvalidInput, true);
-    expect_eq(solveMaxLe(c[0..], a[0..], b[0..], 2, 3, 50, *x, *short_y, *ws).status == SimplexStatus.InvalidInput, true);
+    expect_eq(solveMaxLe(c[0..], a[0..], b[0..], 2, 3, 50, short_x, y, *ws).status == SimplexStatus.InvalidInput, true);
+    expect_eq(solveMaxLe(c[0..], a[0..], b[0..], 2, 3, 50, x, short_y, *ws).status == SimplexStatus.InvalidInput, true);
 
     // NaN / Inf guard
     const zero: f64 = 0.0;
     const nan_c: [2]f64 = [zero / zero, 5.0];
     const inf_b: [3]f64 = [4.0, 1.0 / zero, 18.0];
-    expect_eq(solveMaxLe(nan_c[0..], a[0..], b[0..], 2, 3, 50, *x, *y, *ws).status == SimplexStatus.InvalidInput, true);
-    expect_eq(solveMaxLe(c[0..], a[0..], inf_b[0..], 2, 3, 50, *x, *y, *ws).status == SimplexStatus.InvalidInput, true);
+    expect_eq(solveMaxLe(nan_c[0..], a[0..], b[0..], 2, 3, 50, x, y, *ws).status == SimplexStatus.InvalidInput, true);
+    expect_eq(solveMaxLe(c[0..], a[0..], inf_b[0..], 2, 3, 50, x, y, *ws).status == SimplexStatus.InvalidInput, true);
 
     // MaxIterations == 0 stops before optimal pivot
-    const r_cap: SimplexResult = solveMaxLe(c[0..], a[0..], b[0..], 2, 3, 0, *x, *y, *ws);
+    const r_cap: SimplexResult = solveMaxLe(c[0..], a[0..], b[0..], 2, 3, 0, x, y, *ws);
     expect_eq(r_cap.status == SimplexStatus.MaxIterations, true);
 });

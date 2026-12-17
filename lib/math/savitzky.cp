@@ -144,7 +144,7 @@ fn solveLinearSystem(
 
 /// Designs zero-phase Savitzky-Golay FIR weights for smoothing (`deriv_order == 0`) or differentiation (`deriv_order >= 1`).
 /// Requires odd `window_len >= 3`, `poly_order < window_len`, `deriv_order <= poly_order`, finite `delta > 0`,
-/// `coeffs_out.*.len >= window_len`, and workspace slices sized for `m = poly_order + 1`.
+/// `coeffs_out.len >= window_len`, and workspace slices sized for `m = poly_order + 1`.
 pub fn savgolCoeffs(
     window_len: usize,
     poly_order: usize,
@@ -162,7 +162,7 @@ pub fn savgolCoeffs(
     if (!isFinite(delta) || delta <= 0.0) {
         return false;
     }
-    if (coeffs_out.*.len < window_len) {
+    if (coeffs_out.len < window_len) {
         return false;
     }
     const m = poly_order + 1;
@@ -186,7 +186,7 @@ pub fn savgolCoeffs(
         let row_pow: f64 = 1.0;
         let r: usize = 0;
         while (r < m) {
-            let col_pow: f64 = row_pow;
+            let col_pow: f64 = row_pow * row_pow;
             let c: usize = r;
             while (c < m) {
                 ws.*.ata[r * m + c] += col_pow;
@@ -246,7 +246,7 @@ pub fn savgolCoeffs(
         if (!isFinite(acc)) {
             return false;
         }
-        coeffs_out.*[idx] = acc;
+        coeffs_out[idx] = acc;
         idx += 1;
     }
     return true;
@@ -293,7 +293,7 @@ pub fn savgolFilter(
 ): bool {
     const n = signal.len;
     const w = coeffs.len;
-    if (n == 0 || w < 3 || (w % 2) == 0 || out.*.len < n) {
+    if (n == 0 || w < 3 || (w % 2) == 0 || out.len < n) {
         return false;
     }
     if (!isAllFinite(signal) || !isAllFinite(coeffs)) {
@@ -312,7 +312,7 @@ pub fn savgolFilter(
             acc += coeffs[k] * s;
             k += 1;
         }
-        out.*[i] = acc;
+        out[i] = acc;
         i += 1;
     }
     return true;
@@ -474,7 +474,7 @@ pub fn loessSmooth1D(
     if (!isFinite(cfg.bandwidth) || cfg.bandwidth <= 0.0 || cfg.bandwidth > 1.0) {
         return false;
     }
-    if (y_out.*.len < n || rob_w_s.*.len < n || dist_s.*.len < n) {
+    if (y_out.len < n || rob_w_s.len < n || dist_s.len < n) {
         return false;
     }
     if (!isAllFinite(xs) || !isAllFinite(ys)) {
@@ -491,7 +491,7 @@ pub fn loessSmooth1D(
     // Initialize robustness weights to 1.0
     let w_init: usize = 0;
     while (w_init < n) {
-        rob_w_s.*[w_init] = 1.0;
+        rob_w_s[w_init] = 1.0;
         w_init += 1;
     }
 
@@ -502,13 +502,13 @@ pub fn loessSmooth1D(
             const x0 = xs[i];
             let j: usize = 0;
             while (j < n) {
-                dist_s.*[j] = absF64(xs[j] - x0);
+                dist_s[j] = absF64(xs[j] - x0);
                 j += 1;
             }
-            const h_k = quickSelectF64(dist_s.*, n, k_neigh - 1);
+            const h_k = quickSelectF64(dist_s, n, k_neigh - 1);
             // Slight expansion so the k-th neighbor carries positive tricube weight
             const h_scale = h_k * (1.0 + 1.0e-6);
-            y_out.*[i] = fitLocalPoint(xs, ys, rob_w_s.*, x0, h_scale, cfg.degree);
+            y_out[i] = fitLocalPoint(xs, ys, rob_w_s, x0, h_scale, cfg.degree);
             i += 1;
         }
 
@@ -519,23 +519,40 @@ pub fn loessSmooth1D(
         // Update bisquare robustness weights from median absolute residual
         let r_i: usize = 0;
         while (r_i < n) {
-            dist_s.*[r_i] = absF64(ys[r_i] - y_out.*[r_i]);
+            dist_s[r_i] = absF64(ys[r_i] - y_out[r_i]);
             r_i += 1;
         }
-        const med = quickSelectF64(dist_s.*, n, n / 2);
-        const s6 = 6.0 * med;
+        const med = quickSelectF64(dist_s, n, n / 2);
+        let max_res: f64 = 0.0;
+        let sum_res: f64 = 0.0;
+        let u_z: usize = 0;
+        while (u_z < n) {
+            const rv = absF64(ys[u_z] - y_out[u_z]);
+            sum_res += rv;
+            if (rv > max_res) {
+                max_res = rv;
+            }
+            u_z += 1;
+        }
+        if (max_res <= 1.0e-14) {
+            break;
+        }
+        let s6 = 6.0 * med;
+        if (s6 <= 1.0e-10 * max_res) {
+            s6 = 6.0 * (sum_res / (n as f64));
+        }
         if (s6 <= 1.0e-15) {
             break;
         }
 
         let u_i: usize = 0;
         while (u_i < n) {
-            const r_ratio = absF64(ys[u_i] - y_out.*[u_i]) / s6;
+            const r_ratio = absF64(ys[u_i] - y_out[u_i]) / s6;
             if (r_ratio < 1.0) {
                 const t = 1.0 - r_ratio * r_ratio;
-                rob_w_s.*[u_i] = t * t;
+                rob_w_s[u_i] = t * t;
             } else {
-                rob_w_s.*[u_i] = 0.0;
+                rob_w_s[u_i] = 0.0;
             }
             u_i += 1;
         }

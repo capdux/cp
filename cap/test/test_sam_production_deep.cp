@@ -47,7 +47,7 @@ const SAMPLE_SAM: []const u8 =
     "read4\t1280\tchr1\t500\t30\t20=1X5H\t*\t0\t0\tACGT\tIIII\n" ++
     "read5\t2064\tchr1\t600\t40\t10M100N10M\t*\t0\t0\tACGT\tIIII\n";
 
-fn testSamHeaderAndTags() {
+fn testSamHeaderAndTags()! {
     let hit = SamHeaderIter.init(SAMPLE_SAM);
 
     const h0 = hit.next().?;
@@ -74,7 +74,7 @@ fn testSamHeaderAndTags() {
     expect_eq(hit.next() == null, true);
 }
 
-fn testAlignmentRecordsFlagsAndTags() {
+fn testAlignmentRecordsFlagsAndTags()! {
     let rit = SamRecordIter.init(SAMPLE_SAM);
 
     // read1: flag 99 = PAIRED(1) | PROPER_PAIR(2) | MATE_REVERSE(32) | READ1(64)
@@ -120,7 +120,7 @@ fn testAlignmentRecordsFlagsAndTags() {
     expect_eq(rit.next() == null, true);
 }
 
-fn testCigarAllOpsAndSpanCalculation() {
+fn testCigarAllOpsAndSpanCalculation()! {
     // Exercise all 9 valid CIGAR ops: M, I, D, N, S, H, P, =, X
     const full_cigar = "10M2I3D4N5S6H7P8=9X";
     let it = CigarIter.init(full_cigar);
@@ -154,7 +154,7 @@ fn testCigarAllOpsAndSpanCalculation() {
     expect_eq(cigarQueryLen("*").?, 0);
 }
 
-fn testSummarizeSamStats() {
+fn testSummarizeSamStats()! {
     const st = summarizeSam(SAMPLE_SAM).?;
     expect_eq(st.total_reads, 5);
     expect_eq(st.mapped_reads, 4);
@@ -166,7 +166,7 @@ fn testSummarizeSamStats() {
     expect_eq(st.secondary_reads, 1);
 }
 
-fn testMalformedSamAndCigarGuards() {
+fn testMalformedSamAndCigarGuards()! {
     // Fewer than 11 mandatory columns
     expect_eq(parseSamLine("r1\t0\tchr1\t10\t60\t10M") == null, true);
     // Header line rejected by parseSamLine
@@ -191,21 +191,21 @@ fn testMalformedSamAndCigarGuards() {
 }
 
 test("1. SAM @HD/@SQ/@RG/@CO Header Iteration & Tag Extraction", () => {
-    testSamHeaderAndTags();
+    testSamHeaderAndTags()?;
 });
 
 test("2. 11-Column Alignment Record, FLAG Bitmasks & Optional TAG Lookup", () => {
-    testAlignmentRecordsFlagsAndTags();
+    testAlignmentRecordsFlagsAndTags()?;
 });
 
 test("3. CigarIter, cigarRefLen & cigarQueryLen Across All 9 CIGAR Ops", () => {
-    testCigarAllOpsAndSpanCalculation();
+    testCigarAllOpsAndSpanCalculation()?;
 });
 
 test("4. Single-Pass summarizeSam Alignment Statistics", () => {
-    testSummarizeSamStats();
+    testSummarizeSamStats()?;
 });
 
 test("5. Malformed Columns, Invalid FLAG/MAPQ & Invalid CIGAR Guards", () => {
-    testMalformedSamAndCigarGuards();
+    testMalformedSamAndCigarGuards()?;
 });

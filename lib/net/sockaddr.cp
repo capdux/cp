@@ -145,7 +145,7 @@ export struct SocketAddr {
     }
 
     /// Parse a server bind address (allows `:8080` -> `0.0.0.0:8080` and ephemeral port `:0`).
-    pub fn parseBind(raw: []const u8): SocketAddr? {
+    pub static fn parseBind(raw: []const u8): SocketAddr? {
         return SocketAddr.parseWithOptions(raw, true, true);
     }
 

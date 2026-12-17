@@ -46,7 +46,7 @@ test("1. savgolCoeffs matches classic 5/7-point literature weights & sum invaria
     // 5-point quadratic/cubic smoothing: [-3, 12, 17, 12, -3] / 35
     let k5_buf: [5]f64 = [0.0; 5];
     let k5: []f64 = k5_buf[0..];
-    expect_eq(savgolCoeffs(5, 2, 0, 1.0, *k5, *ws), true);
+    expect_eq(savgolCoeffs(5, 2, 0, 1.0, k5, *ws), true);
     const exp5: [5]f64 = [-3.0 / 35.0, 12.0 / 35.0, 17.0 / 35.0, 12.0 / 35.0, -3.0 / 35.0];
     let i: usize = 0;
     while (i < 5) {
@@ -58,7 +58,7 @@ test("1. savgolCoeffs matches classic 5/7-point literature weights & sum invaria
     // 7-point quadratic smoothing: [-2, 3, 6, 7, 6, 3, -2] / 21
     let k7_buf: [7]f64 = [0.0; 7];
     let k7: []f64 = k7_buf[0..];
-    expect_eq(savgolCoeffs(7, 2, 0, 1.0, *k7, *ws), true);
+    expect_eq(savgolCoeffs(7, 2, 0, 1.0, k7, *ws), true);
     const exp7: [7]f64 = [-2.0 / 21.0, 3.0 / 21.0, 6.0 / 21.0, 7.0 / 21.0, 6.0 / 21.0, 3.0 / 21.0, -2.0 / 21.0];
     let j: usize = 0;
     while (j < 7) {
@@ -68,7 +68,7 @@ test("1. savgolCoeffs matches classic 5/7-point literature weights & sum invaria
     expect_eq(absF64(sumSlice(k7) - 1.0) < 1.0e-13, true);
 
     // 5-point quadratic 1st derivative: [-2, -1, 0, 1, 2] / 10 (sum == 0)
-    expect_eq(savgolCoeffs(5, 2, 1, 1.0, *k5, *ws), true);
+    expect_eq(savgolCoeffs(5, 2, 1, 1.0, k5, *ws), true);
     const exp_d1: [5]f64 = [-0.2, -0.1, 0.0, 0.1, 0.2];
     let d1_i: usize = 0;
     while (d1_i < 5) {
@@ -78,7 +78,7 @@ test("1. savgolCoeffs matches classic 5/7-point literature weights & sum invaria
     expect_eq(absF64(sumSlice(k5)) < 1.0e-13, true);
 
     // 5-point quadratic 2nd derivative: [2, -1, -2, -1, 2] / 7 (sum == 0)
-    expect_eq(savgolCoeffs(5, 2, 2, 1.0, *k5, *ws), true);
+    expect_eq(savgolCoeffs(5, 2, 2, 1.0, k5, *ws), true);
     const exp_d2: [5]f64 = [2.0 / 7.0, -1.0 / 7.0, -2.0 / 7.0, -1.0 / 7.0, 2.0 / 7.0];
     let d2_i: usize = 0;
     while (d2_i < 5) {
@@ -111,8 +111,8 @@ test("2. Cubic polynomial zero-distortion smoothing & exact 1st/2nd derivatives 
     let out_s: []f64 = out_buf[0..];
 
     // 0th derivative (smoothing) preserves cubic polynomial exactly on interior
-    expect_eq(savgolCoeffs(7, 3, 0, dt, *k, *ws), true);
-    expect_eq(savgolFilter(sig[0..], k, BoundaryMode.Nearest, *out_s), true);
+    expect_eq(savgolCoeffs(7, 3, 0, dt, k, *ws), true);
+    expect_eq(savgolFilter(sig[0..], k, BoundaryMode.Nearest, out_s), true);
     let p: usize = 3;
     while (p < 22) {
         expect_eq(absF64(out_s[p] - sig[p]) < 1.0e-10, true);
@@ -120,8 +120,8 @@ test("2. Cubic polynomial zero-distortion smoothing & exact 1st/2nd derivatives 
     }
 
     // 1st derivative: y'(t) = 1.5*t^2 - 4*t + 3
-    expect_eq(savgolCoeffs(7, 3, 1, dt, *k, *ws), true);
-    expect_eq(savgolFilter(sig[0..], k, BoundaryMode.Nearest, *out_s), true);
+    expect_eq(savgolCoeffs(7, 3, 1, dt, k, *ws), true);
+    expect_eq(savgolFilter(sig[0..], k, BoundaryMode.Nearest, out_s), true);
     let q: usize = 3;
     while (q < 22) {
         const t = (q as f64) * dt;
@@ -131,8 +131,8 @@ test("2. Cubic polynomial zero-distortion smoothing & exact 1st/2nd derivatives 
     }
 
     // 2nd derivative: y''(t) = 3*t - 4
-    expect_eq(savgolCoeffs(7, 3, 2, dt, *k, *ws), true);
-    expect_eq(savgolFilter(sig[0..], k, BoundaryMode.Nearest, *out_s), true);
+    expect_eq(savgolCoeffs(7, 3, 2, dt, k, *ws), true);
+    expect_eq(savgolFilter(sig[0..], k, BoundaryMode.Nearest, out_s), true);
     let r: usize = 3;
     while (r < 22) {
         const t = (r as f64) * dt;
@@ -165,19 +165,19 @@ test("3. Noisy sine signal denoising & all BoundaryModes (Mirror, Nearest, Const
 
     let k_buf: [11]f64 = [0.0; 11];
     let k: []f64 = k_buf[0..];
-    expect_eq(savgolCoeffs(11, 3, 0, 1.0, *k, *ws), true);
+    expect_eq(savgolCoeffs(11, 3, 0, 1.0, k, *ws), true);
 
     let out_buf: [64]f64 = [0.0; 64];
     let out_s: []f64 = out_buf[0..];
-    expect_eq(savgolFilter(noisy[0..], k, BoundaryMode.Mirror, *out_s), true);
+    expect_eq(savgolFilter(noisy[0..], k, BoundaryMode.Mirror, out_s), true);
 
     const raw_err = rmseSlice(noisy[5..59], clean[5..59]);
     const filt_err = rmseSlice(out_s[5..59], clean[5..59]);
     expect_eq(filt_err < raw_err * 0.35, true);
 
     // Exercise Nearest and ConstantZero modes as well
-    expect_eq(savgolFilter(noisy[0..], k, BoundaryMode.Nearest, *out_s), true);
-    expect_eq(savgolFilter(noisy[0..], k, BoundaryMode.ConstantZero, *out_s), true);
+    expect_eq(savgolFilter(noisy[0..], k, BoundaryMode.Nearest, out_s), true);
+    expect_eq(savgolFilter(noisy[0..], k, BoundaryMode.ConstantZero, out_s), true);
 });
 
 test("4. loessSmooth1D recovers smooth trend on non-uniformly sampled noisy curve (degree 1 & 2)", () => {
@@ -208,13 +208,13 @@ test("4. loessSmooth1D recovers smooth trend on non-uniformly sampled noisy curv
 
     // Degree 1 (local linear)
     const cfg1: LoessConfig = { bandwidth: 0.35, robust_iters: 1, degree: 1 };
-    expect_eq(loessSmooth1D(xs[0..], noisy[0..], cfg1, *y_out, *rob_w, *dist_s), true);
+    expect_eq(loessSmooth1D(xs[0..], noisy[0..], cfg1, y_out, rob_w, dist_s), true);
     const rmse1 = rmseSlice(y_out, clean[0..]);
     expect_eq(rmse1 < raw_rmse * 0.5, true);
 
     // Degree 2 (local quadratic)
     const cfg2: LoessConfig = { bandwidth: 0.45, robust_iters: 1, degree: 2 };
-    expect_eq(loessSmooth1D(xs[0..], noisy[0..], cfg2, *y_out, *rob_w, *dist_s), true);
+    expect_eq(loessSmooth1D(xs[0..], noisy[0..], cfg2, y_out, rob_w, dist_s), true);
     const rmse2 = rmseSlice(y_out, clean[0..]);
     expect_eq(rmse2 < raw_rmse * 0.5, true);
 });
@@ -243,7 +243,7 @@ test("5. loessSmooth1D robust bisquare iterations reject extreme single-point ou
     let dist_s: []f64 = dist_buf[0..];
 
     const cfg: LoessConfig = { bandwidth: 0.4, robust_iters: 3, degree: 2 };
-    expect_eq(loessSmooth1D(xs[0..], ys[0..], cfg, *y_out, *rob_w, *dist_s), true);
+    expect_eq(loessSmooth1D(xs[0..], ys[0..], cfg, y_out, rob_w, dist_s), true);
 
     // Outlier must be down-weighted to 0 and smoothed value must recover clean curve accurately
     expect_eq(rob_w[12] == 0.0, true);
@@ -265,14 +265,14 @@ test("6. Boundary defense: even window, poly_order >= window_len, short buffers 
     let k_short: []f64 = short_f[0..];
 
     // savgolCoeffs invalid parameters
-    expect_eq(savgolCoeffs(4, 2, 0, 1.0, *k, *ws), false);      // even window
-    expect_eq(savgolCoeffs(1, 0, 0, 1.0, *k, *ws), false);      // window < 3
-    expect_eq(savgolCoeffs(5, 5, 0, 1.0, *k, *ws), false);      // poly_order >= window_len
-    expect_eq(savgolCoeffs(5, 2, 3, 1.0, *k, *ws), false);      // deriv_order > poly_order
-    expect_eq(savgolCoeffs(5, 2, 0, 0.0, *k, *ws), false);      // delta <= 0
-    expect_eq(savgolCoeffs(5, 2, 0, nan, *k, *ws), false);      // NaN delta
-    expect_eq(savgolCoeffs(5, 2, 0, 1.0, *k_short, *ws), false);// short output
-    expect_eq(savgolCoeffs(5, 2, 0, 1.0, *k, *ws_short), false);// short workspace
+    expect_eq(savgolCoeffs(4, 2, 0, 1.0, k, *ws), false);      // even window
+    expect_eq(savgolCoeffs(1, 0, 0, 1.0, k, *ws), false);      // window < 3
+    expect_eq(savgolCoeffs(5, 5, 0, 1.0, k, *ws), false);      // poly_order >= window_len
+    expect_eq(savgolCoeffs(5, 2, 3, 1.0, k, *ws), false);      // deriv_order > poly_order
+    expect_eq(savgolCoeffs(5, 2, 0, 0.0, k, *ws), false);      // delta <= 0
+    expect_eq(savgolCoeffs(5, 2, 0, nan, k, *ws), false);      // NaN delta
+    expect_eq(savgolCoeffs(5, 2, 0, 1.0, k_short, *ws), false);// short output
+    expect_eq(savgolCoeffs(5, 2, 0, 1.0, k, *ws_short), false);// short workspace
 
     // savgolFilter invalid inputs
     const sig_ok: [5]f64 = [1.0, 2.0, 3.0, 4.0, 5.0];
@@ -280,11 +280,11 @@ test("6. Boundary defense: even window, poly_order >= window_len, short buffers 
     const k_even: [4]f64 = [0.25; 4];
     let out_buf: [5]f64 = [0.0; 5];
     let out_s: []f64 = out_buf[0..];
-    expect_eq(savgolCoeffs(5, 2, 0, 1.0, *k, *ws), true);
-    expect_eq(savgolFilter(sig_ok[0..0], k, BoundaryMode.Mirror, *out_s), false);
-    expect_eq(savgolFilter(sig_ok[0..], k_even[0..], BoundaryMode.Mirror, *out_s), false);
-    expect_eq(savgolFilter(sig_nan[0..], k, BoundaryMode.Mirror, *out_s), false);
-    expect_eq(savgolFilter(sig_ok[0..], k, BoundaryMode.Mirror, *k_short), false);
+    expect_eq(savgolCoeffs(5, 2, 0, 1.0, k, *ws), true);
+    expect_eq(savgolFilter(sig_ok[0..0], k, BoundaryMode.Mirror, out_s), false);
+    expect_eq(savgolFilter(sig_ok[0..], k_even[0..], BoundaryMode.Mirror, out_s), false);
+    expect_eq(savgolFilter(sig_nan[0..], k, BoundaryMode.Mirror, out_s), false);
+    expect_eq(savgolFilter(sig_ok[0..], k, BoundaryMode.Mirror, k_short), false);
 
     // loessSmooth1D invalid inputs
     const xs_ok: [4]f64 = [0.0, 1.0, 2.0, 3.0];
@@ -300,9 +300,9 @@ test("6. Boundary defense: even window, poly_order >= window_len, short buffers 
     const cfg_ok = LoessConfig.default();
     const cfg_bad_bw: LoessConfig = { bandwidth: 0.0, robust_iters: 1, degree: 1 };
     const cfg_bad_deg: LoessConfig = { bandwidth: 0.5, robust_iters: 1, degree: 3 };
-    expect_eq(loessSmooth1D(xs_ok[0..], ys_ok[0..], cfg_bad_bw, *y4, *r4, *d4), false);
-    expect_eq(loessSmooth1D(xs_ok[0..], ys_ok[0..], cfg_bad_deg, *y4, *r4, *d4), false);
-    expect_eq(loessSmooth1D(xs_ok[0..], ys_nan[0..], cfg_ok, *y4, *r4, *d4), false);
-    expect_eq(loessSmooth1D(xs_ok[0..], ys_ok[0..], cfg_ok, *k_short, *r4, *d4), false);
-    expect_eq(loessSmooth1D(xs_ok[0..1], ys_ok[0..1], cfg_ok, *y4, *r4, *d4), false);
+    expect_eq(loessSmooth1D(xs_ok[0..], ys_ok[0..], cfg_bad_bw, y4, r4, d4), false);
+    expect_eq(loessSmooth1D(xs_ok[0..], ys_ok[0..], cfg_bad_deg, y4, r4, d4), false);
+    expect_eq(loessSmooth1D(xs_ok[0..], ys_nan[0..], cfg_ok, y4, r4, d4), false);
+    expect_eq(loessSmooth1D(xs_ok[0..], ys_ok[0..], cfg_ok, k_short, r4, d4), false);
+    expect_eq(loessSmooth1D(xs_ok[0..1], ys_ok[0..1], cfg_ok, y4, r4, d4), false);
 });
